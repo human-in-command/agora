@@ -216,3 +216,10 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 32px;align-items:center}footer
 .fold summary:hover{color:var(--fg)}
 .fold>div{margin-bottom:8px}
 @media (max-width:1100px){.fold>.cols{grid-template-columns:1fr!important}}
+
+.feat .fi{position:relative;overflow:visible}.feat .fi img{border-radius:5px}
+.pin{position:absolute;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;background:var(--gold);color:var(--gold-ink);font:600 12px/22px var(--mono);font-style:normal;text-align:center;box-shadow:0 0 0 4px rgba(13,14,16,.75)}
+.pins{list-style:none;counter-reset:p;margin:22px 0 0;padding:16px 0 0;border-top:1px solid var(--line);display:grid;gap:10px}
+.pins li{counter-increment:p;display:flex;gap:12px;align-items:baseline;color:var(--fg);font-size:15.5px}
+.pins li::before{content:counter(p);flex:none;width:20px;height:20px;border-radius:50%;border:1px solid var(--gold);color:var(--gold);font:500 11px/19px var(--mono);text-align:center}
+@media (max-width:760px){.pin{width:18px;height:18px;margin:-9px 0 0 -9px;font-size:10px;line-height:18px}}

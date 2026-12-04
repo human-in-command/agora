@@ -8935,3 +8935,17 @@ a.docs-g-t:hover { color: var(--accent-2); }
 :root[data-palette="editorial"] #thread-main .thread-stream .msg-av { background: var(--panel-2); border-color: var(--line); }
 :root[data-palette="editorial"] .departure-preview { border-left-color: color-mix(in oklab, var(--sess, var(--muted)) 58%, var(--muted)); }
 :root[data-theme="clair"][data-palette="editorial"] .departure-preview { border-left-color: color-mix(in oklab, var(--sess-light, var(--sess, var(--muted))) 58%, var(--muted)); }
+/* Teams screen in the Editorial theme: the organisation name is a page title like the others,
+   each human carries the gold point, and the list of teams sits on the page without a second
+   frame around the team cards. */
+:root[data-palette="editorial"] #view-personnes .pp-org-title {
+  background: var(--or-texte); -webkit-background-clip: text; background-clip: text;
+  color: transparent; -webkit-text-fill-color: transparent;
+}
+:root[data-palette="editorial"] #view-personnes .pp-member::before {
+  content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%;
+  margin-right: 7px; vertical-align: middle; background: var(--or-jonc);
+}
+:root[data-palette="editorial"] #view-personnes .pp-main > .card:has(.pp-teams-list) {
+  background: none; border: 0; padding: 0; box-shadow: none;
+}
