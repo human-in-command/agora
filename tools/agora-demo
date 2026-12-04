@@ -1,0 +1,1064 @@
+#!/usr/bin/env python3
+"""agora-demo — synthetic zero-personal-data demo instance generator and multi-org acceptance suite.
+
+Construit une base SQLite 100 % fictive et reproductible (2 organisations, 5 équipes,
+4 humains, 3 machines Linux/macOS/Windows, 16 sessions multi-outils, quotas, relève
+avec arbitrage, documents épinglés, assemblage à trancher avec proposition/diff,
+questions autoportantes dans « Pour toi », passerelle invité externe, mises à
+disposition / liaisons et fils d'équipe).
+
+Ne touche JAMAIS à la base de production ni à aucun fichier personnel.
+
+    tools/agora-demo peupler --etat /tmp/agora-demo [--port 7950] [--forcer]
+    tools/agora-demo recette [--etat /tmp/agora-demo]
+    tools/agora-demo servir  --etat /tmp/agora-demo [--port 7950]
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import contextlib
+import datetime as dt
+import hashlib
+import json
+import os
+import re
+import secrets
+import shutil
+import sqlite3
+import sys
+import tempfile
+from pathlib import Path
+from typing import Any, Optional
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from sentinel_agora.v2 import auth, clock, interface  # noqa: E402
+from sentinel_agora.v2.app import create_app  # noqa: E402
+from sentinel_agora.v2.config import load_config  # noqa: E402
+from sentinel_agora.v2.db import Database  # noqa: E402
+from sentinel_agora.v2.db import people as pdb_people  # noqa: E402
+from sentinel_agora.v2.db.people import connexion as cdb  # noqa: E402
+from sentinel_agora.v2.db.people import organizations as odb  # noqa: E402
+
+CODE_DEMO = "demo-agora-2026"
+FORBIDDEN_PROD_PATH = Path.home() / ".local/state/sentinel-agora"
+
+FORBIDDEN_PERSONAL_PATTERNS = (
+    re.compile(r"loud" + r"si", re.IGNORECASE),
+    re.compile(r"\bast" + r"ek\b", re.IGNORECASE),
+    re.compile(r"forge-" + r"pro", re.IGNORECASE),
+    re.compile(r"louis" + r"maistre", re.IGNORECASE),
+    re.compile(r"senti" + r"nel:7820", re.IGNORECASE),
+)
+
+
+def _iso(d: dt.datetime) -> str:
+    return d.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+def _minute(d: dt.datetime) -> str:
+    return d.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
+
+
+def _check_safe_folder(etat: Path) -> Path:
+    res = etat.resolve()
+    forbidden = FORBIDDEN_PROD_PATH.resolve()
+    if res == forbidden or forbidden in res.parents:
+        raise RuntimeError(f"refus : {res} est dans le dossier de production {forbidden}")
+    return res
+
+
+def _write_demo_config(etat: Path, port: int) -> Path:
+    src = ROOT / "agora.example.yaml"
+    texte = src.read_text(encoding="utf-8")
+    replacements = {
+        '  host: "0.0.0.0"': '  host: "127.0.0.1"',
+        "  port: 7820": f"  port: {port}",
+        '  path: "/data/agora.db"': f'  path: "{etat / "agora.db"}"',
+        "  sweep_interval_s: 600": "  sweep_interval_s: 0",
+        "  fin_sans_fil_min: 30": "  fin_sans_fil_min: 0",
+        "  permission_attente_min: 10": "  permission_attente_min: 0",
+        "  actif: true": "  actif: false",
+        "  reponse_permission: true": "  reponse_permission: false",
+        '  publies: "/data/poste"': f'  publies: "{etat / "poste"}"',
+        '  catalogue: ""': f'  catalogue: "{ROOT / "sentinel_agora/v2/capacites.yaml"}"',
+    }
+    for old, new in replacements.items():
+        if old not in texte:
+            raise RuntimeError(f"clé attendue absente de agora.example.yaml : {old!r}")
+        texte = texte.replace(old, new, 1)
+    cfg_path = etat / "agora.yaml"
+    cfg_path.write_text("# Instance DEMO simulée (tools/agora-demo, 0 donnée perso)\n" + texte,
+                        encoding="utf-8")
+    return cfg_path
+
+
+async def asgi_call(app, method: str, path: str, *,
+                    body: Optional[dict] = None,
+                    headers: Optional[dict[str, str]] = None,
+                    cookie: Optional[str] = None,
+                    token: Optional[str] = None) -> tuple[int, Any]:
+    """Appel HTTP ASGI en mémoire sans dépendance externe."""
+    raw_body = json.dumps(body).encode("utf-8") if body is not None else b""
+    hdrs: list[tuple[bytes, bytes]] = [(b"host", b"127.0.0.1:7950")]
+    if body is not None:
+        hdrs.append((b"content-type", b"application/json"))
+        hdrs.append((b"content-length", str(len(raw_body)).encode("ascii")))
+    if cookie:
+        hdrs.append((b"cookie", f"agora_interface={cookie}".encode("ascii")))
+        hdrs.append((b"x-agora-interface", b"1"))
+    if token:
+        hdrs.append((b"authorization", f"Bearer {token}".encode("ascii")))
+    for k, v in (headers or {}).items():
+        hdrs.append((k.lower().encode("ascii"), v.encode("utf-8")))
+
+    path_only, _, qs = path.partition("?")
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": method.upper(),
+        "scheme": "http",
+        "path": path_only,
+        "raw_path": path_only.encode("ascii"),
+        "query_string": qs.encode("ascii"),
+        "headers": hdrs,
+        "client": ("127.0.0.1", 55000),
+        "server": ("127.0.0.1", 7950),
+    }
+    sent = False
+    status = 500
+    chunks: list[bytes] = []
+
+    async def receive():
+        nonlocal sent
+        if not sent:
+            sent = True
+            return {"type": "http.request", "body": raw_body, "more_body": False}
+        return {"type": "http.disconnect"}
+
+    async def send(message):
+        nonlocal status
+        if message["type"] == "http.response.start":
+            status = message["status"]
+        elif message["type"] == "http.response.body":
+            chunks.append(message.get("body", b""))
+
+    await app(scope, receive, send)
+    raw = b"".join(chunks).decode("utf-8", errors="replace")
+    try:
+        return status, json.loads(raw) if raw else None
+    except ValueError:
+        return status, raw
+
+
+async def populate_async(etat: Path, port: int = 7950, forcer: bool = False) -> dict:
+    etat = _check_safe_folder(etat)
+    if etat.exists():
+        if not forcer:
+            raise RuntimeError(f"{etat} existe déjà (utiliser --forcer pour recréer)")
+        shutil.rmtree(etat)
+    etat.mkdir(parents=True, mode=0o700)
+    (etat / "pieces").mkdir(mode=0o700)
+    (etat / "poste").mkdir(mode=0o700)
+
+    cfg_path = _write_demo_config(etat, port)
+    cfg = load_config(str(cfg_path))
+    db = Database(cfg.database.path)
+    await db.connect()
+
+    now_dt = dt.datetime.now(dt.timezone.utc)
+    t_ago = lambda mins: _iso(now_dt - dt.timedelta(minutes=mins))  # noqa: E731
+    now = _iso(now_dt)
+
+    cookies: dict[str, str] = {}
+    machine_tokens: dict[str, str] = {}
+    facteur = interface.facteur(CODE_DEMO)
+
+    try:
+        # 1. Utilisateurs (4 humains fictifs) + organisations (2) + équipes (5)
+        u_clara = await pdb_people.create_first_user(
+            db, "clara", "Clara Moreau", t_ago(2000), "clara@helios.example")
+        u_marcus = await pdb_people.create_user(
+            db, "marcus", "Marcus Vance", t_ago(1900), "marcus@helios.example")
+        u_soren = await pdb_people.create_user(
+            db, "soren", "Soren Lind", t_ago(1800), "soren@atlas.example")
+        u_priya = await pdb_people.create_user(
+            db, "priya", "Priya Nair", t_ago(1700), "priya@atlas.example")
+
+        async with db.transaction() as con:
+            # Renommer l'organisation auto-créée de Clara en "Helios Studio"
+            await con.execute("UPDATE organizations SET name = 'Helios Studio' WHERE id = 1")
+            org_helios = 1
+            t_helios_gen = await odb.default_team(con, org_helios)
+
+            cur = await con.execute(
+                "INSERT INTO teams (organization_id, name, is_default, created_at) VALUES (?, 'Product', 0, ?)",
+                (org_helios, t_ago(1950)))
+            t_product = cur.lastrowid
+            cur = await con.execute(
+                "INSERT INTO teams (organization_id, name, is_default, created_at) VALUES (?, 'Mobile', 0, ?)",
+                (org_helios, t_ago(1940)))
+            t_mobile = cur.lastrowid
+            cur = await con.execute(
+                "INSERT INTO teams (organization_id, name, is_default, created_at) VALUES (?, 'Finance & Ops', 0, ?)",
+                (org_helios, t_ago(1930)))
+            t_finance = cur.lastrowid
+
+            # 2e organisation : Atlas Platform
+            cur = await con.execute(
+                "INSERT INTO organizations (name, state, created_at) VALUES ('Atlas Platform', 'active', ?)",
+                (t_ago(1850),))
+            org_atlas = cur.lastrowid
+            cur = await con.execute(
+                "INSERT INTO teams (organization_id, name, is_default, created_at) VALUES (?, 'Général', 1, ?)",
+                (org_atlas, t_ago(1850)))
+            t_atlas_gen = cur.lastrowid
+            cur = await con.execute(
+                "INSERT INTO teams (organization_id, name, is_default, created_at) VALUES (?, 'Platform', 0, ?)",
+                (org_atlas, t_ago(1840)))
+            t_platform = cur.lastrowid
+
+            # Memberships
+            for org_id, uid, role in [
+                (org_helios, u_marcus, "admin"),
+                (org_helios, u_priya, "guest"),
+                (org_atlas, u_soren, "owner"),
+                (org_atlas, u_priya, "member"),
+                (org_atlas, u_clara, "member"),
+            ]:
+                await con.execute(
+                    "INSERT INTO memberships (organization_id, user_id, role, created_at) VALUES (?,?,?,?)",
+                    (org_id, uid, role, t_ago(1700)))
+
+            # Team members
+            for tid, uid in [
+                (t_product, u_clara), (t_product, u_marcus), (t_product, u_priya),
+                (t_mobile, u_clara), (t_mobile, u_marcus),
+                (t_finance, u_clara), (t_finance, u_marcus),
+                (t_helios_gen, u_marcus),
+                (t_atlas_gen, u_soren), (t_atlas_gen, u_priya), (t_atlas_gen, u_clara),
+                (t_platform, u_soren), (t_platform, u_priya), (t_platform, u_clara),
+            ]:
+                await con.execute(
+                    "INSERT OR IGNORE INTO team_members (team_id, user_id, created_at) VALUES (?,?,?)",
+                    (tid, uid, t_ago(1650)))
+
+            # Codes d'interface + sessions UI prêtes pour les 4 humains
+            for login, uid in [("clara", u_clara), ("marcus", u_marcus), ("soren", u_soren), ("priya", u_priya)]:
+                await cdb.set_code(con, uid, facteur, t_ago(1600))
+                raw_cookie = secrets.token_urlsafe(32)
+                cookies[login] = raw_cookie
+                (etat / f"cookie-{login}.txt").write_text(raw_cookie + "\n", encoding="utf-8")
+                os.chmod(etat / f"cookie-{login}.txt", 0o600)
+                await con.execute(
+                    "INSERT INTO ui_sessions (token_hash, user_id, created_at, expires_at, short_code) "
+                    "VALUES (?,?,?,?,0)",
+                    (hashlib.sha256(raw_cookie.encode()).hexdigest(), uid,
+                     t_ago(15), _iso(now_dt + dt.timedelta(hours=24))))
+
+            # 2. Machines simulées (Linux, macOS, Windows) + machines interface pour humains
+            machines_spec = [
+                ("helios-linux", u_clara, {"os": "linux", "arch": "amd64", "hostname": "helios-linux"}),
+                ("marcus-mac", u_marcus, {"os": "darwin", "arch": "arm64", "hostname": "marcus-mac"}),
+                ("atlas-win", u_soren, {"os": "windows", "arch": "amd64", "hostname": "atlas-win"}),
+            ]
+            mach_ids: dict[str, int] = {}
+            for mname, owner, sysinfo in machines_spec:
+                cur = await con.execute(
+                    "INSERT INTO machines (name, kind, is_operator, created_at, system, owner_user_id) "
+                    "VALUES (?, 'machine', 0, ?, ?, ?)",
+                    (mname, t_ago(1500), json.dumps(sysinfo), owner))
+                mid = cur.lastrowid
+                mach_ids[mname] = mid
+                tok = auth.generate_token()
+                machine_tokens[mname] = tok
+                await con.execute(
+                    "INSERT INTO machine_tokens (machine_id, token_hash, issued_at, issued_via) VALUES (?,?,?,'bootstrap')",
+                    (mid, auth.fingerprint(tok), t_ago(1500)))
+
+            # Web-only interface machine for Priya (no physical host required)
+            cur = await con.execute(
+                "INSERT INTO machines (name, kind, is_operator, created_at, owner_user_id, interface) "
+                "VALUES ('interface-priya', 'application', 0, ?, ?, 1)",
+                (t_ago(1500), u_priya))
+            mach_priya_ui = cur.lastrowid
+
+            # Identités humaines
+            human_ids: dict[str, int] = {}
+            for login, uid, mid in [
+                ("clara", u_clara, mach_ids["helios-linux"]),
+                ("marcus", u_marcus, mach_ids["marcus-mac"]),
+                ("soren", u_soren, mach_ids["atlas-win"]),
+                ("priya", u_priya, mach_priya_ui),
+            ]:
+                cur = await con.execute(
+                    "INSERT INTO agents (machine_id, agent_type, name, repo, created_at, last_seen_at, user_id) "
+                    "VALUES (?, 'humain', ?, 'aucun', ?, ?, ?)",
+                    (mid, login, t_ago(1500), t_ago(2), uid))
+                human_ids[login] = cur.lastrowid
+
+            # Couleurs de dépôts (pour une scène 3D Réseau bien contrastée)
+            for repo, slot, owner in [
+                ("web-app", 0, u_clara), ("billing-api", 1, u_clara),
+                ("design-system", 2, u_clara), ("docs-site", 3, u_clara), ("finance-ops", 4, u_clara),
+                ("mobile-ios", 0, u_marcus), ("web-app", 1, u_marcus),
+                ("infra-k8s", 0, u_soren), ("billing-api", 2, u_soren),
+            ]:
+                await con.execute(
+                    "INSERT INTO repo_colors (repo, slot, set_by, set_at, owner_user_id) VALUES (?,?,?,?,?)",
+                    (repo, slot, "demo", t_ago(1200), owner))
+
+            # 3. Comptes IA & Quotas réalistes + historique 24h (Consommation / Arbitrage)
+            accounts_spec = [
+                (u_clara, "anthropic", "Claude Max", "abonnement", "anthropic:clara-max", 62.0, 41.0, "helios-linux"),
+                (u_clara, "openai", "ChatGPT Pro", "abonnement", "openai:clara-pro", 28.0, 33.0, "helios-linux"),
+                (u_clara, "google", "Gemini Ultra", "abonnement", "google:clara-ultra", 19.0, 24.0, "helios-linux"),
+                (u_clara, "zai", "GLM Coding Plan", "abonnement", "zai:clara-glm", 81.0, 55.0, "helios-linux"),
+                (u_marcus, "cursor", "Helios Team (Enterprise)", "abonnement", "cursor:Helios-Team:Enterprise", 36.0, 22.0, "marcus-mac"),
+                (u_marcus, "google", "Gemini Pro", "abonnement", "google:marcus-pro", 42.0, 29.0, "marcus-mac"),
+                (u_soren, "openai", "Atlas Enterprise", "abonnement", "openai:atlas-ent", 47.0, 38.0, "atlas-win"),
+            ]
+            account_ids: dict[str, int] = {}
+            for owner, prov, lib, ctype, key_value, u5h, u7d, mname in accounts_spec:
+                caps_json = json.dumps({
+                    "presentes": {"agora/account.quota.read": True},
+                    "postes": {mname: {"outils": [prov], "vu_le": t_ago(1), "etat": "actif"}},
+                })
+                cur = await con.execute(
+                    "INSERT INTO tool_accounts (provider, label, type, capabilities, created_at, key, owner_user_id) "
+                    "VALUES (?,?,?,?,?,?,?)",
+                    (prov, lib, ctype, caps_json, t_ago(1400), key_value, owner))
+                cid = cur.lastrowid
+                account_ids[key_value] = cid
+                reset_5h = _iso(now_dt + dt.timedelta(hours=2, minutes=15))
+                reset_7d = _iso(now_dt + dt.timedelta(days=3, hours=6))
+                await con.execute(
+                    "INSERT INTO quotas (tool_account_id, \"window\", utilization, resets_at, measured_at, source, reliability, machine) "
+                    "VALUES (?, '5h', ?, ?, ?, 'connecteur', 'officiel', ?)",
+                    (cid, u5h, reset_5h, t_ago(2), mname))
+                await con.execute(
+                    "INSERT INTO quotas (tool_account_id, \"window\", utilization, resets_at, measured_at, source, reliability, machine) "
+                    "VALUES (?, '7j', ?, ?, ?, 'connecteur', 'officiel', ?)",
+                    (cid, u7d, reset_7d, t_ago(2), mname))
+                for step in range(8, 0, -1):
+                    frac = max(5.0, u5h - step * 6.5)
+                    await con.execute(
+                        "INSERT INTO quota_history (tool_account_id, \"window\", utilization, resets_at, measured_at) "
+                        "VALUES (?, '5h', ?, ?, ?)",
+                        (cid, round(frac, 1), reset_5h, t_ago(step * 25)))
+
+            # 4. Agents & 16 sessions multi-outils réalistes
+            sessions_spec = [
+                # (code, mname, agent_type, repo, role, compte_cle, modele, ctx_used, ctx_max, activite, ended_ago)
+                ("bavok", "helios-linux", "claude-code", "web-app", "Checkout Architect", "anthropic:clara-max", "claude-opus-5-5", 134000, 200000, "travaille", None),
+                ("cilen", "helios-linux", "codex", "billing-api", "Stripe Idempotency", "openai:clara-pro", "gemini-4-carbon", 88000, 200000, "travaille", None),
+                ("darum", "helios-linux", "gemini", "design-system", "Dark Mode Contrast", "google:clara-ultra", "gemini-4-neon-high", 182000, 1000000, "inactif", None),
+                ("felor", "helios-linux", "zcode", "billing-api", "Retry Worker (Relayed)", "zai:clara-glm", "glm-5.3", 184000, 200000, "inactif", 35),
+                ("ganis", "helios-linux", "gemini", "billing-api", "Retry Worker (Arbitrated)", "google:clara-ultra", "gemini-4-neon-medium", 210000, 1000000, "travaille", None),
+                ("hupet", "helios-linux", "claude-code", "design-system", "Token Audit", "anthropic:clara-max", "claude-sonnet-5-5", 168000, 200000, "inactif", None),
+                ("joral", "helios-linux", "cursor-agent", "docs-site", "Quickstart Writer", "anthropic:clara-max", "claude-sonnet-5-5-medium", 52000, 200000, "inactif", None),
+                ("kivon", "helios-linux", "claude-code", "web-app", "Liaison Product", "anthropic:clara-max", "claude-sonnet-5-5", 44000, 200000, "inactif", None),
+                ("lumak", "helios-linux", "codex", "docs-site", "Guest Review Guide", "openai:clara-pro", "gemini-4-carbon", 61000, 200000, "inactif", None),
+                ("menir", "helios-linux", "gemini", "docs-site", "Release Notes", "google:clara-ultra", "gemini-4-neon-medium", 95000, 1000000, "inactif", None),
+                ("nobal", "marcus-mac", "cursor-agent", "mobile-ios", "iOS Offline Sync", "cursor:Helios-Team:Enterprise", "claude-sonnet-5-5-medium", 112000, 200000, "travaille", None),
+                ("piven", "marcus-mac", "gemini", "mobile-ios", "Liaison Product", "google:marcus-pro", "gemini-4-neon-medium", 73000, 1000000, "inactif", None),
+                ("qusar", "marcus-mac", "claude-code", "web-app", "E2E Playwright", "cursor:Helios-Team:Enterprise", "claude-sonnet-5-5", 91000, 200000, "inactif", None),
+                ("rotil", "atlas-win", "codex", "infra-k8s", "Liaison Platform", "openai:atlas-ent", "gpt-5.3-codex", 104000, 200000, "travaille", None),
+                ("suven", "atlas-win", "claude-code", "infra-k8s", "EU/US Failover", "openai:atlas-ent", "claude-opus-5-5", 148000, 200000, "travaille", None),
+                ("talor", "atlas-win", "gemini", "billing-api", "Key Rotation Audit", "openai:atlas-ent", "gemini-4-neon-high", 120000, 1000000, "inactif", None),
+                # Hors-Dev (dossier simple sans Git : finance-ops)
+                ("veron", "helios-linux", "claude-code", "finance-ops", "VAT & Invoice Audit", "anthropic:clara-max", "claude-sonnet-5-5", 64000, 200000, "travaille", None),
+                ("wilar", "helios-linux", "gemini", "finance-ops", "Q4 Budget Brief", "google:clara-ultra", "gemini-4-neon-medium", 78000, 1000000, "inactif", None),
+            ]
+            agent_ids: dict[tuple[str, str], int] = {}
+            session_ids: dict[str, int] = {}
+            session_agents: dict[str, int] = {}
+
+            for code, mname, atype, repo, role, ccle, modele, cused, cmax, act, ended_ago in sessions_spec:
+                outil = "claude" if atype == "claude-code" else atype
+                aname = f"{repo}-{outil}"
+                key = (mname, aname)
+                if key not in agent_ids:
+                    cur = await con.execute(
+                        "INSERT INTO agents (machine_id, agent_type, name, repo, created_at, last_seen_at) "
+                        "VALUES (?,?,?,?,?,?)",
+                        (mach_ids[mname], atype, aname, repo, t_ago(300), t_ago(1)))
+                    agent_ids[key] = cur.lastrowid
+                aid = agent_ids[key]
+                ended_at = t_ago(ended_ago) if ended_ago else None
+                end_reason = "relancee" if ended_ago else None
+                cur = await con.execute(
+                    "INSERT INTO sessions (agent_id, code, role, adapter, wake_mode, started_at, last_seen_at, "
+                    "ended_at, end_reason, last_pulse_at, pulse_state, tool_account_id, model, context_used, "
+                    "context_max, in_turn, measured_at, deliverer, deliverer_at, activity_state, activity_since, "
+                    "activity_at, tokens_input, tokens_output, tokens_cache_read, tokens_request_count, tokens_at, "
+                    "nature, metric_state) "
+                    "VALUES (?,?,?,'connecteur','poussee',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'remplissage','ok')",
+                    (aid, code, role, t_ago(180), t_ago(1 if not ended_ago else ended_ago),
+                     ended_at, end_reason, t_ago(0) if not ended_ago else None,
+                     ("vivant_occupe" if act == "travaille" else "vivant_inactif") if not ended_ago else None,
+                     account_ids[ccle], modele, cused, cmax,
+                     1 if (act == "travaille" and not ended_ago) else 0,
+                     t_ago(1), "connecteur", t_ago(0) if not ended_ago else None,
+                     act if not ended_ago else "inactif", t_ago(5), t_ago(0),
+                     cused * 2, cused // 4, cused * 3, 24, t_ago(1)))
+                sid = cur.lastrowid
+                session_ids[code] = sid
+                session_agents[code] = aid
+
+                # Activité par minute (pour Consommation et chaleur Réseau)
+                for m_off in (45, 30, 18, 10, 4, 1):
+                    await con.execute(
+                        "INSERT OR IGNORE INTO activity_minutes (session_id, minute, working_seconds, input, output, cache_read, cache_write, requests) "
+                        "VALUES (?,?,?,?,?,?,?,?)",
+                        (sid, _minute(now_dt - dt.timedelta(minutes=m_off)),
+                         42 if act == "travaille" else 15,
+                         18000, 3200, 42000, 6000, 4))
+
+            # Relève avec trace d'arbitrage multi-abonnements (felor zcode -> ganis gemini)
+            await con.execute(
+                "INSERT INTO handoffs (session_id, agent_id, state, requester_kind, requester_agent, "
+                "requester_handle, requester_name, owner, parameters, handoff_note, successor_session, "
+                "end_mode, reason, requested_at, deposited_at, done_at, trigger, trigger_context, trigger_threshold) "
+                "VALUES (?, ?, 'fait', 'operateur', ?, 'clara@agora', 'Clara Moreau', ?, ?, ?, ?, 'terminee', "
+                "'Arbitrage auto : GLM 5h à 81 % → bascule Gemini Ultra (pression 19 %)', ?, ?, ?, 'auto', 184000, 160000)",
+                (session_ids["felor"], session_agents["felor"], human_ids["clara"], u_clara,
+                 json.dumps({"outil": "gemini", "modele": "gemini-4-neon-medium", "arbitrage": True}),
+                 "Passation propre : worker retry implémenté, 14/14 tests verts, reste à brancher le budget d'idempotence.",
+                 session_ids["ganis"], t_ago(38), t_ago(36), t_ago(35)))
+
+            # 5. Mises à disposition & liaisons (Multi-Org / Multi-Équipe)
+            cur = await con.execute(
+                "INSERT INTO availabilities (agent_id, team_id, direction, granted_by, granted_at, liaison_session_id) "
+                "VALUES (?, ?, 'both', ?, ?, ?)",
+                (session_agents["kivon"], t_product, u_clara, t_ago(400), session_ids["kivon"]))
+            avail_clara_prod = cur.lastrowid
+            cur = await con.execute(
+                "INSERT INTO availabilities (agent_id, team_id, direction, granted_by, granted_at, liaison_session_id) "
+                "VALUES (?, ?, 'both', ?, ?, ?)",
+                (session_agents["piven"], t_product, u_marcus, t_ago(380), session_ids["piven"]))
+            avail_marcus_prod = cur.lastrowid
+            await con.execute(
+                "INSERT INTO availabilities (agent_id, team_id, direction, granted_by, granted_at, liaison_session_id) "
+                "VALUES (?, ?, 'both', ?, ?, ?)",
+                (session_agents["rotil"], t_platform, u_soren, t_ago(350), session_ids["rotil"]))
+
+            # Helper création de fil + participants + messages
+            async def create_thread(subject, goal, scope, creator_agent, creator_session,
+                                owner_uid=None, team_id=None, vis="team", acces="libre",
+                                created_ago=120, refers_to=None):
+                cur = await con.execute(
+                    "INSERT INTO threads (type, subject, created_by, created_session, created_at, state, "
+                    "last_activity_at, goal, scope, owner_user_id, team_id, team_visibility, access, refers_to) "
+                    "VALUES ('ferme',?,?,?,?,'ouvert',?,?,?,?,?,?,?,?)",
+                    (subject, creator_agent, creator_session, t_ago(created_ago), t_ago(2), goal,
+                     scope, owner_uid, team_id, vis, acces, refers_to))
+                return cur.lastrowid
+
+            async def add_participant(tid, agent_id, session_id=None, role="membre", ago=115, reads_from=0):
+                await con.execute(
+                    "INSERT INTO thread_participants (thread_id, agent_id, session_id, role, joined_at, reads_from) "
+                    "VALUES (?,?,?,?,?,?)",
+                    (tid, agent_id, session_id, role, t_ago(ago), reads_from))
+
+            async def add_message(tid, kind, agent_id, session_id, content, ago=10,
+                                  summary=None, options=None, reco=None, targets=None):
+                cur = await con.execute(
+                    "INSERT INTO messages (thread_id, kind, author_agent, author_session, content, summary, "
+                    "options, recommended, created_at) VALUES (?,?,?,?,?,?,?,?,?)",
+                    (tid, kind, agent_id, session_id, content, summary,
+                     json.dumps(options, ensure_ascii=False) if options else None, reco, t_ago(ago)))
+                mid = cur.lastrowid
+                await con.execute(
+                    "UPDATE threads SET last_message_id = ?, last_activity_at = ? WHERE id = ?",
+                    (mid, t_ago(ago), tid))
+                for target_agent, target_session in (targets or []):
+                    await con.execute(
+                        "INSERT INTO request_statuses (message_id, agent_id, session_id) VALUES (?,?,?)",
+                        (mid, target_agent, target_session))
+                return mid
+
+            # --- Fil #1 (Personnel Clara) : Checkout v3 + Questions Pour toi + Doc épinglé + Assemblage à trancher ---
+            th1 = await create_thread(
+                "Checkout v3 — Stripe idempotency & retry budget",
+                "Validate idempotency key TTL and backoff policy before 2.4 freeze",
+                "personal", human_ids["clara"], None, owner_uid=u_clara, created_ago=240)
+            await add_participant(th1, human_ids["clara"], None, "createur", 240)
+            await add_participant(th1, session_agents["bavok"], session_ids["bavok"], "membre", 235)
+            await add_participant(th1, session_agents["cilen"], session_ids["cilen"], "membre", 230)
+            await add_participant(th1, session_agents["ganis"], session_ids["ganis"], "membre", 35)
+            await con.execute(
+                "INSERT INTO thread_pins (user_id, thread_id, kind, pinned_at) VALUES (?, ?, 'epingle', ?)",
+                (u_clara, th1, t_ago(200)))
+
+            m1 = await add_message(
+                th1, "message", session_agents["bavok"], session_ids["bavok"],
+                "Checkout v3 idempotency layer is implemented and passing 48/48 integration tests.\n\n"
+                "- Deterministic SHA-256 key derived from `(cart_id, price_version, attempt_window)`\n"
+                "- Exponential backoff capped at 3 retries (p99 latency impact: +14 ms)\n"
+                "- Handoff from GLM to Gemini Ultra completed transparently after quota threshold.",
+                ago=22)
+            await add_message(
+                th1, "message", session_agents["ganis"], session_ids["ganis"],
+                "Picked up the retry worker via automatic provider arbitrage (GLM 5h at 81% -> Gemini Ultra at 19%). "
+                "Circuit-breaker metrics are now emitted cleanly.",
+                ago=12)
+            # Question autoportante #1 dans Pour toi pour Clara
+            await add_message(
+                th1, "demande", session_agents["bavok"], session_ids["bavok"],
+                "Context: Stripe rejects reused idempotency keys after 24h, while our cart retries can span mobile offline windows.\n"
+                "Decision needed: Which TTL should we enforce on `checkout_idempotency_keys` before shipping 2.4?",
+                ago=6,
+                options=[
+                    "24 hours (align with Stripe window — zero extra storage cleanup)",
+                    "72 hours with deterministic rotation on cart mutation (safer for offline mobile)",
+                ],
+                reco=1,
+                targets=[(human_ids["clara"], None)])
+            # Question autoportante #2 dans Pour toi pour Clara
+            await add_message(
+                th1, "demande", session_agents["cilen"], session_ids["cilen"],
+                "Context: Billing webhook replay queue spikes during flash sales.\n"
+                "Decision needed: Enable dead-letter auto-drain after 5 failures or require operator ack?",
+                ago=3,
+                options=[
+                    "Require operator ack in For You (zero silent drop on payment webhooks)",
+                    "Auto-drain to S3 archive after 5 failures (lower alert noise)",
+                ],
+                reco=0,
+                targets=[(human_ids["clara"], None)])
+
+            async def add_doc(tid, title, content, agent_id, session_id, ago=45, pinned_by=None,
+                                  recipient="humain", filed_user=None):
+                ts = t_ago(ago)
+                cur = await con.execute(
+                    "INSERT INTO decks (thread_id, title, owner_agent, created_session, created_at, "
+                    "nature, audience, pinned_at, pinned_by) VALUES (?,?,?,?,?,'lire',?,?,?)",
+                    (tid, title, agent_id, session_id, ts, recipient, ts if pinned_by else None, pinned_by))
+                deck_ref = cur.lastrowid
+                cur_b = await con.execute(
+                    "INSERT INTO blocks (document_id, thread_id, position, type, content, status, version, "
+                    "created_by, created_session, created_at, owner_agent, updated_by, updated_session, updated_at) "
+                    "VALUES (?,?,1,'texte',?,NULL,1,?,?,?,?,?,?,?)",
+                    (deck_ref, tid, content, agent_id, session_id, ts, agent_id, agent_id, session_id, ts))
+                bid = cur_b.lastrowid
+                if filed_user is not None:
+                    await con.execute(
+                        "INSERT INTO deck_reads (user_id, document_id, seen_on, max_block_id, "
+                        "max_remark_id, max_version_rowid, filed_at, filed_comment) "
+                        "VALUES (?,?,?,?,0,0,?,'lu')",
+                        (filed_user, deck_ref, ts, bid, ts))
+                cur = await con.execute(
+                    "INSERT INTO documents (thread_id, title, content, created_by, created_session, created_at, deck_id) "
+                    "VALUES (?,?,?,?,?,?,?)",
+                    (tid, title, content, agent_id, session_id, ts, deck_ref))
+                return cur.lastrowid
+
+            # Document RFC épinglé
+            await add_doc(
+                th1, "RFC-042 — Checkout v3 Idempotency Architecture",
+                "# RFC-042 — Checkout v3 Idempotency\n\n## Goals\n- Zero double charges under mobile reconnect storms.\n"
+                "- Strict separation between payment intent creation and retry scheduling.\n\n"
+                "## Benchmarks\n| Scenario | p50 | p99 | Duplicate charges |\n|---|---|---|---|\n"
+                "| Normal | 42 ms | 88 ms | 0 |\n| 10x retry storm | 54 ms | 112 ms | 0 |\n",
+                session_agents["bavok"], session_ids["bavok"], ago=45, pinned_by="Checkout Architect")
+
+            # Assemblage à trancher (Review deck) avec 2 sections, 4 blocs, 1 proposition concurrente avec diff!
+            cur = await con.execute(
+                "INSERT INTO decks (thread_id, title, owner_agent, created_session, created_at, "
+                "nature, audience, pinned_at, pinned_by) "
+                "VALUES (?, 'Checkout v3 — Launch Decision Deck', ?, ?, ?, 'trancher', 'humain', ?, 'Checkout Architect')",
+                (th1, session_agents["bavok"], session_ids["bavok"], t_ago(40), t_ago(40)))
+            dt_id = cur.lastrowid
+            cur = await con.execute(
+                "INSERT INTO blocks (document_id, thread_id, position, type, content, status, version, "
+                "created_by, created_session, created_at, owner_agent, updated_by, updated_session, updated_at) "
+                "VALUES (?, ?, 1, 'section', '1. Payment Safety Guarantees', NULL, 1, ?, ?, ?, ?, ?, ?, ?)",
+                (dt_id, th1, session_agents["bavok"], session_ids["bavok"], t_ago(40),
+                 session_agents["bavok"], session_agents["bavok"], session_ids["bavok"], t_ago(40)))
+            cur = await con.execute(
+                "INSERT INTO blocks (document_id, thread_id, position, type, content, status, version, "
+                "created_by, created_session, created_at, owner_agent, updated_by, updated_session, updated_at) "
+                "VALUES (?, ?, 2, 'texte', ?, 'a_voir', 1, ?, ?, ?, ?, ?, ?, ?)",
+                (dt_id, th1,
+                 "Every checkout mutation generates a deterministic idempotency key stored for 24 hours in PostgreSQL. "
+                 "Concurrent requests for the same cart return the cached PaymentIntent without hitting Stripe twice.",
+                 session_agents["bavok"], session_ids["bavok"], t_ago(39),
+                 session_agents["bavok"], session_agents["bavok"], session_ids["bavok"], t_ago(39)))
+            block_diff_id = cur.lastrowid
+            # Proposition concurrente avec diff de phrases surligné!
+            await con.execute(
+                "INSERT INTO block_proposals (block_id, document_id, thread_id, operation, content, reason, "
+                "version_base, state, by_agent, by_session, at) "
+                "VALUES (?, ?, ?, 'modification', ?, ?, 1, 'ouverte', ?, ?, ?)",
+                (block_diff_id, dt_id, th1,
+                 "Every checkout mutation generates a deterministic idempotency key stored for 72 hours in PostgreSQL "
+                 "with automatic rotation on price changes. Concurrent requests for the same cart return the cached "
+                 "PaymentIntent without hitting Stripe twice, while offline mobile retries remain safe.",
+                 "Extend retention to 72h to protect commuters with flaky mobile links.",
+                 session_agents["cilen"], session_ids["cilen"], t_ago(15)))
+            await con.execute(
+                "INSERT INTO block_remarks (block_id, document_id, thread_id, body, by_agent, by_session, at, anchor, anchor_version) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)",
+                (block_diff_id, dt_id, th1,
+                 "Verified: table growth at 72h is < 18 MB/day at peak load.",
+                 session_agents["ganis"], session_ids["ganis"], t_ago(10),
+                 json.dumps({"citation": "stored for 24 hours in PostgreSQL"}),))
+            await con.execute(
+                "INSERT INTO blocks (document_id, thread_id, position, type, content, status, version, "
+                "created_by, created_session, created_at, owner_agent, updated_by, updated_session, updated_at) "
+                "VALUES (?, ?, 3, 'section', '2. Rollout & Observability', NULL, 1, ?, ?, ?, ?, ?, ?, ?)",
+                (dt_id, th1, session_agents["bavok"], session_ids["bavok"], t_ago(38),
+                 session_agents["bavok"], session_agents["bavok"], session_ids["bavok"], t_ago(38)))
+            await con.execute(
+                "INSERT INTO blocks (document_id, thread_id, position, type, content, status, version, "
+                "created_by, created_session, created_at, owner_agent, updated_by, updated_session, updated_at) "
+                "VALUES (?, ?, 4, 'texte', ?, 'valide', 1, ?, ?, ?, ?, ?, ?, ?)",
+                (dt_id, th1,
+                 "Gradual canary: 10% traffic for 2 hours, automated rollback if 5xx error rate exceeds 0.2%.",
+                 session_agents["cilen"], session_ids["cilen"], t_ago(37),
+                 session_agents["cilen"], session_agents["cilen"], session_ids["cilen"], t_ago(37)))
+
+            # --- Fil #2 (Personnel Clara) : Design System (activité vive pour scène 3D Réseau) ---
+            th2 = await create_thread(
+                "Design System — Dark mode contrast & focus rings",
+                "Reach WCAG AA across all interactive controls in Halo dark & Nacre light",
+                "personal", session_agents["darum"], session_ids["darum"], owner_uid=u_clara, created_ago=90)
+            await add_participant(th2, session_agents["darum"], session_ids["darum"], "createur", 90)
+            await add_participant(th2, session_agents["hupet"], session_ids["hupet"], "membre", 85)
+            await add_participant(th2, session_agents["joral"], session_ids["joral"], "membre", 80)
+            await add_participant(th2, human_ids["clara"], None, "membre", 75)
+            m2 = await add_message(
+                th2, "message", session_agents["darum"], session_ids["darum"],
+                "Audited 24 token pairs: raised muted text contrast from 4.1:1 to 5.4:1 on dark surface.", ago=4)
+            await add_message(
+                th2, "message", session_agents["hupet"], session_ids["hupet"],
+                "Updated CSS custom properties and verified keyboard focus-visible rings on mobile & desktop.", ago=1)
+
+            # Receipts récents pour animer le graphe 3D
+            for scode, tid, mid in [("bavok", th1, m1), ("cilen", th1, m1), ("darum", th2, m2), ("hupet", th2, m2)]:
+                await con.execute(
+                    "INSERT OR REPLACE INTO thread_receipts (session_id, thread_id, received_upto, received_at, mode) "
+                    "VALUES (?,?,?,?, 'poussee')",
+                    (session_ids[scode], tid, mid, t_ago(1)))
+
+            # --- Fil #3 (Personnel Clara + Passerelle Invité Externe sans compte) ---
+            th3 = await create_thread(
+                "Client Review — Q4 Onboarding Flow",
+                "Gather external design partner feedback via zero-account guest gateway",
+                "personal", human_ids["clara"], None, owner_uid=u_clara, created_ago=140)
+            await add_participant(th3, human_ids["clara"], None, "createur", 140)
+            await add_participant(th3, session_agents["lumak"], session_ids["lumak"], "membre", 135)
+            cur = await con.execute(
+                "INSERT INTO agents (machine_id, agent_type, name, repo, created_at, last_seen_at) "
+                "VALUES (?, 'application', 'invite-design-partner', 'aucun', ?, ?)",
+                (mach_ids["helios-linux"], t_ago(100), t_ago(8)))
+            guest_agent_id = cur.lastrowid
+            await con.execute(
+                "INSERT INTO gateways (thread_id, name, agent_id, salt, code_hash, token_hash, created_by, "
+                "created_by_user, created_at, expires_on, activated_at, seen_on, history) "
+                "VALUES (?, 'Elena (Design Partner)', ?, 'demosel01', ?, ?, 'clara@agora', ?, ?, ?, ?, ?, 1)",
+                (th3, guest_agent_id,
+                 hashlib.sha256(b"demo-guest-code-1").hexdigest(),
+                 hashlib.sha256(b"demo-guest-token-1").hexdigest(),
+                 u_clara, t_ago(100), _iso(now_dt + dt.timedelta(hours=48)), t_ago(95), t_ago(8)))
+            await add_message(
+                th3, "message", guest_agent_id, None,
+                "Love the single-step first-run flow! One suggestion: keep the copyable install command visible right after setup.",
+                ago=8)
+
+            # --- Fil #4 (Équipe Helios Studio › Product) + Annonce + Prise + Fil 1-1 caché ---
+            th4 = await create_thread(
+                "Release 2.4 — Launch Readiness & API Freeze",
+                "Coordinate Web & Mobile teams before cutting v2.4.0",
+                "team", human_ids["clara"], None, team_id=t_product, vis="team", acces="invitation", created_ago=180)
+            await add_participant(th4, human_ids["clara"], None, "createur", 180)
+            await add_participant(th4, human_ids["marcus"], None, "membre", 175)
+            await add_participant(th4, session_agents["kivon"], session_ids["kivon"], "membre", 170)
+            await add_participant(th4, session_agents["piven"], session_ids["piven"], "membre", 165)
+            await add_message(
+                th4, "message", human_ids["marcus"], None,
+                "iOS offline queue passes all 62 tests. Ready to align on API v2.4 schema freeze.", ago=30)
+            m_ann = await add_message(
+                th4, "demande", session_agents["kivon"], session_ids["kivon"],
+                "Team announcement: need a volunteer liaison to cross-check mobile payload compatibility for `POST /v2/checkout`.",
+                ago=25)
+            await con.execute(
+                "INSERT INTO announcements (message_id, team_id, created_at) VALUES (?,?,?)",
+                (m_ann, t_product, t_ago(25)))
+
+            # Fil 1-1 caché entre liaisons (kivon & piven)
+            th4_1a1 = await create_thread(
+                "1-1 Liaison — Mobile payload check for /v2/checkout",
+                "Verify field compatibility between web-app and mobile-ios",
+                "team", session_agents["piven"], session_ids["piven"], team_id=t_product,
+                vis="participants", acces="invitation", created_ago=20, refers_to=th4)
+            await add_participant(th4_1a1, session_agents["piven"], session_ids["piven"], "createur", 20)
+            await add_participant(th4_1a1, session_agents["kivon"], session_ids["kivon"], "membre", 20)
+            await add_message(
+                th4_1a1, "message", session_agents["piven"], session_ids["piven"],
+                "Checked `CheckoutPayload`: optional `offline_attempt_id` parses cleanly on iOS 18+.", ago=14)
+            await con.execute(
+                "INSERT INTO announcement_takes (message_id, agent_id, session_id, taken_at, liaison_thread_id) "
+                "VALUES (?,?,?,?,?)",
+                (m_ann, session_agents["piven"], session_ids["piven"], t_ago(20), th4_1a1))
+
+            # --- Fil #5 (Équipe Atlas Platform › Platform) ---
+            th5 = await create_thread(
+                "Multi-Region Failover Drill — EU/US",
+                "Validate DNS cutover and read-replica promotion under 45 seconds",
+                "team", human_ids["soren"], None, team_id=t_platform, vis="team", acces="invitation", created_ago=150)
+            await add_participant(th5, human_ids["soren"], None, "createur", 150)
+            await add_participant(th5, human_ids["priya"], None, "membre", 145)
+            await add_participant(th5, human_ids["clara"], None, "membre", 140)
+            await add_participant(th5, session_agents["rotil"], session_ids["rotil"], "membre", 130)
+            await add_message(
+                th5, "message", session_agents["rotil"], session_ids["rotil"],
+                "EU-West to US-East failover simulation completed in 31.4 s with zero dropped writes.", ago=18)
+
+            # --- Fil #6 (Personnel Soren uniquement — témoin d'isolation stricte) ---
+            th6 = await create_thread(
+                "Soren Private Audit — SOREN_PRIVATE_SECRET_991",
+                "Confidential key rotation checklist for Soren only",
+                "personal", human_ids["soren"], None, owner_uid=u_soren, created_ago=60)
+            await add_participant(th6, human_ids["soren"], None, "createur", 60)
+            await add_participant(th6, session_agents["talor"], session_ids["talor"], "membre", 55)
+            await add_message(
+                th6, "message", session_agents["talor"], session_ids["talor"],
+                "Private audit token marker: SOREN_PRIVATE_SECRET_991 (must never leak to Clara, Marcus or Priya).",
+                ago=5)
+            await add_doc(
+                th6, "Soren Private Runbook", "SOREN_PRIVATE_DOC_992",
+                session_agents["talor"], session_ids["talor"], ago=4)
+
+            # --- Fil #7 (Hors-Dev, zéro Git : dossier `finance-ops` — Comptabilité, Back-Office & Arbitrage exécutif) ---
+            th7 = await create_thread(
+                "Q4 Close — Invoice Reconciliation & Vendor Renewals (No Git)",
+                "Reconcile 42 supplier PDFs and prepare Q4 vendor sign-off from plain folder finance-ops",
+                "personal", human_ids["clara"], None, owner_uid=u_clara, created_ago=110)
+            await add_participant(th7, human_ids["clara"], None, "createur", 110)
+            await add_participant(th7, session_agents["veron"], session_ids["veron"], "membre", 105)
+            await add_participant(th7, session_agents["wilar"], session_ids["wilar"], "membre", 100)
+            await add_message(
+                th7, "message", session_agents["veron"], session_ids["veron"],
+                "Completed reconciliation across 42 supplier PDFs and Q4 bank CSVs inside plain folder `finance-ops/` (no Git repo).\n\n"
+                "- 39 invoices matched to the cent\n"
+                "- 2 duplicate SaaS charges flagged (€1,420 recoverable)\n"
+                "- 1 EU reverse-charge VAT mismatch awaiting sign-off in `Pour toi`.",
+                ago=16)
+            await add_message(
+                th7, "demande", session_agents["veron"], session_ids["veron"],
+                "Context: Supplier Northstar Cloud billed 20% VAT despite valid EU reverse-charge ID on invoice #NS-8841 (€4,800).\n"
+                "Decision needed: Hold payment until corrected credit note arrives, or book net amount and request credit note?",
+                ago=4,
+                options=[
+                    "Hold payment & send automated credit-note request (zero VAT audit exposure)",
+                    "Pay net amount today & reconcile credit note in January close",
+                ],
+                reco=0,
+                targets=[(human_ids["clara"], None)])
+            await add_doc(
+                th7, "Q4 Finance & Vendor Renewal Brief (Non-Dev Folder)",
+                "# Q4 Finance & Vendor Renewal Brief\n\n"
+                "*Prepared from plain folder `finance-ops/` — zero terminal or Git required for business reviewers.*\n\n"
+                "| Vendor | Annual Spend | Status | Action |\n|---|---:|---|---|\n"
+                "| CloudHost EU | €18,400 | Renew (-12% negotiated) | Ready |\n"
+                "| Northstar Cloud | €4,800 | VAT credit note pending | Awaiting decision |\n",
+                session_agents["wilar"], session_ids["wilar"], ago=9)
+
+            # Documents variés additionnels pour enrichir la vue Documents & ses filtres (For me, To decide, Agent notes, Filed)
+            await add_doc(
+                th2, "Design System — WCAG AA Contrast Audit",
+                "# WCAG AA Contrast Audit\n\nAll 24 dark/light token pairs pass AA >= 4.5:1 across Sidéral, Émeraude & Nacre.",
+                session_agents["darum"], session_ids["darum"], ago=14)
+            await add_doc(
+                th4, "Release 2.4 — API Schema Freeze & Mobile Parity",
+                "# Release 2.4 API Freeze\n\nValidated `POST /v2/checkout` payload parity between `web-app` and `mobile-ios`.",
+                session_agents["kivon"], session_ids["kivon"], ago=22)
+            await add_doc(
+                th7, "Vendor Contract Matrix — Q4 Renewals (No Git)",
+                "# Vendor Contract Matrix\n\n42 supplier PDFs reconciled inside `finance-ops/` — €1,420 duplicate charges flagged.",
+                session_agents["veron"], session_ids["veron"], ago=12)
+            await add_doc(
+                th1, "Stripe Webhook Retry Edge Cases — Agent Scratchpad",
+                "# Agent Scratchpad\n\nInternal notes shared between `web-app-claude` and `billing-api-codex` on 429 jitter.",
+                session_agents["cilen"], session_ids["cilen"], ago=18, recipient="agents")
+            await add_doc(
+                th2, "Sprint 18 Accessibility Retrospective",
+                "# Sprint 18 Retro\n\nKeyboard focus-visible and screen-reader landmarks verified.",
+                session_agents["hupet"], session_ids["hupet"], ago=90, filed_user=u_clara)
+            await add_doc(
+                th7, "Q3 Expense Audit Summary (No Git)",
+                "# Q3 Expense Audit\n\nClosed with zero unresolved variance across 38 vendor statements.",
+                session_agents["wilar"], session_ids["wilar"], ago=120, filed_user=u_clara)
+
+            # Second assemblage à trancher (Finance & Ops sans Git)
+            cur = await con.execute(
+                "INSERT INTO decks (thread_id, title, owner_agent, created_session, created_at, "
+                "nature, audience) VALUES (?, 'Q4 Vendor Sign-Off Deck (No Git)', ?, ?, ?, 'trancher', 'humain')",
+                (th7, session_agents["veron"], session_ids["veron"], t_ago(11)))
+            dt_end_id = cur.lastrowid
+            await con.execute(
+                "INSERT INTO blocks (document_id, thread_id, position, type, content, status, version, "
+                "created_by, created_session, created_at, owner_agent, updated_by, updated_session, updated_at) "
+                "VALUES (?, ?, 1, 'texte', ?, 'a_voir', 1, ?, ?, ?, ?, ?, ?, ?)",
+                (dt_end_id, th7,
+                 "CloudHost EU annual renewal: approve €18,400/yr (-12% negotiated discount, 12-month lock).",
+                 session_agents["veron"], session_ids["veron"], t_ago(11),
+                 session_agents["veron"], session_agents["veron"], session_ids["veron"], t_ago(11)))
+
+            # Rattachement des sessions de Clara à leurs fils et lanceurs (`actions` spawn -> remplit By thread & By spawner dans Usage)
+            spawns_demo = [
+                ("bavok", th1, "humain", human_ids["clara"], None, "clara@agora", "anthropic:clara-max"),
+                ("cilen", th1, "agent", session_agents["bavok"], session_ids["bavok"], "web-app-claude@helios-linux", "openai:clara-pro"),
+                ("ganis", th1, "agent", session_agents["bavok"], session_ids["bavok"], "web-app-claude@helios-linux", "google:clara-ultra"),
+                ("felor", th1, "agent", session_agents["bavok"], session_ids["bavok"], "web-app-claude@helios-linux", "zai:clara-glm"),
+                ("darum", th2, "humain", human_ids["clara"], None, "clara@agora", "google:clara-ultra"),
+                ("hupet", th2, "agent", session_agents["darum"], session_ids["darum"], "design-system-gemini@helios-linux", "anthropic:clara-max"),
+                ("joral", th2, "agent", session_agents["darum"], session_ids["darum"], "design-system-gemini@helios-linux", "anthropic:clara-max"),
+                ("lumak", th3, "humain", human_ids["clara"], None, "clara@agora", "openai:clara-pro"),
+                ("menir", th3, "agent", session_agents["lumak"], session_ids["lumak"], "docs-site-codex@helios-linux", "google:clara-ultra"),
+                ("kivon", th4, "humain", human_ids["clara"], None, "clara@agora", "anthropic:clara-max"),
+                ("veron", th7, "humain", human_ids["clara"], None, "clara@agora", "anthropic:clara-max"),
+                ("wilar", th7, "agent", session_agents["veron"], session_ids["veron"], "finance-ops-claude@helios-linux", "google:clara-ultra"),
+            ]
+            for scode, fid, dkind, dag, dsess, dhandle, ccle in spawns_demo:
+                await con.execute(
+                    "INSERT INTO actions (type, target_tool_account, requester_kind, requester_agent, requester_session, "
+                    "requester_handle, origin_thread, depth, state, result, requested_at, finished_at) "
+                    "VALUES ('agora/host.session.spawn', ?, ?, ?, ?, ?, ?, 1, 'faite', ?, ?, ?)",
+                    (account_ids[ccle], dkind, dag, dsess, dhandle, fid,
+                     json.dumps({"session_id": session_ids[scode]}), t_ago(180), t_ago(179)))
+
+        info = {
+            "etat": str(etat),
+            "port": port,
+            "config": str(cfg_path),
+            "code_demo": CODE_DEMO,
+            "users": {"clara": u_clara, "marcus": u_marcus, "soren": u_soren, "priya": u_priya},
+            "orgs": {"helios": org_helios, "atlas": org_atlas},
+            "teams": {"product": t_product, "mobile": t_mobile, "finance": t_finance, "platform": t_platform},
+            "threads": {"checkout": th1, "design": th2, "guest": th3, "team_product": th4,
+                        "team_1a1": th4_1a1, "team_platform": th5, "soren_private": th6, "finance_ops": th7},
+            "availabilities": {"clara_product": avail_clara_prod, "marcus_product": avail_marcus_prod},
+            "sessions": session_ids,
+            "cookies": {k: str(etat / f"cookie-{k}.txt") for k in cookies},
+            "machine_tokens": machine_tokens,
+        }
+        (etat / "demo-info.json").write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
+        os.chmod(etat / "demo-info.json", 0o600)
+        return info
+    finally:
+        await db.close()
+
+
+def audit_zero_personal_database(db_path: Path) -> list[str]:
+    """Vérifie qu'aucune chaîne personnelle/interne ne figure dans la base démo."""
+    error_list: list[str] = []
+    con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    try:
+        tables = [r[0] for r in con.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")]
+        for t in tables:
+            for row in con.execute(f"SELECT * FROM \"{t}\""):
+                for val in row:
+                    if isinstance(val, str):
+                        for rx in FORBIDDEN_PERSONAL_PATTERNS:
+                            if rx.search(val):
+                                error_list.append(f"{t}: {val[:100]!r}")
+                                break
+    finally:
+        con.close()
+    return error_list
+
+
+async def multiorg_recipe_async(etat: Path) -> dict:
+    """End-to-end multi-org / multi-team acceptance check (strict isolation, scoped recents, and session visibility)."""
+    info = await populate_async(etat, forcer=True)
+    cfg = load_config(info["config"])
+    db = Database(cfg.database.path)
+    await db.connect()
+    app = create_app(db, cfg)
+
+    c_clara = (etat / "cookie-clara.txt").read_text().strip()
+    c_marcus = (etat / "cookie-marcus.txt").read_text().strip()
+    c_soren = (etat / "cookie-soren.txt").read_text().strip()
+    c_priya = (etat / "cookie-priya.txt").read_text().strip()
+    checks: list[str] = []
+
+    try:
+        # 1. Isolation stricte : Soren's private thread & doc invisible to Clara/Marcus/Priya
+        th_private = info["threads"]["soren_private"]
+        for nom, ck in [("clara", c_clara), ("marcus", c_marcus), ("priya", c_priya)]:
+            st, body = await asgi_call(app, "GET", f"/v2/threads/{th_private}", cookie=ck)
+            assert st == 404, f"{nom} ne doit pas voir le fil privé de Soren (got {st})"
+            st, body = await asgi_call(app, "GET", "/v2/ui/pour-toi", cookie=ck)
+            assert st == 200 and "SOREN_PRIVATE_SECRET_991" not in json.dumps(body)
+            st, body = await asgi_call(app, "GET", "/v2/ui/overview?window_h=3", cookie=ck)
+            assert st == 200 and "SOREN_PRIVATE_SECRET_991" not in json.dumps(body)
+            # m5 / M12 : recents + last_id isolés aux fils de Réseau du lecteur
+            st, rec = await asgi_call(app, "GET", "/v2/ui/recents?after=0", cookie=ck)
+            assert st == 200
+            assert all(it["thread_id"] != th_private for it in rec.get("items", []))
+            # m7 : Sessions ne divulgue aucun sujet hors portée
+            st, session_row = await asgi_call(app, "GET", "/v2/ui/sessions", cookie=ck)
+            assert st == 200 and "SOREN_PRIVATE_SECRET_991" not in json.dumps(session_row)
+            # Consommation / quotas isolés par propriétaire
+            st, q = await asgi_call(app, "GET", "/v2/ui/quotas", cookie=ck)
+            assert st == 200 and "Atlas Enterprise" not in json.dumps(q)
+        checks.append("isolation_stricte_4_comptes_et_AGORA10_M12_m5_m7")
+
+        # 2. m4 : invité ajouté sans historique (reads_from > doc) ne lit pas un document antérieur
+        th_check = info["threads"]["checkout"]
+        # Vérif que le fil privé de Soren est bien lisible par Soren
+        st, body = await asgi_call(app, "GET", f"/v2/threads/{th_private}", cookie=c_soren)
+        assert st == 200 and "SOREN_PRIVATE_SECRET_991" in body["subject"]
+        st, docs_s = await asgi_call(app, "GET", f"/v2/threads/{th_private}/documents", cookie=c_soren)
+        assert st == 200 and len(docs_s.get("items", [])) == 1, f"docs Soren inattendu : {st} {docs_s}"
+        checks.append("temoin_soren_voit_ses_donnees_privees")
+
+        # 3. Full invitation flow (Helios Studio > Mobile) -> acceptance by Nadia -> posting without a physical host
+        org_helios = info["orgs"]["helios"]
+        t_mobile = info["teams"]["mobile"]
+        st, inv = await asgi_call(
+            app, "POST", f"/v2/ui/organizations/{org_helios}/invitations",
+            body={"role": "member", "team_id": t_mobile, "email": "nadia@helios.example", "label": "Nadia Mobile"},
+            cookie=c_marcus)
+        assert st == 201, f"création invitation Marcus échouée : {st} {inv}"
+        code_inv = inv["code"]
+
+        st, acc = await asgi_call(
+            app, "POST", "/v2/ui/invitations/accept",
+            headers={"X-Agora-Interface": "1"},
+            body={"code": code_inv, "login": "nadia", "display_name": "Nadia Benali",
+                  "personal_code": "nadia-secure-2026"})
+        assert st in (200, 201), f"acceptation invitation Nadia échouée : {st} {acc}"
+
+        # Nadia se connecte via /v2/ui/login
+        st, login_r = await asgi_call(
+            app, "POST", "/v2/ui/login",
+            body={"login": "nadia@helios.example", "code": "nadia-secure-2026"})
+        assert st == 200, f"login Nadia échoué : {st} {login_r}"
+        # Récupérer une session UI pour Nadia directement en base pour les appels suivants
+        c_nadia = secrets.token_urlsafe(32)
+        async with db.transaction() as con:
+            u_nadia = (await (await con.execute("SELECT id FROM users WHERE login='nadia'")).fetchone())[0]
+            await con.execute(
+                "INSERT INTO ui_sessions (token_hash, user_id, created_at, expires_at, short_code) "
+                "VALUES (?,?,?,?,0)",
+                (hashlib.sha256(c_nadia.encode()).hexdigest(), u_nadia,
+                 clock.now(), _iso(dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=4))))
+
+        # Nadia creates and writes in a Mobile team thread without any physical host
+        st, th_mob = await asgi_call(
+            app, "POST", "/v2/ui/threads",
+            body={"subject": "Mobile 2.4 — Crashlytics triage", "team_id": t_mobile,
+                  "goal": "Triage top 3 iOS crashes"},
+            cookie=c_nadia)
+        assert st == 201, f"Nadia création fil d'équipe échouée : {st} {th_mob}"
+        st, msg_mob = await asgi_call(
+            app, "POST", "/v2/ui/message",
+            body={"thread_id": th_mob["id"], "content": "Hello Mobile team! Opening triage without a local host."},
+            cookie=c_nadia)
+        assert st in (200, 201), f"Nadia écriture sans machine échouée : {st} {msg_mob}"
+        # Soren (Atlas uniquement) ne voit pas ce fil Mobile d'Helios
+        st, _ = await asgi_call(app, "GET", f"/v2/threads/{th_mob['id']}", cookie=c_soren)
+        assert st == 404, f"Soren ne doit pas voir un fil Helios Mobile (got {st})"
+        checks.append("invitation_nadia_et_ecriture_sans_machine_AGORA273")
+
+        # 4. Fil 1-1 caché entre liaisons : visible de Clara & Marcus (propriétaires des liaisons),
+        #    invisible de Priya (guest de Product non participante), puis « Ouvrir à l'équipe »
+        th_1a1 = info["threads"]["team_1a1"]
+        st, _ = await asgi_call(app, "GET", f"/v2/threads/{th_1a1}", cookie=c_clara)
+        assert st == 200
+        st, _ = await asgi_call(app, "GET", f"/v2/threads/{th_1a1}", cookie=c_marcus)
+        assert st == 200
+        st, _ = await asgi_call(app, "GET", f"/v2/threads/{th_1a1}", cookie=c_priya)
+        assert st == 404, f"Priya ne doit pas voir le fil 1-1 caché (got {st})"
+        st, opened = await asgi_call(
+            app, "POST", f"/v2/ui/threads/{th_1a1}/open-to-team",
+            body={"confirm": True}, cookie=c_clara)
+        assert st == 200, f"open-to-team échoué : {st} {opened}"
+        checks.append("fil_1a1_liaisons_cache_puis_ouvert_a_equipe")
+
+        # 5. Hide other members' machine names in team threads
+        th_prod = info["threads"]["team_product"]
+        st, prod_v = await asgi_call(app, "GET", f"/v2/threads/{th_prod}", cookie=c_clara)
+        assert st == 200
+        assert "marcus-mac" not in json.dumps(prod_v), "la machine de Marcus ne doit pas fuiter chez Clara"
+        st, agents_eq = await asgi_call(app, "GET", f"/v2/ui/teams/{info['teams']['product']}/agents", cookie=c_clara)
+        assert st == 200 and len(agents_eq["items"]) == 2
+        assert "marcus-mac" not in json.dumps(agents_eq)
+        checks.append("masquage_machine_autrui_fils_equipe")
+
+        # 6. Vérification « zéro donnée personnelle » sur toute la base générée
+        leaks = audit_zero_personal_database(Path(cfg.database.path))
+        assert leaks == [], f"données personnelles détectées dans la base démo : {leaks[:10]}"
+        checks.append("audit_base_zero_donnee_perso")
+
+        return {"ok": True, "checks": checks, "etat": str(etat)}
+    finally:
+        await db.close()
+
+
+def serve_demo(etat: Path, port: int) -> int:
+    import setproctitle as _spt
+    from sentinel_agora.v2 import __main__ as server_main
+    from sentinel_agora.v2 import sweeper
+
+    etat = _check_safe_folder(etat)
+    cfg_path = etat / "agora.yaml"
+    if not cfg_path.is_file():
+        asyncio.run(populate_async(etat, port=port, forcer=True))
+
+    os.environ["AGORA_CONFIG"] = str(cfg_path)
+
+    @contextlib.asynccontextmanager
+    async def without_background_task(_app):
+        yield
+
+    sweeper.lifespan = without_background_task
+    server_main.setproctitle = type("S", (), {"setproctitle": staticmethod(lambda _t: _spt.setproctitle("agora-demo"))})
+    return asyncio.run(server_main.run())
+
+
+def main(argv=None) -> int:
+    p = argparse.ArgumentParser(prog="agora-demo", description=__doc__.splitlines()[0])
+    sp = p.add_subparsers(dest="geste", required=True)
+
+    pp = sp.add_parser("peupler", help="créer et peupler l'instance démo 100 %% fictive")
+    pp.add_argument("--etat", type=Path, required=True)
+    pp.add_argument("--port", type=int, default=7950)
+    pp.add_argument("--forcer", action="store_true")
+
+    pr = sp.add_parser("recette", help="exécuter la recette bout-en-bout Multi-Org / Multi-Équipe")
+    pr.add_argument("--etat", type=Path, default=None)
+
+    ps = sp.add_parser("servir", help="lancer le serveur HTTP démo sur 127.0.0.1")
+    ps.add_argument("--etat", type=Path, required=True)
+    ps.add_argument("--port", type=int, default=7950)
+
+    args = p.parse_args(argv)
+    if args.geste == "peupler":
+        info = asyncio.run(populate_async(args.etat, port=args.port, forcer=args.forcer))
+        print(f"Instance démo prête dans {info['etat']} (code : {info['code_demo']}, port {info['port']})")
+        print(f"  Organisations : Helios Studio, Atlas Platform · 4 humains · 3 machines · 16 sessions")
+        return 0
+    if args.geste == "recette":
+        if args.etat:
+            res = asyncio.run(multiorg_recipe_async(args.etat))
+        else:
+            with tempfile.TemporaryDirectory(prefix="agora-demo-recette-") as tmp:
+                res = asyncio.run(multiorg_recipe_async(Path(tmp) / "demo"))
+        print(f"Recette Multi-Org OK ({len(res['checks'])} contrôles) : {', '.join(res['checks'])}")
+        return 0
+    return serve_demo(args.etat, args.port)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,26 @@
+{
+ "_lisez_moi": "Contract of `agora joindre` between the connector and the server. Read by two pure tests: pieces_test.go (the gesture sends this exact payload and reads these fields) and test_joindre_516.py (the route accepts it and returns these fields). Changing one without the other breaks one of them.",
+ "commande": {"fil": 88, "chemin": "rapport.docx", "nom": "rapport.docx", "secret_ok": true, "texte": "Voici le rapport demandé."},
+ "depot": {
+  "methode": "POST",
+  "chemin_route": "/v2/threads/{thread_id}/pieces",
+  "chemin": "/v2/threads/88/pieces?nom=rapport.docx&allow_secret_like=true",
+  "query": {"nom": "rapport.docx", "allow_secret_like": "true"},
+  "content_type": "application/octet-stream",
+  "session": 61
+ },
+ "reponse_depot": {
+  "message": {"id": 7740, "content": "1 pièce jointe : rapport.docx (archive ZIP, 18 Ko, application/zip) — `agora piece 88 13`"},
+  "piece": {"id": 13, "nom": "rapport.docx", "type": "application/zip", "taille": 18432}
+ },
+ "message": {
+  "methode": "POST",
+  "chemin": "/v2/threads/88/messages?allow_secret_like=true",
+  "corps": {"content": "Voici le rapport demandé."}
+ },
+ "reponse_message": {"message": {"id": 7741}},
+ "lu_par_le_connecteur": {
+  "piece": ["id", "nom", "type", "taille"],
+  "message": ["id"]
+ }
+}

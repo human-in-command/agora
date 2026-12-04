@@ -1,0 +1,100 @@
+// Dropping off the hook shim's messages on a thread.
+package delivery
+
+import (
+	"fmt"
+
+	"agora/connector/internal/contract"
+	"agora/connector/internal/pyjson"
+)
+
+// -- drop off --------------------------------------------------------------
+
+func (l *Deliverer) say(s *Served, text string) {
+	if err := s.Delivery.Deliver(Prefix+" "+text, nil); err != nil {
+		l.journal(fmt.Sprintf("failed to notify session %d (%s)", s.SessionID, err))
+	}
+}
+
+// Deposit follows `_deposer`: the elements of a page, in order.
+func (l *Deliverer) Deposit(s *Served, items []any) {
+	tool := l.Tools[s.Tool]
+	_, ack, footer := contract.Properties(tool)
+	goos := ""
+	if l.Machine != nil {
+		goos = l.Machine.Name()
+	}
+	powershell := UnderPowerShell(goos, s.Signal.Shell)
+	delivered := false
+	for _, it := range items {
+		if s.closed {
+			break
+		}
+		msg, err := Normalize(pyjson.Obj(it))
+		if err != nil {
+			l.journal(fmt.Sprintf("unreadable item for session %d: ignored", s.SessionID))
+			continue
+		}
+		thread := msg.Thread
+		access := s.Signal.Access
+		if access == "" {
+			access = "api"
+		}
+		text := FormatFor(msg, !s.seenThreads[thread], footer, access, powershell)
+		// awaited BEFORE the drop-off — a reading of the inputs that passed
+		// between the drop-off and this line would lose the acknowledgement
+		// (Claude Code returns a direct delivery right away).
+		if ack {
+			l.mu.Lock()
+			s.entries[msg.ID] = msg.Cursor
+			s.noteDeposited(msg.ID, deposited{thread: thread, le: l.Clock(), message: msg.Kind == "message" && !msg.System})
+			l.mu.Unlock()
+		}
+		if err := s.Delivery.Deliver(text, map[string]any{"id": msg.ID, "fil": thread}); err != nil {
+			if ack {
+				l.mu.Lock()
+				delete(s.entries, msg.ID)
+				delete(s.depositedList, msg.ID)
+				l.mu.Unlock()
+			}
+			l.failure(s, err.Error())
+			break
+		}
+		delivered = true
+		if thread != "" {
+			s.seenThreads[thread] = true
+		}
+		l.mu.Lock()
+		if !ack {
+			s.toAck = Further(s.toAck, msg.Cursor)
+		}
+		s.After = msg.Cursor
+		l.mu.Unlock()
+		l.journal(fmt.Sprintf("deposited %s (thread %s) session %d", msg.ID, thread, s.SessionID))
+		l.restored(s)
+	}
+	if delivered {
+		l.reportActivity(false)
+	}
+}
+
+func (l *Deliverer) failure(s *Served, detail string) {
+	now := l.Clock()
+	if !s.failingNow {
+		s.failingNow, s.failingSince = true, now
+	}
+	l.journal(fmt.Sprintf("deposit refused for session %d: %s; retrying in %.0f s", s.SessionID, detail, s.backoff))
+	s.nextTry = now + s.backoff
+	s.backoff = min(s.backoff*2, MaxBackoffS)
+}
+
+func (l *Deliverer) restored(s *Served) {
+	if !s.failingNow {
+		return
+	}
+	duration := int64(l.Clock() - s.failingSince)
+	s.failingNow, s.failingSince, s.backoff, s.nextTry = false, 0, 1, 0
+	// Like the relay: a refused drop-off cannot be said in the session when
+	// it happens; it is said when the drop-off passes again.
+	l.say(s, fmt.Sprintf("restored (socket) after %d s.", duration))
+}

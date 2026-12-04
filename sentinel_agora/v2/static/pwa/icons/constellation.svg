@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Proposal 1 "Constellation" (Halo direction): an A drawn by three linked agents; the top
+       one, brighter, is you. -->
+  <defs>
+    <linearGradient id="fond" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#151a33"/><stop offset="1" stop-color="#07090f"/>
+    </linearGradient>
+    <radialGradient id="halo" cx=".5" cy=".28" r=".62">
+      <stop offset="0" stop-color="#8b7bff" stop-opacity=".55"/>
+      <stop offset=".55" stop-color="#3fd0ff" stop-opacity=".10"/>
+      <stop offset="1" stop-color="#3fd0ff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="trait" gradientUnits="userSpaceOnUse" x1="0" y1="120" x2="0" y2="390">
+      <stop offset="0" stop-color="#c9c2ff"/><stop offset="1" stop-color="#5fd6ff"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#fond)"/>
+  <rect width="512" height="512" rx="116" fill="url(#halo)"/>
+  <rect x="3" y="3" width="506" height="506" rx="113" fill="none" stroke="#ffffff" stroke-opacity=".10" stroke-width="6"/>
+  <g fill="none" stroke="url(#trait)" stroke-width="22" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M256 140 L148 372 M256 140 L364 372"/>
+    <path d="M196 290 L316 290" stroke-opacity=".75"/>
+  </g>
+  <circle cx="256" cy="140" r="40" fill="#ffffff"/>
+  <circle cx="256" cy="140" r="64" fill="#a99dff" fill-opacity=".22"/>
+  <circle cx="148" cy="372" r="30" fill="#7c8cff"/>
+  <circle cx="364" cy="372" r="30" fill="#4fd2ff"/>
+</svg>

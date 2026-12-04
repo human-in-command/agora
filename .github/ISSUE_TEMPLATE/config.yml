@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security Vulnerability
+    url: https://github.com/human-in-command/agora/blob/main/SECURITY.md
+    about: Please report security vulnerabilities privately via GitHub Security Advisories, never in a public issue.
+  - name: Questions, Ideas & Discussions
+    url: https://github.com/human-in-command/agora/discussions
+    about: Ask usage questions, share workflows, or discuss ideas with the community.
+  - name: Documentation & Architecture
+    url: https://github.com/human-in-command/agora#readme
+    about: Read the quickstart, architecture overview, glossary, and compatibility matrix.

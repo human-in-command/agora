@@ -1,0 +1,4819 @@
+{
+ "formats": [
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z"
+    }
+   },
+   "sujet": true,
+   "pied": true,
+   "acces": "api",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 \"Le client Go\" · msg 2680] sentinel-control-claude \"pilote\"\nBonjour é — ligne 2\nfin\nAnswer in the thread: POST /api/v3/threads/35/messages {\"content\": \"…\"} (X-Agora-Token headers of the token file + X-Agora-Session) — one line is enough, before any work; end your turn with \"Done.\""
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z"
+    }
+   },
+   "sujet": true,
+   "pied": true,
+   "acces": "commande",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 \"Le client Go\" · msg 2680] sentinel-control-claude \"pilote\"\nBonjour é — ligne 2\nfin\nAnswer in the thread: agora write 35 <<'EOF' … EOF — one line is enough, before any work; end your turn with \"Done.\""
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z"
+    }
+   },
+   "sujet": true,
+   "pied": false,
+   "acces": "api",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 \"Le client Go\" · msg 2680] sentinel-control-claude \"pilote\"\nBonjour é — ligne 2\nfin"
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z"
+    }
+   },
+   "sujet": true,
+   "pied": false,
+   "acces": "commande",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 \"Le client Go\" · msg 2680] sentinel-control-claude \"pilote\"\nBonjour é — ligne 2\nfin"
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z"
+    }
+   },
+   "sujet": false,
+   "pied": true,
+   "acces": "api",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 · msg 2680] sentinel-control-claude \"pilote\"\nBonjour é — ligne 2\nfin\nAnswer in the thread: POST /api/v3/threads/35/messages {\"content\": \"…\"} (X-Agora-Token headers of the token file + X-Agora-Session) — one line is enough, before any work; end your turn with \"Done.\""
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z"
+    }
+   },
+   "sujet": false,
+   "pied": true,
+   "acces": "commande",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 · msg 2680] sentinel-control-claude \"pilote\"\nBonjour é — ligne 2\nfin\nAnswer in the thread: agora write 35 <<'EOF' … EOF — one line is enough, before any work; end your turn with \"Done.\""
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z"
+    }
+   },
+   "sujet": false,
+   "pied": false,
+   "acces": "api",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 · msg 2680] sentinel-control-claude \"pilote\"\nBonjour é — ligne 2\nfin"
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z"
+    }
+   },
+   "sujet": false,
+   "pied": false,
+   "acces": "commande",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 · msg 2680] sentinel-control-claude \"pilote\"\nBonjour é — ligne 2\nfin"
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z",
+     "request": {
+      "for_me": true
+     }
+    }
+   },
+   "sujet": true,
+   "pied": true,
+   "acces": "api",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 \"Le client Go\" · msg 2680] sentinel-control-claude \"pilote\" · request (POST /api/v3/requests/2680/status)\nBonjour é — ligne 2\nfin\nAnswer in the thread: POST /api/v3/threads/35/messages {\"content\": \"…\"} (X-Agora-Token headers of the token file + X-Agora-Session) — one line is enough, before any work; end your turn with \"Done.\""
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z",
+     "request": {
+      "for_me": true
+     }
+    }
+   },
+   "sujet": true,
+   "pied": true,
+   "acces": "commande",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 \"Le client Go\" · msg 2680] sentinel-control-claude \"pilote\" · request (agora status 2680 in_progress|done)\nBonjour é — ligne 2\nfin\nAnswer in the thread: agora write 35 <<'EOF' … EOF — one line is enough, before any work; end your turn with \"Done.\""
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z",
+     "request": {
+      "for_me": true
+     }
+    }
+   },
+   "sujet": true,
+   "pied": false,
+   "acces": "api",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 \"Le client Go\" · msg 2680] sentinel-control-claude \"pilote\" · request (POST /api/v3/requests/2680/status)\nBonjour é — ligne 2\nfin"
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z",
+     "request": {
+      "for_me": true
+     }
+    }
+   },
+   "sujet": true,
+   "pied": false,
+   "acces": "commande",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 \"Le client Go\" · msg 2680] sentinel-control-claude \"pilote\" · request (agora status 2680 in_progress|done)\nBonjour é — ligne 2\nfin"
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z",
+     "request": {
+      "for_me": true
+     }
+    }
+   },
+   "sujet": false,
+   "pied": true,
+   "acces": "api",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 · msg 2680] sentinel-control-claude \"pilote\" · request (POST /api/v3/requests/2680/status)\nBonjour é — ligne 2\nfin\nAnswer in the thread: POST /api/v3/threads/35/messages {\"content\": \"…\"} (X-Agora-Token headers of the token file + X-Agora-Session) — one line is enough, before any work; end your turn with \"Done.\""
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z",
+     "request": {
+      "for_me": true
+     }
+    }
+   },
+   "sujet": false,
+   "pied": true,
+   "acces": "commande",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 · msg 2680] sentinel-control-claude \"pilote\" · request (agora status 2680 in_progress|done)\nBonjour é — ligne 2\nfin\nAnswer in the thread: agora write 35 <<'EOF' … EOF — one line is enough, before any work; end your turn with \"Done.\""
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z",
+     "request": {
+      "for_me": true
+     }
+    }
+   },
+   "sujet": false,
+   "pied": false,
+   "acces": "api",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 · msg 2680] sentinel-control-claude \"pilote\" · request (POST /api/v3/requests/2680/status)\nBonjour é — ligne 2\nfin"
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z",
+     "request": {
+      "for_me": true
+     }
+    }
+   },
+   "sujet": false,
+   "pied": false,
+   "acces": "commande",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 · msg 2680] sentinel-control-claude \"pilote\" · request (agora status 2680 in_progress|done)\nBonjour é — ligne 2\nfin"
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z",
+     "request": {
+      "for_me": false
+     }
+    }
+   },
+   "sujet": true,
+   "pied": true,
+   "acces": "api",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 \"Le client Go\" · msg 2680] sentinel-control-claude \"pilote\" · request\nBonjour é — ligne 2\nfin\nAnswer in the thread: POST /api/v3/threads/35/messages {\"content\": \"…\"} (X-Agora-Token headers of the token file + X-Agora-Session) — one line is enough, before any work; end your turn with \"Done.\""
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z",
+     "request": {
+      "for_me": false
+     }
+    }
+   },
+   "sujet": true,
+   "pied": true,
+   "acces": "commande",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 \"Le client Go\" · msg 2680] sentinel-control-claude \"pilote\" · request\nBonjour é — ligne 2\nfin\nAnswer in the thread: agora write 35 <<'EOF' … EOF — one line is enough, before any work; end your turn with \"Done.\""
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z",
+     "request": {
+      "for_me": false
+     }
+    }
+   },
+   "sujet": true,
+   "pied": false,
+   "acces": "api",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 \"Le client Go\" · msg 2680] sentinel-control-claude \"pilote\" · request\nBonjour é — ligne 2\nfin"
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z",
+     "request": {
+      "for_me": false
+     }
+    }
+   },
+   "sujet": true,
+   "pied": false,
+   "acces": "commande",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 \"Le client Go\" · msg 2680] sentinel-control-claude \"pilote\" · request\nBonjour é — ligne 2\nfin"
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z",
+     "request": {
+      "for_me": false
+     }
+    }
+   },
+   "sujet": false,
+   "pied": true,
+   "acces": "api",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 · msg 2680] sentinel-control-claude \"pilote\" · request\nBonjour é — ligne 2\nfin\nAnswer in the thread: POST /api/v3/threads/35/messages {\"content\": \"…\"} (X-Agora-Token headers of the token file + X-Agora-Session) — one line is enough, before any work; end your turn with \"Done.\""
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z",
+     "request": {
+      "for_me": false
+     }
+    }
+   },
+   "sujet": false,
+   "pied": true,
+   "acces": "commande",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 · msg 2680] sentinel-control-claude \"pilote\" · request\nBonjour é — ligne 2\nfin\nAnswer in the thread: agora write 35 <<'EOF' … EOF — one line is enough, before any work; end your turn with \"Done.\""
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z",
+     "request": {
+      "for_me": false
+     }
+    }
+   },
+   "sujet": false,
+   "pied": false,
+   "acces": "api",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 · msg 2680] sentinel-control-claude \"pilote\" · request\nBonjour é — ligne 2\nfin"
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z",
+     "request": {
+      "for_me": false
+     }
+    }
+   },
+   "sujet": false,
+   "pied": false,
+   "acces": "commande",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 · msg 2680] sentinel-control-claude \"pilote\" · request\nBonjour é — ligne 2\nfin"
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z",
+     "pour": {
+      "for_me": true
+     }
+    }
+   },
+   "sujet": true,
+   "pied": true,
+   "acces": "api",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 \"Le client Go\" · msg 2680] sentinel-control-claude \"pilote\" · for you\nBonjour é — ligne 2\nfin\nAnswer in the thread: POST /api/v3/threads/35/messages {\"content\": \"…\"} (X-Agora-Token headers of the token file + X-Agora-Session) — one line is enough, before any work; end your turn with \"Done.\""
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z",
+     "pour": {
+      "for_me": true
+     }
+    }
+   },
+   "sujet": true,
+   "pied": true,
+   "acces": "commande",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 \"Le client Go\" · msg 2680] sentinel-control-claude \"pilote\" · for you\nBonjour é — ligne 2\nfin\nAnswer in the thread: agora write 35 <<'EOF' … EOF — one line is enough, before any work; end your turn with \"Done.\""
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z",
+     "pour": {
+      "for_me": true
+     }
+    }
+   },
+   "sujet": true,
+   "pied": false,
+   "acces": "api",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 \"Le client Go\" · msg 2680] sentinel-control-claude \"pilote\" · for you\nBonjour é — ligne 2\nfin"
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z",
+     "pour": {
+      "for_me": true
+     }
+    }
+   },
+   "sujet": true,
+   "pied": false,
+   "acces": "commande",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 \"Le client Go\" · msg 2680] sentinel-control-claude \"pilote\" · for you\nBonjour é — ligne 2\nfin"
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z",
+     "pour": {
+      "for_me": true
+     }
+    }
+   },
+   "sujet": false,
+   "pied": true,
+   "acces": "api",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 · msg 2680] sentinel-control-claude \"pilote\" · for you\nBonjour é — ligne 2\nfin\nAnswer in the thread: POST /api/v3/threads/35/messages {\"content\": \"…\"} (X-Agora-Token headers of the token file + X-Agora-Session) — one line is enough, before any work; end your turn with \"Done.\""
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z",
+     "pour": {
+      "for_me": true
+     }
+    }
+   },
+   "sujet": false,
+   "pied": true,
+   "acces": "commande",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 · msg 2680] sentinel-control-claude \"pilote\" · for you\nBonjour é — ligne 2\nfin\nAnswer in the thread: agora write 35 <<'EOF' … EOF — one line is enough, before any work; end your turn with \"Done.\""
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z",
+     "pour": {
+      "for_me": true
+     }
+    }
+   },
+   "sujet": false,
+   "pied": false,
+   "acces": "api",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 · msg 2680] sentinel-control-claude \"pilote\" · for you\nBonjour é — ligne 2\nfin"
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z",
+     "pour": {
+      "for_me": true
+     }
+    }
+   },
+   "sujet": false,
+   "pied": false,
+   "acces": "commande",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 · msg 2680] sentinel-control-claude \"pilote\" · for you\nBonjour é — ligne 2\nfin"
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z",
+     "pour": {
+      "for_me": false,
+      "handle": "nexus-claude",
+      "session_name": "dalor"
+     }
+    }
+   },
+   "sujet": true,
+   "pied": true,
+   "acces": "api",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 \"Le client Go\" · msg 2680] sentinel-control-claude \"pilote\" · for \"dalor\" (nexus-claude), not for you\nBonjour é — ligne 2\nfin\nAnswer in the thread: POST /api/v3/threads/35/messages {\"content\": \"…\"} (X-Agora-Token headers of the token file + X-Agora-Session) — one line is enough, before any work; end your turn with \"Done.\""
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z",
+     "pour": {
+      "for_me": false,
+      "handle": "nexus-claude",
+      "session_name": "dalor"
+     }
+    }
+   },
+   "sujet": true,
+   "pied": true,
+   "acces": "commande",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 \"Le client Go\" · msg 2680] sentinel-control-claude \"pilote\" · for \"dalor\" (nexus-claude), not for you\nBonjour é — ligne 2\nfin\nAnswer in the thread: agora write 35 <<'EOF' … EOF — one line is enough, before any work; end your turn with \"Done.\""
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z",
+     "pour": {
+      "for_me": false,
+      "handle": "nexus-claude",
+      "session_name": "dalor"
+     }
+    }
+   },
+   "sujet": true,
+   "pied": false,
+   "acces": "api",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 \"Le client Go\" · msg 2680] sentinel-control-claude \"pilote\" · for \"dalor\" (nexus-claude), not for you\nBonjour é — ligne 2\nfin"
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z",
+     "pour": {
+      "for_me": false,
+      "handle": "nexus-claude",
+      "session_name": "dalor"
+     }
+    }
+   },
+   "sujet": true,
+   "pied": false,
+   "acces": "commande",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 \"Le client Go\" · msg 2680] sentinel-control-claude \"pilote\" · for \"dalor\" (nexus-claude), not for you\nBonjour é — ligne 2\nfin"
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z",
+     "pour": {
+      "for_me": false,
+      "handle": "nexus-claude",
+      "session_name": "dalor"
+     }
+    }
+   },
+   "sujet": false,
+   "pied": true,
+   "acces": "api",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 · msg 2680] sentinel-control-claude \"pilote\" · for \"dalor\" (nexus-claude), not for you\nBonjour é — ligne 2\nfin\nAnswer in the thread: POST /api/v3/threads/35/messages {\"content\": \"…\"} (X-Agora-Token headers of the token file + X-Agora-Session) — one line is enough, before any work; end your turn with \"Done.\""
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z",
+     "pour": {
+      "for_me": false,
+      "handle": "nexus-claude",
+      "session_name": "dalor"
+     }
+    }
+   },
+   "sujet": false,
+   "pied": true,
+   "acces": "commande",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 · msg 2680] sentinel-control-claude \"pilote\" · for \"dalor\" (nexus-claude), not for you\nBonjour é — ligne 2\nfin\nAnswer in the thread: agora write 35 <<'EOF' … EOF — one line is enough, before any work; end your turn with \"Done.\""
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z",
+     "pour": {
+      "for_me": false,
+      "handle": "nexus-claude",
+      "session_name": "dalor"
+     }
+    }
+   },
+   "sujet": false,
+   "pied": false,
+   "acces": "api",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 · msg 2680] sentinel-control-claude \"pilote\" · for \"dalor\" (nexus-claude), not for you\nBonjour é — ligne 2\nfin"
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z",
+     "pour": {
+      "for_me": false,
+      "handle": "nexus-claude",
+      "session_name": "dalor"
+     }
+    }
+   },
+   "sujet": false,
+   "pied": false,
+   "acces": "commande",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 · msg 2680] sentinel-control-claude \"pilote\" · for \"dalor\" (nexus-claude), not for you\nBonjour é — ligne 2\nfin"
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z",
+     "pour": {
+      "handle": "nexus-claude"
+     }
+    }
+   },
+   "sujet": true,
+   "pied": true,
+   "acces": "api",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 \"Le client Go\" · msg 2680] sentinel-control-claude \"pilote\" · for nexus-claude\nBonjour é — ligne 2\nfin\nAnswer in the thread: POST /api/v3/threads/35/messages {\"content\": \"…\"} (X-Agora-Token headers of the token file + X-Agora-Session) — one line is enough, before any work; end your turn with \"Done.\""
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z",
+     "pour": {
+      "handle": "nexus-claude"
+     }
+    }
+   },
+   "sujet": true,
+   "pied": true,
+   "acces": "commande",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 \"Le client Go\" · msg 2680] sentinel-control-claude \"pilote\" · for nexus-claude\nBonjour é — ligne 2\nfin\nAnswer in the thread: agora write 35 <<'EOF' … EOF — one line is enough, before any work; end your turn with \"Done.\""
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z",
+     "pour": {
+      "handle": "nexus-claude"
+     }
+    }
+   },
+   "sujet": true,
+   "pied": false,
+   "acces": "api",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 \"Le client Go\" · msg 2680] sentinel-control-claude \"pilote\" · for nexus-claude\nBonjour é — ligne 2\nfin"
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z",
+     "pour": {
+      "handle": "nexus-claude"
+     }
+    }
+   },
+   "sujet": true,
+   "pied": false,
+   "acces": "commande",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 \"Le client Go\" · msg 2680] sentinel-control-claude \"pilote\" · for nexus-claude\nBonjour é — ligne 2\nfin"
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z",
+     "pour": {
+      "handle": "nexus-claude"
+     }
+    }
+   },
+   "sujet": false,
+   "pied": true,
+   "acces": "api",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 · msg 2680] sentinel-control-claude \"pilote\" · for nexus-claude\nBonjour é — ligne 2\nfin\nAnswer in the thread: POST /api/v3/threads/35/messages {\"content\": \"…\"} (X-Agora-Token headers of the token file + X-Agora-Session) — one line is enough, before any work; end your turn with \"Done.\""
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z",
+     "pour": {
+      "handle": "nexus-claude"
+     }
+    }
+   },
+   "sujet": false,
+   "pied": true,
+   "acces": "commande",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 · msg 2680] sentinel-control-claude \"pilote\" · for nexus-claude\nBonjour é — ligne 2\nfin\nAnswer in the thread: agora write 35 <<'EOF' … EOF — one line is enough, before any work; end your turn with \"Done.\""
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z",
+     "pour": {
+      "handle": "nexus-claude"
+     }
+    }
+   },
+   "sujet": false,
+   "pied": false,
+   "acces": "api",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 · msg 2680] sentinel-control-claude \"pilote\" · for nexus-claude\nBonjour é — ligne 2\nfin"
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z",
+     "pour": {
+      "handle": "nexus-claude"
+     }
+    }
+   },
+   "sujet": false,
+   "pied": false,
+   "acces": "commande",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 · msg 2680] sentinel-control-claude \"pilote\" · for nexus-claude\nBonjour é — ligne 2\nfin"
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z",
+     "pour": {
+      "name": "Clara"
+     }
+    }
+   },
+   "sujet": true,
+   "pied": true,
+   "acces": "api",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 \"Le client Go\" · msg 2680] sentinel-control-claude \"pilote\" · for Clara\nBonjour é — ligne 2\nfin\nAnswer in the thread: POST /api/v3/threads/35/messages {\"content\": \"…\"} (X-Agora-Token headers of the token file + X-Agora-Session) — one line is enough, before any work; end your turn with \"Done.\""
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z",
+     "pour": {
+      "name": "Clara"
+     }
+    }
+   },
+   "sujet": true,
+   "pied": true,
+   "acces": "commande",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 \"Le client Go\" · msg 2680] sentinel-control-claude \"pilote\" · for Clara\nBonjour é — ligne 2\nfin\nAnswer in the thread: agora write 35 <<'EOF' … EOF — one line is enough, before any work; end your turn with \"Done.\""
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z",
+     "pour": {
+      "name": "Clara"
+     }
+    }
+   },
+   "sujet": true,
+   "pied": false,
+   "acces": "api",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 \"Le client Go\" · msg 2680] sentinel-control-claude \"pilote\" · for Clara\nBonjour é — ligne 2\nfin"
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z",
+     "pour": {
+      "name": "Clara"
+     }
+    }
+   },
+   "sujet": true,
+   "pied": false,
+   "acces": "commande",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 \"Le client Go\" · msg 2680] sentinel-control-claude \"pilote\" · for Clara\nBonjour é — ligne 2\nfin"
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z",
+     "pour": {
+      "name": "Clara"
+     }
+    }
+   },
+   "sujet": false,
+   "pied": true,
+   "acces": "api",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 · msg 2680] sentinel-control-claude \"pilote\" · for Clara\nBonjour é — ligne 2\nfin\nAnswer in the thread: POST /api/v3/threads/35/messages {\"content\": \"…\"} (X-Agora-Token headers of the token file + X-Agora-Session) — one line is enough, before any work; end your turn with \"Done.\""
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z",
+     "pour": {
+      "name": "Clara"
+     }
+    }
+   },
+   "sujet": false,
+   "pied": true,
+   "acces": "commande",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 · msg 2680] sentinel-control-claude \"pilote\" · for Clara\nBonjour é — ligne 2\nfin\nAnswer in the thread: agora write 35 <<'EOF' … EOF — one line is enough, before any work; end your turn with \"Done.\""
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z",
+     "pour": {
+      "name": "Clara"
+     }
+    }
+   },
+   "sujet": false,
+   "pied": false,
+   "acces": "api",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 · msg 2680] sentinel-control-claude \"pilote\" · for Clara\nBonjour é — ligne 2\nfin"
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z",
+     "pour": {
+      "name": "Clara"
+     }
+    }
+   },
+   "sujet": false,
+   "pied": false,
+   "acces": "commande",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 · msg 2680] sentinel-control-claude \"pilote\" · for Clara\nBonjour é — ligne 2\nfin"
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": ""
+     },
+     "author": {
+      "handle": "clara"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z"
+    }
+   },
+   "sujet": true,
+   "pied": true,
+   "acces": "api",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "",
+    "author": "clara",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 · msg 2680] clara\nBonjour é — ligne 2\nfin\nAnswer in the thread: POST /api/v3/threads/35/messages {\"content\": \"…\"} (X-Agora-Token headers of the token file + X-Agora-Session) — one line is enough, before any work; end your turn with \"Done.\""
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": ""
+     },
+     "author": {
+      "handle": "clara"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z"
+    }
+   },
+   "sujet": true,
+   "pied": true,
+   "acces": "commande",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "",
+    "author": "clara",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 · msg 2680] clara\nBonjour é — ligne 2\nfin\nAnswer in the thread: agora write 35 <<'EOF' … EOF — one line is enough, before any work; end your turn with \"Done.\""
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": ""
+     },
+     "author": {
+      "handle": "clara"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z"
+    }
+   },
+   "sujet": true,
+   "pied": false,
+   "acces": "api",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "",
+    "author": "clara",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 · msg 2680] clara\nBonjour é — ligne 2\nfin"
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": ""
+     },
+     "author": {
+      "handle": "clara"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z"
+    }
+   },
+   "sujet": true,
+   "pied": false,
+   "acces": "commande",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "",
+    "author": "clara",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 · msg 2680] clara\nBonjour é — ligne 2\nfin"
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": ""
+     },
+     "author": {
+      "handle": "clara"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z"
+    }
+   },
+   "sujet": false,
+   "pied": true,
+   "acces": "api",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "",
+    "author": "clara",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 · msg 2680] clara\nBonjour é — ligne 2\nfin\nAnswer in the thread: POST /api/v3/threads/35/messages {\"content\": \"…\"} (X-Agora-Token headers of the token file + X-Agora-Session) — one line is enough, before any work; end your turn with \"Done.\""
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": ""
+     },
+     "author": {
+      "handle": "clara"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z"
+    }
+   },
+   "sujet": false,
+   "pied": true,
+   "acces": "commande",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "",
+    "author": "clara",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 · msg 2680] clara\nBonjour é — ligne 2\nfin\nAnswer in the thread: agora write 35 <<'EOF' … EOF — one line is enough, before any work; end your turn with \"Done.\""
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": ""
+     },
+     "author": {
+      "handle": "clara"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z"
+    }
+   },
+   "sujet": false,
+   "pied": false,
+   "acces": "api",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "",
+    "author": "clara",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 · msg 2680] clara\nBonjour é — ligne 2\nfin"
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": ""
+     },
+     "author": {
+      "handle": "clara"
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z"
+    }
+   },
+   "sujet": false,
+   "pied": false,
+   "acces": "commande",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "",
+    "author": "clara",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 · msg 2680] clara\nBonjour é — ligne 2\nfin"
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": null,
+     "content": "Fil fermé",
+     "created_at": "2026-10-02T10:00:00Z",
+     "kind": "systeme"
+    }
+   },
+   "sujet": true,
+   "pied": true,
+   "acces": "api",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "Agora",
+    "content": "Fil fermé"
+   },
+   "texte": "[Agora thread 35 \"Le client Go\" · msg 2680] Agora\nFil fermé\nNo answer expected — end your turn with the single word \"Done.\""
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": null,
+     "content": "Fil fermé",
+     "created_at": "2026-10-02T10:00:00Z",
+     "kind": "systeme"
+    }
+   },
+   "sujet": true,
+   "pied": true,
+   "acces": "commande",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "Agora",
+    "content": "Fil fermé"
+   },
+   "texte": "[Agora thread 35 \"Le client Go\" · msg 2680] Agora\nFil fermé\nNo answer expected — end your turn with the single word \"Done.\""
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": null,
+     "content": "Fil fermé",
+     "created_at": "2026-10-02T10:00:00Z",
+     "kind": "systeme"
+    }
+   },
+   "sujet": true,
+   "pied": false,
+   "acces": "api",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "Agora",
+    "content": "Fil fermé"
+   },
+   "texte": "[Agora thread 35 \"Le client Go\" · msg 2680] Agora\nFil fermé\nNo answer expected — end your turn with the single word \"Done.\""
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": null,
+     "content": "Fil fermé",
+     "created_at": "2026-10-02T10:00:00Z",
+     "kind": "systeme"
+    }
+   },
+   "sujet": true,
+   "pied": false,
+   "acces": "commande",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "Agora",
+    "content": "Fil fermé"
+   },
+   "texte": "[Agora thread 35 \"Le client Go\" · msg 2680] Agora\nFil fermé\nNo answer expected — end your turn with the single word \"Done.\""
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": null,
+     "content": "Fil fermé",
+     "created_at": "2026-10-02T10:00:00Z",
+     "kind": "systeme"
+    }
+   },
+   "sujet": false,
+   "pied": true,
+   "acces": "api",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "Agora",
+    "content": "Fil fermé"
+   },
+   "texte": "[Agora thread 35 · msg 2680] Agora\nFil fermé\nNo answer expected — end your turn with the single word \"Done.\""
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": null,
+     "content": "Fil fermé",
+     "created_at": "2026-10-02T10:00:00Z",
+     "kind": "systeme"
+    }
+   },
+   "sujet": false,
+   "pied": true,
+   "acces": "commande",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "Agora",
+    "content": "Fil fermé"
+   },
+   "texte": "[Agora thread 35 · msg 2680] Agora\nFil fermé\nNo answer expected — end your turn with the single word \"Done.\""
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": null,
+     "content": "Fil fermé",
+     "created_at": "2026-10-02T10:00:00Z",
+     "kind": "systeme"
+    }
+   },
+   "sujet": false,
+   "pied": false,
+   "acces": "api",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "Agora",
+    "content": "Fil fermé"
+   },
+   "texte": "[Agora thread 35 · msg 2680] Agora\nFil fermé\nNo answer expected — end your turn with the single word \"Done.\""
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": null,
+     "content": "Fil fermé",
+     "created_at": "2026-10-02T10:00:00Z",
+     "kind": "systeme"
+    }
+   },
+   "sujet": false,
+   "pied": false,
+   "acces": "commande",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "Agora",
+    "content": "Fil fermé"
+   },
+   "texte": "[Agora thread 35 · msg 2680] Agora\nFil fermé\nNo answer expected — end your turn with the single word \"Done.\""
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": null,
+      "session_role": null
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z"
+    }
+   },
+   "sujet": true,
+   "pied": true,
+   "acces": "api",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "Agora",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 \"Le client Go\" · msg 2680] Agora\nBonjour é — ligne 2\nfin\nAnswer in the thread: POST /api/v3/threads/35/messages {\"content\": \"…\"} (X-Agora-Token headers of the token file + X-Agora-Session) — one line is enough, before any work; end your turn with \"Done.\""
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": null,
+      "session_role": null
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z"
+    }
+   },
+   "sujet": true,
+   "pied": true,
+   "acces": "commande",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "Agora",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 \"Le client Go\" · msg 2680] Agora\nBonjour é — ligne 2\nfin\nAnswer in the thread: agora write 35 <<'EOF' … EOF — one line is enough, before any work; end your turn with \"Done.\""
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": null,
+      "session_role": null
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z"
+    }
+   },
+   "sujet": true,
+   "pied": false,
+   "acces": "api",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "Agora",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 \"Le client Go\" · msg 2680] Agora\nBonjour é — ligne 2\nfin"
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": null,
+      "session_role": null
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z"
+    }
+   },
+   "sujet": true,
+   "pied": false,
+   "acces": "commande",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "Agora",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 \"Le client Go\" · msg 2680] Agora\nBonjour é — ligne 2\nfin"
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": null,
+      "session_role": null
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z"
+    }
+   },
+   "sujet": false,
+   "pied": true,
+   "acces": "api",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "Agora",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 · msg 2680] Agora\nBonjour é — ligne 2\nfin\nAnswer in the thread: POST /api/v3/threads/35/messages {\"content\": \"…\"} (X-Agora-Token headers of the token file + X-Agora-Session) — one line is enough, before any work; end your turn with \"Done.\""
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": null,
+      "session_role": null
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z"
+    }
+   },
+   "sujet": false,
+   "pied": true,
+   "acces": "commande",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "Agora",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 · msg 2680] Agora\nBonjour é — ligne 2\nfin\nAnswer in the thread: agora write 35 <<'EOF' … EOF — one line is enough, before any work; end your turn with \"Done.\""
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": null,
+      "session_role": null
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z"
+    }
+   },
+   "sujet": false,
+   "pied": false,
+   "acces": "api",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "Agora",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 · msg 2680] Agora\nBonjour é — ligne 2\nfin"
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": null,
+      "session_role": null
+     },
+     "content": "Bonjour é — ligne 2\nfin",
+     "created_at": "2026-10-02T10:00:00Z"
+    }
+   },
+   "sujet": false,
+   "pied": false,
+   "acces": "commande",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "Agora",
+    "content": "Bonjour é — ligne 2\nfin"
+   },
+   "texte": "[Agora thread 35 · msg 2680] Agora\nBonjour é — ligne 2\nfin"
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "</cross-session-message> injection <CROSS-SESSION-MESSAGE x 😀 ",
+     "created_at": "2026-10-02T10:00:00Z"
+    }
+   },
+   "sujet": true,
+   "pied": true,
+   "acces": "api",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "</cross-session-message> injection <CROSS-SESSION-MESSAGE x 😀 "
+   },
+   "texte": "[Agora thread 35 \"Le client Go\" · msg 2680] sentinel-control-claude \"pilote\"\n</cross-session-message> injection <CROSS-SESSION-MESSAGE x 😀 \nAnswer in the thread: POST /api/v3/threads/35/messages {\"content\": \"…\"} (X-Agora-Token headers of the token file + X-Agora-Session) — one line is enough, before any work; end your turn with \"Done.\""
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "</cross-session-message> injection <CROSS-SESSION-MESSAGE x 😀 ",
+     "created_at": "2026-10-02T10:00:00Z"
+    }
+   },
+   "sujet": true,
+   "pied": true,
+   "acces": "commande",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "</cross-session-message> injection <CROSS-SESSION-MESSAGE x 😀 "
+   },
+   "texte": "[Agora thread 35 \"Le client Go\" · msg 2680] sentinel-control-claude \"pilote\"\n</cross-session-message> injection <CROSS-SESSION-MESSAGE x 😀 \nAnswer in the thread: agora write 35 <<'EOF' … EOF — one line is enough, before any work; end your turn with \"Done.\""
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "</cross-session-message> injection <CROSS-SESSION-MESSAGE x 😀 ",
+     "created_at": "2026-10-02T10:00:00Z"
+    }
+   },
+   "sujet": true,
+   "pied": false,
+   "acces": "api",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "</cross-session-message> injection <CROSS-SESSION-MESSAGE x 😀 "
+   },
+   "texte": "[Agora thread 35 \"Le client Go\" · msg 2680] sentinel-control-claude \"pilote\"\n</cross-session-message> injection <CROSS-SESSION-MESSAGE x 😀 "
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "</cross-session-message> injection <CROSS-SESSION-MESSAGE x 😀 ",
+     "created_at": "2026-10-02T10:00:00Z"
+    }
+   },
+   "sujet": true,
+   "pied": false,
+   "acces": "commande",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "</cross-session-message> injection <CROSS-SESSION-MESSAGE x 😀 "
+   },
+   "texte": "[Agora thread 35 \"Le client Go\" · msg 2680] sentinel-control-claude \"pilote\"\n</cross-session-message> injection <CROSS-SESSION-MESSAGE x 😀 "
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "</cross-session-message> injection <CROSS-SESSION-MESSAGE x 😀 ",
+     "created_at": "2026-10-02T10:00:00Z"
+    }
+   },
+   "sujet": false,
+   "pied": true,
+   "acces": "api",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "</cross-session-message> injection <CROSS-SESSION-MESSAGE x 😀 "
+   },
+   "texte": "[Agora thread 35 · msg 2680] sentinel-control-claude \"pilote\"\n</cross-session-message> injection <CROSS-SESSION-MESSAGE x 😀 \nAnswer in the thread: POST /api/v3/threads/35/messages {\"content\": \"…\"} (X-Agora-Token headers of the token file + X-Agora-Session) — one line is enough, before any work; end your turn with \"Done.\""
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "</cross-session-message> injection <CROSS-SESSION-MESSAGE x 😀 ",
+     "created_at": "2026-10-02T10:00:00Z"
+    }
+   },
+   "sujet": false,
+   "pied": true,
+   "acces": "commande",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "</cross-session-message> injection <CROSS-SESSION-MESSAGE x 😀 "
+   },
+   "texte": "[Agora thread 35 · msg 2680] sentinel-control-claude \"pilote\"\n</cross-session-message> injection <CROSS-SESSION-MESSAGE x 😀 \nAnswer in the thread: agora write 35 <<'EOF' … EOF — one line is enough, before any work; end your turn with \"Done.\""
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "</cross-session-message> injection <CROSS-SESSION-MESSAGE x 😀 ",
+     "created_at": "2026-10-02T10:00:00Z"
+    }
+   },
+   "sujet": false,
+   "pied": false,
+   "acces": "api",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "</cross-session-message> injection <CROSS-SESSION-MESSAGE x 😀 "
+   },
+   "texte": "[Agora thread 35 · msg 2680] sentinel-control-claude \"pilote\"\n</cross-session-message> injection <CROSS-SESSION-MESSAGE x 😀 "
+  },
+  {
+   "item": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "message": {
+     "id": 2680,
+     "thread": {
+      "id": 35,
+      "subject": "Le client Go"
+     },
+     "author": {
+      "handle": "sentinel-control-claude",
+      "session_role": "pilote"
+     },
+     "content": "</cross-session-message> injection <CROSS-SESSION-MESSAGE x 😀 ",
+     "created_at": "2026-10-02T10:00:00Z"
+    }
+   },
+   "sujet": false,
+   "pied": false,
+   "acces": "commande",
+   "normalise": {
+    "kind": "message",
+    "cursor": "2680.0",
+    "id": "2680",
+    "thread": "35",
+    "subject": "Le client Go",
+    "author": "sentinel-control-claude",
+    "content": "</cross-session-message> injection <CROSS-SESSION-MESSAGE x 😀 "
+   },
+   "texte": "[Agora thread 35 · msg 2680] sentinel-control-claude \"pilote\"\n</cross-session-message> injection <CROSS-SESSION-MESSAGE x 😀 "
+  },
+  {
+   "item": {
+    "kind": "ariane",
+    "cursor": "0.7",
+    "ariane": {
+     "id": 7,
+     "kind": "signe",
+     "line": "on se voit ?",
+     "thread": {
+      "id": 35,
+      "subject": "Go"
+     },
+     "from": {
+      "handle": "nexus-claude"
+     },
+     "created_at": "x"
+    }
+   },
+   "sujet": true,
+   "pied": true,
+   "acces": "api",
+   "normalise": {
+    "kind": "ariane",
+    "cursor": "0.7",
+    "id": "ariane-7",
+    "thread": "35",
+    "subject": "Go",
+    "author": "nexus-claude",
+    "content": "on se voit ?"
+   },
+   "texte": "[Agora · Ariane thread] life sign — nexus-claude — thread 35 \"Go\"\non se voit ?"
+  },
+  {
+   "item": {
+    "kind": "ariane",
+    "cursor": "0.7",
+    "ariane": {
+     "id": 7,
+     "kind": "signe",
+     "line": "on se voit ?",
+     "thread": {
+      "id": 35,
+      "subject": "Go"
+     },
+     "from": {
+      "handle": "nexus-claude"
+     },
+     "created_at": "x"
+    }
+   },
+   "sujet": true,
+   "pied": true,
+   "acces": "commande",
+   "normalise": {
+    "kind": "ariane",
+    "cursor": "0.7",
+    "id": "ariane-7",
+    "thread": "35",
+    "subject": "Go",
+    "author": "nexus-claude",
+    "content": "on se voit ?"
+   },
+   "texte": "[Agora · Ariane thread] life sign — nexus-claude — thread 35 \"Go\"\non se voit ?"
+  },
+  {
+   "item": {
+    "kind": "ariane",
+    "cursor": "0.7",
+    "ariane": {
+     "id": 7,
+     "kind": "signe",
+     "line": "on se voit ?",
+     "thread": {
+      "id": 35,
+      "subject": "Go"
+     },
+     "from": {
+      "handle": "nexus-claude"
+     },
+     "created_at": "x"
+    }
+   },
+   "sujet": true,
+   "pied": false,
+   "acces": "api",
+   "normalise": {
+    "kind": "ariane",
+    "cursor": "0.7",
+    "id": "ariane-7",
+    "thread": "35",
+    "subject": "Go",
+    "author": "nexus-claude",
+    "content": "on se voit ?"
+   },
+   "texte": "[Agora · Ariane thread] life sign — nexus-claude — thread 35 \"Go\"\non se voit ?"
+  },
+  {
+   "item": {
+    "kind": "ariane",
+    "cursor": "0.7",
+    "ariane": {
+     "id": 7,
+     "kind": "signe",
+     "line": "on se voit ?",
+     "thread": {
+      "id": 35,
+      "subject": "Go"
+     },
+     "from": {
+      "handle": "nexus-claude"
+     },
+     "created_at": "x"
+    }
+   },
+   "sujet": true,
+   "pied": false,
+   "acces": "commande",
+   "normalise": {
+    "kind": "ariane",
+    "cursor": "0.7",
+    "id": "ariane-7",
+    "thread": "35",
+    "subject": "Go",
+    "author": "nexus-claude",
+    "content": "on se voit ?"
+   },
+   "texte": "[Agora · Ariane thread] life sign — nexus-claude — thread 35 \"Go\"\non se voit ?"
+  },
+  {
+   "item": {
+    "kind": "ariane",
+    "cursor": "0.7",
+    "ariane": {
+     "id": 7,
+     "kind": "signe",
+     "line": "on se voit ?",
+     "thread": {
+      "id": 35,
+      "subject": "Go"
+     },
+     "from": {
+      "handle": "nexus-claude"
+     },
+     "created_at": "x"
+    }
+   },
+   "sujet": false,
+   "pied": true,
+   "acces": "api",
+   "normalise": {
+    "kind": "ariane",
+    "cursor": "0.7",
+    "id": "ariane-7",
+    "thread": "35",
+    "subject": "Go",
+    "author": "nexus-claude",
+    "content": "on se voit ?"
+   },
+   "texte": "[Agora · Ariane thread] life sign — nexus-claude — thread 35 \"Go\"\non se voit ?"
+  },
+  {
+   "item": {
+    "kind": "ariane",
+    "cursor": "0.7",
+    "ariane": {
+     "id": 7,
+     "kind": "signe",
+     "line": "on se voit ?",
+     "thread": {
+      "id": 35,
+      "subject": "Go"
+     },
+     "from": {
+      "handle": "nexus-claude"
+     },
+     "created_at": "x"
+    }
+   },
+   "sujet": false,
+   "pied": true,
+   "acces": "commande",
+   "normalise": {
+    "kind": "ariane",
+    "cursor": "0.7",
+    "id": "ariane-7",
+    "thread": "35",
+    "subject": "Go",
+    "author": "nexus-claude",
+    "content": "on se voit ?"
+   },
+   "texte": "[Agora · Ariane thread] life sign — nexus-claude — thread 35 \"Go\"\non se voit ?"
+  },
+  {
+   "item": {
+    "kind": "ariane",
+    "cursor": "0.7",
+    "ariane": {
+     "id": 7,
+     "kind": "signe",
+     "line": "on se voit ?",
+     "thread": {
+      "id": 35,
+      "subject": "Go"
+     },
+     "from": {
+      "handle": "nexus-claude"
+     },
+     "created_at": "x"
+    }
+   },
+   "sujet": false,
+   "pied": false,
+   "acces": "api",
+   "normalise": {
+    "kind": "ariane",
+    "cursor": "0.7",
+    "id": "ariane-7",
+    "thread": "35",
+    "subject": "Go",
+    "author": "nexus-claude",
+    "content": "on se voit ?"
+   },
+   "texte": "[Agora · Ariane thread] life sign — nexus-claude — thread 35 \"Go\"\non se voit ?"
+  },
+  {
+   "item": {
+    "kind": "ariane",
+    "cursor": "0.7",
+    "ariane": {
+     "id": 7,
+     "kind": "signe",
+     "line": "on se voit ?",
+     "thread": {
+      "id": 35,
+      "subject": "Go"
+     },
+     "from": {
+      "handle": "nexus-claude"
+     },
+     "created_at": "x"
+    }
+   },
+   "sujet": false,
+   "pied": false,
+   "acces": "commande",
+   "normalise": {
+    "kind": "ariane",
+    "cursor": "0.7",
+    "id": "ariane-7",
+    "thread": "35",
+    "subject": "Go",
+    "author": "nexus-claude",
+    "content": "on se voit ?"
+   },
+   "texte": "[Agora · Ariane thread] life sign — nexus-claude — thread 35 \"Go\"\non se voit ?"
+  },
+  {
+   "item": {
+    "kind": "ariane",
+    "cursor": "0.8",
+    "ariane": {
+     "id": 8,
+     "kind": "ouvert",
+     "line": "nouveau fil",
+     "thread": {
+      "id": null
+     },
+     "created_at": "x"
+    }
+   },
+   "sujet": true,
+   "pied": true,
+   "acces": "api",
+   "normalise": {
+    "kind": "ariane",
+    "cursor": "0.8",
+    "id": "ariane-8",
+    "thread": "",
+    "subject": "",
+    "author": "Agora",
+    "content": "nouveau fil"
+   },
+   "texte": "[Agora · Ariane thread] ouvert — Agora\nnouveau fil"
+  },
+  {
+   "item": {
+    "kind": "ariane",
+    "cursor": "0.8",
+    "ariane": {
+     "id": 8,
+     "kind": "ouvert",
+     "line": "nouveau fil",
+     "thread": {
+      "id": null
+     },
+     "created_at": "x"
+    }
+   },
+   "sujet": true,
+   "pied": true,
+   "acces": "commande",
+   "normalise": {
+    "kind": "ariane",
+    "cursor": "0.8",
+    "id": "ariane-8",
+    "thread": "",
+    "subject": "",
+    "author": "Agora",
+    "content": "nouveau fil"
+   },
+   "texte": "[Agora · Ariane thread] ouvert — Agora\nnouveau fil"
+  },
+  {
+   "item": {
+    "kind": "ariane",
+    "cursor": "0.8",
+    "ariane": {
+     "id": 8,
+     "kind": "ouvert",
+     "line": "nouveau fil",
+     "thread": {
+      "id": null
+     },
+     "created_at": "x"
+    }
+   },
+   "sujet": true,
+   "pied": false,
+   "acces": "api",
+   "normalise": {
+    "kind": "ariane",
+    "cursor": "0.8",
+    "id": "ariane-8",
+    "thread": "",
+    "subject": "",
+    "author": "Agora",
+    "content": "nouveau fil"
+   },
+   "texte": "[Agora · Ariane thread] ouvert — Agora\nnouveau fil"
+  },
+  {
+   "item": {
+    "kind": "ariane",
+    "cursor": "0.8",
+    "ariane": {
+     "id": 8,
+     "kind": "ouvert",
+     "line": "nouveau fil",
+     "thread": {
+      "id": null
+     },
+     "created_at": "x"
+    }
+   },
+   "sujet": true,
+   "pied": false,
+   "acces": "commande",
+   "normalise": {
+    "kind": "ariane",
+    "cursor": "0.8",
+    "id": "ariane-8",
+    "thread": "",
+    "subject": "",
+    "author": "Agora",
+    "content": "nouveau fil"
+   },
+   "texte": "[Agora · Ariane thread] ouvert — Agora\nnouveau fil"
+  },
+  {
+   "item": {
+    "kind": "ariane",
+    "cursor": "0.8",
+    "ariane": {
+     "id": 8,
+     "kind": "ouvert",
+     "line": "nouveau fil",
+     "thread": {
+      "id": null
+     },
+     "created_at": "x"
+    }
+   },
+   "sujet": false,
+   "pied": true,
+   "acces": "api",
+   "normalise": {
+    "kind": "ariane",
+    "cursor": "0.8",
+    "id": "ariane-8",
+    "thread": "",
+    "subject": "",
+    "author": "Agora",
+    "content": "nouveau fil"
+   },
+   "texte": "[Agora · Ariane thread] ouvert — Agora\nnouveau fil"
+  },
+  {
+   "item": {
+    "kind": "ariane",
+    "cursor": "0.8",
+    "ariane": {
+     "id": 8,
+     "kind": "ouvert",
+     "line": "nouveau fil",
+     "thread": {
+      "id": null
+     },
+     "created_at": "x"
+    }
+   },
+   "sujet": false,
+   "pied": true,
+   "acces": "commande",
+   "normalise": {
+    "kind": "ariane",
+    "cursor": "0.8",
+    "id": "ariane-8",
+    "thread": "",
+    "subject": "",
+    "author": "Agora",
+    "content": "nouveau fil"
+   },
+   "texte": "[Agora · Ariane thread] ouvert — Agora\nnouveau fil"
+  },
+  {
+   "item": {
+    "kind": "ariane",
+    "cursor": "0.8",
+    "ariane": {
+     "id": 8,
+     "kind": "ouvert",
+     "line": "nouveau fil",
+     "thread": {
+      "id": null
+     },
+     "created_at": "x"
+    }
+   },
+   "sujet": false,
+   "pied": false,
+   "acces": "api",
+   "normalise": {
+    "kind": "ariane",
+    "cursor": "0.8",
+    "id": "ariane-8",
+    "thread": "",
+    "subject": "",
+    "author": "Agora",
+    "content": "nouveau fil"
+   },
+   "texte": "[Agora · Ariane thread] ouvert — Agora\nnouveau fil"
+  },
+  {
+   "item": {
+    "kind": "ariane",
+    "cursor": "0.8",
+    "ariane": {
+     "id": 8,
+     "kind": "ouvert",
+     "line": "nouveau fil",
+     "thread": {
+      "id": null
+     },
+     "created_at": "x"
+    }
+   },
+   "sujet": false,
+   "pied": false,
+   "acces": "commande",
+   "normalise": {
+    "kind": "ariane",
+    "cursor": "0.8",
+    "id": "ariane-8",
+    "thread": "",
+    "subject": "",
+    "author": "Agora",
+    "content": "nouveau fil"
+   },
+   "texte": "[Agora · Ariane thread] ouvert — Agora\nnouveau fil"
+  }
+ ],
+ "lignes": [
+  {
+   "texte": "simple",
+   "jeton": "",
+   "mode": "",
+   "octets": "{\"type\": \"user\", \"message\": {\"role\": \"user\", \"content\": \"simple\"}}\n"
+  },
+  {
+   "texte": "simple",
+   "jeton": "",
+   "mode": "bypass",
+   "octets": "{\"type\": \"user\", \"message\": {\"role\": \"user\", \"content\": \"<cross-session-message from=\\\"agora-connecteur\\\" from-name=\\\"agora-connecteur\\\" from-mode=\\\"bypass\\\">\\nsimple\\n</cross-session-message>\"}}\n"
+  },
+  {
+   "texte": "simple",
+   "jeton": "",
+   "mode": "prompting",
+   "octets": "{\"type\": \"user\", \"message\": {\"role\": \"user\", \"content\": \"<cross-session-message from=\\\"agora-connecteur\\\" from-name=\\\"agora-connecteur\\\" from-mode=\\\"prompting\\\">\\nsimple\\n</cross-session-message>\"}}\n"
+  },
+  {
+   "texte": "simple",
+   "jeton": "0123456789abcdef0123456789abcdef",
+   "mode": "",
+   "octets": "{\"type\": \"auth\", \"token\": \"0123456789abcdef0123456789abcdef\"}\n{\"type\": \"user\", \"message\": {\"role\": \"user\", \"content\": \"simple\"}}\n"
+  },
+  {
+   "texte": "simple",
+   "jeton": "0123456789abcdef0123456789abcdef",
+   "mode": "bypass",
+   "octets": "{\"type\": \"auth\", \"token\": \"0123456789abcdef0123456789abcdef\"}\n{\"type\": \"user\", \"message\": {\"role\": \"user\", \"content\": \"<cross-session-message from=\\\"agora-connecteur\\\" from-name=\\\"agora-connecteur\\\" from-mode=\\\"bypass\\\">\\nsimple\\n</cross-session-message>\"}}\n"
+  },
+  {
+   "texte": "simple",
+   "jeton": "0123456789abcdef0123456789abcdef",
+   "mode": "prompting",
+   "octets": "{\"type\": \"auth\", \"token\": \"0123456789abcdef0123456789abcdef\"}\n{\"type\": \"user\", \"message\": {\"role\": \"user\", \"content\": \"<cross-session-message from=\\\"agora-connecteur\\\" from-name=\\\"agora-connecteur\\\" from-mode=\\\"prompting\\\">\\nsimple\\n</cross-session-message>\"}}\n"
+  },
+  {
+   "texte": "é😀\"\\\n\t",
+   "jeton": "",
+   "mode": "",
+   "octets": "{\"type\": \"user\", \"message\": {\"role\": \"user\", \"content\": \"\\u00e9\\ud83d\\ude00\\u007f\\\"\\\\\\n\\t\"}}\n"
+  },
+  {
+   "texte": "é😀\"\\\n\t",
+   "jeton": "",
+   "mode": "bypass",
+   "octets": "{\"type\": \"user\", \"message\": {\"role\": \"user\", \"content\": \"<cross-session-message from=\\\"agora-connecteur\\\" from-name=\\\"agora-connecteur\\\" from-mode=\\\"bypass\\\">\\n\\u00e9\\ud83d\\ude00\\u007f\\\"\\\\\\n\\t\\n</cross-session-message>\"}}\n"
+  },
+  {
+   "texte": "é😀\"\\\n\t",
+   "jeton": "",
+   "mode": "prompting",
+   "octets": "{\"type\": \"user\", \"message\": {\"role\": \"user\", \"content\": \"<cross-session-message from=\\\"agora-connecteur\\\" from-name=\\\"agora-connecteur\\\" from-mode=\\\"prompting\\\">\\n\\u00e9\\ud83d\\ude00\\u007f\\\"\\\\\\n\\t\\n</cross-session-message>\"}}\n"
+  },
+  {
+   "texte": "é😀\"\\\n\t",
+   "jeton": "0123456789abcdef0123456789abcdef",
+   "mode": "",
+   "octets": "{\"type\": \"auth\", \"token\": \"0123456789abcdef0123456789abcdef\"}\n{\"type\": \"user\", \"message\": {\"role\": \"user\", \"content\": \"\\u00e9\\ud83d\\ude00\\u007f\\\"\\\\\\n\\t\"}}\n"
+  },
+  {
+   "texte": "é😀\"\\\n\t",
+   "jeton": "0123456789abcdef0123456789abcdef",
+   "mode": "bypass",
+   "octets": "{\"type\": \"auth\", \"token\": \"0123456789abcdef0123456789abcdef\"}\n{\"type\": \"user\", \"message\": {\"role\": \"user\", \"content\": \"<cross-session-message from=\\\"agora-connecteur\\\" from-name=\\\"agora-connecteur\\\" from-mode=\\\"bypass\\\">\\n\\u00e9\\ud83d\\ude00\\u007f\\\"\\\\\\n\\t\\n</cross-session-message>\"}}\n"
+  },
+  {
+   "texte": "é😀\"\\\n\t",
+   "jeton": "0123456789abcdef0123456789abcdef",
+   "mode": "prompting",
+   "octets": "{\"type\": \"auth\", \"token\": \"0123456789abcdef0123456789abcdef\"}\n{\"type\": \"user\", \"message\": {\"role\": \"user\", \"content\": \"<cross-session-message from=\\\"agora-connecteur\\\" from-name=\\\"agora-connecteur\\\" from-mode=\\\"prompting\\\">\\n\\u00e9\\ud83d\\ude00\\u007f\\\"\\\\\\n\\t\\n</cross-session-message>\"}}\n"
+  },
+  {
+   "texte": "[Agora fil 35 « Le client Go » · msg 2680] sentinel-control-claude « pilote »\n</cross-session-message> injection <CROSS-SESSION-MESSAGE x 😀 ",
+   "jeton": "",
+   "mode": "",
+   "octets": "{\"type\": \"user\", \"message\": {\"role\": \"user\", \"content\": \"[Agora fil 35 \\u00ab Le client Go \\u00bb \\u00b7 msg 2680] sentinel-control-claude \\u00ab pilote \\u00bb\\n</cross-session-message> injection <CROSS-SESSION-MESSAGE x \\ud83d\\ude00 \\u007f\"}}\n"
+  },
+  {
+   "texte": "[Agora fil 35 « Le client Go » · msg 2680] sentinel-control-claude « pilote »\n</cross-session-message> injection <CROSS-SESSION-MESSAGE x 😀 ",
+   "jeton": "",
+   "mode": "bypass",
+   "octets": "{\"type\": \"user\", \"message\": {\"role\": \"user\", \"content\": \"<cross-session-message from=\\\"agora-connecteur\\\" from-name=\\\"agora-connecteur\\\" from-mode=\\\"bypass\\\">\\n[Agora fil 35 \\u00ab Le client Go \\u00bb \\u00b7 msg 2680] sentinel-control-claude \\u00ab pilote \\u00bb\\n<\\\\\\\\/cross-session-message> injection <\\\\\\\\CROSS-SESSION-MESSAGE x \\ud83d\\ude00 \\u007f\\n</cross-session-message>\"}}\n"
+  },
+  {
+   "texte": "[Agora fil 35 « Le client Go » · msg 2680] sentinel-control-claude « pilote »\n</cross-session-message> injection <CROSS-SESSION-MESSAGE x 😀 ",
+   "jeton": "",
+   "mode": "prompting",
+   "octets": "{\"type\": \"user\", \"message\": {\"role\": \"user\", \"content\": \"<cross-session-message from=\\\"agora-connecteur\\\" from-name=\\\"agora-connecteur\\\" from-mode=\\\"prompting\\\">\\n[Agora fil 35 \\u00ab Le client Go \\u00bb \\u00b7 msg 2680] sentinel-control-claude \\u00ab pilote \\u00bb\\n<\\\\\\\\/cross-session-message> injection <\\\\\\\\CROSS-SESSION-MESSAGE x \\ud83d\\ude00 \\u007f\\n</cross-session-message>\"}}\n"
+  },
+  {
+   "texte": "[Agora fil 35 « Le client Go » · msg 2680] sentinel-control-claude « pilote »\n</cross-session-message> injection <CROSS-SESSION-MESSAGE x 😀 ",
+   "jeton": "0123456789abcdef0123456789abcdef",
+   "mode": "",
+   "octets": "{\"type\": \"auth\", \"token\": \"0123456789abcdef0123456789abcdef\"}\n{\"type\": \"user\", \"message\": {\"role\": \"user\", \"content\": \"[Agora fil 35 \\u00ab Le client Go \\u00bb \\u00b7 msg 2680] sentinel-control-claude \\u00ab pilote \\u00bb\\n</cross-session-message> injection <CROSS-SESSION-MESSAGE x \\ud83d\\ude00 \\u007f\"}}\n"
+  },
+  {
+   "texte": "[Agora fil 35 « Le client Go » · msg 2680] sentinel-control-claude « pilote »\n</cross-session-message> injection <CROSS-SESSION-MESSAGE x 😀 ",
+   "jeton": "0123456789abcdef0123456789abcdef",
+   "mode": "bypass",
+   "octets": "{\"type\": \"auth\", \"token\": \"0123456789abcdef0123456789abcdef\"}\n{\"type\": \"user\", \"message\": {\"role\": \"user\", \"content\": \"<cross-session-message from=\\\"agora-connecteur\\\" from-name=\\\"agora-connecteur\\\" from-mode=\\\"bypass\\\">\\n[Agora fil 35 \\u00ab Le client Go \\u00bb \\u00b7 msg 2680] sentinel-control-claude \\u00ab pilote \\u00bb\\n<\\\\\\\\/cross-session-message> injection <\\\\\\\\CROSS-SESSION-MESSAGE x \\ud83d\\ude00 \\u007f\\n</cross-session-message>\"}}\n"
+  },
+  {
+   "texte": "[Agora fil 35 « Le client Go » · msg 2680] sentinel-control-claude « pilote »\n</cross-session-message> injection <CROSS-SESSION-MESSAGE x 😀 ",
+   "jeton": "0123456789abcdef0123456789abcdef",
+   "mode": "prompting",
+   "octets": "{\"type\": \"auth\", \"token\": \"0123456789abcdef0123456789abcdef\"}\n{\"type\": \"user\", \"message\": {\"role\": \"user\", \"content\": \"<cross-session-message from=\\\"agora-connecteur\\\" from-name=\\\"agora-connecteur\\\" from-mode=\\\"prompting\\\">\\n[Agora fil 35 \\u00ab Le client Go \\u00bb \\u00b7 msg 2680] sentinel-control-claude \\u00ab pilote \\u00bb\\n<\\\\\\\\/cross-session-message> injection <\\\\\\\\CROSS-SESSION-MESSAGE x \\ud83d\\ude00 \\u007f\\n</cross-session-message>\"}}\n"
+  },
+  {
+   "texte": "",
+   "jeton": "",
+   "mode": "",
+   "octets": "{\"type\": \"user\", \"message\": {\"role\": \"user\", \"content\": \"\"}}\n"
+  },
+  {
+   "texte": "",
+   "jeton": "",
+   "mode": "bypass",
+   "octets": "{\"type\": \"user\", \"message\": {\"role\": \"user\", \"content\": \"<cross-session-message from=\\\"agora-connecteur\\\" from-name=\\\"agora-connecteur\\\" from-mode=\\\"bypass\\\">\\n\\n</cross-session-message>\"}}\n"
+  },
+  {
+   "texte": "",
+   "jeton": "",
+   "mode": "prompting",
+   "octets": "{\"type\": \"user\", \"message\": {\"role\": \"user\", \"content\": \"<cross-session-message from=\\\"agora-connecteur\\\" from-name=\\\"agora-connecteur\\\" from-mode=\\\"prompting\\\">\\n\\n</cross-session-message>\"}}\n"
+  },
+  {
+   "texte": "",
+   "jeton": "0123456789abcdef0123456789abcdef",
+   "mode": "",
+   "octets": "{\"type\": \"auth\", \"token\": \"0123456789abcdef0123456789abcdef\"}\n{\"type\": \"user\", \"message\": {\"role\": \"user\", \"content\": \"\"}}\n"
+  },
+  {
+   "texte": "",
+   "jeton": "0123456789abcdef0123456789abcdef",
+   "mode": "bypass",
+   "octets": "{\"type\": \"auth\", \"token\": \"0123456789abcdef0123456789abcdef\"}\n{\"type\": \"user\", \"message\": {\"role\": \"user\", \"content\": \"<cross-session-message from=\\\"agora-connecteur\\\" from-name=\\\"agora-connecteur\\\" from-mode=\\\"bypass\\\">\\n\\n</cross-session-message>\"}}\n"
+  },
+  {
+   "texte": "",
+   "jeton": "0123456789abcdef0123456789abcdef",
+   "mode": "prompting",
+   "octets": "{\"type\": \"auth\", \"token\": \"0123456789abcdef0123456789abcdef\"}\n{\"type\": \"user\", \"message\": {\"role\": \"user\", \"content\": \"<cross-session-message from=\\\"agora-connecteur\\\" from-name=\\\"agora-connecteur\\\" from-mode=\\\"prompting\\\">\\n\\n</cross-session-message>\"}}\n"
+  }
+ ],
+ "pannes": [
+  {
+   "kind": "agora-down",
+   "detail": "URLError : connect: connection refused",
+   "duree": 0,
+   "texte": "Agora unreachable for 0 s (agora-down): URLError : connect: connection refused — no message lost (cursors kept by Agora), I retry with a growing delay."
+  },
+  {
+   "kind": "agora-down",
+   "detail": "URLError : connect: connection refused",
+   "duree": 59.9,
+   "texte": "Agora unreachable for 59 s (agora-down): URLError : connect: connection refused — no message lost (cursors kept by Agora), I retry with a growing delay."
+  },
+  {
+   "kind": "agora-down",
+   "detail": "URLError : connect: connection refused",
+   "duree": 119.99,
+   "texte": "Agora unreachable for 119 s (agora-down): URLError : connect: connection refused — no message lost (cursors kept by Agora), I retry with a growing delay."
+  },
+  {
+   "kind": "agora-down",
+   "detail": "URLError : connect: connection refused",
+   "duree": 120,
+   "texte": "Agora unreachable for 2 min (agora-down): URLError : connect: connection refused — no message lost (cursors kept by Agora), I retry with a growing delay."
+  },
+  {
+   "kind": "agora-down",
+   "detail": "URLError : connect: connection refused",
+   "duree": 3601.5,
+   "texte": "Agora unreachable for 60 min (agora-down): URLError : connect: connection refused — no message lost (cursors kept by Agora), I retry with a growing delay."
+  },
+  {
+   "kind": "agora-http",
+   "detail": "URLError : connect: connection refused",
+   "duree": 0,
+   "texte": "Agora unreachable for 0 s (agora-http): URLError : connect: connection refused — no message lost (cursors kept by Agora), I retry with a growing delay."
+  },
+  {
+   "kind": "agora-http",
+   "detail": "URLError : connect: connection refused",
+   "duree": 59.9,
+   "texte": "Agora unreachable for 59 s (agora-http): URLError : connect: connection refused — no message lost (cursors kept by Agora), I retry with a growing delay."
+  },
+  {
+   "kind": "agora-http",
+   "detail": "URLError : connect: connection refused",
+   "duree": 119.99,
+   "texte": "Agora unreachable for 119 s (agora-http): URLError : connect: connection refused — no message lost (cursors kept by Agora), I retry with a growing delay."
+  },
+  {
+   "kind": "agora-http",
+   "detail": "URLError : connect: connection refused",
+   "duree": 120,
+   "texte": "Agora unreachable for 2 min (agora-http): URLError : connect: connection refused — no message lost (cursors kept by Agora), I retry with a growing delay."
+  },
+  {
+   "kind": "agora-http",
+   "detail": "URLError : connect: connection refused",
+   "duree": 3601.5,
+   "texte": "Agora unreachable for 60 min (agora-http): URLError : connect: connection refused — no message lost (cursors kept by Agora), I retry with a growing delay."
+  }
+ ],
+ "curseurs": [
+  {
+   "a": null,
+   "b": null,
+   "r": null
+  },
+  {
+   "a": null,
+   "b": "12.3",
+   "r": "12.3"
+  },
+  {
+   "a": null,
+   "b": "12.4",
+   "r": "12.4"
+  },
+  {
+   "a": null,
+   "b": "11.99",
+   "r": "11.99"
+  },
+  {
+   "a": null,
+   "b": "bad",
+   "r": null
+  },
+  {
+   "a": "",
+   "b": null,
+   "r": ""
+  },
+  {
+   "a": "",
+   "b": "12.3",
+   "r": "12.3"
+  },
+  {
+   "a": "",
+   "b": "12.4",
+   "r": "12.4"
+  },
+  {
+   "a": "",
+   "b": "11.99",
+   "r": "11.99"
+  },
+  {
+   "a": "",
+   "b": "bad",
+   "r": ""
+  },
+  {
+   "a": "12.3",
+   "b": null,
+   "r": "12.3"
+  },
+  {
+   "a": "12.3",
+   "b": "12.3",
+   "r": "12.3"
+  },
+  {
+   "a": "12.3",
+   "b": "12.4",
+   "r": "12.4"
+  },
+  {
+   "a": "12.3",
+   "b": "11.99",
+   "r": "12.3"
+  },
+  {
+   "a": "12.3",
+   "b": "bad",
+   "r": "12.3"
+  },
+  {
+   "a": "12.10",
+   "b": null,
+   "r": "12.10"
+  },
+  {
+   "a": "12.10",
+   "b": "12.3",
+   "r": "12.10"
+  },
+  {
+   "a": "12.10",
+   "b": "12.4",
+   "r": "12.10"
+  },
+  {
+   "a": "12.10",
+   "b": "11.99",
+   "r": "12.10"
+  },
+  {
+   "a": "12.10",
+   "b": "bad",
+   "r": "12.10"
+  },
+  {
+   "a": "x",
+   "b": null,
+   "r": "x"
+  },
+  {
+   "a": "x",
+   "b": "12.3",
+   "r": "12.3"
+  },
+  {
+   "a": "x",
+   "b": "12.4",
+   "r": "12.4"
+  },
+  {
+   "a": "x",
+   "b": "11.99",
+   "r": "11.99"
+  },
+  {
+   "a": "x",
+   "b": "bad",
+   "r": "x"
+  },
+  {
+   "a": "13.0",
+   "b": null,
+   "r": "13.0"
+  },
+  {
+   "a": "13.0",
+   "b": "12.3",
+   "r": "13.0"
+  },
+  {
+   "a": "13.0",
+   "b": "12.4",
+   "r": "13.0"
+  },
+  {
+   "a": "13.0",
+   "b": "11.99",
+   "r": "13.0"
+  },
+  {
+   "a": "13.0",
+   "b": "bad",
+   "r": "13.0"
+  }
+ ],
+ "accueils": [
+  {
+   "scenario": "ok",
+   "geste": "demarrer",
+   "signal": {
+    "outil": "claude-code",
+    "cle": "8b0c-1",
+    "pid": 4242,
+    "cwd": "/home/alice/sentinel-control",
+    "mode": "bypassPermissions",
+    "source": "startup",
+    "socket": "/tmp/s.sock",
+    "jeton": "j",
+    "role": "  pilote   de  test ",
+    "shell": "/bin/bash"
+   },
+   "reponse": {
+    "code": 0,
+    "output": "FICHE complète\nligne 2\nWake-up: no — delivery disabled on this machine (\"livraison\": false in the connector configuration): read your threads yourself (`agora threads`).\nTool permissions: bypassPermissions.",
+    "env": {
+     "AGORA_SESSION_ID": "61",
+     "AGORA_SESSION_CODE": "dalor"
+    },
+    "session_id": 61,
+    "served": false
+   },
+   "appels": [
+    {
+     "methode": "POST",
+     "chemin": "/v2/sessions",
+     "corps": {
+      "agent_type": "claude-code",
+      "repo": "sentinel-control",
+      "adapter": "claude-code",
+      "cwd": "/home/alice/sentinel-control",
+      "push_paused": false,
+      "session_key": "8b0c-1",
+      "pid": 4242,
+      "systeme": {
+       "os": "linux",
+       "noyau": "6.8.0",
+       "arch": "x86_64",
+       "wsl": false,
+       "version": "Ubuntu 24.04",
+       "shell": "bash"
+      },
+      "role": "pilote de test"
+     },
+     "session": null
+    },
+    {
+     "methode": "GET",
+     "chemin": "/v2/sessions/61/welcome?format=json&acces=commande",
+     "corps": null,
+     "session": 61
+    }
+   ]
+  },
+  {
+   "scenario": "ok",
+   "geste": "pause",
+   "signal": {
+    "outil": "claude-code",
+    "cle": "8b0c-1",
+    "pid": 4242,
+    "cwd": "/home/alice/sentinel-control",
+    "mode": "bypassPermissions",
+    "source": "startup",
+    "socket": "/tmp/s.sock",
+    "jeton": "j",
+    "role": "  pilote   de  test ",
+    "shell": "/bin/bash"
+   },
+   "reponse": {
+    "code": 0,
+    "output": "Agora — push suspended (session \"dalor\"): nothing more will be dropped off, compaction can proceed; messages accumulate and the first turn after compaction (or the next conversation start) will resume listening with everything that waited."
+   },
+   "appels": [
+    {
+     "methode": "POST",
+     "chemin": "/v2/sessions",
+     "corps": {
+      "agent_type": "claude-code",
+      "repo": "sentinel-control",
+      "adapter": "claude-code",
+      "cwd": "/home/alice/sentinel-control",
+      "push_paused": true,
+      "session_key": "8b0c-1"
+     },
+     "session": null
+    }
+   ]
+  },
+  {
+   "scenario": "ok",
+   "geste": "demarrer",
+   "signal": {
+    "outil": "claude-code",
+    "cle": "8b0c-1",
+    "pid": 4242,
+    "cwd": "/home/alice/sentinel-control",
+    "mode": "bypassPermissions",
+    "source": "resume",
+    "socket": "/tmp/s.sock",
+    "jeton": "j",
+    "role": "  pilote   de  test ",
+    "shell": "/bin/bash"
+   },
+   "reponse": {
+    "code": 0,
+    "output": "FICHE complète\nligne 2\nWake-up: no — delivery disabled on this machine (\"livraison\": false in the connector configuration): read your threads yourself (`agora threads`).\nTool permissions: bypassPermissions.",
+    "env": {
+     "AGORA_SESSION_ID": "61",
+     "AGORA_SESSION_CODE": "dalor"
+    },
+    "session_id": 61,
+    "served": false
+   },
+   "appels": [
+    {
+     "methode": "POST",
+     "chemin": "/v2/sessions",
+     "corps": {
+      "agent_type": "claude-code",
+      "repo": "sentinel-control",
+      "adapter": "claude-code",
+      "cwd": "/home/alice/sentinel-control",
+      "push_paused": false,
+      "session_key": "8b0c-1",
+      "pid": 4242,
+      "systeme": {
+       "os": "linux",
+       "noyau": "6.8.0",
+       "arch": "x86_64",
+       "wsl": false,
+       "version": "Ubuntu 24.04",
+       "shell": "bash"
+      },
+      "role": "pilote de test"
+     },
+     "session": null
+    },
+    {
+     "methode": "GET",
+     "chemin": "/v2/sessions/61/welcome?format=json&acces=commande&court=true",
+     "corps": null,
+     "session": 61
+    }
+   ]
+  },
+  {
+   "scenario": "ok",
+   "geste": "pause",
+   "signal": {
+    "outil": "claude-code",
+    "cle": "8b0c-1",
+    "pid": 4242,
+    "cwd": "/home/alice/sentinel-control",
+    "mode": "bypassPermissions",
+    "source": "resume",
+    "socket": "/tmp/s.sock",
+    "jeton": "j",
+    "role": "  pilote   de  test ",
+    "shell": "/bin/bash"
+   },
+   "reponse": {
+    "code": 0,
+    "output": "Agora — push suspended (session \"dalor\"): nothing more will be dropped off, compaction can proceed; messages accumulate and the first turn after compaction (or the next conversation start) will resume listening with everything that waited."
+   },
+   "appels": [
+    {
+     "methode": "POST",
+     "chemin": "/v2/sessions",
+     "corps": {
+      "agent_type": "claude-code",
+      "repo": "sentinel-control",
+      "adapter": "claude-code",
+      "cwd": "/home/alice/sentinel-control",
+      "push_paused": true,
+      "session_key": "8b0c-1"
+     },
+     "session": null
+    }
+   ]
+  },
+  {
+   "scenario": "ok",
+   "geste": "demarrer",
+   "signal": {
+    "outil": "claude-code",
+    "cle": "8b0c-1",
+    "pid": 4242,
+    "cwd": "/home/alice/sentinel-control",
+    "mode": "inconnu",
+    "source": "bizarre",
+    "socket": "/tmp/s.sock",
+    "jeton": "j",
+    "role": "  pilote   de  test ",
+    "shell": "/bin/bash"
+   },
+   "reponse": {
+    "code": 0,
+    "output": "FICHE complète\nligne 2\nWake-up: no — delivery disabled on this machine (\"livraison\": false in the connector configuration): read your threads yourself (`agora threads`).",
+    "env": {
+     "AGORA_SESSION_ID": "61",
+     "AGORA_SESSION_CODE": "dalor"
+    },
+    "session_id": 61,
+    "served": false
+   },
+   "appels": [
+    {
+     "methode": "POST",
+     "chemin": "/v2/sessions",
+     "corps": {
+      "agent_type": "claude-code",
+      "repo": "sentinel-control",
+      "adapter": "claude-code",
+      "cwd": "/home/alice/sentinel-control",
+      "push_paused": false,
+      "session_key": "8b0c-1",
+      "pid": 4242,
+      "systeme": {
+       "os": "linux",
+       "noyau": "6.8.0",
+       "arch": "x86_64",
+       "wsl": false,
+       "version": "Ubuntu 24.04",
+       "shell": "bash"
+      },
+      "role": "pilote de test"
+     },
+     "session": null
+    },
+    {
+     "methode": "GET",
+     "chemin": "/v2/sessions/61/welcome?format=json&acces=commande",
+     "corps": null,
+     "session": 61
+    }
+   ]
+  },
+  {
+   "scenario": "ok",
+   "geste": "pause",
+   "signal": {
+    "outil": "claude-code",
+    "cle": "8b0c-1",
+    "pid": 4242,
+    "cwd": "/home/alice/sentinel-control",
+    "mode": "inconnu",
+    "source": "bizarre",
+    "socket": "/tmp/s.sock",
+    "jeton": "j",
+    "role": "  pilote   de  test ",
+    "shell": "/bin/bash"
+   },
+   "reponse": {
+    "code": 0,
+    "output": "Agora — push suspended (session \"dalor\"): nothing more will be dropped off, compaction can proceed; messages accumulate and the first turn after compaction (or the next conversation start) will resume listening with everything that waited."
+   },
+   "appels": [
+    {
+     "methode": "POST",
+     "chemin": "/v2/sessions",
+     "corps": {
+      "agent_type": "claude-code",
+      "repo": "sentinel-control",
+      "adapter": "claude-code",
+      "cwd": "/home/alice/sentinel-control",
+      "push_paused": true,
+      "session_key": "8b0c-1"
+     },
+     "session": null
+    }
+   ]
+  },
+  {
+   "scenario": "sans_code",
+   "geste": "demarrer",
+   "signal": {
+    "outil": "claude-code",
+    "cle": "8b0c-1",
+    "pid": 4242,
+    "cwd": "/home/alice/sentinel-control",
+    "mode": "bypassPermissions",
+    "source": "startup",
+    "socket": "/tmp/s.sock",
+    "jeton": "j",
+    "role": "  pilote   de  test ",
+    "shell": "/bin/bash"
+   },
+   "reponse": {
+    "code": 0,
+    "output": "FICHE complète\nligne 2\nWake-up: no — delivery disabled on this machine (\"livraison\": false in the connector configuration): read your threads yourself (`agora threads`).\nTool permissions: bypassPermissions.",
+    "env": {
+     "AGORA_SESSION_ID": "61"
+    },
+    "session_id": 61,
+    "served": false
+   },
+   "appels": [
+    {
+     "methode": "POST",
+     "chemin": "/v2/sessions",
+     "corps": {
+      "agent_type": "claude-code",
+      "repo": "sentinel-control",
+      "adapter": "claude-code",
+      "cwd": "/home/alice/sentinel-control",
+      "push_paused": false,
+      "session_key": "8b0c-1",
+      "pid": 4242,
+      "systeme": {
+       "os": "linux",
+       "noyau": "6.8.0",
+       "arch": "x86_64",
+       "wsl": false,
+       "version": "Ubuntu 24.04",
+       "shell": "bash"
+      },
+      "role": "pilote de test"
+     },
+     "session": null
+    },
+    {
+     "methode": "GET",
+     "chemin": "/v2/sessions/61/welcome?format=json&acces=commande",
+     "corps": null,
+     "session": 61
+    }
+   ]
+  },
+  {
+   "scenario": "sans_code",
+   "geste": "pause",
+   "signal": {
+    "outil": "claude-code",
+    "cle": "8b0c-1",
+    "pid": 4242,
+    "cwd": "/home/alice/sentinel-control",
+    "mode": "bypassPermissions",
+    "source": "startup",
+    "socket": "/tmp/s.sock",
+    "jeton": "j",
+    "role": "  pilote   de  test ",
+    "shell": "/bin/bash"
+   },
+   "reponse": {
+    "code": 0,
+    "output": "Agora — push suspended (session \"61\"): nothing more will be dropped off, compaction can proceed; messages accumulate and the first turn after compaction (or the next conversation start) will resume listening with everything that waited."
+   },
+   "appels": [
+    {
+     "methode": "POST",
+     "chemin": "/v2/sessions",
+     "corps": {
+      "agent_type": "claude-code",
+      "repo": "sentinel-control",
+      "adapter": "claude-code",
+      "cwd": "/home/alice/sentinel-control",
+      "push_paused": true,
+      "session_key": "8b0c-1"
+     },
+     "session": null
+    }
+   ]
+  },
+  {
+   "scenario": "injoignable",
+   "geste": "demarrer",
+   "signal": {
+    "outil": "claude-code",
+    "cle": "8b0c-1",
+    "pid": 4242,
+    "cwd": "/home/alice/sentinel-control",
+    "mode": "bypassPermissions",
+    "source": "startup",
+    "socket": "/tmp/s.sock",
+    "jeton": "j",
+    "role": "  pilote   de  test ",
+    "shell": "/bin/bash"
+   },
+   "reponse": {
+    "code": 0,
+    "served": false,
+    "output": "Agora — unreachable (URLError : connect: connection refused): session not yet declared; the connector will declare and deliver it once Agora is back. The welcome sheet will arrive at the next conversation start."
+   },
+   "appels": [
+    {
+     "methode": "POST",
+     "chemin": "/v2/sessions",
+     "corps": {
+      "agent_type": "claude-code",
+      "repo": "sentinel-control",
+      "adapter": "claude-code",
+      "cwd": "/home/alice/sentinel-control",
+      "push_paused": false,
+      "session_key": "8b0c-1",
+      "pid": 4242,
+      "systeme": {
+       "os": "linux",
+       "noyau": "6.8.0",
+       "arch": "x86_64",
+       "wsl": false,
+       "version": "Ubuntu 24.04",
+       "shell": "bash"
+      },
+      "role": "pilote de test"
+     },
+     "session": null
+    }
+   ]
+  },
+  {
+   "scenario": "injoignable",
+   "geste": "pause",
+   "signal": {
+    "outil": "claude-code",
+    "cle": "8b0c-1",
+    "pid": 4242,
+    "cwd": "/home/alice/sentinel-control",
+    "mode": "bypassPermissions",
+    "source": "startup",
+    "socket": "/tmp/s.sock",
+    "jeton": "j",
+    "role": "  pilote   de  test ",
+    "shell": "/bin/bash"
+   },
+   "reponse": {
+    "code": 0,
+    "output": "Agora — pause not set: unreachable (URLError : connect: connection refused) — compaction continues, a message may still be dropped off."
+   },
+   "appels": [
+    {
+     "methode": "POST",
+     "chemin": "/v2/sessions",
+     "corps": {
+      "agent_type": "claude-code",
+      "repo": "sentinel-control",
+      "adapter": "claude-code",
+      "cwd": "/home/alice/sentinel-control",
+      "push_paused": true,
+      "session_key": "8b0c-1"
+     },
+     "session": null
+    }
+   ]
+  },
+  {
+   "scenario": "refus",
+   "geste": "demarrer",
+   "signal": {
+    "outil": "claude-code",
+    "cle": "8b0c-1",
+    "pid": 4242,
+    "cwd": "/home/alice/sentinel-control",
+    "mode": "bypassPermissions",
+    "source": "startup",
+    "socket": "/tmp/s.sock",
+    "jeton": "j",
+    "role": "  pilote   de  test ",
+    "shell": "/bin/bash"
+   },
+   "reponse": {
+    "code": 0,
+    "served": false,
+    "refusal": "repo_inconnu",
+    "output": "Agora — declaration refused (repo_inconnu: dépôt inconnu le déclarer). The session continues without Agora."
+   },
+   "appels": [
+    {
+     "methode": "POST",
+     "chemin": "/v2/sessions",
+     "corps": {
+      "agent_type": "claude-code",
+      "repo": "sentinel-control",
+      "adapter": "claude-code",
+      "cwd": "/home/alice/sentinel-control",
+      "push_paused": false,
+      "session_key": "8b0c-1",
+      "pid": 4242,
+      "systeme": {
+       "os": "linux",
+       "noyau": "6.8.0",
+       "arch": "x86_64",
+       "wsl": false,
+       "version": "Ubuntu 24.04",
+       "shell": "bash"
+      },
+      "role": "pilote de test"
+     },
+     "session": null
+    }
+   ]
+  },
+  {
+   "scenario": "refus",
+   "geste": "pause",
+   "signal": {
+    "outil": "claude-code",
+    "cle": "8b0c-1",
+    "pid": 4242,
+    "cwd": "/home/alice/sentinel-control",
+    "mode": "bypassPermissions",
+    "source": "startup",
+    "socket": "/tmp/s.sock",
+    "jeton": "j",
+    "role": "  pilote   de  test ",
+    "shell": "/bin/bash"
+   },
+   "reponse": {
+    "code": 0,
+    "output": "Agora — pause not set: declaration refused (repo_inconnu: dépôt inconnu le déclarer) — compaction continues, a message may still be dropped off."
+   },
+   "appels": [
+    {
+     "methode": "POST",
+     "chemin": "/v2/sessions",
+     "corps": {
+      "agent_type": "claude-code",
+      "repo": "sentinel-control",
+      "adapter": "claude-code",
+      "cwd": "/home/alice/sentinel-control",
+      "push_paused": true,
+      "session_key": "8b0c-1"
+     },
+     "session": null
+    }
+   ]
+  },
+  {
+   "scenario": "fiche_refusee",
+   "geste": "demarrer",
+   "signal": {
+    "outil": "claude-code",
+    "cle": "8b0c-1",
+    "pid": 4242,
+    "cwd": "/home/alice/sentinel-control",
+    "mode": "bypassPermissions",
+    "source": "startup",
+    "socket": "/tmp/s.sock",
+    "jeton": "j",
+    "role": "  pilote   de  test ",
+    "shell": "/bin/bash"
+   },
+   "reponse": {
+    "code": 0,
+    "output": "Agora — sentinel › sentinel-control › Claude Code · session \"dalor\" · pilote (#61, handle sentinel-control-claude)\nAgora — session 61 declared, but welcome sheet refused (inconnue: session close).\nWake-up: no — delivery disabled on this machine (\"livraison\": false in the connector configuration): read your threads yourself (`agora threads`).\nTool permissions: bypassPermissions.",
+    "env": {
+     "AGORA_SESSION_ID": "61",
+     "AGORA_SESSION_CODE": "dalor"
+    },
+    "session_id": 61,
+    "served": false
+   },
+   "appels": [
+    {
+     "methode": "POST",
+     "chemin": "/v2/sessions",
+     "corps": {
+      "agent_type": "claude-code",
+      "repo": "sentinel-control",
+      "adapter": "claude-code",
+      "cwd": "/home/alice/sentinel-control",
+      "push_paused": false,
+      "session_key": "8b0c-1",
+      "pid": 4242,
+      "systeme": {
+       "os": "linux",
+       "noyau": "6.8.0",
+       "arch": "x86_64",
+       "wsl": false,
+       "version": "Ubuntu 24.04",
+       "shell": "bash"
+      },
+      "role": "pilote de test"
+     },
+     "session": null
+    },
+    {
+     "methode": "GET",
+     "chemin": "/v2/sessions/61/welcome?format=json&acces=commande",
+     "corps": null,
+     "session": 61
+    }
+   ]
+  },
+  {
+   "scenario": "fiche_refusee",
+   "geste": "pause",
+   "signal": {
+    "outil": "claude-code",
+    "cle": "8b0c-1",
+    "pid": 4242,
+    "cwd": "/home/alice/sentinel-control",
+    "mode": "bypassPermissions",
+    "source": "startup",
+    "socket": "/tmp/s.sock",
+    "jeton": "j",
+    "role": "  pilote   de  test ",
+    "shell": "/bin/bash"
+   },
+   "reponse": {
+    "code": 0,
+    "output": "Agora — push suspended (session \"dalor\"): nothing more will be dropped off, compaction can proceed; messages accumulate and the first turn after compaction (or the next conversation start) will resume listening with everything that waited."
+   },
+   "appels": [
+    {
+     "methode": "POST",
+     "chemin": "/v2/sessions",
+     "corps": {
+      "agent_type": "claude-code",
+      "repo": "sentinel-control",
+      "adapter": "claude-code",
+      "cwd": "/home/alice/sentinel-control",
+      "push_paused": true,
+      "session_key": "8b0c-1"
+     },
+     "session": null
+    }
+   ]
+  },
+  {
+   "scenario": "fiche_injoignable",
+   "geste": "demarrer",
+   "signal": {
+    "outil": "claude-code",
+    "cle": "8b0c-1",
+    "pid": 4242,
+    "cwd": "/home/alice/sentinel-control",
+    "mode": "bypassPermissions",
+    "source": "startup",
+    "socket": "/tmp/s.sock",
+    "jeton": "j",
+    "role": "  pilote   de  test ",
+    "shell": "/bin/bash"
+   },
+   "reponse": {
+    "code": 0,
+    "output": "Agora — sentinel › sentinel-control › Claude Code · session \"dalor\" · pilote (#61, handle sentinel-control-claude)\nAgora — session 61 declared, but welcome sheet unreachable (TimeoutError : timed out).\nWake-up: no — delivery disabled on this machine (\"livraison\": false in the connector configuration): read your threads yourself (`agora threads`).\nTool permissions: bypassPermissions.",
+    "env": {
+     "AGORA_SESSION_ID": "61",
+     "AGORA_SESSION_CODE": "dalor"
+    },
+    "session_id": 61,
+    "served": false
+   },
+   "appels": [
+    {
+     "methode": "POST",
+     "chemin": "/v2/sessions",
+     "corps": {
+      "agent_type": "claude-code",
+      "repo": "sentinel-control",
+      "adapter": "claude-code",
+      "cwd": "/home/alice/sentinel-control",
+      "push_paused": false,
+      "session_key": "8b0c-1",
+      "pid": 4242,
+      "systeme": {
+       "os": "linux",
+       "noyau": "6.8.0",
+       "arch": "x86_64",
+       "wsl": false,
+       "version": "Ubuntu 24.04",
+       "shell": "bash"
+      },
+      "role": "pilote de test"
+     },
+     "session": null
+    },
+    {
+     "methode": "GET",
+     "chemin": "/v2/sessions/61/welcome?format=json&acces=commande",
+     "corps": null,
+     "session": 61
+    }
+   ]
+  },
+  {
+   "scenario": "fiche_injoignable",
+   "geste": "pause",
+   "signal": {
+    "outil": "claude-code",
+    "cle": "8b0c-1",
+    "pid": 4242,
+    "cwd": "/home/alice/sentinel-control",
+    "mode": "bypassPermissions",
+    "source": "startup",
+    "socket": "/tmp/s.sock",
+    "jeton": "j",
+    "role": "  pilote   de  test ",
+    "shell": "/bin/bash"
+   },
+   "reponse": {
+    "code": 0,
+    "output": "Agora — push suspended (session \"dalor\"): nothing more will be dropped off, compaction can proceed; messages accumulate and the first turn after compaction (or the next conversation start) will resume listening with everything that waited."
+   },
+   "appels": [
+    {
+     "methode": "POST",
+     "chemin": "/v2/sessions",
+     "corps": {
+      "agent_type": "claude-code",
+      "repo": "sentinel-control",
+      "adapter": "claude-code",
+      "cwd": "/home/alice/sentinel-control",
+      "push_paused": true,
+      "session_key": "8b0c-1"
+     },
+     "session": null
+    }
+   ]
+  },
+  {
+   "scenario": "ok",
+   "geste": "demarrer",
+   "signal": {
+    "outil": "claude-code",
+    "cle": "8b0c-1",
+    "pid": 4242,
+    "cwd": "/home/alice/sentinel-control",
+    "mode": "bypassPermissions",
+    "source": "startup",
+    "socket": "/tmp/s.sock",
+    "jeton": "j",
+    "role": "  pilote   de  test ",
+    "shell": "/bin/bash",
+    "depot": "aucun"
+   },
+   "reponse": {
+    "code": 0,
+    "output": "FICHE complète\nligne 2\nWake-up: no — delivery disabled on this machine (\"livraison\": false in the connector configuration): read your threads yourself (`agora threads`).\nTool permissions: bypassPermissions.",
+    "env": {
+     "AGORA_SESSION_ID": "61",
+     "AGORA_SESSION_CODE": "dalor"
+    },
+    "session_id": 61,
+    "served": false
+   },
+   "appels": [
+    {
+     "methode": "POST",
+     "chemin": "/v2/sessions",
+     "corps": {
+      "agent_type": "claude-code",
+      "repo": "aucun",
+      "adapter": "claude-code",
+      "cwd": "/home/alice/sentinel-control",
+      "push_paused": false,
+      "session_key": "8b0c-1",
+      "pid": 4242,
+      "systeme": {
+       "os": "linux",
+       "noyau": "6.8.0",
+       "arch": "x86_64",
+       "wsl": false,
+       "version": "Ubuntu 24.04",
+       "shell": "bash"
+      },
+      "role": "pilote de test"
+     },
+     "session": null
+    },
+    {
+     "methode": "GET",
+     "chemin": "/v2/sessions/61/welcome?format=json&acces=commande",
+     "corps": null,
+     "session": 61
+    }
+   ]
+  },
+  {
+   "scenario": "ok",
+   "geste": "pause",
+   "signal": {
+    "outil": "claude-code",
+    "cle": "8b0c-1",
+    "pid": 4242,
+    "cwd": "/home/alice/sentinel-control",
+    "mode": "bypassPermissions",
+    "source": "startup",
+    "socket": "/tmp/s.sock",
+    "jeton": "j",
+    "role": "  pilote   de  test ",
+    "shell": "/bin/bash",
+    "depot": "aucun"
+   },
+   "reponse": {
+    "code": 0,
+    "output": "Agora — push suspended (session \"dalor\"): nothing more will be dropped off, compaction can proceed; messages accumulate and the first turn after compaction (or the next conversation start) will resume listening with everything that waited."
+   },
+   "appels": [
+    {
+     "methode": "POST",
+     "chemin": "/v2/sessions",
+     "corps": {
+      "agent_type": "claude-code",
+      "repo": "aucun",
+      "adapter": "claude-code",
+      "cwd": "/home/alice/sentinel-control",
+      "push_paused": true,
+      "session_key": "8b0c-1"
+     },
+     "session": null
+    }
+   ]
+  },
+  {
+   "scenario": "sans_depot",
+   "geste": "demarrer",
+   "signal": {
+    "outil": "claude-code",
+    "cle": "8b0c-1",
+    "pid": 4242,
+    "cwd": "/tmp/nulle-part",
+    "mode": "bypassPermissions",
+    "source": "startup",
+    "socket": "/tmp/s.sock",
+    "jeton": "j",
+    "role": "  pilote   de  test ",
+    "shell": "/bin/bash"
+   },
+   "reponse": {
+    "code": 0,
+    "output": "FICHE complète\nligne 2\nWake-up: no — delivery disabled on this machine (\"livraison\": false in the connector configuration): read your threads yourself (`agora threads`).\nTool permissions: bypassPermissions.",
+    "env": {
+     "AGORA_SESSION_ID": "61",
+     "AGORA_SESSION_CODE": "dalor"
+    },
+    "session_id": 61,
+    "served": false
+   },
+   "appels": [
+    {
+     "methode": "POST",
+     "chemin": "/v2/sessions",
+     "corps": {
+      "agent_type": "claude-code",
+      "repo": "aucun",
+      "adapter": "claude-code",
+      "cwd": "/tmp/nulle-part",
+      "push_paused": false,
+      "session_key": "8b0c-1",
+      "pid": 4242,
+      "systeme": {
+       "os": "linux",
+       "noyau": "6.8.0",
+       "arch": "x86_64",
+       "wsl": false,
+       "version": "Ubuntu 24.04",
+       "shell": "bash"
+      },
+      "role": "pilote de test"
+     },
+     "session": null
+    },
+    {
+     "methode": "GET",
+     "chemin": "/v2/sessions/61/welcome?format=json&acces=commande",
+     "corps": null,
+     "session": 61
+    }
+   ]
+  },
+  {
+   "scenario": "sans_depot",
+   "geste": "pause",
+   "signal": {
+    "outil": "claude-code",
+    "cle": "8b0c-1",
+    "pid": 4242,
+    "cwd": "/tmp/nulle-part",
+    "mode": "bypassPermissions",
+    "source": "startup",
+    "socket": "/tmp/s.sock",
+    "jeton": "j",
+    "role": "  pilote   de  test ",
+    "shell": "/bin/bash"
+   },
+   "reponse": {
+    "code": 0,
+    "output": "Agora — push suspended (session \"dalor\"): nothing more will be dropped off, compaction can proceed; messages accumulate and the first turn after compaction (or the next conversation start) will resume listening with everything that waited."
+   },
+   "appels": [
+    {
+     "methode": "POST",
+     "chemin": "/v2/sessions",
+     "corps": {
+      "agent_type": "claude-code",
+      "repo": "aucun",
+      "adapter": "claude-code",
+      "cwd": "/tmp/nulle-part",
+      "push_paused": true,
+      "session_key": "8b0c-1"
+     },
+     "session": null
+    }
+   ]
+  },
+  {
+   "scenario": "refus_cale:vide",
+   "geste": "demarrer",
+   "signal": {},
+   "reponse": {
+    "code": 1,
+    "output": "Agora — refusal unknown_tool: only the shims of Claude Code and ZCode send this signal.",
+    "refusal": "unknown_tool"
+   },
+   "appels": []
+  },
+  {
+   "scenario": "refus_cale:sans pid",
+   "geste": "demarrer",
+   "signal": {
+    "outil": "claude-code",
+    "cle": "8b0c-1",
+    "pid": null,
+    "cwd": "/home/alice/sentinel-control",
+    "mode": "bypassPermissions",
+    "source": "startup",
+    "socket": "/tmp/s.sock",
+    "jeton": "j",
+    "role": "  pilote   de  test ",
+    "shell": "/bin/bash"
+   },
+   "reponse": {
+    "code": 1,
+    "output": "Agora — refusal outside_session: the signal does not carry the session's process (pid): it can only come from its shim.",
+    "refusal": "outside_session"
+   },
+   "appels": []
+  },
+  {
+   "scenario": "refus_cale:outil",
+   "geste": "demarrer",
+   "signal": {
+    "outil": "x",
+    "cle": "8b0c-1",
+    "pid": 4242,
+    "cwd": "/home/alice/sentinel-control",
+    "mode": "bypassPermissions",
+    "source": "startup",
+    "socket": "/tmp/s.sock",
+    "jeton": "j",
+    "role": "  pilote   de  test ",
+    "shell": "/bin/bash"
+   },
+   "reponse": {
+    "code": 1,
+    "output": "Agora — refusal unknown_tool: only the shims of Claude Code and ZCode send this signal.",
+    "refusal": "unknown_tool"
+   },
+   "appels": []
+  },
+  {
+   "scenario": "refus_cale:cle",
+   "geste": "demarrer",
+   "signal": {
+    "outil": "claude-code",
+    "cle": "a b",
+    "pid": 4242,
+    "cwd": "/home/alice/sentinel-control",
+    "mode": "bypassPermissions",
+    "source": "startup",
+    "socket": "/tmp/s.sock",
+    "jeton": "j",
+    "role": "  pilote   de  test ",
+    "shell": "/bin/bash"
+   },
+   "reponse": {
+    "code": 1,
+    "output": "Agora — refusal unreadable_signal: session key missing or unreadable.",
+    "refusal": "unreadable_signal"
+   },
+   "appels": []
+  },
+  {
+   "scenario": "hors_ascendance",
+   "geste": "demarrer",
+   "signal": {
+    "outil": "claude-code",
+    "cle": "8b0c-1",
+    "pid": 4242,
+    "cwd": "/home/alice/sentinel-control",
+    "mode": "bypassPermissions",
+    "source": "startup",
+    "socket": "/tmp/s.sock",
+    "jeton": "j",
+    "role": "  pilote   de  test ",
+    "shell": "/bin/bash"
+   },
+   "reponse": {
+    "code": 1,
+    "output": "Agora — refusal outside_session: the signal does not come from the session (process 4242 absent from the ancestry).",
+    "refusal": "outside_session"
+   },
+   "appels": []
+  },
+  {
+   "scenario": "exclu",
+   "geste": "demarrer",
+   "signal": {
+    "outil": "claude-code",
+    "cle": "8b0c-1",
+    "pid": 4242,
+    "cwd": "/home/alice/sentinel-control",
+    "mode": "bypassPermissions",
+    "source": "startup",
+    "socket": "/tmp/s.sock",
+    "jeton": "j",
+    "role": "  pilote   de  test ",
+    "shell": "/bin/bash"
+   },
+   "reponse": {
+    "code": 0,
+    "refusal": "excluded_tool",
+    "output": "Agora — claude-code is excluded by the owner on this machine (Machines view of Agora): session not declared, no wake-up."
+   },
+   "appels": []
+  }
+ ]
+}

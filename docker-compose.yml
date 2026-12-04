@@ -1,0 +1,41 @@
+# Agora — Self-hosted quickstart (under 2 minutes)
+#
+#   docker compose up -d
+#   open http://127.0.0.1:7820
+#
+# Security default: bound to 127.0.0.1 (place behind Caddy / Nginx / Traefik for HTTPS).
+# To expose on a trusted LAN, set AGORA_BIND_ADDR=0.0.0.0 or your LAN interface IP.
+
+name: agora
+
+services:
+  agora:
+    image: ${AGORA_IMAGE:-ghcr.io/human-in-command/agora:latest}
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${AGORA_BIND_ADDR:-127.0.0.1}:${AGORA_PORT:-7820}:7820"
+    environment:
+      MALLOC_ARENA_MAX: "2"
+      AGORA_CONFIG: /data/agora.yaml
+      AGORA_DATA: /data
+      # Optional HTTPS public domain (recommended behind reverse proxy):
+      AGORA_PUBLIC_URL: ${AGORA_PUBLIC_URL:-}
+      AGORA_PASSKEY_RP_ID: ${AGORA_PASSKEY_RP_ID:-}
+    volumes:
+      - agora-data:/data
+    healthcheck:
+      test:
+        - CMD
+        - python3
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:7820/v2/health', timeout=3)"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+volumes:
+  agora-data:

@@ -1,0 +1,3436 @@
+package httpapi
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"agora/server/internal/app"
+	"agora/server/internal/domain"
+	"agora/server/internal/ports"
+	"agora/shared/apiv3"
+)
+
+var defaultSessionCapabilityKeys = []string{
+	"agora/session.wake.push",
+	"agora/session.pause_on_compact",
+	"agora/session.context.read",
+	"agora/session.model.read",
+	"agora/session.busy.read",
+	"agora/session.activity.read",
+	"agora/session.tokens.read",
+	"agora/session.permission.answer",
+	"agora/session.compact.trigger",
+	"agora/host.session.spawn",
+	"agora/session.terminate",
+	"agora/session.effort.set",
+	"agora/host.sessions.list",
+	"agora/host.fs.browse",
+	"agora/account.quota.read",
+	"agora/account.models.list",
+}
+
+func defaultSessionCapabilitiesMap() map[string]any {
+	out := make(map[string]any, len(defaultSessionCapabilityKeys))
+	for _, k := range defaultSessionCapabilityKeys {
+		lvl := "session"
+		switch k {
+		case "agora/host.session.spawn", "agora/session.terminate", "agora/session.effort.set", "agora/host.sessions.list":
+			lvl = "installation"
+		case "agora/host.fs.browse":
+			lvl = "machine"
+		case "agora/account.quota.read", "agora/account.models.list":
+			lvl = "tool_account"
+		}
+		out[k] = map[string]any{
+			"state":  "no",
+			"reason": "not declared: no active connector",
+			"level":  lvl,
+		}
+	}
+	return out
+}
+
+func (rt *Router) enrichGuestViewJSON(ctx context.Context, v app.GuestView) map[string]any {
+	out := guestViewToJSON(v)
+	if rt.deps.DB == nil || len(v.Messages) == 0 {
+		return out
+	}
+	mids := make([]int64, 0, len(v.Messages))
+	for _, m := range v.Messages {
+		mids = append(mids, m.ID)
+	}
+	type gMeta struct {
+		author   string
+		kind     string
+		replyTo  *int64
+		event    *string
+		evtData  map[string]any
+	}
+	metaMap := make(map[int64]gMeta, len(mids))
+	rows, err := rt.deps.DB.Query(ctx, `
+		SELECT m.id, m.kind, m.reply_to, m.event, m.event_data,
+		       COALESCE(a.agent_type, ''), COALESCE(a.name, ''),
+		       COALESCE(u.display_name, ''), COALESCE(s.role, '')
+		FROM messages m
+		LEFT JOIN agents a ON a.id = m.author_agent
+		LEFT JOIN users u ON u.id = a.user_id
+		LEFT JOIN sessions s ON s.id = m.author_session
+		WHERE m.id = ANY($1::bigint[])
+	`, mids)
+	if err == nil {
+		defer rows.Close()
+		for rows.Next() {
+			var id int64
+			var mKind, aType, aName, uName, sRole string
+			var replyTo *int64
+			var evt *string
+			var evtRaw []byte
+			if err := rows.Scan(&id, &mKind, &replyTo, &evt, &evtRaw, &aType, &aName, &uName, &sRole); err == nil {
+				gm := gMeta{replyTo: replyTo, event: evt}
+				if len(evtRaw) > 0 {
+					_ = json.Unmarshal(evtRaw, &gm.evtData)
+				}
+				if mKind == "system" {
+					gm.kind = "system"
+					gm.author = "Agora"
+				} else if isHumanAgentType(aType) {
+					gm.kind = "human"
+					if aName != "" {
+						gm.author = strings.ToUpper(aName[:1]) + aName[1:]
+					} else {
+						gm.author = uName
+					}
+				} else if aType == "invite" || aType == "guest" {
+					gm.kind = "guest"
+					if aType == "invite" {
+						gm.author = aName
+					}
+				} else {
+					gm.kind = "agent"
+					if sRole != "" {
+						gm.author = sRole
+					} else {
+						gm.author = aName
+					}
+				}
+				metaMap[id] = gm
+			}
+		}
+	}
+	if msgs, ok := out["messages"].([]map[string]any); ok {
+		for _, m := range msgs {
+			id, _ := m["id"].(int64)
+			if gm, ok := metaMap[id]; ok {
+				if gm.author != "" {
+					m["author"] = gm.author
+				}
+				m["kind"] = gm.kind
+				m["answer_to"] = gm.replyTo
+				if gm.evtData != nil && (gm.evtData["par"] == "passerelle" || gm.evtData["by"] == "gateway") {
+					step, _ := gm.evtData["etape"].(string)
+					if step == "" {
+						step, _ = gm.evtData["stage"].(string)
+					}
+					if step == "entree" {
+						step = "entry"
+					}
+					by, _ := gm.evtData["par_qui"].(string)
+					if by == "" {
+						by, _ = gm.evtData["who"].(string)
+					}
+					expiresOn := gm.evtData["expire_le"]
+					if expiresOn == nil {
+						expiresOn = gm.evtData["deadline"]
+					}
+					m["access"] = map[string]any{
+						"step":       step,
+						"by":         by,
+						"in":         nil,
+						"up_to":      nil,
+						"expires_on": expiresOn,
+					}
+				}
+			}
+		}
+	}
+	return out
+}
+
+func engineFromAgentType(agentType string) string {
+	t := strings.ToLower(strings.TrimSpace(agentType))
+	switch {
+	case strings.HasPrefix(t, "claude"):
+		return "claude"
+	case strings.HasPrefix(t, "gemini"):
+		return "gemini"
+	case strings.HasPrefix(t, "codex"):
+		return "gpt"
+	case strings.HasPrefix(t, "zcode"):
+		return "glm"
+	case strings.HasPrefix(t, "cursor"):
+		return "cursor"
+	case strings.HasPrefix(t, "opencode"):
+		return "openrouter"
+	case strings.HasPrefix(t, "vibe"):
+		return "mistral"
+	case strings.HasPrefix(t, "grok"):
+		return "xai"
+	default:
+		if t == "" {
+			return "?"
+		}
+		return t
+	}
+}
+
+const (
+	activityStaleWindow  = 600 * time.Second
+	inTurnBusyWindow     = 180 * time.Second
+	connectorPulseWindow = 90 * time.Second
+)
+
+func deriveSessionLiveState(now time.Time, endedAt *time.Time, deliverer *string, heartbeatAt *time.Time, pres *ports.SessionPresence) string {
+	if endedAt != nil {
+		return "ended"
+	}
+	if pres != nil {
+		if (pres.InTurn != nil && *pres.InTurn) || strings.EqualFold(pres.ActivityState, "working") || pres.PulseState == "alive_busy" {
+			return "busy"
+		}
+		if (pres.LastPulseAt != nil && now.Sub(*pres.LastPulseAt) <= connectorPulseWindow) ||
+			(!pres.LastSeenAt.IsZero() && now.Sub(pres.LastSeenAt) <= connectorPulseWindow) {
+			return "listening"
+		}
+	}
+	if deliverer != nil && *deliverer == "connector" && heartbeatAt != nil && now.Sub(*heartbeatAt) <= connectorPulseWindow {
+		return "listening"
+	}
+	return "unreachable"
+}
+
+func sessionHasActivePushDeliverer(now time.Time, endedAt *time.Time, deliverer *string, delivererAt, heartbeatAt *time.Time, pres *ports.SessionPresence) bool {
+	if endedAt != nil {
+		return false
+	}
+	if deliverer == nil || *deliverer != "connector" {
+		return false
+	}
+	if heartbeatAt != nil && now.Sub(*heartbeatAt) <= 5*time.Minute {
+		return true
+	}
+	if pres != nil && !pres.LastSeenAt.IsZero() && now.Sub(pres.LastSeenAt) <= 5*time.Minute {
+		return true
+	}
+	if delivererAt != nil && now.Sub(*delivererAt) <= 10*time.Minute {
+		return true
+	}
+	return false
+}
+
+func parseSessionCapabilitiesRaw(raw []byte) (present map[string]any, missing map[string]string) {
+	present = make(map[string]any)
+	missing = make(map[string]string)
+	if len(raw) == 0 {
+		return present, missing
+	}
+	var root map[string]any
+	if err := json.Unmarshal(raw, &root); err != nil || root == nil {
+		return present, missing
+	}
+	// Support both canonical {present, missing} and nested host {poste: {presentes, absentes}}.
+	if p, ok := root["present"].(map[string]any); ok {
+		for k, v := range p {
+			present[k] = v
+		}
+	}
+	if m, ok := root["missing"].(map[string]any); ok {
+		for k, v := range m {
+			if s, ok := v.(string); ok {
+				missing[k] = s
+			}
+		}
+	}
+	if host, ok := root["poste"].(map[string]any); ok {
+		if p, ok := host["presentes"].(map[string]any); ok {
+			for k, v := range p {
+				if _, exists := present[k]; !exists {
+					present[k] = v
+				}
+			}
+		}
+		if m, ok := host["absentes"].(map[string]any); ok {
+			for k, v := range m {
+				if s, ok := v.(string); ok {
+					if _, exists := missing[k]; !exists {
+						missing[k] = s
+					}
+				}
+			}
+		}
+	}
+	return present, missing
+}
+
+func parseSessionCapabilitiesSummary(raw []byte, hasActiveDeliverer bool) map[string]any {
+	present, missing := parseSessionCapabilitiesRaw(raw)
+	yes := make([]string, 0, len(present))
+	for k := range present {
+		yes = append(yes, k)
+	}
+	sort.Strings(yes)
+	no := make(map[string]string, len(defaultSessionCapabilityKeys))
+	for k, v := range missing {
+		no[k] = v
+	}
+	defaultReason := "not declared: no active connector"
+	if hasActiveDeliverer {
+		defaultReason = "not declared"
+	}
+	for _, k := range defaultSessionCapabilityKeys {
+		if _, ok := present[k]; ok {
+			continue
+		}
+		if _, ok := no[k]; !ok {
+			no[k] = defaultReason
+		}
+	}
+	return map[string]any{
+		"yes": yes,
+		"no":  no,
+	}
+}
+
+func extractCapabilityReliability(raw []byte, key string) any {
+	present, _ := parseSessionCapabilitiesRaw(raw)
+	entry, ok := present[key]
+	if !ok || entry == nil {
+		return nil
+	}
+	if m, ok := entry.(map[string]any); ok {
+		if r, ok := m["reliability"].(string); ok && r != "" {
+			return r
+		}
+		if r, ok := m["fiabilite"].(string); ok && r != "" {
+			return r
+		}
+	}
+	return nil
+}
+
+func extractCapabilityMissingReason(raw []byte, key string) string {
+	_, missing := parseSessionCapabilitiesRaw(raw)
+	return missing[key]
+}
+
+func buildSessionActivityView(now time.Time, endedAt *time.Time, pres *ports.SessionPresence, rawCaps []byte) (any, bool) {
+	var actObj any
+	actWorking := false
+	if pres != nil && pres.ActivityState != "" {
+		state := strings.ToLower(strings.TrimSpace(pres.ActivityState))
+		switch state {
+		case "travaille":
+			state = "working"
+		case "attend":
+			state = "waiting"
+		case "inactif":
+			state = "idle"
+		case "inconnu":
+			state = "unknown"
+		}
+		var ageSec *int
+		stale := false
+		refAt := pres.ActivityAt
+		if refAt == nil && !pres.LastSeenAt.IsZero() {
+			t := pres.LastSeenAt
+			refAt = &t
+		}
+		if refAt != nil {
+			d := int(now.Sub(*refAt).Seconds())
+			if d < 0 {
+				d = 0
+			}
+			ageSec = &d
+			if endedAt == nil && now.Sub(*refAt) > activityStaleWindow {
+				stale = true
+			}
+		}
+		outState := state
+		var detail any = nullableString(pres.ActivityDetail)
+		if stale {
+			outState = "unknown"
+			detail = nil
+		} else if outState == "working" {
+			actWorking = true
+		}
+		actObj = map[string]any{
+			"state":       outState,
+			"detail":      detail,
+			"since":       nullableTime(pres.ActivitySince),
+			"age_s":       ageSec,
+			"stale":       stale,
+			"reliability": extractCapabilityReliability(rawCaps, "agora/session.activity.read"),
+		}
+	}
+	inTurn := actWorking
+	if !inTurn && pres != nil && pres.InTurn != nil && *pres.InTurn {
+		if !pres.LastSeenAt.IsZero() && now.Sub(pres.LastSeenAt) <= inTurnBusyWindow {
+			inTurn = true
+		}
+	}
+	return actObj, inTurn
+}
+
+func (rt *Router) handleUIListSessionsParity(w http.ResponseWriter, r *http.Request) {
+	actor, err := rt.requireUIOperator(r)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	now := rt.deps.Clock.Now().UTC()
+	sessionsOut := make([]map[string]any, 0)
+	openCount := 0
+	endedCount := 0
+	if rt.deps.DB != nil {
+		rows, err := rt.deps.DB.Query(r.Context(), `
+			SELECT s.id, s.agent_id, m.id, s.code, COALESCE(s.role, ''), a.name,
+			       a.name || '@' || m.name, m.name, a.agent_type,
+			       COALESCE(NULLIF(a.repo, ''), 'aucun'),
+			       s.started_at, s.ended_at, s.end_reason, s.last_seen_at,
+			       s.model, s.reasoning, s.push_paused_at, s.delivery_blocked,
+			       s.auto_successor_excluded, COALESCE(sd.deliverer, s.deliverer), COALESCE(sd.heartbeat_at, s.deliverer_at),
+			       sm.context_used, sm.context_max, sm.nature, sm.metric_state, sm.metric_reason, sm.measured_at, sm.measured_for,
+			       h.id, h.state
+			FROM sessions s
+			JOIN agents a ON a.id = s.agent_id
+			JOIN machines m ON m.id = a.machine_id
+			LEFT JOIN session_deliverers sd ON sd.session_id = s.id
+			LEFT JOIN session_metrics sm ON sm.session_id = s.id
+			LEFT JOIN handoffs h ON h.session_id = s.id AND h.state IN ('handoff_note', 'launch')
+			WHERE m.owner_user_id = $1
+			  AND (s.ended_at IS NULL OR s.ended_at >= now() - interval '7 days')
+			ORDER BY (s.ended_at IS NOT NULL) ASC, s.id ASC
+		`, actor.UserID)
+		if err == nil {
+			type sRow struct {
+				id           int64
+				agentID      int64
+				machineID    int64
+				code         string
+				role         string
+				agent        string
+				handle       string
+				machine      string
+				agentType    string
+				repo         string
+				startedAt    time.Time
+				endedAt      *time.Time
+				endReason    *string
+				lastSeenAt   time.Time
+				model        *string
+				reasoning    *string
+				pushPausedAt *time.Time
+				delivBlocked *string
+				autoExcl     bool
+				deliverer    *string
+				heartbeatAt  *time.Time
+				ctxUsed      *int
+				ctxMax       *int
+				mNature      *string
+				mState       *string
+				mReason      *string
+				mMeasuredAt  *time.Time
+				mMeasuredFor *time.Time
+				handoffID    *int64
+				handoffState *string
+			}
+			var list []sRow
+			var sids []int64
+			machSet := make(map[int64]struct{})
+			for rows.Next() {
+				var sr sRow
+				if err := rows.Scan(
+					&sr.id, &sr.agentID, &sr.machineID, &sr.code, &sr.role, &sr.agent, &sr.handle, &sr.machine, &sr.agentType, &sr.repo,
+					&sr.startedAt, &sr.endedAt, &sr.endReason, &sr.lastSeenAt,
+					&sr.model, &sr.reasoning, &sr.pushPausedAt, &sr.delivBlocked,
+					&sr.autoExcl, &sr.deliverer, &sr.heartbeatAt,
+					&sr.ctxUsed, &sr.ctxMax, &sr.mNature, &sr.mState, &sr.mReason, &sr.mMeasuredAt, &sr.mMeasuredFor,
+					&sr.handoffID, &sr.handoffState,
+				); err == nil {
+					list = append(list, sr)
+					sids = append(sids, sr.id)
+					machSet[sr.machineID] = struct{}{}
+				}
+			}
+			rows.Close()
+
+			machIDs := make([]int64, 0, len(machSet))
+			for mid := range machSet {
+				machIDs = append(machIDs, mid)
+			}
+			declaredModels := loadInstallationDeclaredModels(r.Context(), rt.deps.DB, machIDs)
+
+			var presences map[int64]ports.SessionPresence
+			if rt.deps.Orchestration != nil {
+				presences = rt.deps.Orchestration.GetSessionPresences(r.Context(), sids)
+			}
+
+			// Batch-load thread participations and last message timestamps to avoid N+1 queries.
+			agentSet := make(map[int64]struct{}, len(list))
+			for _, sr := range list {
+				agentSet[sr.agentID] = struct{}{}
+			}
+			agentIDs := make([]int64, 0, len(agentSet))
+			for aid := range agentSet {
+				agentIDs = append(agentIDs, aid)
+			}
+			type threadPartRow struct {
+				threadID  int64
+				subject   string
+				state     string
+				sessionID *int64
+			}
+			partsByAgent := make(map[int64][]threadPartRow, len(agentIDs))
+			if len(agentIDs) > 0 {
+				if tRows, err := rt.deps.DB.Query(r.Context(), `
+					SELECT tp.agent_id, t.id, t.subject, t.state, tp.session_id
+					FROM thread_participants tp
+					JOIN threads t ON t.id = tp.thread_id
+					WHERE tp.agent_id = ANY($1::bigint[])
+					ORDER BY t.id ASC
+				`, agentIDs); err == nil {
+					for tRows.Next() {
+						var aid int64
+						var pr threadPartRow
+						if tRows.Scan(&aid, &pr.threadID, &pr.subject, &pr.state, &pr.sessionID) == nil {
+							partsByAgent[aid] = append(partsByAgent[aid], pr)
+						}
+					}
+					tRows.Close()
+				}
+			}
+
+			lastMsgBySession := make(map[int64]time.Time, len(sids))
+			if len(sids) > 0 {
+				if mRows, err := rt.deps.DB.Query(r.Context(), `
+					SELECT author_session, MAX(created_at)
+					FROM messages
+					WHERE author_session = ANY($1::bigint[]) AND deleted_at IS NULL
+					GROUP BY author_session
+				`, sids); err == nil {
+					for mRows.Next() {
+						var sid int64
+						var ts time.Time
+						if mRows.Scan(&sid, &ts) == nil {
+							lastMsgBySession[sid] = ts
+						}
+					}
+					mRows.Close()
+				}
+			}
+
+			for _, sr := range list {
+				if sr.endedAt == nil {
+					openCount++
+				} else {
+					endedCount++
+				}
+				openThreads := make([]map[string]any, 0)
+				closedThreads := make([]map[string]any, 0)
+				seenOpen := make(map[int64]struct{})
+				seenClosed := make(map[int64]struct{})
+				for _, pr := range partsByAgent[sr.agentID] {
+					if pr.sessionID != nil && *pr.sessionID != sr.id {
+						continue
+					}
+					entry := map[string]any{
+						"id":            pr.threadID,
+						"subject":       pr.subject,
+						"participating": true,
+						"by_session":    pr.sessionID != nil,
+					}
+					if pr.state == "open" {
+						if _, dup := seenOpen[pr.threadID]; !dup {
+							seenOpen[pr.threadID] = struct{}{}
+							openThreads = append(openThreads, entry)
+						}
+					} else {
+						if _, dup := seenClosed[pr.threadID]; !dup {
+							seenClosed[pr.threadID] = struct{}{}
+							entry["state"] = pr.state
+							closedThreads = append(closedThreads, entry)
+						}
+					}
+				}
+
+				lastActAt := sr.lastSeenAt
+				lastActSrc := "seen"
+				if lastMsgAt, ok := lastMsgBySession[sr.id]; ok && lastMsgAt.After(lastActAt) {
+					lastActAt = lastMsgAt
+					lastActSrc = "message"
+				} else if _, ok := lastMsgBySession[sr.id]; !ok && !sr.lastSeenAt.After(sr.startedAt) {
+					lastActSrc = "start"
+				}
+				dName := sr.role
+				if dName == "" {
+					dName = sr.code
+				}
+
+				var presPtr *ports.SessionPresence
+				if p, ok := presences[sr.id]; ok {
+					cp := p
+					presPtr = &cp
+				}
+				liveState := deriveSessionLiveState(now, sr.endedAt, sr.deliverer, sr.heartbeatAt, presPtr)
+				if liveState == "working" {
+					liveState = "busy"
+				}
+				var effortObj any
+				if sr.reasoning != nil && strings.TrimSpace(*sr.reasoning) != "" {
+					effortObj = map[string]any{
+						"level":  strings.TrimSpace(*sr.reasoning),
+						"source": "requested",
+					}
+				}
+				var inTurn *bool
+				var lastPulseAt *time.Time
+				var presVal, presNote any
+				var presAt *time.Time
+				if presPtr != nil {
+					inTurn = presPtr.InTurn
+					lastPulseAt = presPtr.LastPulseAt
+					if presPtr.Presence != "" {
+						presVal = presPtr.Presence
+					}
+					if presPtr.PresenceNote != "" {
+						presNote = presPtr.PresenceNote
+					}
+					presAt = presPtr.PresenceAt
+				}
+				var handoffObj any
+				if sr.handoffID != nil && sr.handoffState != nil {
+					handoffObj = map[string]any{
+						"id":    *sr.handoffID,
+						"state": *sr.handoffState,
+					}
+				}
+				sessionsOut = append(sessionsOut, map[string]any{
+					"id":               sr.id,
+					"code":             sr.code,
+					"role":             nullableString(sr.role),
+					"display_name":     dName,
+					"agent":            sr.agent,
+					"handle":           sr.handle,
+					"machine":          sr.machine,
+					"agent_type":       sr.agentType,
+					"repo":             sr.repo,
+					"has_folder":       false,
+					"tool":             sr.agentType,
+					"waiting":          nil,
+					"model":            sr.model,
+					"effort":           effortObj,
+					"hot_effort":       false,
+					"requested_effort": nil,
+					"origin":           map[string]any{"agora": false},
+					"threads": map[string]any{
+						"open":   openThreads,
+						"closed": closedThreads,
+					},
+					"no_open_thread": len(openThreads) == 0,
+					"last_activity": map[string]any{
+						"at":     lastActAt.UTC().Format(time.RFC3339Nano),
+						"source": lastActSrc,
+					},
+					"last_seen_at":     sr.lastSeenAt.UTC().Format(time.RFC3339Nano),
+					"last_pulse_at":    nullableTime(lastPulseAt),
+					"waiting_until":    nil,
+					"state":            liveState,
+					"paused":           sr.pushPausedAt != nil,
+					"delivery_blocked": sr.delivBlocked,
+					"started_at":       sr.startedAt.UTC().Format(time.RFC3339Nano),
+					"ended_at":         nullableTime(sr.endedAt),
+					"end_reason":       sr.endReason,
+					"end": map[string]any{
+						"mode":   "agora_only",
+						"reason": "process not wakeable: session closes in Agora only",
+					},
+					"requested_end":         nil,
+					"resume":                nil,
+					"metrics": buildSessionMetricsView(now, SessionMetricsInput{
+						Model:          sr.model,
+						AgentType:      sr.agentType,
+						ContextUsed:    sr.ctxUsed,
+						ContextMax:     sr.ctxMax,
+						Nature:         sr.mNature,
+						State:          sr.mState,
+						Reason:         sr.mReason,
+						MeasuredAt:     sr.mMeasuredAt,
+						MeasuredFor:    sr.mMeasuredFor,
+						EndedAt:        sr.endedAt,
+						InTurn:         inTurn,
+						LastSeenAt:     &sr.lastSeenAt,
+						DeclaredModels: lookupDeclaredModelsForSession(declaredModels, sr.machineID, sr.agentType),
+					}),
+					"compaction_requested":  nil,
+					"presence":              presVal,
+					"presence_note":         presNote,
+					"presence_at":           nullableTime(presAt),
+					"handoff":               handoffObj,
+					"takeover_of":           nil,
+					"auto_handoff_excluded": sr.autoExcl,
+				})
+			}
+		}
+	}
+	autoHandoff, _ := rt.buildAutoHandoffPayload(r.Context(), actor.UserID)
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"sessions":         sessionsOut,
+		"open":             openCount,
+		"ended":            endedCount,
+		"ended_since_days": 7,
+		"active":           openCount > 0,
+		"auto_handoff":     autoHandoff,
+	})
+}
+
+func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
+	actor, err := rt.requireUIOperator(r)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	now := rt.deps.Clock.Now().UTC()
+	win := strings.TrimSpace(r.URL.Query().Get("window"))
+	hours := 24
+	if win == "7d" || win == "7j" {
+		hours = 168
+		win = "7d"
+	} else {
+		win = "24h"
+	}
+	since := now.Add(-time.Duration(hours) * time.Hour).Truncate(time.Minute)
+
+	type usageAgg struct {
+		sessions int
+		tokens   int64
+		requests int64
+	}
+	type usageSessRow struct {
+		id         int64
+		role       string
+		agent      string
+		machine    string
+		repo       string
+		adapter    string
+		model      *string
+		startedAt  time.Time
+		endedAt    *time.Time
+		inTok      int64
+		outTok     int64
+		crTok      int64
+		cwTok      int64
+		requests   int64
+	}
+	type launchInfo struct {
+		launcher string
+		threadID *int64
+	}
+
+	sessionsOut := make([]map[string]any, 0)
+	engines := make(map[string]int64)
+	repoAgg := make(map[string]*usageAgg)
+	threadAgg := make(map[int64]*usageAgg)
+	modelAgg := make(map[string]*usageAgg)
+	launcherAgg := make(map[string]*usageAgg)
+	repoSlots := make(map[string]int)
+	threadSubjects := make(map[int64]string)
+
+	var (
+		openCount                         int
+		sumTokens, sumIn, sumOut          int64
+		sumCR, sumCW, sumReq              int64
+	)
+
+	if rt.deps.DB != nil {
+		// Load repository color slots for this owner (read-only).
+		if rcRows, err := rt.deps.DB.Query(r.Context(), `
+			SELECT repo, slot FROM repo_colors WHERE owner_user_id = $1
+		`, actor.UserID); err == nil {
+			for rcRows.Next() {
+				var rName string
+				var slot int
+				if rcRows.Scan(&rName, &slot) == nil {
+					repoSlots[rName] = slot
+				}
+			}
+			rcRows.Close()
+		}
+
+		// Load spawn actions to attribute launcher and origin thread to sessions.
+		launches := make(map[int64]launchInfo)
+		if lRows, err := rt.deps.DB.Query(r.Context(), `
+			SELECT result, requester_handle, origin_thread_id
+			FROM actions
+			WHERE type = 'agora/host.session.spawn' AND result IS NOT NULL
+		`); err == nil {
+			for lRows.Next() {
+				var resRaw []byte
+				var reqHandle string
+				var originTID *int64
+				if lRows.Scan(&resRaw, &reqHandle, &originTID) == nil {
+					var res struct {
+						SessionID int64 `json:"session_id"`
+					}
+					if json.Unmarshal(resRaw, &res) == nil && res.SessionID > 0 {
+						launcher := reqHandle
+						if idx := strings.IndexByte(launcher, '@'); idx > 0 {
+							launcher = launcher[:idx]
+						}
+						if launcher == "" {
+							launcher = "?"
+						}
+						launches[res.SessionID] = launchInfo{
+							launcher: launcher,
+							threadID: originTID,
+						}
+					}
+				}
+			}
+			lRows.Close()
+		}
+
+		var rawList []usageSessRow
+		tidSet := make(map[int64]struct{})
+		if rows, err := rt.deps.DB.Query(r.Context(), `
+			SELECT s.id, COALESCE(s.role, ''), a.name, m.name,
+			       COALESCE(NULLIF(a.repo, ''), '?'),
+			       COALESCE(NULLIF(s.adapter, ''), a.agent_type),
+			       s.model, s.started_at, s.ended_at,
+			       COALESCE(SUM(am.input_tokens), 0),
+			       COALESCE(SUM(am.output_tokens), 0),
+			       COALESCE(SUM(am.cache_read_tokens), 0),
+			       COALESCE(SUM(am.cache_write_tokens), 0),
+			       COALESCE(SUM(am.requests), 0)
+			FROM sessions s
+			JOIN agents a ON a.id = s.agent_id
+			JOIN machines m ON m.id = a.machine_id
+			LEFT JOIN activity_minutes am ON am.session_id = s.id AND am.minute >= $2
+			WHERE m.owner_user_id = $1
+			  AND a.agent_type NOT IN ('human', 'humain')
+			  AND (s.ended_at IS NULL OR am.session_id IS NOT NULL)
+			GROUP BY s.id, a.id, m.id
+		`, actor.UserID, since); err == nil {
+			for rows.Next() {
+				var r usageSessRow
+				if rows.Scan(
+					&r.id, &r.role, &r.agent, &r.machine, &r.repo, &r.adapter,
+					&r.model, &r.startedAt, &r.endedAt,
+					&r.inTok, &r.outTok, &r.crTok, &r.cwTok, &r.requests,
+				) == nil {
+					rawList = append(rawList, r)
+					if li, ok := launches[r.id]; ok && li.threadID != nil && *li.threadID > 0 {
+						tidSet[*li.threadID] = struct{}{}
+					}
+				}
+			}
+			rows.Close()
+		}
+
+		if len(tidSet) > 0 {
+			tids := make([]int64, 0, len(tidSet))
+			for tid := range tidSet {
+				tids = append(tids, tid)
+			}
+			if tRows, err := rt.deps.DB.Query(r.Context(), `
+				SELECT id, subject FROM threads WHERE id = ANY($1::bigint[])
+			`, tids); err == nil {
+				for tRows.Next() {
+					var tid int64
+					var subj string
+					if tRows.Scan(&tid, &subj) == nil {
+						threadSubjects[tid] = subj
+					}
+				}
+				tRows.Close()
+			}
+		}
+
+		// Sort open sessions first, then by descending token consumption.
+		sort.Slice(rawList, func(i, j int) bool {
+			openI := rawList[i].endedAt == nil
+			openJ := rawList[j].endedAt == nil
+			if openI != openJ {
+				return openI
+			}
+			tokI := rawList[i].inTok + rawList[i].outTok + rawList[i].crTok + rawList[i].cwTok
+			tokJ := rawList[j].inTok + rawList[j].outTok + rawList[j].crTok + rawList[j].cwTok
+			if tokI != tokJ {
+				return tokI > tokJ
+			}
+			return rawList[i].id < rawList[j].id
+		})
+
+		addAgg := func(m map[string]*usageAgg, key string, tok, req int64) {
+			a, ok := m[key]
+			if !ok {
+				a = &usageAgg{}
+				m[key] = a
+			}
+			a.sessions++
+			a.tokens += tok
+			a.requests += req
+		}
+
+		for _, r := range rawList {
+			isOpen := r.endedAt == nil
+			if isOpen {
+				openCount++
+			}
+			tok := r.inTok + r.outTok + r.crTok + r.cwTok
+			eng := engineFromAgentType(r.adapter)
+			sumTokens += tok
+			sumIn += r.inTok
+			sumOut += r.outTok
+			sumCR += r.crTok
+			sumCW += r.cwTok
+			sumReq += r.requests
+			engines[eng] += tok
+
+			var launcherVal any
+			var threadIDVal any
+			var threadSubjVal any
+			if li, ok := launches[r.id]; ok {
+				if li.launcher != "" {
+					launcherVal = li.launcher
+					addAgg(launcherAgg, li.launcher, tok, r.requests)
+				}
+				if li.threadID != nil && *li.threadID > 0 {
+					tid := *li.threadID
+					threadIDVal = tid
+					if subj, ok := threadSubjects[tid]; ok && subj != "" {
+						threadSubjVal = subj
+					}
+					ta, ok := threadAgg[tid]
+					if !ok {
+						ta = &usageAgg{}
+						threadAgg[tid] = ta
+					}
+					ta.sessions++
+					ta.tokens += tok
+					ta.requests += r.requests
+				}
+			}
+
+			addAgg(repoAgg, r.repo, tok, r.requests)
+			modelKey := "?"
+			if r.model != nil && strings.TrimSpace(*r.model) != "" {
+				modelKey = strings.TrimSpace(*r.model)
+			}
+			addAgg(modelAgg, modelKey, tok, r.requests)
+
+			sessionsOut = append(sessionsOut, map[string]any{
+				"id":             r.id,
+				"role":           nullableString(r.role),
+				"agent":          r.agent,
+				"machine":        r.machine,
+				"repository":     r.repo,
+				"model":          r.model,
+				"engine":         eng,
+				"launcher":       launcherVal,
+				"thread_id":      threadIDVal,
+				"thread_subject": threadSubjVal,
+				"tokens":         tok,
+				"input":          r.inTok,
+				"output":         r.outTok,
+				"cache_read":     r.crTok,
+				"cache_write":    r.cwTok,
+				"requests":       r.requests,
+				"open":           isOpen,
+				"started_at":     r.startedAt.UTC().Format(time.RFC3339Nano),
+				"ended_at":       nullableTime(r.endedAt),
+			})
+		}
+	}
+
+	const maxUsageGroups = 12
+	buildNamedGroups := func(src map[string]*usageAgg, withRepoColor bool) []map[string]any {
+		type kv struct {
+			name string
+			agg  *usageAgg
+		}
+		list := make([]kv, 0, len(src))
+		for k, v := range src {
+			list = append(list, kv{name: k, agg: v})
+		}
+		sort.Slice(list, func(i, j int) bool {
+			if list[i].agg.tokens != list[j].agg.tokens {
+				return list[i].agg.tokens > list[j].agg.tokens
+			}
+			return list[i].name < list[j].name
+		})
+		if len(list) > maxUsageGroups {
+			list = list[:maxUsageGroups]
+		}
+		out := make([]map[string]any, 0, len(list))
+		for _, item := range list {
+			var colorVal any
+			if withRepoColor {
+				if slot, ok := repoSlots[item.name]; ok {
+					colorVal = slot
+				}
+			}
+			out = append(out, map[string]any{
+				"name":     item.name,
+				"sessions": item.agg.sessions,
+				"tokens":   item.agg.tokens,
+				"requests": item.agg.requests,
+				"color":    colorVal,
+			})
+		}
+		return out
+	}
+
+	type tidKV struct {
+		id  int64
+		agg *usageAgg
+	}
+	tidList := make([]tidKV, 0, len(threadAgg))
+	for tid, v := range threadAgg {
+		tidList = append(tidList, tidKV{id: tid, agg: v})
+	}
+	sort.Slice(tidList, func(i, j int) bool {
+		if tidList[i].agg.tokens != tidList[j].agg.tokens {
+			return tidList[i].agg.tokens > tidList[j].agg.tokens
+		}
+		return tidList[i].id < tidList[j].id
+	})
+	if len(tidList) > maxUsageGroups {
+		tidList = tidList[:maxUsageGroups]
+	}
+	threadsOut := make([]map[string]any, 0, len(tidList))
+	for _, item := range tidList {
+		subj := threadSubjects[item.id]
+		if subj == "" {
+			subj = fmt.Sprintf("thread %d", item.id)
+		}
+		threadsOut = append(threadsOut, map[string]any{
+			"id":       item.id,
+			"subject":  subj,
+			"sessions": item.agg.sessions,
+			"tokens":   item.agg.tokens,
+			"requests": item.agg.requests,
+			"color":    nil,
+		})
+	}
+
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"totals": map[string]any{
+			"sessions":    len(sessionsOut),
+			"open":        openCount,
+			"tokens":      sumTokens,
+			"requests":    sumReq,
+			"engines":     engines,
+			"input":       sumIn,
+			"output":      sumOut,
+			"cache_read":  sumCR,
+			"cache_write": sumCW,
+		},
+		"sessions":     sessionsOut,
+		"repositories": buildNamedGroups(repoAgg, true),
+		"threads":      threadsOut,
+		"models":       buildNamedGroups(modelAgg, false),
+		"launchers":    buildNamedGroups(launcherAgg, false),
+		"now":          now.Format(time.RFC3339Nano),
+		"window":       win,
+		"hours":        hours,
+		"since":        since.Format(time.RFC3339Nano),
+	})
+}
+
+func (rt *Router) handleUICandidatesParity(w http.ResponseWriter, r *http.Request) {
+	actor, err := rt.requireUIOperator(r)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	var threadID int64
+	if raw := r.PathValue("thread_id"); raw != "" {
+		threadID, err = parsePositiveID(raw, "thread_id")
+		if err != nil {
+			WriteError(w, r, rt.deps.Logger, err)
+			return
+		}
+	}
+	sessionsOut := make([]map[string]any, 0)
+	agentsOut := make([]map[string]any, 0)
+	if rt.deps.DB != nil {
+		// Open sessions not already participating in threadID (when specified).
+		sRows, err := rt.deps.DB.Query(r.Context(), `
+			SELECT s.id, s.code, COALESCE(s.role, ''), a.name, m.name, a.agent_type,
+			       COALESCE(NULLIF(a.repo, ''), 'aucun')
+			FROM sessions s
+			JOIN agents a ON a.id = s.agent_id
+			JOIN machines m ON m.id = a.machine_id
+			WHERE s.ended_at IS NULL AND m.owner_user_id = $1
+			  AND ($2::bigint = 0 OR NOT EXISTS (
+			    SELECT 1 FROM thread_participants tp WHERE tp.thread_id = $2 AND tp.session_id = s.id
+			  ))
+			ORDER BY s.id ASC
+		`, actor.UserID, threadID)
+		if err == nil {
+			defer sRows.Close()
+			for sRows.Next() {
+				var sid int64
+				var code, role, name, mach, aType, repo string
+				if err := sRows.Scan(&sid, &code, &role, &name, &mach, &aType, &repo); err == nil {
+					handle := name + "@" + mach
+					dName := role
+					if dName == "" {
+						dName = code
+					}
+					addr := handle
+					if role != "" {
+						addr = handle + " « " + role + " »"
+					}
+					sessionsOut = append(sessionsOut, map[string]any{
+						"ref":            handle + "#" + code,
+						"handle":         handle,
+						"name":           name,
+						"machine":        mach,
+						"agent_type":     aType,
+						"repo":           repo,
+						"session_id":     sid,
+						"session_code":   code,
+						"session_role":   nullableString(role),
+						"display_name":   dName,
+						"address":        addr,
+						"push_paused_at": nil,
+						"model":          nil,
+						"warning":        "Session has no active push deliverer.",
+					})
+				}
+			}
+		}
+
+		// Non-human agents without open sessions.
+		aRows, err := rt.deps.DB.Query(r.Context(), `
+			SELECT a.name, m.name, a.agent_type, COALESCE(NULLIF(a.repo, ''), 'aucun'), a.last_seen_at
+			FROM agents a
+			JOIN machines m ON m.id = a.machine_id
+			WHERE m.owner_user_id = $1
+			  AND a.agent_type NOT IN ('human', 'humain')
+			  AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.agent_id = a.id AND s.ended_at IS NULL)
+			  AND ($2::bigint = 0 OR NOT EXISTS (
+			    SELECT 1 FROM thread_participants tp WHERE tp.thread_id = $2 AND tp.agent_id = a.id
+			  ))
+			ORDER BY a.id ASC
+		`, actor.UserID, threadID)
+		if err == nil {
+			defer aRows.Close()
+			for aRows.Next() {
+				var name, mach, aType, repo string
+				var lastSeen time.Time
+				if err := aRows.Scan(&name, &mach, &aType, &repo, &lastSeen); err == nil {
+					handle := name + "@" + mach
+					agentsOut = append(agentsOut, map[string]any{
+						"ref":          handle,
+						"handle":       handle,
+						"name":         name,
+						"machine":      mach,
+						"agent_type":   aType,
+						"repo":         repo,
+						"session_id":   nil,
+						"address":      handle,
+						"last_seen_at": lastSeen.UTC().Format(time.RFC3339Nano),
+						"warning":      nil,
+						"unavailable":  "No open session and cannot be spawned on this host.",
+					})
+				}
+			}
+		}
+	}
+	payload := map[string]any{
+		"sessions": sessionsOut,
+		"agents":   agentsOut,
+	}
+	if threadID > 0 {
+		payload["thread_id"] = threadID
+	}
+	WriteJSON(w, http.StatusOK, payload)
+}
+
+func (rt *Router) handleActivityParity(w http.ResponseWriter, r *http.Request) {
+	actor, _ := ActorFromContext(r.Context())
+	now := rt.deps.Clock.Now().UTC()
+	machineFilter := strings.TrimSpace(r.URL.Query().Get("machine"))
+	byMachine := make(map[string][]map[string]any)
+	machOrder := make([]string, 0)
+
+	if rt.deps.DB != nil {
+		rows, err := rt.deps.DB.Query(r.Context(), `
+			SELECT m.name, COALESCE(m.owner_user_id, 0), s.id, s.code, COALESCE(s.role, ''), a.name, a.agent_type,
+			       COALESCE(NULLIF(a.repo, ''), 'aucun'),
+			       s.capabilities,
+			       sm.tokens_input, sm.tokens_output, sm.tokens_cache_read, sm.tokens_cache_write,
+			       sm.tokens_request_count, sm.tokens_at
+			FROM sessions s
+			JOIN agents a ON a.id = s.agent_id
+			JOIN machines m ON m.id = a.machine_id
+			LEFT JOIN session_metrics sm ON sm.session_id = s.id
+			WHERE s.ended_at IS NULL
+			  AND a.agent_type NOT IN ('human', 'humain')
+			  AND (
+			    $1::boolean
+			    OR m.owner_user_id = $2
+			    OR EXISTS (
+			      SELECT 1
+			      FROM thread_participants tp
+			      JOIN threads t ON t.id = tp.thread_id
+			      WHERE tp.session_id = s.id
+			        AND t.state = 'open'
+			        AND (
+			          t.owner_user_id = $2
+			          OR EXISTS (
+			            SELECT 1
+			            FROM team_members tm
+			            JOIN teams team ON team.id = tm.team_id
+			            LEFT JOIN memberships mb ON mb.organization_id = team.organization_id AND mb.user_id = tm.user_id
+			            WHERE tm.team_id = t.team_id
+			              AND tm.user_id = $2
+			              AND COALESCE(mb.role, 'member') <> 'guest'
+			          )
+			        )
+			    )
+			  )
+			  AND ($3 = '' OR m.name = $3)
+			ORDER BY m.name ASC, s.id ASC
+		`, actor.PlatformAdmin, actor.UserID, machineFilter)
+		if err == nil {
+			type actRow struct {
+				mach        string
+				ownerUserID int64
+				sid         int64
+				code        string
+				role        string
+				agent       string
+				tool        string
+				repo        string
+				caps        []byte
+				tokIn       *int64
+				tokOut      *int64
+				tokCR       *int64
+				tokCW       *int64
+				tokReq      *int
+				tokAt       *time.Time
+			}
+			var list []actRow
+			var sids []int64
+			for rows.Next() {
+				var ar actRow
+				if err := rows.Scan(
+					&ar.mach, &ar.ownerUserID, &ar.sid, &ar.code, &ar.role, &ar.agent, &ar.tool, &ar.repo,
+					&ar.caps,
+					&ar.tokIn, &ar.tokOut, &ar.tokCR, &ar.tokCW, &ar.tokReq, &ar.tokAt,
+				); err == nil {
+					list = append(list, ar)
+					sids = append(sids, ar.sid)
+				}
+			}
+			rows.Close()
+
+			lastMsgBySession := make(map[int64]time.Time, len(sids))
+			if len(sids) > 0 {
+				if mRows, mErr := rt.deps.DB.Query(r.Context(), `
+					SELECT m.author_session, MAX(m.created_at)
+					FROM messages m
+					JOIN threads t ON t.id = m.thread_id
+					WHERE m.author_session = ANY($1::bigint[])
+					  AND m.deleted_at IS NULL
+					  AND (
+					    $2::boolean
+					    OR t.owner_user_id = $3
+					    OR EXISTS (
+					      SELECT 1
+					      FROM team_members tm
+					      JOIN teams team ON team.id = tm.team_id
+					      LEFT JOIN memberships mb ON mb.organization_id = team.organization_id AND mb.user_id = tm.user_id
+					      WHERE tm.team_id = t.team_id
+					        AND tm.user_id = $3
+					        AND COALESCE(mb.role, 'member') <> 'guest'
+					    )
+					  )
+					GROUP BY m.author_session
+				`, sids, actor.PlatformAdmin, actor.UserID); mErr == nil {
+					for mRows.Next() {
+						var sid int64
+						var ts time.Time
+						if mRows.Scan(&sid, &ts) == nil {
+							lastMsgBySession[sid] = ts
+						}
+					}
+					mRows.Close()
+				}
+			}
+
+			var presences map[int64]ports.SessionPresence
+			if rt.deps.Orchestration != nil && len(sids) > 0 {
+				presences = rt.deps.Orchestration.GetSessionPresences(r.Context(), sids)
+			}
+
+			type hourSum struct {
+				workSec int
+				inTok   int64
+				outTok  int64
+				crTok   int64
+				cwTok   int64
+				reqs    int
+			}
+			hourMap := make(map[int64]hourSum)
+			if len(sids) > 0 {
+				since := now.Add(-time.Hour).Truncate(time.Minute)
+				if hRows, hErr := rt.deps.DB.Query(r.Context(), `
+					SELECT session_id,
+					       COALESCE(SUM(working_seconds), 0),
+					       COALESCE(SUM(input_tokens), 0),
+					       COALESCE(SUM(output_tokens), 0),
+					       COALESCE(SUM(cache_read_tokens), 0),
+					       COALESCE(SUM(cache_write_tokens), 0),
+					       COALESCE(SUM(requests), 0)
+					FROM activity_minutes
+					WHERE session_id = ANY($1::bigint[]) AND minute >= $2
+					GROUP BY session_id
+				`, sids, since); hErr == nil {
+					for hRows.Next() {
+						var sid int64
+						var hs hourSum
+						if hRows.Scan(&sid, &hs.workSec, &hs.inTok, &hs.outTok, &hs.crTok, &hs.cwTok, &hs.reqs) == nil {
+							hourMap[sid] = hs
+						}
+					}
+					hRows.Close()
+				}
+			}
+
+			for _, ar := range list {
+				isOwned := ar.ownerUserID == actor.UserID
+				machKey := ar.mach
+				repoVal := ar.repo
+				if !isOwned {
+					machKey = ""
+					repoVal = ""
+				}
+				if _, ok := byMachine[machKey]; !ok {
+					machOrder = append(machOrder, machKey)
+				}
+				var presPtr *ports.SessionPresence
+				if p, ok := presences[ar.sid]; ok {
+					cp := p
+					presPtr = &cp
+				}
+				actObj, inTurn := buildSessionActivityView(now, nil, presPtr, ar.caps)
+
+				var tokensObj any
+				if isOwned && ar.tokAt != nil {
+					tm := map[string]any{
+						"input":       ar.tokIn,
+						"output":      ar.tokOut,
+						"cache_read":  ar.tokCR,
+						"cache_write": ar.tokCW,
+						"at":          ar.tokAt.UTC().Format(time.RFC3339Nano),
+					}
+					if ar.tokReq != nil {
+						tm["requests"] = *ar.tokReq
+					}
+					tokensObj = tm
+				}
+
+				var lastHourObj any
+				if isOwned {
+					if hs, ok := hourMap[ar.sid]; ok {
+						lastHourObj = map[string]any{
+							"working_s":   hs.workSec,
+							"input":       hs.inTok,
+							"output":      hs.outTok,
+							"cache_read":  hs.crTok,
+							"cache_write": hs.cwTok,
+							"requests":    hs.reqs,
+						}
+					}
+				}
+
+				var lastMsgPtr *time.Time
+				if ts, ok := lastMsgBySession[ar.sid]; ok {
+					t := ts
+					lastMsgPtr = &t
+				}
+
+				entry := map[string]any{
+					"id":              ar.sid,
+					"code":            ar.code,
+					"role":            nullableString(ar.role),
+					"agent":           ar.agent,
+					"tool":            ar.tool,
+					"repo":            repoVal,
+					"activity":        actObj,
+					"tokens":          tokensObj,
+					"in_turn":         inTurn,
+					"last_message_at": nullableTime(lastMsgPtr),
+					"last_hour":       lastHourObj,
+				}
+				if isOwned {
+					whyNot := make(map[string]string)
+					if r := extractCapabilityMissingReason(ar.caps, "agora/session.activity.read"); r != "" {
+						whyNot["activity"] = r
+					}
+					if r := extractCapabilityMissingReason(ar.caps, "agora/session.tokens.read"); r != "" {
+						whyNot["tokens"] = r
+					}
+					if len(whyNot) > 0 {
+						entry["why_not"] = whyNot
+					}
+				}
+				byMachine[machKey] = append(byMachine[machKey], entry)
+			}
+		}
+	}
+	machinesOut := make([]map[string]any, 0, len(machOrder))
+	for _, mach := range machOrder {
+		machinesOut = append(machinesOut, map[string]any{
+			"machine":  mach,
+			"sessions": byMachine[mach],
+		})
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"now":      now.Format(time.RFC3339Nano),
+		"machines": machinesOut,
+	})
+}
+
+func (rt *Router) handleActivityHistoryParity(w http.ResponseWriter, r *http.Request) {
+	actor, _ := ActorFromContext(r.Context())
+	now := rt.deps.Clock.Now().UTC()
+
+	sinceMin := 480
+	rawSince := strings.TrimSpace(r.URL.Query().Get("since"))
+	if rawSince == "" {
+		rawSince = strings.TrimSpace(r.URL.Query().Get("depuis"))
+	}
+	if rawSince != "" {
+		v, err := strconv.Atoi(rawSince)
+		if err != nil || v < 1 || v > 7*24*60 {
+			WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
+				apiv3.CodeInvalidField,
+				"Invalid 'since' query parameter.",
+				"Provide an integer between 1 and 10080 minutes.",
+				apiv3.FieldProblem{Name: "since", Problem: "must be between 1 and 10080"},
+			))
+			return
+		}
+		sinceMin = v
+	}
+
+	stepMin := 5
+	rawStep := strings.TrimSpace(r.URL.Query().Get("step"))
+	if rawStep == "" {
+		rawStep = strings.TrimSpace(r.URL.Query().Get("pas"))
+	}
+	if rawStep != "" {
+		v, err := strconv.Atoi(rawStep)
+		if err != nil || v < 1 || v > 60 {
+			WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
+				apiv3.CodeInvalidField,
+				"Invalid 'step' query parameter.",
+				"Provide an integer between 1 and 60 minutes.",
+				apiv3.FieldProblem{Name: "step", Problem: "must be between 1 and 60"},
+			))
+			return
+		}
+		stepMin = v
+	}
+
+	machineFilter := strings.TrimSpace(r.URL.Query().Get("machine"))
+	start := now.Add(-time.Duration(sinceMin) * time.Minute)
+	baseStart := start.Truncate(time.Minute)
+	startStr := baseStart.Format("2006-01-02T15:04Z")
+
+	sessionsOut := make([]map[string]any, 0)
+	if rt.deps.DB != nil {
+		type sliceAcc struct {
+			workingSec int
+			inTok      int64
+			outTok     int64
+			crTok      int64
+			cwTok      int64
+			requests   int
+		}
+		type sessAcc struct {
+			id      int64
+			code    string
+			role    string
+			agent   string
+			tool    string
+			machine string
+			ended   bool
+			slices  map[int]*sliceAcc
+		}
+
+		bySess := make(map[int64]*sessAcc)
+		sessOrder := make([]int64, 0)
+
+		rows, err := rt.deps.DB.Query(r.Context(), `
+			SELECT am.session_id, am.minute,
+			       am.working_seconds, am.input_tokens, am.output_tokens,
+			       am.cache_read_tokens, am.cache_write_tokens, am.requests,
+			       s.code, COALESCE(s.role, ''), s.ended_at IS NOT NULL,
+			       a.name, a.agent_type, m.name
+			FROM activity_minutes am
+			JOIN sessions s ON s.id = am.session_id
+			JOIN agents a ON a.id = s.agent_id
+			JOIN machines m ON m.id = a.machine_id
+			WHERE am.minute >= $1
+			  AND am.minute < $2
+			  AND a.agent_type NOT IN ('human', 'humain')
+			  AND ($3::bigint = 0 OR m.owner_user_id = $3)
+			  AND ($4::text = '' OR m.name = $4)
+			ORDER BY m.name ASC, a.name ASC, am.session_id ASC, am.minute ASC
+		`, baseStart, now, actor.UserID, machineFilter)
+		if err != nil {
+			WriteError(w, r, rt.deps.Logger, fmt.Errorf("query activity history: %w", err))
+			return
+		}
+		defer rows.Close()
+
+		for rows.Next() {
+			var (
+				sid                              int64
+				minTS                            time.Time
+				workSec, reqs                    int
+				inTok, outTok, crTok, cwTok      int64
+				code, role, agent, tool, machine string
+				ended                            bool
+			)
+			if err := rows.Scan(
+				&sid, &minTS,
+				&workSec, &inTok, &outTok, &crTok, &cwTok, &reqs,
+				&code, &role, &ended,
+				&agent, &tool, &machine,
+			); err != nil {
+				continue
+			}
+			t := minTS.UTC()
+			if t.Before(baseStart) || !t.Before(now) {
+				continue
+			}
+			idx := int(t.Sub(baseStart).Minutes()) / stepMin
+			if idx < 0 {
+				continue
+			}
+			sa, ok := bySess[sid]
+			if !ok {
+				sa = &sessAcc{
+					id:      sid,
+					code:    code,
+					role:    role,
+					agent:   agent,
+					tool:    tool,
+					machine: machine,
+					ended:   ended,
+					slices:  make(map[int]*sliceAcc),
+				}
+				bySess[sid] = sa
+				sessOrder = append(sessOrder, sid)
+			}
+			sl, ok := sa.slices[idx]
+			if !ok {
+				sl = &sliceAcc{}
+				sa.slices[idx] = sl
+			}
+			sl.workingSec += workSec
+			sl.inTok += inTok
+			sl.outTok += outTok
+			sl.crTok += crTok
+			sl.cwTok += cwTok
+			sl.requests += reqs
+		}
+
+		for _, sid := range sessOrder {
+			sa := bySess[sid]
+			idxs := make([]int, 0, len(sa.slices))
+			for idx := range sa.slices {
+				idxs = append(idxs, idx)
+			}
+			sort.Ints(idxs)
+			slicesOut := make([]map[string]any, 0, len(idxs))
+			for _, idx := range idxs {
+				sl := sa.slices[idx]
+				sliceStart := baseStart.Add(time.Duration(idx*stepMin) * time.Minute).Format("2006-01-02T15:04Z")
+				slicesOut = append(slicesOut, map[string]any{
+					"start":           sliceStart,
+					"working_seconds": sl.workingSec,
+					"input":           sl.inTok,
+					"output":          sl.outTok,
+					"cache_read":      sl.crTok,
+					"cache_write":     sl.cwTok,
+					"requests":        sl.requests,
+				})
+			}
+			sessionsOut = append(sessionsOut, map[string]any{
+				"id":      sa.id,
+				"code":    sa.code,
+				"role":    nullableString(sa.role),
+				"agent":   sa.agent,
+				"tool":    sa.tool,
+				"machine": sa.machine,
+				"ended":   sa.ended,
+				"slices":  slicesOut,
+			})
+		}
+	}
+
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"now":      now.Format(time.RFC3339Nano),
+		"start":    startStr,
+		"step_min": stepMin,
+		"sessions": sessionsOut,
+	})
+}
+
+func normalizeInventoryKind(kind string) string {
+	switch strings.ToLower(strings.TrimSpace(kind)) {
+	case "outil", "tool":
+		return "tool"
+	case "racine", "root":
+		return "root"
+	case "compte", "tool_account":
+		return "tool_account"
+	case "depot", "repository":
+		return "repository"
+	case "racine_confiance", "trusted_root":
+		return "trusted_root"
+	case "repository_zdr":
+		return "repository_zdr"
+	default:
+		return strings.ToLower(strings.TrimSpace(kind))
+	}
+}
+
+func normalizeInventoryState(state string) string {
+	switch strings.ToLower(strings.TrimSpace(state)) {
+	case "confirme", "confirmed":
+		return "confirmed"
+	case "exclu", "excluded":
+		return "excluded"
+	case "absent":
+		return "absent"
+	default:
+		return "detected"
+	}
+}
+
+func normalizeQuotaReliability(rel string) string {
+	switch strings.ToLower(strings.TrimSpace(rel)) {
+	case "officiel", "official":
+		return "official"
+	case "observe", "observed":
+		return "observed"
+	case "suppose", "assumed":
+		return "assumed"
+	default:
+		if strings.TrimSpace(rel) == "" {
+			return "assumed"
+		}
+		return strings.ToLower(strings.TrimSpace(rel))
+	}
+}
+
+func isTrustRepositoryTool(tool string) bool {
+	switch strings.ToLower(strings.TrimSpace(tool)) {
+	case "claude-code", "cursor-agent", "gemini", "opencode", "vibe", "grok":
+		return true
+	default:
+		return false
+	}
+}
+
+func toolFamilyName(tool string) string {
+	t := strings.ToLower(strings.TrimSpace(tool))
+	switch {
+	case strings.HasPrefix(t, "claude"):
+		return "claude"
+	case strings.HasPrefix(t, "codex"):
+		return "codex"
+	case strings.HasPrefix(t, "cursor"):
+		return "cursor"
+	case strings.HasPrefix(t, "gemini"):
+		return "gemini"
+	case strings.HasPrefix(t, "zcode"):
+		return "zcode"
+	default:
+		return t
+	}
+}
+
+func canonicalRepoPathKey(rawPath string) string {
+	p := strings.TrimSpace(rawPath)
+	if p == "" {
+		return ""
+	}
+	if len(p) >= 2 && p[1] == ':' && ((p[0] >= 'a' && p[0] <= 'z') || (p[0] >= 'A' && p[0] <= 'Z')) {
+		p = strings.ReplaceAll(p, "\\", "/")
+		p = strings.TrimRight(p, "/")
+		return strings.ToLower(p)
+	}
+	if p != "/" {
+		p = strings.TrimRight(p, "/")
+	}
+	return p
+}
+
+func repoBaseName(key string) string {
+	key = strings.ReplaceAll(key, "\\", "/")
+	key = strings.TrimRight(key, "/")
+	if idx := strings.LastIndexByte(key, '/'); idx >= 0 && idx+1 < len(key) {
+		return key[idx+1:]
+	}
+	return key
+}
+
+func localMachineFromAccountKey(key string) *string {
+	idx := strings.Index(key, ":machine:")
+	if idx < 0 {
+		return nil
+	}
+	rest := strings.TrimSpace(key[idx+len(":machine:"):])
+	if rest == "" {
+		return nil
+	}
+	return &rest
+}
+
+func stringFromAnyMap(m map[string]any, keys ...string) string {
+	for _, k := range keys {
+		if v, ok := m[k]; ok {
+			if s, ok := v.(string); ok && strings.TrimSpace(s) != "" {
+				return strings.TrimSpace(s)
+			}
+		}
+	}
+	return ""
+}
+
+func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
+	actor, _ := ActorFromContext(r.Context())
+	now := rt.deps.Clock.Now().UTC()
+	machinesOut := make([]map[string]any, 0)
+	allToolAccounts := make([]map[string]any, 0)
+
+	if rt.deps.DB != nil {
+		// Load machines first so we have machine name -> ID mapping for inventory choices.
+		type mRow struct {
+			id   int64
+			name string
+			kind string
+			sys  []byte
+			caps []byte
+		}
+		var mList []mRow
+		machineIDByName := make(map[string]int64)
+		if rows, err := rt.deps.DB.Query(r.Context(), `
+			SELECT id, name, kind, system, capabilities
+			FROM machines
+			WHERE retired_at IS NULL AND kind = 'machine'
+			  AND ($1::boolean OR owner_user_id = $2)
+			ORDER BY name ASC
+		`, actor.PlatformAdmin, actor.UserID); err == nil {
+			for rows.Next() {
+				var mr mRow
+				if rows.Scan(&mr.id, &mr.name, &mr.kind, &mr.sys, &mr.caps) == nil {
+					mList = append(mList, mr)
+					machineIDByName[mr.name] = mr.id
+				}
+			}
+			rows.Close()
+		}
+
+		// Load all inventory_choices for these machines: machineID -> kind -> key -> state.
+		choicesByMachine := make(map[int64]map[string]map[string]string)
+		ignoredByMachine := make(map[int64]map[string]bool)
+		if len(mList) > 0 {
+			mIDs := make([]int64, 0, len(mList))
+			for _, mr := range mList {
+				mIDs = append(mIDs, mr.id)
+			}
+			if cRows, err := rt.deps.DB.Query(r.Context(), `
+				SELECT machine_id, kind, key, state
+				FROM inventory_choices
+				WHERE machine_id = ANY($1::bigint[])
+			`, mIDs); err == nil {
+				for cRows.Next() {
+					var mid int64
+					var kind, key, state string
+					if cRows.Scan(&mid, &kind, &key, &state) == nil {
+						nk := normalizeInventoryKind(kind)
+						ns := normalizeInventoryState(state)
+						if choicesByMachine[mid] == nil {
+							choicesByMachine[mid] = make(map[string]map[string]string)
+						}
+						if choicesByMachine[mid][nk] == nil {
+							choicesByMachine[mid][nk] = make(map[string]string)
+						}
+						choicesByMachine[mid][nk][key] = ns
+					}
+				}
+				cRows.Close()
+			}
+			if igRows, err := rt.deps.DB.Query(r.Context(), `
+				SELECT machine_id, key
+				FROM ignored_repositories
+				WHERE machine_id = ANY($1::bigint[])
+			`, mIDs); err == nil {
+				for igRows.Next() {
+					var mid int64
+					var key string
+					if igRows.Scan(&mid, &key) == nil {
+						if ignoredByMachine[mid] == nil {
+							ignoredByMachine[mid] = make(map[string]bool)
+						}
+						ignoredByMachine[mid][key] = true
+					}
+				}
+				igRows.Close()
+			}
+		}
+
+		chosenState := func(machineID int64, kind, key string) string {
+			if mc := choicesByMachine[machineID]; mc != nil {
+				if km := mc[kind]; km != nil {
+					if st, ok := km[key]; ok {
+						return st
+					}
+				}
+			}
+			return "detected"
+		}
+
+		// Load tool_accounts, quotas, manual_only choices, and aliases.
+		manualOnlyIDs := make(map[int64]bool)
+		if moRows, err := rt.deps.DB.Query(r.Context(), `
+			SELECT tac.tool_account_id
+			FROM tool_account_choices tac
+			JOIN tool_accounts ta ON ta.id = tac.tool_account_id
+			WHERE tac.kind = 'manual_only' AND tac.state = 'confirmed'
+			  AND ($1::boolean OR ta.owner_user_id = $2)
+		`, actor.PlatformAdmin, actor.UserID); err == nil {
+			for moRows.Next() {
+				var id int64
+				if moRows.Scan(&id) == nil {
+					manualOnlyIDs[id] = true
+				}
+			}
+			moRows.Close()
+		}
+
+		quotasByAccount := make(map[int64][]map[string]any)
+		if qRows, err := rt.deps.DB.Query(r.Context(), `
+			SELECT q.tool_account_id, q.scope, q.window_name, q.utilization,
+			       q.resets_at, q.measured_at, q.source, q.reliability, q.machine
+			FROM quotas q
+			JOIN tool_accounts ta ON ta.id = q.tool_account_id
+			WHERE ($1::boolean OR ta.owner_user_id = $2)
+			ORDER BY q.tool_account_id ASC, q.scope ASC, q.window_name ASC
+		`, actor.PlatformAdmin, actor.UserID); err == nil {
+			for qRows.Next() {
+				var accID int64
+				var scope, winName, source, rel string
+				var util *float64
+				var resetsAt *time.Time
+				var measuredAt time.Time
+				var mach *string
+				if qRows.Scan(&accID, &scope, &winName, &util, &resetsAt, &measuredAt, &source, &rel, &mach) == nil {
+					normRel := normalizeQuotaReliability(rel)
+					unit := "percent"
+					if strings.HasPrefix(strings.ToLower(winName), "solde") || strings.HasPrefix(strings.ToLower(winName), "balance") {
+						unit = "amount"
+					}
+					quotasByAccount[accID] = append(quotasByAccount[accID], map[string]any{
+						"scope":       scope,
+						"window":      normalizeQuotaWindow(winName),
+						"utilization": util,
+						"unit":        unit,
+						"resets_at":   formatTimePtr(resetsAt),
+						"measured_at": measuredAt.UTC().Format(time.RFC3339Nano),
+						"source":      source,
+						"reliability": normRel,
+						"official":    normRel == "official",
+						"machine":     derefStrPtr(mach),
+					})
+				}
+			}
+			qRows.Close()
+		}
+
+		aliasesByAccount := make(map[int64][]map[string]any)
+		aliasMachinesByAccount := make(map[int64]map[string]bool)
+		if alRows, err := rt.deps.DB.Query(r.Context(), `
+			SELECT taa.tool_account_id, taa.machine, taa.set_at, taa.set_by_user
+			FROM tool_account_aliases taa
+			JOIN tool_accounts ta ON ta.id = taa.tool_account_id
+			WHERE ($1::boolean OR ta.owner_user_id = $2)
+			ORDER BY taa.machine ASC
+		`, actor.PlatformAdmin, actor.UserID); err == nil {
+			for alRows.Next() {
+				var accID int64
+				var mach, setBy string
+				var setAt time.Time
+				if alRows.Scan(&accID, &mach, &setAt, &setBy) == nil {
+					aliasesByAccount[accID] = append(aliasesByAccount[accID], map[string]any{
+						"machine": mach,
+						"set_at":  setAt.UTC().Format(time.RFC3339Nano),
+						"set_by":  setBy,
+					})
+					if aliasMachinesByAccount[accID] == nil {
+						aliasMachinesByAccount[accID] = make(map[string]bool)
+					}
+					aliasMachinesByAccount[accID][mach] = true
+				}
+			}
+			alRows.Close()
+		}
+
+		// Map machine name -> account IDs shown under that machine, and detected account counts.
+		accountIDsByMachine := make(map[string][]int64)
+		detectedAccountsByMachine := make(map[string]int)
+
+		if taRows, err := rt.deps.DB.Query(r.Context(), `
+			SELECT id, provider, label, type, key, capabilities, created_at
+			FROM tool_accounts
+			WHERE ($1::boolean OR owner_user_id = $2)
+			ORDER BY id ASC
+		`, actor.PlatformAdmin, actor.UserID); err == nil {
+			for taRows.Next() {
+				var id int64
+				var prov, label, typ, key string
+				var capsRaw []byte
+				var createdAt time.Time
+				if taRows.Scan(&id, &prov, &label, &typ, &key, &capsRaw, &createdAt) == nil {
+					decl := make(map[string]any)
+					if len(capsRaw) > 0 {
+						_ = json.Unmarshal(capsRaw, &decl)
+					}
+					provLabel := stringFromAnyMap(decl, "provider_libelle", "provider_label")
+					if provLabel == "" {
+						provLabel = providerDisplayLabel(prov)
+					}
+					var planVal any
+					if p := stringFromAnyMap(decl, "plan"); p != "" {
+						planVal = p
+					}
+					presentes, _ := decl["presentes"].(map[string]any)
+					if presentes == nil {
+						presentes, _ = decl["present"].(map[string]any)
+					}
+					absentes, _ := decl["absentes"].(map[string]any)
+					if absentes == nil {
+						absentes, _ = decl["missing"].(map[string]any)
+					}
+					_, hasQuotaCap := presentes["agora/account.quota.read"]
+					absentReason, _ := absentes["agora/account.quota.read"].(string)
+					quotaState := "no"
+					var quotaReason any = absentReason
+					if hasQuotaCap && absentReason == "" {
+						quotaState = "yes"
+						quotaReason = nil
+					} else if absentReason == "" {
+						quotaReason = "no machine reads this quota"
+					}
+
+					postesMap, _ := decl["postes"].(map[string]any)
+					if postesMap == nil {
+						postesMap, _ = decl["machines"].(map[string]any)
+					}
+					mainName := stringFromAnyMap(decl, "principale", "main")
+					if mainName != "" {
+						if _, ok := postesMap[mainName].(map[string]any); !ok {
+							mainName = ""
+						}
+					}
+					var mainVal any
+					if mainName != "" {
+						mainVal = mainName
+					}
+
+					mNames := make([]string, 0, len(postesMap))
+					for mn := range postesMap {
+						mNames = append(mNames, mn)
+					}
+					sort.Strings(mNames)
+					accMachines := make([]map[string]any, 0, len(mNames))
+					for _, mn := range mNames {
+						pm, ok := postesMap[mn].(map[string]any)
+						if !ok {
+							continue
+						}
+						toolsList := make([]string, 0)
+						rawTools, _ := pm["outils"].([]any)
+						if rawTools == nil {
+							rawTools, _ = pm["tools"].([]any)
+						}
+						for _, rtItem := range rawTools {
+							if s, ok := rtItem.(string); ok && s != "" {
+								toolsList = append(toolsList, s)
+							}
+						}
+						entryKey := stringFromAnyMap(pm, "cle", "key")
+						if entryKey == "" {
+							entryKey = key
+						}
+						st := normalizeInventoryState(stringFromAnyMap(pm, "etat", "state"))
+						if mid, ok := machineIDByName[mn]; ok {
+							if mc := choicesByMachine[mid]; mc != nil && mc["tool_account"] != nil {
+								if cs, found := mc["tool_account"][entryKey]; found {
+									st = cs
+								}
+							}
+						}
+						var seenVal any
+						if v := stringFromAnyMap(pm, "vu_le", "seen_at"); v != "" {
+							seenVal = v
+						}
+						var errVal any
+						if v := stringFromAnyMap(pm, "erreur", "error"); v != "" {
+							errVal = v
+						}
+						accMachines = append(accMachines, map[string]any{
+							"machine":  mn,
+							"tools":    toolsList,
+							"seen_at":  seenVal,
+							"error":    errVal,
+							"state":    st,
+							"attached": aliasMachinesByAccount[id][mn],
+						})
+						if mainName == "" || mn == mainName {
+							accountIDsByMachine[mn] = append(accountIDsByMachine[mn], id)
+							if st == "detected" {
+								detectedAccountsByMachine[mn]++
+							}
+						}
+					}
+
+					localTo := localMachineFromAccountKey(key)
+					stableID := key != "" && localTo == nil && !strings.Contains(key, ":ancien:")
+					attachedList := aliasesByAccount[id]
+					if attachedList == nil {
+						attachedList = make([]map[string]any, 0)
+					}
+					quotasList := quotasByAccount[id]
+					if quotasList == nil {
+						quotasList = make([]map[string]any, 0)
+					}
+					cleanDecl := make(map[string]any)
+					for k, v := range decl {
+						if k == "identifiant" || k == "postes" || k == "recul" {
+							continue
+						}
+						cleanDecl[k] = v
+					}
+
+					allToolAccounts = append(allToolAccounts, map[string]any{
+						"id":                id,
+						"provider":          prov,
+						"provider_label":    provLabel,
+						"label":             label,
+						"type":              typ,
+						"created_at":        createdAt.UTC().Format(time.RFC3339Nano),
+						"plan":              planVal,
+						"manual_only":       manualOnlyIDs[id],
+						"stable_identifier": stableID,
+						"local_to":          localTo,
+						"main":              mainVal,
+						"quota_readable": map[string]any{
+							"state":  quotaState,
+							"reason": quotaReason,
+						},
+						"machines":    accMachines,
+						"attached":    attachedList,
+						"quotas":      quotasList,
+						"declaration": cleanDecl,
+					})
+				}
+			}
+			taRows.Close()
+		}
+
+		for _, mr := range mList {
+			var machDecl map[string]any
+			if len(mr.caps) > 0 {
+				_ = json.Unmarshal(mr.caps, &machDecl)
+			}
+
+			roots := make([]string, 0)
+			if rRows, err := rt.deps.DB.Query(r.Context(), `
+				SELECT key FROM inventory_choices
+				WHERE machine_id = $1 AND kind = 'root' AND state = 'confirmed'
+				ORDER BY key ASC
+			`, mr.id); err == nil {
+				for rRows.Next() {
+					var k string
+					if rRows.Scan(&k) == nil {
+						roots = append(roots, k)
+					}
+				}
+				rRows.Close()
+			}
+
+			instsOut := make([]map[string]any, 0)
+			instModels := make(map[machineToolKey][]DeclaredModelWindow)
+			instLevelByTool := make(map[string]int)
+			absentTools := make(map[string]bool)
+			var maxMeasuredAt *time.Time
+
+			type repoAccum struct {
+				key   string
+				path  string
+				name  string
+				tools map[string]bool
+			}
+			reposByKey := make(map[string]*repoAccum)
+
+			if iRows, err := rt.deps.DB.Query(r.Context(), `
+				SELECT id, tool, version, tool_account_id, capabilities, measured_at,
+				       tested_min_version, tested_max_version, compat_status
+				FROM installations
+				WHERE machine_id = $1
+				ORDER BY tool ASC
+			`, mr.id); err == nil {
+				for iRows.Next() {
+					var iid int64
+					var tool, compat string
+					var ver, tMin, tMax *string
+					var taID *int64
+					var capsRaw []byte
+					var measAt *time.Time
+					if iRows.Scan(&iid, &tool, &ver, &taID, &capsRaw, &measAt, &tMin, &tMax, &compat) == nil {
+						if measAt != nil && (maxMeasuredAt == nil || measAt.After(*maxMeasuredAt)) {
+							cp := *measAt
+							maxMeasuredAt = &cp
+						}
+						var declMap map[string]any
+						if len(capsRaw) > 0 {
+							_ = json.Unmarshal(capsRaw, &declMap)
+							if dm := parseInstallationModelsFromCaps(capsRaw); len(dm) > 0 {
+								instModels[machineToolKey{machineID: mr.id, tool: strings.ToLower(tool)}] = dm
+							}
+						}
+						instState := chosenState(mr.id, "tool", tool)
+						if declMap != nil {
+							if rawSt := stringFromAnyMap(declMap, "etat", "state"); rawSt == "absent" {
+								instState = "absent"
+								absentTools[tool] = true
+							}
+						}
+						// Compute level (spawn=4, terminate=2) and collect declared repositories for trust tools.
+						lvl := 0
+						instCapsOut := make(map[string]any)
+						if declMap != nil {
+							pres, _ := declMap["presentes"].(map[string]any)
+							if pres == nil {
+								pres, _ = declMap["present"].(map[string]any)
+							}
+							abs, _ := declMap["absentes"].(map[string]any)
+							if abs == nil {
+								abs, _ = declMap["missing"].(map[string]any)
+							}
+							for cid := range pres {
+								instCapsOut[cid] = map[string]any{"state": "yes", "reason": nil, "level": "installation"}
+								if cid == "agora/host.session.spawn" {
+									lvl += 4
+								} else if cid == "agora/session.terminate" {
+									lvl += 2
+								}
+							}
+							for cid, why := range abs {
+								if _, exists := instCapsOut[cid]; !exists {
+									instCapsOut[cid] = map[string]any{"state": "no", "reason": why, "level": "installation"}
+								}
+							}
+							if isTrustRepositoryTool(tool) && instState != "excluded" && instState != "absent" {
+								rawDeps, _ := declMap["depots_detail"].([]any)
+								if rawDeps == nil {
+									rawDeps, _ = declMap["repositories_detail"].([]any)
+								}
+								for _, item := range rawDeps {
+									dm, ok := item.(map[string]any)
+									if !ok {
+										continue
+									}
+									rawPath := stringFromAnyMap(dm, "chemin", "path")
+									key := canonicalRepoPathKey(rawPath)
+									if key == "" {
+										continue
+									}
+									acc := reposByKey[key]
+									if acc == nil {
+										rName := stringFromAnyMap(dm, "nom", "name")
+										if rName == "" {
+											rName = repoBaseName(key)
+										}
+										acc = &repoAccum{
+											key:   key,
+											path:  rawPath,
+											name:  rName,
+											tools: make(map[string]bool),
+										}
+										reposByKey[key] = acc
+									}
+									acc.tools[tool] = true
+								}
+							}
+						}
+						instLevelByTool[tool] = lvl
+						instsOut = append(instsOut, map[string]any{
+							"id":                 iid,
+							"tool":               tool,
+							"version":            ver,
+							"state":              instState,
+							"tool_account_id":    taID,
+							"capabilities":       instCapsOut,
+							"declaration":        declMap,
+							"measured_at":        nullableTime(measAt),
+							"tested_min_version": tMin,
+							"tested_max_version": tMax,
+							"compat_status":      compat,
+							"family":             toolFamilyName(tool),
+							"level":              lvl,
+							"deprecated":         false,
+						})
+					}
+				}
+				iRows.Close()
+			}
+
+			// Include repositories present in inventory_choices even if not currently declared.
+			if mc := choicesByMachine[mr.id]; mc != nil {
+				for key := range mc["repository"] {
+					if _, exists := reposByKey[key]; !exists {
+						reposByKey[key] = &repoAccum{
+							key:   key,
+							path:  key,
+							name:  repoBaseName(key),
+							tools: make(map[string]bool),
+						}
+					}
+				}
+			}
+
+			// Build sorted machine repositories with approval state from inventory_choices and trusted roots.
+			repoKeys := make([]string, 0, len(reposByKey))
+			for k := range reposByKey {
+				repoKeys = append(repoKeys, k)
+			}
+			sort.Strings(repoKeys)
+			trustedRootsMap := map[string]string{}
+			if mc := choicesByMachine[mr.id]; mc != nil && mc["trusted_root"] != nil {
+				trustedRootsMap = mc["trusted_root"]
+			}
+			reposOut := make([]map[string]any, 0, len(repoKeys))
+			reposToCheck := 0
+			missingRepos := 0
+			for _, key := range repoKeys {
+				acc := reposByKey[key]
+				tList := make([]string, 0, len(acc.tools))
+				for tName := range acc.tools {
+					tList = append(tList, tName)
+				}
+				sort.Strings(tList)
+				st := chosenState(mr.id, "repository", key)
+				var underRoot any
+				for rk, rv := range trustedRootsMap {
+					if rv != "confirmed" {
+						continue
+					}
+					nrk := canonicalRepoPathKey(rk)
+					if key == nrk || strings.HasPrefix(key, nrk+"/") {
+						underRoot = rk
+						break
+					}
+				}
+				checked := st == "confirmed" || (st != "excluded" && underRoot != nil)
+				declared := len(tList) > 0
+				ignored := ignoredByMachine[mr.id][key]
+				missing := st == "confirmed" && !declared
+				zdrRequired := chosenState(mr.id, "repository_zdr", key) != "excluded"
+				if declared && !checked && !ignored {
+					reposToCheck++
+				}
+				if missing {
+					missingRepos++
+				}
+				reposOut = append(reposOut, map[string]any{
+					"key":          key,
+					"path":         acc.path,
+					"name":         acc.name,
+					"tools":        tList,
+					"state":        st,
+					"checked":      checked,
+					"under_root":   underRoot,
+					"declared":     declared,
+					"ignored":      ignored,
+					"missing":      missing,
+					"zdr_required": zdrRequired,
+				})
+			}
+
+			// Build connector view and inventory view from machine capabilities JSON.
+			var connectorObj any
+			var inventoryObj any
+			toConfirmCount := detectedAccountsByMachine[mr.name]
+			if machDecl != nil {
+				co, _ := machDecl["connecteur"].(map[string]any)
+				if co == nil {
+					co, _ = machDecl["connector"].(map[string]any)
+				}
+				alive := maxMeasuredAt != nil && now.Sub(*maxMeasuredAt) <= connectorPulseWindow
+				contractVal := machDecl["contract"]
+				if contractVal == nil {
+					contractVal = machDecl["contrat"]
+				}
+				declaredAtVal := machDecl["declared_at"]
+				if declaredAtVal == nil {
+					declaredAtVal = machDecl["declare_le"]
+				}
+				connectorObj = map[string]any{
+					"version":     stringFromAnyMap(co, "version"),
+					"fingerprint": stringFromAnyMap(co, "fingerprint", "empreinte"),
+					"contract":    contractVal,
+					"declared_at": declaredAtVal,
+					"seen_at":     nullableTime(maxMeasuredAt),
+					"alive":       alive,
+				}
+				invRaw, hasInv := machDecl["inventory"].(map[string]any)
+				if !hasInv {
+					invRaw, hasInv = machDecl["inventaire"].(map[string]any)
+				}
+				if hasInv {
+					invTools := make([]map[string]any, 0)
+					rawTools, okTools := invRaw["tools"].([]any)
+					if !okTools {
+						rawTools, okTools = invRaw["outils"].([]any)
+					}
+					if okTools {
+						for _, item := range rawTools {
+							tm, ok := item.(map[string]any)
+							if !ok {
+								continue
+							}
+							tName := stringFromAnyMap(tm, "tool", "outil")
+							st := chosenState(mr.id, "tool", tName)
+							installed, okInst := tm["installed"].(bool)
+							if !okInst {
+								installed, _ = tm["installe"].(bool)
+							}
+							if st == "detected" && installed && !absentTools[tName] {
+								toConfirmCount++
+							}
+							invTools = append(invTools, map[string]any{
+								"tool":           tName,
+								"state":          st,
+								"installed":      installed,
+								"version":        tm["version"],
+								"source_version": tm["source_version"],
+								"family":         toolFamilyName(tName),
+								"level":          instLevelByTool[tName],
+								"deprecated":     false,
+							})
+						}
+					}
+					invRoots := make([]map[string]any, 0)
+					rawRoots, okRoots := invRaw["roots"].([]any)
+					if !okRoots {
+						rawRoots, okRoots = invRaw["racines"].([]any)
+					}
+					if okRoots {
+						for _, item := range rawRoots {
+							rm, ok := item.(map[string]any)
+							if !ok {
+								continue
+							}
+							rPath := stringFromAnyMap(rm, "path", "chemin")
+							st := chosenState(mr.id, "root", rPath)
+							if st == "detected" {
+								toConfirmCount++
+							}
+							invRoots = append(invRoots, map[string]any{
+								"path":      rPath,
+								"state":     st,
+								"trust_new": chosenState(mr.id, "trusted_root", rPath) == "confirmed",
+							})
+						}
+					}
+					invAccounts := make([]map[string]any, 0)
+					rawAccs, okAccs := invRaw["accounts"].([]any)
+					if !okAccs {
+						rawAccs, okAccs = invRaw["comptes"].([]any)
+					}
+					if okAccs {
+						for _, item := range rawAccs {
+							am, ok := item.(map[string]any)
+							if !ok {
+								continue
+							}
+							lbl := am["label"]
+							if lbl == nil {
+								lbl = am["libelle"]
+							}
+							stabID := am["stable_identifier"]
+							if stabID == nil {
+								stabID = am["identifiant_stable"]
+							}
+							invAccounts = append(invAccounts, map[string]any{
+								"provider":          stringFromAnyMap(am, "provider", "fournisseur"),
+								"label":             lbl,
+								"state":             normalizeInventoryState(stringFromAnyMap(am, "state", "etat")),
+								"stable_identifier": stabID,
+							})
+						}
+					}
+					inventoryObj = map[string]any{
+						"tools":         invTools,
+						"roots":         invRoots,
+						"tool_accounts": invAccounts,
+					}
+				}
+			}
+
+			sOut := make([]map[string]any, 0)
+			if sRows, err := rt.deps.DB.Query(r.Context(), `
+				SELECT s.id, s.code, COALESCE(s.role, ''), a.name, a.name || '@' || $2, a.agent_type,
+				       COALESCE(s.adapter, a.agent_type), COALESCE(NULLIF(a.repo, ''), 'aucun'),
+				       s.started_at, s.last_seen_at, s.wake_mode, s.push_paused_at, s.tool_account_id, s.shell, s.model,
+				       COALESCE(sd.deliverer, s.deliverer), sd.heartbeat_at,
+				       sm.context_used, sm.context_max, sm.nature, sm.metric_state, sm.metric_reason, sm.measured_at, sm.measured_for
+				FROM sessions s
+				JOIN agents a ON a.id = s.agent_id
+				LEFT JOIN session_deliverers sd ON sd.session_id = s.id
+				LEFT JOIN session_metrics sm ON sm.session_id = s.id
+				WHERE a.machine_id = $1 AND s.ended_at IS NULL
+				ORDER BY s.id ASC
+			`, mr.id, mr.name); err == nil {
+				type msRow struct {
+					sid          int64
+					code         string
+					role         string
+					name         string
+					handle       string
+					aType        string
+					adapter      string
+					repo         string
+					startedAt    time.Time
+					lastSeenAt   time.Time
+					wakeMode     string
+					pushPaused   *time.Time
+					toolAccID    *int64
+					shell        *string
+					model        *string
+					deliverer    *string
+					heartbeatAt  *time.Time
+					ctxUsed      *int
+					ctxMax       *int
+					mNature      *string
+					mState       *string
+					mReason      *string
+					mMeasuredAt  *time.Time
+					mMeasuredFor *time.Time
+				}
+				var msList []msRow
+				var sids []int64
+				for sRows.Next() {
+					var r msRow
+					if err := sRows.Scan(
+						&r.sid, &r.code, &r.role, &r.name, &r.handle, &r.aType, &r.adapter, &r.repo,
+						&r.startedAt, &r.lastSeenAt, &r.wakeMode, &r.pushPaused, &r.toolAccID, &r.shell, &r.model,
+						&r.deliverer, &r.heartbeatAt,
+						&r.ctxUsed, &r.ctxMax, &r.mNature, &r.mState, &r.mReason, &r.mMeasuredAt, &r.mMeasuredFor,
+					); err == nil {
+						msList = append(msList, r)
+						sids = append(sids, r.sid)
+					}
+				}
+				sRows.Close()
+
+				var presences map[int64]ports.SessionPresence
+				if rt.deps.Orchestration != nil {
+					presences = rt.deps.Orchestration.GetSessionPresences(r.Context(), sids)
+				}
+				for slotIdx, sr := range msList {
+					var presPtr *ports.SessionPresence
+					if p, ok := presences[sr.sid]; ok {
+						cp := p
+						presPtr = &cp
+					}
+					liveState := deriveSessionLiveState(now, nil, sr.deliverer, sr.heartbeatAt, presPtr)
+					var inTurn *bool
+					var presVal, presNote any
+					var presAt *time.Time
+					if presPtr != nil {
+						inTurn = presPtr.InTurn
+						if presPtr.Presence != "" {
+							presVal = presPtr.Presence
+						}
+						if presPtr.PresenceNote != "" {
+							presNote = presPtr.PresenceNote
+						}
+						presAt = presPtr.PresenceAt
+					}
+					hasDeliverer := sr.deliverer != nil && *sr.deliverer == "connector"
+					wakeupReason := "no active push deliverer"
+					if hasDeliverer {
+						wakeupReason = "delivered by connector"
+					}
+					sOut = append(sOut, map[string]any{
+						"session_id":         sr.sid,
+						"code":               sr.code,
+						"handle":             sr.handle,
+						"agent_type":         sr.aType,
+						"wake_mode":          sr.wakeMode,
+						"wakeup":             map[string]any{"mode": sr.wakeMode, "source": "declaration", "yes": hasDeliverer, "reason": wakeupReason},
+						"waiting":            nil,
+						"vocabulary_version": 2,
+						"declaration":        nil,
+						"source":             nil,
+						"capabilities":       defaultSessionCapabilitiesMap(),
+						"metrics": buildSessionMetricsView(now, SessionMetricsInput{
+							Model:          sr.model,
+							AgentType:      sr.aType,
+							ContextUsed:    sr.ctxUsed,
+							ContextMax:     sr.ctxMax,
+							Nature:         sr.mNature,
+							State:          sr.mState,
+							Reason:         sr.mReason,
+							MeasuredAt:     sr.mMeasuredAt,
+							MeasuredFor:    sr.mMeasuredFor,
+							InTurn:         inTurn,
+							LastSeenAt:     &sr.lastSeenAt,
+							DeclaredModels: lookupDeclaredModelsForSession(instModels, mr.id, sr.aType),
+						}),
+						"role":            nullableString(sr.role),
+						"repo":            sr.repo,
+						"adapter":         sr.adapter,
+						"color_slot":      slotIdx,
+						"color_hex":       nil,
+						"name":            sr.name,
+						"machine":         mr.name,
+						"state":           liveState,
+						"presence":        presVal,
+						"presence_note":   presNote,
+						"presence_at":     nullableTime(presAt),
+						"started_at":      sr.startedAt.UTC().Format(time.RFC3339Nano),
+						"push_paused_at":  nullableTime(sr.pushPaused),
+						"last_seen_at":    sr.lastSeenAt.UTC().Format(time.RFC3339Nano),
+						"tool_account_id": sr.toolAccID,
+						"shell":           sr.shell,
+					})
+				}
+			}
+
+			var sysObj any
+			if len(mr.sys) > 0 {
+				_ = json.Unmarshal(mr.sys, &sysObj)
+			}
+			var capsObj any = map[string]any{"agora/host.fs.browse": map[string]any{"state": "no", "reason": "no connector on this host", "level": "machine"}}
+			if machDecl != nil {
+				mCaps := make(map[string]any)
+				pres, _ := machDecl["presentes"].(map[string]any)
+				if pres == nil {
+					pres, _ = machDecl["present"].(map[string]any)
+				}
+				abs, _ := machDecl["absentes"].(map[string]any)
+				if abs == nil {
+					abs, _ = machDecl["missing"].(map[string]any)
+				}
+				for cid := range pres {
+					mCaps[cid] = map[string]any{"state": "yes", "reason": nil, "level": "machine"}
+				}
+				for cid, why := range abs {
+					if _, exists := mCaps[cid]; !exists {
+						mCaps[cid] = map[string]any{"state": "no", "reason": why, "level": "machine"}
+					}
+				}
+				if len(mCaps) > 0 {
+					capsObj = mCaps
+				}
+			}
+
+			machAccountIDs := accountIDsByMachine[mr.name]
+			if machAccountIDs == nil {
+				machAccountIDs = make([]int64, 0)
+			}
+
+			machinesOut = append(machinesOut, map[string]any{
+				"machine":               mr.name,
+				"kind":                  mr.kind,
+				"system":                sysObj,
+				"connector":             connectorObj,
+				"capabilities":          capsObj,
+				"roots":                 roots,
+				"inventory":             inventoryObj,
+				"installations":         instsOut,
+				"sessions":              sOut,
+				"repositories":          reposOut,
+				"missing_repositories":  missingRepos,
+				"repositories_to_check": reposToCheck,
+				"to_confirm":            toConfirmCount,
+				"tool_accounts":         machAccountIDs,
+			})
+		}
+	}
+
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"vocabulary_version": 2,
+		"now":                now.Format(time.RFC3339Nano),
+		"machines":           machinesOut,
+		"tool_accounts":      allToolAccounts,
+	})
+}
+
+func (rt *Router) handlePulseParity(w http.ResponseWriter, r *http.Request) {
+	actor, _ := ActorFromContext(r.Context())
+	now := rt.deps.Clock.Now().UTC()
+	items := make([]map[string]any, 0)
+	byMachine := make(map[string]map[string]any)
+	machOrder := make([]string, 0)
+
+	if rt.deps.DB != nil {
+		rows, err := rt.deps.DB.Query(r.Context(), `
+			SELECT a.id, m.id, COALESCE(m.owner_user_id, 0), a.name, m.name, m.kind, a.agent_type,
+			       COALESCE(NULLIF(a.repo, ''), 'aucun'), a.created_at, a.last_seen_at,
+			       CASE WHEN a.agent_type IN ('human', 'humain') THEN a.name || '@agora' ELSE a.name || '@' || m.name END AS handle
+			FROM agents a
+			JOIN machines m ON m.id = a.machine_id
+			WHERE m.retired_at IS NULL
+			  AND (
+			    $1::boolean
+			    OR m.owner_user_id = $2
+			    OR EXISTS (
+			      SELECT 1
+			      FROM sessions s
+			      JOIN thread_participants tp ON tp.session_id = s.id
+			      JOIN threads t ON t.id = tp.thread_id
+			      WHERE s.agent_id = a.id
+			        AND s.ended_at IS NULL
+			        AND t.state = 'open'
+			        AND (
+			          t.owner_user_id = $2
+			          OR EXISTS (
+			            SELECT 1
+			            FROM team_members tm
+			            JOIN teams team ON team.id = tm.team_id
+			            LEFT JOIN memberships mb ON mb.organization_id = team.organization_id AND mb.user_id = tm.user_id
+			            WHERE tm.team_id = t.team_id
+			              AND tm.user_id = $2
+			              AND COALESCE(mb.role, 'member') <> 'guest'
+			          )
+			        )
+			    )
+			  )
+			ORDER BY handle ASC
+		`, actor.PlatformAdmin, actor.UserID)
+		if err == nil {
+			type aRow struct {
+				id          int64
+				machineID   int64
+				ownerUserID int64
+				name        string
+				mach        string
+				machKind    string
+				agentType   string
+				repo        string
+				createdAt   time.Time
+				lastSeen    time.Time
+				handle      string
+			}
+			var aList []aRow
+			var agentIDs []int64
+			machSet := make(map[int64]struct{})
+			for rows.Next() {
+				var ar aRow
+				if err := rows.Scan(&ar.id, &ar.machineID, &ar.ownerUserID, &ar.name, &ar.mach, &ar.machKind, &ar.agentType, &ar.repo, &ar.createdAt, &ar.lastSeen, &ar.handle); err == nil {
+					aList = append(aList, ar)
+					agentIDs = append(agentIDs, ar.id)
+					machSet[ar.machineID] = struct{}{}
+				}
+			}
+			rows.Close()
+			machIDs := make([]int64, 0, len(machSet))
+			for mid := range machSet {
+				machIDs = append(machIDs, mid)
+			}
+			declaredModels := loadInstallationDeclaredModels(r.Context(), rt.deps.DB, machIDs)
+
+			// Batch-load thread counts, ended session counts, and open sessions across all agents.
+			thCountByAgent := make(map[int64]int, len(agentIDs))
+			endedCountByAgent := make(map[int64]int, len(agentIDs))
+			type psRow struct {
+				agentID      int64
+				sid          int64
+				code         string
+				role         string
+				adapter      string
+				sKey         string
+				startedAt    time.Time
+				lastSeen     time.Time
+				wakeMode     string
+				pushPaused   *time.Time
+				deliverer    *string
+				heartbeatAt  *time.Time
+				pid          *int
+				cwd          *string
+				delivBlocked *string
+				model        *string
+				ctxUsed      *int
+				ctxMax       *int
+				mNature      *string
+				mState       *string
+				mReason      *string
+				mMeasuredAt  *time.Time
+				mMeasuredFor *time.Time
+			}
+			openSessionsByAgent := make(map[int64][]psRow)
+			var allOpenIDs []int64
+			if len(agentIDs) > 0 {
+				if tcRows, tcErr := rt.deps.DB.Query(r.Context(), `
+					SELECT tp.agent_id, COUNT(DISTINCT tp.thread_id)
+					FROM thread_participants tp
+					JOIN threads t ON t.id = tp.thread_id
+					WHERE tp.agent_id = ANY($1::bigint[])
+					  AND (
+					    $2::boolean
+					    OR t.owner_user_id = $3
+					    OR EXISTS (
+					      SELECT 1
+					      FROM team_members tm
+					      JOIN teams team ON team.id = tm.team_id
+					      LEFT JOIN memberships mb ON mb.organization_id = team.organization_id AND mb.user_id = tm.user_id
+					      WHERE tm.team_id = t.team_id
+					        AND tm.user_id = $3
+					        AND COALESCE(mb.role, 'member') <> 'guest'
+					    )
+					  )
+					GROUP BY tp.agent_id
+				`, agentIDs, actor.PlatformAdmin, actor.UserID); tcErr == nil {
+					for tcRows.Next() {
+						var aid int64
+						var c int
+						if tcRows.Scan(&aid, &c) == nil {
+							thCountByAgent[aid] = c
+						}
+					}
+					tcRows.Close()
+				}
+				if ecRows, ecErr := rt.deps.DB.Query(r.Context(), `
+					SELECT s.agent_id, COUNT(*)
+					FROM sessions s
+					JOIN agents a ON a.id = s.agent_id
+					JOIN machines m ON m.id = a.machine_id
+					WHERE s.agent_id = ANY($1::bigint[])
+					  AND s.ended_at IS NOT NULL
+					  AND ($2::boolean OR m.owner_user_id = $3)
+					GROUP BY s.agent_id
+				`, agentIDs, actor.PlatformAdmin, actor.UserID); ecErr == nil {
+					for ecRows.Next() {
+						var aid int64
+						var c int
+						if ecRows.Scan(&aid, &c) == nil {
+							endedCountByAgent[aid] = c
+						}
+					}
+					ecRows.Close()
+				}
+				if sRows, sErr := rt.deps.DB.Query(r.Context(), `
+					SELECT s.agent_id, s.id, s.code, COALESCE(s.role, ''), COALESCE(s.adapter, ''), COALESCE(s.session_key, ''),
+					       s.started_at, s.last_seen_at,
+					       s.wake_mode, s.push_paused_at, COALESCE(sd.deliverer, s.deliverer), COALESCE(sd.heartbeat_at, s.deliverer_at),
+					       s.pid, s.cwd, s.delivery_blocked, s.model,
+					       sm.context_used, sm.context_max, sm.nature, sm.metric_state, sm.metric_reason, sm.measured_at, sm.measured_for
+					FROM sessions s
+					JOIN agents a ON a.id = s.agent_id
+					JOIN machines m ON m.id = a.machine_id
+					LEFT JOIN session_deliverers sd ON sd.session_id = s.id
+					LEFT JOIN session_metrics sm ON sm.session_id = s.id
+					WHERE s.agent_id = ANY($1::bigint[])
+					  AND s.ended_at IS NULL
+					  AND (
+					    $2::boolean
+					    OR m.owner_user_id = $3
+					    OR EXISTS (
+					      SELECT 1
+					      FROM thread_participants tp
+					      JOIN threads t ON t.id = tp.thread_id
+					      WHERE tp.session_id = s.id
+					        AND t.state = 'open'
+					        AND (
+					          t.owner_user_id = $3
+					          OR EXISTS (
+					            SELECT 1
+					            FROM team_members tm
+					            JOIN teams team ON team.id = tm.team_id
+					            LEFT JOIN memberships mb ON mb.organization_id = team.organization_id AND mb.user_id = tm.user_id
+					            WHERE tm.team_id = t.team_id
+					              AND tm.user_id = $3
+					              AND COALESCE(mb.role, 'member') <> 'guest'
+					          )
+					        )
+					    )
+					  )
+					ORDER BY s.agent_id ASC, s.id ASC
+				`, agentIDs, actor.PlatformAdmin, actor.UserID); sErr == nil {
+					for sRows.Next() {
+						var pr psRow
+						if err := sRows.Scan(
+							&pr.agentID, &pr.sid, &pr.code, &pr.role, &pr.adapter, &pr.sKey, &pr.startedAt, &pr.lastSeen,
+							&pr.wakeMode, &pr.pushPaused, &pr.deliverer, &pr.heartbeatAt,
+							&pr.pid, &pr.cwd, &pr.delivBlocked, &pr.model,
+							&pr.ctxUsed, &pr.ctxMax, &pr.mNature, &pr.mState, &pr.mReason, &pr.mMeasuredAt, &pr.mMeasuredFor,
+						); err == nil {
+							openSessionsByAgent[pr.agentID] = append(openSessionsByAgent[pr.agentID], pr)
+							allOpenIDs = append(allOpenIDs, pr.sid)
+						}
+					}
+					sRows.Close()
+				}
+			}
+
+			var presences map[int64]ports.SessionPresence
+			if rt.deps.Orchestration != nil && len(allOpenIDs) > 0 {
+				presences = rt.deps.Orchestration.GetSessionPresences(r.Context(), allOpenIDs)
+			}
+
+			for _, ar := range aList {
+				isOwned := ar.ownerUserID == actor.UserID
+				if isOwned {
+					if _, ok := byMachine[ar.mach]; !ok {
+						machOrder = append(machOrder, ar.mach)
+						byMachine[ar.mach] = map[string]any{
+							"machine":   ar.mach,
+							"kind":      ar.machKind,
+							"agents":    []string{},
+							"listening": 0,
+						}
+					}
+					byMachine[ar.mach]["agents"] = append(byMachine[ar.mach]["agents"].([]string), ar.handle)
+				}
+
+				thCount := thCountByAgent[ar.id]
+				endedCnt := endedCountByAgent[ar.id]
+				psList := openSessionsByAgent[ar.id]
+				sessList := make([]map[string]any, 0, len(psList))
+				anyListening := false
+				for _, pr := range psList {
+					var presPtr *ports.SessionPresence
+					if p, ok := presences[pr.sid]; ok {
+						cp := p
+						presPtr = &cp
+					}
+					liveState := deriveSessionLiveState(now, nil, pr.deliverer, pr.heartbeatAt, presPtr)
+					if liveState == "listening" || liveState == "busy" {
+						anyListening = true
+						if isOwned {
+							byMachine[ar.mach]["listening"] = byMachine[ar.mach]["listening"].(int) + 1
+						}
+					}
+					hasDeliverer := pr.deliverer != nil && *pr.deliverer == "connector"
+					effMode := "poll"
+					wakeupReason := "no active push deliverer"
+					if hasDeliverer && pr.wakeMode == "push" {
+						effMode = "push"
+						wakeupReason = "delivered by connector"
+					}
+					var lastPulseAt *time.Time
+					var pulseState, presVal, presNote any
+					var presAt *time.Time
+					var inTurn *bool
+					if presPtr != nil {
+						lastPulseAt = presPtr.LastPulseAt
+						if presPtr.PulseState != "" {
+							pulseState = presPtr.PulseState
+						}
+						if presPtr.Presence != "" {
+							presVal = presPtr.Presence
+						}
+						if isOwned && presPtr.PresenceNote != "" {
+							presNote = presPtr.PresenceNote
+						}
+						presAt = presPtr.PresenceAt
+						inTurn = presPtr.InTurn
+					}
+					sessKeyVal := pr.sKey
+					pidVal := pr.pid
+					cwdVal := pr.cwd
+					var metricsVal any
+					var delivBlockedVal any = pr.delivBlocked
+					var delivererVal any = pr.deliverer
+					if isOwned {
+						metricsVal = buildSessionMetricsView(now, SessionMetricsInput{
+							Model:          pr.model,
+							AgentType:      ar.agentType,
+							ContextUsed:    pr.ctxUsed,
+							ContextMax:     pr.ctxMax,
+							Nature:         pr.mNature,
+							State:          pr.mState,
+							Reason:         pr.mReason,
+							MeasuredAt:     pr.mMeasuredAt,
+							MeasuredFor:    pr.mMeasuredFor,
+							InTurn:         inTurn,
+							LastSeenAt:     &pr.lastSeen,
+							DeclaredModels: lookupDeclaredModelsForSession(declaredModels, ar.machineID, ar.agentType),
+						})
+					} else {
+						sessKeyVal = ""
+						pidVal = nil
+						cwdVal = nil
+						delivBlockedVal = nil
+						delivererVal = nil
+					}
+					sessList = append(sessList, map[string]any{
+						"session_id":       pr.sid,
+						"code":             pr.code,
+						"role":             nullableString(pr.role),
+						"state":            liveState,
+						"in_turn":          inTurn,
+						"wake_mode":        pr.wakeMode,
+						"effective_mode":   effMode,
+						"wakeup":           map[string]any{"mode": pr.wakeMode, "source": "declaration", "yes": hasDeliverer, "reason": wakeupReason},
+						"adapter":          pr.adapter,
+						"session_key":      sessKeyVal,
+						"started_at":       pr.startedAt.UTC().Format(time.RFC3339Nano),
+						"last_seen_at":     pr.lastSeen.UTC().Format(time.RFC3339Nano),
+						"last_pulse_at":    nullableTime(lastPulseAt),
+						"pulse_state":      pulseState,
+						"waiting_until":    nil,
+						"push_paused":      pr.pushPaused != nil,
+						"push_paused_at":   nullableTime(pr.pushPaused),
+						"deliverer":        delivererVal,
+						"last_read_at":     nil,
+						"threads_listened": thCount,
+						"relaunch_of":      nil,
+						"relaunch_state":   "none",
+						"relaunch_of_code": nil,
+						"pid":              pidVal,
+						"cwd":              cwdVal,
+						"presence":         presVal,
+						"presence_note":    presNote,
+						"presence_at":      nullableTime(presAt),
+						"metrics":          metricsVal,
+						"end":              nil,
+						"disconnection":    nil,
+						"delivery_blocked": delivBlockedVal,
+					})
+				}
+
+				aState := "no_session"
+				if anyListening {
+					aState = "listening"
+				} else if len(sessList) > 0 {
+					aState = "unreachable"
+				}
+				handleVal := ar.handle
+				machVal := ar.mach
+				repoVal := ar.repo
+				if !isOwned {
+					handleVal = ar.name
+					machVal = ""
+					repoVal = ""
+				}
+				items = append(items, map[string]any{
+					"handle":           handleVal,
+					"name":             ar.name,
+					"machine":          machVal,
+					"agent_type":       ar.agentType,
+					"repo":             repoVal,
+					"created_at":       ar.createdAt.UTC().Format(time.RFC3339Nano),
+					"last_seen_at":     ar.lastSeen.UTC().Format(time.RFC3339Nano),
+					"state":            aState,
+					"threads_listened": thCount,
+					"sessions":         sessList,
+					"sessions_ended":   endedCnt,
+				})
+			}
+		}
+	}
+
+	machinesOut := make([]map[string]any, 0, len(machOrder))
+	for _, m := range machOrder {
+		machinesOut = append(machinesOut, byMachine[m])
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"items":            items,
+		"total":            len(items),
+		"has_more":         false,
+		"next_cursor":      nil,
+		"machines":         machinesOut,
+		"window_s":         45,
+		"expire_after_h":   720,
+		"sessions_by_type": map[string]any{"zcode": map[string]any{"inactive_after_min": 60.0, "expire_after_h": 720.0}},
+	})
+}
+
+func (rt *Router) handleGetSessionCapabilities(w http.ResponseWriter, r *http.Request) {
+	actor, _ := ActorFromContext(r.Context())
+	if !actor.IsAuthenticated() {
+		WriteError(w, r, rt.deps.Logger, domain.Unauthorized(
+			apiv3.CodeMissingToken,
+			"Authentication is required.",
+			"Provide a valid session, machine, or operator credential.",
+		))
+		return
+	}
+	sessionID, err := parsePositiveID(r.PathValue("session_id"), "session_id")
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	now := rt.deps.Clock.Now().UTC()
+
+	// Fallback when no direct DB pool is wired (service-only unit tests).
+	if rt.deps.DB == nil {
+		detail, err := rt.deps.Sessions.GetSession(r.Context(), actor, sessionID)
+		if err != nil {
+			WriteError(w, r, rt.deps.Logger, err)
+			return
+		}
+		caps := defaultSessionCapabilitiesMap()
+		wakeYes := detail.EndedAt == nil && strings.EqualFold(detail.WakeMode, "push")
+		wakeReason := "no active push deliverer"
+		if wakeYes {
+			wakeReason = "delivered by connector"
+			caps["agora/session.wake.push"] = map[string]any{
+				"state":  "yes",
+				"reason": nil,
+				"level":  "session",
+			}
+		}
+		WriteJSON(w, http.StatusOK, map[string]any{
+			"session_id":         detail.ID,
+			"code":               detail.Code,
+			"handle":             detail.Handle(),
+			"agent_type":         detail.AgentType,
+			"wake_mode":          detail.WakeMode,
+			"wakeup":             map[string]any{"mode": detail.WakeMode, "source": "declaration", "yes": wakeYes, "reason": wakeReason},
+			"waiting":            nil,
+			"vocabulary_version": 2,
+			"declaration":        nil,
+			"source":             nil,
+			"capabilities":       caps,
+			"metrics":            nil,
+			"launched":           []map[string]any{},
+			"usage":              nil,
+			"quota":              nil,
+			"effort":             nil,
+		})
+		return
+	}
+
+	var (
+		sid          int64
+		code         string
+		agentName    string
+		agentType    string
+		machineID    int64
+		machineName  string
+		ownerUserID  int64
+		wakeMode     string
+		startedAt    time.Time
+		lastSeenAt   time.Time
+		endedAt      *time.Time
+		toolAccID    *int64
+		model        *string
+		reasoning    *string
+		capsRaw      []byte
+		deliverer    *string
+		ctxUsed      *int
+		ctxMax       *int
+		tokIn        *int64
+		tokOut       *int64
+		tokCacheR    *int64
+		tokCacheW    *int64
+		tokReqs      *int
+		tokAt        *time.Time
+		mNature      *string
+		mState       *string
+		mReason      *string
+		mMeasuredAt  *time.Time
+		mMeasuredFor *time.Time
+	)
+	err = rt.deps.DB.QueryRow(r.Context(), `
+		SELECT s.id, s.code, a.name, a.agent_type,
+		       m.id, m.name, m.owner_user_id,
+		       s.wake_mode, s.started_at, s.last_seen_at, s.ended_at,
+		       s.tool_account_id, s.model, s.reasoning, s.capabilities,
+		       COALESCE(sd.deliverer, s.deliverer),
+		       sm.context_used, sm.context_max,
+		       sm.tokens_input, sm.tokens_output, sm.tokens_cache_read, sm.tokens_cache_write,
+		       sm.tokens_request_count, sm.tokens_at,
+		       sm.nature, sm.metric_state, sm.metric_reason, sm.measured_at, sm.measured_for
+		FROM sessions s
+		JOIN agents a ON a.id = s.agent_id
+		JOIN machines m ON m.id = a.machine_id
+		LEFT JOIN session_deliverers sd ON sd.session_id = s.id
+		LEFT JOIN session_metrics sm ON sm.session_id = s.id
+		WHERE s.id = $1
+	`, sessionID).Scan(
+		&sid, &code, &agentName, &agentType,
+		&machineID, &machineName, &ownerUserID,
+		&wakeMode, &startedAt, &lastSeenAt, &endedAt,
+		&toolAccID, &model, &reasoning, &capsRaw,
+		&deliverer,
+		&ctxUsed, &ctxMax,
+		&tokIn, &tokOut, &tokCacheR, &tokCacheW,
+		&tokReqs, &tokAt,
+		&mNature, &mState, &mReason, &mMeasuredAt, &mMeasuredFor,
+	)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			WriteError(w, r, rt.deps.Logger, domain.NotFound(
+				apiv3.CodeUnknownSession,
+				fmt.Sprintf("Unknown session %d.", sessionID),
+				"List live sessions with GET /api/v3/machines.",
+			).WithResource("session", sessionID))
+			return
+		}
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("query session capabilities %d: %w", sessionID, err))
+		return
+	}
+
+	// Hide sessions belonging to another user (404, no enumeration).
+	if !actor.CanAdmin() && ownerUserID > 0 && actor.UserID > 0 && ownerUserID != actor.UserID {
+		WriteError(w, r, rt.deps.Logger, domain.NotFound(
+			apiv3.CodeUnknownSession,
+			fmt.Sprintf("Unknown session %d.", sessionID),
+			"List live sessions with GET /api/v3/machines.",
+		).WithResource("session", sessionID))
+		return
+	}
+
+	handle := agentName + "@" + machineName
+	caps, declObj, sourceVal := buildSessionEffectiveCapabilities(capsRaw, endedAt, deliverer)
+
+	hasDeliverer := endedAt == nil && deliverer != nil && *deliverer == "connector"
+	wakeSource := "declaration"
+	wakeReason := "no active push deliverer"
+	if endedAt != nil {
+		wakeSource = "ended"
+		wakeReason = "session ended"
+	} else if hasDeliverer {
+		wakeSource = "connector"
+		wakeReason = "delivered by connector"
+	}
+	wakeupObj := map[string]any{
+		"mode":   wakeMode,
+		"source": wakeSource,
+		"yes":    hasDeliverer,
+		"reason": wakeReason,
+	}
+
+	var inTurn *bool
+	if rt.deps.Orchestration != nil {
+		if presences := rt.deps.Orchestration.GetSessionPresences(r.Context(), []int64{sid}); presences != nil {
+			if p, ok := presences[sid]; ok {
+				inTurn = p.InTurn
+			}
+		}
+	}
+
+	instModels := loadInstallationDeclaredModels(r.Context(), rt.deps.DB, []int64{machineID})
+
+	metricsView := buildSessionMetricsView(now, SessionMetricsInput{
+		Model:          model,
+		AgentType:      agentType,
+		ContextUsed:    ctxUsed,
+		ContextMax:     ctxMax,
+		Nature:         mNature,
+		State:          mState,
+		Reason:         mReason,
+		MeasuredAt:     mMeasuredAt,
+		MeasuredFor:    mMeasuredFor,
+		InTurn:         inTurn,
+		LastSeenAt:     &lastSeenAt,
+		DeclaredModels: lookupDeclaredModelsForSession(instModels, machineID, agentType),
+	})
+
+	var usageObj any
+	if tokIn != nil || tokOut != nil || tokCacheR != nil || tokCacheW != nil || tokReqs != nil {
+		usageObj = map[string]any{
+			"input":       derefInt64Ptr(tokIn),
+			"output":      derefInt64Ptr(tokOut),
+			"cache_read":  derefInt64Ptr(tokCacheR),
+			"cache_write": derefInt64Ptr(tokCacheW),
+			"requests":    derefIntPtr(tokReqs),
+			"at":          nullableTime(tokAt),
+		}
+	}
+
+	var effortObj any
+	if reasoning != nil && strings.TrimSpace(*reasoning) != "" {
+		effortObj = map[string]any{
+			"level":  strings.TrimSpace(*reasoning),
+			"source": "measured",
+		}
+	}
+
+	var quotaObj any
+	var resolvedAccID int64
+	var accProvider, accLabel string
+	if toolAccID != nil && *toolAccID > 0 {
+		_ = rt.deps.DB.QueryRow(r.Context(), `
+			SELECT id, provider, label FROM tool_accounts WHERE id = $1
+		`, *toolAccID).Scan(&resolvedAccID, &accProvider, &accLabel)
+	} else if prov := domain.ProviderOfTool(agentType); prov != "" && ownerUserID > 0 {
+		_ = rt.deps.DB.QueryRow(r.Context(), `
+			SELECT id, provider, label
+			FROM tool_accounts
+			WHERE owner_user_id = $1 AND lower(provider) = lower($2)
+			ORDER BY id ASC
+			LIMIT 1
+		`, ownerUserID, prov).Scan(&resolvedAccID, &accProvider, &accLabel)
+	}
+	if resolvedAccID > 0 {
+		if qRows, qErr := rt.deps.DB.Query(r.Context(), `
+			SELECT scope, window_name, utilization, resets_at, measured_at
+			FROM quotas
+			WHERE tool_account_id = $1
+			ORDER BY scope ASC, window_name ASC
+		`, resolvedAccID); qErr == nil {
+			type qEntry struct {
+				measuredAt time.Time
+				payload    map[string]any
+			}
+			byKey := make(map[string]qEntry)
+			keys := make([]string, 0)
+			for qRows.Next() {
+				var sc, wn string
+				var util *float64
+				var resetsAt *time.Time
+				var measuredAt time.Time
+				if qRows.Scan(&sc, &wn, &util, &resetsAt, &measuredAt) == nil {
+					normSc := strings.ToLower(strings.TrimSpace(sc))
+					normW := normalizeQuotaWindow(wn)
+					k := normSc + "\x00" + normW
+					item := qEntry{
+						measuredAt: measuredAt.UTC(),
+						payload: map[string]any{
+							"scope":       normSc,
+							"window":      normW,
+							"utilization": util,
+							"unit":        quotaUnit(normW),
+							"resets_at":   formatTimePtr(resetsAt),
+							"measured_at": measuredAt.UTC().Format(time.RFC3339Nano),
+						},
+					}
+					if prev, ok := byKey[k]; !ok {
+						byKey[k] = item
+						keys = append(keys, k)
+					} else if item.measuredAt.After(prev.measuredAt) {
+						byKey[k] = item
+					}
+				}
+			}
+			qRows.Close()
+			wins := make([]map[string]any, 0, len(keys))
+			for _, k := range keys {
+				wins = append(wins, byKey[k].payload)
+			}
+			quotaObj = map[string]any{
+				"provider":     accProvider,
+				"tool_account": accLabel,
+				"windows":      wins,
+			}
+		}
+	}
+
+	launched := make([]map[string]any, 0)
+	if lRows, lErr := rt.deps.DB.Query(r.Context(), `
+		SELECT act.id, act.target_session_id, ls.code, ls.role,
+		       act.origin_thread_id, t.subject, act.requested_at, ls.last_seen_at
+		FROM actions act
+		LEFT JOIN sessions ls ON ls.id = act.target_session_id
+		LEFT JOIN threads t ON t.id = act.origin_thread_id
+		WHERE act.requester_session_id = $1
+		  AND act.type = 'launch'
+		  AND act.state IN ('pending', 'in_progress', 'done')
+		  AND (ls.id IS NULL OR ls.ended_at IS NULL)
+		ORDER BY act.requested_at ASC
+	`, sid); lErr == nil {
+		for lRows.Next() {
+			var (
+				actID       int64
+				targetSID   *int64
+				targetCode  *string
+				targetRole  *string
+				threadID    *int64
+				threadSubj  *string
+				requestedAt time.Time
+				lastAct     *time.Time
+			)
+			if lRows.Scan(&actID, &targetSID, &targetCode, &targetRole, &threadID, &threadSubj, &requestedAt, &lastAct) == nil {
+				var threadObj any
+				if threadID != nil && *threadID > 0 {
+					threadObj = map[string]any{
+						"id":      *threadID,
+						"subject": derefStrPtr(threadSubj),
+					}
+				}
+				lastActivity := requestedAt.UTC()
+				if lastAct != nil && lastAct.After(lastActivity) {
+					lastActivity = lastAct.UTC()
+				}
+				launched = append(launched, map[string]any{
+					"action_id":     actID,
+					"session_id":    targetSID,
+					"code":          targetCode,
+					"role":          targetRole,
+					"thread":        threadObj,
+					"since":         requestedAt.UTC().Format(time.RFC3339Nano),
+					"declared":      targetSID != nil && *targetSID > 0,
+					"last_activity": lastActivity.Format(time.RFC3339Nano),
+				})
+			}
+		}
+		lRows.Close()
+	}
+
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"session_id":         sid,
+		"code":               code,
+		"handle":             handle,
+		"agent_type":         agentType,
+		"wake_mode":          wakeMode,
+		"wakeup":             wakeupObj,
+		"waiting":            nil,
+		"vocabulary_version": 2,
+		"declaration":        declObj,
+		"source":             sourceVal,
+		"capabilities":       caps,
+		"metrics":            metricsView,
+		"launched":           launched,
+		"usage":              usageObj,
+		"quota":              quotaObj,
+		"effort":             effortObj,
+	})
+}
+
+func buildSessionEffectiveCapabilities(capsRaw []byte, endedAt *time.Time, deliverer *string) (map[string]any, any, any) {
+	caps := defaultSessionCapabilitiesMap()
+	var declObj any
+	var sourceVal any
+
+	if len(capsRaw) > 0 {
+		var root map[string]any
+		if json.Unmarshal(capsRaw, &root) == nil && len(root) > 0 {
+			hostMap := root
+			if nested, ok := root["poste"].(map[string]any); ok {
+				hostMap = nested
+			} else if nested, ok := root["host"].(map[string]any); ok {
+				hostMap = nested
+			}
+			toolVal := stringFromAnyMap(hostMap, "tool", "outil")
+			verVal := stringFromAnyMap(hostMap, "version")
+			declAt := stringFromAnyMap(hostMap, "declared_at", "declare_le")
+			contractVal := hostMap["contract"]
+			if contractVal == nil {
+				contractVal = hostMap["contrat"]
+			}
+			if toolVal != "" || verVal != "" || declAt != "" || hostMap["present"] != nil || hostMap["presentes"] != nil {
+				declObj = map[string]any{
+					"tool":        nullableString(toolVal),
+					"version":     nullableString(verVal),
+					"contract":    contractVal,
+					"declared_at": nullableString(declAt),
+				}
+				sourceVal = "connector"
+			}
+			presentMap, _ := hostMap["present"].(map[string]any)
+			if presentMap == nil {
+				presentMap, _ = hostMap["presentes"].(map[string]any)
+			}
+			for k, rawVal := range presentMap {
+				entry := map[string]any{
+					"state":  "yes",
+					"reason": nil,
+					"level":  capabilityLevel(k),
+				}
+				if vm, ok := rawVal.(map[string]any); ok {
+					if via := stringFromAnyMap(vm, "via"); via != "" {
+						entry["via"] = via
+					}
+					if rel := normalizeReliability(stringFromAnyMap(vm, "reliability", "fiabilite")); rel != "" {
+						entry["reliability"] = rel
+					}
+					if prec := stringFromAnyMap(vm, "precision"); prec != "" {
+						entry["precision"] = prec
+					}
+					if modes, ok := vm["modes"]; ok && modes != nil {
+						entry["modes"] = modes
+					}
+				}
+				caps[k] = entry
+			}
+			missingMap, _ := hostMap["missing"].(map[string]any)
+			if missingMap == nil {
+				missingMap, _ = hostMap["absentes"].(map[string]any)
+			}
+			for k, rawVal := range missingMap {
+				reason, _ := rawVal.(string)
+				caps[k] = map[string]any{
+					"state":  "no",
+					"reason": reason,
+					"level":  capabilityLevel(k),
+				}
+			}
+		}
+	}
+
+	if endedAt == nil && deliverer != nil && *deliverer == "connector" {
+		if existing, ok := caps["agora/session.wake.push"].(map[string]any); !ok || existing["state"] != "yes" {
+			caps["agora/session.wake.push"] = map[string]any{
+				"state":  "yes",
+				"reason": nil,
+				"level":  "session",
+			}
+		}
+	}
+	return caps, declObj, sourceVal
+}
+
+func capabilityLevel(key string) string {
+	switch key {
+	case "agora/host.session.spawn", "agora/session.terminate", "agora/session.effort.set", "agora/host.sessions.list":
+		return "installation"
+	case "agora/host.fs.browse":
+		return "machine"
+	case "agora/account.quota.read", "agora/account.models.list":
+		return "tool_account"
+	default:
+		return "session"
+	}
+}
+
+func derefInt64Ptr(p *int64) int64 {
+	if p == nil {
+		return 0
+	}
+	return *p
+}
+
+func derefIntPtr(p *int) int {
+	if p == nil {
+		return 0
+	}
+	return *p
+}

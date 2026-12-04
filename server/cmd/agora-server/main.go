@@ -1,0 +1,506 @@
+// Command agora-server is the composition root for the Agora Go server.
+// It parses startup configuration, initializes structured JSON logging,
+// connects PostgreSQL (and Valkey in cluster profile), runs optional
+// migrations, exposes the HTTP /api/v3/ API and/or background worker loop,
+// and shuts down gracefully on SIGINT or SIGTERM.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"agora/server/internal/adapters/httpapi"
+	"agora/server/internal/adapters/postgres"
+	"agora/server/internal/adapters/s3"
+	"agora/server/internal/adapters/valkey"
+	"agora/server/internal/app"
+	"agora/server/internal/domain"
+	"agora/server/internal/ports"
+)
+
+// ServerVersion is overridden at build time via -ldflags "-X main.ServerVersion=...".
+var ServerVersion = "dev"
+
+type runMode string
+
+const (
+	modeAPI    runMode = "api"
+	modeWorker runMode = "worker"
+	modeAll    runMode = "all"
+)
+
+type deployProfile string
+
+const (
+	profileSolo    deployProfile = "solo"
+	profileCluster deployProfile = "cluster"
+)
+
+type config struct {
+	Mode            runMode
+	Profile         deployProfile
+	ListenAddr      string
+	DatabaseURL     string
+	ValkeyAddr      string
+	S3Endpoint      string
+	S3AccessKey     string
+	S3SecretKey     string
+	S3Bucket        string
+	S3Region        string
+	S3UseSSL        bool
+	SecretKeyHex    string
+	SecretKeyID     string
+	StaticDir          string
+	BinariesDir        string
+	AutoMigrate        bool
+	ShutdownTimeout    time.Duration
+	WorkerFastInterval time.Duration
+	SessionExpireAfter time.Duration
+}
+
+type healthPayload struct {
+	Status     string `json:"status"`
+	ServerTime string `json:"server_time"`
+	Version    string `json:"version"`
+	DeepCheck  bool   `json:"deep_check"`
+}
+
+func main() {
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
+		Level: slog.LevelInfo,
+	}))
+
+	cfg, err := parseConfig(os.Args[1:], os.Getenv)
+	if err != nil {
+		logger.Error("invalid server configuration", slog.String("error", err.Error()))
+		os.Exit(2)
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	if err := run(ctx, cfg, ports.RealClock{}, logger, nil); err != nil {
+		logger.Error("agora-server exited with error", slog.String("error", err.Error()))
+		os.Exit(1)
+	}
+}
+
+func parseConfig(args []string, getenv func(string) string) (config, error) {
+	defaultMode := getenv("AGORA_MODE")
+	if defaultMode == "" {
+		defaultMode = string(modeAll)
+	}
+	defaultProfile := getenv("AGORA_PROFILE")
+	if defaultProfile == "" {
+		defaultProfile = string(profileSolo)
+	}
+	defaultListen := getenv("AGORA_LISTEN_ADDR")
+	if defaultListen == "" {
+		defaultListen = getenv("AGORA_LISTEN")
+	}
+	if defaultListen == "" {
+		defaultListen = "127.0.0.1:8080"
+	}
+	defaultDB := getenv("AGORA_DATABASE_URL")
+	defaultValkey := getenv("AGORA_VALKEY_ADDR")
+	defaultS3Endpoint := getenv("AGORA_S3_ENDPOINT")
+	defaultS3AccessKey := getenv("AGORA_S3_ACCESS_KEY")
+	defaultS3SecretKey := getenv("AGORA_S3_SECRET_KEY")
+	defaultS3Bucket := getenv("AGORA_S3_BUCKET")
+	if defaultS3Bucket == "" {
+		defaultS3Bucket = "agora-attachments"
+	}
+	defaultS3Region := getenv("AGORA_S3_REGION")
+	defaultS3UseSSL := parseBoolEnv(getenv("AGORA_S3_USE_SSL"))
+	defaultSecretKeyHex := getenv("AGORA_SECRET_KEY")
+	defaultSecretKeyID := getenv("AGORA_SECRET_KEY_ID")
+	if defaultSecretKeyID == "" {
+		defaultSecretKeyID = "v1"
+	}
+	defaultStaticDir := getenv("AGORA_STATIC_DIR")
+	defaultBinariesDir := getenv("AGORA_BINARIES_DIR")
+	defaultMigrate := parseBoolEnv(getenv("AGORA_AUTO_MIGRATE"))
+
+	defaultShutdown := 10 * time.Second
+	if raw := getenv("AGORA_SHUTDOWN_TIMEOUT"); raw != "" {
+		parsed, err := time.ParseDuration(raw)
+		if err != nil {
+			return config{}, fmt.Errorf("parse AGORA_SHUTDOWN_TIMEOUT: %w", err)
+		}
+		defaultShutdown = parsed
+	}
+
+	var defaultWorkerFastInterval time.Duration
+	if raw := getenv("AGORA_WORKER_FAST_INTERVAL"); raw != "" {
+		parsed, err := time.ParseDuration(raw)
+		if err != nil {
+			return config{}, fmt.Errorf("parse AGORA_WORKER_FAST_INTERVAL: %w", err)
+		}
+		defaultWorkerFastInterval = parsed
+	}
+
+	var defaultSessionExpiry time.Duration
+	if raw := getenv("AGORA_SESSION_EXPIRY"); raw != "" {
+		parsed, err := time.ParseDuration(raw)
+		if err != nil {
+			return config{}, fmt.Errorf("parse AGORA_SESSION_EXPIRY: %w", err)
+		}
+		defaultSessionExpiry = parsed
+	}
+
+	fs := flag.NewFlagSet("agora-server", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+
+	modeFlag := fs.String("mode", defaultMode, "server execution mode: api, worker, or all")
+	profileFlag := fs.String("profile", defaultProfile, "deployment profile: solo or cluster")
+	listenFlag := fs.String("listen", defaultListen, "HTTP listen address")
+	dbFlag := fs.String("database-url", defaultDB, "PostgreSQL connection URL")
+	valkeyFlag := fs.String("valkey-addr", defaultValkey, "Valkey address (cluster profile)")
+	staticDirFlag := fs.String("static-dir", defaultStaticDir, "optional directory of web UI static files")
+	binariesDirFlag := fs.String("binaries-dir", defaultBinariesDir, "optional directory of published connector binaries and manifests")
+	migrateFlag := fs.Bool("auto-migrate", defaultMigrate, "apply SQL migrations on startup")
+	shutdownFlag := fs.Duration("shutdown-timeout", defaultShutdown, "graceful shutdown timeout")
+	workerFastFlag := fs.Duration("worker-fast-interval", defaultWorkerFastInterval, "optional fast worker loop interval override")
+	sessionExpiryFlag := fs.Duration("session-expiry", defaultSessionExpiry, "optional idle session expiry duration override (default 720h)")
+
+	if err := fs.Parse(args); err != nil {
+		return config{}, err
+	}
+
+	mode := runMode(*modeFlag)
+	switch mode {
+	case modeAPI, modeWorker, modeAll:
+	default:
+		return config{}, fmt.Errorf("unsupported mode %q: expected api, worker, or all", *modeFlag)
+	}
+
+	profile := deployProfile(*profileFlag)
+	switch profile {
+	case profileSolo, profileCluster:
+	default:
+		return config{}, fmt.Errorf("unsupported profile %q: expected solo or cluster", *profileFlag)
+	}
+
+	if *shutdownFlag <= 0 {
+		return config{}, fmt.Errorf("shutdown-timeout must be positive, got %s", *shutdownFlag)
+	}
+	if *workerFastFlag < 0 {
+		return config{}, fmt.Errorf("worker-fast-interval must not be negative, got %s", *workerFastFlag)
+	}
+	if *sessionExpiryFlag < 0 {
+		return config{}, fmt.Errorf("session-expiry must not be negative, got %s", *sessionExpiryFlag)
+	}
+
+	return config{
+		Mode:               mode,
+		Profile:            profile,
+		ListenAddr:         *listenFlag,
+		DatabaseURL:        strings.TrimSpace(*dbFlag),
+		ValkeyAddr:         strings.TrimSpace(*valkeyFlag),
+		S3Endpoint:         strings.TrimSpace(defaultS3Endpoint),
+		S3AccessKey:        strings.TrimSpace(defaultS3AccessKey),
+		S3SecretKey:        strings.TrimSpace(defaultS3SecretKey),
+		S3Bucket:           strings.TrimSpace(defaultS3Bucket),
+		S3Region:           strings.TrimSpace(defaultS3Region),
+		S3UseSSL:           defaultS3UseSSL,
+		SecretKeyHex:       strings.TrimSpace(defaultSecretKeyHex),
+		SecretKeyID:        strings.TrimSpace(defaultSecretKeyID),
+		StaticDir:          strings.TrimSpace(*staticDirFlag),
+		BinariesDir:        strings.TrimSpace(*binariesDirFlag),
+		AutoMigrate:        *migrateFlag,
+		ShutdownTimeout:    *shutdownFlag,
+		WorkerFastInterval: *workerFastFlag,
+		SessionExpireAfter: *sessionExpiryFlag,
+	}, nil
+}
+
+func parseBoolEnv(v string) bool {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "1", "true", "yes", "on":
+		return true
+	default:
+		return false
+	}
+}
+
+// newHandler builds a minimal health-only router when no database is wired
+// (used by lightweight unit tests).
+func newHandler(clk ports.Clock) http.Handler {
+	return httpapi.NewRouter(httpapi.Dependencies{
+		Version: ServerVersion,
+		Clock:   clk,
+	})
+}
+
+// run starts the configured server components and blocks until ctx is cancelled
+// or a component fails. If ln is non-nil, it is used instead of binding
+// cfg.ListenAddr (useful for tests).
+func run(ctx context.Context, cfg config, clk ports.Clock, logger *slog.Logger, ln net.Listener) error {
+	if cfg.Profile == "" {
+		cfg.Profile = profileSolo
+	}
+	logger.Info("starting agora-server",
+		slog.String("mode", string(cfg.Mode)),
+		slog.String("profile", string(cfg.Profile)),
+		slog.String("version", ServerVersion),
+	)
+
+	var (
+		pool       *pgxpool.Pool
+		eventBus   ports.EventBus
+		ephemeral  ports.EphemeralStore
+		workerSvc  *app.WorkerService
+		cleanups   []func()
+		httpHandle http.Handler
+	)
+	defer func() {
+		for i := len(cleanups) - 1; i >= 0; i-- {
+			cleanups[i]()
+		}
+	}()
+
+	if cfg.DatabaseURL != "" {
+		var err error
+		pool, err = postgres.NewPool(ctx, cfg.DatabaseURL)
+		if err != nil {
+			return fmt.Errorf("connect database: %w", err)
+		}
+		cleanups = append(cleanups, pool.Close)
+
+		if cfg.AutoMigrate {
+			if err := postgres.Migrate(ctx, pool); err != nil {
+				return fmt.Errorf("auto-migrate database: %w", err)
+			}
+			logger.Info("database migrations verified")
+		}
+
+		switch cfg.Profile {
+		case profileCluster:
+			if cfg.ValkeyAddr == "" {
+				return fmt.Errorf("cluster profile requires AGORA_VALKEY_ADDR")
+			}
+			vkClient, err := valkey.NewClient(ctx, valkey.Config{
+				Addresses: strings.Split(cfg.ValkeyAddr, ","),
+			})
+			if err != nil {
+				return fmt.Errorf("connect valkey: %w", err)
+			}
+			cleanups = append(cleanups, vkClient.Close)
+			eventBus = valkey.NewEventBus(vkClient)
+			ephemeral = valkey.NewEphemeralStore(vkClient)
+		default:
+			pgBus := postgres.NewEventBus(pool)
+			cleanups = append(cleanups, func() { _ = pgBus.Close() })
+			eventBus = pgBus
+			ephemeral = postgres.NewEphemeralStore(pool, clk)
+		}
+		txMgr := postgres.NewTxManager(pool)
+		authRepo := postgres.NewAuthRepo(pool)
+		machineRepo := postgres.NewMachineRepo(pool)
+		sessionRepo := postgres.NewSessionRepo(pool)
+		gatewayRepo := postgres.NewGatewayRepo(pool)
+		messagingRepo := postgres.NewMessagingRepo(pool)
+		contentRepo := postgres.NewContentRepo(pool)
+		orchestrationRepo := postgres.NewOrchestrationRepo(pool)
+		projectsRepo := postgres.NewProjectsRepo(pool)
+		uiRepo := postgres.NewUIRepo(pool)
+		workerRepo := postgres.NewWorkerRepo(pool)
+
+		var objStore ports.ObjectStore
+		if cfg.S3Endpoint != "" {
+			s3Store, err := s3.NewObjectStore(s3.Config{
+				Endpoint:  cfg.S3Endpoint,
+				AccessKey: cfg.S3AccessKey,
+				SecretKey: cfg.S3SecretKey,
+				Bucket:    cfg.S3Bucket,
+				Region:    cfg.S3Region,
+				UseSSL:    cfg.S3UseSSL,
+			})
+			if err != nil {
+				return fmt.Errorf("init s3 object store: %w", err)
+			}
+			if err := s3Store.EnsureBucket(ctx); err != nil {
+				return fmt.Errorf("ensure s3 bucket: %w", err)
+			}
+			cleanups = append(cleanups, s3Store.CloseIdleConnections)
+			objStore = s3Store
+		} else {
+			logger.Warn("AGORA_S3_ENDPOINT not set; using in-memory attachment store")
+			objStore = s3.NewMemoryObjectStore()
+		}
+
+		var secretKeys domain.SecretKeyRing
+		if cfg.SecretKeyHex != "" {
+			secretKeys, err = domain.NewSecretKeyRingFromHex(cfg.SecretKeyID, cfg.SecretKeyHex)
+			if err != nil {
+				return fmt.Errorf("parse AGORA_SECRET_KEY: %w", err)
+			}
+		} else {
+			logger.Warn("AGORA_SECRET_KEY not set; using ephemeral in-memory AEAD key")
+			secretKeys, err = domain.NewEphemeralSecretKeyRing(cfg.SecretKeyID)
+			if err != nil {
+				return fmt.Errorf("generate ephemeral secret key: %w", err)
+			}
+		}
+
+		authSvc := app.NewAuthService(txMgr, authRepo, machineRepo, sessionRepo, gatewayRepo, clk)
+		authSvc.SetEphemeralStore(ephemeral)
+		enrollSvc := app.NewEnrollmentService(txMgr, authRepo, machineRepo, clk)
+		machineSvc := app.NewMachineService(machineRepo)
+		sessionSvc := app.NewSessionService(txMgr, sessionRepo, ephemeral, clk, ServerVersion)
+		messagingSvc := app.NewMessagingService(txMgr, messagingRepo, authRepo, eventBus, clk)
+		contentSvc := app.NewContentService(txMgr, contentRepo, objStore, clk, secretKeys)
+		orchestrationSvc := app.NewOrchestrationService(txMgr, orchestrationRepo, machineRepo, sessionRepo, messagingSvc, eventBus, clk)
+		orchestrationSvc.SetEphemeralStore(ephemeral)
+		sessionSvc.SetSpawnAttacher(orchestrationSvc)
+		projectsSvc := app.NewProjectsService(txMgr, projectsRepo, clk)
+		uiSvc := app.NewUIService(uiRepo, clk, ServerVersion)
+		workerCfg := app.DefaultWorkerConfig()
+		if cfg.WorkerFastInterval > 0 {
+			workerCfg.FastInterval = cfg.WorkerFastInterval
+			if cfg.WorkerFastInterval < 10*time.Second {
+				workerCfg.StaggerLoops = false
+			}
+		}
+		if cfg.SessionExpireAfter > 0 {
+			workerCfg.SessionExpireAfter = cfg.SessionExpireAfter
+		}
+		workerSvc = app.NewWorkerService(txMgr, workerRepo, eventBus, ephemeral, clk, logger, workerCfg)
+
+		metrics := httpapi.NewMetrics(func() httpapi.DBPoolStats {
+			st := pool.Stat()
+			return httpapi.DBPoolStats{
+				AcquiredConns: st.AcquiredConns(),
+				IdleConns:     st.IdleConns(),
+				TotalConns:    st.TotalConns(),
+			}
+		})
+
+		httpHandle = httpapi.NewRouter(httpapi.Dependencies{
+			Version: ServerVersion,
+			Clock:   clk,
+			Logger:  logger,
+			Metrics: metrics,
+			ReadyCheck: func(checkCtx context.Context) error {
+				return pool.Ping(checkCtx)
+			},
+			DB:            pool,
+			Auth:          authSvc,
+			Enrollment:    enrollSvc,
+			Machines:      machineSvc,
+			Sessions:      sessionSvc,
+			Messaging:     messagingSvc,
+			Content:       contentSvc,
+			Orchestration: orchestrationSvc,
+			Projects:      projectsSvc,
+			UI:            uiSvc,
+			EventBus:      eventBus,
+			Ephemeral:     ephemeral,
+			StaticDir:     cfg.StaticDir,
+			BinariesDir:   cfg.BinariesDir,
+		})
+	} else {
+		httpHandle = httpapi.NewRouter(httpapi.Dependencies{
+			Version:     ServerVersion,
+			Clock:       clk,
+			Logger:      logger,
+			StaticDir:   cfg.StaticDir,
+			BinariesDir: cfg.BinariesDir,
+		})
+	}
+
+	var (
+		wg       sync.WaitGroup
+		errCh    = make(chan error, 2)
+		runCtx   context.Context
+		cancelFn context.CancelFunc
+	)
+	runCtx, cancelFn = context.WithCancel(ctx)
+	defer cancelFn()
+
+	if cfg.Mode == modeAPI || cfg.Mode == modeAll {
+		listener := ln
+		if listener == nil {
+			var err error
+			listener, err = net.Listen("tcp", cfg.ListenAddr)
+			if err != nil {
+				return fmt.Errorf("listen on %s: %w", cfg.ListenAddr, err)
+			}
+		}
+
+		srv := &http.Server{
+			Handler:           httpHandle,
+			BaseContext:       func(net.Listener) context.Context { return runCtx },
+			ReadHeaderTimeout: 5 * time.Second,
+			WriteTimeout:      30 * time.Second,
+			IdleTimeout:       60 * time.Second,
+		}
+
+		logger.Info("http server listening", slog.String("addr", listener.Addr().String()))
+
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := srv.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				errCh <- fmt.Errorf("http serve: %w", err)
+				cancelFn()
+			}
+		}()
+
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-runCtx.Done()
+			shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
+			defer shutdownCancel()
+			if err := srv.Shutdown(shutdownCtx); err != nil {
+				errCh <- fmt.Errorf("http shutdown: %w", err)
+			}
+		}()
+	}
+
+	if cfg.Mode == modeWorker || cfg.Mode == modeAll {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			logger.Info("worker loop started")
+			if workerSvc != nil {
+				workerSvc.Run(runCtx)
+			} else {
+				<-runCtx.Done()
+			}
+			logger.Info("worker loop stopped")
+		}()
+	}
+
+	<-runCtx.Done()
+	wg.Wait()
+	close(errCh)
+
+	var firstErr error
+	for err := range errCh {
+		if firstErr == nil {
+			firstErr = err
+		}
+	}
+	if firstErr != nil {
+		return firstErr
+	}
+
+	logger.Info("agora-server stopped cleanly")
+	return nil
+}

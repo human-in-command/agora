@@ -1,0 +1,2114 @@
+package httpapi
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"agora/server/internal/app"
+	"agora/server/internal/domain"
+	"agora/shared/apiv3"
+)
+
+func (rt *Router) registerOrchestrationRoutes() {
+	if rt.deps.Orchestration == nil {
+		return
+	}
+
+	// Session launches (existing thread and new thread).
+	rt.mux.HandleFunc("POST /api/v3/threads/{thread_id}/sessions", rt.handleLaunchThreadSession)
+	rt.mux.HandleFunc("POST /api/v3/ui/threads/{thread_id}/sessions", rt.handleLaunchThreadSession)
+	rt.mux.HandleFunc("POST /api/v3/threads/{thread_id}/launch", rt.handleLaunchThreadSession)
+	rt.mux.HandleFunc("POST /api/v3/sessions/launch", rt.handleLaunchNewThreadSession)
+	rt.mux.HandleFunc("POST /api/v3/ui/sessions/launch", rt.handleLaunchNewThreadSession)
+	rt.mux.HandleFunc("POST /api/v3/sessions/spawn", rt.handleLaunchNewThreadSession)
+	rt.mux.HandleFunc("POST /api/v3/ui/sessions/spawn", rt.handleLaunchNewThreadSession)
+
+	// Event-driven connector action delivery, wait loop, config, and results.
+	rt.mux.HandleFunc("GET /api/v3/connector/config", rt.handleConnectorConfig)
+	rt.mux.HandleFunc("GET /api/v3/connector/folders", rt.handleConnectorFolders)
+	rt.mux.HandleFunc("GET /api/v3/connector/actions", rt.handleConnectorActions)
+	rt.mux.HandleFunc("POST /api/v3/connector/wait", rt.handleConnectorWait)
+	rt.mux.HandleFunc("POST /api/v3/connector/actions/{action_id}/result", rt.handleConnectorActionResult)
+	rt.mux.HandleFunc("PUT /api/v3/connector/sessions/metrics", rt.handleConnectorSessionsMetrics)
+	rt.mux.HandleFunc("PUT /api/v3/connector/activity", rt.handleConnectorActivity)
+	rt.mux.HandleFunc("PUT /api/v3/connector/tool-accounts", rt.handleConnectorToolAccounts)
+	rt.mux.HandleFunc("PUT /api/v3/connector/tool-connections", rt.handleConnectorToolConnections)
+	rt.mux.HandleFunc("POST /api/v3/connector/rotation", rt.handleConnectorRotation)
+	rt.mux.HandleFunc("PUT /api/v3/connector/permissions", rt.handleConnectorPutPermissions)
+	rt.mux.HandleFunc("GET /api/v3/connector/permissions/{id}/answer", rt.handleConnectorPermissionAnswer)
+	rt.mux.HandleFunc("DELETE /api/v3/connector/permissions/{id}", rt.handleConnectorDeletePermission)
+	rt.mux.HandleFunc("GET /api/v3/connector/reconnect", rt.handleConnectorReconnect)
+	rt.mux.HandleFunc("POST /api/v3/connector/reconnect/{id}", rt.handleConnectorReconnectStep)
+	rt.mux.HandleFunc("POST /api/v3/connector/acks", rt.handleConnectorAcks)
+	rt.mux.HandleFunc("POST /api/v3/connector/sessions/{session_id}/delivery", rt.handleConnectorClaimDelivery)
+	rt.mux.HandleFunc("DELETE /api/v3/connector/sessions/{session_id}/delivery", rt.handleConnectorReleaseDelivery)
+	rt.mux.HandleFunc("POST /api/v3/connector/sessions/{session_id}/pending", rt.handleConnectorPending)
+	rt.mux.HandleFunc("POST /api/v3/connector/sessions/{session_id}/pending/{line_id}/delivered", rt.handleConnectorPendingDelivered)
+	rt.mux.HandleFunc("GET /api/v3/connector/sessions/{session_id}/welcome", rt.handleSessionWelcome)
+	rt.mux.HandleFunc("PUT /api/v3/connector/sessions/{session_id}/welcome", rt.handlePutServedWelcome)
+	rt.mux.HandleFunc("PUT /api/v3/connector/choices", rt.handleConnectorChoices)
+	rt.mux.HandleFunc("POST /api/v3/ui/permissions/{id}/answer", rt.handleDecidePermission)
+	rt.mux.HandleFunc("POST /api/v3/ui/reconnect", rt.handleStartReconnect)
+
+	// Session termination, effort, handoff-note, repository end-check, and action termination.
+	rt.mux.HandleFunc("POST /api/v3/sessions/{session_id}/terminate", rt.handleTerminateSession)
+	rt.mux.HandleFunc("POST /api/v3/ui/sessions/{session_id}/terminate", rt.handleTerminateSession)
+	rt.mux.HandleFunc("POST /api/v3/sessions/{session_id}/effort", rt.handleSetSessionEffort)
+	rt.mux.HandleFunc("POST /api/v3/sessions/{session_id}/handoff-note", rt.handleDepositHandoffNote)
+	rt.mux.HandleFunc("POST /api/v3/sessions/{session_id}/repository-end-check", rt.handleRepositoryEndCheck)
+	rt.mux.HandleFunc("POST /api/v3/actions/{action_id}/terminate", rt.handleTerminateLaunchAction)
+
+	// Session handoffs / relays.
+	rt.mux.HandleFunc("POST /api/v3/sessions/{session_id}/handoff", rt.handleRequestHandoff)
+	rt.mux.HandleFunc("POST /api/v3/sessions/{session_id}/handoffs", rt.handleRequestHandoff)
+	rt.mux.HandleFunc("POST /api/v3/ui/sessions/{session_id}/handoffs", rt.handleRequestHandoff)
+	rt.mux.HandleFunc("GET /api/v3/ui/handoffs", rt.handleListUIHandoffs)
+	rt.mux.HandleFunc("GET /api/v3/ui/sessions/handoffs", rt.handleListUIHandoffs)
+	rt.mux.HandleFunc("POST /api/v3/ui/handoffs/{handoff_id}/seen", rt.handleMarkHandoffSeen)
+
+	// Connector installations, quotas, out-of-credit, and UI arbitration/accounts views.
+	rt.mux.HandleFunc("PUT /api/v3/connector/installations", rt.handlePutConnectorInstallations)
+	rt.mux.HandleFunc("PUT /api/v3/connector/quotas", rt.handlePutConnectorQuotas)
+	rt.mux.HandleFunc("POST /api/v3/connector/out-of-credit", rt.handlePostConnectorOutOfCredit)
+	rt.mux.HandleFunc("GET /api/v3/ui/model-selection", rt.handleGetUIModelSelection)
+	rt.mux.HandleFunc("GET /api/v3/ui/tool-accounts", rt.handleListUIToolAccounts)
+}
+
+func (rt *Router) requireConnectorMachine(w http.ResponseWriter, r *http.Request) (domain.Actor, bool) {
+	actor, _ := ActorFromContext(r.Context())
+	if !actor.IsAuthenticated() || actor.MachineName == "" {
+		WriteError(w, r, rt.deps.Logger, domain.Forbidden(
+			apiv3.CodeAccessDenied,
+			"A machine token is required for connector endpoints.",
+			"Authenticate with X-Agora-Token.",
+		))
+		return domain.Actor{}, false
+	}
+	return actor, true
+}
+
+func (rt *Router) handleConnectorConfig(w http.ResponseWriter, r *http.Request) {
+	actor, ok := rt.requireConnectorMachine(w, r)
+	if !ok {
+		return
+	}
+	cfg, err := rt.deps.Orchestration.GetConnectorConfig(r.Context(), actor)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	insts := make([]map[string]any, 0, len(cfg.Installations))
+	for _, inst := range cfg.Installations {
+		insts = append(insts, installationToJSON(inst))
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"machine":       cfg.Machine,
+		"account":       cfg.Account,
+		"version":       cfg.Version,
+		"tools":         cfg.Tools,
+		"roots":         cfg.Roots,
+		"tool_accounts": cfg.ToolAccounts,
+		"repositories":  cfg.Repositories,
+		"trusted_roots": cfg.TrustedRoots,
+		"choices": map[string]any{
+			"tools":         cfg.Tools,
+			"roots":         cfg.Roots,
+			"tool_accounts": cfg.ToolAccounts,
+			"repositories":  cfg.Repositories,
+			"trusted_roots": cfg.TrustedRoots,
+		},
+		"folders":       cfg.Folders,
+		"installations": insts,
+		"confirmed":     true,
+	})
+}
+
+func (rt *Router) handleConnectorFolders(w http.ResponseWriter, r *http.Request) {
+	actor, ok := rt.requireConnectorMachine(w, r)
+	if !ok {
+		return
+	}
+	folders, err := rt.deps.Orchestration.GetConnectorFolders(r.Context(), actor)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"machine": actor.MachineName,
+		"folders": folders,
+	})
+}
+
+func (rt *Router) handleConnectorSessionsMetrics(w http.ResponseWriter, r *http.Request) {
+	actor, ok := rt.requireConnectorMachine(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		Sessions []struct {
+			SessionID int64          `json:"session_id"`
+			Tool      string         `json:"tool"`
+			Version   string         `json:"version"`
+			Present   map[string]any `json:"present"`
+			Missing   map[string]any `json:"missing"`
+			Metrics   struct {
+				Model       string `json:"model"`
+				Reasoning   string `json:"reasoning"`
+				ContextUsed *int   `json:"context_used"`
+				ContextMax  *int   `json:"context_max"`
+				InTurn      *bool  `json:"in_turn"`
+				Nature      string `json:"nature"`
+				State       string `json:"state"`
+				Reason      string `json:"reason"`
+				MeasuredFor string `json:"measured_for"`
+			} `json:"metrics"`
+		} `json:"sessions"`
+	}
+	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	items := make([]app.ConnectorSessionMetricInput, 0, len(body.Sessions))
+	for _, s := range body.Sessions {
+		measuredFor, err := parseOptionalTimestamp(s.Metrics.MeasuredFor, "measured_for")
+		if err != nil {
+			WriteError(w, r, rt.deps.Logger, err)
+			return
+		}
+		items = append(items, app.ConnectorSessionMetricInput{
+			SessionID:    s.SessionID,
+			Tool:         s.Tool,
+			Version:      s.Version,
+			Present:      s.Present,
+			Missing:      s.Missing,
+			Model:        s.Metrics.Model,
+			Reasoning:    s.Metrics.Reasoning,
+			ContextUsed:  s.Metrics.ContextUsed,
+			ContextMax:   s.Metrics.ContextMax,
+			InTurn:       s.Metrics.InTurn,
+			Nature:       s.Metrics.Nature,
+			MetricState:  s.Metrics.State,
+			MetricReason: s.Metrics.Reason,
+			MeasuredFor:  measuredFor,
+		})
+	}
+	acks, err := rt.deps.Orchestration.PutConnectorSessionMetrics(r.Context(), actor, items)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	takenIDs := make([]int64, 0, len(acks))
+	for _, a := range acks {
+		if a.Taken {
+			takenIDs = append(takenIDs, a.SessionID)
+		}
+	}
+	if len(takenIDs) > 0 {
+		rt.publishSessionTeamUIEvent(r.Context(), takenIDs, "session.metrics")
+	}
+	out := make([]map[string]any, 0, len(acks))
+	for _, a := range acks {
+		entry := map[string]any{
+			"session_id": a.SessionID,
+			"taken":      a.Taken,
+		}
+		if !a.Taken {
+			entry["code"] = a.Code
+			entry["reason"] = a.Reason
+		}
+		if a.AutoHandoffTriggered {
+			entry["auto_handoff_triggered"] = true
+		}
+		out = append(out, entry)
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"sessions": out,
+	})
+}
+
+func (rt *Router) handleConnectorActivity(w http.ResponseWriter, r *http.Request) {
+	actor, ok := rt.requireConnectorMachine(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		Sessions []struct {
+			SessionID int64 `json:"session_id"`
+			Activity  *struct {
+				State  string `json:"state"`
+				Detail string `json:"detail"`
+				Since  string `json:"since"`
+			} `json:"activity"`
+			Tokens *struct {
+				Input      *int64 `json:"input"`
+				Output     *int64 `json:"output"`
+				CacheRead  *int64 `json:"cache_read"`
+				CacheWrite *int64 `json:"cache_write"`
+				Requests   *int   `json:"requests"`
+			} `json:"tokens"`
+		} `json:"sessions"`
+	}
+	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	items := make([]app.ConnectorActivityInput, 0, len(body.Sessions))
+	for _, s := range body.Sessions {
+		it := app.ConnectorActivityInput{SessionID: s.SessionID}
+		if s.Activity != nil {
+			it.State = s.Activity.State
+			it.Detail = s.Activity.Detail
+			if rawSince := strings.TrimSpace(s.Activity.Since); rawSince != "" {
+				if parsed, err := time.Parse(time.RFC3339Nano, rawSince); err == nil {
+					ts := parsed.UTC()
+					it.Since = &ts
+				} else if parsed, err := time.Parse(time.RFC3339, rawSince); err == nil {
+					ts := parsed.UTC()
+					it.Since = &ts
+				}
+			}
+		}
+		if s.Tokens != nil {
+			it.InputTokens = s.Tokens.Input
+			it.OutputTokens = s.Tokens.Output
+			it.CacheReadTokens = s.Tokens.CacheRead
+			it.CacheWriteTokens = s.Tokens.CacheWrite
+			it.Requests = s.Tokens.Requests
+		}
+		items = append(items, it)
+	}
+	acks, err := rt.deps.Orchestration.PutConnectorActivity(r.Context(), actor, items)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	takenIDs := make([]int64, 0, len(acks))
+	out := make([]map[string]any, 0, len(acks))
+	for _, a := range acks {
+		entry := map[string]any{
+			"session_id": a.SessionID,
+			"taken":      a.Taken,
+		}
+		if a.Taken {
+			takenIDs = append(takenIDs, a.SessionID)
+		} else {
+			entry["code"] = a.Code
+			entry["reason"] = a.Reason
+		}
+		out = append(out, entry)
+	}
+	if len(takenIDs) > 0 {
+		rt.publishSessionTeamUIEvent(r.Context(), takenIDs, "session.activity")
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"sessions": out,
+	})
+}
+
+func (rt *Router) handleConnectorToolAccounts(w http.ResponseWriter, r *http.Request) {
+	actor, ok := rt.requireConnectorMachine(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		ToolAccounts []struct {
+			Provider    string `json:"provider"`
+			Label       string `json:"label"`
+			Type        string `json:"type"`
+			Identifier  string `json:"identifier"`
+			Plan        string `json:"plan"`
+			Reliability string `json:"reliability"`
+			Error       string `json:"error"`
+			Deferred    bool   `json:"deferred"`
+			Request     bool   `json:"request"`
+			Quotas      []struct {
+				Scope       string   `json:"scope"`
+				Window      string   `json:"window"`
+				WindowName  string   `json:"window_name"`
+				Utilization *float64 `json:"utilization"`
+				ResetsAt    string   `json:"resets_at"`
+			} `json:"quotas"`
+		} `json:"tool_accounts"`
+	}
+	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	items := make([]app.ConnectorToolAccountInput, 0, len(body.ToolAccounts))
+	for _, ta := range body.ToolAccounts {
+		qs := make([]app.ConnectorToolAccountQuotaInput, 0, len(ta.Quotas))
+		for _, q := range ta.Quotas {
+			win := strings.TrimSpace(q.Window)
+			if win == "" {
+				win = strings.TrimSpace(q.WindowName)
+			}
+			resetsAt, err := parseOptionalTimestamp(q.ResetsAt, "resets_at")
+			if err != nil {
+				WriteError(w, r, rt.deps.Logger, err)
+				return
+			}
+			qs = append(qs, app.ConnectorToolAccountQuotaInput{
+				Scope:       q.Scope,
+				Window:      win,
+				Utilization: q.Utilization,
+				ResetsAt:    resetsAt,
+			})
+		}
+		items = append(items, app.ConnectorToolAccountInput{
+			Provider:    ta.Provider,
+			Label:       ta.Label,
+			Type:        ta.Type,
+			Identifier:  ta.Identifier,
+			Plan:        ta.Plan,
+			Reliability: ta.Reliability,
+			Error:       ta.Error,
+			Deferred:    ta.Deferred,
+			Request:     ta.Request,
+			Quotas:      qs,
+		})
+	}
+	saved, err := rt.deps.Orchestration.PutConnectorToolAccounts(r.Context(), actor, items)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	resp := make([]map[string]any, 0, len(saved))
+	for _, s := range saved {
+		qs := make([]map[string]any, 0, len(s.Quotas))
+		for _, qw := range s.Quotas {
+			qs = append(qs, quotaWindowToJSON(qw))
+		}
+		resp = append(resp, map[string]any{
+			"id":           s.ID,
+			"provider":     s.Provider,
+			"label":        s.Label,
+			"quotas":       qs,
+			"next_read_at": nullableTime(s.NextReadAt),
+			"error":        nullableString(s.Error),
+		})
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"tool_accounts": resp,
+	})
+}
+
+func (rt *Router) handleConnectorToolConnections(w http.ResponseWriter, r *http.Request) {
+	actor, ok := rt.requireConnectorMachine(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		ToolConnections []struct {
+			Tool      string `json:"tool"`
+			State     string `json:"state"`
+			Since     string `json:"since"`
+			ExpiresOn string `json:"expires_on"`
+			Reconnect bool   `json:"reconnect"`
+			Reason    string `json:"reason"`
+			Source    string `json:"source"`
+			Pending   *int   `json:"pending"`
+		} `json:"tool_connections"`
+	}
+	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	items := make([]app.ConnectorToolConnectionInput, 0, len(body.ToolConnections))
+	for _, tc := range body.ToolConnections {
+		since, err := parseOptionalTimestamp(tc.Since, "since")
+		if err != nil {
+			WriteError(w, r, rt.deps.Logger, err)
+			return
+		}
+		expiresOn, err := parseOptionalTimestamp(tc.ExpiresOn, "expires_on")
+		if err != nil {
+			WriteError(w, r, rt.deps.Logger, err)
+			return
+		}
+		items = append(items, app.ConnectorToolConnectionInput{
+			Tool:      tc.Tool,
+			State:     tc.State,
+			Since:     since,
+			ExpiresOn: expiresOn,
+			Reconnect: tc.Reconnect,
+			Reason:    tc.Reason,
+			Source:    tc.Source,
+			Pending:   tc.Pending,
+		})
+	}
+	saved, err := rt.deps.Orchestration.PutConnectorToolConnections(r.Context(), actor, items)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	out := make([]map[string]any, 0, len(saved))
+	for _, tc := range saved {
+		out = append(out, map[string]any{
+			"tool":       tc.Tool,
+			"state":      tc.State,
+			"since":      nullableTime(tc.Since),
+			"expires_on": nullableTime(tc.ExpiresOn),
+			"reconnect":  tc.Reconnect,
+			"reason":     nullableString(tc.Reason),
+			"source":     nullableString(tc.Source),
+			"pending":    tc.Pending,
+			"updated_at": tc.UpdatedAt.UTC().Format(time.RFC3339Nano),
+		})
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"ok":               true,
+		"tool_connections": out,
+	})
+}
+
+func (rt *Router) handleConnectorRotation(w http.ResponseWriter, r *http.Request) {
+	actor, ok := rt.requireConnectorMachine(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		Force bool `json:"force"`
+	}
+	if r.Body != nil && r.ContentLength != 0 {
+		if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+			WriteError(w, r, rt.deps.Logger, err)
+			return
+		}
+	}
+	res, err := rt.deps.Orchestration.RotateMachineToken(r.Context(), actor, body.Force)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	payload := map[string]any{
+		"renewed": res.Renewed,
+		"next_at": res.NextAt.UTC().Format(time.RFC3339Nano),
+	}
+	if res.Renewed {
+		payload["token"] = res.Token
+	}
+	WriteJSON(w, http.StatusOK, payload)
+}
+
+func (rt *Router) handleConnectorPutPermissions(w http.ResponseWriter, r *http.Request) {
+	actor, ok := rt.requireConnectorMachine(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		SessionID      int64    `json:"session_id"`
+		RequestID      string   `json:"request_id"`
+		Type           string   `json:"type"`
+		Tool           string   `json:"tool"`
+		Input          any      `json:"input"`
+		InputTruncated bool     `json:"input_truncated"`
+		InputSHA256    string   `json:"input_sha256"`
+		Options        []string `json:"options"`
+		Since          string   `json:"since"`
+		ExpiresOn      string   `json:"expires_on"`
+	}
+	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	since, err := parseOptionalTimestamp(body.Since, "since")
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	expiresOn, err := parseOptionalTimestamp(body.ExpiresOn, "expires_on")
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	saved, err := rt.deps.Orchestration.PutConnectorPermission(r.Context(), actor, app.ConnectorPermissionInput{
+		SessionID:      body.SessionID,
+		RequestID:      body.RequestID,
+		Type:           body.Type,
+		Tool:           body.Tool,
+		Input:          body.Input,
+		InputTruncated: body.InputTruncated,
+		InputSHA256:    body.InputSHA256,
+		Options:        body.Options,
+		Since:          since,
+		ExpiresOn:      expiresOn,
+	})
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"ok":         true,
+		"id":         saved.ID,
+		"request_id": saved.RequestID,
+		"state":      saved.State,
+	})
+}
+
+func (rt *Router) handleConnectorPermissionAnswer(w http.ResponseWriter, r *http.Request) {
+	actor, ok := rt.requireConnectorMachine(w, r)
+	if !ok {
+		return
+	}
+	requestID := strings.TrimSpace(r.PathValue("id"))
+	waitDur, err := parseWaitSeconds(r.URL.Query().Get("wait"), 25*time.Second)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	_ = DisableWriteDeadline(w)
+
+	pr, err := rt.deps.Orchestration.WaitPermissionAnswer(r.Context(), actor, requestID, waitDur)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"request_id":   pr.RequestID,
+		"state":        pr.State,
+		"decision":     nullableString(pr.Decision),
+		"reason":       nullableString(pr.Reason),
+		"input_sha256": nullableString(pr.InputSHA256),
+		"decided_at":   nullableTime(pr.DecidedAt),
+	})
+}
+
+func (rt *Router) handleDecidePermission(w http.ResponseWriter, r *http.Request) {
+	actor, _ := ActorFromContext(r.Context())
+	requestID := strings.TrimSpace(r.PathValue("id"))
+	var body struct {
+		Decision string `json:"decision"`
+		Reason   string `json:"reason"`
+	}
+	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	updated, err := rt.deps.Orchestration.DecidePermission(r.Context(), actor, requestID, body.Decision, body.Reason)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"request_id": updated.RequestID,
+		"state":      updated.State,
+		"decision":   nullableString(updated.Decision),
+		"reason":     nullableString(updated.Reason),
+		"decided_at": nullableTime(updated.DecidedAt),
+	})
+}
+
+func (rt *Router) handleConnectorDeletePermission(w http.ResponseWriter, r *http.Request) {
+	actor, ok := rt.requireConnectorMachine(w, r)
+	if !ok {
+		return
+	}
+	requestID := strings.TrimSpace(r.PathValue("id"))
+	reason := strings.TrimSpace(r.URL.Query().Get("reason"))
+	if err := rt.deps.Orchestration.DeleteConnectorPermission(r.Context(), actor, requestID, reason); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (rt *Router) handleConnectorReconnect(w http.ResponseWriter, r *http.Request) {
+	actor, ok := rt.requireConnectorMachine(w, r)
+	if !ok {
+		return
+	}
+	waitDur, err := parseWaitSeconds(r.URL.Query().Get("wait"), 0)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	if waitDur > 25*time.Second {
+		waitDur = 25 * time.Second
+	}
+	_ = DisableWriteDeadline(w)
+
+	known := strings.TrimSpace(r.URL.Query().Get("known"))
+	flow, err := rt.deps.Orchestration.WaitConnectorReconnect(r.Context(), actor, known, waitDur)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	if flow == nil {
+		WriteJSON(w, http.StatusOK, map[string]any{"flow": nil})
+		return
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"flow": reconnectStreamToJSON(*flow),
+	})
+}
+
+func (rt *Router) handleConnectorReconnectStep(w http.ResponseWriter, r *http.Request) {
+	actor, ok := rt.requireConnectorMachine(w, r)
+	if !ok {
+		return
+	}
+	streamID := strings.TrimSpace(r.PathValue("id"))
+	var body struct {
+		Step         string `json:"step"`
+		URL          string `json:"url"`
+		UserCode     string `json:"user_code"`
+		AwaitingCode *bool  `json:"awaiting_code"`
+		Message      string `json:"message"`
+	}
+	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	updated, err := rt.deps.Orchestration.ReportConnectorReconnectStep(r.Context(), actor, streamID, app.ReconnectStepInput{
+		Step:         body.Step,
+		URL:          body.URL,
+		UserCode:     body.UserCode,
+		AwaitingCode: body.AwaitingCode,
+		Message:      body.Message,
+	})
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"ok":   true,
+		"flow": reconnectStreamToJSON(updated),
+	})
+}
+
+func (rt *Router) handleStartReconnect(w http.ResponseWriter, r *http.Request) {
+	actor, _ := ActorFromContext(r.Context())
+	var body struct {
+		MachineID int64  `json:"machine_id"`
+		Machine   string `json:"machine"`
+		ID        string `json:"id"`
+		Tool      string `json:"tool"`
+	}
+	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	machineID := body.MachineID
+	if machineID <= 0 && strings.TrimSpace(body.Machine) != "" && rt.deps.DB != nil {
+		_ = rt.deps.DB.QueryRow(r.Context(), `
+			SELECT id FROM machines
+			WHERE LOWER(name) = LOWER($1)
+			  AND merged_into_machine_id IS NULL
+			  AND retired_at IS NULL
+			  AND ($2::boolean OR owner_user_id = $3)
+			LIMIT 1
+		`, strings.TrimSpace(body.Machine), actor.CanAdmin(), actor.UserID).Scan(&machineID)
+	}
+	created, err := rt.deps.Orchestration.StartReconnectStream(r.Context(), actor, machineID, body.ID, body.Tool)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	WriteJSON(w, http.StatusCreated, map[string]any{
+		"flow": reconnectStreamToJSON(created),
+	})
+}
+
+func (rt *Router) handleConnectorAcks(w http.ResponseWriter, r *http.Request) {
+	actor, ok := rt.requireConnectorMachine(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		Acks []struct {
+			SessionID int64  `json:"session_id"`
+			UpTo      string `json:"up_to"`
+		} `json:"acks"`
+	}
+	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	in := make([]app.ConnectorAckInput, 0, len(body.Acks))
+	for _, a := range body.Acks {
+		in = append(in, app.ConnectorAckInput{
+			SessionID: a.SessionID,
+			UpTo:      a.UpTo,
+		})
+	}
+	results, err := rt.deps.Orchestration.AckConnectorDelivery(r.Context(), actor, in)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	ack := make([]map[string]any, 0, len(results))
+	for _, res := range results {
+		entry := map[string]any{
+			"session_id": res.SessionID,
+			"taken":      res.Taken,
+		}
+		if res.Taken {
+			entry["cursor"] = res.Cursor
+		} else {
+			entry["code"] = res.Code
+			entry["cause"] = res.Cause
+		}
+		ack = append(ack, entry)
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{"acks": ack})
+}
+
+func (rt *Router) handleConnectorClaimDelivery(w http.ResponseWriter, r *http.Request) {
+	actor, ok := rt.requireConnectorMachine(w, r)
+	if !ok {
+		return
+	}
+	sessionID, err := parsePositiveID(r.PathValue("session_id"), "session_id")
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	var body struct {
+		Deliverer string `json:"deliverer"`
+	}
+	if r.Body != nil && r.ContentLength != 0 {
+		if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+			WriteError(w, r, rt.deps.Logger, err)
+			return
+		}
+	}
+	claimed, err := rt.deps.Orchestration.ClaimSessionDelivery(r.Context(), actor, sessionID, body.Deliverer)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"ok":         true,
+		"session_id": claimed.SessionID,
+		"deliverer":  claimed.Deliverer,
+		"claimed_at": claimed.ClaimedAt.UTC().Format(time.RFC3339Nano),
+	})
+}
+
+func (rt *Router) handleConnectorReleaseDelivery(w http.ResponseWriter, r *http.Request) {
+	actor, ok := rt.requireConnectorMachine(w, r)
+	if !ok {
+		return
+	}
+	sessionID, err := parsePositiveID(r.PathValue("session_id"), "session_id")
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	if err := rt.deps.Orchestration.ReleaseSessionDelivery(r.Context(), actor, sessionID); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (rt *Router) handleConnectorPending(w http.ResponseWriter, r *http.Request) {
+	actor, ok := rt.requireConnectorMachine(w, r)
+	if !ok {
+		return
+	}
+	sessionID, err := parsePositiveID(r.PathValue("session_id"), "session_id")
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	var body struct {
+		MessageIDs []int64 `json:"message_ids"`
+		Since      string  `json:"since"`
+	}
+	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	sincePtr, err := parseOptionalTimestamp(body.Since, "since")
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	var since time.Time
+	if sincePtr != nil {
+		since = *sincePtr
+	}
+	lineID, err := rt.deps.Orchestration.AnnounceTurnWait(r.Context(), actor, sessionID, body.MessageIDs, since)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{"line_id": lineID})
+}
+
+func (rt *Router) handleConnectorPendingDelivered(w http.ResponseWriter, r *http.Request) {
+	actor, ok := rt.requireConnectorMachine(w, r)
+	if !ok {
+		return
+	}
+	sessionID, err := parsePositiveID(r.PathValue("session_id"), "session_id")
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	lineID, err := parsePositiveID(r.PathValue("line_id"), "line_id")
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	placed, err := rt.deps.Orchestration.MarkTurnWaitDelivered(r.Context(), actor, sessionID, lineID)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "placed": placed})
+}
+
+func (rt *Router) handlePutServedWelcome(w http.ResponseWriter, r *http.Request) {
+	actor, ok := rt.requireConnectorMachine(w, r)
+	if !ok {
+		return
+	}
+	sessionID, err := parsePositiveID(r.PathValue("session_id"), "session_id")
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	var body struct {
+		Tool          string `json:"tool"`
+		Source        string `json:"source"`
+		Body          string `json:"body"`
+		Characters    int    `json:"characters"`
+		Bytes         int    `json:"bytes"`
+		MaxCharacters int    `json:"max_characters"`
+		MaxBytes      int    `json:"max_bytes"`
+		Short         bool   `json:"short"`
+	}
+	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	saved, err := rt.deps.Orchestration.SaveServedWelcome(r.Context(), actor, sessionID, app.ServedWelcomeInput{
+		Tool:          body.Tool,
+		Source:        body.Source,
+		Body:          body.Body,
+		Characters:    body.Characters,
+		Bytes:         body.Bytes,
+		MaxCharacters: body.MaxCharacters,
+		MaxBytes:      body.MaxBytes,
+		Short:         body.Short,
+	})
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"session_id":     saved.SessionID,
+		"tool":           saved.Tool,
+		"source":         saved.Source,
+		"characters":     saved.Characters,
+		"bytes":          saved.Bytes,
+		"max_characters": saved.MaxCharacters,
+		"max_bytes":      saved.MaxBytes,
+		"short":          saved.IsShort,
+		"served_at":      saved.ServedAt.UTC().Format(time.RFC3339Nano),
+	})
+}
+
+func (rt *Router) handleConnectorChoices(w http.ResponseWriter, r *http.Request) {
+	actor, ok := rt.requireConnectorMachine(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		Tools        map[string]string `json:"tools"`
+		Roots        map[string]string `json:"roots"`
+		ToolAccounts map[string]string `json:"tool_accounts"`
+		Repositories map[string]string `json:"repositories"`
+		TrustedRoots map[string]string `json:"trusted_roots"`
+	}
+	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	cfg, err := rt.deps.Orchestration.PutConnectorChoices(r.Context(), actor, app.ConnectorChoicesInput{
+		Tools:        body.Tools,
+		Roots:        body.Roots,
+		ToolAccounts: body.ToolAccounts,
+		Repositories: body.Repositories,
+		TrustedRoots: body.TrustedRoots,
+	})
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"ok":            true,
+		"version":       cfg.Version,
+		"tools":         cfg.Tools,
+		"roots":         cfg.Roots,
+		"tool_accounts": cfg.ToolAccounts,
+		"repositories":  cfg.Repositories,
+		"trusted_roots": cfg.TrustedRoots,
+	})
+}
+
+func (rt *Router) handleRepositoryEndCheck(w http.ResponseWriter, r *http.Request) {
+	actor, _ := ActorFromContext(r.Context())
+	sessionID, err := parsePositiveID(r.PathValue("session_id"), "session_id")
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	var body struct {
+		MergedOnMain  bool   `json:"merged_on_main"`
+		MainBranch    string `json:"main_branch"`
+		CommitsCount  int    `json:"commits_count"`
+		CommandAccess bool   `json:"command_access"`
+	}
+	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	res, err := rt.deps.Orchestration.RepositoryEndCheck(r.Context(), actor, sessionID, app.RepositoryEndCheckInput{
+		MergedOnMain:  body.MergedOnMain,
+		MainBranch:    body.MainBranch,
+		CommitsCount:  body.CommitsCount,
+		CommandAccess: body.CommandAccess,
+	})
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"ask":      res.Ask,
+		"question": nullableString(res.Question),
+	})
+}
+
+func (rt *Router) handleSetSessionEffort(w http.ResponseWriter, r *http.Request) {
+	actor, _ := ActorFromContext(r.Context())
+	sessionID, err := parsePositiveID(r.PathValue("session_id"), "session_id")
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	var body struct {
+		Reasoning string `json:"reasoning"`
+	}
+	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	act, err := rt.deps.Orchestration.SetSessionEffort(r.Context(), actor, sessionID, body.Reasoning)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"id":         act.ID,
+		"action_id":  act.ID,
+		"state":      act.State,
+		"session_id": sessionID,
+		"reasoning":  body.Reasoning,
+	})
+}
+
+func (rt *Router) handleDepositHandoffNote(w http.ResponseWriter, r *http.Request) {
+	actor, _ := ActorFromContext(r.Context())
+	sessionID, err := parsePositiveID(r.PathValue("session_id"), "session_id")
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	var body struct {
+		Note string `json:"note"`
+	}
+	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	h, act, err := rt.deps.Orchestration.DepositHandoffNote(r.Context(), actor, sessionID, body.Note)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"handoff": handoffToJSON(h),
+		"action":  actionToJSON(act),
+		"line":    "Handoff note deposited; successor launch queued.",
+	})
+}
+
+func (rt *Router) handleTerminateLaunchAction(w http.ResponseWriter, r *http.Request) {
+	actor, _ := ActorFromContext(r.Context())
+	actionID, err := parsePositiveID(r.PathValue("action_id"), "action_id")
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	var body struct {
+		Reason string `json:"reason"`
+	}
+	if r.Body != nil && r.ContentLength != 0 {
+		if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+			WriteError(w, r, rt.deps.Logger, err)
+			return
+		}
+	}
+	act, sid, err := rt.deps.Orchestration.TerminateLaunchAction(r.Context(), actor, actionID, body.Reason)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	resp := map[string]any{
+		"action":    actionToJSON(act),
+		"action_id": act.ID,
+		"launch":    actionID,
+	}
+	if sid != nil {
+		resp["session_id"] = *sid
+	}
+	WriteJSON(w, http.StatusAccepted, resp)
+}
+
+func reconnectStreamToJSON(rs domain.ReconnectStream) map[string]any {
+	return map[string]any{
+		"id":            rs.ID,
+		"machine_id":    rs.MachineID,
+		"tool":          rs.Tool,
+		"step":          rs.Step,
+		"url":           nullableString(rs.URL),
+		"user_code":     nullableString(rs.UserCode),
+		"awaiting_code": rs.AwaitingCode,
+		"code":          nullableString(rs.Code),
+		"message":       nullableString(rs.Message),
+		"created_at":    rs.CreatedAt.UTC().Format(time.RFC3339Nano),
+		"updated_at":    rs.UpdatedAt.UTC().Format(time.RFC3339Nano),
+		"finished_at":   nullableTime(rs.FinishedAt),
+	}
+}
+
+func firstNonEmpty(vals ...string) string {
+	for _, v := range vals {
+		if s := strings.TrimSpace(v); s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+func (rt *Router) verifyThreadLaunchAccess(ctx context.Context, actor domain.Actor, threadID int64) error {
+	if threadID <= 0 {
+		return nil
+	}
+	if rt.deps.Messaging != nil {
+		if _, err := rt.deps.Messaging.GetThread(ctx, actor, threadID); err != nil {
+			return err
+		}
+		return nil
+	}
+	if rt.deps.DB != nil && actor.UserID > 0 {
+		if _, err := rt.loadVisibleThread(ctx, actor.UserID, threadID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (rt *Router) handleLaunchThreadSession(w http.ResponseWriter, r *http.Request) {
+	actor, _ := ActorFromContext(r.Context())
+	threadID, err := parsePositiveID(r.PathValue("thread_id"), "thread_id")
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	if err := rt.verifyThreadLaunchAccess(r.Context(), actor, threadID); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	var body struct {
+		Machine     string `json:"machine"`
+		Tool        string `json:"tool"`
+		Model       string `json:"model"`
+		Level       string `json:"level"`
+		Role        string `json:"role"`
+		Brief       string `json:"brief"`
+		Instruction string `json:"instruction"`
+		Message     string `json:"message"`
+		Repo        string `json:"repo"`
+		Repository  string `json:"repository"`
+		Project     string `json:"project"`
+		CWD         string `json:"cwd"`
+		Folder      string `json:"folder"`
+		Reasoning   string `json:"reasoning"`
+		Effort      string `json:"effort"`
+		Isolation   string `json:"isolation"`
+		Confirm     bool   `json:"confirm"`
+	}
+	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	res, err := rt.deps.Orchestration.LaunchSession(r.Context(), actor, app.LaunchSessionInput{
+		ThreadID:  threadID,
+		Machine:   body.Machine,
+		Tool:      body.Tool,
+		Model:     body.Model,
+		Level:     body.Level,
+		Role:      body.Role,
+		Brief:     firstNonEmpty(body.Brief, body.Instruction, body.Message),
+		Repo:      firstNonEmpty(body.Repository, body.Project, body.Repo),
+		CWD:       firstNonEmpty(body.Folder, body.CWD),
+		Reasoning: firstNonEmpty(body.Reasoning, body.Effort),
+		Isolation: body.Isolation,
+		Confirm:   body.Confirm,
+	})
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	WriteJSON(w, http.StatusCreated, launchResultToJSON(res))
+}
+
+func (rt *Router) handleLaunchNewThreadSession(w http.ResponseWriter, r *http.Request) {
+	actor, _ := ActorFromContext(r.Context())
+	var body struct {
+		ThreadID    int64  `json:"thread_id"`
+		Machine     string `json:"machine"`
+		Tool        string `json:"tool"`
+		Model       string `json:"model"`
+		Level       string `json:"level"`
+		Role        string `json:"role"`
+		Brief       string `json:"brief"`
+		Instruction string `json:"instruction"`
+		Message     string `json:"message"`
+		Repo        string `json:"repo"`
+		Repository  string `json:"repository"`
+		Project     string `json:"project"`
+		CWD         string `json:"cwd"`
+		Folder      string `json:"folder"`
+		Reasoning   string `json:"reasoning"`
+		Effort      string `json:"effort"`
+		Isolation   string `json:"isolation"`
+		Confirm     bool   `json:"confirm"`
+		NewThread   *struct {
+			Subject      string   `json:"subject"`
+			Goal         string   `json:"goal"`
+			Participants []string `json:"participants"`
+			Access       string   `json:"access"`
+			TeamID       *int64   `json:"team_id"`
+		} `json:"new_thread"`
+	}
+	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	if body.ThreadID > 0 {
+		if err := rt.verifyThreadLaunchAccess(r.Context(), actor, body.ThreadID); err != nil {
+			WriteError(w, r, rt.deps.Logger, err)
+			return
+		}
+	}
+	var spec *app.NewThreadSpec
+	if body.NewThread != nil {
+		spec = &app.NewThreadSpec{
+			Subject:      body.NewThread.Subject,
+			Goal:         body.NewThread.Goal,
+			Participants: body.NewThread.Participants,
+			Access:       body.NewThread.Access,
+			TeamID:       body.NewThread.TeamID,
+		}
+	}
+	res, err := rt.deps.Orchestration.LaunchSession(r.Context(), actor, app.LaunchSessionInput{
+		ThreadID:  body.ThreadID,
+		NewThread: spec,
+		Machine:   body.Machine,
+		Tool:      body.Tool,
+		Model:     body.Model,
+		Level:     body.Level,
+		Role:      body.Role,
+		Brief:     firstNonEmpty(body.Brief, body.Instruction, body.Message),
+		Repo:      firstNonEmpty(body.Repository, body.Project, body.Repo),
+		CWD:       firstNonEmpty(body.Folder, body.CWD),
+		Reasoning: firstNonEmpty(body.Reasoning, body.Effort),
+		Isolation: body.Isolation,
+		Confirm:   body.Confirm,
+	})
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	WriteJSON(w, http.StatusCreated, launchResultToJSON(res))
+}
+
+func (rt *Router) handleConnectorActions(w http.ResponseWriter, r *http.Request) {
+	actor, _ := ActorFromContext(r.Context())
+	waitDur, err := parseWaitSeconds(r.URL.Query().Get("wait"), 25*time.Second)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	// Long-poll endpoint: exempt from the server's default HTTP write deadline.
+	_ = DisableWriteDeadline(w)
+
+	actions, err := rt.deps.Orchestration.WaitConnectorActions(r.Context(), actor, waitDur)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	items := make([]map[string]any, 0, len(actions))
+	for _, a := range actions {
+		items = append(items, actionToJSON(a))
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"actions":     items,
+		"items":       items,
+		"server_time": rt.deps.Clock.Now().UTC().Format(time.RFC3339Nano),
+	})
+}
+
+func (rt *Router) handleConnectorWait(w http.ResponseWriter, r *http.Request) {
+	actor, _ := ActorFromContext(r.Context())
+	var body struct {
+		Wait     *float64 `json:"wait"`
+		TimeoutS *float64 `json:"timeout_s"`
+		Limit    int      `json:"limit"`
+		Sessions []struct {
+			SessionID int64   `json:"session_id"`
+			After     string  `json:"after"`
+			Listening *bool   `json:"listening"`
+			State     string  `json:"state"`
+			Blocked   *string `json:"blocked"`
+		} `json:"sessions"`
+	}
+	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	waitSec := body.Wait
+	if waitSec == nil {
+		waitSec = body.TimeoutS
+	}
+	waitDur := 25 * time.Second
+	if waitSec != nil {
+		if *waitSec < 0 || *waitSec > 55 {
+			WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
+				apiv3.CodeInvalidField,
+				"Wait duration must be between 0 and 55 seconds.",
+				"Specify a wait duration between 0 and 55.",
+				apiv3.FieldProblem{Name: "wait", Problem: "must be between 0 and 55"},
+			))
+			return
+		}
+		waitDur = time.Duration(*waitSec * float64(time.Second))
+	}
+	_ = DisableWriteDeadline(w)
+
+	sessionsIn := make([]app.ConnectorWaitSessionInput, 0, len(body.Sessions))
+	for _, s := range body.Sessions {
+		listening := true
+		if s.Listening != nil {
+			listening = *s.Listening
+		}
+		sessionsIn = append(sessionsIn, app.ConnectorWaitSessionInput{
+			SessionID: s.SessionID,
+			After:     s.After,
+			Listening: listening,
+			State:     s.State,
+			Blocked:   s.Blocked,
+		})
+	}
+
+	res, err := rt.deps.Orchestration.WaitConnectorDelivery(r.Context(), actor, app.ConnectorDeliveryWaitInput{
+		Wait:     waitDur,
+		Limit:    body.Limit,
+		Sessions: sessionsIn,
+	})
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+
+	sessionPages := make([]map[string]any, 0, len(res.Sessions))
+	for _, p := range res.Sessions {
+		itemsJSON := make([]map[string]any, 0, len(p.Items))
+		for _, it := range p.Items {
+			itemsJSON = append(itemsJSON, deliveryItemToJSON(it))
+		}
+		sessionPages = append(sessionPages, map[string]any{
+			"session_id": p.SessionID,
+			"items":      itemsJSON,
+		})
+	}
+	rejectedJSON := make([]map[string]any, 0, len(res.Rejected))
+	for _, rej := range res.Rejected {
+		rejectedJSON = append(rejectedJSON, map[string]any{
+			"session_id": rej.SessionID,
+			"code":       rej.Code,
+			"cause":      rej.Cause,
+		})
+	}
+	actionsJSON := make([]map[string]any, 0, len(res.Actions))
+	for _, a := range res.Actions {
+		actionsJSON = append(actionsJSON, actionToJSON(a))
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"sessions":    sessionPages,
+		"rejected":    rejectedJSON,
+		"actions":     actionsJSON,
+		"woken":       res.Woken,
+		"server_time": res.ServerTime.UTC().Format(time.RFC3339Nano),
+	})
+}
+
+func deliveryItemToJSON(it domain.DeliveryItem) map[string]any {
+	if it.Kind == "breadcrumb" {
+		fromObj := map[string]any{}
+		if it.AuthorHandle != "" {
+			fromObj["handle"] = it.AuthorHandle
+		}
+		if it.AuthorName != "" {
+			fromObj["name"] = it.AuthorName
+		}
+		return map[string]any{
+			"kind":   "breadcrumb",
+			"cursor": it.Cursor,
+			"breadcrumb": map[string]any{
+				"id":         it.BreadcrumbID,
+				"kind":       it.BreadcrumbKind,
+				"line":       it.Content,
+				"created_at": it.CreatedAt.UTC().Format(time.RFC3339Nano),
+				"thread": map[string]any{
+					"id":      it.ThreadID,
+					"subject": it.ThreadSubject,
+				},
+				"from": fromObj,
+			},
+		}
+	}
+	var authorObj any
+	if it.MessageKind != domain.MessageKindSystem && (it.AuthorHandle != "" || it.AuthorName != "") {
+		a := map[string]any{
+			"handle":     it.AuthorHandle,
+			"name":       it.AuthorName,
+			"agent_type": it.AuthorType,
+		}
+		if it.AuthorRole != "" {
+			a["session_role"] = it.AuthorRole
+		}
+		authorObj = a
+	}
+	msgObj := map[string]any{
+		"id":         it.MessageID,
+		"kind":       it.MessageKind,
+		"content":    it.Content,
+		"created_at": it.CreatedAt.UTC().Format(time.RFC3339Nano),
+		"thread": map[string]any{
+			"id":      it.ThreadID,
+			"subject": it.ThreadSubject,
+		},
+		"author": authorObj,
+	}
+	if it.IsRequest {
+		msgObj["request"] = map[string]any{
+			"for_me": it.RequestForMe,
+		}
+	}
+	return map[string]any{
+		"kind":    "message",
+		"cursor":  it.Cursor,
+		"message": msgObj,
+	}
+}
+
+func (rt *Router) handleConnectorActionResult(w http.ResponseWriter, r *http.Request) {
+	actor, _ := ActorFromContext(r.Context())
+	actionID, err := parsePositiveID(r.PathValue("action_id"), "action_id")
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	var body struct {
+		State  string         `json:"state"`
+		Status string         `json:"status"`
+		Result map[string]any `json:"result"`
+		Data   map[string]any `json:"data"`
+		Error  string         `json:"error"`
+		Detail string         `json:"detail"`
+	}
+	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	state := strings.TrimSpace(body.State)
+	if state == "" {
+		state = strings.TrimSpace(body.Status)
+	}
+	if strings.EqualFold(state, "unsupported") {
+		state = domain.ActionStateRejected
+	}
+	resMap := body.Result
+	if resMap == nil && body.Data != nil {
+		resMap = body.Data
+	}
+	updated, err := rt.deps.Orchestration.ReportActionResult(r.Context(), actor, actionID, app.ActionResultInput{
+		State:  state,
+		Result: resMap,
+		Detail: strings.TrimSpace(body.Detail),
+		Error:  strings.TrimSpace(body.Error),
+	})
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"action": actionToJSON(updated),
+	})
+}
+
+func (rt *Router) resolveSessionPathID(ctx context.Context, actor domain.Actor, raw string) (int64, error) {
+	ref := strings.TrimSpace(raw)
+	if ref == "" {
+		return 0, domain.InvalidInput(
+			apiv3.CodeInvalidField,
+			"Invalid session_id: must be a positive integer, session code, or active role.",
+			"Provide a valid session identifier in the path.",
+			apiv3.FieldProblem{Name: "session_id", Problem: "required"},
+		)
+	}
+	if id, err := strconv.ParseInt(ref, 10, 64); err == nil {
+		if id <= 0 {
+			return 0, domain.InvalidInput(
+				apiv3.CodeInvalidField,
+				"Invalid session_id: must be a positive integer.",
+				"Provide a positive numeric ID, session code, or active role.",
+				apiv3.FieldProblem{Name: "session_id", Problem: "must be > 0"},
+			)
+		}
+		return id, nil
+	}
+	if rt.deps.DB != nil {
+		var resolvedID int64
+		err := rt.deps.DB.QueryRow(ctx, `
+			SELECT s.id
+			FROM sessions s
+			JOIN agents a ON a.id = s.agent_id
+			JOIN machines m ON m.id = a.machine_id
+			WHERE ($1::boolean OR m.owner_user_id = $2)
+			  AND (
+				LOWER(s.code) = LOWER($3)
+				OR (s.ended_at IS NULL AND LOWER(COALESCE(s.role, '')) = LOWER($3))
+			  )
+			ORDER BY (s.ended_at IS NULL) DESC, (LOWER(s.code) = LOWER($3)) DESC, s.started_at DESC, s.id DESC
+			LIMIT 1
+		`, actor.CanAdmin(), actor.UserID, ref).Scan(&resolvedID)
+		if err == nil && resolvedID > 0 {
+			return resolvedID, nil
+		}
+	}
+	return 0, domain.NotFound(
+		apiv3.CodeUnknownSession,
+		"Session was not found.",
+		"Verify the session ID, code, or active role.",
+	)
+}
+
+func (rt *Router) handleTerminateSession(w http.ResponseWriter, r *http.Request) {
+	actor, _ := ActorFromContext(r.Context())
+	sessionID, err := rt.resolveSessionPathID(r.Context(), actor, r.PathValue("session_id"))
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	var body struct {
+		Reason string `json:"reason"`
+	}
+	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	act, err := rt.deps.Orchestration.TerminateSession(r.Context(), actor, sessionID, body.Reason)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	WriteJSON(w, http.StatusAccepted, map[string]any{
+		"action":     actionToJSON(act),
+		"action_id":  act.ID,
+		"session_id": sessionID,
+	})
+}
+
+func (rt *Router) handleRequestHandoff(w http.ResponseWriter, r *http.Request) {
+	actor, _ := ActorFromContext(r.Context())
+	sessionID, err := rt.resolveSessionPathID(r.Context(), actor, r.PathValue("session_id"))
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	var body struct {
+		Reason       string `json:"reason"`
+		DelayMinutes int    `json:"delay_minutes"`
+		Tool         string `json:"tool"`
+		Model        string `json:"model"`
+		Reasoning    string `json:"reasoning"`
+		Confirm      bool   `json:"confirm"`
+		HandoffNote  string `json:"handoff_note"`
+		TriggerKind  string `json:"trigger_kind"`
+	}
+	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	h, err := rt.deps.Orchestration.RequestHandoff(r.Context(), actor, sessionID, app.RequestHandoffInput{
+		Reason:       body.Reason,
+		DelayMinutes: body.DelayMinutes,
+		Tool:         body.Tool,
+		Model:        body.Model,
+		Reasoning:    body.Reasoning,
+		Confirm:      body.Confirm,
+		HandoffNote:  body.HandoffNote,
+		TriggerKind:  body.TriggerKind,
+	})
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	WriteJSON(w, http.StatusCreated, map[string]any{
+		"handoff": handoffToJSON(h),
+		"id":      h.ID,
+	})
+}
+
+func (rt *Router) handleListUIHandoffs(w http.ResponseWriter, r *http.Request) {
+	actor, _ := ActorFromContext(r.Context())
+	q := r.URL.Query()
+	includeSeen := q.Get("all") == "true" || q.Get("all") == "1" || q.Get("include_seen") == "true"
+	limit, err := parseOptionalInt(q.Get("limit"), "limit")
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	list, err := rt.deps.Orchestration.ListUIHandoffs(r.Context(), actor, includeSeen, limit)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	items := make([]map[string]any, 0, len(list))
+	for _, h := range list {
+		items = append(items, handoffToJSON(h))
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"handoffs": items,
+		"items":    items,
+	})
+}
+
+func (rt *Router) handleMarkHandoffSeen(w http.ResponseWriter, r *http.Request) {
+	actor, _ := ActorFromContext(r.Context())
+	handoffID, err := parsePositiveID(r.PathValue("handoff_id"), "handoff_id")
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	h, err := rt.deps.Orchestration.MarkHandoffSeen(r.Context(), actor, handoffID)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"handoff": handoffToJSON(h),
+		"seen":    true,
+	})
+}
+
+func (rt *Router) handlePutConnectorInstallations(w http.ResponseWriter, r *http.Request) {
+	actor, _ := ActorFromContext(r.Context())
+	type rawInst struct {
+		Tool             string         `json:"tool"`
+		Version          string         `json:"version"`
+		Provider         string         `json:"provider"`
+		AccountKey       string         `json:"account_key"`
+		AccountLabel     string         `json:"account_label"`
+		AccountType      string         `json:"account_type"`
+		Capabilities     map[string]any `json:"capabilities"`
+		Present          map[string]any `json:"present"`
+		Missing          map[string]any `json:"missing"`
+		Models           []any          `json:"models"`
+		Repositories     []any          `json:"repositories"`
+		Permission       string         `json:"permission"`
+		Stale            []any          `json:"stale"`
+		Gaps             []any          `json:"gaps"`
+		TestedMinVersion string         `json:"tested_min_version"`
+		TestedMaxVersion string         `json:"tested_max_version"`
+		CompatStatus     string         `json:"compat_status"`
+	}
+	var body struct {
+		Contract      any            `json:"contract"`
+		Connector     map[string]any `json:"connector"`
+		Machine       map[string]any `json:"machine"`
+		Roots         []any          `json:"roots"`
+		Inventory     map[string]any `json:"inventory"`
+		System        map[string]any `json:"system"`
+		Installations []rawInst      `json:"installations"`
+		Tools         []rawInst      `json:"tools"`
+	}
+	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	raw := body.Installations
+	if len(raw) == 0 {
+		raw = body.Tools
+	}
+	items := make([]app.InstallationItemInput, 0, len(raw))
+	for _, it := range raw {
+		caps := it.Capabilities
+		if len(caps) == 0 && (len(it.Present) > 0 || len(it.Missing) > 0 || len(it.Models) > 0 || len(it.Repositories) > 0 || it.Permission != "") {
+			caps = map[string]any{}
+			if len(it.Present) > 0 {
+				caps["present"] = it.Present
+			}
+			if len(it.Missing) > 0 {
+				caps["missing"] = it.Missing
+			}
+			if len(it.Models) > 0 {
+				caps["models"] = it.Models
+			}
+			if len(it.Repositories) > 0 {
+				caps["repositories"] = it.Repositories
+			}
+			if it.Permission != "" {
+				caps["permission"] = it.Permission
+			}
+			if len(it.Stale) > 0 {
+				caps["stale"] = it.Stale
+			}
+			if len(it.Gaps) > 0 {
+				caps["gaps"] = it.Gaps
+			}
+		}
+		items = append(items, app.InstallationItemInput{
+			Tool:             it.Tool,
+			Version:          it.Version,
+			Provider:         it.Provider,
+			AccountKey:       it.AccountKey,
+			AccountLabel:     it.AccountLabel,
+			AccountType:      it.AccountType,
+			Capabilities:     caps,
+			TestedMinVersion: it.TestedMinVersion,
+			TestedMaxVersion: it.TestedMaxVersion,
+			CompatStatus:     it.CompatStatus,
+		})
+	}
+	saved, err := rt.deps.Orchestration.UpsertConnectorInstallations(r.Context(), actor, items)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+
+	// Persist machine-level declaration metadata (connector, capabilities, roots, inventory, system).
+	if rt.deps.DB != nil && actor.MachineID > 0 &&
+		(body.Contract != nil || len(body.Connector) > 0 || len(body.Machine) > 0 || len(body.Roots) > 0 || len(body.Inventory) > 0 || len(body.System) > 0) {
+		nowStr := rt.deps.Clock.Now().UTC().Format(time.RFC3339Nano)
+		machCaps := map[string]any{
+			"declared_at": nowStr,
+		}
+		if body.Contract != nil {
+			machCaps["contract"] = body.Contract
+		}
+		if len(body.Connector) > 0 {
+			machCaps["connector"] = body.Connector
+		}
+		if len(body.Machine) > 0 {
+			machCaps["machine"] = body.Machine
+			if p, ok := body.Machine["present"]; ok {
+				machCaps["present"] = p
+			}
+			if m, ok := body.Machine["missing"]; ok {
+				machCaps["missing"] = m
+			}
+		}
+		if len(body.Roots) > 0 {
+			machCaps["roots"] = body.Roots
+		}
+		if len(body.Inventory) > 0 {
+			machCaps["inventory"] = body.Inventory
+		}
+		capsBytes, _ := json.Marshal(machCaps)
+		var sysParam any
+		if len(body.System) > 0 {
+			if b, err := json.Marshal(body.System); err == nil {
+				sysParam = b
+			}
+		}
+		_, _ = rt.deps.DB.Exec(r.Context(), `
+			UPDATE machines
+			SET capabilities = $2::jsonb,
+			    system = COALESCE($3::jsonb, system)
+			WHERE id = $1
+		`, actor.MachineID, capsBytes, sysParam)
+	}
+	out := make([]map[string]any, 0, len(saved))
+	for _, inst := range saved {
+		out = append(out, installationToJSON(inst))
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"installations": out,
+		"items":         out,
+	})
+}
+
+func (rt *Router) handlePutConnectorQuotas(w http.ResponseWriter, r *http.Request) {
+	actor, _ := ActorFromContext(r.Context())
+	var body struct {
+		Quotas []struct {
+			Provider     string   `json:"provider"`
+			AccountKey   string   `json:"account_key"`
+			AccountLabel string   `json:"account_label"`
+			Scope        string   `json:"scope"`
+			WindowName   string   `json:"window_name"`
+			Window       string   `json:"window"`
+			Utilization  *float64 `json:"utilization"`
+			ResetsAt     string   `json:"resets_at"`
+			MeasuredAt   string   `json:"measured_at"`
+			Source       string   `json:"source"`
+			Reliability  string   `json:"reliability"`
+		} `json:"quotas"`
+	}
+	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	items := make([]app.QuotaItemInput, 0, len(body.Quotas))
+	for _, q := range body.Quotas {
+		win := strings.TrimSpace(q.WindowName)
+		if win == "" {
+			win = strings.TrimSpace(q.Window)
+		}
+		resetsAt, err := parseOptionalTimestamp(q.ResetsAt, "resets_at")
+		if err != nil {
+			WriteError(w, r, rt.deps.Logger, err)
+			return
+		}
+		measuredAt, err := parseOptionalTimestamp(q.MeasuredAt, "measured_at")
+		if err != nil {
+			WriteError(w, r, rt.deps.Logger, err)
+			return
+		}
+		items = append(items, app.QuotaItemInput{
+			Provider:     q.Provider,
+			AccountKey:   q.AccountKey,
+			AccountLabel: q.AccountLabel,
+			Scope:        q.Scope,
+			WindowName:   win,
+			Utilization:  q.Utilization,
+			ResetsAt:     resetsAt,
+			MeasuredAt:   measuredAt,
+			Source:       q.Source,
+			Reliability:  q.Reliability,
+		})
+	}
+	saved, err := rt.deps.Orchestration.UpsertConnectorQuotas(r.Context(), actor, items)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	out := make([]map[string]any, 0, len(saved))
+	for _, qw := range saved {
+		out = append(out, quotaWindowToJSON(qw))
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"quotas": out,
+		"items":  out,
+	})
+}
+
+func (rt *Router) handlePostConnectorOutOfCredit(w http.ResponseWriter, r *http.Request) {
+	actor, _ := ActorFromContext(r.Context())
+	var body struct {
+		Provider  string `json:"provider"`
+		Tool      string `json:"tool"`
+		Scope     string `json:"scope"`
+		Window    string `json:"window"`
+		SessionID *int64 `json:"session_id"`
+		ResetsAt  string `json:"resets_at"`
+		ResumesAt string `json:"resumes_at"`
+		Detail    string `json:"detail"`
+	}
+	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	rawReset := strings.TrimSpace(body.ResetsAt)
+	if rawReset == "" {
+		rawReset = strings.TrimSpace(body.ResumesAt)
+	}
+	resetsAt, err := parseOptionalTimestamp(rawReset, "resets_at")
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	res, err := rt.deps.Orchestration.ReportOutOfCredit(r.Context(), actor, app.OutOfCreditInput{
+		Provider:  body.Provider,
+		Tool:      body.Tool,
+		Scope:     body.Scope,
+		Window:    body.Window,
+		SessionID: body.SessionID,
+		ResetsAt:  resetsAt,
+		Detail:    body.Detail,
+	})
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"recorded":            res.Recorded,
+		"provider":            res.Provider,
+		"scope":               res.Scope,
+		"window":              res.Window,
+		"session_id":          res.SessionID,
+		"auto_switch_on_quota": res.AutoSwitchEnabled,
+		"failover_eligible":   res.FailoverEligible,
+	})
+}
+
+func (rt *Router) handleGetUIModelSelection(w http.ResponseWriter, r *http.Request) {
+	actor, _ := ActorFromContext(r.Context())
+	view, err := rt.deps.Orchestration.GetUIModelSelection(r.Context(), actor)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	accounts := make([]map[string]any, 0, len(view.Accounts))
+	for _, a := range view.Accounts {
+		accounts = append(accounts, toolAccountViewToJSON(a))
+	}
+	levels := make(map[string]any)
+	if len(accounts) > 0 {
+		for _, lv := range view.Levels {
+			entry := map[string]any{
+				"rank": lv.Rank,
+				"role": lv.Role,
+			}
+			if lv.Choice != nil {
+				entry["choice"] = map[string]any{
+					"model":    lv.Choice.Model.ID,
+					"tool":     lv.Choice.Model.Tool,
+					"provider": lv.Choice.Model.Account,
+					"rank":     lv.Choice.Model.Rank,
+					"pressure": lv.Choice.Pressure,
+				}
+			}
+			if lv.Fallback != nil {
+				entry["fallback"] = map[string]any{
+					"model":    lv.Fallback.Model.ID,
+					"tool":     lv.Fallback.Model.Tool,
+					"provider": lv.Fallback.Model.Account,
+					"rank":     lv.Fallback.Model.Rank,
+					"pressure": lv.Fallback.Pressure,
+				}
+			}
+			levels[lv.Role] = entry
+		}
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"tool_accounts": accounts,
+		"levels":        levels,
+	})
+}
+
+func (rt *Router) handleListUIToolAccounts(w http.ResponseWriter, r *http.Request) {
+	actor, _ := ActorFromContext(r.Context())
+	list, err := rt.deps.Orchestration.ListUIToolAccounts(r.Context(), actor)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	items := make([]map[string]any, 0, len(list))
+	for _, a := range list {
+		items = append(items, toolAccountViewToJSON(a))
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"tool_accounts": items,
+		"items":         items,
+	})
+}
+
+func parseWaitSeconds(raw string, def time.Duration) (time.Duration, error) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return def, nil
+	}
+	v, err := strconv.ParseFloat(s, 64)
+	if err != nil || v < 0 || v > 55 {
+		return 0, domain.InvalidInput(
+			apiv3.CodeInvalidField,
+			"Query parameter 'wait' must be a number between 0 and 55.",
+			"Provide a wait duration between 0 and 55 seconds.",
+			apiv3.FieldProblem{Name: "wait", Problem: "must be between 0 and 55"},
+		)
+	}
+	return time.Duration(v * float64(time.Second)), nil
+}
+
+func parseOptionalTimestamp(raw, field string) (*time.Time, error) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return nil, nil
+	}
+	t, err := time.Parse(time.RFC3339Nano, s)
+	if err != nil {
+		t, err = time.Parse(time.RFC3339, s)
+		if err != nil {
+			return nil, domain.InvalidInput(
+				apiv3.CodeInvalidField,
+				"Timestamp must be formatted in RFC3339.",
+				"Provide an ISO-8601 / RFC3339 timestamp.",
+				apiv3.FieldProblem{Name: field, Problem: "must be a valid RFC3339 timestamp"},
+			)
+		}
+	}
+	u := t.UTC()
+	return &u, nil
+}
+
+func launchResultToJSON(res app.LaunchSessionResult) map[string]any {
+	actObj := actionToJSON(res.Action)
+	if res.ThreadID > 0 {
+		actObj["thread_id"] = res.ThreadID
+	}
+	if res.BriefMessageID != nil {
+		actObj["brief_message_id"] = *res.BriefMessageID
+	}
+	out := map[string]any{
+		"id":        res.Action.ID,
+		"state":     res.Action.State,
+		"action":    actObj,
+		"action_id": res.Action.ID,
+		"tool":      res.ChosenTool,
+		"model":     res.ChosenModel,
+		"rank":      res.Rank,
+	}
+	if res.ThreadID > 0 {
+		out["thread_id"] = res.ThreadID
+	}
+	if res.BriefMessageID != nil {
+		out["brief_message_id"] = *res.BriefMessageID
+	}
+	return out
+}
+
+func actionToJSON(a domain.Action) map[string]any {
+	var params any
+	if len(a.Parameters) > 0 {
+		_ = json.Unmarshal(a.Parameters, &params)
+	}
+	var result any
+	if len(a.Result) > 0 {
+		_ = json.Unmarshal(a.Result, &result)
+	}
+	out := map[string]any{
+		"id":                     a.ID,
+		"type":                   a.Type,
+		"target_session_id":      a.TargetSessionID,
+		"target_installation_id": a.TargetInstallationID,
+		"target_tool_account_id": a.TargetToolAccountID,
+		"requester_kind":         a.RequesterKind,
+		"requester_handle":       a.RequesterHandle,
+		"origin_thread_id":       a.OriginThreadID,
+		"depth":                  a.Depth,
+		"state":                  a.State,
+		"parameters":             params,
+		"result":                 result,
+		"requested_at":           a.RequestedAt.UTC().Format(time.RFC3339Nano),
+		"finished_at":            nullableTime(a.FinishedAt),
+	}
+	if a.OriginThreadID != nil {
+		out["thread_id"] = *a.OriginThreadID
+	}
+	return out
+}
+
+func handoffToJSON(h domain.Handoff) map[string]any {
+	return map[string]any{
+		"id":                   h.ID,
+		"session_id":           h.SessionID,
+		"agent_id":             h.AgentID,
+		"state":                h.State,
+		"requester_kind":       h.RequesterKind,
+		"requester_handle":     h.RequesterHandle,
+		"reason":               nullableString(h.Reason),
+		"handoff_note":         nullableString(h.HandoffNote),
+		"action_id":            h.ActionID,
+		"successor_session_id": h.SuccessorSessionID,
+		"trigger_kind":         h.TriggerKind,
+		"requested_at":         h.RequestedAt.UTC().Format(time.RFC3339Nano),
+		"due_at":               nullableTime(h.DueAt),
+		"deposited_at":         nullableTime(h.DepositedAt),
+		"done_at":              nullableTime(h.DoneAt),
+		"abandoned_at":         nullableTime(h.AbandonedAt),
+		"seen_at":              nullableTime(h.SeenAt),
+	}
+}
+
+func installationToJSON(inst domain.Installation) map[string]any {
+	var caps any
+	if len(inst.Capabilities) > 0 {
+		_ = json.Unmarshal(inst.Capabilities, &caps)
+	}
+	return map[string]any{
+		"id":                 inst.ID,
+		"machine_id":         inst.MachineID,
+		"machine":            inst.MachineName,
+		"tool":               inst.Tool,
+		"version":            nullableString(inst.Version),
+		"tool_account_id":    inst.ToolAccountID,
+		"capabilities":       caps,
+		"measured_at":        nullableTime(inst.MeasuredAt),
+		"tested_min_version": nullableString(inst.TestedMinVersion),
+		"tested_max_version": nullableString(inst.TestedMaxVersion),
+		"compat_status":      inst.CompatStatus,
+	}
+}
+
+func quotaWindowToJSON(q domain.QuotaWindow) map[string]any {
+	return map[string]any{
+		"id":              q.ID,
+		"tool_account_id": q.ToolAccountID,
+		"scope":           q.Scope,
+		"window_name":     q.WindowName,
+		"utilization":     q.Utilization,
+		"resets_at":       nullableTime(q.ResetsAt),
+		"measured_at":     q.MeasuredAt.UTC().Format(time.RFC3339Nano),
+		"source":          q.Source,
+		"reliability":     q.Reliability,
+		"machine":         nullableString(q.Machine),
+	}
+}
+
+func toolAccountViewToJSON(v app.ToolAccountView) map[string]any {
+	quotas := make([]map[string]any, 0, len(v.Quotas))
+	for _, q := range v.Quotas {
+		quotas = append(quotas, quotaWindowToJSON(q))
+	}
+	insts := make([]map[string]any, 0, len(v.Installations))
+	for _, inst := range v.Installations {
+		insts = append(insts, installationToJSON(inst))
+	}
+	return map[string]any{
+		"id":            v.Account.ID,
+		"provider":      v.Account.Provider,
+		"label":         v.Account.Label,
+		"type":          v.Account.Type,
+		"key":           v.Account.Key,
+		"manual_only":   v.Account.ManualOnly,
+		"pressure":      v.Pressure,
+		"saturated":     v.Saturated,
+		"state":         v.State,
+		"quotas":        quotas,
+		"installations": insts,
+	}
+}

@@ -1,0 +1,25 @@
+/* Agora v2 — permissions.css: the permission a session is waiting for, "For
+   You" card (pourtoi.js) and thread banner (permission-fil.js). Taken out
+   of agora.css, rules in their previous order; loaded after agora.css
+   (index.html). */
+
+/* the command a blocked session is waiting to run. */
+.pt-permission-cmd { font-family: var(--mono); font-size: 12.5px; margin: 4px 0 8px; padding: 8px 10px;
+  background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px;
+  white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12em; overflow: auto; }
+/* Allow / Deny from the card; the full input unfolds. */
+.pt-permission-entry summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+.pt-permission-entry[open] .pt-permission-cmd { max-height: 24em; }
+.pt-permission .pt-compact-actions { flex-wrap: wrap; }
+.pt-permission-reason { flex: 1 1 200px; min-width: 0; }
+/* the notice in place of Allow (cut input) and "transmis" — in the text
+   colour, readable, never in pale grey. */
+.pt-permission-notice { margin: 6px 0 0; font-size: 14px; color: var(--text); }
+.pt-permission-notice[hidden] { display: none; }
+/* the unfolded input, one block per field, its name above. */
+.pt-permission-field-name { font-family: var(--mono); font-size: 12px; color: var(--muted); margin-top: 6px; }
+/* in the thread, above the input, as long as the session waits. */
+.thread-permissions[hidden] { display: none; }
+#thread-main .thread-permissions { padding: 0 6px; }
+.thread-permission { margin: 6px 0; }
+.thread-permission .pt-compact-line:first-child { margin-top: 0; }

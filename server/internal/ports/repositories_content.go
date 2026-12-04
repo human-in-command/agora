@@ -1,0 +1,113 @@
+package ports
+
+import (
+	"context"
+	"time"
+
+	"agora/server/internal/domain"
+)
+
+// ContentRepository manages durable documents, attachments, review decks,
+// blocks, remarks, proposals, guest gateways, and encrypted secrets.
+type ContentRepository interface {
+	// Thread and actor resolution helpers.
+	GetThreadSummary(ctx context.Context, threadID int64) (domain.ThreadSummary, error)
+	IsThreadParticipant(ctx context.Context, threadID, agentID int64) (bool, error)
+	IsUserThreadMember(ctx context.Context, threadID, userID int64) (bool, error)
+	GetAgentOwnerUserID(ctx context.Context, agentID int64) (int64, error)
+	EnsureHumanAgent(ctx context.Context, userID int64, login string, now time.Time) (int64, error)
+	EnsureGuestAgent(ctx context.Context, ownerUserID int64, uniqueName string, now time.Time) (int64, error)
+	AddThreadParticipant(ctx context.Context, threadID, agentID int64, sessionID *int64, role string, now time.Time) error
+	ListActiveParticipantSessionIDs(ctx context.Context, threadID int64) ([]int64, error)
+	AppendThreadMessage(
+		ctx context.Context,
+		thread domain.ThreadSummary,
+		kind string,
+		authorAgent *int64,
+		authorSession *int64,
+		causedByAgent *int64,
+		causedBySession *int64,
+		content string,
+		viewingDoc *int64,
+		event *string,
+		now time.Time,
+	) (int64, error)
+	AppendThreadSystemMessage(
+		ctx context.Context,
+		thread domain.ThreadSummary,
+		causedByAgent *int64,
+		causedBySession *int64,
+		content string,
+		event string,
+		eventData map[string]any,
+		now time.Time,
+	) (int64, error)
+	UpdateMessageEventData(ctx context.Context, messageID int64, eventData map[string]any) error
+
+	// Documents.
+	CreateDocument(ctx context.Context, doc domain.Document, pinned bool, actorLabel string, now time.Time) (domain.Document, error)
+	GetDocument(ctx context.Context, threadID, docID int64) (domain.Document, error)
+	ListDocuments(ctx context.Context, threadID int64, includeArchived bool, limit int) ([]domain.Document, error)
+	UpdateDocumentVersion(
+		ctx context.Context,
+		threadID, docID int64,
+		title, content string,
+		pinned *bool,
+		actorAgentID int64,
+		actorSessionID *int64,
+		actorLabel string,
+		now time.Time,
+	) (domain.Document, error)
+
+	// Attachments.
+	CreateAttachment(ctx context.Context, att domain.Attachment, now time.Time) (domain.Attachment, error)
+	GetAttachment(ctx context.Context, threadID, attID int64) (domain.Attachment, error)
+	ListAttachments(ctx context.Context, threadID int64, includeArchived bool, limit int) ([]domain.Attachment, error)
+
+	// Review decks, blocks, remarks, and proposals.
+	CreateDeck(ctx context.Context, deck domain.Deck, pinned bool, actorLabel string, now time.Time) (domain.Deck, error)
+	GetDeck(ctx context.Context, threadID, deckID int64, includeArchived bool) (domain.Deck, error)
+	GetDeckForRound(ctx context.Context, threadID, deckID int64, includeArchived bool, round int) (domain.Deck, []domain.DeckRoundSummary, error)
+	ListDecks(ctx context.Context, threadID int64, includeArchived bool, limit int) ([]domain.Deck, error)
+	AdvanceDeckToNextRound(ctx context.Context, deckID int64) (int, error)
+	MarkDeckReady(ctx context.Context, threadID, deckID int64, byAgent int64, bySession *int64, now time.Time) (domain.Deck, int, int, error)
+	WithdrawDeckReady(ctx context.Context, threadID, deckID int64) (domain.Deck, int, int, error)
+	CreateBlock(ctx context.Context, block domain.Block, now time.Time) (domain.Block, error)
+	GetBlock(ctx context.Context, threadID, blockID int64) (domain.Block, error)
+	GetRemarkDeckID(ctx context.Context, remarkID int64) (int64, error)
+	UpdateBlockStatus(
+		ctx context.Context,
+		threadID, blockID int64,
+		status *string,
+		expectedVersion int,
+		byAgent int64,
+		bySession *int64,
+		now time.Time,
+	) (domain.Block, error)
+	CreateBlockRemark(ctx context.Context, remark domain.BlockRemark, now time.Time) (domain.BlockRemark, error)
+	CreateBlockProposal(ctx context.Context, prop domain.BlockProposal, now time.Time) (domain.BlockProposal, error)
+	ListBlockProposals(ctx context.Context, threadID, blockID int64) ([]domain.BlockProposal, error)
+
+	// Guest gateways.
+	CreateGateway(ctx context.Context, gw domain.GatewayRecord, now time.Time) (domain.GatewayRecord, error)
+	ListGateways(ctx context.Context, threadID int64) ([]domain.GatewayRecord, error)
+	GetGatewayByCodeHash(ctx context.Context, codeHash string) (domain.GatewayRecord, error)
+	GetGatewayByID(ctx context.Context, gwID int64) (domain.GatewayRecord, error)
+	ActivateGateway(ctx context.Context, gwID int64, tokenHash string, now time.Time) (domain.GatewayRecord, error)
+	TouchGateway(ctx context.Context, gwID int64, now time.Time) error
+	RevokeGateway(ctx context.Context, threadID, gwID int64, revokedBy string, now time.Time) (domain.GatewayRecord, error)
+	ExtendGateway(ctx context.Context, threadID, gwID int64, newExpiresAt time.Time) (domain.GatewayRecord, error)
+	RearmGateway(ctx context.Context, threadID, gwID int64, newCodeHash string, newExpiresAt time.Time) (domain.GatewayRecord, error)
+	ListGatewayMessages(ctx context.Context, threadID int64, sinceMsgID *int64, afterID int64, limit int) ([]domain.GatewayMessage, error)
+
+	// Encrypted secrets.
+	CreateSecret(ctx context.Context, rec domain.SecretRecord, env domain.SecretEnvelope, recipientSessionIDs []int64) (domain.SecretRecord, error)
+	CreateHumanSecret(ctx context.Context, rec domain.SecretRecord, env domain.SecretEnvelope) (domain.SecretRecord, error)
+	GetSecretForRecipient(ctx context.Context, threadID, secretID, sessionID int64) (domain.SecretRecord, domain.SecretEnvelope, *time.Time, error)
+	ListHumanSecrets(ctx context.Context, threadID int64, now time.Time, limit int) ([]domain.HumanSecretMeta, error)
+	GetHumanSecretForUpdate(ctx context.Context, threadID, secretID int64) (domain.SecretRecord, domain.SecretEnvelope, error)
+	ConsumeHumanSecret(ctx context.Context, secretID, userID int64, now time.Time) error
+	DestroyHumanSecret(ctx context.Context, secretID, userID int64, now time.Time) error
+	MarkSecretReceived(ctx context.Context, secretID, sessionID int64, now time.Time) (bool, error)
+	EraseSecret(ctx context.Context, secretID int64, reason string, now time.Time) error
+}

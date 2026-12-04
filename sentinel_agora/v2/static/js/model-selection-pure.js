@@ -1,0 +1,196 @@
+/*
+ * Agora v2 — the user's interface, model-selection-pure.js:
+ * pure logic of model arbitration at spawn: the vocabulary of levels (small hand / agent /
+ * coordinator / expert / no one else), resolution base key ↔ catalogue identifier, quota reset deadlines
+ * and selection of the recommended tool + model.
+ *
+ * No DOM, no network request: tested directly under node --test; imports only the
+ * translation (`tp`, i18n-pure.js).
+ */
+
+import { tp } from './i18n-pure.js';
+
+export const MODEL_SELECTION_ROLES = [
+  { rang: 10, get libelle() { return tp('ms.role_10_label'); }, get aide() { return tp('ms.role_10_help'); } },
+  { rang: 20, get libelle() { return tp('ms.role_20_label'); }, get aide() { return tp('ms.role_20_help'); }, defaut: true },
+  { rang: 30, get libelle() { return tp('ms.role_30_label'); }, get aide() { return tp('ms.role_30_help'); } },
+  { rang: 40, get libelle() { return tp('ms.role_40_label'); }, get aide() { return tp('ms.role_40_help'); } },
+  { rang: 50, get libelle() { return tp('ms.role_50_label'); }, get aide() { return tp('ms.role_50_help'); } },
+];
+
+export const TOOL_OF_PROVIDER = {
+  anthropic: 'claude-code',
+  google: 'gemini',
+  zai: 'zcode',
+  cursor: 'cursor-agent',
+};
+
+const RE_EFFORT = /-(?:low|medium|high|xhigh|max|fast|thinking)$/i;
+
+/**
+ * Normalizes a model identifier into its lowercase base key, without account prefix or
+ * effort suffix (mirror of `cle_base_modele`).
+ */
+export function modelBaseKey(id) {
+  let s = String(id || '').trim();
+  if (s.includes('/')) s = s.slice(s.lastIndexOf('/') + 1);
+  s = s.toLowerCase();
+  while (true) {
+    const nextOne = s.replace(RE_EFFORT, '');
+    if (nextOne === s || !nextOne) break;
+    s = nextOne;
+  }
+  return s;
+}
+
+const DESCENDING_EFFORT_ORDER = ['xhigh', 'high', 'medium', 'low'];
+
+/**
+ * Matching base key ↔ catalogue id: looks for the exact id in `catalogue`, else an exact
+ * match after an account prefix (`account:zai-…/GLM-5.4`), else an effort variant:
+ *  - if `cle` carries an explicit effort (`gemini-4-neon-xhigh`) missing from the catalogue,
+ *    falls back by decreasing effort (`high` → `medium` → `low`);
+ *  - otherwise (`gemini-4-neon`), prefers `default`, then `-medium`, then the first.
+ */
+export function resolveModelInCatalog(key, catalogue) {
+  const m = String(key || '').trim();
+  if (!m || !Array.isArray(catalogue) || !catalogue.length) return '';
+  const entryList = catalogue.filter((e) => e && typeof e.id === 'string' && e.id);
+  const exact = entryList.find((e) => e.id === m);
+  if (exact) return exact.id;
+  const requestedTail = m.slice(m.lastIndexOf('/') + 1).toLowerCase();
+  const requestedExactTail = entryList.find(
+    (e) => e.id.slice(e.id.lastIndexOf('/') + 1).toLowerCase() === requestedTail,
+  );
+  if (requestedExactTail) return requestedExactTail.id;
+  const base = modelBaseKey(m);
+  const exactTail = entryList.find(
+    (e) => e.id.slice(e.id.lastIndexOf('/') + 1).toLowerCase() === base,
+  );
+  if (exactTail && requestedTail === base) return exactTail.id;
+  const variants = entryList.filter((e) => {
+    const q = e.id.slice(e.id.lastIndexOf('/') + 1).toLowerCase();
+    return q.startsWith(`${base}-`) && modelBaseKey(e.id) === base;
+  });
+  if (!variants.length) return exactTail ? exactTail.id : '';
+  if (requestedTail !== base && requestedTail.startsWith(`${base}-`)) {
+    const suf = requestedTail.slice(base.length + 1);
+    const idx = DESCENDING_EFFORT_ORDER.indexOf(suf);
+    if (idx >= 0) {
+      for (const eff of DESCENDING_EFFORT_ORDER.slice(idx)) {
+        const candidate = variants.find((e) => e.id.toLowerCase().endsWith(`-${eff}`));
+        if (candidate) return candidate.id;
+      }
+    }
+  }
+  const def = variants.find((e) => e.default);
+  if (def) return def.id;
+  const median = variants.find((e) => e.id.toLowerCase().endsWith('-medium'));
+  return (median || variants[0]).id;
+}
+
+/**
+ * Formats a future ISO deadline as a compact duration ("45 min", "3 h", "2 j 4 h", "6 j").
+ * Returns null if missing, unreadable or past.
+ */
+export function shortDueDate(iso, nowMs = Date.now()) {
+  if (!iso) return null;
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return null;
+  const s = Math.floor((ms - nowMs) / 1000);
+  if (s <= 0) return null;
+  if (s < 60) return '< 1 min';
+  const min = Math.floor(s / 60);
+  if (min < 60) return `${min}\u00a0min`;
+  const h = Math.floor(min / 60);
+  const rm = min % 60;
+  if (h < 24) return (h < 6 && rm >= 5) ? `${h}h${String(rm).padStart(2, '0')}` : `${h}\u00a0h`;
+  const j = Math.floor(h / 24);
+  const rh = h % 24;
+  return (j < 3 && rh > 0) ? `${j}\u00a0${tp('time.days_suffix')}\u00a0${rh}\u00a0h` : `${j}\u00a0${tp('time.days_suffix')}`;
+}
+
+/**
+ * The most telling reset of an account among its windows: first the most used window (≥ 50%)
+ * with a future deadline, else the nearest future deadline.
+ */
+export function nextDelivery(windows, nowMs = Date.now()) {
+  if (!Array.isArray(windows) || !windows.length) return null;
+  const futures = windows
+    .map((f) => ({
+      window: f.window,
+      utilization: Number(f.utilization || 0),
+      resets_at: f.resets_at,
+      ms: f.resets_at ? Date.parse(f.resets_at) : NaN,
+      dans: shortDueDate(f.resets_at, nowMs),
+    }))
+    .filter((f) => f.dans && Number.isFinite(f.ms));
+  if (!futures.length) return null;
+  const tall = futures.filter((f) => f.utilization >= 50);
+  if (tall.length) {
+    tall.sort((a, b) => b.utilization - a.utilization || a.ms - b.ms);
+    return tall[0];
+  }
+  futures.sort((a, b) => a.ms - b.ms);
+  return futures[0];
+}
+
+/** The displayed name of a level served by the model selection (by rank). */
+export function modelSelectionRoleName(level) {
+  const known = MODEL_SELECTION_ROLES.find((r) => r.rang === Number(level && level.rank));
+  return known ? known.libelle : (level && level.role) || '';
+}
+
+/**
+ * Builds the 5 role cards (small hand / agent / coordinator / expert / no one else) from the response of
+ * `GET /v3/ui/model-selection` and the spawn offers.
+ */
+export function modelSelectionRoleCards(view, offers = [], machineName = '') {
+  const levels = (view && view.levels) || {};
+  const offerList = Array.isArray(offers) ? offers : [];
+  return MODEL_SELECTION_ROLES.map((r) => {
+    const entry = levels[r.rang] || levels[String(r.rang)] || null;
+    if (!entry) {
+      return { ...r, entree: null, disponible: false, sature: false, cible: null, outil: '', modeleId: '' };
+    }
+    const saturated = !!entry.saturated;
+    const target = (saturated && entry.fallback) ? entry.fallback : entry;
+    const tool = target.tool || TOOL_OF_PROVIDER[target.tool_account] || '';
+    const offer = tool
+      ? (offerList.find((o) => o.tool === tool && (!machineName || o.machine === machineName))
+        || offerList.find((o) => o.tool === tool) || null)
+      : null;
+    const modelId = offer ? resolveModelInCatalog(target.model, offer.models || []) : '';
+    return {
+      ...r,
+      entree: entry,
+      sature: saturated,
+      cible: target,
+      outil: tool,
+      modeleId: modelId,
+      // The reserved level is never replaced: at the wall, it cannot be picked.
+      disponible: !!offer && !(r.rang === 50 && saturated),
+      explication: entry.explanation || '',
+    };
+  });
+}
+
+/**
+ * Sorted summary of the accounts (pressure + next reset) for the arbitration banner: active
+ * accounts by increasing pressure, backups last.
+ */
+export function modelSelectionAccountSummary(view, nowMs = Date.now()) {
+  const accounts = (view && Array.isArray(view.tool_accounts)) ? view.tool_accounts : [];
+  return accounts
+    .map((c) => ({
+      provider: c.provider,
+      libelle: c.label || c.provider,
+      pression: Number(c.pressure || 0),
+      sature: !!c.saturated,
+      secours: !!c.backup,
+      manuel_seulement: !!c.manual_only,
+      remise: nextDelivery(c.windows || [], nowMs),
+    }))
+    .sort((a, b) => (a.manuel_seulement ? 2 : a.secours ? 1 : 0) - (b.manuel_seulement ? 2 : b.secours ? 1 : 0)
+      || a.pression - b.pression);
+}

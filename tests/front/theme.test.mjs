@@ -1,0 +1,550 @@
+// Pure unit tests: the theme and palette tokens of agora.css, the choice of theme /
+// palette / 3D style (theme-pure.js), the WCAG contrast >= 4.5:1 of all text in all
+// palettes (sideral, emeraude, cyan, forge, clair), the session hues in light mode
+// (tints-pure.js), the Mermaid variables and the pruning of network-style.js. Reads
+// files; neither DOM, nor server, nor browser.
+//
+// COMMAND (from the repository root):
+//   node tests/front/theme.test.mjs
+
+import assert from 'node:assert/strict';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const STATIC = fileURLToPath(new URL('../../sentinel_agora/v2/static/', import.meta.url));
+let P; let T; let R;
+try {
+  P = await import(STATIC + 'js/theme-pure.js');
+  T = await import(STATIC + 'js/tints-pure.js');
+  R = await import(STATIC + 'js/network-style.js');
+} catch (e) { console.error(`ÉCHEC : ${e.message}`); process.exit(1); }
+
+let n = 0; let echecs = 0;
+function cas(nom, f) {
+  n += 1;
+  try { f(); } catch (e) { echecs += 1; console.error(`ÉCHEC : ${nom}\n  ${e.message}`); }
+}
+
+// -- reading the tokens --------------------------------------------------------
+
+// the stylesheets taken out of agora.css (static/css/) are held to the same rules —
+// read one after the other, in the order of their name.
+const FEUILLES = existsSync(STATIC + 'css')
+  ? readdirSync(STATIC + 'css').filter((f) => f.endsWith('.css')).sort() : [];
+const CSS = [STATIC + 'agora.css', ...FEUILLES.map((f) => STATIC + 'css/' + f)]
+  .map((f) => readFileSync(f, 'utf8')).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
+const ESTJETONS = /^\s*(?:--[\w-]+\s*:[^;]*;\s*|color-scheme\s*:[^;]*;\s*)*$/;
+
+/** The token blocks: rules whose body only has custom properties (and
+ *  `color-scheme`). */
+function blocs() {
+  const out = [];
+  const re = /([^{}]+)\{([^{}]*)\}/g;
+  let m;
+  while ((m = re.exec(CSS))) {
+    if (ESTJETONS.test(m[2]) && /--[\w-]+\s*:/.test(m[2])) out.push({ sel: m[1].trim(), corps: m[2], debut: m.index, fin: re.lastIndex });
+  }
+  return out;
+}
+
+function jetonsDe(motifSel) {
+  const j = {};
+  for (const b of blocs()) {
+    if (!b.sel.split(',').some((s) => motifSel.test(s.trim()))) continue;
+    for (const [, k, v] of b.corps.matchAll(/--([\w-]+)\s*:\s*([^;]+);/g)) j[k] = v.trim();
+  }
+  return j;
+}
+
+const SOMBRE = jetonsDe(/^:root$/);
+const CLAIR = { ...SOMBRE, ...jetonsDe(/^\[data-theme="clair"\]$/) };
+const EMERAUDE = { ...SOMBRE, ...jetonsDe(/^:root\[data-theme="sombre"\]\[data-palette="emeraude"\]$/) };
+const FORGE = { ...SOMBRE, ...jetonsDe(/^:root\[data-theme="sombre"\]\[data-palette="forge"\]$/) };
+const OBSIDIENNE = { ...SOMBRE, ...jetonsDe(/^:root\[data-theme="sombre"\]\[data-palette="obsidienne"\]$/) };
+const NOCTURNE = { ...SOMBRE, ...jetonsDe(/^:root\[data-theme="sombre"\]\[data-palette="nocturne"\]$/) };
+const EDITORIAL_SOMBRE = { ...SOMBRE, ...jetonsDe(/^:root\[data-theme="sombre"\]\[data-palette="editorial"\]$/) };
+const EDITORIAL_CLAIR = { ...CLAIR, ...jetonsDe(/^:root\[data-theme="clair"\]\[data-palette="editorial"\]$/) };
+
+const TOUTES_PALETTES = [
+  ['sideral', SOMBRE],
+  ['emeraude', EMERAUDE],
+  ['forge', FORGE],
+  ['obsidienne', OBSIDIENNE],
+  ['nocturne', NOCTURNE],
+  ['editorial', EDITORIAL_SOMBRE],
+  ['clair', CLAIR],
+  ['editorial-clair', EDITORIAL_CLAIR],
+];
+
+const hex6 = (v) => {
+  const h = v.replace('#', '');
+  return '#' + (h.length === 3 ? [...h].map((c) => c + c).join('') : h).toLowerCase();
+};
+
+// -- no hardcoded color outside the token blocks ---------------------
+
+cas('agora.css : aucune couleur en dur hors des blocs de jetons', () => {
+  let reste = CSS;
+  for (const b of blocs().reverse()) reste = reste.slice(0, b.debut) + reste.slice(b.fin);
+  const trouves = [...reste.matchAll(/#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(\s*[\d.]/g)].map((x) => x[0]);
+  assert.deepEqual(trouves, []);
+  const noms = [...reste.matchAll(/:\s*[^;{}]*\b(white|black|red|blue|green|gray|grey)\b/g)].map((x) => x[1]);
+  assert.deepEqual(noms, []);
+});
+
+cas('agora.css : chaque var(--x) utilisée est un jeton défini', () => {
+  const definis = new Set([...CSS.matchAll(/(--[\w-]+)\s*:/g)].map((x) => x[1]));
+  // set inline by the JS (session hues, viewer, Network)
+  for (const k of ['--sess', '--sess-light', '--video-veil']) definis.add(k);
+  const inconnus = [...new Set([...CSS.matchAll(/var\((--[\w-]+)/g)].map((x) => x[1]))].filter((k) => !definis.has(k));
+  // tokens set by other modules: tolerated if they have a fallback
+  const sansRepli = inconnus.filter((k) => !new RegExp(`var\\(${k}\\s*,`).test(CSS));
+  assert.deepEqual(sansRepli, []);
+});
+
+cas('agora.css : aucun clip-path sur les cartes de la palette Forge', () => {
+  const iDa = CSS.indexOf('.ov-grid .glabel');
+  assert.ok(iDa >= 0, 'section DA 2026 introuvable');
+  assert.ok(!/clip-path\s*:/.test(CSS.slice(iDa)), 'pas de clip-path dans les habillages de palettes');
+});
+
+cas('Mermaid : variables lues des jetons, valides sur toutes les palettes', () => {
+  for (const [nom, j] of TOUTES_PALETTES) {
+    const clair = nom === 'clair' || nom === 'editorial-clair';
+    const v = P.mermaidVariables(j, clair);
+    assert.equal(v.darkMode, !clair, nom);
+    const tv = v.themeVariables;
+    assert.equal(tv.background, j.bg, nom);
+    assert.equal(tv.primary, j['panel-2'], nom);
+    assert.equal(tv.primaryTextColor, j.text, nom);
+    assert.equal(tv.primaryBorderColor, j.faint, nom);
+    assert.equal(tv.secondary, j.panel, nom);
+    assert.equal(tv.noteBorderColor, j.warn, nom);
+    assert.equal(tv.labelBoxBorderColor, j.accent, nom);
+    assert.equal(tv.taskTextClickableColor, j.tool, nom);
+    assert.equal(tv.critBorderColor, j.bad, nom);
+    assert.equal(tv.sequenceNumberColor, j.bg, nom);
+    assert.equal(tv.sectionBkgColor, `rgba(${j['panel-2-rgb']},.55)`, nom);
+    for (const [k, x] of Object.entries(tv)) {
+      if (k === 'fontFamily' || k === 'fontSize') continue;
+      assert.ok(/^(#[0-9a-f]{6}|rgba\([\d, ]+,\s*\.\d+\))$/i.test(x), `${nom} ${k} = ${x} : pas une couleur lisible par mermaid`);
+    }
+  }
+});
+
+// -- choice of theme, palettes and 3D style --------------------------------
+
+cas('choix : trois valeurs, tout le reste vaut « système »', () => {
+  assert.deepEqual(P.CHOICES, ['sombre', 'clair', 'systeme']);
+  for (const c of P.CHOICES) assert.equal(P.normalizeChoice(c), c);
+  for (const x of [null, undefined, '', 'Clair', 'dark', 42, {}]) assert.equal(P.normalizeChoice(x), 'systeme');
+});
+
+cas('thème effectif : le choix manuel prime, « système » suit la préférence', () => {
+  assert.equal(P.effectiveTheme('sombre', true), 'sombre');
+  assert.equal(P.effectiveTheme('clair', false), 'clair');
+  assert.equal(P.effectiveTheme('systeme', true), 'clair');
+  assert.equal(P.effectiveTheme('systeme', false), 'sombre');
+  assert.equal(P.effectiveTheme('nimporte', true), 'clair');
+});
+
+cas('mémoire thème : lit et écrit, et ne jette jamais (stockage absent ou refusé)', () => {
+  const m = new Map();
+  const st = { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) };
+  assert.equal(P.readChoice(st), 'systeme');
+  assert.equal(P.writeChoice(st, 'clair'), true);
+  assert.equal(m.get(P.KEY), 'clair');
+  assert.equal(P.readChoice(st), 'clair');
+  assert.equal(P.writeChoice(st, 'systeme'), true);
+  assert.equal(m.has(P.KEY), false, '« système » efface la clé');
+  const refuse = { getItem() { throw new Error('SecurityError'); }, setItem() { throw new Error('QuotaExceeded'); }, removeItem() { throw new Error('x'); } };
+  assert.equal(P.readChoice(refuse), 'systeme');
+  assert.equal(P.writeChoice(refuse, 'clair'), false);
+  assert.equal(P.readChoice(null), 'systeme');
+  assert.equal(P.writeChoice(undefined, 'clair'), false);
+});
+
+cas('palettes : six valeurs, tout le reste vaut « editorial », mémoire sans erreur', () => {
+  assert.equal(P.PALETTE_KEY, 'agora.palette');
+  assert.equal(P.PALETTE_DEFAUT, 'editorial');
+  assert.deepEqual(P.PALETTES, ['editorial', 'sideral', 'emeraude', 'forge', 'obsidienne', 'nocturne']);
+  assert.equal(P.supportsLightPalette('editorial'), true);
+  assert.equal(P.supportsLightPalette('sideral'), false);
+  assert.equal(P.supportsLightPalette('nocturne'), false);
+  for (const p of P.PALETTES) assert.equal(P.normalizePalette(p), p);
+  for (const x of [null, undefined, '', 'Forge', 'cyan', 'pcb', 'h', 42, {}]) assert.equal(P.normalizePalette(x), 'editorial');
+  const m = new Map();
+  const st = { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) };
+  assert.equal(P.readPalette(st), 'editorial');
+  assert.equal(P.writePalette(st, 'nocturne'), true);
+  assert.equal(m.get(P.PALETTE_KEY), 'nocturne');
+  assert.equal(P.readPalette(st), 'nocturne');
+  assert.equal(P.writePalette(st, 'sideral'), true);
+  assert.equal(m.get(P.PALETTE_KEY), 'sideral');
+  assert.equal(P.readPalette(st), 'sideral');
+  assert.equal(P.writePalette(st, 'editorial'), true);
+  assert.equal(m.has(P.PALETTE_KEY), false, 'défaut « editorial » efface la clé');
+  const refuse = { getItem() { throw new Error('SecurityError'); }, setItem() { throw new Error('QuotaExceeded'); }, removeItem() { throw new Error('x'); } };
+  assert.equal(P.readPalette(refuse), 'editorial');
+  assert.equal(P.writePalette(refuse, 'obsidienne'), false);
+  assert.equal(P.readPalette(null), 'editorial');
+  assert.equal(P.writePalette(undefined, 'emeraude'), false);
+});
+
+cas('styles 3D : trois valeurs (g, i, j), tout le reste vaut « g », mémoire sans erreur', () => {
+  assert.equal(P.STYLE_3D_KEY, 'agora.style3d');
+  assert.deepEqual(P.STYLES_3D, ['g', 'i', 'j']);
+  for (const s of P.STYLES_3D) assert.equal(P.normalizeStyle3d(s), s);
+  for (const x of [null, undefined, '', 'a', 'd', 'e', 'f', 'h', 'G', 42, {}]) assert.equal(P.normalizeStyle3d(x), 'g');
+  const m = new Map();
+  const st = { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) };
+  assert.equal(P.readStyle3d(st), 'g');
+  assert.equal(P.writeStyle3d(st, 'i'), true);
+  assert.equal(m.get(P.STYLE_3D_KEY), 'i');
+  assert.equal(P.readStyle3d(st), 'i');
+  assert.equal(P.writeStyle3d(st, 'g'), true);
+  assert.equal(m.has(P.STYLE_3D_KEY), false, 'défaut « g » efface la clé');
+  const refuse = { getItem() { throw new Error('SecurityError'); }, setItem() { throw new Error('QuotaExceeded'); }, removeItem() { throw new Error('x'); } };
+  assert.equal(P.readStyle3d(refuse), 'g');
+  assert.equal(P.writeStyle3d(refuse, 'j'), false);
+  assert.equal(P.readStyle3d(null), 'g');
+  assert.equal(P.writeStyle3d(undefined, 'i'), false);
+});
+
+cas('network-style.js : DA dynamique (g, i, j seulement) et pistes écartées élaguées', () => {
+  assert.equal(R.currentTrack(), 'g');
+  assert.equal(R.DA.piste, 'g');
+  assert.equal(R.DA.unite, 'fendu');
+  assert.equal(R.DA.gardeFut, true);
+  assert.equal(R.vault(), 0.22);
+  // Simulation of document.documentElement.dataset.style3d to check the Proxy on the fly
+  const prevDoc = globalThis.document;
+  try {
+    globalThis.document = { documentElement: { dataset: { style3d: 'i' } } };
+    assert.equal(R.currentTrack(), 'i');
+    assert.equal(R.DA.piste, 'i');
+    assert.equal(R.DA.unite, 'feuillets');
+    assert.equal(R.DA.ile, 'barriere');
+    assert.equal(R.vault(), 0.26);
+    globalThis.document.documentElement.dataset.style3d = 'j';
+    assert.equal(R.currentTrack(), 'j');
+    assert.equal(R.DA.unite, 'prisme');
+    assert.equal(R.DA.gardeFut, true);
+    assert.equal(R.vault(), 0);
+    assert.equal(R.DA.sol, 'radar');
+    globalThis.document.documentElement.dataset.sol = 'points';
+    assert.equal(R.DA.sol, 'points');
+    globalThis.document.documentElement.dataset.style3d = 'h';
+    assert.equal(R.currentTrack(), 'g', 'h écarté retombe sur g');
+  } finally {
+    if (prevDoc === undefined) delete globalThis.document; else globalThis.document = prevDoc;
+  }
+  const srcDa = readFileSync(STATIC + 'js/network-style.js', 'utf8');
+  for (const mort of ['tracePiste', 'dessinerPuce', 'dessinerBus', "'capsule'", "'monolithe'", "'strates'", "'orbe'", "'puce'"]) {
+    assert.ok(!srcDa.includes(mort), `code mort restant dans network-style.js : ${mort}`);
+  }
+});
+
+cas('le script d’avant rendu lit les mêmes clés et pose les mêmes attributs', () => {
+  const src = readFileSync(STATIC + 'js/theme-boot.js', 'utf8');
+  assert.ok(src.includes(`'${P.KEY}'`), 'clé de stockage thème');
+  assert.ok(src.includes(`'${P.PALETTE_KEY}'`), 'clé de stockage palette');
+  assert.ok(src.includes(`'${P.STYLE_3D_KEY}'`), 'clé de stockage style 3D');
+  assert.ok(src.includes('dataset.theme'), 'attribut data-theme');
+  assert.ok(src.includes('dataset.palette'), 'attribut data-palette');
+  assert.ok(src.includes('dataset.style3d'), 'attribut data-style3d');
+  assert.ok(src.includes('prefers-color-scheme: light'), 'préférence système');
+  assert.ok(!/\bexport\b|\bimport\b/.test(src), 'script classique (exécuté avant le premier rendu)');
+  const html = readFileSync(STATIC + 'index.html', 'utf8');
+  const iCss = html.indexOf('/static/agora.css'); const iAvant = html.indexOf('/static/js/theme-boot.js');
+  const iBody = html.indexOf('<body');
+  assert.ok(iAvant > iCss && iAvant < iBody, 'dans <head>, après la feuille');
+  assert.ok(!/theme-avant\.js"[^>]*\b(defer|async|type="module")/.test(html), 'ni defer, ni async, ni module');
+});
+
+// -- contrast of all text in all palettes --------------------
+
+const FONDS = ['bg', 'panel', 'panel-2'];
+// 3D Network: the scene follows the theme with its own tokens (`--scene-*`); its rules
+// (legend, labels, tools, tooltips) have their check in reseau-palette.test.mjs.
+const SCENE_SEL = /\.g(legend|label|tip|tool)\b|float-tooltip|graph-|scene-/;
+/** The tokens carried by `color:` outside the scene: text. */
+const TEXTES = [...new Set([...CSS.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+  .filter((r) => !SCENE_SEL.test(r[1]))
+  .flatMap((r) => [...r[2].matchAll(/(?<![\w-])color\s*:\s*var\(--([\w-]+)/g)].map((x) => x[1])))]
+  .filter((k) => !['sess', 'sess-light', 'on-accent'].includes(k));
+const SCENE = new Set();
+
+function rapport(nom, j) {
+  const lignes = [];
+  for (const t of TEXTES) {
+    if (!j[t] || !j[t].startsWith('#')) continue;
+    if (SCENE.has(t)) continue;
+    for (const f of FONDS) lignes.push([t, f, T.contrast(hex6(j[t]), hex6(j[f]))]);
+  }
+  for (const f of ['accent', 'warn']) lignes.push(['on-accent', f, T.contrast(hex6(j['on-accent']), hex6(j[f]))]);
+  return lignes;
+}
+
+cas('les jetons de texte relevés couvrent l’essentiel', () => {
+  for (const k of ['text', 'muted', 'faint', 'accent', 'tool', 'live', 'warn', 'bad']) assert.ok(TEXTES.includes(k), k);
+});
+
+for (const [nom, j] of TOUTES_PALETTES) {
+  cas(`contraste ≥ 4,5:1 sur tout texte, palette ${nom}`, () => {
+    const bas = rapport(nom, j).filter(([, , r]) => r < 4.5).map(([t, f, r]) => `--${t} sur --${f} : ${r.toFixed(2)}`);
+    assert.deepEqual(bas, []);
+  });
+}
+
+cas('les palettes sombres surchargent chacune leurs jetons de fond, texte et accent', () => {
+  const requis = ['bg', 'panel', 'panel-2', 'line', 'text', 'muted', 'faint', 'accent', 'accent-rgb', 'accent-2', 'accent-2-rgb', 'on-accent', 'scene-fond'];
+  for (const pal of ['emeraude', 'forge', 'obsidienne', 'nocturne', 'editorial']) {
+    const bloc = jetonsDe(new RegExp(`^:root\\[data-theme="sombre"\\]\\[data-palette="${pal}"\\]$`));
+    const manquants = requis.filter((k) => !(k in bloc));
+    assert.deepEqual(manquants, [], `palette ${pal}`);
+  }
+});
+
+cas('les deux thèmes (sombre / clair) définissent les mêmes jetons de texte et de fond', () => {
+  const clairSeul = jetonsDe(/^\[data-theme="clair"\]$/);
+  const manquants = [...TEXTES, ...FONDS, 'line', 'on-accent', 'accent-rgb', 'bad-rgb', 'warn-rgb', 'live-rgb', 'shadow-rgb']
+    .filter((k) => !SCENE.has(k) && !(k in clairSeul));
+  assert.deepEqual(manquants, []);
+});
+
+// -- session hues and Mermaid in light mode --------------------------------
+
+cas('tints-pure : les fonds de chaque thème sont ceux d’agora.css', () => {
+  assert.deepEqual(T.DARK_BACKGROUNDS, FONDS.map((f) => hex6(SOMBRE[f])));
+  assert.deepEqual(T.LIGHT_BACKGROUNDS, FONDS.map((f) => hex6(CLAIR[f])));
+  assert.deepEqual(T.BACKGROUNDS, T.DARK_BACKGROUNDS);
+});
+
+cas('teintes en clair : ≥ 4,5:1 sur les fonds clairs, toutes cases, douze nuances', () => {
+  for (let slot = 0; slot < T.SLOT_COLORS.length; slot += 1) {
+    const t = T.createTints((i) => `repli${i}`, T.LIGHT_BACKGROUNDS);
+    t.poser({ slots: { r: slot }, takeovers: {} });
+    const vus = [];
+    for (let k = 0; k < 12; k += 1) {
+      const c = t.couleur(`s${k}`, 'r');
+      vus.push(c);
+      for (const f of T.LIGHT_BACKGROUNDS) assert.ok(T.contrast(c, f) >= 4.5 - 1e-9, `case ${slot} nuance ${k} ${c} sur ${f}`);
+      assert.ok(T.contrast(c, hex6(CLAIR.text)) >= 1.5, `${c} se confond avec le texte`);
+    }
+    assert.equal(new Set(vus).size, 12, `case ${slot} : nuances distinctes`);
+    assert.ok(Math.abs(T.tintOk(vus[0]) - T.tintOk(T.SLOT_COLORS[slot])) < 8, `case ${slot} : même famille`);
+  }
+});
+
+// All slots: in light mode, the lightness range that holds 4.5:1 is narrow; the 3rd
+// and 4th shades of a slot squeeze there around 0.038 (the former palette already fell
+// to 0.039 on green). Perception threshold: ~0.02.
+cas('teintes en clair : les quatre premières sessions d’un dépôt restent séparables', () => {
+  for (let slot = 0; slot < T.SLOT_COLORS.length; slot += 1) {
+    const t = T.createTints((i) => `r${i}`, T.LIGHT_BACKGROUNDS);
+    t.poser({ slots: { lien: slot }, takeovers: {} });
+    const cols = ['a', 'b', 'c', 'd'].map((c) => t.couleur(c, 'lien'));
+    for (let i = 0; i < cols.length; i += 1) for (let k = i + 1; k < cols.length; k += 1) assert.ok(T.gap(cols[i], cols[k]) >= 0.035, `case ${slot} : ${cols[i]} / ${cols[k]}`);
+  }
+});
+
+cas('teintes : le thème sombre ne change pas (même résultat avec ou sans fonds explicites)', () => {
+  const a = T.createTints((i) => `r${i}`); const b = T.createTints((i) => `r${i}`, T.DARK_BACKGROUNDS);
+  a.poser({ slots: { x: 5, y: 0 } }); b.poser({ slots: { x: 5, y: 0 } });
+  for (const c of ['1', '2', '3']) { assert.equal(a.couleur(c, 'x'), b.couleur(c, 'x')); assert.equal(a.couleur('y' + c, 'y'), b.couleur('y' + c, 'y')); }
+});
+
+cas('repli des sessions sans dépôt : ajusté au thème, ≥ 4,5:1 dans les deux', () => {
+  for (const fonds of [T.DARK_BACKGROUNDS, T.LIGHT_BACKGROUNDS]) {
+    for (let i = 0; i < 20; i += 1) {
+      const c = T.sessionFold(i, fonds);
+      assert.match(c, /^#[0-9a-f]{6}$/);
+      for (const f of fonds) assert.ok(T.contrast(c, f) >= 4.5 - 1e-9, `repli ${i} ${c} sur ${f}`);
+    }
+  }
+  assert.equal(T.sessionFold(0, T.DARK_BACKGROUNDS), '#7dd0f5', 'le sombre garde la palette d’avant');
+});
+
+cas('Mermaid en clair : texte des nœuds et des notes ≥ 4,5:1, mode clair', () => {
+  const v = P.mermaidVariables(CLAIR, true);
+  assert.equal(v.darkMode, false);
+  const tv = v.themeVariables;
+  for (const [txt, fond] of [['primaryTextColor', 'primary'], ['secondaryTextColor', 'secondary'], ['noteTextColor', 'noteBkgColor'],
+    ['actorTextColor', 'actorBkg'], ['taskTextColor', 'taskBkgColor'], ['textColor', 'background'], ['labelTextColor', 'labelBoxBkg']]) {
+    assert.ok(T.contrast(hex6(tv[txt]), hex6(tv[fond])) >= 4.5, `${txt} sur ${fond}`);
+  }
+  assert.equal(tv.background, CLAIR.bg);
+});
+
+// -- Halo skin on all palettes -------------------------------
+
+/** A color `#rrggbb` or `rgba(r,g,b,a)` as [r, g, b, a]. */
+function rgba(v) {
+  const s = v.trim();
+  if (s.startsWith('#')) { const h = hex6(s).slice(1); return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)).concat(1); }
+  const m = s.match(/^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:,\s*([\d.]+)\s*)?\)$/);
+  assert.ok(m, `couleur illisible : ${v}`);
+  return [+m[1], +m[2], +m[3], m[4] == null ? 1 : +m[4]];
+}
+const versHex = (c) => '#' + c.slice(0, 3).map((x) => Math.round(x).toString(16).padStart(2, '0')).join('');
+/** Opaque background, then veils on top (alpha): the composed color. */
+function compose(fond, ...voiles) {
+  let c = rgba(fond).slice(0, 3);
+  for (const v of voiles) { const [r, g, b, a] = rgba(v); c = [c[0] * (1 - a) + r * a, c[1] * (1 - a) + g * a, c[2] * (1 - a) + b * a]; }
+  return versHex(c);
+}
+/** The composed backgrounds of the skin, on which text sits. */
+function fondsHalo(j) {
+  return {
+    // the aurora behind the page, its three halos stacked at their strongest (upper bound)
+    aurore: compose(j.bg, j['aurore-1'], j['aurore-2'], j['aurore-3']),
+    // the user's bubble: panel tinted with both ends of the gradient
+    bulle: compose(j.panel, j['bubble-1'], j['bubble-2']),
+    // the header and the tab bar: panel under a reflection
+    barre: compose(j.panel, j['glass-reflection']),
+  };
+}
+const FONDS_HALO = ['aurore', 'bulle', 'barre'];
+const CSS_BRUT = readFileSync(STATIC + 'agora.css', 'utf8');
+const iHalo = CSS_BRUT.indexOf('===== Halo dressing =====');
+const HALO = iHalo < 0 ? '' : CSS_BRUT.slice(iHalo);
+
+/** The rules (selector, body) of a piece of stylesheet, @media included. */
+const regles = (txt) => [...txt.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+  .map((r) => ({ sel: r[1].trim(), corps: r[2] }));
+/** The layers of a `background:` (commas outside parentheses). */
+function couches(v) {
+  const out = []; let prof = 0; let cur = '';
+  for (const ch of v) {
+    if (ch === '(') prof += 1; else if (ch === ')') prof -= 1;
+    if (ch === ',' && prof === 0) { out.push(cur.trim()); cur = ''; } else cur += ch;
+  }
+  out.push(cur.trim());
+  return out;
+}
+
+cas('Geist : fichiers dans static/fonts, déclarés en @font-face, servis par la liste fermée', () => {
+  const py = readFileSync(STATIC + '../routes/ui/static_files.py', 'utf8');
+  for (const [famille, fichier] of [['Geist', 'Geist-VF.woff2'], ['Geist Mono', 'GeistMono-VF.woff2']]) {
+    assert.ok(readFileSync(STATIC + 'fonts/' + fichier).length > 10000, fichier);
+    const re = new RegExp(`@font-face\\s*\\{[^}]*font-family:\\s*'${famille}'[^}]*url\\('/static/fonts/${fichier}'\\)\\s*format\\('woff2'\\)`);
+    assert.ok(re.test(CSS), `@font-face ${famille}`);
+    assert.ok(py.includes(`"${fichier}"`), `${fichier} dans FONTS (statique.py)`);
+  }
+  const licence = readFileSync(STATIC + 'fonts/OFL-Geist.txt', 'utf8');
+  assert.ok(licence.includes('Geist') && licence.includes('SIL OPEN FONT LICENSE Version 1.1'), 'licence OFL de Geist');
+  for (const [style, fichier] of [['normal', 'Fraunces.ttf'], ['italic', 'Fraunces-Italic.ttf']]) {
+    assert.ok(readFileSync(STATIC + 'fonts/' + fichier).length > 10000, fichier);
+    const re = new RegExp(`@font-face\\s*\\{[^}]*font-family:\\s*'Fraunces'[^}]*font-style:\\s*${style}[^}]*url\\('/static/fonts/${fichier}'\\)\\s*format\\('truetype'\\)`);
+    assert.ok(re.test(CSS), `@font-face Fraunces ${style}`);
+    assert.ok(py.includes(`"${fichier}"`), `${fichier} dans FONTS (static_files.py)`);
+  }
+  const licenceF = readFileSync(STATIC + 'fonts/OFL-Fraunces.txt', 'utf8');
+  assert.ok(licenceF.includes('Fraunces') && licenceF.includes('SIL OPEN FONT LICENSE Version 1.1'), 'licence OFL de Fraunces');
+  assert.ok(!/@import|url\(\s*['"]?(https?:)?\/\//i.test(CSS), 'aucune ressource distante');
+});
+
+cas('Geist en tête des familles, IBM Plex en repli', () => {
+  assert.match(SOMBRE.sans, /^'Geist',\s*'IBM Plex Sans'/);
+  assert.match(SOMBRE.mono, /^'Geist Mono',\s*'IBM Plex Mono'/);
+});
+
+for (const [nom, j] of TOUTES_PALETTES) {
+  cas(`habillage ${nom} : tout texte ≥ 4,5:1 sur l’aurore, la bulle de l’utilisateur et les barres`, () => {
+    const f = fondsHalo(j);
+    const bas = [];
+    for (const t of TEXTES) {
+      if (!j[t] || !j[t].startsWith('#')) continue;
+      for (const k of FONDS_HALO) { const r = T.contrast(hex6(j[t]), f[k]); if (r < 4.5) bas.push(`--${t} sur ${k} : ${r.toFixed(2)}`); }
+    }
+    assert.deepEqual(bas, []);
+  });
+  cas(`habillage ${nom} : texte des boutons ≥ 4,5:1 sur chaque arrêt du dégradé`, () => {
+    for (const k of ['grad-1', 'grad-2', 'grad-3', 'accent-2']) {
+      const r = T.contrast(hex6(j['on-accent']), hex6(j[k]));
+      assert.ok(r >= 4.5, `--on-accent sur --${k} : ${r.toFixed(2)}`);
+    }
+  });
+  cas(`habillage ${nom} : le titre en dégradé ≥ 4,5:1 sur la page et l’aurore`, () => {
+    const f = fondsHalo(j);
+    for (const k of ['title-2', 'title-3']) {
+      for (const fond of [hex6(j.bg), f.aurore]) {
+        const r = T.contrast(hex6(j[k]), fond);
+        assert.ok(r >= 4.5, `--${k} sur ${fond} : ${r.toFixed(2)}`);
+      }
+    }
+  });
+}
+
+cas('noms de dépôts (scène 3D) : ≥ 4,5:1 sur les trois fonds de chaque palette sombre', () => {
+  for (const [nom, j] of [['sideral', SOMBRE], ['emeraude', EMERAUDE], ['forge', FORGE], ['obsidienne', OBSIDIENNE], ['nocturne', NOCTURNE], ['editorial', EDITORIAL_SOMBRE]]) {
+    const fonds = FONDS.map((f) => hex6(j[f]));
+    for (let i = 0; i < T.SLOT_COLORS.length; i += 1) {
+      for (const f of fonds) {
+        const r = T.contrast(hex6(j[`scene-depot-${i}`]), f);
+        assert.ok(r >= 4.5, `${nom} --scene-depot-${i} sur ${f} : ${r.toFixed(2)}`);
+      }
+    }
+  }
+});
+
+cas('texte sur fond opaque : aucun backdrop-filter, les surfaces à texte finissent sur un jeton opaque', () => {
+  assert.ok(HALO.length > 0, 'section du lot 3 introuvable');
+  assert.ok(!/backdrop-filter/.test(CSS), 'le verre est un décor : pas de surface transparente sous du texte');
+  const OPAQUES = /^var\(--(bg|panel|panel-2)\)$/;
+  const SURFACES = ['.top', '.top .nav', '.msg-body', '.msg.mine .msg-body', '.cmp-text', '.card', '.pt-fil', '.menu-pop', '.thread-col .composer'];
+  for (const { sel, corps } of regles(HALO)) {
+    const s = sel.split(',').map((x) => x.trim()).filter((x) => SURFACES.includes(x.replace(/^\[data-theme="clair"\]\s+/, '')));
+    if (!s.length) continue;
+    for (const [, v] of corps.matchAll(/(?<![\w-])background\s*:\s*([^;]+)/g)) {
+      const c = couches(v);
+      assert.match(c[c.length - 1], OPAQUES, `${sel} : dernière couche « ${c[c.length - 1]} »`);
+    }
+  }
+});
+
+cas('mobile : onglets en bas, sous le pouce — fixés, zone sûre, cibles de 44 px', () => {
+  const mob = [...HALO.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/@media\s*\(max-width:\s*640px\)\s*\{((?:[^{}]*\{[^{}]*\})*)[^{}]*\}/g)].map((m) => m[1]).join('\n');
+  const r = regles(mob);
+  const decl = (sel, prop) => r.filter((x) => x.sel.split(',').map((s) => s.trim()).includes(sel))
+    .map((x) => (x.corps.match(new RegExp(`(?<![\\w-])${prop}\\s*:\\s*([^;]+)`)) || [])[1]).filter(Boolean).pop();
+  assert.equal(decl('.top .nav', 'position'), 'fixed');
+  assert.match(decl('.top .nav', 'bottom') || '', /env\(safe-area-inset-bottom\)/);
+  assert.ok(parseFloat(decl('.top .nav .tab', 'min-height')) >= 44, 'cible de 44 px');
+  assert.match(decl('#app', 'padding-bottom') || '', /env\(safe-area-inset-bottom\)/, 'la page s’arrête au-dessus de la barre');
+});
+
+// The contrast table, for the report: node tests/front/theme.test.mjs --rapport
+if (process.argv.includes('--rapport')) {
+  for (const [nom, j] of TOUTES_PALETTES) {
+    const f = fondsHalo(j);
+    console.log(`\n| ${nom}, habillage | jeton | aurore ${f.aurore} | bulle ${f.bulle} | barre ${f.barre} |\n|---|---|---|---|---|`);
+    let min = Infinity;
+    for (const t of TEXTES) {
+      if (!j[t] || !j[t].startsWith('#')) continue;
+      const rs = FONDS_HALO.map((k) => T.contrast(hex6(j[t]), f[k]));
+      min = Math.min(min, ...rs);
+      console.log(`| | --${t} | ${rs.map((x) => x.toFixed(2)).join(' | ')} |`);
+    }
+    const boutons = ['grad-1', 'grad-2', 'grad-3', 'accent-2'].map((k) => `--${k} ${T.contrast(hex6(j['on-accent']), hex6(j[k])).toFixed(2)}`);
+    console.log(`texte des boutons (--on-accent) : ${boutons.join(', ')}`);
+    console.log(`pire contraste ${nom}, habillage : ${min.toFixed(2)}:1`);
+  }
+}
+if (process.argv.includes('--rapport')) {
+  for (const [nom, j] of TOUTES_PALETTES) {
+    const parTexte = new Map();
+    for (const [t, f, r] of rapport(nom, j)) { if (!parTexte.has(t)) parTexte.set(t, {}); parTexte.get(t)[f] = r; }
+    console.log(`\n| ${nom} | jeton | bg | panel | panel-2 | accent | warn |\n|---|---|---|---|---|---|---|`);
+    for (const [t, rs] of parTexte) {
+      const c = (f) => (rs[f] == null ? '' : rs[f].toFixed(2));
+      console.log(`| | --${t} \`${t === 'on-accent' ? j['on-accent'] : j[t]}\` | ${c('bg')} | ${c('panel')} | ${c('panel-2')} | ${c('accent')} | ${c('warn')} |`);
+    }
+    const min = Math.min(...rapport(nom, j).map((x) => x[2]));
+    console.log(`pire contraste ${nom} : ${min.toFixed(2)}:1`);
+  }
+}
+
+console.log(`${n - echecs}/${n} cas verts`);
+process.exit(echecs ? 1 : 0);

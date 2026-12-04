@@ -1,0 +1,1256 @@
+package domain
+
+import (
+	"math"
+	"sort"
+	"strings"
+	"time"
+
+	"agora/shared/apiv3"
+	"agora/shared/toolcompat"
+)
+
+// Orchestration refusal codes aligned with the API v3 contract.
+const (
+	CodeReservedLevelHumanOnly apiv3.RefusalCode = "reserved_level_human_only"
+	CodeActionNotFound         apiv3.RefusalCode = "unknown_action"
+	CodeActionAlreadyFinished  apiv3.RefusalCode = "action_already_finished"
+)
+
+// Arbitration engine tuning constants.
+const (
+	Weight5h              = 1.0
+	WeekDuration          = 7 * 24 * time.Hour
+	WeekAheadWeight       = 1.0
+	WeekWeightNoReset     = 0.25
+	WeekOnlyWeight        = 0.85
+	WeekBrakeThreshold    = 70.0
+	WeekOverheatWeight    = 1.5
+	SaturationThreshold   = 100.0
+	ActiveSessionLoadPts  = 6.0
+	IdleSessionLoadPts    = 2.0
+	InFlightLoadMaxPts    = 30.0
+	ActiveBirthWindow     = 3 * time.Minute
+	WarmSessionWindow     = 15 * time.Minute
+	AccountRestMax        = 5
+	AnthropicCaution      = 1.3
+	DefaultCaution        = 1.0
+	SubLevelNotch         = 1
+	SmallHandsRank        = 10
+	AgentRank             = 20
+	CoordinatorRank       = 30
+	ExpertRank            = 40
+	ReservedRank          = 50
+	MaxArbitrableRank     = ReservedRank
+)
+
+// Credit failover thresholds and warm-cache windows.
+const (
+	PreventiveThreshold         = 90.0
+	PreventiveThreshold5hBase   = 90.0
+	MarginPerExtraActiveSession = 4.0
+	MarginPerIdleSession        = 1.5
+	PreventiveThreshold5hFloor  = 68.0
+	EarlyStopLaunchGap5h        = 5.0
+	WallThreshold               = 100.0
+	WarmHandoffWindow           = 5 * time.Minute
+	WallPendingWindow           = 15 * time.Minute
+	Live429Window               = 5 * time.Minute
+
+	// DefaultAutoSwitchOnQuota keeps automatic credit failover disabled until
+	// explicitly enabled by the operator.
+	DefaultAutoSwitchOnQuota = false
+)
+
+// AccountCreditState represents the credit pressure classification of an account scope.
+type AccountCreditState string
+
+const (
+	CreditStateOK         AccountCreditState = "ok"
+	CreditStatePreventive AccountCreditState = "preventive"
+	CreditStateWall       AccountCreditState = "wall"
+)
+
+// ActionState enumerates durable connector action lifecycle states.
+const (
+	ActionStateRequested  = "requested"
+	ActionStateRejected   = "rejected"
+	ActionStateInProgress = "in_progress"
+	ActionStateDone       = "done"
+	ActionStateFailed     = "failed"
+	ActionStateCancelled  = "cancelled"
+)
+
+// Canonical connector action type identifiers matching the connector capability vocabulary.
+const (
+	ActionTypeSessionSpawn     = "agora/host.session.spawn"
+	ActionTypeSessionTerminate = "agora/session.terminate"
+	ActionTypeSessionEffortSet = "agora/session.effort.set"
+	ActionTypeHostFSBrowse     = "agora/host.fs.browse"
+)
+
+// HandoffState enumerates durable handoff lifecycle states.
+const (
+	HandoffStateNote      = "handoff_note"
+	HandoffStateLaunch    = "launch"
+	HandoffStateDone      = "done"
+	HandoffStateAbandoned = "abandoned"
+)
+
+// CompatStatus values matching the installations.compat_status schema constraint.
+const (
+	CompatStatusSupported        = "supported"
+	CompatStatusUntestedNewer    = "untested_newer"
+	CompatStatusUnsupportedOlder = "unsupported_older"
+	CompatStatusUnknown          = "unknown"
+)
+
+var (
+	// LevelRoles maps canonical arbitration ranks to their display role names.
+	LevelRoles = map[int]string{
+		SmallHandsRank:  "small-hands",
+		AgentRank:       "agent",
+		CoordinatorRank: "coordinator",
+		ExpertRank:      "expert",
+		ReservedRank:    "no-one-else",
+	}
+
+	// DefaultBackupProviders are excluded from everyday arbitration outside the small-hands rank.
+	DefaultBackupProviders = map[string]bool{
+		"cursor":     true,
+		"openrouter": true,
+		"mistral":    true,
+		"openai":     true,
+	}
+
+	// NonZDRProviders do not guarantee Zero Data Retention.
+	NonZDRProviders = map[string]bool{
+		"openrouter": true,
+		"mistral":    true,
+		"xai":        true,
+		"openai":     true,
+	}
+
+	// DefaultToolOfProvider maps provider identifiers to their default CLI tool name.
+	DefaultToolOfProvider = map[string]string{
+		"anthropic":  "claude-code",
+		"google":     "gemini",
+		"zai":        "zcode",
+		"cursor":     "cursor-agent",
+		"openrouter": "opencode",
+		"mistral":    "vibe",
+		"xai":        "grok",
+		"openai":     "codex",
+	}
+
+	providerOfTool = map[string]string{
+		"claude-code":  "anthropic",
+		"gemini":       "google",
+		"zcode":        "zai",
+		"cursor-agent": "cursor",
+		"cursor-ide":   "cursor",
+		"opencode":     "openrouter",
+		"vibe":         "mistral",
+		"grok":         "xai",
+		"codex":        "openai",
+	}
+
+	toolAliases = map[string]string{
+		"claude":       "claude-code",
+		"claude_code":  "claude-code",
+		"claudecode":   "claude-code",
+		"gemini-cli":   "gemini",
+		"gemini_cli":   "gemini",
+		"cursor":       "cursor-agent",
+		"cursor_agent": "cursor-agent",
+		"codex-cli":    "codex",
+		"codex_cli":    "codex",
+		"open-code":    "opencode",
+		"open_code":    "opencode",
+	}
+
+	levelAliases = map[string]int{
+		"petite-main":  SmallHandsRank,
+		"petite main":  SmallHandsRank,
+		"petite_main":  SmallHandsRank,
+		"small-hands":  SmallHandsRank,
+		"small hands":  SmallHandsRank,
+		"small_hands":  SmallHandsRank,
+		"helper":       SmallHandsRank,
+		"10":           SmallHandsRank,
+		"agent":        AgentRank,
+		"20":           AgentRank,
+		"coordinateur": CoordinatorRank,
+		"coordinator":  CoordinatorRank,
+		"30":           CoordinatorRank,
+		"expert":       ExpertRank,
+		"40":           ExpertRank,
+		"no-one-else":  ReservedRank,
+		"no one else":  ReservedRank,
+		"no_one_else":  ReservedRank,
+		"50":           ReservedRank,
+	}
+
+	descendingEfforts = []string{"xhigh", "high", "medium", "low"}
+)
+
+// BuiltinModelCatalog lists known arbitrable models and their canonical ranks.
+var BuiltinModelCatalog = []AvailableModel{
+	{ID: "claude-haiku-5-5", Rank: SmallHandsRank, Account: "anthropic", Tool: "claude-code"},
+	{ID: "claude-sonnet-5-5", Rank: AgentRank, Account: "anthropic", Tool: "claude-code"},
+	{ID: "claude-opus-5-5", Rank: CoordinatorRank, Account: "anthropic", Tool: "claude-code"},
+	{ID: "claude-fable-5-2", Rank: ReservedRank, Account: "anthropic", Tool: "claude-code"},
+	{ID: "gemini-4-hydrogen", Rank: SmallHandsRank, Account: "google", Tool: "gemini"},
+	{ID: "gemini-4-neon", Rank: AgentRank, Account: "google", Tool: "gemini"},
+	{ID: "gemini-4-neon-high", Rank: CoordinatorRank, Account: "google", Tool: "gemini"},
+	{ID: "gemini-4-neon-xhigh", Rank: ExpertRank, Account: "google", Tool: "gemini"},
+	{ID: "claude-sonnet-5-5", Rank: AgentRank, Account: "google", Tool: "gemini", Scopes: []string{"", "claude-gpt"}},
+	{ID: "claude-opus-5-5", Rank: CoordinatorRank, Account: "google", Tool: "gemini", Scopes: []string{"", "claude-gpt"}},
+	{ID: "glm-5.3-flash", Rank: SmallHandsRank, Account: "zai", Tool: "zcode"},
+	{ID: "glm-5.3", Rank: AgentRank, Account: "zai", Tool: "zcode"},
+	{ID: "glm-5.3-high", Rank: 29, Account: "zai", Tool: "zcode"},
+}
+
+// ToolAccount represents a durable subscription or API account owned by a user.
+type ToolAccount struct {
+	ID           int64
+	OwnerUserID  int64
+	Provider     string
+	Label        string
+	Type         string
+	Capabilities []byte
+	Key          string
+	ManualOnly   bool
+	CreatedAt    time.Time
+}
+
+// Installation represents a tool installed on a machine with SemVer compatibility metadata.
+type Installation struct {
+	ID               int64
+	MachineID        int64
+	MachineName      string
+	Tool             string
+	Version          string
+	ToolAccountID    *int64
+	Capabilities     []byte
+	MeasuredAt       *time.Time
+	TestedMinVersion string
+	TestedMaxVersion string
+	CompatStatus     string
+}
+
+// QuotaWindow represents a single measured quota window for a tool account and scope.
+type QuotaWindow struct {
+	ID            int64
+	ToolAccountID int64
+	Scope         string
+	WindowName    string
+	Utilization   *float64
+	ResetsAt      *time.Time
+	MeasuredAt    time.Time
+	Source        string
+	Reliability   string
+	Machine       string
+}
+
+// NormalizeQuotaWindow maps legacy localized window names to canonical English names.
+func NormalizeQuotaWindow(window string) string {
+	trimmed := strings.TrimSpace(window)
+	switch strings.ToLower(trimmed) {
+	case "semaine":
+		return "week"
+	case "jour":
+		return "day"
+	case "mois":
+		return "month"
+	default:
+		return trimmed
+	}
+}
+
+// LegacyQuotaWindowAlias returns the legacy localized alias for a canonical window name, if any.
+func LegacyQuotaWindowAlias(canonical string) string {
+	switch strings.ToLower(strings.TrimSpace(canonical)) {
+	case "week":
+		return "semaine"
+	case "day":
+		return "jour"
+	case "month":
+		return "mois"
+	default:
+		return ""
+	}
+}
+
+// Action represents a durable command dispatched to a machine connector.
+type Action struct {
+	ID                   int64
+	Type                 string
+	TargetSessionID      *int64
+	TargetInstallationID *int64
+	TargetToolAccountID  *int64
+	RequesterKind        string
+	RequesterAgentID     *int64
+	RequesterSessionID   *int64
+	RequesterHandle      string
+	OriginThreadID       *int64
+	ParentActionID       *int64
+	Depth                int
+	State                string
+	Parameters           []byte
+	Result               []byte
+	RequestedAt          time.Time
+	FinishedAt           *time.Time
+}
+
+// Handoff represents a session relay/handoff lifecycle record.
+type Handoff struct {
+	ID                 int64
+	SessionID          int64
+	AgentID            int64
+	State              string
+	RequesterKind      string
+	RequesterAgentID   *int64
+	RequesterSessionID *int64
+	RequesterHandle    string
+	RequesterName      string
+	OwnerUserID        *int64
+	Parameters         []byte
+	HandoffNote        string
+	ActionID           *int64
+	SuccessorSessionID *int64
+	EndMode            string
+	EndActionID        *int64
+	Reason             string
+	RequestedAt        time.Time
+	DueAt              *time.Time
+	DepositedAt        *time.Time
+	DoneAt             *time.Time
+	AbandonedAt        *time.Time
+	SeenAt             *time.Time
+	TriggerKind        string
+	TriggerContext     *int
+	TriggerThreshold   *int
+	WaitEndsAt         *time.Time
+}
+
+// HandoffTransferredThread records an open thread handed over to a successor session.
+type HandoffTransferredThread struct {
+	ThreadID  int64
+	MessageID int64
+}
+
+// AutoHandoffGuard captures durable database state checked before triggering an
+// automatic context-threshold handoff.
+type AutoHandoffGuard struct {
+	SessionEnded          bool
+	AutoSuccessorExcluded bool
+	LaunchedByAgora       bool
+	HasActiveHandoff      bool
+	AlreadyRelayed        bool
+	HasPendingTerminate   bool
+	AbandonedCount        int
+	LastAbandonedAt       *time.Time
+	LastGlobalAutoAt      *time.Time
+}
+
+// QuotaAccount is the pure view of a provider subscription consumed by the arbiter.
+type QuotaAccount struct {
+	Provider       string
+	Quotas         map[string]float64
+	Resets         map[string]*time.Time
+	ActiveSessions int
+	IdleSessions   int
+	Now            time.Time
+	Scopes         map[string]QuotaAccount
+}
+
+// AvailableModel is a (tool, model) candidate served by a provider account.
+type AvailableModel struct {
+	ID           string
+	Rank         int
+	Account      string
+	Capabilities map[string]bool
+	Tool         string
+	Scopes       []string
+}
+
+// Arbiter holds configurable model arbitration policies.
+type Arbiter struct {
+	BackupProviders map[string]bool
+	ManualOnly      map[string]bool
+	RankTolerance   int
+}
+
+// ArbitrationChoice is the selected candidate along with its computed pressure.
+type ArbitrationChoice struct {
+	Model    AvailableModel
+	Pressure float64
+}
+
+// NewDefaultArbiter returns an Arbiter configured with the standard backup providers.
+func NewDefaultArbiter() Arbiter {
+	backup := make(map[string]bool, len(DefaultBackupProviders))
+	for k, v := range DefaultBackupProviders {
+		backup[k] = v
+	}
+	return Arbiter{
+		BackupProviders: backup,
+		ManualOnly:      map[string]bool{},
+		RankTolerance:   0,
+	}
+}
+
+// ParseLevel converts a level alias (petite-main, agent, coordinateur, expert,
+// no-one-else, or numeric rank) into its canonical integer rank.
+// Returns (0, nil) when raw is blank, or a 422 Refusal when unrecognized.
+func ParseLevel(raw string) (int, *Refusal) {
+	s := strings.ToLower(strings.TrimSpace(raw))
+	if s == "" {
+		return 0, nil
+	}
+	if rank, ok := levelAliases[s]; ok {
+		return rank, nil
+	}
+	return 0, InvalidInput(
+		apiv3.CodeInvalidField,
+		"Unknown launch level: expected petite-main, agent, coordinateur, expert, or no-one-else.",
+		"Choose a level among petite-main, agent, coordinateur, expert, or no-one-else.",
+		apiv3.FieldProblem{Name: "level", Problem: "invalid launch level"},
+	)
+}
+
+// CheckLevelPermission checks whether an actor may request a given launch rank.
+// All valid launch tiers, including no-one-else (rank 50), are available to both
+// human operators and agents.
+func CheckLevelPermission(_ Actor, _ int) *Refusal {
+	return nil
+}
+
+// ModelRank returns the canonical arbitration rank for a concrete model ID from
+// the built-in catalog, or 0 when the model is not listed.
+func ModelRank(tool, modelID string) int {
+	m := bareModelID(modelID)
+	if m == "" {
+		return 0
+	}
+	norm := strings.ReplaceAll(m, ".", "-")
+	wantTool := strings.ToLower(strings.TrimSpace(tool))
+	for _, entry := range BuiltinModelCatalog {
+		if wantTool != "" && !strings.EqualFold(entry.Tool, wantTool) {
+			continue
+		}
+		entryN := strings.ReplaceAll(strings.ToLower(entry.ID), ".", "-")
+		if entryN == norm || strings.HasPrefix(norm, entryN+"-") {
+			return entry.Rank
+		}
+	}
+	// Fallback match ignoring tool filter (e.g. when model is specified without tool).
+	for _, entry := range BuiltinModelCatalog {
+		entryN := strings.ReplaceAll(strings.ToLower(entry.ID), ".", "-")
+		if entryN == norm || strings.HasPrefix(norm, entryN+"-") {
+			return entry.Rank
+		}
+	}
+	if strings.HasPrefix(norm, "claude-fable") {
+		return ReservedRank
+	}
+	return 0
+}
+
+// LevelOfRank returns the arbitration level a catalog rank serves: itself for
+// an exact level, the level right above it for a sub-level notch (rank+1), or
+// 0 if the rank is outside automatic arbitration.
+func LevelOfRank(rank int) int {
+	if _, ok := LevelRoles[rank]; ok {
+		return rank
+	}
+	if _, ok := LevelRoles[rank+SubLevelNotch]; ok {
+		return rank + SubLevelNotch
+	}
+	return 0
+}
+
+// NormalizeToolAlias maps common CLI tool aliases to their canonical Agora tool name.
+func NormalizeToolAlias(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+	if canonical, ok := toolAliases[strings.ToLower(trimmed)]; ok {
+		return canonical
+	}
+	return trimmed
+}
+
+// ProviderOfTool resolves the provider name for a known CLI tool.
+func ProviderOfTool(tool string) string {
+	return providerOfTool[strings.ToLower(NormalizeToolAlias(tool))]
+}
+
+// ProviderGuaranteesZDR reports whether provider guarantees Zero Data Retention.
+func ProviderGuaranteesZDR(provider string) bool {
+	return !NonZDRProviders[strings.ToLower(strings.TrimSpace(provider))]
+}
+
+// OfferModelAllowed reports whether a machine-offered model identifier may be
+// selected for a provider whose catalog comes from the host offer.
+func OfferModelAllowed(provider, modelID string) bool {
+	m := strings.ToLower(strings.TrimSpace(modelID))
+	if m == "" {
+		return false
+	}
+	if strings.ToLower(strings.TrimSpace(provider)) == "openrouter" {
+		return strings.HasSuffix(m, ":free")
+	}
+	return true
+}
+
+// CautionFactor returns the provider caution multiplier tied to quota polling cadence.
+func CautionFactor(provider string) float64 {
+	if strings.ToLower(strings.TrimSpace(provider)) == "anthropic" {
+		return AnthropicCaution
+	}
+	return DefaultCaution
+}
+
+func bareModelID(modelID string) string {
+	s := strings.ToLower(strings.TrimSpace(modelID))
+	if idx := strings.LastIndexByte(s, '/'); idx >= 0 {
+		s = s[idx+1:]
+	}
+	return s
+}
+
+// ScopesForModel returns the quota scopes applicable to a (tool, model, provider)
+// tuple, ordered from account-wide ("") to model-family scope.
+func ScopesForModel(tool, modelID, provider string) []string {
+	prov := strings.ToLower(strings.TrimSpace(provider))
+	if prov == "" {
+		prov = ProviderOfTool(tool)
+	}
+	m := bareModelID(modelID)
+	switch prov {
+	case "anthropic":
+		switch {
+		case strings.HasPrefix(m, "claude-fable"):
+			return []string{"", "fable"}
+		case strings.HasPrefix(m, "claude-opus"):
+			return []string{"", "opus"}
+		case strings.HasPrefix(m, "claude-sonnet"):
+			return []string{"", "sonnet"}
+		default:
+			return []string{""}
+		}
+	case "google":
+		if strings.HasPrefix(m, "claude-") || strings.HasPrefix(m, "gpt-") {
+			return []string{"", "claude-gpt"}
+		}
+		return []string{"", "gemini"}
+	default:
+		return []string{""}
+	}
+}
+
+// ClassifyInFlightSession classifies an open session as "active", "idle", or "dormant".
+func ClassifyInFlightSession(inTurn bool, activityState string, startedAt, lastMessageAt *time.Time, now time.Time) string {
+	if inTurn || strings.EqualFold(strings.TrimSpace(activityState), "working") || strings.EqualFold(strings.TrimSpace(activityState), "travaille") {
+		return "active"
+	}
+	if now.IsZero() {
+		return "dormant"
+	}
+	if startedAt != nil {
+		age := now.Sub(*startedAt)
+		if age >= 0 && age <= ActiveBirthWindow {
+			return "active"
+		}
+	}
+	for _, ts := range []*time.Time{lastMessageAt, startedAt} {
+		if ts != nil {
+			age := now.Sub(*ts)
+			if age >= 0 && age <= WarmSessionWindow {
+				return "idle"
+			}
+		}
+	}
+	return "dormant"
+}
+
+func weeklyPenalty(weekUsage float64, weekReset *time.Time, now time.Time, with5h bool) (float64, float64) {
+	brake := 0.0
+	if weekUsage > WeekBrakeThreshold {
+		brake = WeekBrakeThreshold + (weekUsage-WeekBrakeThreshold)*WeekOverheatWeight
+	}
+	if !with5h {
+		return weekUsage * WeekOnlyWeight, brake
+	}
+	if !now.IsZero() && weekReset != nil {
+		remaining := weekReset.Sub(now)
+		if remaining > 0 && remaining <= WeekDuration {
+			elapsedPct := 100.0 * (WeekDuration.Seconds() - remaining.Seconds()) / WeekDuration.Seconds()
+			ahead := math.Max(0.0, weekUsage-elapsedPct)
+			return ahead * WeekAheadWeight, brake
+		}
+	}
+	return weekUsage * WeekWeightNoReset, brake
+}
+
+// ValidQuotas filters out negative or expired quota windows.
+func (a QuotaAccount) ValidQuotas() map[string]float64 {
+	out := make(map[string]float64, len(a.Quotas))
+	for win, util := range a.Quotas {
+		if util < 0 || math.IsNaN(util) || math.IsInf(util, 0) {
+			continue
+		}
+		if !a.Now.IsZero() && a.Resets != nil {
+			if reset := a.Resets[win]; reset != nil && !reset.After(a.Now) {
+				continue
+			}
+		}
+		out[win] = util
+	}
+	return out
+}
+
+// InFlightLoad returns the extra pressure from active and warm resting sessions,
+// weighted by provider caution and capped at InFlightLoadMaxPts.
+func (a QuotaAccount) InFlightLoad() float64 {
+	act := a.ActiveSessions
+	if act < 0 {
+		act = 0
+	}
+	idle := a.IdleSessions
+	if idle < 0 {
+		idle = 0
+	}
+	if idle > AccountRestMax {
+		idle = AccountRestMax
+	}
+	if act == 0 && idle == 0 {
+		return 0.0
+	}
+	raw := CautionFactor(a.Provider) * (float64(act)*ActiveSessionLoadPts + float64(idle)*IdleSessionLoadPts)
+	if raw > InFlightLoadMaxPts {
+		return InFlightLoadMaxPts
+	}
+	return raw
+}
+
+func (a QuotaAccount) matchedScopes(applicable []string) []QuotaAccount {
+	if len(a.Scopes) == 0 {
+		return nil
+	}
+	var matched []QuotaAccount
+	for _, sc := range applicable {
+		if sub, ok := a.Scopes[sc]; ok {
+			matched = append(matched, sub)
+		}
+	}
+	if len(matched) > 0 {
+		return matched
+	}
+	if sub, ok := a.Scopes[""]; ok {
+		return []QuotaAccount{sub}
+	}
+	out := make([]QuotaAccount, 0, len(a.Scopes))
+	for _, sub := range a.Scopes {
+		out = append(out, sub)
+	}
+	return out
+}
+
+// Pressure computes the overall pressure of the account (quota windows + in-flight load).
+func (a QuotaAccount) Pressure() float64 {
+	if len(a.Scopes) > 0 && len(a.Quotas) == 0 {
+		maxP := 0.0
+		for _, sub := range a.Scopes {
+			if p := sub.Pressure(); p > maxP {
+				maxP = p
+			}
+		}
+		return maxP
+	}
+	valid := a.ValidQuotas()
+	if len(valid) == 0 {
+		return a.InFlightLoad()
+	}
+
+	fiveH, has5h := valid["5h"]
+	week, hasWeek := valid["semaine"]
+	if !hasWeek {
+		week, hasWeek = valid["week"]
+	}
+
+	var candidates []float64
+	if has5h {
+		cur := fiveH * Weight5h
+		if hasWeek {
+			reset := a.Resets["semaine"]
+			if reset == nil {
+				reset = a.Resets["week"]
+			}
+			contrib, brake := weeklyPenalty(week, reset, a.Now, true)
+			cur += contrib
+			candidates = append(candidates, brake)
+		}
+		candidates = append(candidates, cur)
+	} else if hasWeek {
+		reset := a.Resets["semaine"]
+		if reset == nil {
+			reset = a.Resets["week"]
+		}
+		contrib, brake := weeklyPenalty(week, reset, a.Now, false)
+		candidates = append(candidates, contrib, brake)
+	}
+
+	otherMax := -1.0
+	for win, util := range valid {
+		if win != "5h" && win != "semaine" && win != "week" && util > otherMax {
+			otherMax = util
+		}
+	}
+	if otherMax >= 0 {
+		candidates = append(candidates, otherMax)
+	}
+
+	base := 0.0
+	for _, c := range candidates {
+		if c > base {
+			base = c
+		}
+	}
+	return base + a.InFlightLoad()
+}
+
+// PressureFor returns the maximum pressure across all applicable quota scopes.
+func (a QuotaAccount) PressureFor(applicable []string) float64 {
+	matched := a.matchedScopes(applicable)
+	if len(matched) == 0 {
+		return a.Pressure()
+	}
+	maxP := 0.0
+	for i, sub := range matched {
+		p := sub.Pressure()
+		if i == 0 || p > maxP {
+			maxP = p
+		}
+	}
+	return maxP
+}
+
+// IsSaturated reports whether any active window has reached the 100% ceiling.
+func (a QuotaAccount) IsSaturated() bool {
+	if len(a.Scopes) > 0 && len(a.Quotas) == 0 {
+		for _, sub := range a.Scopes {
+			if sub.IsSaturated() {
+				return true
+			}
+		}
+		return false
+	}
+	for _, u := range a.ValidQuotas() {
+		if u >= SaturationThreshold {
+			return true
+		}
+	}
+	return false
+}
+
+// IsSaturatedFor reports whether any applicable quota scope is saturated.
+func (a QuotaAccount) IsSaturatedFor(applicable []string) bool {
+	matched := a.matchedScopes(applicable)
+	if len(matched) == 0 {
+		return a.IsSaturated()
+	}
+	for _, sub := range matched {
+		if sub.IsSaturated() {
+			return true
+		}
+	}
+	return false
+}
+
+// PreventiveThreshold5h computes the dynamic preventive threshold on the 5h window.
+func PreventiveThreshold5h(provider string, activeSessions, idleSessions int, base, floor float64) float64 {
+	if base <= 0 {
+		base = PreventiveThreshold5hBase
+	}
+	if floor <= 0 {
+		floor = PreventiveThreshold5hFloor
+	}
+	extraAct := activeSessions - 1
+	if extraAct < 0 {
+		extraAct = 0
+	}
+	idle := idleSessions
+	if idle < 0 {
+		idle = 0
+	}
+	if idle > AccountRestMax {
+		idle = AccountRestMax
+	}
+	if extraAct == 0 && idle == 0 {
+		return base
+	}
+	removal := CautionFactor(provider) * (float64(extraAct)*MarginPerExtraActiveSession + float64(idle)*MarginPerIdleSession)
+	val := base - removal
+	if val < floor {
+		return floor
+	}
+	return val
+}
+
+// WindowEnabled reports whether a measured quota window is valid and not yet reset.
+func WindowEnabled(w QuotaWindow, now time.Time) bool {
+	if w.Utilization == nil || *w.Utilization < 0 || math.IsNaN(*w.Utilization) {
+		return false
+	}
+	if w.ResetsAt != nil && !now.IsZero() && !w.ResetsAt.After(now) {
+		return false
+	}
+	return true
+}
+
+func filterWindowsByScopes(windows []QuotaWindow, scopes []string) []QuotaWindow {
+	if len(scopes) == 0 {
+		return windows
+	}
+	allowed := make(map[string]bool, len(scopes))
+	for _, s := range scopes {
+		allowed[strings.ToLower(strings.TrimSpace(s))] = true
+	}
+	var matched []QuotaWindow
+	for _, w := range windows {
+		if allowed[strings.ToLower(strings.TrimSpace(w.Scope))] {
+			matched = append(matched, w)
+		}
+	}
+	if len(matched) > 0 {
+		return matched
+	}
+	var general []QuotaWindow
+	for _, w := range windows {
+		if strings.TrimSpace(w.Scope) == "" {
+			general = append(general, w)
+		}
+	}
+	if len(general) > 0 {
+		return general
+	}
+	return windows
+}
+
+func windowOrder(name string) int {
+	switch name {
+	case "5h":
+		return 0
+	case "semaine", "week":
+		return 1
+	case "cycle":
+		return 2
+	default:
+		return 9
+	}
+}
+
+// EvaluateAccountState classifies an account's active quota windows into ok, preventive, or wall.
+func EvaluateAccountState(
+	windows []QuotaWindow,
+	now time.Time,
+	preventiveThreshold float64,
+	preventiveThreshold5h float64,
+	wallThreshold float64,
+	scopes []string,
+) (AccountCreditState, *QuotaWindow) {
+	if preventiveThreshold <= 0 {
+		preventiveThreshold = PreventiveThreshold
+	}
+	if preventiveThreshold5h <= 0 {
+		preventiveThreshold5h = preventiveThreshold
+	}
+	if wallThreshold <= 0 {
+		wallThreshold = WallThreshold
+	}
+
+	scoped := filterWindowsByScopes(windows, scopes)
+	var active []QuotaWindow
+	for _, w := range scoped {
+		if WindowEnabled(w, now) {
+			active = append(active, w)
+		}
+	}
+	if len(active) == 0 {
+		return CreditStateOK, nil
+	}
+
+	pickCritical := func(list []QuotaWindow) *QuotaWindow {
+		best := list[0]
+		for _, w := range list[1:] {
+			bu, wu := *best.Utilization, *w.Utilization
+			if wu > bu || (wu == bu && windowOrder(w.WindowName) < windowOrder(best.WindowName)) {
+				best = w
+			}
+		}
+		return &best
+	}
+
+	var walls []QuotaWindow
+	for _, w := range active {
+		if *w.Utilization >= wallThreshold {
+			walls = append(walls, w)
+		}
+	}
+	if len(walls) > 0 {
+		return CreditStateWall, pickCritical(walls)
+	}
+
+	var prevs []QuotaWindow
+	for _, w := range active {
+		thresh := preventiveThreshold
+		if w.WindowName == "5h" {
+			thresh = preventiveThreshold5h
+		}
+		if *w.Utilization >= thresh {
+			prevs = append(prevs, w)
+		}
+	}
+	if len(prevs) > 0 {
+		return CreditStatePreventive, pickCritical(prevs)
+	}
+	return CreditStateOK, nil
+}
+
+// SessionIsWarm reports whether a session is actively working or recently finished
+// a turn (warm prompt cache). Dormant sessions return false and must never be woken
+// for a preventive credit handoff.
+func SessionIsWarm(
+	inTurn bool,
+	activityState string,
+	startedAt *time.Time,
+	lastOwnMessageAt *time.Time,
+	lastIncomingAt *time.Time,
+	now time.Time,
+	warmWindow time.Duration,
+) bool {
+	if warmWindow <= 0 {
+		warmWindow = WarmHandoffWindow
+	}
+	state := strings.ToLower(strings.TrimSpace(activityState))
+	if inTurn || state == "working" || state == "travaille" {
+		return true
+	}
+	for _, ts := range []*time.Time{lastOwnMessageAt, lastIncomingAt, startedAt} {
+		if ts != nil {
+			age := now.Sub(*ts)
+			if age >= 0 && age <= warmWindow {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// SessionEligibleForFailover reports whether a session should be acted upon by
+// credit failover or wall alerting rather than left asleep.
+func SessionEligibleForFailover(
+	state AccountCreditState,
+	inTurn bool,
+	activityState string,
+	startedAt *time.Time,
+	lastOwnMessageAt *time.Time,
+	lastIncomingAt *time.Time,
+	now time.Time,
+	hasLive429 bool,
+	handoffWaiting bool,
+	warmWindow time.Duration,
+	wallPendingWindow time.Duration,
+) bool {
+	if wallPendingWindow <= 0 {
+		wallPendingWindow = WallPendingWindow
+	}
+	if SessionIsWarm(inTurn, activityState, startedAt, lastOwnMessageAt, lastIncomingAt, now, warmWindow) {
+		return true
+	}
+	if state != CreditStateWall {
+		return false
+	}
+	if hasLive429 || handoffWaiting {
+		return true
+	}
+	if lastIncomingAt == nil {
+		return false
+	}
+	ageIn := now.Sub(*lastIncomingAt)
+	if ageIn < 0 || ageIn > wallPendingWindow {
+		return false
+	}
+	return lastOwnMessageAt == nil || lastIncomingAt.After(*lastOwnMessageAt)
+}
+
+func (a Arbiter) scopesOf(m AvailableModel) []string {
+	if len(m.Scopes) > 0 {
+		return m.Scopes
+	}
+	return ScopesForModel(m.Tool, m.ID, m.Account)
+}
+
+func (a Arbiter) pressureOfModel(m AvailableModel, accounts map[string]QuotaAccount) float64 {
+	acc, ok := accounts[m.Account]
+	if !ok {
+		return 0.0
+	}
+	return acc.PressureFor(a.scopesOf(m))
+}
+
+func (a Arbiter) isSaturatedModel(m AvailableModel, accounts map[string]QuotaAccount) bool {
+	acc, ok := accounts[m.Account]
+	if !ok {
+		return false
+	}
+	return acc.IsSaturatedFor(a.scopesOf(m))
+}
+
+func isNotchOf(m AvailableModel, rank int) bool {
+	return m.Rank > 0 && m.Rank != rank && LevelOfRank(m.Rank) == rank
+}
+
+func hasAllCapabilities(have, req map[string]bool) bool {
+	for capName, needed := range req {
+		if needed && !have[capName] {
+			return false
+		}
+	}
+	return true
+}
+
+func modelKey(m AvailableModel) string {
+	return m.Account + "|" + m.Tool + "|" + m.ID
+}
+
+// Category returns the candidate models serving the requested rank.
+// Manual-only accounts are always excluded; backup accounts are excluded outside
+// the small-hands rank.
+func (a Arbiter) Category(models []AvailableModel, rank int, requiredCaps map[string]bool) []AvailableModel {
+	bottom := rank - a.RankTolerance
+	top := rank + a.RankTolerance
+	var out []AvailableModel
+	for _, m := range models {
+		if a.ManualOnly[m.Account] {
+			continue
+		}
+		if rank != SmallHandsRank && a.BackupProviders[m.Account] {
+			continue
+		}
+		if m.Rank <= 0 {
+			continue
+		}
+		inRange := (m.Rank >= bottom && m.Rank <= top) || LevelOfRank(m.Rank) == rank
+		if !inRange {
+			continue
+		}
+		if !hasAllCapabilities(m.Capabilities, requiredCaps) {
+			continue
+		}
+		if a.BackupProviders[m.Account] && m.Rank != SmallHandsRank {
+			continue
+		}
+		out = append(out, m)
+	}
+	return out
+}
+
+// Choose selects the best candidate model for the requested rank, ordering by:
+// unsaturated first, away from preventive threshold first, exact rank before
+// sub-level notch, lowest pressure, closest rank.
+func (a Arbiter) Choose(
+	models []AvailableModel,
+	accounts map[string]QuotaAccount,
+	rank int,
+	requiredCaps map[string]bool,
+	preventiveKeys map[string]bool,
+) *ArbitrationChoice {
+	cat := a.Category(models, rank, requiredCaps)
+	if len(cat) == 0 {
+		return nil
+	}
+	sort.SliceStable(cat, func(i, j int) bool {
+		mi, mj := cat[i], cat[j]
+		si, sj := boolToInt(a.isSaturatedModel(mi, accounts)), boolToInt(a.isSaturatedModel(mj, accounts))
+		if si != sj {
+			return si < sj
+		}
+		pi, pj := boolToInt(preventiveKeys[modelKey(mi)]), boolToInt(preventiveKeys[modelKey(mj)])
+		if pi != pj {
+			return pi < pj
+		}
+		ni, nj := boolToInt(isNotchOf(mi, rank)), boolToInt(isNotchOf(mj, rank))
+		if ni != nj {
+			return ni < nj
+		}
+		pri, prj := a.pressureOfModel(mi, accounts), a.pressureOfModel(mj, accounts)
+		if pri != prj {
+			return pri < prj
+		}
+		return absInt(mi.Rank-rank) < absInt(mj.Rank-rank)
+	})
+	best := cat[0]
+	return &ArbitrationChoice{
+		Model:    best,
+		Pressure: a.pressureOfModel(best, accounts),
+	}
+}
+
+// Fallback selects the best candidate outside the requested level when the level
+// is saturated. The reserved level (rank 50) never falls back and is never used
+// as a fallback for another level.
+func (a Arbiter) Fallback(
+	models []AvailableModel,
+	accounts map[string]QuotaAccount,
+	rank int,
+	requiredCaps map[string]bool,
+	preventiveKeys map[string]bool,
+) *ArbitrationChoice {
+	if rank == ReservedRank {
+		return nil
+	}
+	var neighbors []AvailableModel
+	for _, m := range models {
+		if a.ManualOnly[m.Account] || a.BackupProviders[m.Account] {
+			continue
+		}
+		lvl := LevelOfRank(m.Rank)
+		if lvl == 0 || lvl == ReservedRank || lvl == rank {
+			continue
+		}
+		if !hasAllCapabilities(m.Capabilities, requiredCaps) {
+			continue
+		}
+		neighbors = append(neighbors, m)
+	}
+	if len(neighbors) == 0 {
+		return nil
+	}
+	sort.SliceStable(neighbors, func(i, j int) bool {
+		mi, mj := neighbors[i], neighbors[j]
+		si, sj := boolToInt(a.isSaturatedModel(mi, accounts)), boolToInt(a.isSaturatedModel(mj, accounts))
+		if si != sj {
+			return si < sj
+		}
+		pi, pj := boolToInt(preventiveKeys[modelKey(mi)]), boolToInt(preventiveKeys[modelKey(mj)])
+		if pi != pj {
+			return pi < pj
+		}
+		di, dj := absInt(mi.Rank-rank), absInt(mj.Rank-rank)
+		if di != dj {
+			return di < dj
+		}
+		return a.pressureOfModel(mi, accounts) < a.pressureOfModel(mj, accounts)
+	})
+	best := neighbors[0]
+	return &ArbitrationChoice{
+		Model:    best,
+		Pressure: a.pressureOfModel(best, accounts),
+	}
+}
+
+// ResolveOfferModel maps a catalog key to a concrete model ID offered by a host,
+// falling back by decreasing effort suffix when an exact match is absent.
+func ResolveOfferModel(catalogKey string, offeredIDs []string) string {
+	key := strings.ToLower(strings.TrimSpace(catalogKey))
+	if key == "" || len(offeredIDs) == 0 {
+		return ""
+	}
+	norm := func(s string) string {
+		return strings.ReplaceAll(strings.ToLower(strings.TrimSpace(s)), ".", "-")
+	}
+	keyN := norm(key)
+	for _, id := range offeredIDs {
+		if norm(id) == keyN {
+			return id
+		}
+	}
+	for _, id := range offeredIDs {
+		tail := id
+		if idx := strings.LastIndexByte(tail, '/'); idx >= 0 {
+			tail = tail[idx+1:]
+		}
+		if norm(tail) == keyN {
+			return id
+		}
+	}
+	// Try effort fallback on same base.
+	for idx, eff := range descendingEfforts {
+		suffix := "-" + eff
+		if strings.HasSuffix(keyN, suffix) {
+			baseN := strings.TrimSuffix(keyN, suffix)
+			for _, tryEff := range descendingEfforts[idx:] {
+				want := baseN + "-" + tryEff
+				for _, id := range offeredIDs {
+					tail := id
+					if slash := strings.LastIndexByte(tail, '/'); slash >= 0 {
+						tail = tail[slash+1:]
+					}
+					if norm(tail) == want {
+						return id
+					}
+				}
+			}
+			for _, id := range offeredIDs {
+				tail := id
+				if slash := strings.LastIndexByte(tail, '/'); slash >= 0 {
+					tail = tail[slash+1:]
+				}
+				if norm(tail) == baseN {
+					return id
+				}
+			}
+		}
+	}
+	targetMed := keyN + "-medium"
+	for _, id := range offeredIDs {
+		if norm(id) == targetMed {
+			return id
+		}
+	}
+	prefix := keyN + "-"
+	for _, id := range offeredIDs {
+		if strings.HasPrefix(norm(id), prefix) {
+			return id
+		}
+	}
+	return ""
+}
+
+// EvaluateCompatStatus evaluates an observed CLI tool version against its
+// declared tested SemVer range and maps the result to the schema enum.
+func EvaluateCompatStatus(version, testedMin, testedMax string) string {
+	status := toolcompat.Evaluate(version, toolcompat.VersionRange{
+		Min: testedMin,
+		Max: testedMax,
+	})
+	switch status {
+	case toolcompat.StatusSupported:
+		return CompatStatusSupported
+	case toolcompat.StatusAboveMax:
+		return CompatStatusUntestedNewer
+	case toolcompat.StatusBelowMin:
+		return CompatStatusUnsupportedOlder
+	default:
+		return CompatStatusUnknown
+	}
+}
+
+func boolToInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+func absInt(v int) int {
+	if v < 0 {
+		return -v
+	}
+	return v
+}

@@ -1,0 +1,5338 @@
+{
+ "format": 1,
+ "_lisez_moi": [
+  "The grammar of the agora command: single source of truth for commands, the local protocol, and help texts.",
+  "Embedded by the Go binary (root package poste/); read by the server for the command list on the welcome sheet (v2/selfdoc.py). This _lisez_moi field is not read by any code.",
+  "All fields are written explicitly. Arg: nom, type (texte|entier|choix), choix, aide, facultatif, multiple, reste. Opt: nom, drapeaux, type (texte|entier|choix|drapeau), choix, valeur, aide, requis, multiple.",
+  "English names: en, en_drapeaux and en_choix, written only where English differs, are the canonical names, those of the Go binary (dispatch, local protocol) and of the help; the French fields (nom, drapeaux, choix) stay accepted as aliases, and the binary counts their use. Help texts (resume, aide, qui, voir, exemple, textes, sujets, valeur, famille, texte_nom) are written in English and cite the canonical English names.",
+  "Length limits, written only where one applies: max (maximum characters, Arg and Opt), nombre_max (maximum values for a repeatable Opt), tronquer (Opt: truncated with a warning instead of refused — the summary only). The binary checks them before sending; the help text must state the number (test_limites_longueur.py verifies it matches the server).",
+  "Commande: nom, famille, resume, args, opts, texte (\"\"|requis|facultatif), texte_nom, ecrit, exemple, alias. The method name is nom with hyphens turned into underscores.",
+  "qui, written only where one applies: one line stating who may use the command and within what limits, drawn from the server guard (policy.py, domain/, services/); agora aide <commande> shows it below the summary. Without this field: no guard to state beyond thread participation and what the summary says.",
+  "principale, written only where one applies: {rang, garder} marks the command as a primary one, listed on the welcome sheet (v2/selfdoc.py) and at the top of agora aide (« Pour commencer : »), ordered by rang (1, 2, … with no gaps); garder: options kept in its short form in addition to required ones (the others: agora aide <commande>). Without this field, the command is not primary.",
+  "gestes_lecture, written only where one applies: a command that writes (ecrit) but whose first positional geste also selects read actions (assemblage, bloc) lists them here; the sub-agent guard lets them through like other read commands.",
+  "sujets and voir. sujets: help topics that are not commands, {nom, resume, lignes}; agora aide <nom> shows them, and agora aide lists them (« Sujets : »). The rendu topic is derived from the UI renderer (sentinel_agora/v2/static/js/messages.js renderText, markdown-pur.js, pieces-pur.js, domain/pieces.py): keep it up to date when rendering changes. voir, written only where one applies: a cross-reference line shown by agora aide <commande> after the standard entry.",
+  "Editing this file changes the help output of the agora binary and the welcome sheet of all sessions."
+ ],
+ "protocole": 2,
+ "limites": {
+  "texte_max": 400000,
+  "requete_max": 1000000,
+  "reponse_max": 4000000,
+  "delai_s": 120.0
+ },
+ "codes": {
+  "ok": 0,
+  "refus": 1,
+  "usage": 2,
+  "injoignable": 3
+ },
+ "indices": [
+  "AGORA_SESSION_ID",
+  "AGORA_SESSION_CODE",
+  "CLAUDE_CODE_SESSION_ID",
+  "ZCODE_SESSION_ID"
+ ],
+ "constantes": {
+  "lire_defaut": 10,
+  "lire_suite": 50
+ },
+ "textes": {
+  "titre": "agora — Agora's gestures, through this machine's connector.",
+  "entree_standard": "\"+ text\": the text goes on standard input, verbatim (accents, quotes, line breaks) — agora write 35 <<'EOF' … EOF; or --file <path> (a UTF-8 file).",
+  "communes": "Common: --json (raw response), -s <code> (my session, when the command does not recognize it)."
+ },
+ "sujets": [
+  {
+   "nom": "rendu",
+   "resume": "what Agora can display: Markdown, tables, math, Mermaid, images, attachments",
+   "lignes": [
+    "The same Markdown rendering for the text of a message (agora write), of a document (agora deposit) and of a text block of a deck (agora block add).",
+    "A single line break does not split the paragraph: an empty line does.",
+    "Blocks:",
+    "  # Title, ## Subtitle, ### Section (three levels; #35 without a space stays text)",
+    "  - bullet, * bullet, 1. number (nested by indentation); > quote; --- separator",
+    "  table: | Name | Total | then |---|--:| then one line per row (:-- left, --: right, :-: center)",
+    "  ```language … ```: code block (the ``` at the start of the line)",
+    "Inline: **bold**, *italic* (a lone asterisk: _x_ stays text), `code`, [link](https://…) (http, https, mailto), ![caption](https://…/x.png) (https images only, loaded by the human's browser; a local file is attached: agora attach).",
+    "Math (KaTeX): ```math … ```, or $$ … $$ alone on its line, or $x^2$ inside a sentence.",
+    "Diagrams (Mermaid): ```mermaid … ```; readable here: flowchart, sequenceDiagram, classDiagram, erDiagram; avoid gantt (lowercase); a rejected source stays displayed as code.",
+    "  e.g. a ```mermaid line, then flowchart LR, then A[Brief] --> B[Review], then a ``` line",
+    "Numeric chart: in Mermaid, xychart-beta (bars: bar, curve: line) or pie; known limits: beyond a dozen points the axis labels overlap, no value is written or shown on hover, in the light theme the curve is pale. An attached PNG image (agora attach) or one placed in a deck (agora block add --file) remains possible.",
+    "  e.g. a ```mermaid line, then xychart-beta, then x-axis [Mon, Tue, Wed], then y-axis \"messages\" 0 --> 5000, then bar [1317, 4511, 1681], then a ``` line; pie: pie title Messages by author, then \"Agents\" : 30359, then \"Human\" : 5309",
+    "Not displayed: no HTML tag (shown as is), nothing interactive nor any script.",
+    "Attachments (agora attach, agora block add --file): displayed are the image (PNG, JPEG, GIF, WebP), the PDF (page by page), the video (MP4, WebM) and the audio (MP3, WAV, M4A, OGG, FLAC) in a player, the ZIP or Office archive (list of its files), the text (a .md rendered as above, the rest as is; an SVG is text).",
+    "Any other file is only downloaded."
+   ],
+   "en": "rendering"
+  }
+ ],
+ "globales": [
+  {
+   "nom": "json",
+   "drapeaux": [
+    "--json"
+   ],
+   "type": "drapeau",
+   "choix": [],
+   "valeur": "",
+   "aide": "Agora's raw response",
+   "requis": false,
+   "multiple": false
+  },
+  {
+   "nom": "session",
+   "drapeaux": [
+    "-s",
+    "--session"
+   ],
+   "type": "texte",
+   "choix": [],
+   "valeur": "code",
+   "aide": "my session, when the command does not recognize it (the sheet's code)",
+   "requis": false,
+   "multiple": false
+  }
+ ],
+ "commandes": [
+  {
+   "nom": "fils",
+   "en": "threads",
+   "famille": "Read",
+   "resume": "my open threads",
+   "cachee": false,
+   "principale": {
+    "rang": 1,
+    "garder": []
+   },
+   "args": [],
+   "opts": [
+    {
+     "nom": "tous",
+     "en": "all",
+     "drapeaux": [
+      "--tous"
+     ],
+     "en_drapeaux": [
+      "--all"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "closed and archived included",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "visibles",
+     "drapeaux": [
+      "--visibles"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "every thread your owner sees, even without being in it (without their content); to enter: agora join <n> if free, otherwise agora request-join <n> <reason>",
+     "requis": false,
+     "multiple": false
+    }
+   ],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": false,
+   "exemple": "",
+   "alias": {}
+  },
+  {
+   "nom": "fil",
+   "en": "thread",
+   "famille": "Read",
+   "resume": "a thread's details: goal, steps, participants, decisions",
+   "cachee": false,
+   "args": [
+    {
+     "nom": "fil",
+     "en": "thread",
+     "type": "entier",
+     "choix": [],
+     "aide": "thread number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    }
+   ],
+   "opts": [],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": false,
+   "exemple": "",
+   "alias": {}
+  },
+  {
+   "nom": "lire",
+   "en": "read",
+   "famille": "Read",
+   "resume": "the last 10 messages of a thread",
+   "cachee": false,
+   "principale": {
+    "rang": 2,
+    "garder": []
+   },
+   "args": [
+    {
+     "nom": "fil",
+     "en": "thread",
+     "type": "entier",
+     "choix": [],
+     "aide": "thread number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    }
+   ],
+   "opts": [
+    {
+     "nom": "depuis",
+     "en": "since",
+     "drapeaux": [
+      "--depuis"
+     ],
+     "en_drapeaux": [
+      "--since"
+     ],
+     "type": "entier",
+     "choix": [],
+     "valeur": "m",
+     "aide": "the messages after no. m",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "nombre",
+     "en": "count",
+     "drapeaux": [
+      "-n"
+     ],
+     "type": "entier",
+     "choix": [],
+     "valeur": "count",
+     "aide": "how many",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "nouveaux",
+     "en": "new",
+     "drapeaux": [
+      "--nouveaux"
+     ],
+     "en_drapeaux": [
+      "--new"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "since my last read of the thread",
+     "requis": false,
+     "multiple": false
+    }
+   ],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": false,
+   "exemple": "agora read 35 --since 2740",
+   "alias": {}
+  },
+  {
+   "nom": "ecrire",
+   "en": "write",
+   "famille": "Write",
+   "resume": "write in a thread",
+   "cachee": false,
+   "args": [
+    {
+     "nom": "fil",
+     "en": "thread",
+     "type": "entier",
+     "choix": [],
+     "aide": "thread number (a question or a choice for the human: agora ask, not write)",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    }
+   ],
+   "opts": [
+    {
+     "nom": "repond",
+     "en": "reply_to",
+     "drapeaux": [
+      "--repond"
+     ],
+     "en_drapeaux": [
+      "--reply-to"
+     ],
+     "type": "entier",
+     "choix": [],
+     "valeur": "m",
+     "aide": "the message being answered",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "resume",
+     "en": "summary",
+     "drapeaux": [
+      "--resume"
+     ],
+     "en_drapeaux": [
+      "--summary"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "line",
+     "aide": "summary, 200 characters at most (beyond: cut, with a warning)",
+     "requis": false,
+     "multiple": false,
+     "max": 200,
+     "tronquer": true
+    },
+    {
+     "nom": "secret_ok",
+     "drapeaux": [
+      "--secret-ok"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "no effect: the secret guard is removed",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "fichier",
+     "en": "file",
+     "drapeaux": [
+      "--fichier"
+     ],
+     "en_drapeaux": [
+      "--file"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "path",
+     "aide": "attach a file to the message (repeatable, 20 at most; text becomes optional)",
+     "requis": false,
+     "multiple": true,
+     "nombre_max": 20
+    }
+   ],
+   "voir": "agora help rendering (what Agora can display: tables, math, Mermaid, images, attachments)",
+   "texte": "facultatif",
+   "texte_nom": "text",
+   "ecrit": true,
+   "exemple": "agora write 35 --reply-to 2741 <<'EOF'\nyour text\nEOF\nagora write 35 --file a.png --file b.png",
+   "alias": {}
+  },
+  {
+   "nom": "supprimer",
+   "en": "delete",
+   "famille": "Write",
+   "resume": "former name of hide: hides the message, nothing is deleted",
+   "cachee": true,
+   "args": [
+    {
+     "nom": "fil",
+     "en": "thread",
+     "type": "entier",
+     "choix": [],
+     "aide": "thread number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "m",
+     "en": "message",
+     "type": "entier",
+     "choix": [],
+     "aide": "message number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    }
+   ],
+   "opts": [
+    {
+     "nom": "raison",
+     "en": "reason",
+     "drapeaux": [
+      "--raison"
+     ],
+     "en_drapeaux": [
+      "--reason"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "line",
+     "aide": "accepted, no longer used",
+     "requis": false,
+     "multiple": false
+    }
+   ],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": true,
+   "exemple": "",
+   "alias": {}
+  },
+  {
+   "nom": "masquer",
+   "en": "hide",
+   "famille": "Write",
+   "resume": "hide a message I wrote: nothing is deleted, it keeps its place and can be unhidden",
+   "cachee": false,
+   "args": [
+    {
+     "nom": "fil",
+     "en": "thread",
+     "type": "entier",
+     "choix": [],
+     "aide": "thread number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "m",
+     "en": "message",
+     "type": "entier",
+     "choix": [],
+     "aide": "message number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    }
+   ],
+   "opts": [],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": true,
+   "exemple": "agora hide 88 7741 → ok #7741 hidden · thread 88\nonly your own messages (refusal pas_auteur otherwise); reading shows it hidden, without content; agora unhide puts it back; a published secret gets rotated, only the human deletes it for good, from the interface",
+   "alias": {}
+  },
+  {
+   "nom": "demasquer",
+   "en": "unhide",
+   "famille": "Write",
+   "resume": "put a message I hid back into reading",
+   "cachee": false,
+   "args": [
+    {
+     "nom": "fil",
+     "en": "thread",
+     "type": "entier",
+     "choix": [],
+     "aide": "thread number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "m",
+     "en": "message",
+     "type": "entier",
+     "choix": [],
+     "aide": "message number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    }
+   ],
+   "opts": [],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": true,
+   "exemple": "agora unhide 88 7741 → ok #7741 unhidden · thread 88",
+   "alias": {}
+  },
+  {
+   "nom": "reagir",
+   "en": "react",
+   "famille": "Write",
+   "resume": "react to a message with an emoji (👍, ✅, 👀…)",
+   "cachee": false,
+   "args": [
+    {
+     "nom": "fil",
+     "en": "thread",
+     "type": "entier",
+     "choix": [],
+     "aide": "thread number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "m",
+     "en": "message",
+     "type": "entier",
+     "choix": [],
+     "aide": "message number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "reaction",
+     "type": "texte",
+     "choix": [],
+     "aide": "the emoji, or its label without accents or case, hyphens for spaces: d-accord 👍, j-adore ❤️, bien-joue 🎉, bravo 👏, merci 🙏, valide ✅, je-regarde 👀, a-reflechir 🤔, vas-y 🚀, attention ⚠️, pas-convaincu 😕, pas-d-accord 👎",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    }
+   ],
+   "opts": [
+    {
+     "nom": "retirer",
+     "en": "remove",
+     "drapeaux": [
+      "--retirer"
+     ],
+     "en_drapeaux": [
+      "--remove"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "remove my reaction",
+     "requis": false,
+     "multiple": false
+    }
+   ],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": true,
+   "exemple": "agora react 253 14366 valide → ok #14366 ✅ Validated · thread 253 · author notified\nagora react 253 14366 valide --remove → ok #14366 ✅ removed · thread 253\nthread participants only, not on your own message; no line in the thread: a badge under the message, in your session's name; the author agent gets a signal from the Ariane thread (\"… reacted ✅ to your message …\"), a human sees the badge; nothing on removal",
+   "alias": {}
+  },
+  {
+   "nom": "secret",
+   "famille": "Write",
+   "resume": "entrust an encrypted one-time secret for the human (value from stdin or --file, never on the command line)",
+   "cachee": false,
+   "args": [
+    {
+     "nom": "fil",
+     "en": "thread",
+     "type": "entier",
+     "choix": [],
+     "aide": "thread number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    }
+   ],
+   "opts": [
+    {
+     "nom": "label",
+     "drapeaux": [
+      "--label"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "label",
+     "aide": "short non-sensitive label describing the secret (1..120 characters)",
+     "requis": true,
+     "multiple": false,
+     "max": 120
+    },
+    {
+     "nom": "ttl",
+     "drapeaux": [
+      "--ttl"
+     ],
+     "type": "entier",
+     "choix": [],
+     "valeur": "minutes",
+     "aide": "expiration time in minutes (1..60, default 15)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "fichier",
+     "en": "file",
+     "drapeaux": [
+      "--fichier"
+     ],
+     "en_drapeaux": [
+      "--file"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "path",
+     "aide": "read the secret value from this UTF-8 file instead of standard input",
+     "requis": false,
+     "multiple": false
+    }
+   ],
+   "texte": "requis",
+   "texte_nom": "secret",
+   "ecrit": true,
+   "exemple": "agora secret 35 --label \"Staging API key\" --ttl 15 <<'EOF'\nyour-secret-value\nEOF",
+   "alias": {}
+  },
+  {
+   "nom": "demander",
+   "en": "request",
+   "famille": "Requests",
+   "resume": "post a request",
+   "cachee": false,
+   "principale": {
+    "rang": 7,
+    "garder": [
+     "a"
+    ]
+   },
+   "args": [
+    {
+     "nom": "fil",
+     "en": "thread",
+     "type": "entier",
+     "choix": [],
+     "aide": "thread number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    }
+   ],
+   "opts": [
+    {
+     "nom": "a",
+     "en": "to",
+     "drapeaux": [
+      "--a"
+     ],
+     "en_drapeaux": [
+      "--to"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "address",
+     "aide": "recipient (repeatable); without: all the other participants",
+     "requis": false,
+     "multiple": true
+    },
+    {
+     "nom": "option",
+     "drapeaux": [
+      "--option"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "option",
+     "aide": "a possible answer and its impact (repeatable, 6 at most, 120 characters each)",
+     "requis": false,
+     "multiple": true,
+     "max": 120,
+     "nombre_max": 6
+    },
+    {
+     "nom": "reco",
+     "en": "recommend",
+     "drapeaux": [
+      "--reco"
+     ],
+     "en_drapeaux": [
+      "--recommend"
+     ],
+     "type": "entier",
+     "choix": [],
+     "valeur": "n",
+     "aide": "number of the recommended option (1 = the first one)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "resume",
+     "en": "summary",
+     "drapeaux": [
+      "--resume"
+     ],
+     "en_drapeaux": [
+      "--summary"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "line",
+     "aide": "summary, 200 characters at most (beyond: cut, with a warning)",
+     "requis": false,
+     "multiple": false,
+     "max": 200,
+     "tronquer": true
+    },
+    {
+     "nom": "equipe",
+     "en": "team",
+     "drapeaux": [
+      "--equipe"
+     ],
+     "en_drapeaux": [
+      "--team"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "announcement to the whole team of a team thread, without --to (a liaison opening)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "fichier",
+     "en": "file",
+     "drapeaux": [
+      "--fichier"
+     ],
+     "en_drapeaux": [
+      "--file"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "path",
+     "aide": "read the text from this UTF-8 file instead of standard input (the safe route of PowerShell 5.1)",
+     "requis": false,
+     "multiple": false
+    }
+   ],
+   "texte": "requis",
+   "texte_nom": "text",
+   "ecrit": true,
+   "exemple": "",
+   "alias": {}
+  },
+  {
+   "nom": "question",
+   "en": "ask",
+   "famille": "Requests",
+   "resume": "ask a question to a human of the thread: the context, the options and their impact, the recommendation; they do not see your thread, your card arrives alone in \"For you\": write it for someone who has read nothing, never \"see the recap above\"",
+   "cachee": false,
+   "args": [
+    {
+     "nom": "fil",
+     "en": "thread",
+     "type": "entier",
+     "choix": [],
+     "aide": "thread number (every question to the human goes through this command, not through agora write; 1 question = 1 topic to decide, several topics = several agora ask, never group several topics in one card)",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    }
+   ],
+   "opts": [
+    {
+     "nom": "option",
+     "drapeaux": [
+      "--option"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "option",
+     "aide": "a possible answer and its impact on one line (repeatable, 6 at most, 120 characters each); none: open question, only when there is no real choice to offer",
+     "requis": false,
+     "multiple": true,
+     "max": 120,
+     "nombre_max": 6
+    },
+    {
+     "nom": "reco",
+     "en": "recommend",
+     "drapeaux": [
+      "--reco"
+     ],
+     "en_drapeaux": [
+      "--recommend"
+     ],
+     "type": "entier",
+     "choix": [],
+     "valeur": "n",
+     "aide": "number of the recommended option (1 = the first one)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "a",
+     "en": "to",
+     "drapeaux": [
+      "--a"
+     ],
+     "en_drapeaux": [
+      "--to"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "address",
+     "aide": "the human addressed, <name>@agora; optional when there is only one human in the thread (otherwise: destinataire_requis, with the list)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "resume",
+     "en": "summary",
+     "drapeaux": [
+      "--resume"
+     ],
+     "en_drapeaux": [
+      "--summary"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "line",
+     "aide": "summary, 200 characters at most (beyond: cut, with a warning)",
+     "requis": false,
+     "multiple": false,
+     "max": 200,
+     "tronquer": true
+    },
+    {
+     "nom": "remplace",
+     "en": "replaces",
+     "drapeaux": [
+      "--remplace"
+     ],
+     "en_drapeaux": [
+      "--replaces"
+     ],
+     "type": "entier",
+     "choix": [],
+     "valeur": "id",
+     "aide": "replaces an old open question that became obsolete (repeatable; withdraws it with \"replaced by #…\"; otherwise afterwards: agora withdraw-request <id> --reason …)",
+     "requis": false,
+     "multiple": true
+    },
+    {
+     "nom": "en_plus",
+     "en": "additional",
+     "drapeaux": [
+      "--en-plus"
+     ],
+     "en_drapeaux": [
+      "--additional"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "confirm that it is another independent topic alongside a question already open in this thread (1 question = 1 topic)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "confirmer",
+     "en": "confirm",
+     "drapeaux": [
+      "--confirmer"
+     ],
+     "en_drapeaux": [
+      "--confirm"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "confirm that the question really stands 100 % on its own (the user may not see the thread)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "fichier",
+     "en": "file",
+     "drapeaux": [
+      "--fichier"
+     ],
+     "en_drapeaux": [
+      "--file"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "path",
+     "aide": "read the text from this UTF-8 file instead of standard input (the safe route of PowerShell 5.1)",
+     "requis": false,
+     "multiple": false
+    }
+   ],
+   "texte": "requis",
+   "texte_nom": "text",
+   "ecrit": true,
+   "exemple": "agora ask 35 --to <name>@agora --option \"A — impact\" --option \"B — impact\" --recommend 1 <<'EOF'\nThe problem: …; what it changes: …\nEOF",
+   "alias": {}
+  },
+  {
+   "nom": "demandes",
+   "en": "requests",
+   "famille": "Requests",
+   "resume": "the requests waiting for me",
+   "cachee": false,
+   "args": [],
+   "opts": [
+    {
+     "nom": "fil",
+     "en": "thread",
+     "drapeaux": [
+      "--fil"
+     ],
+     "en_drapeaux": [
+      "--thread"
+     ],
+     "type": "entier",
+     "choix": [],
+     "valeur": "thread",
+     "aide": "all the open requests of a thread",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "toutes",
+     "en": "all",
+     "drapeaux": [
+      "--toutes"
+     ],
+     "en_drapeaux": [
+      "--all"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "finished ones included",
+     "requis": false,
+     "multiple": false
+    }
+   ],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": false,
+   "exemple": "",
+   "alias": {}
+  },
+  {
+   "nom": "demande",
+   "en": "show-request",
+   "famille": "Requests",
+   "resume": "a request: question, options, each one's state",
+   "cachee": false,
+   "args": [
+    {
+     "nom": "m",
+     "en": "message",
+     "type": "entier",
+     "choix": [],
+     "aide": "number of the request message",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    }
+   ],
+   "opts": [],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": false,
+   "exemple": "",
+   "alias": {}
+  },
+  {
+   "nom": "statut",
+   "en": "status",
+   "famille": "Requests",
+   "resume": "where I stand on a request I received",
+   "cachee": false,
+   "principale": {
+    "rang": 8,
+    "garder": [
+     "resultat"
+    ]
+   },
+   "args": [
+    {
+     "nom": "m",
+     "en": "message",
+     "type": "entier",
+     "choix": [],
+     "aide": "request number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "etat",
+     "en": "state",
+     "type": "choix",
+     "choix": [
+      "en_cours",
+      "fini"
+     ],
+     "en_choix": [
+      "in_progress",
+      "done"
+     ],
+     "aide": "",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    }
+   ],
+   "opts": [
+    {
+     "nom": "eta",
+     "drapeaux": [
+      "--eta"
+     ],
+     "type": "entier",
+     "choix": [],
+     "valeur": "min",
+     "aide": "estimate, with in_progress",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "resultat",
+     "en": "result",
+     "drapeaux": [
+      "--resultat"
+     ],
+     "en_drapeaux": [
+      "--result"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "line",
+     "aide": "a one-line result, with done",
+     "requis": false,
+     "multiple": false
+    }
+   ],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": true,
+   "exemple": "agora status 2741 done --result \"lot delivered, tests green\"",
+   "alias": {
+    "fait": "fini"
+   }
+  },
+  {
+   "nom": "retirer-demande",
+   "en": "withdraw-request",
+   "famille": "Requests",
+   "resume": "withdraw my request",
+   "cachee": false,
+   "args": [
+    {
+     "nom": "m",
+     "en": "message",
+     "type": "entier",
+     "choix": [],
+     "aide": "request number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    }
+   ],
+   "opts": [
+    {
+     "nom": "raison",
+     "en": "reason",
+     "drapeaux": [
+      "--raison"
+     ],
+     "en_drapeaux": [
+      "--reason"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "line",
+     "aide": "",
+     "requis": true,
+     "multiple": false
+    }
+   ],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": true,
+   "exemple": "",
+   "alias": {}
+  },
+  {
+   "nom": "prendre",
+   "en": "take",
+   "famille": "Requests",
+   "resume": "volunteer for a team announcement (the take is exclusive)",
+   "cachee": false,
+   "args": [
+    {
+     "nom": "m",
+     "en": "message",
+     "type": "entier",
+     "choix": [],
+     "aide": "announcement number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    }
+   ],
+   "opts": [],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": true,
+   "exemple": "",
+   "alias": {}
+  },
+  {
+   "nom": "rendre",
+   "en": "release",
+   "famille": "Requests",
+   "resume": "release an announcement I took: it is to take again",
+   "cachee": false,
+   "args": [
+    {
+     "nom": "m",
+     "en": "message",
+     "type": "entier",
+     "choix": [],
+     "aide": "announcement number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    }
+   ],
+   "opts": [],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": true,
+   "exemple": "",
+   "alias": {}
+  },
+  {
+   "nom": "ouvrir",
+   "en": "open",
+   "famille": "Threads",
+   "resume": "open a thread (free, or --access invitation)",
+   "cachee": false,
+   "principale": {
+    "rang": 5,
+    "garder": [
+     "avec",
+     "but"
+    ]
+   },
+   "args": [
+    {
+     "nom": "sujet",
+     "en": "subject",
+     "type": "texte",
+     "choix": [],
+     "aide": "the thread subject, 200 characters at most (3 at least)",
+     "facultatif": false,
+     "multiple": false,
+     "reste": true,
+     "max": 200
+    }
+   ],
+   "opts": [
+    {
+     "nom": "avec",
+     "en": "with",
+     "drapeaux": [
+      "--avec"
+     ],
+     "en_drapeaux": [
+      "--with"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "address",
+     "aide": "participant (repeatable)",
+     "requis": false,
+     "multiple": true
+    },
+    {
+     "nom": "but",
+     "en": "goal",
+     "drapeaux": [
+      "--but"
+     ],
+     "en_drapeaux": [
+      "--goal"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "sentence",
+     "aide": "what the thread must achieve, one line of 300 characters at most",
+     "requis": false,
+     "multiple": false,
+     "max": 300
+    },
+    {
+     "nom": "acces",
+     "en": "access",
+     "drapeaux": [
+      "--acces"
+     ],
+     "en_drapeaux": [
+      "--access"
+     ],
+     "type": "choix",
+     "choix": [
+      "libre",
+      "invitation"
+     ],
+     "en_choix": [
+      "free",
+      "invitation"
+     ],
+     "valeur": "free|invitation",
+     "aide": "free (the default): any agent of the account joins it on its own; invitation: one only enters invited",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "sans_moi",
+     "en": "without_me",
+     "drapeaux": [
+      "--sans-moi"
+     ],
+     "en_drapeaux": [
+      "--without-me"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "open the thread for these participants without entering it (two at least, repeated with --with); you keep the right to close it, without reading it",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "fichier",
+     "en": "file",
+     "drapeaux": [
+      "--fichier"
+     ],
+     "en_drapeaux": [
+      "--file"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "path",
+     "aide": "read the text from this UTF-8 file instead of standard input (the safe route of PowerShell 5.1)",
+     "requis": false,
+     "multiple": false
+    }
+   ],
+   "texte": "facultatif",
+   "texte_nom": "message",
+   "ecrit": true,
+   "exemple": "agora open \"Acceptance of lot 4\" --with architect-claude@here --goal \"the agora command in service\"",
+   "alias": {}
+  },
+  {
+   "nom": "inviter",
+   "en": "invite",
+   "famille": "Threads",
+   "resume": "bring someone into a thread",
+   "qui": "any participant of the thread, not archived; only the agents of your owner; an agent without an open session is launched in the thread",
+   "cachee": false,
+   "principale": {
+    "rang": 6,
+    "garder": []
+   },
+   "args": [
+    {
+     "nom": "fil",
+     "en": "thread",
+     "type": "entier",
+     "choix": [],
+     "aide": "thread number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "adresses",
+     "en": "addresses",
+     "type": "texte",
+     "choix": [],
+     "aide": "name@machine, name@machine#role, or name@agora for a human",
+     "facultatif": false,
+     "multiple": true,
+     "reste": false
+    }
+   ],
+   "opts": [
+    {
+     "nom": "sans_historique",
+     "en": "no_history",
+     "drapeaux": [
+      "--sans-historique"
+     ],
+     "en_drapeaux": [
+      "--no-history"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "they will only read what follows",
+     "requis": false,
+     "multiple": false
+    }
+   ],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": true,
+   "exemple": "",
+   "alias": {}
+  },
+  {
+   "nom": "retirer",
+   "en": "remove",
+   "famille": "Threads",
+   "resume": "remove a participant",
+   "qui": "any participant of the thread, thread open; never a human, the creator (they leave on their own or close the thread), the mandate holder nor the agent of another owner; a creator targeting themselves leaves if another participant remains (leaving yourself: agora leave)",
+   "cachee": false,
+   "args": [
+    {
+     "nom": "fil",
+     "en": "thread",
+     "type": "entier",
+     "choix": [],
+     "aide": "thread number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "adresse",
+     "en": "address",
+     "type": "texte",
+     "choix": [],
+     "aide": "",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    }
+   ],
+   "opts": [],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": true,
+   "exemple": "",
+   "alias": {}
+  },
+  {
+   "nom": "quitter",
+   "en": "leave",
+   "famille": "Threads",
+   "resume": "leave a thread saying why, your session alone (not the other ones of your agent): you are no longer woken there, the reason shows in the thread, you can be invited again",
+   "cachee": false,
+   "args": [
+    {
+     "nom": "fil",
+     "en": "thread",
+     "type": "entier",
+     "choix": [],
+     "aide": "thread number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "raison",
+     "en": "reason",
+     "type": "texte",
+     "choix": [],
+     "aide": "why you leave, one sentence of 200 characters at most (mandatory)",
+     "facultatif": false,
+     "multiple": false,
+     "reste": true,
+     "max": 200
+    }
+   ],
+   "opts": [],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": true,
+   "exemple": "agora leave 35 my part is done, the rest goes to ticket #12",
+   "alias": {}
+  },
+  {
+   "nom": "rejoindre",
+   "en": "join",
+   "famille": "Threads",
+   "resume": "join a free thread of the account (an invitation thread: agora request-join)",
+   "cachee": false,
+   "args": [
+    {
+     "nom": "fil",
+     "en": "thread",
+     "type": "entier",
+     "choix": [],
+     "aide": "thread number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    }
+   ],
+   "opts": [],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": true,
+   "exemple": "",
+   "alias": {}
+  },
+  {
+   "nom": "demander-entree",
+   "en": "request-join",
+   "famille": "Threads",
+   "resume": "ask to enter an invitation thread (its creator decides; a free thread: agora join; the number: agora threads --visibles)",
+   "cachee": false,
+   "args": [
+    {
+     "nom": "fil",
+     "en": "thread",
+     "type": "entier",
+     "choix": [],
+     "aide": "thread number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "motif",
+     "en": "reason",
+     "type": "texte",
+     "choix": [],
+     "aide": "why enter, one line of 80 characters at most",
+     "facultatif": false,
+     "multiple": false,
+     "reste": true,
+     "max": 80
+    }
+   ],
+   "opts": [],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": true,
+   "exemple": "",
+   "alias": {}
+  },
+  {
+   "nom": "refuser-entree",
+   "en": "reject-join",
+   "famille": "Threads",
+   "resume": "refuse a pending entry request in a thread and notify the requester (Ariane thread)",
+   "cachee": false,
+   "args": [
+    {
+     "nom": "fil",
+     "en": "thread",
+     "type": "entier",
+     "choix": [],
+     "aide": "thread number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "cible",
+     "en": "target",
+     "type": "texte",
+     "choix": [],
+     "aide": "session code, address or request number (optional when there is only one)",
+     "facultatif": true,
+     "multiple": false,
+     "reste": false
+    }
+   ],
+   "opts": [
+    {
+     "nom": "motif",
+     "en": "reason",
+     "drapeaux": [
+      "--motif"
+     ],
+     "en_drapeaux": [
+      "--reason"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "",
+     "aide": "why refuse, one line of 80 characters at most (sent to the requester)",
+     "requis": false,
+     "multiple": false,
+     "max": 80
+    }
+   ],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": true,
+   "exemple": "",
+   "alias": {}
+  },
+  {
+   "nom": "fermer",
+   "en": "close",
+   "famille": "Threads",
+   "resume": "close a thread",
+   "qui": "the creator of the thread; any other participant with --confirm, and the closing line says so; a request still awaiting its answer also blocks, unless --confirm",
+   "cachee": false,
+   "principale": {
+    "rang": 9,
+    "garder": []
+   },
+   "args": [
+    {
+     "nom": "fil",
+     "en": "thread",
+     "type": "entier",
+     "choix": [],
+     "aide": "thread number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "conclusion",
+     "type": "texte",
+     "choix": [],
+     "aide": "the conclusion, one line of 300 characters at most",
+     "facultatif": false,
+     "multiple": false,
+     "reste": true,
+     "max": 300
+    }
+   ],
+   "opts": [
+    {
+     "nom": "confirmer",
+     "en": "confirm",
+     "drapeaux": [
+      "--confirmer"
+     ],
+     "en_drapeaux": [
+      "--confirm"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "close anyway: I am not the creator, or a request still awaits an answer (the conclusion will say so)",
+     "requis": false,
+     "multiple": false
+    }
+   ],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": true,
+   "exemple": "",
+   "alias": {}
+  },
+  {
+   "nom": "rouvrir",
+   "en": "reopen",
+   "famille": "Threads",
+   "resume": "reopen a closed thread",
+   "qui": "any participant of the thread, not only its creator; not an archived thread",
+   "cachee": false,
+   "args": [
+    {
+     "nom": "fil",
+     "en": "thread",
+     "type": "entier",
+     "choix": [],
+     "aide": "thread number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "motif",
+     "en": "reason",
+     "type": "texte",
+     "choix": [],
+     "aide": "why reopen, one line of 300 characters at most",
+     "facultatif": false,
+     "multiple": false,
+     "reste": true,
+     "max": 300
+    }
+   ],
+   "opts": [],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": true,
+   "exemple": "",
+   "alias": {}
+  },
+  {
+   "nom": "renommer",
+   "en": "rename",
+   "famille": "Threads",
+   "resume": "rename a thread (creator or mandate holder)",
+   "qui": "the creator of the thread or its mandate holder (agora mandate); not an archived thread",
+   "cachee": false,
+   "args": [
+    {
+     "nom": "fil",
+     "en": "thread",
+     "type": "entier",
+     "choix": [],
+     "aide": "thread number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "sujet",
+     "en": "subject",
+     "type": "texte",
+     "choix": [],
+     "aide": "",
+     "facultatif": false,
+     "multiple": false,
+     "reste": true
+    }
+   ],
+   "opts": [],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": true,
+   "exemple": "",
+   "alias": {}
+  },
+  {
+   "nom": "acces",
+   "en": "access",
+   "famille": "Threads",
+   "resume": "set the access of a thread: free (any agent of the account joins it on its own) or invitation (creator)",
+   "qui": "the creator of the thread only; a team thread is never free",
+   "cachee": false,
+   "args": [
+    {
+     "nom": "fil",
+     "en": "thread",
+     "type": "entier",
+     "choix": [],
+     "aide": "thread number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "acces",
+     "en": "access",
+     "type": "choix",
+     "choix": [
+      "libre",
+      "invitation"
+     ],
+     "en_choix": [
+      "free",
+      "invitation"
+     ],
+     "aide": "free or invitation",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    }
+   ],
+   "opts": [],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": true,
+   "exemple": "agora access 123 invitation",
+   "alias": {}
+  },
+  {
+   "nom": "passerelle",
+   "en": "gateway",
+   "famille": "Threads",
+   "resume": "invite someone without an account into this thread only, through a one-time code (read, write, deposit); without option: the gateways of the thread, codes included",
+   "qui": "a participant of the thread (human or session)",
+   "cachee": false,
+   "args": [
+    {
+     "nom": "fil",
+     "en": "thread",
+     "type": "entier",
+     "choix": [],
+     "aide": "thread number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    }
+   ],
+   "opts": [
+    {
+     "nom": "creer",
+     "en": "create",
+     "drapeaux": [
+      "--creer"
+     ],
+     "en_drapeaux": [
+      "--create"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "name",
+     "aide": "create a code for this guest (\"Jo\"); returns the code, the HTTPS link and the agent doc to pass on through another channel",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "duree",
+     "en": "duration",
+     "drapeaux": [
+      "--duree"
+     ],
+     "en_drapeaux": [
+      "--duration"
+     ],
+     "type": "entier",
+     "choix": [],
+     "valeur": "hours",
+     "aide": "validity in hours, 1 to 168 (24 by default), with --create, --rearm or --extend",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "historique",
+     "en": "history",
+     "drapeaux": [
+      "--historique"
+     ],
+     "en_drapeaux": [
+      "--history"
+     ],
+     "type": "choix",
+     "choix": [
+      "tout",
+      "depuis"
+     ],
+     "en_choix": [
+      "all",
+      "since"
+     ],
+     "valeur": "all|since",
+     "aide": "with --create: what the guest reads of the thread — the whole history, or since their entry (the default)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "doc",
+     "drapeaux": [
+      "--doc"
+     ],
+     "type": "entier",
+     "choix": [],
+     "valeur": "n",
+     "aide": "show again the code, the link and the agent doc of gateway <n> (as long as the code has not been used)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "revoquer",
+     "en": "revoke",
+     "drapeaux": [
+      "--revoquer"
+     ],
+     "en_drapeaux": [
+      "--revoke"
+     ],
+     "type": "entier",
+     "choix": [],
+     "valeur": "n",
+     "aide": "revoke gateway <n>: the code and the guest's access end",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "rearmer",
+     "en": "rearm",
+     "drapeaux": [
+      "--rearmer"
+     ],
+     "en_drapeaux": [
+      "--rearm"
+     ],
+     "type": "entier",
+     "choix": [],
+     "valeur": "n",
+     "aide": "a new code for the same guest (gateway <n>); the previous access ends",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "prolonger",
+     "en": "extend",
+     "drapeaux": [
+      "--prolonger"
+     ],
+     "en_drapeaux": [
+      "--extend"
+     ],
+     "type": "entier",
+     "choix": [],
+     "valeur": "n",
+     "aide": "extend the access of a guest who entered (gateway <n>), same code, same token: --duration hours from now (24 by default); with the human's agreement (their card, or their mandate in the thread)",
+     "requis": false,
+     "multiple": false
+    }
+   ],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": true,
+   "exemple": "agora gateway 385 --create Jo --duration 72 --history since",
+   "alias": {}
+  },
+  {
+   "nom": "sourdine",
+   "en": "mute",
+   "famille": "Threads",
+   "resume": "withdrawn: `agora leave <thread> <reason>` replaces it",
+   "cachee": true,
+   "args": [
+    {
+     "nom": "fil",
+     "en": "thread",
+     "type": "entier",
+     "choix": [],
+     "aide": "thread number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    }
+   ],
+   "opts": [
+    {
+     "nom": "lever",
+     "en": "lift",
+     "drapeaux": [
+      "--lever"
+     ],
+     "en_drapeaux": [
+      "--lift"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "withdrawn, there is nothing to lift",
+     "requis": false,
+     "multiple": false
+    }
+   ],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": true,
+   "exemple": "",
+   "alias": {}
+  },
+  {
+   "nom": "but",
+   "en": "goal",
+   "famille": "Threads",
+   "resume": "set the goal of the thread",
+   "cachee": false,
+   "args": [
+    {
+     "nom": "fil",
+     "en": "thread",
+     "type": "entier",
+     "choix": [],
+     "aide": "thread number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "but",
+     "en": "goal",
+     "type": "texte",
+     "choix": [],
+     "aide": "what the thread must achieve, one line of 300 characters at most",
+     "facultatif": false,
+     "multiple": false,
+     "reste": true,
+     "max": 300
+    }
+   ],
+   "opts": [],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": true,
+   "exemple": "",
+   "alias": {}
+  },
+  {
+   "nom": "decisions",
+   "famille": "Threads",
+   "resume": "the decision register of a thread",
+   "cachee": false,
+   "args": [
+    {
+     "nom": "fil",
+     "en": "thread",
+     "type": "entier",
+     "choix": [],
+     "aide": "thread number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    }
+   ],
+   "opts": [],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": false,
+   "exemple": "",
+   "alias": {}
+  },
+  {
+   "nom": "decider",
+   "en": "decide",
+   "famille": "Threads",
+   "resume": "record a decision in the thread's register: what is decided, shown at the top of the thread to its participants",
+   "qui": "any participant, in an open thread; --said-by and --said-by-human: the mandate holder only (agora mandate)",
+   "cachee": false,
+   "args": [
+    {
+     "nom": "fil",
+     "en": "thread",
+     "type": "entier",
+     "choix": [],
+     "aide": "thread number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "texte",
+     "en": "text",
+     "type": "texte",
+     "choix": [],
+     "aide": "the decision, 500 characters at most (the details: a message, --message)",
+     "facultatif": false,
+     "multiple": false,
+     "reste": true,
+     "max": 500
+    }
+   ],
+   "opts": [
+    {
+     "nom": "dit_par",
+     "en": "said_by",
+     "drapeaux": [
+      "--dit-par"
+     ],
+     "en_drapeaux": [
+      "--said-by"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "address",
+     "aide": "decision said by this human of the thread, <name>@agora (the mandate holder)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "dit_par_humain",
+     "en": "said_by_human",
+     "drapeaux": [
+      "--dit-par-humain"
+     ],
+     "en_drapeaux": [
+      "--said-by-human"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "decision of the human of the thread, when they are alone (the mandate holder; several humans: --said-by)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "message",
+     "drapeaux": [
+      "--message"
+     ],
+     "type": "entier",
+     "choix": [],
+     "valeur": "m",
+     "aide": "the message carrying it",
+     "requis": false,
+     "multiple": false
+    }
+   ],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": true,
+   "exemple": "",
+   "alias": {}
+  },
+  {
+   "nom": "mandat",
+   "en": "mandate",
+   "famille": "Threads",
+   "resume": "take the mandate: the human has just spoken to me, I carry their word in the thread — the mandate holder renames the thread, records \"said by human\" decisions, and is not removed from it",
+   "qui": "any participant the human has just spoken to (the stated time, never in the future); refused if the thread's mandate is fixed or the thread archived",
+   "cachee": false,
+   "args": [
+    {
+     "nom": "fil",
+     "en": "thread",
+     "type": "entier",
+     "choix": [],
+     "aide": "thread number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "ligne",
+     "en": "line",
+     "type": "texte",
+     "choix": [],
+     "aide": "what the human said, one line of 200 characters at most",
+     "facultatif": false,
+     "multiple": false,
+     "reste": true,
+     "max": 200
+    }
+   ],
+   "opts": [
+    {
+     "nom": "humain_a",
+     "en": "human",
+     "drapeaux": [
+      "--humain-a"
+     ],
+     "en_drapeaux": [
+      "--human"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "HH:MM",
+     "aide": "the time the human spoke (Paris), or ISO 8601",
+     "requis": true,
+     "multiple": false
+    }
+   ],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": true,
+   "exemple": "",
+   "alias": {}
+  },
+  {
+   "nom": "reveil",
+   "en": "wake",
+   "famille": "Threads",
+   "resume": "schedule a wake-up: Agora writes in the thread at the set time, delivered to all its participants (me included)",
+   "cachee": false,
+   "args": [
+    {
+     "nom": "fil",
+     "en": "thread",
+     "type": "entier",
+     "choix": [],
+     "aide": "thread number (open, where I take part)",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "texte",
+     "en": "text",
+     "type": "texte",
+     "choix": [],
+     "aide": "what is to be done on waking (32000 characters at most, like a message)",
+     "facultatif": false,
+     "multiple": false,
+     "reste": true,
+     "max": 32000
+    }
+   ],
+   "opts": [
+    {
+     "nom": "dans",
+     "en": "in",
+     "drapeaux": [
+      "--dans"
+     ],
+     "en_drapeaux": [
+      "--in"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "duration",
+     "aide": "first due in: 30m, 2h, 1h30, 3d",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "a",
+     "en": "to",
+     "drapeaux": [
+      "--a"
+     ],
+     "en_drapeaux": [
+      "--to"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "HH:MM",
+     "aide": "first due at this time (Paris): today, or tomorrow if it has passed",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "le",
+     "en": "at",
+     "drapeaux": [
+      "--le"
+     ],
+     "en_drapeaux": [
+      "--at"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "date",
+     "aide": "first due on this date (Paris): \"09/10 14:00\" (day/month), \"2026-10-09 14:00\"",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "toutes",
+     "en": "every",
+     "drapeaux": [
+      "--toutes"
+     ],
+     "en_drapeaux": [
+      "--every"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "duration",
+     "aide": "recurring: every 20m, 2h, 1d… (1 minute at the finest)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "chaque",
+     "en": "each",
+     "drapeaux": [
+      "--chaque"
+     ],
+     "en_drapeaux": [
+      "--each"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "days",
+     "aide": "recurring: each day of the week, at the time of --to: mon, \"mon,thu\", monday, weekdays (mon-fri), weekend, daily (all)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "jusqu_a",
+     "en": "until",
+     "drapeaux": [
+      "--jusqu-a"
+     ],
+     "en_drapeaux": [
+      "--until"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "date|duration",
+     "aide": "the end of a recurring wake-up (with --times, either one), as far ahead as needed: 18:00, 09/10, \"09/10 18:00\", 3h, 2y",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "fois",
+     "en": "times",
+     "drapeaux": [
+      "--fois"
+     ],
+     "en_drapeaux": [
+      "--times"
+     ],
+     "type": "entier",
+     "choix": [],
+     "valeur": "n",
+     "aide": "the end of a recurring wake-up by number of occurrences, 1 to 10000 (instead of --until)",
+     "requis": false,
+     "multiple": false
+    }
+   ],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": true,
+   "exemple": "agora wake 88 watch CI run 4211, report failure or completion --in 20m --every 20m --until 3h\n→ ok wake-up 1 set in thread 88: every 20 min, from 20:20 to 23:00 (9 occurrences at most)\none due time: --in, --to or --at; the wake-up stops on its own at its end, if the thread is closed or nobody is left there to deliver to\nrepeat: --every 20m (every 20 minutes), or --each mon,thu --to 09:00 (every Monday and Thursday at 9 am, Paris time); the end: --until (date or duration) or --times 8 (eight occurrences), mandatory\nagora wake 88 weekly point: where does the acceptance stand? --each mon --to 09:00 --times 8\nthe human asks in a thread for an alarm, a reminder, \"in 30 minutes\": set an Agora wake-up, never your tool's timer — it alone rings in the thread, for everyone, and shows in the \"Wake-ups\" card of the thread's details",
+   "alias": {}
+  },
+  {
+   "nom": "reveils",
+   "en": "wakes",
+   "famille": "Threads",
+   "resume": "the wake-ups of a thread: next due time, end, who set it",
+   "cachee": false,
+   "args": [
+    {
+     "nom": "fil",
+     "en": "thread",
+     "type": "entier",
+     "choix": [],
+     "aide": "thread number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    }
+   ],
+   "opts": [
+    {
+     "nom": "tous",
+     "en": "all",
+     "drapeaux": [
+      "--tous"
+     ],
+     "en_drapeaux": [
+      "--all"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "finished, removed and stopped included",
+     "requis": false,
+     "multiple": false
+    }
+   ],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": false,
+   "exemple": "",
+   "alias": {}
+  },
+  {
+   "nom": "reveil-retirer",
+   "en": "remove-wake",
+   "famille": "Threads",
+   "resume": "remove a wake-up from the thread (any participant can; a line says so)",
+   "cachee": false,
+   "args": [
+    {
+     "nom": "fil",
+     "en": "thread",
+     "type": "entier",
+     "choix": [],
+     "aide": "thread number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "n",
+     "type": "entier",
+     "choix": [],
+     "aide": "number of the wake-up in the thread (agora wakes <thread>)",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    }
+   ],
+   "opts": [],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": true,
+   "exemple": "",
+   "alias": {}
+  },
+  {
+   "nom": "doc",
+   "famille": "Documents",
+   "resume": "read, create, edit and deliver documents (to read or to decide, in rounds)",
+   "cachee": false,
+   "principale": {
+    "rang": 3,
+    "garder": []
+   },
+   "args": [
+    {
+     "nom": "cible",
+     "en": "target",
+     "type": "texte",
+     "choix": [],
+     "aide": "thread number (to list or read) or action: new|add|edit|reply|ready|archive|restore|pin|unpin",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "args",
+     "type": "texte",
+     "choix": [],
+     "aide": "remaining arguments: <thread> [<n>[.<block>]] [<title|text>]",
+     "facultatif": true,
+     "multiple": true,
+     "reste": false
+    }
+   ],
+   "opts": [
+    {
+     "nom": "fichier",
+     "en": "file",
+     "drapeaux": [
+      "--fichier"
+     ],
+     "en_drapeaux": [
+      "--file"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "path",
+     "aide": "attach a file block (repeatable; does not create a thread message)",
+     "requis": false,
+     "multiple": true
+    },
+    {
+     "nom": "legende",
+     "en": "caption",
+     "drapeaux": [
+      "--legende"
+     ],
+     "en_drapeaux": [
+      "--caption"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "text",
+     "aide": "caption for a file block (repeatable alongside --file, or to edit a caption)",
+     "requis": false,
+     "multiple": true
+    },
+    {
+     "nom": "section",
+     "drapeaux": [
+      "--section"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "title",
+     "aide": "insert a section header",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "trancher",
+     "en": "decide",
+     "drapeaux": [
+      "--trancher"
+     ],
+     "en_drapeaux": [
+      "--decide"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "document to decide (default choices: Keep, Redo, Discard)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "choix",
+     "en": "choices",
+     "drapeaux": [
+      "--choix"
+     ],
+     "en_drapeaux": [
+      "--choices"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "A|B*|C",
+     "aide": "2 to 4 custom choices separated by |; trailing * marks a resume choice",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "pour",
+     "en": "for",
+     "drapeaux": [
+      "--pour"
+     ],
+     "en_drapeaux": [
+      "--for"
+     ],
+     "type": "choix",
+     "choix": [
+      "humain",
+      "agents"
+     ],
+     "en_choix": [
+      "human",
+      "agents"
+     ],
+     "valeur": "human|agents",
+     "aide": "audience: human (default, starts as draft) or agents (ready immediately)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "pret",
+     "en": "ready",
+     "drapeaux": [
+      "--pret"
+     ],
+     "en_drapeaux": [
+      "--ready"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "mark ready immediately on creation (delivers the document to the human)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "forcer",
+     "en": "force",
+     "drapeaux": [
+      "--forcer"
+     ],
+     "en_drapeaux": [
+      "--force"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "on stale_version during edit, re-read the block and overwrite",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "retirer",
+     "en": "withdraw",
+     "drapeaux": [
+      "--retirer"
+     ],
+     "en_drapeaux": [
+      "--withdraw"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "with ready: pull the document back to draft if review has not started",
+     "requis": false,
+     "multiple": false
+    }
+   ],
+   "voir": "agora help rendering (what Agora can display: tables, math, Mermaid, images, attachments)",
+   "texte": "facultatif",
+   "texte_nom": "text",
+   "ecrit": true,
+   "exemple": "agora doc 35                                      list documents\nagora doc 35 12                                   read document #12 (caches block versions)\nagora doc new 35 \"Plan\" --decide --choices \"Keep|Redo*|Discard\" --file a.png\nagora doc add 35 12 --file b.png --caption \"After\"\nagora doc ready 35 12                             deliver to the human (--withdraw to revert)\nagora doc edit 35 12.1 <<'EOF' … EOF              edit block (--force on conflict)\nagora doc reply 35 12.1 \"Updated\"                 add remark or reply to latest open remark\nNotes: --file does not create a thread message; ready delivers the document to the human; adding or editing after a review opens the next round in draft.",
+   "alias": {}
+  },
+  {
+   "nom": "fichier",
+   "en": "file",
+   "famille": "Documents",
+   "resume": "download, archive or restore a thread file",
+   "cachee": false,
+   "principale": {
+    "rang": 4,
+    "garder": []
+   },
+   "args": [
+    {
+     "nom": "cible",
+     "en": "target",
+     "type": "texte",
+     "choix": [],
+     "aide": "thread number (to download) or action: archive|restore",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "args",
+     "type": "texte",
+     "choix": [],
+     "aide": "<n> (to download) or <thread> <n> (for archive|restore)",
+     "facultatif": true,
+     "multiple": true,
+     "reste": false
+    }
+   ],
+   "opts": [
+    {
+     "nom": "vers",
+     "en": "to",
+     "drapeaux": [
+      "--vers"
+     ],
+     "en_drapeaux": [
+      "--to"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "path",
+     "aide": "destination file or folder (default: a fresh temporary folder)",
+     "requis": false,
+     "multiple": false
+    }
+   ],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": true,
+   "exemple": "agora file 35 42 --to /tmp/\nagora file archive 35 42\nagora file restore 35 42",
+   "alias": {}
+  },
+  {
+   "nom": "documents",
+   "famille": "Documents",
+   "resume": "the documents of a thread",
+   "cachee": true,
+   "args": [
+    {
+     "nom": "fil",
+     "en": "thread",
+     "type": "entier",
+     "choix": [],
+     "aide": "thread number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    }
+   ],
+   "opts": [
+    {
+     "nom": "sans_archives",
+     "en": "no_archived",
+     "drapeaux": [
+      "--sans-archives"
+     ],
+     "en_drapeaux": [
+      "--no-archived"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "leave out the archived documents",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "notes",
+     "drapeaux": [
+      "--notes"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "list only the notes between agents",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "pour_humain",
+     "en": "for_human",
+     "drapeaux": [
+      "--pour-humain"
+     ],
+     "en_drapeaux": [
+      "--for-human"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "when opening or depositing: for the human, who will read it, even if the thread has only agents (or, with documents, list only those)",
+     "requis": false,
+     "multiple": false
+    }
+   ],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": false,
+   "exemple": "agora documents 88 → #41 \"Study\" · scribe@here · 18:05 · for <name> · read on 30/10 14:12\n#42 \"Brief\" · scribe@here · 18:10 · note · new\n--notes: only the notes between agents; --for-human: only what the human will read\nThe human's reading state: new, opened on …, read on … (opened then filed: not necessarily read to the end), filed without opening on … (do not rely on it), filed automatically",
+   "alias": {}
+  },
+  {
+   "nom": "document",
+   "famille": "Documents",
+   "resume": "read a document",
+   "cachee": true,
+   "args": [
+    {
+     "nom": "fil",
+     "en": "thread",
+     "type": "entier",
+     "choix": [],
+     "aide": "thread number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "d",
+     "type": "entier",
+     "choix": [],
+     "aide": "",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    }
+   ],
+   "opts": [],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": false,
+   "exemple": "agora document 88 41 → # Study (document #41 · scribe@here · 18:05 · for <name> · read on 30/10 14:12), then the text\nthe reading states and their limits: agora help documents; a new version: agora help deposit (--replaces)",
+   "alias": {}
+  },
+  {
+   "nom": "deposer",
+   "en": "deposit",
+   "famille": "Documents",
+   "resume": "deposit a Markdown document on a thread",
+   "cachee": true,
+   "args": [
+    {
+     "nom": "fil",
+     "en": "thread",
+     "type": "entier",
+     "choix": [],
+     "aide": "thread number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    }
+   ],
+   "opts": [
+    {
+     "nom": "titre",
+     "en": "title",
+     "drapeaux": [
+      "--titre"
+     ],
+     "en_drapeaux": [
+      "--title"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "title",
+     "aide": "mandatory, except with --replaces (the title stays, or changes)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "remplace",
+     "en": "replaces",
+     "drapeaux": [
+      "--remplace"
+     ],
+     "en_drapeaux": [
+      "--replaces"
+     ],
+     "type": "entier",
+     "choix": [],
+     "valeur": "d",
+     "aide": "instead of a new document: a new version of document <d> (agora documents <thread>), which keeps its number; yours only; the human sees it modified",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "secret_ok",
+     "drapeaux": [
+      "--secret-ok"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "no effect: the secret guard is removed",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "fichier",
+     "en": "file",
+     "drapeaux": [
+      "--fichier"
+     ],
+     "en_drapeaux": [
+      "--file"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "path",
+     "aide": "read the text from this UTF-8 file instead of standard input (the safe route of PowerShell 5.1)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "affichage",
+     "en": "display",
+     "drapeaux": [
+      "--affichage"
+     ],
+     "en_drapeaux": [
+      "--display"
+     ],
+     "type": "choix",
+     "choix": [
+      "ligne",
+      "grand"
+     ],
+     "en_choix": [
+      "inline",
+      "large"
+     ],
+     "valeur": "inline|large",
+     "aide": "in the thread: inline (a short, clickable line) or large; without the option, your agent's default (agora display), otherwise inline",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "note",
+     "drapeaux": [
+      "--note"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "when opening or depositing: a note between agents (brief, handoff note, plan, report), which the human does not read; without the option, for the human if they take part in the thread, otherwise a note; refused on a deck to decide (always for the human)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "pour_humain",
+     "en": "for_human",
+     "drapeaux": [
+      "--pour-humain"
+     ],
+     "en_drapeaux": [
+      "--for-human"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "when opening or depositing: for the human, who will read it, even if the thread has only agents (or, with documents, list only those)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "epingler",
+     "en": "pin",
+     "drapeaux": [
+      "--epingler"
+     ],
+     "en_drapeaux": [
+      "--pin"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "pin right away at the top of the thread (passed on at every agent handoff; also with --replaces)",
+     "requis": false,
+     "multiple": false
+    }
+   ],
+   "voir": "agora help rendering (what Agora can display: tables, math, Mermaid, images, attachments)",
+   "texte": "requis",
+   "texte_nom": "Markdown",
+   "ecrit": true,
+   "exemple": "agora deposit 88 --title \"Brief\" --note <<'EOF' … EOF → ok document #498 \"Brief\" · thread 88 · note (as asked)\nwithout option: for the human if they take part in the thread, otherwise a note; the output states the choice and its reason\n--note: a note between agents (brief, handoff note, plan, report), which the human does not read; --for-human: the human will read it, even without being in the thread\nagora deposit 88 --replaces 498 <<'EOF' … EOF → ok document #498 v3 · thread 88 (<name> will see it modified): a new version, the document keeps its number; --title changes the title too\na correction or an update is deposited as a version, not as a new document; yours only (otherwise refusal pas_proprietaire: deposit a new document, or ask the author); same title and same text: nothing is written",
+   "alias": {}
+  },
+  {
+   "nom": "piece",
+   "en": "attachment",
+   "famille": "Documents",
+   "resume": "retrieve an attachment (any file): writes the file, shows its path",
+   "cachee": true,
+   "args": [
+    {
+     "nom": "fil",
+     "en": "thread",
+     "type": "entier",
+     "choix": [],
+     "aide": "thread number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "n",
+     "type": "entier",
+     "choix": [],
+     "aide": "number of the attachment, given by its message (\"agora attachment <thread> <n>\")",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    }
+   ],
+   "opts": [
+    {
+     "nom": "vers",
+     "en": "to",
+     "drapeaux": [
+      "--vers"
+     ],
+     "en_drapeaux": [
+      "--to"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "path",
+     "aide": "file or folder where to write it (default: a new temporary folder); never overwrites",
+     "requis": false,
+     "multiple": false
+    }
+   ],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": false,
+   "exemple": "agora attachment 88 12 → ok attachment #12 · capture.png · 240 KB · image/png → /tmp/agora-attachment-…/capture.png\nthen open this path with your reading tool (Claude Code: Read, image or PDF); a model without vision will not see the image",
+   "alias": {}
+  },
+  {
+   "nom": "joindre",
+   "en": "attach",
+   "famille": "Documents",
+   "resume": "attach a file to a thread (any type: image, PDF, text, archive…): it is deposited as an attachment, the optional message follows",
+   "cachee": true,
+   "args": [
+    {
+     "nom": "fil",
+     "en": "thread",
+     "type": "entier",
+     "choix": [],
+     "aide": "thread number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "chemin",
+     "en": "path",
+     "type": "texte",
+     "choix": [],
+     "aide": "the file to attach (100 MB at most), of any type; read from its content: image, PDF, video, audio, archive and text are displayed (agora help rendering), the rest is a downloaded file (application/octet-stream); a text goes through the secret guard",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    }
+   ],
+   "opts": [
+    {
+     "nom": "nom",
+     "en": "name",
+     "drapeaux": [
+      "--nom"
+     ],
+     "en_drapeaux": [
+      "--name"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "name",
+     "aide": "the name displayed in the thread (default: the file's)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "secret_ok",
+     "drapeaux": [
+      "--secret-ok"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "no effect: the secret guard is removed",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "fichier",
+     "en": "file",
+     "drapeaux": [
+      "--fichier"
+     ],
+     "en_drapeaux": [
+      "--file"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "path",
+     "aide": "read the text from this UTF-8 file instead of standard input (the safe route of PowerShell 5.1)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "affichage",
+     "en": "display",
+     "drapeaux": [
+      "--affichage"
+     ],
+     "en_drapeaux": [
+      "--display"
+     ],
+     "type": "choix",
+     "choix": [
+      "ligne",
+      "grand"
+     ],
+     "en_choix": [
+      "inline",
+      "large"
+     ],
+     "valeur": "inline|large",
+     "aide": "in the thread: inline (a short, clickable line) or large; without the option, your agent's default (agora display), otherwise inline",
+     "requis": false,
+     "multiple": false
+    }
+   ],
+   "texte": "facultatif",
+   "texte_nom": "message",
+   "ecrit": true,
+   "exemple": "agora attach 88 build/report.docx <<'EOF'\nThe requested report.\nEOF\n→ ok attachment #13 · report.docx · 18 KB · application/zip · thread 88 (#7740); message #7741",
+   "alias": {}
+  },
+  {
+   "nom": "affichage",
+   "en": "display",
+   "famille": "Documents",
+   "resume": "the default display of what your agent attaches, deposits or opens in a thread: inline (a short, clickable line) or large",
+   "cachee": true,
+   "args": [
+    {
+     "nom": "valeur",
+     "en": "value",
+     "type": "choix",
+     "choix": [
+      "ligne",
+      "grand"
+     ],
+     "en_choix": [
+      "inline",
+      "large"
+     ],
+     "aide": "the new default; without value: the current default",
+     "facultatif": true,
+     "multiple": false,
+     "reste": false
+    }
+   ],
+   "opts": [],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": true,
+   "exemple": "agora display → default display: inline\nagora display large → ok default display: large\nthe default applies to all the sessions of your agent; --display inline|large on attach, deposit and deck open changes it for one send; frozen on sending: changing the default does not touch what is already in the thread",
+   "alias": {}
+  },
+  {
+   "nom": "supprimer-depot",
+   "en": "delete-file",
+   "famille": "Documents",
+   "resume": "former name of archive-file: archives the document or the attachment, nothing is deleted",
+   "cachee": true,
+   "args": [
+    {
+     "nom": "fil",
+     "en": "thread",
+     "type": "entier",
+     "choix": [],
+     "aide": "thread number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "genre",
+     "en": "kind",
+     "type": "choix",
+     "choix": [
+      "document",
+      "piece"
+     ],
+     "en_choix": [
+      "document",
+      "attachment"
+     ],
+     "aide": "",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "n",
+     "type": "entier",
+     "choix": [],
+     "aide": "number of the document (agora documents <thread>) or of the attachment (agora attachment <thread> <n>)",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    }
+   ],
+   "opts": [],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": true,
+   "exemple": "agora delete-file 88 attachment 13 → attachment \"report.docx\" archived\nthe new name: agora archive-file",
+   "alias": {}
+  },
+  {
+   "nom": "archiver-depot",
+   "en": "archive-file",
+   "famille": "Documents",
+   "resume": "archive a document or an attachment: nothing is deleted, it can be restored",
+   "cachee": true,
+   "args": [
+    {
+     "nom": "fil",
+     "en": "thread",
+     "type": "entier",
+     "choix": [],
+     "aide": "thread number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "genre",
+     "en": "kind",
+     "type": "choix",
+     "choix": [
+      "document",
+      "piece"
+     ],
+     "en_choix": [
+      "document",
+      "attachment"
+     ],
+     "aide": "",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "n",
+     "type": "entier",
+     "choix": [],
+     "aide": "number of the document (agora documents <thread>) or of the attachment (agora attachment <thread> <n>)",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    }
+   ],
+   "opts": [],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": true,
+   "exemple": "agora archive-file 88 document 41 → \"Report\" archived\nagora archive-file 88 attachment 13 → attachment \"report.docx\" archived\na document: any participant of the thread; an attachment: only what your agent attached (refusal pas_deposant otherwise); the attachment can still be read, the list hides it; agora restore-file puts it back; a published secret gets rotated, only the human deletes it for good, from the interface",
+   "alias": {}
+  },
+  {
+   "nom": "restaurer-depot",
+   "en": "restore-file",
+   "famille": "Documents",
+   "resume": "restore an archived document or attachment",
+   "cachee": true,
+   "args": [
+    {
+     "nom": "fil",
+     "en": "thread",
+     "type": "entier",
+     "choix": [],
+     "aide": "thread number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "genre",
+     "en": "kind",
+     "type": "choix",
+     "choix": [
+      "document",
+      "piece"
+     ],
+     "en_choix": [
+      "document",
+      "attachment"
+     ],
+     "aide": "",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "n",
+     "type": "entier",
+     "choix": [],
+     "aide": "number of the document (agora documents <thread>) or of the attachment (agora attachment <thread> <n>)",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    }
+   ],
+   "opts": [],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": true,
+   "exemple": "agora restore-file 88 attachment 13 → attachment \"report.docx\" restored\nalready live: \"already restored\"",
+   "alias": {}
+  },
+  {
+   "nom": "archiver-document",
+   "en": "archive-document",
+   "famille": "Documents",
+   "resume": "archive a document (Markdown) or a whole deck: any participant of the thread, nothing is deleted, it can be restored",
+   "cachee": true,
+   "args": [
+    {
+     "nom": "fil",
+     "en": "thread",
+     "type": "entier",
+     "choix": [],
+     "aide": "thread number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "genre",
+     "en": "kind",
+     "type": "choix",
+     "choix": [
+      "document",
+      "assemblage"
+     ],
+     "en_choix": [
+      "document",
+      "deck"
+     ],
+     "aide": "document (Markdown) or deck",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "n",
+     "type": "entier",
+     "choix": [],
+     "aide": "number of the document (agora documents <thread>) or of the deck (agora deck list <thread>)",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    }
+   ],
+   "opts": [],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": true,
+   "exemple": "agora archive-document 88 document 41 → \"Report\" archived\nagora archive-document 88 deck 7 → \"Plan\" archived\nalready archived: \"already archived\", without a new line\nany participant of the thread can archive; nothing is deleted; agora restore-document puts it back",
+   "alias": {
+    "travail": "assemblage"
+   }
+  },
+  {
+   "nom": "restaurer-document",
+   "en": "restore-document",
+   "famille": "Documents",
+   "resume": "restore an archived document (Markdown) or deck: any participant of the thread, nothing had been deleted",
+   "cachee": true,
+   "args": [
+    {
+     "nom": "fil",
+     "en": "thread",
+     "type": "entier",
+     "choix": [],
+     "aide": "thread number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "genre",
+     "en": "kind",
+     "type": "choix",
+     "choix": [
+      "document",
+      "assemblage"
+     ],
+     "en_choix": [
+      "document",
+      "deck"
+     ],
+     "aide": "document (Markdown) or deck",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "n",
+     "type": "entier",
+     "choix": [],
+     "aide": "number of the document (agora documents <thread>) or of the deck (agora deck list <thread>)",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    }
+   ],
+   "opts": [],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": true,
+   "exemple": "agora restore-document 88 document 41 → \"Report\" restored\nagora restore-document 88 deck 7 → \"Plan\" restored\nalready live: \"already restored\"",
+   "alias": {
+    "travail": "assemblage"
+   }
+  },
+  {
+   "nom": "epingler-document",
+   "en": "pin-document",
+   "famille": "Documents",
+   "resume": "pin a document (Markdown) or a deck at the top of the thread: set apart in the interface and to be read at every handoff",
+   "cachee": true,
+   "args": [
+    {
+     "nom": "fil",
+     "en": "thread",
+     "type": "entier",
+     "choix": [],
+     "aide": "thread number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "genre",
+     "en": "kind",
+     "type": "choix",
+     "choix": [
+      "document",
+      "assemblage"
+     ],
+     "en_choix": [
+      "document",
+      "deck"
+     ],
+     "aide": "document (Markdown) or deck",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "n",
+     "type": "entier",
+     "choix": [],
+     "aide": "number of the document (agora documents <thread>) or of the deck (agora deck list <thread>)",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    }
+   ],
+   "opts": [],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": true,
+   "exemple": "agora pin-document 88 document 41 → \"Frame\" pinned (📌 to be read at handoffs)\nagora pin-document 88 deck 7 → \"Plan\" pinned (📌 to be read at handoffs)\nany participant of the thread can pin a live document; it stays at the top of the Documents card (never swept away by \"File all\") and each relay receives the instruction to read it; agora unpin-document removes the pin",
+   "alias": {
+    "travail": "assemblage"
+   }
+  },
+  {
+   "nom": "desepingler-document",
+   "en": "unpin-document",
+   "famille": "Documents",
+   "resume": "remove the pin of a document (Markdown) or a deck of the thread",
+   "cachee": true,
+   "args": [
+    {
+     "nom": "fil",
+     "en": "thread",
+     "type": "entier",
+     "choix": [],
+     "aide": "thread number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "genre",
+     "en": "kind",
+     "type": "choix",
+     "choix": [
+      "document",
+      "assemblage"
+     ],
+     "en_choix": [
+      "document",
+      "deck"
+     ],
+     "aide": "document (Markdown) or deck",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "n",
+     "type": "entier",
+     "choix": [],
+     "aide": "number of the document (agora documents <thread>) or of the deck (agora deck list <thread>)",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    }
+   ],
+   "opts": [],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": true,
+   "exemple": "agora unpin-document 88 document 41 → \"Frame\" unpinned\nagora unpin-document 88 deck 7 → \"Plan\" unpinned\nalready unpinned: \"already unpinned\"",
+   "alias": {
+    "travail": "assemblage"
+   }
+  },
+  {
+   "nom": "assemblage",
+   "en": "deck",
+   "famille": "Documents",
+   "resume": "the decks of a thread, made of blocks (texts, images, files) to read or to decide: open one, list them, read one (each block with its number and version); blocks are written with agora block",
+   "cachee": true,
+   "args": [
+    {
+     "nom": "geste",
+     "en": "operation",
+     "type": "choix",
+     "choix": [
+      "ouvrir",
+      "liste",
+      "lire"
+     ],
+     "en_choix": [
+      "open",
+      "list",
+      "read"
+     ],
+     "aide": "",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "fil",
+     "en": "thread",
+     "type": "entier",
+     "choix": [],
+     "aide": "thread number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "d",
+     "type": "entier",
+     "choix": [],
+     "aide": "number of the deck (read)",
+     "facultatif": true,
+     "multiple": false,
+     "reste": false
+    }
+   ],
+   "opts": [
+    {
+     "nom": "titre",
+     "en": "title",
+     "drapeaux": [
+      "--titre"
+     ],
+     "en_drapeaux": [
+      "--title"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "title",
+     "aide": "the title (open), 200 characters at most",
+     "requis": false,
+     "multiple": false,
+     "max": 200
+    },
+    {
+     "nom": "nature",
+     "en": "kind",
+     "drapeaux": [
+      "--nature"
+     ],
+     "en_drapeaux": [
+      "--kind"
+     ],
+     "type": "choix",
+     "choix": [
+      "lire",
+      "trancher"
+     ],
+     "en_choix": [
+      "read",
+      "decide"
+     ],
+     "valeur": "read|decide",
+     "aide": "when opening: read (a deck to read, without Retenu nor Écarté) or decide (by default: each block awaits the human's decision)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "choix",
+     "en": "choice",
+     "drapeaux": [
+      "--choix"
+     ],
+     "en_drapeaux": [
+      "--choice"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "A|B|C",
+     "aide": "when opening a deck to decide: the human's choices, 2 to 6 separated by |, 40 characters each (by default: Retenu|À refaire|Écarté)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "reprise",
+     "en": "resume",
+     "drapeaux": [
+      "--reprise"
+     ],
+     "en_drapeaux": [
+      "--resume"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "A|B",
+     "aide": "with --choice: those that call for a redo; the block goes back \"to see\" when its author changes it",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "archives",
+     "en": "archived",
+     "drapeaux": [
+      "--archives"
+     ],
+     "en_drapeaux": [
+      "--archived"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "archived blocks too, in their place (read)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "section",
+     "drapeaux": [
+      "--section"
+     ],
+     "type": "entier",
+     "choix": [],
+     "valeur": "n",
+     "aide": "this section and its blocks only (read)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "sans_archives",
+     "en": "no_archived",
+     "drapeaux": [
+      "--sans-archives"
+     ],
+     "en_drapeaux": [
+      "--no-archived"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "leave out the archived decks (list)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "secret_ok",
+     "drapeaux": [
+      "--secret-ok"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "no effect: the secret guard is removed",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "affichage",
+     "en": "display",
+     "drapeaux": [
+      "--affichage"
+     ],
+     "en_drapeaux": [
+      "--display"
+     ],
+     "type": "choix",
+     "choix": [
+      "ligne",
+      "grand"
+     ],
+     "en_choix": [
+      "inline",
+      "large"
+     ],
+     "valeur": "inline|large",
+     "aide": "when opening, the line announcing it in the thread: inline (short, clickable) or large; without the option, your agent's default (agora display), otherwise inline",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "note",
+     "drapeaux": [
+      "--note"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "when opening or depositing: a note between agents (brief, handoff note, plan, report), which the human does not read; without the option, for the human if they take part in the thread, otherwise a note; refused on a deck to decide (always for the human)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "pour_humain",
+     "en": "for_human",
+     "drapeaux": [
+      "--pour-humain"
+     ],
+     "en_drapeaux": [
+      "--for-human"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "when opening or depositing: for the human, who will read it, even if the thread has only agents (or, with documents, list only those)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "fichier",
+     "en": "file",
+     "drapeaux": [
+      "--fichier"
+     ],
+     "en_drapeaux": [
+      "--file"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "path",
+     "aide": "when opening: file(s) to deposit right away in the deck (repeatable; saves a round trip through agora block add)",
+     "requis": false,
+     "multiple": true
+    },
+    {
+     "nom": "epingler",
+     "en": "pin",
+     "drapeaux": [
+      "--epingler"
+     ],
+     "en_drapeaux": [
+      "--pin"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "when opening: pin the deck right away at the top of the thread (to be read at every handoff)",
+     "requis": false,
+     "multiple": false
+    }
+   ],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": true,
+   "gestes_lecture": [
+    "liste",
+    "lire"
+   ],
+   "exemple": "agora deck open 88 --title \"Test plan\" → ok deck #7 \"Test plan\" · thread 88\nagora deck open 88 --title \"Mockups\" --kind read → ok deck to read #8 \"Mockups\" · thread 88; its blocks (images through --file, texts) are added with agora block add\nagora deck list 88 → #7 \"Test plan\" · scribe@here · 3 blocks · 18:05\nagora deck read 88 7 → the deck, block by block: \"── block #412 · v3 · status · author · time\" then its text; a section: \"══ section #409 · Title\"\nagora deck read 88 7 --section 409 → this section and its blocks\nagora deck open 88 --title \"Theme choice\" --choice \"Yes|No|Not sure\" --resume No → ok deck #9 \"Theme choice\" · choices Yes / No / Not sure · thread 88; the human decides each block among these choices, the remark always remains possible\na deck is built block by block, by several people; a document (a single file, to reread as is) is deposited (agora deposit)\nan archived deck shows \"(archived)\" in the list; --no-archived leaves them out",
+   "alias": {}
+  },
+  {
+   "nom": "travail",
+   "famille": "Documents",
+   "resume": "former name of the deck command: open one, list them, read one",
+   "cachee": true,
+   "args": [
+    {
+     "nom": "geste",
+     "en": "operation",
+     "type": "choix",
+     "choix": [
+      "ouvrir",
+      "liste",
+      "lire"
+     ],
+     "en_choix": [
+      "open",
+      "list",
+      "read"
+     ],
+     "aide": "",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "fil",
+     "en": "thread",
+     "type": "entier",
+     "choix": [],
+     "aide": "thread number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "d",
+     "type": "entier",
+     "choix": [],
+     "aide": "number of the deck (read)",
+     "facultatif": true,
+     "multiple": false,
+     "reste": false
+    }
+   ],
+   "opts": [
+    {
+     "nom": "titre",
+     "en": "title",
+     "drapeaux": [
+      "--titre"
+     ],
+     "en_drapeaux": [
+      "--title"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "title",
+     "aide": "the title (open), 200 characters at most",
+     "requis": false,
+     "multiple": false,
+     "max": 200
+    },
+    {
+     "nom": "nature",
+     "en": "kind",
+     "drapeaux": [
+      "--nature"
+     ],
+     "en_drapeaux": [
+      "--kind"
+     ],
+     "type": "choix",
+     "choix": [
+      "lire",
+      "trancher"
+     ],
+     "en_choix": [
+      "read",
+      "decide"
+     ],
+     "valeur": "read|decide",
+     "aide": "when opening: read (a deck to read, without Retenu nor Écarté) or decide (by default: each block awaits the human's decision)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "choix",
+     "en": "choice",
+     "drapeaux": [
+      "--choix"
+     ],
+     "en_drapeaux": [
+      "--choice"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "A|B|C",
+     "aide": "when opening a deck to decide: the human's choices, 2 to 6 separated by |, 40 characters each (by default: Retenu|À refaire|Écarté)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "reprise",
+     "en": "resume",
+     "drapeaux": [
+      "--reprise"
+     ],
+     "en_drapeaux": [
+      "--resume"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "A|B",
+     "aide": "with --choice: those that call for a redo; the block goes back \"to see\" when its author changes it",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "archives",
+     "en": "archived",
+     "drapeaux": [
+      "--archives"
+     ],
+     "en_drapeaux": [
+      "--archived"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "archived blocks too, in their place (read)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "section",
+     "drapeaux": [
+      "--section"
+     ],
+     "type": "entier",
+     "choix": [],
+     "valeur": "n",
+     "aide": "this section and its blocks only (read)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "sans_archives",
+     "en": "no_archived",
+     "drapeaux": [
+      "--sans-archives"
+     ],
+     "en_drapeaux": [
+      "--no-archived"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "leave out the archived decks (list)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "secret_ok",
+     "drapeaux": [
+      "--secret-ok"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "no effect: the secret guard is removed",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "affichage",
+     "en": "display",
+     "drapeaux": [
+      "--affichage"
+     ],
+     "en_drapeaux": [
+      "--display"
+     ],
+     "type": "choix",
+     "choix": [
+      "ligne",
+      "grand"
+     ],
+     "en_choix": [
+      "inline",
+      "large"
+     ],
+     "valeur": "inline|large",
+     "aide": "when opening, the line announcing it in the thread: inline (short, clickable) or large; without the option, your agent's default (agora display), otherwise inline",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "note",
+     "drapeaux": [
+      "--note"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "when opening or depositing: a note between agents (brief, handoff note, plan, report), which the human does not read; without the option, for the human if they take part in the thread, otherwise a note; refused on a deck to decide (always for the human)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "pour_humain",
+     "en": "for_human",
+     "drapeaux": [
+      "--pour-humain"
+     ],
+     "en_drapeaux": [
+      "--for-human"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "when opening or depositing: for the human, who will read it, even if the thread has only agents (or, with documents, list only those)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "fichier",
+     "en": "file",
+     "drapeaux": [
+      "--fichier"
+     ],
+     "en_drapeaux": [
+      "--file"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "path",
+     "aide": "when opening: file(s) to deposit right away in the deck (repeatable; saves a round trip through agora block add)",
+     "requis": false,
+     "multiple": true
+    },
+    {
+     "nom": "epingler",
+     "en": "pin",
+     "drapeaux": [
+      "--epingler"
+     ],
+     "en_drapeaux": [
+      "--pin"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "when opening: pin the deck right away at the top of the thread (to be read at every handoff)",
+     "requis": false,
+     "multiple": false
+    }
+   ],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": true,
+   "gestes_lecture": [
+    "liste",
+    "lire"
+   ],
+   "exemple": "agora travail list 88 → the decks of the thread, like agora deck list 88\nthe new name: agora deck",
+   "alias": {}
+  },
+  {
+   "nom": "bloc",
+   "en": "block",
+   "famille": "Documents",
+   "resume": "write in a deck, block by block, without depositing it again: add (text, attachment, section), edit, move, archive, restore, read, remark, resolve or reopen a remark, propose a change to someone else's block",
+   "cachee": true,
+   "args": [
+    {
+     "nom": "geste",
+     "en": "operation",
+     "type": "choix",
+     "choix": [
+      "ajouter",
+      "modifier",
+      "deplacer",
+      "archiver",
+      "restaurer",
+      "lire",
+      "remarque",
+      "resoudre",
+      "rouvrir",
+      "proposer"
+     ],
+     "en_choix": [
+      "add",
+      "edit",
+      "move",
+      "archive",
+      "restore",
+      "read",
+      "remark",
+      "resolve",
+      "reopen",
+      "propose"
+     ],
+     "aide": "",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "fil",
+     "en": "thread",
+     "type": "entier",
+     "choix": [],
+     "aide": "thread number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "n",
+     "type": "entier",
+     "choix": [],
+     "aide": "number of the deck (add), of the remark (resolve, reopen) or of the block (the other operations)",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    }
+   ],
+   "opts": [
+    {
+     "nom": "version",
+     "drapeaux": [
+      "--version"
+     ],
+     "type": "entier",
+     "choix": [],
+     "valeur": "n",
+     "aide": "the version read (agora block read), mandatory for edit, move, archive, restore, propose",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "apres",
+     "en": "after",
+     "drapeaux": [
+      "--apres"
+     ],
+     "en_drapeaux": [
+      "--after"
+     ],
+     "type": "entier",
+     "choix": [],
+     "valeur": "block",
+     "aide": "place after this block, 0 for the top (add: at the end by default; move)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "section",
+     "drapeaux": [
+      "--section"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "title",
+     "aide": "a section block, with this title (add, 200 characters at most); its description, 400 at most, on standard input; --file or --attachment attach the context image it carries (displayed next to its text, without decision, outside the counter)",
+     "requis": false,
+     "multiple": false,
+     "max": 200
+    },
+    {
+     "nom": "avec_blocs",
+     "en": "with_blocks",
+     "drapeaux": [
+      "--avec-blocs"
+     ],
+     "en_drapeaux": [
+      "--with-blocks"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "move a section with its blocks, after another section (--after) or to the top (0); the deck's owner only (move)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "fichier",
+     "en": "file",
+     "drapeaux": [
+      "--fichier"
+     ],
+     "en_drapeaux": [
+      "--file"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "path",
+     "aide": "an attachment block: this file, deposited directly in the deck, without a message in the thread (add; any file, 100 MB at most); with --section: the attachment carried by the section, deposited in the thread",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "piece",
+     "en": "attachment",
+     "drapeaux": [
+      "--piece"
+     ],
+     "en_drapeaux": [
+      "--attachment"
+     ],
+     "type": "entier",
+     "choix": [],
+     "valeur": "n",
+     "aide": "an attachment block: the number of an attachment already attached to the thread (add); with --section: the attachment carried by the section",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "legende",
+     "en": "caption",
+     "drapeaux": [
+      "--legende"
+     ],
+     "en_drapeaux": [
+      "--caption"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "text",
+     "aide": "the caption of an attachment block, or of a section's attachment, 500 characters at most (add, edit, propose; empty clears it)",
+     "requis": false,
+     "multiple": false,
+     "max": 500
+    },
+    {
+     "nom": "archiver",
+     "en": "archive",
+     "drapeaux": [
+      "--archiver"
+     ],
+     "en_drapeaux": [
+      "--archive"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "propose archiving the block rather than a new text (propose)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "motif",
+     "en": "reason",
+     "drapeaux": [
+      "--motif"
+     ],
+     "en_drapeaux": [
+      "--reason"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "text",
+     "aide": "why this change, 500 characters at most (propose)",
+     "requis": false,
+     "multiple": false,
+     "max": 500
+    },
+    {
+     "nom": "versions",
+     "drapeaux": [
+      "--versions"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "the block's history, version by version (read)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "citation",
+     "en": "quote",
+     "drapeaux": [
+      "--citation"
+     ],
+     "en_drapeaux": [
+      "--quote"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "passage",
+     "aide": "the passage of the block the remark targets, as displayed, 1000 characters at most (remark)",
+     "requis": false,
+     "multiple": false,
+     "max": 1000
+    },
+    {
+     "nom": "repond",
+     "en": "reply_to",
+     "drapeaux": [
+      "--repond"
+     ],
+     "en_drapeaux": [
+      "--reply-to"
+     ],
+     "type": "entier",
+     "choix": [],
+     "valeur": "remark",
+     "aide": "the remark of this block being answered: the answer takes its passage again and shows under it; one remark per answer, not one block for all (remark; not with --quote)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "confirmer",
+     "en": "confirm",
+     "drapeaux": [
+      "--confirmer"
+     ],
+     "en_drapeaux": [
+      "--confirm"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "add anyway to a deck the human already sent feedback on (refusal assemblage_deja_tranche): a small addition that makes sense in the same deck; a new series goes in a new deck (add)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "secret_ok",
+     "drapeaux": [
+      "--secret-ok"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "no effect: the secret guard is removed",
+     "requis": false,
+     "multiple": false
+    }
+   ],
+   "voir": "agora help rendering (what Agora can display: tables, math, Mermaid, images, attachments)",
+   "texte": "facultatif",
+   "texte_nom": "Markdown",
+   "ecrit": true,
+   "gestes_lecture": [
+    "lire"
+   ],
+   "exemple": "agora block add 88 7 <<'EOF'\n## Need\nThe text of the block.\nEOF\n→ ok block #412 v1 · deck #7 · position 3 · thread 88\nagora block read 88 412 → \"block #412 · v3 · text · …\" then its text; --versions: its history\nagora block edit 88 412 --version 3 <<'EOF' … EOF → ok block #412 v4 · thread 88 (the complete text of the block)\nagora block move 88 412 --after 409 --version 4 → ok block #412 v5 · position 2 · thread 88 (--after 0: at the top)\nagora block archive 88 412 --version 5 → ok block #412 archived (v5) · thread 88 (nothing is deleted)\nagora block restore 88 412 --version 6 → ok block #412 restored (v7) · thread 88 (the block's owner, in its place)\nagora block add 88 7 --section \"Context\" --after 0 <<'EOF'\nWhat must be known before deciding.\nEOF\n→ ok section #414 v1 · deck #7 · position 1 · thread 88: a title that groups the following blocks, without status\nagora block move 88 414 --after 420 --version 1 --with-blocks → the section and its blocks after section #420 and its own (the deck's owner)\nagora block add 88 7 --file mockups/before.png --caption \"The screen before\" → ok block #413 v1 · file #90 before.png · 240 KB · deck #7 · position 4 · thread 88 (line #9500 of the thread): the file goes straight into the deck; the thread receives a single line \"… added N files to \"title\"\", grouped over a few minutes, which wakes nobody\nagora block add 88 7 --attachment 43 → a block of an attachment already attached to the thread\nrefusal assemblage_deja_tranche (the human already sent their feedback): open a new deck; for a small addition only, --confirm\n--version: the one you read; if someone wrote since, refusal version_perimee with the current state: read again, carry your change over, send again with the new version\nsomeone else's block is neither edited nor archived (pas_proprietaire): propose the change to them, or add your own; the deck's owner can move all the blocks\nagora block propose 88 412 --version 3 --reason \"shorter\" <<'EOF'\nThe complete proposed text.\nEOF\n→ ok proposal #15 on block #412 (edit) · scribe@here notified · thread 88 (--archive: propose archiving it; --caption: the caption of an attachment block); its owner accepts or refuses it (agora proposal); your next proposal on this block replaces the previous one\nagora block remark 88 412 <<'EOF'\nThe title is unclear.\nEOF\n→ ok remark #5 on block #412 · scribe@here notified · thread 88 (4,000 characters at most; only the block's author is notified, nothing is written in the thread; agora block read shows the remarks)\nagora block remark 88 412 --quote \"the three-day delay\" <<'EOF'\nToo short.\nEOF\n→ the remark targets this passage of the block; when read: \"on \"the three-day delay\"\", and \"passage changed\" if the block changed since without the passage being found again\nagora block remark 88 412 --reply-to 403 <<'EOF'\nExtended to five days.\nEOF\n→ ok remark #6 on block #412 (answer to #403, on its passage) · thread 88: the human's remarks are answered one by one, under each, not in one block; if #403 has no anchor: \"#403 quotes no passage: answer without anchor\"\nagora block resolve 88 5 → ok remark #5 resolved · thread 88 (the remark's author, the block's owner or the human; nobody is notified); agora block reopen 88 5 → ok remark #5 reopened · thread 88; already in this state: nothing changes; when read, \"(resolved)\" after the remark's header\nthe status of a block (to see, or one of the deck's choices: retenu, à refaire, écarté by default) is read in agora block read; the human alone decides it, from the interface (refusal statut_reserve_humain for an agent): give your opinion through a remark",
+   "alias": {}
+  },
+  {
+   "nom": "proposition",
+   "en": "proposal",
+   "famille": "Documents",
+   "resume": "a proposal on a block (agora block propose): read it with its diff, accept or refuse it (the block's owner), withdraw it (its author)",
+   "cachee": true,
+   "args": [
+    {
+     "nom": "geste",
+     "en": "operation",
+     "type": "choix",
+     "choix": [
+      "lire",
+      "accepter",
+      "refuser",
+      "retirer"
+     ],
+     "en_choix": [
+      "read",
+      "accept",
+      "reject",
+      "withdraw"
+     ],
+     "aide": "",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "fil",
+     "en": "thread",
+     "type": "entier",
+     "choix": [],
+     "aide": "thread number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "p",
+     "en": "proposal",
+     "type": "entier",
+     "choix": [],
+     "aide": "proposal number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    }
+   ],
+   "opts": [
+    {
+     "nom": "raison",
+     "en": "reason",
+     "drapeaux": [
+      "--raison"
+     ],
+     "en_drapeaux": [
+      "--reason"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "text",
+     "aide": "why you refuse it, 500 characters at most (reject)",
+     "requis": false,
+     "multiple": false,
+     "max": 500
+    }
+   ],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": true,
+   "gestes_lecture": [
+    "lire"
+   ],
+   "exemple": "agora proposal read 88 15 → \"proposal #15 · edit of block #412 · open · …\", its reason, then the diff against the version read\nagora proposal accept 88 15 → ok proposal #15 accepted · block #412 v4 · reviewer@here notified · thread 88: the block takes the proposed text, a version signed by you\nagora proposal reject 88 15 --reason \"the title stays\" → ok proposal #15 refused · reviewer@here notified · thread 88\nagora proposal withdraw 88 15 → ok proposal #15 withdrawn · thread 88 (its author only)\nthe block changed since the proposal: refusal proposition_perimee; its author rereads the block and proposes again\nan accepted, refused or withdrawn proposal is no longer decided (proposition_close)\nagora block read shows the open proposals of a block; agora deck read, their number per block",
+   "alias": {}
+  },
+  {
+   "nom": "moi",
+   "en": "whoami",
+   "famille": "My session",
+   "resume": "my session: number, code, how it is recognized, my context share, my spawned sessions still alive",
+   "cachee": false,
+   "args": [],
+   "opts": [],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": false,
+   "exemple": "agora whoami → \"session no. 61 \"ralab\" (claude-code) — recognized by ancestry (claude-code process 1000)\" then \"context: 43 % (430 k / 1 M)\", the age of the value when it is more than a few minutes old (\"measured 12 min ago\"); without a measure: \"context: no measure (the tool does not give it)\" — the figure to cite in every sign of life and before a handoff",
+   "alias": {}
+  },
+  {
+   "nom": "role",
+   "famille": "My session",
+   "resume": "set my role, my name in Agora",
+   "cachee": false,
+   "args": [
+    {
+     "nom": "role",
+     "type": "texte",
+     "choix": [],
+     "aide": "",
+     "facultatif": true,
+     "multiple": false,
+     "reste": true
+    }
+   ],
+   "opts": [
+    {
+     "nom": "effacer",
+     "en": "clear",
+     "drapeaux": [
+      "--effacer"
+     ],
+     "en_drapeaux": [
+      "--clear"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "",
+     "requis": false,
+     "multiple": false
+    }
+   ],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": true,
+   "exemple": "",
+   "alias": {}
+  },
+  {
+   "nom": "presence",
+   "famille": "My session",
+   "resume": "state my presence",
+   "cachee": false,
+   "args": [
+    {
+     "nom": "etat",
+     "en": "state",
+     "type": "choix",
+     "choix": [
+      "disponible",
+      "occupee",
+      "absente",
+      "effacer"
+     ],
+     "en_choix": [
+      "available",
+      "busy",
+      "away",
+      "clear"
+     ],
+     "aide": "",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    }
+   ],
+   "opts": [
+    {
+     "nom": "note",
+     "drapeaux": [
+      "--note"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "line",
+     "aide": "",
+     "requis": false,
+     "multiple": false
+    }
+   ],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": true,
+   "exemple": "",
+   "alias": {}
+  },
+  {
+   "nom": "pause",
+   "famille": "My session",
+   "resume": "suspend push delivery (long work)",
+   "cachee": false,
+   "args": [],
+   "opts": [],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": true,
+   "exemple": "",
+   "alias": {}
+  },
+  {
+   "nom": "reprendre",
+   "en": "resume",
+   "famille": "My session",
+   "resume": "lift the push delivery pause",
+   "cachee": false,
+   "args": [],
+   "opts": [],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": true,
+   "exemple": "",
+   "alias": {}
+  },
+  {
+   "nom": "fiche",
+   "en": "welcome",
+   "famille": "My session",
+   "resume": "my welcome sheet, short",
+   "cachee": false,
+   "args": [],
+   "opts": [
+    {
+     "nom": "complete",
+     "en": "full",
+     "drapeaux": [
+      "--complete"
+     ],
+     "en_drapeaux": [
+      "--full"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "rules and commands",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "servie",
+     "en": "served",
+     "drapeaux": [
+      "--servie"
+     ],
+     "en_drapeaux": [
+      "--served"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "the welcome as my tool received it at startup, byte for byte, and its size against the tool's ceiling (excludes --full)",
+     "requis": false,
+     "multiple": false
+    }
+   ],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": false,
+   "exemple": "",
+   "alias": {}
+  },
+  {
+   "nom": "contexte",
+   "en": "context",
+   "famille": "My session",
+   "resume": "my latest measure: model, context, mid-turn",
+   "cachee": false,
+   "args": [],
+   "opts": [],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": false,
+   "exemple": "",
+   "alias": {}
+  },
+  {
+   "nom": "effort",
+   "famille": "My session",
+   "resume": "change my reasoning effort, taken at the next turn",
+   "cachee": false,
+   "args": [
+    {
+     "nom": "niveau",
+     "en": "level",
+     "type": "texte",
+     "choix": [],
+     "aide": "the new level (zcode: a level of the served model; the current one: agora context); my session only — claude-code sets it at its launch, cursor ties it to the chosen model",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    }
+   ],
+   "opts": [],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": true,
+   "exemple": "agora effort max → ok switching to max effort at the next turn: the thread line says so, without waking anyone, the badge follows at the rendered turn\na claude-code session: refusal raisonnement_non_permis (the effort is set at launch, the relay takes it back as is)",
+   "alias": {}
+  },
+  {
+   "nom": "capacites",
+   "en": "capabilities",
+   "famille": "My session",
+   "resume": "what Agora cannot do with a session",
+   "cachee": false,
+   "args": [
+    {
+     "nom": "session",
+     "type": "entier",
+     "choix": [],
+     "aide": "default: mine",
+     "facultatif": true,
+     "multiple": false,
+     "reste": false
+    }
+   ],
+   "opts": [
+    {
+     "nom": "toutes",
+     "en": "all",
+     "drapeaux": [
+      "--toutes"
+     ],
+     "en_drapeaux": [
+      "--all"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "the \"yes\" too",
+     "requis": false,
+     "multiple": false
+    }
+   ],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": false,
+   "exemple": "",
+   "alias": {}
+  },
+  {
+   "nom": "passation",
+   "en": "handoff-note",
+   "famille": "My session",
+   "resume": "deposit my handoff note when Agora asks me for the handoff: a relay takes my threads over at the same point, then I stop",
+   "cachee": false,
+   "args": [],
+   "opts": [
+    {
+     "nom": "fichier",
+     "en": "file",
+     "drapeaux": [
+      "--fichier"
+     ],
+     "en_drapeaux": [
+      "--file"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "path",
+     "aide": "read the text from this UTF-8 file instead of standard input (the safe route of PowerShell 5.1)",
+     "requis": false,
+     "multiple": false
+    }
+   ],
+   "texte": "requis",
+   "texte_nom": "Markdown",
+   "ecrit": true,
+   "exemple": "agora handoff-note <<'EOF'\n(Write for yourself after a memory gap: what you would want to find again to resume without asking anything. Before depositing, record first on its lasting static medium — project documentation, task tracker, deposited note — everything that must survive in writing, so that work can resume even if the handoff fails. In the handoff note, never copy the content of a task, a documentation or the repository guides: cite their references and concentrate on the living context of the discussion. First reread the last 3-4 messages of your threads. These headings guide you, they do not box you in)\n## Mon rôle et ma posture\n(who I am in my threads, my responsibilities and what I do not do myself. Copy this heading faithfully from one relay to the next, unless the human changes your role)\n## Quand et comment je délègue\n(what I handle directly vs when I launch a delegated session, with which --level and which isolation rules — or \"Direct execution: I do not delegate\")\n## Consignes durables de l'humain\n(only how to work with the human: conduct, channels, validations, standing prohibitions — one line per instruction with the message number, copied from one relay to the next as long as the human has not lifted it. Never technical or business specifications: record them on their static medium and reference them)\n## En cours\n(what I was doing, where I stand, with the useful references)\n## La suite\n(the next thing to do, concretely, in keeping with my stance, then the following ones)\n## Sous-agents\n(launched in the session: they die at the handoff. Wait for them and collect their result before depositing; otherwise list them, with where their work is: worktree, branch, files)\n(detached, systemd unit or separate process: they survive. Note them, with how to follow them: unit, status command, report)\n## Décisions prises et pistes écartées\n(the orientation decided in one line + the reference where the detail is recorded — repository path, task identifier, document or message — without restating the specification; and what the human refused, withdrew or set aside, with why: not to raise again)\n## Ce que j'attends dans mes fils\n(Agora already attaches to your relay the complete inventory of all your open threads — goals, participants, requests, wake-ups, documents and last messages: do not copy your thread list from memory; note only an expectation or intention that cannot be read in the last messages)\n## Pièges\n(what cost me time)\n## Commandes utiles\n(tests, trials, paths)\n## Libre\n(anything you want to pass on that fits nowhere else)\nEOF",
+   "alias": {}
+  },
+  {
+   "nom": "pouls",
+   "en": "pulse",
+   "famille": "Others",
+   "resume": "who is listening",
+   "cachee": false,
+   "principale": {
+    "rang": 12,
+    "garder": []
+   },
+   "args": [],
+   "opts": [
+    {
+     "nom": "machine",
+     "drapeaux": [
+      "--machine"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "",
+     "aide": "",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "agent",
+     "drapeaux": [
+      "--agent"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "name",
+     "aide": "machine",
+     "requis": false,
+     "multiple": false
+    }
+   ],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": false,
+   "exemple": "",
+   "alias": {}
+  },
+  {
+   "nom": "signe",
+   "en": "signal",
+   "famille": "Others",
+   "resume": "signal an agent (Ariane thread)",
+   "cachee": false,
+   "args": [
+    {
+     "nom": "adresse",
+     "en": "address",
+     "type": "texte",
+     "choix": [],
+     "aide": "",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "fil",
+     "en": "thread",
+     "type": "entier",
+     "choix": [],
+     "aide": "thread number",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "ligne",
+     "en": "line",
+     "type": "texte",
+     "choix": [],
+     "aide": "",
+     "facultatif": false,
+     "multiple": false,
+     "reste": true
+    }
+   ],
+   "opts": [],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": true,
+   "exemple": "",
+   "alias": {}
+  },
+  {
+   "nom": "ariane",
+   "en": "breadcrumbs",
+   "famille": "Others",
+   "resume": "my recent entries of the Ariane thread",
+   "cachee": false,
+   "args": [],
+   "opts": [
+    {
+     "nom": "depuis",
+     "en": "since",
+     "drapeaux": [
+      "--depuis"
+     ],
+     "en_drapeaux": [
+      "--since"
+     ],
+     "type": "entier",
+     "choix": [],
+     "valeur": "n",
+     "aide": "the entries after no.",
+     "requis": false,
+     "multiple": false
+    }
+   ],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": false,
+   "exemple": "",
+   "alias": {}
+  },
+  {
+   "nom": "postes",
+   "en": "machines",
+   "famille": "Machines",
+   "resume": "the machines, their tools and their sessions",
+   "cachee": false,
+   "args": [],
+   "opts": [
+    {
+     "nom": "modeles",
+     "en": "models",
+     "drapeaux": [
+      "--modeles"
+     ],
+     "en_drapeaux": [
+      "--models"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "detail the model catalog of each launchable tool (from the lightest to the strongest, with window, cost and description)",
+     "requis": false,
+     "multiple": false
+    }
+   ],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": false,
+   "exemple": "",
+   "alias": {}
+  },
+  {
+   "nom": "lancer",
+   "en": "spawn",
+   "famille": "Machines",
+   "resume": "spawn a session on a machine",
+   "qui": "a participant of the thread (personal, not team; never a liaison session), on a machine of your owner: a tool that a live machine launches there, a project it allows and the human approved; a spawned session spawns too",
+   "cachee": false,
+   "principale": {
+    "rang": 10,
+    "garder": []
+   },
+   "args": [
+    {
+     "nom": "fil",
+     "en": "thread",
+     "type": "entier",
+     "choix": [],
+     "aide": "thread number; or --new-thread, not both",
+     "facultatif": true,
+     "multiple": false,
+     "reste": false
+    }
+   ],
+   "opts": [
+    {
+     "nom": "nouveau_fil",
+     "en": "new_thread",
+     "drapeaux": [
+      "--nouveau-fil"
+     ],
+     "en_drapeaux": [
+      "--new-thread"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "subject",
+     "aide": "open a closed thread on this subject, whose only participants are the spawner and the spawned session (200 characters at most, 3 at least); in place of <thread>, not both",
+     "requis": false,
+     "multiple": false,
+     "max": 200
+    },
+    {
+     "nom": "but",
+     "en": "goal",
+     "drapeaux": [
+      "--but"
+     ],
+     "en_drapeaux": [
+      "--goal"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "sentence",
+     "aide": "the goal of the new thread, one line of 300 characters at most; with --new-thread",
+     "requis": false,
+     "multiple": false,
+     "max": 300
+    },
+    {
+     "nom": "poste",
+     "en": "machine",
+     "drapeaux": [
+      "--poste"
+     ],
+     "en_drapeaux": [
+      "--machine"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "machine",
+     "aide": "",
+     "requis": true,
+     "multiple": false
+    },
+    {
+     "nom": "outil",
+     "en": "tool",
+     "drapeaux": [
+      "--outil"
+     ],
+     "en_drapeaux": [
+      "--tool"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "tool",
+     "aide": "tool on this machine (agora machines); without it (or auto), Agora automatically picks the best (tool, model) pair of the requested class according to the credits available",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "niveau",
+     "en": "level",
+     "drapeaux": [
+      "--niveau"
+     ],
+     "en_drapeaux": [
+      "--level"
+     ],
+     "type": "choix",
+     "choix": [
+      "petite-main",
+      "agent",
+      "coordinateur",
+      "expert"
+     ],
+     "en_choix": [
+      "helper",
+      "agent",
+      "coordinator",
+      "expert"
+     ],
+     "valeur": "class",
+     "aide": "intelligence class when --tool is omitted (default: agent) — Agora picks the best candidate according to the credits available",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "depot",
+     "en": "repo",
+     "drapeaux": [
+      "--depot"
+     ],
+     "en_drapeaux": [
+      "--repo",
+      "--project"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "project",
+     "aide": "a project allowed on the machine (the list: agora projects, or agora machines); one of the two, --project or --folder",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "dossier",
+     "en": "folder",
+     "drapeaux": [
+      "--dossier"
+     ],
+     "en_drapeaux": [
+      "--folder"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "path",
+     "aide": "a folder under the machine's roots, git or not; outside a git repository the session is declared without project (none)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "role",
+     "drapeaux": [
+      "--role"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "role",
+     "aide": "",
+     "requis": true,
+     "multiple": false
+    },
+    {
+     "nom": "modele",
+     "en": "model",
+     "drapeaux": [
+      "--modele"
+     ],
+     "en_drapeaux": [
+      "--model"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "id",
+     "aide": "a model from the tool's catalog on this machine (agora machines); without --tool nor --model, Agora arbitrates automatically according to the credits; --model \"\": the tool's default",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "effort",
+     "drapeaux": [
+      "--effort"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "level",
+     "aide": "the reasoning level (claude-code: low, medium, high, xhigh, max; zcode: a level of the model); without it, the tool's default",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "isolation",
+     "drapeaux": [
+      "--isolation"
+     ],
+     "type": "choix",
+     "choix": [
+      "worktree",
+      "aucune"
+     ],
+     "en_choix": [
+      "worktree",
+      "none"
+     ],
+     "valeur": "worktree|none",
+     "aide": "claude-code only: none (the default) — the session starts on the project and writes in it; worktree — Claude Code isolates it in a worktree, to be chosen when several agents work on the same project. Refused for the other tools",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "confirmer",
+     "en": "confirm",
+     "drapeaux": [
+      "--confirmer"
+     ],
+     "en_drapeaux": [
+      "--confirm"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "approve a long brief (> 2,500 chars) as is, after checking that no static project context is copied in it",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "fichier",
+     "en": "file",
+     "drapeaux": [
+      "--fichier"
+     ],
+     "en_drapeaux": [
+      "--file"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "path",
+     "aide": "read the text from this UTF-8 file instead of standard input (the safe route of PowerShell 5.1)",
+     "requis": false,
+     "multiple": false
+    }
+   ],
+   "texte": "facultatif",
+   "texte_nom": "brief",
+   "ecrit": true,
+   "exemple": "agora spawn --new-thread \"Lot 4 — validation\" --goal \"Deliver and check lot 4\" --machine my-machine --level agent --project my-project --role \"Lot 4\" <<'EOF'\n(Before spawning: record first the specifications and the lasting detail on their static medium — repository documentation, tracker, note — then reference them here without copying them: the spawned session works on the repository and knows how to read them)\n- References: task #42, docs/architecture.md, thread #12 msg 340.\n- Scope: only src/module_x/ (disjoint files, no change elsewhere).\n- Expected: green tests and a report in one answer in this thread.\nEOF",
+   "alias": {}
+  },
+  {
+   "nom": "terminer",
+   "en": "terminate",
+   "famille": "Machines",
+   "resume": "terminate a spawned session",
+   "qui": "the session that spawned it, the session itself (resumptions included) or the human, among your owner's sessions; a session opened by hand terminates only if its machine can find it again",
+   "cachee": false,
+   "principale": {
+    "rang": 11,
+    "garder": [
+     "action"
+    ]
+   },
+   "args": [
+    {
+     "nom": "session",
+     "type": "texte",
+     "choix": [],
+     "aide": "number, code or role of an open session",
+     "facultatif": true,
+     "multiple": false,
+     "reste": false
+    }
+   ],
+   "opts": [
+    {
+     "nom": "action",
+     "drapeaux": [
+      "--action"
+     ],
+     "type": "entier",
+     "choix": [],
+     "valeur": "n",
+     "aide": "instead of a session: the action of a spawn I asked for whose session never declared itself (agora spawn returned it)",
+     "requis": false,
+     "multiple": false
+    }
+   ],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": true,
+   "exemple": "",
+   "alias": {}
+  },
+  {
+   "nom": "relais",
+   "en": "handoff",
+   "famille": "Machines",
+   "resume": "hand a session over: it writes its handoff note, Agora spawns a relay at the same point which takes over its threads, then stops it",
+   "qui": "the session itself (resumptions included), the one that spawned it or the human, among your owner's sessions; never a liaison session",
+   "cachee": false,
+   "args": [
+    {
+     "nom": "session",
+     "type": "texte",
+     "choix": [],
+     "aide": "number, code or role of an open session (mine, or one I spawned)",
+     "facultatif": false,
+     "multiple": false,
+     "reste": false
+    }
+   ],
+   "opts": [
+    {
+     "nom": "outil",
+     "en": "tool",
+     "drapeaux": [
+      "--outil"
+     ],
+     "en_drapeaux": [
+      "--tool"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "tool",
+     "aide": "a tool that a live machine launches on this machine (agora machines); without it nor --model, Agora automatically picks the best candidate of the equivalent class according to the credits available",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "modele",
+     "en": "model",
+     "drapeaux": [
+      "--modele"
+     ],
+     "en_drapeaux": [
+      "--model"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "id",
+     "aide": "a model from the tool's catalog on this machine (agora machines); without --tool nor --model, Agora arbitrates automatically according to the credits; --model \"\": the tool's one",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "effort",
+     "drapeaux": [
+      "--effort"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "level",
+     "aide": "the reasoning level (claude-code: low, medium, high, xhigh, max; zcode: a level of the model); without it, the relay keeps the former session's (or the new tool's default)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "confirmer",
+     "en": "confirm",
+     "drapeaux": [
+      "--confirmer"
+     ],
+     "en_drapeaux": [
+      "--confirm"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "confirm an explicit tool or model choice asked for by the human after the arbitration pre-flight",
+     "requis": false,
+     "multiple": false
+    }
+   ],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": true,
+   "exemple": "",
+   "alias": {}
+  },
+  {
+   "nom": "aide",
+   "en": "help",
+   "famille": "Help",
+   "resume": "this help; agora help <command> for the details",
+   "cachee": false,
+   "args": [
+    {
+     "nom": "commande",
+     "en": "command",
+     "type": "texte",
+     "choix": [],
+     "aide": "",
+     "facultatif": true,
+     "multiple": false,
+     "reste": false
+    }
+   ],
+   "opts": [],
+   "texte": "",
+   "texte_nom": "text",
+   "ecrit": false,
+   "exemple": "",
+   "alias": {}
+  },
+  {
+   "nom": "projets",
+   "en": "projects",
+   "famille": "Read",
+   "resume": "list visible projects, show a sheet, or describe/edit/check/verify/dispute/merge/declare presence",
+   "cachee": false,
+   "ecrit": true,
+   "gestes_lecture": [
+    "",
+    "liste",
+    "list",
+    "voir",
+    "show",
+    "essayer",
+    "check"
+   ],
+   "args": [
+    {
+     "nom": "geste",
+     "en": "operation",
+     "type": "texte",
+     "choix": [],
+     "aide": "list (default) | show | describe | edit | check | verify | dispute | same | unmerge | presence (or a search text)",
+     "facultatif": true,
+     "multiple": false,
+     "reste": false
+    },
+    {
+     "nom": "cible",
+     "en": "target",
+     "type": "texte",
+     "choix": [],
+     "aide": "exact project display name or numeric id (or search text with list)",
+     "facultatif": true,
+     "multiple": false,
+     "reste": true
+    }
+   ],
+   "opts": [
+    {
+     "nom": "titre",
+     "en": "title",
+     "drapeaux": [
+      "--titre"
+     ],
+     "en_drapeaux": [
+      "--title"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "title",
+     "aide": "showable title of the project (160 characters at most)",
+     "requis": false,
+     "multiple": false,
+     "max": 160
+    },
+    {
+     "nom": "mission",
+     "drapeaux": [
+      "--mission"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "line",
+     "aide": "one-line mission statement (400 characters at most)",
+     "requis": false,
+     "multiple": false,
+     "max": 400
+    },
+    {
+     "nom": "usage",
+     "en": "purpose",
+     "drapeaux": [
+      "--usage"
+     ],
+     "en_drapeaux": [
+      "--purpose"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "text",
+     "aide": "what the project is used for",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "demander",
+     "en": "ask",
+     "drapeaux": [
+      "--demander"
+     ],
+     "en_drapeaux": [
+      "--ask"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "item",
+     "aide": "something you can ask this project's agent (repeatable)",
+     "requis": false,
+     "multiple": true
+    },
+    {
+     "nom": "responsabilites",
+     "en": "responsibilities",
+     "drapeaux": [
+      "--responsabilites"
+     ],
+     "en_drapeaux": [
+      "--responsibilities"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "text",
+     "aide": "what this project owns",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "hors",
+     "en": "out-of-scope",
+     "drapeaux": [
+      "--hors"
+     ],
+     "en_drapeaux": [
+      "--out-of-scope"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "item",
+     "aide": "what this project does NOT handle, without naming other projects or agents (repeatable)",
+     "requis": false,
+     "multiple": true
+    },
+    {
+     "nom": "renvoi",
+     "en": "ref",
+     "drapeaux": [
+      "--renvoi"
+     ],
+     "en_drapeaux": [
+      "--ref"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "topic|project",
+     "aide": "internal cross-reference `topic|target_display_name` (repeatable, never shown outside)",
+     "requis": false,
+     "multiple": true
+    },
+    {
+     "nom": "projet",
+     "en": "project",
+     "drapeaux": [
+      "--projet"
+     ],
+     "en_drapeaux": [
+      "--project"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "key",
+     "aide": "key of the ticket tracker project this one belongs to, internal (40 characters at most)",
+     "requis": false,
+     "multiple": false,
+     "max": 40
+    },
+    {
+     "nom": "statut",
+     "en": "status",
+     "drapeaux": [
+      "--statut"
+     ],
+     "en_drapeaux": [
+      "--status"
+     ],
+     "type": "choix",
+     "choix": [
+      "actif",
+      "archive"
+     ],
+     "en_choix": [
+      "active",
+      "archived"
+     ],
+     "valeur": "status",
+     "aide": "project status: active or archived",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "motif",
+     "en": "reason",
+     "drapeaux": [
+      "--motif"
+     ],
+     "en_drapeaux": [
+      "--reason"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "reason",
+     "aide": "short reason for the change (300 characters at most)",
+     "requis": false,
+     "multiple": false,
+     "max": 300
+    },
+    {
+     "nom": "version",
+     "drapeaux": [
+      "--version"
+     ],
+     "type": "entier",
+     "choix": [],
+     "valeur": "n",
+     "aide": "base version number for optimistic concurrency (default: current version)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "remote",
+     "drapeaux": [
+      "--remote"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "url",
+     "aide": "primary git remote URL (describe)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "chemin",
+     "en": "path",
+     "drapeaux": [
+      "--chemin"
+     ],
+     "en_drapeaux": [
+      "--path"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "path",
+     "aide": "local path on this machine (describe, presence)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "role",
+     "drapeaux": [
+      "--role"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "role",
+     "aide": "role of the project on this machine (describe, presence)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "machine",
+     "drapeaux": [
+      "--machine"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "name",
+     "aide": "machine name (presence; defaults to current machine)",
+     "requis": false,
+     "multiple": false
+    }
+   ],
+   "texte": "facultatif",
+   "texte_nom": "json",
+   "exemple": "agora projects show perso/agora",
+   "alias": {}
+  },
+  {
+   "nom": "qui-gere",
+   "en": "who-handles",
+   "famille": "Read",
+   "resume": "find which project handles a topic (ranked: handles, then referred, then out of scope)",
+   "cachee": false,
+   "ecrit": false,
+   "args": [
+    {
+     "nom": "sujet",
+     "en": "topic",
+     "type": "texte",
+     "choix": [],
+     "aide": "subject or keyword to search for",
+     "facultatif": false,
+     "multiple": false,
+     "reste": true
+    }
+   ],
+   "opts": [],
+   "texte": "",
+   "texte_nom": "text",
+   "exemple": "agora who-handles reverse proxy",
+   "alias": {}
+  }
+ ]
+}

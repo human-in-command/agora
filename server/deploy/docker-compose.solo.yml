@@ -1,0 +1,86 @@
+# Agora Go server — Solo deployment profile.
+# Stack: PostgreSQL 17 + MinIO + single agora-server (mode=all, profile=solo).
+# Usage from repository root:
+#   AGORA_SECRET_KEY=$(openssl rand -hex 32) docker compose -f server/deploy/docker-compose.solo.yml up -d --build
+#
+# Persist AGORA_SECRET_KEY in a .env file (64 hex chars / 32 bytes) so encrypted
+# secrets and signed download tokens remain valid across container restarts.
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-agora}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-agora_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-agora}
+    volumes:
+      - agora_solo_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-agora} -d ${POSTGRES_DB:-agora}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  minio:
+    image: quay.io/minio/minio:latest
+    restart: unless-stopped
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-agoraadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-agoradevsecret123}
+    ports:
+      # Bound to localhost only; never expose the MinIO admin console on 0.0.0.0.
+      - "127.0.0.1:${AGORA_MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - agora_solo_minio:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:9000/minio/health/live >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+
+  agora-server:
+    build:
+      context: ../..
+      dockerfile: server/Dockerfile
+      args:
+        AGORA_VERSION: ${AGORA_VERSION:-dev}
+    restart: unless-stopped
+    command:
+      - "--profile=solo"
+      - "--mode=all"
+      - "--auto-migrate"
+      - "--listen=0.0.0.0:8080"
+    environment:
+      AGORA_DATABASE_URL: postgres://${POSTGRES_USER:-agora}:${POSTGRES_PASSWORD:-agora_dev_password}@postgres:5432/${POSTGRES_DB:-agora}?sslmode=disable
+      AGORA_PROFILE: solo
+      AGORA_MODE: all
+      AGORA_AUTO_MIGRATE: "1"
+      AGORA_LISTEN_ADDR: 0.0.0.0:8080
+      AGORA_S3_ENDPOINT: minio:9000
+      AGORA_S3_ACCESS_KEY: ${MINIO_ROOT_USER:-agoraadmin}
+      AGORA_S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-agoradevsecret123}
+      AGORA_S3_BUCKET: ${AGORA_S3_BUCKET:-agora-attachments}
+      AGORA_S3_USE_SSL: "0"
+      # Set a persistent 32-byte hex key (e.g. `openssl rand -hex 32`) in .env;
+      # leaving it empty generates an ephemeral key that resets on restart.
+      AGORA_SECRET_KEY: ${AGORA_SECRET_KEY:-}
+      AGORA_SECRET_KEY_ID: ${AGORA_SECRET_KEY_ID:-v1}
+    ports:
+      - "${AGORA_BIND_ADDR:-127.0.0.1}:${AGORA_HTTP_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/readyz >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      start_period: 10s
+      retries: 10
+
+volumes:
+  agora_solo_pgdata:
+  agora_solo_minio:

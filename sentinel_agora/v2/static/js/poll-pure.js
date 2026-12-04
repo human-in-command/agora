@@ -1,0 +1,144 @@
+/*
+ * Agora v2 — the user's interface, poll-pure.js:
+ * unified registry for periodic network polls, ready for SSE (/api/v3/ui/events).
+ *
+ * When SSE is disconnected (default), every registered poller runs at its base interval.
+ * Calling `setSseConnected(true)` dynamically reschedules active pollers according to their
+ * SSE policy (`'slow'` safety net, `'pause'`, or `'keep'`), and `setSseConnected(false)`
+ * restores base cadences immediately.
+ *
+ * Pure logic (no DOM, no global timers required), tested by `node --test tests/front/poll.test.mjs`.
+ */
+
+export const DEFAULT_SSE_FACTOR = 6;
+
+/**
+ * Computes the effective interval (in ms) for a poller entry, or `null` when paused.
+ * - `sseConnected === false`: always returns `entry.intervalMs`.
+ * - `sseConnected === true`:
+ *   - `sse: 'pause'` -> `null`
+ *   - `sse: 'keep'`  -> `entry.intervalMs`
+ *   - `sse: 'slow'` (default) -> `entry.sseIntervalMs` if positive, else
+ *     `Math.round(entry.intervalMs * (entry.sseFactor || defaultFactor))`
+ */
+export function effectiveInterval(entry, sseConnected, defaultFactor = DEFAULT_SSE_FACTOR) {
+  if (!entry || !(entry.intervalMs > 0)) return null;
+  if (!sseConnected) return entry.intervalMs;
+  const mode = entry.sse || 'slow';
+  if (mode === 'pause') return null;
+  if (mode === 'keep') return entry.intervalMs;
+  if (entry.sseIntervalMs > 0) return entry.sseIntervalMs;
+  const factor = entry.sseFactor > 0 ? entry.sseFactor : defaultFactor;
+  return Math.round(entry.intervalMs * factor);
+}
+
+/**
+ * Creates a polling registry with injectable timer and visibility/resumption hooks.
+ */
+export function createPollRegistry(deps = {}) {
+  const setTimer = deps.setInterval || ((fn, ms) => globalThis.setInterval(fn, ms));
+  const clearTimer = deps.clearInterval || ((id) => globalThis.clearInterval(id));
+  const defaultFactor = deps.defaultSseFactor > 0 ? deps.defaultSseFactor : DEFAULT_SSE_FACTOR;
+  const isHidden = deps.isHidden || (() => false);
+  const isResuming = deps.isResuming || (() => false);
+
+  const entries = new Map();
+  let sseConnected = false;
+
+  function stopTimer(entry) {
+    if (entry.timer !== null) {
+      clearTimer(entry.timer);
+      entry.timer = null;
+    }
+    entry.activeMs = null;
+  }
+
+  function startTimer(entry) {
+    stopTimer(entry);
+    const ms = effectiveInterval(entry, sseConnected, defaultFactor);
+    if (ms === null) return;
+    entry.activeMs = ms;
+    entry.timer = setTimer(() => {
+      if (entry.respectHidden && isHidden()) return;
+      if (entry.respectResuming && isResuming()) return;
+      if (entry.when && !entry.when()) return;
+      entry.fn();
+    }, ms);
+  }
+
+  /**
+   * Registers (or replaces) a named periodic poller. Returns an `unregister()` function.
+   */
+  function register(name, fn, opts = {}) {
+    if (!name || typeof fn !== 'function') {
+      throw new TypeError('register(name, fn, opts) requires a name and a callback');
+    }
+    const prev = entries.get(name);
+    if (prev) stopTimer(prev);
+    const entry = {
+      name,
+      fn,
+      intervalMs: opts.intervalMs,
+      sse: opts.sse || 'slow',
+      sseFactor: opts.sseFactor,
+      sseIntervalMs: opts.sseIntervalMs,
+      respectHidden: opts.respectHidden !== false,
+      respectResuming: !!opts.respectResuming,
+      when: typeof opts.when === 'function' ? opts.when : null,
+      timer: null,
+      activeMs: null,
+    };
+    entries.set(name, entry);
+    startTimer(entry);
+    return () => {
+      if (entries.get(name) === entry) unregister(name);
+    };
+  }
+
+  /** Stops and removes a named poller. */
+  function unregister(name) {
+    const entry = entries.get(name);
+    if (!entry) return false;
+    stopTimer(entry);
+    entries.delete(name);
+    return true;
+  }
+
+  /**
+   * Switches SSE connection state and reschedules all active pollers whose effective
+   * interval changed.
+   */
+  function setSseConnected(connected) {
+    const next = !!connected;
+    if (next === sseConnected) return sseConnected;
+    sseConnected = next;
+    for (const entry of entries.values()) {
+      const targetMs = effectiveInterval(entry, sseConnected, defaultFactor);
+      if (targetMs !== entry.activeMs) startTimer(entry);
+    }
+    return sseConnected;
+  }
+
+  function isSseConnected() {
+    return sseConnected;
+  }
+
+  /** Returns a diagnostic snapshot of registered pollers. */
+  function list() {
+    return Array.from(entries.values()).map((e) => ({
+      name: e.name,
+      intervalMs: e.intervalMs,
+      activeMs: e.activeMs,
+      sse: e.sse,
+      paused: e.timer === null,
+    }));
+  }
+
+  /** Stops and removes every registered poller. */
+  function clearAll() {
+    for (const entry of entries.values()) stopTimer(entry);
+    entries.clear();
+  }
+
+  return { register, unregister, setSseConnected, isSseConnected, list, clearAll };
+}

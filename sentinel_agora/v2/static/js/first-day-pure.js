@@ -1,0 +1,16 @@
+/*
+ * Agora v2 — the user's interface, first-day-pure.js:
+ * a newcomer without a machine does not see the machine-only screens (Consumption,
+ * Sessions, Machines, Subscriptions) nor "Auto handoff", while keeping Network visible
+ * for shared team threads. Pure logic, tested by node tests/front/premier-jour.test.mjs;
+ * the drawing lives in app.js (class `without-machine` on #app) and agora.css.
+ */
+
+/**
+ * Does the response of `/api/v3/machines` (the user's machines only) say "no machine"? An
+ * unreadable response removes nothing.
+ */
+export function noMachine(d) {
+  if (!d || !Array.isArray(d.machines)) return false;
+  return d.machines.length === 0;
+}

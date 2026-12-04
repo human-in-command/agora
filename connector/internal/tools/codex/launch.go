@@ -1,0 +1,267 @@
+package codex
+
+// Spawning and ending sessions through the shared daemon (no screen needed):
+//
+//   - thread/start {cwd, model?} creates the thread and returns its id, which
+//     is the session key (the same id the SessionStart hook reports);
+//   - turn/start {threadId, input, model?, effort?} runs the first turn with
+//     the brief;
+//   - thread/archive {threadId} ends the session.
+//
+// The daemon passes its own environment on to its hooks, so nothing about the
+// spawn can travel as an environment variable. The role, the repository and the
+// spawn action are written to a small file next to the thread's mailbox before
+// the first turn starts; the SessionStart hook reads it to declare the session
+// (launch.json). Nothing here logs in, changes `config.toml`, or passes a
+// configuration override: telemetry, updates and memories stay as the machine
+// owner set them.
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+
+	"agora/connector/internal/contract"
+	"agora/connector/internal/machine"
+)
+
+// The methods spawning and ending a session depend on.
+const (
+	ThreadStartMethod   = "thread/start"
+	TurnStartMethod     = "turn/start"
+	ThreadArchiveMethod = "thread/archive"
+)
+
+const launchTimeout = 30 * time.Second
+
+var effortRe = regexp.MustCompile(`^[a-z]{2,10}$`)
+
+// launchRecord: what the SessionStart hook needs to declare a spawned session.
+type launchRecord struct {
+	Role       string `json:"role,omitempty"`
+	Repository string `json:"repository,omitempty"`
+	Action     int64  `json:"action,omitempty"`
+	Folder     string `json:"folder,omitempty"`
+}
+
+func launchFile(root, thread string) string {
+	return filepath.Join(mailboxOf(root, thread), "launch.json")
+}
+
+func writeLaunchRecord(root, thread string, r launchRecord) error {
+	b := mailboxOf(root, thread)
+	if err := os.MkdirAll(b, 0o700); err != nil {
+		return err
+	}
+	body, err := json.Marshal(r)
+	if err != nil {
+		return err
+	}
+	tmp := launchFile(root, thread) + ".tmp"
+	if err := os.WriteFile(tmp, body, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, launchFile(root, thread))
+}
+
+// readLaunchRecord: the record of a spawned thread; ok is false for a thread
+// this connector did not spawn.
+func readLaunchRecord(root, thread string) (launchRecord, bool) {
+	var r launchRecord
+	raw, err := os.ReadFile(launchFile(root, thread))
+	if err != nil || json.Unmarshal(raw, &r) != nil {
+		return launchRecord{}, false
+	}
+	return r, true
+}
+
+// LaunchCondition: contract.Launches.
+func (c *Codex) LaunchCondition(inst *contract.Installation) string {
+	if inst == nil || inst.Binary == "" {
+		return "codex not found on this machine"
+	}
+	return ""
+}
+
+// TerminateCondition: contract.Terminates.
+func (c *Codex) TerminateCondition(inst *contract.Installation) string {
+	return c.LaunchCondition(inst)
+}
+
+// readyDaemon: the daemon, once joined. On a machine nobody logs in to, nobody
+// started it: when its socket is missing, the connector starts it
+// (`codex app-server daemon start`, idempotent, detached from the connector so
+// it outlives a restart of it), then waits for the socket.
+func (c *Codex) readyDaemon() (*Daemon, error) {
+	d := c.Daemon()
+	started := false
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		ready, _, reason := d.State()
+		if ready {
+			return d, nil
+		}
+		if !started && !socketExists(d.socket) {
+			started = true
+			if err := c.ensureDaemon(); err != nil {
+				return nil, contract.NewRefusal("Codex daemon not running and not startable: %v", err)
+			}
+		}
+		if time.Now().After(deadline) {
+			if reason == "" {
+				reason = "not connected"
+			}
+			return nil, contract.NewRefusal("Codex daemon unreachable (%s)", reason)
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+}
+
+// ensureDaemon: starts the daemon through the CLI.
+func (c *Codex) ensureDaemon() error {
+	if c.startDaemon != nil {
+		return c.startDaemon()
+	}
+	bin := c.Binary()
+	if bin == "" {
+		return errors.New("codex not found")
+	}
+	cmd, end := machine.CommandWithTimeout(30*time.Second, bin, "app-server", "daemon", "start")
+	defer end()
+	cmd.Env = append(os.Environ(), "CODEX_HOME="+c.home)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("`codex app-server daemon start`: %v (%s)", err, contract.Truncate(strings.TrimSpace(string(out)), 200))
+	}
+	c.say("Codex daemon started by connector")
+	return nil
+}
+
+// Launch: contract.Launches.
+func (c *Codex) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
+	if c.Binary() == "" {
+		return nil, contract.NewRefusal("codex not found on this machine")
+	}
+	folder := machine.Expand(strings.TrimSpace(l.Folder))
+	if folder == "" || !filepath.IsAbs(folder) {
+		return nil, contract.NewRefusal("spawn folder must be an absolute path")
+	}
+	if st, err := os.Stat(folder); err != nil || !st.IsDir() {
+		return nil, contract.NewRefusal("spawn folder not found: %s", folder)
+	}
+	if strings.TrimSpace(l.Instruction) == "" {
+		return nil, contract.NewRefusal("no instruction to start the Codex session with")
+	}
+	d, err := c.readyDaemon()
+	if err != nil {
+		return nil, err
+	}
+	// Nobody sits at the screen to approve: never ask. The sandbox is set on
+	// the first turn (and holds for the next ones), see sandboxPolicy.
+	start := map[string]any{"cwd": folder, "approvalPolicy": "never"}
+	model := strings.TrimSpace(l.Model)
+	if model != "" {
+		start["model"] = model
+	}
+	raw, err := d.Do(ThreadStartMethod, start, launchTimeout)
+	if err != nil {
+		return nil, launchError(ThreadStartMethod, err)
+	}
+	var started struct {
+		Thread struct {
+			ID string `json:"id"`
+		} `json:"thread"`
+	}
+	if json.Unmarshal(raw, &started) != nil || !ThreadRe.MatchString(started.Thread.ID) {
+		return nil, contract.NewFailure("%s: no readable thread id in the daemon's answer", ThreadStartMethod)
+	}
+	thread := started.Thread.ID
+	if err := writeLaunchRecord(c.mailboxes, thread, launchRecord{
+		Role: l.Role, Repository: strings.TrimSpace(l.Repository), Action: l.Action, Folder: folder,
+	}); err != nil {
+		c.archiveQuietly(d, thread)
+		return nil, contract.NewFailure("spawn record not written, Codex session not started: %v", err)
+	}
+	turn := map[string]any{"threadId": thread, "input": inputText(l.Instruction), "approvalPolicy": "never",
+		"sandboxPolicy": sandboxPolicy(folder, l.Permission)}
+	if model != "" {
+		turn["model"] = model
+	}
+	if e := strings.ToLower(strings.TrimSpace(l.Reasoning)); e != "" && effortRe.MatchString(e) {
+		turn["effort"] = e
+	}
+	if _, err := d.Do(TurnStartMethod, turn, launchTimeout); err != nil {
+		c.archiveQuietly(d, thread)
+		return nil, launchError(TurnStartMethod, err)
+	}
+	c.say(fmt.Sprintf("spawn: thread %s… started in %s", contract.Prefix(thread, 8), folder))
+	return &contract.LaunchedSession{Job: thread, Name: l.Name, Via: "codex app-server (thread/start + turn/start)", SessionKey: thread}, nil
+}
+
+// sandboxPolicy: writing in the workspace WITH network access. Codex's default
+// workspace-write sandbox cuts the network, and the `agora` command reaches the
+// connector and the server over the local network: without it the agent could
+// neither read nor write in its thread. A spawn that asked to bypass
+// permissions gets no sandbox at all.
+func sandboxPolicy(folder, permission string) map[string]any {
+	if p := strings.ToLower(permission); strings.Contains(p, "bypass") || strings.Contains(p, "full") {
+		return map[string]any{"type": "dangerFullAccess"}
+	}
+	return map[string]any{"type": "workspaceWrite", "networkAccess": true, "writableRoots": []string{folder}}
+}
+
+// launchError: an RPC refusal is the daemon saying no (a refusal, with its
+// reason); anything else is a failure to reach it.
+func launchError(method string, err error) error {
+	var rpc *RPCError
+	if errors.As(err, &rpc) {
+		return contract.NewRefusal("Codex refused %s: %s", method, rpc.Message)
+	}
+	return contract.NewFailure("%s: %v", method, err)
+}
+
+func (c *Codex) archiveQuietly(d *Daemon, thread string) {
+	_, _ = d.Do(ThreadArchiveMethod, map[string]any{"threadId": thread}, requestTimeout)
+}
+
+// Terminate: contract.Terminates — archives the thread. Idempotent for a
+// thread the daemon no longer knows.
+func (c *Codex) Terminate(launched map[string]any) (string, error) {
+	thread, _ := launched["session_key"].(string)
+	if thread == "" {
+		thread, _ = launched["job"].(string)
+	}
+	thread = strings.TrimSpace(thread)
+	if !ThreadRe.MatchString(thread) {
+		return "", contract.NewRefusal("no readable Codex thread to end")
+	}
+	d, err := c.readyDaemon()
+	if err != nil {
+		return "", err
+	}
+	if _, err := d.Do(ThreadArchiveMethod, map[string]any{"threadId": thread}, launchTimeout); err != nil {
+		var rpc *RPCError
+		if errors.As(err, &rpc) {
+			msg := strings.ToLower(rpc.Message)
+			if strings.Contains(msg, "not found") || strings.Contains(msg, "no rollout") || strings.Contains(msg, "archived") {
+				return "Codex thread " + contract.Prefix(thread, 8) + "… already archived or unknown, nothing to end", nil
+			}
+			return "", contract.NewRefusal("Codex refused %s: %s", ThreadArchiveMethod, rpc.Message)
+		}
+		return "", contract.NewFailure("%s: %v", ThreadArchiveMethod, err)
+	}
+	_ = markEnd(c.mailboxes, thread)
+	return "Codex thread " + contract.Prefix(thread, 8) + "… archived", nil
+}
+
+var _ contract.Launches = (*Codex)(nil)
+var _ contract.Terminates = (*Codex)(nil)
+
+func socketExists(p string) bool {
+	_, err := os.Stat(p)
+	return err == nil
+}

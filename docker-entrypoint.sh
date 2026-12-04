@@ -1,0 +1,52 @@
+#!/bin/sh
+# Agora container entrypoint:
+# 1. Initializes /data/agora.yaml from agora.example.yaml on first run.
+# 2. Generates an instance Ed25519 signing key (/data/ed25519.pem) if absent.
+# 3. Signs & publishes prebuilt Go host binaries into /data/poste/ if not yet published,
+#    so `curl <url>/v2/installer | sh` works immediately after `docker compose up -d`.
+set -eu
+
+DATA="${AGORA_DATA:-/data}"
+CFG="${AGORA_CONFIG:-$DATA/agora.yaml}"
+KEY="$DATA/ed25519.pem"
+POSTE_DIR="$DATA/poste"
+DIST_DIR="/opt/agora/poste-dist"
+VER="${AGORA_VERSION:-1.0.0}"
+
+mkdir -p "$DATA/pieces" "$POSTE_DIR"
+
+if [ ! -f "$CFG" ]; then
+  cp /app/agora.example.yaml "$CFG"
+  if [ -n "${AGORA_PUBLIC_URL:-}" ]; then
+    python3 - "$CFG" "$AGORA_PUBLIC_URL" <<'PY'
+import sys
+from pathlib import Path
+p, url = Path(sys.argv[1]), sys.argv[2].strip()
+txt = p.read_text(encoding="utf-8")
+txt = txt.replace('  url_publique: ""', f'  url_publique: "{url}"', 1)
+p.write_text(txt, encoding="utf-8")
+PY
+  fi
+  if [ -n "${AGORA_PASSKEY_RP_ID:-}" ]; then
+    python3 - "$CFG" "$AGORA_PASSKEY_RP_ID" <<'PY'
+import sys
+from pathlib import Path
+p, rp = Path(sys.argv[1]), sys.argv[2].strip()
+txt = p.read_text(encoding="utf-8")
+txt = txt.replace('  passkey_rp_id: ""', f'  passkey_rp_id: "{rp}"', 1)
+p.write_text(txt, encoding="utf-8")
+PY
+  fi
+fi
+
+if [ ! -f "$KEY" ]; then
+  echo "agora-entrypoint: generating Ed25519 host-signing key in $KEY" >&2
+  python3 /app/tools/agora-publier --cle "$KEY" creer-cle >/dev/null
+fi
+
+if [ ! -f "$POSTE_DIR/manifeste.json" ] && [ -d "$DIST_DIR" ] && [ -n "$(ls -A "$DIST_DIR" 2>/dev/null || true)" ]; then
+  echo "agora-entrypoint: publishing signed host connector binaries ($VER) into $POSTE_DIR" >&2
+  python3 /app/tools/agora-publier --cle "$KEY" --dest "$POSTE_DIR" publier "$VER" --depuis "$DIST_DIR"
+fi
+
+exec python3 -m sentinel_agora.v2

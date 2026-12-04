@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- theme-color: one per theme (with the values of --panel in agora.css) for the page without
+     script; theme-boot.js and theme.js rewrite them all according to the chosen theme, which
+     can contradict the system. -->
+<meta name="theme-color" content="#0a1024" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Agora</title>
+<!-- Favicon: the Constellation, as SVG (sharp at any size) and as a 32 px PNG for browsers
+     without SVG favicons. Without an explicit link, each navigation would request
+     /favicon.ico, which would not be an icon (page fallback or 404). -->
+<link rel="icon" type="image/x-icon" href="/static/icons/favicon.ico?v=3">
+<link rel="icon" type="image/png" sizes="32x32" href="/static/icons/favicon-32.png?v=3">
+<link rel="icon" type="image/png" sizes="64x64" href="/static/icons/icon-64.png?v=3">
+<!-- PWA: install manifest and iOS icon. The theme-color meta follows the header panel of the
+     theme (theme-boot.js and theme.js rewrite it); in a standalone window, the manifest
+     carries the dark background. The service worker is registered by
+     /static/pwa/enregistrer.js (separate script: the CSP allows no inline). -->
+<link rel="manifest" href="/static/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/static/icons/icon-180.png?v=3">
+<link rel="stylesheet" href="/static/agora.css">
+<!-- The blocks split out of agora.css (static/css/), always after it. -->
+<link rel="stylesheet" href="/static/css/permissions.css">
+<link rel="stylesheet" href="/static/css/decks-changes.css">
+<link rel="stylesheet" href="/static/css/copy.css">
+<link rel="stylesheet" href="/static/css/thread-gateway.css">
+<link rel="stylesheet" href="/static/css/participants-modal.css">
+<link rel="stylesheet" href="/static/css/unified-document.css">
+<link rel="stylesheet" href="/static/css/thread-right-column.css">
+<link rel="stylesheet" href="/static/css/sketch.css">
+<link rel="stylesheet" href="/static/css/readers.css">
+<link rel="stylesheet" href="/static/css/repositories.css">
+<link rel="stylesheet" href="/static/css/plans-ribbon.css">
+<!-- The theme (Halo dark or light), set before the first render: a classic, synchronous
+     script, after the stylesheet (it reads its tokens for the theme-color meta); the CSP
+     allows no inline. -->
+<script src="/static/js/theme-boot.js"></script>
+<!-- KaTeX is no longer loaded here: js/messages.js injects it at the first message that
+     carries math, the formula waiting as raw text. It is vendored in static/vendor/katex/ and
+     served by the instance, never from a CDN at render time; without it, the math code stays
+     displayed as is. -->
+</head>
+<body>
+
+<!-- Lock screen: a code of at least 8 characters, free text (older codes of 4 to 7 digits
+     still work), typed in a password field so the browser's password manager remembers it; the
+     identifier only appears from two users on: the account's email address, or its login
+     during the transition. The form is never submitted as is (app.js intercepts it; CSP
+     form-action 'none'). No token here. -->
+<div class="lock" id="lock" hidden>
+  <form class="lock-box" id="lock-form" autocomplete="on" novalidate>
+    <div class="wordmark"><img class="mark" src="/static/icons/icon-64.png?v=3" alt="" width="40" height="40"><span class="mot">Agora</span></div>
+    <p class="lock-title">Code d'accès</p>
+    <!-- The passkey, with no identifier to type; only over HTTPS under the configured domain
+         (`passkeys` of GET /api/v3/ui/session), never on the LAN over HTTP. -->
+    <button class="btn lock-go lock-passkey" id="lock-passkey" type="button" hidden>Se connecter avec une passkey</button>
+    <input class="lock-login" id="lock-login" type="text" name="username" autocomplete="username"
+           autocapitalize="none" spellcheck="false" maxlength="254" placeholder="adresse e-mail"
+           aria-label="Adresse e-mail (ou identifiant)" hidden>
+    <input class="lock-login lock-code" id="lock-code" type="password" name="password"
+           autocomplete="current-password" autocapitalize="none" autocorrect="off"
+           spellcheck="false" maxlength="160" placeholder="code" aria-label="Code d'accès">
+    <p class="lock-msg" id="lock-msg" role="status" aria-live="polite"></p>
+    <button class="btn primary lock-go" id="lock-go" type="submit">Entrer</button>
+  </form>
+  <!-- First-run wizard, shown only when the database does not hold any user yet
+       (`setup_required: true`). -->
+  <form class="lock-box" id="setup-form" autocomplete="on" hidden novalidate>
+    <div class="wordmark"><img class="mark" src="/static/icons/icon-64.png?v=3" alt="" width="40" height="40"><span class="mot">Agora</span></div>
+    <p class="lock-title">Premier démarrage — Créer le compte administrateur</p>
+    <input class="lock-login" id="setup-name" type="text" autocomplete="name"
+           maxlength="100" placeholder="Nom affiché (ex. Clara Moreau)" aria-label="Nom affiché">
+    <input class="lock-login" id="setup-org" type="text" autocomplete="organization"
+           maxlength="100" placeholder="Organisation (ex. Helios Studio)" aria-label="Organisation">
+    <input class="lock-login" id="setup-email" type="email" autocomplete="email"
+           autocapitalize="none" spellcheck="false" maxlength="254" placeholder="Adresse e-mail" aria-label="Adresse e-mail">
+    <input class="lock-login" id="setup-login" type="text" autocomplete="username"
+           autocapitalize="none" spellcheck="false" maxlength="63" placeholder="Identifiant court (ex. clara)" aria-label="Identifiant court">
+    <input class="lock-login lock-code" id="setup-code" type="password" autocomplete="new-password"
+           autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="160"
+           placeholder="Code d'accès (8 caractères min.)" aria-label="Code d'accès">
+    <input class="lock-login lock-code" id="setup-code2" type="password" autocomplete="new-password"
+           autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="160"
+           placeholder="Confirmer le code d'accès" aria-label="Confirmer le code d'accès">
+    <p class="lock-msg" id="setup-msg" role="status" aria-live="polite"></p>
+    <button class="btn primary lock-go" id="setup-go" type="submit">Initialiser Agora</button>
+  </form>
+</div>
+
+<div id="app" hidden>
+  <header class="top">
+    <div class="wordmark"><img class="mark" src="/static/icons/icon-64.png?v=3" alt="" width="40" height="40"><span class="mot">Agora</span></div>
+    <!-- The four everyday tabs (the Machines tab, the directory, is added by app.js: a single
+         name, everywhere) fit with the logo on one row, mobile included. Administration, which
+         is rare, goes to the "⋯" menu. -->
+    <nav class="nav" aria-label="Écrans">
+      <button class="tab" type="button" data-view="pourtoi">Pour toi<span class="badge" data-qt-badge hidden></span></button>
+      <button class="tab" type="button" data-view="threads">Fils</button>
+      <button class="tab" type="button" data-view="depots">Projets</button>
+      <button class="tab" type="button" data-view="documents">Documents</button>
+      <button class="tab" type="button" data-view="reseau">Réseau</button>
+      <button class="tab" type="button" data-view="personnes">Équipes</button>
+      <!-- Consumption: who burned what (js/usage.js). -->
+      <button class="tab" type="button" data-view="consommation"><span class="long">Consommation</span><span class="short">Conso.</span></button>
+      <!-- All sessions, to end them by hand. -->
+      <button class="tab" type="button" data-view="sessions">Sessions</button>
+      <!-- Subscriptions: the tool accounts and their plans (js/subscriptions.js); the credits
+           ribbon above leads there. -->
+      <button class="tab" type="button" data-view="abonnements">Abonnements</button>
+      <!-- On a phone, Réseau, Conso., Abonnements and Machines move behind "Plus" (the
+           #plus-pop panel); on desktop this button does not exist (agora.css). -->
+      <button class="tab tab-more" id="plus-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="plus-pop">Plus<span class="badge plus-badge" data-plus-badge hidden></span></button>
+    </nav>
+    <div class="more-pop" id="plus-pop" role="menu" aria-label="Plus d'écrans" hidden>
+      <button class="menu-item more-item" type="button" data-view="reseau" role="menuitem">Réseau<span class="badge" data-plus-ligne hidden></span></button>
+      <button class="menu-item more-item" type="button" data-view="personnes" role="menuitem">Équipes<span class="badge" data-plus-ligne hidden></span></button>
+      <button class="menu-item more-item" type="button" data-view="consommation" role="menuitem">Consommation<span class="badge" data-plus-ligne hidden></span></button>
+      <button class="menu-item more-item" type="button" data-view="abonnements" role="menuitem">Abonnements<span class="badge" data-plus-ligne hidden></span></button>
+      <button class="menu-item more-item" type="button" data-view="postes" role="menuitem">Machines<span class="badge" data-plus-ligne hidden></span></button>
+    </div>
+    <div class="spacer"></div>
+    <!-- The AI plans (Claude, GLM) as a permanent summary: one block per provider, with two
+         labelled gauges "5 h" and "sem.", a mini curve of the 5 h window (2 h) and the delta
+         of the last half hour; reset time and detail on hover. Rendered by js/plans.js (GET
+         /api/v3/ui/quotas, GET /api/v3/ui/quotas/history); nothing as long as nothing has been
+         measured. -->
+    <!-- "3 au travail · 1 attend": clicking opens the list (who, what it is doing, since when,
+         tokens over the hour). Rendered by js/activity.js (GET /api/v3/activity); hidden without
+         any known activity. -->
+    <!-- The status stack (activity, relay), stacked on large screens to give the width back to
+         the plans; elsewhere it has no effect (display: contents). -->
+    <div class="state-stack">
+    <div class="activite" id="activite" hidden>
+      <button class="act-btn" id="activite-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="activite-pop"></button>
+      <div class="act-pop" id="activite-pop" role="dialog" aria-label="Activité maintenant" hidden></div>
+    </div>
+    <!-- The automatic handoff above a context threshold: the state (on/off) and the threshold;
+         clicking opens the switch and the threshold choice. Rendered by js/auto-handoff.js
+         (GET/PUT /api/v3/ui/settings/auto-handoff). -->
+    <div class="auto-handoff" id="releve-auto" hidden>
+      <button class="ra-btn" id="releve-auto-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="releve-auto-pop"></button>
+      <div class="ra-pop" id="releve-auto-pop" role="dialog" aria-label="Relais automatique" hidden></div>
+    </div>
+    </div>
+    <div class="plans" id="forfaits" hidden></div>
+    <!-- Header ⋯ menu: Appearance, then People, Administration token, Connections, Lock. The
+         machines themselves (tokens, identities, revoke, remove, merge) and the enrollment desk
+         live on the Machines screen (js/machines.js); the menu keeps the administration token
+         alone. The Appearance group is set by js/theme.js. -->
+    <div class="menu-wrap">
+      <button class="menu-btn" id="menu-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="menu-pop" title="Plus d'options">
+        <span class="menu-btn-points" aria-hidden="true">⋯</span><span class="menu-btn-name">Options</span>
+      </button>
+      <div class="menu-pop" id="menu-pop" role="menu" hidden>
+        <div class="menu-sep" role="separator"></div>
+        <button class="menu-item" type="button" data-view="jeton" role="menuitem">
+          <span class="menu-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15" r="1.4"/></svg></span>
+          <span class="menu-txt"><span class="menu-name">Jeton d’administration</span><span class="menu-help">Ce qu’il permet, son fichier, ses derniers usages</span></span>
+        </button>
+        <button class="menu-item" type="button" data-view="connexions" role="menuitem">
+          <span class="menu-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></span>
+          <span class="menu-txt"><span class="menu-name">Connexions</span><span class="menu-help">Journal des connexions à l'interface</span></span>
+        </button>
+        <div class="menu-sep" role="separator"></div>
+        <button class="menu-item menu-lock" id="lock-btn" type="button" role="menuitem" title="Verrouiller l'interface">
+          <span class="menu-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span>
+          <span class="menu-txt"><span class="menu-name">Verrouiller</span><span class="menu-help">Le code sera redemandé</span></span>
+        </button>
+        <div class="menu-footer"><kbd>Échap</kbd>fermer</div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- "For You": the main face and home screen. All the questions agents ask the user,
+         grouped by thread, plus the threads the user takes part in. Rendered by js/for-you.js
+         (the data lives in /api/v3/ui/for-you, refreshed every 5 s). -->
+    <section class="view" id="view-pourtoi" aria-label="Pour toi"></section>
+
+    <!-- Documents of all threads: five exclusive chips (For me, To decide, Agent notes, Filed,
+         Archived) and filters by shape / author / thread / period. Rendered by
+         js/all-documents.js (GET /api/v3/ui/documents). -->
+    <section class="view" id="view-documents" aria-label="Documents"></section>
+
+    <section class="view" id="view-reseau" aria-label="Vue d'ensemble">
+      <!-- Period banner: the selector that drives the whole screen, the instant and period
+           counters, the time. -->
+      <div class="ov-bar">
+        <div class="seg" id="ov-periods" role="group" aria-label="Période affichée"></div>
+        <div class="ov-counts" id="net-stats"></div>
+        <span class="ov-fill"></span>
+        <span class="ov-updated" id="ov-updated"></span>
+      </div>
+      <div class="ov-grid" id="ov-grid">
+        <section class="panel ov-scene">
+          <div class="graph-wrap" id="graph-wrap">
+            <div id="scene" class="scene-host"></div>
+            <div class="gtip" id="gtip" hidden></div>
+          </div>
+        </section>
+        <aside class="ov-side">
+          <section class="panel" id="ov-sessions">
+            <div class="panel-title">Sessions
+              <span class="sub" id="ov-sess-sub"></span></div>
+            <div class="panel-body" id="ov-sess-list"></div>
+          </section>
+          <section class="panel grow" id="ov-threads-panel"></section>
+        </aside>
+        <!-- Sessions drawer (the watch table), over the right column, opened from the
+             listening counters. -->
+        <div class="ov-drawer" id="ov-drawer" hidden>
+          <div class="panel-title">Sessions — qui est là et écoute
+            <button class="ov-drawer-close" id="ov-drawer-close" type="button"
+                    aria-label="Fermer">✕</button></div>
+          <div class="panel-body" id="net-sessions-body">
+            <div class="empty">Ouvrir le volet charge la table.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="view" id="view-threads" aria-label="Fils">
+      <div class="threads-layout" id="threads-layout">
+        <div class="thread-side">
+          <div class="section-title">Fils</div>
+          <!-- Three states are enough: Open by default, Closed (archived included), All. The
+               tiers remain visible through the color of the diamond on each card. -->
+          <div class="filters" id="thread-filters">
+            <button class="chip on" type="button" data-filter="ouverts">Ouverts</button>
+            <button class="chip" type="button" data-filter="clos">Clos</button>
+            <button class="chip" type="button" data-filter="tous">Tous</button>
+          </div>
+          <!-- The counter follows the state filter: it sits under it, with the list it counts. -->
+          <div class="thread-count" id="threads-count" role="status"></div>
+          <div id="thread-list"></div>
+        </div>
+        <div class="thread-main" id="thread-main">
+          <div class="empty" id="thread-vide">Choisissez un fil.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- The page of a document disappeared along with its view: every document now opens in
+         the layer of its thread (/fils/<id>/doc/…, js/documents-screen.js); the old address
+         /document/<thread>/<doc> redirects there (app.js). -->
+
+    <!-- On a phone, the plan gauges leave the header and are read here, at the top of the
+         Consumption screen (a copy rendered by js/plans.js; agora.css only shows it below
+         640 px, with Conso on screen). On desktop they stay in the header. -->
+    <div class="forfaits-conso" id="forfaits-conso" aria-label="Forfaits" hidden></div>
+    <!-- "Consumption" (a separate menu entry): rendered by js/usage.js. -->
+    <section class="view" id="view-consommation" aria-label="Consommation"></section>
+
+    <!-- "Sessions": rendered by js/sessions.js. -->
+    <section class="view" id="view-sessions" aria-label="Sessions"></section>
+
+    <!-- "Projects": rendered by js/repositories.js. -->
+    <section class="view" id="view-depots" aria-label="Projets"></section>
+
+    <!-- "Subscriptions": rendered by js/subscriptions.js. -->
+    <section class="view" id="view-abonnements" aria-label="Abonnements"></section>
+
+    <!-- "Administration token": rendered by js/admin.js. The machines themselves (tokens,
+         identities, revoke, remove, merge), the installation and the enrollment desk are on
+         the Machines screen, #view-postes (set by js/app.js). -->
+    <section class="view" id="view-jeton" aria-label="Jeton d’administration"></section>
+  </main>
+</div>
+
+<!-- The 3D bundle (three.js, 3d-force-graph…) is no longer loaded here: "For You" is the home
+     screen and 3D is a secondary tab. js/network-scene.js injects it the first time the Network
+     view is opened (same-origin script, CSP script-src 'self', one week of server-side cache). -->
+<!-- KaTeX is no longer preloaded here: js/messages.js injects it at the first message that
+     carries math, so the module is no longer delayed by its download, the formula waiting as
+     raw text.
+     The interface: native ES modules, js/app.js as the entry point, which imports the others
+     (closed list in routes/ui.py). -->
+<script type="module" src="/static/js/app.js"></script>
+<script src="/static/pwa/enregistrer.js" defer></script>
+</body>
+</html>

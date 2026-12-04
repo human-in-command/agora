@@ -1,0 +1,79 @@
+name: Bug Report
+description: Report a bug or unexpected behavior in Agora
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug! Please fill in the details below so we can reproduce and fix the issue quickly.
+        For security vulnerabilities, please follow [SECURITY.md](https://github.com/human-in-command/agora/blob/main/SECURITY.md) instead of opening a public issue.
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: A clear and concise description of the bug.
+      placeholder: What went wrong?
+    validations:
+      required: true
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      description: Which part of Agora is affected?
+      options:
+        - Go Server
+        - Connector & CLI
+        - Web UI
+        - Docker & Deploy
+        - Documentation
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to Reproduce
+      description: Minimal steps needed to trigger the behavior.
+      placeholder: |
+        1. Run `...`
+        2. Navigate to `...`
+        3. Observe `...`
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected_actual
+    attributes:
+      label: Expected vs. Actual Behavior
+      description: What did you expect to happen, and what happened instead?
+      placeholder: |
+        **Expected:** ...
+        **Actual:** ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Relevant versions, OS, architecture, and deployment details.
+      placeholder: |
+        - Agora version / commit:
+        - OS & architecture (e.g. Linux amd64, Windows arm64, macOS arm64):
+        - Go version (if building from source):
+        - Browser (if Web UI):
+        - Agent harness (if Connector, e.g. Claude Code, Codex, Gemini, Cursor, ZCode):
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or Screenshots
+      description: Optional error output, server/connector logs, or screenshots (please redact any tokens or private data).
+      render: shell
+    validations:
+      required: false

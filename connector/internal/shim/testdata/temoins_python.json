@@ -1,0 +1,410 @@
+{
+ "cas": [
+  {
+   "commande": "agora lire 35",
+   "invocations": [
+    [
+     "lire",
+     "35"
+    ]
+   ],
+   "refus": null
+  },
+  {
+   "commande": "agora ecrire 35 <<'FIN'\nagora ecrire 36\nFIN",
+   "invocations": [
+    [
+     "ecrire"
+    ]
+   ],
+   "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+  },
+  {
+   "commande": "cd x && agora ecrire 35 <<FIN\nbonjour\nFIN",
+   "invocations": [
+    [
+     "ecrire"
+    ]
+   ],
+   "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+  },
+  {
+   "commande": "X=1 agora ecrire 35",
+   "invocations": [
+    [
+     "ecrire",
+     "35"
+    ]
+   ],
+   "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+  },
+  {
+   "commande": "env -u A FOO=1 agora demander 35 x",
+   "invocations": [
+    [
+     "demander",
+     "35",
+     "x"
+    ]
+   ],
+   "refus": "Agora: refused — a subagent does not write on Agora: \"agora demander\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+  },
+  {
+   "commande": "timeout 5 agora ecrire 1",
+   "invocations": [
+    [
+     "ecrire",
+     "1"
+    ]
+   ],
+   "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+  },
+  {
+   "commande": "timeout -s KILL 5 agora fermer 3",
+   "invocations": [
+    [
+     "fermer",
+     "3"
+    ]
+   ],
+   "refus": "Agora: refused — a subagent does not write on Agora: \"agora fermer\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+  },
+  {
+   "commande": "nohup ~/.local/bin/agora ecrire 3 &",
+   "invocations": [
+    [
+     "ecrire",
+     "3"
+    ]
+   ],
+   "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+  },
+  {
+   "commande": "echo $(agora ecrire 3)",
+   "invocations": [
+    [
+     "ecrire",
+     "3"
+    ]
+   ],
+   "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+  },
+  {
+   "commande": "echo `agora signe x`",
+   "invocations": [
+    [
+     "signe",
+     "x"
+    ]
+   ],
+   "refus": "Agora: refused — a subagent does not write on Agora: \"agora signe\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+  },
+  {
+   "commande": "bash -c 'agora ecrire 3'",
+   "invocations": [
+    [
+     "ecrire",
+     "3"
+    ]
+   ],
+   "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+  },
+  {
+   "commande": "bash -lc \"cd /tmp; agora fermer 3\"",
+   "invocations": [
+    [
+     "fermer",
+     "3"
+    ]
+   ],
+   "refus": "Agora: refused — a subagent does not write on Agora: \"agora fermer\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+  },
+  {
+   "commande": "eval agora ecrire 3",
+   "invocations": [
+    [
+     "ecrire",
+     "3"
+    ]
+   ],
+   "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+  },
+  {
+   "commande": "python3 ~/.local/share/agora/agora ecrire 3",
+   "invocations": [
+    [
+     "ecrire",
+     "3"
+    ]
+   ],
+   "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+  },
+  {
+   "commande": "python3 -c 'import agora' ecrire",
+   "invocations": [],
+   "refus": null
+  },
+  {
+   "commande": "agora --json -s dalor ecrire 3",
+   "invocations": [
+    [
+     "--json",
+     "-s",
+     "dalor",
+     "ecrire",
+     "3"
+    ]
+   ],
+   "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+  },
+  {
+   "commande": "agora -s dalor lire 3",
+   "invocations": [
+    [
+     "-s",
+     "dalor",
+     "lire",
+     "3"
+    ]
+   ],
+   "refus": null
+  },
+  {
+   "commande": "agora ecrire --help",
+   "invocations": [
+    [
+     "ecrire",
+     "--help"
+    ]
+   ],
+   "refus": null
+  },
+  {
+   "commande": "agora aide ecrire",
+   "invocations": [
+    [
+     "aide",
+     "ecrire"
+    ]
+   ],
+   "refus": null
+  },
+  {
+   "commande": "echo agora ecrire 3",
+   "invocations": [],
+   "refus": null
+  },
+  {
+   "commande": "echo 'agora ecrire 3'",
+   "invocations": [],
+   "refus": null
+  },
+  {
+   "commande": "agora ecrire 3 2>/dev/null",
+   "invocations": [
+    [
+     "ecrire",
+     "3"
+    ]
+   ],
+   "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+  },
+  {
+   "commande": "agora ecrire 3 >out.txt",
+   "invocations": [
+    [
+     "ecrire"
+    ]
+   ],
+   "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+  },
+  {
+   "commande": "ls | xargs -I{} agora ecrire {}",
+   "invocations": [
+    [
+     "ecrire",
+     "{}"
+    ]
+   ],
+   "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+  },
+  {
+   "commande": "sudo -u loudsi agora ecrire 3",
+   "invocations": [
+    [
+     "ecrire",
+     "3"
+    ]
+   ],
+   "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+  },
+  {
+   "commande": "if true; then agora ecrire 3; fi",
+   "invocations": [
+    [
+     "ecrire",
+     "3"
+    ]
+   ],
+   "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+  },
+  {
+   "commande": "agora 'ecrire' 3",
+   "invocations": [
+    [
+     "ecrire",
+     "3"
+    ]
+   ],
+   "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+  },
+  {
+   "commande": "agora ecrire \"3",
+   "invocations": [
+    [
+     "ecrire",
+     "\"3"
+    ]
+   ],
+   "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+  },
+  {
+   "commande": "a=1; (agora ecrire 3)",
+   "invocations": [
+    [
+     "ecrire",
+     "3"
+    ]
+   ],
+   "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+  },
+  {
+   "commande": "agora ecrire 3 # commentaire",
+   "invocations": [
+    [
+     "ecrire",
+     "3",
+     "#",
+     "commentaire"
+    ]
+   ],
+   "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+  },
+  {
+   "commande": "cat <<-EOF\n\tagora ecrire 3\n\tEOF\nagora lire 3",
+   "invocations": [
+    [
+     "lire",
+     "3"
+    ]
+   ],
+   "refus": null
+  },
+  {
+   "commande": "agora documents",
+   "invocations": [
+    [
+     "documents"
+    ]
+   ],
+   "refus": null
+  },
+  {
+   "commande": "AGORA=1 echo",
+   "invocations": [],
+   "refus": null
+  },
+  {
+   "commande": "/usr/bin/agora deposer 3 f",
+   "invocations": [
+    [
+     "deposer",
+     "3",
+     "f"
+    ]
+   ],
+   "refus": "Agora: refused — a subagent does not write on Agora: \"agora deposer\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+  },
+  {
+   "commande": "agora\\\n ecrire 3",
+   "invocations": [
+    [
+     "ecrire",
+     "3"
+    ]
+   ],
+   "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+  },
+  {
+   "commande": "printf '%s' agora; agora ecrire 1",
+   "invocations": [
+    [
+     "ecrire",
+     "1"
+    ]
+   ],
+   "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+  },
+  {
+   "commande": "agora --session=dalor ecrire 3",
+   "invocations": [
+    [
+     "--session=dalor",
+     "ecrire",
+     "3"
+    ]
+   ],
+   "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+  },
+  {
+   "commande": "agora -x ecrire",
+   "invocations": [
+    [
+     "-x",
+     "ecrire"
+    ]
+   ],
+   "refus": null
+  },
+  {
+   "commande": "cmd <<< agora",
+   "invocations": [],
+   "refus": null
+  },
+  {
+   "commande": "agora ecrire 3 && agora lire 3",
+   "invocations": [
+    [
+     "ecrire",
+     "3"
+    ],
+    [
+     "lire",
+     "3"
+    ]
+   ],
+   "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+  },
+  {
+   "commande": "echo é && agora ecrire 3",
+   "invocations": [
+    [
+     "ecrire",
+     "3"
+    ]
+   ],
+   "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+  },
+  {
+   "commande": "agora ecrire 3",
+   "sans_agent": true,
+   "invocations": [
+    [
+     "ecrire",
+     "3"
+    ]
+   ],
+   "refus": null
+  }
+ ]
+}

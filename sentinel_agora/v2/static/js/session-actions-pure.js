@@ -1,0 +1,301 @@
+/*
+ * Agora v2 — the user's interface, session-actions-pure.js: the logic of actions on a session,
+ * pure (neither DOM nor network), tested by node --test tests/front/gestes-524.test.mjs.
+ *
+ * - The "⋯" menu of a session is the SAME everywhere (participants card of a thread,
+ *   Sessions screen, Network sheet): same verbs, same order; a verb without an object at
+ *   that place is greyed out with its reason, never absent. "Ask to compact" (handoff
+ *   replaces it) and "Resume" (not delivered) are removed from the interface.
+ * - The effect of "end" comes from the server (`fin`), and so does an already requested end
+ *   (`requested_end`): the action is greyed everywhere, reload included.
+ * - Closing a thread proposes ending its orphan sessions: those of the thread that no longer
+ *   take part in any other open thread. Nothing leaves without being checked by the human.
+ * - "Leave this thread" lives in the ⋯ of one's own badge, like "Remove from this thread" in
+ *   that of an agent.
+ * - "Change effort…": zcode only, live (v1); families that cannot say so (claude sets it at
+ *   spawn, cursor holds it with the model), a closed session no longer changes, a pending
+ *   change is not requested again.
+ */
+
+import { tn, tp } from './i18n-pure.js';
+import { handoffNoteItem, handoffItem } from './handoff-pure.js';
+import { autoHandoffItem } from './auto-handoff-pure.js';
+import { FAMILLES as FAMILIES, OUTILS as TOOLS } from './outils.js';
+
+const HUMAN = 'humain';
+
+/**
+ * Open threads where the session still takes part (under its name, or through its agent's
+ * row: it is woken there).
+ */
+export function openThreads(s) {
+  return ((s && s.threads && s.threads.open) || []).filter((f) => f.participating);
+}
+
+// Keys, translated at use.
+const VIA = { launch: 'gs.via_launch', key: 'gs.via_key', pid: 'gs.via_pid' };
+
+/**
+ * What "end" would do to this session, in words: `mode`, `actif` (the action is possible),
+ * `court` (a tag), `long` (the sentence of the confirmation). A session that is ended,
+ * unknown to the view, or whose end is already requested from its machine, cannot be ended.
+ */
+export function endEffect(s) {
+  if (!s) return { mode: 'none', actif: false, court: 'impossible',
+    long: tp('gs.fin_unknown_long') };
+  if (s.ended_at) return { mode: 'none', actif: false, court: tp('gs.already_ended'), long: tp('gs.already_ended_long') };
+  if (s.requested_end) return { mode: 'requested', actif: false, court: tp('gs.end_requested'),
+    long: tp('gs.end_requested_long') };
+  const f = s.end || { mode: 'none' };
+  // It leaves the threads where it is under its name; the row of its agent stays.
+  const n = openThreads(s).filter((x) => x.by_session !== false).length;
+  const leaves = n ? tp('gs.will_leave', { n, fils: tn('gs.n_open_threads', n) }) : '';
+  if (f.mode === 'process') {
+    return { mode: 'process', actif: true, court: tp('gs.fin_process_short'),
+      long: tp('gs.fin_process', { via: f.via && VIA[f.via] ? tp(VIA[f.via]) : (f.via || tp('gs.via_host')), quitte: leaves }) };
+  }
+  if (f.mode === 'agora_only') {
+    return { mode: 'agora_only', actif: true, court: tp('gs.fin_agora_short'),
+      long: tp('gs.fin_agora', { quitte: leaves }) };
+  }
+  return { mode: 'none', actif: false, court: 'impossible', long: f.reason || tp('gs.fin_impossible') };
+}
+
+/**
+ * The sentence of the effect as displayed: "impossible: …" when the action is refused, the
+ * effect alone otherwise (requested end included).
+ */
+export function endText(e) {
+  return e.actif || e.mode === 'requested' ? e.long : tp('gs.impossible_colon', { raison: e.long });
+}
+
+// -- the "⋯" menu
+// -----------------------------------------------------------------------------
+
+/** A function: the language can change after loading. */
+const fullAgent = () => tp('gs.agent_entier');
+
+/** A greyed item, or active if `action` is there. */
+function item(label, action, help, cause, extra) {
+  return cause || !action
+    ? { label, desactive: true, aide: cause || tp('gs.unavailable_here'), ...extra }
+    : { label, desactive: false, aide: help, action, ...extra };
+}
+
+// The family of a tool (an unknown tool is its own family), to say WHY a tool does not
+// change its effort live; families whose effort is set at spawn name their tool
+// (`outil_effort`). Read from the tool sheet (`outils.js`).
+
+/**
+ * Why `outil` does not change its effort live (the reason of the greyed item): claude and
+ * codex set it at spawn (the handoff takes it as is), the others (cursor) hold it with the
+ * model chosen at spawn. Pure.
+ */
+export function noHotEffortCause(tool) {
+  const family = (TOOLS[tool] && TOOLS[tool].famille) || tool;
+  const name = FAMILIES[family] && FAMILIES[family].outil_effort;
+  return name
+    ? tp('gs.effort_at_launch', { outil: name })
+    : tp('gs.effort_at_launch_model');
+}
+
+/**
+ * The items of a session menu, always the same, in the same order: Open a thread with it ·
+ * Add to a thread · Rename the session · Change effort · Hand off (Read the handoff) · Do
+ * not hand off automatically · Remove from this thread · — · End. `s`: its row of GET
+ * /api/v3/ui/sessions (null if unknown); `ctx`: the actions available at that place
+ * (`ouvrirFil`, `ajouterAFil`, `renommer`, `effort`, `relayer`, `passation`, `releveAuto`,
+ * `retirer`, `terminer`) and `agent` (the row of a thread that designates the whole agent,
+ * without a session). A missing action greys the item with its reason.
+ */
+export function sessionItems(s, ctx) {
+  const agent = !!ctx.agent;
+  const terminated = !!(s && s.ended_at);
+  const unknownOne = !s && !agent ? tp('ra.why_unknown') : null;
+  const cause = (extra) => (agent ? fullAgent() : terminated ? tp('ra.why_ended') : extra || null);
+  const items = [];
+  items.push(item(tp('gs.open_thread_with'), ctx.ouvrirFil, tp('gs.open_thread_tip'),
+    cause()));
+  items.push(item(tp('gs.add_to_thread'), ctx.ajouterAFil, tp('gs.add_to_thread_tip'),
+    cause(unknownOne)));
+  const code = s ? s.code : ctx.code;
+  items.push(item(tp('gs.rename'), ctx.renommer, tp('gs.rename_tip'),
+    cause(code ? null : tp('gs.no_code'))));
+  // Changing the effort of a live session: the view says whether the tool can
+  // (`hot_effort`), families that cannot say so, a closed session no longer changes, a
+  // pending change is not requested again.
+  items.push(item(tp('gs.change_effort'), ctx.effort, tp('gs.change_effort_tip'),
+    cause(!s ? unknownOne : !s.hot_effort ? noHotEffortCause(s.tool)
+      : s.requested_effort ? tp('gs.change_requested') : null)));
+  // Hand off; its label follows the state of the handoff.
+  const handoff = s && !terminated && !agent ? handoffItem(s) : null;
+  if (handoff && !handoff.desactive) {
+    items.push(item(handoff.label, ctx.relayer, handoff.aide,
+      s.requested_end ? tp('gs.no_relay_end_requested') : null));
+  }
+  else if (handoff) items.push(handoff);
+  else items.push(item(tp('gs.handoff'), null, null, cause(unknownOne)));
+  const handoffNote = s && !agent ? handoffNoteItem(s) : null;
+  if (handoffNote) items.push(item(handoffNote.label, ctx.passation, handoffNote.aide, null));
+  // The "Do not hand off automatically" exception (and lifting it).
+  const auto = autoHandoffItem(s);
+  items.push(item(auto.label, ctx.releveAuto, auto.aide,
+    agent ? fullAgent() : terminated ? tp('ra.why_ended') : auto.raison));
+  items.push(agent
+    ? item(tp('gs.remove_from_thread'), ctx.retirer, tp('gs.remove_agent_tip'), null)
+    : item(tp('gs.remove_from_thread'), ctx.retirer,
+      ctx.retirerAide || tp('gs.remove_tip'),
+      ctx.retirer ? null : tp('gs.remove_outside')));
+  items.push('-');
+  if (agent || terminated) {
+    items.push(item(tp('gs.end_session'), null, null, agent ? fullAgent() : tp('gs.session_already_ended'),
+      { danger: true }));
+  } else {
+    const e = endEffect(s);
+    items.push(item(tp('gs.end_session'), ctx.terminer, e.long, e.actif ? null : endText(e), { danger: true }));
+  }
+  return items;
+}
+
+/**
+ * The trimmed menu of an agent in the right column of a thread: only the 4 actions useful in
+ * the thread (Hand off, Rename, Remove from this thread, End the session), without any
+ * greyed line or cross-thread actions (which stay on the dedicated Sessions screen). Pure.
+ */
+export function threadSessionItems(s, ctx = {}) {
+  const agent = !!ctx.agent;
+  const terminated = !!(s && s.ended_at);
+  const items = [];
+  if (!agent && !terminated && s && ctx.relayer && !s.requested_end) {
+    const handoff = handoffItem(s);
+    if (handoff && !handoff.desactive) {
+      items.push(item(handoff.label, ctx.relayer, tp('gs.handoff_here_tip'), null));
+    }
+  }
+  const handoffNote = s && !agent && ctx.passation ? handoffNoteItem(s) : null;
+  if (handoffNote && !handoffNote.desactive) {
+    items.push(item(handoffNote.label, ctx.passation, handoffNote.aide, null));
+  }
+  const code = s ? s.code : ctx.code;
+  if (!agent && !terminated && code && ctx.renommer) {
+    items.push(item(tp('gs.rename_short'), ctx.renommer, tp('gs.rename_role_tip'), null));
+  }
+  if (ctx.retirer) {
+    items.push(item(tp('gs.remove_from_thread'), ctx.retirer,
+      agent ? tp('gs.remove_agent_short') : tp('gs.remove_continue_tip'), null));
+  }
+  if (!agent && !terminated && ctx.terminer) {
+    const e = endEffect(s);
+    if (e.actif) {
+      if (items.length) items.push('-');
+      items.push(item(tp('gs.end_session'), ctx.terminer, e.court, null, { danger: true }));
+    }
+  }
+  return items;
+}
+
+// -- Leave this thread
+// ------------------------------------------------------------------------
+
+/**
+ * Is the human badge `p` mine? In a personal thread, the only human row is; in a team
+ * thread, match the signed-in user (`me`) when known, otherwise fall back to non-external.
+ */
+export function isMyLine(t, p, me = null) {
+  if (!p || p.agent_type !== HUMAN || p.externe || p.external) return false;
+  if (typeof p.is_me === 'boolean') return p.is_me;
+  if (t && t.scope === 'team') {
+    if (!t.me_participant) return false;
+    if (me) {
+      if (p.user_id != null && me.id != null) return Number(p.user_id) === Number(me.id);
+      const login = (me.login || '').trim().toLowerCase();
+      if (login) {
+        const handleUser = String(p.handle || '').split('@')[0].trim().toLowerCase();
+        const nameLow = String(p.name || '').trim().toLowerCase();
+        if (handleUser && handleUser === login) return true;
+        if (nameLow && nameLow === login) return true;
+        return false;
+      }
+      const dn = (me.display_name || '').trim().toLowerCase();
+      if (dn) {
+        return String(p.display_name || p.name || '').trim().toLowerCase() === dn;
+      }
+    }
+    return true;
+  }
+  return true;
+}
+
+/**
+ * The menu of my badge: "Leave this thread", same mechanism as "Remove from this thread" for
+ * an agent. Greyed in the archive.
+ */
+export function humanItems(t, quit) {
+  return [item(tp('gs.leave_thread'), quit,
+    tp('gs.leave_tip'),
+    t && t.state === 'archived' ? tp('gs.thread_archived') : null, { danger: true })];
+}
+
+// -- closing a thread: orphan sessions
+// ---------------------------------------------------------
+
+/**
+ * The open sessions of thread `t` that take part in no OTHER open thread (under their name
+ * or through their agent's row): those that its closing leaves without a thread. A session
+ * of the thread = a participant under its name, or a session of the agent of a "whole agent"
+ * row. `sessions`: the rows of GET /api/v3/ui/sessions (read before or after closing: the thread
+ * itself never counts).
+ */
+export function orphanSessions(t, sessions) {
+  if (!t || !sessions) return [];
+  const shares = (t.participants || []).filter((p) => p.agent_type !== HUMAN);
+  const ids = new Set(shares.filter((p) => p.session_id != null).map((p) => p.session_id));
+  const agents = new Set(shares.filter((p) => p.session_id == null && p.handle).map((p) => p.handle));
+  return sessions.filter((s) => !s.ended_at && (ids.has(s.id) || agents.has(s.handle))
+    && !openThreads(s).some((f) => f.id !== t.id));
+}
+
+/**
+ * Among `sessions`, those that leave: checked by the human AND endable (nothing automatic,
+ * nothing impossible, nothing already requested).
+ */
+export function toTerminate(sessions, checkedOnes) {
+  return (sessions || []).filter((s) => checkedOnes.has(s.id) && endEffect(s).actif);
+}
+
+// -- add to a thread, open a thread with it
+// ---------------------------------------------------
+
+/**
+ * The address of a session to bring it into a thread (`handle#code`), or null.
+ */
+export function refSession(s) {
+  return s && s.handle && s.code ? `${s.handle}#${s.code}` : null;
+}
+
+/**
+ * The open threads where to add it: neither those where it already is, nor closed ones; most
+ * recently active first. `threads`: GET /api/v3/ui/threads?state=open.
+ */
+export function addableThreads(threadList, s) {
+  const already = new Set(openThreads(s).map((f) => f.id));
+  const here = (t) => (t.participants || []).some((p) => p.agent_type !== HUMAN
+    && s && p.handle === s.handle && p.session_code === s.code);
+  return (threadList || []).filter((t) => t.state === 'open' && !already.has(t.id) && !here(t))
+    .sort((a, b) => String(b.last_activity_at || '').localeCompare(String(a.last_activity_at || '')))
+    .map((t) => ({ id: t.id, subject: t.subject }));
+}
+
+/**
+ * The open 1:1 between the human and this session (`handle`, `code`; without a code: the
+ * whole agent), or null.
+ */
+export function oneToOneThread(threadList, handle, code) {
+  return (threadList || []).find((t) => {
+    const ps = t.participants || [];
+    return ps.length === 2
+      && ps.some((p) => p.agent_type === HUMAN)
+      && ps.some((p) => p.agent_type !== HUMAN && p.handle === handle
+        && (code ? p.session_code === code : !p.session_code));
+  }) || null;
+}

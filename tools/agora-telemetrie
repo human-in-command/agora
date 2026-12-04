@@ -1,0 +1,195 @@
+#!/usr/bin/env python3
+"""agora-telemetrie — instant reader for the rotating `telemetrie.jsonl` log.
+
+Examples:
+    tools/agora-telemetrie                      # summary of the last 60 minutes
+    tools/agora-telemetrie --minutes 1440       # rolling 24h across all rotated files
+    tools/agora-telemetrie --genre sql_lent     # slow SQL query details
+    tools/agora-telemetrie --genre front        # frontend freezes and slow renders
+    tools/agora-telemetrie --json               # structured JSON output
+"""
+
+from __future__ import annotations
+
+import argparse
+from collections import defaultdict
+from datetime import datetime, timezone
+import json
+from pathlib import Path
+import sys
+
+DEFAULT_JOURNAL = Path("~/.local/state/sentinel-agora/telemetrie.jsonl").expanduser()
+
+
+def _parse_ts(ts: str) -> float:
+    if not ts:
+        return 0.0
+    try:
+        s = ts.replace("Z", "+00:00")
+        return datetime.fromisoformat(s).timestamp()
+    except ValueError:
+        return 0.0
+
+
+def read_entries(base: Path, since_epoch: float) -> list[dict]:
+    files: list[Path] = []
+    for i in range(9, 0, -1):
+        p = Path(f"{base}.{i}")
+        if p.is_file():
+            files.append(p)
+    if base.is_file():
+        files.append(base)
+
+    out: list[dict] = []
+    for f in files:
+        try:
+            with f.open("r", encoding="utf-8", errors="replace") as fh:
+                for line in fh:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        d = json.loads(line)
+                    except ValueError:
+                        continue
+                    t = _parse_ts(str(d.get("ts") or ""))
+                    if t == 0.0 or t >= since_epoch:
+                        out.append(d)
+        except OSError as e:
+            print(f"avertissement : lecture impossible de {f} ({e})", file=sys.stderr)
+    return out
+
+
+def summarize(inputs: list[dict]) -> dict:
+    by_event: dict[str, list[dict]] = defaultdict(list)
+    for e in inputs:
+        by_event[str(e.get("ev") or "inconnu")].append(e)
+
+    sql_agg: dict[str, dict] = {}
+    for s in by_event.get("sql_lent", []):
+        key_value = f"[{s.get('mode', 'read')}] {s.get('sql', '')}"
+        to = sql_agg.setdefault(key_value, {"sql": key_value, "n": 0, "exec_max_ms": 0.0, "wait_max_ms": 0.0, "routes": set()})
+        to["n"] += 1
+        to["exec_max_ms"] = max(to["exec_max_ms"], float(s.get("exec_ms") or 0.0))
+        to["wait_max_ms"] = max(to["wait_max_ms"], float(s.get("wait_ms") or 0.0))
+        if s.get("route"):
+            to["routes"].add(str(s["route"]))
+
+    back_agg: dict[str, dict] = {}
+    for b in by_event.get("back_lent", []):
+        key_value = f"{b.get('methode', 'GET')} {b.get('chemin', '/')}"
+        to = back_agg.setdefault(key_value, {"route": key_value, "n": 0, "max_ms": 0.0, "db_wait_max_ms": 0.0, "db_exec_max_ms": 0.0, "ops_max": 0})
+        to["n"] += 1
+        to["max_ms"] = max(to["max_ms"], float(b.get("total_ms") or 0.0))
+        to["db_wait_max_ms"] = max(to["db_wait_max_ms"], float(b.get("db_wait_ms") or 0.0))
+        to["db_exec_max_ms"] = max(to["db_exec_max_ms"], float(b.get("db_exec_ms") or 0.0))
+        to["ops_max"] = max(to["ops_max"], int(b.get("db_ops") or 0))
+
+    front_freezes = [f for f in by_event.get("front", []) if str(f.get("genre", "")).startswith("freeze_")]
+    front_renders = [f for f in by_event.get("front", []) if f.get("genre") == "rendu_lent"]
+    front_calls = [f for f in by_event.get("front", []) if f.get("genre") in ("appel_lent", "delai_poll")]
+
+    pulse = by_event.get("pouls_serveur", [])
+    last_pulse = pulse[-1] if pulse else None
+    stalls = by_event.get("asyncio_stall", [])
+
+    top_sql = sorted(
+        [{"sql": v["sql"], "n": v["n"], "exec_max_ms": v["exec_max_ms"], "wait_max_ms": v["wait_max_ms"], "routes": sorted(v["routes"])[:3]} for v in sql_agg.values()],
+        key=lambda x: (x["exec_max_ms"], x["wait_max_ms"], x["n"]),
+        reverse=True,
+    )[:12]
+    top_back = sorted(back_agg.values(), key=lambda x: (x["max_ms"], x["n"]), reverse=True)[:12]
+
+    return {
+        "total_lignes": len(inputs),
+        "comptes": {k: len(v) for k, v in sorted(by_event.items())},
+        "dernier_pouls": last_pulse,
+        "asyncio_stalls": {
+            "count": len(stalls),
+            "max_lag_ms": max((float(x.get("lag_ms") or 0.0) for x in stalls), default=0.0),
+        },
+        "top_back_lent": top_back,
+        "top_sql_lent": top_sql,
+        "front": {
+            "freezes_count": len(front_freezes),
+            "freeze_max_ms": max((float(x.get("duree_ms") or 0.0) for x in front_freezes), default=0.0),
+            "freezes_recents": front_freezes[-10:],
+            "rendus_lents_count": len(front_renders),
+            "rendus_recents": front_renders[-8:],
+            "appels_lents_count": len(front_calls),
+        },
+    }
+
+
+def show_text(summary_report: dict, minutes: int, chemin: Path) -> None:
+    print(f"=== Télémétrie Agora ({minutes} min · {chemin}) — {summary_report['total_lignes']} événement(s) ===")
+    dp = summary_report["dernier_pouls"]
+    if dp:
+        print(
+            f"Pouls serveur ({dp.get('ts')}) : RSS {dp.get('rss_mo')} Mo · WAL {dp.get('wal_mo')} Mo · "
+            f"{dp.get('req_min')} req/min · attente DB max {dp.get('db_wait_max_ms')} ms · "
+            f"lag asyncio max {dp.get('asyncio_lag_max_ms')} ms"
+        )
+    st = summary_report["asyncio_stalls"]
+    print(f"Stalls boucle asyncio (>= 80 ms) : {st['count']} (pire : {st['max_lag_ms']:.1f} ms)")
+
+    print("\n--- Front (freezes & rendus lents remontés en silence) ---")
+    fr = summary_report["front"]
+    print(
+        f"Freezes UI : {fr['freezes_count']} (pire : {fr['freeze_max_ms']:.1f} ms) · "
+        f"Rendus lents : {fr['rendus_lents_count']} · Appels lents vus client : {fr['appels_lents_count']}"
+    )
+    for f in reversed(fr["freezes_recents"]):
+        print(f"  [{f.get('ts')}] {f.get('genre')} {f.get('duree_ms')} ms sur {f.get('vue')} ({f.get('detail') or '—'})")
+
+    print("\n--- Top routes Back-end lentes (>= 250 ms, hors long-polls) ---")
+    if not summary_report["top_back_lent"]:
+        print("  (aucune)")
+    for r in summary_report["top_back_lent"]:
+        print(
+            f"  {r['route']:42} n={r['n']:4}  max={r['max_ms']:7.1f} ms  "
+            f"db_wait_max={r['db_wait_max_ms']:6.1f} ms  db_exec_max={r['db_exec_max_ms']:6.1f} ms  ops_max={r['ops_max']}"
+        )
+
+    print("\n--- Top requêtes SQL lentes (exec >= 40 ms ou attente verrou >= 100 ms) ---")
+    if not summary_report["top_sql_lent"]:
+        print("  (aucune)")
+    for s in summary_report["top_sql_lent"]:
+        routes = ", ".join(s["routes"]) if s["routes"] else "—"
+        print(
+            f"  n={s['n']:4}  exec_max={s['exec_max_ms']:6.1f} ms  wait_max={s['wait_max_ms']:6.1f} ms  "
+            f"via {routes}\n    {s['sql']}"
+        )
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="Lecture du journal rotatif telemetrie.jsonl d'Agora.")
+    ap.add_argument("--fichier", type=Path, default=DEFAULT_JOURNAL, help="Chemin de telemetrie.jsonl")
+    ap.add_argument("--minutes", type=int, default=60, help="Fenêtre en minutes (0 = tout l'historique rotatif)")
+    ap.add_argument("--genre", type=str, default="", help="Filtrer les lignes brutes d'un ev précis (sql_lent, back_lent, front, pouls_serveur, asyncio_stall)")
+    ap.add_argument("--limite", type=int, default=40, help="Nombre max de lignes avec --genre")
+    ap.add_argument("--json", action="store_true", help="Sortie JSON")
+    args = ap.parse_args()
+
+    depuis = 0.0 if args.minutes <= 0 else (datetime.now(timezone.utc).timestamp() - args.minutes * 60.0)
+    inputs = read_entries(args.fichier.expanduser(), depuis)
+
+    if args.genre:
+        filtered = [e for e in inputs if e.get("ev") == args.genre][-args.limite:]
+        if args.json:
+            print(json.dumps(filtered, ensure_ascii=False, indent=2))
+        else:
+            for e in filtered:
+                print(json.dumps(e, ensure_ascii=False))
+        return 0
+
+    summary_report = summarize(inputs)
+    if args.json:
+        print(json.dumps(summary_report, ensure_ascii=False, indent=2))
+    else:
+        show_text(summary_report, args.minutes, args.fichier.expanduser())
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

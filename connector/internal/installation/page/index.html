@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Agora — install this machine</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top">
+  <span class="wordmark">AGORA<span class="tick">·</span></span>
+  <span class="muted titre">Install this machine</span>
+  <span class="spacer"></span>
+  <span class="faint mono" id="reste"></span>
+</header>
+<main>
+  <p class="intro">Everything detected is checked. Uncheck what should not be connected, then confirm. Agora's Machines view remains the place for later changes.</p>
+  <section class="carte" id="carte-machine">
+    <h2>Machine</h2>
+    <div id="machine"></div>
+  </section>
+  <div id="sections"></div>
+  <div id="notes"></div>
+  <div class="actions">
+    <button type="button" class="valider" id="valider">Confirm</button>
+    <span class="msg" id="msg" role="status"></span>
+  </div>
+  <section class="carte" id="avancement" hidden>
+    <h2>Progress</h2>
+    <ol id="etapes"></ol>
+    <div id="bilan"></div>
+  </section>
+  <p class="faint pied mono" id="pied">Local page (127.0.0.1), served by the agora binary; it stops on its own.</p>
+</main>
+<script src="/app.js"></script>
+</body>
+</html>

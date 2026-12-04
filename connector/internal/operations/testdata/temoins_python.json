@@ -1,0 +1,4558 @@
+{
+ "fixe": "2026-10-01T10:00:00+00:00",
+ "sessions": [
+  {
+   "session_id": 61,
+   "code": "ralab",
+   "agent_type": "claude-code",
+   "session_key": "cle-61",
+   "pid": 1000
+  },
+  {
+   "session_id": 70,
+   "code": "bivok",
+   "agent_type": "claude-code",
+   "session_key": "cle-70",
+   "pid": 1000
+  },
+  {
+   "session_id": 52,
+   "code": null,
+   "agent_type": "claude-code",
+   "session_key": "cle-52",
+   "pid": 2000
+  },
+  {
+   "session_id": 9,
+   "code": "zorai",
+   "agent_type": "zcode",
+   "session_key": "sess_abc",
+   "pid": null
+  }
+ ],
+ "cas": [
+  {
+   "nom": "ping",
+   "requete": {
+    "v": 2,
+    "command": "ping"
+   },
+   "pid": 4242,
+   "script": [],
+   "etat_outil": null,
+   "appels": [],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "pong",
+    "notes": [],
+    "connector": "1",
+    "signals": []
+   }
+  },
+  {
+   "nom": "version",
+   "requete": {
+    "v": 1,
+    "command": "whoami"
+   },
+   "pid": 4242,
+   "script": [],
+   "etat_outil": null,
+   "appels": [],
+   "reponse": {
+    "v": 2,
+    "code": 1,
+    "output": "refusal version: the command speaks protocol 1, the connector 2 → wait for both to update (next session start), or run agora install again",
+    "notes": []
+   }
+  },
+  {
+   "nom": "illisible",
+   "requete": "pas un objet",
+   "pid": 4242,
+   "script": [],
+   "etat_outil": null,
+   "appels": [],
+   "reponse": {
+    "v": 2,
+    "code": 2,
+    "output": "usage: unreadable request (a JSON object is expected)",
+    "notes": []
+   }
+  },
+  {
+   "nom": "aide",
+   "requete": {
+    "v": 2,
+    "command": "help",
+    "args": {
+     "command": "read"
+    }
+   },
+   "pid": 4242,
+   "script": [],
+   "etat_outil": null,
+   "appels": [],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "agora read <thread> [--since <m>] [-n <count>] [--new]\n  the last 10 messages of a thread.\n  <thread>: thread number\n  --since <m>: the messages after no. m\n  -n <count>: how many\n  --new: since my last read of the thread\n  --json: Agora's raw response\n  --session <code>: my session, when the command does not recognize it (the sheet's code)\n  e.g. agora read 35 --since 2740",
+    "notes": []
+   }
+  },
+  {
+   "nom": "aide_inconnue",
+   "requete": {
+    "v": 2,
+    "command": "help",
+    "args": {
+     "command": "xyz"
+    }
+   },
+   "pid": 4242,
+   "script": [],
+   "etat_outil": null,
+   "appels": [],
+   "reponse": {
+    "v": 2,
+    "code": 2,
+    "output": "usage: unknown command \"xyz\" → agora help",
+    "notes": []
+   }
+  },
+  {
+   "nom": "inconnue",
+   "requete": {
+    "v": 2,
+    "command": "xyz",
+    "args": {}
+   },
+   "pid": 4242,
+   "script": [],
+   "etat_outil": null,
+   "appels": [],
+   "reponse": {
+    "v": 2,
+    "code": 2,
+    "output": "usage: unknown command \"xyz\" → agora help",
+    "notes": []
+   }
+  },
+  {
+   "nom": "args_faux",
+   "requete": {
+    "v": 2,
+    "command": "read",
+    "args": {
+     "thread": "abc"
+    }
+   },
+   "pid": 4242,
+   "script": [],
+   "etat_outil": null,
+   "appels": [],
+   "reponse": {
+    "v": 2,
+    "code": 2,
+    "output": "usage: <thread>: a positive integer is expected → agora help read",
+    "notes": []
+   }
+  },
+  {
+   "nom": "texte_requis",
+   "requete": {
+    "v": 2,
+    "command": "write",
+    "args": {
+     "thread": 35,
+     "reply_to": null,
+     "summary": null,
+     "secret_ok": false
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [],
+   "etat_outil": null,
+   "appels": [],
+   "reponse": {
+    "v": 2,
+    "code": 2,
+    "output": "usage: text expected on standard input or --file <path> → agora write 35 <<'EOF' … EOF or agora write 35 --file a.png",
+    "notes": []
+   }
+  },
+  {
+   "nom": "moi",
+   "requete": {
+    "v": 2,
+    "command": "whoami",
+    "args": {},
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "mesures": {
+       "modele": "GLM-5.3",
+       "nature": "remplissage",
+       "etat": "ok",
+       "raison": null,
+       "contexte_utilise": 430000,
+       "contexte_max": 1000000,
+       "pourcentage": 43,
+       "en_tour": false,
+       "age_s": 30,
+       "perimee": false
+      }
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "GET",
+     "/v2/sessions/61/capacites",
+     null,
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "session #61 \"ralab\" (claude-code) — recognized by ancestry (process claude-code 1000)\ncontext: 43% (430 k / 1 M)",
+    "notes": []
+   }
+  },
+  {
+   "nom": "moi_json",
+   "requete": {
+    "v": 2,
+    "command": "whoami",
+    "args": {},
+    "body": null,
+    "json": true,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "mesures": {
+       "modele": "GLM-5.3",
+       "nature": "remplissage",
+       "etat": "ok",
+       "raison": null,
+       "contexte_utilise": 430000,
+       "contexte_max": 1000000,
+       "pourcentage": 43,
+       "en_tour": null,
+       "mesure_le": "2026-10-01T09:40:00+00:00",
+       "age_s": 7200,
+       "perimee": true
+      }
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "GET",
+     "/v2/sessions/61/capacites",
+     null,
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "{\n \"session_id\": 61,\n \"code\": \"ralab\",\n \"agent_type\": \"claude-code\",\n \"source\": \"ascendance\",\n \"detail\": \"process claude-code 1000\",\n \"mesures\": {\n  \"model\": \"GLM-5.3\",\n  \"nature\": \"fill\",\n  \"state\": \"ok\",\n  \"reason\": null,\n  \"context_used\": 430000,\n  \"context_max\": 1000000,\n  \"percent\": 43,\n  \"in_turn\": null,\n  \"measured_at\": \"2026-10-01T09:40:00+00:00\",\n  \"age_s\": 7200,\n  \"stale\": true\n }\n}",
+    "notes": []
+   }
+  },
+  {
+   "nom": "moi_variable",
+   "requete": {
+    "v": 2,
+    "command": "whoami",
+    "args": {},
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {
+     "AGORA_SESSION_ID": "52"
+    }
+   },
+   "pid": 7777,
+   "script": [
+    {
+     "ok": {
+      "mesures": null
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "GET",
+     "/v2/sessions/52/capacites",
+     null,
+     52
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "session #52 (claude-code) — recognized by variable (AGORA_SESSION_ID)\ncontext: no measurement (the tool does not give it)",
+    "notes": [
+     "session #52 recognized by AGORA_SESSION_ID"
+    ]
+   }
+  },
+  {
+   "nom": "moi_s",
+   "requete": {
+    "v": 2,
+    "command": "whoami",
+    "args": {},
+    "body": null,
+    "json": false,
+    "session": "bivok",
+    "hints": {}
+   },
+   "pid": 7777,
+   "script": [
+    {
+     "ok": {
+      "mesures": null
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "GET",
+     "/v2/sessions/70/capacites",
+     null,
+     70
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "session #70 \"bivok\" (claude-code) — recognized by code (-s)\ncontext: no measurement (the tool does not give it)",
+    "notes": [
+     "session \"bivok\" recognized by -s"
+    ]
+   }
+  },
+  {
+   "nom": "moi_s_ignore",
+   "requete": {
+    "v": 2,
+    "command": "whoami",
+    "args": {},
+    "body": null,
+    "json": false,
+    "session": "zorai",
+    "hints": {
+     "AGORA_SESSION_CODE": "dalor"
+    }
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "mesures": null
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "GET",
+     "/v2/sessions/61/capacites",
+     null,
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "session #61 \"ralab\" (claude-code) — recognized by ancestry (process claude-code 1000)\ncontext: no measurement (the tool does not give it)",
+    "notes": [
+     "-s zorai ignored: this shell belongs to session \"ralab\"",
+     "variable AGORA_SESSION_CODE=dalor stale, ignored"
+    ]
+   }
+  },
+  {
+   "nom": "inconnu",
+   "requete": {
+    "v": 2,
+    "command": "whoami",
+    "args": {},
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 7777,
+   "script": [],
+   "etat_outil": null,
+   "appels": [],
+   "reponse": {
+    "v": 2,
+    "code": 1,
+    "output": "refusal unknown_session: this shell belongs to no Agora session of this machine (no session process among its ancestors, no session variable) → agora -s <code> <command> (the code of your session is at the head of its welcome sheet); without an Agora session, nothing to do",
+    "notes": []
+   }
+  },
+  {
+   "nom": "s_inconnu",
+   "requete": {
+    "v": 2,
+    "command": "whoami",
+    "args": {},
+    "body": null,
+    "json": false,
+    "session": "zzz",
+    "hints": {}
+   },
+   "pid": 7777,
+   "script": [],
+   "etat_outil": null,
+   "appels": [],
+   "reponse": {
+    "v": 2,
+    "code": 1,
+    "output": "refusal unknown_session: -s zzz does not designate any open session of this machine → give the code or the number of its session (at the head of its welcome sheet)",
+    "notes": []
+   }
+  },
+  {
+   "nom": "non_declaree",
+   "requete": {
+    "v": 2,
+    "command": "whoami",
+    "args": {},
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 3333,
+   "script": [],
+   "etat_outil": null,
+   "appels": [],
+   "reponse": {
+    "v": 2,
+    "code": 1,
+    "output": "refusal undeclared_session: this shell belongs to a session claude-code (process 3000) that is not declared on Agora (AGORA_OFF, agora off, startup hook ignored, or declaration failed) → declare it from this shell by replaying the startup hook: echo \"{\\\"session_id\\\":\\\"<session key>\\\"}\" | agora shim claude demarrer (outside a repository, it is declared with AGORA_REPO=aucun, the default; after agora off, agora on first); a shim that declares nothing says why in ~/.agora/journal/agora.log (\"hook ignored: …\")",
+    "notes": []
+   }
+  },
+  {
+   "nom": "exclu",
+   "requete": {
+    "v": 2,
+    "command": "whoami",
+    "args": {},
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [],
+   "etat_outil": "exclu",
+   "appels": [],
+   "reponse": {
+    "v": 2,
+    "code": 1,
+    "output": "refusal excluded_tool: claude-code is excluded by the owner on this machine (Machines view of Agora): its sessions are not served → nothing to do here; the owner can confirm it in the Machines view",
+    "notes": []
+   }
+  },
+  {
+   "nom": "fils",
+   "requete": {
+    "v": 2,
+    "command": "threads",
+    "args": {
+     "all": false
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "items": [
+       {
+        "id": 35,
+        "palier": "chantier",
+        "subject": "Client Go",
+        "state": "ouvert",
+        "participants_count": 3,
+        "open_requests": 2,
+        "muted": true,
+        "participant": true
+       },
+       {
+        "id": 36,
+        "subject": null,
+        "state": "ferme",
+        "participant": false
+       },
+       {
+        "id": 37,
+        "subject": "x",
+        "state": null,
+        "participants_count": null,
+        "participant": true
+       }
+      ],
+      "total": 7
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "GET",
+     "/v2/threads?state=ouvert&limit=200",
+     null,
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "#35 chantier \"Client Go\" · 3 part. · 2 open request(s)\n#36 closed \"\" · closed · ? part.\n#37 \"x\" · None part.\n+4 more",
+    "notes": []
+   }
+  },
+  {
+   "nom": "fils_vide",
+   "requete": {
+    "v": 2,
+    "command": "threads",
+    "args": {
+     "all": true
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": null
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "GET",
+     "/v2/threads?limit=200",
+     null,
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "no thread",
+    "notes": []
+   }
+  },
+  {
+   "nom": "fil",
+   "requete": {
+    "v": 2,
+    "command": "thread",
+    "args": {
+     "thread": 35
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "id": 35,
+      "subject": "Client Go",
+      "state": "ouvert",
+      "palier": "chantier",
+      "created_at": "2026-09-30T21:30:00Z",
+      "created_by": {
+       "handle": "lien-claude@sentinel",
+       "session_code": "dalor",
+       "session_role": "relais"
+      },
+      "mandate": {
+       "holder": {
+        "handle": "s@m",
+        "session_role": "orch"
+       },
+       "mode": "plein"
+      },
+      "conclusion": null,
+      "goal": "livrer le binaire",
+      "steps": [
+       {
+        "id": 1,
+        "statut": "fait",
+        "texte": "conception"
+       },
+       {
+        "id": 2,
+        "statut": "en_cours",
+        "texte": "lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 "
+       }
+      ],
+      "participants": [
+       {
+        "handle": "lien-claude@sentinel",
+        "session_code": "dalor",
+        "session_role": "relais"
+       },
+       {
+        "handle": "z@m",
+        "presence": "absent",
+        "session_ended_at": "2026-10-01T08:01:00.000000Z"
+       }
+      ],
+      "invitations_en_attente": [
+       {
+        "agent": "nexus",
+        "expire_le": "2026-10-01T08:01:00.000000Z"
+       },
+       "bizarre"
+      ],
+      "decisions": [
+       {
+        "created_at": "2026-10-01T08:01:00.000000Z",
+        "text": "d0"
+       },
+       {
+        "created_at": "2026-10-01T08:01:00.000000Z",
+        "text": "d1"
+       },
+       {
+        "created_at": "2026-10-01T08:01:00.000000Z",
+        "text": "d2"
+       },
+       {
+        "created_at": "2026-10-01T08:01:00.000000Z",
+        "text": "d3"
+       },
+       {
+        "created_at": "2026-10-01T08:01:00.000000Z",
+        "text": "d4"
+       }
+      ],
+      "decisions_total": 12,
+      "me": {
+       "participant": true,
+       "muted": true
+      }
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "GET",
+     "/v2/threads/35",
+     null,
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "#35 \"Client Go\" — open (chantier), opened by lien-claude@sentinel \"relais\" on 30/09 23:30 ; mandate: s@m \"orch\" (plein)\nGoal : livrer le binaire\nSteps: 1 [fait] conception · 2 [en_cours] lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 l…\nParticipants (2): lien-claude@sentinel \"relais\", z@m (absent) (closed)\nPending invitations: nexus (until 10:01)\nDecisions (12, latest): 10:01 d2 · 10:01 d3 · 10:01 d4\nMe: participant",
+    "notes": []
+   }
+  },
+  {
+   "nom": "fil_nu",
+   "requete": {
+    "v": 2,
+    "command": "thread",
+    "args": {
+     "thread": 36
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "id": 36
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "GET",
+     "/v2/threads/36",
+     null,
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "#36 \"None\" — None, opened by Agora on ?\nGoal: none — agora goal 36 <sentence>\nParticipants (0): \nMe: not a participant",
+    "notes": []
+   }
+  },
+  {
+   "nom": "lire",
+   "requete": {
+    "v": 2,
+    "command": "read",
+    "args": {
+     "thread": 35,
+     "since": null,
+     "count": null,
+     "new": false
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "items": [
+       {
+        "id": 2740,
+        "kind": "systeme",
+        "content": "Fil  ouvert\npar x",
+        "created_at": "2026-10-01T08:01:00.000000Z"
+       },
+       {
+        "id": 2741,
+        "kind": "message",
+        "content": "ligne 1\nligne 2",
+        "created_at": "2026-10-01T08:01:00.000000Z",
+        "reply_to": 2740,
+        "reply_to_defaulted": false,
+        "author": {
+         "handle": "lien-claude@sentinel",
+         "session_code": "dalor",
+         "session_role": "relais"
+        },
+        "pour": {
+         "for_me": true
+        }
+       },
+       {
+        "id": 2742,
+        "kind": "demande",
+        "content": "A ou B ?",
+        "options": [
+         "A",
+         "B"
+        ],
+        "recommandee": 1,
+        "created_at": "2026-09-30T21:30:00Z",
+        "author": {
+         "handle": "x@m"
+        },
+        "pour": {
+         "handle": "y@m",
+         "session_code": "k"
+        },
+        "request": {
+         "text": "clara — pas encore reçu\r\nsuite"
+        }
+       },
+       {
+        "id": 2743,
+        "deleted": true,
+        "deleted_by": "clara",
+        "deleted_reason": "doublon  ici",
+        "created_at": "2026-10-01T08:01:00.000000Z",
+        "author": {
+         "name": "Clara"
+        }
+       },
+       {
+        "id": 2744,
+        "kind": "message",
+        "content": null,
+        "created_at": "pas une date",
+        "author": null,
+        "reply_to": 2741,
+        "reply_to_defaulted": true
+       }
+      ],
+      "has_more": true
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "GET",
+     "/v2/threads/35/messages?before=4611686018427387904&limit=10",
+     null,
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "[#2740 10:01] · Fil ouvert par x\n[#2741 10:01] lien-claude@sentinel \"relais\" · reply to #2740 · for you\nligne 1\nligne 2\n[#2742 30/09 23:30] x@m · request · for y@m \"k\"\nA ou B ?\n  1. A\n  2. B (recommended)\n  → clara — pas encore reçu\n  → suite\n[#2743 10:01] Clara — deleted by clara (doublon ici)\n[#2744 ?] Agora\n",
+    "notes": []
+   }
+  },
+  {
+   "nom": "lire_depuis",
+   "requete": {
+    "v": 2,
+    "command": "read",
+    "args": {
+     "thread": 35,
+     "since": 2700,
+     "count": 3,
+     "new": false
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "items": [
+       {
+        "id": 2740,
+        "kind": "systeme",
+        "content": "Fil  ouvert\npar x",
+        "created_at": "2026-10-01T08:01:00.000000Z"
+       },
+       {
+        "id": 2741,
+        "kind": "message",
+        "content": "ligne 1\nligne 2",
+        "created_at": "2026-10-01T08:01:00.000000Z",
+        "reply_to": 2740,
+        "reply_to_defaulted": false,
+        "author": {
+         "handle": "lien-claude@sentinel",
+         "session_code": "dalor",
+         "session_role": "relais"
+        },
+        "pour": {
+         "for_me": true
+        }
+       },
+       {
+        "id": 2742,
+        "kind": "demande",
+        "content": "A ou B ?",
+        "options": [
+         "A",
+         "B"
+        ],
+        "recommandee": 1,
+        "created_at": "2026-09-30T21:30:00Z",
+        "author": {
+         "handle": "x@m"
+        },
+        "pour": {
+         "handle": "y@m",
+         "session_code": "k"
+        },
+        "request": {
+         "text": "clara — pas encore reçu\r\nsuite"
+        }
+       },
+       {
+        "id": 2743,
+        "deleted": true,
+        "deleted_by": "clara",
+        "deleted_reason": "doublon  ici",
+        "created_at": "2026-10-01T08:01:00.000000Z",
+        "author": {
+         "name": "Clara"
+        }
+       },
+       {
+        "id": 2744,
+        "kind": "message",
+        "content": null,
+        "created_at": "pas une date",
+        "author": null,
+        "reply_to": 2741,
+        "reply_to_defaulted": true
+       }
+      ],
+      "has_more": true
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "GET",
+     "/v2/threads/35/messages?after=2700&limit=3",
+     null,
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "[#2740 10:01] · Fil ouvert par x\n[#2741 10:01] lien-claude@sentinel \"relais\" · reply to #2740 · for you\nligne 1\nligne 2\n[#2742 30/09 23:30] x@m · request · for y@m \"k\"\nA ou B ?\n  1. A\n  2. B (recommended)\n  → clara — pas encore reçu\n  → suite\n[#2743 10:01] Clara — deleted by clara (doublon ici)\n[#2744 ?] Agora\n\n(more: agora read 35 --since 2744)",
+    "notes": []
+   }
+  },
+  {
+   "nom": "lire_nouveaux",
+   "requete": {
+    "v": 2,
+    "command": "read",
+    "args": {
+     "thread": 35,
+     "since": null,
+     "count": null,
+     "new": true
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "items": [],
+      "note": "rien de neuf"
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "GET",
+     "/v2/threads/35/messages?limit=50",
+     null,
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "rien de neuf",
+    "notes": []
+   }
+  },
+  {
+   "nom": "lire_vide",
+   "requete": {
+    "v": 2,
+    "command": "read",
+    "args": {
+     "thread": 35,
+     "since": null,
+     "count": null,
+     "new": false
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "items": []
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "GET",
+     "/v2/threads/35/messages?before=4611686018427387904&limit=10",
+     null,
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "no message",
+    "notes": []
+   }
+  },
+  {
+   "nom": "lire_json",
+   "requete": {
+    "v": 2,
+    "command": "read",
+    "args": {
+     "thread": 35,
+     "since": null,
+     "count": 1,
+     "new": false
+    },
+    "body": null,
+    "json": true,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "items": [
+       {
+        "id": 2741,
+        "kind": "message",
+        "content": "ligne 1\nligne 2",
+        "created_at": "2026-10-01T08:01:00.000000Z",
+        "reply_to": 2740,
+        "reply_to_defaulted": false,
+        "author": {
+         "handle": "lien-claude@sentinel",
+         "session_code": "dalor",
+         "session_role": "relais"
+        },
+        "pour": {
+         "for_me": true
+        }
+       }
+      ],
+      "x": 1.5,
+      "y": 1e+20,
+      "z": [
+       true,
+       null
+      ]
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "GET",
+     "/v2/threads/35/messages?before=4611686018427387904&limit=1",
+     null,
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "{\n \"items\": [\n  {\n   \"id\": 2741,\n   \"kind\": \"message\",\n   \"content\": \"ligne 1\\nligne 2\",\n   \"created_at\": \"2026-10-01T08:01:00.000000Z\",\n   \"reply_to\": 2740,\n   \"reply_to_defaulted\": false,\n   \"author\": {\n    \"handle\": \"lien-claude@sentinel\",\n    \"session_code\": \"dalor\",\n    \"session_role\": \"relais\"\n   },\n   \"for\": {\n    \"for_me\": true\n   }\n  }\n ],\n \"x\": 1.5,\n \"y\": 1e+20,\n \"z\": [\n  true,\n  null\n ]\n}",
+    "notes": []
+   }
+  },
+  {
+   "nom": "ecrire",
+   "requete": {
+    "v": 2,
+    "command": "write",
+    "args": {
+     "thread": 35,
+     "reply_to": 2741,
+     "summary": "court",
+     "secret_ok": true
+    },
+    "body": "bonjour\nà tous",
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "message": {
+       "id": 2745
+      },
+      "reminders": [
+       {
+        "rule": "trop_long",
+        "line": "un  long\nmessage"
+       },
+       "x"
+      ],
+      "pending_delivery_note": "pas encore livré"
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "POST",
+     "/v2/threads/35/messages?allow_secret_like=true",
+     {
+      "content": "bonjour\nà tous",
+      "summary": "court",
+      "reply_to": 2741
+     },
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "ok #2745 · thread 35\nreminder trop_long: un long message\npas encore livré",
+    "notes": []
+   }
+  },
+  {
+   "nom": "ecrire_refus",
+   "requete": {
+    "v": 2,
+    "command": "write",
+    "args": {
+     "thread": 35,
+     "reply_to": null,
+     "summary": null,
+     "secret_ok": false
+    },
+    "body": "salut",
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "refus": [
+      409,
+      {
+       "error": "non_recus",
+       "why": "des messages non lus",
+       "what_to_do": "les lire"
+      }
+     ]
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "POST",
+     "/v2/threads/35/messages",
+     {
+      "content": "salut"
+     },
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 1,
+    "output": "refusal not_received: des messages non lus → les lire (agora read 35 --new, then write again)",
+    "notes": []
+   }
+  },
+  {
+   "nom": "ecrire_refus_nu",
+   "requete": {
+    "v": 2,
+    "command": "write",
+    "args": {
+     "thread": 35,
+     "reply_to": null,
+     "summary": null,
+     "secret_ok": false
+    },
+    "body": "salut",
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "refus": [
+      502,
+      null
+     ]
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "POST",
+     "/v2/threads/35/messages",
+     {
+      "content": "salut"
+     },
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 1,
+    "output": "refusal http_502: HTTP 502",
+    "notes": []
+   }
+  },
+  {
+   "nom": "ecrire_injoignable",
+   "requete": {
+    "v": 2,
+    "command": "write",
+    "args": {
+     "thread": 35,
+     "reply_to": null,
+     "summary": null,
+     "secret_ok": false
+    },
+    "body": "salut",
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "injoignable": "URLError : [Errno 111] Connection refused"
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "POST",
+     "/v2/threads/35/messages",
+     {
+      "content": "salut"
+     },
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 1,
+    "output": "refusal agora_unreachable: URLError : [Errno 111] Connection refused → retry in a minute; if it does not come back, tell the machine's owner outside Agora",
+    "notes": []
+   }
+  },
+  {
+   "nom": "but_refus",
+   "requete": {
+    "v": 2,
+    "command": "goal",
+    "args": {
+     "thread": 35,
+     "goal": "faire mieux"
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "refus": [
+      400,
+      {
+       "error": "sans_but",
+       "why": "x"
+      }
+     ]
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "PUT",
+     "/v2/threads/35/goal",
+     {
+      "goal": "faire mieux"
+     },
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 1,
+    "output": "refusal sans_but: x",
+    "notes": []
+   }
+  },
+  {
+   "nom": "supprimer",
+   "requete": {
+    "v": 2,
+    "command": "delete",
+    "args": {
+     "thread": 35,
+     "message": 2745,
+     "reason": "erreur de fil"
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "deja": true
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "POST",
+     "/v2/threads/35/messages/2745/masquer",
+     null,
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "ok #2745 hidden (already done) · thread 35",
+    "notes": []
+   }
+  },
+  {
+   "nom": "demander",
+   "requete": {
+    "v": 2,
+    "command": "request",
+    "args": {
+     "thread": 35,
+     "to": [
+      "nexus",
+      "lien"
+     ],
+     "option": [
+      "A",
+      "B"
+     ],
+     "recommend": 2,
+     "summary": "r"
+    },
+    "body": "on choisit ?",
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "message": {
+       "id": 2746,
+       "request": {
+        "recipients": [
+         {
+          "line": "nexus — reçu"
+         },
+         {
+          "line": "lien"
+         }
+        ]
+       }
+      }
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "POST",
+     "/v2/threads/35/messages",
+     {
+      "content": "on choisit ?",
+      "request": {
+       "recipients": [
+        "nexus",
+        "lien"
+       ],
+       "options": [
+        "A",
+        "B"
+       ],
+       "recommandee": 1
+      },
+      "summary": "r"
+     },
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "ok request #2746 · thread 35\nto: nexus — reçu · lien",
+    "notes": []
+   }
+  },
+  {
+   "nom": "demander_reco_sans",
+   "requete": {
+    "v": 2,
+    "command": "request",
+    "args": {
+     "thread": 35,
+     "to": [],
+     "option": [],
+     "recommend": 1,
+     "summary": null
+    },
+    "body": "x",
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [],
+   "etat_outil": null,
+   "appels": [],
+   "reponse": {
+    "v": 2,
+    "code": 2,
+    "output": "usage: --recommend without --option → provide options first",
+    "notes": []
+   }
+  },
+  {
+   "nom": "demander_reco_hors",
+   "requete": {
+    "v": 2,
+    "command": "request",
+    "args": {
+     "thread": 35,
+     "to": [],
+     "option": [
+      "A"
+     ],
+     "recommend": 3,
+     "summary": null
+    },
+    "body": "x",
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [],
+   "etat_outil": null,
+   "appels": [],
+   "reponse": {
+    "v": 2,
+    "code": 2,
+    "output": "usage: --recommend 3: there are 1 option(s), numbered from 1 → fix --recommend",
+    "notes": []
+   }
+  },
+  {
+   "nom": "question",
+   "requete": {
+    "v": 2,
+    "command": "ask",
+    "args": {
+     "thread": 35,
+     "option": [],
+     "recommend": null,
+     "to": null,
+     "summary": null
+    },
+    "body": "Clara ?",
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "message": {
+       "id": 2747
+      }
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "POST",
+     "/v2/threads/35/messages",
+     {
+      "content": "Clara ?",
+      "request": {
+       "question": true
+      }
+     },
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "ok request #2747 · thread 35",
+    "notes": []
+   }
+  },
+  {
+   "nom": "question_nommee",
+   "requete": {
+    "v": 2,
+    "command": "ask",
+    "args": {
+     "thread": 35,
+     "option": [],
+     "recommend": null,
+     "to": "thomas@sentinel",
+     "summary": null
+    },
+    "body": "Clara ?",
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "message": {
+       "id": 2747
+      }
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "POST",
+     "/v2/threads/35/messages",
+     {
+      "content": "Clara ?",
+      "request": {
+       "question": true,
+       "recipients": [
+        "thomas@sentinel"
+       ]
+      }
+     },
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "ok request #2747 · thread 35",
+    "notes": []
+   }
+  },
+  {
+   "nom": "demandes",
+   "requete": {
+    "v": 2,
+    "command": "requests",
+    "args": {
+     "thread": null,
+     "all": false
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "items": [
+       {
+        "id": 5,
+        "thread": {
+         "id": 35,
+         "subject": "Client Go"
+        },
+        "mine": {
+         "state": "en_cours"
+        },
+        "author": {
+         "handle": "lien-claude@sentinel",
+         "session_code": "dalor",
+         "session_role": "relais"
+        },
+        "created_at": "2026-10-01T08:01:00.000000Z",
+        "summary": "résumé"
+       },
+       {
+        "id": 6,
+        "thread_id": 36,
+        "request": {
+         "open": 2
+        },
+        "author": null,
+        "created_at": "2026-09-30T21:30:00Z",
+        "content": "contenu\nlong"
+       },
+       {
+        "id": 7,
+        "request": {}
+       }
+      ],
+      "total": 5
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "GET",
+     "/v2/me/requests?state=ouvertes&limit=200",
+     null,
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "#5 thread 35 \"Client Go\" · from lien-claude@sentinel \"relais\" 10:01 · me: in_progress — résumé\n#6 thread 36 · from Agora 30/09 23:30 · 2 open — contenu long\n#7 thread None · from Agora ? · ? open — \n+2 more",
+    "notes": []
+   }
+  },
+  {
+   "nom": "demandes_fil",
+   "requete": {
+    "v": 2,
+    "command": "requests",
+    "args": {
+     "thread": 35,
+     "all": true
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {}
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "GET",
+     "/v2/threads/35/requests?state=toutes&limit=200",
+     null,
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "no requests",
+    "notes": []
+   }
+  },
+  {
+   "nom": "demande",
+   "requete": {
+    "v": 2,
+    "command": "show-request",
+    "args": {
+     "message": 2742
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "id": 2742,
+      "thread": {
+       "id": 35,
+       "subject": "S"
+      },
+      "author": {
+       "handle": "lien-claude@sentinel",
+       "session_code": "dalor",
+       "session_role": "relais"
+      },
+      "created_at": "2026-10-01T08:01:00.000000Z",
+      "content": "A ou B ?",
+      "options": [
+       "A",
+       "B"
+      ],
+      "recommandee": 0,
+      "request": {
+       "text": "l1\nl2"
+      },
+      "reponse": {
+       "repondu_par": {
+        "handle": "clara"
+       },
+       "repondu_a": "2026-10-01T08:01:00.000000Z",
+       "options": [
+        "A"
+       ],
+       "texte": "va"
+      },
+      "retrait": {
+       "retire_a": "2026-10-01T08:01:00.000000Z",
+       "raison": "plus utile"
+      }
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "GET",
+     "/v2/requests/2742",
+     null,
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "request #2742 · thread 35 \"S\" · from lien-claude@sentinel \"relais\" 10:01\nA ou B ?\n  1. A (recommended)\n  2. B\n  → l1\n  → l2\nanswer from clara 10:01: A — va\nwithdrawn 10:01: plus utile",
+    "notes": []
+   }
+  },
+  {
+   "nom": "statut",
+   "requete": {
+    "v": 2,
+    "command": "status",
+    "args": {
+     "message": 2742,
+     "state": "in_progress",
+     "eta": 15,
+     "result": "r"
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "status": {
+       "line": "en cours, 15 min"
+      }
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "POST",
+     "/v2/requests/2742/status",
+     {
+      "state": "en_cours",
+      "eta_minutes": 15,
+      "result": "r"
+     },
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "ok request #2742 · en cours, 15 min",
+    "notes": []
+   }
+  },
+  {
+   "nom": "statut_nu",
+   "requete": {
+    "v": 2,
+    "command": "status",
+    "args": {
+     "message": 2742,
+     "state": "done",
+     "eta": null,
+     "result": null
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {}
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "POST",
+     "/v2/requests/2742/status",
+     {
+      "state": "fini"
+     },
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "ok request #2742 · done",
+    "notes": []
+   }
+  },
+  {
+   "nom": "retirer_demande",
+   "requete": {
+    "v": 2,
+    "command": "withdraw-request",
+    "args": {
+     "message": 2742,
+     "reason": "caduque"
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "thread_id": 35
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "POST",
+     "/v2/requests/2742/retrait",
+     {
+      "raison": "caduque"
+     },
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "ok request #2742 withdrawn · thread 35",
+    "notes": []
+   }
+  },
+  {
+   "nom": "ouvrir",
+   "requete": {
+    "v": 2,
+    "command": "open",
+    "args": {
+     "subject": "Un sujet",
+     "with": [
+      "nexus",
+      "lien"
+     ],
+     "goal": "un but"
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "id": 50,
+      "subject": "Un sujet",
+      "reminders": [
+       {
+        "rule": "sans_but"
+       },
+       {
+        "rule": "x",
+        "line": "y"
+       }
+      ]
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "POST",
+     "/v2/threads",
+     {
+      "type": "ferme",
+      "subject": "Un sujet",
+      "participants": [
+       "nexus",
+       "lien"
+      ],
+      "goal": "un but"
+     },
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "ok thread #50 \"Un sujet\"\nreminder sans_but: this thread has no goal — agora goal 50 <a measurable sentence>\nreminder x: y",
+    "notes": []
+   }
+  },
+  {
+   "nom": "ouvrir_message",
+   "requete": {
+    "v": 2,
+    "command": "open",
+    "args": {
+     "subject": "Un sujet",
+     "with": [
+      "nexus"
+     ],
+     "goal": "un but"
+    },
+    "body": "la consigne va au fil\nsur deux lignes",
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "id": 50,
+      "subject": "Un sujet",
+      "reminders": []
+     }
+    },
+    {
+     "ok": {
+      "message": {
+       "id": 77
+      },
+      "reminders": []
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "POST",
+     "/v2/threads",
+     {
+      "type": "ferme",
+      "subject": "Un sujet",
+      "participants": [
+       "nexus"
+      ],
+      "goal": "un but"
+     },
+     61
+    ],
+    [
+     "POST",
+     "/v2/threads/50/messages",
+     {
+      "content": "la consigne va au fil\nsur deux lignes"
+     },
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "ok thread #50 \"Un sujet\"\n  message #77: the text received on the input",
+    "notes": []
+   }
+  },
+  {
+   "nom": "ouvrir_sans_moi_texte",
+   "requete": {
+    "v": 2,
+    "command": "open",
+    "args": {
+     "subject": "Pour eux",
+     "with": [
+      "nexus",
+      "lien"
+     ],
+     "without_me": true
+    },
+    "body": "une consigne qui ne passera pas",
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [],
+   "etat_outil": null,
+   "appels": [],
+   "reponse": {
+    "v": 2,
+    "code": 2,
+    "output": "usage: --without-me opens the thread without entering it: the text cannot be posted there → open without the text, then ask to enter: agora request-join <thread> <reason>",
+    "notes": []
+   }
+  },
+  {
+   "nom": "inviter",
+   "requete": {
+    "v": 2,
+    "command": "invite",
+    "args": {
+     "thread": 35,
+     "addresses": [
+      "nexus",
+      "lien"
+     ],
+     "no_history": true
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "refus": [
+      404,
+      {
+       "error": "inconnu",
+       "why": "pas d'agent",
+       "what_to_do": "vérifier"
+      }
+     ]
+    },
+    {
+     "ok": {
+      "participant": {
+       "handle": "lien@m"
+      },
+      "invitation_en_attente": true,
+      "avertissement": "attention  x"
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "POST",
+     "/v2/threads/35/participants",
+     {
+      "agent": "nexus",
+      "history": false
+     },
+     61
+    ],
+    [
+     "POST",
+     "/v2/threads/35/participants",
+     {
+      "agent": "lien",
+      "history": false
+     },
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 1,
+    "output": "nexus : refusal not_found: pas d'agent → vérifier\nok lien@m joins thread 35 (without the history) — invitation waiting for its next session\n  warning: attention x",
+    "notes": []
+   }
+  },
+  {
+   "nom": "inviter_json",
+   "requete": {
+    "v": 2,
+    "command": "invite",
+    "args": {
+     "thread": 35,
+     "addresses": [
+      "nexus"
+     ],
+     "no_history": false
+    },
+    "body": null,
+    "json": true,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "refus": [
+      404,
+      {
+       "why": "w",
+       "error": "e"
+      }
+     ]
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "POST",
+     "/v2/threads/35/participants",
+     {
+      "agent": "nexus",
+      "history": true
+     },
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 1,
+    "output": "[\n {\n  \"why\": \"w\",\n  \"error\": \"e\"\n }\n]",
+    "notes": []
+   }
+  },
+  {
+   "nom": "retirer",
+   "requete": {
+    "v": 2,
+    "command": "remove",
+    "args": {
+     "thread": 35,
+     "address": "nexus"
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {}
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "POST",
+     "/v2/threads/35/participants/retrait",
+     {
+      "agent": "nexus"
+     },
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "ok nexus removed from thread 35",
+    "notes": []
+   }
+  },
+  {
+   "nom": "rejoindre",
+   "requete": {
+    "v": 2,
+    "command": "join",
+    "args": {
+     "thread": 35
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": null
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "POST",
+     "/v2/threads/35/join",
+     null,
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "ok thread 35 joined (with the history)",
+    "notes": []
+   }
+  },
+  {
+   "nom": "demander_entree",
+   "requete": {
+    "v": 2,
+    "command": "request-join",
+    "args": {
+     "thread": 35,
+     "reason": "pour aider"
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "prevenus": [
+       "a",
+       "b"
+      ]
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "POST",
+     "/v2/threads/35/demande-entree",
+     {
+      "motif": "pour aider"
+     },
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "ok entry request for thread 35: 2 participant(s) notified",
+    "notes": []
+   }
+  },
+  {
+   "nom": "demander_entree_n",
+   "requete": {
+    "v": 2,
+    "command": "request-join",
+    "args": {
+     "thread": 35,
+     "reason": "x"
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "prevenus": 3
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "POST",
+     "/v2/threads/35/demande-entree",
+     {
+      "motif": "x"
+     },
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "ok entry request for thread 35: 3 participant(s) notified",
+    "notes": []
+   }
+  },
+  {
+   "nom": "demander_entree_0",
+   "requete": {
+    "v": 2,
+    "command": "request-join",
+    "args": {
+     "thread": 35,
+     "reason": "x"
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {}
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "POST",
+     "/v2/threads/35/demande-entree",
+     {
+      "motif": "x"
+     },
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "ok entry request for thread 35",
+    "notes": []
+   }
+  },
+  {
+   "nom": "fermer",
+   "requete": {
+    "v": 2,
+    "command": "close",
+    "args": {
+     "thread": 35,
+     "conclusion": "c'est fini",
+     "confirm": true
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {}
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "POST",
+     "/v2/threads/35/close",
+     {
+      "conclusion": "c'est fini",
+      "confirm": true
+     },
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "ok thread 35 closed",
+    "notes": []
+   }
+  },
+  {
+   "nom": "rouvrir",
+   "requete": {
+    "v": 2,
+    "command": "reopen",
+    "args": {
+     "thread": 35,
+     "reason": "encore"
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {}
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "POST",
+     "/v2/threads/35/reopen",
+     {
+      "reason": "encore"
+     },
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "ok thread 35 reopened",
+    "notes": []
+   }
+  },
+  {
+   "nom": "renommer",
+   "requete": {
+    "v": 2,
+    "command": "rename",
+    "args": {
+     "thread": 35,
+     "subject": "Nouveau nom"
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "subject": "Nouveau nom !"
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "PATCH",
+     "/v2/threads/35",
+     {
+      "subject": "Nouveau nom"
+     },
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "ok thread 35 \"Nouveau nom !\"",
+    "notes": []
+   }
+  },
+  {
+   "nom": "quitter",
+   "requete": {
+    "v": 2,
+    "command": "leave",
+    "args": {
+     "thread": 35,
+     "reason": "ma part est faite, la suite est au ticket"
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "thread_id": 35,
+      "retire": "lien-claude@sentinel",
+      "system_message_id": 90,
+      "mandat_leve": false,
+      "cree_passe_a": null
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "POST",
+     "/v2/threads/35/leave",
+     {
+      "raison": "ma part est faite, la suite est au ticket"
+     },
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "ok thread 35 left (you can be invited again)",
+    "notes": []
+   }
+  },
+  {
+   "nom": "quitter_createur",
+   "requete": {
+    "v": 2,
+    "command": "leave",
+    "args": {
+     "thread": 35,
+     "reason": "ma part est faite, la suite est au ticket"
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "thread_id": 35,
+      "retire": "lien-claude@sentinel",
+      "system_message_id": 91,
+      "mandat_leve": true,
+      "cree_passe_a": "clara"
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "POST",
+     "/v2/threads/35/leave",
+     {
+      "raison": "ma part est faite, la suite est au ticket"
+     },
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "ok thread 35 left (you can be invited again) ; the creation passes to clara ; the mandate you held is lifted",
+    "notes": []
+   }
+  },
+  {
+   "nom": "quitter_ligne_agent",
+   "requete": {
+    "v": 2,
+    "command": "leave",
+    "args": {
+     "thread": 35,
+     "reason": "ma part est faite, la suite est au ticket"
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "thread_id": 35,
+      "retire": "lien-claude@sentinel#ralab",
+      "system_message_id": 92,
+      "mandat_leve": false,
+      "cree_passe_a": null,
+      "emportees": [
+       "lien-claude@sentinel#Expert"
+      ]
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "POST",
+     "/v2/threads/35/leave",
+     {
+      "raison": "ma part est faite, la suite est au ticket"
+     },
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "ok thread 35 left (you can be invited again) ; leaves too, through your agent's line: lien-claude@sentinel#Expert",
+    "notes": []
+   }
+  },
+  {
+   "nom": "sourdine",
+   "requete": {
+    "v": 2,
+    "command": "mute",
+    "args": {
+     "thread": 35,
+     "lift": false
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [],
+   "etat_outil": null,
+   "appels": [],
+   "reponse": {
+    "v": 2,
+    "code": 2,
+    "output": "usage: mute no longer exists, `agora leave` replaces it and asks for a reason → agora leave <thread> <reason>",
+    "notes": []
+   }
+  },
+  {
+   "nom": "sourdine_lever",
+   "requete": {
+    "v": 2,
+    "command": "mute",
+    "args": {
+     "thread": 35,
+     "lift": true
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [],
+   "etat_outil": null,
+   "appels": [],
+   "reponse": {
+    "v": 2,
+    "code": 2,
+    "output": "usage: mute no longer exists, there is nothing to lift → to come back into a thread you left, be invited again: agora request-join <thread> <reason>",
+    "notes": []
+   }
+  },
+  {
+   "nom": "but",
+   "requete": {
+    "v": 2,
+    "command": "goal",
+    "args": {
+     "thread": 35,
+     "goal": "livrer"
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {}
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "PUT",
+     "/v2/threads/35/goal",
+     {
+      "goal": "livrer"
+     },
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "ok goal of thread 35: \"livrer\"",
+    "notes": []
+   }
+  },
+  {
+   "nom": "decisions",
+   "requete": {
+    "v": 2,
+    "command": "decisions",
+    "args": {
+     "thread": 35
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "items": [
+       {
+        "id": 1,
+        "created_at": "2026-10-01T08:01:00.000000Z",
+        "author": "clara",
+        "text": "go",
+        "said_by_human": true
+       },
+       {
+        "id": 2,
+        "created_at": "2026-09-30T21:30:00Z",
+        "author": null,
+        "text": null
+       }
+      ]
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "GET",
+     "/v2/threads/35/decisions?limit=200",
+     null,
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "#1 10:01 clara (said by the human) : go\n#2 30/09 23:30 Agora : ",
+    "notes": []
+   }
+  },
+  {
+   "nom": "decisions_dit_par_nomme",
+   "requete": {
+    "v": 2,
+    "command": "decisions",
+    "args": {
+     "thread": 35
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "items": [
+       {
+        "id": 1,
+        "created_at": "2026-10-01T08:01:00.000000Z",
+        "author": "clara",
+        "text": "go",
+        "said_by_human": true,
+        "said_by": {
+         "handle": "ana@agora",
+         "name": "Ana"
+        }
+       },
+       {
+        "id": 2,
+        "created_at": "2026-09-30T21:30:00Z",
+        "author": null,
+        "text": null
+       }
+      ]
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "GET",
+     "/v2/threads/35/decisions?limit=200",
+     null,
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "#1 10:01 clara (said by Ana) : go\n#2 30/09 23:30 Agora : ",
+    "notes": []
+   }
+  },
+  {
+   "nom": "decisions_vide",
+   "requete": {
+    "v": 2,
+    "command": "decisions",
+    "args": {
+     "thread": 35
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {}
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "GET",
+     "/v2/threads/35/decisions?limit=200",
+     null,
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "no decision",
+    "notes": []
+   }
+  },
+  {
+   "nom": "decider",
+   "requete": {
+    "v": 2,
+    "command": "decide",
+    "args": {
+     "thread": 35,
+     "text": "on fait B",
+     "said_by_human": true,
+     "message": 2742
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "id": 9
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "POST",
+     "/v2/threads/35/decisions",
+     {
+      "text": "on fait B",
+      "said_by_human": true,
+      "message_id": 2742
+     },
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "ok decision #9 · thread 35",
+    "notes": []
+   }
+  },
+  {
+   "nom": "decider_dit_par",
+   "requete": {
+    "v": 2,
+    "command": "decide",
+    "args": {
+     "thread": 35,
+     "text": "on fait B",
+     "message": 2742,
+     "said_by": "ana@agora"
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "id": 9
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "POST",
+     "/v2/threads/35/decisions",
+     {
+      "text": "on fait B",
+      "said_by_human": true,
+      "said_by": "ana@agora",
+      "message_id": 2742
+     },
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "ok decision #9 · thread 35",
+    "notes": []
+   }
+  },
+  {
+   "nom": "mandat",
+   "requete": {
+    "v": 2,
+    "command": "mandate",
+    "args": {
+     "thread": 35,
+     "line": "vas-y",
+     "human": "09:30"
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {}
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "POST",
+     "/v2/threads/35/mandate",
+     {
+      "human_spoke_at": "2026-10-01T09:30:00+02:00",
+      "line": "vas-y"
+     },
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "ok mandate of thread 35 taken",
+    "notes": []
+   }
+  },
+  {
+   "nom": "mandat_iso",
+   "requete": {
+    "v": 2,
+    "command": "mandate",
+    "args": {
+     "thread": 35,
+     "line": "vas-y",
+     "human": "2026-10-01T09:30:00+02:00"
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {}
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "POST",
+     "/v2/threads/35/mandate",
+     {
+      "human_spoke_at": "2026-10-01T09:30:00+02:00",
+      "line": "vas-y"
+     },
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "ok mandate of thread 35 taken",
+    "notes": []
+   }
+  },
+  {
+   "nom": "documents",
+   "requete": {
+    "v": 2,
+    "command": "documents",
+    "args": {
+     "thread": 35
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "items": [
+       {
+        "id": 1,
+        "title": "Conception",
+        "author": {
+         "handle": "lien-claude@sentinel",
+         "session_code": "dalor",
+         "session_role": "relais"
+        },
+        "created_at": "2026-10-01T08:01:00.000000Z"
+       }
+      ]
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "GET",
+     "/v2/threads/35/documents?limit=200",
+     null,
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "#1 \"Conception\" · lien-claude@sentinel \"relais\" · 10:01",
+    "notes": [
+     "→ new name: agora doc <thread>"
+    ]
+   }
+  },
+  {
+   "nom": "document",
+   "requete": {
+    "v": 2,
+    "command": "document",
+    "args": {
+     "thread": 35,
+     "d": 1
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "id": 1,
+      "title": "Conception",
+      "author": {
+       "handle": "lien-claude@sentinel",
+       "session_code": "dalor",
+       "session_role": "relais"
+      },
+      "created_at": "2026-10-01T08:01:00.000000Z",
+      "content": "# titre\ncorps"
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "GET",
+     "/v2/threads/35/documents/1",
+     null,
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "# Conception (document #1 · lien-claude@sentinel \"relais\" · 10:01)\n# titre\ncorps",
+    "notes": [
+     "→ new name: agora doc <thread> <n>"
+    ]
+   }
+  },
+  {
+   "nom": "deposer",
+   "requete": {
+    "v": 2,
+    "command": "deposit",
+    "args": {
+     "thread": 35,
+     "title": "Titre long",
+     "secret_ok": true
+    },
+    "body": "contenu",
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "id": 2,
+      "title": "Titre long"
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "POST",
+     "/v2/threads/35/documents?allow_secret_like=true",
+     {
+      "title": "Titre long",
+      "content": "contenu"
+     },
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "ok document #2 \"Titre long\" · thread 35",
+    "notes": [
+     "→ new name: agora doc new <thread> \"<title>\" --ready"
+    ]
+   }
+  },
+  {
+   "nom": "role",
+   "requete": {
+    "v": 2,
+    "command": "role",
+    "args": {
+     "role": "orchestrateur",
+     "clear": false
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "role": "orchestrateur"
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "PATCH",
+     "/v2/sessions/61",
+     {
+      "role": "orchestrateur"
+     },
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "ok role \"orchestrateur\"",
+    "notes": []
+   }
+  },
+  {
+   "nom": "role_effacer",
+   "requete": {
+    "v": 2,
+    "command": "role",
+    "args": {
+     "role": null,
+     "clear": true
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {}
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "PATCH",
+     "/v2/sessions/61",
+     {
+      "role": null
+     },
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "ok role cleared",
+    "notes": []
+   }
+  },
+  {
+   "nom": "role_rien",
+   "requete": {
+    "v": 2,
+    "command": "role",
+    "args": {
+     "role": null,
+     "clear": false
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [],
+   "etat_outil": null,
+   "appels": [],
+   "reponse": {
+    "v": 2,
+    "code": 2,
+    "output": "usage: give a role, or --clear → agora role \"<role>\"",
+    "notes": []
+   }
+  },
+  {
+   "nom": "presence",
+   "requete": {
+    "v": 2,
+    "command": "presence",
+    "args": {
+     "state": "away",
+     "note": "réunion"
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {}
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "PATCH",
+     "/v2/sessions/61",
+     {
+      "presence": "absente",
+      "presence_note": "réunion"
+     },
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "ok presence: away (réunion)",
+    "notes": []
+   }
+  },
+  {
+   "nom": "presence_effacer",
+   "requete": {
+    "v": 2,
+    "command": "presence",
+    "args": {
+     "state": "clear",
+     "note": null
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {}
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "PATCH",
+     "/v2/sessions/61",
+     {
+      "presence": null
+     },
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "ok presence cleared",
+    "notes": []
+   }
+  },
+  {
+   "nom": "presence_effacer_note",
+   "requete": {
+    "v": 2,
+    "command": "presence",
+    "args": {
+     "state": "clear",
+     "note": "x"
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [],
+   "etat_outil": null,
+   "appels": [],
+   "reponse": {
+    "v": 2,
+    "code": 2,
+    "output": "usage: --note with clear → agora presence clear",
+    "notes": []
+   }
+  },
+  {
+   "nom": "pause",
+   "requete": {
+    "v": 2,
+    "command": "pause",
+    "args": {},
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {}
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "PATCH",
+     "/v2/sessions/61",
+     {
+      "push_paused": true
+     },
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "ok push suspended (agora resume lifts it; so does the next start of the conversation)",
+    "notes": []
+   }
+  },
+  {
+   "nom": "reprendre",
+   "requete": {
+    "v": 2,
+    "command": "resume",
+    "args": {},
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {}
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "PATCH",
+     "/v2/sessions/61",
+     {
+      "push_paused": false
+     },
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "ok push resumed",
+    "notes": []
+   }
+  },
+  {
+   "nom": "fiche",
+   "requete": {
+    "v": 2,
+    "command": "welcome",
+    "args": {
+     "full": false
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "text": "Fiche\n\n"
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "GET",
+     "/v2/sessions/61/welcome?format=json&acces=commande&court=true",
+     null,
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "Fiche",
+    "notes": []
+   }
+  },
+  {
+   "nom": "fiche_complete",
+   "requete": {
+    "v": 2,
+    "command": "welcome",
+    "args": {
+     "full": true
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {}
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "GET",
+     "/v2/sessions/61/welcome?format=json&acces=commande",
+     null,
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "",
+    "notes": []
+   }
+  },
+  {
+   "nom": "contexte",
+   "requete": {
+    "v": 2,
+    "command": "context",
+    "args": {},
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "mesures": {
+       "modele": "opus",
+       "contexte_utilise": 1234567,
+       "contexte_max": 2000000,
+       "pourcentage": 61.7,
+       "en_tour": false,
+       "age_s": 12,
+       "perimee": true
+      }
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "GET",
+     "/v2/sessions/61/capacites",
+     null,
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "opus · context 1,234,567 / 2,000,000 (61.7%) · at rest · measured 12 s ago · stale",
+    "notes": []
+   }
+  },
+  {
+   "nom": "contexte_min",
+   "requete": {
+    "v": 2,
+    "command": "context",
+    "args": {},
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "mesures": {
+       "en_tour": true
+      }
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "GET",
+     "/v2/sessions/61/capacites",
+     null,
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "unknown model · in a turn",
+    "notes": []
+   }
+  },
+  {
+   "nom": "contexte_rien",
+   "requete": {
+    "v": 2,
+    "command": "context",
+    "args": {},
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "mesures": null
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "GET",
+     "/v2/sessions/61/capacites",
+     null,
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "no measurement for this session (the connector has not measured it yet)",
+    "notes": []
+   }
+  },
+  {
+   "nom": "capacites",
+   "requete": {
+    "v": 2,
+    "command": "capabilities",
+    "args": {
+     "session": null,
+     "all": true
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "capacites": {
+       "agora/a": {
+        "etat": "oui",
+        "via": "socket"
+       },
+       "agora/b": {
+        "etat": "non",
+        "raison": "pas  de\nlivreur"
+       },
+       "agora/c": {
+        "etat": "oui"
+       },
+       "agora/d": "bizarre"
+      },
+      "source": "connecteur"
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "GET",
+     "/v2/sessions/61/capacites",
+     null,
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "session 61: 2 yes, 1 no\nno agora/b: pas de livreur\nyes agora/a : socket\nyes agora/c",
+    "notes": []
+   }
+  },
+  {
+   "nom": "capacites_autre",
+   "requete": {
+    "v": 2,
+    "command": "capabilities",
+    "args": {
+     "session": 52,
+     "all": false
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {}
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "GET",
+     "/v2/sessions/52/capacites",
+     null,
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "session 52: 0 yes, 0 no (nothing declared by a connector)",
+    "notes": []
+   }
+  },
+  {
+   "nom": "pouls",
+   "requete": {
+    "v": 2,
+    "command": "pulse",
+    "args": {
+     "machine": "sentinel",
+     "agent": null
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "items": [
+       {
+        "handle": "lien@sentinel",
+        "sessions": [
+         {
+          "session_id": 52,
+          "role": "relais",
+          "state": "actif",
+          "presence": "occupe",
+          "presence_note": "build",
+          "push_paused": true
+         },
+         {
+          "id": 53,
+          "code": "x",
+          "state": null,
+          "push_paused_at": "2026-10-01T08:01:00.000000Z"
+         }
+        ]
+       },
+       {
+        "handle": "vide@m",
+        "sessions": []
+       },
+       {
+        "handle": "rien@m"
+       }
+      ]
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "GET",
+     "/v2/pulse?machine=sentinel&limit=200",
+     null,
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "lien@sentinel \"relais\" #52 · actif · occupe (build) · paused\nlien@sentinel \"x\" #53 · ? · paused\n+2 agent(s) without an open session",
+    "notes": []
+   }
+  },
+  {
+   "nom": "pouls_vide",
+   "requete": {
+    "v": 2,
+    "command": "pulse",
+    "args": {
+     "machine": null,
+     "agent": null
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {}
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "GET",
+     "/v2/pulse?limit=200",
+     null,
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "nobody",
+    "notes": []
+   }
+  },
+  {
+   "nom": "signe",
+   "requete": {
+    "v": 2,
+    "command": "signal",
+    "args": {
+     "address": "nexus",
+     "thread": 35,
+     "line": "regarde ça"
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "to": "nexus@m"
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "POST",
+     "/v2/ariane",
+     {
+      "to": "nexus",
+      "thread_id": 35,
+      "line": "regarde ça"
+     },
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "ok signaled nexus@m · thread 35",
+    "notes": []
+   }
+  },
+  {
+   "nom": "ariane",
+   "requete": {
+    "v": 2,
+    "command": "breadcrumbs",
+    "args": {
+     "since": null
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "items": [
+       {
+        "id": 1,
+        "created_at": "2026-10-01T08:01:00.000000Z",
+        "line": "l1"
+       },
+       {
+        "id": 2,
+        "created_at": "2026-10-01T08:01:00.000000Z",
+        "line": "l2"
+       },
+       {
+        "id": 3,
+        "created_at": "2026-10-01T08:01:00.000000Z",
+        "line": "l3"
+       },
+       {
+        "id": 4,
+        "created_at": "2026-10-01T08:01:00.000000Z",
+        "line": "l4"
+       },
+       {
+        "id": 5,
+        "created_at": "2026-10-01T08:01:00.000000Z",
+        "line": "l5"
+       },
+       {
+        "id": 6,
+        "created_at": "2026-10-01T08:01:00.000000Z",
+        "line": "l6"
+       },
+       {
+        "id": 7,
+        "created_at": "2026-10-01T08:01:00.000000Z",
+        "line": "l7"
+       },
+       {
+        "id": 8,
+        "created_at": "2026-10-01T08:01:00.000000Z",
+        "line": "l8"
+       },
+       {
+        "id": 9,
+        "created_at": "2026-10-01T08:01:00.000000Z",
+        "line": "l9"
+       },
+       {
+        "id": 10,
+        "created_at": "2026-10-01T08:01:00.000000Z",
+        "line": "l10"
+       }
+      ],
+      "has_more": true,
+      "next_cursor": "c1"
+     }
+    },
+    {
+     "ok": {
+      "items": [
+       {
+        "id": 11,
+        "created_at": "2026-10-01T08:01:00.000000Z",
+        "line": "l11"
+       },
+       {
+        "id": 12,
+        "created_at": "2026-10-01T08:01:00.000000Z",
+        "line": "l12"
+       },
+       {
+        "id": 13,
+        "created_at": "2026-10-01T08:01:00.000000Z",
+        "line": "l13"
+       },
+       {
+        "id": 14,
+        "created_at": "2026-10-01T08:01:00.000000Z",
+        "line": "l14"
+       },
+       {
+        "id": 15,
+        "created_at": "2026-10-01T08:01:00.000000Z",
+        "line": "l15"
+       },
+       {
+        "id": 16,
+        "created_at": "2026-10-01T08:01:00.000000Z",
+        "line": "l16"
+       },
+       {
+        "id": 17,
+        "created_at": "2026-10-01T08:01:00.000000Z",
+        "line": "l17"
+       },
+       {
+        "id": 18,
+        "created_at": "2026-10-01T08:01:00.000000Z",
+        "line": "l18"
+       },
+       {
+        "id": 19,
+        "created_at": "2026-10-01T08:01:00.000000Z",
+        "line": "l19"
+       },
+       {
+        "id": 20,
+        "created_at": "2026-10-01T08:01:00.000000Z",
+        "line": "l20"
+       }
+      ],
+      "has_more": false
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "GET",
+     "/v2/ariane?limit=200",
+     null,
+     61
+    ],
+    [
+     "GET",
+     "/v2/ariane?after=c1&limit=200",
+     null,
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "(+5 older)\n#6 10:01 l6\n#7 10:01 l7\n#8 10:01 l8\n#9 10:01 l9\n#10 10:01 l10\n#11 10:01 l11\n#12 10:01 l12\n#13 10:01 l13\n#14 10:01 l14\n#15 10:01 l15\n#16 10:01 l16\n#17 10:01 l17\n#18 10:01 l18\n#19 10:01 l19\n#20 10:01 l20",
+    "notes": []
+   }
+  },
+  {
+   "nom": "ariane_depuis",
+   "requete": {
+    "v": 2,
+    "command": "breadcrumbs",
+    "args": {
+     "since": 40
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "items": [
+       {
+        "id": 41,
+        "created_at": "2026-09-30T21:30:00Z",
+        "line": "x"
+       }
+      ],
+      "has_more": true,
+      "next_cursor": 42
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "GET",
+     "/v2/ariane?after=40&limit=50",
+     null,
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "#41 30/09 23:30 x\n(more: agora breadcrumbs --since 42)",
+    "notes": []
+   }
+  },
+  {
+   "nom": "ariane_vide",
+   "requete": {
+    "v": 2,
+    "command": "breadcrumbs",
+    "args": {
+     "since": null
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {}
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "GET",
+     "/v2/ariane?limit=200",
+     null,
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "nothing",
+    "notes": []
+   }
+  },
+  {
+   "nom": "postes",
+   "requete": {
+    "v": 2,
+    "command": "machines",
+    "args": {},
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "postes": [
+       {
+        "machine": "sentinel",
+        "systeme": {
+         "os": "linux",
+         "version": "Ubuntu 24.04"
+        },
+        "connecteur": {
+         "version": "4",
+         "vivant": true
+        },
+        "installations": [
+         {
+          "outil": "claude-code",
+          "version": "2.1.286",
+          "etat": "confirme"
+         },
+         {
+          "outil": "zcode",
+          "version": null,
+          "etat": "detecte"
+         }
+        ],
+        "sessions": [
+         1,
+         2
+        ]
+       },
+       {
+        "machine": "nomad",
+        "systeme": {
+         "os": "linux"
+        },
+        "connecteur": null
+       },
+       "x"
+      ]
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "GET",
+     "/v2/postes",
+     null,
+     61
+    ],
+    [
+     "GET",
+     "/v2/onboarding/agora/versions",
+     null,
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "sentinel (linux Ubuntu 24.04) · connector v4 alive · tools: claude-code 2.1.286, zcode (detected) · 2 session(s)\nnomad (linux) · no connector · tools: none · 0 session(s)",
+    "notes": []
+   }
+  },
+  {
+   "nom": "postes_vide",
+   "requete": {
+    "v": 2,
+    "command": "machines",
+    "args": {},
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "items": []
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "GET",
+     "/v2/postes",
+     null,
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "no machines",
+    "notes": []
+   }
+  },
+  {
+   "nom": "lancer",
+   "requete": {
+    "v": 2,
+    "command": "spawn",
+    "args": {
+     "thread": 35,
+     "machine": "sentinel",
+     "tool": "claude-code",
+     "repo": "sentinel-control",
+     "folder": null,
+     "role": "relais"
+    },
+    "body": "le brief",
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "id": 77,
+      "etat": "en_attente"
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "POST",
+     "/v2/threads/35/sessions",
+     {
+      "machine": "sentinel",
+      "outil": "claude-code",
+      "role": "relais",
+      "depot": "sentinel-control",
+      "brief": "le brief"
+     },
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "ok spawn requested (action 77, en_attente): claude-code on sentinel, role \"relais\"; the session will join thread 35\nnext: once its lot is delivered, keep it idle while feedback or follow-up is possible; once the subject is closed, terminate it (agora terminate --action 77) and close the thread",
+    "notes": []
+   }
+  },
+  {
+   "nom": "lancer_nu",
+   "requete": {
+    "v": 2,
+    "command": "spawn",
+    "args": {
+     "thread": 35,
+     "machine": "sentinel",
+     "tool": "claude-code",
+     "repo": null,
+     "folder": "/home/x",
+     "role": "relais"
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {}
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "POST",
+     "/v2/threads/35/sessions",
+     {
+      "machine": "sentinel",
+      "outil": "claude-code",
+      "role": "relais",
+      "dossier": "/home/x"
+     },
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "ok spawn requested (action ?, requested): claude-code on sentinel, role \"relais\"; the session will join thread 35\nnext: once its lot is delivered, keep it idle while feedback or follow-up is possible; once the subject is closed, terminate it (agora terminate --action <n>) and close the thread",
+    "notes": []
+   }
+  },
+  {
+   "nom": "lancer_les_deux",
+   "requete": {
+    "v": 2,
+    "command": "spawn",
+    "args": {
+     "thread": 35,
+     "machine": "s",
+     "tool": "claude-code",
+     "repo": null,
+     "folder": null,
+     "role": "r"
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [],
+   "etat_outil": null,
+   "appels": [],
+   "reponse": {
+    "v": 2,
+    "code": 2,
+    "output": "usage: --project or --folder (one of the two) → agora machines: allowed projects on each machine",
+    "notes": []
+   }
+  },
+  {
+   "nom": "terminer",
+   "requete": {
+    "v": 2,
+    "command": "terminate",
+    "args": {
+     "session": "70"
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "id": 78
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "POST",
+     "/v2/sessions/70/terminer",
+     null,
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "ok termination of session 70 requested (action 78, requested)",
+    "notes": []
+   }
+  },
+  {
+   "nom": "fils_visibles",
+   "requete": {
+    "v": 2,
+    "command": "threads",
+    "args": {
+     "all": false,
+     "visibles": true
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "items": [
+       {
+        "id": 107,
+        "palier": "froid",
+        "subject": "Le fil cherché",
+        "goal": "Un but",
+        "state": "ferme",
+        "participants": [
+         {
+          "handle": "a@sentinel",
+          "role": "createur"
+         },
+         {
+          "handle": "b@sentinel",
+          "role": "participant"
+         }
+        ],
+        "created_by": {
+         "handle": "a@sentinel",
+         "session_role": "Expert"
+        },
+        "entree": "demander"
+       },
+       {
+        "id": 88,
+        "palier": "frais",
+        "subject": "Implémentation",
+        "goal": null,
+        "state": "ouvert",
+        "participants": [
+         {
+          "handle": "x@sentinel",
+          "role": "createur"
+         }
+        ],
+        "created_by": null,
+        "entree": "participant"
+       },
+       {
+        "id": 12,
+        "palier": "tiede",
+        "subject": "Équipe",
+        "state": "ouvert",
+        "participants": [],
+        "created_by": {
+         "handle": null,
+         "name": "liaison"
+        },
+        "entree": "mise_a_disposition"
+       }
+      ],
+      "total": 4
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "GET",
+     "/v2/threads?state=ouvert&view=owner&limit=200",
+     null,
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "#107 cold \"Le fil cherché\" · closed · 2 part. · created by a@sentinel \"Expert\" · agora request-join 107 <reason>\n  goal: Un but\n#88 fresh \"Implémentation\" · 1 part. · you are in\n#12 warm \"Équipe\" · 0 part. · created by liaison · team thread: through your link only\n+1 more",
+    "notes": []
+   }
+  },
+  {
+   "nom": "fils_visibles_tous_vide",
+   "requete": {
+    "v": 2,
+    "command": "threads",
+    "args": {
+     "all": true,
+     "visibles": true
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "items": [],
+      "total": 0
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "GET",
+     "/v2/threads?view=owner&limit=200",
+     null,
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "no thread",
+    "notes": []
+   }
+  },
+  {
+   "nom": "demander_entree_createur",
+   "requete": {
+    "v": 2,
+    "command": "request-join",
+    "args": {
+     "thread": 107,
+     "reason": "je cherche le fil"
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "prevenus": [
+       "a@sentinel"
+      ],
+      "canal": "ariane"
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "POST",
+     "/v2/threads/107/demande-entree",
+     {
+      "motif": "je cherche le fil"
+     },
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "ok entry request for thread 107: its creator a@sentinel is notified (Ariane thread) ; they invite you or not",
+    "notes": []
+   }
+  },
+  {
+   "nom": "demander_entree_createur_humain",
+   "requete": {
+    "v": 2,
+    "command": "request-join",
+    "args": {
+     "thread": 107,
+     "reason": "x"
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "prevenus": [
+       "clara@agora"
+      ],
+      "canal": "pour_toi"
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "POST",
+     "/v2/threads/107/demande-entree",
+     {
+      "motif": "x"
+     },
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "ok entry request for thread 107: its creator clara@agora will read it in \"For you\" ; they invite you or not",
+    "notes": []
+   }
+  }
+ ]
+}

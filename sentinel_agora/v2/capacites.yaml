@@ -1,0 +1,170 @@
+# Agora's capability vocabulary.
+#
+# The VOCABULARY only: no per-tool or per-provider value any more. What a tool, a
+# machine or an account can do is said by its ADAPTER, by introspection
+# (`connector/internal/contrat`, the Go client: one method = one capability; method
+# implemented + precondition verified -> yes, otherwise "no, because …"), and only
+# the machine's CONNECTOR declares it (never the agent).
+#
+# Each capability: `libelle` (label), `niveau` (the interface that carries it:
+# machine, tool, provider), `portee` (what it is declared on: session,
+# installation (a tool on a host), machine, account) and `methode` (the contract
+# method that carries it). An instant test checks agreement with the Go client's
+# contract, in both directions (`connector/internal/contrat/contrat_test.go`).
+#
+# File order = display order.
+
+version: 2
+
+capacites:
+  agora/session.wake.push:
+    libelle: être réveillée au repos par Agora
+    niveau: outil
+    portee: session
+    methode: AdaptateurOutil.livrer
+  agora/session.pause_on_compact:
+    libelle: suspendre la poussée pendant un compactage
+    niveau: outil
+    portee: session
+    methode: AdaptateurOutil.annoncer_compactage
+  agora/session.context.read:
+    libelle: dire le contexte consommé
+    niveau: outil
+    portee: session
+    methode: AdaptateurOutil.lire_contexte
+  agora/session.model.read:
+    libelle: dire le modèle courant
+    niveau: outil
+    portee: session
+    methode: AdaptateurOutil.lire_modele
+  agora/session.busy.read:
+    libelle: dire si elle est en plein tour ou au repos
+    niveau: outil
+    portee: session
+    methode: AdaptateurOutil.lire_etat_du_tour
+  agora/session.activity.read:
+    # Working, waiting or inactive, distinct from reachability.
+    libelle: dire si elle travaille, attend quelqu'un ou ne fait rien
+    niveau: outil
+    portee: session
+    methode: AdaptateurOutil.lire_activite
+  agora/session.tokens.read:
+    # Cumulative counters, never the content of the conversation.
+    libelle: compter les tokens qu'elle consomme
+    niveau: outil
+    portee: session
+    methode: AdaptateurOutil.lire_tokens
+  agora/session.permission.answer:
+    # The permission request declared to Agora and the human's answer handed back to the
+    # tool (Claude Code: the PermissionRequest hook).
+    libelle: recevoir depuis Agora la réponse à une permission
+    niveau: outil
+    portee: session
+    methode: AdaptateurOutil.repondre_permission
+  agora/session.compact.trigger:
+    libelle: compacter sur demande d'Agora
+    niveau: outil
+    portee: session
+    methode: AdaptateurOutil.compacter
+  agora/host.session.spawn:
+    libelle: lancer une session sur le poste
+    niveau: outil
+    portee: installation
+    methode: AdaptateurOutil.lancer
+  agora/session.terminate:
+    libelle: terminer une session lancée par Agora
+    niveau: outil
+    portee: installation
+    methode: AdaptateurOutil.terminer
+  agora/session.effort.set:
+    # Change the effort of a live session (on the next turn).
+    libelle: changer l'effort d'une session tenue
+    niveau: outil
+    portee: installation
+    methode: AdaptateurOutil.poser_raisonnement
+  agora/host.sessions.list:
+    libelle: lister les sessions vivantes du poste
+    niveau: outil
+    portee: installation
+    methode: AdaptateurOutil.lister_sessions
+  agora/host.fs.browse:
+    # The subdirectories under the host's allowed roots, never outside the roots. At
+    # MACHINE level.
+    libelle: parcourir les dossiers du poste
+    niveau: machine
+    portee: machine
+    methode: AdaptateurMachine.parcourir
+  agora/account.quota.read:
+    libelle: lire les quotas du compte
+    niveau: fournisseur
+    portee: compte
+    methode: AdaptateurFournisseur.lire_quotas
+  agora/account.models.list:
+    libelle: lister les modèles du compte
+    niveau: fournisseur
+    portee: compte
+    methode: AdaptateurFournisseur.lister_modeles
+
+# -- models: context window ------------------------------
+# Kept until providers have `lister_modeles`: the context gauge does not guess the
+# window: the one the adapter reads, otherwise Claude Code's "[1m]" suffix,
+# otherwise this table, otherwise unknown (gauge in absolute value). Key: the
+# identifier as the tool's transcript or database writes it (case-insensitive
+# comparison; a dated snapshot "<id>-YYYYMMDD" falls back to <id>; another variant
+# inherits nothing).
+# Sources: the "Current Models" table of the Anthropic API documentation (cache of
+# 2026-06-24, Models API `max_input_tokens`); ZCode provider configuration
+# (`zcode-builtin.json`).
+modeles:
+  claude-opus-5-5:
+    fenetre: 1000000
+    fiabilite: officiel
+    source: "documentation de l'API Anthropic (Current Models, 24/06/2026)"
+  claude-opus-5:
+    fenetre: 1000000
+    fiabilite: officiel
+    source: "documentation de l'API Anthropic (Current Models, 24/06/2026)"
+  claude-opus-4-8:
+    fenetre: 1000000
+    fiabilite: officiel
+    source: "documentation de l'API Anthropic (Current Models, 24/06/2026)"
+  claude-opus-4-7:
+    fenetre: 1000000
+    fiabilite: officiel
+    source: "documentation de l'API Anthropic (Current Models, 24/06/2026)"
+  claude-opus-4-6:
+    fenetre: 1000000
+    fiabilite: officiel
+    source: "documentation de l'API Anthropic (Current Models, 24/06/2026)"
+  claude-sonnet-5-5:
+    fenetre: 1000000
+    fiabilite: observe
+    source: "Claude Code, modelUsage.contextWindow d'une session réelle (07/10/2026)"
+  claude-sonnet-5:
+    fenetre: 1000000
+    fiabilite: officiel
+    source: "documentation de l'API Anthropic (Current Models, 24/06/2026)"
+  claude-sonnet-4-6:
+    fenetre: 1000000
+    fiabilite: officiel
+    source: "documentation de l'API Anthropic (Current Models, 24/06/2026)"
+  claude-haiku-4-5:
+    fenetre: 200000
+    fiabilite: officiel
+    source: "documentation de l'API Anthropic (Current Models, 24/06/2026)"
+  claude-fable-5-1:
+    fenetre: 1000000
+    fiabilite: officiel
+    source: "documentation de l'API Anthropic (Current Models, 24/06/2026)"
+  claude-fable-5:
+    fenetre: 1000000
+    fiabilite: officiel
+    source: "documentation de l'API Anthropic (Current Models, 24/06/2026)"
+  GLM-5.3:
+    fenetre: 1000000
+    fiabilite: observe
+    source: "zcode-builtin.json (compactage automatique à 966 000), rapport ZCode de l'étude 202"
+  GLM-5.3-Flash:
+    fenetre: 1000000
+    fiabilite: observe
+    source: "zcode-builtin.json, rapport ZCode de l'étude 202"

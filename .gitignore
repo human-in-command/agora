@@ -1,0 +1,21 @@
+# Database
+*.db
+*.db-shm
+*.db-wal
+# Pre-migration backups are FULL COPIES of the database (including message
+# history and freed pages). They must never be committed to git — store them
+# outside the repository (e.g. ~/backups/agora/).
+*.db.bak*
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+connector/dist/
+connector/dist-*/
+
+# Local agent session tooling
+.claude/
+.mcp.json
+.playwright-mcp/
+/*.png
