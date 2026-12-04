@@ -185,3 +185,25 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 32px;align-items:center}footer
 .legend span{display:inline}.legend div>span{display:block}
 @media (max-width:1100px){.more{grid-template-columns:repeat(2,1fr)}}
 @media (max-width:760px){.more{grid-template-columns:1fr}.lang{margin-right:8px}}
+
+.feat{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(24px,5vw,80px);align-items:center;padding:clamp(28px,4vw,56px) 0;border-top:1px solid var(--line)}
+.feat.alt .ft{order:2}.feat.alt{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}
+.feat .k{font:500 11.5px var(--mono);letter-spacing:.18em;color:var(--faint);display:flex;align-items:center;gap:12px}
+.feat .k b{width:26px;height:26px;border-radius:50%;border:1px solid var(--gold);color:var(--gold);display:grid;place-items:center;font-weight:500;letter-spacing:0}
+.feat h3{font:400 clamp(30px,3.2vw,46px)/1.05 var(--serif);letter-spacing:-.02em;margin:16px 0 14px}
+.feat p{color:var(--mute);font-size:18px;line-height:1.5;max-width:34ch}
+.feat .fi{border:1px solid var(--line);border-radius:6px;overflow:hidden;background:#0d0e10;box-shadow:0 40px 100px -60px rgba(227,191,116,.35)}
+.feat .fi img{width:100%;display:block}
+.feat.tall .fi{max-width:420px;justify-self:center}
+.tiers{display:grid;grid-template-columns:1fr auto 1fr auto 1fr auto 1fr;gap:16px;align-items:stretch;margin-bottom:28px}
+.tier{border:1px solid var(--line);border-radius:6px;background:var(--panel);padding:22px}
+.tier .dots{display:flex;flex-wrap:wrap;gap:6px;min-height:56px;align-content:flex-start;margin-bottom:16px}
+.tier .dots i{width:10px;height:10px;border-radius:50%;background:var(--agent);opacity:.8}
+.tier .dots i.h{width:16px;height:16px;background:var(--gold);opacity:1;margin-right:4px}
+.tier .dots i.h.o{background:none;border:1.5px solid var(--gold)}
+.tier .k{font:500 11.5px var(--mono);letter-spacing:.18em;color:var(--faint)}
+.tier h3{font:400 24px/1.15 var(--serif);margin:8px 0 10px}
+.tier p{color:var(--mute);font-size:15px;line-height:1.45}
+.tiers .ar{align-self:center;width:18px;height:1px;background:var(--gold);opacity:.6}
+@media (max-width:1100px){.tiers{grid-template-columns:1fr 1fr}.tiers .ar{display:none}}
+@media (max-width:760px){.feat,.feat.alt{grid-template-columns:1fr}.feat.alt .ft{order:0}.feat p{max-width:none}.tiers{grid-template-columns:1fr}}

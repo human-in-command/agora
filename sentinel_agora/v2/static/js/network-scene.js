@@ -219,6 +219,238 @@ function mat(V, o) { return new V.THREE.MeshBasicMaterial({ transparent: true, .
  */
 function mix(V) { return paletteScene().additif ? V.THREE.AdditiveBlending : V.THREE.NormalBlending; }
 
+// -- Editorial PBR metallic foundation ----------------------------------------
+//
+// Strictly scoped to the Editorial palette (`paletteScene().editorial`):
+// builds a procedural studio PMREM environment map, warm/cool directional
+// lighting, and MeshStandardMaterial factories for metallic gold (humans) and
+// brushed silver (platform rims, column armatures, org/team orbital rings).
+// Non-Editorial palettes keep their existing MeshBasicMaterial rendering and
+// null scene.environment unchanged.
+
+const EDITORIAL_METAL_DEFAULTS = {
+  goldDark: 0xe6c373,
+  goldLight: 0xb88f3b,
+  silverDark: 0xd6dce6,
+  silverLight: 0x8a929e,
+  envDark: 1.35,
+  envLight: 1.0,
+  goldRoughness: 0.22,
+  silverRoughness: 0.26,
+};
+
+let cachedMetalCfg = null;
+
+/**
+ * Reads optional Editorial metallic CSS variables from `:root` with safe
+ * built-in defaults, cached per `paletteScene().version`.
+ */
+function editorialMetalConfig() {
+  const P = paletteScene();
+  if (cachedMetalCfg && cachedMetalCfg.version === P.version) return cachedMetalCfg;
+  let cs = null;
+  try { cs = getComputedStyle(document.documentElement); } catch (e) { /* outside browser */ }
+  const readVar = (name) => (cs ? cs.getPropertyValue(name).trim() : '');
+  const readNum = (name, fallback, min, max) => {
+    const raw = readVar(name);
+    if (!raw) return fallback;
+    const n = Number(raw);
+    return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+  };
+  const light = !!P.clair;
+  cachedMetalCfg = {
+    version: P.version,
+    light,
+    goldColor: readVar('--scene-metal-or') || (light ? EDITORIAL_METAL_DEFAULTS.goldLight : EDITORIAL_METAL_DEFAULTS.goldDark),
+    silverColor: readVar('--scene-metal-argent') || (light ? EDITORIAL_METAL_DEFAULTS.silverLight : EDITORIAL_METAL_DEFAULTS.silverDark),
+    envIntensity: readNum('--scene-metal-env', light ? EDITORIAL_METAL_DEFAULTS.envLight : EDITORIAL_METAL_DEFAULTS.envDark, 0, 4),
+    goldRoughness: readNum('--scene-metal-or-rugosite', EDITORIAL_METAL_DEFAULTS.goldRoughness, 0.04, 1),
+    silverRoughness: readNum('--scene-metal-argent-rugosite', EDITORIAL_METAL_DEFAULTS.silverRoughness, 0.04, 1),
+  };
+  return cachedMetalCfg;
+}
+
+/**
+ * Generates a lightweight equirectangular studio reflection map on an offscreen
+ * canvas (warm champagne key softbox + cool silver rim softbox + zenith band)
+ * and prefilters it via PMREMGenerator for PBR metallic specular highlights.
+ */
+function buildEditorialEnvMap(G, V, isLight) {
+  const W = 512, H = 256;
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d');
+
+  // Base studio dome gradient
+  const bg = g.createLinearGradient(0, 0, 0, H);
+  if (isLight) {
+    bg.addColorStop(0.0, 'rgb(232,228,220)');
+    bg.addColorStop(0.46, 'rgb(196,192,184)');
+    bg.addColorStop(0.54, 'rgb(112,108,102)');
+    bg.addColorStop(1.0, 'rgb(156,152,144)');
+  } else {
+    bg.addColorStop(0.0, 'rgb(14,16,24)');
+    bg.addColorStop(0.46, 'rgb(24,27,36)');
+    bg.addColorStop(0.54, 'rgb(12,14,20)');
+    bg.addColorStop(1.0, 'rgb(8,9,13)');
+  }
+  g.fillStyle = bg;
+  g.fillRect(0, 0, W, H);
+
+  const softbox = (cx, cy, rx, ry, inner, mid) => {
+    g.save();
+    g.translate(cx * W, cy * H);
+    g.scale(rx * W, ry * H);
+    const rad = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+    rad.addColorStop(0, inner);
+    rad.addColorStop(0.42, mid);
+    rad.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = rad;
+    g.beginPath();
+    g.arc(0, 0, 1, 0, Math.PI * 2);
+    g.fill();
+    g.restore();
+  };
+
+  if (isLight) {
+    // Dark graphite contrast ribs so bronze gold & silver show crisp metallic bands on alabaster
+    softbox(0.28, 0.44, 0.16, 0.24, 'rgba(26,28,34,0.72)', 'rgba(42,44,52,0.34)');
+    softbox(0.76, 0.48, 0.15, 0.22, 'rgba(28,30,36,0.68)', 'rgba(46,48,56,0.30)');
+    // Bright studio softboxes for crisp specular glints
+    softbox(0.18, 0.22, 0.18, 0.14, 'rgba(255,253,246,1.0)', 'rgba(255,244,218,0.62)');
+    softbox(0.64, 0.24, 0.16, 0.13, 'rgba(248,252,255,0.96)', 'rgba(220,230,246,0.52)');
+    softbox(0.48, 0.08, 0.42, 0.08, 'rgba(255,252,244,0.88)', 'rgba(245,240,228,0.40)');
+  } else {
+    // Warm-champagne key softbox (primary metallic glint)
+    softbox(0.20, 0.24, 0.19, 0.15, 'rgba(255,246,220,1.0)', 'rgba(244,208,136,0.55)');
+    // Secondary warm studio strip
+    softbox(0.42, 0.36, 0.11, 0.06, 'rgba(255,240,204,0.85)', 'rgba(228,188,116,0.32)');
+    // Cool-silver rim softbox (opposite side for specular contrast)
+    softbox(0.72, 0.26, 0.17, 0.14, 'rgba(236,244,255,0.98)', 'rgba(176,196,228,0.45)');
+    // Overhead studio zenith band (catches horizontal rings & platform bezels)
+    softbox(0.50, 0.09, 0.44, 0.08, 'rgba(255,250,238,0.80)', 'rgba(220,226,240,0.30)');
+    // Subtle warm/cool horizon sheen
+    softbox(0.12, 0.50, 0.22, 0.05, 'rgba(232,202,148,0.42)', 'rgba(180,152,104,0.16)');
+    softbox(0.84, 0.50, 0.20, 0.05, 'rgba(196,212,236,0.38)', 'rgba(140,160,192,0.14)');
+  }
+
+  const tex = new V.THREE.CanvasTexture(c);
+  tex.mapping = V.THREE.EquirectangularReflectionMapping;
+  tex.colorSpace = V.THREE.SRGBColorSpace;
+  const pmrem = new V.THREE.PMREMGenerator(G.renderer());
+  if (typeof pmrem.compileEquirectangularShader === 'function') pmrem.compileEquirectangularShader();
+  const rt = pmrem.fromEquirectangular(tex);
+  tex.dispose();
+  pmrem.dispose();
+  return rt;
+}
+
+/**
+ * Releases Editorial PBR GPU resources (PMREM render target, studio lights)
+ * and restores the renderer tone mapping state.
+ */
+function disposeEditorialPbr(G) {
+  const pbr = graph.pbr;
+  if (!pbr) return;
+  const scene = G && G.scene ? G.scene() : null;
+  if (scene) {
+    if (scene.environment === (pbr.envRT && pbr.envRT.texture)) scene.environment = null;
+    if (pbr.lights) scene.remove(pbr.lights);
+  }
+  if (pbr.envRT) pbr.envRT.dispose();
+  try {
+    const renderer = G && G.renderer ? G.renderer() : null;
+    if (renderer && pbr.prevToneMapping !== undefined) {
+      renderer.toneMapping = pbr.prevToneMapping;
+      renderer.toneMappingExposure = pbr.prevExposure;
+    }
+  } catch (e) { /* renderer unavailable */ }
+  graph.pbr = null;
+}
+
+/**
+ * Activates, updates, or tears down the Editorial PBR studio lighting and
+ * procedural environment map according to the active palette and theme.
+ */
+function syncEditorialPbr(G, V) {
+  if (!G || !V || !V.THREE) return;
+  const P = paletteScene();
+  if (!P.editorial) {
+    disposeEditorialPbr(G);
+    return;
+  }
+  const isLight = !!P.clair;
+  const scene = G.scene();
+  if (graph.pbr && graph.pbr.isLight === isLight) {
+    if (graph.pbr.envRT) scene.environment = graph.pbr.envRT.texture;
+    return;
+  }
+  const prevToneMapping = graph.pbr ? graph.pbr.prevToneMapping : undefined;
+  const prevExposure = graph.pbr ? graph.pbr.prevExposure : undefined;
+  disposeEditorialPbr(G);
+
+  const renderer = G.renderer();
+  const savedTone = prevToneMapping !== undefined ? prevToneMapping : renderer.toneMapping;
+  const savedExp = prevExposure !== undefined ? prevExposure : renderer.toneMappingExposure;
+  if (V.THREE.ACESFilmicToneMapping !== undefined) {
+    renderer.toneMapping = V.THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = isLight ? 1.02 : 1.08;
+  }
+
+  const envRT = buildEditorialEnvMap(G, V, isLight);
+  scene.environment = envRT.texture;
+
+  const lights = new V.THREE.Group();
+  lights.name = 'editorial-pbr-lights';
+  const warmKey = new V.THREE.DirectionalLight(0xfff1d6, isLight ? 2.1 : 2.8);
+  warmKey.position.set(180, 260, 220);
+  const coolRim = new V.THREE.DirectionalLight(0xd8e6ff, isLight ? 1.4 : 1.9);
+  coolRim.position.set(-220, 150, -180);
+  const hemi = new V.THREE.HemisphereLight(
+    isLight ? 0xfbf8f0 : 0xdfe6f5,
+    isLight ? 0x8f887c : 0x26221b,
+    isLight ? 0.9 : 0.65,
+  );
+  lights.add(warmKey, coolRim, hemi);
+  scene.add(lights);
+
+  graph.pbr = { isLight, envRT, lights, prevToneMapping: savedTone, prevExposure: savedExp };
+}
+
+/** Metallic gold PBR material for Editorial human nodes and rings. */
+function editorialGoldMat(V, opts = {}) {
+  const cfg = editorialMetalConfig();
+  const base = new V.THREE.Color(opts.color !== undefined ? opts.color : cfg.goldColor);
+  const emissive = base.clone().multiplyScalar(cfg.light ? 0.14 : 0.18);
+  return new V.THREE.MeshStandardMaterial({
+    color: base,
+    metalness: 0.92,
+    roughness: cfg.goldRoughness,
+    envMapIntensity: cfg.envIntensity,
+    emissive,
+    emissiveIntensity: 1,
+    transparent: true,
+    ...opts,
+  });
+}
+
+/** Brushed silver/platinum PBR material for Editorial rims, armatures, and orbital rings. */
+function editorialSilverMat(V, opts = {}) {
+  const cfg = editorialMetalConfig();
+  const base = new V.THREE.Color(opts.color !== undefined ? opts.color : cfg.silverColor);
+  const emissive = base.clone().multiplyScalar(cfg.light ? 0.12 : 0.16);
+  return new V.THREE.MeshStandardMaterial({
+    color: base,
+    metalness: 0.88,
+    roughness: cfg.silverRoughness,
+    envMapIntensity: cfg.envIntensity,
+    emissive,
+    emissiveIntensity: 1,
+    transparent: true,
+    ...opts,
+  });
+}
+
 // -- the scene background -------------------------------------------
 //
 // No more flat #050a0f: the ink (or pearl) of the theme and its aurora, painted into a
@@ -454,8 +686,22 @@ const HOLO = {
   // cyan gradient.
   humain(n, r) {
     const V = graph.V;
+    const P = paletteScene();
     const Hc = colorsHuman(n);
     const grp = new V.THREE.Group();
+    if (P.editorial) {
+      const closedGuest = !!(n.invite && !openGuest(n));
+      const sph = new V.THREE.Mesh(graph.geo.sphMetal, editorialGoldMat(V, { opacity: closedGuest ? 0.45 : 1, depthWrite: true }));
+      const ring = new V.THREE.Mesh(graph.geo.ringMetal, editorialGoldMat(V, { opacity: closedGuest ? 0.35 : 0.96, depthWrite: true }));
+      ring.rotation.x = Math.PI / 2.6;
+      const halo = new V.THREE.Mesh(graph.geo.sph, mat(V, { color: Hc.de, opacity: 0.05, depthWrite: false }));
+      const meridian = new V.THREE.Mesh(graph.geo.meridianMetal, editorialGoldMat(V, { opacity: closedGuest ? 0.25 : 0.85, depthWrite: true }));
+      meridian.rotation.set(Math.PI / 5, Math.PI / 3, 0);
+      meridian.raycast = () => {};
+      sph.scale.setScalar(r); ring.scale.setScalar(r); halo.scale.setScalar(r * HALO_K);
+      grp.add(halo, sph, ring, meridian);
+      return { grp, sph, ring, halo, pbr: true, extras: [{ obj: meridian, k: 1 }] };
+    }
     const sph = new V.THREE.Mesh(graph.geo.wsph, mat(V, { color: Hc.maille, wireframe: true }));
     const ring = new V.THREE.Mesh(gradientRing(V, Hc), mat(V, {
       color: '#ffffff', vertexColors: true, opacity: 0.95, side: V.THREE.DoubleSide }));
@@ -558,11 +804,17 @@ const PLAIN = {
     G.scene().fog = null;
     return { bloom: null, decor: [] };
   },
-  // the account arc spins while the session works; nothing else moves
+  // the account arc spins while the session works; in Editorial, metallic human
+  // rings drift slowly so specular highlights shimmer across the gold.
   anime(v, type, t, dt) {
-    if (type !== 'agent') return;
-    const ring = v.extras && v.extras[1] && v.extras[1].obj;
-    if (ring && v.travaille && !v.dim) ring.material.rotation -= dt * 0.0035;
+    if (type === 'agent') {
+      const ring = v.extras && v.extras[1] && v.extras[1].obj;
+      if (ring && v.travaille && !v.dim) ring.material.rotation -= dt * 0.0035;
+    } else if (type === 'humain' && v.pbr && !v.dim) {
+      v.ring.rotation.z += dt * 0.00035;
+      const meridian = v.extras && v.extras[0] && v.extras[0].obj;
+      if (meridian && meridian.isMesh) meridian.rotation.y -= dt * 0.00025;
+    }
   },
   agent(n, r, col) {
     const V = graph.V;
@@ -606,10 +858,22 @@ const PLAIN = {
     const gleam = sprite(gleamTexture(), col);
     gleam.material.blending = mix(V);
     // the unit of the active 3D style (split G, leaves I, cage J)
+    const P = paletteScene();
     const unit = makeUnite(V.THREE, G5.rayonColonne, col, { fut: textureFut(), lueur: gleamTexture(),
-      fente: stripTexture('fente', 64, 4, drawHaloSlot), couronne: icon('couronne', drawCrown) }, paletteScene().additif);
+      fente: stripTexture('fente', 64, 4, drawHaloSlot), couronne: icon('couronne', drawCrown) }, P.additif);
+    // In Editorial, add brushed silver structural collar and capital rings to the column
+    // while keeping the shaft and head vivid in the repository color.
+    let colArmature = null;
+    if (P.editorial) {
+      const colBase = new V.THREE.Mesh(graph.geo.colCollar, editorialSilverMat(V, { opacity: 0.86, depthWrite: true }));
+      const colCap = new V.THREE.Mesh(graph.geo.colCap, editorialSilverMat(V, { opacity: 0.86, depthWrite: true }));
+      colBase.raycast = () => {};
+      colCap.raycast = () => {};
+      colArmature = { base: colBase, cap: colCap };
+      grp.add(colBase, colCap);
+    }
     grp.add(base, column, edges, ...(unit ? unit.objets : []), halo, sph, gleam, ring, icosa, burst, machineName);
-    return { grp, sph, halo, colonne: column, aretes: edges, socle: base, unite: unit, extras: [{ obj: icosa, k: 2.5 }, { obj: ring, k: 3.2 },
+    return { grp, sph, halo, colonne: column, aretes: edges, socle: base, unite: unit, colArmature, extras: [{ obj: icosa, k: 2.5 }, { obj: ring, k: 3.2 },
       { obj: machineName, k: 1.05 }, { obj: gleam, k: 6.5 }, { obj: burst, k: 2.5 }] };
   },
   peindreSession(v, state) {
@@ -618,33 +882,57 @@ const PLAIN = {
     // the sparkle (sign and reflections) follows the head state
     const burst = v.extras && v.extras[4] && v.extras[4].obj;
     if (burst) burst.material.opacity = v.dim ? 0.08 : state === 'injoignable' ? 0.3 : state === 'pause' ? 0.5 : 0.95;
+    if (v.colArmature) {
+      const off = state === 'injoignable';
+      const op = v.dim ? 0.08 : off ? 0.32 : v.travaille ? 0.96 : 0.78;
+      v.colArmature.base.material.opacity = op;
+      v.colArmature.cap.material.opacity = op;
+    }
   },
   humain(n, r) {
     const V = graph.V;
+    const P = paletteScene();
     const Hc = colorsHuman(n);
     const grp = new V.THREE.Group();
-    const sph = new V.THREE.Mesh(graph.geo.sph, mat(V, { color: Hc.coeur, opacity: 0, depthWrite: false }));
-    const halo = new V.THREE.Mesh(graph.geo.sph, mat(V, { color: Hc.de, opacity: 0, depthWrite: false }));
-    halo.visible = false;
     const sprite = (tex, color) => {
       const o = new V.THREE.Sprite(new V.THREE.SpriteMaterial({ map: tex, color: color, transparent: true,
         depthWrite: false }));
       o.raycast = () => {};
       return o;
     };
-    // the gateway guest, all amber (disc, glow, ring); in Editorial, all humans
-    // (owner and guest) share the dedicated gold/bronze core and ring; other
-    // palettes keep their light disc and white ring.
-    const P = paletteScene();
-    const disk = sprite(diskTexture(), P.editorial ? Hc.coeur : n.invite ? Hc.de : P.electron.tete);
+    if (P.editorial) {
+      // Editorial PBR: sculptural metallic gold sphere, halo torus, and meridian trim ring.
+      const closedGuest = !!(n.invite && !openGuest(n));
+      const sph = new V.THREE.Mesh(graph.geo.sphMetal, editorialGoldMat(V, { opacity: closedGuest ? 0.45 : 1, depthWrite: true }));
+      const halo = new V.THREE.Mesh(graph.geo.sph, mat(V, { color: Hc.de, opacity: 0, depthWrite: false }));
+      halo.visible = false;
+      const ring = new V.THREE.Mesh(graph.geo.ringMetal, editorialGoldMat(V, { opacity: closedGuest ? 0.35 : 0.96, depthWrite: true }));
+      ring.rotation.x = Math.PI / 2.6;
+      ring.raycast = () => {};
+      const meridian = new V.THREE.Mesh(graph.geo.meridianMetal, editorialGoldMat(V, { opacity: closedGuest ? 0.25 : 0.85, depthWrite: true }));
+      meridian.rotation.set(Math.PI / 5, Math.PI / 3, 0);
+      meridian.raycast = () => {};
+      const gleam = sprite(gleamTexture(), Hc.de);
+      gleam.material.blending = mix(V);
+      sph.scale.setScalar(r); ring.scale.setScalar(r); halo.scale.setScalar(r * HALO_K);
+      grp.add(halo, gleam, sph, ring, meridian);
+      return { grp, sph, ring, halo, pbr: true, extras: [{ obj: meridian, k: 1 }, { obj: gleam, k: 3.4 }] };
+    }
+    const sph = new V.THREE.Mesh(graph.geo.sph, mat(V, { color: Hc.coeur, opacity: 0, depthWrite: false }));
+    const halo = new V.THREE.Mesh(graph.geo.sph, mat(V, { color: Hc.de, opacity: 0, depthWrite: false }));
+    halo.visible = false;
+    // the gateway guest, all amber (disc, glow, ring); other palettes keep their light disc
+    // and white ring.
+    const disk = sprite(diskTexture(), n.invite ? Hc.de : P.electron.tete);
     const gleam = sprite(gleamTexture(), Hc.de);
-    const ring = sprite(humanRingTexture(), P.editorial ? Hc.a : n.invite ? Hc.a : P.vif);
+    const ring = sprite(humanRingTexture(), n.invite ? Hc.a : P.vif);
     sph.scale.setScalar(r); ring.scale.setScalar(r); halo.scale.setScalar(r * HALO_K);
     grp.add(halo, gleam, sph, ring, disk);
     return { grp, sph, ring, halo, extras: [{ obj: disk, k: 1.5 }, { obj: gleam, k: 4.2 }] };
   },
   fil() {
     const V = graph.V;
+    const P = paletteScene();
     const grp = new V.THREE.Group();
     const faces = new V.THREE.Mesh(graph.geo.octa, mat(V, { depthWrite: false }));
     faces.visible = false;
@@ -652,12 +940,14 @@ const PLAIN = {
     const edges = new V.THREE.Sprite(new V.THREE.SpriteMaterial({ map: crystalTexture(), transparent: true,
       depthWrite: false }));
     // a light flat ring around a thread the human writes in (`dressThread` shows or hides
-    // it).
-    const ringH = new V.THREE.Mesh(graph.geo.anneauFil, mat(V, {
-      color: paletteScene().editorial ? colorsHuman().de : colorsHuman().coeur,
-      opacity: 0.85,
-      depthWrite: false,
-    }));
+    // it). In Editorial, rendered in metallic gold.
+    const ringH = new V.THREE.Mesh(graph.geo.anneauFil, P.editorial
+      ? editorialGoldMat(V, { opacity: 0.92, depthWrite: true })
+      : mat(V, {
+        color: colorsHuman().coeur,
+        opacity: 0.85,
+        depthWrite: false,
+      }));
     ringH.rotation.x = -Math.PI / 2;
     ringH.raycast = () => {};
     ringH.visible = false;
@@ -665,6 +955,16 @@ const PLAIN = {
     return { grp, faces, edges, anneauH: ringH, extras: [{ obj: ringH, k: 0.8 }] };
   },
   peindreHumain(v) {
+    if (v.pbr) {
+      const closedGuest = !!(v.n.invite && !openGuest(v.n));
+      v.sph.material.opacity = v.dim ? 0.14 : closedGuest ? 0.45 : 1;
+      v.halo.visible = false;
+      v.ring.material.opacity = v.dim ? 0.1 : closedGuest ? 0.35 : 0.96;
+      const [meridian, gleam] = (v.extras || []).map((e) => e.obj);
+      if (meridian) meridian.material.opacity = v.dim ? 0.08 : closedGuest ? 0.25 : 0.85;
+      if (gleam) gleam.material.opacity = v.dim ? 0.04 : v.n.invite ? (openGuest(v.n) ? 0.35 : 0.08) : 0.22;
+      return;
+    }
     v.sph.material.opacity = 0;
     v.halo.visible = false;
     // disc, ring and glow of humans and guests lowered a notch: their dots remained the
@@ -883,6 +1183,7 @@ function setScene(G, V) {
   if (panel) panel.classList.toggle('rendered-plain', !!rendered().epure);   // the mockup pills
   for (const o of graph.decor || []) { G.scene().remove(o); }
   const conf = rendered().scene(G, V) || {};
+  syncEditorialPbr(G, V);
   graph.decor = conf.decor || [];
   for (const o of graph.decor) G.scene().add(o);
   return conf;
@@ -942,7 +1243,8 @@ function agentViz(n) {
   const r = nodeRadius(n);
   const o = rendered().agent(n, r, agentColor(n.sess));
   graph.aviz.set(n.id, born({ n, sph: o.sph, halo: o.halo, extras: o.extras, base: r, dim: false,
-    colonne: o.colonne || null, aretes: o.aretes || null, socle: o.socle || null, unite: o.unite || null, apparence: agentLook(n) }, o.grp));
+    colonne: o.colonne || null, aretes: o.aretes || null, socle: o.socle || null, unite: o.unite || null,
+    colArmature: o.colArmature || null, apparence: agentLook(n) }, o.grp));
   return o.grp;
 }
 
@@ -1032,7 +1334,7 @@ function vizHuman(n) {
   const r = radiusHuman(n);
   const o = rendered().humain(n, r);
   graph.hviz.set(n.id, born({ n, sph: o.sph, ring: o.ring, halo: o.halo, extras: o.extras,
-    base: r, dim: false }, o.grp));
+    pbr: !!o.pbr, base: r, dim: false }, o.grp));
   return o.grp;
 }
 
@@ -1091,7 +1393,7 @@ function dressThread(v) {
   // the ring of threads the human writes in; the label takes the tier.
   if (v.anneauH) {
     v.anneauH.visible = !!v.n.__humainEcrit;
-    v.anneauH.material.color.set(paletteScene().editorial ? colorsHuman().de : colorsHuman().coeur);
+    v.anneauH.material.color.set(paletteScene().editorial ? editorialMetalConfig().goldColor : colorsHuman().coeur);
     v.anneauH.material.opacity = v.dim ? 0.1 : state === 'eteint' ? 0.35 : 0.85;
   }
   const el = graph.labels && graph.labels.get(v.n.id);
@@ -1604,6 +1906,19 @@ function updateEnvelopes(cam, camDir, hPx, wL) {
       strip.raycast = () => {}; strip.renderOrder = -2;
       grp.add(strip);
       rings.push(strip);
+      // In Editorial, add a brushed silver metallic orbital ring to organization and team envelopes.
+      if (paletteScene().editorial && (x.organisation || x.equipe)) {
+        const metalRing = new V.THREE.Mesh(
+          new V.THREE.TorusGeometry(1, x.organisation ? 0.008 : 0.006, 10, 128),
+          editorialSilverMat(V, { opacity: x.organisation ? 0.58 : 0.68, depthWrite: false }),
+        );
+        metalRing.userData.pbrMetal = true;
+        metalRing.material.userData.op0 = metalRing.material.opacity;
+        metalRing.raycast = () => {};
+        metalRing.renderOrder = x.organisation ? -2 : -1;
+        grp.add(metalRing);
+        rings.push(metalRing);
+      }
       scene.add(grp);
       const cls = x.organisation ? 'glabel depot organisation' : x.equipe ? 'glabel depot equipe' : 'glabel depot';
       const el = h('span', { class: cls });
@@ -1622,13 +1937,18 @@ function updateEnvelopes(cam, camDir, hPx, wL) {
     for (const c of ['cx', 'cy', 'cz', 'r']) e[c] += (x.e[c] - e[c]) * trackingK;
     const fade = Math.min(1, (tNow - v.ne) / ENVELOPE.fondu);
     if (v.fondu !== fade) { v.fondu = fade; v.rings.forEach((r) => { r.material.opacity = r.material.userData.op0 * fade; }); v.el.style.opacity = fade < 1 ? String(fade * 0.85) : ''; }
-    if (v.col !== x.col) { v.col = x.col; v.rings.forEach(r => r.material.color.set(x.col)); v.el.style.color = x.col; v.el.style.setProperty('--teinte', x.col); }
+    if (v.col !== x.col) {
+      v.col = x.col;
+      v.rings.forEach((r) => { if (!r.userData.pbrMetal) r.material.color.set(x.col); });
+      v.el.style.color = x.col;
+      v.el.style.setProperty('--teinte', x.col);
+    }
     if (v.nom !== x.nom || v.sub !== (x.sub || null)) {
       v.nom = x.nom; v.sub = x.sub || null;
       if (v.sub) appendAll(clear(v.el), [h('span', { class: 'gl-org-title', text: x.nom }), h('span', { class: 'gl-org-sub', text: v.sub })]);
       else v.el.textContent = x.nom;
     }
-    v.rings.forEach((r) => { if (r.isMesh) r.visible = !rendered().epure; });   // the dashes alone
+    v.rings.forEach((r) => { if (r.isMesh && !r.userData.pbrMetal) r.visible = !rendered().epure; });   // the dashes alone
     v.grp.position.set(e.cx, e.cy, e.cz);
     v.grp.scale.setScalar(e.r);
     v.grp.quaternion.copy(cam.quaternion);
@@ -1822,6 +2142,7 @@ function setColumn(v) {
   const on = !!rendered().g5;
   v.colonne.visible = on; v.aretes.visible = on && (!v.unite || !!DA.gardeFut);
   if (v.socle) v.socle.visible = on;
+  if (v.colArmature) { v.colArmature.base.visible = on; v.colArmature.cap.visible = on; }
   if (v.unite) for (const o of v.unite.objets) if (!on) o.visible = false;
   if (!on) return;
   const head = columnHead(0).ts * 0.42;
@@ -1829,6 +2150,10 @@ function setColumn(v) {
   v.colonne.position.y = -head; v.colonne.scale.set(1, hc, 1);
   v.aretes.position.y = -head; v.aretes.scale.set(1, hc, 1);
   if (v.socle) { v.socle.visible = on; v.socle.position.y = 0.3 - (Number.isFinite(v.n.y) ? v.n.y : 0); }
+  if (v.colArmature) {
+    v.colArmature.base.position.y = 0.55 - (Number.isFinite(v.n.y) ? v.n.y : 0);
+    v.colArmature.cap.position.y = -head;
+  }
   if (v.unite) {
     const R = graph.g5 && graph.g5.regle;
     v.unite.poser(Number.isFinite(v.n.y) ? v.n.y : 0, head, R ? R.socle + R.hmax : hc, performance.now(), !!v.travaille && !REDUCED);
@@ -1990,6 +2315,17 @@ function updateIslands() {
     const edge = shapes ? null : neutral(new V.THREE.Mesh(new V.THREE.RingGeometry(island.R - DA.bordIle[ti], island.R, 160),
       basic({ color: col, opacity: island.travail ? 0.95 : 0.5, side: V.THREE.DoubleSide })));
     if (edge) { edge.rotation.x = -Math.PI / 2; edge.position.set(island.x, 0.4, island.z); edge.renderOrder = -1; }
+    // In Editorial, crown every repository platform with a brushed silver 3D metallic outer rim
+    // while preserving the vivid tinted translucent disc and inner color edge.
+    let metalRim = null;
+    if (P.editorial) {
+      metalRim = neutral(new V.THREE.Mesh(
+        new V.THREE.TorusGeometry(island.R, island.travail ? 0.92 : 0.62, 14, 128),
+        editorialSilverMat(V, { opacity: island.travail ? 0.96 : 0.72, depthWrite: true }),
+      ));
+      metalRim.rotation.x = -Math.PI / 2;
+      metalRim.position.set(island.x, 0.55, island.z);
+    }
     const pts = [];
     for (let i = 0; i < 96; i++) {
       const a = i / 96 * Math.PI * 2;
@@ -2008,6 +2344,7 @@ function updateIslands() {
     plate.renderOrder = 10;
     const ground = new V.THREE.Group();
     if (shapes) for (const o of shapes) ground.add(neutral(o)); else ground.add(disk, engraving, edge);
+    if (metalRim) ground.add(metalRim);
     ground.add(reflection);
     grp.add(ground, plate);
     const opacities = [];
@@ -2278,6 +2615,12 @@ function initGraph() {
     // Hologram rendering: structure of a session, mesh of a human.
     ico: new V.THREE.IcosahedronGeometry(1, 1),
     wsph: new V.THREE.SphereGeometry(1, 14, 10),
+    // Editorial PBR metallic geometries (smooth spheres, beveled rings, column armatures).
+    sphMetal: new V.THREE.SphereGeometry(0.85, 32, 24),
+    ringMetal: new V.THREE.TorusGeometry(1.48, 0.088, 16, 72),
+    meridianMetal: new V.THREE.TorusGeometry(1.2, 0.04, 12, 64),
+    colCollar: new V.THREE.TorusGeometry(G5.rayonColonne * 1.28, 0.24, 10, 32).rotateX(-Math.PI / 2),
+    colCap: new V.THREE.TorusGeometry(G5.rayonColonne * 1.08, 0.2, 10, 32).rotateX(-Math.PI / 2),
   };
   graph.octaEdges = new V.THREE.EdgesGeometry(graph.geo.octa);
   graph.geo.colonneAretes = new V.THREE.EdgesGeometry(graph.geo.colonne);
@@ -2677,6 +3020,7 @@ function initGraph() {
   // background, glow, objects, islands and lines.
   addEventListener('agora:theme', () => {
     forgetPalette();
+    cachedMetalCfg = null;
     graph.legendDepotsSig = null;
     if (graph.icones) { for (const t of graph.icones.values()) t.dispose(); graph.icones.clear(); }
     if (graph.anneauH) { for (const g of graph.anneauH.values()) g.dispose(); graph.anneauH.clear(); }
@@ -2687,6 +3031,15 @@ function initGraph() {
     }
     if (graph.auras) { for (const o of graph.auras.values()) discardGlow(o); graph.auras.clear(); }
     if (graph.linkMats) { for (const m of graph.linkMats.values()) m.dispose(); graph.linkMats.clear(); }
+    if (graph.depots && graph.G) {
+      const sc = graph.G.scene();
+      for (const v of graph.depots.values()) {
+        sc.remove(v.grp);
+        v.rings.forEach((r) => { if (r.geometry) r.geometry.dispose(); if (r.material) r.material.dispose(); });
+        if (v.el) v.el.remove();
+      }
+      graph.depots.clear();
+    }
     graph.ilesSig = null;
     if (graph.G) {
       graph.G.backgroundColor(paletteScene().fond)
@@ -2696,6 +3049,7 @@ function initGraph() {
     applyRendered(nameRendered);
     updateCaption(graph.dernieresSessions || []);
   });
+  window.addEventListener('beforeunload', () => disposeEditorialPbr(graph.G));
 
   // Size follows the ZONE, not the window. `window.resize` says nothing when the zone
   // changes alone: view hidden (display:none, size 0, measure skipped) then redisplayed

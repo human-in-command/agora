@@ -375,6 +375,10 @@
   --or-4: #5a4216;
   --or-eclat: rgba(255,250,232,.6);
   --or-voile: rgba(220,188,122,.05);
+  --or-metal: linear-gradient(135deg, #7d6230 0%, #dcc590 22%, #a5854a 44%, #ead9ad 56%, #9a7b40 74%, #7d6230 100%);
+  --or-texte: linear-gradient(180deg, #f7ecd2 0%, #e3cc98 55%, #c9ab6a 100%);
+  --or-jonc: linear-gradient(180deg, #f1e3bd 0%, #d6bb7e 50%, #b3924f 100%);
+  --metal-filet: linear-gradient(90deg, transparent 0%, #7d6230 14%, #dcc590 40%, #ead9ad 50%, #dcc590 60%, #7d6230 86%, transparent 100%);
   --or-jewel-1: #f6ead0;
   --or-jewel-2: #d8b672;
   --or-jewel-3: #9a7636;
@@ -386,23 +390,23 @@
   --muted: #c2bfb8;
   --faint: #aeaba5;
   --tool: #b9b6ff;
-  --accent: #dcbc7a;
+  --accent: #e6e3dc;
   --live: #a5a1ff;
-  --warn: #d8b672;
+  --warn: #cfccc5;
   --warn-strong: #eb8b55;
   --bad: #f48675;
-  --heat-0: #d8b672;
+  --heat-0: #cfccc5;
   --heat-3: #a5a1ff;
-  --accent-rgb: 220,188,122;
+  --accent-rgb: 230,227,220;
   --bad-rgb: 244,134,117;
-  --warn-rgb: 216,182,114;
+  --warn-rgb: 207,204,197;
   --warn-strong-rgb: 235,139,85;
   --live-rgb: 165,161,255;
   --bg-rgb: 13,14,16;
   --panel-rgb: 21,23,27;
   --panel-2-rgb: 32,36,42;
   --shadow-rgb: 0,0,0;
-  --on-accent: #17130a;
+  --on-accent: #101113;
   --text-strong: #fbf9f4;
   --text-vivid: #f7f4ee;
   --barre: #34373c;
@@ -412,21 +416,21 @@
   --human-light: #f2e2bc;
   --secret: #f29e8e;
   --neighbor-rgb: 220,188,122;
-  --accent-fond: #3a2f17;
+  --accent-fond: #26282d;
   --ligne-forte: #3c3e42;
   --bad-fond: #44221d;
   --accent-2: #a5a1ff;
   --accent-2-rgb: 165,161,255;
-  --grad-1: #f0deb4;
-  --grad-2: #d8b672;
-  --grad-3: #a37d3a;
-  --title-2: #f2e2bc;
-  --title-3: #dcbc7a;
-  --btn-gold-start: #f0deb4;
-  --btn-gold-end: #d9ae55;
-  --gauge-fill: #d8b672;
+  --grad-1: #fbf9f4;
+  --grad-2: #e6e3dc;
+  --grad-3: #bdbab3;
+  --title-2: #fbf9f4;
+  --title-3: #e6e3dc;
+  --btn-gold-start: #fbf9f4;
+  --btn-gold-end: #d9d6cf;
+  --gauge-fill: #f4f1ea;
   --gauge-track: #32353a;
-  --aurore-1: rgba(220,188,122,.11);
+  --aurore-1: rgba(220,188,122,.05);
   --aurore-2: rgba(165,161,255,.08);
   --aurore-3: rgba(244,241,234,.02);
   --bubble-1: rgba(233,196,111,.16);
@@ -438,6 +442,7 @@
   --da-radius: 4px;
   --da-filet: 1px;
   --da-halo: 0;
+  --or-rgb: 220,188,122;
 }
 
 /* Editorial ("Human in Command") palette — light alabaster & paper surfaces,
@@ -450,6 +455,10 @@
   --or-4: #c9ad78;
   --or-eclat: rgba(255,250,232,.6);
   --or-voile: rgba(143,111,51,.045);
+  --or-metal: linear-gradient(135deg, #a98646 0%, #d9bd7c 28%, #8f6f33 52%, #caa85e 78%, #a98646 100%);
+  --or-texte: linear-gradient(180deg, #8a6a2c 0%, #6a4f1d 45%, #4a360f 55%, #7a5a22 100%);
+  --or-jonc: linear-gradient(180deg, #d9bd7c 0%, #a98646 40%, #755822 64%, #94733a 100%);
+  --metal-filet: linear-gradient(90deg, transparent 0%, #b8944a 14%, #8f6f33 50%, #b8944a 86%, transparent 100%);
   --or-jewel-1: #a98646;
   --or-jewel-2: #8f6f33;
   --or-jewel-3: #755822;
@@ -462,16 +471,16 @@
   --muted: #484947;
   --faint: #5c5d5a;
   --tool: #4a45c4;
-  --accent: #755822;
+  --accent: #141618;
   --live: #4a45c4;
-  --warn: #7c5308;
+  --warn: #484947;
   --warn-strong: #9c3e12;
   --bad: #a83a25;
-  --heat-0: #8f6f33;
+  --heat-0: #484947;
   --heat-3: #4a45c4;
-  --accent-rgb: 117,88,34;
+  --accent-rgb: 20,22,24;
   --bad-rgb: 168,58,37;
-  --warn-rgb: 124,83,8;
+  --warn-rgb: 72,73,71;
   --warn-strong-rgb: 156,62,18;
   --live-rgb: 74,69,196;
   --bg-rgb: 244,241,234;
@@ -488,7 +497,7 @@
   --alert-rgb: 168,58,37;
   --secret: #9e351e;
   --secret-rgb: 181,68,46;
-  --accent-fond: #ebe2cf;
+  --accent-fond: #e6e1d6;
   --ligne-forte: #b8b2a6;
   --bad-fond: #f4dbd5;
   --accent-2: #4a45c4;
@@ -500,8 +509,8 @@
   --btn-gold-end: #292c30;
   --gauge-fill: #141618;
   --gauge-track: #d5d0c6;
-  --title-2: #755822;
-  --title-3: #4a45c4;
+  --title-2: #141618;
+  --title-3: #141618;
   --aurore-1: rgba(143,111,51,.04);
   --aurore-2: rgba(74,69,196,.03);
   --aurore-3: rgba(20,22,24,.02);
@@ -513,6 +522,7 @@
   --da-radius: 4px;
   --da-filet: 1px;
   --da-halo: 0;
+  --or-rgb: 143,111,51;
 }
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -8384,14 +8394,9 @@ a.docs-g-t:hover { color: var(--accent-2); }
 :root[data-theme="clair"][data-palette="editorial"] .gstyle-pop {
   box-shadow: 0 14px 36px -24px rgba(var(--shadow-rgb),.18);
 }
-:root[data-palette="editorial"] .pt-card,
-:root[data-palette="editorial"] .pt-pinv-card {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent), 0 24px 56px -28px rgba(var(--shadow-rgb),.5);
-}
 :root[data-theme="clair"][data-palette="editorial"] .pt-card,
 :root[data-theme="clair"][data-palette="editorial"] .pt-pinv-card {
-  box-shadow: 0 0 0 1px var(--accent), 0 20px 48px -28px rgba(var(--shadow-rgb),.22);
+  box-shadow: 0 20px 48px -28px rgba(var(--shadow-rgb),.22);
 }
 /* 4px editorial corners across controls, pills, badges, and filter bars. */
 :root[data-palette="editorial"] .top .nav,
@@ -8848,10 +8853,11 @@ a.docs-g-t:hover { color: var(--accent-2); }
   font-size: 10px; color: var(--muted); font-weight: 400;
 }
 
-/* Gilded Editorial theme, dark and light. Gold is a trim, never a slab: hairlines, a pale
-   champagne wash and a soft sheen on what the human decides; small jewels (keys, counters)
-   are the only solid metal. Dark uses champagne on obsidian, light uses bronze on paper.
-   Agents and live activity keep their periwinkle. */
+/* Gold in the Editorial theme. The interface is black (or paper) with quiet neutral hairlines;
+   interactive states are alabaster (or ink). Gold is rare and always drawn as metal, in four
+   places only: the brand and page titles, one hairline around the decision waiting for the
+   human, a thin line under what is selected or primary, and small points (status dots,
+   counters, the key of the recommended option, the human tag). */
 :root[data-palette="editorial"] .top .wordmark .mot,
 :root[data-palette="editorial"] .pt-h1,
 :root[data-palette="editorial"] #view-sessions .ss-title h1,
@@ -8859,79 +8865,58 @@ a.docs-g-t:hover { color: var(--accent-2); }
 :root[data-palette="editorial"] :is(#view-postes, #view-abonnements, #view-jeton) .machines-title h1,
 :root[data-palette="editorial"] .rp-title,
 :root[data-palette="editorial"] .mo-head h1 {
-  background: linear-gradient(180deg, var(--or-1) 22%, var(--or-2) 92%);
-  -webkit-background-clip: text; background-clip: text;
+  background: var(--or-texte); -webkit-background-clip: text; background-clip: text;
   color: transparent; -webkit-text-fill-color: transparent;
 }
-:root[data-palette="editorial"] .top {
-  border-bottom-color: transparent;
-  box-shadow: inset 0 -1px 0 rgba(var(--accent-rgb),.38), 0 18px 48px -30px rgba(var(--accent-rgb),.4);
+/* Thread titles are working text: plain, sans-serif, always readable. */
+:root[data-palette="editorial"] .thread-title {
+  font-family: var(--sans); font-variation-settings: normal; font-weight: 600; letter-spacing: -.01em;
+  background: none; color: var(--text-strong); -webkit-text-fill-color: currentColor;
 }
-:root[data-theme="sombre"][data-palette="editorial"] .top { background: linear-gradient(180deg, rgba(var(--panel-rgb),.96), rgba(var(--bg-rgb),.96)); }
-:root[data-palette="editorial"] .tab.on {
-  color: var(--or-1);
-  box-shadow: inset 0 -2px 0 var(--or-2), 0 10px 18px -12px rgba(var(--accent-rgb),.6);
-}
-/* Primary actions: a quiet surface with a gold hairline and gold lettering. */
-:root[data-palette="editorial"] .btn.primary:not(.nf-button),
-:root[data-palette="editorial"] .trv-review-send {
-  background: linear-gradient(180deg, rgba(var(--accent-rgb),.17), rgba(var(--accent-rgb),.05)), var(--panel);
-  border: 1px solid rgba(var(--accent-rgb),.8); color: var(--or-1);
-  box-shadow: inset 0 1px 0 rgba(var(--accent-rgb),.38), 0 10px 26px -16px rgba(var(--accent-rgb),.55);
-}
-:root[data-palette="editorial"] .btn.primary:not(.nf-button):hover,
-:root[data-palette="editorial"] .trv-review-send:hover {
-  background: linear-gradient(180deg, rgba(var(--accent-rgb),.26), rgba(var(--accent-rgb),.09)), var(--panel);
-  box-shadow: inset 0 1px 0 rgba(var(--accent-rgb),.5), 0 14px 32px -16px rgba(var(--accent-rgb),.75);
-}
-/* Jewels: the only solid metal. */
-:root[data-palette="editorial"] .pt-copt.reco .pt-k,
-:root[data-palette="editorial"] .tag.humain,
-:root[data-palette="editorial"] .top .nav .tab .badge:not(.plus-badge) {
-  background: linear-gradient(180deg, var(--or-jewel-1), var(--or-jewel-2) 55%, var(--or-jewel-3));
-  border-color: transparent; color: var(--on-accent);
-  box-shadow: inset 0 1px 0 var(--or-eclat);
-}
-:root[data-palette="editorial"] .pt-card,
-:root[data-palette="editorial"] .pt-pinv-card {
-  border-color: rgba(var(--accent-rgb),.75);
-  background: linear-gradient(180deg, var(--or-voile), transparent 34%), var(--panel);
-  box-shadow: inset 0 1px 0 rgba(var(--accent-rgb),.45),
-              0 0 0 5px rgba(var(--accent-rgb),.05), 0 34px 90px -40px rgba(var(--accent-rgb),.4);
-}
-:root[data-palette="editorial"] .pt-copt.reco {
-  border-color: rgba(var(--accent-rgb),.75);
-  background: linear-gradient(135deg, rgba(var(--accent-rgb),.14), rgba(var(--accent-rgb),.03));
-  box-shadow: inset 0 1px 0 rgba(var(--accent-rgb),.4), 0 12px 30px -20px rgba(var(--accent-rgb),.5);
-}
-:root[data-palette="editorial"] .card,
-:root[data-palette="editorial"] .pt-thread,
-:root[data-palette="editorial"] #thread-main .cmp-box,
-:root[data-palette="editorial"] .mo-card,
-:root[data-palette="editorial"] .fich-card {
-  background: linear-gradient(180deg, var(--or-voile), transparent 28%), var(--panel);
-  box-shadow: inset 0 1px 0 rgba(var(--accent-rgb),.2), 0 18px 46px -30px rgba(var(--shadow-rgb),.5);
-}
-:root[data-palette="editorial"] .pl-chip { box-shadow: inset 0 1px 0 rgba(var(--accent-rgb),.24); }
-:root[data-palette="editorial"] .pl-gauge-fill.is-open,
-:root[data-palette="editorial"] .pl-gauge-fill.is-warm {
-  background: linear-gradient(90deg, var(--or-3), var(--or-2));
-  opacity: 1; box-shadow: none;
-}
+/* One gold line under the top bar. */
+:root[data-palette="editorial"] .top { border-bottom: 1px solid transparent; border-image: var(--metal-filet) 1; box-shadow: none; }
+/* The line under what is selected or primary. */
+:root[data-palette="editorial"] .tab.on,
 :root[data-palette="editorial"] .chip.on,
 :root[data-palette="editorial"] .docs-chip.on,
-:root[data-palette="editorial"] .pt-pill.on {
-  border-color: rgba(var(--accent-rgb),.7); color: var(--text);
-  background: linear-gradient(180deg, rgba(var(--accent-rgb),.09), transparent);
-  box-shadow: inset 0 1px 0 rgba(var(--accent-rgb),.28);
+:root[data-palette="editorial"] .pt-pill.on,
+:root[data-palette="editorial"] .btn.primary:not(.nf-button),
+:root[data-palette="editorial"] .trv-review-send {
+  border: 1px solid var(--line); color: var(--text-strong); box-shadow: none;
+  background: var(--metal-filet) bottom / 100% 1px no-repeat, var(--panel-2);
 }
+:root[data-palette="editorial"] .tab.on { border-color: transparent; background: var(--metal-filet) bottom / 100% 1px no-repeat; }
+:root[data-palette="editorial"] .btn.primary:not(.nf-button):hover,
+:root[data-palette="editorial"] .trv-review-send:hover {
+  background: var(--metal-filet) bottom / 100% 2px no-repeat, var(--panel-2);
+  border-color: var(--ligne-forte);
+}
+/* The decision waiting for the human: the only gold frame. */
+:root[data-palette="editorial"] .pt-card,
+:root[data-palette="editorial"] .pt-pinv-card {
+  border: 1px solid transparent; outline: 0;
+  background: linear-gradient(180deg, rgba(var(--or-rgb),.045), transparent 34%) padding-box,
+              linear-gradient(var(--panel), var(--panel)) padding-box,
+              var(--or-metal) border-box;
+  box-shadow: 0 30px 80px -46px rgba(var(--or-rgb),.3);
+}
+:root[data-palette="editorial"] .pt-card::before,
+:root[data-palette="editorial"] .pt-pinv-card::before {
+  content: ""; position: absolute; left: 24%; right: 24%; top: -1px; height: 1px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--or-1) 40%, var(--or-eclat) 50%, var(--or-1) 60%, transparent);
+}
+:root[data-palette="editorial"] .pt-copt.reco { border-color: var(--ligne-forte); background: var(--panel-2); box-shadow: none; }
 :root[data-palette="editorial"] .thread-item.on,
-:root[data-palette="editorial"] .thread-item.active {
-  border-color: rgba(var(--accent-rgb),.6);
-  box-shadow: inset 2px 0 0 var(--or-2), inset 0 1px 0 rgba(var(--accent-rgb),.25);
-}
-:root[data-theme="sombre"][data-palette="editorial"] .thread-title {
-  background: linear-gradient(180deg, var(--text) 30%, var(--or-1) 100%);
-  -webkit-background-clip: text; background-clip: text;
-  color: transparent; -webkit-text-fill-color: transparent;
-}
+:root[data-palette="editorial"] .thread-item.active { border-color: var(--ligne-forte); box-shadow: inset 2px 0 0 rgb(var(--or-rgb)); }
+/* Points. */
+:root[data-palette="editorial"] .pt-copt.reco .pt-k,
+:root[data-palette="editorial"] .tag.humain,
+:root[data-palette="editorial"] .top .nav .tab .badge:not(.plus-badge),
+:root[data-palette="editorial"] .pl-dot.is-open,
+:root[data-palette="editorial"] .pl-dot.is-warm { background: var(--or-jonc); border-color: transparent; color: var(--on-accent); box-shadow: none; }
+/* One corner radius everywhere in the Editorial theme; circles and pills keep their shape. */
+:root[data-palette="editorial"] #app :is(.menu-btn, .pt-card, .pt-pinv-card, .pt-k, .pt-text, .pt-close-note, .card, .panel, .rx-add,
+  .msg-menu-b, .msg-av, .pt-opt, .pt-copt, .cmp-box, .cmp-send, .doc-l-r, .doc-l-ic, .doc-footer-btn, .ppl, .gs-more,
+  .goal-edit-btn, .ss-search, .ss-col, .ss-ic, .ss-s, .ss-action-link, .rp-toolbar, .rp-search, .team-agent-row,
+  .cp-logo, .cp-fen, .mc-os, .btn, .chip, .thread-goal, .thread-docs, .thread-people, .thread-tracking, code, select, textarea,
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"])) { border-radius: var(--da-radius); }
