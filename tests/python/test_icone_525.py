@@ -22,10 +22,11 @@ def taille_png(chemin):
     return struct.unpack(">II", d[16:24])
 
 
-def jeton(theme):
+def jeton(theme, prop="panel"):
     css = (STATIC / "agora.css").read_text(encoding="utf-8")
-    bloc = css.split('[data-theme="clair"] {', 1)[1] if theme == "clair" else css.split(":root", 1)[1]
-    return re.search(r"--panel:\s*(#[0-9a-fA-F]{6})", bloc).group(1).lower()
+    sel = f':root[data-theme="{theme}"][data-palette="editorial"]'
+    bloc = css.split(sel, 1)[1]
+    return re.search(rf"--{prop}:\s*(#[0-9a-fA-F]{{6}})", bloc).group(1).lower()
 
 
 class IconeConstellation(unittest.TestCase):
@@ -63,8 +64,8 @@ class IconeConstellation(unittest.TestCase):
 
     def test_manifeste(self):
         m = json.loads((STATIC / "pwa" / "manifest.webmanifest").read_text(encoding="utf-8"))
-        self.assertEqual(m["theme_color"], jeton("sombre"))
-        self.assertEqual(m["background_color"], jeton("sombre"))
+        self.assertEqual(m["theme_color"], jeton("sombre", "panel"))
+        self.assertEqual(m["background_color"], jeton("sombre", "bg"))
         par_but = {(i["sizes"], i["purpose"]): i["src"] for i in m["icons"]}
         self.assertIn(("192x192", "any"), par_but)
         self.assertIn(("512x512", "any"), par_but)
