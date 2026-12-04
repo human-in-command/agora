@@ -527,6 +527,9 @@
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
 html, body { height: 100%; }
+/* The page canvas takes the theme background too: on a phone, the rubber-band scroll and the
+   safe areas around the application would otherwise show another colour. */
+html { background: var(--bg); }
 /* The application fits the window: the header, then the view that takes all
    the rest (the Network view in relative height; the other views scroll
    inside). No pixel height for these areas. */
@@ -2346,9 +2349,9 @@ button.link {
 :root[data-theme="sombre"][data-palette="editorial"] {
   --scene-fond: #0d0e10;
   --scene-brume: 0.0009;
-  --scene-aurore-1: rgba(125,120,255,.20);
-  --scene-aurore-2: rgba(233,196,111,.10);
-  --scene-aurore-3: rgba(80,90,200,.14);
+  --scene-aurore-1: rgba(220,188,122,.07);
+  --scene-aurore-2: rgba(165,161,255,.045);
+  --scene-aurore-3: rgba(244,241,234,.03);
   --scene-depot-0: #6fb6ff;
   --scene-depot-1: #b79bff;
   --scene-depot-2: #ff8fbf;
@@ -8920,3 +8923,15 @@ a.docs-g-t:hover { color: var(--accent-2); }
   .goal-edit-btn, .ss-search, .ss-col, .ss-ic, .ss-s, .ss-action-link, .rp-toolbar, .rp-search, .team-agent-row,
   .cp-logo, .cp-fen, .mc-os, .btn, .chip, .thread-goal, .thread-docs, .thread-people, .thread-tracking, code, select, textarea,
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"])) { border-radius: var(--da-radius); }
+/* Participants in the Editorial theme: names are plain text; the identity colour stays on the
+   small dot and the avatar initials only, softened so that no saturated hue competes with the
+   gold. */
+:root[data-palette="editorial"] .msg-name,
+:root[data-palette="editorial"] .msg-departure-who { color: var(--text-strong); }
+:root[data-palette="editorial"] .sess-dot { width: 8px; height: 8px; background: color-mix(in oklab, var(--sess, var(--muted)) 58%, var(--muted)); }
+:root[data-theme="clair"][data-palette="editorial"] .sess-dot { background: color-mix(in oklab, var(--sess-light, var(--sess, var(--muted))) 58%, var(--muted)); }
+:root[data-palette="editorial"] #thread-main .thread-stream .msg-av, :root[data-palette="editorial"] .pt-av, :root[data-palette="editorial"] .trv-av, :root[data-palette="editorial"] #view-sessions .ss-o-i, :root[data-palette="editorial"] .msg-departure-ic { color: color-mix(in oklab, var(--sess, var(--muted)) 58%, var(--muted)); }
+:root[data-theme="clair"][data-palette="editorial"] #thread-main .thread-stream .msg-av, :root[data-theme="clair"][data-palette="editorial"] .pt-av, :root[data-theme="clair"][data-palette="editorial"] .trv-av, :root[data-theme="clair"][data-palette="editorial"] #view-sessions .ss-o-i, :root[data-theme="clair"][data-palette="editorial"] .msg-departure-ic { color: color-mix(in oklab, var(--sess-light, var(--sess, var(--muted))) 58%, var(--muted)); }
+:root[data-palette="editorial"] #thread-main .thread-stream .msg-av { background: var(--panel-2); border-color: var(--line); }
+:root[data-palette="editorial"] .departure-preview { border-left-color: color-mix(in oklab, var(--sess, var(--muted)) 58%, var(--muted)); }
+:root[data-theme="clair"][data-palette="editorial"] .departure-preview { border-left-color: color-mix(in oklab, var(--sess-light, var(--sess, var(--muted))) 58%, var(--muted)); }

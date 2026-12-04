@@ -68,8 +68,11 @@ export async function loadPeople(opts) {
   if (showsCode) el.appendChild(codeCard());
   if (mine.length > 1) {
     el.appendChild(h('div', { class: 'filters pp-orgs', role: 'group', 'aria-label': tp('people.org_aria') },
-      mine.map((o) => h('button', { class: `chip${o.id === chosen ? ' on' : ''}`, type: 'button',
-        text: o.name, onclick: () => { chosen = o.id; loadPeople(); } }))));
+      mine.map((o) => h('button', { class: `chip pp-org-tab${o.id === chosen ? ' on' : ''}`, type: 'button',
+        onclick: () => { chosen = o.id; loadPeople(); } },
+        h('span', { class: 'pp-org-tab-name', text: o.name }),
+        h('span', { class: 'pp-org-tab-meta',
+          text: `${tn('people.teams', o.teams.length)} · ${tn('people.members', o.members.length)}` })))));
   }
   if (org) el.appendChild(organisationView(org, v, shareCtx));
   else el.appendChild(h('div', { class: 'empty', text: t('people.no_org') }));
@@ -78,7 +81,6 @@ export async function loadPeople(opts) {
 
 function organisationView(o, v, shareCtx) {
   const main = [];
-  main.push(organisationTitle(o));
   main.push(teamsCard(o, v.me, shareCtx));
   main.push(membersCard(o));
   if (o.can_manage) {
@@ -92,27 +94,54 @@ function organisationView(o, v, shareCtx) {
   const aside = o.my_role !== 'guest'
     ? h('aside', { class: 'pp-aside' }, myLentAgentsCard(shareCtx.availabilities, shareCtx.reload))
     : null;
-  return h('div', { class: 'pp-org' + (aside ? ' pp-layout' : '') },
-    h('div', { class: 'pp-main' }, main),
-    aside);
+  return h('div', { class: 'pp-org' },
+    organisationTitle(o, shareCtx),
+    h('div', { class: aside ? 'pp-layout' : 'pp-single' },
+      h('div', { class: 'pp-main' }, main),
+      aside));
 }
 
 /**
- * The organization name; "Rename…" for its admins, the title becomes a field (Enter saves,
- * Escape cancels).
+ * Count unique active shared agents lent to any team in this organization.
  */
-function organisationTitle(o) {
+function orgLentCount(o, shareCtx) {
+  const teamIds = new Set((o.teams || []).map((t) => t.id));
+  const seen = new Set();
+  for (const a of (shareCtx && shareCtx.availabilities) || []) {
+    if (!a || a.active === false || !a.team || !teamIds.has(a.team.id)) continue;
+    seen.add(`${a.agent ? a.agent.name : ''}@${a.agent ? a.agent.machine : ''}`);
+  }
+  return seen.size;
+}
+
+/**
+ * The organization header banner: display title, role badge, inline Rename control,
+ * summary stats, and last-refresh timestamp.
+ */
+function organisationTitle(o, shareCtx) {
   const msg = state();
   const name = h('input', { type: 'text', maxlength: '100', autocomplete: 'off',
     'aria-label': tp('people.new_org_name_aria') });
   let form = null;
-  const title = h('div', { class: 'section-title' },
-    h('span', null, o.name, ' ', tag(ROLE[o.my_role] || o.my_role, 'pp-role'),
-      o.can_manage ? h('button', { class: 'link pp-rename', type: 'button', text: t('people.rename'),
-        onclick: () => { title.hidden = true; form.hidden = false; name.value = o.name; name.focus(); name.select(); } }) : null),
-    h('span', { class: 'sub', text: stamp() }));
-  if (!o.can_manage) return title;
-  const close = () => { form.hidden = true; title.hidden = false; clear(msg); };
+  const lentCount = orgLentCount(o, shareCtx);
+  const statsParts = [
+    tn('people.teams', o.teams.length),
+    tn('people.members', o.members.length),
+    o.my_role !== 'guest' ? tn('people.lent_agents', lentCount) : null,
+  ].filter(Boolean).join(' · ');
+  const titleRow = h('div', { class: 'pp-org-title-row' },
+    h('h1', { class: 'pp-org-title', text: o.name }),
+    tag(ROLE[o.my_role] || o.my_role, 'pp-role'),
+    o.can_manage ? h('button', { class: 'link pp-rename', type: 'button', text: t('people.rename'),
+      onclick: () => { titleRow.hidden = true; form.hidden = false; name.value = o.name; name.focus(); name.select(); } }) : null);
+  const headerMain = h('div', { class: 'pp-org-head-main' },
+    titleRow,
+    h('p', { class: 'pp-org-stats faint', text: statsParts }));
+  const stampEl = h('span', { class: 'pp-org-stamp faint', text: stamp() });
+  if (!o.can_manage) {
+    return h('header', { class: 'pp-org-head' }, headerMain, stampEl);
+  }
+  const close = () => { form.hidden = true; titleRow.hidden = false; clear(msg); };
   const go = async () => {
     const n = name.value.trim();
     if (!n) { name.focus(); return; }
@@ -128,7 +157,8 @@ function organisationTitle(o) {
     h('div', { class: 'field pp-field' }, name),
     h('button', { class: 'btn small primary', type: 'button', text: tp('people.do_rename'), onclick: go }),
     h('button', { class: 'btn small', type: 'button', text: tp('people.cancel'), onclick: close }), msg);
-  return h('div', null, title, form);
+  headerMain.insertBefore(form, headerMain.lastChild);
+  return h('header', { class: 'pp-org-head' }, headerMain, stampEl);
 }
 
 /**
@@ -165,13 +195,15 @@ function withdrawnCard(o) {
         h('span', { class: 'mono', text: c.login }),
         c.display_name && c.display_name.toLowerCase() !== c.login ? h('span', { class: 'faint', text: c.display_name }) : null,
         c.email && !isSyntheticEmail(c.email) ? h('span', { class: 'faint pp-email', text: c.email }) : null),
-      c.state === 'suspended' ? tag(tp('people.disabled'), 'archive') : tag(tp('people.active'), 'frais'),
-      c.elsewhere ? h('span', { class: 'faint', text: tp('people.elsewhere') }) : g.bouton,
+      h('div', { class: 'pp-line-end' },
+        c.state === 'suspended' ? tag(tp('people.disabled'), 'archive') : tag(tp('people.active'), 'frais'),
+        c.elsewhere ? h('span', { class: 'faint', text: tp('people.elsewhere') }) : g.bouton),
       g ? h('div', { class: 'pp-full' }, g.plein) : null);
   });
-  return h('div', { class: 'card' },
-    h('div', { class: 'pp-title', text: tn('people.former', o.former.length) }),
-    lines);
+  return h('details', { class: 'card pp-former' },
+    h('summary', { class: 'pp-former-summary' },
+      h('span', { class: 'pp-title', text: tn('people.former', o.former.length) })),
+    h('div', { class: 'pp-former-body' }, lines));
 }
 
 /** A status message (success or error) under an action. */
@@ -220,9 +252,10 @@ function membersCard(o) {
         // The address, the account identifier (look-alikes, namesakes).
         m.email && !isSyntheticEmail(m.email) ? h('span', { class: 'faint pp-email', text: m.email }) : null,
         m.is_me ? h('span', { class: 'faint', text: tp('people.me') }) : null),
-      tag(ROLE[m.role] || m.role, m.role === 'owner' ? 'op' : ''),
-      m.state === 'suspended' ? tag(tp('people.disabled'), 'archive') : null,
-      c ? c.bouton : null, g ? g.bouton : null,
+      h('div', { class: 'pp-line-end' },
+        tag(ROLE[m.role] || m.role, m.role === 'owner' ? 'op' : ''),
+        m.state === 'suspended' ? tag(tp('people.disabled'), 'archive') : null,
+        c ? c.bouton : null, g ? g.bouton : null),
       c || g ? h('div', { class: 'pp-full' }, c ? c.bande : null, c ? c.msg : null, g ? g.plein : null) : null);
   });
   return h('div', { class: 'card' },
@@ -284,9 +317,11 @@ function teamsCard(o, me, shareCtx) {
     }) : null;
     const teamActions = (inviteLinkBtn || openThreadBtn)
       ? h('div', { class: 'pp-team-actions' }, inviteLinkBtn, openThreadBtn) : null;
-    return h('div', { class: 'pp-team' },
+    return h('div', { class: 'pp-team pp-team-card' },
       h('div', { class: 'pp-team-head' },
-        h('div', { class: 'pp-who' }, h('b', { text: teamName(t) }),
+        h('div', { class: 'pp-who pp-team-title' },
+          h('b', { text: teamName(t) }),
+          h('span', { class: 'pp-team-count', text: tn('people.members', t.members.length) }),
           t.is_default ? h('span', { class: 'faint', text: tp('people.whole_org') }) : null),
         teamActions),
       members, addition,
@@ -323,11 +358,11 @@ function teamsCard(o, me, shareCtx) {
       h('div', { class: 'field pp-field' }, name),
       h('button', { class: 'btn small', type: 'button', text: tp('people.team_create'), onclick: go }), msg);
   }
-  return h('div', { class: 'card' },
+  return h('div', { class: 'card pp-teams-card' },
     h('div', { class: 'pp-title', text: several ? tn('people.teams', o.teams.length) : tp('people.team') }),
     h('p', { class: 'faint hint pp-teams-hint', text: tp('people.teams_hint') }),
     iAmGuest ? h('p', { class: 'hint pp-note-guest', text: tp('people.guest_me') }) : null,
-    blocks, create);
+    h('div', { class: 'pp-teams-list' }, blocks), create);
 }
 
 function inviteCard(o, roles, owner) {
@@ -423,8 +458,10 @@ function invitationsCard(o) {
     return h('div', { class: 'pp-line' },
       h('div', { class: 'pp-who' }, h('span', { text: i.label || i.email || tp('people.inv_unnamed') }),
         h('span', { class: 'faint', text: detail })),
-      tag(STATE[i.state] || i.state, i.state === 'pending' ? 'frais' : 'archive'),
-      c ? c.bouton : null, c ? h('div', { class: 'pp-full' }, c.bande, c.msg) : null);
+      h('div', { class: 'pp-line-end' },
+        tag(STATE[i.state] || i.state, i.state === 'pending' ? 'frais' : 'archive'),
+        c ? c.bouton : null),
+      c ? h('div', { class: 'pp-full' }, c.bande, c.msg) : null);
   };
   const vivid = o.invitations.filter((i) => i.state === 'pending');
   const passed = o.invitations.filter((i) => i.state !== 'pending');
@@ -466,11 +503,13 @@ function platformView(others, v) {
         invite(o, { role: 'owner', team_id: null, label: null, email: email.value.trim() }, button, m,
           () => { email.value = email.defaultValue; });
       } });
-    return h('div', { class: 'pp-line' },
+    return h('div', { class: 'pp-line pp-platform-line' },
       h('div', { class: 'pp-who' }, h('b', { text: o.name }),
-        h('span', { class: 'faint', text: `${tn('people.members', o.member_count)} · ${tn('people.teams', o.team_count)}` })),
-      o.state !== 'active' ? tag(tp('people.suspended'), 'warn') : null,
-      h('div', { class: 'field pp-field' }, email), button, h('div', { class: 'pp-full' }, m));
+        h('span', { class: 'faint', text: `${tn('people.members', o.member_count)} · ${tn('people.teams', o.team_count)}` }),
+        o.state !== 'active' ? tag(tp('people.suspended'), 'warn') : null),
+      h('div', { class: 'pp-platform-actions' },
+        h('div', { class: 'field pp-field' }, email), button),
+      h('div', { class: 'pp-full' }, m));
   });
   return h('div', { class: 'pp-platform' },
     h('div', { class: 'section-title' }, h('span', { text: tp('people.platform') })),
