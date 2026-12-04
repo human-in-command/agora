@@ -23,17 +23,17 @@ const (
 	ideStartInput = "\xef\xbb\xbf" + `{"conversation_id":"` + ideConv + `","generation_id":"","model":"grok-4.7-high",` +
 		`"model_id":"grok-4.7","model_params":[{"id":"context","value":"256k"},{"id":"reasoning_effort","value":"high"},` +
 		`{"id":"fast","value":"false"}],"is_background_agent":false,"composer_mode":"agent","session_id":"` + ideConv + `",` +
-		`"hook_event_name":"sessionStart","cursor_version":"3.24.9","workspace_roots":["/c:/Sources/Loudsi/ControlWindows"],` +
+		`"hook_event_name":"sessionStart","cursor_version":"3.24.9","workspace_roots":["/c:/Sources/Acme/DemoApp"],` +
 		`"user_email":"x@example.com","transcript_path":null}`
 
 	idePromptInput = "\xef\xbb\xbf" + `{"conversation_id":"` + ideConv + `","generation_id":"0b9c1d2e-3f40-4152-8637-48495a5b6c7d",` +
 		`"session_id":"` + ideConv + `","hook_event_name":"beforeSubmitPrompt","cursor_version":"3.24.9",` +
-		`"workspace_roots":["/c:/Sources/Loudsi/ControlWindows"],"prompt":"bonjour","attachments":[]}`
+		`"workspace_roots":["/c:/Sources/Acme/DemoApp"],"prompt":"bonjour","attachments":[]}`
 
 	ideStopInput = "\xef\xbb\xbf" + `{"conversation_id":"` + ideConv + `","generation_id":"0b9c1d2e-3f40-4152-8637-48495a5b6c7d",` +
 		`"session_id":"` + ideConv + `","hook_event_name":"stop","cursor_version":"3.24.9","status":"completed",` +
 		`"loop_count":0,"input_tokens":1200,"output_tokens":80,"cache_read_tokens":0,"cache_write_tokens":0,` +
-		`"workspace_roots":["/c:/Sources/Loudsi/ControlWindows"]}`
+		`"workspace_roots":["/c:/Sources/Acme/DemoApp"]}`
 
 	cliStartInput = `{"conversation_id":"9a8b7c6d-1111-4222-8333-944455556666","generation_id":"9a8b7c6d-1111-4222-8333-944455556666",` +
 		`"model":"composer-2.5-fast","is_background_agent":false,"session_id":"9a8b7c6d-1111-4222-8333-944455556666",` +
@@ -71,9 +71,9 @@ func execute(t *testing.T, i *IDE, evt, entry string, environ []string, svc cont
 
 func TestNormalizeRoot(t *testing.T) {
 	cases := []struct{ goos, raw, expected string }{
-		{"windows", "/c:/Sources/Loudsi/ControlWindows", `C:\Sources\Loudsi\ControlWindows`},
+		{"windows", "/c:/Sources/Acme/DemoApp", `C:\Sources\Acme\DemoApp`},
 		{"windows", `C:\Users\clara`, `C:\Users\clara`},
-		{"windows", `c:\Sources\Loudsi\ControlWindows\`, `C:\Sources\Loudsi\ControlWindows`},
+		{"windows", `c:\Sources\Acme\DemoApp\`, `C:\Sources\Acme\DemoApp`},
 		{"windows", "/c%3A/Sources/x", `C:\Sources\x`},
 		{"windows", "file:///d:/projets/p", `D:\projets\p`},
 		{"windows", "/c:/", `C:\`},
@@ -350,7 +350,7 @@ func TestShimStartDeclaresByConversationID(t *testing.T) {
 	if s.Tool != IDETool || s.Key != ideConv || s.PID != 100 || !s.WithPID || s.Source != "startup" {
 		t.Fatalf("signal %+v", s)
 	}
-	if s.Cwd != `C:\Sources\Loudsi\ControlWindows` {
+	if s.Cwd != `C:\Sources\Acme\DemoApp` {
 		t.Fatalf("cwd %q : workspace_roots normalisé, ni CURSOR_PROJECT_DIR ni le dossier du hook", s.Cwd)
 	}
 	if s.Repository != "" || s.Role != "" || s.SessionID != 0 || s.WithSessionID {

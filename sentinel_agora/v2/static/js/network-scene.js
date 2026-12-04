@@ -392,9 +392,12 @@ function syncEditorialPbr(G, V) {
   const renderer = G.renderer();
   const savedTone = prevToneMapping !== undefined ? prevToneMapping : renderer.toneMapping;
   const savedExp = prevExposure !== undefined ? prevExposure : renderer.toneMappingExposure;
-  if (V.THREE.ACESFilmicToneMapping !== undefined) {
+  if (!isLight && V.THREE.ACESFilmicToneMapping !== undefined) {
     renderer.toneMapping = V.THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = isLight ? 1.02 : 1.08;
+    renderer.toneMappingExposure = 1.08;
+  } else if (V.THREE.NoToneMapping !== undefined) {
+    renderer.toneMapping = V.THREE.NoToneMapping;
+    renderer.toneMappingExposure = 1.0;
   }
 
   const envRT = buildEditorialEnvMap(G, V, isLight);

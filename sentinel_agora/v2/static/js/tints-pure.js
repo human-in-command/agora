@@ -135,9 +135,10 @@ const holds = (hex, backgrounds, min = CONTRAST_MIN) => backgrounds.every((f) =>
 const lightBackgrounds = (backgrounds) => backgrounds.every((f) => luminance(f) > 0.4);
 
 /** The color of the palette slot (modulo, like the Network view). */
-export function slotBase(slot) {
-  const n = SLOT_COLORS.length;
-  return SLOT_COLORS[((slot % n) + n) % n];
+export function slotBase(slot, palette = SLOT_COLORS) {
+  const list = Array.isArray(palette) && palette.length ? palette : SLOT_COLORS;
+  const n = list.length;
+  return list[((slot % n) + n) % n];
 }
 
 /**
@@ -152,8 +153,8 @@ export function freeColor(hex) {
  * its slot; null without either. As chosen: contrast is held at rendering (`nuances`,
  * `sceneTint`).
  */
-export function repoBase({ slot, hex } = {}) {
-  return freeColor(hex) || (Number.isInteger(slot) ? slotBase(slot) : null);
+export function repoBase({ slot, hex } = {}, palette = SLOT_COLORS) {
+  return freeColor(hex) || (Number.isInteger(slot) ? slotBase(slot, palette) : null);
 }
 
 /**
@@ -279,18 +280,26 @@ export function hslHex(H, S, L) {
  * theme: `REPLI`, then the golden angle; as is on a dark background (contrasts ≥ 5.0:1),
  * darkened to the minimum on a light one.
  */
-export function sessionFold(i, backgrounds = BACKGROUNDS) {
-  const base = i < FALLBACK.length ? FALLBACK[i] : hslHex((i * 137.508) % 360, 42, 74);
-  return lightBackgrounds(backgrounds) ? shades(base, 1, backgrounds)[0] : base;
+export function sessionFold(i, backgrounds = BACKGROUNDS, palette = null) {
+  const list = Array.isArray(palette) && palette.length ? palette : FALLBACK;
+  const base = i < list.length ? list[i] : (palette && palette.length ? list[i % list.length] : hslHex((i * 137.508) % 360, 42, 74));
+  return shades(base, 1, backgrounds)[0];
 }
 
 /**
- * The color register of a thread. `repli(i)`: the former color of the i-th account without a
- * repository; `fonds`: those of the theme.
+ * The color register of a thread. `fallbackFold(i)`: color of the i-th account without a
+ * repository; `backgrounds`: those of the theme; `slotPalette`: optional array or resolver
+ * returning `#rrggbb` slot colors for the active palette (defaults to `SLOT_COLORS`).
  */
-export function createTints(fallbackFold, backgrounds = BACKGROUNDS) {
+export function createTints(fallbackFold, backgrounds = BACKGROUNDS, slotPalette = null) {
   let slots = new Map(); let colors = new Map(); let readingsTaken = new Map();
   let delivered = new Map(); let byRepo = new Map(); let nFold = 0;
+  let lastPaletteKey = null;
+
+  function resolvePalette() {
+    const raw = typeof slotPalette === 'function' ? slotPalette() : slotPalette;
+    return Array.isArray(raw) && raw.length ? raw : null;
+  }
 
   function putDown(tints) {
     const t = tints || {};
@@ -298,13 +307,20 @@ export function createTints(fallbackFold, backgrounds = BACKGROUNDS) {
     colors = new Map(Object.entries(t.colors || {}));   // free colors
     readingsTaken = new Map(Object.entries(t.takeovers || {}));
     delivered = new Map(); byRepo = new Map(); nFold = 0;
+    lastPaletteKey = null;
   }
 
   function color(code, repo, depth = 0) {
+    const pal = resolvePalette();
+    const pKey = pal ? pal.join(',') : '';
+    if (lastPaletteKey !== null && lastPaletteKey !== pKey) {
+      delivered = new Map(); byRepo = new Map(); nFold = 0;
+    }
+    lastPaletteKey = pKey;
     if (delivered.has(code)) return delivered.get(code);
     const link = readingsTaken.get(code);
     let col;
-    const base = hasRepo(repo) ? repoBase({ slot: slots.get(repo), hex: colors.get(repo) }) : null;
+    const base = hasRepo(repo) ? repoBase({ slot: slots.get(repo), hex: colors.get(repo) }, pal || SLOT_COLORS) : null;
     if (link && link.de && link.de !== code && depth < DEPTH) {
       col = color(link.de, link.repo, depth + 1);
     } else if (base) {
@@ -312,7 +328,7 @@ export function createTints(fallbackFold, backgrounds = BACKGROUNDS) {
       byRepo.set(repo, taken + 1);
       col = shadeSequence(base, taken + 1, backgrounds)[taken];
     } else {
-      col = fallbackFold(nFold); nFold += 1;
+      col = fallbackFold(nFold, pal); nFold += 1;
     }
     delivered.set(code, col);
     return col;

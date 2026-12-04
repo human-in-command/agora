@@ -200,7 +200,7 @@ func alien() *fakeDisk {
 		`C:\Sources\acme\source_matrix\.git\`,
 		`C:\Sources\acme\source_matrix_main\.git`,
 		`C:\Sources\Agregio\Scale Vpp\dispatch\.git\`,
-		`C:\Sources\Loudsi\ControlWindows\src\`,
+		`C:\Sources\Sandbox\DemoApp\src\`,
 		`C:\Sources\perso\coher\.git\`,
 		`C:\Sources\casse\.git\`,
 		`C:\Sources\p1\p2\p3\p4\p5\a6\.git\`,

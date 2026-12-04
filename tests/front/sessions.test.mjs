@@ -127,7 +127,7 @@ cas('fils abrégés : les premiers, et le reste en nombre', () => {
 
 cas('filtre : /sessions/machine/<nom> filtre sur la machine ; sinon rien', () => {
   assert.equal(P.machineFromPath('/sessions/machine/sentinel'), 'sentinel');
-  assert.equal(P.machineFromPath('/sessions/machine/loudsi-thinkpad-p52'), 'loudsi-thinkpad-p52');
+  assert.equal(P.machineFromPath('/sessions/machine/workstation-p52'), 'workstation-p52');
   assert.equal(P.machineFromPath('/sessions/machine/a%20b'), 'a b');
   assert.equal(P.machineFromPath('/sessions'), null);
   assert.equal(P.machineFromPath('/sessions/machine/'), null);

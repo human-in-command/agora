@@ -296,8 +296,25 @@ export function hasRepo(repo) { return !!repo && repo !== NO_REPO; }
 // starts over at each thread load. Two registers fed in the same order, one per theme: the
 // dark color in `--sess`, the light one in `--sess-clair`; agora.css takes the second in
 // light theme, so changing theme redraws nothing.
-const tints = createTints((i) => sessionFold(i, DARK_BACKGROUNDS), DARK_BACKGROUNDS);
-const lightTints = createTints((i) => sessionFold(i, LIGHT_BACKGROUNDS), LIGHT_BACKGROUNDS);
+/**
+ * Returns the 14 `--scene-depot-<slot>` colors from CSS when the Editorial palette is active,
+ * or `null` for all other palettes so they keep `SLOT_COLORS` unchanged.
+ */
+export function editorialSlotColors() {
+  if (typeof document === 'undefined' || typeof getComputedStyle !== 'function') return null;
+  const root = document.documentElement;
+  if (!root || root.dataset.palette !== 'editorial') return null;
+  const cs = getComputedStyle(root);
+  const out = [];
+  for (let i = 0; i < 14; i += 1) {
+    const v = cs.getPropertyValue(`--scene-depot-${i}`).trim();
+    if (/^#[0-9a-f]{6}$/i.test(v)) out.push(v.toLowerCase());
+  }
+  return out.length ? out : null;
+}
+
+const tints = createTints((i, pal) => sessionFold(i, DARK_BACKGROUNDS, pal), DARK_BACKGROUNDS, editorialSlotColors);
+const lightTints = createTints((i, pal) => sessionFold(i, LIGHT_BACKGROUNDS, pal), LIGHT_BACKGROUNDS, editorialSlotColors);
 /**
  * The register restarts at zero when a thread loads (`loadThread`), with the `teintes` field
  * of its sheet (repository slots, free colors, handoff links).

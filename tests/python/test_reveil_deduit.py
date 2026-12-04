@@ -305,7 +305,7 @@ class CapaciteReveil(unittest.TestCase):
              "waiting_until": None, "push_paused_at": None, "capacites": None,
              "installation_id": None, "compte_id": None, "mesure_le": None,
              "agent_type": "claude-code", "name": "lien-claude", "repo": "lien",
-             "machine": "loudsi-thinkpad-p52", "machine_id": 4}
+             "machine": "workstation-p52", "machine_id": 4}
         if kw.pop("pouls_s", None) is not None:
             r["last_pulse_at"] = _iso(now - timedelta(seconds=10))
         r.update(kw)

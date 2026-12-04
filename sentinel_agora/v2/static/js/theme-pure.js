@@ -18,8 +18,8 @@ export const LABELS = {
 export const PALETTE_KEY = 'agora.palette';
 export const PALETTE_DEFAUT = 'editorial';
 export const PALETTES = ['editorial', 'sideral', 'emeraude', 'forge', 'obsidienne', 'nocturne'];
-/** Palettes that define both dark and light tokens (stay active in light mode). */
-export const DUAL_PALETTES = ['editorial'];
+/** Palettes that define both dark and light tokens (all palettes support both modes). */
+export const DUAL_PALETTES = [...PALETTES];
 export const PALETTE_LABELS = {
   get sideral() { return tp('theme.pal_sideral'); },
   get emeraude() { return tp('theme.pal_emeraude'); },

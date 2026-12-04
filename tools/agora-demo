@@ -313,7 +313,14 @@ async def populate_async(etat: Path, port: int = 7950, forcer: bool = False) -> 
                     "INSERT INTO repo_colors (repo, slot, set_by, set_at, owner_user_id) VALUES (?,?,?,?,?)",
                     (repo, slot, "demo", t_ago(1200), owner))
 
-            # 3. Comptes IA & Quotas réalistes + historique 24h (Consommation / Arbitrage)
+            # 3. AI accounts & realistic quotas + 24h history (Usage / Arbitrage)
+            provider_meta = {
+                "anthropic": ("Anthropic", "Max", "claude-code"),
+                "openai": ("OpenAI", "Pro", "codex"),
+                "google": ("Google", "Ultra", "gemini"),
+                "zai": ("Z.ai", "Coding", "zcode"),
+                "cursor": ("Cursor", "Enterprise", "cursor-agent"),
+            }
             accounts_spec = [
                 (u_clara, "anthropic", "Claude Max", "abonnement", "anthropic:clara-max", 62.0, 41.0, "helios-linux"),
                 (u_clara, "openai", "ChatGPT Pro", "abonnement", "openai:clara-pro", 28.0, 33.0, "helios-linux"),
@@ -325,9 +332,13 @@ async def populate_async(etat: Path, port: int = 7950, forcer: bool = False) -> 
             ]
             account_ids: dict[str, int] = {}
             for owner, prov, lib, ctype, key_value, u5h, u7d, mname in accounts_spec:
+                prov_label, plan_name, tool_id = provider_meta[prov]
                 caps_json = json.dumps({
+                    "provider_libelle": prov_label,
+                    "plan": plan_name,
+                    "principale": mname,
                     "presentes": {"agora/account.quota.read": True},
-                    "postes": {mname: {"outils": [prov], "vu_le": t_ago(1), "etat": "actif"}},
+                    "postes": {mname: {"outils": [tool_id], "vu_le": t_ago(1), "etat": "confirme"}},
                 })
                 cur = await con.execute(
                     "INSERT INTO tool_accounts (provider, label, type, capabilities, created_at, key, owner_user_id) "
@@ -340,17 +351,23 @@ async def populate_async(etat: Path, port: int = 7950, forcer: bool = False) -> 
                 await con.execute(
                     "INSERT INTO quotas (tool_account_id, \"window\", utilization, resets_at, measured_at, source, reliability, machine) "
                     "VALUES (?, '5h', ?, ?, ?, 'connecteur', 'officiel', ?)",
-                    (cid, u5h, reset_5h, t_ago(2), mname))
+                    (cid, u5h, reset_5h, t_ago(1), mname))
                 await con.execute(
                     "INSERT INTO quotas (tool_account_id, \"window\", utilization, resets_at, measured_at, source, reliability, machine) "
-                    "VALUES (?, '7j', ?, ?, ?, 'connecteur', 'officiel', ?)",
-                    (cid, u7d, reset_7d, t_ago(2), mname))
+                    "VALUES (?, 'semaine', ?, ?, ?, 'connecteur', 'officiel', ?)",
+                    (cid, u7d, reset_7d, t_ago(1), mname))
                 for step in range(8, 0, -1):
                     frac = max(5.0, u5h - step * 6.5)
                     await con.execute(
                         "INSERT INTO quota_history (tool_account_id, \"window\", utilization, resets_at, measured_at) "
                         "VALUES (?, '5h', ?, ?, ?)",
                         (cid, round(frac, 1), reset_5h, t_ago(step * 25)))
+                for step in range(6, 0, -1):
+                    frac_w = max(4.0, u7d - step * 4.0)
+                    await con.execute(
+                        "INSERT INTO quota_history (tool_account_id, \"window\", utilization, resets_at, measured_at) "
+                        "VALUES (?, 'semaine', ?, ?, ?)",
+                        (cid, round(frac_w, 1), reset_7d, t_ago(step * 240)))
 
             # 4. Agents & 16 sessions multi-outils réalistes
             sessions_spec = [
@@ -911,6 +928,17 @@ async def multiorg_recipe_async(etat: Path) -> dict:
             # Consommation / quotas isolés par propriétaire
             st, q = await asgi_call(app, "GET", "/v2/ui/quotas", cookie=ck)
             assert st == 200 and "Atlas Enterprise" not in json.dumps(q)
+        # Verify Clara's v3 quota measurements are live (non-stale) and readable
+        st, q3 = await asgi_call(app, "GET", "/api/v3/ui/quotas", cookie=c_clara)
+        assert st == 200 and len(q3.get("tool_accounts", [])) == 4
+        now_utc = dt.datetime.now(dt.timezone.utc)
+        for acc in q3["tool_accounts"]:
+            assert acc["quota_readable"]["state"] == "yes", f"quota unreadable for {acc['label']}"
+            wins = {row["window"] for row in acc["quotas"]}
+            assert {"5h", "week"}.issubset(wins), f"expected 5h and week windows, got {wins}"
+            for row in acc["quotas"]:
+                m_dt = dt.datetime.fromisoformat(row["measured_at"].replace("Z", "+00:00"))
+                assert (now_utc - m_dt).total_seconds() < 300, f"quota stale for {acc['label']}: {row['measured_at']}"
         checks.append("isolation_stricte_4_comptes_et_AGORA10_M12_m5_m7")
 
         # 2. m4 : invité ajouté sans historique (reads_from > doc) ne lit pas un document antérieur
@@ -1006,6 +1034,95 @@ async def multiorg_recipe_async(etat: Path) -> dict:
         await db.close()
 
 
+def _parse_iso_utc(raw: Optional[str]) -> Optional[dt.datetime]:
+    if not raw:
+        return None
+    try:
+        return dt.datetime.fromisoformat(raw.replace("Z", "+00:00")).astimezone(dt.timezone.utc)
+    except ValueError:
+        return None
+
+
+def refresh_demo_timestamps(db_path: Path) -> None:
+    """Refresh synthetic demo timestamps so quota measurements, active sessions,
+    and UI cookies remain live when reusing an existing state directory or during
+    long-running demo sessions.
+    """
+    now_dt = dt.datetime.now(dt.timezone.utc)
+    now = _iso(now_dt)
+    one_min_ago = _iso(now_dt - dt.timedelta(minutes=1))
+    reset_5h = _iso(now_dt + dt.timedelta(hours=2, minutes=15))
+    reset_7d = _iso(now_dt + dt.timedelta(days=3, hours=6))
+    cookie_exp = _iso(now_dt + dt.timedelta(hours=24))
+
+    con = sqlite3.connect(str(db_path))
+    try:
+        with con:
+            # Shift quota_history forward when the existing demo DB has aged.
+            row = con.execute("SELECT MAX(measured_at) FROM quotas").fetchone()
+            latest_q = _parse_iso_utc(row[0] if row else None)
+            if latest_q is not None:
+                delta = (now_dt - dt.timedelta(minutes=1)) - latest_q
+                if delta.total_seconds() > 120:
+                    hist_rows = con.execute("SELECT id, measured_at FROM quota_history").fetchall()
+                    for hid, h_raw in hist_rows:
+                        h_dt = _parse_iso_utc(h_raw)
+                        if h_dt is not None:
+                            shifted = min(h_dt + delta, now_dt - dt.timedelta(minutes=1))
+                            con.execute(
+                                "UPDATE quota_history SET measured_at = ? WHERE id = ?",
+                                (_iso(shifted), hid),
+                            )
+
+            # Normalize legacy demo window name '7j' -> 'semaine' and refresh measurements.
+            con.execute("UPDATE quotas SET \"window\" = 'semaine' WHERE \"window\" = '7j'")
+            con.execute(
+                "UPDATE quotas SET measured_at = ?, resets_at = ? WHERE \"window\" = '5h'",
+                (one_min_ago, reset_5h),
+            )
+            con.execute(
+                "UPDATE quotas SET measured_at = ?, resets_at = ? WHERE \"window\" != '5h'",
+                (one_min_ago, reset_7d),
+            )
+
+            # Refresh tool_accounts capabilities host timestamps and confirmed state.
+            acct_rows = con.execute("SELECT id, capabilities FROM tool_accounts").fetchall()
+            for aid, raw_caps in acct_rows:
+                if not raw_caps:
+                    continue
+                try:
+                    caps = json.loads(raw_caps)
+                except ValueError:
+                    continue
+                postes = caps.get("postes")
+                if isinstance(postes, dict):
+                    changed = False
+                    for host_name, host_info in postes.items():
+                        if isinstance(host_info, dict):
+                            host_info["vu_le"] = one_min_ago
+                            if host_info.get("etat") == "actif":
+                                host_info["etat"] = "confirme"
+                            if not caps.get("principale"):
+                                caps["principale"] = host_name
+                            changed = True
+                    if changed:
+                        con.execute(
+                            "UPDATE tool_accounts SET capabilities = ? WHERE id = ?",
+                            (json.dumps(caps), aid),
+                        )
+
+            # Keep active sessions, agents, and demo UI cookies live.
+            con.execute(
+                "UPDATE sessions SET last_seen_at = ?, last_pulse_at = ?, measured_at = ?, "
+                "deliverer_at = ?, activity_at = ?, tokens_at = ? WHERE ended_at IS NULL",
+                (one_min_ago, now, one_min_ago, now, now, one_min_ago),
+            )
+            con.execute("UPDATE agents SET last_seen_at = ?", (one_min_ago,))
+            con.execute("UPDATE ui_sessions SET expires_at = ?", (cookie_exp,))
+    finally:
+        con.close()
+
+
 def serve_demo(etat: Path, port: int) -> int:
     import setproctitle as _spt
     from sentinel_agora.v2 import __main__ as server_main
@@ -1015,14 +1132,35 @@ def serve_demo(etat: Path, port: int) -> int:
     cfg_path = etat / "agora.yaml"
     if not cfg_path.is_file():
         asyncio.run(populate_async(etat, port=port, forcer=True))
+    else:
+        cfg = load_config(str(cfg_path))
+        db_file = Path(cfg.database.path)
+        if db_file.is_file():
+            refresh_demo_timestamps(db_file)
 
     os.environ["AGORA_CONFIG"] = str(cfg_path)
+    cfg_live = load_config(str(cfg_path))
+    db_live = Path(cfg_live.database.path)
 
     @contextlib.asynccontextmanager
-    async def without_background_task(_app):
-        yield
+    async def demo_lifespan(_app):
+        async def _keep_live() -> None:
+            while True:
+                await asyncio.sleep(600)
+                try:
+                    refresh_demo_timestamps(db_live)
+                except Exception:
+                    pass
 
-    sweeper.lifespan = without_background_task
+        task = asyncio.create_task(_keep_live())
+        try:
+            yield
+        finally:
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
+
+    sweeper.lifespan = demo_lifespan
     server_main.setproctitle = type("S", (), {"setproctitle": staticmethod(lambda _t: _spt.setproctitle("agora-demo"))})
     return asyncio.run(server_main.run())
 

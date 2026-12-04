@@ -36,7 +36,7 @@
 
 import { tn, tp } from './i18n-pure.js';
 import { modelPill } from './model-pure.js';
-import { $, ago, api, afterAction, modelBadge, clear, errorBox, SESSION_STATE, h, hasRepo,
+import { $, ago, api, afterAction, modelBadge, clear, editorialSlotColors, errorBox, SESSION_STATE, h, hasRepo,
   navigate, doSessionName, plural, textPresence, svgIcon, tag, viewText, toolName, when } from './core.js';
 import { threadAAddStrip, handoffNoteStrip, handoffStrip, batchHandoffStrip, renameStrip, terminateStrip, menuButton, endEffect,
   openThreads, sessionItems, readSessions, menuIsOpen, forgetSessions, openThreadWith, endText } from './session-actions.js';
@@ -104,8 +104,8 @@ let colors = new Map();        // repository → free color (wins over the slot)
 // repository, free color or slot, contrasted for each theme): registers reset when slots,
 // colors or sessions change, shades assigned by session number (stable from one sort or view
 // to another).
-const tints = createTints((i) => sessionFold(i, DARK_BACKGROUNDS), DARK_BACKGROUNDS);
-const lightTints = createTints((i) => sessionFold(i, LIGHT_BACKGROUNDS), LIGHT_BACKGROUNDS);
+const tints = createTints((i, pal) => sessionFold(i, DARK_BACKGROUNDS, pal), DARK_BACKGROUNDS, editorialSlotColors);
+const lightTints = createTints((i, pal) => sessionFold(i, LIGHT_BACKGROUNDS, pal), LIGHT_BACKGROUNDS, editorialSlotColors);
 let tintsKey = null;
 // "Follow up the silent ones", from "For You": its button and panel survive screen rereads.
 let silentOnes = null;
@@ -369,7 +369,7 @@ function columns(rank, now) {
 
 function column(id, title, n, under, sessions, body, actionsList) {
   const { box } = allSlot(sessions, tp('ss.select_group', { titre: title }));
-  return h('section', { class: `ss-col surface ${id}`, 'aria-label': title },
+  return h('section', { class: `ss-col surface ${id}${sessions.length === 0 ? ' is-empty' : ''}`, 'aria-label': title },
     h('div', { class: 'ss-col-h' }, box, h('span', { class: 'ss-ic' }, icon(id)), h('h2', { text: title }),
       h('span', { class: 'ss-col-n', text: n })),
     h('div', { class: 'ss-col-d', text: under }),

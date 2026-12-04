@@ -42,7 +42,7 @@ NEXUS = {
     "uses_count": None, "last_ip": None,
 }
 SANS_JETON = {
-    "name": "loudsi-thinkpad-p52", "kind": "machine", "is_operator": 0,
+    "name": "workstation-p52", "kind": "machine", "is_operator": 0,
     "created_at": "2026-10-01T08:30:44Z", "retired_at": None,
     "issued_at": None, "issued_via": None, "last_used_at": None,
     "uses_count": None, "last_ip": None,
@@ -120,7 +120,7 @@ class Retrait(unittest.TestCase):
 
     def test_jeton_actif_ou_deja_revoque_passe(self):
         self.assertIsNone(R.removal_refusal("sentinel", False, None))
-        self.assertIsNone(R.removal_refusal("loudsi-thinkpad-p52", False, None))
+        self.assertIsNone(R.removal_refusal("workstation-p52", False, None))
 
     def test_la_remise_releve_le_retrait(self):
         src = inspect.getsource(mdb.deliver)

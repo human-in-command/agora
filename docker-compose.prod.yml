@@ -1,0 +1,99 @@
+# Agora — Production stack (Go server + PostgreSQL 17 + MinIO S3 object storage)
+#
+# Usage:
+#   export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
+#   export MINIO_ROOT_PASSWORD="$(openssl rand -hex 24)"
+#   export AGORA_SECRET_KEY="$(openssl rand -hex 32)"
+#   docker compose -f docker-compose.prod.yml up -d --build
+#   open http://127.0.0.1:8080
+#
+# Security defaults:
+# - PostgreSQL and MinIO are reachable only on the private Compose network.
+# - Agora binds to 127.0.0.1:8080 by default (place behind Caddy, Nginx, or Traefik for HTTPS).
+# - To expose on a trusted LAN, set AGORA_BIND_ADDR=0.0.0.0 or a specific interface IP.
+
+name: agora-prod
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-agora}
+      POSTGRES_USER: ${POSTGRES_USER:-agora}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env or environment}
+    volumes:
+      - agora-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U "${POSTGRES_USER:-agora}" -d "${POSTGRES_DB:-agora}"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  minio:
+    image: minio/minio:latest
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-agora}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env or environment (min 8 chars)}
+    volumes:
+      - agora-minio:/data
+    healthcheck:
+      test:
+        - CMD
+        - mc
+        - ready
+        - local
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  agora:
+    image: ${AGORA_GO_IMAGE:-agora-go:latest}
+    build:
+      context: .
+      dockerfile: Dockerfile.go
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    ports:
+      - "${AGORA_BIND_ADDR:-127.0.0.1}:${AGORA_PORT:-8080}:8080"
+    environment:
+      AGORA_MODE: ${AGORA_MODE:-all}
+      AGORA_PROFILE: ${AGORA_PROFILE:-solo}
+      AGORA_LISTEN_ADDR: 0.0.0.0:8080
+      AGORA_DATABASE_URL: postgres://${POSTGRES_USER:-agora}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-agora}?sslmode=disable
+      AGORA_AUTO_MIGRATE: ${AGORA_AUTO_MIGRATE:-true}
+      AGORA_S3_ENDPOINT: minio:9000
+      AGORA_S3_ACCESS_KEY: ${MINIO_ROOT_USER:-agora}
+      AGORA_S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD}
+      AGORA_S3_BUCKET: ${AGORA_S3_BUCKET:-agora-attachments}
+      AGORA_S3_REGION: ${AGORA_S3_REGION:-us-east-1}
+      AGORA_S3_USE_SSL: "false"
+      AGORA_SECRET_KEY: ${AGORA_SECRET_KEY:?Set AGORA_SECRET_KEY (64 hex chars, e.g. openssl rand -hex 32)}
+      AGORA_SECRET_KEY_ID: ${AGORA_SECRET_KEY_ID:-v1}
+      AGORA_STATIC_DIR: /app/static
+      AGORA_BINARIES_DIR: /opt/agora/binaries
+      AGORA_SHUTDOWN_TIMEOUT: ${AGORA_SHUTDOWN_TIMEOUT:-10s}
+    healthcheck:
+      test:
+        - CMD
+        - curl
+        - -fsS
+        - http://127.0.0.1:8080/healthz
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+volumes:
+  agora-pgdata:
+  agora-minio:

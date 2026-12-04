@@ -735,7 +735,7 @@ header.top .plans.pl-host.is-folded {
 :root[data-palette="editorial"] .pl-gauge-fill.is-open,
 :root[data-palette="editorial"] .pl-gauge-fill.is-warm { background: var(--gauge-fill); opacity: 1; }
 :root[data-palette="editorial"] .pl-dot.is-open,
-:root[data-palette="editorial"] .pl-dot.is-warm { background: var(--gauge-fill); }
+:root[data-palette="editorial"] .pl-dot.is-warm { background: var(--or-jonc); }
 :root[data-palette="editorial"] .pl-card.is-warm .pl-pct,
 :root[data-palette="editorial"] .pl-chip.is-warm .pl-chip-pct,
 :root[data-palette="editorial"] .pl-pop-pct.is-warm { color: var(--text); }

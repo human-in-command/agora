@@ -63,6 +63,10 @@ const FORGE = { ...SOMBRE, ...jetonsDe(/^:root\[data-theme="sombre"\]\[data-pale
 const OBSIDIENNE = { ...SOMBRE, ...jetonsDe(/^:root\[data-theme="sombre"\]\[data-palette="obsidienne"\]$/) };
 const NOCTURNE = { ...SOMBRE, ...jetonsDe(/^:root\[data-theme="sombre"\]\[data-palette="nocturne"\]$/) };
 const EDITORIAL_SOMBRE = { ...SOMBRE, ...jetonsDe(/^:root\[data-theme="sombre"\]\[data-palette="editorial"\]$/) };
+const EMERAUDE_CLAIR = { ...CLAIR, ...jetonsDe(/^:root\[data-theme="clair"\]\[data-palette="emeraude"\]$/) };
+const FORGE_CLAIR = { ...CLAIR, ...jetonsDe(/^:root\[data-theme="clair"\]\[data-palette="forge"\]$/) };
+const OBSIDIENNE_CLAIR = { ...CLAIR, ...jetonsDe(/^:root\[data-theme="clair"\]\[data-palette="obsidienne"\]$/) };
+const NOCTURNE_CLAIR = { ...CLAIR, ...jetonsDe(/^:root\[data-theme="clair"\]\[data-palette="nocturne"\]$/) };
 const EDITORIAL_CLAIR = { ...CLAIR, ...jetonsDe(/^:root\[data-theme="clair"\]\[data-palette="editorial"\]$/) };
 
 const TOUTES_PALETTES = [
@@ -73,6 +77,10 @@ const TOUTES_PALETTES = [
   ['nocturne', NOCTURNE],
   ['editorial', EDITORIAL_SOMBRE],
   ['clair', CLAIR],
+  ['emeraude-clair', EMERAUDE_CLAIR],
+  ['forge-clair', FORGE_CLAIR],
+  ['obsidienne-clair', OBSIDIENNE_CLAIR],
+  ['nocturne-clair', NOCTURNE_CLAIR],
   ['editorial-clair', EDITORIAL_CLAIR],
 ];
 
@@ -110,7 +118,7 @@ cas('agora.css : aucun clip-path sur les cartes de la palette Forge', () => {
 
 cas('Mermaid : variables lues des jetons, valides sur toutes les palettes', () => {
   for (const [nom, j] of TOUTES_PALETTES) {
-    const clair = nom === 'clair' || nom === 'editorial-clair';
+    const clair = nom === 'clair' || nom.endsWith('-clair');
     const v = P.mermaidVariables(j, clair);
     assert.equal(v.darkMode, !clair, nom);
     const tv = v.themeVariables;
@@ -168,9 +176,8 @@ cas('palettes : six valeurs, tout le reste vaut « editorial », mémoire sans e
   assert.equal(P.PALETTE_KEY, 'agora.palette');
   assert.equal(P.PALETTE_DEFAUT, 'editorial');
   assert.deepEqual(P.PALETTES, ['editorial', 'sideral', 'emeraude', 'forge', 'obsidienne', 'nocturne']);
-  assert.equal(P.supportsLightPalette('editorial'), true);
-  assert.equal(P.supportsLightPalette('sideral'), false);
-  assert.equal(P.supportsLightPalette('nocturne'), false);
+  assert.deepEqual(P.DUAL_PALETTES, P.PALETTES);
+  for (const p of P.PALETTES) assert.equal(P.supportsLightPalette(p), true, `light mode supported for ${p}`);
   for (const p of P.PALETTES) assert.equal(P.normalizePalette(p), p);
   for (const x of [null, undefined, '', 'Forge', 'cyan', 'pcb', 'h', 42, {}]) assert.equal(P.normalizePalette(x), 'editorial');
   const m = new Map();
@@ -303,6 +310,15 @@ cas('les palettes sombres surchargent chacune leurs jetons de fond, texte et acc
     const bloc = jetonsDe(new RegExp(`^:root\\[data-theme="sombre"\\]\\[data-palette="${pal}"\\]$`));
     const manquants = requis.filter((k) => !(k in bloc));
     assert.deepEqual(manquants, [], `palette ${pal}`);
+  }
+});
+
+cas('all light palettes override their surface, text, accent, and scene ground tokens', () => {
+  const required = ['bg', 'panel', 'panel-2', 'line', 'text', 'muted', 'faint', 'accent', 'accent-rgb', 'accent-2', 'accent-2-rgb', 'on-accent', 'scene-fond'];
+  for (const pal of ['emeraude', 'forge', 'obsidienne', 'nocturne', 'editorial']) {
+    const block = jetonsDe(new RegExp(`^:root\\[data-theme="clair"\\]\\[data-palette="${pal}"\\]$`));
+    const missing = required.filter((k) => !(k in block));
+    assert.deepEqual(missing, [], `light palette ${pal}`);
   }
 });
 
@@ -477,8 +493,8 @@ for (const [nom, j] of TOUTES_PALETTES) {
   });
 }
 
-cas('noms de dépôts (scène 3D) : ≥ 4,5:1 sur les trois fonds de chaque palette sombre', () => {
-  for (const [nom, j] of [['sideral', SOMBRE], ['emeraude', EMERAUDE], ['forge', FORGE], ['obsidienne', OBSIDIENNE], ['nocturne', NOCTURNE], ['editorial', EDITORIAL_SOMBRE]]) {
+cas('repository names (3D scene): >= 4.5:1 on all three grounds across all dark and light palettes', () => {
+  for (const [nom, j] of TOUTES_PALETTES) {
     const fonds = FONDS.map((f) => hex6(j[f]));
     for (let i = 0; i < T.SLOT_COLORS.length; i += 1) {
       for (const f of fonds) {

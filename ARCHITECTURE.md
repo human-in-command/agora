@@ -85,6 +85,7 @@ Individual coding harnesses are treated as interchangeable execution engines ben
 - Schema evolution uses sequential, immutable SQL migrations embedded in the Go server binary (`server/db/migrations/000001_baseline.sql`, `000002_...`, etc.) and tracked in `schema_migrations`.
 - Each migration runs inside a single atomic transaction on startup (`agora-server --auto-migrate`) or explicitly via `agora-migrate`, so upgrading an existing deployment requires zero manual SQL steps.
 - Every migration must be strictly **additive** (legacy columns/tables kept or backed up in `*_legacy`, zero silent data deletion, zero object-storage renames) and verified by an integration test upgrading a populated pre-migration PostgreSQL database.
+- For production multi-user deployments, `Dockerfile.go` and `docker-compose.prod.yml` package the Go server (`agora-server`), embedded migrations, static UI assets, and cross-compiled host connector binaries alongside PostgreSQL 17 and MinIO S3 object storage.
 
 ### 2.8 Operational Sobriety & JSONL Rotating Telemetry
 - Minimal runtime footprint: SQLite WAL, 7 Python dependencies, 0 JS build dependencies, 2 direct Go dependencies.

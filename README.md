@@ -101,6 +101,20 @@ On first boot, Agora automatically:
 
 > **Production HTTPS**: `docker-compose.yml` binds to `127.0.0.1:7820` by default. Place Agora behind Caddy, Nginx, or Traefik and set `AGORA_PUBLIC_URL=https://agora.example.com` and `AGORA_PASSKEY_RP_ID=agora.example.com` for Passkeys (WebAuthn) and Guest Gateway links.
 
+<details>
+<summary>Production Go + PostgreSQL 17 + MinIO stack (<code>docker-compose.prod.yml</code>)</summary>
+
+For multi-user or higher-throughput deployments, use `Dockerfile.go` with `docker-compose.prod.yml` (Go server, PostgreSQL 17, and MinIO S3 object storage, localhost-bound by default):
+
+```bash
+export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
+export MINIO_ROOT_PASSWORD="$(openssl rand -hex 24)"
+export AGORA_SECRET_KEY="$(openssl rand -hex 32)"
+docker compose -f docker-compose.prod.yml up -d --build
+```
+
+</details>
+
 ### 2. Enroll a machine
 
 Open **Machines → Enroll a machine** to generate a one-time installation command:
