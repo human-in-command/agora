@@ -156,7 +156,10 @@ async def asgi_call(app, method: str, path: str, *,
         return status, raw
 
 
-async def populate_async(etat: Path, port: int = 7950, forcer: bool = False) -> dict:
+async def populate_async(etat: Path, port: int = 7950, forcer: bool = False,
+                         preset: str = "default") -> dict:
+    if preset != "default":
+        return await _populate_preset_async(etat, port=port, forcer=forcer, preset=preset)
     etat = _check_safe_folder(etat)
     if etat.exists():
         if not forcer:
@@ -855,6 +858,7 @@ async def populate_async(etat: Path, port: int = 7950, forcer: bool = False) -> 
         info = {
             "etat": str(etat),
             "port": port,
+            "preset": "default",
             "config": str(cfg_path),
             "code_demo": CODE_DEMO,
             "users": {"clara": u_clara, "marcus": u_marcus, "soren": u_soren, "priya": u_priya},
@@ -863,6 +867,621 @@ async def populate_async(etat: Path, port: int = 7950, forcer: bool = False) -> 
             "threads": {"checkout": th1, "design": th2, "guest": th3, "team_product": th4,
                         "team_1a1": th4_1a1, "team_platform": th5, "soren_private": th6, "finance_ops": th7},
             "availabilities": {"clara_product": avail_clara_prod, "marcus_product": avail_marcus_prod},
+            "sessions": session_ids,
+            "cookies": {k: str(etat / f"cookie-{k}.txt") for k in cookies},
+            "machine_tokens": machine_tokens,
+        }
+        (etat / "demo-info.json").write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
+        os.chmod(etat / "demo-info.json", 0o600)
+        return info
+    finally:
+        await db.close()
+
+
+async def _populate_preset_async(etat: Path, port: int = 7950, forcer: bool = False,
+                                 preset: str = "solo") -> dict:
+    """Populate a synthetic demo database tailored for Network view presets:
+    - solo: Clara alone, no team sharing, 6 unequal-sized repos (~22 agents), rich active threads.
+    - team: Clara in Helios Studio with 4 teammates, 2 teams, lent agents & shared threads.
+    - org:  Clara in Helios Corp with 7 teammates, 3 teams, org halo, multiple lent agents,
+            shared threads across teams, and 1 external gateway guest.
+    """
+    if preset not in ("solo", "team", "org"):
+        raise ValueError(f"unknown preset: {preset!r}")
+    etat = _check_safe_folder(etat)
+    if etat.exists():
+        if not forcer:
+            raise RuntimeError(f"{etat} already exists (use --forcer to recreate)")
+        shutil.rmtree(etat)
+    etat.mkdir(parents=True, mode=0o700)
+    (etat / "pieces").mkdir(mode=0o700)
+    (etat / "poste").mkdir(mode=0o700)
+
+    cfg_path = _write_demo_config(etat, port)
+    cfg = load_config(str(cfg_path))
+    db = Database(cfg.database.path)
+    await db.connect()
+
+    now_dt = dt.datetime.now(dt.timezone.utc)
+    t_ago = lambda mins: _iso(now_dt - dt.timedelta(minutes=mins))  # noqa: E731
+    cookies: dict[str, str] = {}
+    machine_tokens: dict[str, str] = {}
+    facteur = interface.facteur(CODE_DEMO)
+
+    try:
+        u_clara = await pdb_people.create_first_user(
+            db, "clara", "Clara Moreau", t_ago(2000), "clara@helios.example")
+        users_map: dict[str, int] = {"clara": u_clara}
+
+        # Teammates per preset
+        teammates_spec: list[tuple[str, str, str, str, Optional[str], Optional[dict]]] = []
+        if preset == "team":
+            org_name = "Helios Studio"
+            teammates_spec = [
+                ("marcus", "Marcus Vance", "marcus@helios.example", "admin", "marcus-mac",
+                 {"os": "darwin", "arch": "arm64", "hostname": "marcus-mac"}),
+                ("sofia", "Sofia Chen", "sofia@helios.example", "member", "sofia-linux",
+                 {"os": "linux", "arch": "amd64", "hostname": "sofia-linux"}),
+                ("lucas", "Lucas Meyer", "lucas@helios.example", "member", "lucas-mac",
+                 {"os": "darwin", "arch": "arm64", "hostname": "lucas-mac"}),
+                ("nadia", "Nadia Benali", "nadia@helios.example", "member", None, None),
+            ]
+        elif preset == "org":
+            org_name = "Helios Corp"
+            teammates_spec = [
+                ("marcus", "Marcus Vance", "marcus@helios.example", "admin", "marcus-mac",
+                 {"os": "darwin", "arch": "arm64", "hostname": "marcus-mac"}),
+                ("sofia", "Sofia Chen", "sofia@helios.example", "member", "sofia-linux",
+                 {"os": "linux", "arch": "amd64", "hostname": "sofia-linux"}),
+                ("lucas", "Lucas Meyer", "lucas@helios.example", "member", "lucas-mac",
+                 {"os": "darwin", "arch": "arm64", "hostname": "lucas-mac"}),
+                ("nadia", "Nadia Benali", "nadia@helios.example", "member", None, None),
+                ("hugo", "Hugo Martin", "hugo@helios.example", "member", "hugo-win",
+                 {"os": "windows", "arch": "amd64", "hostname": "hugo-win"}),
+                ("amara", "Amara Okafor", "amara@helios.example", "member", "amara-mac",
+                 {"os": "darwin", "arch": "arm64", "hostname": "amara-mac"}),
+                ("kenji", "Kenji Sato", "kenji@helios.example", "member", None, None),
+            ]
+        else:
+            org_name = "Clara Workspace"
+
+        for idx, (login, display_name, email, _role, _mname, _sysinfo) in enumerate(teammates_spec):
+            uid = await pdb_people.create_user(db, login, display_name, t_ago(1900 - idx * 20), email)
+            users_map[login] = uid
+
+        async with db.transaction() as con:
+            await con.execute("UPDATE organizations SET name = ? WHERE id = 1", (org_name,))
+            org_id = 1
+            t_default = await odb.default_team(con, org_id)
+            teams_map: dict[str, int] = {}
+
+            for login, _dn, _em, role, _mn, _si in teammates_spec:
+                await con.execute(
+                    "INSERT INTO memberships (organization_id, user_id, role, created_at) VALUES (?,?,?,?)",
+                    (org_id, users_map[login], role, t_ago(1700)))
+                await con.execute(
+                    "INSERT OR IGNORE INTO team_members (team_id, user_id, created_at) VALUES (?,?,?)",
+                    (t_default, users_map[login], t_ago(1690)))
+
+            if preset == "team":
+                team_defs = [
+                    ("Product", ["clara", "marcus", "sofia", "nadia"]),
+                    ("Platform", ["clara", "marcus", "lucas"]),
+                ]
+            elif preset == "org":
+                team_defs = [
+                    ("Core", ["clara", "marcus", "lucas", "hugo"]),
+                    ("Product", ["clara", "sofia", "nadia", "amara"]),
+                    ("Finance & Ops", ["clara", "amara", "kenji"]),
+                ]
+            else:
+                team_defs = []
+
+            for tidx, (tname, members) in enumerate(team_defs):
+                cur = await con.execute(
+                    "INSERT INTO teams (organization_id, name, is_default, created_at) VALUES (?, ?, 0, ?)",
+                    (org_id, tname, t_ago(1850 - tidx * 10)))
+                tid = cur.lastrowid
+                teams_map[tname] = tid
+                for mlogin in members:
+                    await con.execute(
+                        "INSERT OR IGNORE INTO team_members (team_id, user_id, created_at) VALUES (?,?,?)",
+                        (tid, users_map[mlogin], t_ago(1650)))
+
+            # Interface codes + UI cookies
+            for login, uid in users_map.items():
+                await cdb.set_code(con, uid, facteur, t_ago(1600))
+                raw_cookie = secrets.token_urlsafe(32)
+                cookies[login] = raw_cookie
+                (etat / f"cookie-{login}.txt").write_text(raw_cookie + "\n", encoding="utf-8")
+                os.chmod(etat / f"cookie-{login}.txt", 0o600)
+                await con.execute(
+                    "INSERT INTO ui_sessions (token_hash, user_id, created_at, expires_at, short_code) "
+                    "VALUES (?,?,?,?,0)",
+                    (hashlib.sha256(raw_cookie.encode()).hexdigest(), uid,
+                     t_ago(15), _iso(now_dt + dt.timedelta(hours=24))))
+
+            # Machines & human agents
+            mach_ids: dict[str, int] = {}
+            human_ids: dict[str, int] = {}
+
+            async def add_machine(mname: str, owner_uid: int, sysinfo: dict) -> int:
+                cur = await con.execute(
+                    "INSERT INTO machines (name, kind, is_operator, created_at, system, owner_user_id) "
+                    "VALUES (?, 'machine', 0, ?, ?, ?)",
+                    (mname, t_ago(1500), json.dumps(sysinfo), owner_uid))
+                mid = cur.lastrowid
+                mach_ids[mname] = mid
+                tok = auth.generate_token()
+                machine_tokens[mname] = tok
+                await con.execute(
+                    "INSERT INTO machine_tokens (machine_id, token_hash, issued_at, issued_via) "
+                    "VALUES (?,?,?,'bootstrap')",
+                    (mid, auth.fingerprint(tok), t_ago(1500)))
+                return mid
+
+            m_clara = await add_machine(
+                "helios-linux", u_clara, {"os": "linux", "arch": "amd64", "hostname": "helios-linux"})
+            cur = await con.execute(
+                "INSERT INTO agents (machine_id, agent_type, name, repo, created_at, last_seen_at, user_id) "
+                "VALUES (?, 'humain', 'clara', 'aucun', ?, ?, ?)",
+                (m_clara, t_ago(1500), t_ago(1), u_clara))
+            human_ids["clara"] = cur.lastrowid
+
+            for login, _dn, _em, _role, mname, sysinfo in teammates_spec:
+                uid = users_map[login]
+                if mname and sysinfo:
+                    mid = await add_machine(mname, uid, sysinfo)
+                else:
+                    cur = await con.execute(
+                        "INSERT INTO machines (name, kind, is_operator, created_at, owner_user_id, interface) "
+                        "VALUES (?, 'application', 0, ?, ?, 1)",
+                        (f"interface-{login}", t_ago(1500), uid))
+                    mid = cur.lastrowid
+                    mach_ids[f"interface-{login}"] = mid
+                cur = await con.execute(
+                    "INSERT INTO agents (machine_id, agent_type, name, repo, created_at, last_seen_at, user_id) "
+                    "VALUES (?, 'humain', ?, 'aucun', ?, ?, ?)",
+                    (mid, login, t_ago(1500), t_ago(2), uid))
+                human_ids[login] = cur.lastrowid
+
+            # Distinct repository colors for Clara's 6 repos
+            for repo, slot in [
+                ("billing-core", 0), ("web-app", 1), ("docs-site", 2),
+                ("finance-ops", 3), ("design-system", 4), ("infra-scripts", 5),
+            ]:
+                await con.execute(
+                    "INSERT INTO repo_colors (repo, slot, set_by, set_at, owner_user_id) VALUES (?,?,?,?,?)",
+                    (repo, slot, "demo", t_ago(1200), u_clara))
+
+            # Tool accounts & live quotas for Clara (and teammates with machines)
+            provider_meta = {
+                "anthropic": ("Anthropic", "Max", "claude-code"),
+                "openai": ("OpenAI", "Pro", "codex"),
+                "google": ("Google", "Ultra", "gemini"),
+                "zai": ("Z.ai", "Coding", "zcode"),
+                "cursor": ("Cursor", "Enterprise", "cursor-agent"),
+            }
+            accounts_spec = [
+                (u_clara, "anthropic", "Claude Max", "abonnement", "anthropic:clara-max", 58.0, 39.0, "helios-linux"),
+                (u_clara, "openai", "ChatGPT Pro", "abonnement", "openai:clara-pro", 31.0, 29.0, "helios-linux"),
+                (u_clara, "google", "Gemini Ultra", "abonnement", "google:clara-ultra", 22.0, 26.0, "helios-linux"),
+                (u_clara, "zai", "GLM Coding Plan", "abonnement", "zai:clara-glm", 64.0, 44.0, "helios-linux"),
+                (u_clara, "cursor", "Cursor Pro", "abonnement", "cursor:clara-pro", 35.0, 21.0, "helios-linux"),
+            ]
+            for login, _dn, _em, _role, mname, _si in teammates_spec:
+                if mname:
+                    accounts_spec.append(
+                        (users_map[login], "anthropic", f"{login.title()} Team Plan", "abonnement",
+                         f"anthropic:{login}-team", 34.0, 25.0, mname))
+
+            account_ids: dict[str, int] = {}
+            for owner, prov, lib, ctype, key_value, u5h, u7d, mname in accounts_spec:
+                prov_label, plan_name, tool_id = provider_meta[prov]
+                caps_json = json.dumps({
+                    "provider_libelle": prov_label,
+                    "plan": plan_name,
+                    "principale": mname,
+                    "presentes": {"agora/account.quota.read": True},
+                    "postes": {mname: {"outils": [tool_id], "vu_le": t_ago(1), "etat": "confirme"}},
+                })
+                cur = await con.execute(
+                    "INSERT INTO tool_accounts (provider, label, type, capabilities, created_at, key, owner_user_id) "
+                    "VALUES (?,?,?,?,?,?,?)",
+                    (prov, lib, ctype, caps_json, t_ago(1400), key_value, owner))
+                cid = cur.lastrowid
+                account_ids[key_value] = cid
+                reset_5h = _iso(now_dt + dt.timedelta(hours=2, minutes=15))
+                reset_7d = _iso(now_dt + dt.timedelta(days=3, hours=6))
+                await con.execute(
+                    "INSERT INTO quotas (tool_account_id, \"window\", utilization, resets_at, measured_at, source, reliability, machine) "
+                    "VALUES (?, '5h', ?, ?, ?, 'connecteur', 'officiel', ?)",
+                    (cid, u5h, reset_5h, t_ago(1), mname))
+                await con.execute(
+                    "INSERT INTO quotas (tool_account_id, \"window\", utilization, resets_at, measured_at, source, reliability, machine) "
+                    "VALUES (?, 'semaine', ?, ?, ?, 'connecteur', 'officiel', ?)",
+                    (cid, u7d, reset_7d, t_ago(1), mname))
+
+            # Build unequal-sized sessions for Clara + teammates' lent liaisons
+            # Tuple: (code, mname, agent_type, repo, agent_name, role, acct_key, model, ctx_used, ctx_max, activity)
+            clara_flagship = [
+                ("bav01", "helios-linux", "claude-code", "billing-core", "billing-ledger", "Ledger Architect", "anthropic:clara-max", "claude-opus-5-5", 132000, 200000, "travaille"),
+                ("bav02", "helios-linux", "codex", "billing-core", "billing-stripe", "Stripe Idempotency", "openai:clara-pro", "gpt-5.3-codex", 94000, 200000, "travaille"),
+                ("bav03", "helios-linux", "gemini", "billing-core", "billing-retry", "Retry Worker", "google:clara-ultra", "gemini-4-neon-high", 178000, 1000000, "travaille"),
+                ("bav04", "helios-linux", "claude-code", "billing-core", "billing-tax", "EU VAT Engine", "anthropic:clara-max", "claude-sonnet-5-5", 118000, 200000, "inactif"),
+                ("bav05", "helios-linux", "cursor-agent", "billing-core", "billing-webhooks", "Webhook Replay", "cursor:clara-pro", "claude-sonnet-5-5-medium", 82000, 200000, "travaille"),
+                ("bav06", "helios-linux", "zcode", "billing-core", "billing-audit", "Ledger Audit", "zai:clara-glm", "glm-5.3", 104000, 200000, "inactif"),
+                ("bav07", "helios-linux", "codex", "billing-core", "billing-schema", "SQL Migrations", "openai:clara-pro", "gpt-5.3-codex", 76000, 200000, "inactif"),
+                ("bav08", "helios-linux", "gemini", "billing-core", "billing-bench", "Load Benchmarks", "google:clara-ultra", "gemini-4-neon-medium", 142000, 1000000, "inactif"),
+                ("bav09", "helios-linux", "claude-code", "billing-core", "billing-recon", "Bank Reconciliation", "anthropic:clara-max", "claude-sonnet-5-5", 91000, 200000, "inactif"),
+                ("bav10", "helios-linux", "cursor-agent", "billing-core", "billing-sdk", "Client SDK", "cursor:clara-pro", "claude-sonnet-5-5-medium", 68000, 200000, "inactif"),
+            ]
+            clara_secondary = [
+                ("web01", "helios-linux", "claude-code", "web-app", "web-checkout", "Checkout Flow", "anthropic:clara-max", "claude-opus-5-5", 121000, 200000, "travaille"),
+                ("web02", "helios-linux", "cursor-agent", "web-app", "web-cart", "Cart State", "cursor:clara-pro", "claude-sonnet-5-5-medium", 88000, 200000, "travaille"),
+                ("web03", "helios-linux", "codex", "web-app", "web-e2e", "Playwright E2E", "openai:clara-pro", "gpt-5.3-codex", 79000, 200000, "inactif"),
+                ("web04", "helios-linux", "gemini", "web-app", "web-perf", "Bundle Perf", "google:clara-ultra", "gemini-4-neon-medium", 115000, 1000000, "inactif"),
+                ("web05", "helios-linux", "claude-code", "web-app", "web-a11y", "A11y Audit", "anthropic:clara-max", "claude-sonnet-5-5", 64000, 200000, "inactif"),
+            ]
+            clara_medium = [
+                ("doc01", "helios-linux", "gemini", "docs-site", "docs-quickstart", "Quickstart Guide", "google:clara-ultra", "gemini-4-neon-medium", 92000, 1000000, "travaille"),
+                ("doc02", "helios-linux", "codex", "docs-site", "docs-api", "OpenAPI Reference", "openai:clara-pro", "gpt-5.3-codex", 71000, 200000, "inactif"),
+                ("doc03", "helios-linux", "claude-code", "docs-site", "docs-release", "Release Notes", "anthropic:clara-max", "claude-sonnet-5-5", 53000, 200000, "inactif"),
+            ]
+            clara_peripherals = [
+                ("fin01", "helios-linux", "claude-code", "finance-ops", "finance-vat", "VAT & Invoice Audit", "anthropic:clara-max", "claude-sonnet-5-5", 67000, 200000, "travaille"),
+                ("fin02", "helios-linux", "gemini", "finance-ops", "finance-budget", "Q4 Budget Brief", "google:clara-ultra", "gemini-4-neon-medium", 78000, 1000000, "inactif"),
+                ("des01", "helios-linux", "gemini", "design-system", "design-tokens", "Contrast & Tokens", "google:clara-ultra", "gemini-4-neon-high", 154000, 1000000, "travaille"),
+                ("inf01", "helios-linux", "codex", "infra-scripts", "infra-deploy", "Deploy Scripts", "openai:clara-pro", "gpt-5.3-codex", 58000, 200000, "inactif"),
+            ]
+
+            if preset == "solo":
+                sessions_spec = clara_flagship + clara_secondary + clara_medium + clara_peripherals
+                liaisons_spec: list[tuple[str, str, str]] = []
+            elif preset == "team":
+                sessions_spec = (
+                    clara_flagship[:8]
+                    + clara_secondary[:4]
+                    + clara_peripherals[:3]
+                    + [
+                        # Clara's liaisons
+                        ("kivon", "helios-linux", "claude-code", "web-app", "clara-product-liaison", "Product Liaison", "anthropic:clara-max", "claude-sonnet-5-5", 62000, 200000, "travaille"),
+                        ("loran", "helios-linux", "codex", "billing-core", "clara-platform-liaison", "Platform Liaison", "openai:clara-pro", "gpt-5.3-codex", 74000, 200000, "travaille"),
+                        # Teammates' lent liaisons
+                        ("piven", "marcus-mac", "claude-code", "mobile-ios", "marcus-ios-liaison", "iOS Liaison", "anthropic:marcus-team", "claude-sonnet-5-5", 81000, 200000, "travaille"),
+                        ("savin", "sofia-linux", "gemini", "design-web", "sofia-ux-liaison", "UX Liaison", "anthropic:sofia-team", "gemini-4-neon-medium", 95000, 1000000, "inactif"),
+                        ("tovan", "lucas-mac", "codex", "infra-core", "lucas-sre-liaison", "SRE Liaison", "anthropic:lucas-team", "gpt-5.3-codex", 89000, 200000, "travaille"),
+                    ]
+                )
+                liaisons_spec = [
+                    ("kivon", "Product", "clara"),
+                    ("loran", "Platform", "clara"),
+                    ("piven", "Product", "marcus"),
+                    ("savin", "Product", "sofia"),
+                    ("tovan", "Platform", "lucas"),
+                ]
+            else:  # org
+                sessions_spec = (
+                    clara_flagship[:9]
+                    + clara_secondary[:5]
+                    + clara_medium[:3]
+                    + clara_peripherals
+                    + [
+                        # Clara's liaisons across all 3 teams
+                        ("kivon", "helios-linux", "claude-code", "billing-core", "clara-core-liaison", "Core Liaison", "anthropic:clara-max", "claude-sonnet-5-5", 71000, 200000, "travaille"),
+                        ("loran", "helios-linux", "codex", "web-app", "clara-product-liaison", "Product Liaison", "openai:clara-pro", "gpt-5.3-codex", 66000, 200000, "travaille"),
+                        ("maren", "helios-linux", "gemini", "finance-ops", "clara-finance-liaison", "Finance Liaison", "google:clara-ultra", "gemini-4-neon-medium", 59000, 1000000, "inactif"),
+                        # Teammates' lent liaisons across Core, Product, Finance & Ops
+                        ("piven", "marcus-mac", "claude-code", "core-runtime", "marcus-core-liaison", "Core Runtime Liaison", "anthropic:marcus-team", "claude-sonnet-5-5", 84000, 200000, "travaille"),
+                        ("tovan", "lucas-mac", "codex", "core-mesh", "lucas-mesh-liaison", "Mesh Liaison", "anthropic:lucas-team", "gpt-5.3-codex", 91000, 200000, "travaille"),
+                        ("halon", "hugo-win", "gemini", "core-ci", "hugo-ci-liaison", "CI Liaison", "anthropic:hugo-team", "gemini-4-neon-medium", 73000, 1000000, "inactif"),
+                        ("savin", "sofia-linux", "claude-code", "product-ux", "sofia-ux-liaison", "UX Liaison", "anthropic:sofia-team", "claude-sonnet-5-5", 77000, 200000, "travaille"),
+                        ("amira", "amara-mac", "codex", "ops-ledger", "amara-ops-liaison", "Ops Liaison", "anthropic:amara-team", "gpt-5.3-codex", 69000, 200000, "travaille"),
+                    ]
+                )
+                liaisons_spec = [
+                    ("kivon", "Core", "clara"),
+                    ("loran", "Product", "clara"),
+                    ("maren", "Finance & Ops", "clara"),
+                    ("piven", "Core", "marcus"),
+                    ("tovan", "Core", "lucas"),
+                    ("halon", "Core", "hugo"),
+                    ("savin", "Product", "sofia"),
+                    ("amira", "Finance & Ops", "amara"),
+                ]
+
+            session_ids: dict[str, int] = {}
+            session_agents: dict[str, int] = {}
+            for code, mname, atype, repo, aname, role, ccle, modele, cused, cmax, act in sessions_spec:
+                cur = await con.execute(
+                    "INSERT INTO agents (machine_id, agent_type, name, repo, created_at, last_seen_at) "
+                    "VALUES (?,?,?,?,?,?)",
+                    (mach_ids[mname], atype, aname, repo, t_ago(240), t_ago(1)))
+                aid = cur.lastrowid
+                cur = await con.execute(
+                    "INSERT INTO sessions (agent_id, code, role, adapter, wake_mode, started_at, last_seen_at, "
+                    "ended_at, end_reason, last_pulse_at, pulse_state, tool_account_id, model, context_used, "
+                    "context_max, in_turn, measured_at, deliverer, deliverer_at, activity_state, activity_since, "
+                    "activity_at, tokens_input, tokens_output, tokens_cache_read, tokens_request_count, tokens_at, "
+                    "nature, metric_state) "
+                    "VALUES (?,?,?,'connecteur','poussee',?,?,NULL,NULL,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'remplissage','ok')",
+                    (aid, code, role, t_ago(160), t_ago(1), t_ago(0),
+                     "vivant_occupe" if act == "travaille" else "vivant_inactif",
+                     account_ids[ccle], modele, cused, cmax,
+                     1 if act == "travaille" else 0,
+                     t_ago(1), "connecteur", t_ago(0),
+                     act, t_ago(4), t_ago(0),
+                     cused * 2, cused // 4, cused * 3, 22, t_ago(1)))
+                sid = cur.lastrowid
+                session_ids[code] = sid
+                session_agents[code] = aid
+                for m_off in (28, 18, 10, 4, 1):
+                    await con.execute(
+                        "INSERT OR IGNORE INTO activity_minutes (session_id, minute, working_seconds, input, output, cache_read, cache_write, requests) "
+                        "VALUES (?,?,?,?,?,?,?,?)",
+                        (sid, _minute(now_dt - dt.timedelta(minutes=m_off)),
+                         44 if act == "travaille" else 16,
+                         16000, 2900, 38000, 5000, 4))
+
+            for scode, tname, owner_login in liaisons_spec:
+                await con.execute(
+                    "INSERT INTO availabilities (agent_id, team_id, direction, granted_by, granted_at, liaison_session_id) "
+                    "VALUES (?, ?, 'both', ?, ?, ?)",
+                    (session_agents[scode], teams_map[tname], users_map[owner_login],
+                     t_ago(200), session_ids[scode]))
+
+            async def create_thread(subject, goal, scope, creator_agent, creator_session,
+                                    owner_uid=None, team_id=None, vis="team", acces="libre",
+                                    created_ago=55):
+                cur = await con.execute(
+                    "INSERT INTO threads (type, subject, created_by, created_session, created_at, state, "
+                    "last_activity_at, goal, scope, owner_user_id, team_id, team_visibility, access) "
+                    "VALUES ('ferme',?,?,?,?,'ouvert',?,?,?,?,?,?,?)",
+                    (subject, creator_agent, creator_session, t_ago(created_ago), t_ago(2), goal,
+                     scope, owner_uid, team_id, vis, acces))
+                return cur.lastrowid
+
+            async def add_participant(tid, agent_id, session_id=None, role="membre", ago=50):
+                await con.execute(
+                    "INSERT INTO thread_participants (thread_id, agent_id, session_id, role, joined_at, reads_from) "
+                    "VALUES (?,?,?,?,?,0)",
+                    (tid, agent_id, session_id, role, t_ago(ago)))
+
+            async def add_message(tid, agent_id, session_id, content, ago=5):
+                cur = await con.execute(
+                    "INSERT INTO messages (thread_id, kind, author_agent, author_session, content, created_at) "
+                    "VALUES (?,'message',?,?,?,?)",
+                    (tid, agent_id, session_id, content, t_ago(ago)))
+                mid = cur.lastrowid
+                await con.execute(
+                    "UPDATE threads SET last_message_id = ?, last_activity_at = ? WHERE id = ?",
+                    (mid, t_ago(ago), tid))
+                return mid
+
+            async def wire_thread(subject, goal, scope, session_codes, msgs, *,
+                                  owner_uid=None, team_id=None, human_logins=None):
+                h_list = human_logins or ["clara"]
+                creator_h = human_ids[h_list[0]]
+                tid = await create_thread(
+                    subject, goal, scope, creator_h, None,
+                    owner_uid=owner_uid, team_id=team_id,
+                    acces="invitation" if scope == "team" else "libre")
+                for idx, hlogin in enumerate(h_list):
+                    await add_participant(tid, human_ids[hlogin], None,
+                                          "createur" if idx == 0 else "membre", 50 - idx)
+                for sc in session_codes:
+                    if sc in session_ids:
+                        await add_participant(tid, session_agents[sc], session_ids[sc], "membre", 45)
+                last_mid = None
+                for sc, text, ago in msgs:
+                    if sc in session_ids:
+                        last_mid = await add_message(tid, session_agents[sc], session_ids[sc], text, ago=ago)
+                    elif sc in human_ids:
+                        last_mid = await add_message(tid, human_ids[sc], None, text, ago=ago)
+                if last_mid is not None:
+                    for sc in session_codes[:3]:
+                        if sc in session_ids:
+                            await con.execute(
+                                "INSERT OR REPLACE INTO thread_receipts (session_id, thread_id, received_upto, received_at, mode) "
+                                "VALUES (?,?,?,?, 'poussee')",
+                                (session_ids[sc], tid, last_mid, t_ago(1)))
+                return tid
+
+            threads_map: dict[str, int] = {}
+
+            # Clara's personal active threads (all presets, messages within last 28 minutes)
+            threads_map["billing_v3"] = await wire_thread(
+                "Billing Core — Idempotency & Ledger Freeze",
+                "Verify double-entry ledger invariants and retry budget under peak load",
+                "personal", ["bav01", "bav02", "bav03", "bav04", "bav05", "web01"],
+                [
+                    ("bav01", "Double-entry ledger invariant suite passed 142/142 cases.", 24),
+                    ("bav02", "Stripe idempotency keys rotated cleanly with 72h TTL.", 16),
+                    ("bav03", "Retry worker p99 stayed under 92 ms during 10x burst replay.", 9),
+                    ("web01", "Checkout UI aligned with new PaymentIntent error taxonomy.", 3),
+                ],
+                owner_uid=u_clara,
+            )
+            threads_map["billing_ops"] = await wire_thread(
+                "Billing Core — Schema Migration & Benchmarks",
+                "Zero-downtime index rollout and reconciliation audit",
+                "personal", ["bav06", "bav07", "bav08", "bav09", "bav10"],
+                [
+                    ("bav07", "Online index build validated on 40M synthetic ledger rows.", 21),
+                    ("bav08", "Throughput held steady at 3,800 tx/s with zero lock contention.", 11),
+                    ("bav06", "Audit trail hash chain verified across all backfill partitions.", 4),
+                ],
+                owner_uid=u_clara,
+            )
+            threads_map["web_checkout"] = await wire_thread(
+                "Web App — Checkout & Design System Polish",
+                "Align cart state transitions, keyboard focus rings, and Playwright coverage",
+                "personal", ["web01", "web02", "web03", "web04", "web05", "des01"],
+                [
+                    ("web02", "Cart optimistic rollback handles offline reconnect cleanly.", 19),
+                    ("des01", "Contrast tokens verified >= 5.2:1 across dark and light themes.", 8),
+                    ("web03", "Playwright checkout matrix green on Chromium, Firefox, WebKit.", 2),
+                ],
+                owner_uid=u_clara,
+            )
+            threads_map["finance_close"] = await wire_thread(
+                "Finance Ops — Q4 Invoice Reconciliation",
+                "Reconcile supplier PDFs and prepare Q4 vendor renewals",
+                "personal", ["fin01", "fin02"],
+                [
+                    ("fin01", "Reconciled 42 supplier PDFs inside finance-ops; 2 duplicate charges flagged.", 14),
+                    ("fin02", "Q4 budget brief ready for sign-off.", 5),
+                ],
+                owner_uid=u_clara,
+            )
+
+            if preset in ("solo", "org"):
+                threads_map["docs_launch"] = await wire_thread(
+                    "Docs Site — Quickstart & OpenAPI Reference",
+                    "Publish v2.4 quickstart, OpenAPI spec, and release notes",
+                    "personal", ["doc01", "doc02", "doc03", "web01"],
+                    [
+                        ("doc01", "Single-command quickstart tested end-to-end on clean Linux & macOS.", 17),
+                        ("doc02", "OpenAPI reference synced with /api/v3/ui/overview schema.", 6),
+                    ],
+                    owner_uid=u_clara,
+                )
+                threads_map["infra_rollout"] = await wire_thread(
+                    "Infra Scripts — Canary Rollout Guard",
+                    "Automate canary promotion and rollback thresholds",
+                    "personal", ["inf01", "bav05"],
+                    [
+                        ("inf01", "Canary health gate checks p99 latency and 5xx budget every 30s.", 12),
+                        ("bav05", "Webhook replay drain hook integrated into pre-rollback script.", 4),
+                    ],
+                    owner_uid=u_clara,
+                )
+
+            # Shared team threads
+            if preset == "team":
+                threads_map["team_product_release"] = await wire_thread(
+                    "Product — Release 2.4 Web & iOS Parity",
+                    "Coordinate checkout payload freeze between Web, iOS, and UX",
+                    "team", ["kivon", "piven", "savin"],
+                    [
+                        ("marcus", "iOS offline queue passes 62/62 tests; ready for payload freeze.", 22),
+                        ("kivon", "Shared OpenAPI diff for POST /v3/checkout with Product liaisons.", 13),
+                        ("piven", "Verified optional offline_attempt_id field on iOS 18+.", 6),
+                        ("savin", "Confirmed empty-state & error copy parity across Web and iOS.", 2),
+                    ],
+                    team_id=teams_map["Product"],
+                    human_logins=["clara", "marcus", "sofia", "nadia"],
+                )
+                threads_map["team_product_triage"] = await wire_thread(
+                    "Product — Mobile Onboarding Triage",
+                    "Triage first-run onboarding friction reported in beta",
+                    "team", ["kivon", "piven"],
+                    [
+                        ("nadia", "Beta cohort loves the one-step pairing flow; 2 copy tweaks left.", 15),
+                        ("kivon", "Drafted copy adjustments for review.", 7),
+                    ],
+                    team_id=teams_map["Product"],
+                    human_logins=["clara", "marcus", "nadia"],
+                )
+                threads_map["team_platform_sre"] = await wire_thread(
+                    "Platform — Multi-Region Failover Readiness",
+                    "Validate read-replica promotion and webhook replay under 45s",
+                    "team", ["loran", "tovan"],
+                    [
+                        ("lucas", "Staging failover drill completed in 29.8s with zero dropped writes.", 18),
+                        ("loran", "Billing retry workers drained cleanly during replica promotion.", 9),
+                        ("tovan", "Prometheus SLO alerts tuned for regional DNS cutover.", 3),
+                    ],
+                    team_id=teams_map["Platform"],
+                    human_logins=["clara", "marcus", "lucas"],
+                )
+
+            elif preset == "org":
+                threads_map["org_core_failover"] = await wire_thread(
+                    "Core — Multi-Region Runtime & Failover",
+                    "Coordinate core runtime cutover, mesh routing, and CI gates",
+                    "team", ["kivon", "piven", "tovan", "halon"],
+                    [
+                        ("marcus", "Core runtime v2.4 RC cut; starting multi-region failover drill.", 25),
+                        ("kivon", "Ledger write fence verified across active-passive switch.", 15),
+                        ("piven", "Runtime pool reconnected in 420 ms after primary handoff.", 8),
+                        ("tovan", "Mesh health probes converged with zero 5xx spikes.", 3),
+                    ],
+                    team_id=teams_map["Core"],
+                    human_logins=["clara", "marcus", "lucas", "hugo"],
+                )
+                threads_map["org_core_ci"] = await wire_thread(
+                    "Core — Release Pipeline & Canary Gates",
+                    "Keep CI latency under 6 minutes across Linux, macOS, and Windows",
+                    "team", ["kivon", "halon"],
+                    [
+                        ("hugo", "Windows runner cache hit rate reached 91%.", 16),
+                        ("halon", "Matrix build green across all 3 platforms.", 6),
+                    ],
+                    team_id=teams_map["Core"],
+                    human_logins=["clara", "hugo", "lucas"],
+                )
+                threads_map["org_product_launch"] = await wire_thread(
+                    "Product — Q4 Launch Readiness & UX Sign-Off",
+                    "Align Web, Design, and Product on Q4 release checklist",
+                    "team", ["loran", "savin"],
+                    [
+                        ("sofia", "Finalized responsive layout audit across desktop and tablet.", 20),
+                        ("loran", "Synced checkout flow changes with Product preview build.", 10),
+                        ("savin", "All 18 design review items resolved and verified.", 4),
+                    ],
+                    team_id=teams_map["Product"],
+                    human_logins=["clara", "sofia", "nadia", "amara"],
+                )
+                threads_map["org_finance_close"] = await wire_thread(
+                    "Finance & Ops — Vendor Renewals & Compliance",
+                    "Coordinate Q4 vendor renewals and EU VAT audit sign-off",
+                    "team", ["maren", "amira"],
+                    [
+                        ("amara", "Consolidated Q4 vendor renewal quotes across all 3 business units.", 17),
+                        ("maren", "Cross-checked cloud spend variance against budget forecast.", 9),
+                        ("amira", "EU reverse-charge VAT packet ready for executive review.", 2),
+                    ],
+                    team_id=teams_map["Finance & Ops"],
+                    human_logins=["clara", "amara", "kenji"],
+                )
+
+                # External gateway guest (Elena, Design Partner) on a personal thread of Clara
+                th_guest = await create_thread(
+                    "Partner Review — Q4 Onboarding Experience",
+                    "Collect external design partner feedback via zero-account guest gateway",
+                    "personal", human_ids["clara"], None, owner_uid=u_clara, created_ago=50)
+                await add_participant(th_guest, human_ids["clara"], None, "createur", 50)
+                await add_participant(th_guest, session_agents["doc01"], session_ids["doc01"], "membre", 45)
+                cur = await con.execute(
+                    "INSERT INTO agents (machine_id, agent_type, name, repo, created_at, last_seen_at) "
+                    "VALUES (?, 'application', 'guest-design-partner', 'aucun', ?, ?)",
+                    (m_clara, t_ago(45), t_ago(5)))
+                guest_agent_id = cur.lastrowid
+                await con.execute(
+                    "INSERT INTO gateways (thread_id, name, agent_id, salt, code_hash, token_hash, created_by, "
+                    "created_by_user, created_at, expires_on, activated_at, seen_on, history) "
+                    "VALUES (?, 'Elena (Design Partner)', ?, 'demosel02', ?, ?, 'clara@agora', ?, ?, ?, ?, ?, 1)",
+                    (th_guest, guest_agent_id,
+                     hashlib.sha256(b"demo-guest-code-org").hexdigest(),
+                     hashlib.sha256(b"demo-guest-token-org").hexdigest(),
+                     u_clara, t_ago(45), _iso(now_dt + dt.timedelta(hours=48)), t_ago(40), t_ago(5)))
+                await add_message(
+                    th_guest, guest_agent_id, None,
+                    "The onboarding checklist reads super clearly! Ready to sign off on the Q4 flow.",
+                    ago=5)
+                threads_map["guest_partner"] = th_guest
+
+        info = {
+            "etat": str(etat),
+            "port": port,
+            "preset": preset,
+            "config": str(cfg_path),
+            "code_demo": CODE_DEMO,
+            "organization": org_name,
+            "users": users_map,
+            "teams": teams_map,
+            "threads": threads_map,
             "sessions": session_ids,
             "cookies": {k: str(etat / f"cookie-{k}.txt") for k in cookies},
             "machine_tokens": machine_tokens,
@@ -1119,20 +1738,70 @@ def refresh_demo_timestamps(db_path: Path) -> None:
             )
             con.execute("UPDATE agents SET last_seen_at = ?", (one_min_ago,))
             con.execute("UPDATE ui_sessions SET expires_at = ?", (cookie_exp,))
+
+            # Shift messages, threads, receipts, activity_minutes, and gateways forward
+            # whenever the latest message has aged so the 3h Network window stays populated.
+            msg_row = con.execute("SELECT MAX(created_at) FROM messages").fetchone()
+            latest_msg = _parse_iso_utc(msg_row[0] if msg_row else None)
+            if latest_msg is not None:
+                msg_delta = (now_dt - dt.timedelta(minutes=1)) - latest_msg
+                if msg_delta.total_seconds() > 120:
+                    for mid, m_raw in con.execute("SELECT id, created_at FROM messages").fetchall():
+                        m_dt = _parse_iso_utc(m_raw)
+                        if m_dt is not None:
+                            shifted = min(m_dt + msg_delta, now_dt - dt.timedelta(seconds=30))
+                            con.execute("UPDATE messages SET created_at = ? WHERE id = ?",
+                                        (_iso(shifted), mid))
+                    for tid, la_raw in con.execute("SELECT id, last_activity_at FROM threads").fetchall():
+                        la_dt = _parse_iso_utc(la_raw)
+                        if la_dt is not None:
+                            shifted = min(la_dt + msg_delta, now_dt - dt.timedelta(seconds=30))
+                            con.execute("UPDATE threads SET last_activity_at = ? WHERE id = ?",
+                                        (_iso(shifted), tid))
+                    con.execute("UPDATE thread_receipts SET received_at = ?", (one_min_ago,))
+                    act_rows = con.execute(
+                        "SELECT session_id, minute, working_seconds, input, output, cache_read, cache_write, requests "
+                        "FROM activity_minutes"
+                    ).fetchall()
+                    if act_rows:
+                        con.execute("DELETE FROM activity_minutes")
+                        for sid, min_raw, ws, inp, outp, cr, cw, reqs in act_rows:
+                            a_dt = _parse_iso_utc(min_raw)
+                            if a_dt is not None:
+                                shifted = min(a_dt + msg_delta, now_dt - dt.timedelta(minutes=1))
+                                con.execute(
+                                    "INSERT OR IGNORE INTO activity_minutes "
+                                    "(session_id, minute, working_seconds, input, output, cache_read, cache_write, requests) "
+                                    "VALUES (?,?,?,?,?,?,?,?)",
+                                    (sid, _minute(shifted), ws, inp, outp, cr, cw, reqs),
+                                )
+                    gw_exp = _iso(now_dt + dt.timedelta(hours=48))
+                    con.execute(
+                        "UPDATE gateways SET expires_on = ?, seen_on = CASE WHEN seen_on IS NOT NULL THEN ? ELSE NULL END",
+                        (gw_exp, one_min_ago),
+                    )
     finally:
         con.close()
 
 
-def serve_demo(etat: Path, port: int) -> int:
+def serve_demo(etat: Path, port: int, preset: str = "default") -> int:
     import setproctitle as _spt
     from sentinel_agora.v2 import __main__ as server_main
     from sentinel_agora.v2 import sweeper
 
     etat = _check_safe_folder(etat)
     cfg_path = etat / "agora.yaml"
-    if not cfg_path.is_file():
-        asyncio.run(populate_async(etat, port=port, forcer=True))
+    info_path = etat / "demo-info.json"
+    existing_preset: Optional[str] = None
+    if info_path.is_file():
+        try:
+            existing_preset = json.loads(info_path.read_text(encoding="utf-8")).get("preset", "default")
+        except ValueError:
+            existing_preset = None
+    if not cfg_path.is_file() or (existing_preset is not None and existing_preset != preset):
+        asyncio.run(populate_async(etat, port=port, forcer=True, preset=preset))
     else:
+        _write_demo_config(etat, port)
         cfg = load_config(str(cfg_path))
         db_file = Path(cfg.database.path)
         if db_file.is_file():
@@ -1172,20 +1841,21 @@ def main(argv=None) -> int:
     pp = sp.add_parser("peupler", help="créer et peupler l'instance démo 100 %% fictive")
     pp.add_argument("--etat", type=Path, required=True)
     pp.add_argument("--port", type=int, default=7950)
+    pp.add_argument("--preset", choices=("default", "solo", "team", "org"), default="default")
     pp.add_argument("--forcer", action="store_true")
 
     pr = sp.add_parser("recette", help="exécuter la recette bout-en-bout Multi-Org / Multi-Équipe")
     pr.add_argument("--etat", type=Path, default=None)
 
     ps = sp.add_parser("servir", help="lancer le serveur HTTP démo sur 127.0.0.1")
-    ps.add_argument("--etat", type=Path, required=True)
+    ps.add_argument("--etat", type=Path, default=None)
     ps.add_argument("--port", type=int, default=7950)
+    ps.add_argument("--preset", choices=("default", "solo", "team", "org"), default="default")
 
     args = p.parse_args(argv)
     if args.geste == "peupler":
-        info = asyncio.run(populate_async(args.etat, port=args.port, forcer=args.forcer))
-        print(f"Instance démo prête dans {info['etat']} (code : {info['code_demo']}, port {info['port']})")
-        print(f"  Organisations : Helios Studio, Atlas Platform · 4 humains · 3 machines · 16 sessions")
+        info = asyncio.run(populate_async(args.etat, port=args.port, forcer=args.forcer, preset=args.preset))
+        print(f"Instance démo prête dans {info['etat']} (preset : {info.get('preset', 'default')}, code : {info['code_demo']}, port {info['port']})")
         return 0
     if args.geste == "recette":
         if args.etat:
@@ -1195,7 +1865,10 @@ def main(argv=None) -> int:
                 res = asyncio.run(multiorg_recipe_async(Path(tmp) / "demo"))
         print(f"Recette Multi-Org OK ({len(res['checks'])} contrôles) : {', '.join(res['checks'])}")
         return 0
-    return serve_demo(args.etat, args.port)
+    etat_dir = args.etat or Path(
+        "/tmp/agora-demo" if args.preset == "default" else f"/tmp/agora-demo-{args.preset}"
+    )
+    return serve_demo(etat_dir, args.port, preset=args.preset)
 
 
 if __name__ == "__main__":

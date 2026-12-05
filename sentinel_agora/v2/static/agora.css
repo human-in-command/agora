@@ -8719,7 +8719,8 @@ a.docs-g-t:hover { color: var(--accent-2); }
 /* Editorial ("Human in Command") palette — display serif typography on page
    and decision titles only, hairline borders, flat obsidian/paper surfaces,
    4px geometry, and gold strictly reserved for human decisions. */
-:root[data-palette="editorial"] .top .wordmark { font-size: 26px; gap: 10px; }
+:root[data-palette="editorial"] .top .wordmark { font-size: 33px; gap: 12px; }
+@media (max-width: 760px) { :root[data-palette="editorial"] .top .wordmark { font-size: 26px; gap: 10px; } }
 :root[data-palette="editorial"] .top .wordmark .mot {
   font-family: var(--serif); font-variation-settings: "opsz" 144, "SOFT" 0, "WONK" 0;
   font-weight: 420; letter-spacing: -.02em;
@@ -8873,9 +8874,6 @@ a.docs-g-t:hover { color: var(--accent-2); }
 :root[data-palette="editorial"] .pt-av,
 :root[data-theme="clair"][data-palette="editorial"] .pt-av {
   color: var(--accent-2); border-color: var(--accent-2);
-}
-:root[data-palette="editorial"] .msg.request:not(.mine) .msg-name {
-  color: var(--accent);
 }
 :root[data-palette="editorial"] .msg.request .msg-body,
 :root[data-palette="editorial"] #thread-main .thread-stream .msg.request:not(.mine) > .msg-body {
@@ -9293,11 +9291,17 @@ a.docs-g-t:hover { color: var(--accent-2); }
   .goal-edit-btn, .ss-search, .ss-col, .ss-ic, .ss-s, .ss-action-link, .rp-toolbar, .rp-search, .team-agent-row,
   .cp-logo, .cp-fen, .mc-os, .btn, .chip, .thread-goal, .thread-docs, .thread-people, .thread-tracking, code, select, textarea,
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"])) { border-radius: var(--da-radius); }
-/* Participants in the Editorial theme: names are plain text; the identity colour stays on the
-   small dot and the avatar initials only, softened so that no saturated hue competes with the
-   gold. */
+/* Participants in the Editorial theme: each speaker keeps an identity colour in the name, the
+   dot and the avatar initials. The hue is blended with the text colour so that it reads as a
+   tinted ink rather than a saturated label competing with the gold. */
 :root[data-palette="editorial"] .msg-name,
-:root[data-palette="editorial"] .msg-departure-who { color: var(--text-strong); }
+:root[data-palette="editorial"] .msg-departure-who {
+  color: color-mix(in oklab, var(--sess, var(--text-strong)) 88%, var(--text-strong));
+}
+:root[data-theme="clair"][data-palette="editorial"] .msg-name,
+:root[data-theme="clair"][data-palette="editorial"] .msg-departure-who {
+  color: color-mix(in oklab, var(--sess-light, var(--sess, var(--text-strong))) 88%, var(--text-strong));
+}
 :root[data-palette="editorial"] .sess-dot { width: 8px; height: 8px; background: color-mix(in oklab, var(--sess, var(--muted)) 58%, var(--muted)); }
 :root[data-theme="clair"][data-palette="editorial"] .sess-dot { background: color-mix(in oklab, var(--sess-light, var(--sess, var(--muted))) 58%, var(--muted)); }
 :root[data-palette="editorial"] #thread-main .thread-stream .msg-av, :root[data-palette="editorial"] .pt-av, :root[data-palette="editorial"] .trv-av, :root[data-palette="editorial"] #view-sessions .ss-o-i, :root[data-palette="editorial"] .msg-departure-ic { color: color-mix(in oklab, var(--sess, var(--muted)) 58%, var(--muted)); }

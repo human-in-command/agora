@@ -342,7 +342,7 @@ class ReponseAllegee(unittest.TestCase):
             v = aw(vr.vue(None, context.Config(), 3, user_id=UN))
         # No more `now` (it changed at each read, the 304 was dead); the interface reads the server time
         # from the `Date` headers of its responses.
-        self.assertEqual(set(v), {"window", "window_s"})
+        self.assertEqual(set(v), {"window", "liaisons", "sharing", "organizations", "teams", "window_s"})
 
     def test_le_front_ne_lit_rien_d_autre(self):
         """The only top-level fields the front reads on the response (`ov.<field>` in the view modules,

@@ -261,7 +261,8 @@ def count_messages(rows: list[dict], per, rec_per, humans, invs, human_member,
 
 async def fenetre(db, config, now: datetime, h: int, *, user_id: Optional[int],
                   visible: list[int], shared: Optional[dict] = None,
-                  liaisons: Optional[dict] = None) -> dict:
+                  liaisons: Optional[dict] = None,
+                  external_liaison_owners: Optional[dict[int, str]] = None) -> dict:
     """The `window` object of the overview: everything the period drives, in
     grouped queries: one read of the window's messages, one of the sessions,
     one per family of details, never one per thread. The listed sessions: >= 1
@@ -291,6 +292,7 @@ async def fenetre(db, config, now: datetime, h: int, *, user_id: Optional[int],
     chain.
     """
     shared, liaisons = shared or {}, liaisons or {}
+    external_liaison_owners = external_liaison_owners or {}
     # The 30 d also starts at the first message if more recent (otherwise empty
     # days at the head of the timeline).
     first = await mdb.first_message_at(db, among=visible) if h in (0, 720) else None
@@ -344,8 +346,14 @@ async def fenetre(db, config, now: datetime, h: int, *, user_id: Optional[int],
 
     window_s = config.pulse.window_s
     presence_cut = now - timedelta(minutes=ov.silent_dead_min)
-    all_items = ownership.their_own(user_id, await identities.sessions_window(
-        db, list(msgs_by_session), clock.format_dt(presence_cut)))
+    session_lookup_ids = list(dict.fromkeys([*msgs_by_session, *external_liaison_owners]))
+    raw_window_sessions = await identities.sessions_window(
+        db, session_lookup_ids, clock.format_dt(presence_cut))
+    own_items = ownership.their_own(user_id, raw_window_sessions)
+    own_ids = {s.id for s in own_items}
+    ext_items = [s for s in raw_window_sessions
+                 if s.id in external_liaison_owners and s.id not in own_ids]
+    all_items = own_items + ext_items
 
     # A handoff chain, one node: the most recent of the listed sessions; the
     # others' messages accumulate in it.
@@ -387,8 +395,8 @@ async def fenetre(db, config, now: datetime, h: int, *, user_id: Optional[int],
     launches = await adb.session_launches(db, [s.id for s in srows], dl.TYPE_LAUNCH)
     # The palette boxes of the seen repositories: a grouped read of
     # `repo_colors`, on-the-fly attribution of the missing ones.
-    colors = await _color_slots(db, {s.repo for s in srows}, user_id=user_id)
-    free_ones = await free_colors(db, user_id=user_id) if srows else {}
+    colors = await _color_slots(db, {s.repo for s in srows if s.id in own_ids}, user_id=user_id)
+    free_ones = await free_colors(db, user_id=user_id) if own_items else {}
 
     members_of = await tdb.participants_of(db, tids)
     # The authors of others in shared threads (name and owner, never the
@@ -401,7 +409,7 @@ async def fenetre(db, config, now: datetime, h: int, *, user_id: Optional[int],
     # period, hence off the event loop.
     def assemble() -> dict:
         listening = silent = busy = paused = 0
-        for s in all_items:
+        for s in own_items:
             state = pulse_rules.session_state(now, vars(s), window_s,
                                               config.sessions.inactive_after_min(s.agent_type))
             if s.ended_at is None and _present_at(s) >= presence_cut:
@@ -433,14 +441,16 @@ async def fenetre(db, config, now: datetime, h: int, *, user_id: Optional[int],
 
         sessions = []
         for s in srows:
-            sid, handle = s.id, identities.handle(s.name, s.machine)
+            sid = s.id
+            is_mine = sid in own_ids
+            handle = identities.handle(s.name, s.machine) if is_mine else s.name
             inactive = config.sessions.inactive_after_min(s.agent_type)
             # `pulse_rules.session_state` stays generic (Mapping): bridge through
             # `vars()`, not a reimplementation of the Mapping protocol on
             # `Session`.
             state = pulse_rules.session_state(now, vars(s), window_s, inactive)
             ths = sorted(session_threads.get(sid, ()), key=lambda x: (-x[1], x[0]))
-            cap, row_v = caps_v.get(sid), rows_v.get(sid)
+            cap, row_v = (caps_v.get(sid), rows_v.get(sid)) if is_mine else (None, None)
             sessions.append((_present_at(s), {
                 "session_id": sid, "code": s.code, "role": s.role,
                 "name": views.session_name_of(s.code, s.role),
@@ -448,37 +458,40 @@ async def fenetre(db, config, now: datetime, h: int, *, user_id: Optional[int],
                 "presence_note": row_v.presence_note if row_v else None,
                 # Without `age_s` (one second of pass, the 304 was dead); the
                 # client recomputes it from `mesure_du`/`mesure_le`.
-                "mesures": dmetrics.ageless(
+                "mesures": (dmetrics.ageless(
                     capabilities_svc.metrics_view(
                         vars(row_v), now, declares=capabilities_svc.declared_catalog(vars(row_v),
                                                                                   insts))
-                    if row_v else None),
+                    if row_v else None) if is_mine else None),
                 # The served model, flat for the sheet: the `mesures` dict already
                 # says it when the session measures.
                 "modele": row_v.modele if row_v else None,
                 # The effort, measured otherwise requested at spawn (None: the
                 # tool's default), for the sheet.
-                "effort": self_view.effort(row_v.raisonnement if row_v else None,
-                                     launches[sid].parametres if sid in launches else None),
-                "avertissement": (None if s.ended_at is not None else
+                "effort": (self_view.effort(row_v.raisonnement if row_v else None,
+                                     launches[sid].parametres if sid in launches else None)
+                           if is_mine else None),
+                "avertissement": (None if (not is_mine or s.ended_at is not None) else
                                   dc_capabilities.wakeup_warning(
                                       dc_capabilities.target_name(s.name, s.code, s.role),
                                       s.agent_type, cap,
                                       on_pause=s.push_paused_at is not None)),
                 "agent_handle": handle, "agent_name": s.name,
-                "repo": s.repo, "agent_type": s.agent_type,
-                "color_slot": colors.get(s.repo),
+                "owner_display_name": None if is_mine else external_liaison_owners.get(sid),
+                "is_mine": is_mine,
+                "repo": s.repo if is_mine else "", "agent_type": s.agent_type,
+                "color_slot": colors.get(s.repo) if is_mine else None,
                 # The repository's free color, which overrides the box.
-                "color_hex": free_ones.get(s.repo),
+                "color_hex": free_ones.get(s.repo) if is_mine else None,
                 # The teams this liaison session holds.
                 "liaison": liaisons.get(sid, []),
                 "state": state,
                 # `{raison, depuis}` when its delivery is blocked.
-                "livraison_bloquee": pulse_rules.blockage_view(vars(s)),
+                "livraison_bloquee": pulse_rules.blockage_view(vars(s)) if is_mine else None,
                 # What can be expected from the tool, in plain words (the hover of
                 # the ball says it; None: nothing to say).
-                "attente": pulse_rules.waiting(pulse_rules.wakeup(now, vars(s), window_s),
-                                               s.agent_type),
+                "attente": (pulse_rules.waiting(pulse_rules.wakeup(now, vars(s), window_s),
+                                               s.agent_type) if is_mine else None),
                 # Its life, for replay (an ended one is no longer drawn live, only
                 # at the instants it was alive).
                 "started_at": started.get(sid, s.started_at), "ended_at": s.ended_at,
@@ -489,9 +502,9 @@ async def fenetre(db, config, now: datetime, h: int, *, user_id: Optional[int],
                 "recents": rec_session.get(sid, 0),
                 "threads": [{"thread_id": t, "messages": n} for t, n in ths],
                 # The handoff chain folded onto this session.
-                "relayee": fallback.relayee.get(sid, 0),
-                "chaine": code_lineage.get(fallback.racine.get(sid, sid), s.code),
-                "relais_codes": [code_by_id[x] for x in fallback.replies.get(sid, [])],
+                "relayee": fallback.relayee.get(sid, 0) if is_mine else 0,
+                "chaine": code_lineage.get(fallback.racine.get(sid, sid), s.code) if is_mine else s.code,
+                "relais_codes": [code_by_id[x] for x in fallback.replies.get(sid, [])] if is_mine else [],
             }))
         # The order follows the messages of the period; sessions without messages
         # come at the bottom, from most recently seen to oldest. `code` is not
@@ -515,7 +528,7 @@ async def fenetre(db, config, now: datetime, h: int, *, user_id: Optional[int],
                 open_rows.setdefault(s.agent_id, []).append(s.id)
         terminated_rows = {s.id for s in srows if s.ended_at is not None}
         external = dpart.external(rows, shared_ids, user_id, authors)
-        my_codes = set(code_of.values())
+        my_codes = {s["code"] for s in session_items if s.get("is_mine", True)}
         wthreads = []
         strokes: set[tuple[int, int]] = set()    # (thread, session) still linked
         for t in tids:
@@ -691,15 +704,277 @@ def linked_human(agent_id: int, thread: int, guests, human_member) -> bool:
     return agent_id in guests or (agent_id, thread) in human_member
 
 
+async def _load_overview_availabilities(db, user_id: Optional[int], now_iso: str) -> dict:
+    """Load active availabilities visible to user_id (owned by the user or belonging to
+    a non-guest team the user is a member of). Private machine/repository fields are
+    never selected or exposed.
+    """
+    out = {
+        "liaisons_by_session": {},
+        "top_level_liaisons": [],
+        "agents_by_team": {},
+        "external_session_owners": {},
+    }
+    if db is None or user_id is None:
+        return out
+
+    rows = await db.fetchall(
+        "SELECT av.id, av.agent_id, a.name AS agent_name, a.agent_type, "
+        "       mc.owner_user_id, COALESCE(NULLIF(u.display_name, ''), u.login) AS owner_display_name, "
+        "       av.team_id, tm.name AS team_name, org.id AS org_id, org.name AS org_name, "
+        "       av.direction, av.expires_at, "
+        "       av.liaison_session_id, s.code AS liaison_code, COALESCE(s.role, '') AS liaison_role, "
+        "       s.ended_at AS liaison_ended_at "
+        "FROM availabilities av "
+        "JOIN agents a ON a.id = av.agent_id "
+        "JOIN machines mc ON mc.id = a.machine_id "
+        "JOIN users u ON u.id = mc.owner_user_id "
+        "JOIN teams tm ON tm.id = av.team_id "
+        "JOIN organizations org ON org.id = tm.organization_id "
+        "LEFT JOIN sessions s ON s.id = av.liaison_session_id "
+        "WHERE av.revoked_at IS NULL "
+        "  AND (av.expires_at IS NULL OR av.expires_at > ?) "
+        "  AND ( "
+        "    mc.owner_user_id = ? "
+        "    OR EXISTS ( "
+        "      SELECT 1 "
+        "      FROM team_members tmem "
+        "      LEFT JOIN memberships mb ON mb.organization_id = tm.organization_id AND mb.user_id = tmem.user_id "
+        "      WHERE tmem.team_id = av.team_id "
+        "        AND tmem.user_id = ? "
+        "        AND COALESCE(mb.role, 'member') <> 'guest' "
+        "    ) "
+        "  ) "
+        "ORDER BY av.team_id ASC, a.name ASC, av.id ASC",
+        (now_iso, user_id, user_id),
+    )
+
+    seen_sess_team: set[tuple[int, int]] = set()
+    for r in rows:
+        is_mine = r["owner_user_id"] == user_id
+        lsid = r["liaison_session_id"]
+        open_liaison = lsid is not None and r["liaison_ended_at"] is None
+        listening = open_liaison and r["direction"] in ("listen", "both")
+        opening = open_liaison and r["direction"] in ("open", "both")
+
+        if lsid is not None:
+            key = (lsid, r["team_id"])
+            if key not in seen_sess_team:
+                seen_sess_team.add(key)
+                out["liaisons_by_session"].setdefault(lsid, []).append({
+                    "id": r["team_id"],
+                    "name": r["team_name"],
+                    "organization": r["org_name"],
+                })
+            if not is_mine and open_liaison:
+                out["external_session_owners"][lsid] = r["owner_display_name"]
+
+        session_role = (r["liaison_role"] or None) if lsid is not None else None
+        out["top_level_liaisons"].append({
+            "availability_id": r["id"],
+            "agent_id": r["agent_id"],
+            "agent_name": r["agent_name"],
+            "agent_type": r["agent_type"],
+            "owner_display_name": r["owner_display_name"],
+            "is_mine": is_mine,
+            "team": {
+                "id": r["team_id"],
+                "name": r["team_name"],
+                "organization_id": r["org_id"],
+                "organization": r["org_name"],
+            },
+            "direction": r["direction"],
+            "expires_at": r["expires_at"],
+            "listening": listening,
+            "opening": opening,
+            "open": open_liaison,
+            "session_id": lsid,
+            "session_code": r["liaison_code"],
+            "session_role": session_role,
+        })
+        out["agents_by_team"].setdefault(r["team_id"], []).append({
+            "availability_id": r["id"],
+            "agent_id": r["agent_id"],
+            "name": r["agent_name"],
+            "agent_type": r["agent_type"],
+            "owner_display_name": r["owner_display_name"],
+            "is_mine": is_mine,
+            "direction": r["direction"],
+            "listening": listening,
+            "opening": opening,
+            "open": open_liaison,
+            "session_code": r["liaison_code"],
+            "expires_at": r["expires_at"],
+        })
+    return out
+
+
+async def _load_overview_sharing_summary(
+    db, user_id: Optional[int], avail: dict, window_threads: list[dict],
+) -> tuple[dict, list[dict], list[dict]]:
+    """Build organization and team sharing metadata for the Network view.
+    Organizations and teams are populated only when the user has at least one
+    non-default team or active sharing (an active availability or an open shared
+    team thread).
+    """
+    shared_threads_by_team: dict[int, list[dict]] = {}
+    for th in window_threads or ():
+        partage = th.get("partage")
+        if not partage or th.get("state") not in ("ouvert", "open"):
+            continue
+        team_info = partage.get("team") or {}
+        tid = team_info.get("id")
+        if tid is None:
+            continue
+        participant_count = (
+            len(th.get("sessions") or ())
+            + len(th.get("humains") or ())
+            + len(th.get("externes") or ())
+        )
+        shared_threads_by_team.setdefault(tid, []).append({
+            "id": th["id"],
+            "subject": th.get("subject") or "",
+            "visibility": partage.get("visibility") or "team",
+            "state": th["state"],
+            "participant_count": participant_count,
+        })
+
+    orgs_out: list[dict] = []
+    teams_out: list[dict] = []
+    has_active_sharing = bool(avail["top_level_liaisons"]) or bool(shared_threads_by_team)
+    sharing_out = {
+        "active": has_active_sharing,
+        "organizations": orgs_out,
+        "teams": teams_out,
+    }
+    if db is None or user_id is None:
+        return sharing_out, orgs_out, teams_out
+
+    all_teams = await db.fetchall(
+        "SELECT tm.id, tm.name, tm.is_default, org.id AS org_id, org.name AS org_name "
+        "FROM teams tm "
+        "JOIN organizations org ON org.id = tm.organization_id "
+        "JOIN team_members tmem ON tmem.team_id = tm.id AND tmem.user_id = ? "
+        "LEFT JOIN memberships mb ON mb.organization_id = org.id AND mb.user_id = ? "
+        "WHERE COALESCE(mb.role, 'member') <> 'guest' "
+        "ORDER BY org.id ASC, tm.is_default DESC, tm.name ASC, tm.id ASC",
+        (user_id, user_id),
+    )
+    has_non_default_team = any(not r["is_default"] for r in all_teams)
+    if not has_non_default_team and not has_active_sharing:
+        return sharing_out, orgs_out, teams_out
+
+    relevant_teams: list[dict] = []
+    team_seen: set[int] = set()
+    org_id_set: set[int] = set()
+    for r in all_teams:
+        tid = r["id"]
+        team_seen.add(tid)
+        has_team_sharing = bool(avail["agents_by_team"].get(tid)) or bool(shared_threads_by_team.get(tid))
+        if not r["is_default"] or has_team_sharing:
+            relevant_teams.append({
+                "id": tid, "name": r["name"], "is_default": bool(r["is_default"]),
+                "org_id": r["org_id"], "org_name": r["org_name"],
+            })
+            org_id_set.add(r["org_id"])
+
+    for raw in avail["top_level_liaisons"]:
+        t_obj = raw.get("team") or {}
+        tid = t_obj.get("id")
+        if tid is None or tid in team_seen:
+            continue
+        team_seen.add(tid)
+        oid = t_obj.get("organization_id")
+        relevant_teams.append({
+            "id": tid, "name": t_obj.get("name") or "", "is_default": False,
+            "org_id": oid, "org_name": t_obj.get("organization") or "",
+        })
+        if oid:
+            org_id_set.add(oid)
+
+    team_ids = [t["id"] for t in relevant_teams]
+    if not team_ids:
+        return sharing_out, orgs_out, teams_out
+
+    placeholders = ",".join("?" * len(team_ids))
+    member_rows = await db.fetchall(
+        "SELECT tmem.team_id, u.id AS user_id, "
+        "       COALESCE(NULLIF(u.display_name, ''), u.login) AS display_name, "
+        "       EXISTS ( "
+        "         SELECT 1 "
+        "         FROM machines m "
+        "         WHERE m.owner_user_id = u.id "
+        "           AND m.kind = 'machine' "
+        "           AND m.is_operator = 0 "
+        "           AND m.interface = 0 "
+        "           AND m.retired_at IS NULL "
+        "       ) AS has_machine "
+        "FROM team_members tmem "
+        "JOIN users u ON u.id = tmem.user_id "
+        f"WHERE tmem.team_id IN ({placeholders}) "
+        "ORDER BY tmem.team_id ASC, COALESCE(NULLIF(u.display_name, ''), u.login) ASC, u.id ASC",
+        tuple(team_ids),
+    )
+    members_by_team: dict[int, list[dict]] = {}
+    for r in member_rows:
+        members_by_team.setdefault(r["team_id"], []).append({
+            "user_id": r["user_id"],
+            "display_name": r["display_name"],
+            "has_machine": bool(r["has_machine"]),
+            "is_me": r["user_id"] == user_id,
+        })
+
+    org_ids = sorted(org_id_set)
+    if org_ids:
+        org_ph = ",".join("?" * len(org_ids))
+        org_rows = await db.fetchall(
+            "SELECT org.id, org.name, "
+            "       (SELECT COUNT(*) FROM memberships mb WHERE mb.organization_id = org.id AND mb.role <> 'guest') AS member_count, "
+            "       (SELECT COUNT(*) FROM teams t WHERE t.organization_id = org.id) AS team_count "
+            "FROM organizations org "
+            f"WHERE org.id IN ({org_ph}) "
+            "ORDER BY org.id ASC",
+            tuple(org_ids),
+        )
+        for r in org_rows:
+            orgs_out.append({
+                "id": r["id"],
+                "name": r["name"],
+                "member_count": r["member_count"],
+                "team_count": r["team_count"],
+            })
+
+    for ti in relevant_teams:
+        tid = ti["id"]
+        teams_out.append({
+            "id": tid,
+            "name": ti["name"],
+            "organization_id": ti["org_id"],
+            "organization": ti["org_name"],
+            "organization_name": ti["org_name"],
+            "is_default": ti["is_default"],
+            "members": members_by_team.get(tid, []),
+            "agents": avail["agents_by_team"].get(tid, []),
+            "shared_threads": shared_threads_by_team.get(tid, []),
+        })
+
+    sharing_out = {
+        "active": has_active_sharing,
+        "organizations": orgs_out,
+        "teams": teams_out,
+    }
+    return sharing_out, orgs_out, teams_out
+
+
 async def vue(db, config, window_h: int, *, user_id: Optional[int]) -> dict:
     """Everything the Network view reads, in grouped queries (the view refreshes
     every 20 s): see `GET /v2/ui/overview`. What the user `user_id` sees (see
-    the module header). Only what the interface reads: `window`, `now`,
-    `window_s` (live threads, agent-agent lines, agents, activity per day and
-    most active threads were computed on every read, then ignored).
+    the module header). Only what the interface reads: `window`, `liaisons`,
+    `sharing`, `organizations`, `teams`, `window_s`.
     """
     check_period(window_h)
     now = clock.now_dt()
+    now_iso = clock.format_dt(now)
     # The Network threads ("my machines"), and their marking.
     network = await pdb.network_threads(db, user_id)
     visible = sorted(network)
@@ -716,11 +991,27 @@ async def vue(db, config, window_h: int, *, user_id: Optional[int]) -> dict:
 
     liaisons = {sid: [team_view(tid) for tid in tids] for sid, tids in
                 dpart.session_liaisons([ddb.availability_row_of(r) for r in availability_rows],
-                                            clock.format_dt(now)).items()}
-    return {"window": await fenetre(db, config, now, window_h, user_id=user_id,
-                                    visible=visible, shared=shared,
-                                    liaisons=liaisons),
-            # No more `now` (it changed on every read, the 304 was dead): the
-            # interface reads the server time in the `Date` header of each
-            # response (`noyau-pur.js`, `noterHorlogeServeur`).
-            "window_s": config.pulse.window_s}
+                                            now_iso).items()}
+    avail = await _load_overview_availabilities(db, user_id, now_iso)
+    for sid, team_list in avail["liaisons_by_session"].items():
+        if sid not in liaisons:
+            liaisons[sid] = team_list
+    window_data = await fenetre(
+        db, config, now, window_h, user_id=user_id,
+        visible=visible, shared=shared, liaisons=liaisons,
+        external_liaison_owners=avail["external_session_owners"],
+    )
+    sharing_summary, orgs_out, teams_out = await _load_overview_sharing_summary(
+        db, user_id, avail, window_data.get("threads") or [],
+    )
+    return {
+        "window": window_data,
+        "liaisons": avail["top_level_liaisons"],
+        "sharing": sharing_summary,
+        "organizations": orgs_out,
+        "teams": teams_out,
+        # No more `now` (it changed on every read, the 304 was dead): the
+        # interface reads the server time in the `Date` header of each
+        # response (`noyau-pur.js`, `noterHorlogeServeur`).
+        "window_s": config.pulse.window_s,
+    }

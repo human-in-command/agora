@@ -1791,8 +1791,9 @@ _THREAD_COUNT = _obj("thread_id messages")
 _BLOCKAGE = _obj(raison="reason", depuis="since")
 _TEAM = _obj("id name organization")
 _NETWORK_SESSION = _obj(
-    "session_id code role name presence_note agent_handle agent_name repo color_slot color_hex "
-    "started_at ended_at last_pulse_at waiting_until last_seen_at push_paused_at messages",
+    "session_id code role name presence_note agent_handle agent_name owner_display_name is_mine repo "
+    "color_slot color_hex started_at ended_at last_pulse_at waiting_until last_seen_at push_paused_at "
+    "messages",
     presence=("presence", _PRESENCE), mesures=("metrics", _METRICS), modele="model",
     effort=("effort", _EFFORT), avertissement="warning",
     agent_type=("agent_type", _AGENT_TYPE), liaison=("liaisons", ListOf(_TEAM)),
@@ -1830,7 +1831,37 @@ _NETWORK_WINDOW = _obj(
     threads=("threads", ListOf(_NETWORK_THREAD)),
     humains=("humans", ListOf(_NETWORK_HUMAN)),
     invites=("guests", ListOf(_NETWORK_HUMAN)))
-_OVERVIEW = _obj("window_s", window=("window", _NETWORK_WINDOW))
+_OVERVIEW_LIAISON_TEAM = _obj("id name organization_id organization")
+_OVERVIEW_LIAISON = _obj(
+    "availability_id agent_id agent_name owner_display_name is_mine direction expires_at "
+    "listening opening open session_id session_code session_role",
+    agent_type=("agent_type", _AGENT_TYPE),
+    team=("team", _OVERVIEW_LIAISON_TEAM))
+_OVERVIEW_ORG = _obj("id name member_count team_count")
+_OVERVIEW_TEAM_MEMBER = _obj("user_id display_name has_machine is_me")
+_OVERVIEW_TEAM_AGENT = _obj(
+    "availability_id agent_id name owner_display_name is_mine direction listening opening open "
+    "session_code expires_at",
+    agent_type=("agent_type", _AGENT_TYPE))
+_OVERVIEW_SHARED_THREAD = _obj(
+    "id subject visibility participant_count",
+    state=("state", _THREAD_STATE))
+_OVERVIEW_TEAM = _obj(
+    "id name organization_id organization organization_name is_default",
+    members=("members", ListOf(_OVERVIEW_TEAM_MEMBER)),
+    agents=("agents", ListOf(_OVERVIEW_TEAM_AGENT)),
+    shared_threads=("shared_threads", ListOf(_OVERVIEW_SHARED_THREAD)))
+_OVERVIEW_SHARING = _obj(
+    "active",
+    organizations=("organizations", ListOf(_OVERVIEW_ORG)),
+    teams=("teams", ListOf(_OVERVIEW_TEAM)))
+_OVERVIEW = _obj(
+    "window_s",
+    window=("window", _NETWORK_WINDOW),
+    liaisons=("liaisons", ListOf(_OVERVIEW_LIAISON)),
+    sharing=("sharing", _OVERVIEW_SHARING),
+    organizations=("organizations", ListOf(_OVERVIEW_ORG)),
+    teams=("teams", ListOf(_OVERVIEW_TEAM)))
 
 _RECENT = _obj(
     "last_id", activite_rev="activity_rev", livre_le="delivered_at",
