@@ -371,9 +371,10 @@ func TestOpusAuditP3BFixesIntegration(t *testing.T) {
 		}
 		sharedTeamThreadID = int64(body["id"].(float64))
 
+		// Another team member (user2) inviting user1's unavailable agent queues 202 pending_owner_approval.
 		invResp, invBody, _ := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/participants", sharedTeamThreadID), map[string]any{
-			"agent": "worker-one@secret-workstation#a1b2c",
-		}, user1Headers)
+			"agent": "worker-one@secret-workstation",
+		}, user2Headers)
 		if invResp.StatusCode != http.StatusAccepted || invBody["status"] != "pending_owner_approval" {
 			t.Fatalf("invite unavailable team-member agent to team thread: got %d, want 202 pending_owner_approval (body=%v)", invResp.StatusCode, invBody)
 		}

@@ -487,7 +487,7 @@ _MANDATE = _obj("since", mode=("mode", Value("threads.mandate_mode")), holder=("
 _PARTICIPANT_CARD = _obj(
     "handle name machine agent_type repo session_id session_code session_role "
     "presence_note presence_at joined_at reads_from session_ended_at added_by "
-    "push_paused_at", presence=("presence", Value("sessions.presence")),
+    "push_paused_at is_mine", presence=("presence", Value("sessions.presence")),
     role=("role", Value("thread_participants.role")),
     # The card summarizes capabilities: the list of those present, and why each
     # other one is missing, keyed by capability.
@@ -536,7 +536,7 @@ _THREAD_REMINDER = _obj("line rule")
 _THREAD_VIEW = _obj(
     "id subject created_at last_message_id last_activity_at closed_at conclusion reopened_at "
     "archived_at refers_to human_quote human_name goal goal_stale goal_date visible_to "
-    "me_participant decisions_total changed system_message_id " + _SCOPE,
+    "me_participant created_by_me decisions_total changed system_message_id " + _SCOPE,
     type=("type", Value("threads.type")), state=("state", _THREAD_STATE),
     closed_reason=("closed_reason", Value("threads.closed_reason")),
     closed_by=("closed_by", _IDENT), closed_by_creator="closed_by_creator",

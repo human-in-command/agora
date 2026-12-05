@@ -342,49 +342,144 @@ func (s *MessagingService) RemoveParticipant(ctx context.Context, actor domain.A
 		)
 	}
 
+	currentParts, err := s.repo.ListParticipants(ctx, threadID)
+	if err != nil {
+		return RemoveParticipantResult{}, err
+	}
+
 	var (
-		targetAgentID   int64
-		targetSessionID *int64
-		targetHandle    string
+		targetAgentID     int64
+		targetSessionID   *int64
+		targetHandle      string
+		targetAgentType   string
+		targetOwnerUserID int64
+		matchedPart       bool
 	)
-	if idx := strings.IndexByte(ref, '#'); idx > 0 {
+	if idx := strings.IndexByte(ref, '#'); idx >= 0 {
+		prefix := strings.TrimSpace(ref[:idx])
 		code := strings.TrimSpace(ref[idx+1:])
-		sess, err := s.repo.ResolveSessionByCode(ctx, actor.UserID, code)
-		if err != nil {
-			return RemoveParticipantResult{}, domain.NotFound(
-				apiv3.CodeUnknownSession,
-				fmt.Sprintf("Target session %q was not found.", ref),
-				"Verify the target session code.",
+		if code == "" {
+			return RemoveParticipantResult{}, domain.InvalidInput(
+				apiv3.CodeInvalidField,
+				"Target session code is required after '#'.",
+				"Provide a valid agent handle or session code.",
+				apiv3.FieldProblem{Name: "agent", Problem: "invalid handle format"},
 			)
 		}
-		targetAgentID = sess.AgentID
-		sid := sess.ID
-		targetSessionID = &sid
-		targetHandle = sess.Handle()
+		for _, p := range currentParts {
+			if p.SessionID == nil || !strings.EqualFold(p.SessionCode, code) {
+				continue
+			}
+			if prefix != "" && !strings.EqualFold(p.Handle(), prefix) && !strings.EqualFold(p.AgentName, prefix) {
+				continue
+			}
+			targetAgentID = p.AgentID
+			sid := *p.SessionID
+			targetSessionID = &sid
+			targetHandle = p.Ref()
+			targetAgentType = p.AgentType
+			targetOwnerUserID = p.OwnerUserID
+			matchedPart = true
+			break
+		}
+		if !matchedPart {
+			sess, err := s.repo.ResolveSessionByCode(ctx, actor.UserID, code)
+			if err != nil {
+				return RemoveParticipantResult{}, domain.NotFound(
+					apiv3.CodeUnknownSession,
+					fmt.Sprintf("Target session %q was not found.", ref),
+					"Verify the target session code.",
+				)
+			}
+			targetAgentID = sess.AgentID
+			sid := sess.ID
+			targetSessionID = &sid
+			targetHandle = sess.Handle()
+			targetAgentType = sess.AgentType
+			targetOwnerUserID = sess.OwnerUserID
+		}
 	} else if at := strings.IndexByte(ref, '@'); at > 0 {
-		ag, machName, err := s.repo.ResolveAgentByHandle(ctx, actor.UserID, strings.TrimSpace(ref[:at]), strings.TrimSpace(ref[at+1:]))
-		if err != nil {
-			return RemoveParticipantResult{}, domain.NotFound(
-				apiv3.CodeNoRecipient,
-				fmt.Sprintf("Target agent %q was not found.", ref),
-				"Verify the target handle.",
-			)
+		agentName := strings.TrimSpace(ref[:at])
+		machineName := strings.TrimSpace(ref[at+1:])
+		for _, p := range currentParts {
+			if strings.EqualFold(p.AgentName, agentName) && strings.EqualFold(p.MachineName, machineName) {
+				targetAgentID = p.AgentID
+				targetHandle = p.Handle()
+				targetAgentType = p.AgentType
+				targetOwnerUserID = p.OwnerUserID
+				matchedPart = true
+				break
+			}
 		}
-		if ag.AgentType == "human" {
-			return RemoveParticipantResult{}, domain.Forbidden(
-				apiv3.CodeAccessDenied,
-				"Human participants cannot be removed from a thread.",
-				"Only agent participants can be removed.",
-			)
+		if !matchedPart {
+			ag, machName, err := s.repo.ResolveAgentByHandle(ctx, actor.UserID, agentName, machineName)
+			if err != nil {
+				return RemoveParticipantResult{}, domain.NotFound(
+					apiv3.CodeNoRecipient,
+					fmt.Sprintf("Target agent %q was not found.", ref),
+					"Verify the target handle.",
+				)
+			}
+			targetAgentID = ag.ID
+			targetHandle = ag.Name + "@" + machName
+			targetAgentType = ag.AgentType
+			if ag.UserID != nil {
+				targetOwnerUserID = *ag.UserID
+			}
 		}
-		targetAgentID = ag.ID
-		targetHandle = ag.Name + "@" + machName
 	} else {
-		return RemoveParticipantResult{}, domain.InvalidInput(
-			apiv3.CodeInvalidField,
-			"Target agent reference must be formatted as name@machine or name@machine#code.",
-			"Provide a valid agent handle.",
-			apiv3.FieldProblem{Name: "agent", Problem: "invalid handle format"},
+		for _, p := range currentParts {
+			if strings.EqualFold(p.AgentName, ref) {
+				targetAgentID = p.AgentID
+				targetHandle = p.Handle()
+				targetAgentType = p.AgentType
+				targetOwnerUserID = p.OwnerUserID
+				matchedPart = true
+				break
+			}
+		}
+		if !matchedPart {
+			return RemoveParticipantResult{}, domain.InvalidInput(
+				apiv3.CodeInvalidField,
+				"Target agent reference must be formatted as name@machine or name@machine#code.",
+				"Provide a valid agent handle.",
+				apiv3.FieldProblem{Name: "agent", Problem: "invalid handle format"},
+			)
+		}
+	}
+
+	if isHumanAgentType(targetAgentType) {
+		return RemoveParticipantResult{}, domain.Forbidden(
+			apiv3.CodeAccessDenied,
+			"Human participants cannot be removed from a thread.",
+			"Only agent participants can be removed.",
+		)
+	}
+
+	// Only the agent's owner or the thread creator may remove an agent from a thread.
+	var creatorOwnerUserID int64
+	if th.OwnerUserID != nil && *th.OwnerUserID > 0 {
+		creatorOwnerUserID = *th.OwnerUserID
+	} else if th.CreatedBy > 0 {
+		for _, p := range currentParts {
+			if p.AgentID == th.CreatedBy && p.OwnerUserID > 0 {
+				creatorOwnerUserID = p.OwnerUserID
+				break
+			}
+		}
+		if creatorOwnerUserID == 0 {
+			if ownerID, ownerErr := s.repo.GetAgentOwnerUserID(ctx, th.CreatedBy); ownerErr == nil {
+				creatorOwnerUserID = ownerID
+			}
+		}
+	}
+	isAgentOwner := actor.UserID > 0 && targetOwnerUserID > 0 && actor.UserID == targetOwnerUserID
+	isThreadCreator := actor.UserID > 0 && creatorOwnerUserID > 0 && actor.UserID == creatorOwnerUserID
+	if !isAgentOwner && !isThreadCreator {
+		return RemoveParticipantResult{}, domain.Forbidden(
+			apiv3.CodeAccessDenied,
+			"Only the agent's owner or the thread creator can remove this agent from the thread.",
+			"Ask the agent's owner or the thread creator to remove it, or close the thread.",
 		)
 	}
 

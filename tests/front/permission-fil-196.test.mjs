@@ -40,6 +40,22 @@ test('où répondre : rien à dire quand le fil répond, le terminal sinon', () 
   assert.match(P.threadInstruction(alerte()), /terminal/);
   assert.match(P.threadInstruction(demande({ options: [] })), /terminal/);
   assert.equal(P.threadInstruction(alerte({ instruction: null })), 'Réponds dans son terminal.');
+  assert.equal(
+    P.threadInstruction(demande({ options: [], instruction: null, session_role: 'Directeur Artistique', machine: 'poste-1' })),
+    'Réponds dans le terminal de Directeur Artistique (poste-1).',
+  );
+  assert.equal(
+    P.threadInstruction(demande({ options: [], instruction: null, session_role: 'Directeur Artistique', machine: '' })),
+    'Réponds dans le terminal de Directeur Artistique.',
+  );
+  assert.equal(
+    P.threadInstruction(demande({ options: [], instruction: null, session_role: null, machine: 'poste-1' })),
+    'Réponds dans son terminal (poste-1).',
+  );
+});
+
+test('already_decided maps to the closed request message', () => {
+  assert.match(P.errorText('already_decided'), /première réponse fait foi/);
 });
 
 test('« Vu » ne change pas la clé : l’entrée reste en place ; une autre commande, si', () => {

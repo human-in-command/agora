@@ -706,10 +706,32 @@ func (s *MessagingService) InviteParticipant(ctx context.Context, actor domain.A
 		}
 
 		if admitErr := s.verifyParticipantAdmission(txCtx, th.ID, th.Scope, th.OwnerUserID, th.TeamID, target); admitErr != nil {
+			// In a team thread, when the acting operator adds one of their own
+			// agents/sessions directly, grant thread-scoped admission immediately
+			// instead of failing or queuing a self-approval invite (even if the
+			// session already holds an availability in another team).
+			if th.Scope == domain.ThreadScopeTeam &&
+				th.TeamID != nil && *th.TeamID > 0 &&
+				!isHumanAgentType(target.agentType) &&
+				actor.Kind == domain.ActorOperator &&
+				actor.UserID > 0 &&
+				target.ownerUserID == actor.UserID {
+				isMember, memErr := s.repo.IsTeamMember(txCtx, *th.TeamID, actor.UserID)
+				if memErr != nil {
+					return memErr
+				}
+				if isMember || actor.PlatformAdmin {
+					if err := s.repo.GrantThreadAgent(txCtx, th.ID, target.agentID, actor.UserID, now); err != nil {
+						return err
+					}
+					admitErr = nil
+				}
+			}
 			// In an open team thread, if the target is a non-human agent whose
 			// machine owner is a member of the thread's team, queue a pending
 			// owner-approval invite instead of failing with 403 out_of_scope.
-			if th.Scope == domain.ThreadScopeTeam &&
+			if admitErr != nil &&
+				th.Scope == domain.ThreadScopeTeam &&
 				th.State == domain.ThreadStateOpen &&
 				th.TeamID != nil && *th.TeamID > 0 &&
 				!isHumanAgentType(target.agentType) &&
@@ -780,7 +802,9 @@ func (s *MessagingService) InviteParticipant(ctx context.Context, actor domain.A
 					return nil
 				}
 			}
-			return admitErr
+			if admitErr != nil {
+				return admitErr
+			}
 		}
 
 		var readsFrom int64

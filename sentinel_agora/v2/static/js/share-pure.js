@@ -227,3 +227,164 @@ export function nodeVisibleUnderLayers(node, layers) {
   if (node.fil) return Boolean(node.fil.sharing || node.fil.partage || node.fil.team_id != null);
   return true;
 }
+
+function normPersonKey(raw) {
+  return String(raw || '').trim().toLowerCase();
+}
+
+/**
+ * Builds the normalized sharing model for the 3D Network perimeter layout:
+ * - `teams`: only teams the current user belongs to (excluding the implicit default team
+ *   when named teams exist), each with its assigned non-duplicated peers;
+ * - `peers`: every other person (teammates + cross-team peers owning an external session),
+ *   placed once in their primary team (most shared threads with me, else first team), or
+ *   marked `standalone: true` when they belong to none of my teams;
+ * - `organization`: active organization summary (`{ name }` or null).
+ * Returns null when sharing is inactive (solo mode stays untouched).
+ */
+export function collectB2SharingModel(overview, sessions = [], threads = []) {
+  if (!hasActiveSharing(overview)) return null;
+  const rawTeams = Array.isArray(overview.teams) ? overview.teams.filter(Boolean) : [];
+  const hasNamedTeam = rawTeams.some((t) => !t.is_default);
+  const myTeams = rawTeams.filter((t) => {
+    if (hasNamedTeam && t.is_default) return false;
+    return true;
+  });
+  const myTeamIds = new Set(myTeams.map((t) => t.id));
+
+  // Map external sessions by code and by normalized owner display name.
+  const extSessions = (sessions || []).filter((s) => s && s.is_mine === false);
+  const extByCode = new Map();
+  for (const s of extSessions) {
+    if (s.code) extByCode.set(s.code, s);
+  }
+
+  // Count shared threads per (teamId, normalizedOwnerName) for primary-team tie-breaking.
+  const sharedCountByTeamOwner = new Map();
+  const bumpShared = (tid, ownerKey) => {
+    if (tid == null || !ownerKey) return;
+    const k = `${tid}|${ownerKey}`;
+    sharedCountByTeamOwner.set(k, (sharedCountByTeamOwner.get(k) || 0) + 1);
+  };
+  for (const th of threads || []) {
+    if (!th) continue;
+    const sh = th.sharing || th.partage;
+    const tid = th.team_id ?? (sh && sh.team && sh.team.id) ?? null;
+    if (tid == null || !myTeamIds.has(tid)) continue;
+    const seenOwners = new Set();
+    for (const p of th.sessions || []) {
+      const s = p && extByCode.get(p.code);
+      if (s && s.owner_display_name) seenOwners.add(normPersonKey(s.owner_display_name));
+    }
+    for (const code of th.members || []) {
+      const s = extByCode.get(code);
+      if (s && s.owner_display_name) seenOwners.add(normPersonKey(s.owner_display_name));
+    }
+    for (const h of th.humans || []) {
+      if (h && (h.display_name || h.name || h.handle)) {
+        seenOwners.add(normPersonKey(h.display_name || h.name || h.handle));
+      }
+    }
+    for (const ownerKey of seenOwners) bumpShared(tid, ownerKey);
+  }
+
+  // Collect all teammates across my teams, deduplicated by user_id or normalized name.
+  const peersByKey = new Map();
+  const peerByName = new Map();
+  for (const team of myTeams) {
+    for (const m of team.members || []) {
+      if (!m || m.is_me) continue;
+      const name = String(m.display_name || m.handle || '').trim();
+      if (!name) continue;
+      const nKey = normPersonKey(name);
+      const uKey = m.user_id != null ? `u:${m.user_id}` : `n:${nKey}`;
+      let peer = peersByKey.get(uKey) || peerByName.get(nKey);
+      if (!peer) {
+        const handle = m.handle || (m.user_id != null ? `teammate-${m.user_id}` : `teammate-${nKey}`);
+        peer = {
+          key: uKey,
+          handle,
+          name,
+          userId: m.user_id ?? null,
+          hasMachine: Boolean(m.has_machine),
+          teamIds: [],
+          primaryTeamId: null,
+          standalone: false,
+          sessionCodes: [],
+        };
+        peersByKey.set(uKey, peer);
+        peerByName.set(nKey, peer);
+        if (m.handle) peerByName.set(normPersonKey(m.handle), peer);
+      } else if (m.has_machine) {
+        peer.hasMachine = true;
+      }
+      if (!peer.teamIds.includes(team.id)) peer.teamIds.push(team.id);
+    }
+  }
+
+  // Attach external sessions to their owner peer; create standalone peer if outside my teams.
+  for (const s of extSessions) {
+    const owner = String(s.owner_display_name || '').trim();
+    if (!owner) continue;
+    const nKey = normPersonKey(owner);
+    let peer = peerByName.get(nKey);
+    if (!peer) {
+      const uKey = `n:${nKey}`;
+      peer = {
+        key: uKey,
+        handle: `peer-${nKey.replace(/[^a-z0-9_-]+/g, '-')}`,
+        name: owner,
+        userId: null,
+        hasMachine: true,
+        teamIds: [],
+        primaryTeamId: null,
+        standalone: true,
+        sessionCodes: [],
+      };
+      peersByKey.set(uKey, peer);
+      peerByName.set(nKey, peer);
+    }
+    if (s.code && !peer.sessionCodes.includes(s.code)) peer.sessionCodes.push(s.code);
+  }
+
+  // Assign each peer once to a single primary team (most shared threads with me, else first).
+  const peers = [...peersByKey.values()];
+  for (const peer of peers) {
+    if (!peer.teamIds.length) {
+      peer.primaryTeamId = null;
+      peer.standalone = true;
+    } else if (peer.teamIds.length === 1) {
+      peer.primaryTeamId = peer.teamIds[0];
+      peer.standalone = false;
+    } else {
+      const nKey = normPersonKey(peer.name);
+      let bestTid = peer.teamIds[0];
+      let bestScore = sharedCountByTeamOwner.get(`${bestTid}|${nKey}`) || 0;
+      for (let i = 1; i < peer.teamIds.length; i++) {
+        const tid = peer.teamIds[i];
+        const sc = sharedCountByTeamOwner.get(`${tid}|${nKey}`) || 0;
+        if (sc > bestScore) {
+          bestScore = sc;
+          bestTid = tid;
+        }
+      }
+      peer.primaryTeamId = bestTid;
+      peer.standalone = false;
+    }
+  }
+
+  const teams = myTeams.map((t) => ({
+    id: t.id,
+    name: String(t.name || ''),
+    organizationName: String(t.organization_name || ''),
+    isDefault: Boolean(t.is_default),
+    peers: peers.filter((p) => p.primaryTeamId === t.id),
+  }));
+
+  return {
+    teams,
+    peers,
+    standalonePeers: peers.filter((p) => p.standalone),
+    organization: organizationSummary(overview),
+  };
+}

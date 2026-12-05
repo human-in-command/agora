@@ -2901,23 +2901,28 @@ func (rt *Router) handleUIThreadPermissions(w http.ResponseWriter, r *http.Reque
 	}
 	items := make([]map[string]any, 0)
 	if rt.deps.DB != nil {
-		if err := rt.ensurePermissionTable(r.Context()); err != nil {
-			WriteError(w, r, rt.deps.Logger, err)
-			return
-		}
 		rows, err := rt.deps.DB.Query(r.Context(), `
-			SELECT pr.id, pr.request_id, pr.session_id, s.code, a.name || '@' || m.name,
-			       pr.kind, pr.tool, pr.input, pr.input_truncated, pr.input_sha256,
-			       pr.options, pr.state, pr.since, pr.expires_on
+			SELECT pr.id, pr.request_id, pr.session_id, pr.kind, COALESCE(pr.tool, ''),
+			       pr.input, pr.input_truncated, COALESCE(pr.input_sha256, ''),
+			       pr.options, pr.state, pr.since, pr.expires_on, pr.created_at,
+			       s.code, s.role, a.name || '@' || m.name, COALESCE(a.agent_type, ''),
+			       COALESCE(a.repo, ''), m.name
 			FROM permission_requests pr
 			JOIN sessions s ON s.id = pr.session_id
 			JOIN agents a ON a.id = s.agent_id
 			JOIN machines m ON m.id = a.machine_id
-			JOIN thread_participants tp ON tp.thread_id = $1 AND (tp.session_id = s.id OR (tp.agent_id = a.id AND tp.session_id IS NULL))
 			WHERE m.owner_user_id = $2
 			  AND pr.state = 'open'
-			  AND pr.expires_on > $3
-			ORDER BY pr.since ASC
+			  AND pr.decided_at IS NULL
+			  AND s.ended_at IS NULL
+			  AND (pr.expires_on IS NULL OR pr.expires_on > $3)
+			  AND EXISTS (
+			      SELECT 1
+			      FROM thread_participants tp
+			      WHERE tp.thread_id = $1
+			        AND (tp.session_id = s.id OR (tp.agent_id = a.id AND tp.session_id IS NULL))
+			  )
+			ORDER BY COALESCE(pr.since, pr.created_at) ASC, pr.id ASC
 		`, threadID, actor.UserID, rt.deps.Clock.Now().UTC())
 		if err != nil {
 			WriteError(w, r, rt.deps.Logger, fmt.Errorf("list thread permissions: %w", err))
@@ -2925,39 +2930,18 @@ func (rt *Router) handleUIThreadPermissions(w http.ResponseWriter, r *http.Reque
 		}
 		defer rows.Close()
 		for rows.Next() {
-			var (
-				id, sid                                      int64
-				reqID, code, handle, ptype, tool, input, sha string
-				truncated                                    bool
-				optsRaw                                      []byte
-				state                                        string
-				sinceAt, expiresAt                           time.Time
-			)
-			if err := rows.Scan(&id, &reqID, &sid, &code, &handle, &ptype, &tool, &input, &truncated, &sha, &optsRaw, &state, &sinceAt, &expiresAt); err != nil {
+			var row uiPermissionRow
+			if err := rows.Scan(
+				&row.ID, &row.RequestID, &row.SessionID, &row.Kind, &row.Tool,
+				&row.InputRaw, &row.InputTruncated, &row.InputSHA256,
+				&row.OptionsRaw, &row.State, &row.Since, &row.ExpiresOn, &row.CreatedAt,
+				&row.SessionCode, &row.SessionRole, &row.Handle, &row.AgentType,
+				&row.Repo, &row.Machine,
+			); err != nil {
 				WriteError(w, r, rt.deps.Logger, fmt.Errorf("scan permission request: %w", err))
 				return
 			}
-			var opts any
-			if len(optsRaw) > 0 {
-				_ = json.Unmarshal(optsRaw, &opts)
-			}
-			items = append(items, map[string]any{
-				"id":              id,
-				"request_id":      reqID,
-				"session_id":      sid,
-				"session_code":    code,
-				"handle":          handle,
-				"kind":            "permission_request",
-				"type":            ptype,
-				"tool":            tool,
-				"input":           input,
-				"input_truncated": truncated,
-				"input_sha256":    sha,
-				"options":         opts,
-				"state":           state,
-				"since":           sinceAt.UTC().Format(time.RFC3339Nano),
-				"expires_on":      expiresAt.UTC().Format(time.RFC3339Nano),
-			})
+			items = append(items, buildUIPermissionCard(row))
 		}
 		if err := rows.Err(); err != nil {
 			WriteError(w, r, rt.deps.Logger, fmt.Errorf("iterate permission requests: %w", err))

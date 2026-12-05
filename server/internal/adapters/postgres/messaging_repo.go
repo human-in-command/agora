@@ -485,6 +485,24 @@ func (r *MessagingRepo) GetAgentHandle(ctx context.Context, agentID int64) (stri
 	return agentName + "@" + machineName, nil
 }
 
+func (r *MessagingRepo) GetAgentOwnerUserID(ctx context.Context, agentID int64) (int64, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	var ownerUserID int64
+	err := q.QueryRow(ctx, `
+		SELECT COALESCE(a.user_id, m.owner_user_id, 0)
+		FROM agents a
+		JOIN machines m ON m.id = a.machine_id
+		WHERE a.id = $1
+	`, agentID).Scan(&ownerUserID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return 0, domain.ErrNotFound
+		}
+		return 0, fmt.Errorf("get agent owner user id %d: %w", agentID, err)
+	}
+	return ownerUserID, nil
+}
+
 func (r *MessagingRepo) CreateThread(ctx context.Context, t domain.Thread) (domain.Thread, error) {
 	q := QuerierFromContext(ctx, r.pool)
 	threadType := t.Type
@@ -750,7 +768,7 @@ func (r *MessagingRepo) ListParticipants(ctx context.Context, threadID int64) ([
 	q := QuerierFromContext(ctx, r.pool)
 	rows, err := q.Query(ctx, `
 		SELECT tp.id, tp.thread_id, tp.agent_id, tp.session_id, tp.role, tp.joined_at, tp.added_by, tp.reads_from,
-		       a.name, a.agent_type, m.id, m.name, m.owner_user_id,
+		       a.name, a.agent_type, m.id, m.name, COALESCE(a.user_id, m.owner_user_id),
 		       COALESCE(s.code, '')
 		FROM thread_participants tp
 		JOIN agents a ON a.id = tp.agent_id
@@ -786,7 +804,7 @@ func (r *MessagingRepo) FindParticipant(ctx context.Context, threadID, agentID i
 	var p domain.ThreadParticipant
 	err := q.QueryRow(ctx, `
 		SELECT tp.id, tp.thread_id, tp.agent_id, tp.session_id, tp.role, tp.joined_at, tp.added_by, tp.reads_from,
-		       a.name, a.agent_type, m.id, m.name, m.owner_user_id,
+		       a.name, a.agent_type, m.id, m.name, COALESCE(a.user_id, m.owner_user_id),
 		       COALESCE(s.code, '')
 		FROM thread_participants tp
 		JOIN agents a ON a.id = tp.agent_id

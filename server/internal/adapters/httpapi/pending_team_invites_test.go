@@ -536,4 +536,122 @@ func TestPendingTeamInvitesAndThreadGrantsIntegration(t *testing.T) {
 			t.Fatalf("outsider agent must never get a pending_agent_invites row, got %d", outsiderPending)
 		}
 	})
+
+	t.Run("7_OwnerAddsOwnOpenSessionDirectlyEvenWithOtherTeamAvailability", func(t *testing.T) {
+		// Give owner's session ag1x1 an active availability in teamBeta first.
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO team_members (team_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING
+		`, teamBetaID, ownerID); err != nil {
+			t.Fatalf("add owner to teamBeta: %v", err)
+		}
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO availabilities (agent_id, team_id, direction, granted_by, granted_at, liaison_session_id)
+			VALUES ($1, $2, 'listen', $3, $4, $5)
+		`, agentOneID, teamBetaID, ownerID, now, agentOneSessID); err != nil {
+			t.Fatalf("seed teamBeta availability for ag1x1: %v", err)
+		}
+
+		// Owner adds their own open session directly to teamAlpha thread2: must succeed (201), never 409 or 202.
+		addResp, addBody, _ := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/ui/threads/%d/participants", thread2ID), map[string]any{
+			"participant": "agent-one@owner-private-box#ag1x1",
+			"history":     true,
+		}, ownerHeaders)
+		if addResp.StatusCode != http.StatusCreated {
+			t.Fatalf("owner add own open session to team thread: got %d, want 201 (body=%v)", addResp.StatusCode, addBody)
+		}
+
+		// Verify GET /api/v3/ui/threads/{id} exposes created_by_me and is_mine accurately.
+		creatorViewResp, creatorView, _ := doJSON(http.MethodGet, fmt.Sprintf("/api/v3/ui/threads/%d", thread2ID), nil, teammateHeaders)
+		if creatorViewResp.StatusCode != http.StatusOK {
+			t.Fatalf("creator get thread2: got %d", creatorViewResp.StatusCode)
+		}
+		if creatorView["created_by_me"] != true {
+			t.Fatalf("expected created_by_me=true for thread creator, got %v", creatorView["created_by_me"])
+		}
+		ownerViewResp, ownerView, _ := doJSON(http.MethodGet, fmt.Sprintf("/api/v3/ui/threads/%d", thread2ID), nil, ownerHeaders)
+		if ownerViewResp.StatusCode != http.StatusOK {
+			t.Fatalf("owner get thread2: got %d", ownerViewResp.StatusCode)
+		}
+		if ownerView["created_by_me"] != false {
+			t.Fatalf("expected created_by_me=false for non-creator owner, got %v", ownerView["created_by_me"])
+		}
+		foundOwn := false
+		for _, rawP := range ownerView["participants"].([]any) {
+			pm := rawP.(map[string]any)
+			if pm["session_code"] == "ag1x1" {
+				foundOwn = true
+				if pm["is_mine"] != true {
+					t.Fatalf("expected is_mine=true for owner's session, got %v", pm["is_mine"])
+				}
+			}
+		}
+		if !foundOwn {
+			t.Fatalf("expected ag1x1 in thread2 participants")
+		}
+	})
+
+	t.Run("8_TeamThreadAgentRemovalAllowedForOwnerOrThreadCreatorOnly", func(t *testing.T) {
+		// Seed a third member in teamAlpha who is neither the thread creator nor the agent's owner.
+		var thirdID int64
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO users (login, display_name, email, platform_admin, state, created_at)
+			VALUES ('third-u', 'Third Member', 'third@example.test', FALSE, 'active', $1)
+			RETURNING id
+		`, now).Scan(&thirdID); err != nil {
+			t.Fatalf("seed third user: %v", err)
+		}
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO memberships (organization_id, user_id, role, created_at)
+			VALUES ($1, $2, 'member', $3)
+		`, orgID, thirdID, now); err != nil {
+			t.Fatalf("seed third membership: %v", err)
+		}
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO team_members (team_id, user_id) VALUES ($1, $2)
+		`, teamAlphaID, thirdID); err != nil {
+			t.Fatalf("seed third team_member: %v", err)
+		}
+		thirdTok := "pti-third-ui-tok"
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO ui_sessions (token_hash, user_id, short_code, created_at, expires_at)
+			VALUES ($1, $2, FALSE, $3, $4)
+		`, app.SHA256Hex(thirdTok), thirdID, now, now.Add(24*time.Hour)); err != nil {
+			t.Fatalf("seed third ui_session: %v", err)
+		}
+		thirdHeaders := map[string]string{
+			"Cookie":            "agora_interface=" + thirdTok,
+			"X-Agora-Interface": "1",
+		}
+
+		// Third-party team member cannot remove owner's agent: 403 Forbidden.
+		remThirdResp, remThirdBody, _ := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/ui/threads/%d/participants/removal", thread2ID), map[string]any{
+			"participant": "agent-one#ag1x1",
+		}, thirdHeaders)
+		if remThirdResp.StatusCode != http.StatusForbidden {
+			t.Fatalf("third-party remove agent: got %d, want 403 (body=%v)", remThirdResp.StatusCode, remThirdBody)
+		}
+
+		// Thread creator (teammate) CAN remove owner's agent: 200 OK.
+		remCreatorResp, remCreatorBody, _ := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/ui/threads/%d/participants/removal", thread2ID), map[string]any{
+			"participant": "agent-one#ag1x1",
+		}, teammateHeaders)
+		if remCreatorResp.StatusCode != http.StatusOK {
+			t.Fatalf("thread creator remove agent: got %d, want 200 (body=%v)", remCreatorResp.StatusCode, remCreatorBody)
+		}
+
+		// Re-add owner's session and verify the agent's owner CAN also remove it: 200 OK.
+		reAddResp, reAddBody, _ := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/ui/threads/%d/participants", thread2ID), map[string]any{
+			"participant": "agent-one@owner-private-box#ag1x1",
+			"history":     true,
+		}, ownerHeaders)
+		if reAddResp.StatusCode != http.StatusCreated {
+			t.Fatalf("owner re-add own session: got %d, want 201 (body=%v)", reAddResp.StatusCode, reAddBody)
+		}
+		remOwnerResp, remOwnerBody, _ := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/ui/threads/%d/participants/removal", thread2ID), map[string]any{
+			"participant": "agent-one@owner-private-box#ag1x1",
+		}, ownerHeaders)
+		if remOwnerResp.StatusCode != http.StatusOK {
+			t.Fatalf("agent owner remove own agent: got %d, want 200 (body=%v)", remOwnerResp.StatusCode, remOwnerBody)
+		}
+	})
 }

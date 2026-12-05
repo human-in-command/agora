@@ -1047,17 +1047,18 @@ func (rt *Router) buildUIForYouJSON(ctx context.Context, actor domain.Actor, dat
 			}
 		}
 
-		// Load pending permission requests on active sessions owned by the user.
+		// Load open permission requests on active sessions owned by the user.
 		if pRows, err := rt.deps.DB.Query(ctx, `
 			SELECT pr.id, pr.request_id, pr.session_id, pr.kind, COALESCE(pr.tool, ''),
 			       pr.input, pr.input_truncated, COALESCE(pr.input_sha256, ''),
-			       pr.options, pr.since, pr.expires_on, pr.created_at,
-			       s.code, s.role, a.name || '@' || m.name, m.name
+			       pr.options, pr.state, pr.since, pr.expires_on, pr.created_at,
+			       s.code, s.role, a.name || '@' || m.name, COALESCE(a.agent_type, ''),
+			       COALESCE(a.repo, ''), m.name
 			FROM permission_requests pr
 			JOIN sessions s ON s.id = pr.session_id
 			JOIN agents a ON a.id = s.agent_id
 			JOIN machines m ON m.id = pr.machine_id
-			WHERE pr.state = 'pending'
+			WHERE pr.state = 'open'
 			  AND pr.decided_at IS NULL
 			  AND s.ended_at IS NULL
 			  AND (pr.expires_on IS NULL OR pr.expires_on > $2)
@@ -1067,50 +1068,15 @@ func (rt *Router) buildUIForYouJSON(ctx context.Context, actor domain.Actor, dat
 		`, actor.UserID, now); err == nil {
 			defer pRows.Close()
 			for pRows.Next() {
-				var id, sessID int64
-				var reqID, kind, tool, inputSHA, sCode, handle, mName string
-				var inputTrunc bool
-				var inputRaw, optsRaw []byte
-				var since, expiresOn *time.Time
-				var createdAt time.Time
-				var sRole *string
+				var row uiPermissionRow
 				if err := pRows.Scan(
-					&id, &reqID, &sessID, &kind, &tool,
-					&inputRaw, &inputTrunc, &inputSHA,
-					&optsRaw, &since, &expiresOn, &createdAt,
-					&sCode, &sRole, &handle, &mName,
+					&row.ID, &row.RequestID, &row.SessionID, &row.Kind, &row.Tool,
+					&row.InputRaw, &row.InputTruncated, &row.InputSHA256,
+					&row.OptionsRaw, &row.State, &row.Since, &row.ExpiresOn, &row.CreatedAt,
+					&row.SessionCode, &row.SessionRole, &row.Handle, &row.AgentType,
+					&row.Repo, &row.Machine,
 				); err == nil {
-					var inputVal any
-					if len(inputRaw) > 0 {
-						_ = json.Unmarshal(inputRaw, &inputVal)
-					}
-					var opts any = []any{}
-					if len(optsRaw) > 0 {
-						_ = json.Unmarshal(optsRaw, &opts)
-					}
-					sinceVal := createdAt
-					if since != nil {
-						sinceVal = *since
-					}
-					permissionsOut = append(permissionsOut, map[string]any{
-						"id":              id,
-						"request_id":      reqID,
-						"type":            "permission_request",
-						"session_id":      sessID,
-						"handle":          handle,
-						"machine":         mName,
-						"session_code":    sCode,
-						"session_role":    sRole,
-						"kind":            kind,
-						"tool":            nullableString(tool),
-						"input":           inputVal,
-						"input_truncated": inputTrunc,
-						"input_sha256":    nullableString(inputSHA),
-						"options":         opts,
-						"since":           sinceVal.UTC().Format(time.RFC3339Nano),
-						"expires_on":      nullableTime(expiresOn),
-						"requested_on":    createdAt.UTC().Format(time.RFC3339Nano),
-					})
+					permissionsOut = append(permissionsOut, buildUIPermissionCard(row))
 				}
 			}
 		}

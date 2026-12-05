@@ -580,21 +580,23 @@ func (rt *Router) handleConnectorPermissionAnswer(w http.ResponseWriter, r *http
 
 func (rt *Router) handleDecidePermission(w http.ResponseWriter, r *http.Request) {
 	actor, _ := ActorFromContext(r.Context())
-	requestID := strings.TrimSpace(r.PathValue("id"))
+	requestRef := strings.TrimSpace(r.PathValue("id"))
 	var body struct {
-		Decision string `json:"decision"`
-		Reason   string `json:"reason"`
+		Decision    string `json:"decision"`
+		Reason      string `json:"reason"`
+		InputSHA256 string `json:"input_sha256"`
 	}
 	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	updated, err := rt.deps.Orchestration.DecidePermission(r.Context(), actor, requestID, body.Decision, body.Reason)
+	updated, err := rt.deps.Orchestration.DecidePermission(r.Context(), actor, requestRef, body.Decision, body.Reason, body.InputSHA256)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{
+		"id":         updated.ID,
 		"request_id": updated.RequestID,
 		"state":      updated.State,
 		"decision":   nullableString(updated.Decision),

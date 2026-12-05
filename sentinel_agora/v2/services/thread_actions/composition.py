@@ -488,9 +488,32 @@ async def invite(db, config, acteur: Actor, t: Thread, me: Optional[Participant]
     tid = t.id
     decide_invitation(acteur, await thread_actions.kinds_of(db, t, me, acteur), t)
     if t.scope == dp.TEAM:
-        # In a team thread, an agent enters through its liaison session, and it
-        # only; never a spawn.
-        target = (await availability.to_liaisons(db, [ref], t.team_id))[0]
+        # In a team thread, an agent enters through its liaison session, or a
+        # team member may directly add one of their own open sessions (even if
+        # that session already holds an availability for another team).
+        try:
+            target = (await availability.to_liaisons(db, [ref], t.team_id))[0]
+        except AgoraError as exc:
+            if exc.status not in (404, 409) or acteur.is_agent:
+                raise
+            _, caller_user_id = await participants.resolution_scope(db, acteur=acteur)
+            if caller_user_id is None:
+                raise
+            own_target = (await participants.resolve_sessions(
+                db, [ref], "l'invitation", exclude_session=acteur.session_id,
+                thread_row=None, acteur=acteur))[0]
+            if (own_target.agent_type == identities.HUMAN_TYPE
+                    or own_target.session_id is None):
+                raise
+            if t.team_id not in await pdb.equipes(db, caller_user_id):
+                raise
+            cible = await pdb.member(db, own_target.agent_id)
+            if cible is None or cible.proprietaire != caller_user_id:
+                raise
+            await availability.ensure_own_session_for_team(
+                db, own_target.agent_id, own_target.session_id, t.team_id,
+                caller_user_id)
+            target = own_target
     else:
         target = (await participants.resolve_sessions(
             db, [ref], "l'invitation", exclude_session=acteur.session_id, thread_row=tid,
@@ -672,12 +695,17 @@ async def remove_record(db, acteur: Actor, t: Thread, me: Optional[Participant],
     target = (await participants.resolve(db, [ref], thread_row=tid, acteur=acteur,
                                          removal=True))[0]
     retire, rows = await participants.removal_target(db, t, target)
-    # Never another owner's agent.
+    # Only the agent's owner or the thread's creator can remove an agent.
     if target.agent_type != identities.HUMAN_TYPE:
         _, owner_row = await participants.resolution_scope(db, acteur=acteur)
         cible = await pdb.member(db, target.agent_id)
+        creator_owner = (
+            t.owner_user_id if t.owner_user_id is not None
+            else (await pdb.creator_owner(db, t.created_by)
+                  if t.created_by is not None else None)
+        )
         decide_owner_removal(owner_row, cible.proprietaire if cible else None,
-                                     retire, tid)
+                             retire, tid, thread_creator_owner=creator_owner)
     ident_createur = await tdb.creator_identity(db, t)
     covers_creator = participants.covers(target, ident_createur)
     oneself = acteur.is_agent and participants.covers(

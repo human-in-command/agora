@@ -340,6 +340,28 @@ async def _designated_session(db, agent: dict, ref: Optional[str], except_: Opti
     return s.id
 
 
+async def ensure_own_session_for_team(
+    db, agent_id: int, session_id: int, team_id: int, user_id: int,
+) -> int:
+    """Ensure an active availability links `agent_id` and `session_id` to `team_id`
+    when the owner directly adds their own open session to a team thread, even if
+    that session already holds an availability in another team."""
+    now = clock.now()
+    existing = await ddb.active_of(db, agent_id, team_id)
+    async with db.transaction() as con:
+        if existing is None:
+            return await ddb.create(
+                con, agent_id, team_id, dd.LISTENING, None, user_id, now, session_id)
+        d = ddb.availability_row_of(existing)
+        is_active = dd.active(d, now)
+        direction = existing["direction"] if dd.listening(d) else dd.BOTH
+        if (existing.get("liaison_session_id") != session_id
+                or not is_active or direction != existing["direction"]):
+            expires_at = existing["expires_at"] if is_active else None
+            await ddb.edit(con, existing["id"], direction, expires_at, now, session_id)
+        return existing["id"]
+
+
 async def after_launch(db, a, session_id: int) -> None:
     """The session spawned for an availability (`availability_id` parameter of the
     action) holds it from now on, if it belongs to its agent and the

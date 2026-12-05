@@ -217,6 +217,12 @@ async def thread_view(db, t: Thread, me: Optional[Participant],
         # (or the owner of a personal thread).
         "visible_to": await pdb.visible_of(db, t.id),
         "me_participant": participe,
+        "created_by_me": bool(
+            user_id is not None and (
+                (t.owner_user_id is not None and t.owner_user_id == user_id)
+                or (t.created_by in mine_list)
+            )
+        ),
         # `libre` | `invitation` (effective); changeable in the interface;
         # otherwise `acces_motif`, the sentence saying why.
         "acces": acces.effective_value(t),
@@ -259,6 +265,7 @@ async def thread_view(db, t: Thread, me: Optional[Participant],
             **p.cible.vue(),
             **presence_of(p),
             "role": p.role, "joined_at": p.joined_at,
+            "is_mine": p.agent_id in mine_list,
             "reads_from": p.reads_from,
             # A closed session will receive nothing more: the interface's
             # "For:" does not propose it.

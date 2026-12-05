@@ -41,6 +41,7 @@ type agentIdentityRow struct {
 	Machine     string
 	AgentType   string
 	Repo        string
+	OwnerUserID int64
 	SessionID   *int64
 	SessionCode *string
 	SessionRole *string
@@ -111,7 +112,8 @@ func (rt *Router) lookupAgentIdentities(ctx context.Context, agentIDs []int64, s
 			       CASE WHEN a.agent_type IN ('human', 'humain') THEN COALESCE(NULLIF(u.display_name, ''), a.name) ELSE a.name END,
 			       CASE WHEN a.agent_type IN ('human', 'humain') THEN COALESCE(NULLIF(u.display_name, ''), a.name) ELSE '' END,
 			       m.name, a.agent_type, COALESCE(NULLIF(a.repo, ''), 'aucun'),
-			       CASE WHEN a.agent_type IN ('human', 'humain') THEN a.name || '@agora' ELSE a.name || '@' || m.name END
+			       CASE WHEN a.agent_type IN ('human', 'humain') THEN a.name || '@agora' ELSE a.name || '@' || m.name END,
+			       COALESCE(a.user_id, m.owner_user_id, 0)
 			FROM agents a
 			JOIN machines m ON m.id = a.machine_id
 			LEFT JOIN users u ON u.id = a.user_id
@@ -122,7 +124,7 @@ func (rt *Router) lookupAgentIdentities(ctx context.Context, agentIDs []int64, s
 			for rows.Next() {
 				var id int64
 				var row agentIdentityRow
-				if err := rows.Scan(&id, &row.Name, &row.DisplayName, &row.Machine, &row.AgentType, &row.Repo, &row.Handle); err == nil {
+				if err := rows.Scan(&id, &row.Name, &row.DisplayName, &row.Machine, &row.AgentType, &row.Repo, &row.Handle, &row.OwnerUserID); err == nil {
 					row.AgentType = formatAgentTypeV3(row.AgentType)
 					agents[id] = row
 				}
@@ -895,6 +897,10 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 		if partName == "" {
 			partName = p.AgentName
 		}
+		partOwnerID := ident.OwnerUserID
+		if partOwnerID == 0 {
+			partOwnerID = p.OwnerUserID
+		}
 		partObj := map[string]any{
 			"handle":           handle,
 			"name":             partName,
@@ -904,6 +910,7 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 			"session_id":       p.SessionID,
 			"session_code":     sCode,
 			"session_role":     sRole,
+			"is_mine":          actor.UserID > 0 && partOwnerID == actor.UserID,
 			"state":            liveStateVal,
 			"activity":         actObjVal,
 			"in_turn":          inTurnVal,
@@ -999,6 +1006,11 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 		}
 	}
 
+	creatorOwnerUserID := agentsMap[th.CreatedBy].OwnerUserID
+	createdByMe := actor.UserID > 0 && (
+		(th.OwnerUserID != nil && *th.OwnerUserID == actor.UserID) ||
+			(creatorOwnerUserID > 0 && creatorOwnerUserID == actor.UserID))
+
 	return map[string]any{
 		"id":                  th.ID,
 		"type":                th.Type,
@@ -1009,6 +1021,7 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 		"team_visibility":     teamVis,
 		"visible_to":          nil,
 		"me_participant":      meParticipant,
+		"created_by_me":       createdByMe,
 		"access":              normalizeAccessV3(th.Access),
 		"access_editable":     true,
 		"access_reason":       nil,

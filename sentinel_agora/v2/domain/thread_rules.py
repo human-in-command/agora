@@ -578,18 +578,25 @@ def decide_rights_removal(acteur, kinds_list: set[str], t: Thread) -> None:
 
 
 def decide_owner_removal(actor_owner: Optional[int], target_owner: Optional[int],
-                                 retire: str, tid: int) -> None:
-    """Only the owner of an agent removes it from a thread (glossary rule 3):
-    neither another team member, nor the thread's creator, nor someone else's
-    agent. `proprio_acteur`: the user on whose behalf the action is done;
-    `proprio_cible`: that of the targeted agent (of its machine). An unknown
-    owner, on either side, is refused."""
-    if actor_owner is None or target_owner is None or actor_owner != target_owner:
+                         retire: str, tid: int,
+                         thread_creator_owner: Optional[int] = None) -> None:
+    """Only the owner of an agent or the thread creator removes it from a thread:
+    neither another team member nor someone else's agent. `actor_owner`: the user
+    on whose behalf the action is done; `target_owner`: that of the targeted agent
+    (of its machine); `thread_creator_owner`: the user who created the thread. An
+    unknown actor owner, or an unknown target owner when the actor is not the
+    thread creator, is refused."""
+    is_agent_owner = (actor_owner is not None and target_owner is not None
+                      and actor_owner == target_owner)
+    is_thread_creator = (actor_owner is not None and thread_creator_owner is not None
+                         and actor_owner == thread_creator_owner)
+    if not (is_agent_owner or is_thread_creator):
         raise RefusDomaine(
             403, "agent_d_autrui",
-            why=f"{without_machine(retire)} is the agent of another user: only its owner removes it from a"
-                " thread.",
-            what_to_do="Ask its owner to remove it (or to withdraw its availability), or close the thread.",
+            why=f"{without_machine(retire)} is the agent of another user: only its owner or the thread"
+                " creator removes it from a thread.",
+            what_to_do="Ask its owner or the thread creator to remove it (or to withdraw its"
+                       " availability), or close the thread.",
             thread_id=tid)
 
 

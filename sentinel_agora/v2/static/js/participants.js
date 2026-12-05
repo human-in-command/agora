@@ -23,7 +23,7 @@ import { teamCandidates } from './layouts.js';
 import { teamParticipantTitle, participantOwnerLabel, groupTeamParticipants } from './layout-pure.js';
 import { strip, orphelinesStrip, handoffNoteStrip, handoffStrip, renameStrip, terminateStrip,
   menuButton, closeMenu, humanItems, threadSessionItems, readSessions, forgetSessions, doOpenMenu } from './session-actions.js';
-import { isMyLine, orphanSessions } from './session-actions-pure.js';
+import { canRemoveParticipant, isMyLine, orphanSessions } from './session-actions-pure.js';
 import { reasonCounter, validCause, CAUSE_MAX } from './departure-pure.js';
 import { participantMarkEl } from './activity.js';
 import { toolOf } from './network-pure.js';
@@ -402,25 +402,18 @@ function buildAddTeam(t) {
     try {
       let participantRef = sel.value;
       if (participantRef.startsWith('own:')) {
-        const raw = participantRef.slice(4);
-        const hash = raw.lastIndexOf('#');
-        const agentHandle = hash >= 0 ? raw.slice(0, hash) : raw;
-        const sessionCode = hash >= 0 ? raw.slice(hash + 1) : '';
-        const av = await api('POST', '/api/v3/ui/availabilities', {
-          agent: agentHandle,
-          team_id: t.team.id,
-          direction: 'listen',
-          liaison: 'designate',
-          session: sessionCode,
-        });
-        const avId = (av && av.availability && av.availability.id) || (av && av.id);
-        participantRef = `dispo:${avId}`;
+        // Send the user's own session directly to the thread participants endpoint so
+        // adding it to a team thread succeeds even if it already holds an availability
+        // in another team (avoids 409 from POST /api/v3/ui/availabilities).
+        participantRef = participantRef.slice(4);
       }
       await api('POST', `/api/v3/ui/threads/${tid}/participants`, { participant: participantRef, history: true });
       open(false);
     } catch (err) {
-      if (err.status === 401) return;
-      status.textContent = (err.body && err.body.why) || tp('ppl.add_refused');
+      if (err && err.status === 401) return;
+      const body = err && err.body;
+      status.textContent = (body && (body.why || body.message || body.pourquoi))
+        || (err && err.message) || tp('ppl.add_refused');
       go.disabled = !sel.value;
     }
   });
@@ -520,7 +513,8 @@ async function participantActions(t, p) {
   }
   const base = p.handle || (s && s.handle) || p.name || '';
   const ref = p.session_code ? (base ? `${base}#${p.session_code}` : p.session_code) : base;
-  const withdraw = () => setStrip(t.id, strip({
+  const canRemove = canRemoveParticipant(t, p, getCurrentUser(), s);
+  const withdraw = canRemove ? () => setStrip(t.id, strip({
     titre: tp('ppl.remove_title', { nom: doSessionName(p) }),
     // The whole-agent row removes ALL its sessions.
     texte: p.session_id != null ? tp('ppl.remove_text') : tp('ppl.remove_agent_text'),
@@ -529,7 +523,7 @@ async function participantActions(t, p) {
       await api('POST', `/api/v3/ui/threads/${t.id}/participants/removal`, { participant: ref });
       return null;
     },
-    fermer: closeStrip, apres: after }));
+    fermer: closeStrip, apres: after })) : null;
   if (p.session_id == null) {
     return { titre: tp('ppl.this_agent', { nom: doSessionName(p) }), items: threadSessionItems(null, { agent: true, retirer: withdraw }) };
   }
@@ -602,7 +596,11 @@ export function peopleCard(t, codes) {
   const meUser = getCurrentUser();
   const team = t.scope === 'team';
   const actionsOf = (p) => {
-    if (p.agent_type !== HUMAN_TYPE) return removable ? (q) => participantActions(t, q) : null;
+    if (p.agent_type !== HUMAN_TYPE) {
+      if (!removable) return null;
+      if (p.is_mine === false && !canRemoveParticipant(t, p, meUser)) return null;
+      return (q) => participantActions(t, q);
+    }
     return isMyLine(t, p, meUser) ? () => ({ titre: tp('ppl.you_in_thread'), items: humanItems(t, quit) }) : null;
   };
   // Your presence shows as a compact "⊙ You ▾" badge in the card header (absent in a thread

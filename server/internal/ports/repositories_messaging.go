@@ -24,6 +24,7 @@ type MessagingRepository interface {
 	ResolveSessionByCode(ctx context.Context, ownerUserID int64, code string) (domain.SessionDetail, error)
 	EnsureHumanAgent(ctx context.Context, user domain.User, now time.Time) (domain.Agent, error)
 	GetAgentHandle(ctx context.Context, agentID int64) (string, error)
+	GetAgentOwnerUserID(ctx context.Context, agentID int64) (int64, error)
 
 	// Pending team agent invites.
 	CreateOrReusePendingAgentInvite(ctx context.Context, inv domain.PendingAgentInvite) (domain.PendingAgentInvite, bool, error)

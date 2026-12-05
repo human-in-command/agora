@@ -2447,7 +2447,8 @@ func (s *OrchestrationService) WaitPermissionAnswer(ctx context.Context, actor d
 }
 
 // DecidePermission records an operator decision on an open permission request and wakes waiting connectors.
-func (s *OrchestrationService) DecidePermission(ctx context.Context, actor domain.Actor, requestID, decision, reason string) (domain.PermissionRequest, error) {
+// requestRef may be either the opaque request_id or the numeric permission row ID used by the UI.
+func (s *OrchestrationService) DecidePermission(ctx context.Context, actor domain.Actor, requestRef, decision, reason, inputSHA256 string) (domain.PermissionRequest, error) {
 	if !actor.IsAuthenticated() || (!actor.CanAdmin() && actor.Kind != domain.ActorOperator) {
 		return domain.PermissionRequest{}, domain.Forbidden(
 			apiv3.CodeNotOperator,
@@ -2470,12 +2471,23 @@ func (s *OrchestrationService) DecidePermission(ctx context.Context, actor domai
 			apiv3.FieldProblem{Name: "decision", Problem: "must be allow or deny"},
 		)
 	}
-	ownerUserID, err := s.repo.GetPermissionOwner(ctx, requestID)
+	pr, err := s.repo.GetPermissionRequest(ctx, requestRef)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
 			return domain.PermissionRequest{}, domain.NotFound(
 				apiv3.CodeNotFound,
-				fmt.Sprintf("Permission request %q was not found.", requestID),
+				fmt.Sprintf("Permission request %q was not found.", requestRef),
+				"Verify the permission request identifier.",
+			)
+		}
+		return domain.PermissionRequest{}, err
+	}
+	ownerUserID, err := s.repo.GetPermissionOwner(ctx, pr.RequestID)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return domain.PermissionRequest{}, domain.NotFound(
+				apiv3.CodeNotFound,
+				fmt.Sprintf("Permission request %q was not found.", requestRef),
 				"Verify the permission request identifier.",
 			)
 		}
@@ -2489,14 +2501,43 @@ func (s *OrchestrationService) DecidePermission(ctx context.Context, actor domai
 		)
 	}
 	now := s.clock.Now().UTC()
+	if pr.State != "open" {
+		return domain.PermissionRequest{}, domain.Conflict(
+			apiv3.CodeAlreadyDecided,
+			fmt.Sprintf("Permission request %q is no longer open.", pr.RequestID),
+			"Reload the permission request state.",
+		)
+	}
+	if !pr.ExpiresOn.IsZero() && !pr.ExpiresOn.After(now) {
+		return domain.PermissionRequest{}, domain.Conflict(
+			"expired",
+			fmt.Sprintf("Permission request %q has expired.", pr.RequestID),
+			"Answer in the session terminal.",
+		)
+	}
+	sha := strings.TrimSpace(inputSHA256)
+	if sha != "" && pr.InputSHA256 != "" && sha != pr.InputSHA256 {
+		return domain.PermissionRequest{}, domain.Conflict(
+			"input_changed",
+			"Permission input digest no longer matches what was displayed.",
+			"Reload the request and review the command before answering.",
+		)
+	}
+	if state == "allowed" && pr.InputTruncated {
+		return domain.PermissionRequest{}, domain.Conflict(
+			"input_truncated",
+			"A truncated tool input cannot be allowed remotely.",
+			"Answer in the session terminal, or deny.",
+		)
+	}
 	var updated domain.PermissionRequest
 	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
 		var txErr error
-		updated, txErr = s.repo.DecidePermissionRequest(txCtx, requestID, state, dec, strings.TrimSpace(reason), actor.Handle(), now)
+		updated, txErr = s.repo.DecidePermissionRequest(txCtx, pr.RequestID, state, dec, strings.TrimSpace(reason), actor.Handle(), now)
 		if errors.Is(txErr, domain.ErrConflict) {
 			return domain.Conflict(
 				apiv3.CodeAlreadyDecided,
-				fmt.Sprintf("Permission request %q is no longer open.", requestID),
+				fmt.Sprintf("Permission request %q is no longer open.", pr.RequestID),
 				"Reload the permission request state.",
 			)
 		}
@@ -2506,8 +2547,8 @@ func (s *OrchestrationService) DecidePermission(ctx context.Context, actor domai
 		return domain.PermissionRequest{}, err
 	}
 	if s.bus != nil {
-		raw, _ := json.Marshal(map[string]any{"request_id": requestID, "state": updated.State, "decision": updated.Decision})
-		_ = s.bus.Publish(ctx, permissionChannel(requestID), ports.Event{
+		raw, _ := json.Marshal(map[string]any{"request_id": updated.RequestID, "state": updated.State, "decision": updated.Decision})
+		_ = s.bus.Publish(ctx, permissionChannel(updated.RequestID), ports.Event{
 			Type:       "permission.decided",
 			Payload:    raw,
 			OccurredAt: now,

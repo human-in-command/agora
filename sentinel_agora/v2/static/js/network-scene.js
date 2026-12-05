@@ -20,7 +20,7 @@ import { measureState, contextText } from './sessions-pure.js';
 import { readActivity, markGraph, activitySession } from './activity.js';
 import { t as tr } from './i18n.js';
 import { duration, knownState, sessionActivityState, BACKGROUND_JOB, kTokens, tokensPerHourText } from './activity-pure.js';
-import { hasActiveSharing, isLiaison, nodeVisibleUnderLayers, organizationSummary, teamGroups, outsideRepo, teamLabel, threadLinks } from './share-pure.js';
+import { collectB2SharingModel, hasActiveSharing, isLiaison, nodeVisibleUnderLayers, organizationSummary, teamGroups, outsideRepo, teamLabel, threadLinks } from './share-pure.js';
 import { hoverNeighborhood } from './neighborhood-pure.js';
 import { modelPill } from './model-pure.js';
 import { ARRIVAL, advance, startBase, createIgnition, createWaiter, createQueue, createSwipe, createDeliveries, createReread, decide,
@@ -166,13 +166,21 @@ function nodeRadius(n) {
  */
 function part(v) { return relativeSize(v, graph.nmax, graph.longue); }
 
+function isB2SharedThread(n) {
+  if (!n || !n.fil || !graph.b2Model) return false;
+  const sh = n.fil.sharing || n.fil.partage;
+  const teamId = n.fil.team_id ?? (sh && sh.team && sh.team.id) ?? null;
+  return Boolean(sh || teamId != null || n.__b2Shared);
+}
+
 /**
  * Radius of a thread diamond: 4.5 + 17 x sqrt(messages / nmax). At equal volume, a thread is
  * always bigger than a session (17 > 13, 4.5 > 3): hubs orient the graph, they read at least
- * as big.
+ * as big. Shared-thread diamonds in B2 mode are scaled up (~1.4x) as bridge beacons.
  */
 function threadRadius(n) {
-  return 4.5 + 17 * part(volume(n, n.fil && n.fil.messages));
+  const base = 4.5 + 17 * part(volume(n, n.fil && n.fil.messages));
+  return isB2SharedThread(n) ? base * 1.4 : base;
 }
 
 /**
@@ -954,8 +962,14 @@ const PLAIN = {
     ringH.rotation.x = -Math.PI / 2;
     ringH.raycast = () => {};
     ringH.visible = false;
-    grp.add(faces, edges, ringH);
-    return { grp, faces, edges, anneauH: ringH, extras: [{ obj: ringH, k: 0.8 }] };
+    const gleam = new V.THREE.Sprite(new V.THREE.SpriteMaterial({
+      map: gleamTexture(), color: P.fil.actif, transparent: true, opacity: 0, depthWrite: false,
+      blending: mix(V),
+    }));
+    gleam.raycast = () => {};
+    gleam.visible = false;
+    grp.add(gleam, faces, edges, ringH);
+    return { grp, faces, edges, anneauH: ringH, gleam, extras: [{ obj: ringH, k: 0.8 }, { obj: gleam, k: 2.8 }] };
   },
   peindreHumain(v) {
     if (v.pbr) {
@@ -1042,7 +1056,7 @@ function applyRendered(name) {
   else if (graph.ilots) releaseIslets();
   const R = rendered(), now = performance.now();
   for (const v of graph.aviz.values()) {
-    if (v.n && v.n.sess) R.peindreSession(v, sessionState(v.n.sess), now);
+    if (v.n && v.n.sess) R.peindreSession(v, sessionSceneState(v.n), now);
     setColumn(v);
   }
   updateGlows();
@@ -1237,6 +1251,35 @@ function backgroundJob(s) {
   return act && knownState(act) === 'idle' && act.detail === BACKGROUND_JOB ? (act.since || '') : null;
 }
 
+function sessionSceneColor(s) {
+  if (s && s.is_mine === false && graph.b2Model && s.color_slot == null && !s.color_hex) {
+    const P = paletteScene();
+    if (P.depots && P.depots.length) {
+      const seed = String(s.owner_display_name || s.agent_handle || s.code || '');
+      let h = 0;
+      for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
+      return repoSlot(h % P.depots.length);
+    }
+  }
+  return agentColor(s);
+}
+
+function sessionSceneState(n) {
+  const s = n && n.sess;
+  const st = sessionState(s);
+  if (s && s.is_mine === false && graph.b2Model && s.state !== 'ended') {
+    if (n.__inOpenSharedThread || st === 'injoignable') return 'ecoute';
+  }
+  return st;
+}
+
+function sessionSceneWorks(n, nowMs) {
+  if (n && n.sess && n.sess.is_mine === false && graph.b2Model && n.sess.state !== 'ended' && n.__inOpenSharedThread) {
+    return true;
+  }
+  return nodeWorks(n, nowMs);
+}
+
 /**
  * The three group of a session ball: a full sphere, colored by the agent (server slot); the
  * old presence ring disappeared with its Ariadne node. The name lives in HTML, above the
@@ -1244,7 +1287,7 @@ function backgroundJob(s) {
  */
 function agentViz(n) {
   const r = nodeRadius(n);
-  const o = rendered().agent(n, r, agentColor(n.sess));
+  const o = rendered().agent(n, r, sessionSceneColor(n.sess));
   graph.aviz.set(n.id, born({ n, sph: o.sph, halo: o.halo, extras: o.extras, base: r, dim: false,
     colonne: o.colonne || null, aretes: o.aretes || null, socle: o.socle || null, unite: o.unite || null,
     colArmature: o.colArmature || null, apparence: agentLook(n) }, o.grp));
@@ -1257,7 +1300,7 @@ function agentViz(n) {
  */
 function agentLook(n) {
   const s = n.sess || {};
-  return [nameRendered, agentColor(s), toolOf(s.agent_type), accountOf(s.agent_type, s.model || (s.metrics && s.metrics.model)),
+  return [nameRendered, sessionSceneColor(s), toolOf(s.agent_type), accountOf(s.agent_type, s.model || (s.metrics && s.metrics.model)),
     machineOf(s.agent_handle)[0] || '?'].join('|');
 }
 
@@ -1351,7 +1394,7 @@ function vizHuman(n) {
 function threadViz(n) {
   const o = rendered().fil(n);
   const v = born({ n, faces: o.faces, edges: o.edges, extras: o.extras, anneauH: o.anneauH || null,
-    base: threadRadius(n), dim: false, etat: null, clos: null }, o.grp);
+    gleam: o.gleam || null, base: threadRadius(n), dim: false, etat: null, clos: null }, o.grp);
   graph.tviz.set(n.id, v);
   dressThread(v);
   return o.grp;
@@ -1367,9 +1410,13 @@ function dressThread(v) {
   const dressing = threadDressing(livelinessOf(v.n.fil)), closed = v.n.fil.state !== 'open';
   const state = dressing.etat;
   const conf = STATE_THREAD[state];
-  const cols = colorsThread(state);
+  const b2Shared = isB2SharedThread(v.n) && !closed;
+  const P = paletteScene();
+  const cols = b2Shared ? { aretes: P.fil.actif, coeur: P.fil.coeur } : colorsThread(state);
+  v.base = threadRadius(v.n);
   v.etat = state; v.clos = closed; v.coeurCol = cols.coeur;
-  v.opE = dressing.opE; v.opF = dressing.opF; v.rCible = conf.rCible;
+  v.opE = b2Shared ? Math.max(dressing.opE, 0.96) : dressing.opE;
+  v.opF = dressing.opF; v.rCible = conf.rCible;
   v.n.__rCible = conf.rCible;
   v.faces.material.color.set(cols.aretes);
   v.faces.material.opacity = v.dim ? v.opF * 0.25 : v.opF;
@@ -1385,6 +1432,13 @@ function dressThread(v) {
   }
   v.edges.material.color.set(cols.aretes);
   v.edges.material.opacity = v.dim ? Math.min(v.opE, 0.18) : v.opE;
+  if (v.gleam) {
+    v.gleam.visible = b2Shared;
+    if (b2Shared) {
+      v.gleam.material.color.set(cols.aretes);
+      v.gleam.material.opacity = v.dim ? 0.06 : P.additif ? 0.52 : 0.36;
+    }
+  }
   // The extra structures of a rendering (the heart of a crystal) take the thread color,
   // animated or not (Simple mode).
   for (const e of v.extras || []) {
@@ -1435,16 +1489,27 @@ function makeGlow(l, w, isActive) {
     // being rebuilt 60 times/s by the linkCurvature of three-forcegraph)!
     const v1 = new V.THREE.Vector3((v0.x + v2.x) * 0.5, (v0.y + v2.y) * 0.5 + dist * fl, (v0.z + v2.z) * 0.5);
     const c = new V.THREE.QuadraticBezierCurve3(v0, v1, v2);
-    const matAme = new V.THREE.MeshBasicMaterial({ transparent: true, depthWrite: false });
-    tubes.push([new V.THREE.Mesh(new V.THREE.TubeGeometry(c, 18, Math.max(0.18, w * 0.48), 5, false), matAme), 1, true]);
-    if (isActive && DA.aura && DA.aura.k) {
-      const matHalo = new V.THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: mel });
-      tubes.push([new V.THREE.Mesh(new V.THREE.TubeGeometry(c, 12, Math.max(0.4, (w * 0.5) * DA.aura.k), 4, false), matHalo), DA.aura.op, false]);
-    }
-    if (DA.aura && DA.aura.jumeau) {
-      const top = v1.clone(); top.y += dist * DA.aura.jumeau;
-      const twinMat = new V.THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: mel });
-      tubes.push([new V.THREE.Mesh(new V.THREE.TubeGeometry(new V.THREE.QuadraticBezierCurve3(v0, top, v2), 16, Math.max(0.15, w * 0.42), 4, false), twinMat), DA.aura.op, false]);
+    const guestArc = Boolean(graph.g5 && graph.g5.b2 && ((A.humain && A.invite) || (B.humain && B.invite)));
+    if (guestArc) {
+      const pts = c.getPoints(36);
+      const dashMat = new V.THREE.LineDashedMaterial({
+        transparent: true, depthWrite: false, dashSize: 4.5, gapSize: 4.0,
+      });
+      const line = new V.THREE.Line(new V.THREE.BufferGeometry().setFromPoints(pts), dashMat);
+      line.computeLineDistances();
+      tubes.push([line, 1, true]);
+    } else {
+      const matAme = new V.THREE.MeshBasicMaterial({ transparent: true, depthWrite: false });
+      tubes.push([new V.THREE.Mesh(new V.THREE.TubeGeometry(c, 18, Math.max(0.18, w * 0.48), 5, false), matAme), 1, true]);
+      if (isActive && DA.aura && DA.aura.k) {
+        const matHalo = new V.THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: mel });
+        tubes.push([new V.THREE.Mesh(new V.THREE.TubeGeometry(c, 12, Math.max(0.4, (w * 0.5) * DA.aura.k), 4, false), matHalo), DA.aura.op, false]);
+      }
+      if (DA.aura && DA.aura.jumeau) {
+        const top = v1.clone(); top.y += dist * DA.aura.jumeau;
+        const twinMat = new V.THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: mel });
+        tubes.push([new V.THREE.Mesh(new V.THREE.TubeGeometry(new V.THREE.QuadraticBezierCurve3(v0, top, v2), 16, Math.max(0.15, w * 0.42), 4, false), twinMat), DA.aura.op, false]);
+      }
     }
   } else if (isActive && DA.aura && DA.aura.k) {
     // Straight style (Prism `j`): three-forcegraph already draws the straight beam; only a
@@ -1820,6 +1885,9 @@ function repoReminder(g, alpha) {
 
 /** The envelopes of the frame: repositories, teams, and organization halo. */
 function envelopes() {
+  // In G5 sharing mode, team quarters, satellite circles, and the outer organization ring
+  // are drawn cleanly on the ground plane inside `updateIslands` instead of billboard rings.
+  if (rendered().g5 && graph.g5 && graph.g5.b2) return [];
   const out = [];
   const layers = activeLayers(graph.dernierOv);
   const colors = new Map();
@@ -2051,6 +2119,8 @@ function setG5() {
   const written = new Set();
   for (const x of graph.humains || []) for (const p of x.threads || []) written.add(p.thread_id);
   const entry = { sessions: [], fils: [], humains: [] };
+  const b2Model = graph.b2Model || null;
+  if (b2Model) entry.sharing = b2Model;
   for (const n of nodes) {
     if (n.fil) {
       n.__humainEcrit = written.has(n.fil.id);
@@ -2058,14 +2128,32 @@ function setG5() {
       // the human takes part (writes there or is a member): the thread goes up to the top
       // floor
       const human = n.__humainEcrit || !!((n.fil.humans || []).length || (n.fil.human_members || []).length);
-      entry.fils.push({ id: n.id, msgs: n.fil.messages || 0, membres: members.filter(Boolean), humain: human });
-    } else if (n.humain) entry.humains.push({ id: n.id, invite: Boolean(n.invite || n.teammate),
-      // guests and teammates gravitate near their threads.
+      const sh = n.fil.sharing || n.fil.partage;
+      const teamId = n.fil.team_id ?? (sh && sh.team && sh.team.id) ?? null;
+      entry.fils.push({
+        id: n.id,
+        msgs: n.fil.messages || 0,
+        membres: members.filter(Boolean),
+        humain: human,
+        shared: Boolean(sh || teamId != null),
+        teamId,
+      });
+    } else if (n.humain) entry.humains.push({
+      id: n.id,
+      invite: Boolean(n.invite),
+      teammate: Boolean(n.teammate),
+      peerName: n.peerName || n.humain.display_name || n.humain.name || null,
+      // guests gravitate near their threads (in B2, placed outside the org ring).
       fils: n.invite && n.humain.thread_id != null
         ? ['t:' + n.humain.thread_id]
-        : (n.teammate && Array.isArray(n.humain.teamThreadIds) ? n.humain.teamThreadIds.map((id) => 't:' + id) : []) });
-    else if (n.sess) entry.sessions.push({ id: n.id, code: n.sess.code || null, relais: n.sess.handoff_codes || [],
-      repo: repoG5(n), travaille: sessionWorks(n.sess), pct: pctOf(n.sess) });
+        : (!b2Model && n.teammate && Array.isArray(n.humain.teamThreadIds) ? n.humain.teamThreadIds.map((id) => 't:' + id) : []),
+    });
+    else if (n.sess) entry.sessions.push({
+      id: n.id, code: n.sess.code || null, relais: n.sess.handoff_codes || [],
+      repo: repoG5(n), travaille: sessionWorks(n.sess), pct: pctOf(n.sess),
+      isMine: n.sess.is_mine !== false,
+      ownerName: n.sess.owner_display_name || null,
+    });
   }
   // the proportion of the useful zone of the panel (without the bars laid on it): the number
   // of rows follows it
@@ -2272,7 +2360,17 @@ function updateIslands() {
   const P = paletteScene();
   const layers = activeLayers(graph.dernierOv);
   const showProjects = !layers || nodeVisibleUnderLayers({ type: 'repo' }, layers);
-  const style = d ? [P.version, DA.piste, DA.sol, d.etage, showProjects ? 1 : 0, ...d.iles.map((island) => [island.repo, island.travail,
+  const showTeams = !layers || nodeVisibleUnderLayers({ type: 'team' }, layers);
+  const showOrg = !layers || nodeVisibleUnderLayers({ type: 'organization' }, layers);
+  const b2 = d && d.b2 ? d.b2 : null;
+  const b2Sig = b2 ? [
+    showTeams ? 1 : 0, showOrg ? 1 : 0,
+    b2.myCircleR.toFixed(1), b2.rIn.toFixed(1), b2.rOut.toFixed(1), b2.orgR.toFixed(1),
+    b2.organization ? b2.organization.name : '',
+    ...b2.quarters.map((q) => `${q.id}:${q.name}:${q.aStart.toFixed(2)}:${q.aEnd.toFixed(2)}`),
+    ...b2.satellites.map((s) => `${s.id}:${s.x.toFixed(1)}:${s.z.toFixed(1)}:${s.r.toFixed(1)}`),
+  ].join(',') : '';
+  const style = d ? [P.version, DA.piste, DA.sol, d.etage, showProjects ? 1 : 0, b2Sig, ...d.iles.map((island) => [island.repo, island.travail,
     tints.get(island.repo)].join(':'))].join('|') : '';
   const sig = d ? [style, ...d.iles.map((island) => [island.x.toFixed(1), island.z.toFixed(1), island.R.toFixed(1),
     island.fade ?? 1].join(':')), d.regle.x.toFixed(1), d.regle.z.toFixed(1)].join('|') : '';
@@ -2293,6 +2391,8 @@ function updateIslands() {
   };
   for (const o of graph.iles || []) discard(o.grp);
   graph.iles = [];
+  if (graph.b2OrgEl) { graph.b2OrgEl.remove(); graph.b2OrgEl = null; }
+  graph.b2Badges = [];
   if (graph.regleG5) {
     discard(graph.regleG5.grp);
     for (const el of graph.regleG5.els) el.remove();
@@ -2357,10 +2457,165 @@ function updateIslands() {
     scene.add(grp);
     graph.iles.push({ il: island, grp, ground, built: island, opacities, plaque: plate, w: W * kp, h: H * kp });
   }
+  // B2 sharing perimeter: my golden dashed circle, annular team quarters, per-person
+  // satellite circles, and outer organization dotted ring on the ground plane.
+  if (b2) {
+    const b2Grp = new V.THREE.Group();
+    const goldCol = P.humain.de;
+    const alaCol = P.vif;
+    const orgCol = P.fil.actif;
+
+    // 1. Subtle golden dashed circle around my own repositories.
+    {
+      const pts = [];
+      for (let i = 0; i < 160; i++) {
+        const a = (i / 160) * Math.PI * 2;
+        pts.push(new V.THREE.Vector3(Math.cos(a) * b2.myCircleR, 0.36, Math.sin(a) * b2.myCircleR));
+      }
+      const myRing = neutral(new V.THREE.LineLoop(
+        new V.THREE.BufferGeometry().setFromPoints(pts),
+        new V.THREE.LineDashedMaterial({
+          color: goldCol, transparent: true, opacity: P.clair ? 0.56 : 0.50,
+          dashSize: 3.5, gapSize: 5.5, depthWrite: false,
+        }),
+      ));
+      myRing.computeLineDistances();
+      myRing.renderOrder = -1;
+      b2Grp.add(myRing);
+    }
+
+    // 2. Annular sector quarters for each team I belong to.
+    if (showTeams) {
+      for (const q of b2.quarters) {
+        const segs = Math.max(24, Math.ceil((q.aEnd - q.aStart) * 32));
+        const verts = [];
+        for (let i = 0; i < segs; i++) {
+          const a0 = q.aStart + (i / segs) * (q.aEnd - q.aStart);
+          const a1 = q.aStart + ((i + 1) / segs) * (q.aEnd - q.aStart);
+          const c0 = Math.cos(a0), s0 = Math.sin(a0);
+          const c1 = Math.cos(a1), s1 = Math.sin(a1);
+          verts.push(
+            c0 * q.rIn, 0.24, s0 * q.rIn,
+            c0 * q.rOut, 0.24, s0 * q.rOut,
+            c1 * q.rOut, 0.24, s1 * q.rOut,
+            c0 * q.rIn, 0.24, s0 * q.rIn,
+            c1 * q.rOut, 0.24, s1 * q.rOut,
+            c1 * q.rIn, 0.24, s1 * q.rIn,
+          );
+        }
+        const wGeo = new V.THREE.BufferGeometry();
+        wGeo.setAttribute('position', new V.THREE.Float32BufferAttribute(verts, 3));
+        const wedge = neutral(new V.THREE.Mesh(
+          wGeo,
+          basic({ color: alaCol, opacity: P.clair ? 0.06 : 0.015, side: V.THREE.DoubleSide }),
+        ));
+        wedge.renderOrder = -3;
+        b2Grp.add(wedge);
+
+        // Subtle radial & arc hairline borders.
+        const borderPts = [];
+        for (let i = 0; i <= segs; i++) {
+          const a = q.aStart + (i / segs) * (q.aEnd - q.aStart);
+          borderPts.push(new V.THREE.Vector3(Math.cos(a) * q.rOut, 0.34, Math.sin(a) * q.rOut));
+        }
+        for (let i = segs; i >= 0; i--) {
+          const a = q.aStart + (i / segs) * (q.aEnd - q.aStart);
+          borderPts.push(new V.THREE.Vector3(Math.cos(a) * q.rIn, 0.34, Math.sin(a) * q.rIn));
+        }
+        const border = neutral(new V.THREE.LineLoop(
+          new V.THREE.BufferGeometry().setFromPoints(borderPts),
+          new V.THREE.LineBasicMaterial({
+            color: alaCol, transparent: true, opacity: P.clair ? 0.38 : 0.30, depthWrite: false,
+          }),
+        ));
+        border.renderOrder = -2;
+        b2Grp.add(border);
+
+        // Team name badge cleanly outside the outer arc edge of the quarter.
+        if (q.name) {
+          const badgeCol = P.vif;
+          const { t, W, H, px } = plateTexture(q.name, badgeCol, 0);
+          const kp = (G5.plaque * 0.92) / px;
+          const badge = neutral(new V.THREE.Sprite(new V.THREE.SpriteMaterial({
+            map: t, transparent: true, depthTest: false, depthWrite: false,
+          })));
+          badge.center.set(0.5, 0.5);
+          const rBadge = q.rOut + 24;
+          badge.position.set(Math.cos(q.aMid) * rBadge, 2.0, Math.sin(q.aMid) * rBadge);
+          badge.scale.set(W * kp, H * kp, 1);
+          badge.renderOrder = 10;
+          b2Grp.add(badge);
+          graph.b2Badges.push({ sprite: badge, w: W * kp, h: H * kp });
+        }
+      }
+    }
+
+    // 3. Per-person satellite circles on the perimeter.
+    for (const sat of b2.satellites) {
+      if (!showTeams && !sat.standalone) continue;
+      const satDisc = neutral(new V.THREE.Mesh(
+        new V.THREE.CircleGeometry(sat.r, 64),
+        basic({ color: alaCol, opacity: P.clair ? 0.045 : 0.014 }),
+      ));
+      satDisc.rotation.x = -Math.PI / 2;
+      satDisc.position.set(sat.x, 0.28, sat.z);
+      satDisc.renderOrder = -2;
+      b2Grp.add(satDisc);
+
+      const satPts = [];
+      for (let i = 0; i < 96; i++) {
+        const a = (i / 96) * Math.PI * 2;
+        satPts.push(new V.THREE.Vector3(sat.x + Math.cos(a) * sat.r, 0.38, sat.z + Math.sin(a) * sat.r));
+      }
+      const satRing = neutral(new V.THREE.LineLoop(
+        new V.THREE.BufferGeometry().setFromPoints(satPts),
+        new V.THREE.LineDashedMaterial({
+          color: goldCol, transparent: true, opacity: P.clair ? 0.52 : 0.45,
+          dashSize: 2.2, gapSize: 4.2, depthWrite: false,
+        }),
+      ));
+      satRing.computeLineDistances();
+      satRing.renderOrder = -1;
+      b2Grp.add(satRing);
+    }
+
+    // 4. Outer organization dotted ring + top badge (no counters).
+    if (showOrg && b2.organization) {
+      const orgPts = [];
+      for (let i = 0; i < 200; i++) {
+        const a = (i / 200) * Math.PI * 2;
+        orgPts.push(new V.THREE.Vector3(Math.cos(a) * b2.orgR, 0.32, Math.sin(a) * b2.orgR));
+      }
+      const orgRing = neutral(new V.THREE.LineLoop(
+        new V.THREE.BufferGeometry().setFromPoints(orgPts),
+        new V.THREE.LineDashedMaterial({
+          color: orgCol, transparent: true, opacity: P.clair ? 0.62 : 0.55,
+          dashSize: 3.5, gapSize: 7.5, depthWrite: false,
+        }),
+      ));
+      orgRing.computeLineDistances();
+      orgRing.renderOrder = -2;
+      b2Grp.add(orgRing);
+
+      if (graph.labelLayer) {
+        const el = h('span', {
+          class: 'glabel depot organisation',
+          text: tp('net.org_halo_title', { name: b2.organization.name }),
+        });
+        el.style.color = orgCol;
+        el.style.setProperty('--teinte', orgCol);
+        graph.labelLayer.appendChild(el);
+        graph.b2OrgEl = el;
+      }
+    }
+
+    scene.add(b2Grp);
+    graph.iles.push({ il: null, grp: b2Grp });
+  }
   // the ground marker (from user feedback: no more "target" effect of central rays: 4
   // discreet markers switchable live: micro-dots, spaced circles without rays, very wide
   // grid or none).
-  const extent = Math.max(60, ...d.iles.map((island) => Math.hypot(island.x, island.z) + island.R));
+  const extent = b2 ? Math.max(60, b2.myCircleR) : Math.max(60, ...d.iles.map((island) => Math.hypot(island.x, island.z) + island.R));
   const floor = new V.THREE.Group(); scene.add(floor);
   const floorMode = DA.sol;
   const floorY = DA.solY || 0;
@@ -2479,6 +2734,7 @@ function ruleFooter(cam) {
   right.normalize();
   let m = 0;
   for (const island of (graph.g5 && graph.g5.iles) || []) m = Math.max(m, island.R - (island.x * right.x + island.z * right.z));
+  if (graph.g5 && graph.g5.b2) m = Math.max(m, graph.g5.b2.orgR + 24);
   return { x: -right.x * (m + 14), z: -right.z * (m + 14), dx: right.x, dz: right.z };
 }
 
@@ -2516,6 +2772,31 @@ function followIslands(cam, hPx, wL) {
     o.plaque.scale.set(o.w * k, o.h * k, 1);
     const hp = h0 * k, wp = hp * o.w / o.h;
     out.obstacles.push({ g: pb.x - wp / 2, d: pb.x + wp / 2, h2: pb.y - hp, b: pb.y });
+  }
+  // Scale B2 team quarter badges so they stay readable from afar.
+  for (const b of graph.b2Badges || []) {
+    const pb = screen(p.copy(b.sprite.position));
+    const ph = screen(q.copy(b.sprite.position).addScaledVector(screenTop, b.h));
+    const h0 = Math.abs(pb.y - ph.y), k = h0 > 0 && h0 < PLATE_MIN_PX ? PLATE_MIN_PX / h0 : 1;
+    b.sprite.scale.set(b.w * k, b.h * k, 1);
+    if (pb.z <= 1) {
+      const hp = h0 * k, wp = hp * b.w / b.h;
+      out.obstacles.push({ g: pb.x - wp / 2, d: pb.x + wp / 2, h2: pb.y - hp / 2, b: pb.y + hp / 2 });
+    }
+  }
+  // Position B2 organization title at the back/top of the outer org dotted ring.
+  const b2 = graph.g5 && graph.g5.b2;
+  if (b2 && graph.b2OrgEl) {
+    const topPos = p.set(before.x * b2.orgR, 2, before.z * b2.orgR);
+    const c = screen(topPos);
+    const el = graph.b2OrgEl;
+    const w = el.offsetWidth || 120, hh = el.offsetHeight || 18;
+    const z = currentZone(wL, hPx * 2);
+    const x2 = Math.min(Math.max(c.x, w / 2 + 12), wL - w / 2 - 12);
+    const y2 = Math.min(Math.max(c.y - 8, z.haut + hh + 6), hPx * 2 - z.bas - 6);
+    el.classList.toggle('off', c.z > 1);
+    el.style.transform = `translate(${Math.round(x2)}px, ${Math.round(y2)}px) translate(-50%, -100%)`;
+    if (c.z <= 1) out.obstacles.push({ g: x2 - w / 2, d: x2 + w / 2, h2: y2 - hh, b: y2 });
   }
   const R = graph.regleG5;
   if (R) {
@@ -3118,9 +3399,9 @@ function initGraph() {
       v.halo.scale.setScalar(v.base * kS * HALO_K);
       extrasScale(v, v.base * kS);
       const R = rendered();
-      v.travaille = nodeWorks(v.n, Date.now());
+      v.travaille = sessionSceneWorks(v.n, Date.now());
       v.jobDeFond = backgroundJob(v.n.sess) !== null;
-      R.peindreSession(v, sessionState(v.n.sess), t);
+      R.peindreSession(v, sessionSceneState(v.n), t);
       setColumn(v);   // the shaft follows the head
       if (R.anime && !REDUCED) R.anime(v, 'agent', t, dt);
       melt(v, t);
@@ -3907,62 +4188,54 @@ export function updateGraph(ov) {
   const guests = ((w && w.guests) || []).map((x) => ({ ...x, invite: true }));
   graph.invites = guests;
 
-  // Teammates from active teams (shown inside their team ring when Teams layer is on).
+  // Teammates and standalone cross-team peers from active sharing.
+  const b2Model = layers ? collectB2SharingModel(ov, sessions, threadList) : null;
+  graph.b2Model = b2Model;
   const teammates = [];
   const teammateTeamsByHandle = new Map();
   const teammateThreadsByHandle = new Map();
   const teammateHasMachineByHandle = new Map();
-  if (layers && layers.teams) {
+  const teammatePeerNameByHandle = new Map();
+  if (b2Model && layers) {
     const humanByName = new Map();
+    const firstToken = (raw) => String(raw || '').trim().toLowerCase().split(/[\s@]+/)[0] || '';
     for (const h of humans) {
+      if (h.is_me) continue;
       if (h.handle) humanByName.set(String(h.handle).toLowerCase(), h);
       if (h.name) humanByName.set(String(h.name).toLowerCase(), h);
       if (h.display_name) humanByName.set(String(h.display_name).toLowerCase(), h);
+      const tok = firstToken(h.name || h.handle);
+      if (tok && !humanByName.has(tok)) humanByName.set(tok, h);
     }
-    const extraByKey = new Map();
+    const teamRefById = new Map();
     for (const team of ov.teams || []) {
-      if (!team) continue;
-      const openShared = (team.shared_threads || []).filter((th) => th && th.id != null && (!th.state || th.state === 'open' || th.state === 'ouvert'));
-      const hasShared = (team.agents || []).length > 0 || openShared.length > 0;
-      if (!hasShared) continue;
-      const teamRef = { id: team.id, name: team.name, organization: team.organization_name };
-      const openIds = openShared.map((th) => th.id);
-      for (const m of team.members || []) {
-        if (!m || m.is_me) continue;
-        const label = m.display_name || m.handle || '';
-        const existing = humanByName.get(String(m.handle || '').toLowerCase()) || humanByName.get(label.toLowerCase());
-        if (existing) {
-          if (!teammateTeamsByHandle.has(existing.handle)) teammateTeamsByHandle.set(existing.handle, []);
-          const list = teammateTeamsByHandle.get(existing.handle);
-          if (!list.some((t) => t.id === teamRef.id)) list.push(teamRef);
-          if (!teammateThreadsByHandle.has(existing.handle)) teammateThreadsByHandle.set(existing.handle, new Set());
-          for (const id of openIds) teammateThreadsByHandle.get(existing.handle).add(id);
-          teammateHasMachineByHandle.set(existing.handle, Boolean(m.has_machine));
-          continue;
-        }
-        const key = m.user_id != null ? `teammate-${m.user_id}` : `teammate-${label.toLowerCase()}`;
-        let entry = extraByKey.get(key);
-        if (!entry) {
-          entry = {
-            handle: key,
-            name: label || key,
-            display_name: label || key,
-            has_machine: Boolean(m.has_machine),
-            teammate: true,
-            teams: [],
-            teamThreadIds: [],
-            messages: 0,
-            threads: [],
-          };
-          extraByKey.set(key, entry);
-        }
-        if (!entry.teams.some((t) => t.id === teamRef.id)) entry.teams.push(teamRef);
-        for (const id of openIds) {
-          if (!entry.teamThreadIds.includes(id)) entry.teamThreadIds.push(id);
-        }
-      }
+      if (team) teamRefById.set(team.id, { id: team.id, name: team.name, organization: team.organization_name });
     }
-    for (const entry of extraByKey.values()) teammates.push(entry);
+    for (const peer of b2Model.peers) {
+      if (!layers.teams && !peer.standalone) continue;
+      const existing = humanByName.get(String(peer.handle || '').toLowerCase())
+        || humanByName.get(String(peer.name || '').toLowerCase())
+        || humanByName.get(firstToken(peer.name));
+      const teamRefs = peer.teamIds.map((id) => teamRefById.get(id)).filter(Boolean);
+      if (existing) {
+        teammateTeamsByHandle.set(existing.handle, teamRefs);
+        teammateHasMachineByHandle.set(existing.handle, peer.hasMachine);
+        teammatePeerNameByHandle.set(existing.handle, peer.name);
+        continue;
+      }
+      teammates.push({
+        handle: peer.handle,
+        name: peer.name,
+        display_name: peer.name,
+        has_machine: peer.hasMachine,
+        teammate: true,
+        standalone: peer.standalone,
+        teams: teamRefs,
+        teamThreadIds: [],
+        messages: 0,
+        threads: [],
+      });
+    }
   }
   const telling = [...humans, ...guests, ...teammates];
 
@@ -4017,7 +4290,11 @@ export function updateGraph(ov) {
       sessionTag(el, s);
     }
     graph.sessionsEtiquetees = sessions;
-    for (const x of humans) ensure(humKey(x), humLabel(x), 'humain');
+    for (const x of humans) {
+      const peerName = teammatePeerNameByHandle.get(x.handle);
+      if (peerName) ensure(humKey(x), peerName, 'humain teammate');
+      else ensure(humKey(x), humLabel(x), 'humain');
+    }
     // "Jean · INVITÉ", amber (agora.css, `.glabel.humain.invite`)
     for (const x of guests) {
       ensure(humKey(x), null, 'humain invite');
@@ -4048,6 +4325,17 @@ export function updateGraph(ov) {
 
   // Nodes keep their object (hence place); only fields move. One ball per session of the
   // period: color by agent (server slot), size by its messages.
+  const openSharedCodes = new Set();
+  if (b2Model) {
+    for (const t of threadList) {
+      if (t.state !== 'open') continue;
+      const sh = t.sharing || t.partage;
+      const teamId = t.team_id ?? (sh && sh.team && sh.team.id) ?? null;
+      if (!sh && teamId == null) continue;
+      for (const p of t.sessions || []) if (p && p.code) openSharedCodes.add(p.code);
+      for (const code of t.members || []) if (code) openSharedCodes.add(code);
+    }
+  }
   const nodes = [], links = [], sig = [];
   const nodeOfCode = new Map();   // code -> ball (thread links)
   graph.byCode = new Map();
@@ -4060,6 +4348,7 @@ export function updateGraph(ov) {
     n.sess = s;
     n.fil = null;
     n.msgs = s.messages;
+    n.__inOpenSharedThread = openSharedCodes.has(s.code);
     nodes.push(n);
     nodeOfCode.set(s.code, n);
     graph.byCode.set(s.code, { s, node: n });
@@ -4072,7 +4361,7 @@ export function updateGraph(ov) {
       v.sph.scale.setScalar(v.base);
       // The agent color, repainted by `peindreSession` according to state (grey if
       // unreachable): forget the already painted state.
-      v.sph.userData.col = agentColor(s);
+      v.sph.userData.col = sessionSceneColor(s);
       v.etatPeint = null;
     }
   }
@@ -4144,6 +4433,7 @@ export function updateGraph(ov) {
     n.humain = x;
     n.invite = !!x.invite;   // guests
     n.teammate = Boolean(x.teammate || teammateTeamsByHandle.has(x.handle));
+    n.peerName = teammatePeerNameByHandle.get(x.handle) || x.display_name || x.name || null;
     n.teams = x.teams || teammateTeamsByHandle.get(x.handle) || null;
     n.has_machine = x.has_machine !== undefined ? x.has_machine
       : (teammateHasMachineByHandle.has(x.handle) ? teammateHasMachineByHandle.get(x.handle) : true);
@@ -4478,8 +4768,16 @@ function screenContent(wL, earlyH) {
     for (const island of graph.g5.iles) {
       for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; pts.push([island.x + Math.cos(a) * island.R, 0, island.z + Math.sin(a) * island.R]); }
     }
+    if (graph.g5.b2) {
+      const rOrg = graph.g5.b2.orgR;
+      for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; pts.push([Math.cos(a) * rOrg, 0, Math.sin(a) * rOrg]); }
+    }
     const R = graph.g5.regle, footer = ruleFooter(cam);
-    pts.push([footer.x - footer.dx * 40, 0, footer.z - footer.dz * 40], [footer.x, R.socle + R.hmax * 1.25, footer.z]);
+    if (graph.g5.b2) {
+      pts.push([footer.x - footer.dx * 16, 0, footer.z - footer.dz * 16], [footer.x, R.socle + R.hmax * 1.12, footer.z]);
+    } else {
+      pts.push([footer.x - footer.dx * 40, 0, footer.z - footer.dz * 40], [footer.x, R.socle + R.hmax * 1.25, footer.z]);
+    }
     for (const [x, y, z] of pts) {
       p.set(x, y, z);
       if (p.clone().sub(cam.position).dot(camDir) <= 0) continue;
@@ -4560,6 +4858,20 @@ function frameView(force, duration) {
     dir.set(0, 0.28, 1).normalize(); // camera already poisoned: the starting view
   }
   const wL = (graph.host && graph.host.clientWidth) || 800, earlyH = (graph.host && graph.host.clientHeight) || 500;
+  // When the right-hand sharing dock is visible in B2 mode, frame snugly on the org ring
+  // inside the open canvas to its left so the constellation fills ~85-90% of the canvas.
+  const isB2 = Boolean(pivot && graph.g5 && graph.g5.b2);
+  let dockW = 0;
+  if (isB2) {
+    const dockCard = document.querySelector('#view-reseau .ov-share-card');
+    if (dockCard && !dockCard.closest('[hidden]')) {
+      const rDock = dockCard.getBoundingClientRect();
+      const hr = graph.host ? graph.host.getBoundingClientRect() : { right: wL };
+      if (rDock.width > 0 && rDock.height > 0) dockW = Math.min(wL * 0.34, Math.max(0, hr.right - rDock.left) + 14);
+    }
+  }
+  const effW = Math.max(320, wL - dockW);
+  const targetFill = isB2 ? 0.90 : FRAMING.vise;
   // start: the world box, nodes alone; little data, the graph fills anyway
   let dist = Math.max((maxY - minY) / 2 / tanH * 1.15, (maxX - minX) / 2 / tanH / aspect * 1.15,
                       (maxZ - minZ) * 1.5, 40);
@@ -4572,16 +4884,20 @@ function frameView(force, duration) {
     cam.updateMatrixWorld(true);
     const { els, noms: names } = screenContent(wL, earlyH);
     const box = framingBox(els, wL, earlyH, names);
-    // the human stays in the middle: the box, symmetric around them in width
-    if (pivot && box) { const m = Math.max(wL / 2 - box.x0, box.x1 - wL / 2); box.x0 = wL / 2 - m; box.x1 = wL / 2 + m; }
-    const { echelle: scale, dx, dy } = framingCorrection(box, wL, earlyH, FRAMING.vise, margins);
+    // the human stays in the middle: the box, symmetric around them in width (or centered
+    // in the open area left of the sharing dock when B2 is active).
+    if (pivot && box && !dockW) { const m = Math.max(wL / 2 - box.x0, box.x1 - wL / 2); box.x0 = wL / 2 - m; box.x1 = wL / 2 + m; }
+    const { echelle: scale, dx, dy } = framingCorrection(box, effW, earlyH, targetFill, margins);
     // recenter: the content offset, brought back to the target plane
     const pxByUnite = (earlyH / 2) / (dist * tanH);
     right.setFromMatrixColumn(cam.matrixWorld, 0);
     top.setFromMatrixColumn(cam.matrixWorld, 1);
-    if (pivot) center.y -= dy / pxByUnite / Math.max(0.2, top.y);
-    else center.addScaledVector(right, dx / pxByUnite).addScaledVector(top, -dy / pxByUnite);
-    if (Math.abs(scale - 1) < 0.01 && (pivot || Math.abs(dx) < 2) && Math.abs(dy) < 2) break;
+    if (pivot && !dockW) center.y -= dy / pxByUnite / Math.max(0.2, top.y);
+    else if (pivot && dockW) {
+      center.addScaledVector(right, dx / pxByUnite);
+      center.y -= dy / pxByUnite / Math.max(0.2, top.y);
+    } else center.addScaledVector(right, dx / pxByUnite).addScaledVector(top, -dy / pxByUnite);
+    if (Math.abs(scale - 1) < 0.01 && ((pivot && !dockW) || Math.abs(dx) < 2) && Math.abs(dy) < 2) break;
     // damped: labels do not grow with zoom, nor does the box
     dist *= 0.35 + 0.65 * scale;
   }

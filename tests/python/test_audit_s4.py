@@ -155,6 +155,17 @@ class RetraitDAutrui(unittest.TestCase):
     def test_son_propre_agent_passe(self):
         self.assertIsNone(FR.decide_owner_removal(A, A, "agent-de-a@sentinel", 12))
 
+    def test_thread_creator_can_remove_other_users_agent(self):
+        self.assertIsNone(
+            FR.decide_owner_removal(B, A, "agent-de-a@sentinel", 12, thread_creator_owner=B)
+        )
+
+    def test_non_creator_third_party_is_refused(self):
+        with self.assertRaises(RefusDomaine) as cm:
+            FR.decide_owner_removal(B, A, "agent-de-a@sentinel", 12, thread_creator_owner=A)
+        self.assertEqual((cm.exception.status, cm.exception.body["error"]),
+                         (403, "agent_d_autrui"))
+
 
 class DocumentRegarde(unittest.TestCase):
     """K8: a single 404, without title or thread of the document from elsewhere."""

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -441,32 +442,54 @@ func (r *OrchestrationRepo) UpsertPermissionRequest(ctx context.Context, pr doma
 	return scanPermissionRequest(row)
 }
 
-func (r *OrchestrationRepo) GetPermissionRequest(ctx context.Context, requestID string) (domain.PermissionRequest, error) {
+func (r *OrchestrationRepo) GetPermissionRequest(ctx context.Context, requestRef string) (domain.PermissionRequest, error) {
 	q := QuerierFromContext(ctx, r.pool)
+	if numID, err := strconv.ParseInt(requestRef, 10, 64); err == nil && numID > 0 {
+		row := q.QueryRow(ctx, `
+			SELECT id, request_id, machine_id, session_id, kind, tool, input, input_truncated,
+			       input_sha256, options, state, decision, reason, decided_by,
+			       since, expires_on, decided_at, created_at, updated_at
+			FROM permission_requests
+			WHERE request_id = $1 OR id = $2
+			LIMIT 1
+		`, requestRef, numID)
+		return scanPermissionRequest(row)
+	}
 	row := q.QueryRow(ctx, `
 		SELECT id, request_id, machine_id, session_id, kind, tool, input, input_truncated,
 		       input_sha256, options, state, decision, reason, decided_by,
 		       since, expires_on, decided_at, created_at, updated_at
 		FROM permission_requests
 		WHERE request_id = $1
-	`, requestID)
+	`, requestRef)
 	return scanPermissionRequest(row)
 }
 
-func (r *OrchestrationRepo) GetPermissionOwner(ctx context.Context, requestID string) (int64, error) {
+func (r *OrchestrationRepo) GetPermissionOwner(ctx context.Context, requestRef string) (int64, error) {
 	q := QuerierFromContext(ctx, r.pool)
 	var ownerUserID int64
-	err := q.QueryRow(ctx, `
-		SELECT m.owner_user_id
-		FROM permission_requests pr
-		JOIN machines m ON m.id = pr.machine_id
-		WHERE pr.request_id = $1
-	`, requestID).Scan(&ownerUserID)
+	var err error
+	if numID, parseErr := strconv.ParseInt(requestRef, 10, 64); parseErr == nil && numID > 0 {
+		err = q.QueryRow(ctx, `
+			SELECT m.owner_user_id
+			FROM permission_requests pr
+			JOIN machines m ON m.id = pr.machine_id
+			WHERE pr.request_id = $1 OR pr.id = $2
+			LIMIT 1
+		`, requestRef, numID).Scan(&ownerUserID)
+	} else {
+		err = q.QueryRow(ctx, `
+			SELECT m.owner_user_id
+			FROM permission_requests pr
+			JOIN machines m ON m.id = pr.machine_id
+			WHERE pr.request_id = $1
+		`, requestRef).Scan(&ownerUserID)
+	}
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return 0, domain.ErrNotFound
 		}
-		return 0, fmt.Errorf("get owner for permission %q: %w", requestID, err)
+		return 0, fmt.Errorf("get owner for permission %q: %w", requestRef, err)
 	}
 	return ownerUserID, nil
 }

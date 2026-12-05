@@ -93,6 +93,7 @@ export function answerBody(card, decision, reason) {
 
 const ERRORS = {
   already_closed_request: 'perm.err_closed',
+  already_decided: 'perm.err_closed',
   expired: 'perm.err_expired',
   input_changed: 'perm.err_changed',
   input_truncated: 'perm.err_truncated',
@@ -168,7 +169,13 @@ export function threadCommand(p) {
  */
 export function threadInstruction(p) {
   if (isRequest(p) && ((p.options || []).length)) return '';
-  return (p && p.instruction) || tp('perm.reply_terminal');
+  if (p && p.instruction) return p.instruction;
+  const who = (p && (p.session_role || p.role)) || '';
+  const where = (p && p.machine) || '';
+  if (who && where) return tp('perm.reply_terminal_who_where', { nom: who, machine: where });
+  if (who) return tp('perm.reply_terminal_who', { nom: who });
+  if (where) return tp('perm.reply_terminal_where', { machine: where });
+  return tp('perm.reply_terminal');
 }
 
 /**

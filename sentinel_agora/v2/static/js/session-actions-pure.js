@@ -227,6 +227,35 @@ export function isMyLine(t, p, me = null) {
 }
 
 /**
+ * Whether the signed-in user may remove agent participant `p` from thread `t`:
+ * allowed when the user owns the agent (`p.is_mine` or `ownSession` from
+ * GET /api/v3/ui/sessions) OR when the user created the thread (`t.created_by_me`).
+ * Never returns true for a human participant or an archived thread.
+ */
+export function canRemoveParticipant(t, p, me = null, ownSession = null) {
+  if (!t || !p || t.state === 'archived' || p.agent_type === HUMAN) return false;
+  if (typeof p.is_mine === 'boolean' && p.is_mine) return true;
+  if (ownSession) return true;
+  if (typeof t.created_by_me === 'boolean') return t.created_by_me;
+  if (t.scope !== 'team') return true;
+  const creatorPart = (t.participants || []).find((q) => q && q.role === 'creator');
+  if (creatorPart && isMyLine(t, creatorPart, me)) return true;
+  const cb = t.created_by;
+  if (cb && typeof cb === 'object' && me) {
+    if (cb.externe || cb.external) return false;
+    const login = (me.login || '').trim().toLowerCase();
+    if (login) {
+      const cbHandleUser = String(cb.handle || '').split('@')[0].trim().toLowerCase();
+      const cbName = String(cb.name || '').trim().toLowerCase();
+      if ((cbHandleUser && cbHandleUser === login) || (cbName && cbName === login)) return true;
+    }
+    const dn = (me.display_name || '').trim().toLowerCase();
+    if (dn && String(cb.display_name || cb.name || '').trim().toLowerCase() === dn) return true;
+  }
+  return false;
+}
+
+/**
  * The menu of my badge: "Leave this thread", same mechanism as "Remove from this thread" for
  * an agent. Greyed in the archive.
  */

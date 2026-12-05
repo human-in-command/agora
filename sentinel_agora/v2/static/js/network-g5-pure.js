@@ -875,13 +875,227 @@ function decayIslands(O, mem, now, glide, ringPending, changedAt, r) {
   return { kept, glide, ringPending, next };
 }
 
+function normKey(raw) {
+  return String(raw || '').trim().toLowerCase();
+}
+
+/**
+ * Pure perimeter layout for multi-person sharing (Team Quarters & Per-Person Satellite
+ * Circles):
+ * - My own islands stay inside `myCircleR`;
+ * - Each team I belong to gets a disjoint annular sector quarter `[aStart, aEnd]` between
+ *   `rIn` and `rOut` with clean gaps between wedges;
+ * - Each other person sits at the center of their own small satellite circle (`satR`),
+ *   arranged evenly along an arc (or staggered two-tier arc when > 6 people or tight arc)
+ *   so circles never overlap;
+ * - Standalone peers (not in any of my teams) sit on the perimeter outside any team quarter;
+ * - The organization outer dotted ring sits at `orgR` enclosing all quarters and peers.
+ */
+export function layoutB2Perimeter(myCircleR, sharing, extSessions = []) {
+  const teams = Array.isArray(sharing && sharing.teams) ? sharing.teams : [];
+  const standalonePeers = Array.isArray(sharing && sharing.standalonePeers) ? sharing.standalonePeers : [];
+
+  // Count external sessions per normalized owner name to size satellite circles cleanly.
+  const extCountByOwner = new Map();
+  for (const s of extSessions || []) {
+    const k = normKey(s && s.ownerName);
+    if (k) extCountByOwner.set(k, (extCountByOwner.get(k) || 0) + 1);
+  }
+  const maxAgents = Math.max(0, ...extCountByOwner.values());
+  const satR = Math.max(82, 72 + Math.min(4, maxAgents) * 10);
+  const rIn = myCircleR + 28;
+  const baseOrbitR = Math.max(rIn + satR + 26, myCircleR * 1.55);
+
+  const sectorGap = 0.24;
+  const topGap = 0.30;
+  const teamSpecs = [];
+  let standaloneArc = null;
+
+  if (teams.length === 1) {
+    const t = teams[0];
+    const n = (t.peers || []).length;
+    const span = Math.min(standalonePeers.length ? 2.1 : 3.2, Math.max(1.05, n * 0.48 + 0.35));
+    teamSpecs.push({ team: t, aStart: Math.PI - span / 2, aEnd: Math.PI + span / 2 });
+    if (standalonePeers.length) {
+      const sSpan = Math.min(1.6, Math.max(0.6, standalonePeers.length * 0.45));
+      standaloneArc = { aStart: -sSpan / 2, aEnd: sSpan / 2 };
+    }
+  } else if (teams.length === 2) {
+    const n0 = (teams[0].peers || []).length;
+    const n1 = (teams[1].peers || []).length;
+    const span0 = Math.min(2.0, Math.max(0.95, n0 * 0.42 + 0.28));
+    const span1 = Math.min(2.0, Math.max(0.95, n1 * 0.42 + 0.28));
+    // Left sector centered on PI, right sector centered on 0 (open top for org badge,
+    // open bottom for standalone peers).
+    teamSpecs.push({ team: teams[0], aStart: Math.PI - span0 / 2, aEnd: Math.PI + span0 / 2 });
+    teamSpecs.push({ team: teams[1], aStart: -span1 / 2, aEnd: span1 / 2 });
+    if (standalonePeers.length) {
+      const lo = span1 / 2 + sectorGap;
+      const hi = Math.PI - span0 / 2 - sectorGap;
+      standaloneArc = hi > lo ? { aStart: lo, aEnd: hi } : { aStart: Math.PI / 2 - 0.25, aEnd: Math.PI / 2 + 0.25 };
+    }
+  } else if (teams.length >= 3) {
+    // Distribute all teams (plus a standalone slot if present) clockwise from top+topGap/2.
+    const slots = teams.map((t) => ({ kind: 'team', team: t, w: Math.max(2, (t.peers || []).length) }));
+    if (standalonePeers.length) {
+      const midIdx = Math.floor(slots.length / 2);
+      slots.splice(midIdx, 0, { kind: 'standalone', w: Math.max(1.5, standalonePeers.length) });
+    }
+    const totalW = slots.reduce((acc, s) => acc + s.w, 0);
+    const totalSpan = Math.max(1, Math.PI * 2 - topGap - (slots.length - 1) * sectorGap);
+    let cursor = -Math.PI / 2 + topGap / 2;
+    for (const slot of slots) {
+      const span = (slot.w / totalW) * totalSpan;
+      if (slot.kind === 'team') {
+        teamSpecs.push({ team: slot.team, aStart: cursor, aEnd: cursor + span });
+      } else {
+        standaloneArc = { aStart: cursor, aEnd: cursor + span };
+      }
+      cursor += span + sectorGap;
+    }
+  } else if (standalonePeers.length) {
+    standaloneArc = { aStart: -Math.PI / 2 + topGap, aEnd: Math.PI * 1.5 - topGap };
+  }
+
+  // Determine whether any quarter needs a staggered two-tier arc (> 6 people or tight arc).
+  const minAngStepBase = 2 * Math.asin(Math.min(0.95, (satR + 12) / baseOrbitR));
+  let needsTwoTiers = false;
+  for (const spec of teamSpecs) {
+    const n = (spec.team.peers || []).length;
+    if (n > 6) { needsTwoTiers = true; break; }
+    if (n > 1) {
+      const span = spec.aEnd - spec.aStart;
+      const pad = Math.min(span * 0.22, Math.asin(Math.min(0.9, (satR + 12) / baseOrbitR)));
+      if ((span - 2 * pad) / (n - 1) < minAngStepBase) { needsTwoTiers = true; break; }
+    }
+  }
+
+  const rTier1 = needsTwoTiers ? rIn + satR + 26 : baseOrbitR;
+  const rTier2 = needsTwoTiers ? rTier1 + satR * 2 + 20 : baseOrbitR;
+  const rOut = (needsTwoTiers ? rTier2 : baseOrbitR) + satR + 26;
+  const orgR = rOut + 46;
+
+  const placeArc = (peers, aStart, aEnd, teamId, standalone) => {
+    const out = [];
+    const n = peers.length;
+    if (!n) return out;
+    const span = aEnd - aStart;
+    const angPad = Math.min(span * 0.24, Math.asin(Math.min(0.9, (satR + 12) / rTier1)));
+    const lo = aStart + angPad;
+    const hi = aEnd - angPad;
+    const usable = Math.max(0, hi - lo);
+    const stepSingle = n > 1 ? usable / (n - 1) : Infinity;
+    const minStep = 2 * Math.asin(Math.min(0.95, (satR + 12) / rTier1));
+    const useTwo = needsTwoTiers && (n > 6 || stepSingle < minStep);
+
+    if (!useTwo) {
+      for (let i = 0; i < n; i++) {
+        const angle = n === 1 ? (aStart + aEnd) / 2 : lo + (i / (n - 1)) * usable;
+        const orbitR = rTier1;
+        const p = peers[i];
+        out.push({
+          id: p.id || `h:${p.handle}`,
+          handle: p.handle,
+          name: p.name,
+          teamId,
+          standalone,
+          angle,
+          orbitR,
+          x: Math.cos(angle) * orbitR,
+          z: Math.sin(angle) * orbitR,
+          r: satR,
+          agentCount: extCountByOwner.get(normKey(p.name)) || 0,
+        });
+      }
+      return out;
+    }
+
+    // Staggered two-tier arc: outer tier gets ceil(n/2), inner tier gets floor(n/2).
+    const nOuter = Math.ceil(n / 2);
+    const nInner = n - nOuter;
+    const angPad2 = Math.min(span * 0.20, Math.asin(Math.min(0.9, (satR + 10) / rTier2)));
+    const lo2 = aStart + angPad2;
+    const hi2 = aEnd - angPad2;
+    const usable2 = Math.max(0, hi2 - lo2);
+    for (let i = 0; i < nOuter; i++) {
+      const angle = nOuter === 1 ? (aStart + aEnd) / 2 : lo2 + (i / (nOuter - 1)) * usable2;
+      const p = peers[i * 2];
+      out.push({
+        id: p.id || `h:${p.handle}`,
+        handle: p.handle,
+        name: p.name,
+        teamId,
+        standalone,
+        angle,
+        orbitR: rTier2,
+        x: Math.cos(angle) * rTier2,
+        z: Math.sin(angle) * rTier2,
+        r: satR,
+        agentCount: extCountByOwner.get(normKey(p.name)) || 0,
+      });
+    }
+    for (let i = 0; i < nInner; i++) {
+      const frac = nInner === 1 ? 0.5 : (i + 0.5) / nInner;
+      const angle = lo + frac * usable;
+      const p = peers[i * 2 + 1];
+      out.push({
+        id: p.id || `h:${p.handle}`,
+        handle: p.handle,
+        name: p.name,
+        teamId,
+        standalone,
+        angle,
+        orbitR: rTier1,
+        x: Math.cos(angle) * rTier1,
+        z: Math.sin(angle) * rTier1,
+        r: satR,
+        agentCount: extCountByOwner.get(normKey(p.name)) || 0,
+      });
+    }
+    return out;
+  };
+
+  const quarters = [];
+  const satellites = [];
+  for (const spec of teamSpecs) {
+    const q = {
+      id: spec.team.id,
+      name: spec.team.name,
+      aStart: spec.aStart,
+      aEnd: spec.aEnd,
+      aMid: (spec.aStart + spec.aEnd) / 2,
+      rIn,
+      rOut,
+    };
+    quarters.push(q);
+    satellites.push(...placeArc(spec.team.peers || [], spec.aStart, spec.aEnd, spec.team.id, false));
+  }
+  if (standalonePeers.length && standaloneArc) {
+    satellites.push(...placeArc(standalonePeers, standaloneArc.aStart, standaloneArc.aEnd, null, true));
+  }
+
+  return {
+    myCircleR,
+    rIn,
+    rOut,
+    orgR,
+    satR,
+    twoTiers: needsTwoTiers,
+    quarters,
+    satellites,
+    organization: sharing && sharing.organization ? { name: sharing.organization.name } : null,
+  };
+}
+
 /**
  * The G5 layout.
- *  input: { sessions: [{ id, repo, travaille, pct }], fils: [{ id, msgs, membres: [session
- *  id], humain: bool }], humains: [{ id, invite? }] }
+ *  input: { sessions: [{ id, repo, travaille, pct, isMine?, ownerName? }], fils: [{ id, msgs,
+ *  membres: [session id], humain: bool, shared?: bool, teamId?: number }], humains: [{ id,
+ *  invite?, teammate?, peerName? }], sharing?: { teams, standalonePeers, organization } }
  *  returns: { sessions: Map(id -> {x, y, z, h}), fils: Map(id -> {x, y, z, r}), humains:
  *  Map(id -> {x, y, z}), iles: [{repo, x, z, R, n, travail}], regle: {x, z, hmax, socle},
- *  etage, etages: {humain, depot, entre} }
+ *  etage, etages: {humain, depot, entre}, b2?: { myCircleR, rIn, rOut, orgR, satR, quarters,
+ *  satellites, organization } }
  *  (`etage`: the bottom floor)
  *  With a `memoire` and a clock (`settings.now`, in ms) islands also decay (see `DECAY`):
  *  the result then carries `decay: { gliding, next }` (`next`: when to lay out again), and an
@@ -889,16 +1103,30 @@ function decayIslands(O, mem, now, glide, ringPending, changedAt, r) {
  */
 export function layoutG5(entry, settings = G5) {
   const r = { ...G5, ...settings };
+  const b2Active = Boolean(entry && entry.sharing);
   const mem = r.memoire && r.memoire.iles && r.memoire.sessions ? r.memoire : null;
-  const sessions = (entry.sessions || []).map((s) => ({
+  const allSessions = (entry.sessions || []).map((s) => ({
     id: s.id, code: s.code || null, relais: s.relais || null,
     repo: s.repo || NO_REPOSITORY, travaille: !!s.travaille, pct: s.pct, r: footprint(s.pct),
+    isMine: s.isMine !== false, ownerName: s.ownerName || null,
   }));
-  const byId = new Map(sessions.map((n) => [n.id, n]));
-  const threads = (entry.fils || []).map((f) => ({
-    id: f.id, msgs: f.msgs || 0, humain: !!f.humain,
-    ps: [...new Set(f.membres || [])].map((id) => byId.get(id)).filter(Boolean),
-  }));
+  const sessions = b2Active ? allSessions.filter((s) => s.isMine) : allSessions;
+  const extSessions = b2Active ? allSessions.filter((s) => !s.isMine) : [];
+  const byId = new Map(allSessions.map((n) => [n.id, n]));
+  const ownById = new Map(sessions.map((n) => [n.id, n]));
+  const threads = (entry.fils || []).map((f) => {
+    const allPs = [...new Set(f.membres || [])].map((id) => byId.get(id)).filter(Boolean);
+    const ownPs = b2Active ? allPs.filter((p) => ownById.has(p.id)) : allPs;
+    const extPs = b2Active ? allPs.filter((p) => !ownById.has(p.id)) : [];
+    return {
+      id: f.id, msgs: f.msgs || 0, humain: !!f.humain,
+      shared: Boolean(f.shared || extPs.length > 0),
+      teamId: f.teamId ?? null,
+      ps: ownPs,
+      allPs,
+      extPs,
+    };
+  });
 
   // the affinity between repositories
   const sharing = new Map();
@@ -913,7 +1141,7 @@ export function layoutG5(entry, settings = G5) {
     if (!byRepository.has(n.repo)) byRepository.set(n.repo, []);
     byRepository.get(n.repo).push(n);
   }
-  const ownOnes = ownThreads(threads);
+  const ownOnes = ownThreads(b2Active ? threads.filter((f) => !f.shared) : threads);
   const now = Number.isFinite(r.now) ? r.now : null;
   let O, glide = null, ringPending = false, changedAt = now, nextWake = null;
   if (mem && mem.iles.size > 0) {
@@ -980,7 +1208,7 @@ export function layoutG5(entry, settings = G5) {
       });
     }
     if (newIslands.some((island) => island.m.length >= 2)) {
-      refineIslands(O, threads, (entry.humains || []).filter((x) => !x.invite), r, new Set(newIslands));
+      refineIslands(O, threads, (entry.humains || []).filter((x) => !x.invite && !x.teammate), r, new Set(newIslands));
     }
     if (!glide) separateIslandCollisions(O, r);
     if (now !== null) {
@@ -1011,7 +1239,7 @@ export function layoutG5(entry, settings = G5) {
         return a;
       });
     }
-    refineIslands(O, threads, (entry.humains || []).filter((x) => !x.invite), r);   // without the guests
+    refineIslands(O, threads, (entry.humains || []).filter((x) => !x.invite && !x.teammate), r);   // without the guests
   }
   const posS = new Map();
   for (const island of O) for (const n of island.m) {
@@ -1020,19 +1248,115 @@ export function layoutG5(entry, settings = G5) {
     posS.set(n.id, { x: n.x, y: t.y, z: n.z, h: t.h });
   }
 
+  // Compute B2 perimeter (team quarters, satellite circles, outer org ring) when sharing is active.
+  let b2 = null;
+  const satByName = new Map();
+  const satById = new Map();
+  const quarterById = new Map();
+  if (b2Active) {
+    const myExtent = O.length
+      ? Math.max(...O.map((island) => Math.hypot(island.x, island.z) + island.R))
+      : r.coeur + r.rayonMin;
+    const myCircleR = Math.max(myExtent + 28, r.coeur + 72);
+    b2 = layoutB2Perimeter(myCircleR, entry.sharing, extSessions);
+    for (const q of b2.quarters) quarterById.set(q.id, q);
+    for (const sat of b2.satellites) {
+      satByName.set(normKey(sat.name), sat);
+      satById.set(sat.id, sat);
+      if (sat.handle) satByName.set(normKey(sat.handle), sat);
+    }
+
+    // Place external sessions (is_mine === false) on their owner's satellite circle.
+    const extBySat = new Map();
+    const unmatchedExt = [];
+    for (const s of extSessions) {
+      const sat = satByName.get(normKey(s.ownerName));
+      if (sat) {
+        if (!extBySat.has(sat)) extBySat.set(sat, []);
+        extBySat.get(sat).push(s);
+      } else {
+        unmatchedExt.push(s);
+      }
+    }
+    for (const [sat, list] of extBySat) {
+      list.sort((a, b) => cmp(a.id, b.id));
+      const k = list.length;
+      const agentR = sat.r * 0.52;
+      list.forEach((s, j) => {
+        let a;
+        if (k === 1) a = sat.angle + Math.PI * 0.72;
+        else if (k === 2) a = sat.angle + (j === 0 ? -Math.PI * 0.5 : Math.PI * 0.5);
+        else a = sat.angle + Math.PI + (j / k) * Math.PI * 2;
+        s.x = sat.x + Math.cos(a) * agentR;
+        s.z = sat.z + Math.sin(a) * agentR;
+        const effPct = s.pct != null && Number.isFinite(s.pct) ? s.pct : 38 + (j % 3) * 4;
+        const t = columnHead(effPct, r);
+        posS.set(s.id, { x: s.x, y: t.y, z: s.z, h: t.h });
+      });
+    }
+    unmatchedExt.forEach((s, i) => {
+      const a = Math.PI / 2 + (i - (unmatchedExt.length - 1) / 2) * 0.25;
+      const orbit = b2.rIn + b2.satR;
+      s.x = Math.cos(a) * orbit;
+      s.z = Math.sin(a) * orbit;
+      const effPct = s.pct != null && Number.isFinite(s.pct) ? s.pct : 40 + (i % 3) * 4;
+      const t = columnHead(effPct, r);
+      posS.set(s.id, { x: s.x, y: t.y, z: s.z, h: t.h });
+    });
+  }
+
   // the human, at the center of the crown, under the thread floor (several: side by side)
   const hums = entry.humains || [];
   const posH = new Map();
   // gateway guests, at the same level (placed lower, once threads are placed: they gravitate
   // near their threads).
-  const truthy = hums.filter((x) => !x.invite), guests = hums.filter((x) => x.invite);
+  const truthy = hums.filter((x) => !x.invite && !x.teammate);
+  const guests = hums.filter((x) => x.invite && !x.teammate);
+  const peers = hums.filter((x) => x.teammate);
   truthy.forEach((x, i) => posH.set(x.id, { x: (i - (truthy.length - 1) / 2) * 40, y: r.hautHumain, z: 0 }));
+  if (b2) {
+    // Each teammate / cross-team peer sits at the center of their own satellite circle.
+    for (const p of peers) {
+      const sat = satById.get(p.id) || satByName.get(normKey(p.peerName)) || satByName.get(normKey(p.id.replace(/^h:/, '')));
+      if (sat) posH.set(p.id, { x: sat.x, y: 14, z: sat.z });
+    }
+  } else {
+    // Non-B2 fallback: teammates behave like guests.
+    guests.push(...peers);
+  }
 
   // the thread floor
   const nmax = Math.max(1, ...threads.map((f) => f.msgs));
   for (const f of threads) f.r = 3.2 + 7 * Math.sqrt(f.msgs / nmax);
   for (const fs of ownOnes.values()) setOwnThreads(fs, r);
+  const floors = floorHeights(r);
   for (const f of threads) {
+    if (b2 && f.shared) {
+      // Shared thread diamond perched between my circle and the teammate's satellite circle.
+      const sats = [];
+      const seenSat = new Set();
+      for (const p of f.extPs) {
+        const sat = satByName.get(normKey(p.ownerName));
+        if (sat && !seenSat.has(sat)) { seenSat.add(sat); sats.push(sat); }
+      }
+      if (!sats.length && f.teamId != null) {
+        for (const sat of b2.satellites) {
+          if (sat.teamId === f.teamId) sats.push(sat);
+        }
+      }
+      let ang = 0;
+      if (sats.length) {
+        const sx = sats.reduce((acc, s) => acc + s.x, 0) / sats.length;
+        const sz = sats.reduce((acc, s) => acc + s.z, 0) / sats.length;
+        ang = Math.atan2(sz, sx);
+      } else if (f.teamId != null && quarterById.has(f.teamId)) {
+        ang = quarterById.get(f.teamId).aMid;
+      }
+      const bridgeR = b2.myCircleR + 12;
+      f.x = Math.cos(ang) * bridgeR;
+      f.z = Math.sin(ang) * bridgeR;
+      continue;
+    }
     if (new Set(f.ps.map((p) => p.repo)).size === 1) continue;   // proper: already placed
     if (f.ps.length) {
       f.x = f.ps.reduce((a, p) => a + p.x, 0) / f.ps.length;
@@ -1046,21 +1370,94 @@ export function layoutG5(entry, settings = G5) {
     for (let i = 0; i < threads.length; i++) for (let j = i + 1; j < threads.length; j++) {
       const a = threads[i], b = threads[j];
       let dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz);
-      if (d < 1e-6) { dx = 0.01; dz = 0; d = 0.01; }   // coincident: spread them in x (a vector of length
-                                                       // d)
+      if (d < 1e-6) {
+        // Spread coincident threads tangentially if perched on the B2 bridge ring, else in x.
+        if (b2 && a.shared && b.shared) {
+          const ang = Math.atan2(a.z, a.x);
+          dx = -Math.sin(ang) * 0.01; dz = Math.cos(ang) * 0.01; d = 0.01;
+        } else {
+          dx = 0.01; dz = 0; d = 0.01;
+        }
+      }
       const min = a.r + b.r + r.ecartFils;
       if (d < min) { const q = (min - d) / 2 / d; a.x -= dx * q; a.z -= dz * q; b.x += dx * q; b.z += dz * q; }
     }
   }
-  const floors = floorHeights(r);
   const posFrom = new Map(threads.map((f) => [f.id, {
-    x: f.x, y: floors[threadFloor(f.humain, new Set(f.ps.map((p) => p.repo)).size)], z: f.z, r: f.r }]));
-  setGuests(guests, posFrom, posH, truthy.length, r);
+    x: f.x,
+    y: b2 && f.shared ? floors.entre : floors[threadFloor(f.humain, new Set(f.ps.map((p) => p.repo)).size)],
+    z: f.z,
+    r: f.r,
+  }]));
+  if (b2 && guests.length) {
+    // External guests sit OUTSIDE the outer organization dotted ring, positioned in an
+    // angular gap between team quarters (away from the top org title) so their orb and
+    // label never touch any team quarter or team badge.
+    const guestR = b2.orgR + 72;
+    const angDist = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+    const gapCandidates = [];
+    const qs = [...b2.quarters].map((q) => {
+      let s = q.aStart % (Math.PI * 2);
+      if (s < 0) s += Math.PI * 2;
+      return { s, e: s + (q.aEnd - q.aStart) };
+    }).sort((a, b) => a.s - b.s);
+    if (qs.length >= 2) {
+      for (let i = 0; i < qs.length; i++) {
+        const cur = qs[i];
+        const next = qs[(i + 1) % qs.length];
+        const nextS = i + 1 < qs.length ? next.s : next.s + Math.PI * 2;
+        const width = nextS - cur.e;
+        if (width < 0.14) continue;
+        const mid = cur.e + width / 2;
+        if (angDist(mid, -Math.PI / 2) > 0.42) gapCandidates.push(mid);
+        if (width > 1.0) {
+          const br = cur.e + width * 0.35;
+          const bl = cur.e + width * 0.65;
+          if (angDist(br, -Math.PI / 2) > 0.42) gapCandidates.push(br);
+          if (angDist(bl, -Math.PI / 2) > 0.42) gapCandidates.push(bl);
+        }
+      }
+    } else if (qs.length === 1) {
+      const q = qs[0];
+      for (const a of [0.52, -0.35, 1.12, Math.PI * 0.78]) {
+        let an = a % (Math.PI * 2);
+        if (an < 0) an += Math.PI * 2;
+        if ((an < q.s - 0.18 || an > q.e + 0.18) && angDist(a, -Math.PI / 2) > 0.42) gapCandidates.push(a);
+      }
+    }
+    if (!gapCandidates.length) gapCandidates.push(0.58, 2.55, -0.45);
+
+    const usedAngles = [];
+    guests.forEach((g, idx) => {
+      const ps = (g.fils || []).map((id) => posFrom.get(id)).filter(Boolean);
+      let prefAng = 0.58 + idx * 0.32;
+      if (ps.length) {
+        const cx = ps.reduce((a, p) => a + p.x, 0) / ps.length;
+        const cz = ps.reduce((a, p) => a + p.z, 0) / ps.length;
+        if (Math.hypot(cx, cz) > 25) prefAng = Math.atan2(cz, cx);
+      }
+      // Prefer an open gap in the lower-right / closest to the guest's thread.
+      let ang = gapCandidates[0];
+      let bestScore = Infinity;
+      for (const cand of gapCandidates) {
+        if (usedAngles.some((u) => angDist(cand, u) < 0.24)) continue;
+        const score = angDist(cand, prefAng) + 0.35 * angDist(cand, 0.58);
+        if (score < bestScore) { bestScore = score; ang = cand; }
+      }
+      while (usedAngles.some((u) => angDist(ang, u) < 0.24)) {
+        ang += 0.26;
+      }
+      usedAngles.push(ang);
+      posH.set(g.id, { x: Math.cos(ang) * guestR, y: 26, z: Math.sin(ang) * guestR });
+    });
+  } else {
+    setGuests(guests, posFrom, posH, truthy.length, r);
+  }
 
   // the ruler, left of the first rank
   const xs = O.map((island) => island.x - island.R), zs = sessions.map((n) => n.z);
   const rule = {
-    x: (xs.length ? Math.min(...xs) : 0) - 14,
+    x: (b2 ? -b2.orgR - 24 : (xs.length ? Math.min(...xs) : 0) - 14),
     z: zs.length ? (Math.min(...zs) + Math.max(...zs)) / 2 : 0,
     hmax: r.hauteurMax, socle: r.socle,
   };
@@ -1082,6 +1479,7 @@ export function layoutG5(entry, settings = G5) {
     iles: O.map((island) => ({ repo: island.repo, x: island.x, z: island.z, R: island.R, n: island.m.length, travail: island.travail,
       membres: island.m.map((n) => n.id), ...(island.ghost ? { fade: island.fade } : {}) })),
     decay: { gliding: !!glide, next: nextWake },
+    ...(b2 ? { b2 } : {}),
   };
 }
 

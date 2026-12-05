@@ -115,6 +115,7 @@ function actionsList(p) {
 function card(p) {
   const request = isRequest(p);
   const cmd = threadCommand(p);
+  const desc = request && p.description && p.description !== cmd ? p.description : '';
   const instruction = threadInstruction(p);
   const remainder = request ? minutesLeft(p, Date.now()) : null;
   return h('div', { class: 'card pt-compact pt-permission thread-permission',
@@ -123,6 +124,7 @@ function card(p) {
       h('span', { class: 'pt-compact-name', text: doSessionName(p), title: sessionAddress(p) }),
       ` ${threadLine(p)}`),
     cmd ? h('pre', { class: 'pt-permission-cmd', text: cmd }) : null,
+    desc ? h('p', { class: 'pt-compact-line faint', text: desc }) : null,
     ...(request && (p.options || []).length ? actionsList(p) : []),
     instruction ? h('p', { class: 'pt-compact-line faint', text: instruction }) : null,
     h('div', { class: 'pt-qmeta', text: tp('perm.waiting_since', { ago: ago(p.since) })
