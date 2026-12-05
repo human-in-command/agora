@@ -14,7 +14,7 @@
 
 import { sessionAddress, ago, api, clear, errorBox, h, doSessionName } from './core.js';
 import { inputFields, threadKey, threadCommand, threadInstruction, answerBody, isRequest, buttonsState,
-  threadLine, minutesLeft, errorText, doneText } from './permission-pure.js';
+  minutesLeft, errorText, doneText } from './permission-pure.js';
 import { tp } from './i18n-pure.js';
 
 const expanded = new Set();   // ids of the requests whose input is unfolded
@@ -30,33 +30,46 @@ export function readPermissionsThread(tid, opts) {
 }
 
 /**
- * The full input, unfoldable: one block per field, the text as is (the real line breaks of a
- * command).
+ * The full input, unfoldable: long/multiline fields render as code blocks, short scalar
+ * parameters (like timeout) render as compact metadata chips.
  */
-function expandableEntry(p) {
+function expandableEntry(p, shownDesc) {
   const fields = inputFields(p.input, p.tool);
+  const blocks = [];
+  const chips = [];
+  for (const c of fields) {
+    if (shownDesc && c.nom === 'description' && c.texte === shownDesc) continue;
+    const isScalar = c.nom && c.nom !== 'command' && c.nom !== 'content'
+      && !c.texte.includes('\n') && c.texte.length <= 60;
+    if (isScalar) chips.push(c);
+    else blocks.push(c);
+  }
+  const showFieldLabel = blocks.length > 1;
   return h('details', { class: 'pt-permission-entry' },
     h('summary', { text: tp('perm.full_input') }),
-    ...fields.map((c) => h('div', { class: 'pt-permission-champ' },
-      c.nom ? h('div', { class: 'pt-permission-field-name', text: c.nom }) : null,
-      h('pre', { class: 'pt-permission-cmd', text: c.texte }))));
+    h('div', { class: 'pt-permission-fields' },
+      ...blocks.map((c) => h('div', { class: 'pt-permission-champ' },
+        showFieldLabel && c.nom ? h('div', { class: 'pt-permission-field-name', text: c.nom }) : null,
+        h('pre', { class: 'pt-permission-cmd', text: c.texte }))),
+      chips.length ? h('div', { class: 'pt-permission-meta-row' },
+        ...chips.map((c) => h('span', { class: 'pt-permission-meta-chip', text: `${c.nom}: ${c.texte}` }))) : null));
 }
 
 /**
  * The actions of a request, shared by "For You" (for-you.js) and the thread banner: the
  * unfoldable input, Allow (or "Read the whole command" while a cut command is not unfolded)
  * / Deny and its reason, the readable notice in place of Allow when the input is cut, the
- * state line. `deplies` and `faites`: the state kept from one refresh to the next, specific
- * to each view.
+ * state line. `expanded` and `doneValue`: the state kept from one refresh to the next,
+ * specific to each view.
  */
-export function requestActions(p, expanded, doneValue) {
+export function requestActions(p, expanded, doneValue, { shownDesc = '', onToggle = null } = {}) {
   const stat = h('div', { class: 'pt-qstat' });
   const notice = h('p', { class: 'pt-permission-notice' });
   const reason = h('input', { class: 'pt-permission-reason', type: 'text', maxlength: '500',
     placeholder: tp('perm.deny_reason_ph'), 'aria-label': tp('perm.deny_reason_aria') });
   const bAut = h('button', { class: 'btn primary', type: 'button', text: tp('perm.allow') });
   const bRef = h('button', { class: 'btn danger', type: 'button', text: tp('perm.deny') });
-  const details = expandableEntry(p);
+  const details = expandableEntry(p, shownDesc);
   let inFlight = false;
   let action = 'allow';
   const paint = () => {
@@ -101,15 +114,11 @@ export function requestActions(p, expanded, doneValue) {
   details.open = expanded.has(p.id);
   details.addEventListener('toggle', () => {
     if (details.open) expanded.add(p.id); else expanded.delete(p.id);
+    if (onToggle) onToggle(details.open);
     paint();
   });
   paint();
   return { details, gestes: h('div', { class: 'pt-compact-actions' }, bAut, bRef, reason), avis: notice, stat };
-}
-
-function actionsList(p) {
-  const g = requestActions(p, expanded, doneValue);
-  return [g.details, g.gestes, g.avis, g.stat];
 }
 
 function card(p) {
@@ -118,17 +127,29 @@ function card(p) {
   const desc = request && p.description && p.description !== cmd ? p.description : '';
   const instruction = threadInstruction(p);
   const remainder = request ? minutesLeft(p, Date.now()) : null;
-  return h('div', { class: 'card pt-compact pt-permission thread-permission',
-    dataset: { aid: String(p.id), cle: threadKey(p) }, role: 'status' },
-    h('p', { class: 'pt-compact-line' },
-      h('span', { class: 'pt-compact-name', text: doSessionName(p), title: sessionAddress(p) }),
-      ` ${threadLine(p)}`),
-    cmd ? h('pre', { class: 'pt-permission-cmd', text: cmd }) : null,
-    desc ? h('p', { class: 'pt-compact-line faint', text: desc }) : null,
-    ...(request && (p.options || []).length ? actionsList(p) : []),
-    instruction ? h('p', { class: 'pt-compact-line faint', text: instruction }) : null,
-    h('div', { class: 'pt-qmeta', text: tp('perm.waiting_since', { ago: ago(p.since) })
-      + (remainder === null ? '' : tp('perm.timeout_terminal', { min: remainder })) }));
+  const ageText = tp('perm.waiting_since', { ago: ago(p.since) })
+    + (remainder === null ? '' : tp('perm.timeout_terminal', { min: remainder }));
+  const el = h('div', { class: 'card pt-compact pt-permission thread-permission',
+    dataset: { aid: String(p.id), cle: threadKey(p) }, role: 'status' });
+  const hasActions = request && (p.options || []).length > 0;
+  const g = hasActions
+    ? requestActions(p, expanded, doneValue, {
+      shownDesc: desc,
+      onToggle: (open) => el.classList.toggle('is-expanded', open),
+    })
+    : null;
+  if (g && g.details.open) el.classList.add('is-expanded');
+  el.append(
+    h('div', { class: 'pt-permission-head' },
+      h('span', { class: 'pt-permission-who' },
+        h('span', { class: 'pt-compact-name', text: doSessionName(p), title: sessionAddress(p) }),
+        p.tool ? h('span', { class: 'pt-permission-tool', text: p.tool }) : null),
+      h('span', { class: 'pt-permission-age', text: ageText })),
+    desc ? h('p', { class: 'pt-permission-desc', text: desc }) : null,
+    cmd ? h('pre', { class: 'pt-permission-cmd pt-permission-preview', text: cmd }) : null,
+    ...(g ? [g.details, g.gestes, g.avis, g.stat] : []),
+    instruction ? h('p', { class: 'pt-compact-line faint', text: instruction }) : null);
+  return el;
 }
 
 /** The zone, empty and hidden while no thread session is waiting. */

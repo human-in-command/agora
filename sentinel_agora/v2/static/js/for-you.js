@@ -29,7 +29,7 @@ import { cardAction, compareKeys, threadSignature, questionSignature, RESTARTS, 
   remainderSummary, CLICK_THRESHOLD, following, reconnectState, disconnectionsTitle, questionTitle,
   forYouBadgeCount, pendingInviteView } from './for-you-pure.js';
 import { forYouPill } from './wakeups-display.js';
-import { isRequest, requestLine, minutesLeft, threadInstruction } from './permission-pure.js';
+import { isRequest, minutesLeft, threadInstruction } from './permission-pure.js';
 import { requestActions } from './thread-permission.js';
 import { t } from './i18n.js';
 import { stickAfterThreadResponse, pendingQuestionBelow } from './question-bubble-pure.js';
@@ -1421,23 +1421,31 @@ const ptPermDone = new Map();    // id -> accepted decision (the card says "tran
 
 function ptRequestPermission(p) {
   // The actions are those of the thread banner (thread-permission.js).
-  const g = requestActions(p, ptPermExpanded, ptPermDone);
   const remainder = minutesLeft(p, Date.now());
   const desc = p.description && p.description !== p.command ? p.description : '';
   const instruction = p.instruction || threadInstruction(p);
-  return h('div', { class: 'card pt-compact pt-permission', dataset: { aid: String(p.id) } },
-    h('div', { class: 'pt-compact-head' },
-      h('span', { class: 'pt-compact-name', text: doSessionName(p), title: sessionAddress(p) })),
-    h('p', { class: 'pt-compact-line', text: requestLine(p) }),
-    p.command ? h('pre', { class: 'pt-permission-cmd', text: p.command }) : null,
-    desc ? h('p', { class: 'pt-compact-line faint', text: desc }) : null,
+  const ageText = tp('perm.waiting_since', { ago: ago(p.since) })
+    + (remainder === null ? '' : tp('perm.timeout_terminal', { min: remainder }));
+  const el = h('div', { class: 'card pt-compact pt-permission', dataset: { aid: String(p.id) } });
+  const g = requestActions(p, ptPermExpanded, ptPermDone, {
+    shownDesc: desc,
+    onToggle: (open) => el.classList.toggle('is-expanded', open),
+  });
+  if (g.details.open) el.classList.add('is-expanded');
+  el.append(
+    h('div', { class: 'pt-permission-head' },
+      h('span', { class: 'pt-permission-who' },
+        h('span', { class: 'pt-compact-name', text: doSessionName(p), title: sessionAddress(p) }),
+        p.tool ? h('span', { class: 'pt-permission-tool', text: p.tool }) : null),
+      h('span', { class: 'pt-permission-age', text: ageText })),
+    desc ? h('p', { class: 'pt-permission-desc', text: desc }) : null,
+    p.command ? h('pre', { class: 'pt-permission-cmd pt-permission-preview', text: p.command }) : null,
     g.details,
     g.gestes,
     g.avis,
     instruction ? h('p', { class: 'pt-compact-line faint', text: instruction }) : null,
-    h('div', { class: 'pt-qmeta', text: tp('perm.waiting_since', { ago: ago(p.since) })
-      + (remainder === null ? '' : tp('perm.timeout_terminal', { min: remainder })) }),
     g.stat);
+  return el;
 }
 
 function ptPermissions(list) {
