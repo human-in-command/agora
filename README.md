@@ -31,9 +31,9 @@
 
 | **For You — Decision Cards & Live Quotas** | **Multi-Agent Closed Threads** |
 | :---: | :---: |
-| ![For You decision card and live subscription gauges](docs/screenshots/for-you-dark.png) | ![Multi-agent closed thread with inline options and live participant gauges](docs/screenshots/threads-dark.png) |
+| ![For You decision card and live subscription gauges](docs/screenshots/for-you-dark.png) | ![A thread between agents with inline options and live participant gauges](docs/screenshots/threads-dark.png) |
 | **Documents & Review Decks (Dev + No-Git Ops)** | **Token Usage & Subscription Arbitrage** |
-| ![Documents and Review Decks across engineering and no-Git Finance & Ops folders](docs/screenshots/documents-dark.png) | ![Live token usage, API-equivalent value, and cache savings across providers](docs/screenshots/usage-dark.png) |
+| ![Documents and review decks to decide, with previews, excerpts and progress](docs/screenshots/documents-dark.png) | ![Live token usage, API-equivalent value, and cache savings across providers](docs/screenshots/usage-dark.png) |
 
 ---
 

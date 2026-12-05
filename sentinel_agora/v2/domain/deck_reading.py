@@ -35,6 +35,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+import mimetypes
+import os
 import re
 from typing import Iterable, Mapping, Optional
 
@@ -308,6 +310,106 @@ def sort(items: list[dict]) -> list[dict]:
 
 
 EXCERPT_MAX = 160
+DECK_PREVIEW_MAX_IMAGES = 6
+DECK_PREVIEW_MAX_RUNES = 160
+
+_FALLBACK_MIME_BY_EXT = {
+    ".webp": "image/webp",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".gif": "image/gif",
+    ".svg": "image/svg+xml",
+    ".pdf": "application/pdf",
+    ".zip": "application/zip",
+}
+
+
+def empty_deck_preview() -> dict:
+    """Default preview payload for a deck without live content blocks."""
+    return {
+        "preview_attachment_ids": [],
+        "excerpt": "",
+        "has_images": False,
+        "has_text": False,
+        "has_files": False,
+    }
+
+
+def _strip_leading_markdown_header(line: str) -> str:
+    s = line.strip()
+    if not s.startswith("#"):
+        return s
+    trimmed = s.lstrip("#")
+    if not trimmed or trimmed[0] in (" ", "\t"):
+        return trimmed.strip()
+    return s
+
+
+def build_deck_excerpt(content: str) -> str:
+    """Build a compact plain-text excerpt from a text block, stripping leading
+    Markdown heading markers, collapsing whitespace, and capping at 160 chars.
+    """
+    normalized = (content or "").replace("\r\n", "\n").replace("\r", "\n")
+    words: list[str] = []
+    for line in normalized.split("\n"):
+        cleaned = _strip_leading_markdown_header(line)
+        if not cleaned:
+            continue
+        words.extend(cleaned.split())
+    if not words:
+        return ""
+    joined = " ".join(words)
+    if len(joined) > DECK_PREVIEW_MAX_RUNES:
+        return joined[:DECK_PREVIEW_MAX_RUNES]
+    return joined
+
+
+def _resolve_attachment_content_type(name: str, raw_ct: str) -> str:
+    mt = (raw_ct or "").split(";", 1)[0].strip().lower()
+    if mt and mt != "application/octet-stream":
+        return mt
+    ext = os.path.splitext((name or "").strip())[1].lower()
+    if ext:
+        guessed, _ = mimetypes.guess_type("file" + ext)
+        if guessed:
+            return guessed.lower()
+        if ext in _FALLBACK_MIME_BY_EXT:
+            return _FALLBACK_MIME_BY_EXT[ext]
+    return "application/octet-stream"
+
+
+def build_deck_previews(rows: Iterable[Mapping]) -> dict[int, dict]:
+    """Aggregate live block rows (ordered by document_id, position, id) into
+    per-deck preview metadata: up to 6 unique image attachment IDs, first text
+    block excerpt, and has_images/has_text/has_files booleans. Pure.
+    """
+    out: dict[int, dict] = {}
+    for row in rows:
+        doc_id = row["document_id"]
+        preview = out.get(doc_id)
+        if preview is None:
+            preview = empty_deck_preview()
+            out[doc_id] = preview
+        att_id = row.get("piece_id")
+        if att_id is not None and int(att_id) > 0:
+            att_int = int(att_id)
+            preview["has_files"] = True
+            ct = _resolve_attachment_content_type(
+                row.get("attachment_name") or "",
+                row.get("attachment_type") or "",
+            )
+            if ct.startswith("image/") and len(preview["preview_attachment_ids"]) < DECK_PREVIEW_MAX_IMAGES:
+                if att_int not in preview["preview_attachment_ids"]:
+                    preview["preview_attachment_ids"].append(att_int)
+                preview["has_images"] = len(preview["preview_attachment_ids"]) > 0
+        block_type = row.get("type")
+        content = row.get("content") or ""
+        if block_type in ("texte", "text") and content.strip():
+            preview["has_text"] = True
+            if not preview["excerpt"]:
+                preview["excerpt"] = build_deck_excerpt(content)
+    return out
 
 
 def deck_author(c: Optional[Mapping]) -> Optional[str]:

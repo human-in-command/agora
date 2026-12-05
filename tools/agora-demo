@@ -27,8 +27,10 @@ import re
 import secrets
 import shutil
 import sqlite3
+import struct
 import sys
 import tempfile
+import zlib
 from pathlib import Path
 from typing import Any, Optional
 
@@ -62,6 +64,111 @@ def _iso(d: dt.datetime) -> str:
 
 def _minute(d: dt.datetime) -> str:
     return d.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
+
+
+def _encode_rgba_png(width: int, height: int, pixels: bytearray) -> bytes:
+    """Encode an RGBA pixel buffer (width * height * 4 bytes) as a valid PNG."""
+    def _chunk(tag: bytes, data: bytes) -> bytes:
+        crc = zlib.crc32(tag + data) & 0xFFFFFFFF
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", crc)
+
+    stride = width * 4
+    raw = bytearray()
+    for y in range(height):
+        raw.append(0)
+        row_start = y * stride
+        raw.extend(pixels[row_start:row_start + stride])
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + _chunk(b"IHDR", ihdr)
+        + _chunk(b"IDAT", zlib.compress(bytes(raw), level=6))
+        + _chunk(b"IEND", b"")
+    )
+
+
+def _render_demo_png(variant: str, width: int = 360, height: int = 220) -> bytes:
+    """Generate a synthetic editorial-style RGBA PNG card for demo review decks."""
+    palettes = {
+        "dark_tokens": (
+            (18, 22, 33, 255),
+            (28, 34, 49, 255),
+            [(99, 102, 241, 255), (16, 185, 129, 255), (245, 158, 11, 255), (244, 63, 94, 255)],
+        ),
+        "light_contrast": (
+            (248, 246, 241, 255),
+            (236, 232, 223, 255),
+            [(30, 41, 59, 255), (51, 65, 85, 255), (15, 118, 110, 255), (180, 83, 9, 255)],
+        ),
+        "focus_rings": (
+            (15, 23, 42, 255),
+            (30, 41, 59, 255),
+            [(56, 189, 248, 255), (129, 140, 248, 255), (45, 212, 191, 255), (148, 163, 184, 255)],
+        ),
+        "latency_chart": (
+            (17, 24, 39, 255),
+            (31, 41, 55, 255),
+            [(52, 211, 153, 255), (45, 212, 191, 255), (56, 189, 248, 255), (129, 140, 248, 255)],
+        ),
+    }
+    bg, panel, accents = palettes[variant]
+    buf = bytearray(width * height * 4)
+
+    def fill_rect(x0: int, y0: int, x1: int, y1: int, rgba: tuple[int, int, int, int]) -> None:
+        r, g, b, a = rgba
+        xa, xb = max(0, x0), min(width, x1)
+        ya, yb = max(0, y0), min(height, y1)
+        row = bytes((r, g, b, a)) * (xb - xa)
+        for y in range(ya, yb):
+            idx = (y * width + xa) * 4
+            buf[idx:idx + len(row)] = row
+
+    fill_rect(0, 0, width, height, bg)
+    # Soft transparent outer corners so thumbnail rendering preserves PNG output.
+    for cx, cy in ((0, 0), (width - 4, 0), (0, height - 4), (width - 4, height - 4)):
+        fill_rect(cx, cy, cx + 4, cy + 4, (0, 0, 0, 0))
+
+    # Top editorial header bar.
+    fill_rect(18, 16, width - 18, 42, panel)
+    fill_rect(28, 25, 112, 33, accents[0])
+    fill_rect(width - 78, 25, width - 28, 33, accents[1])
+
+    if variant == "dark_tokens":
+        for i, color in enumerate(accents):
+            y = 58 + i * 36
+            fill_rect(18, y, width - 18, y + 28, panel)
+            fill_rect(26, y + 6, 86, y + 22, color)
+            fill_rect(100, y + 10, 220 + (i % 2) * 40, y + 18, (203, 213, 225, 255))
+    elif variant == "light_contrast":
+        for idx in range(4):
+            col, row_i = idx % 2, idx // 2
+            x0 = 18 + col * 168
+            y0 = 58 + row_i * 74
+            fill_rect(x0, y0, x0 + 156, y0 + 62, panel)
+            fill_rect(x0 + 12, y0 + 12, x0 + 144, y0 + 34, accents[idx])
+            fill_rect(x0 + 12, y0 + 44, x0 + 96, y0 + 52, (100, 116, 139, 255))
+    elif variant == "focus_rings":
+        # Highlighted interactive card with outer focus ring.
+        fill_rect(36, 66, width - 36, 146, accents[0])
+        fill_rect(41, 71, width - 41, 141, bg)
+        fill_rect(47, 77, width - 47, 135, panel)
+        fill_rect(64, 96, 188, 116, accents[1])
+        fill_rect(204, 96, 296, 116, accents[2])
+        # Secondary indicator pills.
+        for i in range(3):
+            x0 = 36 + i * 100
+            fill_rect(x0, 166, x0 + 84, 192, panel)
+            fill_rect(x0 + 12, 175, x0 + 72, 183, accents[i % len(accents)])
+    else:
+        # Grid lines + ascending latency/throughput bars.
+        for gy in (70, 108, 146, 184):
+            fill_rect(24, gy, width - 24, gy + 1, panel)
+        heights = (64, 92, 118, 86, 128)
+        for i, bar_h in enumerate(heights):
+            x0 = 38 + i * 60
+            fill_rect(x0, 184 - bar_h, x0 + 38, 184, accents[i % len(accents)])
+
+    return _encode_rgba_png(width, height, buf)
 
 
 def _check_safe_folder(etat: Path) -> Path:
@@ -831,6 +938,48 @@ async def populate_async(etat: Path, port: int = 7950, forcer: bool = False,
                  "CloudHost EU annual renewal: approve €18,400/yr (-12% negotiated discount, 12-month lock).",
                  session_agents["veron"], session_ids["veron"], t_ago(11),
                  session_agents["veron"], session_agents["veron"], session_ids["veron"], t_ago(11)))
+
+            # Visual review deck with synthetic PNG image attachments for Design System sign-off.
+            cur = await con.execute(
+                "INSERT INTO decks (thread_id, title, owner_agent, created_session, created_at, "
+                "nature, audience, pinned_at, pinned_by) "
+                "VALUES (?, 'Design System — Dark Mode Visual Sign-Off', ?, ?, ?, 'trancher', 'humain', ?, 'Dark Mode Contrast')",
+                (th2, session_agents["darum"], session_ids["darum"], t_ago(8), t_ago(8)))
+            dt_visual_id = cur.lastrowid
+            await con.execute(
+                "INSERT INTO blocks (document_id, thread_id, position, type, content, status, version, "
+                "created_by, created_session, created_at, owner_agent, updated_by, updated_session, updated_at) "
+                "VALUES (?, ?, 1, 'texte', ?, 'a_voir', 1, ?, ?, ?, ?, ?, ?, ?)",
+                (dt_visual_id, th2,
+                 "Visual sign-off for Halo dark and Nacre light token pairs, focus-visible rings, "
+                 "and checkout latency charts across desktop and mobile breakpoints.",
+                 session_agents["darum"], session_ids["darum"], t_ago(8),
+                 session_agents["darum"], session_agents["darum"], session_ids["darum"], t_ago(8)))
+            visual_specs = [
+                ("dark_tokens", "halo-dark-surface-tokens.png", "Halo dark surface & accent token swatches (WCAG AA 5.4:1)"),
+                ("light_contrast", "nacre-light-contrast-grid.png", "Nacre light surface contrast grid across card levels"),
+                ("focus_rings", "focus-ring-accessibility-spec.png", "Keyboard focus-visible ring geometry on primary controls"),
+                ("latency_chart", "checkout-latency-benchmark.png", "Checkout v3 p50/p99 latency benchmark under retry storm"),
+            ]
+            for pos, (variant, filename, caption) in enumerate(visual_specs, start=2):
+                png_bytes = _render_demo_png(variant)
+                digest = hashlib.sha256(png_bytes).hexdigest()
+                cur_att = await con.execute(
+                    "INSERT INTO attachments (thread_id, name, type, size, sha256, "
+                    "created_by, created_session, created_at) VALUES (?, ?, 'image/png', ?, ?, ?, ?, ?)",
+                    (th2, filename, len(png_bytes), digest,
+                     session_agents["darum"], session_ids["darum"], t_ago(8)))
+                att_id = cur_att.lastrowid
+                att_path = etat / "pieces" / str(att_id)
+                att_path.write_bytes(png_bytes)
+                os.chmod(att_path, 0o600)
+                await con.execute(
+                    "INSERT INTO blocks (document_id, thread_id, position, type, piece_id, caption, status, version, "
+                    "created_by, created_session, created_at, owner_agent, updated_by, updated_session, updated_at) "
+                    "VALUES (?, ?, ?, 'piece', ?, ?, 'a_voir', 1, ?, ?, ?, ?, ?, ?, ?)",
+                    (dt_visual_id, th2, pos, att_id, caption,
+                     session_agents["darum"], session_ids["darum"], t_ago(8),
+                     session_agents["darum"], session_agents["darum"], session_ids["darum"], t_ago(8)))
 
             # Rattachement des sessions de Clara à leurs fils et lanceurs (`actions` spawn -> remplit By thread & By spawner dans Usage)
             spawns_demo = [

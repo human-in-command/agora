@@ -131,6 +131,17 @@ async def documents(db, user_id: Optional[int], self: set[int], now: datetime, *
                         thread_id=thread_id))[0]
 
 
+async def attach_previews(db, items: list[dict]) -> list[dict]:
+    """Return shallow copies of document list items enriched with live preview
+    attachment IDs, text excerpt, and content-type flags.
+    """
+    if not items:
+        return []
+    rows = await dbl.deck_preview_blocks(db, [i["id"] for i in items])
+    by_doc = dl.build_deck_previews(rows)
+    return [{**item, **by_doc.get(item["id"], dl.empty_deck_preview())} for item in items]
+
+
 async def _untouched(db, docs: list[dict]) -> list[dict]:
     """Among the review decks to decide, those no human has touched, with their
     author and the start of their first block.

@@ -1205,8 +1205,9 @@ async def ui_documents(request: Request, response: Response,
     items, accounts = await slt.listing(db, op.user_id, await _self(db, op), clock.now_dt(),
                                      vue=view, a_trancher=to_decide, modifies=modified,
                                      hier=yesterday, thread_id=thread_id)
+    page_items = await slt.attach_previews(db, items[start:start + p.limit])
     return v3.contract("GET", "/api/v3/ui/documents",
-                       {**offset_page(response, items[start:start + p.limit], len(items), start),
+                       {**offset_page(response, page_items, len(items), start),
             "comptes": accounts})
 
 

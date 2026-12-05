@@ -736,6 +736,11 @@ _INBOX_ITEM = _obj(
     thread_state=("thread_state", Value("threads.state")), en_reprise="resuming",
     nouveautes=("news", _NEWS))
 
+_DOCUMENT_LIST_ITEM = Obj({
+    **_INBOX_ITEM.fields,
+    **_obj("preview_attachment_ids excerpt has_images has_text has_files").fields,
+})
+
 _FILING = _obj(ranges="filed", faits="done", deja="already", inconnus="unknown", le="at")
 
 _LIST_ORDER = {"ordre": ("order", OPAQUE), "archives": ("archived", OPAQUE)}
@@ -907,7 +912,7 @@ _DECK_RULES = (
     _s2("POST", _UI + _DECKS_OLD + "/visite", _UI + _DECKS + "/visit", _obj(
         "document_id thread_id", vu_le="seen_at", ouvert_le="opened_at", nouveautes=("news", _NEWS))),
     _s2("GET", "/ui/documents", "/ui/documents", _obj(
-        "total has_more next_cursor", items=("items", ListOf(_INBOX_ITEM)),
+        "total has_more next_cursor", items=("items", ListOf(_DOCUMENT_LIST_ITEM)),
         comptes=("counts", _obj(pour_moi="for_me", a_trancher="to_decide", notes="notes",
                                 ranges="filed", archives="archived", nouveaux="new"))),
         query={"a_trancher": ("to_decide", OPAQUE), "modifies": ("modified", OPAQUE),

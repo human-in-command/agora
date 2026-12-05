@@ -157,6 +157,23 @@ async def deck_context(x, document_ids: list[int]) -> list[dict]:
         (HUMAN_TYPE, *document_ids))
 
 
+async def deck_preview_blocks(x, document_ids: list[int]) -> list[dict]:
+    """Return live blocks and their attachment metadata for these decks, ordered
+    by deck, position, and block id, to build list preview fields.
+    """
+    if not document_ids:
+        return []
+    return await _read(
+        x, "SELECT b.document_id, b.type, coalesce(b.content, '') AS content, "
+           "b.piece_id, coalesce(a.name, '') AS attachment_name, "
+           "coalesce(a.type, '') AS attachment_type "
+           "FROM blocks b LEFT JOIN attachments a ON a.id = b.piece_id "
+           f"WHERE b.document_id IN ({_marks(document_ids)}) "
+           "AND b.archived_at IS NULL "
+           "ORDER BY b.document_id ASC, b.position ASC, b.id ASC",
+        tuple(document_ids))
+
+
 async def new_items(x, user_id: int, document_ids: list[int]) -> tuple[list, list, list]:
     """The rows beyond the marker of `user_id` (beyond 0 without a marker), for
     these documents: (blocks, versions other than adds, remarks), each with its
