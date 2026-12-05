@@ -9340,3 +9340,10 @@ a.docs-g-t:hover { color: var(--accent-2); }
 @media (max-width: 760px) {
   :root[data-palette="editorial"] .top .nav .tab { font-size: 10.5px; letter-spacing: -.01em; }
 }
+/* Thread list filters on a desktop: the two rows under "New thread" are secondary controls,
+   so they take less height than a main button. Phones keep the full touch height. */
+@media (min-width: 761px) {
+  .thread-side .filters { gap: 5px; margin-bottom: 7px; }
+  .thread-side .filters .chip { min-height: 28px; padding: 0 11px; font-size: 12.5px; }
+  .thread-side .filters.scope { margin-top: 0; }
+}

@@ -2338,7 +2338,8 @@ function updateIslands() {
       new V.THREE.LineDashedMaterial({ color: col, transparent: true, opacity: island.travail ? 0.5 : 0.28,
         dashSize: 3, gapSize: 4, depthWrite: false })));
     reflection.computeLineDistances();
-    const { t, W, H, px } = plateTexture(island.repo, col, island.travail);
+    const plateLabel = island.repo === NO_REPOSITORY ? tp('core.no_repo') : island.repo;
+    const { t, W, H, px } = plateTexture(plateLabel, col, island.travail);
     const kp = G5.plaque / px;
     const plate = neutral(new V.THREE.Sprite(new V.THREE.SpriteMaterial({ map: t, transparent: true,
       depthTest: false, depthWrite: false })));
