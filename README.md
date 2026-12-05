@@ -23,9 +23,9 @@
 
 ### Scales From Solo Builder to 200-Agent Organization *(synthetic data)*
 
-| **Solo — 3 agents on one workstation** | **Organization — 200 agents across teams** |
+| **Alone — one person, 24 agents, six repositories** | **Organisation — 14 people, 133 agents, three large repositories and their peripherals** |
 | :---: | :---: |
-| ![Agora 3D Network view — solo setup with 3 agents](docs/screenshots/network-3d-solo-dark.png) | ![Agora 3D Network view — 200-agent organization overview](docs/screenshots/network-3d-company-dark.png) |
+| ![Agora 3D Network view — one person with 24 agents across six repositories of uneven size](docs/screenshots/network-3d-solo-dark.png) | ![Agora 3D Network view — an organisation of 14 people and 133 agents](docs/screenshots/network-3d-company-dark.png) |
 
 ### Product Tour *(100% synthetic demo data — `tools/agora-demo`)*
 
