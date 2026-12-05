@@ -36,11 +36,14 @@ func TestBuildDeckExcerpt(t *testing.T) {
 		}
 	})
 
-	t.Run("caps at 160 runes on multibyte text", func(t *testing.T) {
+	t.Run("caps at 160 runes on multibyte text with ellipsis", func(t *testing.T) {
 		raw := "# En-tête\n\n" + strings.Repeat("Résumé détaillé ", 20)
 		got := buildDeckExcerpt(raw)
-		if n := utf8.RuneCountInString(got); n != deckPreviewMaxRunes {
-			t.Fatalf("expected %d runes, got %d (%q)", deckPreviewMaxRunes, n, got)
+		if n := utf8.RuneCountInString(got); n > deckPreviewMaxRunes {
+			t.Fatalf("expected <= %d runes, got %d (%q)", deckPreviewMaxRunes, n, got)
+		}
+		if !strings.HasSuffix(got, "…") {
+			t.Fatalf("expected ellipsis suffix, got %q", got)
 		}
 		if !utf8.ValidString(got) {
 			t.Fatalf("excerpt is not valid UTF-8: %q", got)
@@ -53,6 +56,44 @@ func TestBuildDeckExcerpt(t *testing.T) {
 		}
 		if got := buildDeckExcerpt("###"); got != "" {
 			t.Fatalf("expected empty excerpt for bare hashes, got %q", got)
+		}
+		if got := buildDeckExcerpt("| --- | --- |\n---"); got != "" {
+			t.Fatalf("expected empty excerpt for table separator and rule, got %q", got)
+		}
+	})
+
+	t.Run("strips tables emphasis links code and blockquotes", func(t *testing.T) {
+		raw := "*Prepared from Q3 finance export*\n\n" +
+			"> **Note**: check _this_ and __that__ with `snake_case_var` in [the spec](https://example.com).\n\n" +
+			"| Vendor | Annual Spend | Status |\n" +
+			"| :--- | ---: | :---: |\n" +
+			"| **Acme Cloud** | `$42,000` | [Renew](https://example.com/renew) |\n"
+		got := buildDeckExcerpt(raw)
+		for _, forbidden := range []string{"*", "|", "`", "](", ">"} {
+			if strings.Contains(got, forbidden) {
+				t.Fatalf("excerpt still contains %q: %q", forbidden, got)
+			}
+		}
+		if !strings.Contains(got, "Prepared from Q3 finance export") {
+			t.Fatalf("missing intro text: %q", got)
+		}
+		if !strings.Contains(got, "Note: check this and that with snake_case_var in the spec.") {
+			t.Fatalf("unexpected inline markdown stripping: %q", got)
+		}
+		if !strings.Contains(got, "Vendor · Annual Spend · Status") {
+			t.Fatalf("unexpected table formatting: %q", got)
+		}
+		if !strings.Contains(got, "Acme Cloud · $42,000 · Renew") {
+			t.Fatalf("missing table row content: %q", got)
+		}
+	})
+
+	t.Run("table cells and inline pipe stripped cleanly", func(t *testing.T) {
+		raw := "*Prepared from export* | Vendor | Annual Spend |\n|---|---|\n| CloudCo | $12k |"
+		got := buildDeckExcerpt(raw)
+		want := "Prepared from export · Vendor · Annual Spend CloudCo · $12k"
+		if got != want {
+			t.Fatalf("got %q, want %q", got, want)
 		}
 	})
 }

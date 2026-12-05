@@ -150,12 +150,28 @@ export function liaisonStop(stop, wants) {
  * The team's agents for a selector: name and owner, neither machine nor plan; only a
  * listening agent can be invited.
  */
-export function teamAgentOptions(items) {
-  return (items || []).map((a) => {
-    const owner = (a.owner && (a.owner.display_name || a.owner.login)) || '';
-    return { ref: a.ref, actif: !!a.listening,
-      libelle: `${a.name} · ${owner}${a.listening ? '' : tp('disp.not_listening_suffix')}` };
-  });
+export function teamAgentOptions(items, alreadyAgents) {
+  const alreadyNames = new Set();
+  const alreadySessionIds = new Set();
+  for (const x of alreadyAgents || []) {
+    if (typeof x === 'string') {
+      if (x.trim()) alreadyNames.add(x.trim().toLowerCase());
+    } else if (x && typeof x === 'object') {
+      if (x.name) alreadyNames.add(String(x.name).toLowerCase());
+      if (x.session_id != null) alreadySessionIds.add(Number(x.session_id));
+    }
+  }
+  return (items || [])
+    .filter((a) => {
+      if (a.session_id != null && alreadySessionIds.has(Number(a.session_id))) return false;
+      if (a.name && alreadyNames.has(String(a.name).toLowerCase())) return false;
+      return true;
+    })
+    .map((a) => {
+      const owner = (a.owner && (a.owner.display_name || a.owner.login)) || '';
+      return { ref: a.ref, name: a.name, actif: !!a.listening,
+        libelle: `${a.name} · ${owner}${a.listening ? '' : tp('disp.not_listening_suffix')}` };
+    });
 }
 
 /**

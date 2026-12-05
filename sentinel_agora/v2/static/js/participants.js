@@ -357,16 +357,35 @@ function buildAddTeam(t) {
   const load = async () => {
     clear(sel).appendChild(h('option', { value: '', text: tp('people.reading') }));
     try {
-      // The team humans first, then its agents.
-      const already = (t.participants || []).filter((p) => p.agent_type === HUMAN_TYPE).map((p) => p.name).filter(Boolean);
-      const opts = await teamCandidates(t.team.id, already);
-      clear(sel).appendChild(h('option', { value: '', text: opts.length ? tp('ppl.choose_dots') : tp('ppl.nobody_to_add') }));
+      // The team humans first, then team-lent agents, then my own open sessions.
+      const parts = t.participants || [];
+      const alreadyHumans = parts.filter((p) => p.agent_type === HUMAN_TYPE).map((p) => p.name).filter(Boolean);
+      const alreadyAgents = parts.filter((p) => p.agent_type !== HUMAN_TYPE);
+      const alreadySessionIds = new Set(alreadyAgents.map((p) => p.session_id).filter((id) => id != null).map(Number));
+      const alreadyAgentNames = new Set(alreadyAgents.map((p) => String(p.name || '').toLowerCase()).filter(Boolean));
+      const [opts, mySessionsRes] = await Promise.all([
+        teamCandidates(t.team.id, alreadyHumans, alreadyAgents),
+        readSessions(true).catch(() => null),
+      ]);
+      const lentNames = new Set(opts.filter((o) => !o.humain && o.name).map((o) => String(o.name).toLowerCase()));
+      const ownSessions = ((mySessionsRes && mySessionsRes.data && mySessionsRes.data.sessions) || [])
+        .filter((s) => s && s.code && s.handle && !alreadySessionIds.has(Number(s.id))
+          && !alreadyAgentNames.has(String(s.agent_name || s.name || s.handle.split('@')[0] || '').toLowerCase())
+          && !lentNames.has(String(s.agent_name || s.name || s.handle.split('@')[0] || '').toLowerCase()))
+        .map((s) => ({
+          ref: `own:${s.handle}#${s.code}`,
+          libelle: `${doSessionName({ session_role: s.role, session_code: s.code, handle: s.handle })} (${s.handle.split('@')[0]})`,
+          actif: true,
+        }));
+      const total = opts.length + ownSessions.length;
+      clear(sel).appendChild(h('option', { value: '', text: total ? tp('ppl.choose_dots') : tp('ppl.nobody_to_add') }));
       const group = (label, list) => {
         if (list.length) sel.appendChild(h('optgroup', { label },
           list.map((o) => h('option', { value: o.ref, text: o.libelle, disabled: !o.actif }))));
       };
       group(tp('ppl.team_people'), opts.filter((o) => o.humain));
       group(tp('ppl.agents_available'), opts.filter((o) => !o.humain));
+      group(tp('ppl.my_open_agents'), ownSessions);
     } catch (e) { clear(sel); status.textContent = (e.body && e.body.why) || tp('ppl.read_impossible'); }
     go.disabled = true;
   };
@@ -381,7 +400,23 @@ function buildAddTeam(t) {
   go.addEventListener('click', async () => {
     go.disabled = true; status.textContent = '';
     try {
-      await api('POST', `/api/v3/ui/threads/${tid}/participants`, { participant: sel.value, history: true });
+      let participantRef = sel.value;
+      if (participantRef.startsWith('own:')) {
+        const raw = participantRef.slice(4);
+        const hash = raw.lastIndexOf('#');
+        const agentHandle = hash >= 0 ? raw.slice(0, hash) : raw;
+        const sessionCode = hash >= 0 ? raw.slice(hash + 1) : '';
+        const av = await api('POST', '/api/v3/ui/availabilities', {
+          agent: agentHandle,
+          team_id: t.team.id,
+          direction: 'listen',
+          liaison: 'designate',
+          session: sessionCode,
+        });
+        const avId = (av && av.availability && av.availability.id) || (av && av.id);
+        participantRef = `dispo:${avId}`;
+      }
+      await api('POST', `/api/v3/ui/threads/${tid}/participants`, { participant: participantRef, history: true });
       open(false);
     } catch (err) {
       if (err.status === 401) return;
@@ -479,7 +514,12 @@ export async function orphelinesEndPropose(t) {
 async function participantActions(t, p) {
   // the participants card follows through the action signal.
   const after = () => { forgetSessions(); };
-  const ref = p.session_code ? `${p.handle}#${p.session_code}` : p.handle;
+  let s = null;
+  if (p.session_id != null) {
+    try { s = (await readSessions()).parId.get(p.session_id) || null; } catch (e) { s = null; }
+  }
+  const base = p.handle || (s && s.handle) || p.name || '';
+  const ref = p.session_code ? (base ? `${base}#${p.session_code}` : p.session_code) : base;
   const withdraw = () => setStrip(t.id, strip({
     titre: tp('ppl.remove_title', { nom: doSessionName(p) }),
     // The whole-agent row removes ALL its sessions.
@@ -493,15 +533,14 @@ async function participantActions(t, p) {
   if (p.session_id == null) {
     return { titre: tp('ppl.this_agent', { nom: doSessionName(p) }), items: threadSessionItems(null, { agent: true, retirer: withdraw }) };
   }
-  let s = null;
-  try { s = (await readSessions()).parId.get(p.session_id) || null; } catch (e) { s = null; }
-  const view = s || { id: p.session_id, handle: p.handle, code: p.session_code, role: p.session_role };
+  const view = s || { id: p.session_id, handle: base, code: p.session_code, role: p.session_role };
   const putDown = (el) => setStrip(t.id, el);
   return {
     titre: doSessionName(p),
     items: threadSessionItems(s, {
       code: p.session_code,
-      renommer: p.session_code ? () => setStrip(t.id, renameStrip(view, { fermer: closeStrip, apres: after })) : null,
+      // Only offer Rename… on the current user's own session, never on a teammate's agent.
+      renommer: (s && p.session_code) ? () => setStrip(t.id, renameStrip(view, { fermer: closeStrip, apres: after })) : null,
       relayer: s ? () => setStrip(t.id, handoffStrip(s, { fermer: closeStrip, apres: after })) : null,
       passation: s && s.relais ? () => setStrip(t.id, handoffNoteStrip(s, { fermer: closeStrip })) : null,
       retirer: withdraw,

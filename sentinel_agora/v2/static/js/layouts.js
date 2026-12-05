@@ -405,9 +405,9 @@ export function machineLentSummaryLine(machineName, availabilities) {
  * identifier), then its agents (`dispo:<n>`), never a machine. `alreadyNames`: the humans
  * already in the thread. Without the People screen (refused), agents only.
  */
-export async function teamCandidates(teamId, alreadyNames) {
+export async function teamCandidates(teamId, alreadyNames, alreadyAgents) {
   const [r, people] = await Promise.all([
     api('GET', `/api/v3/ui/teams/${teamId}/agents`),
     api('GET', '/api/v3/ui/people').catch(() => null)]);
-  return [...teamHumanOptions(people, teamId, alreadyNames), ...teamAgentOptions(r.items)];
+  return [...teamHumanOptions(people, teamId, alreadyNames), ...teamAgentOptions(r.items, alreadyAgents)];
 }

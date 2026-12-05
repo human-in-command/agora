@@ -336,6 +336,16 @@ def empty_deck_preview() -> dict:
     }
 
 
+_MD_LINK_RE = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
+_MD_TABLE_SEP_RE = re.compile(
+    r"^(?:\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?|\|\s*:?-{3,}:?\s*\|)$"
+)
+_MD_HRULE_RE = re.compile(r"^(?:[-*_]\s*){3,}$")
+_MD_ITALIC_UNDERSCORE_RE = re.compile(
+    r"(^|[\s(\[{\"'\.,;:!?])_([^_\n]+?)_([\s)\]}\"'\.,;:!?]|$)"
+)
+
+
 def _strip_leading_markdown_header(line: str) -> str:
     s = line.strip()
     if not s.startswith("#"):
@@ -346,22 +356,49 @@ def _strip_leading_markdown_header(line: str) -> str:
     return s
 
 
+def _strip_inline_markdown(text: str) -> str:
+    s = _MD_LINK_RE.sub(r"\1", text)
+    s = s.replace("`", "").replace("~~", "").replace("*", "").replace("__", "")
+    # Run twice so adjacent italic spans sharing a space (e.g. "_a_ _b_") both strip.
+    s = _MD_ITALIC_UNDERSCORE_RE.sub(r"\1\2\3", s)
+    s = _MD_ITALIC_UNDERSCORE_RE.sub(r"\1\2\3", s)
+    return " ".join(s.split())
+
+
 def build_deck_excerpt(content: str) -> str:
-    """Build a compact plain-text excerpt from a text block, stripping leading
-    Markdown heading markers, collapsing whitespace, and capping at 160 chars.
+    """Build a compact plain-text excerpt from a text block, stripping Markdown
+    syntax (headings, tables, emphasis, links, inline code, blockquotes),
+    collapsing whitespace, and capping cleanly at 160 characters with an ellipsis.
     """
     normalized = (content or "").replace("\r\n", "\n").replace("\r", "\n")
-    words: list[str] = []
+    parts: list[str] = []
     for line in normalized.split("\n"):
-        cleaned = _strip_leading_markdown_header(line)
-        if not cleaned:
+        s = line.strip()
+        if not s:
             continue
-        words.extend(cleaned.split())
-    if not words:
+        if s.startswith("```") or s.startswith("~~~"):
+            continue
+        if _MD_HRULE_RE.match(s) or _MD_TABLE_SEP_RE.match(s):
+            continue
+        while s.startswith(">"):
+            s = s[1:].lstrip()
+        s = _strip_leading_markdown_header(s)
+        if not s:
+            continue
+        if s.startswith("|") or " | " in s or ("|" in s and s.endswith("|")):
+            cells = [_strip_inline_markdown(c) for c in s.split("|")]
+            cells = [c for c in cells if c]
+            if cells:
+                parts.append(" · ".join(cells))
+            continue
+        cleaned = _strip_inline_markdown(s)
+        if cleaned:
+            parts.append(cleaned)
+    if not parts:
         return ""
-    joined = " ".join(words)
+    joined = " ".join(" ".join(parts).split())
     if len(joined) > DECK_PREVIEW_MAX_RUNES:
-        return joined[:DECK_PREVIEW_MAX_RUNES]
+        return joined[: DECK_PREVIEW_MAX_RUNES - 1].rstrip() + "…"
     return joined
 
 

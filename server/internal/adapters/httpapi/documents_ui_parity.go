@@ -699,6 +699,13 @@ type attachmentDeckInfo struct {
 	DocumentTitle string
 }
 
+var (
+	deckMDLinkPattern             = regexp.MustCompile(`!?\[([^\]]*)\]\([^)]*\)`)
+	deckMDTableSepPattern         = regexp.MustCompile(`^(?:\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?|\|\s*:?-{3,}:?\s*\|)$`)
+	deckMDHRulePattern            = regexp.MustCompile(`^(?:[-*_]\s*){3,}$`)
+	deckMDItalicUnderscorePattern = regexp.MustCompile(`(^|[\s(\[{"'.,;:!?])_([^_\n]+?)_([\s)\]}"'.,;:!?]|$)`)
+)
+
 func stripLeadingMarkdownHeader(line string) string {
 	s := strings.TrimSpace(line)
 	if !strings.HasPrefix(s, "#") {
@@ -711,24 +718,62 @@ func stripLeadingMarkdownHeader(line string) string {
 	return s
 }
 
+func stripInlineMarkdown(text string) string {
+	s := deckMDLinkPattern.ReplaceAllString(text, "$1")
+	s = strings.NewReplacer("`", "", "~~", "", "*", "", "__", "").Replace(s)
+	// Run twice so adjacent italic spans sharing a space (e.g. "_a_ _b_") both strip.
+	s = deckMDItalicUnderscorePattern.ReplaceAllString(s, "$1$2$3")
+	s = deckMDItalicUnderscorePattern.ReplaceAllString(s, "$1$2$3")
+	return strings.Join(strings.Fields(s), " ")
+}
+
 func buildDeckExcerpt(content string) string {
 	normalized := strings.ReplaceAll(strings.ReplaceAll(content, "\r\n", "\n"), "\r", "\n")
 	lines := strings.Split(normalized, "\n")
-	words := make([]string, 0, 32)
+	parts := make([]string, 0, len(lines))
 	for _, line := range lines {
-		cleaned := stripLeadingMarkdownHeader(line)
-		if cleaned == "" {
+		s := strings.TrimSpace(line)
+		if s == "" {
 			continue
 		}
-		words = append(words, strings.Fields(cleaned)...)
+		if strings.HasPrefix(s, "```") || strings.HasPrefix(s, "~~~") {
+			continue
+		}
+		if deckMDHRulePattern.MatchString(s) || deckMDTableSepPattern.MatchString(s) {
+			continue
+		}
+		for strings.HasPrefix(s, ">") {
+			s = strings.TrimLeft(s[1:], " \t")
+		}
+		s = stripLeadingMarkdownHeader(s)
+		if s == "" {
+			continue
+		}
+		if strings.HasPrefix(s, "|") || strings.Contains(s, " | ") || (strings.Contains(s, "|") && strings.HasSuffix(s, "|")) {
+			rawCells := strings.Split(s, "|")
+			cells := make([]string, 0, len(rawCells))
+			for _, cell := range rawCells {
+				if c := stripInlineMarkdown(cell); c != "" {
+					cells = append(cells, c)
+				}
+			}
+			if len(cells) > 0 {
+				parts = append(parts, strings.Join(cells, " · "))
+			}
+			continue
+		}
+		if cleaned := stripInlineMarkdown(s); cleaned != "" {
+			parts = append(parts, cleaned)
+		}
 	}
-	if len(words) == 0 {
+	if len(parts) == 0 {
 		return ""
 	}
-	joined := strings.Join(words, " ")
+	joined := strings.Join(strings.Fields(strings.Join(parts, " ")), " ")
 	runes := []rune(joined)
 	if len(runes) > deckPreviewMaxRunes {
-		return string(runes[:deckPreviewMaxRunes])
+		truncated := strings.TrimRight(string(runes[:deckPreviewMaxRunes-1]), " \t\n\r")
+		return truncated + "…"
 	}
 	return joined
 }

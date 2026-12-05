@@ -179,12 +179,12 @@ async def invite_person(db, user_id: Optional[int], org_id: int, role: str, team
                   label: Optional[str], now: str, ttl_h: float,
                   email: Optional[str] = None) -> dict:
     """Creates the invitation; returns its code, in plaintext, this once only.
-    `email`, the invitee's address, is mandatory (422 otherwise); already that
-    of an account, the invitation remains possible (this person will join with
-    their account): the arrival of a NEW account will refuse it.
+    `email` is optional: when omitted, a shareable invitation link is created
+    and the invitee chooses their display name and personal code on arrival.
+    When provided, it is validated (422 if malformed).
     """
     pour = _label(label)
-    adresse = rules.email_or_refusal(email)
+    adresse = rules.email_or_refusal(email) if (email or "").strip() else None
     code = rules.new_code()
     expired = rules.expiry(now, ttl_h)
     async with db.transaction() as con:
@@ -262,7 +262,7 @@ async def invitation_preview(db, code: str, now: str) -> dict:
 
 async def accept(db, code: str, now: str, *, user_id: Optional[int] = None,
                    login: Optional[str] = None, display_name: Optional[str] = None,
-                   facteur: Optional[dict] = None) -> dict:
+                   email: Optional[str] = None, facteur: Optional[dict] = None) -> dict:
     """An invitee's arrival. `user_id`: the already signed-in user, who joins with
     their account. Otherwise `login` and `facteur` (the "code" factor already
     derived by the caller, `interface.facteur`: this module never sees the
@@ -292,34 +292,52 @@ async def accept(db, code: str, now: str, *, user_id: Optional[int] = None,
         _active_organization(org)
         new = user_id is None
         if new:
-            # The account takes the invitation's address. An older invitation
-            # (without an address) no longer creates an account.
-            adresse = rules.valid_email(inv.get("email"))
-            if adresse is None:
-                raise RefusDomaine(409, "invitation_sans_adresse",
-                                   why="This invitation carries no e-mail address: it "
-                                       "can no longer create an account.",
-                                   what_to_do="Ask for a new invitation sent to your "
-                                              "address.")
-            if await user_by_email(con, adresse) is not None:
+            inv_email_raw = (inv.get("email") or "").strip()
+            if inv_email_raw:
+                adresse = rules.valid_email(inv_email_raw)
+                if adresse is None:
+                    raise RefusDomaine(409, "invitation_sans_adresse",
+                                       why="This invitation carries an invalid e-mail address.",
+                                       what_to_do="Ask for a new invitation sent to your address.")
+            elif (email or "").strip():
+                adresse = rules.email_or_refusal(email)
+            else:
+                adresse = None
+            if adresse is not None and await user_by_email(con, adresse) is not None:
                 raise rules.address_taken_err(adresse)
+            all_logins = await odb.all_logins(con)
             if login is None:
-                login = rules.login_from_email(adresse, await odb.all_logins(con))
+                if adresse is not None:
+                    login = rules.login_from_email(adresse, all_logins)
+                elif nom is not None:
+                    login = rules.login_from_email(nom + "@local", all_logins)
+                else:
+                    login = rules.login_from_email("member@local", all_logins)
             elif await user_by_login(con, login) is not None:
                 raise RefusDomaine(409, "identifiant_pris",
                                    why=f"Login `{login}` is already taken.",
                                    what_to_do="Choose another one.")
             taken = await display_names(con)
             if nom is None:
-                # The proposed name (derived from the address) does not block
-                # the arrival.
-                nom = rules.free_name(rules.name_from_email(adresse), taken)
+                if adresse is not None:
+                    nom = rules.free_name(rules.name_from_email(adresse), taken)
+                else:
+                    nom = rules.free_name(login, taken)
             else:
                 rules.free_display_name(nom, taken)
+            if adresse is not None:
+                user_email = adresse
+            else:
+                candidate = f"{login}@agora.local"
+                suffix = 2
+                while await user_by_email(con, candidate) is not None:
+                    candidate = f"{login}{suffix}@agora.local"
+                    suffix += 1
+                user_email = candidate
             try:
-                uid = await set_user(con, login, nom, False, now, adresse)
+                uid = await set_user(con, login, nom, False, now, user_email)
             except AddressTaken:
-                raise rules.address_taken_err(adresse) from None
+                raise rules.address_taken_err(user_email) from None
             await cdb.set_code(con, uid, facteur, now)
         else:
             uid = user_id

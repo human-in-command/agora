@@ -75,7 +75,7 @@ class InvitationBody(BaseModel):
     role: Literal["owner", "admin", "member", "guest"] = "member"
     team_id: Optional[int] = None
     label: Optional[str] = Field(None, max_length=200)
-    # The guest's address, mandatory (the service says so with a 422).
+    # Optional invitee email; if omitted, the invitee can join with a link and no email.
     email: Optional[str] = Field(None, max_length=300)
 
 
@@ -95,6 +95,7 @@ class AcceptBody(BaseModel):
     as_current_user: bool = False
     login: Optional[str] = Field(None, max_length=63)
     display_name: Optional[str] = Field(None, max_length=200)
+    email: Optional[str] = Field(None, max_length=300)
     personal_code: Optional[str] = Field(None, max_length=cx.CODE_MAX + 32)
 
 
@@ -238,7 +239,7 @@ async def accept_invitation(body: AcceptBody, request: Request):
                              field("personal_code", "format"))
     facteur = await asyncio.to_thread(interface.facteur, body.personal_code)
     out = await svc.accept(db, body.code, clock.now(), login=body.login,
-                             display_name=body.display_name, facteur=facteur)
+                             display_name=body.display_name, email=body.email, facteur=facteur)
     # The new account is signed in right away (same cookie as sign-in), and its arrival goes
     # into the log (its first IP is not an alert).
     ip = source_ip(request)[:cx.IP_MAX]

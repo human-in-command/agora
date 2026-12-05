@@ -23,11 +23,37 @@ class BuildDeckExcerptTests(unittest.TestCase):
     def test_caps_at_160_characters_on_multibyte_text(self):
         raw = "# En-tête\n\n" + ("Résumé détaillé " * 20)
         got = dl.build_deck_excerpt(raw)
-        self.assertEqual(len(got), dl.DECK_PREVIEW_MAX_RUNES)
+        self.assertLessEqual(len(got), dl.DECK_PREVIEW_MAX_RUNES)
+        self.assertTrue(got.endswith("…"))
 
     def test_empty_or_heading_only_hashes(self):
         self.assertEqual(dl.build_deck_excerpt("   \n\t  "), "")
         self.assertEqual(dl.build_deck_excerpt("###"), "")
+        self.assertEqual(dl.build_deck_excerpt("| --- | --- |\n---"), "")
+
+    def test_strips_tables_emphasis_links_code_and_blockquotes(self):
+        raw = (
+            "*Prepared from Q3 finance export*\n\n"
+            "> **Note**: check _this_ and __that__ with `snake_case_var` in [the spec](https://example.com).\n\n"
+            "| Vendor | Annual Spend | Status |\n"
+            "| :--- | ---: | :---: |\n"
+            "| **Acme Cloud** | `$42,000` | [Renew](https://example.com/renew) |\n"
+        )
+        got = dl.build_deck_excerpt(raw)
+        self.assertNotIn("*", got)
+        self.assertNotIn("|", got)
+        self.assertNotIn("`", got)
+        self.assertNotIn("](", got)
+        self.assertNotIn(">", got)
+        self.assertIn("Prepared from Q3 finance export", got)
+        self.assertIn("Note: check this and that with snake_case_var in the spec.", got)
+        self.assertIn("Vendor · Annual Spend · Status", got)
+        self.assertIn("Acme Cloud · $42,000 · Renew", got)
+
+    def test_table_cells_and_inline_pipe_stripped_cleanly(self):
+        raw = "*Prepared from export* | Vendor | Annual Spend |\n|---|---|\n| CloudCo | $12k |"
+        got = dl.build_deck_excerpt(raw)
+        self.assertEqual(got, "Prepared from export · Vendor · Annual Spend CloudCo · $12k")
 
 
 class BuildDeckPreviewsTests(unittest.TestCase):
