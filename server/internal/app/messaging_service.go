@@ -229,6 +229,18 @@ type resolvedTarget struct {
 	agentName   string
 	agentType   string
 	handle      string
+	sessionRole string
+}
+
+func (t resolvedTarget) displayRef() string {
+	base := t.handle
+	if idx := strings.IndexByte(base, '#'); idx >= 0 {
+		base = base[:idx]
+	}
+	if role := strings.TrimSpace(t.sessionRole); role != "" {
+		return base + "#" + role
+	}
+	return t.handle
 }
 
 func isHumanAgentType(agentType string) bool {
@@ -826,6 +838,11 @@ func (s *MessagingService) InviteParticipant(ctx context.Context, actor domain.A
 		}
 
 		if wasAdded {
+			inviteRef := target.displayRef()
+			evPayload, _ := json.Marshal(map[string]any{
+				"invite": inviteRef,
+				"qui":    inviter.handle,
+			})
 			sysMsg, err := s.repo.CreateMessage(txCtx, domain.Message{
 				ThreadID:        th.ID,
 				OwnerUserID:     th.OwnerUserID,
@@ -833,8 +850,9 @@ func (s *MessagingService) InviteParticipant(ctx context.Context, actor domain.A
 				Kind:            domain.MessageKindSystem,
 				CausedByAgent:   &inviter.agentID,
 				CausedBySession: inviter.sessionID,
-				Content:         fmt.Sprintf("%s joined the thread.", target.handle),
+				Content:         fmt.Sprintf("%s joined the thread.", inviteRef),
 				Event:           "invited",
+				EventData:       evPayload,
 				CreatedAt:       now,
 			})
 			if err != nil {
@@ -2814,6 +2832,7 @@ func (s *MessagingService) resolveTarget(ctx context.Context, actor domain.Actor
 			agentName:   sess.AgentName,
 			agentType:   sess.AgentType,
 			handle:      sess.Handle() + "#" + sess.Code,
+			sessionRole: sess.Role,
 		}, nil
 	}
 

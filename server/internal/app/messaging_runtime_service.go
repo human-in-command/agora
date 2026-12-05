@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -351,6 +352,7 @@ func (s *MessagingService) RemoveParticipant(ctx context.Context, actor domain.A
 		targetAgentID     int64
 		targetSessionID   *int64
 		targetHandle      string
+		targetDisplayRef  string
 		targetAgentType   string
 		targetOwnerUserID int64
 		matchedPart       bool
@@ -377,6 +379,7 @@ func (s *MessagingService) RemoveParticipant(ctx context.Context, actor domain.A
 			sid := *p.SessionID
 			targetSessionID = &sid
 			targetHandle = p.Ref()
+			targetDisplayRef = p.DisplayRef()
 			targetAgentType = p.AgentType
 			targetOwnerUserID = p.OwnerUserID
 			matchedPart = true
@@ -395,6 +398,11 @@ func (s *MessagingService) RemoveParticipant(ctx context.Context, actor domain.A
 			sid := sess.ID
 			targetSessionID = &sid
 			targetHandle = sess.Handle()
+			if role := strings.TrimSpace(sess.Role); role != "" {
+				targetDisplayRef = sess.Handle() + "#" + role
+			} else {
+				targetDisplayRef = targetHandle
+			}
 			targetAgentType = sess.AgentType
 			targetOwnerUserID = sess.OwnerUserID
 		}
@@ -405,6 +413,7 @@ func (s *MessagingService) RemoveParticipant(ctx context.Context, actor domain.A
 			if strings.EqualFold(p.AgentName, agentName) && strings.EqualFold(p.MachineName, machineName) {
 				targetAgentID = p.AgentID
 				targetHandle = p.Handle()
+				targetDisplayRef = p.DisplayRef()
 				targetAgentType = p.AgentType
 				targetOwnerUserID = p.OwnerUserID
 				matchedPart = true
@@ -422,6 +431,7 @@ func (s *MessagingService) RemoveParticipant(ctx context.Context, actor domain.A
 			}
 			targetAgentID = ag.ID
 			targetHandle = ag.Name + "@" + machName
+			targetDisplayRef = targetHandle
 			targetAgentType = ag.AgentType
 			if ag.UserID != nil {
 				targetOwnerUserID = *ag.UserID
@@ -432,6 +442,7 @@ func (s *MessagingService) RemoveParticipant(ctx context.Context, actor domain.A
 			if strings.EqualFold(p.AgentName, ref) {
 				targetAgentID = p.AgentID
 				targetHandle = p.Handle()
+				targetDisplayRef = p.DisplayRef()
 				targetAgentType = p.AgentType
 				targetOwnerUserID = p.OwnerUserID
 				matchedPart = true
@@ -517,6 +528,13 @@ func (s *MessagingService) RemoveParticipant(ctx context.Context, actor domain.A
 			return err
 		}
 		aid := ident.agentID
+		if targetDisplayRef == "" {
+			targetDisplayRef = targetHandle
+		}
+		evPayload, _ := json.Marshal(map[string]any{
+			"retire": targetDisplayRef,
+			"qui":    ident.handle,
+		})
 		var txErr error
 		sysMsg, txErr = s.repo.CreateMessage(txCtx, domain.Message{
 			ThreadID:        threadID,
@@ -525,8 +543,9 @@ func (s *MessagingService) RemoveParticipant(ctx context.Context, actor domain.A
 			Kind:            domain.MessageKindSystem,
 			CausedByAgent:   &aid,
 			CausedBySession: ident.sessionID,
-			Content:         fmt.Sprintf("%s removed %s from the thread.", ident.handle, targetHandle),
+			Content:         fmt.Sprintf("%s removed %s from the thread.", ident.handle, targetDisplayRef),
 			Event:           "removed",
+			EventData:       evPayload,
 			CreatedAt:       now,
 		})
 		if txErr != nil {

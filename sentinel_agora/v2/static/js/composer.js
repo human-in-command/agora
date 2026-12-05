@@ -137,6 +137,7 @@ export function forPicker(tid) {
   const label = h('label', { class: 'pt-for' }, h('span', { text: tr('threads.for_label') }), forSel);
   label.addEventListener('click', (ev) => ev.stopPropagation());
   label.sel = forSel;
+  label.maj = fillFor;
   // an already known thread (re-render of the poll, thread view) finds its names again
   // without a click
   if (forAgents.has(tid)) { forLoad = true; forOptions(tid).then(fillFor); }

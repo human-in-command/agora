@@ -769,7 +769,7 @@ func (r *MessagingRepo) ListParticipants(ctx context.Context, threadID int64) ([
 	rows, err := q.Query(ctx, `
 		SELECT tp.id, tp.thread_id, tp.agent_id, tp.session_id, tp.role, tp.joined_at, tp.added_by, tp.reads_from,
 		       a.name, a.agent_type, m.id, m.name, COALESCE(a.user_id, m.owner_user_id),
-		       COALESCE(s.code, '')
+		       COALESCE(s.code, ''), COALESCE(s.role, '')
 		FROM thread_participants tp
 		JOIN agents a ON a.id = tp.agent_id
 		JOIN machines m ON m.id = a.machine_id
@@ -787,7 +787,7 @@ func (r *MessagingRepo) ListParticipants(ctx context.Context, threadID int64) ([
 		var p domain.ThreadParticipant
 		if err := rows.Scan(
 			&p.ID, &p.ThreadID, &p.AgentID, &p.SessionID, &p.Role, &p.JoinedAt, &p.AddedBy, &p.ReadsFrom,
-			&p.AgentName, &p.AgentType, &p.MachineID, &p.MachineName, &p.OwnerUserID, &p.SessionCode,
+			&p.AgentName, &p.AgentType, &p.MachineID, &p.MachineName, &p.OwnerUserID, &p.SessionCode, &p.SessionRole,
 		); err != nil {
 			return nil, fmt.Errorf("scan participant: %w", err)
 		}
@@ -805,7 +805,7 @@ func (r *MessagingRepo) FindParticipant(ctx context.Context, threadID, agentID i
 	err := q.QueryRow(ctx, `
 		SELECT tp.id, tp.thread_id, tp.agent_id, tp.session_id, tp.role, tp.joined_at, tp.added_by, tp.reads_from,
 		       a.name, a.agent_type, m.id, m.name, COALESCE(a.user_id, m.owner_user_id),
-		       COALESCE(s.code, '')
+		       COALESCE(s.code, ''), COALESCE(s.role, '')
 		FROM thread_participants tp
 		JOIN agents a ON a.id = tp.agent_id
 		JOIN machines m ON m.id = a.machine_id
@@ -817,7 +817,7 @@ func (r *MessagingRepo) FindParticipant(ctx context.Context, threadID, agentID i
 		LIMIT 1
 	`, threadID, agentID, sessionID).Scan(
 		&p.ID, &p.ThreadID, &p.AgentID, &p.SessionID, &p.Role, &p.JoinedAt, &p.AddedBy, &p.ReadsFrom,
-		&p.AgentName, &p.AgentType, &p.MachineID, &p.MachineName, &p.OwnerUserID, &p.SessionCode,
+		&p.AgentName, &p.AgentType, &p.MachineID, &p.MachineName, &p.OwnerUserID, &p.SessionCode, &p.SessionRole,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

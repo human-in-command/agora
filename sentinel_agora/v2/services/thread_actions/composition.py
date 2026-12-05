@@ -543,7 +543,7 @@ async def invite(db, config, acteur: Actor, t: Thread, me: Optional[Participant]
         action = await _launch_within(db, config, acteur, tid, target, historique, role)
         await invitations.replace_existing(db, tid, target.agent_id)
         return target, None, None, None, action
-    data = {**who_invites(acteur, t), "invite": member_name(target, acteur),
+    data = {**who_invites(acteur, t), "invite": name_within(member_name(target, acteur), t),
             "historique": historique}
     reads_from, mid = await tdb.enter(db, tid, target.agent_id, acteur.agent_id, historique,
                                       clock.now(), session_id=target.session_id,
@@ -720,7 +720,10 @@ async def remove_record(db, acteur: Actor, t: Thread, me: Optional[Participant],
         succ = choose_successor(
             [p for p in await tdb.participants(db, tid)
              if (p.agent_id, p.session_id) not in leavers])
-    data = decide_removal(acteur, t, retire, covers_creator,
+    display_retire = retire
+    if target.session_id is not None:
+        display_retire = f"{target.handle}#{session_name_of(target.session_code, target.session_role)}"
+    data = decide_removal(acteur, t, display_retire, covers_creator,
                            participants.covers(target, tdb.mandate_identity(t)),
                            oneself=oneself,
                            successeur=succ.reference if succ else None,

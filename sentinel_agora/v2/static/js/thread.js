@@ -56,11 +56,25 @@ function threadTagsHead(t, opts) {
     h('span', { class: 'mono', text: `#${t.id}` }));
 }
 
+/** Whether a thread belongs to a team (by scope or team_id). */
+function isTeamThread(t) {
+  return !!(t && (t.scope === 'team' || t.team_id != null));
+}
+
+/** Human-readable team scope label ("Team · <name>" or "Team"). */
+function teamScopeLabel(t) {
+  const eq = (t && t.team) || {};
+  const name = eq.name || (t && t.team_name) || '';
+  return name ? tr('threads.team_badge', { nom: name }) : tr('threads.tag_team');
+}
+
 /**
  * The access pill, "Libre" or "Sur invitation", with a tooltip of what it means (and why
- * access does not change); nothing if the server does not tell the access.
+ * access does not change); nothing if the server does not tell the access or if the thread
+ * belongs to a team (which shows its team scope badge instead).
  */
 export function accessPill(t) {
+  if (isTeamThread(t)) return null;
   const lib = accessLabel(t);
   if (!lib) return null;
   const txt = t.access === 'free' ? tr('threads.tag_open_access') : tr('threads.tag_invite_access');
@@ -72,10 +86,12 @@ export function accessPill(t) {
  * and team ("Équipe" alone when their names are not readable).
  */
 export function scopePill(t) {
-  if (t.scope !== 'team') return null;
+  if (!isTeamThread(t)) return null;
   const eq = t.team || {};
-  const place = [eq.organization, eq.name].filter(Boolean).join(' › ');
-  const label = eq.name ? tr('threads.team_badge', { nom: eq.name }) : tr('threads.tag_team');
+  const name = eq.name || t.team_name || '';
+  const org = eq.organization || t.organization_name || '';
+  const place = [org, name].filter(Boolean).join(' › ');
+  const label = teamScopeLabel(t);
   return tag(label, 'equipe th-team-pill',
     place ? tr('threads.team_tip', { lieu: place }) : tr('threads.team_tip_bare'));
 }
@@ -1136,11 +1152,11 @@ function refreshThread(f, t, afterOneAction) {
   ifText($('.fresh', f.col), wasRead);
   ifText($('.fresh', f.rail), wasRead);
   // State tags (tier, type, state) and essence line: text, replaced only when it changes.
-  const sigTags = `${t.state}|${t.tier}|${t.type}|${t.access}|${t.access_editable}|${t.access_reason}`;
+  const sigTags = `${t.state}|${t.tier}|${t.type}|${t.scope}|${t.team_id}|${t.access}|${t.access_editable}|${t.access_reason}`;
   if (f.acces) f.acces.maj(t);
   const tags = $('.head-tags', f.col);
   if (tags && tags.dataset.sig !== sigTags) {
-    const neu = threadTagsHead(t);
+    const neu = threadTagsHead(t, { skipScope: true });
     neu.dataset.sig = sigTags;
     tags.replaceWith(neu);
   }
@@ -1209,6 +1225,10 @@ function refreshThread(f, t, afterOneAction) {
   if (whoCard) {
     updateGuestsOfThread(whoCard, t);
     if (whoCard.majLancement) whoCard.majLancement();
+  }
+  const composerEl = $('.composer', f.col);
+  if (composerEl && composerEl.__majParticipants) {
+    composerEl.__majParticipants(t.participants);
   }
   // Thread details & history (dates, mandate, closing and log of renames/openings).
   const sigDec = JSON.stringify([t.decisions_total,
@@ -1405,15 +1425,18 @@ function compose(t) {
     title: `${tr('pt.send')} (Ctrl + Enter)` }, ic('envoi'), h('span', { class: 'cmp-send-t', text: tr('pt.send') }));
   // "To:": same rules as the For You card; the thread view already carries its participants,
   // which fill the cache.
-  forAgents.set(t.id, Promise.resolve(forTargets(t.participants)));
+  let currentParticipants = t.participants || [];
+  const activeTargets = () => forTargets(currentParticipants)
+    .filter((p) => !p.session_ended_at && !p.ended_at && !p.departed_at);
+  forAgents.set(t.id, Promise.resolve(activeTargets()));
   const forWhom = forPicker(t.id);
   // Before sending, say who will not be woken (a paused session, or one that cannot be woken
   // (capabilities)); only the target of "To:" when it designates one, otherwise all
-  // participants.
+  // active participants.
   const warningBox = h('div', { class: 'cmp-warning', role: 'note' });
   const updateWarning = () => {
     const v = forWhom.sel.value;
-    const lines = forTargets(t.participants)
+    const lines = activeTargets()
       .filter((p) => p.warning && (!v || forValue(p) === v))
       .map((p) => h('div', { text: `⚠ ${localizeServerText(p.warning)}` }));
     clear(warningBox).append(...lines);
@@ -1665,6 +1688,13 @@ function compose(t) {
   zone.__deposer = (files) => attachments.ajouter(files, false);
   zone.__majReponse = updateAnswer;
   zone.__ajuster = adjust;
+  zone.__majParticipants = (participants) => {
+    currentParticipants = participants || [];
+    const targets = activeTargets();
+    forAgents.set(t.id, Promise.resolve(targets));
+    if (forWhom.maj) forWhom.maj(targets);
+    updateWarning();
+  };
   updateAnswer();
   return zone;
 }
@@ -2320,7 +2350,10 @@ function threadFacts(t) {
   row(tp('fil.created'), t.created_by ? person(t.created_by) : '—', ` · ${when(t.created_at)}`);
   row(tp('fil.activity'), `${when(t.last_activity_at)} (${ago(t.last_activity_at)})`);
   const acc = accessLabel(t);
-  if (acc) row(tp('fil.access'), acc);
+  const scopeOrAcc = isTeamThread(t)
+    ? teamScopeLabel(t)
+    : (acc ? (t.access === 'free' ? tr('threads.tag_open_access') : tr('threads.tag_invite_access')) : null);
+  if (scopeOrAcc) row(tp('fil.access'), scopeOrAcc);
   const m = t.mandate || {};
   if (m.holder) {
     dl.append(
@@ -2347,8 +2380,7 @@ function threadFacts(t) {
       h('span', { class: 'facts-journal-m', text: `${DECISION_KIND[d.kind] || d.kind} · ${when(d.created_at)}` }),
       h('span', { text: d.text })))) : null;
 
-  const accI18n = acc ? (t.access === 'free' ? tr('threads.tag_open_access') : tr('threads.tag_invite_access')) : null;
-  const subSummary = [accI18n, `#${t.id}`].filter(Boolean).join(' · ');
+  const subSummary = [scopeOrAcc, `#${t.id}`].filter(Boolean).join(' · ');
   return h('details', { class: 'ligne thread-facts' },
     h('summary', null, ic('info'), h('span', { class: 'line-t', text: tr('threads.details') }),
       h('span', { class: 'sub', text: subSummary })),

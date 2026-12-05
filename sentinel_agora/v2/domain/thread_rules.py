@@ -416,12 +416,16 @@ def reject_mandate_without_me(sans_moi: bool, mandate_taken: bool) -> None:
 
 
 def member_name(m: Target, acteur) -> str:
-    """The name of a participant in a new system line: its handle, with `#code`
-    when it is a sibling session of the actor (otherwise the line would say
-    « X avec X »)."""
+    """The name of a participant in a new system line: its handle, with `#role`
+    when the session has a role, or `#code` when it is a sibling session of
+    the actor (otherwise the line would say « X avec X »)."""
     handle = m.handle
-    if m.session_id is not None and m.agent_id == acteur.agent_id:
-        handle += f"#{m.session_code}"
+    if m.session_id is not None:
+        role = (m.session_role or "").strip()
+        if role:
+            return f"{handle}#{role}"
+        if m.agent_id == acteur.agent_id:
+            return f"{handle}#{m.session_code}"
     return handle
 
 

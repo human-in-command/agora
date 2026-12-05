@@ -143,8 +143,7 @@ export function participantsWindow(opts) {
   const teamVisibilityBadge = created ? h('div', { class: 'fp-team-badge', hidden: true }) : null;
   const teamNames = new Map();
   const threadOptionsZone = created ? h('div', { class: 'fp-options-thread alone', hidden: true },
-    h('label', { class: 'nf-l' }, h('span', { text: tp('cp.goal_opt') }), goal),
-    scopeBlock) : null;
+    h('label', { class: 'nf-l' }, h('span', { text: tp('cp.goal_opt') }), goal)) : null;
   const threadOptionsBtn = created ? h('button', {
     type: 'button', class: 'fp-subject-more',
     text: tp('cp.more'),
@@ -224,6 +223,7 @@ export function participantsWindow(opts) {
           h('span', { class: 'nf-l', text: tp('cp.subject') }),
           threadOptionsBtn),
         subject,
+        scopeBlock,
         teamVisibilityBadge,
         threadOptionsZone) : null),
     partsHead, parts, inside, initialMsgBlock, status, footer);
@@ -1520,12 +1520,8 @@ export function participantsWindow(opts) {
     teams.forEach((c) => scope.appendChild(h('option', { value: String(c.id), text: c.nom })));
     const preselect = opts.teamId != null && teams.some((c) => String(c.id) === String(opts.teamId));
     scopeBlock.hidden = !preselect && teams.every((c) => c.general);
-    threadOptionsZone.classList.toggle('alone', scopeBlock.hidden);
     if (preselect) {
       scope.value = String(opts.teamId);
-      openThreadOptions = true;
-      threadOptionsZone.hidden = false;
-      threadOptionsBtn.textContent = tp('cp.less');
       updateSentenceAndFooter();
     } else if (scopeBlock.hidden) {
       scope.value = '';

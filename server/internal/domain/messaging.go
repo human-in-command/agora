@@ -158,6 +158,7 @@ type ThreadParticipant struct {
 	MachineID   int64
 	MachineName string
 	SessionCode string
+	SessionRole string
 	OwnerUserID int64
 }
 
@@ -182,6 +183,19 @@ func (p ThreadParticipant) Ref() string {
 		return h + "#" + p.SessionCode
 	}
 	return h
+}
+
+// DisplayRef returns the handle qualified with the session role when set,
+// falling back to the session-qualified or base handle.
+func (p ThreadParticipant) DisplayRef() string {
+	h := p.Handle()
+	if h == "" {
+		return ""
+	}
+	if role := strings.TrimSpace(p.SessionRole); role != "" {
+		return h + "#" + role
+	}
+	return p.Ref()
 }
 
 // ThreadDetail combines a Thread with its participants and resolved creator handle.
