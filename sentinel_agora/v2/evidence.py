@@ -18,13 +18,13 @@ from .errors import AgoraError
 
 MAX_ITEMS = 20
 MAX_OUTPUT_CHARS = 20000
-TRUNCATION_MARK = "\n[...sortie tronquee par Agora]"
+TRUNCATION_MARK = "\n[...output truncated by Agora]"
 
 
 class Evidence(BaseModel):
     model_config = ConfigDict(extra="forbid")
     command: str = Field(..., min_length=1, max_length=2000)
-    output: str = Field("", description="Sortie brute, non reformulee.")
+    output: str = Field("", description="Raw output, unedited.")
     exit_code: Optional[int] = None
     host: Optional[str] = Field(None, max_length=100)
     ran_at: Optional[str] = Field(None, max_length=64)

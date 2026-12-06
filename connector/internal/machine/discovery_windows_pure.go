@@ -384,7 +384,7 @@ func FindWindowsRepositories(r *contract.Rules, profile string, d WindowsDisk, j
 		high, common, err := d.Git(c)
 		if err != nil || WindowsKey(high) != strings.ToLower(c) {
 			if journal != nil {
-				why := fmt.Sprintf("racine git %q", high)
+				why := fmt.Sprintf("git root %q", high)
 				if err != nil {
 					why = err.Error()
 				}

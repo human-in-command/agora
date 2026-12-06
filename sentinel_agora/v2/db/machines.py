@@ -224,7 +224,7 @@ async def create_with_token(db, name: str, kind: str, is_operator: bool,
     machine is looked up at theirs.
     """
     if not RE_MACHINE.match(name):
-        raise ValueError(f"nom de machine invalide : {name!r} (attendu : ^[a-z0-9][a-z0-9-]*$, 63 max)")
+        raise ValueError(f"invalid machine name: {name!r} (expected: ^[a-z0-9][a-z0-9-]*$, 63 max)")
     async with db.transaction() as con:
         proprietaire = await owner_or_default(con, proprietaire)
         cur = await con.execute(
@@ -492,11 +492,11 @@ async def deliver(db, enrollment_id: int, token_hash: str, now: str) -> dict:
                 if not replace:
                     await con.execute(
                         "UPDATE enrollments SET state = 'rejected', decision_note = ? WHERE id = ?",
-                        ("machine_active a la remise : jeton pose entre l'approbation et la "
-                         "remise, remplacement non demande", enrollment_id))
+                        ("machine_active on handover: token set between approval and "
+                         "handover, replacement not requested", enrollment_id))
                     return {"status": "machine_active", "machine": machine}
                 await revoke_active(con, machine_id, decided_by or "-",
-                                     f"remplace par l'enrolement #{enrollment_id}", now)
+                                     f"replaced by enrollment #{enrollment_id}", now)
                 ended_ids = await end_sessions(con, machine_id, now)
                 replaced = True
         await con.execute(

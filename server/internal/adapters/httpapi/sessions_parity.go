@@ -198,6 +198,27 @@ const (
 	connectorPulseWindow = 90 * time.Second
 )
 
+// connectorAlive reports whether a host connector has been seen recently enough
+// (via either machine_tokens.last_used_at or installation telemetry) to be
+// considered online, even when the host has zero active sessions.
+func connectorAlive(maxMeasuredAt *time.Time, now time.Time) bool {
+	return maxMeasuredAt != nil && now.Sub(*maxMeasuredAt) <= connectorPulseWindow
+}
+
+// newestTime returns a copy of the more recent non-nil timestamp between
+// current and candidate, used to fold machine_tokens.last_used_at and
+// installation measured_at into the connector's latest activity timestamp.
+func newestTime(current, candidate *time.Time) *time.Time {
+	if candidate == nil {
+		return current
+	}
+	if current == nil || candidate.After(*current) {
+		cp := *candidate
+		return &cp
+	}
+	return current
+}
+
 func deriveSessionLiveState(now time.Time, endedAt *time.Time, deliverer *string, heartbeatAt *time.Time, pres *ports.SessionPresence) string {
 	if endedAt != nil {
 		return "ended"
@@ -2099,9 +2120,8 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 				SELECT MAX(last_used_at)
 				FROM machine_tokens
 				WHERE machine_id = $1 AND revoked_at IS NULL
-			`, mr.id).Scan(&tokenLastUsed); err == nil && tokenLastUsed != nil {
-				cp := *tokenLastUsed
-				maxMeasuredAt = &cp
+			`, mr.id).Scan(&tokenLastUsed); err == nil {
+				maxMeasuredAt = newestTime(maxMeasuredAt, tokenLastUsed)
 			}
 
 			type repoAccum struct {
@@ -2127,10 +2147,7 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 					var capsRaw []byte
 					var measAt *time.Time
 					if iRows.Scan(&iid, &tool, &ver, &taID, &capsRaw, &measAt, &tMin, &tMax, &compat) == nil {
-						if measAt != nil && (maxMeasuredAt == nil || measAt.After(*maxMeasuredAt)) {
-							cp := *measAt
-							maxMeasuredAt = &cp
-						}
+						maxMeasuredAt = newestTime(maxMeasuredAt, measAt)
 						var declMap map[string]any
 						if len(capsRaw) > 0 {
 							_ = json.Unmarshal(capsRaw, &declMap)
@@ -2306,7 +2323,7 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 				if co == nil {
 					co, _ = machDecl["connector"].(map[string]any)
 				}
-				alive := maxMeasuredAt != nil && now.Sub(*maxMeasuredAt) <= connectorPulseWindow
+				alive := connectorAlive(maxMeasuredAt, now)
 				contractVal := machDecl["contract"]
 				if contractVal == nil {
 					contractVal = machDecl["contrat"]

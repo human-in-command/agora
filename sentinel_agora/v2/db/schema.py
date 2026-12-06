@@ -1635,8 +1635,8 @@ async def _migrate_32_33(con) -> None:
                         con, uid, u["display_name"], u["created_at"])
             if admin is None and any(avant[t] for t in _A_PROPRIETAIRE_V33):
                 raise SchemaError(
-                    "migration 32 -> 33 : aucune identite humaine, donc aucun utilisateur a "
-                    "qui donner les machines, comptes, presets et couleurs existants")
+                    "migration 32 -> 33: no human identity, so no user to "
+                    "assign existing machines, accounts, presets and colors to")
             for table, ddl, cols in _RECONSTRUITES_V33:
                 await con.execute(ddl)
                 liste = ", ".join(cols)
@@ -1690,8 +1690,8 @@ def _lire_fichiers_d_avant(code_file: Optional[Path]) -> tuple[Optional[dict], l
     except ValueError:
         facteur = None
     if facteur is None:
-        raise SchemaError(f"migration 33 -> 34 : {code_file} n'a pas la forme d'un code "
-                          "d'interface (sel et empreinte scrypt)")
+        raise SchemaError(f"migration 33 -> 34: {code_file} does not have the shape of an "
+                          "interface code (salt and scrypt hash)")
     try:
         data = json.loads(code_file.with_name(code_file.name + ".sessions.json").read_text())
     except (OSError, ValueError):
@@ -1715,8 +1715,8 @@ async def _migrate_33_34(con, code_file: Optional[Path]) -> None:
             try:
                 admin = await people.default_owner(con)
             except OwnerNotFound as e:
-                raise SchemaError(f"migration 33 -> 34 : le code de l'interface n'a personne "
-                                  f"a qui revenir ({e})") from None
+                raise SchemaError(f"migration 33 -> 34: interface code has nobody to "
+                                  f"belong to ({e})") from None
             now = clock.now()
             await people.connexion.set_code(con, admin, facteur, now)
             for token_hash, expires_at in sessions:
@@ -1820,8 +1820,8 @@ async def _migrate_34_35(con) -> None:
                 con, f"SELECT count(*) FROM threads WHERE {_PROPRIETAIRE_DU_CREATEUR} IS NULL")
             if orphelins:
                 raise SchemaError(
-                    f"migration 34 -> 35 : {orphelins} fil(s) dont le createur n'a pas de "
-                    "proprietaire (createur disparu ?) : personne a qui les donner")
+                    f"migration 34 -> 35: {orphelins} thread(s) whose creator has no "
+                    "owner (missing creator?): nobody to assign them to")
             await con.execute(_THREADS_V35)
             cols = ", ".join(_THREADS_V34_COLS)
             select_cols = ", ".join(
@@ -2343,8 +2343,8 @@ async def _migrate_52_53(con) -> None:
         colonne = (await cur.fetchone())[0]
         remplies = await _un(con, "SELECT count(*) FROM sessions WHERE raisonnement IS NOT NULL")
         if apres != avant or colonne != 1 or remplies:
-            raise SchemaError("migration 52 -> 53 : comptes changes, colonne absente ou "
-                              "deja remplie")
+            raise SchemaError("migration 52 -> 53: row counts changed, column missing or "
+                              "already populated")
         await con.execute("PRAGMA user_version = 53")
     except BaseException:
         await con.execute("ROLLBACK")
@@ -2764,8 +2764,8 @@ async def _migrate_59_60(con) -> None:
                      "WHERE archive_le IS NOT NULL OR archive_par IS NOT NULL")
         if (apres != avant or sommes_apres != sommes or colonnes != 4 or remplies
                 or await _violations(con) > avant_violations):
-            raise SchemaError("migration 59 -> 60 : comptes changes, documents perdus, "
-                              "colonnes absentes ou deja remplies, ou cle etrangere violee")
+            raise SchemaError("migration 59 -> 60: row counts changed, documents lost, "
+                              "columns missing or already populated, or foreign key violation")
         await con.execute("PRAGMA user_version = 60")
     except BaseException:
         await con.execute("ROLLBACK")
@@ -2827,9 +2827,9 @@ async def _migrate_60_61(con) -> None:
                 or sans_bloc or sans_document or decroches or rattaches != lignes
                 or bloc_notnull or doc_notnull != 1 or index_bloc != 1 or index_doc != 1
                 or reste or await _violations(con) > avant_violations):
-            raise SchemaError("migration 60 -> 61 : comptes changes, remarques perdues ou "
-                              "decrochees, bloc encore obligatoire, document absent, index "
-                              "absent, reste de la table temporaire, ou cle etrangere violee")
+            raise SchemaError("migration 60 -> 61: row counts changed, comments lost or "
+                              "detached, block still NOT NULL, document missing, index "
+                              "missing, temporary table leftover, or foreign key violation")
         await con.execute("PRAGMA user_version = 61")
     except BaseException:
         await con.execute("ROLLBACK")
@@ -2894,8 +2894,8 @@ async def _migrate_61_62(con) -> None:
                 con, "SELECT count(*) FROM documents WHERE length(content) > ?", (dtr.CONTENT_MAX,))
             if orphelins or fils or illisibles or trop_longs:
                 raise SchemaError(
-                    "migration 61 -> 62 : regard_doc orphelin, d'un autre fil, trop long "
-                    "ou sans auteur, ou document au-dela du plafond d'un bloc")
+                    "migration 61 -> 62: orphan regard_doc, from another thread, too long "
+                    "or without author, or document exceeding block size limit")
             for stmt in (*decks.SQL_V62, *decks.SQL_V62_BLOCKS):
                 await con.execute(stmt)
             repris = await decks.resume_markdown(con)
@@ -2989,9 +2989,9 @@ async def _migrate_61_62(con) -> None:
                     or str(dtr.CONTENT_MAX) not in (sql_blocs or "") or reste or index_bloc != 1
                     or await _fk_liste(con) != avant_fk):
                 raise SchemaError(
-                    "migration 61 -> 62 : comptes changes, contenu perdu, lien manquant, "
-                    "remarque decrochee, plafond absent, reste de table temporaire, "
-                    "ou foreign_key_check different")
+                    "migration 61 -> 62: row counts changed, content lost, link missing, "
+                    "comment detached, cap missing, temporary table leftover, "
+                    "or foreign_key_check mismatch")
             await con.execute("PRAGMA user_version = 62")
         except BaseException:
             await con.execute("ROLLBACK")
@@ -3028,8 +3028,8 @@ async def _migrate_62_63(con) -> None:
             con, "SELECT count(*) FROM machines WHERE retired_at IS NOT NULL")
         if (apres != avant or somme_apres != somme or colonne != 1 or remplies
                 or await _violations(con) > avant_violations):
-            raise SchemaError("migration 62 -> 63 : comptes changes, machines perdues, "
-                              "colonne absente ou deja remplie, ou cle etrangere violee")
+            raise SchemaError("migration 62 -> 63: row counts changed, machines lost, "
+                              "column missing or already populated, or foreign key violation")
         await con.execute("PRAGMA user_version = 63")
     except BaseException:
         await con.execute("ROLLBACK")
@@ -3167,12 +3167,12 @@ async def _migrate_64_65(con) -> None:
                     or index != len(_INDEX_V65) or propositions or reste
                     or await _fk_liste(con) != avant_fk):
                 raise SchemaError(
-                    "migration 64 -> 65 : comptes changes, rowid des versions deplaces, "
-                    "colonne en trop ou absente, choix poses, pieces ou messages deja "
-                    "archives, en-tetes mal convertis, "
-                    "CHECK pas a jour, index "
-                    "absent, propositions non vides, reste de table temporaire, ou "
-                    "foreign_key_check different")
+                    "migration 64 -> 65: row counts changed, version rowids shifted, "
+                    "extra or missing column, choices set, attachments or messages already "
+                    "archived, headers misconverted, "
+                    "CHECK not updated, index "
+                    "missing, non-empty proposals, temporary table leftover, or "
+                    "foreign_key_check mismatch")
             await con.execute("PRAGMA user_version = 65")
         except BaseException:
             await con.execute("ROLLBACK")
@@ -3212,8 +3212,8 @@ async def _migrate_65_66(con) -> None:
                  "WHERE ancre IS NOT NULL OR ancre_version IS NOT NULL")
         if (apres != avant or somme_apres != somme or colonnes != 2 or remplies
                 or await _violations(con) > avant_violations):
-            raise SchemaError("migration 65 -> 66 : comptes changes, remarques perdues, "
-                              "colonnes absentes ou deja remplies, ou cle etrangere violee")
+            raise SchemaError("migration 65 -> 66: row counts changed, comments lost, "
+                              "columns missing or already populated, or foreign key violation")
         await con.execute("PRAGMA user_version = 66")
     except BaseException:
         await con.execute("ROLLBACK")
@@ -3323,9 +3323,9 @@ async def _migrate_66_67(con) -> None:
                 con, f"SELECT count(*) FROM {table} WHERE {col} IS NOT NULL")
         if (apres != avant or somme_apres != somme or colonnes != len(COLONNES_V67)
                 or remplies or await _violations(con) > avant_violations):
-            raise SchemaError("migration 66 -> 67 : comptes changes, messages ou remarques "
-                              "perdus, colonnes absentes ou deja remplies, ou cle etrangere "
-                              "violee")
+            raise SchemaError("migration 66 -> 67: row counts changed, messages or comments "
+                              "lost, columns missing or already populated, or foreign key "
+                              "violation")
         await con.execute("PRAGMA user_version = 67")
     except BaseException:
         await con.execute("ROLLBACK")
@@ -3443,9 +3443,9 @@ async def _migrate_70_71(con) -> None:
         minutes = await _un(con, "SELECT count(*) FROM activite_minutes")
         if (apres != avant or somme_apres != somme or colonnes != len(activity.COLUMNS_V71)
                 or remplies or minutes or await _violations(con) > avant_violations):
-            raise SchemaError("migration 70 -> 71 : comptes changes, sessions perdues, colonnes "
-                              "absentes ou deja remplies, table par minute non vide, ou cle "
-                              "etrangere violee")
+            raise SchemaError("migration 70 -> 71: row counts changed, sessions lost, columns "
+                              "missing or already populated, per-minute table non-empty, or foreign "
+                              "key violation")
         await con.execute("PRAGMA user_version = 71")
     except BaseException:
         await con.execute("ROLLBACK")
@@ -3826,8 +3826,8 @@ async def _migrate_79_80(con) -> None:
             con, "SELECT count(*) FROM sessions WHERE nature IS NOT NULL "
                  "OR mesure_etat IS NOT NULL OR mesure_raison IS NOT NULL")
         if apres != avant or colonnes != 3 or remplies:
-            raise SchemaError("migration 79 -> 80 : comptes changes, colonnes absentes "
-                              "ou deja remplies")
+            raise SchemaError("migration 79 -> 80: row counts changed, columns missing "
+                              "or already populated")
         await con.execute("PRAGMA user_version = 80")
     except BaseException:
         await con.execute("ROLLBACK")
@@ -3907,8 +3907,8 @@ async def _migrate_81_82(con) -> None:
             con, "SELECT count(*) FROM lectures_travail WHERE ouvert_le IS NOT NULL AND ("
                  "ouvert_le <> vu_le OR vu_le <= (SELECT min(vu_le) FROM lectures_travail))")
         if apres != avant or colonnes != len(_COLONNES_V82) or ranges or ouvertures:
-            raise SchemaError("migration 81 -> 82 : comptes changes, colonnes absentes ou "
-                              "liste de l'humain deja remplie")
+            raise SchemaError("migration 81 -> 82: row counts changed, columns missing or "
+                              "human list already populated")
         await con.execute("PRAGMA user_version = 82")
     except BaseException:
         await con.execute("ROLLBACK")
@@ -4212,8 +4212,8 @@ async def _migrate_88_89(con) -> None:
                  + await _un(con, "SELECT count(*) FROM relais WHERE declencheur <> 'manuel' "
                                   "OR contexte_declenche IS NOT NULL OR fin_attente_le IS NOT NULL"))
         if apres != avant or manquantes or poses:
-            raise SchemaError("migration 88 -> 89 : comptes changes, colonne manquante "
-                              f"({', '.join(manquantes) or 'aucune'}) ou valeur posee")
+            raise SchemaError("migration 88 -> 89: row counts changed, missing column "
+                              f"({', '.join(manquantes) or 'none'}) or populated value")
         await con.execute("PRAGMA user_version = 89")
     except BaseException:
         await con.execute("ROLLBACK")
@@ -4844,10 +4844,10 @@ async def ensure(con, code_file: Optional[Path] = None) -> str:
     objets = await _objects(con)
     if version != 0 or objets:
         raise SchemaError(
-            f"base refusee : user_version = {version}, {objets} objet(s) present(s). "
-            f"Agora v2 attend une base neuve, une base v2 (user_version = {VERSION}) "
-            f"ou une base v27/v28/v29/v30/v31/v32/v33/v34/v35/v36/v37/v38/v39/v40/v41/v42/v43/v44/v45/v46/v47/v48/v49/v50/v51/v52/v53/v54/v55/v56/v57/v58/v59/v60/v61/v62/v63/v64/v65/v66/v67/v68/v69/v70/v71/v72/v73/v74/v75/v76/v77/v78/v79/v80/v81/v82/v83/v84/v85/v86/v87/v88/v89/v90/v91/v92/v93/v94/v95/v96/v97/v98 a migrer. Une base v1 (sans version) ne "
-            "s'ouvre pas en v2 ; pour la base de test, la supprimer.")
+            f"database refused: user_version = {version}, {objets} object(s) present. "
+            f"Agora v2 expects a fresh database, a v2 database (user_version = {VERSION}) "
+            f"or a v27..v98 database to migrate. An unversioned v1 database cannot "
+            "be opened in v2; for a test database, delete it.")
     try:
         await con.executescript(
             "BEGIN;\n" + full_sql() + f"\nPRAGMA user_version = {VERSION};\nCOMMIT;")

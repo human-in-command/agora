@@ -275,15 +275,15 @@ def validate(cfg) -> Optional[str]:
     problem."""
     t, r = cfg.journal_threshold, cfg.journal_refuse_at
     if not isinstance(t, int) or isinstance(t, bool) or t < 2:
-        return "il faut journal_threshold entier >= 2"
+        return "requires integer journal_threshold >= 2"
     if not isinstance(r, int) or isinstance(r, bool) or r < 0:
-        return "il faut journal_refuse_at entier >= 0 (0 : pas de refus)"
+        return "requires integer journal_refuse_at >= 0 (0: no refusal)"
     if 0 < r < t:
-        return "il faut journal_refuse_at >= journal_threshold (on signale avant de refuser)"
+        return "requires journal_refuse_at >= journal_threshold (warn before refusing)"
     for name in ("long_over", "burst_window_s"):
-        v = getattr(cfg, name, 0)  # absente : regle coupee (anciens appelants)
+        v = getattr(cfg, name, 0)  # absent: rule disabled (older callers)
         if not isinstance(v, int) or isinstance(v, bool) or v < 0:
-            return f"il faut {name} entier >= 0 (0 : regle coupee)"
+            return f"requires integer {name} >= 0 (0: rule disabled)"
     return None
 
 

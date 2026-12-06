@@ -91,7 +91,7 @@ class HumanExists(RuntimeError):
     """The user already has their human row (`name`, on `machine`)."""
 
     def __init__(self, name: str, machine: str):
-        super().__init__(f"{name} a deja son identite humaine (machine `{machine}`)")
+        super().__init__(f"{name} already has a human identity (machine `{machine}`)")
         self.name, self.machine = name, machine
 
 

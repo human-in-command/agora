@@ -117,7 +117,7 @@ async def exchange(db, code_id: int, machine: str, linked: bool, token_hash: str
                 if not linked:
                     return {"status": "machine_existe", "machine": machine}
                 await revoke_active(con, machine_id, "installation",
-                                     f"remplace par le code d'installation #{code_id}", now)
+                                     f"replaced by installation code #{code_id}", now)
                 ended_ids = await end_sessions(con, machine_id, now)
                 replaced = True
         cur = await con.execute(
@@ -129,7 +129,7 @@ async def exchange(db, code_id: int, machine: str, linked: bool, token_hash: str
             "token_id = ? WHERE id = ? AND used_at IS NULL",
             (now, machine, ip, token_id, code_id))
         if cur.rowcount != 1:     # pragma: no cover - garde par le SELECT sous verrou
-            raise RuntimeError("code d'installation pris pendant l'echange")
+            raise RuntimeError("installation code taken during exchange")
     return {"status": "ok", "machine": machine, "replaced": replaced,
             "sessions_ended": len(ended_ids), "sessions_ended_ids": ended_ids,
             "token_id": token_id}

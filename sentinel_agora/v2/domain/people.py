@@ -55,11 +55,11 @@ def default_owner(admin_ids: Sequence[int]) -> int:
         return admin_ids[0]
     if not admin_ids:
         raise OwnerNotFound(
-            "aucun admin de plateforme actif : la creation n'a pas de proprietaire "
-            "(creer le premier utilisateur : `admin utilisateur`)")
+            "no active platform admin: creation has no owner "
+            "(create the first user: `admin utilisateur`)")
     raise OwnerNotFound(
-        f"{len(admin_ids)} admins de plateforme actifs : le proprietaire de la creation "
-        "est ambigu, rien n'est choisi a sa place")
+        f"{len(admin_ids)} active platform admins: owner for creation "
+        "is ambiguous, refusing to guess")
 
 
 def display_name_of(login: str) -> str:

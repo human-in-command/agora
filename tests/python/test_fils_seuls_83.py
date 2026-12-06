@@ -60,8 +60,8 @@ class Ligne(unittest.TestCase):
                 l = S.sole_line(523, sujet)
                 self.assertLessEqual(len(l), ARIANE_LINE_MAX)
                 self.assertIn("#523", l)
-                self.assertIn("agora fermer 523", l)
-                self.assertIn("sinon garde-le", l)
+                self.assertIn("agora close 523", l)
+                self.assertIn("otherwise keep it", l)
 
 
 class Consigne(unittest.TestCase):
@@ -113,7 +113,7 @@ class FinDeSession(unittest.TestCase):
         emit.assert_awaited_once()
         dest, tid, kind, ligne = emit.await_args.args[1:5]
         self.assertEqual((dest, tid, kind), ([(3, 736)], 523, "signal"))
-        self.assertIn("agora fermer 523", ligne)
+        self.assertIn("agora close 523", ligne)
 
     def test_negatif_pas_seule_ou_fil_ferme(self):
         self.assertFalse(self._run("ouvert", [_p(3, 736), _p(15, agent_type="humain")]).await_count)

@@ -33,7 +33,7 @@ class ProprietaireParDefaut(unittest.TestCase):
     def test_aucun_admin_refuse(self):
         with self.assertRaises(regles.OwnerNotFound) as e:
             regles.default_owner([])
-        self.assertIn("aucun", str(e.exception))
+        self.assertIn("no active platform admin", str(e.exception))
 
     def test_plusieurs_admins_refuse(self):
         # No silent choice (the orchestrator's decision).

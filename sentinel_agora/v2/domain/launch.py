@@ -1171,24 +1171,24 @@ def reason_birth(a, inst: Optional[Mapping], *, machine_id: int, agent_type: str
     the session's `cwd`. `a`: the `Action` (or None, unknown); `inst`: its
     installation (`db.capabilities.installation`). Pure."""
     if a is None:
-        return "action inconnue"
+        return "unknown action"
     if a.type != TYPE_LAUNCH:
-        return f"action {a.id} : pas un lancement"
+        return f"action {a.id}: not a spawn"
     if inst is None or inst.get("machine_id") != machine_id:
-        return f"action {a.id} : lancement d'une autre machine"
+        return f"action {a.id}: spawn from another machine"
     if inst.get("outil") != agent_type:
-        return f"action {a.id} : lancement de {inst.get('outil')}, pas de {agent_type}"
+        return f"action {a.id}: spawn of {inst.get('outil')}, not {agent_type}"
     if a.etat not in (IN_PROGRESS, DONE):
-        return f"action {a.id} : {a.etat}"
+        return f"action {a.id}: {a.etat}"
     sid = (a.resultat or {}).get("session_id")
     if sid is not None:
-        return f"action {a.id} : deja rattachee a la session {sid}"
+        return f"action {a.id}: already attached to session {sid}"
     dossier = launch_folder(a.parametres, inst.get("capacites"))
     if dossier is None:
-        return f"action {a.id} : dossier du lancement inconnu"
+        return f"action {a.id}: unknown spawn directory"
     c = clean_path(cwd)
     if c is None or under_root(c, [dossier]) is None:
-        return f"action {a.id} : la session ({cwd}) est hors du dossier du lancement ({dossier})"
+        return f"action {a.id}: session ({cwd}) is outside the spawn directory ({dossier})"
     return None
 
 

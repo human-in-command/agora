@@ -119,52 +119,52 @@ modeles:
   claude-opus-5-5:
     fenetre: 1000000
     fiabilite: officiel
-    source: "documentation de l'API Anthropic (Current Models, 24/06/2026)"
+    source: "Anthropic API documentation (Current Models, 2026-06-24)"
   claude-opus-5:
     fenetre: 1000000
     fiabilite: officiel
-    source: "documentation de l'API Anthropic (Current Models, 24/06/2026)"
+    source: "Anthropic API documentation (Current Models, 2026-06-24)"
   claude-opus-4-8:
     fenetre: 1000000
     fiabilite: officiel
-    source: "documentation de l'API Anthropic (Current Models, 24/06/2026)"
+    source: "Anthropic API documentation (Current Models, 2026-06-24)"
   claude-opus-4-7:
     fenetre: 1000000
     fiabilite: officiel
-    source: "documentation de l'API Anthropic (Current Models, 24/06/2026)"
+    source: "Anthropic API documentation (Current Models, 2026-06-24)"
   claude-opus-4-6:
     fenetre: 1000000
     fiabilite: officiel
-    source: "documentation de l'API Anthropic (Current Models, 24/06/2026)"
+    source: "Anthropic API documentation (Current Models, 2026-06-24)"
   claude-sonnet-5-5:
     fenetre: 1000000
     fiabilite: observe
-    source: "Claude Code, modelUsage.contextWindow d'une session réelle (07/10/2026)"
+    source: "Claude Code, modelUsage.contextWindow from a live session (2026-10-07)"
   claude-sonnet-5:
     fenetre: 1000000
     fiabilite: officiel
-    source: "documentation de l'API Anthropic (Current Models, 24/06/2026)"
+    source: "Anthropic API documentation (Current Models, 2026-06-24)"
   claude-sonnet-4-6:
     fenetre: 1000000
     fiabilite: officiel
-    source: "documentation de l'API Anthropic (Current Models, 24/06/2026)"
+    source: "Anthropic API documentation (Current Models, 2026-06-24)"
   claude-haiku-4-5:
     fenetre: 200000
     fiabilite: officiel
-    source: "documentation de l'API Anthropic (Current Models, 24/06/2026)"
+    source: "Anthropic API documentation (Current Models, 2026-06-24)"
   claude-fable-5-1:
     fenetre: 1000000
     fiabilite: officiel
-    source: "documentation de l'API Anthropic (Current Models, 24/06/2026)"
+    source: "Anthropic API documentation (Current Models, 2026-06-24)"
   claude-fable-5:
     fenetre: 1000000
     fiabilite: officiel
-    source: "documentation de l'API Anthropic (Current Models, 24/06/2026)"
+    source: "Anthropic API documentation (Current Models, 2026-06-24)"
   GLM-5.3:
     fenetre: 1000000
     fiabilite: observe
-    source: "zcode-builtin.json (compactage automatique à 966 000), rapport ZCode de l'étude 202"
+    source: "zcode-builtin.json (auto-compaction at 966,000), ZCode study"
   GLM-5.3-Flash:
     fenetre: 1000000
     fiabilite: observe
-    source: "zcode-builtin.json, rapport ZCode de l'étude 202"
+    source: "zcode-builtin.json, ZCode study"

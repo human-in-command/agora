@@ -279,10 +279,10 @@ class State:
 def _body(v, or_: str, problemes: list, required_flag: bool = False) -> Optional[str]:
     if v is None:
         if required_flag:
-            problemes.append(f"{or_} : obligatoire")
+            problemes.append(f"{or_}: required")
         return None
     if not isinstance(v, (str, int, float)) or not str(v).strip():
-        problemes.append(f"{or_} : texte attendu")
+        problemes.append(f"{or_}: text expected")
         return None
     return str(v).strip()
 
@@ -293,48 +293,47 @@ def load_vocabulary(data: Any) -> Vocabulary:
     format (`outils`, `fournisseurs`: per-tool values) is refused."""
     problemes: list[str] = []
     if not isinstance(data, Mapping):
-        raise InvalidVocabulary("la racine du vocabulaire doit etre une table")
+        raise InvalidVocabulary("vocabulary root must be a mapping")
     for k in data:
         if k not in ("version", "capacites", "modeles"):
-            problemes.append(f"{k} : section inconnue (le vocabulaire ne porte que version, "
-                             "capacites, modeles ; les valeurs par outil vivent dans les "
-                             "adaptateurs)")
+            problemes.append(f"{k}: unknown section (the vocabulary only holds version, "
+                             "capacites, modeles; per-tool values live in the adapters)")
     version = data.get("version")
     if not isinstance(version, int) or isinstance(version, bool) or version < 2:
-        problemes.append(f"version : entier >= 2 attendu (lu : {version!r})")
+        problemes.append(f"version: integer >= 2 expected (got: {version!r})")
         version = 0
     definitions: dict[str, Definition] = {}
     raw = data.get("capacites")
     if not isinstance(raw, Mapping) or not raw:
-        problemes.append("capacites : table non vide attendue")
+        problemes.append("capacites: non-empty mapping expected")
         raw = {}
     for cid, v in raw.items():
         or_ = f"capacites.{cid}"
         if not isinstance(cid, str) or not RE_ID.match(cid):
-            problemes.append(f"{or_} : identifiant invalide (agora/<domaine>.<geste>)")
+            problemes.append(f"{or_}: invalid identifier (agora/<domain>.<action>)")
             continue
         v = v if isinstance(v, Mapping) else {}
         for k in v:
             if k not in ("libelle", "niveau", "portee", "methode"):
-                problemes.append(f"{or_} : champ inconnu {k!r}")
+                problemes.append(f"{or_}: unknown field {k!r}")
         niveau, portee, methode = v.get("niveau"), v.get("portee"), v.get("methode")
         if niveau not in LEVELS:
-            problemes.append(f"{or_}.niveau : l'un de {', '.join(LEVELS)} (lu : {niveau!r})")
+            problemes.append(f"{or_}.niveau: one of {', '.join(LEVELS)} (got: {niveau!r})")
         if portee not in SCOPES:
-            problemes.append(f"{or_}.portee : l'une de {', '.join(SCOPES)} (lu : {portee!r})")
+            problemes.append(f"{or_}.portee: one of {', '.join(SCOPES)} (got: {portee!r})")
         elif niveau in LEVELS and SCOPE_LEVEL[portee] != niveau:
-            problemes.append(f"{or_} : une capacite de portee {portee} est de niveau "
-                             f"{SCOPE_LEVEL[portee]}, pas {niveau}")
+            problemes.append(f"{or_}: a capability with scope {portee} has level "
+                             f"{SCOPE_LEVEL[portee]}, not {niveau}")
         if not isinstance(methode, str) or not RE_METHODE.match(methode):
-            problemes.append(f"{or_}.methode : Adaptateur<Niveau>.<methode> attendu "
-                             f"(lu : {methode!r})")
+            problemes.append(f"{or_}.methode: expected Adaptateur<Level>.<method> "
+                             f"(got: {methode!r})")
         definitions[cid] = Definition(
             id=cid, libelle=_body(v.get("libelle"), f"{or_}.libelle", problemes,
                                    required_flag=True) or cid,
             niveau=str(niveau), portee=str(portee), methode=str(methode))
     modeles = dm.load_models(data.get("modeles"), RELIABILITIES, problemes)
     if problemes:
-        raise InvalidVocabulary("vocabulaire des capacites invalide : " + " ; ".join(problemes))
+        raise InvalidVocabulary("invalid capability vocabulary: " + "; ".join(problemes))
     return Vocabulary(version=version, definitions=_frozen(definitions), modeles=_frozen(modeles))
 
 
@@ -357,21 +356,21 @@ def read_declaration(vocab: Vocabulary, data: Mapping, scopes: Iterable[str],
     def known_value(field_name: str, cid: str) -> bool:
         d = vocab.definitions.get(cid)
         if d is None:
-            pb(field_name, "capacite inconnue du vocabulaire (GET /v2/capacites)", "capacite_inconnue")
+            pb(field_name, "capability unknown to the vocabulary (GET /v2/capacites)", "capacite_inconnue")
             return False
         if d.portee not in scopes:
-            pb(field_name, f"capacite de portee {d.portee}, pas {' ou '.join(scopes)}",
+            pb(field_name, f"capability has scope {d.portee}, not {' or '.join(scopes)}",
                "capacite_hors_portee")
             return False
         return True
 
     version = data.get("version")
     if version is not None and (not isinstance(version, str) or not RE_VERSION.match(version)):
-        pb("version", f"version illisible : {version!r}")
+        pb("version", f"unreadable version: {version!r}")
         version = None
     contrat = data.get("contrat")
     if contrat is not None and (isinstance(contrat, bool) or not isinstance(contrat, int)):
-        pb("contrat", f"entier attendu (lu : {contrat!r})")
+        pb("contrat", f"integer expected (got: {contrat!r})")
         contrat = None
     presentes: dict[str, Capability] = {}
     for cid, v in (data.get("presentes") or {}).items():
@@ -380,13 +379,13 @@ def read_declaration(vocab: Vocabulary, data: Mapping, scopes: Iterable[str],
         v = v if isinstance(v, Mapping) else {}
         reliab = v.get("fiabilite") or "observe"
         if reliab not in RELIABILITIES:
-            pb(f"presentes.{cid}.fiabilite", f"l'une de {', '.join(RELIABILITIES)}")
+            pb(f"presentes.{cid}.fiabilite", f"one of {', '.join(RELIABILITIES)}")
             continue
         fields = {}
         for c in ("via", "precision"):
             x = v.get(c)
             if x is not None and (not isinstance(x, str) or len(x) > TEXTE_MAX):
-                pb(f"presentes.{cid}.{c}", f"texte de {TEXTE_MAX} caracteres au plus")
+                pb(f"presentes.{cid}.{c}", f"text of at most {TEXTE_MAX} characters")
                 x = None
             fields[c] = x
         modes = v.get("modes")
@@ -394,7 +393,7 @@ def read_declaration(vocab: Vocabulary, data: Mapping, scopes: Iterable[str],
             if (not isinstance(modes, list) or len(modes) > MODES_MAX
                     or not all(isinstance(m, str) and RE_MODE.match(m) for m in modes)):
                 pb(f"presentes.{cid}.modes",
-                   f"une liste de {MODES_MAX} identifiants au plus ([a-z][a-z0-9_]*)")
+                   f"a list of at most {MODES_MAX} identifiers ([a-z][a-z0-9_]*)")
                 modes = None
         fields["modes"] = tuple(dict.fromkeys(modes or ()))
         presentes[cid] = Capability(id=cid, fiabilite=reliab, **fields)
@@ -403,11 +402,11 @@ def read_declaration(vocab: Vocabulary, data: Mapping, scopes: Iterable[str],
         if not known_value(f"absentes.{cid}", cid):
             continue
         if cid in presentes:
-            pb(f"absentes.{cid}", "a la fois presente et absente")
+            pb(f"absentes.{cid}", "both present and absent")
             continue
         r = " ".join(str(raison).split())[:REASON_MAX] if isinstance(raison, str) else ""
         if not r:
-            pb(f"absentes.{cid}", "une raison, sur une ligne")
+            pb(f"absentes.{cid}", "a single-line reason is required")
             continue
         absentes[cid] = r
     if problemes:

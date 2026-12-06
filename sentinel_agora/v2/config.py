@@ -244,14 +244,14 @@ def _read_agent_types(values) -> tuple[Optional[dict], Optional[str]]:
     """The `agent_types` section -> `{type: allowed}` (`True` allowed, `False`
     disabled), or the reason of refusal."""
     if not isinstance(values, dict) or not values:
-        return None, "une table non vide `type: true|false` est attendue"
+        return None, "expected a non-empty `type: true|false` mapping"
     out = {}
     for t, v in values.items():
         if not isinstance(t, str) or not t.strip():
-            return None, f"type d'agent invalide : {t!r}"
+            return None, f"invalid agent type: {t!r}"
         if not isinstance(v, bool):
-            return None, (f"{t} : {v!r} n'est ni true ni false (le mode de reveil ne se "
-                          "configure pas : il se deduit de ce qui livre la session)")
+            return None, (f"{t}: {v!r} is neither true nor false (wake mode is not "
+                          "configured: it is inferred from what delivers the session)")
         out[t] = v
     return out, None
 
@@ -260,29 +260,29 @@ def _validate_sessions_by_type(by_type, agent_types: dict) -> Optional[str]:
     """Validates `sessions.by_type` and normalizes it into numbers (the YAML
     table is otherwise kept as is). Returns the reason, or None."""
     if not isinstance(by_type, dict):
-        return "une table `type: {inactive_after_min, expire_after_h}` est attendue"
+        return "expected a `type: {inactive_after_min, expire_after_h}` mapping"
     for t, v in by_type.items():
         if not isinstance(v, dict):
-            return f"{t} : une table {{inactive_after_min, expire_after_h}} est attendue"
+            return f"{t}: expected a {{inactive_after_min, expire_after_h}} mapping"
         unknown = set(v) - {"inactive_after_min", "expire_after_h"}
         if unknown:
-            return f"{t} : cle(s) inconnue(s) : {', '.join(sorted(unknown))}"
+            return f"{t}: unknown key(s): {', '.join(sorted(unknown))}"
         missing = {"inactive_after_min", "expire_after_h"} - set(v)
         if missing:
-            return f"{t} : manque {', '.join(sorted(missing))}"
+            return f"{t}: missing {', '.join(sorted(missing))}"
         if t not in agent_types:
-            return (f"type inconnu : {t!r} n'est pas dans agent_types "
+            return (f"unknown type: {t!r} is not in agent_types "
                     f"({', '.join(sorted(agent_types))})")
         try:
             inact, expire = float(v["inactive_after_min"]), float(v["expire_after_h"])
         except (TypeError, ValueError):
-            return (f"{t} : inactive_after_min (minutes) et expire_after_h (heures) "
-                    "sont des nombres")
+            return (f"{t}: inactive_after_min (minutes) and expire_after_h (hours) "
+                    "must be numbers")
         if inact <= 0 or expire <= 0:
-            return f"{t} : il faut inactive_after_min > 0 et expire_after_h > 0"
+            return f"{t}: requires inactive_after_min > 0 and expire_after_h > 0"
         if inact >= expire * 60:
-            return (f"{t} : il faut inactive_after_min (minutes) < expire_after_h * 60 "
-                    f"(recu : {inact:g} min pour {expire:g} h)")
+            return (f"{t}: requires inactive_after_min (minutes) < expire_after_h * 60 "
+                    f"(received: {inact:g} min for {expire:g} h)")
         by_type[t] = {"inactive_after_min": inact, "expire_after_h": expire}
     return None
 
@@ -507,7 +507,7 @@ def validate_previews(ap: PreviewsConfig) -> Optional[str]:
     for key_value, bas, high_value in _PREVIEW_BOUNDS:
         v = getattr(ap, key_value)
         if isinstance(v, bool) or not isinstance(v, int) or not bas <= v <= high_value:
-            return f"il faut {key_value} entier de {bas} a {high_value}"
+            return f"{key_value} must be an integer between {bas} and {high_value}"
     return None
 
 
@@ -516,30 +516,30 @@ def load_config(config_path: Optional[str] = None) -> Config:
     otherwise `agora-v2.yaml` next to the service."""
     path = Path(config_path or os.environ.get("AGORA_CONFIG") or DEFAULT_PATH)
     if not path.exists():
-        raise ConfigError(f"fichier de configuration introuvable : {path}")
+        raise ConfigError(f"configuration file not found: {path}")
     with open(path) as f:
         data = yaml.safe_load(f) or {}
     if not isinstance(data, dict):
-        raise ConfigError(f"{path} : la racine doit etre un dictionnaire")
+        raise ConfigError(f"{path}: root must be a mapping")
 
     config = Config(source=str(path))
     sections = {f.name for f in fields(Config) if f.name != "source"}
     for name, values in data.items():
         if name not in sections:
-            logger.warning("%s : section inconnue ignoree : %s", path, name)
+            logger.warning("%s: unknown section ignored: %s", path, name)
             continue
         target = getattr(config, name)
-        if isinstance(target, dict):  # section-table (agent_types) : remplacee entiere
+        if isinstance(target, dict):  # mapping section (agent_types): replaced wholesale
             table, problem = _read_agent_types(values)
             if problem:
-                raise ConfigError(f"{path} : {name} : {problem}")
+                raise ConfigError(f"{path}: {name}: {problem}")
             setattr(config, name, table)
             continue
         for k, v in (values or {}).items():
             if hasattr(target, k):
                 setattr(target, k, v)
             else:
-                logger.warning("%s : cle inconnue ignoree : %s.%s", path, name, k)
+                logger.warning("%s: unknown key ignored: %s.%s", path, name, k)
 
     db_path = Path(os.path.expanduser(config.database.path))
     if not db_path.is_absolute():
@@ -548,105 +548,105 @@ def load_config(config_path: Optional[str] = None) -> Config:
 
     p = config.pagination
     if not (1 <= p.default_limit <= p.max_limit):
-        raise ConfigError("pagination : il faut 1 <= default_limit <= max_limit")
+        raise ConfigError("pagination: requires 1 <= default_limit <= max_limit")
     e = config.enroll
     if not (e.code_ttl_s > 0 and e.interval_s >= 1
             and e.max_pending >= 1 and e.max_pending_par_ip >= 1):
-        raise ConfigError("enroll : il faut code_ttl_s > 0, interval_s >= 1, max_pending >= 1 "
-                          "et max_pending_par_ip >= 1")
+        raise ConfigError("enroll: requires code_ttl_s > 0, interval_s >= 1, max_pending >= 1 "
+                          "and max_pending_par_ip >= 1")
     if not (e.sans_jeton_max_par_ip >= 1 and e.sans_jeton_fenetre_s >= 1):
-        raise ConfigError("enroll : il faut sans_jeton_max_par_ip >= 1 et "
-                          "sans_jeton_fenetre_s >= 1 (limite par IP des routes sans jeton)")
+        raise ConfigError("enroll: requires sans_jeton_max_par_ip >= 1 and "
+                          "sans_jeton_fenetre_s >= 1 (per-IP rate limit on unauthenticated routes)")
     problem = freshness.validate(config.freshness)
     if problem:
-        raise ConfigError(f"freshness : {problem}")
+        raise ConfigError(f"freshness: {problem}")
     if not isinstance(config.freshness.sweep_interval_s, (int, float)) \
             or config.freshness.sweep_interval_s < 0:
-        raise ConfigError("freshness : il faut sweep_interval_s >= 0 (0 : balayeur coupe)")
+        raise ConfigError("freshness: requires sweep_interval_s >= 0 (0 disables the sweeper)")
     pg = config.purge
     if not (isinstance(pg.garde_j, (int, float)) and not isinstance(pg.garde_j, bool)
             and pg.garde_j > 0 and isinstance(pg.plafond, int)
             and not isinstance(pg.plafond, bool) and pg.plafond >= 1000):
-        raise ConfigError("purge : il faut garde_j > 0 (jours) et plafond entier >= 1000 "
-                          "(au-dessus de la fenetre de 500 lignes de l'ecran Connexions)")
+        raise ConfigError("purge: requires garde_j > 0 (days) and integer plafond >= 1000 "
+                          "(above the 500-row window of the Connections view)")
     problem = conduct.validate(config.conduct)
     if problem:
-        raise ConfigError(f"conduct : {problem}")
+        raise ConfigError(f"conduct: {problem}")
     msg = config.messages
     if isinstance(msg.content_max, bool) or not isinstance(msg.content_max, int) \
             or msg.content_max < 1:
-        raise ConfigError("messages : il faut content_max entier >= 1 (caracteres)")
+        raise ConfigError("messages: requires integer content_max >= 1 (characters)")
     pj = config.pieces
     if isinstance(pj.taille_max, bool) or not isinstance(pj.taille_max, int) \
             or not 1 <= pj.taille_max <= 100 * 1024 * 1024 or not isinstance(pj.dossier, str):
-        raise ConfigError("pieces : il faut taille_max entier de 1 a 104857600 (octets) "
-                          "et dossier texte (vide : pieces/ a cote de la base)")
+        raise ConfigError("pieces: requires integer taille_max between 1 and 104857600 (bytes) "
+                          "and string dossier (empty: pieces/ next to the database)")
     if isinstance(pj.regroupement_s, bool) or not isinstance(pj.regroupement_s, int) \
             or pj.regroupement_s < 0:
-        raise ConfigError("pieces : il faut regroupement_s entier >= 0 (secondes ; 0 : une "
-                          "ligne du fil par fichier depose dans un document)")
+        raise ConfigError("pieces: requires integer regroupement_s >= 0 (seconds; 0: one "
+                          "thread line per file uploaded to a document)")
     dossier = Path(os.path.expanduser(pj.dossier)) if pj.dossier else db_path.parent / "pieces"
     pj.dossier = str(dossier if dossier.is_absolute() else path.parent / dossier)
     problem = validate_previews(config.apercus)
     if problem:
-        raise ConfigError(f"apercus : {problem}")
+        raise ConfigError(f"apercus: {problem}")
     lp = config.long_poll
     if not (lp.max_timeout >= 1 and 0 < lp.poll_interval <= 5):
-        raise ConfigError("long_poll : il faut max_timeout >= 1 et 0 < poll_interval <= 5")
+        raise ConfigError("long_poll: requires max_timeout >= 1 and 0 < poll_interval <= 5")
     problem = pulse_rules.validate(config.pulse.window_s, config.sessions.expire_after_h)
     if problem:
-        raise ConfigError(f"pulse, sessions : {problem}")
+        raise ConfigError(f"pulse, sessions: {problem}")
     if not config.sessions.fin_sans_fil_min >= 0:
-        raise ConfigError("sessions.fin_sans_fil_min : un nombre de minutes >= 0 est attendu "
-                          "(0 coupe la fin des sessions lancees sans fil ouvert)")
+        raise ConfigError("sessions.fin_sans_fil_min: expected a number of minutes >= 0 "
+                          "(0 disables closing spawned sessions with no open thread)")
     if not config.sessions.permission_attente_min >= 0:
-        raise ConfigError("sessions.permission_attente_min : un nombre de minutes >= 0 est "
-                          "attendu (0 coupe la carte d'une permission en attente)")
+        raise ConfigError("sessions.permission_attente_min: expected a number of minutes >= 0 "
+                          "(0 disables the waiting-permission card)")
     problem = _validate_sessions_by_type(config.sessions.by_type, config.agent_types)
     if problem:
-        raise ConfigError(f"sessions.by_type : {problem}")
+        raise ConfigError(f"sessions.by_type: {problem}")
     ov = config.overview
     if not (ov.thread_active_min > 0 and ov.thread_idle_min > ov.thread_active_min
             and ov.silent_dead_min > 0):
-        raise ConfigError("overview : il faut thread_active_min > 0, "
-                          "thread_idle_min > thread_active_min et silent_dead_min > 0")
+        raise ConfigError("overview: requires thread_active_min > 0, "
+                          "thread_idle_min > thread_active_min and silent_dead_min > 0")
     ui = config.interface
     if ui.lang not in ("fr", "en"):
-        raise ConfigError(f"interface.lang : 'fr' ou 'en' attendu (recu : {ui.lang!r})")
+        raise ConfigError(f"interface.lang: expected 'fr' or 'en' (received: {ui.lang!r})")
     if not (ui.session_ttl_h > 0 and 0 < ui.session_ttl_public_h <= ui.session_ttl_h
             and 1 <= ui.max_failures <= ui.filet_max_failures
             and 1 <= ui.lockout_s <= ui.lockout_max_s and ui.late_after_min >= 1
             and ui.filet_fenetre_s >= ui.lockout_max_s):
-        raise ConfigError("interface : il faut session_ttl_h > 0, 0 < session_ttl_public_h "
+        raise ConfigError("interface: requires session_ttl_h > 0, 0 < session_ttl_public_h "
                           "<= session_ttl_h, 1 <= max_failures <= filet_max_failures, "
-                          "1 <= lockout_s <= lockout_max_s, late_after_min >= 1 et "
+                          "1 <= lockout_s <= lockout_max_s, late_after_min >= 1 and "
                           "filet_fenetre_s >= lockout_max_s")
     if not 0 < float(config.personnes.invitation_ttl_h) <= 24 * 90:
-        raise ConfigError("personnes : il faut 0 < invitation_ttl_h <= 2160 (90 jours)")
+        raise ConfigError("personnes: requires 0 < invitation_ttl_h <= 2160 (90 days)")
     act = config.actions
     if not isinstance(act.actif, bool) \
             or not isinstance(act.poste_vivant_s, int) or act.poste_vivant_s < 30:
-        raise ConfigError("actions : il faut actif booleen "
-                          "et poste_vivant_s entier >= 30")
+        raise ConfigError("actions: requires boolean actif "
+                          "and integer poste_vivant_s >= 30")
     if not isinstance(act.reponse_permission, bool):
-        raise ConfigError("actions.reponse_permission : un booleen (true ou false)")
+        raise ConfigError("actions.reponse_permission: expected a boolean (true or false)")
     problem = validate_default_models(act.modeles_par_defaut)
     if problem:
-        raise ConfigError(f"actions.modeles_par_defaut : {problem}")
+        raise ConfigError(f"actions.modeles_par_defaut: {problem}")
     problem = validate_default_efforts(act.efforts_par_defaut)
     if problem:
-        raise ConfigError(f"actions.efforts_par_defaut : {problem}")
+        raise ConfigError(f"actions.efforts_par_defaut: {problem}")
     problem = validate_model_efforts(act.efforts_par_modele)
     if problem:
-        raise ConfigError(f"actions.efforts_par_modele : {problem}")
+        raise ConfigError(f"actions.efforts_par_modele: {problem}")
     inv = config.invitations
     if any(isinstance(v, bool) or not isinstance(v, (int, float)) or v <= 0
            for v in (inv.attente_h, inv.demande_intervalle_min)):
-        raise ConfigError("invitations : il faut attente_h > 0 et demande_intervalle_min > 0")
+        raise ConfigError("invitations: requires attente_h > 0 and demande_intervalle_min > 0")
     rl = config.relais
     if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not 1 <= v <= 24 * 60
            for v in (rl.delai_passation_min, rl.delai_releve_min)):
-        raise ConfigError("relais : il faut delai_passation_min et delai_releve_min de 1 a "
+        raise ConfigError("relais: requires delai_passation_min and delai_releve_min between 1 and "
                           "1440 (minutes)")
     if config.capacites.catalogue:
         cat = Path(os.path.expanduser(config.capacites.catalogue))
@@ -655,21 +655,21 @@ def load_config(config_path: Optional[str] = None) -> Config:
     if any(isinstance(v, bool) or not isinstance(v, int) or v < 1
            for v in (po.installation_ttl_s, po.installation_max_vivants)) \
             or not isinstance(po.publies, str) or not po.publies:
-        raise ConfigError("poste : il faut publies non vide, installation_ttl_s et "
-                          "installation_max_vivants entiers >= 1")
+        raise ConfigError("poste: requires non-empty publies, and integer installation_ttl_s and "
+                          "installation_max_vivants >= 1")
     if isinstance(po.rotation_jeton_j, bool) or not isinstance(po.rotation_jeton_j, (int, float)) \
             or po.rotation_jeton_j < 0.01 \
             or isinstance(po.rotation_recouvrement_s, bool) \
             or not isinstance(po.rotation_recouvrement_s, int) or po.rotation_recouvrement_s < 1:
-        raise ConfigError("poste : il faut rotation_jeton_j >= 0.01 (jours) et "
-                          "rotation_recouvrement_s entier >= 1")
+        raise ConfigError("poste: requires rotation_jeton_j >= 0.01 (days) and "
+                          "integer rotation_recouvrement_s >= 1")
     pub = Path(os.path.expanduser(po.publies))
     po.publies = str(pub if pub.is_absolute() else path.parent / pub)
     problem = _validate_agent_colors(config.interface.agent_colors)
     if problem:
-        raise ConfigError(f"interface.agent_colors : {problem}")
+        raise ConfigError(f"interface.agent_colors: {problem}")
     if not isinstance(config.naming.repo_aliases, dict):
-        raise ConfigError("naming.repo_aliases : une table `ancien: nouveau` est attendue")
+        raise ConfigError("naming.repo_aliases: expected an `old: new` mapping")
     from .. import naming as _naming
     _naming.configure_aliases(config.naming.repo_aliases)
     return config
@@ -681,13 +681,13 @@ def validate_default_models(values) -> Optional[str]:
     identifier (`RE_MODELE`). Returns the reason, or None. Pure."""
     from .domain.metrics import RE_MODELE
     if not isinstance(values, dict):
-        return "une table `outil: modele` est attendue"
+        return "expected a `tool: model` mapping"
     for outil, modele in values.items():
         if not isinstance(outil, str) or not outil.strip() or len(outil) > 40:
-            return f"outil invalide : {outil!r}"
+            return f"invalid tool: {outil!r}"
         if not isinstance(modele, str) or not RE_MODELE.match(modele):
-            return (f"{outil} : un identifiant de modele de l'outil (1 a 100 caracteres, "
-                    f"sans espace ; recu : {modele!r})")
+            return (f"{outil}: expected a tool model identifier (1 to 100 characters, "
+                    f"no spaces; received: {modele!r})")
     return None
 
 
@@ -744,7 +744,7 @@ def _validate_agent_colors(values) -> Optional[str]:
         return "expected a `repo: slot` mapping"
     for repo, slot in values.items():
         if not isinstance(repo, str) or not repo.strip():
-            return f"depot invalide : {repo!r}"
+            return f"invalid repository: {repo!r}"
         if isinstance(slot, bool) or not isinstance(slot, int) or slot < 1:
-            return f"{repo} : la case de palette est un entier >= 1 (recu : {slot!r})"
+            return f"{repo}: palette slot must be an integer >= 1 (received: {slot!r})"
     return None

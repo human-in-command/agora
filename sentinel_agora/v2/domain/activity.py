@@ -86,18 +86,18 @@ class Tokens:
 
 
 def read_activity(data: Optional[Mapping[str, Any]]) -> Optional[Activity]:
-    """Valide le bloc `activite` (None : absent). Leve `ActiviteInvalide`."""
+    """Validates the `activite` block (None: absent). Raises `InvalidActivity`."""
     if data is None:
         return None
     problemes: list[dict] = []
     etat = data.get("etat")
     if etat not in STATES:
-        problemes.append({"champ": "activite.etat", "probleme": "un de " + ", ".join(STATES)})
+        problemes.append({"champ": "activite.etat", "probleme": "one of " + ", ".join(STATES)})
     detail = data.get("detail")
     if detail is not None and (not isinstance(detail, str) or not RE_DETAIL.fullmatch(detail)):
         problemes.append({"champ": "activite.detail",
-                          "probleme": f"un libelle court de 1 a {DETAIL_MAX} caracteres "
-                                      "(minuscules, espace, _ et -)"})
+                          "probleme": f"a short label of 1 to {DETAIL_MAX} characters "
+                                      "(lowercase, space, _ and -)"})
     depuis = data.get("depuis")
     if depuis is not None:
         try:
@@ -105,7 +105,7 @@ def read_activity(data: Optional[Mapping[str, Any]]) -> Optional[Activity]:
                 raise ValueError
             depuis = format_dt(parse(depuis))
         except ValueError:
-            problemes.append({"champ": "activite.depuis", "probleme": "date ISO 8601 lisible"})
+            problemes.append({"champ": "activite.depuis", "probleme": "readable ISO 8601 date"})
     if problemes:
         raise InvalidActivity(problemes)
     return Activity(etat, detail, depuis, dpa.read_permission(data.get("permission")))

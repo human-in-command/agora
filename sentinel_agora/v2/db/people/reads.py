@@ -71,7 +71,7 @@ async def set_user(con, login: str, display_name: str, platform_admin: bool,
     address raises `AdressePrise`.
     """
     if email is not None and await user_by_email(con, email) is not None:
-        raise AddressTaken(f"l'adresse {email} est deja celle d'un autre compte")
+        raise AddressTaken(f"address {email} already belongs to another account")
     cur = await con.execute(
         "INSERT INTO users (login, display_name, email, platform_admin, state, created_at) "
         "VALUES (?, ?, ?, ?, 'active', ?)",
@@ -88,13 +88,13 @@ async def set_email(db, user_id: int, email: str, now: str) -> Optional[str]:
     async with db.transaction() as con:
         other = await user_by_email(con, email)
         if other is not None and other != user_id:
-            raise AddressTaken(f"l'adresse {email} est deja celle d'un autre compte")
+            raise AddressTaken(f"address {email} already belongs to another account")
         cur = await con.execute("SELECT email FROM users WHERE id = ?", (user_id,))
         before = (await cur.fetchone())[0]
         try:
             await con.execute("UPDATE users SET email = ? WHERE id = ?", (email, user_id))
         except sqlite3.IntegrityError as e:   # a race with another write
-            raise AddressTaken(f"l'adresse {email} est deja celle d'un autre compte") from e
+            raise AddressTaken(f"address {email} already belongs to another account") from e
         await con.execute(
             "INSERT INTO audit_log (at, actor_kind, action, object_type, object_id, details) "
             "VALUES (?, 'system', 'user.email', 'user', ?, json_object('avant', ?, 'apres', ?))",
@@ -142,7 +142,7 @@ async def create_first_user(db, login: str, display_name: Optional[str],
         cur = await con.execute("SELECT count(*) FROM users")
         if (await cur.fetchone())[0]:
             raise PlatformAlreadyInstalled(
-                "la plateforme a deja des utilisateurs : le premier seul se cree ici")
+                "the platform already has users: only the first user can be created here")
         nom = display_name or display_name_of(login)
         uid = await set_user(con, login, nom, True, now, email)
         await set_organization(con, uid, nom, now)
@@ -163,7 +163,7 @@ async def initialize_platform(db, login: str, display_name: Optional[str],
         cur = await con.execute("SELECT count(*) FROM users")
         if (await cur.fetchone())[0]:
             raise PlatformAlreadyInstalled(
-                "la plateforme est deja initialisee : la configuration initiale est desactivee")
+                "the platform is already initialized: initial setup is disabled")
         nom = (display_name or "").strip() or display_name_of(login)
         org_name = (organization_name or "").strip() or nom
         uid = await set_user(con, login, nom, True, now, email)
@@ -203,7 +203,7 @@ async def create_user(db, login: str, display_name: Optional[str], now: str,
     """
     async with db.transaction() as con:
         if await user_by_login(con, login) is not None:
-            raise LoginTaken(f"le login `{login}` est deja pris")
+            raise LoginTaken(f"login `{login}` is already taken")
         nom = display_name or display_name_of(login)
         try:
             free_display_name(nom, await display_names(con))

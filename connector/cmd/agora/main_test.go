@@ -170,3 +170,21 @@ func TestSystemOptionsBothWays(t *testing.T) {
 		t.Errorf("connector options: %+v / %+v", en, fr)
 	}
 }
+
+// `--version` and `-v` are aliases for `version` and print the exact same line.
+func TestVersionFlags(t *testing.T) {
+	want := version.Text() + "\n"
+	for _, flag := range []string{"version", "--version", "-v"} {
+		var out, errs strings.Builder
+		code := launch(nil, []string{flag}, nil, &out, &errs)
+		if code != grammar.OK {
+			t.Errorf("%s: exit code %d, want %d", flag, code, grammar.OK)
+		}
+		if out.String() != want {
+			t.Errorf("%s: output %q, want %q", flag, out.String(), want)
+		}
+		if errs.Len() != 0 {
+			t.Errorf("%s: unexpected stderr %q", flag, errs.String())
+		}
+	}
+}

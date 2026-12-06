@@ -71,7 +71,7 @@ async def v1_retiree(request: Request):
     base = str(request.base_url).rstrip("/")
     corps = chemins.refus_v1(request.method, request.url.path)
     if chemins.equivalent_v2(request.url.path) is None:
-        corps["what_to_do"] = f"Lire le mode d'emploi v2 : curl -fsS {base}/v2/onboarding"
+        corps["what_to_do"] = f"Read the v2 onboarding guide: curl -fsS {base}/v2/onboarding"
     return JSONResponse(status_code=410, content=corps)
 
 

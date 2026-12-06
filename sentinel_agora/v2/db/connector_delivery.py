@@ -73,7 +73,7 @@ async def session(db, session_id: int) -> Optional[dict]:
 async def set_deliverer(db, session_id: int, livreur: str, now: str) -> None:
     """The session is from now on served by `livreur` (claim)."""
     if livreur not in DELIVERERS:
-        raise ValueError(f"livreur inconnu : {livreur!r}")
+        raise ValueError(f"unknown deliverer: {livreur!r}")
     await db.write("UPDATE sessions SET deliverer = ?, deliverer_at = ? WHERE id = ?",
                    (livreur, now, session_id))
 

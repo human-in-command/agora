@@ -73,20 +73,20 @@ VERSION_META = 2
 
 HEADER_IMAGE = 256 * 1024
 NAME_INPUT_MAX = 255
-UNNAMED = "(sans nom)"
+UNNAMED = "(unnamed)"
 
 _EXPLICATION = {
-    "pdf_protege": "Le PDF est protege par un mot de passe : Agora ne peut pas l'ouvrir.",
-    "trop_grande": "L'image est trop grande pour en tirer une vignette sans risque.",
-    "illisible": "Le fichier n'a pas pu etre lu (abime, ou d'une forme non prise en charge).",
-    "sans_apercu": "Agora ne montre pas ce type de fichier ; il se telecharge.",
-    "index_invalide": "L'index de l'archive est absent, incoherent ou d'une forme non prise "
-                      "en charge (archive en plusieurs volumes).",
-    "delai_depasse": "Le rendu a depasse son delai ; il sera retente a la prochaine demande.",
-    "rendu_absent": "L'outil de rendu (Pillow, poppler, ffmpeg) n'est pas installe sur le "
-                    "serveur.",
-    "limite_ressource": "Le rendu a bute sur une limite de ressource (memoire, temps CPU) ; "
-                        "il sera retente a la prochaine demande.",
+    "pdf_protege": "The PDF is password-protected: Agora cannot open it.",
+    "trop_grande": "The image is too large to safely generate a thumbnail.",
+    "illisible": "The file could not be read (corrupted or unsupported format).",
+    "sans_apercu": "Agora does not preview this file type; download it instead.",
+    "index_invalide": "The archive index is missing, inconsistent, or unsupported "
+                      "(multi-volume archive).",
+    "delai_depasse": "Rendering timed out; it will be retried on the next request.",
+    "rendu_absent": "The rendering tool (Pillow, poppler, ffmpeg) is not installed on the "
+                    "server.",
+    "limite_ressource": "Rendering hit a resource limit (memory, CPU time); "
+                        "it will be retried on the next request.",
 }
 
 
@@ -242,34 +242,34 @@ def _central_end(read_one: Callable[[int, int], bytes], taille: int) -> tuple[in
     while True:
         i = tail_part.rfind(_END, 0, i)
         if i < 0 or len(tail_part) - i < _END_FMT.size:
-            raise InvalidIndex("fin du repertoire central introuvable")
+            raise InvalidIndex("end of central directory not found")
         _sig, disk, disk_index, _disk_number, total, index_size, start_index, commentaire = \
             _END_FMT.unpack_from(tail_part, i)
         if i + _END_FMT.size + commentaire == len(tail_part):
             break
     position = tail_start + i
     if disk != 0 or disk_index != 0:
-        raise InvalidIndex("archive en plusieurs volumes")
+        raise InvalidIndex("multi-volume archive")
     if total == 0xFFFF or index_size == 0xFFFFFFFF or start_index == 0xFFFFFFFF:
         loc = position - 20
         if loc < 0:
-            raise InvalidIndex("localisateur ZIP64 absent")
+            raise InvalidIndex("ZIP64 locator missing")
         b = read_one(loc, 20)
         if b[:4] != _LOCATOR64:
-            raise InvalidIndex("localisateur ZIP64 absent")
+            raise InvalidIndex("ZIP64 locator missing")
         (fin64,) = struct.unpack_from("<Q", b, 8)
         if fin64 + 56 > loc:
-            raise InvalidIndex("fin ZIP64 hors du fichier")
+            raise InvalidIndex("ZIP64 end out of file bounds")
         b = read_one(fin64, 56)
         if b[:4] != _FIN64:
-            raise InvalidIndex("fin ZIP64 invalide")
+            raise InvalidIndex("invalid ZIP64 end")
         disk, disk_index = struct.unpack_from("<II", b, 16)
         if disk != 0 or disk_index != 0:
-            raise InvalidIndex("archive en plusieurs volumes")
+            raise InvalidIndex("multi-volume archive")
         total, index_size, start_index = struct.unpack_from("<QQQ", b, 32)
         position = fin64
     if start_index + index_size > position:
-        raise InvalidIndex("index hors du fichier")
+        raise InvalidIndex("index out of file bounds")
     return start_index, index_size, total, position
 
 

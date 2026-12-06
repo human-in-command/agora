@@ -153,7 +153,7 @@ class DeclarationRefusee(unittest.TestCase):
     def test_autre_portee(self):
         e = self._refus({"presentes": {BROWSE: {}}}, "installation")
         self.assertEqual(e.code, "capacite_hors_portee")
-        self.assertIn("portee machine", str(e))
+        self.assertIn("scope machine", str(e))
 
     def test_champs_invalides(self):
         self.assertEqual(self._refus({"version": "2.1 beta !"}).code, "champ_invalide")
@@ -179,21 +179,21 @@ class VocabulaireRefuse(unittest.TestCase):
 
     def test_valeurs_par_outil_refusees(self):
         """The vocabulary no longer carries per-tool values (the user's decision)."""
-        self.assertIn("outils : section inconnue", self._refus({**_mini(), "outils": {}}))
-        self.assertIn("fournisseurs : section inconnue",
+        self.assertIn("outils: unknown section", self._refus({**_mini(), "outils": {}}))
+        self.assertIn("fournisseurs: unknown section",
                       self._refus({**_mini(), "fournisseurs": {}}))
 
     def test_portee_niveau_methode(self):
         data = _mini()
         data["capacites"][WAKE] = {"libelle": "r", "niveau": "machine", "portee": "session",
                                    "methode": "AdaptateurOutil.livrer"}
-        self.assertIn("de niveau outil, pas machine", self._refus(data))
+        self.assertIn("has level outil, not machine", self._refus(data))
         data = _mini()
         data["capacites"][WAKE]["methode"] = "livrer"
         self.assertIn("methode", self._refus(data))
         data = _mini()
         data["capacites"]["Agora/Mauvais"] = {"libelle": "x"}
-        self.assertIn("identifiant invalide", self._refus(data))
+        self.assertIn("invalid identifier", self._refus(data))
 
     def test_racine_et_version(self):
         self._refus([])

@@ -97,7 +97,7 @@ def designate(comptes: Sequence[ToolAccount], login: Optional[str]) -> Optional[
     if bucket_key:
         return next((c for c in comptes if c.login == bucket_key), None)
     if identifier_required(len(comptes)):
-        raise IdentifierRequired("plusieurs utilisateurs ont un code : l'identifiant est requis")
+        raise IdentifierRequired("multiple users have a code: an identifier is required")
     return comptes[0] if comptes else None
 
 
@@ -107,7 +107,7 @@ CODE_MIN = 8
 CODE_MAX = 128
 # Codes older than the rule (4 to 7 digits; 8 digits already complies).
 RE_OLD_CODE = re.compile(r"^[0-9]{4,7}$")
-CODE_RULE = f"{CODE_MIN} caracteres au moins (lettres, chiffres, espaces, ponctuation)"
+CODE_RULE = f"at least {CODE_MIN} characters (letters, digits, spaces, punctuation)"
 
 
 def normalize_code(code: Optional[str]) -> str:

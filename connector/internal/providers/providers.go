@@ -171,7 +171,7 @@ func getJSON(address string, headers map[string]string) (any, error) {
 	case statut == 429:
 		return nil, &contract.Failure{Reason: Reason429, RetryAfter: ReadRetryAfter(respHeaders.Get("Retry-After"), time.Now())}
 	case statut >= 400:
-		return nil, contract.NewFailure("fournisseur : HTTP %d", statut)
+		return nil, contract.NewFailure("provider: HTTP %d", statut)
 	}
 	v, err := pyjson.Load([]byte(strings.ToValidUTF8(string(raw), "�")))
 	if err != nil {

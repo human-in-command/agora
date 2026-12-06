@@ -210,7 +210,7 @@ type relayBanner struct {
 func Plug(cfg SentinelConfig, address string, cut func()) (*Client, relayBanner, error) {
 	conn, err := net.DialTimeout("unix", address, 5*time.Second)
 	if err != nil {
-		return nil, relayBanner{}, fmt.Errorf("relais : %w", err)
+		return nil, relayBanner{}, fmt.Errorf("relay: %w", err)
 	}
 	if err := conn.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
 		_ = conn.Close()

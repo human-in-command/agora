@@ -94,7 +94,7 @@ def validate(cfg) -> Optional[str]:
     try:
         warm, cold, archive = _hours(cfg)
     except (TypeError, ValueError):
-        return "les seuils sont des nombres d'heures"
+        return "thresholds must be numbers of hours"
     if not (0 < warm < cold < archive):
-        return "il faut 0 < tiede_after_h < froid_after_h < archive_after_h"
+        return "requires 0 < tiede_after_h < froid_after_h < archive_after_h"
     return None

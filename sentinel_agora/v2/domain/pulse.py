@@ -431,9 +431,9 @@ def validate(window_s, expire_after_h) -> Optional[str]:
     try:
         w, e = float(window_s), float(expire_after_h)
     except (TypeError, ValueError):
-        return "pulse.window_s (secondes) et sessions.expire_after_h (heures) sont des nombres"
+        return "pulse.window_s (seconds) and sessions.expire_after_h (hours) must be numbers"
     if w <= 0:
-        return "il faut pulse.window_s > 0"
+        return "requires pulse.window_s > 0"
     if e * 3600 <= w:
-        return "il faut sessions.expire_after_h (en heures) au-dela de pulse.window_s"
+        return "requires sessions.expire_after_h (in hours) greater than pulse.window_s"
     return None

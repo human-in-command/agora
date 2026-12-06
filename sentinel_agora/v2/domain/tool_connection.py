@@ -128,5 +128,5 @@ def instruction(outil: Optional[str], machine: Optional[str]) -> str:
     sheet."""
     operation = (do.welcome_sheet(outil).get("reconnexion") or {}).get("consigne")
     if operation:
-        return f"Sur {machine or 'le poste'} : {operation}"
-    return f"Reconnecte {tool_name(outil)} sur {machine or 'le poste'}."
+        return f"On {machine or 'the host'}: {operation}"
+    return f"Reconnect {tool_name(outil)} on {machine or 'the host'}."

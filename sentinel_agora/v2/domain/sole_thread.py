@@ -48,6 +48,6 @@ def remaining_alone(participants: Sequence[Participant]) -> Optional[Participant
 def sole_line(thread_id: int, sujet: str) -> str:
     """The reminder to the session left alone: one breadcrumb line, at most 200
     characters. A reminder, not an order: keeping the thread is allowed."""
-    return ariane_line("Plus que toi dans le fil", thread_id, sujet,
-                       f" : ferme-le s'il n'a plus d'objet (agora fermer {thread_id}), "
-                       "sinon garde-le")
+    return ariane_line("Only you left in thread", thread_id, sujet,
+                       f": close it if it has no further purpose (agora close {thread_id}), "
+                       "otherwise keep it")

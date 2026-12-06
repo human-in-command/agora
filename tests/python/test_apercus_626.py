@@ -391,7 +391,7 @@ class Vignettes(unittest.TestCase):
         r = A.refusal_unavailable("pdf_protege", thread_id=140, piece_id=405)
         self.assertEqual((r.status, r.body["error"], r.body["raison"]),
                          (404, "vignette_indisponible", "pdf_protege"))
-        self.assertIn("mot de passe", r.body["why"])
+        self.assertIn("password-protected", r.body["why"])
         self.assertIn("/v2/threads/140/pieces/405", r.body["what_to_do"])
 
     def test_cache_garde_le_definitif_seulement(self):

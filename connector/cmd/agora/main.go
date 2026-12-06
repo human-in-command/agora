@@ -109,7 +109,7 @@ func launch(m contract.Machine, argv []string, entry *os.File, output, errs io.W
 			// acp) — all the generic logic lives in tools/zcode/relay.go,
 			// limited to this dispatch.
 			return zcode.RelayMain(m, argv[1:])
-		case "version":
+		case "version", "--version", "-v":
 			return runVersion(argv[1:], output)
 		case "state":
 			if o := readOptions(argv[1:]); o.detect || o.measureLocal {

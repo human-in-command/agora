@@ -361,8 +361,8 @@ async def insert_system(con, thread_id: int, content: str, now: str,
     review deck, resolved at send time; NULL for others.
     """
     if event is None or event_data is None:
-        raise ValueError("ligne systeme sans evenement type : ajouter l'evenement a "
-                         "domain/events.py (et a db/messages.EVENEMENTS_EN_BASE)")
+        raise ValueError("system line without typed event: add the event to "
+                         "domain/events.py (and to db/messages.EVENEMENTS_EN_BASE)")
     cur = await con.execute("SELECT state, archived_at FROM threads WHERE id = ?", (thread_id,))
     thread_row = await cur.fetchone()
     if thread_row is None or not ligne_permise(event, thread_row["state"], thread_row["archived_at"] is not None):

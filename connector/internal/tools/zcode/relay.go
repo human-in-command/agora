@@ -78,12 +78,12 @@ const (
 func RelayMain(m contract.Machine, argv []string) int {
 	o, engine, err := readRelayArgs(argv)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "relais zcode :", err)
+		fmt.Fprintln(os.Stderr, "zcode relay:", err)
 		return 2
 	}
 	r, err := setRelay(m, o, engine)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "relais zcode :", err)
+		fmt.Fprintln(os.Stderr, "zcode relay:", err)
 		return 1
 	}
 	return r.hold()

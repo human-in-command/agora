@@ -685,7 +685,7 @@ func (a *Agent) startRelayACP(cfg acpConfig, engineArgv []string) (acpEngine, *p
 		}
 		if time.Now().After(end) {
 			_ = stopPid(cmd.Process.Pid)
-			return nil, nil, errors.New("socket du relais gemini non apparue")
+			return nil, nil, errors.New("gemini relay socket did not appear")
 		}
 		time.Sleep(acpSocketStep)
 	}

@@ -210,7 +210,7 @@ func (c *Connector) sendAccounts(items []*pyjson.Object, keys []string, probe bo
 			b = append(b, accountErrorText(prov, pyjson.Str(o.Get("error")), c.alreadyProbed(prov)))
 		default:
 			c.alreadyProbed(pyjson.Str(o.Get("provider")))
-			b = append(b, fmt.Sprintf("%s %d fenetre(s)", pyjson.Str(o.Get("provider")), len(pyjson.List(o.Get("quotas")))))
+			b = append(b, fmt.Sprintf("%s %d window(s)", pyjson.Str(o.Get("provider")), len(pyjson.List(o.Get("quotas")))))
 		}
 	}
 	if len(b) == 0 {

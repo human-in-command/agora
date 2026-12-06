@@ -97,7 +97,7 @@ def write_token_file(path: Path, token: str) -> None:
     if not path.parent.exists():
         path.parent.mkdir(mode=0o700, parents=True)
     if path.exists():
-        raise FileExistsError(f"{path} existe deja : il n'est jamais ecrase")
+        raise FileExistsError(f"{path} already exists: it is never overwritten")
     tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     fd = os.open(tmp, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     try:
@@ -114,9 +114,9 @@ async def prime(config_path, machine: str, operateur: bool, kind: str, fichier: 
     config = load_config(config_path)
     clock.check_startup(config.testing.fake_clock)
     if not machines.RE_MACHINE.match(machine):
-        print(f"refuse : nom de machine invalide : {machine!r} "
-              "(minuscules, chiffres, tirets ; 63 caracteres au plus ; "
-              "`agora` reserve)", file=sys.stderr)
+        print(f"refused: invalid machine name: {machine!r} "
+              "(lowercase, digits, hyphens; at most 63 characters; "
+              "`agora` reserved)", file=sys.stderr)
         return 2
     db = _base(config)
     try:
@@ -127,10 +127,10 @@ async def prime(config_path, machine: str, operateur: bool, kind: str, fichier: 
             async with db.transaction() as con:
                 admin = await people_db.default_owner(con)
         except people_db.OwnerNotFound as e:
-            print(f"refuse : {e}", file=sys.stderr)
+            print(f"refused: {e}", file=sys.stderr)
             return 6
         if await machines.active_token(db, machine, admin):
-            print(f"refuse : `{machine}` a deja un jeton actif. Le revoquer d'abord "
+            print(f"refused: `{machine}` already has an active token. Revoke it first "
                   "(POST /v2/admin/machines/{name}/revoke).", file=sys.stderr)
             return 3
         if operateur:
@@ -138,9 +138,9 @@ async def prime(config_path, machine: str, operateur: bool, kind: str, fichier: 
             agents = (await machines.identities_of(db, [row["id"]])).get(row["id"], []) \
                 if row else []
             if agents:
-                print(f"refuse : `{machine}` heberge deja {len(agents)} identite(s) d'agent : "
-                      "le role operateur n'est jamais porte par une machine d'agents. "
-                      "Amorcer l'operateur sous un nom dedie (--machine operateur).",
+                print(f"refused: `{machine}` already hosts {len(agents)} agent identity(ies): "
+                      "the operator role is never held by an agent machine. "
+                      "Bootstrap the operator under a dedicated name (--machine operateur).",
                       file=sys.stderr)
                 return 5
         path = Path(fichier).expanduser()
@@ -148,23 +148,23 @@ async def prime(config_path, machine: str, operateur: bool, kind: str, fichier: 
         try:
             write_token_file(path, token)
         except FileExistsError as e:
-            print(f"refuse : {e}", file=sys.stderr)
+            print(f"refused: {e}", file=sys.stderr)
             return 4
         try:
             await machines.create_with_token(
                 db, machine, kind, operateur, auth.fingerprint(token), "amorce", clock.now())
         except people_db.OwnerNotFound as e:
             path.unlink(missing_ok=True)
-            print(f"refuse : {e}", file=sys.stderr)
+            print(f"refused: {e}", file=sys.stderr)
             return 6
         except Exception:
             path.unlink(missing_ok=True)
             raise
     finally:
         await db.close()
-    role = "operatrice" if operateur else "ordinaire"
-    print(f"machine `{machine}` amorcee ({kind}, {role}) dans {config.database.path} ; "
-          f"jeton ecrit dans {path} (0600), jamais affiche.")
+    role = "operator" if operateur else "ordinary"
+    print(f"machine `{machine}` bootstrapped ({kind}, {role}) in {config.database.path}; "
+          f"token written to {path} (0600), never displayed.")
     return 0
 
 
@@ -177,18 +177,18 @@ async def create_agent(config, machine: str, name: str, agent_type: str, depot: 
     any wake-up impossible. The human reads through the web interface."""
     clock.check_startup(config.testing.fake_clock)
     if agent_type in config.agent_types:
-        print(f"refuse : le type `{agent_type}` est sessionnable (il est dans agent_types) : "
-              "une identite de ce type nait d'une declaration de session "
-              "(POST /v2/sessions), pas de l'operateur. Pour un humain : --type humain.",
+        print(f"refused: type `{agent_type}` is session-based (it is in agent_types): "
+              "an identity of this type is created from a session declaration "
+              "(POST /v2/sessions), not by the operator. For a human: --type humain.",
               file=sys.stderr)
         return 2
     if not identities.RE_NAME.match(name):
-        print(f"refuse : nom invalide : {name!r} (minuscules, chiffres, tirets ; "
-              "2 a 63 caracteres)", file=sys.stderr)
+        print(f"refused: invalid name: {name!r} (lowercase, digits, hyphens; "
+              "2 to 63 characters)", file=sys.stderr)
         return 2
     repo = naming.normalize_repository(depot)
     if not identities.RE_REPO.match(repo):
-        print(f"refuse : depot invalide : {depot!r} (sans depot : \"aucun\")", file=sys.stderr)
+        print(f"refused: invalid repository: {depot!r} (without a repo: \"aucun\")", file=sys.stderr)
         return 2
     db = _base(config)
     try:
@@ -205,45 +205,45 @@ async def create_agent(config, machine: str, name: str, agent_type: str, depot: 
                 else:
                     proprietaire = await people_db.default_owner(con)
         except UnknownUser:
-            print(f"refuse : aucun utilisateur de login `{name}` : une identite humaine est "
-                  "celle d'un utilisateur (le premier se cree par `utilisateur --login`).",
+            print(f"refused: no user with login `{name}`: a human identity belongs "
+                  "to a user (create the first one with `utilisateur --login`).",
                   file=sys.stderr)
             return 5
         except people_db.OwnerNotFound as e:
-            print(f"refuse : {e}", file=sys.stderr)
+            print(f"refused: {e}", file=sys.stderr)
             return 6
         mach = await machines.machine_by_name(db, machine, proprietaire)
         if mach is None:
-            at_the = f"de `{name}`" if agent_type == identities.HUMAN_TYPE \
-                else "du seul admin de plateforme"
-            print(f"refuse : machine inconnue : `{machine}` (cherchee parmi les machines "
-                  f"{at_the}). Un humain vit sur une de ses machines deja amorcee ou enrolee "
-                  "(ex. --machine sentinel).", file=sys.stderr)
+            at_the = f"of `{name}`" if agent_type == identities.HUMAN_TYPE \
+                else "of the sole platform admin"
+            print(f"refused: unknown machine: `{machine}` (searched among the machines "
+                  f"{at_the}). A human lives on one of their bootstrapped or enrolled machines "
+                  "(e.g. --machine sentinel).", file=sys.stderr)
             return 3
         try:
             await identities.create_without_session(db, mach["id"], agent_type, name, repo,
                                                      clock.now())
         except identities.NameTaken as e:
             existing = e.existing
-            print(f"refuse : `{name}@{machine}` existe deja ({existing['agent_type']}, depot "
-                  f"`{existing['repo']}`, depuis {existing['created_at']}) : un nom designe "
-                  "une seule identite sur une machine.", file=sys.stderr)
+            print(f"refused: `{name}@{machine}` already exists ({existing['agent_type']}, repo "
+                  f"`{existing['repo']}`, since {existing['created_at']}): a name identifies "
+                  "a single identity on a machine.", file=sys.stderr)
             return 4
         except UnknownUser:
-            print(f"refuse : aucun utilisateur de login `{name}` : une identite humaine est "
-                  "celle d'un utilisateur (le premier se cree par `utilisateur --login`).",
+            print(f"refused: no user with login `{name}`: a human identity belongs "
+                  "to a user (create the first one with `utilisateur --login`).",
                   file=sys.stderr)
             return 5
         except identities.HumanExists as e:
-            print(f"refuse : `{name}` a deja son identite humaine (machine `{e.machine}`) : "
-                  "une seule par utilisateur, sinon l'interface ne sait plus au "
-                  "nom de laquelle ecrire.", file=sys.stderr)
+            print(f"refused: `{name}` already has a human identity (machine `{e.machine}`): "
+                  "only one per user, otherwise the interface cannot tell which one to post as.",
+                  file=sys.stderr)
             return 4
     finally:
         await db.close()
-    print(f"agent `{name}@{machine}` cree ({agent_type}, depot `{repo}`), sans session et "
-          "pour toujours : le type n'est pas dans agent_types, aucune session ne peut s'en "
-          "declarer. Les fils peuvent des maintenant le nommer "
+    print(f"agent `{name}@{machine}` created ({agent_type}, repo `{repo}`), without a session "
+          "and permanently: the type is not in agent_types, so no session can declare it. "
+          "Threads can now reference it "
           f"(`{identities.handle(name, machine, agent_type)}`).")
     return 0
 
@@ -256,17 +256,17 @@ async def set_email(config, login: str, email: str) -> int:
         await db.connect()
         uid = await people_db.user_by_login(db.rcon, login)
         if uid is None:
-            print(f"refuse : aucun utilisateur de login `{login}`.", file=sys.stderr)
+            print(f"refused: no user with login `{login}`.", file=sys.stderr)
             return 3
         try:
             before = await people_db.set_email(db, uid, email, clock.now())
         except people_db.AddressTaken as e:
-            print(f"refuse : {e}", file=sys.stderr)
+            print(f"refused: {e}", file=sys.stderr)
             return 3
     finally:
         await db.close()
-    print(f"adresse de `{login}` " + ("posee." if before is None else
-                                       f"remplacee (avant : {before})."))
+    print(f"address of `{login}` " + ("set." if before is None else
+                                      f"replaced (previous: {before})."))
     return 0
 
 
@@ -280,16 +280,16 @@ async def create_user(config, login: str, nom: str | None,
     and nothing else changes."""
     clock.check_startup(config.testing.fake_clock)
     if not identities.RE_NAME.match(login):
-        print(f"refuse : login invalide : {login!r} (minuscules, chiffres, tirets ; "
-              "2 a 63 caracteres)", file=sys.stderr)
+        print(f"refused: invalid login: {login!r} (lowercase, digits, hyphens; "
+              "2 to 63 characters)", file=sys.stderr)
         return 2
     if nom is not None and not 1 <= len(nom.strip()) <= 100:
-        print("refuse : le nom affiche fait 1 a 100 caracteres.", file=sys.stderr)
+        print("refused: display name must be 1 to 100 characters.", file=sys.stderr)
         return 2
     adresse = valid_email(email)
     if adresse is None:
-        print("refuse : --email <adresse> est requis (de la forme nom@domaine.fr) : "
-              "l'adresse est l'identifiant de chaque utilisateur.", file=sys.stderr)
+        print("refused: --email <address> is required (form name@domain.tld): "
+              "the address identifies each user.", file=sys.stderr)
         return 2
     db = _base(config)
     try:
@@ -299,8 +299,8 @@ async def create_user(config, login: str, nom: str | None,
         await db.close()
     if already_exists:
         if nom is not None or supplementaire:
-            print(f"refuse : `{login}` existe deja ; sur un compte existant, seule "
-                  "--email s'applique.", file=sys.stderr)
+            print(f"refused: `{login}` already exists; on an existing account, only "
+                  "--email applies.", file=sys.stderr)
             return 2
         return await set_email(config, login, adresse)
     db = _base(config)
@@ -314,21 +314,21 @@ async def create_user(config, login: str, nom: str | None,
                 await people_db.create_first_user(
                     db, login, nom.strip() if nom else None, clock.now(), adresse)
         except people_db.PlatformAlreadyInstalled as e:
-            print(f"refuse : {e} (un de plus, pour la recette : --supplementaire)",
+            print(f"refused: {e} (to add another for testing: --supplementaire)",
                   file=sys.stderr)
             return 3
         except (people_db.LoginTaken, people_db.DisplayNameTaken, people_db.AddressTaken) as e:
-            print(f"refuse : {e}", file=sys.stderr)
+            print(f"refused: {e}", file=sys.stderr)
             return 3
     finally:
         await db.close()
     if supplementaire:
-        print(f"utilisateur `{login}` cree (ordinaire, sans organisation). Son code : "
+        print(f"user `{login}` created (ordinary, without organization). Set their code: "
               f"code-interface --definir --login {login}.")
     else:
-        print(f"utilisateur `{login}` cree : admin de la plateforme, proprietaire de son "
-              "organisation, membre de son equipe par defaut. Les machines amorcees ou "
-              "enrolees lui appartiennent.")
+        print(f"user `{login}` created: platform admin, owner of their "
+              "organization, member of their default team. Bootstrapped or enrolled "
+              "machines belong to them.")
     return 0
 
 
@@ -401,12 +401,12 @@ async def _set_code(config, login: str | None, facteur: dict) -> tuple[int, str]
             u = await db.fetchone("SELECT id, login FROM users WHERE login = ?",
                                   (login.strip(),))
             if u is None:
-                return 3, f"aucun utilisateur de login `{login}`"
+                return 3, f"no user with login `{login}`"
         else:
             rows = await db.fetchall("SELECT id, login FROM users ORDER BY id")
             if len(rows) != 1:
-                return 3, (f"{len(rows)} utilisateurs : dire lequel avec --login" if rows else
-                           "aucun utilisateur (le premier : `utilisateur --login`)")
+                return 3, (f"{len(rows)} users: specify which one with --login" if rows else
+                           "no users yet (create the first with `utilisateur --login`)")
             u = rows[0]
         async with db.transaction() as con:
             await people_db.connexion.set_code(con, u["id"], facteur, clock.now())
@@ -427,69 +427,67 @@ def code_interface(config_path, login: str | None = None) -> int:
     from .domain.connexion import CODE_RULE, code_complies, normalize_code
     config = load_config(config_path)
     clock.check_startup(config.testing.fake_clock)
-    code = normalize_code(getpass.getpass(f"Code de l'interface ({CODE_RULE}) : "))
+    code = normalize_code(getpass.getpass(f"Interface code ({CODE_RULE}): "))
     if not code_complies(code):
-        print(f"refuse : le code fait {CODE_RULE}.", file=sys.stderr)
+        print(f"refused: code must be {CODE_RULE}.", file=sys.stderr)
         return 2
-    if normalize_code(getpass.getpass("Le meme, pour confirmer : ")) != code:
-        print("refuse : les deux saisies different. Rien n'est ecrit.", file=sys.stderr)
+    if normalize_code(getpass.getpass("Repeat to confirm: ")) != code:
+        print("refused: entries do not match. Nothing written.", file=sys.stderr)
         return 2
     rc, qui = asyncio.run(_set_code(config, login, interface.facteur(code)))
     if rc:
-        print(f"refuse : {qui}. Rien n'est ecrit.", file=sys.stderr)
+        print(f"refused: {qui}. Nothing written.", file=sys.stderr)
         return rc
-    print(f"code de l'interface de `{qui}` defini ({len(code)} caracteres) : empreinte "
-          f"ecrite dans {config.database.path}, jamais le code. Ses sessions ouvertes sont "
-          "deconnectees.")
+    print(f"interface code for `{qui}` set ({len(code)} characters): hash "
+          f"written to {config.database.path}, never the code. Open sessions signed out.")
     return 0
 
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="python -m sentinel_agora.v2.admin")
-    parser.add_argument("--config", help="fichier de configuration (defaut : AGORA_CONFIG)")
+    parser.add_argument("--config", help="configuration file (default: AGORA_CONFIG)")
     sub = parser.add_subparsers(dest="commande", required=True)
-    to = sub.add_parser("amorcer", help="amorcer une machine sans enrolement (jeton en fichier 0600)")
+    to = sub.add_parser("amorcer", help="bootstrap a machine without enrollment (0600 token file)")
     to.add_argument("--machine", required=True)
     to.add_argument("--operateur", action="store_true")
     to.add_argument("--kind", choices=("machine", "application"), default="machine")
-    to.add_argument("--fichier", required=True, help="fichier jeton a creer (jamais ecrase)")
+    to.add_argument("--fichier", required=True, help="token file to create (never overwritten)")
     u = sub.add_parser("utilisateur",
-                       help="creer le premier utilisateur d'une base neuve, "
-                            "ou poser l'adresse d'un compte existant")
+                       help="create the first user of a fresh database, "
+                            "or set the email of an existing account")
     u.add_argument("--login", required=True)
-    u.add_argument("--email", help="son adresse e-mail, son identifiant (requise)")
-    u.add_argument("--nom", help="nom affiche (defaut : le login, initiale en capitale)")
+    u.add_argument("--email", help="user email address, their account identifier (required)")
+    u.add_argument("--nom", help="display name (default: capitalized login)")
     u.add_argument("--supplementaire", action="store_true",
-                   help="un utilisateur de plus, ordinaire, pour la recette")
+                   help="create an additional ordinary user for acceptance testing")
     c = sub.add_parser("code-interface",
-                       help="definir le code personnel de l'interface web, "
-                            "saisi sans echo")
+                       help="set the personal web interface code, entered without echo")
     c.add_argument("--definir", action="store_true", required=True)
-    c.add_argument("--login", help="l'utilisateur (defaut : le seul utilisateur)")
+    c.add_argument("--login", help="target user (default: the only user)")
     g = sub.add_parser("agent",
-                       help="creer une identite SANS session : un humain")
+                       help="create a sessionless identity: a human")
     g.add_argument("--machine", required=True)
     g.add_argument("--nom", required=True)
     g.add_argument("--type", default=identities.HUMAN_TYPE,
-                   help=f"type d'agent (defaut : {identities.HUMAN_TYPE})")
+                   help=f"agent type (default: {identities.HUMAN_TYPE})")
     g.add_argument("--depot", default=identities.REPO_NONE)
     o = sub.add_parser("organisation",
-                       help="creer une organisation, sans membre")
-    o.add_argument("--creer", required=True, metavar="NOM")
+                       help="create an organization without members")
+    o.add_argument("--creer", required=True, metavar="NAME")
     i = sub.add_parser("inviter",
-                       help="inviter dans une organisation ; le code s'affiche une fois")
+                       help="invite into an organization; the code is shown once")
     i.add_argument("--organisation", required=True)
     i.add_argument("--role", choices=("owner", "admin", "member", "guest"), default="member")
     i.add_argument("--equipe", help="an additional team besides the default team")
-    i.add_argument("--pour", help="pour qui (libelle visible des admins)")
+    i.add_argument("--pour", help="recipient label visible to admins")
     i.add_argument("--email", required=True,
-                   help="l'adresse de l'invite, l'identifiant de son compte")
+                   help="invitee email address, their account identifier")
     args = parser.parse_args(argv)
     if args.commande == "code-interface":
         try:
             return code_interface(args.config, args.login)
         except (ConfigError, ClockRefused, SchemaError) as e:
-            print(f"refuse : {e}", file=sys.stderr)
+            print(f"refused: {e}", file=sys.stderr)
             return 1
     if args.commande == "utilisateur":
         try:
@@ -497,7 +495,7 @@ def main(argv=None) -> int:
             return asyncio.run(create_user(config, args.login, args.nom,
                                                  args.supplementaire, args.email))
         except (ConfigError, ClockRefused, SchemaError) as e:
-            print(f"refuse : {e}", file=sys.stderr)
+            print(f"refused: {e}", file=sys.stderr)
             return 1
     if args.commande in ("organisation", "inviter"):
         try:
@@ -507,7 +505,7 @@ def main(argv=None) -> int:
             return asyncio.run(invite_person(config, args.organisation, args.role, args.equipe,
                                        args.pour, args.email))
         except (ConfigError, ClockRefused, SchemaError) as e:
-            print(f"refuse : {e}", file=sys.stderr)
+            print(f"refused: {e}", file=sys.stderr)
             return 1
     if args.commande == "agent":
         try:
@@ -515,13 +513,13 @@ def main(argv=None) -> int:
             return asyncio.run(create_agent(config, args.machine, args.nom,
                                             args.type, args.depot))
         except (ConfigError, ClockRefused, SchemaError) as e:
-            print(f"refuse : {e}", file=sys.stderr)
+            print(f"refused: {e}", file=sys.stderr)
             return 1
     try:
         return asyncio.run(prime(args.config, args.machine, args.operateur, args.kind,
                                    args.fichier))
     except (ConfigError, ClockRefused, SchemaError) as e:
-        print(f"refuse : {e}", file=sys.stderr)
+        print(f"refused: {e}", file=sys.stderr)
         return 1
 
 

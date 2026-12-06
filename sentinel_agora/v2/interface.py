@@ -109,7 +109,7 @@ def facteur(code: str) -> dict:
     """The "code" factor of a NEW code (at least 8 characters, free text);
     raises ValueError otherwise. The code itself is not in it."""
     if not code_complies(code):
-        raise ValueError("le code fait 8 caracteres au moins")
+        raise ValueError("code must be at least 8 characters")
     return fingerprint(code)
 
 

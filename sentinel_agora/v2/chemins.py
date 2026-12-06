@@ -84,22 +84,22 @@ def _redirection(chemin: str) -> Optional[str]:
 # appear in it: a test guards that.
 _V1_DOC = "/api/capabilities.md"
 V1_RETIREES = {
-    "health": "GET /api/health (ou /v2/health).",
-    "conversations": "Les conversations sont des fils : GET /api/threads (ou /v2/threads), "
-                     "un fil sous /api/threads/<id>, ses messages sous /api/threads/<id>/messages. "
-                     "Plus d'acquittement. Mode d'emploi : GET " + _V1_DOC + ".",
-    "ack": "Il n'y a plus d'acquittement en v2 : les messages arrivent par le connecteur de la "
-           "machine ; lire un fil : GET /api/threads/<id>. Mode d'emploi : GET " + _V1_DOC + ".",
-    "onboarding": "Mode d'emploi : GET " + _V1_DOC + " ; installer une machine : GET /api/onboarding.",
-    "me": "GET /api/me/requests (ou /v2/me/requests).",
-    "requests": "GET /api/requests/<id> (ou /v2/requests/<id>).",
-    "ariane": "GET /api/ariane (ou /v2/ariane).",
-    "rules.md": "Mode d'emploi et regles : GET " + _V1_DOC + ".",
-    "pulse": "Plus de veille a poser : le connecteur de la machine livre les messages. "
-             "Mode d'emploi : GET " + _V1_DOC + ".",
-    "inbox": "Plus de veille a poser : le connecteur de la machine livre les messages. "
-             "Mode d'emploi : GET " + _V1_DOC + ".",
-    "receipts": "Il n'y a plus d'acquittement en v2. Mode d'emploi : GET " + _V1_DOC + ".",
+    "health": "GET /api/health (or /v2/health).",
+    "conversations": "Conversations are now threads: GET /api/threads (or /v2/threads), "
+                     "a thread under /api/threads/<id>, its messages under /api/threads/<id>/messages. "
+                     "No acknowledgements anymore. Guide: GET " + _V1_DOC + ".",
+    "ack": "No acknowledgements in v2: messages are delivered by the machine connector; "
+           "read a thread: GET /api/threads/<id>. Guide: GET " + _V1_DOC + ".",
+    "onboarding": "Guide: GET " + _V1_DOC + "; install a machine: GET /api/onboarding.",
+    "me": "GET /api/me/requests (or /v2/me/requests).",
+    "requests": "GET /api/requests/<id> (or /v2/requests/<id>).",
+    "ariane": "GET /api/ariane (or /v2/ariane).",
+    "rules.md": "Guide and rules: GET " + _V1_DOC + ".",
+    "pulse": "No watch to set anymore: the machine connector delivers messages. "
+             "Guide: GET " + _V1_DOC + ".",
+    "inbox": "No watch to set anymore: the machine connector delivers messages. "
+             "Guide: GET " + _V1_DOC + ".",
+    "receipts": "No acknowledgements in v2. Guide: GET " + _V1_DOC + ".",
 }
 
 

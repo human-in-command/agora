@@ -169,39 +169,39 @@ def validate_manifest(m: Any) -> dict:
          cle: <id_cle>, cibles: {<cible>: {fichier, sha256, taille, signature}}}
     """
     if not isinstance(m, dict) or m.get("format") != MANIFEST_FORMAT:
-        raise InvalidManifest(f"format {MANIFEST_FORMAT} attendu")
+        raise InvalidManifest(f"format {MANIFEST_FORMAT} expected")
     if not isinstance(m.get("version"), str) or not RE_VERSION.match(m["version"]):
-        raise InvalidManifest(f"version illisible : {m.get('version')!r}")
+        raise InvalidManifest(f"unreadable version: {m.get('version')!r}")
     if not isinstance(m.get("publie_le"), str) or not isinstance(m.get("cle"), str):
-        raise InvalidManifest("publie_le et cle attendus")
+        raise InvalidManifest("publie_le and cle are required")
     public_key_text = m.get("cle_publique")
     if public_key_text is not None:
         if not isinstance(public_key_text, str) or not public_key_text.strip():
-            raise InvalidManifest("cle_publique : base64 non vide attendu")
+            raise InvalidManifest("cle_publique: non-empty base64 expected")
         try:
             import base64
             if len(base64.b64decode(public_key_text.strip(), validate=True)) != 32:
-                raise InvalidManifest("cle_publique : 32 octets attendus")
+                raise InvalidManifest("cle_publique: 32 bytes expected")
         except InvalidManifest:
             raise
         except Exception:
-            raise InvalidManifest("cle_publique : base64 invalide") from None
+            raise InvalidManifest("cle_publique: invalid base64") from None
     machines = m.get("machines")
     if machines is not None and (not isinstance(machines, list) or not machines or not all(
             isinstance(x, str) and RE_MACHINE.match(x) for x in machines)):
-        raise InvalidManifest("machines : une liste de noms de machine, ou absent")
+        raise InvalidManifest("machines: expected a list of machine names, or omitted")
     cibles = m.get("cibles")
     if not isinstance(cibles, dict) or not cibles:
-        raise InvalidManifest("cibles : au moins une")
+        raise InvalidManifest("cibles: at least one required")
     for cible, c in cibles.items():
         if cible not in TARGETS:
-            raise InvalidManifest(f"cible inconnue : {cible!r}")
+            raise InvalidManifest(f"unknown target: {cible!r}")
         if not isinstance(c, dict) or c.get("fichier") != file_of(cible) \
                 or not isinstance(c.get("sha256"), str) or not RE_SHA256.match(c["sha256"]) \
                 or isinstance(c.get("taille"), bool) or not isinstance(c.get("taille"), int) \
                 or c["taille"] <= 0 or not isinstance(c.get("signature"), str) \
                 or not c["signature"]:
-            raise InvalidManifest(f"cible {cible} : fichier, sha256, taille, signature")
+            raise InvalidManifest(f"target {cible}: requires fichier, sha256, taille, signature")
     return m
 
 

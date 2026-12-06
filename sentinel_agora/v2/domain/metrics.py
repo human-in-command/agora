@@ -154,7 +154,7 @@ def read_metric(data: Mapping[str, Any]) -> Metric:
 
     modele = data.get("modele")
     if modele is not None and (not isinstance(modele, str) or not RE_MODELE.match(modele)):
-        pb("modele", "identifiant de modele de 1 a 100 caracteres (lettres, chiffres, . _ : / @ + - [ ])")
+        pb("modele", "model identifier of 1 to 100 characters (letters, digits, . _ : / @ + - [ ])")
         modele = None
 
     def integer(name_value: str, mini: int) -> Optional[int]:
@@ -162,7 +162,7 @@ def read_metric(data: Mapping[str, Any]) -> Metric:
         if v is None:
             return None
         if isinstance(v, bool) or not isinstance(v, int) or v < mini or v > CONTEXT_CEILING:
-            pb(name_value, f"entier de {mini} a {CONTEXT_CEILING}")
+            pb(name_value, f"integer from {mini} to {CONTEXT_CEILING}")
             return None
         return v
 
@@ -170,40 +170,40 @@ def read_metric(data: Mapping[str, Any]) -> Metric:
     maxi = integer("contexte_max", 1)
     turn = data.get("en_tour")
     if turn is not None and not isinstance(turn, bool):
-        pb("en_tour", "booleen")
+        pb("en_tour", "boolean")
         turn = None
     of_ = data.get("mesure_du")
     if of_ is not None:
         # An unreadable date refuses its element, never a silently swallowed date.
         if not isinstance(of_, str):
-            pb("mesure_du", "date ISO 8601 (texte)")
+            pb("mesure_du", "ISO 8601 date (string)")
             of_ = None
         else:
             try:
                 parse(of_)
             except ValueError:
-                pb("mesure_du", "date ISO 8601 lisible")
+                pb("mesure_du", "readable ISO 8601 date")
                 of_ = None
     raisonnement = data.get("raisonnement")
     if raisonnement is not None and (not isinstance(raisonnement, str)
                                      or not RE_RAISONNEMENT.fullmatch(raisonnement)):
-        pb("raisonnement", "niveau de raisonnement de 1 a 40 caracteres (lettres, chiffres, _ -)")
+        pb("raisonnement", "reasoning level of 1 to 40 characters (letters, digits, _ -)")
         raisonnement = None
     # The measurement contract.
     nature = data.get("nature")
     if nature is not None and nature not in ("remplissage", "cumul"):
-        pb("nature", "remplissage ou cumul")
+        pb("nature", "remplissage or cumul")
         nature = None
     etat = data.get("etat")
     if etat is not None and etat not in ("ok", "echec"):
-        pb("etat", "ok ou echec")
+        pb("etat", "`ok` or `echec`")
         etat = None
     raison = data.get("raison")
     if raison is not None and (not isinstance(raison, str) or not 1 <= len(raison) <= 300):
-        pb("raison", "phrase de 1 a 300 caracteres")
+        pb("raison", "sentence of 1 to 300 characters")
         raison = None
     if etat == "echec" and not raison:
-        pb("raison", "une mesure d'echec dit sa raison")
+        pb("raison", "a failed measurement must state its reason")
     if problemes:
         raise InvalidMetric(problemes)
     return Metric(modele=modele, contexte_utilise=used, contexte_max=maxi,
@@ -219,28 +219,28 @@ def load_models(raw: Any, reliabilities: tuple, problemes: list) -> dict[str, Mo
     if raw is None:
         return out
     if not isinstance(raw, Mapping):
-        problemes.append("modeles : table attendue")
+        problemes.append("modeles: mapping expected")
         return out
     for mid, v in raw.items():
         or_ = f"modeles.{mid}"
         if not isinstance(mid, str) or not RE_MODELE.match(mid):
-            problemes.append(f"{or_} : identifiant de modele invalide")
+            problemes.append(f"{or_}: invalid model identifier")
             continue
         v = v if isinstance(v, Mapping) else {}
         for k in v:
             if k not in ("fenetre", "fiabilite", "source"):
-                problemes.append(f"{or_} : champ inconnu {k!r}")
+                problemes.append(f"{or_}: unknown field {k!r}")
         fen = v.get("fenetre")
         if isinstance(fen, bool) or not isinstance(fen, int) or fen < 1:
-            problemes.append(f"{or_}.fenetre : entier >= 1 attendu (lu : {fen!r})")
+            problemes.append(f"{or_}.fenetre: integer >= 1 expected (got: {fen!r})")
             continue
         reliab = v.get("fiabilite")
         if reliab not in reliabilities:
-            problemes.append(f"{or_}.fiabilite : l'une de {', '.join(reliabilities)} (lu : {reliab!r})")
+            problemes.append(f"{or_}.fiabilite: one of {', '.join(reliabilities)} (got: {reliab!r})")
             continue
         src = v.get("source")
         if src is not None and (not isinstance(src, str) or not src.strip()):
-            problemes.append(f"{or_}.source : texte attendu")
+            problemes.append(f"{or_}.source: text expected")
             src = None
         out[mid.lower()] = Model(id=mid, fenetre=fen, fiabilite=reliab,
                                   source=src.strip() if src else None)
@@ -311,11 +311,11 @@ RE_NIVEAU = re.compile(r"-(low|medium|high|xhigh|max)$")
 
 WINDOW_FAMILIES: tuple[tuple[re.Pattern, int, str, str], ...] = (
     (re.compile(r"^claude-(sonnet|opus|fable)-5"), 1_000_000, "officiel",
-     "documentation de l'API Anthropic (Current Models, 24/06/2026)"),
+     "Anthropic API documentation (Current Models, 2026-06-24)"),
     (re.compile(r"^claude-haiku-5"), 1_000_000, "officiel",
-     "documentation de l'API Anthropic (Current Models, 24/06/2026)"),
+     "Anthropic API documentation (Current Models, 2026-06-24)"),
     (re.compile(r"^glm-5"), 1_000_000, "observe",
-     "zcode-builtin.json (compactage automatique a 966 000), rapport ZCode de l'etude 2"),
+     "zcode-builtin.json (auto-compaction at 966,000), ZCode study"),
 )
 
 

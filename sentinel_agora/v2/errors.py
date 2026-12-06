@@ -128,24 +128,37 @@ def install(app: FastAPI) -> None:
     async def _http(request: Request, exc: StarletteHTTPException):
         if exc.status_code == 404:
             return JSONResponse(status_code=404,
-                                content=corps_404(request.method, request.url.path))
+                                content=compat_routes.refusal_as_served(
+                                    request.scope,
+                                    corps_404(request.method, request.url.path)))
         if exc.status_code == 405:
             headers = getattr(exc, "headers", None)
             avec_jeton = bool(request.headers.get("x-agora-token", "").strip()
                               or request.cookies)
             return JSONResponse(
                 status_code=405, headers=headers,
-                content=corps_405(request.method, request.url.path,
-                                  (headers or {}).get("Allow"), avec_jeton))
-        return envelope(
-            exc.status_code, "erreur_http", why=str(exc.detail),
-            what_to_do="See GET /v2/openapi.json.", headers=getattr(exc, "headers", None))
+                content=compat_routes.refusal_as_served(
+                    request.scope,
+                    corps_405(request.method, request.url.path,
+                              (headers or {}).get("Allow"), avec_jeton)))
+        return JSONResponse(
+            status_code=exc.status_code,
+            headers=getattr(exc, "headers", None),
+            content=compat_routes.refusal_as_served(
+                request.scope,
+                {"error": "erreur_http", "why": str(exc.detail),
+                 "what_to_do": "See GET /v2/openapi.json."}),
+        )
 
     @app.exception_handler(Exception)
     async def _unexpected(request: Request, exc: Exception):
-        logger.exception("Erreur non prevue sur %s %s", request.method, request.url.path)
-        return envelope(
-            500, "erreur_interne",
-            why=f"Unexpected error on the Agora side ({type(exc).__name__}).",
-            what_to_do="Nothing to correct on your side: retry later, and report the time of the error to the"
-                       " builder of Agora (repository `agora`) if it repeats.")
+        logger.exception("Unexpected error on %s %s", request.method, request.url.path)
+        return JSONResponse(
+            status_code=500,
+            content=compat_routes.refusal_as_served(
+                request.scope,
+                {"error": "erreur_interne",
+                 "why": f"Unexpected error on the Agora side ({type(exc).__name__}).",
+                 "what_to_do": "Nothing to correct on your side: retry later, and report the time of the error to the"
+                               " builder of Agora (repository `agora`) if it repeats."}),
+        )

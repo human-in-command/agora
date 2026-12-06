@@ -68,18 +68,18 @@ class RaisonNaissance(unittest.TestCase):
 
     def test_ignoree(self):
         cas = {
-            "inconnue": dict(a=None, inst=None),
-            "pas un lancement": dict(a=_action(type=dl.TYPE_TERMINATE)),
-            "autre machine": dict(inst={**INST, "machine_id": 2}),
-            "lancement de zcode": dict(inst={**INST, "outil": "zcode"}),
+            "unknown action": dict(a=None, inst=None),
+            "not a spawn": dict(a=_action(type=dl.TYPE_TERMINATE)),
+            "another machine": dict(inst={**INST, "machine_id": 2}),
+            "spawn of zcode": dict(inst={**INST, "outil": "zcode"}),
             "demandee": dict(a=_action(etat="demandee")),
             "echouee": dict(a=_action(etat="echouee")),
-            "deja rattachee": dict(a=_action(resultat={"session_id": 99})),
-            "hors du dossier": dict(cwd="/p/agora-bis"),
-            "dossier du lancement inconnu": dict(a=_action(parametres={"depot": "inconnu"})),
+            "already attached": dict(a=_action(resultat={"session_id": 99})),
+            "outside the spawn directory": dict(cwd="/p/agora-bis"),
+            "unknown spawn directory": dict(a=_action(parametres={"depot": "inconnu"})),
         }
         for attendu, kw in cas.items():
-            if attendu == "inconnue":
+            if attendu == "unknown action":
                 r = dl.reason_birth(None, None, machine_id=1, agent_type="claude-code",
                                         cwd=DEPOT)
             else:

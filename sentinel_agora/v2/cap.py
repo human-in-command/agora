@@ -26,5 +26,5 @@ def at_cap(v: str, nom: str) -> str:
     field, for the message returned to the caller."""
     mx = context.current().messages.content_max
     if len(v) > mx:
-        raise ValueError(f"{nom} : {mx} caracteres au plus (recu : {len(v)})")
+        raise ValueError(f"{nom}: at most {mx} characters (received: {len(v)})")
     return v

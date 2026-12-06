@@ -40,9 +40,9 @@ def check_startup(fake_clock_allowed: bool) -> Optional[str]:
     path = os.environ.get(ENV)
     if path and not fake_clock_allowed:
         raise ClockRefused(
-            f"{ENV} est defini ({path}) mais la configuration ne porte pas "
-            "`testing.fake_clock: true`. Une horloge truquee n'est admise qu'en "
-            f"test : retirer {ENV} de l'environnement du service.")
+            f"{ENV} is set ({path}) but the configuration does not enable "
+            "`testing.fake_clock: true`. A fake clock is only allowed in "
+            f"tests: remove {ENV} from the service environment.")
     _fake_file = path if (path and fake_clock_allowed) else None
     return _fake_file
 

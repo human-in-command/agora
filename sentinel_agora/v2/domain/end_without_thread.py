@@ -52,7 +52,7 @@ GRACE_MIN = 30.0
 # says nothing about it: `overview.thread_active_min`, 10 min.
 ACTIVE_MIN = 10.0
 
-REASON = "plus aucun fil ouvert"
+REASON = "no open threads left"
 
 # The verdicts of a pass, for the log and the tests.
 WAIT = "attendre"        # no open thread, the grace is running (the service warns at the start)
