@@ -9347,3 +9347,10 @@ a.docs-g-t:hover { color: var(--accent-2); }
   .thread-side .filters .chip { min-height: 28px; padding: 0 11px; font-size: 12.5px; }
   .thread-side .filters.scope { margin-top: 0; }
 }
+
+/* First-run wizard: six fields with example placeholders need more width than the
+   two-field sign-in box, otherwise the examples are cut mid-word. */
+#setup-form.lock-box { max-width: 420px; gap: 14px; }
+#setup-form .lock-login, #setup-form .lock-go { max-width: 400px; }
+#setup-form .lock-login { text-align: left; padding: 11px 14px; }
+#setup-form .lock-title { text-align: center; line-height: 1.5; margin-bottom: 4px; }

@@ -8,6 +8,7 @@ package installation
 import (
 	"errors"
 	"os"
+	"strings"
 
 	"agora/connector/internal/config"
 	"agora/connector/internal/contract"
@@ -32,6 +33,31 @@ func readConf(path string) (*pyjson.Object, error) {
 
 func writeConf(path string, conf *pyjson.Object) error {
 	return machine.WriteAtomic(path, config.Encode(conf), 0o600)
+}
+
+// SaveEnrollConfig persists the Agora server URL (and machine name when
+// provided) into config.json, preserving any existing fields.
+func SaveEnrollConfig(configPath, url, machineName string) error {
+	if configPath == "" {
+		return nil
+	}
+	conf, err := readConf(configPath)
+	if err != nil {
+		return err
+	}
+	changed := false
+	if u := strings.TrimRight(strings.TrimSpace(url), "/"); u != "" && pyjson.Str(conf.Get("url")) != u {
+		conf.Set("url", u)
+		changed = true
+	}
+	if m := strings.TrimSpace(machineName); m != "" && pyjson.Str(conf.Get("machine")) != m {
+		conf.Set("machine", m)
+		changed = true
+	}
+	if !changed && machine.IsRegularFile(configPath) {
+		return nil
+	}
+	return writeConf(configPath, conf)
 }
 
 // AddExclusions: `decouverte.exclusions` completed with the given paths

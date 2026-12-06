@@ -4,7 +4,7 @@
 
 ARG GO_IMAGE=golang:1.27-bookworm
 ARG RUNTIME_IMAGE=debian:bookworm-slim
-ARG AGORA_VERSION=1.0.0
+ARG AGORA_VERSION=0.1.0
 
 # Stage 1: cross-compile the 6 zero-CGO Go host connector binaries.
 FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS connector-builder

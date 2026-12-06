@@ -4,7 +4,7 @@
 
 ARG GO_IMAGE=golang:1.27-bookworm
 ARG PYTHON_IMAGE=python:3.12-slim-bookworm
-ARG AGORA_VERSION=1.0.0
+ARG AGORA_VERSION=0.1.0
 ARG WITH_PREVIEWS=1
 
 # Stage 1: cross-compile the 6 Go host connector binaries (zero CGO).

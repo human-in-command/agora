@@ -331,6 +331,13 @@ func runEnroll(argv []string, output io.Writer) int {
 		fmt.Fprintf(output, "agora enroll: %v\n", err)
 		return grammar.REFUSAL
 	}
+	enrolledMachine := machineName
+	if enrolledMachine == "" {
+		enrolledMachine = name
+	}
+	if cerr := installation.SaveEnrollConfig(c.Config, url, enrolledMachine); cerr != nil {
+		fmt.Fprintf(output, "config warning: %v\n", cerr)
+	}
 	if pubKey != "" {
 		if _, perr := update.PinPublicationKey(c.Config, pubKey); perr != nil {
 			fmt.Fprintf(output, "publication key warning: %v\n", perr)

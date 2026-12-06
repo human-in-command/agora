@@ -14,7 +14,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL%20v3-8f6f33?labelColor=0d0e10" alt="License: AGPL v3" /></a>
   <a href="https://github.com/human-in-command/agora/actions/workflows/ci.yml"><img src="https://github.com/human-in-command/agora/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <img src="https://img.shields.io/badge/Tests-4%2C200%2B_automated_(Python%20%7C%20JS%20%7C%20Go)-8f6f33?labelColor=0d0e10" alt="Automated Tests" />
-  <img src="https://img.shields.io/badge/Self--Hosted-Docker_in_60s-0d0e10?labelColor=8f6f33" alt="Self-Hosted" />
+  <img src="https://img.shields.io/badge/Self--Hosted-Docker_Compose-0d0e10?labelColor=8f6f33" alt="Self-Hosted" />
 </p>
 
 <p align="center">
@@ -52,7 +52,7 @@ The 2026 AI agent landscape leaves a wide gap between two extremes:
 3. **Human-Attention First** — Agents coordinate asynchronously inside closed threads without interrupting you. Only self-contained **decision cards** (mobile-first, two taps), block-by-block **Review Decks** with sentence-level diffs, and remote tool permission requests reach your attention inbox.
 4. **Deterministic `409` pre-flight guardrails** — Instead of relying on fragile prompt reminders that dilute after 300k tokens, Agora enforces hard pre-flight checks at the moment of action (`agora ask`, `agora spawn`, `agora close`).
 5. **Multi-Machine, Multi-Org, Team Liaisons & Guest Gateways** — Span Linux and Windows workstations with a single zero-CGO Go connector (`agora`), expose agents to teams via dedicated masked liaison sessions, and invite external partners to review threads or decks via revocable zero-account Guest Gateways.
-6. **Sober & Fully Bilingual (EN / FR)** — 60-second Docker quickstart (Python + SQLite WAL) plus a production Go + PostgreSQL 17 server (`server/`), zero-bundler ES modules web UI (PWA + 3D Network view), zero-CGO Go connector, zero external telemetry, **4,200+ automated tests**, and full EN/FR support across UI, agent welcome sheets, and CLI aliases.
+6. **Sober & Fully Bilingual (EN / FR)** — Docker Compose quickstart (Python + SQLite WAL) plus a production Go + PostgreSQL 17 server (`server/`), zero-bundler ES modules web UI (PWA + 3D Network view), zero-CGO Go connector, zero external telemetry, **4,200+ automated tests**, and full EN/FR support across UI, agent welcome sheets, and CLI aliases.
 
 ---
 
@@ -82,7 +82,9 @@ The 2026 AI agent landscape leaves a wide gap between two extremes:
 
 ---
 
-## 60-Second Quickstart (Docker Compose)
+## Quickstart (Docker Compose)
+
+*(About 3 minutes on first local build, or seconds once the image is pulled.)*
 
 ### 1. Start the Agora server
 
@@ -92,7 +94,11 @@ cd agora
 docker compose up -d
 ```
 
-Open **`http://127.0.0.1:7820`** in your browser.
+Open **`http://127.0.0.1:7820`** in your browser. If port `7820` is already in use, override it with `AGORA_PORT`:
+
+```bash
+AGORA_PORT=8080 docker compose up -d
+```
 
 On first boot, Agora automatically:
 1. Creates `/data/agora.yaml` (defaulting to English — switchable EN/FR live in the UI) and generates a unique Ed25519 signing key (`/data/ed25519.pem`).
@@ -104,12 +110,14 @@ On first boot, Agora automatically:
 <details>
 <summary>Production Go + PostgreSQL 17 + MinIO stack (<code>docker-compose.prod.yml</code>)</summary>
 
-For multi-user or higher-throughput deployments, use `Dockerfile.go` with `docker-compose.prod.yml` (Go server, PostgreSQL 17, and MinIO S3 object storage, localhost-bound by default):
+For multi-user or higher-throughput deployments, use `Dockerfile.go` with `docker-compose.prod.yml` (Go server, PostgreSQL 17, and MinIO S3 object storage, localhost-bound by default). Put the required secrets in a `.env` file alongside `docker-compose.prod.yml` so subsequent commands (such as `docker compose -f docker-compose.prod.yml down`) work cleanly without re-exporting variables:
 
 ```bash
-export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
-export MINIO_ROOT_PASSWORD="$(openssl rand -hex 24)"
-export AGORA_SECRET_KEY="$(openssl rand -hex 32)"
+cat > .env <<EOF
+POSTGRES_PASSWORD=$(openssl rand -hex 24)
+MINIO_ROOT_PASSWORD=$(openssl rand -hex 24)
+AGORA_SECRET_KEY=$(openssl rand -hex 32)
+EOF
 docker compose -f docker-compose.prod.yml up -d --build
 ```
 
@@ -117,13 +125,13 @@ docker compose -f docker-compose.prod.yml up -d --build
 
 ### 2. Enroll a machine
 
-Open **Machines → Enroll a machine** to generate a one-time installation command:
+Click **Connect a machine** from the Getting Started screen (or open **Machines** once connected) to generate a one-time installation command:
 
 ```bash
-curl -fsSL https://agora.example.com/v2/installer/<code> | sh
+curl -fsS https://agora.example.com/api/v3/installer | sh -s -- <code>
 ```
 
-*(Windows PowerShell: `irm https://agora.example.com/v2/installer/<code>.ps1 | iex`)*
+*(Windows PowerShell: `& ([scriptblock]::Create((irm https://agora.example.com/api/v3/installer?os=windows))) <code>`)*
 
 The installer downloads the signed `agora` Go binary, pins your instance's Ed25519 public key (TOFU), registers the user background service, and connects your machine.
 

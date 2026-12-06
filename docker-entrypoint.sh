@@ -3,7 +3,7 @@
 # 1. Initializes /data/agora.yaml from agora.example.yaml on first run.
 # 2. Generates an instance Ed25519 signing key (/data/ed25519.pem) if absent.
 # 3. Signs & publishes prebuilt Go host binaries into /data/poste/ if not yet published,
-#    so `curl <url>/v2/installer | sh` works immediately after `docker compose up -d`.
+#    so `curl <url>/api/v3/installer | sh` works immediately after `docker compose up -d`.
 set -eu
 
 DATA="${AGORA_DATA:-/data}"
@@ -11,7 +11,7 @@ CFG="${AGORA_CONFIG:-$DATA/agora.yaml}"
 KEY="$DATA/ed25519.pem"
 POSTE_DIR="$DATA/poste"
 DIST_DIR="/opt/agora/poste-dist"
-VER="${AGORA_VERSION:-1.0.0}"
+VER="${AGORA_VERSION:-0.1.0}"
 
 mkdir -p "$DATA/pieces" "$POSTE_DIR"
 
