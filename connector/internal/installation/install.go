@@ -1,6 +1,6 @@
 // `agora installer`: an idempotent pass.
 //
-//  1. machine already enrolled? (token ~/.agora/jeton, which passes GET /api/v3/connector/config);
+//  1. machine already enrolled? (token ~/.agora/token or legacy ~/.agora/jeton, which passes GET /api/v3/connector/config);
 //  2. already installed, without --revoir: repair pass, without a page (the choices are in Agora);
 //  3. otherwise: detection, confirmation (local page, text, or --oui), then at validation: folder, enrollment, configuration, choices sent back to Agora, hooks, link, service, summary.
 //
@@ -241,13 +241,14 @@ func (in *installation) account() string {
 	if in.o.Account != "" {
 		return in.o.Account
 	}
-	return TokenAccount(in.url, ReadToken(in.c.Token))
+	return TokenAccount(in.url, ReadToken(in.c.ExistingToken()))
 }
 
-// findToken: the token of ~/.agora/jeton if it is valid, and the
+// findToken: the token of ~/.agora/token (or legacy ~/.agora/jeton) if it is valid, and the
 // configuration Agora serves with it.
 func (in *installation) findToken() (string, *pyjson.Object, error) {
-	j := ReadToken(in.c.Token)
+	tokPath := in.c.ExistingToken()
+	j := ReadToken(tokPath)
 	if j == "" {
 		return "", nil, nil
 	}
@@ -256,7 +257,7 @@ func (in *installation) findToken() (string, *pyjson.Object, error) {
 		return j, cfg, nil
 	}
 	if TokenRefused(err) {
-		in.say("  token from %s refused by Agora: ignored", in.c.Token)
+		in.say("  token from %s refused by Agora: ignored", tokPath)
 		return "", nil, nil
 	}
 	var inj *api.Unreachable

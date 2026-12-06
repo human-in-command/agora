@@ -71,7 +71,7 @@ async def v1_retiree(request: Request):
     base = str(request.base_url).rstrip("/")
     corps = chemins.refus_v1(request.method, request.url.path)
     if chemins.equivalent_v2(request.url.path) is None:
-        corps["what_to_do"] = f"Read the v2 onboarding guide: curl -fsS {base}/v2/onboarding"
+        corps["what_to_do"] = f"Read the onboarding guide: curl -fsS {base}/api/v3/onboarding"
     return JSONResponse(status_code=410, content=corps)
 
 
@@ -86,8 +86,8 @@ async def page_ou_404(request: Request, chemin: str):
     if classe == "v1":
         return await v1_retiree(request)
     raise AgoraError(404, "inconnu", why=f"No route handles GET /{chemin}.",
-                     what_to_do="The UI is at the site root; the API is under /api "
-                                "(or /v2).", resource="route", id="/" + chemin)
+                     what_to_do="The UI is at the site root; the API is under /api/v3.",
+                     resource="route", id="/" + chemin)
 
 
 def create_app(db, config) -> FastAPI:

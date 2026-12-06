@@ -91,9 +91,9 @@ def corps_404(methode: str, chemin: str) -> dict:
     from . import chemins
     reste = chemins.prefixe_double(chemin)
     if reste is not None:
-        todo = f"A single prefix: /api{reste} or /v2{reste}."
+        todo = f"Use a single prefix: /api/v3{reste}."
     else:
-        todo = ("Check the path (prefix /api, or /v2); on the command side, the list of gestures: agora help.")
+        todo = ("Check the path (prefix /api/v3); on the command side, list commands with: agora help.")
     return {"error": "inconnu", "why": f"No route answers {methode} {chemin}.",
             "what_to_do": todo, "resource": "route", "id": chemin}
 
@@ -104,10 +104,10 @@ def corps_405(methode: str, chemin: str, allow: str | None, avec_jeton: bool) ->
     what is missing, while the same route with the right method answers 401
     `sans_jeton`. We say so."""
     todo = (f"Methods accepted on this route: {allow}." if allow
-            else "See the methods of this route in GET /v2/openapi.json.")
+            else "See the methods of this route in GET /api/v3/openapi.json.")
     if not avec_jeton:
         todo += (" This request carries no token: except health, enrollment and onboarding, every route"
-                 " requires `X-Agora-Token` (~/.agora/jeton) and answers 401 `sans_jeton` without it, whatever"
+                 " requires `X-Agora-Token` (~/.agora/token) and answers 401 `missing_token` without it, whatever"
                  " the method.")
     return {"error": "methode_non_permise",
             "why": f"{methode} is not accepted on {chemin}.", "what_to_do": todo}
@@ -147,7 +147,7 @@ def install(app: FastAPI) -> None:
             content=compat_routes.refusal_as_served(
                 request.scope,
                 {"error": "erreur_http", "why": str(exc.detail),
-                 "what_to_do": "See GET /v2/openapi.json."}),
+                 "what_to_do": "See GET /api/v3/openapi.json."}),
         )
 
     @app.exception_handler(Exception)

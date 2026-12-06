@@ -110,7 +110,7 @@ func Uninstall(o UninstallOptions) int {
 // detachSessions: DELETE /api/v3/sessions/{id} for each session of
 // etat/livraisons.json, with the machine's token.
 func detachSessions(c state.Paths) []string {
-	token := ReadToken(c.Token)
+	token := ReadToken(c.ExistingToken())
 	raw, err := os.ReadFile(c.Deliveries)
 	if token == "" || err != nil {
 		return []string{"sessions: no served session to detach"}

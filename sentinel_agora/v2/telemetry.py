@@ -599,7 +599,7 @@ class TelemetryRegistry:
             self.write_event(entree)
         if total_ms >= JOURNAL_THRESHOLD_MS and not chemin.startswith("/static/"):
             logger.warning(
-                "requete lente : %s %s -> %d en %.0f ms (db_wait=%.0f ms, db_exec=%.0f ms, ops=%d)",
+                "slow request: %s %s -> %d in %.0f ms (db_wait=%.0f ms, db_exec=%.0f ms, ops=%d)",
                 key_value[0], chemin, status, total_ms, db_w, db_x, db_ops,
             )
 

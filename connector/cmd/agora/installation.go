@@ -86,7 +86,7 @@ const enrollHelp = `agora enroll [--code C] [--account ID] [--url U] [--machine 
 
 Enrolls the machine, without installing anything else (agora install does
 it, and more): by the installation code, otherwise by a short code to
-approve in Agora (Enrollments view). The token goes to ~/.agora/jeton
+approve in Agora (Enrollments view). The token goes to ~/.agora/token
 (0600), never displayed.
 
 The short code is approved only by the admin of the platform: any other
@@ -100,7 +100,7 @@ approves the short code (default: the account of the token
 present), and only if it is the admin of the platform
 --url U      address of Agora (default: config.json, otherwise AGORA_URL, e.g. https://agora.example.com)
 --machine N  name to enroll (default: hostname -s)
---replace    replace the token already present in ~/.agora/jeton
+--replace    replace the token already present in ~/.agora/token
 
 A machine of this name already exists in Agora: without a code, its owner
 approves with "Replace machine X" (its former token is revoked).
@@ -302,8 +302,9 @@ func runEnroll(argv []string, output io.Writer) int {
 		fmt.Fprintf(output, "agora enroll: invalid machine name %q (--machine to give it)\n", name)
 		return grammar.USAGE
 	}
-	if installation.ReadToken(c.Token) != "" && !d["replace"] {
-		fmt.Fprintf(output, "agora enroll: %s already exists; it is not overwritten (--replace to replace it)\n", c.Token)
+	existingToken := c.ExistingToken()
+	if installation.ReadToken(existingToken) != "" && !d["replace"] {
+		fmt.Fprintf(output, "agora enroll: %s already exists; it is not overwritten (--replace to replace it)\n", existingToken)
 		return grammar.USAGE
 	}
 	url := localURL(v["url"], c)
@@ -319,7 +320,7 @@ func runEnroll(argv []string, output io.Writer) int {
 		// token present.
 		account := v["account"]
 		if account == "" {
-			account = installation.TokenAccount(url, installation.ReadToken(c.Token))
+			account = installation.TokenAccount(url, installation.ReadToken(existingToken))
 		}
 		tok, machineName, pubKey, err = installation.EnrollShortCode(url, name, account, func(l string) { fmt.Fprintln(output, l) })
 	}
@@ -400,7 +401,7 @@ func runUpdate(hostMachine contract.Machine, argv []string, output io.Writer) in
 		return grammar.UNREACHABLE
 	}
 	name := ""
-	if j := installation.ReadToken(c.Token); j != "" {
+	if j := installation.ReadToken(c.ExistingToken()); j != "" {
 		if cfg, err := installation.Configuration(url, j); err == nil {
 			name = pyjson.Str(cfg.Get("machine"))
 		}

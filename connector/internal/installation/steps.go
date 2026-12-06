@@ -52,7 +52,7 @@ func (in *installation) applySteps(d *Detection, dc Decisions, av *Progress) int
 	av.Start("Enrollment")
 	if in.token != "" {
 		av.Skip("already enrolled: " + in.name)
-		if !machine.Exists(in.c.Token) {
+		if !machine.Exists(in.c.ExistingToken()) {
 			if err := WriteToken(in.c.Token, in.token, false); err != nil {
 				av.Fail(err)
 				return Refusal

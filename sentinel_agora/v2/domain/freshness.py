@@ -31,7 +31,7 @@ TIERS = (FRESH, WARM, COLD, ARCHIVE)
 CLOSE_COLD = "fermeture_froid"
 ARCHIVE_IT = "archivage"
 
-WARM_REMINDER = {"rule": "fil_tiede", "line": "le sujet est-il toujours d'actualite ?"}
+WARM_REMINDER = {"rule": "fil_tiede", "line": "is this topic still active?"}
 
 
 def _hours(cfg) -> tuple[float, float, float]:

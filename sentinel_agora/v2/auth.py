@@ -43,7 +43,7 @@ from .errors import AgoraError
 
 PREFIX = "agora2-"
 HEADER = "X-Agora-Token"
-TOKEN_FILE_HINT = "~/.agora/jeton"
+TOKEN_FILE_HINT = "~/.agora/token"
 
 # The machine belongs to whoever creates the code (or approves the short code):
 # everyone enrolls it from their own account. The short code

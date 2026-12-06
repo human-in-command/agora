@@ -90,7 +90,7 @@ async def _exchangeable_code(db, raw_code_text: str, raw_machine: Optional[str],
         await machines.note_refusal(db, "code_installation_utilise", topic, ip, now)
         raise _refusal(400, rules.USED,
                      why="This installation code has already been used: it is single-use.",
-                     what_to_do="The token is in ~/.agora/jeton on the machine that used it. "
+                     what_to_do="The token is in ~/.agora/token on the machine that used it. "
                                 "Otherwise, create a new code in your own UI (Machines view).")
     if why_text == rules.EXPIRE:
         await machines.note_refusal(db, "code_installation_expire", topic, ip, now)

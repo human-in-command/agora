@@ -111,7 +111,7 @@ class PrefixeDouble(unittest.TestCase):
         corps = errors.corps_404("GET", "/v2/v2/openapi.json")
         self.assertEqual(corps["error"], "inconnu")
         self.assertEqual(corps["what_to_do"],
-                         "A single prefix: /api/openapi.json or /v2/openapi.json.")
+                         "Use a single prefix: /api/v3/openapi.json.")
 
     def test_corps_404_ordinaire_inchange(self):
         corps = errors.corps_404("GET", "/v2/zzz")
@@ -125,7 +125,7 @@ class Refus405(unittest.TestCase):
         self.assertEqual(corps["error"], "methode_non_permise")
         self.assertIn("POST", corps["what_to_do"])
         self.assertIn("X-Agora-Token", corps["what_to_do"])
-        self.assertIn("sans_jeton", corps["what_to_do"])
+        self.assertIn("missing_token", corps["what_to_do"])
 
     def test_avec_jeton_pas_de_rappel(self):
         corps = errors.corps_405("GET", "/v2/sessions", "POST", avec_jeton=True)

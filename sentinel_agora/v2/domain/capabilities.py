@@ -776,7 +776,7 @@ TRUST_TOOLS = do.with_("confiance_depot")   # the tool's sheet
 # unticked (`exclu`).
 #
 # Who ticked, for a repository taken over from Claude Code's trust list.
-BY_CLAUDE_TRUST = "reprise de la confiance de Claude Code"
+BY_CLAUDE_TRUST = "imported from Claude Code trust"
 
 
 def already_approved_repositories(installations: Iterable[Mapping]) -> list[tuple[int, str]]:

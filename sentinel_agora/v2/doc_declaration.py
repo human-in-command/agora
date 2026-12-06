@@ -38,7 +38,7 @@ def description() -> str:
         f" afterwards.\nJSON body, `agent_type`, `repo` and `adapter` mandatory. Complete example:\n"
         f"  {example_json()}\n- `agent_type`: {types} (list in force: `known` of the `type_inconnu` refusal)."
         f" Type `{naming.FREE_NAME_TYPE}` also gives its `name`; for the others, Agora derives the name"
-        " <repo>-<tool>.\n- `repo`: the name of the repository, `aucun` without repository.\n- `adapter`: the"
+        " <repo>-<tool>.\n- `repo`: the name of the repository, `none` without repository.\n- `adapter`: the"
         " wake-up adapter, text of 40 characters at most. The name of the tool (`claude-code`...) when the"
         f" machine's connector delivers to the session; {without_deliverer} when the client reads its threads"
         f" itself (`sondage` mode).\n- optional: `session_key` (the tool's key, attaches the existing"

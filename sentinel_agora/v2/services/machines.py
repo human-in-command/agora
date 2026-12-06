@@ -13,6 +13,7 @@ from typing import Optional
 
 from .. import auth, clock
 from ..db import machines as mdb
+from ..db import people as people_db
 from ..db.identities import RE_NAME
 from ..domain import enrollment as rules
 from ..domain import removal
@@ -97,6 +98,15 @@ async def ask(db, cfg, name: str, kind: str, compte: str, ip: str, now: str) -> 
     name = name.strip()
     verify_name(name)
     compte = verify_account(compte)
+    async with db.read() as con:
+        owner_id = await people_db.user_by_login(con, compte)
+    if owner_id is None:
+        raise AgoraError(
+            404, "compte_inconnu",
+            why=f"No Agora account matches `{compte}`.",
+            what_to_do="Check the account login (`agora enroll --account <login>`) "
+                       "or create the account in the web interface first.",
+            resource="account", id=compte)
     await mdb.expire_stale(db, now)
     plafond = rules.pending_refusal(await mdb.count_pending(db, now),
                                      await mdb.count_pending_from(db, now, ip),

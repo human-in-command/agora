@@ -32,7 +32,8 @@ type Paths struct {
 	Binary     string // bin/agora (agora.exe on Windows)
 	Previous   string // bin/agora.precedent
 	New        string // bin/agora.nouveau (update in progress)
-	Token      string // token (0600), never displayed
+	Token       string // token (0600), never displayed
+	LegacyToken string // jeton (legacy path, read as fallback for existing machines)
 	Config     string // config.json
 	Run        string // run/
 	Socket     string // run/agora.sock (0600)
@@ -60,7 +61,8 @@ func For(home, goos string) Paths {
 		Binary:     filepath.Join(bin, exe),
 		Previous:   filepath.Join(bin, exe+".precedent"),
 		New:        filepath.Join(bin, exe+".nouveau"),
-		Token:      filepath.Join(d, "jeton"),
+		Token:       filepath.Join(d, "token"),
+		LegacyToken: filepath.Join(d, "jeton"),
 		Config:     filepath.Join(d, "config.json"),
 		Run:        filepath.Join(d, "run"),
 		Socket:     filepath.Join(d, "run", "agora.sock"),
@@ -99,6 +101,19 @@ func (c Paths) CheckSocket(goos string) error {
 func (c Paths) Present() bool {
 	st, err := os.Stat(c.Folder)
 	return err == nil && st.IsDir()
+}
+
+// ExistingToken returns the token path to read: ~/.agora/token when present,
+// falling back transparently to legacy ~/.agora/jeton for machines enrolled
+// before the rename, otherwise ~/.agora/token.
+func (c Paths) ExistingToken() string {
+	if machine.Exists(c.Token) {
+		return c.Token
+	}
+	if c.LegacyToken != "" && machine.Exists(c.LegacyToken) {
+		return c.LegacyToken
+	}
+	return c.Token
 }
 
 // StateDir: where the service and the hook shim keep their delivery

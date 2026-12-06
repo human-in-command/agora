@@ -813,7 +813,7 @@ def named_human(tid: int, adresse: str, thread_humans: list[tuple[int, str]],
             why=f"`{adresse.strip()}` is not a human: \"said by\" names a human of the thread.",
             what_to_do="Name a human of the thread (`name@agora`), or record the decision without `said_by`.",
             fields=field("said_by", "not a human"))
-    listing = ", ".join(dict.fromkeys(h for _, h in thread_humans)) or "aucun"
+    listing = ", ".join(dict.fromkeys(h for _, h in thread_humans)) or "none"
     raise RefusDomaine(
         422, "humain_non_participant",
         why=f"`{adresse.strip()}` is not a human participant of thread {tid} (humans of the thread: {listing}).",

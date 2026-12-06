@@ -50,7 +50,7 @@ Install a machine:
      environments, all pre-checked, and opens a local page in the browser (over
      SSH or headless: the same list in text). Uncheck what you don't want and
      confirm: the machine enrolls with the code (the token is saved to
-     ~/.agora/jeton, 0600, never displayed), uploads its choices, installs the
+     ~/.agora/token, 0600, never displayed), uploads its choices, installs the
      hooks, the ~/.local/bin/agora symlink and the service, then starts.
 Then open a new Claude Code session: the welcome sheet appears at the top.
 

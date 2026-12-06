@@ -65,7 +65,7 @@ func confPath(explicit string) string {
 }
 
 // tokenPath: `token_file` of the configuration, otherwise
-// AGORA_TOKEN_FILE, otherwise ~/.agora/jeton.
+// AGORA_TOKEN_FILE, otherwise ~/.agora/token (with fallback to legacy ~/.agora/jeton).
 func tokenPath(conf *pyjson.Object) string {
 	if v := conf.Get("token_file"); pyjson.Truthy(v) {
 		return pyjson.Str(v)
@@ -74,7 +74,7 @@ func tokenPath(conf *pyjson.Object) string {
 		return v
 	}
 	if c, err := state.Here(); err == nil {
-		return c.Token
+		return c.ExistingToken()
 	}
 	return ""
 }

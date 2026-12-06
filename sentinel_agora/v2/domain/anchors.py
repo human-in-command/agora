@@ -62,26 +62,26 @@ def validate(citation: Optional[str], avant: Optional[str] = None,
     `avant` and `apres` of 0 to `CONTEXTE_MAX`."""
     citation = citation or ""
     if not citation.strip():
-        raise _invalid("ancre.citation", "citation vide",
-                        "Citer le passage vise, tel qu'il s'affiche.")
+        raise _invalid("ancre.citation", "empty quote",
+                        "Quote the targeted passage as displayed.")
     if len(citation) > QUOTE_MAX:
         raise _invalid("ancre.citation", f"{QUOTE_MAX} characters at most (received: {len(citation)})",
-                        "Citer un passage plus court ; la remarque dit le reste.")
+                        "Quote a shorter passage; the remark says the rest.")
     out = {"citation": citation}
     for nom, value in (("avant", avant), ("apres", apres)):
         value = value or ""
         if len(value) > CONTEXT_MAX:
             raise _invalid(f"ancre.{nom}", f"{CONTEXT_MAX} characters at most (received: {len(value)})",
-                            "Quelques mots autour du passage suffisent a le situer.")
+                            "A few words around the passage are enough to locate it.")
         out[nom] = value
     return out
 
 
 def refusal_globale() -> RefusDomaine:
     """A global remark targets the whole document: no passage."""
-    return _invalid("ancre", "une remarque globale n'a pas d'ancre",
-                     "Poser la remarque sur le bloc qui contient le passage "
-                     "(POST .../blocs/<n>/remarques), ou sans ancre sur l'assemblage.")
+    return _invalid("ancre", "a global remark has no anchor",
+                     "Post the remark on the block containing the passage "
+                     "(POST .../blocks/<n>/remarks), or without an anchor on the review deck.")
 
 
 def canonicalize(texte: Optional[str]) -> str:

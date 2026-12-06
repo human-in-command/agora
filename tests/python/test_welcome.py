@@ -79,8 +79,8 @@ class SpecDansLaFiche(unittest.TestCase):
         self.assertLess(toutes.index("Agora rules:"), toutes.index(welcome_sheet.API_POINTER))
         i_acces = next(i for i, l in enumerate(toutes) if l.startswith("Access:"))
         self.assertLess(toutes.index(welcome_sheet.API_POINTER), i_acces)
-        self.assertIn("GET /v2/capabilities.md", welcome_sheet.API_POINTER)
-        self.assertIn("GET /v2/openapi.json", welcome_sheet.API_POINTER)
+        self.assertIn("GET /api/v3/capabilities.md", welcome_sheet.API_POINTER)
+        self.assertIn("GET /api/v3/openapi.json", welcome_sheet.API_POINTER)
 
     def test_la_spec_n_y_est_plus(self):
         """Proof by the negative: neither the header of the former section, nor the rendering of selfdoc

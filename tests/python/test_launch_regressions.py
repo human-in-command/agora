@@ -105,5 +105,30 @@ class UiAndSiteRegressionTests(unittest.TestCase):
         self.assertIn("paletteScene().editorial", js)
 
 
+class LaunchPolishV015Tests(unittest.TestCase):
+    def test_token_file_hint_uses_english_token_path(self):
+        from sentinel_agora.v2 import auth
+        self.assertEqual(auth.TOKEN_FILE_HINT, "~/.agora/token")
+
+    def test_error_and_welcome_hints_do_not_recommend_v2_prefix(self):
+        c404 = errors.corps_404("GET", "/api/v3/nope")
+        self.assertNotIn("/v2", c404["what_to_do"])
+        c405 = errors.corps_405("POST", "/api/v3/health", None, False)
+        self.assertNotIn("/v2", c405["what_to_do"])
+        self.assertIn("~/.agora/token", c405["what_to_do"])
+
+    def test_agora_publier_startup_logs_are_english(self):
+        src = (ROOT / "tools" / "agora-publier").read_text(encoding="utf-8")
+        self.assertNotIn("version courante :", src)
+        self.assertNotIn("publie :", src)
+        self.assertIn("current version:", src)
+        self.assertIn("published:", src)
+
+    def test_enroll_checks_account_existence_before_issuing_device_code(self):
+        src = (ROOT / "sentinel_agora" / "v2" / "services" / "machines.py").read_text(encoding="utf-8")
+        self.assertIn("people_db.user_by_login", src)
+        self.assertIn("compte_inconnu", src)
+
+
 if __name__ == "__main__":
     unittest.main()

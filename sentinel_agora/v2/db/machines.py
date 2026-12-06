@@ -832,7 +832,7 @@ async def rotate_token(db, machine_id: int, token_id: int, token_hash: str,
             cur = await con.execute(
                 "UPDATE machine_tokens SET revoked_at = ?, revoked_by = ?, revoked_reason = ? "
                 "WHERE id = ? AND machine_id = ? AND revoked_at IS NULL RETURNING id",
-                (now, rotation.ABANDONED_BY, "jeton de rotation jamais recu, remplace",
+                (now, rotation.ABANDONED_BY, "rotation token never received, replaced",
                  next_one, machine_id))
             if await cur.fetchone() is None:
                 return None

@@ -85,26 +85,26 @@ def dire(msg: str) -> None:
 
 def _openssl(*args: str, entree: bytes = b"") -> bytes:
     if shutil.which("openssl") is None:
-        raise Refus("openssl introuvable (paquet openssl)")
+        raise Refus("openssl not found (install openssl package)")
     p = subprocess.run(["openssl", *args], input=entree, capture_output=True)
     if p.returncode != 0:
         # openssl stderr: never contains key material, only diagnostic output.
-        raise Refus(f"openssl {args[0]} a echoue : {p.stderr.decode(errors='replace').strip()[:300]}")
+        raise Refus(f"openssl {args[0]} failed: {p.stderr.decode(errors='replace').strip()[:300]}")
     return p.stdout
 
 
 def verifier_cle_privee(cle: Path) -> None:
     if not cle.is_file():
-        raise Refus(f"pas de cle privee {cle} (agora-publier creer-cle)")
+        raise Refus(f"private key not found: {cle} (run agora-publier creer-cle)")
     mode = stat.S_IMODE(cle.stat().st_mode)
     if mode & 0o077:
-        raise Refus(f"{cle} est lisible par d'autres (mode {mode:o}) : chmod 600")
+        raise Refus(f"{cle} is readable by others (mode {mode:o}): chmod 600")
 
 
 def publique_brute(cle: Path) -> bytes:
     der = _openssl("pkey", "-in", str(cle), "-pubout", "-outform", "DER")
     if len(der) != 44 or not der.startswith(PREFIXE_DER_PUBLIQUE):
-        raise Refus(f"{cle} n'est pas une cle ed25519")
+        raise Refus(f"{cle} is not an ed25519 key")
     return der[-32:]
 
 
@@ -118,7 +118,7 @@ def signer(cle: Path, message: bytes, tmp: Path) -> str:
     f.write_bytes(message)
     sig = _openssl("pkeyutl", "-sign", "-inkey", str(cle), "-rawin", "-in", str(f))
     if len(sig) != 64:
-        raise Refus("signature ed25519 inattendue (64 octets attendus)")
+        raise Refus("unexpected ed25519 signature (expected 64 bytes)")
     return base64.b64encode(sig).decode()
 
 
@@ -161,9 +161,9 @@ def json_manifeste(m: dict) -> str:
 def creer_cle(args) -> int:
     cle = Path(args.cle).expanduser()
     if cle.exists():
-        raise Refus(f"{cle} existe deja : on ne remplace pas une cle (les postes la "
-                    "connaissent). Changer de cle : une nouvelle cle a un autre chemin, "
-                    "embarquee dans le binaire a cote de l'ancienne.")
+        raise Refus(f"{cle} already exists: never overwrite an existing signing key (machines already "
+                    "trust it). To rotate keys, create a new key at another path and embed it alongside "
+                    "the previous one.")
     cle.parent.mkdir(parents=True, exist_ok=True)
     os.chmod(cle.parent, 0o700)
     ancien = os.umask(0o077)
@@ -173,9 +173,9 @@ def creer_cle(args) -> int:
         os.umask(ancien)
     os.chmod(cle, 0o600)
     brute = publique_brute(cle)
-    dire(f"cle creee : {cle} (0600)")
-    dire(f"publique (base64, a embarquer) : {base64.b64encode(brute).decode()}")
-    dire(f"identifiant : {R.key_id(brute)}")
+    dire(f"key created: {cle} (0600)")
+    dire(f"public key (base64, to embed): {base64.b64encode(brute).decode()}")
+    dire(f"key id: {R.key_id(brute)}")
     return 0
 
 
@@ -183,8 +183,8 @@ def cle_publique(args) -> int:
     cle = Path(args.cle).expanduser()
     verifier_cle_privee(cle)
     brute = publique_brute(cle)
-    dire(f"publique (base64, 32 octets bruts) : {base64.b64encode(brute).decode()}")
-    dire(f"identifiant : {R.key_id(brute)}")
+    dire(f"public key (base64, 32 raw bytes): {base64.b64encode(brute).decode()}")
+    dire(f"key id: {R.key_id(brute)}")
     return 0
 
 
@@ -327,7 +327,7 @@ def _publier_depuis(args, version: str, cle: Path, brute: bytes, depuis: Path) -
                     raise Refus(f"{cible} : la signature ne se verifie pas")
                 cibles[cible] = {"fichier": copie.name, "sha256": sha,
                                  "taille": copie.stat().st_size, "signature": sig}
-                dire(f"  {cible:<14} {cibles[cible]['taille']:>10} o  sha256 {sha[:16]}…  signe")
+                dire(f"  {cible:<14} {cibles[cible]['taille']:>10} B  sha256 {sha[:16]}...  signed")
         m = {"format": R.MANIFEST_FORMAT, "version": version,
              "publie_le": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
              "cle": R.key_id(brute),
@@ -341,14 +341,14 @@ def _publier_depuis(args, version: str, cle: Path, brute: bytes, depuis: Path) -
     except BaseException:
         shutil.rmtree(attente, ignore_errors=True)
         raise
-    dire(f"publie : {final} ({len(cibles)} cible(s), cle {m['cle']})")
+    dire(f"published: {final} ({len(cibles)} target(s), key {m['cle']})")
     if args.pas_courante:
-        dire("version courante inchangee (--pas-courante) : agora-publier courante "
-             f"{version} pour la servir")
+        dire("current version unchanged (--pas-courante): run agora-publier courante "
+             f"{version} to serve it")
     else:
         ecrire_atomique(dest / R.MANIFEST, json_manifeste(m))
-        dire(f"version courante : {version}"
-             + (f", d'abord pour {', '.join(machines)}" if machines else ""))
+        dire(f"current version: {version}"
+             + (f", first for {', '.join(machines)}" if machines else ""))
     return 0
 
 
@@ -393,7 +393,7 @@ def courante(args) -> int:
     dest = Path(args.dest).expanduser()
     m = _manifeste_de(dest, args.version)
     ecrire_atomique(dest / R.MANIFEST, json_manifeste(m))
-    dire(f"version courante : {args.version}")
+    dire(f"current version: {args.version}")
     return 0
 
 

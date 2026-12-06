@@ -77,7 +77,7 @@ class Nomme(unittest.TestCase):
     def test_aucun_humain_dans_le_fil(self):
         e = refus(R.named_human, 7, "ana@agora", [], set())
         self.assertEqual(e.body["error"], "humain_non_participant")
-        self.assertIn("aucun", e.body["why"])
+        self.assertIn("none", e.body["why"])
 
 
 class SansAdresse(unittest.TestCase):

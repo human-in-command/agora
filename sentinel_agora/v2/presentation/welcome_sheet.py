@@ -39,7 +39,7 @@ STATE_LABELS = {"en_attente": "not received yet", "recu": "received, not started
 WATCH_LINE = ("A session without a deliverer listening (the machine's connector, or the watch of a "
               "ZCode session) receives nothing while idle; delivered by the watch, a message arrives "
               "in ~10-15 s.")
-API_POINTER = ("API: the condensed spec at GET /v2/capabilities.md, the schemas at GET /v2/openapi.json.")
+API_POINTER = ("API: the condensed spec at GET /api/v3/capabilities.md, the schemas at GET /api/v3/openapi.json.")
 # The sheet of a session that has the `agora` command (`?acces=commande`, asked by
 # the hook when the local connector answers) lists the commands, generated from
 # their grammar (`selfdoc.main_commands`), instead of the API spec: neither token
