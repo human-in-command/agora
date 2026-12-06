@@ -12,6 +12,7 @@ KEY="$DATA/ed25519.pem"
 POSTE_DIR="$DATA/poste"
 DIST_DIR="/opt/agora/poste-dist"
 VER="${AGORA_VERSION:-0.1.0}"
+VER="${VER#v}"
 
 mkdir -p "$DATA/pieces" "$POSTE_DIR"
 

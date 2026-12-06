@@ -64,6 +64,10 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Extract clean SemVer
+        id: ver
+        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+
       - name: Extract metadata
         id: meta
         uses: docker/metadata-action@v5
@@ -74,6 +78,32 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
             type=raw,value=latest
 
+      - name: Smoke-test release image (linux/amd64) before push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: agora:release-smoke
+          build-args: |
+            AGORA_VERSION=${{ steps.ver.outputs.version }}
+          cache-from: type=gha
+
+      - name: Verify container boots healthy
+        run: |
+          set -eu
+          docker run -d --name agora-rel-smoke -p 17829:7820 agora:release-smoke
+          trap 'docker logs agora-rel-smoke || true; docker rm -f agora-rel-smoke || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:17829/api/v3/health; then
+              echo ""
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Release smoke container failed to become healthy" >&2
+          exit 1
+
       - name: Build and push multi-arch image
         uses: docker/build-push-action@v6
         with:
@@ -83,6 +113,6 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
-            AGORA_VERSION=${{ github.ref_name }}
+            AGORA_VERSION=${{ steps.ver.outputs.version }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
