@@ -375,10 +375,10 @@
   --or-4: #5a4216;
   --or-eclat: rgba(255,250,232,.6);
   --or-voile: rgba(220,188,122,.05);
-  --or-metal: linear-gradient(135deg, #7d6230 0%, #dcc590 22%, #a5854a 44%, #ead9ad 56%, #9a7b40 74%, #7d6230 100%);
-  --or-texte: linear-gradient(180deg, #f7ecd2 0%, #e3cc98 55%, #c9ab6a 100%);
-  --or-jonc: linear-gradient(180deg, #f1e3bd 0%, #d6bb7e 50%, #b3924f 100%);
-  --metal-filet: linear-gradient(90deg, transparent 0%, #7d6230 14%, #dcc590 40%, #ead9ad 50%, #dcc590 60%, #7d6230 86%, transparent 100%);
+  --or-metal: linear-gradient(135deg, #ad8838 0%, #f7df94 22%, #cf9f42 44%, #fff4cc 56%, #c89a3e 74%, #ad8838 100%);
+  --or-texte: linear-gradient(180deg, #fffaf0 0%, #ffe8a3 30%, #e4b84b 58%, #f8de8c 84%, #c99834 100%);
+  --or-jonc: radial-gradient(circle at 32% 28%, #fffbe8 0%, #f8db82 44%, #c7952a 100%);
+  --metal-filet: linear-gradient(90deg, transparent 0%, #b08a3a 14%, #f5dc8e 38%, #fff6d6 50%, #f5dc8e 62%, #b08a3a 86%, transparent 100%);
   --or-jewel-1: #f6ead0;
   --or-jewel-2: #d8b672;
   --or-jewel-3: #9a7636;
@@ -442,7 +442,7 @@
   --da-radius: 4px;
   --da-filet: 1px;
   --da-halo: 0;
-  --or-rgb: 220,188,122;
+  --or-rgb: 245,212,126;
 }
 
 /* Editorial ("Human in Command") palette — light alabaster & paper surfaces,
@@ -8851,11 +8851,14 @@ a.docs-g-t:hover { color: var(--accent-2); }
   background: rgba(var(--accent-rgb),.12);
   color: var(--accent);
 }
-:root[data-palette="editorial"] .st::before,
+:root[data-palette="editorial"] .st::before {
+  background: var(--muted); box-shadow: none;
+}
 :root[data-palette="editorial"] .nouveau.fort,
 :root[data-palette="editorial"] .fsec .nouveau,
 :root[data-palette="editorial"] .thread-item .nouveau {
-  background: var(--muted); box-shadow: none;
+  background: var(--or-jonc); color: var(--on-accent);
+  box-shadow: 0 0 9px rgba(var(--or-rgb),.75), 0 0 2px rgba(var(--or-rgb),.9);
 }
 /* Editorial quota gauges: crisp alabaster fill on dark slate track (ink on warm stone in light). */
 :root[data-palette="editorial"] .gauge .jg-bar,
@@ -9229,6 +9232,9 @@ a.docs-g-t:hover { color: var(--accent-2); }
    places only: the brand and page titles, one hairline around the decision waiting for the
    human, a thin line under what is selected or primary, and small points (status dots,
    counters, the key of the recommended option, the human tag). */
+:root[data-palette="editorial"] .top .wordmark .mot {
+  filter: drop-shadow(0 0 10px rgba(var(--or-rgb),.24));
+}
 :root[data-palette="editorial"] .top .wordmark .mot,
 :root[data-palette="editorial"] .pt-h1,
 :root[data-palette="editorial"] #view-sessions .ss-title h1,

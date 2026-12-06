@@ -4606,7 +4606,7 @@ async def _migrate_82_83(con) -> None:
 async def ensure(con, code_file: Optional[Path] = None) -> str:
     """Sets the schema if the database is empty, migrates a database of the
     previous version (in a chain: 27 -> 28 -> ... -> 91 -> 92 -> 93); returns
-    'cree', 'present' or 'migree'. `code_file`: the previous interface code
+    'created', 'present' or 'migrated'. `code_file`: the previous interface code
     file from before v34 (`interface.code_path`), which migration 33 -> 34
     takes over.
     """
@@ -4617,7 +4617,7 @@ async def ensure(con, code_file: Optional[Path] = None) -> str:
         return "present"
     if VERSION <= version < migrations.target(VERSION):
         await migrations.upgrade(con, version)
-        return "migree"
+        return "migrated"
     migree = False
     if version == 27:
         await _migrate_27_28(con)
@@ -4840,7 +4840,7 @@ async def ensure(con, code_file: Optional[Path] = None) -> str:
         version, migree = 100, True
     if migree:
         await migrations.upgrade(con, VERSION)
-        return "migree"
+        return "migrated"
     objets = await _objects(con)
     if version != 0 or objets:
         raise SchemaError(
@@ -4856,4 +4856,4 @@ async def ensure(con, code_file: Optional[Path] = None) -> str:
             await con.execute("ROLLBACK")
         raise
     await migrations.upgrade(con, VERSION)
-    return "cree"
+    return "created"

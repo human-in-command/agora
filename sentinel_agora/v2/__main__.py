@@ -85,20 +85,20 @@ async def run() -> int:
         config = load_config()
         fake = clock.check_startup(config.testing.fake_clock)
     except Exception as e:
-        logger.error("Demarrage refuse : %s", e)
+        logger.error("Startup refused: %s", e)
         return 1
     if fake:
-        logger.warning("Horloge truquee active (fichier %s) : instance de TEST", fake)
+        logger.warning("Fake clock active (file %s): TEST instance", fake)
 
     # The v34 migration takes over the previous interface code.
     db = Database(config.database.path, interface.code_path(config))
     try:
         await db.connect()
     except Exception as e:
-        logger.error("Demarrage refuse : %s", e)
+        logger.error("Startup refused: %s", e)
         await db.close()
         return 1
-    logger.info("Agora v2 %s, base %s (schema %s)", VERSION, config.database.path,
+    logger.info("Agora %s, database %s (schema %s)", VERSION, config.database.path,
                 db.schema_state)
 
     loop = asyncio.get_running_loop()
@@ -106,12 +106,12 @@ async def run() -> int:
     _tune_gc()
     for sig in (signal.SIGTERM, signal.SIGINT):
         loop.add_signal_handler(sig, _stop, server)
-    logger.info("Agora v2 a l'ecoute sur http://%s:%d", config.api.host, config.api.port)
+    logger.info("Agora listening on http://%s:%d", config.api.host, config.api.port)
     try:
         await server.serve()
     finally:
         await db.close()
-        logger.info("Agora v2 arrete.")
+        logger.info("Agora stopped.")
     return 0
 
 

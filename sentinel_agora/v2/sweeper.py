@@ -76,7 +76,7 @@ async def sweep_once(db, config) -> int:
     expirations)."""
     n = await thread_access.refresh_due(db)
     if n:
-        logger.info("balayeur : %d effet(s) de fraicheur enregistre(s)", n)
+        logger.info("sweeper: recorded %d freshness effect(s)", n)
     now = clock.now_dt()
     by_type = config.sessions.by_type
     cutoffs = {t: clock.format_dt(pulse_rules.expiry_cutoff(now, v["expire_after_h"]))
@@ -87,38 +87,38 @@ async def sweep_once(db, config) -> int:
     if expired:
         # One line: the delays applied (global, then per type) say which ended what.
         delays = "".join(f", {t} {v['expire_after_h']:g} h" for t, v in by_type.items())
-        logger.info("balayeur : session(s) expiree(s) sans appel (delai %s h%s) : %s",
+        logger.info("sweeper: expired idle session(s) (timeout %s h%s): %s",
                     config.sessions.expire_after_h, delays, ", ".join(map(str, expired)))
         # An expired session is an end: it leaves the threads where it participated at
         # session level.
         await thread_actions.end_of_sessions(db, expired)
     orphans = await launch.expire_orphans(db, config)
     if orphans:
-        logger.info("balayeur : action(s) de poste passee(s) en echec : %s",
+        logger.info("sweeper: marked host action(s) failed: %s",
                     ", ".join(map(str, orphans)))
     compactions = await metrics.fermer_sessions_finies(db)
     if compactions:
-        logger.info("balayeur : demande(s) de compactage fermee(s), session terminee : %s",
+        logger.info("sweeper: closed compaction request(s) for ended session: %s",
                     ", ".join(map(str, compactions)))
     # The card of a pending permission, session ended.
     permissions = await permission_wait.fermer_sessions_finies(db)
     if permissions:
-        logger.info("balayeur : carte(s) de permission en attente fermee(s), session "
-                    "terminee : %s", ", ".join(map(str, permissions)))
+        logger.info("sweeper: closed pending permission card(s) for ended session: %s",
+                    ", ".join(map(str, permissions)))
     # A permission request past due, or whose session has ended.
     requests = await permission_request.sweep(db)
     if requests:
-        logger.info("balayeur : demande(s) de permission fermee(s) (echue ou session "
-                    "terminee) : %s", ", ".join(map(str, requests)))
+        logger.info("sweeper: closed permission request(s) (expired or ended session): %s",
+                    ", ".join(map(str, requests)))
     overdue_rows = await invitations.expirer(db)
     if overdue_rows:
-        logger.info("balayeur : invitation(s) en attente expiree(s) sans session : %s",
+        logger.info("sweeper: expired pending invitation(s) without session: %s",
                     ", ".join(map(str, overdue_rows)))
     # An expired availability is withdrawn (its liaison leaves the team's threads,
     # system line included).
     availability_rows = await availability.expirer(db)
     if availability_rows:
-        logger.info("balayeur : mise(s) a disposition expiree(s) : %s",
+        logger.info("sweeper: expired availability window(s): %s",
                     ", ".join(map(str, availability_rows)))
     # A handoff without a note, or whose successor has not declared itself, at its due
     # date: abandoned, the previous one stays.
@@ -127,13 +127,13 @@ async def sweep_once(db, config) -> int:
     # terminated when resting or after 5 min of waiting.
     finies = await handoffs.finish_pending(db, config)
     if finies:
-        logger.info("balayeur : fin douce des anciennes : %s", ", ".join(map(str, finies)))
+        logger.info("sweeper: gracefully ended previous session(s): %s", ", ".join(map(str, finies)))
     if abandons:
-        logger.info("balayeur : relais abandonne(s) : %s", ", ".join(map(str, abandons)))
+        logger.info("sweeper: abandoned handoff(s): %s", ", ".join(map(str, abandons)))
     # The per-minute activity table keeps 7 days.
     minutes = await activity.purger(db)
     if minutes:
-        logger.info("balayeur : %d minute(s) d'activite de plus de %d jours retiree(s)",
+        logger.info("sweeper: pruned %d activity minute(s) older than %d days",
                     minutes, activity.da.MINUTES_KEPT_DAYS)
     # The refusal and sign-in tables, one row per IP without end before: duration then
     # ceiling; an active lock never goes (the purge functions keep it).
@@ -143,8 +143,8 @@ async def sweep_once(db, config) -> int:
               + await cdb.purge_journal(db, before, purge.plafond)
               + await cdb.purge_limits(db, before, time.time(), purge.plafond))
     if lignes:
-        logger.info("balayeur : %d ligne(s) de refus ou de connexion de plus de %g jours "
-                    "retiree(s) (plafond %d lignes par table)", lignes, purge.garde_j,
+        logger.info("sweeper: pruned %d refusal or login row(s) older than %g days "
+                    "(cap %d rows per table)", lignes, purge.garde_j,
                     purge.plafond)
     return (n + len(expired) + len(orphans) + len(compactions) + len(overdue_rows)
             + len(availability_rows) + len(abandons))
@@ -163,7 +163,7 @@ async def run(db, config, interval_s: float) -> None:
         except asyncio.CancelledError:
             raise
         except Exception:
-            logger.exception("balayeur : passage en echec, nouvel essai dans %ss", interval_s)
+            logger.exception("sweeper: pass failed, retrying in %ss", interval_s)
         await asyncio.sleep(interval_s)
 
 
@@ -194,15 +194,15 @@ async def lifespan(app):
     if interval > 0:
         task = asyncio.create_task(run(app.state.db, config, interval),
                                    name="agora-v2-sweeper")
-        logger.info("balayeur : toutes les %ss", interval)
+        logger.info("sweeper: every %ss", interval)
     else:
-        logger.info("balayeur coupe (freshness.sweep_interval_s = 0)")
+        logger.info("sweeper disabled (freshness.sweep_interval_s = 0)")
     # Offsets the 7 loops of 60 s over the minute (avoids the simultaneous peak on
     # `write_lock`). `reveils` stays at 0 s so it rings from boot.
     d0, d1, d2, d3, d4, d5, d6 = loop_offsets(7, float(wakeups.INTERVAL_S))
     task_wakeups = asyncio.create_task(
         wakeups.boucle(app.state.db, delai_initial_s=d0), name="agora-v2-reveils")
-    logger.info("reveils : toutes les %ss", wakeups.INTERVAL_S)
+    logger.info("wakeups: every %ss", wakeups.INTERVAL_S)
     task_secrets = asyncio.create_task(
         secrets.boucle(app.state.db, delai_initial_s=d1), name="agora-v2-secrets")
     task_filings = asyncio.create_task(

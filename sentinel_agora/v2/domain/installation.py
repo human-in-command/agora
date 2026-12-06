@@ -233,13 +233,13 @@ def script_unix(base: str, m: Optional[Mapping[str, Any]]) -> str:
     already checked (`RE_BASE`): it goes into the script between single
     quotes."""
     if m is None:
-        return ("#!/bin/sh\necho \"agora : aucune version du client n'est publiée sur "
-                f"{base} (tools/agora-publier).\" >&2\nexit 1\n")
+        return (f"#!/bin/sh\necho \"agora: no client version is published on "
+                f"{base}.\" >&2\nexit 1\n")
     return f"""#!/bin/sh
-# Agora — amorçage du client poste. Sans secret : le code
-# d'installation passe en argument (sh -s -- <code>), jamais dans l'URL.
-# Télécharge le binaire de cette machine dans ~/.agora/bin/, vérifie son
-# sha256, puis lui passe la main : agora installer.
+# Agora host connector bootstrap. No secrets in the URL: pass the
+# installation code as a script argument (sh -s -- <code>).
+# Downloads this machine's binary into ~/.agora/bin/, verifies its
+# sha256 digest, then hands off to: agora installer.
 set -eu
 URL='{base}'
 VERSION='{m["version"]}'
@@ -247,32 +247,32 @@ code="${{1:-}}"
 case "$(uname -s)" in
   Linux) os=linux ;;
   Darwin) os=darwin ;;
-  *) echo "agora : système non pris en charge : $(uname -s)" >&2; exit 1 ;;
+  *) echo "agora: unsupported OS: $(uname -s)" >&2; exit 1 ;;
 esac
 case "$(uname -m)" in
   x86_64|amd64) arch=amd64 ;;
   aarch64|arm64) arch=arm64 ;;
-  *) echo "agora : architecture non prise en charge : $(uname -m)" >&2; exit 1 ;;
+  *) echo "agora: unsupported architecture: $(uname -m)" >&2; exit 1 ;;
 esac
-cible="$os-$arch"
-case "$cible" in
+target="$os-$arch"
+case "$target" in
 {_unix_case(m)}
-  *) echo "agora : pas de binaire $VERSION publié pour $cible" >&2; exit 1 ;;
+  *) echo "agora: no $VERSION binary published for $target" >&2; exit 1 ;;
 esac
 umask 077
 dest="$HOME/.agora/bin"
 mkdir -p "$dest"
 chmod 700 "$HOME/.agora"
-tmp="$dest/agora.telechargement"
+tmp="$dest/agora.download"
 trap 'rm -f "$tmp"' EXIT
-curl -fsS "$URL/v2/onboarding/agora/$VERSION/$cible" -o "$tmp"
+curl -fsS "$URL/v2/onboarding/agora/$VERSION/$target" -o "$tmp"
 if command -v sha256sum >/dev/null 2>&1; then
-  vu=$(sha256sum "$tmp" | cut -d' ' -f1)
+  got=$(sha256sum "$tmp" | cut -d' ' -f1)
 else
-  vu=$(shasum -a 256 "$tmp" | cut -d' ' -f1)
+  got=$(shasum -a 256 "$tmp" | cut -d' ' -f1)
 fi
-if [ "$vu" != "$sha" ]; then
-  echo "agora : empreinte inattendue pour $cible $VERSION, binaire refusé" >&2
+if [ "$got" != "$sha" ]; then
+  echo "agora: unexpected digest for $target $VERSION, refusing binary" >&2
   exit 1
 fi
 chmod 755 "$tmp"
@@ -284,9 +284,9 @@ if [ -n "$code" ]; then
 else
   set -- --url "$URL"
 fi
-# Lance par `curl | sh`, l'entree est le tube du script : le binaire n'y
-# pourrait pas interroger l'humain (et n'ouvre jamais de console lui-meme).
-# Le script, lance par l'humain, rend donc le terminal s'il s'ouvre.
+# When invoked via `curl | sh`, stdin is the script pipe: the binary
+# could not prompt the user (and never opens a tty itself). Restore
+# /dev/tty when available so interactive setup can run.
 if (: </dev/tty) 2>/dev/null; then
   exec "$dest/agora" installer "$@" </dev/tty
 fi
@@ -298,36 +298,35 @@ def script_windows(base: str, m: Optional[Mapping[str, Any]]) -> str:
     """The Windows bootstrap script (PowerShell, `irm … | scriptblock`), same
     flow as `script_unix`. Not battle-tested: no Windows host available."""
     if m is None:
-        return (f"Write-Error \"agora : aucune version du client n'est publiée sur {base} "
-                "(tools/agora-publier).\"\nexit 1\n")
+        return (f"Write-Error \"agora: no client version is published on {base}.\"\nexit 1\n")
     case = "\n".join(f"  '{cible}' = '{c['sha256']}'"
                     for cible, c in m["cibles"].items() if cible.startswith("windows-"))
-    return f"""# Agora — amorçage du client poste, Windows. Sans secret : le
-# code d'installation passe en argument, jamais dans l'URL. Non éprouvé.
+    return f"""# Agora host connector bootstrap for Windows. No secrets in the URL:
+# pass the installation code as a script argument.
 param([string]$Code = '')
 $ErrorActionPreference = 'Stop'
-# Sans barre de progression, PowerShell 5.1 télécharge enfin à pleine vitesse.
+# Disabling the progress bar lets PowerShell 5.1 download at full speed.
 $ProgressPreference = 'SilentlyContinue'
 $Url = '{base}'
 $Version = '{m["version"]}'
-$Empreintes = @{{
+$Digests = @{{
 {case}
 }}
 switch ($env:PROCESSOR_ARCHITECTURE) {{
-  'AMD64' {{ $Cible = 'windows-amd64' }}
-  'ARM64' {{ $Cible = 'windows-arm64' }}
-  default {{ throw "agora : architecture non prise en charge : $env:PROCESSOR_ARCHITECTURE" }}
+  'AMD64' {{ $Target = 'windows-amd64' }}
+  'ARM64' {{ $Target = 'windows-arm64' }}
+  default {{ throw "agora: unsupported architecture: $env:PROCESSOR_ARCHITECTURE" }}
 }}
-if (-not $Empreintes.ContainsKey($Cible)) {{ throw "agora : pas de binaire $Version publié pour $Cible" }}
+if (-not $Digests.ContainsKey($Target)) {{ throw "agora: no $Version binary published for $Target" }}
 $Dest = Join-Path $env:USERPROFILE '.agora\\bin'
 New-Item -ItemType Directory -Force -Path $Dest | Out-Null
-$Tmp = Join-Path $Dest 'agora.telechargement'
+$Tmp = Join-Path $Dest 'agora.download'
 $Exe = Join-Path $Dest 'agora.exe'
-Invoke-WebRequest -UseBasicParsing -Uri "$Url/v2/onboarding/agora/$Version/$Cible" -OutFile $Tmp
-$Vu = (Get-FileHash -Algorithm SHA256 -Path $Tmp).Hash.ToLower()
-if ($Vu -ne $Empreintes[$Cible]) {{
+Invoke-WebRequest -UseBasicParsing -Uri "$Url/v2/onboarding/agora/$Version/$Target" -OutFile $Tmp
+$Got = (Get-FileHash -Algorithm SHA256 -Path $Tmp).Hash.ToLower()
+if ($Got -ne $Digests[$Target]) {{
   Remove-Item -Force $Tmp
-  throw "agora : empreinte inattendue pour $Cible $Version, binaire refusé"
+  throw "agora: unexpected digest for $Target $Version, refusing binary"
 }}
 if (Test-Path $Exe) {{ Move-Item -Force $Exe (Join-Path $Dest 'agora.exe.precedent') }}
 Move-Item -Force $Tmp $Exe

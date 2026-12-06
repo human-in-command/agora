@@ -239,7 +239,7 @@ function mix(V) { return paletteScene().additif ? V.THREE.AdditiveBlending : V.T
 const EDITORIAL_METAL_DEFAULTS = {
   goldDark: 0xe6c373,
   goldLight: 0xb88f3b,
-  silverDark: 0xd6dce6,
+  silverDark: 0xb6c0ce,
   silverLight: 0x8a929e,
   envDark: 1.35,
   envLight: 1.0,
@@ -1556,7 +1556,12 @@ function gLinkStyle5(l) {
     col = colorsHuman(H).a;
     op = H.invite ? (!openGuest(H) ? 0.25 : state === 'actif' ? 0.8 : 0.5) : (state === 'actif' ? 0.55 : 0.28);
   } else {
-    op = (state === 'actif' ? 0.9 : state === 'pause' ? 0.32 : 0.14) * (l.membre ? 0.7 : 1);
+    const P = paletteScene();
+    const edDark = !!P.editorial && !P.clair;
+    const baseOp = edDark
+      ? (state === 'actif' ? 0.52 : state === 'pause' ? 0.24 : 0.11)
+      : (state === 'actif' ? 0.9 : state === 'pause' ? 0.32 : 0.14);
+    op = baseOp * (l.membre ? 0.7 : 1);
     col = colorTemp(linkTemp(l));
   }
   if (l.__absent) { op *= 0.15; col = paletteScene().hors; isActive = false; }

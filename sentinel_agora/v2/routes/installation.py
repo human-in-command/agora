@@ -273,12 +273,12 @@ async def binary(version: str, target: str, request: Request):
 @router.get("/api/v3/installer", response_class=PlainTextResponse, tags=["machines"])
 async def install(request: Request,
                     os: Literal["unix", "windows"] = Query(
-                        "unix", description="unix : Linux et macOS (sh) ; windows : "
+                        "unix", description="unix: Linux and macOS (sh); windows: "
                                             "PowerShell.")):
-    """Le script d'amorcage, servi au premier telechargement : il prend le
-    binaire de la machine dans la version courante, verifie son sha256, puis
-    lance `agora installer`. Sans secret : le code d'installation se donne en
-    argument du script, jamais dans l'URL. Linux et macOS :
+    """Bootstrap script served on first download: fetches the host binary for
+    the current version, verifies its sha256 digest, then launches
+    `agora installer`. No secrets in the URL: pass the installation code as a
+    script argument. Linux and macOS:
     `curl -fsS <agora>/v2/installer | sh -s -- <code>`."""
     base = _base(request)
     try:
