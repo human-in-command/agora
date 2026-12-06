@@ -99,7 +99,7 @@ class RoleJusquAuLancement(unittest.TestCase):
 
             with mock.patch.object(composition.launch, "start_launch", faux_lancer):
                 await composition._launch_within(None, None, HUMAIN, 79, self._target(), True)
-            self.assertEqual(cap["data"]["role"], "invité au fil #79")
+            self.assertEqual(cap["data"]["role"], "invited to thread #79")
         asyncio.run(scenario())
 
 

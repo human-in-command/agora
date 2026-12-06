@@ -204,7 +204,7 @@ func (a *Agent) shimSignal(raw any, _ int, _ bool) (*pyjson.Object, error) {
 	a.mu.Unlock()
 
 	if currentOne == "" {
-		a.attach(c, conv, "hook du premier tour")
+		a.attach(c, conv, "first turn hook")
 		currentOne = conv
 	}
 

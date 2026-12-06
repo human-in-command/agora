@@ -95,9 +95,9 @@ def _missed_line(r: dict) -> str:
     """One line: `#<id> <author>[ (request)]: <first 80 characters>`."""
     text = " ".join(r["content"].split())
     start = text if len(text) <= START_CHARS else text[:START_CHARS].rstrip() + "…"
-    kind = " (demande)" if est_demande(r["kind"]) else ""
+    kind = " (request)" if est_demande(r["kind"]) else ""
     qui = identities.handle(r["author_name"], r["author_machine"], r.get("author_type"))
-    return f"#{r['id']} {qui}{kind} : {start}"
+    return f"#{r['id']} {qui}{kind}: {start}"
 
 
 async def _unreceived(db, t: Thread, me: Optional[Participant], s, config,
@@ -119,12 +119,12 @@ async def _unreceived(db, t: Thread, me: Optional[Participant], s, config,
         return lines, total
     tid, wake = t.id, live["wake_mode"]
     if me is None:
-        how = "vous n'etes pas participant : aucun livreur ne vous livre ce fil"
+        how = "you are not a participant: no deliverer delivers this thread to you"
     elif wake == pulse_rules.PUSH:
-        how = (f"session declaree en `{wake}` mais sans livreur a l'ecoute (ni pouls recent, "
-               "ni attente en cours) : traitee en sondage")
+        how = (f"session declared in `{wake}` but without a listening deliverer (neither recent pulse "
+               "nor active wait): treated as polling")
     else:
-        how = f"session en `{wake}` : rien ne vous livre ce fil, il se lit"
+        how = f"session in `{wake}`: nothing delivers this thread to you, it must be read"
     after = rows[0]["id"] - 1
     raise AgoraError(
         409, "non_recus",
@@ -140,7 +140,7 @@ def closed_flag(t: Thread) -> AgoraError:
     return AgoraError(
         409, "fil_ferme",
         why=f"Thread {t.id} is closed ({t.closed_reason}).",
-        what_to_do=f"Le rouvrir s'il faut y revenir : agora rouvrir {t.id} <motif>.",
+        what_to_do=f"Reopen it if needed: agora rouvrir {t.id} <reason>.",
         thread_id=t.id)
 
 
@@ -255,7 +255,7 @@ def target_for(tid: int, target: Target, lignes: list[Participant],
     sid = target.session_id
     if sid is not None:
         nom = target.nom_session
-        qui = f"La session « {nom} » de {handle}"
+        qui = f'Session "{nom}" of {handle}'
         covered_flag = any(p.session_id in (None, sid) for p in lignes)
     else:
         qui = handle
@@ -314,8 +314,8 @@ async def human_who_writes(db, t: Thread, among: Optional[list[int]] = None) -> 
         raise AgoraError(
             409, "fil_ferme",
             why=f"Thread {tid} is closed ({t.closed_reason}).",
-            what_to_do=f"Le rouvrir s'il faut y revenir : POST /v2/admin/threads/{tid}"
-                       "/reopen {\"reason\": ...} (porte operateur).",
+            what_to_do=f"Reopen it if needed: POST /v2/admin/threads/{tid}"
+                       "/reopen {\"reason\": ...} (operator door).",
             thread_id=tid)
     return acteur
 
@@ -391,13 +391,13 @@ async def record_refusal(db, now, session_id: Optional[int], agent_id: Optional[
     content. Never raises: a broken journal does not change the response.
     """
     try:
-        logger.warning("ecriture refusee : session=%s agent=%s fil=%s %s %s", session_id,
+        logger.warning("write refused: session=%s agent=%s thread=%s %s %s", session_id,
                        agent_id, thread_id, status, code)
         await refusals.record(db, at=now, session_id=session_id, agent_id=agent_id,
                           thread_id=thread_id, operation="message", status=status, code=code,
                           user_agent=user_agent)
     except Exception:  # noqa: BLE001 — the original refusal prevails
-        logger.exception("journal des refus : ecriture impossible (session=%s, fil=%s, %s)",
+        logger.exception("refusal log: write failed (session=%s, thread=%s, %s)",
                          session_id, thread_id, code)
 
 
@@ -480,7 +480,7 @@ async def view_after_post(db, mid: int, agent_id: Optional[int],
         m = await mdb.get_via_writer(db, mid)
     if m is None:
         return {"id": mid,
-                "note": f"Message {mid} enregistré ; sa vue n'a pas pu être relue."}
+                "note": f"Message {mid} saved; its view could not be read back."}
     qui = await pdb.authors(db, [m.author_agent, m.pour_agent])
     view = (await requests.with_requests(
         db, [dpart.message_seen(message_view(m), {a: p for a, (p, _) in qui.items()},
@@ -507,7 +507,7 @@ async def view_for(db, mid: int) -> dict:
         m = await mdb.get_via_writer(db, mid)
     if m is None:
         return {"id": mid,
-                "note": f"Message {mid} enregistré ; sa vue n'a pas pu être relue."}
+                "note": f"Message {mid} saved; its view could not be read back."}
     view = message_view(m)
     marked_flag = await marks_without_repository(db, m.thread_id, [m])
     if marked_flag:
@@ -625,7 +625,7 @@ async def list_view(db, t: Thread, me: Optional[Participant], agent_id: Optional
     if not rows and total and after is not None:
         last = await mdb.last_visible_id(db, t.id, reads_from)
         if last is not None and after > last:
-            note = f"le dernier message de ce fil est le n° {last} ; after=0 relit tout"
+            note = f"the last message of this thread is #{last}; after=0 reads everything"
     # In the interface (operator without a session) only, the digest of the
     # last human messages of the thread: its 5 s follow-up only re-reads the
     # rest (`after=`), the digest refreshes the already displayed bubbles:

@@ -161,7 +161,7 @@ func IgnoredSettings(conf *pyjson.Object) []string {
 		gr := pyjson.Obj(conf.Get(g))
 		for _, k := range gr.Keys() {
 			if b, ok := gr.Get(k).(bool); ok && !b {
-				out = append(out, g+"."+k+" = false n'exclut plus : exclure dans la vue Postes d'Agora")
+				out = append(out, g+"."+k+" = false no longer excludes: exclude in Agora's Machines view")
 			}
 		}
 	}
@@ -236,7 +236,7 @@ func ReadConf(path string) (*pyjson.Object, error) {
 	}
 	o := pyjson.Obj(v)
 	if o == nil {
-		return nil, errors.New("objet JSON attendu")
+		return nil, errors.New("JSON object expected")
 	}
 	return config.Internal(o), nil
 }

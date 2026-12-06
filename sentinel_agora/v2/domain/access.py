@@ -43,10 +43,10 @@ def validate(raw_input: Optional[str]) -> Optional[str]:
     return valeur
 
 
-REASON_TEAM = ("Un fil d'équipe n'est jamais libre : on n'y entre que par une mise à "
-                "disposition ou sur invitation.")
-REASON_ARCHIVE = "Le fil est archivé : son accès ne change plus."
-REASON_NON_PARTICIPANT = "Seul un participant du fil en change l'accès, et tu n'en fais pas partie."
+REASON_TEAM = ("A team thread is never open-access: entry is only via an availability "
+               "or an invitation.")
+REASON_ARCHIVE = "The thread is archived: its access can no longer change."
+REASON_NON_PARTICIPANT = "Only a thread participant can change its access, and you are not one."
 
 
 def immutable_reason(t: Thread, human_member: bool) -> Optional[str]:

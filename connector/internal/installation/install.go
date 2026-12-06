@@ -134,7 +134,7 @@ func Install(o Options) int {
 		// malformed is said, without a call to Agora.
 		code, err := CleanCode(o.Code)
 		if err != nil {
-			fmt.Fprintf(o.Output, "agora installer : %v\n", err)
+			fmt.Fprintf(o.Output, "agora install: %v\n", err)
 			return Usage
 		}
 		o.Code = code
@@ -145,11 +145,11 @@ func Install(o Options) int {
 		in.say("agora install: missing Agora URL (--url https://agora.example.com, AGORA_URL, or ~/.agora/config.json)")
 		return Usage
 	}
-	in.say("Agora — installation de cette machine (%s, %s)", version.Text(), in.url)
+	in.say("Agora — installing this machine (%s, %s)", version.Text(), in.url)
 
 	token, cfg, err := in.findToken()
 	if err != nil {
-		in.say("agora installer : %v", err)
+		in.say("agora install: %v", err)
 		return Unreachable
 	}
 	in.token = token
@@ -261,7 +261,7 @@ func (in *installation) findToken() (string, *pyjson.Object, error) {
 	}
 	var inj *api.Unreachable
 	if errors.As(err, &inj) {
-		return "", nil, fmt.Errorf("Agora injoignable sur %s (%v)", in.url, err)
+		return "", nil, fmt.Errorf("Agora unreachable at %s (%v)", in.url, err)
 	}
 	return "", nil, err
 }

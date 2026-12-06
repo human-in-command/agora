@@ -10,7 +10,7 @@
   "session": 61
  },
  "reponse_depot": {
-  "message": {"id": 7740, "content": "1 pièce jointe : rapport.docx (archive ZIP, 18 Ko, application/zip) — `agora piece 88 13`"},
+  "message": {"id": 7740, "content": "1 attachment: rapport.docx (ZIP archive, 18 Ko, application/zip) — `agora piece 88 13`"},
   "piece": {"id": 13, "nom": "rapport.docx", "type": "application/zip", "taille": 18432}
  },
  "message": {

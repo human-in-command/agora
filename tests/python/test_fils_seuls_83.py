@@ -72,23 +72,23 @@ class Consigne(unittest.TestCase):
     def test_retour_seulement_dans_les_fils_partages(self):
         c = self._c([{"id": 98, "sujet": "Cycle"}, {"id": 523, "sujet": "TK-1079", "seul": True},
                      {"id": 545, "sujet": "TK-940", "seul": True}])
-        self.assertIn("écris dans chacun de ces fils (#98)", c)
+        self.assertIn("post once in each of these threads (#98)", c)
         self.assertIn("agora ecrire 98", c)
-        self.assertIn("seule (#523, #545)", c)
-        self.assertIn("n'écris pas cette ligne", c)
-        self.assertIn("garde ceux dont tu as encore besoin", c)
+        self.assertIn("alone (#523, #545)", c)
+        self.assertIn("do not post this line", c)
+        self.assertIn("keep those you still need", c)
 
     def test_sans_fil_seul_inchange(self):
         c = self._c([{"id": 98, "sujet": "Cycle"}, {"id": 99, "sujet": "Autre"}])
-        self.assertIn("écris dans chacun de ces fils, une fois", c)
-        self.assertNotIn("n'écris pas", c)
+        self.assertIn("post once in each of these threads", c)
+        self.assertNotIn("do not post", c)
 
     def test_tous_seuls_le_retour_va_partout(self):
         """Agora needs a message to know that the successor has come back."""
         c = self._c([{"id": 523, "sujet": "TK-1079", "seul": True}])
-        self.assertIn("écris dans chacun de ces fils, une fois", c)
+        self.assertIn("post once in each of these threads", c)
         self.assertIn("agora ecrire 523", c)
-        self.assertNotIn("n'écris pas", c)
+        self.assertNotIn("do not post", c)
 
 
 class FinDeSession(unittest.TestCase):

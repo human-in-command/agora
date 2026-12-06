@@ -19,8 +19,8 @@ class Rappel(unittest.TestCase):
         self.assertEqual(r["rule"], "nom_provisoire")
         self.assertEqual(
             r["line"],
-            "tu écris sous un nom provisoire (janeh) : agora role \"<ton rôle>\" — un nom tiré "
-            "au sort ne dit pas à l'humain à qui il parle.")
+            'you are writing under a provisional name (janeh): agora role "<your role>" — '
+            "a random name does not tell the human who they are talking to.")
 
     def test_role_pose_rien(self):
         self.assertIsNone(dn.reminder("Expert Agora", "janeh", None, T0))

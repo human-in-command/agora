@@ -205,8 +205,8 @@ func (p *Permissions) handle(req map[string]any, pid int, aPID bool, c net.Conn)
 			case "open":
 				continue
 			case "allowed", "denied":
-				p.journal(fmt.Sprintf("permission %s : %s par l'humain dans Agora", did,
-					pyjson.Str(words.Local(words.PermissionState, o["state"]))))
+				p.journal(fmt.Sprintf("permission %s: %s by human in Agora", did,
+					pyjson.Str(o["state"])))
 				return p.rep(o)
 			default:
 				return p.rep(map[string]any{"state": o["state"]})

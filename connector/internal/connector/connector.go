@@ -199,7 +199,7 @@ func (c *Connector) TakeRereadSessions() bool {
 func New(conf *pyjson.Object, token string, m contract.Machine, journal func(string)) *Connector {
 	if journal == nil {
 		journal = func(m string) {
-			fmt.Fprintln(os.Stderr, time.Now().Format("2006-01-02T15:04:05")+" agora-connecteur: "+m)
+			fmt.Fprintln(os.Stderr, time.Now().Format("2006-01-02T15:04:05")+" agora-connector: "+m)
 		}
 	}
 	url := ""

@@ -68,9 +68,9 @@ class VocabulaireDuDepot(unittest.TestCase):
         """The accepted break: nothing declared -> "not declared"."""
         e = _etats(self.voc)
         self.assertTrue(all(not x.oui for x in e.values()))
-        self.assertIn("non déclarée", e[WAKE].raison)
+        self.assertIn("not declared", e[WAKE].raison)
         self.assertEqual(e[WAKE].niveau, "session")
-        self.assertEqual(e[QUOTA].raison, "aucun compte rattaché à la session")
+        self.assertEqual(e[QUOTA].raison, "no account attached to this session")
 
 
 class Calcul(unittest.TestCase):
@@ -99,15 +99,15 @@ class Calcul(unittest.TestCase):
         vieille = dc.Declaration.from_json({"presentes": {WAKE: {"via": "relais"}}})
         e = _etats(self.voc, dc.SessionView(agent_type="claude-code", poste=vieille))
         self.assertFalse(e[WAKE].oui)
-        self.assertIn("avant le contrat actuel", e[WAKE].raison)
+        self.assertIn("predates the current contract", e[WAKE].raison)
 
     def test_declaration_muette(self):
         s = dc.SessionView(agent_type="zcode", poste=_decl(self.voc, {}))
-        self.assertEqual(_etats(self.voc, s)[WAKE].raison, "non déclarée par le connecteur")
+        self.assertEqual(_etats(self.voc, s)[WAKE].raison, "not declared by the connector")
 
     def test_session_terminee(self):
         e = _etats(self.voc, dc.SessionView(agent_type="claude-code", terminee=True))
-        self.assertTrue(all(x.raison == "la session est terminée" for x in e.values()))
+        self.assertTrue(all(x.raison == "session has ended" for x in e.values()))
 
     def test_resume_et_ordre(self):
         s = dc.SessionView(agent_type="claude-code", poste=_decl(
@@ -122,7 +122,7 @@ class Calcul(unittest.TestCase):
         d = _decl(self.voc, {"presentes": {BROWSE: {"via": "racines"}}}, "machine")
         self.assertEqual(dc.declared_states(self.voc, d, "machine"),
                          {BROWSE: {"etat": "oui", "fiabilite": "observe", "via": "racines"}})
-        self.assertIn("aucun connecteur", dc.declared_states(self.voc, None, "machine")
+        self.assertIn("no connector", dc.declared_states(self.voc, None, "machine")
                       [BROWSE]["raison"])
 
     def test_aller_retour_json(self):

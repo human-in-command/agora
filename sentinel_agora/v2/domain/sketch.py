@@ -251,45 +251,45 @@ def sketch_carrier_lines(scene: Optional[dict]) -> list[str]:
 
     parts = []
     if boxes:
-        parts.append(f"{len(boxes)} cadre{'s' if len(boxes) > 1 else ''}")
+        parts.append(f"{len(boxes)} box{'es' if len(boxes) > 1 else ''}")
     if arrows:
-        parts.append(f"{len(arrows)} flèche{'s' if len(arrows) > 1 else ''}")
+        parts.append(f"{len(arrows)} arrow{'s' if len(arrows) > 1 else ''}")
     if texts:
-        parts.append(f"{len(texts)} texte{'s' if len(texts) > 1 else ''}")
+        parts.append(f"{len(texts)} text{'s' if len(texts) > 1 else ''}")
     if strokes:
-        parts.append(f"{len(strokes)} trait{'s' if len(strokes) > 1 else ''} libre{'s' if len(strokes) > 1 else ''}")
-    background_text = " sur capture annotée" if with_image_fond else ""
-    header = (f"{PREFIX_LINE}Toile {round(largeur)}×{round(height)}{background_text} — "
-              f"{', '.join(parts) or 'image annotée'} :")
+        parts.append(f"{len(strokes)} freehand stroke{'s' if len(strokes) > 1 else ''}")
+    background_text = " on annotated screenshot" if with_image_fond else ""
+    header = (f"{PREFIX_LINE}Canvas {round(largeur)}×{round(height)}{background_text} — "
+              f"{', '.join(parts) or 'annotated image'}:")
 
     body: list[str] = []
     for b in boxes:
         adj = f" {b['ton']}" if b["ton"] else ""
-        nom = f" « {b['texte']} »" if b["texte"] else ""
-        body.append(f"{PREFIX_LINE}• Cadre{adj}{nom} [{b['zone']}, {b['bornes']}]")
+        nom = f' "{b["texte"]}"' if b["texte"] else ""
+        body.append(f"{PREFIX_LINE}• Box{adj}{nom} [{b['zone']}, {b['bornes']}]")
 
     for fl in arrows:
-        adj = " violette" if fl["ton"] == "violet" else (" verte" if fl["ton"] == "vert" else (f" {fl['ton']}" if fl["ton"] else ""))
+        adj = f" {fl['ton']}" if fl["ton"] else ""
         dep = _nearby_frame(fl["x1"], fl["y1"], boxes) or f"[{fl['z1']}]"
         arr = _nearby_frame(fl["x2"], fl["y2"], boxes) or f"[{fl['z2']}]"
         leg = f" ({fl['texte']})" if fl["texte"] else ""
-        body.append(f"{PREFIX_LINE}• Flèche{adj}{leg} : {dep} ──▶ {arr}")
+        body.append(f"{PREFIX_LINE}• Arrow{adj}{leg}: {dep} ──▶ {arr}")
 
     for tx in texts:
         adj = f" {tx['ton']}" if tx["ton"] else ""
-        body.append(f"{PREFIX_LINE}• Texte{adj} « {tx['texte']} » [{tx['zone']}, {tx['pos']}]")
+        body.append(f'{PREFIX_LINE}• Text{adj} "{tx["texte"]}" [{tx["zone"]}, {tx["pos"]}]')
 
     if len(strokes) <= 3:
         for tr in strokes:
             adj = f" {tr['ton']}" if tr["ton"] else ""
-            body.append(f"{PREFIX_LINE}• Trait libre{adj} [{tr['zone']}, {tr['bornes']}]")
+            body.append(f"{PREFIX_LINE}• Freehand stroke{adj} [{tr['zone']}, {tr['bornes']}]")
     elif strokes:
         zones = sorted({tr["zone"] for tr in strokes})
-        tones = sorted({tr["ton"] or "blanc" for tr in strokes})
-        body.append(f"{PREFIX_LINE}• {len(strokes)} traits libres ({', '.join(tones)}) dans [{', '.join(zones)}]")
+        tones = sorted({tr["ton"] or "white" for tr in strokes})
+        body.append(f"{PREFIX_LINE}• {len(strokes)} freehand strokes ({', '.join(tones)}) in [{', '.join(zones)}]")
 
     if len(body) > LINES_AGENT_MAX - 1:
         rest = len(body) - (LINES_AGENT_MAX - 2)
-        body = body[:LINES_AGENT_MAX - 2] + [f"{PREFIX_LINE}• … et {rest} autre{'s' if rest > 1 else ''} élément{'s' if rest > 1 else ''} (voir l'image PNG)"]
+        body = body[:LINES_AGENT_MAX - 2] + [f"{PREFIX_LINE}• … and {rest} more element{'s' if rest > 1 else ''} (see PNG image)"]
 
     return [header, *body]

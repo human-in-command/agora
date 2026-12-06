@@ -130,7 +130,7 @@ class Reconnaissance(unittest.TestCase):
     def test_le_porteur_dit_le_type_de_l_audio(self):
         self.assertEqual(
             P.carrier_text("voix.mp3", 503_085, "audio/mpeg", thread=906, piece_id=834),
-            "1 pièce jointe : voix.mp3 (491 Ko, audio/mpeg) — `agora piece 906 834`")
+            "1 attachment: voix.mp3 (491 Ko, audio/mpeg) — `agora piece 906 834`")
 
 
 class Entetes(unittest.TestCase):

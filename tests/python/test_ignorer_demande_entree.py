@@ -45,7 +45,7 @@ class QuiPeutIgnorer(unittest.TestCase):
         self.assertEqual(di.clean_refusal_reason("  Fil perso de Clara  "), "Fil perso de Clara")
         self.assertEqual(di.clean_refusal_reason(None), "")
         l = svc.refusal_line("tactique-claude@sentinel#pilote", "Fil perso de Clara", 2548, "Machine Learning.")
-        self.assertIn("Entrée refusée par tactique-claude@sentinel#pilote (Fil perso de Clara)", l)
+        self.assertIn("Join request refused by tactique-claude@sentinel#pilote (Fil perso de Clara)", l)
         self.assertIn("2548", l)
         self.assertLessEqual(len(l), 200)
 

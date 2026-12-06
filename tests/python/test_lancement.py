@@ -213,24 +213,24 @@ class Consigne(unittest.TestCase):
     def test_avec_brief(self):
         c = dl.consigne(thread_ident=7, sujet="Revue", requester="Clara",
                         brief="Relis le diff.", brief_message=812)
-        self.assertEqual(c, "Brief de Clara, fil 7 « Revue » (msg 812) :\n\nRelis le diff.")
+        self.assertEqual(c, 'Brief from Clara, thread 7 "Revue" (msg 812):\n\nRelis le diff.')
         for r in self.RETIREES:
             self.assertNotIn(r, c)
 
     def test_avec_brief_sans_son_message(self):
         c = dl.consigne(thread_ident=7, sujet="Revue", requester="Clara", brief="Relis le diff.")
-        self.assertEqual(c, "Brief de Clara, fil 7 « Revue » :\n\nRelis le diff.")
+        self.assertEqual(c, 'Brief from Clara, thread 7 "Revue":\n\nRelis le diff.')
 
     def test_sans_brief(self):
         c = dl.consigne(thread_ident=7, sujet="Revue", requester="Clara", brief="")
-        self.assertEqual(c, "Lancée par Clara depuis le fil 7 « Revue », sans brief : lis le "
-                            "fil (`agora lire 7`) et fais ce qu'il demande.")
+        self.assertEqual(c, 'Spawned by Clara from thread 7 "Revue", without a brief: read the '
+                            "thread (`agora lire 7`) and follow its instructions.")
         for r in self.RETIREES:
             self.assertNotIn(r, c)
 
     def test_sans_fil(self):
         self.assertEqual(dl.consigne(thread_ident=None, sujet="", requester="Clara", brief="B"),
-                         "Brief de Clara :\n\nB")
+                         "Brief from Clara:\n\nB")
         self.assertTrue(dl.consigne(thread_ident=None, sujet="", requester="Clara", brief=""))
 
     def test_jamais_vide_ni_option(self):
@@ -264,22 +264,22 @@ class ExpirationTest(unittest.TestCase):
 
     def test_poste_mort_en_cours_echoue(self):
         r = self._exp(silence_s=90 + dl.EXECUTION_S + 1, age_s=400)
-        self.assertIn("ne donne plus signe de vie", r)
-        self.assertIn("jamais rendue", r)
+        self.assertIn("has not reported in", r)
+        self.assertIn("never returned", r)
         self.assertIn("sentinel", r)
 
     def test_poste_mort_demandee_echoue(self):
         r = self._exp("demandee", silence_s=90 + dl.EXECUTION_S + 1, age_s=30)
-        self.assertIn("personne ne l'a prise", r)
+        self.assertIn("nobody claimed it", r)
 
     def test_poste_jamais_vu(self):
-        self.assertIn("ne donne plus signe de vie", self._exp(silence_s=None))
+        self.assertIn("has not reported in", self._exp(silence_s=None))
 
     def test_delai_maximal_poste_vivant(self):
         r = self._exp("en_cours", age_s=dl.DELAY_MAX_S + 1)
-        self.assertIn("aucun résultat", r)
+        self.assertIn("no result", r)
         r = self._exp("demandee", age_s=dl.DELAY_MAX_S + 1)
-        self.assertIn("aucun service de poste ne l'a prise", r)
+        self.assertIn("no host service claimed it", r)
         self.assertIsNone(self._exp("en_cours", age_s=dl.DELAY_MAX_S - 1))
 
     def test_etats_fermes_jamais_expires(self):

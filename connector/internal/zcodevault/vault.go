@@ -163,7 +163,7 @@ func DecryptVault(value string) (string, error) {
 	}
 	parts := strings.Split(value[len(prefix):], ".")
 	if len(parts) != 3 {
-		return "", errors.New("coffre : format enc:v1 inattendu (3 parties attendues)")
+		return "", errors.New("vault: unexpected enc:v1 format (expected 3 parts)")
 	}
 	var raw [3][]byte
 	for i, p := range parts {
@@ -175,7 +175,7 @@ func DecryptVault(value string) (string, error) {
 	}
 	iv, tag, encrypted := raw[0], raw[1], raw[2]
 	if len(iv) == 0 || len(tag) == 0 || len(encrypted) == 0 {
-		return "", errors.New("coffre : partie vide dans enc:v1")
+		return "", errors.New("vault: empty part in enc:v1")
 	}
 
 	key := sha256.Sum256([]byte(vaultSecret()))
@@ -191,7 +191,7 @@ func DecryptVault(value string) (string, error) {
 	sealed := append(append([]byte{}, encrypted...), tag...)
 	plain, err := gcm.Open(nil, iv, sealed, nil)
 	if err != nil {
-		return "", errors.New("coffre : jeton authentique GCM incorrect")
+		return "", errors.New("vault: invalid GCM authentication tag")
 	}
 	return string(plain), nil
 }

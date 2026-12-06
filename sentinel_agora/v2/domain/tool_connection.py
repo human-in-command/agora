@@ -97,28 +97,28 @@ def hour_text(depuis: Optional[str], now: datetime) -> Optional[str]:
     local = t.astimezone(PARIS)
     hm = f"{local.hour:02d}h{local.minute:02d}"
     if now - t > timedelta(hours=20):
-        return f"le {local.day:02d}/{local.month:02d} à {hm}"
+        return f"on {local.day:02d}/{local.month:02d} at {hm}"
     return hm
 
 
 def text_value(outil: Optional[str], machine: Optional[str], depuis: Optional[str],
           now: datetime) -> str:
-    """« Claude déconnecté sur sentinel depuis 00h21 »."""
-    t = f"{tool_name(outil)} déconnecté sur {machine or 'son poste'}"
+    """'Claude disconnected on sentinel since 00h21'."""
+    t = f"{tool_name(outil)} disconnected on {machine or 'its host'}"
     h = hour_text(depuis, now)
-    return f"{t} depuis {h}" if h else t
+    return f"{t} since {h}" if h else t
 
 
 def card_sentence(outil: Optional[str], machine: Optional[str], depuis: Optional[str],
                  pending: Optional[int], now: datetime) -> str:
-    """The sentence of the card: « Claude Code est déconnecté sur sentinel
-    depuis 00h21 ; 2 messages attendent »."""
-    t = f"{tool_name(outil)} est déconnecté sur {machine or 'son poste'}"
+    """The sentence of the card: 'Claude Code is disconnected on sentinel
+    since 00h21; 2 messages waiting'."""
+    t = f"{tool_name(outil)} is disconnected on {machine or 'its host'}"
     h = hour_text(depuis, now)
     if h:
-        t += f" depuis {h}"
+        t += f" since {h}"
     if isinstance(pending, int) and pending > 0:
-        t += " ; 1 message attend" if pending == 1 else f" ; {pending} messages attendent"
+        t += "; 1 message waiting" if pending == 1 else f"; {pending} messages waiting"
     return t
 
 

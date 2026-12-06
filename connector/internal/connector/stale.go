@@ -54,7 +54,7 @@ func (c *Connector) detectStale() bool {
 		if len(report) == 0 {
 			c.Journal("stale: no legacy Agora files")
 		} else {
-			c.Journal("perimes : fichiers de l'ancien Agora : " + strings.Join(report, ", "))
+			c.Journal("stale: files from previous Agora: " + strings.Join(report, ", "))
 		}
 	}
 	return change

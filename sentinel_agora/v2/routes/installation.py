@@ -171,7 +171,7 @@ def read_manifest(path: Path) -> Optional[dict]:
     try:
         m = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
-        raise rules.InvalidManifest(f"{path.name} illisible ({type(e).__name__})") from None
+        raise rules.InvalidManifest(f"{path.name} unreadable ({type(e).__name__})") from None
     return rules.validate_manifest(m)
 
 

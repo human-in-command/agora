@@ -77,7 +77,7 @@ function enrollGuide() {
     h('ol', { class: 'enr-steps' },
       h('li', null, tp('admin.guide_easy')),
       h('li', null, tp('admin.guide_without_pre'),
-        h('code', { class: 'mono', text: 'agora enroler --compte <ton identifiant>' }),
+        h('code', { class: 'mono', text: tp('admin.enroll_cmd') }),
         tp('admin.guide_without_mid', { codes: t('admin.pending_codes') }),
         tp('admin.guide_without_post')),
       h('li', null, tp('admin.guide_check')),

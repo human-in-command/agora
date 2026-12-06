@@ -81,12 +81,12 @@ func (z *ZCode) adoptEngine(folder string, ev *persistedEngine) bool {
 		z.journal("connecting to relay for %s: attempt %d/3 failed (%v)", folder, trial, err)
 		time.Sleep(time.Second)
 		if v, _ := z.machine.ProcessAlive(ev.PID, ev.Start); !v {
-			err = fmt.Errorf("relais %d parti entre deux essais", ev.PID)
+			err = fmt.Errorf("relay %d exited between attempts", ev.PID)
 			break
 		}
 	}
 	if err != nil {
-		z.journal("moteur de %s tenu pour mort (socket %s : %v)", folder, ev.Socket, err)
+		z.journal("engine for %s considered dead (socket %s: %v)", folder, ev.Socket, err)
 		cut() // the registry designates this relay: it no longer serves anyone
 		z.removeEngine(folder)
 		return false
@@ -94,7 +94,7 @@ func (z *ZCode) adoptEngine(folder string, ev *persistedEngine) bool {
 	if banner.PID != ev.PID || banner.Start != ev.Start ||
 		!z.sameEngineAlive(banner.Engine.PID, banner.Engine.Start) {
 		c.Close()
-		z.journal("moteur de %s tenu pour mort (la socket %s parle d'un autre relais ou d'un moteur parti)", folder, ev.Socket)
+		z.journal("engine for %s considered dead (socket %s belongs to another relay or an exited engine)", folder, ev.Socket)
 		z.removeEngine(folder)
 		return false
 	}

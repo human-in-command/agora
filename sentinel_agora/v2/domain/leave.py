@@ -44,7 +44,7 @@ REASON_MAX = 200
 # The first connector version that sends the reason. Older, or unknown: a
 # departure without reason is accepted.
 REASON_THRESHOLD = "0.1.45"
-OLD_CLIENT_REASON = "(client à mettre à jour)"
+OLD_CLIENT_REASON = "(client needs update)"
 
 
 def raison(raw_value: Optional[str]) -> str:

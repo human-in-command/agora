@@ -137,13 +137,13 @@ class Regles(unittest.TestCase):
 
     def test_les_lignes_d_ariane(self):
         l = P.line_proposal("autre", "modification", 3, 12, 88, "Sujet")
-        self.assertIn("autre propose une modification de ton bloc #3", l)
+        self.assertIn("autre proposed an edit to your block #3", l)
         self.assertIn("— agora proposition lire 88 12", l)
-        self.assertIn("l'archivage", P.line_proposal("autre", "archivage", 3, 12, 88, "S"))
-        self.assertIn("a accepté ta proposition #12 sur le bloc #3",
+        self.assertIn("archiving", P.line_proposal("autre", "archivage", 3, 12, 88, "S"))
+        self.assertIn("accepted your proposal #12 on block #3",
                       P.line_decision("nexus", "acceptee", 3, 12, 88, "S"))
-        self.assertIn("a refusé", P.line_decision("nexus", "refusee", 3, 12, 88, "S"))
-        self.assertIn("Clara a corrigé ton bloc #3",
+        self.assertIn("rejected", P.line_decision("nexus", "refusee", 3, 12, 88, "S"))
+        self.assertIn("Clara edited your block #3",
                       P.line_correction("Clara", "modification", 3, 88, "S"))
         long = P.line_proposal("autre", "modification", 3, 12, 88, "S" * 400)
         self.assertLessEqual(len(long), 200)
@@ -216,7 +216,7 @@ class Service(unittest.TestCase):
         self.assertEqual((vue["id"], prevenu), (12, "nexus@sentinel"))
         self.assertEqual((vus["champs"]["geste"], vus["agent"]), ("modification", 9))
         ligne = prevenir.await_args.args[4]("autre")
-        self.assertIn("propose une modification de ton bloc #3", ligne)
+        self.assertIn("proposed an edit to your block #3", ligne)
 
     def test_proposer_sur_son_bloc_422(self):
         with mock.patch.object(st, "_guard", return_value=[]):
@@ -257,7 +257,7 @@ class Service(unittest.TestCase):
         self.assertEqual((vus["etat"], vus["agent"]), ("acceptee", 5))
         self.assertIn("a_refaire", vus["a_reprendre"])
         self.assertEqual(prevenir.await_args.args[3:5], (9, 8))
-        self.assertIn("a accepté ta proposition #12", prevenir.await_args.args[7]("nexus"))
+        self.assertIn("accepted your proposal #12", prevenir.await_args.args[7]("nexus"))
 
     def test_l_humain_accepte_tout_bloc(self):
         with mock.patch.object(st, "_open"):
@@ -295,7 +295,7 @@ class Service(unittest.TestCase):
                                            "  trop long ")
         self.assertEqual((vus["etat"], vus["raison"]), ("refusee", "trop long"))
         self.assertEqual(out["reveille"], "autre@sentinel")
-        self.assertIn("a refusé", prevenir.await_args.args[7]("nexus"))
+        self.assertIn("rejected", prevenir.await_args.args[7]("nexus"))
 
     def test_retirer_par_son_auteur_seul(self):
         out, vus, prevenir = self._decider(st.remove, AUTRE, _prop(), _bloc())
@@ -324,7 +324,7 @@ class Service(unittest.TestCase):
         self.assertEqual((out["proposition"]["etat"], out["reveille"]),
                          ("acceptee", "nexus@sentinel"))
         self.assertEqual((vus["champs"]["contenu"], vus["agent"]), ("corrige", 1))
-        self.assertIn("Clara a corrigé ton bloc #3", prevenir.await_args.args[4]("Clara"))
+        self.assertIn("Clara edited your block #3", prevenir.await_args.args[4]("Clara"))
 
     def test_la_liste_refuse_un_etat_inconnu(self):
         e = refus(lambda: st.page_proposals(None, 88, 7, "fermee", None, 20))

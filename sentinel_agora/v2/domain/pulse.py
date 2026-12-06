@@ -100,7 +100,7 @@ INTERFACE = "interface"
 
 PUSH, POLL = "poussee", "sondage"
 # The plain label of a mode (a single table).
-MODE_LABELS: dict[str, str] = {PUSH: "poussée", POLL: "sondage"}
+MODE_LABELS: dict[str, str] = {PUSH: "push", POLL: "polling"}
 # The Agora clients that read their threads themselves: no delivery process comes
 # with them, and the wake adapter they declare says so (`sondage`, `api`). Kinds
 # of clients shipped by Agora, not tools.
@@ -113,12 +113,11 @@ ADAPTER_IDE_HOOKS = "cursor-ide"
 # wake-up).
 APPLICATION_KIND = "application"
 RELIABILITIES = ("officiel", "observe", "suppose")
-REASON_ENDED = "la session est terminée"
-REASON_WITHOUT_DELIVERER = ("aucun livreur à l'écoute (le connecteur de sa machine ne la déclare "
-                       "pas, et aucun livreur ne bat pour elle ; déclarée par l'API sans le connecteur, une "
-                       "session reste ainsi : le chemin normal est la cale de l'outil)")
-REASON_POLL = ("elle lit ses fils elle-même, sans livreur (une application, ou un client "
-                  "qui sonde)")
+REASON_ENDED = "session has ended"
+REASON_WITHOUT_DELIVERER = ("no active push deliverer (its host's connector does not declare "
+                       "it, and no deliverer is pulsing for it; declared via the API without the connector, a "
+                       "session stays this way: the normal path is the tool's shim)")
+REASON_POLL = ("reads its threads by polling (an application, or a polling client)")
 
 
 @dataclass(frozen=True)
@@ -149,16 +148,16 @@ class Wakeup:
         return out
 
     def line(self) -> str:
-        """In one line, for the sheet: « poussée (par le connecteur de la
-        machine…) », « sondage (reason) »."""
+        """In one line, for the sheet: 'push (via host connector...)',
+        'polling (reason)'."""
         if self.oui:
             d = self.precision or self.via
-            return f"poussée ({d})" if d else "poussée"
+            return f"push ({d})" if d else "push"
         if self.raison == dc.IDE_TURN:
-            return f"poussée ({dc.IDE_TURN})"
+            return f"push ({dc.IDE_TURN})"
         if self.mode == PUSH:
-            return "poussée (son livreur ne bat pas encore)"
-        return f"sondage ({self.raison})" if self.raison else "sondage"
+            return "push (deliverer not pulsing yet)"
+        return f"polling ({self.raison})" if self.raison else "polling"
 
 
 def mode_a_la_declaration(machine_kind_value: Optional[str], adapter: Optional[str]) -> str:
@@ -245,10 +244,10 @@ def wakeup(now: datetime, row: Mapping, window_s: float) -> Wakeup:
     if p is not None and p > now - timedelta(seconds=float(window_s)):
         age = max(0, int((now - p).total_seconds()))
         # `livreur` other than `connecteur`: not claimed yet.
-        via = ("le flux du connecteur de sa machine" if row.get("livreur") == "connecteur"
-               else "son livreur bat pour elle")
+        via = ("its host's connector stream" if row.get("livreur") == "connecteur"
+               else "its deliverer is pulsing for it")
         return Wakeup(PUSH, "pouls", True, via=via,
-                      precision=f"pouls il y a {age} s, sans déclaration du connecteur")
+                      precision=f"pulse {age} s ago, without connector declaration")
     if row.get("wake_mode") == PUSH:
         # Claimed, IDE adapter. The hooks deliver on the next turn; the absence of a pulse
         # does not mean "no delivery process".
@@ -278,9 +277,9 @@ def served_by_ide_hooks(row: Mapping) -> bool:
 # say (the connector refuses for another reason, a delivery process expected, an
 # ended session), NO sentence: the functional state already speaks.
 
-WAKEUP_WAIT = "se réveille seul à chaque message"
-WAIT_WITHOUT_WAKEUP = "lit quand on le lui demande, ne se réveille pas"
-IDE_WAIT = "lit ses messages au prochain tour de l'IDE"
+WAKEUP_WAIT = "wakes automatically on every message"
+WAIT_WITHOUT_WAKEUP = "reads when asked, does not wake automatically"
+IDE_WAIT = "reads its messages on the next IDE turn"
 
 
 def waiting(rv: Optional[Wakeup], agent_type: Optional[str] = None) -> Optional[str]:
@@ -373,50 +372,44 @@ def agent_state(states: Iterable[str]) -> str:
 def _ago(now: datetime, then) -> str:
     t = _dt(then)
     if t is None:
-        return "jamais"
+        return "never"
     minutes = int((now - t).total_seconds() // 60)
     if minutes < 1:
-        return "il y a moins d'une minute"
+        return "less than a minute ago"
     if minutes < 120:
-        return f"il y a {minutes} min"
+        return f"{minutes} min ago"
     hours = minutes // 60
-    return f"il y a {hours} h" if hours < 48 else f"il y a {hours // 24} j"
+    return f"{hours} h ago" if hours < 48 else f"{hours // 24} d ago"
 
 
 def recipient_line(state: str, now: datetime, last_seen_at=None,
                   wakeup: Optional[Wakeup] = None, disconnection: Optional[str] = None,
                   blocked_one: Optional[str] = None) -> str:
     """What the sender sees for a recipient, in the write response (vision §6:
-    if the session is not alive, the sender sees it at once). `INTERFACE`: the
-    recipient is a human: the line says where their message will be read, not
-    session mechanics they do not have. `reveil`, that of the session giving the
-    state: a session set to "sondage" will never wake: waiting for it to listen
-    again would be a lie; the line then says when it will really read.
-    `deconnexion`, the text of its tool's outage on its host (« Claude
-    déconnecté sur sentinel depuis 00h21 »)."""
+    if the session is not alive, the sender sees it at once)."""
     if state == UNREACHABLE and disconnection:
-        return (f"injoignable : {disconnection} ; votre message lui sera remis au retour "
-                "de la connexion")
+        return (f"unreachable: {disconnection}; your message will be delivered when "
+                "the connection returns")
     if state == UNREACHABLE and blocked_one:
-        return (f"injoignable : livraison bloquee ({blocked_one}) ; votre message attend sur son "
-                "poste et n'entre pas dans sa session")
+        return (f"unreachable: delivery blocked ({blocked_one}); your message is waiting on its "
+                "host and is not entering its session")
     if state == INTERFACE:
-        return "humain : lira dans Pour toi (l'interface)"
+        return "human: will read in For You (the interface)"
     if state == AT_LISTENING:
-        return "a l'ecoute : votre message lui est remis maintenant"
+        return "listening: your message is delivered now"
     if state == BUSY:
-        return ("occupee (en plein tour) : votre message lui est remis pendant ou a la fin "
-                "de ce tour")
+        return ("busy (mid-turn): your message will be delivered during or at the end "
+                "of this turn")
     if state == UNREACHABLE:
         if wakeup is not None and not wakeup.oui and wakeup.mode == POLL:
-            return ("injoignable : ne se réveille pas — il lira vos messages quand on le "
-                    f"lui demandera (dernier signe de vie {_ago(now, last_seen_at)})")
-        return ("injoignable : il le lira quand sa session ecoutera de nouveau (dernier "
-                f"signe de vie {_ago(now, last_seen_at)})")
+            return ("unreachable: does not wake automatically — it will read your messages when "
+                    f"asked (last sign of life {_ago(now, last_seen_at)})")
+        return ("unreachable: it will read it when its session listens again (last "
+                f"sign of life {_ago(now, last_seen_at)})")
     if state == INACTIVE:
-        return (f"injoignable : aucun signe de vie depuis {_ago(now, last_seen_at)} ; "
-                "probablement fermee, vos messages attendront sa prochaine session")
-    return "aucune session ouverte : vos messages attendront sa prochaine session"
+        return (f"unreachable: no sign of life since {_ago(now, last_seen_at)}; "
+                "probably closed, your messages will wait for its next session")
+    return "no open session: your messages will wait for its next session"
 
 
 def blockage_view(row: Mapping) -> Optional[dict]:

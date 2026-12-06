@@ -227,23 +227,23 @@ class Textes(unittest.TestCase):
     def test_cadence(self):
         p = R.planifier(NOW, dans="20m", toutes="20m", jusqu_a="3h")
         self.assertEqual(R.cadence(p, NOW),
-                         "toutes les 20 min, de 20:20 à 23:00 (9 occurrences au plus)")
-        self.assertEqual(R.cadence(R.planifier(NOW, a="14:00"), NOW), "une fois, le 09/10 14:00")
+                         "every 20 min, from 20:20 to 23:00 (at most 9 occurrences)")
+        self.assertEqual(R.cadence(R.planifier(NOW, a="14:00"), NOW), "once, on 09/10 14:00")
 
     def test_cadence_lointaine_dit_l_annee(self):
         p = R.planifier(NOW, dans="1j", toutes="1j", jusqu_a="2ans")
         self.assertEqual(R.cadence(p, NOW),
-                         "chaque jour, de 09/10 20:00 à 07/10/2028 20:00 (730 occurrences au plus)")
+                         "every day, from 09/10 20:00 to 07/10/2028 20:00 (at most 730 occurrences)")
 
     def test_periodes(self):
-        self.assertEqual(R.readable_period(60), "chaque minute")
-        self.assertEqual(R.readable_period(1200), "toutes les 20 min")
-        self.assertEqual(R.readable_period(3600), "chaque heure")
-        self.assertEqual(R.readable_period(5400), "toutes les 1 h 30")
-        self.assertEqual(R.readable_period(7200), "toutes les 2 h")
-        self.assertEqual(R.readable_period(86400), "chaque jour")
-        self.assertEqual(R.readable_period(7 * 86400), "tous les 7 jours")
-        self.assertEqual(R.readable_period(93600), "toutes les 1 j 2 h")
+        self.assertEqual(R.readable_period(60), "every minute")
+        self.assertEqual(R.readable_period(1200), "every 20 min")
+        self.assertEqual(R.readable_period(3600), "every hour")
+        self.assertEqual(R.readable_period(5400), "every 1 h 30")
+        self.assertEqual(R.readable_period(7200), "every 2 h")
+        self.assertEqual(R.readable_period(86400), "every day")
+        self.assertEqual(R.readable_period(7 * 86400), "every 7 days")
+        self.assertEqual(R.readable_period(93600), "every 1 j 2 h")
 
     def test_evenement_en_base(self):
         from sentinel_agora.v2.db.messages import EVENTS_IN_DB

@@ -121,11 +121,11 @@ class ChoixDuNiveau(unittest.TestCase):
     def test_la_trace_dit_pourquoi(self):
         ligne = arb.Arbiter().explanation(MODELES, comptes(), 30)
         self.assertTrue(ligne.startswith(f"{NEON_HIGH} (google"), ligne)
-        self.assertIn(f"écarté {GLM_HIGH} (zai, pression 20 — un cran sous le niveau)", ligne)
+        self.assertIn(f"discarded {GLM_HIGH} (zai, pressure 20 — one notch below level)", ligne)
         au_seuil = frozenset({OPUS_M, NEON_HIGH_M})
         ligne = arb.Arbiter().explanation(MODELES, comptes(), 30, preventifs=au_seuil)
-        self.assertTrue(ligne.startswith(f"{GLM_HIGH} (zai, pression 20 — un cran sous le niveau)"), ligne)
-        self.assertIn(f"écarté {NEON_HIGH} (google, pression 50 — préventif)", ligne)
+        self.assertTrue(ligne.startswith(f"{GLM_HIGH} (zai, pressure 20 — one notch below level)"), ligne)
+        self.assertIn(f"discarded {NEON_HIGH} (google, pressure 50 — preventive)", ligne)
 
 
 class ChoixAuLancement(unittest.TestCase):

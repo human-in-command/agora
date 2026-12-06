@@ -47,8 +47,8 @@ class LibelleEnLigneDeCommande(unittest.TestCase):
     def test_une_cle_par_emoji(self):
         self.assertEqual(len(rx.CLES), len(rx.PLAY))
         self.assertEqual(set(rx.CLES.values()), set(rx.EMOJIS))
-        self.assertEqual(rx.CLES["je-regarde"], "👀")
-        self.assertEqual(list(rx.CLES)[:3], ["d-accord", "j-adore", "bien-joue"])  # order of the set
+        self.assertEqual(rx.CLES["looking"], "👀")
+        self.assertEqual(list(rx.CLES)[:3], ["agreed", "love-it", "well-done"])  # order of the set
 
 
 def _l(mid, emoji, uid, nom, quand="t1", **autres):
@@ -82,7 +82,7 @@ class NomDeSession(unittest.TestCase):
         self.assertEqual(out[1][0]["who"], [{"nom": "Clara", "moi": True},
                                             {"nom": "Nexus", "moi": False}])
         self.assertEqual(out[1][0]["count"], 2)
-        self.assertEqual(out[1][1], {"emoji": "👀", "libelle": "Je regarde", "count": 1,
+        self.assertEqual(out[1][1], {"emoji": "👀", "libelle": "Looking", "count": 1,
                                      "mine": False,
                                      "who": [{"nom": "nexus · ab1cd", "moi": False}]})
 
@@ -124,8 +124,8 @@ class Notification(unittest.TestCase):
     def test_meme_texte_que_pour_un_humain(self):
         self.assertEqual(
             rx.notification_line("nexus-claude@sentinel « Nexus »", "✅", 14366, "Le lot est prêt"),
-            "nexus-claude@sentinel « Nexus » a réagi ✅ à ton message 14366 « Le lot est prêt »\n"
-            "Pas de réponse attendue — finis ton tour par « Terminé. ».")
+            'nexus-claude@sentinel « Nexus » reacted ✅ to your message 14366 "Le lot est prêt"\n'
+            'No reply expected — end your turn with "Done.".')
 
 
 class SchemaV74(unittest.TestCase):

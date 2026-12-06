@@ -64,8 +64,8 @@ class EditBody(BaseModel):
 
 async def _human(db, u: MachineAuth):
     return await actor.interface_human(
-        db, u, without="personne au nom de qui lancer la liaison", operation="met à disposition",
-        what_to_do_text="Se connecter à l'interface avec son compte.")
+        db, u, without="no one on whose behalf to start the liaison", operation="makes available",
+        what_to_do_text="Sign in to the UI with your account.")
 
 
 @router.get("/api/v3/ui/availabilities", tags=["interface"])

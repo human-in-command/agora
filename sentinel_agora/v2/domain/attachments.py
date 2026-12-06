@@ -245,8 +245,8 @@ def carrier_text(nom: str, taille: int, type_: str, *, thread: int, piece_id: in
     always show it. A PNG sketch adds its structured spatial lines for all
     agents (hidden in the UI)."""
     nom = nom.replace("`", "'")
-    kind = "archive ZIP, " if type_ == "application/zip" else ""
-    header = (f"1 pièce jointe : {nom} ({kind}{taille_readable(taille)}, {type_}) — "
+    kind = "ZIP archive, " if type_ == "application/zip" else ""
+    header = (f"1 attachment: {nom} ({kind}{taille_readable(taille)}, {type_}) — "
               f"`agora piece {thread} {piece_id}`")
     if sketch_lines:
         return "\n".join([header, *sketch_lines])

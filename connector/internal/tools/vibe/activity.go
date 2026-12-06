@@ -48,7 +48,7 @@ func addResult(t *tokens, r Result, at string) *tokens {
 // noteResult: records the Vibe session ID, model, and usage of a finished turn.
 func (a *Agent) noteResult(c *conversation, r Result) {
 	if r.Session != "" {
-		a.attach(c, r.Session, "sortie du tour")
+		a.attach(c, r.Session, "turn output")
 	}
 	if r.Steps == 0 && r.Usage.Input == 0 && r.Usage.Output == 0 && r.Context <= 0 && r.Model == "" {
 		return

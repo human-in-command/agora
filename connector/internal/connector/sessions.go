@@ -245,7 +245,7 @@ func (c *Connector) sendMetrics(batch []*Item, sentOnes map[string]sentOk, now t
 	for _, el := range batch {
 		k := pyjson.Str(el.SessionID)
 		if x, ok := refusal[k]; ok {
-			c.Journal(fmt.Sprintf("session %s refusee : %s (%s)", k, pyjson.Str(x.Get("code")), pyjson.Str(x.Get("reason"))))
+			c.Journal(fmt.Sprintf("session %s refused: %s (%s)", k, pyjson.Str(x.Get("code")), pyjson.Str(x.Get("reason"))))
 			delete(sentOnes, k)
 		} else {
 			sentOnes[k] = sentOk{el, now}

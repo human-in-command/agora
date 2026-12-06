@@ -127,8 +127,8 @@ async def ui_set(thread_id: int, request: Request, body: SetBody,
     commande : 422 `champ_invalide`, 409 `fil_ferme`."""
     db = request.app.state.db
     qui = await actor.interface_human(
-        db, op, without="un réveil a besoin d'un poseur", operation="pose le réveil",
-        what_to_do_text="Poser un réveil par une session : agora reveil <fil> <texte> --dans 30m.",
+        db, op, without="a wakeup requires a creator", operation="sets the wakeup",
+        what_to_do_text="Set a wakeup from a session: agora reveil <thread> <text> --dans 30m.",
         thread_id=thread_id)
     t, _ = await ui_load_thread(db, thread_id, user_id=op.user_id)
     return v3.contract("POST", "/api/v3/ui/threads/{thread_id}/wakeups", await wakeups.poser(

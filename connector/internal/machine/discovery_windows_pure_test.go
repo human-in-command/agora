@@ -310,8 +310,8 @@ func TestDiscoverWindowsNamesAndConfig(t *testing.T) {
 		sort.Strings(l)
 		t.Fatalf("noms :\n%s", strings.Join(l, "\n"))
 	}
-	if !contract.Contains(journal, `decouverte : worktree C:\Sources\acme\web_portal_main rattache a C:\Sources\acme\web_portal`) {
-		t.Errorf("journal : %v", journal)
+	if !contract.Contains(journal, `discovery: worktree C:\Sources\acme\web_portal_main attached to C:\Sources\acme\web_portal`) {
+		t.Errorf("journal: %v", journal)
 	}
 }
 

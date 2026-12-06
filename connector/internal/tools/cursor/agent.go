@@ -210,7 +210,7 @@ func (a *Agent) approved(repo string) error {
 	a.mu.Unlock()
 	if judge == nil || !judge(repo) {
 		return contract.NewRefusal("project not approved for cursor-agent: %s is not under any confirmed root on this "+
-			"poste ; cocher sa racine (agora installer --revoir, ou la vue Postes)", repo)
+			"machine; check its root (agora install --review, or the Machines view)", repo)
 	}
 	if checked == nil || !checked(repo) {
 		return contract.NewRefusal("%s — %s (cursor-agent)", contract.RefusalRepositoryNotApproved, repo)
@@ -286,7 +286,7 @@ func (a *Agent) DetectInstallation() (*contract.Installation, error) {
 func (a *Agent) LocalSession(ref contract.SessionRef) (*contract.LocalSession, *contract.No) {
 	key := strings.TrimSpace(ref.SessionKey)
 	if !ConversationRe.MatchString(key) {
-		return nil, &contract.No{Reason: "session cursor-agent sans session_id lisible"}
+		return nil, &contract.No{Reason: "cursor-agent session without readable session_id"}
 	}
 	a.mu.Lock()
 	c := a.convs[key]
@@ -527,7 +527,7 @@ func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	// then the brief cut with its pointer, if needed (logged).
 	prompt, note := firstPrompt(d.Welcome, func() string { return a.shortSheet(c.SID) }, l.Instruction, resend, a.goos)
 	if note != "" {
-		a.journal("lancement %s : %s (session %d)", job, note, c.SID)
+		a.journal("launch %s: %s (session %d)", job, note, c.SID)
 	}
 	turn.Invite = prompt
 	argv, sup, _ := AgentCommand(a.goos, bin, turn)
@@ -544,7 +544,7 @@ func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 		return nil, contract.NewFailure("cursor-agent failed to start: %v", err)
 	}
 	a.memorize(c, t, detached, true, nil)
-	a.journal("lancement %s : tour parti dans %s (session %d%s)", job, root, c.SID, launchChoice(turn))
+	a.journal("launch %s: turn started in %s (session %d%s)", job, root, c.SID, launchChoice(turn))
 	a.inBackground(func() { a.followFirstTurn(c, t) })
 	return &contract.LaunchedSession{Job: job, Name: l.Name, Via: "cursor-agent -p", SessionKey: job}, nil
 }
@@ -633,7 +633,7 @@ func (a *Agent) renderFirstTurn(c *conversation, output string, errTurn error, e
 	if err == nil {
 		a.attach(c, conv, "first turn result")
 		a.noteModel(c, text)
-		a.journal("lancement %s : premier tour rendu (%s, conversation %s, %s)", c.Job, code, conv, summary(text, "sans texte"))
+		a.journal("launch %s: first turn completed (%s, conversation %s, %s)", c.Job, code, conv, summary(text, "no text"))
 		return
 	}
 	err = withErrors(fmt.Errorf("%v (%s)", err, code), errs)
@@ -672,7 +672,7 @@ func (a *Agent) conversationOf(c *conversation) string {
 		return key
 	}
 	if conv = readAttachment(a.attachments, job); conv != "" {
-		a.attach(c, conv, "sessionStart du tour")
+		a.attach(c, conv, "turn sessionStart")
 	}
 	return conv
 }
@@ -1007,7 +1007,7 @@ func (l *agentDelivery) turn(batch []entry) int {
 		return turnFailed
 	}
 	a.noteModel(c, text)
-	a.journal("conversation %s: resume turn completed (%s, conversation %s, %s)", l.key, code, resumed, summary(text, "sans texte"))
+	a.journal("conversation %s: resume turn completed (%s, conversation %s, %s)", l.key, code, resumed, summary(text, "no text"))
 	return turnEntered
 }
 
@@ -1051,7 +1051,7 @@ func (l *agentDelivery) Pulse() (bool, string, bool) {
 	if inTurn {
 		return true, "first turn in progress", false
 	}
-	return false, "conversation " + conv + " absente de ~/.cursor/chats", false
+	return false, "conversation " + conv + " missing from ~/.cursor/chats", false
 }
 
 func (l *agentDelivery) Refresh(sig contract.Signal) {

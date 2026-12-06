@@ -61,7 +61,7 @@ class Inviter(unittest.TestCase):
         thread_actions.launch.start_launch.assert_awaited_once_with(
             "db", "config", LOUIS, 35,
             {"machine": "sentinel", "outil": "zcode", "depot": "ops-control",
-             "role": "invité au fil #35", "historique": True, "modele": None},
+             "role": "invited to thread #35", "historique": True, "modele": None},
             user_id=None)
         self.assertEqual(lancement_, ACTION)
         self.assertEqual((reads_from, mid, warning_text), (None, None, None))
@@ -132,7 +132,7 @@ class CreerUnFil(unittest.TestCase):
         thread_actions.launch.start_launch.assert_awaited_once_with(
             "db", "config", LOUIS, 35,
             {"machine": "sentinel", "outil": "zcode", "depot": "ops-control",
-             "role": "invité au fil #35", "historique": True, "modele": None},
+             "role": "invited to thread #35", "historique": True, "modele": None},
             user_id=None)
 
     def test_nouveau_fil_lance_sans_entree_au_niveau_agent(self):

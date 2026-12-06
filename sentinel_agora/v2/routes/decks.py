@@ -587,7 +587,7 @@ async def remark_on(thread_id: int, block_id: int, request: Request, body: Remar
 
 async def _human(db, op, thread_id: int, operation: str, what_to_do_text: str):
     return await actor.interface_human(
-        db, op, without=f"{operation} se signe d'une identite humaine", operation=operation,
+        db, op, without=f"{operation} requires a human identity", operation=operation,
         what_to_do_text=what_to_do_text, thread_id=thread_id)
 
 
@@ -605,8 +605,8 @@ async def ui_status(thread_id: int, block_id: int, request: Request, body: Statu
     `humain_ambigu`. Rend `{bloc, reveille}`."""
     body = v3.stored_body("POST", "/api/v3/ui/threads/{thread_id}/blocks/{block_id}/status", body)
     db = request.app.state.db
-    who = await _human(db, op, thread_id, "le statut d'un bloc",
-                        "Le statut d'un bloc se decide depuis l'interface, par l'humain.")
+    who = await _human(db, op, thread_id, "a block's status",
+                        "A block's status is decided from the UI by the human.")
     t, _ = await ui_load_thread(db, thread_id, user_id=op.user_id)
     warned = await st.set_status(db, who, t, block_id, body.version, body.statut,
                                     silencieux=body.silencieux)
@@ -626,8 +626,8 @@ async def ui_remarquer(thread_id: int, block_id: int, request: Request, body: Re
     Rend `{remarque, bloc_id, reveille, bloc?}`."""
     body = v3.stored_body("POST", "/api/v3/ui/threads/{thread_id}/blocks/{block_id}/remarks", body)
     db = request.app.state.db
-    who = await _human(db, op, thread_id, "une remarque",
-                        "Poser la remarque depuis une session : agora bloc remarque.")
+    who = await _human(db, op, thread_id, "a remark",
+                        "Post the remark from a session: agora bloc remarque.")
     t, _ = await ui_load_thread(db, thread_id, user_id=op.user_id)
     r, warned, continuation = await st.remark_on(
         db, context.current(), who, t, None, block_id, body.texte, allow_secret_like,
@@ -648,8 +648,8 @@ async def ui_deplacer(thread_id: int, block_id: int, request: Request, body: Mov
     proprietaire du bloc ou du document. Rend le bloc."""
     body = v3.stored_body("POST", "/api/v3/ui/threads/{thread_id}/blocks/{block_id}/move", body)
     db = request.app.state.db
-    who = await _human(db, op, thread_id, "le rangement d'un assemblage",
-                        "Deplacer depuis une session : agora bloc deplacer.")
+    who = await _human(db, op, thread_id, "reordering a deck",
+                        "Move from a session: agora bloc deplacer.")
     t, _ = await ui_load_thread(db, thread_id, user_id=op.user_id)
     await st.move(db, who, t, None, block_id, body.version, body.apres, body.avec_blocs)
     return v3.contract("POST", "/api/v3/ui/threads/{thread_id}/blocks/{block_id}/move",
@@ -667,8 +667,8 @@ async def ui_add_section(thread_id: int, document_id: int, request: Request,
     section (version 1)."""
     body = v3.stored_body("POST", "/api/v3/ui/threads/{thread_id}/decks/{document_id}/sections", body)
     db = request.app.state.db
-    who = await _human(db, op, thread_id, "une section",
-                        "Ajouter la section depuis une session : agora bloc ajouter --section.")
+    who = await _human(db, op, thread_id, "a section",
+                        "Add the section from a session: agora bloc ajouter --section.")
     t, _ = await ui_load_thread(db, thread_id, user_id=op.user_id)
     bid = await st.add_to(db, context.current(), who, t, None, document_id, "section",
                            body.contenu, None, None, body.apres, allow_secret_like)
@@ -781,8 +781,8 @@ async def ui_corriger(thread_id: int, block_id: int, request: Request, body: Pro
     reveille}`."""
     body = v3.stored_body("POST", "/api/v3/ui/threads/{thread_id}/blocks/{block_id}/proposals", body)
     db = request.app.state.db
-    who = await _human(db, op, thread_id, "une correction de bloc",
-                        "Proposer depuis une session : agora bloc proposer.")
+    who = await _human(db, op, thread_id, "a block correction",
+                        "Propose from a session: agora bloc proposer.")
     t, _ = await ui_load_thread(db, thread_id, user_id=op.user_id)
     return v3.contract("POST", "/api/v3/ui/threads/{thread_id}/blocks/{block_id}/proposals",
                        await st.correct(db, context.current(), who, t, block_id, body.version,
@@ -798,8 +798,8 @@ async def ui_accepter(thread_id: int, proposal_id: int, request: Request,
     """L'humain accepte la proposition d'un agent, sur tout bloc. Memes
     refus et meme reponse que la porte agent, sans 403."""
     db = request.app.state.db
-    who = await _human(db, op, thread_id, "une decision sur une proposition",
-                        "Le proprietaire du bloc decide : agora proposition accepter.")
+    who = await _human(db, op, thread_id, "a decision on a proposal",
+                        "The block owner decides: agora proposition accepter.")
     t, _ = await ui_load_thread(db, thread_id, user_id=op.user_id)
     return v3.contract("POST", "/api/v3/ui/threads/{thread_id}/proposals/{proposal_id}/accept",
                        await st.accept(db, who, t, None, proposal_id))
@@ -813,8 +813,8 @@ async def ui_reject(thread_id: int, proposal_id: int, request: Request,
     """L'humain refuse la proposition d'un agent, `raison` facultative."""
     body = v3.stored_body("POST", "/api/v3/ui/threads/{thread_id}/proposals/{proposal_id}/reject", body)
     db = request.app.state.db
-    who = await _human(db, op, thread_id, "une decision sur une proposition",
-                        "Le proprietaire du bloc decide : agora proposition refuser.")
+    who = await _human(db, op, thread_id, "a decision on a proposal",
+                        "The block owner decides: agora proposition refuser.")
     t, _ = await ui_load_thread(db, thread_id, user_id=op.user_id)
     return v3.contract("POST", "/api/v3/ui/threads/{thread_id}/proposals/{proposal_id}/reject",
                        await st.reject(db, who, t, None, proposal_id, body.raison if body else None))
@@ -886,9 +886,9 @@ async def ui_remarquer_document(thread_id: int, document_id: int, request: Reque
     `document_archive`. Rend `{remarque, document_id, reveille}`."""
     body = v3.stored_body("POST", "/api/v3/ui/threads/{thread_id}/decks/{document_id}/remarks", body)
     db = request.app.state.db
-    who = await _human(db, op, thread_id, "une remarque",
-                        "Poser la remarque depuis une session : "
-                        "POST /v2/threads/<fil>/travail/<assemblage>/remarques.")
+    who = await _human(db, op, thread_id, "a remark",
+                        "Post the remark from a session: "
+                        "POST /v2/threads/<thread>/travail/<deck>/remarques.")
     t, _ = await ui_load_thread(db, thread_id, user_id=op.user_id)
     _globale(body)
     r, warned = await st.remark_on_document(
@@ -906,8 +906,8 @@ async def ui_feedback_document(thread_id: int, document_id: int, request: Reques
     fois ; `valider` resout les remarques et range le document)."""
     body = v3.stored_body("POST", "/api/v3/ui/threads/{thread_id}/decks/{document_id}/feedback", body)
     db = request.app.state.db
-    who = await _human(db, op, thread_id, "les retours sur un document",
-                        "Valider ou envoyer les retours depuis l'interface, par l'humain.")
+    who = await _human(db, op, thread_id, "feedback on a document",
+                        "Approve or send feedback from the UI, by the human.")
     t, _ = await ui_load_thread(db, thread_id, user_id=op.user_id)
     return v3.contract("POST", "/api/v3/ui/threads/{thread_id}/decks/{document_id}/feedback",
                        await slt.finalize_pass(
@@ -953,8 +953,8 @@ async def rouvrir_remark(thread_id: int, remark_id: int, request: Request,
 async def _ui_resolve(request: Request, thread_id: int, remarque_id: int, operation: str,
                        op: MachineAuth) -> dict:
     db = request.app.state.db
-    who = await _human(db, op, thread_id, "la résolution d'une remarque",
-                        f"Depuis une session : agora bloc {operation}.")
+    who = await _human(db, op, thread_id, "resolving a remark",
+                        f"From a session: agora bloc {operation}.")
     t, _ = await ui_load_thread(db, thread_id, user_id=op.user_id)
     return await st.resolve_remark(db, who, t, None, remarque_id, operation)
 
@@ -1036,8 +1036,8 @@ async def ui_deposit_file(thread_id: int, document_id: int, request: Request,
     que le depot d'un agent ; la ligne du fil est signee de son nom."""
     _declared_size(request)
     db = request.app.state.db
-    who = await _human(db, op, thread_id, "un fichier dans un assemblage",
-                        "Deposer le fichier depuis une session : agora bloc ajouter "
+    who = await _human(db, op, thread_id, "a file in a deck",
+                        "Upload the file from a session: agora bloc ajouter "
                         "--fichier.")
     t, _ = await ui_load_thread(db, thread_id, user_id=op.user_id)
     return v3.contract("POST", "/api/v3/ui/threads/{thread_id}/decks/{document_id}/files",
@@ -1062,8 +1062,8 @@ async def ui_archive_document(thread_id: int, document_id: int, request: Request
     minutes plus tard, rien dans le fil)."""
     body = v3.stored_body("POST", "/api/v3/ui/threads/{thread_id}/decks/{document_id}/archive", body)
     db = request.app.state.db
-    who = await _human(db, op, thread_id, "un assemblage",
-                        "Archiver depuis une session participante.")
+    who = await _human(db, op, thread_id, "a deck",
+                        "Archive from a participating session.")
     t, _ = await ui_load_thread(db, thread_id, user_id=op.user_id)
     if body and body.fini:
         await st.get_document(db, t.id, document_id)
@@ -1088,8 +1088,8 @@ async def ui_reclasser(thread_id: int, document_id: int, request: Request,
     `pas_d_humain`, `humain_ambigu`."""
     body = v3.stored_body("POST", "/api/v3/ui/threads/{thread_id}/decks/{document_id}/audience", body)
     db = request.app.state.db
-    who = await _human(db, op, thread_id, "le classement d'un document",
-                        "Un document se classe depuis l'interface, par l'humain.")
+    who = await _human(db, op, thread_id, "classifying a document",
+                        "A document is classified from the UI, by the human.")
     t, _ = await ui_load_thread(db, thread_id, user_id=op.user_id)
     warned = await st.reclassify(db, who, t, document_id, body.destinataire)
     return v3.contract("POST", "/api/v3/ui/threads/{thread_id}/decks/{document_id}/audience",
@@ -1101,8 +1101,8 @@ async def ui_restore_document(thread_id: int, document_id: int, request: Request
                                 op: MachineAuth = Depends(require_operator)):
     """L'humain participant restaure un document de travail."""
     db = request.app.state.db
-    who = await _human(db, op, thread_id, "un assemblage",
-                        "Restaurer depuis une session participante.")
+    who = await _human(db, op, thread_id, "a deck",
+                        "Restore from a participating session.")
     t, _ = await ui_load_thread(db, thread_id, user_id=op.user_id)
     await st.restore_document(db, who, t, None, document_id)
     return v3.contract("POST", "/api/v3/ui/threads/{thread_id}/decks/{document_id}/restore",
@@ -1114,8 +1114,8 @@ async def ui_pin_deck_document(thread_id: int, document_id: int, request: Reques
                                        op: MachineAuth = Depends(require_operator)):
     """L'humain participant épingle un document ou un assemblage."""
     db = request.app.state.db
-    who = await _human(db, op, thread_id, "l'épinglage d'un document",
-                        "Épingler depuis une session participante.")
+    who = await _human(db, op, thread_id, "pinning a document",
+                        "Pin from a participating session.")
     t, _ = await ui_load_thread(db, thread_id, user_id=op.user_id)
     await st.pin_document(db, who, t, None, document_id)
     return v3.contract("POST", "/api/v3/ui/threads/{thread_id}/decks/{document_id}/pin",
@@ -1127,8 +1127,8 @@ async def ui_unpin_deck_document(thread_id: int, document_id: int, request: Requ
                                           op: MachineAuth = Depends(require_operator)):
     """L'humain participant retire l'épingle d'un document ou assemblage."""
     db = request.app.state.db
-    who = await _human(db, op, thread_id, "le désépinglage d'un document",
-                        "Désépingler depuis une session participante.")
+    who = await _human(db, op, thread_id, "unpinning a document",
+                        "Unpin from a participating session.")
     t, _ = await ui_load_thread(db, thread_id, user_id=op.user_id)
     await st.unpin_document(db, who, t, None, document_id)
     return v3.contract("POST", "/api/v3/ui/threads/{thread_id}/decks/{document_id}/unpin",

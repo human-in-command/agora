@@ -132,8 +132,8 @@ class Vues(unittest.TestCase):
                          "code")
 
     def test_texte_alerte(self):
-        self.assertEqual(dp.alert_text("ajout", "PC"), "Passkey ajoutée : « PC »")
-        self.assertEqual(dp.alert_text("retrait", None), "Passkey retirée : « Passkey »")
+        self.assertEqual(dp.alert_text("ajout", "PC"), 'Passkey added: "PC"')
+        self.assertEqual(dp.alert_text("retrait", None), 'Passkey removed: "Passkey"')
 
 
 class SqlV93(unittest.TestCase):

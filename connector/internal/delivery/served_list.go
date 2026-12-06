@@ -382,11 +382,11 @@ func (l *Deliverer) shut(s *Served, why string, detach bool) {
 	func() {
 		defer func() {
 			if r := recover(); r != nil {
-				l.journal(fmt.Sprintf("fermeture de la livraison %d : %T", s.SessionID, r))
+				l.journal(fmt.Sprintf("closing delivery %d: %T", s.SessionID, r))
 			}
 		}()
 		if err := s.Delivery.Close(); err != nil {
-			l.journal(fmt.Sprintf("fermeture de la livraison %d : %T", s.SessionID, err))
+			l.journal(fmt.Sprintf("closing delivery %d: %T", s.SessionID, err))
 		}
 	}()
 	l.Persist()
@@ -495,7 +495,7 @@ func (l *Deliverer) loop(period float64, name string, f func()) {
 // Start follows `demarrer`: the three loops (stream, life, inputs).
 func (l *Deliverer) Start() *Deliverer {
 	go l.StreamLoop()
-	go l.loop(LifetimeS, "vie des sessions", l.OnePulse)
+	go l.loop(LifetimeS, "session lifetime", l.OnePulse)
 	go l.loop(EntriesS, "entries", func() {
 		if l.CollectEntries() {
 			l.SendAcks()

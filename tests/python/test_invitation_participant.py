@@ -71,7 +71,7 @@ class Decision(unittest.TestCase):
     def test_signature_de_la_ligne(self):
         self.assertEqual(thread_actions.who_invites(AGENT), {"par": "agent", "qui": "agent-x@sentinel"})
         self.assertEqual(thread_actions.who_invites(HUMAIN), {"par": "humain", "qui": "clara@sentinel"})
-        self.assertEqual(thread_actions.who_invites(OPERATEUR), {"par": "operateur", "qui": "l'opérateur"})
+        self.assertEqual(thread_actions.who_invites(OPERATEUR), {"par": "operateur", "qui": "the operator"})
 
     def test_texte_de_la_ligne(self):
         self.assertEqual(events.texte("invitation", {"par": "agent", "qui": "y@s",
@@ -118,27 +118,27 @@ class Avertissement(unittest.TestCase):
     def test_application(self):
         # no more special case for the application type: the reason is the one its connector declares
         # (or "not declared").
-        r = {"oui": [], "non": {WAKEUP: "non déclarée : aucun connecteur"}}
+        r = {"oui": [], "non": {WAKEUP: "not declared: no active connector"}}
         self.assertEqual(dc.wakeup_warning("nexus « savuw »", "application", r),
-                         "nexus « savuw » ne sera pas réveillée par Agora : non déclarée : "
-                         "aucun connecteur")
+                         "nexus « savuw » will not be woken by Agora: not declared: "
+                         "no active connector")
 
     def test_session_sans_relais(self):
         r = {"oui": [], "non": {WAKEUP: "version 2.1.100 sous 2.1.224"}}
         self.assertEqual(dc.wakeup_warning("x « abc »", "claude-code", r),
-                         "x « abc » ne sera pas réveillée par Agora : version 2.1.100 sous "
+                         "x « abc » will not be woken by Agora: version 2.1.100 sous "
                          "2.1.224")
 
     def test_sans_session_avant_tout(self):
         # No open session: nothing is known about the next one.
-        self.assertIn("aucune session ouverte",
+        self.assertIn("no open session",
                       dc.wakeup_warning("x", "claude-code", {}, sessionless=True))
 
     def test_pause_et_sans_session(self):
         r = {"oui": [WAKEUP], "non": {}}
         self.assertIsNone(dc.wakeup_warning("x", "claude-code", r))
-        self.assertIn("en pause", dc.wakeup_warning("x", "claude-code", r, on_pause=True))
-        self.assertIn("aucune session ouverte",
+        self.assertIn("paused", dc.wakeup_warning("x", "claude-code", r, on_pause=True))
+        self.assertIn("no open session",
                       dc.wakeup_warning("x", "claude-code", r, sessionless=True))
 
     def test_humain_jamais(self):

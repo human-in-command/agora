@@ -74,10 +74,10 @@ func afterLock(m contract.Machine, ch state.Paths, locks []contract.Lock, servic
 	reason := update.FallbackReason(e2, now)
 	v, err := update.RollBack(ch)
 	if err != nil {
-		log(fmt.Sprintf("mise à jour : version %s en échec (%s), retour arrière impossible (%v) : elle sert quand même", e.Trial, reason, err))
+		log(fmt.Sprintf("update: version %s failed (%s), rollback impossible (%v): still serving", e.Trial, reason, err))
 		return
 	}
-	log(fmt.Sprintf("mise à jour : la version %s ne démarre pas (%s) : retour à %s, %s refusée jusqu'à la suivante", v, reason, e.Previous, v))
+	log(fmt.Sprintf("update: version %s fails to start (%s): rolled back to %s, %s refused until the next release", v, reason, e.Previous, v))
 	for _, vr := range locks {
 		_ = vr.Release()
 	}
@@ -108,26 +108,26 @@ func restartAfterUpdate(m contract.Machine, ch state.Paths, fresh string, log fu
 func checkedRestart(m contract.Machine, binary, expectedOne string, log func(string)) {
 	pid, err := startOn(binary)
 	if err != nil {
-		log(fmt.Sprintf("relance sur %s impossible (%v) : connecteur ABSENT ; relance de la tâche planifiée", binary, err))
+		log(fmt.Sprintf("restart on %s failed (%v): connector ABSENT; restarting scheduled task", binary, err))
 		restartTask(m, log)
 		os.Exit(1)
 	}
 	view, answers := awaitVersion(m, expectedOne, restartWait)
 	if view == expectedOne {
-		log(fmt.Sprintf("relancé sur %s (pid %d) : la socket répond", expectedOne, pid))
+		log(fmt.Sprintf("restarted on %s (pid %d): socket answers", expectedOne, pid))
 		os.Exit(0)
 	}
 	if answers && view == "" {
 		// A version from before 0.1.40 does not say its own: after falling
 		// back to it, answering is enough.
-		log(fmt.Sprintf("relancé sur %s (pid %d) : la socket répond (sans dire sa version, d'avant 0.1.40)", expectedOne, pid))
+		log(fmt.Sprintf("restarted on %s (pid %d): socket answers (without reporting its version, pre-0.1.40)", expectedOne, pid))
 		os.Exit(0)
 	}
-	what := "aucune socket ne répond : connecteur ABSENT"
+	what := "no socket answers: connector ABSENT"
 	if view != "" {
-		what = "la socket répond en " + view
+		what = "socket answers with " + view
 	}
-	log(fmt.Sprintf("relance sur %s (pid %d) : %s après %s ; relance de la tâche planifiée", expectedOne, pid, what, restartWait))
+	log(fmt.Sprintf("restart on %s (pid %d): %s after %s; restarting scheduled task", expectedOne, pid, what, restartWait))
 	restartTask(m, log)
 	os.Exit(1)
 }
@@ -137,7 +137,7 @@ func checkedRestart(m contract.Machine, binary, expectedOne string, log func(str
 func restartTask(m contract.Machine, log func(string)) {
 	if s := m.Service(); s != nil {
 		if err := s.Start(); err != nil {
-			log(fmt.Sprintf("relance de la tâche impossible (%v) → schtasks /Run /TN Agora", err))
+			log(fmt.Sprintf("task restart failed (%v) → schtasks /Run /TN Agora", err))
 		}
 	}
 }

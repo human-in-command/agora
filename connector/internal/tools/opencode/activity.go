@@ -51,7 +51,7 @@ func addResult(t *tokens, r Result, at string) *tokens {
 // noteResult: the session and usage of a finished turn, persisted.
 func (a *Agent) noteResult(c *conversation, r Result) {
 	if r.Session != "" {
-		a.attach(c, r.Session, "sortie du tour")
+		a.attach(c, r.Session, "turn output")
 	}
 	if r.Steps == 0 {
 		return

@@ -338,7 +338,7 @@ async def _close_in_agora(db, caller_actor: Actor, row: Session, fin: dl.ModeEnd
         db, dl.TYPE_TERMINATE, cible_session=row.id, cible_installation=None,
         fil_origine=thread_id, parent_action=None, profondeur=1, etat=DONE,
         parametres=parametres,
-        resultat={"statut": "fait", "detail": "fermée dans Agora seulement : " + fin.raison},
+        resultat={"statut": "fait", "detail": "closed in Agora only: " + fin.raison},
         now=now, **requester)
     await identities.detach(db, row.id, now)
     await line(db, thread_id, "fin_faite",

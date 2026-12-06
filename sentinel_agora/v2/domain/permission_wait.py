@@ -121,4 +121,4 @@ def instruction(agent_type: Optional[str]) -> str:
     text_value = (do.welcome_sheet(agent_type).get("permission") or {}).get("attente")
     if text_value:
         return text_value
-    return "Réponds dans l’outil de la session."
+    return "Reply in the session's tool."

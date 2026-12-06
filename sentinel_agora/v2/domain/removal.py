@@ -14,8 +14,8 @@ TOKEN_FILE = "~/.config/agora/operateur.token"
 # Fixed text, displayed as is. The sentence about the local network is spelled out
 # (owner decision).
 ALLOWS = (
-    "Approuve les enrôlements et lit, sans session, ce que lit son propriétaire. "
-    "Aucun agent ne le porte. Accepté seulement depuis le réseau local."
+    "Approves enrollments and reads, without a session, what its owner reads. "
+    "No agent carries it. Accepted only from the local network."
 )
 
 

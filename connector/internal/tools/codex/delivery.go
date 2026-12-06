@@ -196,7 +196,7 @@ func (l *codexDelivery) Detail() string {
 	if ready && complete {
 		return "via Codex daemon: thread/queue/add when idle, turn/steer mid-turn"
 	}
-	return "en fin de tour seulement (hook Stop) : " + contract.Truncate(reason, 120)
+	return "at turn end only (Stop hook): " + contract.Truncate(reason, 120)
 }
 
 // SessionID: contract.Delivery.

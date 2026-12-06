@@ -87,16 +87,16 @@ class Termines(unittest.TestCase):
         self.assertEqual(R.since_termines(NOW), clock.format_dt(NOW - timedelta(hours=24)))
 
     def test_fin_lisible(self):
-        self.assertEqual(R.readable_end("fini", "fin_atteinte"), "terminé")
-        self.assertEqual(R.readable_end("retire", "retire"), "retiré")
-        self.assertEqual(R.readable_end("arrete", "fil_ferme"), "arrêté : fil fermé")
+        self.assertEqual(R.readable_end("fini", "fin_atteinte"), "finished")
+        self.assertEqual(R.readable_end("retire", "retire"), "removed")
+        self.assertEqual(R.readable_end("arrete", "fil_ferme"), "stopped: thread closed")
         self.assertEqual(R.readable_end("arrete", "sans_destinataire"),
-                         "arrêté : plus personne à qui livrer")
+                         "stopped: no recipients left to deliver to")
         self.assertIsNone(R.readable_end("actif", None))
 
     def test_la_vue_dit_comment_et_quand_il_s_est_fini(self):
         v = S.vue(LIGNE, set(), NOW)
-        self.assertEqual(v["fin"], "terminé")
+        self.assertEqual(v["fin"], "finished")
         self.assertEqual(v["fini"], "16:01")  # 14:01 UTC = 16:01 in Paris
         actif = S.vue({**LIGNE, "etat": "actif", "prochain_a": "2026-10-09T16:00:00.000000Z",
                        "fini_le": None, "fin_raison": None}, set(), NOW)

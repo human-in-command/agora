@@ -76,7 +76,7 @@ class Domaine(unittest.TestCase):
     def test_rien_declare_vaut_non(self):
         e = dc.installation_state(self.voc, SPAWN, None)
         self.assertFalse(e.oui)
-        self.assertIn("non déclarée", e.raison)
+        self.assertIn("not declared", e.raison)
 
     def test_contrat_ancien_vaut_non(self):
         self.assertFalse(self.etat(INSTALLATIONS[2]).oui)
@@ -89,8 +89,8 @@ class Domaine(unittest.TestCase):
         non = self.etat(INSTALLATIONS[1])
         oui = self.etat(INSTALLATIONS[0])
         r = dc.unavailable("zcode", "zcode", "sentinel", sessionless=True, spawn=non)
-        self.assertEqual(r, "aucune session ouverte, et zcode ne peut pas être lancé par Agora "
-                            "sur sentinel : " + RAISON_ZCODE)
+        self.assertEqual(r, "no open session, and zcode cannot be spawned by Agora "
+                            "on sentinel: " + RAISON_ZCODE)
         # An open session, a spawnable tool, a human: can be invited.
         self.assertIsNone(dc.unavailable("zcode", "zcode", "sentinel", sessionless=False,
                                           spawn=non))
@@ -101,7 +101,7 @@ class Domaine(unittest.TestCase):
         self.assertIsNone(dc.unavailable("application", "application", "sentinel",
                                           sessionless=True, spawn=None))
         # Capability absent from the vocabulary: « non », never a default yes.
-        self.assertIn("absente du vocabulaire",
+        self.assertIn("missing from Agora vocabulary",
                       dc.unavailable("zcode", "zcode", "s", sessionless=True, spawn=None))
 
 
@@ -119,7 +119,7 @@ class Candidat(unittest.TestCase):
 
     def test_outil_sans_installation_declaree(self):
         r = svc.unavailable("codex", "sentinel", self.INST, True)
-        self.assertIn("aucun connecteur ne déclare cet outil sur ce poste", r)
+        self.assertIn("no connector declares this tool on this host", r)
 
     def test_meme_outil_autre_machine(self):
         # The declaration of ITS machine counts: claude-code on « vieux » (older contract) cannot be

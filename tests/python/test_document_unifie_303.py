@@ -53,14 +53,14 @@ class DomainePasseUnifiee(unittest.TestCase):
         msg = T.summarize_feedback_pass(
             "Maquettes Document unifie", 1065, 2517, 2, "trancher", T.CHOICE_DEFAULT, blocs, remarques
         )
-        self.assertIn("📋 **Retours sur « Maquettes Document unifie » (v2)** — `/fils/2517/doc/t1065`", msg)
-        self.assertIn("**Décisions** : 1 retenu, 1 à refaire, 1 écarté", msg)
+        self.assertIn('📋 **Feedback on "Maquettes Document unifie" (v2)** — `/fils/2517/doc/t1065`', msg)
+        self.assertIn("**Decisions**: 1 kept, 1 redo, 1 discarded", msg)
         self.assertIn("`#11` (Option claire)", msg)
-        self.assertIn("Sur `#12` · Option sombre (`agora bloc lire 2517 12`) : Augmenter le contraste du titre", msg)
-        self.assertIn("Global : Garder la grille en 3 colonnes", msg)
+        self.assertIn("On `#12` · Option sombre (`agora bloc lire 2517 12`): Augmenter le contraste du titre", msg)
+        self.assertIn("Global: Garder la grille en 3 colonnes", msg)
         self.assertEqual(
             T.short_feedback_summary("trancher", T.CHOICE_DEFAULT, blocs, remarques),
-            "1 retenu, 1 à refaire, 1 écarté · 2 remarques",
+            "1 kept, 1 redo, 1 discarded · 2 remarks",
         )
 
         msg_lire = T.summarize_feedback_pass(
@@ -70,7 +70,7 @@ class DomainePasseUnifiee(unittest.TestCase):
               "ancre": '{"citation": "Le texte du chapitre"}'}],
         )
         self.assertIn("(v3)", msg_lire)
-        self.assertIn("« *Le texte du chapitre* »", msg_lire)
+        self.assertIn('"*Le texte du chapitre*"', msg_lire)
         self.assertIn("Reformuler cette phrase", msg_lire)
 
     def test_regle_anti_doublon_question_assemblage(self):

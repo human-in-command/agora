@@ -66,9 +66,9 @@ async def recipients_for(db, t: Thread, s, spec) -> list[tuple[int, Optional[int
                 what_to_do="Bring the recipient into the thread, or write a message without `request`.", thread_id=t.id)
         return others
     if not wanted:
-        raise invalid("request.recipients", "liste vide",
-                       "request.recipients : liste vide.",
-                       "Omettre `recipients` (tous les autres participants) ou en nommer.")
+        raise invalid("request.recipients", "empty list",
+                       "request.recipients: empty list.",
+                       "Omit `recipients` (all other participants) or name some.")
     # Only within the thread's scope; an error only details the caller's
     # agents.
     found = await participants.resolve(db, wanted, thread_row=t.id, acteur=s)
@@ -85,16 +85,16 @@ async def recipients_for(db, t: Thread, s, spec) -> list[tuple[int, Optional[int
             continue
         if spec.question and a.agent_type != identities.HUMAN_TYPE:
             raise invalid("request.recipients", "not a human",
-                           f"`{handle}` n'est pas un humain : `request.question` s'adresse a "
-                           "un humain du fil.",
-                           "Nommer un humain, ou omettre `question` pour une demande a un agent.")
-        dest = await participants.in_thread(db, t, a, "la demande", caller)
+                           f"`{handle}` is not a human: `request.question` must be addressed to "
+                           "a human in the thread.",
+                           "Name a human, or omit `question` for a request to an agent.")
+        dest = await participants.in_thread(db, t, a, "the request", caller)
         if is_me(*dest):
-            raise invalid("request.recipients", "l'auteur ne se designe pas",
-                           "Une demande ne s'adresse pas a son auteur (votre propre session, "
-                           "ou votre agent entier qui la comprend).",
-                           "Retirer votre propre handle de `recipients` ; pour une session "
-                           "soeur, la viser par son code (`nom@machine#code`).")
+            raise invalid("request.recipients", "the author cannot target themselves",
+                           "A request cannot be addressed to its author (your own session, "
+                           "or your whole agent which includes it).",
+                           "Remove your own handle from `recipients`; for a sibling session, "
+                           "target it by its code (`name@machine#code`).")
         if dest not in ids:
             ids.append(dest)
     if outside:

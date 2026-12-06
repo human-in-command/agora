@@ -86,7 +86,7 @@ def assembler(rows: list[dict], launches: dict[int, dict], subjects: dict[int, s
         for k in DETAIL:
             totals[k] += detail[k]
         totals["moteurs"][engine] = totals["moteurs"].get(engine, 0) + tokens
-        for g, key_value in (("depots", depot), ("fils", f"fil {thread}" if thread is not None else None),
+        for g, key_value in (("depots", depot), ("fils", f"thread {thread}" if thread is not None else None),
                        ("modeles", r["modele"] or "?"), ("lanceurs", launch_info.get("lanceur"))):
             if key_value is None:
                 continue

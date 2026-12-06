@@ -223,25 +223,24 @@ def line_request(*, contexte: int, seuil: int, delay_min: float) -> str:
     # The line reminds to copy the durable instructions. Write for yourself after a
     # memory gap, re-read your latest messages first; the rest (durable instructions)
     # is in the template.
-    return (f"Relève automatique : ton contexte {k(contexte)} dépasse le seuil de {k(seuil)}. "
-            "Écris pour toi après un trou de mémoire, relis tes derniers messages, attends "
-            f"tes sous-agents. Sous {d} min : agora aide passation.")[:200]
+    return (f"Auto handoff: your context {k(contexte)} exceeds the {k(seuil)} threshold. "
+            "Write for yourself after a memory wipe, re-read your latest messages, wait for "
+            f"sub-agents. Within {d} min: agora aide passation.")[:200]
 
 
 def mention(contexte: Optional[int], seuil: Optional[int]) -> str:
-    """« relève automatique, 312 k > 300 k »: what the line « X relayée par
-    Y » says of an automatic handoff."""
+    """'auto handoff, 312 k > 300 k': what the handoff line says of an automatic handoff."""
     if contexte and seuil:
-        return f"relève automatique, {k(contexte)} > {k(seuil)}"
-    return "relève automatique"
+        return f"auto handoff, {k(contexte)} > {k(seuil)}"
+    return "auto handoff"
 
 
 def reason_abandonment(raison: str, of_continuation: int) -> str:
     """The reason of an abandoned automatic handoff; at the second in a row, it
     says the exception is set."""
     if of_continuation >= CONSECUTIVE_ABANDONMENTS:
-        return (f"{raison} ; {of_continuation}e abandon de suite d'une relève automatique : "
-                "relève automatique coupée pour cette session")
+        return (f"{raison}; {of_continuation} consecutive auto-handoff aborts: "
+                "auto handoff disabled for this session")
     return raison
 
 

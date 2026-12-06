@@ -64,7 +64,7 @@ class LigneDuFil(unittest.TestCase):
                          'Document "T" deposited by a@b')
 
     def test_message_de_la_piece(self):
-        self.assertEqual(D.attachment_reason(), "pièce supprimée")
+        self.assertEqual(D.attachment_reason(), "attachment deleted")
 
     def test_piece_supprimee_ne_se_lit_plus(self):
         p = {"thread_id": 3, "message_deleted_at": "2026-10-09T10:00:00Z"}

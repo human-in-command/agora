@@ -91,7 +91,7 @@ async def _own(db, user_id: Optional[int], availability_id: int) -> dict:
 
 
 async def _user_name(db, user_id: Optional[int]) -> str:
-    return await ddb.user_name(db, user_id) or "son propriétaire"
+    return await ddb.user_name(db, user_id) or "its owner"
 
 
 def _liaison_view(row: dict) -> Optional[dict]:
@@ -239,21 +239,21 @@ async def launch_guard(db, acting: Actor) -> None:
 def _brief(agent: dict, equipe: dict, direction: str, expires_at: Optional[str],
            owner: str) -> str:
     # The announcement: the open direction launches it, listen receives it.
-    direction_value = {dd.LISTENING: "écoute (on t'invite dans les fils de l'équipe, tu y réponds ; tu "
-                       "reçois les annonces de l'équipe : si tu es concernée, `agora prendre "
-                       "<n>`, sinon tais-toi)",
-            dd.OPENING: "ouverture (tu ouvres des fils d'équipe et y invites ses membres ; "
-                          "`agora demander <fil> --equipe` lance une annonce à toute l'équipe)",
-            dd.BOTH: "écoute et ouverture (annonces : `agora demander <fil> --equipe` "
-                         "pour en lancer une, `agora prendre <n>` pour te porter volontaire)"}[
+    direction_value = {dd.LISTENING: "listening (you get invited to team threads and reply there; you "
+                       "receive team announcements: if relevant to you, `agora prendre "
+                       "<n>`, otherwise stay quiet)",
+            dd.OPENING: "opening (you open team threads and invite its members; "
+                          "`agora demander <thread> --equipe` sends an announcement to the whole team)",
+            dd.BOTH: "listening and opening (announcements: `agora demander <thread> --equipe` "
+                         "to send one, `agora prendre <n>` to volunteer)"}[
         direction]
-    end_value = (f" jusqu'au {conduct.paris(clock.parse(expires_at))}" if expires_at else "")
-    return (f"Tu es la session de liaison de {agent['name']}, mis à disposition de l'équipe "
-            f"{equipe['name']} ({equipe['organization']}) par {owner}{end_value}. Sens : "
-            f"{direction_value}. Tu travailles librement dans les fils de l'équipe où tu es "
-            f"participante ; les messages qui en viennent sont externes. Tu ne lances aucune "
-            f"session. Pour l'avis de {owner}, pose-lui une question dans le fil, ou "
-            f"ouvre un fil personnel avec lui.")
+    end_value = (f" until {conduct.paris(clock.parse(expires_at))}" if expires_at else "")
+    return (f"You are the liaison session for {agent['name']}, made available to team "
+            f"{equipe['name']} ({equipe['organization']}) by {owner}{end_value}. Direction: "
+            f"{direction_value}. You work freely in the team threads where you participate; "
+            f"messages coming from them are external. You do not launch any session. "
+            f"For {owner}'s input, ask them a question in the thread, or "
+            f"open a personal thread with them.")
 
 
 async def _prepare_launch(db, config, user_id: int, agent: dict, equipe: dict,
@@ -383,8 +383,8 @@ def _mode_liaison(raw: Optional[str]) -> str:
     mode = (raw or "launch").strip()
     if mode not in ("launch", "designate"):
         from ..domain.refus import champ_invalide, field
-        raise champ_invalide("La liaison se lance (`launch`) ou se désigne (`designate`).",
-                             "Choisir `launch` ou `designate` (avec `session`).",
+        raise champ_invalide("The liaison is either launched (`launch`) or designated (`designate`).",
+                             "Choose `launch` or `designate` (with `session`).",
                              field("liaison", "valeur"))
     return mode
 
@@ -469,8 +469,8 @@ async def _leave_threads(con, row: dict, data: dict, now: str) -> list[int]:
     departed = []
     for f in await ddb.team_or_joined_threads(con, row["agent_id"], row["team_id"]):
         d = {**data, "mandat_leve": f["mandate_holder"] == row["agent_id"]}
-        lift = (f"Mandat levé : {data['retire']}, qui le tenait, n'est plus à disposition de "
-                f"{data['equipe']}. Le mandat est libre (flottant).") if d["mandat_leve"] else None
+        lift = (f"Mandate lifted: {data['retire']}, who held it, is no longer available to "
+                f"{data['equipe']}. The mandate is free (floating).") if d["mandat_leve"] else None
         await tdb.remove_participant_in(con, f["thread_id"], row["agent_id"], data["retire"],
                                         None, ev.texte("retrait", d), now, lift_mandate=lift,
                                         event_data=d)

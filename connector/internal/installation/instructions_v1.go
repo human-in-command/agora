@@ -112,7 +112,7 @@ func (in *installation) reportInstructions(retained map[string]bool, keptRoot fu
 	if len(lines) == 0 {
 		return
 	}
-	av.Start("Instructions des projets")
+	av.Start("Project instructions")
 	for _, l := range lines {
 		av.Row(l)
 		av.Report("instructions : " + l)

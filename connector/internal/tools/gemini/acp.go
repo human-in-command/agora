@@ -95,7 +95,7 @@ func argsWithoutBypass(args []string) []string {
 // ACPCommand: the arguments to start the ACP server of a session.
 func ACPCommand(bin string, args []string) ([]string, error) {
 	if strings.TrimSpace(bin) == "" {
-		return nil, errors.New("binaire agy vide")
+		return nil, errors.New("empty agy binary")
 	}
 	if x := forbiddenOption(args); x != "" {
 		return nil, fmt.Errorf("option %s refused in tools.gemini.args (connector manages its own flags)", x)
@@ -651,7 +651,7 @@ func (a *Agent) startRealACP(cfg acpConfig) (acpEngine, *persistedACPRelay, erro
 
 func (a *Agent) startRelayACP(cfg acpConfig, engineArgv []string) (acpEngine, *persistedACPRelay, error) {
 	if a.goos != "linux" || a.offService == nil || a.machine == nil {
-		return nil, nil, errors.New("relais acp non disponible")
+		return nil, nil, errors.New("acp relay unavailable")
 	}
 	self, err := os.Executable()
 	if err != nil || self == "" {
@@ -668,7 +668,7 @@ func (a *Agent) startRelayACP(cfg acpConfig, engineArgv []string) (acpEngine, *p
 	unit := fmt.Sprintf("agora-gemini-acp-%s-%d", shortACPHash(cfg.Key), time.Now().UnixNano())
 	cmdArgv := a.offService(relayArgv, unit)
 	if len(cmdArgv) == 0 || cmdArgv[0] == relayArgv[0] {
-		return nil, nil, errors.New("scope systemd indisponible")
+		return nil, nil, errors.New("systemd scope unavailable")
 	}
 	cmd := exec.Command(cmdArgv[0], cmdArgv[1:]...)
 	cmd.Dir, cmd.Env = cfg.Folder, cfg.Env
@@ -932,7 +932,7 @@ func (a *Agent) ensureACPEngine(c *conversation, bin, folder, role string, args 
 			}
 			fresh, _ := repN["sessionId"].(string)
 			if !ConversationRe.MatchString(fresh) {
-				return failure(errors.New("session/new acp sans sessionId lisible"))
+				return failure(errors.New("acp session/new without readable sessionId"))
 			}
 			a.linkAfterResume(c, sessionID, fresh)
 			sessionID = fresh
@@ -951,7 +951,7 @@ func (a *Agent) ensureACPEngine(c *conversation, bin, folder, role string, args 
 		}
 		s, _ := resp["sessionId"].(string)
 		if !ConversationRe.MatchString(s) {
-			return failure(errors.New("session/new acp sans sessionId lisible"))
+			return failure(errors.New("acp session/new without readable sessionId"))
 		}
 		sessionID = s
 		a.attach(c, sessionID, "session/new acp")
@@ -1335,7 +1335,7 @@ func (a *Agent) followFirstACPTurn(c *conversation, bin, prompt string, args []s
 	}
 	a.noteACPTokens(c, resp.Usage)
 	a.noteModel(c)
-	a.journal("lancement %s : premier tour rendu (acp, conversation %s, %s)", c.Job, sessionID, summary(resp.Text, "sans texte"))
+	a.journal("launch %s: first turn completed (acp, conversation %s, %s)", c.Job, sessionID, summary(resp.Text, "no text"))
 }
 
 // acpTurn: delivers a batch of messages through `session/prompt` on the
@@ -1381,7 +1381,7 @@ func (l *agentDelivery) acpTurn(c *conversation, bin, folder, role, text string,
 		a.journal("conversation %s: acp prompt send failed (%v), %d message(s) requeued", l.key, err, len(ids))
 		return turnFailed
 	}
-	a.journal("conversation %s : tour acp parti (conversation %s)", l.key, sessionID)
+	a.journal("conversation %s: acp turn started (conversation %s)", l.key, sessionID)
 
 	a.inBackground(func() {
 		evicted := false
@@ -1445,7 +1445,7 @@ func (l *agentDelivery) acpTurn(c *conversation, bin, folder, role, text string,
 		l.releaseInFlight(batch)
 		a.noteACPTokens(c, resp.Usage)
 		a.noteModel(c)
-		a.journal("conversation %s : tour acp rendu (conversation %s, %s)", l.key, sessionID, summary(resp.Text, "sans texte"))
+		a.journal("conversation %s: acp turn completed (conversation %s, %s)", l.key, sessionID, summary(resp.Text, "no text"))
 	})
 	return turnInFlight
 }

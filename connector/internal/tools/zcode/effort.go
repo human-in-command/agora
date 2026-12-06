@@ -64,7 +64,7 @@ func (z *ZCode) SetReasoning(s *contract.LocalSession, level string) error {
 	}
 	mt, err := z.engineOf(folder)
 	if err != nil {
-		return contract.NewFailure("moteur ZCode indisponible : %v", err)
+		return contract.NewFailure("ZCode engine unavailable: %v", err)
 	}
 	if err := setLevel(mt.m, s.Key, level); err != nil {
 		return contract.NewFailure("moteur ZCode : %v", err)

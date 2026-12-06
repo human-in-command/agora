@@ -157,7 +157,7 @@ func (i *IDE) DetectInstallation() (*contract.Installation, error) {
 func (i *IDE) LocalSession(ref contract.SessionRef) (*contract.LocalSession, *contract.No) {
 	key := strings.TrimSpace(ref.SessionKey)
 	if !ConversationRe.MatchString(key) {
-		return nil, &contract.No{Reason: "conversation Cursor sans conversation_id lisible"}
+		return nil, &contract.No{Reason: "Cursor conversation without readable conversation_id"}
 	}
 	s := &contract.LocalSession{Tool: IDETool, Key: key}
 	if ref.PID != nil && *ref.PID > 1 {
@@ -487,8 +487,8 @@ func (l *ideDelivery) Refresh(sig contract.Signal) {
 
 func (l *ideDelivery) Detail() string {
 	return "by the machine connector; picked up by Cursor hooks — at turn end (stop, " +
-		"followup_message) ou en plein tour (beforeSubmitPrompt, postToolUse, additional_context) ; au repos, " +
-		"au prochain message de l'utilisateur"
+		"followup_message) or mid-turn (beforeSubmitPrompt, postToolUse, additional_context); when idle, " +
+		"on the next user message"
 }
 
 func (l *ideDelivery) SessionID() int64 {

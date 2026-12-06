@@ -90,7 +90,7 @@ func (c *Claude) TerminateOutsideLaunch(f contract.EndOutsideLaunch) (*contract.
 		}
 	case contract.ModePID:
 		if f.PID <= 1 {
-			return nil, contract.NewRefusal("fin par pid sans pid valide")
+			return nil, contract.NewRefusal("terminate by pid without valid pid")
 		}
 		for _, e := range registry {
 			if !pyjson.Equal(e.Get("pid"), f.PID) {
@@ -163,7 +163,7 @@ func (c *Claude) TerminateOutsideLaunch(f contract.EndOutsideLaunch) (*contract.
 			}
 			return nil, contract.NewFailure("stopping process %d: %v", x.pid, err)
 		}
-		doneSet = append(doneSet, fmt.Sprintf("processus %d%s %s", x.pid, origin(x.entrypoint), r))
+		doneSet = append(doneSet, fmt.Sprintf("process %d%s %s", x.pid, origin(x.entrypoint), r))
 	}
 	c.erase(key)
 	c.journal("session %s… terminated outside spawn (%s): %s", contract.Prefix(key, 8), f.By, strings.Join(doneSet, ", "))
@@ -174,9 +174,9 @@ func (c *Claude) TerminateOutsideLaunch(f contract.EndOutsideLaunch) (*contract.
 func origin(entrypoint string) string {
 	switch entrypoint {
 	case "claude-desktop":
-		return " (appli de bureau : sa conversation seule)"
+		return " (desktop app: its conversation only)"
 	case "sdk-cli":
-		return " (Remote Control : sa conversation seule)"
+		return " (Remote Control: its conversation only)"
 	case "":
 		return ""
 	}

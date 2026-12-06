@@ -47,8 +47,8 @@ class Lignes(unittest.TestCase):
                 self.assertIn("15 min", l)
                 # write for yourself, re-read your last messages; the durable instructions are in the template
                 # (help).
-                self.assertIn("trou de mémoire", l)
-                self.assertIn("derniers messages", l)
+                self.assertIn("memory wipe", l)
+                self.assertIn("latest messages", l)
 
     def test_demande_previent_des_sous_agents(self):
         """at the head, before the command, the session's sub-agents are lost (wait), detached ones
@@ -58,11 +58,11 @@ class Lignes(unittest.TestCase):
             with self.subTest(qui=qui[:10]):
                 l = R.line_request(qui=qui, delay_min=15)
                 self.assertLessEqual(len(l), ARIANE_LINE_MAX)
-                self.assertIn("sous-agents", l)
-                self.assertIn("perdus", l)
-                self.assertIn("attends", l)
+                self.assertIn("sub-agents", l)
+                self.assertIn("lost", l)
+                self.assertIn("wait", l)
                 # detached ones are in the template (help).
-                self.assertLess(l.index("sous-agents"), l.index("agora aide passation"))
+                self.assertLess(l.index("sub-agents"), l.index("agora aide passation"))
 
     def test_delai_decimal(self):
         self.assertIn("7,5 min", R.line_request(qui="Clara", delay_min=7.5))
@@ -71,7 +71,7 @@ class Lignes(unittest.TestCase):
         for nom in ("devops", LONG * 3):
             l = R.line_relayed(successor=nom)
             self.assertLessEqual(len(l), ARIANE_LINE_MAX)
-            self.assertIn("arrête-toi", l)
+            self.assertIn("stop", l)
 
     def test_abandon(self):
         l = R.line_abandonment(raison="x" * 400)
@@ -81,7 +81,7 @@ class Lignes(unittest.TestCase):
     def test_releve_tardive(self):
         l = R.late_successor_line(old_session=LONG * 3)
         self.assertLessEqual(len(l), ARIANE_LINE_MAX)
-        self.assertIn("arrête-toi", l)
+        self.assertIn("stop", l)
 
 
 class Passation(unittest.TestCase):
@@ -133,49 +133,49 @@ class Passation(unittest.TestCase):
                         for j in range(3)] for i in range(1, 8)}
         c = R.consigne(requester="Clara", old_session="a#x", handoff_note="## La suite\nY",
                        thread_rows=thread_rows, last_ones=last_ones)
-        self.assertIn("Ce n'est qu'un extrait", c)
-        self.assertIn("agora lire <fil> -n 10", c)
+        self.assertIn("only an excerpt", c)
+        self.assertIn("agora lire <thread> -n 10", c)
         self.assertIn("message 1.0", c)
-        self.assertIn("[coupé : `agora lire 1 --depuis 101 -n 1`", c)
+        self.assertIn("[truncated: `agora lire 1 --depuis 101 -n 1`", c)
         self.assertNotIn("x" * (R.LAST_MAX + 1), c)
         self.assertNotIn(f"message {R.LAST_THREADS_MAX + 1}.0", c)  # beyond DERNIERS_FILS_MAX threads
-        self.assertNotIn("relis SEULEMENT", c)
-        self.assertLess(c.index("Sa passation"), c.index("Ce n'est qu'un extrait"))
+        self.assertNotIn("re-read ONLY", c)
+        self.assertLess(c.index("Handoff note:"), c.index("only an excerpt"))
         # without excerpt: the former instruction
-        self.assertIn("relis SEULEMENT", R.consigne(requester="L", old_session="a", handoff_note="p",
+        self.assertIn("re-read ONLY", R.consigne(requester="L", old_session="a", handoff_note="p",
                                                      thread_rows=thread_rows))
 
     def test_consigne_dit_d_ou_elle_vient(self):
         c = R.consigne(requester="Clara", old_session="ops-control-claude#devops",
-                       handoff_note="## En cours\nX", thread_rows=[{"id": 88, "sujet": "Agora"}])
+                       handoff_note="## In progress\nX", thread_rows=[{"id": 88, "sujet": "Agora"}])
         # one header line; the sheet says the role and the transfer.
-        self.assertEqual(c.split("\n")[0], "Consigne de relève de "
-                         "ops-control-claude#devops, demandée par Clara :")
+        self.assertEqual(c.split("\n")[0], "Handoff brief from "
+                         "ops-control-claude#devops, requested by Clara:")
         self.assertNotIn("Tu es la relève", c)
         self.assertNotIn("Dès ta déclaration", c)
-        self.assertIn("#88 « Agora »", c)
-        self.assertIn("## En cours\nX", c)
+        self.assertIn('#88 "Agora"', c)
+        self.assertIn("## In progress\nX", c)
         self.assertFalse(c.startswith("-"))   # never a command line option
 
     def test_consigne_verifier_avant_de_questionner(self):
         """do not ask the human again a question already settled."""
-        c = R.consigne(requester="Clara", old_session="a#x", handoff_note="## En cours\nX", thread_rows=[])
-        self.assertIn("Avant de poser une question à l'humain, vérifie dans la passation et "
-                      "dans les derniers messages du fil qu'il n'y a pas déjà répondu.", c)
+        c = R.consigne(requester="Clara", old_session="a#x", handoff_note="## In progress\nX", thread_rows=[])
+        self.assertIn("Before asking the human a question, check the handoff note and the latest "
+                      "messages in the thread to make sure they have not already answered it.", c)
 
     def test_depot_sans_consignes_durables_rappele(self):
         """no refusal, a reminder in the response of the deposit when one of the three continuity
         headings is missing.
         """
         complet = (
-            "## Mon rôle et ma posture\n- Pilote\n"
-            "## Quand et comment je délègue\n- Par lots bornés\n"
-            "## Consignes durables de l'humain\n- x (msg 1)"
+            "## My role and posture\n- Pilote\n"
+            "## When and how I delegate\n- Par lots bornés\n"
+            "## Durable instructions from the human\n- x (msg 1)"
         )
         self.assertIsNone(R.reminder_consignes(complet))
-        self.assertIn("Consignes durables de l'humain", R.reminder_consignes("## En cours\nX"))
-        self.assertIn("Mon rôle et ma posture", R.reminder_consignes("## Consignes durables de l'humain\n- x"))
-        self.assertEqual(R.validate_handoff_note("## En cours\nX", 100), "## En cours\nX")
+        self.assertIn("Durable instructions from the human", R.reminder_consignes("## In progress\nX"))
+        self.assertIn("My role and posture", R.reminder_consignes("## Durable instructions from the human\n- x"))
+        self.assertEqual(R.validate_handoff_note("## In progress\nX", 100), "## In progress\nX")
 
     def test_consigne_demande_le_retour(self):
         """the instruction asks the successor to say, in each of its threads, that it is back: the exact
@@ -185,25 +185,25 @@ class Passation(unittest.TestCase):
                        thread_rows=[{"id": 12, "sujet": "a"}, {"id": 40, "sujet": "b"}])
         self.assertIn(R.line_feedback(old_session="sentinel#devops"), c)
         self.assertIn("agora ecrire 12", c)
-        self.assertIn("chacun", c)
+        self.assertIn("each of", c)
         # before the handoff: it is the first thing to do
-        self.assertLess(c.index("agora ecrire"), c.index("Sa passation"))
+        self.assertLess(c.index("agora ecrire"), c.index("Handoff note:"))
 
     def test_consigne_dit_de_reprendre_activement(self):
-        """after the « prete » line, the successor re-reads little (its last 2 messages, the last 3 of the
-        thread), answers, then resumes the « En cours » or says in one line that there is nothing.
+        """after the ready line, the successor re-reads little (its last 2 messages, the last 3 of the
+        thread), answers, then resumes 'In progress' or says in one line that there is nothing.
         """
         c = R.consigne(requester="clara", old_session="sentinel#devops", handoff_note="P",
                        thread_rows=[{"id": 12, "sujet": "a"}])
-        self.assertIn("2 derniers messages", c)
-        self.assertIn("3 derniers", c)
-        self.assertIn("agora lire <fil> -n 3", c)
-        self.assertIn("pas plus loin", c)
+        self.assertIn("2 latest messages", c)
+        self.assertIn("3 latest", c)
+        self.assertIn("agora lire <thread> -n 3", c)
+        self.assertIn("no further", c)
         self.assertIn("agora demandes", c)
-        self.assertIn("« En cours »", c)
-        self.assertIn("en une ligne", c)
-        self.assertLess(c.index("Agora attend ce message"), c.index("2 derniers messages"))
-        self.assertLess(c.index("2 derniers messages"), c.index("Sa passation"))
+        self.assertIn('"In progress"', c)
+        self.assertIn("in one line", c)
+        self.assertLess(c.index("Agora waits for this message"), c.index("2 latest messages"))
+        self.assertLess(c.index("2 latest messages"), c.index("Handoff note:"))
 
     def test_a_annoncer_fils_ouverts_seulement(self):
         """the line « X relayee par Y » is only written in open threads (neither closed nor archived)."""
@@ -225,9 +225,9 @@ class Passation(unittest.TestCase):
     def test_gabarit(self):
         for t in R.TEMPLATE_TITLES:
             self.assertIn(t, R.TEMPLATE)
-        self.assertEqual(R.TEMPLATE_TITLES[0], "## Mon rôle et ma posture")
-        self.assertEqual(R.TEMPLATE_TITLES[1], "## Quand et comment je délègue")
-        self.assertEqual(R.TEMPLATE_TITLES[2], "## Consignes durables de l'humain")
+        self.assertEqual(R.TEMPLATE_TITLES[0], "## My role and posture")
+        self.assertEqual(R.TEMPLATE_TITLES[1], "## When and how I delegate")
+        self.assertEqual(R.TEMPLATE_TITLES[2], "## Durable instructions from the human")
 
 
 class Lieu(unittest.TestCase):
@@ -365,8 +365,8 @@ class Retour(unittest.TestCase):
 
     def test_ligne_de_retour_courte(self):
         l = R.line_feedback(old_session=LONG + LONG)
-        self.assertTrue(l.startswith("Relève de "))
-        self.assertIn("passation reçue, je reprends", l)
+        self.assertTrue(l.startswith("Successor of "))
+        self.assertIn("handoff received, taking over", l)
         self.assertLessEqual(len(l), 200)
 
 
@@ -376,8 +376,8 @@ class Role(unittest.TestCase):
         self.assertEqual(R.role_successor(" devops ", "kabu"), "devops")
 
     def test_sans_role(self):
-        self.assertEqual(R.role_successor(None, "kabu"), "relève kabu")
-        self.assertEqual(R.role_successor("  ", "kabu"), "relève kabu")
+        self.assertEqual(R.role_successor(None, "kabu"), "successor kabu")
+        self.assertEqual(R.role_successor("  ", "kabu"), "successor kabu")
 
 
 class Echeances(unittest.TestCase):
@@ -389,8 +389,8 @@ class Echeances(unittest.TestCase):
         e = NOW + timedelta(minutes=15)
         self.assertIsNone(R.overdue(R.HANDOFF_NOTE, e, NOW))
         self.assertIsNone(R.overdue(R.HANDOFF_NOTE, e, e))
-        self.assertIn("passation", R.overdue(R.HANDOFF_NOTE, e, e + timedelta(seconds=1), 15))
-        self.assertIn("relève", R.overdue(R.LAUNCH, e, e + timedelta(seconds=1), 15))
+        self.assertIn("handoff note", R.overdue(R.HANDOFF_NOTE, e, e + timedelta(seconds=1), 15))
+        self.assertIn("successor", R.overdue(R.LAUNCH, e, e + timedelta(seconds=1), 15))
         self.assertIsNone(R.overdue(R.DONE, e, e + timedelta(days=1)))
         self.assertIsNone(R.overdue(R.ABANDONED, e, e + timedelta(days=1)))
         self.assertIsNone(R.overdue(R.HANDOFF_NOTE, None, NOW))
@@ -458,7 +458,7 @@ class Rattachement(unittest.TestCase):
         """The successor's repository is not that of the old one: its threads do not pass (the
         participations carry the agent).
         """
-        self.assertIn("autre agent", R.check_rattachement(agent_old=3, agent_successor=9))
+        self.assertIn("another agent", R.check_rattachement(agent_old=3, agent_successor=9))
 
 
 class Profondeur(unittest.TestCase):

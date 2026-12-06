@@ -45,8 +45,8 @@ BACKOFF_BASE = timedelta(minutes=10)
 BACKOFF_CAP = timedelta(hours=1)
 # The time of a read (the host's request, then its push).
 DURATION_CRENEAU = timedelta(minutes=2)
-# The reason the connector pushes on a 429 (fournisseurs.Raison429).
-REASON_429 = "fournisseur : trop de requêtes (429)"
+# The reason the connector pushes on a 429 (providers.Reason429).
+REASON_429 = "provider: too many requests (429)"
 
 
 def delay_backoff(n: int) -> timedelta:

@@ -47,7 +47,7 @@ func jobExitRefused(err error) bool { return errors.Is(err, windows.ERROR_ACCESS
 
 func startDetached(cmd []string, folder string, env []string, output, errs string) (int, error) {
 	if len(cmd) == 0 {
-		return 0, errors.New("commande vide")
+		return 0, errors.New("empty command")
 	}
 	launch := func(outsideJob bool) (*exec.Cmd, error) {
 		so, err := os.OpenFile(output, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)

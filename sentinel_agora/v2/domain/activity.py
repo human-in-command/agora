@@ -149,13 +149,13 @@ def capability_refusal(activity_row: Optional[Activity], tokens: Optional[Tokens
     refused (`capacite_non_declaree`); so is an empty send
     (`envoi_vide`)."""
     if activity_row is None and tokens is None:
-        return {"code": "envoi_vide", "raison": "ni activite ni tokens"}
+        return {"code": "envoi_vide", "raison": "neither activity nor tokens"}
     lacking = [cap for block_row, cap in ((activity_row, CAP_ACTIVITY), (tokens, CAP_TOKENS))
               if block_row is not None and capability_declared(capabilities, cap) is None]
     if lacking:
         return {"code": "capacite_non_declaree",
-                "raison": "capacité non déclarée présente pour la session "
-                          f"(PUT /v2/poste/sessions/mesures) : {', '.join(lacking)}"}
+                "raison": "capability not declared present for the session "
+                          f"(PUT /v2/poste/sessions/mesures): {', '.join(lacking)}"}
     return None
 
 

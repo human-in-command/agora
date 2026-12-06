@@ -162,7 +162,7 @@ func (a *Agent) approved(repo string) error {
 	a.mu.Unlock()
 	if judge == nil || !judge(repo) {
 		return contract.NewRefusal("project not approved for grok: %s is not under any confirmed root on this "+
-			"poste ; cocher sa racine (agora installer --revoir, ou la vue Postes)", repo)
+			"machine; check its root (agora install --review, or the Machines view)", repo)
 	}
 	if checked == nil || !checked(repo) {
 		return contract.NewRefusal("%s — %s (grok)", contract.RefusalRepositoryNotApproved, repo)
@@ -451,7 +451,7 @@ func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	}
 	prompt, note := firstPrompt(d.Welcome, func() string { return a.shortSheet(c.SID) }, l.Instruction, resend, a.goos)
 	if note != "" {
-		a.journal("lancement %s : %s (session %d)", job, note, c.SID)
+		a.journal("launch %s: %s (session %d)", job, note, c.SID)
 	}
 	unit := turnUnitName(c)
 	promptFile := ""
@@ -586,7 +586,7 @@ func (a *Agent) renderFirstTurn(c *conversation, output string, errTurn error, e
 	if errTurn != nil && errTurn != errProcessExited {
 		a.reportRateLimit(r, errs)
 	}
-	a.journal("lancement %s : premier tour rendu (%s, conversation %s, %s)",
+	a.journal("launch %s: first turn completed (%s, conversation %s, %s)",
 		c.Job, code, a.conversationOf(c), summary(r.Text, "no text"))
 }
 
@@ -1007,7 +1007,7 @@ func (l *agentDelivery) Pulse() (bool, string, bool) {
 	if inTurn {
 		return true, "first turn in progress", false
 	}
-	return false, "lancement " + l.key + ": first turn ended without a Grok session to resume", false
+	return false, "launch " + l.key + ": first turn ended without a Grok session to resume", false
 }
 
 func (l *agentDelivery) Refresh(sig contract.Signal) {

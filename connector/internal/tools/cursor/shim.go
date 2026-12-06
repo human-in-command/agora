@@ -113,7 +113,7 @@ func (i *IDE) shimStart(data map[string]any, env map[string]string, svc contract
 			case !note:
 				ignore("spawn " + job + " already attached to a conversation (cursor-agent started inside its own turn?)")
 			default:
-				svc.Log("cursor-agent : lancement " + job + ", conversation " + contract.Prefix(conv, 8) +
+				svc.Log("cursor-agent: launch " + job + ", conversation " + contract.Prefix(conv, 8) +
 					"… recorded for resumes")
 			}
 			return

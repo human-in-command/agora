@@ -71,9 +71,9 @@ async def reagir(db, op, t: Thread, message_id: int, emoji: str, poser: bool, no
     refuse_if_archived(t)
     m = await _message(db, t, message_id)
     qui = await actor.interface_human(
-        db, op, without="une reaction est signee par la ligne humaine de l'utilisateur",
-        what_to_do_text="Se connecter avec un utilisateur qui a une identite humaine.",
-        operation="reagit", thread_id=t.id)
+        db, op, without="a reaction is signed by the user's human identity",
+        what_to_do_text="Sign in with a user who has a human identity.",
+        operation="reacts", thread_id=t.id)
     notified = False
     if poser:
         change = await rdb.poser(db, m.id, t.id, op.user_id, qui.agent_id, emoji, now)

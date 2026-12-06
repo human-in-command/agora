@@ -20,7 +20,7 @@ func ReadSignal(raw any) (contract.Signal, error) {
 	var zero contract.Signal
 	m := contract.Renamed(asMap(raw), contract.LegacySignalKeys)
 	if m == nil {
-		return zero, refusal("signal_illisible", "objet JSON attendu")
+		return zero, refusal("signal_illisible", "JSON object expected")
 	}
 	fields := map[string]any{}
 	for _, k := range SignalFields {
@@ -54,7 +54,7 @@ func ReadSignal(raw any) (contract.Signal, error) {
 		if v, present := fields[k]; present && v != nil {
 			sv, ok := v.(string)
 			if !ok {
-				return zero, refusal("signal_illisible", k+" : texte attendu")
+				return zero, refusal("signal_illisible", k+": string expected")
 			}
 			*texts[k] = sv
 		}

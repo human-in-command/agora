@@ -86,7 +86,7 @@ func Uninstall(o UninstallOptions) int {
 		}
 	}
 	if l, err := RemoveLink(o.Machine, c.Binary); err != nil {
-		say("  lien : %v", err)
+		say("  link: %v", err)
 	} else {
 		say("  %s", l)
 	}

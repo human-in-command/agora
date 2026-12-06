@@ -115,7 +115,7 @@ class Lignes(unittest.TestCase):
     def test_statut(self):
         self.assertEqual(
             T.line_status("Clara", 412, "a_refaire", 88, "Plan"),
-            "Clara a mis ton bloc #412 « à refaire », fil #88 « Plan » — "
+            'Clara marked your block #412 "redo", thread #88 « Plan » — '
             "agora bloc lire 88 412 : GET /v2/threads/88")
 
     def test_bornees(self):

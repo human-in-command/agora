@@ -169,7 +169,7 @@ func JobAction(root, job, key string) (int64, string) {
 		return 0, "state.json for job " + job + " unreadable"
 	}
 	if st.Name == "" {
-		return 0, "state.json du job " + job + " sans name"
+		return 0, "state.json of job " + job + " has no name"
 	}
 	m := launchNameRe.FindStringSubmatch(st.Name)
 	if m == nil {

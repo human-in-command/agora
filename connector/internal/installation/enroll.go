@@ -32,7 +32,7 @@ func post(url, path string, body any) (int, map[string]any, error) {
 	status, raw, err := api.Request("POST", strings.TrimRight(url, "/")+path, bytes.NewReader(b),
 		map[string]string{"Content-Type": "application/json"}, 30*time.Second, nil)
 	if err != nil {
-		return 0, nil, fmt.Errorf("Agora injoignable sur %s (%v)", url, err)
+		return 0, nil, fmt.Errorf("Agora unreachable at %s (%v)", url, err)
 	}
 	var out map[string]any
 	if json.Unmarshal(raw, &out) != nil {
@@ -51,7 +51,7 @@ func field(m map[string]any, k string) string { s, _ := m[k].(string); return s 
 type enrollmentRefusal struct{ *api.Refusal }
 
 func (r enrollmentRefusal) Error() string {
-	s := fmt.Sprintf("refus %s (%d)", r.ErrorName, r.Code)
+	s := fmt.Sprintf("refusal %s (%d)", r.ErrorName, r.Code)
 	if w := r.Why(); w != "" {
 		s += " : " + w
 	}
@@ -142,7 +142,7 @@ func EnrollShortCode(url, name, account string, say func(string)) (string, strin
 		time.Sleep(interval)
 		st, rep, err := post(url, "/api/v3/enroll/token", map[string]any{"device_code": device})
 		if err != nil {
-			say(fmt.Sprintf("(%v ; nouvel essai dans %s)", err, interval))
+			say(fmt.Sprintf("(%v; retrying in %s)", err, interval))
 			continue
 		}
 		if st == http.StatusOK {

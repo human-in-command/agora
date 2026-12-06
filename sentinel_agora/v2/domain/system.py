@@ -52,7 +52,7 @@ def lire(data: Any) -> tuple[Optional[dict], Optional[str], list[str]]:
     os_ = data.get("os")
     os_ = os_.strip().lower() if isinstance(os_, str) else os_
     if not isinstance(os_, str) or not RE_OS.match(os_):
-        problemes.append(f"systeme.os : illisible ({str(os_)[:40]!r})")
+        problemes.append(f"systeme.os: unreadable ({str(os_)[:40]!r})")
     else:
         out["os"] = os_
     for field_name, max_value in TEXTS.items():
@@ -61,7 +61,7 @@ def lire(data: Any) -> tuple[Optional[dict], Optional[str], list[str]]:
             continue
         v = str(v).strip() if isinstance(v, (str, int, float)) else None
         if not v or len(v) > max_value or not RE_TEXT.match(v):
-            problemes.append(f"systeme.{field_name} : texte court attendu ({max_value} caractères au plus)")
+            problemes.append(f"systeme.{field_name}: short text expected ({max_value} characters max)")
             continue
         out[field_name] = v.lower() if field_name == "arch" else v
     wsl = data.get("wsl")
@@ -69,13 +69,13 @@ def lire(data: Any) -> tuple[Optional[dict], Optional[str], list[str]]:
         if isinstance(wsl, bool):
             out["wsl"] = wsl
         else:
-            problemes.append("systeme.wsl : booléen attendu")
+            problemes.append("systeme.wsl: boolean expected")
     shell = data.get("shell")
     if shell is not None:
         if isinstance(shell, str) and RE_SHELL.match(shell.strip()):
             shell = shell.strip()
         else:
-            problemes.append("systeme.shell : nom de shell attendu (40 caractères au plus)")
+            problemes.append("systeme.shell: shell name expected (40 characters max)")
             shell = None
     if "os" not in out:
         return None, shell, problemes

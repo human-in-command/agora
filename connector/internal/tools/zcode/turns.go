@@ -51,7 +51,7 @@ func (z *ZCode) Launch(d contract.Launch) (*contract.LaunchedSession, error) {
 	if err == nil {
 		z.journal("conversation spawned and held (%s, %s)", r.Job, d.Folder)
 		return &contract.LaunchedSession{Job: r.Job, Name: d.Name,
-			Via: "sentinelle (moteur vivant)", SessionKey: key}, nil
+			Via: "sentinel (live engine)", SessionKey: key}, nil
 	}
 	// The holding did not start and the conversation does not exist: the action says so
 	// (the instruction is not silently lost), the conversation is forgotten.

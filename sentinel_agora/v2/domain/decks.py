@@ -99,13 +99,13 @@ TYPES = ("texte", "piece", TYPE_SECTION)
 # document's choices.
 STATUSES = ("a_voir", "retenu", "ecarte", "a_refaire")
 STATUS_NEW = "a_voir"
-STATUS_LABELS = {"a_voir": "à voir", "retenu": "retenu", "ecarte": "écarté",
-                   "a_refaire": "à refaire"}
+STATUS_LABELS = {"a_voir": "to review", "retenu": "kept", "ecarte": "discarded",
+                   "a_refaire": "redo"}
 # The choices of a deck to decide that set none.
 CHOICE_DEFAULT = (
-    {"cle": "retenu", "libelle": "Retenu", "reprise": False},
-    {"cle": "a_refaire", "libelle": "À refaire", "reprise": True},
-    {"cle": "ecarte", "libelle": "Écarté", "reprise": False},
+    {"cle": "retenu", "libelle": "Kept", "reprise": False},
+    {"cle": "a_refaire", "libelle": "Redo", "reprise": True},
+    {"cle": "ecarte", "libelle": "Discarded", "reprise": False},
 )
 CHOICE_MIN, CHOICE_MAX = 2, 6
 CHOICE_LABEL_MAX = 40
@@ -191,11 +191,9 @@ def check_reclassification(nature: Optional[str], destinataire: Optional[str]) -
 
 def line_reclasse(who: str, title_text: str, destinataire: str, document_id: int,
                    thread_id: int, subject: str) -> str:
-    """The breadcrumb line of a reclassification, for the author: « Clara a
-    classé « … » en note, fil … » or « … pour lui, fil … » (at most 200: only
-    the subject is shortened)."""
-    end_of = "en note" if destinataire == RECIPIENT_AGENTS else "pour lui"
-    return ariane_line(f"{who} a classé « {_shortened(title_text, 60)} » {end_of}, fil", thread_id, subject,
+    """The breadcrumb line of a reclassification, for the author."""
+    end_of = "as note" if destinataire == RECIPIENT_AGENTS else "for human"
+    return ariane_line(f'{who} classified "{_shortened(title_text, 60)}" {end_of}, thread', thread_id, subject,
                        f" — agora assemblage lire {thread_id} {document_id}")
 
 
@@ -783,7 +781,7 @@ def line_remark(who: str, bloc_id: int, thread_id: int, subject: str) -> str:
 def line_remark_globale(who: str, document_id: int, thread_id: int, subject: str) -> str:
     """The breadcrumb line of a global remark, for the document's author. Same
     shape as for a block: at most 200, the text is not in it."""
-    return ariane_line(f"Remarque de {who} sur ton assemblage #{document_id}, fil",
+    return ariane_line(f"Remark from {who} on your deck #{document_id}, thread",
                        thread_id, subject,
                        f" — agora assemblage lire {thread_id} {document_id}")
 
@@ -791,8 +789,8 @@ def line_remark_globale(who: str, document_id: int, thread_id: int, subject: str
 def line_status(who: str, bloc_id: int, statut: str, thread_id: int, subject: str,
                  choix: Iterable[dict] = CHOICE_DEFAULT) -> str:
     """The breadcrumb line of a status change, for the block's author."""
-    return ariane_line(f"{who} a mis ton bloc #{bloc_id} « {label_status(statut, choix)} », "
-                       "fil", thread_id, subject, _after(thread_id, bloc_id))
+    return ariane_line(f'{who} marked your block #{bloc_id} "{label_status(statut, choix)}", '
+                       "thread", thread_id, subject, _after(thread_id, bloc_id))
 
 
 # -- the human's "I'm done" ---------------------------------------------
@@ -818,7 +816,7 @@ def decision_tally(blocks: Iterable[dict], choix: Iterable[dict]) -> str:
         s = b.get("statut") or STATUS_NEW
         n[s] = n.get(s, 0) + 1
     if not n:
-        return "aucun bloc"
+        return "no blocks"
     ordre = [c["cle"] for c in choix if c["cle"] in n]
     ordre += [s for s in n if s not in ordre and s != STATUS_NEW]
     if STATUS_NEW in n:
@@ -849,9 +847,9 @@ def line_fini(who: str, document_id: int, title_text: str, thread_id: int, subje
 
     def avant(t: str) -> str:
         if dec is None:
-            return f"{who} a fini de lire « {t} », fil"
-        return f"{who} a fini avec « {t} » : {dec}, fil"
-    fixed = len(f"{avant('')} #{thread_id} « ") + len(f" »{apres} : GET /v2/threads/{thread_id}")
+            return f'{who} finished reading "{t}", thread'
+        return f'{who} finished with "{t}": {dec}, thread'
+    fixed = len(f'{avant("")} #{thread_id} "') + len(f'"{apres}: GET /v2/threads/{thread_id}')
     guard = min(len(" ".join((subject or "").split())), DONE_SUBJECT_KEPT)
     spot = max(ARIANE_LINE_MAX - fixed - guard, FINI_TITLE_MIN)
     return ariane_line(avant(_shortened(title_text, spot)), thread_id, subject, apres)
@@ -934,7 +932,7 @@ def short_feedback_summary(nature: Optional[str], choix: Iterable[dict],
                                    for s in ordre))
     count_value_rem = len(list(remarks))
     if count_value_rem:
-        pieces_of.append(f"{count_value_rem} remarque{'s' if count_value_rem > 1 else ''}")
+        pieces_of.append(f"{count_value_rem} remark{'s' if count_value_rem > 1 else ''}")
     return " · ".join(pieces_of)
 
 
@@ -951,11 +949,11 @@ def summarize_feedback_pass(title_text: str, document_id: int, thread_id: int, v
     ver = f" (v{version_max})" if version_max and version_max > 1 else ""
     lines: list[str] = []
     if not body_alone:
-        lines.append(f"📋 **Retours sur « {title_text} »{ver}** — `/fils/{thread_id}/doc/t{document_id}`")
+        lines.append(f'📋 **Feedback on "{title_text}"{ver}** — `/fils/{thread_id}/doc/t{document_id}`')
     if nature == NATURE_SETTLE:
         dec = decision_tally(blocks_l, choice_l)
-        if dec and dec != "aucun bloc":
-            lines.append(f"- **Décisions** : {dec}")
+        if dec and dec != "no blocks":
+            lines.append(f"- **Decisions**: {dec}")
         by_st: dict[str, list[str]] = {}
         for b in blocks_l:
             if b.get("type") == TYPE_SECTION or is_header(b.get("type"), b.get("contenu")):
@@ -966,11 +964,11 @@ def summarize_feedback_pass(title_text: str, document_id: int, thread_id: int, v
         for c in choice_l:
             xs = by_st.get(c["cle"])
             if xs:
-                lines.append(f"  - **{c['libelle']}** ({len(xs)}) : {', '.join(xs[:8])}"
+                lines.append(f"  - **{c['libelle']}** ({len(xs)}): {', '.join(xs[:8])}"
                               + (f" +{len(xs) - 8}" if len(xs) > 8 else ""))
     rems = list(remarks)
     if rems:
-        lines.append(f"- **Remarques ({len(rems)})** :")
+        lines.append(f"- **Remarks ({len(rems)})**:")
         for r in rems[:25]:
             bid = r.get("bloc_id") if "bloc_id" in r else r.get("bloc")
             ancre = r.get("ancre")
@@ -985,12 +983,12 @@ def summarize_feedback_pass(title_text: str, document_id: int, thread_id: int, v
             if bid is not None:
                 b = by_id.get(bid)
                 name_b = f" · {_shortened(block_excerpt(b, 36), 36)}" if b else ""
-                target = f"`#{bid}`{name_b}" + (f" (« *{quoted}* »)" if quoted else "")
-                lines.append(f"  - Sur {target} (`agora bloc lire {thread_id} {bid}`) : {txt}")
+                target = f"`#{bid}`{name_b}" + (f' ("*{quoted}*")' if quoted else "")
+                lines.append(f"  - On {target} (`agora bloc lire {thread_id} {bid}`): {txt}")
             else:
-                lines.append(f"  - Global : {txt}")
+                lines.append(f"  - Global: {txt}")
         if len(rems) > 25:
-            lines.append(f"  - *… et {len(rems) - 25} autre(s) remarque(s) dans le document.*")
+            lines.append(f"  - *… and {len(rems) - 25} more remark(s) in the document.*")
     return "\n".join(lines)
 
 

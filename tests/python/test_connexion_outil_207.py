@@ -22,11 +22,11 @@ DEPUIS = "2026-11-12T23:21:38.932Z"   # 00:21 in Paris
 class Pur(unittest.TestCase):
     def test_textes(self):
         self.assertEqual(dco.text_value("claude-code", "sentinel", DEPUIS, NOW),
-                         "Claude Code déconnecté sur sentinel depuis 00h21")
+                         "Claude Code disconnected on sentinel since 00h21")
         self.assertEqual(dco.card_sentence("claude-code", "sentinel", DEPUIS, 2, NOW),
-                         "Claude Code est déconnecté sur sentinel depuis 00h21 ; 2 messages attendent")
-        self.assertEqual(dco.hour_text(DEPUIS, NOW + timedelta(days=1)), "le 13/11 à 00h21")
-        self.assertIn("injoignable : Claude Code déconnecté sur sentinel", pulse.recipient_line(
+                         "Claude Code is disconnected on sentinel since 00h21; 2 messages waiting")
+        self.assertEqual(dco.hour_text(DEPUIS, NOW + timedelta(days=1)), "on 13/11 at 00h21")
+        self.assertIn("unreachable: Claude Code disconnected on sentinel", pulse.recipient_line(
             pulse.UNREACHABLE, NOW, disconnection=dco.text_value("claude-code", "sentinel", DEPUIS, NOW)))
 
     def test_le_depuis_ne_fait_que_reculer(self):

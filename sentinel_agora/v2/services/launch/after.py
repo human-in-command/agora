@@ -42,7 +42,7 @@ async def apres_declaration(db, machine_id: int, session_id: int,
         if raison is None:
             await attach_action(db, a, session_id)
             return
-        logger.info("session %s : action %s ignoree a la declaration (%s)",
+        logger.info("session %s: action %s ignored at declaration (%s)",
                     session_id, action, raison)
     if not session_key:
         return

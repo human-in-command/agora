@@ -87,8 +87,8 @@ async def get_request(message_id: int, request: Request,
     heure, auteur) s'y lisent, null tant qu'ils ne sont pas. Une demande
     supprimee se relit (sa tombe)."""
     db = request.app.state.db
-    what = ("Lister les demandes d'un fil : GET /v2/threads/<id>/requests, "
-            "ou les siennes : GET /v2/me/requests.")
+    what = ("List a thread's requests: GET /v2/threads/<id>/requests, "
+            "or your own: GET /v2/me/requests.")
     m = await requests.load(db, message_id, what_to_do=what)
     # Out of reach, the request is unknown (not « Aucun fil N »).
     decide_request_scope(message_id, await _in_scope(db, m.thread_id, s), what_to_do=what)

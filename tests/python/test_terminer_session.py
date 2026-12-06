@@ -68,7 +68,7 @@ class ModeFin(unittest.TestCase):
         # The machine declares terminate, but not the key/pid modes: `non`.
         f = _fin(terminate_session=())
         self.assertEqual((f.mode, f.code), (dl.NO, "pas_lancee"))
-        self.assertIn("sous-capacité", f.raison)
+        self.assertIn("sub-capability", f.raison)
 
     def test_negatif_mode_declare_sans_donnee(self):
         self.assertEqual(_fin(terminate_session=("cle",), session_key=None).mode, dl.NO)

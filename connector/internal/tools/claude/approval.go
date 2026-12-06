@@ -156,7 +156,7 @@ func ApproveFolder(file, folder string) (key string, written bool, err error) {
 	defer released()
 	raw, err := os.ReadFile(target)
 	if err != nil {
-		return key, false, fmt.Errorf("lecture de %s : %w", file, err)
+		return key, false, fmt.Errorf("reading %s: %w", file, err)
 	}
 	st, err := os.Stat(target)
 	if err != nil {
@@ -352,7 +352,7 @@ func replace(target string, contents []byte, mode fs.FileMode) error {
 		return fmt.Errorf("writing %s: %w", tmp, err)
 	}
 	if err := os.Rename(tmp, target); err != nil {
-		return fmt.Errorf("renommage vers %s : %w", target, err)
+		return fmt.Errorf("renaming to %s: %w", target, err)
 	}
 	ok = true
 	return nil

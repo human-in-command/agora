@@ -98,13 +98,13 @@ func (z *ZCode) lostFirst(key string, pid int, start string) (bool, string) {
 	if pid > 0 && start != "" {
 		if z.sameEngineAlive(pid, start) {
 			return false, "the engine (pid " + strconv.Itoa(pid) + ") holding it is still alive and not readopted: " +
-				"conversation en attente de la fin de ce moteur"
+				"conversation waiting for this engine to exit"
 		}
 		return true, ""
 	}
 	if m, _ := z.metric(&contract.LocalSession{Tool: Tool, Key: key}); m != nil && m.WithTr && m.InTurn {
 		return false, "unknown engine identity and ZCode database still shows the session mid-turn: " +
-			"conversation en attente"
+			"conversation waiting"
 	}
 	return true, ""
 }

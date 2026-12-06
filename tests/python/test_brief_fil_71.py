@@ -32,7 +32,7 @@ from sentinel_agora.v2.domain import launch as dl  # noqa: E402
 class Resume(unittest.TestCase):
 
     def test_borne(self):
-        self.assertEqual("Brief de lancement : « r » (zcode, sentinel)",
+        self.assertEqual('Launch brief: "r" (zcode, sentinel)',
                          dl.summary_brief("r", "zcode", "sentinel"))
         long_ = dl.summary_brief("r" * 300, "zcode", "sentinel")
         self.assertEqual(dl.SUMMARY_BRIEF_MAX, len(long_))

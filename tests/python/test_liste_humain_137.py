@@ -135,24 +135,24 @@ class Signe(unittest.TestCase):
                   for i in range(3, 7)]]
         ligne = L.line_rangement("Clara", 98, "Web Portal cycle de développement", rows)
         self.assertLessEqual(len(ligne), ARIANE_LINE_MAX)
-        self.assertTrue(ligne.startswith("Clara a rangé 6 de tes documents du fil #98 « "))
-        self.assertIn("lus (2) : « Non-régression v4.68.0 : rapport »", ligne)
-        self.assertIn("sans les ouvrir (4)", ligne)
+        self.assertTrue(ligne.startswith("Clara filed 6 of your documents in thread #98 « "))
+        self.assertIn('read (2): "Non-régression v4.68.0 : rapport"', ligne)
+        self.assertIn("without opening (4)", ligne)
         self.assertIn("— agora documents 98", ligne)
 
     def test_un_seul_document(self):
         self.assertTrue(L.line_rangement("Clara", 98, "S", [rangement(1, "Plan", "sans_ouvrir")])
-                        .startswith("Clara a rangé « Plan » sans l'ouvrir, fil #98 « S »"))
+                        .startswith('Clara filed "Plan" without opening it, thread #98 « S »'))
         t = L.line_rangement("Clara", 98, "S", [rangement(1, "Choix", nature="trancher")])
-        self.assertIn("« Choix » sans réponse, après l'avoir ouvert", t)
+        self.assertIn('"Choix" no reply, after opening it', t)
 
     def test_beaucoup_de_titres_longs_tiennent(self):
         rows = [rangement(i, "Un titre vraiment très long " * 4, "lu" if i % 2 else "sans_ouvrir")
                 for i in range(30)]
         ligne = L.line_rangement("Clara", 98, "Un sujet assez long lui aussi " * 3, rows)
         self.assertLessEqual(len(ligne), ARIANE_LINE_MAX)
-        self.assertIn("lus (15)", ligne)
-        self.assertIn("sans les ouvrir (15)", ligne)
+        self.assertIn("read (15)", ligne)
+        self.assertIn("without opening (15)", ligne)
 
 
 if __name__ == "__main__":

@@ -30,7 +30,7 @@ type windowsLink struct{}
 const environmentKey = `Environment`
 
 // Location: where pointer 3 lives, for `agora etat`.
-func (windowsLink) Location() string { return `Path utilisateur, HKCU\Environment` }
+func (windowsLink) Location() string { return `User Path, HKCU\Environment` }
 
 // readPath: the user's "Path" value and its type (REG_SZ or REG_EXPAND_SZ;
 // missing: "", REG_EXPAND_SZ).
@@ -89,7 +89,7 @@ func (windowsLink) Install(binary string) (string, error) {
 		return fmt.Sprintf("link: %s already in user Path", folder), nil
 	}
 	if err := writePath(fresh, typ); err != nil {
-		return "", fmt.Errorf(`Path utilisateur non modifiable (HKCU\Environment) : %v`, err)
+		return "", fmt.Errorf(`User Path not writable (HKCU\Environment): %v`, err)
 	}
 	broadcast()
 	return fmt.Sprintf("link: %s added to user Path (for terminals opened after install)", folder), nil
@@ -107,7 +107,7 @@ func (windowsLink) Remove(binary string) (string, error) {
 		return "link: " + folder + " not in user Path, nothing to remove", nil
 	}
 	if err := writePath(fresh, typ); err != nil {
-		return "", fmt.Errorf(`Path utilisateur non modifiable (HKCU\Environment) : %v`, err)
+		return "", fmt.Errorf(`User Path not writable (HKCU\Environment): %v`, err)
 	}
 	broadcast()
 	return "link: " + folder + " removed from user Path", nil

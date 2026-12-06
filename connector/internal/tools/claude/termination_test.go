@@ -144,8 +144,8 @@ func TestEndByKey(t *testing.T) {
 	if len(b.stops) != 1 || b.stops[0] != (shutdown{500, "d500"}) {
 		t.Fatalf("arrêts : %v", b.stops)
 	}
-	if r.Key != k1 || !strings.Contains(r.Detail, "processus 500") || !strings.Contains(r.Detail, "appli de bureau") {
-		t.Errorf("rendu : %+v", r)
+	if r.Key != k1 || !strings.Contains(r.Detail, "process 500") || !strings.Contains(r.Detail, "desktop app") {
+		t.Errorf("result: %+v", r)
 	}
 	if !b.c.endDecided(k1) || b.c.endDecided(k2) {
 		t.Error("fin décidée mal posée")
@@ -193,7 +193,7 @@ func TestEndRefused(t *testing.T) {
 	b.refused(contract.EndOutsideLaunch{By: "cle", SessionKey: k1, SessionID: 42}, "Agora session 41")
 	// parameters
 	b.refused(contract.EndOutsideLaunch{By: "cle"}, "without session key")
-	b.refused(contract.EndOutsideLaunch{By: "pid", PID: 1}, "pid valide")
+	b.refused(contract.EndOutsideLaunch{By: "pid", PID: 1}, "valid pid")
 	b.refused(contract.EndOutsideLaunch{By: "job", SessionKey: k1}, "not supported")
 	if b.c.endDecided(k1) || b.c.endDecided(k2) {
 		t.Error("une fin refusée a été décidée")

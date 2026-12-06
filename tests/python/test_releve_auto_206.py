@@ -134,7 +134,7 @@ class Journal(unittest.TestCase):
             self.assertTrue(svc._log_withheld(2097, "hors_lancement", 650_000,
                                                      300_000, 1000.0 + 3600))
         self.assertEqual(len(log.output), 4)
-        self.assertIn("session 2097 au-dessus du seuil (642000 > 300000), pas relevee : "
+        self.assertIn("session 2097 above threshold (642000 > 300000), not handed off: "
                       "hors_lancement", log.output[0])
 
 

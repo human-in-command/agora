@@ -51,7 +51,7 @@ func TestJobAction(t *testing.T) {
 	jobState(t, r, "aaaa0005", `pas du json`)
 	jobState(t, r, "aaaa0006", `{"name": "agora-12-x", "intent": "`+strings.Repeat("x", maxJobState)+`"}`)
 	cases := []struct{ job, key, reason string }{
-		{"aaaa0002", "aaaa0002-x", "sans name"},
+		{"aaaa0002", "aaaa0002-x", "has no name"},
 		{"aaaa0003", "aaaa0003-x", "is not a spawn name"},
 		{"aaaa0004", "aaaa0004-x", "is not a spawn name"},
 		{"aaaa0005", "aaaa0005-x", "unreadable"},

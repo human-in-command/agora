@@ -21,8 +21,8 @@ class DocServie(unittest.TestCase):
         self.assertIn('name="robots" content="noindex, nofollow"', page)
         self.assertNotIn("<script", page)
         self.assertIn("<pre><code>", page)
-        self.assertIn("&lt;dernier id&gt;", page)
-        self.assertIn("<strong>Permis</strong>", page)
+        self.assertIn("&lt;last id&gt;", page)
+        self.assertIn("<strong>Allowed</strong>", page)
         self.assertEqual(pdoc.as_html("<b>x</b> `<i>`"), "<p>&lt;b&gt;x&lt;/b&gt; <code>&lt;i&gt;</code></p>")
 
     def test_message_a_envoyer(self):
@@ -31,7 +31,7 @@ class DocServie(unittest.TestCase):
         self.assertIn(f"{BASE}/passerelle#agp-xyz", m)
         self.assertIn(f"{BASE}/passerelle/doc", m)
         self.assertLess(len(m.splitlines()), 6)
-        self.assertIn("21/11/2026 11:00 (heure de Paris)", m)
+        self.assertIn("21/11/2026 11:00 (Paris time)", m)
 
 
 if __name__ == "__main__":

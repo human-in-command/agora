@@ -45,14 +45,14 @@ def status_line(r: dict, today=None) -> str:
     parts = []
     if r["received_at"] is not None:
         mode = MODE_LABELS.get(r["received_mode"], r["received_mode"])
-        parts.append(f"reçu {clock.hm(r['received_at'], today)} ({mode})")
+        parts.append(f"received {clock.hm(r['received_at'], today)} ({mode})")
     if r["started_at"] is not None:
         eta = f" (≈{r['eta_minutes']} min)" if r["eta_minutes"] else ""
-        parts.append(f"en cours {clock.hm(r['started_at'], today)}{eta}")
+        parts.append(f"in progress {clock.hm(r['started_at'], today)}{eta}")
     if r["done_at"] is not None:
-        parts.append(f"fini {clock.hm(r['done_at'], today)} : « {r['result']} »")
+        parts.append(f'done {clock.hm(r["done_at"], today)}: "{r["result"]}"')
     code = f"#{r['session_code']}" if r.get("session_code") else ""
-    return f"{r['name']}{code} — " + (" · ".join(parts) if parts else "pas encore reçu")
+    return f"{r['name']}{code} — " + (" · ".join(parts) if parts else "not received yet")
 
 
 def status_view(r: dict, today=None, *, to_self: bool) -> dict:
@@ -131,7 +131,7 @@ async def with_requests(db, views: list[dict], me: Optional[int],
         a = announcements.get(v["id"])
         if a is not None:
             v["request"]["announcement"] = a
-            v["request"]["text"] = (f"annonce à toute l'équipe {a['team']['name']} — "
+            v["request"]["text"] = (f"announcement to the whole team {a['team']['name']} — "
                                     f"{a['line']}")
     return views
 
@@ -148,14 +148,14 @@ def late_of(r: dict, asked_at, now, late_after_min: int) -> Optional[str]:
     if r["started_at"] is not None and r["eta_minutes"]:
         due = clock.parse(r["started_at"]) + timedelta(minutes=r["eta_minutes"])
         if now > due:
-            return f"estimation depassee de {int((now - due).total_seconds() // 60)} min"
+            return f"estimate exceeded by {int((now - due).total_seconds() // 60)} min"
         return None
     waited = int((now - asked_at).total_seconds() // 60)
     if waited < late_after_min:
         return None
-    step = ("en cours" if r["started_at"] is not None else
-            "recu, pas fini" if r["received_at"] is not None else "pas encore recu")
-    return f"{step} depuis {waited} min apres la demande"
+    step = ("in progress" if r["started_at"] is not None else
+            "received, not done" if r["received_at"] is not None else "not received yet")
+    return f"{step} for {waited} min since the request"
 
 
 def questions_items(rows: list[dict], now, late_after_min: int) -> list[dict]:

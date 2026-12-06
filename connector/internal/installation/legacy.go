@@ -89,7 +89,7 @@ const maxShown = 6
 
 func summarizeList(l []string) string {
 	if len(l) > maxShown {
-		return strings.Join(l[:maxShown], "\n") + fmt.Sprintf("\n… et %d autre(s)", len(l)-maxShown)
+		return strings.Join(l[:maxShown], "\n") + fmt.Sprintf("\n… and %d more", len(l)-maxShown)
 	}
 	return strings.Join(l, "\n")
 }
@@ -110,7 +110,7 @@ func DetectLegacyInstall(env *LegacyEnv) *LegacyInstall {
 			continue
 		}
 		a.Items = append(a.Items, Legacy{Kind: "hooks",
-			Label:  fmt.Sprintf("Retirer %d hook(s) de l'ancienne installation de %s", len(cmds), f),
+			Label:  fmt.Sprintf("Remove %d hook(s) from the previous installation of %s", len(cmds), f),
 			Detail: summarizeList(cmds), hooks: nh.Hooks})
 	}
 	if r := detectRelays(env); r != nil {
@@ -135,7 +135,7 @@ func detectRelays(env *LegacyEnv) *Legacy {
 		for _, p := range env.Process() {
 			if strings.Contains(p.Command, "agora-relay") {
 				x.PIDs = append(x.PIDs, p.PID)
-				lines = append(lines, fmt.Sprintf("processus %d : %s", p.PID, truncate(p.Command, 120)))
+				lines = append(lines, fmt.Sprintf("process %d: %s", p.PID, truncate(p.Command, 120)))
 			}
 		}
 	}
@@ -198,7 +198,7 @@ func detectFolder(home, rel string) *Legacy {
 		Label:  fmt.Sprintf("Delete %s (%d file(s) from legacy installation)", root, len(files)),
 		Detail: summarizeList(shown)}
 	if len(files) == 0 {
-		x.Label = "Supprimer " + root + " (vide)"
+		x.Label = "Delete " + root + " (empty)"
 	}
 	return x
 }
@@ -227,7 +227,7 @@ func detectTokens(env *LegacyEnv, a *LegacyInstall) {
 		name := "~/.config/agora/" + filepath.Base(p)
 		if token == "" {
 			a.Items = append(a.Items, Legacy{Kind: "jeton", Paths: []string{p},
-				Label: "Effacer " + name + " (vide)"})
+				Label: "Erase " + name + " (empty)"})
 			continue
 		}
 		if env.CurrentToken != "" && token == env.CurrentToken {

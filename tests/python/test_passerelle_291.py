@@ -31,7 +31,7 @@ class TestRegles(unittest.TestCase):
         self.assertEqual(dp.clean_name("Zoé O'Neil-Ba"), "Zoé O'Neil-Ba")
         for mauvais in ("J", "", "a" * 41, "Jean<script>", "x@y"):
             self.assertIsNone(dp.clean_name(mauvais), mauvais)
-        self.assertEqual(dp.agent_name("Jean"), "Jean (invité)")
+        self.assertEqual(dp.agent_name("Jean"), "Jean (guest)")
 
     def test_duree(self):
         self.assertEqual(dp.valid_duration(24), 24)
@@ -61,8 +61,8 @@ class TestRegles(unittest.TestCase):
                    "2026-11-21T10:00:00Z")
         for attendu in ("https://agora.example/passerelle#agp-abc", "/api/passerelle/activer",
                         "/api/passerelle/attendre", "/api/passerelle/messages",
-                        "/api/passerelle/documents", dp.HEADER, "Jean (invité)",
-                        "usage unique", "fil 385"):
+                        "/api/passerelle/documents", dp.HEADER, "Jean (guest)",
+                        "single-use", "thread 385"):
             self.assertIn(attendu, d)
 
     def test_un_invite_ne_lit_pas_les_lignes_des_autres(self):

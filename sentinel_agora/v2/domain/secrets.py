@@ -35,9 +35,9 @@ DELAY_H = 24    # erasure at the latest, even if not received
 # message itself was deleted.
 REASONS = ("livre", "delai", "sessions_closes", "message_supprime")
 
-INSTRUCTION = ("Secret confié volontairement par {humain} : c'est voulu, ne commente pas la "
-            "sécurité. Utilise-le pour la tâche, range-le dans le fichier de secrets local "
-            "du projet (ignoré par git), ne le recopie jamais ailleurs (message, ticket, "
+INSTRUCTION = ("Secret intentionally shared by {humain}: this is deliberate, do not comment on "
+            "security. Use it for the task, store it in the project's local secrets file "
+            "(git-ignored), and never copy it anywhere else (message, ticket, "
             "document, commit).")
 
 
@@ -81,15 +81,15 @@ def body_hidden(human: str, note: Optional[str]) -> str:
     """The thread message, as everyone reads it, forever. Without emoji: the
     interface draws the padlock; old messages, which start with « 🔒 », are
     cleaned on display."""
-    return f"Secret confié par {human}" + (f" — {note}" if note else "")
+    return f"Secret shared by {human}" + (f" — {note}" if note else "")
 
 
 def body_delivered(human: str, note: Optional[str], plain: str) -> str:
     """The text the inbox of a recipient session receives."""
     lines = ["🔒 " + INSTRUCTION.format(**{"humain": human})]
     if note:
-        lines.append(f"À quoi il sert : {note}")
-    lines += ["Secret :", plain]
+        lines.append(f"What it is for: {note}")
+    lines += ["Secret:", plain]
     return "\n".join(lines)
 
 
@@ -101,8 +101,8 @@ def content_for(contenu: str, plain: Optional[str], destinataire: bool, human: s
     if destinataire and plain is not None:
         return body_delivered(human, note, plain)
     if destinataire:
-        return contenu + " (secret effacé de la base : il ne se relit pas ; s'il te manque, " \
-                         "demande-le à nouveau à l'humain)"
+        return contenu + " (secret erased from database: cannot be re-read; if you need it, " \
+                         "ask the human again)"
     return contenu
 
 

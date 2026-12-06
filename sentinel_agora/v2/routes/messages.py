@@ -183,16 +183,16 @@ async def read_body(request: Request) -> PostBody:
         try:
             text = raw.decode(codec)
         except UnicodeDecodeError:
-            raise _invalid_body(f"octets invalides pour {codec} (texte {TEXT_MIME} attendu)")
+            raise _invalid_body(f"invalid bytes for {codec} ({TEXT_MIME} text expected)")
         except LookupError:
-            raise _invalid_body(f"charset declare inconnu ({charset!r})")
+            raise _invalid_body(f"unknown declared charset ({charset!r})")
         return _validate({"content": text})
     if not mime or mime == JSON_MIME or mime.endswith("+json"):
         try:
             data = json.loads(raw)
         except ValueError:
             raise RequestValidationError(
-                [{"loc": ("body",), "msg": "corps JSON illisible",
+                [{"loc": ("body",), "msg": "unreadable JSON body",
                   "type": "value_error.jsondecode"}]) from None
         return _validate(data)
     raise AgoraError(
@@ -226,7 +226,7 @@ def _stored_request(spec):
     # longer guesses it from a pydantic parameter.
     openapi_extra={"requestBody": {"required": True, "content": {
         TEXT_MIME: {"schema": {"type": "string", "description":
-                                   "Le corps entier (UTF-8) est le `content` du message."}},
+                                   "The entire body (UTF-8) is the message `content`."}},
         JSON_MIME: {"schema": {"type": "object", "description":
                                    '{"content", "summary"?, "reply_to"?, "request"?, '
                                    '"evidence"?}'}},
@@ -289,8 +289,8 @@ async def _post_message(thread_id: int, request: Request, allow_secret_like: boo
     }
     if pending_total:
         content["pending_delivery_note"] = (
-            f"{pending_total} message(s) de ce fil ne vous sont pas encore parvenus : votre "
-            "livreur va vous les remettre.")
+            f"{pending_total} message(s) in this thread have not reached you yet: your "
+            "deliverer will deliver them shortly.")
     return JSONResponse(status_code=201, content=v3.contract("POST", "/api/v3/threads/{thread_id}/messages", content))
 
 

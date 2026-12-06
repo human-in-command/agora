@@ -61,19 +61,19 @@ BUT_MAX = 120
 # from memory, an instruction dropped once never came back). Two dedicated
 # headings come first: the session's role/posture and its delegation rule, so that
 # they no longer erode over handoffs without creating a field on the session.
-ROLE_AND_POSTURE = "## Mon rôle et ma posture"
-WHEN_I_DELEGATE = "## Quand et comment je délègue"
-DURABLE_INSTRUCTIONS = "## Consignes durables de l'humain"
+ROLE_AND_POSTURE = "## My role and posture"
+WHEN_I_DELEGATE = "## When and how I delegate"
+DURABLE_INSTRUCTIONS = "## Durable instructions from the human"
 CONTINUITY_SECTIONS = (ROLE_AND_POSTURE, WHEN_I_DELEGATE, DURABLE_INSTRUCTIONS)
 # "What comes next", the leads ruled out, and a free heading: the template guides,
 # it does not confine. Agora attaches the full inventory of open threads itself;
 # the note no longer copies threads from memory, only expectations or intentions
 # not visible in the latest messages.
 TEMPLATE_TITLES = (ROLE_AND_POSTURE, WHEN_I_DELEGATE, DURABLE_INSTRUCTIONS,
-                  "## En cours", "## La suite", "## Sous-agents",
-                  "## Décisions prises et pistes écartées",
-                  "## Ce que j'attends dans mes fils", "## Pièges", "## Commandes utiles",
-                  "## Libre")
+                  "## In progress", "## Next", "## Sub-agents",
+                  "## Decisions made and discarded leads",
+                  "## What I am waiting for in my threads", "## Pitfalls", "## Useful commands",
+                  "## Notes")
 TEMPLATE = "\n".join(TEMPLATE_TITLES)
 
 from .breadcrumbs import ARIANE_LINE_MAX as ARIANE_MAX
@@ -103,32 +103,32 @@ def line_request(*, qui: str, delay_min: float) -> str:
     # Write for yourself after a memory gap, first re-read your latest messages;
     # durable instructions and detached processes are in the template
     # (`agora aide passation`), for lack of room in 200 characters.
-    fixed = (": écris pour toi après un trou de mémoire, relis d'abord tes derniers messages ; "
-            f"sous-agents de session perdus, attends-les. {_minutes(delay_min)} : agora aide passation.")
-    start = "Relais demandé par "
+    fixed = (": write for yourself after a memory wipe, re-read your latest messages first; "
+            f"session sub-agents are lost, wait for them. {_minutes(delay_min)}: agora aide passation.")
+    start = "Handoff requested by "
     return _bound(start + _name(qui, ARIANE_MAX - len(start) - len(fixed) - 1) + " " + fixed)
 
 
 def line_relayed(*, successor: str) -> str:
     """The last message to a previous session Agora cannot stop."""
-    fin = (" a repris tes fils et tes demandes. Tu es relayée : arrête-toi, n'écris plus "
-           "dans Agora ; ferme la session.")
-    start = "Relais fait : "
+    fin = (" took over your threads and requests. You are handed off: stop, do not write "
+           "in Agora anymore; close the session.")
+    start = "Handoff done: "
     return _bound(start + _name(successor, ARIANE_MAX - len(start) - len(fin)) + fin)
 
 
 def line_abandonment(*, raison: str) -> str:
     """To the previous session: the handoff will not happen."""
-    fin = ". Tu restes en place : continue ton travail."
-    start = "Relais abandonné : "
+    fin = ". You stay in place: continue your work."
+    start = "Handoff abandoned: "
     return _bound(start + _name(raison, ARIANE_MAX - len(start) - len(fin)) + fin)
 
 
 def late_successor_line(*, old_session: str) -> str:
     """To a successor declared after its handoff was abandoned: it has nothing
     to take over."""
-    fin = " reste en place, tu n'as rien à reprendre : arrête-toi."
-    start = "Relais abandonné avant ta déclaration : "
+    fin = " stays in place, you have nothing to take over: stop."
+    start = "Handoff abandoned before you declared: "
     return _bound(start + _name(old_session, ARIANE_MAX - len(start) - len(fin)) + fin)
 
 
@@ -136,8 +136,8 @@ def line_feedback(*, old_session: str) -> str:
     """What the successor writes in each of its threads on arrival: Agora sees
     it is back (`retour`), and its context gauge restarts from this first
     turn."""
-    fin = " prête : passation reçue, je reprends."
-    start = "Relève de "
+    fin = " ready: handoff received, taking over."
+    start = "Successor of "
     return _bound(start + _name(old_session, ARIANE_MAX - len(start) - len(fin)) + fin)
 
 
@@ -181,17 +181,16 @@ def _contains_section(texte: str, section: str) -> bool:
 
 def reminder_consignes(handoff_note: str) -> Optional[str]:
     """A handoff note deposited without the continuity headings at the top
-    (`Mon rôle et ma posture`, `Quand et comment je délègue`, `Consignes
-    durables de l'humain`) is not refused; the deposit response recalls the
-    missing ones. Nothing if all are there."""
-    missing_rows = [f"« {r[3:]} »" for r in CONTINUITY_SECTIONS
+    is not refused; the deposit response recalls the missing ones. Nothing if
+    all are there."""
+    missing_rows = [f'"{r[3:]}"' for r in CONTINUITY_SECTIONS
                   if not _contains_section(handoff_note, r)]
     if not missing_rows:
         return None
     n = len(missing_rows)
-    what = f"la rubrique {missing_rows[0]}" if n == 1 else f"les rubriques {', '.join(missing_rows)}"
-    pronom = "la" if n == 1 else "les"
-    return (f"Ta passation n'a pas {what} : la prochaine fois, mets-{pronom} en tête "
+    what = f"section {missing_rows[0]}" if n == 1 else f"sections {', '.join(missing_rows)}"
+    pronoun = "it" if n == 1 else "them"
+    return (f"Your handoff note is missing {what}: next time, put {pronoun} at the top "
             "(agora aide passation).")
 
 
@@ -218,21 +217,21 @@ def sort_threads(thread_rows: Iterable[Mapping]) -> list[Mapping]:
 
 
 def _short_thread_summary(f: Mapping) -> str:
-    """For the outgoing session's memo: `#42 « Assistant » (1 req., 2 rev.)`."""
+    """For the outgoing session's memo: `#42 "Assistant" (1 req., 2 wake.)`."""
     tags = []
     if f.get("seul"):
-        tags.append("seule")
+        tags.append("alone")
     n_ep = len(f.get("documents_epingles") or ())
     if n_ep:
-        tags.append(f"{n_ep} épinglé{'s' if n_ep > 1 else ''}")
+        tags.append(f"{n_ep} pinned")
     n_dem = len(f.get("demandes_pour_moi") or ()) + len(f.get("demandes_de_moi") or ())
     if n_dem:
-        tags.append(f"{n_dem} dem.")
+        tags.append(f"{n_dem} req.")
     n_rev = len(f.get("reveils") or ())
     if n_rev:
-        tags.append(f"{n_rev} rév.")
+        tags.append(f"{n_rev} wake.")
     info = f" ({', '.join(tags)})" if tags else ""
-    return f"#{f['id']} « {_name(f.get('sujet') or '', 28)} »{info}"
+    return f'#{f["id"]} "{_name(f.get("sujet") or "", 28)}"{info}'
 
 
 def memory_aid_lines(thread_rows: Iterable[Mapping]) -> list[str]:
@@ -244,7 +243,7 @@ def memory_aid_lines(thread_rows: Iterable[Mapping]) -> list[str]:
     items = sort_threads(thread_rows)
     if not items:
         return []
-    header = f"Fils repris d'office ({len(items)}, ne les liste pas de mémoire) : "
+    header = f"Threads handed over automatically ({len(items)}, no need to list from memory): "
     lignes: list[str] = []
     current = header
     remaining = 0
@@ -259,9 +258,9 @@ def memory_aid_lines(thread_rows: Iterable[Mapping]) -> list[str]:
             remaining = len(items) - idx
             break
         lignes.append(_bound(current))
-        current = "Fils (suite) : " + chunk
+        current = "Threads (cont.): " + chunk
     if remaining:
-        addition = f" (+{remaining} autres)"
+        addition = f" (+{remaining} more)"
         if len(current) + len(addition) <= ARIANE_MAX:
             current += addition
         else:
@@ -286,7 +285,7 @@ def _doc_read_command(fid: int, d: Mapping) -> str:
 def _format_pinned_doc(fid: int, d: Mapping, *, max_title: int = 48) -> str:
     ver = int(d.get("version") or 1)
     v_txt = f", v{ver}" if ver > 1 else ""
-    return f"`{_doc_read_command(fid, d)}` (« {_name(d.get('titre') or '', max_title)} »{v_txt})"
+    return f'`{_doc_read_command(fid, d)}` ("{_name(d.get("titre") or "", max_title)}"{v_txt})'
 
 
 def block_documents_pins(thread_rows: Iterable[Mapping], budget: int = 1200) -> list[str]:
@@ -298,8 +297,8 @@ def block_documents_pins(thread_rows: Iterable[Mapping], budget: int = 1200) -> 
         return []
     header = [
         "",
-        "## 📌 Documents épinglés à lire avant d'agir",
-        "Ces documents de référence sont épinglés sur tes fils — **lis-les dès ta prise de poste** :",
+        "## 📌 Pinned documents to read before acting",
+        "These reference documents are pinned on your threads — **read them as soon as you start**:",
     ]
     size_bytes = sum(len(x) + 1 for x in header)
     lignes = list(header)
@@ -308,12 +307,12 @@ def block_documents_pins(thread_rows: Iterable[Mapping], budget: int = 1200) -> 
         chunks = [_format_pinned_doc(f["id"], d) for d in eps[:5]]
         if len(eps) > 5:
             chunks.append(f"+{len(eps) - 5} (`agora documents {f['id']}`)")
-        line = (f"- Fil **#{f['id']} « {_name(f.get('sujet') or '', SUBJECT_MAX)} »** : "
-                 + " ; ".join(chunks))
+        line = (f'- Thread **#{f["id"]} "{_name(f.get("sujet") or "", SUBJECT_MAX)}"**: '
+                 + "; ".join(chunks))
         if len(lignes) > len(header) and size_bytes + len(line) + 1 > budget - 60:
             reste = len(items) - idx
-            lignes.append(f"- … et {reste} autre{'s' if reste > 1 else ''} fil{'s' if reste > 1 else ''} "
-                          "avec documents épinglés (`agora documents <fil>`).")
+            lignes.append(f"- … and {reste} more thread{'s' if reste > 1 else ''} "
+                          "with pinned documents (`agora documents <thread>`).")
             break
         lignes.append(line)
         size_bytes += len(line) + 1
@@ -330,30 +329,30 @@ def block_wakeups_consultatifs(thread_rows: Iterable[Mapping], budget: int = 110
         return []
     header = [
         "",
-        "## ⏰ Réveils configurés sur tes fils (information consultative)",
-        "Ces réveils sont actuellement programmés sur tes fils. **Prends-les comme une information "
-        "consultative** : il se peut que certains aient été oubliés d'être supprimés ou mis à jour "
-        "par une session précédente. Tu les vois ici pour savoir ce qui tourne — vérifie à la lumière "
-        "du contexte actuel s'ils sont toujours pertinents (`agora reveils <fil>`, retirer un réveil "
-        "obsolète avec `agora reveil-retirer <fil> <n>`) :",
+        "## ⏰ Scheduled wake-ups on your threads (advisory)",
+        "These wake-ups are currently scheduled on your threads. **Treat them as advisory "
+        "information**: some may have been forgotten or left outdated by a previous session. "
+        "They are listed here so you know what is running — check against current context "
+        "whether they are still relevant (`agora reveils <thread>`, remove an obsolete wake-up "
+        "with `agora reveil-retirer <thread> <n>`):",
     ]
     size_bytes = sum(len(x) + 1 for x in header)
     lignes = list(header)
     for idx, f in enumerate(items):
         revs = list(f.get("reveils") or ())
         chunks = [
-            f"`#{r['numero']}` prochain {r.get('prochain') or '?'} "
-            f"({_name(r.get('cadence') or 'actif', 36)}) « {_name(r.get('texte') or '', 44)} »"
+            f'`#{r["numero"]}` next {r.get("prochain") or "?"} '
+            f'({_name(r.get("cadence") or "active", 36)}) "{_name(r.get("texte") or "", 44)}"'
             for r in revs[:4]
         ]
         if len(revs) > 4:
             chunks.append(f"+{len(revs) - 4} (`agora reveils {f['id']}`)")
-        line = (f"- Fil **#{f['id']} « {_name(f.get('sujet') or '', SUBJECT_MAX)} »** : "
-                 + " ; ".join(chunks))
+        line = (f'- Thread **#{f["id"]} "{_name(f.get("sujet") or "", SUBJECT_MAX)}"**: '
+                 + "; ".join(chunks))
         if len(lignes) > len(header) and size_bytes + len(line) + 1 > budget - 70:
             reste = len(items) - idx
-            lignes.append(f"- … et {reste} autre{'s' if reste > 1 else ''} fil{'s' if reste > 1 else ''} "
-                          "avec réveils programmés (`agora reveils <fil>`).")
+            lignes.append(f"- … and {reste} more thread{'s' if reste > 1 else ''} "
+                          "with scheduled wake-ups (`agora reveils <thread>`).")
             break
         lignes.append(line)
         size_bytes += len(line) + 1
@@ -366,60 +365,60 @@ def _line_inventory_thread(f: Mapping) -> list[str]:
     Pure."""
     meta = []
     if f.get("activite_paris"):
-        meta.append(f"activité {f['activite_paris']}")
+        meta.append(f"activity {f['activite_paris']}")
     if f.get("seul"):
-        meta.append("seule")
+        meta.append("alone")
     elif f.get("participants"):
         ps = [str(p) for p in list(f["participants"])[:4]]
         if len(f["participants"]) > 4:
             ps.append(f"+{len(f['participants']) - 4}")
-        meta.append("avec " + ", ".join(ps))
-    tete = f"- **#{f['id']} « {_name(f.get('sujet') or '', SUBJECT_MAX)} »**"
+        meta.append("with " + ", ".join(ps))
+    tete = f'- **#{f["id"]} "{_name(f.get("sujet") or "", SUBJECT_MAX)}"**'
     if meta:
         tete += f" ({' · '.join(meta)})"
     out = [tete]
     if f.get("but"):
         if f.get("but_ancien"):
-            quand = f", du {f['but_date']}" if f.get("but_date") else ""
-            out.append(f"  - But (ancien{quand} — à mettre à jour par `agora but {f['id']} \"…\"`) : "
+            quand = f", from {f['but_date']}" if f.get("but_date") else ""
+            out.append(f'  - Goal (stale{quand} — update via `agora but {f["id"]} "…"`): '
                        f"{_name(str(f['but']), BUT_MAX)}")
         else:
-            out.append(f"  - But : {_name(str(f['but']), BUT_MAX)}")
+            out.append(f"  - Goal: {_name(str(f['but']), BUT_MAX)}")
     for_me = list(f.get("demandes_pour_moi") or ())
     if for_me:
-        chunks = [f"#{d['id']} de {d.get('de') or '?'} ({d.get('etat') or 'ouverte'})"
+        chunks = [f"#{d['id']} from {d.get('de') or '?'} ({d.get('etat') or 'open'})"
                     for d in for_me[:3]]
         if len(for_me) > 3:
             chunks.append(f"+{len(for_me) - 3}")
-        out.append("  - Demandes pour toi : " + ", ".join(chunks))
+        out.append("  - Requests for you: " + ", ".join(chunks))
     from_me = list(f.get("demandes_de_moi") or ())
     if from_me:
         chunks = [f"#{d['id']} → {', '.join(d.get('attente') or ('?',))}"
                     for d in from_me[:3]]
         if len(from_me) > 3:
             chunks.append(f"+{len(from_me) - 3}")
-        out.append("  - Demandes que tu attends : " + ", ".join(chunks))
+        out.append("  - Requests you are waiting on: " + ", ".join(chunks))
     revs = list(f.get("reveils") or ())
     if revs:
-        chunks = [f"#{r['numero']} prochain {r.get('prochain') or '?'} "
-                    f"({_name(r.get('cadence') or 'actif', 36)}) « {_name(r.get('texte') or '', 40)} »"
+        chunks = [f'#{r["numero"]} next {r.get("prochain") or "?"} '
+                    f'({_name(r.get("cadence") or "active", 36)}) "{_name(r.get("texte") or "", 40)}"'
                     for r in revs[:3]]
         if len(revs) > 3:
             chunks.append(f"+{len(revs) - 3}")
-        out.append("  - Réveils actifs : " + " ; ".join(chunks))
+        out.append("  - Active wake-ups: " + "; ".join(chunks))
     eps = list(f.get("documents_epingles") or ())
     if eps:
         chunks = [_format_pinned_doc(f["id"], d, max_title=38) for d in eps[:4]]
         if len(eps) > 4:
             chunks.append(f"+{len(eps) - 4}")
-        out.append("  - 📌 Documents épinglés (à lire) : " + " ; ".join(chunks))
+        out.append("  - 📌 Pinned documents (to read): " + "; ".join(chunks))
     docs = list(f.get("documents") or ())
     if docs:
-        chunks = [f"{d.get('genre') or 'doc'} #{d['id']} « {_name(d.get('titre') or '', 36)} »"
+        chunks = [f'{d.get("genre") or "doc"} #{d["id"]} "{_name(d.get("titre") or "", 36)}"'
                     for d in docs[:4]]
         if len(docs) > 4:
             chunks.append(f"+{len(docs) - 4}")
-        out.append("  - Documents actifs : " + ", ".join(chunks))
+        out.append("  - Active documents: " + ", ".join(chunks))
     return out
 
 
@@ -431,7 +430,7 @@ def block_inventory_threads(thread_rows: Iterable[Mapping], budget: int = 2400) 
     items = sort_threads(thread_rows)
     if not items or not any(_has_inventory_detail(f) for f in items):
         return []
-    header = ["", "## Inventaire système de tes fils repris (du plus récent au plus ancien)"]
+    header = ["", "## System inventory of your taken-over threads (most recent first)"]
     size_bytes = sum(len(x) + 1 for x in header)
     lignes = list(header)
     montres = 0
@@ -440,16 +439,16 @@ def block_inventory_threads(thread_rows: Iterable[Mapping], budget: int = 2400) 
         cost = sum(len(x) + 1 for x in block)
         if montres > 0 and size_bytes + cost > budget - 80:
             reste = len(items) - idx
-            lignes.append(f"- … et {reste} autre{'s' if reste > 1 else ''} fil{'s' if reste > 1 else ''} "
-                          "repris (`agora fils`).")
+            lignes.append(f"- … and {reste} more thread{'s' if reste > 1 else ''} "
+                          "taken over (`agora fils`).")
             return lignes
         lignes.extend(block)
         size_bytes += cost
         montres += 1
     if len(items) > montres:
         reste = len(items) - montres
-        lignes.append(f"- … et {reste} autre{'s' if reste > 1 else ''} fil{'s' if reste > 1 else ''} "
-                      "repris (`agora fils`).")
+        lignes.append(f"- … and {reste} more thread{'s' if reste > 1 else ''} "
+                      "taken over (`agora fils`).")
     return lignes
 
 
@@ -467,31 +466,30 @@ def block_derniers(thread_rows: Iterable[Mapping], last_ones: Mapping, *,
             continue
         if montres >= LAST_THREADS_MAX:
             n_cmd = FALLBACK_LAST_N if fallback_credit else LAST_N
-            blocks.append(f"(#{f['id']} et les suivants : `agora lire <fil> -n {n_cmd}`.)")
+            blocks.append(f"(#{f['id']} and following: `agora lire <thread> -n {n_cmd}`.)")
             break
         montres += 1
-        blocks += ["", f"### Fil #{f['id']} « {_name(f.get('sujet') or '', SUBJECT_MAX)} »"]
+        blocks += ["", f'### Thread #{f["id"]} "{_name(f.get("sujet") or "", SUBJECT_MAX)}"']
         for m in ms:
             texte = (m.get("texte") or "").strip()
             if len(texte) > LAST_MAX:
-                texte = (texte[:LAST_MAX].rstrip() + f" … [coupé : `agora lire {f['id']} "
-                         f"--depuis {int(m['id']) - 1} -n 1` pour le lire en entier]")
+                texte = (texte[:LAST_MAX].rstrip() + f" … [truncated: `agora lire {f['id']} "
+                         f"--depuis {int(m['id']) - 1} -n 1` to read in full]")
             blocks += [f"[#{m['id']} {m.get('heure') or ''}] {m.get('auteur') or '?'}", texte]
     if not blocks:
         return []
     if fallback_credit:
-        return (["", "## Historique récent de tes fils (extrait élargi d'urgence donné par Agora)",
-                 f"Jusqu'aux {FALLBACK_LAST_N} derniers messages de chacun de tes fils actifs "
-                 f"(chacun coupé à ~{LAST_MAX} caractères). Comme la session précédente a été "
-                 "coupée net sans passation, **remonte plus haut toi-même** dès que le fil a été "
-                 "actif plus longtemps (`agora lire <fil> -n 25` ou `agora lire <fil> --depuis <id>`)."]
+        return (["", "## Recent thread history (expanded emergency excerpt provided by Agora)",
+                 f"Up to the {FALLBACK_LAST_N} latest messages from each of your active threads "
+                 f"(each truncated at ~{LAST_MAX} characters). Since the previous session was "
+                 "cut off abruptly without a handoff, **scroll further back yourself** if a thread "
+                 "has been active longer (`agora lire <thread> -n 25` or `agora lire <thread> --depuis <id>`)."]
                 + blocks)
-    return (["", "Les derniers messages de tes fils les plus récents, donnés par Agora au moment "
-             f"où tu démarres (les {LAST_N} derniers de chaque fil, chacun coupé à "
-             f"~{LAST_MAX} caractères). "
-             "Ce n'est qu'un extrait : si tu as besoin de plus, remonte toi-même dans le fil "
-             "(`agora lire <fil> -n 10`, ou `agora lire <fil> --depuis <n°>`). Ne relis pas tout "
-             "un fil long : ça remplit ton contexte avant d'avoir travaillé."] + blocks)
+    return (["", "Latest messages from your most recent threads, provided by Agora as you start "
+             f"(the {LAST_N} latest from each thread, each truncated at ~{LAST_MAX} characters). "
+             "This is only an excerpt: if you need more, scroll back in the thread "
+             "(`agora lire <thread> -n 10`, or `agora lire <thread> --depuis <id>`). Do not re-read "
+             "an entire long thread: it fills your context before you start working."] + blocks)
 
 
 def consigne(*, requester: str, old_session: str, handoff_note: str,
@@ -500,21 +498,21 @@ def consigne(*, requester: str, old_session: str, handoff_note: str,
              fallback_credit: bool = False) -> str:
     """The successor's first message, the same whatever the tool: its header,
     what it takes over, the system inventory of its threads, the handoff note,
-    and what is expected of it. When `secours_credit` is true (previous session
-    cut off at the 100 % wall without a written note), applies the dedicated
+    and what is expected of it. When `fallback_credit` is true (previous session
+    cut off at the 100% wall without a written note), applies the dedicated
     emergency reconstruction protocol."""
     thread_rows = sort_threads(thread_rows)
-    cites = [f"#{f['id']} « {_name(f.get('sujet') or '', SUBJECT_MAX)} »" for f in thread_rows[:THREADS_MAX]]
+    cites = [f'#{f["id"]} "{_name(f.get("sujet") or "", SUBJECT_MAX)}"' for f in thread_rows[:THREADS_MAX]]
     if len(thread_rows) > THREADS_MAX:
-        cites.append(f"… et {len(thread_rows) - THREADS_MAX} autres")
+        cites.append(f"… and {len(thread_rows) - THREADS_MAX} more")
     if fallback_credit:
-        lignes = [f"⚠️ Consigne de relève D'URGENCE (crédit épuisé) de {_name(old_session, 120)}, "
-                  f"déclenchée par {_name(requester, 120)} :"]
+        lignes = [f"⚠️ EMERGENCY handoff brief (credit exhausted) from {_name(old_session, 120)}, "
+                  f"triggered by {_name(requester, 120)}:"]
     else:
-        lignes = [f"Consigne de relève de {_name(old_session, 120)}, demandée par "
-                  f"{_name(requester, 120)} :"]
+        lignes = [f"Handoff brief from {_name(old_session, 120)}, requested by "
+                  f"{_name(requester, 120)}:"]
     if cites:
-        lignes.append("Ses fils au moment du relais : " + ", ".join(cites) + ".")
+        lignes.append("Its threads at handoff: " + ", ".join(cites) + ".")
     # Its spawned sessions still alive, to be terminated.
     line = dl.line_launched(launched_rows)
     if line:
@@ -522,7 +520,7 @@ def consigne(*, requester: str, old_session: str, handoff_note: str,
     # The model and effort chosen at the handoff, when they change.
     mention = mention_choice(choix)
     if mention:
-        lignes.append(f"Choisis pour toi au relais : {mention}.")
+        lignes.append(f"Chosen for you at handoff: {mention}.")
     # The first thing to do: say in each of its threads that it is back (Agora checks;
     # without that message the human sees a silent successor).
     feedback = line_feedback(old_session=old_session)
@@ -530,23 +528,23 @@ def consigne(*, requester: str, old_session: str, handoff_note: str,
     shared_rows = [f for f in thread_rows if not f.get("seul")]
     if not shared_rows:
         shared_rows, alone = thread_rows, []
-    exemple = shared_rows[0]["id"] if shared_rows else "<fil>"
+    exemple = shared_rows[0]["id"] if shared_rows else "<thread>"
     if not thread_rows:
-        where_text = "chacun de tes fils (agora fils)"
+        where_text = "each of your threads (agora fils)"
     elif alone:
-        where_text = "chacun de ces fils (" + ", ".join(f"#{f['id']}" for f in shared_rows[:THREADS_MAX]) + ")"
+        where_text = "each of these threads (" + ", ".join(f"#{f['id']}" for f in shared_rows[:THREADS_MAX]) + ")"
     else:
-        where_text = "chacun de ces fils"
-    lignes += ["", f"D'abord, avant toute chose : écris dans {where_text}, une fois, "
-               f"cette ligne (agora ecrire {exemple} <<'FIN' … FIN) :", "", feedback, "",
-               "Agora attend ce message pour te savoir revenue."]
+        where_text = "each of these threads"
+    lignes += ["", f"First, before anything else: post once in {where_text} "
+               f"this line (agora ecrire {exemple} <<'EOF' … EOF):", "", feedback, "",
+               "Agora waits for this message to know you are back."]
     if alone:
-        lignes += ["", "Dans les fils où elle était seule ("
+        lignes += ["", "In threads where it was alone ("
                    + ", ".join(f"#{f['id']}" for f in alone[:THREADS_MAX])
                    + (", …" if len(alone) > THREADS_MAX else "")
-                   + "), n'écris pas cette ligne : personne ne l'y lirait. Ferme ceux qui "
-                   "n'ont plus d'objet (agora fermer <fil> <conclusion>), garde ceux dont tu "
-                   "as encore besoin."]
+                   + "), do not post this line: nobody would read it there. Close those that "
+                   "are no longer needed (agora fermer <thread> <conclusion>), keep those you "
+                   "still need."]
     pins = block_documents_pins(thread_rows)
     wakeups_info = block_wakeups_consultatifs(thread_rows)
     inventaire = block_inventory_threads(thread_rows)
@@ -556,60 +554,61 @@ def consigne(*, requester: str, old_session: str, handoff_note: str,
         lignes += wakeups_info
         lignes += [
             "",
-            "Ensuite, **ATTENTION — reprise d'urgence après arrêt brutal (pas de vraie passation)** :",
-            "- La session précédente s'est arrêtée net faute de crédit sans écrire où elle en était. "
-            "Ne fonce pas tête baissée : **récupère toi-même l'historique** en lisant l'inventaire, "
-            "l'extrait élargi ci-dessous ET en remontant plus haut dans les fils actifs "
-            "(`agora lire <fil> -n 25`), puis en vérifiant l'état git (`git status`, `git diff`, "
-            "`git log -n 5`) et tes sous-agents (`agora moi`).",
-            "- Réponds aux demandes ouvertes (`agora demandes`), fais un bref état des lieux factuel "
-            "dans le fil actif, et **au moindre doute sur une décision ou sur ta direction, pose "
-            "explicitement la question** (`agora question` si tu parles à l'humain, sinon message "
-            "à ton coordinateur) avant d'agir.",
+            "Next, **WARNING — emergency takeover after abrupt stop (no real handoff note)**:",
+            "- The previous session stopped abruptly due to exhausted credit without writing where "
+            "it left off. Do not rush in blind: **reconstruct the history yourself** by reading "
+            "the inventory, the expanded excerpt below, AND scrolling further back in active threads "
+            "(`agora lire <thread> -n 25`), then checking git state (`git status`, `git diff`, "
+            "`git log -n 5`) and your sub-agents (`agora moi`).",
+            "- Answer open requests (`agora demandes`), post a brief factual status update in the "
+            "active thread, and **at the slightest doubt about a decision or your direction, ask "
+            "explicitly** (`agora question` if talking to the human, else message your coordinator) "
+            "before acting.",
         ]
         lignes += inventaire
-        lignes += ["", "Fiche de secours générée par Agora :", "", handoff_note]
+        lignes += ["", "Emergency fallback sheet generated by Agora:", "", handoff_note]
         lignes += excerpt
         lignes += [
             "",
-            "Règle d'or de cette reprise d'urgence : ne refais pas ce qui est déjà commité ou "
-            "livré sur disque, et **ne devine jamais** une consigne manquante — demande dans le fil.",
+            "Golden rule for this emergency takeover: do not redo what is already committed or "
+            "delivered on disk, and **never guess** a missing instruction — ask in the thread.",
         ]
         return "\n".join(lignes)
 
     lignes += pins
     lignes += wakeups_info
     if excerpt:
-        lignes += ["", "Ensuite, avant de reprendre : lis les éventuels documents épinglés, "
-                   "l'inventaire de tes fils, la passation puis les derniers messages plus bas. "
-                   "Réponds à ce qui t'attend (`agora demandes`), "
-                   "puis reprends « La suite » (à défaut « En cours ») de la passation. S'il n'y a "
-                   "rien, dis-le en une ligne dans le fil concerné : ce que tu attends, et de qui."]
+        lignes += ["", "Next, before resuming: read any pinned documents, "
+                   "the inventory of your threads, the handoff note, and the latest messages below. "
+                   "Answer what awaits you (`agora demandes`), "
+                   'then resume "Next" (or "In progress") from the handoff note. If there is '
+                   "nothing to do, say so in one line in the relevant thread: what you are waiting "
+                   "for, and from whom."]
     else:
         lignes += _relire_without_excerpt()
     lignes += inventaire
-    lignes += ["", "Sa passation :", "", handoff_note]
+    lignes += ["", "Handoff note:", "", handoff_note]
     lignes += excerpt
-    lignes += ["", "Reprends le travail là où elle l'a laissé, sans refaire ce qui est fait. "
-               "Un point obscur : demande-le dans le fil concerné. "
+    lignes += ["", "Resume work where it left off without redoing what is already done. "
+               "If anything is unclear, ask in the relevant thread. "
                # Do not ask again a question already settled.
-               "Avant de poser une question à l'humain, vérifie dans la passation et dans les "
-               "derniers messages du fil qu'il n'y a pas déjà répondu."]
+               "Before asking the human a question, check the handoff note and the latest "
+               "messages in the thread to make sure they have not already answered it."]
     return "\n".join(lignes)
 
 
 def _relire_without_excerpt() -> list:
     """Without an excerpt (empty threads, or a call without `derniers`): the
     older instructions, re-read little yourself."""
-    return ["", "Ensuite, avant de reprendre : dans chacun de tes fils, relis SEULEMENT les 2 "
-               "derniers messages de l'ancienne et les 3 derniers du fil — `agora lire <fil> -n 3` "
-               "donne les 3 derniers ; `lire` ne filtre pas par auteur, donc si les siens sont "
-               "plus haut, élargis (`-n 6`, puis `-n 10`) jusqu'à les trouver, pas plus loin. "
-               "Ne remonte plus loin que si ce n'est pas clair : tout relire d'un fil très long "
-               "remplit ton contexte avant d'avoir travaillé.",
-               "Réponds à ce qui t'attend (`agora demandes`), puis reprends tout de suite le "
-               "point « En cours » de la passation. S'il n'y a rien, dis-le en une ligne dans le "
-               "fil concerné : ce que tu attends, et de qui."]
+    return ["", "Next, before resuming: in each of your threads, re-read ONLY the 2 latest "
+               "messages from the previous session and the 3 latest of the thread — "
+               "`agora lire <thread> -n 3` returns the 3 latest; `lire` does not filter by author, "
+               "so if theirs are further up, widen (`-n 6`, then `-n 10`) until you find them, "
+               "no further. Do not scroll further back unless something is unclear: re-reading an "
+               "entire long thread fills your context before you start working.",
+               "Answer what awaits you (`agora demandes`), then immediately resume the "
+               '"In progress" item from the handoff note. If there is nothing, say so in one line '
+               "in the relevant thread: what you are waiting for, and from whom."]
 
 
 def successor_data(old_session: str, successor: str, *, declencheur: Optional[str] = None,
@@ -673,9 +672,9 @@ def to_announce(thread_rows: Iterable[Mapping]) -> list:
 
 
 def lieu(cible: Mapping) -> str:
-    """« dossier /path » or « dépôt X » (like `services/lancement.ou`)."""
-    return (f"dossier {cible['dossier']}" if cible.get("dossier")
-            else f"dépôt {cible.get('depot')}")
+    """'folder /path' or 'project X' (like `services/lancement.ou`)."""
+    return (f"folder {cible['dossier']}" if cible.get("dossier")
+            else f"project {cible.get('depot')}")
 
 
 # -- the place, model and role of the successor --------------------------------------------
@@ -836,25 +835,25 @@ def isolation_for_successor(parametres: Optional[Mapping], tool_target: str, *,
 
 
 def mention_choice(choix: Optional[Mapping]) -> Optional[str]:
-    """« outil Z, modèle X, effort Y »: what the handoff chose for the
+    """'tool Z, model X, effort Y': what the handoff chose for the
     successor, for the response, instructions and thread line; None without a
     choice. An empty value: the tool's default. Pure."""
     choix = choix or {}
     parts = []
     if "outil" in choix and choix["outil"]:
-        parts.append(f"outil {choix['outil']}")
+        parts.append(f"tool {choix['outil']}")
     if "modele" in choix:
-        parts.append(f"modèle {choix['modele'] or 'par défaut de l’outil'}")
+        parts.append(f"model {choix['modele'] or 'tool default'}")
     if "raisonnement" in choix:
-        parts.append(f"effort {choix['raisonnement'] or 'par défaut de l’outil'}")
+        parts.append(f"effort {choix['raisonnement'] or 'tool default'}")
     return ", ".join(parts) or None
 
 
 def role_successor(role: Optional[str], code: str) -> str:
     """The role requested at spawn: that of the previous session (it will be
-    taken from it at transfer), otherwise « relève <code> »."""
+    taken from it at transfer), otherwise 'successor <code>'."""
     r = (role or "").strip()
-    return (r or f"relève {code}")[:ROLE_MAX]
+    return (r or f"successor {code}")[:ROLE_MAX]
 
 
 # -- echeances --------------------------------------------------------------------------------
@@ -874,10 +873,10 @@ def overdue(etat: str, ech: Optional[datetime], now: datetime,
     otherwise None. `minutes`: the delay, to state it."""
     if etat not in ACTIVE_STATES or ech is None or now <= ech:
         return None
-    d = f" au bout de {_minutes(minutes)}" if minutes is not None else ""
+    d = f" after {_minutes(minutes)}" if minutes is not None else ""
     if etat == HANDOFF_NOTE:
-        return f"pas de passation{d}"
-    return f"la relève ne s'est pas déclarée{d}"
+        return f"no handoff note{d}"
+    return f"successor did not declare itself{d}"
 
 
 REVENUE, EXPECTED, MUETTE = "revenue", "attendu", "muette"
@@ -944,10 +943,10 @@ def check_rattachement(*, agent_old: int, agent_successor: int,
         if (machine_old is not None and machine_old == machine_successor
                 and (repo_old or "") == (repo_successor or "")):
             return None
-        return ("la relève inter-outils s'est déclarée sur une autre machine ou un autre "
-                "projet : ses fils ne lui passent pas")
-    return ("la relève s'est déclarée sous un autre agent (projet différent) : ses fils "
-            "ne lui passent pas")
+        return ("cross-tool successor declared on another machine or another "
+                "project: threads are not transferred to it")
+    return ("successor declared under another agent (different project): threads "
+            "are not transferred to it")
 
 
 def decision_end(fin: dl.ModeEnd) -> str:

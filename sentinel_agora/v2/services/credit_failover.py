@@ -176,7 +176,7 @@ async def _report_threads(db, row, *, provider: str, provider_libelle: str,
             _alerts_envoyees.pop(cle, None)
         raise
     if n:
-        logger.info("bascule crédit : alerte postée dans %d fil(s) pour session %s (%s %s %.0f%%)",
+        logger.info("credit failover: alert posted in %d thread(s) for session %s (%s %s %.0f%%)",
                     n, row.id, provider, fenetre.get("fenetre"), fenetre.get("utilisation") or 0)
     return n
 
@@ -387,10 +387,10 @@ async def _examine_locked_owner(db, config, proprietaire: int, *,
             try:
                 await handoff_svc.deposit(db, config, row.id, body_sec, qui.handle)
                 bascules.append(row.id)
-                logger.info("bascule crédit : passation de secours injectée sur relais actif %s (session %s)",
+                logger.info("credit failover: fallback handoff injected on active handoff %s (session %s)",
                             actif["id"], row.id)
             except AgoraError as e:
-                logger.info("bascule crédit : injection secours refusée (session %s) : %s",
+                logger.info("credit failover: fallback injection refused (session %s): %s",
                             row.id, e.body.get("error"))
             continue
 
@@ -467,12 +467,12 @@ async def _examine_locked_owner(db, config, proprietaire: int, *,
             )
             bascules.append(row.id)
             last_auto_read = False
-            logger.info("bascule crédit (%s) demandée : session %s (%s -> %s / %s, %s)",
+            logger.info("credit failover (%s) requested: session %s (%s -> %s / %s, %s)",
                         state_c, row.id, outil, cible["outil"], cible["modele"], motif)
         except AgoraError as e:
             code = e.body.get("error") or "?"
             await radb.record_refusal(db, row.id, clock.format_dt(now_dt))
-            logger.info("bascule crédit refusée (session %s) : %s (%s)",
+            logger.info("credit failover refused (session %s): %s (%s)",
                         row.id, code, e.body.get("why"))
 
     return {"alertes": alerts, "bascules": bascules}
@@ -492,7 +492,7 @@ async def after_quotas(db, proprietaire: Optional[int], *,
     try:
         return await examiner_owner(db, config, proprietaire, max_bascules=1)
     except Exception:            # noqa: BLE001 — the measurement comes first
-        logger.exception("bascule crédit : échec après réception des quotas (user %s)", proprietaire)
+        logger.exception("credit failover: failed after receiving quotas (user %s)", proprietaire)
         return None
 
 
@@ -520,9 +520,9 @@ async def boucle(db, config, intervalle_s: float = INTERVAL_S, *,
     async def _not() -> None:
         r = await skip_all(db, config)
         if r["alertes"] or r["bascules"]:
-            logger.info("bascule crédit : %d alerte(s), %d bascule(s) (%s)",
+            logger.info("credit failover: %d alert(s), %d switch(es) (%s)",
                         r["alertes"], len(r["bascules"]),
                         ", ".join(map(str, r["bascules"])))
 
-    await periodic_loop(_not, intervalle_s, log=logger, nom="bascule crédit",
+    await periodic_loop(_not, intervalle_s, log=logger, nom="credit failover",
                             delai_initial_s=delai_initial_s)

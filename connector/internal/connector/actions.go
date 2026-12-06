@@ -176,7 +176,7 @@ func (c *Connector) Run(a *pyjson.Object) (out *pyjson.Object, err error) {
 		if c.ToolState(name) == "exclu" {
 			return result("rejected", IsExcluded), nil
 		}
-		return result("rejected", "outil "+pyjson.Str(p.Get("tool"))+" non servi par ce poste"), nil
+		return result("rejected", "tool "+pyjson.Str(p.Get("tool"))+" not served by this machine"), nil
 	}
 	oc := c.toolConf(name)
 	typ := pyjson.Str(a.Get("type"))
@@ -250,7 +250,7 @@ func (c *Connector) Run(a *pyjson.Object) (out *pyjson.Object, err error) {
 			}
 		}
 		if path == "" {
-			return result("rejected", "depot "+pyjson.Str(p.Get("repository"))+" non permis sur ce poste"), nil
+			return result("rejected", "repository "+pyjson.Str(p.Get("repository"))+" not allowed on this machine"), nil
 		}
 		env := map[string]string{}
 		eo := pyjson.Obj(oc.Get("env"))
@@ -261,7 +261,7 @@ func (c *Connector) Run(a *pyjson.Object) (out *pyjson.Object, err error) {
 		for _, x := range pyjson.List(oc.Get("args")) {
 			s, ok := x.(string)
 			if !ok {
-				return result("rejected", "args : une liste de textes"), nil
+				return result("rejected", "args: expected a list of strings"), nil
 			}
 			args = append(args, s)
 		}
@@ -332,7 +332,7 @@ func (c *Connector) Run(a *pyjson.Object) (out *pyjson.Object, err error) {
 		// flight, level refused by the engine) come up as refuse/echoue.
 		key, _ := p.Get("session_key").(string)
 		if key == "" {
-			return result("rejected", "session_key absente : l'action ne dit pas quelle session vise"), nil
+			return result("rejected", "missing session_key: action does not specify target session"), nil
 		}
 		level := requestedReasoning(p)
 		if level == "" {

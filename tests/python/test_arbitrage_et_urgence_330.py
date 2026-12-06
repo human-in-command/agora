@@ -291,10 +291,10 @@ class TestGardePrevolOutilEtPassationUrgence330(unittest.TestCase):
                  "fil_origine": 2806, "sujet": "Socle Audio", "etat": "faite", "ended_at": None},
             ],
         )
-        self.assertIn("déjà elle-même une relève", p_sec)
-        self.assertIn("ne couvre pas", p_sec)
+        self.assertIn("itself already a handoff", p_sec)
+        self.assertIn("does not cover", p_sec)
         self.assertIn("action #7511", p_sec)
-        self.assertIn("fil #2806", p_sec)
+        self.assertIn("thread #2806", p_sec)
         self.assertIn("agora question", p_sec)
 
         thread_rows = [{"id": 2680, "sujet": "Tactique", "activite": "2026-11-24T22:10:00Z"}]
@@ -311,8 +311,8 @@ class TestGardePrevolOutilEtPassationUrgence330(unittest.TestCase):
             last_ones={2680: msgs_15},
             fallback_credit=True,
         )
-        self.assertIn("D'URGENCE", enveloppe)
-        self.assertIn("15 derniers messages", enveloppe)
+        self.assertIn("EMERGENCY", enveloppe)
+        self.assertIn("15 latest messages", enveloppe)
         self.assertIn("Message 14", enveloppe)
         self.assertNotIn("Ne relis pas tout un fil long", enveloppe)
         self.assertIn("agora question", enveloppe)

@@ -118,8 +118,8 @@ func TestSuspensionLogAndIdempotence(t *testing.T) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if len(lines) != 2 || !strings.Contains(lines[0], "suspendue (mise à jour 0.1.91)") ||
-		!strings.Contains(lines[1], "reprise") {
+	if len(lines) != 2 || !strings.Contains(lines[0], "suspended (mise à jour 0.1.91)") ||
+		!strings.Contains(lines[1], "resumed") {
 		t.Fatalf("journal : %q", lines)
 	}
 }

@@ -149,7 +149,7 @@ def close_reason(comment: Optional[str]) -> str:
     """The withdrawal reason of a closed question: the optional closing comment, folded to
     one line, or the stock phrase — the author reads it on the withdrawn card."""
     note = " ".join(str(comment or "").split())
-    return note or "question perimee, cloturee par l'humain"
+    return note or "outdated question, closed by the human"
 
 
 async def close_question(db, request_id: int, among: Optional[list[int]] = None, *,
@@ -188,7 +188,7 @@ def _quoted_option(texte: str, plafond: int) -> str:
     t = " ".join(str(texte).split())
     if len(t) > plafond:
         t = t[:plafond - 1] + "…"
-    return f"« {t} »"
+    return f'"{t}"'
 
 
 def reply_sentence(stored: Optional[list], chosen: list[int], texte: str,
@@ -206,16 +206,16 @@ def reply_sentence(stored: Optional[list], chosen: list[int], texte: str,
     parts = []
     if stored:
         if chosen:
-            seg = "Choisi : " + ", ".join(
+            seg = "Chosen: " + ", ".join(
                 _quoted_option(stored[i], OPTION_MAX) for i in sorted(set(chosen)))
         else:
-            seg = "Aucun choix"
+            seg = "No choice"
         parts.append(seg)
     q = " ".join((question or "").split())
     if q:
         if len(q) > QUOTED_QUESTION_MAX:
             q = q[:QUOTED_QUESTION_MAX - 1] + "…"
-        parts.append(f"Sur « {q} »")
+        parts.append(f'On "{q}"')
     if texte:
         parts.append(texte)
     return " — ".join(parts)

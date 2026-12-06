@@ -83,7 +83,7 @@ async def entrust(db, config, t: Thread, secret_raw: Optional[str], note_raw: Op
     _, mid = await sdb.create(db, t.id, actor.agent_id, rules.body_hidden(human, note), note,
                              plain, sessions, clock.format_dt(now_dt),
                              clock.format_dt(rules.expires_on(now_dt)))
-    logger.info("secret confie dans le fil %s (message %s, %d session(s) destinataire(s))",
+    logger.info("secret entrusted in thread %s (message %s, %d recipient session(s))",
                 t.id, mid, len(sessions))
     return mid
 
@@ -97,7 +97,7 @@ async def _erase_dus(db, secrets: list[dict], now_dt: datetime) -> list[int]:
         if raison is not None and await sdb.erase(db, s["id"], raison, now):
             _journal_to_purge = True
             out.append(s["id"])
-            logger.info("secret %s efface (%s)", s["id"], raison)
+            logger.info("secret %s erased (%s)", s["id"], raison)
     return out
 
 
@@ -123,7 +123,7 @@ async def erase_from_message(db, message_id: int) -> bool:
     done = await sdb.erase(db, sid, "message_supprime", clock.now())
     if done:
         _journal_to_purge = True
-        logger.info("secret %s efface (message_supprime)", sid)
+        logger.info("secret %s erased (message_supprime)", sid)
     return done
 
 
@@ -152,8 +152,8 @@ async def boucle(db, interval_s: float = INTERVAL_S, *,
     async def _step() -> None:
         c = await skip(db)
         if c["journal_purge"] is False:
-            logger.info("secrets : journal WAL retenu par un lecteur, nouvel essai "
-                        "dans %ss", interval_s)
+            logger.info("secrets: WAL held by a reader, retrying "
+                        "in %ss", interval_s)
 
     await periodic_loop(_step, interval_s, log=logger, nom="secrets",
                             delai_initial_s=delai_initial_s)

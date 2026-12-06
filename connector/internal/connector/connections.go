@@ -77,7 +77,7 @@ func (c *Connector) ConnectionsView() []any {
 func readConnection(cx contract.Connection) (e contract.ConnectionState) {
 	defer func() {
 		if r := recover(); r != nil {
-			e = contract.ConnectionState{State: contract.Unknown, Reason: fmt.Sprintf("lecture en panique (%T)", r), Pending: -1}
+			e = contract.ConnectionState{State: contract.Unknown, Reason: fmt.Sprintf("read panicked (%T)", r), Pending: -1}
 		}
 	}()
 	return cx.Connection()

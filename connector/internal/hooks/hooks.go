@@ -73,7 +73,7 @@ func Merge(ev *pyjson.Object, wanted []Hook, build func(Hook) *pyjson.Object) er
 	for _, v := range wanted {
 		if x := ev.Get(v.Event); x != nil {
 			if _, ok := x.([]any); !ok {
-				return fmt.Errorf("`%s` n'est pas une liste", v.Event)
+				return fmt.Errorf("`%s` is not a list", v.Event)
 			}
 		}
 	}
@@ -204,7 +204,7 @@ func SubObject(r *pyjson.Object, key string, create bool, init func(*pyjson.Obje
 	}
 	o := pyjson.Obj(v)
 	if o == nil {
-		return nil, fmt.Errorf("`%s` n'est pas un objet", key)
+		return nil, fmt.Errorf("`%s` is not an object", key)
 	}
 	return o, nil
 }

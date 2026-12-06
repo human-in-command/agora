@@ -238,7 +238,7 @@ class Effacer(unittest.TestCase):
                                mock.AsyncMock(return_value=_piece(message_id=None))), \
                 mock.patch.object(spieces.pdb, "remove_item", remove_item):
             out = run(spieces.erase(object(), CONFIG, HUMAIN, FIL, 13, "jeton"))
-        self.assertEqual(remove_item.await_args.args[4], "pièce supprimée : jeton")
+        self.assertEqual(remove_item.await_args.args[4], "attachment deleted : jeton")
         self.assertEqual(out, {"id": 13, "thread_id": 88, "nom": "rapport.docx",
                                "deleted": True, "fichier_retire": True})
 

@@ -75,7 +75,7 @@ class FenetreFamilles(unittest.TestCase):
         # Unknown: stated, never silent.
         f = dm.fenetre("gpt-9-turbo", None, {})
         self.assertIsNone(f.valeur)
-        self.assertIn("inconnue", f.note)
+        self.assertIn("unknown", f.note)
 
 
 class VueQuatreEtats(unittest.TestCase):

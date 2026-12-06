@@ -2094,6 +2094,15 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 			instLevelByTool := make(map[string]int)
 			absentTools := make(map[string]bool)
 			var maxMeasuredAt *time.Time
+			var tokenLastUsed *time.Time
+			if err := rt.deps.DB.QueryRow(r.Context(), `
+				SELECT MAX(last_used_at)
+				FROM machine_tokens
+				WHERE machine_id = $1 AND revoked_at IS NULL
+			`, mr.id).Scan(&tokenLastUsed); err == nil && tokenLastUsed != nil {
+				cp := *tokenLastUsed
+				maxMeasuredAt = &cp
+			}
 
 			type repoAccum struct {
 				key   string

@@ -272,7 +272,7 @@ func (c *Codex) daemonIfStarted() *Daemon {
 func (c *Codex) LocalSession(ref contract.SessionRef) (*contract.LocalSession, *contract.No) {
 	key := strings.TrimSpace(ref.SessionKey)
 	if !ThreadRe.MatchString(key) {
-		return nil, &contract.No{Reason: "session Codex sans identifiant de fil lisible"}
+		return nil, &contract.No{Reason: "Codex session without readable thread ID"}
 	}
 	if finishedOne(c.mailboxes, key) {
 		return nil, &contract.No{Reason: "Codex session ended (SessionEnd hook)"}

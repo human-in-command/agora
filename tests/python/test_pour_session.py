@@ -74,7 +74,7 @@ class CiblePour(unittest.TestCase):
         # the agent is in the thread through its session 11, not 12
         e = self.refus(cible(session_id=12, code="dalor", role="scribe"), [ligne(11)])
         self.assertEqual((e.status, e.body["error"]), (409, "pas_participant"))
-        self.assertIn("« scribe »", e.body["why"])
+        self.assertIn('"scribe"', e.body["why"])
         self.assertEqual(e.body["code"], "dalor")
 
     def test_humain(self):

@@ -190,7 +190,7 @@ class Vue(unittest.TestCase):
                     "mesure_le": _t(5)}, self.modeles, NOW, 180)
         self.assertIsNone(v["pourcentage"])
         self.assertIsNone(v["en_tour"])
-        self.assertIn("fenêtre inconnue", dm.size_value(50_000, None))
+        self.assertIn("unknown window", dm.size_value(50_000, None))
 
     def test_compactage_constate(self):
         self.assertTrue(dm.compaction_observed(800_000, 60_000))
@@ -200,11 +200,11 @@ class Vue(unittest.TestCase):
 
     def test_lignes(self):
         ligne = dm.session_line("Clara", 870_000, 1_000_000)
-        self.assertIn("87 %", ligne)
+        self.assertIn("87%", ligne)
         self.assertIn("/compact", ligne)
         self.assertLessEqual(len(ligne), 200)
-        self.assertIn("approche de 87 %", dm.human_line("x@m « orch »", 870_000, 1_000_000))
-        self.assertIn("fenêtre inconnue", dm.human_line("x", 5, None))
+        self.assertIn("approaching 87%", dm.human_line("x@m « orch »", 870_000, 1_000_000))
+        self.assertIn("unknown window", dm.human_line("x", 5, None))
 
 
 class AgeDeLaMesure(unittest.TestCase):
@@ -274,14 +274,14 @@ class CapacitesMesurees(unittest.TestCase):
     def test_sans_connecteur_non(self):
         e = self._etat("claude-code")
         self.assertFalse(e[dm.CAP_CONTEXT].oui)
-        self.assertIn("connecteur", e[dm.CAP_CONTEXT].raison)
+        self.assertIn("connector", e[dm.CAP_CONTEXT].raison)
 
     def test_declaration_d_avant_ne_compte_pas(self):
         # Proof by the negative: what the former machine service (or a hook) had stored, without a
         # contract, no longer counts as « oui ».
         e = self._etat("claude-code", {"presentes": {dm.CAP_CONTEXT: {}, dm.CAP_MODEL: {}}})
         self.assertFalse(e[dm.CAP_CONTEXT].oui)
-        self.assertIn("avant le contrat actuel", e[dm.CAP_CONTEXT].raison)
+        self.assertIn("predates the current contract", e[dm.CAP_CONTEXT].raison)
 
     def test_declaree_par_le_connecteur_oui(self):
         poste = {"contrat": 1, "presentes": {dm.CAP_CONTEXT: {"via": "transcript"},
@@ -410,7 +410,7 @@ class Occupee(unittest.TestCase):
     def test_rang_et_ligne(self):
         self.assertEqual(pulse.agent_state([pulse.UNREACHABLE, pulse.BUSY]), pulse.BUSY)
         self.assertEqual(pulse.agent_state([pulse.BUSY, pulse.AT_LISTENING]), pulse.AT_LISTENING)
-        self.assertIn("en plein tour", pulse.recipient_line(pulse.BUSY, NOW))
+        self.assertIn("mid-turn", pulse.recipient_line(pulse.BUSY, NOW))
         self.assertEqual(pulse.effective_mode(pulse.BUSY, "poussee"), "sondage")
 
 

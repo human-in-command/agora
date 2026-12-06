@@ -77,9 +77,9 @@ def reminder(thread_id: int, block_id: int, waiting: list[int]) -> Optional[dict
     shown = waiting[:PENDING_SHOWN]
     listing = ", ".join(f"#{n}" for n in shown)
     if len(waiting) > len(shown):
-        listing += f" (et {len(waiting) - len(shown)} de plus)"
-    texte = (f"l'humain attend une réponse sur son passage : {listing} ; répondre remarque "
-             f"par remarque, sous chacune : agora bloc remarque {thread_id} {block_id} "
+        listing += f" (and {len(waiting) - len(shown)} more)"
+    texte = (f"the human is waiting for a reply on their passage: {listing}; reply remark "
+             f"by remark, under each: agora bloc remarque {thread_id} {block_id} "
              f"--repond <n>")
     return {"code": "repondre_sur_le_passage", "texte": texte, "remarques": shown,
             "en_attente": len(waiting)}

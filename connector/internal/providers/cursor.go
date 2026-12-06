@@ -89,7 +89,7 @@ func (f *Cursor) read() (*cursor.Account, error) {
 	case errors.Is(f.err, cursor.ErrNotLoggedIn):
 		f.logLine("cursor accounts: cursor-agent is not signed in (Authentication required), no account")
 	default:
-		f.logLine("comptes cursor : " + f.err.Error())
+		f.logLine("cursor accounts: " + f.err.Error())
 	}
 	return f.account, f.err
 }

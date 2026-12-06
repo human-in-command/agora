@@ -22,8 +22,8 @@ INTERVAL = timedelta(hours=1)
 
 
 def line(code: str) -> str:
-    return (f"tu écris sous un nom provisoire ({code}) : agora role \"<ton rôle>\" — un nom "
-            "tiré au sort ne dit pas à l'humain à qui il parle.")
+    return (f'you are writing under a provisional name ({code}): agora role "<your role>" — '
+            "a random name does not tell the human who they are talking to.")
 
 
 def reminder(role: Optional[str], code: Optional[str], last_one: Optional[datetime],

@@ -217,8 +217,8 @@ class Choix(unittest.TestCase):
         self.assertEqual(code(refus(T.validate_status, "retenu", choix)), (422, "champ_invalide"))
         self.assertEqual(T.status_after_edit("non", T.resumptions(choix)), "a_voir")
         self.assertEqual(T.status_after_edit("oui", T.resumptions(choix)), "oui")
-        self.assertIn("« Non »", T.line_status("Clara", 3, "non", 88, "S", choix))
-        self.assertIn("« retenu »", T.line_status("Clara", 3, "retenu", 88, "S"))
+        self.assertIn('"Non"', T.line_status("Clara", 3, "non", 88, "S", choix))
+        self.assertIn('"kept"', T.line_status("Clara", 3, "retenu", 88, "S"))
 
     def test_le_corps_et_la_vue(self):
         b = rt.OpenBody(title="P", choices=["Oui", {"label": "Non", "resume": True}])

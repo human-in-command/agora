@@ -134,7 +134,7 @@ func runStateDetect(m contract.Machine, o connectorOptions, output io.Writer) in
 		conf = pyjson.New()
 	}
 	journal := func(m string) {
-		fmt.Fprintln(os.Stderr, "agora-connecteur: "+m)
+		fmt.Fprintln(os.Stderr, "agora-connector: "+m)
 	}
 	if o.withAgora {
 		raw, err := os.ReadFile(machine.Expand(tokenPath(conf)))
@@ -193,13 +193,13 @@ func runConnector(m contract.Machine, argv []string, output io.Writer) int {
 // false: the caller must stop and return `code`, already logged by `log`.
 func primeConnector(m contract.Machine, o connectorOptions) (c *connector.Connector, conf *pyjson.Object, locks []contract.Lock, ch state.Paths, errConf error, log func(string), code int, ok bool) {
 	log = func(msg string) {
-		fmt.Fprintln(os.Stderr, time.Now().Format("2006-01-02T15:04:05")+" agora-connecteur: "+msg)
+		fmt.Fprintln(os.Stderr, time.Now().Format("2006-01-02T15:04:05")+" agora-connector: "+msg)
 	}
 	path := confPath(o.config)
 	var err error
 	conf, err = connector.ReadConf(path)
 	if err != nil {
-		log(fmt.Sprintf("configuration illisible (%s) : %T", path, err))
+		log(fmt.Sprintf("unreadable configuration (%s): %T", path, err))
 		return nil, nil, nil, state.Paths{}, nil, log, grammar.USAGE, false
 	}
 	raw, err := os.ReadFile(machine.Expand(tokenPath(conf)))
@@ -208,7 +208,7 @@ func primeConnector(m contract.Machine, o connectorOptions) (c *connector.Connec
 		token = strings.TrimSpace(string(raw))
 	}
 	if token == "" {
-		log("pas de jeton de machine (token_file) : enrôler la machine (agora installer, ou agora enroler)")
+		log("no machine token (token_file): enroll the machine (agora install, or agora enroll)")
 		return nil, nil, nil, state.Paths{}, nil, log, grammar.USAGE, false
 	}
 	// A configured binary that disappeared (nvm changed version), or a tool
@@ -217,7 +217,7 @@ func primeConnector(m contract.Machine, o connectorOptions) (c *connector.Connec
 	reparerBinaires(m, path, conf, log)
 	c = connector.New(conf, token, m, log)
 	if c.URL == "" {
-		log("adresse d'Agora manquante : définir \"url\" dans ~/.agora/config.json ou AGORA_URL")
+		log("missing Agora address: set \"url\" in ~/.agora/config.json or AGORA_URL")
 		return nil, nil, nil, state.Paths{}, nil, log, grammar.USAGE, false
 	}
 	c.TokenPath = tokenPath(conf)
@@ -229,9 +229,9 @@ func primeConnector(m contract.Machine, o connectorOptions) (c *connector.Connec
 		lock, err := c.Machine.Lock(path)
 		switch {
 		case contract.IsNotSupported(err):
-			log(fmt.Sprintf("pas de verrou d'instance unique : %v", err))
+			log(fmt.Sprintf("no single-instance lock: %v", err))
 		case err != nil:
-			log(fmt.Sprintf("verrou d'instance unique impossible (%v) : arret", err))
+			log(fmt.Sprintf("single-instance lock failed (%v): stopping", err))
 			return nil, nil, nil, state.Paths{}, nil, log, grammar.USAGE, false
 		case lock == nil:
 			if v := takeOver(c.Machine, path, ch, !o.one, log); v != nil {
@@ -247,11 +247,11 @@ func primeConnector(m contract.Machine, o connectorOptions) (c *connector.Connec
 	afterLock(c.Machine, ch, locks, !o.one, log)
 	updateGuard(c.Machine, ch, log)
 	for _, l := range connector.IgnoredSettings(conf) {
-		log("configuration locale : " + l)
+		log("local configuration: " + l)
 	}
 	_, errConf = c.ReadConfig()
 	if errConf != nil {
-		log(fmt.Sprintf("choix du propriétaire illisibles pour l'instant (%v) : tout reste à confirmer", errConf))
+		log(fmt.Sprintf("owner choices unreadable for now (%v): everything remains to be confirmed", errConf))
 	}
 	c.Detect()
 	if errConf == nil {
@@ -261,15 +261,15 @@ func primeConnector(m contract.Machine, o connectorOptions) (c *connector.Connec
 	for _, n := range c.ServedTools() {
 		tools = append(tools, n+" ("+c.ToolState(n)+")")
 	}
-	o2 := "aucun"
+	o2 := "none"
 	if len(tools) > 0 {
 		o2 = strings.Join(tools, ", ")
 	}
-	my := "coupees"
+	my := "disabled"
 	if c.Metrics != nil {
-		my = fmt.Sprintf("toutes les %.0f s", *c.Metrics)
+		my = fmt.Sprintf("every %.0f s", *c.Metrics)
 	}
-	log(fmt.Sprintf("pret (v%s, paquet %s) : machine %s ; outils %s ; mesures des sessions %s ; comptes toutes les %.0f s -> %s",
+	log(fmt.Sprintf("ready (v%s, bundle %s): machine %s; tools %s; session metrics %s; accounts every %.0f s -> %s",
 		version.Version, c.Fingerprint, c.Machine.Name(), o2, my, c.QuotasS, c.URL))
 	return c, conf, locks, ch, errConf, log, grammar.OK, true
 }
@@ -293,10 +293,10 @@ func runOnce(c *connector.Connector, log func(string)) int {
 		return c.PushAccounts()
 	}()
 	if err != nil {
-		log(fmt.Sprintf("Agora : %v", err))
+		log(fmt.Sprintf("Agora: %v", err))
 		return grammar.REFUSAL
 	}
-	log("une fois : fait")
+	log("once: done")
 	return grammar.OK
 }
 
@@ -305,7 +305,7 @@ func runOnce(c *connector.Connector, log func(string)) int {
 func startConnectorService(c *connector.Connector, conf *pyjson.Object, locks []contract.Lock, ch state.Paths, errConf error, log func(string)) int {
 	g, err := grammar.Embedded()
 	if err != nil {
-		log(fmt.Sprintf("grammaire : %v", err))
+		log(fmt.Sprintf("grammar: %v", err))
 		return grammar.USAGE
 	}
 	service := &operations.Service{
@@ -484,7 +484,7 @@ func startConnectorService(c *connector.Connector, conf *pyjson.Object, locks []
 	srv := &local.Server{Address: serviceAddress(), Machine: c.Machine, Handle: service.Handle, Journal: log,
 		MaxRequest: g.Limits.MaxRequest, Protocol: g.Protocol, LongSlots: longOnes}
 	if err := srv.Start(); err != nil {
-		log(fmt.Sprintf("socket locale non démarrée : %v", err))
+		log(fmt.Sprintf("local socket not started: %v", err))
 	} else {
 		go markReady(c, ch, errConf == nil, log)
 	}
@@ -523,7 +523,7 @@ func startConnectorService(c *connector.Connector, conf *pyjson.Object, locks []
 			}
 			l = " (" + strings.Join(s, ", ") + ")"
 		}
-		log(fmt.Sprintf("livraison : %d session(s) reprise(s)%s", len(resumedList), l))
+		log(fmt.Sprintf("delivery: %d session(s) resumed%s", len(resumedList), l))
 		deliverer.Start()
 	}
 	go accueil.Loop()
@@ -573,7 +573,7 @@ func serviceDelivery(c *connector.Connector, conf *pyjson.Object, log func(strin
 	watches := &delivery.Watches{}
 	var l *delivery.Deliverer
 	if b, ok := conf.Get("livraison").(bool); ok && !b {
-		log("livraison coupée (« livraison »: false) : pas de poussée, les sessions lisent leurs fils")
+		log("delivery disabled (\"livraison\": false): no push, sessions read their threads")
 	} else {
 		l = delivery.NewDeliverer(call, c.Tools, c.Machine)
 		l.ToolState, l.Journal, l.QuietOutageS, l.WatchUp = c.ToolState, log, quietOutage(), watches.Up
@@ -656,7 +656,7 @@ func shutdownSignal(c *connector.Connector, log func(string)) operations.Signal 
 		if !ok {
 			return pyjson.O("code", grammar.REFUSAL, "output", "stop refused: "+reason), nil
 		}
-		log("arrêt demandé par la socket : " + reason)
+		log("shutdown requested via socket: " + reason)
 		go func() {
 			time.Sleep(300 * time.Millisecond) // the response leaves first
 			if c.Stop != nil {
@@ -676,7 +676,7 @@ func updateGuard(m contract.Machine, ch state.Paths, log func(string)) {
 	if e.Trial == "" || e.Trial != version.Version || e.Ready {
 		return
 	}
-	log(fmt.Sprintf("mise à jour : version %s en essai (précédente %s)", e.Trial, e.Previous))
+	log(fmt.Sprintf("update: version %s on trial (previous %s)", e.Trial, e.Previous))
 	go func() {
 		time.Sleep(max(time.Second, time.Until(e.Since.Add(update.ReadyTimeout))))
 		if update.Read(ch.Update).Ready {
@@ -684,10 +684,10 @@ func updateGuard(m contract.Machine, ch state.Paths, log func(string)) {
 		}
 		v, err := update.RollBack(ch)
 		if err != nil {
-			log(fmt.Sprintf("mise à jour : version %s pas prête en %s, retour arrière impossible (%v)", e.Trial, update.ReadyTimeout, err))
+			log(fmt.Sprintf("update: version %s not ready in %s, rollback failed (%v)", e.Trial, update.ReadyTimeout, err))
 			return
 		}
-		log(fmt.Sprintf("mise à jour : version %s pas prête en %s : retour à %s", v, update.ReadyTimeout, e.Previous))
+		log(fmt.Sprintf("update: version %s not ready in %s: rolled back to %s", v, update.ReadyTimeout, e.Previous))
 		restartAfterFallback(m, ch, e.Previous, log)
 	}()
 }
@@ -709,7 +709,7 @@ func markReady(c *connector.Connector, ch state.Paths, loadedConf bool, log func
 	e := update.Read(ch.Update)
 	if e.Trial == version.Version && !e.Ready {
 		if err := update.MarkReady(ch); err == nil {
-			log(fmt.Sprintf("mise à jour : version %s prête", version.Version))
+			log(fmt.Sprintf("update: version %s ready", version.Version))
 		}
 	}
 }
@@ -815,7 +815,7 @@ func (d *drainSet) noteDown(version string, turns []string, excluded bool, journ
 		d.version, d.inProgress = version, len(turns) > 0
 	case d.inProgress && len(turns) == 0:
 		d.inProgress = false
-		journal("mise à jour : plus aucun tour en vol")
+		journal("update: no more turns in flight")
 		return
 	case !d.inProgress && len(turns) > 0:
 		d.inProgress = true
@@ -823,9 +823,9 @@ func (d *drainSet) noteDown(version string, turns []string, excluded bool, journ
 		return
 	}
 	if len(turns) > 0 {
-		l := fmt.Sprintf("mise à jour %s : attente de %d tour(s) en vol (%s)", version, len(turns), strings.Join(turns, ", "))
+		l := fmt.Sprintf("update %s: waiting for %d turn(s) in flight (%s)", version, len(turns), strings.Join(turns, ", "))
 		if excluded {
-			l += " — celui de la commande exclu"
+			l += " — command's own turn excluded"
 		}
 		journal(l)
 	}
@@ -850,7 +850,7 @@ func updateLoop(c *connector.Connector, ch state.Paths, shut func(), log func(st
 	for {
 		if len(update.KeysFromConfig(ch.Config)) == 0 {
 			if !saidNoKey {
-				log("mise à jour : aucune clé de publication épinglée, en attente")
+				log("update: no pinned publication key, waiting")
 				saidNoKey = true
 			}
 			select {
@@ -872,30 +872,30 @@ func updateLoop(c *connector.Connector, ch state.Paths, shut func(), log func(st
 					// trial of the binary and its replacement. The wait
 					// covers all the turns in flight (it runs in the
 					// service, it is not an agent turn).
-					log("mise à jour " + m.Version + " : binaire essayé ; remplacement après le drain des tours en vol")
+					log("update " + m.Version + ": binary tested; replacing after draining turns in flight")
 					if deliverer != nil {
-						deliverer.Suspend("mise à jour " + m.Version)
+						deliverer.Suspend("update " + m.Version)
 					}
 					update.AwaitTurns(func() []string { return turnsInFlight(c.Tools) },
 						update.MaxTurnsWait, update.TurnsWaitStep, nil, log)
 				}
 				if err := update.Install(m, target, ch, tryBinary, wait); err != nil {
-					log(fmt.Sprintf("mise à jour %s refusée : %v", m.Version, err))
+					log(fmt.Sprintf("update %s refused: %v", m.Version, err))
 					if deliverer != nil {
 						deliverer.Lift() // nothing was replaced: the machine does not stay mute
 					}
 				} else {
-					log(fmt.Sprintf("mise à jour : %s installée, relance sur la nouvelle version", m.Version))
+					log(fmt.Sprintf("update: %s installed, restarting on new version", m.Version))
 					shut()
 					restartAfterUpdate(c.Machine, ch, m.Version, log)
 				}
-			} else if !strings.HasPrefix(reason, "à jour") {
-				log("mise à jour : " + reason)
+			} else if !strings.HasPrefix(reason, "up to date") {
+				log("update: " + reason)
 			}
 		}
 		select {
 		case <-wakeup:
-			log("mise à jour : version servie dite par Agora : vérification tout de suite")
+			log("update: served version announced by Agora: checking right away")
 		case <-time.After(betweenUpdates):
 		}
 	}
@@ -926,7 +926,7 @@ func reparerBinaires(m contract.Machine, path string, conf *pyjson.Object, log f
 			return p
 		})
 	for _, l := range lines {
-		log("outils : " + l)
+		log("tools: " + l)
 	}
 	if !change {
 		return
@@ -934,12 +934,12 @@ func reparerBinaires(m contract.Machine, path string, conf *pyjson.Object, log f
 	p := machine.Expand(path)
 	if ch, err := state.Here(); err == nil && machine.IsRegularFile(p) {
 		if _, err := machine.Backup(p, ch.Backups); err != nil {
-			log(fmt.Sprintf("outils : sauvegarde de %s impossible (%v) : config.json non réécrite", p, err))
+			log(fmt.Sprintf("tools: cannot back up %s (%v): config.json not rewritten", p, err))
 			return
 		}
 	}
 	if err := machine.WriteAtomic(p, config.Encode(conf), 0o600); err != nil {
-		log(fmt.Sprintf("outils : %s non réécrite (%v)", p, err))
+		log(fmt.Sprintf("tools: %s not rewritten (%v)", p, err))
 	}
 }
 

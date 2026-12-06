@@ -513,7 +513,7 @@ def _fermeture_froid(d: dict) -> str:
 # `session`: « name@machine « role » ».
 
 # The source of a spawn's model (`domain/lancement.MODELE_*`), stated after it.
-_SOURCES_MODELE = {"agora": "défaut d'Agora", "demande": "demandé", "arbitrage": "arbitrage"}
+_SOURCES_MODELE = {"agora": "Agora default", "demande": "requested", "arbitrage": "arbitration"}
 
 
 _RE_CLAUDE = re.compile(r"^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-([a-z]\w*))?(?:-\d{8})?$", re.I)
@@ -521,8 +521,8 @@ _RE_CLAUDE = re.compile(r"^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-([a-z]\w*))?(
 
 def libelle_court_modele(modele: str) -> str:
     """The short label of a model, written like the web interface
-    (`modele-pur.js::libelleCourt`): « claude-sonnet-5-5 » gives
-    « Sonnet 5.5 », a suffix that is not a date is kept (« Opus 5.5 Fast »);
+    (`modele-pur.js::libelleCourt`): 'claude-sonnet-5-5' gives
+    'Sonnet 5.5', a suffix that is not a date is kept ('Opus 5.5 Fast');
     otherwise the last segment of the identifier. Pure."""
     c = _RE_CLAUDE.match(modele)
     if c:
@@ -533,17 +533,14 @@ def libelle_court_modele(modele: str) -> str:
 
 
 def texte_modele(modele: Optional[str], source: Optional[str], court: bool = False) -> Optional[str]:
-    """The model that was used and its source, in words: « modèle X (défaut
-    d'Agora) », « modèle X (demandé) », « modèle : défaut de l'outil »; None
-    without a source (an older line). The « Naissance » line of the welcome
-    sheet says it too, with the raw identifier the agent reads. `court` (the
-    « Lancement demandé » line the human reads) uses the short label.
-    Pure."""
+    """The model that was used and its source, in words: 'model X (Agora
+    default)', 'model X (requested)', 'model: tool default'; None
+    without a source (an older line). Pure."""
     if source in _SOURCES_MODELE and modele:
         nom = libelle_court_modele(modele) if court else modele
-        return f"modèle {nom} ({_SOURCES_MODELE[source]})"
+        return f"model {nom} ({_SOURCES_MODELE[source]})"
     if source:
-        return "modèle : défaut de l'outil"
+        return "model: tool default"
     return None
 
 

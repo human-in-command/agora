@@ -34,8 +34,8 @@ def library():
             _lib = (importlib.import_module("webauthn"),
                     importlib.import_module("webauthn.helpers.structs"))
         except ImportError:
-            logger.warning("passkeys indisponibles : la bibliotheque `webauthn` n'est pas "
-                           "installee (requirements.lock)")
+            logger.warning("passkeys unavailable: the `webauthn` library is not "
+                           "installed (requirements.lock)")
             _lib = _MISSING
     return None if _lib is _MISSING else _lib
 
@@ -86,7 +86,7 @@ def check_registration(cfg, credential: dict, defi: bytes) -> tuple[str, dict]:
             credential=credential, expected_challenge=defi, expected_rp_id=cfg.passkey_rp_id,
             expected_origin=required_origin(cfg), require_user_verification=True)
     except Exception as e:   # InvalidRegistrationResponse, and any invalid shape
-        logger.info("inscription de passkey refusee : %s", e)
+        logger.info("passkey registration refused: %s", e)
         raise dp.passkey_rejected(422) from None
     transports = (credential.get("response") or {}).get("transports") \
         if isinstance(credential, dict) else None
@@ -121,7 +121,7 @@ def check_connection(cfg, credential: dict, defi: bytes, facteur: dict) -> dict:
             credential_current_sign_count=int(data.get("sign_count") or 0),
             require_user_verification=True)
     except Exception as e:   # InvalidAuthenticationResponse, and any invalid shape
-        logger.info("connexion par passkey refusee : %s", e)
+        logger.info("passkey login refused: %s", e)
         raise dp.passkey_rejected() from None
     return {**data, "sign_count": int(v.new_sign_count),
             "backed_up": bool(v.credential_backed_up)}

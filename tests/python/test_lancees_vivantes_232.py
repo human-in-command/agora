@@ -53,11 +53,11 @@ class LanceesVivantes(unittest.TestCase):
         self.assertIsNone(dl.line_launched([]))
         l = dl.line_launched([{"action_id": 1, "role": "r" * 60}, {"action_id": 2, "role": None}]
                              + [{"action_id": i, "role": "x"} for i in range(3, 10)])
-        self.assertIn("n° 1 « " + "r" * 29 + "… »", l)
-        self.assertIn("n° 2,", l)
-        self.assertIn("… et 3 autres", l)
+        self.assertIn('#1 "' + "r" * 29 + '…"', l)
+        self.assertIn("#2,", l)
+        self.assertIn("… and 3 more", l)
         self.assertIn("agora terminer --action", l)
-        self.assertIn("garder au repos", l)
+        self.assertIn("keep idle", l)
         self.assertNotIn("0,5 Go", l)
 
     def test_agora_332_fiche_sans_alerte_memoire_et_avec_garde_au_repos(self):

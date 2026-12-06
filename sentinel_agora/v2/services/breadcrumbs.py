@@ -44,11 +44,11 @@ async def invitation(db, thread: Thread, to_identities: list[tuple[int, Optional
         if (aid, msid) == mine:
             continue
         p = await tdb.participant(db, thread.id, aid, msid)
-        after = " (sans l'historique)" if p is not None and p.reads_from > 0 else ""
+        after = " (without history)" if p is not None and p.reads_from > 0 else ""
         # Someone else's inviter by name only.
         who = await delivery.agent_seen_by(db, from_agent,
                                           await delivery.owner_of(db, aid))
-        line = ariane_line(f"Invitation de {who} dans le fil", thread.id,
+        line = ariane_line(f"Invitation from {who} to thread", thread.id,
                            thread.subject, after)
         # A session's invitation goes to that session only.
         await delivery.emit(db, [(aid, msid)], thread.id, "invitation", line, from_agent,
@@ -88,11 +88,11 @@ async def lifecycle(db, thread_id: int, event: str, message_id: int,
         who = (from_label if from_label is not None
                else await delivery.agent_seen_by(db, from_agent, reader))
         if event == "mandat":
-            line = ariane_line(f"Mandat pris par {who} dans le fil", thread_id,
+            line = ariane_line(f"Mandate taken by {who} in thread", thread_id,
                                t.subject)
         else:
-            verb = "ferme" if event == "fermeture" else "rouvert"
-            line = ariane_line("Fil", thread_id, t.subject, f" {verb} par {who}")
+            verb = "closed" if event == "fermeture" else "reopened"
+            line = ariane_line("Thread", thread_id, t.subject, f" {verb} by {who}")
         await delivery.emit(db, dests, thread_id, "signal", line, from_agent, now)
     return None
 
@@ -101,7 +101,7 @@ def label_operator(acteur: Actor) -> str:
     """The operator's signature in delivery: the name of its user, never its
     machine. Pure.
     """
-    return f"l'opérateur {acteur.nom}" if acteur.nom else "l'opérateur"
+    return f"operator {acteur.nom}" if acteur.nom else "the operator"
 
 
 async def report_signal(db, acteur: Actor, thread_id: int, event: str, message_id: int) -> None:
@@ -179,7 +179,7 @@ async def send_signal(db, config, act: Actor, me: Optional[Participant], t: Thre
             what_to_do=f"Invite it in (agora invite {t.id} {handle}), which notifies it.",
             thread_id=t.id, to=handle)
     guard.guard_text({"line": line}, act.handle, str(t.id))
-    dest = await participants.in_thread(db, t, target, "le signal", caller)
+    dest = await participants.in_thread(db, t, target, "the signal", caller)
     ids = await delivery.emit(db, [dest], t.id, "signe", line, act.agent_id, clock.now())
     row = await delivery.breadcrumbs_get(db, ids[0])
     return row, handle

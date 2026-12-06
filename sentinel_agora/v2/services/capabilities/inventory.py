@@ -47,14 +47,14 @@ DETECTED, CONFIRMED, EXCLUDED = INVENTORY_STATES
 ABSENT = "absent"
 
 TOOL_OPERATIONS = ("agora/host.session.spawn", "agora/session.terminate")
-REASON_TO_CONFIRM = ("outil détecté sur ce poste, à confirmer par le propriétaire dans la vue "
-                      "Postes d'Agora")
-REASON_EXCLUDED = "outil exclu par le propriétaire dans la vue Postes d'Agora"
-REASON_ABSENT = "outil absent de la dernière déclaration du connecteur"
+REASON_TO_CONFIRM = ("tool detected on this host, to be confirmed by the owner in the "
+                      "Agora Hosts view")
+REASON_EXCLUDED = "tool excluded by the owner in the Agora Hosts view"
+REASON_ABSENT = "tool absent from the connector's last declaration"
 
 # Who chose, for a choice sent back by the binary at installation time (the
 # user in front of the machine's local page, or in text).
-BY_INSTALLATION = "l'installation"
+BY_INSTALLATION = "installation"
 HOST_CHOICE_MAX = 500     # elements of one send (tools + roots + accounts + repositories)
 
 
@@ -66,12 +66,12 @@ def read_inventory(raw) -> tuple[Optional[dict], list[str]]:
     if raw is None:
         return None, []
     if not isinstance(raw, dict):
-        return None, ["inventaire : objet attendu"]
+        return None, ["inventory: object expected"]
     discarded, out = [], {"outils": [], "racines": [], "comptes": []}
     for o in raw.get("outils") or []:
         if not isinstance(o, dict) or not RE_NOM.match(str(o.get("outil") or "")) \
                 or o.get("etat") not in INVENTORY_STATES:
-            discarded.append("inventaire.outils : element illisible")
+            discarded.append("inventory.tools: unreadable entry")
             continue
         v = o.get("version")
         out["outils"].append({"outil": o["outil"], "etat": o["etat"],
@@ -82,13 +82,13 @@ def read_inventory(raw) -> tuple[Optional[dict], list[str]]:
     for r in raw.get("racines") or []:
         if not isinstance(r, dict) or not isinstance(r.get("chemin"), str) \
                 or not dl.absolute_path(r["chemin"]) or r.get("etat") not in INVENTORY_STATES:
-            discarded.append("inventaire.racines : element illisible")
+            discarded.append("inventory.roots: unreadable entry")
             continue
         out["racines"].append({"chemin": r["chemin"][:1024], "etat": r["etat"]})
     for c in raw.get("comptes") or []:
         if not isinstance(c, dict) or not RE_NOM.match(str(c.get("fournisseur") or "")) \
                 or c.get("etat") not in INVENTORY_STATES:
-            discarded.append("inventaire.comptes : element illisible")
+            discarded.append("inventory.accounts: unreadable entry")
             continue
         out["comptes"].append({"fournisseur": c["fournisseur"],
                                "libelle": str(c.get("libelle") or "")[:100] or None,
@@ -357,7 +357,7 @@ def decided_by(op) -> str:
     """
     if getattr(op, "kind", None) == "interface":
         return getattr(op, "user_name", None) or op.machine
-    return f"opérateur {op.machine}"
+    return f"operator {op.machine}"
 
 
 def _readable_root(file_path) -> bool:

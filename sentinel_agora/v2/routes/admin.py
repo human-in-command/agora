@@ -234,8 +234,8 @@ async def list_machines(request: Request, response: Response,
                         p: PageParams = Depends(page_params),
                         retired: bool = Query(
                             False,
-                            description="Inclure les machines retirées. Défaut : "
-                                        "masquées. L'opérateur n'est jamais dans items."),
+                            description="Include retired machines. Default: "
+                                        "hidden. The operator is never in items."),
                         op: MachineAuth = Depends(require_operator)):
     db = request.app.state.db
     offset = decode_offset(p.after)

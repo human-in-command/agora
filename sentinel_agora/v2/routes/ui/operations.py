@@ -217,8 +217,8 @@ async def ui_thread(request: Request, body: UiThreadBody,
     db = request.app.state.db
     # A single rule (`acteur`): the human row of the signed-in user.
     qui = await actor.interface_human(
-        db, op, without="un fil 1:1 part de lui", operation="ouvre le fil",
-        what_to_do_text="Rien a ouvrir ici ; les agents ouvrent leurs fils par POST /v2/threads.")
+        db, op, without="a 1:1 thread starts from them", operation="opens the thread",
+        what_to_do_text="Nothing to open here; agents open their threads via POST /v2/threads.")
     tid = await thread_actions.open_by_human(db, context.current(), qui,
                                        type_=v3.stored_value("threads.type", body.type),
                                        agent=body.agent, refs=body.participants,
@@ -237,7 +237,7 @@ async def ui_thread(request: Request, body: UiThreadBody,
     # session (PUT .../goal) does not concern it, its door is the operator's.
     view["reminders"] = [{
         "rule": "sans_but",
-        "line": f"ce fil n'a pas de but : le poser, une phrase mesurable — POST "
+        "line": f"this thread has no goal: set one as a measurable sentence — POST "
                 f"/v2/admin/threads/{tid}/goal {{\"goal\": \"...\"}}"}]
     return _served("POST", "/threads", view)
 
@@ -368,9 +368,9 @@ async def ui_thread_join(thread_id: int, request: Request,
                        f"POST /v2/threads/{thread_id}/participants.",
             thread_id=thread_id)
     humain = await actor.interface_human(
-        db, m, without="personne pour se joindre au fil", operation="se joint au fil",
-        what_to_do_text="Rien a faire ici ; un agent se fait inviter par un participant du "
-                  f"fil (POST /v2/threads/{thread_id}/participants).",
+        db, m, without="no one to join the thread", operation="joins the thread",
+        what_to_do_text="Nothing to do here; an agent is invited by a thread participant "
+                  f"(POST /v2/threads/{thread_id}/participants).",
         thread_id=thread_id)
     # A single call returns the thread AND the human's participation (no more separate copy of
     # tdb.participant).
@@ -408,8 +408,8 @@ async def ui_thread_access(thread_id: int, request: Request, body: UiAccessBody,
     rendue dit `acces`, `acces_modifiable` et `acces_motif`."""
     db = request.app.state.db
     humain = await actor.interface_human(
-        db, op, without="personne pour changer l'acces du fil", operation="change l'acces du fil",
-        what_to_do_text="Un agent createur le fait par PUT /v2/threads/"
+        db, op, without="no one to change thread access", operation="changes thread access",
+        what_to_do_text="A creator agent does this via PUT /v2/threads/"
                   f"{thread_id}/acces.", thread_id=thread_id)
     t, me = await load_thread(db, thread_id, humain.agent_id, None, user_id=op.user_id)
     mid = await thread_actions.configure_access(db, humain, t, me,
@@ -505,8 +505,8 @@ async def ui_thread_leave(thread_id: int, request: Request,
     les agents gardent l'obligation (422 `raison_requise`)."""
     db = request.app.state.db
     humain = await actor.interface_human(
-        db, op, without="personne pour quitter le fil", operation="quitte le fil",
-        what_to_do_text="Rien a faire ici ; un agent quitte par POST /v2/threads/"
+        db, op, without="no one to leave the thread", operation="leaves the thread",
+        what_to_do_text="Nothing to do here; an agent leaves via POST /v2/threads/"
                   f"{thread_id}/leave.",
         thread_id=thread_id)
     t, me = await load_thread(db, thread_id, humain.agent_id, None, user_id=op.user_id)
@@ -559,7 +559,7 @@ async def ui_reject_join(request_id: int, request: Request, body: UiRejectJoinBo
     db = request.app.state.db
     human_ids = await actor.humans_of(db, op)
     ids = [h["id"] for h in human_ids]
-    by_who = human_ids[0]["name"] if human_ids else (op.name or "l'humain")
+    by_who = human_ids[0]["name"] if human_ids else (op.name or "the human")
     author_id = ids[0] if ids else None
     return _served("POST", "/join-requests/{request_id}/reject", await invitations_svc.reject_human_request(
                                                               db, request_id, ids, by_who=by_who, author_id=author_id, reason_raw=body.reason))
@@ -592,8 +592,8 @@ async def ui_open_to_team(thread_id: int, request: Request, body: UiOpenToTeamBo
 
 async def _voluntary_human(db, op, request_id: int) -> actor.Actor:
     return await actor.interface_human(
-        db, op, without="personne pour se porter volontaire", operation="se porte volontaire",
-        what_to_do_text="Une liaison a l'ecoute prend l'annonce par `agora prendre`.",
+        db, op, without="no one to volunteer", operation="volunteers",
+        what_to_do_text="A listening liaison takes the announcement via `agora prendre`.",
         request_id=request_id)
 
 
@@ -941,7 +941,7 @@ class UiColorBody(BaseModel):
     @model_validator(mode="after")
     def _one_or_the_other(self):
         if (self.slot is None) == (self.color is None):
-            raise ValueError("slot (une case du palet) ou couleur (#rrggbb), l'un des deux")
+            raise ValueError("either slot (a palette index) or color (#rrggbb), not both")
         if self.color is not None:
             self.color = self.color.lower()
         return self

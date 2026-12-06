@@ -53,20 +53,20 @@ async def poor_question_reminder(db, named: list[int], options: Optional[list[st
     qui = identities.handle(human["name"], human["machine"], identities.HUMAN_TYPE)
     if open_one and len(content.strip()) >= QUESTION_MIN_CHARS:
         return {"rule": "question_ouverte",
-                "line": f"question ouverte a {qui}, sans options : bien quand tu n'as pas de "
-                        "vrai choix a proposer ; sinon, des options courtes avec leur impact."}
+                "line": f"open question to {qui}, without options: fine when you have no "
+                        "real choice to offer; otherwise, give short options with their impact."}
     missed_ones = []
     if options is None and not open_one:
-        missed_ones.append("pas de `request.options` (une a six reponses possibles, l'impact de "
-                       "chacune en une ligne, et `request.recommandee`)")
+        missed_ones.append("no `request.options` (one to six possible answers, the impact of "
+                       "each in one line, and `request.recommandee`)")
     if len(content.strip()) < QUESTION_MIN_CHARS:
-        missed_ones.append(f"un `content` de {len(content.strip())} caracteres (il en faut "
-                       f"{QUESTION_MIN_CHARS} au moins : le probleme et ce qu'il change)")
+        missed_ones.append(f"a `content` of {len(content.strip())} characters (at least "
+                       f"{QUESTION_MIN_CHARS} needed: the problem and what it changes)")
     return {"rule": "question_trop_pauvre",
-            "line": f"question a {qui} trop pauvre : " + " ; ".join(missed_ones)
-                    + ". Un message ne le previent pas, la question si : elle doit se suffire — "
-                      "la completer par une demande neuve, exemple en tete de la fiche "
-                      "d'accueil (GET /v2/sessions/<id>/welcome).",
+            "line": f"question to {qui} too thin: " + "; ".join(missed_ones)
+                    + ". A message does not notify them, a question does: it must stand on its own — "
+                      "follow up with a new request, example at the top of the welcome sheet "
+                      "(GET /v2/sessions/<id>/welcome).",
             "min_chars": QUESTION_MIN_CHARS}
 
 
@@ -168,7 +168,7 @@ async def check_open_questions(db, t, acteur, recipients: Optional[list[tuple[in
                 )
             in_lineage = m.author_session is None or m.author_session in lineage_ids
             decide_removal(acteur, request_kinds(acteur, m, None), m, in_lineage, t,
-                            "remplacee par une nouvelle question")
+                            "replaced by a new question")
             to_withdraw.append(m)
         return to_withdraw
 
@@ -253,7 +253,7 @@ async def withdraw_replaced(db, t, acteur, to_withdraw: list, new_mid: int, now:
     explicit reason `remplacee par la question #<new_mid>`.
     """
     removed_ones: list[int] = []
-    raison = f"remplacee par la question #{new_mid}"
+    raison = f"replaced by question #{new_mid}"
     qui = who_signs(acteur, t)
     for q in to_withdraw:
         data = {"demande": q.id, "qui": qui, "raison": raison}

@@ -79,7 +79,7 @@ func (a *Agent) mcpVariables(folder string) [][2]string {
 	dir := filepath.Join(folder, ".cursor")
 	path := filepath.Join(dir, "mcp.json")
 	if link(dir) || link(path) {
-		a.journal("mcp %s : lien symbolique, non traduit", folder)
+		a.journal("mcp %s: symlink, not translated", folder)
 		return nil
 	}
 	ours := false
@@ -452,16 +452,16 @@ func runHelper(folder, helper string) (map[string]string, error) {
 	if err != nil {
 		var ee *exec.ExitError
 		if errors.As(err, &ee) {
-			return nil, fmt.Errorf("code de retour %d", ee.ExitCode())
+			return nil, fmt.Errorf("exit code %d", ee.ExitCode())
 		}
 		return nil, errors.New("failed to start")
 	}
 	if output.excess {
-		return nil, errors.New("sortie trop grosse")
+		return nil, errors.New("output too large")
 	}
 	var raw map[string]any
 	if json.Unmarshal(bytes.TrimSpace(output.b.Bytes()), &raw) != nil {
-		return nil, errors.New("sortie non JSON")
+		return nil, errors.New("non-JSON output")
 	}
 	out := make(map[string]string, len(raw))
 	for k, v := range raw {
@@ -514,7 +514,7 @@ func excludeMCP(folder string) error {
 	info := filepath.Join(common, "info")
 	path := filepath.Join(info, "exclude")
 	if link(info) || link(path) {
-		return errors.New("lien symbolique")
+		return errors.New("symlink")
 	}
 	if err := os.MkdirAll(info, 0o755); err != nil {
 		return err
@@ -565,7 +565,7 @@ func readObject(path string) (map[string]any, error) {
 		return nil, err
 	}
 	if len(b) > maxMCP {
-		return nil, errors.New("trop gros")
+		return nil, errors.New("too large")
 	}
 	var m map[string]any
 	if json.Unmarshal(b, &m) != nil || m == nil {

@@ -35,7 +35,7 @@ class Blocage317(unittest.TestCase):
         self.assertEqual(pulse.session_state(MAINTENANT, ligne, 45), pulse.UNREACHABLE)
         self.assertEqual(pulse.session_state(MAINTENANT, {**ligne, "livraison_bloquee": None}, 45),
                          pulse.AT_LISTENING)
-        self.assertIn("livraison bloquee (r)",
+        self.assertIn("delivery blocked (r)",
                       pulse.recipient_line(pulse.UNREACHABLE, MAINTENANT, blocked_one="r"))
         self.assertEqual(pulse.blockage_view(ligne), {"raison": "r", "depuis": None})
         self.assertIsNone(pulse.blockage_view({**ligne, "ended_at": "x"}))

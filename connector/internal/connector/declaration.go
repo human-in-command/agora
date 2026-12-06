@@ -155,7 +155,7 @@ func (c *Connector) Declare() error {
 	var l []string
 	for _, x := range pyjson.List(ro.Get("installations")) {
 		i := pyjson.Obj(x)
-		l = append(l, fmt.Sprintf("%s %s (%s, %d depot(s))", pyjson.Str(i.Get("tool")), pyjson.Str(i.Get("version")),
+		l = append(l, fmt.Sprintf("%s %s (%s, %d repo(s))", pyjson.Str(i.Get("tool")), pyjson.Str(i.Get("version")),
 			pyjson.Str(words.Local(words.Inventory, i.Get("state"))), len(pyjson.List(i.Get("repositories")))))
 	}
 	if len(l) == 0 {
@@ -164,7 +164,7 @@ func (c *Connector) Declare() error {
 		c.Journal("declare : " + strings.Join(l, ", "))
 	}
 	for _, x := range pyjson.List(ro.Get("ignored")) {
-		c.Journal("declaration : champ ecarte par Agora : " + pyjson.Str(x))
+		c.Journal("declaration: field ignored by Agora: " + pyjson.Str(x))
 	}
 	return nil
 }

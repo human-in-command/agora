@@ -178,7 +178,7 @@ def paste(*, user_id: Optional[int], flux_id: str, code: Optional[str]) -> dict:
 def cancel(*, user_id: Optional[int], flux_id: str) -> dict:
     f = _is_own(user_id, flux_id)
     if f.etape in dr.IN_PROGRESS:
-        _pass_on(f, dr.CANCELLED, "reconnexion annulée")
+        _pass_on(f, dr.CANCELLED, "reconnection cancelled")
     return seen(f)
 
 
@@ -241,7 +241,7 @@ def hand_back_connector(machine_id: int, flux_id: str, *, etape: str, url: Optio
                          etape=f.etape)
     if following == dr.LINK:
         if not dr.allowed_link(f.outil, url):
-            _pass_on(f, dr.FAILED, "le poste a rendu une adresse de connexion inattendue")
+            _pass_on(f, dr.FAILED, "the host returned an unexpected login URL")
             raise AgoraError(422, "lien_refuse",
                              why="The login URL is not an https URL for the tool.",
                              what_to_do="Abort the login in progress on the host.")

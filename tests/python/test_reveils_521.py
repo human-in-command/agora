@@ -85,12 +85,12 @@ class Jours(unittest.TestCase):
         self.assertIsNone(R.days_of_csv(""))
 
     def test_lisible(self):
-        self.assertEqual(R.readable_days((1,)), "chaque lundi")
-        self.assertEqual(R.readable_days((1, 4)), "chaque lundi et jeudi")
-        self.assertEqual(R.readable_days((1, 3, 5)), "chaque lundi, mercredi et vendredi")
-        self.assertEqual(R.readable_days((1, 2, 3, 4, 5)), "chaque jour ouvré")
-        self.assertEqual(R.readable_days((6, 7)), "chaque week-end")
-        self.assertEqual(R.readable_days((1, 2, 3, 4, 5, 6, 7)), "chaque jour")
+        self.assertEqual(R.readable_days((1,)), "every Monday")
+        self.assertEqual(R.readable_days((1, 4)), "every Monday and Thursday")
+        self.assertEqual(R.readable_days((1, 3, 5)), "every Monday, Wednesday and Friday")
+        self.assertEqual(R.readable_days((1, 2, 3, 4, 5)), "every weekday")
+        self.assertEqual(R.readable_days((6, 7)), "every weekend")
+        self.assertEqual(R.readable_days((1, 2, 3, 4, 5, 6, 7)), "every day")
 
 
 class Planifier(unittest.TestCase):
@@ -192,19 +192,19 @@ class Lisible(unittest.TestCase):
     def test_cadence_chaque(self):
         p = R.planifier(NOW, a="09:00", chaque="lun", jusqu_a="30/11")
         self.assertEqual(R.cadence(p, NOW),
-                         "chaque lundi à 09:00, de 12/10 09:00 à 30/11 23:59 "
-                         "(8 occurrences au plus)")
+                         "every Monday at 09:00, from 12/10 09:00 to 30/11 23:59 "
+                         "(at most 8 occurrences)")
 
     def test_cadence_chaque_une_occurrence(self):
         p = R.planifier(NOW, a="09:00", chaque="lun,jeu", fois=1)
         self.assertEqual(R.cadence(p, NOW),
-                         "chaque lundi et jeudi à 09:00, de 12/10 09:00 à 12/10 09:00 "
-                         "(1 occurrence au plus)")
+                         "every Monday and Thursday at 09:00, from 12/10 09:00 to 12/10 09:00 "
+                         "(at most 1 occurrence)")
 
     def test_cadence_inchangee_pour_toutes(self):
         p = R.planifier(NOW, dans="20m", toutes="20m", jusqu_a="3h")
         self.assertEqual(R.cadence(p, NOW),
-                         "toutes les 20 min, de 20:20 à 23:00 (9 occurrences au plus)")
+                         "every 20 min, from 20:20 to 23:00 (at most 9 occurrences)")
 
     def test_apercu(self):
         p = R.planifier(NOW, a="09:00", chaque="lun", fois=3)
@@ -213,19 +213,19 @@ class Lisible(unittest.TestCase):
         self.assertEqual(a["premier"], "12/10 09:00")
         self.assertEqual(a["fin"], "26/10 09:00")
         self.assertEqual(a["nombre"], 3)
-        self.assertEqual(a["resume"], "chaque lundi à 09:00, de 12/10 09:00 à 26/10 09:00 "
-                                      "(3 fois au plus)")
+        self.assertEqual(a["resume"], "every Monday at 09:00, from 12/10 09:00 to 26/10 09:00 "
+                                      "(at most 3 times)")
 
     def test_apercu_une_fois(self):
         a = R.preview(R.planifier(NOW, dans="30m"), NOW)
         self.assertEqual(a["nombre"], 1)
-        self.assertEqual(a["resume"], "une fois, à 20:30")
+        self.assertEqual(a["resume"], "once, at 20:30")
         self.assertEqual(a["premier"], "20:30")
 
     def test_apercu_toutes(self):
         a = R.preview(R.planifier(NOW, dans="20m", toutes="20m", jusqu_a="3h"), NOW)
         self.assertEqual(a["nombre"], 9)
-        self.assertEqual(a["resume"], "toutes les 20 min, de 20:20 à 23:00 (9 fois au plus)")
+        self.assertEqual(a["resume"], "every 20 min, from 20:20 to 23:00 (at most 9 times)")
 
 
 class Texte(unittest.TestCase):
@@ -262,7 +262,7 @@ class Vue(unittest.TestCase):
         v = S.vue(LIGNE, set(), NOW)
         self.assertEqual(v["jours"], [1, 3])
         self.assertEqual(v["fois_max"], 5)
-        self.assertTrue(v["cadence"].startswith("chaque lundi et mercredi à 09:00"))
+        self.assertTrue(v["cadence"].startswith("every Monday and Wednesday at 09:00"))
 
     def test_sans_jours(self):
         v = S.vue({**LIGNE, "jours": None, "intervalle_s": 1200,

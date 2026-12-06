@@ -91,8 +91,8 @@ def label_or_refusal(raw: Optional[str]) -> str:
     """A new name typed in (rename): 422 if empty."""
     s = "".join(c for c in (raw or "") if c.isprintable()).strip()
     if not s:
-        raise champ_invalide("Le nom de la passkey est vide.", "Saisir un nom, par exemple "
-                             "« Chrome Windows ».", field_name("label", "absent"))
+        raise champ_invalide("Passkey name is empty.", 'Enter a name, for example "Chrome Windows".',
+                             field_name("label", "absent"))
     return s[:LABEL_MAX]
 
 
@@ -206,8 +206,8 @@ def factor_view(f: dict) -> dict:
     return out
 
 
-ACTION_TEXT = {"ajout": "Passkey ajoutée", "retrait": "Passkey retirée"}
+ACTION_TEXT = {"ajout": "Passkey added", "retrait": "Passkey removed"}
 
 
 def alert_text(action: str, label: Optional[str]) -> str:
-    return f"{ACTION_TEXT.get(action, action)} : « {label or 'Passkey'} »"
+    return f'{ACTION_TEXT.get(action, action)}: "{label or "Passkey"}"'

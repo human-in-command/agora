@@ -351,7 +351,7 @@ export const SEEN_FILES = 6;
 
 // "1 pièce jointe : <name> ([archive ZIP, ]<size>, <type>) — `agora piece <thread>
 // <attachment>`" (legacy FR) or "1 attachment: <name> (<size>, <type>)[ — `agora piece T P`]" (EN).
-const CARRIER = /^1 pièce jointe : (.+) \((?:archive ZIP, )?([^()]+?), ([^,()\s]+)\) — `agora piece (\d+) (\d+)`$/;
+const CARRIER = /^(?:1 pièce jointe :|1 attachment:) (.+) \((?:(?:archive ZIP|ZIP archive), )?([^()]+?), ([^,()\s]+)\) — `agora piece (\d+) (\d+)`$/;
 const CARRIER_EN = /^1 attachment:\s+(.+?)\s+\((?:ZIP archive, )?([^()]+?),\s*([^,()\s]+)\)(?:\s+—\s+`agora (?:piece|attachment) (\d+) (\d+)`)?$/;
 // The same, cut by the limit of an excerpt (For You, 200 characters).
 const CARRIER_CUT = /^(?:1 pièce jointe :|1 attachment:)\s+(.+?)\s+\((?:(?:archive ZIP|ZIP archive), )?([^()]+?),\s*([^,()\s]+)\)(?:\s+— .*)?$/;

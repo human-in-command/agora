@@ -28,22 +28,22 @@ class PassationPostureEtDelegation(unittest.TestCase):
 
     def test_titres_numerotes_reconnus(self):
         texte = (
-            "## 1. Mon rôle et ma posture\n- Directeur de projet : pilotage.\n"
-            "## 2) Quand et comment je délègue\n- Chaque lot via agora lancer --niveau.\n"
-            "### 3 — Consignes durables de l'humain\n- Valider les choix structurants."
+            "## 1. My role and posture\n- Directeur de projet : pilotage.\n"
+            "## 2) When and how I delegate\n- Chaque lot via agora lancer --niveau.\n"
+            "### 3 — Durable instructions from the human\n- Valider les choix structurants."
         )
         self.assertIsNone(dr.reminder_consignes(texte))
 
     def test_rappel_cite_uniquement_les_rubriques_manquantes(self):
         partiel = (
-            "## Mon rôle et ma posture\n- Pilote.\n"
-            "## Consignes durables de l'humain\n- Concis."
+            "## My role and posture\n- Pilote.\n"
+            "## Durable instructions from the human\n- Concis."
         )
         r = dr.reminder_consignes(partiel)
         self.assertIsNotNone(r)
-        self.assertIn("Quand et comment je délègue", r)
-        self.assertNotIn("Mon rôle et ma posture", r)
-        self.assertNotIn("Consignes durables de l'humain", r)
+        self.assertIn("When and how I delegate", r)
+        self.assertNotIn("My role and posture", r)
+        self.assertNotIn("Durable instructions from the human", r)
 
 
 class PrevolBriefLancement(unittest.TestCase):
@@ -130,7 +130,7 @@ class FraicheurEtVisibiliteDuBut(unittest.TestCase):
             {"id": 11, "sujet": "Vieux fil", "but": "Sujet initial",
              "but_ancien": True, "but_date": "12/10"},
         ]))
-        self.assertIn("But (ancien, du 12/10 — à mettre à jour par `agora but 11 \"…\"`)", inv)
+        self.assertIn('Goal (stale, from 12/10 — update via `agora but 11 "…"`)', inv)
 
 
 if __name__ == "__main__":

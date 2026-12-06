@@ -66,7 +66,7 @@ async def set_setting(db, user_id: Optional[int], actif: Any, seuil: Any,
                          what_to_do="Sign in to the interface with your account.")
     await radb.poser(db, user_id, actif=v.get("actif"), seuil=v.get("seuil"),
                      on_quota=v.get("on_quota"))
-    logger.info("releve automatique : utilisateur %s, %s", user_id, v)
+    logger.info("auto-handoff: user %s, %s", user_id, v)
     return await setting(db, user_id)
 
 
@@ -119,7 +119,7 @@ def _log_withheld(session_id: int, raison: str, context_: int, seuil: int,
         if now_s - t >= JOURNAL_REPETE:
             del _logged_ids[k_]
     _logged_ids[cle] = now_s
-    logger.info("releve automatique : session %s au-dessus du seuil (%s > %s), pas relevee : %s",
+    logger.info("auto-handoff: session %s above threshold (%s > %s), not handed off: %s",
                 session_id, context_, seuil, raison)
     return True
 
@@ -170,7 +170,7 @@ async def examiner(db, config, session_id: int, m: dm.Metric) -> Optional[str]:
     qui = await _human(db, row.proprietaire)
     if qui is None:
         await radb.record_refusal(db, session_id, now)
-        logger.info("releve automatique de la session %s : pas d'humain proprietaire seul",
+        logger.info("auto-handoff of session %s: no single owner human",
                     session_id)
         return "refuse:pas_d_humain"
     try:
@@ -179,10 +179,10 @@ async def examiner(db, config, session_id: int, m: dm.Metric) -> Optional[str]:
     except AgoraError as e:
         code = e.body.get("error") or "?"
         await radb.record_refusal(db, session_id, now)
-        logger.info("releve automatique de la session %s refusee : %s (%s)", session_id, code,
+        logger.info("auto-handoff of session %s refused: %s (%s)", session_id, code,
                     e.body.get("why"))
         return f"refuse:{code}"
-    logger.info("releve automatique demandee : session %s, contexte %s > seuil %s",
+    logger.info("auto-handoff requested: session %s, context %s > threshold %s",
                 session_id, context_, reg["seuil"])
     return "fait"
 
@@ -210,7 +210,7 @@ async def after_metrics(db, measured_ones: list) -> None:
             if can or sid in attentes:
                 to_review.append((sid, m))
     except Exception:            # noqa: BLE001 — the measurement comes first
-        logger.exception("releve automatique : tri des sessions mesurees")
+        logger.exception("auto-handoff: sorting measured sessions")
         to_review = [(sid, m) for sid, m, _ in measured_ones]
     for sid, m in to_review:
         await after_metric(db, sid, m)
@@ -228,5 +228,5 @@ async def after_metric(db, session_id: int, m: dm.Metric) -> Optional[str]:
             return None
         return await examiner(db, config, session_id, m)
     except Exception:            # noqa: BLE001 — the measurement comes first
-        logger.exception("releve automatique : session %s", session_id)
+        logger.exception("auto-handoff: session %s", session_id)
         return "erreur"

@@ -120,7 +120,7 @@ class Reconnaissance(unittest.TestCase):
     def test_le_porteur_dit_le_type_de_la_video(self):
         self.assertEqual(
             P.carrier_text("clip.mp4", 3_400_000, "video/mp4", thread=894, piece_id=7),
-            "1 pièce jointe : clip.mp4 (3,2 Mo, video/mp4) — `agora piece 894 7`")
+            "1 attachment: clip.mp4 (3,2 Mo, video/mp4) — `agora piece 894 7`")
 
 
 class Entetes(unittest.TestCase):

@@ -44,8 +44,8 @@ func (machineWindows) DetachedLaunchProven() bool { return true }
 // AllMeans: the means of the browser.
 func (machineWindows) AllMeans() map[string]contract.Means {
 	return map[string]contract.Means{"agora/host.fs.browse": {
-		Via: "sous-dossiers des racines permises du poste, sans casse, points de reparse jamais suivis, " +
-			"jamais hors racines", Reliability: contract.Observed}}
+		Via: "subfolders of allowed machine roots, case-insensitive, reparse points never followed, " +
+			"never outside roots", Reliability: contract.Observed}}
 }
 
 // Browse: agora/host.fs.browse (ListWindowsDir on this machine).
@@ -284,7 +284,7 @@ const OtherUID = -2
 func (machineWindows) Peer(c net.Conn) (int, int, error) {
 	uc, ok := c.(*net.UnixConn)
 	if !ok {
-		return 0, 0, contract.NotSupported("pair d'une connexion non Unix")
+		return 0, 0, contract.NotSupported("peer of a non-Unix connection")
 	}
 	raw, err := uc.SyscallConn()
 	if err != nil {

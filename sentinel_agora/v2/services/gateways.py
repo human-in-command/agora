@@ -282,17 +282,17 @@ def guest_message(m) -> dict:
 def _welcome(p: dict, t: Thread, base: str) -> dict:
     return {"passerelle": p["id"], "nom": p["nom"], "fil": t.id, "sujet": t.subject,
             "expire_le": p["expire_le"], "ferme": bool(t.is_ferme),
-            "permis": ["lire", "ecrire", "deposer un document", "attendre"],
+            "permis": ["read", "write", "upload a document", "wait"],
             "aide": _aide(base)}
 
 
 def _aide(base: str) -> str:
     api = f"{base.rstrip('/')}/api/passerelle"
-    return (f"Passerelle d'invite : ce fil seul. GET {api}/fil?apres=<id>, "
-            f"GET {api}/attendre?apres=<id> (attente longue ~{WAIT_MAX_S} s), "
+    return (f"Guest gateway: this thread only. GET {api}/fil?apres=<id>, "
+            f"GET {api}/attendre?apres=<id> (long poll ~{WAIT_MAX_S} s), "
             f"POST {api}/messages {{contenu}}, POST {api}/documents {{titre, contenu}}, "
-            f"GET {api}/documents/<n> ; en-tete {dp.HEADER}: <jeton>. "
-            f"Le guide complet : {pdoc.link_doc(base)}")
+            f"GET {api}/documents/<n>; header {dp.HEADER}: <token>. "
+            f"Full guide: {pdoc.link_doc(base)}")
 
 
 def _floor(p: dict) -> int:
@@ -486,7 +486,7 @@ def _when(dt) -> str:
     """"on 20/11 at 18:16", Paris time."""
     from ..domain import invitations as di
     j, h = di.hour(dt).split(" ")
-    return f"le {j} à {h}"
+    return f"on {j} at {h}"
 
 
 def _in(seconds_count: float) -> str:

@@ -66,12 +66,12 @@ func connectorMissingLine(address string, err error, held bool, pid int, goos st
 func refusedLockLine(path string, pid int, version string, answers bool, reason string) string {
 	switch {
 	case !answers:
-		return fmt.Sprintf("un autre connecteur tient le verrou (%s, pid %d) mais sa socket ne répond pas : arret (%s) ;"+
-			" connecteur ABSENT de fait tant qu'il ne répond pas", path, pid, reason)
+		return fmt.Sprintf("another connector holds the lock (%s, pid %d) but its socket does not answer: stopping (%s);"+
+			" connector ABSENT in fact until it answers", path, pid, reason)
 	case version == "":
-		version = "inconnue : sa socket ne la dit pas"
+		version = "unknown: its socket does not report it"
 	}
-	return fmt.Sprintf("un autre connecteur tourne deja sur ce poste (verrou %s, pid %d, version %s) : arret (%s)",
+	return fmt.Sprintf("another connector is already running on this machine (lock %s, pid %d, version %s): stopping (%s)",
 		path, pid, version, reason)
 }
 

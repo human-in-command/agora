@@ -138,7 +138,7 @@ func (c *Claude) wakeInBackground(l *claudeDelivery, r *launchedConversation, ms
 	env := r.Env
 	c.lmu.Unlock()
 	// ended since the start of piloter? Neither `claude rm`, nor wake-up.
-	if c.finishedBeforeWake(r, "avant le retrait du job") {
+	if c.finishedBeforeWake(r, "before removing job") {
 		return
 	}
 	// The job at rest is still listed, `--bg --resume` would start as a copy; and a

@@ -202,12 +202,12 @@ class Mandat(unittest.TestCase):
     """Rest of V2b: the mandate lifting line carries the event's name."""
 
     def test_formes(self):
-        self.assertEqual(FR.mandate_lifted_line("c@m#x", "a quitté le fil"),
-                         "Mandat levé : c@m#x, qui le tenait, a quitté le fil. "
-                         "Le mandat est libre (flottant).")
-        self.assertEqual(FR.mandate_lifted_line("c", "a été retiré du fil par Clara"),
-                         "Mandat levé : c, qui le tenait, a été retiré du fil par Clara. "
-                         "Le mandat est libre (flottant).")
+        self.assertEqual(FR.mandate_lifted_line("c@m#x", "left the thread"),
+                         "Mandate lifted: c@m#x, who held it, left the thread. "
+                         "The mandate is now open (floating).")
+        self.assertEqual(FR.mandate_lifted_line("c", "was removed from the thread by Clara"),
+                         "Mandate lifted: c, who held it, was removed from the thread by Clara. "
+                         "The mandate is now open (floating).")
 
 
 class SignatureCloture(unittest.TestCase):

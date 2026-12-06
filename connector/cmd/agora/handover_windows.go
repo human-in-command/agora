@@ -43,7 +43,7 @@ func takeOver(m contract.Machine, path string, ch state.Paths, service bool, log
 	if exe, err := os.Executable(); !service || err != nil || !strings.EqualFold(filepath.Dir(exe), ch.Bin) {
 		raw, _ := os.ReadFile(path)
 		vs, answers, _ := socketState(m, 3*time.Second, "")
-		log(refusedLockLine(path, update.ReadLockPID(raw), vs, answers, "pas de prise de relais hors du service installé dans "+ch.Bin))
+		log(refusedLockLine(path, update.ReadLockPID(raw), vs, answers, "no handover outside the service installed in "+ch.Bin))
 		return nil
 	}
 	g := &windowsOperations{m: m, path: path, bin: ch.Bin, log: log}
@@ -53,7 +53,7 @@ func takeOver(m contract.Machine, path string, ch state.Paths, service bool, log
 		return g.lock
 	}
 	log(refusedLockLine(path, r.Holder.PID, r.Holder.SocketVersion, g.answers,
-		fmt.Sprintf("%s ; verrou toujours tenu après %d s", r.Decision.Reason, int(update.LockRetakeTimeout.Seconds()))))
+		fmt.Sprintf("%s; lock still held after %d s", r.Decision.Reason, int(update.LockRetakeTimeout.Seconds()))))
 	return nil
 }
 
@@ -116,13 +116,13 @@ func (g *windowsOperations) RequestShutdown() {
 // checking again that the lock is still held, by this pid.
 func (g *windowsOperations) Finish(pid int) error {
 	if pid != g.pid || g.h == 0 {
-		return fmt.Errorf("processus %d inaccessible : jamais arrêté à l'aveugle", pid)
+		return fmt.Errorf("process %d unreachable: never terminated blindly", pid)
 	}
 	if !machine.LockHeld(g.path) {
 		return nil // released on its own: the next try takes it
 	}
 	if raw, _ := os.ReadFile(g.path); update.ReadLockPID(raw) != pid {
-		return fmt.Errorf("le détenteur du verrou a changé pendant la vérification : rien arrêté")
+		return fmt.Errorf("lock holder changed during check: nothing terminated")
 	}
 	var code uint32
 	if windows.GetExitCodeProcess(g.h, &code) != nil || code != 259 { // STILL_ACTIVE
@@ -132,7 +132,7 @@ func (g *windowsOperations) Finish(pid int) error {
 		return err
 	}
 	_, _ = windows.WaitForSingleObject(g.h, uint32(shutdownDoneWait/time.Millisecond))
-	g.log(fmt.Sprintf("relais : pid %d (%s) terminé", pid, processImage(g.h)))
+	g.log(fmt.Sprintf("handover: pid %d (%s) terminated", pid, processImage(g.h)))
 	return nil
 }
 

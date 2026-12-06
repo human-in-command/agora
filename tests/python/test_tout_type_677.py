@@ -100,7 +100,7 @@ class LectureDuGenerique(unittest.TestCase):
     def test_le_porteur_dit_le_type(self):
         self.assertEqual(
             P.carrier_text("notes.md", 2048, P.GENERIC, thread=88, piece_id=14),
-            "1 pièce jointe : notes.md (2 Ko, application/octet-stream) — `agora piece 88 14`")
+            "1 attachment: notes.md (2 Ko, application/octet-stream) — `agora piece 88 14`")
 
 
 class ApercuDuGenerique(unittest.TestCase):

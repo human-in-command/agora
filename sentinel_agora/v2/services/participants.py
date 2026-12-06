@@ -52,7 +52,7 @@ class SessionRefused(Exception):
         self.agent, self.code, self.why = agent, code, why
         self.sessions = sessions or []
         self.neutre = neutre if neutre is not None else (
-            f"aucune session de l'agent vise ne porte le code ou le role « {code} ».")
+            f'no session of the targeted agent has code or role "{code}".')
         self.detailed = detailed
 
 
@@ -61,9 +61,9 @@ def _sessions_line(sessions: list) -> str:
     (`Session`) as a resolution error lists them.
     """
     if not sessions:
-        return "il n'a aucune session ouverte"
-    return "sessions ouvertes : " + ", ".join(
-        f"{x.code} ({x.role or 'sans role'})" for x in sessions)
+        return "it has no open session"
+    return "open sessions: " + ", ".join(
+        f"{x.code} ({x.role or 'no role'})" for x in sessions)
 
 
 async def resolve_participant_ref(db, ref: str, *, portee: Optional[dp.Scope],
@@ -98,7 +98,7 @@ async def resolve_participant_ref(db, ref: str, *, portee: Optional[dp.Scope],
                               row["agent_id"] in own_ones)]
     if not code:
         if "#" in r:  # "x@machine#": split on # but nothing behind
-            empty_one = f"`{r}` : le `#` y annonce un code ou un role de session, mais il est vide."
+            empty_one = f"`{r}`: `#` introduces a session code or role, but it is empty."
             raise SessionRefused(
                 plain[0] if plain else None, "", empty_one, neutre=empty_one)
         return plain
@@ -126,11 +126,11 @@ async def resolve_participant_ref(db, ref: str, *, portee: Optional[dp.Scope],
         return [replace(who, session_id=x.id, session_code=x.code,
                        session_role=x.role, session_ended=None)]
     handle = who.handle
-    neutre = f"aucune session de {handle} ne porte le code ou le role « {code} »."
+    neutre = f'no session of {handle} has code or role "{code}".'
     if len(by_role) > 1:  # a duplicate from before uniqueness: do not guess
         raise SessionRefused(
             who, code,
-            f"plusieurs sessions ouvertes de {handle} portent le role « {code} » — "
+            f'multiple open sessions of {handle} have role "{code}" — '
             + _sessions_line(open_ones) + ".", open_ones, neutre, detail)
     if session_row is not None and detail and dp.detailed(
             portee, await pdb.member(db, session_row.agent_id), caller):
@@ -138,8 +138,8 @@ async def resolve_participant_ref(db, ref: str, *, portee: Optional[dp.Scope],
         # (someone else's is not named)
         raise SessionRefused(
             who, code,
-            f"le code de session « {code} » est celui d'une session de "
-            f"{identities.handle(session_row.name, session_row.machine)}, pas de {handle} — "
+            f'session code "{code}" belongs to a session of '
+            f"{identities.handle(session_row.name, session_row.machine)}, not {handle} — "
             + _sessions_line(open_ones) + ".", open_ones, neutre, detail)
     raise SessionRefused(
         who, code, neutre[:-1] + " — " + _sessions_line(open_ones) + ".",

@@ -80,7 +80,7 @@ class Reconnaissance(unittest.TestCase):
     def test_le_porteur_dit_le_texte(self):
         self.assertEqual(
             P.carrier_text("notes.md", 27_232, "text/plain", thread=906, piece_id=209),
-            "1 pièce jointe : notes.md (27 Ko, text/plain) — `agora piece 906 209`")
+            "1 attachment: notes.md (27 Ko, text/plain) — `agora piece 906 209`")
 
 
 # -- the service --------------------------------------------------------------------------

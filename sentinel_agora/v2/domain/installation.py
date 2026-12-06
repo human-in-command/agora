@@ -66,12 +66,12 @@ def default_code(raw: Optional[str]) -> Optional[str]:
     from a paste)."""
     code = "".join(ch for ch in (raw or "") if ch not in "- \t\r\n").upper()
     if not code:
-        return "vide"
+        return "empty"
     for ch in code:
         if ch not in ALPHABET:
-            return f"caractère « {ch} »"
+            return f"character '{ch}'"
     if len(code) != CODE_LEN:
-        return f"{len(code)} caractères au lieu de {CODE_LEN}"
+        return f"{len(code)} characters instead of {CODE_LEN}"
     return None
 
 

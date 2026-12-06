@@ -207,7 +207,7 @@ func (linux) ListenLocal(path string) (net.Listener, error) {
 func (linux) Peer(c net.Conn) (int, int, error) {
 	uc, ok := c.(*net.UnixConn)
 	if !ok {
-		return 0, 0, contract.NotSupported("pair d'une connexion non Unix")
+		return 0, 0, contract.NotSupported("peer of a non-Unix connection")
 	}
 	raw, err := uc.SyscallConn()
 	if err != nil {

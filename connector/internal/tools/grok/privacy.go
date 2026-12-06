@@ -112,10 +112,10 @@ func (a *Agent) CheckPrivacyConfig() error {
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return contract.NewRefusal("grok config missing or unreadable (%s): driver refuses to launch "+
-			"sans coupure explicite de telemetry, trace_upload, auto_update, workspace_teleport et error_reporting", path)
+			"without explicit disabling of telemetry, trace_upload, auto_update, workspace_teleport and error_reporting", path)
 	}
 	if issues := VerifyPrivacyConfig(string(b)); len(issues) > 0 {
-		return contract.NewRefusal("configuration grok non durcie (%s) : %s", path, strings.Join(issues, ", "))
+		return contract.NewRefusal("grok config not hardened (%s): %s", path, strings.Join(issues, ", "))
 	}
 	return nil
 }

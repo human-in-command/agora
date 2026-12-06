@@ -214,14 +214,14 @@ class Etat(unittest.TestCase):
 
     def test_a_prendre(self):
         v = A.vue({"id": RECETTE, "name": "Recette"}, None, None)
-        self.assertEqual((v["state"], v["taken_by"], v["line"]), ("open", None, "à prendre"))
+        self.assertEqual((v["state"], v["taken_by"], v["line"]), ("open", None, "available"))
         self.assertEqual(v["team"], {"id": RECETTE, "name": "Recette"})
 
     def test_prise_par(self):
         qui = {"name": "essai", "handle": "essai@sentinel"}
         v = A.vue({"id": RECETTE, "name": "Recette"}, PRISE_ESSAI, qui)
         self.assertEqual((v["state"], v["taken_at"]), ("taken", T0))
-        self.assertEqual(v["line"], "prise par essai-claude")
+        self.assertEqual(v["line"], "taken by essai-claude")
         self.assertEqual(v["taken_by"], qui)
 
     def test_a_moi(self):

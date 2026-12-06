@@ -45,7 +45,7 @@ class RelaisInterOutils(unittest.TestCase):
             choix, model_herite="claude-opus-5-5", reasoning_herite="max",
             tool_change=True, tool_target="gemini", default_reasoning=None)
         self.assertEqual((m, eff), (None, None))
-        self.assertEqual(R.mention_choice(choix), "outil gemini")
+        self.assertEqual(R.mention_choice(choix), "tool gemini")
 
     def test_changement_outil_avec_modele_choisi(self):
         choix = R.choice_successor(outil="gemini", tool_request="gemini",
@@ -54,12 +54,12 @@ class RelaisInterOutils(unittest.TestCase):
             choix, model_herite="claude-opus-5-5", reasoning_herite="max",
             tool_change=True, tool_target="gemini")
         self.assertEqual((m, eff), ("gemini-4-carbon-high", None))
-        self.assertEqual(R.mention_choice(choix), "outil gemini, modèle gemini-4-carbon-high")
+        self.assertEqual(R.mention_choice(choix), "tool gemini, model gemini-4-carbon-high")
         d = R.successor_data("assistant-claude#Assistant", "assistant-gemini#saqux", choix=choix)
         self.assertEqual(
             ev.texte("invitation", d),
             "assistant-claude#Assistant handed off to assistant-gemini#saqux "
-            "(handoff; outil gemini, modèle gemini-4-carbon-high)",
+            "(handoff; tool gemini, model gemini-4-carbon-high)",
         )
 
     def test_isolation_worktree_retiree_si_outil_cible_ne_la_prend_pas(self):

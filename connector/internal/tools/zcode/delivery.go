@@ -244,7 +244,7 @@ func (l *zcodeDelivery) Pulse() (bool, string, bool) {
 		return false, "session " + l.key + " disparue de ZCode", false
 	}
 	if r[1] != nil {
-		return false, "session " + l.key + " archivee dans ZCode", false
+		return false, "session " + l.key + " archived in ZCode", false
 	}
 	var tu float64
 	if len(r) > 2 {
@@ -298,7 +298,7 @@ func (l *zcodeDelivery) Detail() string {
 			"conversation — conversation spawned by connector"
 	}
 	return "by the machine connector; picked up mid-turn by ZCode, when idle " +
-		"par la veille agora attendre"
+		"by the agora wait watch"
 }
 
 func (l *zcodeDelivery) SessionID() int64 {

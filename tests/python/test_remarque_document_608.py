@@ -61,7 +61,7 @@ class Reveil(unittest.TestCase):
 
     def test_ligne_pour_l_auteur_du_document(self):
         ligne = T.line_remark_globale("Clara", 12, 88, "Plan de recette")
-        self.assertIn("Remarque de Clara sur ton assemblage #12", ligne)
+        self.assertIn("Remark from Clara on your deck #12", ligne)
         self.assertIn("agora assemblage lire 88 12", ligne)
         self.assertTrue(ligne.endswith("GET /v2/threads/88"))
         self.assertLessEqual(len(T.line_remark_globale("x" * 50, 12, 88, "s" * 400)),

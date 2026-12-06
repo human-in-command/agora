@@ -120,7 +120,7 @@ class Archives(unittest.TestCase):
     def test_le_porteur_la_presente_comme_une_archive(self):
         self.assertEqual(
             P.carrier_text("sources.zip", 2048, "application/zip", thread=88, piece_id=13),
-            "1 pièce jointe : sources.zip (archive ZIP, 2 Ko, application/zip) — "
+            "1 attachment: sources.zip (ZIP archive, 2 Ko, application/zip) — "
             "`agora piece 88 13`")
 
 
@@ -193,7 +193,7 @@ class MessagePorteur(unittest.TestCase):
     def test_forme(self):
         self.assertEqual(
             P.carrier_text("capture.png", 240 * 1024, "image/png", thread=88, piece_id=12),
-            "1 pièce jointe : capture.png (240 Ko, image/png) — `agora piece 88 12`")
+            "1 attachment: capture.png (240 Ko, image/png) — `agora piece 88 12`")
 
     def test_le_nom_ne_casse_pas_la_commande(self):
         t = P.carrier_text("a`b.pdf", 2048, "application/pdf", thread=3, piece_id=7)

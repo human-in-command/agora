@@ -224,8 +224,8 @@ func TestTurnEndFallback(t *testing.T) {
 	if err := liv.Deliver("Message 55 de quelqu'un", map[string]any{"id": 55}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(liv.Detail(), "fin de tour") {
-		t.Fatalf("précision : %q", liv.Detail())
+	if !strings.Contains(liv.Detail(), "turn end") {
+		t.Fatalf("detail: %q", liv.Detail())
 	}
 	svc := &trialService{}
 	var output bytes.Buffer

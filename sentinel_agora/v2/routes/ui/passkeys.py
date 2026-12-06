@@ -93,7 +93,7 @@ async def _ask_code_again(request: Request, user_id: int, code: Optional[str]) -
         locked = limiter.lock(time.time(), ip, compte.login)
         if locked:
             raise locked_error(
-                locked, f"Trop d'essais rates : le code est verrouille encore {locked} s.")
+                locked, f"Too many failed attempts: code locked for {locked} s.")
         ok = await asyncio.to_thread(interface.check_code, compte.facteur, code or "")
         if ok:
             limiter.succes(ip, compte.login)
@@ -270,7 +270,7 @@ async def ui_login_passkey(body: CeremonyBody, request: Request):
         locked = limiter.lock(time.time(), ip, key_value)
         if locked:
             raise locked_error(
-                locked, f"Trop d'essais rates : l'interface est verrouillee encore {locked} s.")
+                locked, f"Too many failed attempts: UI locked for {locked} s.")
         data = None
         if f is not None and f["state"] == "active":
             try:
@@ -288,8 +288,8 @@ async def ui_login_passkey(body: CeremonyBody, request: Request):
         await cdb.log(db, at=now, ok=False, user_id=f["user_id"] if f else None, ip=ip,
                               origine=origine, navigateur=nav, methode=dp.PASSKEY)
         if locked:
-            raise locked_error(locked, "Passkey refusée. Trop d'essais ratés : l'interface est "
-                                      f"verrouillée {locked} s.")
+            raise locked_error(locked, "Passkey rejected. Too many failed attempts: UI "
+                                      f"locked for {locked} s.")
         raise dp.passkey_rejected()
     await cdb.used_passkey(db, f["id"], data, now)
     new = cx.ip_nouvelle(ip, await cdb.known_ips(db, f["user_id"]))

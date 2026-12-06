@@ -101,11 +101,11 @@ def deadline(etape: str, step_start: float, outil: Optional[str] = None) -> floa
 
 def expiry_cause(etape: str) -> str:
     return {
-        REQUEST: "le poste n’a pas pris la demande (connecteur arrêté, ou trop ancien)",
-        LINK: "aucun code collé à temps",
-        CODE: "le poste n’a pas pris le code",
-        VERIFICATION: "le poste n’a pas dit l’issue du login",
-    }.get(etape, "délai dépassé")
+        REQUEST: "host did not pick up the request (connector stopped, or too old)",
+        LINK: "no code pasted in time",
+        CODE: "host did not pick up the code",
+        VERIFICATION: "host did not report the login outcome",
+    }.get(etape, "timed out")
 
 
 def following_connector(etape: str, handed_back: str, attend_code: bool) -> Optional[str]:

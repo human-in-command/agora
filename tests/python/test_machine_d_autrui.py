@@ -66,7 +66,7 @@ class Avertissement(unittest.TestCase):
 
     def test_autrui_garde_l_avertissement_sans_la_raison(self):
         a = DC.wakeup_warning("essai", "claude", V.summary_seen(self.CAP, False))
-        self.assertIn("ne sera pas réveillée", a)
+        self.assertIn("will not be woken", a)
         self.assertNotIn("quota", a)
 
     def test_les_siens_gardent_la_raison(self):

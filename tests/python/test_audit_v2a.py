@@ -189,7 +189,7 @@ class Annonce(unittest.TestCase):
     def test_preneur_d_autrui_masque(self):
         b = AN.block(self.R, None, None, to_self=False)
         masquee(self, b["taken_by"])
-        self.assertEqual(b["line"], "prise par claude")
+        self.assertEqual(b["line"], "taken by claude")
 
     def test_preneur_a_soi_intact(self):
         b = AN.block(self.R, None, None, to_self=True)

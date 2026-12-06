@@ -52,8 +52,8 @@ def _by_of(kind: str) -> str:
 
 def warning(handle: str, expire_le: str) -> str:
     """The line returned to whoever invites (the `avertissement` field)."""
-    return (f"{handle} n'a aucune session ouverte : l'invitation attend sa prochaine session, "
-            f"qui entrera dans le fil (expire le {expire_le}).")
+    return (f"{handle} has no open session: the invitation is waiting for its next session, "
+            f"which will join the thread (expires {expire_le}).")
 
 
 async def replace_existing(db, thread_id: int, agent_id: int) -> None:
@@ -123,8 +123,8 @@ async def apres_declaration(db, agent_id: int, session_id: int) -> list[int]:
                                           await delivery.owner_of(db, agent_id))
               if inv["invited_by_kind"] == "agent" and inv["invited_by"] is not None
               else inv["invited_by_label"])
-        line = ariane_line(f"Invitation de {of_value} (en attente "
-                           f"depuis le {depuis}) dans le fil", inv["thread_id"],
+        line = ariane_line(f"Invitation from {of_value} (pending "
+                           f"since {depuis}) to thread", inv["thread_id"],
                            inv["thread_subject"])
         await delivery.emit(db, [(agent_id, session_id)], inv["thread_id"], "invitation", line,
                             inv["invited_by"], now)

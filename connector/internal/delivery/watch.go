@@ -83,7 +83,7 @@ func (v *Watches) Wait(l *Deliverer, protocol int) local.LongCommand {
 		l.journal(fmt.Sprintf("watch for session %d listening", s.SessionID))
 		defer func() {
 			v.change(k, -1)
-			l.journal(fmt.Sprintf("veille de la session %d partie", s.SessionID))
+			l.journal(fmt.Sprintf("watch for session %d stopped", s.SessionID))
 		}()
 		_, _ = io.Copy(io.Discard, c) // until the watch leaves (or the service stops)
 		return nil

@@ -171,7 +171,7 @@ func (l *claudeDelivery) Deliver(text string, msg map[string]any) error {
 		return contract.NewFailure("socket %s : %s", l.path(), socketErrorName(l.tool.machine, err))
 	}
 	if derr != nil {
-		return contract.NewFailure("attente de reprise : %s", ErrorName(derr))
+		return contract.NewFailure("waiting for resume: %s", ErrorName(derr))
 	}
 	l.noteDelivered(messageIdent(msg), false) // delivered, not read
 	return nil
@@ -218,7 +218,7 @@ func (l *claudeDelivery) Pulse() (bool, string, bool) {
 			// (C): wakeable, but not while Claude is logged out on the machine — the polling
 			// says so.
 			if reason := l.tool.logout(); reason != "" {
-				return true, "conversation " + l.key + " morte : " + reason +
+				return true, "conversation " + l.key + " dead: " + reason +
 					"; woken by claude --resume when connection returns", false
 			}
 			return true, "conversation " + l.key + " stopped: woken by claude --resume on incoming message", false
@@ -234,18 +234,18 @@ func (l *claudeDelivery) Pulse() (bool, string, bool) {
 		return dead("socket de session disparue (" + path + ")")
 	}
 	if !ok {
-		return dead(path + " n'est plus une socket")
+		return dead(path + " is no longer a socket")
 	}
 	if pid > 0 {
 		d, err := l.tool.machine.ProcessStart(pid)
 		if err != nil {
-			return true, "vivant", false
+			return true, "alive", false
 		}
 		if d == "" {
-			return dead(fmt.Sprintf("processus de session %d mort", pid))
+			return dead(fmt.Sprintf("session process %d dead", pid))
 		}
 		if start != "" && d != start {
-			return dead(fmt.Sprintf("PID %d reutilise : session morte", pid))
+			return dead(fmt.Sprintf("PID %d reused: session dead", pid))
 		}
 	}
 	return true, "vivant", false
@@ -358,9 +358,9 @@ func (c *Claude) OpenDelivery(s *contract.LocalSession, sig contract.Signal) (co
 		ok, err := isChannel(path)
 		if (err != nil || !ok) && !wakeable {
 			if err != nil {
-				return nil, contract.NewRefusal("socket de messagerie de la session disparue")
+				return nil, contract.NewRefusal("session messaging socket disappeared")
 			}
-			return nil, contract.NewRefusal("la socket de messagerie de la session n'en est pas une")
+			return nil, contract.NewRefusal("session messaging socket is not a socket")
 		}
 	}
 	name, repo := sig.Name, sig.Repository

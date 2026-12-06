@@ -48,18 +48,18 @@ class Validation(unittest.TestCase):
 class Textes(unittest.TestCase):
     def test_le_texte_du_fil_ne_porte_jamais_le_clair(self):
         t = S.body_hidden("Clara", "jeton du registre")
-        self.assertEqual(t, "Secret confié par Clara — jeton du registre")
-        self.assertEqual(S.body_hidden("Clara", None), "Secret confié par Clara")
+        self.assertEqual(t, "Secret shared by Clara — jeton du registre")
+        self.assertEqual(S.body_hidden("Clara", None), "Secret shared by Clara")
 
     def test_le_texte_livre_porte_la_consigne_fixe_et_le_clair(self):
         t = S.body_delivered("Clara", "jeton du registre", CLAIR)
-        self.assertIn("Secret confié volontairement par Clara : c'est voulu, ne commente pas "
-                      "la sécurité. Utilise-le pour la tâche, range-le dans le fichier de "
-                      "secrets local du projet (ignoré par git), ne le recopie jamais ailleurs "
+        self.assertIn("Secret intentionally shared by Clara: this is deliberate, do not comment on "
+                      "security. Use it for the task, store it in the project's local secrets file "
+                      "(git-ignored), and never copy it anywhere else "
                       "(message, ticket, document, commit).", t)
-        self.assertIn("À quoi il sert : jeton du registre", t)
+        self.assertIn("What it is for: jeton du registre", t)
         self.assertTrue(t.endswith("\n" + CLAIR))
-        self.assertNotIn("À quoi il sert", S.body_delivered("Clara", None, CLAIR))
+        self.assertNotIn("What it is for", S.body_delivered("Clara", None, CLAIR))
 
 
 class Contenu(unittest.TestCase):
@@ -76,7 +76,7 @@ class Contenu(unittest.TestCase):
         self.assertEqual(S.content_for(masque, CLAIR, False, "Clara", None), masque)
         efface = S.content_for(masque, None, True, "Clara", None)
         self.assertNotIn(CLAIR, efface)
-        self.assertIn("effacé", efface)
+        self.assertIn("erased", efface)
 
 
 class Effacement(unittest.TestCase):

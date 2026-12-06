@@ -284,4 +284,4 @@ def vue(equipe: dict, taken_row: Optional[Claim], qui: Optional[dict],
     return {"team": equipe, "state": PRISE if taken_row else TO_TAKE,
             "taken_by": qui if taken_row else None,
             "taken_at": taken_row.taken_at if taken_row else None, "mine": mine,
-            "line": f"prise par {taken_row.nom}" if taken_row else "à prendre"}
+            "line": f"taken by {taken_row.nom}" if taken_row else "available"}

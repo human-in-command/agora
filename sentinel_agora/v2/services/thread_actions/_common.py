@@ -55,11 +55,11 @@ def human_spoke_at(value: Optional[str], name: str) -> str:
     try:
         dt = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
         if dt.tzinfo is None:
-            problem = "fuseau obligatoire (ex. 2026-09-24T18:02:00+02:00)"
+            problem = "timezone required (e.g. 2026-09-24T18:02:00+02:00)"
         elif dt > now + timedelta(minutes=1):
-            problem = "dans le futur"
+            problem = "in the future"
     except ValueError:
-        problem = "horodatage ISO 8601 attendu (ex. 2026-09-24T18:02:00+02:00)"
+        problem = "ISO 8601 timestamp expected (e.g. 2026-09-24T18:02:00+02:00)"
     if problem:
         raise champ_invalide(
             why=f"{name}: {problem} (received: {value!r}).",

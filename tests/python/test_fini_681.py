@@ -68,17 +68,17 @@ class LigneDuFil(unittest.TestCase):
 class Decompte(unittest.TestCase):
 
     def test_cas_168(self):
-        self.assertEqual(dt.decision_tally(BLOCS_168, CHOIX_168), "1 retenue, 6 à voir")
+        self.assertEqual(dt.decision_tally(BLOCS_168, CHOIX_168), "1 retenue, 6 to review")
 
     def test_choix_par_defaut_dans_l_ordre(self):
         bs = [bloc(1, "ecarte"), bloc(2, "retenu"), bloc(3, "retenu"), bloc(4, "a_refaire")]
         self.assertEqual(dt.decision_tally(bs, dt.CHOICE_DEFAULT),
-                         "2 retenu, 1 à refaire, 1 écarté")
+                         "2 kept, 1 redo, 1 discarded")
 
     def test_entetes_et_sections_ne_comptent_pas(self):
         bs = [bloc(1, None, "section", "# S"), bloc(2, "a_voir", "texte", "# Titre\ncourt"),
               bloc(3, "a_voir")]
-        self.assertEqual(dt.decision_tally(bs, dt.CHOICE_DEFAULT), "1 à voir")
+        self.assertEqual(dt.decision_tally(bs, dt.CHOICE_DEFAULT), "1 to review")
 
     def test_libelle_libre_garde_sa_casse(self):
         choix = [{"cle": "a", "libelle": "A", "reprise": False},
@@ -87,27 +87,27 @@ class Decompte(unittest.TestCase):
         self.assertEqual(dt.decision_tally(bs, choix), "1 A, 1 je ne sais pas")
 
     def test_aucun_bloc(self):
-        self.assertEqual(dt.decision_tally([], dt.CHOICE_DEFAULT), "aucun bloc")
+        self.assertEqual(dt.decision_tally([], dt.CHOICE_DEFAULT), "no blocks")
 
 
 class SigneAriane(unittest.TestCase):
 
     def test_cas_168(self):
-        ligne = dt.line_fini("Clara", 168, TITRE, 253, "UXUI Agora", "1 retenue, 6 à voir")
+        ligne = dt.line_fini("Clara", 168, TITRE, 253, "UXUI Agora", "1 retenue, 6 to review")
         self.assertLessEqual(len(ligne), 200)
         self.assertTrue(ligne.startswith(
-            f"Clara a fini avec « {TITRE} » : 1 retenue, 6 à voir, fil #253 « UXUI Agora »"), ligne)
+            f'Clara finished with "{TITRE}": 1 retenue, 6 to review, thread #253 « UXUI Agora »'), ligne)
         self.assertIn("agora assemblage lire 253 168", ligne)
 
     def test_a_lire_sans_decompte(self):
         ligne = dt.line_fini("Clara", 9, "Notes", 88, "Sujet", None)
-        self.assertTrue(ligne.startswith("Clara a fini de lire « Notes », fil #88 « Sujet »"), ligne)
+        self.assertTrue(ligne.startswith('Clara finished reading "Notes", thread #88 « Sujet »'), ligne)
 
     def test_long_titre_et_long_decompte_tiennent_en_200(self):
         dec = ", ".join(f"12 choix numero {i} assez long" for i in range(7))
         ligne = dt.line_fini("Clara", 99999, "T" * 200, 12345, "S" * 300, dec)
         self.assertLessEqual(len(ligne), 200)
-        self.assertIn("Clara a fini avec « T", ligne)
+        self.assertIn('Clara finished with "T', ligne)
 
 
 class QuiPrevenir(unittest.TestCase):
@@ -173,7 +173,7 @@ class Service(unittest.TestCase):
         self.assertEqual(len(prevenus), 1)
         self.assertEqual(prevenus[0][:3], (2, 385, "owner"))
         self.assertTrue(prevenus[0][3].startswith(
-            f"Clara a fini avec « {TITRE} » : 1 retenue, 6 à voir, fil #253"), prevenus[0][3])
+            f'Clara finished with "{TITRE}": 1 retenue, 6 to review, thread #253'), prevenus[0][3])
 
     def test_archiver_sans_fini_ne_previent_personne(self):
         rendu, ecrit, prevenus = self.jouer(True, False)

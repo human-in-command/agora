@@ -51,7 +51,7 @@ class EnAttente(unittest.TestCase):
     def test_rappel_cinq_au_plus(self):
         r = R.reminder(88, 412, [1, 2, 3, 4, 5, 6, 7])
         self.assertEqual(r["remarques"], [1, 2, 3, 4, 5])
-        self.assertIn("#5 (et 2 de plus)", r["texte"])
+        self.assertIn("#5 (and 2 more)", r["texte"])
         self.assertIn("agora bloc remarque 88 412 --repond <n>", r["texte"])
         self.assertIsNone(R.reminder(88, 412, []))
 

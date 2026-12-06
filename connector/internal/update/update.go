@@ -202,13 +202,13 @@ func ReadManifest(agoraURL string) (*Manifest, error) {
 	status, raw, err := api.Request("GET", strings.TrimRight(agoraURL, "/")+"/api/v3/onboarding/agora/versions",
 		nil, nil, 30*time.Second, nil)
 	if err != nil {
-		return nil, fmt.Errorf("Agora injoignable (%v)", err)
+		return nil, fmt.Errorf("Agora unreachable (%v)", err)
 	}
 	if status == http.StatusNotFound {
 		return nil, ErrNoVersion
 	}
 	if status != http.StatusOK {
-		return nil, fmt.Errorf("manifeste : HTTP %d", status)
+		return nil, fmt.Errorf("manifest: HTTP %d", status)
 	}
 	var m Manifest
 	if json.Unmarshal(raw, &m) != nil {
@@ -388,9 +388,9 @@ func Install(m *Manifest, c *Target, ch state.Paths, try func(binary string) (st
 	if err != nil || strings.TrimSpace(seen) != m.Version {
 		os.Remove(ch.New)
 		if err == nil {
-			err = fmt.Errorf("annonce %q", strings.TrimSpace(seen))
+			err = fmt.Errorf("reported %q", strings.TrimSpace(seen))
 		}
-		return fmt.Errorf("le nouveau binaire ne passe pas l'essai (version --verifier : %v)", err)
+		return fmt.Errorf("new binary failed trial (version --verifier: %v)", err)
 	}
 	if wait != nil {
 		wait()

@@ -76,19 +76,19 @@ async def declare_value(db, config, machine_id: int, machine: str, machine_kind:
             known=known, agent_type=agent_type)
     repo = naming.normalize_repository(values["repo"])
     if not identities.RE_REPO.match(repo):
-        raise invalid_field("repo", f"nom de depot invalide (recu : {values['repo']!r}) ; "
-                                    "sans depot : \"aucun\"")
+        raise invalid_field("repo", f"invalid repository name (received: {values['repo']!r}); "
+                                    "without a repo: \"aucun\"")
     announced = values["name"]
     if agent_type == naming.FREE_NAME_TYPE:
         name = announced
         if not identities.RE_NAME.match(name):
-            raise invalid_field("name", "2 a 63 caracteres : minuscules, chiffres, tirets, "
-                                        f"sans tiret en tete (recu : {name!r})")
+            raise invalid_field("name", "2 to 63 characters: lowercase letters, digits, hyphens, "
+                                        f"no leading hyphen (received: {name!r})")
     else:
         # The name of a tool-agent is derived, not declared.
         name = naming.derived_name(agent_type, repo)
     if body.adapter is None or not body.adapter.strip():
-        raise invalid_field("adapter", "obligatoire : l'adaptateur de reveil ('claude-code', "
+        raise invalid_field("adapter", "required: the wakeup adapter ('claude-code', "
                                        "'sondage'...)")
     # The set mode no longer comes from the agent type: does the declaring
     # client bring a delivering process (`domain/pulse`)?
@@ -158,8 +158,8 @@ async def declare_value(db, config, machine_id: int, machine: str, machine_kind:
     if announced and announced != name:
         ignored.append({
             "field": "name", "announced": announced[:100], "applied": name,
-            "why": (f"Le nom d'un agent {agent_type} est derive par Agora : <depot>-<outil>. "
-                    f"Seul le type `{naming.FREE_NAME_TYPE}` donne son nom.")})
+            "why": (f"The name of a {agent_type} agent is derived by Agora: <repo>-<tool>. "
+                    f"Only the `{naming.FREE_NAME_TYPE}` type sets its own name.")})
     if res.get("role_taken"):
         # The announced role is already carried by an open sister.
         h = res["role_taken"]
@@ -167,15 +167,15 @@ async def declare_value(db, config, machine_id: int, machine: str, machine_kind:
             "field": "role", "announced": (body.role or "").strip()[:100],
             "applied": row.role,
             "held_by": {"session_id": h["id"], "code": h["code"], "role": h["role"]},
-            "why": (f"Le role est deja celui de la session « {h['code']} » (n° {h['id']}) de "
-                    f"{identities.handle(name, machine)} : unique parmi les sessions "
-                    "ouvertes d'un agent. Une releve de cette session le reprend ; "
-                    f"sinon, en choisir un autre : PATCH /v2/sessions/{sid} "
+            "why": (f'The role is already used by session "{h["code"]}" (#{h["id"]}) of '
+                    f"{identities.handle(name, machine)}: must be unique among an agent's "
+                    "open sessions. A handoff of that session inherits it; "
+                    f"otherwise, choose another one: PATCH /v2/sessions/{sid} "
                     "{\"role\": \"…\"}.")})
     if res["outcome"] == "rattachee" and body.adapter.strip() != row.adapter:
         ignored.append({
             "field": "adapter", "announced": body.adapter.strip(), "applied": row.adapter,
-            "why": f"Session {sid} rattachee : son adaptateur enregistre ne change pas."})
+            "why": f"Session {sid} reattached: its registered adapter does not change."})
     rv = await wakeup_of(db, sid, config.pulse.window_s)
     relaunch_of_mark = (await identities.session_mark(db, row.relaunch_of)
                         if row.relaunch_of else None)

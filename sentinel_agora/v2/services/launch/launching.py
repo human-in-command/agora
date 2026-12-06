@@ -84,7 +84,7 @@ async def launch_new_thread(db, config, caller_actor: Actor, data: dict, *,
     fields = {"subject": nf.sujet}
     if nf.but:
         fields["goal"] = nf.but
-    guard.guard_text(fields, caller_actor.handle, "fil neuf")
+    guard.guard_text(fields, caller_actor.handle, "new thread")
     if caller_actor.session_id is None:
         raise AgoraError(
             403, "session_requise",
@@ -320,7 +320,7 @@ async def _preparer(db, config, caller_actor: Actor, thread_id: Optional[int], d
         if a is not None:
             raise refusal_repository(machine, outil, a, agent=caller_actor.is_agent)
     guard.guard_text({"role": role, "brief": brief}, caller_actor.handle,
-                     f"fil {thread_id}" if thread_id is not None else "fil neuf")
+                     f"thread {thread_id}" if thread_id is not None else "new thread")
     if caller_actor.is_agent:
         preflight_now = clock.now_dt()
         if (tool_initial and tool_initial.lower() != "auto") or model_initial is not None:

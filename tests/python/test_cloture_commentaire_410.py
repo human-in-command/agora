@@ -23,9 +23,9 @@ from sentinel_agora.v2.services.requests.operations import close_reason  # noqa:
 class RaisonCloture(unittest.TestCase):
 
     def test_sans_commentaire_la_phrase_de_stock(self):
-        self.assertEqual(close_reason(None), "question perimee, cloturee par l'humain")
-        self.assertEqual(close_reason(""), "question perimee, cloturee par l'humain")
-        self.assertEqual(close_reason("   "), "question perimee, cloturee par l'humain")
+        self.assertEqual(close_reason(None), "outdated question, closed by the human")
+        self.assertEqual(close_reason(""), "outdated question, closed by the human")
+        self.assertEqual(close_reason("   "), "outdated question, closed by the human")
 
     def test_le_commentaire_devient_la_raison_replie_sur_une_ligne(self):
         self.assertEqual(close_reason("  plus utile, le serveur est migré  "),

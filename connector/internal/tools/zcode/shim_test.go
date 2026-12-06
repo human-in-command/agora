@@ -23,8 +23,8 @@ func (missingService) Log(string)                                               
 func TestRepoAllowedFallback(t *testing.T) {
 	env := map[string]string{"AGORA_ZCODE_REPOS": "depot-a"}
 	var e bytes.Buffer
-	if !repoAllowed("depot-a", "/d", 0, env, missingService{}, &e) || !strings.Contains(e.String(), "repli sur la liste locale") {
-		t.Errorf("repli : %q", e.String())
+	if !repoAllowed("depot-a", "/d", 0, env, missingService{}, &e) || !strings.Contains(e.String(), "falling back to local project list") {
+		t.Errorf("fallback: %q", e.String())
 	}
 	e.Reset()
 	if repoAllowed("depot-b", "/d", 0, env, missingService{}, &e) {

@@ -67,14 +67,14 @@ TOOLS: Mapping[str, Mapping[str, Any]] = {
         "releve_auto": True, "confiance_depot": True,
         "reconnexion": {
             "hotes": ("claude.com", "claude.ai", "anthropic.com"),
-            "consigne": ("« claude auth login ». Les messages retenus partent d'eux-mêmes au "
-                         "retour de la connexion."),
+            "consigne": ('"claude auth login". Held messages are delivered automatically '
+                         "once reconnected."),
         },
         "permission": {
-            "attente": ("Réponds dans la session : son terminal, ou pour une session de fond "
-                        "« claude attach <nom> » puis le choix."),
-            "demande": ("Le terminal de la session reste utilisable : la première réponse fait "
-                        "foi. Autoriser vaut pour cette commande seulement."),
+            "attente": ("Reply in the session: its terminal, or for a background session "
+                        '"claude attach <name>" then choose.'),
+            "demande": ("The session terminal remains usable: the first reply wins. "
+                        "Allow applies to this command only."),
         },
     },
     # Nature "cumul" out of caution, no automatic handoff until the measure is
@@ -106,7 +106,7 @@ TOOLS: Mapping[str, Mapping[str, Any]] = {
         "nom": "Cursor",
         "icone": "cursor", "fournisseur": "cursor", "moteur": "cursor", "nature_mesure": "cumul",
         "confiance_depot": True,
-        "reconnexion": {"hotes": ("cursor.com",), "consigne": "« cursor-agent login »."},
+        "reconnexion": {"hotes": ("cursor.com",), "consigne": '"cursor-agent login".'},
     },
     "copilot": {"admis_par_defaut": True, "nom": "Copilot"},
     # Antigravity CLI (`agy acp` / `agy -p`), spawned by the connector with the
@@ -147,7 +147,7 @@ TOOLS: Mapping[str, Mapping[str, Any]] = {
         "releve_auto": True, "confiance_depot": True,
         "reconnexion": {
             "hotes": ("auth.x.ai", "x.ai", "grok.com"),
-            "consigne": "« grok login --device-auth ».",
+            "consigne": '"grok login --device-auth".',
         },
     },
     # A systemd unit, a script: not a coding tool.
@@ -160,7 +160,7 @@ TOOLS: Mapping[str, Mapping[str, Any]] = {
         "adaptateurs": ("zcode-boite", "zcode-injection"),
         "releve_auto": True,
         "reconnexion": {"hotes": ("z.ai",),
-                        "consigne": "« zcode login », ou se reconnecter dans l'app ZCode."},
+                        "consigne": '"zcode login", or sign back in from the ZCode app.'},
     },
 }
 
@@ -264,4 +264,4 @@ if __name__ == "__main__":
     if sys.argv[1:] != ["--ecrire"]:
         sys.exit(f"usage : {COMMAND}")
     MODULE_JS.write_text(module_js(), encoding="utf-8")
-    print(f"écrit : {MODULE_JS}")
+    print(f"written: {MODULE_JS}")

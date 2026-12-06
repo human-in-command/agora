@@ -81,7 +81,7 @@ func (l *Deliverer) Suspend(reason string) {
 		return
 	}
 	l.suspended = true
-	l.journal("livraison : suspendue (" + reason + ") ; les messages attendent chez Agora")
+	l.journal("delivery: suspended (" + reason + "); messages wait on Agora")
 	deadline := suspensionDeadline // read here, not in the goroutine
 	guard, generation := put(l)
 	go l.expireStale(deadline, guard, generation)
@@ -118,7 +118,7 @@ func (l *Deliverer) Lift() {
 	l.suspended = false
 	l.mu.Unlock()
 	l.Wakeup.Set()
-	l.journal("livraison : reprise")
+	l.journal("delivery: resumed")
 }
 
 // Suspended: the state of the suspension.

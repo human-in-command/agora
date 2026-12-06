@@ -24,13 +24,13 @@ NOW = datetime(2026, 10, 9, 16, 30, tzinfo=timezone.utc)
 
 class CodeMalForme(unittest.TestCase):
     def test_le_caractere_est_nomme(self):
-        self.assertIn("« ~ »", R.default_code("YMF8-KRET~"))
-        self.assertIn("« 0 »", R.default_code("YMF0-KRET"))
+        self.assertIn("'~'", R.default_code("YMF8-KRET~"))
+        self.assertIn("'0'", R.default_code("YMF0-KRET"))
 
     def test_la_longueur_est_dite(self):
-        self.assertIn("7 caractères au lieu de 8", R.default_code("YMF8-KRE"))
-        self.assertIn("vide", R.default_code(""))
-        self.assertIn("vide", R.default_code(None))
+        self.assertIn("7 characters instead of 8", R.default_code("YMF8-KRE"))
+        self.assertIn("empty", R.default_code(""))
+        self.assertIn("empty", R.default_code(None))
 
     def test_un_bon_code_n_a_pas_de_defaut(self):
         for c in ("YMF8-KRET", "ymf8 kret", "YMF8KRET"):
@@ -82,26 +82,26 @@ class PasDePoste(unittest.TestCase):
 
     def test_capacite_absente_avec_sa_raison(self):
         r = _raison(_inst())
-        self.assertIn("vivant", r)
+        self.assertIn("alive", r)
         self.assertIn("binaire claude introuvable", r)
         self.assertIn("agora etat", r)
         self.assertNotIn("aucun service de poste vivant", r)
 
     def test_poste_muet(self):
         r = _raison(_inst(vu=NOW - timedelta(minutes=12)))
-        self.assertIn("ne s'est pas manifesté depuis 12 min", r)
+        self.assertIn("has not reported in for 12 min", r)
         r = _raison(_inst(vu=None))
-        self.assertIn("ne s'est jamais manifesté", r)
+        self.assertIn("has never reported in", r)
 
     def test_outil_inconnu_sur_ce_poste(self):
         r = _raison(None)
         self.assertIn("claude-code", r)
         self.assertIn("nomade", r)
-        self.assertIn("aucun connecteur", r)
+        self.assertIn("no connector", r)
 
     def test_rien_a_lancer(self):
         r = _raison(_inst(presentes=(dl.TYPE_LAUNCH,), absentes={}, depots=()))
-        self.assertIn("aucun projet", r)
+        self.assertIn("no discovered project", r)
 
     def test_le_refus_cite_la_raison(self):
         offre_none = dict(actif=True, offer=None, machine="nomade",

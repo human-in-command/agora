@@ -86,9 +86,9 @@ class Reclassement(unittest.TestCase):
 
     def test_la_ligne_d_ariane(self):
         en_note = T.line_reclasse("Clara", "Plan de passation", "agents", 12, 88, "Etude")
-        self.assertIn("Clara a classé « Plan de passation » en note", en_note)
+        self.assertIn('Clara classified "Plan de passation" as note', en_note)
         self.assertIn("agora assemblage lire 88 12", en_note)
-        self.assertIn("pour lui", T.line_reclasse("Clara", "Plan", "humain", 12, 88, "Etude"))
+        self.assertIn("for human", T.line_reclasse("Clara", "Plan", "humain", 12, 88, "Etude"))
         longue = T.line_reclasse("Clara", "T" * 200, "agents", 12, 88, "S" * 200)
         self.assertLessEqual(len(longue), 200)
 
@@ -108,7 +108,7 @@ class Reclassement(unittest.TestCase):
         self.assertEqual(pose.await_args.args[1:], (88, 12, "agents"))
         args = prevenir.await_args.args
         self.assertEqual((args[3], args[4], args[6]), (5, 4, "owner"))
-        self.assertEqual(args[7]("Clara").split(" — ")[0][:38], "Clara a classé « Plan » en note, fil #")
+        self.assertEqual(args[7]("Clara").split(" — ")[0][:40], 'Clara classified "Plan" as note, thread ')
 
     def test_meme_classement_ne_previent_personne(self):
         prevenu, _pose, prevenir = self._reclasser(self.DOC, "humain", change=False)

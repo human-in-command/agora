@@ -28,45 +28,56 @@ from .breadcrumbs import ARIANE_LINE_MAX
 # `static/js/reactions-pur.js` and the CLI help (`test_reactions_680/683`). Beyond
 # these named shortcuts, any single true Unicode emoji (`est_emoji_unique`,
 # <= 16 code points) is now accepted as a reaction.
-PLAY = (("👍", "D’accord"), ("❤️", "J’adore"), ("🎉", "Bien joué"), ("👏", "Bravo"),
-       ("🙏", "Merci"), ("✅", "Validé"),
-       ("👀", "Je regarde"), ("🤔", "À réfléchir"), ("🚀", "Vas-y"), ("⚠️", "Attention"),
-       ("😕", "Pas convaincu"), ("👎", "Pas d’accord"))
+PLAY = (("👍", "Agreed"), ("❤️", "Love it"), ("🎉", "Well done"), ("👏", "Bravo"),
+       ("🙏", "Thanks"), ("✅", "Approved"),
+       ("👀", "Looking"), ("🤔", "To think about"), ("🚀", "Go ahead"), ("⚠️", "Warning"),
+       ("😕", "Not convinced"), ("👎", "Disagree"))
 EMOJIS = tuple(e for e, _ in PLAY)
 LABELS = dict(PLAY)
-# Extra French labels for common emojis outside the initial set.
+# Extra labels for common emojis outside the initial set.
 EXTENDED_LABELS = {
     **LABELS,
-    "😂": "Mort de rire",
-    "🤣": "Plié de rire",
-    "😘": "Bisou",
+    "😂": "Laughing",
+    "🤣": "ROFL",
+    "😘": "Kiss",
     "🥰": "Adorable",
-    "💋": "Gros bisou",
-    "😚": "Petit bisou",
-    "🫂": "Câlin",
+    "💋": "Big kiss",
+    "😚": "Little kiss",
+    "🫂": "Hug",
     "🤌": "Chef’s kiss",
     "😆": "Haha",
-    "😅": "Oups",
-    "😭": "En larmes",
-    "🔥": "Canon",
-    "🤯": "Bluffant",
-    "💡": "Bonne idée",
-    "💯": "100 %",
-    "🥳": "Fête",
-    "😍": "Coup de cœur",
-    "🤩": "Étoiles plein les yeux",
-    "😎": "Classe",
-    "🫡": "Bien reçu",
-    "🙌": "Hourra",
-    "💪": "Solide",
-    "🎯": "Dans le mille",
-    "⚡": "Éclair",
-    "💀": "Mort",
+    "😅": "Oops",
+    "😭": "In tears",
+    "🔥": "Fire",
+    "🤯": "Mind-blowing",
+    "💡": "Good idea",
+    "💯": "100%",
+    "🥳": "Party",
+    "😍": "Heart eyes",
+    "🤩": "Star-struck",
+    "😎": "Cool",
+    "🫡": "Copy that",
+    "🙌": "Hooray",
+    "💪": "Strong",
+    "🎯": "Bullseye",
+    "⚡": "Lightning",
+    "💀": "Dead",
     "🤦": "Facepalm",
-    "🤷": "Je ne sais pas",
+    "🤷": "Shrug",
 }
 # Extra text aliases accepted by `resoudre` (in addition to `CLES`).
 EXTRA_ALIASES = {
+    "d-accord": "👍",
+    "j-adore": "❤️",
+    "bien-joue": "🎉",
+    "merci": "🙏",
+    "valide": "✅",
+    "je-regarde": "👀",
+    "a-reflechir": "🤔",
+    "vas-y": "🚀",
+    "attention": "⚠️",
+    "pas-convaincu": "😕",
+    "pas-d-accord": "👎",
     "mort-de-rire": "😂",
     "mdr": "😂",
     "plie-de-rire": "🤣",
@@ -84,7 +95,7 @@ EMOJI_LEN_MAX = 16
 KIND_BREADCRUMB = "reaction"
 EXCERPT_MAX = 80
 ELLIPSIS = "…"
-FOOTER = "Pas de réponse attendue — finis ton tour par « Terminé. »."
+FOOTER = 'No reply expected — end your turn with "Done.".'
 TYPE_HUMAIN = "humain"
 
 
@@ -277,8 +288,8 @@ def notification_line(qui: str, emoji: str, message_id: int, excerpt_: str) -> s
     réponse attendue. ». Fits in one breadcrumb line (200): only the excerpt
     is shortened if needed."""
     def compose(e: str) -> str:
-        quoted = f" « {e} »" if e else ""
-        return f"{qui} a réagi {emoji} à ton message {message_id}{quoted}\n{FOOTER}"
+        quoted = f' "{e}"' if e else ""
+        return f"{qui} reacted {emoji} to your message {message_id}{quoted}\n{FOOTER}"
 
     ligne = compose(excerpt_)
     if len(ligne) > ARIANE_LINE_MAX and excerpt_:

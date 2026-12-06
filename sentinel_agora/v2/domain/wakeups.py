@@ -56,9 +56,9 @@ RETARD_TOLERE_S = 120
 
 STATES = ("actif", "fini", "retire", "arrete")
 REASONS = {
-    "fil_ferme": "fil fermé",
-    "fil_archive": "fil archivé",
-    "sans_destinataire": "plus personne à qui livrer",
+    "fil_ferme": "thread closed",
+    "fil_archive": "thread archived",
+    "sans_destinataire": "no recipients left to deliver to",
 }
 
 # The thread sheet keeps finished, removed or stopped wake-ups for this long (the
@@ -270,18 +270,17 @@ def days_of_csv(v) -> Optional[tuple]:
 
 
 def readable_days(jours) -> str:
-    """« chaque lundi », « chaque lundi et jeudi », « chaque lundi, mercredi et
-    vendredi », « chaque jour ouvré », « chaque week-end », « chaque jour »."""
+    """'every Monday', 'every Monday and Thursday', 'every weekday', 'every weekend', 'every day'."""
     j = tuple(sorted(jours))
     if j == (1, 2, 3, 4, 5, 6, 7):
-        return "chaque jour"
+        return "every day"
     if j == (1, 2, 3, 4, 5):
-        return "chaque jour ouvré"
+        return "every weekday"
     if j == (6, 7):
-        return "chaque week-end"
-    names = [_DAYS[x - 1] for x in j]
-    return "chaque " + (names[0] if len(names) == 1
-                        else ", ".join(names[:-1]) + " et " + names[-1])
+        return "every weekend"
+    names = [_DAYS_EN[x - 1].capitalize() for x in j]
+    return "every " + (names[0] if len(names) == 1
+                        else ", ".join(names[:-1]) + " and " + names[-1])
 
 
 @dataclass(frozen=True)
@@ -486,60 +485,52 @@ def quand(dt: datetime, now: datetime) -> str:
 
 
 def readable_period(s: int) -> str:
-    """« chaque minute », « toutes les 20 min », « chaque heure », « chaque
-    jour », « tous les 7 jours », « toutes les 1 h 30 »."""
+    """'every minute', 'every 20 min', 'every hour', 'every day', 'every 7 days'."""
     s = int(s)
     if s == 60:
-        return "chaque minute"
+        return "every minute"
     if s == 3600:
-        return "chaque heure"
+        return "every hour"
     if s == 86400:
-        return "chaque jour"
+        return "every day"
     if s % 86400 == 0:
-        return f"tous les {s // 86400} jours"
-    return f"toutes les {readable_duration(s)}"
+        return f"every {s // 86400} days"
+    return f"every {readable_duration(s)}"
 
 
 def _cadence_without_account(p: Plan, now: datetime) -> str:
     q = quand(p.premier, now)
     if not p.intervalle_s and not p.jours:
-        return f"une fois, {'le' if '/' in q else 'à'} {q}"
+        return f"once, {'on' if '/' in q else 'at'} {q}"
     if p.jours:
-        what = f"{readable_days(p.jours)} à {_hour_of(p.premier).strftime('%H:%M')}"
+        what = f"{readable_days(p.jours)} at {_hour_of(p.premier).strftime('%H:%M')}"
     else:
         what = readable_period(p.intervalle_s)
-    return f"{what}, de {q} à {quand(p.fin, now)}"
+    return f"{what}, from {q} to {quand(p.fin, now)}"
 
 
 def cadence(p: Plan, now: datetime) -> str:
-    """The cadence stated when set: « une fois, à 21:00 » / « une fois, le 09/10
-    14:00 »; « toutes les 20 min, de 20:20 à 23:00 (9 occurrences au plus) »,
-    « chaque jour, de … à 07/10/2028 20:00 (730 occurrences au plus) »,
-    « chaque lundi à 09:00, de 12/10 09:00 à 30/11 23:59 (8 occurrences au
-    plus) »."""
+    """The cadence stated when set: 'once, at 21:00' / 'once, on 09/10 14:00';
+    'every 20 min, from 20:20 to 23:00 (at most 9 occurrences)'."""
     if not p.intervalle_s and not p.jours:
         return _cadence_without_account(p, now)
     n = max_count(p.premier, p.intervalle_s, p.fin, p.jours)
-    return f"{_cadence_without_account(p, now)} ({n} occurrence{'s' if n > 1 else ''} au plus)"
+    return f"{_cadence_without_account(p, now)} (at most {n} occurrence{'s' if n > 1 else ''})"
 
 
 def cadence_view(p: Plan, now: datetime, prochain: Optional[datetime]) -> str:
     """The cadence stated by the view (thread sheet, `agora reveils`): a
-    repeating wake-up whose start has passed no longer repeats its start date
-    (it would be taken for a due date "in the past"): « chaque jour ouvré à
-    15:45, jusqu'au 12/02/2027 23:59 (66 restantes au plus) », counted from the
-    next ring. Start in the future, one-off wake-up or no next ring:
-    `cadence`."""
+    repeating wake-up whose start has passed no longer repeats its start date."""
     if (not p.intervalle_s and not p.jours) or p.premier >= now or prochain is None:
         return cadence(p, now)
     if p.jours:
-        what = f"{readable_days(p.jours)} à {_hour_of(p.premier).strftime('%H:%M')}"
+        what = f"{readable_days(p.jours)} at {_hour_of(p.premier).strftime('%H:%M')}"
     else:
         what = readable_period(p.intervalle_s)
     f = quand(p.fin, now)
     n = max_count(prochain, p.intervalle_s, p.fin, p.jours)
-    return (f"{what}, jusqu'{'au' if '/' in f else 'à'} {f} "
-            f"({n} restante{'s' if n > 1 else ''} au plus)")
+    return (f"{what}, until {f} "
+            f"(at most {n} remaining)")
 
 
 def preview(p: Plan, now: datetime) -> dict:
@@ -550,7 +541,7 @@ def preview(p: Plan, now: datetime) -> dict:
     unique = not p.intervalle_s and not p.jours
     base = _cadence_without_account(p, now)
     return {"cadence": cadence(p, now),
-            "resume": base if unique else f"{base} ({n} fois au plus)",
+            "resume": base if unique else f"{base} (at most {n} times)",
             "premier": quand(p.premier, now), "fin": quand(p.fin, now), "nombre": n}
 
 
@@ -577,12 +568,12 @@ def since_termines(now: datetime) -> str:
 
 
 def readable_end(etat: str, end_reason: Optional[str]) -> Optional[str]:
-    """How a wake-up ended: « terminé » (the last occurrence rang), « retiré »,
-    « arrêté : fil fermé »; None if active."""
+    """How a wake-up ended: 'finished' (the last occurrence rang), 'removed',
+    'stopped: thread closed'; None if active."""
     if etat == "fini":
-        return "terminé"
+        return "finished"
     if etat == "retire":
-        return "retiré"
+        return "removed"
     if etat == "arrete":
-        return "arrêté : " + REASONS.get(end_reason or "", end_reason or "raison inconnue")
+        return "stopped: " + REASONS.get(end_reason or "", end_reason or "unknown reason")
     return None

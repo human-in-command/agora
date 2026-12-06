@@ -106,7 +106,7 @@ func (z *ZCode) startHold(r *launchedConversation) (*heldEngine, string, error) 
 	if r.Key != "" {
 		if _, err := m.Call(context.Background(), "session/resume",
 			map[string]any{"sessionId": r.Key}); err != nil {
-			return nil, "reprise", err
+			return nil, "resume", err
 		}
 		if mode != "" {
 			if _, err := m.Call(context.Background(), "session/setMode",
@@ -131,7 +131,7 @@ func (z *ZCode) startHold(r *launchedConversation) (*heldEngine, string, error) 
 		s, _ := resp["session"].(map[string]any)
 		key := str(s["sessionId"])
 		if key == "" {
-			return nil, "creation", errors.New("session sans identifiant")
+			return nil, "creation", errors.New("session without ID")
 		}
 		if err := setModel(m, key, object(resp["settings"]), r.Model, r.Reasoning); err != nil {
 			_, _ = m.Call(context.Background(), "session/close", map[string]any{"sessionId": key})
@@ -347,7 +347,7 @@ func (z *ZCode) setEngineRelay(cfg SentinelConfig, folder string) (*Client, erro
 		return nil, fmt.Errorf("relay started (pid %d): unreadable start time %v", pid, err)
 	}
 	if err := waitPath(socket, engineSocketTimeout); err != nil {
-		return nil, fmt.Errorf("relais parti (pid %d) : %w", pid, err)
+		return nil, fmt.Errorf("relay exited (pid %d): %w", pid, err)
 	}
 	cut := func() { z.cutRelay(folder, pid, start) }
 	cfg.ErrorsFile = errs
@@ -359,7 +359,7 @@ func (z *ZCode) setEngineRelay(cfg SentinelConfig, folder string) (*Client, erro
 	// the relay says who it is: it must be the one just started
 	if banner.PID != pid || banner.Start != start {
 		c.Close()
-		return nil, fmt.Errorf("la socket %s parle d'un autre relais (pid %d, attendu %d)", socket, banner.PID, pid)
+		return nil, fmt.Errorf("socket %s belongs to another relay (pid %d, expected %d)", socket, banner.PID, pid)
 	}
 	z.noteEngine(&persistedEngine{Folder: folder, Socket: socket, Errors: errs,
 		Journal: relayJournal, SystemdUnit: unit, PID: pid, Start: start})
@@ -416,7 +416,7 @@ func (z *ZCode) sendHold(r *launchedConversation, text string) error {
 	mt := z.holding.byFolder[r.Folder]
 	z.holding.mu.Unlock()
 	if mt == nil {
-		return errors.New("plus de moteur")
+		return errors.New("no engine running")
 	}
 	return mt.send(r.Key, text)
 }
@@ -486,7 +486,7 @@ func (mt *heldEngine) setTurn(session, text string) (func() error, error) {
 					mt.mu.Lock()
 					delete(mt.ends, session)
 					mt.mu.Unlock()
-					return errors.New("moteur parti en plein tour")
+					return errors.New("engine exited mid-turn")
 				}
 			}
 		}
@@ -958,16 +958,16 @@ func (z *ZCode) firstTurnEnd(r *launchedConversation, instruction string, err er
 		r.resumeAttempts, r.busySince = 0, time.Time{} // a returned turn, the failure episode is over
 		z.persist()
 		z.lmu.Unlock()
-		z.journal("conversation tenue %s : premier tour rendu", r.Key)
+		z.journal("held conversation %s: first turn completed", r.Key)
 	case finished:
 		// ended by Agora during its first turn: nothing to take up.
-		z.journal("conversation tenue %s : premier tour interrompu par sa fin (%v)", r.Key, err)
+		z.journal("held conversation %s: first turn interrupted by shutdown (%v)", r.Key, err)
 	case z.observePlan(err.Error()):
 		z.pendingInstruction(r, instruction, "GLM plan exhausted")
 	default:
 		// the failure BEFORE the drop: its pause is set when the instruction arrives in the
 		// box — no wake-up sends it back into the session the failure closes.
-		z.holdFailure(r, "premier tour", err)
+		z.holdFailure(r, "first turn", err)
 		z.pendingInstruction(r, instruction, "first turn failed")
 	}
 }

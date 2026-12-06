@@ -88,7 +88,7 @@ func (c *Connector) accounts() []machineAccount {
 	for _, f := range c.Providers {
 		l, err := f.MachineAccounts()
 		if err != nil {
-			c.Journal(fmt.Sprintf("comptes %s illisibles (%s)", f.Name(), err))
+			c.Journal(fmt.Sprintf("accounts %s unreadable (%s)", f.Name(), err))
 			continue
 		}
 		absent := ""
@@ -197,7 +197,7 @@ func (c *Connector) sessionFolders() ([]string, bool) {
 	}
 	rep, err := c.call("GET", "/api/v3/connector/folders", nil)
 	if err != nil {
-		c.Journal(fmt.Sprintf("decouverte : dossiers des sessions illisibles (%s)", agoraErrorName(err)))
+		c.Journal(fmt.Sprintf("discovery: session folders unreadable (%s)", agoraErrorName(err)))
 		return nil, false
 	}
 	var out []string
@@ -292,13 +292,13 @@ func (c *Connector) Reread(withAgora bool) bool {
 				n++
 			}
 		}
-		report = append(report, fmt.Sprintf("%s %d depot(s) (%d a approuver)", o.Name(), len(d.detail), n))
+		report = append(report, fmt.Sprintf("%s %d repo(s) (%d to approve)", o.Name(), len(d.detail), n))
 	}
 	c.mu.Unlock()
 	if len(report) == 0 {
 		c.Journal("discovery: no served tool")
 	} else {
-		c.Journal("decouverte : " + strings.Join(report, ", "))
+		c.Journal("discovery: " + strings.Join(report, ", "))
 	}
 	// the files of the old Agora, at the same pace, on the repositories just
 	// read again.

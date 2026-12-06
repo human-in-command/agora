@@ -43,7 +43,7 @@ func LaunchCommand(binary string, d contract.Launch) ([]string, error) {
 		return nil, contract.NewRefusal("unknown permission mode: %s", d.Permission)
 	}
 	if d.Name == "" {
-		return nil, contract.NewRefusal("nom de session vide")
+		return nil, contract.NewRefusal("empty session name")
 	}
 	cmd := []string{binary, "--bg", "--permission-mode", d.Permission, "-n", d.Name}
 	if d.RemoteControl {
@@ -223,7 +223,7 @@ func (c *Claude) Launch(d contract.Launch) (*contract.LaunchedSession, error) {
 	unit := fmt.Sprintf("agora-claude-lancement-%d-%d", time.Now().UnixMilli(), resumeNumber.Add(1))
 	code, out, errs, err := c.runCLI(c.outsideService(cmd, unit), d.Folder, env, 90*time.Second)
 	if err != nil {
-		return nil, contract.NewFailure("lancement : %s", ErrorName(err))
+		return nil, contract.NewFailure("launch: %s", ErrorName(err))
 	}
 	output := out + errs
 	job := ReadBgJob(output)
@@ -378,7 +378,7 @@ func (c *Claude) ListSessions() ([]contract.LocalSession, error) {
 
 func (c *Claude) ListSessionsCondition(*contract.Installation) string {
 	if !c.hasPrimitive() {
-		return "l'adaptateur machine " + c.machine.Name() + " ne sait pas dire si un processus vit"
+		return "machine adapter " + c.machine.Name() + " cannot tell whether a process is alive"
 	}
 	if !machine.IsDir(filepath.Join(c.root, "sessions")) {
 		return "sessions registry missing (~/.claude/sessions)"

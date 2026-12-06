@@ -351,7 +351,7 @@ func (z *ZCode) LocalSession(ref contract.SessionRef) (*contract.LocalSession, *
 		key = v
 	}
 	if !ReSession.MatchString(key) {
-		return nil, &contract.No{Reason: "session ZCode sans identifiant sess_…"}
+		return nil, &contract.No{Reason: "ZCode session without sess_… ID"}
 	}
 	if !machine.IsRegularFile(z.base) {
 		return nil, &contract.No{Reason: "local ZCode database not found on this machine"}

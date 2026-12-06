@@ -231,7 +231,7 @@ func (r *relay) hold() int {
 			r.closeSocket()
 			return 0
 		case s := <-r.signals:
-			r.noteDown("signal %s : coupe du moteur (pid %d)", s, r.pid)
+			r.noteDown("signal %s: stopping engine (pid %d)", s, r.pid)
 			r.cutEngine()
 			r.closeSocket()
 			return 0

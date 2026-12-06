@@ -61,18 +61,18 @@ class TestCroquisPng308(unittest.TestCase):
         lignes = C.sketch_carrier_lines(lu)
         self.assertTrue(all(l.startswith("  [croquis] ") for l in lignes))
         texte = "\n".join(lignes)
-        self.assertIn("Toile 960×540 — 2 cadres, 1 flèche, 1 texte, 1 trait libre :", texte)
-        self.assertIn("Cadre « Défausse » [bas-gauche,", texte)
-        self.assertIn("Cadre violet « Pioche (×24) » [bas-droite,", texte)
-        self.assertIn("Flèche violette : « Pioche (×24) » ──▶ [bas-centre]", texte)
-        self.assertIn("Texte vert « Main en arc » [bas-centre,", texte)
+        self.assertIn("Canvas 960×540 — 2 boxes, 1 arrow, 1 text, 1 freehand stroke:", texte)
+        self.assertIn('Box "Défausse" [bas-gauche,', texte)
+        self.assertIn('Box violet "Pioche (×24)" [bas-droite,', texte)
+        self.assertIn("Arrow violet: « Pioche (×24) » ──▶ [bas-centre]", texte)
+        self.assertIn('Text vert "Main en arc" [bas-centre,', texte)
 
         porteur = P.carrier_text(
             "croquis-2026-11-22-094500.png", 34 * 1024, "image/png",
             thread=2517, piece_id=2215, sketch_lines=lignes,
         )
         self.assertTrue(porteur.startswith(
-            "1 pièce jointe : croquis-2026-11-22-094500.png (34 Ko, image/png) — `agora piece 2517 2215`\n  [croquis] "
+            "1 attachment: croquis-2026-11-22-094500.png (34 Ko, image/png) — `agora piece 2517 2215`\n  [croquis] "
         ))
 
     def test_crc_invalide_est_ignore_sans_exception(self):

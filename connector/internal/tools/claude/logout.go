@@ -88,7 +88,7 @@ func (c *Claude) logout() string {
 	case reason != "" && c.loggedOutSince.IsZero():
 		c.loggedOutSince = time.Now()
 		c.probedAt = c.loggedOutSince
-		c.journal("%s : les messages restent sur le poste jusqu'au retour de la connexion", reason)
+		c.journal("%s: messages stay on this machine until connection returns", reason)
 	}
 	return reason
 }

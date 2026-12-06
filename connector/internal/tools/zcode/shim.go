@@ -137,7 +137,7 @@ func repoAllowed(repo, cwd string, pid int, env map[string]string, svc contract.
 	}
 	a := allowedRepos(env)
 	ok := a["*"] || a[repo]
-	fmt.Fprintf(errs, "agora cale zcode : %s — repli sur la liste locale des projets (%s : %v)\n", why, repo, ok)
+	fmt.Fprintf(errs, "agora shim zcode: %s — falling back to local project list (%s: %v)\n", why, repo, ok)
 	return ok
 }
 
@@ -165,7 +165,7 @@ func RepositorySignal(v contract.RepositoryChecker) func(any, int, bool) *pyjson
 		if !known {
 			return pyjson.O("code", 0, "output", "", "allowed", nil, "reason", "connector does not have a project list for ZCode yet")
 		}
-		reason := "projet de ZCode sur ce poste"
+		reason := "ZCode project on this machine"
 		if !allowed {
 			reason = "outside ZCode projects on this machine (confirmed roots in the Machines view)"
 		}

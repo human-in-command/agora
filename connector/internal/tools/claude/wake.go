@@ -239,7 +239,7 @@ func (c *Claude) drive(l *claudeDelivery) {
 		_ = move(f, filepath.Join(e, filepath.Base(f)))
 	}
 	// ended since the start of piloter? No turn.
-	if c.finishedBeforeWake(r, "avant claude --resume -p") {
+	if c.finishedBeforeWake(r, "before claude --resume -p") {
 		return
 	}
 	pid, err := c.resumeTurn(r, ResumeCommand(bin, l.key, text, mode), folder)

@@ -71,11 +71,11 @@ class Explication(unittest.TestCase):
     def test_dit_le_choix_et_les_ecartes(self):
         ligne = Arbiter().explanation(MODELES, COMPTES, 20)
         self.assertIn("glm-5.3 (zai", ligne)
-        self.assertIn("écarté gemini-4-neon", ligne)
-        self.assertIn("écarté claude-sonnet-5-5", ligne)
+        self.assertIn("discarded gemini-4-neon", ligne)
+        self.assertIn("discarded claude-sonnet-5-5", ligne)
 
     def test_sans_equivalent(self):
-        self.assertIn("aucun équivalent", Arbiter().explanation(MODELES, COMPTES, 35))
+        self.assertIn("no equivalent", Arbiter().explanation(MODELES, COMPTES, 35))
 
     def test_rang_40_sature_propose_repli_rang_voisin(self):
         self.assertTrue(COMPTES["anthropic"].is_saturated())
@@ -85,8 +85,8 @@ class Explication(unittest.TestCase):
         self.assertEqual((rep[0].id, rep[0].compte, rep[0].rang),
                          ("gemini-4-carbon", "google", 30))
         ligne = Arbiter().explanation(MODELES, COMPTES, 40)
-        self.assertIn("saturé", ligne)
-        self.assertIn("repli coordinateur : gemini-4-carbon (google, pression 96)", ligne)
+        self.assertIn("saturated", ligne)
+        self.assertIn("fallback coordinateur: gemini-4-carbon (google, pressure 96)", ligne)
 
 
 class LissageEtTrace(unittest.TestCase):
@@ -111,7 +111,7 @@ class LissageEtTrace(unittest.TestCase):
         texte = ev.texte("invitation", d)
         self.assertIn("arbitration:", texte)
         self.assertIn("glm-5.3 (zai", texte)
-        self.assertIn("écarté gemini-4-neon", texte)
+        self.assertIn("discarded gemini-4-neon", texte)
 
 
 class ScopedArbitration(unittest.TestCase):

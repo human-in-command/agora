@@ -38,7 +38,7 @@ const (
 	readTurn
 )
 
-var errProcessExited = fmt.Errorf("processus sorti")
+var errProcessExited = fmt.Errorf("process exited")
 
 func turnTail(pid int, persistedStart, seenStart string, alive bool) tailOfTurn {
 	if pid <= 0 {
@@ -219,7 +219,7 @@ func (a *Agent) reconcileTurn(c *conversation) {
 	if name == "" {
 		name = c.Job
 	}
-	a.journal("conversation %s : tour sans processus vivant ni sortie qui bouge, tenu pour fini (pid %d)", name, ev.PID)
+	a.journal("conversation %s: turn without live process or changing output, considered finished (pid %d)", name, ev.PID)
 	a.concludeTurn(c)
 }
 

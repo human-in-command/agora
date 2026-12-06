@@ -28,12 +28,12 @@ from . import machines
 PROBE_SUBJECT = "agora-selftest"
 
 NOT_COVERED = [
-    "le transport : uvicorn, port, pare-feu (la sonde repond depuis le processus)",
-    "les routes metier (sessions, fils, messages, boite, Ariane) : elles arrivent avec "
-    "leurs lots, et leur sonde avec elles",
-    "la justesse des refus (un controle qui refuse tout passe la sonde) : elle se "
-    "verifie a la main, en recette",
-    "l'etat depuis l'appel : chaque reponse est une mesure a l'instant `server_time`",
+    "transport: uvicorn, port, firewall (the probe responds from inside the process)",
+    "business routes (sessions, threads, messages, inbox, breadcrumbs): they come with "
+    "their own modules and probes",
+    "accuracy of refusals (a check that refuses everything passes the probe): verified "
+    "manually in acceptance testing",
+    "state since the call: each response is a measurement at `server_time`",
 ]
 
 
@@ -102,11 +102,11 @@ async def _probe_deep(db) -> dict:
         stage = "authentifier"
         m = await auth.authenticate(db, token, "sonde")
         if m.machine != name:
-            raise RuntimeError(f"le jeton authentifie `{m.machine}` au lieu de `{name}`")
+            raise RuntimeError(f"token authenticated `{m.machine}` instead of `{name}`")
         stage = "relire"
         row = await hdb.token_uses(db, machine_id)
         if not row or row["uses_count"] != 1:
-            raise RuntimeError(f"usage du jeton non trace : {row}")
+            raise RuntimeError(f"token usage not recorded: {row}")
         result["ok"] = True
     except Exception as e:
         result["stage"] = stage
@@ -117,7 +117,7 @@ async def _probe_deep(db) -> dict:
                 await machines.delete_machine(db, machine_id)
             except Exception as e:  # pragma: no cover
                 result["ok"] = False
-                result["error"] = f"nettoyage impossible : {type(e).__name__}: {e}"
+                result["error"] = f"cleanup failed: {type(e).__name__}: {e}"
         result["duration_ms"] = int((time.perf_counter() - started) * 1000)
     return result
 

@@ -52,9 +52,9 @@ def _served(method: str, path: str, result):
     return v3.contract(method, "/api/v3/ui" + path, result)
 
 
-DEFINE = ("Sur le serveur : python -m sentinel_agora.v2.admin --config agora.yaml "
-           "code-interface --definir [--login <identifiant>] (le code se saisit au "
-           "clavier, sans echo ; " + cx.CODE_RULE + ").")
+DEFINE = ("On the server: python -m sentinel_agora.v2.admin --config agora.yaml "
+           "code-interface --definir [--login <username>] (the code is entered at the "
+           "keyboard, without echo; " + cx.CODE_RULE + ").")
 
 
 @router.get("/api/v3/ui/session", tags=["interface"])
@@ -114,15 +114,15 @@ async def ui_setup(body: SetupBody, request: Request):
                          what_to_do="Sign in with your access code or ask for an invitation.")
     login = body.login.strip().lower()
     if not identities.RE_NAME.match(login):
-        raise champ_invalide("Identifiant invalide (2 à 63 caractères : minuscules, chiffres, tirets).",
-                             "Choisir un identifiant simple, ex. alice.", field("login", "format"))
+        raise champ_invalide("Invalid username (2 to 63 characters: lowercase letters, digits, hyphens).",
+                             "Choose a simple username, e.g. alice.", field("login", "format"))
     adresse = valid_email(body.email)
     if adresse is None:
-        raise champ_invalide("Adresse e-mail invalide.",
-                             "Saisir une adresse de la forme nom@domaine.com.", field("email", "format"))
+        raise champ_invalide("Invalid email address.",
+                             "Enter an address in the form name@domain.com.", field("email", "format"))
     if not cx.code_complies(body.personal_code):
-        raise champ_invalide(f"Le code d'accès fait {cx.CODE_RULE}.",
-                             "Choisir un code d'au moins 8 caractères.", field("personal_code", "format"))
+        raise champ_invalide(f"The access code must be {cx.CODE_RULE}.",
+                             "Choose a code of at least 8 characters.", field("personal_code", "format"))
     facteur = await asyncio.to_thread(interface.facteur, body.personal_code)
     now = clock.now()
     try:
@@ -202,7 +202,7 @@ async def ui_login(body: LoginBody, request: Request):
         locked = limiter.lock(time.time(), ip, key_value)
         if locked:
             raise locked_error(
-                locked, f"Trop d'essais rates : l'interface est verrouillee encore {locked} s.")
+                locked, f"Too many failed attempts: UI locked for {locked} s.")
         qui = await asyncio.to_thread(interface.authenticate, accounts, body.login, body.code)
         if qui is None:
             remaining, locked = limiter.failure(time.time(), ip, key_value)

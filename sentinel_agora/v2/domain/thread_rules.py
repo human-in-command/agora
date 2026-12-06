@@ -154,8 +154,8 @@ def _optional_conclusion(raw: Optional[str]) -> Optional[str]:
 
 def _say_waiting(waiting: list[dict]) -> str:
     n = len(waiting)
-    return (f"{n} demande{'s' if n > 1 else ''} du fil attend{'ent' if n > 1 else ''} "
-            f"encore une réponse : {phrase_attente(waiting)}.")
+    return (f"{n} thread request{'s' if n > 1 else ''} still awaiting "
+            f"a reply: {phrase_attente(waiting)}.")
 
 
 def decide_closing(acteur, kinds_list: set[str], t: Thread, creator: str,
@@ -464,7 +464,7 @@ def who_invites(acteur, t: Optional[Thread] = None) -> dict:
     the operator by their user's name (« l'opérateur » without a known name),
     the agent by its handle, without machine in a team thread."""
     if acteur.is_operator:
-        return {"par": "operateur", "qui": acteur.nom or "l'opérateur"}
+        return {"par": "operateur", "qui": acteur.nom or "the operator"}
     return {"par": acteur.kind, "qui": who_signs(acteur, t)}
 
 
@@ -664,7 +664,7 @@ def decide_removal(acteur, t: Thread, retire: str, covers_creator: bool,
         return data
     # The web interface: the human signs if there is a single declared one, otherwise
     # the operator, by their user's name.
-    qui = who_signs(acteur, t) or "l'opérateur"
+    qui = who_signs(acteur, t) or "the operator"
     return {"par": acteur.kind, "qui": qui, "retire": named_one, "mandat_leve": covers_mandate}
 
 
@@ -673,9 +673,8 @@ def decide_removal(acteur, t: Thread, retire: str, covers_creator: bool,
 
 def mandate_lifted_line(retire: str, motif: str) -> str:
     """The system line of lifting a mandate: `retire` is named as in the event
-    that accompanies it (`nom_dans`), `motif` says why (« a quitté le
-    fil »…)."""
-    return f"Mandat levé : {retire}, qui le tenait, {motif}. Le mandat est libre (flottant)."
+    that accompanies it (`nom_dans`), `motif` says why."""
+    return f"Mandate lifted: {retire}, who held it, {motif}. The mandate is now open (floating)."
 
 
 # RAISON_FIN_MAX: the reason of a session end stated in the thread (that of

@@ -50,12 +50,12 @@ func (skeleton) System() contract.System {
 func (skeleton) ProcessAlive(int, string) (bool, error) {
 	return false, contract.NotSupported("processus_vivant")
 }
-func (skeleton) Parent(int) (int, error) { return 0, contract.NotSupported("parent d'un processus") }
+func (skeleton) Parent(int) (int, error) { return 0, contract.NotSupported("parent of a process") }
 func (skeleton) ProcessStart(int) (string, error) {
 	return "", contract.NotSupported("process start time")
 }
 func (skeleton) CommandLine(int) ([]string, error) {
-	return nil, contract.NotSupported("ligne de commande d'un processus")
+	return nil, contract.NotSupported("command line of a process")
 }
 func (skeleton) Lock(string) (contract.Lock, error) {
 	return nil, contract.NotSupported("file lock")
@@ -64,7 +64,7 @@ func (skeleton) ListenLocal(string) (net.Listener, error) {
 	return nil, contract.NotSupported("local socket (listen)")
 }
 func (skeleton) Peer(net.Conn) (int, int, error) {
-	return 0, 0, contract.NotSupported("pair de la socket")
+	return 0, 0, contract.NotSupported("socket peer")
 }
 func (skeleton) Service() contract.Service            { return nil }
 func (skeleton) InstallPathPointer() contract.Pointer { return nil }

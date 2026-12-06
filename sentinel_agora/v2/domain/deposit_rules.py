@@ -44,6 +44,5 @@ def not_depositor_refusal(kind: str, repository_id: int, thread_id: int) -> Refu
 
 
 def attachment_reason() -> str:
-    """The reason written on the message that carried the file (displayed as
-    is: « Supprimé par X le … : pièce supprimée »)."""
-    return "pièce supprimée"
+    """The reason written on the message that carried the file."""
+    return "attachment deleted"

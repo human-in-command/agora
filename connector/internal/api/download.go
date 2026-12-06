@@ -68,7 +68,7 @@ func (c *Client) Download(path, session string, max int64) (*File, error) {
 		return nil, unreachable(requestError(err))
 	}
 	if int64(len(bytesRead)) > max {
-		return nil, fmt.Errorf("%w (%d octets au plus)", ErrTooLarge, max)
+		return nil, fmt.Errorf("%w (%d bytes max)", ErrTooLarge, max)
 	}
 	typ, _, _ := mime.ParseMediaType(rep.Header.Get("Content-Type"))
 	name := ""

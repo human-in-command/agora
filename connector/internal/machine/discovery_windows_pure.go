@@ -372,7 +372,7 @@ func FindWindowsRepositories(r *contract.Rules, profile string, d WindowsDisk, j
 		}
 	}
 	if len(file) > 0 && journal != nil {
-		journal(fmt.Sprintf("decouverte : arretee apres %d dossiers lus (borne)", MaxVisits))
+		journal(fmt.Sprintf("discovery: stopped after %d folders read (limit)", MaxVisits))
 	}
 	sort.Slice(candidates, func(i, j int) bool { return strings.ToLower(candidates[i]) < strings.ToLower(candidates[j]) })
 	out := []WindowsRepository{}
@@ -388,7 +388,7 @@ func FindWindowsRepositories(r *contract.Rules, profile string, d WindowsDisk, j
 				if err != nil {
 					why = err.Error()
 				}
-				journal(fmt.Sprintf("decouverte : %s ignore (git : %s)", c, strings.TrimSpace(why)))
+				journal(fmt.Sprintf("discovery: %s ignored (git: %s)", c, strings.TrimSpace(why)))
 			}
 			continue
 		}
@@ -446,7 +446,7 @@ func DiscoverWindows(r *contract.Rules, profile string, d WindowsDisk, explicitL
 		seenSet[k] = true
 		freshOnes = append(freshOnes, dep.Path)
 		if dep.Main != "" && journal != nil {
-			journal("decouverte : worktree " + dep.Path + " rattache a " + dep.Main)
+			journal("discovery: worktree " + dep.Path + " attached to " + dep.Main)
 		}
 	}
 	for _, p := range nameWith(freshOnes, taken, windowsBase, windowsDir) {

@@ -261,7 +261,7 @@ func (p *Page) static(w http.ResponseWriter, path string) {
 	}
 	b, err := pageFiles.ReadFile(name)
 	if err != nil {
-		refuse(w, http.StatusInternalServerError, "page absente du binaire")
+		refuse(w, http.StatusInternalServerError, "page missing from binary")
 		return
 	}
 	w.Header().Set("Content-Type", kindName)

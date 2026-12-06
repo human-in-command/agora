@@ -51,7 +51,7 @@ const (
 
 // errProcessExited: the turn was read back from its file, without an exit code
 // (the connector that had started it is dead).
-var errProcessExited = fmt.Errorf("processus sorti")
+var errProcessExited = fmt.Errorf("process exited")
 
 // tailOfTurn says whether the process is followed. It is only followed if it
 // is alive and its start time is the one that was persisted. Any other situation:
@@ -261,7 +261,7 @@ func (a *Agent) reconcileTurn(c *conversation) {
 	if name == "" {
 		name = c.Job
 	}
-	a.journal("conversation %s : tour sans processus vivant ni sortie qui bouge, tenu pour fini (pid %d)", name, ev.PID)
+	a.journal("conversation %s: turn without live process or changing output, considered finished (pid %d)", name, ev.PID)
 	a.concludeTurn(c)
 }
 

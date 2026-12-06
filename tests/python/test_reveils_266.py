@@ -26,7 +26,7 @@ class CadenceVue(unittest.TestCase):
         prochain = dr.following(self.plan.premier, None, self.plan.fin, now, self.plan.jours)
         self.assertEqual(prochain, _p(2026, 11, 16, 15, 45))
         self.assertEqual(dr.cadence_view(self.plan, now, prochain),
-                         "chaque jour ouvré à 15:45, jusqu'au 12/02/2027 23:59 (65 restantes au plus)")
+                         "every weekday at 15:45, until 12/02/2027 23:59 (at most 65 remaining)")
 
     def test_depart_a_venir_inchange(self):
         now = _p(2026, 11, 13, 9, 0)
@@ -43,7 +43,7 @@ class CadenceVue(unittest.TestCase):
         now = _p(2026, 11, 16, 10, 5)
         p = dr.Plan(_p(2026, 11, 16, 10, 0), 600, _p(2026, 11, 16, 11, 0))
         self.assertEqual(dr.cadence_view(p, now, _p(2026, 11, 16, 10, 10)),
-                         "toutes les 10 min, jusqu'à 11:00 (6 restantes au plus)")
+                         "every 10 min, until 11:00 (at most 6 remaining)")
 
 
 if __name__ == "__main__":

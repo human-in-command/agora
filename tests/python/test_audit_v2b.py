@@ -95,7 +95,7 @@ class Signatures(unittest.TestCase):
 
     def test_operateur_par_le_nom_de_son_utilisateur(self):
         self.assertEqual(FR.who_invites(OPERATEUR), {"par": "operateur", "qui": "Clara"})
-        self.assertEqual(FR.who_invites(OPERATEUR_SANS_NOM)["qui"], "l'opérateur")
+        self.assertEqual(FR.who_invites(OPERATEUR_SANS_NOM)["qui"], "the operator")
         self.assertEqual(FR.signalled(OPERATEUR, PERSO), {"par": "operateur", "qui": "Clara"})
         self.assertIsNone(FR.signalled(OPERATEUR_SANS_NOM, PERSO)["qui"])
         self.assertEqual(EV.texte("reouverture", {**FR.signalled(OPERATEUR, PERSO),
@@ -158,7 +158,7 @@ class Retrait(unittest.TestCase):
         self.assertEqual(FR.decide_removal(OPERATEUR, PERSO, "c@m", False, False)["qui"],
                          "Clara")
         self.assertEqual(FR.decide_removal(OPERATEUR_SANS_NOM, PERSO, "c@m", False,
-                                            False)["qui"], "l'opérateur")
+                                            False)["qui"], "the operator")
 
     def test_dans_un_fil_d_equipe(self):
         d = FR.decide_removal(HUMAIN, TEAM, "claude@laptop#k4f2", False, True)
@@ -244,8 +244,8 @@ class Ariane(unittest.TestCase):
     """F4: the operator in Ariane; R7: the owner of a human row."""
 
     def test_operateur_par_son_nom(self):
-        self.assertEqual(AR.label_operator(OPERATEUR), "l'opérateur Clara")
-        self.assertEqual(AR.label_operator(OPERATEUR_SANS_NOM), "l'opérateur")
+        self.assertEqual(AR.label_operator(OPERATEUR), "operator Clara")
+        self.assertEqual(AR.label_operator(OPERATEUR_SANS_NOM), "the operator")
 
     def _sql(self, f, *args):
         vu = []

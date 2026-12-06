@@ -26,9 +26,9 @@ NOW = datetime(2026, 11, 3, 12, 0, tzinfo=timezone.utc)
 
 # The retained sentences, one per nature of tool (nothing invented: each states a fact that the
 # deduced wake-up establishes).
-REVEIL = "se réveille seul à chaque message"
-SANS_REVEIL = "lit quand on le lui demande, ne se réveille pas"
-IDE = "lit ses messages au prochain tour de l'IDE"
+REVEIL = "wakes automatically on every message"
+SANS_REVEIL = "reads when asked, does not wake automatically"
+IDE = "reads its messages on the next IDE turn"
 
 
 def rv(mode="poussee", source="connecteur", oui=True, raison=None):
@@ -89,24 +89,24 @@ class LigneDestinataire(unittest.TestCase):
 
     def test_injoignable_qui_se_reveille(self):
         ligne = pulse.recipient_line(pulse.UNREACHABLE, NOW)
-        self.assertIn("il le lira quand sa session ecoutera de nouveau", ligne)
+        self.assertIn("it will read it when its session listens again", ligne)
         # Wake-up "yes": the line does not change.
-        self.assertIn("ecoutera de nouveau",
+        self.assertIn("listens again",
                       pulse.recipient_line(pulse.UNREACHABLE, NOW, wakeup=rv()))
 
     def test_injoignable_sans_reveil(self):
         ligne = pulse.recipient_line(pulse.UNREACHABLE, NOW,
                                      wakeup=rv("sondage", "declaration", False,
                                                pulse.REASON_POLL))
-        self.assertIn("ne se réveille pas", ligne)
-        self.assertIn("quand on le lui demandera", ligne)
-        self.assertNotIn("ecoutera de nouveau", ligne)
+        self.assertIn("does not wake automatically", ligne)
+        self.assertIn("when asked", ligne)
+        self.assertNotIn("listens again", ligne)
 
     def test_les_autres_etats_ne_bougent_pas(self):
-        for etat, attendu in ((pulse.INTERFACE, "lira dans Pour toi"),
-                              (pulse.AT_LISTENING, "remis maintenant"),
-                              (pulse.BUSY, "a la fin"),
-                              (pulse.NO_SESSION, "prochaine session")):
+        for etat, attendu in ((pulse.INTERFACE, "will read in For You"),
+                              (pulse.AT_LISTENING, "delivered now"),
+                              (pulse.BUSY, "at the end"),
+                              (pulse.NO_SESSION, "next session")):
             self.assertIn(attendu, pulse.recipient_line(
                 etat, NOW, wakeup=rv("sondage", "declaration", False,
                                      pulse.REASON_POLL)))

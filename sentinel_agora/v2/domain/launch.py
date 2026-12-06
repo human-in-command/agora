@@ -731,29 +731,29 @@ def no_offer_reason(inst: Optional[Mapping], now: datetime, fenetre_s: float, re
     refusal said "no live host service", and the real reason was only in
     `agora postes --json`. Pure."""
     if inst is None or not (inst.get("capacites") or {}):
-        return (f"aucun connecteur n'a déclaré {outil} sur {machine} (outil absent, ou "
-                f"poste pas encore installé : agora installer sur {machine})")
+        return (f"no connector has declared {outil} on {machine} (tool missing, or "
+                f"host not installed yet: agora installer on {machine})")
     seen = read_date(inst.get("mesure_le"))
     if seen is None:
-        return (f"le connecteur de {machine} ne s'est jamais manifesté (service arrêté ? "
-                f"agora etat sur {machine})")
+        return (f"connector on {machine} has never reported in (service stopped? "
+                f"agora etat on {machine})")
     if not _alive(seen, now, fenetre_s):
         minutes = int((now - seen).total_seconds() // 60)
-        return (f"le connecteur de {machine} ne s'est pas manifesté depuis {minutes} min "
-                f"(poste éteint ou service arrêté ? agora etat sur {machine})")
+        return (f"connector on {machine} has not reported in for {minutes} min "
+                f"(host off or service stopped? agora etat on {machine})")
     decl = inst.get("capacites") or {}
     if TYPE_LAUNCH not in (decl.get("presentes") or {}):
-        why_text = (decl.get("absentes") or {}).get(TYPE_LAUNCH) or "sans raison déclarée"
-        return (f"le connecteur de {machine} est vivant, mais {outil} n'y sait pas lancer de "
-                f"session : {why_text} (agora etat sur {machine} dit quoi faire)")
+        why_text = (decl.get("absentes") or {}).get(TYPE_LAUNCH) or "no reason declared"
+        return (f"connector on {machine} is alive, but {outil} cannot spawn sessions there: "
+                f"{why_text} (agora etat on {machine} explains what to do)")
     names, _ = declared_repositories(decl.get("depots_detail") or decl.get("depots") or [])
     dm_ = (machines or {}).get(inst.get("machine_id")) or {}
     parcourir = TYPE_BROWSE in (dm_.get("presentes") or {}) and bool(
         roots_declarees(dm_.get("racines") or []))
     if not names and not parcourir:
-        return (f"{outil} sur {machine} n'a aucun projet découvert ni dossier à parcourir "
-                f"(confirmer ses racines dans la vue Postes)")
-    return f"{outil} sur {machine} ne lance pas pour l'instant"
+        return (f"{outil} on {machine} has no discovered project or browsable folder "
+                f"(confirm its roots in the Machines view)")
+    return f"{outil} on {machine} does not spawn right now"
 
 
 def indisponibles(user: Optional[int], installations: Iterable[Mapping],
@@ -1203,13 +1203,13 @@ def consigne(*, thread_ident: Optional[int], sujet: str, requester: str, brief: 
     for an option)."""
     if thread_ident is None:
         # A spawn without a source thread (the liaison of an availability).
-        return f"Brief de {requester} :\n\n{brief}" if brief else \
-            f"Lancée par {requester}, sans brief ni fil d'origine."
+        return f"Brief from {requester}:\n\n{brief}" if brief else \
+            f"Spawned by {requester}, without a brief or source thread."
     if not brief:
-        return (f"Lancée par {requester} depuis le fil {thread_ident} « {sujet} », sans brief : "
-                f"lis le fil (`agora lire {thread_ident}`) et fais ce qu'il demande.")
+        return (f'Spawned by {requester} from thread {thread_ident} "{sujet}", without a brief: '
+                f"read the thread (`agora lire {thread_ident}`) and follow its instructions.")
     referral = f" (msg {brief_message})" if brief_message is not None else ""
-    return f"Brief de {requester}, fil {thread_ident} « {sujet} »{referral} :\n\n{brief}"
+    return f'Brief from {requester}, thread {thread_ident} "{sujet}"{referral}:\n\n{brief}'
 
 
 SUMMARY_BRIEF_MAX = 200    # the `summary` of a message (routes/messages.py)
@@ -1218,7 +1218,7 @@ SUMMARY_BRIEF_MAX = 200    # the `summary` of a message (routes/messages.py)
 def summary_brief(role: str, outil: str, machine: str) -> str:
     """The one-line summary of the message in which a spawn's brief is
     deposited in its thread: the web interface shows it folded. Pure."""
-    r = f"Brief de lancement : « {role} » ({outil}, {machine})"
+    r = f'Launch brief: "{role}" ({outil}, {machine})'
     return r if len(r) <= SUMMARY_BRIEF_MAX else r[:SUMMARY_BRIEF_MAX - 1] + "…"
 
 
@@ -1345,13 +1345,13 @@ def mode_end(*, actif: bool, session_terminated: bool, dead_row: bool,
     `terminaison` returns for the spawn's installation, and for the session's.
     Pure."""
     if session_terminated:
-        return ModeEnd(NO, code="session_close", raison="la session est déjà terminée")
+        return ModeEnd(NO, code="session_close", raison="session is already ended")
     if dead_row:
-        return ModeEnd(AGORA_ONLY, raison="processus mort ou non réveillable : la session "
-                                          "est fermée dans Agora seulement")
+        return ModeEnd(AGORA_ONLY, raison="dead or non-wakeable process: the session "
+                                          "is closed in Agora only")
     if not actif:
         return ModeEnd(NO, code="actions_coupees",
-                       raison="l'interrupteur général des actions (actions.actif) est coupé")
+                       raison="the master actions switch (actions.actif) is off")
     if launch is not None and terminate_launch is not None:
         return ModeEnd(PROCESSUS, via="lancement",
                        installation_id=launch.get("cible_installation"))
@@ -1362,20 +1362,20 @@ def mode_end(*, actif: bool, session_terminated: bool, dead_row: bool,
             return ModeEnd(PROCESSUS, via=MODE_PID, installation_id=installation_session)
     if launch is not None:
         return ModeEnd(NO, code="pas_de_poste",
-                       raison="le service de poste ne déclare pas agora/session.terminate, "
-                              "ou ne répond plus")
+                       raison="the host service does not declare agora/session.terminate, "
+                              "or no longer responds")
     if terminate_session is None:
         return ModeEnd(NO, code="pas_lancee",
-                       raison="session non lancée par Agora, et aucun service de poste vivant "
-                              "ne déclare agora/session.terminate pour son outil sur sa machine")
+                       raison="session was not spawned by Agora, and no live host service "
+                              "declares agora/session.terminate for its tool on its machine")
     if not any(m in terminate_session for m in MODES_OUTSIDE_LAUNCH):
         return ModeEnd(NO, code="pas_lancee",
-                       raison="session non lancée par Agora : le poste ne sait arrêter que ce "
-                              "qu'il a lancé (sous-capacité « cle » ou « pid » de "
-                              "agora/session.terminate non déclarée)")
+                       raison="session was not spawned by Agora: the host can only stop what "
+                              "it spawned (sub-capability 'cle' or 'pid' of "
+                              "agora/session.terminate not declared)")
     return ModeEnd(NO, code="pas_lancee",
-                   raison="session non lancée par Agora : ni sa clé de session ni son pid ne "
-                          "sont connus d'Agora, le poste ne peut pas la retrouver")
+                   raison="session was not spawned by Agora: neither its session key nor its pid "
+                          "is known to Agora, so the host cannot locate it")
 
 
 def end_launch_by_key(*, render: Optional[Mapping], session_key: Optional[str],
@@ -1398,7 +1398,7 @@ def end_launch_by_key(*, render: Optional[Mapping], session_key: Optional[str],
 def name_launch(action_id) -> str:
     """How thread lines name a session that never declared itself: by the action
     that spawned it."""
-    return f"lancée par l'action {action_id}"
+    return f"spawned by action {action_id}"
 
 
 def check_launch_end(*, actif: bool, launch: Optional[Mapping],
@@ -1479,18 +1479,18 @@ def expiry(*, etat: str, demande_le: datetime, poste_vu_le: Optional[datetime],
       taken, or taken and never returned."""
     if etat not in OPEN_STATES:
         return None
-    poste = f"le service de poste de {machine}" if machine else "le service de poste"
+    poste = f"host service on {machine}" if machine else "the host service"
     silence = None if poste_vu_le is None else (now - poste_vu_le).total_seconds()
     if silence is None or silence > poste_vivant_s + execution_s:
-        depuis = "" if silence is None else f" depuis {_duration(silence)}"
-        continuation = ("personne ne l'a prise" if never_taken(etat)
-                 else "elle a été prise mais jamais rendue")
-        return f"{poste} ne donne plus signe de vie{depuis} : {continuation}"
+        depuis = "" if silence is None else f" for {_duration(silence)}"
+        continuation = ("nobody claimed it" if never_taken(etat)
+                 else "it was claimed but never returned")
+        return f"{poste} has not reported in{depuis}: {continuation}"
     age = (now - demande_le).total_seconds()
     if age > delay_max_s:
         if never_taken(etat):
-            return f"aucun service de poste ne l'a prise en {_duration(age)}"
-        return f"{poste} l'a prise mais n'a rendu aucun résultat en {_duration(age)}"
+            return f"no host service claimed it within {_duration(age)}"
+        return f"{poste} claimed it but returned no result within {_duration(age)}"
     return None
 
 
@@ -1665,11 +1665,11 @@ def line_launched(launched_rows: Iterable[Mapping]) -> Optional[str]:
         return None
     def role(r: str) -> str:
         return r if len(r) <= LAUNCHED_ROLE_MAX else r[:LAUNCHED_ROLE_MAX - 1].rstrip() + "…"
-    cites = [f"n° {l['action_id']}" + (f" « {role(l['role'])} »" if l.get("role") else "")
+    cites = [f"#{l['action_id']}" + (f' "{role(l["role"])}"' if l.get("role") else "")
              for l in launched_rows[:CITED_LAUNCHED_MAX]]
     if len(launched_rows) > CITED_LAUNCHED_MAX:
-        cites.append(f"… et {len(launched_rows) - CITED_LAUNCHED_MAX} autres")
-    return ("Ses sessions lancées encore vivantes, à garder au repos tant qu'un retour ou "
-            "suivi est possible puis à terminer une fois le sujet clos "
-            "(agora terminer --action <n> ; agora moi les montre) : "
+        cites.append(f"… and {len(launched_rows) - CITED_LAUNCHED_MAX} more")
+    return ("Its spawned sessions still alive, to keep idle while follow-up is possible "
+            "then terminate once the topic is closed "
+            "(agora terminer --action <n>; agora moi lists them): "
             + ", ".join(cites) + ".")

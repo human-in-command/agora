@@ -16,7 +16,7 @@ import (
 // ZCode turn (zcode/processus_linux.go).
 func startDetached(cmd []string, folder string, env []string, output, errs string) (int, error) {
 	if len(cmd) == 0 {
-		return 0, errors.New("commande vide")
+		return 0, errors.New("empty command")
 	}
 	so, err := os.OpenFile(output, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {

@@ -26,9 +26,9 @@ func (a *Welcome) Retry() []int64 {
 			alive = false
 		}
 		if !alive || a.Clock()-x.since > welcomeWaitMu {
-			why := "processus mort"
+			why := "dead process"
 			if alive {
-				why = "trop vieille"
+				why = "too old"
 			}
 			a.journal(fmt.Sprintf("pending declaration abandoned (%s…: %s)", contract.Prefix(x.sig.Key, 8), why))
 		} else {

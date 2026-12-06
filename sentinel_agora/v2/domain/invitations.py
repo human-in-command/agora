@@ -129,9 +129,8 @@ def hour(dt: datetime) -> str:
 
 def request_line(qui: str, motif: str) -> str:
     """The start of the breadcrumb line (the thread link is added by
-    `presentation.ariane.ariane_line`): « X demande a entrer (motif) dans le
-    fil »."""
-    return f"{qui} demande à entrer ({motif}) dans le fil"
+    `presentation.ariane.ariane_line`): 'X asks to join (reason) thread'."""
+    return f"{qui} asks to join ({motif}) thread"
 
 
 def clean_refusal_reason(reason_raw: Optional[str]) -> str:
@@ -158,4 +157,4 @@ def join_refusal_line(by_who: str, motif: str = "") -> str:
     """Start of the breadcrumb line notifying the requester that their join
     request was refused."""
     detail = f" ({motif})" if motif else ""
-    return f"Entrée refusée par {by_who}{detail} pour le fil"
+    return f"Join request refused by {by_who}{detail} for thread"

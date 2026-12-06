@@ -191,7 +191,7 @@ func fetchOpenRouterKey(key string) ([]byte, error) {
 	c := &http.Client{Timeout: 20 * time.Second}
 	resp, err := c.Do(req)
 	if err != nil {
-		return nil, errors.New("OpenRouter injoignable")
+		return nil, errors.New("OpenRouter unreachable")
 	}
 	defer resp.Body.Close()
 	var b []byte

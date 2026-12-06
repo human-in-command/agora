@@ -269,7 +269,7 @@ class LigneLancement(unittest.TestCase):
                                    "modele_source": "arbitrage"}),
             self.DEBUT + " — model Sonnet 5.5 (arbitration).")
         self.assertEqual(ev.texte_modele("claude-sonnet-5-5", "arbitrage"),
-                         "modèle claude-sonnet-5-5 (arbitrage)")
+                         "model claude-sonnet-5-5 (arbitration)")
 
     def test_libelle_court_159(self):
         """the human reads the short label (« Sonnet 5.5 »), not the raw identifier; the agent's sheet
@@ -284,7 +284,7 @@ class LigneLancement(unittest.TestCase):
         self.assertEqual(ev.libelle_court_modele("claude-sonnet-5"), "Sonnet 5")
         self.assertEqual(ev.libelle_court_modele("account:zai/GLM-5.3"), "GLM-5.3")
         self.assertEqual(ev.texte_modele("claude-sonnet-5-5", "agora"),
-                         "modèle claude-sonnet-5-5 (défaut d'Agora)")
+                         "model claude-sonnet-5-5 (Agora default)")
 
     def test_defaut_de_l_outil(self):
         self.assertEqual(ev.texte("lancement", {**self.BASE, "modele_source": "outil"}),

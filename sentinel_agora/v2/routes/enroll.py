@@ -33,8 +33,8 @@ from .installation import current_publication_key
 router = APIRouter()
 
 # The machine will belong to the named account, which alone approves the code.
-VERIFICATION = ("a approuver par le compte nomme, dans sa vue Enrolements : la machine "
-                "sera a ce compte")
+VERIFICATION = ("to be approved by the named account in its Enrollments view: the machine "
+                "will belong to that account")
 
 
 class EnrollBody(BaseModel):

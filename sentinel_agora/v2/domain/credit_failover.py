@@ -681,26 +681,26 @@ def target_switch(*, tool_actuel: Optional[str], model_actuel: Optional[str],
 
 def reason_credit(*, provider_libelle: str, fenetre: str, utilisation: float,
                  mode: str) -> str:
-    """Short text of the switch reason (for the system line "relayée par" in
-    the thread): e.g. `bascule crédit épuisé : GLM Coding Plan 5h à 100 %`."""
+    """Short text of the switch reason (for the handoff system line in
+    the thread): e.g. `credit exhausted failover: GLM Coding Plan 5h at 100%`."""
     u = int(round(utilisation))
-    prefix = "bascule crédit épuisé" if mode == "mur" else "bascule crédit préventive"
-    return f"{prefix} : {provider_libelle} {fenetre} à {u} %"
+    prefix = "credit exhausted failover" if mode == "mur" else "preventive credit failover"
+    return f"{prefix}: {provider_libelle} {fenetre} at {u}%"
 
 
 def line_alert_thread(*, session_name: str, provider_libelle: str, fenetre: str,
                      utilisation: float, paris_reset: Optional[str],
                      tool_target: Optional[str] = None) -> str:
     """System line written in the open threads of a session stuck at the wall
-    (100 % / 429), to warn its orchestrators and humans immediately."""
+    (100% / 429), to warn its orchestrators and humans immediately."""
     u = int(round(utilisation))
-    resume_at_value = f", reprise prévue {paris_reset}" if paris_reset else ""
+    resume_at_value = f", expected reset {paris_reset}" if paris_reset else ""
     if tool_target:
-        continuation = f" — bascule automatique vers {do.name_value(tool_target)} déclenchée"
+        continuation = f" — automatic failover to {do.name_value(tool_target)} triggered"
     else:
-        continuation = " — aucun autre abonnement disponible hors secours, en attente de la reprise"
-    return (f"{session_name} bloquée : crédit {provider_libelle} épuisé "
-            f"({fenetre} à {u} %{resume_at_value}){continuation}")
+        continuation = " — no other non-backup subscription available, waiting for reset"
+    return (f"{session_name} blocked: {provider_libelle} credit exhausted "
+            f"({fenetre} at {u}%{resume_at_value}){continuation}")
 
 
 def line_request_credit(*, provider_libelle: str, fenetre: str, utilisation: float,
@@ -709,8 +709,8 @@ def line_request_credit(*, provider_libelle: str, fenetre: str, utilisation: flo
     switch so that it deposits its handoff before the cut."""
     u = int(round(utilisation))
     d = f"{int(delay_min)}" if float(delay_min) == int(delay_min) else f"{delay_min:g}"
-    txt = (f"Bascule crédit préventive : {provider_libelle} {fenetre} à {u} %. "
-           f"Relève prévue sur {do.name_value(tool_target)} : dépose ta passation sous {d} min "
+    txt = (f"Preventive credit failover: {provider_libelle} {fenetre} at {u}%. "
+           f"Handoff planned on {do.name_value(tool_target)}: deposit your handoff within {d} min "
            "(agora aide passation).")
     return txt if len(txt) <= 200 else txt[:199] + "…"
 
@@ -724,14 +724,14 @@ def handoff_note_fallback(*, name_old: str, tool_old: str, provider_libelle: str
                       is_successor: bool = False,
                       actions_launched: Optional[Sequence[Mapping[str, Any]]] = None) -> str:
     """Synthetic rescue handoff built by Agora when the outgoing session is cut
-    off at the wall (100 % / 429) and cannot write its own.
+    off at the wall (100% / 429) and cannot write its own.
 
     Explicitly warns about the gap in history (especially if the old session
     itself came from a handoff several hours earlier), lists the sessions and
     sub-agents it had spawned during its watch, and requires a careful
     resumption with a question at the slightest doubt."""
     u = int(round(utilisation))
-    resume_at_value = f" (reprise prévue {paris_reset})" if paris_reset else ""
+    resume_at_value = f" (expected reset {paris_reset})" if paris_reset else ""
     cible = do.name_value(tool_target) + (f" / {model_target}" if model_target else "")
 
     age_info = ""
@@ -739,58 +739,58 @@ def handoff_note_fallback(*, name_old: str, tool_old: str, provider_libelle: str
     if dt_deb is not None:
         paris_start = dt_deb.astimezone(PARIS).strftime("%H:%M")
         if now is not None and now >= dt_deb:
-            age_info = f" (démarrée à {paris_start}, il y a {_short_duration((now - dt_deb).total_seconds())})"
+            age_info = f" (started at {paris_start}, {_short_duration((now - dt_deb).total_seconds())} ago)"
         else:
-            age_info = f" (démarrée à {paris_start})"
+            age_info = f" (started at {paris_start})"
 
     lignes = [
-        "## ⚠️ Reprise d'urgence après coupure brutale de crédit (sans passation rédigée)",
-        (f"**Attention** : ta session précédente ({name_old}, {do.name_value(tool_old)}{age_info}) "
-         f"s'est arrêtée net à cause du mur de crédit **{provider_libelle}** "
-         f"(fenêtre `{fenetre}` à **{u} %**{resume_at_value}). Elle n'a **pas** pu rédiger de passation "
-         f"avant de s'éteindre ; tu la relèves en urgence sur **{cible}**."),
+        "## ⚠️ Emergency takeover after abrupt credit cutoff (no written handoff)",
+        (f"**Warning**: your previous session ({name_old}, {do.name_value(tool_old)}{age_info}) "
+         f"stopped abruptly due to the **{provider_libelle}** credit wall "
+         f"(`{fenetre}` window at **{u}%**{resume_at_value}). It could **not** write a handoff "
+         f"before stopping; you are taking over on **{cible}**."),
     ]
     if is_successor or age_info:
         lignes.append(
-            "- **Garde-fou mémoire** : le texte d'origine reproduit tout en bas date du "
-            "**démarrage** de la session coupée"
-            + (" (qui était déjà elle-même une relève)" if is_successor else "")
-            + " — il **ne couvre pas** ce qui a été décidé, tranché ou codé depuis !"
+            "- **Memory safeguard**: the original text reproduced at the bottom dates from the "
+            "**start** of the cut-off session"
+            + (" (which was itself already a handoff)" if is_successor else "")
+            + " — it **does not cover** what has been decided, settled, or coded since!"
         )
 
     lignes += [
         "",
-        "## Protocole impératif de reconstitution avant d'agir",
-        ("1. **Reconstitue toi-même l'historique récent** : lis attentivement l'inventaire "
-         "système et les 15 derniers messages joints plus bas, puis remonte plus haut si "
-         "nécessaire (`agora lire <fil> -n 25` ou `--depuis <id>`)."),
-        ("2. **Vérifie l'état réel sur disque et les chantiers en vol** : inspecte "
-         "`git status`, `git diff` et `git log -n 5` (un tour a pu s'interrompre au milieu "
-         "d'une édition), ainsi que les sous-agents listés (`agora moi`)."),
-        ("3. **Dans le doute, pose la question plutôt que deviner** : publie un bref point "
-         "factuel de ce que tu as reconstitué ; s'il reste la moindre ambiguïté sur une "
-         "décision récente ou sur ta direction, **pose immédiatement la question** "
-         "(`agora question <fil>` si tu es dans un fil avec l'humain, ou un message à ton "
-         "coordinateur si tu es sous-agent) avant d'engager une action incertaine."),
+        "## Mandatory reconstruction protocol before acting",
+        ("1. **Reconstruct recent history yourself**: carefully read the system inventory "
+         "and the 15 latest messages attached below, then scroll further back if "
+         "needed (`agora lire <thread> -n 25` or `--depuis <id>`)."),
+        ("2. **Verify actual disk state and in-flight work**: inspect "
+         "`git status`, `git diff`, and `git log -n 5` (a turn may have been interrupted "
+         "mid-edit), as well as the listed sub-agents (`agora moi`)."),
+        ("3. **When in doubt, ask rather than guess**: post a brief factual summary "
+         "of what you reconstructed; if any ambiguity remains about a recent decision "
+         "or your direction, **ask immediately** "
+         "(`agora question <thread>` if you are in a thread with the human, or a message to your "
+         "coordinator if you are a sub-agent) before taking any uncertain action."),
     ]
 
     if actions_launched:
-        lignes += ["", "## Sous-agents lancés par la session coupée pendant sa garde"]
+        lignes += ["", "## Sub-agents launched by the cut-off session during its watch"]
         for a in list(actions_launched)[:10]:
             aid = a.get("action_id") or "?"
             role = str(a.get("role") or a.get("role_demande") or "?").strip()
             thread_ident = a.get("fil_origine")
             sujet = str(a.get("sujet") or "").strip()
-            thread_txt = f" · fil #{thread_ident}" + (f" « {sujet[:40]} »" if sujet else "") if thread_ident else ""
+            thread_txt = f" · thread #{thread_ident}" + (f' "{sujet[:40]}"' if sujet else "") if thread_ident else ""
             live_one = a.get("ended_at") is None and a.get("etat") not in ("echouee", "refusee")
-            statut = "ENCORE OUVERTE" if live_one else "terminée"
-            lignes.append(f"- action #{aid} « {role[:45]} »{thread_txt} — **{statut}**")
+            statut = "STILL OPEN" if live_one else "ended"
+            lignes.append(f'- action #{aid} "{role[:45]}"{thread_txt} — **{statut}**')
 
     brief = (brief_initial or "").strip()
     if brief:
         if len(brief) > FALLBACK_BRIEF_MAX:
             brief = brief[:FALLBACK_BRIEF_MAX - 1].rstrip() + "…"
-        title_brief = ("## Ancienne passation / brief au démarrage de la session coupée (potentiellement daté)"
-                       if is_successor else "## Brief initial au démarrage de la session coupée (vérifier l'avancement depuis)")
+        title_brief = ("## Previous handoff / brief at start of cut-off session (potentially stale)"
+                       if is_successor else "## Initial brief at start of cut-off session (verify progress since)")
         lignes += ["", title_brief, brief]
     return "\n".join(lignes)

@@ -204,7 +204,7 @@ func (c *Connector) sendAccounts(items []*pyjson.Object, keys []string, probe bo
 		case i < len(items) && pyjson.Truthy(items[i].Get("deferred")):
 			b = append(b, pyjson.Str(o.Get("provider"))+" deferred (read recently, or shared backoff)")
 		case pyjson.Truthy(o.Get("ignored")):
-			b = append(b, pyjson.Str(o.Get("provider"))+" ecarte ("+pyjson.Str(o.Get("ignored"))+")")
+			b = append(b, pyjson.Str(o.Get("provider"))+" skipped ("+pyjson.Str(o.Get("ignored"))+")")
 		case pyjson.Truthy(o.Get("error")):
 			prov := pyjson.Str(o.Get("provider"))
 			b = append(b, accountErrorText(prov, pyjson.Str(o.Get("error")), c.alreadyProbed(prov)))
@@ -216,7 +216,7 @@ func (c *Connector) sendAccounts(items []*pyjson.Object, keys []string, probe bo
 	if len(b) == 0 {
 		c.Journal("accounts: none")
 	} else {
-		c.Journal("comptes : " + strings.Join(b, ", "))
+		c.Journal("accounts: " + strings.Join(b, ", "))
 	}
 	return nil
 }

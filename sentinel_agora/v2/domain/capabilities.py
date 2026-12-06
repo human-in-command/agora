@@ -421,16 +421,16 @@ def read_declaration(vocab: Vocabulary, data: Mapping, scopes: Iterable[str],
 # -- the computation: the intersection ----------------------------------------------------------
 
 UNDECLARED = {
-    "session": ("non déclarée : le connecteur de sa machine ne déclare pas cette session "
-                "(connecteur absent ou arrêté)"),
-    "installation": "non déclarée : aucun connecteur ne déclare cet outil sur ce poste",
-    "machine": "non déclarée : aucun connecteur sur ce poste",
-    "compte": "aucun compte rattaché à la session",
+    "session": ("not declared: this host's connector does not declare this session "
+                "(connector absent or stopped)"),
+    "installation": "not declared: no connector declares this tool on this host",
+    "machine": "not declared: no connector on this host",
+    "compte": "no account attached to this session",
 }
 
 
 def _according_to(d: Definition, decl: Optional[Declaration], without: str) -> State:
-    """What ONE declaration says about a capability; `sans`: the reason when
+    """What ONE declaration says about a capability; `without`: the reason when
     nothing is declared."""
     def no(raison: str) -> State:
         return State(d.id, NO, raison=raison, niveau=d.portee)
@@ -438,20 +438,20 @@ def _according_to(d: Definition, decl: Optional[Declaration], without: str) -> S
     if decl is None:
         return no(without)
     if decl.contrat != CONTRACT_KEY:
-        return no("déclaration d'avant le contrat actuel (contrat "
-                   f"{decl.contrat if decl.contrat is not None else 'absent'}, attendu "
-                   f"{CONTRACT_KEY}) : en attente du connecteur de la machine")
+        return no("declaration predates the current contract (contract "
+                   f"{decl.contrat if decl.contrat is not None else 'missing'}, expected "
+                   f"{CONTRACT_KEY}): waiting for the host connector")
     if d.id in decl.absentes:
         return no(decl.absentes[d.id])
     if d.id in decl.presentes:
         return State(d.id, YES, capacite=decl.presentes[d.id])
-    return no("non déclarée par le connecteur")
+    return no("not declared by the connector")
 
 
 def _state(d: Definition, s: SessionView, installation: Optional[Installation],
           machine: Optional[Machine], account: Optional[Account]) -> State:
     if s.terminee:
-        return State(d.id, NO, raison="la session est terminée", niveau="session")
+        return State(d.id, NO, raison="session has ended", niveau="session")
     if d.portee == "session":
         return _according_to(d, s.poste, UNDECLARED["session"])
     if d.portee == "installation":
@@ -461,7 +461,7 @@ def _state(d: Definition, s: SessionView, installation: Optional[Installation],
         return _according_to(d, machine.declaration if machine else None, UNDECLARED["machine"])
     if account is None:
         return State(d.id, NO, raison=UNDECLARED["compte"], niveau="compte")
-    return _according_to(d, account.declaration, "le connecteur ne déclare pas ce compte")
+    return _according_to(d, account.declaration, "the connector does not declare this account")
 
 
 def effective_capabilities(vocab: Vocabulary, session: SessionView,
@@ -504,7 +504,7 @@ WAKEUP = "agora/session.wake.push"
 # Reason of the wake-up of a cursor-ide session served by hooks (not a delivery
 # failure). The warning reuses this sentence, without "ne sera pas reveillee"
 # (will not be woken up) or "aucun livreur" (no delivery process).
-IDE_TURN = "reçoit au prochain tour de l'IDE"
+IDE_TURN = "receives on the next IDE turn"
 
 
 def target_name(name: str, code: Optional[str] = None, role: Optional[str] = None) -> str:
@@ -524,17 +524,16 @@ def wakeup_warning(nom: str, agent_type: str, summary_: Optional[dict], *,
     if summary_ is None:
         return None
     if sessionless:
-        return f"{nom} n'a aucune session ouverte : il ne lira qu'à sa prochaine session"
+        return f"{nom} has no open session: it will only read on its next session"
     no = summary_.get("non") or {}
     if WAKEUP in no:
         raison = no.get(WAKEUP)
-        # Hooks deliver on the next turn. That is not "aucun livreur a l'ecoute" (no
-        # delivery process listening).
+        # Hooks deliver on the next turn. That is not "no delivery process listening".
         if raison == IDE_TURN:
             return f"{nom} {IDE_TURN}"
-        return f"{nom} ne sera pas réveillée par Agora" + (f" : {raison}" if raison else "")
+        return f"{nom} will not be woken by Agora" + (f": {raison}" if raison else "")
     if on_pause:
-        return f"{nom} est en pause (poussée suspendue) : ne sera pas réveillé avant sa reprise"
+        return f"{nom} is paused (push suspended): will not be woken until resumed"
     return None
 
 
@@ -575,9 +574,9 @@ def unavailable(agent_type: str, outil: str, machine: str, *, sessionless: bool,
     if spawn is not None and spawn.oui:
         return None
     raison = (spawn.raison if spawn is not None
-              else f"capacité {SPAWN} absente du vocabulaire d'Agora")
-    return (f"aucune session ouverte, et {outil} ne peut pas être lancé par Agora sur "
-            f"{machine} : {raison}")
+              else f"capability {SPAWN} missing from Agora vocabulary")
+    return (f"no open session, and {outil} cannot be spawned by Agora on "
+            f"{machine}: {raison}")
 
 
 # -- accounts: key, identifier, merge (pure functions, no database here)
@@ -614,11 +613,11 @@ def refused_identifier(provider: str, identifier: Optional[str]) -> Optional[str
         return None
     parts = identifier.split(":")
     if parts[0] != provider or not 2 <= len(parts) <= 5:
-        return f"identifiant attendu sous la forme {provider}:<id>…"
+        return f"expected identifier of the form {provider}:<id>..."
     if parts[1] in RESERVED_SEGMENTS:
-        return f"« {provider}:{parts[1]}:… » est reserve a Agora (compte local)"
+        return f"'{provider}:{parts[1]}:...' is reserved for Agora (local account)"
     if not all(RE_SEGMENT.match(x) for x in parts[1:]):
-        return "segments de l'identifiant : lettres, chiffres, . _ -"
+        return "identifier segments: letters, digits, . _ -"
     return None
 
 
@@ -670,7 +669,7 @@ def main_end(hosts: dict, main_one: Optional[str]) -> Optional[datetime]:
 
 
 BROWSER = "agora/host.fs.browse"
-REASON_ROOTS = "aucune racine confirmée par le propriétaire dans la vue Postes d'Agora"
+REASON_ROOTS = "no root confirmed by the owner in Agora's Machines view"
 
 
 def bound_roots(decl, confirmed_ones: Iterable[str]) -> Optional[dict]:

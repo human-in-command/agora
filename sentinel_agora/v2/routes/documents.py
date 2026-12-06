@@ -173,9 +173,9 @@ async def replace_document(thread_id: int, document_id: int, request: Request,
 
 
 def _cursor(raw: Optional[str]) -> Optional[int]:
-    problem = f"curseur inconnu ({raw!r})"
+    problem = f"unknown cursor ({raw!r})"
     return decode_id_cursor(raw, _bad_field(
-        "after", problem, "Rendre tel quel le `next_cursor` recu, ou un id de document."))
+        "after", problem, "Return the received `next_cursor` as-is, or a document ID."))
 
 
 @router.get("/api/v3/threads/{thread_id}/documents", tags=["agents"])
@@ -265,10 +265,10 @@ async def ui_erase_document(thread_id: int, document_id: int, request: Request,
 
 async def _human(db, op, thread_id: int):
     return await actor.interface_human(
-        db, op, without="archiver un document se signe d'une identite humaine",
-        operation="l'archivage",
-        what_to_do_text="Archiver depuis une session participante, ou depuis l'interface "
-                        "avec une seule identite humaine.",
+        db, op, without="archiving a document requires a human identity",
+        operation="archiving",
+        what_to_do_text="Archive from a participating session, or from the UI "
+                        "with a single human identity.",
         thread_id=thread_id)
 
 

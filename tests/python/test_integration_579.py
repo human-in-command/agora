@@ -146,7 +146,7 @@ class Resoudre(unittest.TestCase):
 
     def test_raison_de_famille(self):
         r = di.family_reason("cursor", "sentinel", {"cursor-ide": "ne lance pas"})
-        self.assertIn("cursor-ide : ne lance pas", r)
+        self.assertIn("cursor-ide: ne lance pas", r)
         r = di.family_reason("cursor", "sentinel", {})
         self.assertIn("cursor-agent, cursor-ide", r)
 

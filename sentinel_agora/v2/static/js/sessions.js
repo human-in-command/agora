@@ -646,9 +646,12 @@ function nameTitle(s) {
  * same sentence, reread from the server), it would repeat on each card; the name tooltip and
  * the Machines Know-how keep it for all.
  */
-const ORDINARY_WAITING = 'se réveille seul à chaque message';
+const ORDINARY_WAITINGS = new Set([
+  'wakes automatically on every message',
+  'se réveille seul à chaque message',
+]);
 function waitingLine(s) {
-  return s.waiting && s.waiting !== ORDINARY_WAITING
+  return s.waiting && !ORDINARY_WAITINGS.has(s.waiting)
     ? h('small', { class: 'ss-waiting', text: s.waiting }) : null;
 }
 

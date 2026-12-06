@@ -46,7 +46,7 @@ class ChoixReleve(unittest.TestCase):
                                       reasoning_herite="max")
         self.assertEqual((m, r), ("claude-sonnet-5-5", "medium"))
         self.assertEqual(_modele_verifie(m), "claude-sonnet-5-5")
-        self.assertEqual(R.mention_choice(choix), "modèle claude-sonnet-5-5, effort medium")
+        self.assertEqual(R.mention_choice(choix), "model claude-sonnet-5-5, effort medium")
 
     def test_un_seul_fourni(self):
         choix = R.choice_successor(outil="claude-code", raisonnement="low")
@@ -60,7 +60,7 @@ class ChoixReleve(unittest.TestCase):
         self.assertEqual(R.successor_model_effort(choix, model_herite="claude-opus-5-5",
                                                 reasoning_herite="max"), ("", None))
         self.assertEqual(R.mention_choice(choix),
-                         "modèle par défaut de l’outil, effort par défaut de l’outil")
+                         "model tool default, effort tool default")
 
     def test_modele_hors_catalogue(self):
         choix = R.choice_successor(outil="claude-code", modele="gpt-9")
@@ -88,14 +88,14 @@ class LigneDuFil(unittest.TestCase):
         d = R.successor_data("a#x", "b#y", choix={"modele": "claude-sonnet-5-5",
                                                   "raisonnement": "high"})
         self.assertEqual(ev.texte("invitation", d),
-                         "a#x handed off to b#y (handoff; modèle claude-sonnet-5-5, "
+                         "a#x handed off to b#y (handoff; model claude-sonnet-5-5, "
                          "effort high)")
 
     def test_consigne_le_dit(self):
         c = R.consigne(requester="Clara", old_session="a#x", handoff_note="P", thread_rows=[],
                        choix={"raisonnement": "high"})
-        self.assertIn("Choisis pour toi au relais : effort high.", c)
-        self.assertNotIn("Choisis pour toi",
+        self.assertIn("Chosen for you at handoff: effort high.", c)
+        self.assertNotIn("Chosen for you",
                          R.consigne(requester="Clara", old_session="a#x", handoff_note="P", thread_rows=[]))
 
 

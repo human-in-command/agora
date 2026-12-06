@@ -231,7 +231,7 @@ func readMetric(uri, sessionID string) (*Metric, error) {
 // before it starts.
 func metricJournal(format string, a ...any) {
 	fmt.Fprintln(os.Stderr, time.Now().Format("2006-01-02T15:04:05")+
-		" agora-connecteur: zcode : "+fmt.Sprintf(format, a...))
+		" agora-connector: zcode: "+fmt.Sprintf(format, a...))
 }
 
 // lastMetricError: the last line said per read — the measurement comes back

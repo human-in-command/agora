@@ -133,8 +133,8 @@ class DemandeEntree(unittest.TestCase):
         self.assertIn("…", line)
         # Short: nothing shortens.
         court = svc.request_line("b@sentinel#scribe", "revue du schema", 7, "Schema v21")
-        self.assertEqual(court, "b@sentinel#scribe demande à entrer (revue du schema) dans le "
-                                "fil #7 « Schema v21 » : " + thread_link(7))
+        self.assertEqual(court, "b@sentinel#scribe asks to join (revue du schema) "
+                                "thread #7 « Schema v21 » : " + thread_link(7))
 
 
 if __name__ == "__main__":

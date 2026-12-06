@@ -119,7 +119,7 @@ func (c *Connector) Loop() {
 			if code == 404 {
 				lastOne = time.Time{}
 			}
-			c.Journal(fmt.Sprintf("Agora : %s ; nouvel essai dans %.0f s", err, pause.Seconds()))
+			c.Journal(fmt.Sprintf("Agora: %s; retrying in %.0f s", err, pause.Seconds()))
 		} else {
 			c.Journal(fmt.Sprintf("error %T; retrying in %.0f s", err, pause.Seconds()))
 		}
@@ -207,7 +207,7 @@ func (c *Connector) AccountsLoop() {
 		start := time.Now()
 		if err := c.PushAccounts(); err != nil {
 			if ok, _ := isAgora(err); ok {
-				c.Journal("comptes : Agora " + err.Error())
+				c.Journal("accounts: Agora " + err.Error())
 			} else {
 				c.Journal(fmt.Sprintf("accounts: error %T", err))
 			}

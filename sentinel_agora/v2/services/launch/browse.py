@@ -61,7 +61,7 @@ async def parcourir(db, config, caller_actor: Actor, data: dict,
         # Nobody took it: cancel it, so that a machine coming back does not
         # list a folder nobody is waiting for.
         await adb.finish_action(db, aid, CANCELLED,
-                                  {"detail": "le poste n'a pas répondu à temps"},
+                                  {"detail": "the host did not respond in time"},
                                   clock.now(), (REQUESTED,))
     if a.etat in OPEN_STATES:
         raise AgoraError(504, "poste_lent",

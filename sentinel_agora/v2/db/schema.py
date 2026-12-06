@@ -2411,8 +2411,8 @@ async def _migrate_53_54(con) -> dict:
                                                 nouveau)
                 continue
             data = dsourdines.event_data(d.retire, d.nom_successeur, d.mandat_leve)
-            lift = (mandate_lifted_line(d.retire, "a quitté le fil (sa sourdine devient un "
-                                      "départ)") if d.mandat_leve else None)
+            lift = (mandate_lifted_line(d.retire, "left the thread (mute converted to "
+                                      "departure)") if d.mandat_leve else None)
             await threads.remove_participant_in(
                 con, s.thread_id, s.agent_id, d.retire, None, ev.texte("retrait", data), now,
                 session_id=s.session_id, lift_mandate=lift, event_data=data,

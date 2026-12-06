@@ -59,19 +59,19 @@ func TestConnectorMissingLine(t *testing.T) {
 // The instance that stops on the lock says whether the machine still has a
 // connector.
 func TestRefusedLockLine(t *testing.T) {
-	if l := refusedLockLine("/v", 38612, "0.1.39", true, "même version"); l !=
-		"un autre connecteur tourne deja sur ce poste (verrou /v, pid 38612, version 0.1.39) : arret (même version)" {
-		t.Errorf("répond : %q", l)
+	if l := refusedLockLine("/v", 38612, "0.1.39", true, "same version"); l !=
+		"another connector is already running on this machine (lock /v, pid 38612, version 0.1.39): stopping (same version)" {
+		t.Errorf("answers: %q", l)
 	}
-	if l := refusedLockLine("/v", 38612, "", false, "version du détenteur inconnue"); l !=
-		"un autre connecteur tient le verrou (/v, pid 38612) mais sa socket ne répond pas : arret (version du détenteur inconnue) ;"+
-			" connecteur ABSENT de fait tant qu'il ne répond pas" {
-		t.Errorf("muet : %q", l)
+	if l := refusedLockLine("/v", 38612, "", false, "holder version unknown"); l !=
+		"another connector holds the lock (/v, pid 38612) but its socket does not answer: stopping (holder version unknown);"+
+			" connector ABSENT in fact until it answers" {
+		t.Errorf("silent: %q", l)
 	}
 	// The socket answers "connecteur 1" (before 0.1.40).
-	if l := refusedLockLine("/v", 44540, "", true, "version du détenteur inconnue"); l !=
-		"un autre connecteur tourne deja sur ce poste (verrou /v, pid 44540, version inconnue : sa socket ne la dit pas) : arret (version du détenteur inconnue)" {
-		t.Errorf("sans version : %q", l)
+	if l := refusedLockLine("/v", 44540, "", true, "holder version unknown"); l !=
+		"another connector is already running on this machine (lock /v, pid 44540, version unknown: its socket does not report it): stopping (holder version unknown)" {
+		t.Errorf("no version: %q", l)
 	}
 }
 

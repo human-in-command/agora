@@ -19,7 +19,7 @@ from sentinel_agora.v2.db import schema  # noqa: E402
 from sentinel_agora.v2.domain import removal as R  # noqa: E402
 from sentinel_agora.v2.domain.refus import RefusDomaine  # noqa: E402
 
-PHRASE_LAN = "Accepté seulement depuis le réseau local"
+PHRASE_LAN = "Accepted only from the local network"
 
 OP = {
     "name": "operateur", "kind": "machine", "is_operator": 1,

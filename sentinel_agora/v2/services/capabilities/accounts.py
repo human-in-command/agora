@@ -32,7 +32,7 @@ HANDOFF_ERROR_S = 3600   # 60 min, like PERIME_S in the front end
 # kept in the database: `cdb.poser_recul`).
 SLOTS = lp.Slots()
 # The reason told to the connector for an account without identity.
-UNREAD_IDENTITY = ("identité du compte non lue par le connecteur : aucun compte créé")
+UNREAD_IDENTITY = ("account identity not read by the connector: no account created")
 
 
 async def _attached(db, key_value: str, owner: int) -> bool:
@@ -148,11 +148,11 @@ async def declare_accounts(db, config, machine_id: int, machine: str, items: lis
     for i, it in enumerate(items):
         if not RE_NOM.match(it["provider"]):
             problemes.append({"name": f"comptes[{i}].provider",
-                              "problem": "nom de fournisseur : minuscules, chiffres, - et _"})
+                              "problem": "provider name: lowercase letters, digits, - and _"})
         for o in it.get("outils") or []:
             if not RE_NOM.match(o):
                 problemes.append({"name": f"comptes[{i}].outils",
-                                  "problem": f"nom d'outil illisible : {o!r}"})
+                                  "problem": f"unreadable tool name: {o!r}"})
         for j, q in enumerate(it.get("quotas") or []):
             sc = dc.normalize_scope(q.get("scope"))
             if sc and not dc.RE_QUOTA_SCOPE.match(sc):
@@ -161,8 +161,8 @@ async def declare_accounts(db, config, machine_id: int, machine: str, items: lis
         ident = it.get("identifiant")
         if ident is not None and not RE_IDENTIFIANT.match(ident):
             problemes.append({"name": f"comptes[{i}].identifiant",
-                              "problem": "identifiant stable du fournisseur attendu "
-                                         "(<fournisseur>:<id>…), jamais un jeton"})
+                              "problem": "stable provider identifier expected "
+                                         "(<provider>:<id>…), never a token"})
         elif ident is not None and cdb.refused_identifier(it["provider"], ident):
             # It starts with its provider, and does not take the shape of a
             # local account (`<f>:machine:<poste>`, set by Agora).
@@ -216,7 +216,7 @@ async def declare_accounts(db, config, machine_id: int, machine: str, items: lis
         state = chosen_state(choice_m, "compte", key_value)
         if state == EXCLUDED:
             out.append({"provider": it["provider"], "libelle": it["libelle"], "quotas": [],
-                        "erreur": None, "ignore": "compte exclu par le propriétaire pour ce poste"})
+                        "erreur": None, "ignore": "account excluded by the owner for this host"})
             continue
         cap = decl.presentes.get(QUOTA)
         error = it.get("erreur")
@@ -224,11 +224,11 @@ async def declare_accounts(db, config, machine_id: int, machine: str, items: lis
         # neither error nor window, the latest measurements stay.
         deferred = bool(it.get("differe")) and cap is not None
         if cap is None:
-            error = decl.absentes.get(QUOTA) or error or "le connecteur ne déclare pas la lecture des quotas"
+            error = decl.absentes.get(QUOTA) or error or "the connector does not declare quota reading"
         quotas = [] if error or cap is None or deferred else windows_to_set(
             cap, machine, it.get("quotas") or [], it.get("fiabilite"))
         if error is None and not quotas and not deferred:
-            error = "aucune fenêtre lue"
+            error = "no window read"
         presentes = {k: c.vue() for k, c in decl.presentes.items()}
         absentes = dict(decl.absentes)
         if deferred:
@@ -262,7 +262,7 @@ async def declare_accounts(db, config, machine_id: int, machine: str, items: lis
             local_key_loc = cdb.local_key(it["provider"], machine)
             local = await cdb.own_local_account(db, local_key_loc, owner)
             if local is not None and local != cid:
-                by = "Agora (compte identifié par son fournisseur)"
+                by = "Agora (account identified by its provider)"
                 try:
                     await cdb.attach(db, local, cid, now, by, alias=False)
                 except LookupError:
@@ -364,7 +364,7 @@ async def report_out_of_credit(db, machine_id: int, machine: str, *,
     owner = await cdb.machine_owner(db, machine_id)
     now = clock.now()
     rem = reset_value(reprise_le)
-    source = f"{machine} : 429 en direct" + (f" ({detail[:80]})" if detail else "")
+    source = f"{machine}: live 429" + (f" ({detail[:80]})" if detail else "")
     cid = (await cdb.report_exhaustion(db, owner, provider, fen, rem, source[:200],
                                          machine, now, scope=sc)
            if owner is not None else None)
@@ -419,7 +419,7 @@ def account_view(c: dict, quotas: list[dict], alias: Optional[list[dict]] = None
         # shows it (None: not set yet, older account).
         "principale": main_of(decl),
         "quota_lisible": {"etat": "oui" if present and not absent else "non",
-                          "raison": absent or (None if present else "aucun poste ne le lit")},
+                          "raison": absent or (None if present else "no host reads it")},
         "postes": [{"machine": m, "outils": p.get("outils") or [], "vu_le": p.get("vu_le"),
                     "erreur": p.get("erreur"), "etat": p.get("etat") or "detecte",
                     "rattache": m in by_alias}

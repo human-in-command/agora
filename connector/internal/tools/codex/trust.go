@@ -170,7 +170,7 @@ func (c *Codex) ApproveOurHooks(backups string) (string, error) {
 	}
 	l := fmt.Sprintf("codex hooks: %d approved by Agora (%s)", len(a), config)
 	if saved != "" {
-		l += ", sauvegarde " + saved
+		l += ", backup " + saved
 	}
 	return l, nil
 }

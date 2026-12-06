@@ -26,7 +26,7 @@ func restartAfterFallback(contract.Machine, state.Paths, string, func(string)) {
 // see nothing); on failure, exit, the manager restarts.
 func restartAfterUpdate(_ contract.Machine, ch state.Paths, _ string, log func(string)) {
 	if err := restartOn(ch.Binary); err != nil {
-		log(fmt.Sprintf("relance impossible (%v) : sortie, le gestionnaire de services relance", err))
+		log(fmt.Sprintf("restart failed (%v): exiting, the service manager will restart it", err))
 	}
 	os.Exit(0)
 }

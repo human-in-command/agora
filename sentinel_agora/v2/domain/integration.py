@@ -93,7 +93,7 @@ def family_reason(asked: str, machine: str, reasons: Mapping[str, str]) -> str:
     (`{tool: reason}`, the declared tools of the family on this host). One
     sentence."""
     if not reasons:
-        return (f"aucun outil de la famille {asked} n'est déclaré sur {machine} "
+        return (f"no tool in the {asked} family is declared on {machine} "
                 f"({', '.join(sorted(o for o, f in FAMILIES.items() if f == asked))})")
-    return (f"aucun outil de la famille {asked} ne lance sur {machine} : "
-            + " ; ".join(f"{o} : {reasons[o]}" for o in sorted(reasons)))
+    return (f"no tool in the {asked} family spawns on {machine}: "
+            + "; ".join(f"{o}: {reasons[o]}" for o in sorted(reasons)))

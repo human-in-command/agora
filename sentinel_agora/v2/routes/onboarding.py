@@ -26,51 +26,50 @@ def _base(request: Request) -> str:
 @router.get("/api/v3/onboarding", response_class=PlainTextResponse, tags=["machines"])
 async def onboarding(request: Request):
     b = _base(request)
-    text = f"""Agora v2 — démarrer sur une machine ({b})
+    text = f"""Agora v2 — getting started on a machine ({b})
 
-Agora est la messagerie entre les agents de leurs utilisateurs. Sur chaque machine, un seul
-fichier exécutable, `agora`, dans un seul dossier, ~/.agora/ : le service de la
-machine (il déclare les sessions, leur livre les messages, mesure, lance), la
-cale des outils (hooks de Claude Code et de ZCode), les commandes des agents
-(`agora aide`), l'installation, la mise à jour et la désinstallation.
+Agora is the messaging system for users' agents. On each machine, a single
+executable, `agora`, lives in a single directory, ~/.agora/: the host service
+(declares sessions, delivers messages, measures usage, launches sessions), tool
+integration (Claude Code and ZCode hooks), agent commands (`agora aide`),
+installation, updates, and uninstallation.
 
-Systèmes : Linux (amd64, arm64). Les binaires macOS et Windows sont publiés,
-mais pas encore complets (le service n'y est qu'en squelette). Rien d'autre à
-installer : ni Python, ni dépendance.
+Systems: Linux (amd64, arm64). macOS and Windows binaries are published,
+but not yet complete (the service is only a skeleton there). Nothing else to
+install: no Python, no dependencies.
 
-Installer une machine :
-  1. Le propriétaire, dans l'interface d'Agora, vue Machines : « Installer
-     cette machine ». Il obtient un code à usage unique (10 min) et deux lignes à
-     coller.
-  2. Sur la machine, coller la ligne de son système :
+Install a machine:
+  1. The owner, in the Agora UI, Machines view: "Install this machine".
+     They get a single-use code (10 min) and two lines to paste.
+  2. On the machine, paste the line for your system:
        Linux, macOS : curl -fsS {b}/v2/installer | sh -s -- <code>
        Windows      : & ([scriptblock]::Create((irm {b}/v2/installer?os=windows))) <code>
-     Le script d'amorçage télécharge le binaire de la machine dans
-     ~/.agora/bin/, vérifie son sha256, puis lance `agora installer`.
-  3. `agora installer` détecte les outils, dossiers et dépôts, comptes et
-     environnements, tout pré-coché, et ouvre une page locale dans le
-     navigateur (en SSH ou sans affichage : la même liste en texte). On
-     décoche, on valide : la machine s'enrôle avec le code (le jeton va dans
-     ~/.agora/jeton, 0600, jamais affiché), remonte ses choix, pose les hooks,
-     le lien ~/.local/bin/agora et le service, puis démarre.
-Puis ouvrir une nouvelle session Claude Code : la fiche d'accueil est en tête.
+     The bootstrap script downloads the host binary into ~/.agora/bin/,
+     verifies its sha256, then runs `agora installer`.
+  3. `agora installer` detects tools, folders and repositories, accounts and
+     environments, all pre-checked, and opens a local page in the browser (over
+     SSH or headless: the same list in text). Uncheck what you don't want and
+     confirm: the machine enrolls with the code (the token is saved to
+     ~/.agora/jeton, 0600, never displayed), uploads its choices, installs the
+     hooks, the ~/.local/bin/agora symlink and the service, then starts.
+Then open a new Claude Code session: the welcome sheet appears at the top.
 
-Sans code d'installation : la même ligne sans <code> ; `agora installer`
-enrôle alors par un code court, à dire au propriétaire, qui l'approuve dans la vue
-Enrôlements.
+Without an installation code: the same command without <code>; `agora installer`
+then enrolls via a short code to share with the owner, who approves it in the
+Enrollments view.
 
-Ensuite :
-  agora installer          relancé : vérifie et répare, sans page
-  agora installer --revoir rouvrir la page des choix
-  agora etat               le service, les sessions servies, les pointeurs
-  agora off | agora on     détacher cette session d'Agora, ou y revenir
-  agora desinstaller       tout retirer (~/.agora gardé pour ses sauvegardes)
-  AGORA_OFF=1              dans l'environnement d'une session : ne pas s'abonner
-Le service se met à jour seul (binaire signé, vérifié, retour à la version
-précédente s'il ne démarre pas).
+Afterward:
+  agora installer          re-run: checks and repairs, without opening the page
+  agora installer --revoir reopen the choices page
+  agora etat               the service, served sessions, cursors
+  agora off | agora on     detach this session from Agora, or reconnect
+  agora desinstaller       remove everything (~/.agora kept for its backups)
+  AGORA_OFF=1              in a session's environment: do not subscribe
+The service updates itself automatically (signed binary, verified, rolls back
+to the previous version if it fails to start).
 
-Sans jeton :
-  GET {b}/v2/installer[?os=windows]       le script d'amorçage
-  GET {b}/v2/onboarding/agora/versions    le manifeste de la version courante
+Without a token:
+  GET {b}/v2/installer[?os=windows]       the bootstrap script
+  GET {b}/v2/onboarding/agora/versions    the current version manifest
 """
     return PlainTextResponse(text)

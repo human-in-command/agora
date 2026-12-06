@@ -235,7 +235,7 @@ async def create_thread(request: Request, body: CreateBody,
     # reminder.
     view["reminders"] = [] if goal else [{
         "rule": "sans_but",
-        "line": f"ce fil n'a pas de but : le poser, une phrase mesurable — PUT "
+        "line": f"this thread has no goal: set one as a measurable sentence — PUT "
                 f"/v2/threads/{tid}/goal {{\"goal\": \"...\"}}"}]
     return v3.contract("POST", "/api/v3/threads", view)
 
@@ -248,7 +248,7 @@ async def list_threads(request: Request, response: Response,
                        type: Optional[Literal["closed"]] = Query(None),
                        tier: Optional[Literal["fresh", "warm", "cold", "archived"]] = Query(None),
                        view: Optional[Literal["owner"]] = Query(
-                           None, description="`owner` : l'annuaire"),
+                           None, description="`owner`: the directory"),
                        p: PageParams = Depends(page_params),
                        s: SessionAuth = Depends(require_session_or_operator)):
     """Les fils ou je suis participant, chacun avec son

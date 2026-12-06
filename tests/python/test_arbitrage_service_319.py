@@ -59,7 +59,7 @@ class VueArbitrage(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(v["niveaux"][20]["modele"], "glm-5.3")
         self.assertEqual(v["niveaux"][20]["compte"], "zai")
         self.assertFalse(v["niveaux"][20]["sature"])
-        self.assertIn("écarté", v["niveaux"][20]["explication"])
+        self.assertIn("discarded", v["niveaux"][20]["explication"])
         # rank 30 (coordinator): the notch under the level (GLM-5.3 high, zai, 25.7) never
         # comes before an exact member away from its threshold: Google (95.5) wins over
         # saturated Anthropic (115.0); never Carbon nor GLM-5.4 (both out of arbitration),
@@ -71,7 +71,7 @@ class VueArbitrage(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("carbon", v["niveaux"][30]["explication"])
         self.assertNotIn("glm-5.4", v["niveaux"][30]["explication"])
         self.assertNotIn("claude-opus-5.5", v["niveaux"][30]["explication"])
-        self.assertIn("écarté glm-5.3-high (zai, pression 26 — un cran sous le niveau)",
+        self.assertIn("discarded glm-5.3-high (zai, pressure 26 — one notch below level)",
                       v["niveaux"][30]["explication"])
         # rank 40 (expert): Anthropic saturated -> Google takes over directly at rank 40 with
         # gemini-4-neon-xhigh!

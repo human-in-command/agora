@@ -421,9 +421,9 @@ async def boucle(db, interval_s: float = INTERVAL_S, *,
     async def _step() -> None:
         n = await sign_filings(db)
         if n:
-            logger.info("rangements : %d signe(s) a l'auteur", n)
+            logger.info("filings: %d signal(s) sent to author", n)
 
-    await periodic_loop(_step, interval_s, log=logger, nom="rangements",
+    await periodic_loop(_step, interval_s, log=logger, nom="filings",
                             delai_initial_s=delai_initial_s)
 
 

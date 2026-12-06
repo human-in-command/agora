@@ -343,13 +343,13 @@ async def organisation(config, nom: str) -> int:
         try:
             org = await svc.new_organization(db, None, nom, clock.now())
         except AgoraError as e:
-            print(f"refuse : {e.body['why']}", file=sys.stderr)
+            print(f"refused: {e.body['why']}", file=sys.stderr)
             return 3
     finally:
         await db.close()
-    print(f"organisation « {org['name']} » creee (n° {org['id']}), avec son equipe "
-          f"« Général », sans membre. Y inviter son proprietaire : inviter --organisation "
-          f"\"{org['name']}\" --role owner.")
+    print(f"organization '{org['name']}' created (#{org['id']}), with its default team "
+          f"'{org.get('default_team', 'Général')}', no members yet. Invite its owner: "
+          f"inviter --organisation \"{org['name']}\" --role owner.")
     return 0
 
 
@@ -366,13 +366,13 @@ async def invite_person(config, org_name: str, role: str, equipe: str | None,
         await db.connect()
         o = await db.fetchone("SELECT id FROM organizations WHERE name = ?", (org_name,))
         if o is None:
-            print(f"refuse : aucune organisation « {org_name} ».", file=sys.stderr)
+            print(f"refused: no organization '{org_name}'.", file=sys.stderr)
             return 3
         team_id = None
         if equipe:
             t = await odb.team_by_name(db.rcon, o["id"], equipe)
             if t is None:
-                print(f"refuse : aucune equipe « {equipe} » dans « {org_name} ».",
+                print(f"refused: no team '{equipe}' in '{org_name}'.",
                       file=sys.stderr)
                 return 3
             team_id = t["id"]
@@ -380,13 +380,13 @@ async def invite_person(config, org_name: str, role: str, equipe: str | None,
             inv = await svc.invite_person(db, None, o["id"], role, team_id, pour, clock.now(),
                                     config.personnes.invitation_ttl_h, email)
         except AgoraError as e:
-            print(f"refuse : {e.body['why']}", file=sys.stderr)
+            print(f"refused: {e.body['why']}", file=sys.stderr)
             return 3
     finally:
         await db.close()
-    print(f"invitation dans « {org_name} » ({role}"
-          + (f", equipe « {equipe} »" if equipe else "") + f"), valable jusqu'au "
-          f"{inv['expires_at']} (UTC), une seule fois. Code, affiche cette seule fois :")
+    print(f"invitation into '{org_name}' ({role}"
+          + (f", team '{equipe}'" if equipe else "") + f"), valid until "
+          f"{inv['expires_at']} (UTC), single-use. Code, shown this once:")
     print(inv["code"])
     return 0
 
@@ -480,7 +480,7 @@ def main(argv=None) -> int:
                        help="inviter dans une organisation ; le code s'affiche une fois")
     i.add_argument("--organisation", required=True)
     i.add_argument("--role", choices=("owner", "admin", "member", "guest"), default="member")
-    i.add_argument("--equipe", help="une equipe de plus que « Général »")
+    i.add_argument("--equipe", help="an additional team besides the default team")
     i.add_argument("--pour", help="pour qui (libelle visible des admins)")
     i.add_argument("--email", required=True,
                    help="l'adresse de l'invite, l'identifiant de son compte")

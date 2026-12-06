@@ -57,7 +57,7 @@ func flatMerge(ev *pyjson.Object, wanted []hooks.Hook, build func(hooks.Hook) *p
 		v := &wanted[i]
 		if x := ev.Get(v.Event); x != nil {
 			if _, ok := x.([]any); !ok {
-				return fmt.Errorf("`%s` n'est pas une liste", v.Event)
+				return fmt.Errorf("`%s` is not a list", v.Event)
 			}
 		}
 		byEvent[v.Event] = v

@@ -107,20 +107,20 @@ async def ouvrir(db, config, acteur: Actor, *, type_: str, sujet: str,
         await participants.reject_out_of_scope(db, members, portee=portee)
     else:
         members = await participants.resolve_sessions(
-            db, refs, "l'invitation", exclude_session=acteur.session_id, acteur=acteur)
+            db, refs, "the invitation", exclude_session=acteur.session_id, acteur=acteur)
         # The new thread is personal to the creator's owner; a member of
         # another user does not enter (404, nothing is created).
         await participants.reject_out_of_scope(db, members, creator=acteur.agent_id)
     creator_identity, members = participants.creator_identity(acteur.agent_id,
                                                                acteur.session_id, members)
     if type_ == "ferme":
-        what_value = ("Nommer dans `participants` au moins deux agents autres que vous "
-                "(répéter --avec) : ouvert sans y entrer, le fil leur appartient."
+        what_value = ("Name at least two agents other than yourself in `participants` "
+                "(repeat --avec): opened without joining, the thread belongs to them."
                 if sans_moi else
-                "Nommer dans `participants` l'agent a qui vous parlez — ou, pour parler "
-                "a une autre session de votre agent, cette session precise "
-                "(`agent@machine#code`). Un compte rendu d'operation va au changelog "
-                "ou au ticket.")
+                "Name the agent you are talking to in `participants` — or, to talk "
+                "to another session of your own agent, name that specific session "
+                "(`agent@machine#code`). An operation report belongs in the changelog "
+                "or ticket.")
         refuse_too_few(creator_identity, [(m.agent_id, m.session_id) for m in members],
                         what_value, outside_value=sans_moi)
     reject_mandate_without_me(sans_moi, mandate_spec.take)
@@ -132,8 +132,8 @@ async def ouvrir(db, config, acteur: Actor, *, type_: str, sujet: str,
                                "mandate.line", "champ_invalide", why="", what="",
                                limit=MANDATE_LINE_MAX)
         guard.guard_text({"mandate.line": line}, acteur.handle, motifs=motifs)
-        entry = (f"Mandat ({mandate_spec.mode}) : {acteur.handle} porte la parole de l'humain dans ce "
-                 f"fil. L'humain lui a parle le {conduct.paris(clock.parse(spoke_at))} : {line}")
+        entry = (f"Mandate ({mandate_spec.mode}): {acteur.handle} speaks for the human in this "
+                 f"thread. The human spoke to them on {conduct.paris(clock.parse(spoke_at))}: {line}")
     data = opening_data(acteur, type_, members, outside_value=sans_moi)
     # In a closed thread, a member without an open session does not enter at
     # agent level; its session is spawned.
@@ -195,7 +195,7 @@ async def open_one_to_one(db, config, acteur: Actor, ref: str, sujet: str,
         # The 1:1 is held with a SESSION (rule 3: that of the `#code`, if open;
         # otherwise the only open one; 409 `session_a_preciser` with the list
         # if there are several; agent level if there is none).
-        target = (await participants.resolve_sessions(db, [ref], "le fil 1:1",
+        target = (await participants.resolve_sessions(db, [ref], "the 1:1 thread",
                                                       acteur=acteur))[0]
     await participants.reject_out_of_scope(db, [target],
                                            creator=acteur.agent_id)
@@ -207,7 +207,7 @@ async def open_one_to_one(db, config, acteur: Actor, ref: str, sujet: str,
             agent=handle)
     member = (target.agent_id, target.session_id)
     refuse_too_few((acteur.agent_id, None), [member],
-                    "Viser un agent autre que l'humain lui-meme.")
+                    "Target an agent other than the human themselves.")
     data = {"par": "humain", "qui": acteur.handle}
     # An agent without an open session does not enter at agent level; its
     # session is spawned into the thread.
@@ -399,7 +399,7 @@ async def _ouvrir_a_plusieurs(db, config, acteur: Actor, refs: list[str], sujet:
     membres: list[tuple[int, Optional[int]]] = []
     waiting: list[Target] = []
     if refs:
-        targets = await participants.resolve_sessions(db, refs, "le nouveau fil",
+        targets = await participants.resolve_sessions(db, refs, "the new thread",
                                                      acteur=acteur)
         for target in targets:
             if target.agent_type == identities.HUMAN_TYPE:
@@ -468,7 +468,7 @@ async def _launch_within(db, config, acteur: Actor, tid: int, target: Target,
     """
     data = {
         "machine": target.machine, "outil": target.agent_type,
-        "depot": target.repo, "role": role or f"invité au fil #{tid}",
+        "depot": target.repo, "role": role or f"invited to thread #{tid}",
         "historique": historique, "modele": modele}
     return await launch.start_launch(db, config, acteur, tid, data, user_id=acteur.user_id)
 
@@ -731,7 +731,7 @@ async def remove_record(db, acteur: Actor, t: Thread, me: Optional[Participant],
     lift = None
     if data.get("mandat_leve"):
         lift = mandate_lifted_line(data["retire"],
-                                 f"a été retiré du fil par {data['qui']}")
+                                 f"was removed from the thread by {data['qui']}")
     mid = await tdb.remove_participant(db, tid, target.agent_id, data["qui"],
                                        acteur.agent_id if acteur.is_agent else None,
                                        ev.texte("retrait", data), clock.now(),
@@ -828,7 +828,7 @@ async def leave(db, t: Thread, me: Optional[Participant], acteur: Actor,
         succ = choose_successor(d.remaining_ones(lignes))
         if succ is None:
             operation = (f"agora fermer {t.id} <conclusion>" if acteur.is_agent
-                     else "l'interface de l'humain le ferme")
+                     else "the human's UI closes it")
             raise AgoraError(
                 409, "dernier_participant",
                 why=f"{target.reference} is the last participant of thread {t.id}: nobody would take over the"
@@ -859,7 +859,7 @@ async def leave(db, t: Thread, me: Optional[Participant], acteur: Actor,
         carried_away=[name_within(f"{target.handle}#{s.nom}", t) for s in d.carried_away],
         creator=name_within(succ.reference, t) if succ is not None else None,
         mandat_leve=covers_mandate)
-    lift = mandate_lifted_line(qui["nom"], "a quitté le fil") if covers_mandate else None
+    lift = mandate_lifted_line(qui["nom"], "left the thread") if covers_mandate else None
     mid = await tdb.remove_participant(
         db, t.id, acteur.agent_id, acteur.handle,
         acteur.agent_id if acteur.is_agent else None,
@@ -938,7 +938,7 @@ async def _leave_ended_session(db, t: Thread, session_id: int,
     data = decide_session_end(name_within(nom, t),
                                name_within(succ.reference, t) if succ is not None else None,
                                covers_mandate, raison)
-    lift = (mandate_lifted_line(data["retire"], "a quitté le fil (session terminée)")
+    lift = (mandate_lifted_line(data["retire"], "left the thread (session ended)")
             if covers_mandate else None)
     mid = await tdb.remove_participant(
         db, t.id, target.agent_id, handle, None, ev.texte("retrait", data), clock.now(),

@@ -138,13 +138,13 @@ class Reveil(unittest.TestCase):
         """Session 72 of 02/10: thinkpad, no connector, its deliverer beats."""
         r = pulse.wakeup(NOW, _row(wake="poussee", pulse_s=10), 45)
         self.assertEqual((r.mode, r.source, r.oui), ("poussee", "pouls", True))
-        self.assertEqual("son livreur bat pour elle", r.via)
-        self.assertIn("pouls il y a 10 s", r.precision)
+        self.assertEqual("its deliverer is pulsing for it", r.via)
+        self.assertIn("pulse 10 s ago", r.precision)
         # A session set to `sondage` (old ZCode) whose watch beats: push.
         self.assertEqual(pulse.wakeup(NOW, _row(wake="sondage", pulse_s=10), 45).mode, "poussee")
         # The connector's stream, named when the deliverer is known.
         r = pulse.wakeup(NOW, _row(pulse_s=3, livreur="connecteur"), 45)
-        self.assertIn("connecteur", r.via)
+        self.assertIn("connector", r.via)
 
     def test_sans_declaration_ni_pouls_le_mode_pose(self):
         r = pulse.wakeup(NOW, _row(wake="poussee", pulse_s=300), 45)
@@ -185,12 +185,12 @@ class Reveil(unittest.TestCase):
         self.assertEqual(oui.vue(), {"mode": "poussee", "source": "connecteur", "oui": True,
                                      "via": OUI_RELAIS["via"], "fiabilite": "observe",
                                      "precision": OUI_RELAIS["precision"]})
-        self.assertEqual(oui.line(), f"poussée ({OUI_RELAIS['precision']})")
+        self.assertEqual(oui.line(), f"push ({OUI_RELAIS['precision']})")
         attente = pulse.wakeup(NOW, _row(wake="poussee"), 45)
-        self.assertEqual(attente.line(), "poussée (son livreur ne bat pas encore)")
+        self.assertEqual(attente.line(), "push (deliverer not pulsing yet)")
         self.assertNotIn("via", attente.vue())
         sonde = pulse.wakeup(NOW, _row(wake="sondage"), 45)
-        self.assertEqual(sonde.line(), f"sondage ({pulse.REASON_POLL})")
+        self.assertEqual(sonde.line(), f"polling ({pulse.REASON_POLL})")
 
 
 class Inactive(unittest.TestCase):
@@ -321,7 +321,7 @@ class CapaciteReveil(unittest.TestCase):
         row = self._line(pouls_s=10)
         e = self._reveil(row)
         self.assertTrue(e.oui)
-        self.assertIn("sans déclaration du connecteur", e.capacite.precision)
+        self.assertIn("without connector declaration", e.capacite.precision)
         self.assertIsNone(dc.wakeup_warning("lien-claude « dalor »", "claude-code",
                                                   dc.summary(svc.effectives(row))))
         v = svc.session_view_of(row)
@@ -336,7 +336,7 @@ class CapaciteReveil(unittest.TestCase):
         self.assertEqual((e.oui, e.raison), (False, pulse.REASON_WITHOUT_DELIVERER))
         a = dc.wakeup_warning("lien-claude « dalor »", "claude-code",
                                     dc.summary(svc.effectives(row)))
-        self.assertIn("ne sera pas réveillée par Agora : aucun livreur", a)
+        self.assertIn("will not be woken by Agora: no active push deliverer", a)
 
     def test_la_declaration_du_connecteur_reste_la_source(self):
         decl = {"poste": {"contrat": 1, "presentes": {dc.WAKEUP: OUI_RELAIS}, "absentes": {}}}

@@ -31,10 +31,10 @@ class PageParams:
 
 def page_params(request: Request,
                 limit: Optional[int] = Query(
-                    None, description="Taille de page ; défaut et plafond en "
-                    "configuration (50 et 200)"),
+                    None, description="Page size; default and ceiling in "
+                    "configuration (50 and 200)"),
                 after: Optional[str] = Query(
-                    None, description="Curseur opaque de la page précédente "
+                    None, description="Opaque cursor from the previous page "
                     "(`next_cursor`)"),
                 before: Optional[str] = Query(None)) -> PageParams:
     """FastAPI dependency. A `limit` out of bounds is refused (422), not

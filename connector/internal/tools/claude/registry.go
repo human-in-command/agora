@@ -62,7 +62,7 @@ func (c *Claude) DetectInstallation() (*contract.Installation, error) {
 	}
 	name := machine.Base(machine.RealPath(b))
 	if VersionRe.MatchString(name) {
-		return &contract.Installation{Tool: Tool, Binary: b, Version: name, SourceVersion: "nom du binaire"}, nil
+		return &contract.Installation{Tool: Tool, Binary: b, Version: name, SourceVersion: "binary name"}, nil
 	}
 	cmd, end := machine.CommandWithTimeout(20*time.Second, b, "--version")
 	defer end()
@@ -201,7 +201,7 @@ func (c *Claude) KeyWithPID() bool { return true }
 // LocalSessionIn: same, in an already read registry (nil: re-read).
 func (c *Claude) LocalSessionIn(ref contract.SessionRef, registry []*pyjson.Object) (*contract.LocalSession, *contract.No) {
 	if !c.hasPrimitive() {
-		return nil, &contract.No{Reason: "l'adaptateur machine " + c.machine.Name() + " ne sait pas dire si un " +
+		return nil, &contract.No{Reason: "machine adapter " + c.machine.Name() + " cannot tell whether a " +
 			"process is alive: sessions registry unreadable"}
 	}
 	if registry == nil {
@@ -303,10 +303,10 @@ func (c *Claude) DeliverCondition(s *contract.LocalSession) string {
 	}
 	ok, err := isChannel(s.Socket)
 	if err != nil {
-		return "socket de messagerie de la session disparue"
+		return "session messaging socket disappeared"
 	}
 	if !ok {
-		return "la socket de messagerie de la session n'est plus une socket"
+		return "session messaging socket is no longer a socket"
 	}
 	return "no deliverer: the machine connector does not deliver to this session (it " +
 		"will be handed over on its next startup)"

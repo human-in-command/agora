@@ -97,41 +97,41 @@ class PassationDocumentsEpingles(unittest.TestCase):
     def test_consigne_normale_met_en_avant_les_documents_epingles_a_lire(self):
         thread_rows = self._fils_exemple()
         c = R.consigne(requester="Clara", old_session="assistant-claude#woduf",
-                       handoff_note="## En cours\nRAS.", thread_rows=thread_rows)
-        self.assertIn("## 📌 Documents épinglés à lire avant d'agir", c)
-        self.assertIn("`agora document 2479 954` (« Cadre d'accompagnement », v2)", c)
-        self.assertIn("`agora document 2479 953` (« Journal de suivi », v5)", c)
-        self.assertIn("`agora assemblage lire 2479 1208` (« Plan d'action »)", c)
-        self.assertLess(c.index("## 📌 Documents épinglés à lire avant d'agir"),
-                        c.index("Sa passation :"))
-        self.assertIn("📌 Documents épinglés (à lire) :", c)
+                       handoff_note="## In progress\nRAS.", thread_rows=thread_rows)
+        self.assertIn("## 📌 Pinned documents to read before acting", c)
+        self.assertIn('`agora document 2479 954` ("Cadre d\'accompagnement", v2)', c)
+        self.assertIn('`agora document 2479 953` ("Journal de suivi", v5)', c)
+        self.assertIn('`agora assemblage lire 2479 1208` ("Plan d\'action")', c)
+        self.assertLess(c.index("## 📌 Pinned documents to read before acting"),
+                        c.index("Handoff note:"))
+        self.assertIn("📌 Pinned documents (to read):", c)
 
     def test_consigne_secours_credit_inclut_aussi_les_documents_epingles(self):
         thread_rows = self._fils_exemple()
         c = R.consigne(requester="Agora", old_session="assistant-zcode#woduf",
                        handoff_note="", thread_rows=thread_rows, fallback_credit=True)
-        self.assertIn("## 📌 Documents épinglés à lire avant d'agir", c)
-        self.assertIn("`agora document 2479 954` (« Cadre d'accompagnement », v2)", c)
+        self.assertIn("## 📌 Pinned documents to read before acting", c)
+        self.assertIn('`agora document 2479 954` ("Cadre d\'accompagnement", v2)', c)
 
     def test_aide_memoire_sortant_mentionne_les_epingles(self):
         lignes = R.memory_aid_lines(self._fils_exemple())
         joint = "\n".join(lignes)
-        self.assertIn("3 épinglés", joint)
+        self.assertIn("3 pinned", joint)
 
     def test_reveils_configures_exposes_a_titre_consultatif_aux_passations(self):
         thread_rows = self._fils_exemple()
         thread_rows[0]["reveils"] = [
-            {"numero": 4, "prochain": "27/11 09:00", "cadence": "chaque jour à 09:00",
+            {"numero": 4, "prochain": "27/11 09:00", "cadence": "every day at 09:00",
              "texte": "Point quotidien suivi Charles"},
         ]
         for secours in (False, True):
             c = R.consigne(requester="Clara", old_session="assistant-claude#woduf",
-                           handoff_note="## En cours\nRAS.", thread_rows=thread_rows, fallback_credit=secours)
-            self.assertIn("## ⏰ Réveils configurés sur tes fils (information consultative)", c)
-            self.assertIn("information consultative", c)
-            self.assertIn("oubliés d'être supprimés ou mis à jour", c)
-            self.assertIn("agora reveil-retirer <fil> <n>", c)
-            self.assertIn("`#4` prochain 27/11 09:00 (chaque jour à 09:00) « Point quotidien suivi Charles »", c)
+                           handoff_note="## In progress\nRAS.", thread_rows=thread_rows, fallback_credit=secours)
+            self.assertIn("## ⏰ Scheduled wake-ups on your threads (advisory)", c)
+            self.assertIn("advisory", c)
+            self.assertIn("forgotten or left outdated", c)
+            self.assertIn("agora reveil-retirer <thread> <n>", c)
+            self.assertIn('`#4` next 27/11 09:00 (every day at 09:00) "Point quotidien suivi Charles"', c)
 
 
 if __name__ == "__main__":

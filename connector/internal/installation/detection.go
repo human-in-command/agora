@@ -73,7 +73,7 @@ func Detect(ctx Context, m contract.Machine) *Detection {
 		if i == nil {
 			continue
 		}
-		lib := "Brancher " + toolLabel(o)
+		lib := "Connect " + toolLabel(o)
 		if i.Version != "" {
 			lib += " " + i.Version
 		}

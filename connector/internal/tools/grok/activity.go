@@ -42,7 +42,7 @@ func addResult(t *tokens, r Result, at string) *tokens {
 
 func (a *Agent) noteResult(c *conversation, r Result) {
 	if r.Session != "" {
-		a.attach(c, r.Session, "sortie du tour")
+		a.attach(c, r.Session, "turn output")
 	} else if r.HasEvents && c.SessionUUID != "" {
 		a.attach(c, c.SessionUUID, "identifier set at spawn")
 	}

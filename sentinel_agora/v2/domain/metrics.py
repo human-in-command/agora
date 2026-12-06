@@ -369,7 +369,7 @@ def fenetre(modele: Optional[str], contexte_max: Optional[int],
         return Window(declared_one, "poste", None)
     if modele and modele.lower().endswith(SUFFIXE_1M):
         return Window(WINDOW_1M, "modele", "officiel",
-                       "suffixe [1m] de Claude Code : fenêtre d'un million")
+                       "Claude Code [1m] suffix: 1M context window")
     input_count = catalog_model(modele, models)
     if input_count is not None:
         return Window(input_count.fenetre, "catalogue", input_count.fiabilite, input_count.source)
@@ -377,7 +377,7 @@ def fenetre(modele: Optional[str], contexte_max: Optional[int],
     if family is not None:
         return family
     return Window(None, None, None,
-                   "fenêtre inconnue (ni mesurée, ni au catalogue, ni de famille connue pour ce modèle)"
+                   "unknown window (neither measured, nor in catalog, nor known family for this model)"
                    if modele else None)
 
 
@@ -524,30 +524,30 @@ def sort_upload(item: Mapping, session: Optional[Mapping], machine_id: int,
     - every measured field must be covered by a capability the send declares
       present (`capacite_non_declaree`)."""
     sid = item.get("session_id")
-    unknown_one = {"code": "inconnue", "raison": f"session {sid} inconnue d'Agora"}
+    unknown_one = {"code": "inconnue", "raison": f"session {sid} unknown to Agora"}
     if session is None:
         return unknown_one
     if session.get("machine_id") != machine_id:
         if not ownership.owns(proprietaire, session.get("proprietaire")):
             return unknown_one
         return {"code": "autre_machine",
-                "raison": f"la session {sid} n'est pas une session de cette machine : un "
-                          "poste ne mesure que les sessions de sa machine"}
+                "raison": f"session {sid} does not belong to this machine: a "
+                          "host only measures sessions on its own machine"}
     if session.get("ended_at") is not None:
-        return {"code": "session_terminee", "raison": f"la session {sid} est terminée"}
+        return {"code": "session_terminee", "raison": f"session {sid} has ended"}
     present_ones = item.get("presentes") or {}
     missing = item.get("absentes") or {}
     outside = sorted(c for c in (*present_ones, *missing) if c not in allowed_ones)
     if outside:
         return {"code": "capacite_hors_poste",
-                "raison": "le connecteur ne déclare pour une session que "
-                          f"{', '.join(allowed_ones)} (lu : {', '.join(outside)})"}
+                "raison": "the connector may only declare for a session: "
+                          f"{', '.join(allowed_ones)} (received: {', '.join(outside)})"}
     metrics = item.get("mesures") or {}
     lacking = sorted({CAP_OF_FIELD[k] for k, v in metrics.items()
                      if v is not None and k in CAP_OF_FIELD and CAP_OF_FIELD[k] not in present_ones})
     if lacking:
         return {"code": "capacite_non_declaree",
-                "raison": "mesure refusée : capacité non déclarée présente dans le même envoi "
+                "raison": "measurement refused: capability not declared present in the same payload "
                           f"({', '.join(lacking)})"}
     return None
 
@@ -571,30 +571,29 @@ def _thousands(n: int) -> str:
 
 
 def size_value(used: Optional[int], maxi: Optional[int]) -> str:
-    """« 870 000 / 1 000 000 (87 %) », or « 870 000 tokens » without a
-    window."""
+    """'870 000 / 1 000 000 (87%)', or '870 000 tokens (unknown window)'."""
     if used is None:
-        return "contexte non mesuré"
+        return "context not measured"
     if maxi:
-        return f"{_thousands(used)} / {_thousands(maxi)} ({percentage(used, maxi)} %)"
-    return f"{_thousands(used)} tokens (fenêtre inconnue)"
+        return f"{_thousands(used)} / {_thousands(maxi)} ({percentage(used, maxi)}%)"
+    return f"{_thousands(used)} tokens (unknown window)"
 
 
 def session_line(who: str, used: Optional[int], maxi: Optional[int]) -> str:
     """The line dropped into the session (breadcrumb, at most 200 characters):
     what is asked of it and why. It is the human who types /compact, the
     session has nothing to run."""
-    t = f"Ton contexte : {size_value(used, maxi)}. " if used is not None else ""
-    return (f"{who} demande un compactage. {t}Termine l'étape en cours proprement ; "
-            "c'est l'humain qui tapera /compact.")[:200]
+    t = f"Your context: {size_value(used, maxi)}. " if used is not None else ""
+    return (f"{who} requested compaction. {t}Finish the current step cleanly; "
+            "the human will type /compact.")[:200]
 
 
 def human_line(name_value: str, used: Optional[int], maxi: Optional[int]) -> str:
-    """What "For You" tells the human."""
+    """What 'For You' tells the human."""
     p = percentage(used, maxi)
     if p is not None:
-        return f"La session {name_value} approche de {p} % de son contexte : tape /compact dans la session."
+        return f"Session {name_value} is approaching {p}% of its context: type /compact in the session."
     if used is not None:
-        return (f"La session {name_value} a {_thousands(used)} tokens de contexte (fenêtre inconnue) : "
-                "tape /compact dans la session.")
-    return f"Compactage demandé pour la session {name_value} : tape /compact dans la session."
+        return (f"Session {name_value} has {_thousands(used)} context tokens (unknown window): "
+                "type /compact in the session.")
+    return f"Compaction requested for session {name_value}: type /compact in the session."

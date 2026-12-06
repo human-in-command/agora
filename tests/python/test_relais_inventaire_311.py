@@ -88,17 +88,17 @@ class TriEtInventaire(unittest.TestCase):
         ]
         c = R.consigne(requester="Clara", old_session="assistant-claude#Assistant personnel",
                        handoff_note="## La suite\nTraiter le point matinal.", thread_rows=thread_rows)
-        self.assertIn("## Inventaire système de tes fils repris", c)
-        self.assertIn("**#259 « Assistant personnel »** (activité 23/11 01:50 · avec clara@agora, compta-claude#suivi)", c)
-        self.assertIn("But : Coordonner les sujets quotidiens de Clara", c)
-        self.assertIn("Demandes pour toi : #102801 de clara@agora (en_cours)", c)
-        self.assertIn("Demandes que tu attends : #102790 → compta-claude@sentinel", c)
-        self.assertIn("Réveils actifs : #3 prochain 23/11 08:30", c)
+        self.assertIn("## System inventory of your taken-over threads", c)
+        self.assertIn('**#259 "Assistant personnel"** (activity 23/11 01:50 · with clara@agora, compta-claude#suivi)', c)
+        self.assertIn("Goal: Coordonner les sujets quotidiens de Clara", c)
+        self.assertIn("Requests for you: #102801 from clara@agora (en_cours)", c)
+        self.assertIn("Requests you are waiting on: #102790 → compta-claude@sentinel", c)
+        self.assertIn("Active wake-ups: #3 next 23/11 08:30", c)
         self.assertIn("Point matinal", c)
-        self.assertIn("note #412 « Suivi hebdo »", c)
-        self.assertIn("assemblage #398 « Arbitrage budget »", c)
-        self.assertIn("**#2129 « Veille livres »** (activité 21/11 10:00 · seule)", c)
-        self.assertLess(c.index("## Inventaire système"), c.index("Sa passation :"))
+        self.assertIn('note #412 "Suivi hebdo"', c)
+        self.assertIn('assemblage #398 "Arbitrage budget"', c)
+        self.assertIn('**#2129 "Veille livres"** (activity 21/11 10:00 · alone)', c)
+        self.assertLess(c.index("## System inventory"), c.index("Handoff note:"))
 
     def test_consigne_riche_au_plafond_tient_dans_content_max(self):
         """Even with 30 threads all filled (goal, participants, requests, wake-ups, documents) and a
@@ -139,7 +139,7 @@ class TriEtInventaire(unittest.TestCase):
         self.assertLessEqual(len(lignes), R.OUTGOING_REMINDER_LINES_MAX)
         for l in lignes:
             self.assertLessEqual(len(l), ARIANE_LINE_MAX)
-        self.assertIn("ne les liste pas de mémoire", lignes[0])
+        self.assertIn("no need to list from memory", lignes[0])
         self.assertIn("(+", lignes[-1])
 
 

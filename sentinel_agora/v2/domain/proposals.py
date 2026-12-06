@@ -43,7 +43,7 @@ WITHDRAWN = "retiree"
 STATES = (OPEN, ACCEPTED, REJECTED, WITHDRAWN)
 # The reason of a proposal and of a refusal: a line or two.
 REASON_MAX = 500
-REASON_SUPERSEDED = "remplacée par une proposition plus récente"
+REASON_SUPERSEDED = "superseded by a newer proposal"
 
 
 def _invalid(nom: str, problem: str, what: str) -> RefusDomaine:
@@ -169,22 +169,22 @@ def _read(thread_id: int, proposition_id: int) -> str:
 def line_proposal(who: str, operation: str, bloc_id: int, proposition_id: int, thread_id: int,
                       subject: str) -> str:
     """For the author of the block: someone proposes to change it."""
-    what = "une modification" if operation == EDIT else "l'archivage"
-    return ariane_line(f"{who} propose {what} de ton bloc #{bloc_id}, fil", thread_id, subject,
+    what = "an edit to" if operation == EDIT else "archiving"
+    return ariane_line(f"{who} proposed {what} your block #{bloc_id}, thread", thread_id, subject,
                        _read(thread_id, proposition_id))
 
 
 def line_decision(who: str, etat: str, bloc_id: int, proposition_id: int, thread_id: int,
                    subject: str) -> str:
     """For the author of the proposal: accepted or refused."""
-    verb = "accepté" if etat == ACCEPTED else "refusé"
-    return ariane_line(f"{who} a {verb} ta proposition #{proposition_id} sur le bloc "
-                       f"#{bloc_id}, fil", thread_id, subject, _read(thread_id, proposition_id))
+    verb = "accepted" if etat == ACCEPTED else "rejected"
+    return ariane_line(f"{who} {verb} your proposal #{proposition_id} on block "
+                       f"#{bloc_id}, thread", thread_id, subject, _read(thread_id, proposition_id))
 
 
 def line_correction(who: str, operation: str, bloc_id: int, thread_id: int, subject: str) -> str:
     """For the author of the block: the human corrected (or archived) it right
     away."""
-    verb = "corrigé" if operation == EDIT else "archivé"
-    return ariane_line(f"{who} a {verb} ton bloc #{bloc_id}, fil", thread_id, subject,
+    verb = "edited" if operation == EDIT else "archived"
+    return ariane_line(f"{who} {verb} your block #{bloc_id}, thread", thread_id, subject,
                        f" — agora bloc lire {thread_id} {bloc_id} --versions")

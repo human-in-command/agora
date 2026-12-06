@@ -697,12 +697,12 @@ def validate_default_efforts(values) -> Optional[str]:
     Pure."""
     from .domain.launch import Refusal, check_reasoning
     if not isinstance(values, dict):
-        return "une table `outil: niveau` est attendue"
+        return "expected a `tool: level` mapping"
     for outil, niveau in values.items():
         if not isinstance(outil, str) or not outil.strip() or len(outil) > 40:
-            return f"outil invalide : {outil!r}"
+            return f"invalid tool: {outil!r}"
         if not isinstance(niveau, str) or not niveau.strip():
-            return f"{outil} : un niveau d'effort est attendu (reçu : {niveau!r})"
+            return f"{outil}: an effort level is expected (received: {niveau!r})"
         try:
             check_reasoning(outil, niveau)
         except Refusal as r:
@@ -717,17 +717,17 @@ def validate_model_efforts(values) -> Optional[str]:
     from .domain.launch import Refusal, check_model_reasoning
     from .domain.metrics import RE_MODELE
     if not isinstance(values, dict):
-        return "une table `outil: {modele: niveau}` est attendue"
+        return "expected a `tool: {model: level}` mapping"
     for outil, models in values.items():
         if not isinstance(outil, str) or not outil.strip() or len(outil) > 40:
-            return f"outil invalide : {outil!r}"
+            return f"invalid tool: {outil!r}"
         if not isinstance(models, dict):
-            return f"{outil} : une table `modele: niveau` est attendue"
+            return f"{outil}: expected a `model: level` mapping"
         for modele, niveau in models.items():
             if not isinstance(modele, str) or not RE_MODELE.match(modele):
-                return f"{outil} : identifiant de modele invalide : {modele!r}"
+                return f"{outil}: invalid model identifier: {modele!r}"
             if not isinstance(niveau, str) or not niveau.strip():
-                return f"{outil} / {modele} : un niveau d'effort est attendu (reçu : {niveau!r})"
+                return f"{outil} / {modele}: an effort level is expected (received: {niveau!r})"
             try:
                 check_model_reasoning(outil, modele, niveau)
             except Refusal as r:
@@ -741,7 +741,7 @@ def _validate_agent_colors(values) -> Optional[str]:
     it the repository falls back to slate grey, not an error). Returns the
     reason, or None."""
     if not isinstance(values, dict):
-        return "une table `depot: case` est attendue"
+        return "expected a `repo: slot` mapping"
     for repo, slot in values.items():
         if not isinstance(repo, str) or not repo.strip():
             return f"depot invalide : {repo!r}"

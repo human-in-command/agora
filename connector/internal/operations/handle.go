@@ -428,7 +428,7 @@ func (sv *Service) Handle(req any, pid int, aPID bool) (out *pyjson.Object) {
 			}
 			return sv.rep(grammar.REFUSAL, rl.Line(), notes)
 		case errors.As(err, &ra):
-			sv.journal(fmt.Sprintf("commande %s session %d : refus %s", name, ident.SessionID, ra.ErrorName))
+			sv.journal(fmt.Sprintf("command %s session %d: refusal %s", name, ident.SessionID, ra.ErrorName))
 			return sv.rep(grammar.REFUSAL, AgoraRefusal(ra)+Hint(ra, args), notes)
 		case errors.As(err, &inj):
 			return sv.rep(grammar.REFUSAL, "refusal agora_unreachable: "+inj.Error()+" → retry in a minute; "+
@@ -438,11 +438,11 @@ func (sv *Service) Handle(req any, pid int, aPID bool) (out *pyjson.Object) {
 		return sv.rep(grammar.REFUSAL, "refusal connector_error: "+typeLabel(err)+" in \""+name+"\" → "+
 			"retry; if it comes back, tell the machine's owner", notes)
 	}
-	what := "refus"
+	what := "refusal"
 	if s.Code == grammar.OK {
 		what = "ok"
 	}
-	sv.journal(fmt.Sprintf("commande %s session %d (%s) : %s", name, ident.SessionID, ident.Source, what))
+	sv.journal(fmt.Sprintf("command %s session %d (%s): %s", name, ident.SessionID, ident.Source, what))
 	return sv.rep(s.Code, s.Output(pyjson.Truthy(m["json"])), notes)
 }
 

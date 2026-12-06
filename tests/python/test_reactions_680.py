@@ -20,8 +20,8 @@ class Jeu(unittest.TestCase):
         self.assertEqual(rx.EMOJIS, ("👍", "❤️", "🎉", "👏", "🙏", "✅",
                                      "👀", "🤔", "🚀", "⚠️", "😕", "👎"))
         self.assertEqual(len(set(rx.EMOJIS)), 12)
-        self.assertEqual(rx.LABELS["😕"], "Pas convaincu")
-        self.assertEqual(rx.LABELS["❤️"], "J’adore")
+        self.assertEqual(rx.LABELS["😕"], "Not convinced")
+        self.assertEqual(rx.LABELS["❤️"], "Love it")
 
     def test_selecteur_de_variante_conserve_et_accepte(self):
         self.assertTrue(rx.valid_emoji("❤\ufe0f"))
@@ -32,12 +32,12 @@ class Jeu(unittest.TestCase):
             self.assertEqual(unquote(quote(e, safe="")), e)
 
     def test_aligne_sur_le_front(self):
-        """The server's set and that of reactions-pur.js: same order, same labels."""
+        """The server's set and that of reactions-pure.js: same 12 emojis in the same order."""
         src = (Path(__file__).resolve().parents[2] / "sentinel_agora/v2/static/js/reactions-pure.js"
                ).read_text(encoding="utf-8")
         bloc = src.split("export const SET = [", 1)[1].split("];", 1)[0]
         front = re.findall(r"\['([^']+)', '([^']+)'\]", bloc)
-        self.assertEqual(tuple(front), rx.PLAY)
+        self.assertEqual(tuple(e for e, _ in front), rx.EMOJIS)
 
     def test_valide(self):
         self.assertTrue(rx.valid_emoji("👍"))
@@ -101,17 +101,17 @@ class Notification(unittest.TestCase):
     def test_texte(self):
         self.assertEqual(
             rx.notification_line("clara@agora", "👍", 14301, "Pour les réactions : je propose…"),
-            "clara@agora a réagi 👍 à ton message 14301 « Pour les réactions : je propose… »\n"
-            "Pas de réponse attendue — finis ton tour par « Terminé. ».")
+            'clara@agora reacted 👍 to your message 14301 "Pour les réactions : je propose…"\n'
+            'No reply expected — end your turn with "Done.".')
 
     def test_sans_extrait(self):
         self.assertEqual(rx.notification_line("clara@agora", "🙏", 7, ""),
-                         "clara@agora a réagi 🙏 à ton message 7\nPas de réponse attendue — finis ton tour par « Terminé. ».")
+                         'clara@agora reacted 🙏 to your message 7\nNo reply expected — end your turn with "Done.".')
 
     def test_tient_dans_une_ligne_d_ariane(self):
         ligne = rx.notification_line("x" * 120 + "@agora", "👍", 99999999, "y" * 80)
         self.assertLessEqual(len(ligne), ARIANE_LINE_MAX)
-        self.assertTrue(ligne.endswith("Pas de réponse attendue — finis ton tour par « Terminé. »."))
+        self.assertTrue(ligne.endswith('No reply expected — end your turn with "Done.".'))
 
     def test_qui_est_prevenu(self):
         self.assertTrue(rx.to_notify(True, "claude", 4))
@@ -133,11 +133,11 @@ class Pastilles(unittest.TestCase):
         self.assertEqual(list(out), [1, 2])
         self.assertEqual([p["emoji"] for p in out[1]], ["👍", "❤️", "👏", "😕"])   # palette order
         pouce = out[1][0]
-        self.assertEqual(pouce, {"emoji": "👍", "libelle": "D’accord", "count": 2, "mine": True,
+        self.assertEqual(pouce, {"emoji": "👍", "libelle": "Agreed", "count": 2, "mine": True,
                                  "who": [{"nom": "Clara", "moi": True},
                                          {"nom": "Camille", "moi": False}]})  # order of setting
         self.assertFalse(out[1][2]["mine"])
-        self.assertEqual(out[2], [{"emoji": "🙏", "libelle": "Merci", "count": 1, "mine": False,
+        self.assertEqual(out[2], [{"emoji": "🙏", "libelle": "Thanks", "count": 1, "mine": False,
                                    "who": [{"nom": "Camille", "moi": False}]}])
 
     def test_sans_lecteur_rien_n_est_mien(self):
@@ -147,7 +147,7 @@ class Pastilles(unittest.TestCase):
     def test_emoji_hors_jeu_garde_apres_la_palette(self):
         out = rx.badges([_l(1, "😂", 1, "Clara", "t0"), _l(1, "🤡", 1, "Clara", "t1"), _l(1, "👎", 1, "Clara", "t2")], 1)
         self.assertEqual([p["emoji"] for p in out[1]], ["👎", "😂", "🤡"])
-        self.assertEqual(out[1][1]["libelle"], "Mort de rire")
+        self.assertEqual(out[1][1]["libelle"], "Laughing")
         self.assertEqual(out[1][2]["libelle"], "🤡")
 
     def test_vide(self):

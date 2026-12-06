@@ -43,9 +43,9 @@ class DescriptionsModeles302(unittest.TestCase):
         self.assertEqual(r_gem, [10, 20, 30, 32, 35, 40, 110])
         self.assertEqual(dm.describe_model("gemini-4-hydrogen-low")["repere"], "≈ Haiku")
         self.assertEqual(dm.describe_model("gemini-4-neon-medium")["repere"], "≈ Sonnet")
-        self.assertIn("coordinateur", dm.describe_model("gemini-4-neon-high")["repere"])
-        self.assertEqual(dm.describe_model("gemini-4-neon-xhigh")["repere"], "expert Google")
-        self.assertIn("manuel", dm.describe_model("gemini-4-carbon-high")["repere"])
+        self.assertIn("coordinator", dm.describe_model("gemini-4-neon-high")["repere"])
+        self.assertEqual(dm.describe_model("gemini-4-neon-xhigh")["repere"], "Google expert")
+        self.assertIn("manual", dm.describe_model("gemini-4-carbon-high")["repere"])
 
         # ZCode: Flash (10) < GLM-5.3 (20, Sonnet level) < GLM-5.4 (32, manual, outside
         # auto arbitration)
@@ -56,11 +56,11 @@ class DescriptionsModeles302(unittest.TestCase):
         ]
         self.assertEqual(r_glm, [10, 32, 20])
         self.assertIn("👁", dm.describe_model("GLM-5.4")["media"])
-        self.assertIn("manuel", dm.describe_model("GLM-5.4")["repere"])
+        self.assertIn("manual", dm.describe_model("GLM-5.4")["repere"])
         self.assertEqual(dm.describe_model("GLM-5.3")["repere"], "≈ Sonnet")
         # GLM 5.3 asked at effort high: a notch under the coordinators (29)
         self.assertEqual(dm.describe_model("account:zai-individual-coding-plan/GLM-5.3-high")["rang"], 29)
-        self.assertIn("coordinateur", dm.describe_model("glm-5.3-high")["repere"])
+        self.assertIn("coordinator", dm.describe_model("glm-5.3-high")["repere"])
 
     def test_opus_5_5_point_retire_des_candidats_arbitrables_mais_decrit(self):
         self.assertIn("claude-opus-5-5", dm.all_keys())

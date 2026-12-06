@@ -320,9 +320,9 @@ async def _own_session(db, qui: Actor, user_id: Optional[int], ref: str) -> Sess
 
 
 def _end_prevue(fin: dl.ModeEnd) -> str:
-    return {"terminer": "elle sera terminée par sa machine",
-            "fermer": "elle sera fermée dans Agora (processus mort)",
-            "marquer": "tenue hors d'Agora, elle sera marquée « relayée » et prévenue"}[
+    return {"terminer": "it will be terminated by its host",
+            "fermer": "it will be closed in Agora (dead process)",
+            "marquer": "managed outside Agora, it will be marked \"handed off\" and notified"}[
         dr.decision_end(fin)]
 
 
@@ -422,9 +422,9 @@ async def ask(db, config, qui: Actor, ref: str, *, user_id: Optional[int],
         choix = dr.mention_choice(params["choix"])
         return {"relais": await vue(db, rel, config),
                 "fin": dr.decision_end(ctx["fin"]),
-                "ligne": (f"{_name(row)} relayée en secours ({reason_credit or 'crédit épuisé'}) "
-                          f"sur {params['machine']} ({params['outil']}, {params['lieu']}"
-                          f"{', ' + choix if choix else ''}) ; puis l'ancienne : {fin}")}
+                "ligne": (f"{_name(row)} handed off in fallback mode ({reason_credit or 'credit exhausted'}) "
+                          f"on {params['machine']} ({params['outil']}, {params['lieu']}"
+                          f"{', ' + choix if choix else ''}); then the previous session: {fin}")}
     line = (line_request_custom
              or (dra.line_request(contexte=contexte or 0, seuil=seuil or 0, delay_min=delay)
                  if declencheur == dra.AUTO
@@ -440,10 +440,10 @@ async def ask(db, config, qui: Actor, ref: str, *, user_id: Optional[int],
     choix = dr.mention_choice(params["choix"])
     return {"relais": await vue(db, await rdb.get(db, rid), config),
             "fin": dr.decision_end(ctx["fin"]),
-            "ligne": (f"{_name(row)} écrit sa passation (avant {dr.hour_of_day(ech)}) ; la relève "
-                      f"partira sur {params['machine']} ({params['outil']}, {params['lieu']}"
-                      f"{', ' + choix if choix else ''}) ; "
-                      f"puis l'ancienne : {fin}")}
+            "ligne": (f"{_name(row)} is writing its handoff (before {dr.hour_of_day(ech)}); the successor "
+                      f"will start on {params['machine']} ({params['outil']}, {params['lieu']}"
+                      f"{', ' + choix if choix else ''}); "
+                      f"then the previous session: {fin}")}
 
 
 async def batched_handoff(session_ids: list[int], ask_one) -> dict:
@@ -497,10 +497,10 @@ async def deposit(db, config, session_id: int, texte, handle: str) -> dict:
         return {"relais": await vue(db, rel), "ligne": rel["raison"]}
     p = rel["parametres"]
     choix = dr.mention_choice(p.get("choix"))
-    line = (f"relève lancée (action {rel['action_id']}) sur {p['machine']} "
-             f"({p['outil']}, {p['lieu']}{', ' + choix if choix else ''}) ; "
-             "elle reprendra tes fils à sa déclaration, "
-             "puis tu seras arrêtée. Ne commence rien de neuf.")
+    line = (f"successor launched (action {rel['action_id']}) on {p['machine']} "
+             f"({p['outil']}, {p['lieu']}{', ' + choix if choix else ''}); "
+             "it will take over your threads upon declaration, "
+             "then you will be stopped. Do not start anything new.")
     reminder = dr.reminder_consignes(own)   # a reminder, not a refusal
     return {"relais": await vue(db, rel), "ligne": line + (" " + reminder if reminder else "")}
 
@@ -932,7 +932,7 @@ async def launch_failed(db, action_id: int, detail: str) -> None:
     """The successor's spawn failed: abort."""
     rel = await rdb.of_launch(db, action_id)
     if rel is not None and rel["etat"] == dr.LAUNCH:
-        await abandon(db, rel, f"le lancement de la relève a échoué : {detail}"[:300])
+        await abandon(db, rel, f"successor launch failed: {detail}"[:300])
 
 
 async def expirer(db, config) -> list[int]:
@@ -950,11 +950,11 @@ async def expirer(db, config) -> list[int]:
         if raison is None and rel["etat"] == dr.HANDOFF_NOTE:
             row = await cdb.session(db, rel["session_id"])
             if row is None or row.ended_at is not None:
-                raison = "la session s'est terminée avant sa passation"
+                raison = "the session ended before its handoff"
         if raison is None and rel["etat"] == dr.LAUNCH and rel["action_id"]:
             a = await adb.action(db, rel["action_id"])
             if a is not None and a.etat in (FAILED, REJECTED):
-                raison = ("le lancement de la relève a échoué : "
+                raison = ("successor launch failed: "
                           + str((a.resultat or {}).get("detail") or a.etat))[:300]
         if raison is not None and await abandon(db, rel, raison):
             out.append(rel["id"])

@@ -239,7 +239,7 @@ func (a *Agent) approved(repo string) error {
 	a.mu.Unlock()
 	if judge == nil || !judge(repo) {
 		return contract.NewRefusal("project not approved for gemini: %s is not under any confirmed root on this "+
-			"poste ; cocher sa racine (agora installer --revoir, ou la vue Postes)", repo)
+			"machine; check its root (agora install --review, or the Machines view)", repo)
 	}
 	if checked == nil || !checked(repo) {
 		return contract.NewRefusal("%s — %s (gemini)", contract.RefusalRepositoryNotApproved, repo)
@@ -554,9 +554,9 @@ func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	// then the brief cut with its pointer, if needed (logged).
 	prompt, note := firstPrompt(d.Welcome, func() string { return a.shortSheet(c.SID) }, l.Instruction, resend, a.goos)
 	if note != "" {
-		a.journal("lancement %s : %s (session %d)", job, note, c.SID)
+		a.journal("launch %s: %s (session %d)", job, note, c.SID)
 	}
-	a.journal("lancement %s : session tenue agy acp partie dans %s (session %d%s)", job, root, c.SID, launchChoice(model))
+	a.journal("launch %s: held agy acp session started in %s (session %d%s)", job, root, c.SID, launchChoice(model))
 	argsCopy := append([]string(nil), l.Args...)
 	envCopy := map[string]string{}
 	for k, v := range l.Env {
@@ -1229,7 +1229,7 @@ func (l *agentDelivery) Pulse() (bool, string, bool) {
 	if inTurn || a.acpAlive(c) {
 		return true, "session agy acp active", false
 	}
-	return false, "conversation " + conv + " absente des conversations d'agy", false
+	return false, "conversation " + conv + " missing from agy conversations", false
 }
 
 func (a *Agent) acpAlive(c *conversation) bool {
@@ -1252,7 +1252,7 @@ func (l *agentDelivery) Refresh(sig contract.Signal) {
 
 func (l *agentDelivery) Detail() string {
 	return "by the machine connector: held by agy acp (session/prompt when idle or during a background task, " +
-		"hook PostInvocation en plein tour)"
+		"PostInvocation hook mid-turn)"
 }
 
 var (

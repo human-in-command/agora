@@ -48,11 +48,11 @@ class HooksIde(unittest.TestCase):
         rv = svc.wakeup_of(ide)
         self.assertEqual((rv.mode, rv.source, rv.raison),
                          ("poussee", "hooks", dc.IDE_TURN))
-        self.assertEqual(rv.line(), f"poussée ({dc.IDE_TURN})")
+        self.assertEqual(rv.line(), f"push ({dc.IDE_TURN})")
         a = self._avertissement(ide)
-        self.assertNotIn("aucun livreur", a)
-        self.assertNotIn("ne sera pas réveillée", a)
-        self.assertEqual(a, "cursor-ws-cursor-ide « cursor-ws » reçoit au prochain tour de l'IDE")
+        self.assertNotIn("no active push deliverer", a)
+        self.assertNotIn("will not be woken", a)
+        self.assertEqual(a, "cursor-ws-cursor-ide « cursor-ws » receives on the next IDE turn")
 
         # The mode declared by the connector (via hooks): wake-up yes, no « aucun livreur » warning.
         decl = {"poste": {"contrat": 1, "presentes": {dc.WAKEUP: {
@@ -67,7 +67,7 @@ class HooksIde(unittest.TestCase):
 
         claude = self._ligne()
         b = self._avertissement(claude)
-        self.assertIn("ne sera pas réveillée par Agora : aucun livreur", b)
+        self.assertIn("will not be woken by Agora: no active push deliverer", b)
         self.assertEqual(svc.wakeup_of(claude).raison, pulse.REASON_WITHOUT_DELIVERER)
 
     def test_cursor_ide_non_revendiquee_garde_l_avertissement(self):
@@ -75,6 +75,6 @@ class HooksIde(unittest.TestCase):
         row = self._ligne(agent_type="cursor-ide", adapter="cursor-ide",
                           livreur=None, name="cursor-ws-cursor-ide")
         a = self._avertissement(row)
-        self.assertIn("aucun livreur", a)
+        self.assertIn("no active push deliverer", a)
         self.assertFalse(pulse.served_by_ide_hooks(
             {"livreur": None, "adapter": "cursor-ide"}))

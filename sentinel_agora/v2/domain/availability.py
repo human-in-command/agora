@@ -97,9 +97,8 @@ def exit_reason(p: dict, removed_ones: dict, reason: dict, why_value: str) -> di
 def validate_direction(raw: Optional[str]) -> str:
     direction_value = (raw or "").strip()
     if direction_value not in DIRECTIONS:
-        raise champ_invalide("Le sens d'une mise à disposition est `listen` (écoute), "
-                             "`open` (ouverture) ou `both` (les deux).",
-                             "Choisir l'un des trois sens.", field("direction", "valeur"))
+        raise champ_invalide("Availability direction must be `listen`, `open`, or `both`.",
+                             "Choose one of the three directions.", field("direction", "valeur"))
     return direction_value
 
 
@@ -113,9 +112,9 @@ def validate_expiry(raw: Optional[str], now: str) -> Optional[str]:
     except ValueError:
         when = None
     if when is None or when <= clock.parse(now):
-        raise champ_invalide("L'expiration est une date ISO 8601 à venir.",
-                             "Saisir une date future, ou rien pour une mise à disposition "
-                             "sans fin.", field("expires_at", "format"))
+        raise champ_invalide("Expiration must be a future ISO 8601 date.",
+                             "Enter a future date, or leave empty for an indefinite availability.",
+                             field("expires_at", "format"))
     return clock.format_dt(when)
 
 

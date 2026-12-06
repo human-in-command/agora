@@ -770,22 +770,22 @@ class DecisionL8(unittest.TestCase):
         # The option's text, never a letter or a [k/n] counter.
         self.assertEqual(pr(["hash de 12 caracteres", "hash complet"], [1], "plutot celui-la",
                             "Quel hash ?"),
-                         "Choisi : « hash complet » "
-                         "— Sur « Quel hash ? » — plutot celui-la")
+                         'Chosen: "hash complet" '
+                         '— On "Quel hash ?" — plutot celui-la')
         self.assertEqual(pr(["C", "B", "A"], [2], "", ""),
-                         "Choisi : « A »")
+                         'Chosen: "A"')
         # Several chosen, in the order of the options; those not retained are never quoted.
-        self.assertEqual(pr(["x", "y", "z"], [2, 0], "", ""), "Choisi : « x », « z »")
-        self.assertEqual(pr(["x", "y"], [0, 1], "", ""), "Choisi : « x », « y »")
+        self.assertEqual(pr(["x", "y", "z"], [2, 0], "", ""), 'Chosen: "x", "z"')
+        self.assertEqual(pr(["x", "y"], [0, 1], "", ""), 'Chosen: "x", "y"')
         # No choice, free text kept.
         self.assertEqual(pr(["x", "y"], [], "voir plus tard", "Q ?"),
-                         "Aucun choix — Sur « Q ? » — voir plus tard")
+                         'No choice — On "Q ?" — voir plus tard')
         # Without options: no choice segment.
-        self.assertEqual(pr(None, [], "ok", "Q ?"), "Sur « Q ? » — ok")
+        self.assertEqual(pr(None, [], "ok", "Q ?"), 'On "Q ?" — ok')
         # Chosen in full, whitespace collapsed; no mention of the others.
         long = "l" * 120
-        self.assertEqual(pr([long, "z" * 60], [0], "", ""), f"Choisi : « {long} »")
-        self.assertEqual(pr(["a  b\nc", "z"], [0], "", ""), "Choisi : « a b c »")
+        self.assertEqual(pr([long, "z" * 60], [0], "", ""), f'Chosen: "{long}"')
+        self.assertEqual(pr(["a  b\nc", "z"], [0], "", ""), 'Chosen: "a b c"')
 
 
 class AttenteTour270(unittest.TestCase):

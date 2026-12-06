@@ -38,7 +38,7 @@ def read_file(file_path: Optional[str] = None) -> dc.Vocabulary:
             data = yaml.safe_load(f)
     except (OSError, yaml.YAMLError) as e:
         raise dc.InvalidVocabulary(
-            f"vocabulaire des capacites illisible ({path}) : {e}") from None
+            f"unreadable capabilities vocabulary ({path}): {e}") from None
     return dc.load_vocabulary(data)
 
 

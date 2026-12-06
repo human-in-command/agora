@@ -138,8 +138,8 @@ async def repository_to_approve_offer(
 def where_text(p: dict, depot: Optional[str] = None) -> str:
     """"repository X" or "folder /path"."""
     if p.get("dossier"):
-        return f"dossier {p['dossier']}"
-    return f"dépôt {depot or p.get('depot')}"
+        return f"folder {p['dossier']}"
+    return f"repository {depot or p.get('depot')}"
 
 
 def nom_session(row: Session) -> str:

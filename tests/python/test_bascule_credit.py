@@ -146,7 +146,7 @@ class TestRelaisEtEvenementsCredit(unittest.TestCase):
             "remise_paris": "01:29",
             "outil_cible": "gemini",
         })
-        self.assertIn("bloquée", txt)
+        self.assertIn("blocked", txt)
         self.assertIn("GLM Coding Plan", txt)
         self.assertIn("01:29", txt)
         self.assertIn("Gemini", txt)
@@ -161,7 +161,7 @@ class TestRelaisEtEvenementsCredit(unittest.TestCase):
             "remise_paris": "01:29",
             "outil_cible": None,
         })
-        self.assertIn("aucun autre abonnement disponible", txt_sans)
+        self.assertIn("no other non-backup subscription available", txt_sans)
 
     def test_ligne_relais_avec_motif_credit(self):
         data = dr.successor_data(
@@ -172,7 +172,7 @@ class TestRelaisEtEvenementsCredit(unittest.TestCase):
         )
         txt = ev.texte("invitation", data)
         self.assertIn("bascule crédit épuisé : GLM Coding Plan 5h à 100 %", txt)
-        self.assertIn("outil gemini", txt)
+        self.assertIn("tool gemini", txt)
 
     def test_passation_secours_contient_brief_et_motif(self):
         p = dbc.handoff_note_fallback(

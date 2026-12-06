@@ -36,7 +36,7 @@ class VueAcces(unittest.TestCase):
                 self.assertEqual(v["acces"], "invitation")
                 self.assertFalse(v["acces_modifiable"])
                 self.assertEqual(v["acces_motif"], acces.REASON_TEAM)
-        self.assertTrue(acces.REASON_TEAM.startswith("Un fil d'équipe n'est jamais libre"))
+        self.assertTrue(acces.REASON_TEAM.startswith("A team thread is never open-access"))
 
     def test_fil_archive(self):
         v = contrat(dataclasses.replace(LIBRE, state="archive"), True)

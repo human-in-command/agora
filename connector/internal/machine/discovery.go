@@ -251,7 +251,7 @@ func FindRepositories(r *contract.Rules, journal func(string)) []string {
 	}
 	if len(file) > 0 {
 		if journal != nil {
-			journal(fmt.Sprintf("decouverte : arretee apres %d dossiers lus (borne)", MaxVisits))
+			journal(fmt.Sprintf("discovery: stopped after %d folders read (limit)", MaxVisits))
 		}
 	}
 	out := make([]string, 0, len(seenSet))

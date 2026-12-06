@@ -50,7 +50,7 @@ class QuestionOuverte(unittest.TestCase):
     def test_rappel_neutre_pas_de_reproche(self):
         r = rappel(None, LONG, True)
         self.assertEqual(r["rule"], "question_ouverte")
-        self.assertIn("pas de vrai choix", r["line"])
+        self.assertIn("no real choice", r["line"])
         self.assertNotIn("request.options", r["line"])
 
     def test_trop_courte_reste_pauvre_sans_parler_d_options(self):
@@ -68,8 +68,8 @@ class QuestionOuverte(unittest.TestCase):
 
     def test_reponse_sans_aucun_choix(self):
         ligne = reply_sentence(None, [], "plutôt la seconde piste", "Ton avis sur la vue ?")
-        self.assertNotIn("Aucun choix", ligne)
-        self.assertEqual(ligne, "Sur « Ton avis sur la vue ? » — plutôt la seconde piste")
+        self.assertNotIn("No choice", ligne)
+        self.assertEqual(ligne, 'On "Ton avis sur la vue ?" — plutôt la seconde piste')
 
 
 if __name__ == "__main__":

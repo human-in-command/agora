@@ -536,9 +536,9 @@ class Arbiter:
         """What places a candidate after another one in the trace: at the
         preventive threshold, or rated a notch under the level. Pure."""
         if self._is_notch_of(m, rang):
-            return " — un cran sous le niveau"
+            return " — one notch below level"
         if m in preventifs:
-            return " — préventif"
+            return " — preventive"
         return ""
 
     def choose(self, modeles: Iterable[AvailableModel], comptes: Mapping[str, Account],
@@ -589,25 +589,25 @@ class Arbiter:
         discarded equivalents with their pressure. Pure."""
         choisi = self.choose(modeles, comptes, rang, capacites, preventifs)
         if choisi is None:
-            return f"aucun équivalent au rang {rang}" + (
-                f" avec {sorted(capacites)}" if capacites else "")
+            return f"no equivalent at rank {rang}" + (
+                f" with {sorted(capacites)}" if capacites else "")
         m, p = choisi
         sature = self._is_saturated_model(m, comptes)
         if sature:
-            lignes = [f"{m.id} ({m.compte}, pression {p:.0f} — saturé)"]
+            lignes = [f"{m.id} ({m.compte}, pressure {p:.0f} — saturated)"]
             rep = self.fold(modeles, comptes, rang, capacites, preventifs)
             if rep is not None:
                 rm, rp = rep
-                lignes.append(f"repli {role_of_rank(rm.rang)} : {rm.id} ({rm.compte}, pression {rp:.0f})")
+                lignes.append(f"fallback {role_of_rank(rm.rang)}: {rm.id} ({rm.compte}, pressure {rp:.0f})")
         else:
-            lignes = [f"{m.id} ({m.compte}, pression {p:.0f}{self._mention(m, rang, preventifs)})"]
+            lignes = [f"{m.id} ({m.compte}, pressure {p:.0f}{self._mention(m, rang, preventifs)})"]
         trie = sorted(
             self.category(modeles, rang, capacites),
             key=lambda x: self._level_key(x, comptes, rang, preventifs),
         )
         for other_one in trie[1:]:
             if other_one.compte in comptes:
-                lignes.append(f"écarté {other_one.id} ({other_one.compte}, pression "
+                lignes.append(f"discarded {other_one.id} ({other_one.compte}, pressure "
                               f"{self._pressure_of_model(other_one, comptes):.0f}"
                               f"{self._mention(other_one, rang, preventifs)})")
-        return " ; ".join(lignes)
+        return "; ".join(lignes)

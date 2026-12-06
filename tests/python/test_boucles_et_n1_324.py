@@ -56,7 +56,7 @@ class TestBouclesEtN1(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(attentes, [12.5, 60.0, 60.0])
         self.assertEqual(appels, 2)
-        self.assertIn("sonde : passage en echec", cap.output[0])
+        self.assertIn("sonde: step failed", cap.output[0])
 
     async def test_derniere_auto_le_lue_une_seule_fois_sur_plusieurs_sessions_exclues(self):
         bc._alerts_envoyees.clear()

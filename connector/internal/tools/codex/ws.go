@@ -193,7 +193,7 @@ func (w *wsConn) Read() ([]byte, error) {
 			msg, inProgress = append([]byte(nil), payload...), !end
 		case opContinuation:
 			if !inProgress {
-				return nil, errors.New("trame de continuation inattendue")
+				return nil, errors.New("unexpected continuation frame")
 			}
 			msg = append(msg, payload...)
 			inProgress = !end

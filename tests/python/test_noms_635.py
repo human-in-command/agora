@@ -102,7 +102,7 @@ class Textes(unittest.TestCase):
 
     def test_ariane_d_une_remarque_globale(self):
         ligne = dt.line_remark_globale("Clara", 12, 88, "Sujet")
-        self.assertIn("sur ton assemblage #12", ligne)
+        self.assertIn("on your deck #12", ligne)
         self.assertIn("agora assemblage lire 88 12", ligne)
 
 

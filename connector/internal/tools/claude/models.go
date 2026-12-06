@@ -107,7 +107,7 @@ func (c *Claude) setModelsAttempt(l []contract.CatalogModel) {
 func AnthropicModels(path string) ([]contract.CatalogModel, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return nil, &contract.Failure{Reason: "identifiants Claude introuvables ou illisibles"}
+		return nil, &contract.Failure{Reason: "Claude credentials missing or unreadable"}
 	}
 	var f struct {
 		ClaudeAiOauth struct {

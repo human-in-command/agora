@@ -86,7 +86,7 @@ var accountCache struct {
 // login must change it into a loginToken.
 var (
 	errAuthRefused = errors.New("authentication refused by API")
-	errRefusalCode = errors.New("code de refus")
+	errRefusalCode = errors.New("refusal code")
 )
 
 // tokenFingerprint: sha256 hex — the form of the engine's
@@ -169,7 +169,7 @@ func zaiLogin(origin, access string) (string, error) {
 		jsonBody(map[string]string{"token": access}),
 		map[string]string{"Content-Type": "application/json"}, exchangeTimeout, nil)
 	if err != nil {
-		return "", errors.New("project_token_login_failed (API injoignable)")
+		return "", errors.New("project_token_login_failed (API unreachable)")
 	}
 	if status == 401 || status == 403 {
 		noteZaiRefusal(access)
@@ -190,7 +190,7 @@ func zaiLogin(origin, access string) (string, error) {
 	}
 	if !acceptedCode(resp.Code) {
 		noteZaiRefusal(access)
-		return "", tokenRefusal(fmt.Sprintf("project_token_login_failed (code de refus %s)", envelopeDetail(raw)))
+		return "", tokenRefusal(fmt.Sprintf("project_token_login_failed (refusal code %s)", envelopeDetail(raw)))
 	}
 	if login := strings.TrimSpace(resp.Data.AccessToken); login != "" {
 		return login, nil
@@ -198,7 +198,7 @@ func zaiLogin(origin, access string) (string, error) {
 	if login := strings.TrimSpace(resp.Data.AccessTokenCam); login != "" {
 		return login, nil
 	}
-	return "", errors.New("project_token_login_failed (sans loginToken)")
+	return "", errors.New("project_token_login_failed (missing loginToken)")
 }
 
 // acceptedCode: the `code` of the Z.ai envelopes — absent, null, 0 or 200 (number or
@@ -228,7 +228,7 @@ func envelopeDetail(raw []byte) string {
 	}
 	detail := strings.TrimSpace(string(resp.Code))
 	if detail == "" {
-		detail = "sans code"
+		detail = "no code"
 	}
 	if m := contract.Truncate(strings.TrimSpace(resp.Msg), 120); m != "" {
 		detail += " : " + m
@@ -275,7 +275,7 @@ func locateProject(origin, login string) (projectLocation, error) {
 		}
 	}
 	if org == nil {
-		return projectLocation{}, errors.New("project_token_project_unavailable (sans organisation)")
+		return projectLocation{}, errors.New("project_token_project_unavailable (no organization)")
 	}
 	for _, p := range listOf(org["projects"]) {
 		m, _ := p.(map[string]any)
@@ -287,7 +287,7 @@ func locateProject(origin, login string) (projectLocation, error) {
 		}
 	}
 	if project == nil {
-		return projectLocation{}, errors.New("project_token_project_unavailable (sans projet)")
+		return projectLocation{}, errors.New("project_token_project_unavailable (no project)")
 	}
 	loc := projectLocation{Organization: textOf(org["organizationId"]), Project: textOf(project["projectId"])}
 	if loc.Organization == "" || loc.Project == "" {
@@ -499,7 +499,7 @@ func vaultAccountAuthentication(path, origin string, params map[string]any) (map
 func oauthAuthentication(path, origin string, params map[string]any) (map[string]any, error) {
 	pid := textOf(params["providerId"])
 	if pid == "" {
-		return nil, errors.New("rappel sans providerId")
+		return nil, errors.New("callback without providerId")
 	}
 	accountType := string(familyOf(pid))
 	if aa, ok := params["accountAccess"].(map[string]any); ok {
@@ -516,7 +516,7 @@ func oauthAuthentication(path, origin string, params map[string]any) (map[string
 		return nil, err
 	}
 	if access = textOf(access); access == "" {
-		return nil, errors.New("access_token vide au coffre")
+		return nil, errors.New("empty access_token in vault")
 	}
 	if identity = textOf(identity); identity == "" {
 		return nil, errors.New("empty account identity in vault")

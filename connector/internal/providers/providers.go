@@ -155,13 +155,13 @@ func getJSON(address string, headers map[string]string) (any, error) {
 	statut, raw, respHeaders, err := api.RequestHeaders("GET", address, nil, headers, HTTPTimeout, nil)
 	if err != nil {
 		if errors.Is(err, api.ErrUnreadableAddress) {
-			return nil, &contract.Failure{Reason: "fournisseur injoignable (ValueError)"}
+			return nil, &contract.Failure{Reason: "provider unreachable (ValueError)"}
 		}
 		name := "URLError"
 		if errors.Is(err, api.ErrTimeout) {
 			name = "TimeoutError"
 		}
-		return nil, &contract.Failure{Reason: "fournisseur injoignable (" + name + ")"}
+		return nil, &contract.Failure{Reason: "provider unreachable (" + name + ")"}
 	}
 	switch {
 	case statut == 401:
@@ -414,7 +414,7 @@ func (a *Anthropic) ReadQuotas(c contract.LocalAccount) (*contract.Quotas, error
 	}
 	data := readJSON(confString(c, "identifiants", claude.Credentials))
 	if data == nil {
-		return nil, &contract.Failure{Reason: "identifiants Claude introuvables ou illisibles"}
+		return nil, &contract.Failure{Reason: "Claude credentials missing or unreadable"}
 	}
 	oauth := pyjson.Obj(pyjson.Obj(data).Get("claudeAiOauth"))
 	token := oauth.Get("accessToken")
@@ -459,7 +459,7 @@ func (a *Anthropic) ReadQuotasCondition(c contract.LocalAccount) string {
 		return r
 	}
 	if !machine.IsRegularFile(machine.Expand(confString(c, "identifiants", claude.Credentials))) {
-		return "identifiants Claude introuvables (~/.claude/.credentials.json)"
+		return "Claude credentials not found (~/.claude/.credentials.json)"
 	}
 	return ""
 }
@@ -539,7 +539,7 @@ func ZaiSnapshot(statut int, raw []byte) *pyjson.Object {
 	v, err := pyjson.Load(raw)
 	body := pyjson.Obj(v)
 	if err != nil || body == nil {
-		snap.Set("errors", []any{fmt.Sprintf("API quota : HTTP %d sans corps lisible", statut)})
+		snap.Set("errors", []any{fmt.Sprintf("quota API: HTTP %d without readable body", statut)})
 		return snap
 	}
 	data := pyjson.Obj(body.Get("data"))

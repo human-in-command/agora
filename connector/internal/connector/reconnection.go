@@ -101,7 +101,7 @@ func (c *Connector) ReconnectionLoop() {
 		pause, agedAt = time.Second, time.Time{}
 		f := pyjson.Obj(pyjson.Obj(r).Get("flow"))
 		if f == nil {
-			abandon("plus de reconnexion chez Agora")
+			abandon("no longer reconnecting on Agora")
 			known = ""
 			continue
 		}
@@ -110,7 +110,7 @@ func (c *Connector) ReconnectionLoop() {
 		// word, which it does not translate in a query parameter.
 		known = id + ":" + pyjson.Str(words.Local(words.ReconnectStep, step))
 		if en != nil && en.id != id {
-			abandon("une autre reconnexion la remplace")
+			abandon("replaced by another reconnection")
 		}
 		switch step {
 		case "request":
@@ -129,7 +129,7 @@ func (c *Connector) ReconnectionLoop() {
 			if err := en.login.Paste(code); err != nil {
 				_ = c.reportReconnection(id, pyjson.O("step", "failed",
 					"message", "failed to send code to login ("+err.Error()+")"))
-				abandon("code non transmis")
+				abandon("code not sent")
 			}
 		case "link", "verification":
 			if en == nil {
@@ -144,7 +144,7 @@ func (c *Connector) ReconnectionLoop() {
 			}
 		default: // expired, cancelled
 			if en != nil && en.id == id {
-				abandon("reconnexion " + step)
+				abandon("reconnect " + step)
 			}
 		}
 	}
@@ -163,7 +163,7 @@ func (c *Connector) startReconnection(id, tool string) *loginRunning {
 	c.Journal("reconnect " + tool + ": login started at owner's request")
 	login, err := rc.Reconnect()
 	if err != nil {
-		c.Journal("reconnexion " + tool + " : " + err.Error())
+		c.Journal("reconnect " + tool + ": " + err.Error())
 		_ = c.reportReconnection(id, pyjson.O("step", "failed", "message", err.Error()))
 		return nil
 	}
@@ -183,7 +183,7 @@ func (c *Connector) startReconnection(id, tool string) *loginRunning {
 			step = "done"
 			c.Journal("reconnect " + tool + ": reconnected")
 		} else {
-			c.Journal("reconnexion " + tool + " : " + outcome.Message)
+			c.Journal("reconnect " + tool + ": " + outcome.Message)
 		}
 		// A flow cancelled or expired in the meantime: the refusal is
 		// expected.

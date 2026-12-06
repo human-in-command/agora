@@ -120,12 +120,12 @@ async def warn(db, s, lancement, grace_min: float, now: datetime) -> None:
     try:
         await line(db, thread_row, "fin_prevenue", data, None)
     except Exception:  # noqa: BLE001
-        logger.exception("fin sans fil : ligne d'avertissement de la session %s en echec", s.id)
+        logger.exception("end without thread: warning line for session %s failed", s.id)
     try:
         await delivery.emit(db, [(s.agent_id, s.id)], thread_row, "signal",
                             ev.texte("fin_prevenue", data), None, clock.now())
     except Exception:  # noqa: BLE001
-        logger.exception("fin sans fil : signe d'Ariane de la session %s en echec", s.id)
+        logger.exception("end without thread: breadcrumb signal for session %s failed", s.id)
 
 
 async def skip(db, config, seen_set: dict[int, datetime], *,
@@ -185,17 +185,17 @@ async def skip(db, config, seen_set: dict[int, datetime], *,
             failure = failures[s.id]
             if due_ones is not None and due_ones.get(s.id) != failure.id:
                 due_ones[s.id] = failure.id
-                logger.warning("fin sans fil : fin de la session %s (%s) en echec le %s (%s) : "
-                               "elle sera redemandee, sans nouvel avertissement",
+                logger.warning("end without thread: termination of session %s (%s) failed on %s (%s): "
+                               "it will be retried without a new warning",
                                s.id, s.code, failure.fini_le,
-                               (failure.resultat or {}).get("detail") or "echouee")
+                               (failure.resultat or {}).get("detail") or "failed")
             depuis = before_value or now
             seen_set[s.id] = depuis
             if now - depuis >= timedelta(minutes=grace):
                 aid = await _ask(db, s, ctx[s.id], seen_set, out)
                 if aid is not None:
-                    logger.info("fin sans fil : session %s (%s) : fin redemandee apres l'echec "
-                                "du %s (action %s)", s.id, s.code, failure.fini_le, aid)
+                    logger.info("end without thread: session %s (%s): termination retried after failure "
+                                "on %s (action %s)", s.id, s.code, failure.fini_le, aid)
             continue
         verdict, depuis = dfs.decide(facts, before_value, now, grace)
         if depuis is None:
@@ -209,7 +209,7 @@ async def skip(db, config, seen_set: dict[int, datetime], *,
             continue
         aid = await _ask(db, s, ctx[s.id], seen_set, out)
         if aid is not None:
-            logger.info("fin sans fil : session %s (%s) sans fil ouvert depuis %s, fin demandee "
+            logger.info("end without thread: session %s (%s) with no open thread since %s, termination requested "
                         "(action %s)", s.id, s.code, clock.format_dt(depuis), aid)
     # The sessions that found a thread again, or are terminated, leave the
     # clock.
@@ -227,7 +227,7 @@ async def _ask(db, s, ctx: dict, seen_set: dict[int, datetime], out: list) -> Op
         a = await session_cycle.ask_end(
             db, AGORA, s, ctx["lancement"], ctx["fin"], None, commentaire=dfs.REASON)
     except AgoraError as e:
-        logger.warning("fin sans fil : session %s non terminee (%s : %s)", s.id,
+        logger.warning("end without thread: session %s not terminated (%s: %s)", s.id,
                        e.body.get("error"), e.body.get("why"))
         return None
     seen_set.pop(s.id, None)
@@ -251,5 +251,5 @@ async def boucle(db, config, intervalle_s: float = INTERVAL_S, *,
     seen_set: dict[int, datetime] = {}
     due_ones: dict[int, int] = {}
     await periodic_loop(lambda: skip(db, config, seen_set, due_ones=due_ones),
-                            intervalle_s, log=logger, nom="fin sans fil",
+                            intervalle_s, log=logger, nom="end without thread",
                             delai_initial_s=delai_initial_s)

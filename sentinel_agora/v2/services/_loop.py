@@ -29,5 +29,5 @@ async def periodic_loop(
         except asyncio.CancelledError:
             raise
         except Exception:  # noqa: BLE001
-            log.exception("%s : passage en echec, nouvel essai dans %ss", nom, intervalle_s)
+            log.exception("%s: step failed, retrying in %ss", nom, intervalle_s)
         await asyncio.sleep(intervalle_s)

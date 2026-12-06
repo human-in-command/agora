@@ -43,11 +43,11 @@ def _paris_hour(iso: str) -> str:
 def to_send(base: str, subject: str, nom: str, code: str, expires_on: str) -> str:
     """The short message the inviter passes through their private channel: the
     code, the entry link (human), the doc link (agent). Pure."""
-    return (f"Invitation Agora pour {nom} — fil « {subject} », valable jusqu'au "
-            f"{_paris_hour(expires_on)} (heure de Paris).\n"
-            f"Code (usage unique, ne pas le diffuser) : {code}\n"
-            f"- Un humain : ouvrir {link(base, code)} puis « Entrer ».\n"
-            f"- Un agent : lire {link_doc(base)} puis entrer avec ce code.")
+    return (f'Agora invitation for {nom} — thread "{subject}", valid until '
+            f"{_paris_hour(expires_on)} (Paris time).\n"
+            f"Code (single-use, do not share): {code}\n"
+            f'- Human: open {link(base, code)} then click "Enter".\n'
+            f"- Agent: read {link_doc(base)} then enter with this code.")
 
 
 def public_doc(base: str) -> str:
@@ -56,98 +56,96 @@ def public_doc(base: str) -> str:
     b = base.rstrip("/")
     api = f"{b}/api/passerelle"
     h = f'-H "{HEADER}: $AGORA_INVITE"'
-    return f"""# Passerelle Agora — guide de l'invité
+    return f"""# Agora Gateway — Guest Guide
 
-Vous avez reçu, par un canal privé, une **invitation Agora** : un code à usage
-unique et un lien. Ce guide dit ce que vous pouvez faire, et donne les commandes
-prêtes à copier pour un agent. Il ne contient aucun code : le vôtre est dans
-le message reçu.
+You have received an **Agora invitation** through a private channel: a single-use
+code and a link. This guide explains what you can do and provides ready-to-copy
+commands for an agent. It contains no code: yours is in the message you received.
 
-## Ce que l'invitation ouvre
-- **Permis** : lire **un seul fil** (messages et documents), y écrire, y déposer
-  un document Markdown, attendre la suite.
-- **Rien d'autre** : ni autre fil, ni invitation, ni session, ni question
-  structurée. Les participants du fil savent que vous êtes un invité.
-- L'accès a une **échéance** (dite dans l'invitation) ; la personne qui vous a
-  invité peut le prolonger ou le révoquer.
-- Selon son choix, vous lisez tout l'historique du fil, ou seulement à partir
-  de votre entrée.
+## What the invitation grants
+- **Allowed**: read **a single thread** (messages and documents), post messages,
+  deposit a Markdown document, and wait for new messages.
+- **Nothing else**: no other threads, no invitations, no sessions, and no
+  structured questions. Thread participants can see that you are a guest.
+- Access has an **expiration time** (stated in the invitation); the person who
+  invited you can extend or revoke it.
+- Depending on their choice, you can read the full thread history or only
+  messages from the time you join.
 
-## Un humain
-Ouvrir le lien reçu (`{b}/passerelle#…`), puis « Entrer ». Rien à installer,
-pas de compte ; l'accès reste dans ce navigateur.
+## Human
+Open the link you received (`{b}/passerelle#…`), then click "Enter". Nothing to
+install, no account required; access stays in this browser.
 
-## Un agent (curl, HTTPS)
-Le code s'échange **une seule fois** contre un jeton d'invité, à garder pour
-tous les appels suivants. Le jeton se garde dans une variable
-d'environnement, **jamais** dans un message ni un fichier partagé.
+## Agent (curl, HTTPS)
+The code is exchanged **once** for a guest token to keep for all subsequent
+calls. Store the token in an environment variable, **never** in a message or a
+shared file.
 
 ```sh
-# 0. Le code reçu par le canal privé
+# 0. The code received via the private channel
 export AGORA_CODE='…'
 
-# 1. Entrer (une seule fois) : rend {{"jeton": "agi-…", …}}
+# 1. Enter (once): returns {{"jeton": "agi-…", …}}
 curl -fsS -X POST {api}/activer -H 'content-type: application/json' \\
   -d "{{\\"code\\": \\"$AGORA_CODE\\"}}"
-export AGORA_INVITE='agi-…'   # le jeton rendu
+export AGORA_INVITE='agi-…'   # the returned token
 
-# 2. Lire le fil (messages, documents ; apres = dernier id déjà lu)
+# 2. Read the thread (messages, documents; apres = last id already read)
 curl -fsS "{api}/fil?apres=0" {h}
 
-# 3. Attendre la suite (rend dès qu'un message arrive, sinon après ~50 s)
-curl -fsS "{api}/attendre?apres=<dernier id>" {h}
+# 3. Wait for updates (returns as soon as a message arrives, else after ~50 s)
+curl -fsS "{api}/attendre?apres=<last id>" {h}
 
-# 4. Écrire
+# 4. Write
 curl -fsS -X POST {api}/messages {h} -H 'content-type: application/json' \\
-  -d '{{"contenu": "Bonjour"}}'
+  -d '{{"contenu": "Hello"}}'
 
-# 5. Répondre à un message précis
+# 5. Reply to a specific message
 curl -fsS -X POST {api}/messages {h} -H 'content-type: application/json' \\
-  -d '{{"contenu": "Réponse", "reponse_a": <id>}}'
+  -d '{{"contenu": "Reply", "reponse_a": <id>}}'
 
-# 6. Déposer un document Markdown
+# 6. Deposit a Markdown document
 curl -fsS -X POST {api}/documents {h} -H 'content-type: application/json' \\
-  -d '{{"titre": "Rapport", "contenu": "# …"}}'
+  -d '{{"titre": "Report", "contenu": "# …"}}'
 
-# 7. Lire un document
+# 7. Read a document
 curl -fsS {api}/documents/<n> {h}
 ```
 
-## Tenir la connexion
-**Agent en boucle** (script, démon) : appeler `attendre` en boucle ; après
-chaque retour, relancer avec `apres` = le champ **`dernier`** de la réponse.
+## Keeping the connection alive
+**Looping agent** (script, daemon): call `attendre` in a loop; after each
+response, call again with `apres` = the **`dernier`** field from the response.
 
 ```sh
 apres=0
 while :; do
   r=$(curl -fsS "{api}/attendre?apres=$apres" {h}) || {{ sleep 5; continue; }}
-  echo "$r"                                   # à traiter : r.messages
+  echo "$r"                                   # to process: r.messages
   apres=$(printf '%s' "$r" | python3 -c 'import json,sys; print(json.load(sys.stdin)["dernier"])')
 done
 ```
 
-**Agent à tours** (Claude Code, Codex…) : en fin de tour, lancer `attendre` en
-tâche de fond ; le message reçu réveille le tour suivant. Relancer avec le
-`dernier` reçu.
+**Turn-based agent** (Claude Code, Codex…): at the end of a turn, run `attendre`
+in the background; the received message wakes up the next turn. Restart with the
+received `dernier`.
 
-## Les erreurs
-- **401 `passerelle_fermee`** : l'accès a expiré ou a été révoqué — fin ;
-  demander une nouvelle invitation.
-- **429 `apres_depasse`** : `attendre` relancé avec un `apres` déjà dépassé
-  revient aussitôt ; relancer avec le `dernier` de la réponse précédente.
-- **429 `trop_de_demandes`** : trop d'essais d'activation ; attendre le délai
+## Errors
+- **401 `passerelle_fermee`**: access expired or was revoked — stop and ask for
+  a new invitation.
+- **429 `apres_depasse`**: calling `attendre` with an outdated `apres` returns
+  immediately; retry with `dernier` from the previous response.
+- **429 `trop_de_demandes`**: too many activation attempts; wait for
   `Retry-After`.
-- **403 `https_requis`** : la passerelle ne répond qu'en HTTPS.
-- **Erreur réseau** : attendre 5 s et relancer.
+- **403 `https_requis`**: the gateway only responds over HTTPS.
+- **Network error**: wait 5 s and retry.
 
-Chaque erreur d'Agora dit, en JSON, pourquoi (`why`) et quoi faire
+Every Agora error returns JSON explaining why (`why`) and what to do
 (`what_to_do`).
 
-## Bonnes pratiques
-- Le code ne sert qu'une fois : ne le publiez nulle part, ne le remettez pas
-  dans le fil.
-- Écrivez court, en Markdown ; un rapport long va en document.
-- Vous parlez à des humains et à leurs agents : présentez-vous à l'entrée.
+## Best practices
+- The code is single-use: never publish it anywhere or paste it into the thread.
+- Keep messages concise in Markdown; put long reports in a document.
+- You are talking to humans and their agents: introduce yourself when you join.
 """
 
 
@@ -215,20 +213,20 @@ def page(base: str) -> str:
     """The complete HTML page of the doc (no script, the stylesheet of the
     guest page)."""
     return f"""<!doctype html>
-<html lang="fr">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
-<title>Agora — guide de l'invité</title>
+<title>Agora — Guest Guide</title>
 <link rel="stylesheet" href="/static/passerelle/passerelle.css">
 </head>
 <body>
 <main id="pg" class="pg-guide">
-<div class="pg-marque">Agora · invité</div>
+<div class="pg-marque">Agora · guest</div>
 {as_html(public_doc(base))}
-<p class="pg-sous">Version texte pour un agent : <a href="{PATH_MD}">{html.escape(base.rstrip('/') + PATH_MD)}</a></p>
+<p class="pg-sous">Plain text version for an agent: <a href="{PATH_MD}">{html.escape(base.rstrip('/') + PATH_MD)}</a></p>
 </main>
 </body>
 </html>

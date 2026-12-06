@@ -151,7 +151,7 @@ func (c *Claude) Connection() contract.ConnectionState {
 	reason := c.logout()
 	c.lmu.Lock()
 	e := contract.ConnectionState{State: contract.Connected, ExpiresAt: c.authExpiresAt, Pending: -1,
-		Source: "fichiers de Claude Code (daemon-auth-status.json, .credentials.json)"}
+		Source: "Claude Code files (daemon-auth-status.json, .credentials.json)"}
 	since, failed := c.loggedOutSince, c.loginFailedAt
 	if c.authNotLoggedIn {
 		e.Source = "claude auth status"

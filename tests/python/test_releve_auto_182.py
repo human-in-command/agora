@@ -126,17 +126,17 @@ class Refus(unittest.TestCase):
         a = {"etat": "abandonne", "declencheur": "auto"}
         self.assertEqual(R.consecutive_abandons([a, a, {"etat": "fait", "declencheur": "auto"}, a]), 2)
         self.assertEqual(R.consecutive_abandons([{"etat": "abandonne", "declencheur": "manuel"}, a]), 0)
-        self.assertIn("coupée", R.reason_abandonment("pas de passation", 2))
+        self.assertIn("disabled", R.reason_abandonment("pas de passation", 2))
         self.assertEqual(R.reason_abandonment("pas de passation", 1), "pas de passation")
 
 
 class Lignes(unittest.TestCase):
     def test_demande(self):
         l = R.line_request(contexte=312_400, seuil=300_000, delay_min=15)
-        self.assertTrue(l.startswith("Relève automatique : ton contexte 312 k dépasse le seuil de 300 k"))
+        self.assertTrue(l.startswith("Auto handoff: your context 312 k exceeds the 300 k threshold"))
         self.assertIn("agora aide passation", l)
-        self.assertIn("sous-agents", l)
-        self.assertIn("trou de mémoire", l)
+        self.assertIn("sub-agents", l)
+        self.assertIn("memory wipe", l)
         self.assertLessEqual(len(l), 200)
         self.assertTrue(R.line_request(contexte=1_000_000, seuil=1_000_000, delay_min=15)
                         .endswith("agora aide passation."))
@@ -145,7 +145,7 @@ class Lignes(unittest.TestCase):
     def test_ligne_du_fil(self):
         d = dr.successor_data("a#x", "a#y", declencheur="auto", contexte=312_000, seuil=300_000)
         self.assertEqual(ev.texte("invitation", d),
-                         "a#x handed off to a#y (relève automatique, 312 k > 300 k)")
+                         "a#x handed off to a#y (auto handoff, 312 k > 300 k)")
         self.assertEqual(ev.texte("invitation", dr.successor_data("a#x", "a#y")),
                          "a#x handed off to a#y (handoff)")
         self.assertNotIn("declencheur", dr.successor_data("a#x", "a#y", declencheur="manuel"))

@@ -26,7 +26,7 @@ func readConf(path string) (*pyjson.Object, error) {
 	}
 	v, err := pyjson.Load(b)
 	if err != nil || pyjson.Obj(v) == nil {
-		return nil, errors.New("objet JSON attendu")
+		return nil, errors.New("JSON object expected")
 	}
 	return config.Internal(pyjson.Obj(v)), nil
 }

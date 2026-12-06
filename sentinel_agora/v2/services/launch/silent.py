@@ -56,8 +56,8 @@ async def boucle(db, intervalle_s: float = INTERVAL_S, *,
     async def _not() -> None:
         silent_ones = await report_signal(db)
         if silent_ones:
-            logger.info("lancement(s) fait(s) sans session declaree en %s s : %s",
+            logger.info("launch(es) completed without a declared session within %s s: %s",
                         DELAY_S, ", ".join(map(str, silent_ones)))
 
-    await periodic_loop(_not, intervalle_s, log=logger, nom="lancements muets",
+    await periodic_loop(_not, intervalle_s, log=logger, nom="silent launches",
                             delai_initial_s=delai_initial_s)

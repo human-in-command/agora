@@ -19,7 +19,7 @@ func (in *installation) removeSkill(av *Progress) {
 		if err == nil && len(lines) == 0 {
 			continue
 		}
-		av.Start("Ancien skill sentinel-agora")
+		av.Start("Legacy sentinel-agora skill")
 		for _, l := range lines {
 			av.Row(l)
 		}

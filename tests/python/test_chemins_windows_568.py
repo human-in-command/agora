@@ -92,7 +92,7 @@ class DeclarationDuPoste(unittest.TestCase):
             {"chemin": "\\\\srv\\x", "etat": "detecte"}]})
         self.assertEqual([r["chemin"] for r in out["racines"]],
                          ["C:\\Users\\clara", "C:/Sources", "/home/a/../b"])
-        self.assertEqual(ecartes, ["inventaire.racines : element illisible"])
+        self.assertEqual(ecartes, ["inventory.roots: unreadable entry"])
 
     def test_choix_d_une_racine_windows_valide(self):
         valide = inv.INVENTORY_KINDS["racine"].valide

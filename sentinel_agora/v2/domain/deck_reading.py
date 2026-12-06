@@ -231,10 +231,10 @@ def filing_category(nature: str, comment: str) -> str:
     return "lus" if comment == READ else "sans_ouvrir"
 
 
-_SLOTS = (("lus", "lus", "après l'avoir ouvert"),
-          ("sans_ouvrir", "sans les ouvrir", "sans l'ouvrir"),
-          ("sans_reponse_ouverts", "sans réponse, ouverts", "sans réponse, après l'avoir ouvert"),
-          ("sans_reponse", "sans réponse ni ouverture", "sans réponse, sans l'ouvrir"))
+_SLOTS = (("lus", "read", "after opening it"),
+          ("sans_ouvrir", "without opening", "without opening it"),
+          ("sans_reponse_ouverts", "no reply, opened", "no reply, after opening it"),
+          ("sans_reponse", "no reply, unopened", "no reply, without opening it"))
 
 
 def to_sign(rows: Iterable[Mapping], now: datetime) -> list[dict]:
@@ -260,31 +260,29 @@ def to_sign(rows: Iterable[Mapping], now: datetime) -> list[dict]:
 
 
 def line_rangement(who: str, thread_id: int, subject: str, rows: list[Mapping]) -> str:
-    """The breadcrumb line of the grouped sign: « Clara a rangé 6 de tes
-    documents du fil #98 « … » — lus (2) : « A », « B » · sans les ouvrir (4)
-    : « C », … — agora documents 98 ». A single one: « Clara a rangé « A »
-    sans l'ouvrir, fil #98 … ». At most 200: titles are cut, then omitted
-    (« … »); the subject keeps a few characters. Pure."""
+    """The breadcrumb line of the grouped sign: 'Clara filed 6 of your
+    documents in thread #98 ... — read (2): "A", "B" · without opening (4):
+    "C", ... — agora documents 98'. At most 200 chars. Pure."""
     end_of = f" — agora documents {thread_id}"
     slots = {c: [] for c, _, _ in _SLOTS}
     for r in rows:
         slots[filing_category(r["nature"], r["range_comment"])].append(r["title"])
     if len(rows) == 1:
         (_, _, sentence), = [c for c in _SLOTS if slots[c[0]]]
-        return ariane_line(f"{who} a rangé « {_shortened(rows[0]['title'], 60)} » {sentence}, fil",
+        return ariane_line(f'{who} filed "{_shortened(rows[0]["title"], 60)}" {sentence}, thread',
                            thread_id, subject, end_of)
-    avant = f"{who} a rangé {len(rows)} de tes documents du fil"
-    fixed = len(f"{avant} #{thread_id} « ") + len(f" »{end_of} : GET /v2/threads/{thread_id}")
+    avant = f"{who} filed {len(rows)} of your documents in thread"
+    fixed = len(f'{avant} #{thread_id} "') + len(f'"{end_of}: GET /v2/threads/{thread_id}')
     spot = ARIANE_LINE_MAX - fixed - min(len(" ".join((subject or "").split())), 16)
     chunks, rest = [], spot
     for item_key, libelle, _ in _SLOTS:
         titles = slots[item_key]
         if not titles:
             continue
-        tete = f"{libelle} ({len(titles)}) : "
+        tete = f"{libelle} ({len(titles)}): "
         mis = []
         for t in titles:
-            m = f"« {_shortened(t, SIGNAL_TITLE_MAX)} »"
+            m = f'"{_shortened(t, SIGNAL_TITLE_MAX)}"'
             cost = len(tete) + len(" · ") + sum(len(x) + 2 for x in mis) + len(m) + 3
             if cost > rest:
                 break

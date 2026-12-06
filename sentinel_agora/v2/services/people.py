@@ -422,7 +422,7 @@ async def drop_team_member(db, user_id: int, team_id: int, login: str, now: str)
             withdrawn = await _remove_availabilities(
                 con, cible, user_id, "equipe", now, team_id=team_id)
             await _leave_threads(con, parts, {"par": "equipe", "equipe": t["name"]},
-                                    f"a été retiré de l'équipe {t['name']}", now, withdrawn)
+                                    f"was removed from team {t['name']}", now, withdrawn)
             await annonces_db.release_from_owner(con, cible, now, team_id=team_id)
             departed = sorted({p["thread_id"] for p in parts})
             await odb.log(con, now, "team.member.remove", actor_user_id=user_id,
@@ -440,8 +440,8 @@ def leave_data(p: dict, motif: dict, why_text: str) -> tuple[str, dict, Optional
     """
     retire = p["name"]
     data = {**motif, "retire": retire, "mandat_leve": p["mandate_holder"] == p["agent_id"]}
-    lift = (f"Mandat levé : {retire}, qui le tenait, {why_text}. Le mandat est libre "
-            "(flottant).") if data["mandat_leve"] else None
+    lift = (f"Mandate lifted: {retire}, who held it, {why_text}. The mandate is free "
+            "(floating).") if data["mandat_leve"] else None
     return retire, data, lift
 
 
@@ -516,7 +516,7 @@ async def _departure(db, user_id: int, org_id: int, login: Optional[str], now: s
         withdrawn = await _remove_availabilities(con, cible, user_id, "depart", now,
                                                    org_id=org_id)
         await _leave_threads(con, parts, {"par": "depart", "organisation": org["name"]},
-                                f"a quitté l'organisation {org['name']}", now, withdrawn)
+                                f"left organization {org['name']}", now, withdrawn)
         await annonces_db.release_from_owner(con, cible, now, org_id=org_id)
     return {"organization_id": org_id, "login": qui,
             "threads_left": sorted({p["thread_id"] for p in parts})}

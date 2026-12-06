@@ -130,7 +130,7 @@ func startThatHolds(text string, n int, goos string) string {
 func cleanPrompt(text, goos string) string {
 	t := strings.ReplaceAll(text, "\x00", "")
 	if strings.TrimSpace(t) == "" {
-		t = "Session ouverte depuis Agora."
+		t = "Session opened from Agora."
 	}
 	if strings.HasPrefix(strings.TrimSpace(t), "-") {
 		t = "Consigne : " + t
@@ -202,7 +202,7 @@ func AgentCommand(goos, bin string, t Turn) ([]string, [][2]string, error) {
 	}
 	ext := bin[len(bin)-len(extension(bin)):]
 	if !strings.EqualFold(ext, ".cmd") {
-		return nil, nil, fmt.Errorf("cursor-agent attendu en .cmd sous Windows (%s)", bin)
+		return nil, nil, fmt.Errorf("cursor-agent expected as .cmd on Windows (%s)", bin)
 	}
 	env := [][2]string{{"AGORA_CURSOR_PS1", bin[:len(bin)-len(ext)] + ".ps1"}}
 	call := []string{"&", "$env:AGORA_CURSOR_PS1"}

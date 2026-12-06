@@ -115,7 +115,7 @@ func (s *Server) Start() error {
 	s.listener = l
 	s.places = make(chan struct{}, Concurrency)
 	go s.loop()
-	s.journal(fmt.Sprintf("socket locale : %s (commande agora, protocole %d)", s.Address, s.Protocol))
+	s.journal(fmt.Sprintf("local socket: %s (agora command, protocol %d)", s.Address, s.Protocol))
 	return nil
 }
 

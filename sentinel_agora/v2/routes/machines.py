@@ -320,8 +320,8 @@ async def wait_actions(
         request: Request, wait: float = Query(25, ge=0, le=WAIT_MAX),
         configuration: Optional[str] = Query(
             None, max_length=40,
-            description="La version des choix du propriétaire que le connecteur applique : si "
-                        "elle change, l'appel revient tout de suite, sans action."),
+            description="The version of the owner's choices that the connector applies: if "
+                        "it changes, the call returns immediately with no actions."),
         m: MachineAuth = Depends(require_machine)):
     """Long-poll : les actions qui visent ce poste, prises (`en_cours`) ; vide
     au bout de `attendre` secondes. Chaque appel dit le poste vivant. La
@@ -383,7 +383,7 @@ async def machine_configuration(request: Request, m: MachineAuth = Depends(requi
 
 class RevocationIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    reason: str = Field("ancienne installation retirée", min_length=1, max_length=300)
+    reason: str = Field("previous installation removed", min_length=1, max_length=300)
 
 
 @router.post(REVOKE, tags=["machines"])
@@ -660,7 +660,7 @@ async def mesurer_sessions(request: Request, body: MachineMetricsIn,
     choice_m = await capsvc.machine_choice(db, m.machine_id)
     excluded_ones = {o for o, e in (choice_m.get("outil") or {}).items() if e == "exclu"}
     refused = [{"session_id": it["session_id"], "pris": False, "code": "outil_exclu",
-                "raison": "outil exclu par le propriétaire sur ce poste (vue Postes d'Agora)"}
+                "raison": "tool excluded by the owner on this host (Agora Hosts view)"}
                for it in items if it.get("outil") in excluded_ones]
     r = await msvc.du_poste(db, m.machine_id,
                             [it for it in items if it.get("outil") not in excluded_ones],

@@ -26,7 +26,7 @@ func (a *Agent) shortSheet(sid int64) string {
 	}
 	t, err := read(sid, true)
 	if err != nil {
-		a.journal("session %d : fiche courte injoignable (%v)", sid, err)
+		a.journal("session %d: short sheet unreachable (%v)", sid, err)
 		return ""
 	}
 	return strings.TrimSpace(t)

@@ -82,12 +82,12 @@ def refusal(code: str, raison: str, session_id, **extra) -> dict:
 
 def common_refusal(row: Optional[Mapping], machine_id: int, session_id) -> Optional[dict]:
     if row is None:
-        return refusal("inconnue", "session inconnue d'Agora", session_id)
+        return refusal("inconnue", "session unknown to Agora", session_id)
     if row["machine_id"] != machine_id:
         # Word for word the same as a session that does not exist.
-        return refusal("inconnue", "session inconnue d'Agora", session_id)
+        return refusal("inconnue", "session unknown to Agora", session_id)
     if row.get("ended_at") is not None:
-        return refusal("terminee", f"session terminée ({row.get('end_reason') or '?'})",
+        return refusal("terminee", f"session ended ({row.get('end_reason') or '?'})",
                      session_id)
     return None
 
@@ -107,12 +107,12 @@ def sort_stream(requested: list, lignes: Mapping[int, Mapping], machine_id: int,
         # `livreur` NULL: not claimed yet.
         if r is None and row.get("livreur") != CONNECTOR:
             r = refusal("non_revendiquee",
-                      "la session n'est pas revendiquée par le connecteur "
-                      "(POST /v2/poste/sessions/{id}/livreur) : il ne la sert pas", sid)
+                      "session is not claimed by the connector "
+                      "(POST /v2/poste/sessions/{id}/livreur): it does not serve it", sid)
         if r is None and d.get("apres") is not None:
             departure = decode(str(d["apres"]))
             if departure is None:
-                r = refusal("curseur_invalide", f"curseur de boîte inconnu ({d['apres']!r})", sid)
+                r = refusal("curseur_invalide", f"unknown inbox cursor ({d['apres']!r})", sid)
         else:
             departure = None
         if r is not None:
@@ -149,10 +149,10 @@ def sort_acks(acks: list, lignes: Mapping[int, Mapping], machine_id: int,
         row = lignes.get(sid)
         r = common_refusal(row, machine_id, sid)
         if r is None and what_value == "invalide":
-            r = refusal("curseur_invalide", f"curseur de boîte inconnu ({c!r})", sid)
+            r = refusal("curseur_invalide", f"unknown inbox cursor ({c!r})", sid)
         if r is None and (c[0] > max_ids[0] or c[1] > max_ids[1]):
-            r = refusal("curseur_futur", "le curseur dépasse ce qui existe : on n'accuse pas "
-                                       "ce qui n'a pas été livré", sid)
+            r = refusal("curseur_futur", "cursor exceeds what exists: cannot acknowledge "
+                                       "what has not been delivered", sid)
         if r is not None:
             refused_ones.append(r)
             continue

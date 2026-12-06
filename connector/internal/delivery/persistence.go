@@ -128,7 +128,7 @@ func (l *Deliverer) ResumePending() []int64 {
 					}
 				}
 			}
-			l.journal(fmt.Sprintf("session %s non reprise : %s (%s)", pyjson.Str(raw["session_id"]), code, why))
+			l.journal(fmt.Sprintf("session %s not resumed: %s (%s)", pyjson.Str(raw["session_id"]), code, why))
 		}
 		l.mu.Lock()
 		var rest []map[string]any

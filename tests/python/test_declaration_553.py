@@ -79,7 +79,7 @@ class Reveil(unittest.TestCase):
 
     def test_raison_sans_livreur_nomme_le_chemin_normal(self):
         self.assertIn("API", pulse.REASON_WITHOUT_DELIVERER)
-        self.assertIn("cale", pulse.REASON_WITHOUT_DELIVERER)
+        self.assertIn("shim", pulse.REASON_WITHOUT_DELIVERER)
 
 
 class DansOpenapiEtCapacites(unittest.TestCase):

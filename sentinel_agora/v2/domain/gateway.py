@@ -87,7 +87,7 @@ def clean_name(raw: str) -> Optional[str]:
 def agent_name(nom: str) -> str:
     """The name of the guest's lightweight agent row: what the thread
     displays."""
-    return f"{nom} (invité)"
+    return f"{nom} (guest)"
 
 
 def readable_line(event_data: Optional[dict], gateway_id: int, nom: str,
@@ -149,57 +149,56 @@ def doc(base: str, thread_id: int, sujet: str, nom: str, code: str,
     allowed actions. Pure."""
     api = f"{base.rstrip('/')}/api/passerelle"
     h = f'-H "{HEADER}: $AGORA_INVITE"'
-    return f"""# Passerelle Agora — fil {thread_id} « {sujet} »
+    return f"""# Agora Gateway — thread {thread_id} "{sujet}"
 
-Vous êtes invité·e dans **un seul fil** d'Agora sous le nom **{nom} (invité)**,
-jusqu'au {expire_le[:16].replace('T', ' ')} (UTC). Pas de compte, rien à installer.
+You are invited into **a single Agora thread** as **{nom} (guest)**,
+until {expire_le[:16].replace('T', ' ')} (UTC). No account, nothing to install.
 
-**Historique** : {"tout le fil, depuis son début" if historique else "le fil à partir de votre entrée seulement (rien d'avant)"}.
+**History**: {"the full thread from the beginning" if historique else "the thread from your entry onward only (nothing before)"}.
 
-**Permis** : lire le fil (messages et documents), y écrire, y déposer un
-document Markdown. **Rien d'autre** : ni autre fil, ni invitation, ni session,
-ni question structurée. Les participants du fil savent que vous êtes un invité.
+**Allowed**: read the thread (messages and documents), write messages, deposit a
+Markdown document. **Nothing else**: no other threads, no invitations, no sessions,
+no structured questions. Thread participants can see that you are a guest.
 
-## Un humain
-Ouvrir : {link(base, code)} puis « Entrer ».
+## Human
+Open: {link(base, code)} then click "Enter".
 
-## Un agent (curl, HTTPS)
-Le code est à **usage unique** : on l'échange une fois contre un jeton d'invité,
-à garder pour tous les appels suivants.
+## Agent (curl, HTTPS)
+The code is **single-use**: exchange it once for a guest token to keep for all
+subsequent calls.
 
 ```sh
-# 1. Entrer (une seule fois) : rend {{"jeton": "agi-…", …}}
+# 1. Enter (once): returns {{"jeton": "agi-…", …}}
 curl -fsS -X POST {api}/activer -H 'content-type: application/json' \\
   -d '{{"code": "{code}"}}'
-export AGORA_INVITE='agi-…'   # le jeton rendu
+export AGORA_INVITE='agi-…'   # the returned token
 
-# 2. Lire le fil (messages, documents ; `apres` = dernier id déjà lu)
+# 2. Read the thread (messages, documents; `apres` = last id already read)
 curl -fsS {api}/fil?apres=0 {h}
 
-# 3. Attendre la suite (attente longue : rend dès qu'un message arrive, sinon après ~50 s)
-curl -fsS "{api}/attendre?apres=<dernier id>" {h}
+# 3. Wait for updates (long poll: returns as soon as a message arrives, else after ~50 s)
+curl -fsS "{api}/attendre?apres=<last id>" {h}
 
-# 4. Écrire
+# 4. Write
 curl -fsS -X POST {api}/messages {h} -H 'content-type: application/json' \\
-  -d '{{"contenu": "Bonjour"}}'
+  -d '{{"contenu": "Hello"}}'
 
-# 5. Déposer un document Markdown
+# 5. Deposit a Markdown document
 curl -fsS -X POST {api}/documents {h} -H 'content-type: application/json' \\
-  -d '{{"titre": "Rapport", "contenu": "# …"}}'
+  -d '{{"titre": "Report", "contenu": "# …"}}'
 
-# 6. Lire un document
+# 6. Read a document
 curl -fsS {api}/documents/<n> {h}
 ```
 
-## Tenir la connexion (polling)
-- **Agent en boucle** (script, démon) : appeler `attendre` en boucle ; après
-  chaque retour, relancer avec `apres` = le champ **`dernier`** de la réponse
-  (le plus grand id reçu). Le même `apres` relancé revient aussitôt, et au bout
-  de quelques fois Agora répond 429 `apres_depasse`.
-  Une erreur réseau : attendre 5 s et relancer.
-- **Agent à tours** (Claude Code, Codex…) : en fin de tour, lancer `attendre`
-  en tâche de fond (ou dans un `while` du shell) ; le message reçu réveille le
-  tour suivant. Garder le jeton dans une variable d'environnement, jamais dans
-  un message.
-- **401 `passerelle_fermee`** : la passerelle a expiré ou été révoquée — fin.
+## Keeping the connection alive (polling)
+- **Looping agent** (script, daemon): call `attendre` in a loop; after each
+  response, call again with `apres` = the **`dernier`** field from the response
+  (highest id received). Calling with the same `apres` returns immediately, and
+  after a few repeats Agora responds 429 `apres_depasse`.
+  On network error: wait 5 s and retry.
+- **Turn-based agent** (Claude Code, Codex…): at the end of a turn, run `attendre`
+  in the background (or in a shell `while` loop); the received message wakes up
+  the next turn. Keep the token in an environment variable, never in a message.
+- **401 `passerelle_fermee`**: the gateway expired or was revoked — stop.
 """

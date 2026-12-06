@@ -172,7 +172,7 @@ async def poser(db, config, caller_actor: Actor, t: Thread, me: Optional[Partici
                                   dr.days_csv(plan.jours))
     r = await rdb.one(db, t.id, numero)
     return {"reveil": vue(r, {caller_actor.agent_id}, now_dt), "system_message_id": mid,
-            "ligne": f"réveil {numero} posé dans le fil {t.id} : {cadence}"}
+            "ligne": f"wake-up {numero} set in thread {t.id}: {cadence}"}
 
 
 async def retirer(db, caller_actor: Actor, t: Thread, me: Optional[Participant], numero: int) -> dict:
@@ -193,9 +193,9 @@ async def retirer(db, caller_actor: Actor, t: Thread, me: Optional[Participant],
                          why=f"Wake-up {numero} of thread {t.id} is no longer active "
                              f"({r['etat']}, {r['fin_raison']}).",
                          what_to_do="Nothing to remove.", thread_id=t.id, numero=numero)
-    qui = who_signs(caller_actor, t) or "l'opérateur"
-    by = qui + (" (par l'interface)" if not caller_actor.is_agent else "")
-    data = {"quoi": "arret", "n": numero, "raison": f"retiré par {by}", "cause": "retire"}
+    qui = who_signs(caller_actor, t) or "the operator"
+    by = qui + (" (via UI)" if not caller_actor.is_agent else "")
+    data = {"quoi": "arret", "n": numero, "raison": f"removed by {by}", "cause": "retire"}
     mid = await rdb.stop_all(db, r["id"], "retire", "retire", ev.texte("reveil", data), data,
                             clock.now(), caused_by_agent=caller_actor.agent_id,
                             caused_by_session=caller_actor.session_id)
@@ -284,7 +284,7 @@ async def skip(db, now_dt: Optional[datetime] = None) -> dict:
         except asyncio.CancelledError:
             raise
         except Exception:  # noqa: BLE001 — a faulty wake-up does not stop the others
-            logger.exception("reveils : reveil %s du fil %s en echec", r["numero"], r["thread_id"])
+            logger.exception("wakeups: wake-up %s of thread %s failed", r["numero"], r["thread_id"])
             continue
         if done_flag:
             comptes[done_flag] += 1
@@ -302,7 +302,7 @@ async def boucle(db, intervalle_s: float = INTERVAL_S, *,
     async def _not() -> None:
         c = await skip(db)
         if c["occurrence"] or c["arret"]:
-            logger.info("reveils : %d occurrence(s), %d arret(s)", c["occurrence"], c["arret"])
+            logger.info("wakeups: %d occurrence(s), %d stop(s)", c["occurrence"], c["arret"])
 
-    await periodic_loop(_not, intervalle_s, log=logger, nom="reveils",
+    await periodic_loop(_not, intervalle_s, log=logger, nom="wakeups",
                             delai_initial_s=delai_initial_s)
