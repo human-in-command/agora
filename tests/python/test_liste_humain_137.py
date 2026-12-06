@@ -102,7 +102,7 @@ class Vues(unittest.TestCase):
 def rangement(doc_id, titre, comment="lu", le=T0, auteur=3, thread=98, nature="lire",
               destinataire="humain", user=1):
     return {"user_id": user, "document_id": doc_id, "range_le": le, "range_comment": comment,
-            "thread_id": thread, "thread_subject": "Source Matrix cycle", "title": titre,
+            "thread_id": thread, "thread_subject": "Web Portal cycle", "title": titre,
             "nature": nature, "destinataire": destinataire, "owner_agent": auteur,
             "created_session": None}
 
@@ -133,7 +133,7 @@ class Signe(unittest.TestCase):
                 rangement(2, "Plan de reprise du 29/10"),
                 *[rangement(i, f"Carte numéro {i} de la non-régression", "sans_ouvrir")
                   for i in range(3, 7)]]
-        ligne = L.line_rangement("Clara", 98, "Source Matrix cycle de développement", rows)
+        ligne = L.line_rangement("Clara", 98, "Web Portal cycle de développement", rows)
         self.assertLessEqual(len(ligne), ARIANE_LINE_MAX)
         self.assertTrue(ligne.startswith("Clara a rangé 6 de tes documents du fil #98 « "))
         self.assertIn("lus (2) : « Non-régression v4.68.0 : rapport »", ligne)

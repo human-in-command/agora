@@ -146,13 +146,13 @@ test('filtres : forme, auteur, fil, période (Paris), cumulés', () => {
 });
 
 test('choix des filtres : auteurs alphabétiques comptés, fils dans l’ordre d’activité', () => {
-  const xs = [doc({ id: 1, thread_id: 98, thread_subject: 'Source Matrix' }),
+  const xs = [doc({ id: 1, thread_id: 98, thread_subject: 'Web Portal' }),
     doc({ id: 2, thread_id: 637, thread_subject: 'Secrets', author: 'agora-claude' }),
-    doc({ id: 3, thread_id: 98, thread_subject: 'Source Matrix', author: '' })];
+    doc({ id: 3, thread_id: 98, thread_subject: 'Web Portal', author: '' })];
   assert.deepEqual(D.authorOptions(xs).map((o) => [o.cle, o.compte]),
     [['agora-claude', 1], [D.NO_AUTHOR, 1], ['web-portal-claude', 1]]);
   assert.deepEqual(D.threadOptions(xs).map((o) => [o.cle, o.libelle, o.compte]),
-    [['98', '#98 Source Matrix', 2], ['637', '#637 Secrets', 1]]);
+    [['98', '#98 Web Portal', 2], ['637', '#637 Secrets', 1]]);
 });
 
 test('grouper : par fil (ordre reçu, état du fil), par date (intercalaires), par auteur', () => {
