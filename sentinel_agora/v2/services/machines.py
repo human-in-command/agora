@@ -13,6 +13,7 @@ from typing import Optional
 
 from .. import auth, clock
 from ..db import machines as mdb
+from ..db import people as people_db
 from ..db.identities import RE_NAME
 from ..domain import enrollment as rules
 from ..domain import removal
@@ -97,8 +98,7 @@ async def ask(db, cfg, name: str, kind: str, compte: str, ip: str, now: str) -> 
     name = name.strip()
     verify_name(name)
     compte = verify_account(compte)
-    owner_row = await db.fetchone("SELECT id FROM users WHERE login = ?", (compte,))
-    if owner_row is None:
+    if not await people_db.account_exists(db, compte):
         raise AgoraError(
             404, "compte_inconnu",
             why=f"No Agora account matches `{compte}`.",

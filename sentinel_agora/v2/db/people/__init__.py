@@ -25,6 +25,7 @@ from .reads import (
     default_owner,
     user_by_email,
     user_by_login,
+    account_exists,
 )
 from .schema import SQL, SQL_V34, SQL_V37, SQL_V48, SQL_V92, SQL_V93, TABLES, TABLES_V34, TABLES_V37, TABLES_V48
 
@@ -34,6 +35,6 @@ __all__ = ["SQL", "SQL_V34", "SQL_V37", "SQL_V48", "SQL_V92", "SQL_V93", "SCHEMA
            "TABLES_V48", "OwnerNotFound",
            "PlatformAlreadyInstalled", "LoginTaken", "AddressTaken", "set_email",
            "user_by_email", "DisplayNameTaken", "default_owner", "owner_or_default",
-           "user_by_login", "set_user", "set_organization",
+           "user_by_login", "account_exists", "set_user", "set_organization",
            "create_first_user", "create_user", "is_platform_admin",
            "connexion"]

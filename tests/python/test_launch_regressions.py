@@ -125,11 +125,13 @@ class LaunchPolishV015Tests(unittest.TestCase):
         self.assertIn("published:", src)
 
     def test_enroll_checks_account_existence_before_issuing_device_code(self):
-        from sentinel_agora.v2.db import Database
+        from sentinel_agora.v2.db import Database, people as people_db
         src = (ROOT / "sentinel_agora" / "v2" / "services" / "machines.py").read_text(encoding="utf-8")
         self.assertTrue(hasattr(Database, "fetchone"))
-        self.assertIn("db.fetchone", src)
+        self.assertTrue(hasattr(people_db, "account_exists"))
+        self.assertIn("people_db.account_exists", src)
         self.assertNotIn("db.read(", src)
+        self.assertNotIn("db.fetchone(", src)
         self.assertIn("compte_inconnu", src)
 
 

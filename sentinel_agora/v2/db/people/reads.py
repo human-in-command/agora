@@ -47,6 +47,12 @@ async def user_by_login(con, login: str) -> Optional[int]:
     return r[0] if r is not None else None
 
 
+async def account_exists(db, login: str) -> bool:
+    """Return True when a user account with this login exists."""
+    r = await db.fetchone("SELECT id FROM users WHERE login = ?", (login,))
+    return r is not None
+
+
 async def display_names(con) -> list[str]:
     """The displayed names already taken."""
     cur = await con.execute("SELECT display_name FROM users")
