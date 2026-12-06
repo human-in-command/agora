@@ -93,7 +93,7 @@ test('deux dépôts qui partagent un fil se suivent ; même entrée, même dispo
 test('une étiquette posée sur l’île d’un autre dépôt est repérée, pas sur la sienne', () => {
   const ellipses = [{ repo: 'nexus', cx: 524, cy: 418, rx: 101, ry: 44 }];
   const boite = { g: 406, d: 656, h2: 433, b: 454 };
-  assert.equal(withSomeoneElse(boite, ellipses, 'sentinel-control'), true);
+  assert.equal(withSomeoneElse(boite, ellipses, 'ops-control'), true);
   assert.equal(withSomeoneElse(boite, ellipses, 'nexus'), false);
   assert.equal(withSomeoneElse({ g: 0, d: 100, h2: 0, b: 20 }, ellipses, 'lien'), false);
 });

@@ -16,7 +16,7 @@ import (
 	"agora/connector/internal/pyjson"
 )
 
-const serverSheet = "Agora — tu es sentinel-control-claude (Claude Code, dépôt sentinel-control), " +
+const serverSheet = "Agora — tu es ops-control-claude (Claude Code, dépôt ops-control), " +
 	"session « dalor » · pilote (n° 61), réveil : poussée.\nNaissance : ouverte à la main.\nRègles d'Agora :\n"
 
 // welcomeSheetOf: a welcome for which Agora returns `fiche` (or the error
@@ -27,8 +27,8 @@ func welcomeSheetOf(t *testing.T, sheet string, err error) *Welcome {
 		switch {
 		case m == "POST" && ch == "/v2/sessions":
 			return pyjson.O("session_id", 61, "code", "dalor", "role", "pilote", "identity",
-				pyjson.O("machine", "sentinel", "repo", "sentinel-control", "agent_type", "claude-code",
-					"handle", "sentinel-control-claude", "name", "sentinel-control-claude"),
+				pyjson.O("machine", "sentinel", "repo", "ops-control", "agent_type", "claude-code",
+					"handle", "ops-control-claude", "name", "ops-control-claude"),
 				"wake_mode", "poussee"), nil
 		case m == "GET":
 			if err != nil {
@@ -40,7 +40,7 @@ func welcomeSheetOf(t *testing.T, sheet string, err error) *Welcome {
 		return nil, nil
 	}), fakeMachine{parents: map[int]int{999: 4242}}, nil)
 	a.Tools = []contract.Tool{&fakeTool{name: "claude-code", label: "Claude Code"}}
-	a.Root = func(string) string { return "/home/alice/sentinel-control" }
+	a.Root = func(string) string { return "/home/alice/ops-control" }
 	return a
 }
 
@@ -68,7 +68,7 @@ func TestHookSingleIdentityLine(t *testing.T) {
 	}
 	// The session spawned by the connector (cursor-agent): likewise.
 	d, err := welcomeSheetOf(t, serverSheet, nil).DeclareLaunched(contract.Signal{Tool: "claude-code",
-		Key: "3c5d7e9f-aaaa-4bbb-8ccc-0123456789ab", Cwd: "/home/alice/sentinel-control", Source: "startup"})
+		Key: "3c5d7e9f-aaaa-4bbb-8ccc-0123456789ab", Cwd: "/home/alice/ops-control", Source: "startup"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,12 +88,12 @@ func TestHookWithoutSheetKeepsConnectorIdentity(t *testing.T) {
 		if s, c := agoraLines(output); s != 0 || c != 1 {
 			t.Errorf("%s : serveur %d, connecteur %d :\n%s", name, s, c, output)
 		}
-		if !strings.HasPrefix(output, "Agora — sentinel › sentinel-control › Claude Code · session \"dalor\" · pilote (#61") {
+		if !strings.HasPrefix(output, "Agora — sentinel › ops-control › Claude Code · session \"dalor\" · pilote (#61") {
 			t.Errorf("%s :\n%s", name, output)
 		}
 	}
 	d, err := welcomeSheetOf(t, "", &api.Unreachable{}).DeclareLaunched(contract.Signal{Tool: "claude-code",
-		Key: "3c5d7e9f-aaaa-4bbb-8ccc-0123456789ab", Cwd: "/home/alice/sentinel-control", Source: "startup"})
+		Key: "3c5d7e9f-aaaa-4bbb-8ccc-0123456789ab", Cwd: "/home/alice/ops-control", Source: "startup"})
 	if err != nil {
 		t.Fatal(err)
 	}

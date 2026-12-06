@@ -40,8 +40,8 @@ class Textes(unittest.TestCase):
         # The front builds its badge from these values: the role must win.
         self.assertEqual(
             ev.texte("document_remarque", {**self.DATA,
-                                           "qui": "sentinel-control-claude@sentinel « Scribe »"}),
-            'sentinel-control-claude@sentinel « Scribe » wrote a remark '
+                                           "qui": "ops-control-claude@sentinel « Scribe »"}),
+            'ops-control-claude@sentinel « Scribe » wrote a remark '
             'on "Notes de recette"')
 
     def test_sur_la_liste_fermee_en_base_et_muette(self):
@@ -68,7 +68,7 @@ class LaLigne(unittest.TestCase):
     """
 
     HUMAIN = Actor("humain", 3, None, "clara@agora", "Clara")
-    AGENT = Actor("agent", 7, 70, "sentinel-control-claude@sentinel")
+    AGENT = Actor("agent", 7, 70, "ops-control-claude@sentinel")
 
     def test_l_humain_dit_la_ligne(self):
         d = {"id": 12, "title": "Notes de recette"}

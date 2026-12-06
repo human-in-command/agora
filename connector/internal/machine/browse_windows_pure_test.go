@@ -68,7 +68,7 @@ func TestBrowseWindowsLettersCaseSeparators(t *testing.T) {
 		if a.Path != `C:\Sources\acme` || a.Parent != `C:\Sources` || a.Repository {
 			t.Errorf("%q : chemin %q, parent %q, dépôt %v", path, a.Path, a.Parent, a.Repository)
 		}
-		expected := []string{"coher (dépôt)", "knowledge base (dépôt)", "source_matrix (dépôt)", "source_matrix_main"}
+		expected := []string{"coher (dépôt)", "knowledge base (dépôt)", "web_portal (dépôt)", "web_portal_main"}
 		if !reflect.DeepEqual(names(a), expected) {
 			t.Errorf("%q : %v", path, names(a))
 		}
@@ -94,7 +94,7 @@ func TestBrowseWindowsPruningAndReparse(t *testing.T) {
 	}
 	// A `.git` file (worktree) is not a "depot" repository.
 	if a := listUnder(t, `C:\Sources\acme`, nil); a.Entries[3].Repository {
-		t.Error("source_matrix_main (worktree) dit dépôt")
+		t.Error("web_portal_main (worktree) dit dépôt")
 	}
 }
 
@@ -107,7 +107,7 @@ func TestBrowseWindowsRefusal(t *testing.T) {
 		testProfile + `\OneDrive\proj`, testProfile + `\.cache`, testProfile + `\node_modules`,
 		testProfile + `\Lien`, testProfile + `\lien\proj`,
 		testProfile + `\APPDAT~1`, testProfile + `\AppData.`, testProfile + `\AppData `, testProfile + `\Desktop:flux`,
-		testProfile + `\Absent`, `C:\Sources\acme\source_matrix_main\.git`,
+		testProfile + `\Absent`, `C:\Sources\acme\web_portal_main\.git`,
 	} {
 		a, err := ListWindowsDir(path, testRules(), testProfile, d, nil)
 		var refusal *contract.Refusal
@@ -127,7 +127,7 @@ func TestBrowseWindowsApproval(t *testing.T) {
 	if !a.WithToApprove || !a.ToApprove {
 		t.Errorf("acme (hors dépôt, non approuvé) : %+v", a)
 	}
-	expected := map[string]bool{"coher": false, "knowledge base": true, "source_matrix": true, "source_matrix_main": true}
+	expected := map[string]bool{"coher": false, "knowledge base": true, "web_portal": true, "web_portal_main": true}
 	for _, e := range a.Entries {
 		if !e.WithToApprove || e.ToApprove != expected[e.Name] {
 			t.Errorf("%s : à approuver %v (%v)", e.Name, e.ToApprove, e.WithToApprove)
@@ -203,7 +203,7 @@ func TestWindowsAllowedPathBrowserRule(t *testing.T) {
 		testProfile + `\APPDAT~1`, testProfile + `\AppData.`, testProfile + `\AppData `, testProfile + `\Desktop:flux`,
 		testProfile + `\AppData\Local\x`, testProfile + `\OneDrive\proj`,
 		`\\serveur\partage`, `\\?\C:\Sources`, `C:\Sources\..\Windows`, "relatif", `C:\Windows`, `C:\Users`,
-		testProfile + `\Absent`, `C:\Sources\acme\source_matrix_main\.git`,
+		testProfile + `\Absent`, `C:\Sources\acme\web_portal_main\.git`,
 	} {
 		if c, ok := WindowsAllowedPath(path, testRules(), testProfile, d, always); ok {
 			t.Errorf("%q permis (%q)", path, c)

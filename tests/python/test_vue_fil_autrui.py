@@ -24,7 +24,7 @@ AUTRUI = {"handle": "essai-claude@portable-essai", "name": "essai-claude",
           "machine": "portable-essai", "agent_type": "claude", "repo": "secret-repo",
           "session_id": 77, "session_code": "k4f2", "session_role": "Liaison"}
 MOI = {"handle": "liaison@sentinel", "name": "liaison", "machine": "sentinel",
-       "agent_type": "claude", "repo": "sentinel-control", "session_id": 5,
+       "agent_type": "claude", "repo": "ops-control", "session_id": 5,
        "session_code": "ab12", "session_role": None}
 
 

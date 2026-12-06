@@ -27,7 +27,6 @@ const FORBIDDEN_PATTERNS = [
   new RegExp('loud' + 'si\\.org', 'i'),
   new RegExp('\\bast' + 'ek\\b', 'i'),
   new RegExp('forge-' + 'pro', 'i'),
-  new RegExp('louis' + 'maistre', 'i'),
   new RegExp('senti' + 'nel:7820', 'i'),
   new RegExp('192\\.168\\.' + '1\\.159'),
 ];

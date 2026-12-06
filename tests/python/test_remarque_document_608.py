@@ -25,7 +25,7 @@ def _ligne(**extra):
     row = {
         "id": 7, "bloc_id": None, "texte": "à revoir dans l'ensemble",
         "le": "2026-10-10T00:20:00Z", "par_session": 3,
-        "par_name": "nexus", "par_type": "claude", "par_repo": "sentinel-control",
+        "par_name": "nexus", "par_type": "claude", "par_repo": "ops-control",
         "par_machine": "sentinel", "par_session_code": "abcd", "par_session_role": "Lot",
         "secret_like": None,
     }

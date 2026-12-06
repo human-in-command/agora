@@ -10,13 +10,13 @@ import (
 // nor in a log, nor in a helper error.
 const fakeKey = "cle-factice"
 
-func docItsaplan() map[string]any {
+func docTaskBoard() map[string]any {
 	return map[string]any{
 		"mcpServers": map[string]any{
-			"itsaplan": map[string]any{
+			"task-board": map[string]any{
 				"type":          "http",
 				"url":           "https://api.plan.example.com/mcp",
-				"headersHelper": "printf '{\"x-api-key\":\"%s\"}' \"$(cat ~/.config/itsaplan/sentinel-agent.key)\"",
+				"headersHelper": "printf '{\"x-api-key\":\"%s\"}' \"$(cat ~/.config/task-board/sentinel-agent.key)\"",
 			},
 			"echo": map[string]any{
 				"command": "echo",
@@ -41,12 +41,12 @@ func TestEarlierMCPMarkRecognized(t *testing.T) {
 }
 
 func TestMCPPureTranslation(t *testing.T) {
-	servers, notes := parseMCP(docItsaplan())
+	servers, notes := parseMCP(docTaskBoard())
 	if len(notes) != 1 || !strings.Contains(notes[0], "inconnu") {
 		t.Fatalf("notes %q", notes)
 	}
 	doc, env, notes2 := translateMCP(servers, map[string]map[string]string{
-		"itsaplan": {"x-api-key": fakeKey, "x_api_key": fakeKey},
+		"task-board": {"x-api-key": fakeKey, "x_api_key": fakeKey},
 	}, nil)
 	if doc[mcpMarkKey] != mcpMark {
 		t.Fatalf("marque %v", doc[mcpMarkKey])
@@ -62,12 +62,12 @@ func TestMCPPureTranslation(t *testing.T) {
 		}
 	}
 	docServers := doc["mcpServers"].(map[string]any)
-	its := docServers["itsaplan"].(map[string]any)
-	headers := its["headers"].(map[string]string)
-	if its["url"] != "https://api.plan.example.com/mcp" ||
-		headers["x-api-key"] != "${env:AGORA_MCP_ITSAPLAN_X_API_KEY}" ||
-		headers["x_api_key"] != "${env:AGORA_MCP_ITSAPLAN_X_API_KEY_2}" {
-		t.Fatalf("itsaplan %+v", its)
+	tb := docServers["task-board"].(map[string]any)
+	headers := tb["headers"].(map[string]string)
+	if tb["url"] != "https://api.plan.example.com/mcp" ||
+		headers["x-api-key"] != "${env:AGORA_MCP_TASK_BOARD_X_API_KEY}" ||
+		headers["x_api_key"] != "${env:AGORA_MCP_TASK_BOARD_X_API_KEY_2}" {
+		t.Fatalf("task-board %+v", tb)
 	}
 	echo := docServers["echo"].(map[string]any)
 	if echo["command"] != "echo" || echo["env"].(map[string]string)["DEBUG"] != "1" {
@@ -79,8 +79,8 @@ func TestMCPPureTranslation(t *testing.T) {
 	if _, ok := docServers["inconnu"]; ok {
 		t.Fatal("type sans url conservé")
 	}
-	if len(env) != 2 || env[0] != [2]string{"AGORA_MCP_ITSAPLAN_X_API_KEY", fakeKey} ||
-		env[1] != [2]string{"AGORA_MCP_ITSAPLAN_X_API_KEY_2", fakeKey} {
+	if len(env) != 2 || env[0] != [2]string{"AGORA_MCP_TASK_BOARD_X_API_KEY", fakeKey} ||
+		env[1] != [2]string{"AGORA_MCP_TASK_BOARD_X_API_KEY_2", fakeKey} {
 		t.Fatalf("env %+v", env)
 	}
 	if len(notes2) != 1 || !strings.Contains(notes2[0], "secret omis") {

@@ -4,7 +4,7 @@
  * on the interface side, from each one's display name, never again from the technical
  * address or the action number, which remain in the server's text (the unfoldable "detail").
  *
- * - `readableName`: an address ("sentinel-control-claude@sentinel « Expert UX »", "…#Parti
+ * - `readableName`: an address ("ops-control-claude@workstation « Expert UX »", "…#Parti
  *   socialiste", "clara@agora") becomes a display name: the session's role, else the code
  *   after #, else the local part of the handle; a handle without a hyphen is a human's
  *   ("clara" -> "Clara"), agents always carry repository-tool (with hyphens).
@@ -49,7 +49,7 @@ export function readableName(s) {
     const code = raw.slice(hash + 1).trim();
     if (code) return code;
   }
-  // The quoted role at the end of the address ("…@sentinel « Expert UX »").
+  // The quoted role at the end of the address ("…@workstation « Expert UX »").
   const roleName = raw.match(/«\s*([^»]+)»\s*$/);
   if (roleName) return roleName[1].trim();
   const atSign = raw.indexOf('@');
@@ -63,7 +63,7 @@ export function readableName(s) {
 
 /**
  * The session a value names: the readable name of an address that may carry the role
- * ("…@sentinel « Expert UX »") or the code ("…#Lot 638").
+ * ("…@workstation « Expert UX »") or the code ("…#Lot 638").
  */
 const sessionName = (s) => readableName(s);
 

@@ -21,7 +21,7 @@ function cas(nom, f) {
 const RECETTE = { team: { id: 9, name: 'Recette', organization: 'Essai' }, visibility: 'team' };
 const UN_A_UN = { team: { id: 9, name: 'Recette', organization: 'Essai' }, visibility: 'participants' };
 const EQ = { id: 9, name: 'Recette', organization: 'Essai' };
-const sess = (code, extra) => ({ sess: { code, repo: 'sentinel-control', liaison: [], ...extra }, x: 0, y: 0, z: 0 });
+const sess = (code, extra) => ({ sess: { code, repo: 'ops-control', liaison: [], ...extra }, x: 0, y: 0, z: 0 });
 const fil = (id, extra) => ({ fil: { id, state: 'ouvert', partage: null, ...extra }, x: 10, y: 0, z: 0 });
 
 cas('libelleEquipe : « Organisation › Équipe »', () => {

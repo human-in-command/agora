@@ -91,7 +91,7 @@ cas('initiales : deux lettres des deux premiers mots, ou d’un mot seul', () =>
   assert.equal(P.initials('Expert UX UI Agora'), 'EU');
   assert.equal(P.initials('nexus'), 'NE');
   assert.equal(P.initials('Clara'), 'CL');
-  assert.equal(P.initials('sentinel-control-claude'), 'SC');
+  assert.equal(P.initials('ops-control-claude'), 'OC');
   assert.equal(P.initials('Lot 613'), 'L6');
   assert.equal(P.initials('élise'), 'ÉL');
   assert.equal(P.initials(''), '?');

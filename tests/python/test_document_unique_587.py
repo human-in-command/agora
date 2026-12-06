@@ -27,7 +27,7 @@ from sentinel_agora.v2.services import decks as st  # noqa: E402
 def _doc(**extra):
     row = {
         "id": 73, "thread_id": 88, "title": "Rapport", "content": "le texte",
-        "author_name": "nexus", "author_type": "claude", "author_repo": "sentinel-control",
+        "author_name": "nexus", "author_type": "claude", "author_repo": "ops-control",
         "author_machine": "sentinel", "created_session": 4,
         "author_session_code": "abcd", "author_session_role": "Lot",
         "secret_like": None, "created_at": "2026-10-01T10:00:00Z",
@@ -43,7 +43,7 @@ def _travail(**extra):
         "created_at": "2026-10-01T10:00:00Z", "blocs_vivants": 1,
         "bloc_modifie_le": None, "archive_le": None, "archive_par": None,
         "nature": "lire", "owner_name": "nexus", "owner_type": "claude",
-        "owner_repo": "sentinel-control", "owner_machine": "sentinel",
+        "owner_repo": "ops-control", "owner_machine": "sentinel",
         "owner_session_code": "abcd", "owner_session_role": "Lot",
     }
     row.update(extra)

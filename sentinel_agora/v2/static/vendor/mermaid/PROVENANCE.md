@@ -1,4 +1,4 @@
-# Mermaid — provenance (SENTINEL-212, lot 2)
+# Mermaid — provenance
 
 Vendangé une fois au développement (30/09/2026) depuis le CDN jsdelivr ;
 au rendu, plus aucune requête externe : l'interface sert ce fichier tel
@@ -34,7 +34,7 @@ comme module, le `var` reste module-local et la dernière ligne
 (`globalThis["mermaid"] = globalThis.__esbuild_esm_mermaid_nm["mermaid"].default`)
 jette `TypeError`. Il est donc chargé paresseusement par injection d'une
 balise `<script>` same-origin — le patron maison du bundle 3D
-(`chargerBundle3D`, SENTINEL-180) : accepté par la CSP (`script-src
+(`chargerBundle3D`) : accepté par la CSP (`script-src
 'self'`), tout aussi paresseux, même dégradation propre en cas d'échec.
 
 ## Empreinte sha256 (`sha256sum`)

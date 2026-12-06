@@ -714,7 +714,15 @@ func (rt *Router) handlePatchBlock(w http.ResponseWriter, r *http.Request) {
 			))
 			return
 		}
-		c, ref := domain.ValidateDocumentContent(*body.Content)
+		var (
+			c   string
+			ref *domain.Refusal
+		)
+		if blkType == "section" {
+			c, ref = domain.ValidateSectionContent(*body.Content)
+		} else {
+			c, ref = domain.ValidateDocumentContent(*body.Content)
+		}
 		if ref != nil {
 			WriteError(w, r, rt.deps.Logger, ref)
 			return

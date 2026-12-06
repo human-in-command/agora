@@ -6,7 +6,7 @@ import "testing"
 // (like AGORA_REPO=aucun), never "nothing" again.
 func TestEffectiveRepositoryNoneByDefault(t *testing.T) {
 	outsideRepo := func(string) string { return "" }
-	dansDepot := func(string) string { return "/home/x/sentinel-control" }
+	dansDepot := func(string) string { return "/home/x/ops-control" }
 	for _, c := range []struct {
 		repo   string
 		root   func(string) string
@@ -14,7 +14,7 @@ func TestEffectiveRepositoryNoneByDefault(t *testing.T) {
 	}{
 		{"", outsideRepo, NoRepository},
 		{"  ", outsideRepo, NoRepository},
-		{"", dansDepot, "sentinel-control"},
+		{"", dansDepot, "ops-control"},
 		{"autre", dansDepot, "autre"},
 		{"aucun", dansDepot, "aucun"},
 	} {

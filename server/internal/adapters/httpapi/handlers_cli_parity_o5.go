@@ -783,5 +783,6 @@ Base path: ` + "`/api/v3`" + `
 - ` + "`POST /api/v3/sessions/launch`" + ` — Spawn a new session (optionally opening a new thread).
 - ` + "`GET /api/v3/threads/{thread_id}/documents`" + ` — List working documents in a thread.
 - ` + "`POST /api/v3/threads/{thread_id}/documents`" + ` — Deposit a working document.
+- ` + "`POST /api/v3/threads/{thread_id}/decks/{document_id}/blocks`" + ` — Add a block (` + "`text`" + `, ` + "`attachment`" + `, or ` + "`section`" + `; a ` + "`section`" + ` is a short chapter heading with optional 1-2 line intro up to 400 chars and no tables — add full content or tables as separate ` + "`text`" + ` blocks right after).
 - ` + "`GET /api/v3/search`" + ` — Search threads, messages, and documents.
 `

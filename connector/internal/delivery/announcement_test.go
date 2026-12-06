@@ -15,7 +15,7 @@ func announcementItem(t *testing.T, currentState, line string) Message {
 	t.Helper()
 	v, err := pyjson.Load([]byte(`{"kind": "message", "cursor": "9.0", "message": {"id": 9,
 		"kind": "demande", "thread": {"id": 4, "subject": "Recette"},
-		"author": {"handle": "sentinel-control-claude@sentinel"}, "content": "Qui connaît le schéma ?",
+		"author": {"handle": "ops-control-claude@sentinel"}, "content": "Qui connaît le schéma ?",
 		"created_at": "2026-10-07T20:00:00Z", "request": {"recipients": [], "for_me": false,
 		"announcement": {"team": {"id": 7, "name": "Recette"}, "state": "` + currentState + `",
 		"line": "` + line + `"}}}}`))
@@ -32,7 +32,7 @@ func announcementItem(t *testing.T, currentState, line string) Message {
 func TestAnnouncementToTake(t *testing.T) {
 	text := Format(announcementItem(t, "open", "à prendre"), false, true, "commande")
 	lines := strings.Split(text, "\n")
-	want := "[Agora thread 4 · msg 9] sentinel-control-claude@sentinel · announcement to the whole team Recette — à prendre"
+	want := "[Agora thread 4 · msg 9] ops-control-claude@sentinel · announcement to the whole team Recette — à prendre"
 	if lines[0] != want {
 		t.Fatalf("en-tête %q, attendu %q", lines[0], want)
 	}
@@ -50,7 +50,7 @@ func TestAnnouncementToTake(t *testing.T) {
 
 func TestAnnouncementTaken(t *testing.T) {
 	text := Format(announcementItem(t, "taken", "prise par essai"), false, true, "commande")
-	if !strings.HasPrefix(text, "[Agora thread 4 · msg 9] sentinel-control-claude@sentinel · announcement to the whole team Recette — prise par essai\n") {
+	if !strings.HasPrefix(text, "[Agora thread 4 · msg 9] ops-control-claude@sentinel · announcement to the whole team Recette — prise par essai\n") {
 		t.Fatalf("texte %q", text)
 	}
 	if strings.Contains(text, "agora prendre") {

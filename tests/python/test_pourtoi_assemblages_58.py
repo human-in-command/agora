@@ -37,7 +37,7 @@ class AssemblagesATrancher(unittest.TestCase):
 
     def test_seuls_les_intacts_avec_leur_contexte(self):
         out = self._lire([_item(1), _item(2)], [
-            {"id": 1, "touche": 0, "auteur": "source-matrix-claude", "auteur_role": "Conducteur",
+            {"id": 1, "touche": 0, "auteur": "web-portal-claude", "auteur_role": "Conducteur",
              "extrait": "## A — Deux pages\\nclarifiées"},
             {"id": 2, "touche": 1, "auteur": "x", "auteur_role": None, "extrait": "b"}])
         self.assertEqual([d["id"] for d in out], [1])

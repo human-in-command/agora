@@ -882,7 +882,7 @@ def check_folder(offer: Optional[Offer], dossier: str) -> str:
 
 def _repository_key(nom) -> str:
     """The comparison key of a repository name: lower case, dashes folded to
-    underscores ("Nexus", "nexus", "source-matrix" and "source_matrix" name the
+    underscores ("Nexus", "nexus", "web-portal" and "web_portal" name the
     same repository). Pure."""
     return (nom or "").strip().lower().replace("-", "_")
 
@@ -890,7 +890,7 @@ def _repository_key(nom) -> str:
 def repository_allowed(depot, depots: Iterable[str]) -> Optional[str]:
     """The EXACT name of the declared repository matching `depot`, or None. An
     identity may carry "nexus" while the host declares "Nexus", or
-    "source-matrix" while it declares "source_matrix": case and
+    "web-portal" while it declares "web_portal": case and
     dash/underscore do not tell two repositories apart (but "nexus" is not
     "nexus2"). Pure: the HOST's name wins, only it knows where it is."""
     cible = _repository_key(depot)

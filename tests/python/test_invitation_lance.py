@@ -24,7 +24,7 @@ FIL = Thread(id=35, type="ferme", state="ouvert", subject="Sujet")
 
 def avec(**kw):
     return dataclasses.replace(FIL, **kw)
-ZCODE = Target(Identity("sentinel-control-zcode", "sentinel", "zcode", "sentinel-control"),
+ZCODE = Target(Identity("ops-control-zcode", "sentinel", "zcode", "ops-control"),
              agent_id=7)
 ACTION = {"id": 99, "type": "agora/host.session.spawn", "etat": "demandee"}
 
@@ -54,13 +54,13 @@ class Inviter(unittest.TestCase):
 
     def invite(self, historique=True):
         return run(thread_actions.invite("db", "config", LOUIS, FIL, None,
-                                "sentinel-control-zcode@sentinel", historique))
+                                "ops-control-zcode@sentinel", historique))
 
     def test_lance_sur_sa_machine_son_outil_son_depot(self):
         target, reads_from, mid, warning_text, lancement_ = self.invite()
         thread_actions.launch.start_launch.assert_awaited_once_with(
             "db", "config", LOUIS, 35,
-            {"machine": "sentinel", "outil": "zcode", "depot": "sentinel-control",
+            {"machine": "sentinel", "outil": "zcode", "depot": "ops-control",
              "role": "invité au fil #35", "historique": True, "modele": None},
             user_id=None)
         self.assertEqual(lancement_, ACTION)
@@ -131,20 +131,20 @@ class CreerUnFil(unittest.TestCase):
     def verifier_lance(self):
         thread_actions.launch.start_launch.assert_awaited_once_with(
             "db", "config", LOUIS, 35,
-            {"machine": "sentinel", "outil": "zcode", "depot": "sentinel-control",
+            {"machine": "sentinel", "outil": "zcode", "depot": "ops-control",
              "role": "invité au fil #35", "historique": True, "modele": None},
             user_id=None)
 
     def test_nouveau_fil_lance_sans_entree_au_niveau_agent(self):
         run(thread_actions.open_by_human("db", "config", LOUIS, agent=None,
-                                   refs=["sentinel-control-zcode@sentinel"],
+                                   refs=["ops-control-zcode@sentinel"],
                                    sujet="Sujet", but=None))
         self.verifier_lance()
         self.assertEqual(thread_actions.tdb.create.await_args.kwargs["members"], [])
 
     def test_fil_1a1_lance(self):
         run(thread_actions.open_by_human("db", "config", LOUIS,
-                                   agent="sentinel-control-zcode@sentinel", refs=[],
+                                   agent="ops-control-zcode@sentinel", refs=[],
                                    sujet="Sujet", but=None))
         self.verifier_lance()
 
@@ -152,7 +152,7 @@ class CreerUnFil(unittest.TestCase):
         thread_actions.participants.resolve_sessions.return_value = [
             dataclasses.replace(ZCODE, session_id=12, session_code="abc")]
         run(thread_actions.open_by_human("db", "config", LOUIS, agent=None,
-                                   refs=["sentinel-control-zcode@sentinel"],
+                                   refs=["ops-control-zcode@sentinel"],
                                    sujet="Sujet", but=None))
         thread_actions.launch.start_launch.assert_not_awaited()
         self.assertEqual(thread_actions.tdb.create.await_args.kwargs["members"], [(7, 12)])
@@ -166,7 +166,7 @@ class Rattacher(unittest.TestCase):
                   demandeur_kind="humain", demandeur_handle="clara@sentinel",
                   profondeur=1, demande_le="2026-10-02T10:00:00.000000Z", fini_le=None,
                   resultat={}, fil_origine=35, demandeur_agent=1, parametres=parametres)
-        row = Session(id=12, agent_id=7, name="sentinel-control-zcode", machine="sentinel",
+        row = Session(id=12, agent_id=7, name="ops-control-zcode", machine="sentinel",
                      role="invité au fil #35", code="abc")
         enter = mock.AsyncMock()
         with mock.patch.object(launch.adb, "complete_result", mock.AsyncMock()), \

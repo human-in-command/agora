@@ -20,10 +20,12 @@ import (
 
 // Content length and size bounds aligned with the database schema.
 const (
-	DocumentTitleMinLen   = 1
-	DocumentTitleMaxLen   = 200
-	DocumentContentMinLen = 1
-	DocumentContentMaxLen = 100000
+	DocumentTitleMinLen      = 1
+	DocumentTitleMaxLen      = 200
+	DocumentContentMinLen    = 1
+	DocumentContentMaxLen    = 100000
+	SectionDescriptionMaxLen = 400
+	SectionContentMaxLen     = 600
 
 	AttachmentNameMinLen = 1
 	AttachmentNameMaxLen = 120
@@ -663,6 +665,61 @@ func ValidateDocumentContent(raw string) (string, *Refusal) {
 			"Document content exceeds the 100,000-character limit.",
 			"Split the document into smaller parts or trim the content.",
 			apiv3.FieldProblem{Name: "content", Problem: "exceeds 100000 characters"},
+		)
+	}
+	return raw, nil
+}
+
+const sectionTooLongMessage = "A section is a short chapter heading (optional intro up to 400 characters, no tables). Create the section heading alone, then add full content or tables as a separate text block."
+
+var (
+	reSectionTableRow = regexp.MustCompile(`^\s*\|.*\|\s*$`)
+	reSectionTableSep = regexp.MustCompile(`^\s*\|[\s:-]+\|`)
+)
+
+func sectionContainsMarkdownTable(content string) bool {
+	lines := strings.Split(content, "\n")
+	for i := 0; i+1 < len(lines); i++ {
+		if reSectionTableRow.MatchString(lines[i]) &&
+			reSectionTableSep.MatchString(lines[i+1]) &&
+			strings.Contains(lines[i+1], "-") {
+			return true
+		}
+	}
+	return false
+}
+
+// ValidateSectionContent enforces that a section block stays a short chapter
+// heading with an optional brief intro and no Markdown tables.
+func ValidateSectionContent(raw string) (string, *Refusal) {
+	normalized := strings.ReplaceAll(strings.ReplaceAll(raw, "\r\n", "\n"), "\r", "\n")
+	trimmed := strings.TrimSpace(normalized)
+	if trimmed == "" {
+		return "", InvalidInput(
+			apiv3.CodeInvalidField,
+			"Section content cannot be empty.",
+			"Provide a non-empty section heading.",
+			apiv3.FieldProblem{Name: "content", Problem: "must not be empty"},
+		)
+	}
+	title, desc := SplitSectionContent(trimmed)
+	if strings.TrimSpace(strings.TrimLeft(title, "#")) == "" {
+		return "", InvalidInput(
+			apiv3.CodeInvalidField,
+			"Section heading cannot be empty.",
+			"Provide a non-empty section heading on the first line.",
+			apiv3.FieldProblem{Name: "content", Problem: "missing section heading"},
+		)
+	}
+	tooLong := utf8.RuneCountInString(trimmed) > SectionContentMaxLen ||
+		(desc != nil && utf8.RuneCountInString(*desc) > SectionDescriptionMaxLen) ||
+		sectionContainsMarkdownTable(trimmed)
+	if tooLong {
+		return "", InvalidInput(
+			apiv3.CodeSectionTooLong,
+			sectionTooLongMessage,
+			sectionTooLongMessage,
+			apiv3.FieldProblem{Name: "content", Problem: "section exceeds length or contains a table"},
 		)
 	}
 	return raw, nil

@@ -20,7 +20,7 @@ function sceneActive() {
   const autres = [
     ['tactique', 4],
     ['agora', 2],
-    ['source-matrix', 3],
+    ['web-portal', 3],
     ['assistant', 1],
     ['media-server', 2],
   ];
@@ -142,10 +142,10 @@ test('l’ouverture d’un nouveau fil interne ou inter-îles ne déracine ni le
   const d0 = layoutG5(D, { format: 16 / 9 });
   const ids = D.sessions.map((s) => s.id);
 
-  // New distant internal thread + new inter-island bridge nexus <-> source-matrix
+  // New distant internal thread + new inter-island bridge nexus <-> web-portal
   D.fils.push(
     { id: 't:neuf-interne', msgs: 3, membres: ['s:nexus#nx01', 's:nexus#nx15'], humain: false },
-    { id: 't:neuf-pont', msgs: 4, membres: ['s:nexus#nx12', 's:source-matrix#sou1'], humain: false },
+    { id: 't:neuf-pont', msgs: 4, membres: ['s:nexus#nx12', 's:web-portal#web1'], humain: false },
   );
 
   const d1 = layoutG5(D, { format: 16 / 9, memoire: d0.memoire });

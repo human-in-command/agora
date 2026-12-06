@@ -88,7 +88,7 @@ func TestResolveLaunchRepositoryNestedAndConfirmedChoices(t *testing.T) {
 			ID:           instID,
 			MachineID:    2,
 			Tool:         "gemini",
-			Capabilities: []byte(`{"repositories":[{"name":"forge-local","path":"/home/dev/projects/infra/forge-local","source":"session"},{"name":"Source_Matrix","path":"/home/dev/projects/pro/source_matrix","source":"session"}]}`),
+			Capabilities: []byte(`{"repositories":[{"name":"forge-local","path":"/home/dev/projects/infra/forge-local","source":"session"},{"name":"Web_Portal","path":"/home/dev/projects/pro/web_portal","source":"session"}]}`),
 		},
 	}
 	choices := []domain.InventoryChoice{
@@ -102,8 +102,8 @@ func TestResolveLaunchRepositoryNestedAndConfirmedChoices(t *testing.T) {
 		t.Fatalf("exact name: got (%q, %q), want (forge-local, \"\")", repo, cwd)
 	}
 	// Case and dash/underscore tolerance.
-	if repo, cwd := resolveLaunchRepository("source-matrix", installations, &instID, choices); repo != "Source_Matrix" || cwd != "" {
-		t.Fatalf("normalized name: got (%q, %q), want (Source_Matrix, \"\")", repo, cwd)
+	if repo, cwd := resolveLaunchRepository("web-portal", installations, &instID, choices); repo != "Web_Portal" || cwd != "" {
+		t.Fatalf("normalized name: got (%q, %q), want (Web_Portal, \"\")", repo, cwd)
 	}
 	// Nested relative suffix matching a declared repository path.
 	if repo, cwd := resolveLaunchRepository("infra/forge-local", installations, &instID, choices); repo != "forge-local" || cwd != "" {

@@ -172,7 +172,7 @@ class FreshnessAndWhoTest(unittest.TestCase):
 
     def test_agent_matching_by_path_and_slug(self):
         self.assertTrue(dom.agent_matches_repository(
-            "source-matrix", (), display_name="pro/acme/source_matrix", presence_paths=()
+            "web-portal", (), display_name="pro/acme/web_portal", presence_paths=()
         ))
         self.assertTrue(dom.agent_matches_repository(
             "other", ("/home/dev/work/horizon/sub",),
@@ -286,7 +286,7 @@ class ImportTransformTest(unittest.TestCase):
                     ],
                     "statut": "actif",
                     "agent": "alpha-claude@box1",
-                    "projet_itsaplan": "ALPHA",
+                    "project_key": "ALPHA",
                     "hebergement": ["systemd service alpha"],
                     "modifie_le": "2026-11-08T10:00:00+00:00",
                     "problemes": [],

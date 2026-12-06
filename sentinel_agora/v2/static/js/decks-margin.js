@@ -11,7 +11,8 @@ import { authorName, renderText } from './messages.js';
 import { initials } from './one-to-one-thread-pure.js';
 import { archivedDocumentMessage } from './documents-pure.js';
 import { toResolve, remarkPath, resolutionPath, quoteTooLong, remarkBody, messagesLabel, modifiedLabel, resolvedLabel,
-  onBlockLabel, tooLongLabel, placeMargin, remarkList, replaceBlock, locate, squeeze, situate, segmentsText } from './decks-pure.js';
+  onBlockLabel, tooLongLabel, placeMargin, remarkList, replaceBlock, locate, squeeze, situate, segmentsText,
+  headerBody, isSection } from './decks-pure.js';
 import { versionsPath, compare, splitYellow, modifiedInLabel, withdrawalLabel, carry, referenceVersion } from './decks-pure.js';
 
 const TEXT_BLOCKS = 'p, li, td, th, h1, h2, h3, h4, h5, h6, pre, blockquote, dt, dd, tr, div, figcaption, summary';
@@ -104,7 +105,7 @@ export function mountMargin({ etat: state, tid, docId, hote: hostName, centre: c
     positioned.clear();
     const tel = state.mode === 'mobile';
     for (const el of zone.querySelectorAll('.trv-bl[data-bloc]')) {
-      const body = el.querySelector(':scope > .trv-text > .doc-body');
+      const body = el.querySelector(':scope > .trv-text > .doc-body, :scope > .trv-section-c > .trv-sect-tx > .doc-body');
       if (!body) continue;
       for (const x of body.querySelectorAll('.trv-rpr, .trv-here, .trv-withdrawal')) x.remove();
       const old = body.querySelectorAll('mark.trv-pas, mark.trv-mod');
@@ -205,7 +206,10 @@ export function mountMargin({ etat: state, tid, docId, hote: hostName, centre: c
     const key = `${b.id}|${v}`;
     if (oldOnes.has(key)) return oldOnes.get(key);
     const x = versions.find((y) => y.version === v);
-    const rendered = x && typeof x.content === 'string' ? textModel(h('div', { class: 'msg-body doc-body' }, renderText(x.content))) : null;
+    const raw = x && typeof x.content === 'string'
+      ? (isSection(b) ? headerBody({ type: b.type, content: x.content }) : x.content)
+      : null;
+    const rendered = raw !== null ? textModel(h('div', { class: 'msg-body doc-body' }, renderText(raw))) : null;
     const t = rendered ? { texte: rendered.texte, sauts: rendered.sauts } : null;
     oldOnes.set(key, t);
     return t;

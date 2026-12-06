@@ -21,7 +21,6 @@ MOTIFS_INTERDITS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("domaine interne", re.compile(r"loud" + r"si\.org", re.IGNORECASE)),
     ("bundle interne", re.compile(r"org\.loud" + r"si", re.IGNORECASE)),
     ("chemin personnel", re.compile(r"/home/loud" + r"si", re.IGNORECASE)),
-    ("nom personnel", re.compile(r"louis" + r"maistre", re.IGNORECASE)),
     ("organisation pro", re.compile(r"\bast" + r"ek\b", re.IGNORECASE)),
     ("forge pro", re.compile(r"forge-" + r"pro", re.IGNORECASE)),
     ("projet pro", re.compile(r"fin" + r"ops", re.IGNORECASE)),

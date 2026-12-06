@@ -2319,7 +2319,7 @@
      "type": "texte",
      "choix": [],
      "valeur": "title",
-     "aide": "insert a section header",
+     "aide": "insert a short chapter heading (optional 1-2 line intro, max 400 chars, no tables; add full content or tables as separate text blocks right after)",
      "requis": false,
      "multiple": false
     },
@@ -3930,7 +3930,7 @@
      "type": "texte",
      "choix": [],
      "valeur": "title",
-     "aide": "a section block, with this title (add, 200 characters at most); its description, 400 at most, on standard input; --file or --attachment attach the context image it carries (displayed next to its text, without decision, outside the counter)",
+     "aide": "a section block: short chapter heading (add, 200 characters at most) with optional 1-2 line intro on standard input (max 400 chars, no tables; add full content or tables as separate text blocks right after); --file or --attachment attach the context image it carries (displayed next to its text, without decision, outside the counter)",
      "requis": false,
      "multiple": false,
      "max": 200

@@ -3603,11 +3603,12 @@ func (rt *Router) handleAddDeckSection(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	content := strings.TrimSpace(strings.ReplaceAll(body.Content, "\r\n", "\n"))
-	if content == "" || len(content) > 100000 {
-		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(apiv3.CodeInvalidField, "Section content must be between 1 and 100000 characters.", "Provide a non-empty section title."))
+	content, ref := domain.ValidateSectionContent(body.Content)
+	if ref != nil {
+		WriteError(w, r, rt.deps.Logger, ref)
 		return
 	}
+	content = strings.TrimSpace(strings.ReplaceAll(content, "\r\n", "\n"))
 	if _, err := rt.loadThreadForDeckAction(r.Context(), actor, threadID, true); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
@@ -4347,6 +4348,12 @@ func (rt *Router) handleUICorrectBlock(
 			if content == nil || strings.TrimSpace(*content) == "" {
 				WriteError(w, r, rt.deps.Logger, domain.InvalidInput(apiv3.CodeInvalidField, "Block content cannot be empty.", "Provide updated content."))
 				return
+			}
+			if blkType == "section" {
+				if _, ref := domain.ValidateSectionContent(*content); ref != nil {
+					WriteError(w, r, rt.deps.Logger, ref)
+					return
+				}
 			}
 			c := strings.ReplaceAll(*content, "\r\n", "\n")
 			newContent = &c

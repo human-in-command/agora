@@ -103,7 +103,7 @@ test('page suivante : le curseur seulement s’il en reste', () => {
 
 const doc = (sur) => item({
   nature: 'read', blocks: 1, audience: 'human', state: 'new', comment: null,
-  author: 'source-matrix-claude', author_role: 'Conducteur', thread_state: 'open',
+  author: 'web-portal-claude', author_role: 'Conducteur', thread_state: 'open',
   created_at: '2026-10-09T08:00:00Z', archived_at: null, ...sur,
 });
 
@@ -150,7 +150,7 @@ test('choix des filtres : auteurs alphabétiques comptés, fils dans l’ordre d
     doc({ id: 2, thread_id: 637, thread_subject: 'Secrets', author: 'agora-claude' }),
     doc({ id: 3, thread_id: 98, thread_subject: 'Source Matrix', author: '' })];
   assert.deepEqual(D.authorOptions(xs).map((o) => [o.cle, o.compte]),
-    [['agora-claude', 1], [D.NO_AUTHOR, 1], ['source-matrix-claude', 1]]);
+    [['agora-claude', 1], [D.NO_AUTHOR, 1], ['web-portal-claude', 1]]);
   assert.deepEqual(D.threadOptions(xs).map((o) => [o.cle, o.libelle, o.compte]),
     [['98', '#98 Source Matrix', 2], ['637', '#637 Secrets', 1]]);
 });
@@ -168,7 +168,7 @@ test('grouper : par fil (ordre reçu, état du fil), par date (intercalaires), p
   const d = D.groupUp(xs, 'date', MAINTENANT);
   assert.deepEqual(d.map((g) => g.titre), ['Aujourd’hui', 'Hier', 'Vendredi 02/10']);
   const a = D.groupUp(xs, 'auteur', MAINTENANT);
-  assert.deepEqual(a.map((g) => [g.titre, g.items.length]), [['agora-claude', 1], ['source-matrix-claude', 2]]);
+  assert.deepEqual(a.map((g) => [g.titre, g.items.length]), [['agora-claude', 1], ['web-portal-claude', 2]]);
   assert.equal(D.fileAllLabel(3), 'Tout ranger (3)');
   assert.equal(D.fileAllLabel(0), '');
 });
@@ -192,18 +192,18 @@ test('signe d’une ligne : nouveau, ouvert, modifié, note, à trancher, rangé
 test('ligne : pastille pour un nouveau pour toi seulement, auteur, rangeable, méta selon le groupe', () => {
   const l = D.line(doc({ news: { added: 0, modified: 2, remarks: 0, replies: 0 } }), MAINTENANT);
   assert.equal(l.nouveau, true);
-  assert.equal(l.auteur, 'source-matrix-claude');
+  assert.equal(l.auteur, 'web-portal-claude');
   assert.equal(l.role, 'Conducteur');
   assert.equal(l.rangeable, true);
   assert.equal(l.cree, '09/10 10:00');
   assert.equal(D.line(doc({ audience: 'agents' }), MAINTENANT).nouveau, false);
   assert.equal(D.line(doc({ state: 'open' }), MAINTENANT).nouveau, false);
   assert.equal(D.line(doc({ state: 'filed', comment: 'read' }), MAINTENANT).rangeable, false);
-  assert.deepEqual(D.lineMeta(l, 'fil'), ['source-matrix-claude', '09:04']);
+  assert.deepEqual(D.lineMeta(l, 'fil'), ['web-portal-claude', '09:04']);
   assert.deepEqual(D.lineMeta(l, 'auteur'), ['Refonte UX UI Agora', '09:04']);
-  assert.deepEqual(D.lineMeta(l, 'date'), ['source-matrix-claude', 'Refonte UX UI Agora', '09:04']);
+  assert.deepEqual(D.lineMeta(l, 'date'), ['web-portal-claude', 'Refonte UX UI Agora', '09:04']);
   assert.equal(D.lineHelp(l),
-    'Proposition unique — document jamais ouvert · par source-matrix-claude (Conducteur) · déposé 09/10 10:00, actif 09:04');
+    'Proposition unique — document jamais ouvert · par web-portal-claude (Conducteur) · déposé 09/10 10:00, actif 09:04');
 });
 
 test('barre de lot : les gestes selon la puce et ce qui est coché', () => {

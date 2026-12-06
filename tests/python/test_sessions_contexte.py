@@ -22,7 +22,7 @@ def session(**extra) -> Session:
     base = dict(id=7, code="xuzig", role="Incubator", name="acme-incubator-claude",
                 machine="sentinel", agent_type="claude-code", repo="acme-incubator",
                 started_at="2026-10-07T16:00:00Z", presence="disponible",
-                presence_note="bmaistre onboardé", presence_at="2026-10-08T15:00:00Z")
+                presence_note="alex onboarded", presence_at="2026-10-08T15:00:00Z")
     base.update(extra)
     return Session(**base)
 
@@ -33,7 +33,7 @@ class VueSessionContexte(unittest.TestCase):
         self.assertEqual(v["mesures"], MESURES)
         self.assertEqual(v["compactage_demande"], 42)
         self.assertEqual((v["presence"], v["presence_note"], v["presence_at"]),
-                         ("disponible", "bmaistre onboardé", "2026-10-08T15:00:00Z"))
+                         ("disponible", "alex onboarded", "2026-10-08T15:00:00Z"))
 
     def test_sans_mesure_ni_demande(self):
         v = view_session(session(presence=None, presence_note=None, presence_at=None),

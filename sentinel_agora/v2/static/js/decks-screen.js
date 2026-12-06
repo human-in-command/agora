@@ -1655,9 +1655,13 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
     const el = c.nodeType === 1 ? c : c.parentElement;
     const body = el && el.closest('.doc-body');
     const bl = body && body.closest('.trv-bl[data-bloc]');
-    if (!bl || !readingZone().contains(bl) || body.parentElement.parentElement !== bl) return null;
+    if (!bl || !readingZone().contains(bl)) return null;
+    const directBody = body.parentElement && body.parentElement.parentElement === bl;
+    const sectionDescBody = body.parentElement && body.parentElement.classList.contains('trv-sect-tx')
+      && body.parentElement.parentElement && body.parentElement.parentElement.parentElement === bl;
+    if (!directBody && !sectionDescBody) return null;
     const b = block(Number(bl.dataset.bloc));
-    if (!b || b.archived || isSection(b) || b.type === 'attachment') return null;
+    if (!b || b.archived || b.type === 'attachment') return null;
     const m = textModel(body);
     let start = null;
     let end = null;
@@ -2080,7 +2084,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
     const image = attachment && attachment.classList.contains('trv-section-img');
     return h('div', { class: `trv-section-c${image ? ' with-image' : ''}` },
       h('div', { class: 'trv-sect-tx' }, h('h2', { class: 'trv-section-t', text: headerTitle(b) }),
-        d ? renderedText(b.id, d, 'msg-body trv-md trv-section-d') : null),
+        d ? renderedText(b.id, d, `msg-body trv-md trv-section-d${reading() ? ' doc-body' : ''}`) : null),
       attachment);
   }
 

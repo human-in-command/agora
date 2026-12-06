@@ -11,7 +11,7 @@ import (
 // never a plain file nor a link elsewhere.
 func TestRemoveAgoraSkill(t *testing.T) {
 	root := t.TempDir()
-	repo := filepath.Join(root, "sentinel-control", "services", "sentinel-agora", "sentinel_agora", "skills", "claude")
+	repo := filepath.Join(root, "ops-control", "services", "sentinel-agora", "sentinel_agora", "skills", "claude")
 	elsewhere := filepath.Join(root, "ailleurs")
 	for _, d := range []string{repo, elsewhere} {
 		if err := os.MkdirAll(d, 0o755); err != nil {

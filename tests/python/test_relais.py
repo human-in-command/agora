@@ -146,11 +146,11 @@ class Passation(unittest.TestCase):
                                                      thread_rows=thread_rows))
 
     def test_consigne_dit_d_ou_elle_vient(self):
-        c = R.consigne(requester="Clara", old_session="sentinel-control-claude#devops",
+        c = R.consigne(requester="Clara", old_session="ops-control-claude#devops",
                        handoff_note="## En cours\nX", thread_rows=[{"id": 88, "sujet": "Agora"}])
         # one header line; the sheet says the role and the transfer.
         self.assertEqual(c.split("\n")[0], "Consigne de relève de "
-                         "sentinel-control-claude#devops, demandée par Clara :")
+                         "ops-control-claude#devops, demandée par Clara :")
         self.assertNotIn("Tu es la relève", c)
         self.assertNotIn("Dès ta déclaration", c)
         self.assertIn("#88 « Agora »", c)
@@ -233,17 +233,17 @@ class Passation(unittest.TestCase):
 class Lieu(unittest.TestCase):
 
     def test_dossier_et_depot(self):
-        self.assertEqual(R.target_successor(cwd="/home/l/sc/.claude/worktrees/t1", repo="sentinel-control",
+        self.assertEqual(R.target_successor(cwd="/home/l/sc/.claude/worktrees/t1", repo="ops-control",
                                         parcourir=True),
-                         {"dossier": "/home/l/sc/.claude/worktrees/t1", "depot": "sentinel-control"})
+                         {"dossier": "/home/l/sc/.claude/worktrees/t1", "depot": "ops-control"})
 
     def test_dossier_sans_depot(self):
         self.assertEqual(R.target_successor(cwd="/tmp/x", repo="aucun", parcourir=True),
                          {"dossier": "/tmp/x", "depot": None})
 
     def test_sans_navigateur_le_depot(self):
-        self.assertEqual(R.target_successor(cwd="/home/l/sc", repo="sentinel-control", parcourir=False),
-                         {"dossier": None, "depot": "sentinel-control"})
+        self.assertEqual(R.target_successor(cwd="/home/l/sc", repo="ops-control", parcourir=False),
+                         {"dossier": None, "depot": "ops-control"})
 
     def test_sans_dossier_le_depot(self):
         self.assertEqual(R.target_successor(cwd=None, repo="nexus", parcourir=True),

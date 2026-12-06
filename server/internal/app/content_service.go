@@ -772,7 +772,7 @@ func (s *ContentService) AddBlock(ctx context.Context, actor domain.Actor, threa
 		}
 		contentPtr = &c
 	case "section":
-		c, ref := domain.ValidateDocumentContent(in.Content)
+		c, ref := domain.ValidateSectionContent(in.Content)
 		if ref != nil {
 			return domain.Block{}, ref
 		}
@@ -1138,6 +1138,13 @@ func (s *ContentService) CreateBlockProposal(ctx context.Context, actor domain.A
 				return domain.NotFound(apiv3.CodeNotFound, "Block not found.", "Verify the block ID.")
 			}
 			return err
+		}
+		if op == "edit" && blk.Type == "section" && contentPtr != nil {
+			c, ref := domain.ValidateSectionContent(*contentPtr)
+			if ref != nil {
+				return ref
+			}
+			contentPtr = &c
 		}
 		verBase := in.VersionBase
 		if verBase <= 0 {

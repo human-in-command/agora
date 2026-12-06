@@ -14,7 +14,7 @@ import (
 func TestDeclareLaunched(t *testing.T) {
 	a, j := welcomePause(t, &fakeTool{name: "cursor-agent"})
 	d, err := a.DeclareLaunched(contract.Signal{Tool: "cursor-agent", Key: "3c5d7e9f-aaaa-4bbb-8ccc-0123456789ab",
-		Cwd: "/home/alice/sentinel-control", Role: "relecteur", Source: "startup"})
+		Cwd: "/home/alice/ops-control", Role: "relecteur", Source: "startup"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +32,7 @@ func TestDeclareLaunched(t *testing.T) {
 	}
 	c := pyjson.Obj((*j)[0][2])
 	if c.Get("agent_type") != "cursor-agent" || c.Get("session_key") != "3c5d7e9f-aaaa-4bbb-8ccc-0123456789ab" ||
-		c.Get("repo") != "sentinel-control" || c.Get("role") != "relecteur" || pyjson.Truthy(c.Get("push_paused")) {
+		c.Get("repo") != "ops-control" || c.Get("role") != "relecteur" || pyjson.Truthy(c.Get("push_paused")) {
 		t.Fatalf("corps %s", pyjson.Dumps(c, -1))
 	}
 	if c.Has("action") {
@@ -45,7 +45,7 @@ func TestDeclareLaunched(t *testing.T) {
 func TestDeclareLaunchedAction(t *testing.T) {
 	a, j := welcomePause(t, &fakeTool{name: "cursor-agent"})
 	if _, err := a.DeclareLaunched(contract.Signal{Tool: "cursor-agent", Key: "3c5d7e9f-aaaa-4bbb-8ccc-0123456789ab",
-		Cwd: "/home/alice/sentinel-control", Source: "startup", Action: 1050}); err != nil {
+		Cwd: "/home/alice/ops-control", Source: "startup", Action: 1050}); err != nil {
 		t.Fatal(err)
 	}
 	if n, ok := pyjson.Int(pyjson.Obj((*j)[0][2]).Get("action")); !ok || n != 1050 {

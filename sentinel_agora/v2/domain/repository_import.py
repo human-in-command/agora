@@ -316,7 +316,7 @@ def transform_snapshot(
             or mtimes_by_path.get(path, "")
             or generated_at
         )
-        project_key = str(entry.get("projet_itsaplan") or "").strip() or None
+        project_key = str(entry.get("project_key") or entry.get("projet_task_board") or "").strip() or None
 
         imported.append(ImportedRepository(
             display_name=disp,

@@ -110,17 +110,17 @@ class Signature(unittest.TestCase):
     """point 1: the session role instead of the bare handle."""
 
     HUMAIN = Actor("humain", 3, None, "clara@agora", "Clara")
-    AGENT = Actor("agent", 7, 70, "sentinel-control-claude@sentinel")
-    AGENT_ROLE = Actor("agent", 7, 71, "sentinel-control-claude@sentinel",
+    AGENT = Actor("agent", 7, 70, "ops-control-claude@sentinel")
+    AGENT_ROLE = Actor("agent", 7, 71, "ops-control-claude@sentinel",
                         session_role="Expert UX")
-    AGENT_CODE = Actor("agent", 7, 72, "sentinel-control-claude@sentinel",
+    AGENT_CODE = Actor("agent", 7, 72, "ops-control-claude@sentinel",
                         session_code="x7")
     OPERATEUR = Actor("operateur", None, None, "interface", "Clara")
 
     def test_le_role_dabord_le_code_sinus_le_handle(self):
-        self.assertEqual(who_signs(self.AGENT_ROLE), "sentinel-control-claude@sentinel « Expert UX »")
-        self.assertEqual(who_signs(self.AGENT_CODE), "sentinel-control-claude@sentinel#x7")
-        self.assertEqual(who_signs(self.AGENT), "sentinel-control-claude@sentinel")
+        self.assertEqual(who_signs(self.AGENT_ROLE), "ops-control-claude@sentinel « Expert UX »")
+        self.assertEqual(who_signs(self.AGENT_CODE), "ops-control-claude@sentinel#x7")
+        self.assertEqual(who_signs(self.AGENT), "ops-control-claude@sentinel")
 
     def test_l_humain_par_son_nom_l_operateur_par_le_sien(self):
         self.assertEqual(who_signs(self.HUMAIN), "Clara")
@@ -130,7 +130,7 @@ class Signature(unittest.TestCase):
         # The front builds its badges from these values: the role must win.
         self.assertEqual(
             ev.texte("bloc_statut", {**Textes.DATA, "qui": who_signs(self.AGENT_ROLE)}),
-            'sentinel-control-claude@sentinel « Expert UX » marked "V1 · tableau '
+            'ops-control-claude@sentinel « Expert UX » marked "V1 · tableau '
             'à taille normale": Retenue (block 254 of "Ce qui reste à trancher")')
 
 

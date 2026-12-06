@@ -22,7 +22,7 @@ function cas(nom, f) {
 }
 
 const clara = { handle: 'clara@agora', agent_type: 'human' };
-const expert = { handle: 'sentinel-control-claude@sentinel', session_code: 'cugul' };
+const expert = { handle: 'ops-control-claude@sentinel', session_code: 'cugul' };
 const png = (id, nom) => ({ id, name: nom, type: 'image/png', size: 74000, archived: false });
 const porteur = (p, fil = 140) => `1 pièce jointe : ${p.name} (72 Ko, ${p.type}) — \`agora piece ${fil} ${p.id}\``;
 let seq = 11000;

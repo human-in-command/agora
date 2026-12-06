@@ -154,7 +154,7 @@ class Service(unittest.TestCase):
 
         async def prevenir(db, who, t, auteur, session, row, prefixe, ligne):
             prevenus.append((auteur, session, prefixe, ligne(who.signataire)))
-            return "sentinel-control-claude@sentinel"
+            return "ops-control-claude@sentinel"
         acteur = NS(is_human=humain, agent_id=15, session_id=None, signataire="Clara")
         t = NS(id=253, subject="UXUI Agora")
         with mock.patch.object(st.sdocs, "admit_archive", rien), \
@@ -168,7 +168,7 @@ class Service(unittest.TestCase):
 
     def test_fini_de_l_humain_previent_l_auteur(self):
         rendu, ecrit, prevenus = self.jouer(True, True)
-        self.assertEqual(rendu, ["sentinel-control-claude@sentinel"])
+        self.assertEqual(rendu, ["ops-control-claude@sentinel"])
         self.assertEqual(ecrit[0][0], f'Clara finished with "{TITRE}"')
         self.assertEqual(len(prevenus), 1)
         self.assertEqual(prevenus[0][:3], (2, 385, "owner"))

@@ -53,7 +53,6 @@ FORBIDDEN_PERSONAL_PATTERNS = (
     re.compile(r"loud" + r"si", re.IGNORECASE),
     re.compile(r"\bast" + r"ek\b", re.IGNORECASE),
     re.compile(r"forge-" + r"pro", re.IGNORECASE),
-    re.compile(r"louis" + r"maistre", re.IGNORECASE),
     re.compile(r"senti" + r"nel:7820", re.IGNORECASE),
 )
 

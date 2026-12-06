@@ -50,9 +50,9 @@ class CouleurDesSessions(unittest.TestCase):
             attribuer
 
     def test_la_case_du_depot(self):
-        slots, attribuer = self.lire([session(1, "nexus"), session(2, "sentinel-control"),
+        slots, attribuer = self.lire([session(1, "nexus"), session(2, "ops-control"),
                                       session(3, "nexus")],
-                                     {"nexus": 2, "sentinel-control": 0})
+                                     {"nexus": 2, "ops-control": 0})
         self.assertEqual(slots, {1: 2, 2: 0, 3: 2})
         attribuer.assert_not_awaited()
 

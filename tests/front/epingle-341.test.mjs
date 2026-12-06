@@ -22,7 +22,7 @@ const l = (id, plus = {}) => ({
 test('classerCarte : les épinglés vivants ont leur section dédiée, même rangés ou en note, et échappent à Pour toi / Tout ranger', () => {
   const c = D.classifyCard([
     l(10, { state: 'new' }),
-    l(953, { pinned_at: '2026-11-26T18:52:00Z', pinned_by: 'source-matrix-claude@sentinel', audience: 'agents', state: 'open' }),
+    l(953, { pinned_at: '2026-11-26T18:52:00Z', pinned_by: 'web-portal-claude@sentinel', audience: 'agents', state: 'open' }),
     l(954, { pinned_at: '2026-11-26T18:50:00Z', pinned_by: 'clara@agora', state: 'filed', comment: 'read' }),
     l(11, { state: 'filed', comment: 'read' }),
     l(12, { archived_at: '2026-11-26T19:00:00Z', pinned_at: '2026-11-26T18:40:00Z' }),

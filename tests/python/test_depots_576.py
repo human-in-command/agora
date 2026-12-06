@@ -40,8 +40,8 @@ def installation(outil, depots, etat="confirme", machine_id=1):
 
 class CleDepot(unittest.TestCase):
     def test_posix_tel_quel(self):
-        self.assertEqual(dl.key_repository("/home/alice/sentinel-control"),
-                         "/home/alice/sentinel-control")
+        self.assertEqual(dl.key_repository("/home/alice/ops-control"),
+                         "/home/alice/ops-control")
 
     def test_windows_sans_casse_et_barres_confondues(self):
         for c in ("C:\\Sources\\Agregio\\Scale Vpp\\dispatch", "c:/sources/agregio/scale vpp/DISPATCH"):

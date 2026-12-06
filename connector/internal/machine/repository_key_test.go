@@ -7,8 +7,8 @@ import "testing"
 // nor a drive root.
 func TestRepositoryKey(t *testing.T) {
 	for p, expected := range map[string]string{
-		"/home/alice/sentinel-control":          "/home/alice/sentinel-control",
-		"/home/alice/sentinel-control/":         "/home/alice/sentinel-control",
+		"/home/alice/ops-control":          "/home/alice/ops-control",
+		"/home/alice/ops-control/":         "/home/alice/ops-control",
 		`C:\Sources\Agregio\Scale Vpp\dispatch`: `c:\sources\agregio\scale vpp\dispatch`,
 		"c:/sources/agregio/scale vpp/DISPATCH": `c:\sources\agregio\scale vpp\dispatch`,
 		"/c/src":                                "/c/src", // a POSIX path stays POSIX

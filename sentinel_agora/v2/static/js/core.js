@@ -516,7 +516,7 @@ export function toolLabel(a) {
   return a.agent_type === APP_TYPE && a.name ? a.name : toolName(a.agent_type);
 }
 
-/** The identity as text only: "sentinel › sentinel-control › Claude Code". */
+/** The identity as text only: "workstation › ops-control › Claude Code". */
 export function identText(a, omit) {
   if (!a) return 'Agora';
   const o = new Set(omit || []);

@@ -511,7 +511,7 @@ func TestLegacySkillLinksNeverFollowed(t *testing.T) {
 	// A link to the Agora repository (the one Claude's cleanup removes on
 	// its own) makes no duplicate note.
 	h2 := t.TempDir()
-	repo := filepath.Join(h2, "sentinel-control", "services", "sentinel-agora", "skills")
+	repo := filepath.Join(h2, "ops-control", "services", "sentinel-agora", "skills")
 	if err := os.MkdirAll(repo, 0o700); err != nil {
 		t.Fatal(err)
 	}

@@ -70,7 +70,7 @@ NOTE_MAX = "n" * 120           # presence_note: 120 at most
 
 def _demande(i: int) -> dict:
     return {"id": 5000 + i, "thread": {"id": 100 + i, "subject": SUBJECT_MAX},
-            "from": "source-matrix-claude@sentinel#Contrôleur de gestion", "ago": "3 h ago",
+            "from": "web-portal-claude@sentinel#Contrôleur de gestion", "ago": "3 h ago",
             "state": "en_cours", "eta_minutes": 30, "received_at": None,
             "received_mode": None, "created_at": clock.now()}
 
@@ -106,7 +106,7 @@ def donnees_maximales() -> dict:
     unread = [{"id": 200 + i, "subject": SUBJECT_MAX, "unreceived": 12} for i in range(9)]
     d["threads"] = _threads(
         [_fresh(200 + i, SUBJECT_MAX, 12,
-                mandate=({"holder": "source-matrix-claude@sentinel#Product Owner",
+                mandate=({"holder": "web-portal-claude@sentinel#Product Owner",
                           "mode": "fin_de_tour"} if i % 2 else None)) for i in range(SHOWN)],
         [], total=20, hidden=12, unread=unread)
     d["waiting"] = {"requests": 14, "inbox": 30, "unread_messages": 108,
@@ -132,7 +132,7 @@ class Taille(unittest.TestCase):
         maximal.
         """
         lancee = {"genre": "lancee", "action": 1065,
-                  "signataire": "source-matrix-claude@sentinel#Contrôleur de gestion",
+                  "signataire": "web-portal-claude@sentinel#Contrôleur de gestion",
                   "fil": {"id": 479, "subject": SUBJECT_MAX, "participant": True},
                   # the model and its source in the birth.
                   "modele": "claude-opus-5-5", "modele_source": "agora"}

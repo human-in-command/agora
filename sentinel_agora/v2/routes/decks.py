@@ -429,17 +429,16 @@ async def unpin_deck_document(thread_id: int, document_id: int, request: Request
 async def add_to(thread_id: int, document_id: int, request: Request, body: AddBody,
                   allow_secret_like: bool = Query(False),
                   s: SessionAuth = Depends(require_session)):
-    """Ajoute un bloc : `{type: "texte", contenu}` (Markdown, 100 000
-    caracteres au plus), `{type: "piece", piece, legende?}` (une piece
-    jointe de ce fil) ou `{type: "section", contenu}` (le titre sur
-    la premiere ligne, 200 au plus, `#` facultatifs ; une description de
-    400 au plus en dessous ; sans statut) ; une section
-    porte en plus une piece facultative (`piece`, et sa `legende`) — l'image
-    du contexte, affichee a cote de son texte. `apres` : en fin par defaut,
-    0 en tete, sinon apres ce bloc. Tout participant. Rend le bloc (version
-    1). Assemblage a trancher dont l'humain a deja envoye ses retours : 409
-    `assemblage_deja_tranche` — un nouvel assemblage est souvent plus
-    lisible ; `confirmer: true` (ou la meme requete renvoyee) passe."""
+    """Add a block: `{type: "text", content}` (Markdown, up to 100,000
+    characters), `{type: "attachment", attachment, caption?}` (a thread
+    attachment) or `{type: "section", content}` (a short chapter heading on
+    the first line, up to 200 chars, optional `#`, with an optional 1-2 line
+    intro up to 400 chars and no tables — add full content or tables as
+    separate `text` blocks right after; no status); a section may also carry
+    an optional attachment (`attachment`, `caption`) displayed beside its text.
+    `after`: appended by default, 0 for top, otherwise after this block. Any
+    participant. Returns the block (version 1). On an already-reviewed decide
+    deck: 409 `deck_already_decided` — pass `confirm: true` to proceed."""
     body = v3.stored_body("POST", "/api/v3/threads/{thread_id}/decks/{document_id}/blocks", body)
     db = request.app.state.db
     t, me = await load_thread(db, thread_id, s)

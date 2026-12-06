@@ -14,9 +14,9 @@ const P = await import(fileURLToPath(new URL(
 const OFFRES = [
   { machine: 'alien', tool: 'claude-code', repositories: ['alien-control', 'commun'] },
   { machine: 'alien', tool: 'cursor-agent', repositories: ['alien-control'] },
-  { machine: 'sentinel', tool: 'claude-code', repositories: ['agora', 'sentinel-control', 'commun'] },
-  { machine: 'sentinel', tool: 'gemini', repositories: ['agora', 'sentinel-control'] },
-  { machine: 'sentinel', tool: 'zcode', repositories: ['agora', 'sentinel-control', 'commun'] },
+  { machine: 'sentinel', tool: 'claude-code', repositories: ['agora', 'ops-control', 'commun'] },
+  { machine: 'sentinel', tool: 'gemini', repositories: ['agora', 'ops-control'] },
+  { machine: 'sentinel', tool: 'zcode', repositories: ['agora', 'ops-control', 'commun'] },
 ];
 
 test('contexteDuFil : hérite du dépôt et du poste de la session active du fil', () => {
@@ -31,9 +31,9 @@ test('contexteDuFil : privilégie les sessions vivantes face aux terminées', ()
   const ctx = P.threadContext([
     { agent_type: 'claude-code', repo: 'alien-control', machine: 'alien', session_id: 10, session_ended_at: '2026-11-20T00:00:00Z' },
     { agent_type: 'claude-code', repo: 'alien-control', machine: 'alien', session_id: 11, session_ended_at: '2026-11-20T00:00:00Z' },
-    { agent_type: 'zcode', repo: 'sentinel-control', machine: 'sentinel', session_id: 12, session_ended_at: null },
+    { agent_type: 'zcode', repo: 'ops-control', machine: 'sentinel', session_id: 12, session_ended_at: null },
   ], OFFRES);
-  assert.deepEqual(ctx, { depot: 'sentinel-control', machine: 'sentinel' });
+  assert.deepEqual(ctx, { depot: 'ops-control', machine: 'sentinel' });
 });
 
 test('machinePourDepot : déduit sentinel seul pour agora, et préfère le poste le mieux outillé sur un dépôt partagé', () => {
@@ -46,8 +46,8 @@ test('machinePourDepot : déduit sentinel seul pour agora, et préfère le poste
 });
 
 test('depotsOrdonnes : place les projets récents/actifs en tête sans doublon', () => {
-  const l = P.orderedRepos(OFFRES, ['agora', 'sentinel-control', 'agora', 'inconnu']);
-  assert.deepEqual(l.map((d) => d.nom), ['agora', 'sentinel-control', 'alien-control', 'commun']);
+  const l = P.orderedRepos(OFFRES, ['agora', 'ops-control', 'agora', 'inconnu']);
+  assert.deepEqual(l.map((d) => d.nom), ['agora', 'ops-control', 'alien-control', 'commun']);
   assert.equal(l[0].recent, true);
   assert.equal(l[2].recent, false);
 });

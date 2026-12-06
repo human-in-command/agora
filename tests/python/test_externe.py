@@ -30,7 +30,7 @@ class Regle(unittest.TestCase):
     def test_meme_proprietaire_jamais(self):
         # An agent of the user, or the user themselves, seen by the user or by their agents.
         self.assertIsNone(X.external_view(LOUIS, LOUIS, "clara", "Recette"))
-        self.assertIsNone(X.external_view(LOUIS, LOUIS, "sentinel-control-claude", None))
+        self.assertIsNone(X.external_view(LOUIS, LOUIS, "ops-control-claude", None))
 
     def test_sans_auteur_ni_lecteur_connus_rien(self):
         # A system message has no author; an unknown reader says nothing.

@@ -129,7 +129,7 @@ cas('par dépôt : le plus fourni d’abord, puis l’alphabet, « sans dépôt 
 // -- search, machines, ring, selection --------------------------------------------------
 
 cas('recherche : chaque mot, casse et accents ignorés, sur nom, dépôt, machine, modèle, fil', () => {
-  const l = [S(1, { role: 'Éprouveur dashboards', repo: 'source-matrix' }),
+  const l = [S(1, { role: 'Éprouveur dashboards', repo: 'web-portal' }),
     S(2, { role: 'Lot 612', machine: 'alien', threads: { open: [fil(3, 'Refonte Sessions v2')], closed: [] } }),
     S(3, { role: null, code: 'kocat', repo: 'forge', model: 'claude-opus-5-5' })];
   assert.deepEqual(ids(P.searchSessions(l, 'eprouveur')), [1]);

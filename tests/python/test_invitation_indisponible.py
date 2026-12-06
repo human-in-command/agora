@@ -130,23 +130,23 @@ class Candidat(unittest.TestCase):
 class Refus(unittest.TestCase):
 
     def test_refuse_ni_joignable_ni_lancable(self):
-        e, _ = refus([cible("sentinel-control-zcode", "zcode")])
+        e, _ = refus([cible("ops-control-zcode", "zcode")])
         self.assertIsNotNone(e)
         self.assertEqual(e.status, 422)
         self.assertEqual(e.body["error"], "ni_joignable_ni_lancable")
-        self.assertIn("sentinel-control-zcode@sentinel is neither reachable nor spawnable",
+        self.assertIn("ops-control-zcode@sentinel is neither reachable nor spawnable",
                       e.body["why"])
         self.assertIn(RAISON_ZCODE, e.body["why"])
         self.assertTrue(e.body["what_to_do"])
-        self.assertEqual(e.body["agent"], "sentinel-control-zcode@sentinel")
+        self.assertEqual(e.body["agent"], "ops-control-zcode@sentinel")
         self.assertEqual(e.body["thread_id"], 35)
 
     def test_accepte_claude_lancable(self):
-        e, _ = refus([cible("sentinel-control-claude", "claude-code")])
+        e, _ = refus([cible("ops-control-claude", "claude-code")])
         self.assertIsNone(e)
 
     def test_accepte_session_ouverte_meme_non_lancable(self):
-        e, db = refus([cible("sentinel-control-zcode", "zcode", session_id=12)])
+        e, db = refus([cible("ops-control-zcode", "zcode", session_id=12)])
         self.assertIsNone(e)
         self.assertEqual(db.lectures, 0)   # nothing to check: no read
 
@@ -156,8 +156,8 @@ class Refus(unittest.TestCase):
         self.assertEqual(db.lectures, 0)
 
     def test_un_seul_suffit_a_refuser(self):
-        e, _ = refus([cible("sentinel-control-claude", "claude-code"),
-                      cible("sentinel-control-zcode", "zcode")])
+        e, _ = refus([cible("ops-control-claude", "claude-code"),
+                      cible("ops-control-zcode", "zcode")])
         self.assertEqual(e.body["error"], "ni_joignable_ni_lancable")
 
 

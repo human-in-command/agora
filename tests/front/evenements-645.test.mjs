@@ -28,9 +28,9 @@ const phrase = (event, data, extra) => E.eventRendering(evt(event, data, extra))
 // -- the display name --------------------------------------------------------
 
 cas('une adresse technique devient un nom d’affichage', () => {
-  assert.equal(E.readableName('sentinel-control-claude@sentinel « Expert UX »'), 'Expert UX');
+  assert.equal(E.readableName('ops-control-claude@sentinel « Expert UX »'), 'Expert UX');
   assert.equal(E.readableName('nomad-control-cursor-agent@nomade#Parti socialiste'), 'Parti socialiste');
-  assert.equal(E.readableName('source-matrix-claude@sentinel#Conducteur du cycle « Livraison du lot du 08/10 » (Opus)'),
+  assert.equal(E.readableName('web-portal-claude@sentinel#Conducteur du cycle « Livraison du lot du 08/10 » (Opus)'),
     'Conducteur du cycle « Livraison du lot du 08/10 » (Opus)');
   assert.equal(E.readableName('clara@agora'), 'Clara');
   assert.equal(E.readableName('Clara'), 'Clara');
@@ -61,14 +61,14 @@ cas('but : posé ou remplacé', () => {
 
 cas('lancement : la demande, sans le n° d’action', () => {
   assert.equal(phrase('launch',
-    { action: 551, machine: 'sentinel', modele: 'claude-opus-5-5', ou: 'dépôt sentinel-control',
+    { action: 551, machine: 'sentinel', modele: 'claude-opus-5-5', ou: 'dépôt ops-control',
       outil: 'claude-code', qui: 'Clara', role: 'Expert UX' }),
     'Clara a demandé une session « Expert UX »');
 });
 
 cas('lancement_fait : la session est lancée', () => {
   assert.equal(phrase('launch_done',
-    { action: 551, machine: 'sentinel', ou: 'dépôt sentinel-control', outil: 'claude-code' }),
+    { action: 551, machine: 'sentinel', ou: 'dépôt ops-control', outil: 'claude-code' }),
     'Une session a été lancée sur sentinel');
 });
 
@@ -92,11 +92,11 @@ cas('lancement_echec : une ligne à part, ambre', () => {
 
 cas('invitation : lancée, relais, en attente, expirée, acceptée, simple', () => {
   assert.equal(phrase('invited',
-    { historique: true, invite: 'sentinel-control-claude@sentinel « Expert UX »', par: 'lancement', qui: 'clara@agora' }),
+    { historique: true, invite: 'ops-control-claude@sentinel « Expert UX »', par: 'lancement', qui: 'clara@agora' }),
     'Expert UX a rejoint le fil');
   assert.equal(phrase('invited',
-    { ancienne: 'source-matrix-claude@sentinel « Conducteur du cycle »', auto: true, cause: 'relais',
-      par: 'relais', releve: 'source-matrix-claude@sentinel#volak' }),
+    { ancienne: 'web-portal-claude@sentinel « Conducteur du cycle »', auto: true, cause: 'relais',
+      par: 'relais', releve: 'web-portal-claude@sentinel#volak' }),
     'volak a pris la suite de Conducteur du cycle');
   assert.equal(phrase('invited',
     { attente: 'posee', expire_le: '10/13 09:00', invite: 'cursor-ws-cursor-agent@alien « Scribe »', qui: 'Clara' }),
@@ -116,7 +116,7 @@ cas('jointure : un humain qui entre', () => {
 });
 
 cas('retrait : toutes les portes, au nom d’affichage', () => {
-  assert.equal(phrase('removed', { quitte: true, retire: 'sentinel-control-claude@sentinel#Expert Agora' }),
+  assert.equal(phrase('removed', { quitte: true, retire: 'ops-control-claude@sentinel#Expert Agora' }),
     'Expert Agora a quitté le fil');
   assert.equal(phrase('removed', { auto: true, cause: 'session_terminee', par: 'systeme',
     retire: 'nomad-control-cursor-agent@nomade#Parti socialiste' }),
@@ -136,8 +136,8 @@ cas('retrait : toutes les portes, au nom d’affichage', () => {
 
 cas('depart volontaire : la raison, sans l’adresse', () => {
   const d = evt('left', { auto: false, par: 'agent',
-    qui: { code: 'bitis', color_slot: 0, handle: 'sentinel-control-claude@sentinel',
-      nom: 'sentinel-control-claude@sentinel#Expert Agora', repo: 'sentinel-control', role: 'Expert Agora' },
+    qui: { code: 'bitis', color_slot: 0, handle: 'ops-control-claude@sentinel',
+      nom: 'ops-control-claude@sentinel#Expert Agora', repo: 'ops-control', role: 'Expert Agora' },
     raison: '633 publié et confirmé ; à toi de fermer le fil' });
   assert.equal(E.eventRendering(d).texte,
     'Expert Agora a quitté le fil — raison : 633 publié et confirmé ; à toi de fermer le fil');
@@ -147,13 +147,13 @@ cas('depart volontaire : la raison, sans l’adresse', () => {
 });
 
 cas('fin_demandee / fin_faite / fin_echec : la session par son nom', () => {
-  assert.equal(phrase('end_requested', { action: 543, qui: 'sentinel-control-claude@sentinel',
-    session: 'sentinel-control-cursor-agent@sentinel « Lot 638 »' }),
-    'Fin demandée par sentinel-control-claude pour Lot 638');
+  assert.equal(phrase('end_requested', { action: 543, qui: 'ops-control-claude@sentinel',
+    session: 'ops-control-cursor-agent@sentinel « Lot 638 »' }),
+    'Fin demandée par ops-control-claude pour Lot 638');
   assert.equal(phrase('end_done', { action: 540, session: 'nomad-control-cursor-agent@nomade « Parti socialiste »' }),
     'Parti socialiste terminée');
   const r = E.eventRendering(evt('end_failed', { action: 108, raison: 'aucune session de ce nom',
-    session: 'sentinel-control-claude@sentinel « SML Ops »' }));
+    session: 'ops-control-claude@sentinel « SML Ops »' }));
   assert.equal(r.texte, 'La fin de SML Ops a échoué : aucune session de ce nom');
   assert.equal(r.ton, 'warn');
 });
@@ -168,12 +168,12 @@ cas('fermeture : conclusion ; fermeture au froid : ambre', () => {
 
 cas('reouverture : motif ; renommage : du fil ou d’une session', () => {
   assert.equal(phrase('reopened', { motif: 'Le compte rendu n’était pas encore dans le fil.',
-    par: 'agent', qui: 'source-matrix-cursor-agent@sentinel' }),
-    'source-matrix-cursor-agent a rouvert le fil : Le compte rendu n’était pas encore dans le fil.');
+    par: 'agent', qui: 'web-portal-cursor-agent@sentinel' }),
+    'web-portal-cursor-agent a rouvert le fil : Le compte rendu n’était pas encore dans le fil.');
   assert.equal(phrase('renamed', { ancien: 'Conducteur T-1176 (Opus)', par: 'agent',
-    qui: 'source-matrix-claude@sentinel', role: 'Conducteur du cycle (Opus)',
-    session: 'source-matrix-claude@sentinel#kocat' }),
-    'kocat renommée en « Conducteur du cycle (Opus) » par source-matrix-claude');
+    qui: 'web-portal-claude@sentinel', role: 'Conducteur du cycle (Opus)',
+    session: 'web-portal-claude@sentinel#kocat' }),
+    'kocat renommée en « Conducteur du cycle (Opus) » par web-portal-claude');
   assert.equal(phrase('renamed', { ancien: 'Documents de travail', nouveau: 'Synchronisation',
     par: 'operateur', qui: 'Clara' }),
     'Clara a renommé le fil : « Documents de travail » → « Synchronisation »');
@@ -181,17 +181,17 @@ cas('reouverture : motif ; renommage : du fil ou d’une session', () => {
 
 cas('document : assemblage, dépôt, fichiers, archivage, suppression — violet', () => {
   const r = E.eventRendering(evt('document',
-    { document: 145, nature: 'trancher', par: 'agent', qui: 'sentinel-control-claude@sentinel',
+    { document: 145, nature: 'trancher', par: 'agent', qui: 'ops-control-claude@sentinel',
       titre: 'Commenter au fil du texte : la maquette (634)', travail: true }));
   assert.equal(r.texte,
-    'sentinel-control-claude a ouvert l’assemblage « Commenter au fil du texte : la maquette (634) »');
+    'ops-control-claude a ouvert l’assemblage « Commenter au fil du texte : la maquette (634) »');
   assert.equal(r.famille, 'document');
   assert.equal(r.ton, 'accent');
   assert.equal(phrase('document', { par: 'agent', qui: 'Clara', titre: 'Notes' }),
     'Clara a déposé le document « Notes »');
   assert.equal(phrase('document', { blocs: [1, 2], document: 145, fichiers: 4, par: 'agent',
-    qui: 'sentinel-control-claude@sentinel', titre: 'Commenter au fil du texte' }),
-    'sentinel-control-claude a ajouté 4 fichiers à « Commenter au fil du texte »');
+    qui: 'ops-control-claude@sentinel', titre: 'Commenter au fil du texte' }),
+    'ops-control-claude a ajouté 4 fichiers à « Commenter au fil du texte »');
   assert.equal(phrase('document', { archive_doc: 'archiver', document: 6, par: 'agent', qui: 'Clara', titre: 'Notes' }),
     'Clara a archivé « Notes »');
   assert.equal(phrase('document', { archive_doc: 'restaurer', document: 6, par: 'agent', qui: 'Clara', titre: 'Notes' }),
@@ -205,7 +205,7 @@ cas('document : assemblage, dépôt, fichiers, archivage, suppression — violet
 cas('le nom qui ouvre la phrase porte `qui` (gras de la pastille)', () => {
   assert.equal(E.eventRendering(evt('opened', { par: 'humain', qui: 'Clara' })).qui, 'Clara');
   assert.equal(E.eventRendering(evt('document',
-    { document: 145, par: 'agent', qui: 'sentinel-control-claude@sentinel « Expert UX »',
+    { document: 145, par: 'agent', qui: 'ops-control-claude@sentinel « Expert UX »',
       titre: 'Maquettes', travail: true })).qui, 'Expert UX');
   // Sentences that do not open on a name carry none.
   assert.equal(E.eventRendering(evt('launch_done', { machine: 'sentinel' })).qui, null);
@@ -279,7 +279,7 @@ cas('document_remarque : qui, le document par son titre, violet', () => {
   assert.equal(r.ton, 'accent');
   // The session role wins (nomLisible), as for the other pills.
   assert.equal(E.eventRendering(evt('document_remark',
-    { document: 12, par: 'humain', qui: 'sentinel-control-claude@sentinel « Scribe »',
+    { document: 12, par: 'humain', qui: 'ops-control-claude@sentinel « Scribe »',
       titre: 'Notes' })).qui, 'Scribe');
 });
 
@@ -304,9 +304,9 @@ cas('une remarque de document ne fusionne pas avec ses voisines', () => {
 
 cas('reveil : pose, occurrence, arrêt — sans l’emoji', () => {
   assert.equal(phrase('wake', { cadence: 'une fois, le 09/11 09:00', n: 2,
-    qui: 'source-matrix-claude@sentinel', quoi: 'pose', texte: 'Effacer la sauvegarde locale.' }),
-    'Réveil 2 posé par source-matrix-claude : Effacer la sauvegarde locale. — une fois, le 09/11 09:00');
-  assert.equal(phrase('wake', { livre_a: 1, n: 1, prochain: null, qui: 'source-matrix-claude@sentinel',
+    qui: 'web-portal-claude@sentinel', quoi: 'pose', texte: 'Effacer la sauvegarde locale.' }),
+    'Réveil 2 posé par web-portal-claude : Effacer la sauvegarde locale. — une fois, le 09/11 09:00');
+  assert.equal(phrase('wake', { livre_a: 1, n: 1, prochain: null, qui: 'web-portal-claude@sentinel',
     quoi: 'occurrence', retard: null, texte: 'Contrôles prod de lundi.' }),
     'Réveil 1 : Contrôles prod de lundi.');
   assert.equal(phrase('wake', { n: 3, quoi: 'arret', raison: 'terminé avant l’échéance' }),
@@ -314,9 +314,9 @@ cas('reveil : pose, occurrence, arrêt — sans l’emoji', () => {
 });
 
 cas('demande_retiree / question_close / mandat', () => {
-  assert.equal(phrase('request_withdrawn', { demande: 12537, qui: 'sentinel-control-claude@sentinel',
+  assert.equal(phrase('request_withdrawn', { demande: 12537, qui: 'ops-control-claude@sentinel',
     raison: 'remplacée par l assemblage #146' }),
-    'Question retirée par sentinel-control-claude — remplacée par l assemblage #146');
+    'Question retirée par ops-control-claude — remplacée par l assemblage #146');
   assert.equal(phrase('question_closed', { demande: 12504, qui: 'Clara' }), 'Clara a fermé la question');
   assert.equal(phrase('mandate', { avant: null, human_a_parle: '10/10 01:48 (heure de Paris)',
     ligne: 'Tu as tout à fait raison.', par: 'agent', qui: 'forge-demo-cursor-agent@sentinel' }),
@@ -339,12 +339,12 @@ cas('un message normal, une demande : pas une ligne d’evenement', () => {
 
 // -- merged sequences ------------------------------------------------------
 
-const LANCEMENT = evt('launch', { action: 551, machine: 'sentinel', ou: 'dépôt sentinel-control',
+const LANCEMENT = evt('launch', { action: 551, machine: 'sentinel', ou: 'dépôt ops-control',
   outil: 'claude-code', qui: 'Clara', role: 'Expert UX' }, { id: 12513 });
 const LANCEMENT_FAIT = evt('launch_done', { action: 551, machine: 'sentinel',
-  ou: 'dépôt sentinel-control', outil: 'claude-code' }, { id: 12514 });
+  ou: 'dépôt ops-control', outil: 'claude-code' }, { id: 12514 });
 const ENTREE = evt('invited', { historique: true,
-  invite: 'sentinel-control-claude@sentinel « Expert UX »', par: 'lancement', qui: 'clara@agora' }, { id: 12515 });
+  invite: 'ops-control-claude@sentinel « Expert UX »', par: 'lancement', qui: 'clara@agora' }, { id: 12515 });
 
 cas('lancement + lancée + entrée : « X a rejoint le fil — lancée par Y »', () => {
   const g = E.mergeEvents([LANCEMENT, LANCEMENT_FAIT, ENTREE]);
@@ -368,19 +368,19 @@ cas('l’entrée seule dit qui rejoint, sans le lancement', () => {
 });
 
 cas('fin demandée + faite + retrait : « X terminée par Y et sortie du fil »', () => {
-  const finDemandee = evt('end_requested', { action: 543, qui: 'sentinel-control-claude@sentinel',
-    session: 'sentinel-control-cursor-agent@sentinel « Lot 638 »' }, { id: 12344 });
+  const finDemandee = evt('end_requested', { action: 543, qui: 'ops-control-claude@sentinel',
+    session: 'ops-control-cursor-agent@sentinel « Lot 638 »' }, { id: 12344 });
   const finFaite = evt('end_done', { action: 543,
-    session: 'sentinel-control-cursor-agent@sentinel « Lot 638 »' }, { id: 12345 });
+    session: 'ops-control-cursor-agent@sentinel « Lot 638 »' }, { id: 12345 });
   const retrait = evt('removed', { auto: true, cause: 'session_terminee', par: 'systeme',
-    retire: 'sentinel-control-cursor-agent@sentinel#Lot 638' }, { id: 12346 });
+    retire: 'ops-control-cursor-agent@sentinel#Lot 638' }, { id: 12346 });
   const g = E.mergeEvents([finDemandee, finFaite, retrait]);
   assert.equal(g.length, 1);
-  assert.equal(g[0].rendu.texte, 'Lot 638 terminée par sentinel-control-claude et sortie du fil');
+  assert.equal(g[0].rendu.texte, 'Lot 638 terminée par ops-control-claude et sortie du fil');
   // Without the withdrawal, the end stays two readable lines.
   const g2 = E.mergeEvents([finDemandee, finFaite]);
   assert.equal(g2.length, 1);
-  assert.equal(g2[0].rendu.texte, 'Lot 638 terminée par sentinel-control-claude');
+  assert.equal(g2[0].rendu.texte, 'Lot 638 terminée par ops-control-claude');
   // A withdrawal by the system alone keeps its door sentence.
   const g3 = E.mergeEvents([retrait]);
   assert.equal(g3[0].rendu.texte, 'Lot 638 a quitté le fil : session terminée');
@@ -396,15 +396,15 @@ cas('ouverture + but : une seule pastille', () => {
 cas('question retirée : la carte et sa ligne font UNE carte réduite (644, option B)', () => {
   const question = { id: 12537, kind: 'request', summary: 'Quota GLM à 92 % avec 3 lots restants',
     content: 'Le problème : …', created_at: '2026-10-12T08:00:00Z' };
-  const retiree = evt('request_withdrawn', { demande: 12537, qui: 'sentinel-control-claude@sentinel',
+  const retiree = evt('request_withdrawn', { demande: 12537, qui: 'ops-control-claude@sentinel',
     raison: 'remplacée par l assemblage #146' }, { id: 12538 });
   const g = E.mergeEvents([question, retiree]);
   assert.equal(g.length, 1);
-  assert.equal(g[0].rendu.texte, 'Question retirée par sentinel-control-claude — remplacée par l assemblage #146');
+  assert.equal(g[0].rendu.texte, 'Question retirée par ops-control-claude — remplacée par l assemblage #146');
   assert.equal(g[0].rendu.titre, 'Quota GLM à 92 % avec 3 lots restants');
   // The card stays in place, reduced: the rendering carries it (pill removed).
   assert.equal(g[0].rendu.demande.id, 12537);
-  assert.equal(g[0].rendu.quiRetire, 'sentinel-control-claude');
+  assert.equal(g[0].rendu.quiRetire, 'ops-control-claude');
   assert.equal(g[0].rendu.raison, 'remplacée par l assemblage #146');
   assert.equal(g[0].m.id, 12537);
 });
@@ -426,7 +426,7 @@ cas('le retrait lu d’une page entière : la carte lit sa ligne où qu’elle s
   const clara = { id: 12576, kind: 'message', content: 'Ok, pourquoi…',
     created_at: '2026-10-12T09:09:00Z' };
   const ouverture = evt('document', { document: 146, par: 'agent', travail: true,
-    qui: 'sentinel-control-claude@sentinel', titre: 'Pour toi : questions longues' }, { id: 12577 });
+    qui: 'ops-control-claude@sentinel', titre: 'Pour toi : questions longues' }, { id: 12577 });
   const retiree = evt('request_withdrawn', { demande: 12575, qui: 'clara@agora', raison: 'remplacée' },
     { id: 12582 });
   const groupes = E.mergeEvents([question, clara, ouverture, retiree]);
@@ -451,7 +451,7 @@ cas('la question en mémoire reçoit le retrait de sa ligne', () => {
   // retire_a that makes the reduced card render (messages.js retireeDe).
   const question = { id: 12537, kind: 'request', summary: 'Quota GLM à 92 %',
     content: 'Le problème : …', created_at: '2026-10-12T08:00:00Z' };
-  const retiree = evt('request_withdrawn', { demande: 12537, qui: 'sentinel-control-claude@sentinel',
+  const retiree = evt('request_withdrawn', { demande: 12537, qui: 'ops-control-claude@sentinel',
     raison: 'remplacée' }, { id: 12538, created_at: '2026-10-12T10:10:00Z' });
   const marque = E.withdrawnQuestion(question, retiree);
   assert.equal(marque.removed_at, '2026-10-12T10:10:00Z');
@@ -460,7 +460,7 @@ cas('la question en mémoire reçoit le retrait de sa ligne', () => {
   // the card + line group still forms: the rendered card reads who and the reason
   const g = E.mergeEvents([marque, retiree])[0];
   assert.equal(g.rendu.demande.id, 12537);
-  assert.equal(g.rendu.quiRetire, 'sentinel-control-claude');
+  assert.equal(g.rendu.quiRetire, 'ops-control-claude');
   assert.equal(g.rendu.raison, 'remplacée');
   // without a reason in the line, the withdrawal stays complete
   const sobre = E.withdrawnQuestion(question, evt('request_withdrawn',

@@ -882,7 +882,8 @@
    "machine_retired",
    "not_merged",
    "operator_not_mergeable",
-   "same_repository"
+   "same_repository",
+   "section_too_long"
   ]
  },
  "enum_values": {

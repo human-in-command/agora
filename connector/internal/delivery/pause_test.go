@@ -52,8 +52,8 @@ func welcomePause(t *testing.T, tool contract.Tool) (*Welcome, *[][]any) {
 		if m == "POST" && ch == "/v2/sessions" {
 			journal = append(journal, []any{m, ch, body})
 			return pyjson.O("session_id", 61, "code", "dalor", "identity", pyjson.O("machine", "sentinel",
-				"repo", "sentinel-control", "agent_type", "claude-code", "handle", "sentinel-control-claude",
-				"name", "sentinel-control-claude"), "wake_mode", "poussee"), nil
+				"repo", "ops-control", "agent_type", "claude-code", "handle", "ops-control-claude",
+				"name", "ops-control-claude"), "wake_mode", "poussee"), nil
 		}
 		if m == "GET" {
 			return pyjson.O("text", "FICHE\n"), nil
@@ -62,13 +62,13 @@ func welcomePause(t *testing.T, tool contract.Tool) (*Welcome, *[][]any) {
 		return nil, nil
 	}), fakeMachine{parents: map[int]int{999: 4242}}, nil)
 	a.Tools = []contract.Tool{tool}
-	a.Root = func(string) string { return "/home/alice/sentinel-control" }
+	a.Root = func(string) string { return "/home/alice/ops-control" }
 	return a, &journal
 }
 
 func pauseSignal() map[string]any {
 	return map[string]any{"outil": "claude-code", "cle": "8b0c-1", "pid": 4242,
-		"cwd": "/home/alice/sentinel-control", "mode": "bypassPermissions", "source": "startup",
+		"cwd": "/home/alice/ops-control", "mode": "bypassPermissions", "source": "startup",
 		"socket": "/tmp/s.sock", "jeton": "j", "role": "pilote", "shell": "/bin/bash"}
 }
 
@@ -222,8 +222,8 @@ func TestCompactPauseLiftRetried(t *testing.T) {
 			}
 			journal = append(journal, []any{m, ch, body})
 			return pyjson.O("session_id", 61, "code", "dalor", "identity", pyjson.O("machine", "sentinel",
-				"repo", "sentinel-control", "agent_type", "claude-code", "handle", "sentinel-control-claude",
-				"name", "sentinel-control-claude"), "wake_mode", "poussee"), nil
+				"repo", "ops-control", "agent_type", "claude-code", "handle", "ops-control-claude",
+				"name", "ops-control-claude"), "wake_mode", "poussee"), nil
 		}
 		if m == "GET" {
 			return pyjson.O("text", "FICHE\n"), nil
@@ -232,7 +232,7 @@ func TestCompactPauseLiftRetried(t *testing.T) {
 		return nil, nil
 	}), fakeMachine{parents: map[int]int{999: 4242}}, nil)
 	a.Tools = []contract.Tool{tool}
-	a.Root = func(string) string { return "/home/alice/sentinel-control" }
+	a.Root = func(string) string { return "/home/alice/ops-control" }
 	j := &journal
 	setPause(t, a)
 	tool.setState("idle")

@@ -25,7 +25,7 @@ from sentinel_agora.v2.routes import ui  # noqa: E402
 from sentinel_agora.v2.services.thread_actions import composition  # noqa: E402
 
 
-REF = "sentinel-control-cursor-agent@sentinel"
+REF = "ops-control-cursor-agent@sentinel"
 LOUIS = Actor("humain", 1, None, "clara@sentinel")
 
 
@@ -77,8 +77,8 @@ class CreationTransmet(unittest.TestCase):
 
     def setUp(self):
         from sentinel_agora.v2.domain.identity import Target, Identity
-        self.cible = Target(Identity("sentinel-control-cursor-agent", "sentinel",
-                                    "cursor-agent", "sentinel-control"), agent_id=7)
+        self.cible = Target(Identity("ops-control-cursor-agent", "sentinel",
+                                    "cursor-agent", "ops-control"), agent_id=7)
         p = [
             mock.patch.object(composition.thread_actions, "motifs", lambda config: ()),
             mock.patch.object(composition.guard, "guard_text"),
@@ -108,7 +108,7 @@ class CreationTransmet(unittest.TestCase):
         self.open_new(roles={REF: "Lot 604"}, modeles={REF: "gpt-5.3-codex"}, modes={REF: "  "})
         composition.launch.start_launch.assert_awaited_once_with(
             "db", "config", LOUIS, 35,
-            {"machine": "sentinel", "outil": "cursor-agent", "depot": "sentinel-control",
+            {"machine": "sentinel", "outil": "cursor-agent", "depot": "ops-control",
              "role": "Lot 604", "historique": True, "modele": "gpt-5.3-codex"},
             user_id=None)
 

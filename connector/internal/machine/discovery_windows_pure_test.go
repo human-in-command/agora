@@ -197,8 +197,8 @@ func alien() *fakeDisk {
 		`C:\Sources\acme\coher\.git\`,
 		`C:\Sources\acme\coher\sous\.git\`,
 		`C:\Sources\acme\knowledge base\.git\`,
-		`C:\Sources\acme\source_matrix\.git\`,
-		`C:\Sources\acme\source_matrix_main\.git`,
+		`C:\Sources\acme\web_portal\.git\`,
+		`C:\Sources\acme\web_portal_main\.git`,
 		`C:\Sources\Agregio\Scale Vpp\dispatch\.git\`,
 		`C:\Sources\Sandbox\DemoApp\src\`,
 		`C:\Sources\perso\coher\.git\`,
@@ -209,13 +209,13 @@ func alien() *fakeDisk {
 	d.entries[WindowsKey(testProfile+`\Lien`)] = []WindowsEntry{{Name: "proj", Folder: true}}
 	d.entries[WindowsKey(testProfile+`\Lien\proj`)] = []WindowsEntry{{Name: ".git", Folder: true}}
 	for _, c := range []string{testProfile + `\alien-control`, testProfile + `\Desktop\Travel Planificator\common\flights-mcp-server`,
-		`C:\Sources\acme\coher`, `C:\Sources\acme\knowledge base`, `C:\Sources\acme\source_matrix`,
+		`C:\Sources\acme\coher`, `C:\Sources\acme\knowledge base`, `C:\Sources\acme\web_portal`,
 		`C:\Sources\Agregio\Scale Vpp\dispatch`, `C:\Sources\perso\coher`, `C:\Sources\p1\p2\p3\p4\p5\a6`,
 		testProfile + `\AppData\Local\x`, testProfile + `\scoop\buckets\main`} {
 		d.repo(c)
 	}
-	d.git[WindowsKey(`C:\Sources\acme\source_matrix_main`)] = [2]string{"C:/Sources/acme/source_matrix_main",
-		"C:/Sources/acme/source_matrix/.git"}
+	d.git[WindowsKey(`C:\Sources\acme\web_portal_main`)] = [2]string{"C:/Sources/acme/web_portal_main",
+		"C:/Sources/acme/web_portal/.git"}
 	return d
 }
 
@@ -226,8 +226,8 @@ func TestFindWindowsRepositoriesAlien(t *testing.T) {
 	expected := []WindowsRepository{
 		{`C:\Sources\acme\coher`, ""},
 		{`C:\Sources\acme\knowledge base`, ""},
-		{`C:\Sources\acme\source_matrix`, ""},
-		{`C:\Sources\acme\source_matrix_main`, `C:\Sources\acme\source_matrix`},
+		{`C:\Sources\acme\web_portal`, ""},
+		{`C:\Sources\acme\web_portal_main`, `C:\Sources\acme\web_portal`},
 		{`C:\Sources\Agregio\Scale Vpp\dispatch`, ""},
 		{`C:\Sources\p1\p2\p3\p4\p5\a6`, ""},
 		{`C:\Sources\perso\coher`, ""},
@@ -264,7 +264,7 @@ func TestFindWindowsRepositoriesWithoutGit(t *testing.T) {
 			t.Errorf("principal sans git : %v", x)
 		}
 	}
-	if !contract.Contains(paths, `C:\Sources\casse`) || !contract.Contains(paths, `C:\Sources\acme\source_matrix_main`) {
+	if !contract.Contains(paths, `C:\Sources\casse`) || !contract.Contains(paths, `C:\Sources\acme\web_portal_main`) {
 		t.Errorf("sans git, chaque .git compte : %v", paths)
 	}
 }
@@ -296,8 +296,8 @@ func TestDiscoverWindowsNamesAndConfig(t *testing.T) {
 		"dispatch":           `C:\Sources\Agregio\Scale Vpp\dispatch (racine)`,
 		"coher":              `C:\Sources\perso\coher (racine)`,
 		"knowledge-base":     `C:\Sources\acme\knowledge base (racine)`,
-		"source_matrix":      `C:\Sources\acme\source_matrix (racine)`,
-		"source_matrix_main": `C:\Sources\acme\source_matrix_main (racine)`,
+		"web_portal":      `C:\Sources\acme\web_portal (racine)`,
+		"web_portal_main": `C:\Sources\acme\web_portal_main (racine)`,
 		"a6":                 `C:\Sources\p1\p2\p3\p4\p5\a6 (racine)`,
 		"alien-control":      testProfile + `\alien-control (racine)`,
 		"flights-mcp-server": testProfile + `\Desktop\Travel Planificator\common\flights-mcp-server (racine)`,
@@ -310,7 +310,7 @@ func TestDiscoverWindowsNamesAndConfig(t *testing.T) {
 		sort.Strings(l)
 		t.Fatalf("noms :\n%s", strings.Join(l, "\n"))
 	}
-	if !contract.Contains(journal, `decouverte : worktree C:\Sources\acme\source_matrix_main rattache a C:\Sources\acme\source_matrix`) {
+	if !contract.Contains(journal, `decouverte : worktree C:\Sources\acme\web_portal_main rattache a C:\Sources\acme\web_portal`) {
 		t.Errorf("journal : %v", journal)
 	}
 }

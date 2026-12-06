@@ -67,12 +67,23 @@ class Section(unittest.TestCase):
 
     def test_les_bornes(self):
         self.assertEqual(T.validate_section("## T\nd"), "## T\nd")
+        self.assertEqual(T.validate_section("## Contexte\n\nAvant de trancher."),
+                         "## Contexte\n\nAvant de trancher.")
         for raw, probleme in ((None, "missing"), ("  \n", "missing"), ("## \nx", "missing"),
-                              ("#" + " x" * 150, "title"), ("T\n" + "d" * 401, "description")):
+                              ("#" + " x" * 150, "title")):
             with self.subTest(raw=raw):
                 e = refus(T.validate_section, raw)
                 self.assertEqual(code(e), (422, "champ_invalide"))
                 self.assertIn(probleme, e.body["fields"][0]["problem"])
+        for raw in (
+            "T\n" + "d" * 401,
+            "## " + "t" * 200 + "\n\n" + "d" * 400,
+            "## Summary\n\n| Col A | Col B |\n| --- | --- |\n| 1 | 2 |",
+        ):
+            with self.subTest(too_long=raw[:40]):
+                e = refus(T.validate_section, raw)
+                self.assertEqual(code(e), (422, "section_too_long"))
+                self.assertIn("400 characters, no tables", e.body["why"])
         self.assertEqual(T.validate_section("T\n" + "d" * 400), "T\n" + "d" * 400)
 
     def test_ajout_et_modification(self):
@@ -86,7 +97,7 @@ class Section(unittest.TestCase):
                          (422, "champ_invalide"))
         self.assertEqual(T.validate_edit("section", "## U", None), {"contenu": "## U"})
         self.assertEqual(code(refus(T.validate_edit, "section", "T\n" + "x" * 500, None)),
-                         (422, "champ_invalide"))
+                         (422, "section_too_long"))
 
     def test_pas_de_statut(self):
         self.assertIsNone(T.status_initial("section"))

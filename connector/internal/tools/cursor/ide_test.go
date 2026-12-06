@@ -43,7 +43,7 @@ const (
 
 // environment inherited from a Claude Code session (spec §3, "Héritage").
 var inheritedEnv = []string{
-	"AGORA_SESSION_ID=42", "AGORA_SESSION_CODE=sentinel-control-claude", "AGORA_REPO=sentinel-control",
+	"AGORA_SESSION_ID=42", "AGORA_SESSION_CODE=ops-control-claude", "AGORA_REPO=ops-control",
 	"AGORA_ROLE=chef", "CLAUDECODE=1", "CLAUDE_CODE_SESSION_ID=abc", "CURSOR_PROJECT_DIR=C:\\ailleurs",
 	"CURSOR_VERSION=3.24.9",
 }

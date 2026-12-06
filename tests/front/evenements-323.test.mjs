@@ -28,7 +28,7 @@ test('Niveau 1 (action) — fichiers ajoutés, assemblage ouvert, document dépo
 
 test('Niveau 2 (alerte) — crédit épuisé, échec lancement/fin, fermeture froid, invitation expirée', () => {
   const c = classifyEvent(sys('invited', {
-    par: 'credit_epuise', session: 'source-matrix-zcode@sentinel « Dev T-2425 »',
+    par: 'credit_epuise', session: 'web-portal-zcode@sentinel « Dev T-2425 »',
     provider: 'zai', provider_libelle: 'GLM Coding Plan', fenetre: '5h',
     utilisation: 100.2, remise_paris: '01:29', outil_cible: 'gemini',
   }));
@@ -36,7 +36,7 @@ test('Niveau 2 (alerte) — crédit épuisé, échec lancement/fin, fermeture fr
   assert.match(c.action, /GLM Coding Plan/);
   assert.match(c.sousTitre, /01:29/);
   assert.equal(eventRendering(sys('invited', {
-    par: 'credit_epuise', session: 'source-matrix-zcode@sentinel « Dev T-2425 »',
+    par: 'credit_epuise', session: 'web-portal-zcode@sentinel « Dev T-2425 »',
     provider: 'zai', provider_libelle: 'GLM Coding Plan', fenetre: '5h', utilisation: 100,
   })).ton, 'warn');
 

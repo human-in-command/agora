@@ -3,8 +3,11 @@ package domain
 import (
 	"bytes"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
+
+	"agora/shared/apiv3"
 )
 
 func TestSecretKeyRingAEADRoundTripAndRotation(t *testing.T) {
@@ -155,6 +158,45 @@ func TestDefaultDeckChoicesAndLegacyUnmarshal(t *testing.T) {
 	for i := range want {
 		if parsed[i] != want[i] {
 			t.Fatalf("legacy parsed[%d] = %+v, want %+v", i, parsed[i], want[i])
+		}
+	}
+}
+
+func TestValidateSectionContent(t *testing.T) {
+	t.Parallel()
+
+	valid := []string{
+		"## Contexte\n\nAvant de trancher.",
+		"Overview",
+		"Title\n" + strings.Repeat("a", SectionDescriptionMaxLen),
+		"## Plan\n\nCompare A | B inline without a table separator.",
+	}
+	for _, raw := range valid {
+		if _, ref := ValidateSectionContent(raw); ref != nil {
+			t.Fatalf("ValidateSectionContent(%q) refused unexpectedly: %v", raw, ref)
+		}
+	}
+
+	for _, empty := range []string{"", "   \n  ", "###   \nBody"} {
+		_, ref := ValidateSectionContent(empty)
+		if ref == nil || ref.Status != 422 || ref.Code != apiv3.CodeInvalidField {
+			t.Fatalf("ValidateSectionContent(%q) = %+v, want 422 invalid_field", empty, ref)
+		}
+	}
+
+	tooLong := []string{
+		"Title\n" + strings.Repeat("d", SectionDescriptionMaxLen+1),
+		"## " + strings.Repeat("t", 200) + "\n\n" + strings.Repeat("d", 400),
+		"## Metrics\n\n| Name | Value |\n| --- | --- |\n| CPU | 10% |",
+		"## Metrics\n| A | B |\n|:---|---:|\n| 1 | 2 |",
+	}
+	for _, raw := range tooLong {
+		_, ref := ValidateSectionContent(raw)
+		if ref == nil || ref.Status != 422 || ref.Code != apiv3.CodeSectionTooLong {
+			t.Fatalf("ValidateSectionContent(%q) = %+v, want 422 section_too_long", raw, ref)
+		}
+		if !strings.Contains(ref.Why, "400 characters, no tables") {
+			t.Fatalf("ValidateSectionContent(%q) why = %q, expected guidance message", raw, ref.Why)
 		}
 	}
 }

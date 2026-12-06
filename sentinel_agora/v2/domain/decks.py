@@ -503,6 +503,24 @@ def resumptions(choix: Iterable[dict]) -> frozenset[str]:
 
 _TITLE_MARK = re.compile(r"\s{0,3}#{1,6}\s+")
 _TITLE_CLOSE = re.compile(r"\s+#+\s*$")
+_SECTION_TABLE_ROW = re.compile(r"^\s*\|.*\|\s*$")
+_SECTION_TABLE_SEP = re.compile(r"^\s*\|[\s:-]+\|")
+SECTION_CONTENT_MAX = 600
+_SECTION_TOO_LONG_MSG = (
+    "A section is a short chapter heading (optional intro up to 400 characters, "
+    "no tables). Create the section heading alone, then add full content or "
+    "tables as a separate text block."
+)
+
+
+def _section_has_markdown_table(text: str) -> bool:
+    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    for i in range(len(lines) - 1):
+        if (_SECTION_TABLE_ROW.match(lines[i])
+                and _SECTION_TABLE_SEP.match(lines[i + 1])
+                and "-" in lines[i + 1]):
+            return True
+    return False
 
 
 def split_section(contenu: Optional[str]) -> tuple[str, str]:
@@ -519,9 +537,9 @@ def split_section(contenu: Optional[str]) -> tuple[str, str]:
 
 
 def validate_section(raw: Optional[str]) -> str:
-    """A section's text, kept as is: a title of 1 to `TITRE_MAX` characters on
-    the first line, a description of at most `ENTETE_MAX` (the threshold of a
-    header)."""
+    """A section's text, kept as is: a title of 1 to `TITLE_MAX` characters on
+    the first line, an optional intro of at most `HEADER_MAX` (400) characters,
+    at most `SECTION_CONTENT_MAX` (600) characters total, and no Markdown tables."""
     title_text, description = split_section(raw)
     if not title_text:
         raise _invalid("contenu", "missing section title",
@@ -530,11 +548,15 @@ def validate_section(raw: Optional[str]) -> str:
     if len(title_text) > TITLE_MAX:
         raise _invalid("contenu", f"title of {len(title_text)} characters, ceiling {TITLE_MAX}",
                         "Use a short title; put details in the description or in a block.")
-    if _js_length(description) > HEADER_MAX:
-        raise _invalid("contenu", f"description of {_js_length(description)} characters, "
-                                   f"ceiling {HEADER_MAX}",
-                        "Keep the description to a few lines; put the rest in a text block "
-                        "under the section.")
+    normalized = (raw or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+    if (_js_length(description) > HEADER_MAX
+            or _js_length(normalized) > SECTION_CONTENT_MAX
+            or _section_has_markdown_table(normalized)):
+        raise RefusDomaine(
+            422, "section_too_long",
+            why=_SECTION_TOO_LONG_MSG,
+            what_to_do=_SECTION_TOO_LONG_MSG,
+            fields=field("contenu", "section exceeds length or contains a table"))
     return raw
 
 

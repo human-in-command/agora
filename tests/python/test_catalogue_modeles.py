@@ -61,7 +61,7 @@ CORPS_CONNECTEUR = {
                   "agora/session.terminate": {"via": "claude stop <job>",
                                               "modes": ["cle", "pid"]}},
     "absentes": {},
-    "depots": [{"nom": "sentinel-control", "chemin": "/home/alice/sentinel-control",
+    "depots": [{"nom": "ops-control", "chemin": "/home/alice/ops-control",
                 "source": "configuration", "a_approuver": False}],
     "permission": "bypassPermissions",
     "modeles": CATALOGUE,
@@ -187,28 +187,28 @@ class RouteLancement(unittest.TestCase):
 
     def test_lancer_des_agents(self):
         b = machines.LaunchIn(machine="sentinel", tool="claude-code",
-                            repository="sentinel-control", role="relecteur",
+                            repository="ops-control", role="relecteur",
                             model="claude-opus-5-5")
         self.assertEqual(b.model, "claude-opus-5-5")
         with self.assertRaises(ValidationError):
             machines.LaunchIn(machine="sentinel", tool="claude-code",
-                            repository="sentinel-control", role="relecteur", intrus=1)
+                            repository="ops-control", role="relecteur", intrus=1)
 
     def test_lancer_de_l_interface(self):
         b = ui.operations.UiLaunchBody(machine="sentinel", tool="claude-code",
-                                   repository="sentinel-control", role="relecteur",
+                                   repository="ops-control", role="relecteur",
                                    model="claude-opus-5-5")
         self.assertEqual(b.model, "claude-opus-5-5")
         with self.assertRaises(ValidationError):
             ui.operations.UiLaunchBody(machine="sentinel", tool="claude-code",
-                                  repository="sentinel-control", role="relecteur", intrus=1)
+                                  repository="ops-control", role="relecteur", intrus=1)
 
     def test_creation_de_fil_avec_lancements(self):
         b = ui.operations.UiThreadBody(
-            subject="Sujet", participants=["sentinel-control-zcode@sentinel"],
-            roles={"sentinel-control-zcode@sentinel": "contrôleur"},
-            models={"sentinel-control-zcode@sentinel": "GLM-5.3"})
-        self.assertEqual(b.models, {"sentinel-control-zcode@sentinel": "GLM-5.3"})
+            subject="Sujet", participants=["ops-control-zcode@sentinel"],
+            roles={"ops-control-zcode@sentinel": "contrôleur"},
+            models={"ops-control-zcode@sentinel": "GLM-5.3"})
+        self.assertEqual(b.models, {"ops-control-zcode@sentinel": "GLM-5.3"})
         self.assertEqual(ui.operations.UiThreadBody(subject="Sujet").models, {})
         with self.assertRaises(ValidationError):
             ui.operations.UiThreadBody(subject="Sujet", intrus=1)
@@ -282,7 +282,7 @@ class ModelesDeclares(unittest.TestCase):
 
 def _inst(modeles=(), catalogue_declare=True):
     cap = {"presentes": {dl.TYPE_LAUNCH: {}, dl.TYPE_TERMINATE: {}},
-           "depots": ["sentinel-control"], "permission": "bypassPermissions"}
+           "depots": ["ops-control"], "permission": "bypassPermissions"}
     if catalogue_declare:
         cap["modeles"] = list(modeles) if modeles else []
     return {"id": 1, "machine": "sentinel", "outil": "claude-code",
@@ -323,7 +323,7 @@ class GardeFouModele(unittest.TestCase):
     def _verif(self, **kw):
         base = dict(actif=True, offer=_offre(),
                     machine="sentinel", outil="claude-code",
-                    depot="sentinel-control", role="relecteur",
+                    depot="ops-control", role="relecteur",
                     brief="", thread_state="ouvert", brief_max=32000)
         base.update(kw)
         return dl.check_launch(**base)
@@ -361,12 +361,12 @@ class ModelesPropres(unittest.TestCase):
     participants, an invalid shape: refusal.
     """
 
-    REFS = ["sentinel-control-zcode@sentinel"]
+    REFS = ["ops-control-zcode@sentinel"]
 
     def test_valide(self):
         self.assertEqual(dl.own_models(
-            {"sentinel-control-zcode@sentinel": "GLM-5.3"}, self.REFS),
-            {"sentinel-control-zcode@sentinel": "GLM-5.3"})
+            {"ops-control-zcode@sentinel": "GLM-5.3"}, self.REFS),
+            {"ops-control-zcode@sentinel": "GLM-5.3"})
         self.assertEqual(dl.own_models(None, self.REFS), {})
         self.assertEqual(dl.own_models({}, self.REFS), {})
 
@@ -381,7 +381,7 @@ class ModelesPropres(unittest.TestCase):
         # (test_modele_agora_686).
         for modele in ("x" * 101, "x y; rm", 3, None):
             with self.assertRaises(dl.Refusal) as cm:
-                dl.own_models({"sentinel-control-zcode@sentinel": modele},
+                dl.own_models({"ops-control-zcode@sentinel": modele},
                                    self.REFS)
             self.assertEqual(cm.exception.code, "champ_invalide")
 
@@ -405,12 +405,12 @@ class CreationDeFilAvecLancements(unittest.TestCase):
     `test_invitation_lance.py`).
     """
 
-    REF = "sentinel-control-zcode@sentinel"
+    REF = "ops-control-zcode@sentinel"
 
     def setUp(self):
         from sentinel_agora.v2.domain.identity import Target, Identity
-        self.cible = Target(Identity("sentinel-control-zcode", "sentinel", "zcode",
-                                    "sentinel-control"), agent_id=7)
+        self.cible = Target(Identity("ops-control-zcode", "sentinel", "zcode",
+                                    "ops-control"), agent_id=7)
         p = [
             mock.patch.object(composition.thread_actions, "motifs", lambda config: ()),
             mock.patch.object(composition.guard, "guard_text"),
@@ -442,7 +442,7 @@ class CreationDeFilAvecLancements(unittest.TestCase):
                     modeles={self.REF: "GLM-5.3"})
         composition.launch.start_launch.assert_awaited_once_with(
             "db", "config", LOUIS, 35,
-            {"machine": "sentinel", "outil": "zcode", "depot": "sentinel-control",
+            {"machine": "sentinel", "outil": "zcode", "depot": "ops-control",
              "role": "contrôleur", "historique": True, "modele": "GLM-5.3"},
             user_id=None)
 

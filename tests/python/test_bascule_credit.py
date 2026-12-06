@@ -138,7 +138,7 @@ class TestRelaisEtEvenementsCredit(unittest.TestCase):
     def test_ligne_alerte_fil_credit_epuise(self):
         txt = ev.texte("invitation", {
             "par": "credit_epuise",
-            "session": "source-matrix-zcode@sentinel « Dev TK-2425 »",
+            "session": "web-portal-zcode@sentinel « Dev TK-2425 »",
             "provider": "zai",
             "provider_libelle": "GLM Coding Plan",
             "fenetre": "5h",
@@ -153,7 +153,7 @@ class TestRelaisEtEvenementsCredit(unittest.TestCase):
 
         txt_sans = ev.texte("invitation", {
             "par": "credit_epuise",
-            "session": "source-matrix-zcode@sentinel « Dev TK-2425 »",
+            "session": "web-portal-zcode@sentinel « Dev TK-2425 »",
             "provider": "zai",
             "provider_libelle": "GLM Coding Plan",
             "fenetre": "5h",
@@ -165,7 +165,7 @@ class TestRelaisEtEvenementsCredit(unittest.TestCase):
 
     def test_ligne_relais_avec_motif_credit(self):
         data = dr.successor_data(
-            "Dev TK-2425", "source-matrix-gemini@sentinel#abcd",
+            "Dev TK-2425", "web-portal-gemini@sentinel#abcd",
             declencheur="auto",
             choix={"outil": "gemini", "modele": "gemini-4-neon-medium"},
             reason_credit="bascule crédit épuisé : GLM Coding Plan 5h à 100 %",

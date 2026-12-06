@@ -868,7 +868,7 @@ export function machinesSheet(directory, actives, withRetired) {
 // the window. Tests: tests/front/fenetre-673.test.mjs.
 
 /**
- * The name of an agent without its tool: "sentinel-control-zcode" reads "sentinel-control"
+ * The name of an agent without its tool: "ops-control-zcode" reads "ops-control"
  * under the tool just chosen; the full address stays on hover.
  */
 export function agentName(c) {
@@ -1028,7 +1028,7 @@ export function machineForTool(machineList, tools, tool, currentOne) {
 
 /**
  * The sentence of the "Spawn" door, saying what will happen: "A Claude Code session on
- * sentinel, in source-matrix, will enter the thread as « Batch reviewer »." `outil`: the
+ * workstation, in web-portal, will enter the thread as « Batch reviewer »." `outil`: the
  * label; `dansFil`: "the thread" or "this thread". Without a repository or folder: null
  * (nothing to say yet); without a role, "…" marks the wait.
  */

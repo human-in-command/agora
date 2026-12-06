@@ -17,8 +17,8 @@ const OFFRES = [
   { machine: 'alien', tool: 'claude-code', repositories: ['alien-control', 'commun'] },
   { machine: 'alien', tool: 'cursor-agent', repositories: ['alien-control'], modes: ['plan', 'ask'],
     models: [{ id: 'm1' }] },
-  { machine: 'sentinel', tool: 'claude-code', repositories: ['sentinel-control', 'commun'] },
-  { machine: 'sentinel', tool: 'zcode', repositories: ['sentinel-control'] },
+  { machine: 'sentinel', tool: 'claude-code', repositories: ['ops-control', 'commun'] },
+  { machine: 'sentinel', tool: 'zcode', repositories: ['ops-control'] },
 ];
 
 test('les machines connectées : une par machine ayant une offre, dans l’ordre du serveur', () => {
@@ -33,7 +33,7 @@ test('les dépôts d’une machine : ceux de cette machine seulement, jamais mé
   assert.deepEqual(alien.map((d) => d.nom), ['alien-control', 'commun']);
   assert.ok(alien.every((d) => d.machines.length === 1 && d.machines[0] === 'alien'));
   const sentinel = P.machineRepos(OFFRES, 'sentinel');
-  assert.deepEqual(sentinel.map((d) => d.nom), ['commun', 'sentinel-control']);
+  assert.deepEqual(sentinel.map((d) => d.nom), ['commun', 'ops-control']);
   assert.deepEqual(P.machineRepos(OFFRES, 'nomade'), []);
   assert.deepEqual(P.machineRepos(OFFRES, ''), []);
 });

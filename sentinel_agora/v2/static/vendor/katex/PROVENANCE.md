@@ -1,4 +1,4 @@
-# KaTeX — provenance (SENTINEL-212, lot 1)
+# KaTeX — provenance
 
 Vendangé une fois au développement (30/09/2026) depuis le CDN jsdelivr ;
 au rendu, plus aucune requête externe : l'interface sert ces fichiers

@@ -4189,7 +4189,7 @@
      "thread": 35,
      "machine": "sentinel",
      "tool": "claude-code",
-     "repo": "sentinel-control",
+     "repo": "ops-control",
      "folder": null,
      "role": "relais"
     },
@@ -4216,7 +4216,7 @@
       "machine": "sentinel",
       "outil": "claude-code",
       "role": "relais",
-      "depot": "sentinel-control",
+      "depot": "ops-control",
       "brief": "le brief"
      },
      61

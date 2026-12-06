@@ -24,10 +24,10 @@ function cas(nom, f) {
 
 cas('sessions par dépôt : le plus fourni d’abord, puis par nom ; sans dépôt en dernier', () => {
   const s = (repo) => ({ repo });
-  const r = P.sessionsByRepo([s('source-matrix'), s('sentinel-control'), s(null), s('sentinel-control'),
-    s('forge-demo'), s('acme-incubator'), s('source-matrix'), s('sentinel-control'), s('-')]);
+  const r = P.sessionsByRepo([s('web-portal'), s('ops-control'), s(null), s('ops-control'),
+    s('forge-demo'), s('acme-incubator'), s('web-portal'), s('ops-control'), s('-')]);
   assert.deepEqual(r, [
-    { depot: 'sentinel-control', n: 3 }, { depot: 'source-matrix', n: 2 },
+    { depot: 'ops-control', n: 3 }, { depot: 'web-portal', n: 2 },
     { depot: 'acme-incubator', n: 1 }, { depot: 'forge-demo', n: 1 }, { depot: null, n: 2 }]);
 });
 

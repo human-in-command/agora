@@ -2212,7 +2212,7 @@ export function ptQuestion(q, settings = {}) {
 }
 
 /**
- * "sentinel-control-zcode@sentinel" -> "sentinel-control · ZCode": repository and tool,
+ * "ops-control-zcode@workstation" -> "ops-control · ZCode": repository and tool,
  * readable; the full handle stays in a tooltip.
  */
 /**

@@ -27,7 +27,7 @@ const settingsSentinel = `{
   "hooks": {
     "SessionStart": [
       {"hooks": [{"type": "command", "command": "/home/l/.agora/bin/agora cale claude demarrer", "async": true}]},
-      {"hooks": [{"type": "command", "command": "/home/l/sentinel-control/services/sentinel-mcp/hook-demarrage"}]}
+      {"hooks": [{"type": "command", "command": "/home/l/ops-control/services/sentinel-mcp/hook-demarrage"}]}
     ],
     "PreToolUse": [
       {"matcher": "Edit", "hooks": [{"type": "command", "command": "autre-outil"}]}

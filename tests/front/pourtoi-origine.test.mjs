@@ -64,8 +64,8 @@ cas('la petite ligne : l’adresse seule (le dépôt est en en-tête)', () => {
 });
 
 cas('l’en-tête : le nom, puis le dépôt s’il y en a un', () => {
-  assert.deepEqual(P.cardHead('Expert Agora', { nom: 'x', adresse: 'a', depot: 'sentinel-control' }),
-    { nom: 'Expert Agora', depot: 'sentinel-control' });
+  assert.deepEqual(P.cardHead('Expert Agora', { nom: 'x', adresse: 'a', depot: 'ops-control' }),
+    { nom: 'Expert Agora', depot: 'ops-control' });
   assert.deepEqual(P.cardHead('Expert Agora', { nom: 'x', adresse: 'a', depot: null }),
     { nom: 'Expert Agora', depot: null });
   assert.deepEqual(P.cardHead('', { depot: 'd' }), { nom: 'un agent', depot: 'd' });

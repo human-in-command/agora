@@ -126,7 +126,7 @@ class DemandeEntree(unittest.TestCase):
         """Longest reason, long handle: the line fits in 200 characters and keeps the thread link (the
         reason shortens, then the subject).
         """
-        qui = "sentinel-control-claude@sentinel#orchestrateur-du-jour"
+        qui = "ops-control-claude@sentinel#orchestrateur-du-jour"
         line = svc.request_line(qui, "m" * di.REASON_MAX, 1234, "un sujet assez long " * 5)
         self.assertLessEqual(len(line), ARIANE_LINE_MAX)
         self.assertTrue(line.endswith(thread_link(1234)), line)

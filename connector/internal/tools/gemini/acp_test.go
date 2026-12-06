@@ -1281,7 +1281,7 @@ func TestCutACPTurnWithoutTranscriptClosureDoesNotLockSession(t *testing.T) {
 		return now
 	}
 
-	repo := filepath.Join(a.home, "source_matrix")
+	repo := filepath.Join(a.home, "web_portal")
 	if err := os.MkdirAll(repo, 0o755); err != nil {
 		t.Fatal(err)
 	}

@@ -19,9 +19,9 @@ const P = await import(fileURLToPath(new URL(
 const OFFRES = [
   { machine: 'alien', tool: 'claude-code', repositories: ['alien-control'] },
   { machine: 'alien', tool: 'cursor-agent', repositories: ['alien-control'] },
-  { machine: 'sentinel', tool: 'claude-code', repositories: ['sentinel-control', 'commun'] },
-  { machine: 'sentinel', tool: 'cursor-agent', repositories: ['sentinel-control', 'commun'] },
-  { machine: 'sentinel', tool: 'zcode', repositories: ['sentinel-control', 'commun'] },
+  { machine: 'sentinel', tool: 'claude-code', repositories: ['ops-control', 'commun'] },
+  { machine: 'sentinel', tool: 'cursor-agent', repositories: ['ops-control', 'commun'] },
+  { machine: 'sentinel', tool: 'zcode', repositories: ['ops-control', 'commun'] },
   { machine: 'alien', tool: 'claude-code', repositories: ['commun'] },
 ];
 const INDISPOS = [

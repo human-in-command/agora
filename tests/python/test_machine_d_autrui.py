@@ -39,7 +39,7 @@ CARTE_AUTRUI = {
     "avertissement": None, "push_paused_at": None,
 }
 CARTE_MOI = {**CARTE_AUTRUI, "handle": "liaison@sentinel", "name": "liaison",
-             "machine": "sentinel", "repo": "sentinel-control"}
+             "machine": "sentinel", "repo": "ops-control"}
 
 
 class Carte(unittest.TestCase):

@@ -1,5 +1,5 @@
-"""An identity carries « nexus » or « source-matrix » when the machine declares « Nexus » /
-« source_matrix »: spawning wrongly refused with « dépôt non permis ». What is pinned here,
+"""An identity carries « nexus » or « web-portal » when the machine declares « Nexus » /
+« web_portal »: spawning wrongly refused with « dépôt non permis ». What is pinned here,
 neither database nor network: the comparison key of a repository name
 (`domain.lancement.depot_permis`, pure), and the guard that returns the machine's EXACT name
 (`verifier_lancement`). The resolved name goes to the machine (action parameters) and to the
@@ -38,13 +38,13 @@ class DepotPermis(unittest.TestCase):
         self.assertEqual(dl.repository_allowed(" Nexus ", ("Nexus",)), "Nexus")
 
     def test_tiret_ou_souligne(self):
-        self.assertEqual(dl.repository_allowed("source-matrix", ("source_matrix",)),
-                         "source_matrix")
-        self.assertEqual(dl.repository_allowed("source_matrix", ("source-matrix",)),
-                         "source-matrix")
+        self.assertEqual(dl.repository_allowed("web-portal", ("web_portal",)),
+                         "web_portal")
+        self.assertEqual(dl.repository_allowed("web_portal", ("web-portal",)),
+                         "web-portal")
 
     def test_introuvable_rend_none(self):
-        self.assertIsNone(dl.repository_allowed("inconnu", ("Nexus", "source_matrix")))
+        self.assertIsNone(dl.repository_allowed("inconnu", ("Nexus", "web_portal")))
         self.assertIsNone(dl.repository_allowed("", ("Nexus",)))
         self.assertIsNone(dl.repository_allowed("nexus", ()))
 
@@ -62,9 +62,9 @@ class VerifierLancementDepot(unittest.TestCase):
         self.assertEqual(_verif(_offre(("Nexus",)), "nexus"),
                          ("Nexus", "relecteur", "", None, "outil"))
 
-    def test_accepte_source_matrix_avec_tiret(self):
-        self.assertEqual(_verif(_offre(("source_matrix",)), "Source-Matrix")[0],
-                         "source_matrix")
+    def test_accepte_web_portal_avec_tiret(self):
+        self.assertEqual(_verif(_offre(("web_portal",)), "Web-Portal")[0],
+                         "web_portal")
 
     def test_introuvable_refuse_comme_avant(self):
         with self.assertRaises(dl.Refusal) as cm:
