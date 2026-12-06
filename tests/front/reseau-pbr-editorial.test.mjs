@@ -25,7 +25,7 @@ test('Editorial PBR exposes all 5 CSS variable hooks with safe defaults', () => 
   }
   assert.match(SCENE, /goldDark:\s*0xe6c373/i);
   assert.match(SCENE, /goldLight:\s*0xb88f3b/i);
-  assert.match(SCENE, /silverDark:\s*0xd6dce6/i);
+  assert.match(SCENE, /silverDark:\s*0xb6c0ce/i);
   assert.match(SCENE, /silverLight:\s*0x8a929e/i);
   assert.match(SCENE, /envDark:\s*1\.35/);
   assert.match(SCENE, /envLight:\s*1\.0/);
