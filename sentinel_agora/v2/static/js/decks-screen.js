@@ -122,7 +122,7 @@ import { ACK_MS, afterForSection, filterBanner, summary, currentBlock, readBlock
   leftToReview, visitOnOpen, sections, blockSign, clickStatus, nextAfter, SECTION_TITLE_MAX, cardTitle, headerTitle, readingTitle, keyStroke,
   onlyNew, filteredView, neighbor, fileOf } from './decks-pure.js';
 import { tn, tp } from './i18n-pure.js';
-import { staleNotice, diffSummary, correctedField, correctPath, decidePath, proposalPath, versionsPath, correctionBody,
+import { staleNotice, diffSummary, blockLineDiff, correctedField, correctPath, decidePath, proposalPath, versionsPath, correctionBody,
   decidableItem, staleState, proposalsLabel, versionLine, diffLines, REASON_MAX, openOnesOf, proposable, proposalRefusal,
   textToCorrect, proposalTitle, recentVersions } from './decks-pure.js';
 import { textPreview, documentFeedbackPath, gridColumns, keptBoardColumns, keepBoardColumns, keepView, pastLabel, decideRestLabel, documentDisplayMode, maxDocumentVersion, gridNeighbor, keptView } from './decks-pure.js';
@@ -952,7 +952,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
   function fingerprint() {
     return [state.filtre, state.depuisRetour ? 1 : 0, modeDoc(), boardCols(), state.masquerDiff ? 1 : 0, [...state.saisieCarte].join('.'), choice().map((c) => c.cle).join(','), state.archives, state.doc && state.doc.archived_at ? 1 : 0, state.courant, state.garde, state.entete, state.cible, state.mode, state.fin, state.plusTard.size, state.menuBloc, [...state.remOuvertes].join('.'),
       (state.remarques || []).map((r) => `${r.id}${r.resolved_at ? 'r' : ''}`).join(','), state.remErreur ? 1 : 0, ...state.blocs.map((b) =>
-      `${b.id}:${b.version}:${b.status}:${b.archived ? 1 : 0}:${(b.remarks || []).length}:${state.notes.get(b.id) || ''}:${state.envoi.has(b.id) ? 1 : 0}:${brs.a(b.id) ? 1 : 0}:${openOnesOf(b).join('.')}`)].join('|');
+      `${b.id}:${b.version}:${b.status}:${b.previous_verdict ? b.previous_verdict.version : ''}:${b.archived ? 1 : 0}:${(b.remarks || []).length}:${state.notes.get(b.id) || ''}:${state.envoi.has(b.id) ? 1 : 0}:${brs.a(b.id) ? 1 : 0}:${openOnesOf(b).join('.')}`)].join('|');
   }
 
   // -- focus: each element a rendering recreates carries a key (`data-f`); the element that
@@ -1048,7 +1048,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
         b.setAttribute('aria-pressed', String(on));
       }
     }
-    bDiff.hidden = !(md === 'page' && vmax > 1);
+    bDiff.hidden = !(vmax > 1);
     bDiff.classList.toggle('on', !state.masquerDiff);
     if (reading() || isNatureReading()) { seg.hidden = true; return; }
     seg.hidden = false;
@@ -1383,6 +1383,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
       dataset: { bloc: b.id, f: `c${b.id}` }, tabindex: '-1',
       'aria-label': (section ? tp('te.sec_aria', { titre: headerTitle(b) }) : tp('te.block_n', { id: b.id })) + (b.archived ? tp('te.archived_comma') : '') },
     alone ? null : h('div', { class: 'trv-margin' }, rq),
+    previousVerdictAndDiff(b),
     blockBody(b),
     b.type === 'attachment' && b.caption ? h('div', { class: 'trv-leg' }, renderInline(b.caption)) : null,
     h('div', { class: 'trv-bl-meta' }, h('span', {}, `#${b.id} · ${authorName(b.author)} · ${when(b.modified_at || b.created_at)} · `, versionsButton(b),
@@ -2179,6 +2180,37 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
    * "version N" of the signature opens the block history; in a deck to decide, history lives
    * in the block ⋯: the text is no longer clickable.
    */
+  /** Previous verdict badge + inline diff when a decided block was updated in place. */
+  function previousVerdictAndDiff(b) {
+    const pv = b && b.previous_verdict;
+    const hasDiff = b && b.type !== 'attachment' && typeof b.previous_content === 'string'
+      && b.previous_content !== (b.content || '') && !state.masquerDiff;
+    if (!pv && !hasDiff) return null;
+    const nodes = [];
+    if (pv && pv.status) {
+      const ch = choice().find((c) => c.cle === pv.status);
+      const stLabel = ch ? ch.libelle : pv.status;
+      nodes.push(h('div', { class: 'trv-prev-verdict' },
+        h('span', { class: 'trv-prev-verdict-badge', text: tp('te.prev_verdict', { v: pv.version, st: stLabel }) })));
+    }
+    if (hasDiff) {
+      const d = blockLineDiff(b.previous_content, b.content || '');
+      if (d.lines.length) {
+        const signs = { ajout: '+', retrait: '−', contexte: ' ', saut: '…' };
+        const prevV = (pv && pv.version) || Math.max(1, (b.version || 2) - 1);
+        nodes.push(h('details', { class: 'trv-diff trv-ver-diff', open: !!pv },
+          h('summary', { class: 'trv-diff-b' },
+            h('span', { class: 'trv-ver-diff-t', text: tp('te.ver_diff_label', { v: prevV }) }),
+            h('span', { class: 'add-act', text: `+${d.ajouts}` }),
+            h('span', { class: 're', text: `−${d.retraits}` })),
+          d.lines.map((l) => h('div', { class: `trv-diff-l ${l.genre}` },
+            h('span', { class: 'trv-diff-s', 'aria-hidden': 'true', text: signs[l.genre] }),
+            h('span', { class: 'trv-diff-t', text: l.genre === 'saut' ? '' : l.texte })))));
+      }
+    }
+    return nodes.length ? h('div', { class: 'trv-ver-banner' }, ...nodes) : null;
+  }
+
   function versionsButton(b) {
     if (!reading()) return h('span', { text: `version ${b.version}` });
     const x = h('button', { class: 'trv-to', type: 'button', dataset: { f: `v${b.id}` }, title: tp('te.block_history'),
@@ -2476,6 +2508,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
         h('span', { class: 'trv-tile-title', title: capText }, b.caption ? renderInline(b.caption) : capText),
         h('span', { class: 'trv-tile-ver', text: `v${b.version || 1}` }));
       art.append(...[
+        previousVerdictAndDiff(b),
         blockBody(b),
         capRow,
         note(b),
@@ -2490,6 +2523,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
       ].filter(Boolean));
     } else {
       art.append(...[
+        previousVerdictAndDiff(b),
         blockBody(b),
         b.type === 'attachment' && b.caption ? h('div', { class: 'trv-leg' }, renderInline(b.caption)) : null,
         underRemarks(b),

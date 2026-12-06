@@ -694,15 +694,6 @@ func (rt *Router) handlePatchBlock(w http.ResponseWriter, r *http.Request) {
 		}))
 		return
 	}
-	if deckState == "ready" && domain.IsBlockDecided(blkStatus) {
-		WriteError(w, r, rt.deps.Logger, domain.Conflict(
-			apiv3.CodeBlockDecided,
-			"This block already has a verdict in the current review round.",
-			"Wait for the review feedback to complete, then add a new block or edit this block in the next round.",
-		))
-		return
-	}
-
 	newContent := blkContent
 	newCaption := blkCaption
 	if body.Content != nil {
@@ -770,6 +761,12 @@ func (rt *Router) handlePatchBlock(w http.ResponseWriter, r *http.Request) {
 			review := "to_review"
 			newStatus = &review
 		}
+	} else if deckState == "ready" && domain.IsBlockDecided(blkStatus) {
+		// In-place versioning: keep the old verdict in block_versions at blkVer
+		// and reset the current block status to to_review so the reviewer sees
+		// the updated version with its previous verdict and diff.
+		review := "to_review"
+		newStatus = &review
 	} else if blkStatus != nil && shouldResetStatusOnBlockEdit(*blkStatus, deckChoiceRaw) {
 		review := "to_review"
 		newStatus = &review

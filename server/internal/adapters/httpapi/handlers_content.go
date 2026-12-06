@@ -1279,6 +1279,9 @@ func (rt *Router) handleGetDeck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := deckToJSON(deck, true)
+	if blks, ok := out["blocks"].([]map[string]any); ok {
+		rt.enrichBlocksWithPreviousVerdicts(r.Context(), blks)
+	}
 	roundsOut := make([]map[string]any, 0, len(rounds))
 	for _, rnd := range rounds {
 		roundsOut = append(roundsOut, map[string]any{
@@ -1834,6 +1837,7 @@ func (rt *Router) handleAddBlock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	bJSON := blockToJSON(blk)
+	rt.enrichBlocksWithPreviousVerdicts(r.Context(), []map[string]any{bJSON})
 	WriteJSON(w, http.StatusCreated, map[string]any{
 		"id":          blk.ID,
 		"document_id": blk.DeckID,
@@ -3749,7 +3753,9 @@ func (rt *Router) loadBlockJSON(ctx context.Context, threadID, blockID int64) (m
 			Deleted:     attDelAt != nil,
 		}
 	}
-	return blockToJSON(b), nil
+	bJSON := blockToJSON(b)
+	rt.enrichBlocksWithPreviousVerdicts(ctx, []map[string]any{bJSON})
+	return bJSON, nil
 }
 
 func derefStr(p *string) string {

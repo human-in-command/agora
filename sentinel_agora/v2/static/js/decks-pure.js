@@ -1426,6 +1426,68 @@ export function diffSummary(lines) {
   return { ajouts: lines.filter((l) => l.genre === 'ajout').length, retraits: lines.filter((l) => l.genre === 'retrait').length };
 }
 
+/**
+ * Pure line-by-line diff between a previous block version and the current text.
+ * Returns { ajouts, retraits, lines } using the same line genres ('ajout', 'retrait', 'contexte')
+ * as server proposal diffs, capped to keep large blocks fast.
+ */
+export function blockLineDiff(oldText, newText) {
+  const a = String(oldText || '').replace(/\r\n?/g, '\n').split('\n');
+  const b = String(newText || '').replace(/\r\n?/g, '\n').split('\n');
+  if (a.length === b.length && a.every((l, i) => l === b[i])) {
+    return { ajouts: 0, retraits: 0, lines: [] };
+  }
+  const m = a.length;
+  const n = b.length;
+  // Fast fallback for very large blocks (> 200 lines each): trim shared prefix/suffix.
+  if (m * n > 40000) {
+    let p = 0;
+    while (p < m && p < n && a[p] === b[p]) p++;
+    let sa = m - 1;
+    let sb = n - 1;
+    while (sa >= p && sb >= p && a[sa] === b[sb]) { sa--; sb--; }
+    const lines = [];
+    for (let i = p; i <= sa; i++) lines.push({ genre: 'retrait', texte: a[i] });
+    for (let j = p; j <= sb; j++) lines.push({ genre: 'ajout', texte: b[j] });
+    return { ...diffSummary(lines), lines };
+  }
+  // Standard LCS DP table.
+  const dp = Array.from({ length: m + 1 }, () => new Uint16Array(n + 1));
+  for (let i = m - 1; i >= 0; i--) {
+    for (let j = n - 1; j >= 0; j--) {
+      dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+  const raw = [];
+  let i = 0;
+  let j = 0;
+  while (i < m && j < n) {
+    if (a[i] === b[j]) { raw.push({ genre: 'contexte', texte: a[i] }); i++; j++; }
+    else if (dp[i + 1][j] >= dp[i][j + 1]) { raw.push({ genre: 'retrait', texte: a[i] }); i++; }
+    else { raw.push({ genre: 'ajout', texte: b[j] }); j++; }
+  }
+  while (i < m) raw.push({ genre: 'retrait', texte: a[i++] });
+  while (j < n) raw.push({ genre: 'ajout', texte: b[j++] });
+  // Keep only changed lines plus 1 line of surrounding context.
+  const keep = new Set();
+  for (let k = 0; k < raw.length; k++) {
+    if (raw[k].genre !== 'contexte') {
+      if (k > 0) keep.add(k - 1);
+      keep.add(k);
+      if (k + 1 < raw.length) keep.add(k + 1);
+    }
+  }
+  const lines = [];
+  let prevIdx = -1;
+  for (let k = 0; k < raw.length; k++) {
+    if (!keep.has(k)) continue;
+    if (prevIdx !== -1 && k > prevIdx + 1) lines.push({ genre: 'saut', texte: '' });
+    lines.push(raw[k]);
+    prevIdx = k;
+  }
+  return { ...diffSummary(lines), lines };
+}
+
 /** "Nexus proposes a change"; `nommer(auteur)`: authorName. */
 export function proposalTitle(p, nameIt) {
   let who = '';

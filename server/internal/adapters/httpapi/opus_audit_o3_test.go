@@ -655,7 +655,8 @@ func TestSecurityIsolationAndPermissionsIntegration(t *testing.T) {
 			t.Fatalf("PATCH block without version status=%d, want 422", noVerResp.StatusCode)
 		}
 
-		// Operator marks block as to_redo while deck is ready; editing must be refused with 409 block_decided.
+		// Operator marks block as to_redo while deck is ready; in-place edit succeeds,
+		// resets status to to_review, and preserves previous_verdict + previous_content.
 		redoResp, redoBody := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/ui/threads/%d/blocks/%d/status", threadAID, blockID), map[string]any{
 			"status":  "to_redo",
 			"version": verAfterCollab,
@@ -668,11 +669,15 @@ func TestSecurityIsolationAndPermissionsIntegration(t *testing.T) {
 
 		decidedResp, decidedBody := doJSON(http.MethodPatch, fmt.Sprintf("/api/v3/threads/%d/blocks/%d", threadAID, blockID), map[string]any{
 			"version": verAfterRedo,
-			"content": "Premature edit",
+			"content": "In-place update during active round",
 		}, agent1Hdr, nil)
-		if decidedResp.StatusCode != http.StatusConflict || decidedBody["error"] != string(apiv3.CodeBlockDecided) {
-			t.Fatalf("PATCH decided block in ready state: status=%d body=%v, want 409 %s", decidedResp.StatusCode, decidedBody, apiv3.CodeBlockDecided)
+		if decidedResp.StatusCode != http.StatusOK || decidedBody["status"] != "to_review" {
+			t.Fatalf("PATCH decided block in ready state: status=%d body=%v, want 200 with status=to_review", decidedResp.StatusCode, decidedBody)
 		}
+		if pv, _ := decidedBody["previous_verdict"].(map[string]any); pv == nil || pv["status"] != "to_redo" {
+			t.Fatalf("PATCH decided block missing previous_verdict=to_redo: %v", decidedBody)
+		}
+		verAfterInPlace := int(decidedBody["version"].(float64))
 
 		// Once the operator sends feedback (state -> reviewed), editing opens the next round and resets status to to_review.
 		fbResp, fbBody := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/ui/threads/%d/decks/%d/feedback", threadAID, deckID), map[string]any{
@@ -683,7 +688,7 @@ func TestSecurityIsolationAndPermissionsIntegration(t *testing.T) {
 		}
 
 		editResp, editBody := doJSON(http.MethodPatch, fmt.Sprintf("/api/v3/threads/%d/blocks/%d", threadAID, blockID), map[string]any{
-			"version": verAfterRedo,
+			"version": verAfterInPlace,
 			"content": "Revised draft",
 		}, agent1Hdr, nil)
 		if editResp.StatusCode != http.StatusOK {

@@ -734,6 +734,7 @@ func (rt *Router) handleUIGetDocument(w http.ResponseWriter, r *http.Request) {
 			for _, b := range deck.Blocks {
 				blocks = append(blocks, blockToJSON(b))
 			}
+			rt.enrichBlocksWithPreviousVerdicts(r.Context(), blocks)
 			out["blocks"] = blocks
 		}
 	}

@@ -786,15 +786,16 @@ func (g *Operations) docEdit(a A, rest []string, text *string) (Output, error) {
 				if why == "" {
 					why = "block was modified since your last read"
 				}
+				why = "NOT WRITTEN — " + why
 				if getErr == nil && curBlock != nil && hasText {
 					if diff := firstTwoDiffLines(s(pyjson.Or(curBlock.Get("content"), "")), *text); len(diff) > 0 {
-						why += "\n" + strings.Join(diff, "\n")
+						why += "\nDiff (server vs your edit, NOT applied):\n" + strings.Join(diff, "\n")
 					}
 				}
 				return Output{}, &local.LocalRefusal{
 					Code:     "stale_version",
 					Why:      why,
-					WhatToDo: "re-read with agora doc " + thread + " " + deckID + ", or retry with --force",
+					WhatToDo: "nothing was saved; re-read with agora doc " + thread + " " + deckID + ", or retry with --force",
 				}
 			}
 		}

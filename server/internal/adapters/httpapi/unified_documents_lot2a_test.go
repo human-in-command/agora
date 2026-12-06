@@ -372,13 +372,17 @@ func TestUnifiedDocumentsLot2AIntegration(t *testing.T) {
 			t.Fatalf("stale_version missing expected details: %v", staleBody)
 		}
 
-		// Editing decided block while deck is still ready -> 409 block_decided.
+		// Editing decided block while deck is still ready -> allowed in place, resets status to to_review,
+		// and exposes previous_verdict + previous_content.
 		code, decidedBody := doJSON(http.MethodPatch, fmt.Sprintf("/api/v3/threads/%d/blocks/%d", threadID, blockID), map[string]any{
 			"version": 2,
-			"content": "Premature edit",
+			"content": "In-place update during round 1",
 		}, hdrA1)
-		if code != http.StatusConflict || decidedBody["error"] != string(apiv3.CodeBlockDecided) {
-			t.Fatalf("decided block edit: status=%d body=%v, want 409 %s", code, decidedBody, apiv3.CodeBlockDecided)
+		if code != http.StatusOK || decidedBody["status"] != "to_review" {
+			t.Fatalf("decided block in-place edit: status=%d body=%v, want 200 status=to_review", code, decidedBody)
+		}
+		if pv, _ := decidedBody["previous_verdict"].(map[string]any); pv == nil || pv["status"] != "to_redo" {
+			t.Fatalf("decided block in-place edit missing previous_verdict=to_redo: %v", decidedBody)
 		}
 
 		// Remark + reply_to in round 1.
@@ -411,7 +415,7 @@ func TestUnifiedDocumentsLot2AIntegration(t *testing.T) {
 
 		// Editing block after review opens Round 2 in draft and resets status to to_review.
 		code, editBody := doJSON(http.MethodPatch, fmt.Sprintf("/api/v3/threads/%d/blocks/%d", threadID, blockID), map[string]any{
-			"version": 2,
+			"version": 3,
 			"content": "Round 2 revised content",
 		}, hdrA1)
 		if code != http.StatusOK {
