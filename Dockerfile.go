@@ -81,6 +81,7 @@ COPY --from=server-builder /out/agora-server /usr/local/bin/agora-server
 COPY server/db/migrations /app/migrations
 COPY sentinel_agora/v2/static /app/static
 COPY sentinel_agora/v2/domain/installation.py /app/sentinel_agora/v2/domain/installation.py
+COPY connector/grammaire.json /app/connector/grammaire.json
 COPY tools/agora-publier /app/tools/agora-publier
 COPY docker-entrypoint-go.sh /usr/local/bin/docker-entrypoint-go.sh
 COPY --from=connector-builder /out /opt/agora/poste-dist
