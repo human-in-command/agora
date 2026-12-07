@@ -364,7 +364,7 @@ class TelemetryRegistry:
             })
             return cible
         except OSError as e:
-            logger.warning("impossible d'ouvrir le journal de telemetrie %s : %s", cible, e)
+            logger.warning("failed to open telemetry log %s: %s", cible, e)
             return None
 
     def close_journal(self) -> None:

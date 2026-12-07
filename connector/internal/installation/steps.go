@@ -105,7 +105,19 @@ func (in *installation) applySteps(d *Detection, dc Decisions, av *Progress) int
 	if _, err := cl.Do("PUT", "/api/v3/connector/choices", choicesRequest(body), ""); err != nil {
 		av.Fail(fmt.Errorf("PUT /api/v3/connector/choices: %v (choices can still be made in the Machines view)", err))
 	} else {
-		av.Row(fmt.Sprintf("%d tool(s), %d root(s), %d account(s)", len(body["outils"]), len(body["racines"]), len(body["comptes"])))
+		enabledTools, excludedTools := 0, 0
+		for _, st := range body["outils"] {
+			if st == "exclu" {
+				excludedTools++
+			} else {
+				enabledTools++
+			}
+		}
+		toolsSummary := fmt.Sprintf("%d tool(s)", enabledTools)
+		if excludedTools > 0 {
+			toolsSummary = fmt.Sprintf("%d tool(s) enabled (%d excluded)", enabledTools, excludedTools)
+		}
+		av.Row(fmt.Sprintf("%s, %d root(s), %d account(s)", toolsSummary, len(body["racines"]), len(body["comptes"])))
 		av.Succeed()
 	}
 

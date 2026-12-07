@@ -19,7 +19,7 @@ import (
 
 // reShim: the hook shim of the Go binary, whatever its path (PATH link
 // included) — never an "old" hook.
-var reShim = regexp.MustCompile(`(^|[/\\\s'"])agora(\.exe)?['"]? cale `)
+var reShim = regexp.MustCompile(`(^|[/\\\s'"])agora(\.exe)?['"]? (cale|shim) `)
 
 // IsOldAgora: the command of a hook from an earlier installation of
 // Agora (contains "agora", without being the hook shim of the Go binary).

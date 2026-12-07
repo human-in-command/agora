@@ -104,7 +104,7 @@ func TestTaskXML(t *testing.T) {
 		t.Errorf("relance sur échec : %+v", task.Settings.Restart)
 	}
 	if task.Exec.Command != `C:\Windows\System32\conhost.exe` ||
-		task.Exec.Arguments != `--headless "`+bin+`" connecteur --journal` ||
+		task.Exec.Arguments != `--headless "`+bin+`" connector --log` ||
 		task.Exec.Folder != `C:\Users\R&D <x>\.agora` {
 		t.Errorf("action : %+v", task.Exec)
 	}

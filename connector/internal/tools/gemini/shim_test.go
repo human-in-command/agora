@@ -105,7 +105,7 @@ func TestGeminiHooksPlaceVerifyRemove(t *testing.T) {
 		t.Fatalf("PreToolUse mal formé : %s", raw)
 	}
 	if len(post) != 1 || pyjson.Obj(post[0]).Get("hooks") != nil ||
-		!strings.HasSuffix(pyjson.Str(pyjson.Obj(post[0]).Get("command")), "cale gemini apres-invocation") {
+		!strings.HasSuffix(pyjson.Str(pyjson.Obj(post[0]).Get("command")), "shim gemini after-invocation") {
 		t.Fatalf("PostInvocation mal formé : %s", raw)
 	}
 

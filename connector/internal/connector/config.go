@@ -290,7 +290,16 @@ func (c *Connector) ReadConfig() (bool, error) {
 		c.mu.Lock()
 		var states []string
 		for _, o := range c.Tools {
-			states = append(states, o.Name()+" "+c.states[o.Name()])
+			st := c.states[o.Name()]
+			switch st {
+			case "confirme":
+				st = "confirmed"
+			case "exclu":
+				st = "excluded"
+			case "detecte":
+				st = "detected"
+			}
+			states = append(states, o.Name()+" "+st)
 		}
 		l := "no tool"
 		if len(states) > 0 {

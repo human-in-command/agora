@@ -35,10 +35,10 @@ const geminiHookTimeout = 10
 
 // GeminiHooks: the agy hooks installed by Agora.
 func GeminiHooks(bin string) []hooks.Hook {
-	b := hooks.Quote(bin) + " cale " + Tool + " "
+	b := hooks.Quote(bin) + " shim " + Tool + " "
 	return []hooks.Hook{
-		{Event: "PreToolUse", Matcher: "run_command", Command: b + "avant-outil", Timeout: geminiHookTimeout},
-		{Event: "PostInvocation", Command: b + "apres-invocation", Timeout: geminiHookTimeout},
+		{Event: "PreToolUse", Matcher: "run_command", Command: b + "pre-tool", Timeout: geminiHookTimeout},
+		{Event: "PostInvocation", Command: b + "after-invocation", Timeout: geminiHookTimeout},
 	}
 }
 

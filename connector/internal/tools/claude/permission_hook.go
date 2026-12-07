@@ -55,7 +55,7 @@ const formatDate = "2006-01-02T15:04:05.000000Z"
 var PermissionOptions = []string{"autoriser", "refuser"}
 
 // placedPermissionRe: the Go hook shim of PermissionRequest.
-var placedPermissionRe = regexp.MustCompile(`agora(\.exe)?["']? cale claude permission`)
+var placedPermissionRe = regexp.MustCompile(`agora(\.exe)?["']? (cale|shim) claude permission`)
 
 // AnswerPermission: contract.AnswersPermission — the output of the
 // `PermissionRequest` hook (official Claude Code API): `allow` (this time), or

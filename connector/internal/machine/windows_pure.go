@@ -73,9 +73,9 @@ func XMLEscape(s string) string {
 //
 // Empty `conhost`: the binary is run directly (visible window).
 func TaskXML(binary, sid, conhost, folder string) string {
-	command, arguments := binary, "connecteur --journal"
+	command, arguments := binary, "connector --log"
 	if conhost != "" {
-		command, arguments = conhost, `--headless "`+binary+`" connecteur --journal`
+		command, arguments = conhost, `--headless "`+binary+`" connector --log`
 	}
 	user := ""
 	if sid != "" {
@@ -88,7 +88,7 @@ func TaskXML(binary, sid, conhost, folder string) string {
 	return `<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.3" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
-    <Description>Agora: machine service (agora connecteur), installed by agora install.</Description>
+    <Description>Agora: machine service (agora connector), installed by agora install.</Description>
   </RegistrationInfo>
   <Triggers>
     <LogonTrigger>

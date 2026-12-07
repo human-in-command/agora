@@ -66,7 +66,7 @@ func TestZCodeMergeUnchecked(t *testing.T) {
 			t.Fatalf("%s : %s", e, pyjson.Dumps(g, -1))
 		}
 	}
-	if g := pyjson.Dumps(ev.Get("Stop"), -1); !strings.Contains(g, "autre-hook") || !strings.Contains(g, "cale zcode stop") {
+	if g := pyjson.Dumps(ev.Get("Stop"), -1); !strings.Contains(g, "autre-hook") || !strings.Contains(g, "shim zcode stop") {
 		t.Fatalf("Stop : %s", g)
 	}
 	// Removed: the original.

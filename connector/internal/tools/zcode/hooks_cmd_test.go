@@ -13,7 +13,7 @@ import (
 func TestZCodeHooksWindowsQuoting(t *testing.T) {
 	const w = `C:\Users\clara\.agora\bin\agora.exe`
 	for _, h := range zcodeHooksFor(w, "windows") {
-		if !strings.HasPrefix(h.Command, `"`+w+`" cale zcode `) || strings.Contains(h.Command, "'") {
+		if !strings.HasPrefix(h.Command, `"`+w+`" shim zcode `) || strings.Contains(h.Command, "'") {
 			t.Fatalf("windows : %s", h.Command)
 		}
 		if !hooks.IsOurs(h.Command) {
@@ -21,7 +21,7 @@ func TestZCodeHooksWindowsQuoting(t *testing.T) {
 		}
 	}
 	for _, h := range zcodeHooksFor("/home/l/.agora bin/agora", "linux") {
-		if !strings.HasPrefix(h.Command, `'/home/l/.agora bin/agora' cale zcode `) {
+		if !strings.HasPrefix(h.Command, `'/home/l/.agora bin/agora' shim zcode `) {
 			t.Fatalf("linux : %s", h.Command)
 		}
 	}
@@ -42,10 +42,10 @@ func TestZCodeHooksApostrophesReplaced(t *testing.T) {
 		t.Fatalf("SessionStart : %d groupes", n)
 	}
 	g := pyjson.Dumps(ev.Get("SessionStart"), -1)
-	if strings.Contains(g, `'C:`) || !strings.Contains(g, `\"C:\\Users\\clara\\.agora\\bin\\agora.exe\" cale zcode demarrer`) {
+	if strings.Contains(g, `'C:`) || !strings.Contains(g, `\"C:\\Users\\clara\\.agora\\bin\\agora.exe\" shim zcode start`) {
 		t.Fatalf("SessionStart : %s", g)
 	}
-	if g := pyjson.Dumps(ev.Get("Stop"), -1); !strings.Contains(g, "autre-hook") || !strings.Contains(g, "cale zcode stop") {
+	if g := pyjson.Dumps(ev.Get("Stop"), -1); !strings.Contains(g, "autre-hook") || !strings.Contains(g, "shim zcode stop") {
 		t.Fatalf("Stop : %s", g)
 	}
 }

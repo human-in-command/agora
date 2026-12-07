@@ -27,9 +27,9 @@ func ZCodeHooks(bin string) []hooks.Hook {
 func zcodeHooksFor(bin, goos string) []hooks.Hook {
 	b := hooks.QuoteFor(bin, goos, true)
 	return []hooks.Hook{
-		{Event: "SessionStart", Command: b + " cale zcode demarrer", Timeout: 15},
-		{Event: "UserPromptSubmit", Command: b + " cale zcode invite", Timeout: 10},
-		{Event: "Stop", Command: b + " cale zcode stop", Timeout: 10},
+		{Event: "SessionStart", Command: b + " shim zcode start", Timeout: 15},
+		{Event: "UserPromptSubmit", Command: b + " shim zcode prompt", Timeout: 10},
+		{Event: "Stop", Command: b + " shim zcode stop", Timeout: 10},
 	}
 }
 

@@ -29,11 +29,11 @@ const contextLimit = 5000
 
 // CodexHooks: Codex's hooks. SessionEnd: 3 s at most (Codex).
 func CodexHooks(bin string) []hooks.Hook {
-	b := hooks.Quote(bin) + " cale codex "
+	b := hooks.Quote(bin) + " shim codex "
 	return []hooks.Hook{
-		{Event: "SessionStart", Command: b + "demarrer", Timeout: 60},
+		{Event: "SessionStart", Command: b + "start", Timeout: 60},
 		{Event: "Stop", Command: b + "stop", Timeout: 10},
-		{Event: "SessionEnd", Command: b + "fin", Timeout: 3},
+		{Event: "SessionEnd", Command: b + "end", Timeout: 3},
 		{Event: "PermissionRequest", Command: b + "permission", Timeout: 5},
 	}
 }

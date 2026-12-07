@@ -648,16 +648,16 @@ function renderForYou(navigation) {
   const bottom = h('div', { class: 'pt-bottom' });
   el.appendChild(h('div', { class: 'pt-layout' + (nq ? ' with-q' : '') }, main, bottom));
 
-  // title and sentence fit on one line, the time on the right; with nothing to decide, the
-  // line also carries the alert (the green dot says the page is alive)
+  // Consistent executive header: stacked title + subtitle on the left,
+  // right-aligned live status timestamp on the right, same geometry whether empty or active.
   const heroT = h('div', { class: 'pt-hero-t' },
-    (nq || npi) ? null : h('span', { class: 'pt-empty-point', 'aria-hidden': 'true' }),
     h('h1', { class: 'pt-h1', text: forYouTitle(nq, nc, not, notAvailable, np, deco, npa, npi) }),
     h('p', { class: 'pt-ctx', text: heroSentence(nq, nc, not, notAvailable, np, deco, npa, npi) }));
   main.appendChild(h('div', { class: 'pt-hero' + (nq || nc || not || notAvailable || np || nd || npa || npi ? '' : ' vide') }, heroT,
-    h('span', { class: 'pt-fresh' + (ptErr ? ' err' : ''),
-      text: ptErr ? t('pt.refresh_failed')
-        : t('pt.up_to_date', { heure: fmtHM.format(new Date()) }) })));
+    h('span', { class: 'pt-fresh' + (ptErr ? ' err' : '') },
+      ptErr ? null : h('span', { class: 'pt-empty-point', 'aria-hidden': 'true' }),
+      ptErr ? t('pt.refresh_failed')
+        : t('pt.up_to_date', { heure: fmtHM.format(new Date()) }))));
   main.appendChild(h('div', { class: 'pt-erreur' }, ptErr ? errorBox(ptErr) : null));
 
   // The pill row: "Next up" and "Later" drawn with the pile (drawStack), alerts after

@@ -45,12 +45,12 @@ func TestClaudeMergeRoundTrip(t *testing.T) {
 	}
 	ss := pyjson.List(ev.Get("SessionStart"))
 	first := pyjson.Obj(pyjson.List(pyjson.Obj(ss[0]).Get("hooks"))[0])
-	if first.Get("command") != bin+" cale claude demarrer" || first.Get("async") != true || len(ss) != 2 {
+	if first.Get("command") != bin+" shim claude start" || first.Get("async") != true || len(ss) != 2 {
 		t.Fatalf("SessionStart : la cale à sa place, ses réglages et l'autre hook gardés : %s", pyjson.Dumps(ss, -1))
 	}
 	ptu := pyjson.List(ev.Get("PreToolUse"))
 	h := pyjson.Obj(pyjson.List(pyjson.Obj(ptu[1]).Get("hooks"))[0])
-	if pyjson.Obj(ptu[1]).Get("matcher") != "Bash" || h.Get("command") != bin+" cale claude avant-outil" || pyjson.Str(h.Get("timeout")) != "10" {
+	if pyjson.Obj(ptu[1]).Get("matcher") != "Bash" || h.Get("command") != bin+" shim claude pre-tool" || pyjson.Str(h.Get("timeout")) != "10" {
 		t.Fatalf("PreToolUse : %s", pyjson.Dumps(ptu, -1))
 	}
 	if r.Keys()[0] != "cleanupPeriodDays" || r.Get("model") != "opus" || len(ptu) != 2 || ev.Get("PreCompact") == nil {

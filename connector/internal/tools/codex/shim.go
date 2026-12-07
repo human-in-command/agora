@@ -39,13 +39,13 @@ import (
 const startTimeout = 45 * time.Second
 
 // Events: contract.Shim.
-func (*Codex) Events() []string { return []string{"demarrer", "stop", "fin", "permission"} }
+func (*Codex) Events() []string { return []string{"start", "stop", "end", "permission", "demarrer", "fin"} }
 
 // Run: contract.Shim.
 func (c *Codex) Run(evt string, stdin []byte, environ []string, svc contract.ShimService, output, errs io.Writer) (code int) {
 	defer func() {
 		if r := recover(); r != nil {
-			fmt.Fprintf(errs, "agora cale codex %s : %T : %v\n", evt, r, r)
+			fmt.Fprintf(errs, "agora shim codex %s : %T : %v\n", evt, r, r)
 			if evt == "stop" {
 				shim.Say(output, "{}")
 			}
@@ -55,11 +55,11 @@ func (c *Codex) Run(evt string, stdin []byte, environ []string, svc contract.Shi
 	env := shim.EnvMap(environ)
 	data := shim.JSONInput(stdin)
 	switch evt {
-	case "demarrer":
+	case "start", "demarrer":
 		c.shimStart(data, env, svc, output)
 	case "stop":
 		shim.Say(output, c.shimStop(data, env, svc))
-	case "fin":
+	case "end", "fin":
 		if thread := threadOf(data); thread != "" {
 			if err := markEnd(c.mailboxes, thread); err != nil {
 				svc.Log(fmt.Sprintf("codex: end of %s… not recorded (%v)", contract.Prefix(thread, 8), err))

@@ -566,7 +566,7 @@ func afterShutdown(c state.Paths, output io.Writer) int {
 	_ = update.Write(c.Update, e2)
 	v, err := update.RollBack(c)
 	if err != nil {
-		fmt.Fprintf(output, "update: rollback impossible (%v)\n", err)
+		fmt.Fprintf(output, "update: rollback failed (%v)\n", err)
 		return grammar.REFUSAL
 	}
 	fmt.Fprintf(output, "update: version %s does not start: back to the previous one (%s), %s refused until the next one\n", v, e.Previous, v)

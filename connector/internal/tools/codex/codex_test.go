@@ -285,8 +285,8 @@ func TestMergedHooks(t *testing.T) {
 	}
 	b, _ := os.ReadFile(f.Path)
 	s := string(b)
-	for _, x := range []string{"/home/u/mon-hook.sh", `"à moi"`, "cale codex demarrer", "cale codex stop", "cale codex fin",
-		"cale codex permission", `"additionalContextLimit": 5000`, `"timeout": 3`} {
+	for _, x := range []string{"/home/u/mon-hook.sh", `"à moi"`, "shim codex start", "shim codex stop", "shim codex end",
+		"shim codex permission", `"additionalContextLimit": 5000`, `"timeout": 3`} {
 		if !strings.Contains(s, x) {
 			t.Errorf("%s absent de %s", x, s)
 		}

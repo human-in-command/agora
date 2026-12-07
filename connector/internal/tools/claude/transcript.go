@@ -177,7 +177,7 @@ func endOfFile(path string, size int64) (string, error) {
 
 // placedPauseRe: the Go hook shim of PreCompact, `…/agora cale claude pause`, or
 // on Windows `…/agora.exe cale claude pause` (quotes possible).
-var placedPauseRe = regexp.MustCompile(`agora(\.exe)?["']? cale claude pause`)
+var placedPauseRe = regexp.MustCompile(`agora(\.exe)?["']? (cale|shim) claude pause`)
 
 // PrecompactPlaced follows `precompact_pose`: is Agora's PreCompact hook set in
 // `<root>/settings.json`? Recognized: `agora cale claude pause`.

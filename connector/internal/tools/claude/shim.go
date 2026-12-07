@@ -40,14 +40,14 @@ func unavailable(m contract.Machine) string {
 
 // Events: contract.Shim.
 func (*Claude) Events() []string {
-	return []string{"demarrer", "pause", "avant-outil", "permission", "stop"}
+	return []string{"start", "pause", "pre-tool", "permission", "stop", "demarrer", "avant-outil"}
 }
 
 // Run: contract.Shim.
 func (c *Claude) Run(evt string, stdin []byte, environ []string, svc contract.ShimService, output, errs io.Writer) (code int) {
 	defer func() {
 		if r := recover(); r != nil { // never block: neither the session nor the tool
-			fmt.Fprintf(errs, "agora cale claude %s : %T : %v\n", evt, r, r)
+			fmt.Fprintf(errs, "agora shim claude %s : %T : %v\n", evt, r, r)
 			code = 0
 		}
 	}()
@@ -55,18 +55,18 @@ func (c *Claude) Run(evt string, stdin []byte, environ []string, svc contract.Sh
 	data := shim.JSONInput(stdin)
 	if launchedByCursor(data) {
 		// Never any declaration, delivery or blocking. Only the start logs it
-		// (avant-outil runs on every tool).
-		if evt == "demarrer" {
+		// (pre-tool runs on every tool).
+		if evt == "start" || evt == "demarrer" {
 			svc.Log("hook ignored: " + cursorReason)
 		}
 		return 0
 	}
 	switch evt {
-	case "demarrer":
+	case "start", "demarrer":
 		return shimStart(data, env, svc, output, c.machine)
 	case "pause":
 		return shimPause(data, env, svc, output, c.machine)
-	case "avant-outil":
+	case "pre-tool", "avant-outil":
 		return shimBeforeTool(data, output)
 	case "permission": // (permission_hook.go)
 		return c.shimPermission(data, env, svc, output)

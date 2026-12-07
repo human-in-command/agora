@@ -204,7 +204,7 @@ func TestPermissionHookPlaced(t *testing.T) {
 			seen = &h
 		}
 	}
-	if seen == nil || !strings.HasSuffix(seen.Command, " cale claude permission") || seen.Timeout != PermissionHookTimeout ||
+	if seen == nil || !strings.HasSuffix(seen.Command, " shim claude permission") || seen.Timeout != PermissionHookTimeout ||
 		seen.Matcher != "" {
 		t.Fatalf("%+v", seen)
 	}

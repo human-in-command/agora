@@ -125,7 +125,7 @@ func (systemdService) Text(binary string) (string, error) {
 		"[Service]",
 		"Type=simple",
 		"Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin",
-		"ExecStart=" + bin + " connecteur",
+		"ExecStart=" + bin + " connector",
 		"ExecStopPost=-/bin/sh -c '[ -x " + prev + " ] && exec " + prev + " mettre-a-jour --apres-arret; exit 0'",
 		"Restart=always",
 		"RestartSec=10",

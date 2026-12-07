@@ -23,11 +23,11 @@ func quoteBinary(bin string) string { return hooks.Quote(bin) }
 func ClaudeHooks(bin string) []hooks.Hook {
 	b := quoteBinary(bin)
 	return []hooks.Hook{
-		{Event: "SessionStart", Command: b + " cale claude demarrer"},
-		{Event: "PreCompact", Command: b + " cale claude pause"},
-		{Event: "PreToolUse", Matcher: "Bash", Command: b + " cale claude avant-outil", Timeout: 10},
-		{Event: "PermissionRequest", Command: b + " cale claude permission", Timeout: PermissionHookTimeout},
-		{Event: "Stop", Command: b + " cale claude stop", Timeout: 10},
+		{Event: "SessionStart", Command: b + " shim claude start"},
+		{Event: "PreCompact", Command: b + " shim claude pause"},
+		{Event: "PreToolUse", Matcher: "Bash", Command: b + " shim claude pre-tool", Timeout: 10},
+		{Event: "PermissionRequest", Command: b + " shim claude permission", Timeout: PermissionHookTimeout},
+		{Event: "Stop", Command: b + " shim claude stop", Timeout: 10},
 	}
 }
 

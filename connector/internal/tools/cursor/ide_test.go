@@ -158,20 +158,20 @@ func commands(t *testing.T, r *pyjson.Object, evt string) []string {
 
 func TestCursorHooksCommands(t *testing.T) {
 	h := CursorHooks(windowsBin, "windows")
-	expectedSet := map[string]string{"sessionStart": "demarrer", "beforeSubmitPrompt": "invite", "postToolUse": "apres-outil", "stop": "stop"}
+	expectedSet := map[string]string{"sessionStart": "start", "beforeSubmitPrompt": "prompt", "postToolUse": "after-tool", "stop": "stop"}
 	if len(h) != len(expectedSet) {
 		t.Fatalf("%d hooks", len(h))
 	}
 	for _, x := range h {
 		evt := expectedSet[x.Event]
-		if x.Command != `& 'C:\Users\clara\.agora\bin\agora.exe' cale cursor-ide `+evt {
+		if x.Command != `& 'C:\Users\clara\.agora\bin\agora.exe' shim cursor-ide `+evt {
 			t.Errorf("%s : %q (powershell lance le hook : un chemin cité doit être appelé par &)", x.Event, x.Command)
 		}
 		if !hooks.IsOurs(x.Command) {
 			t.Errorf("%q non reconnue comme nôtre", x.Command)
 		}
 	}
-	if c := CursorHooks("/home/clara/.agora/bin/agora", "linux")[0].Command; c != "/home/clara/.agora/bin/agora cale cursor-ide demarrer" {
+	if c := CursorHooks("/home/clara/.agora/bin/agora", "linux")[0].Command; c != "/home/clara/.agora/bin/agora shim cursor-ide start" {
 		t.Errorf("linux : %q", c)
 	}
 }
@@ -201,7 +201,7 @@ func TestHooksJSONMergedNeverOverwritten(t *testing.T) {
 		t.Fatalf("le reste du fichier doit rester : %s", pyjson.Dumps(r, -1))
 	}
 	stop := commands(t, r, "stop")
-	if len(stop) != 2 || stop[0] != `C:\Users\clara\scripts\notifier.ps1` || !strings.HasSuffix(stop[1], "cale cursor-ide stop") {
+	if len(stop) != 2 || stop[0] != `C:\Users\clara\scripts\notifier.ps1` || !strings.HasSuffix(stop[1], "shim cursor-ide stop") {
 		t.Fatalf("stop : %q (celui de Clara d'abord, le nôtre ajouté)", stop)
 	}
 	if c := commands(t, r, "afterFileEdit"); len(c) != 1 || c[0] != "prettier --write" {

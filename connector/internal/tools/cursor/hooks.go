@@ -35,11 +35,11 @@ func quote(bin, goos string) string {
 
 // CursorHooks: the IDE's hooks.
 func CursorHooks(bin, goos string) []hooks.Hook {
-	b := quote(bin, goos) + " cale " + IDETool + " "
+	b := quote(bin, goos) + " shim " + IDETool + " "
 	return []hooks.Hook{
-		{Event: "sessionStart", Command: b + "demarrer"},
-		{Event: "beforeSubmitPrompt", Command: b + "invite"},
-		{Event: "postToolUse", Command: b + "apres-outil"},
+		{Event: "sessionStart", Command: b + "start"},
+		{Event: "beforeSubmitPrompt", Command: b + "prompt"},
+		{Event: "postToolUse", Command: b + "after-tool"},
 		{Event: "stop", Command: b + "stop"},
 	}
 }

@@ -40,7 +40,7 @@ const shimTimeout = 3 * time.Second
 
 // Events: contract.Shim.
 func (*Agent) Events() []string {
-	return []string{"avant-outil", "apres-invocation"}
+	return []string{"pre-tool", "after-invocation", "avant-outil", "apres-invocation"}
 }
 
 // Run: contract.Shim.
@@ -48,8 +48,8 @@ func (a *Agent) Run(evt string, stdin []byte, environ []string, svc contract.Shi
 	env := shim.EnvMap(environ)
 	defer func() {
 		if r := recover(); r != nil {
-			fmt.Fprintf(errs, "agora cale gemini %s : %T : %v\n", evt, r, r)
-			if evt == contract.GeminiBeforeTool {
+			fmt.Fprintf(errs, "agora shim gemini %s : %T : %v\n", evt, r, r)
+			if evt == "pre-tool" || evt == contract.GeminiBeforeTool {
 				shim.Say(output, defaultDecisionBeforeTool(env))
 			} else {
 				shim.Say(output, "{}")
@@ -59,9 +59,9 @@ func (a *Agent) Run(evt string, stdin []byte, environ []string, svc contract.Shi
 	}()
 	data := shim.JSONInput(stdin)
 	switch evt {
-	case "avant-outil":
+	case "pre-tool", "avant-outil":
 		return shimBeforeTool(data, env, svc, output)
-	case "apres-invocation":
+	case "after-invocation", "apres-invocation":
 		return shimAfterInvocation(data, env, svc, output)
 	}
 	shim.Say(output, "{}")

@@ -32,7 +32,7 @@ func beforeService(argv []string) []string {
 	var rest []string
 	toFile := false
 	for _, a := range argv {
-		if a == "--journal" {
+		if a == "--log" || a == "--journal" {
 			toFile = true
 			continue
 		}

@@ -30,7 +30,7 @@ func TestRepairHooksZCodeCreatesAndCompletesFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, e := range []string{"SessionStart", "UserPromptSubmit", "Stop", "cale zcode demarrer"} {
+	for _, e := range []string{"SessionStart", "UserPromptSubmit", "Stop", "shim zcode start"} {
 		if !strings.Contains(string(b), e) {
 			t.Fatalf("%s absent de %s", e, b)
 		}
@@ -49,7 +49,7 @@ func TestRepairHooksZCodeCreatesAndCompletesFile(t *testing.T) {
 		t.Fatalf("journal : %q", l)
 	}
 	b, _ = os.ReadFile(file)
-	if !strings.Contains(string(b), "autre-hook") || !strings.Contains(string(b), `"model": "glm"`) || !strings.Contains(string(b), "cale zcode invite") {
+	if !strings.Contains(string(b), "autre-hook") || !strings.Contains(string(b), `"model": "glm"`) || !strings.Contains(string(b), "shim zcode prompt") {
 		t.Fatalf("fichier : %s", b)
 	}
 }

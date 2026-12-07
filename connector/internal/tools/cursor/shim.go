@@ -40,14 +40,16 @@ const startTimeout = 45 * time.Second
 const maxRestarts = 5
 
 // Events: contract.Shim.
-func (*IDE) Events() []string { return []string{"demarrer", "invite", "apres-outil", "stop"} }
+func (*IDE) Events() []string {
+	return []string{"start", "prompt", "after-tool", "stop", "demarrer", "invite", "apres-outil"}
+}
 
 // Run: contract.Shim.
 func (i *IDE) Run(evt string, stdin []byte, environ []string, svc contract.ShimService, output, errs io.Writer) (code int) {
 	rendered := pyjson.New()
 	defer func() {
 		if r := recover(); r != nil {
-			fmt.Fprintf(errs, "agora cale %s %s : %T : %v\n", IDETool, evt, r, r)
+			fmt.Fprintf(errs, "agora shim %s %s : %T : %v\n", IDETool, evt, r, r)
 			rendered, code = pyjson.New(), 0
 		}
 		shim.Say(output, pyjson.Dumps(rendered, -1))
@@ -55,13 +57,13 @@ func (i *IDE) Run(evt string, stdin []byte, environ []string, svc contract.ShimS
 	env := shim.EnvMap(environ)
 	data := shim.JSONInput(stdin)
 	switch evt {
-	case "demarrer":
+	case "start", "demarrer":
 		i.shimStart(data, env, svc)
-	case "invite":
+	case "prompt", "invite":
 		if t := i.letters(data, env, svc); t != "" {
 			rendered = pyjson.O("continue", true, "additional_context", t)
 		}
-	case "apres-outil":
+	case "after-tool", "apres-outil":
 		if t := i.letters(data, env, svc); t != "" {
 			rendered = pyjson.O("additional_context", t)
 		}

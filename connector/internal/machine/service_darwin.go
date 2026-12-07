@@ -64,7 +64,7 @@ func (launchd) Text(binary string) (string, error) {
 <dict>
   <key>Label</key><string>` + tag + `</string>
   <key>ProgramArguments</key>
-  <array><string>` + escapeXML(binary) + `</string><string>connecteur</string></array>
+  <array><string>` + escapeXML(binary) + `</string><string>connector</string></array>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
   <key>ThrottleInterval</key><integer>10</integer>

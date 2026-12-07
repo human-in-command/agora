@@ -33,22 +33,22 @@ func unavailable(m contract.Machine) string {
 }
 
 // Events: contract.Shim.
-func (*ZCode) Events() []string { return []string{"demarrer", "invite", "stop"} }
+func (*ZCode) Events() []string { return []string{"start", "prompt", "stop", "demarrer", "invite"} }
 
 // Run: contract.Shim.
 func (z *ZCode) Run(evt string, stdin []byte, environ []string, svc contract.ShimService, output, errs io.Writer) (code int) {
 	defer func() {
 		if r := recover(); r != nil {
-			fmt.Fprintf(errs, "agora cale zcode %s : %T : %v\n", evt, r, r)
+			fmt.Fprintf(errs, "agora shim zcode %s : %T : %v\n", evt, r, r)
 			code = 0
 		}
 	}()
 	env := shim.EnvMap(environ)
 	data := shim.JSONInput(stdin)
 	switch evt {
-	case "demarrer":
+	case "start", "demarrer":
 		return welcomeShim(data, env, false, svc, output, errs, z.machine)
-	case "invite":
+	case "prompt", "invite":
 		return promptShim(data, env, svc, output, errs, z.machine)
 	case "stop":
 		return shimStop(data, env, svc, output)

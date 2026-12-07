@@ -895,6 +895,24 @@ export function fileOf(a) {
 }
 
 /**
+ * Classifies a review-deck attachment block into its inline renderer kind:
+ * 'deleted' | 'image' | 'video' | 'audio' | 'html' | 'markdown' | 'text' | 'file'.
+ */
+export function classifyDeckAttachment(a) {
+  if (!a || a.deleted) return 'deleted';
+  const type = String(a.type || '').toLowerCase().split(';')[0].trim();
+  const name = String(a.name || '').toLowerCase().trim();
+  if (type.startsWith('image/')) return 'image';
+  if (type.startsWith('video/')) return 'video';
+  if (type.startsWith('audio/')) return 'audio';
+  if (type === 'text/html' || /\.(?:html|htm)$/.test(name)) return 'html';
+  if (type === 'text/markdown' || /\.(?:md|markdown)$/.test(name)) return 'markdown';
+  if (type.startsWith('text/') || type === 'application/json'
+    || /\.(?:txt|json|ya?ml|csv|toml|xml|log|ini|conf|sh|py|js|ts|go|css)$/.test(name)) return 'text';
+  return 'file';
+}
+
+/**
  * The images of a document, in the order of the given blocks, the deck order (passed whole,
  * the document blocks, not those of the active filter): one per live image block whose file
  * is not deleted (the same image filed in two blocks is there twice), and one per live
