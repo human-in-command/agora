@@ -687,18 +687,15 @@ function mountWorkLayer(docId) {
   readThread(tid).then((thread) => {
     if (!layer || layer.ref !== `t${docId}`) return;
     layer.travail = mountWork(hostName, { tid, docId, fil: thread,
-      sansRetour: true, barre: layer.outils, retour: () => navigate(threadPath(tid)),
+      sansRetour: true, barre: layer.outils, retour: () => (history.length > 1 ? history.back() : navigate(threadPath(tid))),
       surDocument: (d) => {
         if (!layer || layer.ref !== `t${docId}` || !d) return;
         const m = wordsOf(d);
         if (d.title) layer.titreDoc.textContent = d.title;
         layer.racine.setAttribute('aria-label', tp('de.kind_of_thread', { nom: m.Nom }));
-        // "for you · opened", "agent note", "to decide · 1", "filed · read"
-        const sg = pageTag(d, lineState(d));
-        // The open proposals of the document (server v65)
+        // Single progress counter lives in the bottom review bar; keep header minimal.
         const np = documentProposals(d);
-        clear(layer.fin).append(...[h('span', { class: 'faint', text: m.nom }),
-          h('span', { class: `doc-sign ${sg.classe}`, text: sg.libelle, title: sg.aide }),
+        clear(layer.fin).append(...[
           np ? h('span', { class: 'doc-sign prop', text: proposalsLabel(np), title: tp('de.props_tip') }) : null]
           .filter(Boolean));
       } });

@@ -9,7 +9,7 @@
 import { $, $$, ago, all, api, afterAction, clear, DECISION_KIND, errorBox, fmtHM, h, navigate, HUMAN_TYPE, humanAgent,
   doSessionName, sessionNameEl, TIER, signal, tag, ifText, THREAD_STATE, clearTints, when } from './core.js';
 import { createGuard, createRaceTokens, POLL_DELAY_MS } from './core-pure.js';
-import { readActivity, headInText } from './activity.js';
+import { readActivity, headInText, threadHasWorking } from './activity.js';
 import { busy, current, threadId } from './state.js';
 import { accessAction, accessBody, accessTooltip, accessLabel } from './access-pure.js';
 import { anchorFromHash } from './anchor-pure.js';
@@ -407,8 +407,8 @@ export async function loadThread(id, keep) {
   // The reminder of who is working here ("Expert UX travaille"), kept up to date in place by
   // activity.js; hidden without known activity.
   const textAct = headInText(t.participants, doSessionName);
-  const thAct = h('span', { class: 'th-act', hidden: !textAct, text: textAct || '' });
-  thAct.__participants = t.participants; thAct.__nomDe = doSessionName;
+  const thAct = h('span', { class: 'th-act' + (threadHasWorking(t.participants, id) ? ' is-working' : ''), hidden: !textAct, text: textAct || '' });
+  thAct.__participants = t.participants; thAct.__nomDe = doSessionName; thAct.__threadId = id;
   // Hidden while the thread has neither document nor file (documents.js sets it); masked on
   // desktop (>= 1200 px) where the card is already on the right.
   rail.__sautDocs = h('button', { class: 'rail-jump th-docs', type: 'button', hidden: true,
@@ -1412,7 +1412,16 @@ thumbMq.addEventListener('change', () => {
 function compose(t) {
   const status = h('div', { class: 'cmp-stat', role: 'status' });
   const ta = h('textarea', { class: 'cmp-text', rows: '1', 'aria-label': tp('fil.message_aria') });
-  ta.value = threadDraft(t.id);
+  let prefill = '';
+  try {
+    prefill = sessionStorage.getItem(`agora.prefill.${t.id}`) || '';
+    if (prefill) sessionStorage.removeItem(`agora.prefill.${t.id}`);
+  } catch (e) {}
+  ta.value = prefill || threadDraft(t.id);
+  if (prefill) {
+    keepThread(t.id, prefill);
+    requestAnimationFrame(() => { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); });
+  }
   const warning = lengthWarning(ta);
   // The field grows with the text, up to 40% of the screen.
   const adjust = () => {

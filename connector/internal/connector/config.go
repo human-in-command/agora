@@ -306,7 +306,7 @@ func (c *Connector) ReadConfig() (bool, error) {
 			l = strings.Join(states, ", ")
 		}
 		c.Journal(fmt.Sprintf("owner choices applied (version %s): %d tool(s), %d root(s), %d account(s), %d project(s) enabled; %s",
-			pyjson.Str(c.configVersion), len(c.choices["outils"]), len(c.choices["racines"]), len(c.choices["comptes"]),
+			pyjson.Str(c.configVersion), checkedList(c.choices["outils"]), checkedList(c.choices["racines"]), checkedList(c.choices["comptes"]),
 			checkedList(c.choices["depots"]), l))
 		c.mu.Unlock()
 	}

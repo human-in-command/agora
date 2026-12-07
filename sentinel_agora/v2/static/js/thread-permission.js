@@ -30,8 +30,48 @@ export function readPermissionsThread(tid, opts) {
 }
 
 /**
- * The full input, unfoldable: long/multiline fields render as code blocks, short scalar
- * parameters (like timeout) render as compact metadata chips.
+ * Format a dense one-line shell command into readable lines on `; `, ` && `, ` || `
+ * when it is long and has no line breaks yet.
+ */
+function formatShellCommand(text) {
+  if (!text || text.includes('\n') || text.length < 140) return text;
+  return text
+    .replace(/\s*&&\s*/g, ' &&\n  ')
+    .replace(/\s*\|\|\s*/g, ' ||\n  ')
+    .replace(/;\s+/g, ';\n');
+}
+
+/**
+ * Extract a short list of notable shell verbs/tools from a long command so the human
+ * gets an at-a-glance summary without reading a wall of bash.
+ */
+function commandHighlights(cmd) {
+  if (!cmd) return [];
+  const patterns = [
+    [/\bdocker\s+compose\b/i, 'docker compose'],
+    [/\bdocker\b/i, 'docker'],
+    [/\brm\s+-[a-z]*f/i, 'rm -f'],
+    [/\bkill\b/i, 'kill'],
+    [/\bcurl\b[^;|&\n]*\|\s*(ba)?sh\b/i, 'curl | sh'],
+    [/\bcurl\b/i, 'curl'],
+    [/\bgit\s+push\b/i, 'git push'],
+    [/\bsystemctl\b/i, 'systemctl'],
+    [/\bnohup\b/i, 'nohup'],
+    [/\bnode\b/i, 'node'],
+    [/\bpython3?\b/i, 'python'],
+    [/\bsudo\b/i, 'sudo'],
+  ];
+  const seen = [];
+  for (const [re, label] of patterns) {
+    if (re.test(cmd) && !seen.includes(label)) seen.push(label);
+    if (seen.length >= 6) break;
+  }
+  return seen;
+}
+
+/**
+ * The full input, unfoldable: long/multiline fields render as formatted code blocks,
+ * short scalar parameters (like timeout) render as compact metadata chips.
  */
 function expandableEntry(p, shownDesc) {
   const fields = inputFields(p.input, p.tool);
@@ -50,7 +90,7 @@ function expandableEntry(p, shownDesc) {
     h('div', { class: 'pt-permission-fields' },
       ...blocks.map((c) => h('div', { class: 'pt-permission-champ' },
         showFieldLabel && c.nom ? h('div', { class: 'pt-permission-field-name', text: c.nom }) : null,
-        h('pre', { class: 'pt-permission-cmd', text: c.texte }))),
+        h('pre', { class: 'pt-permission-cmd', text: c.nom === 'command' ? formatShellCommand(c.texte) : c.texte }))),
       chips.length ? h('div', { class: 'pt-permission-meta-row' },
         ...chips.map((c) => h('span', { class: 'pt-permission-meta-chip', text: `${c.nom}: ${c.texte}` }))) : null));
 }
@@ -139,16 +179,21 @@ function card(p) {
     })
     : null;
   if (g && g.details.open) el.classList.add('is-expanded');
-  el.append(
+  const isLongCmd = !!(cmd && (cmd.length > 140 || cmd.includes('\n')));
+  const highlights = isLongCmd && desc ? commandHighlights(cmd) : [];
+  el.append(...[
     h('div', { class: 'pt-permission-head' },
       h('span', { class: 'pt-permission-who' },
         h('span', { class: 'pt-compact-name', text: doSessionName(p), title: sessionAddress(p) }),
         p.tool ? h('span', { class: 'pt-permission-tool', text: p.tool }) : null),
       h('span', { class: 'pt-permission-age', text: ageText })),
     desc ? h('p', { class: 'pt-permission-desc', text: desc }) : null,
-    cmd ? h('pre', { class: 'pt-permission-cmd pt-permission-preview', text: cmd }) : null,
+    highlights.length ? h('div', { class: 'pt-permission-meta-row' },
+      ...highlights.map((tag) => h('span', { class: 'pt-permission-meta-chip', text: tag }))) : null,
+    cmd && !(isLongCmd && desc) ? h('pre', { class: 'pt-permission-cmd pt-permission-preview', text: cmd }) : null,
     ...(g ? [g.details, g.gestes, g.avis, g.stat] : []),
-    instruction ? h('p', { class: 'pt-compact-line faint', text: instruction }) : null);
+    instruction ? h('p', { class: 'pt-compact-line faint', text: instruction }) : null,
+  ].filter(Boolean));
   return el;
 }
 

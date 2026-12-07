@@ -257,6 +257,95 @@ export function working(s, nowMs) {
 }
 
 /**
+ * True if a session is actively working OR running a background job ("job de fond").
+ * From the human's perspective, both mean work is still in flight.
+ */
+export function sessionBusy(s) {
+  if (!s) return false;
+  if (sessionActivityState(s) === 'working') return true;
+  const a = s.activity;
+  return !!(a && !a.stale && a.detail === BACKGROUND_JOB);
+}
+
+/**
+ * Unlimited-depth cycle-safe BFS over open threads and active agent participants:
+ * returns a Map<threadId, { direct: boolean, via: string | null }> for every open thread
+ * where at least one participant — or any agent reachable through an arbitrary-depth chain
+ * of agent-to-agent / sub-threads — is currently busy (working or running a background job).
+ *
+ * Traversal expands through delegation/agent-only/sub-threads and stops at human-facing
+ * root threads so unrelated human threads do not leak sideways.
+ */
+export function transitiveWorkingThreads(threads, busySessionIds, busyHandles = new Set(), sessionNames = new Map()) {
+  const openThreads = (threads || []).filter((t) => t && t.state === 'open');
+  const threadsByAgent = new Map();
+  const agentsByThread = new Map();
+  const threadById = new Map();
+
+  const agentKey = (p) => (p.session_id != null ? `s:${p.session_id}` : p.handle ? `h:${p.handle}` : null);
+  const isActiveAgent = (p) => p && p.agent_type !== 'human' && !p.departed_at && !p.ended_at && !p.session_ended_at;
+  const hasHuman = (t) => (t.participants || []).some((p) => p && p.agent_type === 'human' && !p.departed_at);
+  const isDelegationThread = (t) => !hasHuman(t) || !!t.hidden || !!t.sous || t.parent_thread_id != null || t.parent_id != null;
+
+  for (const t of openThreads) {
+    threadById.set(t.id, t);
+    const keys = [];
+    for (const p of (t.participants || [])) {
+      if (!isActiveAgent(p)) continue;
+      const k = agentKey(p);
+      if (!k) continue;
+      keys.push(k);
+      if (!threadsByAgent.has(k)) threadsByAgent.set(k, []);
+      threadsByAgent.get(k).push(t);
+    }
+    agentsByThread.set(t.id, keys);
+  }
+
+  const result = new Map();
+  const visitedAgents = new Set();
+  const queue = [];
+
+  for (const sid of (busySessionIds || [])) {
+    const k = `s:${sid}`;
+    visitedAgents.add(k);
+    queue.push({ key: k, direct: true, sourceName: sessionNames.get(sid) || null });
+  }
+  for (const h of (busyHandles || [])) {
+    const k = `h:${h}`;
+    if (!visitedAgents.has(k)) {
+      visitedAgents.add(k);
+      queue.push({ key: k, direct: true, sourceName: h });
+    }
+  }
+
+  let head = 0;
+  while (head < queue.length) {
+    const { key, direct, sourceName } = queue[head++];
+    for (const t of (threadsByAgent.get(key) || [])) {
+      const prev = result.get(t.id);
+      if (!prev) {
+        result.set(t.id, { direct, via: direct ? null : sourceName });
+      } else if (direct && !prev.direct) {
+        result.set(t.id, { direct: true, via: null });
+      }
+      const parentId = t.parent_thread_id ?? t.parent_id ?? null;
+      if (parentId != null && threadById.has(parentId) && !result.has(parentId)) {
+        result.set(parentId, { direct: false, via: sourceName });
+      }
+      if (isDelegationThread(t)) {
+        for (const otherKey of (agentsByThread.get(t.id) || [])) {
+          if (!visitedAgents.has(otherKey)) {
+            visitedAgents.add(otherKey);
+            queue.push({ key: otherKey, direct: false, sourceName });
+          }
+        }
+      }
+    }
+  }
+  return result;
+}
+
+/**
  * The ids of the working sessions (`working`), in the activity response.
  */
 export function workingIds(data, nowMs) {

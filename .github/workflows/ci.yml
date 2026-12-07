@@ -96,17 +96,53 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Verify container healthcheck
+      - name: Verify container healthcheck and N-1 to N upgrade
         run: |
-          docker run -d --name agora-ci-smoke -p 127.0.0.1:7820:7820 agora:ci
-          trap 'docker logs agora-ci-smoke; docker rm -f agora-ci-smoke' EXIT
+          set -eu
+          UPG_DATA="$(mktemp -d)"
+          chmod 777 "$UPG_DATA"
+          cleanup() {
+            docker rm -f agora-ci-smoke agora-ci-upg1 agora-ci-upg2 agora-ci-upg3 2>/dev/null || true
+            rm -rf "$UPG_DATA" || true
+          }
+          trap cleanup EXIT
+
+          # 1. Boot fresh at 0.1.6 on persistent /data
+          docker run -d --name agora-ci-upg1 -p 127.0.0.1:7820:7820 -v "$UPG_DATA:/data" -e AGORA_VERSION=0.1.6 agora:ci
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:7820/api/v3/health | grep -q '"ok"'; then
-              echo "Healthcheck OK"
               curl -fsS http://127.0.0.1:7820/api/v3/ui/session | grep -q '"setup_required":true'
-              echo "First-run setup check OK"
+              curl -fsS http://127.0.0.1:7820/api/v3/onboarding/agora/versions | grep -q '"version":"0.1.6"'
+              echo "Fresh 0.1.6 health + manifest OK"
+              break
+            fi
+            [ "$i" -eq 30 ] && { docker logs agora-ci-upg1; exit 1; }
+            sleep 1
+          done
+          docker rm -f agora-ci-upg1
+
+          # 2. Upgrade to 0.1.8 on the SAME /data -> must republish signed 0.1.8
+          docker run -d --name agora-ci-upg2 -p 127.0.0.1:7820:7820 -v "$UPG_DATA:/data" -e AGORA_VERSION=0.1.8 agora:ci
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:7820/api/v3/health | grep -q '"ok"'; then
+              curl -fsS http://127.0.0.1:7820/api/v3/onboarding/agora/versions | grep -q '"version":"0.1.8"'
+              echo "Upgrade 0.1.6 -> 0.1.8 manifest republished OK"
+              break
+            fi
+            [ "$i" -eq 30 ] && { docker logs agora-ci-upg2; exit 1; }
+            sleep 1
+          done
+          docker rm -f agora-ci-upg2
+
+          # 3. Downgrade guard: 0.1.7 must NOT clobber published 0.1.8
+          docker run -d --name agora-ci-upg3 -p 127.0.0.1:7820:7820 -v "$UPG_DATA:/data" -e AGORA_VERSION=0.1.7 agora:ci
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:7820/api/v3/health | grep -q '"ok"'; then
+              curl -fsS http://127.0.0.1:7820/api/v3/onboarding/agora/versions | grep -q '"version":"0.1.8"'
+              echo "Downgrade guard 0.1.7 kept 0.1.8 OK"
               exit 0
             fi
+            [ "$i" -eq 30 ] && { docker logs agora-ci-upg3; exit 1; }
             sleep 1
           done
           echo "Container failed to become healthy" >&2

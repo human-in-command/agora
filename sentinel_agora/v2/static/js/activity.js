@@ -22,7 +22,7 @@
 import { $, $$, api, appendAll, afterAction, clear, h, HUMAN_TYPE, navigate } from './core.js';
 import { registerPoll } from './poll.js';
 import { t as tr } from './i18n.js';
-import { duration, agentState, knownState, sessionActivityState, workingIds, indexItems, kTokens, STATE_LABEL, stateLine, activityName, topSummary,
+import { duration, agentState, knownState, sessionActivityState, sessionBusy, transitiveWorkingThreads, workingIds, indexItems, kTokens, STATE_LABEL, stateLine, activityName, topSummary,
   carrierSession, stateText, threadText, topText, tokensTitle, tokensPerHour } from './activity-pure.js';
 
 const POLL_MS = 4000;
@@ -263,24 +263,72 @@ export function headInText(participants, nameOf) {
   return fr;
 }
 
+let knownThreads = [];
+let transitiveMap = new Map();
+
+/** Called by thread-list.js whenever the open thread list updates, so deep transitive working status stays current. */
+export function setKnownThreads(threads) {
+  knownThreads = Array.isArray(threads) ? threads : [];
+  recomputeTransitive();
+}
+
+function recomputeTransitive() {
+  const busySids = new Set();
+  const names = new Map();
+  for (const [id, s] of index.parId) {
+    if (sessionBusy(s)) {
+      busySids.add(id);
+      names.set(id, activityName(s));
+    }
+  }
+  // Match strictly by exact session_id (never by shared tool handle like claude-code@host)
+  // so unrelated sessions running the same tool never light up other threads.
+  transitiveMap = transitiveWorkingThreads(knownThreads, busySids, new Set(), names);
+}
+
+/** True if at least one non-human participant is directly busy, or the thread is transitively busy via its agent network. */
+export function threadHasWorking(participants, threadId = null) {
+  if (threadId != null && transitiveMap.has(threadId)) return true;
+  return (participants || []).some((p) => {
+    if (!p || p.agent_type === HUMAN_TYPE || p.departed_at || p.ended_at || p.session_ended_at) return false;
+    if (p.session_id == null) return false;
+    const s = index.parId.get(p.session_id);
+    return !!(s && sessionBusy(s));
+  });
+}
+
 /**
- * Sets the marks of the open thread again, in place: icon rings, participant marks, header
- * reminder.
+ * Sets the marks of the open thread and thread list again, in place: icon rings,
+ * participant marks, header reminder, and spinning diamond in the thread list.
  */
 export function markThread() {
+  recomputeTransitive();
   $$('#thread-main .msg-av[data-s]').forEach((av) => {
     av.classList.toggle('act-on', working(Number(av.dataset.s)));
   });
   $$('.thread-people .ppl.agent').forEach((chip) => {
+    const m = participantMark(chip.dataset.s ? Number(chip.dataset.s) : null, chip.dataset.h);
     const el = $('.ppl-act', chip);
-    if (el) setMark(el, participantMark(chip.dataset.s ? Number(chip.dataset.s) : null, chip.dataset.h));
+    if (el) setMark(el, m);
+    chip.classList.toggle('is-working', !!m && m.etat === 'working');
   });
   const head = $('#thread-main .th-act');
   if (head && head.__participants) {
     const t = headInText(head.__participants, head.__nomDe);
-    head.hidden = !t;
-    head.textContent = t || '';
+    const tid = head.__threadId ?? null;
+    const info = tid != null ? transitiveMap.get(tid) : null;
+    const isBusy = threadHasWorking(head.__participants, tid);
+    const label = t || (info && info.via ? `en cours via ${info.via}` : (isBusy ? tr('act.working_one') : ''));
+    head.hidden = !label;
+    head.textContent = label;
+    head.classList.toggle('is-working', isBusy);
   }
+  $$('.thread-item').forEach((row) => {
+    const tid = row.dataset && row.dataset.id ? Number(row.dataset.id) : null;
+    if (row.__participants || tid != null) {
+      row.classList.toggle('is-working', threadHasWorking(row.__participants, tid));
+    }
+  });
 }
 
 /**

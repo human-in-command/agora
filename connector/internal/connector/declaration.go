@@ -155,8 +155,17 @@ func (c *Connector) Declare() error {
 	var l []string
 	for _, x := range pyjson.List(ro.Get("installations")) {
 		i := pyjson.Obj(x)
+		st := pyjson.Str(i.Get("state"))
+		switch st {
+		case "confirme":
+			st = "confirmed"
+		case "exclu":
+			st = "excluded"
+		case "detecte":
+			st = "detected"
+		}
 		l = append(l, fmt.Sprintf("%s %s (%s, %d repo(s))", pyjson.Str(i.Get("tool")), pyjson.Str(i.Get("version")),
-			pyjson.Str(words.Local(words.Inventory, i.Get("state"))), len(pyjson.List(i.Get("repositories")))))
+			st, len(pyjson.List(i.Get("repositories")))))
 	}
 	if len(l) == 0 {
 		c.Journal("declare: no tool")

@@ -18,6 +18,7 @@ import { classifyThreads, brandOf } from './thread-sections-pure.js';
 import { missedTick } from './core-pure.js';
 import { t as tr } from './i18n.js';
 import { listClock } from './wakeups-display.js';
+import { threadHasWorking, setKnownThreads } from './activity.js';
 // -- threads
 // --------------------------------------------------------------------------------
 //
@@ -212,6 +213,7 @@ function drawList(list, items, total, complete) {
       text: tp('fl.truncated') }));
   }
   itemsLast = items;
+  setKnownThreads(items);
   drawSections(list.appendChild(h('div', { class: 'fsecs' })), items);
 }
 
@@ -299,12 +301,13 @@ function chipJoin(t) {
 function threadItem(t) {
   const n = tn('fl.msgs', t.messages_count || 0);
   const who = (t.participants || []).map((p) => doSessionName(p)).join(', ');
-  return h('button', {
+  const el = h('button', {
     class: 'card thread-item' + (t.state !== 'open' ? ' clos' : '')
       + (t.dimmed ? ' attenue' : '')
       + (t.sous ? ' under' : '')
       + (brandOf(t) ? ` mark mq-${brandOf(t)}` : '')
-      + (t.id === threadId ? ' sel' : ''),
+      + (t.id === threadId ? ' sel' : '')
+      + (threadHasWorking(t.participants, t.id) ? ' is-working' : ''),
     type: 'button', dataset: { id: String(t.id) },
     title: [`#${t.id} · ${n}`, who].filter(Boolean).join('\n'),
     onclick: () => { navigate(`/threads/${t.id}`); },
@@ -342,4 +345,6 @@ function threadItem(t) {
       h('span', { class: 'tcount', text: n }),
       mandateBadge(t.mandate),
       chipJoin(t)));
+  el.__participants = t.participants;
+  return el;
 }
