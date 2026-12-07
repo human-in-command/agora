@@ -22,7 +22,7 @@ import { handoffNoteItem, handoffItem } from './handoff-pure.js';
 import { autoHandoffItem } from './auto-handoff-pure.js';
 import { FAMILLES as FAMILIES, OUTILS as TOOLS } from './outils.js';
 
-const HUMAN = 'humain';
+const HUMAN = 'human';
 
 /**
  * Open threads where the session still takes part (under its name, or through its agent's

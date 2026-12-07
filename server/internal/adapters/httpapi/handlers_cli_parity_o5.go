@@ -182,7 +182,7 @@ func (rt *Router) handleCreateJoinRequest(w http.ResponseWriter, r *http.Request
 
 	channel := "breadcrumb"
 	warned := []string{}
-	if strings.EqualFold(creatorType, "human") || strings.EqualFold(creatorType, "humain") {
+	if strings.EqualFold(creatorType, "human") {
 		channel = "for_you"
 		if creatorName != "" {
 			warned = append(warned, creatorName)

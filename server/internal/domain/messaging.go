@@ -167,7 +167,7 @@ func (p ThreadParticipant) Handle() string {
 	if p.AgentName == "" {
 		return ""
 	}
-	if p.AgentType == "human" || p.AgentType == "humain" {
+	if p.AgentType == "human" {
 		return p.AgentName + "@agora"
 	}
 	if p.MachineName == "" {

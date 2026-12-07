@@ -505,7 +505,7 @@ export function messageFiles(m) {
 /** Whether `m` was authored by a human participant. */
 export function isHumanAuthor(m) {
   const t = m && m.author && (m.author.agent_type || m.author.type);
-  return t === 'humain' || t === 'human' || t === 'operator';
+  return t === 'human' || t === 'operator';
 }
 
 /**

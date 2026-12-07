@@ -385,7 +385,7 @@ export function humanAgent(handle) {
   return name;
 }
 
-export const HUMAN_TYPE = 'humain';
+export const HUMAN_TYPE = 'human';
 
 /**
  * "session « dalor » · scribe": the code, then the role if any; the number stays in a

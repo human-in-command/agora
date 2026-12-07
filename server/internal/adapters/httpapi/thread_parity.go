@@ -65,13 +65,10 @@ func (a agentIdentityRow) toJSON() map[string]any {
 }
 
 func isHumanAgentType(t string) bool {
-	return t == "human" || t == "humain"
+	return t == "human"
 }
 
 func formatAgentTypeV3(t string) string {
-	if t == "human" {
-		return "humain"
-	}
 	return t
 }
 

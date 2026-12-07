@@ -44,11 +44,11 @@ test('transitiveWorkingThreads propagates across arbitrary depth delegation chai
         { agent_type: 'agent', session_id: 10, handle: 'dispatcher' }, // cycle back to 10
       ],
     },
-    // Unrelated human-facing thread #200 sharing idle bystander (session 99)
+    // Unrelated human-facing thread #200 sharing idle bystander (session 99) and using 'humain'
     {
       id: 200, state: 'open',
       participants: [
-        { agent_type: 'human', handle: 'owner' },
+        { agent_type: 'humain', handle: 'owner' },
         { agent_type: 'agent', session_id: 99, handle: 'bystander' },
       ],
     },

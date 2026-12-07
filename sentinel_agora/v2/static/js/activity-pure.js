@@ -282,9 +282,10 @@ export function transitiveWorkingThreads(threads, busySessionIds, busyHandles = 
   const agentsByThread = new Map();
   const threadById = new Map();
 
-  const agentKey = (p) => (p.session_id != null ? `s:${p.session_id}` : p.handle ? `h:${p.handle}` : null);
-  const isActiveAgent = (p) => p && p.agent_type !== 'human' && !p.departed_at && !p.ended_at && !p.session_ended_at;
-  const hasHuman = (t) => (t.participants || []).some((p) => p && p.agent_type === 'human' && !p.departed_at);
+  const isHuman = (p) => !!p && p.agent_type === 'human';
+  const agentKey = (p) => (p.session_id != null ? `s:${p.session_id}` : null);
+  const isActiveAgent = (p) => p && !isHuman(p) && p.session_id != null && !p.departed_at && !p.ended_at && !p.session_ended_at;
+  const hasHuman = (t) => (t.participants || []).some((p) => isHuman(p) && !p.departed_at);
   const isDelegationThread = (t) => !hasHuman(t) || !!t.hidden || !!t.sous || t.parent_thread_id != null || t.parent_id != null;
 
   for (const t of openThreads) {

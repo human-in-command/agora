@@ -184,7 +184,7 @@ test('effetFin : elle quitte ses fils à son nom seulement', () => {
 // -- C3: orphan sessions when closing a thread ------------------------------------------
 
 const fil = { id: 88, participants: [
-  { agent_type: 'humain', handle: 'clara', session_id: null },
+  { agent_type: 'human', handle: 'clara', session_id: null },
   { agent_type: 'claude-code', handle: 'nexus-claude@sentinel', session_id: 10 },
   { agent_type: 'claude-code', handle: 'nexus-claude@sentinel', session_id: 11 },
   { agent_type: 'claude-code', handle: 'lien-claude@sentinel', session_id: 12 },
@@ -257,10 +257,10 @@ test('référence de la session à ajouter : handle#code', () => {
 
 test('1:1 existant : l’humain et cette session seulement', () => {
   const ts = [
-    { id: 1, participants: [{ agent_type: 'humain' }, { agent_type: 'claude-code', handle: 'a@s', session_code: 'zzzzz' }] },
-    { id: 2, participants: [{ agent_type: 'humain' }, { agent_type: 'claude-code', handle: 'a@s', session_code: 'bobaj' },
+    { id: 1, participants: [{ agent_type: 'human' }, { agent_type: 'claude-code', handle: 'a@s', session_code: 'zzzzz' }] },
+    { id: 2, participants: [{ agent_type: 'human' }, { agent_type: 'claude-code', handle: 'a@s', session_code: 'bobaj' },
       { agent_type: 'claude-code', handle: 'b@s', session_code: 'q' }] },
-    { id: 3, participants: [{ agent_type: 'humain' }, { agent_type: 'claude-code', handle: 'a@s', session_code: 'bobaj' }] },
+    { id: 3, participants: [{ agent_type: 'human' }, { agent_type: 'claude-code', handle: 'a@s', session_code: 'bobaj' }] },
   ];
   assert.equal(P.oneToOneThread(ts, 'a@s', 'bobaj').id, 3);
   assert.equal(P.oneToOneThread(ts, 'a@s', 'nope'), null);
@@ -269,13 +269,13 @@ test('1:1 existant : l’humain et cette session seulement', () => {
 // -- C2: Quitter ce fil in the ⋯ of one's own pill ----------------------------------------------
 
 test('Quitter : sur ma pastille seulement, jamais sur celle d’autrui', () => {
-  assert.equal(P.isMyLine({ id: 1, scope: 'personnel' }, { agent_type: 'humain', handle: 'clara' }), true);
-  assert.equal(P.isMyLine({ id: 1, scope: 'team', me_participant: true }, { agent_type: 'humain', handle: 'clara' }), true);
-  assert.equal(P.isMyLine({ id: 1, scope: 'team', me_participant: true }, { agent_type: 'humain', handle: null, externe: true }), false);
-  assert.equal(P.isMyLine({ id: 1, scope: 'team', me_participant: false }, { agent_type: 'humain', handle: 'clara' }), false);
+  assert.equal(P.isMyLine({ id: 1, scope: 'personnel' }, { agent_type: 'human', handle: 'clara' }), true);
+  assert.equal(P.isMyLine({ id: 1, scope: 'team', me_participant: true }, { agent_type: 'human', handle: 'clara' }), true);
+  assert.equal(P.isMyLine({ id: 1, scope: 'team', me_participant: true }, { agent_type: 'human', handle: null, externe: true }), false);
+  assert.equal(P.isMyLine({ id: 1, scope: 'team', me_participant: false }, { agent_type: 'human', handle: 'clara' }), false);
   assert.equal(P.isMyLine({ id: 1, scope: 'personnel' }, { agent_type: 'claude-code', handle: 'x' }), false);
   // (G4): someone else's (masked) human is not me, even outside a team.
-  assert.equal(P.isMyLine({ id: 1, scope: 'personnel' }, { agent_type: 'humain', handle: null, externe: true }), false);
+  assert.equal(P.isMyLine({ id: 1, scope: 'personnel' }, { agent_type: 'human', handle: null, externe: true }), false);
 });
 
 test('Quitter : un seul item, actif, qui dit l’effet ; grisé dans l’archive', () => {

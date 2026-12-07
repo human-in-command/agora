@@ -244,7 +244,7 @@ func (t resolvedTarget) displayRef() string {
 }
 
 func isHumanAgentType(agentType string) bool {
-	return strings.EqualFold(agentType, "human") || strings.EqualFold(agentType, "humain")
+	return strings.EqualFold(agentType, "human")
 }
 
 // CreateThread opens a new conversation thread with its initial participants.

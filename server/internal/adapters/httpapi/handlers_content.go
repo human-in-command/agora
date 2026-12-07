@@ -1304,7 +1304,7 @@ func (rt *Router) handleGetDeck(w http.ResponseWriter, r *http.Request) {
 		if b.ArchivedAt == nil && b.Type != "section" && b.Status != nil && (*b.Status == "to_review" || *b.Status == "a_voir") {
 			humanCommented := false
 			for _, rm := range b.Remarks {
-				if strings.EqualFold(rm.Author.AgentType, "human") || strings.EqualFold(rm.Author.AgentType, "humain") {
+				if strings.EqualFold(rm.Author.AgentType, "human") {
 					humanCommented = true
 					break
 				}
@@ -5475,7 +5475,7 @@ func (rt *Router) handleSetDeckAudience(w http.ResponseWriter, r *http.Request) 
 		aud = strings.ToLower(strings.TrimSpace(body.LegacyAudience))
 	}
 	switch aud {
-	case "human", "humain":
+	case "human":
 		aud = "human"
 	case "agents":
 		aud = "agents"

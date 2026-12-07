@@ -81,7 +81,7 @@ export function stickAfterThreadResponse({ etaitColle: wasStuck = false, questio
 export function stickAfterNewMessages({
   etaitColle: wasStuck = false,
   messages: messageList = [],
-  humanType: humanKind = 'humain',
+  humanType: humanKind = 'human',
   reponseFilEnCours: threadResponseInFlight = false,
 } = {}) {
   if (wasStuck) return true;

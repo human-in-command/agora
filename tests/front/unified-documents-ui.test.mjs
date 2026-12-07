@@ -44,7 +44,7 @@ import {
   isDeckLine,
 } from '../../sentinel_agora/v2/static/js/decks-pure.js';
 
-const HUMAN = { handle: 'operator@agora', agent_type: 'humain' };
+const HUMAN = { handle: 'operator@agora', agent_type: 'human' };
 const AGENT = { handle: 'worker-claude@host', agent_type: 'agent' };
 
 function makeHumanCarrier(id, iso, file, extra = {}) {

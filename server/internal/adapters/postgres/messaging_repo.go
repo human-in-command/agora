@@ -479,7 +479,7 @@ func (r *MessagingRepo) GetAgentHandle(ctx context.Context, agentID int64) (stri
 		}
 		return "", fmt.Errorf("get agent handle %d: %w", agentID, err)
 	}
-	if agentType == "human" || agentType == "humain" {
+	if agentType == "human" {
 		return agentName + "@agora", nil
 	}
 	return agentName + "@" + machineName, nil

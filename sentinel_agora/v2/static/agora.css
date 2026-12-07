@@ -9190,10 +9190,18 @@ a.docs-g-t:hover { color: var(--accent-2); }
 }
 
 /* Single-view filters bar, under-block remarks, and block modal */
-.trv-filters-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.trv-filters-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; max-width: 1160px; margin: 0 auto 16px; }
+.trv-section.cols-2, .trv-section.cols-3 { max-width: 1160px; }
+.trv-tiles { display: grid; gap: 16px; align-items: stretch; }
 .trv-tiles.size-s { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .trv-tiles.size-m { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .trv-tiles.size-l { grid-template-columns: minmax(0, 1fr); }
+.trv-card-full { grid-column: 1 / -1; }
+.trv-card.is-tile { display: flex; flex-direction: column; min-width: 0; }
+.trv-card.is-tile .trv-img img { width: 100%; max-height: 360px; object-fit: contain; display: block; border-radius: 8px; }
+.trv-tile-cap { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 6px 2px 0; font-size: 13px; color: var(--muted); }
+.trv-tile-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.trv-tile-ver { font-size: 11.5px; color: var(--faint); flex: none; }
 .trv-img-modal-trigger { cursor: zoom-in; }
 .trv-rs-r.draft-unsent { border-left: 3px solid var(--humain); }
 .trv-draft-tag { font-size: 11px; color: var(--humain); font-weight: 500; margin-left: auto; }

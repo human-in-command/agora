@@ -784,7 +784,7 @@ func NormalizeBlockType(raw string) (string, *Refusal) {
 // NormalizeAudience validates and normalizes deck/document audience values.
 func NormalizeAudience(raw string) (string, *Refusal) {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "", "human", "humain":
+	case "", "human":
 		return "human", nil
 	case "agents", "agent":
 		return "agents", nil

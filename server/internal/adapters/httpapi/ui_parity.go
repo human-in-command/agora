@@ -476,7 +476,7 @@ func (rt *Router) buildUIForYouJSON(ctx context.Context, actor domain.Actor, dat
 				if eRows, eErr := rt.deps.DB.Query(ctx, `
 					SELECT t.tid,
 					       CASE WHEN a.agent_type IN ('human', 'humain') THEN a.name || '@agora' ELSE a.name || '@' || mach.name END,
-					       s.code, s.role, a.agent_type, COALESCE(NULLIF(a.repo, ''), 'aucun'),
+					       s.code, s.role, a.agent_type, COALESCE(NULLIF(regexp_replace(regexp_replace(COALESCE(s.cwd, ''), '[/\\]+$', ''), '^.*[/\\]', ''), ''), NULLIF(a.repo, ''), 'aucun'),
 					       COALESCE(NULLIF(m.summary, ''), LEFT(m.content, 160)),
 					       m.created_at, m.event, m.event_data
 					FROM unnest($1::bigint[]) AS t(tid)
@@ -742,7 +742,7 @@ func (rt *Router) buildUIForYouJSON(ctx context.Context, actor domain.Actor, dat
 		if jrRows, err := rt.deps.DB.Query(ctx, `
 			SELECT DISTINCT ON (er.thread_id, COALESCE(er.session_id, 0), er.agent_id)
 			       er.id, er.thread_id, t.subject, a.name, m.name, m.owner_user_id,
-			       s.code, s.role, a.repo, COALESCE(er.reason, ''), er.created_at
+			       s.code, s.role, COALESCE(NULLIF(regexp_replace(regexp_replace(COALESCE(s.cwd, ''), '[/\\]+$', ''), '^.*[/\\]', ''), ''), a.repo), COALESCE(er.reason, ''), er.created_at
 			FROM entry_requests er
 			JOIN threads t ON t.id = er.thread_id
 			JOIN agents a ON a.id = er.agent_id
@@ -943,7 +943,7 @@ func (rt *Router) buildUIForYouJSON(ctx context.Context, actor domain.Actor, dat
 
 		// Load active sessions measuring their context window, fullest first.
 		if csRows, err := rt.deps.DB.Query(ctx, `
-			SELECT s.id, s.code, s.role, a.name || '@' || m.name, a.agent_type, COALESCE(a.repo, ''),
+			SELECT s.id, s.code, s.role, a.name || '@' || m.name, a.agent_type, COALESCE(NULLIF(regexp_replace(regexp_replace(COALESCE(s.cwd, ''), '[/\\]+$', ''), '^.*[/\\]', ''), ''), a.repo, ''),
 			       m.id, s.model, s.last_seen_at,
 			       sm.context_used, sm.context_max, sm.nature, sm.metric_state, sm.metric_reason, sm.measured_at, sm.measured_for
 			FROM session_metrics sm
@@ -1295,7 +1295,7 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 			       s.code, COALESCE(s.role, ''),
 			       CASE WHEN a.agent_type IN ('human', 'humain') THEN a.name || '@agora' ELSE a.name || '@' || m.name END,
 			       a.name,
-			       COALESCE(NULLIF(a.repo, ''), 'aucun'), a.agent_type, s.started_at, s.ended_at, s.last_seen_at,
+			       COALESCE(NULLIF(regexp_replace(regexp_replace(COALESCE(s.cwd, ''), '[/\\]+$', ''), '^.*[/\\]', ''), ''), NULLIF(a.repo, ''), 'aucun'), a.agent_type, s.started_at, s.ended_at, s.last_seen_at,
 			       s.wake_mode, s.model, s.reasoning, s.push_paused_at, s.delivery_blocked,
 			       COALESCE(sd.deliverer, s.deliverer), s.deliverer_at, COALESCE(sd.heartbeat_at, s.deliverer_at),
 			       sm.context_used, sm.context_max, sm.nature, sm.metric_state, sm.metric_reason, sm.measured_at, sm.measured_for

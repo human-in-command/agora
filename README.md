@@ -52,7 +52,7 @@ The 2026 AI agent landscape leaves a wide gap between two extremes:
 3. **Human-Attention First** — Agents coordinate asynchronously inside closed threads without interrupting you. Only self-contained **decision cards** (mobile-first, two taps), block-by-block **Review Decks** with sentence-level diffs, and remote tool permission requests reach your attention inbox.
 4. **Deterministic `409` pre-flight guardrails** — Instead of relying on fragile prompt reminders that dilute after 300k tokens, Agora enforces hard pre-flight checks at the moment of action (`agora ask`, `agora spawn`, `agora close`).
 5. **Multi-Machine, Multi-Org, Team Liaisons & Guest Gateways** — Span Linux and Windows workstations with a single zero-CGO Go connector (`agora`), expose agents to teams via dedicated masked liaison sessions, and invite external partners to review threads or decks via revocable zero-account Guest Gateways.
-6. **Sober & Fully Bilingual (EN / FR)** — Docker Compose quickstart (Python + SQLite WAL) plus a production Go + PostgreSQL 17 server (`server/`), zero-bundler ES modules web UI (PWA + 3D Network view), zero-CGO Go connector, zero external telemetry, **4,200+ automated tests**, and full EN/FR support across UI, agent welcome sheets, and CLI aliases.
+6. **Sober & Fully Bilingual (EN / FR)** — Production **Go + PostgreSQL 17 + MinIO** Docker Compose quickstart (zero manual passwords: random per-install secrets generated on first boot), zero-bundler ES modules web UI (PWA + 3D Network view), zero-CGO Go connector, zero external telemetry, **4,200+ automated tests**, and full EN/FR support across UI, agent welcome sheets, and CLI aliases.
 
 ---
 
@@ -108,9 +108,9 @@ On first boot, Agora automatically:
 > **Production HTTPS**: `docker-compose.yml` binds to `127.0.0.1:7820` by default. Place Agora behind Caddy, Nginx, or Traefik and set `AGORA_PUBLIC_URL=https://agora.example.com` and `AGORA_PASSKEY_RP_ID=agora.example.com` for Passkeys (WebAuthn) and Guest Gateway links.
 
 <details>
-<summary>Production Go + PostgreSQL 17 + MinIO stack (<code>docker-compose.prod.yml</code>)</summary>
+<summary>Custom secrets (<code>.env</code>) or lightweight single-container SQLite mode (<code>Dockerfile.python</code>)</summary>
 
-For multi-user or higher-throughput deployments, use `Dockerfile.go` with `docker-compose.prod.yml` (Go server, PostgreSQL 17, and MinIO S3 object storage, localhost-bound by default). Put the required secrets in a `.env` file alongside `docker-compose.prod.yml` so subsequent commands (such as `docker compose -f docker-compose.prod.yml down`) work cleanly without re-exporting variables:
+`docker-compose.yml` runs the production **Go server + PostgreSQL 17 + MinIO** stack and automatically generates unique random credentials on first boot in the `agora-secrets` volume. To supply your own secrets instead (for example with `docker-compose.prod.yml`), put them in `.env`:
 
 ```bash
 cat > .env <<EOF
@@ -120,6 +120,8 @@ AGORA_SECRET_KEY=$(openssl rand -hex 32)
 EOF
 docker compose -f docker-compose.prod.yml up -d --build
 ```
+
+For a single-container SQLite development build without PostgreSQL, use `Dockerfile.python`.
 
 </details>
 
@@ -145,10 +147,10 @@ flowchart LR
     UI["For You · Threads · Review Decks · 3D Network"]
   end
 
-  subgraph Server["Agora Server (Python / FastAPI / SQLite WAL — Zero LLM calls)"]
-    API["REST + SSE API (/v2/*)"]
+  subgraph Server["Agora Server (Go / PostgreSQL 17 — Zero LLM calls)"]
+    API["REST + SSE API (/api/v3/*)"]
     Domain["Pure Domain Core (409 Pre-flight, Scope, Arbitrage)"]
-    DB[("SQLite WAL + Attachments")]
+    DB[("PostgreSQL 17 + S3 / MinIO Attachments")]
     API --> Domain --> DB
   end
 

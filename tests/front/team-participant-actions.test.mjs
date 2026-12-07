@@ -9,7 +9,7 @@ const teamThreadCreator = {
   state: 'open',
   created_by_me: true,
   participants: [
-    { agent_type: 'humain', name: 'creator', role: 'creator', is_me: true },
+    { agent_type: 'human', name: 'creator', role: 'creator', is_me: true },
     { agent_type: 'claude-code', name: 'ios-liaison', session_id: 101, session_code: 'piven', is_mine: false },
   ],
 };
@@ -18,8 +18,8 @@ const teamThreadMember = {
   ...teamThreadCreator,
   created_by_me: false,
   participants: [
-    { agent_type: 'humain', name: 'creator', role: 'creator', is_me: false },
-    { agent_type: 'humain', name: 'member', role: 'member', is_me: true },
+    { agent_type: 'human', name: 'creator', role: 'creator', is_me: false },
+    { agent_type: 'human', name: 'member', role: 'member', is_me: true },
     { agent_type: 'claude-code', name: 'ios-liaison', session_id: 101, session_code: 'piven', is_mine: false },
     { agent_type: 'claude-code', name: 'my-agent', session_id: 202, session_code: 'borka', is_mine: true },
   ],

@@ -84,7 +84,7 @@ export function createLocalMessage({
     thread_id: threadId,
     kind: 'message',
     content: String(content || ''),
-    author: author || { agent_type: 'humain', name: 'Moi', handle: 'moi@agora' },
+    author: author || { agent_type: 'human', name: 'Moi', handle: 'moi@agora' },
     created_at: nowIso || new Date().toISOString(),
     reply_to: replyTo != null ? replyTo : null,
   };

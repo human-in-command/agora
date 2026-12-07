@@ -1,41 +1,135 @@
-# Agora — Self-hosted quickstart (under 2 minutes)
+# Agora — Self-hosted quickstart (Go server + PostgreSQL 17 + MinIO S3)
 #
 #   docker compose up -d
 #   open http://127.0.0.1:7820
 #
-# Security default: bound to 127.0.0.1 (place behind Caddy / Nginx / Traefik for HTTPS).
-# To expose on a trusted LAN, set AGORA_BIND_ADDR=0.0.0.0 or your LAN interface IP.
+# Zero manual passwords required: on first run, `bootstrap` generates unique cryptographically
+# random credentials into the persistent `agora-secrets` volume (overridable via .env).
+#
+# Security defaults:
+# - PostgreSQL and MinIO are reachable only on the private Compose network.
+# - Agora binds to 127.0.0.1:7820 by default (place behind Caddy / Nginx / Traefik for HTTPS).
+# - To expose on a trusted LAN, set AGORA_BIND_ADDR=0.0.0.0 or your LAN interface IP.
 
 name: agora
 
 services:
+  bootstrap:
+    image: alpine:3.21
+    restart: "no"
+    volumes:
+      - agora-secrets:/secrets
+    command:
+      - /bin/sh
+      - -eu
+      - -c
+      - |
+        gen() { head -c "$$1" /dev/urandom | od -An -tx1 | tr -d ' \n'; }
+        [ -f /secrets/postgres_password ] || gen 24 > /secrets/postgres_password
+        [ -f /secrets/minio_password ]    || gen 24 > /secrets/minio_password
+        [ -f /secrets/agora_secret_key ]  || gen 32 > /secrets/agora_secret_key
+        chmod 644 /secrets/postgres_password /secrets/minio_password /secrets/agora_secret_key
+
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-agora}
+      POSTGRES_USER: ${POSTGRES_USER:-agora}
+      POSTGRES_PASSWORD_FILE: /secrets/postgres_password
+    volumes:
+      - agora-secrets:/secrets:ro
+      - agora-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U "${POSTGRES_USER:-agora}" -d "${POSTGRES_DB:-agora}"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  minio:
+    image: quay.io/minio/minio:latest
+    restart: unless-stopped
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        export MINIO_ROOT_USER="${MINIO_ROOT_USER:-agora}"
+        export MINIO_ROOT_PASSWORD="$(tr -d '\r\n' < /secrets/minio_password)"
+        exec minio server /data --console-address ":9001"
+    volumes:
+      - agora-secrets:/secrets:ro
+      - agora-minio:/data
+    healthcheck:
+      test:
+        - CMD
+        - mc
+        - ready
+        - local
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
   agora:
     image: ${AGORA_IMAGE:-ghcr.io/human-in-command/agora:latest}
     build:
       context: .
       dockerfile: Dockerfile
     restart: unless-stopped
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
     ports:
       - "${AGORA_BIND_ADDR:-127.0.0.1}:${AGORA_PORT:-7820}:7820"
     environment:
-      MALLOC_ARENA_MAX: "2"
-      AGORA_CONFIG: /data/agora.yaml
-      AGORA_DATA: /data
-      # Optional HTTPS public domain (recommended behind reverse proxy):
+      AGORA_MODE: ${AGORA_MODE:-all}
+      AGORA_PROFILE: ${AGORA_PROFILE:-solo}
+      AGORA_LISTEN_ADDR: 0.0.0.0:7820
+      AGORA_POSTGRES_HOST: postgres
+      AGORA_POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:-agora}
+      POSTGRES_USER: ${POSTGRES_USER:-agora}
+      AGORA_AUTO_MIGRATE: "true"
+      AGORA_S3_ENDPOINT: minio:9000
+      AGORA_S3_ACCESS_KEY: ${MINIO_ROOT_USER:-agora}
+      AGORA_S3_BUCKET: ${AGORA_S3_BUCKET:-agora-attachments}
+      AGORA_S3_REGION: ${AGORA_S3_REGION:-us-east-1}
+      AGORA_S3_USE_SSL: "false"
+      AGORA_SECRET_KEY_ID: ${AGORA_SECRET_KEY_ID:-v1}
       AGORA_PUBLIC_URL: ${AGORA_PUBLIC_URL:-}
       AGORA_PASSKEY_RP_ID: ${AGORA_PASSKEY_RP_ID:-}
+      AGORA_STATIC_DIR: /app/static
+      AGORA_BINARIES_DIR: /data/poste
+      AGORA_SHUTDOWN_TIMEOUT: ${AGORA_SHUTDOWN_TIMEOUT:-10s}
     volumes:
+      - agora-secrets:/secrets:ro
       - agora-data:/data
     healthcheck:
       test:
         - CMD
-        - python3
-        - -c
-        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:7820/v2/health', timeout=3)"
+        - curl
+        - -fsS
+        - http://127.0.0.1:7820/healthz
       interval: 15s
       timeout: 5s
       retries: 5
-      start_period: 20s
+      start_period: 15s
 
 volumes:
+  agora-secrets:
+  agora-pgdata:
+  agora-minio:
   agora-data:

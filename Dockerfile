@@ -1,14 +1,14 @@
 # syntax=docker/dockerfile:1.7
-# Agora — Multi-arch container image (server + prebuilt Go host binaries).
+# Agora — Production Go server container image (agora-server + UI assets + signed Go host binaries).
 # Supports linux/amd64 and linux/arm64.
 
 ARG GO_IMAGE=golang:1.27-bookworm
-ARG PYTHON_IMAGE=python:3.12-slim-bookworm
-ARG AGORA_VERSION=0.1.0
+ARG RUNTIME_IMAGE=debian:bookworm-slim
+ARG AGORA_VERSION=0.2.0
 ARG WITH_PREVIEWS=1
 
-# Stage 1: cross-compile the 6 Go host connector binaries (zero CGO).
-FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS poste-builder
+# Stage 1: cross-compile the 6 zero-CGO Go host connector binaries.
+FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS connector-builder
 ARG AGORA_VERSION
 WORKDIR /src
 COPY shared/go.mod ./shared/
@@ -27,52 +27,74 @@ RUN set -eu; \
         -o "/out/agora-${os}-${arch}${ext}" ./cmd/agora; \
     done
 
-# Stage 2: lean non-root Python 3.12 runtime.
-FROM ${PYTHON_IMAGE} AS runtime
+# Stage 2: compile the Go server binary (SQL migrations are embedded via server/db/migrations).
+FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS server-builder
+ARG TARGETOS
+ARG TARGETARCH
+ARG AGORA_VERSION
+WORKDIR /src
+COPY shared/go.mod ./shared/
+COPY server/go.mod server/go.sum ./server/
+WORKDIR /src/server
+RUN go mod download
+COPY shared/ /src/shared/
+COPY server/ ./
+RUN CGO_ENABLED=0 GOOS="${TARGETOS:-linux}" GOARCH="${TARGETARCH:-amd64}" \
+    go build -trimpath \
+      -ldflags "-s -w -X main.ServerVersion=${AGORA_VERSION}" \
+      -o /out/agora-server ./cmd/agora-server
+
+# Stage 3: lean non-root runtime image.
+FROM ${RUNTIME_IMAGE} AS runtime
 ARG AGORA_VERSION
 ARG WITH_PREVIEWS
 ARG UID=1000
 ARG GID=1000
 
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    MALLOC_ARENA_MAX=2 \
-    AGORA_VERSION=${AGORA_VERSION} \
-    AGORA_CONFIG=/data/agora.yaml \
-    AGORA_DATA=/data
+ENV AGORA_VERSION=${AGORA_VERSION} \
+    AGORA_MODE=all \
+    AGORA_PROFILE=solo \
+    AGORA_LISTEN_ADDR=0.0.0.0:7820 \
+    AGORA_DATA=/data \
+    AGORA_STATIC_DIR=/app/static \
+    AGORA_BINARIES_DIR=/data/poste \
+    AGORA_AUTO_MIGRATE=true \
+    AGORA_S3_BUCKET=agora-attachments \
+    AGORA_S3_REGION=us-east-1 \
+    AGORA_S3_USE_SSL=false \
+    AGORA_SHUTDOWN_TIMEOUT=10s
 
 RUN set -eu; \
     apt-get update; \
-    PKGS="openssl ca-certificates"; \
+    PKGS="ca-certificates curl openssl python3"; \
     if [ "${WITH_PREVIEWS}" = "1" ]; then \
       PKGS="${PKGS} poppler-utils ffmpeg"; \
     fi; \
     apt-get install -y --no-install-recommends ${PKGS}; \
-    rm -rf /var/lib/apt/lists/*
+    rm -rf /var/lib/apt/lists/*; \
+    groupadd -g "${GID}" agora; \
+    useradd -u "${UID}" -g "${GID}" -m -s /bin/sh agora
 
 WORKDIR /app
 
-COPY requirements.txt ./
-RUN pip install --no-cache-dir --disable-pip-version-check -r requirements.txt
+COPY --from=server-builder /out/agora-server /usr/local/bin/agora-server
+COPY server/db/migrations /app/migrations
+COPY sentinel_agora/v2/static /app/static
+COPY sentinel_agora/v2/domain/installation.py /app/sentinel_agora/v2/domain/installation.py
+COPY tools/agora-publier /app/tools/agora-publier
+COPY docker-entrypoint-go.sh /usr/local/bin/docker-entrypoint-go.sh
+COPY --from=connector-builder /out /opt/agora/poste-dist
 
-COPY sentinel_agora/ ./sentinel_agora/
-# The server reads the command grammar of the client at startup.
-COPY connector/grammaire.json ./connector/grammaire.json
-COPY agora.example.yaml ./agora.example.yaml
-COPY tools/agora-publier ./tools/agora-publier
-COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-COPY --from=poste-builder /out /opt/agora/poste-dist
-
-RUN chmod +x /usr/local/bin/docker-entrypoint.sh /app/tools/agora-publier && \
-    groupadd -g "${GID}" agora && \
-    useradd -u "${UID}" -g "${GID}" -m -s /bin/sh agora && \
-    mkdir -p /data && chown -R agora:agora /data /app
+RUN chmod +x /usr/local/bin/docker-entrypoint-go.sh /app/tools/agora-publier && \
+    mkdir -p /data /app/sentinel_agora/v2/domain && \
+    touch /app/sentinel_agora/__init__.py /app/sentinel_agora/v2/__init__.py /app/sentinel_agora/v2/domain/__init__.py && \
+    chown -R agora:agora /data /app /opt/agora/poste-dist
 
 USER agora
 VOLUME ["/data"]
 EXPOSE 7820
 
-HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=5 \
-  CMD python3 -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:7820/v2/health', timeout=3)" || exit 1
+HEALTHCHECK --interval=15s --timeout=5s --start-period=15s --retries=5 \
+  CMD curl -fsS http://127.0.0.1:7820/healthz >/dev/null || exit 1
 
-ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint-go.sh"]

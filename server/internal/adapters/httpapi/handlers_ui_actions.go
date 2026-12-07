@@ -542,7 +542,7 @@ func (rt *Router) handleUIPostMessage(w http.ResponseWriter, r *http.Request) {
 		"name":         authorDisplay,
 		"display_name": authorDisplay,
 		"machine":      "interface-" + authorLogin,
-		"agent_type":   "humain",
+		"agent_type":   "human",
 		"repo":         "aucun",
 		"session_id":   nil,
 		"session_code": nil,
@@ -2434,7 +2434,7 @@ func (rt *Router) handleUICreateInstallationCode(w http.ResponseWriter, r *http.
 
 	var rnd [4]byte
 	_, _ = rand.Read(rnd[:])
-	code := strings.ToUpper(hex.EncodeToString(rnd[:]))
+	code := strings.ToUpper(hex.EncodeToString(rnd[:2]) + "-" + hex.EncodeToString(rnd[2:]))
 	sum := sha256.Sum256([]byte(code))
 	codeHash := hex.EncodeToString(sum[:])
 
@@ -2457,14 +2457,22 @@ func (rt *Router) handleUICreateInstallationCode(w http.ResponseWriter, r *http.
 		scheme = "https"
 	}
 	base := fmt.Sprintf("%s://%s", scheme, r.Host)
+	unixCmd := fmt.Sprintf("curl -fsS %s/api/v3/installer | sh -s -- %s", base, code)
+	winCmd := fmt.Sprintf("irm %s/api/v3/installer?os=windows | iex; agora install %s", base, code)
+	resp := map[string]any{
+		"code":       code,
+		"expires_at": expiresAt.Format(time.RFC3339Nano),
+		"expires_in": 600,
+		"commands": map[string]string{
+			"unix":    unixCmd,
+			"windows": winCmd,
+		},
+	}
+	if mName := strings.TrimSpace(body.Machine); mName != "" {
+		resp["machine"] = mName
+	}
 	w.Header().Set("Cache-Control", "no-store")
-	WriteJSON(w, http.StatusCreated, map[string]any{
-		"code":            code,
-		"expires_at":      expiresAt.Format(time.RFC3339Nano),
-		"expires_in_s":    600,
-		"unix_command":    fmt.Sprintf("curl -fsS %s/api/v3/installer | sh -s -- %s", base, code),
-		"windows_command": fmt.Sprintf("irm %s/api/v3/installer?os=windows | iex; agora install %s", base, code),
-	})
+	WriteJSON(w, http.StatusCreated, resp)
 }
 
 func (rt *Router) handleAdminRevokeMachine(w http.ResponseWriter, r *http.Request) {

@@ -1129,7 +1129,24 @@ func normalizeFSPath(path string) string {
 	return strings.TrimRight(raw, "/")
 }
 
-// AgentMatchesRepository reports whether an agent's repo slug or session CWDs match a repository.
+// SessionRepoName returns the project/repository name derived from a session's own CWD
+// when known, falling back to the agent's shared repo slug only when CWD is empty.
+func SessionRepoName(cwd, fallbackAgentRepo string) string {
+	cleaned := strings.TrimRight(strings.ReplaceAll(strings.TrimSpace(cwd), "\\", "/"), "/")
+	if cleaned != "" {
+		if idx := strings.LastIndex(cleaned, "/"); idx >= 0 {
+			cleaned = cleaned[idx+1:]
+		}
+		if cleaned != "" && cleaned != "." {
+			return cleaned
+		}
+	}
+	return strings.TrimSpace(fallbackAgentRepo)
+}
+
+// AgentMatchesRepository reports whether an agent's session CWDs (when known) or fallback
+// agent repo slug match a repository. When session CWDs are present, the shared agent repo
+// is ignored so multiple sessions of the same tool in different projects never cross-match.
 func AgentMatchesRepository(agentRepo string, sessionCWDs []string, displayName string, presencePaths []string) bool {
 	normPaths := make([]string, 0, len(presencePaths))
 	for _, p := range presencePaths {
@@ -1137,18 +1154,26 @@ func AgentMatchesRepository(agentRepo string, sessionCWDs []string, displayName 
 			normPaths = append(normPaths, np)
 		}
 	}
+	targetSlug := NormalizeRepoSlug(displayName)
+	hasRealCWD := false
 	for _, cwd := range sessionCWDs {
 		nc := strings.ToLower(normalizeFSPath(cwd))
 		if nc == "" {
 			continue
 		}
+		hasRealCWD = true
 		for _, np := range normPaths {
 			if nc == np || strings.HasPrefix(nc, np+"/") {
 				return true
 			}
 		}
+		if len(normPaths) == 0 && targetSlug != "" && NormalizeRepoSlug(SessionRepoName(cwd, "")) == targetSlug {
+			return true
+		}
 	}
-	targetSlug := NormalizeRepoSlug(displayName)
+	if hasRealCWD {
+		return false
+	}
 	return targetSlug != "" && NormalizeRepoSlug(agentRepo) == targetSlug
 }
 

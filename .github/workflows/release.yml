@@ -143,11 +143,28 @@ jobs:
       - name: Verify container boots healthy
         run: |
           set -eu
-          docker run -d --name agora-rel-smoke -p 17829:7820 agora:release-smoke
-          trap 'docker logs agora-rel-smoke || true; docker rm -f agora-rel-smoke || true' EXIT
+          NET="agora-rel-net"
+          cleanup() {
+            docker logs agora-rel-smoke || true
+            docker rm -f agora-rel-smoke agora-rel-pg || true
+            docker network rm "$NET" || true
+          }
+          trap cleanup EXIT
+          docker network create "$NET"
+          docker run -d --name agora-rel-pg --network "$NET" \
+            -e POSTGRES_DB=agora -e POSTGRES_USER=agora -e POSTGRES_PASSWORD=rel-smoke-pw \
+            postgres:17-alpine
           for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:17829/api/v3/health; then
+            if docker exec agora-rel-pg pg_isready -U agora -d agora >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          docker run -d --name agora-rel-smoke --network "$NET" -p 17829:7820 \
+            -e AGORA_DATABASE_URL="postgres://agora:rel-smoke-pw@agora-rel-pg:5432/agora?sslmode=disable" \
+            agora:release-smoke
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:17829/healthz; then
               echo ""
+              curl -fsS http://127.0.0.1:17829/api/v3/onboarding/agora/versions | grep -q "\"version\":\"${{ steps.ver.outputs.version }}\""
               exit 0
             fi
             sleep 1
