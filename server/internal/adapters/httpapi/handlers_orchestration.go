@@ -121,9 +121,10 @@ func (rt *Router) handleConnectorConfig(w http.ResponseWriter, r *http.Request) 
 			"repositories":  cfg.Repositories,
 			"trusted_roots": cfg.TrustedRoots,
 		},
-		"folders":       cfg.Folders,
-		"installations": insts,
-		"confirmed":     true,
+		"folders":         cfg.Folders,
+		"installations":   insts,
+		"publication_key": rt.publishedPublicKey(),
+		"confirmed":       true,
 	})
 }
 

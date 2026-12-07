@@ -250,8 +250,16 @@ func TestBlindspotParityGapsIntegration(t *testing.T) {
 		t.Fatalf("create installation code status=%d body=%v", instCodeResp.StatusCode, instCodeBody)
 	}
 	instCode, _ := instCodeBody["code"].(string)
-	if instCode == "" {
-		t.Fatalf("expected non-empty installation code: %v", instCodeBody)
+	if len(instCode) != 9 || instCode[4] != '-' {
+		t.Fatalf("expected XXXX-XXXX installation code, got %q: %v", instCode, instCodeBody)
+	}
+	for i, ch := range instCode {
+		if i == 4 {
+			continue
+		}
+		if !strings.ContainsRune("23456789ABCDEFGHJKMNPQRSTVWXYZ", ch) {
+			t.Fatalf("installation code %q contains character %q outside unambiguous alphabet", instCode, ch)
+		}
 	}
 
 	// Verify unbound code with free name (public route, no auth).

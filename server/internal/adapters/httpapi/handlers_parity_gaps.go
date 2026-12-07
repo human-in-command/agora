@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/big"
 	"net/http"
 	"strconv"
 	"strings"
@@ -1059,6 +1060,35 @@ func (rt *Router) handleListBreadcrumbs(w http.ResponseWriter, r *http.Request) 
 
 // --- 6. Installation code enrollment & connector self-revocation ---
 
+// installCodeAlphabet matches the connector's unambiguous 30-character alphabet
+// (digits 2-9 and uppercase letters without O, I, L, or U).
+const (
+	installCodeAlphabet = "23456789ABCDEFGHJKMNPQRSTVWXYZ"
+	installCodeLength   = 8
+)
+
+func generateInstallationCode() (displayCode, normalizedCode string, err error) {
+	maxIdx := big.NewInt(int64(len(installCodeAlphabet)))
+	buf := make([]byte, installCodeLength)
+	for i := range buf {
+		n, randErr := rand.Int(rand.Reader, maxIdx)
+		if randErr != nil {
+			return "", "", randErr
+		}
+		buf[i] = installCodeAlphabet[n.Int64()]
+	}
+	normalized := string(buf)
+	return normalized[:4] + "-" + normalized[4:], normalized, nil
+}
+
+func (rt *Router) publishedPublicKey() string {
+	m, err := readOnboardingManifestFromDir(rt.deps.BinariesDir)
+	if err != nil || m == nil {
+		return ""
+	}
+	return strings.TrimSpace(m.PublicKey)
+}
+
 func normalizeInstallationCode(raw string) string {
 	cleaned := strings.ToUpper(strings.TrimSpace(raw))
 	cleaned = strings.ReplaceAll(cleaned, "-", "")
@@ -1478,7 +1508,7 @@ func (rt *Router) handleEnrollInstallation(w http.ResponseWriter, r *http.Reques
 		"machine":         machineName,
 		"kind":            "machine",
 		"replaced":        replaced,
-		"publication_key": "",
+		"publication_key": rt.publishedPublicKey(),
 	})
 }
 

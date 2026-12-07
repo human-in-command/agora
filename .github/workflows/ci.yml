@@ -136,6 +136,8 @@ jobs:
           docker rm -f agora-ci-upg1
 
           # 2. Upgrade to 0.2.0 on the SAME /data -> must republish signed 0.2.0
+          #    Then run real E2E host enrollment: operator setup -> installation code ->
+          #    downloaded agora binary -> enroll -> live connector -> machine connected.
           docker run -d --name agora-ci-upg2 --network "$NET" -p 127.0.0.1:7820:7820 \
             -v "$UPG_DATA:/data" -e AGORA_VERSION=0.2.0 -e AGORA_DATABASE_URL="$DB_URL" agora:ci
           for i in $(seq 1 30); do
@@ -147,6 +149,44 @@ jobs:
             [ "$i" -eq 30 ] && { docker logs agora-ci-upg2; exit 1; }
             sleep 1
           done
+
+          TMPHOME=$(mktemp -d)
+          COOKIES=$(mktemp)
+          CONN_PID=""
+          cleanup_enroll() {
+            [ -n "$CONN_PID" ] && kill "$CONN_PID" >/dev/null 2>&1 || true
+            rm -rf "$TMPHOME" "$COOKIES"
+          }
+          curl -fsS -c "$COOKIES" -H "Content-Type: application/json" -H "X-Agora-Interface: 1" \
+            -d '{"login":"operator","email":"op@example.test","display_name":"Operator","organization_name":"CI Org","personal_code":"ci-secret-pass-99"}' \
+            http://127.0.0.1:7820/api/v3/ui/setup >/dev/null
+          INST_RESP=$(curl -fsS -b "$COOKIES" -X POST -H "X-Agora-Interface: 1" -H "Content-Type: application/json" -d '{}' http://127.0.0.1:7820/api/v3/ui/installations)
+          CODE=$(echo "$INST_RESP" | python3 -c "import sys,json,re; d=json.load(sys.stdin); c=d['code']; assert re.match(r'^[23456789ABCDEFGHJKMNPQRSTVWXYZ]{4}-[23456789ABCDEFGHJKMNPQRSTVWXYZ]{4}$', c), c; assert d['expires_in']==600; print(c)")
+          curl -fsS http://127.0.0.1:7820/api/v3/installer | grep -q "VERSION='0.2.0'"
+          mkdir -p "$TMPHOME/.agora/bin" "$TMPHOME/run"
+          curl -fsS http://127.0.0.1:7820/api/v3/onboarding/agora/0.2.0/linux-amd64 -o "$TMPHOME/.agora/bin/agora"
+          chmod 755 "$TMPHOME/.agora/bin/agora"
+          env -u DBUS_SESSION_BUS_ADDRESS HOME="$TMPHOME" XDG_RUNTIME_DIR="$TMPHOME/run" \
+            "$TMPHOME/.agora/bin/agora" install --url http://127.0.0.1:7820 --code "$CODE" --machine ci-box --yes >/dev/null || true
+          TOK=$(cat "$TMPHOME/.agora/token")
+          curl -fsS -H "X-Agora-Token: $TOK" http://127.0.0.1:7820/api/v3/connector/config | \
+            python3 -c "import sys,json; d=json.load(sys.stdin); assert d['machine']=='ci-box' and len(d.get('publication_key',''))>20, d"
+          env -u DBUS_SESSION_BUS_ADDRESS HOME="$TMPHOME" XDG_RUNTIME_DIR="$TMPHOME/run" \
+            "$TMPHOME/.agora/bin/agora" connecteur >"$TMPHOME/conn.log" 2>&1 &
+          CONN_PID=$!
+          ENROLLED=0
+          for i in $(seq 1 20); do
+            if grep -q "agora-connector: ready (v0.2.0" "$TMPHOME/conn.log" 2>/dev/null; then
+              curl -fsS -b "$COOKIES" -H "X-Agora-Interface: 1" http://127.0.0.1:7820/api/v3/ui/machines | \
+                python3 -c "import sys,json; d=json.load(sys.stdin); ms=[m for m in d.get('machines',[]) if m.get('name')=='ci-box' and not m.get('retired')]; assert ms, d"
+              ENROLLED=1
+              echo "Real E2E host enrollment + live connector ready OK (ci-box)"
+              break
+            fi
+            sleep 1
+          done
+          cleanup_enroll
+          [ "$ENROLLED" -eq 1 ] || { echo "E2E enrollment failed to connect"; cat "$TMPHOME/conn.log" || true; exit 1; }
           docker rm -f agora-ci-upg2
 
           # 3. Downgrade guard: 0.1.9 must NOT clobber published 0.2.0

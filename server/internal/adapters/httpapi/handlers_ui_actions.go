@@ -2432,10 +2432,12 @@ func (rt *Router) handleUICreateInstallationCode(w http.ResponseWriter, r *http.
 		machineID = &id
 	}
 
-	var rnd [4]byte
-	_, _ = rand.Read(rnd[:])
-	code := strings.ToUpper(hex.EncodeToString(rnd[:2]) + "-" + hex.EncodeToString(rnd[2:]))
-	sum := sha256.Sum256([]byte(code))
+	displayCode, normalizedCode, err := generateInstallationCode()
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("generate installation code: %w", err))
+		return
+	}
+	sum := sha256.Sum256([]byte(normalizedCode))
 	codeHash := hex.EncodeToString(sum[:])
 
 	now := rt.deps.Clock.Now().UTC()
@@ -2457,10 +2459,10 @@ func (rt *Router) handleUICreateInstallationCode(w http.ResponseWriter, r *http.
 		scheme = "https"
 	}
 	base := fmt.Sprintf("%s://%s", scheme, r.Host)
-	unixCmd := fmt.Sprintf("curl -fsS %s/api/v3/installer | sh -s -- %s", base, code)
-	winCmd := fmt.Sprintf("irm %s/api/v3/installer?os=windows | iex; agora install %s", base, code)
+	unixCmd := fmt.Sprintf("curl -fsS %s/api/v3/installer | sh -s -- %s", base, displayCode)
+	winCmd := fmt.Sprintf("& ([scriptblock]::Create((irm %s/api/v3/installer?os=windows))) %s", base, displayCode)
 	resp := map[string]any{
-		"code":       code,
+		"code":       displayCode,
 		"expires_at": expiresAt.Format(time.RFC3339Nano),
 		"expires_in": 600,
 		"commands": map[string]string{
