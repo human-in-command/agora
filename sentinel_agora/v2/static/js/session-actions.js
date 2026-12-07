@@ -718,17 +718,22 @@ export async function openThreadWith(s) {
  * end anything" closes. `o`: `{fermer, apres}`.
  */
 export function orphelinesStrip(orphelines, o) {
+  const single = orphelines.length === 1;
   const checkedOnes = new Set();
   let go = null;
   const update = () => {
     const n = toTerminate(orphelines, checkedOnes).length;
-    go.disabled = !n;
-    go.textContent = n ? tp('gs.end_n', { n, sessions: tn('rev.n_sessions', n) }) : tp('gs.end_selection');
+    if (go) {
+      go.disabled = !n;
+      go.textContent = n ? tp('gs.end_n', { n, sessions: tn('rev.n_sessions', n) }) : tp('gs.end_selection');
+    }
   };
   const comment = commentField();
   const slots = h('ul', { class: 'gs-lines gs-cases' }, orphelines.map((s) => {
     const e = endEffect(s);
-    const box = h('input', { type: 'checkbox', class: 'ss-slot', disabled: !e.actif,
+    const prechecked = single && e.actif;
+    if (prechecked) checkedOnes.add(s.id);
+    const box = h('input', { type: 'checkbox', class: 'ss-slot', disabled: !e.actif, checked: prechecked,
       'aria-label': tp('gs.end_x', { nom: doSessionName(s) }) });
     box.addEventListener('change', () => {
       if (box.checked) checkedOnes.add(s.id); else checkedOnes.delete(s.id);
@@ -738,13 +743,20 @@ export function orphelinesStrip(orphelines, o) {
       h('label', { class: 'gs-slot-l' }, box, h('span', { class: 'gs-name', text: doSessionName(s) })),
       h('span', { class: `gs-effet ${e.mode}`, text: endText(e) }));
   }));
+  const initialN = toTerminate(orphelines, checkedOnes).length;
   const el = strip({
-    titre: orphelines.length > 1
+    titre: !single
       ? tp('gs.n_no_thread', { n: orphelines.length, sessions: tn('rev.n_sessions', orphelines.length) })
       : tp('gs.no_thread', { nom: doSessionName(orphelines[0]) }),
-    texte: tp('gs.no_thread_text'),
-    champ: h('div', { class: 'gs-cause' }, comment.champ, comment.compteur, slots),
-    danger: true, desactive: true, bouton: tp('gs.end_selection'),
+    texte: single
+      ? 'Plus personne ne la réveille. La terminer ou la laisser ouverte (écran Sessions) ?'
+      : tp('gs.no_thread_text'),
+    champ: single
+      ? h('div', { class: 'gs-cause' }, slots)
+      : h('div', { class: 'gs-cause' }, comment.champ, comment.compteur, slots),
+    danger: true,
+    desactive: !initialN,
+    bouton: initialN ? tp('gs.end_n', { n: initialN, sessions: tn('rev.n_sessions', initialN) }) : tp('gs.end_selection'),
     envoyer: async () => {
       const r = await terminateSessions(toTerminate(orphelines, checkedOnes),
         comment.champ.value.trim() || null);
@@ -755,6 +767,6 @@ export function orphelinesStrip(orphelines, o) {
   });
   go = $('.gs-strip-act .btn:last-child', el);
   const cancel = $('.gs-strip-act .btn:nth-last-child(2)', el);
-  if (cancel) cancel.textContent = tp('gs.end_nothing');
+  if (cancel) cancel.textContent = single ? 'Garder ouverte' : tp('gs.end_nothing');
   return el;
 }

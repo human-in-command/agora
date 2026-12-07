@@ -165,7 +165,10 @@ def creer_cle(args) -> int:
                     "trust it). To rotate keys, create a new key at another path and embed it alongside "
                     "the previous one.")
     cle.parent.mkdir(parents=True, exist_ok=True)
-    os.chmod(cle.parent, 0o700)
+    try:
+        os.chmod(cle.parent, 0o700)
+    except PermissionError:
+        pass  # bind-mounted volume root owned by another UID; key file itself is 0600
     ancien = os.umask(0o077)
     try:
         _openssl("genpkey", "-algorithm", "ed25519", "-out", str(cle))

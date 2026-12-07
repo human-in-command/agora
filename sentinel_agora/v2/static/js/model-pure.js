@@ -33,12 +33,17 @@ export function briefLabel(m) {
 }
 
 /**
- * The effort level of a session, as served by the views (`{level, source}`); null if
- * unknown.
+ * The effort level of a session, as served by the views (`{level, source}` or plain string);
+ * null if unknown.
  */
 export function effortLevel(e) {
-  const n = e && e.level != null ? String(e.level).trim() : '';
-  return n || null;
+  if (typeof e === 'string') {
+    const s = e.trim();
+    return s || null;
+  }
+  const n = e && (e.level != null ? e.level : e.niveau);
+  const s = n != null ? String(n).trim() : '';
+  return s || null;
 }
 
 /**
@@ -54,7 +59,8 @@ export function modelPill(model, effort) {
   const tier = effortLevel(effort);
   const title = [tp('modele.tip_model', { id: id || brief })];
   if (tier) {
-    title.push(tp('modele.tip_effort', { niveau: tier, source: effort.source === 'metric'
+    const src = effort && typeof effort === 'object' ? effort.source : 'metric';
+    title.push(tp('modele.tip_effort', { niveau: tier, source: src === 'metric'
       ? tp('modele.src_measured') : tp('modele.src_requested') }));
   }
   return { modele: brief, effort: tier, texte: tier ? `${brief} · ${tier}` : brief,
