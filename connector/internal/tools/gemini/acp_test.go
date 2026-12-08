@@ -57,6 +57,8 @@ type memoryACPServer struct {
 	previousSteer    chan struct{}
 	closed           bool
 	receivedEnv      []string
+	newMCPServers    [][]any
+	resumedMCPs      [][]any
 	closeS2CStream   func()
 }
 
@@ -111,6 +113,9 @@ func (s *memoryACPServer) loop(r *bufio.Reader, w *io.PipeWriter) {
 					})
 				case "session/new":
 					s.mu.Lock()
+					if raw, ok := req.Params["mcpServers"].([]any); ok {
+						s.newMCPServers = append(s.newMCPServers, raw)
+					}
 					sid := s.createdSession
 					if sid == "" {
 						sid = "aaaaaaaa-1111-2222-3333-bbbbbbbbbbbb"
@@ -124,6 +129,9 @@ func (s *memoryACPServer) loop(r *bufio.Reader, w *io.PipeWriter) {
 				case "session/resume":
 					sid, _ := req.Params["sessionId"].(string)
 					s.mu.Lock()
+					if raw, ok := req.Params["mcpServers"].([]any); ok {
+						s.resumedMCPs = append(s.resumedMCPs, raw)
+					}
 					inc := s.unknownOnes[sid]
 					if !inc {
 						s.resumedList = append(s.resumedList, sid)

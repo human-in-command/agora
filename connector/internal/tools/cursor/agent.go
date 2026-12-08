@@ -34,6 +34,7 @@ import (
 	"agora/connector/internal/deliveries"
 	"agora/connector/internal/loginpilot"
 	"agora/connector/internal/machine"
+	"agora/connector/internal/mcpconf"
 	"agora/connector/internal/pyjson"
 	"agora/connector/internal/state"
 	"agora/shared/toolcompat"
@@ -140,9 +141,12 @@ type Agent struct {
 
 	// Journal: the service log, injected (nil: silent).
 	Journal func(string)
-	// mcpHelper: a headersHelper (nil: bash). Replaceable by tests. Its output must
-	// never be logged.
-	mcpHelper func(folder, helper string) (map[string]string, error)
+	// allowedGlobals: machine-wide MCP servers allowed in `~/.cursor/mcp.json`
+	// (wired via contract.GlobalMCPPolicy).
+	allowedGlobals []string
+	// mcpHelper: a headersHelper (nil: mcpconf.RunHelper). Replaceable by tests.
+	// Its output must never be logged.
+	mcpHelper mcpconf.HelperFunc
 }
 
 // NewAgent: the adapter of the CLI. `conf`: its section of the machine
@@ -519,6 +523,13 @@ func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	if _, _, err := AgentCommand(a.goos, bin, turn); err != nil {
 		return nil, contract.NewRefusal("%v", err)
 	}
+	if err := a.checkGlobalMCP(); err != nil {
+		return nil, contract.NewRefusal("%v", err)
+	}
+	mcpEnv, err := a.prepareMCP(root)
+	if err != nil {
+		return nil, contract.NewRefusal("project MCP in %s: %v", root, err)
+	}
 	c, d, err := a.declareLaunch(declare, job, root, l)
 	if err != nil {
 		return nil, contract.NewFailure("session not declared to Agora, cursor-agent not started: %v", err)
@@ -533,8 +544,9 @@ func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	argv, sup, _ := AgentCommand(a.goos, bin, turn)
 	sup = append(sup, identity(c)...)
 	sup = append(sup, [2]string{"AGORA_CURSOR_JOB", job})
+	sup = append(sup, mcpEnv...)
 	a.tightenCursor() // at spawn, before the turn
-	t, detached, err := a.launchProcess(argv, root, a.turnEnv(l.Env, l.Role, root, sup), turnUnitName(c))
+	t, detached, err := a.launchProcess(argv, root, a.environment(l.Env, l.Role, sup), turnUnitName(c))
 	if err != nil {
 		// Declared, never started: ended, its polling will tell the deliverer.
 		a.mu.Lock()
@@ -961,8 +973,18 @@ func (l *agentDelivery) turn(batch []entry) int {
 		a.journal("conversation %s : %v", l.key, err)
 		return turnFailed
 	}
+	if err := a.checkGlobalMCP(); err != nil {
+		a.journal("conversation %s: %v", l.key, err)
+		return turnFailed
+	}
+	mcpEnv, err := a.prepareMCP(folder)
+	if err != nil {
+		a.journal("conversation %s: project MCP failed (%v)", l.key, err)
+		return turnFailed
+	}
 	sup = append(sup, identity(&id)...)
-	t, detached, err := a.launchProcess(argv, folder, a.turnEnv(a.confEnv(), role, folder, sup), turnUnitName(c))
+	sup = append(sup, mcpEnv...)
+	t, detached, err := a.launchProcess(argv, folder, a.environment(a.confEnv(), role, sup), turnUnitName(c))
 	if err != nil {
 		a.journal("conversation %s: resume failed (%v)", l.key, err)
 		return turnFailed

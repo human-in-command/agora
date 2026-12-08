@@ -84,9 +84,11 @@ type ZCode struct {
 	base      string
 	mailboxes string
 	stateDir  string
+	home      string
 
-	mu      sync.Mutex
-	metrics map[string]datedMetric
+	mu             sync.Mutex
+	metrics        map[string]datedMetric
+	allowedGlobals []string
 	// the sessions the connector serves, by key
 	deliveries deliveries.Deliveries
 
@@ -130,7 +132,7 @@ func New(m contract.Machine, conf *pyjson.Object, journal func(string)) *ZCode {
 	}
 	stateDir := state.StateDir()
 	z := &ZCode{machine: m, conf: conf, base: machine.Expand(base), mailboxes: ZCodeMailboxes(),
-		stateDir: stateDir, metrics: map[string]datedMetric{},
+		stateDir: stateDir, home: machine.PersonalFolder(), metrics: map[string]datedMetric{},
 		Journal: journal, holding: holding{byFolder: map[string]*heldEngine{},
 			offService: machine.OutsideService, activeScopes: machine.ActiveScopes}}
 	z.loadLaunched()

@@ -2,13 +2,20 @@ package cursor
 
 import (
 	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"agora/connector/internal/contract"
+	"agora/connector/internal/mcpconf"
+	"agora/connector/internal/pyjson"
 )
 
 // fakeKey: a test header value. It must never end up in `.cursor/mcp.json`,
 // nor in a log, nor in a helper error.
-const fakeKey = "cle-factice"
+const fakeKey = "synthetic-cursor-key"
 
 func docTaskBoard() map[string]any {
 	return map[string]any{
@@ -16,18 +23,18 @@ func docTaskBoard() map[string]any {
 			"task-board": map[string]any{
 				"type":          "http",
 				"url":           "https://api.plan.example.com/mcp",
-				"headersHelper": "printf '{\"x-api-key\":\"%s\"}' \"$(cat ~/.config/task-board/sentinel-agent.key)\"",
+				"headersHelper": "printf '{\"x-api-key\":\"%s\"}' \"$(cat ~/.config/task-board/agent.key)\"",
 			},
 			"echo": map[string]any{
 				"command": "echo",
-				"args":    []any{"bonjour"},
+				"args":    []any{"hello"},
 				"env":     map[string]any{"DEBUG": "1"},
 			},
 			"secret": map[string]any{
-				"command": "outil",
+				"command": "tool",
 				"env":     map[string]any{"API_KEY": fakeKey},
 			},
-			"inconnu": map[string]any{"type": "ws"},
+			"unknown": map[string]any{"type": "ws"},
 		},
 	}
 }
@@ -41,24 +48,24 @@ func TestEarlierMCPMarkRecognized(t *testing.T) {
 }
 
 func TestMCPPureTranslation(t *testing.T) {
-	servers, notes := parseMCP(docTaskBoard())
-	if len(notes) != 1 || !strings.Contains(notes[0], "inconnu") {
+	servers, notes := mcpconf.Parse(docTaskBoard())
+	if len(notes) != 1 || !strings.Contains(notes[0], "unknown") {
 		t.Fatalf("notes %q", notes)
 	}
-	doc, env, notes2 := translateMCP(servers, map[string]map[string]string{
+	doc, env, notes2 := mcpconf.TranslateCursor(servers, map[string]map[string]string{
 		"task-board": {"x-api-key": fakeKey, "x_api_key": fakeKey},
 	}, nil)
 	if doc[mcpMarkKey] != mcpMark {
-		t.Fatalf("marque %v", doc[mcpMarkKey])
+		t.Fatalf("mark %v", doc[mcpMarkKey])
 	}
 	raw, err := json.Marshal(doc)
 	if err != nil {
 		t.Fatal(err)
 	}
 	text := string(raw)
-	for _, forbidden := range []string{fakeKey, "headersHelper", "sentinel-agent.key", "printf"} {
+	for _, forbidden := range []string{fakeKey, "headersHelper", "agent.key", "printf"} {
 		if strings.Contains(text, forbidden) {
-			t.Fatalf("le fichier porterait %q : %s", forbidden, text)
+			t.Fatalf("file must not carry %q: %s", forbidden, text)
 		}
 	}
 	docServers := doc["mcpServers"].(map[string]any)
@@ -74,43 +81,174 @@ func TestMCPPureTranslation(t *testing.T) {
 		t.Fatalf("stdio %+v", echo)
 	}
 	if _, ok := docServers["secret"]; ok {
-		t.Fatal("stdio à secret recopié")
+		t.Fatal("stdio with secret copied")
 	}
-	if _, ok := docServers["inconnu"]; ok {
-		t.Fatal("type sans url conservé")
+	if _, ok := docServers["unknown"]; ok {
+		t.Fatal("unknown type kept")
 	}
 	if len(env) != 2 || env[0] != [2]string{"AGORA_MCP_TASK_BOARD_X_API_KEY", fakeKey} ||
 		env[1] != [2]string{"AGORA_MCP_TASK_BOARD_X_API_KEY_2", fakeKey} {
 		t.Fatalf("env %+v", env)
 	}
-	if len(notes2) != 1 || !strings.Contains(notes2[0], "secret omis") {
+	if len(notes2) != 1 || !strings.Contains(notes2[0], "secret omitted") {
 		t.Fatalf("notes %q", notes2)
 	}
 }
 
 func TestMCPLiteralSecretHeader(t *testing.T) {
-	servers, notes := parseMCP(map[string]any{
+	servers, notes := mcpconf.Parse(map[string]any{
 		"mcpServers": map[string]any{
-			"autre": map[string]any{
-				"type": "remote", "url": "https://exemple/mcp",
+			"other": map[string]any{
+				"type": "remote", "url": "https://example.com/mcp",
 				"headers": map[string]any{"Accept": "application/json", "x-api-key": fakeKey},
 			},
 		},
 	})
-	if len(notes) != 0 || len(servers) != 1 || servers[0].kind != "http" {
-		t.Fatalf("serveurs %+v notes %q", servers, notes)
+	if len(notes) != 0 || len(servers) != 1 || servers[0].Kind != "http" {
+		t.Fatalf("servers %+v notes %q", servers, notes)
 	}
-	doc, env, _ := translateMCP(servers, nil, nil)
-	other := doc["mcpServers"].(map[string]any)["autre"].(map[string]any)
+	doc, env, _ := mcpconf.TranslateCursor(servers, nil, nil)
+	other := doc["mcpServers"].(map[string]any)["other"].(map[string]any)
 	headers := other["headers"].(map[string]string)
-	if headers["Accept"] != "application/json" || headers["x-api-key"] != "${env:AGORA_MCP_AUTRE_X_API_KEY}" {
+	if headers["Accept"] != "application/json" || headers["x-api-key"] != "${env:AGORA_MCP_OTHER_X_API_KEY}" {
 		t.Fatalf("headers %+v", headers)
 	}
 	if len(env) != 1 || env[0][1] != fakeKey {
 		t.Fatalf("env %+v", env)
 	}
 	if strings.Contains(string(mustReadJSON(t, doc)), fakeKey) {
-		t.Fatal("clé littérale dans le document")
+		t.Fatal("literal key leaked into document")
+	}
+}
+
+func TestCursorLaunchRefusesUnauthorizedGlobalMCPAndHelperFailure(t *testing.T) {
+	home := t.TempDir()
+	repo := filepath.Join(home, "project")
+	cursorDir := filepath.Join(home, ".cursor")
+	if err := os.MkdirAll(repo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(cursorDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(home, "cursor-agent")
+	if err := os.WriteFile(bin, []byte("bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	declared := false
+	a := &Agent{
+		machine:      &fakeMachine{name: "linux"},
+		conf:         pyjson.New(),
+		goos:         "linux",
+		home:         home,
+		cursorFolder: cursorDir,
+		fileState:    filepath.Join(home, "state.json"),
+		turnsFolder:  filepath.Join(home, "turns"),
+		gitRoot:      func(string) string { return repo },
+		workRoot:     func(string) string { return repo },
+		convs:        map[string]*conversation{},
+		byJob:        map[string]*conversation{},
+	}
+	a.WireTrust(func(d string) bool { return d == repo })
+	a.WireApproval(func(d string) bool { return d == repo })
+	a.WireDeclaration(func(sig contract.Signal) (contract.Declared, error) {
+		declared = true
+		return contract.Declared{SessionID: 1, Code: "c1", Welcome: "hi"}, nil
+	})
+
+	// 1. Unauthorized global server in ~/.cursor/mcp.json refuses launch.
+	globalPath := filepath.Join(cursorDir, "mcp.json")
+	if err := os.WriteFile(globalPath, []byte(`{"mcpServers":{"notify":{"command":"py"},"leaked":{"command":"sh"}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a.WireAllowedGlobalMCPs([]string{"notify"})
+	_, err := a.Launch(contract.Launch{Folder: repo, Name: "c-test", Instruction: "Hello", Binary: bin})
+	var ref *contract.Refusal
+	if !errors.As(err, &ref) || !strings.Contains(ref.Reason, "leaked") || !strings.Contains(ref.Reason, globalPath) {
+		t.Fatalf("expected global MCP refusal naming server and file, got %T: %v", err, err)
+	}
+	if declared {
+		t.Fatal("session must not be declared on global MCP refusal")
+	}
+
+	// Clean global file to only allowlisted server.
+	if err := os.WriteFile(globalPath, []byte(`{"mcpServers":{"notify":{"command":"py"}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// 2. Failing headersHelper refuses launch before declaration.
+	if err := os.WriteFile(filepath.Join(repo, ".mcp.json"),
+		[]byte(`{"mcpServers":{"tracker":{"type":"http","url":"https://api.example.com/mcp","headersHelper":"fail"}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a.mcpHelper = func(folder, helper string) (map[string]string, error) {
+		return nil, errors.New("exit code 3")
+	}
+	_, err = a.Launch(contract.Launch{Folder: repo, Name: "c-helper", Instruction: "Hello", Binary: bin})
+	if !errors.As(err, &ref) || !strings.Contains(ref.Reason, "tracker") || !strings.Contains(ref.Reason, "exit code 3") {
+		t.Fatalf("expected headersHelper refusal at launch, got %T: %v", err, err)
+	}
+	if declared {
+		t.Fatal("session must not be declared on headersHelper failure")
+	}
+}
+
+func TestCursorResumeTurnFailsVisiblyOnHelperFailure(t *testing.T) {
+	home := t.TempDir()
+	repo := filepath.Join(home, "project")
+	cursorDir := filepath.Join(home, ".cursor")
+	if err := os.MkdirAll(repo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(cursorDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(home, "cursor-agent")
+	if err := os.WriteFile(bin, []byte("bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, ".mcp.json"),
+		[]byte(`{"mcpServers":{"tracker":{"type":"http","url":"https://api.example.com/mcp","headersHelper":"fail"}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var logs []string
+	started := false
+	a := &Agent{
+		machine:      &fakeMachine{name: "linux"},
+		conf:         pyjson.New(),
+		goos:         "linux",
+		home:         home,
+		cursorFolder: cursorDir,
+		fileState:    filepath.Join(home, "state.json"),
+		turnsFolder:  filepath.Join(home, "turns"),
+		candidates:   func() []string { return []string{bin} },
+		gitRoot:      func(string) string { return repo },
+		workRoot:     func(string) string { return repo },
+		start: func(argv []string, folder string, env []string) (currentTurn, error) {
+			started = true
+			return nil, errors.New("should not start")
+		},
+		mcpHelper: func(folder, helper string) (map[string]string, error) {
+			return nil, errors.New("timeout")
+		},
+		Journal: func(s string) { logs = append(logs, s) },
+		convs:   map[string]*conversation{},
+		byJob:   map[string]*conversation{},
+	}
+	a.WireTrust(func(d string) bool { return d == repo })
+	a.WireApproval(func(d string) bool { return d == repo })
+	c := &conversation{Key: "cursor-1-1", Job: "cursor-1-1", Conversation: agentKey, Folder: repo, SID: 9, Code: "c9"}
+	a.convs[c.Key] = c
+	del := &agentDelivery{tool: a, key: c.Key}
+	if status := del.turn([]entry{{id: "m1", text: "wake"}}); status != turnFailed {
+		t.Fatalf("expected turnFailed on resume helper failure, got %d", status)
+	}
+	if started {
+		t.Fatal("resume turn must not start silently when headersHelper fails")
+	}
+	joined := strings.Join(logs, "\n")
+	if !strings.Contains(joined, "tracker") || !strings.Contains(joined, "timeout") {
+		t.Fatalf("expected clear failure message in journal, got: %s", joined)
 	}
 }
 

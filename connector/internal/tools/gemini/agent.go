@@ -33,6 +33,7 @@ import (
 	"agora/connector/internal/contract"
 	"agora/connector/internal/deliveries"
 	"agora/connector/internal/machine"
+	"agora/connector/internal/mcpconf"
 	"agora/connector/internal/pyjson"
 	"agora/connector/internal/state"
 	"agora/shared/toolcompat"
@@ -145,6 +146,12 @@ type Agent struct {
 	Journal func(string)
 	// immediately reports a 429 / exhausted Google quota to the server.
 	onPlan func(provider, window string, resumed time.Time, detail string)
+	// allowedGlobals: machine-wide MCP servers allowed in
+	// `~/.gemini/config/mcp_config.json` (wired via contract.GlobalMCPPolicy).
+	allowedGlobals []string
+	// mcpHelper: runs a `.mcp.json` headersHelper (nil: mcpconf.RunHelper).
+	// Replaceable in tests. Its output must never be logged.
+	mcpHelper mcpconf.HelperFunc
 }
 
 // OnPlanExhausted: plugs in the callback called on a Google 429.
@@ -547,6 +554,13 @@ func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	if _, err := ACPCommand(bin, l.Args); err != nil {
 		return nil, contract.NewRefusal("%v", err)
 	}
+	if err := a.checkGlobalMCP(); err != nil {
+		return nil, contract.NewRefusal("%v", err)
+	}
+	initialMCP, err := a.prepareACPMCP(root)
+	if err != nil {
+		return nil, contract.NewRefusal("project MCP in %s: %v", root, err)
+	}
 	c, d, err := a.declareLaunch(declare, job, root, l)
 	if err != nil {
 		return nil, contract.NewFailure("session not declared to Agora, agy not started: %v", err)
@@ -563,7 +577,7 @@ func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	for k, v := range l.Env {
 		envCopy[k] = v
 	}
-	a.inBackground(func() { a.followFirstACPTurn(c, bin, prompt, argsCopy, envCopy) })
+	a.inBackground(func() { a.followFirstACPTurn(c, bin, prompt, argsCopy, envCopy, initialMCP) })
 	return &contract.LaunchedSession{Job: job, Name: l.Name, Via: "agy acp", SessionKey: job}, nil
 }
 
