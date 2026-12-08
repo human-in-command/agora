@@ -28,7 +28,7 @@ import { shortAge, cutBound, heatAt, liveHeat, pulsePath, classifyThreads, cutOf
   sinceWindow, sinceRecent,
   lastSlice, live, livelinessState, mainThread, initials, barLevel, heatLevel,
   actorOrder, readingStep, longPeriod, recency, recencyAt, shrinkWindow, replayByStroke, axisMarkers, queryTokens, actorSeries, timelineSeries,
-  withoutClosedThreads, withoutDeparted, withoutTerminated, listedSessions, drawnText, openClosedText, tokensTitle, tokensBySlice, replaySlice, liveliness,
+  withoutClosedThreads, withoutTerminated, listedSessions, drawnText, openClosedText, tokensTitle, tokensBySlice, replaySlice, liveliness,
   contextFilterOverview, contextFilterPulseLines } from './network-pure.js';
 import { createRereadGate } from './change-pure.js';
 import { contextMode, hiddenContextNote, isFiltering } from './context-filter-pure.js';
@@ -183,7 +183,7 @@ export function sceneWindow(w) {
   if (w !== sceneSrc || replayRun !== cutScene || key !== workScene) {
     sceneSrc = w; cutScene = replayRun; workScene = key;
     const slice = replaySlice(w, replayRun, now());
-    sceneOut = w ? shrinkWindow(withoutDeparted(withoutClosedThreads(withoutTerminated(w, slice), inWork, slice), slice)) : w;
+    sceneOut = w ? shrinkWindow(withoutClosedThreads(withoutTerminated(w, slice), inWork, slice)) : w;
   }
   return sceneOut;
 }
