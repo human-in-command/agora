@@ -29,9 +29,16 @@ func (z *ZCode) Launch(d contract.Launch) (*contract.LaunchedSession, error) {
 	// like Claude Code, no spawn outside a git repository — the hook shim would refuse to
 	// declare the session ("dépôt aucun"), better say it at spawn than spawn a silent
 	// conversation.
-	if z.root1(d.Folder) == "" {
+	root := z.root1(d.Folder)
+	if root == "" {
 		return nil, contract.NewRefusal("never run ZCode outside a git project from Agora: %s is not in any project "+
 			"(trust is only granted to an approved project)", d.Folder)
+	}
+	if err := z.checkGlobalMCP(); err != nil {
+		return nil, contract.NewRefusal("%v", err)
+	}
+	if err := z.checkProjectMCP(d.Folder, root); err != nil {
+		return nil, contract.NewRefusal("%v", err)
 	}
 	bin := d.Binary
 	if bin == "" {

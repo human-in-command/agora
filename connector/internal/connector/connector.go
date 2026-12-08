@@ -35,6 +35,7 @@ import (
 	"agora/connector/internal/config"
 	"agora/connector/internal/contract"
 	"agora/connector/internal/machine"
+	"agora/connector/internal/mcpconf"
 	"agora/connector/internal/providers"
 	"agora/connector/internal/pyjson"
 	"agora/connector/internal/stale"
@@ -218,11 +219,15 @@ func New(conf *pyjson.Object, token string, m contract.Machine, journal func(str
 	c.rawRules = machine.DiscoveryConf(conf)
 	c.rules = EffectiveRules(c.rawRules, c.choices)
 	c.Tools = tools.All(m, pyjson.Obj(conf.Get("outils")), journal)
+	allowedGlobalMCPs := mcpconf.ReadAllowedGlobals(conf)
 	c.states = map[string]string{}
 	for _, o := range c.Tools {
 		c.states[o.Name()] = ChosenState(c.choices, "outils", o.Name())
 		if s, ok := o.(contract.ReportsExhaustedPlan); ok {
 			s.OnPlanExhausted(c.ReportOutOfCredit)
+		}
+		if p, ok := o.(contract.GlobalMCPPolicy); ok {
+			p.WireAllowedGlobalMCPs(allowedGlobalMCPs)
 		}
 	}
 	c.Providers = providers.All(pyjson.Obj(conf.Get("comptes")), zcodeCredentials(c.Tools))

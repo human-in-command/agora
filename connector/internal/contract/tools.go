@@ -754,3 +754,13 @@ const RefusalRepositoryNotApproved = "project not approved: enable it (agora ins
 type RepositoryApproval interface {
 	WireApproval(checked func(repo string) bool)
 }
+
+// GlobalMCPPolicy: optional, without capability: a tool that cannot isolate
+// its global user-level MCP configuration receives the machine's opt-in
+// allowlist (`allowed_global_mcps` in config.json). A nil slice means the key
+// is absent and global MCP auditing stays off; a non-nil slice (including an
+// empty slice `[]string{}`) enables auditing so any active global MCP server
+// outside the list causes a deterministic refusal at launch.
+type GlobalMCPPolicy interface {
+	WireAllowedGlobalMCPs(allowed []string)
+}

@@ -837,10 +837,13 @@ func (a *Agent) acpLock(key string) *sync.Mutex {
 
 // ensureACPEngine: returns the warm ACP server of `c` (and its active
 // `sessionId`), or starts it, initializes it (`initialize` + `session/new` or
-// `session/resume`) and sets the conversation's model on it (`session/set_model`).
+// `session/resume`, carrying the resolved project MCP servers) and sets the
+// conversation's model on it (`session/set_model`). When `initialMCP` is nil
+// (engine restart / resume), global MCP policy and `<folder>/.mcp.json` are
+// re-checked and resolved fresh before starting `agy acp`.
 // Held under the ACP lock of the key: never two concurrent starts for the same
 // session.
-func (a *Agent) ensureACPEngine(c *conversation, bin, folder, role string, args []string, extraEnv map[string]string) (acpEngine, string, error) {
+func (a *Agent) ensureACPEngine(c *conversation, bin, folder, role string, args []string, extraEnv map[string]string, initialMCP []map[string]any) (acpEngine, string, error) {
 	mu := a.acpLock(c.Key)
 	mu.Lock()
 	defer mu.Unlock()
@@ -879,6 +882,21 @@ func (a *Agent) ensureACPEngine(c *conversation, bin, folder, role string, args 
 	if existing != nil {
 		existing.Close()
 		a.forgetACPEngine(c, existing)
+	}
+
+	mcpServers := initialMCP
+	if mcpServers == nil {
+		if err := a.checkGlobalMCP(); err != nil {
+			return nil, "", err
+		}
+		var err error
+		mcpServers, err = a.prepareACPMCP(folder)
+		if err != nil {
+			return nil, "", fmt.Errorf("project MCP in %s: %w", folder, err)
+		}
+	}
+	if mcpServers == nil {
+		mcpServers = []map[string]any{}
 	}
 
 	a.mu.Lock()
@@ -924,7 +942,7 @@ func (a *Agent) ensureACPEngine(c *conversation, bin, folder, role string, args 
 	if sessionID != "" {
 		ctxRes, cancelRes := context.WithTimeout(context.Background(), acpCallTimeout)
 		resp, errR := m.Call(ctxRes, "session/resume", map[string]any{
-			"sessionId": sessionID, "cwd": folder, "mcpServers": []any{},
+			"sessionId": sessionID, "cwd": folder, "mcpServers": mcpServers,
 		})
 		cancelRes()
 		if errR != nil {
@@ -934,7 +952,7 @@ func (a *Agent) ensureACPEngine(c *conversation, bin, folder, role string, args 
 			// As under agy -p: if agy's local database no longer knows the conversation,
 			// open a new session and log it.
 			ctxNew, cancelNew := context.WithTimeout(context.Background(), acpCallTimeout)
-			repN, errN := m.Call(ctxNew, "session/new", map[string]any{"cwd": folder, "mcpServers": []any{}})
+			repN, errN := m.Call(ctxNew, "session/new", map[string]any{"cwd": folder, "mcpServers": mcpServers})
 			cancelNew()
 			if errN != nil {
 				return failure(fmt.Errorf("session/new after missing resume: %w", errN))
@@ -953,7 +971,7 @@ func (a *Agent) ensureACPEngine(c *conversation, bin, folder, role string, args 
 		}
 	} else {
 		ctxNew, cancelNew := context.WithTimeout(context.Background(), acpCallTimeout)
-		resp, errN := m.Call(ctxNew, "session/new", map[string]any{"cwd": folder, "mcpServers": []any{}})
+		resp, errN := m.Call(ctxNew, "session/new", map[string]any{"cwd": folder, "mcpServers": mcpServers})
 		cancelNew()
 		if errN != nil {
 			return failure(fmt.Errorf("session/new acp : %w", errN))
@@ -1264,7 +1282,7 @@ func (a *Agent) noteACPInjection(c *conversation) {
 // followFirstACPTurn: runs the first turn of a spawn in `agy acp`, keeps the
 // engine alive for its background tasks / subagents and the following turns, then
 // wakes delivery if messages were waiting.
-func (a *Agent) followFirstACPTurn(c *conversation, bin, prompt string, args []string, extraEnv map[string]string) {
+func (a *Agent) followFirstACPTurn(c *conversation, bin, prompt string, args []string, extraEnv map[string]string, initialMCP []map[string]any) {
 	promptID := nextPromptID()
 	a.beginACPTurn(c, promptID, true, nil, -1)
 	evicted := false
@@ -1288,7 +1306,7 @@ func (a *Agent) followFirstACPTurn(c *conversation, bin, prompt string, args []s
 		}
 	}()
 
-	m, sessionID, err := a.ensureACPEngine(c, bin, c.Folder, c.Role, args, extraEnv)
+	m, sessionID, err := a.ensureACPEngine(c, bin, c.Folder, c.Role, args, extraEnv, initialMCP)
 	if err != nil {
 		a.mu.Lock()
 		finished := c.Terminated
@@ -1360,7 +1378,7 @@ func (a *Agent) followFirstACPTurn(c *conversation, bin, prompt string, args []s
 // Nth steering goes out at once.
 func (l *agentDelivery) acpTurn(c *conversation, bin, folder, role, text string, ids []string, batch []entry) int {
 	a := l.tool
-	m, sessionID, err := a.ensureACPEngine(c, bin, folder, role, a.confArgs(), a.confEnv())
+	m, sessionID, err := a.ensureACPEngine(c, bin, folder, role, a.confArgs(), a.confEnv(), nil)
 	if err != nil {
 		a.mu.Lock()
 		finished := c.Terminated
