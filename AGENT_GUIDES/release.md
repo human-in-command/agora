@@ -15,7 +15,7 @@ Release notes are generated automatically from merged pull requests when a versi
 - **PR title convention** (enforced by CI): `<type>[!]: <summary> (#<issue>)`
   - Allowed `<type>`: `feat`, `fix`, `perf`, `refactor`, `docs`, `ci`, `chore`, `test`.
   - Add `!` right after `<type>` (e.g. `feat!:`) for breaking changes. A `!` PR must include a non-empty `## Breaking` section in its description stating what callers or operators must change.
-  - `(#<issue>)` is required for every type except `docs`, `ci`, and `chore`.
+  - `(#<issue>)` is required for `feat`, `fix`, and `perf` (optional for `refactor`, `docs`, `ci`, `chore`, and `test`).
   - Squash merge keeps the PR title as the commit message on `main`.
 - **At tag time**: `.github/workflows/release.yml` resolves merged PRs since the previous tag, applies `type:<type>` (and `breaking`) labels so `.github/release.yml` groups them cleanly, creates the GitHub Release with `gh release create --generate-notes` (including the `compare/vA...vB` link), and attaches `changelog.json` (`version`, `date`, `previous_version`, `entries`) as a release asset. Nothing is written back to `main`.
 - Never put a private tracker ID, host or person in a PR title or description.

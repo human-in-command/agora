@@ -12,6 +12,6 @@
 
 ## Checklist
 
-- [ ] PR title follows `<type>[!]: <summary> (#<issue>)` (`type` in `feat`, `fix`, `perf`, `refactor`, `docs`, `ci`, `chore`, `test`; issue optional only for `docs`, `ci`, `chore`)
+- [ ] PR title follows `<type>[!]: <summary> (#<issue>)` (`type` in `feat`, `fix`, `perf`, `refactor`, `docs`, `ci`, `chore`, `test`; issue required for `feat`, `fix`, `perf`)
 - [ ] `python3 tools/leak_gate.py check` passes (nothing private in the diff or this text)
 - [ ] CI is green (read `gh pr checks` and fix from the log; no local test run required)

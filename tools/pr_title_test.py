@@ -37,7 +37,7 @@ class ParseTitleTests(unittest.TestCase):
         )
 
     def test_valid_optional_issue_types(self) -> None:
-        for pr_type in ("docs", "ci", "chore"):
+        for pr_type in ("refactor", "docs", "ci", "chore", "test"):
             parsed = pr_title.parse_title(f"{pr_type}: tidy up workflow")
             self.assertIsNotNone(parsed)
             assert parsed is not None
@@ -68,13 +68,13 @@ class ParseTitleTests(unittest.TestCase):
 
 
 class ValidatePrTests(unittest.TestCase):
-    def test_requires_issue_for_code_types(self) -> None:
-        for pr_type in ("feat", "fix", "perf", "refactor", "test"):
+    def test_requires_issue_for_user_facing_types(self) -> None:
+        for pr_type in ("feat", "fix", "perf"):
             errs = pr_title.validate_pr(f"{pr_type}: do something", "")
             self.assertTrue(errs, f"expected error for {pr_type} without issue")
 
-    def test_allows_no_issue_for_docs_ci_chore(self) -> None:
-        for pr_type in ("docs", "ci", "chore"):
+    def test_allows_no_issue_for_non_required_types(self) -> None:
+        for pr_type in ("refactor", "docs", "ci", "chore", "test"):
             errs = pr_title.validate_pr(f"{pr_type}: update guide", "")
             self.assertEqual(errs, [])
 

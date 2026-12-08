@@ -7,7 +7,8 @@ Convention (issue #49):
 Allowed types: feat, fix, perf, refactor, docs, ci, chore, test.
 - `!` after <type> marks a breaking change and requires a non-empty
   `## Breaking` section in the PR description.
-- `(#<issue>)` is required for all types except `docs`, `ci`, and `chore`.
+- `(#<issue>)` is required only for `feat`, `fix`, and `perf`
+  (optional for `refactor`, `docs`, `ci`, `chore`, and `test`).
 """
 
 from __future__ import annotations
@@ -28,7 +29,7 @@ ALLOWED_TYPES: tuple[str, ...] = (
     "chore",
     "test",
 )
-ISSUE_OPTIONAL_TYPES: frozenset[str] = frozenset({"docs", "ci", "chore"})
+ISSUE_REQUIRED_TYPES: frozenset[str] = frozenset({"feat", "fix", "perf"})
 
 _STRICT_TITLE_RE = re.compile(r"^(?P<type>[a-z]+)(?P<breaking>!)?:\s(?P<rest>.+)$")
 _LENIENT_TITLE_RE = re.compile(
@@ -115,14 +116,14 @@ def validate_pr(title: str, body: str) -> list[str]:
             f"Invalid PR title: {title!r}\n"
             f"  Expected: <type>[!]: <summary> (#<issue>)\n"
             f"  Allowed types: {allowed}\n"
-            f"  Issue number is optional only for: {', '.join(sorted(ISSUE_OPTIONAL_TYPES))}"
+            f"  Issue number is required for: {', '.join(sorted(ISSUE_REQUIRED_TYPES))}"
         )
         return errors
 
-    if parsed.type not in ISSUE_OPTIONAL_TYPES and parsed.issue is None:
+    if parsed.type in ISSUE_REQUIRED_TYPES and parsed.issue is None:
         errors.append(
             f"PR title of type '{parsed.type}' must end with an issue number '(#<issue>)': {title!r}\n"
-            f"  Issue number is optional only for: {', '.join(sorted(ISSUE_OPTIONAL_TYPES))}"
+            f"  Issue number is required for: {', '.join(sorted(ISSUE_REQUIRED_TYPES))}"
         )
 
     if parsed.breaking:
