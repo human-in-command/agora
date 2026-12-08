@@ -1,11 +1,11 @@
-# Development Workflow: Branches, Worktrees, Merge and Publication
+# Development Workflow: Branches, Pull Requests, CI and Publication
 
-How a change travels from an idea to `main` and then to GitHub. Human contributors from outside the project follow the fork-and-PR process in [CONTRIBUTING.md](../CONTRIBUTING.md#pull-request-process); this guide covers the agent's side and the maintainers' local flow.
+Agora is developed trunk-based: every change travels on a short-lived branch and a pull request, GitHub CI is the gate, and the product owner (PO) reviews and merges on GitHub. `main` is protected: nobody pushes to it directly. External contributors follow the same cycle from a fork ([CONTRIBUTING.md](../CONTRIBUTING.md#pull-request-process)).
 
 ## Source of Truth
 
-- GitHub (`human-in-command/agora`) is the single source of truth. Local `main` tracks `origin/main`; any other forge is a mirror.
-- Before starting, sync: `git fetch origin && git switch main && git merge --ff-only origin/main`.
+- GitHub (`human-in-command/agora`) is the single source of truth. Local `main` tracks the GitHub remote's `main`; any other forge is a mirror.
+- Before starting, sync: `git fetch <remote> && git switch main && git merge --ff-only <remote>/main` (the only local merge allowed: syncing a read-only `main`).
 - Before planning or relaunching work, check it is not already done: `git log --oneline -20` and [CHANGELOG.md](../CHANGELOG.md) `Unreleased`.
 
 ## One Change, One Branch, One Worktree
@@ -19,14 +19,20 @@ How a change travels from an idea to `main` and then to GitHub. Human contributo
   `.worktrees/` is gitignored. Never switch the branch of the main checkout from a task session: other sessions may be using it.
 - Branch names are short, English, kebab-case, and describe the change (`machines-filter`, `fix-windows-paths`).
 - Commit as often as useful inside the branch. Messages are in English, say *why*, and cite a public GitHub issue (`GH #12`) when there is one, never a private tracker ID.
-- Run the tests for the areas you touched ([engineering](engineering.md#tests-to-run-by-area-touched)) before each commit that you hand over.
+- **Do not run any test suite locally.** CI runs them; you fix from its log (see below). Reading code and running `python3 tools/leak_gate.py check` is enough before pushing.
 
-## Merging
+## Delivery Cycle
 
-- **Maintainers and their agents** merge locally: fast-forward `main` onto the branch once it is reviewed and green (`git switch main && git merge --ff-only <topic>`; rebase the branch on `main` first if needed). No pull request is needed for this.
-- A session working in a worktree does not merge into `main` itself unless its brief says so: it reports the branch and commit, and whoever launched it merges.
-- **External contributors** open a pull request from a fork; it is reviewed and merged on GitHub.
-- After a merge, remove the worktree and branch: `git worktree remove .worktrees/<topic> && git branch -d <topic>`.
+1. Worktree and short branch from up-to-date `main` (above); commit inside it.
+2. `python3 tools/leak_gate.py check` passes.
+3. Push the branch: `git push -u <remote> <branch>`. Never push to `main`.
+4. Open the pull request: `gh pr create`, filling [the template](../.github/pull_request_template.md) and linking the issue with `Fixes #N` (or `Refs #N` when the issue must stay open). Add the `CHANGELOG.md` line in the same branch when the change is user-visible.
+5. Watch CI: `gh pr checks <pr> --watch`. On failure, read the failing job with `gh run view <run-id> --log-failed`, fix in the branch, push again, repeat until green.
+6. Stop there. **An agent never merges** a pull request and never enables auto-merge; it reports the PR URL to whoever launched it.
+7. The PO reviews and, once everything is green, squash-merges on GitHub. The branch is deleted.
+8. Clean up: `git worktree remove .worktrees/<topic> && git branch -D <topic>` (squash merges leave the branch unmerged from Git's view, so `-d` refuses).
+
+If `main` moved while the PR is open, rebase or merge `main` into the branch and push again; never force-push anything but your own PR branch.
 
 ## Publication Gate
 
@@ -37,5 +43,5 @@ Anything that leaves the machine — a push, a pull request, an issue, a comment
 - Before posting issue or PR text, reread it for personal names, hosts, IPs, paths and private IDs.
 - An issue created from the command line joins the organization board: `gh issue create … --project Roadmap` (the web issue forms add it on their own).
 - No unfixed vulnerability in public text: see [security](security.md).
-- **Publication windows**: if `AGENT.local.md` restricts when public actions may happen (for example, no push during working hours), follow it: keep working, committing and merging locally, then publish in one batch when the window opens. Without such a rule, push when the change is ready.
-- Never force-push `main`. Never push on behalf of a human without being asked to.
+- **Publication windows**: if `AGENT.local.md` restricts when public actions may happen (for example, no push during working hours), follow it: keep working and committing locally, then push and open the pull request when the window opens. Without such a rule, push when the change is ready.
+- Never push to `main`. Never push on behalf of a human without being asked to.

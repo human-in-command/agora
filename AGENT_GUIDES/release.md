@@ -6,19 +6,21 @@ How changes are recorded, how a version is cut, and how connector binaries reach
 
 - [Semantic Versioning](https://semver.org/). Before `1.0.0`, a minor bump (`0.x.0`) may break the CLI or API; a patch (`0.x.y`) does not.
 - No compatibility aliases before 1.0: a rename ships atomically with all callers, docs and tests ([ADR 0001](../docs/adr/0001-pre-1-0-no-compat-aliases.md)).
-- The server, the image and the connector share one version, carried by the Git tag `v<version>`.
+- The server, the image and the connector share one version, carried by the Git tag `v<version>`, placed by the PO on a green `main`.
 
 ## CHANGELOG
 
-- Every user-visible, API, CLI, migration or breaking change adds an entry under `## [Unreleased]` in [CHANGELOG.md](../CHANGELOG.md), in the same commit as the change ([Keep a Changelog](https://keepachangelog.com/en/1.1.0/) sections: `Added`, `Changed`, `Fixed`, `Breaking`, …).
+- Every user-visible, API, CLI, migration or breaking change adds an entry under `## [Unreleased]` in [CHANGELOG.md](../CHANGELOG.md), in the same pull request as the change ([Keep a Changelog](https://keepachangelog.com/en/1.1.0/) sections: `Added`, `Changed`, `Fixed`, `Breaking`, …).
 - An entry says what changes for the user and names the endpoint, flag, migration or file involved. Cite a public issue (`GH #n`) if there is one; never a private tracker ID, host or person.
 - Pure refactors, test-only and internal tooling changes need no entry.
 
 ## Cutting a Version (maintainers)
 
-1. On up-to-date `main`, with every suite green and the leak gate clean.
-2. Rename `[Unreleased]` to `[<version>] — <YYYY-MM-DD>` and open a new empty `[Unreleased]`.
-3. Commit the CHANGELOG, tag `v<version>`, push the commit and the tag, within any publication window set in `AGENT.local.md`.
+A version is a tag `vX.Y.Z` placed by the PO on a green `main`. Agents never tag.
+
+1. The PO checks that CI is green on the tip of `main` and the leak gate is clean.
+2. A pull request renames `[Unreleased]` to `[<version>] — <YYYY-MM-DD>` and opens a new empty `[Unreleased]`; the PO reviews and merges it like any other change, and waits for CI to be green again.
+3. The PO tags that commit `v<version>` and pushes the tag.
 4. The tag triggers `.github/workflows/release.yml`: it cross-compiles the six connector targets, smoke-tests them natively on Linux, macOS and Windows, publishes a GitHub Release with `SHA256SUMS`, and pushes a multi-arch image to GHCR after a boot test.
 5. Upgrade instances as described in [deployment](deployment.md#upgrading-an-instance).
 
