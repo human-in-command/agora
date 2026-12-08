@@ -1457,7 +1457,7 @@ func AgentMatchesRepository(agentRepo string, sessionCWDs []string, displayName 
 				return true
 			}
 		}
-		if targetSlug != "" && NormalizeRepoSlug(SessionRepoName(cwd, "")) == targetSlug {
+		if len(normPaths) == 0 && targetSlug != "" && NormalizeRepoSlug(SessionRepoName(cwd, "")) == targetSlug {
 			return true
 		}
 	}

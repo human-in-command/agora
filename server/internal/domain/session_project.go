@@ -167,6 +167,21 @@ func (x *ProjectIndex) Resolve(in SessionProjectInput) (ProjectIndexRepo, bool) 
 			return r, true
 		}
 	}
+	// Context-only fallback: when a session's CWD/RepoRoot matches no declared presence
+	// path, fall back to its directory basename against active project display names.
+	// This stays scoped to ProjectIndex.Resolve (context tagging only) and never widens
+	// AgentMatchesRepository, which gates sheet write/verify permissions.
+	for _, cwd := range cwds {
+		slug := NormalizeRepoSlug(SessionRepoName(cwd, ""))
+		if slug == "" {
+			continue
+		}
+		for _, r := range x.active {
+			if targetSlug := NormalizeRepoSlug(r.DisplayName); targetSlug != "" && targetSlug == slug {
+				return r, true
+			}
+		}
+	}
 	return ProjectIndexRepo{}, false
 }
 

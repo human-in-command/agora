@@ -512,4 +512,26 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 	if !reflect.DeepEqual(merge2.Target.ContextTags, []string{"personal", "work"}) {
 		t.Errorf("merge personal+work: target context_tags = %v, want [personal work]", merge2.Target.ContextTags)
 	}
+
+	// Sheet write authorization stays strict: when a repository has a declared presence path,
+	// a same-user session in another directory sharing the same basename (/tmp/work-app) is
+	// refused (403 not_repository_session), even though ProjectIndex.Resolve can still use
+	// the basename fallback for context tagging.
+	exec(`INSERT INTO repository_presences (repository_id, machine_id, path, updated_at, updated_by)
+		VALUES ($1, $2, '/srv/repos/work-app', $3, 'test')`, workRepo, h.machineID, now)
+	sTmpSameName, tmpCode, aTmpSameName := h.declareSession(t, "ctx-tmp-same-name")
+	exec(`UPDATE sessions SET repository_id = NULL, repo_remote = NULL, repo_root = NULL, cwd = '/tmp/work-app' WHERE id = $1`, sTmpSameName)
+	exec(`UPDATE agents SET repo = 'work-app' WHERE id = $1`, aTmpSameName)
+	resp, raw = rtJSON(t, h.srv, http.MethodPut, fmt.Sprintf("/api/v3/projects/%d/sheet", workRepo), map[string]any{
+		"base_version": 0,
+		"title":        "Unauthorized Sheet Edit",
+		"mission":      "Must be refused from /tmp/work-app",
+	}, h.sessionHeaders(tmpCode))
+	var sheetErr struct {
+		Error string `json:"error"`
+	}
+	_ = json.Unmarshal(raw, &sheetErr)
+	if resp.StatusCode != http.StatusForbidden || sheetErr.Error != "not_repository_session" {
+		t.Fatalf("sheet edit from /tmp/work-app: status=%d err=%q body=%s, want 403 not_repository_session", resp.StatusCode, sheetErr.Error, raw)
+	}
 }
