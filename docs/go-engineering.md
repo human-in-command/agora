@@ -58,6 +58,7 @@ We use the standard library `net/http` enhanced routing (`METHOD /path/{param}`)
 ## 3. Data Access (`pgx/v5` + `sqlc`)
 
 - **Driver**: `github.com/jackc/pgx/v5/pgxpool` directly — no ORM, no `database/sql` wrapper unless required by a migration runner.
+- **JIT is off**: `postgres.NewPool` sets `jit=off` on every pooled connection unless the DSN already sets `jit` (or `-c jit=…` in `options`). Agora runs many small queries, and a few have an estimated cost just above PostgreSQL's default `jit_above_cost` (100000); the server then compiles ~150-200 ms of machine code before running a ~30 ms query (measured: 300 ms with JIT, 35 ms without, on the Network overview's sessions query). The setting lives in code, not in `ALTER DATABASE`, so every installation gets it and it stays in Git.
 - **Generated queries**: Every SQL query is written in `server/db/queries/<aggregate>.sql` and compiled to type-safe Go via `sqlc` (`server/db/sqlc.yaml`). Dynamic query builders are avoided; use explicit SQL with `sqlc.narg(...)` for optional filters.
 - **Transactions via `TxManager`**:
   - Write use cases wrap multi-step mutations in `txManager.WithinTx(ctx, func(ctx context.Context) error { ... })`.

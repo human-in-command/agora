@@ -78,6 +78,7 @@ func NewPool(ctx context.Context, dsn string, opts ...PoolOption) (*pgxpool.Pool
 		cfg.MaxConns = 32
 	}
 	cfg.ConnConfig.Tracer = dbtrace.Tracer{}
+	disableJITUnlessSet(cfg)
 	for _, opt := range opts {
 		if opt != nil {
 			opt(cfg)
