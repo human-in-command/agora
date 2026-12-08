@@ -386,7 +386,7 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 		t.Errorf("silent-sessions: expected thread %d with idle session %d", tCurrentBeatsHistory, sActivePerso)
 	}
 
-	resp, raw = rtJSON(t, h.srv, http.MethodGet, "/api/v3/projects/summary", nil, h.opHeaders)
+	resp, raw = rtJSON(t, h.srv, http.MethodGet, "/api/v3/projects/summary", nil, h.machHeaders)
 	mustStatus(t, resp, raw, http.StatusOK)
 	var summaryBody struct {
 		Items []struct {
