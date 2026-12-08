@@ -150,7 +150,11 @@ func (r *UIRepo) GetForYou(ctx context.Context, userID int64, platformAdmin bool
 	// 1. Open requests targeting the user's human agents in visible open threads.
 	reqRows, err := r.q(ctx).Query(ctx, `
 		SELECT DISTINCT ON (m.id)
-		       m.id, m.thread_id, t.subject,
+		       m.id, m.thread_id, t.subject, t.team_id,
+		       COALESCE(aa.id, 0), COALESCE(aa.agent_type, ''),
+		       COALESCE(aa.user_id, am.owner_user_id, 0),
+		       COALESCE(NULLIF(au.display_name, ''), au.login, ''),
+		       (gw.id IS NOT NULL) AS is_guest,
 		       CASE
 		         WHEN aa.id IS NULL THEN ''
 		         WHEN gw.id IS NOT NULL THEN gw.name
@@ -176,6 +180,7 @@ func (r *UIRepo) GetForYou(ctx context.Context, userID int64, platformAdmin bool
 		JOIN agents ta ON ta.id = rs.agent_id
 		LEFT JOIN agents aa ON aa.id = m.author_agent
 		LEFT JOIN machines am ON am.id = aa.machine_id
+		LEFT JOIN users au ON au.id = COALESCE(aa.user_id, am.owner_user_id)
 		LEFT JOIN sessions s ON s.id = m.author_session
 		LEFT JOIN gateways gw ON gw.agent_id = m.author_agent AND gw.thread_id = m.thread_id
 		WHERE m.kind IN ('request', 'demande')
@@ -194,13 +199,29 @@ func (r *UIRepo) GetForYou(ctx context.Context, userID int64, platformAdmin bool
 	}
 	defer reqRows.Close()
 
+	type pendingReqMeta struct {
+		idx       int
+		agentID   int64
+		teamID    *int64
+		agentType string
+		ownerName string
+	}
+	var foreignReqs []pendingReqMeta
+	var foreignAgentIDs []int64
 	for reqRows.Next() {
 		var (
-			item    ports.UIPendingRequest
-			summary *string
+			item        ports.UIPendingRequest
+			summary     *string
+			teamID      *int64
+			authorID    int64
+			authorType  string
+			authorOwner int64
+			ownerName   string
+			isGuest     bool
 		)
 		if err := reqRows.Scan(
-			&item.MessageID, &item.ThreadID, &item.ThreadSubject,
+			&item.MessageID, &item.ThreadID, &item.ThreadSubject, &teamID,
+			&authorID, &authorType, &authorOwner, &ownerName, &isGuest,
 			&item.AuthorHandle, &item.AuthorSessionCode, &item.AuthorSessionRole, &item.AuthorRepo,
 			&item.Content, &summary, &item.Options,
 			&item.Recommended, &item.CreatedAt,
@@ -209,10 +230,52 @@ func (r *UIRepo) GetForYou(ctx context.Context, userID int64, platformAdmin bool
 			return ports.UIForYouData{}, fmt.Errorf("scan pending request: %w", err)
 		}
 		item.Summary = derefText(summary)
+		item.AuthorAgentType = authorType
+		idx := len(out.PendingRequests)
 		out.PendingRequests = append(out.PendingRequests, item)
+		if authorID > 0 && authorOwner > 0 && authorOwner != userID && !isGuest && !domain.IsHumanAgentType(authorType) && !domain.IsGuestAgentType(authorType) {
+			foreignReqs = append(foreignReqs, pendingReqMeta{
+				idx:       idx,
+				agentID:   authorID,
+				teamID:    teamID,
+				agentType: authorType,
+				ownerName: ownerName,
+			})
+			foreignAgentIDs = append(foreignAgentIDs, authorID)
+		}
 	}
 	if err := reqRows.Err(); err != nil {
 		return ports.UIForYouData{}, fmt.Errorf("iterate pending requests: %w", err)
+	}
+	if len(foreignReqs) > 0 {
+		pubNames := resolvePublicAgentNames(ctx, r.q(ctx), foreignAgentIDs, nil)
+		availByTeam := make(map[int64]map[int64]string)
+		for _, fm := range foreignReqs {
+			pn, ok := pubNames[fm.agentID]
+			if !ok {
+				pn = domain.ResolvePublicAgentName(domain.PublicAgentNameInput{
+					OwnerDisplayName: fm.ownerName,
+					AgentType:        fm.agentType,
+				})
+			}
+			ref := domain.FormatPublicAgentRef(fm.agentID)
+			if fm.teamID != nil && *fm.teamID > 0 {
+				refs, loaded := availByTeam[*fm.teamID]
+				if !loaded {
+					refs = lookupAgentAvailabilityRefs(ctx, r.q(ctx), *fm.teamID, foreignAgentIDs, now)
+					availByTeam[*fm.teamID] = refs
+				}
+				if rStr := refs[fm.agentID]; rStr != "" {
+					ref = rStr
+				}
+			}
+			it := &out.PendingRequests[fm.idx]
+			it.AuthorHandle = pn.Name
+			it.AuthorExternal = true
+			it.AuthorPublicNameSource = pn.Source
+			it.AuthorOwnerName = pn.Owner
+			it.AuthorRef = ref
+		}
 	}
 
 	// 2. Pending machine enrollments (platform administrators only).

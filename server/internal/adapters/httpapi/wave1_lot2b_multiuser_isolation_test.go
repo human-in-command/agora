@@ -551,22 +551,27 @@ func TestWave1Lot2B_MultiUserIsolationPG17(t *testing.T) {
 		if rDet.StatusCode != http.StatusOK {
 			t.Fatalf("userB GET thread detail: status=%d body=%s", rDet.StatusCode, detRaw)
 		}
-		for _, forbidden := range []string{"alpha-secret-box", "alpha-secret-repo", "claude-secret-model"} {
+		for _, forbidden := range []string{"alpha-secret-box", "alpha-secret-repo", "claude-secret-model", "worker-a"} {
 			if strings.Contains(detRaw, forbidden) {
 				t.Fatalf("SECURITY LEAK: thread detail for userB leaked %q: %s", forbidden, detRaw)
 			}
 		}
 		parts := detBody["participants"].([]any)
+		var sawExternalA bool
 		for _, rawP := range parts {
 			p := rawP.(map[string]any)
-			if p["name"] == "worker-a" {
+			if p["external"] == true && p["agent_type"] != "human" {
+				sawExternalA = true
 				if p["handle"] != nil || p["machine"] != nil || p["repo"] != nil || p["metrics"] != nil {
-					t.Fatalf("expected worker-a metadata masked for userB, got: %v", p)
+					t.Fatalf("expected foreign agent metadata masked for userB, got: %v", p)
 				}
-				if p["external"] != true {
-					t.Fatalf("expected worker-a external=true for userB, got: %v", p)
+				if p["name"] == "worker-a" || p["public_name_source"] == nil {
+					t.Fatalf("expected foreign agent public name for userB, got: %v", p)
 				}
 			}
+		}
+		if !sawExternalA {
+			t.Fatalf("expected masked external participant for userB, got: %v", parts)
 		}
 
 		// 3b. /threads?view=owner as agentB liaison: masks alpha-secret-box, alpha-secret-repo, al001.

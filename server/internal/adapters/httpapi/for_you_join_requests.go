@@ -3,6 +3,8 @@ package httpapi
 import (
 	"context"
 	"time"
+
+	"agora/server/internal/domain"
 )
 
 func (rt *Router) loadForYouJoinRequests(ctx context.Context, userID int64, now time.Time) []map[string]any {
@@ -12,12 +14,15 @@ func (rt *Router) loadForYouJoinRequests(ctx context.Context, userID int64, now 
 	}
 	if jrRows, err := rt.deps.DB.Query(ctx, `
 		SELECT DISTINCT ON (er.thread_id, COALESCE(er.session_id, 0), er.agent_id)
-		       er.id, er.thread_id, t.subject, a.name, m.name, m.owner_user_id,
+		       er.id, er.thread_id, t.subject, t.team_id,
+		       a.id, a.name, a.agent_type, m.name, m.owner_user_id,
+		       COALESCE(NULLIF(ou.display_name, ''), ou.login, ''),
 		       s.code, s.role, `+sessionRepoSQLExpr("NULL")+`, COALESCE(er.reason, ''), er.created_at
 		FROM entry_requests er
 		JOIN threads t ON t.id = er.thread_id
 		JOIN agents a ON a.id = er.agent_id
 		JOIN machines m ON m.id = a.machine_id
+		LEFT JOIN users ou ON ou.id = m.owner_user_id
 		LEFT JOIN sessions s ON s.id = er.session_id
 		WHERE (
 		    t.owner_user_id = $1
@@ -43,40 +48,106 @@ func (rt *Router) loadForYouJoinRequests(ctx context.Context, userID int64, now 
 		LIMIT 50
 	`, userID, now.Add(-48*time.Hour)); err == nil {
 		defer jrRows.Close()
+		type rawJR struct {
+			id, tid, agentID                     int64
+			teamID                               *int64
+			tSubj, aName, aType, mName, ownerNm  string
+			ownerUID                             *int64
+			sCode, sRole, repo                   *string
+			reason                               string
+			createdAt                            time.Time
+		}
+		var rawList []rawJR
+		var foreignIDs []int64
 		for jrRows.Next() {
-			var id, tid int64
-			var tSubj, aName, mName, reason string
-			var ownerUID *int64
-			var sCode, sRole, repo *string
-			var createdAt time.Time
-			if err := jrRows.Scan(&id, &tid, &tSubj, &aName, &mName, &ownerUID, &sCode, &sRole, &repo, &reason, &createdAt); err == nil {
-				own := ownerUID == nil || *ownerUID == userID
-				who := aName
-				if own {
-					who = aName + "@" + mName
+			var r rawJR
+			if err := jrRows.Scan(&r.id, &r.tid, &r.tSubj, &r.teamID, &r.agentID, &r.aName, &r.aType, &r.mName, &r.ownerUID, &r.ownerNm, &r.sCode, &r.sRole, &r.repo, &r.reason, &r.createdAt); err == nil {
+				own := r.ownerUID == nil || *r.ownerUID == userID
+				if !own && !domain.IsHumanAgentType(r.aType) && !domain.IsGuestAgentType(r.aType) {
+					foreignIDs = append(foreignIDs, r.agentID)
 				}
-				ref := who
-				if sCode != nil && *sCode != "" {
-					ref = who + "#" + *sCode
-				}
-				var repoOut any
-				if own && repo != nil && *repo != "" {
-					repoOut = *repo
-				}
-				joinRequestsOut = append(joinRequestsOut, map[string]any{
-					"id":             id,
-					"thread_id":      tid,
-					"thread_subject": tSubj,
-					"who":            who,
-					"agent":          aName,
-					"session_code":   sCode,
-					"session_role":   sRole,
-					"repository":     repoOut,
-					"ref":            ref,
-					"reason":         reason,
-					"requested_on":   createdAt.UTC().Format(time.RFC3339Nano),
-				})
+				rawList = append(rawList, r)
 			}
+		}
+		pubNames := rt.resolvePublicAgentNames(ctx, foreignIDs, nil)
+		availByTeam := make(map[int64]map[int64]string)
+		for _, r := range rawList {
+			own := r.ownerUID == nil || *r.ownerUID == userID
+			who := r.aName
+			agentOut := r.aName
+			sCodeOut := r.sCode
+			var ref string
+			var pubSrc any
+			var ownerDisp any
+			if own {
+				who = r.aName + "@" + r.mName
+				ref = who
+				if r.sCode != nil && *r.sCode != "" {
+					ref = who + "#" + *r.sCode
+				}
+			} else if !domain.IsHumanAgentType(r.aType) && !domain.IsGuestAgentType(r.aType) {
+				sCodeOut = nil
+				if pn, ok := pubNames[r.agentID]; ok {
+					who = pn.Name
+					agentOut = pn.Name
+					pubSrc = pn.Source
+					if pn.Owner != "" {
+						ownerDisp = pn.Owner
+					}
+				} else {
+					pn := domain.ResolvePublicAgentName(domain.PublicAgentNameInput{
+						OwnerDisplayName: r.ownerNm,
+						AgentType:        r.aType,
+					})
+					who = pn.Name
+					agentOut = pn.Name
+					pubSrc = pn.Source
+					if pn.Owner != "" {
+						ownerDisp = pn.Owner
+					}
+				}
+				ref = domain.FormatPublicAgentRef(r.agentID)
+				if r.teamID != nil && *r.teamID > 0 {
+					refs, loaded := availByTeam[*r.teamID]
+					if !loaded {
+						refs = rt.lookupAgentAvailabilityRefs(ctx, *r.teamID, foreignIDs)
+						availByTeam[*r.teamID] = refs
+					}
+					if avRef := refs[r.agentID]; avRef != "" {
+						ref = avRef
+					}
+				}
+			} else {
+				ref = who
+			}
+			var repoOut any
+			if own && r.repo != nil && *r.repo != "" {
+				repoOut = *r.repo
+			}
+			entry := map[string]any{
+				"id":             r.id,
+				"thread_id":      r.tid,
+				"thread_subject": r.tSubj,
+				"who":            who,
+				"agent":          agentOut,
+				"agent_type":     formatAgentTypeV3(r.aType),
+				"session_code":   sCodeOut,
+				"session_role":   r.sRole,
+				"repository":     repoOut,
+				"ref":            ref,
+				"reason":         r.reason,
+				"requested_on":   r.createdAt.UTC().Format(time.RFC3339Nano),
+			}
+			if !own {
+				entry["external"] = true
+			}
+			if pubSrc != nil {
+				entry["public_name_source"] = pubSrc
+			}
+			if ownerDisp != nil {
+				entry["owner_display_name"] = ownerDisp
+			}
+			joinRequestsOut = append(joinRequestsOut, entry)
 		}
 	}
 	return joinRequestsOut

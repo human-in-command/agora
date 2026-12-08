@@ -53,6 +53,7 @@ func (r *OrchestrationRepo) FetchUndeliveredItems(
 
 	msgRows, err := q.Query(ctx, `
 		SELECT m.id, m.thread_id, th.subject, m.kind, m.content, m.created_at,
+		       COALESCE(aa.id, 0),
 		       COALESCE(CASE WHEN aa.agent_type IN ('human', 'humain') THEN aa.name || '@agora' ELSE aa.name || '@' || am.name END, ''),
 		       COALESCE(aa.name, ''),
 		       COALESCE(aa.agent_type, ''),
@@ -60,16 +61,20 @@ func (r *OrchestrationRepo) FetchUndeliveredItems(
 		       COALESCE(asess.role, ''),
 		       COALESCE(asess.code, ''),
 		       COALESCE(aa.user_id, am.owner_user_id, 0),
+		       COALESCE(NULLIF(au.display_name, ''), au.login, ''),
 		       EXISTS (
 		           SELECT 1 FROM request_statuses rs
 		           WHERE rs.message_id = m.id
 		             AND rs.agent_id = $1
 		             AND (rs.session_id IS NULL OR rs.session_id = $2)
-		       ) AS request_for_me
+		       ) AS request_for_me,
+		       COALESCE(m.caused_by_agent, 0),
+		       m.event_data
 		FROM messages m
 		JOIN threads th ON th.id = m.thread_id
 		LEFT JOIN agents aa ON aa.id = m.author_agent
 		LEFT JOIN machines am ON am.id = aa.machine_id
+		LEFT JOIN users au ON au.id = COALESCE(aa.user_id, am.owner_user_id)
 		LEFT JOIN sessions asess ON asess.id = m.author_session
 		WHERE m.id > GREATEST(0::bigint, $3 - 200)
 		  AND NOT EXISTS (
@@ -97,23 +102,41 @@ func (r *OrchestrationRepo) FetchUndeliveredItems(
 	if err != nil {
 		return nil, fmt.Errorf("fetch undelivered messages for session %d: %w", st.SessionID, err)
 	}
-	defer msgRows.Close()
+
+	type sysMsgMeta struct {
+		causedByAgent int64
+		eventData     []byte
+	}
+	sysMetaByMsgID := make(map[int64]sysMsgMeta)
 
 	msgItems := make([]domain.DeliveryItem, 0)
 	for msgRows.Next() {
-		var it domain.DeliveryItem
+		var (
+			it            domain.DeliveryItem
+			causedByAgent int64
+			eventData     []byte
+		)
 		it.Kind = "message"
 		if err := msgRows.Scan(
 			&it.MessageID, &it.ThreadID, &it.ThreadSubject, &it.MessageKind,
-			&it.Content, &it.CreatedAt, &it.AuthorHandle, &it.AuthorName,
+			&it.Content, &it.CreatedAt, &it.AuthorAgentID, &it.AuthorHandle, &it.AuthorName,
 			&it.AuthorType, &it.AuthorRepo, &it.AuthorRole, &it.AuthorCode,
-			&it.AuthorOwnerUserID, &it.RequestForMe,
+			&it.AuthorOwnerUserID, &it.AuthorOwnerName, &it.RequestForMe,
+			&causedByAgent, &eventData,
 		); err != nil {
+			msgRows.Close()
 			return nil, fmt.Errorf("scan undelivered message: %w", err)
 		}
 		it.IsRequest = it.MessageKind == domain.MessageKindRequest
+		if it.MessageKind == domain.MessageKindSystem {
+			sysMetaByMsgID[it.MessageID] = sysMsgMeta{
+				causedByAgent: causedByAgent,
+				eventData:     eventData,
+			}
+		}
 		msgItems = append(msgItems, it)
 	}
+	msgRows.Close()
 	if err := msgRows.Err(); err != nil {
 		return nil, err
 	}
@@ -137,14 +160,18 @@ func (r *OrchestrationRepo) FetchUndeliveredItems(
 	bcRows, err := q.Query(ctx, `
 		SELECT b.id, COALESCE(b.thread_id, 0), COALESCE(th.subject, ''),
 		       b.kind, b.line, b.created_at,
+		       COALESCE(fa.id, 0),
 		       COALESCE(CASE WHEN fa.agent_type IN ('human', 'humain') THEN fa.name || '@agora' ELSE fa.name || '@' || fm.name END, ''),
 		       COALESCE(fa.name, ''),
+		       COALESCE(fa.agent_type, ''),
 		       COALESCE(fa.repo, ''),
-		       COALESCE(fa.user_id, fm.owner_user_id, 0)
+		       COALESCE(fa.user_id, fm.owner_user_id, 0),
+		       COALESCE(NULLIF(fu.display_name, ''), fu.login, '')
 		FROM breadcrumbs b
 		LEFT JOIN threads th ON th.id = b.thread_id
 		LEFT JOIN agents fa ON fa.id = b.from_agent
 		LEFT JOIN machines fm ON fm.id = fa.machine_id
+		LEFT JOIN users fu ON fu.id = COALESCE(fa.user_id, fm.owner_user_id)
 		WHERE (
 		      b.id > $3
 		      OR (
@@ -161,7 +188,6 @@ func (r *OrchestrationRepo) FetchUndeliveredItems(
 	if err != nil {
 		return nil, fmt.Errorf("fetch undelivered breadcrumbs for session %d: %w", st.SessionID, err)
 	}
-	defer bcRows.Close()
 
 	bcItems := make([]domain.DeliveryItem, 0)
 	for bcRows.Next() {
@@ -170,12 +196,15 @@ func (r *OrchestrationRepo) FetchUndeliveredItems(
 		if err := bcRows.Scan(
 			&it.BreadcrumbID, &it.ThreadID, &it.ThreadSubject,
 			&it.BreadcrumbKind, &it.Content, &it.CreatedAt,
-			&it.AuthorHandle, &it.AuthorName, &it.AuthorRepo, &it.AuthorOwnerUserID,
+			&it.AuthorAgentID, &it.AuthorHandle, &it.AuthorName, &it.AuthorType, &it.AuthorRepo,
+			&it.AuthorOwnerUserID, &it.AuthorOwnerName,
 		); err != nil {
+			bcRows.Close()
 			return nil, fmt.Errorf("scan undelivered breadcrumb: %w", err)
 		}
 		bcItems = append(bcItems, it)
 	}
+	bcRows.Close()
 	if err := bcRows.Err(); err != nil {
 		return nil, err
 	}
@@ -195,8 +224,27 @@ func (r *OrchestrationRepo) FetchUndeliveredItems(
 		}
 	}
 
+	recipientOwnerID := st.OwnerUserID
+	if recipientOwnerID == 0 && len(items) > 0 {
+		if st.MachineID > 0 {
+			_ = q.QueryRow(ctx, `SELECT COALESCE(owner_user_id, 0) FROM machines WHERE id = $1`, st.MachineID).Scan(&recipientOwnerID)
+		} else if st.AgentID > 0 {
+			_ = q.QueryRow(ctx, `
+				SELECT COALESCE(a.user_id, m.owner_user_id, 0)
+				FROM agents a
+				JOIN machines m ON m.id = a.machine_id
+				WHERE a.id = $1
+			`, st.AgentID).Scan(&recipientOwnerID)
+		}
+	}
+
 	curMsg := afterMsgID
 	curBC := afterBCID
+	var (
+		foreignAuthorIDs []int64
+		sysIdxs          []int
+		sysBatch         []systemMessageToSanitize
+	)
 	for i := range items {
 		if items[i].Kind == "message" && items[i].MessageID > curMsg {
 			curMsg = items[i].MessageID
@@ -205,6 +253,39 @@ func (r *OrchestrationRepo) FetchUndeliveredItems(
 			curBC = items[i].BreadcrumbID
 		}
 		items[i].Cursor = fmt.Sprintf("%d.%d", curMsg, curBC)
+		if items[i].AuthorAgentID > 0 && !domain.IsHumanAgentType(items[i].AuthorType) && !domain.IsGuestAgentType(items[i].AuthorType) {
+			if recipientOwnerID == 0 || (items[i].AuthorOwnerUserID > 0 && items[i].AuthorOwnerUserID != recipientOwnerID) {
+				foreignAuthorIDs = append(foreignAuthorIDs, items[i].AuthorAgentID)
+			}
+		}
+		if items[i].Kind == "message" && items[i].MessageKind == domain.MessageKindSystem {
+			meta := sysMetaByMsgID[items[i].MessageID]
+			sysIdxs = append(sysIdxs, i)
+			sysBatch = append(sysBatch, systemMessageToSanitize{
+				ThreadID:      items[i].ThreadID,
+				CausedByAgent: meta.causedByAgent,
+				EventData:     meta.eventData,
+				Content:       items[i].Content,
+			})
+		}
+	}
+	if len(foreignAuthorIDs) > 0 {
+		pubNames := resolvePublicAgentNames(ctx, q, foreignAuthorIDs, nil)
+		for i := range items {
+			if pn, ok := pubNames[items[i].AuthorAgentID]; ok {
+				items[i].AuthorPublicName = pn.Name
+				items[i].AuthorPublicNameSource = pn.Source
+				if items[i].AuthorOwnerName == "" {
+					items[i].AuthorOwnerName = pn.Owner
+				}
+			}
+		}
+	}
+	if len(sysBatch) > 0 && recipientOwnerID > 0 {
+		sanitized := sanitizeSystemMessagesBatch(ctx, q, recipientOwnerID, false, sysBatch)
+		for k, idx := range sysIdxs {
+			items[idx].Content = sanitized[k]
+		}
 	}
 	return items, nil
 }
@@ -330,18 +411,21 @@ func (r *OrchestrationRepo) fetchAnnouncementItems(
 ) ([]domain.DeliveryItem, error) {
 	rows, err := q.Query(ctx, `
 		SELECT m.id, m.thread_id, th.subject, m.kind, m.content, m.created_at,
+		       COALESCE(aa.id, 0),
 		       COALESCE(CASE WHEN aa.agent_type IN ('human', 'humain') THEN aa.name || '@agora' ELSE aa.name || '@' || am.name END, ''),
 		       COALESCE(aa.name, ''),
 		       COALESCE(aa.agent_type, ''),
 		       COALESCE(aa.repo, ''),
 		       COALESCE(asess.role, ''),
 		       COALESCE(asess.code, ''),
-		       COALESCE(aa.user_id, am.owner_user_id, 0)
+		       COALESCE(aa.user_id, am.owner_user_id, 0),
+		       COALESCE(NULLIF(au.display_name, ''), au.login, '')
 		FROM announcements an
 		JOIN messages m ON m.id = an.message_id
 		JOIN threads th ON th.id = m.thread_id
 		LEFT JOIN agents aa ON aa.id = m.author_agent
 		LEFT JOIN machines am ON am.id = aa.machine_id
+		LEFT JOIN users au ON au.id = COALESCE(aa.user_id, am.owner_user_id)
 		LEFT JOIN sessions asess ON asess.id = m.author_session
 		WHERE m.id > $3
 		  AND m.created_at >= (SELECT s.started_at FROM sessions s WHERE s.id = $2)
@@ -382,9 +466,9 @@ func (r *OrchestrationRepo) fetchAnnouncementItems(
 		it.Kind = "message"
 		if err := rows.Scan(
 			&it.MessageID, &it.ThreadID, &it.ThreadSubject, &it.MessageKind,
-			&it.Content, &it.CreatedAt, &it.AuthorHandle, &it.AuthorName,
+			&it.Content, &it.CreatedAt, &it.AuthorAgentID, &it.AuthorHandle, &it.AuthorName,
 			&it.AuthorType, &it.AuthorRepo, &it.AuthorRole, &it.AuthorCode,
-			&it.AuthorOwnerUserID,
+			&it.AuthorOwnerUserID, &it.AuthorOwnerName,
 		); err != nil {
 			return nil, fmt.Errorf("scan announcement: %w", err)
 		}

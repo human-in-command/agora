@@ -20,7 +20,7 @@ import { measureState, contextText } from './sessions-pure.js';
 import { readActivity, markGraph, activitySession } from './activity.js';
 import { t as tr } from './i18n.js';
 import { duration, knownState, sessionActivityState, isBackgroundJobDetail, kTokens, tokensPerHourText } from './activity-pure.js';
-import { collectB2SharingModel, hasActiveSharing, isLiaison, nodeVisibleUnderLayers, organizationSummary, teamGroups, outsideRepo, teamLabel, threadLinks } from './share-pure.js';
+import { collectB2SharingModel, hasActiveSharing, isLiaison, nodeVisibleUnderLayers, organizationSummary, teamGroups, outsideRepo, teamLabel, threadLinks, who } from './share-pure.js';
 import { hoverNeighborhood } from './neighborhood-pure.js';
 import { modelPill } from './model-pure.js';
 import { ARRIVAL, advance, startBase, createIgnition, createWaiter, createQueue, createSwipe, createDeliveries, createReread, decide,
@@ -5309,7 +5309,7 @@ function showTipNode(n, inFinger = false) {
           text: `${x.name} · ${x.guest ? tp('net.guest') : tp('net.human_one')} — ${tn('net.n_msgs', x.messages)}` }))) : null,
       (t.external || []).length ? h('div', { class: 'tt-sess' },
         t.external.map((x) => h('span', {
-          text: `${x.name}${x.owner && x.owner !== x.name ? ` (${x.owner})` : ''} · ${tp('net.external')} — ${tn('net.n_msgs', x.messages)}` }))) : null,
+          text: `${who(x)} · ${tp('net.external')} — ${tn('net.n_msgs', x.messages)}` }))) : null,
       h('div', { class: 'tt-facts',
         text: tp('net.msgs_on_period', { msgs: tn('net.n_msgs', t.messages), periode: periodLabel() })
           + (t.recent ? ` (${tp('net.n_in_min', { n: t.recent, min: recentMin() })})` : '')

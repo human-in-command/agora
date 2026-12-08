@@ -77,7 +77,7 @@ func (rt *Router) handleJoinThread(w http.ResponseWriter, r *http.Request) {
 		"ok":          true,
 		"thread_id":   threadID,
 		"added":       res.Added,
-		"participant": participantToJSONForViewer(res.Participant, actor.UserID),
+		"participant": rt.participantToJSONForViewer(r.Context(), res.Participant, actor.UserID, 0),
 	})
 }
 
@@ -138,9 +138,10 @@ func (rt *Router) handleRemoveParticipant(w http.ResponseWriter, r *http.Request
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	removedVal := rt.maskAgentHandleForViewer(r.Context(), actor.UserID, res.RemovedAgentID, res.RemovedHandle)
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"thread_id":         res.ThreadID,
-		"removed":           res.RemovedHandle,
+		"removed":           removedVal,
 		"system_message_id": res.SystemMessageID,
 	})
 }
@@ -165,12 +166,13 @@ func (rt *Router) handleSendBreadcrumb(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	toVal := rt.maskAgentHandleForViewer(r.Context(), actor.UserID, res.Breadcrumb.ToAgent, res.ToHandle)
 	WriteJSON(w, http.StatusCreated, map[string]any{
 		"id":         res.Breadcrumb.ID,
 		"kind":       res.Breadcrumb.Kind,
 		"line":       res.Breadcrumb.Line,
 		"thread_id":  res.Breadcrumb.ThreadID,
-		"to":         res.ToHandle,
+		"to":         toVal,
 		"created_at": res.Breadcrumb.CreatedAt.UTC().Format(time.RFC3339Nano),
 	})
 }
@@ -305,7 +307,7 @@ func (rt *Router) handleCreateThread(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	resp := threadToJSONForViewer(detail, actor.UserID)
+	resp := rt.threadToJSONForViewer(r.Context(), detail, actor.UserID)
 	if hint := DetectVolatileGoalHint(detail.Goal); hint != "" {
 		resp["hint"] = hint
 	}
@@ -422,18 +424,46 @@ func (rt *Router) handleInviteParticipant(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if res.Pending && res.PendingInvite != nil {
+		targetDisplay := res.PendingInvite.TargetAgentName
+		var pubSrc any
+		if isForeignOwner(actor.UserID, res.PendingInvite.OwnerUserID) {
+			if pubNames := rt.resolvePublicAgentNames(r.Context(), []int64{res.PendingInvite.TargetAgentID}, nil); len(pubNames) > 0 {
+				if pn, ok := pubNames[res.PendingInvite.TargetAgentID]; ok {
+					targetDisplay = pn.Name
+					pubSrc = pn.Source
+				}
+			}
+			if pubSrc == nil {
+				pn := domain.ResolvePublicAgentName(domain.PublicAgentNameInput{
+					OwnerDisplayName: res.PendingInvite.OwnerName,
+				})
+				targetDisplay = pn.Name
+				pubSrc = pn.Source
+			}
+		}
+		partObj := map[string]any{"name": targetDisplay}
+		if pubSrc != nil {
+			partObj["public_name_source"] = pubSrc
+		}
 		WriteJSON(w, http.StatusAccepted, map[string]any{
 			"pending":            true,
 			"pending_invitation": true,
 			"status":             "pending_owner_approval",
 			"invite_id":          res.PendingInvite.ID,
 			"thread_id":          threadID,
-			"participant":        map[string]any{"name": res.PendingInvite.TargetAgentName},
-			"message":            fmt.Sprintf("Pending owner approval from %s for %s.", res.PendingInvite.OwnerName, res.PendingInvite.TargetAgentName),
+			"participant":        partObj,
+			"message":            fmt.Sprintf("Pending owner approval from %s for %s.", res.PendingInvite.OwnerName, targetDisplay),
 		})
 		return
 	}
 	if res.Offline {
+		warning := res.Warning
+		if res.OfflineTargetAgentID > 0 && res.OfflineTargetHandle != "" {
+			maskedTarget := rt.maskAgentHandleForViewer(r.Context(), actor.UserID, res.OfflineTargetAgentID, res.OfflineTargetHandle)
+			if maskedTarget != res.OfflineTargetHandle {
+				warning = strings.ReplaceAll(warning, res.OfflineTargetHandle, maskedTarget)
+			}
+		}
 		WriteJSON(w, http.StatusAccepted, map[string]any{
 			"added":              false,
 			"pending_invitation": true,
@@ -441,8 +471,8 @@ func (rt *Router) handleInviteParticipant(w http.ResponseWriter, r *http.Request
 			"invitation_id":      res.OfflineInvitationID,
 			"thread_id":          threadID,
 			"expires_at":         res.OfflineExpiresAt.UTC().Format(time.RFC3339),
-			"warning":            res.Warning,
-			"thread":             threadToJSONForViewer(res.Thread, actor.UserID),
+			"warning":            warning,
+			"thread":             rt.threadToJSONForViewer(r.Context(), res.Thread, actor.UserID),
 		})
 		return
 	}
@@ -450,11 +480,15 @@ func (rt *Router) handleInviteParticipant(w http.ResponseWriter, r *http.Request
 	if res.Added {
 		status = http.StatusCreated
 	}
+	var teamID int64
+	if res.Thread.TeamID != nil {
+		teamID = *res.Thread.TeamID
+	}
 	WriteJSON(w, status, map[string]any{
 		"added":       res.Added,
 		"thread_id":   threadID,
-		"participant": participantToJSONForViewer(res.Participant, actor.UserID),
-		"thread":      threadToJSONForViewer(res.Thread, actor.UserID),
+		"participant": rt.participantToJSONForViewer(r.Context(), res.Participant, actor.UserID, teamID),
+		"thread":      rt.threadToJSONForViewer(r.Context(), res.Thread, actor.UserID),
 	})
 }
 
@@ -530,30 +564,7 @@ func (rt *Router) handlePostMessage(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	msgJSON := messageToJSON(msg, actor)
-	if msg.AuthorAgent != nil && rt.deps.DB != nil {
-		var sIDs []int64
-		if msg.AuthorSession != nil {
-			sIDs = []int64{*msg.AuthorSession}
-		}
-		aMap, sMap := rt.lookupAgentIdentities(r.Context(), []int64{*msg.AuthorAgent}, sIDs)
-		if ident, ok := aMap[*msg.AuthorAgent]; ok {
-			if msg.AuthorSession != nil {
-				ident.SessionID = msg.AuthorSession
-				if si, ok := sMap[*msg.AuthorSession]; ok {
-					if si.code != "" {
-						c := si.code
-						ident.SessionCode = &c
-					}
-					if si.role != "" {
-						role := si.role
-						ident.SessionRole = &role
-					}
-				}
-			}
-			msgJSON["author"] = ident.toJSON()
-		}
-	}
+	msgJSON := rt.singleMessageToJSONForViewer(r.Context(), msg, actor)
 	if in.Announcement {
 		if reqMap, ok := msgJSON["request"].(map[string]any); ok {
 			reqMap["announcement"] = map[string]any{
@@ -568,7 +579,7 @@ func (rt *Router) handlePostMessage(w http.ResponseWriter, r *http.Request) {
 	}
 	resp := map[string]any{
 		"message":           msgJSON,
-		"recipients_status": recipientsStatusToJSON(msg.RecipientsStatus),
+		"recipients_status": rt.recipientsStatusToJSONForViewer(r.Context(), msg.RecipientsStatus, actor.UserID),
 		"reminders":         conductRemindersToJSON(msg.Reminders),
 		"pending_delivery":  pendingDelivery,
 	}
@@ -581,15 +592,62 @@ func (rt *Router) handlePostMessage(w http.ResponseWriter, r *http.Request) {
 	WriteJSON(w, http.StatusCreated, resp)
 }
 
-func recipientsStatusToJSON(list []domain.RecipientStatus) []map[string]any {
+func (rt *Router) singleMessageToJSONForViewer(ctx context.Context, msg domain.Message, actor domain.Actor) map[string]any {
+	var aIDs []int64
+	var sIDs []int64
+	if msg.AuthorAgent != nil && *msg.AuthorAgent > 0 {
+		aIDs = append(aIDs, *msg.AuthorAgent)
+	}
+	if msg.AuthorSession != nil && *msg.AuthorSession > 0 {
+		sIDs = append(sIDs, *msg.AuthorSession)
+	}
+	for _, st := range msg.RequestStatuses {
+		if st.AgentID > 0 {
+			aIDs = append(aIDs, st.AgentID)
+		}
+	}
+	var aMap map[int64]agentIdentityRow
+	var sMap map[int64]sessionRuntimeRow
+	if rt.deps.DB != nil && len(aIDs) > 0 {
+		aMap, sMap = rt.lookupAgentIdentities(ctx, actor.UserID, aIDs, sIDs)
+	}
+	return messageToJSONForViewer(msg, actor, aMap, sMap, "")
+}
+
+func (rt *Router) recipientsStatusToJSONForViewer(ctx context.Context, list []domain.RecipientStatus, viewerUserID int64) []map[string]any {
+	if len(list) == 0 {
+		return []map[string]any{}
+	}
+	var ids []int64
+	for _, r := range list {
+		if r.AgentID > 0 {
+			ids = append(ids, r.AgentID)
+		}
+	}
+	var idents map[int64]agentIdentityRow
+	if rt.deps.DB != nil && len(ids) > 0 {
+		idents, _ = rt.lookupAgentIdentities(ctx, viewerUserID, ids, nil)
+	}
 	out := make([]map[string]any, 0, len(list))
 	for _, r := range list {
+		handle := r.Handle
+		sessionCode := r.SessionCode
+		line := r.Line
+		if r.AgentID > 0 {
+			if ident, ok := idents[r.AgentID]; ok && isForeignOwner(viewerUserID, ident.OwnerUserID) && !isHumanAgentType(ident.AgentType) && !isGatewayParticipant(ident.AgentType, ident.Machine, ident.Handle) {
+				handle = ident.publicNameForForeign()
+				sessionCode = nil
+				if ident.Machine != "" {
+					line = strings.ReplaceAll(line, ident.Machine, "remote host")
+				}
+			}
+		}
 		out = append(out, map[string]any{
-			"handle":             r.Handle,
-			"session_code":       r.SessionCode,
+			"handle":             handle,
+			"session_code":       sessionCode,
 			"state":              r.State,
 			"live":               r.Live,
-			"line":               r.Line,
+			"line":               line,
 			"sessions_open":      r.SessionsOpen,
 			"sessions_listening": r.SessionsListening,
 			"last_seen_at":       nullableTime(r.LastSeenAt),
@@ -697,8 +755,8 @@ func (rt *Router) handleCreateRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	WriteJSON(w, http.StatusCreated, map[string]any{
-		"message":           messageToJSON(msg, actor),
-		"recipients_status": recipientsStatusToJSON(msg.RecipientsStatus),
+		"message":           rt.singleMessageToJSONForViewer(r.Context(), msg, actor),
+		"recipients_status": rt.recipientsStatusToJSONForViewer(r.Context(), msg.RecipientsStatus, actor.UserID),
 		"reminders":         conductRemindersToJSON(msg.Reminders),
 	})
 }
@@ -794,7 +852,7 @@ func (rt *Router) handleListThreadRequests(w http.ResponseWriter, r *http.Reques
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	agentsMap, sessMap := rt.lookupMessageIdentities(r.Context(), page.Items)
+	agentsMap, sessMap := rt.lookupMessageIdentities(r.Context(), actor.UserID, page.Items)
 	teamName := rt.lookupThreadTeamNames(r.Context(), []int64{threadID})[threadID]
 	items := make([]map[string]any, 0, len(page.Items))
 	for _, m := range page.Items {
@@ -839,7 +897,7 @@ func (rt *Router) handleListMyRequests(w http.ResponseWriter, r *http.Request) {
 		msgs = append(msgs, entry.Message)
 		tids = append(tids, entry.Message.ThreadID)
 	}
-	agentsMap, sessMap := rt.lookupMessageIdentities(r.Context(), msgs)
+	agentsMap, sessMap := rt.lookupMessageIdentities(r.Context(), actor.UserID, msgs)
 	teamNames := rt.lookupThreadTeamNames(r.Context(), tids)
 
 	items := make([]map[string]any, 0, len(page.Items))
@@ -936,7 +994,7 @@ func (rt *Router) handleUpdateRequestStatus(w http.ResponseWriter, r *http.Reque
 			rsAgentIDs = append(rsAgentIDs, rs.AgentID)
 		}
 	}
-	agentsMap, _ := rt.lookupAgentIdentities(r.Context(), rsAgentIDs, nil)
+	agentsMap, _ := rt.lookupAgentIdentities(r.Context(), actor.UserID, rsAgentIDs, nil)
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"request_id": res.RequestID,
 		"thread_id":  res.ThreadID,
@@ -1212,7 +1270,7 @@ func (rt *Router) handleCloseThread(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, threadToJSONForViewer(detail, actor.UserID))
+	WriteJSON(w, http.StatusOK, rt.threadToJSONForViewer(r.Context(), detail, actor.UserID))
 }
 
 func (rt *Router) handleReopenThread(w http.ResponseWriter, r *http.Request) {
@@ -1239,7 +1297,7 @@ func (rt *Router) handleReopenThread(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, threadToJSONForViewer(detail, actor.UserID))
+	WriteJSON(w, http.StatusOK, rt.threadToJSONForViewer(r.Context(), detail, actor.UserID))
 }
 
 func parseOptionalInt(raw, field string) (int, error) {
@@ -1294,6 +1352,64 @@ func threadToJSON(d domain.ThreadDetail) map[string]any {
 	return threadToJSONForViewer(d, 0)
 }
 
+func (rt *Router) threadToJSONForViewer(ctx context.Context, d domain.ThreadDetail, viewerUserID int64) map[string]any {
+	agentIDs := make([]int64, 0, len(d.Participants)+2)
+	if d.CreatedBy > 0 {
+		agentIDs = append(agentIDs, d.CreatedBy)
+	}
+	if d.ClosedBy != nil && *d.ClosedBy > 0 {
+		agentIDs = append(agentIDs, *d.ClosedBy)
+	}
+	for _, p := range d.Participants {
+		if p.AgentID > 0 {
+			agentIDs = append(agentIDs, p.AgentID)
+		}
+	}
+	agentsMap, _ := rt.lookupAgentIdentities(ctx, viewerUserID, agentIDs, nil)
+	var teamAvailRefs map[int64]string
+	if d.TeamID != nil && *d.TeamID > 0 {
+		teamAvailRefs = rt.lookupAgentAvailabilityRefs(ctx, *d.TeamID, agentIDs)
+	}
+	parts := make([]map[string]any, 0, len(d.Participants))
+	for _, p := range d.Participants {
+		parts = append(parts, participantToJSONWithIdentity(p, viewerUserID, agentsMap, teamAvailRefs))
+	}
+	createdBy := d.CreatedByHandle
+	if d.CreatedBy > 0 {
+		if ident, ok := agentsMap[d.CreatedBy]; ok && isForeignOwner(viewerUserID, ident.OwnerUserID) && !isHumanAgentType(ident.AgentType) && !isGatewayParticipant(ident.AgentType, ident.Machine, ident.Handle) {
+			createdBy = ident.publicNameForForeign()
+		}
+	}
+	closedBy := d.ClosedByHandle
+	if closedBy != "" && d.ClosedBy != nil && *d.ClosedBy > 0 {
+		if ident, ok := agentsMap[*d.ClosedBy]; ok && isForeignOwner(viewerUserID, ident.OwnerUserID) && !isHumanAgentType(ident.AgentType) && !isGatewayParticipant(ident.AgentType, ident.Machine, ident.Handle) {
+			closedBy = ident.publicNameForForeign()
+		}
+	}
+	return map[string]any{
+		"id":               d.ID,
+		"type":             d.Type,
+		"subject":          d.Subject,
+		"goal":             nullableString(d.Goal),
+		"state":            d.State,
+		"scope":            d.Scope,
+		"access":           d.Access,
+		"team_visibility":  d.TeamVisibility,
+		"created_by":       createdBy,
+		"created_at":       d.CreatedAt.UTC().Format(time.RFC3339Nano),
+		"last_message_id":  d.LastMessageID,
+		"last_activity_at": d.LastActivityAt.UTC().Format(time.RFC3339Nano),
+		"closed_at":        nullableTime(d.ClosedAt),
+		"closed_by":        nullableString(closedBy),
+		"closed_reason":    nullableString(d.ClosedReason),
+		"conclusion":       nullableString(d.Conclusion),
+		"reopened_at":      nullableTime(d.ReopenedAt),
+		"archived_at":      nullableTime(d.ArchivedAt),
+		"refers_to":        d.RefersTo,
+		"participants":     parts,
+	}
+}
+
 func threadToJSONForViewer(d domain.ThreadDetail, viewerUserID int64) map[string]any {
 	parts := make([]map[string]any, 0, len(d.Participants))
 	for _, p := range d.Participants {
@@ -1323,21 +1439,64 @@ func threadToJSONForViewer(d domain.ThreadDetail, viewerUserID int64) map[string
 	}
 }
 
+func (rt *Router) participantToJSONForViewer(ctx context.Context, p domain.ThreadParticipant, viewerUserID, teamID int64) map[string]any {
+	var agentsMap map[int64]agentIdentityRow
+	var teamAvailRefs map[int64]string
+	if isForeignOwner(viewerUserID, p.OwnerUserID) && !isHumanAgentType(p.AgentType) && p.AgentID > 0 {
+		agentsMap, _ = rt.lookupAgentIdentities(ctx, viewerUserID, []int64{p.AgentID}, nil)
+		if teamID > 0 {
+			teamAvailRefs = rt.lookupAgentAvailabilityRefs(ctx, teamID, []int64{p.AgentID})
+		}
+	}
+	return participantToJSONWithIdentity(p, viewerUserID, agentsMap, teamAvailRefs)
+}
+
 func participantToJSON(p domain.ThreadParticipant) map[string]any {
 	return participantToJSONForViewer(p, 0)
 }
 
 func participantToJSONForViewer(p domain.ThreadParticipant, viewerUserID int64) map[string]any {
-	foreignAgent := isForeignOwner(viewerUserID, p.OwnerUserID) && !isHumanAgentType(p.AgentType)
+	return participantToJSONWithIdentity(p, viewerUserID, nil, nil)
+}
+
+func participantToJSONWithIdentity(p domain.ThreadParticipant, viewerUserID int64, agentsMap map[int64]agentIdentityRow, teamAvailRefs map[int64]string) map[string]any {
+	isForeign := isForeignOwner(viewerUserID, p.OwnerUserID)
+	isHuman := isHumanAgentType(p.AgentType)
+	isGuest := domain.IsGuestAgentType(p.AgentType)
+	foreignMask := isForeign && !isHuman
+	foreignAgent := foreignMask && !isGuest
 	var handleVal any = p.Handle()
 	var refVal any = p.Ref()
 	var machineVal any = p.MachineName
 	var sessCodeVal any = nullableString(p.SessionCode)
-	if foreignAgent {
-		handleVal = nil
-		refVal = p.AgentName
+	nameVal := p.AgentName
+	var pubSrc any
+	var ownerDisp any
+	if isForeign {
 		machineVal = nil
+	}
+	if foreignMask {
+		handleVal = nil
 		sessCodeVal = nil
+		if foreignAgent {
+			refVal = publicAgentRef(teamAvailRefs, p.AgentID)
+			if ident, ok := agentsMap[p.AgentID]; ok {
+				nameVal = ident.publicNameForForeign()
+				pubSrc = ident.publicNameSourceForForeign()
+				if ident.OwnerDisplayName != "" {
+					ownerDisp = ident.OwnerDisplayName
+				}
+			} else {
+				pn := domain.ResolvePublicAgentName(domain.PublicAgentNameInput{AgentType: p.AgentType})
+				nameVal = pn.Name
+				pubSrc = pn.Source
+			}
+		} else {
+			if ident, ok := agentsMap[p.AgentID]; ok && ident.DisplayName != "" {
+				nameVal = ident.DisplayName
+			}
+			refVal = nameVal
+		}
 	}
 	out := map[string]any{
 		"id":           p.ID,
@@ -1347,26 +1506,35 @@ func participantToJSONForViewer(p domain.ThreadParticipant, viewerUserID int64) 
 		"ref":          refVal,
 		"session_code": sessCodeVal,
 		"session_role": nullableString(p.SessionRole),
-		"name":         p.AgentName,
+		"name":         nameVal,
 		"machine":      machineVal,
 		"agent_type":   p.AgentType,
 		"role":         p.Role,
 		"joined_at":    p.JoinedAt.UTC().Format(time.RFC3339Nano),
 		"reads_from":   p.ReadsFrom,
 	}
-	if foreignAgent {
+	if foreignMask {
+		if foreignAgent {
+			out["display_name"] = nameVal
+			out["public_name_source"] = pubSrc
+			if ownerDisp != nil {
+				out["owner_display_name"] = ownerDisp
+			}
+		}
 		out["external"] = true
 		out["externe"] = true
 	}
 	return out
 }
 
-func (rt *Router) lookupMessageIdentities(ctx context.Context, msgs []domain.Message) (map[int64]agentIdentityRow, map[int64]sessionRuntimeRow) {
+func (rt *Router) lookupMessageIdentities(ctx context.Context, viewerUserID int64, msgs []domain.Message) (map[int64]agentIdentityRow, map[int64]sessionRuntimeRow) {
 	if len(msgs) == 0 {
 		return nil, nil
 	}
 	agentSet := make(map[int64]struct{})
 	sessSet := make(map[int64]struct{})
+	handlesByThread := make(map[int64][]string)
+	bareByThread := make(map[int64][]string)
 	for _, m := range msgs {
 		if m.AuthorAgent != nil && *m.AuthorAgent > 0 {
 			agentSet[*m.AuthorAgent] = struct{}{}
@@ -1374,10 +1542,47 @@ func (rt *Router) lookupMessageIdentities(ctx context.Context, msgs []domain.Mes
 		if m.AuthorSession != nil && *m.AuthorSession > 0 {
 			sessSet[*m.AuthorSession] = struct{}{}
 		}
+		if m.CausedByAgent != nil && *m.CausedByAgent > 0 {
+			agentSet[*m.CausedByAgent] = struct{}{}
+		}
+		if m.CausedBySession != nil && *m.CausedBySession > 0 {
+			sessSet[*m.CausedBySession] = struct{}{}
+		}
+		if m.Kind == domain.MessageKindSystem {
+			refs := domain.ExtractSystemEventAgentRefs(m.EventData, m.Content)
+			for _, id := range refs.AgentIDs {
+				agentSet[id] = struct{}{}
+			}
+			if m.ThreadID > 0 {
+				if len(refs.Handles) > 0 {
+					handlesByThread[m.ThreadID] = append(handlesByThread[m.ThreadID], refs.Handles...)
+				}
+				if len(refs.BareNames) > 0 {
+					bareByThread[m.ThreadID] = append(bareByThread[m.ThreadID], refs.BareNames...)
+				}
+			}
+		}
 		for _, rs := range m.RequestStatuses {
 			if rs.AgentID > 0 {
 				agentSet[rs.AgentID] = struct{}{}
 			}
+		}
+		for _, rx := range m.Reactions {
+			if rx.AgentID > 0 {
+				agentSet[rx.AgentID] = struct{}{}
+			}
+		}
+	}
+	tidsSeen := make(map[int64]struct{})
+	for tid := range handlesByThread {
+		tidsSeen[tid] = struct{}{}
+	}
+	for tid := range bareByThread {
+		tidsSeen[tid] = struct{}{}
+	}
+	for tid := range tidsSeen {
+		for _, id := range rt.resolveThreadAgentIDsByRefs(ctx, tid, handlesByThread[tid], bareByThread[tid]) {
+			agentSet[id] = struct{}{}
 		}
 	}
 	agentIDs := make([]int64, 0, len(agentSet))
@@ -1388,7 +1593,7 @@ func (rt *Router) lookupMessageIdentities(ctx context.Context, msgs []domain.Mes
 	for id := range sessSet {
 		sessIDs = append(sessIDs, id)
 	}
-	return rt.lookupAgentIdentities(ctx, agentIDs, sessIDs)
+	return rt.lookupAgentIdentities(ctx, viewerUserID, agentIDs, sessIDs)
 }
 
 func (rt *Router) lookupThreadTeamNames(ctx context.Context, threadIDs []int64) map[int64]string {
@@ -1449,12 +1654,21 @@ func messageToJSONForViewer(m domain.Message, actor domain.Actor, agentsMap map[
 			isForeign := isForeignOwner(actor.UserID, ident.OwnerUserID)
 			isGuest := isGatewayParticipant(ident.AgentType, ident.Machine, ident.Handle)
 			if isForeign && deletedBy != "" {
-				deletedBy = maskSignatureForViewer(deletedBy, false)
+				if !isHumanAgentType(ident.AgentType) && !isGuest {
+					deletedBy = ident.publicNameForForeign()
+				} else {
+					deletedBy = maskSignatureForViewer(deletedBy, false)
+				}
 			}
 			if isForeign || isGuest {
-				extName := ident.DisplayName
-				if extName == "" {
-					extName = ident.Name
+				var extName string
+				if isForeign && !isHumanAgentType(ident.AgentType) && !isGuest {
+					extName = ident.publicNameForForeign()
+				} else {
+					extName = ident.DisplayName
+					if extName == "" {
+						extName = ident.Name
+					}
 				}
 				var teamVal any
 				if threadTeamName != "" {
@@ -1494,6 +1708,11 @@ func messageToJSONForViewer(m domain.Message, actor domain.Actor, agentsMap map[
 			parsedOpts = tmp
 		}
 	}
+	msgContent := m.Content
+	if m.Kind == domain.MessageKindSystem {
+		msgContent = domain.SanitizeSystemText(m.Content, masksForSystemMessage(m, nil, actor.UserID, agentsMap))
+	}
+	maskedRx := maskReactionsForViewer(m.Reactions, actor.UserID, agentsMap)
 	out := map[string]any{
 		"id":                 m.ID,
 		"thread_id":          m.ThreadID,
@@ -1501,7 +1720,7 @@ func messageToJSONForViewer(m domain.Message, actor domain.Actor, agentsMap map[
 		"author":             authorObj,
 		"author_agent":       m.AuthorAgent,
 		"author_session":     m.AuthorSession,
-		"content":            m.Content,
+		"content":            msgContent,
 		"summary":            nullableString(m.Summary),
 		"reply_to":           m.ReplyTo,
 		"reply_to_defaulted": m.ReplyToDefaulted,
@@ -1518,7 +1737,7 @@ func messageToJSONForViewer(m domain.Message, actor domain.Actor, agentsMap map[
 		"hidden":             m.ArchivedAt != nil,
 		"hidden_at":          nullableTime(m.ArchivedAt),
 		"hidden_by":          nullableString(m.ArchivedBy),
-		"reactions":          reactionGroupsToJSON(domain.GroupReactions(m.Reactions, actor)),
+		"reactions":          reactionGroupsToJSON(domain.GroupReactions(maskedRx, actor)),
 	}
 	if externalMark != nil {
 		out["external"] = externalMark
@@ -1577,20 +1796,34 @@ func requestStatusToJSON(rs domain.RequestStatus) map[string]any {
 
 func requestStatusToJSONForViewer(rs domain.RequestStatus, viewerUserID int64, agentsMap map[int64]agentIdentityRow) map[string]any {
 	foreignAgent := false
+	var ident agentIdentityRow
+	var hasIdent bool
 	if agentsMap != nil {
-		if ident, ok := agentsMap[rs.AgentID]; ok {
-			foreignAgent = isForeignOwner(viewerUserID, ident.OwnerUserID) && !isHumanAgentType(ident.AgentType)
+		if idRow, ok := agentsMap[rs.AgentID]; ok {
+			ident = idRow
+			hasIdent = true
+			foreignAgent = isForeignOwner(viewerUserID, ident.OwnerUserID) && !isHumanAgentType(ident.AgentType) && !isGatewayParticipant(ident.AgentType, ident.Machine, ident.Handle)
 		}
 	}
 	recipient := rs.RecipientHandle()
 	sessCodeVal := nullableString(rs.SessionCode)
+	var refVal any
+	var pubSrc any
+	var ownerDisp any
 	if foreignAgent {
-		recipient = rs.AgentName
+		recipient = ident.publicNameForForeign()
 		sessCodeVal = nil
+		if ref := ident.publicRefForForeign(); ref != "" {
+			refVal = ref
+		}
+		pubSrc = ident.publicNameSourceForForeign()
+		if ident.OwnerDisplayName != "" {
+			ownerDisp = ident.OwnerDisplayName
+		}
 	} else if recipient != "" && rs.SessionCode != "" {
 		recipient += "#" + rs.SessionCode
 	}
-	return map[string]any{
+	out := map[string]any{
 		"id":           rs.ID,
 		"message_id":   rs.MessageID,
 		"agent_id":     rs.AgentID,
@@ -1604,6 +1837,17 @@ func requestStatusToJSONForViewer(rs domain.RequestStatus, viewerUserID int64, a
 		"done_at":      nullableTime(rs.DoneAt),
 		"result":       nullableString(rs.Result),
 	}
+	if foreignAgent && hasIdent {
+		if refVal != nil {
+			out["ref"] = refVal
+		}
+		out["public_name_source"] = pubSrc
+		if ownerDisp != nil {
+			out["owner_display_name"] = ownerDisp
+		}
+		out["external"] = true
+	}
+	return out
 }
 
 func requestStatusesToJSON(list []domain.RequestStatus) []map[string]any {

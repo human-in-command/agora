@@ -8,6 +8,7 @@ type ProjectIndexRepo struct {
 	ID           int64
 	CanonicalKey string
 	DisplayName  string
+	SheetTitle   string
 	MergedIntoID *int64
 	ContextTags  []string
 }

@@ -1430,11 +1430,23 @@ func deliveryItemToJSON(it domain.DeliveryItem) map[string]any {
 		if it.AuthorExternal {
 			fromObj["handle"] = nil
 			fromObj["external"] = true
+			if it.AuthorPublicNameSource != "" {
+				fromObj["public_name_source"] = it.AuthorPublicNameSource
+			}
+			if it.AuthorOwnerName != "" {
+				fromObj["owner_display_name"] = it.AuthorOwnerName
+			}
+			if ref := domain.FormatPublicAgentRef(it.AuthorAgentID); ref != "" && !domain.IsHumanAgentType(it.AuthorType) && !domain.IsGuestAgentType(it.AuthorType) {
+				fromObj["ref"] = ref
+			}
 		} else if it.AuthorHandle != "" {
 			fromObj["handle"] = it.AuthorHandle
 		}
 		if it.AuthorName != "" {
 			fromObj["name"] = it.AuthorName
+			if it.AuthorExternal {
+				fromObj["display_name"] = it.AuthorName
+			}
 		}
 		bcObj := map[string]any{
 			"id":         it.BreadcrumbID,
@@ -1464,7 +1476,17 @@ func deliveryItemToJSON(it domain.DeliveryItem) map[string]any {
 		}
 		if it.AuthorExternal {
 			a["handle"] = nil
+			a["display_name"] = it.AuthorName
 			a["external"] = true
+			if it.AuthorPublicNameSource != "" {
+				a["public_name_source"] = it.AuthorPublicNameSource
+			}
+			if it.AuthorOwnerName != "" {
+				a["owner_display_name"] = it.AuthorOwnerName
+			}
+			if ref := domain.FormatPublicAgentRef(it.AuthorAgentID); ref != "" && !domain.IsHumanAgentType(it.AuthorType) && !domain.IsGuestAgentType(it.AuthorType) {
+				a["ref"] = ref
+			}
 		} else {
 			a["handle"] = it.AuthorHandle
 			if it.AuthorRepo != "" {

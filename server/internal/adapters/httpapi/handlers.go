@@ -38,10 +38,11 @@ type Dependencies struct {
 	Content       *app.ContentService
 	Orchestration *app.OrchestrationService
 	Projects      *app.ProjectsService
-	UI            *app.UIService
-	Incidents     *app.IncidentService
-	EventBus      ports.EventBus
-	Ephemeral     ports.EphemeralStore
+	UI               *app.UIService
+	Incidents        *app.IncidentService
+	PublicAgentNames ports.PublicAgentNameResolver
+	EventBus         ports.EventBus
+	Ephemeral        ports.EphemeralStore
 
 	SSEHeartbeatInterval time.Duration
 	StaticDir            string

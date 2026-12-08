@@ -356,15 +356,15 @@ func TestPendingTeamInvitesAndThreadGrantsIntegration(t *testing.T) {
 		if thResp.StatusCode != http.StatusOK {
 			t.Fatalf("teammate get thread: got %d", thResp.StatusCode)
 		}
-		if strings.Contains(thRaw, "owner-private-box") {
-			t.Fatalf("teammate thread view leaked private machine name: %s", thRaw)
+		if strings.Contains(thRaw, "owner-private-box") || strings.Contains(thRaw, "agent-one") {
+			t.Fatalf("teammate thread view leaked private machine or folder name: %s", thRaw)
 		}
 		thPending := thBody["pending_invites"].([]any)
 		if len(thPending) != 1 {
 			t.Fatalf("expected 1 pending_invites on thread, got %v", thPending)
 		}
 		pItem := thPending[0].(map[string]any)
-		if pItem["can_decide"] != false || pItem["target_agent_name"] != "agent-one" {
+		if pItem["can_decide"] != false || pItem["target_agent_name"] != "agent of Owner Operator · Claude Code" {
 			t.Fatalf("unexpected teammate pending_invites item: %v", pItem)
 		}
 

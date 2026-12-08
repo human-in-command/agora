@@ -546,13 +546,17 @@ func TestUIOverviewLiaisonsAndSharingParityPG(t *testing.T) {
 			}
 		}
 
-		// Top-level liaisons: opaque lent agent visible to teammate.
+		// Top-level liaisons: opaque lent agent visible to teammate under public fallback name (never raw folder name).
+		const wantPublicLent = "agent of Studio Owner · Claude Code"
+		if strings.Contains(raw, "lent-agent") {
+			t.Errorf("SECURITY LEAK: teammate overview exposed raw agent name \"lent-agent\": %s", raw)
+		}
 		liaisons, _ := body["liaisons"].([]any)
 		if len(liaisons) != 1 {
 			t.Fatalf("teammate liaisons len=%d, want 1 (raw=%s)", len(liaisons), raw)
 		}
 		l0 := liaisons[0].(map[string]any)
-		if l0["agent_name"] != "lent-agent" || l0["owner_display_name"] != "Studio Owner" || l0["is_mine"] != false || l0["listening"] != true {
+		if l0["agent_name"] != wantPublicLent || l0["public_name_source"] != "fallback" || l0["owner_display_name"] != "Studio Owner" || l0["is_mine"] != false || l0["listening"] != true {
 			t.Fatalf("unexpected teammate liaison: %v", l0)
 		}
 
@@ -563,7 +567,7 @@ func TestUIOverviewLiaisonsAndSharingParityPG(t *testing.T) {
 			t.Fatalf("teammate sessions len=%d, want 1 (only lia01): %v", len(sessions), sessions)
 		}
 		s0 := sessions[0].(map[string]any)
-		if s0["code"] != "lia01" || s0["agent_handle"] != "lent-agent" || s0["repo"] != "" || s0["model"] != nil || s0["metrics"] != nil || s0["presence_note"] != nil {
+		if s0["code"] != "lia01" || s0["agent_handle"] != wantPublicLent || s0["agent_name"] != wantPublicLent || s0["public_name_source"] != "fallback" || s0["repo"] != "" || s0["model"] != nil || s0["metrics"] != nil || s0["presence_note"] != nil {
 			t.Fatalf("teammate session not properly redacted: %v", s0)
 		}
 		if sl, _ := s0["liaisons"].([]any); len(sl) != 1 {
@@ -583,8 +587,8 @@ func TestUIOverviewLiaisonsAndSharingParityPG(t *testing.T) {
 			t.Fatalf("teammate shared thread missing sharing: %v", th0["sharing"])
 		}
 		ext, _ := th0["external"].([]any)
-		if len(ext) != 1 || ext[0].(map[string]any)["name"] != "lent-agent" || ext[0].(map[string]any)["owner"] != "Studio Owner" {
-			t.Fatalf("expected lent-agent in teammate's external list, got %v", ext)
+		if len(ext) != 1 || ext[0].(map[string]any)["name"] != wantPublicLent || ext[0].(map[string]any)["owner"] != "Studio Owner" {
+			t.Fatalf("expected masked lent agent in teammate's external list, got %v", ext)
 		}
 
 		// Sharing summary includes team, members with has_machine flags, lent agent, and shared thread.

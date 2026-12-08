@@ -178,14 +178,18 @@ type DeliveryItem struct {
 	MessageKind    string
 	Content        string
 	CreatedAt      time.Time
-	AuthorHandle      string
-	AuthorName        string
-	AuthorType        string
-	AuthorRepo        string
-	AuthorRole        string
-	AuthorCode        string
-	AuthorOwnerUserID int64
-	AuthorExternal    bool
+	AuthorAgentID          int64
+	AuthorHandle           string
+	AuthorName             string
+	AuthorPublicName       string
+	AuthorPublicNameSource string
+	AuthorOwnerName        string
+	AuthorType             string
+	AuthorRepo             string
+	AuthorRole             string
+	AuthorCode             string
+	AuthorOwnerUserID      int64
+	AuthorExternal         bool
 	IsRequest         bool
 	RequestForMe      bool
 	BreadcrumbKind    string
@@ -353,8 +357,8 @@ func FormatToolOutageText(tool, machine string, since *time.Time, now time.Time)
 }
 
 // MaskCrossOwnerDeliveryItem strips cross-owner metadata (@machine handle, repo,
-// session_code) and marks AuthorExternal when the item's author belongs to a
-// different owner than viewerOwnerUserID.
+// session_code, raw folder-derived name) and marks AuthorExternal when the
+// item's author belongs to a different owner than viewerOwnerUserID.
 func MaskCrossOwnerDeliveryItem(it DeliveryItem, viewerOwnerUserID int64) DeliveryItem {
 	if viewerOwnerUserID <= 0 || it.AuthorOwnerUserID <= 0 || it.AuthorOwnerUserID == viewerOwnerUserID {
 		return it
@@ -363,6 +367,19 @@ func MaskCrossOwnerDeliveryItem(it DeliveryItem, viewerOwnerUserID int64) Delive
 	it.AuthorRepo = ""
 	it.AuthorCode = ""
 	it.AuthorExternal = true
+	if !IsHumanAgentType(it.AuthorType) && !IsGuestAgentType(it.AuthorType) {
+		if pub := strings.TrimSpace(it.AuthorPublicName); pub != "" {
+			it.AuthorName = pub
+		} else {
+			resolved := ResolvePublicAgentName(PublicAgentNameInput{
+				OwnerDisplayName: it.AuthorOwnerName,
+				AgentType:        it.AuthorType,
+			})
+			it.AuthorName = resolved.Name
+			it.AuthorPublicName = resolved.Name
+			it.AuthorPublicNameSource = resolved.Source
+		}
+	}
 	return it
 }
 

@@ -100,10 +100,12 @@ type InviteParticipantResult struct {
 
 	// Offline is set when the target agent has no live session: the invitation
 	// waits for its next session instead of adding a participant.
-	Offline             bool
-	OfflineInvitationID int64
-	OfflineExpiresAt    time.Time
-	Warning             string
+	Offline              bool
+	OfflineInvitationID  int64
+	OfflineExpiresAt     time.Time
+	OfflineTargetAgentID int64
+	OfflineTargetHandle  string
+	Warning              string
 }
 
 // offlineInvitationTTL is how long an invitation waits for an agent's next session.
@@ -363,7 +365,7 @@ func (s *MessagingService) CreateThread(ctx context.Context, actor domain.Actor,
 			participantKey(creator.agentID, creator.sessionID): {},
 		}
 		for _, raw := range in.Participants {
-			target, err := s.resolveTargetInScope(txCtx, actor, raw, teamID)
+			target, err := s.resolveTargetInScope(txCtx, actor, raw, 0, teamID)
 			if err != nil {
 				return err
 			}
@@ -686,8 +688,9 @@ func (s *MessagingService) JoinThread(ctx context.Context, actor domain.Actor, t
 				byKind = "human"
 			}
 			evData, _ := json.Marshal(map[string]any{
-				"by":  byKind,
-				"who": me.handle,
+				"by":       byKind,
+				"who":      me.handle,
+				"agent_id": me.agentID,
 			})
 			sysMsg, err := s.repo.CreateMessage(txCtx, domain.Message{
 				ThreadID:        th.ID,
@@ -776,9 +779,10 @@ func (s *MessagingService) InviteParticipant(ctx context.Context, actor domain.A
 		notifyUsers   []int64
 		pendingInvite *domain.PendingAgentInvite
 		pendingNew    bool
-		offlineInvID  int64
-		offlineExpiry time.Time
-		offlineHandle string
+		offlineInvID         int64
+		offlineExpiry        time.Time
+		offlineHandle        string
+		offlineTargetAgentID int64
 	)
 
 	err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
@@ -797,7 +801,7 @@ func (s *MessagingService) InviteParticipant(ctx context.Context, actor domain.A
 		if err != nil {
 			return err
 		}
-		target, err := s.resolveTargetInScope(txCtx, actor, in.AgentRef, th.TeamID)
+		target, err := s.resolveTargetInScope(txCtx, actor, in.AgentRef, th.ID, th.TeamID)
 		if err != nil {
 			// In an open team thread, allow resolving a teammate's private agent
 			// by agent@machine handle so we can create a pending owner-approval
@@ -965,9 +969,11 @@ func (s *MessagingService) InviteParticipant(ctx context.Context, actor domain.A
 				}
 				if created {
 					evPayload, _ := json.Marshal(map[string]any{
-						"invite": target.handle,
-						"by":     inviter.handle,
-						"state":  "pending",
+						"invite":      target.handle,
+						"agent_id":    target.agentID,
+						"by":          inviter.handle,
+						"by_agent_id": inviter.agentID,
+						"state":       "pending",
 					})
 					sysMsg, msgErr := s.repo.CreateMessage(txCtx, domain.Message{
 						ThreadID:        th.ID,
@@ -1002,6 +1008,7 @@ func (s *MessagingService) InviteParticipant(ctx context.Context, actor domain.A
 				offlineInvID = invID
 				offlineExpiry = expires
 				offlineHandle = target.handle
+				offlineTargetAgentID = target.agentID
 				return nil
 			}
 		}
@@ -1022,8 +1029,10 @@ func (s *MessagingService) InviteParticipant(ctx context.Context, actor domain.A
 		if wasAdded {
 			inviteRef := target.displayRef()
 			evPayload, _ := json.Marshal(map[string]any{
-				"invite": inviteRef,
-				"qui":    inviter.handle,
+				"invite":      inviteRef,
+				"agent_id":    target.agentID,
+				"qui":         inviter.handle,
+				"by_agent_id": inviter.agentID,
 			})
 			sysMsg, err := s.repo.CreateMessage(txCtx, domain.Message{
 				ThreadID:        th.ID,
@@ -1097,10 +1106,12 @@ func (s *MessagingService) InviteParticipant(ctx context.Context, actor domain.A
 			return InviteParticipantResult{}, err
 		}
 		return InviteParticipantResult{
-			Thread:              detail,
-			Offline:             true,
-			OfflineInvitationID: offlineInvID,
-			OfflineExpiresAt:    offlineExpiry,
+			Thread:               detail,
+			Offline:              true,
+			OfflineInvitationID:  offlineInvID,
+			OfflineExpiresAt:     offlineExpiry,
+			OfflineTargetAgentID: offlineTargetAgentID,
+			OfflineTargetHandle:  offlineHandle,
 			Warning: fmt.Sprintf("%s has no open session: the invitation is waiting for its next session, which will join the thread (expires %s).",
 				offlineHandle, offlineExpiry.UTC().Format("2006-01-02 15:04")),
 		}, nil
@@ -1628,7 +1639,7 @@ func (s *MessagingService) PostMessage(ctx context.Context, actor domain.Actor, 
 
 			if len(in.RequestRecipients) > 0 {
 				for _, raw := range in.RequestRecipients {
-					t, err := s.resolveTargetInScope(txCtx, actor, raw, th.TeamID)
+					t, err := s.resolveTargetInScope(txCtx, actor, raw, th.ID, th.TeamID)
 					if err != nil {
 						return err
 					}
@@ -1676,6 +1687,9 @@ func (s *MessagingService) PostMessage(ctx context.Context, actor domain.Actor, 
 							var others []string
 							for _, p := range parts {
 								if p.AgentID != t.agentID || p.SessionCode == "" {
+									continue
+								}
+								if actor.UserID > 0 && p.OwnerUserID > 0 && p.OwnerUserID != actor.UserID && !isHumanAgentType(p.AgentType) {
 									continue
 								}
 								item := p.Handle() + "#" + p.SessionCode
@@ -2019,7 +2033,7 @@ func (s *MessagingService) PostMessage(ctx context.Context, actor domain.Actor, 
 				if missedTotal > 0 {
 					lines := make([]string, 0, len(missedRows))
 					for _, mr := range missedRows {
-						lines = append(lines, mr.FormatLine())
+						lines = append(lines, mr.FormatLineForViewer(actor.UserID))
 					}
 					if !pushed {
 						var how string
@@ -3458,10 +3472,50 @@ func (s *MessagingService) verifyParticipantAdmission(
 	return nil
 }
 
-func (s *MessagingService) resolveTargetInScope(ctx context.Context, actor domain.Actor, raw string, teamID *int64) (resolvedTarget, error) {
+func (s *MessagingService) resolveTargetInScope(ctx context.Context, actor domain.Actor, raw string, threadID int64, teamID *int64) (resolvedTarget, error) {
 	base := strings.TrimSpace(raw)
 	if idx := strings.IndexByte(base, '#'); idx >= 0 {
 		base = strings.TrimSpace(base[:idx])
+	}
+	if agentID, ok := domain.ParsePublicAgentRef(base); ok {
+		if threadID <= 0 {
+			return resolvedTarget{}, domain.NotFound(
+				apiv3.CodeUnknownAgent,
+				fmt.Sprintf("No declared identity matches %q.", raw),
+				"Use agent:<id> only for a participant of the current thread, or dispo:<n> for a team availability.",
+			)
+		}
+		parts, err := s.repo.ListParticipants(ctx, threadID)
+		if err != nil {
+			return resolvedTarget{}, err
+		}
+		var matched *domain.ThreadParticipant
+		for i := range parts {
+			if parts[i].AgentID != agentID {
+				continue
+			}
+			if matched == nil || (matched.SessionID == nil && parts[i].SessionID != nil) {
+				p := parts[i]
+				matched = &p
+			}
+		}
+		if matched == nil {
+			return resolvedTarget{}, domain.NotFound(
+				apiv3.CodeUnknownAgent,
+				fmt.Sprintf("No declared identity matches %q.", raw),
+				"Check the participant reference in this thread.",
+			)
+		}
+		return resolvedTarget{
+			agentID:     matched.AgentID,
+			sessionID:   matched.SessionID,
+			machineID:   matched.MachineID,
+			ownerUserID: matched.OwnerUserID,
+			agentName:   matched.AgentName,
+			agentType:   matched.AgentType,
+			handle:      matched.Ref(),
+			sessionRole: matched.SessionRole,
+		}, nil
 	}
 	if strings.HasPrefix(strings.ToLower(base), "dispo:") {
 		idStr := strings.TrimSpace(base[len("dispo:"):])
@@ -3739,6 +3793,39 @@ func (s *MessagingService) PublishThreadWakeup(
 	}
 	notifyMach, notifyUsers := collectAudience(th, parts)
 	s.publishThreadEvent(ctx, th, notifyMach, notifyUsers, eventType, payload, at)
+}
+
+// ResolvePublicAgentNames delegates batch public-name resolution to the
+// repository port so adapters share a single PostgreSQL implementation.
+func (s *MessagingService) ResolvePublicAgentNames(
+	ctx context.Context,
+	agentIDs []int64,
+	sessionByAgent map[int64]int64,
+) map[int64]domain.PublicAgentName {
+	if s == nil || len(agentIDs) == 0 {
+		return nil
+	}
+	if resolver, ok := s.repo.(ports.PublicAgentNameResolver); ok {
+		return resolver.ResolvePublicAgentNames(ctx, agentIDs, sessionByAgent)
+	}
+	return nil
+}
+
+// ResolveThreadAgentIDsByRefs delegates thread-scoped legacy handle and bare
+// agent name resolution to the repository port.
+func (s *MessagingService) ResolveThreadAgentIDsByRefs(
+	ctx context.Context,
+	threadID int64,
+	handles []string,
+	bareNames []string,
+) []int64 {
+	if s == nil || threadID <= 0 || (len(handles) == 0 && len(bareNames) == 0) {
+		return nil
+	}
+	if resolver, ok := s.repo.(ports.PublicAgentNameResolver); ok {
+		return resolver.ResolveThreadAgentIDsByRefs(ctx, threadID, handles, bareNames)
+	}
+	return nil
 }
 
 func (s *MessagingService) publishThreadEvent(

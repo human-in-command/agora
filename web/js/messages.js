@@ -33,6 +33,7 @@ import { working } from './activity.js';
 import { longPress, reactButton, openPalette, reactionsRow } from './reactions.js';
 import { canReact } from './reactions-pure.js';
 import { canQuickReply } from './quote-pure.js';
+import { isExternalAgent, shouldAppendOwner } from './agent-name-pure.js';
 import { openImage, recordImages } from './viewer.js';
 import { participantOwnerLabel } from './layout-pure.js';
 import { isSummaryFlipEligible, createSummaryFlipStore, shouldFlipOnKey, SUMMARY_FLIP_INTERACTIVE_SELECTOR } from './summary-flip-pure.js';
@@ -429,10 +430,11 @@ function msgHead(m, deleteBtn) {
   const a = m.author;
   const human = a && a.agent_type === HUMAN_TYPE;
   const col = a && a.session_code ? sessionStyle(a.session_code, a.repo) : null;
-  const lentOwner = !human && a ? participantOwnerLabel(a, null) : null;
+  const showLentOwner = !human && a && (a.session_role || shouldAppendOwner(a));
+  const lentOwner = showLentOwner ? participantOwnerLabel(a, null) : null;
   // The name of the session alone (role, else code) in the color of the session; full
   // address and path "machine › repository › tool" on hover.
-  const titleText = a ? (human ? (a.handle || authorName(a)) : [sessionAddress(a), identText(a)].join('\n')) : null;
+  const titleText = a ? (human ? (a.handle || authorName(a)) : [sessionAddress(a), identText(a)].filter(Boolean).join('\n')) : null;
   return h('div', { class: 'msg-head' },
     h('div', { class: 'msg-who', title: titleText },
       col ? h('span', { class: 'sess-dot', style: col, 'aria-hidden': 'true' }) : null,
@@ -995,7 +997,9 @@ export function messageEl(m, byId, group, withdrawal) {
   if (replyable(m)) head.insertBefore(quickReplyButton(m), menuAnchor);
   const dataAttrs = m._local ? { localId: String(m.id) } : { mid: m.id };
   if (!human && m.author) {
-    const bare = String(m.author.name || (m.author.handle || '').split('@')[0] || '').toLowerCase();
+    const bare = isExternalAgent(m.author)
+      ? String(m.author.ref || m.author.name || '').toLowerCase()
+      : String(m.author.name || (m.author.handle || '').split('@')[0] || '').toLowerCase();
     if (bare) dataAttrs.lentAgent = bare;
   }
   const localStateEl = m._local && m._etatLocal === 'envoi'

@@ -226,7 +226,7 @@ func (rt *Router) handleSetMessageHidden(w http.ResponseWriter, r *http.Request,
 		if authorSession != nil {
 			sessIDs = []int64{*authorSession}
 		}
-		agentsMap, sessMap := rt.lookupAgentIdentities(r.Context(), []int64{*authorAgent}, sessIDs)
+		agentsMap, sessMap := rt.lookupAgentIdentities(r.Context(), actor.UserID, []int64{*authorAgent}, sessIDs)
 		ident, ok := agentsMap[*authorAgent]
 		if !ok || ident.Handle == "" {
 			var name, mach string
@@ -260,7 +260,7 @@ func (rt *Router) handleSetMessageHidden(w http.ResponseWriter, r *http.Request,
 				}
 			}
 		}
-		authorObj = ident.toJSON()
+		authorObj = ident.toJSONForViewer(actor.UserID)
 	}
 	var sumVal any
 	if summary != nil {

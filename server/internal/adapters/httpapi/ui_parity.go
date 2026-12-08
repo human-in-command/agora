@@ -181,6 +181,7 @@ func (rt *Router) buildUIRecentJSON(ctx context.Context, actor domain.Actor, r *
 
 		recentSelect := `
 			SELECT msg.id, msg.thread_id, msg.kind,
+			       COALESCE(a.id, 0),
 			       COALESCE(a.name, ''),
 			       COALESCE(CASE WHEN a.agent_type IN ('human', 'humain') THEN a.name || '@agora' ELSE a.name || '@' || m.name END, ''),
 			       COALESCE(a.agent_type, ''),
@@ -212,33 +213,63 @@ func (rt *Router) buildUIRecentJSON(ctx context.Context, actor domain.Actor, r *
 		if msgQuery != "" {
 			if rows, err := rt.deps.DB.Query(ctx, msgQuery, msgArgs...); err == nil {
 				defer rows.Close()
+				type rawRecent struct {
+					id, tid, agentID                     int64
+					kind, authorName, author, agentType  string
+					external                             bool
+					code                                 string
+					createdAt                            time.Time
+				}
+				var rawList []rawRecent
+				var foreignIDs []int64
 				for rows.Next() {
-					var id, tid int64
-					var kind, authorName, author, agentType, code string
-					var external bool
-					var createdAt time.Time
-					if err := rows.Scan(&id, &tid, &kind, &authorName, &author, &agentType, &external, &code, &createdAt); err == nil {
-						ts := createdAt.UTC().Format(time.RFC3339Nano)
-						var handleVal any = author
-						var sessCodeVal any = nullableString(code)
-						if external {
-							author = authorName
-							handleVal = nil
-							sessCodeVal = nil
+					var r rawRecent
+					if err := rows.Scan(&r.id, &r.tid, &r.kind, &r.agentID, &r.authorName, &r.author, &r.agentType, &r.external, &r.code, &r.createdAt); err == nil {
+						if r.external && r.agentID > 0 && !isHumanAgentType(r.agentType) && !domain.IsGuestAgentType(r.agentType) {
+							foreignIDs = append(foreignIDs, r.agentID)
 						}
-						items = append(items, map[string]any{
-							"id":           id,
-							"thread_id":    tid,
-							"kind":         kind,
-							"author":       author,
-							"handle":       handleVal,
-							"agent_type":   agentType,
-							"external":     external,
-							"session_code": sessCodeVal,
-							"created_at":   ts,
-							"at":           ts,
-						})
+						rawList = append(rawList, r)
 					}
+				}
+				pubNames := rt.resolvePublicAgentNames(ctx, foreignIDs, nil)
+				for _, r := range rawList {
+					ts := r.createdAt.UTC().Format(time.RFC3339Nano)
+					author := r.author
+					var handleVal any = author
+					var sessCodeVal any = nullableString(r.code)
+					var pubSrc any
+					if r.external {
+						if r.agentID > 0 && !isHumanAgentType(r.agentType) && !domain.IsGuestAgentType(r.agentType) {
+							if pn, ok := pubNames[r.agentID]; ok {
+								author = pn.Name
+								pubSrc = pn.Source
+							} else {
+								pn := domain.ResolvePublicAgentName(domain.PublicAgentNameInput{AgentType: r.agentType})
+								author = pn.Name
+								pubSrc = pn.Source
+							}
+						} else {
+							author = r.authorName
+						}
+						handleVal = nil
+						sessCodeVal = nil
+					}
+					entry := map[string]any{
+						"id":           r.id,
+						"thread_id":    r.tid,
+						"kind":         r.kind,
+						"author":       author,
+						"handle":       handleVal,
+						"agent_type":   r.agentType,
+						"external":     r.external,
+						"session_code": sessCodeVal,
+						"created_at":   ts,
+						"at":           ts,
+					}
+					if pubSrc != nil {
+						entry["public_name_source"] = pubSrc
+					}
+					items = append(items, entry)
 				}
 			}
 		}
@@ -425,7 +456,7 @@ func (rt *Router) buildUIForYouJSON(ctx context.Context, actor domain.Actor, dat
 		if content == "" {
 			content = strings.TrimSpace(q.Summary)
 		}
-		questions = append(questions, map[string]any{
+		qObj := map[string]any{
 			"request_id":          q.MessageID,
 			"message_id":          q.MessageID,
 			"thread_id":           q.ThreadID,
@@ -440,7 +471,23 @@ func (rt *Router) buildUIForYouJSON(ctx context.Context, actor domain.Actor, dat
 			"recommended":         q.Recommended,
 			"created_at":          q.CreatedAt.UTC().Format(time.RFC3339Nano),
 			"late":                computeRequestLate(q, now, 15),
-		})
+		}
+		if q.AuthorExternal {
+			qObj["author_external"] = true
+			if q.AuthorAgentType != "" {
+				qObj["author_agent_type"] = formatAgentTypeV3(q.AuthorAgentType)
+			}
+			if q.AuthorPublicNameSource != "" {
+				qObj["author_public_name_source"] = q.AuthorPublicNameSource
+			}
+			if q.AuthorOwnerName != "" {
+				qObj["author_owner_display_name"] = q.AuthorOwnerName
+			}
+			if q.AuthorRef != "" {
+				qObj["author_ref"] = q.AuthorRef
+			}
+		}
+		questions = append(questions, qObj)
 	}
 
 	enrollments := make([]map[string]any, 0, len(data.PendingEnrollments))
@@ -626,6 +673,7 @@ func (rt *Router) buildUIForYouJSON(ctx context.Context, actor domain.Actor, dat
 					         WHEN a.agent_type IN ('human', 'humain') THEN a.name || '@agora'
 					         ELSE a.name || '@' || mach.name
 					       END,
+					       COALESCE(a.id, 0),
 					       COALESCE(a.name, ''),
 					       COALESCE(a.agent_type, ''),
 					       COALESCE(a.user_id, mach.owner_user_id, 0)
@@ -640,25 +688,44 @@ func (rt *Router) buildUIForYouJSON(ctx context.Context, actor domain.Actor, dat
 					LEFT JOIN agents a ON a.id = m.author_agent
 					LEFT JOIN machines mach ON mach.id = a.machine_id
 				`, rawTIDs); lvErr == nil {
+					type rawLV struct {
+						tid      int64
+						lv       lastVisRow
+						agentID  int64
+						aName    string
+						aType    string
+						ownerUID int64
+					}
+					var rawLVs []rawLV
+					var foreignLVIDs []int64
 					for lvRows.Next() {
-						var tid int64
-						var lv lastVisRow
-						var aName, aType string
-						var ownerUID int64
-						if lvRows.Scan(&tid, &lv.id, &lv.kind, &lv.author, &aName, &aType, &ownerUID) == nil {
-							if lv.author != nil && isForeignOwner(actor.UserID, ownerUID) && !isHumanAgentType(aType) {
-								masked := aName
-								lv.author = &masked
+						var r rawLV
+						if lvRows.Scan(&r.tid, &r.lv.id, &r.lv.kind, &r.lv.author, &r.agentID, &r.aName, &r.aType, &r.ownerUID) == nil {
+							if r.lv.author != nil && r.agentID > 0 && isForeignOwner(actor.UserID, r.ownerUID) && !isHumanAgentType(r.aType) && !domain.IsGuestAgentType(r.aType) {
+								foreignLVIDs = append(foreignLVIDs, r.agentID)
 							}
-							lastVisByThread[tid] = lv
+							rawLVs = append(rawLVs, r)
 						}
 					}
 					lvRows.Close()
+					lvPub := rt.resolvePublicAgentNames(ctx, foreignLVIDs, nil)
+					for _, r := range rawLVs {
+						if r.lv.author != nil && r.agentID > 0 && isForeignOwner(actor.UserID, r.ownerUID) && !isHumanAgentType(r.aType) && !domain.IsGuestAgentType(r.aType) {
+							var masked string
+							if pn, ok := lvPub[r.agentID]; ok {
+								masked = pn.Name
+							} else {
+								masked = domain.ResolvePublicAgentName(domain.PublicAgentNameInput{AgentType: r.aType}).Name
+							}
+							r.lv.author = &masked
+						}
+						lastVisByThread[r.tid] = r.lv
+					}
 				}
 				if eRows, eErr := rt.deps.DB.Query(ctx, `
 					SELECT t.tid,
 					       CASE WHEN a.agent_type IN ('human', 'humain') THEN a.name || '@agora' ELSE a.name || '@' || mach.name END,
-					       a.name,
+					       a.id, a.name,
 					       COALESCE(a.user_id, mach.owner_user_id, 0),
 					       s.code, s.role, a.agent_type, `+sessionRepoSQLExpr("'aucun'")+`,
 					       COALESCE(NULLIF(m.summary, ''), LEFT(m.content, 160)),
@@ -676,45 +743,70 @@ func (rt *Router) buildUIForYouJSON(ctx context.Context, actor domain.Actor, dat
 					LEFT JOIN sessions s ON s.id = m.author_session
 					ORDER BY t.tid ASC, m.id DESC
 				`, rawTIDs); eErr == nil {
+					type rawExcerpt struct {
+						tid, agentID, ownerUID            int64
+						author, aName, aType, aRepo, exc  string
+						sCode, sRole, evt                 *string
+						evtRaw                            []byte
+						createdAt                         time.Time
+					}
+					var rawExcs []rawExcerpt
+					var foreignExcIDs []int64
 					for eRows.Next() {
-						var tid int64
-						var author, aName, aType, aRepo, excerpt string
-						var ownerUID int64
-						var sCode, sRole, evt *string
-						var evtRaw []byte
-						var createdAt time.Time
-						if eRows.Scan(&tid, &author, &aName, &ownerUID, &sCode, &sRole, &aType, &aRepo, &excerpt, &createdAt, &evt, &evtRaw) == nil {
-							var evtData any
-							if len(evtRaw) > 0 {
-								_ = json.Unmarshal(evtRaw, &evtData)
+						var r rawExcerpt
+						if eRows.Scan(&r.tid, &r.author, &r.agentID, &r.aName, &r.ownerUID, &r.sCode, &r.sRole, &r.aType, &r.aRepo, &r.exc, &r.createdAt, &r.evt, &r.evtRaw) == nil {
+							if isForeignOwner(actor.UserID, r.ownerUID) && !isHumanAgentType(r.aType) && !domain.IsGuestAgentType(r.aType) {
+								foreignExcIDs = append(foreignExcIDs, r.agentID)
 							}
-							isForeign := isForeignOwner(actor.UserID, ownerUID)
-							isGuest := isGatewayParticipant(aType, "", author)
-							if isForeign {
-								if !isHumanAgentType(aType) {
-									author = aName
-									sCode = nil
-								}
-								aRepo = ""
-							}
-							entry := map[string]any{
-								"author":              author,
-								"auteur_session_code": sCode,
-								"auteur_session_role": sRole,
-								"author_type":         aType,
-								"author_repo":         aRepo,
-								"excerpt":             excerpt,
-								"created_at":          createdAt.UTC().Format(time.RFC3339Nano),
-								"event":               evt,
-								"event_data":          evtData,
-							}
-							if isForeign || isGuest {
-								entry["external"] = true
-							}
-							excerptsByThread[tid] = append(excerptsByThread[tid], entry)
+							rawExcs = append(rawExcs, r)
 						}
 					}
 					eRows.Close()
+					excPub := rt.resolvePublicAgentNames(ctx, foreignExcIDs, nil)
+					for _, r := range rawExcs {
+						var evtData any
+						if len(r.evtRaw) > 0 {
+							_ = json.Unmarshal(r.evtRaw, &evtData)
+						}
+						isForeign := isForeignOwner(actor.UserID, r.ownerUID)
+						isGuest := isGatewayParticipant(r.aType, "", r.author)
+						author := r.author
+						sCode := r.sCode
+						aRepo := r.aRepo
+						var pubSrc any
+						if isForeign {
+							if !isHumanAgentType(r.aType) && !isGuest {
+								if pn, ok := excPub[r.agentID]; ok {
+									author = pn.Name
+									pubSrc = pn.Source
+								} else {
+									pn := domain.ResolvePublicAgentName(domain.PublicAgentNameInput{AgentType: r.aType})
+									author = pn.Name
+									pubSrc = pn.Source
+								}
+								sCode = nil
+							}
+							aRepo = ""
+						}
+						entry := map[string]any{
+							"author":              author,
+							"auteur_session_code": sCode,
+							"auteur_session_role": r.sRole,
+							"author_type":         r.aType,
+							"author_repo":         aRepo,
+							"excerpt":             r.exc,
+							"created_at":          r.createdAt.UTC().Format(time.RFC3339Nano),
+							"event":               r.evt,
+							"event_data":          evtData,
+						}
+						if isForeign || isGuest {
+							entry["external"] = true
+						}
+						if pubSrc != nil {
+							entry["public_name_source"] = pubSrc
+						}
+						excerptsByThread[r.tid] = append(excerptsByThread[r.tid], entry)
+					}
 				}
 			}
 
@@ -1422,7 +1514,7 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 			return code
 		}
 		if rows, err := rt.deps.DB.Query(ctx, `
-			SELECT s.id, m.id, COALESCE(m.owner_user_id, 0), COALESCE(NULLIF(ou.display_name, ''), ou.login, ''),
+			SELECT s.id, a.id, m.id, COALESCE(m.owner_user_id, 0), COALESCE(NULLIF(ou.display_name, ''), ou.login, ''),
 			       s.code, COALESCE(s.role, ''),
 			       CASE WHEN a.agent_type IN ('human', 'humain') THEN a.name || '@agora' ELSE a.name || '@' || m.name END,
 			       a.name,
@@ -1485,6 +1577,7 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 		`, actor.UserID, now, presenceCut, windowStart, allTime); err == nil {
 			type sessRow struct {
 				id               int64
+				agentID          int64
 				machineID        int64
 				ownerUserID      int64
 				ownerDisplayName string
@@ -1520,7 +1613,7 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 			for rows.Next() {
 				var sr sessRow
 				if err := rows.Scan(
-					&sr.id, &sr.machineID, &sr.ownerUserID, &sr.ownerDisplayName,
+					&sr.id, &sr.agentID, &sr.machineID, &sr.ownerUserID, &sr.ownerDisplayName,
 					&sr.code, &sr.role, &sr.handle, &sr.agentName, &sr.repo, &sr.agentType,
 					&sr.startedAt, &sr.endedAt, &sr.lastSeenAt,
 					&sr.wakeMode, &sr.model, &sr.reasoning, &sr.pushPausedAt, &sr.delivBlocked,
@@ -1642,6 +1735,16 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 				}
 			}
 
+			var foreignSessAgentIDs []int64
+			foreignSessByAgent := make(map[int64]int64)
+			for _, sr := range sList {
+				if sr.ownerUserID != actor.UserID && sr.agentID > 0 && !domain.IsHumanAgentType(sr.agentType) && !domain.IsGuestAgentType(sr.agentType) {
+					foreignSessAgentIDs = append(foreignSessAgentIDs, sr.agentID)
+					foreignSessByAgent[sr.agentID] = sr.id
+				}
+			}
+			foreignSessPubNames := rt.resolvePublicAgentNames(ctx, foreignSessAgentIDs, foreignSessByAgent)
+
 			nextSlot := len(repoSlots)
 			sessOwnerIDs := make([]int64, 0, len(sList))
 			for _, sr := range sList {
@@ -1740,6 +1843,8 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 					effortVal       any
 					levelVal        any
 					agentHandleVal  string
+					agentNameVal    string
+					pubSrcVal       any
 					repoVal         string
 					delivBlockedVal any
 				)
@@ -1763,10 +1868,23 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 					effortVal = sr.reasoning
 					levelVal = resolvedSessionLevelVal(sr.agentType, sr.model, effortStringFromVal(sr.reasoning), levelOverridesByOwner[sr.ownerUserID])
 					agentHandleVal = sr.handle
+					agentNameVal = sr.agentName
 					repoVal = sr.repo
 					delivBlockedVal = sr.delivBlocked
 				} else {
-					agentHandleVal = sr.agentName
+					if pn, ok := foreignSessPubNames[sr.agentID]; ok {
+						agentHandleVal = pn.Name
+						agentNameVal = pn.Name
+						pubSrcVal = pn.Source
+					} else {
+						pn := domain.ResolvePublicAgentName(domain.PublicAgentNameInput{
+							OwnerDisplayName: sr.ownerDisplayName,
+							AgentType:        sr.agentType,
+						})
+						agentHandleVal = pn.Name
+						agentNameVal = pn.Name
+						pubSrcVal = pn.Source
+					}
 					repoVal = ""
 				}
 				sessLiaisons := availData.liaisonsBySession[sr.id]
@@ -1798,7 +1916,7 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 				if chainStarted.IsZero() {
 					chainStarted = sr.startedAt
 				}
-				sessionsOut = append(sessionsOut, map[string]any{
+				sessEntry := map[string]any{
 					"session_id":         sr.id,
 					"code":               sr.code,
 					"role":               nullableString(sr.role),
@@ -1812,7 +1930,7 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 					"in_turn":            inTurn,
 					"warning":            warningVal,
 					"agent_handle":       agentHandleVal,
-					"agent_name":         sr.agentName,
+					"agent_name":         agentNameVal,
 					"owner_display_name": sr.ownerDisplayName,
 					"is_mine":            isOwned,
 					"repo":               repoVal,
@@ -1836,7 +1954,11 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 					"handed_off":         fold.HandedOff[sr.id],
 					"chain":              chainCode,
 					"handoff_codes":      handoffCodes,
-				})
+				}
+				if pubSrcVal != nil {
+					sessEntry["public_name_source"] = pubSrcVal
+				}
+				sessionsOut = append(sessionsOut, sessEntry)
 			}
 		}
 
@@ -2043,6 +2165,7 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 				}
 				if lRows, lErr := rt.deps.DB.Query(ctx, `
 					SELECT t.tid, m.id, s.code,
+					       COALESCE(a.id, 0),
 					       COALESCE(CASE WHEN a.agent_type IN ('human', 'humain') THEN COALESCE(NULLIF(u.display_name, ''), a.name) ELSE a.name END, ''),
 					       COALESCE(a.user_id, mc.owner_user_id, 0),
 					       COALESCE(a.agent_type, ''),
@@ -2062,38 +2185,80 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 					LEFT JOIN users u ON u.id = a.user_id
 					ORDER BY t.tid ASC, m.id DESC
 				`, thIDs); lErr == nil {
+					type rawLast3 struct {
+						tid, mid, agentID, authorOwner int64
+						aCode                          *string
+						aName, aType, summary, excerpt string
+						ts                             time.Time
+					}
+					var rawL3 []rawLast3
+					var foreignL3IDs []int64
 					for lRows.Next() {
-						var tid, mid, authorOwner int64
-						var aCode *string
-						var aName, aType, summary, excerpt string
-						var ts time.Time
-						if lRows.Scan(&tid, &mid, &aCode, &aName, &authorOwner, &aType, &ts, &summary, &excerpt) == nil {
-							isExternal := (authorOwner > 0 && authorOwner != actor.UserID) || aType == "invite" || aType == "guest"
-							var codeVal any = aCode
-							if isExternal {
-								codeVal = nil
+						var r rawLast3
+						if lRows.Scan(&r.tid, &r.mid, &r.aCode, &r.agentID, &r.aName, &r.authorOwner, &r.aType, &r.ts, &r.summary, &r.excerpt) == nil {
+							if r.agentID > 0 && isForeignOwner(actor.UserID, r.authorOwner) && !isHumanAgentType(r.aType) && !domain.IsGuestAgentType(r.aType) {
+								foreignL3IDs = append(foreignL3IDs, r.agentID)
 							}
-							entry := map[string]any{
-								"id":          mid,
-								"author_code": codeVal,
-								"author_name": aName,
-								"created_at":  ts.UTC().Format(time.RFC3339Nano),
-							}
-							if isExternal {
-								entry["external"] = true
-								entry["externe"] = true
-							}
-							if summary != "" {
-								entry["summary"] = summary
-							} else {
-								entry["excerpt"] = excerpt
-							}
-							last3ByThread[tid] = append(last3ByThread[tid], entry)
+							rawL3 = append(rawL3, r)
 						}
 					}
 					lRows.Close()
+					l3Pub := rt.resolvePublicAgentNames(ctx, foreignL3IDs, nil)
+					for _, r := range rawL3 {
+						isForeign := isForeignOwner(actor.UserID, r.authorOwner)
+						isExternal := isForeign || r.aType == "invite" || r.aType == "guest"
+						var codeVal any = r.aCode
+						authorName := r.aName
+						var pubSrc any
+						if isExternal {
+							codeVal = nil
+						}
+						if isForeign && r.agentID > 0 && !isHumanAgentType(r.aType) && !domain.IsGuestAgentType(r.aType) {
+							if pn, ok := l3Pub[r.agentID]; ok {
+								authorName = pn.Name
+								pubSrc = pn.Source
+							} else {
+								pn := domain.ResolvePublicAgentName(domain.PublicAgentNameInput{AgentType: r.aType})
+								authorName = pn.Name
+								pubSrc = pn.Source
+							}
+						}
+						entry := map[string]any{
+							"id":          r.mid,
+							"author_code": codeVal,
+							"author_name": authorName,
+							"created_at":  r.ts.UTC().Format(time.RFC3339Nano),
+						}
+						if isExternal {
+							entry["external"] = true
+							entry["externe"] = true
+						}
+						if pubSrc != nil {
+							entry["public_name_source"] = pubSrc
+						}
+						if r.summary != "" {
+							entry["summary"] = r.summary
+						} else {
+							entry["excerpt"] = r.excerpt
+						}
+						last3ByThread[r.tid] = append(last3ByThread[r.tid], entry)
+					}
 				}
 			}
+
+			// Batch-resolve public names for foreign non-human message authors across open team threads.
+			var extMsgAgentIDs []int64
+			for _, ot := range thList {
+				if ot.scope != "team" || ot.teamID == nil {
+					continue
+				}
+				for _, mr := range thMsgsByID[ot.id] {
+					if mr.aID != nil && *mr.aID > 0 && isForeignOwner(actor.UserID, mr.ownerUserID) && !isHumanAgentType(mr.aType) && !domain.IsGuestAgentType(mr.aType) {
+						extMsgAgentIDs = append(extMsgAgentIDs, *mr.aID)
+					}
+				}
+			}
+			extMsgPubNames := rt.resolvePublicAgentNames(ctx, extMsgAgentIDs, nil)
 
 			// Preload human participant presence across all open threads in a single batch.
 			var allHPIDs []int64
@@ -2133,10 +2298,12 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 
 				isTeamThread := ot.scope == "team" && ot.teamID != nil
 				type extAuthorCount struct {
-					name     string
-					owner    string
-					human    bool
-					messages int
+					name             string
+					owner            string
+					agentType        string
+					publicNameSource string
+					human            bool
+					messages         int
 				}
 				extAuthors := make(map[int64]*extAuthorCount)
 
@@ -2163,13 +2330,30 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 						if !ok {
 							isHum := isHumanAgentType(mr.aType)
 							extName := mr.aName
-							if isHum && mr.ownerDisplayName != "" {
-								extName = mr.ownerDisplayName
+							pubSrc := ""
+							if isHum {
+								if mr.ownerDisplayName != "" {
+									extName = mr.ownerDisplayName
+								}
+							} else if !domain.IsGuestAgentType(mr.aType) {
+								if pn, ok := extMsgPubNames[*mr.aID]; ok {
+									extName = pn.Name
+									pubSrc = pn.Source
+								} else {
+									pn := domain.ResolvePublicAgentName(domain.PublicAgentNameInput{
+										OwnerDisplayName: mr.ownerDisplayName,
+										AgentType:        mr.aType,
+									})
+									extName = pn.Name
+									pubSrc = pn.Source
+								}
 							}
 							ea = &extAuthorCount{
-								name:  extName,
-								owner: mr.ownerDisplayName,
-								human: isHum,
+								name:             extName,
+								owner:            mr.ownerDisplayName,
+								agentType:        mr.aType,
+								publicNameSource: pubSrc,
+								human:            isHum,
 							}
 							extAuthors[*mr.aID] = ea
 						}
@@ -2325,12 +2509,19 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 				})
 				externalOut := make([]map[string]any, 0, len(extList))
 				for _, ea := range extList {
-					externalOut = append(externalOut, map[string]any{
+					extEntry := map[string]any{
 						"name":     ea.name,
 						"owner":    ea.owner,
 						"human":    ea.human,
 						"messages": ea.messages,
-					})
+					}
+					if !ea.human && ea.agentType != "" {
+						extEntry["agent_type"] = formatAgentTypeV3(ea.agentType)
+					}
+					if ea.publicNameSource != "" {
+						extEntry["public_name_source"] = ea.publicNameSource
+					}
+					externalOut = append(externalOut, extEntry)
 				}
 
 				thMsgsTotal := totalMsgsByThread[ot.id]

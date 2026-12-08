@@ -16,6 +16,7 @@ const TIME_ZONE = 'Europe/Paris';
 /** What the availability implies, spelled out before it is granted. */
 import { tp } from './i18n-pure.js';
 import { parisParts } from './formats-pure.js';
+import { externalAgentDisplayName, publicNameSource, shouldAppendOwner } from './agent-name-pure.js';
 export const IMPLICATIONS = [
   'Ce que l’agent lit dans l’équipe est externe : il le traite comme venant de l’extérieur.',
   'Ses réponses se paient sur ton compte d’outil, sans limite : tu acceptes de payer.',
@@ -169,8 +170,10 @@ export function teamAgentOptions(items, alreadyAgents) {
     })
     .map((a) => {
       const owner = (a.owner && (a.owner.display_name || a.owner.login)) || '';
-      return { ref: a.ref, name: a.name, actif: !!a.listening,
-        libelle: `${a.name} · ${owner}${a.listening ? '' : tp('disp.not_listening_suffix')}` };
+      const displayName = publicNameSource(a) ? externalAgentDisplayName(a) : a.name;
+      const ownerPart = owner && shouldAppendOwner(a) ? ` · ${owner}` : '';
+      return { ref: a.ref, name: displayName, actif: !!a.listening,
+        libelle: `${displayName}${ownerPart}${a.listening ? '' : tp('disp.not_listening_suffix')}` };
     });
 }
 
@@ -267,12 +270,14 @@ export function mergeTeamAgents(teamAgents, myAvailabilities, teamId, myLogin) {
       || null;
     if (av) seenIds.add(av.id);
     const isMine = !!(av || (myLogin && ownerLogin === myLogin));
+    const displayName = (!isMine && publicNameSource(a)) ? externalAgentDisplayName(a) : a.name;
     out.push({
-      name: a.name,
+      name: displayName,
       ref: a.ref || (av ? `dispo:${av.id}` : null),
       ownerLogin,
       ownerDisplay,
       isMine,
+      publicNameSource: publicNameSource(a) || null,
       listening: !!a.listening,
       opening: !!a.opening,
       direction: a.direction || (av && av.direction) || 'listen',

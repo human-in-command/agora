@@ -91,14 +91,18 @@ type ThreadSummary struct {
 
 // ActorIdentity describes the author of a document, attachment, deck, or remark.
 type ActorIdentity struct {
-	AgentID     int64
-	Name        string
-	Machine     string
-	AgentType   string
-	Repo        string
-	SessionID   *int64
-	SessionCode string
-	SessionRole string
+	AgentID          int64
+	Name             string
+	Machine          string
+	AgentType        string
+	Repo             string
+	SessionID        *int64
+	SessionCode      string
+	SessionRole      string
+	External         bool
+	PublicNameSource string
+	OwnerDisplayName string
+	PublicRef        string
 }
 
 // Handle returns the canonical agent@machine handle when available.
