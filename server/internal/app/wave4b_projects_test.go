@@ -582,3 +582,75 @@ func TestWave4BThreadParticipantResolutionPostgres(t *testing.T) {
 		}
 	}
 }
+
+func TestWave4BMergedNamePreflightAndRemoteDisplayNamePostgres(t *testing.T) {
+	e := newWave4bEnv(t)
+	ctx := context.Background()
+	owner := e.operator(e.userID)
+
+	// Original project with an older remote and an absorbed renamed clone.
+	orig := e.createProject("legacy-app", "https://forge.example/org/legacy-app.git", "/srv/legacy-app")
+	renamed := e.createProject("ProductName", "https://forge.example/org/productname.git", "/srv/productname")
+
+	// Give orig a sheet first so ChooseMergeTarget keeps orig and absorbs renamed.
+	if _, err := e.writeSheet(owner, orig.Repository.ID, "Legacy App", "Initial mission", 0); err != nil {
+		t.Fatalf("WriteSheet initial: %v", err)
+	}
+	mergeRes, err := e.projects.DeclareSame(ctx, owner, orig.Repository.ID, renamed.Repository.ID)
+	if err != nil {
+		t.Fatalf("DeclareSame: %v", err)
+	}
+	if mergeRes.Target.Repository.ID != orig.Repository.ID {
+		t.Fatalf("expected orig (%d) to survive merge, got %d", orig.Repository.ID, mergeRes.Target.Repository.ID)
+	}
+
+	// 1. Writing a sheet whose title names the absorbed project AND changing the primary remote
+	// to the absorbed project's remote must pass preflight and update display_name.
+	v := 1
+	updated, err := e.projects.WriteSheet(ctx, owner, orig.Repository.ID, SheetWriteInput{
+		BaseVersion: &v,
+		Title:       "ProductName",
+		Mission:     "Unified product sheet after rename",
+		Remote:      "https://forge.example/org/productname.git",
+	})
+	if err != nil {
+		t.Fatalf("WriteSheet after merge with absorbed title & remote: %v", err)
+	}
+	if updated.Repository.CanonicalKey != "forge.example/org/productname" {
+		t.Fatalf("expected canonical_key to follow remote, got %q", updated.Repository.CanonicalKey)
+	}
+	if updated.Repository.DisplayName != "productname" {
+		t.Fatalf("expected display_name to follow new remote, got %q", updated.Repository.DisplayName)
+	}
+	if updated.Sheet == nil || updated.Sheet.Title != "ProductName" {
+		t.Fatalf("expected sheet title ProductName, got %+v", updated.Sheet)
+	}
+
+	// 2. UpdateKeys also updates display_name when it was derived from the previous remote.
+	keyUpdated, err := e.projects.UpdateKeys(ctx, owner, orig.Repository.ID, "github.com/acme/product-v2", []string{"forge.example/org/legacy-app"})
+	if err != nil {
+		t.Fatalf("UpdateKeys: %v", err)
+	}
+	if keyUpdated.Repository.DisplayName != "product-v2" {
+		t.Fatalf("expected UpdateKeys to update derived display_name to product-v2, got %q", keyUpdated.Repository.DisplayName)
+	}
+
+	// 3. A custom display_name chosen by the owner is preserved when the primary remote changes.
+	custom := e.createProject("My Custom Portal", "https://forge.example/org/portal-old.git", "/srv/portal")
+	v0 := 0
+	customUpdated, err := e.projects.WriteSheet(ctx, owner, custom.Repository.ID, SheetWriteInput{
+		BaseVersion: &v0,
+		Title:       "Customer Portal",
+		Mission:     "Portal mission",
+		Remote:      "https://github.com/acme/portal-new.git",
+	})
+	if err != nil {
+		t.Fatalf("WriteSheet custom display_name: %v", err)
+	}
+	if customUpdated.Repository.CanonicalKey != "github.com/acme/portal-new" {
+		t.Fatalf("expected canonical_key github.com/acme/portal-new, got %q", customUpdated.Repository.CanonicalKey)
+	}
+	if customUpdated.Repository.DisplayName != "My Custom Portal" {
+		t.Fatalf("expected custom display_name to be preserved, got %q", customUpdated.Repository.DisplayName)
+	}
+}

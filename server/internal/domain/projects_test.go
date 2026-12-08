@@ -438,3 +438,140 @@ func TestThreadContextTags(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildPreflightOptionsExcludesMergedProjects(t *testing.T) {
+	t.Parallel()
+
+	survivingID := int64(1)
+	absorbedID := int64(2)
+	otherID := int64(4)
+
+	surviving := Repository{ID: survivingID, DisplayName: "legacy-clone", CanonicalKey: "forge.local/org/legacy-clone"}
+	absorbed := Repository{ID: absorbedID, DisplayName: "ProductName", CanonicalKey: "forge.local/org/productname", MergedIntoID: &survivingID}
+	transitive := Repository{ID: 3, DisplayName: "product-beta", CanonicalKey: "forge.local/org/product-beta", MergedIntoID: &absorbedID}
+	other := Repository{ID: otherID, DisplayName: "billing-service", CanonicalKey: "forge.local/org/billing-service"}
+	otherAbsorbed := Repository{ID: 5, DisplayName: "billing-old", CanonicalKey: "forge.local/org/billing-old", MergedIntoID: &otherID}
+
+	opts := BuildPreflightOptions(
+		surviving,
+		[]Repository{surviving, absorbed, transitive, other, otherAbsorbed},
+		map[int64][]string{
+			survivingID: {"forge.local/org/productname"},
+			otherID:     {"forge.local/org/billing-alias"},
+		},
+		[]ForgeAlias{{AliasHost: "git.local", CanonicalHost: "forge.local"}},
+		[]string{"workstation"},
+	)
+
+	// Naming the absorbed project (or a transitively absorbed one) in the surviving sheet's title is allowed.
+	clean := ShowableSheet{
+		Title:   "ProductName",
+		Mission: "Successor to product-beta for team coordination",
+	}
+	if issues := CheckSheetPreflight(clean, opts); len(issues) != 0 {
+		t.Fatalf("expected absorbed project names to pass preflight, got: %+v", issues)
+	}
+
+	// Unrelated repositories (and repositories merged into unrelated ones) still trigger other_repository.
+	for _, forbidden := range []string{"billing-service", "billing-old"} {
+		issues := CheckSheetPreflight(ShowableSheet{Title: "ProductName", Mission: "Calls " + forbidden}, opts)
+		found := false
+		for _, iss := range issues {
+			if iss.Kind == "other_repository" {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Fatalf("expected other_repository issue for %q, got %+v", forbidden, issues)
+		}
+	}
+
+	// Forge host of the merged repository is still protected.
+	issues := CheckSheetPreflight(ShowableSheet{Title: "ProductName", Mission: "Hosted on forge.local"}, opts)
+	foundHost := false
+	for _, iss := range issues {
+		if iss.Kind == "forge_host" {
+			foundHost = true
+			break
+		}
+	}
+	if !foundHost {
+		t.Fatalf("expected forge_host issue, got %+v", issues)
+	}
+}
+
+func TestNextDisplayNameCandidatesForRemoteChange(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name            string
+		oldDisplayName  string
+		oldCanonicalKey string
+		newCanonicalKey string
+		want            []string
+	}{
+		{
+			name:            "short name follows new remote",
+			oldDisplayName:  "old-name",
+			oldCanonicalKey: "forge.local/org/old-name",
+			newCanonicalKey: "github.com/acme/product-name",
+			want:            []string{"product-name", "acme/product-name", "github.com/acme/product-name"},
+		},
+		{
+			name:            "owner/repo style follows new remote",
+			oldDisplayName:  "org/old-name",
+			oldCanonicalKey: "forge.local/org/old-name",
+			newCanonicalKey: "github.com/acme/product-name",
+			want:            []string{"acme/product-name", "product-name", "github.com/acme/product-name"},
+		},
+		{
+			name:            "full key style follows new remote",
+			oldDisplayName:  "forge.local/org/old-name",
+			oldCanonicalKey: "forge.local/org/old-name",
+			newCanonicalKey: "github.com/acme/product-name",
+			want:            []string{"github.com/acme/product-name", "acme/product-name", "product-name"},
+		},
+		{
+			name:            "disambiguated numeric suffix still follows new remote",
+			oldDisplayName:  "old-name-2",
+			oldCanonicalKey: "forge.local/org/old-name",
+			newCanonicalKey: "github.com/acme/product-name",
+			want:            []string{"product-name", "acme/product-name", "github.com/acme/product-name"},
+		},
+		{
+			name:            "local key upgraded to remote follows new remote",
+			oldDisplayName:  "old-name",
+			oldCanonicalKey: "local:workstation:/srv/repos/old-name",
+			newCanonicalKey: "github.com/acme/product-name",
+			want:            []string{"product-name", "acme/product-name", "github.com/acme/product-name"},
+		},
+		{
+			name:            "custom display name is preserved",
+			oldDisplayName:  "My Custom Portal",
+			oldCanonicalKey: "forge.local/org/old-name",
+			newCanonicalKey: "github.com/acme/product-name",
+			want:            nil,
+		},
+		{
+			name:            "unchanged derived short name returns nil",
+			oldDisplayName:  "agora",
+			oldCanonicalKey: "forge.local/org/agora",
+			newCanonicalKey: "github.com/acme/agora",
+			want:            nil,
+		},
+		{
+			name:            "local target key does not rename",
+			oldDisplayName:  "old-name",
+			oldCanonicalKey: "forge.local/org/old-name",
+			newCanonicalKey: "local:box:/srv/repos/other",
+			want:            nil,
+		},
+	}
+	for _, tc := range cases {
+		got := NextDisplayNameCandidatesForRemoteChange(tc.oldDisplayName, tc.oldCanonicalKey, tc.newCanonicalKey)
+		if strings.Join(got, "|") != strings.Join(tc.want, "|") {
+			t.Errorf("%s: got %#v, want %#v", tc.name, got, tc.want)
+		}
+	}
+}

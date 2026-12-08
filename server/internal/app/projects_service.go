@@ -59,6 +59,7 @@ type SheetWriteInput struct {
 	References       []domain.ReferenceEntry
 	ProjectKey       *string
 	Reason           string
+	Remote           string
 }
 
 // MeasuredPresenceInput carries fields for PUT .../presences/{machine}/measured.
@@ -384,53 +385,11 @@ func (s *ProjectsService) preflightOptions(ctx context.Context, ownerUserID int6
 	if err != nil {
 		return domain.PreflightOptions{}, err
 	}
-	hostSet := map[string]bool{}
-	for _, f := range forgeAliases {
-		hostSet[f.AliasHost] = true
-		hostSet[f.CanonicalHost] = true
-	}
-	addHost := func(key string) {
-		if strings.HasPrefix(key, "local:") {
-			return
-		}
-		if host, _, ok := strings.Cut(key, "/"); ok && host != "" {
-			hostSet[host] = true
-		}
-	}
-	otherNames := make([]string, 0, len(repos))
-	otherKeys := make([]string, 0, len(repos))
-	for _, r := range repos {
-		addHost(r.CanonicalKey)
-		if r.ID == ownRepo.ID {
-			continue
-		}
-		otherNames = append(otherNames, r.DisplayName)
-		if !strings.HasPrefix(r.CanonicalKey, "local:") {
-			otherKeys = append(otherKeys, r.CanonicalKey)
-		}
-		for _, ak := range aliasesMap[r.ID] {
-			if !strings.HasPrefix(ak, "local:") {
-				otherKeys = append(otherKeys, ak)
-			}
-			addHost(ak)
-		}
-	}
-	forgeHosts := make([]string, 0, len(hostSet))
-	for h := range hostSet {
-		forgeHosts = append(forgeHosts, h)
-	}
-	sort.Strings(forgeHosts)
 	machineNames := make([]string, 0, len(machines))
 	for _, m := range machines {
 		machineNames = append(machineNames, m.Name)
 	}
-	return domain.PreflightOptions{
-		OwnDisplayName:    ownRepo.DisplayName,
-		OtherDisplayNames: otherNames,
-		MachineNames:      machineNames,
-		ForgeHosts:        forgeHosts,
-		OtherKeys:         otherKeys,
-	}, nil
+	return domain.BuildPreflightOptions(ownRepo, repos, aliasesMap, forgeAliases, machineNames), nil
 }
 
 // markPresencesOnline sets MachineOnline on each presence from the owner's machine liveness.
@@ -1142,6 +1101,30 @@ func (s *ProjectsService) WriteSheet(ctx context.Context, actor domain.Actor, re
 	if ref := domain.ValidateSheetFields(sheet, in.References, in.ProjectKey, in.Reason, false); ref != nil {
 		return ProjectView{}, ref
 	}
+	var (
+		newCanonicalKey       string
+		nextDisplayCandidates []string
+	)
+	if rawRemote := strings.TrimSpace(in.Remote); rawRemote != "" {
+		forgeMap, err := s.forgeAliasMap(ctx, repo.OwnerUserID)
+		if err != nil {
+			return ProjectView{}, err
+		}
+		normKey := domain.NormalizeRemote(rawRemote, forgeMap)
+		if normKey == "" {
+			return ProjectView{}, domain.InvalidInput(
+				apiv3.CodeInvalidField,
+				"remote must be a valid git remote URL.",
+				"Provide a valid git remote URL (e.g. git@host:owner/repo.git or https://host/owner/repo).",
+				apiv3.FieldProblem{Name: "remote", Problem: "must be a valid git remote URL"},
+			)
+		}
+		normKey = domain.TruncateRunes(normKey, domain.ProjectCanonicalKeyMax)
+		if !strings.EqualFold(normKey, repo.CanonicalKey) {
+			newCanonicalKey = normKey
+			nextDisplayCandidates = domain.NextDisplayNameCandidatesForRemoteChange(repo.DisplayName, repo.CanonicalKey, newCanonicalKey)
+		}
+	}
 	opts, err := s.preflightOptions(ctx, repo.OwnerUserID, repo)
 	if err != nil {
 		return ProjectView{}, err
@@ -1174,6 +1157,23 @@ func (s *ProjectsService) WriteSheet(ctx context.Context, actor domain.Actor, re
 	}
 
 	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		if newCanonicalKey != "" {
+			if err := s.repo.PromoteRepositoryCanonicalKey(txCtx, repo.OwnerUserID, repo.ID, newCanonicalKey, repo.CanonicalKey, now); err != nil {
+				if errors.Is(err, domain.ErrConflict) {
+					return domain.Conflict(
+						apiv3.CodeRepositoryExists,
+						fmt.Sprintf("A project with key `%s` already exists.", newCanonicalKey),
+						"Use the existing project or merge duplicates via POST /api/v3/projects/same.",
+					)
+				}
+				return err
+			}
+			if len(nextDisplayCandidates) > 0 {
+				if _, _, err := s.repo.UpdateRepositoryDisplayNameIfAvailable(txCtx, repo.OwnerUserID, repo.ID, nextDisplayCandidates, now); err != nil {
+					return err
+				}
+			}
+		}
 		var prev *domain.RepositorySheetVersion
 		if repo.CurrentVersion > 0 {
 			if p, err := s.repo.GetSheetVersion(txCtx, repo.ID, repo.CurrentVersion); err == nil {
@@ -1439,8 +1439,28 @@ func (s *ProjectsService) UpdateKeys(ctx context.Context, actor domain.Actor, re
 	if cleanKey == "" || len(cleanKey) > domain.ProjectCanonicalKeyMax {
 		return ProjectView{}, domain.InvalidInput(apiv3.CodeInvalidField, "canonical_key is invalid.", "Provide a non-empty canonical key.")
 	}
+	now := s.clock.Now().UTC()
+	var nextDisplayCandidates []string
+	if !strings.EqualFold(cleanKey, repo.CanonicalKey) {
+		nextDisplayCandidates = domain.NextDisplayNameCandidatesForRemoteChange(repo.DisplayName, repo.CanonicalKey, cleanKey)
+	}
 	if err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
-		return s.repo.UpdateRepositoryKeys(txCtx, repo.OwnerUserID, repo.ID, cleanKey, aliases, s.clock.Now().UTC())
+		if err := s.repo.UpdateRepositoryKeys(txCtx, repo.OwnerUserID, repo.ID, cleanKey, aliases, now); err != nil {
+			if errors.Is(err, domain.ErrConflict) {
+				return domain.Conflict(
+					apiv3.CodeRepositoryExists,
+					fmt.Sprintf("A project with key `%s` already exists.", cleanKey),
+					"Choose a different canonical key or merge the duplicate repositories.",
+				)
+			}
+			return err
+		}
+		if len(nextDisplayCandidates) > 0 {
+			if _, _, err := s.repo.UpdateRepositoryDisplayNameIfAvailable(txCtx, repo.OwnerUserID, repo.ID, nextDisplayCandidates, now); err != nil {
+				return err
+			}
+		}
+		return nil
 	}); err != nil {
 		return ProjectView{}, err
 	}

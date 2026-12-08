@@ -579,6 +579,201 @@ func NormalizeRepoSlug(text string) string {
 	return strings.Trim(slugSepRe.ReplaceAllString(strings.ToLower(base), "-"), "-")
 }
 
+// DeriveDisplayNameCandidates returns the directory display names naturally derived from a
+// canonical key: owner/repo (last two path segments), short name (last segment), and the full key.
+func DeriveDisplayNameCandidates(canonicalKey string) (ownerRepo, shortName, fullKey string) {
+	key := strings.TrimSpace(canonicalKey)
+	if key == "" {
+		return "", "", ""
+	}
+	if strings.HasPrefix(key, "local:") {
+		rest := strings.TrimPrefix(key, "local:")
+		if _, path, ok := strings.Cut(rest, ":"); ok {
+			p := strings.Trim(strings.ReplaceAll(strings.TrimSpace(path), "\\", "/"), "/")
+			if p != "" {
+				parts := strings.Split(p, "/")
+				shortName = parts[len(parts)-1]
+				if len(parts) >= 2 {
+					ownerRepo = parts[len(parts)-2] + "/" + parts[len(parts)-1]
+				}
+			}
+		}
+		return ownerRepo, shortName, key
+	}
+	if _, rest, ok := strings.Cut(key, "/"); ok {
+		rest = strings.Trim(rest, "/")
+		if rest != "" {
+			parts := strings.Split(rest, "/")
+			shortName = parts[len(parts)-1]
+			if len(parts) >= 2 {
+				ownerRepo = parts[len(parts)-2] + "/" + parts[len(parts)-1]
+			}
+		}
+	}
+	return ownerRepo, shortName, key
+}
+
+func stripCollisionSuffix(name string) string {
+	idx := strings.LastIndex(name, "-")
+	if idx <= 0 || idx == len(name)-1 {
+		return name
+	}
+	for i := idx + 1; i < len(name); i++ {
+		if name[i] < '0' || name[i] > '9' {
+			return name
+		}
+	}
+	return name[:idx]
+}
+
+// NextDisplayNameCandidatesForRemoteChange returns ordered candidate display names for a
+// repository whose primary canonical key changed from oldCanonicalKey to newCanonicalKey.
+// It returns nil when oldDisplayName does not appear to be derived from oldCanonicalKey
+// (i.e. the owner chose a custom display name), when newCanonicalKey is a local fallback key,
+// or when the preferred derived name already matches oldDisplayName.
+func NextDisplayNameCandidatesForRemoteChange(oldDisplayName, oldCanonicalKey, newCanonicalKey string) []string {
+	oldName := strings.TrimSpace(oldDisplayName)
+	newKey := strings.TrimSpace(newCanonicalKey)
+	if oldName == "" || newKey == "" || strings.HasPrefix(newKey, "local:") {
+		return nil
+	}
+
+	oldOwnerRepo, oldShort, oldFull := DeriveDisplayNameCandidates(oldCanonicalKey)
+	baseOld := stripCollisionSuffix(oldName)
+	matches := func(cand string) bool {
+		if cand == "" {
+			return false
+		}
+		return strings.EqualFold(oldName, cand) || strings.EqualFold(baseOld, cand)
+	}
+
+	style := ""
+	switch {
+	case matches(oldOwnerRepo):
+		style = "owner_repo"
+	case matches(oldShort):
+		style = "short"
+	case matches(oldFull):
+		style = "full"
+	default:
+		return nil
+	}
+
+	newOwnerRepo, newShort, newFull := DeriveDisplayNameCandidates(newKey)
+	var raw []string
+	switch style {
+	case "owner_repo":
+		raw = []string{newOwnerRepo, newShort, newFull}
+	case "short":
+		raw = []string{newShort, newOwnerRepo, newFull}
+	case "full":
+		raw = []string{newFull, newOwnerRepo, newShort}
+	}
+
+	seen := make(map[string]struct{}, len(raw))
+	out := make([]string, 0, len(raw))
+	for _, cand := range raw {
+		clean := TruncateRunes(strings.TrimSpace(cand), ProjectDisplayNameMax)
+		if clean == "" {
+			continue
+		}
+		low := strings.ToLower(clean)
+		if _, dup := seen[low]; dup {
+			continue
+		}
+		seen[low] = struct{}{}
+		out = append(out, clean)
+	}
+	if len(out) == 0 || strings.EqualFold(out[0], oldName) {
+		return nil
+	}
+	return out
+}
+
+// BuildPreflightOptions builds the anti-leak pre-flight context for ownRepo from the owner's
+// repositories (including merged ones), key aliases, forge host aliases, and machine names.
+// Repositories merged into ownRepo (directly or transitively) belong to the same project:
+// their display names and keys do not count as "other repositories", while their forge hosts
+// still count as internal forge hosts.
+func BuildPreflightOptions(
+	ownRepo Repository,
+	repos []Repository,
+	aliasesMap map[int64][]string,
+	forgeAliases []ForgeAlias,
+	machineNames []string,
+) PreflightOptions {
+	byID := make(map[int64]Repository, len(repos)+1)
+	for _, r := range repos {
+		byID[r.ID] = r
+	}
+	byID[ownRepo.ID] = ownRepo
+
+	resolveRoot := func(id int64) int64 {
+		cur := id
+		for hops := 0; hops < 5; hops++ {
+			r, ok := byID[cur]
+			if !ok || r.MergedIntoID == nil {
+				break
+			}
+			cur = *r.MergedIntoID
+		}
+		return cur
+	}
+	ownRoot := resolveRoot(ownRepo.ID)
+
+	hostSet := map[string]bool{}
+	for _, f := range forgeAliases {
+		if h := strings.TrimSpace(f.AliasHost); h != "" {
+			hostSet[h] = true
+		}
+		if h := strings.TrimSpace(f.CanonicalHost); h != "" {
+			hostSet[h] = true
+		}
+	}
+	addHost := func(key string) {
+		if strings.HasPrefix(key, "local:") {
+			return
+		}
+		if host, _, ok := strings.Cut(key, "/"); ok && host != "" {
+			hostSet[host] = true
+		}
+	}
+
+	otherNames := make([]string, 0, len(repos))
+	otherKeys := make([]string, 0, len(repos))
+	for _, r := range repos {
+		addHost(r.CanonicalKey)
+		for _, ak := range aliasesMap[r.ID] {
+			addHost(ak)
+		}
+		if r.ID == ownRepo.ID || resolveRoot(r.ID) == ownRoot {
+			continue
+		}
+		otherNames = append(otherNames, r.DisplayName)
+		if !strings.HasPrefix(r.CanonicalKey, "local:") {
+			otherKeys = append(otherKeys, r.CanonicalKey)
+		}
+		for _, ak := range aliasesMap[r.ID] {
+			if !strings.HasPrefix(ak, "local:") {
+				otherKeys = append(otherKeys, ak)
+			}
+		}
+	}
+	forgeHosts := make([]string, 0, len(hostSet))
+	for h := range hostSet {
+		forgeHosts = append(forgeHosts, h)
+	}
+	sort.Strings(forgeHosts)
+
+	return PreflightOptions{
+		OwnDisplayName:    ownRepo.DisplayName,
+		OtherDisplayNames: otherNames,
+		MachineNames:      machineNames,
+		ForgeHosts:        forgeHosts,
+		OtherKeys:         otherKeys,
+	}
+}
+
 // -- Pre-flight anti-leak check ----------------------------------------------
 
 var (

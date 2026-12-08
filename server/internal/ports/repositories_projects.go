@@ -57,6 +57,8 @@ type ProjectsRepository interface {
 	GetRepositoryByName(ctx context.Context, ownerUserID int64, name string) (domain.Repository, bool, error)
 	ListRepositories(ctx context.Context, ownerUserID int64, includeMerged bool) ([]domain.Repository, error)
 	UpdateRepositoryKeys(ctx context.Context, ownerUserID, repoID int64, canonicalKey string, aliases []string, now time.Time) error
+	PromoteRepositoryCanonicalKey(ctx context.Context, ownerUserID, repoID int64, newCanonicalKey, oldCanonicalKey string, now time.Time) error
+	UpdateRepositoryDisplayNameIfAvailable(ctx context.Context, ownerUserID, repoID int64, candidates []string, now time.Time) (string, bool, error)
 	UpdateRepositoryContextTags(ctx context.Context, ownerUserID, repoID int64, tags []string, now time.Time) error
 	UpdateRepositorySheetMeta(ctx context.Context, repoID int64, version int, status string, clearMark bool, now time.Time) error
 	VerifyRepository(ctx context.Context, repoID int64, verifiedBy string, now time.Time) error

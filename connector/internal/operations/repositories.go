@@ -415,6 +415,9 @@ func (g *Operations) reposDescribe(target string, a A, text *string) (Output, er
 	if err != nil {
 		return Output{}, err
 	}
+	if v := strings.TrimSpace(a.s("remote")); v != "" {
+		body.Set("remote", v)
+	}
 	if !body.Has("base_version") {
 		body.Set("base_version", int64(0))
 	}

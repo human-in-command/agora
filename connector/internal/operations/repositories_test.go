@@ -450,3 +450,42 @@ func TestProjectsConfidentialityNoticeDisplay(t *testing.T) {
 		t.Fatalf("expected confidentiality notice on empty who-handles, got:\n%s", outWHEmpty.Text)
 	}
 }
+
+func TestProjectsDescribePassesRemoteOnExistingProject(t *testing.T) {
+	var sentRemote string
+	ops := testOps(t, func(method, path string, body any) (any, error) {
+		switch {
+		case method == "GET" && path == "/api/v3/projects/7":
+			return pyjson.O(
+				"id", int64(7),
+				"display_name", "legacy-app",
+				"current_version", int64(1),
+				"sheet", pyjson.O("title", "Legacy", "mission", "Old mission"),
+			), nil
+		case method == "PUT" && path == "/api/v3/projects/7/sheet":
+			if obj := pyjson.Obj(body); obj != nil {
+				sentRemote = optStr(obj.Get("remote"))
+			}
+			return pyjson.O("id", int64(7), "display_name", "product-name", "current_version", int64(2)), nil
+		default:
+			t.Fatalf("unexpected call: %s %s", method, path)
+			return nil, nil
+		}
+	})
+
+	out, err := ops.projects(A{
+		"operation": "describe",
+		"target":    "7",
+		"remote":    "https://github.com/acme/product-name.git",
+		"title":     "Product Name",
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sentRemote != "https://github.com/acme/product-name.git" {
+		t.Fatalf("expected remote to be forwarded on PUT /sheet, got %q", sentRemote)
+	}
+	if !strings.Contains(out.Text, "ok project #7 product-name · v2") {
+		t.Fatalf("unexpected describe output: %s", out.Text)
+	}
+}
