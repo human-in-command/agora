@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -130,6 +131,14 @@ func (rt *Router) publishSessionTeamUIEventAsync(ctx context.Context, sessionIDs
 		go func() {
 			defer func() { <-teamEventSlots }()
 			defer cancel()
+			// The middleware recover does not cover this goroutine: a panic here would end
+			// the process, for a best-effort notification.
+			defer func() {
+				if r := recover(); r != nil && rt.deps.Logger != nil {
+					rt.deps.Logger.Error("panic publishing session team event",
+						"event_type", eventType, "sessions", len(ids), "panic", fmt.Sprint(r))
+				}
+			}()
 			rt.publishSessionTeamUIEvent(bg, ids, eventType)
 		}()
 	default:
