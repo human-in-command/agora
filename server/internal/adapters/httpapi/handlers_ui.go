@@ -3111,19 +3111,26 @@ func (rt *Router) handleUIMe(w http.ResponseWriter, r *http.Request) {
 }
 
 func (rt *Router) handleUIForYou(w http.ResponseWriter, r *http.Request) {
+	ctx, timer := newStageTimer(r.Context())
+	r = r.WithContext(ctx)
+	defer func() { timer.logRouteIfSlow(rt.deps.Logger, "GET /api/v3/ui/for-you") }()
 	actor, _ := ActorFromContext(r.Context())
 	data, err := rt.deps.UI.GetForYou(r.Context(), actor)
+	timer.mark("get_for_you")
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
 	payload := rt.buildUIForYouJSON(r.Context(), actor, data)
+	timer.mark("build_json")
 	unapprovedRepos := rt.loadForYouUnapprovedRepositories(r.Context(), actor.UserID)
+	timer.mark("unapproved_repos")
 	payload["unapproved_repositories"] = unapprovedRepos
 	if badge, ok := payload["badge"].(int); ok {
 		payload["badge"] = badge + len(unapprovedRepos)
 	}
 	WriteJSON(w, http.StatusOK, payload)
+	timer.mark("write_json")
 }
 
 func (rt *Router) handleUIOverview(w http.ResponseWriter, r *http.Request) {

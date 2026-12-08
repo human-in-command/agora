@@ -321,6 +321,9 @@ func (rt *Router) handleCreateThread(w http.ResponseWriter, r *http.Request) {
 }
 
 func (rt *Router) handleListThreads(w http.ResponseWriter, r *http.Request) {
+	ctx, timer := newStageTimer(r.Context())
+	r = r.WithContext(ctx)
+	defer func() { timer.logRouteIfSlow(rt.deps.Logger, "GET /api/v3/threads") }()
 	actor, _ := ActorFromContext(r.Context())
 	q := r.URL.Query()
 	limit, err := parseOptionalInt(q.Get("limit"), "limit")
@@ -357,11 +360,13 @@ func (rt *Router) handleListThreads(w http.ResponseWriter, r *http.Request) {
 		AfterID:  afterID,
 		BeforeID: beforeID,
 	})
+	timer.mark("list_threads")
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
 	items := rt.buildThreadListItemsJSON(r.Context(), actor, page.Items)
+	timer.mark("build_items")
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"items":       items,
 		"total":       page.Total,
