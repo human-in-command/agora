@@ -1227,10 +1227,12 @@ export function shrinkWindow(w, { maxFils: maxThreads = AGGREGATION.maxFils } = 
       const c = toward.get(p.code);
       if (!c) { par.set(p.code, p); continue; }
       let q = par.get(c);
-      if (!q) { q = { code: c, messages: 0, recent: 0, series: null, member: false }; par.set(c, q); }
+      if (!q) { q = { code: c, messages: 0, recent: 0, series: null }; par.set(c, q); }
       q.messages += p.messages || 0;
       q.recent += p.recent || 0;
-      if (p.member !== false) q.member = true;
+      if (typeof p.member === 'boolean') {
+        q.member = q.member === true || p.member;
+      }
       if (Array.isArray(p.series)) {
         if (!q.series) q.series = new Array(p.series.length).fill(0);
         p.series.forEach((v, i) => { q.series[i] = (q.series[i] || 0) + (v || 0); });
