@@ -92,6 +92,15 @@ func (l *Deliverer) OneTurn() bool {
 		return false
 	}
 	l.SendAcks()
+	// What Agora had taken when this poll leaves: those receipts exist, it
+	// will not serve them again; only the ones taken while the poll is in
+	// flight stay aside from its page (pendingAck).
+	l.mu.Lock()
+	for _, s := range readyList {
+		s.pollSeq = l.ackSeq
+		clear(s.acked)
+	}
+	l.mu.Unlock()
 	requests := make([]any, len(readyList))
 	for i, s := range readyList {
 		requests[i] = l.Request(s)

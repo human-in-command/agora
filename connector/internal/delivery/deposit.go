@@ -98,16 +98,22 @@ func (l *Deliverer) Deposit(s *Served, items []any) {
 	}
 }
 
-// pendingAck: the message `id` was already written to the session and its
-// acknowledgement is not confirmed by Agora yet — dropped off and not read
-// (entries), or read and not acknowledged (acking).
+// pendingAck: the message `id` was already written to the session and the
+// page in hand may predate its acknowledgement — dropped off and not read
+// (entries), read and not acknowledged (acking), or acknowledged after the
+// poll that brought this page left (acked, agora#23: Agora answered that poll
+// before the receipt existed).
 func (l *Deliverer) pendingAck(s *Served, id string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if _, ok := s.entries[id]; ok {
 		return true
 	}
-	return s.acking[id]
+	if s.acking[id] {
+		return true
+	}
+	seq, ok := s.acked[id]
+	return ok && seq > s.pollSeq
 }
 
 func (l *Deliverer) failure(s *Served, detail string) {

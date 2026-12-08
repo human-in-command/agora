@@ -42,6 +42,8 @@ type v3Call struct {
 	waits    []int64
 	acks     []string
 	ackTaken bool
+	// onWait: runs while the long poll is in flight (the entries loop).
+	onWait func()
 }
 
 func (c *v3Call) call(method, path string, body any, _ time.Duration, _ int64) (any, error) {
@@ -49,6 +51,9 @@ func (c *v3Call) call(method, path string, body any, _ time.Duration, _ int64) (
 	case "/api/v3/connector/wait":
 		w, _ := pyjson.Int(pyjson.Obj(body).Get("wait"))
 		c.waits = append(c.waits, w)
+		if c.onWait != nil {
+			c.onWait()
+		}
 		return pyjson.O("sessions", c.pages, "rejected", []any{}), nil
 	case "/api/v3/connector/acks":
 		c.acks = append(c.acks, pyjson.Dumps(body, -1))
@@ -201,5 +206,51 @@ func TestPollWait(t *testing.T) {
 		if got := PollWait(100, c.later); got != c.want {
 			t.Errorf("PollWait(100, %v) = %d, want %d", c.later, got, c.want)
 		}
+	}
+}
+
+// The entries loop acknowledges the message while the stream's next poll is
+// in flight; Agora answered that poll before the receipt existed, so its page
+// still carries the message: it is not written again (seen on the field
+// after #33: the same message queued twice, 1 s apart, around its
+// acknowledgement).
+func TestPageOfAPollOlderThanTheAcknowledgementIsNotWrittenAgain(t *testing.T) {
+	c := &v3Call{ackTaken: true}
+	l := NewDeliverer(c.call, []contract.Tool{&ackTool{fakeTool{name: "claude-code"}}}, fakeMachine{})
+	now := 1000.0
+	l.Clock = func() float64 { return now }
+	f := &enteringDelivery{fakeDelivery: fakeDelivery{alive: true}}
+	s := newServed(61, "claude-code", f)
+	serveDirect(l, s)
+
+	c.pages = []any{pyjson.O("session_id", 61, "items", []any{item(10, 35, "S")})}
+	l.OneTurn()
+	if len(f.depositedList) != 1 {
+		t.Fatalf("first drop-off: %d writes", len(f.depositedList))
+	}
+	// Next poll: while it is in flight, the session reads the message and the
+	// entries loop acknowledges it (taken); the answer was computed before.
+	c.onWait = func() {
+		f.entered = []string{"10"}
+		if l.CollectEntries() {
+			l.SendAcks()
+		}
+	}
+	l.OneTurn()
+	if len(f.depositedList) != 1 {
+		t.Fatalf("page older than the acknowledgement: %d writes", len(f.depositedList))
+	}
+	if len(c.acks) == 0 || len(s.acking) != 0 {
+		t.Fatalf("acknowledgement not sent or not answered: acks %v, acking %v", c.acks, s.acking)
+	}
+	// The poll after it leaves once the receipt exists: nothing kept aside.
+	c.onWait, c.pages = nil, nil
+	now += EntriesS // the skipped page waited for the next entries reading
+	l.OneTurn()
+	if len(s.acked) != 0 {
+		t.Errorf("acknowledgements kept past the next poll: %v", s.acked)
+	}
+	if s.failingNow {
+		t.Error("failing state")
 	}
 }
