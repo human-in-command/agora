@@ -2199,6 +2199,7 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 }
 
 func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor, threadID int64, page app.MessagePage) map[string]any {
+	timer := stageTimerFromContext(ctx)
 	msgIDs := make([]int64, 0, len(page.Items))
 	agentIDSet := make(map[int64]struct{})
 	sessionIDSet := make(map[int64]struct{})
@@ -2244,6 +2245,7 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 			agentIDSet[id] = struct{}{}
 		}
 	}
+	timer.mark("system_refs")
 	var msgThreadTeamID int64
 	if rt.deps.DB != nil && threadID > 0 {
 		var tidPtr *int64
@@ -2276,7 +2278,9 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 	for id := range sessionIDSet {
 		sessionIDs = append(sessionIDs, id)
 	}
+	timer.mark("thread_agents")
 	agentsMap, sessMap := rt.lookupAgentIdentities(ctx, actor.UserID, agentIDs, sessionIDs)
+	timer.mark("agent_identities")
 	if msgThreadTeamID > 0 {
 		availRefs := rt.lookupAgentAvailabilityRefs(ctx, msgThreadTeamID, agentIDs)
 		for id, ref := range availRefs {
@@ -2286,6 +2290,8 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 			}
 		}
 	}
+
+	timer.mark("availability_refs")
 
 	type msgExtra struct {
 		replyToDefaulted bool
@@ -2311,6 +2317,7 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 	secretsByMsg := make(map[int64]map[string]any)
 	secretsMap := make(map[string]map[string]any)
 	announcementsByMsg := rt.buildAnnouncementMap(ctx, actor, msgIDs)
+	timer.mark("announcements")
 	delivery := make(map[string]map[string]any)
 
 	if rt.deps.DB != nil && len(msgIDs) > 0 {
@@ -2343,6 +2350,7 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 			}
 		}
 
+		timer.mark("attachments")
 		if rows, err := rt.deps.DB.Query(ctx, `
 			SELECT src.message_id, att.id, att.name, att.content_type, att.size_bytes, att.archived_at IS NOT NULL
 			FROM (
@@ -2378,6 +2386,7 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 			}
 		}
 
+		timer.mark("message_files")
 		if rows, err := rt.deps.DB.Query(ctx, `
 			SELECT id, reply_to_defaulted, evidence, secret_like, options, recommended,
 			       deleted_at, deleted_by, deleted_reason, archived_at, archived_by,
@@ -2468,6 +2477,7 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 			}
 		}
 
+		timer.mark("message_extras")
 		// Load entrusted secrets metadata for this thread (never exposes plaintext).
 		if sRows, err := rt.deps.DB.Query(ctx, `
 			SELECT message_id, recipient_count, received_count, erased_at, erased_reason, expires_at
@@ -2500,6 +2510,7 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 			sRows.Close()
 		}
 
+		timer.mark("secrets")
 		// Compute human message delivery digest for operator views.
 		if actor.Kind != domain.ActorSession && actor.UserID > 0 {
 			type humanMsg struct {
@@ -2616,6 +2627,7 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 		}
 	}
 
+	timer.mark("delivery")
 	var threadTeamName string
 	if rt.deps.DB != nil && threadID > 0 {
 		_ = rt.deps.DB.QueryRow(ctx, `
@@ -2626,6 +2638,7 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 		`, threadID).Scan(&threadTeamName)
 	}
 
+	timer.mark("team_name")
 	items := make([]map[string]any, 0, len(page.Items))
 	reactionsMap := make(map[string][]map[string]any)
 	for _, m := range page.Items {
@@ -2846,6 +2859,7 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 		items = append(items, item)
 	}
 
+	timer.mark("build_items")
 	// For operator views, populate the full-thread reactions map so incremental polls (?after=)
 	// do not wipe existing reactions when page.Items is empty.
 	if actor.Kind != domain.ActorSession && rt.deps.DB != nil {
@@ -2877,6 +2891,7 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 		}
 	}
 
+	timer.mark("thread_reactions")
 	var receivedUpto any
 	if actor.Kind == domain.ActorSession && page.ReceivedUpto > 0 {
 		receivedUpto = page.ReceivedUpto
