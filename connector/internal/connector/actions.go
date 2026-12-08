@@ -165,6 +165,38 @@ func errorStatus(err error) (*pyjson.Object, bool) {
 	return nil, false
 }
 
+// notApproved: the spawn was refused because its project is not approved
+// (contract.RefusalRepositoryNotApproved, whatever the tool).
+func notApproved(err error) bool {
+	var r *contract.Refusal
+	return errors.As(err, &r) && strings.HasPrefix(r.Reason, contract.RefusalRepositoryNotApproved)
+}
+
+// rereadAfterNotApproved: a spawn refused for "project not approved" may only
+// race with an approval the connector has not read yet (the periodic read is
+// every ConfigS). The configuration is reread at once; true when it changed,
+// in which case the caller retries the spawn once. Unchanged, or unreadable:
+// the refusal stands, without a retry.
+func (c *Connector) rereadAfterNotApproved(id string) bool {
+	change, err := c.ReadConfig()
+	if err != nil {
+		c.Journal(fmt.Sprintf("action %s: project not approved; configuration reread failed (%v)", id, err))
+		return false
+	}
+	if !change {
+		return false
+	}
+	c.mu.Lock()
+	c.discoveredAt = time.Time{} // the new choices are discovered and declared again (as in Loop)
+	c.mu.Unlock()
+	select {
+	case c.wakeup <- struct{}{}:
+	default:
+	}
+	c.Journal(fmt.Sprintf("action %s: project not approved; configuration changed on reread, retrying the spawn once", id))
+	return true
+}
+
 // Run follows `executer`: an Agora action → its result.
 func (c *Connector) Run(a *pyjson.Object) (out *pyjson.Object, err error) {
 	p := pyjson.Obj(a.Get("parameters"))
@@ -308,6 +340,9 @@ func (c *Connector) Run(a *pyjson.Object) (out *pyjson.Object, err error) {
 			requested.Action = id
 		}
 		launched, err := o.(contract.Launches).Launch(requested)
+		if notApproved(err) && c.rereadAfterNotApproved(pyjson.Str(a.Get("id"))) {
+			launched, err = o.(contract.Launches).Launch(requested)
+		}
 		if err != nil {
 			incidents.Report(incidents.Incident{
 				Kind:     incidents.KindWakeFailure,
