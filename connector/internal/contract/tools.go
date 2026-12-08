@@ -756,10 +756,11 @@ type RepositoryApproval interface {
 }
 
 // GlobalMCPPolicy: optional, without capability: a tool that cannot isolate
-// its global user-level MCP configuration receives the machine's explicit
-// allowlist (`allowed_global_mcps` in config.json, default empty). Any active
-// global MCP server outside this list causes a deterministic refusal at launch
-// so credentials or tools configured globally never leak across projects.
+// its global user-level MCP configuration receives the machine's opt-in
+// allowlist (`allowed_global_mcps` in config.json). A nil slice means the key
+// is absent and global MCP auditing stays off; a non-nil slice (including an
+// empty slice `[]string{}`) enables auditing so any active global MCP server
+// outside the list causes a deterministic refusal at launch.
 type GlobalMCPPolicy interface {
 	WireAllowedGlobalMCPs(allowed []string)
 }

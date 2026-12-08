@@ -64,19 +64,21 @@ type ProjectRead struct {
 
 // ReadAllowedGlobals extracts the `allowed_global_mcps` string list from a
 // connector or tool configuration object, deduplicated and sorted.
+//
+// Opt-in semantics:
+//   - Key absent (or conf nil) -> returns nil (global MCP auditing disabled).
+//   - Key present, including empty `[]` -> returns a non-nil slice (global MCP
+//     auditing enabled; empty `[]` refuses every active global MCP server).
 func ReadAllowedGlobals(conf *pyjson.Object) []string {
-	if conf == nil {
+	if conf == nil || !conf.Has("allowed_global_mcps") {
 		return nil
 	}
 	raw := pyjson.List(conf.Get("allowed_global_mcps"))
-	if len(raw) == 0 {
-		return nil
-	}
-	return MergeAllowedGlobals(toStrings(raw), nil)
+	return MergeAllowedGlobals(toStrings(raw), []string{})
 }
 
 func toStrings(list []any) []string {
-	var out []string
+	out := make([]string, 0, len(list))
 	for _, x := range list {
 		if s, ok := x.(string); ok {
 			out = append(out, s)
@@ -85,10 +87,26 @@ func toStrings(list []any) []string {
 	return out
 }
 
+// CloneAllowedGlobals copies an allowlist while preserving nil (opt-in
+// disabled) versus non-nil empty `[]string{}` (opt-in enabled, allow none).
+func CloneAllowedGlobals(in []string) []string {
+	if in == nil {
+		return nil
+	}
+	out := make([]string, len(in))
+	copy(out, in)
+	return out
+}
+
 // MergeAllowedGlobals returns the deduplicated, sorted union of two allowlists.
+// When both inputs are nil, returns nil (audit disabled). When either input is
+// non-nil (including an empty slice), returns a non-nil slice (audit enabled).
 func MergeAllowedGlobals(a, b []string) []string {
+	if a == nil && b == nil {
+		return nil
+	}
 	seen := map[string]bool{}
-	var out []string
+	out := []string{}
 	for _, list := range [][]string{a, b} {
 		for _, item := range list {
 			name := strings.TrimSpace(item)
@@ -564,12 +582,14 @@ func SecretName(name string) bool {
 }
 
 // CheckGlobalJSONFile audits a tool's global JSON configuration file against
-// `allowed` (`allowed_global_mcps`). Only server names are inspected; values
-// are never read or returned. When the file is absent, returns nil. When the
-// file is unreadable or contains any active (non-disabled) server outside
-// `allowed`, returns a deterministic error naming the server(s) and file path.
+// `allowed` (`allowed_global_mcps`). When `allowed` is nil (option absent),
+// auditing is disabled and nil is returned without reading the file. When
+// `allowed` is non-nil (including an empty slice `[]string{}`), only server
+// names are inspected (values are never read or returned): missing file returns
+// nil, while an unreadable file or any active (non-disabled) server outside
+// `allowed` returns a deterministic error naming the server(s) and file path.
 func CheckGlobalJSONFile(path string, allowed []string, keyPath ...string) error {
-	if path == "" || len(keyPath) == 0 {
+	if allowed == nil || path == "" || len(keyPath) == 0 {
 		return nil
 	}
 	names, err := ReadGlobalJSONServerNames(path, keyPath...)
@@ -625,9 +645,11 @@ func ReadGlobalJSONServerNames(path string, keyPath ...string) ([]string, error)
 }
 
 // CheckGlobalServers verifies that every server in activeNames is listed in
-// allowed. Pure.
+// allowed. When allowed is nil (option absent), auditing is disabled and nil
+// is returned. When allowed is non-nil (even empty), every active server not
+// in allowed is refused. Pure.
 func CheckGlobalServers(path string, activeNames, allowed []string) error {
-	if len(activeNames) == 0 {
+	if allowed == nil || len(activeNames) == 0 {
 		return nil
 	}
 	allow := make(map[string]bool, len(allowed))

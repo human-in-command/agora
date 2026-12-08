@@ -57,7 +57,7 @@ func TestLaunchRefusesUnauthorizedGlobalMCP(t *testing.T) {
 	repo := t.TempDir()
 	z.gitRoot = func(string) string { return repo }
 
-	// 1. Unauthorized entry in ~/.zcode/cli/config.json (mcp.servers).
+	// 1. Opt-in: absent allowed_global_mcps (nil) does not audit global config (reaches engine failure).
 	cliDir := filepath.Join(home, ".zcode", "cli")
 	if err := os.MkdirAll(cliDir, 0o700); err != nil {
 		t.Fatal(err)
@@ -66,9 +66,23 @@ func TestLaunchRefusesUnauthorizedGlobalMCP(t *testing.T) {
 	if err := os.WriteFile(cliCfg, []byte(`{"mcp":{"servers":{"notify":{"type":"stdio","command":"py"},"extra":{"type":"stdio","command":"node"}}}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	z.WireAllowedGlobalMCPs([]string{"notify"})
 	_, err := z.Launch(contract.Launch{Folder: repo, Instruction: "Hello", Binary: "/x/zcode"})
+	var fail *contract.Failure
+	if !errors.As(err, &fail) {
+		t.Fatalf("absent allowed_global_mcps must skip global audit and reach engine failure, got %T: %v", err, err)
+	}
+
+	// Empty non-nil allowlist (`[]`) enables audit and refuses every global server.
+	z.WireAllowedGlobalMCPs([]string{})
+	_, err = z.Launch(contract.Launch{Folder: repo, Instruction: "Hello", Binary: "/x/zcode"})
 	var ref *contract.Refusal
+	if !errors.As(err, &ref) || !strings.Contains(ref.Reason, "notify") || !strings.Contains(ref.Reason, "extra") || !strings.Contains(ref.Reason, cliCfg) {
+		t.Fatalf("empty allowlist must refuse all global servers, got %T: %v", err, err)
+	}
+
+	// Explicit allowlist allows notify and still refuses extra.
+	z.WireAllowedGlobalMCPs([]string{"notify"})
+	_, err = z.Launch(contract.Launch{Folder: repo, Instruction: "Hello", Binary: "/x/zcode"})
 	if !errors.As(err, &ref) || !strings.Contains(ref.Reason, "extra") || !strings.Contains(ref.Reason, cliCfg) {
 		t.Fatalf("expected global config.json refusal, got %T: %v", err, err)
 	}
@@ -91,7 +105,6 @@ func TestLaunchRefusesUnauthorizedGlobalMCP(t *testing.T) {
 	// Allow rogue as well -> passes global check and reaches engine failure.
 	z.WireAllowedGlobalMCPs([]string{"notify", "extra", "rogue"})
 	_, err = z.Launch(contract.Launch{Folder: repo, Instruction: "Hello", Binary: "/x/zcode"})
-	var fail *contract.Failure
 	if !errors.As(err, &fail) {
 		t.Fatalf("allowlisted globals should pass MCP check, got %T: %v", err, err)
 	}

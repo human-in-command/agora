@@ -155,8 +155,13 @@ func TestCheckGlobalJSONFileTopLevelAndNested(t *testing.T) {
 	// Top-level mcpServers (Gemini / Cursor style).
 	gPath := filepath.Join(dir, "mcp_config.json")
 	writeFile(t, gPath, `{"mcpServers":{"notify":{"command":"py"},"disabled_one":{"command":"x","disabled":true}}}`)
-	if err := CheckGlobalJSONFile(gPath, nil, "mcpServers"); err == nil || !strings.Contains(err.Error(), "notify") || !strings.Contains(err.Error(), gPath) {
-		t.Fatalf("expected refusal naming server and file, got %v", err)
+	// Nil allowlist (key absent): opt-in auditing is disabled -> passes even with global servers.
+	if err := CheckGlobalJSONFile(gPath, nil, "mcpServers"); err != nil {
+		t.Fatalf("nil allowlist (key absent) must skip audit, got %v", err)
+	}
+	// Empty non-nil allowlist (`"allowed_global_mcps": []`): opt-in auditing is active -> refuses.
+	if err := CheckGlobalJSONFile(gPath, []string{}, "mcpServers"); err == nil || !strings.Contains(err.Error(), "notify") || !strings.Contains(err.Error(), gPath) {
+		t.Fatalf("empty allowlist must refuse global server naming server and file, got %v", err)
 	}
 	if err := CheckGlobalJSONFile(gPath, []string{"notify"}, "mcpServers"); err != nil {
 		t.Fatalf("allowlisted global should pass: %v", err)
@@ -196,11 +201,29 @@ func TestReadProjectFileSymlinkAndReadAllowedGlobals(t *testing.T) {
 		t.Fatalf("valid .mcp.json: %+v, %v", pr, err)
 	}
 
-	// ReadAllowedGlobals deduplicates & sorts.
+	// ReadAllowedGlobals distinguishes absent (nil) from present empty ([]string{}).
+	if got := ReadAllowedGlobals(pyjson.New()); got != nil {
+		t.Fatalf("absent allowed_global_mcps must return nil, got %#v", got)
+	}
+	if got := ReadAllowedGlobals(pyjson.O("allowed_global_mcps", []any{})); got == nil || len(got) != 0 {
+		t.Fatalf("present empty allowed_global_mcps must return non-nil empty slice, got %#v", got)
+	}
 	conf := pyjson.O("allowed_global_mcps", []any{" b ", "a", "b", ""})
 	got := ReadAllowedGlobals(conf)
 	if !slices.Equal(got, []string{"a", "b"}) {
 		t.Fatalf("ReadAllowedGlobals = %v", got)
+	}
+	if got := MergeAllowedGlobals(nil, nil); got != nil {
+		t.Fatalf("MergeAllowedGlobals(nil, nil) must be nil, got %#v", got)
+	}
+	if got := MergeAllowedGlobals([]string{}, nil); got == nil || len(got) != 0 {
+		t.Fatalf("MergeAllowedGlobals([], nil) must be non-nil empty, got %#v", got)
+	}
+	if got := CloneAllowedGlobals(nil); got != nil {
+		t.Fatalf("CloneAllowedGlobals(nil) must be nil, got %#v", got)
+	}
+	if got := CloneAllowedGlobals([]string{}); got == nil || len(got) != 0 {
+		t.Fatalf("CloneAllowedGlobals([]) must stay non-nil empty, got %#v", got)
 	}
 }
 

@@ -23,27 +23,31 @@ import (
 // WireAllowedGlobalMCPs: contract.GlobalMCPPolicy.
 func (a *Agent) WireAllowedGlobalMCPs(allowed []string) {
 	a.mu.Lock()
-	a.allowedGlobals = append([]string(nil), allowed...)
+	a.allowedGlobals = mcpconf.CloneAllowedGlobals(allowed)
 	a.mu.Unlock()
 }
 
 func (a *Agent) allowedGlobalMCPs() []string {
 	a.mu.Lock()
-	wired := append([]string(nil), a.allowedGlobals...)
+	wired := mcpconf.CloneAllowedGlobals(a.allowedGlobals)
 	a.mu.Unlock()
 	return mcpconf.MergeAllowedGlobals(wired, mcpconf.ReadAllowedGlobals(a.conf))
 }
 
 // checkGlobalMCP verifies `~/.gemini/config/mcp_config.json` against the
-// connector's `allowed_global_mcps` allowlist. Skipped only when configFolder
-// is unset (isolated unit tests that do not construct Agent via New).
+// connector's opt-in `allowed_global_mcps` allowlist. When `allowed_global_mcps`
+// is absent (nil) or configFolder is unset, auditing is disabled.
 func (a *Agent) checkGlobalMCP() error {
 	if a.configFolder == "" {
 		return nil
 	}
+	allowed := a.allowedGlobalMCPs()
+	if allowed == nil {
+		return nil
+	}
 	return mcpconf.CheckGlobalJSONFile(
 		filepath.Join(a.configFolder, "mcp_config.json"),
-		a.allowedGlobalMCPs(),
+		allowed,
 		"mcpServers",
 	)
 }

@@ -30,26 +30,31 @@ const (
 // WireAllowedGlobalMCPs: contract.GlobalMCPPolicy.
 func (a *Agent) WireAllowedGlobalMCPs(allowed []string) {
 	a.mu.Lock()
-	a.allowedGlobals = append([]string(nil), allowed...)
+	a.allowedGlobals = mcpconf.CloneAllowedGlobals(allowed)
 	a.mu.Unlock()
 }
 
 func (a *Agent) allowedGlobalMCPs() []string {
 	a.mu.Lock()
-	wired := append([]string(nil), a.allowedGlobals...)
+	wired := mcpconf.CloneAllowedGlobals(a.allowedGlobals)
 	a.mu.Unlock()
 	return mcpconf.MergeAllowedGlobals(wired, mcpconf.ReadAllowedGlobals(a.conf))
 }
 
-// checkGlobalMCP verifies `~/.cursor/mcp.json` against `allowed_global_mcps`.
-// Skipped only when cursorFolder is empty (isolated unit tests).
+// checkGlobalMCP verifies `~/.cursor/mcp.json` against the opt-in
+// `allowed_global_mcps` allowlist. When absent (nil) or cursorFolder is empty,
+// auditing is disabled.
 func (a *Agent) checkGlobalMCP() error {
 	if a.cursorFolder == "" {
 		return nil
 	}
+	allowed := a.allowedGlobalMCPs()
+	if allowed == nil {
+		return nil
+	}
 	return mcpconf.CheckGlobalJSONFile(
 		filepath.Join(a.cursorFolder, "mcp.json"),
-		a.allowedGlobalMCPs(),
+		allowed,
 		"mcpServers",
 	)
 }

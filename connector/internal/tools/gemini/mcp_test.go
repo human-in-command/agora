@@ -155,7 +155,7 @@ func TestLaunchRefusesOnHelperFailureAndUnauthorizedGlobalMCP(t *testing.T) {
 		return contract.Declared{SessionID: 42, Code: "abc12", Welcome: "Welcome"}, nil
 	})
 
-	// 1. Unauthorized global server in mcp_config.json refuses before declaration.
+	// 1. Global MCP auditing is opt-in: absent key (nil) skips audit even with global servers.
 	if err := os.MkdirAll(a.configFolder, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -163,10 +163,21 @@ func TestLaunchRefusesOnHelperFailureAndUnauthorizedGlobalMCP(t *testing.T) {
 	if err := os.WriteFile(globalPath, []byte(`{"mcpServers":{"host-notify":{"command":"py"},"rogue":{"command":"sh"}}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	a.WireAllowedGlobalMCPs([]string{"host-notify"})
+	if err := a.checkGlobalMCP(); err != nil {
+		t.Fatalf("absent allowed_global_mcps must not audit global config, got: %v", err)
+	}
 
-	_, err := a.Launch(contract.Launch{Folder: repo, Name: "g-refuse", Instruction: "Hello", Binary: binAgy})
+	// Empty non-nil allowlist (`"allowed_global_mcps": []`) enables audit and refuses every global server.
+	a.WireAllowedGlobalMCPs([]string{})
+	_, err := a.Launch(contract.Launch{Folder: repo, Name: "g-empty-refuse", Instruction: "Hello", Binary: binAgy})
 	var ref *contract.Refusal
+	if !errors.As(err, &ref) || !strings.Contains(ref.Reason, "host-notify") || !strings.Contains(ref.Reason, "rogue") || !strings.Contains(ref.Reason, globalPath) {
+		t.Fatalf("empty allowlist must refuse all global servers, got %T: %v", err, err)
+	}
+
+	// Explicit allowlist allows host-notify and still refuses rogue.
+	a.WireAllowedGlobalMCPs([]string{"host-notify"})
+	_, err = a.Launch(contract.Launch{Folder: repo, Name: "g-refuse", Instruction: "Hello", Binary: binAgy})
 	if !errors.As(err, &ref) {
 		t.Fatalf("expected *contract.Refusal for unauthorized global MCP, got %T: %v", err, err)
 	}

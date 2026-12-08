@@ -22,13 +22,13 @@ import (
 // WireAllowedGlobalMCPs: contract.GlobalMCPPolicy.
 func (z *ZCode) WireAllowedGlobalMCPs(allowed []string) {
 	z.mu.Lock()
-	z.allowedGlobals = append([]string(nil), allowed...)
+	z.allowedGlobals = mcpconf.CloneAllowedGlobals(allowed)
 	z.mu.Unlock()
 }
 
 func (z *ZCode) allowedGlobalMCPs() []string {
 	z.mu.Lock()
-	wired := append([]string(nil), z.allowedGlobals...)
+	wired := mcpconf.CloneAllowedGlobals(z.allowedGlobals)
 	z.mu.Unlock()
 	return mcpconf.MergeAllowedGlobals(wired, mcpconf.ReadAllowedGlobals(z.conf))
 }
@@ -38,6 +38,9 @@ func (z *ZCode) checkGlobalMCP() error {
 		return nil
 	}
 	allowed := z.allowedGlobalMCPs()
+	if allowed == nil {
+		return nil
+	}
 	if err := mcpconf.CheckGlobalJSONFile(
 		filepath.Join(z.home, ".zcode", "cli", "config.json"),
 		allowed,
