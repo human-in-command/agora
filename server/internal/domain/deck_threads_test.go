@@ -358,3 +358,55 @@ func TestFilterDeckRemarksForGatewayAndScopeHelper(t *testing.T) {
 		t.Fatalf("unexpected instruction with attached docs: %q", instr)
 	}
 }
+
+func TestCanChangeDeckAttachmentAccessMode(t *testing.T) {
+	ownerID := int64(10)
+	human := Actor{Kind: ActorOperator, UserID: ownerID}
+	agent := Actor{Kind: ActorSession, UserID: ownerID, AgentID: 100, SessionID: 1000}
+	guest := Actor{Kind: ActorGateway, GatewayID: 1, GatewayThreadID: 1}
+	freeOrigin := ThreadDeckPolicy{ID: 1, Scope: ThreadScopePersonal, Access: ThreadAccessFree, OwnerUserID: int64Ptr(ownerID)}
+	closedOrigin := ThreadDeckPolicy{ID: 2, Scope: ThreadScopePersonal, Access: ThreadAccessInvitation, OwnerUserID: int64Ptr(ownerID)}
+
+	if ref := CanChangeDeckAttachmentAccessMode(ChangeDeckAccessModeInput{
+		Actor: human, OriginThread: freeOrigin, ActorInOriginScope: true,
+	}); ref != nil {
+		t.Fatalf("human operator in scope should change mode, got %v", ref)
+	}
+	if ref := CanChangeDeckAttachmentAccessMode(ChangeDeckAccessModeInput{
+		Actor: human, OriginThread: freeOrigin, TargetIsOrigin: true, ActorInOriginScope: true,
+	}); ref == nil || ref.Status != 409 || ref.Code != apiv3.CodeAlreadyOrigin {
+		t.Fatalf("changing origin mode must fail 409 already_origin, got %v", ref)
+	}
+	if ref := CanChangeDeckAttachmentAccessMode(ChangeDeckAccessModeInput{
+		Actor: agent, OriginThread: freeOrigin, ActorInOriginScope: true, ActorInOrigin: false, ActorCanEditDeck: true,
+	}); ref == nil || ref.Status != 403 {
+		t.Fatalf("attached-only agent must not change mode, got %v", ref)
+	}
+	if ref := CanChangeDeckAttachmentAccessMode(ChangeDeckAccessModeInput{
+		Actor: agent, OriginThread: freeOrigin, ActorInOriginScope: true, ActorInOrigin: true, ActorCanEditDeck: true,
+	}); ref != nil {
+		t.Fatalf("origin editor should change mode on free origin, got %v", ref)
+	}
+	if ref := CanChangeDeckAttachmentAccessMode(ChangeDeckAccessModeInput{
+		Actor: agent, OriginThread: closedOrigin, ActorInOriginScope: true, ActorInOrigin: true, ActorIsOriginCreator: false, ActorCanEditDeck: true,
+	}); ref == nil || ref.Status != 403 || ref.Code != apiv3.CodeClosedOriginAttachForbidden {
+		t.Fatalf("closed origin non-creator must be refused changing mode, got %v", ref)
+	}
+	if ref := CanChangeDeckAttachmentAccessMode(ChangeDeckAccessModeInput{
+		Actor: guest, OriginThread: freeOrigin, ActorInOriginScope: true,
+	}); ref == nil || ref.Status != 403 {
+		t.Fatalf("guest must be refused changing mode, got %v", ref)
+	}
+}
+
+func TestFilterDeckRemarksByReadableThreads(t *testing.T) {
+	remarks := []BlockRemark{
+		{ID: 1, ThreadID: 10, Body: "team public"},
+		{ID: 2, ThreadID: 20, Body: "private team thread"},
+		{ID: 3, ThreadID: 10, Body: "team public 2"},
+	}
+	got := FilterDeckRemarksByReadableThreads(remarks, map[int64]bool{10: true})
+	if len(got) != 2 || got[0].ID != 1 || got[1].ID != 3 {
+		t.Fatalf("unexpected readable remarks: %+v", got)
+	}
+}

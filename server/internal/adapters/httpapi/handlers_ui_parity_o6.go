@@ -412,7 +412,33 @@ func (rt *Router) handleUIEraseDocument(w http.ResponseWriter, r *http.Request) 
 	}
 	// Purge the backing deck, its blocks, and all historical block versions so
 	// no erased document text remains readable through deck or version tables.
+	var attachedThreads []domain.ThreadSummary
 	if deckID != nil {
+		attRows, attErr := tx.Query(r.Context(), `
+			SELECT t.id, t.owner_user_id, t.team_id, t.subject, t.state
+			FROM deck_threads dt
+			JOIN threads t ON t.id = dt.thread_id
+			WHERE dt.deck_id = $1 AND NOT dt.is_origin
+			ORDER BY dt.thread_id ASC
+		`, *deckID)
+		if attErr != nil {
+			WriteError(w, r, rt.deps.Logger, fmt.Errorf("load attached threads for document %d: %w", docID, attErr))
+			return
+		}
+		for attRows.Next() {
+			var attTh domain.ThreadSummary
+			if scanErr := attRows.Scan(&attTh.ID, &attTh.OwnerUserID, &attTh.TeamID, &attTh.Subject, &attTh.State); scanErr != nil {
+				attRows.Close()
+				WriteError(w, r, rt.deps.Logger, fmt.Errorf("scan attached thread for document %d: %w", docID, scanErr))
+				return
+			}
+			attachedThreads = append(attachedThreads, attTh)
+		}
+		attRows.Close()
+		if attErr := attRows.Err(); attErr != nil {
+			WriteError(w, r, rt.deps.Logger, fmt.Errorf("iterate attached threads for document %d: %w", docID, attErr))
+			return
+		}
 		if _, err := tx.Exec(r.Context(), `
 			DELETE FROM block_versions
 			WHERE block_id IN (SELECT id FROM blocks WHERE deck_id = $1)
@@ -458,9 +484,37 @@ func (rt *Router) handleUIEraseDocument(w http.ResponseWriter, r *http.Request) 
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("insert document erase line: %w", err))
 		return
 	}
+	type attachedNotice struct {
+		threadID int64
+		msgID    int64
+	}
+	attachedNotices := make([]attachedNotice, 0, len(attachedThreads))
+	for _, attTh := range attachedThreads {
+		attContent := fmt.Sprintf("Attached document \"%s\" was permanently erased from its origin thread by %s.", title, signer)
+		attEvent := map[string]any{
+			"action":           "detach",
+			"deleted":          true,
+			"document":         *deckID,
+			"titre":            title,
+			"fil":              attTh.ID,
+			"origin_thread_id": threadID,
+			"qui":              signer,
+			"par":              "humain",
+			"travail":          true,
+		}
+		mid, err := rt.insertDeckSystemMessage(r.Context(), tx, attTh, humanAgentID, attContent, attEvent, now)
+		if err != nil {
+			WriteError(w, r, rt.deps.Logger, fmt.Errorf("insert document erase notice in thread %d: %w", attTh.ID, err))
+			return
+		}
+		attachedNotices = append(attachedNotices, attachedNotice{threadID: attTh.ID, msgID: mid})
+	}
 	if err := tx.Commit(r.Context()); err != nil {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("commit erase document tx: %w", err))
 		return
+	}
+	for _, n := range attachedNotices {
+		rt.publishThreadMessageWakeup(r.Context(), n.threadID, n.msgID, domain.MessageKindSystem)
 	}
 
 	WriteJSON(w, http.StatusOK, map[string]any{

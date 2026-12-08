@@ -635,40 +635,10 @@ func (rt *Router) loadDeckInboxItems(
 }
 
 func (rt *Router) loadDeckAttachedThreadsBulk(ctx context.Context, userID int64, deckIDs []int64) (map[int64][]domain.DeckThreadLink, error) {
-	out := make(map[int64][]domain.DeckThreadLink, len(deckIDs))
-	if rt.deps.DB == nil || len(deckIDs) == 0 {
-		return out, nil
+	if rt.deps.Content == nil || len(deckIDs) == 0 {
+		return make(map[int64][]domain.DeckThreadLink), nil
 	}
-	rows, err := rt.deps.DB.Query(ctx, fmt.Sprintf(`
-		SELECT dt.deck_id, dt.thread_id, t.subject, t.state,
-		       dt.is_origin, dt.access_mode, dt.pinned_at, dt.pinned_by, dt.attached_at
-		FROM deck_threads dt
-		JOIN threads t ON t.id = dt.thread_id
-		WHERE dt.deck_id = ANY($2::bigint[])
-		  AND %s
-		ORDER BY dt.deck_id ASC, dt.is_origin DESC, dt.attached_at ASC, dt.thread_id ASC
-	`, visibleThreadSQL), userID, deckIDs)
-	if err != nil {
-		return nil, fmt.Errorf("query deck attached threads: %w", err)
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var (
-			l        domain.DeckThreadLink
-			pinnedBy *string
-		)
-		if err := rows.Scan(
-			&l.DeckID, &l.ThreadID, &l.ThreadSubject, &l.ThreadState,
-			&l.IsOrigin, &l.AccessMode, &l.PinnedAt, &pinnedBy, &l.AttachedAt,
-		); err != nil {
-			return nil, fmt.Errorf("scan deck attached thread: %w", err)
-		}
-		if pinnedBy != nil {
-			l.PinnedBy = *pinnedBy
-		}
-		out[l.DeckID] = append(out[l.DeckID], l)
-	}
-	return out, rows.Err()
+	return rt.deps.Content.ListVisibleDeckThreadsBulk(ctx, userID, deckIDs)
 }
 
 func (rt *Router) loadDeckToReviewCounts(ctx context.Context, deckIDs []int64) (map[int64]int, error) {

@@ -106,6 +106,7 @@ func (rt *Router) registerContentRoutes() {
 	rt.mux.HandleFunc("POST /api/v3/threads/{thread_id}/decks/{document_id}/attach", rt.handleAttachDeck)
 	rt.mux.HandleFunc("POST /api/v3/threads/{thread_id}/decks/{document_id}/detach", rt.handleDetachDeck)
 	rt.mux.HandleFunc("GET /api/v3/threads/{thread_id}/decks/{document_id}/threads", rt.handleListDeckThreads)
+	rt.mux.HandleFunc("PATCH /api/v3/threads/{thread_id}/decks/{document_id}/threads/{target_thread_id}", rt.handleSetDeckAttachmentAccessMode)
 	rt.mux.HandleFunc("GET /api/v3/threads/{thread_id}/blocks/{block_id}/versions", rt.handleListBlockVersions)
 	rt.mux.HandleFunc("POST /api/v3/threads/{thread_id}/blocks/{block_id}/status", rt.handleSetBlockStatus)
 	rt.mux.HandleFunc("POST /api/v3/threads/{thread_id}/blocks/{block_id}/verdict", rt.handleSetBlockStatus)
@@ -137,6 +138,7 @@ func (rt *Router) registerContentRoutes() {
 	rt.mux.HandleFunc("POST /api/v3/ui/threads/{thread_id}/decks/{document_id}/attach", rt.handleAttachDeck)
 	rt.mux.HandleFunc("POST /api/v3/ui/threads/{thread_id}/decks/{document_id}/detach", rt.handleDetachDeck)
 	rt.mux.HandleFunc("GET /api/v3/ui/threads/{thread_id}/decks/{document_id}/threads", rt.handleListDeckThreads)
+	rt.mux.HandleFunc("PATCH /api/v3/ui/threads/{thread_id}/decks/{document_id}/threads/{target_thread_id}", rt.handleSetDeckAttachmentAccessMode)
 	rt.mux.HandleFunc("POST /api/v3/ui/threads/{thread_id}/decks/{document_id}/audience", rt.handleSetDeckAudience)
 	rt.mux.HandleFunc("GET /api/v3/ui/threads/{thread_id}/blocks/{block_id}/versions", rt.handleListBlockVersions)
 	rt.mux.HandleFunc("POST /api/v3/ui/threads/{thread_id}/blocks/{block_id}/status", rt.handleSetBlockStatus)
@@ -2030,7 +2032,7 @@ func (rt *Router) handleGetDeck(w http.ResponseWriter, r *http.Request) {
 	out["open_proposals"] = openPropsTotal
 	out["to_review"] = toReview
 	out["human_state"] = rt.lookupDeckHumanState(r.Context(), actor.UserID, deck.ID, humanName)
-	if fb := rt.lookupDeckFeedback(r.Context(), threadID, deck.ID, deck.Nature); fb != nil {
+	if fb := rt.lookupDeckFeedback(r.Context(), actor, threadID, deck.ID, deck.Nature); fb != nil {
 		out["feedback"] = fb
 	}
 	WriteJSON(w, http.StatusOK, out)
@@ -2100,10 +2102,38 @@ func (rt *Router) handleListDeckRemarks(w http.ResponseWriter, r *http.Request) 
 
 	items := make([]map[string]any, 0)
 	if rt.deps.DB != nil {
+		// Determine which threads with remarks on this deck are readable by actor.
+		var candidateTIDs []int64
+		tidRows, tidErr := rt.deps.DB.Query(r.Context(), `
+			SELECT DISTINCT thread_id FROM block_remarks WHERE deck_id = $1
+		`, deck.ID)
+		if tidErr != nil {
+			WriteError(w, r, rt.deps.Logger, fmt.Errorf("list deck remark threads %d: %w", deck.ID, tidErr))
+			return
+		}
+		for tidRows.Next() {
+			var tid int64
+			if scanErr := tidRows.Scan(&tid); scanErr == nil {
+				candidateTIDs = append(candidateTIDs, tid)
+			}
+		}
+		tidRows.Close()
+		readableMap, fErr := rt.deps.Content.FilterReadableThreadIDs(r.Context(), actor, threadID, candidateTIDs)
+		if fErr != nil {
+			WriteError(w, r, rt.deps.Logger, fErr)
+			return
+		}
+		readableTIDs := make([]int64, 0, len(readableMap))
+		for tid, ok := range readableMap {
+			if ok {
+				readableTIDs = append(readableTIDs, tid)
+			}
+		}
+
 		var total int
 		_ = rt.deps.DB.QueryRow(r.Context(), `
-			SELECT COUNT(*) FROM block_remarks WHERE deck_id = $1
-		`, deck.ID).Scan(&total)
+			SELECT COUNT(*) FROM block_remarks WHERE deck_id = $1 AND thread_id = ANY($2::bigint[])
+		`, deck.ID, readableTIDs).Scan(&total)
 
 		rows, qErr := rt.deps.DB.Query(r.Context(), `
 			SELECT
@@ -2117,10 +2147,10 @@ func (rt *Router) handleListDeckRemarks(w http.ResponseWriter, r *http.Request) 
 			JOIN machines m ON m.id = a.machine_id
 			LEFT JOIN sessions s ON s.id = br.by_session
 			LEFT JOIN blocks b ON b.id = br.block_id
-			WHERE br.deck_id = $1 AND br.id > $2
+			WHERE br.deck_id = $1 AND br.thread_id = ANY($2::bigint[]) AND br.id > $3
 			ORDER BY br.id ASC
-			LIMIT $3
-		`, deck.ID, afterID, limit+1)
+			LIMIT $4
+		`, deck.ID, readableTIDs, afterID, limit+1)
 		if qErr != nil {
 			WriteError(w, r, rt.deps.Logger, fmt.Errorf("list deck remarks %d: %w", deck.ID, qErr))
 			return
@@ -4487,15 +4517,27 @@ func queryInt(r *http.Request, key string, fallback int) int {
 
 // --- Review Deck Feedback, Sections, Files, Lifecycle, Moves, Remarks, Proposals ---
 
-func (rt *Router) lookupDeckFeedback(ctx context.Context, threadID, deckID int64, nature string) map[string]any {
+func (rt *Router) lookupDeckFeedback(ctx context.Context, actor domain.Actor, threadID, deckID int64, nature string) map[string]any {
 	if rt.deps.DB == nil || nature != "decide" {
 		return nil
+	}
+	readableTIDs := []int64{threadID}
+	if rt.deps.Content != nil {
+		if links, err := rt.deps.Content.ListDeckThreads(ctx, actor, threadID, deckID); err == nil && len(links) > 0 {
+			seen := map[int64]bool{threadID: true}
+			for _, l := range links {
+				if l.ThreadID > 0 && !seen[l.ThreadID] {
+					seen[l.ThreadID] = true
+					readableTIDs = append(readableTIDs, l.ThreadID)
+				}
+			}
+		}
 	}
 	var feedbackAt time.Time
 	err := rt.deps.DB.QueryRow(ctx, `
 		SELECT created_at
 		FROM messages
-		WHERE thread_id IN (SELECT thread_id FROM deck_threads WHERE deck_id = $1)
+		WHERE thread_id = ANY($2::bigint[])
 		  AND event = 'document'
 		  AND (event_data->>'document') ~ '^[0-9]+$'
 		  AND (event_data->>'document')::bigint = $1
@@ -4508,7 +4550,7 @@ func (rt *Router) lookupDeckFeedback(ctx context.Context, threadID, deckID int64
 		  )
 		ORDER BY id DESC
 		LIMIT 1
-	`, deckID).Scan(&feedbackAt)
+	`, deckID, readableTIDs).Scan(&feedbackAt)
 	if err != nil {
 		return nil
 	}
@@ -4923,14 +4965,14 @@ func (rt *Router) handleUIDeckFeedback(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Load unresolved remarks authored by this human on the deck.
+	// Load unresolved remarks authored by this human in the current thread only.
 	allMyRemarks := make([]domain.BlockRemark, 0)
 	rRows, rErr := rt.deps.DB.Query(r.Context(), `
 		SELECT id, block_id, deck_id, thread_id, body, by_agent, at, anchor, anchor_version
 		FROM block_remarks
-		WHERE deck_id = $1 AND resolved_at IS NULL AND by_agent = ANY($2)
+		WHERE deck_id = $1 AND thread_id = $2 AND resolved_at IS NULL AND by_agent = ANY($3)
 		ORDER BY id ASC
-	`, deck.ID, humanIDs)
+	`, deck.ID, threadID, humanIDs)
 	if rErr != nil {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("load human remarks: %w", rErr))
 		return
@@ -4954,6 +4996,12 @@ func (rt *Router) handleUIDeckFeedback(w http.ResponseWriter, r *http.Request) {
 			myRemarks = filtered
 		}
 	}
+	if rt.deps.Content != nil {
+		if hasGW, gwErr := rt.deps.Content.ThreadHasActiveGateway(r.Context(), threadID); gwErr == nil && hasGW {
+			myRemarks = domain.FilterDeckRemarksForGateway(myRemarks, threadID)
+		}
+	}
+	effectiveMode := domain.EffectiveDeckAccessMode(deck.IsOrigin, deck.AccessMode, deck.OriginHasActiveGateway)
 
 	now := rt.deps.Clock.Now().UTC()
 	comment := "read"
@@ -4999,11 +5047,13 @@ func (rt *Router) handleUIDeckFeedback(w http.ResponseWriter, r *http.Request) {
 			WriteError(w, r, rt.deps.Logger, fmt.Errorf("file deck read: %w", err))
 			return
 		}
-		if _, err := tx.Exec(r.Context(), `
-			UPDATE decks SET state = 'reviewed', reviewed_at = $1 WHERE id = $2
-		`, now, deck.ID); err != nil {
-			WriteError(w, r, rt.deps.Logger, fmt.Errorf("mark deck reviewed on send: %w", err))
-			return
+		if deck.IsOrigin && effectiveMode != domain.DeckAccessModeRead {
+			if _, err := tx.Exec(r.Context(), `
+				UPDATE decks SET state = 'reviewed', reviewed_at = $1 WHERE id = $2 AND thread_id = $3
+			`, now, deck.ID, threadID); err != nil {
+				WriteError(w, r, rt.deps.Logger, fmt.Errorf("mark deck reviewed on send: %w", err))
+				return
+			}
 		}
 		mid, err := rt.insertDeckSystemMessage(r.Context(), tx, th, humanAgentID, content, eventData, now)
 		if err != nil {
@@ -5012,7 +5062,7 @@ func (rt *Router) handleUIDeckFeedback(w http.ResponseWriter, r *http.Request) {
 		}
 		msgIDPtr = &mid
 	} else {
-		// Validate & file: resolve the human's open remarks and file the deck.
+		// Validate & file: resolve the human's open remarks in this thread and file the deck.
 		if len(myRemarks) > 0 {
 			remIDs := make([]int64, 0, len(myRemarks))
 			for _, rm := range myRemarks {
@@ -5031,11 +5081,13 @@ func (rt *Router) handleUIDeckFeedback(w http.ResponseWriter, r *http.Request) {
 			WriteError(w, r, rt.deps.Logger, fmt.Errorf("file deck read on validate: %w", err))
 			return
 		}
-		if _, err := tx.Exec(r.Context(), `
-			UPDATE decks SET state = 'reviewed', reviewed_at = $1 WHERE id = $2
-		`, now, deck.ID); err != nil {
-			WriteError(w, r, rt.deps.Logger, fmt.Errorf("mark deck reviewed on validate: %w", err))
-			return
+		if deck.IsOrigin && effectiveMode != domain.DeckAccessModeRead {
+			if _, err := tx.Exec(r.Context(), `
+				UPDATE decks SET state = 'reviewed', reviewed_at = $1 WHERE id = $2 AND thread_id = $3
+			`, now, deck.ID, threadID); err != nil {
+				WriteError(w, r, rt.deps.Logger, fmt.Errorf("mark deck reviewed on validate: %w", err))
+				return
+			}
 		}
 		if deck.Nature == "decide" {
 			eventData := map[string]any{
@@ -6797,7 +6849,17 @@ func (rt *Router) handleArchiveDeck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	deckID = deck.ID
-	if !(done && actor.Kind == domain.ActorOperator) {
+	if done && actor.Kind == domain.ActorOperator {
+		if ref := domain.CanEditAttachedDeck(domain.EditAttachedDeckInput{
+			IsOrigin:               deck.IsOrigin,
+			AccessMode:             deck.AccessMode,
+			OriginHasActiveGateway: deck.OriginHasActiveGateway,
+			OriginThreadID:         deck.OriginThreadID,
+		}); ref != nil {
+			WriteError(w, r, rt.deps.Logger, ref)
+			return
+		}
+	} else {
 		if ref := domain.CanArchiveDeckInThread(deck.IsOrigin, deck.OriginThreadID); ref != nil {
 			WriteError(w, r, rt.deps.Logger, ref)
 			return
@@ -6831,11 +6893,13 @@ func (rt *Router) handleArchiveDeck(w http.ResponseWriter, r *http.Request) {
 			WriteError(w, r, rt.deps.Logger, fmt.Errorf("file deck on done: %w", err))
 			return
 		}
-		if _, err := tx.Exec(r.Context(), `
-			UPDATE decks SET state = 'reviewed', reviewed_at = $1 WHERE id = $2
-		`, now, deckID); err != nil {
-			WriteError(w, r, rt.deps.Logger, fmt.Errorf("mark deck reviewed on done: %w", err))
-			return
+		if deck.IsOrigin {
+			if _, err := tx.Exec(r.Context(), `
+				UPDATE decks SET state = 'reviewed', reviewed_at = $1 WHERE id = $2 AND thread_id = $3
+			`, now, deckID, threadID); err != nil {
+				WriteError(w, r, rt.deps.Logger, fmt.Errorf("mark deck reviewed on done: %w", err))
+				return
+			}
 		}
 		if deck.Nature == "decide" {
 			eventData := map[string]any{
@@ -7432,11 +7496,7 @@ func (rt *Router) checkDeckEditableInThread(ctx context.Context, actor domain.Ac
 	if rt.deps.Content == nil {
 		return nil
 	}
-	deck, err := rt.deps.Content.GetDeck(ctx, actor, threadID, deckID, true)
-	if err != nil {
-		return err
-	}
-	return rt.deps.Content.CanEditDeckInThread(ctx, actor, deck)
+	return rt.deps.Content.CheckDeckEditableInThread(ctx, actor, threadID, deckID)
 }
 
 func (rt *Router) handleAttachDeck(w http.ResponseWriter, r *http.Request) {
@@ -7593,5 +7653,68 @@ func (rt *Router) handleListDeckThreads(w http.ResponseWriter, r *http.Request) 
 		"threads":          allJSON,
 		"attached_threads": attachedJSON,
 		"attached_count":   attachedCount,
+	})
+}
+
+func (rt *Router) handleSetDeckAttachmentAccessMode(w http.ResponseWriter, r *http.Request) {
+	actor, _ := ActorFromContext(r.Context())
+	threadID, err := parsePositiveID(r.PathValue("thread_id"), "thread_id")
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	docID, err := parsePositiveID(r.PathValue("document_id"), "document_id")
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	targetThreadID, err := parsePositiveID(r.PathValue("target_thread_id"), "target_thread_id")
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	var body struct {
+		AccessMode string `json:"access_mode"`
+		ReadOnly   *bool  `json:"readonly"`
+	}
+	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	accessMode := strings.TrimSpace(body.AccessMode)
+	if accessMode == "" && body.ReadOnly != nil {
+		if *body.ReadOnly {
+			accessMode = domain.DeckAccessModeRead
+		} else {
+			accessMode = domain.DeckAccessModeEdit
+		}
+	}
+	if accessMode == "" {
+		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
+			apiv3.CodeInvalidField,
+			"Field 'access_mode' is required.",
+			"Provide access_mode ('edit' or 'read') or readonly (boolean).",
+			apiv3.FieldProblem{Name: "access_mode", Problem: "must be 'edit' or 'read'"},
+		))
+		return
+	}
+	res, err := rt.deps.Content.SetDeckAttachmentAccessMode(r.Context(), actor, threadID, docID, targetThreadID, accessMode)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	if res.MessageID > 0 {
+		rt.publishThreadMessageWakeup(r.Context(), targetThreadID, res.MessageID, domain.MessageKindSystem)
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"document_id":           res.DeckID,
+		"deck_id":               res.DeckID,
+		"title":                 res.Title,
+		"origin_thread_id":      res.OriginThreadID,
+		"target_thread_id":      res.TargetThreadID,
+		"access_mode":           res.AccessMode,
+		"effective_access_mode": res.EffectiveAccessMode,
+		"changed":               res.Changed,
+		"message_id":            res.MessageID,
 	})
 }

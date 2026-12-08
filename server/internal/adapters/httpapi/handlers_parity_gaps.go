@@ -705,13 +705,8 @@ func (rt *Router) handlePatchBlock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var originHasActiveGW bool
-	if !deckIsOrigin {
-		_ = tx.QueryRow(r.Context(), `
-			SELECT EXISTS(
-				SELECT 1 FROM gateways
-				WHERE thread_id = $1 AND revoked_at IS NULL AND expires_at > $2
-			)
-		`, deckOriginID, now).Scan(&originHasActiveGW)
+	if !deckIsOrigin && rt.deps.Content != nil {
+		originHasActiveGW, _ = rt.deps.Content.ThreadHasActiveGateway(r.Context(), deckOriginID)
 	}
 	if err := rt.deps.Content.CanEditDeckInThread(r.Context(), actor, domain.Deck{
 		ID:                     deckID,

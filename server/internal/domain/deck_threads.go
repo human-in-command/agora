@@ -437,6 +437,101 @@ func IsThreadInSessionScope(actor Actor, thread ThreadSummary, hasTeamScope bool
 	}
 }
 
+// ChangeDeckAccessModeInput holds the pure inputs for changing an existing
+// attached thread's access_mode ("edit" <-> "read").
+type ChangeDeckAccessModeInput struct {
+	Actor                Actor
+	OriginThread         ThreadDeckPolicy
+	TargetIsOrigin       bool
+	DeckArchived         bool
+	ActorInOriginScope   bool
+	ActorInOrigin        bool
+	ActorIsOriginCreator bool
+	ActorCanEditDeck     bool
+}
+
+// CanChangeDeckAttachmentAccessMode enforces that changing the access mode of
+// an existing attachment is reserved to actors who can edit from the origin
+// thread (human operators in scope, or origin editors; on closed origins, only
+// the origin creator or human owner).
+func CanChangeDeckAttachmentAccessMode(in ChangeDeckAccessModeInput) *Refusal {
+	if !in.Actor.IsAuthenticated() {
+		return Unauthorized(
+			apiv3.CodeMissingToken,
+			"Authentication is required to change attachment access mode.",
+			"Authenticate as a participating session or operator.",
+		)
+	}
+	if in.Actor.Kind == ActorGateway {
+		return Forbidden(
+			apiv3.CodeAccessDenied,
+			"External guests cannot change document attachment access modes.",
+			"Ask the human owner or an origin editor.",
+		)
+	}
+	if in.Actor.Kind != ActorOperator && in.Actor.Kind != ActorSession {
+		return Forbidden(
+			apiv3.CodeSessionRequired,
+			"A participating session or operator credential is required.",
+			"Provide X-Agora-Session or sign in as an operator.",
+		)
+	}
+	if !in.ActorInOriginScope {
+		return NotFound(
+			apiv3.CodeNotFound,
+			"Document not found.",
+			"Verify the document ID.",
+		)
+	}
+	if in.TargetIsOrigin {
+		return Conflict(
+			apiv3.CodeAlreadyOrigin,
+			"Cannot change the access mode of the document's origin thread.",
+			"Specify an attached thread ID instead.",
+		)
+	}
+	if in.DeckArchived {
+		return Conflict(
+			apiv3.CodeDocumentArchived,
+			"Cannot change attachment access mode on an archived document.",
+			"Restore the document in its origin thread first.",
+		)
+	}
+	if in.Actor.Kind == ActorOperator {
+		return nil
+	}
+	if !in.ActorCanEditDeck || !in.ActorInOrigin {
+		return Forbidden(
+			apiv3.CodeAccessDenied,
+			"Only an editor participating in the origin thread or the human owner can change an attachment's access mode.",
+			fmt.Sprintf("Ask an editor in origin thread #%d or the human owner.", in.OriginThread.ID),
+		)
+	}
+	if in.OriginThread.IsClosed() && !in.ActorIsOriginCreator {
+		return Forbidden(
+			apiv3.CodeClosedOriginAttachForbidden,
+			"Only the creator of an invitation-only origin thread or the human owner can change attachment access modes.",
+			"Ask the origin thread creator or the human owner.",
+		)
+	}
+	return nil
+}
+
+// FilterDeckRemarksByReadableThreads returns only remarks authored in threads
+// contained in readableThreadIDs.
+func FilterDeckRemarksByReadableThreads(remarks []BlockRemark, readableThreadIDs map[int64]bool) []BlockRemark {
+	if len(remarks) == 0 {
+		return nil
+	}
+	out := make([]BlockRemark, 0, len(remarks))
+	for _, rm := range remarks {
+		if readableThreadIDs[rm.ThreadID] {
+			out = append(out, rm)
+		}
+	}
+	return out
+}
+
 // AppendAttachedDocsToInstruction appends a concise summary of pre-attached
 // documents to a spawn instruction so the spawned session knows immediately
 // which documents are available in its thread.

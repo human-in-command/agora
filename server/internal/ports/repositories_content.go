@@ -118,8 +118,10 @@ type ContentRepository interface {
 	GetThreadDeckPolicy(ctx context.Context, threadID int64, now time.Time) (domain.ThreadDeckPolicy, error)
 	GetDeckPolicyInfo(ctx context.Context, deckID int64, now time.Time) (DeckPolicyInfo, error)
 	AttachDeckToThread(ctx context.Context, link domain.DeckThreadLink) (bool, error)
+	UpdateDeckThreadAccessMode(ctx context.Context, deckID, threadID int64, accessMode string) (bool, error)
 	DetachDeckFromThread(ctx context.Context, deckID, threadID int64) (bool, error)
 	ListDeckThreads(ctx context.Context, deckID int64) ([]domain.DeckThreadLink, error)
+	ListVisibleDeckThreadsBulk(ctx context.Context, userID int64, deckIDs []int64) (map[int64][]domain.DeckThreadLink, error)
 	GetDeckThreadLink(ctx context.Context, deckID, threadID int64) (domain.DeckThreadLink, error)
 
 	// Targeted agent breadcrumbs for deck mutations.

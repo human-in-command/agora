@@ -686,4 +686,300 @@ func TestMultiThreadDocumentsIntegration(t *testing.T) {
 			t.Fatalf("%s: status=%d body=%s, want 404", tc.name, code, raw)
 		}
 	}
+
+	// -------------------------------------------------------------------------
+	// 6. Feedback scope alignment: sending feedback from a gateway thread
+	//    includes only remarks authored in that thread.
+	// -------------------------------------------------------------------------
+	const humanInternalRemark = "HUMAN-INTERNAL-REMARK-THREAD-A-ONLY"
+	const humanGuestRemark = "HUMAN-GUEST-REMARK-THREAD-G-ONLY"
+	code, _, raw = doJSON(http.MethodPost, fmt.Sprintf("/api/v3/ui/threads/%d/blocks/%d/remarks", threadAID, blockAID), map[string]any{
+		"body": humanInternalRemark,
+	}, ownerUIHdr)
+	if code != http.StatusCreated {
+		t.Fatalf("human remark in thread A: status=%d body=%s", code, raw)
+	}
+	code, _, raw = doJSON(http.MethodPost, fmt.Sprintf("/api/v3/ui/threads/%d/blocks/%d/remarks", guestThreadID, blockAID), map[string]any{
+		"body": humanGuestRemark,
+	}, ownerUIHdr)
+	if code != http.StatusCreated {
+		t.Fatalf("human remark in guest thread: status=%d body=%s", code, raw)
+	}
+	clk.Advance(1 * time.Minute)
+	code, _, raw = doJSON(http.MethodPost, fmt.Sprintf("/api/v3/ui/threads/%d/decks/%d/feedback", guestThreadID, deckAID), map[string]any{
+		"action": "send",
+	}, ownerUIHdr)
+	if code != http.StatusOK {
+		t.Fatalf("send feedback in guest thread: status=%d body=%s", code, raw)
+	}
+	code, _, gwAfterFeedbackRaw := doJSON(http.MethodGet, "/api/v3/gateway/thread", nil, gwHdr)
+	if code != http.StatusOK {
+		t.Fatalf("GET /gateway/thread after feedback: status=%d body=%s", code, gwAfterFeedbackRaw)
+	}
+	if !strings.Contains(gwAfterFeedbackRaw, humanGuestRemark) {
+		t.Fatalf("expected guest thread feedback to include guest-thread remark: %s", gwAfterFeedbackRaw)
+	}
+	if strings.Contains(gwAfterFeedbackRaw, humanInternalRemark) {
+		t.Fatalf("guest thread feedback included remark from another thread: %s", gwAfterFeedbackRaw)
+	}
+	var deckAState string
+	if err := pool.QueryRow(ctx, `SELECT state FROM decks WHERE id = $1`, deckAID).Scan(&deckAState); err != nil {
+		t.Fatalf("query deckA state: %v", err)
+	}
+	if deckAState == "reviewed" {
+		t.Fatalf("attached-thread feedback must not overwrite origin deck state to reviewed")
+	}
+
+	// -------------------------------------------------------------------------
+	// 7. Re-attaching keeps existing access_mode; mode changes require an origin
+	//    editor (or human) via PATCH .../threads/{target_thread_id} with system line.
+	// -------------------------------------------------------------------------
+	code, attachRODeckA, raw := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/decks/%d/attach", threadBID, deckAID), map[string]any{
+		"readonly": true,
+	}, leadHdr)
+	if code != http.StatusCreated || attachRODeckA["access_mode"] != "read" {
+		t.Fatalf("attach deckA readonly to B: status=%d body=%s", code, raw)
+	}
+	// Re-attaching from B with access_mode=edit preserves existing read-only mode.
+	code, reattachDeckA, raw := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/decks/%d/attach", threadBID, deckAID), map[string]any{
+		"access_mode": "edit",
+	}, subHdr)
+	if code != http.StatusOK || reattachDeckA["already"] != true || reattachDeckA["access_mode"] != "read" || reattachDeckA["effective_access_mode"] != "read" {
+		t.Fatalf("re-attach must preserve access_mode=read: status=%d body=%s", code, raw)
+	}
+	// Sub-agent in read-only thread B still cannot edit or change access_mode.
+	code, roBlkErr, raw := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/decks/%d/blocks", threadBID, deckAID), map[string]any{
+		"type":    "text",
+		"content": "Should stay blocked after re-attach",
+	}, subHdr)
+	if code != http.StatusForbidden || errorCode(roBlkErr) != "deck_readonly" {
+		t.Fatalf("expected 403 deck_readonly after re-attach: status=%d code=%s body=%s", code, errorCode(roBlkErr), raw)
+	}
+	code, modeRefErr, raw := doJSON(http.MethodPatch, fmt.Sprintf("/api/v3/threads/%d/decks/%d/threads/%d", threadBID, deckAID, threadBID), map[string]any{
+		"access_mode": "edit",
+	}, subHdr)
+	if code != http.StatusForbidden {
+		t.Fatalf("attached-only participant must not change access_mode: status=%d code=%s body=%s", code, errorCode(modeRefErr), raw)
+	}
+	// Done from a read-only attached thread is refused.
+	code, doneROErr, raw := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/ui/threads/%d/decks/%d/archive", threadBID, deckAID), map[string]any{
+		"done": true,
+	}, ownerUIHdr)
+	if code != http.StatusForbidden || errorCode(doneROErr) != "deck_readonly" {
+		t.Fatalf("done on readonly attached thread: status=%d code=%s body=%s", code, errorCode(doneROErr), raw)
+	}
+	// Origin editor (lead) upgrades B's attachment to edit -> 200 + system message.
+	code, modeOKBody, raw := doJSON(http.MethodPatch, fmt.Sprintf("/api/v3/threads/%d/decks/%d/threads/%d", threadAID, deckAID, threadBID), map[string]any{
+		"access_mode": "edit",
+	}, leadHdr)
+	if code != http.StatusOK || modeOKBody["changed"] != true || modeOKBody["access_mode"] != "edit" || int64(modeOKBody["message_id"].(float64)) <= 0 {
+		t.Fatalf("origin editor change access_mode to edit: status=%d body=%s", code, raw)
+	}
+	// Sub-agent in B can now add a block.
+	code, _, raw = doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/decks/%d/blocks", threadBID, deckAID), map[string]any{
+		"type":    "text",
+		"content": "Editable after origin upgrade.",
+	}, subHdr)
+	if code != http.StatusCreated {
+		t.Fatalf("add block in B after mode upgrade: status=%d body=%s", code, raw)
+	}
+
+	// -------------------------------------------------------------------------
+	// 8. ReplaceDocumentVersion enforces per-thread edit rules and keeps
+	//    documents and blocks synchronized; permanent erase notifies attached threads.
+	// -------------------------------------------------------------------------
+	// Guest-origin document attached to B cannot be replaced via POST /documents/{id}/version.
+	code, putGuestErr, raw := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/documents/%d/version", threadBID, guestLegacyDocID), map[string]any{
+		"content": "Attempted replace on guest-origin document",
+	}, subHdr)
+	if code != http.StatusForbidden || errorCode(putGuestErr) != "origin_has_guest" {
+		t.Fatalf("replace guest-origin doc from B: status=%d code=%s body=%s", code, errorCode(putGuestErr), raw)
+	}
+
+	// Deposit a legacy document in thread A, attach read-only to B, verify refusal,
+	// upgrade to edit, replace from B, verify documents + blocks stay in sync.
+	code, syncDocBody, raw := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/documents", threadAID), map[string]any{
+		"title":   "Sync Spec",
+		"content": "Original body v1",
+	}, leadHdr)
+	if code != http.StatusCreated {
+		t.Fatalf("deposit sync doc: status=%d body=%s", code, raw)
+	}
+	syncDocID := int64(syncDocBody["id"].(float64))
+	code, syncAttachBody, raw := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/decks/%d/attach", threadAID, syncDocID), map[string]any{
+		"target_thread_id": threadBID,
+		"readonly":         true,
+	}, leadHdr)
+	if code != http.StatusCreated {
+		t.Fatalf("attach sync doc readonly to B: status=%d body=%s", code, raw)
+	}
+	syncDeckID := int64(syncAttachBody["deck_id"].(float64))
+
+	code, putROErr, raw := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/documents/%d/version", threadBID, syncDocID), map[string]any{
+		"content": "Should be blocked while read-only",
+	}, subHdr)
+	if code != http.StatusForbidden || errorCode(putROErr) != "deck_readonly" {
+		t.Fatalf("replace readonly doc from B: status=%d code=%s body=%s", code, errorCode(putROErr), raw)
+	}
+	code, _, raw = doJSON(http.MethodPatch, fmt.Sprintf("/api/v3/threads/%d/decks/%d/threads/%d", threadAID, syncDeckID, threadBID), map[string]any{
+		"access_mode": "edit",
+	}, leadHdr)
+	if code != http.StatusOK {
+		t.Fatalf("upgrade sync doc in B to edit: status=%d body=%s", code, raw)
+	}
+	code, _, raw = doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/documents/%d/version", threadBID, syncDocID), map[string]any{
+		"title":   "Sync Spec v2",
+		"content": "Updated body v2 from B",
+	}, subHdr)
+	if code != http.StatusOK {
+		t.Fatalf("replace editable doc from B: status=%d body=%s", code, raw)
+	}
+	code, docInA, raw := doJSON(http.MethodGet, fmt.Sprintf("/api/v3/threads/%d/documents/%d", threadAID, syncDocID), nil, leadHdr)
+	if code != http.StatusOK || docInA["title"] != "Sync Spec v2" || docInA["content"] != "Updated body v2 from B" {
+		t.Fatalf("documents table out of sync after replace from B: status=%d body=%s", code, raw)
+	}
+	code, deckSyncInA, raw := doJSON(http.MethodGet, fmt.Sprintf("/api/v3/threads/%d/decks/%d", threadAID, syncDeckID), nil, leadHdr)
+	if code != http.StatusOK || deckSyncInA["title"] != "Sync Spec v2" || !strings.Contains(raw, "Updated body v2 from B") {
+		t.Fatalf("backing deck out of sync after replace from B: status=%d body=%s", code, raw)
+	}
+
+	// Permanent erase from origin A posts a system line in attached thread B.
+	var ownerHumanAgentID int64
+	if err := pool.QueryRow(ctx, `SELECT id FROM agents WHERE user_id = $1 AND agent_type = 'human' ORDER BY id ASC LIMIT 1`, ownerUserID).Scan(&ownerHumanAgentID); err != nil {
+		t.Fatalf("lookup owner human agent: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO thread_participants (thread_id, agent_id, role, joined_at, reads_from)
+		VALUES ($1, $2, 'member', $3, 0) ON CONFLICT DO NOTHING
+	`, threadAID, ownerHumanAgentID, now); err != nil {
+		t.Fatalf("add human participant for erase: %v", err)
+	}
+	code, _, raw = doJSON(http.MethodPost, fmt.Sprintf("/api/v3/ui/threads/%d/documents/%d/erase", threadAID, syncDocID), map[string]any{
+		"reason": "test cleanup",
+	}, ownerUIHdr)
+	if code != http.StatusOK {
+		t.Fatalf("erase sync doc from origin A: status=%d body=%s", code, raw)
+	}
+	var eraseNoticeCount int
+	if err := pool.QueryRow(ctx, `
+		SELECT COUNT(*) FROM messages
+		WHERE thread_id = $1 AND kind = 'system' AND event = 'document'
+		  AND event_data->>'action' = 'detach' AND (event_data->>'deleted')::boolean = TRUE
+	`, threadBID).Scan(&eraseNoticeCount); err != nil || eraseNoticeCount == 0 {
+		t.Fatalf("expected erase notice system message in attached thread B, count=%d err=%v", eraseNoticeCount, err)
+	}
+
+	// -------------------------------------------------------------------------
+	// 9. Private team thread visibility: non-participating team member does not
+	//    see private thread ID/subject or remarks across deck endpoints.
+	// -------------------------------------------------------------------------
+	var orgID, teamID int64
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO organizations (name, created_at) VALUES ('MultiThread Org', $1) RETURNING id
+	`, now).Scan(&orgID); err != nil {
+		t.Fatalf("seed org: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO memberships (organization_id, user_id, role, created_at)
+		VALUES ($1, $2, 'owner', $4), ($1, $3, 'member', $4)
+	`, orgID, ownerUserID, outsiderUserID, now); err != nil {
+		t.Fatalf("seed memberships: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO teams (organization_id, name, is_default, created_at)
+		VALUES ($1, 'Eng Team', TRUE, $2) RETURNING id
+	`, orgID, now).Scan(&teamID); err != nil {
+		t.Fatalf("seed team: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO team_members (team_id, user_id, created_at)
+		VALUES ($1, $2, $4), ($1, $3, $4)
+	`, teamID, ownerUserID, outsiderUserID, now); err != nil {
+		t.Fatalf("seed team_members: %v", err)
+	}
+
+	var teamPublicID, teamPrivateID int64
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO threads (subject, state, scope, team_id, team_visibility, access, created_by, created_at, last_activity_at)
+		VALUES ('Team Public Roadmap', 'open', 'team', $1, 'team', 'free', $2, $3, $3) RETURNING id
+	`, teamID, ownerHumanAgentID, now).Scan(&teamPublicID); err != nil {
+		t.Fatalf("seed team public thread: %v", err)
+	}
+	const privateTeamSubject = "PRIVATE-TEAM-SUBJECT-HIDDEN"
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO threads (subject, state, scope, team_id, team_visibility, access, created_by, created_at, last_activity_at)
+		VALUES ($1, 'open', 'team', $2, 'participants', 'invitation', $3, $4, $4) RETURNING id
+	`, privateTeamSubject, teamID, ownerHumanAgentID, now).Scan(&teamPrivateID); err != nil {
+		t.Fatalf("seed team private thread: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO thread_participants (thread_id, agent_id, role, joined_at, reads_from)
+		VALUES ($1, $3, 'creator', $4, 0), ($2, $3, 'creator', $4, 0) ON CONFLICT DO NOTHING
+	`, teamPublicID, teamPrivateID, ownerHumanAgentID, now); err != nil {
+		t.Fatalf("seed team thread participants: %v", err)
+	}
+
+	// Create a team deck in teamPublicID and attach it to teamPrivateID.
+	code, teamDeckBody, raw := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/decks", teamPublicID), map[string]any{
+		"title":  "Team Shared Plan",
+		"nature": "read",
+		"state":  "ready",
+	}, ownerUIHdr)
+	if code != http.StatusCreated {
+		t.Fatalf("create team deck: status=%d body=%s", code, raw)
+	}
+	teamDeckID := int64(teamDeckBody["id"].(float64))
+	code, teamBlkBody, raw := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/decks/%d/blocks", teamPublicID, teamDeckID), map[string]any{
+		"type":    "text",
+		"content": "Shared team milestone content.",
+	}, ownerUIHdr)
+	if code != http.StatusCreated {
+		t.Fatalf("add team deck block: status=%d body=%s", code, raw)
+	}
+	teamBlockID := int64(teamBlkBody["id"].(float64))
+	code, _, raw = doJSON(http.MethodPost, fmt.Sprintf("/api/v3/ui/threads/%d/decks/%d/attach", teamPrivateID, teamDeckID), map[string]any{}, ownerUIHdr)
+	if code != http.StatusCreated {
+		t.Fatalf("attach team deck to private team thread: status=%d body=%s", code, raw)
+	}
+
+	const publicTeamRemark = "PUBLIC-TEAM-REMARK-VISIBLE"
+	const privateTeamRemark = "PRIVATE-TEAM-REMARK-HIDDEN"
+	code, _, raw = doJSON(http.MethodPost, fmt.Sprintf("/api/v3/ui/threads/%d/blocks/%d/remarks", teamPublicID, teamBlockID), map[string]any{
+		"body": publicTeamRemark,
+	}, ownerUIHdr)
+	if code != http.StatusCreated {
+		t.Fatalf("public team remark: status=%d body=%s", code, raw)
+	}
+	code, _, raw = doJSON(http.MethodPost, fmt.Sprintf("/api/v3/ui/threads/%d/blocks/%d/remarks", teamPrivateID, teamBlockID), map[string]any{
+		"body": privateTeamRemark,
+	}, ownerUIHdr)
+	if code != http.StatusCreated {
+		t.Fatalf("private team remark: status=%d body=%s", code, raw)
+	}
+
+	// Non-participating team member (outsiderUIHdr, who is a member of Eng Team
+	// but NOT a participant of teamPrivateID) reads teamDeckID from teamPublicID.
+	for _, endpoint := range []struct {
+		name string
+		path string
+	}{
+		{"get deck", fmt.Sprintf("/api/v3/ui/threads/%d/decks/%d", teamPublicID, teamDeckID)},
+		{"get deck round 1", fmt.Sprintf("/api/v3/ui/threads/%d/decks/%d?round=1", teamPublicID, teamDeckID)},
+		{"list decks", fmt.Sprintf("/api/v3/ui/threads/%d/decks", teamPublicID)},
+		{"list deck threads", fmt.Sprintf("/api/v3/ui/threads/%d/decks/%d/threads", teamPublicID, teamDeckID)},
+		{"list deck remarks", fmt.Sprintf("/api/v3/ui/threads/%d/decks/%d/remarks", teamPublicID, teamDeckID)},
+	} {
+		code, _, bodyRaw := doJSON(http.MethodGet, endpoint.path, nil, outsiderUIHdr)
+		if code != http.StatusOK {
+			t.Fatalf("team member %s: status=%d body=%s", endpoint.name, code, bodyRaw)
+		}
+		if strings.Contains(bodyRaw, privateTeamSubject) || strings.Contains(bodyRaw, privateTeamRemark) {
+			t.Fatalf("team member %s exposed private team thread data: %s", endpoint.name, bodyRaw)
+		}
+	}
+	// Participating user (ownerUIHdr) DOES see both the private thread link and remark.
+	code, _, ownerTeamDeckRaw := doJSON(http.MethodGet, fmt.Sprintf("/api/v3/ui/threads/%d/decks/%d", teamPublicID, teamDeckID), nil, ownerUIHdr)
+	if code != http.StatusOK || !strings.Contains(ownerTeamDeckRaw, privateTeamSubject) || !strings.Contains(ownerTeamDeckRaw, privateTeamRemark) || !strings.Contains(ownerTeamDeckRaw, publicTeamRemark) {
+		t.Fatalf("participating owner should see both public and private thread data: status=%d body=%s", code, ownerTeamDeckRaw)
+	}
 }
