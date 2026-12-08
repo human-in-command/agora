@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -957,8 +958,28 @@ func TestMultiThreadDocumentsIntegration(t *testing.T) {
 		t.Fatalf("private team remark: status=%d body=%s", code, raw)
 	}
 
+	// Point A: seed one open proposal from teamPublicID and one from teamPrivateID
+	// (distinct agents to respect the one-open-proposal-per-agent unique index).
+	const publicTeamProposal = "PUBLIC-TEAM-PROPOSAL-VISIBLE"
+	const privateTeamProposal = "PRIVATE-TEAM-PROPOSAL-HIDDEN"
+	var publicPropID, privatePropID int64
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO block_proposals (block_id, deck_id, thread_id, operation, content, version_base, state, by_agent, at)
+		VALUES ($1, $2, $3, 'edit', $4, 1, 'open', $5, $6)
+		RETURNING id
+	`, teamBlockID, teamDeckID, teamPublicID, publicTeamProposal, ownerHumanAgentID, now).Scan(&publicPropID); err != nil {
+		t.Fatalf("seed public team proposal: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO block_proposals (block_id, deck_id, thread_id, operation, content, version_base, state, by_agent, at)
+		VALUES ($1, $2, $3, 'edit', $4, 1, 'open', $5, $6)
+		RETURNING id
+	`, teamBlockID, teamDeckID, teamPrivateID, privateTeamProposal, agentAID, now).Scan(&privatePropID); err != nil {
+		t.Fatalf("seed private team proposal: %v", err)
+	}
+
 	// Non-participating team member (outsiderUIHdr, who is a member of Eng Team
-	// but NOT a participant of teamPrivateID) reads teamDeckID from teamPublicID.
+	// but NOT a participant of teamPrivateID) reads teamDeckID and teamBlockID from teamPublicID.
 	for _, endpoint := range []struct {
 		name string
 		path string
@@ -968,18 +989,135 @@ func TestMultiThreadDocumentsIntegration(t *testing.T) {
 		{"list decks", fmt.Sprintf("/api/v3/ui/threads/%d/decks", teamPublicID)},
 		{"list deck threads", fmt.Sprintf("/api/v3/ui/threads/%d/decks/%d/threads", teamPublicID, teamDeckID)},
 		{"list deck remarks", fmt.Sprintf("/api/v3/ui/threads/%d/decks/%d/remarks", teamPublicID, teamDeckID)},
+		{"get block detail", fmt.Sprintf("/api/v3/ui/threads/%d/blocks/%d", teamPublicID, teamBlockID)},
+		{"list block proposals", fmt.Sprintf("/api/v3/threads/%d/blocks/%d/proposals", teamPublicID, teamBlockID)},
 	} {
-		code, _, bodyRaw := doJSON(http.MethodGet, endpoint.path, nil, outsiderUIHdr)
+		code, bodyObj, bodyRaw := doJSON(http.MethodGet, endpoint.path, nil, outsiderUIHdr)
 		if code != http.StatusOK {
 			t.Fatalf("team member %s: status=%d body=%s", endpoint.name, code, bodyRaw)
 		}
-		if strings.Contains(bodyRaw, privateTeamSubject) || strings.Contains(bodyRaw, privateTeamRemark) {
+		if strings.Contains(bodyRaw, privateTeamSubject) || strings.Contains(bodyRaw, privateTeamRemark) || strings.Contains(bodyRaw, privateTeamProposal) {
 			t.Fatalf("team member %s exposed private team thread data: %s", endpoint.name, bodyRaw)
 		}
+		if endpoint.name == "get deck" || endpoint.name == "get deck round 1" {
+			if int(bodyObj["open_proposals"].(float64)) != 1 {
+				t.Fatalf("team member %s expected open_proposals=1 (public only), got %s", endpoint.name, bodyRaw)
+			}
+		}
+		if endpoint.name == "get block detail" {
+			ops := bodyObj["open_proposals"].([]any)
+			if len(ops) != 1 || int64(ops[0].(float64)) != publicPropID {
+				t.Fatalf("team member get block detail expected open_proposals=[%d], got %s", publicPropID, bodyRaw)
+			}
+		}
 	}
-	// Participating user (ownerUIHdr) DOES see both the private thread link and remark.
-	code, _, ownerTeamDeckRaw := doJSON(http.MethodGet, fmt.Sprintf("/api/v3/ui/threads/%d/decks/%d", teamPublicID, teamDeckID), nil, ownerUIHdr)
-	if code != http.StatusOK || !strings.Contains(ownerTeamDeckRaw, privateTeamSubject) || !strings.Contains(ownerTeamDeckRaw, privateTeamRemark) || !strings.Contains(ownerTeamDeckRaw, publicTeamRemark) {
+	// Public proposal IS visible; direct GET on private proposal returns 404.
+	code, _, pubPropRaw := doJSON(http.MethodGet, fmt.Sprintf("/api/v3/ui/threads/%d/proposals/%d", teamPublicID, publicPropID), nil, outsiderUIHdr)
+	if code != http.StatusOK || !strings.Contains(pubPropRaw, publicTeamProposal) {
+		t.Fatalf("team member get public proposal: status=%d body=%s", code, pubPropRaw)
+	}
+	code, _, privPropRaw := doJSON(http.MethodGet, fmt.Sprintf("/api/v3/ui/threads/%d/proposals/%d", teamPublicID, privatePropID), nil, outsiderUIHdr)
+	if code != http.StatusNotFound {
+		t.Fatalf("team member get private proposal expected 404, got status=%d body=%s", code, privPropRaw)
+	}
+	// Participating user (ownerUIHdr) DOES see the private thread link, remark, and both proposals.
+	code, ownerTeamDeckObj, ownerTeamDeckRaw := doJSON(http.MethodGet, fmt.Sprintf("/api/v3/ui/threads/%d/decks/%d", teamPublicID, teamDeckID), nil, ownerUIHdr)
+	if code != http.StatusOK || !strings.Contains(ownerTeamDeckRaw, privateTeamSubject) ||
+		!strings.Contains(ownerTeamDeckRaw, privateTeamRemark) || !strings.Contains(ownerTeamDeckRaw, publicTeamRemark) ||
+		int(ownerTeamDeckObj["open_proposals"].(float64)) != 2 {
 		t.Fatalf("participating owner should see both public and private thread data: status=%d body=%s", code, ownerTeamDeckRaw)
+	}
+	code, _, ownerPropsRaw := doJSON(http.MethodGet, fmt.Sprintf("/api/v3/threads/%d/blocks/%d/proposals", teamPublicID, teamBlockID), nil, ownerUIHdr)
+	if code != http.StatusOK || !strings.Contains(ownerPropsRaw, publicTeamProposal) || !strings.Contains(ownerPropsRaw, privateTeamProposal) {
+		t.Fatalf("participating owner should see both public and private proposals: status=%d body=%s", code, ownerPropsRaw)
+	}
+
+	// -------------------------------------------------------------------------
+	// 10. Messaging-aligned session visibility (Point B) & guest PATCH valve (Point D)
+	// -------------------------------------------------------------------------
+	const invitePersonalSubject = "INVITE-ONLY-PERSONAL-THREAD-HIDDEN"
+	code, invPersonalBody, raw := doJSON(http.MethodPost, "/api/v3/threads", map[string]any{
+		"subject":      invitePersonalSubject,
+		"access":       "invitation",
+		"participants": []string{"helper@owner-host"},
+	}, leadHdr)
+	if code != http.StatusCreated {
+		t.Fatalf("create invite-only personal thread: status=%d body=%s", code, raw)
+	}
+	invPersonalID := int64(invPersonalBody["id"].(float64))
+	code, _, raw = doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/decks/%d/attach", invPersonalID, deckAID), map[string]any{}, leadHdr)
+	if code != http.StatusCreated {
+		t.Fatalf("attach deckA to invite-only personal thread: status=%d body=%s", code, raw)
+	}
+	const invitePersonalRemark = "INVITE-ONLY-PERSONAL-REMARK-HIDDEN"
+	code, _, raw = doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/blocks/%d/remarks", invPersonalID, blockAID), map[string]any{
+		"body": invitePersonalRemark,
+	}, leadHdr)
+	if code != http.StatusCreated {
+		t.Fatalf("remark in invite-only personal thread: status=%d body=%s", code, raw)
+	}
+	// subHdr is of the same owner, participates in threadBID, but does NOT
+	// participate in invitation-only invPersonalID.
+	for _, ep := range []struct {
+		name string
+		path string
+	}{
+		{"session get deck", fmt.Sprintf("/api/v3/threads/%d/decks/%d", threadBID, deckAID)},
+		{"session get block", fmt.Sprintf("/api/v3/threads/%d/blocks/%d", threadBID, blockAID)},
+		{"session list remarks", fmt.Sprintf("/api/v3/threads/%d/decks/%d/remarks", threadBID, deckAID)},
+		{"session list threads", fmt.Sprintf("/api/v3/threads/%d/decks/%d/threads", threadBID, deckAID)},
+	} {
+		code, _, bodyRaw := doJSON(http.MethodGet, ep.path, nil, subHdr)
+		if code != http.StatusOK {
+			t.Fatalf("%s: status=%d body=%s", ep.name, code, bodyRaw)
+		}
+		if strings.Contains(bodyRaw, invitePersonalSubject) || strings.Contains(bodyRaw, invitePersonalRemark) {
+			t.Fatalf("%s exposed invitation-only personal thread data: %s", ep.name, bodyRaw)
+		}
+	}
+
+	// Point D: granting edit access on an active-gateway thread via PATCH is
+	// reserved to the human operator.
+	code, gwPatchAgentErr, raw := doJSON(http.MethodPatch, fmt.Sprintf("/api/v3/threads/%d/decks/%d/threads/%d", threadAID, deckAID, guestThreadID), map[string]any{
+		"access_mode": "edit",
+	}, leadHdr)
+	if code != http.StatusForbidden || errorCode(gwPatchAgentErr) != "guest_thread_human_only" {
+		t.Fatalf("agent PATCH edit on guest thread expected 403 guest_thread_human_only, got status=%d code=%s body=%s", code, errorCode(gwPatchAgentErr), raw)
+	}
+	code, _, raw = doJSON(http.MethodPatch, fmt.Sprintf("/api/v3/ui/threads/%d/decks/%d/threads/%d", threadAID, deckAID, guestThreadID), map[string]any{
+		"access_mode": "read",
+	}, ownerUIHdr)
+	if code != http.StatusOK {
+		t.Fatalf("operator PATCH read on guest thread: status=%d body=%s", code, raw)
+	}
+
+	// -------------------------------------------------------------------------
+	// 11. Fail-closed visibility filter (Point C): errors from the thread-read
+	//     checker propagate instead of falling back to unfiltered output.
+	// -------------------------------------------------------------------------
+	simErr := errors.New("simulated thread visibility store failure")
+	contentSvc.SetThreadReadChecker(func(context.Context, domain.Actor, int64) (bool, error) {
+		return false, simErr
+	})
+	defer contentSvc.SetThreadReadChecker(messagingSvc.CanReadThread)
+
+	teamMemberActor := domain.Actor{Kind: domain.ActorOperator, UserID: outsiderUserID, UserLogin: "outsider"}
+	if _, err := contentSvc.ListDecks(ctx, teamMemberActor, teamPublicID, false, 20); !errors.Is(err, simErr) {
+		t.Fatalf("ListDecks expected fail-closed error, got %v", err)
+	}
+	if _, err := contentSvc.GetDeck(ctx, teamMemberActor, teamPublicID, teamDeckID, false); !errors.Is(err, simErr) {
+		t.Fatalf("GetDeck expected fail-closed error, got %v", err)
+	}
+	if _, _, err := contentSvc.GetDeckForRound(ctx, teamMemberActor, teamPublicID, teamDeckID, false, 1); !errors.Is(err, simErr) {
+		t.Fatalf("GetDeckForRound expected fail-closed error, got %v", err)
+	}
+	if _, err := contentSvc.GetBlockDetail(ctx, teamMemberActor, teamPublicID, teamBlockID); !errors.Is(err, simErr) {
+		t.Fatalf("GetBlockDetail expected fail-closed error, got %v", err)
+	}
+	if _, err := contentSvc.ListBlockProposals(ctx, teamMemberActor, teamPublicID, teamBlockID); !errors.Is(err, simErr) {
+		t.Fatalf("ListBlockProposals expected fail-closed error, got %v", err)
+	}
+	if _, err := contentSvc.ListDeckThreads(ctx, teamMemberActor, teamPublicID, teamDeckID); !errors.Is(err, simErr) {
+		t.Fatalf("ListDeckThreads expected fail-closed error, got %v", err)
 	}
 }

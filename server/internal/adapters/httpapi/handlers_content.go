@@ -2426,7 +2426,7 @@ func (rt *Router) handleListBlockVersions(w http.ResponseWriter, r *http.Request
 		})
 		return
 	}
-	blk, err := rt.loadBlockJSON(r.Context(), threadID, blockID)
+	blk, err := rt.loadBlockJSON(r.Context(), actor, threadID, blockID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, domain.ErrNotFound) {
 			WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Block not found.", "Verify the block ID and thread ID."))
@@ -5211,6 +5211,31 @@ func (rt *Router) handleAddDeckSection(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = tx.Rollback(r.Context()) }()
 
+	var (
+		lockedOriginID   int64
+		lockedIsOrigin   bool
+		lockedAccessMode string
+		lockedOwnerAgent int64
+	)
+	if err := tx.QueryRow(r.Context(), `
+		SELECT d.thread_id, dt.is_origin, dt.access_mode, d.owner_agent
+		FROM decks d
+		JOIN deck_threads dt ON dt.deck_id = d.id AND dt.thread_id = $2
+		WHERE d.id = $1
+		FOR SHARE OF dt
+	`, deck.ID, threadID).Scan(&lockedOriginID, &lockedIsOrigin, &lockedAccessMode, &lockedOwnerAgent); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Deck not found.", "Verify the deck ID."))
+			return
+		}
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("lock deck attachment for section: %w", err))
+		return
+	}
+	if err := rt.checkLockedDeckEditableInThread(r.Context(), actor, deck.ID, lockedOriginID, lockedIsOrigin, lockedAccessMode, lockedOwnerAgent); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+
 	pos, err := computeInsertPosition(r.Context(), tx, deck.ID, body.After)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
@@ -5248,7 +5273,7 @@ func (rt *Router) handleAddDeckSection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	blk, err := rt.loadBlockJSON(r.Context(), threadID, blockID)
+	blk, err := rt.loadBlockJSON(r.Context(), actor, threadID, blockID)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
@@ -5278,7 +5303,7 @@ func computeInsertPosition(ctx context.Context, tx pgx.Tx, deckID int64, after *
 	return afterPos + 1, nil
 }
 
-func (rt *Router) loadBlockJSON(ctx context.Context, threadID, blockID int64) (map[string]any, error) {
+func (rt *Router) loadBlockJSON(ctx context.Context, actor domain.Actor, threadID, blockID int64) (map[string]any, error) {
 	var (
 		b         domain.Block
 		ownerName string
@@ -5326,12 +5351,14 @@ func (rt *Router) loadBlockJSON(ctx context.Context, threadID, blockID int64) (m
 		}
 	}
 	if rt.deps.Content != nil {
-		if detail, derr := rt.deps.Content.GetBlockDetail(ctx, threadID, blockID); derr == nil {
-			b.Author = detail.Author
-			b.SectionID = detail.SectionID
-			b.Remarks = detail.Remarks
-			b.OpenProposals = detail.OpenProposals
+		detail, derr := rt.deps.Content.GetBlockDetail(ctx, actor, threadID, blockID)
+		if derr != nil {
+			return nil, derr
 		}
+		b.Author = detail.Author
+		b.SectionID = detail.SectionID
+		b.Remarks = detail.Remarks
+		b.OpenProposals = detail.OpenProposals
 	}
 	bJSON := blockToJSON(b)
 	rt.enrichBlocksWithPreviousVerdicts(ctx, []map[string]any{bJSON})
@@ -5397,6 +5424,9 @@ func (rt *Router) handleMoveBlock(w http.ResponseWriter, r *http.Request) {
 
 	var (
 		deckID         int64
+		deckOriginID   int64
+		deckIsOrigin   bool
+		deckAccessMode string
 		deckOwnerAgent int64
 		blkType        string
 		blkVer         int
@@ -5408,14 +5438,15 @@ func (rt *Router) handleMoveBlock(w http.ResponseWriter, r *http.Request) {
 		blkStatus      *string
 	)
 	err = tx.QueryRow(r.Context(), `
-		SELECT b.deck_id, d.owner_agent, b.type, b.version, b.archived_at, d.archived_at,
+		SELECT b.deck_id, d.thread_id, dt.is_origin, dt.access_mode, d.owner_agent, b.type, b.version, b.archived_at, d.archived_at,
 		       b.content, b.attachment_id, b.caption, b.status
 		FROM blocks b
 		JOIN decks d ON d.id = b.deck_id
 		JOIN deck_threads dt ON dt.deck_id = b.deck_id AND dt.thread_id = $2
 		WHERE b.id = $1
 		FOR UPDATE OF b
-	`, blockID, threadID).Scan(&deckID, &deckOwnerAgent, &blkType, &blkVer, &blkArchived, &deckArchived, &blkContent, &blkAttID, &blkCaption, &blkStatus)
+		FOR SHARE OF dt
+	`, blockID, threadID).Scan(&deckID, &deckOriginID, &deckIsOrigin, &deckAccessMode, &deckOwnerAgent, &blkType, &blkVer, &blkArchived, &deckArchived, &blkContent, &blkAttID, &blkCaption, &blkStatus)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Block not found.", "Verify the block ID."))
@@ -5424,7 +5455,7 @@ func (rt *Router) handleMoveBlock(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("load block for move: %w", err))
 		return
 	}
-	if err := rt.checkDeckEditableInThread(r.Context(), actor, threadID, deckID); err != nil {
+	if err := rt.checkLockedDeckEditableInThread(r.Context(), actor, deckID, deckOriginID, deckIsOrigin, deckAccessMode, deckOwnerAgent); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
@@ -5622,7 +5653,7 @@ func (rt *Router) handleMoveBlock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	blk, err := rt.loadBlockJSON(r.Context(), threadID, blockID)
+	blk, err := rt.loadBlockJSON(r.Context(), actor, threadID, blockID)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
@@ -5691,8 +5722,13 @@ func (rt *Router) handleBlockArchiveToggle(w http.ResponseWriter, r *http.Reques
 		blkCaption     *string
 		blkStatus      *string
 	)
+	var (
+		deckOriginID   int64
+		deckIsOrigin   bool
+		deckAccessMode string
+	)
 	err = tx.QueryRow(r.Context(), `
-		SELECT b.deck_id, b.version, b.position, b.archived_at, d.archived_at,
+		SELECT b.deck_id, d.thread_id, dt.is_origin, dt.access_mode, b.version, b.position, b.archived_at, d.archived_at,
 		       d.owner_agent, d.round,
 		       b.content, b.attachment_id, b.caption, b.status
 		FROM blocks b
@@ -5700,7 +5736,8 @@ func (rt *Router) handleBlockArchiveToggle(w http.ResponseWriter, r *http.Reques
 		JOIN deck_threads dt ON dt.deck_id = b.deck_id AND dt.thread_id = $2
 		WHERE b.id = $1
 		FOR UPDATE OF b
-	`, blockID, threadID).Scan(&deckID, &blkVer, &blkPos, &blkArchived, &deckArchived, &deckOwnerAgent, &deckRound, &blkContent, &blkAttID, &blkCaption, &blkStatus)
+		FOR SHARE OF dt
+	`, blockID, threadID).Scan(&deckID, &deckOriginID, &deckIsOrigin, &deckAccessMode, &blkVer, &blkPos, &blkArchived, &deckArchived, &deckOwnerAgent, &deckRound, &blkContent, &blkAttID, &blkCaption, &blkStatus)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Block not found.", "Verify the block ID."))
@@ -5709,7 +5746,7 @@ func (rt *Router) handleBlockArchiveToggle(w http.ResponseWriter, r *http.Reques
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("load block for archive: %w", err))
 		return
 	}
-	if err := rt.checkDeckEditableInThread(r.Context(), actor, threadID, deckID); err != nil {
+	if err := rt.checkLockedDeckEditableInThread(r.Context(), actor, deckID, deckOriginID, deckIsOrigin, deckAccessMode, deckOwnerAgent); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
@@ -5754,7 +5791,7 @@ func (rt *Router) handleBlockArchiveToggle(w http.ResponseWriter, r *http.Reques
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("commit block archive tx: %w", err))
 		return
 	}
-	blk, err := rt.loadBlockJSON(r.Context(), threadID, blockID)
+	blk, err := rt.loadBlockJSON(r.Context(), actor, threadID, blockID)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
@@ -5939,26 +5976,31 @@ func (rt *Router) handleUICorrectBlock(
 	defer func() { _ = tx.Rollback(r.Context()) }()
 
 	var (
-		deckID       int64
-		blkType      string
-		blkVer       int
-		blkPos       int
-		blkArchived  *time.Time
-		deckArchived *time.Time
-		blkContent   *string
-		blkAttID     *int64
-		blkCaption   *string
-		blkStatus    *string
+		deckID         int64
+		deckOriginID   int64
+		deckIsOrigin   bool
+		deckAccessMode string
+		deckOwnerAgent int64
+		blkType        string
+		blkVer         int
+		blkPos         int
+		blkArchived    *time.Time
+		deckArchived   *time.Time
+		blkContent     *string
+		blkAttID       *int64
+		blkCaption     *string
+		blkStatus      *string
 	)
 	err = tx.QueryRow(r.Context(), `
-		SELECT b.deck_id, b.type, b.version, b.position, b.archived_at, d.archived_at,
+		SELECT b.deck_id, d.thread_id, dt.is_origin, dt.access_mode, d.owner_agent, b.type, b.version, b.position, b.archived_at, d.archived_at,
 		       b.content, b.attachment_id, b.caption, b.status
 		FROM blocks b
 		JOIN decks d ON d.id = b.deck_id
 		JOIN deck_threads dt ON dt.deck_id = b.deck_id AND dt.thread_id = $2
 		WHERE b.id = $1
 		FOR UPDATE OF b
-	`, blockID, threadID).Scan(&deckID, &blkType, &blkVer, &blkPos, &blkArchived, &deckArchived, &blkContent, &blkAttID, &blkCaption, &blkStatus)
+		FOR SHARE OF dt
+	`, blockID, threadID).Scan(&deckID, &deckOriginID, &deckIsOrigin, &deckAccessMode, &deckOwnerAgent, &blkType, &blkVer, &blkPos, &blkArchived, &deckArchived, &blkContent, &blkAttID, &blkCaption, &blkStatus)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Block not found.", "Verify the block ID."))
@@ -5967,7 +6009,7 @@ func (rt *Router) handleUICorrectBlock(
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("load block for correction: %w", err))
 		return
 	}
-	if err := rt.checkDeckEditableInThread(r.Context(), actor, threadID, deckID); err != nil {
+	if err := rt.checkLockedDeckEditableInThread(r.Context(), actor, deckID, deckOriginID, deckIsOrigin, deckAccessMode, deckOwnerAgent); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
@@ -6063,12 +6105,12 @@ func (rt *Router) handleUICorrectBlock(
 		return
 	}
 
-	propJSON, err := rt.loadProposalJSON(r.Context(), threadID, propID)
+	propJSON, err := rt.loadProposalJSON(r.Context(), actor, threadID, propID)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	blkJSON, err := rt.loadBlockJSON(r.Context(), threadID, blockID)
+	blkJSON, err := rt.loadBlockJSON(r.Context(), actor, threadID, blockID)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
@@ -6082,16 +6124,16 @@ func (rt *Router) handleUICorrectBlock(
 	})
 }
 
-func (rt *Router) loadProposalJSON(ctx context.Context, threadID, proposalID int64) (map[string]any, error) {
+func (rt *Router) loadProposalJSON(ctx context.Context, actor domain.Actor, threadID, proposalID int64) (map[string]any, error) {
 	var (
-		p            domain.BlockProposal
-		authorName   string
-		authorType   string
-		deciderName  *string
-		blockVer     int
-		blockType    string
-		baseContent  *string
-		baseCaption  *string
+		p           domain.BlockProposal
+		authorName  string
+		authorType  string
+		deciderName *string
+		blockVer    int
+		blockType   string
+		baseContent *string
+		baseCaption *string
 	)
 	err := rt.deps.DB.QueryRow(ctx, `
 		SELECT p.id, p.block_id, p.deck_id, p.thread_id, p.operation, p.content, p.caption, p.reason,
@@ -6118,6 +6160,15 @@ func (rt *Router) loadProposalJSON(ctx context.Context, threadID, proposalID int
 			return nil, domain.NotFound(apiv3.CodeNotFound, "Proposal not found.", "Verify the proposal ID.")
 		}
 		return nil, fmt.Errorf("load proposal %d: %w", proposalID, err)
+	}
+	if rt.deps.Content != nil {
+		readable, rErr := rt.deps.Content.FilterReadableThreadIDs(ctx, actor, threadID, []int64{p.ThreadID})
+		if rErr != nil {
+			return nil, rErr
+		}
+		if !readable[p.ThreadID] {
+			return nil, domain.NotFound(apiv3.CodeNotFound, "Proposal not found.", "Verify the proposal ID.")
+		}
 	}
 	p.Author = domain.ActorIdentity{AgentID: p.ByAgent, Name: authorName, AgentType: authorType}
 	out := proposalToJSON(p)
@@ -6156,7 +6207,7 @@ func (rt *Router) handleGetProposal(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	out, err := rt.loadProposalJSON(r.Context(), threadID, proposalID)
+	out, err := rt.loadProposalJSON(r.Context(), actor, threadID, proposalID)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
@@ -6217,8 +6268,14 @@ func (rt *Router) handleAcceptProposal(w http.ResponseWriter, r *http.Request) {
 		blkArchived  *time.Time
 		deckArchived *time.Time
 	)
+	var (
+		deckOriginID   int64
+		deckIsOrigin   bool
+		deckAccessMode string
+		deckOwnerAgent int64
+	)
 	err = tx.QueryRow(r.Context(), `
-		SELECT p.deck_id, p.block_id, p.operation, p.content, p.caption, p.version_base, p.state,
+		SELECT p.deck_id, d.thread_id, dt.is_origin, dt.access_mode, d.owner_agent, p.block_id, p.operation, p.content, p.caption, p.version_base, p.state,
 		       b.owner_agent, b.type, b.version, b.position, b.content, b.attachment_id,
 		       b.caption, b.status, b.archived_at, d.archived_at
 		FROM block_proposals p
@@ -6227,8 +6284,9 @@ func (rt *Router) handleAcceptProposal(w http.ResponseWriter, r *http.Request) {
 		JOIN deck_threads dt ON dt.deck_id = p.deck_id AND dt.thread_id = $2
 		WHERE p.id = $1
 		FOR UPDATE OF p, b
+		FOR SHARE OF dt
 	`, proposalID, threadID).Scan(
-		&deckID, &blockID, &propOp, &propContent, &propCaption, &propVerBase, &propState,
+		&deckID, &deckOriginID, &deckIsOrigin, &deckAccessMode, &deckOwnerAgent, &blockID, &propOp, &propContent, &propCaption, &propVerBase, &propState,
 		&blkOwner, &blkType, &blkVer, &blkPos, &blkContent, &blkAttID,
 		&blkCaption, &blkStatus, &blkArchived, &deckArchived,
 	)
@@ -6240,7 +6298,7 @@ func (rt *Router) handleAcceptProposal(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("load proposal for accept: %w", err))
 		return
 	}
-	if err := rt.checkDeckEditableInThread(r.Context(), actor, threadID, deckID); err != nil {
+	if err := rt.checkLockedDeckEditableInThread(r.Context(), actor, deckID, deckOriginID, deckIsOrigin, deckAccessMode, deckOwnerAgent); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
@@ -6315,12 +6373,12 @@ func (rt *Router) handleAcceptProposal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	propJSON, err := rt.loadProposalJSON(r.Context(), threadID, proposalID)
+	propJSON, err := rt.loadProposalJSON(r.Context(), actor, threadID, proposalID)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	blkJSON, err := rt.loadBlockJSON(r.Context(), threadID, blockID)
+	blkJSON, err := rt.loadBlockJSON(r.Context(), actor, threadID, blockID)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
@@ -6415,7 +6473,7 @@ func (rt *Router) handleRejectProposal(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("reject proposal %d: %w", proposalID, err))
 		return
 	}
-	propJSON, err := rt.loadProposalJSON(r.Context(), threadID, proposalID)
+	propJSON, err := rt.loadProposalJSON(r.Context(), actor, threadID, proposalID)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
@@ -6488,7 +6546,7 @@ func (rt *Router) handleWithdrawProposal(w http.ResponseWriter, r *http.Request)
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("withdraw proposal %d: %w", proposalID, err))
 		return
 	}
-	propJSON, err := rt.loadProposalJSON(r.Context(), threadID, proposalID)
+	propJSON, err := rt.loadProposalJSON(r.Context(), actor, threadID, proposalID)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
@@ -6583,17 +6641,26 @@ func (rt *Router) handleDepositDeckFile(w http.ResponseWriter, r *http.Request) 
 	defer func() { _ = tx.Rollback(r.Context()) }()
 
 	var (
-		deckState string
-		deckRound int
+		deckState        string
+		deckRound        int
+		lockedOriginID   int64
+		lockedIsOrigin   bool
+		lockedAccessMode string
+		lockedOwnerAgent int64
 	)
 	if err := tx.QueryRow(r.Context(), `
-		SELECT d.state, d.round
+		SELECT d.state, d.round, d.thread_id, dt.is_origin, dt.access_mode, d.owner_agent
 		FROM decks d
 		JOIN deck_threads dt ON dt.deck_id = d.id AND dt.thread_id = $2
 		WHERE d.id = $1
 		FOR UPDATE OF d
-	`, deckID, threadID).Scan(&deckState, &deckRound); err != nil {
+		FOR SHARE OF dt
+	`, deckID, threadID).Scan(&deckState, &deckRound, &lockedOriginID, &lockedIsOrigin, &lockedAccessMode, &lockedOwnerAgent); err != nil {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("lock deck for file: %w", err))
+		return
+	}
+	if err := rt.checkLockedDeckEditableInThread(r.Context(), actor, deckID, lockedOriginID, lockedIsOrigin, lockedAccessMode, lockedOwnerAgent); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
 	if deckRound <= 0 {
@@ -6666,7 +6733,7 @@ func (rt *Router) handleDepositDeckFile(w http.ResponseWriter, r *http.Request) 
 		rt.publishThreadMessageWakeup(r.Context(), threadID, msgID, domain.MessageKindSystem)
 	}
 
-	blkJSON, err := rt.loadBlockJSON(r.Context(), threadID, blockID)
+	blkJSON, err := rt.loadBlockJSON(r.Context(), actor, threadID, blockID)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
@@ -7418,7 +7485,7 @@ func (rt *Router) isHumanReviewingHumanDeck(ctx context.Context, actor domain.Ac
 		}
 	}
 	if rt.deps.Content != nil {
-		if blk, err := rt.deps.Content.GetBlockDetail(ctx, threadID, blockID); err == nil {
+		if blk, err := rt.deps.Content.GetBlockDetail(ctx, actor, threadID, blockID); err == nil {
 			if deck, derr := rt.deps.Content.GetDeck(ctx, actor, threadID, blk.DeckID, false); derr == nil {
 				return strings.EqualFold(strings.TrimSpace(deck.Audience), "human")
 			}
@@ -7434,7 +7501,7 @@ func (rt *Router) warnBlockAuthor(ctx context.Context, actor domain.Actor, threa
 	if rt.deps.Content == nil {
 		return woken
 	}
-	blk, err := rt.deps.Content.GetBlockDetail(ctx, threadID, blockID)
+	blk, err := rt.deps.Content.GetBlockDetail(ctx, actor, threadID, blockID)
 	if err != nil {
 		return woken
 	}
@@ -7492,11 +7559,27 @@ func zipPreviewRefusal(files []*zip.File) string {
 
 // --- Multi-thread document attachment & detachment ---
 
-func (rt *Router) checkDeckEditableInThread(ctx context.Context, actor domain.Actor, threadID, deckID int64) error {
+func (rt *Router) checkLockedDeckEditableInThread(ctx context.Context, actor domain.Actor, deckID, originThreadID int64, isOrigin bool, accessMode string, ownerAgent int64) error {
 	if rt.deps.Content == nil {
 		return nil
 	}
-	return rt.deps.Content.CheckDeckEditableInThread(ctx, actor, threadID, deckID)
+	var originHasActiveGW bool
+	if !isOrigin {
+		gw, err := rt.deps.Content.ThreadHasActiveGateway(ctx, originThreadID)
+		if err != nil {
+			return err
+		}
+		originHasActiveGW = gw
+	}
+	return rt.deps.Content.CanEditDeckInThread(ctx, actor, domain.Deck{
+		ID:                     deckID,
+		ThreadID:               originThreadID,
+		OriginThreadID:         originThreadID,
+		IsOrigin:               isOrigin,
+		AccessMode:             accessMode,
+		OriginHasActiveGateway: originHasActiveGW,
+		OwnerAgent:             ownerAgent,
+	})
 }
 
 func (rt *Router) handleAttachDeck(w http.ResponseWriter, r *http.Request) {

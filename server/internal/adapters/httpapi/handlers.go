@@ -83,6 +83,7 @@ func NewRouter(deps Dependencies) http.Handler {
 	if deps.Content != nil {
 		if deps.Messaging != nil {
 			deps.Messaging.SetContentService(deps.Content)
+			deps.Content.SetThreadReadChecker(deps.Messaging.CanReadThread)
 		}
 		if deps.Orchestration != nil {
 			deps.Orchestration.SetContentService(deps.Content)

@@ -440,20 +440,23 @@ func IsThreadInSessionScope(actor Actor, thread ThreadSummary, hasTeamScope bool
 // ChangeDeckAccessModeInput holds the pure inputs for changing an existing
 // attached thread's access_mode ("edit" <-> "read").
 type ChangeDeckAccessModeInput struct {
-	Actor                Actor
-	OriginThread         ThreadDeckPolicy
-	TargetIsOrigin       bool
-	DeckArchived         bool
-	ActorInOriginScope   bool
-	ActorInOrigin        bool
-	ActorIsOriginCreator bool
-	ActorCanEditDeck     bool
+	Actor                        Actor
+	OriginThread                 ThreadDeckPolicy
+	TargetIsOrigin               bool
+	TargetThreadHasActiveGateway bool
+	NewAccessMode                string
+	DeckArchived                 bool
+	ActorInOriginScope           bool
+	ActorInOrigin                bool
+	ActorIsOriginCreator         bool
+	ActorCanEditDeck             bool
 }
 
 // CanChangeDeckAttachmentAccessMode enforces that changing the access mode of
 // an existing attachment is reserved to actors who can edit from the origin
 // thread (human operators in scope, or origin editors; on closed origins, only
-// the origin creator or human owner).
+// the origin creator or human owner). Switching an attachment to "edit" on a
+// thread with an active guest gateway is strictly reserved to the human owner.
 func CanChangeDeckAttachmentAccessMode(in ChangeDeckAccessModeInput) *Refusal {
 	if !in.Actor.IsAuthenticated() {
 		return Unauthorized(
@@ -497,6 +500,13 @@ func CanChangeDeckAttachmentAccessMode(in ChangeDeckAccessModeInput) *Refusal {
 			"Restore the document in its origin thread first.",
 		)
 	}
+	if in.TargetThreadHasActiveGateway && in.NewAccessMode == DeckAccessModeEdit && in.Actor.Kind != ActorOperator {
+		return Forbidden(
+			apiv3.CodeGuestThreadHumanOnly,
+			"Only the human owner can grant edit access on a thread with an active guest gateway.",
+			"Ask the human owner to change this attachment's access mode.",
+		)
+	}
 	if in.Actor.Kind == ActorOperator {
 		return nil
 	}
@@ -520,13 +530,28 @@ func CanChangeDeckAttachmentAccessMode(in ChangeDeckAccessModeInput) *Refusal {
 // FilterDeckRemarksByReadableThreads returns only remarks authored in threads
 // contained in readableThreadIDs.
 func FilterDeckRemarksByReadableThreads(remarks []BlockRemark, readableThreadIDs map[int64]bool) []BlockRemark {
-	if len(remarks) == 0 {
+	if len(remarks) == 0 || len(readableThreadIDs) == 0 {
 		return nil
 	}
 	out := make([]BlockRemark, 0, len(remarks))
 	for _, rm := range remarks {
 		if readableThreadIDs[rm.ThreadID] {
 			out = append(out, rm)
+		}
+	}
+	return out
+}
+
+// FilterBlockProposalsByReadableThreads returns only proposals authored in
+// threads contained in readableThreadIDs.
+func FilterBlockProposalsByReadableThreads(proposals []BlockProposal, readableThreadIDs map[int64]bool) []BlockProposal {
+	if len(proposals) == 0 || len(readableThreadIDs) == 0 {
+		return nil
+	}
+	out := make([]BlockProposal, 0, len(proposals))
+	for _, p := range proposals {
+		if readableThreadIDs[p.ThreadID] {
+			out = append(out, p)
 		}
 	}
 	return out

@@ -579,7 +579,7 @@ func (rt *Router) handleGetBlock(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	blk, err := rt.loadBlockJSON(r.Context(), threadID, blockID)
+	blk, err := rt.loadBlockJSON(r.Context(), actor, threadID, blockID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, domain.ErrNotFound) {
 			WriteError(w, r, rt.deps.Logger, domain.NotFound(
@@ -684,6 +684,7 @@ func (rt *Router) handlePatchBlock(w http.ResponseWriter, r *http.Request) {
 		LEFT JOIN machines um ON um.id = ua.machine_id
 		WHERE b.id = $1
 		FOR UPDATE OF b, d
+		FOR SHARE OF dt
 	`, blockID, threadID).Scan(
 		&deckID, &deckOriginID, &deckIsOrigin, &deckAccessMode,
 		&deckOwnerAgent, &deckState, &deckRound, &deckNature,
@@ -706,7 +707,12 @@ func (rt *Router) handlePatchBlock(w http.ResponseWriter, r *http.Request) {
 	}
 	var originHasActiveGW bool
 	if !deckIsOrigin && rt.deps.Content != nil {
-		originHasActiveGW, _ = rt.deps.Content.ThreadHasActiveGateway(r.Context(), deckOriginID)
+		gw, gwErr := rt.deps.Content.ThreadHasActiveGateway(r.Context(), deckOriginID)
+		if gwErr != nil {
+			WriteError(w, r, rt.deps.Logger, gwErr)
+			return
+		}
+		originHasActiveGW = gw
 	}
 	if err := rt.deps.Content.CanEditDeckInThread(r.Context(), actor, domain.Deck{
 		ID:                     deckID,
@@ -913,7 +919,7 @@ func (rt *Router) handlePatchBlock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	blk, err := rt.loadBlockJSON(r.Context(), threadID, blockID)
+	blk, err := rt.loadBlockJSON(r.Context(), actor, threadID, blockID)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return

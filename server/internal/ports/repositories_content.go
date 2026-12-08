@@ -123,6 +123,8 @@ type ContentRepository interface {
 	ListDeckThreads(ctx context.Context, deckID int64) ([]domain.DeckThreadLink, error)
 	ListVisibleDeckThreadsBulk(ctx context.Context, userID int64, deckIDs []int64) (map[int64][]domain.DeckThreadLink, error)
 	GetDeckThreadLink(ctx context.Context, deckID, threadID int64) (domain.DeckThreadLink, error)
+	GetDeckThreadLinkForShare(ctx context.Context, deckID, threadID int64) (domain.DeckThreadLink, error)
+	GetDeckThreadLinkForUpdate(ctx context.Context, deckID, threadID int64) (domain.DeckThreadLink, error)
 
 	// Targeted agent breadcrumbs for deck mutations.
 	ListAgentThreadSessions(ctx context.Context, threadID, agentID int64) ([]*int64, error)

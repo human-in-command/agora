@@ -397,6 +397,24 @@ func TestCanChangeDeckAttachmentAccessMode(t *testing.T) {
 	}); ref == nil || ref.Status != 403 {
 		t.Fatalf("guest must be refused changing mode, got %v", ref)
 	}
+	if ref := CanChangeDeckAttachmentAccessMode(ChangeDeckAccessModeInput{
+		Actor: agent, OriginThread: freeOrigin, TargetThreadHasActiveGateway: true, NewAccessMode: DeckAccessModeEdit,
+		ActorInOriginScope: true, ActorInOrigin: true, ActorCanEditDeck: true,
+	}); ref == nil || ref.Status != 403 || ref.Code != apiv3.CodeGuestThreadHumanOnly {
+		t.Fatalf("agent granting edit on guest thread must fail 403 guest_thread_human_only, got %v", ref)
+	}
+	if ref := CanChangeDeckAttachmentAccessMode(ChangeDeckAccessModeInput{
+		Actor: human, OriginThread: freeOrigin, TargetThreadHasActiveGateway: true, NewAccessMode: DeckAccessModeEdit,
+		ActorInOriginScope: true,
+	}); ref != nil {
+		t.Fatalf("human operator granting edit on guest thread should succeed, got %v", ref)
+	}
+	if ref := CanChangeDeckAttachmentAccessMode(ChangeDeckAccessModeInput{
+		Actor: agent, OriginThread: freeOrigin, TargetThreadHasActiveGateway: true, NewAccessMode: DeckAccessModeRead,
+		ActorInOriginScope: true, ActorInOrigin: true, ActorCanEditDeck: true,
+	}); ref != nil {
+		t.Fatalf("origin editor downgrading guest thread to read-only should succeed, got %v", ref)
+	}
 }
 
 func TestFilterDeckRemarksByReadableThreads(t *testing.T) {
@@ -408,5 +426,20 @@ func TestFilterDeckRemarksByReadableThreads(t *testing.T) {
 	got := FilterDeckRemarksByReadableThreads(remarks, map[int64]bool{10: true})
 	if len(got) != 2 || got[0].ID != 1 || got[1].ID != 3 {
 		t.Fatalf("unexpected readable remarks: %+v", got)
+	}
+	if failClosed := FilterDeckRemarksByReadableThreads(remarks, nil); len(failClosed) != 0 {
+		t.Fatalf("nil readable map must fail closed, got %+v", failClosed)
+	}
+
+	proposals := []BlockProposal{
+		{ID: 10, ThreadID: 10, Operation: "edit"},
+		{ID: 20, ThreadID: 20, Operation: "edit"},
+	}
+	gotProps := FilterBlockProposalsByReadableThreads(proposals, map[int64]bool{10: true})
+	if len(gotProps) != 1 || gotProps[0].ID != 10 {
+		t.Fatalf("unexpected readable proposals: %+v", gotProps)
+	}
+	if failClosedProps := FilterBlockProposalsByReadableThreads(proposals, nil); len(failClosedProps) != 0 {
+		t.Fatalf("nil readable map must fail closed for proposals, got %+v", failClosedProps)
 	}
 }

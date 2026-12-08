@@ -26,20 +26,28 @@ const gatewayCodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 // ContentService implements use cases for documents, attachments, review decks,
 // guest gateways, and AEAD-encrypted secrets.
 type ContentService struct {
-	tx             ports.TxManager
-	repo           ports.ContentRepository
-	objects        ports.ObjectStore
-	bus            ports.EventBus
-	clock          ports.Clock
-	secretKeys     domain.SecretKeyRing
-	pendingCodesMu sync.RWMutex
-	pendingCodes   map[int64]string
+	tx                ports.TxManager
+	repo              ports.ContentRepository
+	objects           ports.ObjectStore
+	bus               ports.EventBus
+	clock             ports.Clock
+	secretKeys        domain.SecretKeyRing
+	threadReadChecker func(ctx context.Context, actor domain.Actor, threadID int64) (bool, error)
+	pendingCodesMu    sync.RWMutex
+	pendingCodes      map[int64]string
 }
 
 // SetEventBus attaches a real-time EventBus so targeted deck breadcrumbs wake
 // the recipient's connector immediately on machine_<id>.
 func (s *ContentService) SetEventBus(bus ports.EventBus) {
 	s.bus = bus
+}
+
+// SetThreadReadChecker attaches the canonical thread-read authorization check
+// (MessagingService.CanReadThread) so cross-thread attachment, remark, and
+// proposal visibility strictly follows the messaging authorization rules.
+func (s *ContentService) SetThreadReadChecker(fn func(ctx context.Context, actor domain.Actor, threadID int64) (bool, error)) {
+	s.threadReadChecker = fn
 }
 
 type agentMachineResolver interface {
@@ -753,7 +761,10 @@ func (s *ContentService) ListDecks(ctx context.Context, actor domain.Actor, thre
 			candidateTIDs = append(candidateTIDs, l.ThreadID)
 		}
 	}
-	readable, _ := s.FilterReadableThreadIDs(ctx, actor, threadID, candidateTIDs)
+	readable, err := s.FilterReadableThreadIDs(ctx, actor, threadID, candidateTIDs)
+	if err != nil {
+		return nil, err
+	}
 	for i := range decks {
 		originID := decks[i].OriginThreadID
 		if originID <= 0 {
@@ -782,7 +793,9 @@ func (s *ContentService) GetDeck(ctx context.Context, actor domain.Actor, thread
 	if err != nil {
 		return domain.Deck{}, err
 	}
-	s.enrichDeckForActor(ctx, actor, threadID, &deck)
+	if err := s.enrichDeckForActor(ctx, actor, threadID, &deck); err != nil {
+		return domain.Deck{}, err
+	}
 	return deck, nil
 }
 
@@ -804,7 +817,9 @@ func (s *ContentService) GetDeckForRound(ctx context.Context, actor domain.Actor
 		}
 		return domain.Deck{}, nil, err
 	}
-	s.enrichDeckForActor(ctx, actor, threadID, &deck)
+	if err := s.enrichDeckForActor(ctx, actor, threadID, &deck); err != nil {
+		return domain.Deck{}, nil, err
+	}
 	return deck, rounds, nil
 }
 
@@ -824,9 +839,9 @@ func (s *ContentService) getDeckResolvingLegacy(ctx context.Context, threadID, d
 	return deck, nil
 }
 
-func (s *ContentService) enrichDeckForActor(ctx context.Context, actor domain.Actor, threadID int64, deck *domain.Deck) {
+func (s *ContentService) enrichDeckForActor(ctx context.Context, actor domain.Actor, threadID int64, deck *domain.Deck) error {
 	if deck == nil {
-		return
+		return nil
 	}
 	if deck.OriginThreadID <= 0 {
 		deck.OriginThreadID = deck.ThreadID
@@ -845,22 +860,30 @@ func (s *ContentService) enrichDeckForActor(ctx context.Context, actor domain.Ac
 		for _, rm := range deck.Blocks[i].Remarks {
 			candidateTIDs = append(candidateTIDs, rm.ThreadID)
 		}
+		for _, p := range deck.Blocks[i].OpenProposals {
+			candidateTIDs = append(candidateTIDs, p.ThreadID)
+		}
 	}
-	readable, _ := s.FilterReadableThreadIDs(ctx, actor, threadID, candidateTIDs)
+	readable, err := s.FilterReadableThreadIDs(ctx, actor, threadID, candidateTIDs)
+	if err != nil {
+		return err
+	}
 	deck.AttachedThreads = filterDeckThreadsForActor(actor, threadID, deck.IsOrigin, deck.AttachedThreads, readable)
 	deck.GlobalRemarks = domain.FilterDeckRemarksByReadableThreads(deck.GlobalRemarks, readable)
 	for i := range deck.Blocks {
 		deck.Blocks[i].Remarks = domain.FilterDeckRemarksByReadableThreads(deck.Blocks[i].Remarks, readable)
+		deck.Blocks[i].OpenProposals = domain.FilterBlockProposalsByReadableThreads(deck.Blocks[i].OpenProposals, readable)
 	}
+	return nil
 }
 
 func filterDeckThreadsForActor(actor domain.Actor, threadID int64, isOrigin bool, links []domain.DeckThreadLink, readable map[int64]bool) []domain.DeckThreadLink {
-	if len(links) == 0 {
+	if len(links) == 0 || len(readable) == 0 {
 		return nil
 	}
 	out := make([]domain.DeckThreadLink, 0, len(links))
 	for _, l := range links {
-		if readable != nil && !readable[l.ThreadID] {
+		if !readable[l.ThreadID] {
 			continue
 		}
 		if actor.Kind != domain.ActorOperator && !isOrigin && !l.IsOrigin && l.ThreadID != threadID {
@@ -896,8 +919,7 @@ func (s *ContentService) SetDeckReady(ctx context.Context, actor domain.Actor, t
 			return err
 		}
 		deckID = cur.ID
-		s.enrichDeckForActor(txCtx, actor, threadID, &cur)
-		if err := s.CanEditDeckInThread(txCtx, actor, cur); err != nil {
+		if err := s.checkDeckEditableInThreadTx(txCtx, actor, threadID, deckID); err != nil {
 			return err
 		}
 		if withdraw {
@@ -958,9 +980,10 @@ func (s *ContentService) SetDeckReady(ctx context.Context, actor domain.Actor, t
 	return res, nil
 }
 
-// GetBlockDetail returns a block with author, section, remarks and open proposals.
-// Callers must have authorised thread access beforehand.
-func (s *ContentService) GetBlockDetail(ctx context.Context, threadID, blockID int64) (domain.Block, error) {
+// GetBlockDetail returns a block with author, section, remarks and open
+// proposals filtered to threads readable by actor. Callers must have authorised
+// thread access beforehand.
+func (s *ContentService) GetBlockDetail(ctx context.Context, actor domain.Actor, threadID, blockID int64) (domain.Block, error) {
 	b, err := s.repo.GetBlockDetail(ctx, threadID, blockID)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
@@ -968,6 +991,19 @@ func (s *ContentService) GetBlockDetail(ctx context.Context, threadID, blockID i
 		}
 		return domain.Block{}, err
 	}
+	candidateTIDs := make([]int64, 0, len(b.Remarks)+len(b.OpenProposals))
+	for _, rm := range b.Remarks {
+		candidateTIDs = append(candidateTIDs, rm.ThreadID)
+	}
+	for _, p := range b.OpenProposals {
+		candidateTIDs = append(candidateTIDs, p.ThreadID)
+	}
+	readable, err := s.FilterReadableThreadIDs(ctx, actor, threadID, candidateTIDs)
+	if err != nil {
+		return domain.Block{}, err
+	}
+	b.Remarks = domain.FilterDeckRemarksByReadableThreads(b.Remarks, readable)
+	b.OpenProposals = domain.FilterBlockProposalsByReadableThreads(b.OpenProposals, readable)
 	return b, nil
 }
 
@@ -1046,8 +1082,7 @@ func (s *ContentService) AddBlock(ctx context.Context, actor domain.Actor, threa
 		if deck.ArchivedAt != nil {
 			return domain.Conflict(apiv3.CodeDocumentArchived, "Cannot add a block to an archived deck.", "Restore the deck first.")
 		}
-		s.enrichDeckForActor(txCtx, actor, threadID, &deck)
-		if err := s.CanEditDeckInThread(txCtx, actor, deck); err != nil {
+		if err := s.checkDeckEditableInThreadTx(txCtx, actor, threadID, deckID); err != nil {
 			return err
 		}
 		blockRound := deck.Round
@@ -1428,12 +1463,25 @@ func (s *ContentService) CreateBlockProposal(ctx context.Context, actor domain.A
 	return created, nil
 }
 
-// ListBlockProposals returns proposals attached to a block.
+// ListBlockProposals returns proposals attached to a block, filtered to
+// threads readable by actor.
 func (s *ContentService) ListBlockProposals(ctx context.Context, actor domain.Actor, threadID, blockID int64) ([]domain.BlockProposal, error) {
 	if _, err := s.requireThreadReadable(ctx, actor, threadID); err != nil {
 		return nil, err
 	}
-	return s.repo.ListBlockProposals(ctx, threadID, blockID)
+	props, err := s.repo.ListBlockProposals(ctx, threadID, blockID)
+	if err != nil {
+		return nil, err
+	}
+	candidateTIDs := make([]int64, 0, len(props))
+	for _, p := range props {
+		candidateTIDs = append(candidateTIDs, p.ThreadID)
+	}
+	readable, err := s.FilterReadableThreadIDs(ctx, actor, threadID, candidateTIDs)
+	if err != nil {
+		return nil, err
+	}
+	return domain.FilterBlockProposalsByReadableThreads(props, readable), nil
 }
 
 // --- Guest Gateways ---
@@ -4099,10 +4147,17 @@ func (s *ContentService) SetDeckAttachmentAccessMode(ctx context.Context, actor 
 			}
 			return err
 		}
-		link, err := s.repo.GetDeckThreadLink(txCtx, deckID, targetThreadID)
+		link, err := s.repo.GetDeckThreadLinkForUpdate(txCtx, deckID, targetThreadID)
 		if err != nil {
 			if errors.Is(err, domain.ErrNotFound) {
 				return domain.NotFound(apiv3.CodeNotFound, "Document is not attached to this thread.", "Verify the target thread and document IDs.")
+			}
+			return err
+		}
+		targetPol, err := s.repo.GetThreadDeckPolicy(txCtx, targetThreadID, now)
+		if err != nil {
+			if errors.Is(err, domain.ErrNotFound) {
+				return domain.NotFound(apiv3.CodeNotFound, "Thread not found.", "Verify the target thread ID.")
 			}
 			return err
 		}
@@ -4126,14 +4181,16 @@ func (s *ContentService) SetDeckAttachmentAccessMode(ctx context.Context, actor 
 			canEditDeck = s.CanEditDeck(txCtx, actor, info.OwnerAgent) == nil
 		}
 		if ref := domain.CanChangeDeckAttachmentAccessMode(domain.ChangeDeckAccessModeInput{
-			Actor:                actor,
-			OriginThread:         info.OriginThread,
-			TargetIsOrigin:       link.IsOrigin,
-			DeckArchived:         info.ArchivedAt != nil,
-			ActorInOriginScope:   inOriginScope,
-			ActorInOrigin:        inOrigin,
-			ActorIsOriginCreator: isOriginCreator,
-			ActorCanEditDeck:     canEditDeck,
+			Actor:                        actor,
+			OriginThread:                 info.OriginThread,
+			TargetIsOrigin:               link.IsOrigin,
+			TargetThreadHasActiveGateway: targetPol.HasActiveGateway,
+			NewAccessMode:                accessMode,
+			DeckArchived:                 info.ArchivedAt != nil,
+			ActorInOriginScope:           inOriginScope,
+			ActorInOrigin:                inOrigin,
+			ActorIsOriginCreator:         isOriginCreator,
+			ActorCanEditDeck:             canEditDeck,
 		}); ref != nil {
 			return ref
 		}
@@ -4230,7 +4287,7 @@ func (s *ContentService) checkDeckEditableInThreadTx(ctx context.Context, actor 
 		}
 		return err
 	}
-	link, err := s.repo.GetDeckThreadLink(ctx, deckID, threadID)
+	link, err := s.repo.GetDeckThreadLinkForShare(ctx, deckID, threadID)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
 			return domain.NotFound(apiv3.CodeNotFound, "Deck not found.", "Verify the deck ID.")
@@ -4303,6 +4360,9 @@ func (s *ContentService) FilterReadableThreadIDs(ctx context.Context, actor doma
 }
 
 func (s *ContentService) isThreadVisibleToActor(ctx context.Context, actor domain.Actor, targetThreadID int64) (bool, error) {
+	if s.threadReadChecker != nil {
+		return s.threadReadChecker(ctx, actor, targetThreadID)
+	}
 	if actor.Kind == domain.ActorOperator || (actor.Kind == domain.ActorMachine && actor.MachineIsOperator) {
 		if actor.UserID <= 0 {
 			return false, nil
@@ -4317,29 +4377,38 @@ func (s *ContentService) isThreadVisibleToActor(ctx context.Context, actor domai
 			}
 			return false, err
 		}
+		var admitted bool
 		switch th.Scope {
 		case domain.ThreadScopePersonal:
-			return th.OwnerUserID != nil && actor.UserID > 0 && *th.OwnerUserID == actor.UserID, nil
+			admitted = th.OwnerUserID != nil && actor.UserID > 0 && *th.OwnerUserID == actor.UserID
 		case domain.ThreadScopeTeam:
-			if th.TeamID == nil || *th.TeamID <= 0 || actor.AgentID <= 0 {
-				return false, nil
+			if th.TeamID != nil && *th.TeamID > 0 && actor.AgentID > 0 {
+				var sidPtr *int64
+				if actor.SessionID > 0 {
+					sid := actor.SessionID
+					sidPtr = &sid
+				}
+				scoped, err := s.repo.HasSessionTeamThreadScope(ctx, th.ID, *th.TeamID, actor.AgentID, sidPtr)
+				if err != nil {
+					return false, err
+				}
+				admitted = scoped
 			}
-			var sidPtr *int64
-			if actor.SessionID > 0 {
-				sid := actor.SessionID
-				sidPtr = &sid
-			}
-			scoped, err := s.repo.HasSessionTeamThreadScope(ctx, th.ID, *th.TeamID, actor.AgentID, sidPtr)
-			if err != nil || !scoped {
-				return false, err
-			}
-			if th.TeamVisibility == "participants" {
-				return s.repo.IsThreadParticipant(ctx, th.ID, actor.AgentID)
-			}
-			return true, nil
-		default:
+		}
+		if !admitted {
 			return false, nil
 		}
+		isPart, err := s.repo.IsThreadParticipant(ctx, th.ID, actor.AgentID)
+		if err != nil {
+			return false, err
+		}
+		if isPart {
+			return true, nil
+		}
+		if th.Scope == domain.ThreadScopeTeam && th.TeamVisibility == "participants" {
+			return false, nil
+		}
+		return th.Access == domain.ThreadAccessFree, nil
 	}
 	return false, nil
 }

@@ -68,13 +68,17 @@ func (r *ContentRepo) HasSessionTeamThreadScope(ctx context.Context, threadID, t
 			  AND av.revoked_at IS NULL
 			  AND (av.expires_at IS NULL OR av.expires_at > now())
 			  AND COALESCE(mb.role, 'member') <> 'guest'
-			  AND ($3::bigint IS NULL OR av.liaison_session_id = $3)
+			  AND $3::bigint IS NOT NULL
+			  AND $3::bigint > 0
+			  AND av.liaison_session_id = $3
 		) OR EXISTS (
 			SELECT 1
 			FROM thread_agent_grants g
+			JOIN threads t ON t.id = g.thread_id
 			WHERE g.thread_id = $4
 			  AND g.agent_id = $1
 			  AND g.revoked_at IS NULL
+			  AND t.state = 'open'
 		)
 	`, agentID, teamID, sessionID, threadID).Scan(&ok)
 	if err != nil {
@@ -3507,6 +3511,18 @@ func (r *ContentRepo) listDeckThreadsBulk(ctx context.Context, deckIDs []int64) 
 }
 
 func (r *ContentRepo) GetDeckThreadLink(ctx context.Context, deckID, threadID int64) (domain.DeckThreadLink, error) {
+	return r.getDeckThreadLink(ctx, deckID, threadID, "")
+}
+
+func (r *ContentRepo) GetDeckThreadLinkForShare(ctx context.Context, deckID, threadID int64) (domain.DeckThreadLink, error) {
+	return r.getDeckThreadLink(ctx, deckID, threadID, " FOR SHARE OF dt")
+}
+
+func (r *ContentRepo) GetDeckThreadLinkForUpdate(ctx context.Context, deckID, threadID int64) (domain.DeckThreadLink, error) {
+	return r.getDeckThreadLink(ctx, deckID, threadID, " FOR UPDATE OF dt")
+}
+
+func (r *ContentRepo) getDeckThreadLink(ctx context.Context, deckID, threadID int64, lockClause string) (domain.DeckThreadLink, error) {
 	q := QuerierFromContext(ctx, r.pool)
 	var (
 		l        domain.DeckThreadLink
@@ -3519,8 +3535,7 @@ func (r *ContentRepo) GetDeckThreadLink(ctx context.Context, deckID, threadID in
 			dt.attached_at, dt.attached_by_agent, dt.attached_by_session
 		FROM deck_threads dt
 		JOIN threads t ON t.id = dt.thread_id
-		WHERE dt.deck_id = $1 AND dt.thread_id = $2
-	`, deckID, threadID).Scan(
+		WHERE dt.deck_id = $1 AND dt.thread_id = $2`+lockClause, deckID, threadID).Scan(
 		&l.DeckID, &l.ThreadID, &l.ThreadSubject, &l.ThreadState,
 		&l.IsOrigin, &l.AccessMode, &l.PinnedAt, &pinnedBy,
 		&l.AttachedAt, &l.AttachedByAgent, &l.AttachedBySession,

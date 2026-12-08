@@ -429,6 +429,7 @@ func run(ctx context.Context, cfg config, clk ports.Clock, logger *slog.Logger, 
 		contentSvc := app.NewContentService(txMgr, contentRepo, objStore, clk, secretKeys)
 		contentSvc.SetEventBus(eventBus)
 		messagingSvc.SetContentService(contentSvc)
+		contentSvc.SetThreadReadChecker(messagingSvc.CanReadThread)
 		orchestrationSvc := app.NewOrchestrationService(txMgr, orchestrationRepo, machineRepo, sessionRepo, messagingSvc, eventBus, clk)
 		orchestrationSvc.SetContentService(contentSvc)
 		orchestrationSvc.SetEphemeralStore(ephemeral)
