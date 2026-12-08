@@ -1023,7 +1023,8 @@ func (rt *Router) buildThreadListItemsJSON(ctx context.Context, actor domain.Act
 			if partOwnerID == 0 {
 				partOwnerID = p.OwnerUserID
 			}
-			foreignAgent := isForeignOwner(actor.UserID, partOwnerID) && !isHumanAgentType(p.AgentType) && !isHumanAgentType(ident.AgentType)
+			isForeign := isForeignOwner(actor.UserID, partOwnerID)
+			foreignAgent := isForeign && !isHumanAgentType(p.AgentType) && !isHumanAgentType(ident.AgentType)
 			partName := p.AgentName
 			if ident.Name != "" {
 				partName = ident.Name
@@ -1031,10 +1032,12 @@ func (rt *Router) buildThreadListItemsJSON(ctx context.Context, actor domain.Act
 			var handleVal any = handle
 			var machineVal any = p.MachineName
 			var repoVal any = repo
-			if foreignAgent {
-				handleVal = nil
+			if isForeign {
 				machineVal = nil
 				repoVal = nil
+			}
+			if foreignAgent {
+				handleVal = nil
 				sCode = nil
 				presNote = nil
 				partName = ident.publicNameForForeign()
@@ -1609,14 +1612,17 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 			partOwnerID = p.OwnerUserID
 		}
 		isHumanPart := isHumanAgentType(ident.AgentType) || isHumanAgentType(p.AgentType)
-		foreignAgent := isForeignOwner(actor.UserID, partOwnerID) && !isHumanPart
+		isForeign := isForeignOwner(actor.UserID, partOwnerID)
+		foreignAgent := isForeign && !isHumanPart
 		var handleVal any = handle
 		var machineVal any = p.MachineName
 		var repoVal any = repo
-		if foreignAgent {
-			handleVal = nil
+		if isForeign {
 			machineVal = nil
 			repoVal = nil
+		}
+		if foreignAgent {
+			handleVal = nil
 			sCode = nil
 			presNote = nil
 			capsObj = nil
