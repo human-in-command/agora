@@ -1592,6 +1592,10 @@ func (rt *Router) resolveSessionPathID(ctx context.Context, actor domain.Actor, 
 			apiv3.FieldProblem{Name: "session_id", Problem: "required"},
 		)
 	}
+	var (
+		parsedID  int64
+		isNumeric bool
+	)
 	if id, err := strconv.ParseInt(ref, 10, 64); err == nil {
 		if id <= 0 {
 			return 0, domain.InvalidInput(
@@ -1601,7 +1605,8 @@ func (rt *Router) resolveSessionPathID(ctx context.Context, actor domain.Actor, 
 				apiv3.FieldProblem{Name: "session_id", Problem: "must be > 0"},
 			)
 		}
-		return id, nil
+		parsedID = id
+		isNumeric = true
 	}
 	if rt.deps.DB != nil {
 		// Qualified forms: "#code" or "agent@machine#code".
@@ -1656,6 +1661,9 @@ func (rt *Router) resolveSessionPathID(ctx context.Context, actor domain.Actor, 
 		if len(byCode) > 0 {
 			return byCode[0].id, nil
 		}
+		if isNumeric {
+			return parsedID, nil
+		}
 		if len(byRole) == 1 {
 			return byRole[0].id, nil
 		}
@@ -1670,6 +1678,9 @@ func (rt *Router) resolveSessionPathID(ctx context.Context, actor domain.Actor, 
 				"Address one session with its #<code>: "+strings.Join(items, ", ")+".",
 			)
 		}
+	}
+	if isNumeric {
+		return parsedID, nil
 	}
 	return 0, domain.NotFound(
 		apiv3.CodeUnknownSession,

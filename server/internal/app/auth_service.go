@@ -407,7 +407,16 @@ func (s *AuthService) shouldTouchSession(sessionID int64, dbLastSeen, now time.T
 }
 
 func (s *AuthService) resolveSessionRef(ctx context.Context, ref string) (domain.SessionDetail, error) {
-	if id, err := strconv.ParseInt(ref, 10, 64); err == nil && id > 0 {
+	// Resolve by session code first: random 5-character codes can consist solely
+	// of digits (2-9), which would otherwise be misread as a numeric session ID.
+	detail, err := s.sessions.GetSessionByCode(ctx, ref)
+	if err == nil {
+		return detail, nil
+	}
+	if !errors.Is(err, domain.ErrNotFound) {
+		return domain.SessionDetail{}, fmt.Errorf("resolve session code %q: %w", ref, err)
+	}
+	if id, parseErr := strconv.ParseInt(ref, 10, 64); parseErr == nil && id > 0 {
 		detail, err := s.sessions.GetSessionByID(ctx, id)
 		if err != nil {
 			if errors.Is(err, domain.ErrNotFound) {
@@ -421,18 +430,11 @@ func (s *AuthService) resolveSessionRef(ctx context.Context, ref string) (domain
 		}
 		return detail, nil
 	}
-	detail, err := s.sessions.GetSessionByCode(ctx, ref)
-	if err != nil {
-		if errors.Is(err, domain.ErrNotFound) {
-			return domain.SessionDetail{}, domain.Unauthorized(
-				apiv3.CodeUnknownSession,
-				"The specified session code was not found.",
-				"Verify X-Agora-Session or declare a new session.",
-			)
-		}
-		return domain.SessionDetail{}, fmt.Errorf("resolve session code %q: %w", ref, err)
-	}
-	return detail, nil
+	return domain.SessionDetail{}, domain.Unauthorized(
+		apiv3.CodeUnknownSession,
+		"The specified session code was not found.",
+		"Verify X-Agora-Session or declare a new session.",
+	)
 }
 
 // Setup bootstraps the first platform administrator, default organization,
