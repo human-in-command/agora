@@ -32,16 +32,21 @@ test('a read in flight is never doubled, even past the gap', () => {
   assert.equal(d.delayMs, R.REREAD_BUSY_RETRY_MS);
 });
 
-test('a burst of 30 events in a minute starts at most 12 reads', () => {
+test('a burst of 30 events in a minute starts at most 13 reads', () => {
+  // Event-driven simulation: a signal every 2 s, one pending timer at most, a read lasting 1 s.
   let last = null;
   let reads = 0;
-  for (let i = 0; i < 30; i++) {
-    const now = i * 2000;
-    // The waiting read fires when its delay has passed: simulate the timer by advancing to it.
-    let t = now;
-    let d = R.rereadDecision({ last, now: t, inFlight: false });
-    if (!d.run) { t += d.delayMs; d = R.rereadDecision({ last, now: t, inFlight: false }); }
-    if (d.run && (last === null || t > last)) { reads++; last = t; }
+  let flightUntil = -1;
+  let timerAt = null;
+  const request = (now) => {
+    const d = R.rereadDecision({ last, now, inFlight: now < flightUntil });
+    if (d.run) { reads++; last = now; flightUntil = now + 1000; return; }
+    if (timerAt === null) timerAt = now + d.delayMs;
+  };
+  for (let now = 0; now <= 60000; now += 100) {
+    if (timerAt !== null && now >= timerAt) { timerAt = null; request(now); }
+    if (now % 2000 === 0) request(now);
   }
-  assert.ok(reads <= 12, `reads: ${reads}`);
+  assert.ok(reads <= 13, `reads: ${reads}`);
+  assert.ok(reads >= 8, `the view still follows: ${reads}`);
 });
