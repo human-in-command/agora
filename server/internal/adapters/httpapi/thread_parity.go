@@ -845,6 +845,7 @@ func (rt *Router) buildAnnouncementMap(ctx context.Context, actor domain.Actor, 
 }
 
 func (rt *Router) buildThreadListItemsJSON(ctx context.Context, actor domain.Actor, items []domain.ThreadDetail) []map[string]any {
+	timer := stageTimerFromContext(ctx)
 	now := rt.deps.Clock.Now().UTC()
 	out := make([]map[string]any, 0, len(items))
 	if len(items) == 0 {
@@ -887,6 +888,7 @@ func (rt *Router) buildThreadListItemsJSON(ctx context.Context, actor domain.Act
 	}
 	agentsMap, sessMap := rt.lookupThreadListIdentities(ctx, actor.UserID, agentIDs, sessionIDs)
 	teamsMap := rt.lookupThreadTeams(ctx, teamIDs)
+	timer.mark("identities")
 
 	type pinRow struct {
 		kind     string
@@ -905,6 +907,7 @@ func (rt *Router) buildThreadListItemsJSON(ctx context.Context, actor domain.Act
 	})
 	nextWakeups := make(map[int64]map[string]any)
 	workingMap := rt.computeThreadsWorkingState(ctx, actor.UserID, threadIDs, false)
+	timer.mark("working_state")
 	humanAgentID := int64(0)
 
 	if rt.deps.DB != nil {
@@ -1340,7 +1343,9 @@ func (rt *Router) buildThreadListItemsJSON(ctx context.Context, actor domain.Act
 			"background_job_agents": nonNilStrings(workingMap[th.ID].BackgroundJobAgents),
 		})
 	}
+	timer.mark("per_thread_data")
 	contexts := rt.loadThreadContexts(ctx, actor.UserID, threadIDs)
+	timer.mark("contexts")
 	for i, th := range items {
 		for k, v := range threadContextJSON(contexts[th.ID]) {
 			out[i][k] = v

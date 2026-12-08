@@ -495,7 +495,9 @@ func (rt *Router) buildUIForYouJSON(ctx context.Context, actor domain.Actor, dat
 		enrollments = append(enrollments, enrollmentToJSON(e, now))
 	}
 
+	timer := stageTimerFromContext(ctx)
 	alerts := rt.loadForYouProjectAlerts(ctx, actor, data, now)
+	timer.mark("project_alerts")
 
 	abandonedHandoffs := make([]map[string]any, 0)
 	handoffMeta := make(map[int64]struct {
@@ -881,9 +883,12 @@ func (rt *Router) buildUIForYouJSON(ctx context.Context, actor domain.Actor, dat
 			}
 		}
 
+		timer.mark("sections")
 		documentsOut, decksOut = rt.loadForYouDocumentsAndDecks(ctx, actor.UserID, now)
+		timer.mark("documents_decks")
 
 		joinRequestsOut = rt.loadForYouJoinRequests(ctx, actor.UserID, now)
+		timer.mark("join_requests")
 
 		// Load unseen new-IP sign-in alerts for the user.
 		if nlRows, err := rt.deps.DB.Query(ctx, `
