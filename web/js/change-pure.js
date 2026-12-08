@@ -141,3 +141,50 @@ export function affectedViews(p, { vue: view, filOuvert: openThread = null, docF
   if ((view === 'document' || view === 'threads') && keyStroke(threadDoc)) v.add('document');
   return v;
 }
+
+/**
+ * The refresh of a view after a change signal (`agora:change`, fed by the
+ * `ui/events` stream): at most one read in flight, and at least `minGapMs` between the starts
+ * of two reads. During a burst of session activity this turns one read per event into one
+ * read every few seconds, still showing the latest state.
+ * `last`: start of the previous read (null: none yet); `inFlight`: a read has not returned.
+ * Returns `{ run: true }` to read now, else `{ run: false, delayMs }`: ask again after it.
+ */
+export const REREAD_MIN_GAP_MS = 5000;
+export const REREAD_BUSY_RETRY_MS = 500;
+
+export function rereadDecision({ last, now, inFlight, minGapMs = REREAD_MIN_GAP_MS }) {
+  const gapLeft = last === null || last === undefined ? 0 : Math.max(0, last + minGapMs - now);
+  if (inFlight) return { run: false, delayMs: Math.max(gapLeft, REREAD_BUSY_RETRY_MS) };
+  if (gapLeft > 0) return { run: false, delayMs: gapLeft };
+  return { run: true, delayMs: 0 };
+}
+
+
+/**
+ * A gate for the rereads a view does after `agora:change`. `request(scope)`: a user's own
+ * action (no `scope.stream`) reads at once; the stream's signals go through `rereadDecision`
+ * (one read in flight, at least `minGapMs` between starts, one read waiting its turn, which
+ * fetches the latest state). `run()` returns the promise of the read.
+ */
+export function createRereadGate({ run, minGapMs = REREAD_MIN_GAP_MS, now = () => Date.now(),
+  setTimer = (fn, ms) => setTimeout(fn, ms) }) {
+  let last = null;
+  let inFlight = false;
+  let waiting = false;
+  async function start() {
+    last = now();
+    inFlight = true;
+    try { await run(); } finally { inFlight = false; }
+  }
+  function request(scope) {
+    if (!(scope && scope.stream)) return start();
+    const d = rereadDecision({ last, now: now(), inFlight, minGapMs });
+    if (d.run) return start();
+    if (waiting) return undefined;
+    waiting = true;
+    setTimer(() => { waiting = false; request(scope); }, d.delayMs);
+    return undefined;
+  }
+  return { request };
+}

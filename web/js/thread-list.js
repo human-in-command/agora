@@ -6,6 +6,7 @@
  */
 
 import { $, $$, sessionAddress, ago, all, api, afterAction, clear, errorBox, h, navigate, HUMAN_TYPE, doSessionName } from './core.js';
+import { createRereadGate } from './change-pure.js';
 import { tn, tp } from './i18n-pure.js';
 import { threadId } from './state.js';
 import { threadDiamond } from './network.js';
@@ -156,7 +157,9 @@ export function refreshThreads(opts) {
 
 // After an action that arranges threads differently (mark, participation, state, subject,
 // goal, new message), the list rereads itself.
-afterAction('liste', () => loadThreadList());
+// The stream's signals are coalesced (agora#94): at most one read in flight, 5 s between two.
+const threadListGate = createRereadGate({ run: () => loadThreadList() });
+afterAction('liste', (scope) => threadListGate.request(scope));
 addEventListener('agora:context-filter', () => { loadThreadList(); });
 
 /**

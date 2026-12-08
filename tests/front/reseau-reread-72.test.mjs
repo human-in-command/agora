@@ -62,3 +62,62 @@ test('merged signals stay "stream" only when every one of them comes from the st
   assert.equal(C.mergeScopes(null, stream).stream, true);
   assert.equal('stream' in C.mergeScopes(action, action), false);
 });
+
+// -- agora#94: the same gate feeds "For You", the thread list and the activity bar --------
+
+const C = await import(fileURLToPath(new URL('../../web/js/change-pure.js', import.meta.url)));
+
+function fakeGate() {
+  const st = { now: 0, timers: [], runs: 0, release: null };
+  const gate = C.createRereadGate({
+    run: () => { st.runs++; return new Promise((res) => { st.release = res; }); },
+    now: () => st.now,
+    setTimer: (fn, ms) => st.timers.push({ fn, at: st.now + ms }),
+  });
+  st.gate = gate;
+  st.advance = (ms) => {
+    st.now += ms;
+    const due = st.timers.filter((t) => t.at <= st.now);
+    st.timers = st.timers.filter((t) => t.at > st.now);
+    due.forEach((t) => t.fn());
+  };
+  return st;
+}
+
+test('the Network view still gets the decision from change-pure.js', () => {
+  assert.equal(R.rereadDecision, C.rereadDecision);
+  assert.equal(R.REREAD_MIN_GAP_MS, C.REREAD_MIN_GAP_MS);
+});
+
+test('a burst of stream signals becomes one read, then one read per gap', async () => {
+  const st = fakeGate();
+  for (let i = 0; i < 30; i++) st.gate.request({ stream: true });
+  assert.equal(st.runs, 1); // the first starts at once; the rest wait behind it
+  st.release(); await Promise.resolve(); await Promise.resolve();
+  st.advance(1000);
+  assert.equal(st.runs, 1); // gap not elapsed
+  st.advance(C.REREAD_MIN_GAP_MS);
+  assert.equal(st.runs, 2); // one waiting read fetched the latest state
+  assert.equal(st.timers.length, 0);
+});
+
+test('a read still in flight is never doubled by a waiting one', async () => {
+  const st = fakeGate();
+  st.gate.request({ stream: true });
+  st.advance(C.REREAD_MIN_GAP_MS + 10); // past the gap, but the first read has not returned
+  st.gate.request({ stream: true });
+  assert.equal(st.runs, 1);
+  st.release(); await Promise.resolve(); await Promise.resolve();
+  st.advance(C.REREAD_BUSY_RETRY_MS);
+  assert.equal(st.runs, 2);
+});
+
+test("the user's own actions read at once, without waiting", async () => {
+  const st = fakeGate();
+  st.gate.request({ stream: true });
+  st.release(); await Promise.resolve(); await Promise.resolve();
+  st.gate.request({ pourtoi: true }); // no `stream`: an action of the user
+  assert.equal(st.runs, 2);
+  st.gate.request(null);
+  assert.equal(st.runs, 3);
+});

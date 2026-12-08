@@ -29,7 +29,8 @@ import { shortAge, cutBound, heatAt, liveHeat, pulsePath, classifyThreads, cutOf
   lastSlice, live, livelinessState, mainThread, initials, barLevel, heatLevel,
   actorOrder, readingStep, longPeriod, recency, recencyAt, shrinkWindow, replayByStroke, axisMarkers, queryTokens, actorSeries, timelineSeries,
   withoutClosedThreads, withoutTerminated, listedSessions, drawnText, openClosedText, tokensTitle, tokensBySlice, replaySlice, liveliness,
-  contextFilterOverview, contextFilterPulseLines, rereadDecision } from './network-pure.js';
+  contextFilterOverview, contextFilterPulseLines } from './network-pure.js';
+import { createRereadGate } from './change-pure.js';
 import { contextMode, hiddenContextNote, isFiltering } from './context-filter-pure.js';
 import { currentContextFilter } from './context-filter.js';
 import { knownState, kTokens } from './activity-pure.js';
@@ -240,29 +241,11 @@ function noteOvFresh(err) {
 // The signal also fires for every `ui/events` event: reads are coalesced (one in flight, at
 // least REREAD_MIN_GAP_MS between two starts) so a burst of events does not become a burst
 // of `/ui/overview` calls.
-let rereadLast = null;
-let rereadFlight = false;
-let rereadTimer = null;
+// The user's own actions (end, rename, launch...) show their effect at once; only the
+// stream's signals are rate-limited.
+const rereadGate = createRereadGate({ run: () => (current === 'reseau' ? loadNetwork() : undefined) });
 
-async function runReread() {
-  if (current !== 'reseau') return;
-  rereadLast = Date.now();
-  rereadFlight = true;
-  try { await loadNetwork(); } finally { rereadFlight = false; }
-}
-
-function requestReread(scope) {
-  if (current !== 'reseau') return;
-  // The user's own actions (end, rename, launch...) show their effect at once; only the
-  // stream's signals are rate-limited.
-  if (!(scope && scope.stream)) { runReread(); return; }
-  const d = rereadDecision({ last: rereadLast, now: Date.now(), inFlight: rereadFlight });
-  if (d.run) { runReread(); return; }
-  if (rereadTimer) return; // a read is already waiting its turn: it will fetch the latest state
-  rereadTimer = setTimeout(() => { rereadTimer = null; requestReread(scope); }, d.delayMs);
-}
-
-afterAction('reseau', requestReread);
+afterAction('reseau', (scope) => { if (current === 'reseau') rereadGate.request(scope); });
 
 /**
  * `opts`: the options of `api` (`{delaiMs}`, the timeout of a poll), carried by the 20 s
