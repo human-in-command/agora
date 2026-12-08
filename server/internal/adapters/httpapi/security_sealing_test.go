@@ -589,10 +589,10 @@ func TestSecuritySealing_PG17(t *testing.T) {
 			t.Fatalf("insert private thread: %v", err)
 		}
 		if err := pool.QueryRow(ctx, `
-			INSERT INTO messages (thread_id, kind, author_agent, content, created_at)
-			VALUES ($1, 'message', $2, 'private note', $3)
+			INSERT INTO messages (thread_id, owner_user_id, kind, author_agent, content, created_at)
+			VALUES ($1, $2, 'message', $3, 'private note', $4)
 			RETURNING id
-		`, privTID, agentAID, now).Scan(&privMsgID); err != nil {
+		`, privTID, userAID, agentAID, now).Scan(&privMsgID); err != nil {
 			t.Fatalf("insert private message: %v", err)
 		}
 		okResp, okBody, okRaw := doJSON(http.MethodGet, fmt.Sprintf("/api/v3/ui/messages/%d/thread", reqMsgID), nil, uiHdrsB, []*http.Cookie{cookieB})
