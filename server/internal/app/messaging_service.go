@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"strings"
 	"time"
@@ -26,6 +27,12 @@ type MessagingService struct {
 	conduct     domain.ConductConfig
 	content     *ContentService
 	conductRepo ports.ConductRepository
+	logger      *slog.Logger
+}
+
+// SetLogger attaches an optional structured logger for best-effort telemetry warnings.
+func (s *MessagingService) SetLogger(logger *slog.Logger) {
+	s.logger = logger
 }
 
 // SetContentService wires an optional ContentService so CreateThread can attach
@@ -556,9 +563,15 @@ func (s *MessagingService) CreateThread(ctx context.Context, actor domain.Actor,
 		return domain.ThreadDetail{}, err
 	}
 
+	s.publishThreadEvent(ctx, created, notifyMach, notifyUsers, "thread_created", map[string]any{
+		"thread_id": created.ID,
+		"subject":   created.Subject,
+	}, now)
+
 	recordGoalConduct(
 		ctx,
 		s.conductRepo,
+		s.logger,
 		created.ID,
 		created.Goal,
 		false,
@@ -568,11 +581,6 @@ func (s *MessagingService) CreateThread(ctx context.Context, actor domain.Actor,
 		resolveOwnerID(created.OwnerUserID, actor.UserID),
 		now,
 	)
-
-	s.publishThreadEvent(ctx, created, notifyMach, notifyUsers, "thread_created", map[string]any{
-		"thread_id": created.ID,
-		"subject":   created.Subject,
-	}, now)
 
 	return s.buildThreadDetail(ctx, created, participants)
 }
@@ -2106,7 +2114,7 @@ func (s *MessagingService) PostMessage(ctx context.Context, actor domain.Actor, 
 				isLongWithSummary:   s.conduct.LongOver > 0 && contentLen > s.conduct.LongOver && summary != "",
 				isGoodHumanQuestion: isReq && len(humanRecipientIDs) > 0 && (len(in.RequestRecipients) > 0 || in.Question) && poorQ == nil,
 				journalWaited:       run == 1 && journalRem == nil,
-				burstClean:          burstRem == nil,
+				burstFollowed:       domain.CountsAsBurstFollowUp(recent, cAuthor, now, isQuestionForHuman, s.conduct.BurstWindowSec),
 			}
 		}
 
@@ -2320,11 +2328,9 @@ func (s *MessagingService) PostMessage(ctx context.Context, actor domain.Actor, 
 		return nil
 	})
 	if err != nil {
-		recordConductGuardrailBlock(ctx, s.conductRepo, actor, in.ThreadID, threadOwnerID, "post_message", now, err)
+		recordConductGuardrailBlock(ctx, s.conductRepo, s.logger, actor, in.ThreadID, threadOwnerID, "post_message", now, err)
 		return domain.Message{}, err
 	}
-
-	recordPostMessageConduct(ctx, s.conductRepo, conductCapture, now)
 
 	evType := "message_created"
 	if created.Kind == domain.MessageKindRequest {
@@ -2335,6 +2341,8 @@ func (s *MessagingService) PostMessage(ctx context.Context, actor domain.Actor, 
 		"message_id": created.ID,
 		"kind":       created.Kind,
 	}, now)
+
+	recordPostMessageConduct(ctx, s.conductRepo, s.logger, conductCapture, now)
 
 	return created, nil
 }
@@ -3265,16 +3273,16 @@ func (s *MessagingService) applyThreadGoal(
 		return domain.ThreadGoalResult{}, err
 	}
 
-	origin := "set_goal"
-	if res.Confirmed {
-		origin = "confirm_goal"
-	}
-	recordGoalConduct(ctx, s.conductRepo, res.ThreadID, res.Goal, res.Confirmed, origin, goalAgentID, goalSessionID, goalOwnerID, now)
-
 	s.publishThreadEvent(ctx, th, notifyMach, notifyUsers, "message.created", map[string]any{
 		"thread_id":  res.ThreadID,
 		"message_id": res.SystemMessageID,
 	}, now)
+
+	origin := "set_goal"
+	if res.Confirmed {
+		origin = "confirm_goal"
+	}
+	recordGoalConduct(ctx, s.conductRepo, s.logger, res.ThreadID, res.Goal, res.Confirmed, origin, goalAgentID, goalSessionID, goalOwnerID, now)
 	return res, nil
 }
 
@@ -3402,7 +3410,7 @@ func (s *MessagingService) CloseThread(ctx context.Context, actor domain.Actor, 
 		return nil
 	})
 	if err != nil {
-		recordConductGuardrailBlock(ctx, s.conductRepo, actor, in.ThreadID, threadOwnerID, "close_thread", now, err)
+		recordConductGuardrailBlock(ctx, s.conductRepo, s.logger, actor, in.ThreadID, threadOwnerID, "close_thread", now, err)
 		return domain.ThreadDetail{}, err
 	}
 

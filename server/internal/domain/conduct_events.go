@@ -221,6 +221,39 @@ func PrevAuthorMessageChars(recent []ConductRecentMessage, author ConductAuthor)
 	return nil
 }
 
+// CountsAsBurstFollowUp reports whether the current write genuinely satisfies
+// a prior burst reminder in the same thread (either another participant spoke
+// in between, or at least windowSec seconds elapsed since the author's last
+// speech message). Exempted rapid writes — such as a quick human question
+// paired with an explanatory message, or a message immediately following a
+// short initial ack — return false so they do not inflate burst follow-up rates.
+func CountsAsBurstFollowUp(recent []ConductRecentMessage, author ConductAuthor, now time.Time, isQuestion bool, windowSec int) bool {
+	if windowSec <= 0 {
+		return false
+	}
+	speeches := make([]ConductRecentMessage, 0, len(recent))
+	for _, m := range recent {
+		if IsSpeechMessage(m) || !sameConductAuthor(authorOfRecent(m), author) {
+			speeches = append(speeches, m)
+		}
+	}
+	if len(speeches) == 0 {
+		return true
+	}
+	last := speeches[0]
+	if !sameConductAuthor(authorOfRecent(last), author) {
+		return true
+	}
+	if isQuestion != IsQuestionMessage(last) {
+		return false
+	}
+	isFirst := len(speeches) < 2 || !sameConductAuthor(authorOfRecent(speeches[1]), author)
+	if isFirst && IsShortAck(last) {
+		return false
+	}
+	return now.Sub(last.CreatedAt).Seconds() >= float64(windowSec)
+}
+
 // ConductEventRecord describes a single content-free conduct event to persist.
 type ConductEventRecord struct {
 	At          time.Time
@@ -308,6 +341,7 @@ type ConductRuleStats struct {
 // ConductAgentStats holds per-agent counts and follow rate for a window.
 type ConductAgentStats struct {
 	AgentID     int64    `json:"agent_id"`
+	OwnerUserID int64    `json:"-"`
 	AgentHandle string   `json:"agent_handle"`
 	Reminded    int64    `json:"reminded"`
 	Followed    int64    `json:"followed"`
@@ -397,6 +431,7 @@ func BuildConductWindowReport(days int, rawRules []ConductRuleStats, rawAgents [
 		ign, rate := ComputeConductRate(rem, fol)
 		agents = append(agents, ConductAgentStats{
 			AgentID:     a.AgentID,
+			OwnerUserID: a.OwnerUserID,
 			AgentHandle: a.AgentHandle,
 			Reminded:    rem,
 			Followed:    fol,

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -522,7 +523,9 @@ func (rt *Router) recordWriteRefusal(ctx context.Context, r *http.Request, actor
 	if rawUA := strings.TrimSpace(r.UserAgent()); rawUA != "" {
 		ua = &rawUA
 	}
-	_ = rt.deps.Conduct.RecordWriteRefusal(ctx, domain.WriteRefusalRecord{
+	recCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+	if recErr := rt.deps.Conduct.RecordWriteRefusal(recCtx, domain.WriteRefusalRecord{
 		At:        rt.deps.Clock.Now().UTC(),
 		SessionID: sessionID,
 		AgentID:   agentID,
@@ -531,7 +534,17 @@ func (rt *Router) recordWriteRefusal(ctx context.Context, r *http.Request, actor
 		Status:    status,
 		Code:      string(env.Error),
 		UserAgent: ua,
-	})
+	}); recErr != nil {
+		logger := rt.deps.Logger
+		if logger == nil {
+			logger = slog.Default()
+		}
+		logger.Warn("write refusal recording failed",
+			slog.String("code", string(env.Error)),
+			slog.Int("status", status),
+			slog.Any("error", recErr),
+		)
+	}
 }
 
 func (rt *Router) handlePostMessage(w http.ResponseWriter, r *http.Request) {

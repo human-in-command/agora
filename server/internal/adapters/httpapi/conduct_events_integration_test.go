@@ -30,13 +30,33 @@ func TestConductEventsEndToEndAndAdminTelemetry(t *testing.T) {
 		t.Fatalf("read thread messages: status=%d body=%s", resp.StatusCode, string(raw))
 	}
 
-	// 1. too_long reminder -> followed on next long message with summary.
+	// 1. too_long reminder on threadID: a long message with summary in a DIFFERENT
+	// thread must NOT resolve it; a long message with summary in the SAME thread DOES.
+	otherThreadID := h.openThread(t, "Other thread for same-thread follow-up check", 0, "conduct-worker@workstation")
+	if resp, raw := rtJSON(t, h.srv, http.MethodGet, fmt.Sprintf("/api/v3/threads/%d/messages", otherThreadID), nil, sessHeaders); resp.StatusCode != http.StatusOK {
+		t.Fatalf("read other thread messages: status=%d body=%s", resp.StatusCode, string(raw))
+	}
 	longWithoutSummary := secretBody + " " + strings.Repeat("a", 1600)
 	resp, raw := rtJSON(t, h.srv, http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/messages", threadID), map[string]any{
 		"content": longWithoutSummary,
 	}, sessHeaders)
 	if resp.StatusCode != http.StatusCreated {
 		t.Fatalf("post too_long without summary: status=%d body=%s", resp.StatusCode, string(raw))
+	}
+	h.clk.now = h.clk.now.Add(2 * time.Minute)
+	resp, raw = rtJSON(t, h.srv, http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/messages", otherThreadID), map[string]any{
+		"content": longWithoutSummary,
+		"summary": "Summary in another thread must not resolve threadID",
+	}, sessHeaders)
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("post too_long with summary on other thread: status=%d body=%s", resp.StatusCode, string(raw))
+	}
+	var earlyFollowed int64
+	if err := h.pool.QueryRow(ctx, `SELECT COUNT(*) FROM conduct_events WHERE rule = 'too_long' AND outcome = 'followed'`).Scan(&earlyFollowed); err != nil {
+		t.Fatalf("count early followed: %v", err)
+	}
+	if earlyFollowed != 0 {
+		t.Fatalf("cross-thread long message with summary must not resolve too_long, got followed=%d", earlyFollowed)
 	}
 	h.clk.now = h.clk.now.Add(2 * time.Minute)
 	resp, raw = rtJSON(t, h.srv, http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/messages", threadID), map[string]any{
@@ -157,12 +177,41 @@ func TestConductEventsEndToEndAndAdminTelemetry(t *testing.T) {
 		t.Fatalf("expected both guardrail and thread_closed in write_refusals, got %+v", seenCodes)
 	}
 
-	// 6. Seed an older event at now - 12 days to verify 7d vs 30d window split.
+	// 6. Seed an older event at now - 12 days to verify 7d vs 30d window split,
+	// plus a foreign-owned agent event to verify #16 public name resolution in by_agent.
 	if _, err := h.pool.Exec(ctx, `
 		INSERT INTO conduct_events (at, rule, outcome, agent_id, session_id, owner_user_id)
 		VALUES ($1, 'burst', 'reminded', $2, $3, $4)
 	`, h.clk.now.AddDate(0, 0, -12), agentID, sid, h.ownerUserID); err != nil {
 		t.Fatalf("seed 12d conduct event: %v", err)
+	}
+	var otherUserID, otherMachineID, otherAgentID int64
+	if err := h.pool.QueryRow(ctx, `
+		INSERT INTO users (login, display_name, email, platform_admin, state, created_at)
+		VALUES ('partner40', 'Partner Forty', 'partner40@example.test', FALSE, 'active', $1)
+		RETURNING id
+	`, h.clk.now).Scan(&otherUserID); err != nil {
+		t.Fatalf("seed foreign user: %v", err)
+	}
+	if err := h.pool.QueryRow(ctx, `
+		INSERT INTO machines (owner_user_id, name, kind, is_operator, is_interface, created_at)
+		VALUES ($1, 'secret-other-host', 'machine', FALSE, FALSE, $2)
+		RETURNING id
+	`, otherUserID, h.clk.now).Scan(&otherMachineID); err != nil {
+		t.Fatalf("seed foreign machine: %v", err)
+	}
+	if err := h.pool.QueryRow(ctx, `
+		INSERT INTO agents (machine_id, agent_type, name, repo, created_at, last_seen_at)
+		VALUES ($1, 'claude-code', 'secret-folder-claude', 'secret-folder', $2, $2)
+		RETURNING id
+	`, otherMachineID, h.clk.now).Scan(&otherAgentID); err != nil {
+		t.Fatalf("seed foreign agent: %v", err)
+	}
+	if _, err := h.pool.Exec(ctx, `
+		INSERT INTO conduct_events (at, rule, outcome, agent_id, owner_user_id)
+		VALUES ($1, 'journal', 'reminded', $2, $3)
+	`, h.clk.now.Add(-1*time.Hour), otherAgentID, otherUserID); err != nil {
+		t.Fatalf("seed foreign conduct event: %v", err)
 	}
 
 	// 7. Query GET /api/v3/admin/telemetry/functional as platform_admin.
@@ -171,9 +220,9 @@ func TestConductEventsEndToEndAndAdminTelemetry(t *testing.T) {
 		t.Fatalf("GET /api/v3/admin/telemetry/functional: status=%d body=%s", telResp.StatusCode, string(telRaw))
 	}
 
-	// Zero private content leak check.
+	// Zero private content or foreign raw folder/hostname leak check.
 	rawStr := string(telRaw)
-	for _, secret := range []string{secretSubject, secretBody, secretGoal} {
+	for _, secret := range []string{secretSubject, secretBody, secretGoal, "secret-folder-claude", "secret-other-host"} {
 		if strings.Contains(rawStr, secret) {
 			t.Fatalf("functional telemetry leaked private text %q", secret)
 		}
@@ -223,12 +272,12 @@ func TestConductEventsEndToEndAndAdminTelemetry(t *testing.T) {
 	if w7.Days != 7 || w30.Days != 30 {
 		t.Fatalf("unexpected window days: 7d=%d 30d=%d", w7.Days, w30.Days)
 	}
-	// 7d: 3 reminders (too_long, volatile_goal, goal_stale), all 3 followed; 1 guardrail block.
-	if w7.Totals.Reminded != 3 || w7.Totals.Followed != 3 || w7.Totals.Ignored != 0 || w7.Totals.Blocked != 1 {
+	// 7d: 4 reminders (too_long, volatile_goal, goal_stale followed + foreign journal ignored); 1 guardrail block.
+	if w7.Totals.Reminded != 4 || w7.Totals.Followed != 3 || w7.Totals.Ignored != 1 || w7.Totals.Blocked != 1 {
 		t.Fatalf("unexpected 7d totals: %+v (rules=%+v)", w7.Totals, w7.ByRule)
 	}
-	// 30d adds the 12-day-old unfollowed burst reminder -> 4 reminded, 3 followed, 1 ignored, 1 blocked.
-	if w30.Totals.Reminded != 4 || w30.Totals.Followed != 3 || w30.Totals.Ignored != 1 || w30.Totals.Blocked != 1 {
+	// 30d adds the 12-day-old unfollowed burst reminder -> 5 reminded, 3 followed, 2 ignored, 1 blocked.
+	if w30.Totals.Reminded != 5 || w30.Totals.Followed != 3 || w30.Totals.Ignored != 2 || w30.Totals.Blocked != 1 {
 		t.Fatalf("unexpected 30d totals: %+v (rules=%+v)", w30.Totals, w30.ByRule)
 	}
 
@@ -248,7 +297,10 @@ func TestConductEventsEndToEndAndAdminTelemetry(t *testing.T) {
 	if st := byRule7["self_contained_confirmation_required"]; st.Blocked != 1 || st.Reminded != 0 || st.FollowRate != nil {
 		t.Fatalf("self_contained_confirmation_required in 7d = %+v, want blocked=1 reminded=0 follow_rate=nil", st)
 	}
-	if len(w7.ByAgent) != 1 || w7.ByAgent[0].AgentHandle != "conduct-worker@workstation" || w7.ByAgent[0].Blocked != 1 {
+	if len(w7.ByAgent) != 2 || w7.ByAgent[0].AgentHandle != "conduct-worker@workstation" || w7.ByAgent[0].Blocked != 1 {
 		t.Fatalf("unexpected 7d by_agent: %+v", w7.ByAgent)
+	}
+	if !strings.Contains(w7.ByAgent[1].AgentHandle, "Partner Forty") || !strings.Contains(w7.ByAgent[1].AgentHandle, "Claude") {
+		t.Fatalf("expected #16 public name for foreign agent in by_agent, got %+v", w7.ByAgent[1])
 	}
 }

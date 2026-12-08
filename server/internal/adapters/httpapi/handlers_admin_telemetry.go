@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -412,7 +414,8 @@ func (rt *Router) handleAdminPatchFeedback(w http.ResponseWriter, r *http.Reques
 }
 
 func (rt *Router) handleAdminFunctionalTelemetry(w http.ResponseWriter, r *http.Request) {
-	if _, err := rt.requirePlatformAdmin(r); err != nil {
+	actor, err := rt.requirePlatformAdmin(r)
+	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
@@ -425,7 +428,7 @@ func (rt *Router) handleAdminFunctionalTelemetry(w http.ResponseWriter, r *http.
 	arbitration := rt.queryArbitrationTelemetry(ctx)
 	feedback := rt.queryFeedbackTelemetry(ctx)
 	technical := rt.queryTechnicalTelemetry(ctx, now)
-	conduct := rt.queryConductTelemetry(ctx, now)
+	conduct := rt.queryConductTelemetry(ctx, actor.UserID, now)
 
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"server_time": now.Format(time.RFC3339Nano),
@@ -438,7 +441,7 @@ func (rt *Router) handleAdminFunctionalTelemetry(w http.ResponseWriter, r *http.
 	})
 }
 
-func (rt *Router) queryConductTelemetry(ctx context.Context, now time.Time) domain.ConductTelemetryReport {
+func (rt *Router) queryConductTelemetry(ctx context.Context, viewerUserID int64, now time.Time) domain.ConductTelemetryReport {
 	out := domain.ConductTelemetryReport{
 		Window7d:  domain.EmptyConductWindowReport(7),
 		Window30d: domain.EmptyConductWindowReport(30),
@@ -446,13 +449,75 @@ func (rt *Router) queryConductTelemetry(ctx context.Context, now time.Time) doma
 	if rt.deps.Conduct == nil {
 		return out
 	}
+	logger := rt.deps.Logger
+	if logger == nil {
+		logger = slog.Default()
+	}
 	if w7, err := rt.deps.Conduct.QueryConductWindow(ctx, 7, now.AddDate(0, 0, -7), telemetryMaxConductAgents); err == nil {
 		out.Window7d = w7
+	} else {
+		logger.Warn("conduct telemetry query failed", slog.Int("days", 7), slog.Any("error", err))
 	}
 	if w30, err := rt.deps.Conduct.QueryConductWindow(ctx, 30, now.AddDate(0, 0, -30), telemetryMaxConductAgents); err == nil {
 		out.Window30d = w30
+	} else {
+		logger.Warn("conduct telemetry query failed", slog.Int("days", 30), slog.Any("error", err))
 	}
+	rt.maskConductAgentHandles(ctx, viewerUserID, &out.Window7d, &out.Window30d)
 	return out
+}
+
+// maskConductAgentHandles applies the #16 public agent name resolver to every
+// foreign-owned agent in conduct telemetry so another user's raw folder name
+// or machine hostname never appears in /admin.
+func (rt *Router) maskConductAgentHandles(ctx context.Context, viewerUserID int64, windows ...*domain.ConductWindowReport) {
+	var foreignIDs []int64
+	seen := make(map[int64]struct{})
+	for _, w := range windows {
+		if w == nil {
+			continue
+		}
+		for _, a := range w.ByAgent {
+			if a.AgentID <= 0 || !isForeignOwner(viewerUserID, a.OwnerUserID) {
+				continue
+			}
+			if _, ok := seen[a.AgentID]; !ok {
+				seen[a.AgentID] = struct{}{}
+				foreignIDs = append(foreignIDs, a.AgentID)
+			}
+		}
+	}
+	if len(foreignIDs) == 0 {
+		return
+	}
+	pubNames := rt.resolvePublicAgentNames(ctx, foreignIDs, nil)
+	for _, w := range windows {
+		if w == nil || len(w.ByAgent) == 0 {
+			continue
+		}
+		for i := range w.ByAgent {
+			a := &w.ByAgent[i]
+			if !isForeignOwner(viewerUserID, a.OwnerUserID) {
+				continue
+			}
+			if pn, ok := pubNames[a.AgentID]; ok && strings.TrimSpace(pn.Name) != "" {
+				a.AgentHandle = pn.Name
+			} else {
+				a.AgentHandle = fmt.Sprintf("agent #%d", a.AgentID)
+			}
+		}
+		sort.Slice(w.ByAgent, func(i, j int) bool {
+			ti := w.ByAgent[i].Reminded + w.ByAgent[i].Blocked
+			tj := w.ByAgent[j].Reminded + w.ByAgent[j].Blocked
+			if ti != tj {
+				return ti > tj
+			}
+			if w.ByAgent[i].AgentHandle != w.ByAgent[j].AgentHandle {
+				return w.ByAgent[i].AgentHandle < w.ByAgent[j].AgentHandle
+			}
+			return w.ByAgent[i].AgentID < w.ByAgent[j].AgentID
+		})
+	}
 }
 
 func (rt *Router) queryHandoffsTelemetry(ctx context.Context) map[string]any {

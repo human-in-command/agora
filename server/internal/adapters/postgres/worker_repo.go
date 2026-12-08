@@ -2016,11 +2016,43 @@ func (r *WorkerRepo) PurgeOldRecords(
 	}
 	counts.ConductEvents = tag.RowsAffected()
 
+	if maxRowsPerTable > 0 {
+		tag, err = q.Exec(ctx, `
+			DELETE FROM conduct_events
+			WHERE id IN (
+				SELECT id
+				FROM conduct_events
+				ORDER BY at DESC, id DESC
+				OFFSET $1
+			)
+		`, maxRowsPerTable)
+		if err != nil {
+			return counts, fmt.Errorf("purge conduct_events by cap: %w", err)
+		}
+		counts.ConductEvents += tag.RowsAffected()
+	}
+
 	tag, err = q.Exec(ctx, `DELETE FROM write_refusals WHERE at < $1`, authCutoff)
 	if err != nil {
 		return counts, fmt.Errorf("purge write_refusals by age: %w", err)
 	}
 	counts.WriteRefusals = tag.RowsAffected()
+
+	if maxRowsPerTable > 0 {
+		tag, err = q.Exec(ctx, `
+			DELETE FROM write_refusals
+			WHERE id IN (
+				SELECT id
+				FROM write_refusals
+				ORDER BY at DESC, id DESC
+				OFFSET $1
+			)
+		`, maxRowsPerTable)
+		if err != nil {
+			return counts, fmt.Errorf("purge write_refusals by cap: %w", err)
+		}
+		counts.WriteRefusals += tag.RowsAffected()
+	}
 
 	return counts, nil
 }

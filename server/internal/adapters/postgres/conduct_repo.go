@@ -86,9 +86,9 @@ func (r *ConductRepo) RecordConductEvent(ctx context.Context, ev domain.ConductE
 	return nil
 }
 
-// ResolveLatestSessionReminder marks the latest unfollowed reminder for
-// sessionID matching any of rules (optionally scoped to threadID) since cutoff
-// as followed.
+// ResolveLatestSessionReminder marks the latest unfollowed reminder per
+// matching rule for sessionID (optionally scoped to threadID) since cutoff as
+// followed in a single query.
 func (r *ConductRepo) ResolveLatestSessionReminder(
 	ctx context.Context,
 	sessionID int64,
@@ -113,7 +113,7 @@ func (r *ConductRepo) ResolveLatestSessionReminder(
 			COALESCE($5, r.owner_user_id),
 			$6::jsonb
 		FROM (
-			SELECT id, rule, agent_id, session_id, thread_id, owner_user_id
+			SELECT DISTINCT ON (rule) id, rule, agent_id, session_id, thread_id, owner_user_id
 			FROM conduct_events
 			WHERE session_id = $7
 			  AND outcome = 'reminded'
@@ -123,8 +123,7 @@ func (r *ConductRepo) ResolveLatestSessionReminder(
 			  AND NOT EXISTS (
 				  SELECT 1 FROM conduct_events f WHERE f.ref_event_id = conduct_events.id
 			  )
-			ORDER BY at DESC, id DESC
-			LIMIT 1
+			ORDER BY rule, at DESC, id DESC
 		) r
 		ON CONFLICT (ref_event_id) WHERE ref_event_id IS NOT NULL DO NOTHING
 	`,
@@ -327,6 +326,7 @@ func (r *ConductRepo) QueryConductWindow(
 	agentRows, err := r.pool.Query(ctx, `
 		SELECT
 			e.agent_id,
+			COALESCE(m.owner_user_id, 0)::bigint AS owner_user_id,
 			COALESCE(
 				CASE
 					WHEN a.name IS NOT NULL AND m.name IS NOT NULL AND m.name <> '' THEN a.name || '@' || m.name
@@ -346,7 +346,7 @@ func (r *ConductRepo) QueryConductWindow(
 		WHERE e.at >= $1
 		  AND e.outcome IN ('reminded', 'blocked')
 		  AND e.agent_id IS NOT NULL
-		GROUP BY e.agent_id, a.name, m.name
+		GROUP BY e.agent_id, m.owner_user_id, a.name, m.name
 		ORDER BY (
 			COUNT(*) FILTER (WHERE e.outcome = 'reminded') +
 			COUNT(*) FILTER (WHERE e.outcome = 'blocked')
@@ -361,7 +361,7 @@ func (r *ConductRepo) QueryConductWindow(
 	var rawAgents []domain.ConductAgentStats
 	for agentRows.Next() {
 		var row domain.ConductAgentStats
-		if scanErr := agentRows.Scan(&row.AgentID, &row.AgentHandle, &row.Reminded, &row.Followed, &row.Blocked); scanErr != nil {
+		if scanErr := agentRows.Scan(&row.AgentID, &row.OwnerUserID, &row.AgentHandle, &row.Reminded, &row.Followed, &row.Blocked); scanErr != nil {
 			return domain.EmptyConductWindowReport(days), fmt.Errorf("scan conduct agent: %w", scanErr)
 		}
 		rawAgents = append(rawAgents, row)

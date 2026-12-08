@@ -164,4 +164,26 @@ func TestConductEventsMigration000024(t *testing.T) {
 	if purged.ConductEvents != 1 || purged.WriteRefusals != 1 {
 		t.Fatalf("expected 1 old conduct_event and 1 old write_refusal purged, got %+v", purged)
 	}
+
+	// Verify maxRowsPerTable cap also trims recent conduct_events and write_refusals.
+	for i := 0; i < 2; i++ {
+		if err := repo.RecordWriteRefusal(ctx, domain.WriteRefusalRecord{
+			At:        now.Add(-time.Duration(i+1) * time.Minute),
+			SessionID: &sessionID,
+			AgentID:   &agentID,
+			ThreadID:  &threadID,
+			Status:    409,
+			Code:      "not_received",
+			UserAgent: &ua,
+		}); err != nil {
+			t.Fatalf("RecordWriteRefusal recent #%d: %v", i, err)
+		}
+	}
+	capped, err := workerRepo.PurgeOldRecords(ctx, now.AddDate(0, 0, -7), now.AddDate(0, 0, -90), 1)
+	if err != nil {
+		t.Fatalf("PurgeOldRecords cap: %v", err)
+	}
+	if capped.ConductEvents < 2 || capped.WriteRefusals != 1 {
+		t.Fatalf("expected cap purge to trim conduct_events (>=2) and write_refusals (1), got %+v", capped)
+	}
 }

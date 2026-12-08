@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"path"
 	"sort"
@@ -33,6 +34,7 @@ type OrchestrationService struct {
 	quotaSlots  *quotaReadSlots
 	secretKeys  *domain.SecretKeyRing
 	conductRepo ports.ConductRepository
+	logger      *slog.Logger
 
 	permissionWaitThreshold *time.Duration
 
@@ -65,6 +67,11 @@ func (s *OrchestrationService) SetSecretKeys(ring domain.SecretKeyRing) {
 // record handoff conduct reminders, follow-ups, and guardrail refusals.
 func (s *OrchestrationService) SetConductRepository(repo ports.ConductRepository) {
 	s.conductRepo = repo
+}
+
+// SetLogger attaches an optional structured logger for best-effort telemetry warnings.
+func (s *OrchestrationService) SetLogger(logger *slog.Logger) {
+	s.logger = logger
 }
 
 // GetSessionPresences returns live ephemeral presence snapshots for the given session IDs.

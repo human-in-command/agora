@@ -101,6 +101,14 @@ func NewRouter(deps Dependencies) http.Handler {
 			deps.Orchestration.SetConductRepository(deps.Conduct)
 		}
 	}
+	if deps.Logger != nil {
+		if deps.Messaging != nil {
+			deps.Messaging.SetLogger(deps.Logger)
+		}
+		if deps.Orchestration != nil {
+			deps.Orchestration.SetLogger(deps.Logger)
+		}
+	}
 	r := &Router{
 		deps:             deps,
 		mux:              http.NewServeMux(),
