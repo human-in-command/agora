@@ -4588,16 +4588,35 @@ func (rt *Router) loadThreadForDeckAction(ctx context.Context, actor domain.Acto
 		}, nil
 	}
 	if actor.Kind == domain.ActorSession && actor.AgentID > 0 {
-		ts, err := rt.deps.Content.RequireThreadReadable(ctx, actor, threadID)
-		if err != nil {
-			return domain.ThreadSummary{}, err
-		}
-		var participant bool
-		_ = rt.deps.DB.QueryRow(ctx, `
-			SELECT EXISTS(SELECT 1 FROM thread_participants WHERE thread_id = $1 AND agent_id = $2)
-		`, threadID, actor.AgentID).Scan(&participant)
-		if !participant {
-			return domain.ThreadSummary{}, domain.Forbidden(apiv3.CodeNotParticipant, "You are not a participant of this thread.", "Join the thread first.")
+		var ts domain.ThreadSummary
+		if rt.deps.Content != nil {
+			loaded, err := rt.deps.Content.RequireThreadReadable(ctx, actor, threadID)
+			if err != nil {
+				return domain.ThreadSummary{}, err
+			}
+			ts = loaded
+		} else {
+			err := rt.deps.DB.QueryRow(ctx, `
+				SELECT id, scope, owner_user_id, team_id, subject, state
+				FROM threads
+				WHERE id = $1
+			`, threadID).Scan(&ts.ID, &ts.Scope, &ts.OwnerUserID, &ts.TeamID, &ts.Subject, &ts.State)
+			if err != nil {
+				if errors.Is(err, pgx.ErrNoRows) {
+					return domain.ThreadSummary{}, domain.NotFound(apiv3.CodeNotFound, "Thread not found.", "Verify the thread ID.")
+				}
+				return domain.ThreadSummary{}, fmt.Errorf("load thread %d: %w", threadID, err)
+			}
+			var participant bool
+			_ = rt.deps.DB.QueryRow(ctx, `
+				SELECT EXISTS(SELECT 1 FROM thread_participants WHERE thread_id = $1 AND agent_id = $2)
+			`, threadID, actor.AgentID).Scan(&participant)
+			if !participant {
+				if !domain.IsThreadInSessionScope(actor, ts, false) {
+					return domain.ThreadSummary{}, domain.NotFound(apiv3.CodeNotFound, "Thread not found.", "Verify the thread ID.")
+				}
+				return domain.ThreadSummary{}, domain.Forbidden(apiv3.CodeNotParticipant, "You are not a participant of this thread.", "Join the thread first.")
+			}
 		}
 		if requireOpen && ts.State != "open" {
 			return domain.ThreadSummary{}, domain.Conflict(apiv3.CodeThreadClosed, "This thread is closed or archived.", "Reopen the thread before modifying its documents.")

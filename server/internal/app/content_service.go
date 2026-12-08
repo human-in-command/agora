@@ -3307,25 +3307,29 @@ func (s *ContentService) requireThreadReadable(ctx context.Context, actor domain
 		return thread, nil
 	}
 	if actor.Kind == domain.ActorSession {
-		hasTeamScope := false
-		if thread.Scope == domain.ThreadScopeTeam && thread.TeamID != nil && *thread.TeamID > 0 && actor.AgentID > 0 {
-			var sidPtr *int64
-			if actor.SessionID > 0 {
-				sid := actor.SessionID
-				sidPtr = &sid
-			}
-			ok, err := s.repo.HasSessionTeamThreadScope(ctx, threadID, *thread.TeamID, actor.AgentID, sidPtr)
-			if err != nil {
-				return domain.ThreadSummary{}, err
-			}
-			hasTeamScope = ok
-		}
-		if !domain.IsThreadInSessionScope(actor, thread, hasTeamScope) {
-			return domain.ThreadSummary{}, domain.NotFound(apiv3.CodeNotFound, "Thread not found.", "Verify the thread ID.")
-		}
 		ok, err := s.repo.IsThreadParticipant(ctx, threadID, actor.AgentID)
 		if err != nil {
 			return domain.ThreadSummary{}, err
+		}
+		if thread.Scope == domain.ThreadScopeTeam {
+			hasTeamScope := false
+			if thread.TeamID != nil && *thread.TeamID > 0 && actor.AgentID > 0 {
+				var sidPtr *int64
+				if actor.SessionID > 0 {
+					sid := actor.SessionID
+					sidPtr = &sid
+				}
+				scoped, err := s.repo.HasSessionTeamThreadScope(ctx, threadID, *thread.TeamID, actor.AgentID, sidPtr)
+				if err != nil {
+					return domain.ThreadSummary{}, err
+				}
+				hasTeamScope = scoped
+			}
+			if !domain.IsThreadInSessionScope(actor, thread, hasTeamScope) {
+				return domain.ThreadSummary{}, domain.NotFound(apiv3.CodeNotFound, "Thread not found.", "Verify the thread ID.")
+			}
+		} else if !ok && !domain.IsThreadInSessionScope(actor, thread, false) {
+			return domain.ThreadSummary{}, domain.NotFound(apiv3.CodeNotFound, "Thread not found.", "Verify the thread ID.")
 		}
 		if !ok {
 			return domain.ThreadSummary{}, domain.Forbidden(

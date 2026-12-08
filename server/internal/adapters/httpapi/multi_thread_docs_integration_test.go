@@ -161,14 +161,14 @@ func TestMultiThreadDocumentsIntegration(t *testing.T) {
 	outsiderMachineTok := "tok-mt-outsider-machine"
 	var ownerMachineID, outsiderMachineID int64
 	if err := pool.QueryRow(ctx, `
-		INSERT INTO machines (owner_user_id, name, kind, is_operator, is_interface, created_at, last_seen_at)
-		VALUES ($1, 'owner-host', 'machine', FALSE, FALSE, $2, $2) RETURNING id
+		INSERT INTO machines (owner_user_id, name, kind, is_operator, is_interface, created_at)
+		VALUES ($1, 'owner-host', 'machine', FALSE, FALSE, $2) RETURNING id
 	`, ownerUserID, now).Scan(&ownerMachineID); err != nil {
 		t.Fatalf("seed owner machine: %v", err)
 	}
 	if err := pool.QueryRow(ctx, `
-		INSERT INTO machines (owner_user_id, name, kind, is_operator, is_interface, created_at, last_seen_at)
-		VALUES ($1, 'outsider-host', 'machine', FALSE, FALSE, $2, $2) RETURNING id
+		INSERT INTO machines (owner_user_id, name, kind, is_operator, is_interface, created_at)
+		VALUES ($1, 'outsider-host', 'machine', FALSE, FALSE, $2) RETURNING id
 	`, outsiderUserID, now).Scan(&outsiderMachineID); err != nil {
 		t.Fatalf("seed outsider machine: %v", err)
 	}

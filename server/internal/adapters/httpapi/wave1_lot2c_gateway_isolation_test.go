@@ -711,8 +711,8 @@ func TestWave1Lot2CGatewayIsolationIntegration(t *testing.T) {
 			}
 		}
 		respAttB, _, rawAttB := uploadAttachment(hdrB)
-		if respAttB.StatusCode != http.StatusForbidden {
-			t.Fatalf("userB upload attachment on private team thread: status=%d want 403; body=%s", respAttB.StatusCode, string(rawAttB))
+		if respAttB.StatusCode != http.StatusNotFound {
+			t.Fatalf("userB upload attachment on private team thread: status=%d want 404; body=%s", respAttB.StatusCode, string(rawAttB))
 		}
 
 		// 2. Control: userB CAN read openTeamThreadID (team_visibility='team').
@@ -736,8 +736,8 @@ func TestWave1Lot2CGatewayIsolationIntegration(t *testing.T) {
 			t.Fatalf("revoke availability C: %v", err)
 		}
 		respDocCRevoked, _, rawDocCRevoked := doReq(router, http.MethodGet, fmt.Sprintf("/api/v3/ui/threads/%d/documents/%d", privateThreadID, docID), nil, hdrC, "10.0.0.3:30003")
-		if respDocCRevoked.StatusCode != http.StatusForbidden {
-			t.Fatalf("userC after revoking liaison availability: status=%d want 403; body=%s", respDocCRevoked.StatusCode, string(rawDocCRevoked))
+		if respDocCRevoked.StatusCode != http.StatusNotFound {
+			t.Fatalf("userC after revoking liaison availability: status=%d want 404; body=%s", respDocCRevoked.StatusCode, string(rawDocCRevoked))
 		}
 	})
 }
