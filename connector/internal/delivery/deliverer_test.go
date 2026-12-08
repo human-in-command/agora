@@ -21,9 +21,13 @@ type fakeDelivery struct {
 	closed        bool
 	sid           int64
 	failing       bool
+	err           error // returned by Deliver when set
 }
 
 func (f *fakeDelivery) Deliver(t string, msg map[string]any) error {
+	if f.err != nil {
+		return f.err
+	}
 	if f.failing {
 		return contract.NewFailure("socket : ConnectionRefusedError")
 	}

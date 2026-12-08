@@ -384,14 +384,12 @@ func (l *claudeDelivery) writeToChannel(text string) error {
 		}
 	}
 	marker := markerOf(text)
-	transcript, before := "", int64(-1)
+	var before map[string]int64
 	if marker != "" {
-		transcript = l.tool.transcriptPath(l.key)
-		if st, err := os.Stat(transcript); err == nil {
-			// The size before writing: the proof is read after it, in what the conversation
-			// adds (a retried drop does not see the line of its previous attempt again).
-			before = st.Size()
-		}
+		// The sizes before writing: the proof is read after them, in what the
+		// conversation adds (a retried drop does not see the line of its previous
+		// attempt again).
+		before = transcriptSizes(l.tool.transcriptPaths(l.key))
 	}
 	channel, err := openChannel(path)
 	if err != nil {
@@ -407,25 +405,74 @@ func (l *claudeDelivery) writeToChannel(text string) error {
 	}
 	_ = channel.SetReadDeadline(time.Now().Add(5 * time.Second))
 	_, _ = io.Copy(io.Discard, channel) // to the end, or the timeout (not an error)
-	if marker == "" || transcript == "" || before < 0 {
+	if marker == "" || len(before) == 0 {
 		return nil // nothing to confirm: a notice without a clear slice, transcript not found
 	}
-	return l.waitProof(transcript, before, marker)
+	return l.waitProof(before, marker)
+}
+
+// transcriptSizes: the current size of each transcript file that exists.
+func transcriptSizes(paths []string) map[string]int64 {
+	out := map[string]int64{}
+	for _, p := range paths {
+		if st, err := os.Stat(p); err == nil {
+			out[p] = st.Size()
+		}
+	}
+	return out
 }
 
 // Settings of the arrival confirmation, replaceable by tests. Measured: the
-// queue-operation line appears within a second of the write, turn in progress
-// included (absorbed_mid_turn).
+// queue-operation line usually appears within a second of the write, turn in
+// progress included (absorbed_mid_turn) — but not always: wake_failure
+// incidents were recorded 1 to 2 s after the session picked the message up
+// (agora#23). Past the first window, the check goes on for a bounded recheck,
+// over every transcript of the conversation (one that appeared meanwhile
+// included), before the delivery is called unconfirmed.
 var (
-	confirmationStep    = 50 * time.Millisecond
-	confirmationTimeout = 2 * time.Second
+	confirmationStep        = 50 * time.Millisecond
+	confirmationTimeout     = 2 * time.Second
+	confirmationRecheckStep = 250 * time.Millisecond
+	confirmationRecheck     = 8 * time.Second
 )
 
-// waitProof: the marker in what the transcript gained since the write;
-// otherwise, at the timeout, failure — the message is not counted as dropped
-// (held for approval, refused: it shows, and it is retried).
-func (l *claudeDelivery) waitProof(path string, since int64, marker string) error {
-	return waitMarker(path, since, marker, confirmationTimeout)
+// waitProof: the marker in what the transcripts gained since the write;
+// otherwise, at the end of the bounded recheck, failure — the message is not
+// counted as dropped (held for approval, refused: it shows, and it is retried).
+func (l *claudeDelivery) waitProof(before map[string]int64, marker string) error {
+	found := func(paths []string) bool {
+		for _, p := range paths {
+			if tail, err := fileTail(p, before[p]); err == nil && strings.Contains(tail, marker) {
+				return true // a file absent at the write is read from its start
+			}
+		}
+		return false
+	}
+	known := make([]string, 0, len(before))
+	for p := range before {
+		known = append(known, p)
+	}
+	end := time.Now().Add(confirmationTimeout)
+	for {
+		if found(known) {
+			return nil
+		}
+		if !time.Now().Before(end) {
+			break
+		}
+		time.Sleep(confirmationStep)
+	}
+	end = time.Now().Add(confirmationRecheck)
+	for {
+		if found(l.tool.transcriptPaths(l.key)) {
+			l.tool.journal("delivery to conversation %s confirmed on recheck", l.key)
+			return nil
+		}
+		if !time.Now().Before(end) {
+			return &confirmationError{marker: marker}
+		}
+		time.Sleep(confirmationRecheckStep)
+	}
 }
 
 // waitMarker: the marker in what the file gained since `depuis`, waited

@@ -70,3 +70,15 @@ var AlreadyDeliveredRefusal = &Refusal{Kind: "deja_livree"}
 func NewAlreadyDeliveredRefusal(reason string) error {
 	return &Refusal{Reason: reason, Kind: "deja_livree"}
 }
+
+// SessionEndedRefusal: sentinel (errors.Is) for a *Refusal of Kind
+// "session_ended" — a deposit that crossed the end of its session (the channel
+// vanished at the second the session ended). Nothing is lost: the message was
+// not taken, it stays to deliver; the deliverer says "session ended", not a
+// delivery failure (agora#23).
+var SessionEndedRefusal = &Refusal{Kind: "session_ended"}
+
+// NewSessionEndedRefusal: with the reason already formed.
+func NewSessionEndedRefusal(reason string) error {
+	return &Refusal{Reason: reason, Kind: "session_ended"}
+}
