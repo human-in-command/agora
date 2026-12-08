@@ -754,3 +754,12 @@ const RefusalRepositoryNotApproved = "project not approved: enable it (agora ins
 type RepositoryApproval interface {
 	WireApproval(checked func(repo string) bool)
 }
+
+// GlobalMCPPolicy: optional, without capability: a tool that cannot isolate
+// its global user-level MCP configuration receives the machine's explicit
+// allowlist (`allowed_global_mcps` in config.json, default empty). Any active
+// global MCP server outside this list causes a deterministic refusal at launch
+// so credentials or tools configured globally never leak across projects.
+type GlobalMCPPolicy interface {
+	WireAllowedGlobalMCPs(allowed []string)
+}
