@@ -52,8 +52,8 @@ const (
 	WeekOnlyPaceFloor     = 0.25
 	WeekBrakeThreshold    = 70.0
 	WeekBrakeRampPts      = 10.0
-	WeekExhaustionStart   = 90.0
-	WeekExhaustionFull    = 95.0
+	WeekExhaustionStart   = 94.0
+	WeekExhaustionFull    = 97.0
 	WeekOverheatWeight    = 1.5
 	SaturationThreshold   = 100.0
 	ActiveSessionLoadPts  = 6.0
