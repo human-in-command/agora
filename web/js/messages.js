@@ -49,8 +49,18 @@ import { isSummaryFlipEligible, createSummaryFlipStore, shouldFlipOnKey, SUMMARY
 export let msgsById = new Map();
 const resolvedRefs = createRefsStore();
 /** Merges server-resolved reference titles from an API response into the in-memory cache. */
-export function rememberRefs(refs) {
-  mergeRefs(resolvedRefs, refs);
+export function rememberRefs(refs, checkedTexts = []) {
+  mergeRefs(resolvedRefs, refs, checkedTexts);
+}
+/** Merges `refs` and marks all message texts of a page as server-checked. */
+export function rememberMessagePageRefs(page) {
+  if (!page) return;
+  const texts = [];
+  for (const m of page.items || []) {
+    if (m && m.content) texts.push(m.content);
+    if (m && m.summary) texts.push(m.summary);
+  }
+  rememberRefs(page.refs, texts);
 }
 /** Emptied when a thread loads (`loadThread`). */
 export function clearMsgsById() {
@@ -195,7 +205,7 @@ export async function loadMessages(t, box, before, anchor, isStale, integer) {
   // The search for the anchor: the previous page until it is covered. A read failure lets
   // the thread open on what has already come.
   const pages = [page];
-  rememberRefs(page && page.refs);
+  rememberMessagePageRefs(page);
   let found = null;
   if (anchor && !before) {
     for (let readOnes = 1; ; readOnes++) {
@@ -208,7 +218,7 @@ export async function loadMessages(t, box, before, anchor, isStale, integer) {
       } catch (e) { break; }
       if (abandoned()) return;
       if (!following.items || !following.items.length) break;
-      rememberRefs(following && following.refs);
+      rememberMessagePageRefs(following);
       pages.push(following);
       page = following;
     }

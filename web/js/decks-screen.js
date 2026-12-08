@@ -556,7 +556,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
       const q = new URLSearchParams({ limit: '200' });
       if (after) q.set('after', after);
       const page = await api('GET', `${remarkListPath(tid, docId)}?${q}`);
-      if (page) rememberRefs(page.refs);
+      if (page) rememberRefs(page.refs, (page.items || []).map((r) => r && r.body).filter(Boolean));
       for (const r of (page && page.items) || []) {
         const v = remarkList(r);
         if (v) items.push(v);
@@ -786,7 +786,13 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
       const qStr = qs.toString();
       const d = await api('GET', `/api/v3/threads/${tid}/decks/${docId}${qStr ? `?${qStr}` : ''}`);
       if (state.demonte) return;
-      rememberRefs(d && d.refs);
+      const deckTexts = [];
+      for (const b of (d && d.blocks) || []) {
+        if (b && b.content) deckTexts.push(b.content);
+        for (const rm of (b && b.remarks) || []) if (rm && rm.body) deckTexts.push(rm.body);
+      }
+      for (const rm of (d && d.global_remarks) || []) if (rm && rm.body) deckTexts.push(rm.body);
+      rememberRefs(d && d.refs, deckTexts);
       if (Array.isArray(d.rounds) && d.rounds.length) {
         state.allRounds = d.rounds;
         state.latestRound = Math.max(state.latestRound, d.round || 1, ...d.rounds.map((r) => Number(r.n) || 1));

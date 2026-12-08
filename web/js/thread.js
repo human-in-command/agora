@@ -24,7 +24,7 @@ import { lengthWarning, forAgents, forTargets, forPicker, forValue, presetsBus,
 import { readListening, updateGuestsOfThread, updateMarksListening, peopleCard, orphelinesEndPropose } from './participants.js';
 import { loadDocuments, readWorksRail, setDocuments } from './documents.js';
 import { onAnswer } from './viewer.js';
-import { addMessage, authorName, deliveryEl, loadMessages, messageEl, msgsById, recordParticipation, hiddenParam, renderMermaid, clearMsgsById, rememberRefs } from './messages.js';
+import { addMessage, authorName, deliveryEl, loadMessages, messageEl, msgsById, recordParticipation, hiddenParam, renderMermaid, clearMsgsById, rememberMessagePageRefs } from './messages.js';
 import { followReactions } from './reactions.js';
 import { wireRepo, attachmentsZone } from './attachments.js';
 import { readableSize, SIZE_MAX } from './attachments-pure.js';
@@ -989,7 +989,7 @@ export function followThread(afterOneAction) {
     setPermissionsThread(f.perms, perms);
     setHumanSecretsThread(f.secrets, f.id, secrets);
     if (page) {
-      rememberRefs(page.refs);
+      rememberMessagePageRefs(page);
       // Outside the message block: `readActivity` rereads it further down, also when the
       // heartbeat brings nothing back.
       let fresh = 0;
@@ -1098,7 +1098,7 @@ async function rereadLinesFiles(f) {
   for (const id of ids) {
     const p = await api('GET', `/api/v3/threads/${f.id}/messages?after=${id - 1}&limit=1`,
       undefined, POLL_DELAY).catch(() => null);
-    if (p) rememberRefs(p.refs);
+    rememberMessagePageRefs(p);
     const m = p && p.items && p.items[0];
     if (trackingThread !== f || !m || m.id !== id) continue;
     const before = msgsById.get(id);

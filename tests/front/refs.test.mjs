@@ -14,7 +14,7 @@ const NOW = new Date(2026, 11, 8, 21, 30, 0);
 const SAME_DAY = new Date(2026, 11, 8, 14, 5, 0).toISOString();
 const OTHER_DAY = new Date(2026, 11, 5, 9, 7, 0).toISOString();
 
-const STORE = {
+const RAW_REFS = {
   threads: {
     400: { title: 'Thread 400 subject' },
     635: { title: 'Agora links: titles and full thread-scoped addresses' },
@@ -32,10 +32,16 @@ const STORE = {
   },
 };
 
-const refs = (s, store = STORE) => R.splitRefs(s, store, NOW).filter((x) => x.ref).map((x) => [x.ref.kind, x.ref.id, x.ref.path]);
+function checkedStore(texts = []) {
+  const s = R.createRefsStore();
+  R.mergeRefs(s, RAW_REFS, texts);
+  return s;
+}
+
+const refs = (s, store = RAW_REFS) => R.splitRefs(s, store, NOW).filter((x) => x.ref).map((x) => [x.ref.kind, x.ref.id, x.ref.path]);
 
 test('explicit full-address syntax resolves with titles and direct paths', () => {
-  const segs = R.splitRefs('see [[thread:635]], [[msg:635/150705]], [[doc:635/12]] and [[card:635/150910]]', STORE, NOW);
+  const segs = R.splitRefs('see [[thread:635]], [[msg:635/150705]], [[doc:635/12]] and [[card:635/150910]]', RAW_REFS, NOW);
   const linked = segs.filter((x) => x.ref);
   assert.equal(linked.length, 4);
 
@@ -55,34 +61,48 @@ test('explicit full-address syntax resolves with titles and direct paths', () =>
 });
 
 test('explicit syntax: custom label, legacy bare form, case-insensitive', () => {
-  const [seg] = R.splitRefs('[[msg:635/150705|the launch]]', STORE, NOW);
+  const [seg] = R.splitRefs('[[msg:635/150705|the launch]]', RAW_REFS, NOW);
   assert.equal(seg.text, 'the launch');
   assert.equal(seg.ref.path, '/threads/635#m150705');
   assert.equal(seg.ref.title, 'Agora links: titles and full thread-scoped addresses · agora-claude, 14:05');
 
   // Legacy bare explicit form still resolves for history.
-  const [legacy] = R.splitRefs('[[MSG:150705]]', STORE, NOW);
+  const [legacy] = R.splitRefs('[[MSG:150705]]', RAW_REFS, NOW);
   assert.equal(legacy.text, 'Agora links: titles and full thread-sco… · agora-claude, 14:05');
   assert.equal(legacy.ref.path, '/threads/635#m150705');
 });
 
-test('thread mismatch, unknown, or inaccessible references stay plain text', () => {
+test('thread mismatch or server-checked missing references stay plain text', () => {
   // Thread 400 exists, message 150705 exists in thread 635 -> mismatch stays plain text.
-  const mismatchMsg = R.splitRefs('see [[msg:400/150705]] here', STORE, NOW);
+  const mismatchMsg = R.splitRefs('see [[msg:400/150705]] here', RAW_REFS, NOW);
   assert.deepEqual(mismatchMsg, [{ text: 'see [[msg:400/150705]] here' }]);
 
-  const mismatchDoc = R.splitRefs('see [[doc:400/12]] here', STORE, NOW);
+  const mismatchDoc = R.splitRefs('see [[doc:400/12]] here', RAW_REFS, NOW);
   assert.deepEqual(mismatchDoc, [{ text: 'see [[doc:400/12]] here' }]);
 
-  // Unknown or invisible (absent from store) -> plain text even with custom label.
-  assert.deepEqual(R.splitRefs('see [[msg:635/999999|secret]]', STORE, NOW), [{ text: 'see [[msg:635/999999|secret]]' }]);
-  assert.deepEqual(R.splitRefs('see [[thread:999]] and msg 999', STORE, NOW), [{ text: 'see [[thread:999]] and msg 999' }]);
-
-  // Without a store, nothing is linked.
-  assert.deepEqual(R.splitRefs('see [[thread:635]] and msg 5913'), [{ text: 'see [[thread:635]] and msg 5913' }]);
+  // Checked by the server and not returned (unknown or invisible) -> plain text even with custom label.
+  const line1 = 'see [[msg:635/999|secret]]';
+  const line2 = 'see [[thread:999]] and msg 999';
+  const store = checkedStore([line1, line2]);
+  assert.deepEqual(R.splitRefs(line1, store, NOW), [{ text: line1 }]);
+  assert.deepEqual(R.splitRefs(line2, store, NOW), [{ text: line2 }]);
 });
 
-test('plain forms are resolved with the same labels; unresolved ones stay plain text', () => {
+test('unchecked references fall back to clickable titleless links (unenriched screens)', () => {
+  // Without a store or on an unenriched screen (never passed to mergeRefs checkedTexts),
+  // well-formed references stay clickable links without title, verified on click via /go/.
+  const segs = R.splitRefs('see [[thread:635]], [[msg:635/150705]], [[msg:635/150705|launch]] and msg 5913');
+  const linked = segs.filter((x) => x.ref);
+  assert.equal(linked.length, 4);
+  assert.deepEqual(linked.map((x) => [x.text, x.ref.path]), [
+    ['thread 635', '/threads/635'],
+    ['msg 635/150705', '/go/msg/150705'],
+    ['launch', '/go/msg/150705'],
+    ['msg 5913', '/go/msg/5913'],
+  ]);
+});
+
+test('plain forms are resolved with the same labels', () => {
   assert.deepEqual(refs('msg 5913, message #12, fil 635, thread #9, Thread 400, doc #7'), [
     ['msg', 5913, '/threads/635#m5913'],
     ['msg', 12, '/threads/635#m12'],
@@ -93,7 +113,7 @@ test('plain forms are resolved with the same labels; unresolved ones stay plain 
   ]);
 
   // Message from another day includes DD/MM HH:MM.
-  const [otherDay] = R.splitRefs('msg 5913', STORE, NOW);
+  const [otherDay] = R.splitRefs('msg 5913', RAW_REFS, NOW);
   assert.equal(otherDay.text, 'Agora links: titles and full thread-sco… · operator, 05/12 09:07');
 });
 
@@ -107,20 +127,23 @@ test('lookalikes and malformed refs stay plain text', () => {
 });
 
 test('text is preserved around references', () => {
-  const segs = R.splitRefs('a msg 5913, then fil 999.', STORE, NOW);
+  const text = 'a msg 5913, then fil 999.';
+  const store = checkedStore([text]);
+  const segs = R.splitRefs(text, store, NOW);
   assert.equal(segs.length, 3);
   assert.equal(segs[0].text, 'a ');
   assert.equal(segs[1].ref.id, 5913);
   assert.equal(segs[2].text, ', then fil 999.');
-  assert.deepEqual(R.splitRefs('nothing', STORE, NOW), [{ text: 'nothing' }]);
-  assert.deepEqual(R.splitRefs('', STORE, NOW), [{ text: '' }]);
+  assert.deepEqual(R.splitRefs('nothing', store, NOW), [{ text: 'nothing' }]);
+  assert.deepEqual(R.splitRefs('', store, NOW), [{ text: '' }]);
 });
 
-test('createRefsStore and mergeRefs merge incrementally', () => {
+test('createRefsStore and mergeRefs merge incrementally and override missing once resolved', () => {
   const store = R.createRefsStore();
+  R.mergeRefs(store, null, ['[[thread:635]]']);
+  assert.deepEqual(R.splitRefs('[[thread:635]]', store, NOW), [{ text: '[[thread:635]]' }]);
   R.mergeRefs(store, { threads: { '635': { title: 'A' } } });
   R.mergeRefs(store, { messages: { '12': { thread_id: 635, thread_title: 'A', author: 'bot', created_at: SAME_DAY } } });
-  R.mergeRefs(store, null);
   assert.equal(R.splitRefs('[[thread:635]]', store, NOW)[0].text, 'A');
   assert.equal(R.splitRefs('[[msg:635/12]]', store, NOW)[0].text, 'A · bot, 14:05');
 });

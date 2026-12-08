@@ -11,9 +11,13 @@
  *    `thread #635`, `thread 4005`, `doc #12` (a document needs its `#`).
  *
  * Resolution is server-enriched in one batched query per response, applying the
- * viewer's visibility rules on each target's owning thread. Anything unknown,
- * inaccessible, or whose declared thread does not match the target's actual thread
- * stays plain text: no link, no title leak, no existence leak.
+ * viewer's visibility rules on each target's owning thread:
+ *  - resolved and matching its declared thread -> link with title/author/time;
+ *  - thread-mismatched, or checked by the server and not returned -> plain text
+ *    (no link, no title leak, no existence leak);
+ *  - not yet checked by the server (screens that do not receive `refs`, such as
+ *    handoff notes, previews or search) -> link without title, access checked on
+ *    click via `/threads/N` or `/go/<kind>/N`.
  */
 
 /** The kinds a reference can name. A card is the message that carries it. */
@@ -30,21 +34,78 @@ const PLAIN = /(?<![\w#/@.\-])(?:(msg|message|fil|thread)(?:\s+(#?)|(#))|(doc)\s
 
 const PLAIN_KIND = { msg: 'msg', message: 'msg', fil: 'thread', thread: 'thread', doc: 'doc' };
 
-/** Creates an empty in-memory store of server-resolved references. */
-export function createRefsStore() {
-  return { threads: new Map(), messages: new Map(), documents: new Map() };
+function bucketFor(kind) {
+  if (kind === 'thread') return 'threads';
+  if (kind === 'doc') return 'documents';
+  return 'messages';
 }
 
-/** Merges a server response's `refs` object into `store`. */
-export function mergeRefs(store, incoming) {
-  if (!store || !incoming || typeof incoming !== 'object') return store;
-  for (const bucket of ['threads', 'messages', 'documents']) {
-    const src = incoming[bucket];
-    const dst = store[bucket];
-    if (!src || !dst) continue;
-    const entries = src instanceof Map ? src.entries() : Object.entries(src);
-    for (const [k, v] of entries) {
-      if (v && typeof v === 'object') dst.set(String(k), v);
+function parseRefHits(s) {
+  const hits = [];
+  for (const m of s.matchAll(EXPLICIT)) {
+    const kind = m[1].toLowerCase();
+    const first = Number(m[2]);
+    const hasSecond = m[3] != null;
+    const second = hasSecond ? Number(m[3]) : null;
+    if (kind === 'thread' && hasSecond) continue;
+    const threadId = hasSecond ? first : null;
+    const id = hasSecond ? second : first;
+    if (id < 1 || (threadId != null && threadId < 1)) continue;
+    const customLabel = m[4] ? m[4].trim() : '';
+    const fallbackLabel = customLabel || (threadId != null ? `${kind} ${threadId}/${id}` : `${kind} ${id}`);
+    hits.push({ at: m.index, end: m.index + m[0].length, kind, id, threadId, customLabel, fallbackLabel });
+  }
+
+  for (const m of s.matchAll(PLAIN)) {
+    const at = m.index, end = at + m[0].length;
+    if (hits.some((x) => at < x.end && end > x.at)) continue;
+    const word = (m[1] || m[4]).toLowerCase();
+    const hash = Boolean(m[2] || m[3] || m[5]);
+    if (!hash && (word === 'message' || (word === 'thread' && m[6].length < 3))) continue;
+    const id = Number(m[6]);
+    if (id < 1) continue;
+    hits.push({ at, end, kind: PLAIN_KIND[word], id, threadId: null, customLabel: '', fallbackLabel: m[0] });
+  }
+
+  hits.sort((a, b) => a.at - b.at);
+  return hits;
+}
+
+/** Creates an empty in-memory store of server-resolved references and checked IDs. */
+export function createRefsStore() {
+  return {
+    threads: new Map(),
+    messages: new Map(),
+    documents: new Map(),
+    checked: { threads: new Set(), messages: new Set(), documents: new Set() },
+  };
+}
+
+/**
+ * Merges a server response's `refs` object into `store`. When `checkedTexts` is passed,
+ * every candidate reference ID in those texts is recorded as server-checked so any ID
+ * omitted by the server (unknown or inaccessible) renders as plain text.
+ */
+export function mergeRefs(store, incoming, checkedTexts = []) {
+  if (!store) return store;
+  if (incoming && typeof incoming === 'object') {
+    for (const bucket of ['threads', 'messages', 'documents']) {
+      const src = incoming[bucket];
+      const dst = store[bucket];
+      if (!src || !dst) continue;
+      const entries = src instanceof Map ? src.entries() : Object.entries(src);
+      for (const [k, v] of entries) {
+        if (v && typeof v === 'object') dst.set(String(k), v);
+      }
+    }
+  }
+  if (store.checked && Array.isArray(checkedTexts)) {
+    for (const raw of checkedTexts) {
+      if (typeof raw !== 'string' || !raw) continue;
+      for (const hit of parseRefHits(raw)) {
+        const set = store.checked[bucketFor(hit.kind)];
+        if (set) set.add(String(hit.id));
+      }
     }
   }
   return store;
@@ -55,6 +116,14 @@ function lookupEntry(bucket, id) {
   const key = String(id);
   if (bucket instanceof Map) return bucket.get(key) || null;
   return Object.prototype.hasOwnProperty.call(bucket, key) ? bucket[key] : null;
+}
+
+function isCheckedMissing(store, kind, id) {
+  if (!store || !store.checked) return false;
+  const set = store.checked[bucketFor(kind)];
+  if (!set) return false;
+  const key = String(id);
+  return set instanceof Set ? set.has(key) : Boolean(set[key]);
 }
 
 /** Collapses whitespace and truncates a title cleanly with an ellipsis. */
@@ -110,110 +179,101 @@ export function resolvePath(kind, id) {
 }
 
 /**
- * Resolves a parsed reference against `store`. Returns `{ kind, id, threadId, path, label, title }`
- * when the target is present and (if thread-scoped) its thread matches; otherwise `null`.
+ * Resolves a parsed reference against `store`:
+ *  - returns `{ kind, id, threadId, path, label, title }` when resolved in `store`;
+ *  - returns `null` when thread-mismatched or server-checked and absent (stays plain text);
+ *  - returns `{ kind, id, threadId: null, path, label, title: '' }` (fallback link without
+ *    title, access checked on click) when never checked by the server.
  */
 export function resolveRef(ref, store, now = new Date()) {
-  if (!ref || !store) return null;
+  if (!ref) return null;
   const customLabel = ref.customLabel ? String(ref.customLabel).trim() : '';
 
-  if (ref.kind === 'thread') {
+  if (store && ref.kind === 'thread') {
     const entry = lookupEntry(store.threads, ref.id);
-    if (!entry || !entry.title) return null;
-    const title = String(entry.title).trim();
-    if (!title) return null;
-    return {
-      kind: 'thread',
-      id: ref.id,
-      threadId: ref.id,
-      path: `/threads/${ref.id}`,
-      label: customLabel || truncateRef(title, 60),
-      title,
-    };
-  }
-
-  if (ref.kind === 'doc') {
+    if (entry && entry.title) {
+      const title = String(entry.title).trim();
+      if (title) {
+        return {
+          kind: 'thread',
+          id: ref.id,
+          threadId: ref.id,
+          path: `/threads/${ref.id}`,
+          label: customLabel || truncateRef(title, 60),
+          title,
+        };
+      }
+    }
+  } else if (store && ref.kind === 'doc') {
     const entry = lookupEntry(store.documents, ref.id);
     const tid = entry ? Number(entry.thread_id) : 0;
-    if (!entry || !entry.title || !(tid > 0)) return null;
-    if (ref.threadId != null && tid !== ref.threadId) return null;
-    const docTitle = String(entry.title).trim();
-    if (!docTitle) return null;
-    const threadTitle = String(entry.thread_title || '').trim();
-    const fullTitle = threadTitle ? `${threadTitle} · ${docTitle}` : docTitle;
-    const defaultLabel = threadTitle
-      ? `${truncateRef(threadTitle, 36)} · ${truncateRef(docTitle, 44)}`
-      : truncateRef(docTitle, 60);
-    return {
-      kind: 'doc',
-      id: ref.id,
-      threadId: tid,
-      path: resolvedPath('doc', ref.id, tid),
-      label: customLabel || defaultLabel,
-      title: fullTitle,
-    };
-  }
-
-  if (ref.kind === 'msg' || ref.kind === 'card') {
+    if (entry && entry.title && tid > 0) {
+      if (ref.threadId != null && tid !== ref.threadId) return null;
+      const docTitle = String(entry.title).trim();
+      if (docTitle) {
+        const threadTitle = String(entry.thread_title || '').trim();
+        const fullTitle = threadTitle ? `${threadTitle} · ${docTitle}` : docTitle;
+        const defaultLabel = threadTitle
+          ? `${truncateRef(threadTitle, 36)} · ${truncateRef(docTitle, 44)}`
+          : truncateRef(docTitle, 60);
+        return {
+          kind: 'doc',
+          id: ref.id,
+          threadId: tid,
+          path: resolvedPath('doc', ref.id, tid),
+          label: customLabel || defaultLabel,
+          title: fullTitle,
+        };
+      }
+    }
+  } else if (store && (ref.kind === 'msg' || ref.kind === 'card')) {
     const entry = lookupEntry(store.messages, ref.id);
     const tid = entry ? Number(entry.thread_id) : 0;
-    if (!entry || !(tid > 0)) return null;
-    if (ref.threadId != null && tid !== ref.threadId) return null;
-    const threadTitle = String(entry.thread_title || '').trim();
-    const author = String(entry.author || '').trim();
-    const time = formatRefTime(entry.created_at, now);
-    const marker = [author, time].filter(Boolean).join(', ') || `#${ref.id}`;
-    const fullTitle = [threadTitle, marker].filter(Boolean).join(' · ');
-    const threadPart = threadTitle ? truncateRef(threadTitle, 40) : '';
-    const defaultLabel = [threadPart, marker].filter(Boolean).join(' · ');
-    return {
-      kind: ref.kind,
-      id: ref.id,
-      threadId: tid,
-      path: resolvedPath('msg', ref.id, tid),
-      label: customLabel || defaultLabel,
-      title: fullTitle,
-    };
+    if (entry && tid > 0) {
+      if (ref.threadId != null && tid !== ref.threadId) return null;
+      const threadTitle = String(entry.thread_title || '').trim();
+      const author = String(entry.author || '').trim();
+      const time = formatRefTime(entry.created_at, now);
+      const marker = [author, time].filter(Boolean).join(', ') || `#${ref.id}`;
+      const fullTitle = [threadTitle, marker].filter(Boolean).join(' · ');
+      const threadPart = threadTitle ? truncateRef(threadTitle, 40) : '';
+      const defaultLabel = [threadPart, marker].filter(Boolean).join(' · ');
+      return {
+        kind: ref.kind,
+        id: ref.id,
+        threadId: tid,
+        path: resolvedPath('msg', ref.id, tid),
+        label: customLabel || defaultLabel,
+        title: fullTitle,
+      };
+    }
   }
 
-  return null;
+  // Asked from the server and not returned -> unknown or inaccessible -> plain text.
+  if (isCheckedMissing(store, ref.kind, ref.id)) return null;
+
+  // Never asked from the server (unenriched screen): keep clickable link without title,
+  // verified on click via `/threads/N` or `/go/<kind>/N`.
+  const fallbackLabel = ref.fallbackLabel || customLabel || (ref.threadId != null ? `${ref.kind} ${ref.threadId}/${ref.id}` : `${ref.kind} ${ref.id}`);
+  return {
+    kind: ref.kind,
+    id: ref.id,
+    threadId: null,
+    path: refPath(ref.kind, ref.id),
+    label: fallbackLabel,
+    title: '',
+  };
 }
 
 /**
  * Splits one line of text into `{ text }` and `{ text, ref: { kind, id, threadId, path, title } }`
- * segments, in order. Only references resolved in `store` (and matching their declared thread
- * when thread-scoped) become links; everything else stays plain text unchanged.
+ * segments, in order. Resolved references display their titles; thread-mismatched or
+ * server-checked missing references stay plain text; unchecked references fall back to
+ * titleless links verified on click.
  */
 export function splitRefs(input, store = null, now = new Date()) {
   const s = String(input || '');
-  if (!store) return [{ text: s }];
-  const hits = [];
-
-  for (const m of s.matchAll(EXPLICIT)) {
-    const kind = m[1].toLowerCase();
-    const first = Number(m[2]);
-    const hasSecond = m[3] != null;
-    const second = hasSecond ? Number(m[3]) : null;
-    if (kind === 'thread' && hasSecond) continue;
-    const threadId = hasSecond ? first : null;
-    const id = hasSecond ? second : first;
-    if (id < 1 || (threadId != null && threadId < 1)) continue;
-    const customLabel = m[4] ? m[4].trim() : '';
-    hits.push({ at: m.index, end: m.index + m[0].length, kind, id, threadId, customLabel });
-  }
-
-  for (const m of s.matchAll(PLAIN)) {
-    const at = m.index, end = at + m[0].length;
-    if (hits.some((x) => at < x.end && end > x.at)) continue;
-    const word = (m[1] || m[4]).toLowerCase();
-    const hash = Boolean(m[2] || m[3] || m[5]);
-    if (!hash && (word === 'message' || (word === 'thread' && m[6].length < 3))) continue;
-    const id = Number(m[6]);
-    if (id < 1) continue;
-    hits.push({ at, end, kind: PLAIN_KIND[word], id, threadId: null, customLabel: '' });
-  }
-
-  hits.sort((a, b) => a.at - b.at);
+  const hits = parseRefHits(s);
   const out = [];
   let last = 0;
   for (const x of hits) {

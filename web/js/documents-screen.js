@@ -450,7 +450,7 @@ async function mountMarkdown(id) {
     return;
   }
   if (!layer || layer.tid !== tid || layer.ref !== `d${id}`) return; // navigated away in the meantime
-  rememberRefs(d && d.refs);
+  rememberRefs(d && d.refs, d && d.content ? [d.content] : []);
   // The old number opens the document through `deck_id`.
   // Without that field (server not deployed yet), Markdown reading stays.
   const ref = openingRef(id, d.deck_id);

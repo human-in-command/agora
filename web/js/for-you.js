@@ -298,7 +298,12 @@ export async function refreshForYou(navigation, opts, ready) {
     return;
   }
   if (seq !== ptSeq) return; // a more recent read left in the meantime
-  rememberRefs(data && data.refs);
+  const fyTexts = [];
+  for (const q of (data && data.questions) || []) {
+    if (q && q.content) fyTexts.push(q.content);
+    if (q && q.summary) fyTexts.push(q.summary);
+  }
+  rememberRefs(data && data.refs, fyTexts);
   ptErr = null;
   const ctxFilter = currentContextFilter();
   const questions = (data.questions || []).filter((q) => !ptDone.has(q.request_id));
@@ -2522,6 +2527,7 @@ export async function ptPost(threadId, content, status, docWatching, forWhom, aA
     if (forWhom) body.for = forWhom;
     if (aAnswers) body.reply_to = aAnswers; // reply on an image
     const r = await api('POST', '/api/v3/ui/message', body);
+    if (r) rememberRefs(r.refs, [content]);
     // The message just written is not news. The refresh signal leaves 80 ms later: the seen
     // marker is already set.
     const msg = r && r.message;
