@@ -412,3 +412,29 @@ func TestProjectExternalServiceStripsInternalFields(t *testing.T) {
 		t.Fatalf("catalog fields lost: %+v", out)
 	}
 }
+
+func TestThreadContextTags(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		in   [][]string
+		want []string
+	}{
+		{"no project", nil, []string{}},
+		{"one work project", [][]string{{"work"}}, []string{"work"}},
+		{"one personal project", [][]string{{"personal"}}, []string{"personal"}},
+		{"two personal projects", [][]string{{"personal"}, {"personal"}}, []string{"personal"}},
+		{"work and personal projects", [][]string{{"work"}, {"personal"}}, []string{"personal", "work"}},
+		{"dual-tagged project", [][]string{{"personal", "work"}}, []string{"personal", "work"}},
+		{"one untagged project", [][]string{{}}, []string{}},
+		{"tagged plus untagged project", [][]string{{"personal"}, {}}, []string{}},
+		{"unknown tag counts as untagged", [][]string{{"work"}, {"hobby"}}, []string{}},
+		{"case and spaces", [][]string{{" Work "}}, []string{"work"}},
+	}
+	for _, tc := range cases {
+		got := ThreadContextTags(tc.in)
+		if got == nil || strings.Join(got, ",") != strings.Join(tc.want, ",") {
+			t.Errorf("%s: ThreadContextTags(%v) = %#v, want %#v", tc.name, tc.in, got, tc.want)
+		}
+	}
+}

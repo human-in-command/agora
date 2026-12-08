@@ -19,7 +19,9 @@ import { threadAAddStrip, handoffNoteStrip, handoffStrip, renameStrip, terminate
 import { SLOT_COLORS } from './tints-pure.js';
 import { USAGE_WINDOWS, USAGE_NOTE, pieArcs, priceSummary, modelSlot, filterUsage, fmtUsage, fmtUsd, modelEffort,
   fmtPart, baseModel, cachedShares, pieShares, apiPrice, priceByRepo,
-  regroupModels } from './usage-pure.js';
+  regroupModels, usageUnderContext } from './usage-pure.js';
+import { contextLabels, contextMode } from './context-filter-pure.js';
+import { currentContextFilter } from './context-filter.js';
 import { DATE_PRICES } from './api-prices.js';
 import { t as tr } from './i18n.js';
 
@@ -59,6 +61,7 @@ export async function loadUsage(full, opts) {
 
 afterAction('consommation', () => { forgetSessions(); loadUsage(true); });
 globalThis.addEventListener('agora:theme', () => { if (usage && view()?.classList.contains('on')) render(); });
+globalThis.addEventListener('agora:context-filter', () => { if (usage && view()) render(); });
 
 /** Reads a repository tone from the active palette's `--scene-depot-*` tokens, with SLOT_COLORS fallback. */
 function slotTone(index) {
@@ -107,15 +110,20 @@ function render() {
   const el = view();
   if (!el) return;
   if (!usage) { clear(el).appendChild(h('div', { class: 'empty' }, tr('usage.loading'))); return; }
-  const t = usage.totals;
-  const models = regroupModels(usage.models);
-  const lines = filterUsage(usage.sessions, filters);
+  // The Work / Personal filter: rows of the other side's projects are hidden, and the
+  // figures and rings below are recomputed from the visible rows (`u`); `u.all` keeps the
+  // window's real total, said in the line under the figures.
+  const ctxFilter = currentContextFilter();
+  const u = usageUnderContext(usage, ctxFilter);
+  const t = u.totals;
+  const models = regroupModels(u.models);
+  const lines = filterUsage(u.sessions, filters);
   const maxJ = Math.max(1, ...(lines.length ? lines.map((s) => s.tokens) : [1]));
   const whoseClaude = (t.engines || {}).claude ? tp('usage.incl_claude', { v: fmtUsage(t.engines.claude) }) : null;
-  // Cache reads apart, and the API price equivalent (the whole window, not the filter)
+  // Cache reads apart, and the API price equivalent (the visible rows, not the table chips)
   const pc = cachedShares(t);
-  const summary = priceSummary(usage.sessions);
-  const byRepo = priceByRepo(usage.sessions);
+  const summary = priceSummary(u.sessions);
+  const byRepo = priceByRepo(u.sessions);
 
   const locWindows = USAGE_WINDOWS.map(([id, lib]) => [id, tr('usage.win_' + id) || lib]);
   const title = h('div', { class: 'co-title' },
@@ -141,28 +149,29 @@ function render() {
       figure(`≈ ${fmtUsd(summary.usd)}`, tr('usage.api_equiv'), 'usd'),
       figure(summary.moyenParM == null ? '—' : fmtUsd(summary.moyenParM), tr('usage.per_m')),
       withoutPrice ? figure('—', withoutPrice, 'sp') : null,
-      h('span', { class: 'co-prices', text: tr('usage.rates_date', { date: DATE_PRICES }) })));
+      h('span', { class: 'co-prices', text: tr('usage.rates_date', { date: DATE_PRICES }) })),
+    u.filtered ? contextNote(u, summary.usd, pc.brut, contextLabels()[contextMode(ctxFilter)]) : null);
 
   const rings = h('div', { class: 'co-pies' },
-    piePanel(tr('usage.by_repo'), usage.repositories, t.tokens, null, (name) => {
+    piePanel(tr('usage.by_repo'), u.repositories, t.tokens, null, (name) => {
       const b = byRepo.get(name);
       if (!b) return null;
       return b.jetonsPrices ? fmtUsd(b.usd) : '—';
     }),
-    piePanel(tr('usage.by_thread'), usage.threads, t.tokens),
+    piePanel(tr('usage.by_thread'), u.threads, t.tokens),
     piePanel(tr('usage.by_model'), models.map((m) => ({ ...m, name: modelLabel(m.name), color: modelSlot(m.name) })), t.tokens),
-    piePanel(tr('usage.by_launcher'), usage.launchers, t.tokens));
+    piePanel(tr('usage.by_launcher'), u.launchers, t.tokens));
 
   const bar = h('div', { class: 'co-tools' },
     h('div', { class: 'co-filters' },
       group(tr('usage.show'), chips([['ouvertes', tr('usage.show_open')], ['toutes', tr('usage.show_all')]],
         filters.ouvertes ? 'ouvertes' : 'toutes',
         (v) => { filters.ouvertes = v === 'ouvertes'; render(); }, tr('usage.show'))),
-      doChips(tr('usage.repo'), (usage.repositories || []).slice(0, 6), filters.depot, (v) => { filters.depot = v; render(); },
+      doChips(tr('usage.repo'), (u.repositories || []).slice(0, 6), filters.depot, (v) => { filters.depot = v; render(); },
         (d) => d.name, (d) => `${tn('ss.n_sessions', d.sessions)} · ${fmtUsage(d.tokens)}`),
       doChips(tr('usage.model'), models.slice(0, 5), filters.modele, (v) => { filters.modele = v; render(); },
         (m) => modelLabel(m.name), (m) => `${tn('ss.n_sessions', m.sessions)} · ${fmtUsage(m.tokens)}`)));
-  const filterN = `${lines.length} / ${(usage.sessions || []).length} ${tr('usage.sessions_many')}`;
+  const filterN = `${lines.length} / ${(u.sessions || []).length} ${tr('usage.sessions_many')}`;
 
   const page = h('div', { class: 'co-page' },
     title, figures, rings,
@@ -184,6 +193,19 @@ function render() {
     stripEl ? h('div', { class: 'co-dock' }, stripEl) : null);
   clear(el).appendChild(page);
 }
+
+/**
+ * The line under the figures while the Work / Personal filter is on: what is shown against
+ * the whole window ("Pro filter: ≈ $412 shown out of $980 in total"), so the real total
+ * stays in sight and the filtered figure is never read as the bill.
+ */
+function contextNote(u, usdShown, tokensShown, mode) {
+  return h('div', { class: 'co-ctx-note', role: 'status' },
+    h('b', { text: tr('usage.ctx_note', { mode, shown: fmtUsd(usdShown), total: fmtUsd(u.all.usd) }) }),
+    h('span', { text: tr('usage.ctx_note_detail', { n: t0(u.sessions.length), total: t0(u.all.sessions),
+      tokens: fmtUsage(tokensShown), all_tokens: fmtUsage(u.all.tokens) }) }));
+}
+function t0(n) { return formatInteger(n || 0); }
 
 /**
  * The number of rows in the table: the 7-day window serves hundreds. The screen stays

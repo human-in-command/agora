@@ -27,6 +27,7 @@ import { enrollCard, enrollDesk, freshAnnouncement, installControl, installPanel
   readEnrollments, removedBlock } from './admin.js';
 import { tn, tp } from './i18n-pure.js';
 import { formatDecimal, formatPercent } from './formats-pure.js';
+import { contextLabels, contextTagLabel } from './context-filter-pure.js';
 import { GAUGE_THRESHOLD } from './participants.js';
 import { machineLentSummaryLine, readDispositions } from './layouts.js';
 import { repoBar, capabilitiesByTool, repoSlot, repoZdrToggle, machineSessionStates, missingTag,
@@ -294,6 +295,15 @@ function choiceSlot(p, checked, body, label, msg, reload) {
   return input;
 }
 
+/**
+ * The read-only context label of the project a repository belongs to (Pro, Perso, Pro + Perso),
+ * shown next to ZDR; null when the repository has no project or the project no tag.
+ */
+function contextBadge(project) {
+  const text = contextTagLabel(project && project.context_tags);
+  return text ? h('span', { class: 'dp-ctx', title: contextLabels().tag_group, text }) : null;
+}
+
 /** Toggle ZDR requirement for a repository ("ZDR required" / "ZDR not required"). */
 function zdrButton(p, d, msg, reload) {
   const z = repoZdrToggle(d);
@@ -320,9 +330,10 @@ function zdrButton(p, d, msg, reload) {
  * The line of a project on a machine: its box, name and path, ZDR toggle, what approves
  * it (its root) or what awaits it, its tools. `p`: the machine (`machine`, `connector`,
  * its inventory); `reload`: what rereads the view that shows the line. Also shown on the
- * sheet of the project, under its machine.
+ * sheet of the project, under its machine. `project`: the project the repository belongs to,
+ * when known, for its context label (the Machines screen; its own sheet needs none).
  */
-export function repoLine(p, d, trust, reload) {
+export function repoLine(p, d, trust, reload, project = null) {
   const c = repoSlot(d, trust);
   const msg = h('div', { class: 'inv-msg', role: 'status' });
   const input = choiceSlot(p, c.coche, { kind: 'repository', key: d.key },
@@ -334,6 +345,7 @@ export function repoLine(p, d, trust, reload) {
         h('span', { class: 'mono dp-path', text: d.path }),
         d.tools.length ? h('span', { class: 'faint', text: ` · ${d.tools.map(toolName).join(', ')}` }) : null)),
     zdrButton(p, d, msg, reload),
+    contextBadge(project),
     c.etiquette ? tag(c.etiquette[0], c.etiquette[1], c.aide) : null,
     // A proposed project one wants neither to approve nor to see.
     !c.coche && d.declared !== false ? dismissButton(p, d, true, msg, reload) : null,
@@ -354,7 +366,7 @@ function dismissButton(p, d, ignored, msg, reload) {
 /**
  * The folded section "Ignored (N)": one line per project, "Stop ignoring".
  */
-export function sectionIgnores(p, ignoredOnes, reload) {
+export function sectionIgnores(p, ignoredOnes, reload, claimed = null) {
   if (!ignoredOnes.length) return null;
   return h('details', { class: 'dp-ignores', dataset: { key: `ignored|${p.machine}` } },
     h('summary', { class: 'dp-under-title', text: tp('machines.ignored_n', { n: ignoredOnes.length }) }),
@@ -364,6 +376,7 @@ export function sectionIgnores(p, ignoredOnes, reload) {
         h('span', { class: 'inv-what' }, h('b', { text: d.name }), ' ',
           h('span', { class: 'mono dp-path', text: d.path }),
           d.tools.length ? h('span', { class: 'faint', text: ` · ${d.tools.map(toolName).join(', ')}` }) : null),
+        claimed ? contextBadge(claimed.get(`${p.machine}|${d.key}`)) : null,
         dismissButton(p, d, false, msg, reload), msg);
     }));
 }
@@ -424,7 +437,7 @@ function pendingButton(x, text, primary, reasonId, call, buttons, msg) {
 }
 
 /** A line of the banner. `enrollments`: user code -> enrollment (to examine it). */
-function pendingLine(x, enrollments) {
+function pendingLine(x, enrollments, claimed) {
   const msg = h('div', { class: 'inv-msg', role: 'status' });
   const buttons = [];
   const reasonId = `mc-pending-why-${x.id.replace(/[^A-Za-z0-9_-]/g, '_')}`;
@@ -453,6 +466,8 @@ function pendingLine(x, enrollments) {
       if (x.tools && x.tools.length) what.push(h('span', { class: 'faint', text: ` · ${x.tools.map(toolName).join(', ')}` }));
       if (x.root) what.push(h('span', { class: 'faint', text: ` · ${tp('machines.under_root', { racine: x.root })}` }));
       what.push(h('span', { class: 'faint', text: ` · ${tp(x.zdr ? 'machines.zdr_required' : 'machines.zdr_not_required')}` }));
+      const badge = contextBadge(claimed && claimed.get(`${x.machine}|${x.key}`));
+      if (badge) what.push(' ', badge);
     } else if (x.detail) {
       what.push(h('span', { class: 'mc-v', text: ` ${x.detail}` }));
     }
@@ -474,21 +489,24 @@ function pendingLine(x, enrollments) {
     msg);
 }
 
-/** The banner, or null when nothing awaits a decision. */
-function pendingBanner(list, enrollments) {
+/**
+ * The banner, or null when nothing awaits a decision. `claimed`: the project of each declared
+ * repository that has one (for its context label).
+ */
+function pendingBanner(list, enrollments, claimed) {
   if (!list.length) return null;
   const byCode = new Map(((enrollments && enrollments.pending && enrollments.pending.items) || []).map((e) => [e.user_code, e]));
   const { visible, rest } = capPending(list);
   const listId = 'mc-pending-list';
   const box = h('section', { class: 'mc-pending', id: 'mc-pending', 'aria-labelledby': 'mc-pending-title' },
     h('h2', { class: 'mc-pending-title', id: 'mc-pending-title', tabindex: '-1', text: tp('machines.pending_title', { n: list.length }) }),
-    h('div', { class: 'mc-pending-list', id: listId }, (bannerMore ? list : visible).map((x) => pendingLine(x, byCode))));
+    h('div', { class: 'mc-pending-list', id: listId }, (bannerMore ? list : visible).map((x) => pendingLine(x, byCode, claimed))));
   if (rest) {
     const more = h('button', { class: 'btn small mc-pending-more', type: 'button', 'aria-expanded': String(bannerMore),
       'aria-controls': listId, text: bannerMore ? tp('machines.pending_less') : tn('machines.pending_more', rest) });
     more.addEventListener('click', () => {
       bannerMore = !bannerMore;
-      const again = pendingBanner(list, enrollments);
+      const again = pendingBanner(list, enrollments, claimed);
       box.replaceWith(again);
       again.querySelector('.mc-pending-more').focus();
     });
@@ -681,6 +699,7 @@ function projectLink(p, d, trust, claimed) {
     h('span', { class: `mc-projet-case${c.coche ? ' oui' : ''}`, 'aria-hidden': 'true', text: c.coche ? '✓' : '' }),
     h('b', { text: d.name }),
     h('span', { class: 'mono dp-path', text: d.path }),
+    contextBadge(project),
     d.nSessions ? h('span', { class: 'mc-projet-n', text: tn('machines.sessions', d.nSessions) }) : null,
     c.etiquette ? tag(c.etiquette[0], c.etiquette[1]) : null,
     project ? null : tag(tp('repos.badge_no_sheet'), 'faint'));
@@ -702,10 +721,10 @@ function reposTab(p, claimed) {
     const sec = repoSections(l, p.sessions);
     return [
       sec.toApprove.length ? h('div', { class: 'mc-rsec attente' }, h('div', { class: 'dp-under-title attente', text: tp('machines.to_approve_n', { n: sec.toApprove.length }) }),
-        sec.toApprove.map((d) => (mine ? repoLine(p, d, trust, loadMachineScreen) : link(d)))) : null,
+        sec.toApprove.map((d) => (mine ? repoLine(p, d, trust, loadMachineScreen, claimed.get(`${p.machine}|${d.key}`)) : link(d)))) : null,
       sec.active.length ? h('div', { class: 'mc-rsec' }, title('machines.active_n', sec.active.length), sec.active.map(link)) : null,
       sec.others.length ? h('div', { class: 'mc-rsec' }, title('machines.others_n', sec.others.length), sec.others.map(link)) : null,
-      sec.ignored.length ? (mine ? sectionIgnores(p, sec.ignored, loadMachineScreen)
+      sec.ignored.length ? (mine ? sectionIgnores(p, sec.ignored, loadMachineScreen, claimed)
         : h('details', { class: 'dp-ignores', dataset: { key: `ignored|${p.machine}` } },
           h('summary', { class: 'dp-under-title', text: tp('machines.ignored_n', { n: sec.ignored.length }) }), sec.ignored.map(link))) : null,
     ];
@@ -1029,7 +1048,7 @@ export async function loadMachineScreen(opts) {
       h('div', { class: 'machines-head' },
         h('span', { class: 'machines-update', text: stamp() }),
         installControl(loadMachineScreen))),
-    pendingBanner(pending, enrollments),
+    pendingBanner(pending, enrollments, claimed),
     // The pending codes are examined from the banner; the desk keeps its guide and the last
     // decisions.
     enrollments ? enrollDesk({ pending: { items: [] }, recent: enrollments.recent }, loadMachineScreen) : null,

@@ -633,7 +633,8 @@ func (r *ProjectsRepo) ListZDRChoicesForOwner(ctx context.Context, ownerUserID i
 		SELECT ic.machine_id, ic.key, ic.state
 		FROM inventory_choices ic
 		JOIN machines m ON m.id = ic.machine_id
-		WHERE m.owner_user_id = $1 AND ic.kind = 'repository_zdr'`,
+		WHERE m.owner_user_id = $1 AND ic.kind = 'repository_zdr'
+		ORDER BY ic.decided_at, ic.id`,
 		ownerUserID,
 	)
 	if err != nil {
@@ -650,7 +651,7 @@ func (r *ProjectsRepo) ListZDRChoicesForOwner(ctx context.Context, ownerUserID i
 		if out[mid] == nil {
 			out[mid] = make(map[string]string)
 		}
-		out[mid][strings.TrimRight(strings.ReplaceAll(strings.TrimSpace(key), "\\", "/"), "/")] = state
+		out[mid][domain.RepoPathKey(key)] = state
 	}
 	return out, rows.Err()
 }

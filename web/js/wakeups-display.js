@@ -13,14 +13,14 @@
 
 import { tn, tp } from './i18n-pure.js';
 import { h } from './core.js';
-import { dateTime, dateOrTime, shareBanner, wakeupTitle } from './wakeups-display-pure.js';
+import { dateTime, dateOrTime, shareBanner, wakeupTip } from './wakeups-display-pure.js';
 
 // The two strokes of the clock of the Wake-ups card (thread.js): the dial, the hands and the
 // bells.
-const CLOCK_STROKES = ['M12 6a7 7 0 1 1 0 14 7 7 0 0 1 0-14Z',
+export const CLOCK_STROKES = ['M12 6a7 7 0 1 1 0 14 7 7 0 0 1 0-14Z',
   'M12 9.5V13l2.5 2M5 4 2.5 6.5M19 4l2.5 2.5'];
 
-/** The line clock, 24 × 24 reduced on screen by CSS. */
+/** The line clock, 24 × 24 reduced on screen by CSS. The Network scene draws the same strokes on its wake-up sprite. */
 export function clockIcon() {
   const NS = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(NS, 'svg');
@@ -101,7 +101,7 @@ export function listClock(pr, now) {
  * says the time. null without an active wake-up.
  */
 export function networkWakeupPictogram(pr, now) {
-  const title = wakeupTitle(pr, now);
+  const title = wakeupTip(pr, now);
   if (!title) return null;
   return h('span', { class: 'ov-wakeup', title: title, role: 'img', 'aria-label': title },
     clockIcon());

@@ -2271,7 +2271,7 @@ function cardWakeups(t) {
   const form = t.state === 'open' ? formWakeup(t) : null;
   const card = h('details', { class: 'ligne thread-wakeups',
     open: (t.wakeups || []).length ? true : null },
-    h('summary', null, ic('reveil'), h('span', { class: 'line-t', text: tr('threads.wakeups') }),
+    h('summary', null, clockIcon(), h('span', { class: 'line-t', text: tr('threads.wakeups') }),
       h('span', { class: 'sub' }), form ? form.boutonTete : null));
   if (form) {
     form.boutonTete.addEventListener('click', (ev) => {

@@ -1,11 +1,11 @@
 // Pure unit tests for the visible armed wake-ups of the 3D Network view: the
-// eligibility helper of the diamond halo (`armedWakeup`: an active
+// eligibility helper of the diamond clock (`armedWakeup`: an active
 // `next_wakeup.at`, vs null or empty), the boosted placement priority of armed
 // labels (`labelRankG5`, and the sorts of `resolveTags` / `resolveTagsG5` in the
 // scene), the clean rebuild signature of a thread label, and the `--wakeup`
 // token of agora.css: cold cyan — never the gold of the human — at >= 4.5:1 on
 // the three grounds of all twelve palettes, read by the floating labels and the
-// diamond halo alike. Reads files; neither DOM, nor WebGL, nor server.
+// diamond clock alike. Reads files; neither DOM, nor WebGL, nor server.
 //
 // COMMAND (from the repository root):
 //   node --test tests/front/reseau-wakeups-3d.test.mjs
@@ -25,7 +25,7 @@ try {
 const SCENE = readFileSync(STATIC + 'js/network-scene.js', 'utf8');
 const CSS = readFileSync(STATIC + 'agora.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 
-// -- the eligibility of the 3D halo -------------------------------------------
+// -- the eligibility of the 3D clock -------------------------------------------
 
 test('armedWakeup: a thread is armed only if its next_wakeup has its time set', () => {
   const at = '2026-12-08T05:30:00Z';
@@ -62,22 +62,28 @@ test('labelRankG5: the tiers of before hold, the armed tier alone in between', (
 
 // -- the wiring of the scene ---------------------------------------------------
 
-test('the scene crowns armed diamonds: one camera-facing cyan sprite, shown by dressThread', () => {
-  assert.match(SCENE, /const wakeHalo = new V\.THREE\.Sprite\(new V\.THREE\.SpriteMaterial\(\{/,
-    'the halo is a camera-facing sprite (a ring in scene space would turn edge-on)');
-  assert.match(SCENE, /map: wakeHaloTexture\(\), color: wakeupColor\(\)/, 'the ring is drawn white, tinted by the token');
-  assert.match(SCENE, /g\.globalAlpha = 0\.34;\s*\n\s*g\.lineWidth = 26;/,
-    'a slight backing halo of the same hue detaches the ring from the background');
-  assert.match(SCENE, /g\.globalAlpha = 1;\s*\n\s*g\.lineWidth = 14;/,
-    'the crisp ring itself: ~3 px at the 28 px floor of the frame loop');
-  assert.match(SCENE, /v\.wakeHalo\.visible = !!armedWakeup\(v\.n\.fil\)/, 'shown exactly on an armed thread');
-  assert.match(SCENE, /if \(v\.wakeHalo && v\.wakeHalo\.visible\) \{/,
+test('no ring anymore: an armed diamond gets a small camera-facing clock (variant a)', () => {
+  assert.ok(!/wakeHalo|wake-halo/.test(SCENE), 'the thick cyan ring is gone');
+  assert.match(SCENE, /wakeClock = new V\.THREE\.Sprite\(new V\.THREE\.SpriteMaterial\(\{/,
+    'the clock is a camera-facing sprite');
+  assert.match(SCENE, /map: wakeClockTexture\(\), color: wakeupColor\(\)/, 'drawn white, tinted by the token');
+  assert.match(SCENE, /for \(const d of CLOCK_STROKES\) g\.stroke\(new Path2D\(d\)\);/,
+    'the same pictogram as the Wake-ups card');
+  assert.match(SCENE, /if \(WAKE_MARK === 'a'\) \{\s*\n\s*wakeClock = /, 'built only in variant a');
+  assert.match(SCENE, /return q === 'b' \? 'b' : 'a';/, "variant a by default, b on ?wakemark=b");
+  assert.match(SCENE, /v\.wakeClock\.visible = !!armedWakeup\(v\.n\.fil\)/, 'shown exactly on an armed thread');
+  assert.match(SCENE, /if \(v\.wakeClock && v\.wakeClock\.visible\) \{/,
     'the per-frame pass only moves it when visible (nothing when hidden)');
-  assert.match(SCENE, /const kW = Math\.max\(kS, 28 \/ \(v\.base \* pxByUnite\)\)/,
-    'a ~28 px screen floor of its own: the halo reads from afar');
-  assert.match(SCENE, /wakeHalo\.position\.y = v\.base \* kW \* 1\.15;/,
-    'the halo floats clear above the top vertex, never on it');
-  assert.match(SCENE, /wakeHalo\.raycast = \(\) => \{\}/, 'the hover keeps targeting the diamond itself');
+  assert.match(SCENE, /const kW = Math\.max\(kS \* 0\.7, 16 \/ \(v\.base \* pxByUnite\)\)/,
+    'a ~16 px screen floor: small, read from afar');
+  assert.match(SCENE, /v\.wakeClock\.position\.copy\(camR\)\.multiplyScalar\(off\)\.addScaledVector\(camU, off\)/,
+    'set up-right of the diamond on screen, whatever the orbit');
+  assert.match(SCENE, /wakeClock\.raycast = \(\) => \{\}/, 'the hover keeps targeting the diamond itself');
+});
+
+test('the hover tooltip of an armed thread says the wake-up in one short line', () => {
+  assert.match(SCENE, /armedWakeup\(t\) \? h\('div', \{ class: 'tt-wakeup' \}, clockIcon\(\), wakeupTip\(armedWakeup\(t\)\)\) : null/);
+  assert.match(CSS, /\.gtip \.tt-wakeup \{[^}]*color: var\(--wakeup\)/, 'tinted by the token');
 });
 
 test('armed labels keep their clock: labelSet carries the flag, both resolvers sort by it', () => {
@@ -104,7 +110,9 @@ test('threadTag: the label rebuilds when the armed wake-up or the subject change
   assert.match(SCENE, /if \(el\.dataset\.sig === sig\) return;/, 'unchanged labels rebuild nothing');
   // the clock and time come back only when armed; with the wake-up gone, the
   // span leaves with it.
-  assert.match(SCENE, /if \(whenAt\) el\.prepend\(h\('span', \{ class: 'gl-wakeup'/);
+  assert.match(SCENE, /el\.prepend\(h\('span', \{ class: WAKE_MARK === 'b' \? 'gl-wakeup big' : 'gl-wakeup', title: wakeupTip\(pr\) \}/,
+    'variant b: a larger clock and time in the label');
+  assert.match(CSS, /\.glabel \.gl-wakeup\.big \.ic-clock \{ width: 14px; height: 14px; \}/);
 });
 
 // -- the --wakeup token of the sheet -------------------------------------------
@@ -164,7 +172,7 @@ test('--wakeup: defined in all twelve palettes, cold cyan, >= 4.5:1 on the three
   }
 });
 
-test('.gl-wakeup reads --wakeup (the labels and the halo share one meaning)', () => {
+test('.gl-wakeup reads --wakeup (the labels and the clock share one meaning)', () => {
   const rule = CSS.match(/\.glabel \.gl-wakeup \{[^}]*\}/);
   assert.ok(rule, 'the rule .glabel .gl-wakeup exists');
   assert.match(rule[0], /color: var\(--wakeup\)/, 'the clock and time read --wakeup');

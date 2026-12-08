@@ -33,6 +33,7 @@
 
 import { mentionText as autoHandoffMention } from './auto-handoff-pure.js';
 import { currentAppLanguage, tn, tp } from './i18n-pure.js';
+import { dateTime } from './wakeups-display-pure.js';
 
 /**
  * The display name of an `event_data` value, which until then carried technical addresses.
@@ -171,6 +172,18 @@ export function eventRendering(m) {
 }
 
 /**
+ * The scheduling line of a wake-up, from its server sentence ("Wakeup #41 scheduled for
+ * 2026-12-08T08:28:04Z."), as a short local line ("Réveil 41 programmé pour le 08/12
+ * 09:28", Paris time); null for any other content.
+ */
+function scheduledWakeupRendering(m) {
+  const sm = /^Wakeup #(\d+) scheduled for (\S+?)\.?$/.exec((m && m.content) || '');
+  const quand = sm ? dateTime(sm[2]) : '';
+  return quand ? { famille: 'reveil', ton: null, qui: null,
+    texte: tp('ev.wakeup_scheduled', { n: sm[1], quand }) } : null;
+}
+
+/**
  * The line of an event group: the sentence of the sequence, or that of the kind alone. Pure.
  */
 function groupRendering(members) {
@@ -237,6 +250,13 @@ function groupRendering(members) {
     const mergedData = { ...d, ...lastPayload, fichiers: totalFiles };
     const who = readableName(mergedData.qui);
     return { famille: 'document', ton: 'accent', qui: who, texte: documentText(mergedData), mergedData };
+  }
+
+  // The scheduling line of a wake-up carries no payload, and the API then leaves out its
+  // `event` too: recognized by its server sentence.
+  if (!first.event) {
+    const scheduled = scheduledWakeupRendering(first);
+    if (scheduled) return scheduled;
   }
 
   // -- kinds alone
@@ -385,6 +405,10 @@ function groupRendering(members) {
         libelle: null, document: d.document || null };
     }
     case 'wake': {
+      if (d.n == null) {
+        return scheduledWakeupRendering(first)
+          || { famille: 'reveil', ton: null, qui: null, texte: first.content || '' };
+      }
       if (d.quoi === 'pose') {
         return { famille: 'reveil', ton: null, qui: null,
           texte: tp('ev.wakeup_set', { n: d.n, qui: readableName(d.qui), texte: d.texte, cadence: d.cadence }) };

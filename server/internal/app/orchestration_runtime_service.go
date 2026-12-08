@@ -1366,7 +1366,7 @@ func (s *OrchestrationService) GetConnectorConfig(ctx context.Context, actor dom
 	}
 
 	hashLines := make([]string, 0, len(choices))
-	for _, c := range choices {
+	for _, c := range domain.AlignChoiceSpellings(choices) {
 		state := normalizeChoiceState(c.State)
 		kind := normalizeChoiceKind(c.Kind)
 		hashLines = append(hashLines, kind+"|"+c.Key+"|"+state)
@@ -1415,7 +1415,7 @@ func mergeConfirmedRepositoryFolders(sessionFolders []string, choices []domain.I
 	out := make([]string, 0, len(sessionFolders)+len(choices))
 	seen := make(map[string]struct{}, len(sessionFolders)+len(choices))
 	for _, f := range sessionFolders {
-		clean := normalizeSlashPath(f)
+		clean := domain.RepoPathKey(f)
 		if clean == "" {
 			continue
 		}
@@ -1429,7 +1429,7 @@ func mergeConfirmedRepositoryFolders(sessionFolders []string, choices []domain.I
 		if normalizeChoiceKind(c.Kind) != "repository" || normalizeChoiceState(c.State) != "confirmed" {
 			continue
 		}
-		clean := normalizeSlashPath(c.Key)
+		clean := domain.RepoPathKey(c.Key)
 		if clean == "" {
 			continue
 		}

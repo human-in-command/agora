@@ -110,6 +110,39 @@ func NormalizeContextTags(in []string) (out []string, ok bool) {
 	return out, true
 }
 
+// ThreadContextTags derives a thread's work/personal tags from the context tags of the
+// projects its sessions worked in (one entry per project, deduplicated by the caller).
+// Unknown stays visible: a thread without any project, or with at least one untagged
+// project, gets no tag (an untagged item is never hidden by the context filter).
+// Otherwise the tags are the sorted union of its projects' tags: a thread that spans a
+// work project and a personal project carries both and stays visible on either side.
+func ThreadContextTags(projectTags [][]string) []string {
+	out := []string{}
+	if len(projectTags) == 0 {
+		return out
+	}
+	seen := map[string]bool{}
+	for _, tags := range projectTags {
+		known := false
+		for _, raw := range tags {
+			t := strings.ToLower(strings.TrimSpace(raw))
+			if t != ContextTagWork && t != ContextTagPersonal {
+				continue
+			}
+			known = true
+			seen[t] = true
+		}
+		if !known {
+			return []string{}
+		}
+	}
+	for t := range seen {
+		out = append(out, t)
+	}
+	sort.Strings(out)
+	return out
+}
+
 // ReferenceEntry is an internal cross-reference from one sheet to another project.
 type ReferenceEntry struct {
 	Topic              string `json:"topic"`
@@ -1137,7 +1170,7 @@ func ComputeZDRRequired(presences []RepositoryPresence, zdrChoicesByMachine map[
 			continue
 		}
 		activeCount++
-		normPath := normalizeFSPath(p.Path)
+		normPath := RepoPathKey(p.Path)
 		if normPath == "" {
 			return true
 		}

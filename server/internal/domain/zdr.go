@@ -124,7 +124,7 @@ func CanonicalRepoPathKey(rawPath string) string {
 		if clean == "" || len(clean) <= 3 {
 			return ""
 		}
-		return strings.ToLower(strings.ReplaceAll(clean, "/", `\`))
+		return RepoPathKey(clean)
 	}
 	stripped := strings.TrimRight(s, "/")
 	if stripped == "" {
@@ -134,27 +134,26 @@ func CanonicalRepoPathKey(rawPath string) string {
 	if clean == "" || clean == "/" {
 		return ""
 	}
-	return clean
+	return RepoPathKey(clean)
 }
 
-// UnderRootPath reports whether child lies at or below root by path components.
-// Windows paths compare case-insensitively with normalized separators; Windows
-// and POSIX paths never match each other.
+// UnderRootPath reports whether child lies at or below root by path components,
+// both compared through RepoPathKey (Windows paths without case and with either
+// separator); Windows and POSIX paths never match each other.
 func UnderRootPath(child, root string) bool {
-	if child == "" || root == "" {
+	c, r := RepoPathKey(child), RepoPathKey(root)
+	if c == "" || r == "" {
 		return false
 	}
-	winChild := isWindowsDrivePath(child)
-	winRoot := isWindowsDrivePath(root)
-	if winChild != winRoot {
+	win := IsWindowsStylePath(c)
+	if win != IsWindowsStylePath(r) {
 		return false
 	}
-	if winChild {
-		c := strings.ToLower(strings.ReplaceAll(child, "/", `\`))
-		r := strings.ToLower(strings.ReplaceAll(root, "/", `\`))
-		return c == r || strings.HasPrefix(c, strings.TrimRight(r, `\`)+`\`)
+	sep := "/"
+	if win {
+		sep = `\`
 	}
-	return child == root || strings.HasPrefix(child, strings.TrimRight(root, "/")+"/")
+	return c == r || strings.HasPrefix(c, strings.TrimRight(r, sep)+sep)
 }
 
 func normalizeZDRChoiceKind(kind string) string {
@@ -204,7 +203,7 @@ func normalizeRepoNameKey(name string) string {
 // choice states from a machine's inventory choices.
 func RepositoryZDRMap(choices []InventoryChoice) map[string]string {
 	out := make(map[string]string)
-	for _, c := range choices {
+	for _, c := range CollapseChoiceSpellings(choices) {
 		if normalizeZDRChoiceKind(c.Kind) != ChoiceKindRepositoryZDR {
 			continue
 		}
@@ -556,7 +555,7 @@ func isRepositoryApproved(repoKey string, choices []InventoryChoice) bool {
 	}
 	confirmedRoots := make(map[string]bool)
 	trustedRoots := make(map[string]bool)
-	for _, c := range choices {
+	for _, c := range CollapseChoiceSpellings(choices) {
 		kind := normalizeZDRChoiceKind(c.Kind)
 		state := normalizeZDRChoiceState(c.State)
 		switch kind {

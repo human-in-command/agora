@@ -18,12 +18,13 @@
 
 import { $, api, clear, errorBox, h, when } from './core.js';
 import { tn, tp } from './i18n-pure.js';
-import { filterByContext, nextTags, tagPills, contextLabels, cleanTags } from './context-filter-pure.js';
+import { filterByContext, nextTags, tagPills, contextLabels, contextTagLabel, cleanTags } from './context-filter-pure.js';
 import { currentContextFilter } from './context-filter.js';
 import {
   FILTERS,
   activeMandate,
   cardHeading,
+  cardShortHeading,
   cardMachines,
   filterCounts,
   filterRepositories,
@@ -275,6 +276,8 @@ async function setContextTags(repo, which) {
   render();
 }
 
+// The two small Work / Personal switches of a card, in its body: a dashed "+ Pro" adds the
+// tag, a plain "✓ Pro" removes it. The header shows the result (renderContextLabel).
 function renderContextTags(repo) {
   return h('span', { class: 'rp-ctx-tags', role: 'group', 'aria-label': contextLabels().tag_group },
     ...tagPills(repo.context_tags).map((p) => h('button', {
@@ -282,7 +285,14 @@ function renderContextTags(repo) {
       'data-context-tag': p.tag,
       onclick: (ev) => { ev.stopPropagation(); setContextTags(repo, p.tag); },
       onkeydown: (ev) => ev.stopPropagation(),
-    }, p.on ? h('span', { class: 'rp-ctx-check', 'aria-hidden': 'true', text: '✓' }) : null, p.label)));
+    }, h('span', { class: 'rp-ctx-check', 'aria-hidden': 'true', text: p.on ? '✓' : '+' }), p.label)));
+}
+
+// The read-only context label of a card header (Pro, Perso, Pro + Perso), styled like ZDR;
+// nothing when the project carries no tag.
+function renderContextLabel(repo) {
+  const text = contextTagLabel(repo && repo.context_tags);
+  return text ? h('span', { class: 'rp-pill rp-ctx-label', title: contextLabels().tag_group, text }) : null;
 }
 
 function scheduleWhoHandlesSearch(query) {
@@ -561,6 +571,7 @@ function renderRepoCards(gridEl, visible) {
     const actText = formatActivitySummary(r, tn);
     const hosts = cardMachines(r, machinesList);
     const heading = cardHeading(r);
+    const shortHeading = cardShortHeading(r);
     const cardClass = [
       'rp-project-card',
       liveCount > 0 ? 'rp-card-live' : (actScore > 0 ? 'rp-card-active' : ''),
@@ -579,20 +590,28 @@ function renderRepoCards(gridEl, visible) {
         }
       },
     },
-      h('div', { class: 'rp-item-top' },
-        h('span', { class: 'rp-item-title', text: heading }),
-        h('span', { class: 'rp-card-top-right' },
+      // Header: the short name over the whole width, then one wrapping row of badges
+      // (live sessions, context, mandate, ZDR, version) that never squeezes it.
+      h('div', { class: 'rp-project-head' },
+        h('span', { class: 'rp-item-title', title: heading !== shortHeading ? heading : null, text: shortHeading }),
+        h('span', { class: 'rp-card-badges' },
           renderMatchPill(r._match),
           liveCount > 0 ? pill(tn('repos.activity_live', liveCount), 'live') : null,
+          renderContextLabel(r),
           renderMandatePill(r),
           renderZdrPill(r),
           r.current_version > 0 ? h('span', { class: 'rp-ver', text: `v${r.current_version}` }) : null,
         ),
       ),
-      heading !== r.display_name ? h('div', { class: 'rp-item-name', text: r.display_name }) : null,
-      h('div', { class: 'rp-item-mission', text: mission }),
-      renderContextTags(r),
-      actText ? h('div', { class: 'rp-card-activity', text: actText }) : null,
+      shortHeading !== r.display_name ? h('div', { class: 'rp-item-name', text: r.display_name }) : null,
+      h('div', { class: 'rp-item-mission', title: mission, text: mission }),
+      h('div', { class: 'rp-card-meta' },
+        h('span', { class: 'rp-card-activity', title: actText || null, text: actText || '' }),
+        renderContextTags(r),
+      ),
+      badges.length > 0 ? h('div', { class: 'rp-item-meta' },
+        ...badges.map((b) => pill(badgeLabel(b.kind), b.tone)),
+      ) : null,
       h('div', { class: 'rp-card-footer' },
         h('div', { class: 'rp-card-hosts' },
           ...(hosts.length > 0
@@ -609,9 +628,6 @@ function renderRepoCards(gridEl, visible) {
           },
         }),
       ),
-      badges.length > 0 ? h('div', { class: 'rp-item-meta' },
-        ...badges.map((b) => pill(badgeLabel(b.kind), b.tone)),
-      ) : null,
     );
     gridEl.appendChild(card);
   }

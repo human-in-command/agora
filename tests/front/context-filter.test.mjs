@@ -3,8 +3,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  STORAGE_KEY, defaultFilter, normalizeFilter, loadFilter, saveFilter, toggleContext,
+  STORAGE_KEY, defaultFilter, normalizeFilter, loadFilter, saveFilter, contextMode, filterForMode, modeChoices, MODES, contextTagLabel,
   matchesContextFilter, filterByContext, nextTags, tagPills, contextLabels, cleanTags, isFiltering,
+  threadAwaitsHuman, threadVisible, filterThreads, hiddenContextNote, filterDocuments, filterAppliesTo,
+  filterSessions, sessionNeedsHuman,
 } from '../../web/js/context-filter-pure.js';
 
 const memory = (init = {}) => {
@@ -37,16 +39,31 @@ test('personal only hides work-only items, keeps personal, dual and untagged', (
   assert.equal(matchesContextFilter([], f), true);
 });
 
-test('toggle never leaves both off', () => {
-  let f = toggleContext(defaultFilter(), 'work');
-  assert.deepEqual(f, { work: false, personal: true });
-  f = toggleContext(f, 'personal');
-  assert.deepEqual(f, { work: true, personal: false });
-  f = toggleContext(f, 'work');
-  assert.deepEqual(f, { work: false, personal: true });
-  f = toggleContext(f, 'work');
-  assert.deepEqual(f, { work: true, personal: true });
-  assert.deepEqual(toggleContext(f, 'other'), f);
+test('contextMode reads the three modes; invalid states fall back to both', () => {
+  assert.equal(contextMode({ work: true, personal: true }), 'both');
+  assert.equal(contextMode({ work: true, personal: false }), 'work');
+  assert.equal(contextMode({ work: false, personal: true }), 'personal');
+  assert.equal(contextMode({ work: false, personal: false }), 'both');
+  assert.equal(contextMode(null), 'both');
+});
+
+test('filterForMode keeps the stored {work, personal} format and round-trips', () => {
+  assert.deepEqual(filterForMode('both'), { work: true, personal: true });
+  assert.deepEqual(filterForMode('work'), { work: true, personal: false });
+  assert.deepEqual(filterForMode('personal'), { work: false, personal: true });
+  assert.deepEqual(filterForMode('other'), defaultFilter());
+  for (const m of MODES) assert.equal(contextMode(filterForMode(m)), m);
+  const s = memory();
+  saveFilter(s, filterForMode('personal'));
+  assert.equal(contextMode(loadFilter(s)), 'personal');
+});
+
+test('modeChoices: three exclusive choices in menu order, current one marked', () => {
+  const c = modeChoices({ work: true, personal: false }, 'fr');
+  assert.deepEqual(c.map((x) => x.mode), ['both', 'work', 'personal']);
+  assert.deepEqual(c.map((x) => x.label), ['Pro + Perso', 'Pro', 'Perso']);
+  assert.deepEqual(c.map((x) => x.on), [false, true, false]);
+  assert.deepEqual(modeChoices(defaultFilter(), 'en').map((x) => x.label), ['Work + Personal', 'Work', 'Personal']);
 });
 
 test('normalizeFilter repairs invalid state', () => {
@@ -91,4 +108,118 @@ test('labels: Pro / Perso in French, Work / Personal in English', () => {
   assert.deepEqual(tagPills([], 'en').map((p) => p.label), ['Work', 'Personal']);
   assert.equal(contextLabels('en').work, 'Work');
   assert.equal(contextLabels('fr').personal, 'Perso');
+});
+
+test('contextTagLabel: Pro, Perso, Pro + Perso, or nothing when untagged', () => {
+  assert.equal(contextTagLabel(['work'], 'fr'), 'Pro');
+  assert.equal(contextTagLabel(['personal'], 'fr'), 'Perso');
+  assert.equal(contextTagLabel(['personal', 'work'], 'fr'), 'Pro + Perso');
+  assert.equal(contextTagLabel(['work', 'personal'], 'en'), 'Work + Personal');
+  assert.equal(contextTagLabel([], 'fr'), null);
+  assert.equal(contextTagLabel(undefined, 'fr'), null);
+  assert.equal(contextTagLabel(['other'], 'fr'), null);
+});
+
+test('threads: personal-only hidden in Work mode, work, dual, untagged and project-less kept', () => {
+  const work = filterForMode('work');
+  assert.equal(threadVisible({ id: 1, context_tags: ['personal'] }, work), false);
+  assert.equal(threadVisible({ id: 2, context_tags: ['work'] }, work), true);
+  assert.equal(threadVisible({ id: 3, context_tags: ['personal', 'work'] }, work), true);
+  assert.equal(threadVisible({ id: 4, context_tags: [] }, work), true);
+  assert.equal(threadVisible({ id: 5 }, work), true);
+  assert.equal(threadVisible({ id: 6, context_tags: ['work'] }, filterForMode('personal')), false);
+  assert.equal(threadVisible({ id: 7, context_tags: ['personal'] }, filterForMode('both')), true);
+  assert.equal(threadVisible(null, work), false);
+});
+
+test('threads: the human awaited (request, question, own wake-up) is never hidden', () => {
+  const work = filterForMode('work');
+  assert.equal(threadVisible({ id: 1, context_tags: ['personal'], awaits_me: true }, work), true);
+  assert.equal(threadVisible({ id: 2, context_tags: ['personal'], my_wakeup: true }, work), true);
+  assert.equal(threadAwaitsHuman({ awaits_me: false, my_wakeup: false }), false);
+  assert.equal(threadAwaitsHuman(undefined), false);
+});
+
+test('threads: the thread open on screen stays, by id or For you thread_id', () => {
+  const work = filterForMode('work');
+  assert.equal(threadVisible({ id: 42, context_tags: ['personal'] }, work, 42), true);
+  assert.equal(threadVisible({ id: 42, context_tags: ['personal'] }, work, '42'), true);
+  assert.equal(threadVisible({ thread_id: 42, context_tags: ['personal'] }, work, 42), true);
+  assert.equal(threadVisible({ thread_id: 43, context_tags: ['personal'] }, work, 42), false);
+});
+
+test('filterThreads keeps the order and counts the hidden ones', () => {
+  const list = [
+    { id: 1, context_tags: ['personal'] },
+    { id: 2, context_tags: ['work'] },
+    { id: 3, context_tags: ['personal'], awaits_me: true },
+    { id: 4, context_tags: ['personal'] },
+  ];
+  const r = filterThreads(list, filterForMode('work'));
+  assert.deepEqual(r.shown.map((t) => t.id), [2, 3]);
+  assert.equal(r.hidden, 2);
+  const all = filterThreads(list, filterForMode('both'));
+  assert.equal(all.shown, list);
+  assert.equal(all.hidden, 0);
+  assert.deepEqual(filterThreads(null, filterForMode('work')), { shown: [], hidden: 0 });
+});
+
+test('hiddenContextNote: empty when nothing hidden, names the active mode otherwise', () => {
+  const tn = (k, n, v) => `${k}:${n}:${v.mode}`;
+  assert.equal(hiddenContextNote(0, filterForMode('work'), tn, 'fr'), '');
+  assert.equal(hiddenContextNote(3, filterForMode('work'), tn, 'fr'), ' · threads.context_hidden:3:Pro');
+  assert.equal(hiddenContextNote(1, filterForMode('personal'), tn, 'en'), ' · threads.context_hidden:1:Personal');
+});
+
+test('filterDocuments: other side hidden, untagged and awaiting review kept', () => {
+  const docs = [
+    { id: 1, context_tags: ['work'] },
+    { id: 2, context_tags: ['personal'] },
+    { id: 3, context_tags: [] },
+    { id: 4, context_tags: ['personal'], to_review: 2 },
+    { id: 5 },
+  ];
+  const r = filterDocuments(docs, filterForMode('work'));
+  assert.deepEqual(r.shown.map((d) => d.id), [1, 3, 4, 5]);
+  assert.equal(r.hidden, 1);
+  assert.equal(filterDocuments(docs, filterForMode('both')).hidden, 0);
+  assert.deepEqual(filterDocuments(undefined, filterForMode('work')), { shown: [], hidden: 0 });
+});
+
+test('filterAppliesTo: the selector shows only on the screens it filters', () => {
+  for (const v of ['pourtoi', 'threads', 'depots', 'documents', 'reseau', 'sessions', 'consommation']) assert.equal(filterAppliesTo(v), true, v);
+  for (const v of ['usage', 'personnes', 'abonnements', 'admin', 'postes', '']) {
+    assert.equal(filterAppliesTo(v), false, v);
+  }
+});
+
+test('filterSessions: other side hidden, untagged and needing-the-human sessions kept', () => {
+  const live = { state: 'listening' };
+  const list = [
+    { id: 1, ...live, context_tags: ['work'] },
+    { id: 2, ...live, context_tags: ['personal'] },
+    { id: 3, ...live, context_tags: [] },                                  // no project / untagged
+    { id: 4, ...live, context_tags: ['personal', 'work'] },
+    { id: 5, ...live, context_tags: ['personal'] },                        // waits for a permission
+    { id: 6, ...live, context_tags: ['personal'], delivery_blocked: { reason: 'x' } },
+    { id: 7, state: 'unreachable', context_tags: ['personal'] },          // error state
+    { id: 8, state: 'unreachable', context_tags: ['personal'], ended_at: '2026-12-01T00:00:00Z' },
+    { id: 9, state: 'unreachable', paused: true, context_tags: ['personal'] },
+  ];
+  const r = filterSessions(list, filterForMode('work'), new Set([5]));
+  assert.deepEqual(r.shown.map((s) => s.id), [1, 3, 4, 5, 6, 7]);
+  assert.equal(r.hidden, 3);
+  const all = filterSessions(list, filterForMode('both'));
+  assert.equal(all.shown, list);
+  assert.equal(all.hidden, 0);
+  assert.deepEqual(filterSessions(null, filterForMode('work')), { shown: [], hidden: 0 });
+});
+
+test('sessionNeedsHuman: waiting, blocked or unreachable open sessions only', () => {
+  assert.equal(sessionNeedsHuman({ state: 'busy' }, false), false);
+  assert.equal(sessionNeedsHuman({ state: 'busy' }, true), true);
+  assert.equal(sessionNeedsHuman({ state: 'listening', delivery_blocked: { reason: 'r' } }), true);
+  assert.equal(sessionNeedsHuman({ state: 'unreachable' }), true);
+  assert.equal(sessionNeedsHuman({ state: 'unreachable', ended_at: 'x' }, true), false);
+  assert.equal(sessionNeedsHuman(null, true), false);
 });

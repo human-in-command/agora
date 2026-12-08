@@ -224,15 +224,18 @@ func (rt *Router) recordRepositoryApprovalRefusal(
 	}
 
 	// Do not surface repositories explicitly ignored on this machine.
-	var isIgnored bool
-	if igErr := rt.deps.DB.QueryRow(ctx, `
-		SELECT EXISTS (
-			SELECT 1
-			FROM ignored_repositories
-			WHERE machine_id = $1 AND (key = $2 OR key = $3)
-		)
-	`, machineID, key, rawPath).Scan(&isIgnored); igErr == nil && isIgnored {
-		return
+	if igRows, igErr := rt.deps.DB.Query(ctx, `SELECT key FROM ignored_repositories WHERE machine_id = $1`, machineID); igErr == nil {
+		isIgnored := false
+		for igRows.Next() {
+			var k string
+			if igRows.Scan(&k) == nil && (k == rawPath || domain.SameRepoPath(k, key)) {
+				isIgnored = true
+			}
+		}
+		igRows.Close()
+		if isIgnored {
+			return
+		}
 	}
 
 	now := rt.deps.Clock.Now().UTC()
@@ -435,6 +438,7 @@ func (rt *Router) loadForYouUnapprovedRepositories(ctx context.Context, ownerUse
 		SELECT machine_id, kind, key, state, decided_at
 		FROM inventory_choices
 		WHERE machine_id = ANY($1::bigint[])
+		ORDER BY decided_at, id
 	`, machineIDs); err == nil {
 		for cRows.Next() {
 			var (
@@ -496,9 +500,7 @@ func (rt *Router) loadForYouUnapprovedRepositories(ctx context.Context, ownerUse
 					ignoredRepos[mid] = make(map[string]bool)
 				}
 				ignoredRepos[mid][strings.TrimSpace(key)] = true
-				if ck := domain.CanonicalRepoPathKey(key); ck != "" {
-					ignoredRepos[mid][ck] = true
-				}
+				ignoredRepos[mid][domain.RepoPathKey(key)] = true
 			}
 		}
 		igRows.Close()

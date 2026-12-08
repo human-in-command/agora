@@ -404,3 +404,13 @@ test('activeMandate and revokedMandates classify active and historical repositor
   assert.equal(tFr('repos.mandate_title'), 'Mandat de dépôt');
   assert.equal(tEn('repos.mandate_title'), 'Repository mandate');
 });
+
+test('cardShortHeading keeps the name before the tagline', () => {
+  const card = (title) => ({ display_name: 'pro/acme/x', sheet: { title } });
+  assert.equal(R.cardShortHeading(card('Source Matrix — Data analysis platform by AI agents')), 'Source Matrix');
+  assert.equal(R.cardShortHeading(card('Nexus: personal orchestrator')), 'Nexus');
+  assert.equal(R.cardShortHeading(card('Tactique')), 'Tactique');
+  assert.equal(R.cardShortHeading(card('Half-Life tools')), 'Half-Life tools');
+  assert.equal(R.cardShortHeading({ display_name: 'perso/agora' }), 'perso/agora');
+  assert.equal(R.cardShortHeading(null), '');
+});

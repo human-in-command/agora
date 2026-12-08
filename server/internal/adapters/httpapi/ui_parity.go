@@ -598,7 +598,8 @@ func (rt *Router) buildUIForYouJSON(ctx context.Context, actor domain.Actor, dat
 			workingByThread := rt.computeThreadsWorkingState(ctx, actor.UserID, rawTIDs, false)
 			if len(rawTIDs) > 0 {
 				if wRows, wErr := rt.deps.DB.Query(ctx, `
-					SELECT DISTINCT ON (thread_id) thread_id, next_fire_at, body
+					SELECT DISTINCT ON (thread_id) thread_id, next_fire_at, body,
+					       (interval_seconds IS NOT NULL OR days IS NOT NULL) AS recurring
 					FROM wakeups
 					WHERE thread_id = ANY($1::bigint[]) AND state = 'active' AND next_fire_at IS NOT NULL
 					ORDER BY thread_id, next_fire_at ASC, id ASC
@@ -607,10 +608,12 @@ func (rt *Router) buildUIForYouJSON(ctx context.Context, actor domain.Actor, dat
 						var tid int64
 						var wAt time.Time
 						var wBody string
-						if wRows.Scan(&tid, &wAt, &wBody) == nil {
+						var wRecurring bool
+						if wRows.Scan(&tid, &wAt, &wBody, &wRecurring) == nil {
 							wakeupsByThread[tid] = map[string]any{
-								"at":   wAt.UTC().Format(time.RFC3339Nano),
-								"body": wBody,
+								"at":        wAt.UTC().Format(time.RFC3339Nano),
+								"body":      wBody,
+								"recurring": wRecurring,
 							}
 						}
 					}
@@ -1214,6 +1217,23 @@ func (rt *Router) buildUIForYouJSON(ctx context.Context, actor domain.Actor, dat
 						"created_at":        createdAt.UTC().Format(time.RFC3339Nano),
 					})
 				}
+			}
+		}
+	}
+
+	// Context (work/personal) of each thread card, for the interface's context filter.
+	if len(threadsOut) > 0 {
+		forYouThreadIDs := make([]int64, 0, len(threadsOut))
+		for _, th := range threadsOut {
+			if id, ok := th["thread_id"].(int64); ok {
+				forYouThreadIDs = append(forYouThreadIDs, id)
+			}
+		}
+		contexts := rt.loadThreadContexts(ctx, actor.UserID, forYouThreadIDs)
+		for _, th := range threadsOut {
+			id, _ := th["thread_id"].(int64)
+			for k, v := range threadContextJSON(contexts[id]) {
+				th[k] = v
 			}
 		}
 	}
@@ -1975,7 +1995,8 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 					hRows.Close()
 				}
 				if wRows, wErr := rt.deps.DB.Query(ctx, `
-					SELECT DISTINCT ON (thread_id) thread_id, next_fire_at, body
+					SELECT DISTINCT ON (thread_id) thread_id, next_fire_at, body,
+					       (interval_seconds IS NOT NULL OR days IS NOT NULL) AS recurring
 					FROM wakeups
 					WHERE thread_id = ANY($1::bigint[]) AND state = 'active' AND next_fire_at IS NOT NULL
 					ORDER BY thread_id, next_fire_at ASC, id ASC
@@ -1984,10 +2005,12 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 						var tid int64
 						var wAt time.Time
 						var wBody string
-						if wRows.Scan(&tid, &wAt, &wBody) == nil {
+						var wRecurring bool
+						if wRows.Scan(&tid, &wAt, &wBody, &wRecurring) == nil {
 							wakeupsByThread[tid] = map[string]any{
-								"at":   wAt.UTC().Format(time.RFC3339Nano),
-								"body": wBody,
+								"at":        wAt.UTC().Format(time.RFC3339Nano),
+								"body":      wBody,
+								"recurring": wRecurring,
 							}
 						}
 					}
@@ -2451,6 +2474,7 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 		}
 
 		sharingSummary, orgsOut, teamsOut = rt.loadOverviewSharingSummary(ctx, actor.UserID, availData, sharedThreadsByTeam)
+		rt.addOverviewContexts(ctx, actor.UserID, sessionsOut, threadsOut)
 	}
 
 	return map[string]any{

@@ -148,9 +148,13 @@
     <!-- The automatic handoff above a context threshold: the state (on/off) and the threshold;
          clicking opens the switch and the threshold choice. Rendered by js/auto-handoff.js
          (GET/PUT /api/v3/ui/settings/auto-handoff). -->
-    <!-- Work / Personal context filter: two switches, both on by default. Rendered by
+    <!-- Work / Personal context filter: one pill in the relay's style showing the current mode
+         (Pro + Perso by default); clicking opens the three exclusive choices. Rendered by
          js/context-filter.js (localStorage agora.context_filter). -->
-    <div class="context-filter" id="context-filter" role="group" hidden></div>
+    <div class="context-filter" id="context-filter" hidden>
+      <button class="ra-btn cf-btn" id="context-filter-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="context-filter-pop"></button>
+      <div class="ra-pop cf-pop" id="context-filter-pop" role="menu" aria-label="Filtre de contexte" hidden></div>
+    </div>
     <div class="auto-handoff" id="releve-auto" hidden>
       <button class="ra-btn" id="releve-auto-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="releve-auto-pop"></button>
       <div class="ra-pop" id="releve-auto-pop" role="dialog" aria-label="Relais automatique" hidden></div>

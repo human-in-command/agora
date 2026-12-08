@@ -176,7 +176,7 @@ import { refFromPath } from './documents-screen-pure.js';
 import { startPlans } from './plans.js';
 import { startActivity, followRevisionActivity } from './activity.js';
 import { startSuccessorAuto } from './auto-handoff.js';
-import { startContextFilter } from './context-filter.js';
+import { startContextFilter, syncContextFilterView } from './context-filter.js';
 import { loadAdminToken, loadLogins } from './admin.js';
 import { loadAdminConsole, syncAdminChrome } from './admin-console.js';
 import { startTelemetrie, measureRenderedView } from './telemetry.js';
@@ -796,6 +796,7 @@ function route(ready) {
     return;
   }
   setCurrent(view);
+  syncContextFilterView();
   // The 1:1 dialog does not survive leaving the Network view: the scene it targeted is no
   // longer there.
   if (view !== 'reseau') closeDialogOneForOne();

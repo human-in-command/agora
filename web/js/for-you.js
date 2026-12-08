@@ -21,7 +21,7 @@ import { previewDepartureEl, renderText } from './messages.js';
 import { departureOf } from './departure-pure.js';
 import { alertText } from './logins-pure.js';
 import { tn, tp } from './i18n-pure.js';
-import { filterByContext } from './context-filter-pure.js';
+import { filterByContext, filterThreads, hiddenContextNote } from './context-filter-pure.js';
 import { currentContextFilter } from './context-filter.js';
 import { formatInteger } from './formats-pure.js';
 import { handoffDate, abandonLine, handoffTitle } from './handoff-pure.js';
@@ -327,6 +327,8 @@ export async function refreshForYou(navigation, opts, ready) {
           has_working_agent: !!t.has_working_agent,
           working_via: t.working_via || null,
           working_agents: Array.isArray(t.working_agents) ? t.working_agents : [],
+          context_tags: Array.isArray(t.context_tags) ? t.context_tags : [],
+          awaits_me: !!t.awaits_me, my_wakeup: !!t.my_wakeup,
         };
         // Missing field: it is not set, "new" stays on last_message_id.
         if (Object.prototype.hasOwnProperty.call(t, 'last_visible_message_id')) {
@@ -338,8 +340,11 @@ export async function refreshForYou(navigation, opts, ready) {
       }));
     } catch (e) { /* followed threads will wait for the next read */ }
   }
+  // The Work / Personal filter on the thread cards (never the questions above them).
+  const threadsCtx = filterThreads(threads, currentContextFilter(), null);
+  threads = threadsCtx.shown;
   // Open compaction requests, session gauges (only for the alert line beyond the threshold).
-  ptData = { questions, threads, badge: data.badge, compactions: data.compactions || [],
+  ptData = { questions, threads, threads_hidden: threadsCtx.hidden, badge: data.badge, compactions: data.compactions || [],
     context_sessions: data.context_sessions || [],
     // The entry requests into threads the user created.
     join_requests: data.join_requests || [],
@@ -803,7 +808,8 @@ function ptThreadsReplies(bottom, data) {
   const newOnes = data.threads.filter((f) => unreadThread(f.thread_id, f)).length;
   bottom.appendChild(h('div', { class: 'pt-threadshead titre' },
     h('span', { class: 'pt-filstete-t', text: t('pt.your_threads') }),
-    h('span', { class: 'sub', text: tn('threads.count', data.threads.length) }),
+    h('span', { class: 'sub', text: tn('threads.count', data.threads.length)
+      + hiddenContextNote(data.threads_hidden, currentContextFilter(), tn) }),
     newOnes ? h('span', { class: 'pt-filsnv', text: tn('pt.threads_new', newOnes) }) : null,
     h('button', {
       class: 'btn primary small nf-button pt-nf-btn', type: 'button',

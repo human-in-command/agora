@@ -20,7 +20,7 @@ import { graph, highlight, humLabel, oneProposeForOne, recentMin, resumeScene, r
 import { measuresText } from './participants.js';
 import { t as tr } from './i18n.js';
 import { networkWakeupPictogram } from './wakeups-display.js';
-import { dateOrTime, wakeupTitle } from './wakeups-display-pure.js';
+import { dateOrTime, wakeupTip } from './wakeups-display-pure.js';
 import { blockedText, missedTick } from './core-pure.js';
 import { DEFAULT_NETWORK_LAYERS, hasActiveSharing, sharedThreadsList, teamLabel, who } from './share-pure.js';
 import { freeColor, SLOT_COLORS, sceneTint } from './tints-pure.js';
@@ -106,6 +106,12 @@ function setNetworkLayer(key, value) {
     renderSharingDock(dataClean.ov);
   }
 }
+
+// The Work / Personal filter of the header: the scene rereads it at each update, so a
+// change replays the last read in place (same path as a layer toggle, no scene rebuild).
+addEventListener('agora:context-filter', () => {
+  if (dataClean && current === 'reseau' && !PHONE.matches) updateGraph(dataClean.ov);
+});
 
 /** Toggles the filter and replays the lists carrying it. */
 function toggleTerminated() {
@@ -1164,7 +1170,7 @@ function sheetThread(t, w) {
         t.sharing ? h('span', { class: 'ov-fshare' }, sharingMark(t), ` ${teamLabel(t.sharing)}`) : null,
         h('span', null, THREAD_STATE[t.state] || t.state),
         t.next_wakeup ? h('span', { class: 'ov-fmeta-wakeup' }, networkWakeupPictogram(t.next_wakeup),
-          ` ${(wakeupTitle(t.next_wakeup) || '').replace(/ \(heure de Paris\)/, '')}`) : null,
+          ` ${wakeupTip(t.next_wakeup)}`) : null,
         h('span', null, tp('net.last_msg_ago', { ago: ago(t.last_activity_at) })),
         h('span', null,
           `${tp('net.msgs_on_period', { msgs: tn('net.n_msgs', t.messages), periode: periodLabel() })} · ${tp('net.n_total', { n: fmtNum(t.messages_total) })}`),

@@ -20,6 +20,8 @@ import { t as tr } from './i18n.js';
 import { listClock } from './wakeups-display.js';
 import { threadHasWorking, threadHasBackgroundJob, threadBackgroundJobState, setKnownThreads } from './activity.js';
 import { backgroundJobLabel, threadBackgroundJobInfo } from './activity-pure.js';
+import { filterThreads, hiddenContextNote } from './context-filter-pure.js';
+import { currentContextFilter } from './context-filter.js';
 // -- threads
 // --------------------------------------------------------------------------------
 //
@@ -149,6 +151,7 @@ export function refreshThreads(opts) {
 // After an action that arranges threads differently (mark, participation, state, subject,
 // goal, new message), the list rereads itself.
 afterAction('liste', () => loadThreadList());
+addEventListener('agora:context-filter', () => { loadThreadList(); });
 
 /**
  * The sources of the current filter: Open -> state=open; Closed -> closed + archived
@@ -195,7 +198,12 @@ export async function loadThreadList(opts) {
 
 function drawList(list, items, total, complete) {
   clear(list);
-  $('#threads-count').textContent = tn('threads.count', total);
+  // The Work / Personal filter: the threads of the other side only are hidden, never a
+  // thread where the human is awaited nor the one open on screen; the count says how many.
+  const filter = currentContextFilter();
+  const ctx = filterThreads(items, filter, threadId);
+  items = ctx.shown;
+  $('#threads-count').textContent = tn('threads.count', total) + hiddenContextNote(ctx.hidden, filter, tn);
   // The scope filter only exists if there is a shared thread.
   const shares = items.some((t) => t.scope === 'team');
   scopeBar.hidden = !shares;

@@ -79,7 +79,7 @@ func TestExtractLaunchOfferModelsAndRepos(t *testing.T) {
 	if len(models) != 2 {
 		t.Fatalf("expected 2 models, got %d (%v)", len(models), models)
 	}
-	excluded := map[string]bool{canonicalRepoPathKey("/home/dev/secret-repo"): true}
+	excluded := map[string]bool{domain.RepoPathKey("/home/dev/secret-repo"): true}
 	repos := extractLaunchOfferRepos(caps, []string{"/home/dev/extra-repo"}, excluded)
 	if len(repos) != 2 {
 		t.Fatalf("expected 2 non-excluded repos, got %d (%v)", len(repos), repos)

@@ -1024,10 +1024,27 @@ func (rt *Router) handleUIListDocumentsParity(w http.ResponseWriter, r *http.Req
 		return
 	}
 
+	// The work/personal context of each document is that of its thread, derived at read
+	// time (thread_context.go): the interface's context filter reads it.
+	pageThreadIDs := make([]int64, 0, len(pageSlice))
+	seenThreads := make(map[int64]bool, len(pageSlice))
+	for _, it := range pageSlice {
+		if !seenThreads[it.row.ThreadID] {
+			seenThreads[it.row.ThreadID] = true
+			pageThreadIDs = append(pageThreadIDs, it.row.ThreadID)
+		}
+	}
+	contexts := rt.loadThreadContexts(r.Context(), actor.UserID, pageThreadIDs)
+
 	outItems := make([]map[string]any, 0, len(pageSlice))
 	for _, it := range pageSlice {
 		m := it.toJSON()
 		applyDeckPreview(m, previewsByDeck[it.row.ID])
+		tags := contexts[it.row.ThreadID].tags
+		if tags == nil {
+			tags = []string{}
+		}
+		m["context_tags"] = tags
 		outItems = append(outItems, m)
 	}
 

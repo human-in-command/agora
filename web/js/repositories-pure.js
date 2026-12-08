@@ -233,6 +233,25 @@ export function cardHeading(repo) {
   return title || repo.display_name || '';
 }
 
+// Separators between a project's name and its tagline in a sheet title ("Name — what it is").
+const HEADING_SEPARATORS = [' — ', ' – ', ' - ', ' : ', ': ', ' | '];
+
+/**
+ * The short name of a project card: the sheet title up to its first tagline separator
+ * ("Source Matrix — Data analysis platform" gives "Source Matrix"); the whole heading when
+ * there is none. The description already says the rest; the full title goes in the tooltip.
+ */
+export function cardShortHeading(repo) {
+  const full = cardHeading(repo);
+  let cut = -1;
+  for (const sep of HEADING_SEPARATORS) {
+    const i = full.indexOf(sep);
+    if (i > 0 && (cut < 0 || i < cut)) cut = i;
+  }
+  const short = cut > 0 ? full.slice(0, cut).trim() : full;
+  return short || full;
+}
+
 const KNOWN_PF_KINDS = new Set([
   'agent_handle',
   'other_repository',

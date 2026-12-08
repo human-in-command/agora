@@ -1411,24 +1411,23 @@ main { padding: 0; }
   letter-spacing: .06em; text-transform: uppercase; font-weight: 600;
 }
 
-/* Wake-ups visible at once: the banner under the thread header, as long as
-   at least one wake-up is active — a notice, not an emergency: thin line,
-   panel, the date in the cyan of live links; the clock is that of the
-   Wake-ups card (line icon, reveils-affiche.js). */
+/* Wake-ups visible at once: one quiet line under the thread header, as long as
+   at least one wake-up is active — a notice, not an emergency: no box, the
+   clock and date in the cold cyan of wake-ups (`--wakeup`, as in Network); the
+   clock is that of the Wake-ups card (line icon, wakeups-display.js). */
 .wakeup-banner {
-  display: flex; align-items: center; gap: 9px; width: 100%;
-  padding: 7px 12px; margin: 0 0 10px;
-  border: 1px solid rgba(var(--accent-2-rgb),.35); border-radius: 8px;
-  background: rgba(var(--accent-2-rgb),.06);
-  font-size: 12.5px; color: var(--muted); text-align: left;
+  display: flex; align-items: center; gap: 7px; width: 100%;
+  padding: 2px 2px 6px; margin: 0 0 8px;
+  border-bottom: 1px dashed var(--line);
+  font-size: 12px; color: var(--muted); text-align: left;
 }
-.wakeup-banner .ic-clock { flex: none; color: var(--accent-2); }
+.wakeup-banner .ic-clock { flex: none; width: 13px; height: 13px; color: var(--wakeup); }
 .wakeup-b-body { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex: 1; }
-.wakeup-b-tag { flex: none; color: var(--text); font-weight: 600; }
+.wakeup-b-tag { flex: none; color: var(--text); font-weight: 500; }
 .wakeup-b-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wakeup-b-more { flex: none; font-family: var(--mono); font-size: 11px; color: var(--accent-2);
   cursor: help; }
-.wakeup-b-when { flex: none; font-family: var(--mono); font-size: 11.5px; color: var(--accent-2); }
+.wakeup-b-when { flex: none; font-family: var(--mono); font-size: 11px; color: var(--wakeup); }
 .wakeup-b-detail { flex: none; }
 
 /* presence: a flat table, one line per session */
@@ -1802,6 +1801,11 @@ button.ppl.plus:hover { color: var(--text); }
 .thread-wakeups .wakeups-list:empty { display: none; }
 /* "New wake-up" panel with notched sliders and 3 modes by intent, opened in
    1 click from the header. */
+/* the title keeps its width; the summary beside it gives way with an ellipsis
+   (the title used to shrink to nothing and the summary ran over it). */
+#thread-main .ligne.thread-wakeups > summary .line-t { flex: none; }
+#thread-main .ligne.thread-wakeups > summary .sub { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#thread-main .ligne.thread-wakeups > summary .ic-clock { color: var(--wakeup); }
 .thread-wakeups > summary .wakeup-head-btn { margin-left: auto; min-height: 26px; padding: 0 9px; font-size: 11.5px; }
 .thread-wakeups .wakeup-panel {
   margin: 6px 0 10px; padding: 12px 13px 13px; border-radius: 13px;
@@ -2393,6 +2397,13 @@ button.msg-sys-pill { cursor: pointer; }
 .msg-sys-x { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap; }
 .msg-sys-t { flex: none; white-space: nowrap; font-family: var(--mono); font-size: 11px; color: var(--faint); opacity: .8; }
+/* wake-up lines (scheduled, delivered, stopped): routine, so quieter than other
+   events — no pill, smaller, faint; only the clock keeps the cold cyan of wake-ups. */
+.msg-sys.fam-reveil { margin: 4px 0; font-size: 11.5px; color: var(--faint); }
+.msg-sys.fam-reveil .msg-sys-rang::before, .msg-sys.fam-reveil .msg-sys-rang::after { opacity: .5; }
+.msg-sys.fam-reveil .msg-sys-pill { border-color: transparent; background: none; padding: 1px 6px; }
+.msg-sys.fam-reveil .msg-sys-ic { color: var(--wakeup); }
+.msg-sys.fam-reveil .msg-sys-ic svg { width: 13px; height: 13px; }
 /* a delivered wake-up — a discreet "reçu par K", next to the text that
    already says "livré à N". */
 .msg-sys-received { flex: none; font-family: var(--mono); font-size: 11px; color: var(--faint); }
@@ -3127,6 +3138,9 @@ button.link {
   font-size: 12.5px; line-height: 1.5; color: var(--text);
 }
 .gtip .tt-name { font-family: var(--mono); font-weight: 600; font-size: 13px; }
+/* the armed wake-up of a hovered thread: when, what it writes, how often. */
+.gtip .tt-wakeup { display: flex; align-items: center; gap: 5px; color: var(--wakeup); font-size: 12px; }
+.gtip .tt-wakeup .ic-clock { flex: none; width: 13px; height: 13px; }
 .gtip .tt-ident { font-family: var(--mono); font-size: 11.5px; color: var(--muted); margin-top: 1px; }
 .gtip .tt-state { margin-top: 5px; font-size: 12.5px; }
 /* what one can expect from the tool (hovering a ball). */
@@ -3160,6 +3174,9 @@ button.link {
 .glabel .gl-wakeup { display: inline-flex; align-items: center; gap: 2px; margin-right: 5px; vertical-align: -1px;
   color: var(--wakeup); font: 500 10.5px var(--mono); font-style: normal; font-variant-numeric: tabular-nums; }
 .glabel .gl-wakeup .ic-clock { width: 11px; height: 11px; }
+/* variant B (`?wakemark=b`): no clock in 3D, a larger one in the label. */
+.glabel .gl-wakeup.big { gap: 3px; font-size: 12px; font-weight: 600; }
+.glabel .gl-wakeup.big .ic-clock { width: 14px; height: 14px; }
 /* names always visible — discreet for agents, highlighted for the human. */
 .glabel.agent { font-size: 11.5px; color: var(--muted); background: rgba(var(--bg-rgb),.55); }
 /* the name of a repository at the top of its envelope — discreet, without
@@ -8699,6 +8716,12 @@ a.docs-g-t:hover { color: var(--accent-2); }
 /* two rows — the volumes (cache re-read apart), then the API price */
 #view-consommation .co-rang { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 28px; min-width: 0; }
 #view-consommation .co-rang.price { padding-top: 10px; border-top: 1px solid var(--line); }
+/* the Work / Personal filter is on: what is shown against the whole window, never mistaken for the bill */
+#view-consommation .co-ctx-note { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px;
+  padding: 8px 12px; border-left: 3px solid var(--warn); border-radius: 4px;
+  background: rgba(var(--warn-rgb), .1); color: var(--text); font-size: 13px; }
+#view-consommation .co-ctx-note b { font-weight: 600; }
+#view-consommation .co-ctx-note span { color: var(--muted); font-size: 12px; }
 #view-consommation .co-ch.cache b { color: var(--muted); }
 #view-consommation .co-ch.usd b { color: var(--accent); }
 #view-consommation .co-ch.sp b { color: var(--warn, var(--muted)); font-size: 15px; }

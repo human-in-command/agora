@@ -91,18 +91,32 @@ export function sortActiveWakeups(wakeups) {
 }
 
 /**
- * The tooltip of the icon of a thread with a wake-up in Network: "Réveil à 14:00" the same
- * day, "Réveil le 10/11 à 14:00" afterwards, followed by the wake-up text; '' without a
- * readable active wake-up. Paris time.
+ * A wake-up text on one short line: whitespace collapsed, cut at a word boundary under `max`
+ * characters with an ellipsis. '' without text.
  */
-export function wakeupTitle(pr, now) {
-  // `{at, body}` in the contract words, `{a, texte}` in the stored ones.
+export function shortBody(body, max = 60) {
+  const s = String(body || '').replace(/\s+/g, ' ').trim();
+  if (s.length <= max) return s;
+  const cut = s.slice(0, max - 1);
+  const sp = cut.lastIndexOf(' ');
+  return (sp >= max * 0.6 ? cut.slice(0, sp) : cut).replace(/[\s.,;:!?—-]+$/, '') + '…';
+}
+
+/**
+ * The short tooltip of the wake-up icon in Network: when, what it writes, how often —
+ * "Réveil à 09:59 — Run +30m telemetry check… (une fois)". The date the same way as
+ * `wakeupTitle` ("le 10/11 à 14:00" another day); the frequency only when the server says
+ * it (`recurring` true or false). '' without a readable active wake-up. Paris time.
+ */
+export function wakeupTip(pr, now, max = 48) {
   const at = pr && (pr.at || pr.a);
   if (!at) return '';
   const d = dateOrTime(at, now);
   if (!d) return '';
   const whenAt = d.includes(':') ? tp('rev.at_x', { quand: d })
     : tp('rev.on_x_at', { quand: d, heure: dateTime(at, now).slice(-5) });
-  const body = pr.body || pr.texte;
-  return tp('rev.wakeup_at', { quand: whenAt }) + (body ? ` : ${body}` : '');
+  const body = shortBody(pr.body || pr.texte, max);
+  const freq = pr.recurring === true ? tp('rev.tip_recurring')
+    : pr.recurring === false ? tp('rev.tip_once') : '';
+  return tp('rev.tip_when', { quand: whenAt }) + (body ? ` — ${body}` : '') + freq;
 }

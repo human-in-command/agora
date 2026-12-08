@@ -651,6 +651,7 @@ func (rt *Router) handleUIListSessionsParity(w http.ResponseWriter, r *http.Requ
 				machIDs = append(machIDs, mid)
 			}
 			declaredModels := loadInstallationDeclaredModels(r.Context(), rt.deps.DB, machIDs)
+			contextTags := rt.loadSessionContextTags(r.Context(), actor.UserID, sids)
 
 			var presences map[int64]ports.SessionPresence
 			if rt.deps.Orchestration != nil {
@@ -942,6 +943,7 @@ func (rt *Router) handleUIListSessionsParity(w http.ResponseWriter, r *http.Requ
 					"machine":          sr.machine,
 					"agent_type":       sr.agentType,
 					"repo":             sr.repo,
+					"context_tags":     sessionContextTagsJSON(contextTags, sr.id),
 					"has_folder":       strings.TrimSpace(sr.cwd) != "",
 					"tool":             sr.agentType,
 					"waiting":          nil,
@@ -1178,6 +1180,8 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 
+		contextTags := rt.loadSessionContextTags(r.Context(), actor.UserID, sessionIDs)
+
 		// Sort open sessions first, then by descending token consumption.
 		sort.Slice(rawList, func(i, j int) bool {
 			openI := rawList[i].endedAt == nil
@@ -1257,6 +1261,7 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 				"agent":          r.agent,
 				"machine":        r.machine,
 				"repository":     r.repo,
+				"context_tags":   sessionContextTagsJSON(contextTags, r.id),
 				"model":          r.model,
 				"engine":         eng,
 				"launcher":       launcherVal,
@@ -2019,20 +2024,14 @@ func toolFamilyName(tool string) string {
 	}
 }
 
-func canonicalRepoPathKey(rawPath string) string {
-	p := strings.TrimSpace(rawPath)
-	if p == "" {
-		return ""
+// choiceIndexKey: the lookup key of an inventory choice; path kinds go through
+// domain.RepoPathKey so the Machines view never shows one folder twice.
+func choiceIndexKey(kind, key string) string {
+	switch kind {
+	case "repository", "repository_zdr", "root", "trusted_root":
+		return domain.RepoPathKey(key)
 	}
-	if len(p) >= 2 && p[1] == ':' && ((p[0] >= 'a' && p[0] <= 'z') || (p[0] >= 'A' && p[0] <= 'Z')) {
-		p = strings.ReplaceAll(p, "\\", "/")
-		p = strings.TrimRight(p, "/")
-		return strings.ToLower(p)
-	}
-	if p != "/" {
-		p = strings.TrimRight(p, "/")
-	}
-	return p
+	return key
 }
 
 func repoBaseName(key string) string {
@@ -2116,6 +2115,7 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 				SELECT machine_id, kind, key, state
 				FROM inventory_choices
 				WHERE machine_id = ANY($1::bigint[])
+				ORDER BY decided_at, id
 			`, mIDs); err == nil {
 				for cRows.Next() {
 					var mid int64
@@ -2129,7 +2129,9 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 						if choicesByMachine[mid][nk] == nil {
 							choicesByMachine[mid][nk] = make(map[string]string)
 						}
-						choicesByMachine[mid][nk][key] = ns
+						// Path kinds are indexed by their RepoPathKey: two spellings of one
+						// Windows folder are one row, the latest decision wins (ORDER BY).
+						choicesByMachine[mid][nk][choiceIndexKey(nk, key)] = ns
 					}
 				}
 				cRows.Close()
@@ -2146,7 +2148,7 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 						if ignoredByMachine[mid] == nil {
 							ignoredByMachine[mid] = make(map[string]bool)
 						}
-						ignoredByMachine[mid][key] = true
+						ignoredByMachine[mid][domain.RepoPathKey(key)] = true
 					}
 				}
 				igRows.Close()
@@ -2156,7 +2158,7 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 		chosenState := func(machineID int64, kind, key string) string {
 			if mc := choicesByMachine[machineID]; mc != nil {
 				if km := mc[kind]; km != nil {
-					if st, ok := km[key]; ok {
+					if st, ok := km[choiceIndexKey(kind, key)]; ok {
 						return st
 					}
 				}
@@ -2527,7 +2529,7 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 										continue
 									}
 									rawPath := stringFromAnyMap(dm, "chemin", "path")
-									key := canonicalRepoPathKey(rawPath)
+									key := domain.RepoPathKey(rawPath)
 									if key == "" {
 										continue
 									}
@@ -2614,8 +2616,7 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 					if rv != "confirmed" {
 						continue
 					}
-					nrk := canonicalRepoPathKey(rk)
-					if key == nrk || strings.HasPrefix(key, nrk+"/") {
+					if domain.UnderRootPath(key, rk) {
 						underRoot = rk
 						break
 					}

@@ -759,7 +759,8 @@ func (rt *Router) buildThreadListItemsJSON(ctx context.Context, actor domain.Act
 
 		// Load next active wakeup per thread.
 		if rows, err := rt.deps.DB.Query(ctx, `
-			SELECT DISTINCT ON (thread_id) thread_id, next_fire_at, body
+			SELECT DISTINCT ON (thread_id) thread_id, next_fire_at, body,
+			       (interval_seconds IS NOT NULL OR days IS NOT NULL) AS recurring
 			FROM wakeups
 			WHERE thread_id = ANY($1::bigint[]) AND state = 'active' AND next_fire_at IS NOT NULL
 			ORDER BY thread_id, next_fire_at ASC
@@ -769,10 +770,12 @@ func (rt *Router) buildThreadListItemsJSON(ctx context.Context, actor domain.Act
 				var tid int64
 				var at time.Time
 				var body string
-				if err := rows.Scan(&tid, &at, &body); err == nil {
+				var recurring bool
+				if err := rows.Scan(&tid, &at, &body, &recurring); err == nil {
 					nextWakeups[tid] = map[string]any{
-						"at":   at.UTC().Format(time.RFC3339Nano),
-						"body": body,
+						"at":        at.UTC().Format(time.RFC3339Nano),
+						"body":      body,
+						"recurring": recurring,
 					}
 				}
 			}
@@ -983,6 +986,12 @@ func (rt *Router) buildThreadListItemsJSON(ctx context.Context, actor domain.Act
 			"has_background_job":    workingMap[th.ID].HasBackgroundJob,
 			"background_job_agents": nonNilStrings(workingMap[th.ID].BackgroundJobAgents),
 		})
+	}
+	contexts := rt.loadThreadContexts(ctx, actor.UserID, threadIDs)
+	for i, th := range items {
+		for k, v := range threadContextJSON(contexts[th.ID]) {
+			out[i][k] = v
+		}
 	}
 	return out
 }
@@ -1623,7 +1632,7 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 		}
 	}
 
-	return map[string]any{
+	detail := map[string]any{
 		"id":                  th.ID,
 		"type":                th.Type,
 		"subject":             th.Subject,
@@ -1675,6 +1684,10 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 		"ended_wakeups":       endedWakeups,
 		"me":                  callerMe,
 	}
+	for key, v := range threadContextJSON(rt.loadThreadContexts(ctx, actor.UserID, []int64{th.ID})[th.ID]) {
+		detail[key] = v
+	}
+	return detail
 }
 
 func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor, threadID int64, page app.MessagePage) map[string]any {

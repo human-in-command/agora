@@ -2029,7 +2029,7 @@ func (rt *Router) queryLaunchOffers(ctx context.Context, userID int64) ([]map[st
 						excludedTools[[2]any{mid, strings.ToLower(strings.TrimSpace(key))}] = true
 					}
 				case "repository":
-					ck := canonicalRepoPathKey(key)
+					ck := domain.RepoPathKey(key)
 					if ns == "excluded" {
 						if excludedRepos[mid] == nil {
 							excludedRepos[mid] = make(map[string]bool)
@@ -2123,9 +2123,9 @@ func extractLaunchOfferRepos(caps map[string]any, confirmed []string, excluded m
 		if path == "" && name == "" {
 			return
 		}
-		key := canonicalRepoPathKey(path)
+		key := domain.RepoPathKey(path)
 		if key == "" {
-			key = canonicalRepoPathKey(name)
+			key = domain.RepoPathKey(name)
 		}
 		if excluded[key] || seen[key] {
 			return
@@ -3235,6 +3235,11 @@ func (rt *Router) handleUIDismissMachineProject(w http.ResponseWriter, r *http.R
 		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(apiv3.CodeInvalidField, "key is required.", "Provide the repository key."))
 		return
 	}
+	// A path is stored under its canonical key (domain.RepoPathKey); a bare
+	// folder name stays as given.
+	if ck := domain.CanonicalRepoPathKey(key); ck != "" {
+		key = ck
+	}
 	ignored := true
 	if body.Ignored != nil {
 		ignored = *body.Ignored
@@ -3264,13 +3269,38 @@ func (rt *Router) handleUIDismissMachineProject(w http.ResponseWriter, r *http.R
 			ON CONFLICT (machine_id, key) DO UPDATE SET ignored_at = EXCLUDED.ignored_at, ignored_by = EXCLUDED.ignored_by
 		`, machineID, key, rt.deps.Clock.Now().UTC(), by)
 	} else {
-		_, err = rt.deps.DB.Exec(r.Context(), `DELETE FROM ignored_repositories WHERE machine_id = $1 AND key = $2`, machineID, key)
+		// Remove every spelling of the same folder (rows written before keys
+		// were canonical, e.g. `C:/Users/x` next to `c:\users\x`).
+		err = rt.deleteIgnoredRepositorySpellings(r.Context(), machineID, key)
 	}
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("update ignored repository: %w", err))
 		return
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{"machine": strings.TrimSpace(body.Machine), "key": key, "ignored": ignored})
+}
+
+func (rt *Router) deleteIgnoredRepositorySpellings(ctx context.Context, machineID int64, key string) error {
+	rows, err := rt.deps.DB.Query(ctx, `SELECT key FROM ignored_repositories WHERE machine_id = $1`, machineID)
+	if err != nil {
+		return err
+	}
+	var victims []string
+	for rows.Next() {
+		var k string
+		if rows.Scan(&k) == nil && (k == key || domain.SameRepoPath(k, key)) {
+			victims = append(victims, k)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if len(victims) == 0 {
+		return nil
+	}
+	_, err = rt.deps.DB.Exec(ctx, `DELETE FROM ignored_repositories WHERE machine_id = $1 AND key = ANY($2::text[])`, machineID, victims)
+	return err
 }
 
 func (rt *Router) handleUIAttachToolAccount(w http.ResponseWriter, r *http.Request) {

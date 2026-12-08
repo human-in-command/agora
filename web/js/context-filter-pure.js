@@ -3,12 +3,12 @@
  * the pure logic of the work / personal context filter (neither DOM nor network).
  *
  * A project (repository) carries explicit context tags: `["work"]`, `["personal"]`, both,
- * or none. Two switches (Work, Personal) in the header decide what is shown:
- *  - both on: everything is shown;
- *  - one on: items tagged for the other side only are hidden; items tagged for both sides,
- *    for the active side, or not tagged at all stay visible;
- *  - never both off: switching the last active one off turns the other one on.
- * The state lives in `localStorage` under `agora.context_filter`.
+ * or none. One header selector with three modes decides what is shown:
+ *  - `both` (Work + Personal): everything is shown;
+ *  - `work` or `personal`: items tagged for the other side only are hidden; items tagged
+ *    for both sides, for the active side, or not tagged at all stay visible.
+ * The state lives in `localStorage` under `agora.context_filter` as `{work, personal}`
+ * (never both false); `contextMode` / `filterForMode` map it to and from a mode.
  *
  * The only import is `currentAppLanguage` for the EN/FR labels.
  */
@@ -17,12 +17,26 @@ import { currentAppLanguage } from './i18n-pure.js';
 
 export const STORAGE_KEY = 'agora.context_filter';
 export const TAGS = ['work', 'personal'];
+/**
+ * The screens (router views) the filter acts on; the header selector shows only there, so
+ * it never seems to do nothing.
+ * `consommation` is the Usage screen (path /usage), `sessions` the Sessions screen.
+ */
+export const FILTERED_VIEWS = ['pourtoi', 'threads', 'depots', 'documents', 'reseau', 'sessions', 'consommation'];
+
+/** Does the filter act on this screen (and so does its selector show)? */
+export function filterAppliesTo(view) {
+  return FILTERED_VIEWS.includes(view);
+}
+
+/** The selector's modes, in menu order. */
+export const MODES = ['both', 'work', 'personal'];
 
 const LABELS = {
-  en: { work: 'Work', personal: 'Personal', group: 'Context filter',
-    tag_group: 'Project context', hint: 'Show work and personal items' },
-  fr: { work: 'Pro', personal: 'Perso', group: 'Filtre de contexte',
-    tag_group: 'Contexte du projet', hint: 'Afficher le professionnel et le personnel' },
+  en: { work: 'Work', personal: 'Personal', both: 'Work + Personal', group: 'Context filter',
+    tag_group: 'Project context' },
+  fr: { work: 'Pro', personal: 'Perso', both: 'Pro + Perso', group: 'Filtre de contexte',
+    tag_group: 'Contexte du projet' },
 };
 
 /** The labels in the applied language (or the one given). */
@@ -65,18 +79,25 @@ export function saveFilter(storage, filter) {
   }
 }
 
-/**
- * Flips one switch. Turning the last active switch off turns the other one on instead,
- * so the interface never goes blank.
- */
-export function toggleContext(filter, which) {
-  const cur = normalizeFilter(filter);
-  if (!TAGS.includes(which)) return cur;
-  const other = which === 'work' ? 'personal' : 'work';
-  if (cur[which]) {
-    return cur[other] ? { ...cur, [which]: false } : { [which]: false, [other]: true };
-  }
-  return { ...cur, [which]: true };
+/** The selector mode of a state: `'both'`, `'work'` or `'personal'`. */
+export function contextMode(filter) {
+  const f = normalizeFilter(filter);
+  if (f.work && f.personal) return 'both';
+  return f.work ? 'work' : 'personal';
+}
+
+/** The state of a selector mode; an unknown mode shows everything. */
+export function filterForMode(mode) {
+  if (mode === 'work') return { work: true, personal: false };
+  if (mode === 'personal') return { work: false, personal: true };
+  return defaultFilter();
+}
+
+/** The selector's menu: one choice per mode, its label and whether it is the current one. */
+export function modeChoices(filter, lang) {
+  const cur = contextMode(filter);
+  const labels = contextLabels(lang);
+  return MODES.map((mode) => ({ mode, label: labels[mode], on: mode === cur }));
 }
 
 /** True when the filter hides something (not both on). */
@@ -110,6 +131,17 @@ export function filterByContext(items, filter, getTags = (item) => item && item.
   return list.filter((item) => matchesContextFilter(getTags(item), filter));
 }
 
+/**
+ * The read-only context label of a project (Machines screen, next to ZDR): `Pro`, `Perso` or
+ * `Pro + Perso`; null when the project carries no tag.
+ */
+export function contextTagLabel(tags, lang) {
+  const t = cleanTags(tags);
+  if (!t.length) return null;
+  const labels = contextLabels(lang);
+  return labels[t.length === TAGS.length ? 'both' : t[0]];
+}
+
 /** The tag list after a click on one tag pill (added when absent, removed when present). */
 export function nextTags(tags, which) {
   if (!TAGS.includes(which)) return cleanTags(tags);
@@ -122,4 +154,87 @@ export function tagPills(tags, lang) {
   const cur = cleanTags(tags);
   const labels = contextLabels(lang);
   return TAGS.map((tag) => ({ tag, on: cur.includes(tag), label: labels[tag] }));
+}
+
+/**
+ * Is the human awaited in this thread? An open request or question addressed to them
+ * (`awaits_me`) or a wake-up they set (`my_wakeup`): the context filter never hides it.
+ */
+export function threadAwaitsHuman(thread) {
+  return !!(thread && (thread.awaits_me || thread.my_wakeup));
+}
+
+/**
+ * Does a thread stay visible under the filter? Its `context_tags` are derived by the server
+ * from the projects its sessions worked in (none, or an untagged project: no tag, always
+ * shown). A thread where the human is awaited, and the thread open on screen
+ * (`openThreadId`), always stay.
+ */
+export function threadVisible(thread, filter, openThreadId) {
+  if (!thread) return false;
+  if (!isFiltering(filter)) return true;
+  const id = thread.id != null ? thread.id : thread.thread_id;
+  if (openThreadId != null && String(id) === String(openThreadId)) return true;
+  if (threadAwaitsHuman(thread)) return true;
+  return matchesContextFilter(thread.context_tags, filter);
+}
+
+/**
+ * Splits a thread list under the filter: `shown` keeps the order, `hidden` counts the
+ * others, so the interface can say how many threads the filter hides (never silently).
+ */
+export function filterThreads(threads, filter, openThreadId) {
+  const list = Array.isArray(threads) ? threads : [];
+  if (!isFiltering(filter)) return { shown: list, hidden: 0 };
+  const shown = list.filter((t) => threadVisible(t, filter, openThreadId));
+  return { shown, hidden: list.length - shown.length };
+}
+
+/**
+ * Splits the Documents screen's list under the filter. A document carries the
+ * `context_tags` of its thread (derived by the server); one still awaiting the human's
+ * review (`to_review > 0`) always stays. `hidden` counts the others.
+ */
+export function filterDocuments(items, filter) {
+  const list = Array.isArray(items) ? items : [];
+  if (!isFiltering(filter)) return { shown: list, hidden: 0 };
+  const shown = list.filter((d) => d && ((d.to_review | 0) > 0 || matchesContextFilter(d.context_tags, filter)));
+  return { shown, hidden: list.length - shown.length };
+}
+
+/**
+ * The count line suffix for threads or documents the filter hides: "· 3 masqués (filtre
+ * Pro)"; empty when nothing is hidden. `tn` is the agreeing-count translator (injected, to stay pure).
+ */
+export function hiddenContextNote(hidden, filter, tn, lang) {
+  if (!hidden) return '';
+  return ' · ' + tn('threads.context_hidden', hidden, { mode: contextLabels(lang)[contextMode(filter)] });
+}
+
+/**
+ * Does the human need to see this session whatever the filter? An open session that waits
+ * for them (a permission, an answer: `waits`, the state known from the connector), whose
+ * delivery is blocked, or that is unreachable (the error states of the Sessions screen).
+ * An ended session needs nothing.
+ */
+export function sessionNeedsHuman(session, waits) {
+  if (!session || session.ended_at) return false;
+  if (waits) return true;
+  if (session.delivery_blocked) return true;
+  if (session.paused) return false;
+  return session.state !== 'listening' && session.state !== 'busy';
+}
+
+/**
+ * Splits the Sessions screen's list under the filter. A session carries the `context_tags`
+ * of its project (derived by the server; no project or an untagged one: no tag, always
+ * shown); one that needs the human (`sessionNeedsHuman`, `waitingIds`: the ids of the
+ * sessions waiting for an answer) always stays. `hidden` counts the others.
+ */
+export function filterSessions(sessions, filter, waitingIds) {
+  const list = Array.isArray(sessions) ? sessions : [];
+  if (!isFiltering(filter)) return { shown: list, hidden: 0 };
+  const waits = (s) => !!(waitingIds && waitingIds.has && waitingIds.has(s.id));
+  const shown = list.filter((s) => s && (sessionNeedsHuman(s, waits(s)) || matchesContextFilter(s.context_tags, filter)));
+  return { shown, hidden: list.length - shown.length };
 }

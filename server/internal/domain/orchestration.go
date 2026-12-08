@@ -1401,25 +1401,22 @@ func ToolRequiresRepoApproval(tool string) bool {
 }
 
 func cleanRepoPathKey(raw string) string {
-	p := strings.TrimSpace(strings.ReplaceAll(raw, "\\", "/"))
-	for len(p) > 1 && strings.HasSuffix(p, "/") {
-		p = strings.TrimSuffix(p, "/")
-	}
-	if p == "" || p == "/" {
+	p := RepoPathKey(raw)
+	if p == "/" {
 		return ""
 	}
 	return p
 }
 
 // PathUnderRoot reports whether targetPath equals root or is a descendant of root
-// by path components.
+// by path components, compared through RepoPathKey. A bare "/" root matches nothing.
 func PathUnderRoot(targetPath, root string) bool {
 	t := cleanRepoPathKey(targetPath)
 	r := cleanRepoPathKey(root)
 	if t == "" || r == "" {
 		return false
 	}
-	return t == r || strings.HasPrefix(t, r+"/")
+	return UnderRootPath(t, r)
 }
 
 func normalizeInventoryKind(kind string) string {
@@ -1461,7 +1458,7 @@ func CheckRepositoryApproval(repoKey string, choices []InventoryChoice) (bool, s
 	}
 	confirmedRoots := make(map[string]bool)
 	trustedRoots := make(map[string]bool)
-	for _, c := range choices {
+	for _, c := range CollapseChoiceSpellings(choices) {
 		k := normalizeInventoryKind(c.Kind)
 		st := normalizeInventoryState(c.State)
 		ck := cleanRepoPathKey(c.Key)

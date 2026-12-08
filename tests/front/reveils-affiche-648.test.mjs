@@ -113,16 +113,39 @@ if (echecs) {
 }
 console.log(`OK — ${n} cas.`);
 
-// the tooltip of the Network pictogram.
+// the tooltip of the Network pictogram: when, what it writes (one short line), how often.
 {
-  const { wakeupTitle } = await import('../../web/js/wakeups-display-pure.js');
-  const nu = new Date('2026-11-09T10:00:00Z'); // 11:00 in Paris
-  assert.equal(wakeupTitle({ a: '2026-11-09T13:00:00Z' }, nu), 'Réveil à 14:00 (heure de Paris)');
-  assert.equal(wakeupTitle({ a: '2026-11-10T13:00:00Z', texte: 'point' }, nu),
-    'Réveil le 10/11 à 14:00 (heure de Paris) : point');
-  assert.equal(wakeupTitle({ at: '2026-11-09T13:00:00Z' }, nu), 'Réveil à 14:00 (heure de Paris)');
-  assert.equal(wakeupTitle({ at: '2026-11-10T13:00:00Z', body: 'point' }, nu),
-    wakeupTitle({ a: '2026-11-10T13:00:00Z', texte: 'point' }, nu));
-  assert.equal(wakeupTitle(null, nu), '');
-  assert.equal(wakeupTitle({ a: 'nimporte' }, nu), '');
+  const { wakeupTip, shortBody } = await import('../../web/js/wakeups-display-pure.js');
+  const nu = new Date('2026-11-09T08:00:00Z'); // 09:00 in Paris
+  assert.equal(wakeupTip({ at: '2026-11-09T08:59:00Z', body: 'Run +30m telemetry check', recurring: false }, nu),
+    'Réveil à 09:59 — Run +30m telemetry check (une fois)');
+  assert.equal(wakeupTip({ at: '2026-11-10T13:00:00Z', body: 'point', recurring: true }, nu),
+    'Réveil le 10/11 à 14:00 — point (récurrent)');
+  assert.equal(wakeupTip({ a: '2026-11-09T13:00:00Z' }, nu), 'Réveil à 14:00',
+    'the stored words, no text, frequency unknown: the time alone');
+  assert.equal(wakeupTip({ a: '2026-11-10T13:00:00Z', texte: 'point' }, nu),
+    wakeupTip({ at: '2026-11-10T13:00:00Z', body: 'point' }, nu));
+  // a long text: one line, cut on a word, ellipsis, frequency kept
+  const long = wakeupTip({ at: '2026-11-09T08:59:00Z', recurring: false,
+    body: 'Run +30m telemetry check\non the staging cluster, then report anomalies in the thread' }, nu);
+  assert.equal(long, 'Réveil à 09:59 — Run +30m telemetry check on the staging… (une fois)');
+  assert.ok(!long.includes('\n'));
+  assert.equal(shortBody('a  b\n c'), 'a b c');
+  assert.equal(shortBody(''), '');
+  assert.equal(shortBody('x'.repeat(80), 10), 'x'.repeat(9) + '…', 'no space: a plain cut');
+  assert.equal(wakeupTip(null, nu), '');
+  assert.equal(wakeupTip({ a: 'nimporte' }, nu), '');
+}
+
+// the scheduling line of a wake-up: no payload, often no `event` either; read back as a
+// short local line in the wake-up family.
+{
+  const { eventRendering } = await import('../../web/js/events-pure.js');
+  const content = 'Wakeup #41 scheduled for 2026-12-08T08:28:04Z.';
+  for (const m of [{ kind: 'system', content }, { kind: 'system', event: 'wake', content, event_data: null }]) {
+    const r = eventRendering(m);
+    assert.equal(r.famille, 'reveil');
+    assert.equal(r.texte, 'Réveil 41 programmé pour le 08/12 09:28');
+  }
+  assert.equal(eventRendering({ kind: 'system', content: 'autre chose' }).famille, 'neutre');
 }

@@ -2,6 +2,7 @@
 // (outils.js, data only), tested alone (tests/front/reseau-pur.test.mjs).
 
 import { tn, tp } from './i18n-pure.js';
+import { isFiltering, matchesContextFilter, threadVisible } from './context-filter-pure.js';
 import { initials as baseInitials, parisDayKey, parisParts } from './formats-pure.js';
 import { ICONES as ICONS, OUTILS as TOOLS } from './outils.js';
 
@@ -1353,7 +1354,7 @@ export function relativeSize(v, nmax, log) {
 
 /**
  * The armed wake-up of a thread (`next_wakeup` with its time set): what the scene shows —
- * the cold-cyan halo above the diamond, the clock and time in its label, and the boosted
+ * the cold-cyan clock beside the diamond, the clock and time in its label, and the boosted
  * placement of that label when labels are de-overlapped. Null when the thread has none, or
  * its time is unset.
  */
@@ -1907,4 +1908,30 @@ export function createSceneLoop({ planifier: schedule, annuler: cancel, horlogeM
       id = 0;
     },
   };
+}
+
+/**
+ * The Work / Personal context filter on the Network scene: which sessions and threads stay.
+ * The islands follow, since they are drawn from the sessions of each project. Hidden: the
+ * sessions of a project tagged for the other side only and the threads whose derived
+ * `context_tags` say the same. An untagged project or thread always stays. Never hidden: a
+ * thread where the human is awaited (`awaits_me`) or holds a wake-up (`my_wakeup`), a session
+ * taking part in such a thread (it waits for the human), and a session whose delivery is
+ * blocked (`delivery_blocked`). The human at the center is not a session: never touched.
+ * Returns the kept lists, in order, and how many of each the filter hides.
+ */
+export function contextFilterWindow(sessions, threads, filter) {
+  const ss = Array.isArray(sessions) ? sessions : [];
+  const ts = Array.isArray(threads) ? threads : [];
+  if (!isFiltering(filter)) return { sessions: ss, threads: ts, hidden: { sessions: 0, threads: 0 } };
+  const awaitingCodes = new Set();
+  for (const t of ts) {
+    if (!t || !(t.awaits_me || t.my_wakeup)) continue;
+    for (const p of t.sessions || []) if (p && p.code) awaitingCodes.add(p.code);
+  }
+  const keptSessions = ss.filter((s) => s && (matchesContextFilter(s.context_tags, filter)
+    || !!s.delivery_blocked || awaitingCodes.has(s.code)));
+  const keptThreads = ts.filter((t) => threadVisible(t, filter));
+  return { sessions: keptSessions, threads: keptThreads,
+    hidden: { sessions: ss.length - keptSessions.length, threads: ts.length - keptThreads.length } };
 }
