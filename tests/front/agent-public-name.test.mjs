@@ -155,8 +155,8 @@ test('layout-pure teamAgentOptions and mergeTeamAgents localize fallback without
 
   const merged = mergeTeamAgents(items, [], 1, 'bob');
   assert.equal(merged[0].name, 'my-own-folder-codex');
-  assert.equal(merged[1].name, 'Billing Platform · Claude Code');
-  assert.equal(merged[2].name, 'agent de Alice · Gemini');
+  assert.equal(merged[1].name, 'agent de Alice · Gemini');
+  assert.equal(merged[2].name, 'Billing Platform · Claude Code');
 });
 
 test('for-you-pure masks external question and join request authors without leaking folder names', () => {

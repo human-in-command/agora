@@ -3474,7 +3474,7 @@ func (s *MessagingService) resolveTargetInScope(ctx context.Context, actor domai
 				"Use agent:<id> only for a participant of the current thread, or dispo:<n> for a team availability.",
 			)
 		}
-		parts, err := s.repo.ListThreadParticipants(ctx, threadID)
+		parts, err := s.repo.ListParticipants(ctx, threadID)
 		if err != nil {
 			return resolvedTarget{}, err
 		}
