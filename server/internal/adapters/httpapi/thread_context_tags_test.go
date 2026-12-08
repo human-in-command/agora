@@ -410,7 +410,7 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 	}
 
 	// Once the active participant ends, thread context falls back to historical authors.
-	exec(`UPDATE sessions SET ended_at = $2 WHERE id = $1`, sActivePerso, now)
+	exec(`UPDATE sessions SET ended_at = $2, end_reason = 'detached' WHERE id = $1`, sActivePerso, now)
 	resp, raw = rtJSON(t, h.srv, http.MethodGet, fmt.Sprintf("/api/v3/threads/%d", tCurrentBeatsHistory), nil, h.opHeaders)
 	mustStatus(t, resp, raw, http.StatusOK)
 	var afterEnd ctxView
