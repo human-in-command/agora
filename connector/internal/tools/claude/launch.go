@@ -247,8 +247,7 @@ func (c *Claude) Launch(d contract.Launch) (*contract.LaunchedSession, error) {
 						key = pyjson.Str(o.Get("sessionId"))
 						pid = 0
 						if pyjson.Truthy(o.Get("pid")) {
-							n, _ := pyInt(o.Get("pid"))
-							pid = int(n)
+							pid, _ = pyIntValue(o.Get("pid"))
 						}
 					}
 				}

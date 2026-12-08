@@ -126,11 +126,10 @@ func pidOf(v any) (int, bool) {
 		return 0, false
 	}
 	if _, ok := v.(bool); ok {
-		n, _ := pyInt(v)
-		return int(n), true
+		n, _ := pyIntValue(v)
+		return n, true
 	}
-	n, ok := pyInt(v)
-	return int(n), ok
+	return pyIntValue(v)
 }
 
 func escapedGlob(p, goos string) string {
@@ -267,9 +266,9 @@ func (c *Claude) Version(s *contract.LocalSession) string {
 func (c *Claude) ProcessSessions() map[int]string {
 	out := map[int]string{}
 	for _, e := range c.Registry() {
-		n, ok := pyjson.Int(e.Get("pid"))
+		n, ok := pyjson.IntValue(e.Get("pid"))
 		if ok && pyjson.Truthy(e.Get("sessionId")) {
-			out[int(n)] = pyjson.Str(e.Get("sessionId"))
+			out[n] = pyjson.Str(e.Get("sessionId"))
 		}
 	}
 	return out

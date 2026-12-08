@@ -440,6 +440,7 @@ func (rt *Router) handleInstallerScript(w http.ResponseWriter, r *http.Request) 
 		script = renderUnixInstallerScript(base, m)
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write([]byte(script))

@@ -49,6 +49,7 @@ func (rt *Router) handleSessionWelcome(w http.ResponseWriter, r *http.Request) {
 	format := strings.ToLower(strings.TrimSpace(q.Get("format")))
 	if format == "text" {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(sheet.Text))
 		return

@@ -38,6 +38,25 @@ func Int(v any) (int64, bool) {
 	return 0, false
 }
 
+// IntValue: like Int, narrowed to platform int with explicit bounds checking.
+func IntValue(v any) (int, bool) {
+	switch x := v.(type) {
+	case json.Number:
+		if IsInt(x) {
+			n, err := strconv.Atoi(string(x))
+			return n, err == nil
+		}
+	case int64:
+		if x < math.MinInt || x > math.MaxInt {
+			return 0, false
+		}
+		return int(x), true
+	case int:
+		return x, true
+	}
+	return 0, false
+}
+
 // IsInt: a JSON number without decimal part or exponent (Python int).
 func IsInt(n json.Number) bool { return !strings.ContainsAny(string(n), ".eE") }
 

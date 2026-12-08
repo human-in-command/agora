@@ -6,6 +6,8 @@ package connector
 // tool, session_id, code, session_key, pid, cwd}.
 
 import (
+	"math"
+
 	"agora/connector/internal/contract"
 	"agora/connector/internal/pyjson"
 	"agora/connector/internal/words"
@@ -23,8 +25,8 @@ func EndFromParameters(p *pyjson.Object) contract.EndOutsideLaunch {
 	f.SessionKey, _ = p.Get("session_key").(string)
 	f.Cwd, _ = p.Get("cwd").(string)
 	f.Code, _ = p.Get("code").(string)
-	if n, ok := pyjson.Int(p.Get("pid")); ok && n > 0 && n <= 1<<31 {
-		f.PID = int(n)
+	if n, ok := pyjson.IntValue(p.Get("pid")); ok && n > 0 && n <= math.MaxInt32 {
+		f.PID = n
 	}
 	if n, ok := pyjson.Int(p.Get("session_id")); ok {
 		f.SessionID = n

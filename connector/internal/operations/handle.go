@@ -478,8 +478,8 @@ func (sv *Service) signal(name string, f Signal, sig any, pid int, aPID bool) (o
 		r = pyjson.New()
 	}
 	code := grammar.REFUSAL
-	if n, ok := pyjson.Int(r.Get("code")); ok && !isBool(r.Get("code")) {
-		code = int(n)
+	if n, ok := pyjson.IntValue(r.Get("code")); ok && !isBool(r.Get("code")) {
+		code = n
 	}
 	output := ""
 	if r.Has("output") {
@@ -571,8 +571,8 @@ func (sv *Service) localMetricOf(ident *local.Identification) (bool, *pyjson.Obj
 	key, _ := line.Get("session_key").(string)
 	sid := ident.SessionID
 	ref := contract.SessionRef{SessionKey: key, AgentType: ident.AgentType, SessionID: &sid}
-	if n, ok := pyjson.Int(line.Get("pid")); ok {
-		p := int(n)
+	if n, ok := pyjson.IntValue(line.Get("pid")); ok {
+		p := n
 		ref.PID = &p
 	}
 	var sl *contract.LocalSession

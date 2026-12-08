@@ -42,7 +42,7 @@ func (a *Welcome) ReadWelcome(raw any) (contract.Signal, error) {
 		return zero, refusal("unreadable_signal", "session key missing or unreadable")
 	}
 	_, isBool := m["pid"].(bool)
-	p, ok := pyjson.Int(m["pid"])
+	p, ok := pyjson.IntValue(m["pid"])
 	if !ok || isBool || p <= 1 {
 		return zero, refusal("outside_session", "the signal does not carry the session's "+
 			"process (pid): it can only come from its shim")
@@ -51,7 +51,7 @@ func (a *Welcome) ReadWelcome(raw any) (contract.Signal, error) {
 	if !ok || cwd == "" {
 		return zero, refusal("unreadable_signal", "session folder (cwd) missing")
 	}
-	s := contract.Signal{Tool: tool, Key: key, PID: int(p), WithPID: true, Cwd: cwd}
+	s := contract.Signal{Tool: tool, Key: key, PID: p, WithPID: true, Cwd: cwd}
 	texts := map[string]*string{"mode": &s.Mode, "source": &s.Source, "socket": &s.Socket,
 		"token": &s.Token, "repository": &s.Repository, "role": &s.Role, "shell": &s.Shell}
 	for _, k := range []string{"mode", "source", "socket", "token", "repository", "role", "shell"} {

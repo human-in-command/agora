@@ -683,12 +683,12 @@ func (rt *Router) handleGetVersion(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	verID, err := parsePositiveID(r.PathValue("version"), "version")
+	verID, err := parsePositiveInt(r.PathValue("version"), "version")
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	v, err := rt.deps.Projects.GetVersion(r.Context(), actor, repoID, int(verID))
+	v, err := rt.deps.Projects.GetVersion(r.Context(), actor, repoID, verID)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
@@ -706,7 +706,7 @@ func (rt *Router) handleRestoreVersion(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	verID, err := parsePositiveID(r.PathValue("version"), "version")
+	verID, err := parsePositiveInt(r.PathValue("version"), "version")
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
@@ -718,7 +718,7 @@ func (rt *Router) handleRestoreVersion(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	view, err := rt.deps.Projects.RestoreVersion(r.Context(), actor, repoID, int(verID), body.Reason)
+	view, err := rt.deps.Projects.RestoreVersion(r.Context(), actor, repoID, verID, body.Reason)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return

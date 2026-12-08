@@ -598,9 +598,9 @@ func (g *Operations) fileSection(a A, thread, doc string, body *pyjson.Object) (
 		return Output{}, err
 	}
 	p := pyjson.Obj(orElse(r.Get("attachment")))
-	size, _ := pyjson.Int(p.Get("size"))
+	size, _ := pyjson.IntValue(p.Get("size"))
 	return Output{Text: "ok section #" + s(r.Get("id")) + " v" + s(r.Get("version")) + " · file #" +
-		s(p.Get("id")) + " " + s(p.Get("name")) + " · " + readableSize(int(size)) + " · deck #" +
+		s(p.Get("id")) + " " + s(p.Get("name")) + " · " + readableSize(size) + " · deck #" +
 		s(r.Get("document_id")) + " · position " + s(r.Get("position")) + " · thread " + thread,
 		Raw: pyjson.O("piece", pr, "section", r)}, nil
 }
@@ -636,9 +636,9 @@ func (g *Operations) blockFile(a A) (Output, error) {
 	}
 	b, l := pyjson.Obj(orElse(o.Get("block"))), pyjson.Obj(orElse(o.Get("line")))
 	p := pyjson.Obj(orElse(b.Get("attachment")))
-	size, _ := pyjson.Int(p.Get("size"))
+	size, _ := pyjson.IntValue(p.Get("size"))
 	t := "ok block #" + s(b.Get("id")) + " v" + s(b.Get("version")) + " · file #" + s(p.Get("id")) + " " +
-		s(p.Get("name")) + " · " + readableSize(int(size)) + " · deck #" + s(b.Get("document_id")) +
+		s(p.Get("name")) + " · " + readableSize(size) + " · deck #" + s(b.Get("document_id")) +
 		" · position " + s(b.Get("position")) + " · thread " + thread
 	if id := l.Get("id"); id != nil {
 		t += " (thread line #" + s(id)

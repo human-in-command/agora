@@ -292,8 +292,8 @@ func lossless(raw []byte) bool {
 		if i+6 > len(raw) || raw[i] != '\\' || raw[i+1] != 'u' {
 			return 0, false
 		}
-		n, err := strconv.ParseUint(string(raw[i+2:i+6]), 16, 32)
-		return rune(n), err == nil
+		n, err := strconv.ParseUint(string(raw[i+2:i+6]), 16, 16)
+		return rune(uint16(n)), err == nil
 	}
 	for i := 0; i < len(raw); i++ {
 		if raw[i] != '\\' {

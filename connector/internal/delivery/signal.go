@@ -42,11 +42,11 @@ func ReadSignal(raw any) (contract.Signal, error) {
 	}
 	s := contract.Signal{Tool: tool, SessionID: sid, WithSessionID: true, Key: key}
 	if v, present := fields["pid"]; present && v != nil {
-		p, ok := pyjson.Int(v)
+		p, ok := pyjson.IntValue(v)
 		if !ok || p <= 1 {
 			return zero, refusal("signal_illisible", "unreadable pid")
 		}
-		s.PID, s.WithPID = int(p), true
+		s.PID, s.WithPID = p, true
 	}
 	texts := map[string]*string{"socket": &s.Socket, "token": &s.Token, "mode": &s.Mode,
 		"name": &s.Name, "repository": &s.Repository, "cwd": &s.Cwd, "access": &s.Access}
