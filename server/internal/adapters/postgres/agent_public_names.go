@@ -397,9 +397,7 @@ func resolveThreadAgentIDsByRefs(
 			UNION
 			SELECT agent_id FROM pending_invitations WHERE thread_id = $1
 			UNION
-			SELECT author_agent FROM messages WHERE thread_id = $1 AND author_agent IS NOT NULL
-			UNION
-			SELECT caused_by_agent FROM messages WHERE thread_id = $1 AND caused_by_agent IS NOT NULL
+			SELECT unnest(ARRAY[author_agent, caused_by_agent]) FROM messages WHERE thread_id = $1
 		)
 		SELECT a.id
 		FROM agents a
