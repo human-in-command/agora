@@ -1103,6 +1103,40 @@ export function withoutClosedThreads(w, workingOnes = new Set(), slice = null) {
 }
 
 /**
+ * The entries of `thread.sessions` that should have a line drawn to the thread.
+ * Live (`isReplay` false): only current participants (`member !== false`, so a session
+ * that left via `agora leave` or ended has no line, while legacy fixtures without
+ * `member` stay linked). In replay (`isReplay` true): all historical speakers stay linked.
+ */
+export function drawnThreadSessions(thread, isReplay = false) {
+  const raw = (thread && thread.sessions) || [];
+  if (isReplay) return raw;
+  return raw.filter((p) => p && p.member !== false);
+}
+
+/**
+ * Number of drawn threads linked to `session` in the current scene (`threads`).
+ * Falls back to `(session.threads || []).length` when `threads` is absent.
+ * Live (`isReplay` false): excludes threads the session has left (`member === false`);
+ * replay (`isReplay` true): counts historical speakers too.
+ */
+export function drawnSessionThreadCount(session, threads, isReplay = false) {
+  if (!session) return 0;
+  if (!Array.isArray(threads)) return (session.threads || []).length;
+  const code = session.code;
+  if (!code) return 0;
+  let count = 0;
+  for (const t of threads) {
+    if (!t) continue;
+    if (drawnThreadSessions(t, isReplay).some((p) => p.code === code)
+      || (t.members || []).includes(code)) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+/**
  * Slice `coupe` of the period in instants (ms): `{debutMs, finMs}`; null live. The period
  * start: the server `since` (30 days and "since forever", anchored at midnight); without it
  * (grids no longer return it), the grid recomputed at `nowStampMs` (the replay of ended ones had
@@ -1196,6 +1230,9 @@ export function shrinkWindow(w, { maxFils: maxThreads = AGGREGATION.maxFils } = 
       if (!q) { q = { code: c, messages: 0, recent: 0, series: null }; par.set(c, q); }
       q.messages += p.messages || 0;
       q.recent += p.recent || 0;
+      if (typeof p.member === 'boolean') {
+        q.member = q.member === true || p.member;
+      }
       if (Array.isArray(p.series)) {
         if (!q.series) q.series = new Array(p.series.length).fill(0);
         p.series.forEach((v, i) => { q.series[i] = (q.series[i] || 0) + (v || 0); });
@@ -1737,8 +1774,8 @@ export function lastActivity(seriesEntry, startMs, stepMin, nowMs) {
  * 3 h (4 in 10 min) · 2 threads", then the double-click action except for an ended session.
  * `periode` and `recentsMin` are already written by the caller.
  */
-export function sessionFactsText(s, period, recentMin) {
-  const nf = (s.threads || []).length;
+export function sessionFactsText(s, period, recentMin, drawnThreads = null) {
+  const nf = drawnThreads != null ? drawnThreads : (s.threads || []).length;
   return tp('net.msgs_on_period', { msgs: tn('net.n_msgs', s.messages || 0), periode: period })
     + (s.recent ? ` (${tp('net.n_in_min', { n: s.recent, min: recentMin })})` : '')
     + ` · ${tn('net.n_threads', nf)}`

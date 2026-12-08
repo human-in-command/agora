@@ -27,7 +27,7 @@ import { ARRIVAL, advance, startBase, createIgnition, createWaiter, createQueue,
   arrivalBrake, recordDeliveryImpact, arrivalPlan, workingSynced,
   mustReread, ELECTRONS, electronLook, LIGHT, rebuildState, outOfFrame, newIds, humanDeliveries, recordDeliveries, recordMessages,
   humanParticipations, schedule, takeBack, retain, volumeUpTo,
-  sizeScale, permanentTags, armedWakeup, labelRankG5, sessionFactsText, treeStrength, sceneHierarchy, treeLink, treeMass, visibleRepoName, longPeriod, separationOn, separateRepos,
+  sizeScale, permanentTags, armedWakeup, labelRankG5, sessionFactsText, drawnThreadSessions, drawnSessionThreadCount, treeStrength, sceneHierarchy, treeLink, treeMass, visibleRepoName, longPeriod, separationOn, separateRepos,
   relativeSize, accountOf, TOKENS_CURVE, DAY_CURVE, lastActivity, layoutIslets, machineOf, tokenSeries, curvePath, toolOf, fogDensity,
   tierAge, livelinessState, threadDressing, strokeTint, LIVELINESS,
   framingBox, FRAMING, framingCorrection, createSceneLoop, zoneMargins,
@@ -4010,11 +4010,16 @@ function sessionTag(el, s) {
     h('span', { class: 'gl-more' }, detailsSession(s))]);
 }
 
+/** Drawn threads currently linked to session `s` in the active scene. */
+function sessionDrawnThreads(s) {
+  return drawnSessionThreadCount(s, graph.sceneThreads, replayCut() !== null);
+}
+
 /** What `detailsSession` reads, for the card signature. */
 function detailSig(s) {
   return [sessionAddress(s), toolLabel(s), textPresence(s), agoView(s), s.waiting, s.warning,
     (s.liaisons || []).join(','), s.handed_off ? relayedText(s) : '', s.messages, s.recent,
-    (s.threads || []).length, s.state, periodLabel(), recentMin()].join('~');
+    sessionDrawnThreads(s), s.state, periodLabel(), recentMin()].join('~');
 }
 
 /**
@@ -4150,6 +4155,7 @@ export function updateGraph(rawOv) {
   const layers = activeLayers(ov);
   const sessions = ((w && w.sessions) || []).filter((s) => !layers || nodeVisibleUnderLayers({ sess: s }, layers));
   const threadList = ((w && w.threads) || []).filter((t) => !layers || nodeVisibleUnderLayers({ fil: t }, layers));
+  graph.sceneThreads = threadList;
   const humans = (w && w.humans) || [];
   // the user's humans, to name the 1:1 thread.
   graph.humains = humans;
@@ -4317,6 +4323,8 @@ export function updateGraph(rawOv) {
 
   // Nodes keep their object (hence place); only fields move. One ball per session of the
   // period: color by agent (server slot), size by its messages.
+  const cut = replayCut();
+  const isReplay = cut !== null;
   const openSharedCodes = new Set();
   if (b2Model) {
     for (const t of threadList) {
@@ -4324,7 +4332,7 @@ export function updateGraph(rawOv) {
       const sh = t.sharing || t.partage;
       const teamId = t.team_id ?? (sh && sh.team && sh.team.id) ?? null;
       if (!sh && teamId == null) continue;
-      for (const p of t.sessions || []) if (p && p.code) openSharedCodes.add(p.code);
+      for (const p of drawnThreadSessions(t, isReplay)) if (p && p.code) openSharedCodes.add(p.code);
       for (const code of t.members || []) if (code) openSharedCodes.add(code);
     }
   }
@@ -4372,7 +4380,7 @@ export function updateGraph(rawOv) {
     nodes.push(n);
     const tv = graph.tviz.get(key);
     if (tv) { tv.base = threadRadius(n); dressThread(tv); }
-    for (const p of t.sessions || []) {
+    for (const p of drawnThreadSessions(t, isReplay)) {
       const A = nodeOfCode.get(p.code);
       if (!A) continue;
       const lkey = `t${t.id}|${A.id}`;
@@ -4513,7 +4521,6 @@ export function updateGraph(rawOv) {
   // during a replay, each line carrying its series, session or human, and each thread take
   // their volume up to the chosen slice; what has not spoken over the period dims. Session
   // states (listening, paused) stay those of now.
-  const cut = replayCut();
   const byNode = new Map();
   for (const l of links) {
     l.__vol = null; l.__absent = false;
@@ -5288,7 +5295,7 @@ function showTipNode(n, inFinger = false) {
       h('div', { class: 'tt-ident', text: s.repo ? tp('net.tip_repo', { repo: s.repo }) : tp('ss.no_repo') }),
       h('div', { class: 'tt-state', text: tp('net.tip_agg_state') }),
       h('div', { class: 'tt-facts',
-        text: `${tp('net.msgs_on_period', { msgs: tn('net.n_msgs', s.messages), periode: periodLabel() })} · ${tn('net.tip_drawn_threads', s.threads.length)}`
+        text: `${tp('net.msgs_on_period', { msgs: tn('net.n_msgs', s.messages), periode: periodLabel() })} · ${tn('net.tip_drawn_threads', sessionDrawnThreads(s))}`
           + tp('net.tip_click_sessions') }),
     ]);
   }
@@ -5320,7 +5327,7 @@ function detailsSession(s) {
     s.warning ? h('div', { class: 'tt-warn', text: localizeServerText(s.warning) }) : null,
     // the discreet trace of a handoff chain.
     s.handed_off ? h('div', { class: 'tt-ident', text: relayedText(s) }) : null,
-    h('div', { class: 'tt-facts', text: sessionFactsText(s, periodLabel(), recentMin()) }),
+    h('div', { class: 'tt-facts', text: sessionFactsText(s, periodLabel(), recentMin(), sessionDrawnThreads(s)) }),
   ];
 }
 
