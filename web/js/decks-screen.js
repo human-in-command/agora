@@ -102,7 +102,7 @@
 
 import { api, clear, sendFile, errorBox, h, navigate, sessionStyle, when } from './core.js';
 import { registerPoll } from './poll.js';
-import { authorName, renderText, renderInline, renderMermaid } from './messages.js';
+import { authorName, rememberRefs, renderText, renderInline, renderMermaid } from './messages.js';
 import { initials } from './one-to-one-thread-pure.js';
 import { wireRepo, imageFrame, fileCard, icon, thumbnail, videoReader, audioReader } from './attachments.js';
 import { ACCEPT, fileKind, pasteName, rendered, readableSize, SIZE_MAX } from './attachments-pure.js';
@@ -556,6 +556,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
       const q = new URLSearchParams({ limit: '200' });
       if (after) q.set('after', after);
       const page = await api('GET', `${remarkListPath(tid, docId)}?${q}`);
+      if (page) rememberRefs(page.refs, (page.items || []).map((r) => r && r.body).filter(Boolean));
       for (const r of (page && page.items) || []) {
         const v = remarkList(r);
         if (v) items.push(v);
@@ -785,6 +786,13 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
       const qStr = qs.toString();
       const d = await api('GET', `/api/v3/threads/${tid}/decks/${docId}${qStr ? `?${qStr}` : ''}`);
       if (state.demonte) return;
+      const deckTexts = [];
+      for (const b of (d && d.blocks) || []) {
+        if (b && b.content) deckTexts.push(b.content);
+        for (const rm of (b && b.remarks) || []) if (rm && rm.body) deckTexts.push(rm.body);
+      }
+      for (const rm of (d && d.global_remarks) || []) if (rm && rm.body) deckTexts.push(rm.body);
+      rememberRefs(d && d.refs, deckTexts);
       if (Array.isArray(d.rounds) && d.rounds.length) {
         state.allRounds = d.rounds;
         state.latestRound = Math.max(state.latestRound, d.round || 1, ...d.rounds.map((r) => Number(r.n) || 1));

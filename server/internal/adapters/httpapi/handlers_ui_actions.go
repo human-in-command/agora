@@ -631,7 +631,7 @@ func (rt *Router) handleUIPostMessage(w http.ResponseWriter, r *http.Request) {
 		"session_code": nil,
 		"session_role": nil,
 	}
-	WriteJSON(w, http.StatusCreated, map[string]any{
+	resp := map[string]any{
 		"message": map[string]any{
 			"id":          msgID,
 			"thread_id":   t.ID,
@@ -642,7 +642,11 @@ func (rt *Router) handleUIPostMessage(w http.ResponseWriter, r *http.Request) {
 			"viewing_doc": body.ViewingDoc,
 			"created_at":  now.Format(time.RFC3339Nano),
 		},
-	})
+	}
+	if refs := rt.resolveTextRefs(r.Context(), actor, content); refs != nil {
+		resp["refs"] = refs
+	}
+	WriteJSON(w, http.StatusCreated, resp)
 }
 
 func (rt *Router) handleUIAnswerQuestion(w http.ResponseWriter, r *http.Request) {

@@ -54,7 +54,7 @@
     "  table: | Name | Total | then |---|--:| then one line per row (:-- left, --: right, :-: center)",
     "  ```language … ```: code block (the ``` at the start of the line)",
     "Inline: **bold**, *italic* (a lone asterisk: _x_ stays text), `code`, [link](https://…) (http, https, mailto), ![caption](https://…/x.png) (https images only, loaded by the human's browser; a local file is attached: agora attach).",
-    "Links to Agora objects: [[thread:635]], [[msg:150705]], [[doc:12]], [[card:150910]] (optional label: [[msg:150705|launch message]]); plain `msg N`, `fil N`, `thread N`, `doc #N` are linked too. The human clicks and lands on the object (a message opens its thread at it); an unknown or inaccessible one just says so. Not inside code.",
+    "Links to Agora objects: [[thread:635]], [[msg:635/150705]], [[doc:635/12]], [[card:635/150910]] (optional label: [[msg:635/150705|launch message]]). Rendered with the thread/document title (and author/time for a message); an unknown, inaccessible, or thread-mismatched reference stays plain text. Not inside code.",
     "Math (KaTeX): ```math … ```, or $$ … $$ alone on its line, or $x^2$ inside a sentence.",
     "Diagrams (Mermaid): ```mermaid … ```; readable here: flowchart, sequenceDiagram, classDiagram, erDiagram; avoid gantt (lowercase); a rejected source stays displayed as code.",
     "  e.g. a ```mermaid line, then flowchart LR, then A[Brief] --> B[Review], then a ``` line",

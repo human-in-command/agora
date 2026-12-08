@@ -820,6 +820,9 @@ func (rt *Router) handleUIGetDocument(w http.ResponseWriter, r *http.Request) {
 			out["blocks"] = blocks
 		}
 	}
+	if refs := rt.resolveTextRefs(r.Context(), actor, content); refs != nil {
+		out["refs"] = refs
+	}
 	WriteJSON(w, http.StatusOK, out)
 }
 

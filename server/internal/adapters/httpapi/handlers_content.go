@@ -312,6 +312,9 @@ func (rt *Router) handleGetDocument(w http.ResponseWriter, r *http.Request) {
 		"opened_at": nil,
 		"filed_at":  nil,
 	}
+	if refs := rt.resolveTextRefs(r.Context(), actor, doc.Content); refs != nil {
+		out["refs"] = refs
+	}
 	WriteJSON(w, http.StatusOK, out)
 }
 
@@ -2035,6 +2038,25 @@ func (rt *Router) handleGetDeck(w http.ResponseWriter, r *http.Request) {
 	if fb := rt.lookupDeckFeedback(r.Context(), actor, threadID, deck.ID, deck.Nature); fb != nil {
 		out["feedback"] = fb
 	}
+	refTexts := make([]string, 0, len(deck.Blocks)+len(deck.GlobalRemarks))
+	for _, b := range deck.Blocks {
+		if b.Content != nil && *b.Content != "" {
+			refTexts = append(refTexts, *b.Content)
+		}
+		for _, rm := range b.Remarks {
+			if rm.Body != "" {
+				refTexts = append(refTexts, rm.Body)
+			}
+		}
+	}
+	for _, rm := range deck.GlobalRemarks {
+		if rm.Body != "" {
+			refTexts = append(refTexts, rm.Body)
+		}
+	}
+	if refs := rt.resolveTextRefs(r.Context(), actor, refTexts...); refs != nil {
+		out["refs"] = refs
+	}
 	WriteJSON(w, http.StatusOK, out)
 }
 
@@ -2228,12 +2250,24 @@ func (rt *Router) handleListDeckRemarks(w http.ResponseWriter, r *http.Request) 
 			items = items[:limit]
 			nextCursor = strconv.FormatInt(items[len(items)-1]["id"].(int64), 10)
 		}
-		WriteJSON(w, http.StatusOK, map[string]any{
+		resp := map[string]any{
 			"items":       items,
 			"total":       total,
 			"has_more":    hasMore,
 			"next_cursor": nextCursor,
-		})
+		}
+		if len(items) > 0 {
+			refTexts := make([]string, 0, len(items))
+			for _, it := range items {
+				if b, ok := it["body"].(string); ok && b != "" {
+					refTexts = append(refTexts, b)
+				}
+			}
+			if refs := rt.resolveTextRefs(r.Context(), actor, refTexts...); refs != nil {
+				resp["refs"] = refs
+			}
+		}
+		WriteJSON(w, http.StatusOK, resp)
 		return
 	}
 

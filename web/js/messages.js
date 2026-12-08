@@ -11,7 +11,7 @@
 import { $$, sessionAddress, api, copyNotice, copyButton, clear, copyText, errorBox, h, HUMAN_TYPE, identText, doSessionName,
   sessionStyle, tag, when, timeDateWhen } from './core.js';
 import { anchorStep } from './anchor-pure.js';
-import { splitRefs } from './refs-pure.js';
+import { createRefsStore, mergeRefs, splitRefs } from './refs-pure.js';
 import { slice, EVERYTHING, SLICE } from './mounting-pure.js';
 import { parseBlocks, closingContent, textToCopy } from './markdown-pure.js';
 import { lineEl, attachmentEl, wireMarkdown, enlargeImage, thumbnail, icon as attachmentIcon } from './attachments.js';
@@ -47,6 +47,21 @@ import { isSummaryFlipEligible, createSummaryFlipStore, shouldFlipOnKey, SUMMARY
  * with the name of the targeted session when its message is there.
  */
 export let msgsById = new Map();
+const resolvedRefs = createRefsStore();
+/** Merges server-resolved reference titles from an API response into the in-memory cache. */
+export function rememberRefs(refs, checkedTexts = []) {
+  mergeRefs(resolvedRefs, refs, checkedTexts);
+}
+/** Merges `refs` and marks all message texts of a page as server-checked. */
+export function rememberMessagePageRefs(page) {
+  if (!page) return;
+  const texts = [];
+  for (const m of page.items || []) {
+    if (m && m.content) texts.push(m.content);
+    if (m && m.summary) texts.push(m.summary);
+  }
+  rememberRefs(page.refs, texts);
+}
 /** Emptied when a thread loads (`loadThread`). */
 export function clearMsgsById() {
   msgsById = new Map();
@@ -190,6 +205,7 @@ export async function loadMessages(t, box, before, anchor, isStale, integer) {
   // The search for the anchor: the previous page until it is covered. A read failure lets
   // the thread open on what has already come.
   const pages = [page];
+  rememberMessagePageRefs(page);
   let found = null;
   if (anchor && !before) {
     for (let readOnes = 1; ; readOnes++) {
@@ -202,6 +218,7 @@ export async function loadMessages(t, box, before, anchor, isStale, integer) {
       } catch (e) { break; }
       if (abandoned()) return;
       if (!following.items || !following.items.length) break;
+      rememberMessagePageRefs(following);
       pages.push(following);
       page = following;
     }
@@ -2457,15 +2474,21 @@ function inline(s, withoutLink) {
 }
 
 /**
- * Plain text -> nodes where Agora references (`msg 5913`, `[[thread:635]]`…) are links to
- * the object, followed inside the app. Always linked, never checked at render time: access
- * is decided on click (refs-pure.js). `withoutLink`: inside a link, text stays text.
+ * Plain text -> nodes where resolved Agora references (`[[thread:635]]`, `[[msg:635/5913]]`,
+ * `msg 5913`…) are links displaying their thread/document title (and author/time for messages).
+ * Unresolved, inaccessible or thread-mismatched references stay plain text (refs-pure.js).
+ * `withoutLink`: inside a link, text stays text.
  */
 export function refNodes(text, withoutLink) {
   const out = [];
-  for (const seg of splitRefs(text)) {
-    if (seg.ref && !withoutLink) out.push(h('a', { class: 'ref-link', href: seg.ref.path, text: seg.text }));
-    else out.push(document.createTextNode(seg.text));
+  for (const seg of splitRefs(text, resolvedRefs)) {
+    if (seg.ref && !withoutLink) {
+      const attrs = { class: 'ref-link', href: seg.ref.path, text: seg.text };
+      if (seg.ref.title && seg.ref.title !== seg.text) attrs.title = seg.ref.title;
+      out.push(h('a', attrs));
+    } else {
+      out.push(document.createTextNode(seg.text));
+    }
   }
   return out;
 }

@@ -611,6 +611,65 @@ func TestSecuritySealing_PG17(t *testing.T) {
 			t.Logf("note: inaccessible vs non-existent bodies differ (request ids?): %s vs %s", hidRaw, noneRaw)
 		}
 
+		// (4c) Batched refs enrichment on GET /api/v3/threads/{id}/messages as User B:
+		// visible refs resolve with titles; a thread-scoped ref T/M where T is visible
+		// but M (or doc D) belongs to an invisible thread is omitted with zero leak.
+		var privDocID int64
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO documents (thread_id, title, content, created_by, created_at)
+			VALUES ($1, 'Secret A doc', 'secret body', $2, $3)
+			RETURNING id
+		`, privTID, agentAID, now).Scan(&privDocID); err != nil {
+			t.Fatalf("insert private doc: %v", err)
+		}
+		refContent := fmt.Sprintf(
+			"refs: [[thread:%d]] [[thread:%d]] [[msg:%d/%d]] [[msg:%d/%d]] [[doc:%d/%d]] [[doc:%d/%d]] [[msg:999999999]]",
+			sharedTID, privTID, sharedTID, reqMsgID, sharedTID, privMsgID, sharedTID, docID, sharedTID, privDocID,
+		)
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO messages (thread_id, team_id, kind, author_agent, content, created_at)
+			VALUES ($1, $2, 'message', $3, $4, $5)
+		`, sharedTID, teamID, agentAID, refContent, now.Add(time.Second)); err != nil {
+			t.Fatalf("insert ref test message: %v", err)
+		}
+		refResp, refBody, refRaw := doJSON(http.MethodGet, fmt.Sprintf("/api/v3/threads/%d/messages", sharedTID), nil, uiHdrsB, []*http.Cookie{cookieB})
+		if refResp.StatusCode != http.StatusOK {
+			t.Fatalf("GET /threads/%d/messages as userB status=%d body=%s", sharedTID, refResp.StatusCode, refRaw)
+		}
+		for _, bad := range []string{"Private A thread", "Secret A doc", "alpha-vault-box", "alpha-worker"} {
+			if strings.Contains(refRaw, bad) {
+				t.Errorf("SECURITY LEAK: /threads/%d/messages refs exposed %q to userB: %s", sharedTID, bad, refRaw)
+			}
+		}
+		refsObj, _ := refBody["refs"].(map[string]any)
+		if refsObj == nil {
+			t.Fatalf("expected refs map in /threads/%d/messages response, got %s", sharedTID, refRaw)
+		}
+		rThreads, _ := refsObj["threads"].(map[string]any)
+		if _, ok := rThreads[fmt.Sprintf("%d", sharedTID)]; !ok {
+			t.Errorf("expected visible thread %d in refs.threads, got %v", sharedTID, rThreads)
+		}
+		if _, leaked := rThreads[fmt.Sprintf("%d", privTID)]; leaked {
+			t.Errorf("SECURITY LEAK: invisible thread %d present in refs.threads", privTID)
+		}
+		rMsgs, _ := refsObj["messages"].(map[string]any)
+		if mEntry, ok := rMsgs[fmt.Sprintf("%d", reqMsgID)].(map[string]any); !ok || int64(mEntry["thread_id"].(float64)) != sharedTID {
+			t.Errorf("expected visible message %d in refs.messages with thread_id=%d, got %v", reqMsgID, sharedTID, rMsgs)
+		}
+		if _, leaked := rMsgs[fmt.Sprintf("%d", privMsgID)]; leaked {
+			t.Errorf("SECURITY LEAK: invisible message %d present in refs.messages when referenced under visible thread %d", privMsgID, sharedTID)
+		}
+		if _, ghost := rMsgs["999999999"]; ghost {
+			t.Errorf("unexpected non-existent message 999999999 in refs.messages")
+		}
+		rDocs, _ := refsObj["documents"].(map[string]any)
+		if dEntry, ok := rDocs[fmt.Sprintf("%d", docID)].(map[string]any); !ok || int64(dEntry["thread_id"].(float64)) != sharedTID {
+			t.Errorf("expected visible doc %d in refs.documents with thread_id=%d, got %v", docID, sharedTID, rDocs)
+		}
+		if _, leaked := rDocs[fmt.Sprintf("%d", privDocID)]; leaked {
+			t.Errorf("SECURITY LEAK: invisible doc %d present in refs.documents when referenced under visible thread %d", privDocID, sharedTID)
+		}
+
 		// (5) GET /api/v3/threads/{id} wakeups[] as User B
 		thResp, thBody, thRaw := doJSON(http.MethodGet, fmt.Sprintf("/api/v3/threads/%d", sharedTID), nil, uiHdrsB, []*http.Cookie{cookieB})
 		if thResp.StatusCode != http.StatusOK {
