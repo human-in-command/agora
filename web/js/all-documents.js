@@ -215,6 +215,7 @@ function tradUnderDoc(under) {
       draft: l.draft,
       signLabel: docSignTrad(l),
       signClass: l.classe,
+      extraBadges: l.attachedBadge ? [l.attachedBadge] : [],
       excerpt: l.excerpt,
       previewIds: l.previewIds || [],
       metaParts: lineMeta(l, e.groupe),

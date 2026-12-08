@@ -13,7 +13,7 @@
 
 import { tn, tp } from './i18n-pure.js';
 import { parisDayKey, formatDayMonth, formatHourMinute, formatWeekday } from './formats-pure.js';
-import { readKind, whatsNewLabel, documentSign } from './documents-pure.js';
+import { readKind, whatsNewLabel, documentSign, attachedThreadsBadge, attachedThreadsCount, attachedThreadsList } from './documents-pure.js';
 
 export { whatsNewLabel };
 
@@ -410,6 +410,9 @@ export function line(item, now) {
     progress: docProgress(item),
     previewIds: docPreviewAttachmentIds(item),
     excerpt: docExcerpt(item),
+    attachedBadge: attachedThreadsBadge(item),
+    attachedCount: attachedThreadsCount(item),
+    attachedThreads: attachedThreadsList(item),
   };
 }
 
@@ -703,7 +706,7 @@ export function swiped(dx, dy) {
  */
 export function lineSignature(l, group, checked, cursor) {
   return [l.titre, l.signe, l.classe, l.nouveau, l.nouveautes, l.quand, l.auteur, l.fil, l.rangeable,
-    group, checked ? 1 : 0, cursor ? 1 : 0].join('\u0001');
+    l.attachedCount || 0, group, checked ? 1 : 0, cursor ? 1 : 0].join('\u0001');
 }
 
 /** The sentence of an empty list: according to the chip, and whether filters are set. */

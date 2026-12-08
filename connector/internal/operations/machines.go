@@ -359,6 +359,24 @@ func (g *Operations) launch(a A, text *string) (Output, error) {
 	if a.b("confirm") {
 		body.Set("confirm", true)
 	}
+	docIDs, err := parseDocIDList(a.v("doc"))
+	if err != nil {
+		return Output{}, err
+	}
+	if a.b("readonly") && len(docIDs) == 0 {
+		return Output{}, usage("--readonly requires at least one --doc",
+			"agora spawn <thread> --machine <m> --project <p> --role <r> --doc <id> --readonly")
+	}
+	if len(docIDs) > 0 {
+		rawIDs := make([]any, len(docIDs))
+		for i, id := range docIDs {
+			rawIDs[i] = id
+		}
+		body.Set("doc_ids", rawIDs)
+		if a.b("readonly") {
+			body.Set("doc_readonly", true)
+		}
+	}
 	if text != nil && strings.TrimFunc(*text, pyjson.PySpace) != "" {
 		body.Set("brief", *text)
 	}
@@ -395,6 +413,13 @@ func (g *Operations) launch(a A, text *string) (Output, error) {
 	// server returns its number (absent without a brief).
 	if pyjson.Truthy(act.Get("brief_message_id")) {
 		tail += "; brief posted at msg " + s(act.Get("brief_message_id"))
+	}
+	if attached := iterable(pyjson.Or(r.Get("attached_docs"), []any{})); len(attached) > 0 {
+		word := "doc"
+		if len(attached) > 1 {
+			word = "docs"
+		}
+		tail += fmt.Sprintf("; %d %s attached", len(attached), word)
 	}
 	// remind the life cycle without pushing to kill too early a session
 	// likely to receive human feedback or a follow-up.

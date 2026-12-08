@@ -56,6 +56,10 @@ func docActionName(raw string) string {
 		return "reply"
 	case "ready", "pret":
 		return "ready"
+	case "attach", "rattacher":
+		return "attach"
+	case "detach", "detacher":
+		return "detach"
 	case "archive", "archiver":
 		return "archive"
 	case "restore", "restaurer":
@@ -83,7 +87,7 @@ func (g *Operations) doc(a A, text *string) (Output, error) {
 	}
 	act := docActionName(target)
 	if act == "" {
-		return Output{}, usage("unknown doc action "+target, "agora doc <thread> [<n>[.<block>]] | agora doc new|add|edit|reply|ready|archive|restore|pin|unpin …")
+		return Output{}, usage("unknown doc action "+target, "agora doc <thread> [<n>[.<block>]] | agora doc new|add|edit|reply|ready|attach|detach|archive|restore|pin|unpin …")
 	}
 	switch act {
 	case "new":
@@ -96,6 +100,10 @@ func (g *Operations) doc(a A, text *string) (Output, error) {
 		return g.docReply(a, rest, text)
 	case "ready":
 		return g.docReady(a, rest)
+	case "attach":
+		return g.docAttach(a, rest)
+	case "detach":
+		return g.docDetach(a, rest)
 	default:
 		return g.docStateAction(act, rest)
 	}
@@ -126,6 +134,33 @@ func docRoundLabel(d *pyjson.Object) string {
 
 // -- doc list --
 
+func docMultiThreadMark(d *pyjson.Object) string {
+	if d == nil {
+		return ""
+	}
+	if d.Has("is_origin") && !pyjson.Truthy(d.Get("is_origin")) {
+		var parts []string
+		if oid, ok := pyjson.Int(d.Get("origin_thread_id")); ok && oid > 0 {
+			parts = append(parts, fmt.Sprintf("from thread #%d", oid))
+		}
+		if s(pyjson.Or(d.Get("effective_access_mode"), d.Get("access_mode"))) == "read" {
+			parts = append(parts, "read-only")
+		}
+		if len(parts) > 0 {
+			return " · " + strings.Join(parts, " · ")
+		}
+		return ""
+	}
+	if n, ok := pyjson.Int(d.Get("attached_count")); ok && n > 0 {
+		word := "thread"
+		if n > 1 {
+			word = "threads"
+		}
+		return fmt.Sprintf(" · +%d %s", n, word)
+	}
+	return ""
+}
+
 func (g *Operations) docList(thread string) (Output, error) {
 	r, raw, err := g.get("/api/v3/threads/" + thread + "/decks" + Q(Param{"limit", 200}))
 	if err != nil {
@@ -136,7 +171,7 @@ func (g *Operations) docList(thread string) (Output, error) {
 		d := pyjson.Obj(x)
 		line := "#" + s(d.Get("id")) + " \"" + OneLine(d.Get("title"), 100) + "\"" + archiveMark(d) + pinMark(d) +
 			" · " + docStateLabel(d) + " · " + docNatureLabel(d) + " · " + docRoundLabel(d) +
-			" · " + nBlocks(d.Get("block_count")) + " · " + Who(d.Get("owner")) + audienceMark(d)
+			" · " + nBlocks(d.Get("block_count")) + " · " + Who(d.Get("owner")) + audienceMark(d) + docMultiThreadMark(d)
 		if !pyjson.Truthy(d.Get("archived_at")) && pyjson.Truthy(d.Get("pinned_at")) {
 			pins = append(pins, line)
 		} else {
@@ -215,6 +250,37 @@ func (g *Operations) docRead(thread, rawTarget string) (Output, error) {
 		"# " + s(d.Get("title")) + " (doc #" + s(d.Get("id")) + pinMark(d) +
 			" · " + docStateLabel(d) + " · " + docNatureLabel(d) + " · " + docRoundLabel(d) +
 			" · " + nBlocks(d.Get("block_count")) + " · " + Who(d.Get("owner")) + audienceMark(d) + ")",
+	}
+	if d.Has("is_origin") && !pyjson.Truthy(d.Get("is_origin")) {
+		if oid, ok := pyjson.Int(d.Get("origin_thread_id")); ok && oid > 0 {
+			meta := fmt.Sprintf("attached from thread #%d", oid)
+			if subj := OneLine(d.Get("origin_thread_subject"), 80); subj != "" {
+				meta += " \"" + subj + "\""
+			}
+			if s(pyjson.Or(d.Get("effective_access_mode"), d.Get("access_mode"))) == "read" {
+				meta += " · read-only"
+			}
+			lines = append(lines, meta)
+		}
+	} else if attached := iterable(pyjson.Or(d.Get("attached_threads"), []any{})); len(attached) > 0 {
+		var shared []string
+		for _, ax := range attached {
+			ao := pyjson.Obj(ax)
+			if ao == nil {
+				continue
+			}
+			item := "#" + s(ao.Get("thread_id"))
+			if subj := OneLine(ao.Get("thread_subject"), 60); subj != "" {
+				item += " \"" + subj + "\""
+			}
+			if s(ao.Get("access_mode")) == "read" {
+				item += " [read-only]"
+			}
+			shared = append(shared, item)
+		}
+		if len(shared) > 0 {
+			lines = append(lines, "shared in: "+strings.Join(shared, ", "))
+		}
 	}
 	if pyjson.Truthy(d.Get("archived_at")) {
 		by := ""
@@ -913,6 +979,112 @@ func (g *Operations) docReady(a A, rest []string) (Output, error) {
 		roundStr = fmt.Sprintf(" (round %d)", rv)
 	}
 	return Output{Text: "ok doc #" + docID + " ready" + roundStr + " · thread " + thread, Raw: raw}, nil
+}
+
+// -- doc attach|detach --
+
+func parseDocIDList(raw any) ([]int64, error) {
+	items := pyjson.List(raw)
+	if len(items) == 0 {
+		return nil, nil
+	}
+	out := make([]int64, 0, len(items))
+	for _, x := range items {
+		if n, ok := pyjson.Int(x); ok && n > 0 {
+			out = append(out, n)
+			continue
+		}
+		if n, err := strconv.ParseInt(strings.TrimSpace(s(x)), 10, 64); err == nil && n > 0 {
+			out = append(out, n)
+			continue
+		}
+		return nil, usage("invalid document number "+s(x), "pass positive integer IDs with --doc <id>")
+	}
+	return out, nil
+}
+
+func (g *Operations) docAttach(a A, rest []string) (Output, error) {
+	var pathThread, docID, targetThread string
+	body := pyjson.O()
+	switch len(rest) {
+	case 2:
+		if !isPositiveInt(rest[0]) || !isPositiveInt(rest[1]) {
+			return Output{}, usage("doc attach requires <target-thread> <doc>",
+				"agora doc attach <target-thread> <doc> [--readonly]")
+		}
+		pathThread, docID, targetThread = rest[0], rest[1], rest[0]
+	case 3:
+		if !isPositiveInt(rest[0]) || !isPositiveInt(rest[1]) || !isPositiveInt(rest[2]) {
+			return Output{}, usage("doc attach requires <source-thread> <doc> <target-thread>",
+				"agora doc attach <target-thread> <doc> [--readonly]")
+		}
+		pathThread, docID, targetThread = rest[0], rest[1], rest[2]
+		tid, _ := strconv.ParseInt(targetThread, 10, 64)
+		body.Set("target_thread_id", tid)
+	default:
+		return Output{}, usage("doc attach requires <target-thread> <doc>",
+			"agora doc attach <target-thread> <doc> [--readonly]")
+	}
+	if a.b("readonly") {
+		body.Set("readonly", true)
+	}
+	r, raw, err := g.sending("POST", "/api/v3/threads/"+pathThread+"/decks/"+docID+"/attach", body)
+	if err != nil {
+		return Output{}, err
+	}
+	resolvedID := s(pyjson.Or(r.Get("document_id"), pyjson.Or(r.Get("deck_id"), docID)))
+	title := OneLine(r.Get("title"), 100)
+	if pyjson.Truthy(r.Get("already")) {
+		return Output{Text: "ok doc #" + resolvedID + " already attached to thread " + targetThread, Raw: raw}, nil
+	}
+	line := "ok doc #" + resolvedID
+	if title != "" {
+		line += " \"" + title + "\""
+	}
+	line += " attached to thread " + targetThread
+	if oid, ok := pyjson.Int(r.Get("origin_thread_id")); ok && oid > 0 {
+		line += fmt.Sprintf(" (origin: thread #%d)", oid)
+	}
+	if s(pyjson.Or(r.Get("effective_access_mode"), r.Get("access_mode"))) == "read" {
+		line += " [read-only]"
+	}
+	return Output{Text: line, Raw: raw}, nil
+}
+
+func (g *Operations) docDetach(a A, rest []string) (Output, error) {
+	var pathThread, docID, targetThread string
+	var body *pyjson.Object
+	switch len(rest) {
+	case 2:
+		if !isPositiveInt(rest[0]) || !isPositiveInt(rest[1]) {
+			return Output{}, usage("doc detach requires <thread> <doc>",
+				"agora doc detach <thread> <doc>")
+		}
+		pathThread, docID, targetThread = rest[0], rest[1], rest[0]
+	case 3:
+		if !isPositiveInt(rest[0]) || !isPositiveInt(rest[1]) || !isPositiveInt(rest[2]) {
+			return Output{}, usage("doc detach requires <origin-thread> <doc> <target-thread>",
+				"agora doc detach <thread> <doc>")
+		}
+		pathThread, docID, targetThread = rest[0], rest[1], rest[2]
+		tid, _ := strconv.ParseInt(targetThread, 10, 64)
+		body = pyjson.O("target_thread_id", tid)
+	default:
+		return Output{}, usage("doc detach requires <thread> <doc>",
+			"agora doc detach <thread> <doc>")
+	}
+	r, raw, err := g.sending("POST", "/api/v3/threads/"+pathThread+"/decks/"+docID+"/detach", body)
+	if err != nil {
+		return Output{}, err
+	}
+	resolvedID := s(pyjson.Or(r.Get("document_id"), pyjson.Or(r.Get("deck_id"), docID)))
+	title := OneLine(r.Get("title"), 100)
+	line := "ok doc #" + resolvedID
+	if title != "" {
+		line += " \"" + title + "\""
+	}
+	line += " detached from thread " + targetThread
+	return Output{Text: line, Raw: raw}, nil
 }
 
 // -- doc archive|restore|pin|unpin --

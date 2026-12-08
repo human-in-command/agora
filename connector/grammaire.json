@@ -1219,6 +1219,34 @@
      "aide": "read the text from this UTF-8 file instead of standard input (the safe route of PowerShell 5.1)",
      "requis": false,
      "multiple": false
+    },
+    {
+     "nom": "doc",
+     "drapeaux": [
+      "--doc"
+     ],
+     "type": "entier",
+     "choix": [],
+     "valeur": "id",
+     "aide": "attach an existing document to the new thread (repeatable)",
+     "requis": false,
+     "multiple": true
+    },
+    {
+     "nom": "lecture",
+     "en": "readonly",
+     "drapeaux": [
+      "--lecture"
+     ],
+     "en_drapeaux": [
+      "--readonly"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "attach documents passed with --doc in read-only mode",
+     "requis": false,
+     "multiple": false
     }
    ],
    "texte": "facultatif",
@@ -2307,7 +2335,7 @@
      "en": "target",
      "type": "texte",
      "choix": [],
-     "aide": "thread number (to list or read) or action: new|add|edit|reply|ready|archive|restore|pin|unpin",
+     "aide": "thread number (to list or read) or action: new|add|edit|reply|ready|attach|detach|archive|restore|pin|unpin",
      "facultatif": false,
      "multiple": false,
      "reste": false
@@ -2469,13 +2497,29 @@
      "aide": "with ready: pull the document back to draft if review has not started",
      "requis": false,
      "multiple": false
+    },
+    {
+     "nom": "lecture",
+     "en": "readonly",
+     "drapeaux": [
+      "--lecture"
+     ],
+     "en_drapeaux": [
+      "--readonly"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "with attach: attach the document in read-only mode",
+     "requis": false,
+     "multiple": false
     }
    ],
    "voir": "agora help rendering (what Agora can display: tables, math, Mermaid, images, attachments)",
    "texte": "facultatif",
    "texte_nom": "text",
    "ecrit": true,
-   "exemple": "agora doc 35                                      list documents\nagora doc 35 12                                   read document #12 (caches block versions)\nagora doc new 35 \"Plan\" --decide --choices \"Keep|Redo*|Discard\" --file a.png\nagora doc add 35 12 --file b.png --caption \"After\"\nagora doc ready 35 12                             deliver to the human (--withdraw to revert)\nagora doc edit 35 12.1 <<'EOF' … EOF              edit block (--force on conflict)\nagora doc reply 35 12.1 \"Updated\"                 add remark or reply to latest open remark\nNotes: --file does not create a thread message; ready delivers the document to the human; adding or editing after a review opens the next round in draft.",
+   "exemple": "agora doc 35                                      list documents\nagora doc 35 12                                   read document #12 (caches block versions)\nagora doc new 35 \"Plan\" --decide --choices \"Keep|Redo*|Discard\" --file a.png\nagora doc add 35 12 --file b.png --caption \"After\"\nagora doc ready 35 12                             deliver to the human (--withdraw to revert)\nagora doc edit 35 12.1 <<'EOF' … EOF              edit block (--force on conflict)\nagora doc reply 35 12.1 \"Updated\"                 add remark or reply to latest open remark\nagora doc attach 42 12 [--readonly]               share document #12 into thread #42\nagora doc detach 42 12                            detach document #12 from thread #42\nNotes: --file does not create a thread message; ready delivers the document to the human; adding or editing after a review opens the next round in draft.",
    "alias": {}
   },
   {
@@ -4914,6 +4958,34 @@
      "choix": [],
      "valeur": "path",
      "aide": "read the text from this UTF-8 file instead of standard input (the safe route of PowerShell 5.1)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "doc",
+     "drapeaux": [
+      "--doc"
+     ],
+     "type": "entier",
+     "choix": [],
+     "valeur": "id",
+     "aide": "attach an existing document to the target or new thread (repeatable)",
+     "requis": false,
+     "multiple": true
+    },
+    {
+     "nom": "lecture",
+     "en": "readonly",
+     "drapeaux": [
+      "--lecture"
+     ],
+     "en_drapeaux": [
+      "--readonly"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "attach documents passed with --doc in read-only mode",
      "requis": false,
      "multiple": false
     }
