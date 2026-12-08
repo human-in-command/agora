@@ -17,10 +17,11 @@ import { missedTick } from './core-pure.js';
 import { getCurrentUser, stamp } from './state.js';
 import { admT, adminViewState, filterMachines, filterUsers, healthCards,
   readViewMode, sanitizeOverview, writeViewMode } from './admin-console-pure.js';
+import { buildConductCardModel, conductT, sanitizeConductTelemetry } from './admin-conduct-pure.js';
 
 // The console filters, kept between the 20 s rereads: a query in progress is
 // not lost when the view refreshes.
-const admState = { query: '', sort: 'created', machines: 'all' };
+const admState = { query: '', sort: 'created', machines: 'all', conductWindow: '7d' };
 
 function storage() {
   try { return window.localStorage; } catch (e) { return null; }
@@ -91,9 +92,10 @@ function currentUserSession() {
 
 // -- the console -----------------------------------------------------------------------------
 
-// The last overview read: the filters reread the lists from it, without a new
-// request, between two ticks.
+// The last overview and conduct telemetry read: filters and window toggles
+// redraw in place, without a new request, between two ticks.
 let lastOverview = null;
+let lastConduct = null;
 
 /**
  * The /admin screen: reads the platform overview (and the optional functional
@@ -137,11 +139,13 @@ export async function loadAdminConsole(opts) {
     return;
   }
   lastOverview = sanitizeOverview(raw);
+  lastConduct = sanitizeConductTelemetry(telemetry);
   const stampEl = $('[data-adm-stamp]', page);
   if (stampEl) stampEl.textContent = admT('adm.updated', { quand: stamp() });
 
   drawHealth(zones.health, lastOverview.system);
   redrawLists(page, lastOverview);
+  drawConduct(zones.conduct, lastConduct);
   drawTelemetry(zones.telemetry, telemetry);
 }
 
@@ -167,6 +171,22 @@ function mountConsole(el) {
         redrawAll();
       } },
     admT('adm.machines_' + f))));
+  const conductSeg = () => h('div', { class: 'seg adm-conduct-seg', role: 'group', 'aria-label': conductT('cond.title') },
+    ['7d', '30d'].map((w) => h('button', {
+      type: 'button', class: admState.conductWindow === w ? 'on' : '',
+      'aria-pressed': admState.conductWindow === w ? 'true' : 'false',
+      onclick: (ev) => {
+        admState.conductWindow = w;
+        for (const b of ev.currentTarget.parentNode.children) {
+          b.classList.remove('on');
+          b.setAttribute('aria-pressed', 'false');
+        }
+        ev.currentTarget.classList.add('on');
+        ev.currentTarget.setAttribute('aria-pressed', 'true');
+        const zone = $('[data-adm-zone="conduct"]', el);
+        if (zone) drawConduct(zone, lastConduct);
+      } },
+    conductT('cond.win_' + w))));
   return el.appendChild(h('div', { class: 'adm-page' },
     h('div', { class: 'adm-title' },
       h('div', null, h('h1', { text: admT('adm.title') }),
@@ -177,6 +197,11 @@ function mountConsole(el) {
       h('section', { class: 'panel adm-section', 'aria-label': admT('adm.health') },
         h('div', { class: 'section-title' }, h('span', { text: admT('adm.health') })),
         h('div', { 'data-adm-zone': 'health' })),
+      h('section', { class: 'panel adm-section adm-conduct-section', 'aria-label': conductT('cond.title') },
+        h('div', { class: 'adm-conduct-head' },
+          h('div', { class: 'section-title' }, h('span', { text: conductT('cond.title') })),
+          conductSeg()),
+        h('div', { 'data-adm-zone': 'conduct' })),
       h('section', { class: 'panel adm-section', 'aria-label': admT('adm.users_orgs') },
         h('div', { class: 'section-title' }, h('span', { text: admT('adm.users_orgs') })),
         h('div', { class: 'adm-controls' }, queryInput, sort),
@@ -237,6 +262,69 @@ function machineLine(m) {
     h('span', { class: 'adm-faint faint', text: m.owner_login || '—' }),
     h('span', { class: 'adm-when faint',
       text: m.last_seen_at ? admT('adm.machine_seen', { quand: ago(m.last_seen_at) }) : admT('adm.machine_never') }));
+}
+
+// -- discipline & guardrails -----------------------------------------------------------------
+
+function drawConduct(zone, sanitized) {
+  if (!zone) return;
+  const model = buildConductCardModel(sanitized, admState.conductWindow, { maxAgents: 8 });
+  clear(zone);
+  if (!model.available) {
+    zone.appendChild(h('div', { class: 'empty', text: conductT('cond.unavailable') }));
+    return;
+  }
+  const kpiBar = h('div', { class: 'adm-conduct-kpis' },
+    model.kpis.map((k) => h('div', { class: `adm-card${k.tone ? ' ' + k.tone : ''}` },
+      h('span', { class: 'adm-card-label', text: k.label }),
+      h('span', { class: 'adm-card-value', text: k.value }))));
+  zone.appendChild(kpiBar);
+
+  if (model.empty) {
+    zone.appendChild(h('div', { class: 'empty adm-conduct-empty', text: conductT('cond.empty', { days: model.days }) }));
+    return;
+  }
+
+  if (model.rules.length) {
+    zone.appendChild(h('div', { class: 'adm-conduct-sub faint', text: conductT('cond.by_rule') }));
+    zone.appendChild(h('table', { class: 'adm-conduct-table' },
+      h('thead', null, h('tr', null,
+        h('th', { text: conductT('cond.col_rule') }),
+        h('th', { class: 'num', text: conductT('cond.col_reminded') }),
+        h('th', { class: 'num', text: conductT('cond.col_followed') }),
+        h('th', { class: 'num', text: conductT('cond.col_ignored') }),
+        h('th', { class: 'num', text: conductT('cond.col_blocked') }),
+        h('th', { class: 'num', text: conductT('cond.col_rate') }))),
+      h('tbody', null, model.rules.map((r) => h('tr', null,
+        h('td', { class: 'adm-conduct-name', title: r.rule, text: r.label }),
+        h('td', { class: 'num mono', text: String(r.reminded) }),
+        h('td', { class: 'num mono', text: String(r.followed) }),
+        h('td', { class: 'num mono', text: String(r.ignored) }),
+        h('td', { class: `num mono${r.blockedTone ? ' ' + r.blockedTone : ''}`, text: String(r.blocked) }),
+        h('td', { class: `num mono${r.rateTone ? ' ' + r.rateTone : ''}`, text: r.rateText }))))));
+  }
+
+  if (model.agents.length) {
+    zone.appendChild(h('div', { class: 'adm-conduct-sub faint', text: conductT('cond.by_agent') }));
+    zone.appendChild(h('table', { class: 'adm-conduct-table' },
+      h('thead', null, h('tr', null,
+        h('th', { text: conductT('cond.col_agent') }),
+        h('th', { class: 'num', text: conductT('cond.col_reminded') }),
+        h('th', { class: 'num', text: conductT('cond.col_followed') }),
+        h('th', { class: 'num', text: conductT('cond.col_ignored') }),
+        h('th', { class: 'num', text: conductT('cond.col_blocked') }),
+        h('th', { class: 'num', text: conductT('cond.col_rate') }))),
+      h('tbody', null, model.agents.map((a) => h('tr', null,
+        h('td', { class: 'adm-conduct-name mono', text: a.handle }),
+        h('td', { class: 'num mono', text: String(a.reminded) }),
+        h('td', { class: 'num mono', text: String(a.followed) }),
+        h('td', { class: 'num mono', text: String(a.ignored) }),
+        h('td', { class: `num mono${a.blockedTone ? ' ' + a.blockedTone : ''}`, text: String(a.blocked) }),
+        h('td', { class: `num mono${a.rateTone ? ' ' + a.rateTone : ''}`, text: a.rateText }))))));
+    if (model.extraAgentCount > 0) {
+      zone.appendChild(h('div', { class: 'adm-conduct-more faint', text: conductT('cond.more_agents', { n: model.extraAgentCount }) }));
+    }
+  }
 }
 
 // -- telemetry & feedback --------------------------------------------------------------------

@@ -18,13 +18,14 @@ import (
 // MessagingService implements use cases for threads, participants, messages,
 // requests, reactions, wakeups, and real-time event fan-out.
 type MessagingService struct {
-	tx      ports.TxManager
-	repo    ports.MessagingRepository
-	auth    ports.AuthRepository
-	bus     ports.EventBus
-	clock   ports.Clock
-	conduct domain.ConductConfig
-	content *ContentService
+	tx          ports.TxManager
+	repo        ports.MessagingRepository
+	auth        ports.AuthRepository
+	bus         ports.EventBus
+	clock       ports.Clock
+	conduct     domain.ConductConfig
+	content     *ContentService
+	conductRepo ports.ConductRepository
 }
 
 // SetContentService wires an optional ContentService so CreateThread can attach
@@ -37,6 +38,12 @@ func (s *MessagingService) SetContentService(c *ContentService) {
 // message creation (for example, setting JournalRefuseAt > 0 to enforce 422).
 func (s *MessagingService) SetConductConfig(cfg domain.ConductConfig) {
 	s.conduct = cfg
+}
+
+// SetConductRepository attaches the optional persistence adapter used to
+// record conduct reminders, follow-ups, and guardrail refusals.
+func (s *MessagingService) SetConductRepository(repo ports.ConductRepository) {
+	s.conductRepo = repo
 }
 
 // NewMessagingService wires a MessagingService with its required ports.
@@ -311,10 +318,12 @@ func (s *MessagingService) CreateThread(ctx context.Context, actor domain.Actor,
 
 	now := s.clock.Now().UTC()
 	var (
-		created      domain.Thread
-		participants []domain.ThreadParticipant
-		notifyMach   []int64
-		notifyUsers  []int64
+		created          domain.Thread
+		participants     []domain.ThreadParticipant
+		notifyMach       []int64
+		notifyUsers      []int64
+		creatorAgentID   int64
+		creatorSessionID *int64
 	)
 
 	err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
@@ -322,6 +331,8 @@ func (s *MessagingService) CreateThread(ctx context.Context, actor domain.Actor,
 		if err != nil {
 			return err
 		}
+		creatorAgentID = creator.agentID
+		creatorSessionID = creator.sessionID
 
 		// Resolve tenant scope.
 		scope := domain.ThreadScopePersonal
@@ -544,6 +555,19 @@ func (s *MessagingService) CreateThread(ctx context.Context, actor domain.Actor,
 	if err != nil {
 		return domain.ThreadDetail{}, err
 	}
+
+	recordGoalConduct(
+		ctx,
+		s.conductRepo,
+		created.ID,
+		created.Goal,
+		false,
+		"create_thread",
+		optionalPositiveInt64(creatorAgentID),
+		creatorSessionID,
+		resolveOwnerID(created.OwnerUserID, actor.UserID),
+		now,
+	)
 
 	s.publishThreadEvent(ctx, created, notifyMach, notifyUsers, "thread_created", map[string]any{
 		"thread_id": created.ID,
@@ -1534,10 +1558,12 @@ func (s *MessagingService) PostMessage(ctx context.Context, actor domain.Actor, 
 
 	now := s.clock.Now().UTC()
 	var (
-		thread      domain.Thread
-		created     domain.Message
-		notifyMach  []int64
-		notifyUsers []int64
+		thread         domain.Thread
+		created        domain.Message
+		notifyMach     []int64
+		notifyUsers    []int64
+		threadOwnerID  *int64
+		conductCapture postConductCapture
 	)
 
 	err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
@@ -1545,6 +1571,7 @@ func (s *MessagingService) PostMessage(ctx context.Context, actor domain.Actor, 
 		if err != nil {
 			return err
 		}
+		threadOwnerID = th.OwnerUserID
 		if th.State == domain.ThreadStateClosed {
 			return domain.Conflict(
 				apiv3.CodeThreadClosed,
@@ -2041,7 +2068,8 @@ func (s *MessagingService) PostMessage(ctx context.Context, actor domain.Actor, 
 			if isReq && len(humanRecipientIDs) > 0 && (len(in.RequestRecipients) > 0 || in.Question) {
 				poorQ = domain.PoorQuestionReminder(firstHumanHandle, in.Options, content, in.Question)
 			}
-			longRem := domain.LongReminder(utf8.RuneCountInString(content), summary != "", s.conduct.LongOver)
+			contentLen := utf8.RuneCountInString(content)
+			longRem := domain.LongReminder(contentLen, summary != "", s.conduct.LongOver)
 			journalRem := domain.JournalReminder(run, s.conduct.JournalThreshold)
 			burstRem := domain.BurstReminder(domain.SecondsForBurst(recent, cAuthor, now, isQuestionForHuman), s.conduct.BurstWindowSec)
 			var goalRem *domain.ConductReminder
@@ -2055,6 +2083,31 @@ func (s *MessagingService) PostMessage(ctx context.Context, actor domain.Actor, 
 				}
 			}
 			conductReminders = domain.SelectConductReminder(poorQ, longRem, journalRem, burstRem, goalRem)
+			winnerRule := ""
+			if len(conductReminders) > 0 {
+				winnerRule = conductReminders[0].Rule
+			}
+			conductCapture = postConductCapture{
+				evaluated:           true,
+				agentID:             author.agentID,
+				sessionID:           author.sessionID,
+				ownerUserID:         resolveOwnerID(th.OwnerUserID, actor.UserID),
+				threadID:            th.ID,
+				kind:                kind,
+				contentLen:          contentLen,
+				hasOptions:          len(in.Options) > 0,
+				openQuestion:        in.Question,
+				isQuestionForHuman:  isQuestionForHuman,
+				run:                 run,
+				gapSec:              domain.SecondsSinceAuthorLastMessage(recent, cAuthor, now),
+				prevChars:           domain.PrevAuthorMessageChars(recent, cAuthor),
+				winnerRule:          winnerRule,
+				alsoTriggered:       domain.AlsoTriggeredConductRules(winnerRule, poorQ, longRem, journalRem, burstRem, goalRem),
+				isLongWithSummary:   s.conduct.LongOver > 0 && contentLen > s.conduct.LongOver && summary != "",
+				isGoodHumanQuestion: isReq && len(humanRecipientIDs) > 0 && (len(in.RequestRecipients) > 0 || in.Question) && poorQ == nil,
+				journalWaited:       run == 1 && journalRem == nil,
+				burstClean:          burstRem == nil,
+			}
 		}
 
 		// Blind-write guard: an agent session cannot write to a thread while it has
@@ -2250,6 +2303,7 @@ func (s *MessagingService) PostMessage(ctx context.Context, actor domain.Actor, 
 		msg.Reminders = conductReminders
 		msg.PendingDelivery = pendingDelivery
 		msg.PendingDeliveryTotal = pendingDeliveryTotal
+		conductCapture.pendingDeliveryTotal = pendingDeliveryTotal
 
 		thread = th
 		created = msg
@@ -2266,8 +2320,11 @@ func (s *MessagingService) PostMessage(ctx context.Context, actor domain.Actor, 
 		return nil
 	})
 	if err != nil {
+		recordConductGuardrailBlock(ctx, s.conductRepo, actor, in.ThreadID, threadOwnerID, "post_message", now, err)
 		return domain.Message{}, err
 	}
+
+	recordPostMessageConduct(ctx, s.conductRepo, conductCapture, now)
 
 	evType := "message_created"
 	if created.Kind == domain.MessageKindRequest {
@@ -3071,10 +3128,13 @@ func (s *MessagingService) applyThreadGoal(
 
 	now := s.clock.Now().UTC()
 	var (
-		res         domain.ThreadGoalResult
-		th          domain.Thread
-		notifyMach  []int64
-		notifyUsers []int64
+		res            domain.ThreadGoalResult
+		th             domain.Thread
+		notifyMach     []int64
+		notifyUsers    []int64
+		goalAgentID    *int64
+		goalSessionID  *int64
+		goalOwnerID    *int64
 	)
 
 	err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
@@ -3186,6 +3246,9 @@ func (s *MessagingService) applyThreadGoal(
 		}
 		notifyMach, notifyUsers = collectAudience(loaded, parts)
 		th = loaded
+		goalAgentID = causedByAgent
+		goalSessionID = ident.sessionID
+		goalOwnerID = resolveOwnerID(loaded.OwnerUserID, actor.UserID)
 		res = domain.ThreadGoalResult{
 			ThreadID:        loaded.ID,
 			Subject:         loaded.Subject,
@@ -3202,6 +3265,12 @@ func (s *MessagingService) applyThreadGoal(
 		return domain.ThreadGoalResult{}, err
 	}
 
+	origin := "set_goal"
+	if res.Confirmed {
+		origin = "confirm_goal"
+	}
+	recordGoalConduct(ctx, s.conductRepo, res.ThreadID, res.Goal, res.Confirmed, origin, goalAgentID, goalSessionID, goalOwnerID, now)
+
 	s.publishThreadEvent(ctx, th, notifyMach, notifyUsers, "message.created", map[string]any{
 		"thread_id":  res.ThreadID,
 		"message_id": res.SystemMessageID,
@@ -3217,10 +3286,11 @@ func (s *MessagingService) CloseThread(ctx context.Context, actor domain.Actor, 
 	}
 	now := s.clock.Now().UTC()
 	var (
-		closed      domain.Thread
-		parts       []domain.ThreadParticipant
-		notifyMach  []int64
-		notifyUsers []int64
+		closed        domain.Thread
+		parts         []domain.ThreadParticipant
+		notifyMach    []int64
+		notifyUsers   []int64
+		threadOwnerID *int64
 	)
 
 	err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
@@ -3228,6 +3298,7 @@ func (s *MessagingService) CloseThread(ctx context.Context, actor domain.Actor, 
 		if err != nil {
 			return err
 		}
+		threadOwnerID = th.OwnerUserID
 		pending, err := s.repo.CountPendingRequests(txCtx, th.ID)
 		if err != nil {
 			return err
@@ -3331,6 +3402,7 @@ func (s *MessagingService) CloseThread(ctx context.Context, actor domain.Actor, 
 		return nil
 	})
 	if err != nil {
+		recordConductGuardrailBlock(ctx, s.conductRepo, actor, in.ThreadID, threadOwnerID, "close_thread", now, err)
 		return domain.ThreadDetail{}, err
 	}
 

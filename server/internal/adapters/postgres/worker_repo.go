@@ -2010,6 +2010,18 @@ func (r *WorkerRepo) PurgeOldRecords(
 		counts.UILogins += tag.RowsAffected()
 	}
 
+	tag, err = q.Exec(ctx, `DELETE FROM conduct_events WHERE at < $1`, authCutoff)
+	if err != nil {
+		return counts, fmt.Errorf("purge conduct_events by age: %w", err)
+	}
+	counts.ConductEvents = tag.RowsAffected()
+
+	tag, err = q.Exec(ctx, `DELETE FROM write_refusals WHERE at < $1`, authCutoff)
+	if err != nil {
+		return counts, fmt.Errorf("purge write_refusals by age: %w", err)
+	}
+	counts.WriteRefusals = tag.RowsAffected()
+
 	return counts, nil
 }
 

@@ -10023,9 +10023,30 @@ alone (the tokens of the tags: live / warn / bad). */
 .adm-orgs { margin-top: 10px; }
 .adm-seg { margin: 10px 0 6px; }
 .adm-telemetry { padding: 4px 14px; }
+/* Compact "Discipline and guardrails" card inside /admin: reuses the console
+   KPI tiles and palette tokens (live / warn / bad) for both light and dark themes. */
+.adm-conduct-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.adm-conduct-head .section-title { margin-bottom: 0; }
+.adm-conduct-seg { margin: 0; }
+.adm-conduct-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+.adm-conduct-kpis .adm-card { min-height: 52px; padding: 8px 10px; }
+.adm-conduct-empty { margin-top: 8px; }
+.adm-conduct-sub { margin: 12px 0 4px; font: 10.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+.adm-conduct-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.adm-conduct-table th,
+.adm-conduct-table td { padding: 5px 4px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: baseline; }
+.adm-conduct-table th { font: 10.5px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--faint); font-weight: 500; }
+.adm-conduct-table tbody tr:last-child td { border-bottom: 0; }
+.adm-conduct-table .num { text-align: right; white-space: nowrap; }
+.adm-conduct-table .ok { color: var(--live); font-weight: 600; }
+.adm-conduct-table .warn { color: var(--warn); font-weight: 600; }
+.adm-conduct-table .bad { color: var(--bad); font-weight: 600; }
+.adm-conduct-name { color: var(--text); overflow-wrap: anywhere; }
+.adm-conduct-more { margin-top: 6px; font-size: 11.5px; }
 @media (max-width: 900px) {
   .adm-grid { grid-template-columns: minmax(0, 1fr); }
   .adm-update { margin-left: 0; width: 100%; }
+  .adm-conduct-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 /* The Admin tab takes the shield on the big grid; on the phone it stays in
    the Options menu (the re-entry line), never in the five tabs. */

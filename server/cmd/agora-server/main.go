@@ -382,6 +382,7 @@ func run(ctx context.Context, cfg config, clk ports.Clock, logger *slog.Logger, 
 		uiRepo := postgres.NewUIRepo(pool)
 		workerRepo := postgres.NewWorkerRepo(pool)
 		incidentRepo := postgres.NewIncidentRepo(pool)
+		conductRepo := postgres.NewConductRepo(pool)
 
 		var objStore ports.ObjectStore
 		if cfg.S3Endpoint != "" {
@@ -426,6 +427,7 @@ func run(ctx context.Context, cfg config, clk ports.Clock, logger *slog.Logger, 
 		machineSvc := app.NewMachineService(machineRepo)
 		sessionSvc := app.NewSessionService(txMgr, sessionRepo, ephemeral, clk, ServerVersion)
 		messagingSvc := app.NewMessagingService(txMgr, messagingRepo, authRepo, eventBus, clk)
+		messagingSvc.SetConductRepository(conductRepo)
 		contentSvc := app.NewContentService(txMgr, contentRepo, objStore, clk, secretKeys)
 		contentSvc.SetEventBus(eventBus)
 		messagingSvc.SetContentService(contentSvc)
@@ -434,6 +436,7 @@ func run(ctx context.Context, cfg config, clk ports.Clock, logger *slog.Logger, 
 		orchestrationSvc.SetContentService(contentSvc)
 		orchestrationSvc.SetEphemeralStore(ephemeral)
 		orchestrationSvc.SetSecretKeys(secretKeys)
+		orchestrationSvc.SetConductRepository(conductRepo)
 		sessionSvc.SetSpawnAttacher(orchestrationSvc)
 		projectsSvc := app.NewProjectsService(txMgr, projectsRepo, clk)
 		uiSvc := app.NewUIService(uiRepo, clk, ServerVersion)
@@ -496,6 +499,7 @@ func run(ctx context.Context, cfg config, clk ports.Clock, logger *slog.Logger, 
 			Projects:      projectsSvc,
 			UI:               uiSvc,
 			Incidents:        incidentSvc,
+			Conduct:          conductRepo,
 			PublicAgentNames: messagingRepo,
 			EventBus:         eventBus,
 			Ephemeral:        ephemeral,

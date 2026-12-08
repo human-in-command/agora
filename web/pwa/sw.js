@@ -31,7 +31,7 @@ const PAGE = '/';  // the page, the same for every screen path
 const MODULES = ['app.js', 'core.js', 'core-pure.js', 'startup-pure.js', 'for-you.js', 'composer.js', 'network.js',
   'network-scene.js', 'thread-list.js', 'thread.js', 'participants.js',
   'participant-picker.js', 'documents.js', 'documents-pure.js', 'messages.js', 'summary-flip-pure.js', 'admin.js', 'admin-console.js',
-  'admin-console-pure.js', 'machines.js',
+  'admin-console-pure.js', 'admin-conduct-pure.js', 'machines.js',
   'session-actions.js', 'session-actions-pure.js', 'sessions.js', 'usage.js', 'usage-pure.js', 'api-prices.js', 'plans.js',
   'plan-metering.js', 'people.js', 'people-pure.js', 'human-presence-pure.js', 'layouts.js', 'layout-pure.js',
   'one-to-one-thread-pure.js', 'share-pure.js', 'agent-name-pure.js', 'download-pure.js', 'thread-sections-pure.js', 'goal-pure.js',

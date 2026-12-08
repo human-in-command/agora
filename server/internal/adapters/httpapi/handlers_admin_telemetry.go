@@ -27,6 +27,7 @@ const (
 	telemetryRecentHandoffs    = 20
 	telemetryRecentArbitration = 30
 	telemetryRecentFeedback    = 20
+	telemetryMaxConductAgents  = 30
 )
 
 type agentFeedbackItem struct {
@@ -424,6 +425,7 @@ func (rt *Router) handleAdminFunctionalTelemetry(w http.ResponseWriter, r *http.
 	arbitration := rt.queryArbitrationTelemetry(ctx)
 	feedback := rt.queryFeedbackTelemetry(ctx)
 	technical := rt.queryTechnicalTelemetry(ctx, now)
+	conduct := rt.queryConductTelemetry(ctx, now)
 
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"server_time": now.Format(time.RFC3339Nano),
@@ -432,7 +434,25 @@ func (rt *Router) handleAdminFunctionalTelemetry(w http.ResponseWriter, r *http.
 		"arbitration": arbitration,
 		"feedback":    feedback,
 		"technical":   technical,
+		"conduct":     conduct,
 	})
+}
+
+func (rt *Router) queryConductTelemetry(ctx context.Context, now time.Time) domain.ConductTelemetryReport {
+	out := domain.ConductTelemetryReport{
+		Window7d:  domain.EmptyConductWindowReport(7),
+		Window30d: domain.EmptyConductWindowReport(30),
+	}
+	if rt.deps.Conduct == nil {
+		return out
+	}
+	if w7, err := rt.deps.Conduct.QueryConductWindow(ctx, 7, now.AddDate(0, 0, -7), telemetryMaxConductAgents); err == nil {
+		out.Window7d = w7
+	}
+	if w30, err := rt.deps.Conduct.QueryConductWindow(ctx, 30, now.AddDate(0, 0, -30), telemetryMaxConductAgents); err == nil {
+		out.Window30d = w30
+	}
+	return out
 }
 
 func (rt *Router) queryHandoffsTelemetry(ctx context.Context) map[string]any {

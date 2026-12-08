@@ -51,6 +51,7 @@ func setupW3Harness(t *testing.T) *w3Harness {
 	orchRepo := postgres.NewOrchestrationRepo(pool)
 	contentRepo := postgres.NewContentRepo(pool)
 	workerRepo := postgres.NewWorkerRepo(pool)
+	conductRepo := postgres.NewConductRepo(pool)
 	eph := postgres.NewEphemeralStore(pool, clk)
 	uiSvc := app.NewUIService(postgres.NewUIRepo(pool), clk, "test-w3")
 
@@ -85,6 +86,7 @@ func setupW3Harness(t *testing.T) *w3Harness {
 		Orchestration: orchSvc,
 		Projects:      app.NewProjectsService(tx, postgres.NewProjectsRepo(pool), clk),
 		UI:            uiSvc,
+		Conduct:       conductRepo,
 		EventBus:      bus,
 		Ephemeral:     eph,
 	})
