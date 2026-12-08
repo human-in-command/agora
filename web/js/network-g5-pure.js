@@ -1712,6 +1712,22 @@ export function layoutG5(entry, settings = G5) {
       }
       for (const tid of threadTeams) pushMapAngle(teamRawAngles, tid, ang);
     }
+    // a repository with an agent lent to a team pulls that team's quarter towards its island,
+    // with as many votes as the team's shared threads together (the two sources weigh the same)
+    const lentVotes = new Map();
+    for (const ls of lentSessions) {
+      const il = islandByRepo.get(ls.repo);
+      const ang = il ? localPointAngle({ x: il.x, z: il.z, repo: ls.repo }) : null;
+      if (!Number.isFinite(ang)) continue;
+      if (!lentVotes.has(ls.lentTeam)) lentVotes.set(ls.lentTeam, new Map());
+      lentVotes.get(ls.lentTeam).set(ls.repo, ang);
+    }
+    for (const [tid, byRepo] of lentVotes) {
+      const base = (teamRawAngles.get(tid) || []).length || byRepo.size;
+      for (const ang of byRepo.values()) {
+        for (let i = 0; i < Math.max(1, Math.round(base / byRepo.size)); i++) pushMapAngle(teamRawAngles, tid, ang);
+      }
+    }
     const peerAngles = new Map();
     for (const [pk, list] of peerRawAngles) {
       const mean = circularMeanAngle(list);
