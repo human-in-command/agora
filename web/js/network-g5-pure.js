@@ -1638,6 +1638,11 @@ export function layoutG5(entry, settings = G5) {
     return circularMeanAngle(angs);
   };
 
+  // Display positions derived from the stored base positions of O: lent-agent bites and neighbor
+  // displacements mutate only these display copies so `memory.iles` stays anchored across refreshes.
+  const displayIslands = O.map((island) => ({ island, x: island.x, z: island.z, R: island.R, ghost: !!island.ghost }));
+  const displayByRepo = new Map(displayIslands.map((d) => [d.island.repo, d]));
+
   // Compute B2 perimeter (team quarters, satellite circles, outer org ring) when sharing is active.
   let b2 = null;
   const satByName = new Map();
@@ -1783,21 +1788,22 @@ export function layoutG5(entry, settings = G5) {
       posS.set(n.id, { x, y: t.y, z, h: t.h });
     };
     for (const [repo, list] of lentByRepo) {
-      const island = O.find((il) => il.repo === repo);
+      const target = displayByRepo.get(repo);
+      const island = target && target.island;
       const teamIds = new Set(list.map((s) => s.lentTeam));
       const q = teamIds.size === 1 ? quarterById.get([...teamIds][0]) : null;
       if (!island || island.ghost || !q || !island.m.length) continue;
       const plan = lentPlan(island, q, island.m.length, list.length);
-      island.x = plan.center.x; island.z = plan.center.z;
+      target.x = plan.center.x; target.z = plan.center.z;
       for (const n of island.m) place(n, plan.home.x + n.lx * plan.home.scale, plan.home.z + n.lz * plan.home.scale);
       const step = Math.min(18, (plan.R * 1.2) / Math.max(1, list.length));
       list.forEach((n, i) => {
         const off = (i - (list.length - 1) / 2) * step;
         place(n, plan.lent.x + plan.t.x * off, plan.lent.z + plan.t.z * off);
       });
-      const others = O.filter((il) => il !== island && !il.ghost);
-      for (const il of makeRoomForBite({ x: island.x, z: island.z, R: island.R }, others)) {
-        for (const n of il.m) place(n, il.x + n.lx, il.z + n.lz);
+      const others = displayIslands.filter((d) => d !== target && !d.ghost);
+      for (const d of makeRoomForBite({ x: target.x, z: target.z, R: target.R }, others)) {
+        for (const n of d.island.m) place(n, d.x + n.lx, d.z + n.lz);
       }
     }
     unmatchedExt.forEach((s, i) => {
@@ -1953,7 +1959,7 @@ export function layoutG5(entry, settings = G5) {
   };
   return {
     sessions: posS, fils: posFrom, humains: posH, regle: rule, etage: r.etage, etages: floors, memoire: memory,
-    iles: O.map((island) => ({ repo: island.repo, x: island.x, z: island.z, R: island.R, n: island.m.length, travail: island.travail,
+    iles: displayIslands.map(({ island, x, z }) => ({ repo: island.repo, x, z, R: island.R, n: island.m.length, travail: island.travail,
       membres: island.m.map((n) => n.id), ...(island.ghost ? { fade: island.fade } : {}) })),
     decay: { gliding: !!glide, next: nextWake },
     ...(b2 ? { b2 } : {}),
