@@ -12,7 +12,7 @@
 
 import { foldCard } from './machines-pure.js';
 import { tn, tp } from './i18n-pure.js';
-import { contextLabels, contextMode, isFiltering, matchesContextFilter, sessionNeedsHuman } from './context-filter-pure.js';
+import { contextLabels, contextMode, isFiltering, matchesContextFilter } from './context-filter-pure.js';
 
 // -- the view's beat
 // ---------------------------------------------------------------------------------
@@ -386,35 +386,27 @@ export function mergeViewState(prev, names) {
 
 /**
  * Applies the Work / Personal context filter to the machines list: hides each machine's
- * sessions and declared repositories whose context tags exclude the active mode, while
- * keeping the machine cards themselves (hosts may carry both contexts or tools/settings),
- * untagged/sheetless items, repositories awaiting approval (`repoWaits`), and sessions
- * needing human attention (`sessionNeedsHuman`: waiting, blocked, or unreachable) visible.
+ * sessions and declared repositories whose context tags exclude the active mode (including
+ * waiting sessions and pending repository approvals), while keeping the machine cards
+ * themselves (hosts may carry both contexts or tools/settings) and untagged/sheetless items
+ * visible.
  */
-export function filterMachinesByContext(machines, claimed, filter, waitingIds = null) {
+export function filterMachinesByContext(machines, claimed, filter) {
   const list = Array.isArray(machines) ? machines : [];
   if (!isFiltering(filter)) {
     return { machines: list, hiddenSessions: 0, hiddenRepos: 0 };
   }
   const map = claimed instanceof Map ? claimed : new Map();
-  const waits = (s) => !!(s && (
-    (waitingIds && waitingIds.has && (waitingIds.has(s.session_id) || waitingIds.has(s.id)))
-    || Boolean(s.waiting)
-  ));
   let hiddenSessions = 0;
   let hiddenRepos = 0;
   const filtered = list.map((p) => {
     if (!p) return p;
     const rawSessions = Array.isArray(p.sessions) ? p.sessions : [];
-    const sessions = rawSessions.filter((s) => s && (
-      sessionNeedsHuman(s, waits(s))
-      || matchesContextFilter(s.context_tags, filter)
-    ));
+    const sessions = rawSessions.filter((s) => s && matchesContextFilter(s.context_tags, filter));
     hiddenSessions += rawSessions.length - sessions.length;
     const rawRepos = Array.isArray(p.repositories) ? p.repositories : [];
     const repositories = rawRepos.filter((d) => {
       if (!d) return false;
-      if (repoWaits(d)) return true;
       const project = map.get(`${p.machine}|${d.key}`);
       return matchesContextFilter(project && project.context_tags, filter);
     });

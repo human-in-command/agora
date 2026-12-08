@@ -40,13 +40,13 @@ test('All (both): everything stays, nothing counted hidden', () => {
   assert.deepEqual(r.hidden, { sessions: 0, threads: 0 });
 });
 
-test('Pro: personal-only projects leave with their sessions and threads', () => {
+test('Pro: all personal-only sessions and threads leave, including blocked and awaited ones', () => {
   const r = R.contextFilterWindow(sessions, threads, C.filterForMode('work'));
-  assert.deepEqual(r.sessions.map((s) => s.code), ['w1', 'b1', 'u1', 'p2', 'p3'],
-    'p1 leaves; untagged and both-sides stay; blocked p2 and awaited-thread participant p3 stay');
-  assert.deepEqual(r.threads.map((t) => t.id), [1, 3, 4, 5],
-    'thread 2 leaves; untagged 3, awaited 4 and the human wake-up 5 stay');
-  assert.deepEqual(r.hidden, { sessions: 1, threads: 1 });
+  assert.deepEqual(r.sessions.map((s) => s.code), ['w1', 'b1', 'u1'],
+    'all personal-only sessions (including blocked p2 and awaited-thread p3) leave; untagged and dual stay');
+  assert.deepEqual(r.threads.map((t) => t.id), [1, 3],
+    'all personal-only threads (including awaited 4 and wake-up 5) leave; work 1 and untagged 3 stay');
+  assert.deepEqual(r.hidden, { sessions: 3, threads: 3 });
 });
 
 test('Perso: work-only projects leave', () => {
@@ -199,7 +199,7 @@ test('filterRecentByContext filters on thread_id only so visible threads never l
   assert.deepEqual(filtered.deliveries.map((x) => x.thread_id), [1, 3, 999]);
 });
 
-test('contextFilterPulseLines matches the scene, keeping awaited-thread sessions even with personal context_tags', () => {
+test('contextFilterPulseLines matches the scene, hiding personal sessions even when awaited or blocked', () => {
   const rawOv = {
     window: {
       sessions: [
@@ -222,8 +222,8 @@ test('contextFilterPulseLines matches the scene, keeping awaited-thread sessions
   ];
   assert.equal(R.contextFilterPulseLines(lines, rawOv, C.filterForMode('both')), lines);
   const kept = R.contextFilterPulseLines(lines, rawOv, C.filterForMode('work'));
-  assert.deepEqual(kept.map((x) => x.s.code), ['w1', 'pAwaited', 'p3', 'u1'],
-    'awaited-thread session pAwaited stays alongside work w1, blocked p3 and untagged u1');
+  assert.deepEqual(kept.map((x) => x.s.code), ['w1', 'u1'],
+    'only work w1 and untagged u1 stay; personal sessions leave even if awaited or delivery_blocked');
 });
 
 test('G5 regression: resetting memory on context filter switch leaves zero ghost islands', () => {

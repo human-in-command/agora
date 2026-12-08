@@ -1914,23 +1914,15 @@ export function createSceneLoop({ planifier: schedule, annuler: cancel, horlogeM
  * The Work / Personal context filter on the Network scene: which sessions and threads stay.
  * The islands follow, since they are drawn from the sessions of each project. Hidden: the
  * sessions of a project tagged for the other side only and the threads whose derived
- * `context_tags` say the same. An untagged project or thread always stays. Never hidden: a
- * thread where the human is awaited (`awaits_me`) or holds a wake-up (`my_wakeup`), a session
- * taking part in such a thread (it waits for the human), and a session whose delivery is
- * blocked (`delivery_blocked`). The human at the center is not a session: never touched.
+ * `context_tags` say the same (including waiting or blocked ones). An untagged or dual-tagged
+ * project or thread always stays. The human at the center is not a session: never touched.
  * Returns the kept lists, in order, and how many of each the filter hides.
  */
 export function contextFilterWindow(sessions, threads, filter) {
   const ss = Array.isArray(sessions) ? sessions : [];
   const ts = Array.isArray(threads) ? threads : [];
   if (!isFiltering(filter)) return { sessions: ss, threads: ts, hidden: { sessions: 0, threads: 0 } };
-  const awaitingCodes = new Set();
-  for (const t of ts) {
-    if (!t || !(t.awaits_me || t.my_wakeup)) continue;
-    for (const p of t.sessions || []) if (p && p.code) awaitingCodes.add(p.code);
-  }
-  const keptSessions = ss.filter((s) => s && (matchesContextFilter(s.context_tags, filter)
-    || !!s.delivery_blocked || awaitingCodes.has(s.code)));
+  const keptSessions = ss.filter((s) => s && matchesContextFilter(s.context_tags, filter));
   const keptThreads = ts.filter((t) => threadVisible(t, filter));
   return { sessions: keptSessions, threads: keptThreads,
     hidden: { sessions: ss.length - keptSessions.length, threads: ts.length - keptThreads.length } };
@@ -2028,7 +2020,6 @@ export function contextFilterOverviewWindow(w, filter, teamCtx = null) {
   const keptEffectiveIds = new Set(ctx.threads.map((t) => t.id));
   const keptRawThreads = rawThreads.filter((t) => t && keptEffectiveIds.has(t.id));
 
-  const awaitingCodes = new Set();
   const threadIdsByCode = new Map();
   const addCodeThread = (code, tid) => {
     if (!code || tid == null) return;
@@ -2038,19 +2029,14 @@ export function contextFilterOverviewWindow(w, filter, teamCtx = null) {
   };
   for (const t of rawThreads) {
     if (!t) continue;
-    const awaits = !!(t.awaits_me || t.my_wakeup);
     for (const p of t.sessions || []) {
-      if (p && p.code) {
-        if (awaits) awaitingCodes.add(p.code);
-        addCodeThread(p.code, t.id);
-      }
+      if (p && p.code) addCodeThread(p.code, t.id);
     }
     for (const code of t.members || []) addCodeThread(code, t.id);
   }
 
   const keptRawSessions = ctx.sessions.filter((s) => {
     if (!s || s.is_mine !== false) return true;
-    if (s.delivery_blocked || awaitingCodes.has(s.code)) return true;
     const rawLiaisons = Array.isArray(s.liaisons) ? s.liaisons : [];
     const keptLiaisons = rawLiaisons.filter((l) =>
       l && !hiddenTeamIds.has(l.id) && matchesContextFilter(l.context_tags, filter));
@@ -2297,7 +2283,7 @@ export function contextFilterPulseLines(lines, rawOverview, filter) {
       return true;
     }
     if (Array.isArray(s.context_tags)) {
-      return matchesContextFilter(s.context_tags, filter) || !!s.delivery_blocked;
+      return matchesContextFilter(s.context_tags, filter);
     }
     if (s.session_id != null && hiddenIds.has(s.session_id)) return false;
     if (s.code && hiddenCodes.has(s.code)) return false;

@@ -866,7 +866,7 @@ const POLL_DELAY = { delaiMs: POLL_DELAY_MS };
  * while typing or during a send. Returns true if something changed.
  */
 function setQuestionsThread(f) {
-  const qs = ((ptData && ptData.questions) || []).filter((q) => q.thread_id === f.id
+  const qs = ((ptData && (ptData.all_questions || ptData.questions)) || []).filter((q) => q.thread_id === f.id
     && !ptDone.has(q.request_id));
   const ids = new Set(qs.map((q) => q.request_id));
   for (const zone of $$('.pt-q-thread', f.box)) {

@@ -4059,6 +4059,9 @@ export const DICT = {
     'pt.deck_by': 'par {auteur}',
     'pt.deck_blocks_one': '1 bloc à trancher',
     'pt.deck_blocks_many': '{n} blocs à trancher',
+    'pt.hidden_pending_one': '{n} en attente dans {context}',
+    'pt.hidden_pending_many': '{n} en attente dans {context}',
+    'pt.hidden_pending_tip': 'Passer en {context} pour voir ce qui attend une réponse',
 
     'threads.count_one': '{n} fil',
     'threads.count_many': '{n} fils',
@@ -8433,6 +8436,9 @@ export const DICT = {
     'pt.deck_by': 'by {auteur}',
     'pt.deck_blocks_one': '1 block to decide',
     'pt.deck_blocks_many': '{n} blocks to decide',
+    'pt.hidden_pending_one': '{n} waiting in {context}',
+    'pt.hidden_pending_many': '{n} waiting in {context}',
+    'pt.hidden_pending_tip': 'Switch to {context} to view pending items',
 
     'threads.count_one': '{n} thread',
     'threads.count_many': '{n} threads',

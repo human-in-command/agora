@@ -35,6 +35,23 @@
   color: var(--muted); white-space: nowrap; }
 .mc-pending-line .dp-ctx { min-height: 0; padding: 0 7px; vertical-align: 1px; }
 
+/* Guardrail: pending items hidden in the other context stay signposted on the For You tab
+   badge and header so nothing is forgotten while filtering Work or Personal. */
+.badge.ctx-other {
+  background: var(--panel-2);
+  color: var(--muted);
+  border: 1px solid var(--line);
+}
+.pt-ctx-hidden {
+  display: inline-flex; align-items: center; gap: 6px;
+  align-self: flex-start; margin-top: 4px; padding: 3px 11px;
+  border: 1px dashed var(--line); border-radius: 99px;
+  background: var(--panel); color: var(--muted);
+  font: 500 12px var(--sans); cursor: pointer; white-space: nowrap;
+}
+.pt-ctx-hidden:hover { border-color: var(--accent); color: var(--text); }
+.pt-ctx-hidden:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
 @media (pointer: coarse) {
-  .cf-opt, .rp-ctx-pill { min-height: 44px; }
+  .cf-opt, .rp-ctx-pill, .pt-ctx-hidden { min-height: 44px; }
 }

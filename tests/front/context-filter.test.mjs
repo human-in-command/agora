@@ -3,10 +3,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  STORAGE_KEY, defaultFilter, normalizeFilter, loadFilter, saveFilter, nextFilterFromStorage, contextMode, filterForMode, modeChoices, MODES, contextTagLabel,
+  STORAGE_KEY, defaultFilter, normalizeFilter, loadFilter, saveFilter, nextFilterFromStorage, contextMode, otherContextMode, filterForMode, modeChoices, MODES, contextTagLabel,
   matchesContextFilter, filterByContext, nextTags, tagPills, contextLabels, cleanTags, isFiltering,
   threadAwaitsHuman, threadVisible, filterThreads, hiddenContextNote, filterDocuments, filterAppliesTo,
-  filterSessions, sessionNeedsHuman,
+  filterSessions,
 } from '../../web/js/context-filter-pure.js';
 
 const memory = (init = {}) => {
@@ -45,6 +45,9 @@ test('contextMode reads the three modes; invalid states fall back to both', () =
   assert.equal(contextMode({ work: false, personal: true }), 'personal');
   assert.equal(contextMode({ work: false, personal: false }), 'both');
   assert.equal(contextMode(null), 'both');
+  assert.equal(otherContextMode(filterForMode('work')), 'personal');
+  assert.equal(otherContextMode(filterForMode('personal')), 'work');
+  assert.equal(otherContextMode(filterForMode('both')), null);
 });
 
 test('filterForMode keeps the stored {work, personal} format and round-trips', () => {
@@ -155,10 +158,13 @@ test('threads: personal-only hidden in Work mode, work, dual, untagged and proje
   assert.equal(threadVisible(null, work), false);
 });
 
-test('threads: the human awaited (request, question, own wake-up) is never hidden', () => {
+test('threads: other-context threads are hidden even when awaiting the human or wake-up', () => {
   const work = filterForMode('work');
-  assert.equal(threadVisible({ id: 1, context_tags: ['personal'], awaits_me: true }, work), true);
-  assert.equal(threadVisible({ id: 2, context_tags: ['personal'], my_wakeup: true }, work), true);
+  assert.equal(threadVisible({ id: 1, context_tags: ['personal'], awaits_me: true }, work), false);
+  assert.equal(threadVisible({ id: 2, context_tags: ['personal'], my_wakeup: true }, work), false);
+  assert.equal(threadVisible({ id: 3, context_tags: [], awaits_me: true }, work), true);
+  assert.equal(threadAwaitsHuman({ awaits_me: true }), true);
+  assert.equal(threadAwaitsHuman({ my_wakeup: true }), true);
   assert.equal(threadAwaitsHuman({ awaits_me: false, my_wakeup: false }), false);
   assert.equal(threadAwaitsHuman(undefined), false);
 });
@@ -171,7 +177,7 @@ test('threads: the thread open on screen stays, by id or For you thread_id', () 
   assert.equal(threadVisible({ thread_id: 43, context_tags: ['personal'] }, work, 42), false);
 });
 
-test('filterThreads keeps the order and counts the hidden ones', () => {
+test('filterThreads keeps the order and counts all hidden other-context threads', () => {
   const list = [
     { id: 1, context_tags: ['personal'] },
     { id: 2, context_tags: ['work'] },
@@ -179,8 +185,8 @@ test('filterThreads keeps the order and counts the hidden ones', () => {
     { id: 4, context_tags: ['personal'] },
   ];
   const r = filterThreads(list, filterForMode('work'));
-  assert.deepEqual(r.shown.map((t) => t.id), [2, 3]);
-  assert.equal(r.hidden, 2);
+  assert.deepEqual(r.shown.map((t) => t.id), [2]);
+  assert.equal(r.hidden, 3);
   const all = filterThreads(list, filterForMode('both'));
   assert.equal(all.shown, list);
   assert.equal(all.hidden, 0);
@@ -198,7 +204,7 @@ test('hiddenContextNote: empty when nothing hidden, names the active mode otherw
   );
 });
 
-test('filterDocuments: other side hidden, untagged and awaiting review kept', () => {
+test('filterDocuments: other side hidden including to_review items, untagged kept', () => {
   const docs = [
     { id: 1, context_tags: ['work'] },
     { id: 2, context_tags: ['personal'] },
@@ -207,8 +213,8 @@ test('filterDocuments: other side hidden, untagged and awaiting review kept', ()
     { id: 5 },
   ];
   const r = filterDocuments(docs, filterForMode('work'));
-  assert.deepEqual(r.shown.map((d) => d.id), [1, 3, 4, 5]);
-  assert.equal(r.hidden, 1);
+  assert.deepEqual(r.shown.map((d) => d.id), [1, 3, 5]);
+  assert.equal(r.hidden, 2);
   assert.equal(filterDocuments(docs, filterForMode('both')).hidden, 0);
   assert.deepEqual(filterDocuments(undefined, filterForMode('work')), { shown: [], hidden: 0 });
 });
@@ -222,7 +228,7 @@ test('filterAppliesTo: the selector shows only on the screens it filters', () =>
   }
 });
 
-test('filterSessions: other side hidden, untagged and needing-the-human sessions kept', () => {
+test('filterSessions: other side hidden including waiting, blocked and unreachable sessions', () => {
   const live = { state: 'listening' };
   const list = [
     { id: 1, ...live, context_tags: ['work'] },
@@ -235,23 +241,11 @@ test('filterSessions: other side hidden, untagged and needing-the-human sessions
     { id: 8, state: 'unreachable', context_tags: ['personal'], ended_at: '2026-12-01T00:00:00Z' },
     { id: 9, state: 'unreachable', paused: true, context_tags: ['personal'] },
   ];
-  const r = filterSessions(list, filterForMode('work'), new Set([5]));
-  assert.deepEqual(r.shown.map((s) => s.id), [1, 3, 4, 5, 6, 7]);
-  assert.equal(r.hidden, 3);
+  const r = filterSessions(list, filterForMode('work'));
+  assert.deepEqual(r.shown.map((s) => s.id), [1, 3, 4]);
+  assert.equal(r.hidden, 6);
   const all = filterSessions(list, filterForMode('both'));
   assert.equal(all.shown, list);
   assert.equal(all.hidden, 0);
   assert.deepEqual(filterSessions(null, filterForMode('work')), { shown: [], hidden: 0 });
-});
-
-test('sessionNeedsHuman: waiting, blocked or unreachable open sessions only', () => {
-  assert.equal(sessionNeedsHuman({ state: 'busy' }, false), false);
-  assert.equal(sessionNeedsHuman({ state: 'busy' }, true), true);
-  assert.equal(sessionNeedsHuman({ state: 'listening', delivery_blocked: { reason: 'r' } }), true);
-  assert.equal(sessionNeedsHuman({ state: 'unreachable' }), true);
-  assert.equal(sessionNeedsHuman({ state: 'unreachable', push_paused_at: '2026-12-08T10:00:00Z' }), false);
-  assert.equal(sessionNeedsHuman({ state: 'unreachable', ended_at: 'x' }, true), false);
-  assert.equal(sessionNeedsHuman({ id: 1 }, false), false);
-  assert.equal(sessionNeedsHuman({ id: 1 }, true), true);
-  assert.equal(sessionNeedsHuman(null, true), false);
 });

@@ -21,15 +21,15 @@ import { previewDepartureEl, renderText } from './messages.js';
 import { departureOf } from './departure-pure.js';
 import { alertText } from './logins-pure.js';
 import { tn, tp } from './i18n-pure.js';
-import { filterThreads, hiddenContextNote } from './context-filter-pure.js';
-import { currentContextFilter } from './context-filter.js';
+import { contextLabels, hiddenContextNote, matchesContextFilter, otherContextMode } from './context-filter-pure.js';
+import { currentContextFilter, setContextMode } from './context-filter.js';
 import { formatInteger } from './formats-pure.js';
 import { handoffDate, abandonLine, handoffTitle } from './handoff-pure.js';
 import { cardAction, compareKeys, threadSignature, questionSignature, RESTARTS, requestAuthor, questionAuthor as questionCardAuthor, ageMinute, smallLine, enrollmentReminder,
   enterSends, readableExcerpt, cardHead, enrollmentText, afterWithdrawal, classifyGesture, currentItem, splitOption,
   keepAlive, selectionState, initials, bodyMode, stackOrder, forYouParts, later, progressValue, whoWaits, bringBackLate,
   remainderSummary, CLICK_THRESHOLD, following, reconnectState, disconnectionsTitle, questionTitle,
-  forYouBadgeCount, filterForYouByContext, filterSilentSessions, pendingInviteView, gatewayProposalView, forYouThreadWorking, forYouThreadBackgroundJob,
+  forYouBadgeCount, forYouBadgeView, filterForYouByContext, filterSilentSessions, hiddenPendingLabel, pendingInviteView, gatewayProposalView, forYouThreadWorking, forYouThreadBackgroundJob,
   unapprovedRepositoryView, unapprovedRepositoriesTitle, unapprovedRepositoriesHero } from './for-you-pure.js';
 import { threadHasWorking, threadWorkingState, threadHasBackgroundJob, threadBackgroundJobState } from './activity.js';
 import { workingDiamondLabel, backgroundJobLabel } from './activity-pure.js';
@@ -299,14 +299,15 @@ export async function refreshForYou(navigation, opts, ready) {
   }
   if (seq !== ptSeq) return; // a more recent read left in the meantime
   ptErr = null;
+  const ctxFilter = currentContextFilter();
   const questions = (data.questions || []).filter((q) => !ptDone.has(q.request_id));
   // New questions: request_id never seen, and not the first read (returning to the interface
-  // does not ring for everything waiting).
+  // does not ring for everything waiting). Hidden-context questions do not trigger popups.
   const newEntries = [];
   for (const q of questions) {
     if (!ptSeen.has(q.request_id)) {
       ptSeen.add(q.request_id);
-      if (!ptFirst) newEntries.push(q);
+      if (!ptFirst && matchesContextFilter(q.context_tags, ctxFilter)) newEntries.push(q);
     }
   }
   ptFirst = false;
@@ -340,13 +341,11 @@ export async function refreshForYou(navigation, opts, ready) {
       }));
     } catch (e) { /* followed threads will wait for the next read */ }
   }
-  // The Work / Personal filter on threads and non-blocking cards (never questions,
-  // permission waits, items awaiting review, or account-wide security alerts).
-  const ctxFilter = currentContextFilter();
-  const threadsCtx = filterThreads(threads, ctxFilter, null);
-  threads = threadsCtx.shown;
+  // The Work / Personal filter hides all other-context items (including pending ones and
+  // threads), keeping account-wide security/disconnection alerts visible and counting hidden
+  // pending items for the badge and header guardrail.
   // Open compaction requests, session gauges (only for the alert line beyond the threshold).
-  ptData = filterForYouByContext({ questions, threads, threads_hidden: threadsCtx.hidden, badge: data.badge, compactions: data.compactions || [],
+  ptData = filterForYouByContext({ questions, all_questions: questions, threads, threads_hidden: 0, badge: data.badge, compactions: data.compactions || [],
     context_sessions: data.context_sessions || [],
     // The entry requests into threads the user created.
     join_requests: data.join_requests || [],
@@ -376,7 +375,7 @@ export async function refreshForYou(navigation, opts, ready) {
     // Unapproved repositories detected on owned machines or refused on spawn.
     unapproved_repositories: data.unapproved_repositories || [],
     code_to_set: data.code_to_set || '' }, ctxFilter);
-  updateForYouBadge(forYouBadgeCount(ptData, questions.length));
+  updateForYouBadge(forYouBadgeCount(ptData, ptData.questions.length));
   if (newEntries.length) notifyQuestions(newEntries);
   ptCollect(questions);
   // The open thread places its questions from this read.
@@ -455,10 +454,17 @@ function ptCollect(questions) {
   } catch (e) { /* storage refused: drafts live in memory */ }
 }
 
-/** Badge of the "For You" tab and page title: "(N) Pour toi — Agora". */
+/** Badge of the "For You" tab and page title, with guardrail for hidden-context pending items. */
 function updateForYouBadge(n) {
-  $$('[data-qt-badge]').forEach((b) => { b.textContent = String(n); b.hidden = !n; });
-  document.title = n > 0 ? tp('pt.doc_title', { n }) : 'Agora';
+  const view = forYouBadgeView(n, (ptData && ptData.hidden_pending) || 0, currentContextFilter());
+  $$('[data-qt-badge]').forEach((b) => {
+    b.textContent = view.text;
+    b.hidden = !view.visible;
+    b.classList.toggle('ctx-other', view.muted);
+    if (view.title) b.title = view.title; else b.removeAttribute('title');
+    if (view.ariaLabel) b.setAttribute('aria-label', view.ariaLabel); else b.removeAttribute('aria-label');
+  });
+  document.title = view.docTitle;
 }
 
 // -- browser notifications --------------------------------------------------------
@@ -685,9 +691,23 @@ function renderForYou(navigation) {
 
   // Consistent executive header: stacked title + subtitle on the left,
   // right-aligned live status timestamp on the right, same geometry whether empty or active.
+  const ctxFilter = currentContextFilter();
+  const hiddenPending = data.hidden_pending || 0;
+  const hiddenLabel = hiddenPendingLabel(hiddenPending, ctxFilter);
+  const otherMode = otherContextMode(ctxFilter);
+  const hiddenGuardrail = hiddenLabel && otherMode
+    ? h('button', {
+      class: 'pt-ctx-hidden',
+      type: 'button',
+      title: tp('pt.hidden_pending_tip', { context: contextLabels()[otherMode] }),
+      text: hiddenLabel,
+      onclick: () => setContextMode(otherMode),
+    })
+    : null;
   const heroT = h('div', { class: 'pt-hero-t' },
     h('h1', { class: 'pt-h1', text: forYouTitle(nq, nc, not, notAvailable, np, deco, npa, npi, ngp, nur) }),
-    h('p', { class: 'pt-ctx', text: heroSentence(nq, nc, not, notAvailable, np, deco, npa, npi, ngp, nur) }));
+    h('p', { class: 'pt-ctx', text: heroSentence(nq, nc, not, notAvailable, np, deco, npa, npi, ngp, nur) }),
+    hiddenGuardrail);
   main.appendChild(h('div', { class: 'pt-hero' + (nq || nc || not || notAvailable || np || nd || npa || npi || ngp || nur ? '' : ' vide') }, heroT,
     h('span', { class: 'pt-fresh' + (ptErr ? ' err' : '') },
       ptErr ? null : h('span', { class: 'pt-empty-point', 'aria-hidden': 'true' }),
@@ -883,7 +903,8 @@ function drawStack(zone) {
   const beforeActions = $('.pt-actions', zone);
   const data = ptData || { questions: [] };
   const aliveOnes = data.questions.filter((q) => !ptDone.has(q.request_id));
-  const laterIds = keepAlive(readLater(), aliveOnes.map((q) => q.request_id));
+  const allAlive = (data.all_questions || data.questions).filter((q) => !ptDone.has(q.request_id));
+  const laterIds = keepAlive(readLater(), allAlive.map((q) => q.request_id));
   if (ptData && !ptErr) writeLater(laterIds);
   const { aTrancher: toDecide, tard: later } = stackOrder(aliveOnes, laterIds);
   ptOrder = toDecide.map((q) => q.request_id);
