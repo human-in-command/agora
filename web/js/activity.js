@@ -22,6 +22,7 @@
 import { $, $$, api, appendAll, afterAction, clear, h, HUMAN_TYPE, navigate } from './core.js';
 import { currentContextFilter } from './context-filter.js';
 import { registerPoll } from './poll.js';
+import { createRereadGate } from './change-pure.js';
 import { t as tr } from './i18n.js';
 import { tp } from './i18n-pure.js';
 import { duration, agentState, knownState, sessionActivityState, sessionWorking, sessionBackgroundJob,
@@ -478,6 +479,8 @@ export function markGraph() {
  * is visible; hidden, nothing is sent; back in the foreground or after an action in a
  * thread, direct reread.
  */
+const activityGate = createRereadGate({ run: () => readActivity() });
+
 export function startActivity() {
   armTop();
   if (!armedAction) {
@@ -485,8 +488,10 @@ export function startActivity() {
     window.addEventListener('agora:change', (ev) => {
       const d = ev && ev.detail;
       if (!d || (!d.sessions && !d.fil)) return;
-      readActivity();
-      setTimeout(() => { if (!document.hidden) readActivity(); }, 1500);
+      // The stream's signals are coalesced (agora#94); a user's action still rereads twice
+      // (at once, then after the server settled).
+      activityGate.request(d);
+      if (!d.stream) setTimeout(() => { if (!document.hidden) readActivity(); }, 1500);
     });
     window.addEventListener('agora:context-filter', () => {
       if (last) renderTop();

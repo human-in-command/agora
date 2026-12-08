@@ -9,6 +9,7 @@
 import { $, $$, sessionAddress, ago, all, api, afterAction, clear, errorBox, fmtHM, h, navigate, humanAgent, doSessionName,
   statePill, plural, sessionStyle, span, now, copyText } from './core.js';
 import { appEl, current } from './state.js';
+import { createRereadGate } from './change-pure.js';
 import { lengthWarning, MSG_MAX, forPicker, presetsBus, loadPresets } from './composer.js';
 import { presetsPanel } from './presets-ui.js';
 import { PROGRESS_CHECK, placePresets } from './shortcuts-pure.js';
@@ -447,7 +448,9 @@ function threadsCards(threads) {
 
 // An action (here or elsewhere) touching "For You" rereads it right away, badge included,
 // from any screen.
-afterAction('pourtoi', () => refreshForYou('geste'));
+// The stream's signals are coalesced (agora#94): at most one read in flight, 5 s between two.
+const forYouGate = createRereadGate({ run: () => refreshForYou('geste') });
+afterAction('pourtoi', (scope) => forYouGate.request(scope));
 
 /**
  * Drafts of questions that are gone (answered elsewhere, closed by the author, expired) do
