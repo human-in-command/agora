@@ -245,6 +245,7 @@ func (rt *Router) handleListDocuments(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	rt.maskDocumentsForViewer(r.Context(), actor.UserID, docs)
 	items := make([]map[string]any, 0, len(docs))
 	for _, d := range docs {
 		item := documentToJSON(d, false)
@@ -293,6 +294,7 @@ func (rt *Router) handleGetDocument(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	rt.maskDocumentForViewer(r.Context(), actor.UserID, &doc)
 	out := documentToJSON(doc, true)
 	humanName := rt.lookupHumanDisplayName(r.Context(), actor.UserID)
 	out["human_state"] = map[string]any{
@@ -1917,6 +1919,7 @@ func (rt *Router) handleListDecks(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	rt.maskDecksForViewer(r.Context(), actor.UserID, list)
 	items := make([]map[string]any, 0, len(list))
 	for _, dk := range list {
 		item := deckToJSON(dk, false)
@@ -1974,6 +1977,7 @@ func (rt *Router) handleGetDeck(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	rt.maskDeckForViewer(r.Context(), actor.UserID, &deck)
 	out := deckToJSON(deck, true)
 	if blks, ok := out["blocks"].([]map[string]any); ok {
 		rt.enrichBlocksWithPreviousVerdicts(r.Context(), blks)
@@ -2161,6 +2165,7 @@ func (rt *Router) handleListDeckRemarks(w http.ResponseWriter, r *http.Request) 
 					}
 				}
 			}
+			rt.maskActorIdentitiesForViewer(r.Context(), actor.UserID, &author)
 			items = append(items, map[string]any{
 				"id":             id,
 				"block":          blockID,
@@ -2780,6 +2785,7 @@ func (rt *Router) handleListBlockProposals(w http.ResponseWriter, r *http.Reques
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	rt.maskProposalsForViewer(r.Context(), actor.UserID, list)
 	items := make([]map[string]any, 0, len(list))
 	for _, p := range list {
 		items = append(items, proposalToJSON(p))
@@ -3913,7 +3919,128 @@ func (rt *Router) handleClaimSecret(w http.ResponseWriter, r *http.Request) {
 
 // --- JSON Serializers & Helpers ---
 
+func (rt *Router) maskActorIdentitiesForViewer(ctx context.Context, viewerUserID int64, targets ...*domain.ActorIdentity) {
+	if viewerUserID <= 0 || len(targets) == 0 {
+		return
+	}
+	ids := make([]int64, 0, len(targets))
+	for _, a := range targets {
+		if a != nil && a.AgentID > 0 {
+			ids = append(ids, a.AgentID)
+		}
+	}
+	if len(ids) == 0 {
+		return
+	}
+	agentsMap, _ := rt.lookupAgentIdentities(ctx, ids, nil)
+	for _, a := range targets {
+		if a == nil || a.AgentID <= 0 {
+			continue
+		}
+		ident, ok := agentsMap[a.AgentID]
+		if !ok {
+			continue
+		}
+		if isForeignOwner(viewerUserID, ident.OwnerUserID) && !isHumanAgentType(ident.AgentType) && !isGatewayParticipant(ident.AgentType, ident.Machine, ident.Handle) {
+			a.Name = ident.publicNameForForeign()
+			a.Machine = ""
+			a.Repo = ""
+			a.SessionCode = ""
+			a.External = true
+			a.PublicNameSource = ident.publicNameSourceForForeign()
+			a.OwnerDisplayName = ident.OwnerDisplayName
+			a.PublicRef = ident.publicRefForForeign()
+		}
+	}
+}
+
+func (rt *Router) maskDocumentForViewer(ctx context.Context, viewerUserID int64, d *domain.Document) {
+	if d == nil {
+		return
+	}
+	rt.maskActorIdentitiesForViewer(ctx, viewerUserID, &d.Author)
+}
+
+func (rt *Router) maskDocumentsForViewer(ctx context.Context, viewerUserID int64, list []domain.Document) {
+	if len(list) == 0 {
+		return
+	}
+	ptrs := make([]*domain.ActorIdentity, 0, len(list))
+	for i := range list {
+		ptrs = append(ptrs, &list[i].Author)
+	}
+	rt.maskActorIdentitiesForViewer(ctx, viewerUserID, ptrs...)
+}
+
+func (rt *Router) maskDeckForViewer(ctx context.Context, viewerUserID int64, d *domain.Deck) {
+	if d == nil {
+		return
+	}
+	ptrs := []*domain.ActorIdentity{&d.Owner}
+	for i := range d.GlobalRemarks {
+		ptrs = append(ptrs, &d.GlobalRemarks[i].Author)
+	}
+	for i := range d.Blocks {
+		b := &d.Blocks[i]
+		ptrs = append(ptrs, &b.Author, &b.Owner, &b.UpdatedByActor)
+		for j := range b.Remarks {
+			ptrs = append(ptrs, &b.Remarks[j].Author)
+		}
+		for j := range b.OpenProposals {
+			ptrs = append(ptrs, &b.OpenProposals[j].Author)
+		}
+	}
+	rt.maskActorIdentitiesForViewer(ctx, viewerUserID, ptrs...)
+}
+
+func (rt *Router) maskDecksForViewer(ctx context.Context, viewerUserID int64, list []domain.Deck) {
+	if len(list) == 0 {
+		return
+	}
+	ptrs := make([]*domain.ActorIdentity, 0, len(list))
+	for i := range list {
+		ptrs = append(ptrs, &list[i].Owner)
+	}
+	rt.maskActorIdentitiesForViewer(ctx, viewerUserID, ptrs...)
+}
+
+func (rt *Router) maskProposalsForViewer(ctx context.Context, viewerUserID int64, list []domain.BlockProposal) {
+	if len(list) == 0 {
+		return
+	}
+	ptrs := make([]*domain.ActorIdentity, 0, len(list))
+	for i := range list {
+		ptrs = append(ptrs, &list[i].Author)
+	}
+	rt.maskActorIdentitiesForViewer(ctx, viewerUserID, ptrs...)
+}
+
 func actorIdentityToJSON(a domain.ActorIdentity) map[string]any {
+	if a.External {
+		out := map[string]any{
+			"handle":       nil,
+			"name":         a.Name,
+			"display_name": a.Name,
+			"machine":      nil,
+			"agent_type":   formatAgentTypeV3(a.AgentType),
+			"repo":         nil,
+			"session_id":   a.SessionID,
+			"session_code": nil,
+			"session_role": a.SessionRole,
+			"external":     true,
+			"externe":      true,
+		}
+		if a.PublicNameSource != "" {
+			out["public_name_source"] = a.PublicNameSource
+		}
+		if a.OwnerDisplayName != "" {
+			out["owner_display_name"] = a.OwnerDisplayName
+		}
+		if a.PublicRef != "" {
+			out["ref"] = a.PublicRef
+		}
+		return out
+	}
 	return map[string]any{
 		"handle":       a.Handle(),
 		"name":         a.Name,
@@ -7070,6 +7197,7 @@ func (rt *Router) handleDocumentPinToggle(w http.ResponseWriter, r *http.Request
 			UPDATE decks SET pinned_at = $1, pinned_by = $2 WHERE id = $3 AND thread_id = $4
 		`, pinAt, pinBy, *doc.DeckID, threadID)
 	}
+	rt.maskDocumentForViewer(r.Context(), actor.UserID, &doc)
 	out := documentToJSON(doc, true)
 	out["pinned_at"] = formatTimePtr(pinAt)
 	if pinBy != nil {

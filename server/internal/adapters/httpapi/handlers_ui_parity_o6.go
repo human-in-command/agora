@@ -1735,6 +1735,8 @@ func (rt *Router) handleUIAvailabilityActivity(w http.ResponseWriter, r *http.Re
 
 	type takeRow struct {
 		agentID         int64
+		ownerUserID     int64
+		agentType       string
 		takenAt         time.Time
 		releasedAt      *time.Time
 		releasedReason  *string
@@ -1743,9 +1745,11 @@ func (rt *Router) handleUIAvailabilityActivity(w http.ResponseWriter, r *http.Re
 		ownerName       *string
 	}
 	takesByMsg := make(map[int64][]takeRow)
+	var foreignActivityAgentIDs []int64
 	takeRows, err := rt.deps.DB.Query(r.Context(), `
-		SELECT tk.message_id, tk.agent_id, tk.taken_at, tk.released_at, tk.released_reason,
-		       tk.liaison_thread_id, a.name, COALESCE(u.display_name, u.login)
+		SELECT tk.message_id, tk.agent_id, COALESCE(a.user_id, m.owner_user_id, 0), COALESCE(a.agent_type, ''),
+		       tk.taken_at, tk.released_at, tk.released_reason,
+		       tk.liaison_thread_id, a.name, COALESCE(NULLIF(u.display_name, ''), u.login)
 		FROM announcement_takes tk
 		JOIN announcements an ON an.message_id = tk.message_id
 		JOIN agents a ON a.id = tk.agent_id
@@ -1762,23 +1766,34 @@ func (rt *Router) handleUIAvailabilityActivity(w http.ResponseWriter, r *http.Re
 		var msgID int64
 		var tr takeRow
 		if err := takeRows.Scan(
-			&msgID, &tr.agentID, &tr.takenAt, &tr.releasedAt, &tr.releasedReason,
+			&msgID, &tr.agentID, &tr.ownerUserID, &tr.agentType,
+			&tr.takenAt, &tr.releasedAt, &tr.releasedReason,
 			&tr.liaisonThreadID, &tr.agentName, &tr.ownerName,
 		); err == nil {
+			if isForeignOwner(actor.UserID, tr.ownerUserID) && !domain.IsHumanAgentType(tr.agentType) && !domain.IsGuestAgentType(tr.agentType) {
+				foreignActivityAgentIDs = append(foreignActivityAgentIDs, tr.agentID)
+			}
 			takesByMsg[msgID] = append(takesByMsg[msgID], tr)
 		}
 	}
 	takeRows.Close()
 
-	type activityItem struct {
-		at        time.Time
-		messageID int64
-		payload   map[string]any
+	type rawAnnRow struct {
+		msgID, threadID int64
+		subject         string
+		authorAgent     *int64
+		authorOwnerID   int64
+		authorType      string
+		authorName      string
+		authorOwner     *string
+		createdAt       time.Time
+		excerpt         string
 	}
-	collected := make([]activityItem, 0)
+	var rawAnns []rawAnnRow
 	annRows, err := rt.deps.DB.Query(r.Context(), `
 		SELECT an.message_id, m.thread_id, t.subject, m.author_agent,
-		       COALESCE(a.name, ''), COALESCE(u.display_name, u.login),
+		       COALESCE(a.user_id, mach.owner_user_id, 0), COALESCE(a.agent_type, ''),
+		       COALESCE(a.name, ''), COALESCE(NULLIF(u.display_name, ''), u.login),
 		       m.created_at, LEFT(COALESCE(m.summary, m.content, ''), 160)
 		FROM announcements an
 		JOIN messages m ON m.id = an.message_id
@@ -1794,22 +1809,30 @@ func (rt *Router) handleUIAvailabilityActivity(w http.ResponseWriter, r *http.Re
 		return
 	}
 	for annRows.Next() {
-		var (
-			msgID, threadID int64
-			subject         string
-			authorAgent     *int64
-			authorName      string
-			authorOwner     *string
-			createdAt       time.Time
-			excerpt         string
-		)
-		if err := annRows.Scan(&msgID, &threadID, &subject, &authorAgent, &authorName, &authorOwner, &createdAt, &excerpt); err != nil {
+		var ra rawAnnRow
+		if err := annRows.Scan(&ra.msgID, &ra.threadID, &ra.subject, &ra.authorAgent, &ra.authorOwnerID, &ra.authorType, &ra.authorName, &ra.authorOwner, &ra.createdAt, &ra.excerpt); err != nil {
 			continue
 		}
-		ps := takesByMsg[msgID]
+		if ra.authorAgent != nil && *ra.authorAgent > 0 && isForeignOwner(actor.UserID, ra.authorOwnerID) && !domain.IsHumanAgentType(ra.authorType) && !domain.IsGuestAgentType(ra.authorType) {
+			foreignActivityAgentIDs = append(foreignActivityAgentIDs, *ra.authorAgent)
+		}
+		rawAnns = append(rawAnns, ra)
+	}
+	annRows.Close()
+
+	activityPubNames := rt.resolvePublicAgentNames(r.Context(), foreignActivityAgentIDs, nil)
+
+	type activityItem struct {
+		at        time.Time
+		messageID int64
+		payload   map[string]any
+	}
+	collected := make([]activityItem, 0, len(rawAnns))
+	for _, ra := range rawAnns {
+		ps := takesByMsg[ra.msgID]
 		var role string
 		var chosen *takeRow
-		if authorAgent != nil && *authorAgent == agentID {
+		if ra.authorAgent != nil && *ra.authorAgent == agentID {
 			role = "announcer"
 			if len(ps) > 0 {
 				last := ps[len(ps)-1]
@@ -1829,9 +1852,9 @@ func (rt *Router) handleUIAvailabilityActivity(w http.ResponseWriter, r *http.Re
 			}
 		}
 		state := "open"
-		at := createdAt
+		at := ra.createdAt
 		var takerObj any
-		targetThreadID := threadID
+		targetThreadID := ra.threadID
 		if chosen != nil {
 			if chosen.releasedAt == nil {
 				state = "taken"
@@ -1843,34 +1866,79 @@ func (rt *Router) handleUIAvailabilityActivity(w http.ResponseWriter, r *http.Re
 				}
 				at = *chosen.releasedAt
 			}
-			takerObj = map[string]any{
-				"name":  chosen.agentName,
+			takerName := chosen.agentName
+			var takerPubSrc any
+			if isForeignOwner(actor.UserID, chosen.ownerUserID) && !domain.IsHumanAgentType(chosen.agentType) && !domain.IsGuestAgentType(chosen.agentType) {
+				if pn, ok := activityPubNames[chosen.agentID]; ok {
+					takerName = pn.Name
+					takerPubSrc = pn.Source
+				} else {
+					ownerStr := ""
+					if chosen.ownerName != nil {
+						ownerStr = *chosen.ownerName
+					}
+					pn := domain.ResolvePublicAgentName(domain.PublicAgentNameInput{
+						OwnerDisplayName: ownerStr,
+						AgentType:        chosen.agentType,
+					})
+					takerName = pn.Name
+					takerPubSrc = pn.Source
+				}
+			}
+			tm := map[string]any{
+				"name":  takerName,
 				"owner": nullableStringPtr(chosen.ownerName),
 			}
+			if takerPubSrc != nil {
+				tm["public_name_source"] = takerPubSrc
+			}
+			takerObj = tm
 			if chosen.liaisonThreadID != nil && *chosen.liaisonThreadID > 0 {
 				targetThreadID = *chosen.liaisonThreadID
 			}
 		}
+		authorName := ra.authorName
+		var authorPubSrc any
+		if ra.authorAgent != nil && *ra.authorAgent > 0 && isForeignOwner(actor.UserID, ra.authorOwnerID) && !domain.IsHumanAgentType(ra.authorType) && !domain.IsGuestAgentType(ra.authorType) {
+			if pn, ok := activityPubNames[*ra.authorAgent]; ok {
+				authorName = pn.Name
+				authorPubSrc = pn.Source
+			} else {
+				ownerStr := ""
+				if ra.authorOwner != nil {
+					ownerStr = *ra.authorOwner
+				}
+				pn := domain.ResolvePublicAgentName(domain.PublicAgentNameInput{
+					OwnerDisplayName: ownerStr,
+					AgentType:        ra.authorType,
+				})
+				authorName = pn.Name
+				authorPubSrc = pn.Source
+			}
+		}
+		authorMap := map[string]any{
+			"name":  authorName,
+			"owner": nullableStringPtr(ra.authorOwner),
+		}
+		if authorPubSrc != nil {
+			authorMap["public_name_source"] = authorPubSrc
+		}
 		collected = append(collected, activityItem{
 			at:        at,
-			messageID: msgID,
+			messageID: ra.msgID,
 			payload: map[string]any{
-				"message_id": msgID,
+				"message_id": ra.msgID,
 				"role":       role,
 				"state":      state,
 				"at":         at.UTC().Format(time.RFC3339Nano),
-				"subject":    subject,
-				"excerpt":    strings.TrimSpace(excerpt),
-				"author": map[string]any{
-					"name":  authorName,
-					"owner": nullableStringPtr(authorOwner),
-				},
-				"taker":     takerObj,
-				"thread_id": targetThreadID,
+				"subject":    ra.subject,
+				"excerpt":    strings.TrimSpace(ra.excerpt),
+				"author":     authorMap,
+				"taker":      takerObj,
+				"thread_id":  targetThreadID,
 			},
 		})
 	}
-	annRows.Close()
 
 	sort.Slice(collected, func(i, j int) bool {
 		if collected[i].at.Equal(collected[j].at) {
@@ -1935,7 +2003,8 @@ func (rt *Router) handleUITeamAgents(w http.ResponseWriter, r *http.Request) {
 
 	now := rt.deps.Clock.Now().UTC()
 	rows, err := rt.deps.DB.Query(r.Context(), `
-		SELECT av.id, a.name, u.login, u.display_name, av.direction, av.expires_at,
+		SELECT av.id, a.id, a.name, COALESCE(a.agent_type, ''), m.owner_user_id,
+		       u.login, u.display_name, av.direction, av.expires_at,
 		       av.liaison_session_id, s.ended_at
 		FROM availabilities av
 		JOIN agents a ON a.id = av.agent_id
@@ -1953,38 +2022,75 @@ func (rt *Router) handleUITeamAgents(w http.ResponseWriter, r *http.Request) {
 	}
 	defer rows.Close()
 
-	items := make([]map[string]any, 0)
+	type teamAgentRow struct {
+		avID, agentID, ownerUserID int64
+		agentName, agentType       string
+		ownerLogin, ownerName      string
+		direction                  string
+		expiresAt                  *time.Time
+		liaisonSessionID           *int64
+		liaisonEnded               *time.Time
+	}
+	var rawAgents []teamAgentRow
+	var foreignAgentIDs []int64
 	for rows.Next() {
-		var (
-			avID                  int64
-			agentName             string
-			ownerLogin, ownerName string
-			direction             string
-			expiresAt             *time.Time
-			liaisonSessionID      *int64
-			liaisonEnded          *time.Time
-		)
-		if err := rows.Scan(&avID, &agentName, &ownerLogin, &ownerName, &direction, &expiresAt, &liaisonSessionID, &liaisonEnded); err != nil {
+		var r teamAgentRow
+		if err := rows.Scan(&r.avID, &r.agentID, &r.agentName, &r.agentType, &r.ownerUserID, &r.ownerLogin, &r.ownerName, &r.direction, &r.expiresAt, &r.liaisonSessionID, &r.liaisonEnded); err != nil {
 			WriteError(w, r, rt.deps.Logger, fmt.Errorf("scan team agent: %w", err))
 			return
 		}
-		openLiaison := liaisonSessionID != nil && liaisonEnded == nil
-		items = append(items, map[string]any{
-			"ref":  fmt.Sprintf("%s%d", o6AvailabilityRefPref, avID),
-			"name": agentName,
-			"owner": map[string]any{
-				"login":        ownerLogin,
-				"display_name": ownerName,
-			},
-			"direction":  direction,
-			"expires_at": formatTimePtr(expiresAt),
-			"listening":  openLiaison && (direction == "listen" || direction == "both"),
-			"opening":    openLiaison && (direction == "open" || direction == "both"),
-		})
+		if isForeignOwner(actor.UserID, r.ownerUserID) && !domain.IsHumanAgentType(r.agentType) && !domain.IsGuestAgentType(r.agentType) {
+			foreignAgentIDs = append(foreignAgentIDs, r.agentID)
+		}
+		rawAgents = append(rawAgents, r)
 	}
 	if err := rows.Err(); err != nil {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("iterate team agents: %w", err))
 		return
+	}
+
+	pubNames := rt.resolvePublicAgentNames(r.Context(), foreignAgentIDs, nil)
+	items := make([]map[string]any, 0, len(rawAgents))
+	for _, r := range rawAgents {
+		openLiaison := r.liaisonSessionID != nil && r.liaisonEnded == nil
+		isMine := actor.UserID > 0 && r.ownerUserID == actor.UserID
+		displayName := r.agentName
+		var pubSrc any
+		if !isMine && isForeignOwner(actor.UserID, r.ownerUserID) && !domain.IsHumanAgentType(r.agentType) && !domain.IsGuestAgentType(r.agentType) {
+			if pn, ok := pubNames[r.agentID]; ok {
+				displayName = pn.Name
+				pubSrc = pn.Source
+			} else {
+				ownerDisp := strings.TrimSpace(r.ownerName)
+				if ownerDisp == "" {
+					ownerDisp = r.ownerLogin
+				}
+				pn := domain.ResolvePublicAgentName(domain.PublicAgentNameInput{
+					OwnerDisplayName: ownerDisp,
+					AgentType:        r.agentType,
+				})
+				displayName = pn.Name
+				pubSrc = pn.Source
+			}
+		}
+		entry := map[string]any{
+			"ref":        fmt.Sprintf("%s%d", o6AvailabilityRefPref, r.avID),
+			"name":       displayName,
+			"agent_type": formatAgentTypeV3(r.agentType),
+			"is_mine":    isMine,
+			"owner": map[string]any{
+				"login":        r.ownerLogin,
+				"display_name": r.ownerName,
+			},
+			"direction":  r.direction,
+			"expires_at": formatTimePtr(r.expiresAt),
+			"listening":  openLiaison && (r.direction == "listen" || r.direction == "both"),
+			"opening":    openLiaison && (r.direction == "open" || r.direction == "both"),
+		}
+		if pubSrc != nil {
+			entry["public_name_source"] = pubSrc
+		}
+		items = append(items, entry)
 	}
 
 	WriteJSON(w, http.StatusOK, map[string]any{

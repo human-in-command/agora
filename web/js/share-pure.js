@@ -18,6 +18,7 @@
 
 /** "Essai › Recette"; '' without a team. */
 import { tp } from './i18n-pure.js';
+import { externalAgentDisplayName, publicNameSource, shouldAppendOwner } from './agent-name-pure.js';
 export function teamLabel(sharing) {
   const t = sharing && sharing.team;
   return t ? [t.organization, t.name].filter(Boolean).join(' › ') : '';
@@ -72,10 +73,13 @@ export function threadLinks(keys, tid) {
   return [...keys].filter((k) => k.startsWith(pre));
 }
 
-/** "essai-claude (Essai)": the name and, if different, the owner. */
+/** "Billing Platform · Claude Code (Alice)" or localized neutral fallback without duplicating owner. */
 export function who(x) {
-  if (!x || !x.name) return '—';
-  return x.owner && x.owner !== x.name ? `${x.name} (${x.owner})` : x.name;
+  if (!x) return '—';
+  const name = publicNameSource(x) ? externalAgentDisplayName(x) : x.name;
+  if (!name) return '—';
+  if (!shouldAppendOwner(x)) return name;
+  return x.owner && x.owner !== name ? `${name} (${x.owner})` : name;
 }
 
 const STATES = { open: 'part.st_open', taken: 'part.st_taken', released: 'part.st_released', revoked: 'part.st_revoked' };

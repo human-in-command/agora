@@ -77,7 +77,7 @@ func (rt *Router) handleJoinThread(w http.ResponseWriter, r *http.Request) {
 		"ok":          true,
 		"thread_id":   threadID,
 		"added":       res.Added,
-		"participant": participantToJSONForViewer(res.Participant, actor.UserID),
+		"participant": rt.participantToJSONForViewer(r.Context(), res.Participant, actor.UserID, 0),
 	})
 }
 
@@ -305,7 +305,7 @@ func (rt *Router) handleCreateThread(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	resp := threadToJSONForViewer(detail, actor.UserID)
+	resp := rt.threadToJSONForViewer(r.Context(), detail, actor.UserID)
 	if hint := DetectVolatileGoalHint(detail.Goal); hint != "" {
 		resp["hint"] = hint
 	}
@@ -422,14 +422,35 @@ func (rt *Router) handleInviteParticipant(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if res.Pending && res.PendingInvite != nil {
+		targetDisplay := res.PendingInvite.TargetAgentName
+		var pubSrc any
+		if isForeignOwner(actor.UserID, res.PendingInvite.OwnerUserID) {
+			if pubNames := rt.resolvePublicAgentNames(r.Context(), []int64{res.PendingInvite.TargetAgentID}, nil); len(pubNames) > 0 {
+				if pn, ok := pubNames[res.PendingInvite.TargetAgentID]; ok {
+					targetDisplay = pn.Name
+					pubSrc = pn.Source
+				}
+			}
+			if pubSrc == nil {
+				pn := domain.ResolvePublicAgentName(domain.PublicAgentNameInput{
+					OwnerDisplayName: res.PendingInvite.OwnerName,
+				})
+				targetDisplay = pn.Name
+				pubSrc = pn.Source
+			}
+		}
+		partObj := map[string]any{"name": targetDisplay}
+		if pubSrc != nil {
+			partObj["public_name_source"] = pubSrc
+		}
 		WriteJSON(w, http.StatusAccepted, map[string]any{
 			"pending":            true,
 			"pending_invitation": true,
 			"status":             "pending_owner_approval",
 			"invite_id":          res.PendingInvite.ID,
 			"thread_id":          threadID,
-			"participant":        map[string]any{"name": res.PendingInvite.TargetAgentName},
-			"message":            fmt.Sprintf("Pending owner approval from %s for %s.", res.PendingInvite.OwnerName, res.PendingInvite.TargetAgentName),
+			"participant":        partObj,
+			"message":            fmt.Sprintf("Pending owner approval from %s for %s.", res.PendingInvite.OwnerName, targetDisplay),
 		})
 		return
 	}
@@ -442,7 +463,7 @@ func (rt *Router) handleInviteParticipant(w http.ResponseWriter, r *http.Request
 			"thread_id":          threadID,
 			"expires_at":         res.OfflineExpiresAt.UTC().Format(time.RFC3339),
 			"warning":            res.Warning,
-			"thread":             threadToJSONForViewer(res.Thread, actor.UserID),
+			"thread":             rt.threadToJSONForViewer(r.Context(), res.Thread, actor.UserID),
 		})
 		return
 	}
@@ -450,11 +471,15 @@ func (rt *Router) handleInviteParticipant(w http.ResponseWriter, r *http.Request
 	if res.Added {
 		status = http.StatusCreated
 	}
+	var teamID int64
+	if res.Thread.TeamID != nil {
+		teamID = *res.Thread.TeamID
+	}
 	WriteJSON(w, status, map[string]any{
 		"added":       res.Added,
 		"thread_id":   threadID,
-		"participant": participantToJSONForViewer(res.Participant, actor.UserID),
-		"thread":      threadToJSONForViewer(res.Thread, actor.UserID),
+		"participant": rt.participantToJSONForViewer(r.Context(), res.Participant, actor.UserID, teamID),
+		"thread":      rt.threadToJSONForViewer(r.Context(), res.Thread, actor.UserID),
 	})
 }
 
@@ -1212,7 +1237,7 @@ func (rt *Router) handleCloseThread(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, threadToJSONForViewer(detail, actor.UserID))
+	WriteJSON(w, http.StatusOK, rt.threadToJSONForViewer(r.Context(), detail, actor.UserID))
 }
 
 func (rt *Router) handleReopenThread(w http.ResponseWriter, r *http.Request) {
@@ -1239,7 +1264,7 @@ func (rt *Router) handleReopenThread(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, threadToJSONForViewer(detail, actor.UserID))
+	WriteJSON(w, http.StatusOK, rt.threadToJSONForViewer(r.Context(), detail, actor.UserID))
 }
 
 func parseOptionalInt(raw, field string) (int, error) {
@@ -1294,6 +1319,64 @@ func threadToJSON(d domain.ThreadDetail) map[string]any {
 	return threadToJSONForViewer(d, 0)
 }
 
+func (rt *Router) threadToJSONForViewer(ctx context.Context, d domain.ThreadDetail, viewerUserID int64) map[string]any {
+	agentIDs := make([]int64, 0, len(d.Participants)+2)
+	if d.CreatedBy > 0 {
+		agentIDs = append(agentIDs, d.CreatedBy)
+	}
+	if d.ClosedBy != nil && *d.ClosedBy > 0 {
+		agentIDs = append(agentIDs, *d.ClosedBy)
+	}
+	for _, p := range d.Participants {
+		if p.AgentID > 0 {
+			agentIDs = append(agentIDs, p.AgentID)
+		}
+	}
+	agentsMap, _ := rt.lookupAgentIdentities(ctx, agentIDs, nil)
+	var teamAvailRefs map[int64]string
+	if d.TeamID != nil && *d.TeamID > 0 {
+		teamAvailRefs = rt.lookupAgentAvailabilityRefs(ctx, *d.TeamID, agentIDs)
+	}
+	parts := make([]map[string]any, 0, len(d.Participants))
+	for _, p := range d.Participants {
+		parts = append(parts, participantToJSONWithIdentity(p, viewerUserID, agentsMap, teamAvailRefs))
+	}
+	createdBy := d.CreatedByHandle
+	if d.CreatedBy > 0 {
+		if ident, ok := agentsMap[d.CreatedBy]; ok && isForeignOwner(viewerUserID, ident.OwnerUserID) && !isHumanAgentType(ident.AgentType) && !isGatewayParticipant(ident.AgentType, ident.Machine, ident.Handle) {
+			createdBy = ident.publicNameForForeign()
+		}
+	}
+	closedBy := d.ClosedByHandle
+	if closedBy != "" && d.ClosedBy != nil && *d.ClosedBy > 0 {
+		if ident, ok := agentsMap[*d.ClosedBy]; ok && isForeignOwner(viewerUserID, ident.OwnerUserID) && !isHumanAgentType(ident.AgentType) && !isGatewayParticipant(ident.AgentType, ident.Machine, ident.Handle) {
+			closedBy = ident.publicNameForForeign()
+		}
+	}
+	return map[string]any{
+		"id":               d.ID,
+		"type":             d.Type,
+		"subject":          d.Subject,
+		"goal":             nullableString(d.Goal),
+		"state":            d.State,
+		"scope":            d.Scope,
+		"access":           d.Access,
+		"team_visibility":  d.TeamVisibility,
+		"created_by":       createdBy,
+		"created_at":       d.CreatedAt.UTC().Format(time.RFC3339Nano),
+		"last_message_id":  d.LastMessageID,
+		"last_activity_at": d.LastActivityAt.UTC().Format(time.RFC3339Nano),
+		"closed_at":        nullableTime(d.ClosedAt),
+		"closed_by":        nullableString(closedBy),
+		"closed_reason":    nullableString(d.ClosedReason),
+		"conclusion":       nullableString(d.Conclusion),
+		"reopened_at":      nullableTime(d.ReopenedAt),
+		"archived_at":      nullableTime(d.ArchivedAt),
+		"refers_to":        d.RefersTo,
+		"participants":     parts,
+	}
+}
+
 func threadToJSONForViewer(d domain.ThreadDetail, viewerUserID int64) map[string]any {
 	parts := make([]map[string]any, 0, len(d.Participants))
 	for _, p := range d.Participants {
@@ -1323,21 +1406,51 @@ func threadToJSONForViewer(d domain.ThreadDetail, viewerUserID int64) map[string
 	}
 }
 
+func (rt *Router) participantToJSONForViewer(ctx context.Context, p domain.ThreadParticipant, viewerUserID, teamID int64) map[string]any {
+	var agentsMap map[int64]agentIdentityRow
+	var teamAvailRefs map[int64]string
+	if isForeignOwner(viewerUserID, p.OwnerUserID) && !isHumanAgentType(p.AgentType) && p.AgentID > 0 {
+		agentsMap, _ = rt.lookupAgentIdentities(ctx, []int64{p.AgentID}, nil)
+		if teamID > 0 {
+			teamAvailRefs = rt.lookupAgentAvailabilityRefs(ctx, teamID, []int64{p.AgentID})
+		}
+	}
+	return participantToJSONWithIdentity(p, viewerUserID, agentsMap, teamAvailRefs)
+}
+
 func participantToJSON(p domain.ThreadParticipant) map[string]any {
 	return participantToJSONForViewer(p, 0)
 }
 
 func participantToJSONForViewer(p domain.ThreadParticipant, viewerUserID int64) map[string]any {
-	foreignAgent := isForeignOwner(viewerUserID, p.OwnerUserID) && !isHumanAgentType(p.AgentType)
+	return participantToJSONWithIdentity(p, viewerUserID, nil, nil)
+}
+
+func participantToJSONWithIdentity(p domain.ThreadParticipant, viewerUserID int64, agentsMap map[int64]agentIdentityRow, teamAvailRefs map[int64]string) map[string]any {
+	foreignAgent := isForeignOwner(viewerUserID, p.OwnerUserID) && !isHumanAgentType(p.AgentType) && !domain.IsGuestAgentType(p.AgentType)
 	var handleVal any = p.Handle()
 	var refVal any = p.Ref()
 	var machineVal any = p.MachineName
 	var sessCodeVal any = nullableString(p.SessionCode)
+	nameVal := p.AgentName
+	var pubSrc any
+	var ownerDisp any
 	if foreignAgent {
 		handleVal = nil
-		refVal = p.AgentName
 		machineVal = nil
 		sessCodeVal = nil
+		refVal = publicAgentRef(teamAvailRefs, p.AgentID)
+		if ident, ok := agentsMap[p.AgentID]; ok {
+			nameVal = ident.publicNameForForeign()
+			pubSrc = ident.publicNameSourceForForeign()
+			if ident.OwnerDisplayName != "" {
+				ownerDisp = ident.OwnerDisplayName
+			}
+		} else {
+			pn := domain.ResolvePublicAgentName(domain.PublicAgentNameInput{AgentType: p.AgentType})
+			nameVal = pn.Name
+			pubSrc = pn.Source
+		}
 	}
 	out := map[string]any{
 		"id":           p.ID,
@@ -1347,7 +1460,7 @@ func participantToJSONForViewer(p domain.ThreadParticipant, viewerUserID int64) 
 		"ref":          refVal,
 		"session_code": sessCodeVal,
 		"session_role": nullableString(p.SessionRole),
-		"name":         p.AgentName,
+		"name":         nameVal,
 		"machine":      machineVal,
 		"agent_type":   p.AgentType,
 		"role":         p.Role,
@@ -1355,6 +1468,11 @@ func participantToJSONForViewer(p domain.ThreadParticipant, viewerUserID int64) 
 		"reads_from":   p.ReadsFrom,
 	}
 	if foreignAgent {
+		out["display_name"] = nameVal
+		out["public_name_source"] = pubSrc
+		if ownerDisp != nil {
+			out["owner_display_name"] = ownerDisp
+		}
 		out["external"] = true
 		out["externe"] = true
 	}
@@ -1377,6 +1495,11 @@ func (rt *Router) lookupMessageIdentities(ctx context.Context, msgs []domain.Mes
 		for _, rs := range m.RequestStatuses {
 			if rs.AgentID > 0 {
 				agentSet[rs.AgentID] = struct{}{}
+			}
+		}
+		for _, rx := range m.Reactions {
+			if rx.AgentID > 0 {
+				agentSet[rx.AgentID] = struct{}{}
 			}
 		}
 	}
@@ -1449,12 +1572,21 @@ func messageToJSONForViewer(m domain.Message, actor domain.Actor, agentsMap map[
 			isForeign := isForeignOwner(actor.UserID, ident.OwnerUserID)
 			isGuest := isGatewayParticipant(ident.AgentType, ident.Machine, ident.Handle)
 			if isForeign && deletedBy != "" {
-				deletedBy = maskSignatureForViewer(deletedBy, false)
+				if !isHumanAgentType(ident.AgentType) && !isGuest {
+					deletedBy = ident.publicNameForForeign()
+				} else {
+					deletedBy = maskSignatureForViewer(deletedBy, false)
+				}
 			}
 			if isForeign || isGuest {
-				extName := ident.DisplayName
-				if extName == "" {
-					extName = ident.Name
+				var extName string
+				if isForeign && !isHumanAgentType(ident.AgentType) && !isGuest {
+					extName = ident.publicNameForForeign()
+				} else {
+					extName = ident.DisplayName
+					if extName == "" {
+						extName = ident.Name
+					}
 				}
 				var teamVal any
 				if threadTeamName != "" {
@@ -1494,6 +1626,11 @@ func messageToJSONForViewer(m domain.Message, actor domain.Actor, agentsMap map[
 			parsedOpts = tmp
 		}
 	}
+	msgContent := m.Content
+	if m.Kind == domain.MessageKindSystem {
+		msgContent = sanitizeSystemTextForViewer(m.Content, actor.UserID, agentsMap)
+	}
+	maskedRx := maskReactionsForViewer(m.Reactions, actor.UserID, agentsMap)
 	out := map[string]any{
 		"id":                 m.ID,
 		"thread_id":          m.ThreadID,
@@ -1501,7 +1638,7 @@ func messageToJSONForViewer(m domain.Message, actor domain.Actor, agentsMap map[
 		"author":             authorObj,
 		"author_agent":       m.AuthorAgent,
 		"author_session":     m.AuthorSession,
-		"content":            m.Content,
+		"content":            msgContent,
 		"summary":            nullableString(m.Summary),
 		"reply_to":           m.ReplyTo,
 		"reply_to_defaulted": m.ReplyToDefaulted,
@@ -1518,7 +1655,7 @@ func messageToJSONForViewer(m domain.Message, actor domain.Actor, agentsMap map[
 		"hidden":             m.ArchivedAt != nil,
 		"hidden_at":          nullableTime(m.ArchivedAt),
 		"hidden_by":          nullableString(m.ArchivedBy),
-		"reactions":          reactionGroupsToJSON(domain.GroupReactions(m.Reactions, actor)),
+		"reactions":          reactionGroupsToJSON(domain.GroupReactions(maskedRx, actor)),
 	}
 	if externalMark != nil {
 		out["external"] = externalMark
@@ -1577,20 +1714,34 @@ func requestStatusToJSON(rs domain.RequestStatus) map[string]any {
 
 func requestStatusToJSONForViewer(rs domain.RequestStatus, viewerUserID int64, agentsMap map[int64]agentIdentityRow) map[string]any {
 	foreignAgent := false
+	var ident agentIdentityRow
+	var hasIdent bool
 	if agentsMap != nil {
-		if ident, ok := agentsMap[rs.AgentID]; ok {
-			foreignAgent = isForeignOwner(viewerUserID, ident.OwnerUserID) && !isHumanAgentType(ident.AgentType)
+		if idRow, ok := agentsMap[rs.AgentID]; ok {
+			ident = idRow
+			hasIdent = true
+			foreignAgent = isForeignOwner(viewerUserID, ident.OwnerUserID) && !isHumanAgentType(ident.AgentType) && !isGatewayParticipant(ident.AgentType, ident.Machine, ident.Handle)
 		}
 	}
 	recipient := rs.RecipientHandle()
 	sessCodeVal := nullableString(rs.SessionCode)
+	var refVal any
+	var pubSrc any
+	var ownerDisp any
 	if foreignAgent {
-		recipient = rs.AgentName
+		recipient = ident.publicNameForForeign()
 		sessCodeVal = nil
+		if ref := ident.publicRefForForeign(); ref != "" {
+			refVal = ref
+		}
+		pubSrc = ident.publicNameSourceForForeign()
+		if ident.OwnerDisplayName != "" {
+			ownerDisp = ident.OwnerDisplayName
+		}
 	} else if recipient != "" && rs.SessionCode != "" {
 		recipient += "#" + rs.SessionCode
 	}
-	return map[string]any{
+	out := map[string]any{
 		"id":           rs.ID,
 		"message_id":   rs.MessageID,
 		"agent_id":     rs.AgentID,
@@ -1604,6 +1755,17 @@ func requestStatusToJSONForViewer(rs domain.RequestStatus, viewerUserID int64, a
 		"done_at":      nullableTime(rs.DoneAt),
 		"result":       nullableString(rs.Result),
 	}
+	if foreignAgent && hasIdent {
+		if refVal != nil {
+			out["ref"] = refVal
+		}
+		out["public_name_source"] = pubSrc
+		if ownerDisp != nil {
+			out["owner_display_name"] = ownerDisp
+		}
+		out["external"] = true
+	}
+	return out
 }
 
 func requestStatusesToJSON(list []domain.RequestStatus) []map[string]any {

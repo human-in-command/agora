@@ -34,7 +34,7 @@ const MODULES = ['app.js', 'core.js', 'core-pure.js', 'startup-pure.js', 'for-yo
   'admin-console-pure.js', 'machines.js',
   'session-actions.js', 'session-actions-pure.js', 'sessions.js', 'usage.js', 'usage-pure.js', 'api-prices.js', 'plans.js',
   'plan-metering.js', 'people.js', 'people-pure.js', 'human-presence-pure.js', 'layouts.js', 'layout-pure.js',
-  'one-to-one-thread-pure.js', 'share-pure.js', 'download-pure.js', 'thread-sections-pure.js',
+  'one-to-one-thread-pure.js', 'share-pure.js', 'agent-name-pure.js', 'download-pure.js', 'thread-sections-pure.js',
   'change-pure.js', 'sessions-pure.js', 'handoff-pure.js', 'auto-handoff.js', 'auto-handoff-pure.js', 'machines-pure.js', 'machines-view-pure.js', 'attachments.js', 'attachments-pure.js', 'wakeups-pure.js',
   'reconnect-pure.js', 'neighborhood-pure.js', 'logins-pure.js', 'passkeys-pure.js', 'for-you-pure.js',
   'secret.js', 'secret-pure.js', 'paths-pure.js', 'tints-pure.js', 'model-pure.js',

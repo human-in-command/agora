@@ -466,7 +466,8 @@ func (rt *Router) loadDeckInboxItems(
 		       COALESCE(NULLIF(d.state, ''), 'published'), COALESCE(d.round, 1), d.ready_at,
 		       d.created_at, d.archived_at, d.pinned_at, d.pinned_by, d.owner_agent,
 		       t.state, t.closed_at,
-		       COALESCE(oa.name, ''), COALESCE(cs.role, ''),
+		       COALESCE(oa.name, ''), COALESCE(oa.agent_type, ''), COALESCE(oa.user_id, om.owner_user_id, 0),
+		       COALESCE(NULLIF(ou.display_name, ''), ou.login, ''), COALESCE(cs.role, ''),
 		       dr.seen_at, COALESCE(dr.max_block_id, 0), COALESCE(dr.max_remark_id, 0), COALESCE(dr.max_version_id, 0),
 		       dr.opened_at, dr.filed_at, dr.filed_comment, dr.dismissed_at,
 		       (SELECT COUNT(*) FROM blocks b WHERE b.deck_id = d.id AND b.archived_at IS NULL) AS live_blocks,
@@ -488,6 +489,8 @@ func (rt *Router) loadDeckInboxItems(
 		FROM decks d
 		JOIN threads t ON t.id = d.thread_id
 		LEFT JOIN agents oa ON oa.id = d.owner_agent
+		LEFT JOIN machines om ON om.id = oa.machine_id
+		LEFT JOIN users ou ON ou.id = COALESCE(oa.user_id, om.owner_user_id)
 		LEFT JOIN sessions cs ON cs.id = d.created_session
 		LEFT JOIN deck_reads dr ON dr.deck_id = d.id AND dr.user_id = $1
 		WHERE %s
@@ -499,16 +502,26 @@ func (rt *Router) loadDeckInboxItems(
 	}
 	defer rows.Close()
 
+	type foreignDeckOwner struct {
+		idx       int
+		agentID   int64
+		agentType string
+		ownerName string
+	}
+	var foreignDecks []foreignDeckOwner
+	var foreignDeckAgentIDs []int64
 	deckRows := make([]deckInboxRow, 0)
 	deckIDs := make([]int64, 0)
 	for rows.Next() {
 		var r deckInboxRow
+		var oaType, oaOwnerName string
+		var oaOwnerID int64
 		if err := rows.Scan(
 			&r.ID, &r.ThreadID, &r.ThreadSubject, &r.Title, &r.Nature, &r.Audience,
 			&r.DeckState, &r.Round, &r.ReadyAt,
 			&r.CreatedAt, &r.ArchivedAt, &r.PinnedAt, &r.PinnedBy, &r.OwnerAgent,
 			&r.ThreadState, &r.ThreadClosedAt,
-			&r.Author, &r.AuthorRole,
+			&r.Author, &oaType, &oaOwnerID, &oaOwnerName, &r.AuthorRole,
 			&r.SeenAt, &r.MaxBlockID, &r.MaxRemarkID, &r.MaxVersionID,
 			&r.OpenedAt, &r.FiledAt, &r.FiledComment, &r.DismissedAt,
 			&r.LiveBlocks, &r.VersionMax, &r.WaitingAgent,
@@ -518,14 +531,37 @@ func (rt *Router) loadDeckInboxItems(
 		}
 		r.Nature = normalizeDeckNature(r.Nature)
 		r.Audience = normalizeDeckAudience(r.Audience)
+		idx := len(deckRows)
 		deckRows = append(deckRows, r)
 		deckIDs = append(deckIDs, r.ID)
+		if r.OwnerAgent > 0 && isForeignOwner(userID, oaOwnerID) && !domain.IsHumanAgentType(oaType) && !domain.IsGuestAgentType(oaType) {
+			foreignDecks = append(foreignDecks, foreignDeckOwner{
+				idx:       idx,
+				agentID:   r.OwnerAgent,
+				agentType: oaType,
+				ownerName: oaOwnerName,
+			})
+			foreignDeckAgentIDs = append(foreignDeckAgentIDs, r.OwnerAgent)
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate deck inbox rows: %w", err)
 	}
 	if len(deckIDs) == 0 {
 		return nil, nil
+	}
+	if len(foreignDecks) > 0 {
+		pubNames := rt.resolvePublicAgentNames(ctx, foreignDeckAgentIDs, nil)
+		for _, fd := range foreignDecks {
+			if pn, ok := pubNames[fd.agentID]; ok {
+				deckRows[fd.idx].Author = pn.Name
+			} else {
+				deckRows[fd.idx].Author = domain.ResolvePublicAgentName(domain.PublicAgentNameInput{
+					OwnerDisplayName: fd.ownerName,
+					AgentType:        fd.agentType,
+				}).Name
+			}
+		}
 	}
 
 	toReviewByDeck, err := rt.loadDeckToReviewCounts(ctx, deckIDs)

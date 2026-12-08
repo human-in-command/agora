@@ -387,6 +387,9 @@ func (r *SessionRepo) ListAndMarkWelcomeRequests(ctx context.Context, agentID, s
 		SELECT m.id,
 		       m.thread_id,
 		       t.subject,
+		       COALESCE(a.id, 0),
+		       COALESCE(a.agent_type, ''),
+		       COALESCE(NULLIF(au.display_name, ''), au.login, ''),
 		       CASE
 		         WHEN a.id IS NULL THEN 'Agora'
 		         WHEN a.agent_type IN ('human', 'humain') THEN a.name || '@agora'
@@ -414,6 +417,7 @@ func (r *SessionRepo) ListAndMarkWelcomeRequests(ctx context.Context, agentID, s
 		LEFT JOIN machines vm ON vm.id = va.machine_id
 		LEFT JOIN agents a ON a.id = m.author_agent
 		LEFT JOIN machines am ON am.id = a.machine_id
+		LEFT JOIN users au ON au.id = COALESCE(a.user_id, am.owner_user_id)
 		WHERE rs.agent_id = $1
 		  AND (rs.session_id IS NULL OR rs.session_id = $2)
 		  AND rs.done_at IS NULL
@@ -431,18 +435,25 @@ func (r *SessionRepo) ListAndMarkWelcomeRequests(ctx context.Context, agentID, s
 	defer rows.Close()
 
 	type rawReq struct {
-		item      domain.WelcomeRequestItem
-		rsID      int64
-		startedAt *time.Time
+		item          domain.WelcomeRequestItem
+		authorAgentID int64
+		authorType    string
+		authorOwner   string
+		rsID          int64
+		startedAt     *time.Time
 	}
 	var raw []rawReq
 	var msgIDs []int64
+	var foreignAuthorIDs []int64
 	for rows.Next() {
 		var rr rawReq
 		if err := rows.Scan(
 			&rr.item.ID,
 			&rr.item.Thread.ID,
 			&rr.item.Thread.Subject,
+			&rr.authorAgentID,
+			&rr.authorType,
+			&rr.authorOwner,
 			&rr.item.From,
 			&rr.item.External,
 			&rr.item.CreatedAt,
@@ -454,12 +465,31 @@ func (r *SessionRepo) ListAndMarkWelcomeRequests(ctx context.Context, agentID, s
 		); err != nil {
 			return nil, 0, fmt.Errorf("scan welcome request: %w", err)
 		}
+		if rr.item.External && rr.authorAgentID > 0 && !domain.IsHumanAgentType(rr.authorType) && !domain.IsGuestAgentType(rr.authorType) {
+			foreignAuthorIDs = append(foreignAuthorIDs, rr.authorAgentID)
+		}
 		rr.item.Ago = domain.WelcomeAgo(rr.item.CreatedAt, now)
 		raw = append(raw, rr)
 		msgIDs = append(msgIDs, rr.item.ID)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, 0, fmt.Errorf("iterate welcome requests: %w", err)
+	}
+	if len(foreignAuthorIDs) > 0 {
+		pubNames := resolvePublicAgentNames(ctx, q, foreignAuthorIDs, nil)
+		for i := range raw {
+			rr := &raw[i]
+			if rr.item.External && rr.authorAgentID > 0 && !domain.IsHumanAgentType(rr.authorType) && !domain.IsGuestAgentType(rr.authorType) {
+				if pn, ok := pubNames[rr.authorAgentID]; ok {
+					rr.item.From = pn.Name
+				} else {
+					rr.item.From = domain.ResolvePublicAgentName(domain.PublicAgentNameInput{
+						OwnerDisplayName: rr.authorOwner,
+						AgentType:        rr.authorType,
+					}).Name
+				}
+			}
+		}
 	}
 
 	// Mark listed requests as received (first receipt wins).

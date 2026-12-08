@@ -583,7 +583,7 @@ func TestSecuritySealing_PG17(t *testing.T) {
 		if thResp.StatusCode != http.StatusOK {
 			t.Fatalf("GET /threads/%d status=%d body=%s", sharedTID, thResp.StatusCode, thRaw)
 		}
-		for _, bad := range []string{"alpha-vault-box", "alpha-vault-repo", "av000"} {
+		for _, bad := range []string{"alpha-vault-box", "alpha-vault-repo", "av000", "alpha-worker"} {
 			if strings.Contains(thRaw, bad) {
 				t.Errorf("SECURITY LEAK: GET /threads/%d exposed %q to userB: %s", sharedTID, bad, thRaw)
 			}
@@ -593,8 +593,8 @@ func TestSecuritySealing_PG17(t *testing.T) {
 			t.Fatalf("expected 1 wakeup in GET /threads/%d, got %d", sharedTID, len(wakes))
 		}
 		w0 := wakes[0].(map[string]any)
-		if w0["set_by"] != "alpha-worker" || w0["set_by_session"] != nil {
-			t.Errorf("expected masked foreign wakeup author (set_by=alpha-worker, set_by_session=nil), got set_by=%v set_by_session=%v", w0["set_by"], w0["set_by_session"])
+		if w0["set_by"] != "agent of Owner A · Claude Code" || w0["set_by_session"] != nil {
+			t.Errorf("expected masked foreign wakeup author (set_by=agent of Owner A · Claude Code, set_by_session=nil), got set_by=%v set_by_session=%v", w0["set_by"], w0["set_by_session"])
 		}
 
 		// (6) GET /api/v3/activity working_threads as User B (viewer filtering)

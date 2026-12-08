@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -2344,6 +2345,10 @@ func (r *ContentRepo) ListGatewayMessages(ctx context.Context, threadID int64, s
 	rows, err := q.Query(ctx, `
 		SELECT
 			msg.id, msg.kind, msg.content, msg.created_at,
+			COALESCE(a.id, 0),
+			COALESCE(a.agent_type, ''),
+			COALESCE(NULLIF(au.display_name, ''), au.login, ''),
+			COALESCE(s.role, ''),
 			COALESCE(
 				gw.name,
 				CASE
@@ -2369,6 +2374,7 @@ func (r *ContentRepo) ListGatewayMessages(ctx context.Context, threadID int64, s
 		FROM messages msg
 		LEFT JOIN agents a ON a.id = msg.author_agent
 		LEFT JOIN machines m ON m.id = a.machine_id
+		LEFT JOIN users au ON au.id = COALESCE(a.user_id, m.owner_user_id)
 		LEFT JOIN sessions s ON s.id = msg.author_session
 		LEFT JOIN gateways gw ON gw.agent_id = msg.author_agent AND gw.thread_id = msg.thread_id
 		WHERE msg.thread_id = $1
@@ -2383,17 +2389,34 @@ func (r *ContentRepo) ListGatewayMessages(ctx context.Context, threadID int64, s
 	}
 	defer rows.Close()
 
+	type gwRowMeta struct {
+		idx       int
+		agentID   int64
+		agentType string
+		ownerName string
+		sessRole  string
+	}
 	var out []ports.GatewayMessageRow
+	var agentMetas []gwRowMeta
+	var agentIDs []int64
 	for rows.Next() {
 		var (
-			row    ports.GatewayMessageRow
-			evtRaw []byte
+			row       ports.GatewayMessageRow
+			agentID   int64
+			agentType string
+			ownerName string
+			sessRole  string
+			evtRaw    []byte
 		)
 		if err := rows.Scan(
 			&row.Message.ID,
 			&row.Message.Kind,
 			&row.Message.Content,
 			&row.Message.CreatedAt,
+			&agentID,
+			&agentType,
+			&ownerName,
+			&sessRole,
 			&row.Message.Author,
 			&row.Message.AuthorKind,
 			&row.Message.AuthorHandle,
@@ -2408,9 +2431,39 @@ func (r *ContentRepo) ListGatewayMessages(ctx context.Context, threadID int64, s
 				row.EventData = parsed
 			}
 		}
+		idx := len(out)
 		out = append(out, row)
+		if row.Message.AuthorKind == "agent" && agentID > 0 && strings.TrimSpace(sessRole) == "" {
+			agentMetas = append(agentMetas, gwRowMeta{
+				idx:       idx,
+				agentID:   agentID,
+				agentType: agentType,
+				ownerName: ownerName,
+				sessRole:  sessRole,
+			})
+			agentIDs = append(agentIDs, agentID)
+		}
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(agentMetas) > 0 {
+		pubNames := resolvePublicAgentNames(ctx, q, agentIDs, nil)
+		for _, meta := range agentMetas {
+			var pub string
+			if pn, ok := pubNames[meta.agentID]; ok {
+				pub = pn.Name
+			} else {
+				pub = domain.ResolvePublicAgentName(domain.PublicAgentNameInput{
+					OwnerDisplayName: meta.ownerName,
+					AgentType:        meta.agentType,
+				}).Name
+			}
+			out[meta.idx].Message.Author = pub
+			out[meta.idx].Message.AuthorHandle = pub
+		}
+	}
+	return out, nil
 }
 
 func (r *ContentRepo) ResolveThreadHumanAgentIDs(ctx context.Context, thread domain.ThreadSummary, now time.Time) ([]int64, error) {

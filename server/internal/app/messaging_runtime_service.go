@@ -74,10 +74,11 @@ func (s *MessagingService) SendBreadcrumb(ctx context.Context, actor domain.Acto
 		)
 	}
 
-	if !strings.HasPrefix(strings.ToLower(ref), "dispo:") && !strings.ContainsAny(ref, "#@") {
+	lowerRef := strings.ToLower(ref)
+	if !strings.HasPrefix(lowerRef, "dispo:") && !strings.HasPrefix(lowerRef, "agent:") && !strings.ContainsAny(ref, "#@") {
 		ref = "#" + ref
 	}
-	target, rErr := s.resolveTargetInScope(ctx, actor, ref, th.TeamID)
+	target, rErr := s.resolveTargetInScope(ctx, actor, ref, th.ID, th.TeamID)
 	if rErr != nil {
 		return SendBreadcrumbResult{}, rErr
 	}
@@ -582,6 +583,56 @@ func (s *MessagingService) RemoveParticipant(ctx context.Context, actor domain.A
 			if ag.UserID != nil {
 				targetOwnerUserID = *ag.UserID
 			}
+		}
+	} else if agentID, ok := domain.ParsePublicAgentRef(ref); ok {
+		for _, p := range currentParts {
+			if p.AgentID == agentID {
+				targetAgentID = p.AgentID
+				if p.SessionID != nil && !isHumanAgentType(p.AgentType) {
+					sid := *p.SessionID
+					targetSessionID = &sid
+				}
+				targetHandle = p.Handle()
+				targetDisplayRef = p.DisplayRef()
+				targetAgentType = p.AgentType
+				targetOwnerUserID = p.OwnerUserID
+				matchedPart = true
+				break
+			}
+		}
+		if !matchedPart {
+			return RemoveParticipantResult{}, domain.NotFound(
+				apiv3.CodeNoRecipient,
+				fmt.Sprintf("Target agent %q was not found in this thread.", ref),
+				"Verify the participant reference.",
+			)
+		}
+	} else if strings.HasPrefix(strings.ToLower(ref), "dispo:") {
+		if th.TeamID != nil && *th.TeamID > 0 {
+			if t, tErr := s.resolveTargetInScope(ctx, actor, ref, th.ID, th.TeamID); tErr == nil {
+				for _, p := range currentParts {
+					if p.AgentID == t.agentID {
+						targetAgentID = p.AgentID
+						if p.SessionID != nil && !isHumanAgentType(p.AgentType) {
+							sid := *p.SessionID
+							targetSessionID = &sid
+						}
+						targetHandle = p.Handle()
+						targetDisplayRef = p.DisplayRef()
+						targetAgentType = p.AgentType
+						targetOwnerUserID = p.OwnerUserID
+						matchedPart = true
+						break
+					}
+				}
+			}
+		}
+		if !matchedPart {
+			return RemoveParticipantResult{}, domain.NotFound(
+				apiv3.CodeNoRecipient,
+				fmt.Sprintf("Target agent %q was not found in this thread.", ref),
+				"Verify the participant reference.",
+			)
 		}
 	} else {
 		for _, p := range currentParts {

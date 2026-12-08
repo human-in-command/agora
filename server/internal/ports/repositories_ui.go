@@ -27,21 +27,26 @@ type UIUserProfile struct {
 
 // UIPendingRequest represents an open request awaiting human attention.
 type UIPendingRequest struct {
-	MessageID         int64
-	ThreadID          int64
-	ThreadSubject     string
-	AuthorHandle      string
-	AuthorSessionCode *string
-	AuthorSessionRole *string
-	AuthorRepo        *string
-	Content           string
-	Summary           string
-	Options           []byte
-	Recommended       *int
-	CreatedAt         time.Time
-	ReceivedAt        *time.Time
-	StartedAt         *time.Time
-	ETAMinutes        *int
+	MessageID              int64
+	ThreadID               int64
+	ThreadSubject          string
+	AuthorHandle           string
+	AuthorAgentType        string
+	AuthorExternal         bool
+	AuthorPublicNameSource string
+	AuthorOwnerName        string
+	AuthorRef              string
+	AuthorSessionCode      *string
+	AuthorSessionRole      *string
+	AuthorRepo             *string
+	Content                string
+	Summary                string
+	Options                []byte
+	Recommended            *int
+	CreatedAt              time.Time
+	ReceivedAt             *time.Time
+	StartedAt              *time.Time
+	ETAMinutes             *int
 }
 
 // UIProjectAlert represents an unresolved project sheet alert.

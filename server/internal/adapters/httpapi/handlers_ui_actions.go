@@ -553,7 +553,55 @@ func (rt *Router) handleUIPostMessage(w http.ResponseWriter, r *http.Request) {
 		forSession *int64
 	)
 	if body.For != nil && strings.TrimSpace(*body.For) != "" {
-		parsed, ref := domain.ParseAgentTarget(*body.For)
+		rawFor := strings.TrimSpace(*body.For)
+		if agID, ok := domain.ParsePublicAgentRef(rawFor); ok {
+			var foundAgent int64
+			var foundSess *int64
+			qErr := rt.deps.DB.QueryRow(r.Context(), `
+				SELECT tp.agent_id, tp.session_id
+				FROM thread_participants tp
+				WHERE tp.thread_id = $1 AND tp.agent_id = $2
+				ORDER BY (tp.session_id IS NOT NULL) DESC, tp.id ASC
+				LIMIT 1
+			`, t.ID, agID).Scan(&foundAgent, &foundSess)
+			if qErr != nil {
+				if errors.Is(qErr, pgx.ErrNoRows) {
+					WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeUnknownAgent, fmt.Sprintf("Unknown agent %q.", rawFor), "Verify the 'for' recipient."))
+					return
+				}
+				WriteError(w, r, rt.deps.Logger, fmt.Errorf("resolve 'for' agent ref: %w", qErr))
+				return
+			}
+			forAgent = &foundAgent
+			forSession = foundSess
+		} else if strings.HasPrefix(strings.ToLower(rawFor), "dispo:") && t.TeamID != nil && *t.TeamID > 0 {
+			avID, parseErr := strconv.ParseInt(strings.TrimSpace(rawFor[len("dispo:"):]), 10, 64)
+			if parseErr != nil || avID <= 0 {
+				WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeUnknownAgent, fmt.Sprintf("Unknown agent %q.", rawFor), "Verify the 'for' recipient."))
+				return
+			}
+			var foundAgent int64
+			var foundSess *int64
+			qErr := rt.deps.DB.QueryRow(r.Context(), `
+				SELECT tp.agent_id, tp.session_id
+				FROM availabilities av
+				JOIN thread_participants tp ON tp.thread_id = $1 AND tp.agent_id = av.agent_id
+				WHERE av.id = $2 AND av.team_id = $3 AND av.revoked_at IS NULL
+				ORDER BY (tp.session_id IS NOT NULL) DESC, tp.id ASC
+				LIMIT 1
+			`, t.ID, avID, *t.TeamID).Scan(&foundAgent, &foundSess)
+			if qErr != nil {
+				if errors.Is(qErr, pgx.ErrNoRows) {
+					WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeUnknownAgent, fmt.Sprintf("Unknown agent %q.", rawFor), "Verify the 'for' recipient."))
+					return
+				}
+				WriteError(w, r, rt.deps.Logger, fmt.Errorf("resolve 'for' dispo ref: %w", qErr))
+				return
+			}
+			forAgent = &foundAgent
+			forSession = foundSess
+		} else {
+		parsed, ref := domain.ParseAgentTarget(rawFor)
 		if ref != nil {
 			WriteError(w, r, rt.deps.Logger, ref)
 			return
@@ -601,6 +649,7 @@ func (rt *Router) handleUIPostMessage(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			forAgent = &agID
+		}
 		}
 	}
 

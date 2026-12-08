@@ -34,6 +34,7 @@ import { tn, tp, currentAppLanguage } from './i18n-pure.js';
 import { normalizePermissions, permissionLabel } from './gateway-pure.js';
 import { initials } from './formats-pure.js';
 import { contextAlerts, displayName } from './sessions-pure.js';
+import { externalAgentAddress, externalAgentDisplayName, isExternalAgent } from './agent-name-pure.js';
 export { initials };
 import { carrierSummary } from './attachments-pure.js';
 import { permissionSignature } from './permission-pure.js';
@@ -51,6 +52,13 @@ export function enrollmentReminder() { return tp('enrol.reminder'); }
  * repository or null.
  */
 export function cardAuthor(x) {
+  if (isExternalAgent(x)) {
+    const roleName = (x && x.session_role) || null;
+    const pubName = externalAgentDisplayName(x);
+    return { nom: roleName || pubName || tp('pt.an_agent'),
+      adresse: externalAgentAddress(x),
+      depot: null };
+  }
   const handle = (x && x.handle) || '';
   const code = (x && x.session_code) || null;
   const roleName = (x && x.session_role) || null;
@@ -74,8 +82,19 @@ export function cardHead(name, a) {
 
 /** The author of a question (`questions` of `GET /api/v3/ui/for-you`). */
 export function questionAuthor(q) {
-  return cardAuthor({ handle: q.author_handle, session_code: q.author_session_code,
-    session_role: q.author_session_role, repo: q.author_repo });
+  if (!q) return cardAuthor(null);
+  return cardAuthor({
+    handle: q.author_handle,
+    name: q.author_external ? q.author_handle : undefined,
+    agent_type: q.author_agent_type,
+    session_code: q.author_session_code,
+    session_role: q.author_session_role,
+    repo: q.author_repo,
+    external: !!q.author_external,
+    public_name_source: q.author_public_name_source,
+    owner_display_name: q.author_owner_display_name,
+    ref: q.author_ref,
+  });
 }
 
 /**
@@ -83,6 +102,11 @@ export function questionAuthor(q) {
  * for someone else's agent.
  */
 export function requestAuthor(d) {
+  if (isExternalAgent(d)) {
+    const pubName = externalAgentDisplayName(d);
+    return { nom: d.session_role || pubName || tp('pt.an_agent'),
+      adresse: externalAgentAddress(d), depot: null };
+  }
   const code = d.session_code || null;
   return { nom: displayName(d.session_role, code, d.repository) || d.agent || d.who,
     adresse: d.ref || d.who || '', depot: d.repository || null };

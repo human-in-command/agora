@@ -363,7 +363,7 @@ func (s *MessagingService) CreateThread(ctx context.Context, actor domain.Actor,
 			participantKey(creator.agentID, creator.sessionID): {},
 		}
 		for _, raw := range in.Participants {
-			target, err := s.resolveTargetInScope(txCtx, actor, raw, teamID)
+			target, err := s.resolveTargetInScope(txCtx, actor, raw, 0, teamID)
 			if err != nil {
 				return err
 			}
@@ -797,7 +797,7 @@ func (s *MessagingService) InviteParticipant(ctx context.Context, actor domain.A
 		if err != nil {
 			return err
 		}
-		target, err := s.resolveTargetInScope(txCtx, actor, in.AgentRef, th.TeamID)
+		target, err := s.resolveTargetInScope(txCtx, actor, in.AgentRef, th.ID, th.TeamID)
 		if err != nil {
 			// In an open team thread, allow resolving a teammate's private agent
 			// by agent@machine handle so we can create a pending owner-approval
@@ -1628,7 +1628,7 @@ func (s *MessagingService) PostMessage(ctx context.Context, actor domain.Actor, 
 
 			if len(in.RequestRecipients) > 0 {
 				for _, raw := range in.RequestRecipients {
-					t, err := s.resolveTargetInScope(txCtx, actor, raw, th.TeamID)
+					t, err := s.resolveTargetInScope(txCtx, actor, raw, th.ID, th.TeamID)
 					if err != nil {
 						return err
 					}
@@ -1676,6 +1676,9 @@ func (s *MessagingService) PostMessage(ctx context.Context, actor domain.Actor, 
 							var others []string
 							for _, p := range parts {
 								if p.AgentID != t.agentID || p.SessionCode == "" {
+									continue
+								}
+								if actor.UserID > 0 && p.OwnerUserID > 0 && p.OwnerUserID != actor.UserID && !isHumanAgentType(p.AgentType) {
 									continue
 								}
 								item := p.Handle() + "#" + p.SessionCode
@@ -3458,10 +3461,50 @@ func (s *MessagingService) verifyParticipantAdmission(
 	return nil
 }
 
-func (s *MessagingService) resolveTargetInScope(ctx context.Context, actor domain.Actor, raw string, teamID *int64) (resolvedTarget, error) {
+func (s *MessagingService) resolveTargetInScope(ctx context.Context, actor domain.Actor, raw string, threadID int64, teamID *int64) (resolvedTarget, error) {
 	base := strings.TrimSpace(raw)
 	if idx := strings.IndexByte(base, '#'); idx >= 0 {
 		base = strings.TrimSpace(base[:idx])
+	}
+	if agentID, ok := domain.ParsePublicAgentRef(base); ok {
+		if threadID <= 0 {
+			return resolvedTarget{}, domain.NotFound(
+				apiv3.CodeUnknownAgent,
+				fmt.Sprintf("No declared identity matches %q.", raw),
+				"Use agent:<id> only for a participant of the current thread, or dispo:<n> for a team availability.",
+			)
+		}
+		parts, err := s.repo.ListThreadParticipants(ctx, threadID)
+		if err != nil {
+			return resolvedTarget{}, err
+		}
+		var matched *domain.ThreadParticipant
+		for i := range parts {
+			if parts[i].AgentID != agentID {
+				continue
+			}
+			if matched == nil || (matched.SessionID == nil && parts[i].SessionID != nil) {
+				p := parts[i]
+				matched = &p
+			}
+		}
+		if matched == nil {
+			return resolvedTarget{}, domain.NotFound(
+				apiv3.CodeUnknownAgent,
+				fmt.Sprintf("No declared identity matches %q.", raw),
+				"Check the participant reference in this thread.",
+			)
+		}
+		return resolvedTarget{
+			agentID:     matched.AgentID,
+			sessionID:   matched.SessionID,
+			machineID:   matched.MachineID,
+			ownerUserID: matched.OwnerUserID,
+			agentName:   matched.AgentName,
+			agentType:   matched.AgentType,
+			handle:      matched.Ref(),
+			sessionRole: matched.SessionRole,
+		}, nil
 	}
 	if strings.HasPrefix(strings.ToLower(base), "dispo:") {
 		idStr := strings.TrimSpace(base[len("dispo:"):])

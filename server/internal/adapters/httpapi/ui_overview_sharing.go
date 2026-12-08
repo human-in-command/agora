@@ -4,6 +4,8 @@ import (
 	"context"
 	"sort"
 	"time"
+
+	"agora/server/internal/domain"
 )
 
 type overviewAvailabilityRow struct {
@@ -84,7 +86,8 @@ func (rt *Router) loadOverviewAvailabilities(ctx context.Context, userID int64, 
 	}
 	defer rows.Close()
 
-	seenSessTeam := make(map[[2]int64]struct{})
+	var rawRows []overviewAvailabilityRow
+	var foreignAgentIDs []int64
 	for rows.Next() {
 		var r overviewAvailabilityRow
 		if err := rows.Scan(
@@ -96,11 +99,38 @@ func (rt *Router) loadOverviewAvailabilities(ctx context.Context, userID int64, 
 		); err != nil {
 			continue
 		}
+		if r.ownerUserID != userID && !domain.IsHumanAgentType(r.agentType) && !domain.IsGuestAgentType(r.agentType) {
+			foreignAgentIDs = append(foreignAgentIDs, r.agentID)
+		}
+		rawRows = append(rawRows, r)
+	}
 
+	pubNames := rt.resolvePublicAgentNames(ctx, foreignAgentIDs, nil)
+
+	seenSessTeam := make(map[[2]int64]struct{})
+	for _, r := range rawRows {
 		isMine := r.ownerUserID == userID
 		openLiaison := r.liaisonSessionID != nil && r.liaisonEndedAt == nil
 		listening := openLiaison && (r.direction == "listen" || r.direction == "both")
 		opening := openLiaison && (r.direction == "open" || r.direction == "both")
+
+		displayName := r.agentName
+		var pubSrc any
+		var sessCodeVal any = r.liaisonCode
+		if !isMine && !domain.IsHumanAgentType(r.agentType) && !domain.IsGuestAgentType(r.agentType) {
+			sessCodeVal = nil
+			if pn, ok := pubNames[r.agentID]; ok {
+				displayName = pn.Name
+				pubSrc = pn.Source
+			} else {
+				pn := domain.ResolvePublicAgentName(domain.PublicAgentNameInput{
+					OwnerDisplayName: r.ownerDisplayName,
+					AgentType:        r.agentType,
+				})
+				displayName = pn.Name
+				pubSrc = pn.Source
+			}
+		}
 
 		if r.liaisonSessionID != nil {
 			key := [2]int64{*r.liaisonSessionID, r.teamID}
@@ -119,10 +149,10 @@ func (rt *Router) loadOverviewAvailabilities(ctx context.Context, userID int64, 
 			sessionRole = nullableString(r.liaisonRole)
 		}
 
-		out.topLevelLiaisons = append(out.topLevelLiaisons, map[string]any{
+		liaisonEntry := map[string]any{
 			"availability_id":    r.id,
 			"agent_id":           r.agentID,
-			"agent_name":         r.agentName,
+			"agent_name":         displayName,
 			"agent_type":         r.agentType,
 			"owner_display_name": r.ownerDisplayName,
 			"is_mine":            isMine,
@@ -138,13 +168,17 @@ func (rt *Router) loadOverviewAvailabilities(ctx context.Context, userID int64, 
 			"opening":      opening,
 			"open":         openLiaison,
 			"session_id":   r.liaisonSessionID,
-			"session_code": r.liaisonCode,
+			"session_code": sessCodeVal,
 			"session_role": sessionRole,
-		})
+		}
+		if pubSrc != nil {
+			liaisonEntry["public_name_source"] = pubSrc
+		}
+		out.topLevelLiaisons = append(out.topLevelLiaisons, liaisonEntry)
 
-		out.agentsByTeam[r.teamID] = append(out.agentsByTeam[r.teamID], map[string]any{
+		teamAgentEntry := map[string]any{
 			"availability_id":    r.id,
-			"name":               r.agentName,
+			"name":               displayName,
 			"agent_type":         r.agentType,
 			"owner_display_name": r.ownerDisplayName,
 			"is_mine":            isMine,
@@ -152,9 +186,13 @@ func (rt *Router) loadOverviewAvailabilities(ctx context.Context, userID int64, 
 			"listening":          listening,
 			"opening":            opening,
 			"open":               openLiaison,
-			"session_code":       r.liaisonCode,
+			"session_code":       sessCodeVal,
 			"expires_at":         nullableTime(r.expiresAt),
-		})
+		}
+		if pubSrc != nil {
+			teamAgentEntry["public_name_source"] = pubSrc
+		}
+		out.agentsByTeam[r.teamID] = append(out.agentsByTeam[r.teamID], teamAgentEntry)
 	}
 
 	return out

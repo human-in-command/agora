@@ -86,8 +86,9 @@ func TestWave1Lot2A_ParseRotationSuccessorID(t *testing.T) {
 func TestWave1Lot2A_MaskCrossOwnerDeliveryItem(t *testing.T) {
 	item := domain.DeliveryItem{
 		Kind:              "message",
-		AuthorHandle:      "bob@secret-box",
-		AuthorName:        "bob",
+		AuthorHandle:      "secret-folder-claude@secret-box",
+		AuthorName:        "secret-folder-claude",
+		AuthorOwnerName:   "Bob Owner",
 		AuthorType:        "claude-code",
 		AuthorRepo:        "private-repo",
 		AuthorRole:        "Reviewer",
@@ -96,7 +97,7 @@ func TestWave1Lot2A_MaskCrossOwnerDeliveryItem(t *testing.T) {
 	}
 
 	same := domain.MaskCrossOwnerDeliveryItem(item, 2)
-	if same.AuthorExternal || same.AuthorHandle != "bob@secret-box" || same.AuthorRepo != "private-repo" || same.AuthorCode != "abc12" {
+	if same.AuthorExternal || same.AuthorHandle != "secret-folder-claude@secret-box" || same.AuthorName != "secret-folder-claude" || same.AuthorRepo != "private-repo" || same.AuthorCode != "abc12" {
 		t.Fatalf("same-owner item should not be masked: %+v", same)
 	}
 
@@ -104,8 +105,16 @@ func TestWave1Lot2A_MaskCrossOwnerDeliveryItem(t *testing.T) {
 	if !masked.AuthorExternal || masked.AuthorHandle != "" || masked.AuthorRepo != "" || masked.AuthorCode != "" {
 		t.Fatalf("cross-owner item not masked properly: %+v", masked)
 	}
-	if masked.AuthorName != "bob" || masked.AuthorRole != "Reviewer" {
-		t.Fatalf("cross-owner item should keep name and role: %+v", masked)
+	if masked.AuthorName != "agent of Bob Owner · Claude Code" || masked.AuthorPublicNameSource != domain.PublicNameSourceFallback || masked.AuthorRole != "Reviewer" {
+		t.Fatalf("cross-owner item should mask raw name to neutral fallback and keep role: %+v", masked)
+	}
+
+	withSheet := item
+	withSheet.AuthorPublicName = "Billing Platform · Claude Code"
+	withSheet.AuthorPublicNameSource = domain.PublicNameSourceSheet
+	maskedSheet := domain.MaskCrossOwnerDeliveryItem(withSheet, 1)
+	if maskedSheet.AuthorName != "Billing Platform · Claude Code" || maskedSheet.AuthorPublicNameSource != domain.PublicNameSourceSheet {
+		t.Fatalf("cross-owner item should use resolved sheet public name: %+v", maskedSheet)
 	}
 
 	sysItem := domain.DeliveryItem{Kind: "message", AuthorOwnerUserID: 0}

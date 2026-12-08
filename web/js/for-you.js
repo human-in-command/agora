@@ -2444,21 +2444,37 @@ function authorSmall(a) {
 }
 
 function doQuestionAuthor(q) {
-  if (!q.author_handle) return tp('pt.an_agent');
+  if (!q.author_handle && !q.author_external) return tp('pt.an_agent');
   return doSessionName(questionAuthor(q));   // a single name, everywhere
 }
 function questionAuthor(q) {
-  return { handle: q.author_handle, session_code: q.author_session_code,
-    session_role: q.author_session_role };
+  return {
+    handle: q.author_external ? null : q.author_handle,
+    name: q.author_external ? q.author_handle : undefined,
+    agent_type: q.author_agent_type,
+    session_code: q.author_session_code,
+    session_role: q.author_session_role,
+    external: !!q.author_external,
+    public_name_source: q.author_public_name_source,
+    owner_display_name: q.author_owner_display_name,
+    ref: q.author_ref,
+  };
 }
 
 /** The author of a "For You" excerpt, for `sessionName`. */
 function excerptAuthor(e) {
-  return { handle: e.author, agent_type: e.author_type,
-    session_code: e.auteur_session_code, session_role: e.auteur_session_role,
+  return {
+    handle: e.external ? null : e.author,
+    name: e.external ? e.author : undefined,
+    agent_type: e.author_type,
+    session_code: e.auteur_session_code,
+    session_role: e.auteur_session_role,
+    external: !!e.external,
+    public_name_source: e.public_name_source,
     // The repository of the author session ("repository · code" while it has no role);
     // absent from an older server: the code alone.
-    repo: e.author_repo };
+    repo: e.external ? null : e.author_repo,
+  };
 }
 
 /**

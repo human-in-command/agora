@@ -14,6 +14,7 @@ import { createTints, LIGHT_BACKGROUNDS, DARK_BACKGROUNDS, sessionFold } from '.
 import { probeDelay, actionFailure, unavailable, bannerText } from './reconnect-pure.js';
 import { createReader, parisDateTime, now, recordServerClock } from './core-pure.js';
 import { displayName } from './sessions-pure.js';
+import { externalAgentAddress, externalAgentDisplayName, isExternalAgent } from './agent-name-pure.js';
 import { briefLabel, modelPill } from './model-pure.js';
 import { OUTILS as TOOLS } from './outils.js';
 import { recordCallFront } from './telemetry.js';
@@ -452,14 +453,19 @@ export function doSessionName(x) {
     return x.display_name || x.name || humanAgent(sessionFields(x).handle);
   }
   const c = sessionFields(x);
+  if (isExternalAgent(x)) {
+    return c.role || externalAgentDisplayName(x);
+  }
   return displayName(c.role, c.code, x.repo) || x.session_name || x.nom || x.display_name || humanAgent(c.handle);
 }
 
 /**
  * The full address of a session, for hover: `handle#code`, the reference the invitation
- * doors take; the handle alone without a code.
+ * doors take; the handle alone without a code. For another owner's agent, only its opaque
+ * public reference (`dispo:<n>` or `agent:<id>`) or empty.
  */
 export function sessionAddress(x) {
+  if (isExternalAgent(x)) return externalAgentAddress(x);
   const c = sessionFields(x);
   return c.code ? `${c.handle}#${c.code}` : c.handle;
 }
@@ -537,6 +543,7 @@ export function identText(a, omit) {
   if (!a) return 'Agora';
   if (typeof a === 'string') return a;
   if (typeof a !== 'object') return 'Agora';
+  if (isExternalAgent(a)) return externalAgentDisplayName(a);
   const o = new Set(omit || []);
   return [o.has('machine') ? null : a.machine,
     o.has('repo') ? null : (hasRepo(a.repo) ? a.repo : tp('core.no_repo')),
