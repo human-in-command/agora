@@ -20,6 +20,8 @@
  *    click via `/threads/N` or `/go/<kind>/N`.
  */
 
+import { tp } from './i18n-pure.js';
+
 /** The kinds a reference can name. A card is the message that carries it. */
 export const KINDS = ['thread', 'msg', 'doc', 'card'];
 
@@ -77,6 +79,7 @@ export function createRefsStore() {
     threads: new Map(),
     messages: new Map(),
     documents: new Map(),
+    decks: new Map(),
     checked: { threads: new Set(), messages: new Set(), documents: new Set() },
   };
 }
@@ -89,7 +92,7 @@ export function createRefsStore() {
 export function mergeRefs(store, incoming, checkedTexts = []) {
   if (!store) return store;
   if (incoming && typeof incoming === 'object') {
-    for (const bucket of ['threads', 'messages', 'documents']) {
+    for (const bucket of ['threads', 'messages', 'documents', 'decks']) {
       const src = incoming[bucket];
       const dst = store[bucket];
       if (!src || !dst) continue;
@@ -169,8 +172,56 @@ export function parseGoPath(filePath) {
 
 /** Where a resolved object lives: its thread-side address. */
 export function resolvedPath(kind, id, threadId) {
+  if (kind === 'deck') return `/threads/${threadId}/doc/t${id}`;
   if (kind === 'doc') return `/threads/${threadId}/doc/d${id}`;
   return `/threads/${threadId}#m${id}`;
+}
+
+/**
+ * Formats a resolved reference label prefixed with its type using the active i18n catalog.
+ * Examples (FR / EN):
+ *  - thread:   `fil « Titre »` / `thread “Title”`
+ *  - doc:      `document « Titre » dans « Fil »` / `document “Title” in “Thread”`
+ *  - msg:      `message de louis, 21:54 dans « Titre »` / `message from louis at 21:54 in “Title”`
+ *  - card:     `carte de louis dans « Titre »` / `card from louis in “Title”`
+ */
+export function formatRefLabel(kind, { id = 0, title = '', threadTitle = '', author = '', time = '' } = {}) {
+  const k = String(kind || '').toLowerCase();
+  const cleanTitle = String(title || '').trim();
+  const cleanThread = String(threadTitle || '').trim();
+  const cleanAuthor = String(author || '').trim();
+  const cleanTime = String(time || '').trim();
+
+  if (k === 'thread') {
+    return cleanTitle ? tp('ref.thread', { title: cleanTitle }) : '';
+  }
+  if (k === 'doc') {
+    if (!cleanTitle) return '';
+    return cleanThread
+      ? tp('ref.doc_in_thread', { title: cleanTitle, thread: cleanThread })
+      : tp('ref.doc', { title: cleanTitle });
+  }
+  if (k === 'card') {
+    if (cleanThread) {
+      return cleanAuthor
+        ? tp('ref.card_author_in_thread', { author: cleanAuthor, thread: cleanThread })
+        : tp('ref.card_in_thread', { id, thread: cleanThread });
+    }
+    return cleanAuthor
+      ? tp('ref.card_author', { author: cleanAuthor })
+      : tp('ref.card_id', { id });
+  }
+  // Message (`msg`).
+  if (cleanThread) {
+    if (cleanAuthor && cleanTime) return tp('ref.msg_author_time_in_thread', { author: cleanAuthor, time: cleanTime, thread: cleanThread });
+    if (cleanAuthor) return tp('ref.msg_author_in_thread', { author: cleanAuthor, thread: cleanThread });
+    if (cleanTime) return tp('ref.msg_time_in_thread', { time: cleanTime, thread: cleanThread });
+    return tp('ref.msg_in_thread', { id, thread: cleanThread });
+  }
+  if (cleanAuthor && cleanTime) return tp('ref.msg_author_time', { author: cleanAuthor, time: cleanTime });
+  if (cleanAuthor) return tp('ref.msg_author', { author: cleanAuthor });
+  if (cleanTime) return tp('ref.msg_time', { time: cleanTime });
+  return tp('ref.msg_id', { id });
 }
 
 /** The API read that resolves `kind`/`id` to its thread (access-checked server-side). */
@@ -194,38 +245,67 @@ export function resolveRef(ref, store, now = new Date()) {
     if (entry && entry.title) {
       const title = String(entry.title).trim();
       if (title) {
+        const fullTitle = formatRefLabel('thread', { id: ref.id, title });
+        const defaultLabel = formatRefLabel('thread', { id: ref.id, title: truncateRef(title, 60) });
         return {
           kind: 'thread',
           id: ref.id,
           threadId: ref.id,
           path: `/threads/${ref.id}`,
-          label: customLabel || truncateRef(title, 60),
-          title,
+          label: customLabel || defaultLabel,
+          title: fullTitle,
         };
       }
     }
   } else if (store && ref.kind === 'doc') {
-    const entry = lookupEntry(store.documents, ref.id);
+    // Unified documents live in `decks` (including multi-thread attachments keyed by `T/D`);
+    // legacy Markdown documents live in `documents`.
+    let entry = null;
+    let targetKind = 'doc';
+    if (store.decks) {
+      const scoped = ref.threadId != null ? lookupEntry(store.decks, `${ref.threadId}/${ref.id}`) : null;
+      const bare = lookupEntry(store.decks, ref.id);
+      if (scoped && Number(scoped.thread_id) === ref.threadId) {
+        entry = scoped;
+        targetKind = 'deck';
+      } else if (bare && (ref.threadId == null || Number(bare.thread_id) === ref.threadId)) {
+        entry = bare;
+        targetKind = 'deck';
+      }
+    }
+    if (!entry && store.documents) {
+      const docEntry = lookupEntry(store.documents, ref.id);
+      if (docEntry && (ref.threadId == null || Number(docEntry.thread_id) === ref.threadId)) {
+        entry = docEntry;
+        targetKind = 'doc';
+      } else if (docEntry && ref.threadId != null) {
+        return null;
+      }
+    }
     const tid = entry ? Number(entry.thread_id) : 0;
     if (entry && entry.title && tid > 0) {
       if (ref.threadId != null && tid !== ref.threadId) return null;
       const docTitle = String(entry.title).trim();
       if (docTitle) {
         const threadTitle = String(entry.thread_title || '').trim();
-        const fullTitle = threadTitle ? `${threadTitle} · ${docTitle}` : docTitle;
-        const defaultLabel = threadTitle
-          ? `${truncateRef(threadTitle, 36)} · ${truncateRef(docTitle, 44)}`
-          : truncateRef(docTitle, 60);
+        const fullTitle = formatRefLabel('doc', { id: ref.id, title: docTitle, threadTitle });
+        const defaultLabel = formatRefLabel('doc', {
+          id: ref.id,
+          title: truncateRef(docTitle, threadTitle ? 44 : 60),
+          threadTitle: threadTitle ? truncateRef(threadTitle, 36) : '',
+        });
         return {
           kind: 'doc',
           id: ref.id,
           threadId: tid,
-          path: resolvedPath('doc', ref.id, tid),
+          path: resolvedPath(targetKind, ref.id, tid),
           label: customLabel || defaultLabel,
           title: fullTitle,
         };
       }
     }
+    // If a deck exists in store.decks for another thread (thread mismatch), do not fall back to a titleless link.
+    if (ref.threadId != null && store.decks && lookupEntry(store.decks, ref.id)) return null;
   } else if (store && (ref.kind === 'msg' || ref.kind === 'card')) {
     const entry = lookupEntry(store.messages, ref.id);
     const tid = entry ? Number(entry.thread_id) : 0;
@@ -234,10 +314,13 @@ export function resolveRef(ref, store, now = new Date()) {
       const threadTitle = String(entry.thread_title || '').trim();
       const author = String(entry.author || '').trim();
       const time = formatRefTime(entry.created_at, now);
-      const marker = [author, time].filter(Boolean).join(', ') || `#${ref.id}`;
-      const fullTitle = [threadTitle, marker].filter(Boolean).join(' · ');
-      const threadPart = threadTitle ? truncateRef(threadTitle, 40) : '';
-      const defaultLabel = [threadPart, marker].filter(Boolean).join(' · ');
+      const fullTitle = formatRefLabel(ref.kind, { id: ref.id, threadTitle, author, time });
+      const defaultLabel = formatRefLabel(ref.kind, {
+        id: ref.id,
+        threadTitle: threadTitle ? truncateRef(threadTitle, 40) : '',
+        author,
+        time,
+      });
       return {
         kind: ref.kind,
         id: ref.id,

@@ -59,6 +59,14 @@ export function rememberMessagePageRefs(page) {
   for (const m of page.items || []) {
     if (m && m.content) texts.push(m.content);
     if (m && m.summary) texts.push(m.summary);
+    const opts = (m && m.request && Array.isArray(m.request.options) && m.request.options)
+      || (m && Array.isArray(m.options) && m.options) || null;
+    if (opts) {
+      for (const o of opts) {
+        const optText = typeof o === 'string' ? o : (o && (o.label || o.text || o.title));
+        if (optText) texts.push(String(optText));
+      }
+    }
   }
   rememberRefs(page.refs, texts);
 }
@@ -592,7 +600,7 @@ function requestOptionsEl(m, byId) {
       const isChosen = chosen.has(i);
       return h('div', { class: 'msg-opt-ro' + (isChosen ? ' chosen' : '') + (isReco ? ' reco' : ''), role: 'listitem' },
         h('span', { class: 'msg-opt-k', text: isChosen ? '✓' : String.fromCharCode(65 + i) }),
-        h('span', { class: 'msg-opt-t', text: label }),
+        h('span', { class: 'msg-opt-t' }, refNodes(label)),
         isReco ? h('span', { class: 'msg-opt-reco', text: tp('pt.recommended_badge') }) : null);
     }));
 }

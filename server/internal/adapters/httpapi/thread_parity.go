@@ -2924,6 +2924,7 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 			if s, ok := it["summary"].(string); ok && s != "" {
 				refTexts = append(refTexts, s)
 			}
+			refTexts = appendOptionRefTexts(refTexts, it["options"])
 		}
 		if refs := rt.resolveTextRefs(ctx, actor, refTexts...); refs != nil {
 			resp["refs"] = refs

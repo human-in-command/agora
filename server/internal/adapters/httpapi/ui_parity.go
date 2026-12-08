@@ -1449,6 +1449,7 @@ func (rt *Router) buildUIForYouJSON(ctx context.Context, actor domain.Actor, dat
 			if s, ok := q["summary"].(string); ok && s != "" {
 				refTexts = append(refTexts, s)
 			}
+			refTexts = appendOptionRefTexts(refTexts, q["options"])
 		}
 		if refs := rt.resolveTextRefs(ctx, actor, refTexts...); refs != nil {
 			out["refs"] = refs

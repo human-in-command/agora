@@ -86,6 +86,22 @@ func (rt *Router) resolveTextRefs(ctx context.Context, actor domain.Actor, texts
 		JOIN threads t ON t.id = d.thread_id
 		WHERE d.id = ANY($4::bigint[])
 		  AND `+visSQL+`
+		UNION ALL
+		SELECT CASE WHEN dt.is_origin THEN 'deck_origin' ELSE 'deck' END AS kind,
+		       dk.id AS id,
+		       dt.thread_id AS thread_id,
+		       dk.title AS title,
+		       t.subject AS thread_title,
+		       '' AS author_name,
+		       '' AS agent_type,
+		       0::bigint AS owner_user_id,
+		       '' AS owner_display_name,
+		       NULL::timestamptz AS created_at
+		FROM deck_threads dt
+		JOIN decks dk ON dk.id = dt.deck_id
+		JOIN threads t ON t.id = dt.thread_id
+		WHERE dk.id = ANY($4::bigint[])
+		  AND `+visSQL+`
 	`, actor.UserID, threadIDs, msgIDs, docIDs)
 	if err != nil {
 		return nil
@@ -95,6 +111,7 @@ func (rt *Router) resolveTextRefs(ctx context.Context, actor domain.Actor, texts
 	threadsMap := make(map[string]map[string]any)
 	messagesMap := make(map[string]map[string]any)
 	documentsMap := make(map[string]map[string]any)
+	decksMap := make(map[string]map[string]any)
 
 	for rows.Next() {
 		var (
@@ -137,13 +154,26 @@ func (rt *Router) resolveTextRefs(ctx context.Context, actor domain.Actor, texts
 				"thread_title": threadTitle,
 				"title":        title,
 			}
+		case "deck_origin", "deck":
+			entry := map[string]any{
+				"thread_id":    threadID,
+				"thread_title": threadTitle,
+				"title":        title,
+			}
+			scopedKey := strconv.FormatInt(threadID, 10) + "/" + key
+			decksMap[scopedKey] = entry
+			if kind == "deck_origin" {
+				decksMap[key] = entry
+			} else if _, exists := decksMap[key]; !exists {
+				decksMap[key] = entry
+			}
 		}
 	}
 
-	if len(threadsMap) == 0 && len(messagesMap) == 0 && len(documentsMap) == 0 {
+	if len(threadsMap) == 0 && len(messagesMap) == 0 && len(documentsMap) == 0 && len(decksMap) == 0 {
 		return nil
 	}
-	out := make(map[string]any, 3)
+	out := make(map[string]any, 4)
 	if len(threadsMap) > 0 {
 		out["threads"] = threadsMap
 	}
@@ -153,5 +183,38 @@ func (rt *Router) resolveTextRefs(ctx context.Context, actor domain.Actor, texts
 	if len(documentsMap) > 0 {
 		out["documents"] = documentsMap
 	}
+	if len(decksMap) > 0 {
+		out["decks"] = decksMap
+	}
 	return out
+}
+
+// appendOptionRefTexts collects option labels from a JSON-unmarshaled question options
+// slice ([]any or []string) so references inside option texts are resolved alongside the body.
+func appendOptionRefTexts(dst []string, raw any) []string {
+	switch opts := raw.(type) {
+	case []string:
+		for _, s := range opts {
+			if s != "" {
+				dst = append(dst, s)
+			}
+		}
+	case []any:
+		for _, item := range opts {
+			switch v := item.(type) {
+			case string:
+				if v != "" {
+					dst = append(dst, v)
+				}
+			case map[string]any:
+				for _, field := range []string{"label", "text", "title"} {
+					if s, ok := v[field].(string); ok && s != "" {
+						dst = append(dst, s)
+						break
+					}
+				}
+			}
+		}
+	}
+	return dst
 }

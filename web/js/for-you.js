@@ -17,7 +17,7 @@ import { threadDraft, sectionHeader, unreadThread, keepThread, waitingLine, mark
 import { classifyThreads } from './thread-sections-pure.js';
 import { startupCard, gauge, openNewThread } from './participants.js';
 import { contextAlerts, displayName, ALERT_THRESHOLD } from './sessions-pure.js';
-import { previewDepartureEl, rememberRefs, renderText } from './messages.js';
+import { previewDepartureEl, refNodes, rememberRefs, renderText } from './messages.js';
 import { departureOf } from './departure-pure.js';
 import { alertText } from './logins-pure.js';
 import { tn, tp } from './i18n-pure.js';
@@ -302,6 +302,12 @@ export async function refreshForYou(navigation, opts, ready) {
   for (const q of (data && data.questions) || []) {
     if (q && q.content) fyTexts.push(q.content);
     if (q && q.summary) fyTexts.push(q.summary);
+    if (q && Array.isArray(q.options)) {
+      for (const o of q.options) {
+        const optText = typeof o === 'string' ? o : (o && (o.label || o.text || o.title));
+        if (optText) fyTexts.push(String(optText));
+      }
+    }
   }
   rememberRefs(data && data.refs, fyTexts);
   ptErr = null;
@@ -1076,8 +1082,8 @@ function decisionCard(q, zone) {
     return h('button', { class: 'pt-copt' + (reco ? ' reco' : ''), type: 'button', dataset: { i: String(i) },
       onclick: () => touchOption(i) },
     h('span', { class: 'pt-k', text: String.fromCharCode(65 + i) }),
-    h('span', { class: 'pt-copt-t' }, h('span', { class: 'pt-copt-l', text: d.titre }),
-      d.detail ? h('span', { class: 'pt-copt-d', text: d.detail }) : null),
+    h('span', { class: 'pt-copt-t' }, h('span', { class: 'pt-copt-l' }, refNodes(d.titre, true)),
+      d.detail ? h('span', { class: 'pt-copt-d' }, refNodes(d.detail, true)) : null),
     reco ? h('span', { class: 'pt-advice', text: t('pt.recommended_badge') }) : null);
   })) : null;
   /**
@@ -1175,7 +1181,7 @@ function decisionCard(q, zone) {
     q.late ? h('span', { class: 'tag pt-late', text: tp('pt.late_tag') }) : null,
     h('span', { class: 'pt-cage', dataset: { rid: String(rid) }, text: shortAge(q) })),
   authorSmall(questionCardAuthor(q)),
-  title ? h('h2', { class: 'pt-ctitle', text: title }) : null,
+  title ? h('h2', { class: 'pt-ctitle' }, refNodes(title)) : null,
   bodyEl, read, opts, h('div', { class: 'pt-free' }, form), stat);
   card.addEventListener('keydown', (ev) => {
     if (ev.key !== 'Escape' || !checkedList().length) return;
@@ -2357,7 +2363,7 @@ export function ptQuestion(q, settings = {}) {
         title: q.recommended === i ? tp('pt.agent_reco_tip') : null },
         input,
         h('span', { class: 'pt-letter', text: String.fromCharCode(65 + i) }),
-        h('span', { class: 'pt-opt-t', text: label }),
+        h('span', { class: 'pt-opt-t' }, refNodes(label, true)),
         q.recommended === i ? h('span', { class: 'pt-reco', text: t('pt.recommended') }) : null));
     });
   }
