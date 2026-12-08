@@ -1530,7 +1530,7 @@ function activeLayers(ov) {
 
 /** Whether link `l` is drawn as a vaulted arc by `updateGlows` rather than a straight line. */
 function usesVaultArc(l) {
-  return Boolean(l && !l.lent && rendered().g5 && vault() > 0);
+  return Boolean(l && rendered().g5 && vault() > 0);
 }
 
 function gLinkStyle5(l) {
@@ -1615,29 +1615,6 @@ function updateGlows() {
  * state, hover): the library reassigns them at each update (`rhabiller`).
  */
 function linkMaterial(l) {
-  if (l.lent) {
-    let op = 0.55;
-    let col = paletteScene().equipe;
-    if (l.__absent) { op *= 0.15; col = paletteScene().hors; }
-    else if (graph.hlNode) {
-      const linked = graph.hlLinks ? graph.hlLinks.has(l) : false;
-      if (!linked) { op *= 0.15; col = paletteScene().hors; }
-      else { op = 0.9; col = paletteScene().voisin; }
-    }
-    if (l.__fondu !== undefined) op *= l.__fondu;
-    l.__mat = { col, op };
-    const key = `lent|${op.toFixed(3)}|${col}`;
-    let m = graph.linkMats && graph.linkMats.get(key);
-    if (!m) {
-      if (!graph.linkMats) graph.linkMats = new Map();
-      m = new graph.V.THREE.LineDashedMaterial({ color: col, transparent: true, opacity: op,
-        dashSize: 3.0, gapSize: 2.0 });
-      m.userData.base = op;
-      m.userData.chaud = false;
-      graph.linkMats.set(key, m);
-    }
-    return m;
-  }
   const off = livelinessState(livelinessOf(l.target && l.target.fil)) === 'eteint';
   const T = linkTemp(l);
   let op = off ? LINK_OP.eteint : LINK_OP.vif;
@@ -1714,7 +1691,7 @@ function livelinessOf(t) {
  * a little. A member line renders as a dashed `Line`: its width stays the thin line one.
  */
 function linkWidth(l) {
-  if (l.membre || l.lent) return 0;
+  if (l.membre) return 0;
   if (rendered().g5) {
     // legible from afar: an active thread is followed by a thick line (more still from a
     // working session); the rest steps back; from the human to their threads, a thin line.
@@ -2153,6 +2130,7 @@ function setG5() {
       repo: repoG5(n), travaille: sessionWorks(n.sess), pct: pctOf(n.sess),
       isMine: n.sess.is_mine !== false,
       ownerName: n.sess.owner_display_name || null,
+      liaisonTeams: (n.sess.liaisons || n.sess.liaison || []).map((t) => t.id),
     });
   }
   // the proportion of the useful zone of the panel (without the bars laid on it): the number
@@ -4532,28 +4510,6 @@ export function updateGraph(rawOv) {
       links.push(o);
     }
   }
-  // Lent-agent dashed links: from the owner's human node to each of their lent liaison sessions.
-  if (layers && layers.teams) {
-    const ownerHum = humans.find((h) => h.is_me) || humans[0];
-    const ownerNode = ownerHum ? graph.nodes.get(humKey(ownerHum)) : null;
-    if (ownerNode) {
-      for (const s of sessions) {
-        if (!isLiaison(s) || s.is_mine === false) continue;
-        const S = nodeOfCode.get(s.code);
-        if (!S) continue;
-        const lkey = `lend|${ownerNode.id}|${S.id}`;
-        if (lkeys.has(lkey)) continue;
-        lkeys.add(lkey);
-        sig.push(lkey);
-        let o = graph.links.get(lkey);
-        if (!o) { o = { __fondu: 0 }; graph.links.set(lkey, o); }
-        Object.assign(o, { source: ownerNode, target: S, lent: true, membre: true, msgs: 0, recents: 0,
-          series: null, __temp: null });
-        links.push(o);
-      }
-    }
-  }
-
   // during a replay, each line carrying its series, session or human, and each thread take
   // their volume up to the chosen slice; what has not spoken over the period dims. Session
   // states (listening, paused) stay those of now.
