@@ -41,6 +41,7 @@ Anything that leaves the machine — a push, a pull request, an issue, a comment
 - Enable the tracked hooks once per clone: `tools/install-git-hooks` (the pre-push hook runs the leak gate).
 - `python3 tools/leak_gate.py check` must pass before every push. Fix findings at the root; extend `tools/leak-gate-allow.txt` only for a reviewed false positive.
 - Before posting issue or PR text, reread it for personal names, hosts, IPs, paths and private IDs.
+- **Describe the code, never the instance.** Issue, PR and commit text says what the code does wrong and what it should do. It carries no measurement of a real deployment: no counts of users, sessions, rows or documents; no call rates, usage patterns, load or observed latencies; no EXPLAIN output or figures from a real database; no mention of production data. Use generic terms ("under load", "one query per item", "dominated by JIT compilation") or numbers from a synthetic benchmark or a test fixture. Code constants (thresholds, timeouts, limits) are fine. Real figures stay on the operator's side.
 - An issue created from the command line joins the organization board: `gh issue create … --project Roadmap` (the web issue forms add it on their own).
 - No unfixed vulnerability in public text: see [security](security.md).
 - **Publication windows**: if `AGENT.local.md` restricts when public actions may happen (for example, no push during working hours), follow it: keep working and committing locally, then push and open the pull request when the window opens. Without such a rule, push when the change is ready.
