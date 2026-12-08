@@ -914,7 +914,8 @@
      "machine": "p",
      "role": "r",
      "doc": [],
-     "readonly": false
+     "readonly": false,
+     "approved_by": null
     },
     "commande": "spawn",
     "json": false,
@@ -955,7 +956,8 @@
      "machine": "p",
      "role": "r",
      "doc": [],
-     "readonly": false
+     "readonly": false,
+     "approved_by": null
     },
     "commande": "spawn",
     "json": false,

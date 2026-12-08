@@ -141,8 +141,13 @@ func TestOrchestrationIntegrationEndToEnd(t *testing.T) {
 
 	// 3b. --approved-by: the cited message must come from the human, in a
 	// thread where the launching session participates.
+	approvalPeer, err := sessionRepo.GetOrCreateAgent(ctx, mach.ID, "codex", "approval-peer", "agora", now)
+	if err != nil {
+		t.Fatalf("create approval peer agent: %v", err)
+	}
 	approvalThread, err := msgSvc.CreateThread(ctx, agentActor, app.CreateThreadInput{
-		Subject: "Max level approval",
+		Subject:      "Max level approval",
+		Participants: []string{fmt.Sprintf("%s@%s", approvalPeer.Name, mach.Name)},
 	})
 	if err != nil {
 		t.Fatalf("CreateThread for approval: %v", err)
