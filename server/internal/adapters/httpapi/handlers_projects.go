@@ -301,6 +301,7 @@ func (rt *Router) handleProjectsSummary(w http.ResponseWriter, r *http.Request) 
 			"stale":             it.Stale,
 			"mark":              nullableStringJSON(it.Mark),
 			"open_drifts_count": it.OpenDriftsCount,
+			"context_tags":      nonNilStrings(it.ContextTags),
 			"presences":         pres,
 		})
 	}

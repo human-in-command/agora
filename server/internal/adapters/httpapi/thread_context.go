@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"context"
-	"sort"
 
 	"agora/server/internal/domain"
 )
@@ -18,9 +17,10 @@ type threadContext struct {
 }
 
 // loadThreadContexts derives, for each thread, the projects (repositories owned by the
-// user) of every session that ever worked in it: the authors of its messages, the session
-// that opened it and its current participants. Participants alone are not enough: a
-// session that ends is removed from its threads, while its messages keep their author.
+// user) of its sessions: active current participants (`thread_participants` whose session
+// has not ended) take precedence whenever at least one resolves to one of the user's
+// projects; historical sessions (message authors, opening session, ended participants) are
+// used only as a fallback when no active participant resolves (e.g. closed threads).
 // A session's project is resolved like a thread participant's (`loadProjectIndex`: link,
 // remote through host and key aliases, presences, agent repository name); a merged
 // project counts as the project it was merged into. Foreign repositories (team threads)
@@ -36,41 +36,49 @@ func (rt *Router) loadThreadContexts(ctx context.Context, userID int64, threadID
 	}
 
 	idx := rt.loadProjectIndex(ctx, userID)
-	projects := make(map[int64]map[int64]domain.ProjectIndexRepo)
+	currentProjects := make(map[int64][]domain.ProjectIndexRepo)
+	historyProjects := make(map[int64][]domain.ProjectIndexRepo)
 	if rows, err := rt.deps.DB.Query(ctx, `
 		WITH src AS (
-		    SELECT m.thread_id AS tid, m.author_session AS sid
+		    SELECT tp.thread_id AS tid, tp.session_id AS sid, (s.ended_at IS NULL) AS is_current
+		    FROM thread_participants tp
+		    JOIN sessions s ON s.id = tp.session_id
+		    WHERE tp.thread_id = ANY($1::bigint[]) AND tp.session_id IS NOT NULL
+		    UNION ALL
+		    SELECT m.thread_id AS tid, m.author_session AS sid, FALSE AS is_current
 		    FROM messages m
 		    WHERE m.thread_id = ANY($1::bigint[]) AND m.author_session IS NOT NULL
-		    UNION
-		    SELECT t.id, t.created_session
+		    UNION ALL
+		    SELECT t.id AS tid, t.created_session AS sid, FALSE AS is_current
 		    FROM threads t
 		    WHERE t.id = ANY($1::bigint[]) AND t.created_session IS NOT NULL
-		    UNION
-		    SELECT tp.thread_id, tp.session_id
-		    FROM thread_participants tp
-		    WHERE tp.thread_id = ANY($1::bigint[]) AND tp.session_id IS NOT NULL
+		),
+		dedup AS (
+		    SELECT tid, sid, bool_or(is_current) AS is_current
+		    FROM src
+		    GROUP BY tid, sid
 		)
-		SELECT DISTINCT src.tid, `+sessionProjectColumnsSQL+`
-		FROM src
-		JOIN sessions s ON s.id = src.sid
+		SELECT dedup.tid, dedup.is_current, `+sessionProjectColumnsSQL+`
+		FROM dedup
+		JOIN sessions s ON s.id = dedup.sid
 		`+sessionProjectJoinsSQL+`
 	`, threadIDs); err == nil {
 		defer rows.Close()
 		for rows.Next() {
 			var tid int64
+			var isCurrent bool
 			var sp sessionProjectRow
-			if err := rows.Scan(append([]any{&tid}, sp.dest()...)...); err != nil {
+			if err := rows.Scan(append([]any{&tid, &isCurrent}, sp.dest()...)...); err != nil {
 				continue
 			}
 			p, ok := sp.resolve(userID, idx)
 			if !ok {
 				continue
 			}
-			if projects[tid] == nil {
-				projects[tid] = make(map[int64]domain.ProjectIndexRepo)
+			if isCurrent {
+				currentProjects[tid] = append(currentProjects[tid], p)
 			}
-			projects[tid][p.ID] = p
+			historyProjects[tid] = append(historyProjects[tid], p)
 		}
 	}
 
@@ -119,22 +127,23 @@ func (rt *Router) loadThreadContexts(ctx context.Context, userID int64, threadID
 	}
 
 	for _, tid := range threadIDs {
-		byRepo := projects[tid]
-		tagLists := make([][]string, 0, len(byRepo))
-		names := make([]string, 0, len(byRepo))
-		for _, p := range byRepo {
-			tagLists = append(tagLists, p.ContextTags)
-			names = append(names, p.DisplayName)
-		}
-		sort.Strings(names)
+		tags, names := domain.DeriveThreadContext(currentProjects[tid], historyProjects[tid])
 		out[tid] = threadContext{
-			tags:     domain.ThreadContextTags(tagLists),
+			tags:     tags,
 			projects: names,
 			awaitsMe: awaits[tid],
 			myWakeup: wakeups[tid],
 		}
 	}
 	return out
+}
+
+// threadContextTagsJSON returns a non-nil context_tags slice for a derived threadContext.
+func threadContextTagsJSON(c threadContext) []string {
+	if c.tags != nil {
+		return c.tags
+	}
+	return []string{}
 }
 
 // threadContextJSON is the context part of a thread's list item and detail.

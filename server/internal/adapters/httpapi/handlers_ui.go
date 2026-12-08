@@ -1998,16 +1998,17 @@ func (rt *Router) handleUISilentSessions(w http.ResponseWriter, r *http.Request)
 			return
 		}
 
+		sessIDs := make([]int64, 0, len(sessionIDSet))
+		for sid := range sessionIDSet {
+			sessIDs = append(sessIDs, sid)
+		}
 		presMap := make(map[int64]ports.SessionPresence)
-		if rt.deps.Ephemeral != nil && len(sessionIDSet) > 0 {
-			ids := make([]int64, 0, len(sessionIDSet))
-			for sid := range sessionIDSet {
-				ids = append(ids, sid)
-			}
-			if loaded, pErr := rt.deps.Ephemeral.GetPresences(r.Context(), ids); pErr == nil && loaded != nil {
+		if rt.deps.Ephemeral != nil && len(sessIDs) > 0 {
+			if loaded, pErr := rt.deps.Ephemeral.GetPresences(r.Context(), sessIDs); pErr == nil && loaded != nil {
 				presMap = loaded
 			}
 		}
+		sessContextTags := rt.loadSessionContextTags(r.Context(), actor.UserID, sessIDs)
 
 		type silentThreadGroup struct {
 			threadID int64
@@ -2044,6 +2045,12 @@ func (rt *Router) handleUISilentSessions(w http.ResponseWriter, r *http.Request)
 			return groups[i].threadID < groups[j].threadID
 		})
 
+		groupThreadIDs := make([]int64, 0, len(groups))
+		for _, g := range groups {
+			groupThreadIDs = append(groupThreadIDs, g.threadID)
+		}
+		threadContexts := rt.loadThreadContexts(r.Context(), actor.UserID, groupThreadIDs)
+
 		for _, g := range groups {
 			sessItems := make([]map[string]any, 0, len(g.sessions))
 			for _, c := range g.sessions {
@@ -2071,13 +2078,15 @@ func (rt *Router) handleUISilentSessions(w http.ResponseWriter, r *http.Request)
 					"last_message_at": lastMsgStr,
 					"presence":        presenceVal,
 					"in_turn":         inTurn,
+					"context_tags":    sessionContextTagsJSON(sessContextTags, c.sessionID),
 				})
 				totalSessions++
 			}
 			threadsOut = append(threadsOut, map[string]any{
-				"thread_id": g.threadID,
-				"subject":   g.subject,
-				"sessions":  sessItems,
+				"thread_id":    g.threadID,
+				"subject":      g.subject,
+				"context_tags": threadContextTagsJSON(threadContexts[g.threadID]),
+				"sessions":     sessItems,
 			})
 		}
 	}

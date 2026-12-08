@@ -1704,6 +1704,8 @@ func (rt *Router) handleActivityParity(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 
+			sessContextTags := rt.loadSessionContextTags(r.Context(), actor.UserID, sids)
+
 			for _, ar := range list {
 				isOwned := ar.ownerUserID == actor.UserID
 				machKey := ar.mach
@@ -1765,6 +1767,7 @@ func (rt *Router) handleActivityParity(w http.ResponseWriter, r *http.Request) {
 					"agent":           ar.agent,
 					"tool":            ar.tool,
 					"repo":            repoVal,
+					"context_tags":    sessionContextTagsJSON(sessContextTags, ar.sid),
 					"activity":        actObj,
 					"tokens":          tokensObj,
 					"in_turn":         inTurn,
@@ -3297,6 +3300,7 @@ func (rt *Router) handlePulseParity(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			toolOutages := loadActiveToolOutages(r.Context(), rt.deps.DB, pulseMachineIDs, now)
+			sessContextTags := rt.loadSessionContextTags(r.Context(), actor.UserID, allOpenIDs)
 
 			for _, ar := range aList {
 				isOwned := ar.ownerUserID == actor.UserID
@@ -3450,6 +3454,7 @@ func (rt *Router) handlePulseParity(w http.ResponseWriter, r *http.Request) {
 						"end":              nil,
 						"disconnection":    discoObj,
 						"delivery_blocked": delivBlockedVal,
+						"context_tags":     sessionContextTagsJSON(sessContextTags, pr.sid),
 					})
 				}
 

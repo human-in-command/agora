@@ -110,12 +110,11 @@ func NormalizeContextTags(in []string) (out []string, ok bool) {
 	return out, true
 }
 
-// ThreadContextTags derives a thread's work/personal tags from the context tags of the
-// projects its sessions worked in (one entry per project, deduplicated by the caller).
-// Unknown stays visible: a thread without any project, or with at least one untagged
-// project, gets no tag (an untagged item is never hidden by the context filter).
-// Otherwise the tags are the sorted union of its projects' tags: a thread that spans a
-// work project and a personal project carries both and stays visible on either side.
+// ThreadContextTags derives a thread's work/personal tags as the sorted union of the
+// valid context tags carried by its projects (one entry per project).
+// Projects without any valid tag contribute nothing rather than erasing tags from
+// classified projects; a thread with no tagged project at all gets an empty slice
+// (an untagged item stays visible under every filter mode).
 func ThreadContextTags(projectTags [][]string) []string {
 	out := []string{}
 	if len(projectTags) == 0 {
@@ -123,17 +122,12 @@ func ThreadContextTags(projectTags [][]string) []string {
 	}
 	seen := map[string]bool{}
 	for _, tags := range projectTags {
-		known := false
 		for _, raw := range tags {
 			t := strings.ToLower(strings.TrimSpace(raw))
 			if t != ContextTagWork && t != ContextTagPersonal {
 				continue
 			}
-			known = true
 			seen[t] = true
-		}
-		if !known {
-			return []string{}
 		}
 	}
 	for t := range seen {
@@ -141,6 +135,13 @@ func ThreadContextTags(projectTags [][]string) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// MergeContextTags computes the sorted union of valid work/personal tags when one
+// repository is merged into another, so absorbing a tagged repository never drops its
+// classification and an untagged repository never erases the other's tags.
+func MergeContextTags(targetTags, sourceTags []string) []string {
+	return ThreadContextTags([][]string{targetTags, sourceTags})
 }
 
 // ReferenceEntry is an internal cross-reference from one sheet to another project.
@@ -1456,7 +1457,7 @@ func AgentMatchesRepository(agentRepo string, sessionCWDs []string, displayName 
 				return true
 			}
 		}
-		if len(normPaths) == 0 && targetSlug != "" && NormalizeRepoSlug(SessionRepoName(cwd, "")) == targetSlug {
+		if targetSlug != "" && NormalizeRepoSlug(SessionRepoName(cwd, "")) == targetSlug {
 			return true
 		}
 	}
