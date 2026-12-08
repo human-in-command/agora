@@ -27,7 +27,7 @@ func (l *Deliverer) Deposit(s *Served, items []any) {
 		goos = l.Machine.Name()
 	}
 	powershell := UnderPowerShell(goos, s.Signal.Shell)
-	delivered := false
+	delivered, skipped, refused := false, false, false
 	for _, it := range items {
 		if s.closed {
 			break
@@ -35,6 +35,13 @@ func (l *Deliverer) Deposit(s *Served, items []any) {
 		msg, err := Normalize(pyjson.Obj(it))
 		if err != nil {
 			l.journal(fmt.Sprintf("unreadable item for session %d: ignored", s.SessionID))
+			continue
+		}
+		if ack && l.pendingAck(s, msg.ID) {
+			// Already written, its acknowledgement not yet confirmed: Agora
+			// serves it again until then. Writing it again would show the
+			// session the same message twice (agora#23).
+			skipped = true
 			continue
 		}
 		thread := msg.Thread
@@ -59,6 +66,7 @@ func (l *Deliverer) Deposit(s *Served, items []any) {
 				delete(s.depositedList, msg.ID)
 				l.mu.Unlock()
 			}
+			refused = true
 			if errors.Is(err, contract.SessionEndedRefusal) {
 				l.ended(s, err.Error())
 			} else {
@@ -79,9 +87,27 @@ func (l *Deliverer) Deposit(s *Served, items []any) {
 		l.journal(fmt.Sprintf("deposited %s (thread %s) session %d", msg.ID, thread, s.SessionID))
 		l.restored(s)
 	}
+	if skipped && !delivered && !refused {
+		// Nothing new: only messages awaiting their acknowledgement. The
+		// session waits for the next reading of the entries instead of a long
+		// poll Agora would answer at once with the same page.
+		s.nextTry = l.Clock() + EntriesS
+	}
 	if delivered {
 		l.reportActivity(false)
 	}
+}
+
+// pendingAck: the message `id` was already written to the session and its
+// acknowledgement is not confirmed by Agora yet — dropped off and not read
+// (entries), or read and not acknowledged (acking).
+func (l *Deliverer) pendingAck(s *Served, id string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if _, ok := s.entries[id]; ok {
+		return true
+	}
+	return s.acking[id]
 }
 
 func (l *Deliverer) failure(s *Served, detail string) {

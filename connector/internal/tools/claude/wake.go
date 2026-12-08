@@ -424,9 +424,9 @@ func transcriptSizes(paths []string) map[string]int64 {
 
 // Settings of the arrival confirmation, replaceable by tests. Measured: the
 // queue-operation line usually appears within a second of the write, turn in
-// progress included (absorbed_mid_turn) — but not always: wake_failure
-// incidents were recorded 1 to 2 s after the session picked the message up
-// (agora#23). Past the first window, the check goes on for a bounded recheck,
+// progress included (absorbed_mid_turn) — but not always (agora#23; most of
+// the unconfirmed drops measured there were a second write of a message
+// already taken, now never made: delivery.Deposit). Past the first window, the check goes on for a bounded recheck,
 // over every transcript of the conversation (one that appeared meanwhile
 // included), before the delivery is called unconfirmed.
 var (
