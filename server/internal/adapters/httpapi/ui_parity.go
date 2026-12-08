@@ -588,6 +588,7 @@ func (rt *Router) buildUIForYouJSON(ctx context.Context, actor domain.Actor, dat
 	documentsOut := make([]map[string]any, 0)
 	decksOut := make([]map[string]any, 0)
 	compactionsOut := make([]map[string]any, 0)
+	compactionSessIDs := make([]int64, 0)
 	contextSessionsOut := make([]map[string]any, 0)
 	joinRequestsOut := make([]map[string]any, 0)
 	permissionsOut := make([]map[string]any, 0)
@@ -1019,6 +1020,7 @@ func (rt *Router) buildUIForYouJSON(ctx context.Context, actor domain.Actor, dat
 						}
 					}
 				}
+				compactionSessIDs = append(compactionSessIDs, cr.sessID)
 				compactionsOut = append(compactionsOut, map[string]any{
 					"id":           cr.actID,
 					"type":         cr.actType,
@@ -1324,20 +1326,88 @@ func (rt *Router) buildUIForYouJSON(ctx context.Context, actor domain.Actor, dat
 		}
 	}
 
-	// Context (work/personal) of each thread card, for the interface's context filter.
-	if len(threadsOut) > 0 {
-		forYouThreadIDs := make([]int64, 0, len(threadsOut))
-		for _, th := range threadsOut {
-			if id, ok := th["thread_id"].(int64); ok {
-				forYouThreadIDs = append(forYouThreadIDs, id)
+	// Context (work/personal) of every thread-scoped and session-scoped card in For You,
+	// loaded in one thread batch and one session batch for the interface's context filter.
+	threadIDSet := make(map[int64]struct{})
+	addThreadIDs := func(items []map[string]any) {
+		for _, item := range items {
+			if id, ok := item["thread_id"].(int64); ok && id > 0 {
+				threadIDSet[id] = struct{}{}
 			}
 		}
-		contexts := rt.loadThreadContexts(ctx, actor.UserID, forYouThreadIDs)
-		for _, th := range threadsOut {
-			id, _ := th["thread_id"].(int64)
-			for k, v := range threadContextJSON(contexts[id]) {
-				th[k] = v
+	}
+	addThreadIDs(threadsOut)
+	addThreadIDs(questions)
+	addThreadIDs(documentsOut)
+	addThreadIDs(decksOut)
+	addThreadIDs(joinRequestsOut)
+	addThreadIDs(pendingAgentInvitesOut)
+	addThreadIDs(gatewayProposalsOut)
+	contexts := map[int64]threadContext{}
+	if len(threadIDSet) > 0 {
+		forYouThreadIDs := make([]int64, 0, len(threadIDSet))
+		for id := range threadIDSet {
+			forYouThreadIDs = append(forYouThreadIDs, id)
+		}
+		contexts = rt.loadThreadContexts(ctx, actor.UserID, forYouThreadIDs)
+	}
+	for _, th := range threadsOut {
+		id, _ := th["thread_id"].(int64)
+		for k, v := range threadContextJSON(contexts[id]) {
+			th[k] = v
+		}
+	}
+	applyThreadTags := func(items []map[string]any) {
+		for _, item := range items {
+			id, _ := item["thread_id"].(int64)
+			item["context_tags"] = threadContextTagsJSON(contexts[id])
+		}
+	}
+	applyThreadTags(questions)
+	applyThreadTags(documentsOut)
+	applyThreadTags(decksOut)
+	applyThreadTags(joinRequestsOut)
+	applyThreadTags(pendingAgentInvitesOut)
+	applyThreadTags(gatewayProposalsOut)
+
+	sessionIDSet := make(map[int64]struct{})
+	addSessionIDs := func(items []map[string]any) {
+		for _, item := range items {
+			if sid, ok := item["session_id"].(int64); ok && sid > 0 {
+				sessionIDSet[sid] = struct{}{}
 			}
+		}
+	}
+	addSessionIDs(abandonedHandoffs)
+	addSessionIDs(contextSessionsOut)
+	addSessionIDs(permissionsOut)
+	for _, sid := range compactionSessIDs {
+		if sid > 0 {
+			sessionIDSet[sid] = struct{}{}
+		}
+	}
+	sessTags := map[int64][]string{}
+	if len(sessionIDSet) > 0 {
+		forYouSessionIDs := make([]int64, 0, len(sessionIDSet))
+		for sid := range sessionIDSet {
+			forYouSessionIDs = append(forYouSessionIDs, sid)
+		}
+		sessTags = rt.loadSessionContextTags(ctx, actor.UserID, forYouSessionIDs)
+	}
+	applySessionTags := func(items []map[string]any) {
+		for _, item := range items {
+			sid, _ := item["session_id"].(int64)
+			item["context_tags"] = sessionContextTagsJSON(sessTags, sid)
+		}
+	}
+	applySessionTags(abandonedHandoffs)
+	applySessionTags(contextSessionsOut)
+	applySessionTags(permissionsOut)
+	for i, item := range compactionsOut {
+		if i < len(compactionSessIDs) {
+			item["context_tags"] = sessionContextTagsJSON(sessTags, compactionSessIDs[i])
+		} else {
+			item["context_tags"] = []string{}
 		}
 	}
 

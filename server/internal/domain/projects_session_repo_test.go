@@ -27,4 +27,18 @@ func TestSessionRepoNameAndIsolationAcrossSameToolSessions(t *testing.T) {
 	if !AgentMatchesRepository("tactique", nil, "tactique", tactiquePaths) {
 		t.Fatal("when no session CWD exists, fallback to agentRepo must still match")
 	}
+
+	// When a repository has declared presence paths, AgentMatchesRepository must refuse a
+	// different folder with the same basename (e.g. /tmp/agora), because AgentMatchesRepository
+	// gates sheet write/verify permissions in sessionMatchesRepo.
+	if AgentMatchesRepository("agora", []string{"/tmp/agora"}, "agora", agoraPaths) {
+		t.Fatal("session in /tmp/agora must NOT match agora when presence paths are declared")
+	}
+	// Without declared presences, CWD basename still matches (while shared agentRepo stays ignored).
+	if !AgentMatchesRepository("tactique", []string{"/home/alice/projects/assistant"}, "perso/assistant", nil) {
+		t.Fatal("session in assistant CWD must match perso/assistant when no presence paths are declared")
+	}
+	if AgentMatchesRepository("assistant", []string{"/home/alice/projects/agora"}, "perso/assistant", nil) {
+		t.Fatal("session in agora CWD must NOT match perso/assistant via shared agentRepo")
+	}
 }

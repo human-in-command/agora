@@ -90,6 +90,8 @@ func TestOverviewContextTagsIntegration(t *testing.T) {
 	post(tPerso, sUntagged.agent, sUntagged.id)
 	post(tPerso, sOld.agent, sOld.id)
 	post(tPerso, sForeign.agent, sForeign.id)
+	tOnlyUntagged := h.openThread(t, "Overview untagged only thread", 0)
+	post(tOnlyUntagged, sUntagged.agent, sUntagged.id)
 	tAwaits := h.openThread(t, "Overview awaiting thread", 0)
 	post(tAwaits, sPerso.agent, sPerso.id)
 	var humanAgent int64
@@ -158,10 +160,11 @@ func TestOverviewContextTagsIntegration(t *testing.T) {
 		awaits, wakeups bool
 	}
 	wantTh := map[int64]thCtx{
-		tWork:   {[]string{"personal", "work"}, false, false}, // the unlinked session counts too
-		tPerso:  {[]string{}, false, false},                   // the untagged project makes it untagged
-		tAwaits: {[]string{"personal"}, true, false},
-		tWake:   {[]string{"personal"}, false, true},
+		tWork:         {[]string{"personal", "work"}, false, false}, // the unlinked session counts too
+		tPerso:        {[]string{"personal"}, false, false},         // an untagged project never erases a classified one
+		tOnlyUntagged: {[]string{}, false, false},                   // untagged-only stays visible everywhere
+		tAwaits:       {[]string{"personal"}, true, false},
+		tWake:         {[]string{"personal"}, false, true},
 	}
 	seenTh := map[int64]bool{}
 	for _, th := range ov.Window.Threads {

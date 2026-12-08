@@ -11,10 +11,12 @@ import (
 )
 
 // TestThreadContextTagsIntegration checks the derived work/personal context of threads in
-// the thread list, the thread detail and the For you thread cards: projects of every
-// session that worked in the thread (message authors, even after leaving; the opener;
-// current participants), merged projects, foreign repositories ignored, and the "human
-// awaited" flags that keep a thread visible under the context filter.
+// the thread list, the thread detail and the For you cards: current active participants
+// take precedence over departed historical authors, falling back to history when no active
+// participant resolves; untagged projects do not erase classified ones; merged projects
+// count as their target; dual-context projects stay visible on both sides; foreign
+// repositories are ignored; and additional endpoints (activity, pulse, silent-sessions,
+// projects/summary, for-you questions) expose derived context_tags.
 func TestThreadContextTagsIntegration(t *testing.T) {
 	h := setupW3Harness(t)
 	ctx := context.Background()
@@ -63,6 +65,7 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 
 	workRepo := newRepo(h.ownerUserID, "work-app", []string{"work"})
 	persoRepo := newRepo(h.ownerUserID, "perso-game", []string{"personal"})
+	dualRepo := newRepo(h.ownerUserID, "dual-platform", []string{"personal", "work"})
 	untaggedRepo := newRepo(h.ownerUserID, "untagged-tool", []string{})
 	oldRepo := newRepo(h.ownerUserID, "perso-old", []string{"work"}) // merged: its own tags no longer count
 	exec(`UPDATE repositories SET merged_into_id = $1, merged_at = $2, merged_by = 'test' WHERE id = $3`, persoRepo, now, oldRepo)
@@ -70,14 +73,18 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 
 	sPerso, _, aPerso := h.declareSession(t, "ctx-perso")
 	sWork, _, aWork := h.declareSession(t, "ctx-work")
+	sDual, _, aDual := h.declareSession(t, "ctx-dual")
 	sUntagged, _, aUntagged := h.declareSession(t, "ctx-untagged")
 	sOld, _, aOld := h.declareSession(t, "ctx-old")
 	sForeign, _, aForeign := h.declareSession(t, "ctx-foreign")
+	sActivePerso, _, aActivePerso := h.declareSession(t, "ctx-active-perso")
 	bind(sPerso, persoRepo)
 	bind(sWork, workRepo)
+	bind(sDual, dualRepo)
 	bind(sUntagged, untaggedRepo)
 	bind(sOld, oldRepo)
 	bind(sForeign, foreignRepo)
+	bind(sActivePerso, persoRepo)
 
 	// 1. A personal session wrote, then left (its participant row is gone): still personal.
 	tLeft := h.openThread(t, "Left personal thread", 0)
@@ -101,10 +108,26 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 	tMulti := h.openThread(t, "Multi project thread", 0)
 	post(tMulti, aPerso, sPerso)
 	post(tMulti, aWork, sWork)
-	// 3. A personal and an untagged project: unknown stays visible, no tag.
+	// 3. A personal and an untagged project: the untagged project does not erase personal.
 	tUntagged := h.openThread(t, "Untagged project thread", 0)
 	post(tUntagged, aPerso, sPerso)
 	post(tUntagged, aUntagged, sUntagged)
+	// 3b. Only an untagged project: stays untagged (visible everywhere).
+	tOnlyUntagged := h.openThread(t, "Only untagged project thread", 0)
+	post(tOnlyUntagged, aUntagged, sUntagged)
+	// 3c. Current active participant overrides departed historical author:
+	// sWork wrote historically and is no longer a participant; sActivePerso is currently active.
+	tCurrentBeatsHistory := h.openThread(t, "Active participant beats history", 0)
+	post(tCurrentBeatsHistory, aWork, sWork)
+	exec(`INSERT INTO thread_participants (thread_id, agent_id, session_id, role, joined_at)
+		VALUES ($1, $2, $3, 'member', $4)`, tCurrentBeatsHistory, aActivePerso, sActivePerso, now.Add(-2*time.Hour))
+	exec(`UPDATE sessions SET started_at = $2 WHERE id = $1`, sActivePerso, now.Add(-2*time.Hour))
+	// 3d. Dual-context project alongside a work project: stays both [personal, work].
+	tDual := h.openThread(t, "Dual context project thread", 0)
+	exec(`INSERT INTO thread_participants (thread_id, agent_id, session_id, role, joined_at)
+		VALUES ($1, $2, $3, 'member', $4)`, tDual, aDual, sDual, now)
+	exec(`INSERT INTO thread_participants (thread_id, agent_id, session_id, role, joined_at)
+		VALUES ($1, $2, $3, 'member', $4)`, tDual, aWork, sWork, now)
 	// 4. Human only: no project, no tag.
 	tHuman := h.openThread(t, "Human only thread", 0)
 	// 5. Merged project: counts as its target (personal), under the target's name.
@@ -168,19 +191,22 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 		MyWakeup        bool     `json:"my_wakeup"`
 	}
 	want := map[int64]ctxView{
-		tLeft:      {[]string{"personal"}, []string{"perso-game"}, false, false},
-		tMulti:     {[]string{"personal", "work"}, []string{"perso-game", "work-app"}, false, false},
-		tUntagged:  {[]string{}, []string{"perso-game", "untagged-tool"}, false, false},
-		tHuman:     {[]string{}, []string{}, false, false},
-		tMerged:    {[]string{"personal"}, []string{"perso-game"}, false, false},
-		tForeign:   {[]string{}, []string{}, false, false},
-		tAwaits:    {[]string{"personal"}, []string{"perso-game"}, true, false},
-		tDone:      {[]string{"personal"}, []string{"perso-game"}, false, false},
-		tMyWake:    {[]string{"personal"}, []string{"perso-game"}, false, true},
-		tAgentWake: {[]string{"personal"}, []string{"perso-game"}, false, false},
-		tRemote:    {[]string{"work"}, []string{"team/remote-app"}, false, false},
-		tName:      {[]string{"personal"}, []string{"perso/name-app"}, false, false},
-		tUnknown:   {[]string{}, []string{}, false, false},
+		tLeft:                {[]string{"personal"}, []string{"perso-game"}, false, false},
+		tMulti:               {[]string{"personal", "work"}, []string{"perso-game", "work-app"}, false, false},
+		tUntagged:            {[]string{"personal"}, []string{"perso-game", "untagged-tool"}, false, false},
+		tOnlyUntagged:        {[]string{}, []string{"untagged-tool"}, false, false},
+		tCurrentBeatsHistory: {[]string{"personal"}, []string{"perso-game"}, false, false},
+		tDual:                {[]string{"personal", "work"}, []string{"dual-platform", "work-app"}, false, false},
+		tHuman:               {[]string{}, []string{}, false, false},
+		tMerged:              {[]string{"personal"}, []string{"perso-game"}, false, false},
+		tForeign:             {[]string{}, []string{}, false, false},
+		tAwaits:              {[]string{"personal"}, []string{"perso-game"}, true, false},
+		tDone:                {[]string{"personal"}, []string{"perso-game"}, false, false},
+		tMyWake:              {[]string{"personal"}, []string{"perso-game"}, false, true},
+		tAgentWake:           {[]string{"personal"}, []string{"perso-game"}, false, false},
+		tRemote:              {[]string{"work"}, []string{"team/remote-app"}, false, false},
+		tName:                {[]string{"personal"}, []string{"perso/name-app"}, false, false},
+		tUnknown:             {[]string{}, []string{}, false, false},
 	}
 
 	// Thread list.
@@ -225,7 +251,7 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 		}
 	}
 
-	// For you thread cards.
+	// For you thread cards and pending question cards.
 	resp, raw = rtJSON(t, h.srv, http.MethodGet, "/api/v3/ui/for-you", nil, h.opHeaders)
 	mustStatus(t, resp, raw, http.StatusOK)
 	var forYou struct {
@@ -233,6 +259,10 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 			ThreadID int64 `json:"thread_id"`
 			ctxView
 		} `json:"threads"`
+		Questions []struct {
+			ThreadID    int64    `json:"thread_id"`
+			ContextTags []string `json:"context_tags"`
+		} `json:"questions"`
 	}
 	if err := json.Unmarshal(raw, &forYou); err != nil {
 		t.Fatalf("decode for-you: %v", err)
@@ -252,6 +282,141 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 		if !seen[tid] {
 			t.Errorf("for-you: thread %d missing", tid)
 		}
+	}
+	foundAwaitsQuestion := false
+	for _, q := range forYou.Questions {
+		if q.ThreadID == tAwaits {
+			foundAwaitsQuestion = true
+			if !reflect.DeepEqual(q.ContextTags, []string{"personal"}) {
+				t.Errorf("for-you question on thread %d: context_tags = %v, want [personal]", tAwaits, q.ContextTags)
+			}
+		}
+	}
+	if !foundAwaitsQuestion {
+		t.Errorf("for-you: expected pending question for thread %d", tAwaits)
+	}
+
+	// Additional endpoints exposing context_tags: /api/v3/activity, /api/v3/pulse,
+	// /api/v3/ui/silent-sessions, /api/v3/projects/summary.
+	resp, raw = rtJSON(t, h.srv, http.MethodGet, "/api/v3/activity", nil, h.opHeaders)
+	mustStatus(t, resp, raw, http.StatusOK)
+	var actBody struct {
+		Machines []struct {
+			Sessions []struct {
+				ID          int64    `json:"id"`
+				ContextTags []string `json:"context_tags"`
+			} `json:"sessions"`
+		} `json:"machines"`
+	}
+	if err := json.Unmarshal(raw, &actBody); err != nil {
+		t.Fatalf("decode activity: %v", err)
+	}
+	actTags := map[int64][]string{}
+	for _, m := range actBody.Machines {
+		for _, s := range m.Sessions {
+			actTags[s.ID] = s.ContextTags
+		}
+	}
+	for sid, wantTags := range map[int64][]string{
+		sWork: {"work"}, sPerso: {"personal"}, sDual: {"personal", "work"}, sUntagged: {},
+	} {
+		if got, ok := actTags[sid]; !ok || !reflect.DeepEqual(got, wantTags) {
+			t.Errorf("activity session %d: got %v (present=%v), want %v", sid, got, ok, wantTags)
+		}
+	}
+
+	resp, raw = rtJSON(t, h.srv, http.MethodGet, "/api/v3/pulse", nil, h.opHeaders)
+	mustStatus(t, resp, raw, http.StatusOK)
+	var pulseBody struct {
+		Items []struct {
+			Sessions []struct {
+				SessionID   int64    `json:"session_id"`
+				ContextTags []string `json:"context_tags"`
+			} `json:"sessions"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(raw, &pulseBody); err != nil {
+		t.Fatalf("decode pulse: %v", err)
+	}
+	pulseTags := map[int64][]string{}
+	for _, it := range pulseBody.Items {
+		for _, s := range it.Sessions {
+			pulseTags[s.SessionID] = s.ContextTags
+		}
+	}
+	for sid, wantTags := range map[int64][]string{
+		sWork: {"work"}, sPerso: {"personal"}, sDual: {"personal", "work"},
+	} {
+		if got, ok := pulseTags[sid]; !ok || !reflect.DeepEqual(got, wantTags) {
+			t.Errorf("pulse session %d: got %v (present=%v), want %v", sid, got, ok, wantTags)
+		}
+	}
+
+	resp, raw = rtJSON(t, h.srv, http.MethodGet, "/api/v3/ui/silent-sessions?threshold_min=30", nil, h.opHeaders)
+	mustStatus(t, resp, raw, http.StatusOK)
+	var silentBody struct {
+		Threads []struct {
+			ThreadID    int64    `json:"thread_id"`
+			ContextTags []string `json:"context_tags"`
+			Sessions    []struct {
+				SessionID   int64    `json:"session_id"`
+				ContextTags []string `json:"context_tags"`
+			} `json:"sessions"`
+		} `json:"threads"`
+	}
+	if err := json.Unmarshal(raw, &silentBody); err != nil {
+		t.Fatalf("decode silent-sessions: %v", err)
+	}
+	foundSilent := false
+	for _, th := range silentBody.Threads {
+		if th.ThreadID != tCurrentBeatsHistory {
+			continue
+		}
+		foundSilent = true
+		if !reflect.DeepEqual(th.ContextTags, []string{"personal"}) {
+			t.Errorf("silent-sessions thread %d: context_tags = %v, want [personal]", th.ThreadID, th.ContextTags)
+		}
+		for _, s := range th.Sessions {
+			if s.SessionID == sActivePerso && !reflect.DeepEqual(s.ContextTags, []string{"personal"}) {
+				t.Errorf("silent-sessions session %d: context_tags = %v, want [personal]", s.SessionID, s.ContextTags)
+			}
+		}
+	}
+	if !foundSilent {
+		t.Errorf("silent-sessions: expected thread %d with idle session %d", tCurrentBeatsHistory, sActivePerso)
+	}
+
+	resp, raw = rtJSON(t, h.srv, http.MethodGet, "/api/v3/projects/summary", nil, h.machHeaders)
+	mustStatus(t, resp, raw, http.StatusOK)
+	var summaryBody struct {
+		Items []struct {
+			ID          int64    `json:"id"`
+			ContextTags []string `json:"context_tags"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(raw, &summaryBody); err != nil {
+		t.Fatalf("decode projects/summary: %v", err)
+	}
+	summaryTags := map[int64][]string{}
+	for _, it := range summaryBody.Items {
+		summaryTags[it.ID] = it.ContextTags
+	}
+	for rid, wantTags := range map[int64][]string{
+		workRepo: {"work"}, persoRepo: {"personal"}, dualRepo: {"personal", "work"}, untaggedRepo: {},
+	} {
+		if got, ok := summaryTags[rid]; !ok || !reflect.DeepEqual(got, wantTags) {
+			t.Errorf("projects/summary repo %d: got %v (present=%v), want %v", rid, got, ok, wantTags)
+		}
+	}
+
+	// Once the active participant ends, thread context falls back to historical authors.
+	exec(`UPDATE sessions SET ended_at = $2, end_reason = 'detached' WHERE id = $1`, sActivePerso, now)
+	resp, raw = rtJSON(t, h.srv, http.MethodGet, fmt.Sprintf("/api/v3/threads/%d", tCurrentBeatsHistory), nil, h.opHeaders)
+	mustStatus(t, resp, raw, http.StatusOK)
+	var afterEnd ctxView
+	_ = json.Unmarshal(raw, &afterEnd)
+	if !reflect.DeepEqual(afterEnd.ContextTags, []string{"personal", "work"}) {
+		t.Errorf("after active participant ended: context_tags = %v, want [personal work]", afterEnd.ContextTags)
 	}
 
 	// Retagging a project shows at the next read (nothing is copied onto threads).
@@ -307,5 +472,66 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 		if !seenDocs[id] {
 			t.Errorf("documents: document %d missing", id)
 		}
+	}
+
+	// Merging repositories unions context_tags onto the surviving target repository.
+	mergeUntagged := newRepo(h.ownerUserID, "merge-untagged", []string{})
+	mergePerso := newRepo(h.ownerUserID, "merge-perso", []string{"personal"})
+	mergeWork := newRepo(h.ownerUserID, "merge-work", []string{"work"})
+	resp, raw = rtJSON(t, h.srv, http.MethodPost, "/api/v3/ui/projects/same", map[string]any{
+		"first_repository_id":  mergeUntagged,
+		"second_repository_id": mergePerso,
+	}, h.opHeaders)
+	mustStatus(t, resp, raw, http.StatusOK)
+	var merge1 struct {
+		Target struct {
+			ID          int64    `json:"id"`
+			ContextTags []string `json:"context_tags"`
+		} `json:"target_repository"`
+	}
+	if err := json.Unmarshal(raw, &merge1); err != nil {
+		t.Fatalf("decode first merge: %v", err)
+	}
+	if !reflect.DeepEqual(merge1.Target.ContextTags, []string{"personal"}) {
+		t.Errorf("merge untagged+personal: target context_tags = %v, want [personal]", merge1.Target.ContextTags)
+	}
+	resp, raw = rtJSON(t, h.srv, http.MethodPost, "/api/v3/ui/projects/same", map[string]any{
+		"first_repository_id":  merge1.Target.ID,
+		"second_repository_id": mergeWork,
+	}, h.opHeaders)
+	mustStatus(t, resp, raw, http.StatusOK)
+	var merge2 struct {
+		Target struct {
+			ID          int64    `json:"id"`
+			ContextTags []string `json:"context_tags"`
+		} `json:"target_repository"`
+	}
+	if err := json.Unmarshal(raw, &merge2); err != nil {
+		t.Fatalf("decode second merge: %v", err)
+	}
+	if !reflect.DeepEqual(merge2.Target.ContextTags, []string{"personal", "work"}) {
+		t.Errorf("merge personal+work: target context_tags = %v, want [personal work]", merge2.Target.ContextTags)
+	}
+
+	// Sheet write authorization stays strict: when a repository has a declared presence path,
+	// a same-user session in another directory sharing the same basename (/tmp/work-app) is
+	// refused (403 not_repository_session), even though ProjectIndex.Resolve can still use
+	// the basename fallback for context tagging.
+	exec(`INSERT INTO repository_presences (repository_id, machine_id, path, updated_at, updated_by)
+		VALUES ($1, $2, '/srv/repos/work-app', $3, 'test')`, workRepo, h.machineID, now)
+	sTmpSameName, tmpCode, aTmpSameName := h.declareSession(t, "ctx-tmp-same-name")
+	exec(`UPDATE sessions SET repository_id = NULL, repo_remote = NULL, repo_root = NULL, cwd = '/tmp/work-app' WHERE id = $1`, sTmpSameName)
+	exec(`UPDATE agents SET repo = 'work-app' WHERE id = $1`, aTmpSameName)
+	resp, raw = rtJSON(t, h.srv, http.MethodPut, fmt.Sprintf("/api/v3/projects/%d/sheet", workRepo), map[string]any{
+		"base_version": 0,
+		"title":        "Unauthorized Sheet Edit",
+		"mission":      "Must be refused from /tmp/work-app",
+	}, h.sessionHeaders(tmpCode))
+	var sheetErr struct {
+		Error string `json:"error"`
+	}
+	_ = json.Unmarshal(raw, &sheetErr)
+	if resp.StatusCode != http.StatusForbidden || sheetErr.Error != "not_repository_session" {
+		t.Fatalf("sheet edit from /tmp/work-app: status=%d err=%q body=%s, want 403 not_repository_session", resp.StatusCode, sheetErr.Error, raw)
 	}
 }

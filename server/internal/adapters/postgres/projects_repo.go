@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -944,6 +945,10 @@ func (r *ProjectsRepo) ResolveAlert(ctx context.Context, alertID int64, resolved
 // -- Reversible merges -------------------------------------------------------
 
 func (r *ProjectsRepo) MergeRepositories(ctx context.Context, ownerUserID, targetID, sourceID int64, mergedBy string, now time.Time) (domain.RepositoryMerge, error) {
+	target, err := r.GetRepository(ctx, targetID)
+	if err != nil {
+		return domain.RepositoryMerge{}, err
+	}
 	src, err := r.GetRepository(ctx, sourceID)
 	if err != nil {
 		return domain.RepositoryMerge{}, err
@@ -1002,6 +1007,20 @@ func (r *ProjectsRepo) MergeRepositories(ctx context.Context, ownerUserID, targe
 			return domain.RepositoryMerge{}, fmt.Errorf("copy presence: %w", err)
 		}
 		copied = append(copied, sp.MachineID)
+	}
+
+	// Merge work/personal context tags onto the surviving target repository so absorbing
+	// a classified repository never drops its tags.
+	mergedTags := domain.MergeContextTags(target.ContextTags, src.ContextTags)
+	if !slices.Equal(target.ContextTags, mergedTags) {
+		if _, err := r.q(ctx).Exec(ctx, `
+			UPDATE repositories
+			SET context_tags = $1, updated_at = $2
+			WHERE id = $3`,
+			mergedTags, now.UTC(), targetID,
+		); err != nil {
+			return domain.RepositoryMerge{}, fmt.Errorf("merge context tags: %w", err)
+		}
 	}
 
 	// Mark source repository as merged into target.

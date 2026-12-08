@@ -147,6 +147,7 @@ type ProjectSummaryItem struct {
 	Stale           bool
 	Mark            string
 	OpenDriftsCount int
+	ContextTags     []string
 	Presences       []domain.RepositoryPresence
 }
 
@@ -1026,6 +1027,7 @@ func (s *ProjectsService) ProjectsSummary(ctx context.Context, actor domain.Acto
 			Stale:           domain.IsSheetStale(modAt, r.VerifiedAt, now, r.CurrentVersion),
 			Mark:            r.Mark,
 			OpenDriftsCount: len(driftsMap[r.ID]),
+			ContextTags:     r.ContextTags,
 			Presences:       pres,
 		})
 	}

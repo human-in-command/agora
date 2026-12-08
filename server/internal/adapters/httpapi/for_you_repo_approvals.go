@@ -670,6 +670,10 @@ func (rt *Router) loadForYouUnapprovedRepositories(ctx context.Context, ownerUse
 		return a.key < b.key
 	})
 
+	var projIdx *domain.ProjectIndex
+	if len(filtered) > 0 {
+		projIdx = rt.loadProjectIndex(ctx, ownerUserID)
+	}
 	for _, c := range filtered {
 		tools := make([]string, 0, len(c.tools))
 		for tName := range c.tools {
@@ -680,6 +684,14 @@ func (rt *Router) loadForYouUnapprovedRepositories(ctx context.Context, ownerUse
 		if c.requestedAt != nil && !c.requestedAt.IsZero() {
 			reqAtVal = c.requestedAt.UTC().Format(time.RFC3339Nano)
 		}
+		ctxTags := []string{}
+		if p, ok := projIdx.Resolve(domain.SessionProjectInput{
+			CWD:       c.path,
+			AgentRepo: c.name,
+			MachineID: c.machineID,
+		}); ok {
+			ctxTags = domain.ThreadContextTags([][]string{p.ContextTags})
+		}
 		out = append(out, map[string]any{
 			"machine":      c.machine,
 			"key":          c.key,
@@ -687,6 +699,7 @@ func (rt *Router) loadForYouUnapprovedRepositories(ctx context.Context, ownerUse
 			"name":         c.name,
 			"tools":        tools,
 			"requested_at": reqAtVal,
+			"context_tags": ctxTags,
 		})
 	}
 	return out

@@ -426,15 +426,40 @@ func TestThreadContextTags(t *testing.T) {
 		{"two personal projects", [][]string{{"personal"}, {"personal"}}, []string{"personal"}},
 		{"work and personal projects", [][]string{{"work"}, {"personal"}}, []string{"personal", "work"}},
 		{"dual-tagged project", [][]string{{"personal", "work"}}, []string{"personal", "work"}},
+		{"dual-tagged plus single-tagged project", [][]string{{"personal", "work"}, {"work"}}, []string{"personal", "work"}},
 		{"one untagged project", [][]string{{}}, []string{}},
-		{"tagged plus untagged project", [][]string{{"personal"}, {}}, []string{}},
-		{"unknown tag counts as untagged", [][]string{{"work"}, {"hobby"}}, []string{}},
+		{"two untagged projects", [][]string{{}, {}}, []string{}},
+		{"tagged plus untagged project keeps classified tag", [][]string{{"personal"}, {}}, []string{"personal"}},
+		{"unknown tag is ignored without erasing valid tag", [][]string{{"work"}, {"hobby"}}, []string{"work"}},
+		{"only unknown tag yields empty", [][]string{{"hobby"}}, []string{}},
 		{"case and spaces", [][]string{{" Work "}}, []string{"work"}},
 	}
 	for _, tc := range cases {
 		got := ThreadContextTags(tc.in)
 		if got == nil || strings.Join(got, ",") != strings.Join(tc.want, ",") {
 			t.Errorf("%s: ThreadContextTags(%v) = %#v, want %#v", tc.name, tc.in, got, tc.want)
+		}
+	}
+}
+
+func TestMergeContextTags(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name           string
+		target, source []string
+		want           []string
+	}{
+		{"both empty", nil, nil, []string{}},
+		{"target empty inherits source", nil, []string{"personal"}, []string{"personal"}},
+		{"source empty keeps target", []string{"work"}, nil, []string{"work"}},
+		{"same tag deduplicated", []string{"work"}, []string{"work"}, []string{"work"}},
+		{"disjoint tags form dual context", []string{"work"}, []string{"personal"}, []string{"personal", "work"}},
+		{"dual plus single stays dual", []string{"personal", "work"}, []string{"personal"}, []string{"personal", "work"}},
+	}
+	for _, tc := range cases {
+		got := MergeContextTags(tc.target, tc.source)
+		if got == nil || strings.Join(got, ",") != strings.Join(tc.want, ",") {
+			t.Errorf("%s: MergeContextTags(%v, %v) = %#v, want %#v", tc.name, tc.target, tc.source, got, tc.want)
 		}
 	}
 }

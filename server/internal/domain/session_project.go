@@ -1,6 +1,9 @@
 package domain
 
-import "strings"
+import (
+	"sort"
+	"strings"
+)
 
 // ProjectIndexRepo is one of a user's repositories (projects), as the session resolver
 // needs it.
@@ -139,10 +142,73 @@ func (x *ProjectIndex) Resolve(in SessionProjectInput) (ProjectIndexRepo, bool) 
 			return x.activeOf(bestID)
 		}
 	}
+	// Declared presence on another machine (longest path wins) before falling back to
+	// directory basename or agent repo name matching.
+	for _, c := range cwds {
+		clean := cleanPresencePath(c)
+		bestID, bestLen := int64(0), -1
+		for _, r := range x.active {
+			for _, p := range x.pathsOf[r.ID] {
+				pp := cleanPresencePath(p)
+				if pp == "" {
+					continue
+				}
+				if (clean == pp || strings.HasPrefix(clean, pp+"/")) && len(pp) > bestLen {
+					bestID, bestLen = r.ID, len(pp)
+				}
+			}
+		}
+		if bestID != 0 {
+			return x.activeOf(bestID)
+		}
+	}
 	for _, r := range x.active {
 		if AgentMatchesRepository(in.AgentRepo, cwds, r.DisplayName, x.pathsOf[r.ID]) {
 			return r, true
 		}
 	}
+	// Context-only fallback: when a session's CWD/RepoRoot matches no declared presence
+	// path, fall back to its directory basename against active project display names.
+	// This stays scoped to ProjectIndex.Resolve (context tagging only) and never widens
+	// AgentMatchesRepository, which gates sheet write/verify permissions.
+	for _, cwd := range cwds {
+		slug := NormalizeRepoSlug(SessionRepoName(cwd, ""))
+		if slug == "" {
+			continue
+		}
+		for _, r := range x.active {
+			if targetSlug := NormalizeRepoSlug(r.DisplayName); targetSlug != "" && targetSlug == slug {
+				return r, true
+			}
+		}
+	}
 	return ProjectIndexRepo{}, false
+}
+
+// DeriveThreadContext computes a thread's derived context_tags and sorted project display
+// names from the user's projects resolved for its sessions.
+// Active current participants take precedence whenever at least one resolves to a project;
+// historical sessions (message authors, opening session, ended participants) are used only
+// as a fallback when no current participant resolves to a project (e.g. closed or idle
+// threads). Projects are deduplicated by repository ID.
+func DeriveThreadContext(current, historical []ProjectIndexRepo) (tags []string, projects []string) {
+	chosen := current
+	if len(chosen) == 0 {
+		chosen = historical
+	}
+	if len(chosen) == 0 {
+		return []string{}, []string{}
+	}
+	byID := make(map[int64]ProjectIndexRepo, len(chosen))
+	for _, p := range chosen {
+		byID[p.ID] = p
+	}
+	tagLists := make([][]string, 0, len(byID))
+	names := make([]string, 0, len(byID))
+	for _, p := range byID {
+		tagLists = append(tagLists, p.ContextTags)
+		names = append(names, p.DisplayName)
+	}
+	sort.Strings(names)
+	return ThreadContextTags(tagLists), names
 }
