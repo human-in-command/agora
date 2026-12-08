@@ -22,8 +22,8 @@ func TestDetectVolatileGoalHint(t *testing.T) {
 		name string
 		goal string
 	}{
-		{"multiple ticket IDs comma", "ABC-12, ABC-13 — next batch"},
-		{"multiple ticket IDs slash", "PROJ-101 / PROJ-102"},
+		{"multiple ticket IDs comma", "ABC-12, ABC-13, ABC-14, ABC-15 — next batch"},
+		{"multiple ticket IDs slash", "PROJ-101 / PROJ-102 / PROJ-103 / PROJ-104"},
 		{"commit SHA sequence", "Merged a1b2c3d and 9f8e7d6 into main"},
 		{"single commit SHA with context", "Deploy commit 4c8f1a2 to staging"},
 		{"status log EN in progress", "In progress: auth refactor"},
@@ -34,8 +34,8 @@ func TestDetectVolatileGoalHint(t *testing.T) {
 		{"status log FR en cours", "En cours : refonte du connecteur"},
 		{"status log FR a venir", "Fait : lot 1, à venir : lot 2"},
 		{"status log FR termine", "Terminé : schéma SQL ; suivantes : tests"},
-		{"multiple ISO dates", "2026-12-01 design, 2026-12-15 release"},
-		{"multiple numeric dates", "01/12 proto, 15/12 prod"},
+		{"multiple ISO dates", "2026-12-01 design, 2026-12-08 review, 2026-12-15 release"},
+		{"multiple numeric dates", "01/12 proto, 08/12 review, 15/12 prod"},
 		{"status checklist emojis", "✅ Auth shipped, ⏳ Billing next"},
 	}
 
@@ -59,6 +59,9 @@ func TestDetectVolatileGoalHint(t *testing.T) {
 		{"simple deliverable", "Implement login flow"},
 		{"simple bug fix", "Fix OAuth timeout"},
 		{"single ticket ref", "Fix PROJ-42 OAuth timeout"},
+		{"targeted 2-ticket batch", "Deliver PROJ-101 and PROJ-102"},
+		{"targeted 3-ticket batch", "Deliver PROJ-101, PROJ-102 and PROJ-103"},
+		{"dated event with 2 dates", "Demo 09/12 with check on 08/12"},
 		{"ongoing durable scope", "Ongoing architecture and maintenance of the billing API"},
 		{"domain word upcoming", "Fix upcoming event reminder bug"},
 		{"quarterly deliverable", "Deliver user onboarding flow for Q2"},

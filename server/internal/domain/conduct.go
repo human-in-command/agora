@@ -30,16 +30,17 @@ const (
 
 // Conduct bounds matching the canonical server conduct rules.
 const (
-	ConductAckMaxChars       = 280
-	ConductAckMaxLines       = 4
-	ConductQuestionMinChars  = 80
-	DefaultJournalThreshold  = 3
-	DefaultJournalRefuseAt   = 0
-	DefaultLongOverChars     = 1500
-	DefaultBurstWindowSec    = 60
-	ReactionExcerptMax       = 80
-	ReactionBreadcrumbMaxLen = 200
-	ReactionNoReplyFooter    = `No reply expected — end your turn with "Done.".`
+	ConductAckMaxChars         = 400
+	ConductAckMaxLines         = 4
+	ConductQuestionMinChars    = 80
+	ConductJournalHeartbeatGap = 8 * time.Minute
+	DefaultJournalThreshold    = 3
+	DefaultJournalRefuseAt     = 0
+	DefaultLongOverChars       = 1500
+	DefaultBurstWindowSec      = 60
+	ReactionExcerptMax         = 80
+	ReactionBreadcrumbMaxLen   = 200
+	ReactionNoReplyFooter      = `No reply expected — end your turn with "Done.".`
 )
 
 var conductPriority = map[string]int{
@@ -135,7 +136,7 @@ func IsQuestionMessage(m ConductRecentMessage) bool {
 }
 
 // IsShortAck reports whether a message matches the short initial
-// acknowledgement shape (<= 280 runes and <= 4 non-empty lines).
+// acknowledgement shape (<= ConductAckMaxChars runes and <= 4 non-empty lines).
 func IsShortAck(m ConductRecentMessage) bool {
 	if m.Kind != "" && m.Kind != MessageKindMessage {
 		return false
@@ -154,13 +155,15 @@ func IsShortAck(m ConductRecentMessage) bool {
 }
 
 // JournalRunMessages computes the effective consecutive message run length for
-// an author writing a new message into a thread.
+// an author writing a new message into a thread at timestamp now.
 //
 // recent must be ordered newest-first (descending ID). System lines from the
-// same author are ignored, a single initial short acknowledgement followed by
-// the real answer is exempted, and a single question card paired with an
-// explanatory message in the same run is exempted.
-func JournalRunMessages(recent []ConductRecentMessage, author ConductAuthor, limit int, isQuestion bool) int {
+// same author are ignored, gaps of at least ConductJournalHeartbeatGap (8 min)
+// break the monologue run (so periodic signs of life are exempted), a single
+// initial short acknowledgement followed by the real answer is exempted, and
+// all human question cards in a batch (--additional, standalone or paired with
+// an explanatory message) are exempted.
+func JournalRunMessages(recent []ConductRecentMessage, author ConductAuthor, now time.Time, limit int, isQuestion bool) int {
 	speeches := make([]ConductRecentMessage, 0, len(recent))
 	for _, m := range recent {
 		if IsSpeechMessage(m) || !sameConductAuthor(authorOfRecent(m), author) {
@@ -169,11 +172,16 @@ func JournalRunMessages(recent []ConductRecentMessage, author ConductAuthor, lim
 	}
 
 	reversedSuffix := make([]ConductRecentMessage, 0, len(speeches))
+	nextTime := now
 	for _, m := range speeches {
 		if !sameConductAuthor(authorOfRecent(m), author) {
 			break
 		}
+		if !nextTime.IsZero() && !m.CreatedAt.IsZero() && nextTime.Sub(m.CreatedAt) >= ConductJournalHeartbeatGap {
+			break
+		}
 		reversedSuffix = append(reversedSuffix, m)
+		nextTime = m.CreatedAt
 	}
 
 	continuation := make([]ConductRecentMessage, len(reversedSuffix))
@@ -197,12 +205,13 @@ func JournalRunMessages(recent []ConductRecentMessage, author ConductAuthor, lim
 	if isQuestion {
 		questionCount++
 	}
-	questionJoint := 0
-	if questionCount > 0 && questionCount < n {
-		questionJoint = 1
+	nonQuestionCount := n - questionCount
+	if nonQuestionCount <= 0 {
+		// Pure batch of human question cards (--additional): counts as one turn.
+		return 1
 	}
 
-	run := n - ackInitial - questionJoint
+	run := nonQuestionCount - ackInitial
 	if run < 1 {
 		return 1
 	}
@@ -210,11 +219,15 @@ func JournalRunMessages(recent []ConductRecentMessage, author ConductAuthor, lim
 }
 
 // SecondsForBurst computes the elapsed seconds since the author's previous
-// speech message in the thread, or nil when the write is not a burst (another
-// participant spoke in between, the previous message was the sole initial short
-// acknowledgement, or the write pairs an explanatory message with a question).
+// speech message in the thread, or nil when the write is not a burst (the write
+// is a request/question card, another participant spoke in between, the
+// previous message was the sole initial short acknowledgement, or the write
+// pairs an explanatory message with a question).
 // recent must be ordered newest-first.
-func SecondsForBurst(recent []ConductRecentMessage, author ConductAuthor, now time.Time, isQuestion bool) *float64 {
+func SecondsForBurst(recent []ConductRecentMessage, author ConductAuthor, now time.Time, kind string, isQuestion bool) *float64 {
+	if kind == MessageKindRequest {
+		return nil
+	}
 	speeches := make([]ConductRecentMessage, 0, len(recent))
 	for _, m := range recent {
 		if IsSpeechMessage(m) || !sameConductAuthor(authorOfRecent(m), author) {
@@ -259,9 +272,13 @@ func JournalRefused(run, refuseAt int) bool {
 	return refuseAt > 0 && run >= refuseAt
 }
 
-// LongReminder returns a brevity reminder when a message exceeds longOver
-// runes without a one-line summary.
-func LongReminder(length int, hasSummary bool, longOver int) *ConductReminder {
+// LongReminder returns a brevity reminder when a plain message exceeds longOver
+// runes without a one-line summary. Requests (such as human question cards,
+// whose opening line already serves as the hook) are excluded.
+func LongReminder(kind string, length int, hasSummary bool, longOver int) *ConductReminder {
+	if kind == MessageKindRequest {
+		return nil
+	}
 	if longOver > 0 && length > longOver && !hasSummary {
 		return &ConductReminder{
 			Rule: ConductRuleTooLong,

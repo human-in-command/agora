@@ -31,6 +31,14 @@ const (
 	ConductFollowWindowHandoff   = 30 * 24 * time.Hour
 )
 
+// VolatileGoalMinTickets and VolatileGoalMinDates define the minimum ticket
+// and date counts that flag a thread goal as a running changelog rather than
+// a targeted batch or dated event.
+const (
+	VolatileGoalMinTickets = 4
+	VolatileGoalMinDates   = 3
+)
+
 // VolatileGoalHintMessage is the non-blocking guidance returned when a thread
 // goal looks like a volatile status log rather than a stable compass.
 const VolatileGoalHintMessage = "The thread goal is meant to be a stable compass (why the thread exists), not a running status log. Consider keeping ticket lists, commit hashes, dates, or progress updates in messages or documents instead."
@@ -70,8 +78,9 @@ func DetectVolatileGoalTriggers(goal string) []string {
 	}
 	var triggers []string
 
-	// 1. Multiple ticket identifiers (e.g. "ABC-12, ABC-13").
-	if len(reVolatileGoalTicketID.FindAllString(trimmed, -1)) >= 2 {
+	// 1. Multiple ticket identifiers (4+ tickets look like a backlog/changelog;
+	// 1..3 tickets are normal for a targeted batch).
+	if len(reVolatileGoalTicketID.FindAllString(trimmed, -1)) >= VolatileGoalMinTickets {
 		triggers = append(triggers, "multiple_tickets")
 	}
 
@@ -93,8 +102,9 @@ func DetectVolatileGoalTriggers(goal string) []string {
 		triggers = append(triggers, "status_log")
 	}
 
-	// 4. Multiple milestone/calendar dates (e.g. "01/12 ... 15/12").
-	if len(reVolatileGoalDate.FindAllString(trimmed, -1)) >= 2 {
+	// 4. Multiple milestone/calendar dates (3+ dates look like a changelog;
+	// 1..2 dates are normal for a dated event/demo).
+	if len(reVolatileGoalDate.FindAllString(trimmed, -1)) >= VolatileGoalMinDates {
 		triggers = append(triggers, "multiple_dates")
 	}
 
@@ -227,8 +237,8 @@ func PrevAuthorMessageChars(recent []ConductRecentMessage, author ConductAuthor)
 // speech message). Exempted rapid writes — such as a quick human question
 // paired with an explanatory message, or a message immediately following a
 // short initial ack — return false so they do not inflate burst follow-up rates.
-func CountsAsBurstFollowUp(recent []ConductRecentMessage, author ConductAuthor, now time.Time, isQuestion bool, windowSec int) bool {
-	if windowSec <= 0 {
+func CountsAsBurstFollowUp(recent []ConductRecentMessage, author ConductAuthor, now time.Time, kind string, isQuestion bool, windowSec int) bool {
+	if windowSec <= 0 || kind == MessageKindRequest {
 		return false
 	}
 	speeches := make([]ConductRecentMessage, 0, len(recent))
