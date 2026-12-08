@@ -323,7 +323,7 @@ func (rt *Router) handleCreateThread(w http.ResponseWriter, r *http.Request) {
 func (rt *Router) handleListThreads(w http.ResponseWriter, r *http.Request) {
 	ctx, timer := newStageTimer(r.Context())
 	r = r.WithContext(ctx)
-	defer func() { timer.logRouteIfSlow(rt.deps.Logger, "GET /api/v3/threads") }()
+	defer func() { timer.logRouteIfSlow(rt.deps.Logger, "GET /api/v3/threads", threadsSlowThreshold) }()
 	actor, _ := ActorFromContext(r.Context())
 	q := r.URL.Query()
 	limit, err := parseOptionalInt(q.Get("limit"), "limit")

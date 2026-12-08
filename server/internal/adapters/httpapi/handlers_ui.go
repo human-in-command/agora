@@ -3113,7 +3113,7 @@ func (rt *Router) handleUIMe(w http.ResponseWriter, r *http.Request) {
 func (rt *Router) handleUIForYou(w http.ResponseWriter, r *http.Request) {
 	ctx, timer := newStageTimer(r.Context())
 	r = r.WithContext(ctx)
-	defer func() { timer.logRouteIfSlow(rt.deps.Logger, "GET /api/v3/ui/for-you") }()
+	defer func() { timer.logRouteIfSlow(rt.deps.Logger, "GET /api/v3/ui/for-you", forYouSlowThreshold) }()
 	actor, _ := ActorFromContext(r.Context())
 	data, err := rt.deps.UI.GetForYou(r.Context(), actor)
 	timer.mark("get_for_you")
