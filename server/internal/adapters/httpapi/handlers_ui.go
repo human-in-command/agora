@@ -16,6 +16,7 @@ import (
 	"agora/server/internal/app"
 	"agora/server/internal/domain"
 	"agora/server/internal/ports"
+	"agora/server/internal/reqcache"
 	"agora/shared/apiv3"
 )
 
@@ -3122,7 +3123,7 @@ func (rt *Router) handleUIForYou(w http.ResponseWriter, r *http.Request) {
 }
 
 func (rt *Router) handleUIOverview(w http.ResponseWriter, r *http.Request) {
-	ctx, timer := newStageTimer(withPublicNameCache(r.Context()))
+	ctx, timer := newStageTimer(reqcache.WithProjectIndexes(withPublicNameCache(r.Context())))
 	r = r.WithContext(ctx)
 	actor, err := rt.requireUIOperator(r)
 	if err != nil {

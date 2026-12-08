@@ -93,7 +93,7 @@ func (t *stageTimer) logWindowIfSlow(logger *slog.Logger, route string, windowHo
 	}
 	slowest := stageRecord{}
 	for _, s := range t.stages {
-		attrs = append(attrs, "stage_"+s.name+"_ms", s.dur.Milliseconds())
+		attrs = append(attrs, "stage_"+s.name+"_ms", s.dur.Milliseconds(), "stage_"+s.name+"_queries", s.queries)
 		if s.dur > slowest.dur {
 			slowest = s
 		}
