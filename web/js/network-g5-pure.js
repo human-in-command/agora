@@ -1403,78 +1403,57 @@ export function lentPlaces(q, n) {
   return out;
 }
 
-const distToSegment = (px, pz, ax, az, bx, bz) => {
-  const dx = bx - ax, dz = bz - az;
-  const l2 = dx * dx + dz * dz;
-  const t = l2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2)) : 0;
-  return Math.hypot(px - (ax + t * dx), pz - (az + t * dz));
-};
-
 /**
- * The stretch of a repository island towards its lent agents (one team): a second circle
- * around them, joined to the island as one shape. `null` when the corridor is not free (another
- * island, or one of its columns, would be covered): the island then stays round.
- * `island`: {x, z, R}; `anchors`: positions of the lent agents; `others`: the other islands.
+ * The bite of a repository island into the quarter of the team it lends agents to: the smallest
+ * circle holding both the island and the circle of its lent agents (its radius grows, its
+ * center slides towards the quarter). It stays a circle. `null` when the island already holds
+ * them. `island`: {x, z, R}; `anchors`: positions of the lent agents.
  */
-export function lentStretch(island, anchors, others) {
+export function lentBite(island, anchors) {
   if (!island || !anchors || !anchors.length) return null;
   const x = anchors.reduce((a, p) => a + p.x, 0) / anchors.length;
   const z = anchors.reduce((a, p) => a + p.z, 0) / anchors.length;
   const spread = Math.max(...anchors.map((p) => Math.hypot(p.x - x, p.z - z)));
-  const R = Math.min(24, Math.max(16, spread + 14));
+  const r2 = Math.min(24, Math.max(16, spread + 14));
   const d = Math.hypot(x - island.x, z - island.z);
-  if (d <= Math.abs(island.R - R) + 1) return null;   // one circle already holds the other
-  const wide = Math.max(island.R, R);
-  for (const o of others || []) {
-    if (distToSegment(o.x, o.z, island.x, island.z, x, z) < o.R + wide + 6) return null;
-  }
-  return { x, z, R };
+  if (d + r2 <= island.R) return null;
+  const R = (d + island.R + r2) / 2;
+  const k = (R - island.R) / d;
+  return { x: island.x + (x - island.x) * k, z: island.z + (z - island.z) * k, R };
 }
 
 /**
- * The outline of two circles joined by their outer tangents (a capsule), as a counterclockwise
- * polygon of absolute points; `null` when one circle holds the other.
+ * Makes room for a bitten island: the other islands (the lightest elements) move apart, just
+ * enough, so that the larger circle covers none of them; they keep clear of each other too.
+ * Mutates `x` and `z` of `others`; returns the ones that moved.
  */
-export function capsuleOutline(c1, c2, segments = 48) {
-  const dx = c2.x - c1.x, dz = c2.z - c1.z;
-  const d = Math.hypot(dx, dz);
-  if (d <= Math.abs(c1.R - c2.R)) return null;
-  const ang = Math.atan2(dz, dx);
-  const phi = Math.acos((c1.R - c2.R) / d);
-  const out = [];
-  const arc = (c, a0, a1) => {
-    for (let i = 0; i <= segments; i++) {
-      const a = a0 + (a1 - a0) * (i / segments);
-      out.push({ x: c.x + Math.cos(a) * c.R, z: c.z + Math.sin(a) * c.R });
-    }
+export function makeRoomForBite(bite, others, gap = 8, passes = 10) {
+  const moved = new Set();
+  const push = (o, fx, fz, d, need) => {
+    const ux = d > 1e-6 ? fx / d : 1, uz = d > 1e-6 ? fz / d : 0;
+    o.x += ux * (need - d); o.z += uz * (need - d);
+    moved.add(o);
   };
-  arc(c1, ang + phi, ang + 2 * Math.PI - phi);
-  arc(c2, ang - phi, ang + phi);
-  return out;
-}
-
-/**
- * Triangles of a band of width `w` inside a convex outline (the edge of a stretched island):
- * `{ pos: [x, z, ...], idx: [...] }`, each outline point paired with its inward point.
- */
-export function outlineBand(points, w) {
-  const n = points.length;
-  const cx = points.reduce((a, p) => a + p.x, 0) / n, cz = points.reduce((a, p) => a + p.z, 0) / n;
-  const pos = [], idx = [];
-  for (let i = 0; i < n; i++) {
-    const p = points[i], prev = points[(i + n - 1) % n], next = points[(i + 1) % n];
-    // outward normal of a counterclockwise polygon (x right, z down): (dz, -dx)
-    let nx = next.z - prev.z, nz = -(next.x - prev.x);
-    const l = Math.hypot(nx, nz) || 1;
-    nx /= l; nz /= l;
-    if ((p.x - cx) * nx + (p.z - cz) * nz < 0) { nx = -nx; nz = -nz; }
-    pos.push(p.x, p.z, p.x - nx * w, p.z - nz * w);
+  for (let pass = 0; pass < passes; pass++) {
+    let any = false;
+    for (const o of others) {
+      const d = Math.hypot(o.x - bite.x, o.z - bite.z), need = o.R + bite.R + gap;
+      if (d < need) { push(o, o.x - bite.x, o.z - bite.z, d, need); any = true; }
+    }
+    for (let i = 0; i < others.length; i++) {
+      for (let j = i + 1; j < others.length; j++) {
+        const a = others[i], b = others[j];
+        const d = Math.hypot(b.x - a.x, b.z - a.z), need = a.R + b.R + gap;
+        if (d < need) {
+          const half = (need - d) / 2, ux = d > 1e-6 ? (b.x - a.x) / d : 1, uz = d > 1e-6 ? (b.z - a.z) / d : 0;
+          a.x -= ux * half; a.z -= uz * half; b.x += ux * half; b.z += uz * half;
+          moved.add(a); moved.add(b); any = true;
+        }
+      }
+    }
+    if (!any) break;
   }
-  for (let i = 0; i < n; i++) {
-    const a = i * 2, b = ((i + 1) % n) * 2;
-    idx.push(a, a + 1, b, b, a + 1, b + 1);
-  }
-  return { pos, idx };
+  return [...moved];
 }
 
 /**
@@ -1786,8 +1765,9 @@ export function layoutG5(entry, settings = G5) {
         posS.set(s.id, { x: s.x, y: t.y, z: s.z, h: t.h });
       }
     }
-    // the island of a repository whose agents are lent to ONE team stretches to that quarter
-    // (its other agents stay on the side of the island at home); only through a free corridor
+    // the island of a repository whose agents are lent to ONE team grows and slides to bite
+    // into that quarter (its other agents stay inside, on the side at home); the neighbors that
+    // it would cover move apart
     stretches = new Map();
     const lentByRepo = new Map();
     for (const s of lentSessions) {
@@ -1798,8 +1778,17 @@ export function layoutG5(entry, settings = G5) {
     for (const [repo, list] of lentByRepo) {
       const island = O.find((il) => il.repo === repo);
       if (!island || new Set(list.map((s) => s.lentTeam)).size !== 1) continue;
-      const st = lentStretch(island, list, O.filter((il) => il !== island));
-      if (st) stretches.set(repo, st);
+      const st = lentBite(island, list);
+      if (!st) continue;
+      stretches.set(repo, st);
+      const others = O.filter((il) => il !== island && !il.ghost);
+      for (const il of makeRoomForBite(st, others)) {
+        for (const n of il.m) {
+          n.x = il.x + n.lx; n.z = il.z + n.lz;
+          const t = columnHead(n.pct, r);
+          posS.set(n.id, { x: n.x, y: t.y, z: n.z, h: t.h });
+        }
+      }
     }
     unmatchedExt.forEach((s, i) => {
       const a = Math.PI / 2 + (i - (unmatchedExt.length - 1) / 2) * 0.25;
@@ -1955,7 +1944,7 @@ export function layoutG5(entry, settings = G5) {
   return {
     sessions: posS, fils: posFrom, humains: posH, regle: rule, etage: r.etage, etages: floors, memoire: memory,
     iles: O.map((island) => ({ repo: island.repo, x: island.x, z: island.z, R: island.R, n: island.m.length, travail: island.travail,
-      ...(stretches.has(island.repo) ? { etire: stretches.get(island.repo) } : {}),
+      ...(stretches.has(island.repo) ? { mord: stretches.get(island.repo) } : {}),
       membres: island.m.map((n) => n.id), ...(island.ghost ? { fade: island.fade } : {}) })),
     decay: { gliding: !!glide, next: nextWake },
     ...(b2 ? { b2 } : {}),

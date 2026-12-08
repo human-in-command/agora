@@ -41,7 +41,7 @@ import { paintColumn } from './network-column.js';
 import { DA, drawRing, drawRingHuman, drawFramePlate, drawSky, drawCrystal, drawDisk, drawBurst,
   drawCrown, drawFut, drawEngraving, drawHaloSlot, drawMachine, drawHead,
   drawSlice, drawGlass, makeIsland, makeUnite, vaultRotation, vault } from './network-style.js';
-import { G5, DECAY, NO_REPOSITORY, withSomeoneElse, layoutG5, columnHead, vaultPoint, capsuleOutline, outlineBand } from './network-g5-pure.js';
+import { G5, DECAY, NO_REPOSITORY, withSomeoneElse, layoutG5, columnHead, vaultPoint } from './network-g5-pure.js';
 import { humanPresenceLine, humanLastMessageText, presenceHaloOpacity, humanThreadIdsByUser } from './human-presence-pure.js';
 import { clockIcon } from './wakeups-display.js';
 import { dateOrTime, wakeupTip } from './wakeups-display-pure.js';
@@ -2350,7 +2350,7 @@ function updateIslands() {
   const style = d ? [P.version, DA.piste, DA.sol, d.etage, showProjects ? 1 : 0, b2Sig, ...d.iles.map((island) => [island.repo, island.travail,
     tints.get(island.repo)].join(':'))].join('|') : '';
   const sig = d ? [style, ...d.iles.map((island) => [island.x.toFixed(1), island.z.toFixed(1), island.R.toFixed(1),
-    island.fade ?? 1, island.etire ? [island.etire.x.toFixed(1), island.etire.z.toFixed(1), island.etire.R.toFixed(1)].join(',') : ''].join(':')), d.regle.x.toFixed(1), d.regle.z.toFixed(1)].join('|') : '';
+    island.fade ?? 1, island.mord ? [island.mord.x.toFixed(1), island.mord.z.toFixed(1), island.mord.R.toFixed(1)].join(',') : ''].join(':')), d.regle.x.toFixed(1), d.regle.z.toFixed(1)].join('|') : '';
   if (graph.ilesSig === sig) return;
   graph.ilesSig = sig;
   // during a glide the same islands are moved and scaled, not rebuilt at each step
@@ -2385,46 +2385,25 @@ function updateIslands() {
     // the island shape according to the 3D style (barrier I, forge J); else disc + edge (G)
     const shapes = makeIsland(V.THREE, island, col, islandTexture, P.additif);
     const ti = island.travail ? 0 : 1;
-    // an island stretched towards the quarter of its lent agents: one capsule shape, in
-    // coordinates relative to the island center (`null`: the round island)
-    const stretch = island.etire ? capsuleOutline(island, island.etire) : null;
-    const outline = stretch ? stretch.map((q) => ({ x: q.x - island.x, z: q.z - island.z })) : null;
-    let disk = null, edge = null;
-    if (!shapes && outline) {
-      const geo = new V.THREE.ShapeGeometry(new V.THREE.Shape(outline.map((q) => new V.THREE.Vector2(q.x, -q.z))), 1);
-      const xs = outline.map((q) => q.x), zs = outline.map((q) => -q.z);
-      const x0 = Math.min(...xs), z0 = Math.min(...zs), w = Math.max(...xs) - x0 || 1, hh = Math.max(...zs) - z0 || 1;
-      const uv = geo.attributes.uv, ps = geo.attributes.position;
-      for (let i = 0; i < uv.count; i++) uv.setXY(i, (ps.getX(i) - x0) / w, (ps.getY(i) - z0) / hh);
-      disk = neutral(new V.THREE.Mesh(geo,
-        basic({ color: col, opacity: Math.min(1, DA.disqueIle[ti] * 1.5 * k), map: islandTexture('verre'), side: V.THREE.DoubleSide })));
-      const band = outlineBand(outline, DA.bordIle[ti]);
-      const bg = new V.THREE.BufferGeometry();
-      bg.setAttribute('position', new V.THREE.Float32BufferAttribute(band.pos.flatMap((v, i) => (i % 2 === 0 ? [v, 0] : [v])), 3));
-      bg.setIndex(band.idx);
-      edge = neutral(new V.THREE.Mesh(bg, basic({ color: col, opacity: island.travail ? 0.95 : 0.5, side: V.THREE.DoubleSide })));
-      edge.position.set(island.x, 0.4, island.z); edge.renderOrder = -1;
-    } else if (!shapes) {
-      disk = neutral(new V.THREE.Mesh(new V.THREE.CircleGeometry(island.R, 128),
-        basic({ color: col, opacity: Math.min(1, DA.disqueIle[ti] * 1.5 * k), map: islandTexture('verre') })));
-      edge = neutral(new V.THREE.Mesh(new V.THREE.RingGeometry(island.R - DA.bordIle[ti], island.R, 160),
-        basic({ color: col, opacity: island.travail ? 0.95 : 0.5, side: V.THREE.DoubleSide })));
-      edge.rotation.x = -Math.PI / 2; edge.position.set(island.x, 0.4, island.z); edge.renderOrder = -1;
-    }
-    if (disk) { disk.rotation.x = -Math.PI / 2; disk.position.set(island.x, 0.2, island.z); disk.renderOrder = -2; }
+    // an island lending agents to a team bites into its quarter: same circle, larger and
+    // shifted (`mord`); the plate and the columns stay on the home side
+    const drawn = island.mord ? { ...island, ...island.mord } : island;
+    const disk = shapes ? null : neutral(new V.THREE.Mesh(new V.THREE.CircleGeometry(drawn.R, 128),
+      basic({ color: col, opacity: Math.min(1, DA.disqueIle[ti] * 1.5 * k), map: islandTexture('verre') })));
+    const edge = shapes ? null : neutral(new V.THREE.Mesh(new V.THREE.RingGeometry(drawn.R - DA.bordIle[ti], drawn.R, 160),
+      basic({ color: col, opacity: island.travail ? 0.95 : 0.5, side: V.THREE.DoubleSide })));
+    if (edge) { edge.rotation.x = -Math.PI / 2; edge.position.set(drawn.x, 0.4, drawn.z); edge.renderOrder = -1; }
+    if (disk) { disk.rotation.x = -Math.PI / 2; disk.position.set(drawn.x, 0.2, drawn.z); disk.renderOrder = -2; }
     // In Editorial, crown every repository platform with a brushed silver 3D metallic outer rim
     // while preserving the vivid tinted translucent disc and inner color edge.
     let metalRim = null;
     if (P.editorial) {
-      const rimR = island.travail ? 0.92 : 0.62;
-      const rimGeo = outline
-        ? new V.THREE.TubeGeometry(new V.THREE.CatmullRomCurve3(outline.map((q) => new V.THREE.Vector3(q.x, 0, q.z)), true),
-          outline.length * 2, rimR, 14, true)
-        : new V.THREE.TorusGeometry(island.R, rimR, 14, 128);
-      metalRim = neutral(new V.THREE.Mesh(rimGeo,
-        editorialSilverMat(V, { opacity: island.travail ? 0.96 : 0.72, depthWrite: true })));
-      if (!outline) metalRim.rotation.x = -Math.PI / 2;
-      metalRim.position.set(island.x, 0.55, island.z);
+      metalRim = neutral(new V.THREE.Mesh(
+        new V.THREE.TorusGeometry(drawn.R, island.travail ? 0.92 : 0.62, 14, 128),
+        editorialSilverMat(V, { opacity: island.travail ? 0.96 : 0.72, depthWrite: true }),
+      ));
+      metalRim.rotation.x = -Math.PI / 2;
+      metalRim.position.set(drawn.x, 0.55, drawn.z);
     }
     const plateLabel = island.repo === NO_REPOSITORY ? tp('core.no_repo') : island.repo;
     const { t, W, H, px } = plateTexture(plateLabel, col, island.travail);
