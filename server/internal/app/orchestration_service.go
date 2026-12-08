@@ -727,6 +727,14 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 			docsAttachedDuringCreate = true
 		}
 	}
+	if len(in.DocIDs) > 0 && threadID <= 0 {
+		return LaunchSessionResult{}, domain.InvalidInput(
+			apiv3.CodeInvalidField,
+			"Attaching documents on launch requires a target thread or new_thread.",
+			"Provide thread_id or new_thread alongside doc_ids.",
+			apiv3.FieldProblem{Name: "doc_ids", Problem: "requires a target thread"},
+		)
+	}
 
 	now := s.clock.Now().UTC()
 	var (

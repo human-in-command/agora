@@ -642,7 +642,7 @@ func TestMultiThreadDocumentsIntegration(t *testing.T) {
 		"role":         "reviewer",
 		"repo":         "agora",
 		"cwd":          "/tmp/agora",
-		"subject":      "Spawned Worker Thread",
+		"new_thread":   map[string]any{"subject": "Spawned Worker Thread"},
 		"brief":        "Review the attached architecture spec.",
 		"doc_ids":      []int64{deckAID},
 		"doc_readonly": true,
