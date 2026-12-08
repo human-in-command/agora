@@ -21,6 +21,8 @@ const (
 	CodeApprovalNotOwner       apiv3.RefusalCode = "approval_not_owner"
 	CodeApprovalWithdrawn      apiv3.RefusalCode = "approval_withdrawn"
 	CodeApprovalExpired        apiv3.RefusalCode = "approval_expired"
+	CodeApprovalBeforeJoining  apiv3.RefusalCode = "approval_before_joining"
+	CodeApprovalAlreadyUsed    apiv3.RefusalCode = "approval_already_used"
 	CodeActionNotFound         apiv3.RefusalCode = "unknown_action"
 	CodeActionAlreadyFinished  apiv3.RefusalCode = "action_already_finished"
 	CodeLiaisonCannotLaunch    apiv3.RefusalCode = "liaison_cannot_launch"
@@ -485,15 +487,26 @@ const MaxLevelApprovalWindow = 24 * time.Hour
 // launch the max tier, with the facts the approval check needs. Found is
 // false when the message does not exist or is outside the launcher's scope.
 type LaunchApproval struct {
-	MessageID             int64
-	ThreadID              int64
-	Found                 bool
-	AuthorIsHuman         bool
+	MessageID     int64
+	ThreadID      int64
+	Found         bool
+	Kind          string
+	AuthorIsHuman bool
+	// AuthoredBySession is true when a session wrote the message: a human
+	// author never writes through a session.
+	AuthoredBySession     bool
 	AuthorUserID          int64
 	CreatedAt             time.Time
 	Deleted               bool
 	Withdrawn             bool
 	LauncherIsParticipant bool
+	// LauncherJoinedBefore is true when the launcher was already a
+	// participant of the thread when the human wrote: the message was
+	// addressed to it, not found afterwards.
+	LauncherJoinedBefore bool
+	// AlreadyUsed is true when the message already approved a launch or a
+	// handoff: one message approves one max launch.
+	AlreadyUsed bool
 }
 
 // RequiresMaxLevelApproval reports whether a launch at these ranks needs an
@@ -531,9 +544,10 @@ func CheckLevelPermission(actor Actor, rank int, approval *LaunchApproval, now t
 
 // CheckMaxLevelApproval validates the human message an agent cites to launch
 // the max tier: authored by a human who owns the launching session, in a
-// thread where the launcher participates, neither deleted nor withdrawn, and
-// younger than MaxLevelApprovalWindow. A message outside the launcher's scope
-// answers 404 so its existence is not leaked.
+// thread where the launcher participated before the message was written,
+// neither a system line nor written through a session, neither deleted nor
+// withdrawn, younger than MaxLevelApprovalWindow, and not spent yet. A message
+// outside the launcher's scope answers 404 so its existence is not leaked.
 func CheckMaxLevelApproval(actor Actor, a LaunchApproval, now time.Time) *Refusal {
 	if !a.Found || !a.LauncherIsParticipant {
 		return NotFound(
@@ -542,7 +556,7 @@ func CheckMaxLevelApproval(actor Actor, a LaunchApproval, now time.Time) *Refusa
 			"Cite the id of the human's message in one of your threads (agora read <thread>).",
 		)
 	}
-	if !a.AuthorIsHuman {
+	if !a.AuthorIsHuman || a.AuthoredBySession || a.Kind == MessageKindSystem {
 		return Forbidden(
 			CodeApprovalNotHuman,
 			fmt.Sprintf("Message %d was written by an agent: only the human can approve the 'max' level.", a.MessageID),
@@ -563,6 +577,13 @@ func CheckMaxLevelApproval(actor Actor, a LaunchApproval, now time.Time) *Refusa
 			"Ask the human again (agora ask) and cite their new message.",
 		)
 	}
+	if !a.LauncherJoinedBefore {
+		return Conflict(
+			CodeApprovalBeforeJoining,
+			fmt.Sprintf("Message %d was written before you joined its thread: it was not addressed to you.", a.MessageID),
+			"Ask the human in a thread you are in (agora ask) and cite their new message.",
+		)
+	}
 	if now.Sub(a.CreatedAt) > MaxLevelApprovalWindow {
 		return Conflict(
 			CodeApprovalExpired,
@@ -570,7 +591,90 @@ func CheckMaxLevelApproval(actor Actor, a LaunchApproval, now time.Time) *Refusa
 			"Ask the human again (agora ask) and cite their new message.",
 		)
 	}
+	if a.AlreadyUsed {
+		return ApprovalAlreadyUsed(a.MessageID)
+	}
 	return nil
+}
+
+// ApprovalAlreadyUsed is the refusal for an approval message already spent
+// on a max launch or handoff.
+func ApprovalAlreadyUsed(messageID int64) *Refusal {
+	return Conflict(
+		CodeApprovalAlreadyUsed,
+		fmt.Sprintf("Message %d already approved a max launch: one approval serves once.", messageID),
+		"Ask the human again (agora ask) and cite their new message.",
+	)
+}
+
+// CanonicalModelID strips what wraps a model family name so ranking sees the
+// model itself: an account or provider path ("account:zai-plan/GLM-5.3"), a
+// vendor prefix ("anthropic.claude-fable-5-2", "us.anthropic.claude-...") and
+// a version suffix after ':' ("...-v1:0"). Lowercase; "" for a blank id.
+func CanonicalModelID(modelID string) string {
+	s := BareModelID(modelID)
+	if i := strings.IndexByte(s, ':'); i >= 0 {
+		s = s[:i]
+	}
+	for _, family := range []string{"claude-", "gemini-", "gpt-", "glm-"} {
+		if i := strings.Index(s, family); i > 0 {
+			s = s[i:]
+			break
+		}
+	}
+	return s
+}
+
+// EffectiveModelRank returns the rank of (tool, modelID) for its owner: the
+// owner's level override when it gives a positive rank (an added model
+// included, as ApplyUserLevelOverrides does), else the built-in catalog. A
+// disabled override (rank 0) does not lower the model. known is false when
+// neither ranks it.
+func EffectiveModelRank(tool, modelID string, overrides []UserLevelOverride) (rank int, known bool) {
+	if strings.TrimSpace(modelID) == "" {
+		return 0, false
+	}
+	ids := []string{modelID, CanonicalModelID(modelID)}
+	for _, id := range ids {
+		if ov, ok := LookupUserLevelOverride(overrides, tool, id); ok && ov.Rank > 0 {
+			return ov.Rank, true
+		}
+	}
+	for _, id := range ids {
+		if r := ModelRank(tool, id); r > 0 {
+			return r, true
+		}
+	}
+	return 0, false
+}
+
+// belowMaxFamilies are model families none of whose models is max in the
+// built-in catalog, with Claude Code's aliases for them: an unlisted version
+// of one of them (an older claude-opus-4-x, a new codex-y) is below the max
+// tier. A family that has a max model (claude-fable, alias fable) is not
+// listed, and an owner who raises one of these models to max in their level
+// settings is honored first.
+var belowMaxFamilies = []string{"claude-opus", "claude-sonnet", "claude-haiku", "opus", "sonnet", "haiku", "gpt-", "codex", "gemini-", "glm-"}
+
+// GuardModelRank is the rank the max-tier guardrail assumes for a launch's
+// final model: its effective rank; 0 for an unlisted version of a family
+// below max; MaxRank for any other model nobody ranks, so an unknown id never
+// slips under the threshold. A blank model (the tool's own default,
+// undeclared) ranks 0.
+func GuardModelRank(tool, modelID string, overrides []UserLevelOverride) int {
+	if strings.TrimSpace(modelID) == "" {
+		return 0
+	}
+	if r, ok := EffectiveModelRank(tool, modelID, overrides); ok {
+		return r
+	}
+	canon := CanonicalModelID(modelID)
+	for _, family := range belowMaxFamilies {
+		if strings.HasPrefix(canon, family) {
+			return 0
+		}
+	}
+	return MaxRank
 }
 
 // ModelRank returns the canonical arbitration rank for a concrete model ID from

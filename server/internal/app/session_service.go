@@ -101,6 +101,17 @@ func (s *SessionService) DeclareSession(ctx context.Context, actor domain.Actor,
 	if agentType == "" {
 		agentType = "agent"
 	}
+	// A session is never a human: human-authored messages are what approve
+	// high-impact actions (the max launch level), so a connector cannot
+	// declare one.
+	if domain.IsHumanAgentType(agentType) {
+		return DeclareSessionResult{}, domain.InvalidInput(
+			apiv3.CodeInvalidField,
+			"A session cannot be declared with the human agent type.",
+			"Declare the session with its tool's agent type (claude-code, codex, gemini, ...).",
+			apiv3.FieldProblem{Name: "agent_type", Problem: "human is reserved for people"},
+		)
+	}
 	adapter := strings.TrimSpace(in.Adapter)
 	if adapter == "" {
 		adapter = agentType

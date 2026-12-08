@@ -116,8 +116,13 @@ type OrchestrationAuthzRepository interface {
 // the max tier (--approved-by), with whether the launcher (agentID, and
 // sessionID when set) participates in that message's thread. A missing
 // message returns a LaunchApproval with Found false, not an error.
+//
+// ConsumeLaunchApproval spends the message for one max launch (purpose
+// "spawn" with actionID, or "handoff" with handoffID) in the caller's
+// transaction; it returns false when the message was already spent.
 type LaunchApprovalRepository interface {
 	GetLaunchApproval(ctx context.Context, messageID, launcherAgentID int64, launcherSessionID *int64) (domain.LaunchApproval, error)
+	ConsumeLaunchApproval(ctx context.Context, messageID int64, purpose string, actionID, handoffID, agentID, sessionID *int64, now time.Time) (bool, error)
 }
 
 // OrchestrationLevelRepository provides persistence for per-user cognitive tier

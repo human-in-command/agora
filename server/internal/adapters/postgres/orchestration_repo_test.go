@@ -179,10 +179,13 @@ func TestOrchestrationIntegrationEndToEnd(t *testing.T) {
 	if !errors.As(err, &maxRef) || maxRef.Status != 404 || maxRef.Code != domain.CodeApprovalNotFound {
 		t.Fatalf("expected an unknown approval to be refused with 404 %s, got %v", domain.CodeApprovalNotFound, err)
 	}
+	// The human answers after the launcher joined the thread.
+	approvalAt := clk.Advance(time.Minute)
 	humanMsg, err := msgSvc.PostMessage(ctx, humanActor, app.PostMessageInput{
 		ThreadID: approvalThread.ID,
 		Content:  "Yes, launch it at max.",
 	})
+	clk.Set(now)
 	if err != nil {
 		t.Fatalf("PostMessage human approval: %v", err)
 	}
@@ -191,11 +194,30 @@ func TestOrchestrationIntegrationEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetLaunchApproval: %v", err)
 	}
-	if !approval.Found || !approval.AuthorIsHuman || approval.AuthorUserID != user.ID || !approval.LauncherIsParticipant || approval.Deleted || approval.Withdrawn {
+	if !approval.Found || !approval.AuthorIsHuman || approval.AuthoredBySession || approval.Kind != domain.MessageKindMessage ||
+		approval.AuthorUserID != user.ID || !approval.LauncherIsParticipant || !approval.LauncherJoinedBefore ||
+		approval.Deleted || approval.Withdrawn || approval.AlreadyUsed {
 		t.Fatalf("unexpected approval facts for the human message: %+v", approval)
 	}
-	if ref := domain.CheckLevelPermission(agentActor, domain.MaxRank, &approval, now); ref != nil {
+	if ref := domain.CheckLevelPermission(agentActor, domain.MaxRank, &approval, approvalAt); ref != nil {
 		t.Fatalf("a fresh human approval must pass, got %v", ref)
+	}
+	// One message approves one max launch.
+	agentID, sessionID := agent.ID, sess.ID
+	spent, err := orchRepo.ConsumeLaunchApproval(ctx, humanMsg.ID, "spawn", nil, nil, &agentID, &sessionID, now)
+	if err != nil || !spent {
+		t.Fatalf("first ConsumeLaunchApproval = (%v, %v), want (true, nil)", spent, err)
+	}
+	spent, err = orchRepo.ConsumeLaunchApproval(ctx, humanMsg.ID, "handoff", nil, nil, &agentID, &sessionID, now)
+	if err != nil || spent {
+		t.Fatalf("second ConsumeLaunchApproval = (%v, %v), want (false, nil)", spent, err)
+	}
+	approval, err = orchRepo.GetLaunchApproval(ctx, humanMsg.ID, agent.ID, &launcherSID)
+	if err != nil || !approval.AlreadyUsed {
+		t.Fatalf("a spent approval must read as used, got %+v (%v)", approval, err)
+	}
+	if ref := domain.CheckLevelPermission(agentActor, domain.MaxRank, &approval, approvalAt); ref == nil || ref.Code != domain.CodeApprovalAlreadyUsed {
+		t.Fatalf("a spent approval must be refused with %s, got %v", domain.CodeApprovalAlreadyUsed, ref)
 	}
 
 	// 4. Event-driven WaitConnectorActions woken immediately via LISTEN/NOTIFY when LaunchSession commits.

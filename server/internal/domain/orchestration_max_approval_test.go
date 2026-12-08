@@ -13,10 +13,12 @@ func TestMaxLevelApprovalRule(t *testing.T) {
 		MessageID:             501,
 		ThreadID:              40,
 		Found:                 true,
+		Kind:                  MessageKindMessage,
 		AuthorIsHuman:         true,
 		AuthorUserID:          7,
 		CreatedAt:             now.Add(-time.Hour),
 		LauncherIsParticipant: true,
+		LauncherJoinedBefore:  true,
 	}
 
 	if ref := CheckLevelPermission(agent, MaxRank, &valid, now); ref != nil {
@@ -33,6 +35,10 @@ func TestMaxLevelApprovalRule(t *testing.T) {
 		{"launcher not in thread", func(a *LaunchApproval) { a.LauncherIsParticipant = false }, 404, string(CodeApprovalNotFound)},
 		{"agent author", func(a *LaunchApproval) { a.AuthorIsHuman = false; a.AuthorUserID = 0 }, 403, string(CodeApprovalNotHuman)},
 		{"other human", func(a *LaunchApproval) { a.AuthorUserID = 8 }, 403, string(CodeApprovalNotOwner)},
+		{"system line", func(a *LaunchApproval) { a.Kind = MessageKindSystem }, 403, string(CodeApprovalNotHuman)},
+		{"written through a session", func(a *LaunchApproval) { a.AuthoredBySession = true }, 403, string(CodeApprovalNotHuman)},
+		{"written before the launcher joined", func(a *LaunchApproval) { a.LauncherJoinedBefore = false }, 409, string(CodeApprovalBeforeJoining)},
+		{"already used", func(a *LaunchApproval) { a.AlreadyUsed = true }, 409, string(CodeApprovalAlreadyUsed)},
 		{"deleted", func(a *LaunchApproval) { a.Deleted = true }, 409, string(CodeApprovalWithdrawn)},
 		{"withdrawn", func(a *LaunchApproval) { a.Withdrawn = true }, 409, string(CodeApprovalWithdrawn)},
 		{"older than 24 h", func(a *LaunchApproval) { a.CreatedAt = now.Add(-MaxLevelApprovalWindow - time.Minute) }, 409, string(CodeApprovalExpired)},
@@ -66,6 +72,56 @@ func TestMaxLevelApprovalRule(t *testing.T) {
 	// A max model alongside a lower level still needs approval.
 	if !RequiresMaxLevelApproval(agent, StandardRank, ModelRank("claude-code", "claude-fable-5-2")) {
 		t.Fatal("a max-rank model must need approval")
+	}
+}
+
+func TestGuardModelRank(t *testing.T) {
+	cases := map[string]string{
+		"anthropic.claude-fable-5-2":         "claude-fable-5-2",
+		"us.anthropic.claude-fable-5-2-v1:0": "claude-fable-5-2-v1",
+		"account:zai-plan/GLM-5.3":           "glm-5.3",
+		"Claude-Opus-5-5":                    "claude-opus-5-5",
+	}
+	for in, want := range cases {
+		if got := CanonicalModelID(in); got != want {
+			t.Fatalf("CanonicalModelID(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if r := GuardModelRank("claude-code", "anthropic.claude-fable-5-2", nil); r != MaxRank {
+		t.Fatalf("a prefixed max model must rank max, got %d", r)
+	}
+	if r := GuardModelRank("claude-code", "claude-opus-5-5", nil); r == MaxRank || r == 0 {
+		t.Fatalf("a known lower model must keep its rank, got %d", r)
+	}
+	if r := GuardModelRank("cursor", "some-unranked-model", nil); r != MaxRank {
+		t.Fatalf("an unknown model must not slip under the threshold, got %d", r)
+	}
+	for _, lower := range []string{"claude-opus-4-6", "claude-sonnet-4-5", "codex-5", "gpt-5.3-codex", "opus"} {
+		if r := GuardModelRank("claude-code", lower, nil); r == MaxRank {
+			t.Fatalf("an unlisted version of a family below max must stay below, %s got %d", lower, r)
+		}
+	}
+	if r := GuardModelRank("claude-code", "claude-fable-6", nil); r != MaxRank {
+		t.Fatalf("an unlisted version of the max family must rank max, got %d", r)
+	}
+	if r := GuardModelRank("claude-code", "", nil); r != 0 {
+		t.Fatalf("a blank model ranks 0, got %d", r)
+	}
+	// The owner's settings rank models: a raise to max, an added model, and
+	// a disabled override that does not lower the model.
+	overrides := []UserLevelOverride{
+		{Tool: "claude-code", ModelID: "claude-opus-5-5", Rank: MaxRank},
+		{Tool: "cursor", ModelID: "some-unranked-model", Rank: StandardRank},
+		{Tool: "claude-code", ModelID: "claude-fable-5-2", Rank: 0},
+	}
+	if r := GuardModelRank("claude-code", "claude-opus-5-5", overrides); r != MaxRank {
+		t.Fatalf("an owner raise to max must count, got %d", r)
+	}
+	if r := GuardModelRank("cursor", "some-unranked-model", overrides); r != StandardRank {
+		t.Fatalf("an owner-ranked model must use its rank, got %d", r)
+	}
+	if r := GuardModelRank("claude-code", "claude-fable-5-2", overrides); r != MaxRank {
+		t.Fatalf("a disabled override must not lower a max model, got %d", r)
 	}
 }
 
