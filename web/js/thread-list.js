@@ -9,8 +9,9 @@ import { $, $$, sessionAddress, ago, all, api, afterAction, clear, errorBox, h, 
 import { tn, tp } from './i18n-pure.js';
 import { threadId } from './state.js';
 import { threadDiamond } from './network.js';
-import { sectionHeader, unreadThread, iTakePart, waitingLine, loadThread, scopePill, pin,
+import { sectionHeader, unreadThread, iTakePart, waitingLine, loadThread, jumpToMessage, scopePill, pin,
   foldedSection } from './thread.js';
+import { anchorFromHash } from './anchor-pure.js';
 import { startupCard, openNewThread } from './participants.js';
 import { accessLabel, accessTooltip } from './access-pure.js';
 import { isHidden, fileUnderAnnouncement } from './one-to-one-thread-pure.js';
@@ -118,7 +119,12 @@ export function openThread(inLaView = false) {
   $('#threads-layout').classList.toggle('detail', threadId !== null);
   $$('.thread-item').forEach((b) => b.classList.toggle('sel', b.dataset.id === String(threadId)));
   if (threadId !== null) {
-    if ($('#thread-main').dataset.tid !== String(threadId) || !inLaView) loadThread(threadId);
+    if ($('#thread-main').dataset.tid !== String(threadId) || !inLaView) {
+      loadThread(threadId);
+    } else {
+      const anchor = anchorFromHash(location.hash);
+      if (anchor) jumpToMessage(threadId, anchor);
+    }
     return;
   }
   // Never a blank screen: the most recently active thread of the current filter opens by

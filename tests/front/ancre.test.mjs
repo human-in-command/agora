@@ -86,5 +86,32 @@ cas('les ids en désordre n\u2019abusent pas le verdict (min/max recalculés)', 
   assert.equal(A.anchorStep(p, 205, 1).verdict, 'fin');
 });
 
+cas('sameThreadAnchorAction: scroll if in DOM, load_earlier if older and hasMore, missing otherwise', () => {
+  assert.equal(A.sameThreadAnchorAction({ inDom: true, anchor: 110, oldestLoadedId: 150, hasMore: true }), 'scroll');
+  assert.equal(A.sameThreadAnchorAction({ inDom: false, anchor: 110, oldestLoadedId: 150, hasMore: true }), 'load_earlier');
+  assert.equal(A.sameThreadAnchorAction({ inDom: false, anchor: 110, oldestLoadedId: 150, hasMore: false }), 'missing');
+  assert.equal(A.sameThreadAnchorAction({ inDom: false, anchor: 160, oldestLoadedId: 150, hasMore: true }), 'missing');
+  assert.equal(A.sameThreadAnchorAction({ inDom: false, anchor: 110, oldestLoadedId: 0, hasMore: true }), 'missing');
+});
+
+cas('shouldRenavigateSamePath: true only for same path with a #m<id> fragment', () => {
+  assert.equal(A.shouldRenavigateSamePath('/threads/42#m110', '/threads/42#m110'), true);
+  assert.equal(A.shouldRenavigateSamePath('/threads/42', '/threads/42'), false);
+  assert.equal(A.shouldRenavigateSamePath('/threads/42#other', '/threads/42#other'), false);
+  assert.equal(A.shouldRenavigateSamePath('/threads/42#m1', '/threads/42#m2'), false);
+});
+
+cas('oldestThreadMessageId: minimum id for the given thread', () => {
+  const msgs = [
+    { id: 300, thread_id: 42 },
+    { id: 100, thread_id: 99 },
+    { id: 210, thread_id: 42 },
+    { id: 250, thread_id: 42 },
+  ];
+  assert.equal(A.oldestThreadMessageId(msgs, 42), 210);
+  assert.equal(A.oldestThreadMessageId(msgs, 999), 0);
+  assert.equal(A.oldestThreadMessageId([], 42), 0);
+});
+
 console.log(`${n - echecs}/${n} essais OK`);
 process.exit(echecs ? 1 : 0);
