@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"time"
 
+	"agora/server/internal/dbtrace"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -76,6 +77,7 @@ func NewPool(ctx context.Context, dsn string, opts ...PoolOption) (*pgxpool.Pool
 	if cfg.MaxConns < 32 {
 		cfg.MaxConns = 32
 	}
+	cfg.ConnConfig.Tracer = dbtrace.Tracer{}
 	for _, opt := range opts {
 		if opt != nil {
 			opt(cfg)

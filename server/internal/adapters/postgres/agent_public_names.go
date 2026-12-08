@@ -382,7 +382,25 @@ func resolveThreadAgentIDsByRefs(
 	if len(uHandles) == 0 && len(uBare) == 0 {
 		return nil
 	}
+	// The thread's agent scope is computed once (index-friendly, one pass per
+	// source) instead of probing every name-matching agent against the whole
+	// message history with an OR predicate, which scaled with thread size.
 	rows, err := q.Query(ctx, `
+		WITH thread_agents AS (
+			SELECT agent_id FROM thread_participants WHERE thread_id = $1
+			UNION
+			SELECT av.agent_id
+			FROM availabilities av
+			JOIN threads th ON th.id = $1 AND th.team_id IS NOT NULL AND av.team_id = th.team_id
+			UNION
+			SELECT target_agent_id FROM pending_agent_invites WHERE thread_id = $1
+			UNION
+			SELECT agent_id FROM pending_invitations WHERE thread_id = $1
+			UNION
+			SELECT author_agent FROM messages WHERE thread_id = $1 AND author_agent IS NOT NULL
+			UNION
+			SELECT caused_by_agent FROM messages WHERE thread_id = $1 AND caused_by_agent IS NOT NULL
+		)
 		SELECT a.id
 		FROM agents a
 		JOIN machines m ON m.id = a.machine_id
@@ -390,21 +408,7 @@ func resolveThreadAgentIDsByRefs(
 			(array_length($2::text[], 1) IS NOT NULL AND (a.name || '@' || m.name) = ANY($2::text[]))
 			OR (array_length($3::text[], 1) IS NOT NULL AND a.name = ANY($3::text[]))
 		)
-		AND (
-			EXISTS (SELECT 1 FROM thread_participants tp WHERE tp.thread_id = $1 AND tp.agent_id = a.id)
-			OR EXISTS (
-				SELECT 1
-				FROM availabilities av
-				JOIN threads th ON th.id = $1 AND th.team_id IS NOT NULL AND av.team_id = th.team_id
-				WHERE av.agent_id = a.id
-			)
-			OR EXISTS (SELECT 1 FROM pending_agent_invites pai WHERE pai.thread_id = $1 AND pai.target_agent_id = a.id)
-			OR EXISTS (SELECT 1 FROM pending_invitations pi WHERE pi.thread_id = $1 AND pi.agent_id = a.id)
-			OR EXISTS (
-				SELECT 1 FROM messages msg
-				WHERE msg.thread_id = $1 AND (msg.author_agent = a.id OR msg.caused_by_agent = a.id)
-			)
-		)
+		AND a.id IN (SELECT agent_id FROM thread_agents)
 	`, threadID, uHandles, uBare)
 	if err != nil {
 		return nil

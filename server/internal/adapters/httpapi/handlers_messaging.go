@@ -827,6 +827,8 @@ func (rt *Router) handleCreateRequest(w http.ResponseWriter, r *http.Request) {
 }
 
 func (rt *Router) handleListMessages(w http.ResponseWriter, r *http.Request) {
+	ctx, timer := newStageTimer(r.Context())
+	r = r.WithContext(ctx)
 	actor, _ := ActorFromContext(r.Context())
 	threadID, err := parsePositiveID(r.PathValue("thread_id"), "thread_id")
 	if err != nil {
@@ -870,6 +872,7 @@ func (rt *Router) handleListMessages(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	timer.mark("receipt_resume")
 	page, err := rt.deps.Messaging.ListMessages(r.Context(), actor, app.ListMessagesInput{
 		ThreadID:      threadID,
 		IncludeHidden: includeHidden,
@@ -885,7 +888,12 @@ func (rt *Router) handleListMessages(w http.ResponseWriter, r *http.Request) {
 		page.ReceivedUpto = resumedFromReceipt
 	}
 
-	WriteJSON(w, http.StatusOK, rt.buildMessagesPageJSON(r.Context(), actor, threadID, page))
+	timer.mark("list_messages")
+
+	payload := rt.buildMessagesPageJSON(r.Context(), actor, threadID, page)
+	WriteJSON(w, http.StatusOK, payload)
+	timer.mark("write_json")
+	timer.logIfSlow(rt.deps.Logger, "GET /threads/{id}/messages", threadID, len(page.Items))
 }
 
 func (rt *Router) handleListThreadRequests(w http.ResponseWriter, r *http.Request) {
