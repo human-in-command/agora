@@ -245,16 +245,21 @@ let rereadFlight = false;
 let rereadTimer = null;
 
 async function runReread() {
+  if (current !== 'reseau') return;
   rereadLast = Date.now();
   rereadFlight = true;
   try { await loadNetwork(); } finally { rereadFlight = false; }
 }
 
-function requestReread() {
+function requestReread(scope) {
+  if (current !== 'reseau') return;
+  // The user's own actions (end, rename, launch...) show their effect at once; only the
+  // stream's signals are rate-limited.
+  if (!(scope && scope.stream)) { runReread(); return; }
   const d = rereadDecision({ last: rereadLast, now: Date.now(), inFlight: rereadFlight });
   if (d.run) { runReread(); return; }
   if (rereadTimer) return; // a read is already waiting its turn: it will fetch the latest state
-  rereadTimer = setTimeout(() => { rereadTimer = null; requestReread(); }, d.delayMs);
+  rereadTimer = setTimeout(() => { rereadTimer = null; requestReread(scope); }, d.delayMs);
 }
 
 afterAction('reseau', requestReread);

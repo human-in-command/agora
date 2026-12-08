@@ -112,7 +112,9 @@ export function mergeScopes(a, b) {
   if (!b) return scope(a);
   const thread = a.fil === null ? b.fil : b.fil === null || b.fil === a.fil ? a.fil : '*';
   return { fils: a.fils || b.fils, pourtoi: a.pourtoi || b.pourtoi,
-    sessions: a.sessions || b.sessions, reseau: a.reseau || b.reseau, fil: thread };
+    sessions: a.sessions || b.sessions, reseau: a.reseau || b.reseau, fil: thread,
+    // `stream`: the signal comes from the `ui/events` stream only (no action of the user in it)
+    ...(a.stream && b.stream ? { stream: true } : {}) };
 }
 
 /**

@@ -50,3 +50,15 @@ test('a burst of 30 events in a minute starts at most 13 reads', () => {
   assert.ok(reads <= 13, `reads: ${reads}`);
   assert.ok(reads >= 8, `the view still follows: ${reads}`);
 });
+
+const C = await import(fileURLToPath(new URL('../../web/js/change-pure.js', import.meta.url)));
+
+test('merged signals stay "stream" only when every one of them comes from the stream', () => {
+  const stream = { fils: true, pourtoi: false, sessions: false, reseau: true, fil: null, stream: true };
+  const action = { fils: false, pourtoi: false, sessions: false, reseau: true, fil: null };
+  assert.equal(C.mergeScopes(stream, stream).stream, true);
+  assert.equal(C.mergeScopes(stream, action).stream, undefined);
+  assert.equal(C.mergeScopes(action, stream).stream, undefined);
+  assert.equal(C.mergeScopes(null, stream).stream, true);
+  assert.equal('stream' in C.mergeScopes(action, action), false);
+});
