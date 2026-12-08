@@ -1186,7 +1186,7 @@ func renderWelcomeSheetBounded(d WelcomeData, now time.Time, bound int) string {
 			lines = append(lines, "Write (text as is):")
 			lines = append(lines, "agora write <id> <<'EOF'\nyour text, accents and line breaks included\nEOF")
 		}
-		lines = append(lines, fmt.Sprintf("Options: --reply-to <m>, --summary \"...\" (200 characters at most); your session not recognized: -s %s.", code))
+		lines = append(lines, fmt.Sprintf("Options: --reply-to <m>, --summary \"...\" (200 characters at most; over 1,500 characters, add a one-line --summary: the human reads the summary first, and the full message in one click); your session not recognized: -s %s.", code))
 		if finish != "" {
 			lines = append(lines, finish)
 		}
@@ -1204,7 +1204,7 @@ func renderWelcomeSheetBounded(d WelcomeData, now time.Time, bound int) string {
 			"your text, accents and line breaks included\n"+
 			"EOF",
 		tok, code, d.BaseURL))
-	lines = append(lines, `Optional fields (summary: 200 characters at most, reply_to, request...): the same POST in JSON, -H 'Content-Type: application/json' -d '{"content": "...", "summary": "..."}'.`)
+	lines = append(lines, `Optional fields (summary: 200 characters at most — over 1,500 characters, add a one-line summary: the human reads the summary first, and the full message in one click; reply_to, request...): the same POST in JSON, -H 'Content-Type: application/json' -d '{"content": "...", "summary": "..."}'.`)
 	if finish != "" {
 		lines = append(lines, finish)
 	}
