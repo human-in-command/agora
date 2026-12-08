@@ -289,6 +289,9 @@ func (rt *Router) handleCreateThread(w http.ResponseWriter, r *http.Request) {
 		TeamID       *int64            `json:"team_id"`
 		RefersTo     *int64            `json:"refers_to"`
 		HumanQuote   string            `json:"human_quote"`
+		DocIDs       []int64           `json:"doc_ids"`
+		DocReadOnly  bool              `json:"doc_readonly"`
+		ReadOnly     bool              `json:"readonly"`
 	}
 	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
@@ -302,6 +305,8 @@ func (rt *Router) handleCreateThread(w http.ResponseWriter, r *http.Request) {
 		TeamID:       body.TeamID,
 		RefersTo:     body.RefersTo,
 		HumanQuote:   body.HumanQuote,
+		DocIDs:       body.DocIDs,
+		DocReadOnly:  body.DocReadOnly || body.ReadOnly,
 	})
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)

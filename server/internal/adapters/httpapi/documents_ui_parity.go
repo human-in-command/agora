@@ -61,47 +61,52 @@ func (n deckNews) toJSON() map[string]any {
 }
 
 type deckInboxRow struct {
-	ID             int64
-	ThreadID       int64
-	ThreadSubject  string
-	Title          string
-	Nature         string
-	Audience       string
-	DeckState      string
-	Round          int
-	ReadyAt        *time.Time
-	CreatedAt      time.Time
-	ArchivedAt     *time.Time
-	PinnedAt       *time.Time
-	PinnedBy       *string
-	OwnerAgent     int64
-	ThreadState    string
-	ThreadClosedAt *time.Time
-	Author         string
-	AuthorRole     string
-	SeenAt         *time.Time
-	MaxBlockID     int64
-	MaxRemarkID    int64
-	MaxVersionID   int64
-	OpenedAt       *time.Time
-	FiledAt        *time.Time
-	FiledComment   *string
-	DismissedAt    *time.Time
-	LiveBlocks     int
-	VersionMax     int
-	WaitingAgent   bool
-	BlockUpdatedAt *time.Time
-	RemarkAt       *time.Time
+	ID                  int64
+	ThreadID            int64
+	ThreadSubject       string
+	OriginThreadID      int64
+	OriginThreadSubject string
+	IsOrigin            bool
+	AccessMode          string
+	Title               string
+	Nature              string
+	Audience            string
+	DeckState           string
+	Round               int
+	ReadyAt             *time.Time
+	CreatedAt           time.Time
+	ArchivedAt          *time.Time
+	PinnedAt            *time.Time
+	PinnedBy            *string
+	OwnerAgent          int64
+	ThreadState         string
+	ThreadClosedAt      *time.Time
+	Author              string
+	AuthorRole          string
+	SeenAt              *time.Time
+	MaxBlockID          int64
+	MaxRemarkID         int64
+	MaxVersionID        int64
+	OpenedAt            *time.Time
+	FiledAt             *time.Time
+	FiledComment        *string
+	DismissedAt         *time.Time
+	LiveBlocks          int
+	VersionMax          int
+	WaitingAgent        bool
+	BlockUpdatedAt      *time.Time
+	RemarkAt            *time.Time
 }
 
 type deckInboxItem struct {
-	row        deckInboxRow
-	toReview   int
-	news       deckNews
-	state      string
-	comment    *string
-	activityAt time.Time
-	resuming   bool
+	row             deckInboxRow
+	toReview        int
+	news            deckNews
+	state           string
+	comment         *string
+	activityAt      time.Time
+	resuming        bool
+	attachedThreads []domain.DeckThreadLink
 }
 
 type deckViewCounts struct {
@@ -342,34 +347,53 @@ func (it deckInboxItem) toJSON() map[string]any {
 	if versionMax < 1 {
 		versionMax = 1
 	}
+	originThreadID := it.row.OriginThreadID
+	if originThreadID <= 0 {
+		originThreadID = it.row.ThreadID
+	}
+	originThreadSubject := it.row.OriginThreadSubject
+	if originThreadSubject == "" {
+		originThreadSubject = it.row.ThreadSubject
+	}
+	accessMode, _ := domain.NormalizeDeckAccessMode(it.row.AccessMode)
+	if accessMode == "" {
+		accessMode = domain.DeckAccessModeEdit
+	}
+	attachedJSON, attachedCount := deckThreadLinksToJSON(it.attachedThreads)
 	return map[string]any{
-		"id":             it.row.ID,
-		"thread_id":      it.row.ThreadID,
-		"thread_subject": it.row.ThreadSubject,
-		"title":          it.row.Title,
-		"nature":         it.row.Nature,
-		"audience":       it.row.Audience,
-		"deck_state":     it.row.DeckState,
-		"round":          it.row.Round,
-		"to_review":      it.toReview,
-		"blocks":         it.row.LiveBlocks,
-		"activity_at":    it.activityAt.UTC().Format(time.RFC3339Nano),
-		"seen_at":        nullableTime(it.row.SeenAt),
-		"news":           it.news.toJSON(),
-		"state":          it.state,
-		"comment":        commentVal,
-		"opened_at":      nullableTime(it.row.OpenedAt),
-		"filed_at":       nullableTime(it.row.FiledAt),
-		"archived_at":    nullableTime(it.row.ArchivedAt),
-		"pinned":         it.row.PinnedAt != nil,
-		"pinned_at":      nullableTime(it.row.PinnedAt),
-		"pinned_by":      pinnedByVal,
-		"author":         it.row.Author,
-		"author_role":    nullableString(it.row.AuthorRole),
-		"thread_state":   it.row.ThreadState,
-		"created_at":     it.row.CreatedAt.UTC().Format(time.RFC3339Nano),
-		"version_max":    versionMax,
-		"resuming":       it.resuming,
+		"id":                    it.row.ID,
+		"thread_id":             it.row.ThreadID,
+		"thread_subject":        it.row.ThreadSubject,
+		"origin_thread_id":      originThreadID,
+		"origin_thread_subject": originThreadSubject,
+		"is_origin":             it.row.IsOrigin,
+		"access_mode":           accessMode,
+		"attached_threads":      attachedJSON,
+		"attached_count":        attachedCount,
+		"title":                 it.row.Title,
+		"nature":                it.row.Nature,
+		"audience":              it.row.Audience,
+		"deck_state":            it.row.DeckState,
+		"round":                 it.row.Round,
+		"to_review":             it.toReview,
+		"blocks":                it.row.LiveBlocks,
+		"activity_at":           it.activityAt.UTC().Format(time.RFC3339Nano),
+		"seen_at":               nullableTime(it.row.SeenAt),
+		"news":                  it.news.toJSON(),
+		"state":                 it.state,
+		"comment":               commentVal,
+		"opened_at":             nullableTime(it.row.OpenedAt),
+		"filed_at":              nullableTime(it.row.FiledAt),
+		"archived_at":           nullableTime(it.row.ArchivedAt),
+		"pinned":                it.row.PinnedAt != nil,
+		"pinned_at":             nullableTime(it.row.PinnedAt),
+		"pinned_by":             pinnedByVal,
+		"author":                it.row.Author,
+		"author_role":           nullableString(it.row.AuthorRole),
+		"thread_state":          it.row.ThreadState,
+		"created_at":            it.row.CreatedAt.UTC().Format(time.RFC3339Nano),
+		"version_max":           versionMax,
+		"resuming":              it.resuming,
 	}
 }
 
@@ -452,9 +476,13 @@ func (rt *Router) loadDeckInboxItems(
 		"COALESCE(NULLIF(d.state, ''), 'published') <> 'draft'",
 		visibleThreadSQL,
 	}
+	selectPrefix := "SELECT DISTINCT ON (d.id)"
+	orderSuffix := "ORDER BY d.id, dt.is_origin DESC, dt.attached_at ASC"
 	if threadID != nil {
 		args = append(args, *threadID)
-		whereParts = append(whereParts, fmt.Sprintf("d.thread_id = $%d", len(args)))
+		whereParts = append(whereParts, fmt.Sprintf("dt.thread_id = $%d", len(args)))
+		selectPrefix = "SELECT"
+		orderSuffix = ""
 	}
 	if len(onlyIDs) > 0 {
 		args = append(args, onlyIDs)
@@ -462,9 +490,10 @@ func (rt *Router) loadDeckInboxItems(
 	}
 
 	query := fmt.Sprintf(`
-		SELECT d.id, d.thread_id, t.subject, d.title, d.nature, d.audience,
+		%s d.id, dt.thread_id, t.subject, d.thread_id, ot.subject, dt.is_origin, dt.access_mode,
+		       d.title, d.nature, d.audience,
 		       COALESCE(NULLIF(d.state, ''), 'published'), COALESCE(d.round, 1), d.ready_at,
-		       d.created_at, d.archived_at, d.pinned_at, d.pinned_by, d.owner_agent,
+		       d.created_at, d.archived_at, dt.pinned_at, dt.pinned_by, d.owner_agent,
 		       t.state, t.closed_at,
 		       COALESCE(oa.name, ''), COALESCE(oa.agent_type, ''), COALESCE(oa.user_id, om.owner_user_id, 0),
 		       COALESCE(NULLIF(ou.display_name, ''), ou.login, ''), COALESCE(cs.role, ''),
@@ -486,15 +515,18 @@ func (rt *Router) loadDeckInboxItems(
 		       ) AS waiting_agent,
 		       (SELECT MAX(b.updated_at) FROM blocks b WHERE b.deck_id = d.id) AS block_updated_at,
 		       (SELECT MAX(r.at) FROM block_remarks r WHERE r.deck_id = d.id) AS remark_at
-		FROM decks d
-		JOIN threads t ON t.id = d.thread_id
+		FROM deck_threads dt
+		JOIN decks d ON d.id = dt.deck_id
+		JOIN threads t ON t.id = dt.thread_id
+		JOIN threads ot ON ot.id = d.thread_id
 		LEFT JOIN agents oa ON oa.id = d.owner_agent
 		LEFT JOIN machines om ON om.id = oa.machine_id
 		LEFT JOIN users ou ON ou.id = COALESCE(oa.user_id, om.owner_user_id)
 		LEFT JOIN sessions cs ON cs.id = d.created_session
 		LEFT JOIN deck_reads dr ON dr.deck_id = d.id AND dr.user_id = $1
 		WHERE %s
-	`, strings.Join(whereParts, " AND "))
+		%s
+	`, selectPrefix, strings.Join(whereParts, " AND "), orderSuffix)
 
 	rows, err := rt.deps.DB.Query(ctx, query, args...)
 	if err != nil {
@@ -517,7 +549,8 @@ func (rt *Router) loadDeckInboxItems(
 		var oaType, oaOwnerName string
 		var oaOwnerID int64
 		if err := rows.Scan(
-			&r.ID, &r.ThreadID, &r.ThreadSubject, &r.Title, &r.Nature, &r.Audience,
+			&r.ID, &r.ThreadID, &r.ThreadSubject, &r.OriginThreadID, &r.OriginThreadSubject, &r.IsOrigin, &r.AccessMode,
+			&r.Title, &r.Nature, &r.Audience,
 			&r.DeckState, &r.Round, &r.ReadyAt,
 			&r.CreatedAt, &r.ArchivedAt, &r.PinnedAt, &r.PinnedBy, &r.OwnerAgent,
 			&r.ThreadState, &r.ThreadClosedAt,
@@ -531,6 +564,11 @@ func (rt *Router) loadDeckInboxItems(
 		}
 		r.Nature = normalizeDeckNature(r.Nature)
 		r.Audience = normalizeDeckAudience(r.Audience)
+		if normMode, ref := domain.NormalizeDeckAccessMode(r.AccessMode); ref == nil {
+			r.AccessMode = normMode
+		} else {
+			r.AccessMode = domain.DeckAccessModeEdit
+		}
 		idx := len(deckRows)
 		deckRows = append(deckRows, r)
 		deckIDs = append(deckIDs, r.ID)
@@ -572,6 +610,10 @@ func (rt *Router) loadDeckInboxItems(
 	if err != nil {
 		return nil, err
 	}
+	attachedByDeck, err := rt.loadDeckAttachedThreadsBulk(ctx, userID, deckIDs)
+	if err != nil {
+		return nil, err
+	}
 
 	items := make([]deckInboxItem, 0, len(deckRows))
 	for _, r := range deckRows {
@@ -579,16 +621,54 @@ func (rt *Router) loadDeckInboxItems(
 		state, comment := computeDeckState(r, news, now)
 		resuming := state == "filed" && r.WaitingAgent && r.ArchivedAt == nil && r.ThreadState == "open"
 		items = append(items, deckInboxItem{
-			row:        r,
-			toReview:   toReviewByDeck[r.ID],
-			news:       news,
-			state:      state,
-			comment:    comment,
-			activityAt: computeDeckActivityAt(r.CreatedAt, r.BlockUpdatedAt, r.RemarkAt),
-			resuming:   resuming,
+			row:             r,
+			toReview:        toReviewByDeck[r.ID],
+			news:            news,
+			state:           state,
+			comment:         comment,
+			activityAt:      computeDeckActivityAt(r.CreatedAt, r.BlockUpdatedAt, r.RemarkAt),
+			resuming:        resuming,
+			attachedThreads: attachedByDeck[r.ID],
 		})
 	}
 	return items, nil
+}
+
+func (rt *Router) loadDeckAttachedThreadsBulk(ctx context.Context, userID int64, deckIDs []int64) (map[int64][]domain.DeckThreadLink, error) {
+	out := make(map[int64][]domain.DeckThreadLink, len(deckIDs))
+	if rt.deps.DB == nil || len(deckIDs) == 0 {
+		return out, nil
+	}
+	rows, err := rt.deps.DB.Query(ctx, fmt.Sprintf(`
+		SELECT dt.deck_id, dt.thread_id, t.subject, t.state,
+		       dt.is_origin, dt.access_mode, dt.pinned_at, dt.pinned_by, dt.attached_at
+		FROM deck_threads dt
+		JOIN threads t ON t.id = dt.thread_id
+		WHERE dt.deck_id = ANY($2::bigint[])
+		  AND %s
+		ORDER BY dt.deck_id ASC, dt.is_origin DESC, dt.attached_at ASC, dt.thread_id ASC
+	`, visibleThreadSQL), userID, deckIDs)
+	if err != nil {
+		return nil, fmt.Errorf("query deck attached threads: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var (
+			l        domain.DeckThreadLink
+			pinnedBy *string
+		)
+		if err := rows.Scan(
+			&l.DeckID, &l.ThreadID, &l.ThreadSubject, &l.ThreadState,
+			&l.IsOrigin, &l.AccessMode, &l.PinnedAt, &pinnedBy, &l.AttachedAt,
+		); err != nil {
+			return nil, fmt.Errorf("scan deck attached thread: %w", err)
+		}
+		if pinnedBy != nil {
+			l.PinnedBy = *pinnedBy
+		}
+		out[l.DeckID] = append(out[l.DeckID], l)
+	}
+	return out, rows.Err()
 }
 
 func (rt *Router) loadDeckToReviewCounts(ctx context.Context, deckIDs []int64) (map[int64]int, error) {
@@ -1372,9 +1452,10 @@ func (rt *Router) handleUIVisitDeck(w http.ResponseWriter, r *http.Request) {
 	if err := rt.deps.DB.QueryRow(r.Context(), fmt.Sprintf(`
 		SELECT EXISTS (
 			SELECT 1
-			FROM decks d
-			JOIN threads t ON t.id = d.thread_id
-			WHERE d.id = $2 AND d.thread_id = $3
+			FROM deck_threads dt
+			JOIN decks d ON d.id = dt.deck_id
+			JOIN threads t ON t.id = dt.thread_id
+			WHERE dt.deck_id = $2 AND dt.thread_id = $3
 			  AND %s
 		)
 	`, visibleThreadSQL), actor.UserID, documentID, threadID).Scan(&exists); err != nil {

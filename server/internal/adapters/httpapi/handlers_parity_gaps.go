@@ -649,6 +649,9 @@ func (rt *Router) handlePatchBlock(w http.ResponseWriter, r *http.Request) {
 
 	var (
 		deckID          int64
+		deckOriginID    int64
+		deckIsOrigin    bool
+		deckAccessMode  string
 		deckOwnerAgent  int64
 		deckState       string
 		deckRound       int
@@ -668,19 +671,22 @@ func (rt *Router) handlePatchBlock(w http.ResponseWriter, r *http.Request) {
 		deckChoiceRaw   []byte
 	)
 	err = tx.QueryRow(r.Context(), `
-		SELECT d.id, d.owner_agent, d.state, d.round, d.nature,
+		SELECT d.id, d.thread_id, dt.is_origin, dt.access_mode,
+		       d.owner_agent, d.state, d.round, d.nature,
 		       b.type, b.version, b.position, b.archived_at, d.archived_at,
 		       b.content, b.attachment_id, b.caption, b.status,
 		       b.updated_at, COALESCE(ua.name, ''), COALESCE(um.name, ''),
 		       d.choice
 		FROM blocks b
 		JOIN decks d ON d.id = b.deck_id
+		JOIN deck_threads dt ON dt.deck_id = d.id AND dt.thread_id = $2
 		LEFT JOIN agents ua ON ua.id = b.updated_by
 		LEFT JOIN machines um ON um.id = ua.machine_id
-		WHERE b.id = $1 AND b.thread_id = $2
+		WHERE b.id = $1
 		FOR UPDATE OF b, d
 	`, blockID, threadID).Scan(
-		&deckID, &deckOwnerAgent, &deckState, &deckRound, &deckNature,
+		&deckID, &deckOriginID, &deckIsOrigin, &deckAccessMode,
+		&deckOwnerAgent, &deckState, &deckRound, &deckNature,
 		&blkType, &blkVer, &blkPos, &blkArchived, &deckArchived,
 		&blkContent, &blkAttID, &blkCaption, &blkStatus,
 		&blkUpdatedAt, &updAgentName, &updMachineName,
@@ -698,7 +704,24 @@ func (rt *Router) handlePatchBlock(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("load block for edit: %w", err))
 		return
 	}
-	if err := rt.deps.Content.CanEditDeck(r.Context(), actor, deckOwnerAgent); err != nil {
+	var originHasActiveGW bool
+	if !deckIsOrigin {
+		_ = tx.QueryRow(r.Context(), `
+			SELECT EXISTS(
+				SELECT 1 FROM gateways
+				WHERE thread_id = $1 AND revoked_at IS NULL AND expires_at > $2
+			)
+		`, deckOriginID, now).Scan(&originHasActiveGW)
+	}
+	if err := rt.deps.Content.CanEditDeckInThread(r.Context(), actor, domain.Deck{
+		ID:                     deckID,
+		ThreadID:               deckOriginID,
+		OriginThreadID:         deckOriginID,
+		IsOrigin:               deckIsOrigin,
+		AccessMode:             deckAccessMode,
+		OriginHasActiveGateway: originHasActiveGW,
+		OwnerAgent:             deckOwnerAgent,
+	}); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
@@ -767,7 +790,18 @@ func (rt *Router) handlePatchBlock(w http.ResponseWriter, r *http.Request) {
 		}
 		var attExists bool
 		if err := tx.QueryRow(r.Context(), `
-			SELECT EXISTS(SELECT 1 FROM attachments WHERE id = $1 AND thread_id = $2)
+			SELECT EXISTS(
+				SELECT 1 FROM attachments att
+				WHERE att.id = $1
+				  AND (
+					att.thread_id = $2
+					OR EXISTS (
+						SELECT 1 FROM blocks b2
+						JOIN deck_threads dt2 ON dt2.deck_id = b2.deck_id
+						WHERE b2.attachment_id = att.id AND dt2.thread_id = $2
+					)
+				  )
+			)
 		`, *body.Attachment, threadID).Scan(&attExists); err != nil {
 			WriteError(w, r, rt.deps.Logger, fmt.Errorf("check attachment %d: %w", *body.Attachment, err))
 			return

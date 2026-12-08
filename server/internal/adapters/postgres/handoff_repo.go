@@ -926,20 +926,21 @@ func (r *OrchestrationRepo) BuildSessionThreadInventory(
 			wRows.Close()
 		}
 
-		// Pinned documents / decks.
+		// Pinned documents / decks (per-thread pin in deck_threads).
 		pinnedDeckIDs := make(map[int64]bool)
 		pinRows, pinErr := q.Query(ctx, `
 			SELECT d.id, d.title, d.round, doc.id
-			FROM decks d
+			FROM deck_threads dt
+			JOIN decks d ON d.id = dt.deck_id
 			LEFT JOIN LATERAL (
 				SELECT id FROM documents
 				WHERE deck_id = d.id AND archived_at IS NULL
 				ORDER BY id DESC LIMIT 1
 			) doc ON true
-			WHERE d.thread_id = $1
-			  AND d.pinned_at IS NOT NULL
+			WHERE dt.thread_id = $1
+			  AND COALESCE(dt.pinned_at, CASE WHEN dt.is_origin THEN d.pinned_at END) IS NOT NULL
 			  AND d.archived_at IS NULL
-			ORDER BY d.pinned_at DESC, d.id DESC
+			ORDER BY COALESCE(dt.pinned_at, CASE WHEN dt.is_origin THEN d.pinned_at END) DESC, d.id DESC
 		`, s.id)
 		if pinErr == nil {
 			for pinRows.Next() {
@@ -975,13 +976,15 @@ func (r *OrchestrationRepo) BuildSessionThreadInventory(
 			pinRows.Close()
 		}
 
-		// Active non-pinned documents and decision decks.
+		// Active non-pinned documents and decision decks (including attached decks).
 		dRows, dErr := q.Query(ctx, `
 			SELECT doc.id, doc.title, doc.deck_id, COALESCE(d.audience, 'human')
 			FROM documents doc
 			LEFT JOIN decks d ON d.id = doc.deck_id
-			WHERE doc.thread_id = $1
+			LEFT JOIN deck_threads dt ON dt.deck_id = doc.deck_id AND dt.thread_id = $1
+			WHERE (doc.thread_id = $1 OR dt.thread_id = $1)
 			  AND doc.archived_at IS NULL
+			  AND (d.id IS NULL OR d.archived_at IS NULL)
 			ORDER BY doc.id DESC
 			LIMIT 8
 		`, s.id)
@@ -1012,13 +1015,14 @@ func (r *OrchestrationRepo) BuildSessionThreadInventory(
 			dRows.Close()
 		}
 		dkRows, dkErr := q.Query(ctx, `
-			SELECT id, title
-			FROM decks
-			WHERE thread_id = $1
-			  AND archived_at IS NULL
-			  AND pinned_at IS NULL
-			  AND nature = 'decide'
-			ORDER BY id DESC
+			SELECT d.id, d.title
+			FROM deck_threads dt
+			JOIN decks d ON d.id = dt.deck_id
+			WHERE dt.thread_id = $1
+			  AND d.archived_at IS NULL
+			  AND COALESCE(dt.pinned_at, CASE WHEN dt.is_origin THEN d.pinned_at END) IS NULL
+			  AND d.nature = 'decide'
+			ORDER BY d.id DESC
 			LIMIT 8
 		`, s.id)
 		if dkErr == nil {

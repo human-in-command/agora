@@ -428,13 +428,13 @@ func TestWave1Lot1CContentSecurityIntegration(t *testing.T) {
 			t.Fatalf("agent SetBlockStatus: got %d (%v), want 403", resp.StatusCode, body)
 		}
 
-		// Outsider operator (userB) cannot set status on userA's thread -> 403 out_of_scope (IDOR blocked).
+		// Outsider operator (userB) cannot set status on userA's thread -> 404 (out-of-scope alignment).
 		resp, body = doJSON(http.MethodPost, fmt.Sprintf("/api/v3/ui/threads/%d/blocks/%d/status", threadAID, textBlkID), map[string]any{
 			"status":  "kept",
 			"version": 1,
 		}, opBHeaders)
-		if resp.StatusCode != http.StatusForbidden {
-			t.Fatalf("outsider operator SetBlockStatus: got %d (%v), want 403", resp.StatusCode, body)
+		if resp.StatusCode != http.StatusNotFound {
+			t.Fatalf("outsider operator SetBlockStatus: got %d (%v), want 404", resp.StatusCode, body)
 		}
 
 		// Cross-thread block IDOR: userA targets threadB's block via threadA URL -> 404.

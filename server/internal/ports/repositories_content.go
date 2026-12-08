@@ -16,13 +16,26 @@ type GatewayMessageRow struct {
 	EventData map[string]any
 }
 
+// DeckPolicyInfo holds the deck and origin-thread metadata required to evaluate
+// multi-thread attachment and detachment rules.
+type DeckPolicyInfo struct {
+	DeckID            int64
+	Title             string
+	ArchivedAt        *time.Time
+	OwnerAgent        int64
+	OriginThread      domain.ThreadDeckPolicy
+	AttachedThreadIDs []int64
+}
+
 // ContentRepository manages durable documents, attachments, review decks,
 // blocks, remarks, proposals, guest gateways, and encrypted secrets.
 type ContentRepository interface {
 	// Thread and actor resolution helpers.
 	GetThreadSummary(ctx context.Context, threadID int64) (domain.ThreadSummary, error)
 	IsThreadParticipant(ctx context.Context, threadID, agentID int64) (bool, error)
+	HasSessionTeamThreadScope(ctx context.Context, threadID, teamID, agentID int64, sessionID *int64) (bool, error)
 	IsUserThreadMember(ctx context.Context, threadID, userID int64) (bool, error)
+	IsAgentParticipantInAnyThread(ctx context.Context, agentID int64, threadIDs []int64) (bool, error)
 	GetAgentOwnerUserID(ctx context.Context, agentID int64) (int64, error)
 	EnsureHumanAgent(ctx context.Context, userID int64, login string, now time.Time) (int64, error)
 	EnsureGuestAgent(ctx context.Context, ownerUserID int64, uniqueName string, now time.Time) (int64, error)
@@ -98,6 +111,15 @@ type ContentRepository interface {
 	CreateBlockRemark(ctx context.Context, remark domain.BlockRemark, now time.Time) (domain.BlockRemark, error)
 	CreateBlockProposal(ctx context.Context, prop domain.BlockProposal, now time.Time) (domain.BlockProposal, error)
 	ListBlockProposals(ctx context.Context, threadID, blockID int64) ([]domain.BlockProposal, error)
+
+	// Multi-thread document attachments (deck_threads).
+	ResolveDeckID(ctx context.Context, rawID int64) (int64, error)
+	GetThreadDeckPolicy(ctx context.Context, threadID int64, now time.Time) (domain.ThreadDeckPolicy, error)
+	GetDeckPolicyInfo(ctx context.Context, deckID int64, now time.Time) (DeckPolicyInfo, error)
+	AttachDeckToThread(ctx context.Context, link domain.DeckThreadLink) (bool, error)
+	DetachDeckFromThread(ctx context.Context, deckID, threadID int64) (bool, error)
+	ListDeckThreads(ctx context.Context, deckID int64) ([]domain.DeckThreadLink, error)
+	GetDeckThreadLink(ctx context.Context, deckID, threadID int64) (domain.DeckThreadLink, error)
 
 	// Targeted agent breadcrumbs for deck mutations.
 	ListAgentThreadSessions(ctx context.Context, threadID, agentID int64) ([]*int64, error)

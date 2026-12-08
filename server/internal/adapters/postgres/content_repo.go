@@ -34,12 +34,13 @@ func (r *ContentRepo) GetThreadSummary(ctx context.Context, threadID int64) (dom
 	q := QuerierFromContext(ctx, r.pool)
 	var out domain.ThreadSummary
 	err := q.QueryRow(ctx, `
-		SELECT id, subject, state, scope, owner_user_id, team_id, last_message_id
+		SELECT id, subject, state, scope, COALESCE(access, 'free'), COALESCE(team_visibility, 'team'),
+		       owner_user_id, team_id, created_by, last_message_id
 		FROM threads
 		WHERE id = $1
 	`, threadID).Scan(
-		&out.ID, &out.Subject, &out.State, &out.Scope,
-		&out.OwnerUserID, &out.TeamID, &out.LastMessageID,
+		&out.ID, &out.Subject, &out.State, &out.Scope, &out.Access, &out.TeamVisibility,
+		&out.OwnerUserID, &out.TeamID, &out.CreatedBy, &out.LastMessageID,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -48,6 +49,50 @@ func (r *ContentRepo) GetThreadSummary(ctx context.Context, threadID int64) (dom
 		return domain.ThreadSummary{}, fmt.Errorf("get thread summary %d: %w", threadID, err)
 	}
 	return out, nil
+}
+
+func (r *ContentRepo) HasSessionTeamThreadScope(ctx context.Context, threadID, teamID, agentID int64, sessionID *int64) (bool, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	var ok bool
+	err := q.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1
+			FROM availabilities av
+			WHERE av.agent_id = $1
+			  AND av.team_id = $2
+			  AND av.revoked_at IS NULL
+			  AND (av.expires_at IS NULL OR av.expires_at > now())
+			  AND ($3::bigint IS NULL OR av.liaison_session_id = $3)
+		) OR EXISTS (
+			SELECT 1
+			FROM thread_agent_grants g
+			WHERE g.thread_id = $4
+			  AND g.agent_id = $1
+			  AND g.revoked_at IS NULL
+		)
+	`, agentID, teamID, sessionID, threadID).Scan(&ok)
+	if err != nil {
+		return false, fmt.Errorf("check session team thread scope (%d, %d): %w", threadID, agentID, err)
+	}
+	return ok, nil
+}
+
+func (r *ContentRepo) IsAgentParticipantInAnyThread(ctx context.Context, agentID int64, threadIDs []int64) (bool, error) {
+	if agentID <= 0 || len(threadIDs) == 0 {
+		return false, nil
+	}
+	q := QuerierFromContext(ctx, r.pool)
+	var exists bool
+	err := q.QueryRow(ctx, `
+		SELECT EXISTS(
+			SELECT 1 FROM thread_participants
+			WHERE agent_id = $1 AND thread_id = ANY($2::bigint[])
+		)
+	`, agentID, threadIDs).Scan(&exists)
+	if err != nil {
+		return false, fmt.Errorf("check agent %d participant in threads: %w", agentID, err)
+	}
+	return exists, nil
 }
 
 func (r *ContentRepo) IsThreadParticipant(ctx context.Context, threadID, agentID int64) (bool, error) {
@@ -509,20 +554,23 @@ func (r *ContentRepo) GetDocument(ctx context.Context, threadID, docID int64) (d
 		SELECT
 			d.id, d.thread_id, d.deck_id, d.title,
 			COALESCE((SELECT b.content FROM blocks b WHERE b.deck_id = d.deck_id ORDER BY b.position ASC LIMIT 1), d.content),
-			d.created_by, d.created_session, d.created_at, d.archived_at, d.archived_by,
-			dk.audience, dk.pinned_at, dk.pinned_by,
+			d.created_by, d.created_session, d.created_at, dt.attached_at, d.archived_at, d.archived_by,
+			dk.audience,
+			COALESCE(dt.pinned_at, CASE WHEN dt.is_origin OR dt.thread_id IS NULL THEN dk.pinned_at END),
+			COALESCE(dt.pinned_by, CASE WHEN dt.is_origin OR dt.thread_id IS NULL THEN dk.pinned_by END),
 			COALESCE((SELECT b.version FROM blocks b WHERE b.deck_id = d.deck_id ORDER BY b.position ASC LIMIT 1), 1),
 			a.name, m.name, a.agent_type, a.repo,
 			s.code, s.role
 		FROM documents d
 		LEFT JOIN decks dk ON dk.id = d.deck_id
+		LEFT JOIN deck_threads dt ON dt.deck_id = d.deck_id AND dt.thread_id = $1
 		JOIN agents a ON a.id = d.created_by
 		JOIN machines m ON m.id = a.machine_id
 		LEFT JOIN sessions s ON s.id = d.created_session
-		WHERE d.thread_id = $1 AND d.id = $2
+		WHERE (d.thread_id = $1 OR dt.thread_id = $1) AND d.id = $2
 	`, threadID, docID).Scan(
 		&out.ID, &out.ThreadID, &out.DeckID, &out.Title, &out.Content,
-		&out.CreatedBy, &out.CreatedSession, &out.CreatedAt, &out.ArchivedAt, &archivedBy,
+		&out.CreatedBy, &out.CreatedSession, &out.CreatedAt, &out.AttachedAt, &out.ArchivedAt, &archivedBy,
 		&audience, &out.PinnedAt, &pinnedBy,
 		&version,
 		&out.Author.Name, &out.Author.Machine, &out.Author.AgentType, &out.Author.Repo,
@@ -570,13 +618,16 @@ func (r *ContentRepo) ListDocuments(ctx context.Context, threadID int64, include
 		SELECT
 			d.id, d.thread_id, d.deck_id, d.title,
 			COALESCE(fb.content, d.content),
-			d.created_by, d.created_session, d.created_at, d.archived_at, d.archived_by,
-			dk.audience, dk.pinned_at, dk.pinned_by,
+			d.created_by, d.created_session, d.created_at, dt.attached_at, d.archived_at, d.archived_by,
+			dk.audience,
+			COALESCE(dt.pinned_at, CASE WHEN dt.is_origin OR dt.thread_id IS NULL THEN dk.pinned_at END),
+			COALESCE(dt.pinned_by, CASE WHEN dt.is_origin OR dt.thread_id IS NULL THEN dk.pinned_by END),
 			COALESCE(fb.version, 1),
 			a.name, m.name, a.agent_type, a.repo,
 			s.code, s.role
 		FROM documents d
 		LEFT JOIN decks dk ON dk.id = d.deck_id
+		LEFT JOIN deck_threads dt ON dt.deck_id = d.deck_id AND dt.thread_id = $1
 		LEFT JOIN LATERAL (
 			SELECT b.content, b.version
 			FROM blocks b
@@ -587,7 +638,7 @@ func (r *ContentRepo) ListDocuments(ctx context.Context, threadID int64, include
 		JOIN agents a ON a.id = d.created_by
 		JOIN machines m ON m.id = a.machine_id
 		LEFT JOIN sessions s ON s.id = d.created_session
-		WHERE d.thread_id = $1
+		WHERE (d.thread_id = $1 OR dt.thread_id = $1)
 		  AND ($2::boolean OR d.archived_at IS NULL)
 		ORDER BY d.id ASC
 		LIMIT $3
@@ -610,7 +661,7 @@ func (r *ContentRepo) ListDocuments(ctx context.Context, threadID int64, include
 		)
 		if err := rows.Scan(
 			&d.ID, &d.ThreadID, &d.DeckID, &d.Title, &d.Content,
-			&d.CreatedBy, &d.CreatedSession, &d.CreatedAt, &d.ArchivedAt, &archivedBy,
+			&d.CreatedBy, &d.CreatedSession, &d.CreatedAt, &d.AttachedAt, &d.ArchivedAt, &archivedBy,
 			&audience, &d.PinnedAt, &pinnedBy,
 			&version,
 			&d.Author.Name, &d.Author.Machine, &d.Author.AgentType, &d.Author.Repo,
@@ -675,9 +726,15 @@ func (r *ContentRepo) UpdateDocumentVersion(
 	if cur.DeckID != nil {
 		if pinned != nil {
 			if *pinned {
-				_, err = q.Exec(ctx, `UPDATE decks SET title = $1, pinned_at = $2, pinned_by = $3 WHERE id = $4`, title, now, actorLabel, *cur.DeckID)
+				_, err = q.Exec(ctx, `UPDATE deck_threads SET pinned_at = $1, pinned_by = $2 WHERE deck_id = $3 AND thread_id = $4`, now, actorLabel, *cur.DeckID, threadID)
+				if err == nil {
+					_, err = q.Exec(ctx, `UPDATE decks SET title = $1, pinned_at = CASE WHEN thread_id = $4 THEN $2 ELSE pinned_at END, pinned_by = CASE WHEN thread_id = $4 THEN $3 ELSE pinned_by END WHERE id = $5`, title, now, actorLabel, threadID, *cur.DeckID)
+				}
 			} else {
-				_, err = q.Exec(ctx, `UPDATE decks SET title = $1, pinned_at = NULL, pinned_by = NULL WHERE id = $2`, title, *cur.DeckID)
+				_, err = q.Exec(ctx, `UPDATE deck_threads SET pinned_at = NULL, pinned_by = NULL WHERE deck_id = $1 AND thread_id = $2`, *cur.DeckID, threadID)
+				if err == nil {
+					_, err = q.Exec(ctx, `UPDATE decks SET title = $1, pinned_at = CASE WHEN thread_id = $2 THEN NULL ELSE pinned_at END, pinned_by = CASE WHEN thread_id = $2 THEN NULL ELSE pinned_by END WHERE id = $3`, title, threadID, *cur.DeckID)
+				}
 			}
 		} else {
 			_, err = q.Exec(ctx, `UPDATE decks SET title = $1 WHERE id = $2`, title, *cur.DeckID)
@@ -766,7 +823,17 @@ func (r *ContentRepo) GetAttachment(ctx context.Context, threadID, attID int64) 
 		JOIN agents a ON a.id = att.created_by
 		JOIN machines m ON m.id = a.machine_id
 		LEFT JOIN sessions s ON s.id = att.created_session
-		WHERE att.thread_id = $1 AND att.id = $2
+		WHERE att.id = $2
+		  AND (
+			att.thread_id = $1
+			OR EXISTS (
+				SELECT 1
+				FROM blocks b
+				JOIN deck_threads dt ON dt.deck_id = b.deck_id
+				WHERE b.attachment_id = att.id
+				  AND dt.thread_id = $1
+			)
+		  )
 	`, threadID, attID).Scan(
 		&out.ID, &out.ThreadID, &out.MessageID, &out.Name, &out.ContentType,
 		&out.SizeBytes, &out.SHA256, &out.ObjectKey,
@@ -941,20 +1008,26 @@ func (r *ContentRepo) GetDeck(ctx context.Context, threadID, deckID int64, inclu
 	)
 	err := q.QueryRow(ctx, `
 		SELECT
-			dk.id, dk.thread_id, dk.title, dk.owner_agent, dk.created_session,
+			dk.id, dk.thread_id, ot.subject, dt.is_origin, dt.access_mode,
+			dk.title, dk.owner_agent, dk.created_session,
 			dk.created_at, dk.archived_at, dk.archived_by,
-			dk.nature, dk.choice, dk.audience, dk.pinned_at, dk.pinned_by,
+			dk.nature, dk.choice, dk.audience,
+			COALESCE(dt.pinned_at, CASE WHEN dt.is_origin THEN dk.pinned_at END),
+			COALESCE(dt.pinned_by, CASE WHEN dt.is_origin THEN dk.pinned_by END),
 			dk.state, dk.round, dk.ready_at, dk.ready_by, dk.ready_session, dk.reviewed_at,
 			(SELECT d.id FROM documents d WHERE d.deck_id = dk.id ORDER BY d.id ASC LIMIT 1) AS legacy_document_id,
 			a.name, m.name, a.agent_type, a.repo,
 			s.code, s.role
 		FROM decks dk
+		JOIN deck_threads dt ON dt.deck_id = dk.id AND dt.thread_id = $1
+		JOIN threads ot ON ot.id = dk.thread_id
 		JOIN agents a ON a.id = dk.owner_agent
 		JOIN machines m ON m.id = a.machine_id
 		LEFT JOIN sessions s ON s.id = dk.created_session
-		WHERE dk.thread_id = $1 AND dk.id = $2
+		WHERE dk.id = $2
 	`, threadID, deckID).Scan(
-		&out.ID, &out.ThreadID, &out.Title, &out.OwnerAgent, &out.CreatedSession,
+		&out.ID, &out.ThreadID, &out.OriginThreadSubject, &out.IsOrigin, &out.AccessMode,
+		&out.Title, &out.OwnerAgent, &out.CreatedSession,
 		&out.CreatedAt, &out.ArchivedAt, &archivedBy,
 		&out.Nature, &choiceJSON, &out.Audience, &out.PinnedAt, &pinnedBy,
 		&out.State, &out.Round, &out.ReadyAt, &out.ReadyBy, &out.ReadySession, &out.ReviewedAt,
@@ -968,6 +1041,7 @@ func (r *ContentRepo) GetDeck(ctx context.Context, threadID, deckID int64, inclu
 		}
 		return domain.Deck{}, fmt.Errorf("get deck (%d, %d): %w", threadID, deckID, err)
 	}
+	out.OriginThreadID = out.ThreadID
 	out.Owner.AgentID = out.OwnerAgent
 	out.Owner.SessionID = out.CreatedSession
 	if sessionCode != nil {
@@ -994,11 +1068,16 @@ func (r *ContentRepo) GetDeck(ctx context.Context, threadID, deckID int64, inclu
 		return domain.Deck{}, err
 	}
 	out.Blocks = blocks
-	globalRemarks, err := r.listDeckGlobalRemarks(ctx, threadID, deckID)
+	globalRemarks, err := r.listDeckGlobalRemarks(ctx, deckID)
 	if err != nil {
 		return domain.Deck{}, err
 	}
 	out.GlobalRemarks = globalRemarks
+	attachedThreads, err := r.ListDeckThreads(ctx, deckID)
+	if err != nil {
+		return domain.Deck{}, err
+	}
+	out.AttachedThreads = attachedThreads
 	return out, nil
 }
 
@@ -1026,13 +1105,13 @@ func (r *ContentRepo) GetDeckForRound(ctx context.Context, threadID, deckID int6
 			COALESCE((event_data->>'retours')::boolean, FALSE) OR COALESCE((event_data->>'fini')::boolean, FALSE) AS is_review,
 			created_at
 		FROM messages
-		WHERE thread_id = $1
+		WHERE thread_id IN (SELECT thread_id FROM deck_threads WHERE deck_id = $1)
 		  AND kind = 'system'
 		  AND event = 'document'
 		  AND deleted_at IS NULL
 		  AND event_data->>'document' = $2
 		ORDER BY id ASC
-	`, threadID, fmt.Sprintf("%d", deckID)); err == nil {
+	`, deckID, fmt.Sprintf("%d", deckID)); err == nil {
 		for rows.Next() {
 			var rnd int
 			var act *string
@@ -1161,10 +1240,11 @@ func (r *ContentRepo) MarkDeckReady(ctx context.Context, threadID, deckID int64,
 		archivedAt *time.Time
 	)
 	err := q.QueryRow(ctx, `
-		SELECT state, round, archived_at
-		FROM decks
-		WHERE id = $1 AND thread_id = $2
-		FOR UPDATE
+		SELECT d.state, d.round, d.archived_at
+		FROM decks d
+		JOIN deck_threads dt ON dt.deck_id = d.id AND dt.thread_id = $2
+		WHERE d.id = $1
+		FOR UPDATE OF d
 	`, deckID, threadID).Scan(&state, &round, &archivedAt)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -1210,8 +1290,8 @@ func (r *ContentRepo) MarkDeckReady(ctx context.Context, threadID, deckID int64,
 	if _, err := q.Exec(ctx, `
 		UPDATE decks
 		SET state = 'ready', ready_at = $1, ready_by = $2, ready_session = $3
-		WHERE id = $4 AND thread_id = $5
-	`, now, byAgent, bySession, deckID, threadID); err != nil {
+		WHERE id = $4
+	`, now, byAgent, bySession, deckID); err != nil {
 		return domain.Deck{}, 0, 0, fmt.Errorf("mark deck %d ready: %w", deckID, err)
 	}
 
@@ -1250,10 +1330,11 @@ func (r *ContentRepo) WithdrawDeckReady(ctx context.Context, threadID, deckID in
 		archivedAt *time.Time
 	)
 	err := q.QueryRow(ctx, `
-		SELECT state, round, ready_at, archived_at
-		FROM decks
-		WHERE id = $1 AND thread_id = $2
-		FOR UPDATE
+		SELECT d.state, d.round, d.ready_at, d.archived_at
+		FROM decks d
+		JOIN deck_threads dt ON dt.deck_id = d.id AND dt.thread_id = $2
+		WHERE d.id = $1
+		FOR UPDATE OF d
 	`, deckID, threadID).Scan(&state, &round, &readyAt, &archivedAt)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -1342,8 +1423,8 @@ func (r *ContentRepo) WithdrawDeckReady(ctx context.Context, threadID, deckID in
 	}
 
 	if _, err := q.Exec(ctx, `
-		UPDATE decks SET state = 'draft' WHERE id = $1 AND thread_id = $2
-	`, deckID, threadID); err != nil {
+		UPDATE decks SET state = 'draft' WHERE id = $1
+	`, deckID); err != nil {
 		return domain.Deck{}, 0, 0, fmt.Errorf("withdraw deck %d ready state: %w", deckID, err)
 	}
 
@@ -1383,14 +1464,19 @@ func (r *ContentRepo) ListDecks(ctx context.Context, threadID int64, includeArch
 	}
 	rows, err := q.Query(ctx, `
 		SELECT
-			dk.id, dk.thread_id, dk.title, dk.owner_agent, dk.created_session,
+			dk.id, dk.thread_id, ot.subject, dt.is_origin, dt.access_mode,
+			dk.title, dk.owner_agent, dk.created_session,
 			dk.created_at, dk.archived_at, dk.archived_by,
-			dk.nature, dk.choice, dk.audience, dk.pinned_at, dk.pinned_by,
+			dk.nature, dk.choice, dk.audience,
+			COALESCE(dt.pinned_at, CASE WHEN dt.is_origin THEN dk.pinned_at END),
+			COALESCE(dt.pinned_by, CASE WHEN dt.is_origin THEN dk.pinned_by END),
 			dk.state, dk.round, dk.ready_at, dk.ready_by, dk.ready_session, dk.reviewed_at,
 			ld.id AS legacy_document_id,
 			a.name, m.name, a.agent_type, a.repo,
 			s.code, s.role
-		FROM decks dk
+		FROM deck_threads dt
+		JOIN decks dk ON dk.id = dt.deck_id
+		JOIN threads ot ON ot.id = dk.thread_id
 		LEFT JOIN LATERAL (
 			SELECT d.id
 			FROM documents d
@@ -1401,7 +1487,7 @@ func (r *ContentRepo) ListDecks(ctx context.Context, threadID int64, includeArch
 		JOIN agents a ON a.id = dk.owner_agent
 		JOIN machines m ON m.id = a.machine_id
 		LEFT JOIN sessions s ON s.id = dk.created_session
-		WHERE dk.thread_id = $1
+		WHERE dt.thread_id = $1
 		  AND ($2::boolean OR dk.archived_at IS NULL)
 		ORDER BY dk.id ASC
 		LIMIT $3
@@ -1412,6 +1498,7 @@ func (r *ContentRepo) ListDecks(ctx context.Context, threadID int64, includeArch
 	defer rows.Close()
 
 	var out []domain.Deck
+	var deckIDs []int64
 	for rows.Next() {
 		var (
 			dk          domain.Deck
@@ -1422,7 +1509,8 @@ func (r *ContentRepo) ListDecks(ctx context.Context, threadID int64, includeArch
 			sessionRole *string
 		)
 		if err := rows.Scan(
-			&dk.ID, &dk.ThreadID, &dk.Title, &dk.OwnerAgent, &dk.CreatedSession,
+			&dk.ID, &dk.ThreadID, &dk.OriginThreadSubject, &dk.IsOrigin, &dk.AccessMode,
+			&dk.Title, &dk.OwnerAgent, &dk.CreatedSession,
 			&dk.CreatedAt, &dk.ArchivedAt, &archivedBy,
 			&dk.Nature, &choiceJSON, &dk.Audience, &dk.PinnedAt, &pinnedBy,
 			&dk.State, &dk.Round, &dk.ReadyAt, &dk.ReadyBy, &dk.ReadySession, &dk.ReviewedAt,
@@ -1432,6 +1520,7 @@ func (r *ContentRepo) ListDecks(ctx context.Context, threadID int64, includeArch
 		); err != nil {
 			return nil, fmt.Errorf("scan deck: %w", err)
 		}
+		dk.OriginThreadID = dk.ThreadID
 		dk.Owner.AgentID = dk.OwnerAgent
 		dk.Owner.SessionID = dk.CreatedSession
 		if sessionCode != nil {
@@ -1453,8 +1542,21 @@ func (r *ContentRepo) ListDecks(ctx context.Context, threadID int64, includeArch
 			dk.Choices = domain.DefaultDeckChoices()
 		}
 		out = append(out, dk)
+		deckIDs = append(deckIDs, dk.ID)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(deckIDs) > 0 {
+		byDeck, err := r.listDeckThreadsBulk(ctx, deckIDs)
+		if err != nil {
+			return nil, err
+		}
+		for i := range out {
+			out[i].AttachedThreads = byDeck[out[i].ID]
+		}
+	}
+	return out, nil
 }
 
 func (r *ContentRepo) listDeckBlocks(ctx context.Context, threadID, deckID int64, includeArchived bool) ([]domain.Block, error) {
@@ -1481,10 +1583,10 @@ func (r *ContentRepo) listDeckBlocks(ctx context.Context, threadID, deckID int64
 		LEFT JOIN machines um ON um.id = ua.machine_id
 		LEFT JOIN sessions us ON us.id = b.updated_session
 		LEFT JOIN attachments att ON att.id = b.attachment_id
-		WHERE b.thread_id = $1 AND b.deck_id = $2
-		  AND ($3::boolean OR b.archived_at IS NULL)
+		WHERE b.deck_id = $1
+		  AND ($2::boolean OR b.archived_at IS NULL)
 		ORDER BY b.position ASC, b.id ASC
-	`, threadID, deckID, includeArchived)
+	`, deckID, includeArchived)
 	if err != nil {
 		return nil, fmt.Errorf("list blocks for deck %d: %w", deckID, err)
 	}
@@ -1618,7 +1720,7 @@ func (r *ContentRepo) listDeckBlocks(ctx context.Context, threadID, deckID int64
 
 	// Hydrate remarks and open proposals per block.
 	for i := range out {
-		remarks, err := r.listBlockRemarks(ctx, threadID, out[i].ID)
+		remarks, err := r.listBlockRemarks(ctx, out[i].ID)
 		if err != nil {
 			return nil, err
 		}
@@ -1638,7 +1740,7 @@ func (r *ContentRepo) listDeckBlocks(ctx context.Context, threadID, deckID int64
 	return out, nil
 }
 
-func (r *ContentRepo) listDeckGlobalRemarks(ctx context.Context, threadID, deckID int64) ([]domain.BlockRemark, error) {
+func (r *ContentRepo) listDeckGlobalRemarks(ctx context.Context, deckID int64) ([]domain.BlockRemark, error) {
 	q := QuerierFromContext(ctx, r.pool)
 	rows, err := q.Query(ctx, `
 		SELECT
@@ -1651,9 +1753,9 @@ func (r *ContentRepo) listDeckGlobalRemarks(ctx context.Context, threadID, deckI
 		JOIN agents a ON a.id = br.by_agent
 		JOIN machines m ON m.id = a.machine_id
 		LEFT JOIN sessions s ON s.id = br.by_session
-		WHERE br.thread_id = $1 AND br.deck_id = $2 AND br.block_id IS NULL
+		WHERE br.deck_id = $1 AND br.block_id IS NULL
 		ORDER BY br.id ASC
-	`, threadID, deckID)
+	`, deckID)
 	if err != nil {
 		return nil, fmt.Errorf("list global remarks for deck %d: %w", deckID, err)
 	}
@@ -1692,7 +1794,7 @@ func (r *ContentRepo) listDeckGlobalRemarks(ctx context.Context, threadID, deckI
 	return out, rows.Err()
 }
 
-func (r *ContentRepo) listBlockRemarks(ctx context.Context, threadID, blockID int64) ([]domain.BlockRemark, error) {
+func (r *ContentRepo) listBlockRemarks(ctx context.Context, blockID int64) ([]domain.BlockRemark, error) {
 	q := QuerierFromContext(ctx, r.pool)
 	rows, err := q.Query(ctx, `
 		SELECT
@@ -1705,9 +1807,9 @@ func (r *ContentRepo) listBlockRemarks(ctx context.Context, threadID, blockID in
 		JOIN agents a ON a.id = br.by_agent
 		JOIN machines m ON m.id = a.machine_id
 		LEFT JOIN sessions s ON s.id = br.by_session
-		WHERE br.thread_id = $1 AND br.block_id = $2
+		WHERE br.block_id = $1
 		ORDER BY br.id ASC
-	`, threadID, blockID)
+	`, blockID)
 	if err != nil {
 		return nil, fmt.Errorf("list block remarks for block %d: %w", blockID, err)
 	}
@@ -1817,7 +1919,7 @@ func (r *ContentRepo) GetBlockDetail(ctx context.Context, threadID, blockID int6
 			return domain.Block{}, fmt.Errorf("lookup block section: %w", err)
 		}
 	}
-	remarks, err := r.listBlockRemarks(ctx, threadID, b.ID)
+	remarks, err := r.listBlockRemarks(ctx, b.ID)
 	if err != nil {
 		return domain.Block{}, err
 	}
@@ -1868,6 +1970,7 @@ func (r *ContentRepo) GetBlock(ctx context.Context, threadID, blockID int64) (do
 			us.code, us.role,
 			att.id, att.name, att.content_type, att.size_bytes
 		FROM blocks b
+		JOIN deck_threads dt ON dt.deck_id = b.deck_id AND dt.thread_id = $1
 		JOIN agents a ON a.id = b.created_by
 		JOIN machines m ON m.id = a.machine_id
 		LEFT JOIN sessions s ON s.id = b.created_session
@@ -1877,7 +1980,7 @@ func (r *ContentRepo) GetBlock(ctx context.Context, threadID, blockID int64) (do
 		LEFT JOIN machines um ON um.id = ua.machine_id
 		LEFT JOIN sessions us ON us.id = b.updated_session
 		LEFT JOIN attachments att ON att.id = b.attachment_id
-		WHERE b.thread_id = $1 AND b.id = $2
+		WHERE b.id = $2
 	`, threadID, blockID).Scan(
 		&b.ID, &b.DeckID, &b.ThreadID, &b.Position, &b.Round, &b.Type,
 		&b.Content, &b.AttachmentID, &b.Caption, &b.Status, &b.Version,
@@ -2008,9 +2111,9 @@ func (r *ContentRepo) UpdateBlockStatus(
 	err = q.QueryRow(ctx, `
 		UPDATE blocks
 		SET status = $1, version = version + 1, updated_by = $2, updated_session = $3, updated_at = $4
-		WHERE id = $5 AND thread_id = $6 AND deck_id = $7 AND version = $8
+		WHERE id = $5 AND deck_id = $6 AND version = $7
 		RETURNING version
-	`, status, byAgent, bySession, now, blockID, threadID, cur.DeckID, cur.Version).Scan(&newVersion)
+	`, status, byAgent, bySession, now, blockID, cur.DeckID, cur.Version).Scan(&newVersion)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return domain.Block{}, domain.Conflict(
@@ -2106,10 +2209,11 @@ func (r *ContentRepo) ListBlockProposals(ctx context.Context, threadID, blockID 
 			a.name, m.name, a.agent_type, a.repo,
 			s.code, s.role
 		FROM block_proposals bp
+		JOIN deck_threads dt ON dt.deck_id = bp.deck_id AND dt.thread_id = $1
 		JOIN agents a ON a.id = bp.by_agent
 		JOIN machines m ON m.id = a.machine_id
 		LEFT JOIN sessions s ON s.id = bp.by_session
-		WHERE bp.thread_id = $1 AND bp.block_id = $2
+		WHERE bp.block_id = $2
 		ORDER BY bp.id ASC
 	`, threadID, blockID)
 	if err != nil {
@@ -3108,4 +3212,225 @@ func (r *ContentRepo) GetAgentMachineID(ctx context.Context, agentID int64) (int
 		return 0, fmt.Errorf("get agent machine id: %w", err)
 	}
 	return machineID, nil
+}
+
+// --- Multi-thread document attachments (deck_threads) ---
+
+func (r *ContentRepo) ResolveDeckID(ctx context.Context, rawID int64) (int64, error) {
+	if rawID <= 0 {
+		return 0, domain.ErrNotFound
+	}
+	q := QuerierFromContext(ctx, r.pool)
+	var id int64
+	err := q.QueryRow(ctx, `SELECT id FROM decks WHERE id = $1`, rawID).Scan(&id)
+	if err == nil {
+		return id, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return 0, fmt.Errorf("resolve deck %d: %w", rawID, err)
+	}
+	var deckID *int64
+	err = q.QueryRow(ctx, `SELECT deck_id FROM documents WHERE id = $1`, rawID).Scan(&deckID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return 0, domain.ErrNotFound
+		}
+		return 0, fmt.Errorf("resolve legacy document %d: %w", rawID, err)
+	}
+	if deckID == nil || *deckID <= 0 {
+		return 0, domain.ErrNotFound
+	}
+	return *deckID, nil
+}
+
+func (r *ContentRepo) GetThreadDeckPolicy(ctx context.Context, threadID int64, now time.Time) (domain.ThreadDeckPolicy, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	var p domain.ThreadDeckPolicy
+	err := q.QueryRow(ctx, `
+		SELECT
+			t.id, t.state, t.scope, COALESCE(t.access, 'free'), COALESCE(t.team_visibility, 'team'),
+			t.owner_user_id, t.team_id, t.created_by,
+			EXISTS (
+				SELECT 1 FROM gateways g
+				WHERE g.thread_id = t.id
+				  AND g.revoked_at IS NULL
+				  AND g.expires_at > $2
+			) AS has_active_gateway
+		FROM threads t
+		WHERE t.id = $1
+	`, threadID, now).Scan(
+		&p.ID, &p.State, &p.Scope, &p.Access, &p.TeamVisibility,
+		&p.OwnerUserID, &p.TeamID, &p.CreatedBy, &p.HasActiveGateway,
+	)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domain.ThreadDeckPolicy{}, domain.ErrNotFound
+		}
+		return domain.ThreadDeckPolicy{}, fmt.Errorf("get thread deck policy %d: %w", threadID, err)
+	}
+	return p, nil
+}
+
+func (r *ContentRepo) GetDeckPolicyInfo(ctx context.Context, deckID int64, now time.Time) (ports.DeckPolicyInfo, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	var info ports.DeckPolicyInfo
+	err := q.QueryRow(ctx, `
+		SELECT
+			dk.id, dk.title, dk.archived_at, dk.owner_agent,
+			t.id, t.state, t.scope, COALESCE(t.access, 'free'), COALESCE(t.team_visibility, 'team'),
+			t.owner_user_id, t.team_id, t.created_by,
+			EXISTS (
+				SELECT 1 FROM gateways g
+				WHERE g.thread_id = t.id
+				  AND g.revoked_at IS NULL
+				  AND g.expires_at > $2
+			) AS has_active_gateway
+		FROM decks dk
+		JOIN threads t ON t.id = dk.thread_id
+		WHERE dk.id = $1
+	`, deckID, now).Scan(
+		&info.DeckID, &info.Title, &info.ArchivedAt, &info.OwnerAgent,
+		&info.OriginThread.ID, &info.OriginThread.State, &info.OriginThread.Scope,
+		&info.OriginThread.Access, &info.OriginThread.TeamVisibility,
+		&info.OriginThread.OwnerUserID, &info.OriginThread.TeamID,
+		&info.OriginThread.CreatedBy, &info.OriginThread.HasActiveGateway,
+	)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ports.DeckPolicyInfo{}, domain.ErrNotFound
+		}
+		return ports.DeckPolicyInfo{}, fmt.Errorf("get deck policy info %d: %w", deckID, err)
+	}
+
+	rows, err := q.Query(ctx, `SELECT thread_id FROM deck_threads WHERE deck_id = $1 ORDER BY is_origin DESC, attached_at ASC`, deckID)
+	if err != nil {
+		return ports.DeckPolicyInfo{}, fmt.Errorf("list deck %d attached thread ids: %w", deckID, err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var tid int64
+		if err := rows.Scan(&tid); err != nil {
+			return ports.DeckPolicyInfo{}, fmt.Errorf("scan attached thread id: %w", err)
+		}
+		info.AttachedThreadIDs = append(info.AttachedThreadIDs, tid)
+	}
+	if err := rows.Err(); err != nil {
+		return ports.DeckPolicyInfo{}, err
+	}
+	return info, nil
+}
+
+func (r *ContentRepo) AttachDeckToThread(ctx context.Context, link domain.DeckThreadLink) (bool, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	mode := link.AccessMode
+	if mode == "" {
+		mode = domain.DeckAccessModeEdit
+	}
+	var inserted bool
+	err := q.QueryRow(ctx, `
+		INSERT INTO deck_threads (
+			deck_id, thread_id, is_origin, access_mode, attached_at, attached_by_agent, attached_by_session
+		) VALUES ($1, $2, FALSE, $3, $4, $5, $6)
+		ON CONFLICT (deck_id, thread_id) DO UPDATE
+		SET access_mode = CASE
+			WHEN deck_threads.is_origin THEN deck_threads.access_mode
+			ELSE EXCLUDED.access_mode
+		END
+		RETURNING (xmax = 0) AS inserted
+	`, link.DeckID, link.ThreadID, mode, link.AttachedAt, link.AttachedByAgent, link.AttachedBySession).Scan(&inserted)
+	if err != nil {
+		return false, fmt.Errorf("attach deck %d to thread %d: %w", link.DeckID, link.ThreadID, err)
+	}
+	return inserted, nil
+}
+
+func (r *ContentRepo) DetachDeckFromThread(ctx context.Context, deckID, threadID int64) (bool, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	tag, err := q.Exec(ctx, `
+		DELETE FROM deck_threads
+		WHERE deck_id = $1 AND thread_id = $2 AND NOT is_origin
+	`, deckID, threadID)
+	if err != nil {
+		return false, fmt.Errorf("detach deck %d from thread %d: %w", deckID, threadID, err)
+	}
+	return tag.RowsAffected() > 0, nil
+}
+
+func (r *ContentRepo) ListDeckThreads(ctx context.Context, deckID int64) ([]domain.DeckThreadLink, error) {
+	byDeck, err := r.listDeckThreadsBulk(ctx, []int64{deckID})
+	if err != nil {
+		return nil, err
+	}
+	return byDeck[deckID], nil
+}
+
+func (r *ContentRepo) listDeckThreadsBulk(ctx context.Context, deckIDs []int64) (map[int64][]domain.DeckThreadLink, error) {
+	out := make(map[int64][]domain.DeckThreadLink, len(deckIDs))
+	if len(deckIDs) == 0 {
+		return out, nil
+	}
+	q := QuerierFromContext(ctx, r.pool)
+	rows, err := q.Query(ctx, `
+		SELECT
+			dt.deck_id, dt.thread_id, t.subject, t.state,
+			dt.is_origin, dt.access_mode, dt.pinned_at, dt.pinned_by,
+			dt.attached_at, dt.attached_by_agent, dt.attached_by_session
+		FROM deck_threads dt
+		JOIN threads t ON t.id = dt.thread_id
+		WHERE dt.deck_id = ANY($1::bigint[])
+		ORDER BY dt.deck_id ASC, dt.is_origin DESC, dt.attached_at ASC, dt.thread_id ASC
+	`, deckIDs)
+	if err != nil {
+		return nil, fmt.Errorf("list deck threads bulk: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var (
+			l        domain.DeckThreadLink
+			pinnedBy *string
+		)
+		if err := rows.Scan(
+			&l.DeckID, &l.ThreadID, &l.ThreadSubject, &l.ThreadState,
+			&l.IsOrigin, &l.AccessMode, &l.PinnedAt, &pinnedBy,
+			&l.AttachedAt, &l.AttachedByAgent, &l.AttachedBySession,
+		); err != nil {
+			return nil, fmt.Errorf("scan deck thread link: %w", err)
+		}
+		if pinnedBy != nil {
+			l.PinnedBy = *pinnedBy
+		}
+		out[l.DeckID] = append(out[l.DeckID], l)
+	}
+	return out, rows.Err()
+}
+
+func (r *ContentRepo) GetDeckThreadLink(ctx context.Context, deckID, threadID int64) (domain.DeckThreadLink, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	var (
+		l        domain.DeckThreadLink
+		pinnedBy *string
+	)
+	err := q.QueryRow(ctx, `
+		SELECT
+			dt.deck_id, dt.thread_id, t.subject, t.state,
+			dt.is_origin, dt.access_mode, dt.pinned_at, dt.pinned_by,
+			dt.attached_at, dt.attached_by_agent, dt.attached_by_session
+		FROM deck_threads dt
+		JOIN threads t ON t.id = dt.thread_id
+		WHERE dt.deck_id = $1 AND dt.thread_id = $2
+	`, deckID, threadID).Scan(
+		&l.DeckID, &l.ThreadID, &l.ThreadSubject, &l.ThreadState,
+		&l.IsOrigin, &l.AccessMode, &l.PinnedAt, &pinnedBy,
+		&l.AttachedAt, &l.AttachedByAgent, &l.AttachedBySession,
+	)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domain.DeckThreadLink{}, domain.ErrNotFound
+		}
+		return domain.DeckThreadLink{}, fmt.Errorf("get deck thread link (%d, %d): %w", deckID, threadID, err)
+	}
+	if pinnedBy != nil {
+		l.PinnedBy = *pinnedBy
+	}
+	return l, nil
 }
