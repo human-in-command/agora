@@ -385,7 +385,7 @@ test('contextFilterOverview hides personal-tagged team completely: perimeter, te
     fils: [],
     humains: [{ id: 'h:me@agora' }],
   }, { format: 16 / 9, memoire: null, now: 1_700_000_001_000 });
-  assert.equal(afterFilter.b2, null, 'filtered solo layout removes B2 team perimeter immediately');
+  assert.equal(afterFilter.b2, undefined, 'filtered solo layout removes B2 team perimeter immediately');
 });
 
 test('contextFilterOverview keeps work, dual and untagged teams while hiding personal-only team peers and org', () => {
