@@ -1394,13 +1394,87 @@ export function lentByTeam(list) {
 export function lentPlaces(q, n) {
   const radius = q.rIn + 13;
   const span = Math.max(0.1, q.aEnd - q.aStart);
-  const step = Math.min(0.16, (span * 0.8) / Math.max(1, n));
+  const step = Math.min(0.16, 18 / radius, (span * 0.8) / Math.max(1, n));
   const out = [];
   for (let i = 0; i < n; i++) {
     const a = q.aMid + (i - (n - 1) / 2) * step;
     out.push({ i, x: Math.cos(a) * radius, z: Math.sin(a) * radius });
   }
   return out;
+}
+
+const distToSegment = (px, pz, ax, az, bx, bz) => {
+  const dx = bx - ax, dz = bz - az;
+  const l2 = dx * dx + dz * dz;
+  const t = l2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2)) : 0;
+  return Math.hypot(px - (ax + t * dx), pz - (az + t * dz));
+};
+
+/**
+ * The stretch of a repository island towards its lent agents (one team): a second circle
+ * around them, joined to the island as one shape. `null` when the corridor is not free (another
+ * island, or one of its columns, would be covered): the island then stays round.
+ * `island`: {x, z, R}; `anchors`: positions of the lent agents; `others`: the other islands.
+ */
+export function lentStretch(island, anchors, others) {
+  if (!island || !anchors || !anchors.length) return null;
+  const x = anchors.reduce((a, p) => a + p.x, 0) / anchors.length;
+  const z = anchors.reduce((a, p) => a + p.z, 0) / anchors.length;
+  const spread = Math.max(...anchors.map((p) => Math.hypot(p.x - x, p.z - z)));
+  const R = Math.min(24, Math.max(16, spread + 14));
+  const d = Math.hypot(x - island.x, z - island.z);
+  if (d <= Math.abs(island.R - R) + 1) return null;   // one circle already holds the other
+  const wide = Math.max(island.R, R);
+  for (const o of others || []) {
+    if (distToSegment(o.x, o.z, island.x, island.z, x, z) < o.R + wide + 6) return null;
+  }
+  return { x, z, R };
+}
+
+/**
+ * The outline of two circles joined by their outer tangents (a capsule), as a counterclockwise
+ * polygon of absolute points; `null` when one circle holds the other.
+ */
+export function capsuleOutline(c1, c2, segments = 48) {
+  const dx = c2.x - c1.x, dz = c2.z - c1.z;
+  const d = Math.hypot(dx, dz);
+  if (d <= Math.abs(c1.R - c2.R)) return null;
+  const ang = Math.atan2(dz, dx);
+  const phi = Math.acos((c1.R - c2.R) / d);
+  const out = [];
+  const arc = (c, a0, a1) => {
+    for (let i = 0; i <= segments; i++) {
+      const a = a0 + (a1 - a0) * (i / segments);
+      out.push({ x: c.x + Math.cos(a) * c.R, z: c.z + Math.sin(a) * c.R });
+    }
+  };
+  arc(c1, ang + phi, ang + 2 * Math.PI - phi);
+  arc(c2, ang - phi, ang + phi);
+  return out;
+}
+
+/**
+ * Triangles of a band of width `w` inside a convex outline (the edge of a stretched island):
+ * `{ pos: [x, z, ...], idx: [...] }`, each outline point paired with its inward point.
+ */
+export function outlineBand(points, w) {
+  const n = points.length;
+  const cx = points.reduce((a, p) => a + p.x, 0) / n, cz = points.reduce((a, p) => a + p.z, 0) / n;
+  const pos = [], idx = [];
+  for (let i = 0; i < n; i++) {
+    const p = points[i], prev = points[(i + n - 1) % n], next = points[(i + 1) % n];
+    // outward normal of a counterclockwise polygon (x right, z down): (dz, -dx)
+    let nx = next.z - prev.z, nz = -(next.x - prev.x);
+    const l = Math.hypot(nx, nz) || 1;
+    nx /= l; nz /= l;
+    if ((p.x - cx) * nx + (p.z - cz) * nz < 0) { nx = -nx; nz = -nz; }
+    pos.push(p.x, p.z, p.x - nx * w, p.z - nz * w);
+  }
+  for (let i = 0; i < n; i++) {
+    const a = i * 2, b = ((i + 1) % n) * 2;
+    idx.push(a, a + 1, b, b, a + 1, b + 1);
+  }
+  return { pos, idx };
 }
 
 /**
@@ -1583,6 +1657,7 @@ export function layoutG5(entry, settings = G5) {
 
   // Compute B2 perimeter (team quarters, satellite circles, outer org ring) when sharing is active.
   let b2 = null;
+  let stretches = new Map();
   const satByName = new Map();
   const satById = new Map();
   const quarterById = new Map();
@@ -1694,6 +1769,21 @@ export function layoutG5(entry, settings = G5) {
         const t = columnHead(effPct, r);
         posS.set(s.id, { x: s.x, y: t.y, z: s.z, h: t.h });
       }
+    }
+    // the island of a repository whose agents are lent to ONE team stretches to that quarter
+    // (its other agents stay on the side of the island at home); only through a free corridor
+    stretches = new Map();
+    const lentByRepo = new Map();
+    for (const s of lentSessions) {
+      if (s.x === undefined) continue;
+      if (!lentByRepo.has(s.repo)) lentByRepo.set(s.repo, []);
+      lentByRepo.get(s.repo).push(s);
+    }
+    for (const [repo, list] of lentByRepo) {
+      const island = O.find((il) => il.repo === repo);
+      if (!island || new Set(list.map((s) => s.lentTeam)).size !== 1) continue;
+      const st = lentStretch(island, list, O.filter((il) => il !== island));
+      if (st) stretches.set(repo, st);
     }
     unmatchedExt.forEach((s, i) => {
       const a = Math.PI / 2 + (i - (unmatchedExt.length - 1) / 2) * 0.25;
@@ -1849,6 +1939,7 @@ export function layoutG5(entry, settings = G5) {
   return {
     sessions: posS, fils: posFrom, humains: posH, regle: rule, etage: r.etage, etages: floors, memoire: memory,
     iles: O.map((island) => ({ repo: island.repo, x: island.x, z: island.z, R: island.R, n: island.m.length, travail: island.travail,
+      ...(stretches.has(island.repo) ? { etire: stretches.get(island.repo) } : {}),
       membres: island.m.map((n) => n.id), ...(island.ghost ? { fade: island.fade } : {}) })),
     decay: { gliding: !!glide, next: nextWake },
     ...(b2 ? { b2 } : {}),
