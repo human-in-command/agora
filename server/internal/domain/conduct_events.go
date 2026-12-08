@@ -256,13 +256,13 @@ func NormalizeWriteRefusalRecord(rec WriteRefusalRecord) WriteRefusalRecord {
 	if code == "" {
 		code = string(apiv3.CodeHTTPError)
 	}
-	rec.Code = truncateRunes(code, 60)
+	rec.Code = clipConductRunes(code, 60)
 	if rec.UserAgent != nil {
 		ua := strings.TrimSpace(*rec.UserAgent)
 		if ua == "" {
 			rec.UserAgent = nil
 		} else {
-			cut := truncateRunes(ua, 200)
+			cut := clipConductRunes(ua, 200)
 			rec.UserAgent = &cut
 		}
 	}
@@ -278,7 +278,7 @@ func NormalizeWriteRefusalRecord(rec WriteRefusalRecord) WriteRefusalRecord {
 	return rec
 }
 
-func truncateRunes(s string, max int) string {
+func clipConductRunes(s string, max int) string {
 	if max <= 0 || utf8.RuneCountInString(s) <= max {
 		return s
 	}
