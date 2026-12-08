@@ -163,6 +163,7 @@ import { startSse, stopSse } from './sse.js';
 import { createGuard, pollZone, set, POLL_DELAY_MS } from './core-pure.js';
 import { startUp } from './startup-pure.js';
 import { pathFromHash, innerPath, pathParts, canonicalPath } from './paths-pure.js';
+import { parseGoPath, resolvePath, resolvedPath } from './refs-pure.js';
 import { armNotification, refreshForYou } from './for-you.js';
 import { loadNetwork } from './network.js';
 import { createReading, recordReading, prepareReading } from './network-pure.js';
@@ -771,6 +772,24 @@ document.addEventListener('click', (ev) => {
   navigate(filePath);
 });
 
+// The target of a clicked reference. The server answers "not found" for an unknown object
+// and for one the viewer cannot see alike: the same notice, no existence leak.
+let lastScreen = null;  // the last screen routed, where a reference that leads nowhere returns
+async function followRef(ref) {
+  const lost = () => {
+    navigate(lastScreen || '/', true);
+    const note = h('div', { class: 'copy-notice refus', role: 'status', text: tp('ref.not_found') });
+    document.body.appendChild(note);
+    setTimeout(() => note.remove(), 3500);
+  };
+  if (!ref) { lost(); return; }
+  try {
+    const r = await api('GET', resolvePath(ref.kind, ref.id));
+    const tid = r && Number(r.thread_id);
+    if (tid > 0) navigate(resolvedPath(ref.kind, ref.id, tid), true); else lost();
+  } catch (e) { lost(); }
+}
+
 // `prete`: the "pour-toi" response already started at the beginning, consumed by the first
 // mounting of the screen; other calls (navigation, back) carry none and let it reread.
 function route(ready) {
@@ -779,6 +798,10 @@ function route(ready) {
   if (renamed !== null) history.replaceState(null, '', renamed + location.search + location.hash);
   const shares = pathParts(location.pathname);
   const [head, sub] = shares;
+  // /go/<msg|doc>/<id>: a reference clicked in a text; resolved here, then replaced by the
+  // thread address (no history entry, Back skips it).
+  if (head === 'go') { followRef(parseGoPath(location.pathname)); return; }
+  lastScreen = location.pathname + location.search + location.hash;
   const view = VIEWS[head] || 'pourtoi';
   // /projects/12 opens the sheet of a project, /projects/sans-fiche/<machine>/<key> a
   // project a machine declares without one: said before the read that draws the screen.

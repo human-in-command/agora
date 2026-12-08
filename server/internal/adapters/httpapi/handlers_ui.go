@@ -58,6 +58,7 @@ func (rt *Router) registerUIRoutes() {
 	rt.mux.HandleFunc("POST /api/v3/ui/documents/new", rt.handleUINewDocuments)
 	rt.mux.HandleFunc("POST /api/v3/ui/threads/{thread_id}/decks/{document_id}/visit", rt.handleUIVisitDeck)
 	rt.mux.HandleFunc("GET /api/v3/ui/documents/{document_id}", rt.handleUIGetDocument)
+	rt.mux.HandleFunc("GET /api/v3/ui/messages/{message_id}/thread", rt.handleUIMessageThread)
 	rt.mux.HandleFunc("GET /api/v3/ui/quotas", rt.handleUIQuotas)
 	rt.mux.HandleFunc("GET /api/v3/ui/quotas/history", rt.handleUIQuotasHistory)
 	rt.mux.HandleFunc("GET /api/v3/ui/usage", rt.handleUIUsageParity)

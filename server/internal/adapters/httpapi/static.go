@@ -231,6 +231,7 @@ func (rt *Router) registerStaticRoutes() {
 		"admin",
 		"admin-token",
 		"document",
+		"go",
 	}
 	rt.mux.Handle("GET /{$}", indexHandler)
 	for _, root := range spaRoots {
