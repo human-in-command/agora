@@ -1,4 +1,4 @@
-# Release: Versions, CHANGELOG and Signed Connectors
+# Release: Versions, Release Notes and Signed Connectors
 
 How changes are recorded, how a version is cut, and how connector binaries reach workstations.
 
@@ -8,21 +8,26 @@ How changes are recorded, how a version is cut, and how connector binaries reach
 - No compatibility aliases before 1.0: a rename ships atomically with all callers, docs and tests ([ADR 0001](../docs/adr/0001-pre-1-0-no-compat-aliases.md)).
 - The server, the image and the connector share one version, carried by the Git tag `v<version>`, placed by the PO on a green `main`.
 
-## CHANGELOG
+## PR Titles and Release Notes
 
-- Every user-visible, API, CLI, migration or breaking change adds an entry under `## [Unreleased]` in [CHANGELOG.md](../CHANGELOG.md), in the same pull request as the change ([Keep a Changelog](https://keepachangelog.com/en/1.1.0/) sections: `Added`, `Changed`, `Fixed`, `Breaking`, …).
-- An entry says what changes for the user and names the endpoint, flag, migration or file involved. Cite a public issue (`GH #n`) if there is one; never a private tracker ID, host or person.
-- Pure refactors, test-only and internal tooling changes need no entry.
+Release notes are generated automatically from merged pull requests when a version tag is pushed; there is no hand-written changelog file.
+
+- **PR title convention** (enforced by CI): `<type>[!]: <summary> (#<issue>)`
+  - Allowed `<type>`: `feat`, `fix`, `perf`, `refactor`, `docs`, `ci`, `chore`, `test`.
+  - Add `!` right after `<type>` (e.g. `feat!:`) for breaking changes. A `!` PR must include a non-empty `## Breaking` section in its description stating what callers or operators must change.
+  - `(#<issue>)` is required for every type except `docs`, `ci`, and `chore`.
+  - Squash merge keeps the PR title as the commit message on `main`.
+- **At tag time**: `.github/workflows/release.yml` resolves merged PRs since the previous tag, applies `type:<type>` (and `breaking`) labels so `.github/release.yml` groups them cleanly, creates the GitHub Release with `gh release create --generate-notes` (including the `compare/vA...vB` link), and attaches `changelog.json` (`version`, `date`, `previous_version`, `entries`) as a release asset. Nothing is written back to `main`.
+- Never put a private tracker ID, host or person in a PR title or description.
 
 ## Cutting a Version (maintainers)
 
 A version is a tag `vX.Y.Z` placed by the PO on a green `main`. Agents never tag.
 
 1. The PO checks that CI is green on the tip of `main` and the leak gate is clean.
-2. A pull request renames `[Unreleased]` to `[<version>] — <YYYY-MM-DD>` and opens a new empty `[Unreleased]`; the PO reviews and merges it like any other change, and waits for CI to be green again.
-3. The PO tags that commit `v<version>` and pushes the tag.
-4. The tag triggers `.github/workflows/release.yml`: it cross-compiles the six connector targets, smoke-tests them natively on Linux, macOS and Windows, publishes a GitHub Release with `SHA256SUMS`, and pushes a multi-arch image to GHCR after a boot test.
-5. Upgrade instances as described in [deployment](deployment.md#upgrading-an-instance).
+2. The PO tags that commit `v<version>` and pushes the tag.
+3. The tag triggers `.github/workflows/release.yml`: it cross-compiles the six connector targets, smoke-tests them natively on Linux, macOS and Windows, generates release notes and `changelog.json` from merged PRs since the previous tag, publishes a GitHub Release with `SHA256SUMS` and `changelog.json`, and pushes a multi-arch image to GHCR after a boot test.
+4. Upgrade instances as described in [deployment](deployment.md#upgrading-an-instance).
 
 A published tag or release is never moved or rewritten: fix forward with a new patch version.
 

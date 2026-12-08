@@ -7,7 +7,7 @@ Entry point for any AI coding agent (Claude Code, Codex, Gemini CLI, Cursor, or 
 ## Non-Negotiable Rules
 
 1. **English-only public code and docs**: identifiers, comments, error slugs, commit messages and docs are in English; French is limited to `*.fr.md` docs and UI i18n catalogs. → [engineering](AGENT_GUIDES/engineering.md)
-2. **Pre-1.0, no compatibility aliases**: a renamed or removed CLI/API interface is replaced everywhere in the same change (callers, docs, tests) and listed under `Breaking` in [CHANGELOG.md](CHANGELOG.md) ([ADR 0001](docs/adr/0001-pre-1-0-no-compat-aliases.md)). → [release](AGENT_GUIDES/release.md)
+2. **Pre-1.0, no compatibility aliases**: a renamed or removed CLI/API interface is replaced everywhere in the same change (callers, docs, tests), flagged with `!` in the PR title and documented in a `## Breaking` section of the PR description ([ADR 0001](docs/adr/0001-pre-1-0-no-compat-aliases.md)). → [release](AGENT_GUIDES/release.md)
 3. **Pure domain and pure UI logic**: server business rules in `server/internal/domain/` (zero SQL, zero HTTP); non-trivial UI calculations in DOM-free `web/js/*-pure.js` tested with `node --test`. → [engineering](AGENT_GUIDES/engineering.md)
 4. **Deterministic `409` pre-flight guardrails**: protect human attention and high-impact actions with a `409 Conflict` (`why` + `what_to_do` + explicit confirmation flag), never with prompt reminders or regex heuristics. → [engineering](AGENT_GUIDES/engineering.md)
 5. **Strict ground truth**: no optimistic UI state; a session is active only when the host connector confirms real execution; historical records are never silently destroyed. → [engineering](AGENT_GUIDES/engineering.md)
@@ -26,7 +26,7 @@ Before a task, pick the guides that apply and read them first.
 | [engineering.md](AGENT_GUIDES/engineering.md) | always before writing code: layers, where logic goes, tests to run per area |
 | [development-workflow.md](AGENT_GUIDES/development-workflow.md) | you create a branch or worktree, commit, merge, push, or open an issue or PR |
 | [deployment.md](AGENT_GUIDES/deployment.md) | you run, upgrade or troubleshoot an Agora instance (Docker Compose or binaries) |
-| [release.md](AGENT_GUIDES/release.md) | you write a CHANGELOG entry, cut a version, or publish connector binaries |
+| [release.md](AGENT_GUIDES/release.md) | you title a PR, flag a breaking change, cut a version, or publish connector binaries |
 | [security.md](AGENT_GUIDES/security.md) | you touch auth, scope, tokens, signing or attachments, or you find a vulnerability |
 
 ## Reference Documents
@@ -40,4 +40,3 @@ Before a task, pick the guides that apply and read them first.
 | [docs/adr/](docs/adr/) | Architecture Decision Records |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Human setup, test suites, adding a coding-agent adapter, pull requests |
 | [SECURITY.md](SECURITY.md) | Security architecture, known limitations, private reporting |
-| [CHANGELOG.md](CHANGELOG.md) | Notable and breaking changes |

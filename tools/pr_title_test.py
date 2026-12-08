@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""Unit tests for tools/pr_title.py."""
+
+from __future__ import annotations
+
+from pathlib import Path
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import pr_title  # noqa: E402
+
+
+class ParseTitleTests(unittest.TestCase):
+    def test_valid_standard_titles(self) -> None:
+        parsed = pr_title.parse_title("feat: add release notes generator (#49)")
+        self.assertEqual(
+            parsed,
+            pr_title.ParsedTitle(
+                type="feat",
+                breaking=False,
+                summary="add release notes generator",
+                issue=49,
+            ),
+        )
+
+    def test_valid_breaking_title(self) -> None:
+        parsed = pr_title.parse_title("feat!: remove legacy v2 endpoint (#102)")
+        self.assertEqual(
+            parsed,
+            pr_title.ParsedTitle(
+                type="feat",
+                breaking=True,
+                summary="remove legacy v2 endpoint",
+                issue=102,
+            ),
+        )
+
+    def test_valid_optional_issue_types(self) -> None:
+        for pr_type in ("docs", "ci", "chore"):
+            parsed = pr_title.parse_title(f"{pr_type}: tidy up workflow")
+            self.assertIsNotNone(parsed)
+            assert parsed is not None
+            self.assertEqual(parsed.type, pr_type)
+            self.assertIsNone(parsed.issue)
+            self.assertEqual(parsed.summary, "tidy up workflow")
+
+    def test_rejects_unknown_type(self) -> None:
+        self.assertIsNone(pr_title.parse_title("build: bump go (#12)"))
+
+    def test_rejects_scope_in_strict_mode(self) -> None:
+        self.assertIsNone(pr_title.parse_title("fix(ui): align button (#12)"))
+
+    def test_accepts_scope_in_lenient_mode(self) -> None:
+        parsed = pr_title.parse_title(
+            "fix(ui,server): align button (#12)", allow_scope=True
+        )
+        self.assertIsNotNone(parsed)
+        assert parsed is not None
+        self.assertEqual(parsed.type, "fix")
+        self.assertEqual(parsed.summary, "align button")
+        self.assertEqual(parsed.issue, 12)
+
+    def test_rejects_missing_space_or_leading_space(self) -> None:
+        self.assertIsNone(pr_title.parse_title("fix:no space (#1)"))
+        self.assertIsNone(pr_title.parse_title(" fix: leading space (#1)"))
+        self.assertIsNone(pr_title.parse_title("fix:  double space (#1)"))
+
+
+class ValidatePrTests(unittest.TestCase):
+    def test_requires_issue_for_code_types(self) -> None:
+        for pr_type in ("feat", "fix", "perf", "refactor", "test"):
+            errs = pr_title.validate_pr(f"{pr_type}: do something", "")
+            self.assertTrue(errs, f"expected error for {pr_type} without issue")
+
+    def test_allows_no_issue_for_docs_ci_chore(self) -> None:
+        for pr_type in ("docs", "ci", "chore"):
+            errs = pr_title.validate_pr(f"{pr_type}: update guide", "")
+            self.assertEqual(errs, [])
+
+    def test_breaking_requires_non_empty_section(self) -> None:
+        title = "feat!: rename CLI flag (#49)"
+        self.assertTrue(pr_title.validate_pr(title, ""))
+        self.assertTrue(
+            pr_title.validate_pr(
+                title,
+                "## Breaking\n\n<!-- explain migration -->\n\n## Checklist\n- [x] ok",
+            )
+        )
+        self.assertEqual(
+            pr_title.validate_pr(
+                title,
+                "## What changes\nStuff.\n\n## Breaking\n\nRename `--old` to `--new`.\n\n## Checklist\n",
+            ),
+            [],
+        )
+
+    def test_extract_breaking_section_stops_at_next_heading(self) -> None:
+        body = (
+            "## What changes\nIntro\n\n"
+            "## Breaking\n<!-- comment -->\nDrop `/api/v2/*`.\n"
+            "## Checklist\n- [x] leak gate\n"
+        )
+        self.assertEqual(pr_title.extract_breaking_section(body), "Drop `/api/v2/*`.")
+
+
+if __name__ == "__main__":
+    unittest.main()

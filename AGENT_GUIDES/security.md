@@ -4,10 +4,10 @@ Agora is open source and self-hosted: whatever is public is readable by anyone r
 
 ## Handling a Vulnerability
 
-- **Never disclose an unfixed weakness in public**: no issue, PR title or body, commit message, discussion, comment, CHANGELOG entry or public chat that describes it before a fixed version is released.
+- **Never disclose an unfixed weakness in public**: no issue, PR title or body, commit message, discussion, comment, release note or public chat that describes it before a fixed version is released.
 - Report it through **GitHub Private Vulnerability Reporting** on the repository (*Security → Advisories → Report a vulnerability*), or tell the maintainer who briefed you so they open the advisory.
 - Prepare the fix in the advisory's private fork or a local branch that is not pushed. A public commit message stays neutral until release (for example "Tighten scope check on thread reads").
-- After the fixed version ships, the advisory is published and the CHANGELOG entry may describe the issue and credit the reporter.
+- After the fixed version ships, the advisory is published and the release notes may describe the issue and credit the reporter.
 - Found a secret in history or in a public artifact? Treat it as compromised: tell the maintainer, rotate it, then clean up. Deleting a commit does not unpublish it.
 
 ## Code That Needs Extra Care
