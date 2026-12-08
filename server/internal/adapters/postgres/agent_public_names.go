@@ -8,6 +8,7 @@ import (
 
 	"agora/server/internal/domain"
 	"agora/server/internal/ports"
+	"agora/server/internal/reqcache"
 )
 
 var _ ports.PublicAgentNameResolver = (*MessagingRepo)(nil)
@@ -192,15 +193,62 @@ func resolvePublicAgentNames(
 	return out
 }
 
+// loadProjectIndexesByOwners returns each owner's project index and, for responder agents,
+// the repository they answer for (the lowest repository id wins). Under a context made by
+// reqcache.WithProjectIndexes an owner already loaded in the request is not read again.
 func loadProjectIndexesByOwners(
 	ctx context.Context,
 	q Querier,
 	ownerIDs []int64,
 ) (map[int64]*domain.ProjectIndex, map[int64]int64) {
+	cache := reqcache.ProjectIndexesFrom(ctx)
+	if cache == nil {
+		indexes, respByOwner := loadProjectIndexesByOwnersUncached(ctx, q, ownerIDs)
+		return indexes, mergeResponderRepos(ownerIDs, respByOwner)
+	}
+	var missing []int64
+	for _, oid := range ownerIDs {
+		if _, ok := cache.Get(oid); !ok {
+			missing = append(missing, oid)
+		}
+	}
+	if len(missing) > 0 {
+		indexes, respByOwner := loadProjectIndexesByOwnersUncached(ctx, q, missing)
+		for _, oid := range missing {
+			cache.Put(oid, reqcache.OwnerIndex{Index: indexes[oid], Responders: respByOwner[oid]})
+		}
+	}
 	indexes := make(map[int64]*domain.ProjectIndex, len(ownerIDs))
-	responderRepoByAgent := make(map[int64]int64)
+	respByOwner := make(map[int64]map[int64]int64, len(ownerIDs))
+	for _, oid := range ownerIDs {
+		c, _ := cache.Get(oid)
+		indexes[oid] = c.Index
+		respByOwner[oid] = c.Responders
+	}
+	return indexes, mergeResponderRepos(ownerIDs, respByOwner)
+}
+
+func mergeResponderRepos(ownerIDs []int64, respByOwner map[int64]map[int64]int64) map[int64]int64 {
+	out := make(map[int64]int64)
+	for _, oid := range ownerIDs {
+		for agentID, repoID := range respByOwner[oid] {
+			if prev, ok := out[agentID]; !ok || repoID < prev {
+				out[agentID] = repoID
+			}
+		}
+	}
+	return out
+}
+
+func loadProjectIndexesByOwnersUncached(
+	ctx context.Context,
+	q Querier,
+	ownerIDs []int64,
+) (map[int64]*domain.ProjectIndex, map[int64]map[int64]int64) {
+	indexes := make(map[int64]*domain.ProjectIndex, len(ownerIDs))
+	respByOwner := make(map[int64]map[int64]int64, len(ownerIDs))
 	if len(ownerIDs) == 0 {
-		return indexes, responderRepoByAgent
+		return indexes, respByOwner
 	}
 
 	reposByOwner := make(map[int64][]domain.ProjectIndexRepo, len(ownerIDs))
@@ -224,8 +272,11 @@ func loadProjectIndexesByOwners(
 			if rows.Scan(&oid, &r.ID, &r.CanonicalKey, &r.DisplayName, &r.SheetTitle, &r.MergedIntoID, &respID) == nil {
 				reposByOwner[oid] = append(reposByOwner[oid], r)
 				if respID != nil && *respID > 0 {
-					if _, exists := responderRepoByAgent[*respID]; !exists {
-						responderRepoByAgent[*respID] = r.ID
+					if respByOwner[oid] == nil {
+						respByOwner[oid] = make(map[int64]int64)
+					}
+					if _, exists := respByOwner[oid][*respID]; !exists {
+						respByOwner[oid][*respID] = r.ID
 					}
 				}
 			}
@@ -297,7 +348,7 @@ func loadProjectIndexesByOwners(
 			presencesByOwner[oid],
 		)
 	}
-	return indexes, responderRepoByAgent
+	return indexes, respByOwner
 }
 
 // lookupAgentAvailabilityRefs returns active "dispo:<id>" refs for agentIDs

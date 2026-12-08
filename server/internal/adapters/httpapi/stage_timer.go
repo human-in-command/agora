@@ -15,8 +15,9 @@ const slowStageThreshold = 500 * time.Millisecond
 type stageTimerKey struct{}
 
 type stageRecord struct {
-	name string
-	dur  time.Duration
+	name    string
+	dur     time.Duration
+	queries int64 // PostgreSQL round-trips started during the stage
 }
 
 // stageTimer measures consecutive named stages of one request and counts its
@@ -26,6 +27,7 @@ type stageTimer struct {
 	last    time.Time
 	stages  []stageRecord
 	counter *dbtrace.Counter
+	lastN   int64
 }
 
 // newStageTimer returns a context carrying the timer and a DB round-trip counter.
@@ -47,8 +49,10 @@ func (t *stageTimer) mark(name string) {
 		return
 	}
 	now := time.Now()
-	t.stages = append(t.stages, stageRecord{name: name, dur: now.Sub(t.last)})
+	n := t.counter.Count()
+	t.stages = append(t.stages, stageRecord{name: name, dur: now.Sub(t.last), queries: n - t.lastN})
 	t.last = now
+	t.lastN = n
 }
 
 // logIfSlow emits one warn entry with every stage when the total exceeds the threshold.
@@ -69,7 +73,7 @@ func (t *stageTimer) logIfSlow(logger *slog.Logger, route string, threadID int64
 	}
 	slowest := stageRecord{}
 	for _, s := range t.stages {
-		attrs = append(attrs, "stage_"+s.name+"_ms", s.dur.Milliseconds())
+		attrs = append(attrs, "stage_"+s.name+"_ms", s.dur.Milliseconds(), "stage_"+s.name+"_queries", s.queries)
 		if s.dur > slowest.dur {
 			slowest = s
 		}

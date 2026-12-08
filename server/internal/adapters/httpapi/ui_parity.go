@@ -1599,68 +1599,8 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 			}
 			return code
 		}
-		if rows, err := rt.deps.DB.Query(ctx, `
-			SELECT s.id, a.id, m.id, COALESCE(m.owner_user_id, 0), COALESCE(NULLIF(ou.display_name, ''), ou.login, ''),
-			       s.code, COALESCE(s.role, ''),
-			       CASE WHEN a.agent_type IN ('human', 'humain') THEN a.name || '@agora' ELSE a.name || '@' || m.name END,
-			       a.name,
-			       `+sessionRepoSQLExpr("'aucun'")+`, a.agent_type, s.started_at, s.ended_at, s.last_seen_at,
-			       s.wake_mode, s.model, s.reasoning, s.push_paused_at, s.delivery_blocked,
-			       COALESCE(sd.deliverer, s.deliverer), s.deliverer_at, COALESCE(sd.heartbeat_at, s.deliverer_at),
-			       sm.context_used, sm.context_max, sm.nature, sm.metric_state, sm.metric_reason, sm.measured_at, sm.measured_for,
-			       s.relaunch_of
-			FROM sessions s
-			JOIN agents a ON a.id = s.agent_id
-			JOIN machines m ON m.id = a.machine_id
-			LEFT JOIN users ou ON ou.id = m.owner_user_id
-			LEFT JOIN session_deliverers sd ON sd.session_id = s.id
-			LEFT JOIN session_metrics sm ON sm.session_id = s.id
-			WHERE (
-			    (s.ended_at IS NULL AND (
-			        s.last_seen_at >= $3
-			        OR COALESCE(sd.heartbeat_at, s.deliverer_at) >= $3
-			        OR EXISTS (
-			            SELECT 1 FROM messages msg
-			            WHERE msg.author_session = s.id
-			              AND msg.kind <> 'system'
-			              AND msg.deleted_at IS NULL
-			              AND msg.archived_at IS NULL
-			              AND ($5::boolean OR msg.created_at >= $4)
-			        )
-			    ))
-			    OR (s.ended_at IS NOT NULL AND EXISTS (
-			        SELECT 1 FROM messages msg
-			        WHERE msg.author_session = s.id
-			          AND msg.kind <> 'system'
-			          AND msg.deleted_at IS NULL
-			          AND msg.archived_at IS NULL
-			          AND ($5::boolean OR msg.created_at >= $4)
-			    ))
-			  )
-			  AND (
-			    m.owner_user_id = $1
-			    OR EXISTS (
-			      SELECT 1
-			      FROM thread_participants tp
-			      JOIN threads t ON t.id = tp.thread_id
-			      WHERE tp.session_id = s.id
-			        AND (t.state = 'open' OR $5::boolean OR t.last_activity_at >= $4)
-			        AND `+userSeesThreadSQL("t", "$1")+`
-			    )
-			    OR EXISTS (
-			      SELECT 1
-			      FROM availabilities av
-			      JOIN teams team ON team.id = av.team_id
-			      JOIN team_members tm ON tm.team_id = team.id AND tm.user_id = $1
-			      LEFT JOIN memberships mb ON mb.organization_id = team.organization_id AND mb.user_id = tm.user_id
-			      WHERE av.liaison_session_id = s.id
-			        AND av.revoked_at IS NULL
-			        AND (av.expires_at IS NULL OR av.expires_at > $2)
-			        AND COALESCE(mb.role, 'member') <> 'guest'
-			    )
-			  )
-			ORDER BY s.id ASC
-		`, actor.UserID, now, presenceCut, windowStart, allTime); err == nil {
+		if rows, err := rt.deps.DB.Query(ctx, uiOverviewSessionsSQL(),
+			actor.UserID, now, presenceCut, windowStart, allTime); err == nil {
 			type sessRow struct {
 				id               int64
 				agentID          int64
