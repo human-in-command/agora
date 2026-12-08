@@ -35,6 +35,7 @@ import { canReact } from './reactions-pure.js';
 import { canQuickReply } from './quote-pure.js';
 import { openImage, recordImages } from './viewer.js';
 import { participantOwnerLabel } from './layout-pure.js';
+import { isSummaryFlipEligible, createSummaryFlipStore, shouldFlipOnKey, SUMMARY_FLIP_INTERACTIVE_SELECTOR } from './summary-flip-pure.js';
 
 
 // -- messages ------------------------------------------------------------------------------
@@ -1036,19 +1037,21 @@ export function messageEl(m, byId, group, withdrawal) {
     && !(Array.isArray(m.files) && m.files.length > 1));
   const useFilesBelow = !useLargeLegacy && carriedFiles.length > 0;
   const bodyText = (m.attachment || carriedFiles.length) ? noCarrierText(m.content) : m.content;
+  const flipEligible = isSummaryFlipEligible(m, { viewer: getCurrentUser(), bodyText });
   const el = h('div', { class: cls + (seen ? ' msg-masque-seen' : '') + (m._local ? ' msg-local' : ''), style: col, dataset: dataAttrs }, av, head,
     seen ? hiddenHead(m) : null,
     m.reply_to ? replyLine(m, byId) : null,
-    m.summary ? h('div', { class: 'msg-summary' }, h('strong', { text: tp('msg.summary_colon') }), m.summary) : null,
+    !flipEligible && m.summary ? h('div', { class: 'msg-summary' }, h('strong', { text: tp('msg.summary_colon') }), m.summary) : null,
     m.viewed_doc ? pillDoc(m) : null,
     useLargeLegacy ? attachmentEl(m) : null,
     // An entrusted secret: the masked text and the state, never the clear text.
     // The agents line of a carrier (`agora piece …`) is not shown to the human: name, size
     // and "Download" are on the attachment.
     m.secret ? secretEl(m)
-      : (m.attachment || carriedFiles.length) ? (bodyText
-        ? h('div', { class: 'msg-body' }, renderText(bodyText)) : null)
-        : h('div', { class: 'msg-body' }, renderText(m.content)),
+      : flipEligible ? summaryFlipEl(m, bodyText)
+        : (m.attachment || carriedFiles.length) ? (bodyText
+          ? h('div', { class: 'msg-body' }, renderText(bodyText)) : null)
+          : h('div', { class: 'msg-body' }, renderText(m.content)),
     useFilesBelow ? messageFilesEl(m, carriedFiles) : null,
     announcementEl(m),
     requestOptionsEl(m, byId),
@@ -1071,6 +1074,142 @@ export function messageEl(m, byId, group, withdrawal) {
     el.append(...group.slice(1).map((x) => h('span', { class: 'msg-ancre', dataset: { mid: x.id }, 'aria-hidden': 'true' })));
   }
   return el;
+}
+
+// Session-scoped flip state for long agent messages with a summary (GH #42).
+const summaryFlipStore = createSummaryFlipStore(
+  typeof sessionStorage !== 'undefined' ? sessionStorage : null,
+);
+
+/** Crisp 14×14 card-flip icon (two opposing curved arrows). */
+function flipIcon() {
+  const svg = document.createElementNS(NS_SVG, 'svg');
+  for (const [k, v] of [['viewBox', '0 0 16 16'], ['width', '14'], ['height', '14'],
+    ['aria-hidden', 'true'], ['class', 'ic-flip']]) svg.setAttribute(k, v);
+  for (const d of [
+    'M3 6.5A5 5 0 0 1 12.2 4.5',
+    'M12.5 2.5v2.5H10',
+    'M13 9.5A5 5 0 0 1 3.8 11.5',
+    'M3.5 13.5V11H6',
+  ]) {
+    const p = document.createElementNS(NS_SVG, 'path');
+    for (const [k, v] of [['d', d], ['fill', 'none'], ['stroke', 'currentColor'],
+      ['stroke-width', '1.4'], ['stroke-linecap', 'round'], ['stroke-linejoin', 'round']]) {
+      p.setAttribute(k, v);
+    }
+    svg.appendChild(p);
+  }
+  return svg;
+}
+
+/**
+ * Renders a long agent message (> 1,500 chars with a summary) as a flippable card:
+ * summary face by default, replaced by the full rendered message on click or Enter/Space,
+ * and flipped back on another click (state kept for the session in `summaryFlipStore`).
+ */
+function summaryFlipEl(m, bodyText) {
+  let expanded = summaryFlipStore.isExpanded(m.id);
+  let fullFace = null;
+  let animating = false;
+
+  const summaryFace = h('div', { class: 'msg-flip-face msg-flip-summary' },
+    h('div', { class: 'msg-flip-summary-head' },
+      h('span', { class: 'msg-flip-badge', text: tp('msg.summary_label') }),
+      h('span', { class: 'msg-flip-cue', 'aria-hidden': 'true' },
+        flipIcon(),
+        h('span', { text: tp('msg.summary_flip_open') }))),
+    h('div', { class: 'msg-flip-summary-text', text: m.summary.trim() }));
+
+  function buildFullFace() {
+    if (fullFace) return fullFace;
+    fullFace = h('div', { class: 'msg-flip-face msg-flip-full msg-body' },
+      renderText(bodyText),
+      h('div', { class: 'msg-flip-bar' },
+        h('button', {
+          class: 'msg-flip-cue',
+          type: 'button',
+          tabindex: '-1',
+        }, flipIcon(), h('span', { text: tp('msg.summary_flip_close') }))));
+    return fullFace;
+  }
+
+  const flipEl = h('div', {
+    class: 'msg-flip ' + (expanded ? 'is-full' : 'is-summary'),
+    role: 'button',
+    tabindex: '0',
+    'aria-expanded': String(expanded),
+    'aria-label': tp(expanded ? 'msg.summary_flip_close_aria' : 'msg.summary_flip_open_aria'),
+  }, expanded ? buildFullFace() : summaryFace);
+
+  function applyFace(isFull) {
+    flipEl.classList.toggle('is-full', isFull);
+    flipEl.classList.toggle('is-summary', !isFull);
+    flipEl.setAttribute('aria-expanded', String(isFull));
+    flipEl.setAttribute('aria-label', tp(isFull ? 'msg.summary_flip_close_aria' : 'msg.summary_flip_open_aria'));
+    flipEl.replaceChildren(isFull ? buildFullFace() : summaryFace);
+  }
+
+  function flip() {
+    if (animating) return;
+    const next = summaryFlipStore.toggle(m.id);
+    expanded = next;
+    const reduced = typeof window !== 'undefined'
+      && typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) {
+      applyFace(next);
+      return;
+    }
+    animating = true;
+    const dir = next ? 'to-full' : 'to-summary';
+    flipEl.classList.add('flipping-out', dir);
+    let outDone = false;
+    const finishOut = () => {
+      if (outDone) return;
+      outDone = true;
+      flipEl.removeEventListener('animationend', finishOut);
+      flipEl.classList.remove('flipping-out');
+      applyFace(next);
+      flipEl.classList.add('flipping-in');
+      let inDone = false;
+      const finishIn = () => {
+        if (inDone) return;
+        inDone = true;
+        flipEl.removeEventListener('animationend', finishIn);
+        flipEl.classList.remove('flipping-in', dir);
+        animating = false;
+      };
+      flipEl.addEventListener('animationend', finishIn, { once: true });
+      setTimeout(finishIn, 180);
+    };
+    flipEl.addEventListener('animationend', finishOut, { once: true });
+    setTimeout(finishOut, 140);
+  }
+
+  flipEl.addEventListener('click', (ev) => {
+    if (typeof window !== 'undefined' && window.getSelection && window.getSelection().toString().trim()) {
+      return;
+    }
+    const cue = ev.target && ev.target.closest ? ev.target.closest('.msg-flip-cue') : null;
+    if (cue) {
+      ev.stopPropagation();
+      flip();
+      return;
+    }
+    if (expanded && ev.target && ev.target.closest && ev.target.closest(SUMMARY_FLIP_INTERACTIVE_SELECTOR)) {
+      return;
+    }
+    flip();
+  });
+
+  flipEl.addEventListener('keydown', (ev) => {
+    if (ev.target !== flipEl) return;
+    if (!shouldFlipOnKey(ev.key)) return;
+    ev.preventDefault();
+    flip();
+  });
+
+  return h('div', { class: 'msg-flip-stage' }, flipEl);
 }
 
 /**

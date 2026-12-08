@@ -288,7 +288,7 @@
      "type": "texte",
      "choix": [],
      "valeur": "line",
-     "aide": "summary, 200 characters at most (beyond: cut, with a warning)",
+     "aide": "summary, 200 characters at most (beyond: cut, with a warning); over 1,500 characters, add a one-line --summary: the human reads the summary first, and the full message in one click",
      "requis": false,
      "multiple": false,
      "max": 200,

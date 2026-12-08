@@ -270,8 +270,8 @@ func LongReminder(length int, hasSummary bool, longOver int) *ConductReminder {
 		return &ConductReminder{
 			Rule: ConductRuleTooLong,
 			Line: fmt.Sprintf(
-				"%d characters without a summary line (beyond %d): short, what has value for the others, "+
-					"no narrative; a long message carries a one-line `summary`.",
+				"%d characters without a summary line (beyond %d): add a one-line `summary` — "+
+					"the human reads the summary first, and the full message in one click.",
 				length, longOver,
 			),
 		}

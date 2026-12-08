@@ -89,6 +89,9 @@ func TestConductRemindersAndPrioritySelection(t *testing.T) {
 	if tooLong == nil || tooLong.Rule != ConductRuleTooLong {
 		t.Fatalf("LongReminder = %+v, want too_long", tooLong)
 	}
+	if strings.Contains(tooLong.Line, "no narrative") || !strings.Contains(tooLong.Line, "full message in one click") {
+		t.Fatalf("LongReminder.Line = %q, want summary-first guidance", tooLong.Line)
+	}
 	if LongReminder(2000, true, 1500) != nil {
 		t.Fatal("expected nil LongReminder when summary is provided")
 	}
