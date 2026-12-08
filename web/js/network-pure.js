@@ -1958,33 +1958,137 @@ function hiddenWindowSets(rawWindow, keptSessions, keptThreads) {
   return { keptCodes, hiddenCodes, keptThreadIds, hiddenThreadIds };
 }
 
+function collectHiddenTeamContext(ov, filter) {
+  const hiddenTeamIds = new Set();
+  const teamTagsById = new Map();
+  if (!ov || !isFiltering(filter)) return { hiddenTeamIds, teamTagsById };
+
+  const noteTeam = (team) => {
+    if (!team || team.id == null) return;
+    if (Array.isArray(team.context_tags)) {
+      if (!teamTagsById.has(team.id) || team.context_tags.length > 0) {
+        teamTagsById.set(team.id, team.context_tags);
+      }
+      if (!matchesContextFilter(team.context_tags, filter)) {
+        hiddenTeamIds.add(team.id);
+      }
+    }
+  };
+
+  for (const team of ov.teams || []) noteTeam(team);
+  if (ov.sharing && Array.isArray(ov.sharing.teams)) {
+    for (const team of ov.sharing.teams) noteTeam(team);
+  }
+  for (const l of ov.liaisons || []) {
+    if (l && l.team) noteTeam(l.team);
+  }
+  const win = ov.window;
+  if (win) {
+    for (const t of win.threads || []) {
+      const sh = t && (t.sharing || t.partage);
+      if (sh && sh.team) noteTeam(sh.team);
+    }
+    for (const s of win.sessions || []) {
+      for (const l of (s && s.liaisons) || []) noteTeam(l);
+    }
+  }
+  return { hiddenTeamIds, teamTagsById };
+}
+
 /**
  * Applies the Work / Personal context filter to an overview `window` object (`ov.window`):
- * - filters `sessions` and `threads` (`contextFilterWindow`),
+ * - filters `sessions` and `threads` (`contextFilterWindow`, taking team context tags into
+ *   account and dropping foreign sessions whose teams and threads are all hidden),
  * - prunes hidden session codes from kept threads (`sessions`, `members`),
- * - prunes hidden thread ids from kept sessions (`threads`) and humans (`threads`, `messages`,
- *   `recent`),
+ * - prunes hidden thread ids and hidden team liaisons from kept sessions,
+ * - prunes hidden thread ids from humans (`threads`, `messages`, `recent`),
  * - drops code gateway `guests` whose thread left,
  * - recomputes `counts` (`listening`, `busy`, `paused`, `silent`, `humans`, `guests`,
  *   `threads`, `messages`) and `series` (`histogram` of kept threads) so counters, panels,
  *   the time strip and the phone monitor stay consistent with the 3D scene.
  * Returns `w` untouched when both sides are shown (`!isFiltering(filter)`). Never mutates `w`.
  */
-export function contextFilterOverviewWindow(w, filter) {
+export function contextFilterOverviewWindow(w, filter, teamCtx = null) {
   if (!w || !isFiltering(filter)) return w;
+  const { hiddenTeamIds, teamTagsById } = teamCtx || collectHiddenTeamContext({ window: w }, filter);
   const rawSessions = Array.isArray(w.sessions) ? w.sessions : [];
   const rawThreads = Array.isArray(w.threads) ? w.threads : [];
-  const ctx = contextFilterWindow(rawSessions, rawThreads, filter);
-  const { hiddenCodes, keptThreadIds } = hiddenWindowSets(w, ctx.sessions, ctx.threads);
 
-  const sessions = ctx.sessions.map((s) => {
-    if (!Array.isArray(s.threads)) return s;
-    const ths = s.threads.filter((p) => p && keptThreadIds.has(p.thread_id));
-    if (ths.length === s.threads.length) return s;
-    return { ...s, threads: ths };
+  const effectiveThreads = teamTagsById.size
+    ? rawThreads.map((t) => {
+      if (!t) return t;
+      const sh = t.sharing || t.partage;
+      const tid = t.team_id ?? (sh && sh.team && sh.team.id) ?? null;
+      const teamTags = tid != null ? teamTagsById.get(tid) : null;
+      return teamTags && teamTags.length > 0 ? { ...t, context_tags: teamTags } : t;
+    })
+    : rawThreads;
+
+  const ctx = contextFilterWindow(rawSessions, effectiveThreads, filter);
+  const keptEffectiveIds = new Set(ctx.threads.map((t) => t.id));
+  const keptRawThreads = rawThreads.filter((t) => t && keptEffectiveIds.has(t.id));
+
+  const awaitingCodes = new Set();
+  const threadIdsByCode = new Map();
+  const addCodeThread = (code, tid) => {
+    if (!code || tid == null) return;
+    let set = threadIdsByCode.get(code);
+    if (!set) { set = new Set(); threadIdsByCode.set(code, set); }
+    set.add(tid);
+  };
+  for (const t of rawThreads) {
+    if (!t) continue;
+    const awaits = !!(t.awaits_me || t.my_wakeup);
+    for (const p of t.sessions || []) {
+      if (p && p.code) {
+        if (awaits) awaitingCodes.add(p.code);
+        addCodeThread(p.code, t.id);
+      }
+    }
+    for (const code of t.members || []) addCodeThread(code, t.id);
+  }
+
+  const keptRawSessions = ctx.sessions.filter((s) => {
+    if (!s || s.is_mine !== false) return true;
+    if (s.delivery_blocked || awaitingCodes.has(s.code)) return true;
+    const rawLiaisons = Array.isArray(s.liaisons) ? s.liaisons : [];
+    const keptLiaisons = rawLiaisons.filter((l) =>
+      l && !hiddenTeamIds.has(l.id) && matchesContextFilter(l.context_tags, filter));
+    const sessThreads = new Set();
+    for (const p of s.threads || []) if (p && p.thread_id != null) sessThreads.add(p.thread_id);
+    if (s.code && threadIdsByCode.has(s.code)) {
+      for (const tid of threadIdsByCode.get(s.code)) sessThreads.add(tid);
+    }
+    for (const hc of s.handoff_codes || []) {
+      if (hc && threadIdsByCode.has(hc)) {
+        for (const tid of threadIdsByCode.get(hc)) sessThreads.add(tid);
+      }
+    }
+    if (rawLiaisons.length === 0 && sessThreads.size === 0) return true;
+    if (keptLiaisons.length > 0) return true;
+    for (const tid of sessThreads) if (keptEffectiveIds.has(tid)) return true;
+    return false;
   });
 
-  const threads = ctx.threads.map((t) => {
+  const { hiddenCodes, keptThreadIds } = hiddenWindowSets(w, keptRawSessions, keptRawThreads);
+
+  const sessions = keptRawSessions.map((s) => {
+    const rawThs = Array.isArray(s.threads) ? s.threads : null;
+    const ths = rawThs ? rawThs.filter((p) => p && keptThreadIds.has(p.thread_id)) : null;
+    const rawLiaisons = Array.isArray(s.liaisons) ? s.liaisons : null;
+    const liaisons = rawLiaisons
+      ? rawLiaisons.filter((l) => l && !hiddenTeamIds.has(l.id) && matchesContextFilter(l.context_tags, filter))
+      : null;
+    const thChanged = rawThs && ths.length !== rawThs.length;
+    const lChanged = rawLiaisons && liaisons.length !== rawLiaisons.length;
+    if (!thChanged && !lChanged) return s;
+    const copy = { ...s };
+    if (thChanged) copy.threads = ths;
+    if (lChanged) copy.liaisons = liaisons;
+    return copy;
+  });
+
+  const threads = keptRawThreads.map((t) => {
     const rawTs = Array.isArray(t.sessions) ? t.sessions : [];
     const rawMem = Array.isArray(t.members) ? t.members : [];
     const ts = hiddenCodes.size ? rawTs.filter((p) => p && !hiddenCodes.has(p.code)) : rawTs;
@@ -2052,26 +2156,43 @@ export function contextFilterOverviewWindow(w, filter) {
     guests,
     counts,
     series,
-    context_hidden: ctx.hidden,
+    context_hidden: {
+      sessions: rawSessions.length - keptRawSessions.length,
+      threads: rawThreads.length - keptRawThreads.length,
+    },
   };
 }
 
 /**
  * Applies the Work / Personal context filter to an entire `/api/v3/ui/overview` payload:
- * filters `window` (`contextFilterOverviewWindow`), then drops hidden liaison sessions and
- * hidden shared threads from `liaisons`, `teams` and `sharing`. Returns `ov` untouched when
- * both sides are shown. Never mutates `ov`.
+ * filters `window` (`contextFilterOverviewWindow`), drops teams labelled for the other
+ * context, drops hidden liaison sessions and hidden shared threads from `liaisons`, `teams`,
+ * `organizations` and `sharing`, and recomputes `sharing.active`. Returns `ov` untouched
+ * when both sides are shown. Never mutates `ov`.
  */
 export function contextFilterOverview(ov, filter) {
   if (!ov || !isFiltering(filter)) return ov;
+  const teamCtx = collectHiddenTeamContext(ov, filter);
+  const { hiddenTeamIds } = teamCtx;
   const rawW = ov.window;
-  const win = rawW ? contextFilterOverviewWindow(rawW, filter) : rawW;
+  const win = rawW ? contextFilterOverviewWindow(rawW, filter, teamCtx) : rawW;
   const { hiddenCodes, hiddenThreadIds } = hiddenWindowSets(
     rawW, (win && win.sessions) || [], (win && win.threads) || [],
   );
 
+  const teamVisible = (team) => {
+    if (!team) return false;
+    if (team.id != null && hiddenTeamIds.has(team.id)) return false;
+    return matchesContextFilter(team.context_tags, filter);
+  };
+
   const liaisons = Array.isArray(ov.liaisons)
-    ? ov.liaisons.filter((l) => l && !(l.session_code && hiddenCodes.has(l.session_code)))
+    ? ov.liaisons.filter((l) => {
+      if (!l) return false;
+      if (l.team && !teamVisible(l.team)) return false;
+      if (l.session_code && hiddenCodes.has(l.session_code)) return false;
+      return true;
+    })
     : ov.liaisons;
 
   const isOpen = (st) => !st || st === 'open' || st === 'ouvert';
@@ -2079,7 +2200,7 @@ export function contextFilterOverview(ov, filter) {
     if (!Array.isArray(list)) return list;
     const out = [];
     for (const team of list) {
-      if (!team) continue;
+      if (!teamVisible(team)) continue;
       const rawAgents = Array.isArray(team.agents) ? team.agents : [];
       const rawShared = Array.isArray(team.shared_threads) ? team.shared_threads : [];
       const agents = rawAgents.filter((a) => a && !(a.session_code && hiddenCodes.has(a.session_code)));
@@ -2094,19 +2215,37 @@ export function contextFilterOverview(ov, filter) {
   };
 
   const teams = filterTeams(ov.teams);
+  const keptOrgIds = new Set();
+  for (const t of Array.isArray(teams) ? teams : []) {
+    if (t && t.organization_id != null) keptOrgIds.add(t.organization_id);
+  }
+  for (const l of Array.isArray(liaisons) ? liaisons : []) {
+    if (l && l.team && l.team.organization_id != null) keptOrgIds.add(l.team.organization_id);
+  }
+  const filterOrgs = (list) => {
+    if (!Array.isArray(list)) return list;
+    const noTeams = Array.isArray(teams) && teams.length === 0;
+    const noLiaisons = !Array.isArray(liaisons) || liaisons.length === 0;
+    if (noTeams && noLiaisons) return [];
+    if (keptOrgIds.size > 0) return list.filter((o) => o && keptOrgIds.has(o.id));
+    return list;
+  };
+  const organizations = filterOrgs(ov.organizations);
+
   let sharing = ov.sharing;
   if (sharing && typeof sharing === 'object') {
     const sTeams = Array.isArray(sharing.teams) ? filterTeams(sharing.teams) : sharing.teams;
+    const sOrgs = Array.isArray(sharing.organizations) ? filterOrgs(sharing.organizations) : sharing.organizations;
     const anyTeamActivity = Array.isArray(teams) && teams.some((t) =>
       (Array.isArray(t.agents) && t.agents.length > 0)
       || (Array.isArray(t.shared_threads) && t.shared_threads.some((th) => isOpen(th && th.state))));
     const anyWindowShared = ((win && win.threads) || []).some((t) =>
       t && isOpen(t.state) && (t.sharing || t.partage || t.team_id != null));
     const active = (Array.isArray(liaisons) && liaisons.length > 0) || anyTeamActivity || anyWindowShared;
-    sharing = { ...sharing, active, teams: sTeams };
+    sharing = { ...sharing, active, teams: sTeams, organizations: sOrgs };
   }
 
-  return { ...ov, window: win, liaisons, teams, sharing };
+  return { ...ov, window: win, liaisons, teams, organizations, sharing };
 }
 
 /**
@@ -2118,8 +2257,9 @@ export function contextFilterOverview(ov, filter) {
 export function filterRecentByContext(recent, rawOverview, filter) {
   if (!recent || !rawOverview || !rawOverview.window || !isFiltering(filter)) return recent;
   const rawW = rawOverview.window;
-  const ctx = contextFilterWindow(rawW.sessions, rawW.threads, filter);
-  const { hiddenThreadIds } = hiddenWindowSets(rawW, ctx.sessions, ctx.threads);
+  const filtOv = contextFilterOverview(rawOverview, filter);
+  const filtW = filtOv && filtOv.window;
+  const { hiddenThreadIds } = hiddenWindowSets(rawW, (filtW && filtW.sessions) || [], (filtW && filtW.threads) || []);
   if (!hiddenThreadIds.size) return recent;
   const keep = (x) => x && !hiddenThreadIds.has(x.thread_id);
   return {
@@ -2131,7 +2271,7 @@ export function filterRecentByContext(recent, rawOverview, filter) {
 
 /**
  * Filters `/api/v3/pulse` rows (`{a, s}`) for the Network watch drawer so it shows the same
- * sessions as the scene: any session kept by `contextFilterWindow` (including one kept
+ * sessions as the scene: any session kept by `contextFilterOverview` (including one kept
  * because an awaited thread needs the human) stays even when its own `context_tags` belong
  * to the other side; otherwise `s.context_tags` is checked when served, falling back to
  * dropping sessions known as hidden in `rawOverview.window`.
@@ -2141,10 +2281,11 @@ export function contextFilterPulseLines(lines, rawOverview, filter) {
   if (!isFiltering(filter)) return list;
   const rawW = rawOverview && rawOverview.window;
   const rawSessions = (rawW && rawW.sessions) || [];
-  const rawThreads = (rawW && rawW.threads) || [];
-  const ctx = contextFilterWindow(rawSessions, rawThreads, filter);
-  const keptIds = new Set(ctx.sessions.map((s) => s.session_id).filter((id) => id != null));
-  const { keptCodes, hiddenCodes } = hiddenWindowSets(rawW, ctx.sessions, ctx.threads);
+  const filtOv = rawW ? contextFilterOverview(rawOverview, filter) : null;
+  const keptSessions = (filtOv && filtOv.window && filtOv.window.sessions) || [];
+  const keptThreads = (filtOv && filtOv.window && filtOv.window.threads) || [];
+  const keptIds = new Set(keptSessions.map((s) => s.session_id).filter((id) => id != null));
+  const { keptCodes, hiddenCodes } = hiddenWindowSets(rawW, keptSessions, keptThreads);
   const hiddenIds = new Set();
   for (const s of rawSessions) {
     if (s && s.session_id != null && !keptIds.has(s.session_id)) hiddenIds.add(s.session_id);

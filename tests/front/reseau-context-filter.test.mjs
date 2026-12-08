@@ -33,7 +33,7 @@ const threads = [
   THR(5, ['personal'], { my_wakeup: true }),
 ];
 
-test('Pro + Perso: everything stays, nothing counted hidden', () => {
+test('All (both): everything stays, nothing counted hidden', () => {
   const r = R.contextFilterWindow(sessions, threads, C.filterForMode('both'));
   assert.equal(r.sessions, sessions);
   assert.equal(r.threads, threads);
@@ -273,4 +273,201 @@ test('view replays the whole Network screen (desktop and phone) on context filte
   assert.match(VIEW, /addEventListener\('agora:context-filter', \(\) => \{\s*\n\s*if \(dataClean && current === 'reseau'\) renderNetwork\(\);/);
   assert.match(VIEW, /contextFilterOverview\(dataClean\.ov, f\)/);
   assert.match(VIEW, /contextFilterPulseLines\(rawLines, dataClean && dataClean\.ov, currentContextFilter\(\)\)/);
+});
+
+test('contextFilterOverview hides personal-tagged team completely: perimeter, teammates, foreign sessions, ended liaisons, guests and org halo', () => {
+  const ov = {
+    window: {
+      buckets: 2, series: [2, 2],
+      sessions: [
+        SESS('w1', ['work'], {
+          session_id: 1, is_mine: true,
+          liaisons: [{ id: 7, name: 'Home Team', context_tags: ['personal'] }],
+        }),
+        SESS('ext1', [], {
+          session_id: 2, is_mine: false, owner_display_name: 'Alice',
+          liaisons: [{ id: 7, name: 'Home Team', context_tags: ['personal'] }],
+        }),
+        SESS('ext2', [], {
+          session_id: 3, is_mine: false, owner_display_name: 'Bob',
+          threads: [{ thread_id: 20, messages: 2 }],
+        }),
+      ],
+      threads: [
+        THR(1, ['work'], { messages: 1, series: [1, 0] }),
+        THR(20, ['work'], {
+          messages: 3, series: [1, 2], team_id: 7,
+          sharing: { team: { id: 7, name: 'Home Team', context_tags: ['personal'] } },
+          sessions: [{ code: 'ext2', messages: 2 }],
+        }),
+      ],
+      humans: [],
+      guests: [{ handle: 'gw1@gw', thread_id: 20, active: true }],
+    },
+    organizations: [{ id: 100, name: 'Family Org', member_count: 3, team_count: 1 }],
+    liaisons: [
+      { open: false, session_code: null, team: { id: 7, name: 'Home Team', organization_id: 100, context_tags: ['personal'] } },
+      { open: true, session_code: null, team: { id: 7, name: 'Home Team', organization_id: 100, context_tags: ['personal'] } },
+      { open: true, session_code: 'w1', team: { id: 7, name: 'Home Team', organization_id: 100, context_tags: ['personal'] } },
+    ],
+    teams: [{
+      id: 7, name: 'Home Team', organization_id: 100, organization: 'Family Org',
+      context_tags: ['personal'],
+      members: [
+        { user_id: 1, display_name: 'Me', is_me: true },
+        { user_id: 2, display_name: 'Alice', is_me: false },
+        { user_id: 3, display_name: 'Bob', is_me: false },
+      ],
+      agents: [{ name: 'Alice Claude', session_code: null, open: true }],
+      shared_threads: [{ id: 20, subject: 'Weekend plan', state: 'open' }],
+    }],
+    sharing: {
+      active: true,
+      organizations: [{ id: 100, name: 'Family Org', member_count: 3, team_count: 1 }],
+      teams: [{
+        id: 7, name: 'Home Team', organization_id: 100, organization: 'Family Org',
+        context_tags: ['personal'],
+        members: [
+          { user_id: 1, display_name: 'Me', is_me: true },
+          { user_id: 2, display_name: 'Alice', is_me: false },
+        ],
+        agents: [{ name: 'Alice Claude', session_code: null, open: true }],
+        shared_threads: [{ id: 20, subject: 'Weekend plan', state: 'open' }],
+      }],
+    },
+  };
+
+  const workOv = R.contextFilterOverview(ov, C.filterForMode('work'));
+  assert.deepEqual(workOv.window.sessions.map((s) => s.code), ['w1'],
+    'foreign sessions ext1 and ext2 vanish with their personal team; own work session w1 stays');
+  assert.deepEqual(workOv.window.sessions[0].liaisons, [],
+    'hidden personal team liaison badge is pruned from kept own session w1');
+  assert.deepEqual(workOv.window.threads.map((t) => t.id), [1],
+    'personal team thread 20 vanishes because the team label takes precedence over project tags');
+  assert.deepEqual(workOv.window.guests, [],
+    'gateway contact on hidden team thread vanishes');
+  assert.deepEqual(workOv.liaisons, [],
+    'all hidden-team liaisons vanish, including open:false and null session_code');
+  assert.deepEqual(workOv.teams, []);
+  assert.deepEqual(workOv.organizations, []);
+  assert.equal(workOv.sharing.active, false);
+  assert.deepEqual(workOv.sharing.teams, []);
+  assert.deepEqual(workOv.sharing.organizations, []);
+  assert.equal(S.hasActiveSharing(workOv), false);
+  assert.equal(S.collectB2SharingModel(workOv, workOv.window.sessions, workOv.window.threads), null);
+
+  // Recent events and watch drawer pulse lines stay consistent with team filtering.
+  const recent = R.filterRecentByContext({
+    items: [{ id: 1, thread_id: 1 }, { id: 2, thread_id: 20 }],
+    deliveries: [{ thread_id: 1 }, { thread_id: 20 }],
+  }, ov, C.filterForMode('work'));
+  assert.deepEqual(recent.items.map((x) => x.id), [1]);
+  assert.deepEqual(recent.deliveries.map((x) => x.thread_id), [1]);
+
+  const pulse = R.contextFilterPulseLines([
+    { a: { handle: 'w1@h' }, s: { session_id: 1, code: 'w1' } },
+    { a: { handle: 'ext1@h' }, s: { session_id: 2, code: 'ext1' } },
+  ], ov, C.filterForMode('work'));
+  assert.deepEqual(pulse.map((r) => r.s.code), ['w1']);
+
+  // G5 layout drops B2 perimeter immediately when sharing flips to null on filter switch.
+  const b2Full = S.collectB2SharingModel(ov, ov.window.sessions, ov.window.threads);
+  const withTeam = G5.layoutG5({
+    sessions: [{ id: 's:w1', code: 'w1', repo: 'work-repo', isMine: true, travaille: false, pct: 20 }],
+    fils: [],
+    humains: [{ id: 'h:me@agora' }],
+    sharing: b2Full,
+  }, { format: 16 / 9, now: 1_700_000_000_000 });
+  assert.ok(withTeam.b2 && withTeam.b2.quarters.length === 1, 'unfiltered layout includes B2 team quarter');
+
+  const afterFilter = G5.layoutG5({
+    sessions: [{ id: 's:w1', code: 'w1', repo: 'work-repo', isMine: true, travaille: false, pct: 20 }],
+    fils: [],
+    humains: [{ id: 'h:me@agora' }],
+  }, { format: 16 / 9, memoire: null, now: 1_700_000_001_000 });
+  assert.equal(afterFilter.b2, undefined, 'filtered solo layout removes B2 team perimeter immediately');
+});
+
+test('contextFilterOverview keeps work, dual and untagged teams while hiding personal-only team peers and org', () => {
+  const ov = {
+    window: {
+      buckets: 1, series: [2],
+      sessions: [
+        SESS('w1', ['work'], { session_id: 1, is_mine: true }),
+        SESS('extPersonal', ['personal'], {
+          session_id: 2, is_mine: false, owner_display_name: 'Alice',
+          liaisons: [{ id: 7, name: 'Personal Team', context_tags: ['personal'] }],
+        }),
+        SESS('extBoth', ['personal', 'work'], {
+          session_id: 3, is_mine: false, owner_display_name: 'Bob',
+          liaisons: [
+            { id: 7, name: 'Personal Team', context_tags: ['personal'] },
+            { id: 8, name: 'Work Team', context_tags: ['work'] },
+          ],
+        }),
+      ],
+      threads: [
+        THR(10, ['work'], { messages: 1, series: [1], team_id: 8 }),
+        THR(20, ['personal'], { messages: 1, series: [1], team_id: 7 }),
+      ],
+      humans: [], guests: [],
+    },
+    organizations: [
+      { id: 1, name: 'Family', member_count: 2, team_count: 1 },
+      { id: 2, name: 'Work Corp', member_count: 4, team_count: 3 },
+    ],
+    liaisons: [
+      { open: true, session_code: null, team: { id: 7, name: 'Personal Team', organization_id: 1, context_tags: ['personal'] } },
+      { open: true, session_code: null, team: { id: 8, name: 'Work Team', organization_id: 2, context_tags: ['work'] } },
+    ],
+    teams: [
+      {
+        id: 7, name: 'Personal Team', organization_id: 1, organization: 'Family', context_tags: ['personal'],
+        members: [{ user_id: 2, display_name: 'Alice', is_me: false }, { user_id: 3, display_name: 'Bob', is_me: false }],
+        agents: [{ name: 'Alice Claude', session_code: null }], shared_threads: [{ id: 20, state: 'open' }],
+      },
+      {
+        id: 8, name: 'Work Team', organization_id: 2, organization: 'Work Corp', context_tags: ['work'],
+        members: [{ user_id: 3, display_name: 'Bob', is_me: false }],
+        agents: [{ name: 'Bob Claude', session_code: null }], shared_threads: [{ id: 10, state: 'open' }],
+      },
+      {
+        id: 9, name: 'Dual Team', organization_id: 2, organization: 'Work Corp', context_tags: ['personal', 'work'],
+        members: [{ user_id: 4, display_name: 'Carol', is_me: false }],
+        agents: [], shared_threads: [],
+      },
+      {
+        id: 10, name: 'Untagged Team', organization_id: 2, organization: 'Work Corp', context_tags: [],
+        members: [{ user_id: 5, display_name: 'Dave', is_me: false }],
+        agents: [], shared_threads: [],
+      },
+    ],
+    sharing: {
+      active: true,
+      organizations: [
+        { id: 1, name: 'Family', member_count: 2, team_count: 1 },
+        { id: 2, name: 'Work Corp', member_count: 4, team_count: 3 },
+      ],
+      teams: [
+        { id: 7, name: 'Personal Team', organization_id: 1, organization: 'Family', context_tags: ['personal'], members: [], agents: [{ name: 'Alice Claude' }], shared_threads: [] },
+        { id: 8, name: 'Work Team', organization_id: 2, organization: 'Work Corp', context_tags: ['work'], members: [], agents: [{ name: 'Bob Claude' }], shared_threads: [] },
+        { id: 9, name: 'Dual Team', organization_id: 2, organization: 'Work Corp', context_tags: ['personal', 'work'], members: [], agents: [], shared_threads: [] },
+        { id: 10, name: 'Untagged Team', organization_id: 2, organization: 'Work Corp', context_tags: [], members: [], agents: [], shared_threads: [] },
+      ],
+    },
+  };
+
+  const workOv = R.contextFilterOverview(ov, C.filterForMode('work'));
+  assert.deepEqual(workOv.teams.map((t) => t.id), [8, 9, 10]);
+  assert.deepEqual(workOv.organizations.map((o) => o.name), ['Work Corp']);
+  assert.equal(S.organizationSummary(workOv).name, 'Work Corp');
+  assert.deepEqual(workOv.window.sessions.map((s) => s.code), ['w1', 'extBoth']);
+  assert.deepEqual(workOv.window.sessions[1].liaisons.map((l) => l.id), [8]);
+
+  const b2 = S.collectB2SharingModel(workOv, workOv.window.sessions, workOv.window.threads);
+  assert.ok(b2);
+  assert.deepEqual(b2.teams.map((t) => t.id), [8, 9, 10]);
+  assert.deepEqual(b2.peers.map((p) => p.name).sort(), ['Bob', 'Carol', 'Dave'],
+    'Alice (Personal Team only) vanishes completely and never spawns as a standalone peer');
+  assert.deepEqual(b2.standalonePeers, []);
 });

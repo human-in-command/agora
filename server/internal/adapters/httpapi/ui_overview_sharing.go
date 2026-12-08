@@ -88,6 +88,7 @@ func (rt *Router) loadOverviewAvailabilities(ctx context.Context, userID int64, 
 
 	var rawRows []overviewAvailabilityRow
 	var foreignAgentIDs []int64
+	var availTeamIDs []int64
 	for rows.Next() {
 		var r overviewAvailabilityRow
 		if err := rows.Scan(
@@ -102,10 +103,18 @@ func (rt *Router) loadOverviewAvailabilities(ctx context.Context, userID int64, 
 		if r.ownerUserID != userID && !domain.IsHumanAgentType(r.agentType) && !domain.IsGuestAgentType(r.agentType) {
 			foreignAgentIDs = append(foreignAgentIDs, r.agentID)
 		}
+		availTeamIDs = append(availTeamIDs, r.teamID)
 		rawRows = append(rawRows, r)
 	}
 
 	pubNames := rt.resolvePublicAgentNames(ctx, foreignAgentIDs, nil)
+	teamTagsByID, tagErr := rt.loadTeamContextTagsByIDs(ctx, availTeamIDs)
+	if tagErr != nil {
+		if rt.deps.Logger != nil {
+			rt.deps.Logger.ErrorContext(ctx, "load overview availability team context tags failed", "error", tagErr, "user_id", userID)
+		}
+		teamTagsByID = nil
+	}
 
 	seenSessTeam := make(map[[2]int64]struct{})
 	for _, r := range rawRows {
@@ -140,6 +149,7 @@ func (rt *Router) loadOverviewAvailabilities(ctx context.Context, userID int64, 
 					"id":           r.teamID,
 					"name":         r.teamName,
 					"organization": r.orgName,
+					"context_tags": nonNilContextTags(teamTagsByID[r.teamID]),
 				})
 			}
 		}
@@ -161,6 +171,7 @@ func (rt *Router) loadOverviewAvailabilities(ctx context.Context, userID int64, 
 				"name":            r.teamName,
 				"organization_id": r.orgID,
 				"organization":    r.orgName,
+				"context_tags":    nonNilContextTags(teamTagsByID[r.teamID]),
 			},
 			"direction":    r.direction,
 			"expires_at":   nullableTime(r.expiresAt),
@@ -396,6 +407,14 @@ func (rt *Router) loadOverviewSharingSummary(
 		}
 	}
 
+	summaryTeamTags, tagErr := rt.loadTeamContextTagsByIDs(ctx, teamIDs)
+	if tagErr != nil {
+		if rt.deps.Logger != nil {
+			rt.deps.Logger.ErrorContext(ctx, "load overview sharing team context tags failed", "error", tagErr, "user_id", userID)
+		}
+		summaryTeamTags = nil
+	}
+
 	for _, ti := range relevantTeams {
 		members := membersByTeam[ti.id]
 		if members == nil {
@@ -421,6 +440,7 @@ func (rt *Router) loadOverviewSharingSummary(
 			"organization_id": ti.orgID,
 			"organization":    ti.orgName,
 			"is_default":      ti.isDefault,
+			"context_tags":    nonNilContextTags(summaryTeamTags[ti.id]),
 			"members":         members,
 			"agents":          agents,
 			"shared_threads":  thOut,

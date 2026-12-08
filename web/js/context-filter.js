@@ -1,7 +1,7 @@
 /*
  * Agora v2 — the user's interface, context-filter.js:
  * the header's Work / Personal selector. One pill in the style of "Auto handoff" (`.ra-btn`)
- * shows the current mode (Work + Personal, Work, Personal); a click opens a small menu of the
+ * shows the current mode (All, Work, Personal); a click opens a small menu of the
  * three exclusive choices (`menuitemradio`). The menu closes on a choice, on Escape or on a
  * click outside, and the focus goes back to the pill.
  *

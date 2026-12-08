@@ -2092,6 +2092,7 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 			}
 			var thList []ovTh
 			var thIDs []int64
+			var ovTeamIDs []int64
 			for rows.Next() {
 				var ot ovTh
 				if err := rows.Scan(
@@ -2100,9 +2101,19 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 				); err == nil {
 					thList = append(thList, ot)
 					thIDs = append(thIDs, ot.id)
+					if ot.teamID != nil && *ot.teamID > 0 {
+						ovTeamIDs = append(ovTeamIDs, *ot.teamID)
+					}
 				}
 			}
 			rows.Close()
+			ovTeamTags, ovTeamTagErr := rt.loadTeamContextTagsByIDs(ctx, ovTeamIDs)
+			if ovTeamTagErr != nil {
+				if rt.deps.Logger != nil {
+					rt.deps.Logger.ErrorContext(ctx, "load overview thread team context tags failed", "error", ovTeamTagErr, "user_id", actor.UserID)
+				}
+				ovTeamTags = nil
+			}
 
 			// Batch-load all per-thread overview data (messages, members, wakeups, guests, last3).
 			type thMsgRow struct {
@@ -2567,6 +2578,7 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 							"id":           *ot.teamID,
 							"name":         ot.teamName,
 							"organization": ot.orgName,
+							"context_tags": nonNilContextTags(ovTeamTags[*ot.teamID]),
 						},
 						"visibility": ot.teamVisibility,
 					}

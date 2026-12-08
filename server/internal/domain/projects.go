@@ -144,6 +144,50 @@ func MergeContextTags(targetTags, sourceTags []string) []string {
 	return ThreadContextTags([][]string{targetTags, sourceTags})
 }
 
+// ThreadContextTagsWithTeam resolves a thread's work/personal tags when it belongs to a
+// team: when the team carries at least one valid tag, the team's labels take precedence
+// so hiding a team hides all of its threads regardless of which projects participated;
+// an untagged team leaves the project-derived rule (`ThreadContextTags`) unchanged.
+func ThreadContextTagsWithTeam(projectTags [][]string, teamTags []string) []string {
+	teamValid := ThreadContextTags([][]string{teamTags})
+	if len(teamValid) > 0 {
+		return teamValid
+	}
+	return ThreadContextTags(projectTags)
+}
+
+// ForeignSessionContextTags derives work/personal context tags for a foreign (teammate)
+// session from the context tags of the teams it is lent to and the threads it participates
+// in. When a foreign session has no affiliation or at least one untagged affiliation, it
+// stays untagged so it remains visible alongside that untagged team or thread; otherwise
+// it carries the sorted union of valid tags across all its affiliations.
+func ForeignSessionContextTags(affiliationTags [][]string) []string {
+	if len(affiliationTags) == 0 {
+		return []string{}
+	}
+	seen := map[string]bool{}
+	for _, tags := range affiliationTags {
+		known := false
+		for _, raw := range tags {
+			t := strings.ToLower(strings.TrimSpace(raw))
+			if t != ContextTagWork && t != ContextTagPersonal {
+				continue
+			}
+			known = true
+			seen[t] = true
+		}
+		if !known {
+			return []string{}
+		}
+	}
+	out := make([]string, 0, len(seen))
+	for t := range seen {
+		out = append(out, t)
+	}
+	sort.Strings(out)
+	return out
+}
+
 // ReferenceEntry is an internal cross-reference from one sheet to another project.
 type ReferenceEntry struct {
 	Topic              string `json:"topic"`

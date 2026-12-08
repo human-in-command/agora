@@ -4,7 +4,29 @@ import (
 	"context"
 
 	"agora/server/internal/domain"
+	"agora/server/internal/ports"
 )
+
+func (rt *Router) teamContexts() ports.TeamContextRepository {
+	if rt.deps.TeamContexts != nil {
+		return rt.deps.TeamContexts
+	}
+	if rt.deps.UI != nil {
+		return rt.deps.UI.TeamContexts()
+	}
+	return nil
+}
+
+func (rt *Router) loadTeamContextTagsByIDs(ctx context.Context, teamIDs []int64) (map[int64][]string, error) {
+	if len(teamIDs) == 0 {
+		return map[int64][]string{}, nil
+	}
+	tc := rt.teamContexts()
+	if tc == nil {
+		return map[int64][]string{}, nil
+	}
+	return tc.TeamContextTagsByIDs(ctx, teamIDs)
+}
 
 // threadContext is what the work/personal context filter needs to know about a thread,
 // derived at read time (nothing is stored): the projects its sessions worked in, the
@@ -82,6 +104,18 @@ func (rt *Router) loadThreadContexts(ctx context.Context, userID int64, threadID
 		}
 	}
 
+	var teamTags map[int64][]string
+	if tc := rt.teamContexts(); tc != nil {
+		var err error
+		teamTags, err = tc.ThreadTeamContextTags(ctx, threadIDs)
+		if err != nil {
+			if rt.deps.Logger != nil {
+				rt.deps.Logger.ErrorContext(ctx, "load thread team context tags failed", "error", err, "user_id", userID, "thread_count", len(threadIDs))
+			}
+			teamTags = nil
+		}
+	}
+
 	awaits := make(map[int64]bool)
 	if rows, err := rt.deps.DB.Query(ctx, `
 		SELECT DISTINCT m.thread_id
@@ -129,7 +163,7 @@ func (rt *Router) loadThreadContexts(ctx context.Context, userID int64, threadID
 	for _, tid := range threadIDs {
 		tags, names := domain.DeriveThreadContext(currentProjects[tid], historyProjects[tid])
 		out[tid] = threadContext{
-			tags:     tags,
+			tags:     domain.ThreadContextTagsWithTeam([][]string{tags}, teamTags[tid]),
 			projects: names,
 			awaitsMe: awaits[tid],
 			myWakeup: wakeups[tid],
@@ -164,11 +198,53 @@ func threadContextJSON(c threadContext) map[string]any {
 	}
 }
 
+// nonNilContextTags returns a non-nil slice so JSON always serializes `[]` rather than `null`.
+func nonNilContextTags(tags []string) []string {
+	if tags == nil {
+		return []string{}
+	}
+	return tags
+}
+
 // addOverviewContexts gives the Network view what the work/personal context filter needs:
-// each session its project's `context_tags` (resolved by `loadProjectIndex`, the user's own
-// projects only, a merged project counting as the one it was merged into; none otherwise), and each thread its
-// context (`context_tags`, `context_projects`, `awaits_me`, `my_wakeup`).
+// each own session its project's `context_tags` (resolved by `loadProjectIndex`, the user's own
+// projects only, a merged project counting as the one it was merged into; none otherwise), each
+// foreign session its context derived from its visible team liaisons and threads, and each thread
+// its context (`context_tags` including its team's labels, `context_projects`, `awaits_me`,
+// `my_wakeup`).
 func (rt *Router) addOverviewContexts(ctx context.Context, userID int64, sessions, threads []map[string]any) {
+	threadIDs := make([]int64, 0, len(threads))
+	for _, t := range threads {
+		if id, ok := t["id"].(int64); ok {
+			threadIDs = append(threadIDs, id)
+		}
+	}
+	contexts := rt.loadThreadContexts(ctx, userID, threadIDs)
+	threadIDsByCode := make(map[string][]int64)
+	for _, t := range threads {
+		id, _ := t["id"].(int64)
+		for k, v := range threadContextJSON(contexts[id]) {
+			t[k] = v
+		}
+		if id <= 0 {
+			continue
+		}
+		if sessEntries, ok := t["sessions"].([]map[string]any); ok {
+			for _, p := range sessEntries {
+				if code, ok := p["code"].(string); ok && code != "" {
+					threadIDsByCode[code] = append(threadIDsByCode[code], id)
+				}
+			}
+		}
+		if memCodes, ok := t["members"].([]string); ok {
+			for _, code := range memCodes {
+				if code != "" {
+					threadIDsByCode[code] = append(threadIDsByCode[code], id)
+				}
+			}
+		}
+	}
+
 	sessionIDs := make([]int64, 0, len(sessions))
 	for _, s := range sessions {
 		if id, ok := s["session_id"].(int64); ok {
@@ -198,25 +274,49 @@ func (rt *Router) addOverviewContexts(ctx context.Context, userID int64, session
 		}
 	}
 	for _, s := range sessions {
+		isMine, hasMine := s["is_mine"].(bool)
+		if hasMine && !isMine {
+			var affiliations [][]string
+			if liaisons, ok := s["liaisons"].([]map[string]any); ok {
+				for _, l := range liaisons {
+					lTags, _ := l["context_tags"].([]string)
+					affiliations = append(affiliations, lTags)
+				}
+			}
+			seenTh := make(map[int64]struct{})
+			addThread := func(tid int64) {
+				if tid <= 0 {
+					return
+				}
+				if _, dup := seenTh[tid]; dup {
+					return
+				}
+				seenTh[tid] = struct{}{}
+				affiliations = append(affiliations, contexts[tid].tags)
+			}
+			if thRefs, ok := s["threads"].([]map[string]any); ok {
+				for _, tr := range thRefs {
+					if tid, ok := tr["thread_id"].(int64); ok {
+						addThread(tid)
+					}
+				}
+			}
+			if code, ok := s["code"].(string); ok && code != "" {
+				for _, tid := range threadIDsByCode[code] {
+					addThread(tid)
+				}
+			}
+			if handoffs, ok := s["handoff_codes"].([]string); ok {
+				for _, hc := range handoffs {
+					for _, tid := range threadIDsByCode[hc] {
+						addThread(tid)
+					}
+				}
+			}
+			s["context_tags"] = domain.ForeignSessionContextTags(affiliations)
+			continue
+		}
 		id, _ := s["session_id"].(int64)
-		tags := tagsBySession[id]
-		if tags == nil {
-			tags = []string{}
-		}
-		s["context_tags"] = tags
-	}
-
-	threadIDs := make([]int64, 0, len(threads))
-	for _, t := range threads {
-		if id, ok := t["id"].(int64); ok {
-			threadIDs = append(threadIDs, id)
-		}
-	}
-	contexts := rt.loadThreadContexts(ctx, userID, threadIDs)
-	for _, t := range threads {
-		id, _ := t["id"].(int64)
-		for k, v := range threadContextJSON(contexts[id]) {
-			t[k] = v
-		}
+		s["context_tags"] = nonNilContextTags(tagsBySession[id])
 	}
 }

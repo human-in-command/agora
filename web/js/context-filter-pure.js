@@ -4,7 +4,7 @@
  *
  * A project (repository) carries explicit context tags: `["work"]`, `["personal"]`, both,
  * or none. One header selector with three modes decides what is shown:
- *  - `both` (Work + Personal): everything is shown;
+ *  - `both` (All): everything is shown;
  *  - `work` or `personal`: items tagged for the other side only are hidden; items tagged
  *    for both sides, for the active side, or not tagged at all stay visible.
  * The state lives in `localStorage` under `agora.context_filter` as `{work, personal}`
@@ -20,9 +20,10 @@ export const TAGS = ['work', 'personal'];
 /**
  * The screens (router views) the filter acts on; the header selector shows only there, so
  * it never seems to do nothing.
- * `consommation` is the Usage screen (path /usage), `sessions` the Sessions screen.
+ * `consommation` is the Usage screen (path /usage), `sessions` the Sessions screen,
+ * `personnes` the Teams screen (path /teams).
  */
-export const FILTERED_VIEWS = ['pourtoi', 'threads', 'depots', 'documents', 'reseau', 'sessions', 'consommation'];
+export const FILTERED_VIEWS = ['pourtoi', 'threads', 'depots', 'documents', 'reseau', 'sessions', 'consommation', 'personnes'];
 
 /** Does the filter act on this screen (and so does its selector show)? */
 export function filterAppliesTo(view) {
@@ -33,10 +34,10 @@ export function filterAppliesTo(view) {
 export const MODES = ['both', 'work', 'personal'];
 
 const LABELS = {
-  en: { work: 'Work', personal: 'Personal', both: 'Work + Personal', group: 'Context filter',
-    tag_group: 'Project context' },
-  fr: { work: 'Pro', personal: 'Perso', both: 'Pro + Perso', group: 'Filtre de contexte',
-    tag_group: 'Contexte du projet' },
+  en: { work: 'Work', personal: 'Personal', both: 'All', group: 'Context filter',
+    tag_group: 'Project context', team_tag_group: 'Team context' },
+  fr: { work: 'Pro', personal: 'Perso', both: 'Tous', group: 'Filtre de contexte',
+    tag_group: 'Contexte du projet', team_tag_group: 'Contexte de l’équipe' },
 };
 
 /** The labels in the applied language (or the one given). */
@@ -139,7 +140,7 @@ export function contextTagLabel(tags, lang) {
   const t = cleanTags(tags);
   if (!t.length) return null;
   const labels = contextLabels(lang);
-  return labels[t.length === TAGS.length ? 'both' : t[0]];
+  return t.map((k) => labels[k]).join(' + ');
 }
 
 /** The tag list after a click on one tag pill (added when absent, removed when present). */

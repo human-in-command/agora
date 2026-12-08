@@ -39,6 +39,16 @@ func NewUIService(repo ports.UIRepository, clk ports.Clock, version string) *UIS
 	}
 }
 
+// TeamContexts exposes the team context tag repository when the underlying UI
+// repository implements ports.TeamContextRepository.
+func (s *UIService) TeamContexts() ports.TeamContextRepository {
+	if s == nil {
+		return nil
+	}
+	tc, _ := s.repo.(ports.TeamContextRepository)
+	return tc
+}
+
 // UIOverviewResult bundles aggregate overview counters with server timestamp metadata.
 type UIOverviewResult struct {
 	Counts      ports.UIOverviewCounts

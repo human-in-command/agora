@@ -61,9 +61,9 @@ test('filterForMode keeps the stored {work, personal} format and round-trips', (
 test('modeChoices: three exclusive choices in menu order, current one marked', () => {
   const c = modeChoices({ work: true, personal: false }, 'fr');
   assert.deepEqual(c.map((x) => x.mode), ['both', 'work', 'personal']);
-  assert.deepEqual(c.map((x) => x.label), ['Pro + Perso', 'Pro', 'Perso']);
+  assert.deepEqual(c.map((x) => x.label), ['Tous', 'Pro', 'Perso']);
   assert.deepEqual(c.map((x) => x.on), [false, true, false]);
-  assert.deepEqual(modeChoices(defaultFilter(), 'en').map((x) => x.label), ['Work + Personal', 'Work', 'Personal']);
+  assert.deepEqual(modeChoices(defaultFilter(), 'en').map((x) => x.label), ['All', 'Work', 'Personal']);
 });
 
 test('normalizeFilter repairs invalid state', () => {
@@ -108,6 +108,8 @@ test('labels: Pro / Perso in French, Work / Personal in English', () => {
   assert.deepEqual(tagPills([], 'en').map((p) => p.label), ['Work', 'Personal']);
   assert.equal(contextLabels('en').work, 'Work');
   assert.equal(contextLabels('fr').personal, 'Perso');
+  assert.equal(contextLabels('en').team_tag_group, 'Team context');
+  assert.equal(contextLabels('fr').team_tag_group, 'Contexte de l’équipe');
 });
 
 test('contextTagLabel: Pro, Perso, Pro + Perso, or nothing when untagged', () => {
@@ -187,8 +189,10 @@ test('filterDocuments: other side hidden, untagged and awaiting review kept', ()
 });
 
 test('filterAppliesTo: the selector shows only on the screens it filters', () => {
-  for (const v of ['pourtoi', 'threads', 'depots', 'documents', 'reseau', 'sessions', 'consommation']) assert.equal(filterAppliesTo(v), true, v);
-  for (const v of ['usage', 'personnes', 'abonnements', 'admin', 'postes', '']) {
+  for (const v of ['pourtoi', 'threads', 'depots', 'documents', 'reseau', 'sessions', 'consommation', 'personnes']) {
+    assert.equal(filterAppliesTo(v), true, v);
+  }
+  for (const v of ['usage', 'abonnements', 'admin', 'postes', '']) {
     assert.equal(filterAppliesTo(v), false, v);
   }
 });
