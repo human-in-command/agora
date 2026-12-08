@@ -36,6 +36,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- **Trunk-based development**: every change now goes through a short branch and a pull request, GitHub CI is the gate (no local test runs), the maintainer squash-merges on GitHub, `main` is protected, and a version is a `vX.Y.Z` tag placed on a green `main` ([AGENT_GUIDES/development-workflow.md](AGENT_GUIDES/development-workflow.md), [AGENT_GUIDES/release.md](AGENT_GUIDES/release.md), [CONTRIBUTING.md](CONTRIBUTING.md), `.github/pull_request_template.md`; GH #26).
 - **Agent instructions split into topic guides**: `AGENTS.md` is now a short entry point (non-negotiable rules and a "need → guide" table) routing to `AGENT_GUIDES/` — `engineering.md` (layers, where logic goes, tests per area), `development-workflow.md` (worktrees, local merge, publication gate), `deployment.md` (generic Docker Compose and binary deployment), `release.md` (versions, CHANGELOG, signed connectors) and `security.md` (private advisories, sensitive code). Machine- and operator-specific rules stay in the gitignored `AGENT.local.md`, with a versioned template in `AGENT.local.example.md`.
 - **Network: no wake-up mark in 3D anymore**: the clock sprite beside an armed thread's diamond is removed, with its texture, its per-frame placement and the `?wakemark` option (one form, no alias); an armed wake-up shows only as the clock and time in the thread label and its line in the hover tooltip ("Réveil à 09:59 — … (une fois)"). The thread view is unchanged.
 
