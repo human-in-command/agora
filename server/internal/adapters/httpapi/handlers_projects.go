@@ -322,6 +322,7 @@ type sheetWriteBody struct {
 	References       []domain.ReferenceEntry `json:"references"`
 	ProjectKey       *string                 `json:"project_key"`
 	Reason           string                  `json:"reason"`
+	Remote           string                  `json:"remote"`
 }
 
 func (b sheetWriteBody) toInput() app.SheetWriteInput {
@@ -337,6 +338,7 @@ func (b sheetWriteBody) toInput() app.SheetWriteInput {
 		References:       b.References,
 		ProjectKey:       b.ProjectKey,
 		Reason:           b.Reason,
+		Remote:           b.Remote,
 	}
 }
 
