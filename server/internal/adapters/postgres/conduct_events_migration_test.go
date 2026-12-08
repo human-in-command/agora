@@ -58,8 +58,14 @@ func TestConductEventsMigration000024(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read 000024: %v", err)
 	}
-	if strings.Contains(strings.ToUpper(string(body)), "CONCURRENTLY") {
-		t.Fatal("000024 must stay single-transaction safe")
+	for _, line := range strings.Split(string(body), "\n") {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "--") {
+			continue
+		}
+		if strings.Contains(strings.ToUpper(trimmed), "CONCURRENTLY") {
+			t.Fatalf("000024 must stay single-transaction safe: %s", trimmed)
+		}
 	}
 	if _, err := pool.Exec(ctx, string(body)); err != nil {
 		t.Fatalf("re-run 000024: %v", err)
