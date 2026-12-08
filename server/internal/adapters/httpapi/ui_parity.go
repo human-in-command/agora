@@ -1415,7 +1415,7 @@ func (rt *Router) buildUIForYouJSON(ctx context.Context, actor domain.Actor, dat
 		len(abandonedHandoffs) + len(permissionsOut) + len(disconnectionsOut) + len(alerts) +
 		len(newLoginsOut) + len(enrollments) + len(factorChangesOut) + len(pendingAgentInvitesOut) +
 		len(gatewayProposalsOut)
-	return map[string]any{
+	out := map[string]any{
 		"questions":             questions,
 		"threads":               threadsOut,
 		"documents":             documentsOut,
@@ -1435,6 +1435,21 @@ func (rt *Router) buildUIForYouJSON(ctx context.Context, actor domain.Actor, dat
 		"pending_agent_invites": pendingAgentInvitesOut,
 		"gateway_proposals":     gatewayProposalsOut,
 	}
+	if len(questions) > 0 {
+		refTexts := make([]string, 0, len(questions)*2)
+		for _, q := range questions {
+			if c, ok := q["content"].(string); ok && c != "" {
+				refTexts = append(refTexts, c)
+			}
+			if s, ok := q["summary"].(string); ok && s != "" {
+				refTexts = append(refTexts, s)
+			}
+		}
+		if refs := rt.resolveTextRefs(ctx, actor, refTexts...); refs != nil {
+			out["refs"] = refs
+		}
+	}
+	return out
 }
 
 func computeOverviewPeriod(now time.Time, windowH int) (windowStart time.Time, bucketMin int, buckets int, sinceVal any) {

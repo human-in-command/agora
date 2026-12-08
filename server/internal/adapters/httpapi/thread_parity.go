@@ -2911,6 +2911,19 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 		if len(secretsMap) > 0 {
 			resp["secrets"] = secretsMap
 		}
+		refTexts := make([]string, 0, len(items)*2)
+		for _, it := range items {
+			if c, ok := it["content"].(string); ok && c != "" {
+				refTexts = append(refTexts, c)
+			}
+			if s, ok := it["summary"].(string); ok && s != "" {
+				refTexts = append(refTexts, s)
+			}
+		}
+		if refs := rt.resolveTextRefs(ctx, actor, refTexts...); refs != nil {
+			resp["refs"] = refs
+		}
+		timer.mark("refs")
 	}
 	return resp
 }

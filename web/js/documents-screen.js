@@ -41,7 +41,7 @@ import { imageFrame, icon, pinIcon, audioReader, textReader, download, zoneVideo
 import { detectAttachmentReader } from './readers-pure.js';
 import { inlineReaderCard } from './readers.js';
 import { divertAnswer, recordImages } from './viewer.js';
-import { authorName, eraseWindow, menuPoints, renderText, renderMermaid } from './messages.js';
+import { authorName, eraseWindow, menuPoints, rememberRefs, renderText, renderMermaid } from './messages.js';
 import { proposalsLabel, documentProposals, threadBannerState, threadReopenPath } from './decks-pure.js';
 import { readableSize } from './attachments-pure.js';
 import { DOC_FILTERS, CONTENT_TYPES, docProgress, docRound, docPreviewAttachmentIds, docExcerpt,
@@ -450,6 +450,7 @@ async function mountMarkdown(id) {
     return;
   }
   if (!layer || layer.tid !== tid || layer.ref !== `d${id}`) return; // navigated away in the meantime
+  rememberRefs(d && d.refs);
   // The old number opens the document through `deck_id`.
   // Without that field (server not deployed yet), Markdown reading stays.
   const ref = openingRef(id, d.deck_id);
