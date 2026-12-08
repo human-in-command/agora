@@ -1,11 +1,11 @@
 // Pure unit tests for the visible armed wake-ups of the 3D Network view: the
-// eligibility helper of the diamond clock (`armedWakeup`: an active
+// eligibility helper of armed threads (`armedWakeup`: an active
 // `next_wakeup.at`, vs null or empty), the boosted placement priority of armed
 // labels (`labelRankG5`, and the sorts of `resolveTags` / `resolveTagsG5` in the
 // scene), the clean rebuild signature of a thread label, and the `--wakeup`
 // token of agora.css: cold cyan — never the gold of the human — at >= 4.5:1 on
 // the three grounds of all twelve palettes, read by the floating labels and the
-// diamond clock alike. Reads files; neither DOM, nor WebGL, nor server.
+// hover tooltip alike. Reads files; neither DOM, nor WebGL, nor server.
 //
 // COMMAND (from the repository root):
 //   node --test tests/front/reseau-wakeups-3d.test.mjs
@@ -25,7 +25,7 @@ try {
 const SCENE = readFileSync(STATIC + 'js/network-scene.js', 'utf8');
 const CSS = readFileSync(STATIC + 'agora.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 
-// -- the eligibility of the 3D clock -------------------------------------------
+// -- the eligibility of armed threads -------------------------------------------
 
 test('armedWakeup: a thread is armed only if its next_wakeup has its time set', () => {
   const at = '2026-12-08T05:30:00Z';
@@ -62,23 +62,10 @@ test('labelRankG5: the tiers of before hold, the armed tier alone in between', (
 
 // -- the wiring of the scene ---------------------------------------------------
 
-test('no ring anymore: an armed diamond gets a small camera-facing clock (variant a)', () => {
+test('no mark in 3D: neither the ring nor the clock sprite, nor the ?wakemark option', () => {
   assert.ok(!/wakeHalo|wake-halo/.test(SCENE), 'the thick cyan ring is gone');
-  assert.match(SCENE, /wakeClock = new V\.THREE\.Sprite\(new V\.THREE\.SpriteMaterial\(\{/,
-    'the clock is a camera-facing sprite');
-  assert.match(SCENE, /map: wakeClockTexture\(\), color: wakeupColor\(\)/, 'drawn white, tinted by the token');
-  assert.match(SCENE, /for \(const d of CLOCK_STROKES\) g\.stroke\(new Path2D\(d\)\);/,
-    'the same pictogram as the Wake-ups card');
-  assert.match(SCENE, /if \(WAKE_MARK === 'a'\) \{\s*\n\s*wakeClock = /, 'built only in variant a');
-  assert.match(SCENE, /return q === 'b' \? 'b' : 'a';/, "variant a by default, b on ?wakemark=b");
-  assert.match(SCENE, /v\.wakeClock\.visible = !!armedWakeup\(v\.n\.fil\)/, 'shown exactly on an armed thread');
-  assert.match(SCENE, /if \(v\.wakeClock && v\.wakeClock\.visible\) \{/,
-    'the per-frame pass only moves it when visible (nothing when hidden)');
-  assert.match(SCENE, /const kW = Math\.max\(kS \* 0\.7, 16 \/ \(v\.base \* pxByUnite\)\)/,
-    'a ~16 px screen floor: small, read from afar');
-  assert.match(SCENE, /v\.wakeClock\.position\.copy\(camR\)\.multiplyScalar\(off\)\.addScaledVector\(camU, off\)/,
-    'set up-right of the diamond on screen, whatever the orbit');
-  assert.match(SCENE, /wakeClock\.raycast = \(\) => \{\}/, 'the hover keeps targeting the diamond itself');
+  assert.ok(!/wakeClock|wake-clock|WAKE_MARK|wakemark|wakeupColor/.test(SCENE),
+    'the clock sprite, its variant switch and its colour reader are gone: the label says it');
 });
 
 test('the hover tooltip of an armed thread says the wake-up in one short line', () => {
@@ -110,9 +97,9 @@ test('threadTag: the label rebuilds when the armed wake-up or the subject change
   assert.match(SCENE, /if \(el\.dataset\.sig === sig\) return;/, 'unchanged labels rebuild nothing');
   // the clock and time come back only when armed; with the wake-up gone, the
   // span leaves with it.
-  assert.match(SCENE, /el\.prepend\(h\('span', \{ class: WAKE_MARK === 'b' \? 'gl-wakeup big' : 'gl-wakeup', title: wakeupTip\(pr\) \}/,
-    'variant b: a larger clock and time in the label');
-  assert.match(CSS, /\.glabel \.gl-wakeup\.big \.ic-clock \{ width: 14px; height: 14px; \}/);
+  assert.match(SCENE, /el\.prepend\(h\('span', \{ class: 'gl-wakeup', title: wakeupTip\(pr\) \}/,
+    'one form: the clock and time in the label, the short line in its tooltip');
+  assert.ok(!/gl-wakeup\.big/.test(CSS), 'no larger variant left in the sheet');
 });
 
 // -- the --wakeup token of the sheet -------------------------------------------
@@ -172,15 +159,10 @@ test('--wakeup: defined in all twelve palettes, cold cyan, >= 4.5:1 on the three
   }
 });
 
-test('.gl-wakeup reads --wakeup (the labels and the clock share one meaning)', () => {
+test('.gl-wakeup reads --wakeup (the labels and the tooltip share one meaning)', () => {
   const rule = CSS.match(/\.glabel \.gl-wakeup \{[^}]*\}/);
   assert.ok(rule, 'the rule .glabel .gl-wakeup exists');
   assert.match(rule[0], /color: var\(--wakeup\)/, 'the clock and time read --wakeup');
   assert.ok(!rule[0].includes('var(--accent-2)'),
     'not --accent-2 anymore (muted silver in dark Editorial)');
-});
-
-test('the fallbacks of the scene are the tokens of the sheet (same cold cyan)', () => {
-  assert.match(SCENE, /P\.clair \? 0x045f7d : 0x59d8ff/,
-    'light #045f7d, dark #59d8ff — the values of the [data-theme="clair"] and :root blocks');
 });

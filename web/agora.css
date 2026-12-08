@@ -3174,9 +3174,6 @@ button.link {
 .glabel .gl-wakeup { display: inline-flex; align-items: center; gap: 2px; margin-right: 5px; vertical-align: -1px;
   color: var(--wakeup); font: 500 10.5px var(--mono); font-style: normal; font-variant-numeric: tabular-nums; }
 .glabel .gl-wakeup .ic-clock { width: 11px; height: 11px; }
-/* variant B (`?wakemark=b`): no clock in 3D, a larger one in the label. */
-.glabel .gl-wakeup.big { gap: 3px; font-size: 12px; font-weight: 600; }
-.glabel .gl-wakeup.big .ic-clock { width: 14px; height: 14px; }
 /* names always visible — discreet for agents, highlighted for the human. */
 .glabel.agent { font-size: 11.5px; color: var(--muted); background: rgba(var(--bg-rgb),.55); }
 /* the name of a repository at the top of its envelope — discreet, without

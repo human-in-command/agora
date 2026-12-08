@@ -40,7 +40,7 @@ import { DA, drawRing, drawRingHuman, drawFramePlate, drawSky, drawCrystal, draw
   drawSlice, drawGlass, makeIsland, makeUnite, vaultRotation, vault } from './network-style.js';
 import { G5, DECAY, NO_REPOSITORY, withSomeoneElse, layoutG5, columnHead, vaultPoint } from './network-g5-pure.js';
 import { humanPresenceLine, humanLastMessageText, presenceHaloOpacity, humanThreadIdsByUser } from './human-presence-pure.js';
-import { clockIcon, CLOCK_STROKES } from './wakeups-display.js';
+import { clockIcon } from './wakeups-display.js';
 import { dateOrTime, wakeupTip } from './wakeups-display-pure.js';
 import { themeGroup } from './theme.js';
 
@@ -228,38 +228,6 @@ function mat(V, o) { return new V.THREE.MeshBasicMaterial({ transparent: true, .
  * everything).
  */
 function mix(V) { return paletteScene().additif ? V.THREE.AdditiveBlending : V.THREE.NormalBlending; }
-
-// -- the cold cyan of armed wake-ups ------------------------------------------
-//
-// The `--wakeup` token of agora.css carries it to the floating labels; the scene
-// reads it back for the clock beside an armed diamond (one token, one meaning),
-// with a safe cold cyan when the sheet exposes none. Gold stays the mark of the
-// human. Cached per palette version.
-
-let cachedWakeColor = null;
-
-/**
- * Where an armed wake-up shows in the scene: 'a', a small clock sprite against the diamond
- * (and the time in its label); 'b', nothing in 3D, a larger clock and time in the label
- * alone. `?wakemark=a|b` in the address picks one; 'a' by default.
- */
-const WAKE_MARK = (() => {
-  try {
-    const q = new URLSearchParams(location.search).get('wakemark');
-    return q === 'b' ? 'b' : 'a';
-  } catch (e) { return 'a'; }
-})();
-
-function wakeupColor() {
-  const P = paletteScene();
-  if (cachedWakeColor && cachedWakeColor.version === P.version) return cachedWakeColor.color;
-  let cs = null;
-  try { cs = getComputedStyle(document.documentElement); } catch (e) { /* outside the browser */ }
-  const raw = cs ? cs.getPropertyValue('--wakeup').trim() : '';
-  const color = /^#[0-9a-f]{6}$/i.test(raw) ? raw : (P.clair ? 0x045f7d : 0x59d8ff);
-  cachedWakeColor = { version: P.version, color };
-  return color;
-}
 
 // -- Editorial PBR metallic foundation ----------------------------------------
 //
@@ -677,33 +645,6 @@ function ringTexture(arc) {
 }
 
 /**
- * The clock of an armed wake-up: the line pictogram of the Wake-ups card (same strokes),
- * drawn white on a faint disc of the same hue, tinted by `wakeupColor`. Camera-facing,
- * small, set against the upper right of the diamond.
- */
-function wakeClockTexture() {
-  return icon('wake-clock', (g, m) => {
-    const k = (m * 2) / 24;
-    g.save();
-    g.scale(k, k);
-    // the faint disc detaches the strokes from the background, the cream of light themes
-    // above all (the tint colors both).
-    g.fillStyle = '#ffffff';
-    g.globalAlpha = 0.22;
-    g.beginPath();
-    g.arc(12, 13, 10.5, 0, Math.PI * 2);
-    g.fill();
-    g.globalAlpha = 1;
-    g.strokeStyle = '#ffffff';
-    g.lineWidth = 2.2;
-    g.lineCap = 'round';
-    g.lineJoin = 'round';
-    for (const d of CLOCK_STROKES) g.stroke(new Path2D(d));
-    g.restore();
-  });
-}
-
-/**
  * The machine pill: its initial in a round, in theme colors (scene background, `--scene-vif`
  * light).
  */
@@ -1029,22 +970,8 @@ const PLAIN = {
     }));
     gleam.raycast = () => {};
     gleam.visible = false;
-    // the clock of an armed wake-up (variant 'a'): a small camera-facing sprite against
-    // the diamond (`dressThread` shows or hides it, `breathe` sizes it whatever the zoom).
-    // Cold cyan (`--wakeup`): gold stays the mark of the human. Normal blending: the
-    // pictogram keeps its strokes on light grounds.
-    let wakeClock = null;
-    if (WAKE_MARK === 'a') {
-      wakeClock = new V.THREE.Sprite(new V.THREE.SpriteMaterial({
-        map: wakeClockTexture(), color: wakeupColor(), transparent: true, opacity: 0,
-        depthWrite: false,
-      }));
-      wakeClock.raycast = () => {};
-      wakeClock.visible = false;
-    }
     grp.add(gleam, faces, edges, ringH);
-    if (wakeClock) grp.add(wakeClock);
-    return { grp, faces, edges, anneauH: ringH, wakeClock, gleam, extras: [{ obj: ringH, k: 0.8 }, { obj: gleam, k: 2.8 }] };
+    return { grp, faces, edges, anneauH: ringH, gleam, extras: [{ obj: ringH, k: 0.8 }, { obj: gleam, k: 2.8 }] };
   },
   peindreHumain(v) {
     if (v.pbr) {
@@ -1469,7 +1396,7 @@ function vizHuman(n) {
 function threadViz(n) {
   const o = rendered().fil(n);
   const v = born({ n, faces: o.faces, edges: o.edges, extras: o.extras, anneauH: o.anneauH || null,
-    gleam: o.gleam || null, wakeClock: o.wakeClock || null, base: threadRadius(n), dim: false,
+    gleam: o.gleam || null, base: threadRadius(n), dim: false,
     etat: null, clos: null }, o.grp);
   graph.tviz.set(n.id, v);
   dressThread(v);
@@ -1528,16 +1455,6 @@ function dressThread(v) {
     v.anneauH.visible = !!v.n.__humainEcrit;
     v.anneauH.material.color.set(paletteScene().editorial ? editorialMetalConfig().goldColor : colorsHuman().coeur);
     v.anneauH.material.opacity = v.dim ? 0.1 : state === 'eteint' ? 0.35 : 0.85;
-  }
-  // an armed wake-up: a small cold-cyan clock against the diamond, whatever its
-  // liveliness. Its time rides in the label, which can be culled on overlap; the
-  // clock stays, whatever the zoom.
-  if (v.wakeClock) {
-    v.wakeClock.visible = !!armedWakeup(v.n.fil);
-    if (v.wakeClock.visible) {
-      v.wakeClock.material.color.set(wakeupColor());
-      v.wakeClock.material.opacity = v.dim ? 0.3 : 1;
-    }
   }
   const el = graph.labels && graph.labels.get(v.n.id);
   if (el) for (const e of ['actif', 'pause', 'eteint']) el.classList.toggle(`fil-${e}`, e === state);
@@ -3490,10 +3407,6 @@ function initGraph() {
     const hPx = (host ? host.clientHeight : 800) / 2;
     const wL = host ? host.clientWidth : 1200;
     const camDir = cam.getWorldDirection(new graph.V.THREE.Vector3());
-    // the screen right and up of the camera, in world space: the wake-up clock sits
-    // up-right of its diamond on screen, whatever the orbit.
-    const camR = new graph.V.THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0);
-    const camU = new graph.V.THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1);
     const pv = new graph.V.THREE.Vector3();
     const hover = graph.hoverNode ? graph.hoverNode.id : null;
     // labels are first all projected (one pass), then reframed and untangled together: a
@@ -3558,15 +3471,6 @@ function initGraph() {
       v.faces.scale.setScalar(v.base * kS);
       v.edges.scale.setScalar(v.base * kS);
       extrasScale(v, v.base * kS);
-      // the wake-up clock sits against the upper right of the diamond whatever the
-      // zoom: ~16 px on screen at least (read from afar, never larger than the
-      // diamond), its center just off the vertex. Nothing at all when it is hidden.
-      if (v.wakeClock && v.wakeClock.visible) {
-        const kW = Math.max(kS * 0.7, 16 / (v.base * pxByUnite));
-        v.wakeClock.scale.setScalar(v.base * kW);
-        const off = v.base * (kS * 0.75 + kW * 0.5);
-        v.wakeClock.position.copy(camR).multiplyScalar(off).addScaledVector(camU, off);
-      }
       if (!REDUCED && !rendered().simple && !rendered().epure) v.edges.rotation.y += dt * 0.00022;
       if (rendered().anime && !REDUCED) rendered().anime(v, 'fil', t, dt);
       melt(v, t);
@@ -3827,7 +3731,7 @@ function threadTag(el, t) {
   el.dataset.sig = sig;
   el.textContent = subject;
   if (whenAt) {
-    el.prepend(h('span', { class: WAKE_MARK === 'b' ? 'gl-wakeup big' : 'gl-wakeup', title: wakeupTip(pr) },
+    el.prepend(h('span', { class: 'gl-wakeup', title: wakeupTip(pr) },
       clockIcon(), whenAt));
   }
 }

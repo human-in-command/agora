@@ -1354,7 +1354,7 @@ export function relativeSize(v, nmax, log) {
 
 /**
  * The armed wake-up of a thread (`next_wakeup` with its time set): what the scene shows —
- * the cold-cyan clock beside the diamond, the clock and time in its label, and the boosted
+ * the clock and time in its label, its line in the hover tooltip, and the boosted
  * placement of that label when labels are de-overlapped. Null when the thread has none, or
  * its time is unset.
  */
