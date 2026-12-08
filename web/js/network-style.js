@@ -710,7 +710,6 @@ export function makeIsland(T, island, col, tex, additive = true) {
     wall.rotation.x = Math.PI;   // the gradient of the slice, flipped: bright on the ground
     return [
       flat(new T.CircleGeometry(R, 96), 0.2, { opacity: DA.disqueIle[ti], map: tex('verre'), blending: blend }, -2),
-      flat(new T.CircleGeometry(R, 128), 0.3, { opacity: DA.gravureIle[ti], map: tex('gravure'), blending: blend }),
       wall,
       flat(new T.RingGeometry(R - 0.35, R, 160, 1), h, { opacity: vivid * 0.5, side: T.DoubleSide, blending: blend }),
       flat(new T.RingGeometry(R - DA.bordIle[ti], R, 160, 1), 0.4, { opacity: vivid, side: T.DoubleSide }),
@@ -725,7 +724,6 @@ export function makeIsland(T, island, col, tex, additive = true) {
       flat(new T.RingGeometry(Rb - 2.2, Rb, 128, 1), -ep + 0.1, { opacity: island.travail ? 1 : 0.6, side: T.DoubleSide, blending: blend }, -3),
       side(R, Rb, ep, -ep / 2, 64, { color: '#1c222e', opacity: 0.96 }),
       flat(new T.CircleGeometry(R, 96), 0.2, { color: '#121722', opacity: 0.94 }, -2),
-      flat(new T.CircleGeometry(R, 128), 0.3, { opacity: DA.gravureIle[ti], map: tex('gravure') }),
       flat(new T.RingGeometry(R - DA.bordIle[ti], R, 160, 1), 0.4, { opacity: vivid, side: T.DoubleSide }),
     ];
   }

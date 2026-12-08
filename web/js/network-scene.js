@@ -39,7 +39,7 @@ import { repoBase, freeColor } from './tints-pure.js';
 import { iconShape, iconSign } from './network-icons.js';
 import { paintColumn } from './network-column.js';
 import { DA, drawRing, drawRingHuman, drawFramePlate, drawSky, drawCrystal, drawDisk, drawBurst,
-  drawCrown, drawFut, drawEngraving, drawHaloSlot, drawMachine, drawBase, drawHead,
+  drawCrown, drawFut, drawEngraving, drawHaloSlot, drawMachine, drawHead,
   drawSlice, drawGlass, makeIsland, makeUnite, vaultRotation, vault } from './network-style.js';
 import { G5, DECAY, NO_REPOSITORY, withSomeoneElse, layoutG5, columnHead, vaultPoint } from './network-g5-pure.js';
 import { humanPresenceLine, humanLastMessageText, presenceHaloOpacity, humanThreadIdsByUser } from './human-presence-pure.js';
@@ -609,11 +609,7 @@ function burstTexture(tool) {
   return icon(`eclat:${tool}`, (g, m) => drawBurst(g, tool, m));
 }
 
-/** the base of a column (the ground ring) and the gradient of its shaft. */
-function baseTexture() {
-  return icon('socle', (g, m) => drawBase(g, m));
-}
-
+/** The gradient of a column shaft. */
 function textureFut() { return stripTexture('fut', 4, 256, drawFut); }
 
 /** A small gradient texture kept under `cle` (shaft, slot halo). */
@@ -862,12 +858,6 @@ const PLAIN = {
     // working. The shaft is hovered like it.
     // (flat color: library lights whitened the shaft on pearl)
     const column = new V.THREE.Mesh(graph.geo.colonne, mat(V, { color: col, opacity: 0.55, map: textureFut(), depthWrite: false }));
-    // the base, a ring engraved on the ground at the foot of the shaft (placed by
-    // `setColumn`)
-    const base = new V.THREE.Mesh(graph.geo.socle, mat(V, { color: col, opacity: 0.6, map: baseTexture(), depthWrite: false,
-      side: V.THREE.DoubleSide }));
-    base.raycast = () => {};
-    base.renderOrder = -1;
     const edges = new V.THREE.LineSegments(graph.geo.colonneAretes, new V.THREE.LineBasicMaterial({ color: col,
       transparent: true, opacity: 0.6 }));
     edges.raycast = () => {};
@@ -888,8 +878,8 @@ const PLAIN = {
       colArmature = { base: colBase, cap: colCap };
       grp.add(colBase, colCap);
     }
-    grp.add(base, column, edges, ...(unit ? unit.objets : []), halo, sph, gleam, ring, icosa, burst, machineName);
-    return { grp, sph, halo, colonne: column, aretes: edges, socle: base, unite: unit, colArmature, extras: [{ obj: icosa, k: 2.5 }, { obj: ring, k: 3.2 },
+    grp.add(column, edges, ...(unit ? unit.objets : []), halo, sph, gleam, ring, icosa, burst, machineName);
+    return { grp, sph, halo, colonne: column, aretes: edges, unite: unit, colArmature, extras: [{ obj: icosa, k: 2.5 }, { obj: ring, k: 3.2 },
       { obj: machineName, k: 1.05 }, { obj: gleam, k: 6.5 }, { obj: burst, k: 2.5 }] };
   },
   peindreSession(v, state) {
@@ -1540,7 +1530,7 @@ function activeLayers(ov) {
 
 /** Whether link `l` is drawn as a vaulted arc by `updateGlows` rather than a straight line. */
 function usesVaultArc(l) {
-  return Boolean(l && !l.lent && rendered().g5 && vault() > 0);
+  return Boolean(l && rendered().g5 && vault() > 0);
 }
 
 function gLinkStyle5(l) {
@@ -1625,29 +1615,6 @@ function updateGlows() {
  * state, hover): the library reassigns them at each update (`rhabiller`).
  */
 function linkMaterial(l) {
-  if (l.lent) {
-    let op = 0.55;
-    let col = paletteScene().equipe;
-    if (l.__absent) { op *= 0.15; col = paletteScene().hors; }
-    else if (graph.hlNode) {
-      const linked = graph.hlLinks ? graph.hlLinks.has(l) : false;
-      if (!linked) { op *= 0.15; col = paletteScene().hors; }
-      else { op = 0.9; col = paletteScene().voisin; }
-    }
-    if (l.__fondu !== undefined) op *= l.__fondu;
-    l.__mat = { col, op };
-    const key = `lent|${op.toFixed(3)}|${col}`;
-    let m = graph.linkMats && graph.linkMats.get(key);
-    if (!m) {
-      if (!graph.linkMats) graph.linkMats = new Map();
-      m = new graph.V.THREE.LineDashedMaterial({ color: col, transparent: true, opacity: op,
-        dashSize: 3.0, gapSize: 2.0 });
-      m.userData.base = op;
-      m.userData.chaud = false;
-      graph.linkMats.set(key, m);
-    }
-    return m;
-  }
   const off = livelinessState(livelinessOf(l.target && l.target.fil)) === 'eteint';
   const T = linkTemp(l);
   let op = off ? LINK_OP.eteint : LINK_OP.vif;
@@ -1724,7 +1691,7 @@ function livelinessOf(t) {
  * a little. A member line renders as a dashed `Line`: its width stays the thin line one.
  */
 function linkWidth(l) {
-  if (l.membre || l.lent) return 0;
+  if (l.membre) return 0;
   if (rendered().g5) {
     // legible from afar: an active thread is followed by a thick line (more still from a
     // working session); the rest steps back; from the human to their threads, a thin line.
@@ -1953,9 +1920,8 @@ function updateEnvelopes(cam, camDir, hPx, wL) {
     let v = graph.depots.get(x.cle);
     if (!v) {
       const grp = new V.THREE.Group();
-      // a dotted halo (a dashed circle) and, inside, a very soft band of light in the
-      // repository color.
-      const rings = (x.equipe ? [1, 0.958] : [1]).map((r) => {
+      // a single dotted circle (a team no longer doubles it, no inner band of light).
+      const rings = [1].map((r) => {
         const pts = [];
         for (let i = 0; i < 160; i++) {
           const a = (i / 160) * Math.PI * 2;
@@ -1973,12 +1939,6 @@ function updateEnvelopes(cam, camDir, hPx, wL) {
         grp.add(ring);
         return ring;
       });
-      const strip = new V.THREE.Mesh(new V.THREE.RingGeometry(0.93, 1, 96),
-        mat(V, { opacity: paletteScene().additif ? 0.025 : 0.05, depthWrite: false, side: V.THREE.DoubleSide }));
-      strip.material.userData.op0 = strip.material.opacity;
-      strip.raycast = () => {}; strip.renderOrder = -2;
-      grp.add(strip);
-      rings.push(strip);
       // In Editorial, add a brushed silver metallic orbital ring to organization and team envelopes.
       if (paletteScene().editorial && (x.organisation || x.equipe)) {
         const metalRing = new V.THREE.Mesh(
@@ -2170,6 +2130,7 @@ function setG5() {
       repo: repoG5(n), travaille: sessionWorks(n.sess), pct: pctOf(n.sess),
       isMine: n.sess.is_mine !== false,
       ownerName: n.sess.owner_display_name || null,
+      liaisonTeams: (n.sess.liaisons || n.sess.liaison || []).map((t) => t.id),
     });
   }
   // the proportion of the useful zone of the panel (without the bars laid on it): the number
@@ -2361,8 +2322,7 @@ function glideIslands(d) {
 }
 
 /**
- * Places (or redoes) the islands of the G5 layout: the ground disc and its edge, its dotted
- * reflection at the floor of its threads (that of its own threads, the bottom one), its
+ * Places (or redoes) the islands of the G5 layout: the ground disc and its edge, its
  * plate; the ground grid and the "context used" ruler. Redone only if what they show
  * changed.
  */
@@ -2422,16 +2382,12 @@ function updateIslands() {
   if (showProjects) for (const island of d.iles) {
     const col = tints.get(island.repo) || P.gris;
     const grp = new V.THREE.Group();
-    // the island shape according to the 3D style (barrier I, forge J); else disc + engraving
-    // (G)
+    // the island shape according to the 3D style (barrier I, forge J); else disc + edge (G)
     const shapes = makeIsland(V.THREE, island, col, islandTexture, P.additif);
     const ti = island.travail ? 0 : 1;
     const disk = shapes ? null : neutral(new V.THREE.Mesh(new V.THREE.CircleGeometry(island.R, 128),
       basic({ color: col, opacity: Math.min(1, DA.disqueIle[ti] * 1.5 * k), map: islandTexture('verre') })));
     if (disk) { disk.rotation.x = -Math.PI / 2; disk.position.set(island.x, 0.2, island.z); disk.renderOrder = -2; }
-    const engraving = shapes ? null : neutral(new V.THREE.Mesh(new V.THREE.CircleGeometry(island.R, 128),
-      basic({ color: col, opacity: DA.gravureIle[ti], map: islandTexture('gravure') })));
-    if (engraving) { engraving.rotation.x = -Math.PI / 2; engraving.position.set(island.x, 0.3, island.z); engraving.renderOrder = -1; }
     const edge = shapes ? null : neutral(new V.THREE.Mesh(new V.THREE.RingGeometry(island.R - DA.bordIle[ti], island.R, 160),
       basic({ color: col, opacity: island.travail ? 0.95 : 0.5, side: V.THREE.DoubleSide })));
     if (edge) { edge.rotation.x = -Math.PI / 2; edge.position.set(island.x, 0.4, island.z); edge.renderOrder = -1; }
@@ -2446,15 +2402,6 @@ function updateIslands() {
       metalRim.rotation.x = -Math.PI / 2;
       metalRim.position.set(island.x, 0.55, island.z);
     }
-    const pts = [];
-    for (let i = 0; i < 96; i++) {
-      const a = i / 96 * Math.PI * 2;
-      pts.push(new V.THREE.Vector3(island.x + Math.cos(a) * island.R * 0.8, (d.etages ? d.etages.depot : d.etage) - 2, island.z + Math.sin(a) * island.R * 0.8));
-    }
-    const reflection = neutral(new V.THREE.LineLoop(new V.THREE.BufferGeometry().setFromPoints(pts),
-      new V.THREE.LineDashedMaterial({ color: col, transparent: true, opacity: island.travail ? 0.5 : 0.28,
-        dashSize: 3, gapSize: 4, depthWrite: false })));
-    reflection.computeLineDistances();
     const plateLabel = island.repo === NO_REPOSITORY ? tp('core.no_repo') : island.repo;
     const { t, W, H, px } = plateTexture(plateLabel, col, island.travail);
     const kp = G5.plaque / px;
@@ -2464,9 +2411,8 @@ function updateIslands() {
     plate.scale.set(W * kp, H * kp, 1);
     plate.renderOrder = 10;
     const ground = new V.THREE.Group();
-    if (shapes) for (const o of shapes) ground.add(neutral(o)); else ground.add(disk, engraving, edge);
+    if (shapes) for (const o of shapes) ground.add(neutral(o)); else ground.add(disk, edge);
     if (metalRim) ground.add(metalRim);
-    ground.add(reflection);
     grp.add(ground, plate);
     const opacities = [];
     grp.traverse((x) => { if (x.material) opacities.push([x.material, x.material.opacity]); });
@@ -2637,12 +2583,9 @@ function updateIslands() {
   const floorMode = DA.sol;
   const floorY = DA.solY || 0;
   if (floorMode === 'radar') {
-    // concentric circles + 8 very spaced (every 45°), discreet rays that stop BEFORE the
-    // center (r >= 0.32) to give the plane a seat without any "target" effect in the middle
-    // (from user feedback).
-    const rMin = extent * 0.32, rMax = extent * 1.28;
+    // a single discreet outer circle, to give the plane a seat without any "target" effect.
     const segC = [];
-    for (const k of [0.32, 0.60, 0.92, 1.28]) {
+    for (const k of [1.28]) {
       const rC = extent * k;
       for (let i = 0; i < 96; i++) {
         const a = (i / 96) * Math.PI * 2, b = ((i + 1) / 96) * Math.PI * 2;
@@ -2657,20 +2600,7 @@ function updateIslands() {
       new V.THREE.LineBasicMaterial({ color: P.gris, transparent: true, opacity: P.clair ? 0.18 : 0.095, depthWrite: false }),
     ));
     circles.renderOrder = -3;
-    const segR = [];
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      segR.push(
-        new V.THREE.Vector3(Math.cos(a) * rMin, floorY, Math.sin(a) * rMin),
-        new V.THREE.Vector3(Math.cos(a) * rMax, floorY, Math.sin(a) * rMax),
-      );
-    }
-    const radii = neutral(new V.THREE.LineSegments(
-      new V.THREE.BufferGeometry().setFromPoints(segR),
-      new V.THREE.LineBasicMaterial({ color: P.gris, transparent: true, opacity: P.clair ? 0.11 : 0.048, depthWrite: false }),
-    ));
-    radii.renderOrder = -3;
-    floor.add(circles, radii);
+    floor.add(circles);
   } else if (floorMode === 'points') {
     const step = Math.max(26, Math.round(extent / 5.2));
     const rMax = extent * 1.45;
@@ -4580,28 +4510,6 @@ export function updateGraph(rawOv) {
       links.push(o);
     }
   }
-  // Lent-agent dashed links: from the owner's human node to each of their lent liaison sessions.
-  if (layers && layers.teams) {
-    const ownerHum = humans.find((h) => h.is_me) || humans[0];
-    const ownerNode = ownerHum ? graph.nodes.get(humKey(ownerHum)) : null;
-    if (ownerNode) {
-      for (const s of sessions) {
-        if (!isLiaison(s) || s.is_mine === false) continue;
-        const S = nodeOfCode.get(s.code);
-        if (!S) continue;
-        const lkey = `lend|${ownerNode.id}|${S.id}`;
-        if (lkeys.has(lkey)) continue;
-        lkeys.add(lkey);
-        sig.push(lkey);
-        let o = graph.links.get(lkey);
-        if (!o) { o = { __fondu: 0 }; graph.links.set(lkey, o); }
-        Object.assign(o, { source: ownerNode, target: S, lent: true, membre: true, msgs: 0, recents: 0,
-          series: null, __temp: null });
-        links.push(o);
-      }
-    }
-  }
-
   // during a replay, each line carrying its series, session or human, and each thread take
   // their volume up to the chosen slice; what has not spoken over the period dims. Session
   // states (listening, paused) stay those of now.

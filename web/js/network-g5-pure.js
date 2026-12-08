@@ -1366,6 +1366,44 @@ export function layoutB2Perimeter(myCircleR, sharing, extSessions = [], targets 
 }
 
 /**
+ * The team quarter of one of my agents lent to a team: its only active availability. An agent
+ * lent to several teams (or to none shown) keeps its repository island: `null`.
+ */
+export function lentTeamOf(s, sharing, b2Active) {
+  if (!b2Active || !s || s.isMine === false) return null;
+  const ids = Array.isArray(s.liaisonTeams) ? s.liaisonTeams : [];
+  if (ids.length !== 1) return null;
+  const teams = (sharing && sharing.teams) || [];
+  return teams.some((t) => t && t.id === ids[0]) ? ids[0] : null;
+}
+
+/** Groups lent sessions by team id, in a stable order (by session id). */
+export function lentByTeam(list) {
+  const by = new Map();
+  for (const s of [...list].sort((a, b) => cmp(a.id, b.id))) {
+    if (!by.has(s.lentTeam)) by.set(s.lentTeam, []);
+    by.get(s.lentTeam).push(s);
+  }
+  return by;
+}
+
+/**
+ * Places for `n` lent agents inside a team quarter: side by side on an arc, centered on the
+ * middle of the wedge, just outside its inner edge (before the satellites of the team).
+ */
+export function lentPlaces(q, n) {
+  const radius = q.rIn + 13;
+  const span = Math.max(0.1, q.aEnd - q.aStart);
+  const step = Math.min(0.16, (span * 0.8) / Math.max(1, n));
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const a = q.aMid + (i - (n - 1) / 2) * step;
+    out.push({ i, x: Math.cos(a) * radius, z: Math.sin(a) * radius });
+  }
+  return out;
+}
+
+/**
  * The G5 layout.
  *  input: { sessions: [{ id, repo, travaille, pct, isMine?, ownerName? }], fils: [{ id, msgs,
  *  membres: [session id], humain: bool, shared?: bool, teamId?: number }], humains: [{ id,
@@ -1387,9 +1425,12 @@ export function layoutG5(entry, settings = G5) {
     id: s.id, code: s.code || null, relais: s.relais || null,
     repo: s.repo || NO_REPOSITORY, travaille: !!s.travaille, pct: s.pct, r: footprint(s.pct),
     isMine: s.isMine !== false, ownerName: s.ownerName || null,
+    lentTeam: lentTeamOf(s, entry.sharing, b2Active),
   }));
-  const sessions = b2Active ? allSessions.filter((s) => s.isMine) : allSessions;
+  // my agents lent to one team sit in that team's quarter, not on a repository island
+  const sessions = b2Active ? allSessions.filter((s) => s.isMine && s.lentTeam == null) : allSessions;
   const extSessions = b2Active ? allSessions.filter((s) => !s.isMine) : [];
+  const lentSessions = b2Active ? allSessions.filter((s) => s.isMine && s.lentTeam != null) : [];
   const byId = new Map(allSessions.map((n) => [n.id, n]));
   const ownById = new Map(sessions.map((n) => [n.id, n]));
   const threads = (entry.fils || []).map((f) => {
@@ -1642,6 +1683,17 @@ export function layoutG5(entry, settings = G5) {
         const t = columnHead(effPct, r);
         posS.set(s.id, { x: s.x, y: t.y, z: s.z, h: t.h });
       });
+    }
+    for (const [teamId, list] of lentByTeam(lentSessions)) {
+      const q = quarterById.get(teamId);
+      if (!q) { unmatchedExt.push(...list); continue; }
+      for (const pos of lentPlaces(q, list.length)) {
+        const s = list[pos.i];
+        s.x = pos.x; s.z = pos.z;
+        const effPct = s.pct != null && Number.isFinite(s.pct) ? s.pct : 40 + (pos.i % 3) * 4;
+        const t = columnHead(effPct, r);
+        posS.set(s.id, { x: s.x, y: t.y, z: s.z, h: t.h });
+      }
     }
     unmatchedExt.forEach((s, i) => {
       const a = Math.PI / 2 + (i - (unmatchedExt.length - 1) / 2) * 0.25;
