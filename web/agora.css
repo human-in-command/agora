@@ -8806,12 +8806,6 @@ a.docs-g-t:hover { color: var(--accent-2); }
 /* two rows — the volumes (cache re-read apart), then the API price */
 #view-consommation .co-rang { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 28px; min-width: 0; }
 #view-consommation .co-rang.price { padding-top: 10px; border-top: 1px solid var(--line); }
-/* the Work / Personal filter is on: what is shown against the whole window, never mistaken for the bill */
-#view-consommation .co-ctx-note { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px;
-  padding: 8px 12px; border-left: 3px solid var(--warn); border-radius: 4px;
-  background: rgba(var(--warn-rgb), .1); color: var(--text); font-size: 13px; }
-#view-consommation .co-ctx-note b { font-weight: 600; }
-#view-consommation .co-ctx-note span { color: var(--muted); font-size: 12px; }
 #view-consommation .co-ch.cache b { color: var(--muted); }
 #view-consommation .co-ch.usd b { color: var(--accent); }
 #view-consommation .co-ch.sp b { color: var(--warn, var(--muted)); font-size: 15px; }

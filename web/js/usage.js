@@ -20,7 +20,6 @@ import { SLOT_COLORS } from './tints-pure.js';
 import { USAGE_WINDOWS, USAGE_NOTE, pieArcs, priceSummary, modelSlot, filterUsage, fmtUsage, fmtUsd, modelEffort,
   fmtPart, baseModel, cachedShares, pieShares, apiPrice, priceByRepo,
   regroupModels, usageUnderContext, pruneUsageFilters } from './usage-pure.js';
-import { contextLabels, contextMode } from './context-filter-pure.js';
 import { currentContextFilter } from './context-filter.js';
 import { DATE_PRICES } from './api-prices.js';
 import { t as tr } from './i18n.js';
@@ -150,8 +149,7 @@ function render() {
       figure(`≈ ${fmtUsd(summary.usd)}`, tr('usage.api_equiv'), 'usd'),
       figure(summary.moyenParM == null ? '—' : fmtUsd(summary.moyenParM), tr('usage.per_m')),
       withoutPrice ? figure('—', withoutPrice, 'sp') : null,
-      h('span', { class: 'co-prices', text: tr('usage.rates_date', { date: DATE_PRICES }) })),
-    u.filtered ? contextNote(u, summary.usd, pc.brut, contextLabels()[contextMode(ctxFilter)]) : null);
+      h('span', { class: 'co-prices', text: tr('usage.rates_date', { date: DATE_PRICES }) })));
 
   const rings = h('div', { class: 'co-pies' },
     piePanel(tr('usage.by_repo'), u.repositories, t.tokens, null, (name) => {
@@ -195,18 +193,6 @@ function render() {
   clear(el).appendChild(page);
 }
 
-/**
- * The line under the figures while the Work / Personal filter is on: what is shown against
- * the whole window ("Pro filter: ≈ $412 shown out of $980 in total"), so the real total
- * stays in sight and the filtered figure is never read as the bill.
- */
-function contextNote(u, usdShown, tokensShown, mode) {
-  return h('div', { class: 'co-ctx-note', role: 'status' },
-    h('b', { text: tr('usage.ctx_note', { mode, shown: fmtUsd(usdShown), total: fmtUsd(u.all.usd) }) }),
-    h('span', { text: tr('usage.ctx_note_detail', { n: t0(u.sessions.length), total: t0(u.all.sessions),
-      tokens: fmtUsage(tokensShown), all_tokens: fmtUsage(u.all.tokens) }) }));
-}
-function t0(n) { return formatInteger(n || 0); }
 
 /**
  * The number of rows in the table: the 7-day window serves hundreds. The screen stays
