@@ -2034,15 +2034,15 @@ func (rt *Router) handleUITeamAgents(w http.ResponseWriter, r *http.Request) {
 	var rawAgents []teamAgentRow
 	var foreignAgentIDs []int64
 	for rows.Next() {
-		var r teamAgentRow
-		if err := rows.Scan(&r.avID, &r.agentID, &r.agentName, &r.agentType, &r.ownerUserID, &r.ownerLogin, &r.ownerName, &r.direction, &r.expiresAt, &r.liaisonSessionID, &r.liaisonEnded); err != nil {
+		var row teamAgentRow
+		if err := rows.Scan(&row.avID, &row.agentID, &row.agentName, &row.agentType, &row.ownerUserID, &row.ownerLogin, &row.ownerName, &row.direction, &row.expiresAt, &row.liaisonSessionID, &row.liaisonEnded); err != nil {
 			WriteError(w, r, rt.deps.Logger, fmt.Errorf("scan team agent: %w", err))
 			return
 		}
-		if isForeignOwner(actor.UserID, r.ownerUserID) && !domain.IsHumanAgentType(r.agentType) && !domain.IsGuestAgentType(r.agentType) {
-			foreignAgentIDs = append(foreignAgentIDs, r.agentID)
+		if isForeignOwner(actor.UserID, row.ownerUserID) && !domain.IsHumanAgentType(row.agentType) && !domain.IsGuestAgentType(row.agentType) {
+			foreignAgentIDs = append(foreignAgentIDs, row.agentID)
 		}
-		rawAgents = append(rawAgents, r)
+		rawAgents = append(rawAgents, row)
 	}
 	if err := rows.Err(); err != nil {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("iterate team agents: %w", err))
@@ -2051,41 +2051,41 @@ func (rt *Router) handleUITeamAgents(w http.ResponseWriter, r *http.Request) {
 
 	pubNames := rt.resolvePublicAgentNames(r.Context(), foreignAgentIDs, nil)
 	items := make([]map[string]any, 0, len(rawAgents))
-	for _, r := range rawAgents {
-		openLiaison := r.liaisonSessionID != nil && r.liaisonEnded == nil
-		isMine := actor.UserID > 0 && r.ownerUserID == actor.UserID
-		displayName := r.agentName
+	for _, row := range rawAgents {
+		openLiaison := row.liaisonSessionID != nil && row.liaisonEnded == nil
+		isMine := actor.UserID > 0 && row.ownerUserID == actor.UserID
+		displayName := row.agentName
 		var pubSrc any
-		if !isMine && isForeignOwner(actor.UserID, r.ownerUserID) && !domain.IsHumanAgentType(r.agentType) && !domain.IsGuestAgentType(r.agentType) {
-			if pn, ok := pubNames[r.agentID]; ok {
+		if !isMine && isForeignOwner(actor.UserID, row.ownerUserID) && !domain.IsHumanAgentType(row.agentType) && !domain.IsGuestAgentType(row.agentType) {
+			if pn, ok := pubNames[row.agentID]; ok {
 				displayName = pn.Name
 				pubSrc = pn.Source
 			} else {
-				ownerDisp := strings.TrimSpace(r.ownerName)
+				ownerDisp := strings.TrimSpace(row.ownerName)
 				if ownerDisp == "" {
-					ownerDisp = r.ownerLogin
+					ownerDisp = row.ownerLogin
 				}
 				pn := domain.ResolvePublicAgentName(domain.PublicAgentNameInput{
 					OwnerDisplayName: ownerDisp,
-					AgentType:        r.agentType,
+					AgentType:        row.agentType,
 				})
 				displayName = pn.Name
 				pubSrc = pn.Source
 			}
 		}
 		entry := map[string]any{
-			"ref":        fmt.Sprintf("%s%d", o6AvailabilityRefPref, r.avID),
+			"ref":        fmt.Sprintf("%s%d", o6AvailabilityRefPref, row.avID),
 			"name":       displayName,
-			"agent_type": formatAgentTypeV3(r.agentType),
+			"agent_type": formatAgentTypeV3(row.agentType),
 			"is_mine":    isMine,
 			"owner": map[string]any{
-				"login":        r.ownerLogin,
-				"display_name": r.ownerName,
+				"login":        row.ownerLogin,
+				"display_name": row.ownerName,
 			},
-			"direction":  r.direction,
-			"expires_at": formatTimePtr(r.expiresAt),
-			"listening":  openLiaison && (r.direction == "listen" || r.direction == "both"),
-			"opening":    openLiaison && (r.direction == "open" || r.direction == "both"),
+			"direction":  row.direction,
+			"expires_at": formatTimePtr(row.expiresAt),
+			"listening":  openLiaison && (row.direction == "listen" || row.direction == "both"),
+			"opening":    openLiaison && (row.direction == "open" || row.direction == "both"),
 		}
 		if pubSrc != nil {
 			entry["public_name_source"] = pubSrc
