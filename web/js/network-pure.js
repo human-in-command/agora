@@ -489,6 +489,24 @@ export function mustReread(state, isMissing, now) {
 }
 
 /**
+ * The refresh of the Network view after a change signal (`agora:change`, fed by the
+ * `ui/events` stream): at most one read in flight, and at least `minGapMs` between the starts
+ * of two reads. During a burst of session activity this turns one read per event into one
+ * read every few seconds, still showing the latest state.
+ * `last`: start of the previous read (null: none yet); `inFlight`: a read has not returned.
+ * Returns `{ run: true }` to read now, else `{ run: false, delayMs }`: ask again after it.
+ */
+export const REREAD_MIN_GAP_MS = 5000;
+export const REREAD_BUSY_RETRY_MS = 500;
+
+export function rereadDecision({ last, now, inFlight, minGapMs = REREAD_MIN_GAP_MS }) {
+  const gapLeft = last === null || last === undefined ? 0 : Math.max(0, last + minGapMs - now);
+  if (inFlight) return { run: false, delayMs: Math.max(gapLeft, REREAD_BUSY_RETRY_MS) };
+  if (gapLeft > 0) return { run: false, delayMs: gapLeft };
+  return { run: true, delayMs: 0 };
+}
+
+/**
  * Electrons whose line does not exist yet: held until it appears, at most `attenteTraitMs`.
  */
 export function createWaiter() { return { items: [] }; }

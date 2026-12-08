@@ -12,7 +12,8 @@ const client = createSseClient({
   url: DEFAULT_SSE_URL,
   createEventSource: (url) => (typeof EventSource === 'function' ? new EventSource(url) : null),
   setSseConnected,
-  dispatchChange: (scope) => signal(scope),
+  // Marked as coming from the stream: a view may rate-limit these, never the user's own actions.
+  dispatchChange: (scope) => signal({ ...scope, stream: true }),
 });
 
 export const startSse = client.start;

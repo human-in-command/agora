@@ -3122,6 +3122,8 @@ func (rt *Router) handleUIForYou(w http.ResponseWriter, r *http.Request) {
 }
 
 func (rt *Router) handleUIOverview(w http.ResponseWriter, r *http.Request) {
+	ctx, timer := newStageTimer(withPublicNameCache(r.Context()))
+	r = r.WithContext(ctx)
 	actor, err := rt.requireUIOperator(r)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
@@ -3141,7 +3143,12 @@ func (rt *Router) handleUIOverview(w http.ResponseWriter, r *http.Request) {
 		))
 		return
 	}
-	WriteJSON(w, http.StatusOK, rt.buildUIOverviewJSON(r.Context(), actor, windowH))
+	windowHours := windowH
+	defer func() { timer.logWindowIfSlow(rt.deps.Logger, "GET /api/v3/ui/overview", windowHours) }()
+	payload := rt.buildUIOverviewJSON(r.Context(), actor, windowH)
+	timer.mark("assemble")
+	WriteJSON(w, http.StatusOK, payload)
+	timer.mark("write_json")
 }
 
 func (rt *Router) handleUINetwork(w http.ResponseWriter, r *http.Request) {
