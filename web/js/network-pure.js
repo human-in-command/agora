@@ -1935,3 +1935,29 @@ export function contextFilterWindow(sessions, threads, filter) {
   return { sessions: keptSessions, threads: keptThreads,
     hidden: { sessions: ss.length - keptSessions.length, threads: ts.length - keptThreads.length } };
 }
+
+/**
+ * The kind of a line between two scene nodes, for its style: `'human'` from a human to a
+ * thread (a thin line in their colour, no halo), `'agent'` from any other participant to a
+ * thread — a session, and a guest too: a code gateway guest writes in its thread like an
+ * agent, its line follows the same activity rule; its status shows by its "INVITÉ" badge,
+ * not by a weaker line — else null (not a participant line).
+ */
+export function threadLineKind(a, b) {
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return null;
+  const thread = a.fil ? a : b.fil ? b : null;
+  const other = thread === a ? b : a;
+  if (!thread || other.fil) return null;
+  return other.humain && !other.invite ? 'human' : 'agent';
+}
+
+/**
+ * The width of a participant line in the G5 rendering, before the `DA.trait` scale: from a
+ * human, 0 (the thin line); otherwise by the liveliness of the thread — active 1.0 (1.5
+ * from a working session), warm (`heat >= 0.3`) 0.5, else 0.3 — plus 0.5 when hovered.
+ */
+export function g5LinkWidth({ kind, active, working, heat, hovered }) {
+  if (kind === 'human') return 0;
+  const w0 = active ? (working ? 1.5 : 1.0) : heat >= 0.3 ? 0.5 : 0.3;
+  return hovered ? w0 + 0.5 : w0;
+}

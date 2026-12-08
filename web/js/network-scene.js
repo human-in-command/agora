@@ -30,7 +30,8 @@ import { ARRIVAL, advance, startBase, createIgnition, createWaiter, createQueue,
   sizeScale, permanentTags, armedWakeup, labelRankG5, sessionFactsText, treeStrength, sceneHierarchy, treeLink, treeMass, visibleRepoName, longPeriod, separationOn, separateRepos,
   relativeSize, accountOf, TOKENS_CURVE, DAY_CURVE, lastActivity, layoutIslets, machineOf, tokenSeries, curvePath, toolOf, fogDensity,
   tierAge, livelinessState, threadDressing, strokeTint, LIVELINESS,
-  framingBox, FRAMING, framingCorrection, createSceneLoop, zoneMargins, contextFilterWindow } from './network-pure.js';
+  framingBox, FRAMING, framingCorrection, createSceneLoop, zoneMargins, contextFilterWindow,
+  threadLineKind, g5LinkWidth } from './network-pure.js';
 import { loadFilter } from './context-filter-pure.js';
 import { repoBase, freeColor } from './tints-pure.js';
 import { iconShape, iconSign } from './network-icons.js';
@@ -1492,27 +1493,17 @@ function makeGlow(l, w, isActive) {
     // being rebuilt 60 times/s by the linkCurvature of three-forcegraph)!
     const v1 = new V.THREE.Vector3((v0.x + v2.x) * 0.5, (v0.y + v2.y) * 0.5 + dist * fl, (v0.z + v2.z) * 0.5);
     const c = new V.THREE.QuadraticBezierCurve3(v0, v1, v2);
-    const guestArc = Boolean(graph.g5 && graph.g5.b2 && ((A.humain && A.invite) || (B.humain && B.invite)));
-    if (guestArc) {
-      const pts = c.getPoints(36);
-      const dashMat = new V.THREE.LineDashedMaterial({
-        transparent: true, depthWrite: false, dashSize: 4.5, gapSize: 4.0,
-      });
-      const line = new V.THREE.Line(new V.THREE.BufferGeometry().setFromPoints(pts), dashMat);
-      line.computeLineDistances();
-      tubes.push([line, 1, true]);
-    } else {
-      const matAme = new V.THREE.MeshBasicMaterial({ transparent: true, depthWrite: false });
-      tubes.push([new V.THREE.Mesh(new V.THREE.TubeGeometry(c, 18, Math.max(0.18, w * 0.48), 5, false), matAme), 1, true]);
-      if (isActive && DA.aura && DA.aura.k) {
-        const matHalo = new V.THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: mel });
-        tubes.push([new V.THREE.Mesh(new V.THREE.TubeGeometry(c, 12, Math.max(0.4, (w * 0.5) * DA.aura.k), 4, false), matHalo), DA.aura.op, false]);
-      }
-      if (DA.aura && DA.aura.jumeau) {
-        const top = v1.clone(); top.y += dist * DA.aura.jumeau;
-        const twinMat = new V.THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: mel });
-        tubes.push([new V.THREE.Mesh(new V.THREE.TubeGeometry(new V.THREE.QuadraticBezierCurve3(v0, top, v2), 16, Math.max(0.15, w * 0.42), 4, false), twinMat), DA.aura.op, false]);
-      }
+    // one rule for every participant line, guests included (agora#18): a tube by activity.
+    const matAme = new V.THREE.MeshBasicMaterial({ transparent: true, depthWrite: false });
+    tubes.push([new V.THREE.Mesh(new V.THREE.TubeGeometry(c, 18, Math.max(0.18, w * 0.48), 5, false), matAme), 1, true]);
+    if (isActive && DA.aura && DA.aura.k) {
+      const matHalo = new V.THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: mel });
+      tubes.push([new V.THREE.Mesh(new V.THREE.TubeGeometry(c, 12, Math.max(0.4, (w * 0.5) * DA.aura.k), 4, false), matHalo), DA.aura.op, false]);
+    }
+    if (DA.aura && DA.aura.jumeau) {
+      const top = v1.clone(); top.y += dist * DA.aura.jumeau;
+      const twinMat = new V.THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: mel });
+      tubes.push([new V.THREE.Mesh(new V.THREE.TubeGeometry(new V.THREE.QuadraticBezierCurve3(v0, top, v2), 16, Math.max(0.15, w * 0.42), 4, false), twinMat), DA.aura.op, false]);
     }
   } else if (isActive && DA.aura && DA.aura.k) {
     // Straight style (Prism `j`): three-forcegraph already draws the straight beam; only a
@@ -1557,7 +1548,7 @@ function gLinkStyle5(l) {
   if (humanThread(l)) {
     const H = l.source && l.source.humain ? l.source : l.target;
     col = colorsHuman(H).a;
-    op = H.invite ? (!openGuest(H) ? 0.25 : state === 'actif' ? 0.8 : 0.5) : (state === 'actif' ? 0.55 : 0.28);
+    op = state === 'actif' ? 0.55 : 0.28;
   } else {
     const P = paletteScene();
     const edDark = !!P.editorial && !P.clair;
@@ -1664,9 +1655,8 @@ function linkMaterial(l) {
     // line in its color
     const state = livelinessState(livelinessOf(l.target && l.target.fil));
     if (humanThread(l)) {
-      // the line of a guest to their thread, amber and more pressed
       const H = l.source && l.source.humain ? l.source : l.target;
-      col = colorsHuman(H).a; op = H.invite ? (!openGuest(H) ? 0.25 : state === 'actif' ? 0.8 : 0.5) : state === 'actif' ? 0.55 : 0.28;
+      col = colorsHuman(H).a; op = state === 'actif' ? 0.55 : 0.28;
     }
     else op = (state === 'actif' ? 0.9 : state === 'pause' ? 0.32 : 0.14) * (l.membre ? 0.7 : 1);
   }
@@ -1736,12 +1726,14 @@ function linkWidth(l) {
   if (rendered().g5) {
     // legible from afar: an active thread is followed by a thick line (more still from a
     // working session); the rest steps back; from the human to their threads, a thin line.
-    // the line of a guest to their thread, full and visible from afar.
-    if (humanThread(l)) return l.source.invite || l.target.invite ? 0.7 * DA.trait : 0;
-    const isActive = livelinessState(livelinessOf(l.target && l.target.fil)) === 'actif';
-    const w0 = isActive ? (l.source && l.source.sess && sessionWorks(l.source.sess) ? 1.5 : 1.0)
-      : linkTemp(l) >= 0.3 ? 0.5 : 0.3;
-    return (l === graph.hoverLink ? w0 + 0.5 : w0) * DA.trait;   // width of the 3D style, same ratios
+    // A guest's line follows the agents' rule (`threadLineKind`, `g5LinkWidth`).
+    return g5LinkWidth({
+      kind: threadLineKind(l.source, l.target),
+      active: livelinessState(livelinessOf(l.target && l.target.fil)) === 'actif',
+      working: !!(l.source && l.source.sess && sessionWorks(l.source.sess)),
+      heat: linkTemp(l),
+      hovered: l === graph.hoverLink,
+    }) * DA.trait;   // width of the 3D style, same ratios
   }
   if (rendered().epure) {   // thin, straight line; a hot line a bit more marked
     const w0 = linkTemp(l) >= 0.3 ? 0.9 : 0.35;
@@ -2883,15 +2875,13 @@ function plainLoad(n) {
 const LINKS = 0.64;
 const AGENT_THREAD = 0.8;
 const HUMAN_THREAD = 0.8;
+/** A line from a human (not a guest) to a thread: thin, in their colour (`threadLineKind`). */
 function humanThread(l) {
-  const a = l.source, b = l.target;
-  if (typeof a !== 'object' || typeof b !== 'object') return false;
-  return (a.fil && b.humain) || (b.fil && a.humain);
+  return threadLineKind(l.source, l.target) === 'human';
 }
+/** A line from a session or a guest to a thread (`threadLineKind`). */
 function agentThread(l) {
-  const a = l.source, b = l.target;
-  if (typeof a !== 'object' || typeof b !== 'object') return false;
-  return (a.fil && !b.fil && !b.humain) || (b.fil && !a.fil && !a.humain);
+  return threadLineKind(l.source, l.target) === 'agent';
 }
 /**
  * short lines, shortening as they move away from the user.

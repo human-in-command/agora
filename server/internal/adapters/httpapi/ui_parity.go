@@ -2473,6 +2473,8 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 			rows.Close()
 		}
 
+		rt.addGuestVolumes(ctx, guestsOut, windowStart, recentCutoff)
+
 		sharingSummary, orgsOut, teamsOut = rt.loadOverviewSharingSummary(ctx, actor.UserID, availData, sharedThreadsByTeam)
 		rt.addOverviewContexts(ctx, actor.UserID, sessionsOut, threadsOut)
 	}
