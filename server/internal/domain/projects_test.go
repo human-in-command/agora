@@ -575,3 +575,39 @@ func TestNextDisplayNameCandidatesForRemoteChange(t *testing.T) {
 		}
 	}
 }
+
+func TestRestoreReleasedCanonicalKeyAndDisplayName(t *testing.T) {
+	t.Parallel()
+
+	key, released := RestoreReleasedCanonicalKey(42, "merged:42:forge.local/org/product", []string{"forge.local/org/product"})
+	if !released || key != "forge.local/org/product" {
+		t.Fatalf("expected released key restored, got key=%q released=%v", key, released)
+	}
+
+	// Truncated key recovers the full original key from transferredAliases[0].
+	longOrig := "forge.local/org/" + strings.Repeat("a", 500)
+	truncated := "merged:42:" + longOrig[:502]
+	key, released = RestoreReleasedCanonicalKey(42, truncated, []string{longOrig})
+	if !released || key != longOrig {
+		t.Fatalf("expected truncated key recovered from transferredAliases, got len=%d released=%v", len(key), released)
+	}
+
+	// Unreleased key or mismatched ID prefix stays untouched.
+	if k, r := RestoreReleasedCanonicalKey(42, "forge.local/org/product", nil); r || k != "forge.local/org/product" {
+		t.Fatalf("unreleased key must not change: k=%q r=%v", k, r)
+	}
+	if k, r := RestoreReleasedCanonicalKey(42, "merged:99:forge.local/org/product", nil); r || k != "merged:99:forge.local/org/product" {
+		t.Fatalf("mismatched id prefix must not change: k=%q r=%v", k, r)
+	}
+
+	name, released := RestoreReleasedDisplayName(42, "ProductName (merged #42)")
+	if !released || name != "ProductName" {
+		t.Fatalf("expected released display name restored, got name=%q released=%v", name, released)
+	}
+	if n, r := RestoreReleasedDisplayName(42, "ProductName"); r || n != "ProductName" {
+		t.Fatalf("unreleased display name must not change: n=%q r=%v", n, r)
+	}
+	if n, r := RestoreReleasedDisplayName(42, "ProductName (merged #99)"); r || n != "ProductName (merged #99)" {
+		t.Fatalf("mismatched id suffix must not change: n=%q r=%v", n, r)
+	}
+}

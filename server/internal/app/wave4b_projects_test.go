@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -652,5 +653,78 @@ func TestWave4BMergedNamePreflightAndRemoteDisplayNamePostgres(t *testing.T) {
 	}
 	if customUpdated.Repository.DisplayName != "My Custom Portal" {
 		t.Fatalf("expected custom display_name to be preserved, got %q", customUpdated.Repository.DisplayName)
+	}
+}
+
+func TestWave4BUnmergeAfterReleasedKeyAndNamePostgres(t *testing.T) {
+	e := newWave4bEnv(t)
+	ctx := context.Background()
+	owner := e.operator(e.userID)
+
+	orig := e.createProject("legacy-app", "https://forge.example/org/legacy-app.git", "/srv/legacy-app")
+	renamed := e.createProject("ProductName", "https://forge.example/org/productname.git", "/srv/productname")
+	if _, err := e.writeSheet(owner, orig.Repository.ID, "Legacy App", "Initial mission", 0); err != nil {
+		t.Fatalf("WriteSheet initial: %v", err)
+	}
+	if _, err := e.projects.DeclareSame(ctx, owner, orig.Repository.ID, renamed.Repository.ID); err != nil {
+		t.Fatalf("DeclareSame: %v", err)
+	}
+
+	// Target takes over the absorbed repository's remote and display name.
+	v := 1
+	if _, err := e.projects.WriteSheet(ctx, owner, orig.Repository.ID, SheetWriteInput{
+		BaseVersion: &v,
+		Title:       "ProductName",
+		Mission:     "Unified product sheet",
+		Remote:      "https://forge.example/org/productname.git",
+	}); err != nil {
+		t.Fatalf("WriteSheet promote remote: %v", err)
+	}
+
+	// 1. Unmerge while target still occupies the absorbed project's key/name must refuse with 409
+	// and leave the absorbed repository untouched (still merged).
+	_, err := e.projects.UnmergeProject(ctx, owner, renamed.Repository.ID)
+	if err == nil {
+		t.Fatal("expected 409 Conflict when unmerging while target still holds key/name")
+	}
+	var ref *domain.Refusal
+	if !errors.As(err, &ref) || ref.Status != 409 || ref.Why == "" || ref.WhatToDo == "" {
+		t.Fatalf("expected 409 refusal with why/what_to_do, got: %v", err)
+	}
+	stillMerged, err := e.projects.repo.GetRepository(ctx, renamed.Repository.ID)
+	if err != nil {
+		t.Fatalf("GetRepository after refused unmerge: %v", err)
+	}
+	if stillMerged.MergedIntoID == nil || *stillMerged.MergedIntoID != orig.Repository.ID {
+		t.Fatalf("refused unmerge must leave source merged into target, got MergedIntoID=%v", stillMerged.MergedIntoID)
+	}
+
+	// 2. Once target moves to another remote (freeing both canonical_key and display_name),
+	// unmerge restores the absorbed project's original canonical_key and display_name and
+	// removes its canonical key from target's aliases.
+	if _, err := e.projects.UpdateKeys(ctx, owner, orig.Repository.ID, "github.com/acme/product-v2", []string{
+		"forge.example/org/legacy-app",
+		"forge.example/org/productname",
+	}); err != nil {
+		t.Fatalf("UpdateKeys move target away: %v", err)
+	}
+
+	res, err := e.projects.UnmergeProject(ctx, owner, renamed.Repository.ID)
+	if err != nil {
+		t.Fatalf("UnmergeProject after target freed key/name: %v", err)
+	}
+	if res.Source.Repository.MergedIntoID != nil {
+		t.Fatalf("expected unmerged source MergedIntoID=nil, got %v", res.Source.Repository.MergedIntoID)
+	}
+	if res.Source.Repository.CanonicalKey != "forge.example/org/productname" {
+		t.Fatalf("expected original canonical_key restored, got %q", res.Source.Repository.CanonicalKey)
+	}
+	if res.Source.Repository.DisplayName != "ProductName" {
+		t.Fatalf("expected original display_name restored, got %q", res.Source.Repository.DisplayName)
+	}
+	for _, a := range res.Target.KeyAliases {
+		if a == "forge.example/org/productname" {
+			t.Fatalf("restored source canonical key must be removed from target aliases: %v", res.Target.KeyAliases)
+		}
 	}
 }

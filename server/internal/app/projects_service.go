@@ -1653,6 +1653,13 @@ func (s *ProjectsService) UnmergeProject(ctx context.Context, actor domain.Actor
 		if errors.Is(err, domain.ErrNotFound) {
 			return MergeResult{}, domain.NotFound(apiv3.CodeNotFound, "No active merge found for this repository.", "Check the repository merge state.")
 		}
+		if errors.Is(err, domain.ErrConflict) {
+			return MergeResult{}, domain.Conflict(
+				apiv3.CodeRepositoryExists,
+				"Cannot unmerge: the target repository currently uses this project's original display name or primary remote.",
+				"Rename the target repository or change its primary remote, then retry unmerge.",
+			)
+		}
 		return MergeResult{}, err
 	}
 	tRepo, err := s.repo.GetRepository(ctx, merge.TargetRepositoryID)

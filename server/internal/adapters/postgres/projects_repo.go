@@ -1065,20 +1065,60 @@ func (r *ProjectsRepo) UnmergeRepository(ctx context.Context, ownerUserID, sourc
 		return domain.RepositoryMerge{}, err
 	}
 
+	restoredKey, keyReleased := domain.RestoreReleasedCanonicalKey(sourceID, src.CanonicalKey, merge.TransferredAliases)
+	restoredName, nameReleased := domain.RestoreReleasedDisplayName(sourceID, src.DisplayName)
+
+	// Refuse before mutating anything if the target (or another repository) still occupies
+	// the original canonical key or display name that was released during the merge.
+	if keyReleased {
+		var conflictID int64
+		err := r.q(ctx).QueryRow(ctx, `
+			SELECT id FROM repositories
+			WHERE owner_user_id = $1 AND id <> $2 AND lower(canonical_key) = lower($3)
+			LIMIT 1`,
+			ownerUserID, sourceID, restoredKey,
+		).Scan(&conflictID)
+		if err == nil {
+			return domain.RepositoryMerge{}, fmt.Errorf("unmerge canonical key conflict: %w", domain.ErrConflict)
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return domain.RepositoryMerge{}, fmt.Errorf("check unmerge canonical key conflict: %w", err)
+		}
+	}
+	if nameReleased {
+		var conflictID int64
+		err := r.q(ctx).QueryRow(ctx, `
+			SELECT id FROM repositories
+			WHERE owner_user_id = $1 AND id <> $2 AND lower(display_name) = lower($3)
+			LIMIT 1`,
+			ownerUserID, sourceID, restoredName,
+		).Scan(&conflictID)
+		if err == nil {
+			return domain.RepositoryMerge{}, fmt.Errorf("unmerge display name conflict: %w", domain.ErrConflict)
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return domain.RepositoryMerge{}, fmt.Errorf("check unmerge display name conflict: %w", err)
+		}
+	}
+
 	// Remove source's canonical key alias from target and move remaining transferred aliases back.
 	for _, a := range merge.TransferredAliases {
-		if strings.EqualFold(a, src.CanonicalKey) {
-			_, _ = r.q(ctx).Exec(ctx, `
+		if strings.EqualFold(a, restoredKey) {
+			if _, err := r.q(ctx).Exec(ctx, `
 				DELETE FROM repository_key_aliases
-				WHERE repository_id = $1 AND alias_key = $2`,
+				WHERE repository_id = $1 AND lower(alias_key) = lower($2)`,
 				merge.TargetRepositoryID, a,
-			)
+			); err != nil {
+				return domain.RepositoryMerge{}, fmt.Errorf("delete restored canonical key alias: %w", err)
+			}
 		} else {
-			_, _ = r.q(ctx).Exec(ctx, `
+			if _, err := r.q(ctx).Exec(ctx, `
 				UPDATE repository_key_aliases SET repository_id = $1
-				WHERE repository_id = $2 AND alias_key = $3`,
+				WHERE repository_id = $2 AND lower(alias_key) = lower($3)`,
 				sourceID, merge.TargetRepositoryID, a,
-			)
+			); err != nil {
+				return domain.RepositoryMerge{}, fmt.Errorf("restore transferred alias: %w", err)
+			}
 		}
 	}
 
@@ -1091,13 +1131,17 @@ func (r *ProjectsRepo) UnmergeRepository(ctx context.Context, ownerUserID, sourc
 		)
 	}
 
-	// Restore source repository.
+	// Restore source repository (including its original canonical key and display name if released).
 	if _, err := r.q(ctx).Exec(ctx, `
 		UPDATE repositories
-		SET merged_into_id = NULL, merged_at = NULL, merged_by = NULL, updated_at = $1
-		WHERE id = $2`,
-		now.UTC(), sourceID,
+		SET canonical_key = $1, display_name = $2,
+		    merged_into_id = NULL, merged_at = NULL, merged_by = NULL, updated_at = $3
+		WHERE id = $4`,
+		restoredKey, restoredName, now.UTC(), sourceID,
 	); err != nil {
+		if isUniqueViolation(err) {
+			return domain.RepositoryMerge{}, fmt.Errorf("restore merged repository: %w", domain.ErrConflict)
+		}
 		return domain.RepositoryMerge{}, fmt.Errorf("restore merged repository: %w", err)
 	}
 

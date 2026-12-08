@@ -690,6 +690,36 @@ func NextDisplayNameCandidatesForRemoteChange(oldDisplayName, oldCanonicalKey, n
 	return out
 }
 
+// RestoreReleasedCanonicalKey recovers the original canonical key of a merged repository
+// whose key was temporarily prefixed with "merged:<id>:" when the surviving repository
+// took over that remote. When the key was truncated to ProjectCanonicalKeyMax, it recovers
+// the full key from transferredAliases[0] if it matches.
+func RestoreReleasedCanonicalKey(repoID int64, currentKey string, transferredAliases []string) (originalKey string, wasReleased bool) {
+	prefix := fmt.Sprintf("merged:%d:", repoID)
+	if !strings.HasPrefix(currentKey, prefix) {
+		return currentKey, false
+	}
+	rest := strings.TrimPrefix(currentKey, prefix)
+	if len(transferredAliases) > 0 {
+		first := strings.TrimSpace(transferredAliases[0])
+		if first != "" && strings.HasPrefix(strings.ToLower(first), strings.ToLower(rest)) {
+			return first, true
+		}
+	}
+	return rest, true
+}
+
+// RestoreReleasedDisplayName recovers the original display name of a merged repository
+// whose display name was temporarily suffixed with " (merged #<id>)" when the surviving
+// repository took over that display name.
+func RestoreReleasedDisplayName(repoID int64, currentName string) (originalName string, wasReleased bool) {
+	suffix := fmt.Sprintf(" (merged #%d)", repoID)
+	if !strings.HasSuffix(currentName, suffix) {
+		return currentName, false
+	}
+	return strings.TrimSuffix(currentName, suffix), true
+}
+
 // BuildPreflightOptions builds the anti-leak pre-flight context for ownRepo from the owner's
 // repositories (including merged ones), key aliases, forge host aliases, and machine names.
 // Repositories merged into ownRepo (directly or transitively) belong to the same project:
