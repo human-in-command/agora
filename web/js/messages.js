@@ -11,7 +11,7 @@
 import { $$, sessionAddress, api, copyNotice, copyButton, clear, copyText, errorBox, h, HUMAN_TYPE, identText, doSessionName,
   sessionStyle, tag, when, timeDateWhen } from './core.js';
 import { anchorStep } from './anchor-pure.js';
-import { createRefsStore, mergeRefs, splitRefs } from './refs-pure.js';
+import { createRefsStore, mergeRefs, renderRefText, splitRefs } from './refs-pure.js';
 import { slice, EVERYTHING, SLICE } from './mounting-pure.js';
 import { parseBlocks, closingContent, textToCopy } from './markdown-pure.js';
 import { lineEl, attachmentEl, wireMarkdown, enlargeImage, thumbnail, icon as attachmentIcon } from './attachments.js';
@@ -2508,6 +2508,11 @@ export function refNodes(text, withoutLink) {
     }
   }
   return out;
+}
+
+/** Plain readable text with resolved Agora references expanded to their labels (for aria-label, title). */
+export function refPlainText(text) {
+  return renderRefText(text, resolvedRefs);
 }
 
 function lines(s, withoutLink) {

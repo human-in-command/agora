@@ -48,3 +48,44 @@ func (rt *Router) handleUIMessageThread(w http.ResponseWriter, r *http.Request) 
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{"message_id": messageID, "thread_id": threadID})
 }
+
+// handleUIDeckThread resolves a unified document (deck) ID to a visible thread,
+// for unchecked clickable `[[doc:N]]` / `doc #N` references of the web UI.
+// Prefers the origin thread when visible; a deck in invisible threads answers
+// identically to a non-existent deck (no existence leak).
+func (rt *Router) handleUIDeckThread(w http.ResponseWriter, r *http.Request) {
+	actor, err := rt.requireUIOperator(r)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	deckID, err := parsePositiveID(r.PathValue("deck_id"), "deck_id")
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	notFound := domain.NotFound(apiv3.CodeNotFound, "Document not found.", "Verify the document ID.")
+	if rt.deps.DB == nil {
+		WriteError(w, r, rt.deps.Logger, notFound)
+		return
+	}
+	var threadID int64
+	err = rt.deps.DB.QueryRow(r.Context(), `
+		SELECT dt.thread_id
+		FROM deck_threads dt
+		JOIN threads t ON t.id = dt.thread_id
+		WHERE dt.deck_id = $1
+		  AND `+userSeesThreadSQL("t", "$2")+`
+		ORDER BY dt.is_origin DESC, dt.thread_id ASC
+		LIMIT 1
+	`, deckID, actor.UserID).Scan(&threadID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			WriteError(w, r, rt.deps.Logger, notFound)
+			return
+		}
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("resolve deck %d thread: %w", deckID, err))
+		return
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{"deck_id": deckID, "thread_id": threadID})
+}
