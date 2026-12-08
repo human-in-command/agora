@@ -1404,22 +1404,26 @@ export function lentPlaces(q, n) {
 }
 
 /**
- * The bite of a repository island into the quarter of the team it lends agents to: the smallest
- * circle holding both the island and the circle of its lent agents (its radius grows, its
- * center slides towards the quarter). It stays a circle. `null` when the island already holds
- * them. `island`: {x, z, R}; `anchors`: positions of the lent agents.
+ * The plan of a repository island lending agents to ONE team: the island keeps its radius, its
+ * center moves along the quarter's middle ray until the part of the circle inside the quarter
+ * (measured across the circle, from the quarter's inner edge) equals the share of lent agents,
+ * between a quarter and a half. The agents at home gather in the part outside the quarter, the
+ * lent ones in the part inside. `island`: {R}; `quarter`: {rIn, aMid}.
+ * Returns the new center, the gathering point and scale of the home agents (their layout around
+ * the old center, shrunk), the center of the lent group and the unit vectors (radial, tangent).
  */
-export function lentBite(island, anchors) {
-  if (!island || !anchors || !anchors.length) return null;
-  const x = anchors.reduce((a, p) => a + p.x, 0) / anchors.length;
-  const z = anchors.reduce((a, p) => a + p.z, 0) / anchors.length;
-  const spread = Math.max(...anchors.map((p) => Math.hypot(p.x - x, p.z - z)));
-  const r2 = Math.min(24, Math.max(16, spread + 14));
-  const d = Math.hypot(x - island.x, z - island.z);
-  if (d + r2 <= island.R) return null;
-  const R = (d + island.R + r2) / 2;
-  const k = (R - island.R) / d;
-  return { x: island.x + (x - island.x) * k, z: island.z + (z - island.z) * k, R };
+export function lentPlan(island, quarter, homeCount, lentCount) {
+  const R = island.R;
+  const share = Math.min(0.5, Math.max(0.25, lentCount / Math.max(1, homeCount + lentCount)));
+  const D = quarter.rIn + (2 * share - 1) * R;
+  const ux = Math.cos(quarter.aMid), uz = Math.sin(quarter.aMid);
+  const center = { x: ux * D, z: uz * D };
+  return {
+    share, center, R,
+    home: { x: center.x - ux * share * R, z: center.z - uz * share * R, scale: (1 - share) * 0.8 },
+    lent: { x: center.x + ux * (1 - share) * R, z: center.z + uz * (1 - share) * R },
+    u: { x: ux, z: uz }, t: { x: -uz, z: ux },
+  };
 }
 
 /**
@@ -1427,7 +1431,7 @@ export function lentBite(island, anchors) {
  * enough, so that the larger circle covers none of them; they keep clear of each other too.
  * Mutates `x` and `z` of `others`; returns the ones that moved.
  */
-export function makeRoomForBite(bite, others, gap = 8, passes = 10) {
+export function makeRoomForBite(bite, others, gap = 24, passes = 10) {
   const moved = new Set();
   const push = (o, fx, fz, d, need) => {
     const ux = d > 1e-6 ? fx / d : 1, uz = d > 1e-6 ? fz / d : 0;
@@ -1636,7 +1640,6 @@ export function layoutG5(entry, settings = G5) {
 
   // Compute B2 perimeter (team quarters, satellite circles, outer org ring) when sharing is active.
   let b2 = null;
-  let stretches = new Map();
   const satByName = new Map();
   const satById = new Map();
   const quarterById = new Map();
@@ -1765,29 +1768,36 @@ export function layoutG5(entry, settings = G5) {
         posS.set(s.id, { x: s.x, y: t.y, z: s.z, h: t.h });
       }
     }
-    // the island of a repository whose agents are lent to ONE team grows and slides to bite
-    // into that quarter (its other agents stay inside, on the side at home); the neighbors that
-    // it would cover move apart
-    stretches = new Map();
+    // the island of a repository whose agents are lent to ONE team moves its center towards that
+    // quarter (same radius), by the share of lent agents; its home agents gather on the side at
+    // home, the lent ones in the quarter; the neighbors it would cover move apart
     const lentByRepo = new Map();
     for (const s of lentSessions) {
       if (s.x === undefined) continue;
       if (!lentByRepo.has(s.repo)) lentByRepo.set(s.repo, []);
       lentByRepo.get(s.repo).push(s);
     }
+    const place = (n, x, z) => {
+      n.x = x; n.z = z;
+      const t = columnHead(n.pct, r);
+      posS.set(n.id, { x, y: t.y, z, h: t.h });
+    };
     for (const [repo, list] of lentByRepo) {
       const island = O.find((il) => il.repo === repo);
-      if (!island || new Set(list.map((s) => s.lentTeam)).size !== 1) continue;
-      const st = lentBite(island, list);
-      if (!st) continue;
-      stretches.set(repo, st);
+      const teamIds = new Set(list.map((s) => s.lentTeam));
+      const q = teamIds.size === 1 ? quarterById.get([...teamIds][0]) : null;
+      if (!island || island.ghost || !q || !island.m.length) continue;
+      const plan = lentPlan(island, q, island.m.length, list.length);
+      island.x = plan.center.x; island.z = plan.center.z;
+      for (const n of island.m) place(n, plan.home.x + n.lx * plan.home.scale, plan.home.z + n.lz * plan.home.scale);
+      const step = Math.min(18, (plan.R * 1.2) / Math.max(1, list.length));
+      list.forEach((n, i) => {
+        const off = (i - (list.length - 1) / 2) * step;
+        place(n, plan.lent.x + plan.t.x * off, plan.lent.z + plan.t.z * off);
+      });
       const others = O.filter((il) => il !== island && !il.ghost);
-      for (const il of makeRoomForBite(st, others)) {
-        for (const n of il.m) {
-          n.x = il.x + n.lx; n.z = il.z + n.lz;
-          const t = columnHead(n.pct, r);
-          posS.set(n.id, { x: n.x, y: t.y, z: n.z, h: t.h });
-        }
+      for (const il of makeRoomForBite({ x: island.x, z: island.z, R: island.R }, others)) {
+        for (const n of il.m) place(n, il.x + n.lx, il.z + n.lz);
       }
     }
     unmatchedExt.forEach((s, i) => {
@@ -1944,7 +1954,6 @@ export function layoutG5(entry, settings = G5) {
   return {
     sessions: posS, fils: posFrom, humains: posH, regle: rule, etage: r.etage, etages: floors, memoire: memory,
     iles: O.map((island) => ({ repo: island.repo, x: island.x, z: island.z, R: island.R, n: island.m.length, travail: island.travail,
-      ...(stretches.has(island.repo) ? { mord: stretches.get(island.repo) } : {}),
       membres: island.m.map((n) => n.id), ...(island.ghost ? { fade: island.fade } : {}) })),
     decay: { gliding: !!glide, next: nextWake },
     ...(b2 ? { b2 } : {}),

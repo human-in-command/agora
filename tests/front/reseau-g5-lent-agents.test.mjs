@@ -1,7 +1,7 @@
 // My agents lent to a team sit in that team's quarter of the Network view (network-g5-pure.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lentTeamOf, lentByTeam, lentPlaces, lentBite, makeRoomForBite } from '../../web/js/network-g5-pure.js';
+import { lentTeamOf, lentByTeam, lentPlaces, lentPlan, makeRoomForBite } from '../../web/js/network-g5-pure.js';
 
 const sharing = { teams: [{ id: 2, name: 'Studio' }, { id: 5, name: 'Ops' }] };
 
@@ -35,19 +35,31 @@ test('lentPlaces: inside the wedge, on its inner edge, one place per agent', () 
   assert.ok(angles[0] < angles[1] && angles[1] < angles[2]);
 });
 
-test('lentBite: a circle holding both the island and its lent agents, bigger and shifted', () => {
-  const island = { x: 0, z: 0, R: 40 };
-  const b = lentBite(island, [{ x: 200, z: 0 }, { x: 200, z: 20 }]);
-  assert.ok(b.R > island.R);
-  assert.ok(b.x > 0);
-  // the island and the agents stay inside the new circle
-  assert.ok(Math.hypot(b.x - island.x, b.z - island.z) + island.R <= b.R + 1e-6);
-  for (const p of [{ x: 200, z: 0 }, { x: 200, z: 20 }]) assert.ok(Math.hypot(b.x - p.x, b.z - p.z) <= b.R);
+test('lentPlan: the share inside the quarter follows the share of lent agents, between 1/4 and 1/2', () => {
+  const q = { rIn: 800, aMid: 0 };
+  const radial = (p) => p.center.x;
+  // one lent out of four: a quarter of the diameter is past the inner edge
+  const quarter = lentPlan({ R: 100 }, q, 3, 1);
+  assert.equal(quarter.share, 0.25);
+  assert.ok(Math.abs(quarter.center.x + quarter.R - q.rIn - 2 * 0.25 * quarter.R) < 1e-9);
+  // one lent out of ten: bounded below at 1/4 ; all lent: bounded above at 1/2 (center on the edge)
+  assert.equal(lentPlan({ R: 100 }, q, 9, 1).share, 0.25);
+  const half = lentPlan({ R: 100 }, q, 0, 4);
+  assert.equal(half.share, 0.5);
+  assert.ok(Math.abs(radial(half) - q.rIn) < 1e-9);
+  assert.equal(lentPlan({ R: 100 }, q, 1, 1).share, 0.5);
+  assert.ok(Math.abs(lentPlan({ R: 100 }, q, 2, 1).share - 1 / 3) < 1e-9);
 });
 
-test('lentBite: nothing to do when the island already holds the agents, or without agents', () => {
-  assert.equal(lentBite({ x: 0, z: 0, R: 80 }, [{ x: 10, z: 0 }]), null);
-  assert.equal(lentBite({ x: 0, z: 0, R: 40 }, []), null);
+test('lentPlan: home agents sit outside the quarter, lent agents inside, all within the circle', () => {
+  const q = { rIn: 800, aMid: 0 };
+  const p = lentPlan({ R: 100 }, q, 3, 1);
+  assert.ok(p.lent.x > q.rIn);
+  // the home layout (radius R around its point, shrunk) stays inside the circle and outside the quarter
+  const far = p.home.x + 100 * p.home.scale;
+  assert.ok(far <= p.center.x + p.R);
+  assert.ok(p.home.x < q.rIn);
+  assert.ok(Math.abs(p.home.x - p.center.x) + 100 * p.home.scale <= p.R);
 });
 
 test('makeRoomForBite: covered neighbors move apart, others stay', () => {
