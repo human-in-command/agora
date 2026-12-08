@@ -49,7 +49,11 @@ const (
 	WeekAheadWeight       = 1.0
 	WeekWeightNoReset     = 0.25
 	WeekOnlyWeight        = 0.85
+	WeekOnlyPaceFloor     = 0.25
 	WeekBrakeThreshold    = 70.0
+	WeekBrakeRampPts      = 10.0
+	WeekExhaustionStart   = 90.0
+	WeekExhaustionFull    = 95.0
 	WeekOverheatWeight    = 1.5
 	SaturationThreshold   = 100.0
 	ActiveSessionLoadPts  = 6.0
@@ -904,21 +908,38 @@ func ClassifyInFlightSession(inTurn bool, activityState string, startedAt, lastM
 	return "dormant"
 }
 
+// weeklyPenalty returns the weekly window's additive contribution and its
+// brake candidate. When the reset date is known, both follow the linear pace
+// up to that date: an account behind its pace close to its reset still has
+// quota to spend, so it must not look busier than one far ahead of its pace
+// with days left. The brake ramps in over WeekBrakeRampPts of lead instead of
+// jumping, so crossing the pace line never flips all routing at once. A
+// nearly exhausted window keeps its full brake whatever its pace: between
+// WeekExhaustionStart and WeekExhaustionFull the pace relief fades out, so an
+// account about to be cut off before its reset is still avoided.
 func weeklyPenalty(weekUsage float64, weekReset *time.Time, now time.Time, with5h bool) (float64, float64) {
 	brake := 0.0
 	if weekUsage > WeekBrakeThreshold {
 		brake = WeekBrakeThreshold + (weekUsage-WeekBrakeThreshold)*WeekOverheatWeight
-	}
-	if !with5h {
-		return weekUsage * WeekOnlyWeight, brake
 	}
 	if !now.IsZero() && weekReset != nil {
 		remaining := weekReset.Sub(now)
 		if remaining > 0 && remaining <= WeekDuration {
 			elapsedPct := 100.0 * (WeekDuration.Seconds() - remaining.Seconds()) / WeekDuration.Seconds()
 			ahead := math.Max(0.0, weekUsage-elapsedPct)
-			return ahead * WeekAheadWeight, brake
+			paceFactor := math.Min(1.0, ahead/WeekBrakeRampPts)
+			exhaustFactor := math.Min(1.0, math.Max(0.0, (weekUsage-WeekExhaustionStart)/(WeekExhaustionFull-WeekExhaustionStart)))
+			brake *= math.Max(paceFactor, exhaustFactor)
+			if with5h {
+				return ahead * WeekAheadWeight, brake
+			}
+			// Without a 5-hour window the usage floor keeps accounts that are
+			// all behind their pace ordered by how much they have used.
+			return ahead*WeekAheadWeight + weekUsage*WeekOnlyPaceFloor, brake
 		}
+	}
+	if !with5h {
+		return weekUsage * WeekOnlyWeight, brake
 	}
 	return weekUsage * WeekWeightNoReset, brake
 }
