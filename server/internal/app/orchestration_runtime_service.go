@@ -1585,40 +1585,25 @@ func (s *OrchestrationService) PutConnectorSessionMetrics(
 		autoCfg.Threshold = domain.DefaultAutoSuccessorThreshold
 	}
 
-	acks := make([]ConnectorSessionAck, 0, len(items))
-	for _, it := range items {
-		sess, err := s.sessions.GetSessionByID(ctx, it.SessionID)
-		if err != nil {
-			if errors.Is(err, domain.ErrNotFound) {
-				acks = append(acks, ConnectorSessionAck{
-					SessionID: it.SessionID,
-					Taken:     false,
-					Code:      "unknown",
-					Reason:    "Session was not found.",
-				})
-				continue
-			}
-			return nil, err
-		}
-		if sess.MachineID != actor.MachineID {
-			acks = append(acks, ConnectorSessionAck{
-				SessionID: it.SessionID,
-				Taken:     false,
-				Code:      "foreign_machine",
-				Reason:    "Session belongs to another machine.",
-			})
+	// Phase 1: one read for the whole batch, then per-item ownership checks.
+	guards, err := s.loadConnectorGuards(ctx, sessionIDsOf(items, func(it ConnectorSessionMetricInput) int64 { return it.SessionID }))
+	if err != nil {
+		return nil, err
+	}
+	type metricWork struct {
+		it     ConnectorSessionMetricInput
+		nature string
+		mState string
+		before *int
+	}
+	acks := make([]ConnectorSessionAck, len(items))
+	work := make([]*metricWork, len(items))
+	recs := make([]domain.SessionMetricRecord, 0, len(items))
+	for i, it := range items {
+		if ack, refused := refuseConnectorItem(it.SessionID, actor.MachineID, guards); refused {
+			acks[i] = ack
 			continue
 		}
-		if sess.EndedAt != nil {
-			acks = append(acks, ConnectorSessionAck{
-				SessionID: it.SessionID,
-				Taken:     false,
-				Code:      "session_ended",
-				Reason:    "Session has already ended.",
-			})
-			continue
-		}
-
 		nature := strings.ToLower(strings.TrimSpace(it.Nature))
 		switch nature {
 		case "fill", "remplissage":
@@ -1647,17 +1632,8 @@ func (s *OrchestrationService) PutConnectorSessionMetrics(
 				"version": it.Version,
 			})
 		}
-
-		var beforeCtxUsed *int
-		compRepo, hasCompRepo := s.repo.(ports.CompactionLifecycleRepository)
-		if hasCompRepo && it.ContextUsed != nil {
-			if prev, gErr := compRepo.GetSessionContextUsed(ctx, it.SessionID); gErr == nil {
-				beforeCtxUsed = prev
-			}
-		}
-
 		measuredAt := now
-		rec := domain.SessionMetricRecord{
+		recs = append(recs, domain.SessionMetricRecord{
 			SessionID:    it.SessionID,
 			ContextUsed:  it.ContextUsed,
 			ContextMax:   it.ContextMax,
@@ -1670,25 +1646,43 @@ func (s *OrchestrationService) PutConnectorSessionMetrics(
 			Reasoning:    strings.TrimSpace(it.Reasoning),
 			Capabilities: capsJSON,
 			InTurn:       it.InTurn,
-		}
-		var observedCompactions []int64
+		})
+		work[i] = &metricWork{it: it, nature: nature, mState: mState, before: guards[it.SessionID].ContextUsed}
+	}
+
+	// Phase 2: one transaction (one commit) for every accepted session.
+	compRepo, hasCompRepo := s.repo.(ports.CompactionLifecycleRepository)
+	observed := make(map[int64][]int64)
+	if len(recs) > 0 {
 		if err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
-			if err := s.repo.UpsertSessionMetrics(txCtx, rec); err != nil {
+			if err := s.upsertSessionMetricsMany(txCtx, recs); err != nil {
 				return err
 			}
-			if hasCompRepo && beforeCtxUsed != nil && *beforeCtxUsed > 0 &&
-				it.ContextUsed != nil && nature != "cumulative" &&
-				float64(*it.ContextUsed) < float64(*beforeCtxUsed)*0.5 {
-				closedIDs, cErr := compRepo.CompleteOpenCompactionsForSession(txCtx, it.SessionID, *beforeCtxUsed, *it.ContextUsed, now)
+			for _, w := range work {
+				if w == nil || !hasCompRepo || w.before == nil || *w.before <= 0 ||
+					w.it.ContextUsed == nil || w.nature == "cumulative" ||
+					!(float64(*w.it.ContextUsed) < float64(*w.before)*0.5) {
+					continue
+				}
+				closedIDs, cErr := compRepo.CompleteOpenCompactionsForSession(txCtx, w.it.SessionID, *w.before, *w.it.ContextUsed, now)
 				if cErr != nil {
 					return cErr
 				}
-				observedCompactions = closedIDs
+				observed[w.it.SessionID] = closedIDs
 			}
 			return nil
 		}); err != nil {
 			return nil, err
 		}
+	}
+
+	// Phase 3: presence and automatic handoff, per accepted session.
+	for i, w := range work {
+		if w == nil {
+			continue
+		}
+		it, nature, mState := w.it, w.nature, w.mState
+		observedCompactions := observed[it.SessionID]
 		if it.InTurn != nil {
 			inTurn := *it.InTurn
 			s.mergeSessionPresence(ctx, it.SessionID, now, func(p *ports.SessionPresence) {
@@ -1726,6 +1720,11 @@ func (s *OrchestrationService) PutConnectorSessionMetrics(
 					!onCooldown &&
 					!onRefusalCooldown &&
 					!globalRateLimited {
+					sess, sErr := s.sessions.GetSessionByID(ctx, it.SessionID)
+					if sErr != nil {
+						acks[i] = ConnectorSessionAck{SessionID: it.SessionID, Taken: true, ObservedCompactions: observedCompactions}
+						continue
+					}
 					ctxUsed := *it.ContextUsed
 					thresh := autoCfg.Threshold
 					handoffTool := ""
@@ -1783,12 +1782,12 @@ func (s *OrchestrationService) PutConnectorSessionMetrics(
 			}
 		}
 
-		acks = append(acks, ConnectorSessionAck{
+		acks[i] = ConnectorSessionAck{
 			SessionID:            it.SessionID,
 			Taken:                true,
 			AutoHandoffTriggered: autoTriggered,
 			ObservedCompactions:  observedCompactions,
-		})
+		}
 	}
 	if len(acks) > 0 {
 		s.publishUIEvent(ctx, actor.UserID, "session.metrics", map[string]any{
@@ -1938,125 +1937,154 @@ func (s *OrchestrationService) PutConnectorActivity(
 	now := s.clock.Now().UTC()
 	minute := now.Truncate(time.Minute)
 
-	acks := make([]ConnectorSessionAck, 0, len(items))
-	for _, it := range items {
-		sess, err := s.sessions.GetSessionByID(ctx, it.SessionID)
-		if err != nil {
-			if errors.Is(err, domain.ErrNotFound) {
-				acks = append(acks, ConnectorSessionAck{
-					SessionID: it.SessionID,
-					Taken:     false,
-					Code:      "unknown",
-					Reason:    "Session was not found.",
-				})
-				continue
-			}
-			return nil, err
-		}
-		if sess.MachineID != actor.MachineID {
-			acks = append(acks, ConnectorSessionAck{
-				SessionID: it.SessionID,
-				Taken:     false,
-				Code:      "foreign_machine",
-				Reason:    "Session belongs to another machine.",
-			})
+	// Phase 1: one read for the whole batch, then per-item ownership checks.
+	guards, err := s.loadConnectorGuards(ctx, sessionIDsOf(items, func(it ConnectorActivityInput) int64 { return it.SessionID }))
+	if err != nil {
+		return nil, err
+	}
+	type activityWork struct {
+		it        ConnectorActivityInput
+		normState string
+		hasTokens bool
+		curr      domain.SessionTokenBaseline
+		workByMin map[time.Time]int
+	}
+	acks := make([]ConnectorSessionAck, len(items))
+	work := make([]*activityWork, len(items))
+	var presenceIDs []int64
+	for i, it := range items {
+		if ack, refused := refuseConnectorItem(it.SessionID, actor.MachineID, guards); refused {
+			acks[i] = ack
 			continue
 		}
-		if sess.EndedAt != nil {
-			acks = append(acks, ConnectorSessionAck{
-				SessionID: it.SessionID,
-				Taken:     false,
-				Code:      "session_ended",
-				Reason:    "Session has already ended.",
-			})
-			continue
-		}
-
-		normState := normalizeActivityState(it.State)
-		hasTokens := it.InputTokens != nil || it.OutputTokens != nil || it.CacheReadTokens != nil || it.CacheWriteTokens != nil || it.Requests != nil
-
-		var currTokens domain.SessionTokenBaseline
-		if hasTokens {
+		w := &activityWork{it: it, normState: normalizeActivityState(it.State)}
+		w.hasTokens = it.InputTokens != nil || it.OutputTokens != nil || it.CacheReadTokens != nil || it.CacheWriteTokens != nil || it.Requests != nil
+		if w.hasTokens {
 			if it.InputTokens != nil && *it.InputTokens > 0 {
-				currTokens.Input = *it.InputTokens
+				w.curr.Input = *it.InputTokens
 			}
 			if it.OutputTokens != nil && *it.OutputTokens > 0 {
-				currTokens.Output = *it.OutputTokens
+				w.curr.Output = *it.OutputTokens
 			}
 			if it.CacheReadTokens != nil && *it.CacheReadTokens > 0 {
-				currTokens.CacheRead = *it.CacheReadTokens
+				w.curr.CacheRead = *it.CacheReadTokens
 			}
 			if it.CacheWriteTokens != nil && *it.CacheWriteTokens > 0 {
-				currTokens.CacheWrite = *it.CacheWriteTokens
+				w.curr.CacheWrite = *it.CacheWriteTokens
 			}
 			if it.Requests != nil && *it.Requests >= 0 {
 				v := *it.Requests
-				currTokens.Requests = &v
+				w.curr.Requests = &v
 			}
 		}
-
-		// Credit working seconds since the previous activity report when the session was working.
-		var workByMin map[time.Time]int
-		if normState != "" {
-			if prevMap := s.GetSessionPresences(ctx, []int64{it.SessionID}); len(prevMap) > 0 {
-				if prev, ok := prevMap[it.SessionID]; ok {
-					workByMin = distributeWorkingSeconds(prev.ActivityState, prev.ActivityAt, now)
-				}
+		if w.normState != "" {
+			presenceIDs = append(presenceIDs, it.SessionID)
+		}
+		work[i] = w
+	}
+	// Credit working seconds since the previous activity report when the session was working.
+	if len(presenceIDs) > 0 {
+		prevMap := s.GetSessionPresences(ctx, presenceIDs)
+		for _, w := range work {
+			if w == nil || w.normState == "" {
+				continue
+			}
+			if prev, ok := prevMap[w.it.SessionID]; ok {
+				w.workByMin = distributeWorkingSeconds(prev.ActivityState, prev.ActivityAt, now)
 			}
 		}
+	}
 
+	// Phase 2: one transaction (one commit) for every accepted session.
+	accepted := 0
+	for _, w := range work {
+		if w != nil {
+			accepted++
+		}
+	}
+	var closedReqs []closedPermissionRequest
+	if accepted > 0 {
+		sequential := hasDuplicateIDs(sessionIDsOf(items, func(it ConnectorActivityInput) int64 { return it.SessionID }))
 		if err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
-			var delta *domain.SessionTokenBaseline
-			if hasTokens {
-				base, err := s.repo.GetSessionTokenBaseline(txCtx, it.SessionID)
-				if err != nil {
+			var lines []domain.ActivityMinuteRecord
+			var mrecs []domain.SessionMetricRecord
+			flush := func() error {
+				if err := s.upsertActivityMinutesMany(txCtx, lines); err != nil {
 					return err
 				}
-				delta = computeTokenDelta(base, currTokens)
-			}
-
-			lines := buildActivityMinuteRecords(it.SessionID, minute, workByMin, delta)
-			for _, rec := range lines {
-				if err := s.repo.UpsertActivityMinute(txCtx, rec); err != nil {
+				if err := s.upsertSessionMetricsMany(txCtx, mrecs); err != nil {
 					return err
 				}
+				lines, mrecs = nil, nil
+				return nil
 			}
-
-			if hasTokens {
-				tNow := now
-				return s.repo.UpsertSessionMetrics(txCtx, domain.SessionMetricRecord{
-					SessionID:          it.SessionID,
-					TokensInput:        it.InputTokens,
-					TokensOutput:       it.OutputTokens,
-					TokensCacheRead:    it.CacheReadTokens,
-					TokensCacheWrite:   it.CacheWriteTokens,
-					TokensRequestCount: it.Requests,
-					TokensAt:           &tNow,
-				})
+			for _, w := range work {
+				if w == nil {
+					continue
+				}
+				it := w.it
+				var delta *domain.SessionTokenBaseline
+				if w.hasTokens {
+					base, err := s.repo.GetSessionTokenBaseline(txCtx, it.SessionID)
+					if err != nil {
+						return err
+					}
+					delta = computeTokenDelta(base, w.curr)
+				}
+				lines = append(lines, buildActivityMinuteRecords(it.SessionID, minute, w.workByMin, delta)...)
+				if w.hasTokens {
+					tNow := now
+					mrecs = append(mrecs, domain.SessionMetricRecord{
+						SessionID:          it.SessionID,
+						TokensInput:        it.InputTokens,
+						TokensOutput:       it.OutputTokens,
+						TokensCacheRead:    it.CacheReadTokens,
+						TokensCacheWrite:   it.CacheWriteTokens,
+						TokensRequestCount: it.Requests,
+						TokensAt:           &tNow,
+					})
+				}
+				if sequential {
+					// A session repeated in the batch must see its own earlier write.
+					if err := flush(); err != nil {
+						return err
+					}
+				}
+			}
+			if err := flush(); err != nil {
+				return err
+			}
+			for _, w := range work {
+				if w == nil || w.normState == "" {
+					continue
+				}
+				var perm *domain.PermissionBlock
+				if w.it.Permission != nil {
+					perm = domain.NewPermissionBlock(w.it.Permission.Tool, w.it.Permission.Description)
+				}
+				closed, txErr := s.followPermissionWait(txCtx, w.it.SessionID, w.normState, strings.TrimSpace(w.it.Detail), w.it.Since, perm, now)
+				if txErr != nil {
+					return txErr
+				}
+				closedReqs = append(closedReqs, closed...)
 			}
 			return nil
 		}); err != nil {
 			return nil, err
 		}
-		if normState != "" {
-			var perm *domain.PermissionBlock
-			if it.Permission != nil {
-				perm = domain.NewPermissionBlock(it.Permission.Tool, it.Permission.Description)
-			}
-			var closedReqs []closedPermissionRequest
-			if err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
-				var txErr error
-				closedReqs, txErr = s.followPermissionWait(txCtx, it.SessionID, normState, strings.TrimSpace(it.Detail), it.Since, perm, now)
-				return txErr
-			}); err != nil {
-				return nil, err
-			}
-			s.publishClosedPermissionRequests(ctx, closedReqs, now)
+	}
+	s.publishClosedPermissionRequests(ctx, closedReqs, now)
+
+	// Phase 3: presence, per accepted session.
+	for i, w := range work {
+		if w == nil {
+			continue
 		}
-		if normState != "" {
-			detail := truncateActivityDetail(it.Detail)
-			since := it.Since
-			s.mergeSessionPresence(ctx, it.SessionID, now, func(p *ports.SessionPresence) {
+		if w.normState != "" {
+			normState := w.normState
+			detail := truncateActivityDetail(w.it.Detail)
+			since := w.it.Since
+			s.mergeSessionPresence(ctx, w.it.SessionID, now, func(p *ports.SessionPresence) {
 				t := now
 				prevState := p.ActivityState
 				p.ActivityState = normState
@@ -2070,11 +2098,7 @@ func (s *OrchestrationService) PutConnectorActivity(
 				}
 			})
 		}
-
-		acks = append(acks, ConnectorSessionAck{
-			SessionID: it.SessionID,
-			Taken:     true,
-		})
+		acks[i] = ConnectorSessionAck{SessionID: w.it.SessionID, Taken: true}
 	}
 	if len(acks) > 0 {
 		s.publishUIEvent(ctx, actor.UserID, "session.activity", map[string]any{
