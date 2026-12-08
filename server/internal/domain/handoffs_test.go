@@ -60,6 +60,33 @@ func TestHandoffReminderConsignes(t *testing.T) {
 		t.Fatalf("expected numbered headings to match, got %q", got)
 	}
 
+	// French headings (straight or curly apostrophe, accented or unaccented) are accepted.
+	french := strings.Join([]string{
+		"## Mon rôle et ma posture",
+		"Coordinateur.",
+		"## Quand et comment je délègue",
+		"Délégation par lot.",
+		"## Consignes durables de l'humain",
+		"Aucun test local.",
+	}, "\n")
+	if got := HandoffReminderConsignes(french); got != "" {
+		t.Fatalf("expected French headings to match, got %q", got)
+	}
+	if n := HandoffMissingSectionCount(french); n != 0 {
+		t.Fatalf("HandoffMissingSectionCount(french) = %d, want 0", n)
+	}
+
+	frenchCurly := "### 1. Mon role et ma posture\n## 2) Quand et comment je delegue\n## 3. Consignes durables de l’humain\n"
+	if got := HandoffReminderConsignes(frenchCurly); got != "" {
+		t.Fatalf("expected ASCII/curly-apostrophe French headings to match, got %q", got)
+	}
+
+	// Mixed English and French headings are accepted.
+	mixed := "## My role and posture\n## Quand et comment je délègue\n## Durable instructions from the human\n"
+	if got := HandoffReminderConsignes(mixed); got != "" {
+		t.Fatalf("expected mixed EN/FR headings to match, got %q", got)
+	}
+
 	// Missing one heading.
 	missingOne := "## My role and posture\n## When and how I delegate\n## In progress\nworking"
 	gotOne := HandoffReminderConsignes(missingOne)

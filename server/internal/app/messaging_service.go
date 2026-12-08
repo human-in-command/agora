@@ -2060,7 +2060,7 @@ func (s *MessagingService) PostMessage(ctx context.Context, actor domain.Actor, 
 				SessionID: author.sessionID,
 			}
 			isQuestionForHuman := isReq && (len(in.Options) > 0 || len(humanRecipientIDs) > 0)
-			run := domain.JournalRunMessages(recent, cAuthor, conductLimit, isQuestionForHuman)
+			run := domain.JournalRunMessages(recent, cAuthor, now, conductLimit, isQuestionForHuman)
 			if domain.JournalRefused(run, s.conduct.JournalRefuseAt) {
 				return domain.InvalidInput(
 					domain.CodeJournalRefused,
@@ -2077,9 +2077,9 @@ func (s *MessagingService) PostMessage(ctx context.Context, actor domain.Actor, 
 				poorQ = domain.PoorQuestionReminder(firstHumanHandle, in.Options, content, in.Question)
 			}
 			contentLen := utf8.RuneCountInString(content)
-			longRem := domain.LongReminder(contentLen, summary != "", s.conduct.LongOver)
+			longRem := domain.LongReminder(kind, contentLen, summary != "", s.conduct.LongOver)
 			journalRem := domain.JournalReminder(run, s.conduct.JournalThreshold)
-			burstRem := domain.BurstReminder(domain.SecondsForBurst(recent, cAuthor, now, isQuestionForHuman), s.conduct.BurstWindowSec)
+			burstRem := domain.BurstReminder(domain.SecondsForBurst(recent, cAuthor, now, kind, isQuestionForHuman), s.conduct.BurstWindowSec)
 			var goalRem *domain.ConductReminder
 			if reviewedAt := domain.GoalReviewedAt(th.Goal, th.GoalReviewedAt, th.CreatedAt); reviewedAt != nil {
 				if now.Sub(*reviewedAt) >= time.Duration(domain.DefaultGoalStaleDays)*24*time.Hour {
@@ -2111,10 +2111,10 @@ func (s *MessagingService) PostMessage(ctx context.Context, actor domain.Actor, 
 				prevChars:           domain.PrevAuthorMessageChars(recent, cAuthor),
 				winnerRule:          winnerRule,
 				alsoTriggered:       domain.AlsoTriggeredConductRules(winnerRule, poorQ, longRem, journalRem, burstRem, goalRem),
-				isLongWithSummary:   s.conduct.LongOver > 0 && contentLen > s.conduct.LongOver && summary != "",
+				isLongWithSummary:   kind == domain.MessageKindMessage && s.conduct.LongOver > 0 && contentLen > s.conduct.LongOver && summary != "",
 				isGoodHumanQuestion: isReq && len(humanRecipientIDs) > 0 && (len(in.RequestRecipients) > 0 || in.Question) && poorQ == nil,
 				journalWaited:       run == 1 && journalRem == nil,
-				burstFollowed:       domain.CountsAsBurstFollowUp(recent, cAuthor, now, isQuestionForHuman, s.conduct.BurstWindowSec),
+				burstFollowed:       domain.CountsAsBurstFollowUp(recent, cAuthor, now, kind, isQuestionForHuman, s.conduct.BurstWindowSec),
 			}
 		}
 

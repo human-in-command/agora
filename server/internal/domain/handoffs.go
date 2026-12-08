@@ -38,11 +38,32 @@ const (
 	HandoffHeadingDurableInstructions = "## Durable instructions from the human"
 )
 
-// HandoffContinuitySections lists the three continuity headings checked on deposit.
+// HandoffContinuitySections lists the three canonical English continuity
+// headings reported when missing on deposit.
 var HandoffContinuitySections = []string{
 	HandoffHeadingRoleAndPosture,
 	HandoffHeadingWhenIDelegate,
 	HandoffHeadingDurableInstructions,
+}
+
+// handoffContinuitySectionVariants pairs each canonical English heading with
+// its accepted French equivalents (accented, ASCII, and curly apostrophe).
+var handoffContinuitySectionVariants = [][]string{
+	{
+		HandoffHeadingRoleAndPosture,
+		"Mon rôle et ma posture",
+		"Mon role et ma posture",
+	},
+	{
+		HandoffHeadingWhenIDelegate,
+		"Quand et comment je délègue",
+		"Quand et comment je delegue",
+	},
+	{
+		HandoffHeadingDurableInstructions,
+		"Consignes durables de l'humain",
+		"Consignes durables de l’humain",
+	},
 }
 
 // Handoff end modes recorded on completed handoffs.
@@ -299,12 +320,21 @@ func handoffContainsSection(text, section string) bool {
 	return re.MatchString(text)
 }
 
+func handoffContainsAnySection(text string, variants []string) bool {
+	for _, v := range variants {
+		if handoffContainsSection(text, v) {
+			return true
+		}
+	}
+	return false
+}
+
 // HandoffMissingSectionCount returns how many of the three required continuity
-// headings are missing from handoffNote.
+// headings (accepted in English or French) are missing from handoffNote.
 func HandoffMissingSectionCount(handoffNote string) int {
 	missing := 0
-	for _, sec := range HandoffContinuitySections {
-		if !handoffContainsSection(handoffNote, sec) {
+	for _, variants := range handoffContinuitySectionVariants {
+		if !handoffContainsAnySection(handoffNote, variants) {
 			missing++
 		}
 	}
@@ -312,13 +342,13 @@ func HandoffMissingSectionCount(handoffNote string) int {
 }
 
 // HandoffReminderConsignes returns a non-blocking advisory warning when any of
-// the three continuity headings is missing from the deposited handoff note.
-// Returns "" when all three headings are present.
+// the three continuity headings (English or French) is missing from the
+// deposited handoff note. Returns "" when all three headings are present.
 func HandoffReminderConsignes(handoffNote string) string {
 	var missing []string
-	for _, sec := range HandoffContinuitySections {
-		if !handoffContainsSection(handoffNote, sec) {
-			label := strings.TrimSpace(strings.TrimLeft(sec, "#"))
+	for _, variants := range handoffContinuitySectionVariants {
+		if !handoffContainsAnySection(handoffNote, variants) {
+			label := strings.TrimSpace(strings.TrimLeft(variants[0], "#"))
 			missing = append(missing, fmt.Sprintf("%q", label))
 		}
 	}

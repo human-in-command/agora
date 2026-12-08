@@ -47,13 +47,21 @@ func TestDetectVolatileGoalTriggers(t *testing.T) {
 	if got := DetectVolatileGoalTriggers("Stabilize auth middleware"); len(got) != 0 {
 		t.Fatalf("stable goal triggers = %v, want empty", got)
 	}
-	if got := DetectVolatileGoalTriggers("Deliver ABC-12 and ABC-13 in progress ✅"); !reflect.DeepEqual(got, []string{"multiple_tickets", "status_log", "status_emoji"}) {
+	// 2 or 3 tickets (targeted batch) and 2 dates (dated event) must not trigger.
+	if got := DetectVolatileGoalTriggers("Deliver ABC-12, ABC-13 and ABC-14"); len(got) != 0 {
+		t.Fatalf("3-ticket batch triggers = %v, want empty", got)
+	}
+	if got := DetectVolatileGoalTriggers("Demo 08/12 then review 15/12"); len(got) != 0 {
+		t.Fatalf("2-date event triggers = %v, want empty", got)
+	}
+	// 4+ tickets and 3+ dates do trigger.
+	if got := DetectVolatileGoalTriggers("Deliver ABC-12, ABC-13, ABC-14, ABC-15 in progress ✅"); !reflect.DeepEqual(got, []string{"multiple_tickets", "status_log", "status_emoji"}) {
 		t.Fatalf("multi-trigger = %v", got)
 	}
 	if got := DetectVolatileGoalTriggers("Merged commit a1b2c3d"); !reflect.DeepEqual(got, []string{"commit_sha"}) {
 		t.Fatalf("sha trigger = %v", got)
 	}
-	if got := DetectVolatileGoalTriggers("Demo 08/12 then review 15/12"); !reflect.DeepEqual(got, []string{"multiple_dates"}) {
+	if got := DetectVolatileGoalTriggers("Milestones 01/12, 08/12 and 15/12"); !reflect.DeepEqual(got, []string{"multiple_dates"}) {
 		t.Fatalf("dates trigger = %v", got)
 	}
 	if hint := DetectVolatileGoalHint("Merged commit a1b2c3d"); hint != VolatileGoalHintMessage {
@@ -208,24 +216,29 @@ func TestCountsAsBurstFollowUp(t *testing.T) {
 	}
 
 	// Quick human question paired with a message is exempted from burst and MUST NOT count as burst follow-up.
-	if CountsAsBurstFollowUp([]ConductRecentMessage{prevMsg, peerMsg}, author, now, true, 60) {
+	if CountsAsBurstFollowUp([]ConductRecentMessage{prevMsg, peerMsg}, author, now, MessageKindRequest, true, 60) {
 		t.Fatal("quick human question paired with prior message must not count as burst follow-up")
 	}
 
+	// Request cards are excluded from burst entirely and must not count as burst follow-up even after >= 60s.
+	olderMsg := prevMsg
+	olderMsg.CreatedAt = now.Add(-65 * time.Second)
+	if CountsAsBurstFollowUp([]ConductRecentMessage{olderMsg, peerMsg}, author, now, MessageKindRequest, false, 60) {
+		t.Fatal("request card must not count as burst follow-up")
+	}
+
 	// Rapid normal message within 60s does not count as follow-up.
-	if CountsAsBurstFollowUp([]ConductRecentMessage{prevMsg, peerMsg}, author, now, false, 60) {
+	if CountsAsBurstFollowUp([]ConductRecentMessage{prevMsg, peerMsg}, author, now, MessageKindMessage, false, 60) {
 		t.Fatal("rapid message within burst window must not count as burst follow-up")
 	}
 
 	// Message after >= 60s counts as genuine burst follow-up.
-	olderMsg := prevMsg
-	olderMsg.CreatedAt = now.Add(-65 * time.Second)
-	if !CountsAsBurstFollowUp([]ConductRecentMessage{olderMsg, peerMsg}, author, now, false, 60) {
+	if !CountsAsBurstFollowUp([]ConductRecentMessage{olderMsg, peerMsg}, author, now, MessageKindMessage, false, 60) {
 		t.Fatal("message after >= 60s should count as burst follow-up")
 	}
 
 	// Message after another participant spoke counts as genuine burst follow-up.
-	if !CountsAsBurstFollowUp([]ConductRecentMessage{peerMsg}, author, now, false, 60) {
+	if !CountsAsBurstFollowUp([]ConductRecentMessage{peerMsg}, author, now, MessageKindMessage, false, 60) {
 		t.Fatal("message after peer turn should count as burst follow-up")
 	}
 
@@ -238,7 +251,7 @@ func TestCountsAsBurstFollowUp(t *testing.T) {
 		Content:       "Got it, checking now.",
 		CreatedAt:     now.Add(-10 * time.Second),
 	}
-	if CountsAsBurstFollowUp([]ConductRecentMessage{shortAck, peerMsg}, author, now, false, 60) {
+	if CountsAsBurstFollowUp([]ConductRecentMessage{shortAck, peerMsg}, author, now, MessageKindMessage, false, 60) {
 		t.Fatal("short initial ack exemption must not count as burst follow-up")
 	}
 }

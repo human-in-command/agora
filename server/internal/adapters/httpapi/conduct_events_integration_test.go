@@ -21,7 +21,7 @@ func TestConductEventsEndToEndAndAdminTelemetry(t *testing.T) {
 
 	const secretSubject = "SECRET_THREAD_SUBJECT_40"
 	const secretBody = "SECRET_MESSAGE_BODY_40"
-	const secretGoal = "SECRET_GOAL_TEXT_40 ABC-12 ABC-13"
+	const secretGoal = "SECRET_GOAL_TEXT_40 ABC-12 ABC-13 ABC-14 ABC-15"
 
 	// Open a thread with the agent session and owner as participants.
 	threadID := h.openThread(t, secretSubject, 0, "conduct-worker@workstation")

@@ -16,14 +16,16 @@ func TestJournalRunMessagesAndExemptions(t *testing.T) {
 	other := ConductAuthor{AgentID: i64ptr(20), SessionID: i64ptr(200)}
 
 	t.Run("initial short ack plus real answer counts as 1", func(t *testing.T) {
+		// 350-char ack is within ConductAckMaxChars (400).
+		ack350 := strings.Repeat("checking ", 38) + "now."
 		recent := []ConductRecentMessage{
-			{ID: 2, Kind: MessageKindMessage, AuthorAgent: me.AgentID, AuthorSession: me.SessionID, Content: "On it, checking now.", CreatedAt: now.Add(-10 * time.Second)},
+			{ID: 2, Kind: MessageKindMessage, AuthorAgent: me.AgentID, AuthorSession: me.SessionID, Content: ack350, CreatedAt: now.Add(-10 * time.Second)},
 			{ID: 1, Kind: MessageKindMessage, AuthorAgent: other.AgentID, AuthorSession: other.SessionID, Content: "Please inspect.", CreatedAt: now.Add(-60 * time.Second)},
 		}
-		if got := JournalRunMessages(recent, me, 20, false); got != 1 {
+		if got := JournalRunMessages(recent, me, now, 20, false); got != 1 {
 			t.Fatalf("JournalRunMessages = %d, want 1", got)
 		}
-		if got := SecondsForBurst(recent, me, now, false); got != nil {
+		if got := SecondsForBurst(recent, me, now, MessageKindMessage, false); got != nil {
 			t.Fatalf("SecondsForBurst = %v, want nil for ack->answer", *got)
 		}
 	})
@@ -34,19 +36,19 @@ func TestJournalRunMessagesAndExemptions(t *testing.T) {
 			{ID: 2, Kind: MessageKindMessage, AuthorAgent: me.AgentID, AuthorSession: me.SessionID, Content: "On it.", CreatedAt: now.Add(-10 * time.Second)},
 			{ID: 1, Kind: MessageKindMessage, AuthorAgent: other.AgentID, AuthorSession: other.SessionID, Content: "Go ahead.", CreatedAt: now.Add(-60 * time.Second)},
 		}
-		if got := JournalRunMessages(recent, me, 20, false); got != 1 {
+		if got := JournalRunMessages(recent, me, now, 20, false); got != 1 {
 			t.Fatalf("JournalRunMessages = %d, want 1", got)
 		}
 	})
 
 	t.Run("consecutive long messages trigger journal and burst", func(t *testing.T) {
-		longBody := strings.Repeat("detailed report ", 25)
+		longBody := strings.Repeat("detailed report ", 30) // > ConductAckMaxChars (400)
 		recent := []ConductRecentMessage{
 			{ID: 3, Kind: MessageKindMessage, AuthorAgent: me.AgentID, AuthorSession: me.SessionID, Content: longBody, CreatedAt: now.Add(-15 * time.Second)},
 			{ID: 2, Kind: MessageKindMessage, AuthorAgent: me.AgentID, AuthorSession: me.SessionID, Content: longBody, CreatedAt: now.Add(-30 * time.Second)},
 			{ID: 1, Kind: MessageKindMessage, AuthorAgent: other.AgentID, AuthorSession: other.SessionID, Content: "Start.", CreatedAt: now.Add(-120 * time.Second)},
 		}
-		run := JournalRunMessages(recent, me, 20, false)
+		run := JournalRunMessages(recent, me, now, 20, false)
 		if run != 3 {
 			t.Fatalf("JournalRunMessages = %d, want 3", run)
 		}
@@ -59,7 +61,7 @@ func TestJournalRunMessagesAndExemptions(t *testing.T) {
 		if JournalRefused(run, 0) {
 			t.Fatal("expected JournalRefused(3, 0) == false when disabled")
 		}
-		secs := SecondsForBurst(recent, me, now, false)
+		secs := SecondsForBurst(recent, me, now, MessageKindMessage, false)
 		if secs == nil || int(*secs) != 15 {
 			t.Fatalf("SecondsForBurst = %v, want 15", secs)
 		}
@@ -69,31 +71,92 @@ func TestJournalRunMessagesAndExemptions(t *testing.T) {
 	})
 
 	t.Run("question paired with explanation is exempted", func(t *testing.T) {
-		longBody := strings.Repeat("context ", 50)
+		longBody := strings.Repeat("context ", 60)
 		recent := []ConductRecentMessage{
 			{ID: 2, Kind: MessageKindMessage, AuthorAgent: me.AgentID, AuthorSession: me.SessionID, Content: longBody, CreatedAt: now.Add(-10 * time.Second)},
 			{ID: 1, Kind: MessageKindMessage, AuthorAgent: other.AgentID, AuthorSession: other.SessionID, Content: "Start.", CreatedAt: now.Add(-60 * time.Second)},
 		}
-		if got := JournalRunMessages(recent, me, 20, true); got != 1 {
+		if got := JournalRunMessages(recent, me, now, 20, true); got != 1 {
 			t.Fatalf("JournalRunMessages(question) = %d, want 1", got)
 		}
-		if got := SecondsForBurst(recent, me, now, true); got != nil {
+		if got := SecondsForBurst(recent, me, now, MessageKindRequest, true); got != nil {
 			t.Fatalf("SecondsForBurst(question) = %v, want nil", *got)
+		}
+	})
+
+	t.Run("periodic signs of life >= 8 min apart break journal run", func(t *testing.T) {
+		longBody := strings.Repeat("progress update ", 30)
+		recent := []ConductRecentMessage{
+			{ID: 4, Kind: MessageKindMessage, AuthorAgent: me.AgentID, AuthorSession: me.SessionID, Content: longBody, CreatedAt: now.Add(-10 * time.Minute)},
+			{ID: 3, Kind: MessageKindMessage, AuthorAgent: me.AgentID, AuthorSession: me.SessionID, Content: longBody, CreatedAt: now.Add(-20 * time.Minute)},
+			{ID: 2, Kind: MessageKindMessage, AuthorAgent: me.AgentID, AuthorSession: me.SessionID, Content: longBody, CreatedAt: now.Add(-30 * time.Minute)},
+			{ID: 1, Kind: MessageKindMessage, AuthorAgent: other.AgentID, AuthorSession: other.SessionID, Content: "Go.", CreatedAt: now.Add(-35 * time.Minute)},
+		}
+		if got := JournalRunMessages(recent, me, now, 20, false); got != 1 {
+			t.Fatalf("JournalRunMessages(10m heartbeats) = %d, want 1", got)
+		}
+		// Exact 8-minute boundary also exempts.
+		atBoundary := []ConductRecentMessage{
+			{ID: 3, Kind: MessageKindMessage, AuthorAgent: me.AgentID, AuthorSession: me.SessionID, Content: longBody, CreatedAt: now.Add(-ConductJournalHeartbeatGap)},
+			{ID: 2, Kind: MessageKindMessage, AuthorAgent: me.AgentID, AuthorSession: me.SessionID, Content: longBody, CreatedAt: now.Add(-2 * ConductJournalHeartbeatGap)},
+		}
+		if got := JournalRunMessages(atBoundary, me, now, 20, false); got != 1 {
+			t.Fatalf("JournalRunMessages(8m boundary) = %d, want 1", got)
+		}
+		// Rapid monologue (< 8m) after an older 10m heartbeat still counts the rapid run.
+		mixed := []ConductRecentMessage{
+			{ID: 4, Kind: MessageKindMessage, AuthorAgent: me.AgentID, AuthorSession: me.SessionID, Content: longBody, CreatedAt: now.Add(-1 * time.Minute)},
+			{ID: 3, Kind: MessageKindMessage, AuthorAgent: me.AgentID, AuthorSession: me.SessionID, Content: longBody, CreatedAt: now.Add(-2 * time.Minute)},
+			{ID: 2, Kind: MessageKindMessage, AuthorAgent: me.AgentID, AuthorSession: me.SessionID, Content: longBody, CreatedAt: now.Add(-12 * time.Minute)},
+		}
+		if got := JournalRunMessages(mixed, me, now, 20, false); got != 3 {
+			t.Fatalf("JournalRunMessages(rapid burst after heartbeat) = %d, want 3", got)
+		}
+	})
+
+	t.Run("additional human question batch is exempted from journal and burst", func(t *testing.T) {
+		qOpt := []byte(`["Option A","Option B"]`)
+		longBody := strings.Repeat("context ", 60)
+		// 4 consecutive question cards alone (--additional batch).
+		cardsOnly := []ConductRecentMessage{
+			{ID: 4, Kind: MessageKindRequest, AuthorAgent: me.AgentID, AuthorSession: me.SessionID, Content: "Q3", Options: qOpt, ForHuman: true, CreatedAt: now.Add(-2 * time.Second)},
+			{ID: 3, Kind: MessageKindRequest, AuthorAgent: me.AgentID, AuthorSession: me.SessionID, Content: "Q2", Options: qOpt, ForHuman: true, CreatedAt: now.Add(-4 * time.Second)},
+			{ID: 2, Kind: MessageKindRequest, AuthorAgent: me.AgentID, AuthorSession: me.SessionID, Content: "Q1", Options: qOpt, ForHuman: true, CreatedAt: now.Add(-6 * time.Second)},
+			{ID: 1, Kind: MessageKindMessage, AuthorAgent: other.AgentID, AuthorSession: other.SessionID, Content: "Go.", CreatedAt: now.Add(-60 * time.Second)},
+		}
+		if got := JournalRunMessages(cardsOnly, me, now, 20, true); got != 1 {
+			t.Fatalf("JournalRunMessages(4-card batch) = %d, want 1", got)
+		}
+		if got := SecondsForBurst(cardsOnly, me, now, MessageKindRequest, true); got != nil {
+			t.Fatalf("SecondsForBurst(request batch) = %v, want nil", *got)
+		}
+		// 1 explanation + 3 additional question cards.
+		withExpl := []ConductRecentMessage{
+			{ID: 4, Kind: MessageKindRequest, AuthorAgent: me.AgentID, AuthorSession: me.SessionID, Content: "Q2", Options: qOpt, ForHuman: true, CreatedAt: now.Add(-2 * time.Second)},
+			{ID: 3, Kind: MessageKindRequest, AuthorAgent: me.AgentID, AuthorSession: me.SessionID, Content: "Q1", Options: qOpt, ForHuman: true, CreatedAt: now.Add(-4 * time.Second)},
+			{ID: 2, Kind: MessageKindMessage, AuthorAgent: me.AgentID, AuthorSession: me.SessionID, Content: longBody, CreatedAt: now.Add(-10 * time.Second)},
+			{ID: 1, Kind: MessageKindMessage, AuthorAgent: other.AgentID, AuthorSession: other.SessionID, Content: "Go.", CreatedAt: now.Add(-60 * time.Second)},
+		}
+		if got := JournalRunMessages(withExpl, me, now, 20, true); got != 1 {
+			t.Fatalf("JournalRunMessages(expl + 3-card batch) = %d, want 1", got)
 		}
 	})
 }
 
 func TestConductRemindersAndPrioritySelection(t *testing.T) {
 	t.Parallel()
-	tooLong := LongReminder(2000, false, 1500)
+	tooLong := LongReminder(MessageKindMessage, 2000, false, 1500)
 	if tooLong == nil || tooLong.Rule != ConductRuleTooLong {
 		t.Fatalf("LongReminder = %+v, want too_long", tooLong)
 	}
 	if strings.Contains(tooLong.Line, "no narrative") || !strings.Contains(tooLong.Line, "full message in one click") {
 		t.Fatalf("LongReminder.Line = %q, want summary-first guidance", tooLong.Line)
 	}
-	if LongReminder(2000, true, 1500) != nil {
+	if LongReminder(MessageKindMessage, 2000, true, 1500) != nil {
 		t.Fatal("expected nil LongReminder when summary is provided")
+	}
+	if LongReminder(MessageKindRequest, 2000, false, 1500) != nil {
+		t.Fatal("expected nil LongReminder for request cards")
 	}
 	journal := JournalReminder(4, 3)
 	goalStale := GoalOldReminder(42, true, "2026-11-01")
