@@ -117,14 +117,14 @@ func TestUIOverviewLeftLinksPG17(t *testing.T) {
 
 	staySessID := one(`INSERT INTO sessions (agent_id, code, adapter, wake_mode, last_seen_at) VALUES ($1, 'st001', 'test', 'push', $2) RETURNING id`, ownerAgentID, now)
 	leaveSessID := one(`INSERT INTO sessions (agent_id, code, adapter, wake_mode, last_seen_at) VALUES ($1, 'lv001', 'test', 'push', $2) RETURNING id`, ownerAgentID, now)
-	endedSessID := one(`INSERT INTO sessions (agent_id, code, adapter, wake_mode, last_seen_at, ended_at) VALUES ($1, 'en001', 'test', 'push', $2, $2) RETURNING id`, ownerAgentID, now)
+	endedSessID := one(`INSERT INTO sessions (agent_id, code, adapter, wake_mode, last_seen_at, ended_at, end_reason) VALUES ($1, 'en001', 'test', 'push', $2, $2, 'detached') RETURNING id`, ownerAgentID, now)
 
 	// Handoff chain 1: predecessor spoke and ended, live successor stays in the thread.
-	oldStayID := one(`INSERT INTO sessions (agent_id, code, adapter, wake_mode, last_seen_at, ended_at) VALUES ($1, 'hs001', 'test', 'push', $2, $2) RETURNING id`, ownerAgentID, now)
+	oldStayID := one(`INSERT INTO sessions (agent_id, code, adapter, wake_mode, last_seen_at, ended_at, end_reason) VALUES ($1, 'hs001', 'test', 'push', $2, $2, 'restarted') RETURNING id`, ownerAgentID, now)
 	newStayID := one(`INSERT INTO sessions (agent_id, code, adapter, wake_mode, last_seen_at, relaunch_of) VALUES ($1, 'hs002', 'test', 'push', $2, $3) RETURNING id`, ownerAgentID, now, oldStayID)
 
 	// Handoff chain 2: predecessor spoke and ended, live successor is not in the thread.
-	oldLeftID := one(`INSERT INTO sessions (agent_id, code, adapter, wake_mode, last_seen_at, ended_at) VALUES ($1, 'hl001', 'test', 'push', $2, $2) RETURNING id`, ownerAgentID, now)
+	oldLeftID := one(`INSERT INTO sessions (agent_id, code, adapter, wake_mode, last_seen_at, ended_at, end_reason) VALUES ($1, 'hl001', 'test', 'push', $2, $2, 'restarted') RETURNING id`, ownerAgentID, now)
 	_ = one(`INSERT INTO sessions (agent_id, code, adapter, wake_mode, last_seen_at, relaunch_of) VALUES ($1, 'hl002', 'test', 'push', $2, $3) RETURNING id`, ownerAgentID, now, oldLeftID)
 
 	// Partner's machine, agent, and live session (foreign owner).
