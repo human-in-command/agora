@@ -149,10 +149,14 @@ func (rt *Router) handleConnectorFolders(w http.ResponseWriter, r *http.Request)
 }
 
 func (rt *Router) handleConnectorSessionsMetrics(w http.ResponseWriter, r *http.Request) {
+	ctx, timer := newStageTimer(r.Context())
+	r = r.WithContext(ctx)
 	actor, ok := rt.requireConnectorMachine(w, r)
 	if !ok {
 		return
 	}
+	batchSize := 0
+	defer func() { timer.logBatchIfSlow(rt.deps.Logger, "PUT /api/v3/connector/sessions/metrics", actor.MachineID, batchSize) }()
 	var body struct {
 		Sessions []struct {
 			SessionID int64          `json:"session_id"`
@@ -177,6 +181,8 @@ func (rt *Router) handleConnectorSessionsMetrics(w http.ResponseWriter, r *http.
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	batchSize = len(body.Sessions)
+	timer.mark("decode")
 	items := make([]app.ConnectorSessionMetricInput, 0, len(body.Sessions))
 	for _, s := range body.Sessions {
 		measuredFor, err := parseOptionalTimestamp(s.Metrics.MeasuredFor, "measured_for")
@@ -202,6 +208,7 @@ func (rt *Router) handleConnectorSessionsMetrics(w http.ResponseWriter, r *http.
 		})
 	}
 	acks, err := rt.deps.Orchestration.PutConnectorSessionMetrics(r.Context(), actor, items)
+	timer.mark("persist")
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
@@ -252,10 +259,14 @@ func (rt *Router) handleConnectorSessionsMetrics(w http.ResponseWriter, r *http.
 }
 
 func (rt *Router) handleConnectorActivity(w http.ResponseWriter, r *http.Request) {
+	ctx, timer := newStageTimer(r.Context())
+	r = r.WithContext(ctx)
 	actor, ok := rt.requireConnectorMachine(w, r)
 	if !ok {
 		return
 	}
+	batchSize := 0
+	defer func() { timer.logBatchIfSlow(rt.deps.Logger, "PUT /api/v3/connector/activity", actor.MachineID, batchSize) }()
 	var body struct {
 		Sessions []struct {
 			SessionID int64 `json:"session_id"`
@@ -284,6 +295,8 @@ func (rt *Router) handleConnectorActivity(w http.ResponseWriter, r *http.Request
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	batchSize = len(body.Sessions)
+	timer.mark("decode")
 	items := make([]app.ConnectorActivityInput, 0, len(body.Sessions))
 	for _, s := range body.Sessions {
 		it := app.ConnectorActivityInput{SessionID: s.SessionID}
@@ -317,6 +330,7 @@ func (rt *Router) handleConnectorActivity(w http.ResponseWriter, r *http.Request
 		items = append(items, it)
 	}
 	acks, err := rt.deps.Orchestration.PutConnectorActivity(r.Context(), actor, items)
+	timer.mark("persist")
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
