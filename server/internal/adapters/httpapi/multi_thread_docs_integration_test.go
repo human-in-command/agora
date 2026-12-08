@@ -186,7 +186,7 @@ func TestMultiThreadDocumentsIntegration(t *testing.T) {
 		t.Fatalf("seed installations: %v", err)
 	}
 
-	var agentAID, agentBID, outsiderAgentID int64
+	var agentAID, agentBID, helperAgentID, outsiderAgentID int64
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO agents (machine_id, agent_type, name, repo, created_at, last_seen_at)
 		VALUES ($1, 'claude', 'lead', 'agora', $2, $2) RETURNING id
@@ -201,6 +201,12 @@ func TestMultiThreadDocumentsIntegration(t *testing.T) {
 	}
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO agents (machine_id, agent_type, name, repo, created_at, last_seen_at)
+		VALUES ($1, 'claude', 'helper', 'agora', $2, $2) RETURNING id
+	`, ownerMachineID, now).Scan(&helperAgentID); err != nil {
+		t.Fatalf("seed helper agent: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO agents (machine_id, agent_type, name, repo, created_at, last_seen_at)
 		VALUES ($1, 'codex', 'stranger', 'other', $2, $2) RETURNING id
 	`, outsiderMachineID, now).Scan(&outsiderAgentID); err != nil {
 		t.Fatalf("seed outsider agent: %v", err)
@@ -209,10 +215,11 @@ func TestMultiThreadDocumentsIntegration(t *testing.T) {
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO sessions (agent_id, code, role, adapter, wake_mode, started_at, last_seen_at)
 		VALUES
-		  ($1, 'lead1', 'Lead', 'cli', 'poll', $4, $4),
-		  ($2, 'sub01', 'Sub-agent', 'cli', 'poll', $4, $4),
-		  ($3, 'ext01', 'Outsider', 'cli', 'poll', $4, $4)
-	`, agentAID, agentBID, outsiderAgentID, now); err != nil {
+		  ($1, 'lead1', 'Lead', 'cli', 'poll', $5, $5),
+		  ($2, 'sub01', 'Sub-agent', 'cli', 'poll', $5, $5),
+		  ($3, 'hlp01', 'Helper', 'cli', 'poll', $5, $5),
+		  ($4, 'ext01', 'Outsider', 'cli', 'poll', $5, $5)
+	`, agentAID, agentBID, helperAgentID, outsiderAgentID, now); err != nil {
 		t.Fatalf("seed sessions: %v", err)
 	}
 
@@ -234,8 +241,9 @@ func TestMultiThreadDocumentsIntegration(t *testing.T) {
 	//    re-share B -> C, visibility isolation, revocation by origin, self-detach.
 	// -------------------------------------------------------------------------
 	code, thABody, raw := doJSON(http.MethodPost, "/api/v3/threads", map[string]any{
-		"subject": "Origin Free Thread A",
-		"access":  "free",
+		"subject":      "Origin Free Thread A",
+		"access":       "free",
+		"participants": []string{"helper@owner-host"},
 	}, leadHdr)
 	if code != http.StatusCreated {
 		t.Fatalf("create thread A: status=%d body=%s", code, raw)
@@ -248,6 +256,7 @@ func TestMultiThreadDocumentsIntegration(t *testing.T) {
 		"title":    "Architecture Spec",
 		"nature":   "read",
 		"audience": "human",
+		"state":    "ready",
 	}, leadHdr)
 	if code != http.StatusCreated {
 		t.Fatalf("create deck A: status=%d body=%s", code, raw)
@@ -289,11 +298,12 @@ func TestMultiThreadDocumentsIntegration(t *testing.T) {
 		t.Fatalf("add attachment block: status=%d body=%s", code, raw)
 	}
 
-	// Create thread B with doc_ids=[deckAID] and invite sub-agent B.
+	// Create thread B with doc_ids=[deckAID] and invite helper; sub-agent joins B next.
 	code, thBBody, raw := doJSON(http.MethodPost, "/api/v3/threads", map[string]any{
-		"subject": "Sub-agent Thread B",
-		"access":  "free",
-		"doc_ids": []int64{deckAID},
+		"subject":      "Sub-agent Thread B",
+		"access":       "free",
+		"participants": []string{"helper@owner-host"},
+		"doc_ids":      []int64{deckAID},
 	}, leadHdr)
 	if code != http.StatusCreated {
 		t.Fatalf("create thread B with doc_ids: status=%d body=%s", code, raw)
@@ -326,8 +336,9 @@ func TestMultiThreadDocumentsIntegration(t *testing.T) {
 
 	// Sub-agent B creates thread C and re-shares deck A from B to C (allowed on free origin).
 	code, thCBody, raw := doJSON(http.MethodPost, "/api/v3/threads", map[string]any{
-		"subject": "Re-shared Thread C",
-		"access":  "free",
+		"subject":      "Re-shared Thread C",
+		"access":       "free",
+		"participants": []string{"helper@owner-host"},
 	}, subHdr)
 	if code != http.StatusCreated {
 		t.Fatalf("create thread C: status=%d body=%s", code, raw)
@@ -366,7 +377,7 @@ func TestMultiThreadDocumentsIntegration(t *testing.T) {
 		t.Fatalf("ui documents list: status=%d body=%s", code, raw)
 	}
 	matches := 0
-	for _, rawItem := range uiDocsBody["documents"].([]any) {
+	for _, rawItem := range uiDocsBody["items"].([]any) {
 		it := rawItem.(map[string]any)
 		if int64(it["id"].(float64)) == deckAID {
 			matches++
@@ -425,25 +436,19 @@ func TestMultiThreadDocumentsIntegration(t *testing.T) {
 	// 2. Closed origin thread (access=invitation): creator/human only, no re-share.
 	// -------------------------------------------------------------------------
 	code, closedThBody, raw := doJSON(http.MethodPost, "/api/v3/threads", map[string]any{
-		"subject": "Closed Origin Thread",
-		"access":  "invitation",
+		"subject":      "Closed Origin Thread",
+		"access":       "invitation",
+		"participants": []string{"sub@owner-host"},
 	}, leadHdr)
 	if code != http.StatusCreated {
 		t.Fatalf("create closed origin thread: status=%d body=%s", code, raw)
 	}
 	closedOriginID := int64(closedThBody["id"].(float64))
 
-	// Invite sub-agent B to closedOriginID.
-	if _, err := pool.Exec(ctx, `
-		INSERT INTO thread_participants (thread_id, agent_id, role, joined_at, reads_from)
-		VALUES ($1, $2, 'member', $3, 0)
-	`, closedOriginID, agentBID, now); err != nil {
-		t.Fatalf("add sub to closed origin: %v", err)
-	}
-
 	code, closedDeckBody, raw := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/decks", closedOriginID), map[string]any{
 		"title":  "Confidential Spec",
 		"nature": "read",
+		"state":  "ready",
 	}, leadHdr)
 	if code != http.StatusCreated {
 		t.Fatalf("create closed deck: status=%d body=%s", code, raw)
@@ -489,8 +494,9 @@ func TestMultiThreadDocumentsIntegration(t *testing.T) {
 	// 3. Guest gateway one-way valve (outbound & inbound) + legacy document ID
 	// -------------------------------------------------------------------------
 	code, gwThBody, raw := doJSON(http.MethodPost, "/api/v3/threads", map[string]any{
-		"subject": "External Partner Thread",
-		"access":  "free",
+		"subject":      "External Partner Thread",
+		"access":       "free",
+		"participants": []string{"helper@owner-host"},
 	}, leadHdr)
 	if code != http.StatusCreated {
 		t.Fatalf("create guest thread: status=%d body=%s", code, raw)
@@ -499,10 +505,10 @@ func TestMultiThreadDocumentsIntegration(t *testing.T) {
 
 	// Create and activate a guest gateway on guestThreadID.
 	code, gwCreateBody, raw := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/ui/threads/%d/gateways", guestThreadID), map[string]any{
-		"name":            "Partner Guest",
-		"permissions":     []string{"read", "write"},
-		"duration_hours":  24,
-		"include_history": false,
+		"name":        "Partner Guest",
+		"permissions": "read_write",
+		"duration_h":  24,
+		"history":     false,
 	}, ownerUIHdr)
 	if code != http.StatusCreated {
 		t.Fatalf("create gateway: status=%d body=%s", code, raw)
@@ -631,6 +637,7 @@ func TestMultiThreadDocumentsIntegration(t *testing.T) {
 	code, launchBody, raw := doJSON(http.MethodPost, "/api/v3/sessions/launch", map[string]any{
 		"machine":      "owner-host",
 		"tool":         "claude-code",
+		"role":         "reviewer",
 		"repo":         "agora",
 		"cwd":          "/tmp/agora",
 		"subject":      "Spawned Worker Thread",
