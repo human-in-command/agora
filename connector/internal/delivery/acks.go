@@ -57,15 +57,26 @@ func (l *Deliverer) SendAcks() {
 			l.journal(fmt.Sprintf("ack refused for session %s: %s (%s)", pyjson.Str(xo.Get("session_id")),
 				pyjson.Str(xo.Get("code")), pyjson.Str(xo.Get("cause"))))
 		}
+		taken := pyjson.Truthy(xo.Get("taken"))
 		l.mu.Lock()
 		if s := l.servedList[sid]; s != nil {
 			if s.toAck == bySid[sid] {
 				s.toAck = ""
 			}
-			// answered (taken or refused): Agora no longer needs them kept
-			// out of a new drop-off — a refused one may be served again.
+			// answered: a refused one may be served again and must go; a
+			// taken one stays aside from the pages of the polls that left
+			// before this answer (pendingAck).
+			if taken && len(idsOf[sid]) > 0 {
+				l.ackSeq++
+				if s.acked == nil {
+					s.acked = map[string]int64{}
+				}
+			}
 			for _, id := range idsOf[sid] {
 				delete(s.acking, id)
+				if taken {
+					s.acked[id] = l.ackSeq
+				}
 			}
 		}
 		l.mu.Unlock()

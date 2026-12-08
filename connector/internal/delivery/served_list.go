@@ -32,7 +32,14 @@ type Served struct {
 	// acking: the ids whose entry was read (CollectEntries) and whose
 	// acknowledgement Agora has not confirmed yet — Agora serves them again
 	// until then, and they must not be written a second time (agora#23).
-	acking       map[string]bool
+	acking map[string]bool
+	// acked: the ids whose acknowledgement Agora took, with the ackSeq of
+	// that answer; pollSeq: the ackSeq when the stream's last poll for this
+	// session left. A page of a poll that left before the acknowledgement
+	// was taken may still carry the message (agora#23): it is not written
+	// again.
+	acked        map[string]int64
+	pollSeq      int64
 	failingSince float64
 	failingNow   bool
 	backoff      float64
@@ -79,6 +86,8 @@ type Deliverer struct {
 	// suspended: delivery is suspended (the drain of a redeployment) — see
 	// suspension.go.
 	suspended bool
+	// ackSeq: counts the acknowledgements Agora took (Served.acked).
+	ackSeq int64
 }
 
 type outage struct {
