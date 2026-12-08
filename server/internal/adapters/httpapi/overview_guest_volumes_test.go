@@ -47,13 +47,16 @@ func TestOverviewGuestVolumesIntegration(t *testing.T) {
 			VALUES ($1, $2, $3, 'salt', $4, 'test', $5, $6, $7)`,
 			g.thread, g.agent, g.name, "hash-"+g.name, h.ownerUserID, now.Add(48*time.Hour), now.Add(-2*time.Hour))
 	}
-	// the busy guest: 3 messages in the window, 1 of them in the last 10 minutes, plus one
-	// system line and one before the window (neither counts).
+	// the busy guest: 3 messages (kind 'message', as the gateway writes them) in the window,
+	// 1 of them in the last 10 minutes, plus one system line and one before the window
+	// (neither counts).
 	for _, at := range []time.Duration{-90 * time.Minute, -40 * time.Minute, -5 * time.Minute} {
 		exec(`INSERT INTO messages (thread_id, owner_user_id, kind, author_agent, content, created_at)
 			VALUES ($1, $2, 'message', $3, 'guest note', $4)`, tBusy, h.ownerUserID, busy, now.Add(at))
 	}
-	exec(`INSERT INTO messages (thread_id, owner_user_id, kind, author_agent, content, created_at)
+	// a system line caused by the guest carries no author (messages CHECK: system <=> no
+	// author_agent): it must not count either.
+	exec(`INSERT INTO messages (thread_id, owner_user_id, kind, caused_by_agent, content, created_at)
 		VALUES ($1, $2, 'system', $3, 'system line', $4)`, tBusy, h.ownerUserID, busy, now.Add(-20*time.Minute))
 	exec(`INSERT INTO messages (thread_id, owner_user_id, kind, author_agent, content, created_at)
 		VALUES ($1, $2, 'message', $3, 'old note', $4)`, tBusy, h.ownerUserID, busy, now.Add(-5*time.Hour))
