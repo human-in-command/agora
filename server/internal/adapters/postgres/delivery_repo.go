@@ -242,9 +242,8 @@ func (r *OrchestrationRepo) FetchUndeliveredItems(
 	curBC := afterBCID
 	var (
 		foreignAuthorIDs []int64
-		sysAgentIDs      []int64
-		sysHandles       []string
-		hasSysMsgs       bool
+		sysIdxs          []int
+		sysBatch         []systemMessageToSanitize
 	)
 	for i := range items {
 		if items[i].Kind == "message" && items[i].MessageID > curMsg {
@@ -260,19 +259,14 @@ func (r *OrchestrationRepo) FetchUndeliveredItems(
 			}
 		}
 		if items[i].Kind == "message" && items[i].MessageKind == domain.MessageKindSystem {
-			hasSysMsgs = true
-			if meta, ok := sysMetaByMsgID[items[i].MessageID]; ok {
-				if meta.causedByAgent > 0 {
-					sysAgentIDs = append(sysAgentIDs, meta.causedByAgent)
-				}
-				eIDs, eHandles := domain.ExtractSystemEventAgentRefs(meta.eventData, items[i].Content)
-				sysAgentIDs = append(sysAgentIDs, eIDs...)
-				sysHandles = append(sysHandles, eHandles...)
-			} else {
-				eIDs, eHandles := domain.ExtractSystemEventAgentRefs(nil, items[i].Content)
-				sysAgentIDs = append(sysAgentIDs, eIDs...)
-				sysHandles = append(sysHandles, eHandles...)
-			}
+			meta := sysMetaByMsgID[items[i].MessageID]
+			sysIdxs = append(sysIdxs, i)
+			sysBatch = append(sysBatch, systemMessageToSanitize{
+				ThreadID:      items[i].ThreadID,
+				CausedByAgent: meta.causedByAgent,
+				EventData:     meta.eventData,
+				Content:       items[i].Content,
+			})
 		}
 	}
 	if len(foreignAuthorIDs) > 0 {
@@ -287,13 +281,10 @@ func (r *OrchestrationRepo) FetchUndeliveredItems(
 			}
 		}
 	}
-	if hasSysMsgs && recipientOwnerID > 0 {
-		if masks := resolveForeignAgentMasksForSystemMessages(ctx, q, recipientOwnerID, false, sysAgentIDs, sysHandles); len(masks) > 0 {
-			for i := range items {
-				if items[i].Kind == "message" && items[i].MessageKind == domain.MessageKindSystem {
-					items[i].Content = domain.SanitizeSystemText(items[i].Content, masks)
-				}
-			}
+	if len(sysBatch) > 0 && recipientOwnerID > 0 {
+		sanitized := sanitizeSystemMessagesBatch(ctx, q, recipientOwnerID, false, sysBatch)
+		for k, idx := range sysIdxs {
+			items[idx].Content = sanitized[k]
 		}
 	}
 	return items, nil

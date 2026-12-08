@@ -146,16 +146,24 @@ type AgentTextMask struct {
 	PublicName string
 }
 
-// ExtractSystemEventAgentRefs extracts referenced agent IDs and raw
-// name@machine handles from a system message's event_data JSON and text
-// content. It enables masking agents that have already left a thread, been
-// removed, or belong to an expired offline invitation.
-func ExtractSystemEventAgentRefs(eventData []byte, content string) ([]int64, []string) {
+// SystemEventAgentRefs holds agent identifiers extracted from a system
+// message's event_data JSON and text content.
+type SystemEventAgentRefs struct {
+	AgentIDs  []int64
+	Handles   []string
+	BareNames []string
+}
+
+// ExtractSystemEventAgentRefs extracts referenced agent IDs, raw name@machine
+// handles, and legacy bare agent names (such as historical availability
+// withdrawal lines without @ or agent_id) from a system message's event_data
+// JSON and text content.
+func ExtractSystemEventAgentRefs(eventData []byte, content string) SystemEventAgentRefs {
 	var (
 		idSeen     map[int64]struct{}
 		handleSeen map[string]struct{}
-		ids        []int64
-		handles    []string
+		bareSeen   map[string]struct{}
+		out        SystemEventAgentRefs
 	)
 	addID := func(id int64) {
 		if id <= 0 {
@@ -166,7 +174,7 @@ func ExtractSystemEventAgentRefs(eventData []byte, content string) ([]int64, []s
 		}
 		if _, ok := idSeen[id]; !ok {
 			idSeen[id] = struct{}{}
-			ids = append(ids, id)
+			out.AgentIDs = append(out.AgentIDs, id)
 		}
 	}
 	addHandle := func(h string) {
@@ -178,7 +186,20 @@ func ExtractSystemEventAgentRefs(eventData []byte, content string) ([]int64, []s
 		}
 		if _, ok := handleSeen[h]; !ok {
 			handleSeen[h] = struct{}{}
-			handles = append(handles, h)
+			out.Handles = append(out.Handles, h)
+		}
+	}
+	addBareName := func(n string) {
+		n = strings.TrimSpace(n)
+		if n == "" || strings.Contains(n, "@") || strings.ContainsAny(n, " \t\r\n") {
+			return
+		}
+		if bareSeen == nil {
+			bareSeen = make(map[string]struct{})
+		}
+		if _, ok := bareSeen[n]; !ok {
+			bareSeen[n] = struct{}{}
+			out.BareNames = append(out.BareNames, n)
 		}
 	}
 	scanText := func(s string) {
@@ -216,6 +237,9 @@ func ExtractSystemEventAgentRefs(eventData []byte, content string) ([]int64, []s
 					}
 				case string:
 					scanText(val)
+					if isBareAgentNameEventKey(key) && !strings.Contains(val, "@") {
+						addBareName(val)
+					}
 				}
 			}
 			walk("", parsed)
@@ -223,8 +247,13 @@ func ExtractSystemEventAgentRefs(eventData []byte, content string) ([]int64, []s
 	}
 	if content != "" {
 		scanText(content)
+		// Historical availability withdrawal lines ("<name> is no longer available to <team>...")
+		// recorded only the bare agent name without @ or agent_id.
+		if idx := strings.Index(content, " is no longer available to "); idx > 0 {
+			addBareName(content[:idx])
+		}
 	}
-	return ids, handles
+	return out
 }
 
 func isAgentIDEventKey(key string) bool {
@@ -232,6 +261,15 @@ func isAgentIDEventKey(key string) bool {
 	case "agent_id", "target_agent_id", "removed_agent_id", "by_agent_id",
 		"creator_agent_id", "holder_agent_id", "from_agent_id", "to_agent_id",
 		"invited_by_agent_id", "invitee_agent_id":
+		return true
+	default:
+		return false
+	}
+}
+
+func isBareAgentNameEventKey(key string) bool {
+	switch strings.ToLower(strings.TrimSpace(key)) {
+	case "agent", "agent_name":
 		return true
 	default:
 		return false
@@ -257,8 +295,10 @@ func cleanHandleToken(tok string) string {
 }
 
 // SanitizeSystemText replaces every foreign agent's handle (including an
-// optional #session_code suffix) and raw folder-derived name in text with its
-// public name. Longer handles/names are applied first.
+// optional #session_code suffix) and standalone bare folder-derived name in
+// text with its public name. A bare name is NEVER replaced when immediately
+// followed by '@' (or adjacent to identifier characters), so an homonymous
+// owner handle like "agora-claude@bob-pc" is never corrupted.
 func SanitizeSystemText(text string, masks []AgentTextMask) string {
 	if text == "" || len(masks) == 0 {
 		return text
@@ -286,7 +326,7 @@ func SanitizeSystemText(text string, masks []AgentTextMask) string {
 			out = replaceHandleWithOptionalCode(out, m.Handle, pub)
 		}
 		if m.Name != "" && m.Name != pub && strings.Contains(out, m.Name) {
-			out = strings.ReplaceAll(out, m.Name, pub)
+			out = replaceBareAgentName(out, m.Name, pub)
 		}
 	}
 	return out
@@ -314,6 +354,31 @@ func replaceHandleWithOptionalCode(text, handle, replacement string) string {
 			if j > end+1 {
 				end = j
 			}
+		}
+		i = end
+	}
+	return b.String()
+}
+
+func replaceBareAgentName(text, name, replacement string) string {
+	var b strings.Builder
+	b.Grow(len(text))
+	i := 0
+	for {
+		idx := strings.Index(text[i:], name)
+		if idx < 0 {
+			b.WriteString(text[i:])
+			break
+		}
+		pos := i + idx
+		end := pos + len(name)
+		prevOK := pos == 0 || (!isSessionCodeByte(text[pos-1]) && text[pos-1] != '@')
+		nextOK := end == len(text) || (!isSessionCodeByte(text[end]) && text[end] != '@')
+		if prevOK && nextOK {
+			b.WriteString(text[i:pos])
+			b.WriteString(replacement)
+		} else {
+			b.WriteString(text[i:end])
 		}
 		i = end
 	}

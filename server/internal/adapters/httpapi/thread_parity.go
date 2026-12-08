@@ -143,54 +143,117 @@ func maskReactionsForViewer(list []domain.Reaction, viewerUserID int64, agentsMa
 	return out
 }
 
-// sanitizeSystemTextForViewer replaces any foreign non-human agent's raw handle
-// (including optional #session_code) or folder-derived name inside system
-// message text with its public name.
-func sanitizeSystemTextForViewer(text string, viewerUserID int64, agentsMap map[int64]agentIdentityRow) string {
-	if text == "" || viewerUserID <= 0 || len(agentsMap) == 0 {
-		return text
+// masksForSystemMessage computes the exact foreign-agent text masks that apply
+// to one system message for viewerUserID. Explicit agent IDs (CausedByAgent and
+// event_data *_agent_id fields) take precedence so an homonymous agent owned by
+// the viewer stays unmasked on its own lines; unmatched legacy handles or bare
+// names (such as historical availability withdrawals) fall back to thread-scoped
+// agentsMap entries and mask whenever any foreign candidate matches (safe on
+// ambiguity).
+func masksForSystemMessage(
+	m domain.Message,
+	extraEventData []byte,
+	viewerUserID int64,
+	agentsMap map[int64]agentIdentityRow,
+) []domain.AgentTextMask {
+	if viewerUserID <= 0 || len(agentsMap) == 0 {
+		return nil
 	}
-	masks := make([]domain.AgentTextMask, 0, len(agentsMap))
-	for _, ident := range agentsMap {
-		if !isForeignOwner(viewerUserID, ident.OwnerUserID) || isHumanAgentType(ident.AgentType) || isGatewayParticipant(ident.AgentType, ident.Machine, ident.Handle) {
-			continue
+	refs := domain.ExtractSystemEventAgentRefs(m.EventData, m.Content)
+	if len(extraEventData) > 0 {
+		extra := domain.ExtractSystemEventAgentRefs(extraEventData, "")
+		refs.AgentIDs = append(refs.AgentIDs, extra.AgentIDs...)
+		refs.Handles = append(refs.Handles, extra.Handles...)
+		refs.BareNames = append(refs.BareNames, extra.BareNames...)
+	}
+
+	explicitIDs := make([]int64, 0, len(refs.AgentIDs)+1)
+	if m.CausedByAgent != nil && *m.CausedByAgent > 0 {
+		explicitIDs = append(explicitIDs, *m.CausedByAgent)
+	}
+	explicitIDs = append(explicitIDs, refs.AgentIDs...)
+
+	matchedHandles := make(map[string]struct{}, len(explicitIDs))
+	matchedBare := make(map[string]struct{}, len(explicitIDs))
+	maskSeen := make(map[int64]struct{})
+	var masks []domain.AgentTextMask
+
+	addMask := func(id int64, ident agentIdentityRow) {
+		if _, dup := maskSeen[id]; dup {
+			return
 		}
+		if !isForeignOwner(viewerUserID, ident.OwnerUserID) || isHumanAgentType(ident.AgentType) || isGatewayParticipant(ident.AgentType, ident.Machine, ident.Handle) {
+			return
+		}
+		maskSeen[id] = struct{}{}
 		masks = append(masks, domain.AgentTextMask{
 			Handle:     ident.Handle,
 			Name:       ident.Name,
 			PublicName: ident.publicNameForForeign(),
 		})
 	}
-	return domain.SanitizeSystemText(text, masks)
+
+	for _, id := range explicitIDs {
+		if ident, ok := agentsMap[id]; ok {
+			if ident.Handle != "" {
+				matchedHandles[ident.Handle] = struct{}{}
+			}
+			if ident.Name != "" {
+				matchedBare[ident.Name] = struct{}{}
+			}
+			addMask(id, ident)
+		}
+	}
+	for _, h := range refs.Handles {
+		if _, ok := matchedHandles[h]; ok {
+			continue
+		}
+		for id, ident := range agentsMap {
+			if ident.Handle == h {
+				addMask(id, ident)
+			}
+		}
+	}
+	for _, bn := range refs.BareNames {
+		if _, ok := matchedBare[bn]; ok {
+			continue
+		}
+		for id, ident := range agentsMap {
+			if ident.Name == bn {
+				addMask(id, ident)
+			}
+		}
+	}
+	return masks
 }
 
-func sanitizeSystemEventDataForViewer(data map[string]any, viewerUserID int64, agentsMap map[int64]agentIdentityRow) map[string]any {
-	if len(data) == 0 || viewerUserID <= 0 || len(agentsMap) == 0 {
+func sanitizeSystemEventDataWithMasks(data map[string]any, masks []domain.AgentTextMask) map[string]any {
+	if len(data) == 0 || len(masks) == 0 {
 		return data
 	}
 	out := make(map[string]any, len(data))
 	for k, v := range data {
-		out[k] = sanitizeSystemEventValueForViewer(v, viewerUserID, agentsMap)
+		out[k] = sanitizeSystemEventValueWithMasks(v, masks)
 	}
 	return out
 }
 
-func sanitizeSystemEventValueForViewer(v any, viewerUserID int64, agentsMap map[int64]agentIdentityRow) any {
+func sanitizeSystemEventValueWithMasks(v any, masks []domain.AgentTextMask) any {
 	switch tv := v.(type) {
 	case string:
-		return sanitizeSystemTextForViewer(tv, viewerUserID, agentsMap)
+		return domain.SanitizeSystemText(tv, masks)
 	case map[string]any:
-		return sanitizeSystemEventDataForViewer(tv, viewerUserID, agentsMap)
+		return sanitizeSystemEventDataWithMasks(tv, masks)
 	case []any:
 		cp := make([]any, len(tv))
 		for i, elem := range tv {
-			cp[i] = sanitizeSystemEventValueForViewer(elem, viewerUserID, agentsMap)
+			cp[i] = sanitizeSystemEventValueWithMasks(elem, masks)
 		}
 		return cp
 	case []string:
 		cp := make([]string, len(tv))
 		for i, s := range tv {
-			cp[i] = sanitizeSystemTextForViewer(s, viewerUserID, agentsMap)
+			cp[i] = domain.SanitizeSystemText(s, masks)
 		}
 		return cp
 	default:
@@ -1765,7 +1828,7 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 		if piRows, err := rt.deps.DB.Query(ctx, `
 			SELECT p.id, p.target_agent_id, a.name, a.agent_type, p.owner_user_id,
 			       COALESCE(NULLIF(u.display_name, ''), u.login),
-			       p.requester_handle, p.created_at
+			       COALESCE(p.requester_agent_id, 0), p.requester_handle, p.created_at
 			FROM pending_agent_invites p
 			JOIN agents a ON a.id = p.target_agent_id
 			JOIN users u ON u.id = p.owner_user_id
@@ -1773,11 +1836,10 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 			  AND p.state = 'pending'
 			ORDER BY p.created_at ASC, p.id ASC
 		`, th.ID); err == nil {
-			defer piRows.Close()
 			type rawPI struct {
-				id, targetAgentID, ownerUserID               int64
-				targetAgentName, agentType, ownerName, reqH  string
-				createdAt                                    time.Time
+				id, targetAgentID, ownerUserID, reqAgentID  int64
+				targetAgentName, agentType, ownerName, reqH string
+				createdAt                                   time.Time
 			}
 			var rawPIs []rawPI
 			var foreignPIAgentIDs []int64
@@ -1785,7 +1847,7 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 				var r rawPI
 				if err := piRows.Scan(
 					&r.id, &r.targetAgentID, &r.targetAgentName, &r.agentType, &r.ownerUserID,
-					&r.ownerName, &r.reqH, &r.createdAt,
+					&r.ownerName, &r.reqAgentID, &r.reqH, &r.createdAt,
 				); err == nil {
 					if isForeignOwner(actor.UserID, r.ownerUserID) && !isHumanAgentType(r.agentType) {
 						foreignPIAgentIDs = append(foreignPIAgentIDs, r.targetAgentID)
@@ -1793,6 +1855,7 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 					rawPIs = append(rawPIs, r)
 				}
 			}
+			piRows.Close()
 			piPubNames := rt.resolvePublicAgentNames(ctx, foreignPIAgentIDs, nil)
 			for _, r := range rawPIs {
 				displayName := r.targetAgentName
@@ -1810,6 +1873,16 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 						pubSrc = pn.Source
 					}
 				}
+				reqHandle := r.reqH
+				if r.reqAgentID > 0 {
+					if ident, ok := agentsMap[r.reqAgentID]; ok {
+						if isForeignOwner(actor.UserID, ident.OwnerUserID) && !isHumanAgentType(ident.AgentType) && !isGatewayParticipant(ident.AgentType, ident.Machine, ident.Handle) {
+							reqHandle = ident.publicNameForForeign()
+						}
+					} else {
+						reqHandle = rt.maskAgentHandleForViewer(ctx, actor.UserID, r.reqAgentID, r.reqH)
+					}
+				}
 				entry := map[string]any{
 					"id":                r.id,
 					"agent":             displayName,
@@ -1817,7 +1890,7 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 					"target_agent_name": displayName,
 					"owner_user_id":     r.ownerUserID,
 					"owner_name":        r.ownerName,
-					"requester_handle":  sanitizeSystemTextForViewer(r.reqH, actor.UserID, agentsMap),
+					"requester_handle":  reqHandle,
 					"created_at":        r.createdAt.UTC().Format(time.RFC3339Nano),
 					"expires_at":        nil,
 					"can_decide":        actor.Kind == domain.ActorOperator && actor.UserID > 0 && r.ownerUserID == actor.UserID,
@@ -2054,17 +2127,19 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 		}
 	}
 	var sysHandles []string
+	var sysBareNames []string
 	for _, m := range page.Items {
 		if m.Kind == domain.MessageKindSystem {
-			eIDs, eHandles := domain.ExtractSystemEventAgentRefs(m.EventData, m.Content)
-			for _, id := range eIDs {
+			refs := domain.ExtractSystemEventAgentRefs(m.EventData, m.Content)
+			for _, id := range refs.AgentIDs {
 				agentIDSet[id] = struct{}{}
 			}
-			sysHandles = append(sysHandles, eHandles...)
+			sysHandles = append(sysHandles, refs.Handles...)
+			sysBareNames = append(sysBareNames, refs.BareNames...)
 		}
 	}
-	if len(sysHandles) > 0 {
-		for _, id := range rt.lookupAgentIDsByHandles(ctx, sysHandles) {
+	if len(sysHandles) > 0 || len(sysBareNames) > 0 {
+		for _, id := range rt.resolveThreadAgentIDsByRefs(ctx, threadID, sysHandles, sysBareNames) {
 			agentIDSet[id] = struct{}{}
 		}
 	}
@@ -2126,6 +2201,7 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 		forAgent         *int64
 		forSession       *int64
 		eventData        any
+		eventDataRaw     []byte
 		display          *string
 	}
 	extras := make(map[int64]msgExtra, len(msgIDs))
@@ -2212,6 +2288,7 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 			extraForAgents := make([]int64, 0)
 			extraForSessions := make([]int64, 0)
 			var extraSysHandles []string
+			var extraSysBareNames []string
 			for rows.Next() {
 				var id int64
 				var ex msgExtra
@@ -2240,18 +2317,22 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 						}
 					}
 					if len(evtRaw) > 0 {
+						ex.eventDataRaw = append([]byte(nil), evtRaw...)
 						var parsed any
 						if json.Unmarshal(evtRaw, &parsed) == nil {
 							ex.eventData = parsed
 						}
-						eIDs, eHandles := domain.ExtractSystemEventAgentRefs(evtRaw, "")
-						for _, aid := range eIDs {
+						eRefs := domain.ExtractSystemEventAgentRefs(evtRaw, "")
+						for _, aid := range eRefs.AgentIDs {
 							if _, ok := agentsMap[aid]; !ok {
 								extraForAgents = append(extraForAgents, aid)
 							}
 						}
-						if len(eHandles) > 0 {
-							extraSysHandles = append(extraSysHandles, eHandles...)
+						if len(eRefs.Handles) > 0 {
+							extraSysHandles = append(extraSysHandles, eRefs.Handles...)
+						}
+						if len(eRefs.BareNames) > 0 {
+							extraSysBareNames = append(extraSysBareNames, eRefs.BareNames...)
 						}
 					}
 					if ex.forAgent != nil && *ex.forAgent > 0 {
@@ -2268,8 +2349,8 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 				}
 			}
 			rows.Close()
-			if len(extraSysHandles) > 0 {
-				for _, aid := range rt.lookupAgentIDsByHandles(ctx, extraSysHandles) {
+			if len(extraSysHandles) > 0 || len(extraSysBareNames) > 0 {
+				for _, aid := range rt.resolveThreadAgentIDsByRefs(ctx, threadID, extraSysHandles, extraSysBareNames) {
 					if _, ok := agentsMap[aid]; !ok {
 						extraForAgents = append(extraForAgents, aid)
 					}
@@ -2588,6 +2669,10 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 		if secObj, ok := secretsByMsg[m.ID]; ok {
 			item["secret"] = secObj
 		}
+		var sysMasks []domain.AgentTextMask
+		if m.Kind == domain.MessageKindSystem {
+			sysMasks = masksForSystemMessage(m, ex.eventDataRaw, actor.UserID, agentsMap)
+		}
 		if m.Event != "" {
 			rawEvtData := ex.eventData
 			if rawEvtData == nil && len(m.EventData) > 0 {
@@ -2597,7 +2682,7 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 				}
 			}
 			if m.Kind == domain.MessageKindSystem {
-				msgContent := sanitizeSystemTextForViewer(m.Content, actor.UserID, agentsMap)
+				msgContent := domain.SanitizeSystemText(m.Content, sysMasks)
 				item["content"] = msgContent
 				causedByHandle := ""
 				if m.CausedByAgent != nil {
@@ -2622,7 +2707,7 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 				if normEvent, normData := normalizeSystemEvent(m.Event, rawEvtData, msgContent, causedByHandle); normEvent != "" {
 					item["event"] = normEvent
 					if normData != nil {
-						item["event_data"] = sanitizeSystemEventDataForViewer(normData, actor.UserID, agentsMap)
+						item["event_data"] = sanitizeSystemEventDataWithMasks(normData, sysMasks)
 					}
 				}
 			} else {
@@ -2633,7 +2718,7 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 			}
 		}
 		if m.Kind == domain.MessageKindSystem {
-			item["content"] = sanitizeSystemTextForViewer(m.Content, actor.UserID, agentsMap)
+			item["content"] = domain.SanitizeSystemText(m.Content, sysMasks)
 		}
 		if ex.display != nil && *ex.display != "" {
 			item["display"] = *ex.display

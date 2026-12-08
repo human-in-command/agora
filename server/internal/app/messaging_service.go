@@ -3811,6 +3811,23 @@ func (s *MessagingService) ResolvePublicAgentNames(
 	return nil
 }
 
+// ResolveThreadAgentIDsByRefs delegates thread-scoped legacy handle and bare
+// agent name resolution to the repository port.
+func (s *MessagingService) ResolveThreadAgentIDsByRefs(
+	ctx context.Context,
+	threadID int64,
+	handles []string,
+	bareNames []string,
+) []int64 {
+	if s == nil || threadID <= 0 || (len(handles) == 0 && len(bareNames) == 0) {
+		return nil
+	}
+	if resolver, ok := s.repo.(ports.PublicAgentNameResolver); ok {
+		return resolver.ResolveThreadAgentIDsByRefs(ctx, threadID, handles, bareNames)
+	}
+	return nil
+}
+
 func (s *MessagingService) publishThreadEvent(
 	ctx context.Context,
 	th domain.Thread,

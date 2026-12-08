@@ -1533,7 +1533,8 @@ func (rt *Router) lookupMessageIdentities(ctx context.Context, viewerUserID int6
 	}
 	agentSet := make(map[int64]struct{})
 	sessSet := make(map[int64]struct{})
-	var sysHandles []string
+	handlesByThread := make(map[int64][]string)
+	bareByThread := make(map[int64][]string)
 	for _, m := range msgs {
 		if m.AuthorAgent != nil && *m.AuthorAgent > 0 {
 			agentSet[*m.AuthorAgent] = struct{}{}
@@ -1548,11 +1549,18 @@ func (rt *Router) lookupMessageIdentities(ctx context.Context, viewerUserID int6
 			sessSet[*m.CausedBySession] = struct{}{}
 		}
 		if m.Kind == domain.MessageKindSystem {
-			eIDs, eHandles := domain.ExtractSystemEventAgentRefs(m.EventData, m.Content)
-			for _, id := range eIDs {
+			refs := domain.ExtractSystemEventAgentRefs(m.EventData, m.Content)
+			for _, id := range refs.AgentIDs {
 				agentSet[id] = struct{}{}
 			}
-			sysHandles = append(sysHandles, eHandles...)
+			if m.ThreadID > 0 {
+				if len(refs.Handles) > 0 {
+					handlesByThread[m.ThreadID] = append(handlesByThread[m.ThreadID], refs.Handles...)
+				}
+				if len(refs.BareNames) > 0 {
+					bareByThread[m.ThreadID] = append(bareByThread[m.ThreadID], refs.BareNames...)
+				}
+			}
 		}
 		for _, rs := range m.RequestStatuses {
 			if rs.AgentID > 0 {
@@ -1565,8 +1573,15 @@ func (rt *Router) lookupMessageIdentities(ctx context.Context, viewerUserID int6
 			}
 		}
 	}
-	if len(sysHandles) > 0 {
-		for _, id := range rt.lookupAgentIDsByHandles(ctx, sysHandles) {
+	tidsSeen := make(map[int64]struct{})
+	for tid := range handlesByThread {
+		tidsSeen[tid] = struct{}{}
+	}
+	for tid := range bareByThread {
+		tidsSeen[tid] = struct{}{}
+	}
+	for tid := range tidsSeen {
+		for _, id := range rt.resolveThreadAgentIDsByRefs(ctx, tid, handlesByThread[tid], bareByThread[tid]) {
 			agentSet[id] = struct{}{}
 		}
 	}
@@ -1695,7 +1710,7 @@ func messageToJSONForViewer(m domain.Message, actor domain.Actor, agentsMap map[
 	}
 	msgContent := m.Content
 	if m.Kind == domain.MessageKindSystem {
-		msgContent = sanitizeSystemTextForViewer(m.Content, actor.UserID, agentsMap)
+		msgContent = domain.SanitizeSystemText(m.Content, masksForSystemMessage(m, nil, actor.UserID, agentsMap))
 	}
 	maskedRx := maskReactionsForViewer(m.Reactions, actor.UserID, agentsMap)
 	out := map[string]any{

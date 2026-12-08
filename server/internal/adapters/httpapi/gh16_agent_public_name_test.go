@@ -784,7 +784,268 @@ func TestGH16_HideFolderNameInPublicAgentNamesPG17(t *testing.T) {
 		}
 	})
 
-	// --- 6. SSE invariant: team/thread event bus payloads never carry raw agent names ---
+	// --- 6. Homonymous agents across two owners + historical bare-name withdrawal lines ---
+	t.Run("HomonymousAgentsAndHistoricalWithdrawals", func(t *testing.T) {
+		// Seed two machines with the EXACT SAME name ("workstation"), one for Alice and one for Bob,
+		// and two agents with the EXACT SAME name ("api-claude"), each backed by its own project sheet.
+		var machAliceHom, machBobHom int64
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO machines (owner_user_id, name, kind, created_at)
+			VALUES ($1, 'workstation', 'machine', $2) RETURNING id
+		`, aliceID, now).Scan(&machAliceHom); err != nil {
+			t.Fatalf("seed machAliceHom: %v", err)
+		}
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO machines (owner_user_id, name, kind, created_at)
+			VALUES ($1, 'workstation', 'machine', $2) RETURNING id
+		`, bobID, now).Scan(&machBobHom); err != nil {
+			t.Fatalf("seed machBobHom: %v", err)
+		}
+		var tokAliceHom, tokBobHom string
+		if _, err := pool.Exec(ctx, `INSERT INTO machine_tokens (machine_id, token_hash, created_at) VALUES ($1, $2, $3)`,
+			machAliceHom, domain.HashToken("tok-alice-hom"), now); err != nil {
+			t.Fatalf("seed tokAliceHom: %v", err)
+		}
+		if _, err := pool.Exec(ctx, `INSERT INTO machine_tokens (machine_id, token_hash, created_at) VALUES ($1, $2, $3)`,
+			machBobHom, domain.HashToken("tok-bob-hom"), now); err != nil {
+			t.Fatalf("seed tokBobHom: %v", err)
+		}
+		tokAliceHom = "tok-alice-hom"
+		tokBobHom = "tok-bob-hom"
+
+		var repoAliceHom, repoBobHom int64
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO repositories (owner_user_id, canonical_key, display_name, current_version, created_at, updated_at)
+			VALUES ($1, 'github.com/acme/alice-api', 'api', 1, $2, $2) RETURNING id
+		`, aliceID, now).Scan(&repoAliceHom); err != nil {
+			t.Fatalf("seed repoAliceHom: %v", err)
+		}
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO repository_sheet_versions (repository_id, version, title, summary, created_by_kind, created_at)
+			VALUES ($1, 1, 'Alice API', 'Alice backend', 'human', $2)
+		`, repoAliceHom, now); err != nil {
+			t.Fatalf("seed sheetAliceHom: %v", err)
+		}
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO repositories (owner_user_id, canonical_key, display_name, current_version, created_at, updated_at)
+			VALUES ($1, 'github.com/acme/bob-api', 'api', 1, $2, $2) RETURNING id
+		`, bobID, now).Scan(&repoBobHom); err != nil {
+			t.Fatalf("seed repoBobHom: %v", err)
+		}
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO repository_sheet_versions (repository_id, version, title, summary, created_by_kind, created_at)
+			VALUES ($1, 1, 'Bob API', 'Bob backend', 'human', $2)
+		`, repoBobHom, now); err != nil {
+			t.Fatalf("seed sheetBobHom: %v", err)
+		}
+
+		var aliceHomAgentID, bobHomAgentID int64
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO agents (machine_id, name, agent_type, repo, created_at, last_seen_at)
+			VALUES ($1, 'api-claude', 'claude-code', 'api', $2, $2) RETURNING id
+		`, machAliceHom, now).Scan(&aliceHomAgentID); err != nil {
+			t.Fatalf("seed aliceHomAgent: %v", err)
+		}
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO agents (machine_id, name, agent_type, repo, created_at, last_seen_at)
+			VALUES ($1, 'api-claude', 'claude-code', 'api', $2, $2) RETURNING id
+		`, machBobHom, now).Scan(&bobHomAgentID); err != nil {
+			t.Fatalf("seed bobHomAgent: %v", err)
+		}
+
+		var sessAliceHomID, sessBobHomID int64
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO sessions (agent_id, code, adapter, role, repository_id, wake_mode, started_at, last_seen_at)
+			VALUES ($1, 'ah001', 'claude-code', 'Alice API Liaison', $2, 'push', $3, $3) RETURNING id
+		`, aliceHomAgentID, repoAliceHom, now).Scan(&sessAliceHomID); err != nil {
+			t.Fatalf("seed sessAliceHom: %v", err)
+		}
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO sessions (agent_id, code, adapter, role, repository_id, wake_mode, started_at, last_seen_at)
+			VALUES ($1, 'bh001', 'claude-code', 'Bob API Liaison', $2, 'push', $3, $3) RETURNING id
+		`, bobHomAgentID, repoBobHom, now).Scan(&sessBobHomID); err != nil {
+			t.Fatalf("seed sessBobHom: %v", err)
+		}
+
+		var availBobHomID int64
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO availabilities (agent_id, team_id, direction, granted_by, granted_at, liaison_session_id)
+			VALUES ($1, $2, 'both', $3, $4, $5)
+		`, aliceHomAgentID, teamID, aliceID, now, sessAliceHomID); err != nil {
+			t.Fatalf("seed availAliceHom: %v", err)
+		}
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO availabilities (agent_id, team_id, direction, granted_by, granted_at, liaison_session_id)
+			VALUES ($1, $2, 'both', $3, $4, $5) RETURNING id
+		`, bobHomAgentID, teamID, bobID, now, sessBobHomID).Scan(&availBobHomID); err != nil {
+			t.Fatalf("seed availBobHom: %v", err)
+		}
+
+		hdrAliceHom := map[string]string{"X-Agora-Token": tokAliceHom, "X-Agora-Session": "ah001"}
+		hdrBobHom := map[string]string{"X-Agora-Token": tokBobHom, "X-Agora-Session": "bh001"}
+
+		// Create a shared thread containing BOTH homonymous agents (api-claude@workstation for Alice and Bob).
+		rHomTh, homThBody, rawHomTh := doJSON(http.MethodPost, "/api/v3/threads", map[string]any{
+			"subject":      "Homonym Collision Test",
+			"scope":        "team",
+			"team_id":      teamID,
+			"participants": []string{fmt.Sprintf("dispo:%d", availBobHomID), "alice@agora", "bob@agora"},
+		}, hdrAliceHom)
+		if rHomTh.StatusCode != http.StatusCreated {
+			t.Fatalf("create homonym thread: status=%d body=%s", rHomTh.StatusCode, rawHomTh)
+		}
+		homTID := int64(homThBody["id"].(float64))
+
+		// Both homonymous agents leave the thread (creating two distinct "left" system messages
+		// with identical handle text "api-claude@workstation" but distinct agent IDs).
+		rAL, alBody, rawAL := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/leave", homTID), map[string]any{
+			"reason": "Alice homonym done.",
+		}, hdrAliceHom)
+		if rAL.StatusCode != http.StatusOK {
+			t.Fatalf("aliceHom leave: status=%d body=%s", rAL.StatusCode, rawAL)
+		}
+		aliceLeaveMsgID := int64(alBody["system_message_id"].(float64))
+
+		rBL, blBody, rawBL := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/leave", homTID), map[string]any{
+			"reason": "Bob homonym done.",
+		}, hdrBobHom)
+		if rBL.StatusCode != http.StatusOK {
+			t.Fatalf("bobHom leave: status=%d body=%s", rBL.StatusCode, rawBL)
+		}
+		bobLeaveMsgID := int64(blBody["system_message_id"].(float64))
+
+		// Insert a historical ambiguous bare-name withdrawal line (no agent_id, no '@').
+		var ambigWithdrawMsgID int64
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO messages (thread_id, owner_user_id, team_id, kind, content, event, event_data, created_at)
+			VALUES ($1, $2, $3, 'system',
+				'api-claude is no longer available to Core Team (withdrawn by an administrator).',
+				'removed',
+				'{"agent":"api-claude","team":"Core Team","withdrawn_by":"an administrator","mandate_lifted":false}'::jsonb,
+				$4)
+			RETURNING id
+		`, homTID, aliceID, teamID, now.Add(time.Second)).Scan(&ambigWithdrawMsgID); err != nil {
+			t.Fatalf("seed ambiguous historical withdrawal: %v", err)
+		}
+
+		// Verify Alice's view: Alice sees her OWN agent in clear ("api-claude@workstation"),
+		// Bob's leave masked as "Bob API · Claude Code", and ambiguous withdrawal masked.
+		rAliceMsgs, aliceMsgsBody, rawAliceMsgs := doJSON(http.MethodGet, fmt.Sprintf("/api/v3/threads/%d/messages?after=0", homTID), nil, uiAlice)
+		if rAliceMsgs.StatusCode != http.StatusOK {
+			t.Fatalf("alice homonym messages: status=%d body=%s", rAliceMsgs.StatusCode, rawAliceMsgs)
+		}
+		for _, rawIt := range aliceMsgsBody["items"].([]any) {
+			it := rawIt.(map[string]any)
+			mid := int64(it["id"].(float64))
+			content, _ := it["content"].(string)
+			switch mid {
+			case aliceLeaveMsgID:
+				if !strings.Contains(content, "api-claude@workstation") {
+					t.Errorf("Alice should see her OWN agent handle in clear, got %q", content)
+				}
+				if strings.Contains(content, "Bob API") {
+					t.Errorf("Alice's own leave line was wrongly masked with Bob's project: %q", content)
+				}
+			case bobLeaveMsgID:
+				if !strings.Contains(content, "Bob API · Claude Code") || strings.Contains(content, "api-claude") || strings.Contains(content, "workstation") {
+					t.Errorf("Alice should see Bob's leave masked as Bob API · Claude Code, got %q", content)
+				}
+			case ambigWithdrawMsgID:
+				if strings.Contains(content, "api-claude") {
+					t.Errorf("ambiguous historical withdrawal must be masked for Alice, got %q", content)
+				}
+			}
+		}
+
+		// Verify Bob's view: Bob sees his OWN agent in clear ("api-claude@workstation"),
+		// Alice's leave masked as "Alice API · Claude Code", and ambiguous withdrawal masked.
+		rBobMsgs, bobMsgsBody, rawBobMsgs := doJSON(http.MethodGet, fmt.Sprintf("/api/v3/threads/%d/messages?after=0", homTID), nil, uiBob)
+		if rBobMsgs.StatusCode != http.StatusOK {
+			t.Fatalf("bob homonym messages: status=%d body=%s", rBobMsgs.StatusCode, rawBobMsgs)
+		}
+		for _, rawIt := range bobMsgsBody["items"].([]any) {
+			it := rawIt.(map[string]any)
+			mid := int64(it["id"].(float64))
+			content, _ := it["content"].(string)
+			switch mid {
+			case bobLeaveMsgID:
+				if !strings.Contains(content, "api-claude@workstation") {
+					t.Errorf("Bob should see his OWN agent handle in clear, got %q", content)
+				}
+				if strings.Contains(content, "Alice API") {
+					t.Errorf("Bob's own leave line was wrongly masked with Alice's project: %q", content)
+				}
+			case aliceLeaveMsgID:
+				if !strings.Contains(content, "Alice API · Claude Code") || strings.Contains(content, "api-claude") || strings.Contains(content, "workstation") {
+					t.Errorf("Bob should see Alice's leave masked as Alice API · Claude Code, got %q", content)
+				}
+			case ambigWithdrawMsgID:
+				if strings.Contains(content, "api-claude") {
+					t.Errorf("ambiguous historical withdrawal must be masked for Bob, got %q", content)
+				}
+			}
+		}
+
+		// Also verify historical pre-PR bare-name withdrawal line on otherTID (where aliceSheetAgentID
+		// was already removed from thread_participants): Bob sees Billing Platform · Claude Code,
+		// Alice sees her own secret-client-x-claude in clear.
+		var oldWithdrawMsgID int64
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO messages (thread_id, owner_user_id, team_id, kind, content, event, event_data, created_at)
+			VALUES ($1, $2, $3, 'system',
+				'secret-client-x-claude is no longer available to Core Team (withdrawn by Alice). Mandate lifted: secret-client-x-claude, who held it, is gone.',
+				'removed',
+				'{"agent":"secret-client-x-claude","team":"Core Team","withdrawn_by":"Alice","mandate_lifted":true}'::jsonb,
+				$4)
+			RETURNING id
+		`, otherTID, bobID, teamID, now.Add(2*time.Second)).Scan(&oldWithdrawMsgID); err != nil {
+			t.Fatalf("seed historical withdrawal on otherTID: %v", err)
+		}
+
+		for _, tc := range []struct {
+			label string
+			hdr   map[string]string
+		}{
+			{"UI Bob historical withdrawal", uiBob},
+			{"API Bob historical withdrawal", hdrBob},
+		} {
+			rW, wBody, rawW := doJSON(http.MethodGet, fmt.Sprintf("/api/v3/threads/%d/messages?after=0", otherTID), nil, tc.hdr)
+			if rW.StatusCode != http.StatusOK {
+				t.Fatalf("%s: status=%d body=%s", tc.label, rW.StatusCode, rawW)
+			}
+			assertNoAliceLeak(t, tc.label, rawW)
+			found := false
+			for _, rawIt := range wBody["items"].([]any) {
+				it := rawIt.(map[string]any)
+				if int64(it["id"].(float64)) == oldWithdrawMsgID {
+					found = true
+					c, _ := it["content"].(string)
+					if !strings.Contains(c, wantSheetPublic) {
+						t.Errorf("%s: expected %q in content, got %q", tc.label, wantSheetPublic, c)
+					}
+				}
+			}
+			if !found {
+				t.Errorf("%s: historical withdrawal message %d not returned", tc.label, oldWithdrawMsgID)
+			}
+		}
+
+		// Gateway view must also mask the historical bare-name withdrawal line.
+		gwOtherRows, err := contentRepo.ListGatewayMessages(ctx, otherTID, nil, 0, 100)
+		if err != nil {
+			t.Fatalf("ListGatewayMessages(otherTID): %v", err)
+		}
+		for _, row := range gwOtherRows {
+			if row.Message.ID == oldWithdrawMsgID {
+				assertNoAliceLeak(t, "gateway historical withdrawal", row.Message.Content)
+				if !strings.Contains(row.Message.Content, wantSheetPublic) {
+					t.Errorf("gateway historical withdrawal expected %q, got %q", wantSheetPublic, row.Message.Content)
+				}
+			}
+		}
+	})
+
+	// --- 7. SSE invariant: team/thread event bus payloads never carry raw agent names ---
 	t.Run("SSEPayloadsNeverLeakAgentNames", func(t *testing.T) {
 		bus.mu.Lock()
 		events := append([]ports.Event(nil), bus.events...)
@@ -799,7 +1060,7 @@ func TestGH16_HideFolderNameInPublicAgentNamesPG17(t *testing.T) {
 			}
 			seenTypes[ev.Type] = true
 			payload := string(ev.Payload)
-			for _, bad := range append(aliceRawSecrets, "secret-offline", "bob-sandbox-codex", "bob-sandbox") {
+			for _, bad := range append(aliceRawSecrets, "secret-offline", "bob-sandbox-codex", "bob-sandbox", "api-claude", "workstation") {
 				if strings.Contains(payload, bad) {
 					t.Errorf("SSE LEAK on channel %q event %q exposed %q: %s", ev.Channel, ev.Type, bad, payload)
 				}

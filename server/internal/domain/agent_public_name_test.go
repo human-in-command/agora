@@ -182,19 +182,19 @@ func TestExtractSystemEventAgentRefsAndSanitizeSystemText(t *testing.T) {
 	ev := []byte(`{"agent_id":42,"by_agent_id":7,"retire":"secret-client-claude@alice-laptop#as001","qui":"bob@agora"}`)
 	content := "bob@agora removed secret-client-claude@alice-laptop#as001 from the thread (see private-lab-gemini@alice-laptop)."
 
-	ids, handles := ExtractSystemEventAgentRefs(ev, content)
-	if len(ids) != 2 {
-		t.Fatalf("expected 2 agent IDs, got %v", ids)
+	refs := ExtractSystemEventAgentRefs(ev, content)
+	if len(refs.AgentIDs) != 2 {
+		t.Fatalf("expected 2 agent IDs, got %v", refs.AgentIDs)
 	}
 	gotHandles := map[string]bool{}
-	for _, h := range handles {
+	for _, h := range refs.Handles {
 		gotHandles[h] = true
 	}
 	if !gotHandles["secret-client-claude@alice-laptop"] || !gotHandles["private-lab-gemini@alice-laptop"] {
-		t.Fatalf("expected both non-agora handles extracted, got %v", handles)
+		t.Fatalf("expected both non-agora handles extracted, got %v", refs.Handles)
 	}
 	if gotHandles["bob@agora"] {
-		t.Fatalf("expected @agora human handle skipped, got %v", handles)
+		t.Fatalf("expected @agora human handle skipped, got %v", refs.Handles)
 	}
 
 	sanitized := SanitizeSystemText(content, []AgentTextMask{
@@ -212,5 +212,38 @@ func TestExtractSystemEventAgentRefsAndSanitizeSystemText(t *testing.T) {
 	want := "bob@agora removed Billing Platform · Claude Code from the thread (see agent of Alice · Gemini)."
 	if sanitized != want {
 		t.Fatalf("SanitizeSystemText =\n  %q\nwant\n  %q", sanitized, want)
+	}
+
+	// Bare name MUST NOT corrupt an homonymous owner handle followed by '@'.
+	homonymLine := "agora-claude@bob-pc removed agora-claude@alice-pc from the thread."
+	sanitizedHomonym := SanitizeSystemText(homonymLine, []AgentTextMask{
+		{
+			Handle:     "agora-claude@alice-pc",
+			Name:       "agora-claude",
+			PublicName: "Agora · Claude Code",
+		},
+	})
+	wantHomonym := "agora-claude@bob-pc removed Agora · Claude Code from the thread."
+	if sanitizedHomonym != wantHomonym {
+		t.Fatalf("homonym SanitizeSystemText =\n  %q\nwant\n  %q", sanitizedHomonym, wantHomonym)
+	}
+
+	// Historical withdrawal lines (bare name only, no '@', no agent_id) extract BareNames and mask cleanly.
+	oldWithdrawEv := []byte(`{"agent":"secret-client-claude","team":"Core Team","withdrawn_by":"Alice"}`)
+	oldWithdrawText := "secret-client-claude is no longer available to Core Team (withdrawn by Alice). Mandate lifted: secret-client-claude, who held it, is gone."
+	wRefs := ExtractSystemEventAgentRefs(oldWithdrawEv, oldWithdrawText)
+	if len(wRefs.BareNames) != 1 || wRefs.BareNames[0] != "secret-client-claude" {
+		t.Fatalf("expected bare name secret-client-claude extracted, got %+v", wRefs)
+	}
+	sanitizedWithdraw := SanitizeSystemText(oldWithdrawText, []AgentTextMask{
+		{
+			Handle:     "secret-client-claude@alice-laptop",
+			Name:       "secret-client-claude",
+			PublicName: "Billing Platform · Claude Code",
+		},
+	})
+	wantWithdraw := "Billing Platform · Claude Code is no longer available to Core Team (withdrawn by Alice). Mandate lifted: Billing Platform · Claude Code, who held it, is gone."
+	if sanitizedWithdraw != wantWithdraw {
+		t.Fatalf("withdrawal SanitizeSystemText =\n  %q\nwant\n  %q", sanitizedWithdraw, wantWithdraw)
 	}
 }

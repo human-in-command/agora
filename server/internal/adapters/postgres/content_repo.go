@@ -2397,12 +2397,11 @@ func (r *ContentRepo) ListGatewayMessages(ctx context.Context, threadID int64, s
 		sessRole  string
 	}
 	var (
-		out         []ports.GatewayMessageRow
-		agentMetas  []gwRowMeta
-		agentIDs    []int64
-		sysIdxs     []int
-		sysAgentIDs []int64
-		sysHandles  []string
+		out        []ports.GatewayMessageRow
+		agentMetas []gwRowMeta
+		agentIDs   []int64
+		sysIdxs    []int
+		sysBatch   []systemMessageToSanitize
 	)
 	for rows.Next() {
 		var (
@@ -2453,12 +2452,12 @@ func (r *ContentRepo) ListGatewayMessages(ctx context.Context, threadID int64, s
 		}
 		if row.Message.Kind == domain.MessageKindSystem || row.Message.Kind == "systeme" {
 			sysIdxs = append(sysIdxs, idx)
-			if causedByAgent > 0 {
-				sysAgentIDs = append(sysAgentIDs, causedByAgent)
-			}
-			eIDs, eHandles := domain.ExtractSystemEventAgentRefs(evtRaw, row.Message.Content)
-			sysAgentIDs = append(sysAgentIDs, eIDs...)
-			sysHandles = append(sysHandles, eHandles...)
+			sysBatch = append(sysBatch, systemMessageToSanitize{
+				ThreadID:      threadID,
+				CausedByAgent: causedByAgent,
+				EventData:     evtRaw,
+				Content:       row.Message.Content,
+			})
 		}
 	}
 	rows.Close()
@@ -2481,11 +2480,10 @@ func (r *ContentRepo) ListGatewayMessages(ctx context.Context, threadID int64, s
 			out[meta.idx].Message.AuthorHandle = pub
 		}
 	}
-	if len(sysIdxs) > 0 {
-		if masks := resolveForeignAgentMasksForSystemMessages(ctx, q, 0, true, sysAgentIDs, sysHandles); len(masks) > 0 {
-			for _, idx := range sysIdxs {
-				out[idx].Message.Content = domain.SanitizeSystemText(out[idx].Message.Content, masks)
-			}
+	if len(sysBatch) > 0 {
+		sanitized := sanitizeSystemMessagesBatch(ctx, q, 0, true, sysBatch)
+		for k, idx := range sysIdxs {
+			out[idx].Message.Content = sanitized[k]
 		}
 	}
 	return out, nil

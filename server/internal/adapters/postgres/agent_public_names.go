@@ -22,6 +22,19 @@ func (r *MessagingRepo) ResolvePublicAgentNames(
 	return resolvePublicAgentNames(ctx, QuerierFromContext(ctx, r.pool), agentIDs, sessionByAgent)
 }
 
+// ResolveThreadAgentIDsByRefs implements ports.PublicAgentNameResolver by
+// resolving legacy handles and bare agent names strictly within the agent
+// scope of threadID (participants, invites, message authors/causers, and the
+// thread's team availabilities for historical withdrawal lines).
+func (r *MessagingRepo) ResolveThreadAgentIDsByRefs(
+	ctx context.Context,
+	threadID int64,
+	handles []string,
+	bareNames []string,
+) []int64 {
+	return resolveThreadAgentIDsByRefs(ctx, QuerierFromContext(ctx, r.pool), threadID, handles, bareNames)
+}
+
 type publicAgentSeed struct {
 	agentID   int64
 	agentType string
@@ -351,27 +364,155 @@ func dedupeStrings(vals []string) []string {
 	return out
 }
 
-// resolveForeignAgentMasksForSystemMessages resolves text masks for foreign
-// non-human, non-guest agents referenced by system messages (by agent ID or by
-// legacy handle), resolving public names ONLY for foreign agents.
-// When foreignAll is true (e.g. guest gateway view), every non-human non-guest
-// agent is treated as foreign.
-func resolveForeignAgentMasksForSystemMessages(
+// resolveThreadAgentIDsByRefs resolves legacy raw handles ("name@machine") and
+// bare agent names strictly within the agent scope of threadID, preventing
+// homonymous agents belonging to unrelated owners/threads from colliding.
+func resolveThreadAgentIDsByRefs(
+	ctx context.Context,
+	q Querier,
+	threadID int64,
+	handles []string,
+	bareNames []string,
+) []int64 {
+	if q == nil || threadID <= 0 {
+		return nil
+	}
+	uHandles := dedupeStrings(handles)
+	uBare := dedupeStrings(bareNames)
+	if len(uHandles) == 0 && len(uBare) == 0 {
+		return nil
+	}
+	rows, err := q.Query(ctx, `
+		WITH thread_agents AS (
+			SELECT agent_id FROM thread_participants WHERE thread_id = $1
+			UNION
+			SELECT target_agent_id FROM pending_agent_invites WHERE thread_id = $1
+			UNION
+			SELECT agent_id FROM pending_invitations WHERE thread_id = $1
+			UNION
+			SELECT author_agent FROM messages WHERE thread_id = $1 AND author_agent IS NOT NULL
+			UNION
+			SELECT caused_by_agent FROM messages WHERE thread_id = $1 AND caused_by_agent IS NOT NULL
+			UNION
+			SELECT av.agent_id
+			FROM availabilities av
+			JOIN threads th ON th.id = $1 AND th.team_id IS NOT NULL AND av.team_id = th.team_id
+		)
+		SELECT DISTINCT a.id
+		FROM thread_agents ta
+		JOIN agents a ON a.id = ta.agent_id
+		JOIN machines m ON m.id = a.machine_id
+		WHERE (array_length($2::text[], 1) IS NOT NULL AND (a.name || '@' || m.name) = ANY($2::text[]))
+		   OR (array_length($3::text[], 1) IS NOT NULL AND a.name = ANY($3::text[]))
+	`, threadID, uHandles, uBare)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if rows.Scan(&id) == nil && id > 0 {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
+type systemMessageToSanitize struct {
+	ThreadID      int64
+	CausedByAgent int64
+	EventData     []byte
+	Content       string
+}
+
+// sanitizeSystemMessagesBatch sanitizes a batch of system message contents for
+// viewerUserID (or all non-human non-guest agents when foreignAll is true),
+// scoping handle and bare-name resolution per thread and per message so
+// homonymous agents owned by the viewer stay unmasked on their own lines while
+// ambiguous historical references are safely masked.
+func sanitizeSystemMessagesBatch(
 	ctx context.Context,
 	q Querier,
 	viewerUserID int64,
 	foreignAll bool,
-	agentIDs []int64,
-	handles []string,
-) []domain.AgentTextMask {
-	if q == nil || (!foreignAll && viewerUserID <= 0) {
-		return nil
+	msgs []systemMessageToSanitize,
+) []string {
+	out := make([]string, len(msgs))
+	for i, m := range msgs {
+		out[i] = m.Content
 	}
-	uIDs := dedupePositiveIDs(agentIDs)
-	uHandles := dedupeStrings(handles)
-	if len(uIDs) == 0 && len(uHandles) == 0 {
-		return nil
+	if q == nil || len(msgs) == 0 || (!foreignAll && viewerUserID <= 0) {
+		return out
 	}
+
+	type parsedMsg struct {
+		threadID    int64
+		explicitIDs []int64
+		handles     []string
+		bareNames   []string
+	}
+	parsed := make([]parsedMsg, len(msgs))
+	var allAgentIDs []int64
+	handlesByThread := make(map[int64][]string)
+	bareByThread := make(map[int64][]string)
+
+	for i, m := range msgs {
+		refs := domain.ExtractSystemEventAgentRefs(m.EventData, m.Content)
+		var exp []int64
+		if m.CausedByAgent > 0 {
+			exp = append(exp, m.CausedByAgent)
+		}
+		exp = append(exp, refs.AgentIDs...)
+		exp = dedupePositiveIDs(exp)
+		parsed[i] = parsedMsg{
+			threadID:    m.ThreadID,
+			explicitIDs: exp,
+			handles:     refs.Handles,
+			bareNames:   refs.BareNames,
+		}
+		allAgentIDs = append(allAgentIDs, exp...)
+		if m.ThreadID > 0 {
+			if len(refs.Handles) > 0 {
+				handlesByThread[m.ThreadID] = append(handlesByThread[m.ThreadID], refs.Handles...)
+			}
+			if len(refs.BareNames) > 0 {
+				bareByThread[m.ThreadID] = append(bareByThread[m.ThreadID], refs.BareNames...)
+			}
+		}
+	}
+
+	threadRefIDs := make(map[int64][]int64)
+	threadIDsSeen := make(map[int64]struct{})
+	for tid := range handlesByThread {
+		threadIDsSeen[tid] = struct{}{}
+	}
+	for tid := range bareByThread {
+		threadIDsSeen[tid] = struct{}{}
+	}
+	for tid := range threadIDsSeen {
+		ids := resolveThreadAgentIDsByRefs(ctx, q, tid, handlesByThread[tid], bareByThread[tid])
+		if len(ids) > 0 {
+			threadRefIDs[tid] = ids
+			allAgentIDs = append(allAgentIDs, ids...)
+		}
+	}
+
+	uniqueIDs := dedupePositiveIDs(allAgentIDs)
+	if len(uniqueIDs) == 0 {
+		return out
+	}
+
+	type agentMeta struct {
+		id        int64
+		name      string
+		machine   string
+		handle    string
+		agentType string
+		ownerID   int64
+		ownerName string
+	}
+	metaByID := make(map[int64]agentMeta, len(uniqueIDs))
 	rows, err := q.Query(ctx, `
 		SELECT a.id, a.name, m.name, COALESCE(a.agent_type, ''),
 		       COALESCE(a.user_id, m.owner_user_id, 0),
@@ -379,69 +520,105 @@ func resolveForeignAgentMasksForSystemMessages(
 		FROM agents a
 		JOIN machines m ON m.id = a.machine_id
 		LEFT JOIN users ou ON ou.id = COALESCE(a.user_id, m.owner_user_id)
-		WHERE (array_length($1::bigint[], 1) IS NOT NULL AND a.id = ANY($1::bigint[]))
-		   OR (array_length($2::text[], 1) IS NOT NULL AND (a.name || '@' || m.name) = ANY($2::text[]))
-	`, uIDs, uHandles)
+		WHERE a.id = ANY($1::bigint[])
+	`, uniqueIDs)
 	if err != nil {
-		return nil
+		return out
 	}
-	type foreignCand struct {
-		agentID   int64
-		name      string
-		handle    string
-		agentType string
-		ownerName string
-	}
-	var cands []foreignCand
-	var foreignIDs []int64
 	for rows.Next() {
-		var (
-			id        int64
-			name      string
-			mach      string
-			agentType string
-			ownerID   int64
-			ownerName string
-		)
-		if rows.Scan(&id, &name, &mach, &agentType, &ownerID, &ownerName) != nil {
-			continue
+		var am agentMeta
+		if rows.Scan(&am.id, &am.name, &am.machine, &am.agentType, &am.ownerID, &am.ownerName) == nil {
+			am.handle = am.name + "@" + am.machine
+			metaByID[am.id] = am
 		}
-		if domain.IsHumanAgentType(agentType) || domain.IsGuestAgentType(agentType) || strings.EqualFold(mach, "gateway") {
-			continue
-		}
-		if !foreignAll && (ownerID <= 0 || ownerID == viewerUserID) {
-			continue
-		}
-		cands = append(cands, foreignCand{
-			agentID:   id,
-			name:      name,
-			handle:    name + "@" + mach,
-			agentType: agentType,
-			ownerName: ownerName,
-		})
-		foreignIDs = append(foreignIDs, id)
 	}
 	rows.Close()
-	if len(cands) == 0 {
-		return nil
-	}
-	pubNames := resolvePublicAgentNames(ctx, q, foreignIDs, nil)
-	masks := make([]domain.AgentTextMask, 0, len(cands))
-	for _, c := range cands {
-		pub := ""
-		if pn, ok := pubNames[c.agentID]; ok && strings.TrimSpace(pn.Name) != "" {
-			pub = pn.Name
-		} else {
-			pub = domain.ResolvePublicAgentName(domain.PublicAgentNameInput{
-				OwnerDisplayName: c.ownerName,
-				AgentType:        c.agentType,
-			}).Name
+
+	isForeignNonHuman := func(am agentMeta) bool {
+		if domain.IsHumanAgentType(am.agentType) || domain.IsGuestAgentType(am.agentType) || strings.EqualFold(am.machine, "gateway") {
+			return false
 		}
-		masks = append(masks, domain.AgentTextMask{
-			Handle:     c.handle,
-			Name:       c.name,
-			PublicName: pub,
-		})
+		if foreignAll {
+			return true
+		}
+		return viewerUserID > 0 && am.ownerID > 0 && am.ownerID != viewerUserID
 	}
-	return masks
+
+	perMsgForeign := make([][]int64, len(msgs))
+	var allForeignIDs []int64
+	for i, pm := range parsed {
+		matchedHandles := make(map[string]struct{}, len(pm.explicitIDs))
+		matchedBare := make(map[string]struct{}, len(pm.explicitIDs))
+		var msgForeign []int64
+		for _, id := range pm.explicitIDs {
+			am, ok := metaByID[id]
+			if !ok {
+				continue
+			}
+			matchedHandles[am.handle] = struct{}{}
+			matchedBare[am.name] = struct{}{}
+			if isForeignNonHuman(am) {
+				msgForeign = append(msgForeign, id)
+			}
+		}
+		candIDs := threadRefIDs[pm.threadID]
+		for _, h := range pm.handles {
+			if _, ok := matchedHandles[h]; ok {
+				continue
+			}
+			for _, cid := range candIDs {
+				if am, ok := metaByID[cid]; ok && am.handle == h && isForeignNonHuman(am) {
+					msgForeign = append(msgForeign, cid)
+				}
+			}
+		}
+		for _, bn := range pm.bareNames {
+			if _, ok := matchedBare[bn]; ok {
+				continue
+			}
+			for _, cid := range candIDs {
+				if am, ok := metaByID[cid]; ok && am.name == bn && isForeignNonHuman(am) {
+					msgForeign = append(msgForeign, cid)
+				}
+			}
+		}
+		msgForeign = dedupePositiveIDs(msgForeign)
+		perMsgForeign[i] = msgForeign
+		allForeignIDs = append(allForeignIDs, msgForeign...)
+	}
+
+	allForeignIDs = dedupePositiveIDs(allForeignIDs)
+	if len(allForeignIDs) == 0 {
+		return out
+	}
+
+	pubNames := resolvePublicAgentNames(ctx, q, allForeignIDs, nil)
+	for i, m := range msgs {
+		if len(perMsgForeign[i]) == 0 {
+			continue
+		}
+		masks := make([]domain.AgentTextMask, 0, len(perMsgForeign[i]))
+		for _, id := range perMsgForeign[i] {
+			am, ok := metaByID[id]
+			if !ok {
+				continue
+			}
+			pub := ""
+			if pn, ok := pubNames[id]; ok && strings.TrimSpace(pn.Name) != "" {
+				pub = pn.Name
+			} else {
+				pub = domain.ResolvePublicAgentName(domain.PublicAgentNameInput{
+					OwnerDisplayName: am.ownerName,
+					AgentType:        am.agentType,
+				}).Name
+			}
+			masks = append(masks, domain.AgentTextMask{
+				Handle:     am.handle,
+				Name:       am.name,
+				PublicName: pub,
+			})
+		}
+		out[i] = domain.SanitizeSystemText(m.Content, masks)
+	}
+	return out
 }

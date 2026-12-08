@@ -3,7 +3,6 @@ package httpapi
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	"agora/server/internal/domain"
 )
@@ -32,47 +31,20 @@ func (rt *Router) resolvePublicAgentNames(
 	return map[int64]domain.PublicAgentName{}
 }
 
-// lookupAgentIDsByHandles resolves raw "name@machine" handles to agent IDs so
-// historical system messages referencing departed or expired agents can still
-// be masked for foreign viewers.
-func (rt *Router) lookupAgentIDsByHandles(ctx context.Context, handles []string) []int64 {
-	if rt.deps.DB == nil || len(handles) == 0 {
+// resolveThreadAgentIDsByRefs delegates thread-scoped legacy handle and bare
+// agent name resolution to the single PostgreSQL-backed port so homonymous
+// agents from unrelated threads/owners can never collide.
+func (rt *Router) resolveThreadAgentIDsByRefs(ctx context.Context, threadID int64, handles []string, bareNames []string) []int64 {
+	if threadID <= 0 || (len(handles) == 0 && len(bareNames) == 0) {
 		return nil
 	}
-	seen := make(map[string]struct{}, len(handles))
-	unique := make([]string, 0, len(handles))
-	for _, h := range handles {
-		h = strings.TrimSpace(h)
-		if h == "" {
-			continue
-		}
-		if _, ok := seen[h]; ok {
-			continue
-		}
-		seen[h] = struct{}{}
-		unique = append(unique, h)
+	if rt.deps.PublicAgentNames != nil {
+		return rt.deps.PublicAgentNames.ResolveThreadAgentIDsByRefs(ctx, threadID, handles, bareNames)
 	}
-	if len(unique) == 0 {
-		return nil
+	if rt.deps.Messaging != nil {
+		return rt.deps.Messaging.ResolveThreadAgentIDsByRefs(ctx, threadID, handles, bareNames)
 	}
-	rows, err := rt.deps.DB.Query(ctx, `
-		SELECT a.id
-		FROM agents a
-		JOIN machines m ON m.id = a.machine_id
-		WHERE (a.name || '@' || m.name) = ANY($1::text[])
-	`, unique)
-	if err != nil {
-		return nil
-	}
-	defer rows.Close()
-	var ids []int64
-	for rows.Next() {
-		var id int64
-		if rows.Scan(&id) == nil && id > 0 {
-			ids = append(ids, id)
-		}
-	}
-	return ids
+	return nil
 }
 
 // maskAgentHandleForViewer returns the public display name for a foreign
