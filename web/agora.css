@@ -7214,6 +7214,7 @@ html.video-open, html.video-open body { overflow: hidden; overscroll-behavior: n
 .msg-body code { background: rgba(var(--accent-rgb),.14); color: var(--tool); border-radius: 6px; }
 .msg-body pre { background: var(--bg); border-color: var(--edging); border-radius: 12px; padding: 12px 14px; }
 .msg-body a { color: var(--accent-2); }
+a.ref-link { color: var(--accent-2); }
 
 /* -- Input: a command field; the stuck strip keeps the aurora, opaque -- */
 .thread-col .composer { background: var(--dawn), var(--bg); background-attachment: fixed; border-bottom-color: var(--edging); }

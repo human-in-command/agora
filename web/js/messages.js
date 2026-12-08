@@ -11,6 +11,7 @@
 import { $$, sessionAddress, api, copyNotice, copyButton, clear, copyText, errorBox, h, HUMAN_TYPE, identText, doSessionName,
   sessionStyle, tag, when, timeDateWhen } from './core.js';
 import { anchorStep } from './anchor-pure.js';
+import { splitRefs } from './refs-pure.js';
 import { slice, EVERYTHING, SLICE } from './mounting-pure.js';
 import { parseBlocks, closingContent, textToCopy } from './markdown-pure.js';
 import { lineEl, attachmentEl, wireMarkdown, enlargeImage, thumbnail, icon as attachmentIcon } from './attachments.js';
@@ -1045,7 +1046,7 @@ export function messageEl(m, byId, group, withdrawal) {
   const el = h('div', { class: cls + (seen ? ' msg-masque-seen' : '') + (m._local ? ' msg-local' : ''), style: col, dataset: dataAttrs }, av, head,
     seen ? hiddenHead(m) : null,
     m.reply_to ? replyLine(m, byId) : null,
-    !flipEligible && m.summary ? h('div', { class: 'msg-summary' }, h('strong', { text: tp('msg.summary_colon') }), m.summary) : null,
+    !flipEligible && m.summary ? h('div', { class: 'msg-summary' }, h('strong', { text: tp('msg.summary_colon') }), refNodes(m.summary)) : null,
     m.viewed_doc ? pillDoc(m) : null,
     useLargeLegacy ? attachmentEl(m) : null,
     // An entrusted secret: the masked text and the state, never the clear text.
@@ -1339,7 +1340,7 @@ function locallyHiddenQuestion(m) { return hiddenQuestions().includes(m.id); }
 function retreatCardEl(m, byId, withdrawal, { cls, style, av, humain: human }) {
   const el = h('div', { class: `${cls} retiree`, style, dataset: { mid: m.id } }, av, msgHead(m),
     m.reply_to ? replyLine(m, byId) : null,
-    m.summary ? h('div', { class: 'msg-summary' }, h('strong', { text: tp('msg.summary_colon') }), m.summary) : null,
+    m.summary ? h('div', { class: 'msg-summary' }, h('strong', { text: tp('msg.summary_colon') }), refNodes(m.summary)) : null,
     withdrawalZoneEl(m, withdrawal));
   return el;
 }
@@ -2447,17 +2448,31 @@ function inline(s, withoutLink) {
         continue;
       }
     }
-    if (m.index > last) nodes.push(lines(s.slice(last, m.index)));
+    if (m.index > last) nodes.push(lines(s.slice(last, m.index), withoutLink));
     nodes.push(node);
     last = m.index + tok.length;
   }
-  if (last < s.length) nodes.push(lines(s.slice(last)));
+  if (last < s.length) nodes.push(lines(s.slice(last), withoutLink));
   return nodes;
 }
 
-function lines(s) {
+/**
+ * Plain text -> nodes where Agora references (`msg 5913`, `[[thread:635]]`…) are links to
+ * the object, followed inside the app. Always linked, never checked at render time: access
+ * is decided on click (refs-pure.js). `withoutLink`: inside a link, text stays text.
+ */
+export function refNodes(text, withoutLink) {
   const out = [];
-  s.split('\n').forEach((l, i) => { if (i) out.push(h('br')); out.push(document.createTextNode(l)); });
+  for (const seg of splitRefs(text)) {
+    if (seg.ref && !withoutLink) out.push(h('a', { class: 'ref-link', href: seg.ref.path, text: seg.text }));
+    else out.push(document.createTextNode(seg.text));
+  }
+  return out;
+}
+
+function lines(s, withoutLink) {
+  const out = [];
+  s.split('\n').forEach((l, i) => { if (i) out.push(h('br')); out.push(...refNodes(l, withoutLink)); });
   return out;
 }
 

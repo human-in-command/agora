@@ -1,0 +1,50 @@
+package httpapi
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+
+	"github.com/jackc/pgx/v5"
+
+	"agora/server/internal/domain"
+	"agora/shared/apiv3"
+)
+
+// handleUIMessageThread resolves a message number to its thread, for the clickable
+// references of the web UI (`msg 5913`, `[[card:5913]]`). A message in a thread the caller
+// cannot see answers exactly like a message that does not exist: no existence leak.
+func (rt *Router) handleUIMessageThread(w http.ResponseWriter, r *http.Request) {
+	actor, err := rt.requireUIOperator(r)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	messageID, err := parsePositiveID(r.PathValue("message_id"), "message_id")
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	notFound := domain.NotFound(apiv3.CodeNotFound, "Message not found.", "Verify the message ID.")
+	if rt.deps.DB == nil {
+		WriteError(w, r, rt.deps.Logger, notFound)
+		return
+	}
+	var threadID int64
+	err = rt.deps.DB.QueryRow(r.Context(), `
+		SELECT m.thread_id
+		FROM messages m
+		JOIN threads t ON t.id = m.thread_id
+		WHERE m.id = $1
+		  AND `+userSeesThreadSQL("t", "$2")+`
+	`, messageID, actor.UserID).Scan(&threadID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			WriteError(w, r, rt.deps.Logger, notFound)
+			return
+		}
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("resolve message %d thread: %w", messageID, err))
+		return
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{"message_id": messageID, "thread_id": threadID})
+}
