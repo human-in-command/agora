@@ -172,8 +172,8 @@ export function parseGoPath(filePath) {
 
 /** Where a resolved object lives: its thread-side address. */
 export function resolvedPath(kind, id, threadId) {
-  if (kind === 'deck') return `/threads/${threadId}/doc/t${id}`;
-  if (kind === 'doc') return `/threads/${threadId}/doc/d${id}`;
+  if (kind === 'legacy_doc') return `/threads/${threadId}/doc/d${id}`;
+  if (kind === 'deck' || kind === 'doc') return `/threads/${threadId}/doc/t${id}`;
   return `/threads/${threadId}#m${id}`;
 }
 
@@ -226,7 +226,7 @@ export function formatRefLabel(kind, { id = 0, title = '', threadTitle = '', aut
 
 /** The API read that resolves `kind`/`id` to its thread (access-checked server-side). */
 export function resolvePath(kind, id) {
-  return kind === 'doc' ? `/api/v3/ui/documents/${id}` : `/api/v3/ui/messages/${id}/thread`;
+  return kind === 'doc' ? `/api/v3/ui/decks/${id}/thread` : `/api/v3/ui/messages/${id}/thread`;
 }
 
 /**
@@ -277,7 +277,7 @@ export function resolveRef(ref, store, now = new Date()) {
       const docEntry = lookupEntry(store.documents, ref.id);
       if (docEntry && (ref.threadId == null || Number(docEntry.thread_id) === ref.threadId)) {
         entry = docEntry;
-        targetKind = 'doc';
+        targetKind = 'legacy_doc';
       } else if (docEntry && ref.threadId != null) {
         return null;
       }
@@ -377,4 +377,9 @@ export function splitRefs(input, store = null, now = new Date()) {
   }
   if (last < s.length) out.push({ text: s.slice(last) });
   return out.length ? out : [{ text: s }];
+}
+
+/** Replaces resolved references in `input` with their readable labels (plain text, no DOM). */
+export function renderRefText(input, store = null, now = new Date()) {
+  return splitRefs(input, store, now).map((seg) => seg.text).join('');
 }

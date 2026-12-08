@@ -191,10 +191,35 @@ test('createRefsStore and mergeRefs merge incrementally and override missing onc
   assert.equal(R.splitRefs('[[doc:635/1729]]', store, NOW)[0].ref.path, '/threads/635/doc/t1729');
 });
 
+test('renderRefText expands resolved references to readable plain text for aria-label and tooltips', () => {
+  I.setAppLanguage('fr');
+  assert.equal(
+    R.renderRefText('Valider [[doc:400/1729]] ?', RAW_REFS, NOW),
+    'Valider document « Unified spec » dans « Thread 400 subject » ?',
+  );
+  assert.equal(
+    R.formatRefLabel('msg', { id: 1, threadTitle: 'Fil', time: '21:54' }),
+    'message (21:54) dans « Fil »',
+  );
+  assert.equal(
+    R.formatRefLabel('msg', { id: 1, time: '21:54' }),
+    'message (21:54)',
+  );
+  I.setAppLanguage('en');
+  try {
+    assert.equal(
+      R.formatRefLabel('msg', { id: 1, threadTitle: 'Thread', time: '21:54' }),
+      'message (21:54) in “Thread”',
+    );
+  } finally {
+    I.setAppLanguage('fr');
+  }
+});
+
 test('paths and go paths remain intact', () => {
   assert.equal(R.refPath('thread', 3), '/threads/3');
   assert.equal(R.refPath('msg', 3, 10), '/threads/10#m3');
-  assert.equal(R.refPath('doc', 3, 10), '/threads/10/doc/d3');
+  assert.equal(R.refPath('doc', 3, 10), '/threads/10/doc/t3');
   assert.equal(R.refPath('msg', 3), '/go/msg/3');
   assert.equal(R.refPath('card', 3), '/go/msg/3');
   assert.equal(R.refPath('doc', 3), '/go/doc/3');
@@ -205,8 +230,9 @@ test('paths and go paths remain intact', () => {
     assert.equal(R.parseGoPath(p), null, String(p));
   }
   assert.equal(R.resolvedPath('msg', 9, 4), '/threads/4#m9');
-  assert.equal(R.resolvedPath('doc', 9, 4), '/threads/4/doc/d9');
+  assert.equal(R.resolvedPath('doc', 9, 4), '/threads/4/doc/t9');
   assert.equal(R.resolvedPath('deck', 9, 4), '/threads/4/doc/t9');
+  assert.equal(R.resolvedPath('legacy_doc', 9, 4), '/threads/4/doc/d9');
   assert.equal(R.resolvePath('msg', 9), '/api/v3/ui/messages/9/thread');
-  assert.equal(R.resolvePath('doc', 9), '/api/v3/ui/documents/9');
+  assert.equal(R.resolvePath('doc', 9), '/api/v3/ui/decks/9/thread');
 });

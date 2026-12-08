@@ -17,7 +17,7 @@ import { threadDraft, sectionHeader, unreadThread, keepThread, waitingLine, mark
 import { classifyThreads } from './thread-sections-pure.js';
 import { startupCard, gauge, openNewThread } from './participants.js';
 import { contextAlerts, displayName, ALERT_THRESHOLD } from './sessions-pure.js';
-import { previewDepartureEl, refNodes, rememberRefs, renderText } from './messages.js';
+import { previewDepartureEl, refNodes, refPlainText, rememberRefs, renderText } from './messages.js';
 import { departureOf } from './departure-pure.js';
 import { alertText } from './logins-pure.js';
 import { tn, tp } from './i18n-pure.js';
@@ -1169,7 +1169,7 @@ function decisionCard(q, zone) {
   });
 
   const card = h('article', { class: 'pt-card above', dataset: { rid: String(rid) },
-    'aria-label': title || tp('pt.decision_aria') },
+    'aria-label': title ? refPlainText(title) : tp('pt.decision_aria') },
   h('div', { class: 'pt-stamp tard', 'aria-hidden': 'true', text: tp('pt.later') }),
   h('div', { class: 'pt-stamp suiv', 'aria-hidden': 'true', text: tp('pt.next_card') }),
   h('div', { class: 'pt-stamp ok', 'aria-hidden': 'true', text: tp('pt.stamp_sent') }),
@@ -1221,9 +1221,10 @@ function questionPill(q, zone, later) {
     if (above) above.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   };
   const { titre: title } = questionTitle(q.content);
+  const cleanTitle = title ? refPlainText(title) : '';
   return h('button', { class: 'pt-pill' + (later ? ' tard' : ''), type: 'button', onclick: put,
     title: (later ? tp('pt.put_back_pile') : tp('pt.put_on_top'))
-      + (title ? ` — ${title}` : '') },
+      + (cleanTitle ? ` — ${cleanTitle}` : '') },
   h('span', { class: 'pt-pill-t', text: q.thread_subject || `fil #${q.thread_id}` }),
   h('span', { class: 'pt-pill-m', text: n ? tn('pt.n_options', n) : tp('pt.your_opinion_lc') }));
 }

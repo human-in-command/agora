@@ -696,6 +696,19 @@ func TestSecuritySealing_PG17(t *testing.T) {
 			t.Errorf("SECURITY LEAK: invisible deck %d/%d present in refs.decks", sharedTID, privDeckID)
 		}
 
+		// (4d) GET /api/v3/ui/decks/{id}/thread as User B: visible deck resolves to its
+		// thread; invisible deck answers 404 identically to a non-existent deck (zero leak).
+		dkOkResp, dkOkBody, dkOkRaw := doJSON(http.MethodGet, fmt.Sprintf("/api/v3/ui/decks/%d/thread", sharedDeckID), nil, uiHdrsB, []*http.Cookie{cookieB})
+		if dkOkResp.StatusCode != http.StatusOK || int64(dkOkBody["thread_id"].(float64)) != sharedTID {
+			t.Errorf("GET /ui/decks/%d/thread = %d %s, want 200 thread_id=%d", sharedDeckID, dkOkResp.StatusCode, dkOkRaw, sharedTID)
+		}
+		dkHidResp, _, dkHidRaw := doJSON(http.MethodGet, fmt.Sprintf("/api/v3/ui/decks/%d/thread", privDeckID), nil, uiHdrsB, []*http.Cookie{cookieB})
+		dkNoneResp, _, dkNoneRaw := doJSON(http.MethodGet, "/api/v3/ui/decks/999999999/thread", nil, uiHdrsB, []*http.Cookie{cookieB})
+		if dkHidResp.StatusCode != http.StatusNotFound || dkNoneResp.StatusCode != http.StatusNotFound {
+			t.Errorf("deck thread resolve statuses: hidden=%d (%s) missing=%d (%s), want both 404",
+				dkHidResp.StatusCode, dkHidRaw, dkNoneResp.StatusCode, dkNoneRaw)
+		}
+
 		// (5) GET /api/v3/threads/{id} wakeups[] as User B
 		thResp, thBody, thRaw := doJSON(http.MethodGet, fmt.Sprintf("/api/v3/threads/%d", sharedTID), nil, uiHdrsB, []*http.Cookie{cookieB})
 		if thResp.StatusCode != http.StatusOK {
