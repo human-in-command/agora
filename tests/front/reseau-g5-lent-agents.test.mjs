@@ -1,7 +1,7 @@
 // My agents lent to a team sit in that team's quarter of the Network view (network-g5-pure.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lentTeamOf, lentByTeam, lentPlaces, lentPlan, makeRoomForBite } from '../../web/js/network-g5-pure.js';
+import { lentTeamOf, lentByTeam, lentPlaces, lentPlan, makeRoomForBite, layoutG5 } from '../../web/js/network-g5-pure.js';
 
 const sharing = { teams: [{ id: 2, name: 'Studio' }, { id: 5, name: 'Ops' }] };
 
@@ -79,4 +79,63 @@ test('makeRoomForBite: neighbors pushed into each other keep clear of each other
   makeRoomForBite(bite, [a, b]);
   assert.ok(Math.hypot(a.x - b.x, a.z - b.z) >= a.R + b.R - 1);
   for (const o of [a, b]) assert.ok(Math.hypot(o.x - bite.x, o.z - bite.z) >= o.R + bite.R - 1);
+});
+
+test('layoutG5: repeated refreshes with a lending island and displaced neighbors do not drift', () => {
+  const b2Sharing = {
+    teams: [
+      { id: 2, name: 'Studio', peers: [{ handle: 'peer-a', name: 'Peer A', hasMachine: true }] },
+      { id: 5, name: 'Ops', peers: [{ handle: 'peer-b', name: 'Peer B', hasMachine: true }] },
+    ],
+    standalonePeers: [],
+    organization: { name: 'Acme' },
+  };
+  const entry = {
+    sessions: [
+      { id: 's:a1', repo: 'alpha', travaille: true, pct: 45, isMine: true },
+      { id: 's:a2', repo: 'alpha', travaille: false, pct: 30, isMine: true },
+      { id: 's:a3', repo: 'alpha', travaille: true, pct: 50, isMine: true, liaisonTeams: [2] },
+      { id: 's:b1', repo: 'beta', travaille: true, pct: 40, isMine: true },
+      { id: 's:c1', repo: 'gamma', travaille: false, pct: 35, isMine: true },
+      { id: 's:d1', repo: 'delta', travaille: false, pct: 25, isMine: true },
+      { id: 's:ext1', repo: 'ext', travaille: false, pct: 30, isMine: false, ownerName: 'Peer A' },
+    ],
+    fils: [
+      { id: 't:1', msgs: 5, membres: ['s:a1', 's:b1'], humain: true, shared: false },
+      { id: 't:2', msgs: 4, membres: ['s:a3', 's:ext1'], humain: true, shared: true, teamId: 2 },
+    ],
+    humains: [
+      { id: 'h:me', invite: false, teammate: false },
+      { id: 'h:peer-a', invite: false, teammate: true, peerName: 'Peer A' },
+      { id: 'h:peer-b', invite: false, teammate: true, peerName: 'Peer B' },
+    ],
+    sharing: b2Sharing,
+  };
+
+  const t0 = 1_700_000_000_000;
+  const first = layoutG5(entry, { format: 16 / 9, now: t0 });
+  assert.ok(first.b2, 'B2 layout must be active');
+  const displayedAlpha = first.iles.find((il) => il.repo === 'alpha');
+  const storedAlpha = first.memoire.iles.get('alpha');
+  assert.ok(
+    Math.hypot(displayedAlpha.x - storedAlpha.x, displayedAlpha.z - storedAlpha.z) > 1,
+    'lending island display position must shift towards the quarter while stored memory stays anchored',
+  );
+
+  // Run N refreshes feeding each pass's memory into the next; positions must be idempotent.
+  let cur = first;
+  for (let i = 1; i <= 6; i++) {
+    cur = layoutG5(entry, { format: 16 / 9, memoire: cur.memoire, now: t0 + i * 20_000 });
+    assert.ok(Math.abs(cur.b2.myCircleR - first.b2.myCircleR) < 1e-9, `myCircleR drifted on pass ${i}`);
+    assert.ok(Math.abs(cur.b2.rIn - first.b2.rIn) < 1e-9, `rIn drifted on pass ${i}`);
+    assert.ok(Math.abs(cur.b2.orgR - first.b2.orgR) < 1e-9, `orgR drifted on pass ${i}`);
+    for (const il0 of first.iles) {
+      const ilN = cur.iles.find((x) => x.repo === il0.repo);
+      assert.ok(Math.hypot(ilN.x - il0.x, ilN.z - il0.z) < 1e-9, `island ${il0.repo} drifted on pass ${i}`);
+    }
+    for (const [id, p0] of first.sessions) {
+      const pN = cur.sessions.get(id);
+      assert.ok(Math.hypot(pN.x - p0.x, pN.z - p0.z) < 1e-9, `session ${id} drifted on pass ${i}`);
+    }
+  }
 });
