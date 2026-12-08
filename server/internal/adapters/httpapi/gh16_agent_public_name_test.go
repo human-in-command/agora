@@ -788,30 +788,10 @@ func TestGH16_HideFolderNameInPublicAgentNamesPG17(t *testing.T) {
 	t.Run("HomonymousAgentsAndHistoricalWithdrawals", func(t *testing.T) {
 		// Seed two machines with the EXACT SAME name ("workstation"), one for Alice and one for Bob,
 		// and two agents with the EXACT SAME name ("api-claude"), each backed by its own project sheet.
-		var machAliceHom, machBobHom int64
-		if err := pool.QueryRow(ctx, `
-			INSERT INTO machines (owner_user_id, name, kind, created_at)
-			VALUES ($1, 'workstation', 'machine', $2) RETURNING id
-		`, aliceID, now).Scan(&machAliceHom); err != nil {
-			t.Fatalf("seed machAliceHom: %v", err)
-		}
-		if err := pool.QueryRow(ctx, `
-			INSERT INTO machines (owner_user_id, name, kind, created_at)
-			VALUES ($1, 'workstation', 'machine', $2) RETURNING id
-		`, bobID, now).Scan(&machBobHom); err != nil {
-			t.Fatalf("seed machBobHom: %v", err)
-		}
-		var tokAliceHom, tokBobHom string
-		if _, err := pool.Exec(ctx, `INSERT INTO machine_tokens (machine_id, token_hash, created_at) VALUES ($1, $2, $3)`,
-			machAliceHom, domain.HashToken("tok-alice-hom"), now); err != nil {
-			t.Fatalf("seed tokAliceHom: %v", err)
-		}
-		if _, err := pool.Exec(ctx, `INSERT INTO machine_tokens (machine_id, token_hash, created_at) VALUES ($1, $2, $3)`,
-			machBobHom, domain.HashToken("tok-bob-hom"), now); err != nil {
-			t.Fatalf("seed tokBobHom: %v", err)
-		}
-		tokAliceHom = "tok-alice-hom"
-		tokBobHom = "tok-bob-hom"
+		tokAliceHom := "tok-alice-hom"
+		tokBobHom := "tok-bob-hom"
+		machAliceHom := seedMachine("workstation", aliceID, tokAliceHom)
+		machBobHom := seedMachine("workstation", bobID, tokBobHom)
 
 		var repoAliceHom, repoBobHom int64
 		if err := pool.QueryRow(ctx, `
