@@ -656,8 +656,8 @@ func TestWave1Lot2A_RuntimeSecurity_PG17(t *testing.T) {
 					if author["external"] != true || msg["external"] != true {
 						t.Fatalf("cross-owner message missing external=true: msg=%v", msg)
 					}
-					if author["name"] != "bob-agent" {
-						t.Fatalf("cross-owner message should preserve name: %v", author)
+					if author["name"] != "agent of Owner B · Claude Code" {
+						t.Fatalf("cross-owner message should mask raw name to public fallback: %v", author)
 					}
 					_ = sB1Code
 				} else if content == "hello from internal peer" {
@@ -686,8 +686,8 @@ func TestWave1Lot2A_RuntimeSecurity_PG17(t *testing.T) {
 					if from["external"] != true || bc["external"] != true {
 						t.Fatalf("cross-owner breadcrumb missing external=true: bc=%v", bc)
 					}
-					if from["name"] != "bob-agent" {
-						t.Fatalf("cross-owner breadcrumb should preserve name: %v", from)
+					if from["name"] != "agent of Owner B · Claude Code" {
+						t.Fatalf("cross-owner breadcrumb should mask raw name to public fallback: %v", from)
 					}
 				}
 			}

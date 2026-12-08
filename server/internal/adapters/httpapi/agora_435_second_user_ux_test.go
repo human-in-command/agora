@@ -481,8 +481,14 @@ func TestSecondUserDisplayNameLiveActivityAndOverviewIsolationPG17(t *testing.T)
 	foundPartnerPart := false
 	for _, rawP := range parts {
 		pObj, _ := rawP.(map[string]any)
-		if pObj["session_code"] == sharedSessCode {
+		if pObj["session_role"] == "Shared Helper" && pObj["external"] == true {
 			foundSharedPart = true
+			if pObj["session_code"] != nil {
+				t.Fatalf("foreign thread participant leaked session_code = %v, want nil", pObj["session_code"])
+			}
+			if pObj["name"] != "agent of Primary Owner · Claude Code" {
+				t.Fatalf("foreign thread participant name = %v, want neutral public fallback", pObj["name"])
+			}
 			pAct, _ := pObj["activity"].(map[string]any)
 			if pAct["state"] != "working" {
 				t.Fatalf("thread participant activity.state = %v, want working", pAct["state"])

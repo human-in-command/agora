@@ -419,8 +419,8 @@ func TestWorkflowsAndBrainPG17(t *testing.T) {
 		}
 		for _, rq := range reqs {
 			if rq.ID == reqForeignID {
-				if rq.From != "worker-b" {
-					t.Errorf("foreign request author = %q, want masked 'worker-b' without @host-b", rq.From)
+				if rq.From != "agent of Owner B · Claude Code" {
+					t.Errorf("foreign request author = %q, want masked public fallback 'agent of Owner B · Claude Code'", rq.From)
 				}
 				if !rq.External {
 					t.Errorf("foreign request must set External=true")

@@ -246,7 +246,7 @@ func TestGH16_HideFolderNameInPublicAgentNamesPG17(t *testing.T) {
 	}
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO sessions (agent_id, code, adapter, role, repository_id, wake_mode, started_at, last_seen_at)
-		VALUES ($1, 'af001', 'gemini', '', $2, 'push', $3, $3) RETURNING id
+		VALUES ($1, 'af001', 'gemini', NULL, $2, 'push', $3, $3) RETURNING id
 	`, aliceFallbackAgentID, privateLabRepoID, now).Scan(&sessAliceFallbackID); err != nil {
 		t.Fatalf("seed sessAliceFallback: %v", err)
 	}

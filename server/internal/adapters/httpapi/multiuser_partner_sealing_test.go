@@ -610,16 +610,20 @@ func TestMultiUserPartnerSealingAndSSEIsolationPG17(t *testing.T) {
 		t.Fatalf("Partner GET team agents status=%d body=%s", taResp.StatusCode, taRaw)
 	}
 	taItems, _ := taBody["items"].([]any)
+	const wantPartnerPublicAgent = "agent of Owner Alpha · Claude Code"
+	if strings.Contains(taRaw, privateAgentName) {
+		t.Fatalf("SECURITY LEAK: Partner team agents response leaked raw agent name %q: %s", privateAgentName, taRaw)
+	}
 	foundAvailAgent := false
 	for _, rawAg := range taItems {
 		ag, _ := rawAg.(map[string]any)
-		if ag["name"] == privateAgentName {
+		if ag["name"] == wantPartnerPublicAgent {
 			foundAvailAgent = true
 			break
 		}
 	}
 	if !foundAvailAgent {
-		t.Fatalf("Partner did not see available agent %q in team agents response: %s", privateAgentName, taRaw)
+		t.Fatalf("Partner did not see masked available agent %q in team agents response: %s", wantPartnerPublicAgent, taRaw)
 	}
 
 	// Partner creates a new thread in the shared team (with 0 machines and 0 agents of their own).
