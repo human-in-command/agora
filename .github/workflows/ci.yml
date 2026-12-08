@@ -95,7 +95,8 @@ jobs:
         run: go vet ./...
 
       - name: Run Go server tests
-        run: go test -count=1 ./...
+        # -p 1: pg_snapshot_xmin is cluster-wide on the shared services.postgres instance; serializing package execution avoids cross-package open-transaction XID interference.
+        run: go test -p 1 -count=1 ./...
 
   leak-gate:
     name: Leak gate

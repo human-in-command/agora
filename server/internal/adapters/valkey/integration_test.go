@@ -40,12 +40,19 @@ func startTestValkey(t *testing.T) vk.Client {
 		t.Skipf("skipping valkey integration test: docker daemon unavailable: %v", err)
 	}
 
+	// Capture stdout and stderr separately: on cold CI runners, image-pull progress
+	// lands on stderr while the container ID is the last stdout line.
 	cmd := exec.Command("docker", "run", "--rm", "-d", "-P", "valkey/valkey:8-alpine")
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Skipf("skipping valkey integration test: failed to start valkey container: %v (%s)", err, strings.TrimSpace(string(out)))
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		t.Skipf("skipping valkey integration test: failed to start valkey container: %v (stderr: %s)", err, strings.TrimSpace(stderr.String()))
 	}
-	containerID := strings.TrimSpace(string(out))
+	containerID := lastNonEmptyLine(stdout.String())
+	if containerID == "" {
+		t.Fatalf("docker run produced no container ID (stdout: %q, stderr: %q)", stdout.String(), stderr.String())
+	}
 	t.Cleanup(func() {
 		_ = exec.Command("docker", "rm", "-f", containerID).Run()
 	})
@@ -76,6 +83,16 @@ func startTestValkey(t *testing.T) vk.Client {
 	}
 	t.Cleanup(client.Close)
 	return client
+}
+
+func lastNonEmptyLine(out string) string {
+	last := ""
+	for _, line := range strings.Split(out, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			last = line
+		}
+	}
+	return last
 }
 
 func firstMappedAddr(portOutput string) string {
