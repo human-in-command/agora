@@ -1,0 +1,48 @@
+# Engineering: Architecture, Layers and Tests
+
+How code is organized in Agora, where each kind of logic belongs, and what to run before committing. The full system description is in [docs/architecture.md](../docs/architecture.md) and the Go server conventions in [docs/go-engineering.md](../docs/go-engineering.md); this guide does not repeat them, it tells you which part to read and which rule to apply.
+
+## Repository Layout
+
+| Path | What it is | Read first |
+|---|---|---|
+| `server/` | Go HTTP + SSE API (`/api/v3/*`), embedded SQL migrations (`db/migrations/`), deploy files (`deploy/`) | [architecture §1.1](../docs/architecture.md), [go-engineering](../docs/go-engineering.md) |
+| `connector/` | Zero-CGO `agora` CLI and host daemon, cross-compiled for Linux, macOS, Windows (`amd64`/`arm64`); tool adapters in `internal/tools/` | [architecture §1.3](../docs/architecture.md), [CONTRIBUTING: adapters](../CONTRIBUTING.md#adding-a-coding-agent-adapter) |
+| `shared/` | Go package and `capabilities.yaml` shared by server and connector through `go.work` | — |
+| `web/` | Zero-bundler ES modules (`js/`), CSS tokens (`agora.css`), PWA service worker (`pwa/sw.js`) | [architecture §1.2](../docs/architecture.md), [themes](../docs/themes.md) |
+| `tests/` | Frontend pure-logic and WCAG tests (`front/`), contract tests (`contract/`) | — |
+| `tools/` | `leak_gate.py` (hygiene gate), `agora-publier` (connector signing), `install-git-hooks` | [release](release.md) |
+| `site/` | Static showcase website (GitHub Pages) | — |
+| `docs/` | Architecture, ADRs, engineering principles, themes | — |
+
+## Where Logic Goes
+
+- **Server business rule** → `server/internal/domain/` (pure: no SQL, no HTTP, no clock read; inject time). Ports in `internal/ports/`, transactions in `internal/app/`, infrastructure in `internal/adapters/{httpapi,postgres,s3,valkey}/`. Dependency direction and error handling: [go-engineering §1 and §5](../docs/go-engineering.md).
+- **Non-trivial UI calculation** (sorting, filtering, layout, formatting) → a DOM-free `web/js/<name>-pure.js`, tested in `tests/front/`. The DOM module only renders.
+- **Connector logic** → clock- and filesystem-injected helpers; OS-specific code behind build tags, with all three OS targets vetted.
+- **Guardrail on a human-facing or high-impact action** → a deterministic `409` in the domain (`why`, `what_to_do`, explicit flag); see [architecture §2.1](../docs/architecture.md). Never a prompt reminder.
+- **Repository paths** → always compared through `domain.RepoPathKey`; see [architecture §2.4](../docs/architecture.md).
+- **Schema change** → a new numbered migration (`00000N_<slug>.sql`): additive, idempotent, one transaction (no `CREATE INDEX CONCURRENTLY`), plus an upgrade test on a populated database. See [architecture §2.7](../docs/architecture.md).
+
+## Tests to Run, by Area Touched
+
+Run what matches the areas you changed; CI runs all of them.
+
+| Area touched | Command |
+|---|---|
+| `server/`, `shared/` | `cd server && go vet ./... && go test -short -count=1 ./...` |
+| SQL, migrations, `adapters/postgres/` | `cd server && go test -count=1 ./...` (needs PostgreSQL 17) |
+| `connector/` | `cd connector && go vet ./... && go test -count=1 ./...` |
+| `connector/` OS-specific code | `cd connector && GOOS=darwin GOARCH=arm64 go vet ./... && GOOS=windows GOARCH=amd64 go vet ./...` |
+| `web/`, `tests/front/` | `node --test tests/front/*.test.mjs` (Node 20+, no install) |
+| anything, before a push | `python3 tools/leak_gate.py check` |
+
+Testing rules: a pure function gets a unit test in milliseconds; inject clocks and fixtures instead of sleeping; a bug fix comes with the test that would have caught it. More in [go-engineering §8](../docs/go-engineering.md).
+
+## Change Discipline
+
+- **Read before editing**: the domain package, the port or contract (`server/internal/ports/`, `connector/internal/contract/`) and the nearby tests.
+- **One concern per commit**: no unrelated refactor or formatting churn in the same diff.
+- **Docs move with behavior**: an endpoint, CLI flag, migration or boundary change updates `docs/architecture.md`, [CHANGELOG.md](../CHANGELOG.md) and any affected guide in the same change.
+- **Fix gates at the root**: never silence a failing test, `go vet` warning, contrast check or leak-gate finding.
+- **Comments explain why**, not what the code already says.

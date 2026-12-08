@@ -2,7 +2,7 @@
 
 Thank you for your interest in contributing to **Agora**!
 
-For repository layout, architecture boundaries, and coding rules (shared by human and AI contributors alike), read **[AGENTS.md](AGENTS.md)** and **[docs/architecture.md](docs/architecture.md)**.
+For repository layout, architecture boundaries, and coding rules (shared by human and AI contributors alike), read **[AGENTS.md](AGENTS.md)** (rules and the topic guides in [AGENT_GUIDES/](AGENT_GUIDES/)) and **[docs/architecture.md](docs/architecture.md)**.
 
 ## Development Setup
 
