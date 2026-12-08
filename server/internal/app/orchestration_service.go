@@ -2684,6 +2684,19 @@ func (s *OrchestrationService) GetUIModelSelection(ctx context.Context, actor do
 	}, nil
 }
 
+// ListUserLevelOverridesByOwners loads per-owner cognitive tier overrides in a
+// single batch query through OrchestrationLevelRepository.
+func (s *OrchestrationService) ListUserLevelOverridesByOwners(ctx context.Context, ownerUserIDs []int64) (map[int64][]domain.UserLevelOverride, error) {
+	if s == nil || s.repo == nil || len(ownerUserIDs) == 0 {
+		return nil, nil
+	}
+	levelRepo, ok := s.repo.(ports.OrchestrationLevelRepository)
+	if !ok {
+		return nil, nil
+	}
+	return levelRepo.ListUserLevelOverridesByOwners(ctx, ownerUserIDs)
+}
+
 // SetUIModelSelectionLevels persists per-user cognitive tier overrides for
 // PUT /api/v3/ui/model-selection/levels and returns the refreshed view.
 func (s *OrchestrationService) SetUIModelSelectionLevels(ctx context.Context, actor domain.Actor, inputs []LevelOverrideInput) (ModelSelectionView, error) {

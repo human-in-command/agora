@@ -802,7 +802,7 @@ func (rt *Router) handleUIListSessionsParity(w http.ResponseWriter, r *http.Requ
 				}
 			}
 
-			levelOverrides := rt.loadUserLevelOverrides(r.Context(), actor.UserID)
+			levelOverrides := rt.loadUserLevelOverridesByOwners(r.Context(), []int64{actor.UserID})[actor.UserID]
 			for _, sr := range list {
 				if sr.endedAt == nil {
 					openCount++
@@ -1012,26 +1012,13 @@ func (rt *Router) handleUIListSessionsParity(w http.ResponseWriter, r *http.Requ
 	})
 }
 
-func (rt *Router) loadUserLevelOverrides(ctx context.Context, userID int64) []domain.UserLevelOverride {
-	if rt.deps.DB == nil || userID <= 0 {
+func (rt *Router) loadUserLevelOverridesByOwners(ctx context.Context, ownerUserIDs []int64) map[int64][]domain.UserLevelOverride {
+	if rt.deps.Orchestration == nil || len(ownerUserIDs) == 0 {
 		return nil
 	}
-	rows, err := rt.deps.DB.Query(ctx, `
-		SELECT tool, model_id, rank
-		FROM user_level_overrides
-		WHERE owner_user_id = $1
-	`, userID)
+	out, err := rt.deps.Orchestration.ListUserLevelOverridesByOwners(ctx, ownerUserIDs)
 	if err != nil {
 		return nil
-	}
-	defer rows.Close()
-	var out []domain.UserLevelOverride
-	for rows.Next() {
-		var ov domain.UserLevelOverride
-		if rows.Scan(&ov.Tool, &ov.ModelID, &ov.Rank) == nil {
-			ov.OwnerUserID = userID
-			out = append(out, ov)
-		}
 	}
 	return out
 }
@@ -1233,7 +1220,7 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 		}
 
 		contextTags := rt.loadSessionContextTags(r.Context(), actor.UserID, sessionIDs)
-		levelOverrides := rt.loadUserLevelOverrides(r.Context(), actor.UserID)
+		levelOverrides := rt.loadUserLevelOverridesByOwners(r.Context(), []int64{actor.UserID})[actor.UserID]
 
 		// Sort open sessions first, then by descending token consumption.
 		sort.Slice(rawList, func(i, j int) bool {
