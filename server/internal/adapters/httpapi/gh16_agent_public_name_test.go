@@ -898,13 +898,13 @@ func TestGH16_HideFolderNameInPublicAgentNamesPG17(t *testing.T) {
 		var ambigWithdrawMsgID int64
 		if err := pool.QueryRow(ctx, `
 			INSERT INTO messages (thread_id, owner_user_id, team_id, kind, content, event, event_data, created_at)
-			VALUES ($1, $2, $3, 'system',
+			VALUES ($1, NULL, $2, 'system',
 				'api-claude is no longer available to Core Team (withdrawn by an administrator).',
 				'removed',
 				'{"agent":"api-claude","team":"Core Team","withdrawn_by":"an administrator","mandate_lifted":false}'::jsonb,
-				$4)
+				$3)
 			RETURNING id
-		`, homTID, aliceID, teamID, now.Add(time.Second)).Scan(&ambigWithdrawMsgID); err != nil {
+		`, homTID, teamID, now.Add(time.Second)).Scan(&ambigWithdrawMsgID); err != nil {
 			t.Fatalf("seed ambiguous historical withdrawal: %v", err)
 		}
 
@@ -972,13 +972,13 @@ func TestGH16_HideFolderNameInPublicAgentNamesPG17(t *testing.T) {
 		var oldWithdrawMsgID int64
 		if err := pool.QueryRow(ctx, `
 			INSERT INTO messages (thread_id, owner_user_id, team_id, kind, content, event, event_data, created_at)
-			VALUES ($1, $2, $3, 'system',
+			VALUES ($1, NULL, $2, 'system',
 				'secret-client-x-claude is no longer available to Core Team (withdrawn by Alice). Mandate lifted: secret-client-x-claude, who held it, is gone.',
 				'removed',
 				'{"agent":"secret-client-x-claude","team":"Core Team","withdrawn_by":"Alice","mandate_lifted":true}'::jsonb,
-				$4)
+				$3)
 			RETURNING id
-		`, otherTID, bobID, teamID, now.Add(2*time.Second)).Scan(&oldWithdrawMsgID); err != nil {
+		`, otherTID, teamID, now.Add(2*time.Second)).Scan(&oldWithdrawMsgID); err != nil {
 			t.Fatalf("seed historical withdrawal on otherTID: %v", err)
 		}
 
