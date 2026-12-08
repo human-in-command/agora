@@ -29,8 +29,6 @@ const (
 	HandoffSoftEndMax             = 5 * time.Minute
 	HandoffDefaultDelayMinutes    = 5
 	HandoffDefaultReturnDelayMins = 10.0
-	HandoffGoalStaleAge           = time.Duration(WelcomeGoalStaleDays) * 24 * time.Hour
-	HandoffGoalStaleMessages      = WelcomeGoalStaleMsgs
 )
 
 // Continuity headings expected at the top of a handoff note (advisory only).
@@ -595,7 +593,7 @@ func formatInventoryThreadLines(f HandoffThreadInventory) []string {
 			if f.GoalDate != "" {
 				when = ", from " + f.GoalDate
 			}
-			out = append(out, fmt.Sprintf(`  - Goal (stale%s — update via `+"`agora goal %d \"…\"`"+`): %s`, when, f.ID, handoffName(f.Goal, HandoffGoalMax)))
+			out = append(out, fmt.Sprintf(`  - Goal (stale%s — update via `+"`agora goal %d \"…\"`"+` or confirm via `+"`agora goal %d --confirm`"+`): %s`, when, f.ID, f.ID, handoffName(f.Goal, HandoffGoalMax)))
 		} else {
 			out = append(out, fmt.Sprintf("  - Goal: %s", handoffName(f.Goal, HandoffGoalMax)))
 		}

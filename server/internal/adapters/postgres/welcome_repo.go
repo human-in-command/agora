@@ -169,7 +169,8 @@ func (r *SessionRepo) ListWelcomeOpenThreads(ctx context.Context, agentID, sessi
 	}
 	rows, err := q.Query(ctx, `
 		SELECT t.id, t.subject, t.type, t.last_activity_at,
-		       t.goal, t.mandate_holder, t.mandate_session, t.mandate_mode,
+		       t.goal, t.goal_reviewed_at, t.created_at,
+		       t.mandate_holder, t.mandate_session, t.mandate_mode,
 		       p.reads_from, p.session_id AS my_session,
 		       COALESCE(ma.name, ''), COALESCE(mm.name, ''), COALESCE(mm.owner_user_id, 0)
 		FROM threads t
@@ -224,16 +225,19 @@ func (r *SessionRepo) ListWelcomeOpenThreads(ctx context.Context, agentID, sessi
 	defer rows.Close()
 
 	type threadMeta struct {
-		row       ports.WelcomeOpenThreadRow
-		readsFrom int64
-		mySession *int64
+		row            ports.WelcomeOpenThreadRow
+		goalReviewedAt *time.Time
+		createdAt      time.Time
+		readsFrom      int64
+		mySession      *int64
 	}
 	var list []threadMeta
 	for rows.Next() {
 		var m threadMeta
 		if err := rows.Scan(
 			&m.row.ID, &m.row.Subject, &m.row.Type, &m.row.LastActivityAt,
-			&m.row.Goal, &m.row.MandateHolder, &m.row.MandateSession, &m.row.MandateMode,
+			&m.row.Goal, &m.goalReviewedAt, &m.createdAt,
+			&m.row.MandateHolder, &m.row.MandateSession, &m.row.MandateMode,
 			&m.readsFrom, &m.mySession,
 			&m.row.HolderName, &m.row.HolderMachine, &m.row.HolderOwnerID,
 		); err != nil {
@@ -260,12 +264,16 @@ func (r *SessionRepo) ListWelcomeOpenThreads(ctx context.Context, agentID, sessi
 		}
 		m.row.Unreceived = unrecv
 
-		if m.row.Goal != nil && *m.row.Goal != "" {
-			goalAt, msgsSince, err := r.getThreadGoalState(ctx, q, m.row.ID)
+		goalStr := ""
+		if m.row.Goal != nil {
+			goalStr = *m.row.Goal
+		}
+		if reviewedAt := domain.GoalReviewedAt(goalStr, m.goalReviewedAt, m.createdAt); reviewedAt != nil {
+			msgsSince, err := r.countThreadMessagesSince(ctx, q, m.row.ID, *reviewedAt)
 			if err != nil {
 				return nil, err
 			}
-			m.row.GoalAt = goalAt
+			m.row.GoalAt = reviewedAt
 			m.row.MessagesSince = msgsSince
 		}
 		out = append(out, m.row)
@@ -316,41 +324,21 @@ func (r *SessionRepo) countThreadUnreceived(ctx context.Context, q Querier, agen
 	return n, nil
 }
 
-func (r *SessionRepo) getThreadGoalState(ctx context.Context, q Querier, threadID int64) (*time.Time, int, error) {
-	var (
-		goalID *int64
-		goalAt *time.Time
-	)
-	err := q.QueryRow(ctx, `
-		SELECT id, created_at
-		FROM messages
-		WHERE thread_id = $1 AND kind = 'system' AND event = 'goal'
-		ORDER BY id DESC
-		LIMIT 1
-	`, threadID).Scan(&goalID, &goalAt)
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, 0, nil
-		}
-		return nil, 0, fmt.Errorf("thread %d goal state: %w", threadID, err)
-	}
-	if goalID == nil {
-		return goalAt, 0, nil
-	}
+func (r *SessionRepo) countThreadMessagesSince(ctx context.Context, q Querier, threadID int64, since time.Time) (int, error) {
 	var msgsSince int
-	err = q.QueryRow(ctx, `
+	err := q.QueryRow(ctx, `
 		SELECT COUNT(*)::int
 		FROM messages
 		WHERE thread_id = $1
-		  AND id > $2
+		  AND created_at > $2
 		  AND kind <> 'system'
 		  AND deleted_at IS NULL
 		  AND archived_at IS NULL
-	`, threadID, *goalID).Scan(&msgsSince)
+	`, threadID, since).Scan(&msgsSince)
 	if err != nil {
-		return nil, 0, fmt.Errorf("thread %d messages since goal: %w", threadID, err)
+		return 0, fmt.Errorf("thread %d messages since goal review: %w", threadID, err)
 	}
-	return goalAt, msgsSince, nil
+	return msgsSince, nil
 }
 
 func (r *SessionRepo) ListAndMarkWelcomeRequests(ctx context.Context, agentID, sessionID int64, limit int, effectiveMode string, now time.Time) ([]domain.WelcomeRequestItem, int, error) {

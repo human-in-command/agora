@@ -547,7 +547,7 @@ func buildWelcomeThreads(rows []ports.WelcomeOpenThreadRow, detail domain.Sessio
 			LastActivityAt: r.LastActivityAt,
 			Unreceived:     r.Unreceived,
 			Goal:           r.Goal,
-			GoalStale:      domain.WelcomeGoalIsStale(goalStr, r.GoalAt, r.MessagesSince, now),
+			GoalStale:      domain.GoalIsStale(goalStr, r.GoalAt, r.MessagesSince, now),
 			GoalDate:       goalDate,
 			Mandate:        mandate,
 		})

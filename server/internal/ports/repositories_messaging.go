@@ -108,7 +108,8 @@ type MessagingRepository interface {
 
 	// Conduct evaluation, question pre-flights, and recipient reachability.
 	ListRecentMessagesForConduct(ctx context.Context, threadID int64, limit int) ([]domain.ConductRecentMessage, error)
-	GetLatestGoalEventTime(ctx context.Context, threadID int64) (*time.Time, error)
+	CountNonSystemMessagesSince(ctx context.Context, threadID int64, since time.Time) (int, error)
+	ApplyThreadGoal(ctx context.Context, in ApplyThreadGoalInput) (int64, error)
 	ListOpenHumanQuestions(ctx context.Context, threadID int64, humanAgentIDs []int64) ([]domain.OpenHumanQuestion, error)
 	ComputeRecipientsStatus(ctx context.Context, recipients []domain.RecipientTarget, now time.Time) ([]domain.RecipientStatus, error)
 }
@@ -125,4 +126,21 @@ type OfflineInvitationInput struct {
 	ReadsFrom      int64
 	CreatedAt      time.Time
 	ExpiresAt      time.Time
+}
+
+// ApplyThreadGoalInput describes an atomic thread goal update or confirmation
+// persisted by MessagingRepository.ApplyThreadGoal inside the active transaction.
+type ApplyThreadGoalInput struct {
+	ThreadID         int64
+	OwnerUserID      *int64
+	TeamID           *int64
+	Goal             string
+	Confirmed        bool
+	ReviewedAt       time.Time
+	ReviewedBy       string
+	CausedByAgent    *int64
+	CausedBySession  *int64
+	SystemContent    string
+	SystemEventData  []byte
+	BumpLastActivity bool
 }

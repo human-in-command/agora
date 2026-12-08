@@ -31,6 +31,7 @@ import { readableSize, SIZE_MAX } from './attachments-pure.js';
 import { readHumanSecretsThread, setHumanSecretsThread, stateSecretEl, threadSecretsZone, zoneSecret } from './secret.js';
 import { atBottom, isHidden, guestsLabel, newOnesLabel, openLabel, whoLabel, visibilityLine, splitThreadDecisions } from './one-to-one-thread-pure.js';
 import { sinceDays, isNew, isFolded, clickGesture, brandItems, brandOf, MARKS, NOTE_MAX, seenAfterReading } from './thread-sections-pure.js';
+import { goalStaleLine, canConfirmGoal, goalCardSig } from './goal-pure.js';
 import { wakeupLine, terminatedLine, setBy, cardSummary, wakeupsSig } from './wakeups-pure.js';
 import { dateTime, sortActiveWakeups } from './wakeups-display-pure.js';
 import { wakeupsBanner, clockIcon, threadPill } from './wakeups-display.js';
@@ -451,7 +452,7 @@ export async function loadThread(id, keep) {
       onclick: () => closeRail(rail, true) }, ic('croix'))));
   rail.appendChild(railIdent(t, rail, openTeam));
   const goal = goalCard(t, butSet ? butSet.bouton : null);
-  if (goal) rail.appendChild(goal);
+  if (goal) { goal.dataset.sig = goalCardSig(t); rail.appendChild(goal); }
   rail.appendChild(peopleCard(t));
   const decReg = decisionsBlock(t);
   rail.appendChild(h('div', { class: 'card thread-tracking' },
@@ -1163,7 +1164,7 @@ function refreshThread(f, t, afterOneAction) {
   else if (afterInv && f.rail.__sautQui && f.rail.__sautQui.parentNode) f.rail.__sautQui.after(afterInv);
   f.col.classList.toggle('without-agent', threadWithoutAgent(t));
   // Thread goal at the top of the right column.
-  const sigBut = JSON.stringify([t.goal, Boolean(t.goal_stale)]);
+  const sigBut = goalCardSig(t);
   const butOld = $('.thread-goal', f.rail);
   if (butOld && butOld.dataset.sig !== sigBut) {
     const neuBut = goalCard(t, $('.chip.poser', butOld));
@@ -2244,10 +2245,35 @@ function goalCard(t, putDown) {
     putDown.classList.toggle('icon-alone', Boolean(t.goal));
   }
   const card = h('div', { class: 'card thread-goal' });
+  const status = h('div', { class: 'goal-confirm-status' });
+  let confirmBtn = null;
+  if (putDown && canConfirmGoal(t)) {
+    confirmBtn = h('button', {
+      class: 'chip goal-confirm-btn',
+      type: 'button',
+      text: tp('fil.goal_confirm'),
+      title: tp('fil.goal_confirm_tip'),
+    });
+    confirmBtn.addEventListener('click', async () => {
+      confirmBtn.disabled = true;
+      clear(status);
+      try {
+        await api('POST', `/api/v3/admin/threads/${t.id}/goal/confirm`, {});
+      } catch (e) {
+        if (e.status !== 401) clear(status).appendChild(errorBox(e));
+        confirmBtn.disabled = false;
+      }
+    });
+  }
+  const actions = (confirmBtn || putDown)
+    ? h('span', { class: 'goal-actions' }, confirmBtn, putDown)
+    : null;
   card.appendChild(h('div', { class: 'section-title' },
-    h('span', { text: tr('threads.goal') }), putDown));
+    h('span', { text: tr('threads.goal') }), actions));
   if (t.goal) card.appendChild(h('p', { class: 'goal-text', text: t.goal }));
-  if (t.goal && t.goal_stale) card.appendChild(h('p', { class: 'sub', text: tp('fil.goal_stale') }));
+  const staleLine = goalStaleLine(t, tp);
+  if (staleLine) card.appendChild(h('p', { class: 'sub goal-stale-line', text: staleLine }));
+  if (confirmBtn) card.appendChild(status);
   return card;
 }
 

@@ -389,6 +389,13 @@ func (s *MessagingService) CreateThread(ctx context.Context, actor domain.Actor,
 			)
 		}
 
+		var goalReviewedAt *time.Time
+		var goalReviewedBy string
+		if goal != "" {
+			reviewedNow := now
+			goalReviewedAt = &reviewedNow
+			goalReviewedBy = creator.handle
+		}
 		thread, err := s.repo.CreateThread(txCtx, domain.Thread{
 			Type:           "closed",
 			Subject:        subject,
@@ -401,6 +408,8 @@ func (s *MessagingService) CreateThread(ctx context.Context, actor domain.Actor,
 			RefersTo:       in.RefersTo,
 			HumanQuote:     strings.TrimSpace(in.HumanQuote),
 			Goal:           goal,
+			GoalReviewedAt: goalReviewedAt,
+			GoalReviewedBy: goalReviewedBy,
 			Scope:          scope,
 			OwnerUserID:    ownerUserID,
 			TeamID:         teamID,
@@ -1994,13 +2003,13 @@ func (s *MessagingService) PostMessage(ctx context.Context, actor domain.Actor, 
 			journalRem := domain.JournalReminder(run, s.conduct.JournalThreshold)
 			burstRem := domain.BurstReminder(domain.SecondsForBurst(recent, cAuthor, now, isQuestionForHuman), s.conduct.BurstWindowSec)
 			var goalRem *domain.ConductReminder
-			if strings.TrimSpace(th.Goal) != "" && s.conduct.GoalStaleDays > 0 {
-				goalAt := th.CreatedAt
-				if latestGoal, gErr := s.repo.GetLatestGoalEventTime(txCtx, th.ID); gErr == nil && latestGoal != nil {
-					goalAt = *latestGoal
-				}
-				if now.Sub(goalAt) >= time.Duration(s.conduct.GoalStaleDays)*24*time.Hour {
-					goalRem = domain.GoalOldReminder(th.ID, true, goalAt.UTC().Format("2006-01-02"))
+			if reviewedAt := domain.GoalReviewedAt(th.Goal, th.GoalReviewedAt, th.CreatedAt); reviewedAt != nil {
+				if now.Sub(*reviewedAt) >= time.Duration(domain.DefaultGoalStaleDays)*24*time.Hour {
+					if msgsSince, gErr := s.repo.CountNonSystemMessagesSince(txCtx, th.ID, *reviewedAt); gErr == nil {
+						if domain.GoalIsStale(th.Goal, reviewedAt, msgsSince, now) {
+							goalRem = domain.GoalOldReminder(th.ID, true, reviewedAt.UTC().Format("2006-01-02"))
+						}
+					}
 				}
 			}
 			conductReminders = domain.SelectConductReminder(poorQ, longRem, journalRem, burstRem, goalRem)
@@ -2969,6 +2978,193 @@ func (s *MessagingService) DeleteWakeup(ctx context.Context, actor domain.Actor,
 		Number:          number,
 		SystemMessageID: sysMsgID,
 	}, nil
+}
+
+// SetThreadGoal sets or updates a thread's goal. Resubmitting the unchanged
+// goal is treated identically to ConfirmThreadGoal.
+func (s *MessagingService) SetThreadGoal(
+	ctx context.Context,
+	actor domain.Actor,
+	threadID int64,
+	goal string,
+	requireOperable bool,
+) (domain.ThreadGoalResult, error) {
+	return s.applyThreadGoal(ctx, actor, threadID, goal, false, requireOperable)
+}
+
+// ConfirmThreadGoal confirms that a thread's current goal still holds without
+// rewriting its text, recording an attributed silent system line and resetting
+// goal_reviewed_at without bumping last_activity_at.
+func (s *MessagingService) ConfirmThreadGoal(
+	ctx context.Context,
+	actor domain.Actor,
+	threadID int64,
+	requireOperable bool,
+) (domain.ThreadGoalResult, error) {
+	return s.applyThreadGoal(ctx, actor, threadID, "", true, requireOperable)
+}
+
+// CountGoalMessagesSince returns the number of non-system, non-deleted,
+// non-archived messages posted in threadID strictly after since.
+func (s *MessagingService) CountGoalMessagesSince(ctx context.Context, threadID int64, since time.Time) (int, error) {
+	return s.repo.CountNonSystemMessagesSince(ctx, threadID, since)
+}
+
+func (s *MessagingService) applyThreadGoal(
+	ctx context.Context,
+	actor domain.Actor,
+	threadID int64,
+	requestedGoal string,
+	confirmOnly bool,
+	requireOperable bool,
+) (domain.ThreadGoalResult, error) {
+	if !actor.IsAuthenticated() || actor.Kind == domain.ActorGateway {
+		return domain.ThreadGoalResult{}, domain.ErrUnauthorized
+	}
+	if !confirmOnly {
+		if _, err := domain.ValidateGoal(requestedGoal); err != nil {
+			return domain.ThreadGoalResult{}, err
+		}
+	}
+
+	now := s.clock.Now().UTC()
+	var (
+		res         domain.ThreadGoalResult
+		th          domain.Thread
+		notifyMach  []int64
+		notifyUsers []int64
+	)
+
+	err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		if err := s.repo.LockThread(txCtx, threadID); err != nil {
+			if errors.Is(err, domain.ErrNotFound) {
+				return domain.NotFound(
+					apiv3.CodeNotFound,
+					fmt.Sprintf("Thread %d was not found.", threadID),
+					"Verify the thread ID and retry.",
+				)
+			}
+			return err
+		}
+		loaded, _, err := s.loadAuthorizedThread(txCtx, actor, threadID, true)
+		if err != nil {
+			return err
+		}
+		if requireOperable && actor.Kind == domain.ActorOperator && !actor.PlatformAdmin {
+			operable := false
+			switch loaded.Scope {
+			case domain.ThreadScopePersonal:
+				operable = loaded.OwnerUserID != nil && *loaded.OwnerUserID == actor.UserID
+			case domain.ThreadScopeTeam:
+				if loaded.TeamID != nil && *loaded.TeamID > 0 {
+					isMember, mErr := s.repo.IsTeamMember(txCtx, *loaded.TeamID, actor.UserID)
+					if mErr != nil {
+						return mErr
+					}
+					operable = isMember
+				}
+			}
+			if !operable {
+				return domain.Forbidden(
+					apiv3.CodeThreadNotOperable,
+					fmt.Sprintf("Thread %d is not yours: closing, renaming, setting the goal or reopening is reserved to its owner (personal thread) or to the members of its team (team thread).", loaded.ID),
+					"Ask its owner or a member of its team.",
+				).WithDetails(map[string]any{"thread_id": loaded.ID})
+			}
+		}
+		if loaded.State == domain.ThreadStateArchived {
+			return domain.Conflict(
+				apiv3.CodeThreadArchived,
+				"Archived threads cannot be modified.",
+				"Choose an active thread.",
+			)
+		}
+
+		decision, err := domain.DecideGoalUpdate(loaded.ID, loaded.Goal, requestedGoal, confirmOnly)
+		if err != nil {
+			return err
+		}
+
+		ident, err := s.resolveActorIdentity(txCtx, actor, now)
+		if err != nil {
+			return err
+		}
+		authorHandle := strings.TrimSpace(ident.handle)
+		var causedByAgent *int64
+		if ident.agentID > 0 {
+			aid := ident.agentID
+			causedByAgent = &aid
+		}
+
+		evData := map[string]any{
+			"goal": decision.TargetGoal,
+			"but":  decision.TargetGoal,
+		}
+		if authorHandle != "" {
+			evData["qui"] = authorHandle
+		}
+		content := "Thread goal set: " + decision.TargetGoal
+		if decision.Confirmed {
+			evData["confirmed"] = true
+			if authorHandle != "" {
+				content = fmt.Sprintf("Thread goal confirmed by %s: %s", authorHandle, decision.TargetGoal)
+			} else {
+				content = "Thread goal confirmed: " + decision.TargetGoal
+			}
+		} else if decision.OldGoal != "" {
+			evData["ancien"] = decision.OldGoal
+			evData["old"] = decision.OldGoal
+		}
+		rawEventData, err := json.Marshal(evData)
+		if err != nil {
+			return fmt.Errorf("marshal goal event data: %w", err)
+		}
+
+		sysMsgID, err := s.repo.ApplyThreadGoal(txCtx, ports.ApplyThreadGoalInput{
+			ThreadID:         loaded.ID,
+			OwnerUserID:      loaded.OwnerUserID,
+			TeamID:           loaded.TeamID,
+			Goal:             decision.TargetGoal,
+			Confirmed:        decision.Confirmed,
+			ReviewedAt:       now,
+			ReviewedBy:       authorHandle,
+			CausedByAgent:    causedByAgent,
+			CausedBySession:  ident.sessionID,
+			SystemContent:    content,
+			SystemEventData:  rawEventData,
+			BumpLastActivity: !decision.Confirmed,
+		})
+		if err != nil {
+			return err
+		}
+
+		parts, err := s.repo.ListParticipants(txCtx, loaded.ID)
+		if err != nil {
+			return err
+		}
+		notifyMach, notifyUsers = collectAudience(loaded, parts)
+		th = loaded
+		res = domain.ThreadGoalResult{
+			ThreadID:        loaded.ID,
+			Subject:         loaded.Subject,
+			State:           loaded.State,
+			Goal:            decision.TargetGoal,
+			Confirmed:       decision.Confirmed,
+			ReviewedAt:      now,
+			ReviewedBy:      authorHandle,
+			SystemMessageID: sysMsgID,
+		}
+		return nil
+	})
+	if err != nil {
+		return domain.ThreadGoalResult{}, err
+	}
+
+	s.publishThreadEvent(ctx, th, notifyMach, notifyUsers, "message.created", map[string]any{
+		"thread_id":  res.ThreadID,
+		"message_id": res.SystemMessageID,
+	}, now)
+	return res, nil
 }
 
 // CloseThread closes an open thread with a conclusion, enforcing pre-flight

@@ -26,6 +26,7 @@ const notSilentSystemMessageSQL = `
 		          OR (m.event = 'effort' AND m.event_data ? 'session')
 		          OR (m.event = 'end_warned' AND m.event_data ? 'session')
 		          OR (m.event = 'waiting_turn' AND m.event_data ? 'session')
+		          OR (m.event = 'goal' AND (m.event_data->>'confirmed' = 'true' OR m.event_data->>'reconfirme' = 'true'))
 		          OR (m.event = 'invited' AND (
 		              m.event_data ?| ARRAY[
 		                  'successor', 'handoff', 'handoff_id', 'successor_session_id',

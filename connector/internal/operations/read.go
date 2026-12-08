@@ -52,7 +52,7 @@ func (g *Operations) threads(a A, _ *string) (Output, error) {
 				if pyjson.Truthy(t.Get("goal_date")) {
 					when = " on " + s(t.Get("goal_date"))
 				}
-				tag += " (set" + when + " — scope changed? agora goal " + s(t.Get("id")) + " \"…\")"
+				tag += " (set" + when + " — scope changed? agora goal " + s(t.Get("id")) + " \"…\" or --confirm)"
 			}
 			lines = append(lines, tag+" : "+OneLine(t.Get("goal"), 160))
 		}
@@ -153,7 +153,7 @@ func (g *Operations) thread(a A, _ *string) (Output, error) {
 			if pyjson.Truthy(t.Get("goal_date")) {
 				when = " on " + s(t.Get("goal_date"))
 			}
-			tag += " (set" + when + " — scope changed? agora goal " + s(t.Get("id")) + " \"…\")"
+			tag += " (set" + when + " — scope changed? agora goal " + s(t.Get("id")) + " \"…\" or --confirm)"
 		}
 		lines = append(lines, tag+" : "+s(t.Get("goal")))
 	} else {

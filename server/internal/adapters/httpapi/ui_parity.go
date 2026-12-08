@@ -681,7 +681,14 @@ func (rt *Router) buildUIForYouJSON(ctx context.Context, actor domain.Actor, dat
 					JOIN LATERAL (
 					    SELECT id, kind, author_agent
 					    FROM messages
-					    WHERE thread_id = t.tid AND deleted_at IS NULL AND archived_at IS NULL
+					    WHERE thread_id = t.tid
+					      AND deleted_at IS NULL
+					      AND archived_at IS NULL
+					      AND NOT (
+					          kind = 'system'
+					          AND event = 'goal'
+					          AND (event_data->>'confirmed' = 'true' OR event_data->>'reconfirme' = 'true')
+					      )
 					    ORDER BY id DESC
 					    LIMIT 1
 					) m ON true
@@ -830,10 +837,14 @@ func (rt *Router) buildUIForYouJSON(ctx context.Context, actor domain.Actor, dat
 				var lastMsgAuthor *string
 				var lastMsgKind string
 				lastVisibleID := rth.lastMid
+				lastMessageSilent := false
 				if lv, ok := lastVisByThread[rth.id]; ok {
 					lastVisibleID = lv.id
 					lastMsgKind = lv.kind
 					lastMsgAuthor = lv.author
+					if rth.lastMid > 0 && lv.id > 0 && rth.lastMid > lv.id {
+						lastMessageSilent = true
+					}
 				}
 
 				excerpts := excerptsByThread[rth.id]
@@ -857,7 +868,7 @@ func (rt *Router) buildUIForYouJSON(ctx context.Context, actor domain.Actor, dat
 					"last_message_id":         rth.lastMid,
 					"last_message_author":     lmAuthorVal,
 					"last_message_kind":       nullableString(lastMsgKind),
-					"last_message_silent":     false,
+					"last_message_silent":     lastMessageSilent,
 					"last_visible_message_id": lastVisibleID,
 					"excerpts":                excerpts,
 					"has_working_agent":       workingByThread[rth.id].HasWorkingAgent,

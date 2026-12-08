@@ -46,6 +46,7 @@ func (rt *Router) registerParityGapRoutes() {
 		rt.mux.HandleFunc("PUT "+prefix+"/{thread_id}/goal", rt.handleSetThreadGoal)
 		rt.mux.HandleFunc("POST "+prefix+"/{thread_id}/goal", rt.handleSetThreadGoal)
 		rt.mux.HandleFunc("PATCH "+prefix+"/{thread_id}/goal", rt.handleSetThreadGoal)
+		rt.mux.HandleFunc("POST "+prefix+"/{thread_id}/goal/confirm", rt.handleConfirmThreadGoal)
 		rt.mux.HandleFunc("POST "+prefix+"/{thread_id}/decisions", rt.handleCreateDecision)
 
 		// Message soft-delete / hide / unhide.
@@ -1954,14 +1955,36 @@ func (rt *Router) handleSetThreadAccess(w http.ResponseWriter, r *http.Request) 
 	})
 }
 
+func threadGoalResultJSON(res domain.ThreadGoalResult, includeHint bool) map[string]any {
+	reviewedAt := res.ReviewedAt.UTC()
+	resp := map[string]any{
+		"id":                res.ThreadID,
+		"subject":           res.Subject,
+		"goal":              res.Goal,
+		"confirmed":         res.Confirmed,
+		"goal_reviewed_at":  reviewedAt.Format(time.RFC3339Nano),
+		"goal_reviewed_by":  nullableString(res.ReviewedBy),
+		"goal_date":         domain.GoalShortDate(&reviewedAt),
+		"goal_stale":        false,
+		"state":             res.State,
+		"system_message_id": res.SystemMessageID,
+	}
+	if includeHint {
+		if hint := DetectVolatileGoalHint(res.Goal); hint != "" {
+			resp["hint"] = hint
+		}
+	}
+	return resp
+}
+
 func (rt *Router) handleSetThreadGoal(w http.ResponseWriter, r *http.Request) {
 	actor, _ := ActorFromContext(r.Context())
 	if !actor.IsAuthenticated() || actor.Kind == domain.ActorGateway {
 		WriteError(w, r, rt.deps.Logger, domain.ErrUnauthorized)
 		return
 	}
-	if err := rt.requireDB(); err != nil {
-		WriteError(w, r, rt.deps.Logger, err)
+	if rt.deps.Messaging == nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("messaging service not configured"))
 		return
 	}
 	threadID, err := parsePositiveID(r.PathValue("thread_id"), "thread_id")
@@ -1976,45 +1999,35 @@ func (rt *Router) handleSetThreadGoal(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	goal := strings.TrimSpace(body.Goal)
-	if n := utf8.RuneCountInString(goal); n < 1 || n > 300 || strings.ContainsAny(goal, "\r\n") {
-		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
-			apiv3.CodeInvalidField,
-			"Thread goal must be a single line between 1 and 300 characters.",
-			"Provide a valid goal.",
-			apiv3.FieldProblem{Name: "goal", Problem: "must be 1..300 single-line characters"},
-		))
-		return
-	}
-	th, err := rt.loadThreadForDeckAction(r.Context(), actor, threadID, false)
+	res, err := rt.deps.Messaging.SetThreadGoal(r.Context(), actor, threadID, body.Goal, false)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	if th.State == domain.ThreadStateArchived {
-		WriteError(w, r, rt.deps.Logger, domain.Conflict(
-			apiv3.CodeThreadArchived,
-			"Archived threads cannot be modified.",
-			"Choose an active thread.",
-		))
+	WriteJSON(w, http.StatusOK, threadGoalResultJSON(res, true))
+}
+
+func (rt *Router) handleConfirmThreadGoal(w http.ResponseWriter, r *http.Request) {
+	actor, _ := ActorFromContext(r.Context())
+	if !actor.IsAuthenticated() || actor.Kind == domain.ActorGateway {
+		WriteError(w, r, rt.deps.Logger, domain.ErrUnauthorized)
 		return
 	}
-	if _, err := rt.deps.DB.Exec(r.Context(), `UPDATE threads SET goal = $1 WHERE id = $2`, goal, threadID); err != nil {
-		WriteError(w, r, rt.deps.Logger, fmt.Errorf("set thread goal %d: %w", threadID, err))
+	if rt.deps.Messaging == nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("messaging service not configured"))
 		return
 	}
-	sysMsgID := rt.insertThreadParitySystemMessage(r.Context(), th, "Thread goal set: "+goal, "goal", map[string]any{"goal": goal})
-	resp := map[string]any{
-		"id":                threadID,
-		"subject":           th.Subject,
-		"goal":              goal,
-		"state":             th.State,
-		"system_message_id": sysMsgID,
+	threadID, err := parsePositiveID(r.PathValue("thread_id"), "thread_id")
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
 	}
-	if hint := DetectVolatileGoalHint(goal); hint != "" {
-		resp["hint"] = hint
+	res, err := rt.deps.Messaging.ConfirmThreadGoal(r.Context(), actor, threadID, false)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
 	}
-	WriteJSON(w, http.StatusOK, resp)
+	WriteJSON(w, http.StatusOK, threadGoalResultJSON(res, false))
 }
 
 func (rt *Router) handleCreateDecision(w http.ResponseWriter, r *http.Request) {

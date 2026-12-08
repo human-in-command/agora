@@ -877,6 +877,7 @@ func (rt *Router) buildThreadListItemsJSON(ctx context.Context, actor domain.Act
 	pins := make(map[int64]pinRow)
 	msgCounts := make(map[int64]int)
 	openReqs := make(map[int64]int)
+	goalMsgsSince := make(map[int64]int)
 	partMsgCounts := make(map[[2]int64]int)
 	lastMsgInfo := make(map[int64]struct {
 		id     int64
@@ -974,7 +975,14 @@ func (rt *Router) buildThreadListItemsJSON(ctx context.Context, actor domain.Act
 			JOIN LATERAL (
 			    SELECT id, kind, author_agent
 			    FROM messages
-			    WHERE thread_id = t.tid AND deleted_at IS NULL AND archived_at IS NULL
+			    WHERE thread_id = t.tid
+			      AND deleted_at IS NULL
+			      AND archived_at IS NULL
+			      AND NOT (
+			          kind = 'system'
+			          AND event = 'goal'
+			          AND (event_data->>'confirmed' = 'true' OR event_data->>'reconfirme' = 'true')
+			      )
 			    ORDER BY id DESC
 			    LIMIT 1
 			) m ON true
@@ -1023,6 +1031,38 @@ func (rt *Router) buildThreadListItemsJSON(ctx context.Context, actor domain.Act
 					kind   string
 					author *string
 				}{id: r.mid, kind: r.kind, author: author}
+			}
+		}
+
+		// Load non-system message counts since each thread's goal review timestamp in one bulk pass.
+		goalThreadIDs := make([]int64, 0, len(items))
+		goalReviewedAts := make([]time.Time, 0, len(items))
+		for _, th := range items {
+			if rev := domain.GoalReviewedAt(th.Goal, th.GoalReviewedAt, th.CreatedAt); rev != nil {
+				goalThreadIDs = append(goalThreadIDs, th.ID)
+				goalReviewedAts = append(goalReviewedAts, *rev)
+			}
+		}
+		if len(goalThreadIDs) > 0 {
+			if rows, err := rt.deps.DB.Query(ctx, `
+				SELECT g.tid, COUNT(m.id)::int
+				FROM unnest($1::bigint[], $2::timestamptz[]) AS g(tid, since_at)
+				LEFT JOIN messages m
+				  ON m.thread_id = g.tid
+				 AND m.created_at > g.since_at
+				 AND m.kind <> 'system'
+				 AND m.deleted_at IS NULL
+				 AND m.archived_at IS NULL
+				GROUP BY g.tid
+			`, goalThreadIDs, goalReviewedAts); err == nil {
+				defer rows.Close()
+				for rows.Next() {
+					var tid int64
+					var c int
+					if err := rows.Scan(&tid, &c); err == nil {
+						goalMsgsSince[tid] = c
+					}
+				}
 			}
 		}
 
@@ -1178,9 +1218,14 @@ func (rt *Router) buildThreadListItemsJSON(ctx context.Context, actor domain.Act
 			teamVis = th.TeamVisibility
 		}
 
+		reviewedAt := domain.GoalReviewedAt(th.Goal, th.GoalReviewedAt, th.CreatedAt)
 		var goalDate any
-		if th.Goal != "" {
-			goalDate = th.CreatedAt.UTC().Format("02/01")
+		goalStale := false
+		goalMessagesSince := 0
+		if reviewedAt != nil {
+			goalDate = domain.GoalShortDate(reviewedAt)
+			goalMessagesSince = goalMsgsSince[th.ID]
+			goalStale = domain.GoalIsStale(th.Goal, reviewedAt, goalMessagesSince, now)
 		}
 
 		var markObj any
@@ -1207,6 +1252,7 @@ func (rt *Router) buildThreadListItemsJSON(ctx context.Context, actor domain.Act
 		if lm.id > 0 {
 			lastVisibleID = lm.id
 		}
+		lastMessageSilent := th.LastMessageID != nil && *th.LastMessageID > 0 && lm.id > 0 && *th.LastMessageID > lm.id
 
 		var nextWakeup any
 		if nw, ok := nextWakeups[th.ID]; ok {
@@ -1246,7 +1292,7 @@ func (rt *Router) buildThreadListItemsJSON(ctx context.Context, actor domain.Act
 			"last_message_id":         th.LastMessageID,
 			"last_message_author":     lastMsgAuthor,
 			"last_message_kind":       lastMsgKind,
-			"last_message_silent":     false,
+			"last_message_silent":     lastMessageSilent,
 			"last_visible_message_id": lastVisibleID,
 			"last_activity_at":        th.LastActivityAt.UTC().Format(time.RFC3339Nano),
 			"participants_count":      len(partsJSON),
@@ -1257,11 +1303,14 @@ func (rt *Router) buildThreadListItemsJSON(ctx context.Context, actor domain.Act
 				"mode":   mandateMode,
 				"holder": nil,
 			},
-			"open_requests":  openReqs[th.ID],
-			"goal":           nullableString(th.Goal),
-			"goal_stale":     false,
-			"goal_date":      goalDate,
-			"next_wakeup":    nextWakeup,
+			"open_requests":       openReqs[th.ID],
+			"goal":                nullableString(th.Goal),
+			"goal_stale":          goalStale,
+			"goal_date":           goalDate,
+			"goal_reviewed_at":    nullableTime(reviewedAt),
+			"goal_reviewed_by":    nullableString(th.GoalReviewedBy),
+			"goal_messages_since": goalMessagesSince,
+			"next_wakeup":         nextWakeup,
 			"mark":              markObj,
 			"pinned":            pinned,
 			"last_departure":    nil,
@@ -1820,9 +1869,18 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 	if th.Scope == "team" && th.TeamVisibility != "" {
 		teamVis = th.TeamVisibility
 	}
+	reviewedAt := domain.GoalReviewedAt(th.Goal, th.GoalReviewedAt, th.CreatedAt)
 	var goalDate any
-	if th.Goal != "" {
-		goalDate = th.CreatedAt.UTC().Format("02/01")
+	goalMessagesSince := 0
+	goalStale := false
+	if reviewedAt != nil {
+		goalDate = domain.GoalShortDate(reviewedAt)
+		if rt.deps.Messaging != nil {
+			if n, err := rt.deps.Messaging.CountGoalMessagesSince(ctx, th.ID, *reviewedAt); err == nil {
+				goalMessagesSince = n
+			}
+		}
+		goalStale = domain.GoalIsStale(th.Goal, reviewedAt, goalMessagesSince, now)
 	}
 	mandateMode := th.MandateMode
 	if mandateMode == "" {
@@ -2012,10 +2070,6 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 			closedByCreator = strings.EqualFold(th.ClosedByHandle, creatorHandle)
 		}
 	}
-	goalStale := false
-	if strings.TrimSpace(th.Goal) != "" {
-		goalStale = now.Sub(th.CreatedAt) > 7*24*time.Hour && th.LastActivityAt.Sub(th.CreatedAt) > 7*24*time.Hour
-	}
 
 	var visibleTo any
 	if th.Scope == "team" && th.TeamVisibility == "participants" && rt.deps.DB != nil {
@@ -2096,6 +2150,9 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 		"goal":                nullableString(th.Goal),
 		"goal_stale":          goalStale,
 		"goal_date":           goalDate,
+		"goal_reviewed_at":    nullableTime(reviewedAt),
+		"goal_reviewed_by":    nullableString(th.GoalReviewedBy),
+		"goal_messages_since": goalMessagesSince,
 		"tints": map[string]any{
 			"slots":     tintSlots,
 			"colors":    tintColors,

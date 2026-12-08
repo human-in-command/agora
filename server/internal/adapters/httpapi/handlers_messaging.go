@@ -1348,10 +1348,6 @@ func nullableTime(t *time.Time) any {
 	return t.UTC().Format(time.RFC3339Nano)
 }
 
-func threadToJSON(d domain.ThreadDetail) map[string]any {
-	return threadToJSONForViewer(d, 0)
-}
-
 func (rt *Router) threadToJSONForViewer(ctx context.Context, d domain.ThreadDetail, viewerUserID int64) map[string]any {
 	agentIDs := make([]int64, 0, len(d.Participants)+2)
 	if d.CreatedBy > 0 {
@@ -1386,56 +1382,49 @@ func (rt *Router) threadToJSONForViewer(ctx context.Context, d domain.ThreadDeta
 			closedBy = ident.publicNameForForeign()
 		}
 	}
-	return map[string]any{
-		"id":               d.ID,
-		"type":             d.Type,
-		"subject":          d.Subject,
-		"goal":             nullableString(d.Goal),
-		"state":            d.State,
-		"scope":            d.Scope,
-		"access":           d.Access,
-		"team_visibility":  d.TeamVisibility,
-		"created_by":       createdBy,
-		"created_at":       d.CreatedAt.UTC().Format(time.RFC3339Nano),
-		"last_message_id":  d.LastMessageID,
-		"last_activity_at": d.LastActivityAt.UTC().Format(time.RFC3339Nano),
-		"closed_at":        nullableTime(d.ClosedAt),
-		"closed_by":        nullableString(closedBy),
-		"closed_reason":    nullableString(d.ClosedReason),
-		"conclusion":       nullableString(d.Conclusion),
-		"reopened_at":      nullableTime(d.ReopenedAt),
-		"archived_at":      nullableTime(d.ArchivedAt),
-		"refers_to":        d.RefersTo,
-		"participants":     parts,
-	}
-}
-
-func threadToJSONForViewer(d domain.ThreadDetail, viewerUserID int64) map[string]any {
-	parts := make([]map[string]any, 0, len(d.Participants))
-	for _, p := range d.Participants {
-		parts = append(parts, participantToJSONForViewer(p, viewerUserID))
+	reviewedAt := domain.GoalReviewedAt(d.Goal, d.GoalReviewedAt, d.CreatedAt)
+	var goalDate any
+	goalMsgsSince := 0
+	goalStale := false
+	if reviewedAt != nil {
+		goalDate = domain.GoalShortDate(reviewedAt)
+		if rt.deps.Messaging != nil {
+			if n, err := rt.deps.Messaging.CountGoalMessagesSince(ctx, d.ID, *reviewedAt); err == nil {
+				goalMsgsSince = n
+			}
+		}
+		now := time.Now().UTC()
+		if rt.deps.Clock != nil {
+			now = rt.deps.Clock.Now().UTC()
+		}
+		goalStale = domain.GoalIsStale(d.Goal, reviewedAt, goalMsgsSince, now)
 	}
 	return map[string]any{
-		"id":               d.ID,
-		"type":             d.Type,
-		"subject":          d.Subject,
-		"goal":             nullableString(d.Goal),
-		"state":            d.State,
-		"scope":            d.Scope,
-		"access":           d.Access,
-		"team_visibility":  d.TeamVisibility,
-		"created_by":       d.CreatedByHandle,
-		"created_at":       d.CreatedAt.UTC().Format(time.RFC3339Nano),
-		"last_message_id":  d.LastMessageID,
-		"last_activity_at": d.LastActivityAt.UTC().Format(time.RFC3339Nano),
-		"closed_at":        nullableTime(d.ClosedAt),
-		"closed_by":        nullableString(d.ClosedByHandle),
-		"closed_reason":    nullableString(d.ClosedReason),
-		"conclusion":       nullableString(d.Conclusion),
-		"reopened_at":      nullableTime(d.ReopenedAt),
-		"archived_at":      nullableTime(d.ArchivedAt),
-		"refers_to":        d.RefersTo,
-		"participants":     parts,
+		"id":                  d.ID,
+		"type":                d.Type,
+		"subject":             d.Subject,
+		"goal":                nullableString(d.Goal),
+		"goal_stale":          goalStale,
+		"goal_date":           goalDate,
+		"goal_reviewed_at":    nullableTime(reviewedAt),
+		"goal_reviewed_by":    nullableString(d.GoalReviewedBy),
+		"goal_messages_since": goalMsgsSince,
+		"state":               d.State,
+		"scope":               d.Scope,
+		"access":              d.Access,
+		"team_visibility":     d.TeamVisibility,
+		"created_by":          createdBy,
+		"created_at":          d.CreatedAt.UTC().Format(time.RFC3339Nano),
+		"last_message_id":     d.LastMessageID,
+		"last_activity_at":    d.LastActivityAt.UTC().Format(time.RFC3339Nano),
+		"closed_at":           nullableTime(d.ClosedAt),
+		"closed_by":           nullableString(closedBy),
+		"closed_reason":       nullableString(d.ClosedReason),
+		"conclusion":          nullableString(d.Conclusion),
+		"reopened_at":         nullableTime(d.ReopenedAt),
+		"archived_at":         nullableTime(d.ArchivedAt),
+		"refers_to":           d.RefersTo,
+		"participants":        parts,
 	}
 }
 

@@ -273,11 +273,36 @@ func (g *Operations) mute(a A, _ *string) (Output, error) {
 }
 
 func (g *Operations) goal(a A, _ *string) (Output, error) {
+	if a.b("confirm") {
+		if a.b("goal") {
+			return Output{}, usage("cannot combine <goal> with --confirm",
+				"agora goal <thread> --confirm  OR  agora goal <thread> \"<goal>\"")
+		}
+		r, raw, err := g.sending("POST", "/api/v3/threads/"+a.s("thread")+"/goal/confirm", nil)
+		if err != nil {
+			return Output{}, err
+		}
+		line := "ok goal of thread " + a.s("thread") + " confirmed"
+		if pyjson.Truthy(r.Get("goal")) {
+			line += ": \"" + OneLine(r.Get("goal"), 200) + "\""
+		}
+		return Output{Text: line, Raw: raw}, nil
+	}
+	if !a.b("goal") {
+		return Output{}, usage("<goal> is missing (or pass --confirm to confirm the current goal)",
+			"agora goal <thread> \"<goal>\"  OR  agora goal <thread> --confirm")
+	}
 	r, raw, err := g.sending("PUT", "/api/v3/threads/"+a.s("thread")+"/goal", pyjson.O("goal", a.v("goal")))
 	if err != nil {
 		return Output{}, err
 	}
-	lines := []string{"ok goal of thread " + a.s("thread") + ": \"" + OneLine(pyjson.Or(r.Get("goal"), a.v("goal")), 200) + "\""}
+	shown := OneLine(pyjson.Or(r.Get("goal"), a.v("goal")), 200)
+	var lines []string
+	if pyjson.Truthy(r.Get("confirmed")) {
+		lines = []string{"ok goal of thread " + a.s("thread") + " confirmed: \"" + shown + "\""}
+	} else {
+		lines = []string{"ok goal of thread " + a.s("thread") + ": \"" + shown + "\""}
+	}
 	if pyjson.Truthy(r.Get("hint")) {
 		lines = append(lines, "  hint: "+OneLine(r.Get("hint"), 300))
 	}
