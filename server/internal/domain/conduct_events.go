@@ -247,10 +247,6 @@ func CountsAsBurstFollowUp(recent []ConductRecentMessage, author ConductAuthor, 
 	if isQuestion != IsQuestionMessage(last) {
 		return false
 	}
-	isFirst := len(speeches) < 2 || !sameConductAuthor(authorOfRecent(speeches[1]), author)
-	if isFirst && IsShortAck(last) {
-		return false
-	}
 	return now.Sub(last.CreatedAt).Seconds() >= float64(windowSec)
 }
 
