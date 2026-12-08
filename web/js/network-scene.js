@@ -2361,8 +2361,7 @@ function glideIslands(d) {
 }
 
 /**
- * Places (or redoes) the islands of the G5 layout: the ground disc and its edge, its dotted
- * reflection at the floor of its threads (that of its own threads, the bottom one), its
+ * Places (or redoes) the islands of the G5 layout: the ground disc and its edge, its
  * plate; the ground grid and the "context used" ruler. Redone only if what they show
  * changed.
  */
@@ -2446,15 +2445,6 @@ function updateIslands() {
       metalRim.rotation.x = -Math.PI / 2;
       metalRim.position.set(island.x, 0.55, island.z);
     }
-    const pts = [];
-    for (let i = 0; i < 96; i++) {
-      const a = i / 96 * Math.PI * 2;
-      pts.push(new V.THREE.Vector3(island.x + Math.cos(a) * island.R * 0.8, (d.etages ? d.etages.depot : d.etage) - 2, island.z + Math.sin(a) * island.R * 0.8));
-    }
-    const reflection = neutral(new V.THREE.LineLoop(new V.THREE.BufferGeometry().setFromPoints(pts),
-      new V.THREE.LineDashedMaterial({ color: col, transparent: true, opacity: island.travail ? 0.5 : 0.28,
-        dashSize: 3, gapSize: 4, depthWrite: false })));
-    reflection.computeLineDistances();
     const plateLabel = island.repo === NO_REPOSITORY ? tp('core.no_repo') : island.repo;
     const { t, W, H, px } = plateTexture(plateLabel, col, island.travail);
     const kp = G5.plaque / px;
@@ -2466,7 +2456,6 @@ function updateIslands() {
     const ground = new V.THREE.Group();
     if (shapes) for (const o of shapes) ground.add(neutral(o)); else ground.add(disk, engraving, edge);
     if (metalRim) ground.add(metalRim);
-    ground.add(reflection);
     grp.add(ground, plate);
     const opacities = [];
     grp.traverse((x) => { if (x.material) opacities.push([x.material, x.material.opacity]); });
