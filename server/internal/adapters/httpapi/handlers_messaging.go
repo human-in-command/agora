@@ -592,11 +592,9 @@ func (rt *Router) singleMessageToJSONForViewer(ctx context.Context, msg domain.M
 	if msg.AuthorSession != nil && *msg.AuthorSession > 0 {
 		sIDs = append(sIDs, *msg.AuthorSession)
 	}
-	if msg.Request != nil {
-		for _, st := range msg.Request.Statuses {
-			if st.AgentID > 0 {
-				aIDs = append(aIDs, st.AgentID)
-			}
+	for _, st := range msg.RequestStatuses {
+		if st.AgentID > 0 {
+			aIDs = append(aIDs, st.AgentID)
 		}
 	}
 	var aMap map[int64]agentIdentityRow
@@ -630,8 +628,8 @@ func (rt *Router) recipientsStatusToJSONForViewer(ctx context.Context, list []do
 			if ident, ok := idents[r.AgentID]; ok && isForeignOwner(viewerUserID, ident.OwnerUserID) && !isHumanAgentType(ident.AgentType) && !isGatewayParticipant(ident.AgentType, ident.Machine, ident.Handle) {
 				handle = ident.publicNameForForeign()
 				sessionCode = nil
-				if ident.Machine != nil && *ident.Machine != "" {
-					line = strings.ReplaceAll(line, *ident.Machine, "remote host")
+				if ident.Machine != "" {
+					line = strings.ReplaceAll(line, ident.Machine, "remote host")
 				}
 			}
 		}
@@ -641,23 +639,6 @@ func (rt *Router) recipientsStatusToJSONForViewer(ctx context.Context, list []do
 			"state":              r.State,
 			"live":               r.Live,
 			"line":               line,
-			"sessions_open":      r.SessionsOpen,
-			"sessions_listening": r.SessionsListening,
-			"last_seen_at":       nullableTime(r.LastSeenAt),
-		})
-	}
-	return out
-}
-
-func recipientsStatusToJSON(list []domain.RecipientStatus) []map[string]any {
-	out := make([]map[string]any, 0, len(list))
-	for _, r := range list {
-		out = append(out, map[string]any{
-			"handle":             r.Handle,
-			"session_code":       r.SessionCode,
-			"state":              r.State,
-			"live":               r.Live,
-			"line":               r.Line,
 			"sessions_open":      r.SessionsOpen,
 			"sessions_listening": r.SessionsListening,
 			"last_seen_at":       nullableTime(r.LastSeenAt),

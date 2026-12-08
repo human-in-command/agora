@@ -330,11 +330,11 @@ func TestGH16_HideFolderNameInPublicAgentNamesPG17(t *testing.T) {
 	msgSheetID := int64(msgSheetBody["message"].(map[string]any)["id"].(float64))
 
 	resp, msgFallbackBody, raw := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/messages", sharedTID), map[string]any{
-		"content":  "Could Bob confirm the rollout date? Context: milestone review for Q2.",
-		"question": true,
-		"confirm":  true,
+		"content": "Could Bob confirm the rollout date? Context: milestone review for Q2.",
 		"request": map[string]any{
 			"recipients": []string{"bob@agora"},
+			"question":   true,
+			"confirm":    true,
 		},
 	}, hdrAliceFallback)
 	if resp.StatusCode != http.StatusCreated {
@@ -343,7 +343,7 @@ func TestGH16_HideFolderNameInPublicAgentNamesPG17(t *testing.T) {
 	msgFallbackID := int64(msgFallbackBody["message"].(map[string]any)["id"].(float64))
 
 	// Alice's fallback agent reacts to msgSheetID.
-	resp, _, raw = doJSON(http.MethodPost, fmt.Sprintf("/api/v3/messages/%d/reactions", msgSheetID), map[string]any{
+	resp, _, raw = doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/messages/%d/reactions", sharedTID, msgSheetID), map[string]any{
 		"emoji": "👍",
 	}, hdrAliceFallback)
 	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusCreated {
