@@ -173,8 +173,8 @@ func TestUIOverviewLeftLinksPG17(t *testing.T) {
 	`, now, ownerAgentID, staySessID, teamID)
 	exec(`INSERT INTO thread_participants (thread_id, agent_id, session_id, role) VALUES ($1, $2, $3, 'creator')`, teamTID, ownerAgentID, staySessID)
 	exec(`INSERT INTO thread_participants (thread_id, agent_id, session_id, role) VALUES ($1, $2, $3, 'member')`, teamTID, partnerAgentID, partnerSessID)
-	exec(`INSERT INTO messages (thread_id, kind, author_agent, author_session, content, created_at) VALUES ($1, 'message', $2, $3, 'owner team msg', $4)`, teamTID, ownerAgentID, staySessID, now.Add(-2*time.Minute))
-	exec(`INSERT INTO messages (thread_id, kind, author_agent, author_session, content, created_at) VALUES ($1, 'message', $2, $3, 'partner team msg', $4)`, teamTID, partnerAgentID, partnerSessID, now.Add(-2*time.Minute))
+	exec(`INSERT INTO messages (thread_id, team_id, kind, author_agent, author_session, content, created_at) VALUES ($1, $2, 'message', $3, $4, 'owner team msg', $5)`, teamTID, teamID, ownerAgentID, staySessID, now.Add(-2*time.Minute))
+	exec(`INSERT INTO messages (thread_id, team_id, kind, author_agent, author_session, content, created_at) VALUES ($1, $2, 'message', $3, $4, 'partner team msg', $5)`, teamTID, teamID, partnerAgentID, partnerSessID, now.Add(-2*time.Minute))
 
 	type ovThreadSess struct {
 		Code     string `json:"code"`
