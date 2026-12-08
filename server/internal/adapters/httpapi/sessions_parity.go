@@ -1506,12 +1506,18 @@ func (rt *Router) handleUICandidatesParity(w http.ResponseWriter, r *http.Reques
 		// Non-human agents without open sessions.
 		aRows, err := rt.deps.DB.Query(r.Context(), `
 			SELECT a.name, m.name, a.agent_type, COALESCE(NULLIF(a.repo, ''), 'aucun'), a.last_seen_at,
-			       EXISTS (
+			       (m.retired_at IS NULL AND EXISTS (
 			         SELECT 1 FROM installations inst
 			         WHERE inst.machine_id = m.id
-			           AND inst.tool = a.agent_type
-			           AND inst.spawnable = TRUE
-			       ) AS can_spawn
+			           AND lower(inst.tool) = lower(a.agent_type)
+			           AND NOT EXISTS (
+			             SELECT 1 FROM inventory_choices ic
+			             WHERE ic.machine_id = m.id
+			               AND ic.kind = 'tool'
+			               AND lower(ic.key) = lower(inst.tool)
+			               AND ic.state = 'excluded'
+			           )
+			       )) AS can_spawn
 			FROM agents a
 			JOIN machines m ON m.id = a.machine_id
 			WHERE m.owner_user_id = $1
@@ -1522,7 +1528,11 @@ func (rt *Router) handleUICandidatesParity(w http.ResponseWriter, r *http.Reques
 			  ))
 			ORDER BY a.id ASC
 		`, actor.UserID, threadID)
-		if err == nil {
+		if err != nil {
+			if rt.deps.Logger != nil {
+				rt.deps.Logger.ErrorContext(r.Context(), "load candidate agents failed", "error", err, "user_id", actor.UserID, "thread_id", threadID)
+			}
+		} else {
 			defer aRows.Close()
 			for aRows.Next() {
 				var name, mach, aType, repo string
