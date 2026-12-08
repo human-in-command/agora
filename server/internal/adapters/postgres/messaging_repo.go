@@ -2710,6 +2710,7 @@ func (r *MessagingRepo) ComputeRecipientsStatus(ctx context.Context, recipients 
 		}
 		if strings.EqualFold(meta.agentType, "human") || strings.EqualFold(meta.agentType, "humain") {
 			out = append(out, domain.RecipientStatus{
+				AgentID:           rec.AgentID,
 				Handle:            meta.name + "@agora",
 				SessionCode:       nil,
 				State:             "interface",
@@ -2727,8 +2728,9 @@ func (r *MessagingRepo) ComputeRecipientsStatus(ctx context.Context, recipients 
 			sr, found := bySessionID[*rec.SessionID]
 			if !found {
 				out = append(out, domain.RecipientStatus{
-					Handle: handle,
-					State:  "no_session",
+					AgentID: rec.AgentID,
+					Handle:  handle,
+					State:   "no_session",
 					Live:   false,
 					Line:   "no active session",
 				})
@@ -2746,6 +2748,7 @@ func (r *MessagingRepo) ComputeRecipientsStatus(ctx context.Context, recipients 
 			}
 			seen := sr.lastSeenAt
 			out = append(out, domain.RecipientStatus{
+				AgentID:           rec.AgentID,
 				Handle:            handle,
 				SessionCode:       &code,
 				State:             st,
@@ -2761,8 +2764,9 @@ func (r *MessagingRepo) ComputeRecipientsStatus(ctx context.Context, recipients 
 		openSessions := openByAgent[rec.AgentID]
 		if len(openSessions) == 0 {
 			out = append(out, domain.RecipientStatus{
-				Handle: handle,
-				State:  "no_session",
+				AgentID: rec.AgentID,
+				Handle:  handle,
+				State:   "no_session",
 				Live:   false,
 				Line:   "no open session",
 			})
@@ -2800,6 +2804,7 @@ func (r *MessagingRepo) ComputeRecipientsStatus(ctx context.Context, recipients 
 			}
 		}
 		out = append(out, domain.RecipientStatus{
+			AgentID:           rec.AgentID,
 			Handle:            handle,
 			SessionCode:       nil,
 			State:             bestState,

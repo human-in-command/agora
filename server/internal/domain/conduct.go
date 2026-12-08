@@ -551,6 +551,7 @@ type SessionIgnoredField struct {
 // RecipientStatus represents the real-time reachability state of a message
 // recipient returned on POST /messages and POST /requests.
 type RecipientStatus struct {
+	AgentID           int64      `json:"-"`
 	Handle            string     `json:"handle"`
 	SessionCode       *string    `json:"session_code"`
 	State             string     `json:"state"`

@@ -555,30 +555,7 @@ func (rt *Router) handlePostMessage(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	msgJSON := messageToJSON(msg, actor)
-	if msg.AuthorAgent != nil && rt.deps.DB != nil {
-		var sIDs []int64
-		if msg.AuthorSession != nil {
-			sIDs = []int64{*msg.AuthorSession}
-		}
-		aMap, sMap := rt.lookupAgentIdentities(r.Context(), []int64{*msg.AuthorAgent}, sIDs)
-		if ident, ok := aMap[*msg.AuthorAgent]; ok {
-			if msg.AuthorSession != nil {
-				ident.SessionID = msg.AuthorSession
-				if si, ok := sMap[*msg.AuthorSession]; ok {
-					if si.code != "" {
-						c := si.code
-						ident.SessionCode = &c
-					}
-					if si.role != "" {
-						role := si.role
-						ident.SessionRole = &role
-					}
-				}
-			}
-			msgJSON["author"] = ident.toJSON()
-		}
-	}
+	msgJSON := rt.singleMessageToJSONForViewer(r.Context(), msg, actor)
 	if in.Announcement {
 		if reqMap, ok := msgJSON["request"].(map[string]any); ok {
 			reqMap["announcement"] = map[string]any{
@@ -593,7 +570,7 @@ func (rt *Router) handlePostMessage(w http.ResponseWriter, r *http.Request) {
 	}
 	resp := map[string]any{
 		"message":           msgJSON,
-		"recipients_status": recipientsStatusToJSON(msg.RecipientsStatus),
+		"recipients_status": rt.recipientsStatusToJSONForViewer(r.Context(), msg.RecipientsStatus, actor.UserID),
 		"reminders":         conductRemindersToJSON(msg.Reminders),
 		"pending_delivery":  pendingDelivery,
 	}
@@ -604,6 +581,72 @@ func (rt *Router) handlePostMessage(w http.ResponseWriter, r *http.Request) {
 		)
 	}
 	WriteJSON(w, http.StatusCreated, resp)
+}
+
+func (rt *Router) singleMessageToJSONForViewer(ctx context.Context, msg domain.Message, actor domain.Actor) map[string]any {
+	var aIDs []int64
+	var sIDs []int64
+	if msg.AuthorAgent != nil && *msg.AuthorAgent > 0 {
+		aIDs = append(aIDs, *msg.AuthorAgent)
+	}
+	if msg.AuthorSession != nil && *msg.AuthorSession > 0 {
+		sIDs = append(sIDs, *msg.AuthorSession)
+	}
+	if msg.Request != nil {
+		for _, st := range msg.Request.Statuses {
+			if st.AgentID > 0 {
+				aIDs = append(aIDs, st.AgentID)
+			}
+		}
+	}
+	var aMap map[int64]agentIdentityRow
+	var sMap map[int64]sessionRuntimeRow
+	if rt.deps.DB != nil && len(aIDs) > 0 {
+		aMap, sMap = rt.lookupAgentIdentities(ctx, aIDs, sIDs)
+	}
+	return messageToJSONForViewer(msg, actor, aMap, sMap, "")
+}
+
+func (rt *Router) recipientsStatusToJSONForViewer(ctx context.Context, list []domain.RecipientStatus, viewerUserID int64) []map[string]any {
+	if len(list) == 0 {
+		return []map[string]any{}
+	}
+	var ids []int64
+	for _, r := range list {
+		if r.AgentID > 0 {
+			ids = append(ids, r.AgentID)
+		}
+	}
+	var idents map[int64]agentIdentityRow
+	if rt.deps.DB != nil && len(ids) > 0 {
+		idents, _ = rt.lookupAgentIdentities(ctx, ids, nil)
+	}
+	out := make([]map[string]any, 0, len(list))
+	for _, r := range list {
+		handle := r.Handle
+		sessionCode := r.SessionCode
+		line := r.Line
+		if r.AgentID > 0 {
+			if ident, ok := idents[r.AgentID]; ok && isForeignOwner(viewerUserID, ident.OwnerUserID) && !isHumanAgentType(ident.AgentType) && !isGatewayParticipant(ident.AgentType, ident.Machine, ident.Handle) {
+				handle = ident.publicNameForForeign()
+				sessionCode = nil
+				if ident.Machine != nil && *ident.Machine != "" {
+					line = strings.ReplaceAll(line, *ident.Machine, "remote host")
+				}
+			}
+		}
+		out = append(out, map[string]any{
+			"handle":             handle,
+			"session_code":       sessionCode,
+			"state":              r.State,
+			"live":               r.Live,
+			"line":               line,
+			"sessions_open":      r.SessionsOpen,
+			"sessions_listening": r.SessionsListening,
+			"last_seen_at":       nullableTime(r.LastSeenAt),
+		})
+	}
+	return out
 }
 
 func recipientsStatusToJSON(list []domain.RecipientStatus) []map[string]any {
@@ -722,8 +765,8 @@ func (rt *Router) handleCreateRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	WriteJSON(w, http.StatusCreated, map[string]any{
-		"message":           messageToJSON(msg, actor),
-		"recipients_status": recipientsStatusToJSON(msg.RecipientsStatus),
+		"message":           rt.singleMessageToJSONForViewer(r.Context(), msg, actor),
+		"recipients_status": rt.recipientsStatusToJSONForViewer(r.Context(), msg.RecipientsStatus, actor.UserID),
 		"reminders":         conductRemindersToJSON(msg.Reminders),
 	})
 }

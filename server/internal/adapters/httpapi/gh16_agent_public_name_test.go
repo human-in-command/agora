@@ -327,7 +327,7 @@ func TestGH16_HideFolderNameInPublicAgentNamesPG17(t *testing.T) {
 	if resp.StatusCode != http.StatusCreated {
 		t.Fatalf("aliceSheet post message: status=%d body=%s", resp.StatusCode, raw)
 	}
-	msgSheetID := int64(msgSheetBody["id"].(float64))
+	msgSheetID := int64(msgSheetBody["message"].(map[string]any)["id"].(float64))
 
 	resp, msgFallbackBody, raw := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/messages", sharedTID), map[string]any{
 		"content":  "Could Bob confirm the rollout date? Context: milestone review for Q2.",
@@ -340,7 +340,7 @@ func TestGH16_HideFolderNameInPublicAgentNamesPG17(t *testing.T) {
 	if resp.StatusCode != http.StatusCreated {
 		t.Fatalf("aliceFallback ask bob: status=%d body=%s", resp.StatusCode, raw)
 	}
-	msgFallbackID := int64(msgFallbackBody["id"].(float64))
+	msgFallbackID := int64(msgFallbackBody["message"].(map[string]any)["id"].(float64))
 
 	// Alice's fallback agent reacts to msgSheetID.
 	resp, _, raw = doJSON(http.MethodPost, fmt.Sprintf("/api/v3/messages/%d/reactions", msgSheetID), map[string]any{
