@@ -31,7 +31,8 @@ import { $, api, clear, errorBox, h, HUMAN_TYPE, navigate, doSessionName, when, 
 import { registerPoll } from './poll.js';
 import { POLL_DELAY_MS } from './core-pure.js';
 import { layerPath, threadPath, validRef } from './documents-screen-pure.js';
-import { doneHelp, archivePath, attachmentArchivePath, erasePath, pinPath, attachmentKind, archivedOnesLabel, archiveBannerLabel,
+import { doneHelp, archivePath, attachmentArchivePath, erasePath, pinPath, detachPath, isAttachedDocument,
+  attachedThreadsBadge, originThreadInfo, attachmentKind, archivedOnesLabel, archiveBannerLabel,
   filesLabel, finishedLabel, archivedAttachmentLabel, archivedDocumentMessage, partitionAttachments, carriesAttachmentArchive, openingRef,
   deletionRefusal, archiveReturn, lineState, pageTag, wordsOf, lineNature, isNew, isNote, whatsNewLabel, dateRange as filedDate,
   filedWord, stateWord, lineAccount, lineHelp as docLineHelp, fileAwayHelp, sign, signClass } from './documents-pure.js';
@@ -246,8 +247,39 @@ async function mountDocsThread(activeFilter = '', activeContentType = '') {
     if (fresh && signCls !== 'modifie' && group !== 'range') {
       extraBadges.push({ label: tp('docs.state_modifie'), cls: 'modifie', title: fresh });
     }
+    const origin = originThreadInfo(raw);
+    if (origin) {
+      extraBadges.push({ label: origin.shortLabel, cls: 'origin', title: origin.label });
+      if (origin.readonly) {
+        extraBadges.push({ label: tp('docs.attached_readonly'), cls: 'ro' });
+      }
+    } else {
+      const sharedBadge = attachedThreadsBadge(raw);
+      if (sharedBadge) extraBadges.push(sharedBadge);
+    }
 
     const actions = [];
+    if (isAttachedDocument(raw) && l.genre === 'travail') {
+      const detachBtn = h('button', {
+        class: 'btn small',
+        type: 'button',
+        title: tp('docs.detach_tip'),
+        text: tp('docs.detach_btn'),
+      });
+      detachBtn.addEventListener('click', async (ev) => {
+        ev.stopPropagation();
+        detachBtn.disabled = true;
+        try {
+          await api('POST', detachPath(tid, l.id), {});
+          if (layer && layer.tid === tid && layer.ref === 'docs') {
+            mountDocsThread(activeFilter, activeContentType);
+          }
+        } catch (err) {
+          detachBtn.disabled = false;
+        }
+      });
+      actions.push(detachBtn);
+    }
     if (togglePin && !l.archived_at) {
       const pinBtn = h('button', {
         class: `doc-l-pin${pinValue ? ' on' : ''}`,

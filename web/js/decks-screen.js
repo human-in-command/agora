@@ -106,7 +106,7 @@ import { authorName, renderText, renderInline, renderMermaid } from './messages.
 import { initials } from './one-to-one-thread-pure.js';
 import { wireRepo, imageFrame, fileCard, icon, thumbnail, videoReader, audioReader } from './attachments.js';
 import { ACCEPT, fileKind, pasteName, rendered, readableSize, SIZE_MAX } from './attachments-pure.js';
-import { pageCategory, archivePath, audiencePath, pinPath, listPath, isReading, lineState as listState, archiveBannerLabel, filedBannerLabel,
+import { pageCategory, archivePath, audiencePath, pinPath, detachPath, isAttachedDocument, originThreadInfo, attachedThreadsList, listPath, isReading, lineState as listState, archiveBannerLabel, filedBannerLabel,
   whatsNewLabel, archivedDocumentMessage, wordsOf, nextInList } from './documents-pure.js';
 import { recordPinDocument, recordStateDocument, recordVisitDocument, setAffordanceScroll, downloadMarkdown } from './documents.js';
 import { layerPath } from './documents-screen-pure.js';
@@ -863,8 +863,62 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
         h('span', { class: 'doc-archive-sep', 'aria-hidden': 'true', text: '—' }),
         b));
     }
+    const origin = originThreadInfo(d);
+    if (origin) {
+      const originLink = h('a', { href: origin.href, text: origin.label });
+      const detachBtn = h('button', { class: 'btn small', type: 'button', text: tp('docs.detach_btn'), title: tp('docs.detach_tip') });
+      detachBtn.addEventListener('click', () => detachAction(null));
+      banners.push(h('div', { class: 'doc-archive doc-origin-bar', role: 'status' },
+        originLink,
+        origin.readonly ? h('span', { class: 'doc-sign ro', text: tp('docs.attached_readonly') }) : null,
+        h('span', { class: 'doc-archive-sep', 'aria-hidden': 'true', text: '—' }),
+        detachBtn));
+    } else if (d) {
+      const shared = attachedThreadsList(d);
+      if (shared.length) {
+        const items = [];
+        for (const link of shared) {
+          const subj = link.thread_subject ? ` ${link.thread_subject}` : '';
+          const ro = link.access_mode === 'read' ? ` (${tp('docs.attached_readonly')})` : '';
+          const revokeBtn = h('button', {
+            class: 'btn small',
+            type: 'button',
+            text: tp('docs.detach_btn'),
+            title: tp('docs.detach_target_tip', { id: link.thread_id }),
+          });
+          revokeBtn.addEventListener('click', () => detachAction(link.thread_id));
+          items.push(h('span', { class: 'doc-shared-item' },
+            h('a', { href: `/threads/${link.thread_id}`, text: `#${link.thread_id}${subj}${ro}` }),
+            ' ',
+            revokeBtn));
+        }
+        banners.push(h('div', { class: 'doc-archive doc-shared-bar', role: 'status' },
+          h('span', { text: tp('docs.shared_in_label') }),
+          ' ',
+          ...items));
+      }
+    }
     docBanner.hidden = !banners.length;
     if (banners.length) docBanner.append(...banners);
+  }
+
+  /** Detach this document from the current thread (or revoke another attached thread from origin). */
+  async function detachAction(targetTid = null) {
+    try {
+      const body = targetTid ? { target_thread_id: targetTid } : {};
+      await api('POST', detachPath(tid, docId), body);
+      if (state.demonte) return;
+      state.menu = false;
+      if (!targetTid || targetTid === tid) {
+        if (typeof back === 'function') back();
+        else navigate(`/threads/${tid}`);
+        return;
+      }
+      state.sig = '';
+      read();
+    } catch (e) {
+      actionError(e);
+    }
   }
 
   function actionError(e) {
@@ -1324,11 +1378,15 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
     const addition = canWrite() ? h('button', { class: 'chip trv-arch trv-ajout-m', type: 'button', text: tp('te.add_file_dots'),
       title: tp('te.add_file_tip', { au: words().au, max: readableSize(SIZE_MAX) }) }) : null;
     if (addition) addition.addEventListener('click', () => { state.menu = false; drawMenu(); chooseFiles(); });
-    // "Archive" becomes "Archive for everyone…", confirmed; filing (for oneself) is the bar
-    // action
-    const archiver = canWrite() ? h('button', { class: 'chip trv-arch', type: 'button', text: tp('dt.archive_all_dots'),
-      title: tp('te.arch_all_tip', { le: words().Le }) }) : null;
-    if (archiver) archiver.addEventListener('click', confirmArchiver);
+    // "Archive" becomes "Archive for everyone…", confirmed on the origin thread;
+    // on an attached thread, replace it with "Detach from this thread".
+    const attached = isAttachedDocument(state.doc);
+    const archiver = attached
+      ? h('button', { class: 'chip trv-arch', type: 'button', text: tp('docs.detach_from_thread'),
+        title: tp('docs.detach_tip') })
+      : (canWrite() ? h('button', { class: 'chip trv-arch', type: 'button', text: tp('dt.archive_all_dots'),
+        title: tp('te.arch_all_tip', { le: words().Le }) }) : null);
+    if (archiver) archiver.addEventListener('click', () => (attached ? detachAction(null) : confirmArchiver()));
     // add a section, where one is
     const section = canFile() ? h('button', { class: 'chip trv-arch', type: 'button', text: tp('te.add_section_dots'),
       title: tp('te.add_section_tip') }) : null;

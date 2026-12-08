@@ -670,29 +670,16 @@ func (rt *Router) handlePatchBlock(w http.ResponseWriter, r *http.Request) {
 		updMachineName  string
 		deckChoiceRaw   []byte
 	)
+	// Lock deck_threads first (canonical lock order: deck_threads -> decks/blocks)
+	// before locking blocks/decks for update.
 	err = tx.QueryRow(r.Context(), `
-		SELECT d.id, d.thread_id, dt.is_origin, dt.access_mode,
-		       d.owner_agent, d.state, d.round, d.nature,
-		       b.type, b.version, b.position, b.archived_at, d.archived_at,
-		       b.content, b.attachment_id, b.caption, b.status,
-		       b.updated_at, COALESCE(ua.name, ''), COALESCE(um.name, ''),
-		       d.choice
+		SELECT dt.deck_id, d.thread_id, dt.is_origin, dt.access_mode, d.owner_agent
 		FROM blocks b
 		JOIN decks d ON d.id = b.deck_id
 		JOIN deck_threads dt ON dt.deck_id = d.id AND dt.thread_id = $2
-		LEFT JOIN agents ua ON ua.id = b.updated_by
-		LEFT JOIN machines um ON um.id = ua.machine_id
 		WHERE b.id = $1
-		FOR UPDATE OF b, d
 		FOR SHARE OF dt
-	`, blockID, threadID).Scan(
-		&deckID, &deckOriginID, &deckIsOrigin, &deckAccessMode,
-		&deckOwnerAgent, &deckState, &deckRound, &deckNature,
-		&blkType, &blkVer, &blkPos, &blkArchived, &deckArchived,
-		&blkContent, &blkAttID, &blkCaption, &blkStatus,
-		&blkUpdatedAt, &updAgentName, &updMachineName,
-		&deckChoiceRaw,
-	)
+	`, blockID, threadID).Scan(&deckID, &deckOriginID, &deckIsOrigin, &deckAccessMode, &deckOwnerAgent)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			WriteError(w, r, rt.deps.Logger, domain.NotFound(
@@ -702,7 +689,7 @@ func (rt *Router) handlePatchBlock(w http.ResponseWriter, r *http.Request) {
 			))
 			return
 		}
-		WriteError(w, r, rt.deps.Logger, fmt.Errorf("load block for edit: %w", err))
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("lock deck attachment for edit: %w", err))
 		return
 	}
 	var originHasActiveGW bool
@@ -724,6 +711,37 @@ func (rt *Router) handlePatchBlock(w http.ResponseWriter, r *http.Request) {
 		OwnerAgent:             deckOwnerAgent,
 	}); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	err = tx.QueryRow(r.Context(), `
+		SELECT d.state, d.round, d.nature,
+		       b.type, b.version, b.position, b.archived_at, d.archived_at,
+		       b.content, b.attachment_id, b.caption, b.status,
+		       b.updated_at, COALESCE(ua.name, ''), COALESCE(um.name, ''),
+		       d.choice
+		FROM blocks b
+		JOIN decks d ON d.id = b.deck_id
+		LEFT JOIN agents ua ON ua.id = b.updated_by
+		LEFT JOIN machines um ON um.id = ua.machine_id
+		WHERE b.id = $1
+		FOR UPDATE OF b, d
+	`, blockID).Scan(
+		&deckState, &deckRound, &deckNature,
+		&blkType, &blkVer, &blkPos, &blkArchived, &deckArchived,
+		&blkContent, &blkAttID, &blkCaption, &blkStatus,
+		&blkUpdatedAt, &updAgentName, &updMachineName,
+		&deckChoiceRaw,
+	)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			WriteError(w, r, rt.deps.Logger, domain.NotFound(
+				apiv3.CodeNotFound,
+				"Block not found.",
+				"Verify the block ID.",
+			))
+			return
+		}
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("load block for edit: %w", err))
 		return
 	}
 	if deckArchived != nil {

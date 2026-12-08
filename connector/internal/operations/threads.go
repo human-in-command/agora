@@ -35,6 +35,24 @@ func (g *Operations) open(a A, text *string) (Output, error) {
 	if a.b("without_me") {
 		body.Set("without_me", true)
 	}
+	docIDs, err := parseDocIDList(a.v("doc"))
+	if err != nil {
+		return Output{}, err
+	}
+	if a.b("readonly") && len(docIDs) == 0 {
+		return Output{}, usage("--readonly requires at least one --doc",
+			"agora open \"<subject>\" --with <address> --doc <id> --readonly")
+	}
+	if len(docIDs) > 0 {
+		rawIDs := make([]any, len(docIDs))
+		for i, id := range docIDs {
+			rawIDs[i] = id
+		}
+		body.Set("doc_ids", rawIDs)
+		if a.b("readonly") {
+			body.Set("doc_readonly", true)
+		}
+	}
 	t, raw, err := g.sending("POST", "/api/v3/threads", body)
 	if err != nil {
 		return Output{}, err

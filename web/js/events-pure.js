@@ -547,6 +547,11 @@ function documentText(d) {
   const who = readableName(d.qui);
   const said = (key) => tp(key, { qui: who, titre: d.titre });
   if (d.action === 'ready') return said('ev.ready_doc');
+  if (d.action === 'attach') {
+    const ro = d.effective_access_mode === 'read' || d.access_mode === 'read';
+    return tp(ro ? 'ev.attached_doc_ro' : 'ev.attached_doc', { qui: who, titre: d.titre, origin: d.origin_thread_id || '' });
+  }
+  if (d.action === 'detach') return said('ev.detached_doc');
   if (d.fichiers) {
     return tp('ev.added_files_to', { qui: who, fichiers: tn('ev.n_files', d.fichiers), titre: d.titre });
   }

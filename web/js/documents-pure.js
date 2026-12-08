@@ -341,6 +341,89 @@ export function pinPath(tid, kind, id, action) {
 }
 
 /**
+ * The interface route that detaches a document from a thread (either detaching the current
+ * thread itself with an empty body, or revoking another thread via `{ target_thread_id }`).
+ */
+export function detachPath(tid, id) {
+  return `/api/v3/ui/threads/${tid}/decks/${id}/detach`;
+}
+
+/**
+ * True when `doc` is viewed from an attached thread rather than its origin thread.
+ */
+export function isAttachedDocument(doc) {
+  return !!(doc && doc.is_origin === false && Number(doc.origin_thread_id) > 0);
+}
+
+/**
+ * True when `doc` is effectively read-only in its current thread (explicit `--readonly`
+ * attachment or origin thread with an active external guest gateway).
+ */
+export function isEffectiveReadOnly(doc) {
+  if (!doc || !isAttachedDocument(doc)) return false;
+  return doc.effective_access_mode === 'read'
+    || doc.access_mode === 'read'
+    || doc.origin_has_active_gateway === true;
+}
+
+/**
+ * Normalized list of non-origin threads where `doc` is attached.
+ */
+export function attachedThreadsList(doc) {
+  if (!doc || !Array.isArray(doc.attached_threads)) return [];
+  return doc.attached_threads.filter((l) => l && !l.is_origin && Number(l.thread_id) > 0);
+}
+
+/**
+ * Number of non-origin threads attached to `doc` (prefers explicit `attached_count`).
+ */
+export function attachedThreadsCount(doc) {
+  if (!doc) return 0;
+  const n = Number(doc.attached_count);
+  if (Number.isInteger(n) && n > 0) return n;
+  return attachedThreadsList(doc).length;
+}
+
+/**
+ * Compact `+N threads` badge descriptor for multi-thread documents, or null when a document
+ * belongs to a single thread.
+ */
+export function attachedThreadsBadge(doc) {
+  const count = attachedThreadsCount(doc);
+  if (!(count > 0)) return null;
+  const list = attachedThreadsList(doc);
+  const summary = list.map((l) => {
+    const subj = l.thread_subject ? ` ${String(l.thread_subject).trim()}` : '';
+    const ro = l.access_mode === 'read' ? ` (${tp('docs.attached_readonly')})` : '';
+    return `#${l.thread_id}${subj}${ro}`;
+  }).join(', ');
+  const label = tn('docs.attached_threads_n', count);
+  return {
+    label,
+    cls: 'shared',
+    title: summary ? `${tp('docs.shared_in_label')} ${summary}` : label,
+  };
+}
+
+/**
+ * Origin thread metadata for an attached document (`{ id, subject, href, label, readonly }`),
+ * or null when viewed from its origin thread.
+ */
+export function originThreadInfo(doc) {
+  if (!isAttachedDocument(doc)) return null;
+  const id = Number(doc.origin_thread_id);
+  const subject = typeof doc.origin_thread_subject === 'string' ? doc.origin_thread_subject.trim() : '';
+  return {
+    id,
+    subject,
+    href: `/threads/${id}`,
+    label: subject ? tp('docs.origin_thread_named', { id, subject }) : tp('docs.origin_thread_short', { id }),
+    shortLabel: tp('docs.origin_thread_short', { id }),
+    readonly: isEffectiveReadOnly(doc),
+  };
+}
+
+/**
  * The 409 `document_archived` said plainly; null for another refusal. `m`: the words of what
  * is written (`wordsOf`).
  */
