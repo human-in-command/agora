@@ -397,7 +397,7 @@ func (s *ContentService) ReplaceDocumentVersion(ctx context.Context, actor domai
 			return err
 		}
 		if cur.DeckID != nil {
-			if err := s.checkDeckEditableInThreadTx(txCtx, actor, threadID, *cur.DeckID); err != nil {
+			if err := s.checkDeckEditableInThreadTx(txCtx, actor, threadID, *cur.DeckID, in.Pinned != nil); err != nil {
 				return err
 			}
 		} else if err := s.CanEditDeck(txCtx, actor, cur.CreatedBy); err != nil {
@@ -919,7 +919,7 @@ func (s *ContentService) SetDeckReady(ctx context.Context, actor domain.Actor, t
 			return err
 		}
 		deckID = cur.ID
-		if err := s.checkDeckEditableInThreadTx(txCtx, actor, threadID, deckID); err != nil {
+		if err := s.checkDeckEditableInThreadTx(txCtx, actor, threadID, deckID, false); err != nil {
 			return err
 		}
 		if withdraw {
@@ -1082,7 +1082,7 @@ func (s *ContentService) AddBlock(ctx context.Context, actor domain.Actor, threa
 		if deck.ArchivedAt != nil {
 			return domain.Conflict(apiv3.CodeDocumentArchived, "Cannot add a block to an archived deck.", "Restore the deck first.")
 		}
-		if err := s.checkDeckEditableInThreadTx(txCtx, actor, threadID, deckID); err != nil {
+		if err := s.checkDeckEditableInThreadTx(txCtx, actor, threadID, deckID, false); err != nil {
 			return err
 		}
 		blockRound := deck.Round
@@ -4276,10 +4276,10 @@ func (s *ContentService) CheckDeckEditableInThread(ctx context.Context, actor do
 	if _, err := s.requireThreadReadable(ctx, actor, threadID); err != nil {
 		return err
 	}
-	return s.checkDeckEditableInThreadTx(ctx, actor, threadID, rawDocID)
+	return s.checkDeckEditableInThreadTx(ctx, actor, threadID, rawDocID, false)
 }
 
-func (s *ContentService) checkDeckEditableInThreadTx(ctx context.Context, actor domain.Actor, threadID, rawDocID int64) error {
+func (s *ContentService) checkDeckEditableInThreadTx(ctx context.Context, actor domain.Actor, threadID, rawDocID int64, forUpdate bool) error {
 	deckID, err := s.resolveDeckIDForThread(ctx, threadID, rawDocID)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
@@ -4287,7 +4287,12 @@ func (s *ContentService) checkDeckEditableInThreadTx(ctx context.Context, actor 
 		}
 		return err
 	}
-	link, err := s.repo.GetDeckThreadLinkForShare(ctx, deckID, threadID)
+	var link domain.DeckThreadLink
+	if forUpdate {
+		link, err = s.repo.GetDeckThreadLinkForUpdate(ctx, deckID, threadID)
+	} else {
+		link, err = s.repo.GetDeckThreadLinkForShare(ctx, deckID, threadID)
+	}
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
 			return domain.NotFound(apiv3.CodeNotFound, "Deck not found.", "Verify the deck ID.")

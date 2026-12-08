@@ -5437,26 +5437,42 @@ func (rt *Router) handleMoveBlock(w http.ResponseWriter, r *http.Request) {
 		blkCaption     *string
 		blkStatus      *string
 	)
+	// Lock deck_threads first (canonical lock order: deck_threads -> decks/blocks)
+	// before locking blocks/decks for update.
 	err = tx.QueryRow(r.Context(), `
-		SELECT b.deck_id, d.thread_id, dt.is_origin, dt.access_mode, d.owner_agent, b.type, b.version, b.archived_at, d.archived_at,
-		       b.content, b.attachment_id, b.caption, b.status
+		SELECT dt.deck_id, d.thread_id, dt.is_origin, dt.access_mode, d.owner_agent
 		FROM blocks b
 		JOIN decks d ON d.id = b.deck_id
 		JOIN deck_threads dt ON dt.deck_id = b.deck_id AND dt.thread_id = $2
 		WHERE b.id = $1
-		FOR UPDATE OF b
 		FOR SHARE OF dt
-	`, blockID, threadID).Scan(&deckID, &deckOriginID, &deckIsOrigin, &deckAccessMode, &deckOwnerAgent, &blkType, &blkVer, &blkArchived, &deckArchived, &blkContent, &blkAttID, &blkCaption, &blkStatus)
+	`, blockID, threadID).Scan(&deckID, &deckOriginID, &deckIsOrigin, &deckAccessMode, &deckOwnerAgent)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Block not found.", "Verify the block ID."))
+			return
+		}
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("lock deck attachment for move: %w", err))
+		return
+	}
+	if err := rt.checkLockedDeckEditableInThread(r.Context(), actor, deckID, deckOriginID, deckIsOrigin, deckAccessMode, deckOwnerAgent); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	err = tx.QueryRow(r.Context(), `
+		SELECT b.type, b.version, b.archived_at, d.archived_at,
+		       b.content, b.attachment_id, b.caption, b.status
+		FROM blocks b
+		JOIN decks d ON d.id = b.deck_id
+		WHERE b.id = $1
+		FOR UPDATE OF b
+	`, blockID).Scan(&blkType, &blkVer, &blkArchived, &deckArchived, &blkContent, &blkAttID, &blkCaption, &blkStatus)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Block not found.", "Verify the block ID."))
 			return
 		}
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("load block for move: %w", err))
-		return
-	}
-	if err := rt.checkLockedDeckEditableInThread(r.Context(), actor, deckID, deckOriginID, deckIsOrigin, deckAccessMode, deckOwnerAgent); err != nil {
-		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
 	if deckArchived != nil {
@@ -5727,27 +5743,42 @@ func (rt *Router) handleBlockArchiveToggle(w http.ResponseWriter, r *http.Reques
 		deckIsOrigin   bool
 		deckAccessMode string
 	)
+	// Lock deck_threads first (canonical lock order: deck_threads -> decks/blocks).
 	err = tx.QueryRow(r.Context(), `
-		SELECT b.deck_id, d.thread_id, dt.is_origin, dt.access_mode, b.version, b.position, b.archived_at, d.archived_at,
-		       d.owner_agent, d.round,
-		       b.content, b.attachment_id, b.caption, b.status
+		SELECT dt.deck_id, d.thread_id, dt.is_origin, dt.access_mode, d.owner_agent
 		FROM blocks b
 		JOIN decks d ON d.id = b.deck_id
 		JOIN deck_threads dt ON dt.deck_id = b.deck_id AND dt.thread_id = $2
 		WHERE b.id = $1
-		FOR UPDATE OF b
 		FOR SHARE OF dt
-	`, blockID, threadID).Scan(&deckID, &deckOriginID, &deckIsOrigin, &deckAccessMode, &blkVer, &blkPos, &blkArchived, &deckArchived, &deckOwnerAgent, &deckRound, &blkContent, &blkAttID, &blkCaption, &blkStatus)
+	`, blockID, threadID).Scan(&deckID, &deckOriginID, &deckIsOrigin, &deckAccessMode, &deckOwnerAgent)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Block not found.", "Verify the block ID."))
+			return
+		}
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("lock deck attachment for archive: %w", err))
+		return
+	}
+	if err := rt.checkLockedDeckEditableInThread(r.Context(), actor, deckID, deckOriginID, deckIsOrigin, deckAccessMode, deckOwnerAgent); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	err = tx.QueryRow(r.Context(), `
+		SELECT b.version, b.position, b.archived_at, d.archived_at,
+		       d.round,
+		       b.content, b.attachment_id, b.caption, b.status
+		FROM blocks b
+		JOIN decks d ON d.id = b.deck_id
+		WHERE b.id = $1
+		FOR UPDATE OF b
+	`, blockID).Scan(&blkVer, &blkPos, &blkArchived, &deckArchived, &deckRound, &blkContent, &blkAttID, &blkCaption, &blkStatus)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Block not found.", "Verify the block ID."))
 			return
 		}
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("load block for archive: %w", err))
-		return
-	}
-	if err := rt.checkLockedDeckEditableInThread(r.Context(), actor, deckID, deckOriginID, deckIsOrigin, deckAccessMode, deckOwnerAgent); err != nil {
-		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
 	if deckRound <= 0 {
@@ -5991,26 +6022,41 @@ func (rt *Router) handleUICorrectBlock(
 		blkCaption     *string
 		blkStatus      *string
 	)
+	// Lock deck_threads first (canonical lock order: deck_threads -> decks/blocks).
 	err = tx.QueryRow(r.Context(), `
-		SELECT b.deck_id, d.thread_id, dt.is_origin, dt.access_mode, d.owner_agent, b.type, b.version, b.position, b.archived_at, d.archived_at,
-		       b.content, b.attachment_id, b.caption, b.status
+		SELECT dt.deck_id, d.thread_id, dt.is_origin, dt.access_mode, d.owner_agent
 		FROM blocks b
 		JOIN decks d ON d.id = b.deck_id
 		JOIN deck_threads dt ON dt.deck_id = b.deck_id AND dt.thread_id = $2
 		WHERE b.id = $1
-		FOR UPDATE OF b
 		FOR SHARE OF dt
-	`, blockID, threadID).Scan(&deckID, &deckOriginID, &deckIsOrigin, &deckAccessMode, &deckOwnerAgent, &blkType, &blkVer, &blkPos, &blkArchived, &deckArchived, &blkContent, &blkAttID, &blkCaption, &blkStatus)
+	`, blockID, threadID).Scan(&deckID, &deckOriginID, &deckIsOrigin, &deckAccessMode, &deckOwnerAgent)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Block not found.", "Verify the block ID."))
+			return
+		}
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("lock deck attachment for correction: %w", err))
+		return
+	}
+	if err := rt.checkLockedDeckEditableInThread(r.Context(), actor, deckID, deckOriginID, deckIsOrigin, deckAccessMode, deckOwnerAgent); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	err = tx.QueryRow(r.Context(), `
+		SELECT b.type, b.version, b.position, b.archived_at, d.archived_at,
+		       b.content, b.attachment_id, b.caption, b.status
+		FROM blocks b
+		JOIN decks d ON d.id = b.deck_id
+		WHERE b.id = $1
+		FOR UPDATE OF b
+	`, blockID).Scan(&blkType, &blkVer, &blkPos, &blkArchived, &deckArchived, &blkContent, &blkAttID, &blkCaption, &blkStatus)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Block not found.", "Verify the block ID."))
 			return
 		}
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("load block for correction: %w", err))
-		return
-	}
-	if err := rt.checkLockedDeckEditableInThread(r.Context(), actor, deckID, deckOriginID, deckIsOrigin, deckAccessMode, deckOwnerAgent); err != nil {
-		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
 	if deckArchived != nil {
@@ -6274,19 +6320,38 @@ func (rt *Router) handleAcceptProposal(w http.ResponseWriter, r *http.Request) {
 		deckAccessMode string
 		deckOwnerAgent int64
 	)
+	// Lock deck_threads first (canonical lock order: deck_threads -> decks/blocks/proposals).
 	err = tx.QueryRow(r.Context(), `
-		SELECT p.deck_id, d.thread_id, dt.is_origin, dt.access_mode, d.owner_agent, p.block_id, p.operation, p.content, p.caption, p.version_base, p.state,
+		SELECT dt.deck_id, d.thread_id, dt.is_origin, dt.access_mode, d.owner_agent
+		FROM block_proposals p
+		JOIN decks d ON d.id = p.deck_id
+		JOIN deck_threads dt ON dt.deck_id = p.deck_id AND dt.thread_id = $2
+		WHERE p.id = $1
+		FOR SHARE OF dt
+	`, proposalID, threadID).Scan(&deckID, &deckOriginID, &deckIsOrigin, &deckAccessMode, &deckOwnerAgent)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Proposal not found.", "Verify the proposal ID."))
+			return
+		}
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("lock deck attachment for accept: %w", err))
+		return
+	}
+	if err := rt.checkLockedDeckEditableInThread(r.Context(), actor, deckID, deckOriginID, deckIsOrigin, deckAccessMode, deckOwnerAgent); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	err = tx.QueryRow(r.Context(), `
+		SELECT p.block_id, p.operation, p.content, p.caption, p.version_base, p.state,
 		       b.owner_agent, b.type, b.version, b.position, b.content, b.attachment_id,
 		       b.caption, b.status, b.archived_at, d.archived_at
 		FROM block_proposals p
 		JOIN blocks b ON b.id = p.block_id
 		JOIN decks d ON d.id = p.deck_id
-		JOIN deck_threads dt ON dt.deck_id = p.deck_id AND dt.thread_id = $2
 		WHERE p.id = $1
 		FOR UPDATE OF p, b
-		FOR SHARE OF dt
-	`, proposalID, threadID).Scan(
-		&deckID, &deckOriginID, &deckIsOrigin, &deckAccessMode, &deckOwnerAgent, &blockID, &propOp, &propContent, &propCaption, &propVerBase, &propState,
+	`, proposalID).Scan(
+		&blockID, &propOp, &propContent, &propCaption, &propVerBase, &propState,
 		&blkOwner, &blkType, &blkVer, &blkPos, &blkContent, &blkAttID,
 		&blkCaption, &blkStatus, &blkArchived, &deckArchived,
 	)
@@ -6296,10 +6361,6 @@ func (rt *Router) handleAcceptProposal(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("load proposal for accept: %w", err))
-		return
-	}
-	if err := rt.checkLockedDeckEditableInThread(r.Context(), actor, deckID, deckOriginID, deckIsOrigin, deckAccessMode, deckOwnerAgent); err != nil {
-		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
 	if actor.Kind != domain.ActorOperator && actorAgentID != blkOwner {
@@ -6648,19 +6709,32 @@ func (rt *Router) handleDepositDeckFile(w http.ResponseWriter, r *http.Request) 
 		lockedAccessMode string
 		lockedOwnerAgent int64
 	)
+	// Lock deck_threads first (canonical lock order: deck_threads -> decks).
 	if err := tx.QueryRow(r.Context(), `
-		SELECT d.state, d.round, d.thread_id, dt.is_origin, dt.access_mode, d.owner_agent
-		FROM decks d
-		JOIN deck_threads dt ON dt.deck_id = d.id AND dt.thread_id = $2
-		WHERE d.id = $1
-		FOR UPDATE OF d
+		SELECT d.thread_id, dt.is_origin, dt.access_mode, d.owner_agent
+		FROM deck_threads dt
+		JOIN decks d ON d.id = dt.deck_id
+		WHERE dt.deck_id = $1 AND dt.thread_id = $2
 		FOR SHARE OF dt
-	`, deckID, threadID).Scan(&deckState, &deckRound, &lockedOriginID, &lockedIsOrigin, &lockedAccessMode, &lockedOwnerAgent); err != nil {
-		WriteError(w, r, rt.deps.Logger, fmt.Errorf("lock deck for file: %w", err))
+	`, deckID, threadID).Scan(&lockedOriginID, &lockedIsOrigin, &lockedAccessMode, &lockedOwnerAgent); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Deck not found.", "Verify the deck ID."))
+			return
+		}
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("lock deck attachment for file: %w", err))
 		return
 	}
 	if err := rt.checkLockedDeckEditableInThread(r.Context(), actor, deckID, lockedOriginID, lockedIsOrigin, lockedAccessMode, lockedOwnerAgent); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	if err := tx.QueryRow(r.Context(), `
+		SELECT state, round
+		FROM decks
+		WHERE id = $1
+		FOR UPDATE
+	`, deckID).Scan(&deckState, &deckRound); err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("lock deck for file: %w", err))
 		return
 	}
 	if deckRound <= 0 {
