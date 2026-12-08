@@ -19,6 +19,8 @@
  */
 
 import { $, all, api, clear, errorBox, h, navigate, doSessionName, toolName } from './core.js';
+import { filterThreads } from './context-filter-pure.js';
+import { currentContextFilter } from './context-filter.js';
 import { openNewThread } from './participant-picker.js';
 import { EFFORT_MAX, sortThreadsByRepo } from './machines-pure.js';
 import { tn, tp } from './i18n-pure.js';
@@ -666,7 +668,7 @@ export function threadAAddStrip(s, o) {
   });
   const go = $('.gs-strip-act .btn:last-child', b);
   serverOpenThreads().then((threadList) => {
-    const threads = addableThreads(threadList, s);
+    const threads = filterThreads(addableThreads(threadList, s), currentContextFilter(), null).shown;
     if (!threads.length) {
       clear(list).appendChild(h('span', { class: 'faint', text: tp('gs.no_other_thread') }));
       return;

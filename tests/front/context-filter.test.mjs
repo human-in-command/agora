@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  STORAGE_KEY, defaultFilter, normalizeFilter, loadFilter, saveFilter, contextMode, filterForMode, modeChoices, MODES, contextTagLabel,
+  STORAGE_KEY, defaultFilter, normalizeFilter, loadFilter, saveFilter, nextFilterFromStorage, contextMode, filterForMode, modeChoices, MODES, contextTagLabel,
   matchesContextFilter, filterByContext, nextTags, tagPills, contextLabels, cleanTags, isFiltering,
   threadAwaitsHuman, threadVisible, filterThreads, hiddenContextNote, filterDocuments, filterAppliesTo,
   filterSessions, sessionNeedsHuman,
@@ -112,11 +112,32 @@ test('labels: Pro / Perso in French, Work / Personal in English', () => {
   assert.equal(contextLabels('fr').team_tag_group, 'Contexte de l’équipe');
 });
 
-test('contextTagLabel: Pro, Perso, Pro + Perso, or nothing when untagged', () => {
+test('nextFilterFromStorage syncs across tabs on STORAGE_KEY or clear, ignores other keys', () => {
+  const s = memory({ [STORAGE_KEY]: JSON.stringify({ work: true, personal: false }) });
+  assert.deepEqual(nextFilterFromStorage(defaultFilter(), s, 'agora.theme'), {
+    changed: false,
+    filter: defaultFilter(),
+  });
+  assert.deepEqual(nextFilterFromStorage(defaultFilter(), s, STORAGE_KEY), {
+    changed: true,
+    filter: { work: true, personal: false },
+  });
+  assert.deepEqual(nextFilterFromStorage({ work: true, personal: false }, s, STORAGE_KEY), {
+    changed: false,
+    filter: { work: true, personal: false },
+  });
+  const empty = memory();
+  assert.deepEqual(nextFilterFromStorage({ work: true, personal: false }, empty, null), {
+    changed: true,
+    filter: defaultFilter(),
+  });
+});
+
+test('contextTagLabel: Pro, Perso, Tous (Work, Personal, All), or nothing when untagged', () => {
   assert.equal(contextTagLabel(['work'], 'fr'), 'Pro');
   assert.equal(contextTagLabel(['personal'], 'fr'), 'Perso');
-  assert.equal(contextTagLabel(['personal', 'work'], 'fr'), 'Pro + Perso');
-  assert.equal(contextTagLabel(['work', 'personal'], 'en'), 'Work + Personal');
+  assert.equal(contextTagLabel(['personal', 'work'], 'fr'), 'Tous');
+  assert.equal(contextTagLabel(['work', 'personal'], 'en'), 'All');
   assert.equal(contextTagLabel([], 'fr'), null);
   assert.equal(contextTagLabel(undefined, 'fr'), null);
   assert.equal(contextTagLabel(['other'], 'fr'), null);
@@ -189,10 +210,10 @@ test('filterDocuments: other side hidden, untagged and awaiting review kept', ()
 });
 
 test('filterAppliesTo: the selector shows only on the screens it filters', () => {
-  for (const v of ['pourtoi', 'threads', 'depots', 'documents', 'reseau', 'sessions', 'consommation', 'personnes']) {
+  for (const v of ['pourtoi', 'threads', 'depots', 'documents', 'reseau', 'sessions', 'consommation', 'personnes', 'postes']) {
     assert.equal(filterAppliesTo(v), true, v);
   }
-  for (const v of ['usage', 'abonnements', 'admin', 'postes', '']) {
+  for (const v of ['usage', 'abonnements', 'admin', '']) {
     assert.equal(filterAppliesTo(v), false, v);
   }
 });

@@ -21,9 +21,9 @@ export const TAGS = ['work', 'personal'];
  * The screens (router views) the filter acts on; the header selector shows only there, so
  * it never seems to do nothing.
  * `consommation` is the Usage screen (path /usage), `sessions` the Sessions screen,
- * `personnes` the Teams screen (path /teams).
+ * `personnes` the Teams screen (path /teams), `postes` the Machines screen (path /machines).
  */
-export const FILTERED_VIEWS = ['pourtoi', 'threads', 'depots', 'documents', 'reseau', 'sessions', 'consommation', 'personnes'];
+export const FILTERED_VIEWS = ['pourtoi', 'threads', 'depots', 'documents', 'reseau', 'sessions', 'consommation', 'personnes', 'postes'];
 
 /** Does the filter act on this screen (and so does its selector show)? */
 export function filterAppliesTo(view) {
@@ -80,6 +80,20 @@ export function saveFilter(storage, filter) {
   }
 }
 
+/**
+ * Resolves a browser `storage` event from another tab: ignores unrelated keys, reloads
+ * from `storage` when `key` is null (clear) or `STORAGE_KEY`, and reports whether the
+ * active mode changed.
+ */
+export function nextFilterFromStorage(prevFilter, storage, key) {
+  const prev = normalizeFilter(prevFilter);
+  if (key != null && key !== STORAGE_KEY) {
+    return { changed: false, filter: prev };
+  }
+  const next = loadFilter(storage);
+  return { changed: contextMode(next) !== contextMode(prev), filter: next };
+}
+
 /** The selector mode of a state: `'both'`, `'work'` or `'personal'`. */
 export function contextMode(filter) {
   const f = normalizeFilter(filter);
@@ -133,14 +147,14 @@ export function filterByContext(items, filter, getTags = (item) => item && item.
 }
 
 /**
- * The read-only context label of a project (Machines screen, next to ZDR): `Pro`, `Perso` or
- * `Pro + Perso`; null when the project carries no tag.
+ * The read-only context label of a project or team (Projects, Teams and Machines screens):
+ * `Pro`, `Perso` or `Tous` (`Work`, `Personal` or `All` in English); null when untagged.
  */
 export function contextTagLabel(tags, lang) {
   const t = cleanTags(tags);
   if (!t.length) return null;
   const labels = contextLabels(lang);
-  return t.map((k) => labels[k]).join(' + ');
+  return labels[t.length === TAGS.length ? 'both' : t[0]];
 }
 
 /** The tag list after a click on one tag pill (added when absent, removed when present). */

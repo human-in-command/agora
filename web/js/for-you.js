@@ -21,7 +21,7 @@ import { previewDepartureEl, renderText } from './messages.js';
 import { departureOf } from './departure-pure.js';
 import { alertText } from './logins-pure.js';
 import { tn, tp } from './i18n-pure.js';
-import { filterByContext, filterThreads, hiddenContextNote } from './context-filter-pure.js';
+import { filterThreads, hiddenContextNote } from './context-filter-pure.js';
 import { currentContextFilter } from './context-filter.js';
 import { formatInteger } from './formats-pure.js';
 import { handoffDate, abandonLine, handoffTitle } from './handoff-pure.js';
@@ -29,7 +29,7 @@ import { cardAction, compareKeys, threadSignature, questionSignature, RESTARTS, 
   enterSends, readableExcerpt, cardHead, enrollmentText, afterWithdrawal, classifyGesture, currentItem, splitOption,
   keepAlive, selectionState, initials, bodyMode, stackOrder, forYouParts, later, progressValue, whoWaits, bringBackLate,
   remainderSummary, CLICK_THRESHOLD, following, reconnectState, disconnectionsTitle, questionTitle,
-  forYouBadgeCount, pendingInviteView, gatewayProposalView, forYouThreadWorking, forYouThreadBackgroundJob,
+  forYouBadgeCount, filterForYouByContext, filterSilentSessions, pendingInviteView, gatewayProposalView, forYouThreadWorking, forYouThreadBackgroundJob,
   unapprovedRepositoryView, unapprovedRepositoriesTitle, unapprovedRepositoriesHero } from './for-you-pure.js';
 import { threadHasWorking, threadWorkingState, threadHasBackgroundJob, threadBackgroundJobState } from './activity.js';
 import { workingDiamondLabel, backgroundJobLabel } from './activity-pure.js';
@@ -340,11 +340,13 @@ export async function refreshForYou(navigation, opts, ready) {
       }));
     } catch (e) { /* followed threads will wait for the next read */ }
   }
-  // The Work / Personal filter on the thread cards (never the questions above them).
-  const threadsCtx = filterThreads(threads, currentContextFilter(), null);
+  // The Work / Personal filter on threads and non-blocking cards (never questions,
+  // permission waits, items awaiting review, or account-wide security alerts).
+  const ctxFilter = currentContextFilter();
+  const threadsCtx = filterThreads(threads, ctxFilter, null);
   threads = threadsCtx.shown;
   // Open compaction requests, session gauges (only for the alert line beyond the threshold).
-  ptData = { questions, threads, threads_hidden: threadsCtx.hidden, badge: data.badge, compactions: data.compactions || [],
+  ptData = filterForYouByContext({ questions, threads, threads_hidden: threadsCtx.hidden, badge: data.badge, compactions: data.compactions || [],
     context_sessions: data.context_sessions || [],
     // The entry requests into threads the user created.
     join_requests: data.join_requests || [],
@@ -366,14 +368,14 @@ export async function refreshForYou(navigation, opts, ready) {
     // A tool disconnected on one of their machines.
     disconnections: data.disconnections || [],
     // Project sheet alerts awaiting the owner's decision.
-    project_alerts: filterByContext(data.project_alerts || [], currentContextFilter()),
+    project_alerts: data.project_alerts || [],
     // Pending team agent invites awaiting owner approval.
     pending_agent_invites: data.pending_agent_invites || [],
     // Guest gateways proposed by an agent, awaiting the operator's approval.
     gateway_proposals: data.gateway_proposals || [],
     // Unapproved repositories detected on owned machines or refused on spawn.
     unapproved_repositories: data.unapproved_repositories || [],
-    code_to_set: data.code_to_set || '' };
+    code_to_set: data.code_to_set || '' }, ctxFilter);
   updateForYouBadge(forYouBadgeCount(ptData, questions.length));
   if (newEntries.length) notifyQuestions(newEntries);
   ptCollect(questions);
@@ -1378,10 +1380,11 @@ export function sessionsSilent() {
       return;
     }
     clear(panel);
-    const threads = r.threads || [];
+    const filtered = filterSilentSessions(r, currentContextFilter()) || {};
+    const threads = filtered.threads || [];
     if (!threads.length) {
       panel.appendChild(h('p', { class: 'pt-mu-title',
-        text: tp('pt.silent_none', { min: r.threshold_min }) }));
+        text: tp('pt.silent_none', { min: filtered.threshold_min }) }));
       panel.appendChild(h('div', { class: 'actions' },
         h('button', { class: 'btn', type: 'button', text: tp('common.close'), onclick: close })));
       return;
@@ -1391,7 +1394,7 @@ export function sessionsSilent() {
       text: tp('pt.silent_go', { send: t('pt.send'), prompt: t('threads.status_prompt'), msgs: tn('pt.n_messages', threads.length) }) });
     go.addEventListener('click', () => send(threads, go, summary));
     panel.appendChild(h('p', { class: 'pt-mu-title',
-      text: tp('pt.silent_found', { sessions: tn('pt.n_silent_sessions', r.sessions), min: r.threshold_min, fils: tn('pt.rest_threads', threads.length) }) }));
+      text: tp('pt.silent_found', { sessions: tn('pt.n_silent_sessions', filtered.sessions), min: filtered.threshold_min, fils: tn('pt.rest_threads', threads.length) }) }));
     panel.appendChild(h('ul', { class: 'pt-mu-list' }, threads.map(threadLine)));
     panel.appendChild(h('div', { class: 'faint pt-mu-note',
       text: tp('pt.silent_note') }));

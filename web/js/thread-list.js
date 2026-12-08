@@ -203,7 +203,8 @@ function drawList(list, items, total, complete) {
   const filter = currentContextFilter();
   const ctx = filterThreads(items, filter, threadId);
   items = ctx.shown;
-  $('#threads-count').textContent = tn('threads.count', total) + hiddenContextNote(ctx.hidden, filter, tn);
+  const shownTotal = Math.max(0, total - ctx.hidden);
+  $('#threads-count').textContent = tn('threads.count', shownTotal) + hiddenContextNote(ctx.hidden, filter, tn);
   // The scope filter only exists if there is a shared thread.
   const shares = items.some((t) => t.scope === 'team');
   scopeBar.hidden = !shares;

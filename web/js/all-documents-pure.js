@@ -240,6 +240,18 @@ export function unfiltered(e) {
   return { ...x, periode: '', auteur: '', fil: '' };
 }
 
+/**
+ * Drops author/thread filters whose selected value is absent from `items` (e.g. after the
+ * Work / Personal context filter hides every document of that author or thread).
+ */
+export function pruneDocumentFilters(e, items) {
+  const x = viewState(e);
+  const keepAuthor = !x.auteur || authorOptions(items).some((o) => o.cle === x.auteur);
+  const keepThread = !x.fil || threadOptions(items).some((o) => o.cle === x.fil);
+  if (keepAuthor && keepThread) return x;
+  return { ...x, auteur: keepAuthor ? x.auteur : '', fil: keepThread ? x.fil : '' };
+}
+
 /** GET /api/v3/ui/documents of a chip, page by page (`after`). */
 export function viewPath(view, page) {
   const q = new URLSearchParams();

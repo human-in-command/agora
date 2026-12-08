@@ -11,6 +11,8 @@
  */
 
 import { foldCard } from './machines-pure.js';
+import { tn, tp } from './i18n-pure.js';
+import { contextLabels, contextMode, isFiltering, matchesContextFilter } from './context-filter-pure.js';
 
 // -- the view's beat
 // ---------------------------------------------------------------------------------
@@ -380,4 +382,48 @@ export function mergeViewState(prev, names) {
     .filter(([k]) => !keep || keep.has(byMachine ? k : k.slice(0, k.lastIndexOf('|')))));
   const p = prev || {};
   return { open: pick(p.open, true), tab: pick(p.tab, true), query: pick(p.query, false), shown: pick(p.shown, false) };
+}
+
+/**
+ * Applies the Work / Personal context filter to the machines list: hides each machine's
+ * sessions and declared repositories whose context tags exclude the active mode, while
+ * keeping the machine cards themselves (hosts may carry both contexts or tools/settings)
+ * and untagged/sheetless items visible.
+ */
+export function filterMachinesByContext(machines, claimed, filter) {
+  const list = Array.isArray(machines) ? machines : [];
+  if (!isFiltering(filter)) {
+    return { machines: list, hiddenSessions: 0, hiddenRepos: 0 };
+  }
+  const map = claimed instanceof Map ? claimed : new Map();
+  let hiddenSessions = 0;
+  let hiddenRepos = 0;
+  const filtered = list.map((p) => {
+    if (!p) return p;
+    const rawSessions = Array.isArray(p.sessions) ? p.sessions : [];
+    const sessions = rawSessions.filter((s) => matchesContextFilter(s && s.context_tags, filter));
+    hiddenSessions += rawSessions.length - sessions.length;
+    const rawRepos = Array.isArray(p.repositories) ? p.repositories : [];
+    const repositories = rawRepos.filter((d) => {
+      const project = d ? map.get(`${p.machine}|${d.key}`) : null;
+      return matchesContextFilter(project && project.context_tags, filter);
+    });
+    hiddenRepos += rawRepos.length - repositories.length;
+    return { ...p, sessions, repositories };
+  });
+  return { machines: filtered, hiddenSessions, hiddenRepos };
+}
+
+/**
+ * Formats the discreet Machines header suffix announcing hidden sessions and/or projects
+ * under the active Work / Personal filter; returns '' when nothing is hidden.
+ */
+export function formatHiddenMachinesNote(hiddenSessions, hiddenRepos, filter, lang) {
+  if (!isFiltering(filter)) return '';
+  const parts = [];
+  if (hiddenSessions > 0) parts.push(tn('machines.context_hidden_sessions', hiddenSessions));
+  if (hiddenRepos > 0) parts.push(tn('machines.context_hidden_repos', hiddenRepos));
+  if (!parts.length) return '';
+  const modeLabel = contextLabels(lang)[contextMode(filter)];
+  return ` · ${parts.join(', ')} (${tp('machines.context_hidden_filter', { mode: modeLabel })})`;
 }

@@ -2088,6 +2088,8 @@ func (rt *Router) queryLaunchOffers(ctx context.Context, userID int64) ([]map[st
 		cRows.Close()
 	}
 
+	idx := rt.loadProjectIndex(ctx, userID)
+
 	rows, err := rt.deps.DB.Query(ctx, `
 		SELECT m.id, m.name, i.id, i.tool, i.version, i.capabilities
 		FROM installations i
@@ -2120,15 +2122,31 @@ func (rt *Router) queryLaunchOffers(ctx context.Context, userID int64) ([]map[st
 
 		models := extractLaunchOfferModels(caps)
 		repos := extractLaunchOfferRepos(caps, confirmedRepos[machID], excludedRepos[machID])
+		for _, item := range repos {
+			if m, ok := item.(map[string]any); ok {
+				name, _ := m["name"].(string)
+				path, _ := m["path"].(string)
+				var tags []string
+				if p, ok := idx.Resolve(domain.SessionProjectInput{
+					CWD:       path,
+					AgentRepo: name,
+					MachineID: machID,
+				}); ok {
+					tags = domain.ThreadContextTags([][]string{p.ContextTags})
+				}
+				m["context_tags"] = nonNilContextTags(tags)
+			}
+		}
 
 		offers = append(offers, map[string]any{
-			"installation_id": instID,
-			"machine":         machName,
-			"tool":            tool,
-			"version":         derefStrPtr(ver),
-			"capabilities":    caps,
-			"models":          models,
-			"repositories":    repos,
+			"installation_id":    instID,
+			"machine":            machName,
+			"tool":               tool,
+			"version":            derefStrPtr(ver),
+			"capabilities":       caps,
+			"models":             models,
+			"repositories":       repos,
+			"repository_details": repos,
 		})
 	}
 	return offers, rows.Err()

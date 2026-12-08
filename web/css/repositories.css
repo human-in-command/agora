@@ -483,6 +483,11 @@
   color: var(--muted);
 }
 
+.rp-detail-sub .rp-ctx-tags,
+.rp-form-row .rp-ctx-tags {
+  margin-left: 0;
+}
+
 .rp-detail-actions {
   display: flex;
   flex-wrap: wrap;

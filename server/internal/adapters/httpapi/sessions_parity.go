@@ -1432,6 +1432,7 @@ func (rt *Router) handleUICandidatesParity(w http.ResponseWriter, r *http.Reques
 	}
 	sessionsOut := make([]map[string]any, 0)
 	agentsOut := make([]map[string]any, 0)
+	sessionIDs := make([]int64, 0)
 	now := rt.deps.Clock.Now().UTC()
 	if rt.deps.DB != nil {
 		// Open sessions not already participating in threadID (when specified).
@@ -1474,6 +1475,7 @@ func (rt *Router) handleUICandidatesParity(w http.ResponseWriter, r *http.Reques
 					} else if deliverer == nil || strings.TrimSpace(*deliverer) == "" || heartbeatAt == nil || now.Sub(*heartbeatAt) > 90*time.Second {
 						warningVal = "Session has no active push deliverer."
 					}
+					sessionIDs = append(sessionIDs, sid)
 					sessionsOut = append(sessionsOut, map[string]any{
 						"ref":            handle + "#" + code,
 						"handle":         handle,
@@ -1491,6 +1493,13 @@ func (rt *Router) handleUICandidatesParity(w http.ResponseWriter, r *http.Reques
 						"warning":        warningVal,
 					})
 				}
+			}
+		}
+		if len(sessionIDs) > 0 {
+			sessTags := rt.loadSessionContextTags(r.Context(), actor.UserID, sessionIDs)
+			for _, item := range sessionsOut {
+				sid, _ := item["session_id"].(int64)
+				item["context_tags"] = sessionContextTagsJSON(sessTags, sid)
 			}
 		}
 
@@ -1539,6 +1548,18 @@ func (rt *Router) handleUICandidatesParity(w http.ResponseWriter, r *http.Reques
 						"unavailable":  unavailableVal,
 					})
 				}
+			}
+		}
+		if len(agentsOut) > 0 {
+			idx := rt.loadProjectIndex(r.Context(), actor.UserID)
+			for _, item := range agentsOut {
+				var tags []string
+				if repo, _ := item["repo"].(string); repo != "" && repo != "aucun" {
+					if p, ok := idx.Resolve(domain.SessionProjectInput{AgentRepo: repo}); ok {
+						tags = domain.ThreadContextTags([][]string{p.ContextTags})
+					}
+				}
+				item["context_tags"] = nonNilContextTags(tags)
 			}
 		}
 	}
@@ -3001,6 +3022,26 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 				machineOut["owner"] = mr.login
 			}
 			machinesOut = append(machinesOut, machineOut)
+		}
+
+		allSessIDs := make([]int64, 0)
+		for _, m := range machinesOut {
+			if sList, ok := m["sessions"].([]map[string]any); ok {
+				for _, s := range sList {
+					if sid, ok := s["session_id"].(int64); ok && sid > 0 {
+						allSessIDs = append(allSessIDs, sid)
+					}
+				}
+			}
+		}
+		sessTags := rt.loadSessionContextTags(r.Context(), actor.UserID, allSessIDs)
+		for _, m := range machinesOut {
+			if sList, ok := m["sessions"].([]map[string]any); ok {
+				for _, s := range sList {
+					sid, _ := s["session_id"].(int64)
+					s["context_tags"] = sessionContextTagsJSON(sessTags, sid)
+				}
+			}
 		}
 	}
 

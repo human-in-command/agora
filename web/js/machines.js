@@ -27,7 +27,8 @@ import { enrollCard, enrollDesk, freshAnnouncement, installControl, installPanel
   readEnrollments, removedBlock } from './admin.js';
 import { tn, tp } from './i18n-pure.js';
 import { formatDecimal, formatPercent } from './formats-pure.js';
-import { contextLabels, contextTagLabel } from './context-filter-pure.js';
+import { contextLabels, contextMode, contextTagLabel } from './context-filter-pure.js';
+import { currentContextFilter } from './context-filter.js';
 import { GAUGE_THRESHOLD } from './participants.js';
 import { machineLentSummaryLine, readDispositions } from './layouts.js';
 import { repoBar, capabilitiesByTool, repoSlot, repoZdrToggle, machineSessionStates, missingTag,
@@ -38,9 +39,10 @@ import { machineSessionsPath } from './sessions-pure.js';
 import { placeRepositories, projectPath, sheetlessPath } from './repositories-pure.js';
 import { missedTick } from './core-pure.js';
 import { repoBase } from './tints-pure.js';
-import { capPending, defaultExpanded, defaultTab, filterItems, filterVisible, focusAfter, isMine, legendHead,
-  machineCounters, machineHealth, mergeViewState, pendingActions, pendingCounts, pendingFor, repoSections, repoWaits,
-  restorable, sameSkip, sameSnapshot, sessionGroups, snapshotOf, typingSkip } from './machines-view-pure.js';
+import { capPending, defaultExpanded, defaultTab, filterItems, filterMachinesByContext, filterVisible, focusAfter,
+  formatHiddenMachinesNote, isMine, legendHead, machineCounters, machineHealth, mergeViewState, pendingActions,
+  pendingCounts, pendingFor, repoSections, repoWaits, restorable, sameSkip, sameSnapshot, sessionGroups, snapshotOf,
+  typingSkip } from './machines-view-pure.js';
 
 // -- machines (the directory)
 // ------------------------------------------------------------
@@ -296,7 +298,7 @@ function choiceSlot(p, checked, body, label, msg, reload) {
 }
 
 /**
- * The read-only context label of the project a repository belongs to (Pro, Perso, Pro + Perso),
+ * The read-only context label of the project a repository belongs to (Pro, Perso, Tous / Work, Personal, All),
  * shown next to ZDR; null when the repository has no project or the project no tag.
  */
 function contextBadge(project) {
@@ -920,6 +922,7 @@ function cardTokenOnly(token, tokens, open) {
 const FIELDS = 'input:not([type=checkbox]):not([type=radio]), select, textarea';
 const keyOf = (n) => n.dataset.key || n.id || null;
 let lastSnapshot = null;
+let lastLoaded = null;
 let renderedAt = 0;          // when the view was last drawn (ms)
 let typingSince = null;      // when a beat first waited for the user typing in a filter
 
@@ -976,6 +979,67 @@ function restoreView(el, { saved, focus }) {
   }
 }
 
+function renderMachineScreen(el, loaded, rendered) {
+  const { data, libs, availabilities, directory, tokens, enrollments, announcement } = loaded;
+  const ctxFilter = currentContextFilter();
+  lastSnapshot = snapshotOf(data, libs, availabilities, directory, tokens, enrollments, announcement, contextMode(ctxFilter));
+  renderedAt = Date.now();
+  typingSince = null;
+  const kept = rendered ? captureView(el) : null;
+  focusedKey = kept ? kept.focus : null;
+  const accountsById = new Map((data.tool_accounts || []).map((c) => [c.id, c]));
+  const { claimed } = placeRepositories((directory && directory.items) || [], data.machines);
+  const ctx = filterMachinesByContext(data.machines, claimed, ctxFilter);
+  const sheet = machinesSheet(ctx.machines, tokens && tokens.actives, tokens && tokens.withRetired);
+  const tokensList = tokens ? tokens.actives : [];
+  const cards = sheet.cards;
+  const cardName = (card) => (card.host ? card.host.machine : card.token.name);
+  view = mergeViewState(view, cards.map(cardName));
+  const activeOnes = cards.filter((card) => card.lively);
+  const ofHosts = (pick) => cards.reduce((n, card) => n + (card.host ? pick(card.host) : 0), 0);
+  const nSessions = ofHosts((p) => p.sessions.length);
+  // One list for the banner, the badge of each machine and the line under the title.
+  const pending = pendingActions(ctx.machines, accountsById, enrollments);
+  const counts = pendingCounts(pending);
+  pendingDrawn = pending;
+  const expanded = defaultExpanded(cards,
+    Object.fromEntries(cards.map((card) => [cardName(card), pendingFor(pending, cardName(card))])), view.open);
+  const subtitle = machinesSubtitle({ machines: activeOnes.length, sessions: nSessions, aConfirmer: counts.toConfirm, depots: counts.repos })
+    + formatHiddenMachinesNote(ctx.hiddenSessions, ctx.hiddenRepos, ctxFilter);
+  el.replaceChildren(h('div', { class: 'machines-page' },
+    h('div', { class: 'machines-title' },
+      h('div', null, h('h1', { text: tp('nav.postes') }),
+        h('p', { text: subtitle })),
+      h('div', { class: 'machines-head' },
+        h('span', { class: 'machines-update', text: stamp() }),
+        installControl(loadMachineScreen))),
+    pendingBanner(pending, enrollments, claimed),
+    // The pending codes are examined from the banner; the desk keeps its guide and the last
+    // decisions.
+    enrollments ? enrollDesk({ pending: { items: [] }, recent: enrollments.recent }, loadMachineScreen) : null,
+    installPanel(loadMachineScreen),
+    announcement ? h('div', { class: 'ok-line mannouncement', role: 'status', text: announcement }) : null,
+    cards.length ? h('div', { class: 'machines-cards' }, cards.map((card) => (card.host
+      ? cardMachine(card.host, accountsById, libs, availabilities, claimed, card.token, tokensList,
+        pendingFor(pending, card.host.machine), expanded[card.host.machine])
+      : cardTokenOnly(card.token, tokensList, expanded[card.token.name]))))
+      : h('div', { class: 'empty', text: tp('machines.none_active_sentence') }),
+    sheet.quiet.length ? h('div', { class: 'machines-quiet' }, icon('chevron'),
+      tn('machines.idle', sheet.quiet.length),
+      h('span', { class: 'mono', text: sheet.quiet.join(' · ') })) : null,
+    tokens ? removedBlock(sheet.removed, tokensList, loadMachineScreen) : null));
+  if (kept) restoreView(el, kept);
+  placeFocusAfterAction(el);
+}
+
+globalThis.addEventListener('agora:context-filter', () => {
+  lastSnapshot = null;
+  const el = $('#view-postes');
+  if (el && lastLoaded && el.classList.contains('on')) {
+    renderMachineScreen(el, lastLoaded, !!el.querySelector('.machines-page'));
+  }
+});
+
 export async function loadMachineScreen(opts) {
   const el = $('#view-postes');
   // The beat (POLL_MS, slower with the event stream) carries the poll timeout; the user's first load and the reread after an
@@ -1012,7 +1076,9 @@ export async function loadMachineScreen(opts) {
   }
   if (enrollments) setBadge(enrollments.pending.items.length);
   const announcement = freshAnnouncement();
-  const snap = snapshotOf(data, libs, availabilities, directory, tokens, enrollments, announcement);
+  const loaded = { data, libs, availabilities, directory, tokens, enrollments, announcement };
+  lastLoaded = loaded;
+  const snap = snapshotOf(data, libs, availabilities, directory, tokens, enrollments, announcement, contextMode(currentContextFilter()));
   const rendered = !!el.querySelector('.machines-page');
   if (sameSkip({ tick, rendered, same: sameSnapshot(lastSnapshot, snap), renderedAt, now: Date.now() })) {
     typingSince = null;
@@ -1020,49 +1086,5 @@ export async function loadMachineScreen(opts) {
     if (upd) upd.textContent = stamp();
     return;
   }
-  lastSnapshot = snap;
-  renderedAt = Date.now();
-  typingSince = null;
-  const kept = rendered ? captureView(el) : null;
-  focusedKey = kept ? kept.focus : null;
-  const accountsById = new Map((data.tool_accounts || []).map((c) => [c.id, c]));
-  const { claimed } = placeRepositories((directory && directory.items) || [], data.machines);
-  const sheet = machinesSheet(data.machines, tokens && tokens.actives, tokens && tokens.withRetired);
-  const tokensList = tokens ? tokens.actives : [];
-  const cards = sheet.cards;
-  const cardName = (card) => (card.host ? card.host.machine : card.token.name);
-  view = mergeViewState(view, cards.map(cardName));
-  const activeOnes = cards.filter((card) => card.lively);
-  const ofHosts = (pick) => cards.reduce((n, card) => n + (card.host ? pick(card.host) : 0), 0);
-  const nSessions = ofHosts((p) => p.sessions.length);
-  // One list for the banner, the badge of each machine and the line under the title.
-  const pending = pendingActions(data.machines, accountsById, enrollments);
-  const counts = pendingCounts(pending);
-  pendingDrawn = pending;
-  const expanded = defaultExpanded(cards,
-    Object.fromEntries(cards.map((card) => [cardName(card), pendingFor(pending, cardName(card))])), view.open);
-  el.replaceChildren(h('div', { class: 'machines-page' },
-    h('div', { class: 'machines-title' },
-      h('div', null, h('h1', { text: tp('nav.postes') }),
-        h('p', { text: machinesSubtitle({ machines: activeOnes.length, sessions: nSessions, aConfirmer: counts.toConfirm, depots: counts.repos }) })),
-      h('div', { class: 'machines-head' },
-        h('span', { class: 'machines-update', text: stamp() }),
-        installControl(loadMachineScreen))),
-    pendingBanner(pending, enrollments, claimed),
-    // The pending codes are examined from the banner; the desk keeps its guide and the last
-    // decisions.
-    enrollments ? enrollDesk({ pending: { items: [] }, recent: enrollments.recent }, loadMachineScreen) : null,
-    installPanel(loadMachineScreen),
-    announcement ? h('div', { class: 'ok-line mannouncement', role: 'status', text: announcement }) : null,
-    cards.length ? h('div', { class: 'machines-cards' }, cards.map((card) => (card.host
-      ? cardMachine(card.host, accountsById, libs, availabilities, claimed, card.token, tokensList,
-        pendingFor(pending, card.host.machine), expanded[card.host.machine])
-      : cardTokenOnly(card.token, tokensList, expanded[card.token.name]))))
-      : h('div', { class: 'empty', text: tp('machines.none_active_sentence') }),
-    sheet.quiet.length ? h('div', { class: 'machines-quiet' }, icon('chevron'),
-      tn('machines.idle', sheet.quiet.length),
-      h('span', { class: 'mono', text: sheet.quiet.join(' · ') })) : null,
-    tokens ? removedBlock(sheet.removed, tokensList, loadMachineScreen) : null));
-  if (kept) restoreView(el, kept);
-  placeFocusAfterAction(el);
+  renderMachineScreen(el, loaded, rendered);
 }
