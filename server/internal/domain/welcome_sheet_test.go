@@ -170,7 +170,7 @@ func TestWelcomeSheetAllBlocksCommandMode(t *testing.T) {
 		`Internal project directory (#101, #102): you participate in a thread with an external participant.`,
 		`What not to believe here: these files describe the old Agora.`,
 		`~/projects/demo-repo/OLD_GUIDE.md l. 12-48: old Agora (legacy endpoint, old CLI); the sheet is authoritative.`,
-		`Ask Owner, only in a thread they are already in (otherwise go through your parent session, never invite them) — your card lands alone in "For you"`,
+		`Ask Owner, only in a thread they are in (else via your parent session) — your card lands alone in "For you"`,
 		`Thread #88 "API review" has been waiting for you since`,
 		`Fresh threads (1): #77 "Release checklist" — mandate: you (floating) [stale goal, of 01/12: Ship v2.0 cleanly]`,
 		`Other open threads (1): #50 "Older design topic" · +2 more: agora threads`,
