@@ -207,7 +207,7 @@ export async function loadMessages(t, box, before, anchor, isStale, integer) {
   const pages = [page];
   rememberMessagePageRefs(page);
   let found = null;
-  if (anchor && !before) {
+  if (anchor) {
     for (let readOnes = 1; ; readOnes++) {
       const step = anchorStep(page, anchor, readOnes);
       if (step.verdict === 'trouve') { found = step.message; break; }
@@ -216,15 +216,18 @@ export async function loadMessages(t, box, before, anchor, isStale, integer) {
       try {
         following = await api('GET', `/api/v3/threads/${t.id}/messages?limit=50&before=${step.cursor}${hiddenParam(t.id)}`);
       } catch (e) { break; }
-      if (abandoned()) return;
+      if (abandoned()) return false;
       if (!following.items || !following.items.length) break;
       rememberMessagePageRefs(following);
       pages.push(following);
       page = following;
     }
-    if (!found) pages.length = 1;
+    if (!found) {
+      if (before) return false;
+      pages.length = 1;
+    }
   }
-  if (abandoned()) return;
+  if (abandoned()) return false;
   // Oldest to newest, composer at the bottom; "Earlier messages" at the top loads the
   // previous page above.
   const items = chronological(pages);
@@ -250,9 +253,14 @@ export async function loadMessages(t, box, before, anchor, isStale, integer) {
   if (mark) frag.appendChild(mark);
   frag.append(...firstOnes);
   // Earlier pages arrive above what is being read: the thread window keeps the reading in
-  // sight.
+  // sight. When loading earlier pages for an in-thread anchor jump, replace any existing
+  // "Earlier messages" button at the top first.
   const window = before ? box.closest('.thread-stream') : null;
   const beforeValue = window ? window.scrollHeight : 0;
+  if (before && anchor) {
+    const existingBtn = box.querySelector(':scope > .load-more');
+    if (existingBtn) existingBtn.remove();
+  }
   box.insertBefore(frag, box.firstChild);
   if (window) window.scrollTop = topAfterAppend(window.scrollTop, beforeValue, window.scrollHeight);
   // The ```mermaid blocks of the loaded page ("Earlier messages" in particular; on the first
@@ -260,6 +268,7 @@ export async function loadMessages(t, box, before, anchor, isStale, integer) {
   // once connected).
   renderMermaid();
   if (mark) mountLeRest(box, mark, () => remainder, take);
+  return !!found;
 }
 
 /**

@@ -41,3 +41,36 @@ export function anchorStep(page, anchor, readOnes) {
   if (anchor >= old.id || !page.has_more) return { verdict: 'fin' };
   return { verdict: 'plus', cursor: old.id };
 }
+
+/**
+ * Decides what to do when jumping to `anchor` inside an already-open thread:
+ *  - 'scroll': the message element is already mounted in the DOM;
+ *  - 'load_earlier': the anchor is older than `oldestLoadedId` and earlier pages exist;
+ *  - 'missing': not in the DOM and cannot be reached by loading earlier pages.
+ */
+export function sameThreadAnchorAction({ inDom, anchor, oldestLoadedId, hasMore }) {
+  if (inDom) return 'scroll';
+  if (hasMore && oldestLoadedId > 0 && anchor < oldestLoadedId) return 'load_earlier';
+  return 'missing';
+}
+
+/**
+ * Whether navigating to `targetPath` when already at `currentPath` should re-trigger
+ * routing (re-clicking a `#m<id>` anchor after scrolling away).
+ */
+export function shouldRenavigateSamePath(currentPath, targetPath) {
+  if (currentPath !== targetPath || typeof targetPath !== 'string') return false;
+  const hashIdx = targetPath.indexOf('#');
+  return hashIdx >= 0 && anchorFromHash(targetPath.slice(hashIdx)) !== null;
+}
+
+/** Smallest loaded message id belonging to `threadId`, or 0 if none. */
+export function oldestThreadMessageId(messages, threadId) {
+  let min = 0;
+  for (const m of messages || []) {
+    if (!m || m.thread_id !== threadId) continue;
+    const id = Number(m.id);
+    if (id > 0 && (min === 0 || id < min)) min = id;
+  }
+  return min;
+}

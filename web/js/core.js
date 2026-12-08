@@ -7,6 +7,7 @@
  */
 
 import { tp } from './i18n-pure.js';
+import { shouldRenavigateSamePath } from './anchor-pure.js';
 import { parisDayKey, formatDayMonth, formatHourMinute, formatHourMinuteSecond } from './formats-pure.js';
 import { appEl, current, docRef, showLock, threadId } from './state.js';
 import { mergeScopes, actionScope, affectedViews } from './change-pure.js';
@@ -631,7 +632,12 @@ class ApiError extends Error {
  * entry (a redirect, the arrival after the code).
  */
 export function navigate(filePath, replaceBlock) {
-  if (location.pathname + location.search + location.hash === filePath) return;
+  const currentPath = location.pathname + location.search + location.hash;
+  if (currentPath === filePath) {
+    if (!shouldRenavigateSamePath(currentPath, filePath)) return;
+    dispatchEvent(new Event('agora:navigation'));
+    return;
+  }
   history[replaceBlock ? 'replaceState' : 'pushState'](null, '', filePath);
   dispatchEvent(new Event('agora:navigation'));
 }

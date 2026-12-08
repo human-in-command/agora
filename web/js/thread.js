@@ -12,7 +12,7 @@ import { createGuard, createRaceTokens, POLL_DELAY_MS } from './core-pure.js';
 import { readActivity } from './activity.js';
 import { busy, current, threadId } from './state.js';
 import { accessAction, accessBody, accessTooltip, accessLabel } from './access-pure.js';
-import { anchorFromHash } from './anchor-pure.js';
+import { anchorFromHash, oldestThreadMessageId, sameThreadAnchorAction } from './anchor-pure.js';
 import { questionBubbles, stickAfterNewMessages, bubbleLabel } from './question-bubble-pure.js';
 import { ptData, ptDone, ptPost, ptQuestion } from './for-you.js';
 import { presetsPanel } from './presets-ui.js';
@@ -262,6 +262,44 @@ function skipA(el, soft) {
   if (!p) { el.style.scrollMarginTop = '8px'; el.scrollIntoView({ block: 'start', behavior: action }); return; }
   if (p.classList.contains('thread-stream')) p.__colle = false;
   p.scrollTo({ top: p.scrollTop + el.getBoundingClientRect().top - p.getBoundingClientRect().top - 8, behavior: action });
+}
+
+function highlightAnchor(el, soft) {
+  skipA(el, soft);
+  el.classList.remove('ancre');
+  void el.offsetWidth;
+  el.classList.add('ancre');
+  setTimeout(() => el.classList.remove('ancre'), 2600);
+}
+
+/**
+ * Jumps to message `anchor` inside an already-open thread `id`: scrolls and highlights
+ * immediately if mounted, loads earlier pages up to it if needed, or shows a discreet
+ * notice if unreachable.
+ */
+export async function jumpToMessage(id, anchor) {
+  const f = trackingThread;
+  if (!f || f.id !== id) { loadThread(id); return; }
+  let el = f.box.querySelector(`[data-mid="${anchor}"]`);
+  const loadMoreBtn = f.box.querySelector(':scope > .load-more');
+  const oldestLoadedId = oldestThreadMessageId(msgsById.values(), id);
+  const action = sameThreadAnchorAction({ inDom: !!el, anchor, oldestLoadedId, hasMore: !!loadMoreBtn });
+  if (action === 'scroll') {
+    highlightAnchor(el, true);
+    return;
+  }
+  if (action === 'load_earlier') {
+    const found = await loadMessages({ id, last_message_id: oldestLoadedId }, f.box, oldestLoadedId, anchor, () => trackingThread !== f);
+    if (trackingThread !== f) return;
+    el = found ? f.box.querySelector(`[data-mid="${anchor}"]`) : null;
+    if (el) {
+      highlightAnchor(el, true);
+      return;
+    }
+  }
+  const note = h('div', { class: 'copy-notice refus', role: 'status', text: tp('fil.message_not_found') });
+  document.body.appendChild(note);
+  setTimeout(() => note.remove(), 3500);
 }
 
 /**
