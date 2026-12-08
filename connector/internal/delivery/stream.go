@@ -4,6 +4,7 @@ package delivery
 import (
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -75,9 +76,15 @@ func (l *Deliverer) OneTurn() bool {
 	l.mu.Lock()
 	l.Wakeup.Clear()
 	var readyList []*Served
+	var later []float64
 	for _, s := range l.list() {
-		if !s.closed && s.nextTry <= now {
+		if s.closed {
+			continue
+		}
+		if s.nextTry <= now {
 			readyList = append(readyList, s)
+		} else {
+			later = append(later, s.nextTry)
 		}
 	}
 	l.mu.Unlock()
@@ -89,8 +96,9 @@ func (l *Deliverer) OneTurn() bool {
 	for i, s := range readyList {
 		requests[i] = l.Request(s)
 	}
-	r, err := l.Call("POST", "/api/v3/connector/wait", pyjson.O("wait", WaitS, "sessions", requests),
-		(WaitS+20)*time.Second, 0)
+	wait := PollWait(now, later)
+	r, err := l.Call("POST", "/api/v3/connector/wait", pyjson.O("wait", wait, "sessions", requests),
+		time.Duration(wait+20)*time.Second, 0)
 	if err != nil {
 		var rf *api.Refusal
 		switch {
@@ -125,6 +133,21 @@ func (l *Deliverer) OneTurn() bool {
 	}
 	l.SendAcks()
 	return true
+}
+
+// PollWait: the long poll of the stream, cut short to the next retry of a
+// session left out of it (a refused deposit, a page awaiting its
+// acknowledgement) — that session's retry, and the messages that came for it
+// meanwhile, would otherwise wait for the end of a poll that does not ask for
+// it (agora#23). Whole seconds, at least 1, at most WaitS.
+func PollWait(now float64, later []float64) int {
+	wait := WaitS
+	for _, t := range later {
+		if w := int(math.Ceil(t - now)); w < wait {
+			wait = max(w, 1)
+		}
+	}
+	return wait
 }
 
 func (l *Deliverer) refused(x *pyjson.Object) {

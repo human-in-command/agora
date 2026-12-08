@@ -21,11 +21,16 @@ func (l *Deliverer) SendAcks() {
 	type acc struct {
 		sid  int64
 		upTo string
+		ids  []string
 	}
 	var batch []acc
 	for _, s := range l.list() {
 		if s.toAck != "" {
-			batch = append(batch, acc{s.SessionID, s.toAck})
+			a := acc{sid: s.SessionID, upTo: s.toAck}
+			for id := range s.acking {
+				a.ids = append(a.ids, id)
+			}
+			batch = append(batch, a)
 		}
 	}
 	l.mu.Unlock()
@@ -34,9 +39,11 @@ func (l *Deliverer) SendAcks() {
 	}
 	body := make([]any, len(batch))
 	bySid := map[int64]string{}
+	idsOf := map[int64][]string{}
 	for i, a := range batch {
 		body[i] = pyjson.O("session_id", a.sid, "up_to", a.upTo)
 		bySid[a.sid] = a.upTo
+		idsOf[a.sid] = a.ids
 	}
 	r, err := l.Call("POST", "/api/v3/connector/acks", pyjson.O("acks", body), 15*time.Second, 0)
 	if err != nil {
@@ -51,8 +58,15 @@ func (l *Deliverer) SendAcks() {
 				pyjson.Str(xo.Get("code")), pyjson.Str(xo.Get("cause"))))
 		}
 		l.mu.Lock()
-		if s := l.servedList[sid]; s != nil && s.toAck == bySid[sid] {
-			s.toAck = ""
+		if s := l.servedList[sid]; s != nil {
+			if s.toAck == bySid[sid] {
+				s.toAck = ""
+			}
+			// answered (taken or refused): Agora no longer needs them kept
+			// out of a new drop-off — a refused one may be served again.
+			for _, id := range idsOf[sid] {
+				delete(s.acking, id)
+			}
 		}
 		l.mu.Unlock()
 	}
@@ -86,6 +100,10 @@ func (l *Deliverer) CollectEntries() bool {
 				delete(s.entries, id)
 				if c != "" {
 					s.toAck = Further(s.toAck, c)
+					if s.acking == nil {
+						s.acking = map[string]bool{}
+					}
+					s.acking[id] = true
 					seenSet = true
 				}
 			}

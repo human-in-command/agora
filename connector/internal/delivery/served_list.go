@@ -19,16 +19,20 @@ import (
 
 // Served: a session the connector delivers to.
 type Served struct {
-	SessionID    int64
-	Tool         string
-	Key          string
-	Signal       contract.Signal // what the hook shim said (token included): never logged
-	Session      *contract.LocalSession
-	Delivery     contract.Delivery
-	After        string // cursor of what is already dropped off ("": None)
-	seenThreads  map[string]bool
-	toAck        string
-	entries      map[string]string // id → cursor (acknowledged at entry)
+	SessionID   int64
+	Tool        string
+	Key         string
+	Signal      contract.Signal // what the hook shim said (token included): never logged
+	Session     *contract.LocalSession
+	Delivery    contract.Delivery
+	After       string // cursor of what is already dropped off ("": None)
+	seenThreads map[string]bool
+	toAck       string
+	entries     map[string]string // id → cursor (acknowledged at entry)
+	// acking: the ids whose entry was read (CollectEntries) and whose
+	// acknowledgement Agora has not confirmed yet — Agora serves them again
+	// until then, and they must not be written a second time (agora#23).
+	acking       map[string]bool
 	failingSince float64
 	failingNow   bool
 	backoff      float64
