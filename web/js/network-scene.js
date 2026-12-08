@@ -30,9 +30,11 @@ import { ARRIVAL, advance, startBase, createIgnition, createWaiter, createQueue,
   sizeScale, permanentTags, armedWakeup, labelRankG5, sessionFactsText, treeStrength, sceneHierarchy, treeLink, treeMass, visibleRepoName, longPeriod, separationOn, separateRepos,
   relativeSize, accountOf, TOKENS_CURVE, DAY_CURVE, lastActivity, layoutIslets, machineOf, tokenSeries, curvePath, toolOf, fogDensity,
   tierAge, livelinessState, threadDressing, strokeTint, LIVELINESS,
-  framingBox, FRAMING, framingCorrection, createSceneLoop, zoneMargins, contextFilterWindow,
+  framingBox, FRAMING, framingCorrection, createSceneLoop, zoneMargins,
+  contextFilterOverview, filterRecentByContext,
   threadLineKind, g5LinkWidth } from './network-pure.js';
-import { loadFilter } from './context-filter-pure.js';
+import { contextMode } from './context-filter-pure.js';
+import { currentContextFilter } from './context-filter.js';
 import { repoBase, freeColor } from './tints-pure.js';
 import { iconShape, iconSign } from './network-icons.js';
 import { paintColumn } from './network-column.js';
@@ -4141,6 +4143,7 @@ function readCurvesDay() {
  * next view read.
  */
 addEventListener('agora:activite', () => {
+  if (graph.updating) return;
   // who works comes to the front on its island, the plate counts
   if (graph.G && rendered().g5 && current === 'reseau') setG5();
   if (!graph.labels || !graph.sessionsEtiquetees) return;
@@ -4172,7 +4175,7 @@ function humKey(x) {
   return `h:${x.handle}${inv && !inv.active ? '|clos' : ''}`;
 }
 
-export function updateGraph(ov) {
+export function updateGraph(rawOv) {
   // The WebGL verdict is only set once; the bundle may still be on its way (loaded at the
   // first opening of the tab). During loading, the scene waits: the panels stay, complete.
   if (graph.ok === null) {
@@ -4189,31 +4192,34 @@ export function updateGraph(ov) {
   if (!graph.ok) { noWebglMessage(); return; }
   if (!graph.G) { initGraph(); if (!graph.G) return; }
 
-  // Did the period change since the last rendering? All graph data changes with it:
-  // hand-placed nodes regain their freedom and the frame will follow (a gentle shot), unless
-  // the user took over since opening.
+  // Did the period or the Work / Personal context filter change since the last rendering?
+  // On a filter switch, filtered-out islands must vanish at once (no organic ghost decay)
+  // and the crown must tighten and reframe around what remains.
+  const ctxFilter = currentContextFilter();
+  const ctxMode = contextMode(ctxFilter);
   const periodChanged = graph.periodH !== undefined && graph.periodH !== windowCleanH;
+  const contextChanged = graph.contextMode !== undefined && graph.contextMode !== ctxMode;
   graph.periodH = windowCleanH;
-  if (periodChanged) {
+  if (!graph.dragging) graph.contextMode = ctxMode;
+  const resetLayout = periodChanged || contextChanged;
+  const applyReset = resetLayout && !graph.dragging;
+  if (applyReset) {
     for (const n of graph.nodes.values()) {
       delete n.fx; delete n.fy; delete n.fz;
     }
     graph.epingles.clear(); graph.mobiles.clear();
-    graph.g5Memoire = null;
-    clearTimeout(graph.decayT);
   }
 
+  // Keep the raw read for live `/ui/recent` filtering and deferred drag replays, then apply
+  // the Work / Personal filter to sessions, threads, guests, humans and sharing metadata.
+  graph.rawOv = rawOv;
+  const ov = contextFilterOverview(rawOv, ctxFilter);
   // on 7 days and more, the scene draws the reduced period: a "N ended" ball per repository,
   // limited threads; 3 h and 24 h, the period as is (`network-pure.shrinkWindow`).
   const w = sceneWindow(ov.window);
   const layers = activeLayers(ov);
-  const rawSessions = (w && w.sessions) || [];
-  const rawThreads = (w && w.threads) || [];
-  // the Work / Personal filter of the header: projects of the other side leave with their
-  // sessions and threads; what awaits the human stays (`contextFilterWindow`).
-  const ctx = contextFilterWindow(rawSessions, rawThreads, loadFilter(globalThis.localStorage));
-  const sessions = ctx.sessions.filter((s) => !layers || nodeVisibleUnderLayers({ sess: s }, layers));
-  const threadList = ctx.threads.filter((t) => !layers || nodeVisibleUnderLayers({ fil: t }, layers));
+  const sessions = ((w && w.sessions) || []).filter((s) => !layers || nodeVisibleUnderLayers({ sess: s }, layers));
+  const threadList = ((w && w.threads) || []).filter((t) => !layers || nodeVisibleUnderLayers({ fil: t }, layers));
   const humans = (w && w.humans) || [];
   // the user's humans, to name the 1:1 thread.
   graph.humains = humans;
@@ -4375,7 +4381,8 @@ export function updateGraph(ov) {
     for (const [key, el] of graph.labels) {
       if (!seenOnes.has(key)) { el.remove(); graph.labels.delete(key); }
     }
-    markGraph();
+    graph.updating = true;
+    try { markGraph(); } finally { graph.updating = false; }
   }
 
   // Nodes keep their object (hence place); only fields move. One ball per session of the
@@ -4623,6 +4630,7 @@ export function updateGraph(ov) {
   // The departed: nodes, links, labels. Cleanup stays symmetric.
   const seenOnes = new Set(nodes.map((n) => n.id));
   for (const key of Array.from(graph.nodes.keys())) if (!seenOnes.has(key)) graph.nodes.delete(key);
+  if (graph.hlNode && !graph.nodes.has(graph.hlNode.id)) highlight(null);
   for (const lkey of Array.from(graph.links.keys())) if (!lkeys.has(lkey)) graph.links.delete(lkey);
   for (const key of Array.from(graph.tviz.keys())) if (!seenOnes.has(key)) graph.tviz.delete(key);
   for (const key of Array.from(graph.aviz.keys())) if (!seenOnes.has(key)) graph.aviz.delete(key);
@@ -4646,9 +4654,9 @@ export function updateGraph(ov) {
   // break its completion in the library); the gesture end replays it, without having
   // consumed the node signature or period change.
   const d = decide(graph.decision, { signature: fingerprint, nodesSig, glissement: !!graph.dragging,
-    framed: graph.framed, periodChanged });
+    framed: graph.framed, periodChanged: resetLayout });
   graph.decision = d.etat;
-  graph.differe = !d.reconstruire && !!graph.dragging && fingerprint !== graph.sig;
+  graph.differe = !d.reconstruire && !!graph.dragging && (fingerprint !== graph.sig || contextChanged);
   graph.dernierOv = ov;
   if (d.reconstruire) {
     graph.sig = fingerprint;
@@ -4672,13 +4680,20 @@ export function updateGraph(ov) {
         graph.cadrageProvisoire = true; // redone when the simulation stops
       }, 3200);
     }
-    if (d.recadrer && !discreet) frameView(false, 400);
+    if (d.recadrer && !discreet && !contextChanged) frameView(false, 400);
+  }
+  if (applyReset) {
+    graph.g5Memoire = null;
+    graph.ilesSig = null;
+    graph.ilesStyle = null;
+    clearTimeout(graph.decayT);
   }
   // in "Islands" rendering, the fixed layout follows the period nodes.
-  if (rendered().ilots && (d.reconstruire || periodChanged || !graph.ilots)) setIslets(periodChanged);
+  if (rendered().ilots && (d.reconstruire || applyReset || !graph.ilots)) setIslets(applyReset);
   if (rendered().g5) setG5();   // the layout follows data (context, work, threads)
   redress(); // re-evaluates threads, sessions and lines in place (no more G.refresh(): the
                // scene blinked)
+  if (contextChanged && !graph.dragging && graph.nodes.size) frameView(true, 400);
   if (fadeAgain) highlight(graph.hlNode); // dims what has not spoken yet
   resumeElectrons(); // those waiting for a new line
 }
@@ -4740,9 +4755,9 @@ function releaseArrival() {
  * replays the last read once the drag is over, if a rebuild was waiting for it.
  */
 function replayDeferred() {
-  if (!graph.differe || graph.dragging || !graph.dernierOv || !graph.G) return;
+  if (!graph.differe || graph.dragging || !(graph.rawOv || graph.dernierOv) || !graph.G) return;
   if (current !== 'reseau') return; // the next opening of the tab renders everything
-  updateGraph(graph.dernierOv);
+  updateGraph(graph.rawOv || graph.dernierOv);
 }
 
 /**
@@ -5480,7 +5495,9 @@ function resolveLink(e) {
  * cold read (entering the view, returning from a hidden page): it only carries the last
  * seconds, replayed; delivery tracking restarts from there.
  */
-export function networkActivity(r, resumption) {
+export function networkActivity(rawR, resumption) {
+  const r = filterRecentByContext(rawR, graph.rawOv, currentContextFilter());
+  if (!r) return;
   if (resumption || !tracking.livraisons) tracking.livraisons = createDeliveries(startBase(r));
   const events = [];
   const external = []; // sends whose line is already resolved (same scheduling)

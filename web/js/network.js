@@ -28,7 +28,10 @@ import { shortAge, cutBound, heatAt, liveHeat, pulsePath, classifyThreads, cutOf
   sinceWindow, sinceRecent,
   lastSlice, live, livelinessState, mainThread, initials, barLevel, heatLevel,
   actorOrder, readingStep, longPeriod, recency, recencyAt, shrinkWindow, replayByStroke, axisMarkers, queryTokens, actorSeries, timelineSeries,
-  withoutClosedThreads, withoutTerminated, listedSessions, drawnText, openClosedText, tokensTitle, tokensBySlice, replaySlice, liveliness } from './network-pure.js';
+  withoutClosedThreads, withoutTerminated, listedSessions, drawnText, openClosedText, tokensTitle, tokensBySlice, replaySlice, liveliness,
+  contextFilterOverview, contextFilterPulseLines } from './network-pure.js';
+import { contextMode, hiddenContextNote, isFiltering } from './context-filter-pure.js';
+import { currentContextFilter } from './context-filter.js';
 import { knownState, kTokens } from './activity-pure.js';
 import { activitySession, workingOnes } from './activity.js';
 import { threadAAddStrip, handoffNoteStrip, handoffStrip, renameStrip, terminateStrip, menuButton, endEffect,
@@ -44,6 +47,24 @@ import { threadAAddStrip, handoffNoteStrip, handoffStrip, renameStrip, terminate
 
 let seqClean = 0;        // a more recent read cancels the rendering of the old one
 export let dataClean = null;    // last successful read {ov}
+let ctxOvSrc = null;
+let ctxOvMode = '';
+let ctxOvOut = null;
+function filteredOverview() {
+  if (!dataClean) return null;
+  const f = currentContextFilter();
+  const m = contextMode(f);
+  if (dataClean.ov !== ctxOvSrc || m !== ctxOvMode) {
+    ctxOvSrc = dataClean.ov;
+    ctxOvMode = m;
+    ctxOvOut = contextFilterOverview(dataClean.ov, f);
+  }
+  return ctxOvOut;
+}
+function filteredWindow() {
+  const ov = filteredOverview();
+  return ov ? ov.window : null;
+}
 let ovThreadSel = null; // thread whose sheet replaces the Threads panel
 // the session (number) whose sheet replaces the Threads panel, its row of GET
 // /api/v3/ui/sessions once read, and the confirmation strip open on it, kept from one rendering
@@ -103,14 +124,14 @@ function setNetworkLayer(key, value) {
   try { localStorage.setItem(LAYERS_STORE, JSON.stringify(networkLayers)); } catch (e) { /* storage refused */ }
   if (dataClean && current === 'reseau') {
     if (!PHONE.matches) updateGraph(dataClean.ov);
-    renderSharingDock(dataClean.ov);
+    renderSharingDock(filteredOverview());
   }
 }
 
-// The Work / Personal filter of the header: the scene rereads it at each update, so a
-// change replays the last read in place (same path as a layer toggle, no scene rebuild).
+// The Work / Personal filter of the header: replay the whole view (3D scene, panels,
+// counters, timeline, sharing dock and phone monitor) from the last read in place.
 addEventListener('agora:context-filter', () => {
-  if (dataClean && current === 'reseau' && !PHONE.matches) updateGraph(dataClean.ov);
+  if (dataClean && current === 'reseau') renderNetwork();
 });
 
 /** Toggles the filter and replays the lists carrying it. */
@@ -121,8 +142,10 @@ function toggleTerminated() {
     else localStorage.removeItem(TERMINATED_STORE);
   } catch (e) { /* same */ }
   if (!dataClean || current !== 'reseau') return;
-  renderOvSessions(dataClean.ov.window);
-  if (PHONE.matches) renderMonitor(dataClean.ov.window);
+  const w = filteredWindow();
+  if (!w) return;
+  renderOvSessions(w);
+  if (PHONE.matches) renderMonitor(w);
 }
 
 /**
@@ -264,13 +287,13 @@ async function readTokens(ov, opts) {
   } finally {
     flightInTokens = false;
   }
-  if (current === 'reseau' && dataClean && dataClean.ov.window && String(windowCleanH) === key) renderTimeline(dataClean.ov.window);
+  if (current === 'reseau' && dataClean && filteredWindow() && String(windowCleanH) === key) renderTimeline(filteredWindow());
 }
 
 export function renderNetwork() {
   if (!dataClean) return;
-  const { ov } = dataClean;
-  const w = ov.window;
+  const ov = filteredOverview();
+  const w = ov && ov.window;
   if (!w) return; // response without a period: nothing to render
   initView();
   replayRun = cutBound(replayRun, w.buckets);
@@ -285,7 +308,7 @@ export function renderNetwork() {
     graph.thr = w.thresholds || {};
     if (graph.G) graph.G.pauseAnimation();
     renderMonitor(w);
-  } else updateGraph(ov);
+  } else updateGraph(dataClean.ov);
   if (!$('#ov-drawer').hidden) loadSessionsPane();
 }
 
@@ -357,11 +380,14 @@ function renderOvCounts(w) {
   const partsAccount = [tr(openList > 1 ? 'net.open_many' : 'net.open_one', { n: openList })];
   if (closedList) partsAccount.push(tr(closedList > 1 ? 'net.closed_many' : 'net.closed_one', { n: closedList }));
   const account = partsAccount.join(' · ');
+  const hiddenThreads = (w.context_hidden && w.context_hidden.threads) || 0;
+  const hiddenNote = hiddenContextNote(hiddenThreads, currentContextFilter(), tn);
   appendAll(clear($('#ov-stats')), [
     h('button', { class: 'ov-stat', type: 'button',
       title: tp('net.threads_spoke_tip', { periode: periodLabel() })
         + (drawn ? tp('net.scene_draws_tip', { n: drawn.split(' ')[0] })
           + (longPeriod(w) ? tp('net.scene_draws_long') : '') : '')
+        + hiddenNote
         + tp('net.click_list'),
       onclick: () => doOpenDrawer('fils') },
       h('b', { text: String(count(c.threads)) }),
@@ -399,7 +425,7 @@ function syncDrawer() {
 export function doOpenDrawer(what) {
   if (ovThreadSel !== null || ovSessSel !== null) {
     ovThreadSel = null; ovSessSel = null; stripSheet = null;
-    if (dataClean) renderOvThreads(dataClean.ov.window);
+    if (filteredWindow()) renderOvThreads(filteredWindow());
   }
   drawer = what;
   syncDrawer();
@@ -408,7 +434,7 @@ export function doOpenDrawer(what) {
 function doCloseDrawer() {
   ovThreadSel = null; ovSessSel = null; stripSheet = null;
   drawer = null;
-  if (dataClean) renderOvThreads(dataClean.ov.window);
+  if (filteredWindow()) renderOvThreads(filteredWindow());
   syncDrawer();
 }
 
@@ -496,7 +522,7 @@ function createTimeline() {
     timeline.note, timeline.bouton, timeline.debut, timeline.rail, timeline.fin);
 
   const toPoint = (ev) => {
-    const w = dataClean && dataClean.ov.window;
+    const w = filteredWindow();
     if (!w) return;
     const r = timeline.rail.getBoundingClientRect();
     setReplay(cutBound(cutOfPoint((ev.clientX - r.left) / (r.width || 1), w.buckets), w.buckets));
@@ -510,7 +536,7 @@ function createTimeline() {
     if (timeline.rail.hasPointerCapture(ev.pointerId)) toPoint(ev);
   });
   timeline.rail.addEventListener('keydown', (ev) => {
-    const w = dataClean && dataClean.ov.window;
+    const w = filteredWindow();
     if (!w) return;
     const end = w.buckets - 1;
     const here = replayRun === null ? end : replayRun;
@@ -533,7 +559,7 @@ function renderTimeline(w) {
   appendAll(clear(timeline.barres), seriesEntry.map((n) => h('u', {
     class: `n${barLevel(n, max)}`,
     style: `height:${n && max ? Math.max(12, Math.round((n / max) * 100)) : 0}%` })));
-  const read = readTokensValue && readTokensValue.cle === String(windowCleanH) ? readTokensValue : null;
+  const read = !isFiltering(currentContextFilter()) && readTokensValue && readTokensValue.cle === String(windowCleanH) ? readTokensValue : null;
   const tokens = read ? tokensBySlice(read.hist, w, now()) : [];
   const tmax = Math.max(0, ...tokens);
   timeline.tokens.hidden = !tmax;
@@ -584,11 +610,11 @@ function updateTimeline(w) {
  */
 function setReplay(cut) {
   replayRun = cut;
-  const w = dataClean && dataClean.ov.window;
+  const w = filteredWindow();
   updateTimeline(w);
   if (dataClean && current === 'reseau') {
     updateGraph(dataClean.ov);
-    renderOvSessions(dataClean.ov.window);
+    if (w) renderOvSessions(w);
   }
 }
 
@@ -596,15 +622,15 @@ function stopReading() {
   if (reading === null) return;
   clearInterval(reading);
   reading = null;
-  updateTimeline(dataClean && dataClean.ov.window);
+  updateTimeline(filteredWindow());
 }
 
 function toggleReading() {
   if (reading !== null) { stopReading(); return; }
-  const w = dataClean && dataClean.ov.window;
+  const w = filteredWindow();
   if (!w || w.buckets < 2) return;
   reading = setInterval(() => {
-    const ww = dataClean && dataClean.ov.window;
+    const ww = filteredWindow();
     if (!ww || current !== 'reseau') { stopReading(); return; }
     const next = cutBound(replayRun + 1, ww.buckets);
     if (next === null) { stopReading(); setReplay(null); return; }
@@ -681,7 +707,7 @@ function unreachableMonitor(w) {
     h('span', { class: 'mo-t' }, h('b', { text: doSessionName(s) }),
       h('small', { text: agoView(s) || textPresence(s) || s.machine || '' })))),
     remainder > 0 ? h('button', { class: 'mo-all', type: 'button', text: tp('net.mon_more_others', { n: remainder }),
-      onclick: () => { allUnreachable = true; if (dataClean) renderMonitor(dataClean.ov.window); } }) : null);
+      onclick: () => { allUnreachable = true; if (filteredWindow()) renderMonitor(filteredWindow()); } }) : null);
 }
 
 /**
@@ -804,10 +830,12 @@ function pulse(seriesEntry, max) {
  */
 function threadsMonitor(w) {
   const threadList = w.threads || [];
+  const hiddenThreads = (w.context_hidden && w.context_hidden.threads) || 0;
+  const hiddenNote = hiddenContextNote(hiddenThreads, currentContextFilter(), tn);
   const footer = threadList.length ? h('button', { class: 'mo-all', type: 'button', onclick: () => doOpenDrawer('fils'),
     text: tp('net.mon_all_threads', { n: threadList.length }) }) : null;
   if (!threadList.length) {
-    return h('section', { class: 'mo-sec' }, h('h2', { class: 'mo-kicker', text: tp('net.mon_active_threads') }),
+    return h('section', { class: 'mo-sec' }, h('h2', { class: 'mo-kicker', text: tp('net.mon_active_threads') + hiddenNote }),
       h('div', { class: 'empty', text: tp('net.no_thread_period', { periode: periodLabel() }) }));
   }
   const ramp = paletteScene().chaleur;
@@ -817,7 +845,7 @@ function threadsMonitor(w) {
   // the scene's notch.
   const hotMore = Math.max(1e-6, ...seenOnes.map(heat));
   return h('section', { class: 'mo-sec' },
-    h('h2', { class: 'mo-kicker', text: tp('net.mon_active_threads') }),
+    h('h2', { class: 'mo-kicker', text: tp('net.mon_active_threads') + hiddenNote }),
     seenOnes.map((t) => {
       const T = heat(t);
       const level = heatLevel(T);
@@ -870,7 +898,9 @@ function liveMonitor(w) {
  * back.
  */
 function renderOvSessions(w) {
-  clear($('#ov-sess-sub')).append(tp('net.msgs_period_sub', { periode: periodLabel() }));
+  const hiddenSessions = (w.context_hidden && w.context_hidden.sessions) || 0;
+  const hiddenNote = hiddenContextNote(hiddenSessions, currentContextFilter(), tn);
+  clear($('#ov-sess-sub')).append(tp('net.msgs_period_sub', { periode: periodLabel() }) + hiddenNote);
   const list = $('#ov-sess-list');
   clear(list);
   const humans = w.humans || [];
@@ -1068,8 +1098,10 @@ function renderOvThreads(w) {
     if (t) { panel.appendChild(sheetThread(t, w)); return; }
     ovThreadSel = null; // the thread did not speak in the new period
   }
+  const hiddenThreads = (w.context_hidden && w.context_hidden.threads) || 0;
+  const hiddenNote = hiddenContextNote(hiddenThreads, currentContextFilter(), tn);
   panel.appendChild(h('div', { class: 'panel-title' }, tp('nav.threads'),
-    h('span', { class: 'sub', text: tp('net.msgs_period_sub', { periode: periodLabel() }) })));
+    h('span', { class: 'sub', text: tp('net.msgs_period_sub', { periode: periodLabel() }) + hiddenNote })));
   const body = h('div', { class: 'panel-body' });
   panel.appendChild(body);
   if (!threadList.length) {
@@ -1184,7 +1216,7 @@ function sheetThread(t, w) {
 export function openOvSheet(id) {
   ovThreadSel = id;
   ovSessSel = null; stripSheet = null;
-  if (dataClean) renderOvThreads(dataClean.ov.window);
+  if (filteredWindow()) renderOvThreads(filteredWindow());
   syncDrawer();
 }
 
@@ -1195,7 +1227,7 @@ export function openOvSheet(id) {
 function closeOvSheet() {
   ovThreadSel = null;
   ovSessSel = null; stripSheet = null;
-  if (dataClean) renderOvThreads(dataClean.ov.window);
+  if (filteredWindow()) renderOvThreads(filteredWindow());
   syncDrawer();
 }
 
@@ -1213,12 +1245,12 @@ export function openOvSessionSheet(sid) {
   if (ovSessSel !== sid) stripSheet = null;
   ovSessSel = sid;
   ovThreadSel = null;
-  if (dataClean) renderOvThreads(dataClean.ov.window);
+  if (filteredWindow()) renderOvThreads(filteredWindow());
   syncDrawer();
   readSessions().then((r) => {
     if (ovSessSel !== sid) return;
     ovSessUi = r.parId.get(sid) || null;
-    if (dataClean && !stripSheet) renderOvThreads(dataClean.ov.window);
+    if (filteredWindow() && !stripSheet) renderOvThreads(filteredWindow());
   }).catch(() => { /* the sheet stays on the Network view */ });
 }
 
@@ -1237,8 +1269,8 @@ function sheetSession(s) {
   const e = ui ? endEffect(ui) : null;
   // the view rereads through the action signal.
   const after = () => { forgetSessions(); openOvSessionSheet(s.session_id); };
-  const close = () => { stripSheet = null; if (dataClean) renderOvThreads(dataClean.ov.window); };
-  const putDown = (el) => { stripSheet = { sid: s.session_id, el }; renderOvThreads(dataClean.ov.window); el.focusGeste(); };
+  const close = () => { stripSheet = null; if (filteredWindow()) renderOvThreads(filteredWindow()); };
+  const putDown = (el) => { stripSheet = { sid: s.session_id, el }; if (filteredWindow()) renderOvThreads(filteredWindow()); el.focusGeste(); };
   const actionView = ui || { id: s.session_id, handle: s.agent_handle, code: s.code, role: s.role };
   const menu = menuButton(doSessionName(s), async () => {
     let u = ui;
@@ -1505,7 +1537,7 @@ export function colorsThread(state) {
  * (`network-pure.liveliness`), both on the server clock; in replay, at the chosen slice, read
  * from its series. Recency thresholds live in `window.thresholds`.
  */
-export function threadLiveliness(t, w = dataClean && dataClean.ov.window) {
+export function threadLiveliness(t, w = filteredWindow()) {
   if (!t) return 0;
   const thr = (w && w.thresholds) || graph.thr || {};
   const act = thr.thread_active_min != null ? thr.thread_active_min : 10;
@@ -1596,8 +1628,9 @@ async function loadSessionsPane() {
     return;
   }
   notePulseClock(pulse.page);
-  const lines = [];
-  for (const a of pulse.items) for (const s of a.sessions) lines.push({ a, s });
+  const rawLines = [];
+  for (const a of pulse.items) for (const s of a.sessions) rawLines.push({ a, s });
+  const lines = contextFilterPulseLines(rawLines, dataClean && dataClean.ov, currentContextFilter());
   clear(body);
   body.appendChild(h('p', { class: 'faint',
     text: tp('net.drawer_intro', { sessions: tn('ss.n_sessions', lines.length) }) }));
