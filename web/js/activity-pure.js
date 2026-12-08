@@ -20,7 +20,7 @@
 import { tn, tp } from './i18n-pure.js';
 import { decimalMark } from './formats-pure.js';
 import { OUTILS as TOOLS } from './outils.js';
-import { isFiltering, matchesContextFilter, sessionNeedsHuman } from './context-filter-pure.js';
+import { isFiltering, matchesContextFilter } from './context-filter-pure.js';
 
 const KNOWN_STATES = ['working', 'waiting', 'idle'];
 
@@ -497,8 +497,8 @@ export function workingIds(data, nowMs) {
 
 /**
  * Filters a GET /api/v3/activity payload under the Work / Personal context filter, keeping
- * sessions matching the active context (and untagged/dual-tagged sessions) as well as any
- * session needing human attention (`sessionNeedsHuman`, e.g. waiting for a permission).
+ * only sessions matching the active context (and untagged/dual-tagged sessions); sessions of
+ * the other context are hidden even when waiting.
  */
 export function filterActivityData(data, filter) {
   if (!data || !isFiltering(filter)) return data;
@@ -506,10 +506,7 @@ export function filterActivityData(data, filter) {
     ...data,
     machines: (data.machines || []).map((p) => ({
       ...p,
-      sessions: (p && Array.isArray(p.sessions) ? p.sessions : []).filter((s) => s && (
-        sessionNeedsHuman(s, knownState(s.activity) === 'waiting')
-        || matchesContextFilter(s.context_tags, filter)
-      )),
+      sessions: (p && Array.isArray(p.sessions) ? p.sessions : []).filter((s) => s && matchesContextFilter(s.context_tags, filter)),
     })),
   };
 }

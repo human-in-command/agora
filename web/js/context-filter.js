@@ -34,14 +34,19 @@ function closePop(focusBtn) {
   }
 }
 
-function choose(mode) {
+function choose(mode, focusBtn = true) {
   if (mode !== contextMode(currentContextFilter())) {
     filter = filterForMode(mode);
     saveFilter(globalThis.localStorage, filter);
     dispatchEvent(new CustomEvent('agora:context-filter', { detail: filter }));
   }
-  closePop(true);
+  closePop(focusBtn);
   render();
+}
+
+/** Switches the active context mode programmatically (e.g. from the For You guardrail pill). */
+export function setContextMode(mode) {
+  choose(mode, false);
 }
 
 function fillPop(pop) {

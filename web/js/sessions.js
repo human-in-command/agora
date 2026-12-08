@@ -221,11 +221,10 @@ function render() {
   const everyOne = last.data.sessions || [];
   setTints(everyOne);
   const states = knownStates();
-  // The Work / Personal filter: sessions of the other side's projects are hidden, never one
-  // that waits for the human, is blocked or unreachable; the count line says how many.
+  // The Work / Personal filter: sessions of the other side's projects are hidden (including
+  // waiting, blocked or unreachable ones); the count line says how many.
   const ctxFilter = currentContextFilter();
-  const waitingIds = new Set([...states].filter(([, e]) => e === 'waiting').map(([id]) => id));
-  const allOnes = filterSessions(everyOne, ctxFilter, waitingIds).shown;
+  const allOnes = filterSessions(everyOne, ctxFilter).shown;
   const inTerminated = tab === 'terminees';
   const inTabOf = (list) => list.filter((s) => (inTerminated ? !!s.ended_at : !s.ended_at)
     && (!machineName || s.machine === machineName));

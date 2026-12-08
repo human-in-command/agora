@@ -101,6 +101,14 @@ export function contextMode(filter) {
   return f.work ? 'work' : 'personal';
 }
 
+/** The hidden context mode when filtering (`'personal'` in `'work'` mode, `'work'` in `'personal'` mode, null when `'both'`). */
+export function otherContextMode(filter) {
+  const mode = contextMode(filter);
+  if (mode === 'work') return 'personal';
+  if (mode === 'personal') return 'work';
+  return null;
+}
+
 /** The state of a selector mode; an unknown mode shows everything. */
 export function filterForMode(mode) {
   if (mode === 'work') return { work: true, personal: false };
@@ -181,16 +189,15 @@ export function threadAwaitsHuman(thread) {
 
 /**
  * Does a thread stay visible under the filter? Its `context_tags` are derived by the server
- * from the projects its sessions worked in (none, or an untagged project: no tag, always
- * shown). A thread where the human is awaited, and the thread open on screen
- * (`openThreadId`), always stay.
+ * from its team or the projects its sessions worked in (none, or an untagged one: no tag,
+ * always shown). Only the thread currently open on screen (`openThreadId`) stays highlighted
+ * in the sidebar; threads of the other context are hidden even when awaiting the human.
  */
 export function threadVisible(thread, filter, openThreadId) {
   if (!thread) return false;
   if (!isFiltering(filter)) return true;
   const id = thread.id != null ? thread.id : thread.thread_id;
   if (openThreadId != null && String(id) === String(openThreadId)) return true;
-  if (threadAwaitsHuman(thread)) return true;
   return matchesContextFilter(thread.context_tags, filter);
 }
 
@@ -207,13 +214,14 @@ export function filterThreads(threads, filter, openThreadId) {
 
 /**
  * Splits the Documents screen's list under the filter. A document carries the
- * `context_tags` of its thread (derived by the server); one still awaiting the human's
- * review (`to_review > 0`) always stays. `hidden` counts the others.
+ * `context_tags` of its thread (derived by the server); documents of the other context are
+ * hidden even when awaiting review (`to_review > 0`), while untagged and dual-tagged items
+ * stay visible. `hidden` counts the hidden ones.
  */
 export function filterDocuments(items, filter) {
   const list = Array.isArray(items) ? items : [];
   if (!isFiltering(filter)) return { shown: list, hidden: 0 };
-  const shown = list.filter((d) => d && ((d.to_review | 0) > 0 || matchesContextFilter(d.context_tags, filter)));
+  const shown = list.filter((d) => d && matchesContextFilter(d.context_tags, filter));
   return { shown, hidden: list.length - shown.length };
 }
 
@@ -247,13 +255,12 @@ export function sessionNeedsHuman(session, waits) {
 /**
  * Splits the Sessions screen's list under the filter. A session carries the `context_tags`
  * of its project (derived by the server; no project or an untagged one: no tag, always
- * shown); one that needs the human (`sessionNeedsHuman`, `waitingIds`: the ids of the
- * sessions waiting for an answer) always stays. `hidden` counts the others.
+ * shown); sessions of the other context are hidden even when waiting, blocked or
+ * unreachable. `hidden` counts the hidden ones.
  */
-export function filterSessions(sessions, filter, waitingIds) {
+export function filterSessions(sessions, filter) {
   const list = Array.isArray(sessions) ? sessions : [];
   if (!isFiltering(filter)) return { shown: list, hidden: 0 };
-  const waits = (s) => !!(waitingIds && waitingIds.has && waitingIds.has(s.id));
-  const shown = list.filter((s) => s && (sessionNeedsHuman(s, waits(s)) || matchesContextFilter(s.context_tags, filter)));
+  const shown = list.filter((s) => s && matchesContextFilter(s.context_tags, filter));
   return { shown, hidden: list.length - shown.length };
 }

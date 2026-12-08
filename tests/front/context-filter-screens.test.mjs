@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { filterForMode } from '../../web/js/context-filter-pure.js';
 import { filterActivityData, topSummary } from '../../web/js/activity-pure.js';
-import { filterForYouByContext, filterSilentSessions, forYouBadgeCount } from '../../web/js/for-you-pure.js';
+import { filterForYouByContext, filterSilentSessions, forYouBadgeCount, forYouBadgeView, forYouParts, hiddenPendingLabel } from '../../web/js/for-you-pure.js';
 import { pruneDocumentFilters } from '../../web/js/all-documents-pure.js';
 import { repositoriesSummary } from '../../web/js/repositories-pure.js';
 import { pruneUsageFilters, regroupModels, usageUnderContext } from '../../web/js/usage-pure.js';
@@ -18,7 +18,7 @@ const WORK = filterForMode('work');
 const PERSONAL = filterForMode('personal');
 const BOTH = filterForMode('both');
 
-test('activity: filterActivityData and topSummary filter working sessions but keep waiting sessions', () => {
+test('activity: filterActivityData and topSummary hide other-context sessions including waiting ones', () => {
   const payload = {
     now: '2026-12-08T12:00:00Z',
     machines: [{
@@ -38,13 +38,12 @@ test('activity: filterActivityData and topSummary filter working sessions but ke
   assert.deepEqual(unfiltered.travail.map((s) => s.id).sort(), [1, 2]);
   assert.deepEqual(unfiltered.attend.map((s) => s.id).sort(), [3, 4, 5]);
 
-  // Work mode hides personal-only working session 2, keeps waiting personal session 5 (needs human),
-  // plus work, dual and untagged sessions.
+  // Work mode hides all personal-only sessions (working 2 AND waiting 5), keeps work, dual and untagged.
   const workSum = topSummary(payload, NOW, WORK);
   assert.deepEqual(workSum.travail.map((s) => s.id), [1]);
-  assert.deepEqual(workSum.attend.map((s) => s.id).sort(), [3, 4, 5]);
+  assert.deepEqual(workSum.attend.map((s) => s.id).sort(), [3, 4]);
 
-  // Personal mode hides work-only working session 1.
+  // Personal mode hides work-only session 1, brings personal working 2 and waiting 5 back.
   const persoSum = topSummary(payload, NOW, PERSONAL);
   assert.deepEqual(persoSum.travail.map((s) => s.id), [2]);
   assert.deepEqual(persoSum.attend.map((s) => s.id).sort(), [3, 4, 5]);
@@ -53,15 +52,18 @@ test('activity: filterActivityData and topSummary filter working sessions but ke
   assert.equal(filterActivityData(payload, BOTH), payload);
 });
 
-test('for-you: filterForYouByContext never hides human-action items, filters non-blocking cards, updates badge', () => {
+test('for-you: filterForYouByContext hides all other-context pending items, keeps security alerts, computes guardrail', () => {
   const raw = {
-    badge: 10,
-    questions: [{ request_id: 1, context_tags: ['personal'] }],
+    badge: 15,
+    questions: [
+      { request_id: 1, context_tags: ['personal'] },
+      { request_id: 2, context_tags: ['work'] },
+    ],
     permissions: [{ id: 10, context_tags: ['personal'] }],
     disconnections: [{ id: 20 }],
     new_logins: [{ id: 30 }],
-    enrollments: [],
-    factor_changes: [],
+    enrollments: [{ user_code: 'ABCD' }],
+    factor_changes: [{ id: 40 }],
     compactions: [
       { id: 1, context_tags: ['work'] },
       { id: 2, context_tags: ['personal'] },
@@ -76,10 +78,11 @@ test('for-you: filterForYouByContext never hides human-action items, filters non
       { id: 1, to_review: 0, context_tags: ['personal'] },
       { id: 2, to_review: 3, context_tags: ['personal'] },
       { id: 3, to_review: 0, context_tags: ['work'] },
+      { id: 4, to_review: 0, context_tags: [] },
     ],
     decks: [
       { id: 10, to_review: 2, context_tags: ['personal'] },
-      { id: 11, to_review: 0, context_tags: ['personal'] },
+      { id: 11, to_review: 2, context_tags: ['work'] },
     ],
     project_alerts: [
       { id: 1, context_tags: ['work'] },
@@ -90,36 +93,74 @@ test('for-you: filterForYouByContext never hides human-action items, filters non
     unapproved_repositories: [
       { machine: 'm', key: '/w', context_tags: ['work'] },
       { machine: 'm', key: '/p', context_tags: ['personal'] },
+      { machine: 'm', key: '/u', context_tags: [] },
     ],
   };
 
   assert.equal(filterForYouByContext(raw, BOTH), raw);
 
   const filtered = filterForYouByContext(raw, WORK);
-  // Anything awaiting a human gesture or security decision is NEVER hidden.
-  assert.equal(filtered.questions.length, 1);
-  assert.equal(filtered.permissions.length, 1);
+  // Security & disconnection alerts are NEVER hidden.
   assert.equal(filtered.disconnections.length, 1);
   assert.equal(filtered.new_logins.length, 1);
-  assert.equal(filtered.join_requests.length, 1);
-  assert.equal(filtered.pending_agent_invites.length, 1);
-  assert.equal(filtered.gateway_proposals.length, 1);
-  assert.equal(filtered.unapproved_repositories.length, 2);
+  assert.equal(filtered.enrollments.length, 1);
+  assert.equal(filtered.factor_changes.length, 1);
 
-  // Documents and decks keep to_review > 0 even from hidden context, hide 0-to-review personal ones.
-  assert.deepEqual(filtered.documents.map((d) => d.id), [2, 3]);
-  assert.deepEqual(filtered.decks.map((d) => d.id), [10]);
-
-  // Non-blocking lists drop personal-only items.
+  // Every other-context pending item is hidden under Work mode; work & untagged stay.
+  assert.deepEqual(filtered.questions.map((q) => q.request_id), [2]);
+  assert.equal(filtered.permissions.length, 0);
+  assert.equal(filtered.join_requests.length, 0);
+  assert.equal(filtered.pending_agent_invites.length, 0);
+  assert.equal(filtered.gateway_proposals.length, 0);
+  assert.deepEqual(filtered.unapproved_repositories.map((r) => r.key), ['/w', '/u']);
+  assert.deepEqual(filtered.decks.map((d) => d.id), [11]);
+  assert.deepEqual(filtered.documents.map((d) => d.id), [3, 4]);
   assert.deepEqual(filtered.compactions.map((c) => c.id), [1]);
   assert.deepEqual(filtered.context_sessions.map((s) => s.session_id), [1]);
   assert.equal(filtered.abandoned_handoffs.length, 0);
   assert.deepEqual(filtered.project_alerts.map((a) => a.id), [1]);
 
-  // Hidden badge-counted items: 1 deck (0 to_review) + 1 compaction + 1 handoff
-  // + 1 project_alert = 4 hidden -> 10 - 4 = 6.
-  assert.equal(filtered.badge, 6);
-  assert.equal(forYouBadgeCount(filtered, filtered.questions.length), 6);
+  // Hidden badge-counted pending items: 1 question + 1 permission + 1 join_request + 1 invite
+  // + 1 gateway + 1 unapproved_repo + 1 deck + 1 compaction + 1 handoff + 1 project_alert = 10.
+  assert.equal(filtered.hidden_pending, 10);
+  assert.equal(filtered.badge, 5);
+  assert.equal(forYouBadgeCount(filtered, filtered.questions.length), 5);
+
+  // forYouParts tracks hidden_pending so header guardrail redraws when other-context items arrive.
+  assert.notEqual(
+    forYouParts({ ...filtered, hidden_pending: 0 }, new Set()).haut,
+    forYouParts({ ...filtered, hidden_pending: 2 }, new Set()).haut,
+  );
+});
+
+test('for-you guardrail: hiddenPendingLabel and forYouBadgeView signpost hidden waiting items in FR and EN', () => {
+  setAppLanguage('fr');
+  assert.equal(hiddenPendingLabel(0, WORK, 'fr'), '');
+  assert.equal(hiddenPendingLabel(2, BOTH, 'fr'), '');
+  assert.equal(hiddenPendingLabel(2, WORK, 'fr'), '2 en attente dans Perso');
+  assert.equal(hiddenPendingLabel(1, PERSONAL, 'fr'), '1 en attente dans Pro');
+
+  // Visible 0, hidden 0 -> badge hidden.
+  assert.deepEqual(forYouBadgeView(0, 0, WORK, 'fr'), {
+    visible: false, text: '0', muted: false, title: '', ariaLabel: '', docTitle: 'Agora',
+  });
+  // Visible 0, hidden 2 -> muted "+2" badge with full guardrail tooltip and docTitle.
+  assert.deepEqual(forYouBadgeView(0, 2, WORK, 'fr'), {
+    visible: true, text: '+2', muted: true,
+    title: '2 en attente dans Perso', ariaLabel: '2 en attente dans Perso',
+    docTitle: '(2 en attente dans Perso) — Agora',
+  });
+  // Visible 3, hidden 2 -> "3 +2" active badge with full tooltip.
+  const bothVisAndHid = forYouBadgeView(3, 2, WORK, 'fr');
+  assert.equal(bothVisAndHid.visible, true);
+  assert.equal(bothVisAndHid.muted, false);
+  assert.equal(bothVisAndHid.text, '3 +2');
+  assert.equal(bothVisAndHid.title, '3 · 2 en attente dans Perso');
+
+  setAppLanguage('en');
+  assert.equal(hiddenPendingLabel(2, WORK, 'en'), '2 waiting in Personal');
+  assert.equal(hiddenPendingLabel(1, PERSONAL, 'en'), '1 waiting in Work');
+  setAppLanguage('fr');
 });
 
 test('silent-sessions: filterSilentSessions hides other-context threads and sessions and recomputes count', () => {
@@ -200,7 +241,7 @@ test('usage: pruneUsageFilters drops repo/model chips absent after context filte
   );
 });
 
-test('machines: filterMachinesByContext keeps human-needing sessions & unapproved repos, hides other-context ones', () => {
+test('machines: filterMachinesByContext hides other-context sessions & pending repos while keeping untagged and enrollments', () => {
   const claimed = new Map([
     ['host-a|/work', { id: 1, context_tags: ['work'] }],
     ['host-a|/perso-ok', { id: 2, context_tags: ['personal'] }],
@@ -215,38 +256,39 @@ test('machines: filterMachinesByContext keeps human-needing sessions & unapprove
       { session_id: 1, state: 'listening', context_tags: ['work'] },
       { session_id: 2, state: 'listening', context_tags: ['personal'] },                      // hidden
       { session_id: 3, state: 'listening', context_tags: [] },                                // untagged: kept
-      { session_id: 4, state: 'listening', context_tags: ['personal'] },                      // waitingIds: kept
-      { session_id: 5, state: 'unreachable', context_tags: ['personal'] },                    // unreachable: kept
-      { session_id: 6, state: 'unreachable', push_paused_at: '2026-12-08T10:00:00Z', context_tags: ['personal'] }, // paused: hidden
+      { session_id: 4, state: 'listening', waiting: 'perm', context_tags: ['personal'] },     // waiting personal: hidden
+      { session_id: 5, state: 'unreachable', context_tags: ['personal'] },                    // unreachable personal: hidden
     ],
     repositories: [
-      { key: '/work', name: 'work', declared: true, checked: true, ignored: false },
+      { key: '/work', name: 'work', declared: true, checked: false, ignored: false },
       { key: '/perso-ok', name: 'perso-ok', declared: true, checked: true, ignored: false },     // approved personal: hidden
-      { key: '/perso-wait', name: 'perso-wait', declared: true, checked: false, ignored: false }, // awaits approval: kept
+      { key: '/perso-wait', name: 'perso-wait', declared: true, checked: false, ignored: false }, // pending personal: hidden
       { key: '/dual', name: 'dual', declared: true, checked: true, ignored: false },
       { key: '/sheetless', name: 'sheetless', declared: true, checked: false, ignored: false },
     ],
   }];
+  const enrollments = { pending: { items: [{ user_code: 'ENRL-1', machine: 'new-host' }] } };
 
   const unfiltered = filterMachinesByContext(machines, claimed, BOTH);
   assert.equal(unfiltered.hiddenSessions, 0);
   assert.equal(unfiltered.hiddenRepos, 0);
   assert.equal(unfiltered.machines, machines);
 
-  const work = filterMachinesByContext(machines, claimed, WORK, new Set([4]));
-  assert.equal(work.hiddenSessions, 2);
-  assert.equal(work.hiddenRepos, 1);
-  assert.deepEqual(work.machines[0].sessions.map((s) => s.session_id), [1, 3, 4, 5]);
-  assert.deepEqual(work.machines[0].repositories.map((r) => r.key), ['/work', '/perso-wait', '/dual', '/sheetless']);
+  const work = filterMachinesByContext(machines, claimed, WORK);
+  assert.equal(work.hiddenSessions, 3);
+  assert.equal(work.hiddenRepos, 2);
+  assert.deepEqual(work.machines[0].sessions.map((s) => s.session_id), [1, 3]);
+  assert.deepEqual(work.machines[0].repositories.map((r) => r.key), ['/work', '/dual', '/sheetless']);
 
-  // Pending actions on raw machines never drop detected repositories of any context.
-  const pending = pendingActions(machines, new Map(), null);
-  assert.deepEqual(pending.map((p) => p.key), ['/perso-wait', '/sheetless']);
+  // Pending actions on filtered machines hide personal pending repo while keeping enrollments,
+  // work repos, and untagged/sheetless repos.
+  const pending = pendingActions(work.machines, new Map(), enrollments);
+  assert.deepEqual(pending.map((p) => p.key), ['ENRL-1', '/sheetless', '/work']);
 
   setAppLanguage('fr');
   assert.equal(
     formatHiddenMachinesNote(work.hiddenSessions, work.hiddenRepos, WORK, 'fr'),
-    ' · 2 sessions masquées, 1 projet masqué (filtre Pro)',
+    ' · 3 sessions masquées, 2 projets masqués (filtre Pro)',
   );
   setAppLanguage('en');
   assert.equal(

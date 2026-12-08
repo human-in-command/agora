@@ -39,7 +39,7 @@ export { initials };
 import { carrierSummary } from './attachments-pure.js';
 import { permissionSignature } from './permission-pure.js';
 import { threadWorkingInfo, threadBackgroundJobInfo } from './activity-pure.js';
-import { filterByContext, filterDocuments, isFiltering, matchesContextFilter } from './context-filter-pure.js';
+import { contextLabels, filterByContext, filterDocuments, isFiltering, matchesContextFilter, otherContextMode } from './context-filter-pure.js';
 
 /** The reminder of the approval screen and of the "For You" alert. */
 export const ENROLLMENT_REMINDER = 'N’approuve que le code affiché sur ta machine : '
@@ -430,7 +430,8 @@ export function forYouParts(d, done) {
       (x.project_alerts || []).map((a) => [a.id, a.kind, a.new_version]),
       (x.pending_agent_invites || []).map((i) => [i.id, i.thread_id, i.target_agent_id, i.team_id, i.reason]),
       (x.gateway_proposals || []).map((g) => [g.id, g.thread_id, g.action || 'create', g.target_gateway_id || null, g.read_up_to || null, g.name, g.duration_h, g.history_scope, g.permissions || 'read_write']),
-      (x.unapproved_repositories || []).map((r) => [r.machine, r.key, r.path, r.name, (r.tools || []).join(',')])], noAge),
+      (x.unapproved_repositories || []).map((r) => [r.machine, r.key, r.path, r.name, (r.tools || []).join(',')]),
+      x.hidden_pending || 0], noAge),
     fils: JSON.stringify(x.threads || [], noAge),
   };
 }
@@ -691,41 +692,97 @@ export function unapprovedRepositoriesHero(lang = currentAppLanguage()) {
 }
 
 /**
- * Applies the Work / Personal context filter to the non-blocking sections of a For You
- * payload (`compactions`, `context_sessions`, `abandoned_handoffs`, read-only `documents`,
- * `decks` with nothing to review, `project_alerts`) while NEVER hiding anything awaiting a
- * human action (`questions`, `permissions`, `join_requests`, `pending_agent_invites`,
- * `gateway_proposals`, `unapproved_repositories`, documents/decks with `to_review > 0`, and
- * account-wide security or disconnection alerts). Adjusts `badge` only for hidden
- * badge-counted items so the nav badge stays consistent.
+ * Applies the Work / Personal context filter to every project-, thread- or session-scoped
+ * section of a For You payload — including items awaiting a human response (`questions`,
+ * `permissions`, `join_requests`, `pending_agent_invites`, `gateway_proposals`,
+ * `unapproved_repositories`, `decks`, `compactions`, `abandoned_handoffs`, `project_alerts`,
+ * `documents`, `context_sessions`) — while keeping untagged/dual-tagged items and
+ * account-wide security or disconnection alerts (`new_logins`, `short_code`,
+ * `factor_changes`, `enrollments`, `disconnections`) visible.
+ *
+ * Reports `hidden_pending` (how many badge-counted items are hidden in the other context)
+ * and subtracts it from `badge` so the tab badge and header guardrail can surface them
+ * ("2 en attente dans Perso" / "2 waiting in Personal").
  */
 export function filterForYouByContext(data, filter) {
   if (!data || !isFiltering(filter)) return data;
   const keepList = (arr) => filterByContext(arr || [], filter);
+  const questions = keepList(data.questions);
+  const permissions = keepList(data.permissions);
+  const joinRequests = keepList(data.join_requests);
+  const pendingAgentInvites = keepList(data.pending_agent_invites);
+  const gatewayProposals = keepList(data.gateway_proposals);
+  const unapprovedRepositories = keepList(data.unapproved_repositories);
+  const decks = filterDocuments(data.decks || [], filter).shown;
   const compactions = keepList(data.compactions);
-  const contextSessions = keepList(data.context_sessions);
   const abandonedHandoffs = keepList(data.abandoned_handoffs);
-  const docsCtx = filterDocuments(data.documents || [], filter);
-  const decksCtx = filterDocuments(data.decks || [], filter);
   const projectAlerts = keepList(data.project_alerts);
+  const documents = filterDocuments(data.documents || [], filter).shown;
+  const contextSessions = keepList(data.context_sessions);
 
   const hiddenCount = (orig, kept) => Math.max(0, (Array.isArray(orig) ? orig.length : 0) - kept.length);
-  const hiddenBadge = decksCtx.hidden
+  const hiddenPending = hiddenCount(data.questions, questions)
+    + hiddenCount(data.permissions, permissions)
+    + hiddenCount(data.join_requests, joinRequests)
+    + hiddenCount(data.pending_agent_invites, pendingAgentInvites)
+    + hiddenCount(data.gateway_proposals, gatewayProposals)
+    + hiddenCount(data.unapproved_repositories, unapprovedRepositories)
+    + hiddenCount(data.decks, decks)
     + hiddenCount(data.compactions, compactions)
     + hiddenCount(data.abandoned_handoffs, abandonedHandoffs)
     + hiddenCount(data.project_alerts, projectAlerts);
 
-  const badge = data.badge != null ? Math.max(0, (Number(data.badge) || 0) - hiddenBadge) : data.badge;
+  const badge = data.badge != null ? Math.max(0, (Number(data.badge) || 0) - hiddenPending) : data.badge;
   return {
     ...data,
+    questions,
+    permissions,
+    join_requests: joinRequests,
+    pending_agent_invites: pendingAgentInvites,
+    gateway_proposals: gatewayProposals,
+    unapproved_repositories: unapprovedRepositories,
+    decks,
     compactions,
-    context_sessions: contextSessions,
     abandoned_handoffs: abandonedHandoffs,
-    documents: docsCtx.shown,
-    decks: decksCtx.shown,
     project_alerts: projectAlerts,
+    documents,
+    context_sessions: contextSessions,
     badge,
+    hidden_pending: hiddenPending,
   };
+}
+
+/**
+ * Guardrail text announcing pending For You items hidden in the other context
+ * (e.g. "2 en attente dans Perso" / "2 waiting in Personal"); empty when none are hidden.
+ */
+export function hiddenPendingLabel(hiddenPending, filter, lang) {
+  const n = Math.max(0, Number(hiddenPending) || 0);
+  const other = otherContextMode(filter);
+  if (!n || !other) return '';
+  return tn('pt.hidden_pending', n, { context: contextLabels(lang)[other] });
+}
+
+/**
+ * Presentation model for the "For You" tab badge and page title when a Work / Personal
+ * filter is active: keeps visible count primary, adds "+H" when other-context items wait,
+ * and shows a discreet muted "+H" badge with full tooltip even when visibleCount is 0.
+ */
+export function forYouBadgeView(visibleCount, hiddenPending, filter, lang) {
+  const vis = Math.max(0, Number(visibleCount) || 0);
+  const hid = isFiltering(filter) ? Math.max(0, Number(hiddenPending) || 0) : 0;
+  const label = hiddenPendingLabel(hid, filter, lang);
+  if (vis === 0 && hid === 0) {
+    return { visible: false, text: '0', muted: false, title: '', ariaLabel: '', docTitle: 'Agora' };
+  }
+  if (vis > 0 && hid === 0) {
+    return { visible: true, text: String(vis), muted: false, title: '', ariaLabel: String(vis), docTitle: tp('pt.doc_title', { n: vis }) };
+  }
+  if (vis > 0 && hid > 0) {
+    const full = `${vis} · ${label}`;
+    return { visible: true, text: `${vis} +${hid}`, muted: false, title: full, ariaLabel: full, docTitle: tp('pt.doc_title', { n: vis }) };
+  }
+  return { visible: true, text: `+${hid}`, muted: true, title: label, ariaLabel: label, docTitle: `(${label}) — Agora` };
 }
 
 /**
