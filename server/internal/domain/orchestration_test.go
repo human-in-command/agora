@@ -274,6 +274,53 @@ func TestApplyUserLevelOverridesAndEvaluateCandidates(t *testing.T) {
 	}
 }
 
+func TestResolveSessionLevel(t *testing.T) {
+	// Built-in catalog resolution (with and without explicit effort).
+	if got := ResolveSessionLevel("claude-code", "claude-opus-5-5", "medium", nil); got != "advanced" {
+		t.Fatalf("claude-opus-5-5 + medium = %q, want advanced", got)
+	}
+	if got := ResolveSessionLevel("claude-code", "claude-sonnet-5-5", "medium", nil); got != "standard" {
+		t.Fatalf("claude-sonnet-5-5 + medium = %q, want standard", got)
+	}
+	if got := ResolveSessionLevel("claude-code", "claude-haiku-5-5", "", nil); got != "fast" {
+		t.Fatalf("claude-haiku-5-5 = %q, want fast", got)
+	}
+	if got := ResolveSessionLevel("claude-code", "claude-fable-5-2", "max", nil); got != "max" {
+		t.Fatalf("claude-fable-5-2 + max = %q, want max", got)
+	}
+	// Effort-qualified Gemini models distinguish tiers.
+	if got := ResolveSessionLevel("gemini", "gemini-4-neon", "medium", nil); got != "standard" {
+		t.Fatalf("gemini-4-neon + medium = %q, want standard", got)
+	}
+	if got := ResolveSessionLevel("gemini", "gemini-4-neon", "high", nil); got != "advanced" {
+		t.Fatalf("gemini-4-neon + high = %q, want advanced", got)
+	}
+	if got := ResolveSessionLevel("gemini", "gemini-4-neon", "xhigh", nil); got != "expert" {
+		t.Fatalf("gemini-4-neon + xhigh = %q, want expert", got)
+	}
+	if got := ResolveSessionLevel("gemini-cli", "gemini-4-neon-xhigh", "xhigh", nil); got != "expert" {
+		t.Fatalf("gemini-4-neon-xhigh = %q, want expert", got)
+	}
+	// User overrides take precedence, including rank 0 (disabled).
+	overrides := []UserLevelOverride{
+		{Tool: "claude-code", ModelID: "claude-opus-5-5", Rank: ExpertRank},
+		{Tool: "claude-code", ModelID: "claude-haiku-5-5", Rank: 0},
+	}
+	if got := ResolveSessionLevel("claude-code", "claude-opus-5-5", "medium", overrides); got != "expert" {
+		t.Fatalf("overridden claude-opus-5-5 = %q, want expert", got)
+	}
+	if got := ResolveSessionLevel("claude-code", "claude-haiku-5-5", "", overrides); got != "" {
+		t.Fatalf("disabled claude-haiku-5-5 = %q, want empty", got)
+	}
+	// Unknown or empty models return empty string.
+	if got := ResolveSessionLevel("claude-code", "unknown-model-9", "high", nil); got != "" {
+		t.Fatalf("unknown model = %q, want empty", got)
+	}
+	if got := ResolveSessionLevel("claude-code", "", "high", nil); got != "" {
+		t.Fatalf("empty model = %q, want empty", got)
+	}
+}
+
 func TestDynamicPreventiveThreshold5h(t *testing.T) {
 	if got := PreventiveThreshold5h("google", 1, 0, 90, 68); got != 90 {
 		t.Fatalf("solo threshold = %v, want 90", got)

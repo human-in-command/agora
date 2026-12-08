@@ -1262,7 +1262,9 @@ function sheetSession(s) {
     blockedText(s) ? kv(tp('net.kv_delivery'), blockedText(s).replace(/^(livraison |delivery )/i, ''), 'bloque') : null,
     kv(tp('net.kv_host'), `${s.machine || '—'} · ${toolName(s.agent_type)}`),
     (s.liaisons || []).length ? kv(tp('net.kv_liaison'), s.liaisons.map((t) => teamLabel({ team: t })).join(', ')) : null,
-    s.model ? kv(tp('net.kv_model'), modelBadge(s.model, s.effort)) : (s.session_id ? kv(tp('net.kv_model'), tp('net.unknown')) : null),
+    (s.model || s.level || (ui && ui.level))
+      ? kv(tp('net.kv_model'), modelBadge(s.model, s.effort, s.level || (ui && ui.level)))
+      : (s.session_id ? kv(tp('net.kv_model'), tp('net.unknown')) : null),
     s.handed_off ? kv(tp('net.kv_handoff'), h('span', {
       title: (s.handoff_codes || []).length
         ? tp('net.prev_sessions_tip', { codes: s.handoff_codes.join(', ') }) : '',

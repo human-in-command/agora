@@ -547,6 +547,49 @@ func LevelOfRank(rank int) int {
 	return 0
 }
 
+// ResolveSessionLevel returns the canonical Agora cognitive tier slug
+// ("fast", "standard", "advanced", "expert", "max") for a session's tool,
+// concrete model ID, and optional reasoning effort, honoring per-user level
+// overrides first and falling back to BuiltinModelCatalog. Returns "" when
+// the model is unknown or explicitly disabled by a user override.
+func ResolveSessionLevel(tool, modelID, effort string, overrides []UserLevelOverride) string {
+	m := strings.TrimSpace(modelID)
+	if m == "" {
+		return ""
+	}
+	normTool := NormalizeToolAlias(tool)
+	eff := strings.ToLower(strings.TrimSpace(effort))
+	withEffort := ""
+	if eff != "" && !strings.HasSuffix(strings.ToLower(m), "-"+eff) {
+		withEffort = m + "-" + eff
+	}
+	if len(overrides) > 0 {
+		if withEffort != "" {
+			if ov, ok := LookupUserLevelOverride(overrides, normTool, withEffort); ok {
+				if ov.Rank == 0 {
+					return ""
+				}
+				return LevelRoles[LevelOfRank(ov.Rank)]
+			}
+		}
+		if ov, ok := LookupUserLevelOverride(overrides, normTool, m); ok {
+			if ov.Rank == 0 {
+				return ""
+			}
+			return LevelRoles[LevelOfRank(ov.Rank)]
+		}
+	}
+	if withEffort != "" {
+		if rank := ModelRank(normTool, withEffort); rank > 0 {
+			return LevelRoles[LevelOfRank(rank)]
+		}
+	}
+	if rank := ModelRank(normTool, m); rank > 0 {
+		return LevelRoles[LevelOfRank(rank)]
+	}
+	return ""
+}
+
 // NormalizeToolAlias maps common CLI tool aliases to their canonical Agora tool name.
 func NormalizeToolAlias(raw string) string {
 	trimmed := strings.TrimSpace(raw)

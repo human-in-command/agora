@@ -485,7 +485,7 @@ function eveBody(sessions) {
  * (ellipsis) and would hide it; null if the model is unknown.
  */
 function modelLine(s) {
-  const p = modelBadge(s.model, s.effort);
+  const p = modelBadge(s.model, s.effort, s.level);
   return p ? h('div', { class: 'ss-pm' }, p) : null;
 }
 
@@ -827,7 +827,7 @@ function openLine(s) {
         text: greyedMeta(s, unreachable ? actTxt : tp('ss.started_ago', { ago: ago(s.started_at) })) }),
       // (phones only) repository then "model · effort", the same writing rule as the pill of
       // the repository column.
-      h('small', { class: 'ss-neutral-m', text: [repo(s), (modelPill(s.model, s.effort) || {}).texte]
+      h('small', { class: 'ss-neutral-m', text: [repo(s), (modelPill(s.model, s.effort, s.level) || {}).texte]
         .filter(Boolean).join(' · ') }),
       blocking ? h('small', { class: 'ss-blocked', text: blocking }) : null,
       presence ? h('small', { class: 'ss-presence', text: presence }) : null,
@@ -840,7 +840,7 @@ function openLine(s) {
   h('div', { class: `ss-c-trav ${jt.niveau}`, title: jt.titre, text: jt.texte }),
   h('div', { class: 'ss-c-repo' }, h('b', { class: repoBaseValue(s.repo) ? 'teinte' : '',
     style: repoBaseValue(s.repo) ? `--c:${repoBaseValue(s.repo)}` : null, text: repo(s) }),
-  modelBadge(s.model, s.effort)),
+  modelBadge(s.model, s.effort, s.level)),
   h('div', { class: 'ss-c-threads' }, ...linksThreads(fo, 2)),
   h('span', { class: 'ss-c-menu' }, menuButton(doSessionName(s), () => actionsList(s))),
   // Phones: state, activity, context, first thread.
@@ -871,7 +871,7 @@ function terminatedLine(s) {
         h('small', { class: 'ss-neutral-m', text: [repo(s), `${txtEnd} ${when(s.ended_at)}`].join(' · ') }))),
     h('div', { class: 'ss-c-state' }, h('b', { text: txtEnd })),
     h('div', { class: 'ss-c-act', text: when(s.ended_at) }),
-    h('div', { class: 'ss-c-repo' }, h('b', { text: repo(s) }), modelBadge(s.model, s.effort)),
+    h('div', { class: 'ss-c-repo' }, h('b', { text: repo(s) }), modelBadge(s.model, s.effort, s.level)),
     h('span', { class: 'ss-c-menu' }, menuButton(doSessionName(s), () => actionsList(s))));
 }
 

@@ -228,7 +228,7 @@ function line(s, maxJ) {
       h('b', { class: 'co-name', title: name, text: name }),
       h('span', { class: 'co-sub', text: `${tp('usage.num', { id: s.id })}${s.agent ? ` · ${s.agent}` : ''}` })),
     h('span', { class: 'co-repo', title: s.repository, text: s.repository }),
-    h('span', { class: 'co-model' }, modelBadge(baseModel(s.model), modelEffort(s.model)) || h('span', { class: 'co-nc', text: '—' })),
+    h('span', { class: 'co-model' }, modelBadge(baseModel(s.model), modelEffort(s.model), s.level) || h('span', { class: 'co-nc', text: '—' })),
     h('span', { class: 'co-lanceur', text: s.launcher || '—', title: s.launcher ? tp('usage.launched_by', { qui: s.launcher }) : tp('usage.external_launch') }),
     s.thread_subject
       ? h('a', { class: 'co-thread', href: `/threads/${s.thread_id}`, title: tp('usage.open_thread', { sujet: s.thread_subject }) }, s.thread_subject)

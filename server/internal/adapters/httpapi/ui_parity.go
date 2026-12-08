@@ -1643,6 +1643,7 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 			}
 
 			nextSlot := len(repoSlots)
+			levelOverrides := rt.loadUserLevelOverrides(r.Context(), actor.UserID)
 			for _, sr := range sList {
 				// Emit one node per handoff chain (the head session).
 				if fold.Head[sr.id] != sr.id {
@@ -1731,6 +1732,7 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 					metricsVal      any
 					modelVal        any
 					effortVal       any
+					levelVal        any
 					agentHandleVal  string
 					repoVal         string
 					delivBlockedVal any
@@ -1753,6 +1755,7 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 					})
 					modelVal = sr.model
 					effortVal = sr.reasoning
+					levelVal = resolvedSessionLevelVal(sr.agentType, sr.model, effortStringFromVal(sr.reasoning), levelOverrides)
 					agentHandleVal = sr.handle
 					repoVal = sr.repo
 					delivBlockedVal = sr.delivBlocked
@@ -1799,6 +1802,7 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 					"metrics":            metricsVal,
 					"model":              modelVal,
 					"effort":             effortVal,
+					"level":              levelVal,
 					"in_turn":            inTurn,
 					"warning":            warningVal,
 					"agent_handle":       agentHandleVal,

@@ -1,10 +1,12 @@
-// The "model · effort" pill of a session, pure logic (no imports, neither DOM nor network:
+// The session level / model pill, pure logic (neither DOM nor network:
 // tests/front/modele-pur-159.test.mjs).
 //
-// ONE writing rule, wherever the human reads the model of a session:
-//   - the short label of the model, then the effort if known: "Sonnet 5.5 · medium";
-//   - unknown effort: the model alone (never "tool default");
-//   - the raw identifier and the source of the effort on hover.
+// ONE writing rule, wherever the human reads the tier/model of a session:
+//   - when the Agora cognitive level is known (fast / standard / advanced / expert / max),
+//     the pill shows the translated level label ("Avancé" / "Advanced"), and keeps the
+//     raw model identifier + reasoning effort on hover;
+//   - when no level is resolved, fallback to the short label of the model, then the effort
+//     if known ("Sonnet 5.5 · medium"), or the model alone (never "tool default").
 
 /**
  * The short label of a model. `m`: an identifier ("claude-sonnet-5-5", "account:…/GLM-5.3")
@@ -13,6 +15,49 @@
  * identifier. '' if unknown.
  */
 import { tp } from './i18n-pure.js';
+
+const LEVEL_RANK_TO_KEY = {
+  10: 'fast',
+  20: 'standard',
+  30: 'advanced',
+  40: 'expert',
+  50: 'max',
+};
+
+const LEVEL_KEY_TO_RANK = {
+  fast: 10, standard: 20, advanced: 30, expert: 40, max: 50,
+  'small-hands': 10, small_hands: 10, 'small hands': 10, helper: 10,
+  'petite-main': 10, 'petite main': 10, petite_main: 10,
+  agent: 20,
+  coordinator: 30, coordinateur: 30,
+  'no-one-else': 50, no_one_else: 50, 'no one else': 50,
+};
+
+/**
+ * Resolves an Agora cognitive level reference (slug, numeric rank, or `{rank|key|role}`
+ * object) into `{rank, key, label}` localized in the active UI language, or null.
+ */
+export function sessionLevelInfo(level) {
+  if (level == null) return null;
+  if (typeof level === 'object') {
+    const ref = level.rank != null ? level.rank : (level.key != null ? level.key : level.role);
+    return sessionLevelInfo(ref);
+  }
+  let rank = null;
+  if (typeof level === 'number') {
+    if (LEVEL_RANK_TO_KEY[level]) rank = level;
+  } else {
+    const s = String(level).trim().toLowerCase();
+    if (/^\d+$/.test(s)) {
+      const n = Number(s);
+      if (LEVEL_RANK_TO_KEY[n]) rank = n;
+    } else if (LEVEL_KEY_TO_RANK[s]) {
+      rank = LEVEL_KEY_TO_RANK[s];
+    }
+  }
+  if (!rank) return null;
+  return { rank, key: LEVEL_RANK_TO_KEY[rank], label: tp(`tier.${rank}.label`) };
+}
 
 export function briefLabel(m) {
   const id = typeof m === 'string' ? m : String((m && m.id) || '');
@@ -47,22 +92,30 @@ export function effortLevel(e) {
 }
 
 /**
- * The pill, as data: `{modele, effort, texte, titre}`, or null without a model (nothing is
- * shown). `texte` = "Sonnet 5.5 · medium" or "Sonnet 5.5"; `titre` = the raw identifier,
- * then the source of the effort (`metric`: served, read by the connector; otherwise
- * requested at spawn).
+ * The pill, as data: `{modele, effort, niveau, texte, titre}`, or null when neither a model
+ * nor a cognitive level is known (nothing is shown). When `level` resolves to an Agora tier,
+ * `texte` is the translated tier label ("Avancé" / "Advanced") and `titre` carries the raw
+ * model identifier + reasoning effort on hover; otherwise `texte` falls back to
+ * "Sonnet 5.5 · medium" or "Sonnet 5.5".
  */
-export function modelPill(model, effort) {
+export function modelPill(model, effort, level = null) {
   const id = typeof model === 'string' ? model : String((model && model.id) || '');
   const brief = model ? briefLabel(model) : '';
-  if (!brief) return null;
-  const tier = effortLevel(effort);
-  const title = [tp('modele.tip_model', { id: id || brief })];
-  if (tier) {
+  const lvl = sessionLevelInfo(level);
+  if (!brief && !lvl) return null;
+  const eff = effortLevel(effort);
+  const title = [];
+  if (brief) {
+    title.push(tp('modele.tip_model', { id: id || brief }));
+  }
+  if (eff) {
     const src = effort && typeof effort === 'object' ? effort.source : 'metric';
-    title.push(tp('modele.tip_effort', { niveau: tier, source: src === 'metric'
+    title.push(tp('modele.tip_effort', { niveau: eff, source: src === 'metric'
       ? tp('modele.src_measured') : tp('modele.src_requested') }));
   }
-  return { modele: brief, effort: tier, texte: tier ? `${brief} · ${tier}` : brief,
-    titre: title.join('\n') };
+  if (!title.length && lvl) {
+    title.push(tp('modele.tip_level', { niveau: lvl.label }));
+  }
+  const texte = lvl ? lvl.label : (eff ? `${brief} · ${eff}` : brief);
+  return { modele: brief, effort: eff, niveau: lvl, texte, titre: title.join('\n') };
 }
