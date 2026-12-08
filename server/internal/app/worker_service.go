@@ -2052,11 +2052,14 @@ func (s *WorkerService) RunSweeperTick(ctx context.Context) (int, error) {
 		if err != nil {
 			return err
 		}
-		if purged.ActivityMinutes > 0 || purged.AuthRefusals > 0 || purged.UILogins > 0 {
+		if purged.ActivityMinutes > 0 || purged.AuthRefusals > 0 || purged.UILogins > 0 ||
+			purged.ConductEvents > 0 || purged.WriteRefusals > 0 {
 			s.logger.Info("sweeper purged expired records",
 				slog.Int64("activity_minutes", purged.ActivityMinutes),
 				slog.Int64("auth_refusals", purged.AuthRefusals),
 				slog.Int64("ui_logins", purged.UILogins),
+				slog.Int64("conduct_events", purged.ConductEvents),
+				slog.Int64("write_refusals", purged.WriteRefusals),
 			)
 		}
 

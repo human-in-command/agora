@@ -299,6 +299,18 @@ func handoffContainsSection(text, section string) bool {
 	return re.MatchString(text)
 }
 
+// HandoffMissingSectionCount returns how many of the three required continuity
+// headings are missing from handoffNote.
+func HandoffMissingSectionCount(handoffNote string) int {
+	missing := 0
+	for _, sec := range HandoffContinuitySections {
+		if !handoffContainsSection(handoffNote, sec) {
+			missing++
+		}
+	}
+	return missing
+}
+
 // HandoffReminderConsignes returns a non-blocking advisory warning when any of
 // the three continuity headings is missing from the deposited handoff note.
 // Returns "" when all three headings are present.

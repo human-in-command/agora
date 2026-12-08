@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"path"
 	"sort"
@@ -30,8 +31,10 @@ type OrchestrationService struct {
 	bus        ports.EventBus
 	ephemeral  ports.EphemeralStore
 	clock      ports.Clock
-	quotaSlots *quotaReadSlots
-	secretKeys *domain.SecretKeyRing
+	quotaSlots  *quotaReadSlots
+	secretKeys  *domain.SecretKeyRing
+	conductRepo ports.ConductRepository
+	logger      *slog.Logger
 
 	permissionWaitThreshold *time.Duration
 
@@ -58,6 +61,17 @@ func (s *OrchestrationService) SetEphemeralStore(ephemeral ports.EphemeralStore)
 // secrets at delivery time. Without it, secrets are served masked.
 func (s *OrchestrationService) SetSecretKeys(ring domain.SecretKeyRing) {
 	s.secretKeys = &ring
+}
+
+// SetConductRepository attaches the optional persistence adapter used to
+// record handoff conduct reminders, follow-ups, and guardrail refusals.
+func (s *OrchestrationService) SetConductRepository(repo ports.ConductRepository) {
+	s.conductRepo = repo
+}
+
+// SetLogger attaches an optional structured logger for best-effort telemetry warnings.
+func (s *OrchestrationService) SetLogger(logger *slog.Logger) {
+	s.logger = logger
 }
 
 // GetSessionPresences returns live ephemeral presence snapshots for the given session IDs.

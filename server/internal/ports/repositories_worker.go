@@ -243,6 +243,8 @@ type WorkerPurgeCounts struct {
 	ActivityMinutes int64
 	AuthRefusals    int64
 	UILogins        int64
+	ConductEvents   int64
+	WriteRefusals   int64
 }
 
 // WorkerActiveSession holds an open non-human session evaluated by the stuck-session detector.

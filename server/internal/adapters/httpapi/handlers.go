@@ -40,6 +40,7 @@ type Dependencies struct {
 	Projects      *app.ProjectsService
 	UI               *app.UIService
 	Incidents        *app.IncidentService
+	Conduct          ports.ConductRepository
 	PublicAgentNames ports.PublicAgentNameResolver
 	EventBus         ports.EventBus
 	Ephemeral        ports.EphemeralStore
@@ -91,6 +92,22 @@ func NewRouter(deps Dependencies) http.Handler {
 	}
 	if deps.Auth != nil && deps.Ephemeral != nil {
 		deps.Auth.SetEphemeralStore(deps.Ephemeral)
+	}
+	if deps.Conduct != nil {
+		if deps.Messaging != nil {
+			deps.Messaging.SetConductRepository(deps.Conduct)
+		}
+		if deps.Orchestration != nil {
+			deps.Orchestration.SetConductRepository(deps.Conduct)
+		}
+	}
+	if deps.Logger != nil {
+		if deps.Messaging != nil {
+			deps.Messaging.SetLogger(deps.Logger)
+		}
+		if deps.Orchestration != nil {
+			deps.Orchestration.SetLogger(deps.Logger)
+		}
 	}
 	r := &Router{
 		deps:             deps,

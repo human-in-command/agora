@@ -633,6 +633,8 @@ func (s *OrchestrationService) RequestHandoff(ctx context.Context, actor domain.
 
 	prep, err := s.prepareHandoffLaunch(ctx, sess, in)
 	if err != nil {
+		ownerID := sess.OwnerUserID
+		recordConductGuardrailBlock(ctx, s.conductRepo, s.logger, actor, 0, &ownerID, "request_handoff", s.clock.Now().UTC(), err)
 		return domain.Handoff{}, err
 	}
 
@@ -828,6 +830,7 @@ func (s *OrchestrationService) RequestHandoff(ctx context.Context, actor domain.
 		return nil
 	})
 	if err != nil {
+		recordConductGuardrailBlock(ctx, s.conductRepo, s.logger, actor, 0, &ownerID, "request_handoff", now, err)
 		return domain.Handoff{}, err
 	}
 
@@ -844,6 +847,10 @@ func (s *OrchestrationService) RequestHandoff(ctx context.Context, actor domain.
 			Payload:    raw,
 			OccurredAt: now,
 		})
+	}
+
+	if strings.TrimSpace(in.HandoffNote) != "" {
+		recordHandoffNoteConduct(ctx, s.conductRepo, s.logger, in.HandoffNote, sess.AgentID, sess.ID, &ownerID, now)
 	}
 	return created, nil
 }
@@ -1078,5 +1085,8 @@ func (s *OrchestrationService) DepositHandoffNote(ctx context.Context, actor dom
 		"type":       launchAction.Type,
 		"handoff_id": updatedHandoff.ID,
 	})
+
+	ownerID := sess.OwnerUserID
+	recordHandoffNoteConduct(ctx, s.conductRepo, s.logger, trimmed, sess.AgentID, sess.ID, &ownerID, now)
 	return updatedHandoff, launchAction, nil
 }

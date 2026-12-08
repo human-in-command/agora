@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -497,10 +498,60 @@ func (rt *Router) handleInviteParticipant(w http.ResponseWriter, r *http.Request
 	})
 }
 
+func (rt *Router) recordWriteRefusal(ctx context.Context, r *http.Request, actor domain.Actor, threadID int64, err error) {
+	if rt.deps.Conduct == nil || err == nil {
+		return
+	}
+	status, env := domain.ToErrorResponse(err)
+	if status < http.StatusBadRequest || status >= http.StatusInternalServerError {
+		return
+	}
+	var sessionID, agentID, tid *int64
+	if actor.SessionID > 0 {
+		sid := actor.SessionID
+		sessionID = &sid
+	}
+	if actor.AgentID > 0 {
+		aid := actor.AgentID
+		agentID = &aid
+	}
+	if threadID > 0 {
+		t := threadID
+		tid = &t
+	}
+	var ua *string
+	if rawUA := strings.TrimSpace(r.UserAgent()); rawUA != "" {
+		ua = &rawUA
+	}
+	recCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+	if recErr := rt.deps.Conduct.RecordWriteRefusal(recCtx, domain.WriteRefusalRecord{
+		At:        rt.deps.Clock.Now().UTC(),
+		SessionID: sessionID,
+		AgentID:   agentID,
+		ThreadID:  tid,
+		Operation: "message",
+		Status:    status,
+		Code:      string(env.Error),
+		UserAgent: ua,
+	}); recErr != nil {
+		logger := rt.deps.Logger
+		if logger == nil {
+			logger = slog.Default()
+		}
+		logger.Warn("write refusal recording failed",
+			slog.String("code", string(env.Error)),
+			slog.Int("status", status),
+			slog.Any("error", recErr),
+		)
+	}
+}
+
 func (rt *Router) handlePostMessage(w http.ResponseWriter, r *http.Request) {
 	actor, _ := ActorFromContext(r.Context())
 	threadID, err := parsePositiveID(r.PathValue("thread_id"), "thread_id")
 	if err != nil {
+		rt.recordWriteRefusal(r.Context(), r, actor, 0, err)
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
@@ -513,11 +564,13 @@ func (rt *Router) handlePostMessage(w http.ResponseWriter, r *http.Request) {
 		limited := http.MaxBytesReader(w, r.Body, defaultMaxJSONBytes)
 		raw, err := io.ReadAll(limited)
 		if err != nil {
-			WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
+			readErr := domain.InvalidInput(
 				apiv3.CodeInvalidField,
 				"Failed to read plain-text message body.",
 				"Send valid UTF-8 text.",
-			).WithCause(err))
+			).WithCause(err)
+			rt.recordWriteRefusal(r.Context(), r, actor, threadID, readErr)
+			WriteError(w, r, rt.deps.Logger, readErr)
 			return
 		}
 		in.Content = string(raw)
@@ -540,6 +593,7 @@ func (rt *Router) handlePostMessage(w http.ResponseWriter, r *http.Request) {
 			Recipients []string `json:"recipients"`
 		}
 		if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+			rt.recordWriteRefusal(r.Context(), r, actor, threadID, err)
 			WriteError(w, r, rt.deps.Logger, err)
 			return
 		}
@@ -566,6 +620,7 @@ func (rt *Router) handlePostMessage(w http.ResponseWriter, r *http.Request) {
 
 	msg, err := rt.deps.Messaging.PostMessage(r.Context(), actor, in)
 	if err != nil {
+		rt.recordWriteRefusal(r.Context(), r, actor, threadID, err)
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
@@ -697,6 +752,7 @@ func (rt *Router) handleCreateRequest(w http.ResponseWriter, r *http.Request) {
 	actor, _ := ActorFromContext(r.Context())
 	threadID, err := parsePositiveID(r.PathValue("thread_id"), "thread_id")
 	if err != nil {
+		rt.recordWriteRefusal(r.Context(), r, actor, 0, err)
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
@@ -710,6 +766,7 @@ func (rt *Router) handleCreateRequest(w http.ResponseWriter, r *http.Request) {
 		Recommended *int              `json:"recommended"`
 	}
 	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+		rt.recordWriteRefusal(r.Context(), r, actor, threadID, err)
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
@@ -718,12 +775,14 @@ func (rt *Router) handleCreateRequest(w http.ResponseWriter, r *http.Request) {
 		recipients = body.To
 	}
 	if len(recipients) == 0 {
-		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
+		recErr := domain.InvalidInput(
 			apiv3.CodeRecipientRequired,
 			"At least one recipient is required to post a request.",
 			"Specify one or more participant references in 'recipients'.",
 			apiv3.FieldProblem{Name: "recipients", Problem: "must contain at least one recipient"},
-		))
+		)
+		rt.recordWriteRefusal(r.Context(), r, actor, threadID, recErr)
+		WriteError(w, r, rt.deps.Logger, recErr)
 		return
 	}
 
@@ -756,6 +815,7 @@ func (rt *Router) handleCreateRequest(w http.ResponseWriter, r *http.Request) {
 		Recommended:       body.Recommended,
 	})
 	if err != nil {
+		rt.recordWriteRefusal(r.Context(), r, actor, threadID, err)
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
