@@ -578,6 +578,39 @@ func TestSecuritySealing_PG17(t *testing.T) {
 			t.Errorf("expected masked foreign author in /ui/documents/{id}, got %v", dgAuth)
 		}
 
+		// (4b) GET /api/v3/ui/messages/{id}/thread as User B: a visible message resolves; a
+		// message of owner A's personal thread and a non-existent one answer identically.
+		var privTID, privMsgID int64
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO threads (subject, state, scope, owner_user_id, created_by, created_at, last_activity_at)
+			VALUES ('Private A thread', 'open', 'personal', $1, $2, $3, $3)
+			RETURNING id
+		`, userAID, agentAID, now).Scan(&privTID); err != nil {
+			t.Fatalf("insert private thread: %v", err)
+		}
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO messages (thread_id, kind, author_agent, content, created_at)
+			VALUES ($1, 'message', $2, 'private note', $3)
+			RETURNING id
+		`, privTID, agentAID, now).Scan(&privMsgID); err != nil {
+			t.Fatalf("insert private message: %v", err)
+		}
+		okResp, okBody, okRaw := doJSON(http.MethodGet, fmt.Sprintf("/api/v3/ui/messages/%d/thread", reqMsgID), nil, uiHdrsB, []*http.Cookie{cookieB})
+		if okResp.StatusCode != http.StatusOK || int64(okBody["thread_id"].(float64)) != sharedTID {
+			t.Errorf("visible message: status=%d body=%s", okResp.StatusCode, okRaw)
+		}
+		hidResp, _, hidRaw := doJSON(http.MethodGet, fmt.Sprintf("/api/v3/ui/messages/%d/thread", privMsgID), nil, uiHdrsB, []*http.Cookie{cookieB})
+		noneResp, _, noneRaw := doJSON(http.MethodGet, "/api/v3/ui/messages/999999999/thread", nil, uiHdrsB, []*http.Cookie{cookieB})
+		if hidResp.StatusCode != http.StatusNotFound || noneResp.StatusCode != http.StatusNotFound {
+			t.Errorf("inaccessible=%d non-existent=%d, want both 404", hidResp.StatusCode, noneResp.StatusCode)
+		}
+		if strings.Contains(hidRaw, "Private A") {
+			t.Errorf("SECURITY LEAK: inaccessible message response leaks the thread: %s", hidRaw)
+		}
+		if hidRaw != noneRaw {
+			t.Logf("note: inaccessible vs non-existent bodies differ (request ids?): %s vs %s", hidRaw, noneRaw)
+		}
+
 		// (5) GET /api/v3/threads/{id} wakeups[] as User B
 		thResp, thBody, thRaw := doJSON(http.MethodGet, fmt.Sprintf("/api/v3/threads/%d", sharedTID), nil, uiHdrsB, []*http.Cookie{cookieB})
 		if thResp.StatusCode != http.StatusOK {

@@ -21,8 +21,10 @@ const EXPLICIT = /\[\[(thread|msg|doc|card):(\d{1,12})(?:\|([^\][\n]{1,80}))?\]\
 
 // Plain forms. Not preceded by a word character or one of `#/@.-` (so `agora#79`,
 // `PR #77`, `x.msg 3` and URLs are left alone), not followed by a word character
-// (`msg 12abc`). `doc` requires its `#`.
-const PLAIN = /(?<![\w#/@.\-])(?:(msg|message|fil|thread)(?:\s+#?|#)|(doc)\s?#)(\d{1,12})(?!\w)/gi;
+// (`msg 12abc`), by `/` or `%` (`thread 1/2`) nor by a unit or "of" (`msg 5 min`,
+// `message 2 of 3`). The `#` is captured: `message` and `doc` need it (`error message 404`
+// is not a reference), `thread` needs it under three digits (`thread 4005` is one).
+const PLAIN = /(?<![\w#/@.\-])(?:(msg|message|fil|thread)(?:\s+(#?)|(#))|(doc)\s?(#))(\d{1,12})(?![\w/%])(?!\s*(?:min|mins|minutes?|h|hr|hours?|s|sec|secs|seconds?|ms|of|on|out)\b)/gi;
 
 const PLAIN_KIND = { msg: 'msg', message: 'msg', fil: 'thread', thread: 'thread', doc: 'doc' };
 
@@ -71,8 +73,10 @@ export function splitRefs(input) {
   for (const m of s.matchAll(PLAIN)) {
     const at = m.index, end = at + m[0].length;
     if (hits.some((x) => at < x.end && end > x.at)) continue;
-    hits.push({ at, end, kind: PLAIN_KIND[(m[1] || m[2]).toLowerCase()], id: Number(m[3]),
-      text: m[0] });
+    const word = (m[1] || m[4]).toLowerCase();
+    const hash = Boolean(m[2] || m[3] || m[5]);
+    if (!hash && (word === 'message' || (word === 'thread' && m[6].length < 3))) continue;
+    hits.push({ at, end, kind: PLAIN_KIND[word], id: Number(m[6]), text: m[0] });
   }
   hits.sort((a, b) => a.at - b.at);
   const out = [];

@@ -26,14 +26,14 @@ test('explicit syntax: label, default text, case', () => {
 });
 
 test('plain forms are linked', () => {
-  assert.deepEqual(refs('msg 5913, message #12, fil 635, thread #9, Thread 4, doc #7'),
-    [['msg', 5913], ['msg', 12], ['thread', 635], ['thread', 9], ['thread', 4], ['doc', 7]]);
+  assert.deepEqual(refs('msg 5913, message #12, fil 635, thread #9, Thread 400, doc #7'),
+    [['msg', 5913], ['msg', 12], ['thread', 635], ['thread', 9], ['thread', 400], ['doc', 7]]);
   assert.equal(refs('fil 635')[0][0], 'thread');
 });
 
 test('lookalikes stay text', () => {
   for (const s of ['PR #77', 'agora#79', 'doc 7', 'msg 12abc', 'msgs 12', 'thread_id 5', 'x.msg 3',
-    'https://h/thread 4', 'a/fil 3', 'msg', 'msg #', '[[msg:abc]]', '[[msg:0]]', 'msg 0', '[[bogus:3]]']) {
+    'https://h/thread 4', 'a/fil 3', 'msg', 'msg #', 'msg 5 min', 'msg 5min', 'thread 1/2', 'thread 4', 'message 2 of 3', 'error message 404', 'fil 3 on Monday', 'msg 50%', '[[msg:abc]]', '[[msg:0]]', 'msg 0', '[[bogus:3]]']) {
     assert.deepEqual(refs(s), [], s);
   }
 });

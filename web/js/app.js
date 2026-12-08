@@ -774,9 +774,10 @@ document.addEventListener('click', (ev) => {
 
 // The target of a clicked reference. The server answers "not found" for an unknown object
 // and for one the viewer cannot see alike: the same notice, no existence leak.
+let lastScreen = null;  // the last screen routed, where a reference that leads nowhere returns
 async function followRef(ref) {
   const lost = () => {
-    navigate('/threads', true);
+    navigate(lastScreen || '/', true);
     const note = h('div', { class: 'copy-notice refus', role: 'status', text: tp('ref.not_found') });
     document.body.appendChild(note);
     setTimeout(() => note.remove(), 3500);
@@ -800,6 +801,7 @@ function route(ready) {
   // /go/<msg|doc>/<id>: a reference clicked in a text; resolved here, then replaced by the
   // thread address (no history entry, Back skips it).
   if (head === 'go') { followRef(parseGoPath(location.pathname)); return; }
+  lastScreen = location.pathname + location.search + location.hash;
   const view = VIEWS[head] || 'pourtoi';
   // /projects/12 opens the sheet of a project, /projects/sans-fiche/<machine>/<key> a
   // project a machine declares without one: said before the read that draws the screen.
