@@ -315,7 +315,7 @@ func TestWelcomeSheetPGIntegration(t *testing.T) {
 		`new systemd unit demo.service`,
 		fmt.Sprintf(`Internal project directory (#%d):`, threadID),
 		`What not to believe here:`,
-		`Ask Owner — your card lands alone in "For you"`,
+		`Ask Owner, in a thread they are in (otherwise invite them, or go through your parent session) — your card lands alone in "For you"`,
 		fmt.Sprintf(`Waiting on you (1): request #%d from peer@devbox in #%d`, reqMsgID, threadID),
 		`Ariane thread (1): peer@devbox pinged you in thread`,
 		`Agora rules:`,
