@@ -86,16 +86,23 @@ func TranscriptMode(text string) (string, bool) {
 // transcriptPath: the transcript of a conversation by its key (the same glob
 // as transcript(), without the session cache).
 func (c *Claude) transcriptPath(key string) string {
+	if foundSet := c.transcriptPaths(key); len(foundSet) > 0 {
+		return foundSet[0]
+	}
+	return ""
+}
+
+// transcriptPaths: every transcript file of a conversation, sorted — the same
+// key may live under more than one project folder (a conversation resumed
+// from another directory), and the delivery proof may land in any of them.
+func (c *Claude) transcriptPaths(key string) []string {
 	if key == "" {
-		return ""
+		return nil
 	}
 	foundSet, _ := filepath.Glob(filepath.Join(escapedGlob(c.root, c.machine.Name()),
 		"projects", "*", escapedGlob(key, c.machine.Name())+".jsonl"))
 	sort.Strings(foundSet)
-	if len(foundSet) == 0 {
-		return ""
-	}
-	return foundSet[0]
+	return foundSet
 }
 
 // knownMode: the mode class that the connector can truthfully attest for this

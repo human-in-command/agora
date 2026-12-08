@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"os"
 	"path/filepath"
@@ -168,7 +169,13 @@ func (l *claudeDelivery) Deliver(text string, msg map[string]any) error {
 	// before.
 	taken, derr := l.tool.depositPending(l.key, text, msg)
 	if !taken {
-		return contract.NewFailure("socket %s : %s", l.path(), socketErrorName(l.tool.machine, err))
+		name := socketErrorName(l.tool.machine, err)
+		if errors.Is(err, fs.ErrNotExist) || name == "FileNotFoundError" {
+			// The socket is gone: the session ended while the message was on its
+			// way (Claude Code removes it at exit). Not a delivery failure.
+			return contract.NewSessionEndedRefusal(fmt.Sprintf("session ended: socket %s gone", l.path()))
+		}
+		return contract.NewFailure("socket %s : %s", l.path(), name)
 	}
 	if derr != nil {
 		return contract.NewFailure("waiting for resume: %s", ErrorName(derr))

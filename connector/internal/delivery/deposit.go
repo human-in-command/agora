@@ -2,6 +2,7 @@
 package delivery
 
 import (
+	"errors"
 	"fmt"
 
 	"agora/connector/internal/contract"
@@ -58,7 +59,11 @@ func (l *Deliverer) Deposit(s *Served, items []any) {
 				delete(s.depositedList, msg.ID)
 				l.mu.Unlock()
 			}
-			l.failure(s, err.Error())
+			if errors.Is(err, contract.SessionEndedRefusal) {
+				l.ended(s, err.Error())
+			} else {
+				l.failure(s, err.Error())
+			}
 			break
 		}
 		delivered = true
@@ -99,6 +104,15 @@ func (l *Deliverer) failure(s *Served, detail string) {
 	l.journal(fmt.Sprintf("deposit refused for session %d: %s; retrying in %.0f s", s.SessionID, detail, s.backoff))
 	s.nextTry = now + s.backoff
 	s.backoff = min(s.backoff*2, MaxBackoffS)
+}
+
+// ended: the deposit crossed the end of the session (agora#23) — no
+// wake_failure incident, no failing state: the message stays to deliver, and
+// the polling (Pulse) detaches the session. A short retry covers a session
+// that comes back (resume) before the polling sees it.
+func (l *Deliverer) ended(s *Served, detail string) {
+	l.journal(fmt.Sprintf("deposit for session %d not made: %s", s.SessionID, detail))
+	s.nextTry = l.Clock() + s.backoff
 }
 
 func (l *Deliverer) restored(s *Served) {
