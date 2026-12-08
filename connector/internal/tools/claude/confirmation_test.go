@@ -41,8 +41,9 @@ func transcriptIn(t *testing.T, b *bench, project, key, content string) string {
 	return p
 }
 
-// The proof appears after the first window, in a transcript of the same
-// conversation that did not exist at the write: confirmed, not a failure.
+// The proof lands in a transcript of the same conversation that did not exist
+// at the write, out of reach of the first window: confirmed on recheck, not a
+// failure.
 func TestDeliveryConfirmedOnRecheck(t *testing.T) {
 	shortConfirmation(t, 30*time.Millisecond, 3*time.Second)
 	b := newBench(t)
@@ -50,13 +51,9 @@ func TestDeliveryConfirmedOnRecheck(t *testing.T) {
 	l := b.delivery("cse_late", "")
 	marker := "a plain ascii message from agora"
 	before := transcriptSizes(b.c.transcriptPaths("cse_late"))
-	go func() {
-		time.Sleep(100 * time.Millisecond) // past the first window
-		d := filepath.Join(b.c.root, "projects", "-b")
-		_ = os.MkdirAll(d, 0o755)
-		_ = os.WriteFile(filepath.Join(d, "cse_late.jsonl"),
-			[]byte("{\"type\":\"queue-operation\",\"content\":\""+marker+"\"}\n"), 0o600)
-	}()
+	// Written after the write's sizes were taken: the first window only reads
+	// the transcripts known at the write, the recheck finds the new one.
+	transcriptIn(t, b, "-b", "cse_late", "{\"type\":\"queue-operation\",\"content\":\""+marker+"\"}\n")
 	if err := l.waitProof(before, marker); err != nil {
 		t.Fatalf("late proof in another transcript: %v", err)
 	}
