@@ -170,30 +170,32 @@ func sanitizeSystemEventDataForViewer(data map[string]any, viewerUserID int64, a
 	}
 	out := make(map[string]any, len(data))
 	for k, v := range data {
-		switch tv := v.(type) {
-		case string:
-			out[k] = sanitizeSystemTextForViewer(tv, viewerUserID, agentsMap)
-		case []any:
-			cp := make([]any, len(tv))
-			for i, elem := range tv {
-				if s, ok := elem.(string); ok {
-					cp[i] = sanitizeSystemTextForViewer(s, viewerUserID, agentsMap)
-				} else {
-					cp[i] = elem
-				}
-			}
-			out[k] = cp
-		case []string:
-			cp := make([]string, len(tv))
-			for i, s := range tv {
-				cp[i] = sanitizeSystemTextForViewer(s, viewerUserID, agentsMap)
-			}
-			out[k] = cp
-		default:
-			out[k] = v
-		}
+		out[k] = sanitizeSystemEventValueForViewer(v, viewerUserID, agentsMap)
 	}
 	return out
+}
+
+func sanitizeSystemEventValueForViewer(v any, viewerUserID int64, agentsMap map[int64]agentIdentityRow) any {
+	switch tv := v.(type) {
+	case string:
+		return sanitizeSystemTextForViewer(tv, viewerUserID, agentsMap)
+	case map[string]any:
+		return sanitizeSystemEventDataForViewer(tv, viewerUserID, agentsMap)
+	case []any:
+		cp := make([]any, len(tv))
+		for i, elem := range tv {
+			cp[i] = sanitizeSystemEventValueForViewer(elem, viewerUserID, agentsMap)
+		}
+		return cp
+	case []string:
+		cp := make([]string, len(tv))
+		for i, s := range tv {
+			cp[i] = sanitizeSystemTextForViewer(s, viewerUserID, agentsMap)
+		}
+		return cp
+	default:
+		return v
+	}
 }
 
 func maskSignatureForViewer(sig string, own bool) string {
