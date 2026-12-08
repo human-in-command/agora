@@ -80,6 +80,15 @@ func NewRouter(deps Dependencies) http.Handler {
 	if deps.Sessions != nil && deps.Orchestration != nil {
 		deps.Sessions.SetSpawnAttacher(deps.Orchestration)
 	}
+	if deps.Content != nil {
+		if deps.Messaging != nil {
+			deps.Messaging.SetContentService(deps.Content)
+			deps.Content.SetThreadReadChecker(deps.Messaging.CanReadThread)
+		}
+		if deps.Orchestration != nil {
+			deps.Orchestration.SetContentService(deps.Content)
+		}
+	}
 	if deps.Auth != nil && deps.Ephemeral != nil {
 		deps.Auth.SetEphemeralStore(deps.Ephemeral)
 	}

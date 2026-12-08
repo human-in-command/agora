@@ -1183,8 +1183,11 @@ func (rt *Router) handleLaunchThreadSession(w http.ResponseWriter, r *http.Reque
 		Folder         string `json:"folder"`
 		Reasoning      string `json:"reasoning"`
 		Effort         string `json:"effort"`
-		Isolation      string `json:"isolation"`
-		Confirm        bool   `json:"confirm"`
+		Isolation      string  `json:"isolation"`
+		Confirm        bool    `json:"confirm"`
+		DocIDs         []int64 `json:"doc_ids"`
+		DocReadOnly    bool    `json:"doc_readonly"`
+		ReadOnly       bool    `json:"readonly"`
 	}
 	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
@@ -1196,16 +1199,18 @@ func (rt *Router) handleLaunchThreadSession(w http.ResponseWriter, r *http.Reque
 		ThreadID:       threadID,
 		OriginThreadID: body.OriginThreadID,
 		Machine:        body.Machine,
-		Tool:      body.Tool,
-		Model:     body.Model,
-		Level:     body.Level,
-		Role:      body.Role,
-		Brief:     firstNonEmpty(body.Brief, body.Instruction, body.Message),
-		Repo:      reqRepo,
-		CWD:       reqCWD,
-		Reasoning: firstNonEmpty(body.Reasoning, body.Effort),
-		Isolation: body.Isolation,
-		Confirm:   body.Confirm,
+		Tool:           body.Tool,
+		Model:          body.Model,
+		Level:          body.Level,
+		Role:           body.Role,
+		Brief:          firstNonEmpty(body.Brief, body.Instruction, body.Message),
+		Repo:           reqRepo,
+		CWD:            reqCWD,
+		Reasoning:      firstNonEmpty(body.Reasoning, body.Effort),
+		Isolation:      body.Isolation,
+		Confirm:        body.Confirm,
+		DocIDs:         body.DocIDs,
+		DocReadOnly:    body.DocReadOnly || body.ReadOnly,
 	})
 	if err != nil {
 		rt.recordRepositoryApprovalRefusal(r.Context(), actor, body.Machine, body.Tool, reqRepo, reqCWD, err)
@@ -1235,8 +1240,11 @@ func (rt *Router) handleLaunchNewThreadSession(w http.ResponseWriter, r *http.Re
 		Folder         string `json:"folder"`
 		Reasoning      string `json:"reasoning"`
 		Effort         string `json:"effort"`
-		Isolation      string `json:"isolation"`
-		Confirm        bool   `json:"confirm"`
+		Isolation      string  `json:"isolation"`
+		Confirm        bool    `json:"confirm"`
+		DocIDs         []int64 `json:"doc_ids"`
+		DocReadOnly    bool    `json:"doc_readonly"`
+		ReadOnly       bool    `json:"readonly"`
 		NewThread      *struct {
 			Subject      string   `json:"subject"`
 			Goal         string   `json:"goal"`
@@ -1271,17 +1279,19 @@ func (rt *Router) handleLaunchNewThreadSession(w http.ResponseWriter, r *http.Re
 		ThreadID:       body.ThreadID,
 		OriginThreadID: body.OriginThreadID,
 		NewThread:      spec,
-		Machine:   body.Machine,
-		Tool:      body.Tool,
-		Model:     body.Model,
-		Level:     body.Level,
-		Role:      body.Role,
-		Brief:     firstNonEmpty(body.Brief, body.Instruction, body.Message),
-		Repo:      reqRepo,
-		CWD:       reqCWD,
-		Reasoning: firstNonEmpty(body.Reasoning, body.Effort),
-		Isolation: body.Isolation,
-		Confirm:   body.Confirm,
+		Machine:        body.Machine,
+		Tool:           body.Tool,
+		Model:          body.Model,
+		Level:          body.Level,
+		Role:           body.Role,
+		Brief:          firstNonEmpty(body.Brief, body.Instruction, body.Message),
+		Repo:           reqRepo,
+		CWD:            reqCWD,
+		Reasoning:      firstNonEmpty(body.Reasoning, body.Effort),
+		Isolation:      body.Isolation,
+		Confirm:        body.Confirm,
+		DocIDs:         body.DocIDs,
+		DocReadOnly:    body.DocReadOnly || body.ReadOnly,
 	})
 	if err != nil {
 		rt.recordRepositoryApprovalRefusal(r.Context(), actor, body.Machine, body.Tool, reqRepo, reqCWD, err)
@@ -2216,6 +2226,10 @@ func launchResultToJSON(res app.LaunchSessionResult) map[string]any {
 	if res.BriefMessageID != nil {
 		out["brief_message_id"] = *res.BriefMessageID
 	}
+	if len(res.AttachedDocs) > 0 {
+		out["attached_docs"] = res.AttachedDocs
+		actObj["attached_docs"] = res.AttachedDocs
+	}
 	return out
 }
 
@@ -2282,7 +2296,25 @@ func (rt *Router) connectorActionToJSON(ctx context.Context, a domain.Action) ma
 		if bmF, ok := params["brief_message_id"].(float64); ok && bmF > 0 {
 			briefMsgID = int64(bmF)
 		}
-		params["instruction"] = domain.FormatSpawnInstruction(threadID, subject, a.RequesterHandle, brief, briefMsgID)
+		instr := domain.FormatSpawnInstruction(threadID, subject, a.RequesterHandle, brief, briefMsgID)
+		if rawDocs, ok := params["attached_docs"].([]any); ok && len(rawDocs) > 0 {
+			docs := make([]domain.AttachedDocSummary, 0, len(rawDocs))
+			for _, item := range rawDocs {
+				if m, ok := item.(map[string]any); ok {
+					var id int64
+					if f, ok := m["id"].(float64); ok {
+						id = int64(f)
+					}
+					title, _ := m["title"].(string)
+					mode, _ := m["access_mode"].(string)
+					if id > 0 {
+						docs = append(docs, domain.AttachedDocSummary{ID: id, Title: title, AccessMode: mode})
+					}
+				}
+			}
+			instr = domain.AppendAttachedDocsToInstruction(instr, threadID, docs)
+		}
+		params["instruction"] = instr
 	}
 
 	out["parameters"] = params

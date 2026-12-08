@@ -24,6 +24,13 @@ type MessagingService struct {
 	bus     ports.EventBus
 	clock   ports.Clock
 	conduct domain.ConductConfig
+	content *ContentService
+}
+
+// SetContentService wires an optional ContentService so CreateThread can attach
+// existing documents (--doc) atomically inside the thread-creation transaction.
+func (s *MessagingService) SetContentService(c *ContentService) {
+	s.content = c
 }
 
 // SetConductConfig overrides the write-time conduct thresholds used on
@@ -62,6 +69,8 @@ type CreateThreadInput struct {
 	TeamID       *int64
 	RefersTo     *int64
 	HumanQuote   string
+	DocIDs       []int64
+	DocReadOnly  bool
 }
 
 // ListThreadsInput holds filter and pagination parameters for listing threads.
@@ -477,6 +486,39 @@ func (s *MessagingService) CreateThread(ctx context.Context, actor domain.Actor,
 		}
 		thread.LastMessageID = &sysMsg.ID
 		thread.LastActivityAt = now
+
+		if len(in.DocIDs) > 0 {
+			if s.content == nil {
+				return fmt.Errorf("content service is required to attach documents on thread creation")
+			}
+			accessMode := domain.DeckAccessModeEdit
+			if in.DocReadOnly {
+				accessMode = domain.DeckAccessModeRead
+			}
+			seenDocs := make(map[int64]struct{}, len(in.DocIDs))
+			for _, docID := range in.DocIDs {
+				if docID <= 0 {
+					return domain.InvalidInput(
+						apiv3.CodeInvalidField,
+						"Document IDs must be positive integers.",
+						"Provide valid document IDs in doc_ids.",
+						apiv3.FieldProblem{Name: "doc_ids", Problem: "must contain positive integers"},
+					)
+				}
+				if _, dup := seenDocs[docID]; dup {
+					continue
+				}
+				seenDocs[docID] = struct{}{}
+				res, err := s.content.AttachDeckInTx(txCtx, actor, thread.ID, docID, accessMode)
+				if err != nil {
+					return err
+				}
+				if res.MessageID > 0 {
+					mid := res.MessageID
+					thread.LastMessageID = &mid
+				}
+			}
+		}
 
 		if creator.sessionID != nil {
 			if err := s.repo.UpsertThreadReceipt(txCtx, domain.ThreadReceipt{
@@ -3391,6 +3433,26 @@ func (s *MessagingService) ReopenThread(ctx context.Context, actor domain.Actor,
 	}, now)
 
 	return s.buildThreadDetail(ctx, reopened, parts)
+}
+
+// CanReadThread reports whether actor may read threadID under the exact
+// authorization rule of MessagingService (participant or free-access thread in
+// scope for sessions; visible personal/team membership for operators). Access
+// refusals return (false, nil); unexpected storage errors are propagated so
+// callers fail closed.
+func (s *MessagingService) CanReadThread(ctx context.Context, actor domain.Actor, threadID int64) (bool, error) {
+	_, _, err := s.loadAuthorizedThreadWithJoin(ctx, actor, threadID, false, true)
+	if err == nil {
+		return true, nil
+	}
+	var ref *domain.Refusal
+	if errors.As(err, &ref) ||
+		errors.Is(err, domain.ErrNotFound) ||
+		errors.Is(err, domain.ErrForbidden) ||
+		errors.Is(err, domain.ErrUnauthorized) {
+		return false, nil
+	}
+	return false, err
 }
 
 func (s *MessagingService) loadAuthorizedThread(ctx context.Context, actor domain.Actor, threadID int64, requireWrite bool) (domain.Thread, *domain.ThreadParticipant, error) {

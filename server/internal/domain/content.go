@@ -80,13 +80,16 @@ var AllowedAttachmentContentTypes = map[string]struct{}{
 
 // ThreadSummary holds minimal thread metadata needed by content operations.
 type ThreadSummary struct {
-	ID            int64
-	Subject       string
-	State         string
-	Scope         string
-	OwnerUserID   *int64
-	TeamID        *int64
-	LastMessageID *int64
+	ID             int64
+	Subject        string
+	State          string
+	Scope          string
+	Access         string
+	TeamVisibility string
+	OwnerUserID    *int64
+	TeamID         *int64
+	CreatedBy      int64
+	LastMessageID  *int64
 }
 
 // ActorIdentity describes the author of a document, attachment, deck, or remark.
@@ -129,6 +132,7 @@ type Document struct {
 	PinnedAt       *time.Time
 	PinnedBy       string
 	CreatedAt      time.Time
+	AttachedAt     *time.Time
 	ArchivedAt     *time.Time
 	ArchivedBy     string
 	RemarkCount    int
@@ -278,29 +282,35 @@ func SplitSectionContent(content string) (string, *string) {
 
 // Deck represents a structured review deck or backing document container.
 type Deck struct {
-	ID               int64
-	ThreadID         int64
-	Title            string
-	OwnerAgent       int64
-	CreatedSession   *int64
-	Owner            ActorIdentity
-	Nature           string
-	Choices          []DeckChoice
-	Audience         string
-	State            string
-	Round            int
-	ReadyAt          *time.Time
-	ReadyBy          *int64
-	ReadySession     *int64
-	ReviewedAt       *time.Time
-	LegacyDocumentID *int64
-	CreatedAt        time.Time
-	ArchivedAt       *time.Time
-	ArchivedBy       string
-	PinnedAt         *time.Time
-	PinnedBy         string
-	Blocks           []Block
-	GlobalRemarks    []BlockRemark
+	ID                     int64
+	ThreadID               int64
+	OriginThreadID         int64
+	OriginThreadSubject    string
+	IsOrigin               bool
+	AccessMode             string
+	OriginHasActiveGateway bool
+	AttachedThreads        []DeckThreadLink
+	Title                  string
+	OwnerAgent             int64
+	CreatedSession         *int64
+	Owner                  ActorIdentity
+	Nature                 string
+	Choices                []DeckChoice
+	Audience               string
+	State                  string
+	Round                  int
+	ReadyAt                *time.Time
+	ReadyBy                *int64
+	ReadySession           *int64
+	ReviewedAt             *time.Time
+	LegacyDocumentID       *int64
+	CreatedAt              time.Time
+	ArchivedAt             *time.Time
+	ArchivedBy             string
+	PinnedAt               *time.Time
+	PinnedBy               string
+	Blocks                 []Block
+	GlobalRemarks          []BlockRemark
 }
 
 // Block represents an ordered item inside a review deck.

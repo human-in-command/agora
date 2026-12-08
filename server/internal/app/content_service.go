@@ -26,20 +26,28 @@ const gatewayCodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 // ContentService implements use cases for documents, attachments, review decks,
 // guest gateways, and AEAD-encrypted secrets.
 type ContentService struct {
-	tx             ports.TxManager
-	repo           ports.ContentRepository
-	objects        ports.ObjectStore
-	bus            ports.EventBus
-	clock          ports.Clock
-	secretKeys     domain.SecretKeyRing
-	pendingCodesMu sync.RWMutex
-	pendingCodes   map[int64]string
+	tx                ports.TxManager
+	repo              ports.ContentRepository
+	objects           ports.ObjectStore
+	bus               ports.EventBus
+	clock             ports.Clock
+	secretKeys        domain.SecretKeyRing
+	threadReadChecker func(ctx context.Context, actor domain.Actor, threadID int64) (bool, error)
+	pendingCodesMu    sync.RWMutex
+	pendingCodes      map[int64]string
 }
 
 // SetEventBus attaches a real-time EventBus so targeted deck breadcrumbs wake
 // the recipient's connector immediately on machine_<id>.
 func (s *ContentService) SetEventBus(bus ports.EventBus) {
 	s.bus = bus
+}
+
+// SetThreadReadChecker attaches the canonical thread-read authorization check
+// (MessagingService.CanReadThread) so cross-thread attachment, remark, and
+// proposal visibility strictly follows the messaging authorization rules.
+func (s *ContentService) SetThreadReadChecker(fn func(ctx context.Context, actor domain.Actor, threadID int64) (bool, error)) {
+	s.threadReadChecker = fn
 }
 
 type agentMachineResolver interface {
@@ -388,7 +396,11 @@ func (s *ContentService) ReplaceDocumentVersion(ctx context.Context, actor domai
 			}
 			return err
 		}
-		if err := s.CanEditDeck(txCtx, actor, cur.CreatedBy); err != nil {
+		if cur.DeckID != nil {
+			if err := s.checkDeckEditableInThreadTx(txCtx, actor, threadID, *cur.DeckID); err != nil {
+				return err
+			}
+		} else if err := s.CanEditDeck(txCtx, actor, cur.CreatedBy); err != nil {
 			return err
 		}
 		if cur.ArchivedAt != nil {
@@ -732,12 +744,44 @@ func (s *ContentService) CreateDeck(ctx context.Context, actor domain.Actor, thr
 	return deck, nil
 }
 
-// ListDecks returns review decks belonging to threadID.
+// ListDecks returns review decks attached to threadID.
 func (s *ContentService) ListDecks(ctx context.Context, actor domain.Actor, threadID int64, includeArchived bool, limit int) ([]domain.Deck, error) {
 	if _, err := s.requireThreadReadable(ctx, actor, threadID); err != nil {
 		return nil, err
 	}
-	return s.repo.ListDecks(ctx, threadID, includeArchived, clampLimit(limit))
+	decks, err := s.repo.ListDecks(ctx, threadID, includeArchived, clampLimit(limit))
+	if err != nil {
+		return nil, err
+	}
+	now := s.clock.Now().UTC()
+	gwCache := make(map[int64]bool, len(decks))
+	var candidateTIDs []int64
+	for i := range decks {
+		for _, l := range decks[i].AttachedThreads {
+			candidateTIDs = append(candidateTIDs, l.ThreadID)
+		}
+	}
+	readable, err := s.FilterReadableThreadIDs(ctx, actor, threadID, candidateTIDs)
+	if err != nil {
+		return nil, err
+	}
+	for i := range decks {
+		originID := decks[i].OriginThreadID
+		if originID <= 0 {
+			originID = decks[i].ThreadID
+			decks[i].OriginThreadID = originID
+		}
+		hasGW, ok := gwCache[originID]
+		if !ok {
+			if pol, pErr := s.repo.GetThreadDeckPolicy(ctx, originID, now); pErr == nil {
+				hasGW = pol.HasActiveGateway
+			}
+			gwCache[originID] = hasGW
+		}
+		decks[i].OriginHasActiveGateway = hasGW
+		decks[i].AttachedThreads = filterDeckThreadsForActor(actor, threadID, decks[i].IsOrigin, decks[i].AttachedThreads, readable)
+	}
+	return decks, nil
 }
 
 // GetDeck returns a review deck with its ordered blocks, remarks, and proposals.
@@ -745,11 +789,11 @@ func (s *ContentService) GetDeck(ctx context.Context, actor domain.Actor, thread
 	if _, err := s.requireThreadReadable(ctx, actor, threadID); err != nil {
 		return domain.Deck{}, err
 	}
-	deck, err := s.repo.GetDeck(ctx, threadID, deckID, includeArchived)
+	deck, err := s.getDeckResolvingLegacy(ctx, threadID, deckID, includeArchived)
 	if err != nil {
-		if errors.Is(err, domain.ErrNotFound) {
-			return domain.Deck{}, domain.NotFound(apiv3.CodeNotFound, "Deck not found.", "Verify the deck ID.")
-		}
+		return domain.Deck{}, err
+	}
+	if err := s.enrichDeckForActor(ctx, actor, threadID, &deck); err != nil {
 		return domain.Deck{}, err
 	}
 	return deck, nil
@@ -762,13 +806,92 @@ func (s *ContentService) GetDeckForRound(ctx context.Context, actor domain.Actor
 		return domain.Deck{}, nil, err
 	}
 	deck, rounds, err := s.repo.GetDeckForRound(ctx, threadID, deckID, includeArchived, round)
+	if errors.Is(err, domain.ErrNotFound) {
+		if resolved, rErr := s.repo.ResolveLegacyDocumentDeckID(ctx, deckID); rErr == nil && resolved != deckID {
+			deck, rounds, err = s.repo.GetDeckForRound(ctx, threadID, resolved, includeArchived, round)
+		}
+	}
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
 			return domain.Deck{}, nil, domain.NotFound(apiv3.CodeNotFound, "Deck not found.", "Verify the deck ID.")
 		}
 		return domain.Deck{}, nil, err
 	}
+	if err := s.enrichDeckForActor(ctx, actor, threadID, &deck); err != nil {
+		return domain.Deck{}, nil, err
+	}
 	return deck, rounds, nil
+}
+
+func (s *ContentService) getDeckResolvingLegacy(ctx context.Context, threadID, deckID int64, includeArchived bool) (domain.Deck, error) {
+	deck, err := s.repo.GetDeck(ctx, threadID, deckID, includeArchived)
+	if errors.Is(err, domain.ErrNotFound) {
+		if resolved, rErr := s.repo.ResolveLegacyDocumentDeckID(ctx, deckID); rErr == nil && resolved != deckID {
+			deck, err = s.repo.GetDeck(ctx, threadID, resolved, includeArchived)
+		}
+	}
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return domain.Deck{}, domain.NotFound(apiv3.CodeNotFound, "Deck not found.", "Verify the deck ID.")
+		}
+		return domain.Deck{}, err
+	}
+	return deck, nil
+}
+
+func (s *ContentService) enrichDeckForActor(ctx context.Context, actor domain.Actor, threadID int64, deck *domain.Deck) error {
+	if deck == nil {
+		return nil
+	}
+	if deck.OriginThreadID <= 0 {
+		deck.OriginThreadID = deck.ThreadID
+	}
+	if pol, err := s.repo.GetThreadDeckPolicy(ctx, deck.OriginThreadID, s.clock.Now().UTC()); err == nil {
+		deck.OriginHasActiveGateway = pol.HasActiveGateway
+	}
+	candidateTIDs := make([]int64, 0, len(deck.AttachedThreads)+len(deck.GlobalRemarks))
+	for _, l := range deck.AttachedThreads {
+		candidateTIDs = append(candidateTIDs, l.ThreadID)
+	}
+	for _, rm := range deck.GlobalRemarks {
+		candidateTIDs = append(candidateTIDs, rm.ThreadID)
+	}
+	for i := range deck.Blocks {
+		for _, rm := range deck.Blocks[i].Remarks {
+			candidateTIDs = append(candidateTIDs, rm.ThreadID)
+		}
+		for _, p := range deck.Blocks[i].OpenProposals {
+			candidateTIDs = append(candidateTIDs, p.ThreadID)
+		}
+	}
+	readable, err := s.FilterReadableThreadIDs(ctx, actor, threadID, candidateTIDs)
+	if err != nil {
+		return err
+	}
+	deck.AttachedThreads = filterDeckThreadsForActor(actor, threadID, deck.IsOrigin, deck.AttachedThreads, readable)
+	deck.GlobalRemarks = domain.FilterDeckRemarksByReadableThreads(deck.GlobalRemarks, readable)
+	for i := range deck.Blocks {
+		deck.Blocks[i].Remarks = domain.FilterDeckRemarksByReadableThreads(deck.Blocks[i].Remarks, readable)
+		deck.Blocks[i].OpenProposals = domain.FilterBlockProposalsByReadableThreads(deck.Blocks[i].OpenProposals, readable)
+	}
+	return nil
+}
+
+func filterDeckThreadsForActor(actor domain.Actor, threadID int64, isOrigin bool, links []domain.DeckThreadLink, readable map[int64]bool) []domain.DeckThreadLink {
+	if len(links) == 0 || len(readable) == 0 {
+		return nil
+	}
+	out := make([]domain.DeckThreadLink, 0, len(links))
+	for _, l := range links {
+		if !readable[l.ThreadID] {
+			continue
+		}
+		if actor.Kind != domain.ActorOperator && !isOrigin && !l.IsOrigin && l.ThreadID != threadID {
+			continue
+		}
+		out = append(out, l)
+	}
+	return out
 }
 
 // SetDeckReady transitions a document between draft and ready states.
@@ -791,14 +914,12 @@ func (s *ContentService) SetDeckReady(ctx context.Context, actor domain.Actor, t
 	now := s.clock.Now().UTC()
 	var res SetDeckReadyResult
 	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
-		cur, err := s.repo.GetDeck(txCtx, threadID, deckID, true)
+		cur, err := s.getDeckResolvingLegacy(txCtx, threadID, deckID, true)
 		if err != nil {
-			if errors.Is(err, domain.ErrNotFound) {
-				return domain.NotFound(apiv3.CodeNotFound, "Deck not found.", "Verify the deck ID.")
-			}
 			return err
 		}
-		if err := s.CanEditDeck(txCtx, actor, cur.OwnerAgent); err != nil {
+		deckID = cur.ID
+		if err := s.checkDeckEditableInThreadTx(txCtx, actor, threadID, deckID); err != nil {
 			return err
 		}
 		if withdraw {
@@ -859,9 +980,10 @@ func (s *ContentService) SetDeckReady(ctx context.Context, actor domain.Actor, t
 	return res, nil
 }
 
-// GetBlockDetail returns a block with author, section, remarks and open proposals.
-// Callers must have authorised thread access beforehand.
-func (s *ContentService) GetBlockDetail(ctx context.Context, threadID, blockID int64) (domain.Block, error) {
+// GetBlockDetail returns a block with author, section, remarks and open
+// proposals filtered to threads readable by actor. Callers must have authorised
+// thread access beforehand.
+func (s *ContentService) GetBlockDetail(ctx context.Context, actor domain.Actor, threadID, blockID int64) (domain.Block, error) {
 	b, err := s.repo.GetBlockDetail(ctx, threadID, blockID)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
@@ -869,6 +991,19 @@ func (s *ContentService) GetBlockDetail(ctx context.Context, threadID, blockID i
 		}
 		return domain.Block{}, err
 	}
+	candidateTIDs := make([]int64, 0, len(b.Remarks)+len(b.OpenProposals))
+	for _, rm := range b.Remarks {
+		candidateTIDs = append(candidateTIDs, rm.ThreadID)
+	}
+	for _, p := range b.OpenProposals {
+		candidateTIDs = append(candidateTIDs, p.ThreadID)
+	}
+	readable, err := s.FilterReadableThreadIDs(ctx, actor, threadID, candidateTIDs)
+	if err != nil {
+		return domain.Block{}, err
+	}
+	b.Remarks = domain.FilterDeckRemarksByReadableThreads(b.Remarks, readable)
+	b.OpenProposals = domain.FilterBlockProposalsByReadableThreads(b.OpenProposals, readable)
 	return b, nil
 }
 
@@ -939,17 +1074,15 @@ func (s *ContentService) AddBlock(ctx context.Context, actor domain.Actor, threa
 	now := s.clock.Now().UTC()
 	var created domain.Block
 	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
-		deck, err := s.repo.GetDeck(txCtx, threadID, deckID, true)
+		deck, err := s.getDeckResolvingLegacy(txCtx, threadID, deckID, true)
 		if err != nil {
-			if errors.Is(err, domain.ErrNotFound) {
-				return domain.NotFound(apiv3.CodeNotFound, "Deck not found.", "Verify the deck ID.")
-			}
 			return err
 		}
+		deckID = deck.ID
 		if deck.ArchivedAt != nil {
 			return domain.Conflict(apiv3.CodeDocumentArchived, "Cannot add a block to an archived deck.", "Restore the deck first.")
 		}
-		if err := s.CanEditDeck(txCtx, actor, deck.OwnerAgent); err != nil {
+		if err := s.checkDeckEditableInThreadTx(txCtx, actor, threadID, deckID); err != nil {
 			return err
 		}
 		blockRound := deck.Round
@@ -1010,7 +1143,7 @@ func (s *ContentService) AddBlock(ctx context.Context, actor domain.Actor, threa
 		b, err := s.repo.CreateBlock(txCtx, domain.Block{
 			Status:         initialStatus,
 			DeckID:         deckID,
-			ThreadID:       threadID,
+			ThreadID:       deck.OriginThreadID,
 			Position:       targetPos,
 			Round:          blockRound,
 			Type:           blockType,
@@ -1330,12 +1463,25 @@ func (s *ContentService) CreateBlockProposal(ctx context.Context, actor domain.A
 	return created, nil
 }
 
-// ListBlockProposals returns proposals attached to a block.
+// ListBlockProposals returns proposals attached to a block, filtered to
+// threads readable by actor.
 func (s *ContentService) ListBlockProposals(ctx context.Context, actor domain.Actor, threadID, blockID int64) ([]domain.BlockProposal, error) {
 	if _, err := s.requireThreadReadable(ctx, actor, threadID); err != nil {
 		return nil, err
 	}
-	return s.repo.ListBlockProposals(ctx, threadID, blockID)
+	props, err := s.repo.ListBlockProposals(ctx, threadID, blockID)
+	if err != nil {
+		return nil, err
+	}
+	candidateTIDs := make([]int64, 0, len(props))
+	for _, p := range props {
+		candidateTIDs = append(candidateTIDs, p.ThreadID)
+	}
+	readable, err := s.FilterReadableThreadIDs(ctx, actor, threadID, candidateTIDs)
+	if err != nil {
+		return nil, err
+	}
+	return domain.FilterBlockProposalsByReadableThreads(props, readable), nil
 }
 
 // --- Guest Gateways ---
@@ -2238,7 +2384,24 @@ func (s *ContentService) GetGatewayDocument(ctx context.Context, actor domain.Ac
 	doc, err := s.repo.GetDocument(ctx, gw.ThreadID, docID)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
-			return domain.Document{}, domain.NotFound(apiv3.CodeNotFound, "Document not found in this thread.", "Verify the document ID.")
+			// Also support decks attached directly to the gateway thread that do
+			// not have a backing legacy documents row. Internal remarks and thread
+			// topology are never included in the projected document.
+			deck, derr := s.repo.GetDeck(ctx, gw.ThreadID, docID, false)
+			if derr != nil {
+				if errors.Is(derr, domain.ErrNotFound) {
+					return domain.Document{}, domain.NotFound(apiv3.CodeNotFound, "Document not found in this thread.", "Verify the document ID.")
+				}
+				return domain.Document{}, derr
+			}
+			if deck.IsOrigin || deck.ArchivedAt != nil {
+				return domain.Document{}, domain.NotFound(apiv3.CodeNotFound, "Document not found in this thread.", "Verify the document ID.")
+			}
+			projected := projectAttachedDeckForGateway(deck, gw.ThreadID)
+			if !isGatewayDocumentVisible(gw, projected, deck.State) {
+				return domain.Document{}, domain.NotFound(apiv3.CodeNotFound, "Document not found in this thread.", "Verify the document ID.")
+			}
+			return projected, nil
 		}
 		return domain.Document{}, err
 	}
@@ -2325,7 +2488,11 @@ func isGatewayDocumentVisible(gw domain.GatewayRecord, doc domain.Document, deck
 	if deckState == "draft" {
 		return false
 	}
-	if !gw.IncludeHistory && doc.CreatedAt.Before(gw.CreatedAt) {
+	effectiveAt := doc.CreatedAt
+	if doc.AttachedAt != nil && doc.AttachedAt.After(effectiveAt) {
+		effectiveAt = *doc.AttachedAt
+	}
+	if !gw.IncludeHistory && effectiveAt.Before(gw.CreatedAt) {
 		return false
 	}
 	return true
@@ -2389,20 +2556,20 @@ func (s *ContentService) buildGuestView(ctx context.Context, gw domain.GatewayRe
 	if err != nil {
 		return GuestView{}, err
 	}
-	deckStateByID := make(map[int64]string)
-	if len(docs) > 0 {
-		decks, err := s.repo.ListDecks(ctx, gw.ThreadID, false, apiv3.PageLimitDefault)
-		if err != nil {
-			return GuestView{}, err
-		}
-		for _, dk := range decks {
-			deckStateByID[dk.ID] = dk.State
-		}
+	decks, err := s.repo.ListDecks(ctx, gw.ThreadID, false, apiv3.PageLimitDefault)
+	if err != nil {
+		return GuestView{}, err
 	}
+	deckStateByID := make(map[int64]string, len(decks))
+	for _, dk := range decks {
+		deckStateByID[dk.ID] = dk.State
+	}
+	seenDeckIDs := make(map[int64]struct{}, len(docs))
 	visibleDocs := make([]domain.Document, 0, len(docs))
 	for _, doc := range docs {
 		deckState := ""
 		if doc.DeckID != nil {
+			seenDeckIDs[*doc.DeckID] = struct{}{}
 			st, ok := deckStateByID[*doc.DeckID]
 			if !ok {
 				deck, err := s.repo.GetDeck(ctx, gw.ThreadID, *doc.DeckID, false)
@@ -2424,6 +2591,20 @@ func (s *ContentService) buildGuestView(ctx context.Context, gw domain.GatewayRe
 			visibleDocs = append(visibleDocs, doc)
 		}
 	}
+	// Surface attached block-decks (without a legacy documents row) once
+	// explicitly shared into the gateway thread by the human owner.
+	for _, dk := range decks {
+		if dk.IsOrigin || dk.ArchivedAt != nil {
+			continue
+		}
+		if _, exists := seenDeckIDs[dk.ID]; exists {
+			continue
+		}
+		projected := projectAttachedDeckForGateway(dk, gw.ThreadID)
+		if isGatewayDocumentVisible(gw, projected, dk.State) {
+			visibleDocs = append(visibleDocs, projected)
+		}
+	}
 	return GuestView{
 		Gateway:       gw,
 		Thread:        thread,
@@ -2434,6 +2615,56 @@ func (s *ContentService) buildGuestView(ctx context.Context, gw domain.GatewayRe
 	}, nil
 }
 
+// projectAttachedDeckForGateway builds a sanitized document view of a deck
+// attached into a gateway thread. It excludes internal remarks, proposals,
+// origin thread identifiers, and other attached threads.
+func projectAttachedDeckForGateway(deck domain.Deck, gatewayThreadID int64) domain.Document {
+	var parts []string
+	maxVersion := 1
+	for _, b := range deck.Blocks {
+		if b.ArchivedAt != nil {
+			continue
+		}
+		if b.Version > maxVersion {
+			maxVersion = b.Version
+		}
+		switch b.Type {
+		case "section", "text":
+			if b.Content != nil && strings.TrimSpace(*b.Content) != "" {
+				parts = append(parts, *b.Content)
+			}
+		case "attachment", "file":
+			if b.Caption != nil && strings.TrimSpace(*b.Caption) != "" {
+				parts = append(parts, *b.Caption)
+			}
+		}
+	}
+	var attachedAt *time.Time
+	for _, l := range deck.AttachedThreads {
+		if l.ThreadID == gatewayThreadID {
+			t := l.AttachedAt
+			attachedAt = &t
+			break
+		}
+	}
+	deckID := deck.ID
+	author := deck.Owner
+	author.Name = sanitizeGuestAuthorDisplay(author.AgentType, author.Name)
+	return domain.Document{
+		ID:         deck.ID,
+		ThreadID:   gatewayThreadID,
+		DeckID:     &deckID,
+		Title:      deck.Title,
+		Content:    strings.Join(parts, "\n\n"),
+		Audience:   deck.Audience,
+		Version:    maxVersion,
+		CreatedBy:  deck.OwnerAgent,
+		CreatedAt:  deck.CreatedAt,
+		AttachedAt: attachedAt,
+		Author:     author,
+	}
+}
+
 // isGatewaySystemLineReadable reports whether a guest gateway may see a thread
 // message. System lines describing another guest's lifecycle or internal
 // gateway proposals are hidden from external guests.
@@ -2441,11 +2672,17 @@ func isGatewaySystemLineReadable(kind, event string, eventData map[string]any, g
 	if kind != "system" && kind != "systeme" {
 		return true
 	}
-	if event == "gateway_proposal" || event == "gateway_proposal_decided" {
+	if event == "gateway_proposal" || event == "gateway_proposal_decided" ||
+		event == "deck_attached" || event == "deck_detached" {
 		return false
 	}
 	if len(eventData) == 0 {
 		return true
+	}
+	if event == "document" {
+		if act, _ := eventData["action"].(string); act == "attach" || act == "detach" || act == "access_mode" {
+			return false
+		}
 	}
 	par, _ := eventData["par"].(string)
 	by, _ := eventData["by"].(string)
@@ -3088,6 +3325,34 @@ func (s *ContentService) CanEditDeck(ctx context.Context, actor domain.Actor, ow
 	return nil
 }
 
+// CanEditDeckInThread enforces both collaborative same-account ownership and
+// multi-thread attachment edit rules (read-only attachment or active guest on
+// the origin thread).
+func (s *ContentService) CanEditDeckInThread(ctx context.Context, actor domain.Actor, deck domain.Deck) error {
+	if err := s.CanEditDeck(ctx, actor, deck.OwnerAgent); err != nil {
+		return err
+	}
+	originID := deck.OriginThreadID
+	if originID <= 0 {
+		originID = deck.ThreadID
+	}
+	if ref := domain.CanEditAttachedDeck(domain.EditAttachedDeckInput{
+		IsOrigin:               deck.IsOrigin,
+		AccessMode:             deck.AccessMode,
+		OriginThreadID:         originID,
+		OriginHasActiveGateway: deck.OriginHasActiveGateway,
+	}); ref != nil {
+		return ref
+	}
+	return nil
+}
+
+// RequireThreadReadable checks whether actor may read threadID, returning 404
+// when the thread does not exist or lies outside the actor's scope.
+func (s *ContentService) RequireThreadReadable(ctx context.Context, actor domain.Actor, threadID int64) (domain.ThreadSummary, error) {
+	return s.requireThreadReadable(ctx, actor, threadID)
+}
+
 func (s *ContentService) requireThreadReadable(ctx context.Context, actor domain.Actor, threadID int64) (domain.ThreadSummary, error) {
 	if actor.Kind == domain.ActorGateway {
 		return domain.ThreadSummary{}, domain.Unauthorized(
@@ -3105,22 +3370,14 @@ func (s *ContentService) requireThreadReadable(ctx context.Context, actor domain
 	}
 	if actor.Kind == domain.ActorOperator || (actor.Kind == domain.ActorMachine && actor.MachineIsOperator) {
 		if actor.UserID <= 0 {
-			return domain.ThreadSummary{}, domain.Forbidden(
-				apiv3.CodeOutOfScope,
-				"You do not have access to this thread.",
-				"Verify that the thread belongs to your account or team.",
-			)
+			return domain.ThreadSummary{}, domain.NotFound(apiv3.CodeNotFound, "Thread not found.", "Verify the thread ID.")
 		}
 		ok, err := s.repo.IsUserThreadMember(ctx, threadID, actor.UserID)
 		if err != nil {
 			return domain.ThreadSummary{}, err
 		}
 		if !ok {
-			return domain.ThreadSummary{}, domain.Forbidden(
-				apiv3.CodeOutOfScope,
-				"You do not have access to this thread.",
-				"Verify that the thread belongs to your account or team.",
-			)
+			return domain.ThreadSummary{}, domain.NotFound(apiv3.CodeNotFound, "Thread not found.", "Verify the thread ID.")
 		}
 		return thread, nil
 	}
@@ -3128,6 +3385,26 @@ func (s *ContentService) requireThreadReadable(ctx context.Context, actor domain
 		ok, err := s.repo.IsThreadParticipant(ctx, threadID, actor.AgentID)
 		if err != nil {
 			return domain.ThreadSummary{}, err
+		}
+		if thread.Scope == domain.ThreadScopeTeam {
+			hasTeamScope := false
+			if thread.TeamID != nil && *thread.TeamID > 0 && actor.AgentID > 0 {
+				var sidPtr *int64
+				if actor.SessionID > 0 {
+					sid := actor.SessionID
+					sidPtr = &sid
+				}
+				scoped, err := s.repo.HasSessionTeamThreadScope(ctx, threadID, *thread.TeamID, actor.AgentID, sidPtr)
+				if err != nil {
+					return domain.ThreadSummary{}, err
+				}
+				hasTeamScope = scoped
+			}
+			if !domain.IsThreadInSessionScope(actor, thread, hasTeamScope) {
+				return domain.ThreadSummary{}, domain.NotFound(apiv3.CodeNotFound, "Thread not found.", "Verify the thread ID.")
+			}
+		} else if !ok && !domain.IsThreadInSessionScope(actor, thread, false) {
+			return domain.ThreadSummary{}, domain.NotFound(apiv3.CodeNotFound, "Thread not found.", "Verify the thread ID.")
 		}
 		if !ok {
 			return domain.ThreadSummary{}, domain.Forbidden(
@@ -3369,4 +3646,769 @@ func (c *ceilingReader) Read(p []byte) (int, error) {
 	n, err := c.r.Read(p)
 	c.remaining -= int64(n)
 	return n, err
+}
+
+// --- Multi-thread document attachment (deck_threads) ---
+
+// AttachDeckResult summarizes a deck attachment into a target thread.
+type AttachDeckResult struct {
+	DeckID              int64
+	Title               string
+	OriginThreadID      int64
+	TargetThreadID      int64
+	AccessMode          string
+	EffectiveAccessMode string
+	AlreadyAttached     bool
+	MessageID           int64
+}
+
+// DetachDeckResult summarizes detaching a deck from an attached thread.
+type DetachDeckResult struct {
+	DeckID         int64
+	Title          string
+	OriginThreadID int64
+	TargetThreadID int64
+	MessageID      int64
+}
+
+func (s *ContentService) actorInThreadPolicyScope(ctx context.Context, actor domain.Actor, pol domain.ThreadDeckPolicy) (bool, error) {
+	switch actor.Kind {
+	case domain.ActorOperator:
+		if actor.UserID <= 0 {
+			return false, nil
+		}
+		return s.repo.IsUserThreadMember(ctx, pol.ID, actor.UserID)
+	case domain.ActorSession:
+		hasTeamScope := false
+		if pol.Scope == domain.ThreadScopeTeam && pol.TeamID != nil && *pol.TeamID > 0 && actor.AgentID > 0 {
+			var sidPtr *int64
+			if actor.SessionID > 0 {
+				sid := actor.SessionID
+				sidPtr = &sid
+			}
+			ok, err := s.repo.HasSessionTeamThreadScope(ctx, pol.ID, *pol.TeamID, actor.AgentID, sidPtr)
+			if err != nil {
+				return false, err
+			}
+			hasTeamScope = ok
+		}
+		return domain.IsThreadInSessionScope(actor, domain.ThreadSummary{
+			ID:          pol.ID,
+			Scope:       pol.Scope,
+			OwnerUserID: pol.OwnerUserID,
+			TeamID:      pol.TeamID,
+		}, hasTeamScope), nil
+	default:
+		return false, nil
+	}
+}
+
+// AttachDeck attaches a live document (accepting decks.id or legacy
+// documents.id) to targetThreadID inside a single transaction.
+func (s *ContentService) AttachDeck(ctx context.Context, actor domain.Actor, targetThreadID, rawDocID int64, accessModeRaw string) (AttachDeckResult, error) {
+	var res AttachDeckResult
+	err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		var txErr error
+		res, txErr = s.AttachDeckInTx(txCtx, actor, targetThreadID, rawDocID, accessModeRaw)
+		return txErr
+	})
+	if err != nil {
+		return AttachDeckResult{}, err
+	}
+	return res, nil
+}
+
+// AttachDeckInTx validates and records a deck_threads attachment inside an
+// existing transaction (used by AttachDeck, CreateThread, and LaunchSession).
+func (s *ContentService) AttachDeckInTx(txCtx context.Context, actor domain.Actor, targetThreadID, rawDocID int64, accessModeRaw string) (AttachDeckResult, error) {
+	accessMode, ref := domain.NormalizeDeckAccessMode(accessModeRaw)
+	if ref != nil {
+		return AttachDeckResult{}, ref
+	}
+	now := s.clock.Now().UTC()
+
+	if !actor.IsAuthenticated() {
+		return AttachDeckResult{}, domain.Unauthorized(apiv3.CodeMissingToken, "Authentication is required to attach a document.", "Authenticate as a participating session or operator.")
+	}
+	if actor.Kind == domain.ActorGateway {
+		return AttachDeckResult{}, domain.Forbidden(apiv3.CodeAccessDenied, "External guests cannot attach documents to other threads.", "Ask an internal participant or the thread owner.")
+	}
+	if actor.Kind != domain.ActorOperator && actor.Kind != domain.ActorSession {
+		return AttachDeckResult{}, domain.Forbidden(apiv3.CodeSessionRequired, "A participating session or operator credential is required.", "Provide X-Agora-Session or sign in as an operator.")
+	}
+
+	targetPol, err := s.repo.GetThreadDeckPolicy(txCtx, targetThreadID, now)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return AttachDeckResult{}, domain.NotFound(apiv3.CodeNotFound, "Thread not found.", "Verify the target thread ID.")
+		}
+		return AttachDeckResult{}, err
+	}
+	inTargetScope, err := s.actorInThreadPolicyScope(txCtx, actor, targetPol)
+	if err != nil {
+		return AttachDeckResult{}, err
+	}
+	if !inTargetScope {
+		return AttachDeckResult{}, domain.NotFound(apiv3.CodeNotFound, "Thread not found.", "Verify the target thread ID.")
+	}
+
+	deckID, err := s.repo.ResolveDeckID(txCtx, rawDocID)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return AttachDeckResult{}, domain.NotFound(apiv3.CodeNotFound, "Document not found.", "Verify the document ID.")
+		}
+		return AttachDeckResult{}, err
+	}
+	info, err := s.repo.GetDeckPolicyInfo(txCtx, deckID, now)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return AttachDeckResult{}, domain.NotFound(apiv3.CodeNotFound, "Document not found.", "Verify the document ID.")
+		}
+		return AttachDeckResult{}, err
+	}
+
+	inOriginScope, err := s.actorInThreadPolicyScope(txCtx, actor, info.OriginThread)
+	if err != nil {
+		return AttachDeckResult{}, err
+	}
+
+	var (
+		inOrigin        bool
+		inAnyAttached   bool
+		inTarget        bool
+		isOriginCreator bool
+	)
+	if actor.Kind == domain.ActorSession && actor.AgentID > 0 {
+		inTarget, err = s.repo.IsThreadParticipant(txCtx, targetThreadID, actor.AgentID)
+		if err != nil {
+			return AttachDeckResult{}, err
+		}
+		inOrigin, err = s.repo.IsThreadParticipant(txCtx, info.OriginThread.ID, actor.AgentID)
+		if err != nil {
+			return AttachDeckResult{}, err
+		}
+		inAnyAttached, err = s.repo.IsAgentParticipantInAnyThread(txCtx, actor.AgentID, info.AttachedThreadIDs)
+		if err != nil {
+			return AttachDeckResult{}, err
+		}
+		isOriginCreator = info.OriginThread.CreatedBy == actor.AgentID
+	}
+
+	if ref := domain.CanAttachDeck(domain.AttachDeckInput{
+		Actor:                actor,
+		OriginThread:         info.OriginThread,
+		TargetThread:         targetPol,
+		DeckArchived:         info.ArchivedAt != nil,
+		ActorInOriginScope:   inOriginScope,
+		ActorInTargetScope:   inTargetScope,
+		ActorInOrigin:        inOrigin,
+		ActorInAnyAttached:   inAnyAttached,
+		ActorInTarget:        inTarget,
+		ActorIsOriginCreator: isOriginCreator,
+	}); ref != nil {
+		return AttachDeckResult{}, ref
+	}
+
+	var (
+		actorAgentID   *int64
+		actorSessionID *int64
+		whoName        = actor.Handle()
+		par            = "agent"
+	)
+	if actor.Kind == domain.ActorOperator {
+		par = "humain"
+		if actor.UserLogin != "" {
+			whoName = actor.UserLogin
+		}
+		aid, err := s.repo.EnsureHumanAgent(txCtx, actor.UserID, actor.UserLogin, now)
+		if err != nil {
+			return AttachDeckResult{}, err
+		}
+		actorAgentID = &aid
+	} else if actor.Kind == domain.ActorSession && actor.AgentID > 0 {
+		aid := actor.AgentID
+		actorAgentID = &aid
+		if actor.SessionID > 0 {
+			sid := actor.SessionID
+			actorSessionID = &sid
+		}
+	}
+
+	effectiveMode := domain.EffectiveDeckAccessMode(false, accessMode, info.OriginThread.HasActiveGateway)
+	inserted, err := s.repo.AttachDeckToThread(txCtx, domain.DeckThreadLink{
+		DeckID:            deckID,
+		ThreadID:          targetThreadID,
+		IsOrigin:          false,
+		AccessMode:        accessMode,
+		AttachedAt:        now,
+		AttachedByAgent:   actorAgentID,
+		AttachedBySession: actorSessionID,
+	})
+	if err != nil {
+		return AttachDeckResult{}, err
+	}
+
+	var msgID int64
+	if inserted {
+		targetSummary, err := s.repo.GetThreadSummary(txCtx, targetThreadID)
+		if err != nil {
+			return AttachDeckResult{}, err
+		}
+		eventData := map[string]any{
+			"action":                "attach",
+			"document":              deckID,
+			"titre":                 info.Title,
+			"fil":                   targetThreadID,
+			"origin_thread_id":      info.OriginThread.ID,
+			"access_mode":           accessMode,
+			"effective_access_mode": effectiveMode,
+			"qui":                   whoName,
+			"par":                   par,
+			"travail":               true,
+		}
+		content := fmt.Sprintf("%s attached document #%d %q (origin: thread #%d)", whoName, deckID, info.Title, info.OriginThread.ID)
+		if effectiveMode == domain.DeckAccessModeRead {
+			content += " [read-only]"
+		}
+		msgID, err = s.repo.AppendThreadSystemMessage(
+			txCtx, targetSummary, actorAgentID, actorSessionID, content, "document", eventData, now,
+		)
+		if err != nil {
+			return AttachDeckResult{}, err
+		}
+	} else if existing, gErr := s.repo.GetDeckThreadLink(txCtx, deckID, targetThreadID); gErr == nil {
+		accessMode = existing.AccessMode
+		effectiveMode = domain.EffectiveDeckAccessMode(existing.IsOrigin, existing.AccessMode, info.OriginThread.HasActiveGateway)
+	}
+
+	return AttachDeckResult{
+		DeckID:              deckID,
+		Title:               info.Title,
+		OriginThreadID:      info.OriginThread.ID,
+		TargetThreadID:      targetThreadID,
+		AccessMode:          accessMode,
+		EffectiveAccessMode: effectiveMode,
+		AlreadyAttached:     !inserted,
+		MessageID:           msgID,
+	}, nil
+}
+
+// DetachDeck detaches a document from targetThreadID. The origin thread can
+// never be detached (archive instead).
+func (s *ContentService) DetachDeck(ctx context.Context, actor domain.Actor, targetThreadID, rawDocID int64) (DetachDeckResult, error) {
+	now := s.clock.Now().UTC()
+	var res DetachDeckResult
+	err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		targetPol, err := s.repo.GetThreadDeckPolicy(txCtx, targetThreadID, now)
+		if err != nil {
+			if errors.Is(err, domain.ErrNotFound) {
+				return domain.NotFound(apiv3.CodeNotFound, "Thread not found.", "Verify the thread ID.")
+			}
+			return err
+		}
+		deckID, err := s.resolveDeckIDForThread(txCtx, targetThreadID, rawDocID)
+		if err != nil {
+			if errors.Is(err, domain.ErrNotFound) {
+				return domain.NotFound(apiv3.CodeNotFound, "Document is not attached to this thread.", "Verify the thread and document IDs.")
+			}
+			return err
+		}
+		info, err := s.repo.GetDeckPolicyInfo(txCtx, deckID, now)
+		if err != nil {
+			if errors.Is(err, domain.ErrNotFound) {
+				return domain.NotFound(apiv3.CodeNotFound, "Document not found.", "Verify the document ID.")
+			}
+			return err
+		}
+
+		inTargetScope, err := s.actorInThreadPolicyScope(txCtx, actor, targetPol)
+		if err != nil {
+			return err
+		}
+		inOriginScope, err := s.actorInThreadPolicyScope(txCtx, actor, info.OriginThread)
+		if err != nil {
+			return err
+		}
+
+		link, err := s.repo.GetDeckThreadLink(txCtx, deckID, targetThreadID)
+		if err != nil {
+			if errors.Is(err, domain.ErrNotFound) {
+				return domain.NotFound(apiv3.CodeNotFound, "Document is not attached to this thread.", "Verify the thread and document IDs.")
+			}
+			return err
+		}
+
+		var (
+			inOrigin        bool
+			inTarget        bool
+			isOriginCreator bool
+		)
+		if actor.Kind == domain.ActorSession && actor.AgentID > 0 {
+			inTarget, err = s.repo.IsThreadParticipant(txCtx, targetThreadID, actor.AgentID)
+			if err != nil {
+				return err
+			}
+			inOrigin, err = s.repo.IsThreadParticipant(txCtx, info.OriginThread.ID, actor.AgentID)
+			if err != nil {
+				return err
+			}
+			isOriginCreator = info.OriginThread.CreatedBy == actor.AgentID
+		}
+
+		if ref := domain.CanDetachDeck(domain.DetachDeckInput{
+			Actor:                actor,
+			OriginThread:         info.OriginThread,
+			TargetThread:         targetPol,
+			TargetIsOrigin:       link.IsOrigin,
+			ActorInOriginScope:   inOriginScope,
+			ActorInTargetScope:   inTargetScope,
+			ActorInOrigin:        inOrigin,
+			ActorInTarget:        inTarget,
+			ActorIsOriginCreator: isOriginCreator,
+		}); ref != nil {
+			return ref
+		}
+
+		removed, err := s.repo.DetachDeckFromThread(txCtx, deckID, targetThreadID)
+		if err != nil {
+			return err
+		}
+		if !removed {
+			return domain.NotFound(apiv3.CodeNotFound, "Document is not attached to this thread.", "Verify the thread and document IDs.")
+		}
+
+		var (
+			actorAgentID   *int64
+			actorSessionID *int64
+			whoName        = actor.Handle()
+			par            = "agent"
+		)
+		if actor.Kind == domain.ActorOperator {
+			par = "humain"
+			if actor.UserLogin != "" {
+				whoName = actor.UserLogin
+			}
+			aid, err := s.repo.EnsureHumanAgent(txCtx, actor.UserID, actor.UserLogin, now)
+			if err != nil {
+				return err
+			}
+			actorAgentID = &aid
+		} else if actor.Kind == domain.ActorSession && actor.AgentID > 0 {
+			aid := actor.AgentID
+			actorAgentID = &aid
+			if actor.SessionID > 0 {
+				sid := actor.SessionID
+				actorSessionID = &sid
+			}
+		}
+
+		targetSummary, err := s.repo.GetThreadSummary(txCtx, targetThreadID)
+		if err != nil {
+			return err
+		}
+		eventData := map[string]any{
+			"action":           "detach",
+			"document":         deckID,
+			"titre":            info.Title,
+			"fil":              targetThreadID,
+			"origin_thread_id": info.OriginThread.ID,
+			"qui":              whoName,
+			"par":              par,
+			"travail":          true,
+		}
+		content := fmt.Sprintf("%s detached document #%d %q from this thread", whoName, deckID, info.Title)
+		msgID, err := s.repo.AppendThreadSystemMessage(
+			txCtx, targetSummary, actorAgentID, actorSessionID, content, "document", eventData, now,
+		)
+		if err != nil {
+			return err
+		}
+
+		res = DetachDeckResult{
+			DeckID:         deckID,
+			Title:          info.Title,
+			OriginThreadID: info.OriginThread.ID,
+			TargetThreadID: targetThreadID,
+			MessageID:      msgID,
+		}
+		return nil
+	})
+	if err != nil {
+		return DetachDeckResult{}, err
+	}
+	return res, nil
+}
+
+// ResolveDeckIDInThread resolves rawDocID (decks.id or legacy documents.id)
+// within the context of threadID, preferring a deck actually attached to threadID.
+func (s *ContentService) ResolveDeckIDInThread(ctx context.Context, actor domain.Actor, threadID, rawDocID int64) (int64, error) {
+	if _, err := s.requireThreadReadable(ctx, actor, threadID); err != nil {
+		return 0, err
+	}
+	deckID, err := s.resolveDeckIDForThread(ctx, threadID, rawDocID)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return 0, domain.NotFound(apiv3.CodeNotFound, "Deck not found.", "Verify the deck ID.")
+		}
+		return 0, err
+	}
+	return deckID, nil
+}
+
+func (s *ContentService) resolveDeckIDForThread(ctx context.Context, threadID, rawDocID int64) (int64, error) {
+	if _, err := s.repo.GetDeckThreadLink(ctx, rawDocID, threadID); err == nil {
+		return rawDocID, nil
+	} else if !errors.Is(err, domain.ErrNotFound) {
+		return 0, err
+	}
+	resolved, err := s.repo.ResolveLegacyDocumentDeckID(ctx, rawDocID)
+	if err != nil {
+		return 0, err
+	}
+	if _, err := s.repo.GetDeckThreadLink(ctx, resolved, threadID); err != nil {
+		return 0, err
+	}
+	return resolved, nil
+}
+
+// ListDeckThreads lists the threads attached to a deck, filtered according to
+// the caller's role (origin thread participants and operators see all links;
+// attached-thread sessions see only the origin and their own thread).
+func (s *ContentService) ListDeckThreads(ctx context.Context, actor domain.Actor, threadID, rawDocID int64) ([]domain.DeckThreadLink, error) {
+	if _, err := s.requireThreadReadable(ctx, actor, threadID); err != nil {
+		return nil, err
+	}
+	deckID, err := s.resolveDeckIDForThread(ctx, threadID, rawDocID)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return nil, domain.NotFound(apiv3.CodeNotFound, "Deck not found.", "Verify the deck ID.")
+		}
+		return nil, err
+	}
+	curLink, err := s.repo.GetDeckThreadLink(ctx, deckID, threadID)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return nil, domain.NotFound(apiv3.CodeNotFound, "Deck not found.", "Verify the deck ID.")
+		}
+		return nil, err
+	}
+	links, err := s.repo.ListDeckThreads(ctx, deckID)
+	if err != nil {
+		return nil, err
+	}
+	candidateTIDs := make([]int64, 0, len(links))
+	for _, l := range links {
+		candidateTIDs = append(candidateTIDs, l.ThreadID)
+	}
+	readable, err := s.FilterReadableThreadIDs(ctx, actor, threadID, candidateTIDs)
+	if err != nil {
+		return nil, err
+	}
+	return filterDeckThreadsForActor(actor, threadID, curLink.IsOrigin, links, readable), nil
+}
+
+// SetDeckAccessModeResult summarizes changing an attached thread's access mode.
+type SetDeckAccessModeResult struct {
+	DeckID              int64
+	Title               string
+	OriginThreadID      int64
+	TargetThreadID      int64
+	AccessMode          string
+	EffectiveAccessMode string
+	Changed             bool
+	MessageID           int64
+}
+
+// SetDeckAttachmentAccessMode changes the access_mode ("edit" or "read") of an
+// existing non-origin attachment. Only actors allowed to edit from the origin
+// thread (or human operators in scope) may perform this action.
+func (s *ContentService) SetDeckAttachmentAccessMode(ctx context.Context, actor domain.Actor, pathThreadID, rawDocID, targetThreadID int64, accessModeRaw string) (SetDeckAccessModeResult, error) {
+	accessMode, ref := domain.NormalizeDeckAccessMode(accessModeRaw)
+	if ref != nil {
+		return SetDeckAccessModeResult{}, ref
+	}
+	if _, err := s.requireThreadReadable(ctx, actor, pathThreadID); err != nil {
+		return SetDeckAccessModeResult{}, err
+	}
+	now := s.clock.Now().UTC()
+	var res SetDeckAccessModeResult
+	err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		deckID, err := s.resolveDeckIDForThread(txCtx, pathThreadID, rawDocID)
+		if err != nil {
+			if errors.Is(err, domain.ErrNotFound) {
+				return domain.NotFound(apiv3.CodeNotFound, "Document not found.", "Verify the document ID.")
+			}
+			return err
+		}
+		info, err := s.repo.GetDeckPolicyInfo(txCtx, deckID, now)
+		if err != nil {
+			if errors.Is(err, domain.ErrNotFound) {
+				return domain.NotFound(apiv3.CodeNotFound, "Document not found.", "Verify the document ID.")
+			}
+			return err
+		}
+		link, err := s.repo.GetDeckThreadLinkForUpdate(txCtx, deckID, targetThreadID)
+		if err != nil {
+			if errors.Is(err, domain.ErrNotFound) {
+				return domain.NotFound(apiv3.CodeNotFound, "Document is not attached to this thread.", "Verify the target thread and document IDs.")
+			}
+			return err
+		}
+		targetPol, err := s.repo.GetThreadDeckPolicy(txCtx, targetThreadID, now)
+		if err != nil {
+			if errors.Is(err, domain.ErrNotFound) {
+				return domain.NotFound(apiv3.CodeNotFound, "Thread not found.", "Verify the target thread ID.")
+			}
+			return err
+		}
+		inOriginScope, err := s.actorInThreadPolicyScope(txCtx, actor, info.OriginThread)
+		if err != nil {
+			return err
+		}
+		var (
+			inOrigin        bool
+			isOriginCreator bool
+			canEditDeck     bool
+		)
+		if actor.Kind == domain.ActorOperator {
+			canEditDeck = true
+		} else if actor.Kind == domain.ActorSession && actor.AgentID > 0 {
+			inOrigin, err = s.repo.IsThreadParticipant(txCtx, info.OriginThread.ID, actor.AgentID)
+			if err != nil {
+				return err
+			}
+			isOriginCreator = info.OriginThread.CreatedBy == actor.AgentID
+			canEditDeck = s.CanEditDeck(txCtx, actor, info.OwnerAgent) == nil
+		}
+		if ref := domain.CanChangeDeckAttachmentAccessMode(domain.ChangeDeckAccessModeInput{
+			Actor:                        actor,
+			OriginThread:                 info.OriginThread,
+			TargetIsOrigin:               link.IsOrigin,
+			TargetThreadHasActiveGateway: targetPol.HasActiveGateway,
+			NewAccessMode:                accessMode,
+			DeckArchived:                 info.ArchivedAt != nil,
+			ActorInOriginScope:           inOriginScope,
+			ActorInOrigin:                inOrigin,
+			ActorIsOriginCreator:         isOriginCreator,
+			ActorCanEditDeck:             canEditDeck,
+		}); ref != nil {
+			return ref
+		}
+
+		changed, err := s.repo.UpdateDeckThreadAccessMode(txCtx, deckID, targetThreadID, accessMode)
+		if err != nil {
+			return err
+		}
+		effectiveMode := domain.EffectiveDeckAccessMode(false, accessMode, info.OriginThread.HasActiveGateway)
+
+		var msgID int64
+		if changed {
+			var (
+				actorAgentID   *int64
+				actorSessionID *int64
+				whoName        = actor.Handle()
+				par            = "agent"
+			)
+			if actor.Kind == domain.ActorOperator {
+				par = "humain"
+				if actor.UserLogin != "" {
+					whoName = actor.UserLogin
+				}
+				aid, err := s.repo.EnsureHumanAgent(txCtx, actor.UserID, actor.UserLogin, now)
+				if err != nil {
+					return err
+				}
+				actorAgentID = &aid
+			} else if actor.Kind == domain.ActorSession && actor.AgentID > 0 {
+				aid := actor.AgentID
+				actorAgentID = &aid
+				if actor.SessionID > 0 {
+					sid := actor.SessionID
+					actorSessionID = &sid
+				}
+			}
+			targetSummary, err := s.repo.GetThreadSummary(txCtx, targetThreadID)
+			if err != nil {
+				return err
+			}
+			eventData := map[string]any{
+				"action":                "access_mode",
+				"document":              deckID,
+				"titre":                 info.Title,
+				"fil":                   targetThreadID,
+				"origin_thread_id":      info.OriginThread.ID,
+				"access_mode":           accessMode,
+				"effective_access_mode": effectiveMode,
+				"qui":                   whoName,
+				"par":                   par,
+				"travail":               true,
+			}
+			content := fmt.Sprintf("%s changed access mode on document #%d %q to %s", whoName, deckID, info.Title, accessMode)
+			msgID, err = s.repo.AppendThreadSystemMessage(
+				txCtx, targetSummary, actorAgentID, actorSessionID, content, "document", eventData, now,
+			)
+			if err != nil {
+				return err
+			}
+		}
+
+		res = SetDeckAccessModeResult{
+			DeckID:              deckID,
+			Title:               info.Title,
+			OriginThreadID:      info.OriginThread.ID,
+			TargetThreadID:      targetThreadID,
+			AccessMode:          accessMode,
+			EffectiveAccessMode: effectiveMode,
+			Changed:             changed,
+			MessageID:           msgID,
+		}
+		return nil
+	})
+	if err != nil {
+		return SetDeckAccessModeResult{}, err
+	}
+	return res, nil
+}
+
+// CheckDeckEditableInThread checks write permissions for a deck in threadID
+// without loading blocks or remarks.
+func (s *ContentService) CheckDeckEditableInThread(ctx context.Context, actor domain.Actor, threadID, rawDocID int64) error {
+	if _, err := s.requireThreadReadable(ctx, actor, threadID); err != nil {
+		return err
+	}
+	return s.checkDeckEditableInThreadTx(ctx, actor, threadID, rawDocID)
+}
+
+func (s *ContentService) checkDeckEditableInThreadTx(ctx context.Context, actor domain.Actor, threadID, rawDocID int64) error {
+	deckID, err := s.resolveDeckIDForThread(ctx, threadID, rawDocID)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return domain.NotFound(apiv3.CodeNotFound, "Deck not found.", "Verify the deck ID.")
+		}
+		return err
+	}
+	link, err := s.repo.GetDeckThreadLinkForShare(ctx, deckID, threadID)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return domain.NotFound(apiv3.CodeNotFound, "Deck not found.", "Verify the deck ID.")
+		}
+		return err
+	}
+	info, err := s.repo.GetDeckPolicyInfo(ctx, deckID, s.clock.Now().UTC())
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return domain.NotFound(apiv3.CodeNotFound, "Deck not found.", "Verify the deck ID.")
+		}
+		return err
+	}
+	if err := s.CanEditDeck(ctx, actor, info.OwnerAgent); err != nil {
+		return err
+	}
+	if ref := domain.CanEditAttachedDeck(domain.EditAttachedDeckInput{
+		IsOrigin:               link.IsOrigin,
+		AccessMode:             link.AccessMode,
+		OriginHasActiveGateway: info.OriginThread.HasActiveGateway,
+		OriginThreadID:         info.OriginThread.ID,
+	}); ref != nil {
+		return ref
+	}
+	return nil
+}
+
+// ThreadHasActiveGateway reports whether threadID currently has an active guest gateway.
+func (s *ContentService) ThreadHasActiveGateway(ctx context.Context, threadID int64) (bool, error) {
+	pol, err := s.repo.GetThreadDeckPolicy(ctx, threadID, s.clock.Now().UTC())
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return false, nil
+		}
+		return false, err
+	}
+	return pol.HasActiveGateway, nil
+}
+
+// ListVisibleDeckThreadsBulk returns visible thread attachments for each deck ID.
+func (s *ContentService) ListVisibleDeckThreadsBulk(ctx context.Context, userID int64, deckIDs []int64) (map[int64][]domain.DeckThreadLink, error) {
+	return s.repo.ListVisibleDeckThreadsBulk(ctx, userID, deckIDs)
+}
+
+// FilterReadableThreadIDs returns the subset of threadIDs (always including
+// currentThreadID when positive) that actor is allowed to view.
+func (s *ContentService) FilterReadableThreadIDs(ctx context.Context, actor domain.Actor, currentThreadID int64, threadIDs []int64) (map[int64]bool, error) {
+	out := make(map[int64]bool, len(threadIDs)+1)
+	if currentThreadID > 0 {
+		out[currentThreadID] = true
+	}
+	seen := make(map[int64]bool, len(threadIDs)+1)
+	if currentThreadID > 0 {
+		seen[currentThreadID] = true
+	}
+	for _, tid := range threadIDs {
+		if tid <= 0 || seen[tid] {
+			continue
+		}
+		seen[tid] = true
+		ok, err := s.isThreadVisibleToActor(ctx, actor, tid)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			out[tid] = true
+		}
+	}
+	return out, nil
+}
+
+func (s *ContentService) isThreadVisibleToActor(ctx context.Context, actor domain.Actor, targetThreadID int64) (bool, error) {
+	if s.threadReadChecker != nil {
+		return s.threadReadChecker(ctx, actor, targetThreadID)
+	}
+	if actor.Kind == domain.ActorOperator || (actor.Kind == domain.ActorMachine && actor.MachineIsOperator) {
+		if actor.UserID <= 0 {
+			return false, nil
+		}
+		return s.repo.IsUserThreadMember(ctx, targetThreadID, actor.UserID)
+	}
+	if actor.Kind == domain.ActorSession {
+		th, err := s.repo.GetThreadSummary(ctx, targetThreadID)
+		if err != nil {
+			if errors.Is(err, domain.ErrNotFound) {
+				return false, nil
+			}
+			return false, err
+		}
+		var admitted bool
+		switch th.Scope {
+		case domain.ThreadScopePersonal:
+			admitted = th.OwnerUserID != nil && actor.UserID > 0 && *th.OwnerUserID == actor.UserID
+		case domain.ThreadScopeTeam:
+			if th.TeamID != nil && *th.TeamID > 0 && actor.AgentID > 0 {
+				var sidPtr *int64
+				if actor.SessionID > 0 {
+					sid := actor.SessionID
+					sidPtr = &sid
+				}
+				scoped, err := s.repo.HasSessionTeamThreadScope(ctx, th.ID, *th.TeamID, actor.AgentID, sidPtr)
+				if err != nil {
+					return false, err
+				}
+				admitted = scoped
+			}
+		}
+		if !admitted {
+			return false, nil
+		}
+		isPart, err := s.repo.IsThreadParticipant(ctx, th.ID, actor.AgentID)
+		if err != nil {
+			return false, err
+		}
+		if isPart {
+			return true, nil
+		}
+		if th.Scope == domain.ThreadScopeTeam && th.TeamVisibility == "participants" {
+			return false, nil
+		}
+		return th.Access == domain.ThreadAccessFree, nil
+	}
+	return false, nil
 }

@@ -26,6 +26,7 @@ type OrchestrationService struct {
 	machines   ports.MachineRepository
 	sessions   ports.SessionRepository
 	messaging  *MessagingService
+	content    *ContentService
 	bus        ports.EventBus
 	ephemeral  ports.EphemeralStore
 	clock      ports.Clock
@@ -40,6 +41,12 @@ type OrchestrationService struct {
 
 	reconnectCodeMu sync.Mutex
 	reconnectCodes  map[string]string
+}
+
+// SetContentService attaches an optional ContentService so LaunchSession can
+// attach existing documents (--doc) to the target or newly created thread.
+func (s *OrchestrationService) SetContentService(c *ContentService) {
+	s.content = c
 }
 
 // SetEphemeralStore attaches an optional EphemeralStore for live session presence updates.
@@ -116,6 +123,8 @@ type LaunchSessionInput struct {
 	Isolation      string
 	Confirm        bool
 	AvailabilityID *int64
+	DocIDs         []int64
+	DocReadOnly    bool
 }
 
 // LaunchSessionResult holds the created launch action and optional newly opened thread.
@@ -126,6 +135,7 @@ type LaunchSessionResult struct {
 	ChosenTool     string
 	ChosenModel    string
 	Rank           int
+	AttachedDocs   []domain.AttachedDocSummary
 }
 
 // ActionResultInput holds a connector's execution result for an action.
@@ -618,6 +628,45 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 	}
 	threadID := in.ThreadID
 	newThreadSubject := ""
+	var attachedDocs []domain.AttachedDocSummary
+	attachDocsInTx := func(txCtx context.Context, tid int64) error {
+		if len(in.DocIDs) == 0 {
+			return nil
+		}
+		if s.content == nil {
+			return fmt.Errorf("content service is required to attach documents during spawn")
+		}
+		accessMode := domain.DeckAccessModeEdit
+		if in.DocReadOnly {
+			accessMode = domain.DeckAccessModeRead
+		}
+		seen := make(map[int64]struct{}, len(in.DocIDs))
+		for _, docID := range in.DocIDs {
+			if docID <= 0 {
+				return domain.InvalidInput(
+					apiv3.CodeInvalidField,
+					"Document IDs must be positive integers.",
+					"Provide valid document IDs in doc_ids.",
+					apiv3.FieldProblem{Name: "doc_ids", Problem: "must contain positive integers"},
+				)
+			}
+			if _, dup := seen[docID]; dup {
+				continue
+			}
+			seen[docID] = struct{}{}
+			res, err := s.content.AttachDeckInTx(txCtx, actor, tid, docID, accessMode)
+			if err != nil {
+				return err
+			}
+			attachedDocs = append(attachedDocs, domain.AttachedDocSummary{
+				ID:         res.DeckID,
+				Title:      res.Title,
+				AccessMode: res.EffectiveAccessMode,
+			})
+		}
+		return nil
+	}
+	docsAttachedDuringCreate := false
 	if threadID == 0 && in.NewThread != nil {
 		subject := strings.TrimSpace(in.NewThread.Subject)
 		if subject == "" {
@@ -631,11 +680,25 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 				Participants: in.NewThread.Participants,
 				Access:       in.NewThread.Access,
 				TeamID:       in.NewThread.TeamID,
+				DocIDs:       in.DocIDs,
+				DocReadOnly:  in.DocReadOnly,
 			})
 			if err != nil {
-				return LaunchSessionResult{}, fmt.Errorf("create thread for session launch: %w", err)
+				return LaunchSessionResult{}, err
 			}
 			threadID = created.ID
+			docsAttachedDuringCreate = true
+			if len(in.DocIDs) > 0 && s.content != nil {
+				if decks, dErr := s.content.ListDecks(ctx, actor, threadID, false, len(in.DocIDs)+20); dErr == nil {
+					for _, dk := range decks {
+						attachedDocs = append(attachedDocs, domain.AttachedDocSummary{
+							ID:         dk.ID,
+							Title:      dk.Title,
+							AccessMode: domain.EffectiveDeckAccessMode(dk.IsOrigin, dk.AccessMode, dk.OriginHasActiveGateway),
+						})
+					}
+				}
+			}
 		} else {
 			sub, subRef := domain.ValidateThreadSubject(subject)
 			if subRef != nil {
@@ -653,12 +716,24 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 			if err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
 				var txErr error
 				tid, txErr = s.repo.CreateLaunchThread(txCtx, ownerUserID, actor, sub, goal, access, s.clock.Now().UTC())
-				return txErr
+				if txErr != nil {
+					return txErr
+				}
+				return attachDocsInTx(txCtx, tid)
 			}); err != nil {
-				return LaunchSessionResult{}, fmt.Errorf("create launch thread: %w", err)
+				return LaunchSessionResult{}, err
 			}
 			threadID = tid
+			docsAttachedDuringCreate = true
 		}
+	}
+	if len(in.DocIDs) > 0 && threadID <= 0 {
+		return LaunchSessionResult{}, domain.InvalidInput(
+			apiv3.CodeInvalidField,
+			"Attaching documents on launch requires a target thread or new_thread.",
+			"Provide thread_id or new_thread alongside doc_ids.",
+			apiv3.FieldProblem{Name: "doc_ids", Problem: "requires a target thread"},
+		)
 	}
 
 	now := s.clock.Now().UTC()
@@ -669,6 +744,11 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 	briefText := strings.TrimSpace(in.Brief)
 
 	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		if !docsAttachedDuringCreate && threadID > 0 && len(in.DocIDs) > 0 {
+			if err := attachDocsInTx(txCtx, threadID); err != nil {
+				return err
+			}
+		}
 		if briefText != "" && threadID > 0 {
 			summary := formatLaunchBriefSummary(strings.TrimSpace(in.Role), chosenTool, mach.Name)
 			mid, err := s.repo.PostLaunchBriefMessage(txCtx, threadID, ownerUserID, actor, briefText, summary, now)
@@ -729,6 +809,9 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		}
 		if in.AvailabilityID != nil && *in.AvailabilityID > 0 {
 			paramsMap["availability_id"] = *in.AvailabilityID
+		}
+		if len(attachedDocs) > 0 {
+			paramsMap["attached_docs"] = attachedDocs
 		}
 		paramsJSON, err := json.Marshal(paramsMap)
 		if err != nil {
@@ -804,6 +887,7 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		ChosenTool:     chosenTool,
 		ChosenModel:    chosenModel,
 		Rank:           rank,
+		AttachedDocs:   attachedDocs,
 	}, nil
 }
 
