@@ -612,9 +612,9 @@ func TestSecuritySealing_PG17(t *testing.T) {
 		}
 
 		// (4c) Batched refs enrichment on GET /api/v3/threads/{id}/messages as User B:
-		// visible refs resolve with titles; a thread-scoped ref T/M where T is visible
-		// but M (or doc D) belongs to an invisible thread is omitted with zero leak.
-		var privDocID int64
+		// visible refs (including unified decks) resolve with titles; a thread-scoped ref
+		// T/M or T/D where T is visible but M/D belongs to an invisible thread is omitted with zero leak.
+		var privDocID, sharedDeckID, privDeckID int64
 		if err := pool.QueryRow(ctx, `
 			INSERT INTO documents (thread_id, title, content, created_by, created_at)
 			VALUES ($1, 'Secret A doc', 'secret body', $2, $3)
@@ -622,9 +622,25 @@ func TestSecuritySealing_PG17(t *testing.T) {
 		`, privTID, agentAID, now).Scan(&privDocID); err != nil {
 			t.Fatalf("insert private doc: %v", err)
 		}
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO decks (thread_id, title, owner_agent, created_at)
+			VALUES ($1, 'Shared deck spec', $2, $3)
+			RETURNING id
+		`, sharedTID, agentAID, now).Scan(&sharedDeckID); err != nil {
+			t.Fatalf("insert shared deck: %v", err)
+		}
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO decks (thread_id, title, owner_agent, created_at)
+			VALUES ($1, 'Secret A deck', $2, $3)
+			RETURNING id
+		`, privTID, agentAID, now).Scan(&privDeckID); err != nil {
+			t.Fatalf("insert private deck: %v", err)
+		}
 		refContent := fmt.Sprintf(
-			"refs: [[thread:%d]] [[thread:%d]] [[msg:%d/%d]] [[msg:%d/%d]] [[doc:%d/%d]] [[doc:%d/%d]] [[msg:999999999]]",
-			sharedTID, privTID, sharedTID, reqMsgID, sharedTID, privMsgID, sharedTID, docID, sharedTID, privDocID,
+			"refs: [[thread:%d]] [[thread:%d]] [[msg:%d/%d]] [[msg:%d/%d]] [[doc:%d/%d]] [[doc:%d/%d]] [[doc:%d/%d]] [[doc:%d/%d]] [[msg:999999999]]",
+			sharedTID, privTID, sharedTID, reqMsgID, sharedTID, privMsgID,
+			sharedTID, docID, sharedTID, privDocID,
+			sharedTID, sharedDeckID, sharedTID, privDeckID,
 		)
 		if _, err := pool.Exec(ctx, `
 			INSERT INTO messages (thread_id, team_id, kind, author_agent, content, created_at)
@@ -636,7 +652,7 @@ func TestSecuritySealing_PG17(t *testing.T) {
 		if refResp.StatusCode != http.StatusOK {
 			t.Fatalf("GET /threads/%d/messages as userB status=%d body=%s", sharedTID, refResp.StatusCode, refRaw)
 		}
-		for _, bad := range []string{"Private A thread", "Secret A doc", "alpha-vault-box", "alpha-worker"} {
+		for _, bad := range []string{"Private A thread", "Secret A doc", "Secret A deck", "alpha-vault-box", "alpha-worker"} {
 			if strings.Contains(refRaw, bad) {
 				t.Errorf("SECURITY LEAK: /threads/%d/messages refs exposed %q to userB: %s", sharedTID, bad, refRaw)
 			}
@@ -668,6 +684,16 @@ func TestSecuritySealing_PG17(t *testing.T) {
 		}
 		if _, leaked := rDocs[fmt.Sprintf("%d", privDocID)]; leaked {
 			t.Errorf("SECURITY LEAK: invisible doc %d present in refs.documents when referenced under visible thread %d", privDocID, sharedTID)
+		}
+		rDecks, _ := refsObj["decks"].(map[string]any)
+		if dkEntry, ok := rDecks[fmt.Sprintf("%d/%d", sharedTID, sharedDeckID)].(map[string]any); !ok || int64(dkEntry["thread_id"].(float64)) != sharedTID || dkEntry["title"] != "Shared deck spec" {
+			t.Errorf("expected visible deck %d/%d in refs.decks, got %v", sharedTID, sharedDeckID, rDecks)
+		}
+		if _, leaked := rDecks[fmt.Sprintf("%d", privDeckID)]; leaked {
+			t.Errorf("SECURITY LEAK: invisible deck %d present in refs.decks", privDeckID)
+		}
+		if _, leaked := rDecks[fmt.Sprintf("%d/%d", sharedTID, privDeckID)]; leaked {
+			t.Errorf("SECURITY LEAK: invisible deck %d/%d present in refs.decks", sharedTID, privDeckID)
 		}
 
 		// (5) GET /api/v3/threads/{id} wakeups[] as User B

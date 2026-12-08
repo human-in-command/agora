@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
 const R = await import(fileURLToPath(new URL('../../web/js/refs-pure.js', import.meta.url)));
+const I = await import(fileURLToPath(new URL('../../web/js/i18n-pure.js', import.meta.url)));
 
 const NOW = new Date(2026, 11, 8, 21, 30, 0);
 const SAME_DAY = new Date(2026, 11, 8, 14, 5, 0).toISOString();
@@ -30,6 +31,11 @@ const RAW_REFS = {
     7: { thread_id: 635, thread_title: 'Agora links: titles and full thread-scoped addresses', title: 'Architecture v2' },
     12: { thread_id: 635, thread_title: 'Agora links: titles and full thread-scoped addresses', title: 'Link specification' },
   },
+  decks: {
+    1729: { thread_id: 635, thread_title: 'Agora links: titles and full thread-scoped addresses', title: 'Unified spec' },
+    '635/1729': { thread_id: 635, thread_title: 'Agora links: titles and full thread-scoped addresses', title: 'Unified spec' },
+    '400/1729': { thread_id: 400, thread_title: 'Thread 400 subject', title: 'Unified spec' },
+  },
 };
 
 function checkedStore(texts = []) {
@@ -40,35 +46,69 @@ function checkedStore(texts = []) {
 
 const refs = (s, store = RAW_REFS) => R.splitRefs(s, store, NOW).filter((x) => x.ref).map((x) => [x.ref.kind, x.ref.id, x.ref.path]);
 
-test('explicit full-address syntax resolves with titles and direct paths', () => {
+test('explicit full-address syntax resolves with type-prefixed FR labels and direct paths', () => {
+  I.setAppLanguage('fr');
   const segs = R.splitRefs('see [[thread:635]], [[msg:635/150705]], [[doc:635/12]] and [[card:635/150910]]', RAW_REFS, NOW);
   const linked = segs.filter((x) => x.ref);
   assert.equal(linked.length, 4);
 
-  assert.equal(linked[0].text, 'Agora links: titles and full thread-scoped addresses');
+  assert.equal(linked[0].text, 'fil « Agora links: titles and full thread-scoped addresses »');
   assert.equal(linked[0].ref.path, '/threads/635');
+  assert.equal(linked[0].ref.title, 'fil « Agora links: titles and full thread-scoped addresses »');
 
-  assert.equal(linked[1].text, 'Agora links: titles and full thread-sco… · agora-claude, 14:05');
+  assert.equal(linked[1].text, 'message de agora-claude, 14:05 dans « Agora links: titles and full thread-sco… »');
   assert.equal(linked[1].ref.path, '/threads/635#m150705');
-  assert.equal(linked[1].ref.title, 'Agora links: titles and full thread-scoped addresses · agora-claude, 14:05');
+  assert.equal(linked[1].ref.title, 'message de agora-claude, 14:05 dans « Agora links: titles and full thread-scoped addresses »');
 
-  assert.equal(linked[2].text, 'Agora links: titles and full thread… · Link specification');
+  assert.equal(linked[2].text, 'document « Link specification » dans « Agora links: titles and full thread… »');
   assert.equal(linked[2].ref.path, '/threads/635/doc/d12');
-  assert.equal(linked[2].ref.title, 'Agora links: titles and full thread-scoped addresses · Link specification');
+  assert.equal(linked[2].ref.title, 'document « Link specification » dans « Agora links: titles and full thread-scoped addresses »');
 
-  assert.equal(linked[3].text, 'Agora links: titles and full thread-sco… · agora-gemini, 14:05');
+  assert.equal(linked[3].text, 'carte de agora-gemini dans « Agora links: titles and full thread-sco… »');
   assert.equal(linked[3].ref.path, '/threads/635#m150910');
+  assert.equal(linked[3].ref.title, 'carte de agora-gemini dans « Agora links: titles and full thread-scoped addresses »');
+});
+
+test('type-prefixed labels localize cleanly in EN', () => {
+  I.setAppLanguage('en');
+  try {
+    const segs = R.splitRefs('see [[thread:635]], [[msg:635/150705]], [[doc:635/12]] and [[card:635/150910]]', RAW_REFS, NOW);
+    const linked = segs.filter((x) => x.ref);
+    assert.equal(linked.length, 4);
+    assert.equal(linked[0].text, 'thread “Agora links: titles and full thread-scoped addresses”');
+    assert.equal(linked[1].text, 'message from agora-claude at 14:05 in “Agora links: titles and full thread-sco…”');
+    assert.equal(linked[2].text, 'document “Link specification” in “Agora links: titles and full thread…”');
+    assert.equal(linked[3].text, 'card from agora-gemini in “Agora links: titles and full thread-sco…”');
+  } finally {
+    I.setAppLanguage('fr');
+  }
+});
+
+test('unified decks resolve with /doc/t<id> across origin and attached threads', () => {
+  I.setAppLanguage('fr');
+  const [origin] = R.splitRefs('[[doc:635/1729]]', RAW_REFS, NOW);
+  assert.equal(origin.text, 'document « Unified spec » dans « Agora links: titles and full thread… »');
+  assert.equal(origin.ref.path, '/threads/635/doc/t1729');
+
+  const [attached] = R.splitRefs('[[doc:400/1729]]', RAW_REFS, NOW);
+  assert.equal(attached.text, 'document « Unified spec » dans « Thread 400 subject »');
+  assert.equal(attached.ref.path, '/threads/400/doc/t1729');
+
+  // Unattached thread 9 -> mismatch stays plain text.
+  const mismatch = R.splitRefs('see [[doc:9/1729]] here', RAW_REFS, NOW);
+  assert.deepEqual(mismatch, [{ text: 'see [[doc:9/1729]] here' }]);
 });
 
 test('explicit syntax: custom label, legacy bare form, case-insensitive', () => {
+  I.setAppLanguage('fr');
   const [seg] = R.splitRefs('[[msg:635/150705|the launch]]', RAW_REFS, NOW);
   assert.equal(seg.text, 'the launch');
   assert.equal(seg.ref.path, '/threads/635#m150705');
-  assert.equal(seg.ref.title, 'Agora links: titles and full thread-scoped addresses · agora-claude, 14:05');
+  assert.equal(seg.ref.title, 'message de agora-claude, 14:05 dans « Agora links: titles and full thread-scoped addresses »');
 
   // Legacy bare explicit form still resolves for history.
   const [legacy] = R.splitRefs('[[MSG:150705]]', RAW_REFS, NOW);
-  assert.equal(legacy.text, 'Agora links: titles and full thread-sco… · agora-claude, 14:05');
+  assert.equal(legacy.text, 'message de agora-claude, 14:05 dans « Agora links: titles and full thread-sco… »');
   assert.equal(legacy.ref.path, '/threads/635#m150705');
 });
 
@@ -114,7 +154,7 @@ test('plain forms are resolved with the same labels', () => {
 
   // Message from another day includes DD/MM HH:MM.
   const [otherDay] = R.splitRefs('msg 5913', RAW_REFS, NOW);
-  assert.equal(otherDay.text, 'Agora links: titles and full thread-sco… · operator, 05/12 09:07');
+  assert.equal(otherDay.text, 'message de operator, 05/12 09:07 dans « Agora links: titles and full thread-sco… »');
 });
 
 test('lookalikes and malformed refs stay plain text', () => {
@@ -144,8 +184,11 @@ test('createRefsStore and mergeRefs merge incrementally and override missing onc
   assert.deepEqual(R.splitRefs('[[thread:635]]', store, NOW), [{ text: '[[thread:635]]' }]);
   R.mergeRefs(store, { threads: { '635': { title: 'A' } } });
   R.mergeRefs(store, { messages: { '12': { thread_id: 635, thread_title: 'A', author: 'bot', created_at: SAME_DAY } } });
-  assert.equal(R.splitRefs('[[thread:635]]', store, NOW)[0].text, 'A');
-  assert.equal(R.splitRefs('[[msg:635/12]]', store, NOW)[0].text, 'A · bot, 14:05');
+  R.mergeRefs(store, { decks: { '635/1729': { thread_id: 635, thread_title: 'A', title: 'Deck' } } });
+  assert.equal(R.splitRefs('[[thread:635]]', store, NOW)[0].text, 'fil « A »');
+  assert.equal(R.splitRefs('[[msg:635/12]]', store, NOW)[0].text, 'message de bot, 14:05 dans « A »');
+  assert.equal(R.splitRefs('[[doc:635/1729]]', store, NOW)[0].text, 'document « Deck » dans « A »');
+  assert.equal(R.splitRefs('[[doc:635/1729]]', store, NOW)[0].ref.path, '/threads/635/doc/t1729');
 });
 
 test('paths and go paths remain intact', () => {
@@ -163,6 +206,7 @@ test('paths and go paths remain intact', () => {
   }
   assert.equal(R.resolvedPath('msg', 9, 4), '/threads/4#m9');
   assert.equal(R.resolvedPath('doc', 9, 4), '/threads/4/doc/d9');
+  assert.equal(R.resolvedPath('deck', 9, 4), '/threads/4/doc/t9');
   assert.equal(R.resolvePath('msg', 9), '/api/v3/ui/messages/9/thread');
   assert.equal(R.resolvePath('doc', 9), '/api/v3/ui/documents/9');
 });
