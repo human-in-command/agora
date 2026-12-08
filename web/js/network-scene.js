@@ -39,7 +39,7 @@ import { repoBase, freeColor } from './tints-pure.js';
 import { iconShape, iconSign } from './network-icons.js';
 import { paintColumn } from './network-column.js';
 import { DA, drawRing, drawRingHuman, drawFramePlate, drawSky, drawCrystal, drawDisk, drawBurst,
-  drawCrown, drawFut, drawEngraving, drawHaloSlot, drawMachine, drawBase, drawHead,
+  drawCrown, drawFut, drawEngraving, drawHaloSlot, drawMachine, drawHead,
   drawSlice, drawGlass, makeIsland, makeUnite, vaultRotation, vault } from './network-style.js';
 import { G5, DECAY, NO_REPOSITORY, withSomeoneElse, layoutG5, columnHead, vaultPoint } from './network-g5-pure.js';
 import { humanPresenceLine, humanLastMessageText, presenceHaloOpacity, humanThreadIdsByUser } from './human-presence-pure.js';
@@ -609,11 +609,7 @@ function burstTexture(tool) {
   return icon(`eclat:${tool}`, (g, m) => drawBurst(g, tool, m));
 }
 
-/** the base of a column (the ground ring) and the gradient of its shaft. */
-function baseTexture() {
-  return icon('socle', (g, m) => drawBase(g, m));
-}
-
+/** The gradient of a column shaft. */
 function textureFut() { return stripTexture('fut', 4, 256, drawFut); }
 
 /** A small gradient texture kept under `cle` (shaft, slot halo). */
@@ -862,12 +858,6 @@ const PLAIN = {
     // working. The shaft is hovered like it.
     // (flat color: library lights whitened the shaft on pearl)
     const column = new V.THREE.Mesh(graph.geo.colonne, mat(V, { color: col, opacity: 0.55, map: textureFut(), depthWrite: false }));
-    // the base, a ring engraved on the ground at the foot of the shaft (placed by
-    // `setColumn`)
-    const base = new V.THREE.Mesh(graph.geo.socle, mat(V, { color: col, opacity: 0.6, map: baseTexture(), depthWrite: false,
-      side: V.THREE.DoubleSide }));
-    base.raycast = () => {};
-    base.renderOrder = -1;
     const edges = new V.THREE.LineSegments(graph.geo.colonneAretes, new V.THREE.LineBasicMaterial({ color: col,
       transparent: true, opacity: 0.6 }));
     edges.raycast = () => {};
@@ -888,8 +878,8 @@ const PLAIN = {
       colArmature = { base: colBase, cap: colCap };
       grp.add(colBase, colCap);
     }
-    grp.add(base, column, edges, ...(unit ? unit.objets : []), halo, sph, gleam, ring, icosa, burst, machineName);
-    return { grp, sph, halo, colonne: column, aretes: edges, socle: base, unite: unit, colArmature, extras: [{ obj: icosa, k: 2.5 }, { obj: ring, k: 3.2 },
+    grp.add(column, edges, ...(unit ? unit.objets : []), halo, sph, gleam, ring, icosa, burst, machineName);
+    return { grp, sph, halo, colonne: column, aretes: edges, unite: unit, colArmature, extras: [{ obj: icosa, k: 2.5 }, { obj: ring, k: 3.2 },
       { obj: machineName, k: 1.05 }, { obj: gleam, k: 6.5 }, { obj: burst, k: 2.5 }] };
   },
   peindreSession(v, state) {
@@ -1953,9 +1943,8 @@ function updateEnvelopes(cam, camDir, hPx, wL) {
     let v = graph.depots.get(x.cle);
     if (!v) {
       const grp = new V.THREE.Group();
-      // a dotted halo (a dashed circle) and, inside, a very soft band of light in the
-      // repository color.
-      const rings = (x.equipe ? [1, 0.958] : [1]).map((r) => {
+      // a single dotted circle (a team no longer doubles it, no inner band of light).
+      const rings = [1].map((r) => {
         const pts = [];
         for (let i = 0; i < 160; i++) {
           const a = (i / 160) * Math.PI * 2;
@@ -1973,12 +1962,6 @@ function updateEnvelopes(cam, camDir, hPx, wL) {
         grp.add(ring);
         return ring;
       });
-      const strip = new V.THREE.Mesh(new V.THREE.RingGeometry(0.93, 1, 96),
-        mat(V, { opacity: paletteScene().additif ? 0.025 : 0.05, depthWrite: false, side: V.THREE.DoubleSide }));
-      strip.material.userData.op0 = strip.material.opacity;
-      strip.raycast = () => {}; strip.renderOrder = -2;
-      grp.add(strip);
-      rings.push(strip);
       // In Editorial, add a brushed silver metallic orbital ring to organization and team envelopes.
       if (paletteScene().editorial && (x.organisation || x.equipe)) {
         const metalRing = new V.THREE.Mesh(
@@ -2421,16 +2404,12 @@ function updateIslands() {
   if (showProjects) for (const island of d.iles) {
     const col = tints.get(island.repo) || P.gris;
     const grp = new V.THREE.Group();
-    // the island shape according to the 3D style (barrier I, forge J); else disc + engraving
-    // (G)
+    // the island shape according to the 3D style (barrier I, forge J); else disc + edge (G)
     const shapes = makeIsland(V.THREE, island, col, islandTexture, P.additif);
     const ti = island.travail ? 0 : 1;
     const disk = shapes ? null : neutral(new V.THREE.Mesh(new V.THREE.CircleGeometry(island.R, 128),
       basic({ color: col, opacity: Math.min(1, DA.disqueIle[ti] * 1.5 * k), map: islandTexture('verre') })));
     if (disk) { disk.rotation.x = -Math.PI / 2; disk.position.set(island.x, 0.2, island.z); disk.renderOrder = -2; }
-    const engraving = shapes ? null : neutral(new V.THREE.Mesh(new V.THREE.CircleGeometry(island.R, 128),
-      basic({ color: col, opacity: DA.gravureIle[ti], map: islandTexture('gravure') })));
-    if (engraving) { engraving.rotation.x = -Math.PI / 2; engraving.position.set(island.x, 0.3, island.z); engraving.renderOrder = -1; }
     const edge = shapes ? null : neutral(new V.THREE.Mesh(new V.THREE.RingGeometry(island.R - DA.bordIle[ti], island.R, 160),
       basic({ color: col, opacity: island.travail ? 0.95 : 0.5, side: V.THREE.DoubleSide })));
     if (edge) { edge.rotation.x = -Math.PI / 2; edge.position.set(island.x, 0.4, island.z); edge.renderOrder = -1; }
@@ -2454,7 +2433,7 @@ function updateIslands() {
     plate.scale.set(W * kp, H * kp, 1);
     plate.renderOrder = 10;
     const ground = new V.THREE.Group();
-    if (shapes) for (const o of shapes) ground.add(neutral(o)); else ground.add(disk, engraving, edge);
+    if (shapes) for (const o of shapes) ground.add(neutral(o)); else ground.add(disk, edge);
     if (metalRim) ground.add(metalRim);
     grp.add(ground, plate);
     const opacities = [];
@@ -2626,12 +2605,9 @@ function updateIslands() {
   const floorMode = DA.sol;
   const floorY = DA.solY || 0;
   if (floorMode === 'radar') {
-    // concentric circles + 8 very spaced (every 45°), discreet rays that stop BEFORE the
-    // center (r >= 0.32) to give the plane a seat without any "target" effect in the middle
-    // (from user feedback).
-    const rMin = extent * 0.32, rMax = extent * 1.28;
+    // a single discreet outer circle, to give the plane a seat without any "target" effect.
     const segC = [];
-    for (const k of [0.32, 0.60, 0.92, 1.28]) {
+    for (const k of [1.28]) {
       const rC = extent * k;
       for (let i = 0; i < 96; i++) {
         const a = (i / 96) * Math.PI * 2, b = ((i + 1) / 96) * Math.PI * 2;
@@ -2646,20 +2622,7 @@ function updateIslands() {
       new V.THREE.LineBasicMaterial({ color: P.gris, transparent: true, opacity: P.clair ? 0.18 : 0.095, depthWrite: false }),
     ));
     circles.renderOrder = -3;
-    const segR = [];
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      segR.push(
-        new V.THREE.Vector3(Math.cos(a) * rMin, floorY, Math.sin(a) * rMin),
-        new V.THREE.Vector3(Math.cos(a) * rMax, floorY, Math.sin(a) * rMax),
-      );
-    }
-    const radii = neutral(new V.THREE.LineSegments(
-      new V.THREE.BufferGeometry().setFromPoints(segR),
-      new V.THREE.LineBasicMaterial({ color: P.gris, transparent: true, opacity: P.clair ? 0.11 : 0.048, depthWrite: false }),
-    ));
-    radii.renderOrder = -3;
-    floor.add(circles, radii);
+    floor.add(circles);
   } else if (floorMode === 'points') {
     const step = Math.max(26, Math.round(extent / 5.2));
     const rMax = extent * 1.45;
