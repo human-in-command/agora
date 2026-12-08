@@ -357,16 +357,26 @@ func (l SessionLiveness) IsPushDelivered(now time.Time) bool {
 
 // UnreceivedMessage summarizes a thread message that has not yet reached a session.
 type UnreceivedMessage struct {
-	ID            int64
-	Kind          string
-	Content       string
-	AuthorName    string
-	AuthorType    string
-	AuthorMachine string
+	ID                int64
+	Kind              string
+	Content           string
+	AuthorAgentID     int64
+	AuthorOwnerUserID int64
+	AuthorName        string
+	AuthorPublicName  string
+	AuthorType        string
+	AuthorMachine     string
 }
 
 // FormatLine formats an unreceived message as a compact single-line summary.
 func (u UnreceivedMessage) FormatLine() string {
+	return u.FormatLineForViewer(0)
+}
+
+// FormatLineForViewer formats an unreceived message as a compact single-line
+// summary, masking foreign non-human authors with their public name so raw
+// folder names and machine names never leak in 409 not_received or pending_delivery.
+func (u UnreceivedMessage) FormatLineForViewer(viewerUserID int64) string {
 	text := strings.Join(strings.Fields(u.Content), " ")
 	const maxChars = 80
 	runes := []rune(text)
@@ -377,8 +387,17 @@ func (u UnreceivedMessage) FormatLine() string {
 	if u.Kind == MessageKindRequest {
 		kindSuffix = " (request)"
 	}
+	isForeign := viewerUserID > 0 && u.AuthorOwnerUserID > 0 && u.AuthorOwnerUserID != viewerUserID
+	isHuman := strings.EqualFold(u.AuthorType, "human") || strings.EqualFold(u.AuthorType, "humain")
+	isGuest := strings.EqualFold(u.AuthorType, "guest") || strings.EqualFold(u.AuthorType, "gateway") || strings.EqualFold(u.AuthorMachine, "gateway")
 	who := u.AuthorName
-	if u.AuthorType == "human" {
+	if isForeign && !isHuman && !isGuest {
+		if pub := strings.TrimSpace(u.AuthorPublicName); pub != "" {
+			who = pub
+		} else {
+			who = ResolvePublicAgentName(PublicAgentNameInput{AgentType: u.AuthorType}).Name
+		}
+	} else if isHuman {
 		who = u.AuthorName + "@agora"
 	} else if u.AuthorMachine != "" {
 		who = u.AuthorName + "@" + u.AuthorMachine

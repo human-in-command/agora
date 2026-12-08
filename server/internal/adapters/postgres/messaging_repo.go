@@ -2204,6 +2204,7 @@ func (r *MessagingRepo) ListUnreceivedMessages(ctx context.Context, sessionID, a
 	}
 	rows, err := q.Query(ctx, `
 		SELECT m.id, m.kind, m.content,
+		       COALESCE(m.author_agent, 0), COALESCE(mc.owner_user_id, 0),
 		       COALESCE(a.name, ''), COALESCE(a.agent_type, ''), COALESCE(mc.name, '')
 		`+whereClause+`
 		ORDER BY m.id ASC
@@ -2212,18 +2213,35 @@ func (r *MessagingRepo) ListUnreceivedMessages(ctx context.Context, sessionID, a
 	if err != nil {
 		return nil, 0, fmt.Errorf("list unreceived messages in thread %d: %w", threadID, err)
 	}
-	defer rows.Close()
 
 	out := make([]domain.UnreceivedMessage, 0, limit)
+	var authorIDs []int64
 	for rows.Next() {
 		var u domain.UnreceivedMessage
-		if err := rows.Scan(&u.ID, &u.Kind, &u.Content, &u.AuthorName, &u.AuthorType, &u.AuthorMachine); err != nil {
+		if err := rows.Scan(
+			&u.ID, &u.Kind, &u.Content,
+			&u.AuthorAgentID, &u.AuthorOwnerUserID,
+			&u.AuthorName, &u.AuthorType, &u.AuthorMachine,
+		); err != nil {
+			rows.Close()
 			return nil, 0, fmt.Errorf("scan unreceived message: %w", err)
+		}
+		if u.AuthorAgentID > 0 {
+			authorIDs = append(authorIDs, u.AuthorAgentID)
 		}
 		out = append(out, u)
 	}
+	rows.Close()
 	if err := rows.Err(); err != nil {
 		return nil, 0, fmt.Errorf("iterate unreceived messages: %w", err)
+	}
+	if len(authorIDs) > 0 {
+		pubNames := resolvePublicAgentNames(ctx, q, authorIDs, nil)
+		for i := range out {
+			if pub, ok := pubNames[out[i].AuthorAgentID]; ok {
+				out[i].AuthorPublicName = pub.Name
+			}
+		}
 	}
 	return out, total, nil
 }

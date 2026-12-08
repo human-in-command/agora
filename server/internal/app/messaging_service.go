@@ -2022,7 +2022,7 @@ func (s *MessagingService) PostMessage(ctx context.Context, actor domain.Actor, 
 				if missedTotal > 0 {
 					lines := make([]string, 0, len(missedRows))
 					for _, mr := range missedRows {
-						lines = append(lines, mr.FormatLine())
+						lines = append(lines, mr.FormatLineForViewer(actor.UserID))
 					}
 					if !pushed {
 						var how string

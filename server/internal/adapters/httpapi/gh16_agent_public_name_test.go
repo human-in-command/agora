@@ -329,6 +329,12 @@ func TestGH16_HideFolderNameInPublicAgentNamesPG17(t *testing.T) {
 	}
 	msgSheetID := int64(msgSheetBody["message"].(map[string]any)["id"].(float64))
 
+	// Alice's fallback agent catches up on sharedTID before posting (blind-write guard).
+	resp, _, raw = doJSON(http.MethodGet, fmt.Sprintf("/api/v3/threads/%d/messages?after=0", sharedTID), nil, hdrAliceFallback)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("aliceFallback catch up: status=%d body=%s", resp.StatusCode, raw)
+	}
+
 	resp, msgFallbackBody, raw := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/messages", sharedTID), map[string]any{
 		"content": "Could Bob confirm the rollout date? Context: milestone review for Q2.",
 		"request": map[string]any{
@@ -556,7 +562,22 @@ func TestGH16_HideFolderNameInPublicAgentNamesPG17(t *testing.T) {
 
 	// --- 4. Scoped addressing: agent:<id> works in-thread and returns 404 out of thread ---
 	t.Run("ScopedAgentRefAddressing", func(t *testing.T) {
-		// In sharedTID, Bob's agent can address Alice's fallback agent via agent:<id>.
+		// Before Bob catches up, blind-write 409 not_received must NOT leak Alice's raw folder/machine names.
+		rBlind, _, rawBlind := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/messages", sharedTID), map[string]any{
+			"content": "Trying before catching up.",
+		}, hdrBob)
+		if rBlind.StatusCode != http.StatusConflict {
+			t.Fatalf("expected 409 not_received before Bob reads thread, got %d body=%s", rBlind.StatusCode, rawBlind)
+		}
+		assertNoAliceLeak(t, "409 not_received missed list", rawBlind)
+
+		// Bob catches up on sharedTID, then addresses Alice's fallback agent via agent:<id>.
+		rCatchUp, _, rawCatchUp := doJSON(http.MethodGet, fmt.Sprintf("/api/v3/threads/%d/messages?after=0", sharedTID), nil, hdrBob)
+		if rCatchUp.StatusCode != http.StatusOK {
+			t.Fatalf("bob catch up: status=%d body=%s", rCatchUp.StatusCode, rawCatchUp)
+		}
+		assertNoAliceLeak(t, "GET messages as Bob session", rawCatchUp)
+
 		rReq, _, rawReq := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/messages", sharedTID), map[string]any{
 			"content": "Please review the migration plan.",
 			"request": map[string]any{
