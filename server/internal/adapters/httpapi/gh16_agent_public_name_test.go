@@ -795,26 +795,26 @@ func TestGH16_HideFolderNameInPublicAgentNamesPG17(t *testing.T) {
 
 		var repoAliceHom, repoBobHom int64
 		if err := pool.QueryRow(ctx, `
-			INSERT INTO repositories (owner_user_id, canonical_key, display_name, current_version, created_at, updated_at)
-			VALUES ($1, 'github.com/acme/alice-api', 'api', 1, $2, $2) RETURNING id
+			INSERT INTO repositories (owner_user_id, canonical_key, display_name, status, current_version, created_at, updated_at)
+			VALUES ($1, 'github.com/acme/alice-api', 'api', 'active', 1, $2, $2) RETURNING id
 		`, aliceID, now).Scan(&repoAliceHom); err != nil {
 			t.Fatalf("seed repoAliceHom: %v", err)
 		}
 		if _, err := pool.Exec(ctx, `
-			INSERT INTO repository_sheet_versions (repository_id, version, title, summary, created_by_kind, created_at)
-			VALUES ($1, 1, 'Alice API', 'Alice backend', 'human', $2)
+			INSERT INTO repository_sheet_versions (repository_id, version, title, mission, author_kind, author_label, created_at)
+			VALUES ($1, 1, 'Alice API', 'Alice backend', 'human', 'alice', $2)
 		`, repoAliceHom, now); err != nil {
 			t.Fatalf("seed sheetAliceHom: %v", err)
 		}
 		if err := pool.QueryRow(ctx, `
-			INSERT INTO repositories (owner_user_id, canonical_key, display_name, current_version, created_at, updated_at)
-			VALUES ($1, 'github.com/acme/bob-api', 'api', 1, $2, $2) RETURNING id
+			INSERT INTO repositories (owner_user_id, canonical_key, display_name, status, current_version, created_at, updated_at)
+			VALUES ($1, 'github.com/acme/bob-api', 'api', 'active', 1, $2, $2) RETURNING id
 		`, bobID, now).Scan(&repoBobHom); err != nil {
 			t.Fatalf("seed repoBobHom: %v", err)
 		}
 		if _, err := pool.Exec(ctx, `
-			INSERT INTO repository_sheet_versions (repository_id, version, title, summary, created_by_kind, created_at)
-			VALUES ($1, 1, 'Bob API', 'Bob backend', 'human', $2)
+			INSERT INTO repository_sheet_versions (repository_id, version, title, mission, author_kind, author_label, created_at)
+			VALUES ($1, 1, 'Bob API', 'Bob backend', 'human', 'bob', $2)
 		`, repoBobHom, now); err != nil {
 			t.Fatalf("seed sheetBobHom: %v", err)
 		}
