@@ -272,6 +272,10 @@ function groupRendering(members) {
     }
     case 'goal': {
       const who = readableName(d.qui);
+      if (d.confirmed || d.reconfirme) {
+        return { famille: 'fil', ton: null, qui: who,
+          texte: tp('ev.goal_confirmed', { qui: who, but: d.but }) };
+      }
       return { famille: 'fil', ton: null, qui: who,
         texte: tp(d.ancien ? 'ev.goal_replaced' : 'ev.goal_set', { qui: who, but: d.but }) };
     }

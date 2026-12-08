@@ -51,8 +51,8 @@ cas('quitter, se joindre : liste, Pour toi et ce fil', () => {
   }
 });
 
-cas('fermer, rouvrir, renommer, poser le but : liste, Pour toi et ce fil', () => {
-  for (const g of ['close', 'reopen', 'rename', 'goal']) {
+cas('fermer, rouvrir, renommer, poser ou confirmer le but : liste, Pour toi et ce fil', () => {
+  for (const g of ['close', 'reopen', 'rename', 'goal', 'goal/confirm']) {
     const x = p('POST', `/api/v3/admin/threads/30/${g}`, {});
     assert.deepEqual([x.fils, x.pourtoi, x.fil], [true, true, 30], g);
   }

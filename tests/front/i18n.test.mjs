@@ -192,7 +192,7 @@ test('MODEL_SELECTION_ROLES and RESTARTS follow active language', async () => {
 });
 
 test('thread goal placeholders, hint, and freshness reminder frame goal as stable compass in FR and EN', () => {
-  for (const key of ['cp.goal_ph', 'fil.goal_ph', 'fil.goal_hint', 'fil.goal_stale']) {
+  for (const key of ['cp.goal_ph', 'fil.goal_ph', 'fil.goal_hint', 'fil.goal_stale', 'fil.goal_stale_detail', 'fil.goal_confirm', 'ev.goal_confirmed']) {
     const fr = I.translate('fr', key);
     const en = I.translate('en', key);
     assert.notEqual(fr, key, `missing FR key: ${key}`);
@@ -203,6 +203,8 @@ test('thread goal placeholders, hint, and freshness reminder frame goal as stabl
   assert.match(I.translate('fr', 'cp.goal_ph'), /boussole stable/i);
   assert.match(I.translate('en', 'fil.goal_ph'), /stable compass/i);
   assert.match(I.translate('fr', 'fil.goal_ph'), /boussole stable/i);
-  assert.match(I.translate('en', 'fil.goal_stale'), /scope changed/i);
-  assert.match(I.translate('fr', 'fil.goal_stale'), /périmètre.*changé/i);
+  assert.match(I.translate('en', 'fil.goal_stale_detail'), /not reviewed since/i);
+  assert.match(I.translate('fr', 'fil.goal_stale_detail'), /non revu depuis le/i);
+  assert.doesNotMatch(I.translate('en', 'fil.goal_stale'), /no need to update/i);
+  assert.doesNotMatch(I.translate('fr', 'fil.goal_stale'), /inutile de le modifier/i);
 });

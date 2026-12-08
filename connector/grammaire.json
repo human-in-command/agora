@@ -1877,13 +1877,30 @@
      "type": "texte",
      "choix": [],
      "aide": "stable compass of the thread (why it exists), one line of 300 characters at most — targeted thread: deliverable or problem to solve; ongoing thread: durable scope, without ticket lists, commit hashes, or status logs",
-     "facultatif": false,
+     "facultatif": true,
      "multiple": false,
      "reste": true,
      "max": 300
     }
    ],
-   "opts": [],
+   "opts": [
+    {
+     "nom": "confirmer",
+     "en": "confirm",
+     "drapeaux": [
+      "--confirmer"
+     ],
+     "en_drapeaux": [
+      "--confirm"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "confirm that the current goal still holds without changing its text",
+     "requis": false,
+     "multiple": false
+    }
+   ],
    "texte": "",
    "texte_nom": "text",
    "ecrit": true,

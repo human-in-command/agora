@@ -138,6 +138,8 @@ type Thread struct {
 	RefersTo       *int64
 	HumanQuote     string
 	Goal           string
+	GoalReviewedAt *time.Time
+	GoalReviewedBy string
 	Scope          string
 	OwnerUserID    *int64
 	TeamID         *int64

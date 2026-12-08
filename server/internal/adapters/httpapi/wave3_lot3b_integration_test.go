@@ -796,6 +796,7 @@ func TestWave3Lot3B_AccessDefaultsNotOperableAndRefersTo(t *testing.T) {
 		{"reopen", fmt.Sprintf("/api/v3/admin/threads/%d/reopen", teamTh.ID), map[string]any{"reason": "nope"}},
 		{"rename", fmt.Sprintf("/api/v3/admin/threads/%d/rename", teamTh.ID), map[string]any{"subject": "New Name"}},
 		{"goal", fmt.Sprintf("/api/v3/admin/threads/%d/goal", teamTh.ID), map[string]any{"goal": "New Goal"}},
+		{"goal/confirm", fmt.Sprintf("/api/v3/admin/threads/%d/goal/confirm", teamTh.ID), map[string]any{}},
 	} {
 		resp, raw = rtJSON(t, h.srv, http.MethodPost, tc.path, tc.body, h.opHeaders)
 		mustStatus(t, resp, raw, http.StatusForbidden)

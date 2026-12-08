@@ -37,8 +37,6 @@ const (
 	DefaultJournalRefuseAt   = 0
 	DefaultLongOverChars     = 1500
 	DefaultBurstWindowSec    = 60
-	DefaultGoalStaleDays     = int(WelcomeGoalStaleDays)
-	DefaultGoalStaleMessages = WelcomeGoalStaleMsgs
 	ReactionExcerptMax       = 80
 	ReactionBreadcrumbMaxLen = 200
 	ReactionNoReplyFooter    = `No reply expected — end your turn with "Done.".`
@@ -61,7 +59,6 @@ type ConductConfig struct {
 	JournalRefuseAt  int
 	LongOver         int
 	BurstWindowSec   int
-	GoalStaleDays    int
 }
 
 // DefaultConductConfig returns the standard write-time conduct thresholds.
@@ -71,7 +68,6 @@ func DefaultConductConfig() ConductConfig {
 		JournalRefuseAt:  DefaultJournalRefuseAt,
 		LongOver:         DefaultLongOverChars,
 		BurstWindowSec:   DefaultBurstWindowSec,
-		GoalStaleDays:    DefaultGoalStaleDays,
 	}
 }
 
@@ -302,14 +298,14 @@ func GoalOldReminder(threadID int64, stale bool, goalDate string) *ConductRemind
 	}
 	when := ""
 	if strings.TrimSpace(goalDate) != "" {
-		when = fmt.Sprintf(" (set on %s)", strings.TrimSpace(goalDate))
+		when = fmt.Sprintf(" (last reviewed %s)", strings.TrimSpace(goalDate))
 	}
 	return &ConductReminder{
 		Rule: ConductRuleGoalStale,
 		Line: fmt.Sprintf(
 			"the goal of thread %d%s has not been reviewed for a while: has the thread's scope changed? "+
-				"If so, update it (agora goal %d \"<stable deliverable or scope>\"); if the scope is unchanged, leave it as is.",
-			threadID, when, threadID,
+				"Update it with `agora goal %d \"<stable deliverable or scope>\"`, or confirm it still holds with `agora goal %d --confirm`.",
+			threadID, when, threadID, threadID,
 		),
 	}
 }
@@ -413,6 +409,14 @@ func IsSilentSystemEvent(event string, eventData []byte) bool {
 		return hasAny("session")
 	case "end_warned":
 		return hasAny("session")
+	case "goal":
+		if c, ok := data["confirmed"].(bool); ok && c {
+			return true
+		}
+		if c, ok := data["reconfirme"].(bool); ok && c {
+			return true
+		}
+		return false
 	case "invited":
 		if hasAny("successor", "handoff", "handoff_id", "successor_session_id", "releve", "provider", "provider_label", "provider_libelle") {
 			return true

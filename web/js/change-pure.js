@@ -29,7 +29,7 @@ const ACTIONS = [
   ['*', /^\/api\/v3\/ui\/threads\/(\d+)\/pin$/, { fils: true, pourtoi: true }],
   // Participation and life of the thread.
   ['POST', /^\/api\/v3\/ui\/threads\/(\d+)\/(?:leave|join)$/, { fils: true, pourtoi: true, fil: 1 }],
-  ['POST', /^\/api\/v3\/admin\/threads\/(\d+)\/(?:close|reopen|rename|goal)$/,
+  ['POST', /^\/api\/v3\/admin\/threads\/(\d+)\/(?:close|reopen|rename|goal(?:\/confirm)?)$/,
     { fils: true, pourtoi: true, fil: 1 }],
   // The access of a thread (Libre / Sur invitation): the pill in the list and the one on the
   // page follow.

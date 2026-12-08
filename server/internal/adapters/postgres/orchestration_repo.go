@@ -492,15 +492,26 @@ func (r *OrchestrationRepo) CreateLaunchThread(ctx context.Context, ownerUserID 
 	if access != "free" && access != "invitation" {
 		access = "invitation"
 	}
+	var (
+		goalReviewedAt *time.Time
+		goalReviewedBy any
+	)
+	if strings.TrimSpace(goal) != "" {
+		rev := now.UTC()
+		goalReviewedAt = &rev
+		if h := strings.TrimSpace(actor.Handle()); h != "" {
+			goalReviewedBy = h
+		}
+	}
 	var threadID int64
 	err := q.QueryRow(ctx, `
 		INSERT INTO threads (
 			subject, created_by, created_session, created_at, last_activity_at,
-			goal, scope, owner_user_id, access
+			goal, goal_reviewed_at, goal_reviewed_by, scope, owner_user_id, access
 		)
-		VALUES ($1, $2, $3, $4, $4, $5, 'personal', $6, $7)
+		VALUES ($1, $2, $3, $4, $4, $5, $6, $7, 'personal', $8, $9)
 		RETURNING id
-	`, subject, creatorAgentID, creatorSessionID, now, nullableText(goal), ownerUserID, access).Scan(&threadID)
+	`, subject, creatorAgentID, creatorSessionID, now, nullableText(goal), goalReviewedAt, goalReviewedBy, ownerUserID, access).Scan(&threadID)
 	if err != nil {
 		return 0, fmt.Errorf("insert launch thread: %w", err)
 	}

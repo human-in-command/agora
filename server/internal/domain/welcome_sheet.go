@@ -22,8 +22,6 @@ const (
 	WelcomeStaleLineMax     = 160
 	WelcomeTokenFileHint    = "~/.agora/jeton"
 	WelcomeFreshAfterHours  = 24.0
-	WelcomeGoalStaleDays    = 3.0
-	WelcomeGoalStaleMsgs    = 40
 	WelcomeRepoStaleDays    = 30
 	WelcomePulseWindowSec   = 45.0
 
@@ -775,20 +773,12 @@ func welcomeReviewDetail(issues []string, title, markReason string) string {
 	return ""
 }
 
-// WelcomeGoalIsStale reports whether a thread goal is considered stale.
-func WelcomeGoalIsStale(goal string, goalAt *time.Time, messagesSince int, now time.Time) bool {
-	if strings.TrimSpace(goal) == "" || messagesSince < WelcomeGoalStaleMsgs || goalAt == nil {
-		return false
-	}
-	return now.Sub(*goalAt).Seconds() >= WelcomeGoalStaleDays*86400.0
-}
-
-// WelcomeGoalShortDate formats a goal timestamp as DD/MM in Paris time.
-func WelcomeGoalShortDate(goalAt *time.Time) *string {
-	if goalAt == nil {
+// WelcomeGoalShortDate formats a goal review timestamp as DD/MM in Paris time.
+func WelcomeGoalShortDate(reviewedAt *time.Time) *string {
+	if reviewedAt == nil || reviewedAt.IsZero() {
 		return nil
 	}
-	s := goalAt.In(welcomeParisLoc).Format("02/01")
+	s := reviewedAt.In(welcomeParisLoc).Format("02/01")
 	return &s
 }
 

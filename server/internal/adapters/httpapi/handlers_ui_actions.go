@@ -38,6 +38,7 @@ func (rt *Router) registerUIActionRoutes() {
 	rt.mux.HandleFunc("POST /api/v3/admin/threads/{thread_id}/reopen", rt.handleAdminReopenThread)
 	rt.mux.HandleFunc("POST /api/v3/admin/threads/{thread_id}/rename", rt.handleAdminRenameThread)
 	rt.mux.HandleFunc("POST /api/v3/admin/threads/{thread_id}/goal", rt.handleAdminSetThreadGoal)
+	rt.mux.HandleFunc("POST /api/v3/admin/threads/{thread_id}/goal/confirm", rt.handleAdminConfirmThreadGoal)
 	rt.mux.HandleFunc("PUT /api/v3/ui/threads/{thread_id}/access", rt.handleUISetThreadAccess)
 	rt.mux.HandleFunc("POST /api/v3/ui/threads/{thread_id}/open-to-team", rt.handleUIOpenThreadToTeam)
 	rt.mux.HandleFunc("POST /api/v3/threads/{thread_id}/open-to-team", rt.handleAgentOpenThreadToTeam)
@@ -1622,6 +1623,10 @@ func (rt *Router) handleAdminSetThreadGoal(w http.ResponseWriter, r *http.Reques
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	if rt.deps.Messaging == nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("messaging service not configured"))
+		return
+	}
 	threadID, err := parsePositiveID(r.PathValue("thread_id"), "thread_id")
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
@@ -1634,45 +1639,35 @@ func (rt *Router) handleAdminSetThreadGoal(w http.ResponseWriter, r *http.Reques
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	goal := strings.TrimSpace(body.Goal)
-	if n := utf8.RuneCountInString(goal); n < 1 || n > 300 || strings.ContainsAny(goal, "\r\n") {
-		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
-			apiv3.CodeInvalidField,
-			"Thread goal must be a single line between 1 and 300 characters.",
-			"Provide a valid goal.",
-			apiv3.FieldProblem{Name: "goal", Problem: "must be 1..300 single-line characters"},
-		))
-		return
-	}
-	t, err := rt.loadVisibleThread(r.Context(), actor.UserID, threadID)
+	res, err := rt.deps.Messaging.SetThreadGoal(r.Context(), actor, threadID, body.Goal, true)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	if err := rt.requireOperableThread(r.Context(), actor, t); err != nil {
+	WriteJSON(w, http.StatusOK, threadGoalResultJSON(res, true))
+}
+
+func (rt *Router) handleAdminConfirmThreadGoal(w http.ResponseWriter, r *http.Request) {
+	actor, err := rt.requireUIOperator(r)
+	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	if t.State == "archived" {
-		WriteError(w, r, rt.deps.Logger, domain.Conflict(apiv3.CodeThreadArchived, "Archived threads cannot be modified.", "Choose an active thread."))
+	if rt.deps.Messaging == nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("messaging service not configured"))
 		return
 	}
-	if _, err := rt.deps.DB.Exec(r.Context(), `UPDATE threads SET goal = $1 WHERE id = $2`, goal, threadID); err != nil {
-		WriteError(w, r, rt.deps.Logger, fmt.Errorf("admin set thread goal %d: %w", threadID, err))
+	threadID, err := parsePositiveID(r.PathValue("thread_id"), "thread_id")
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	sysMsgID, _ := rt.insertSystemMessage(r.Context(), t, "Thread goal set: "+goal, "goal", map[string]any{"goal": goal})
-	resp := map[string]any{
-		"id":                threadID,
-		"subject":           t.Subject,
-		"goal":              goal,
-		"state":             t.State,
-		"system_message_id": sysMsgID,
+	res, err := rt.deps.Messaging.ConfirmThreadGoal(r.Context(), actor, threadID, true)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
 	}
-	if hint := DetectVolatileGoalHint(goal); hint != "" {
-		resp["hint"] = hint
-	}
-	WriteJSON(w, http.StatusOK, resp)
+	WriteJSON(w, http.StatusOK, threadGoalResultJSON(res, false))
 }
 
 func (rt *Router) handleUISetThreadAccess(w http.ResponseWriter, r *http.Request) {

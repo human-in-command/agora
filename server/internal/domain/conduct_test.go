@@ -100,6 +100,12 @@ func TestConductRemindersAndPrioritySelection(t *testing.T) {
 	if goalStale == nil || goalStale.Rule != ConductRuleGoalStale || !strings.Contains(goalStale.Line, "2026-11-01") {
 		t.Fatalf("GoalOldReminder = %+v", goalStale)
 	}
+	if !strings.Contains(goalStale.Line, "agora goal 42 --confirm") || !strings.Contains(goalStale.Line, `agora goal 42 "`) {
+		t.Fatalf("GoalOldReminder must cite both update and --confirm commands, got %q", goalStale.Line)
+	}
+	if strings.Contains(strings.ToLower(goalStale.Line), "leave it as is") {
+		t.Fatalf("GoalOldReminder must not instruct agents to leave it as is: %q", goalStale.Line)
+	}
 
 	picked := SelectConductReminder(goalStale, journal, tooLong)
 	if len(picked) != 1 || picked[0].Rule != ConductRuleTooLong {
@@ -133,6 +139,8 @@ func TestIsSilentSystemEvent(t *testing.T) {
 		{"document_remark", `{"document":9}`},
 		{"effort", `{"session":"worker#abc"}`},
 		{"end_warned", `{"session":"worker#abc"}`},
+		{"goal", `{"confirmed":true,"goal":"Ship v1","qui":"worker@box"}`},
+		{"goal", `{"reconfirme":true,"but":"Ship v1","qui":"worker@box"}`},
 		{"waiting_turn", `{"session":"worker#abc"}`},
 		{"waiting_turn", ``},
 		{"invited", `{"successor":"worker#xyz"}`},
@@ -156,6 +164,8 @@ func TestIsSilentSystemEvent(t *testing.T) {
 		{"document", `{"title":"Spec","by":"worker"}`},
 		{"invited", `{"invite":"peer@host"}`},
 		{"opened", ``},
+		{"goal", `{"goal":"Ship v1","qui":"worker@box"}`},
+		{"goal", `{"goal":"Ship v2","ancien":"Ship v1","qui":"worker@box"}`},
 		{"closed", `{"conclusion":"Done"}`},
 	}
 	for _, tc := range deliveredCases {

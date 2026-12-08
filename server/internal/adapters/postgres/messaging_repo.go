@@ -835,11 +835,21 @@ func (r *MessagingRepo) CreateThread(ctx context.Context, t domain.Thread) (doma
 		access = domain.ThreadAccessInvitation
 	}
 	var (
-		goalParam  any
-		quoteParam any
+		goalParam           any
+		goalReviewedAtParam any
+		goalReviewedByParam any
+		quoteParam          any
 	)
 	if t.Goal != "" {
 		goalParam = t.Goal
+		if t.GoalReviewedAt != nil && !t.GoalReviewedAt.IsZero() {
+			goalReviewedAtParam = t.GoalReviewedAt.UTC()
+		} else if !t.CreatedAt.IsZero() {
+			goalReviewedAtParam = t.CreatedAt.UTC()
+		}
+		if strings.TrimSpace(t.GoalReviewedBy) != "" {
+			goalReviewedByParam = strings.TrimSpace(t.GoalReviewedBy)
+		}
 	}
 	if t.HumanQuote != "" {
 		quoteParam = t.HumanQuote
@@ -849,19 +859,22 @@ func (r *MessagingRepo) CreateThread(ctx context.Context, t domain.Thread) (doma
 		INSERT INTO threads (
 			type, subject, created_by, created_session, created_at,
 			state, last_activity_at, mandate_mode, mandate_holder, mandate_since, mandate_session,
-			refers_to, human_quote, goal, scope, owner_user_id, team_id, team_visibility,
+			refers_to, human_quote, goal, goal_reviewed_at, goal_reviewed_by,
+			scope, owner_user_id, team_id, team_visibility,
 			access, creator_absent
 		)
 		VALUES (
 			$1, $2, $3, $4, $5,
 			$6, $5, $7, $8, $9, $10,
-			$11, $12, $13, $14, $15, $16, $17,
-			$18, $19
+			$11, $12, $13, $14, $15,
+			$16, $17, $18, $19,
+			$20, $21
 		)
 		RETURNING `+threadColumns,
 		threadType, t.Subject, t.CreatedBy, t.CreatedSession, t.CreatedAt,
 		state, mandateMode, t.MandateHolder, t.MandateSince, t.MandateSession,
-		t.RefersTo, quoteParam, goalParam, t.Scope, t.OwnerUserID, t.TeamID, teamVis,
+		t.RefersTo, quoteParam, goalParam, goalReviewedAtParam, goalReviewedByParam,
+		t.Scope, t.OwnerUserID, t.TeamID, teamVis,
 		access, t.CreatorAbsent,
 	)
 	return scanThread(row)
@@ -2300,6 +2313,7 @@ const threadColumns = `
 	reopened_at, archived_at, last_message_id, last_activity_at,
 	mandate_mode, mandate_holder, mandate_since, mandate_session,
 	refers_to, COALESCE(human_quote, ''), COALESCE(goal, ''),
+	goal_reviewed_at, COALESCE(goal_reviewed_by, ''),
 	scope, owner_user_id, team_id, team_visibility, access, creator_absent
 `
 
@@ -2309,6 +2323,7 @@ const threadColumnsPrefixed = `
 	t.reopened_at, t.archived_at, t.last_message_id, t.last_activity_at,
 	t.mandate_mode, t.mandate_holder, t.mandate_since, t.mandate_session,
 	t.refers_to, COALESCE(t.human_quote, ''), COALESCE(t.goal, ''),
+	t.goal_reviewed_at, COALESCE(t.goal_reviewed_by, ''),
 	t.scope, t.owner_user_id, t.team_id, t.team_visibility, t.access, t.creator_absent
 `
 
@@ -2320,6 +2335,7 @@ func scanThread(row rowScanner) (domain.Thread, error) {
 		&t.ReopenedAt, &t.ArchivedAt, &t.LastMessageID, &t.LastActivityAt,
 		&t.MandateMode, &t.MandateHolder, &t.MandateSince, &t.MandateSession,
 		&t.RefersTo, &t.HumanQuote, &t.Goal,
+		&t.GoalReviewedAt, &t.GoalReviewedBy,
 		&t.Scope, &t.OwnerUserID, &t.TeamID, &t.TeamVisibility, &t.Access, &t.CreatorAbsent,
 	)
 	if err != nil {
@@ -2475,21 +2491,75 @@ func (r *MessagingRepo) ListRecentMessagesForConduct(ctx context.Context, thread
 	return out, nil
 }
 
-func (r *MessagingRepo) GetLatestGoalEventTime(ctx context.Context, threadID int64) (*time.Time, error) {
+func (r *MessagingRepo) CountNonSystemMessagesSince(ctx context.Context, threadID int64, since time.Time) (int, error) {
 	q := QuerierFromContext(ctx, r.pool)
-	var ts *time.Time
+	var n int
 	err := q.QueryRow(ctx, `
-		SELECT MAX(created_at)
+		SELECT COUNT(*)::int
 		FROM messages
 		WHERE thread_id = $1
-		  AND kind = 'system'
-		  AND event = 'goal'
+		  AND created_at > $2
+		  AND kind <> 'system'
 		  AND deleted_at IS NULL
-	`, threadID).Scan(&ts)
+		  AND archived_at IS NULL
+	`, threadID, since).Scan(&n)
 	if err != nil {
-		return nil, fmt.Errorf("get latest goal event time for thread %d: %w", threadID, err)
+		return 0, fmt.Errorf("count non-system messages since review for thread %d: %w", threadID, err)
 	}
-	return ts, nil
+	return n, nil
+}
+
+func (r *MessagingRepo) ApplyThreadGoal(ctx context.Context, in ports.ApplyThreadGoalInput) (int64, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	var reviewedByParam any
+	if rb := strings.TrimSpace(in.ReviewedBy); rb != "" {
+		if len(rb) > 120 {
+			rb = rb[:120]
+		}
+		reviewedByParam = rb
+	}
+
+	var sysMsgID int64
+	err := q.QueryRow(ctx, `
+		INSERT INTO messages (
+			thread_id, owner_user_id, team_id, kind,
+			caused_by_agent, caused_by_session,
+			content, event, event_data, created_at
+		)
+		VALUES ($1, $2, $3, 'system', $4, $5, $6, 'goal', $7, $8)
+		RETURNING id
+	`, in.ThreadID, in.OwnerUserID, in.TeamID, in.CausedByAgent, in.CausedBySession, in.SystemContent, in.SystemEventData, in.ReviewedAt).Scan(&sysMsgID)
+	if err != nil {
+		return 0, fmt.Errorf("insert goal system message for thread %d: %w", in.ThreadID, err)
+	}
+
+	if in.BumpLastActivity {
+		if _, err := q.Exec(ctx, `
+			UPDATE threads
+			SET goal = $1,
+			    goal_reviewed_at = $2,
+			    goal_reviewed_by = $3,
+			    last_message_id = $4,
+			    last_activity_at = $5
+			WHERE id = $6
+		`, in.Goal, in.ReviewedAt, reviewedByParam, sysMsgID, in.ReviewedAt, in.ThreadID); err != nil {
+			return 0, fmt.Errorf("update thread goal %d: %w", in.ThreadID, err)
+		}
+	} else {
+		// Silent confirmation advances last_message_id so page reloads include the
+		// trace line, while leaving last_activity_at intact so dormant threads do
+		// not jump to the top of lists or welcome sheets.
+		if _, err := q.Exec(ctx, `
+			UPDATE threads
+			SET goal_reviewed_at = $1,
+			    goal_reviewed_by = $2,
+			    last_message_id = $3
+			WHERE id = $4
+		`, in.ReviewedAt, reviewedByParam, sysMsgID, in.ThreadID); err != nil {
+			return 0, fmt.Errorf("confirm thread goal %d: %w", in.ThreadID, err)
+		}
+	}
+	return sysMsgID, nil
 }
 
 func (r *MessagingRepo) ListOpenHumanQuestions(ctx context.Context, threadID int64, humanAgentIDs []int64) ([]domain.OpenHumanQuestion, error) {

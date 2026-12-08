@@ -129,6 +129,7 @@ func TestAntiNoiseSilentEventsFilteredFromDelivery(t *testing.T) {
 		{"effort", map[string]any{"session": "sender#abc", "level": "high"}},
 		{"end_warned", map[string]any{"session": "sender#abc", "minutes": 5}},
 		{"waiting_turn", map[string]any{"session": "sender#abc", "messages": []int{1}}},
+		{"goal", map[string]any{"confirmed": true, "goal": "Ship cleanly", "qui": "sender@workstation"}},
 		{"invited", map[string]any{"successor": "sender#xyz", "previous": "sender#abc"}},
 		{"invited", map[string]any{"provider_label": "Anthropic", "session": "sender#abc"}},
 	}

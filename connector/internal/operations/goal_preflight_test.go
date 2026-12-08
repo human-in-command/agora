@@ -36,7 +36,7 @@ func TestThreadsAndThreadShowGoalAndAge(t *testing.T) {
 	if !strings.Contains(sFils.Text, "  goal : Amélioration continue") {
 		t.Errorf("but frais manquant dans fils :\n%s", sFils.Text)
 	}
-	if !strings.Contains(sFils.Text, "  goal (set on 12/10 — scope changed? agora goal 259 \"…\") : But initial") {
+	if !strings.Contains(sFils.Text, "  goal (set on 12/10 — scope changed? agora goal 259 \"…\" or --confirm) : But initial") {
 		t.Errorf("but ancien manquant dans fils :\n%s", sFils.Text)
 	}
 
@@ -44,7 +44,7 @@ func TestThreadsAndThreadShowGoalAndAge(t *testing.T) {
 	if err != nil || sFil.Code != grammar.OK {
 		t.Fatalf("fil : err=%v code=%d sortie=%s", err, sFil.Code, sFil.Text)
 	}
-	if !strings.Contains(sFil.Text, "Goal (set on 12/10 — scope changed? agora goal 259 \"…\") : But initial") {
+	if !strings.Contains(sFil.Text, "Goal (set on 12/10 — scope changed? agora goal 259 \"…\" or --confirm) : But initial") {
 		t.Errorf("but ancien manquant dans fil :\n%s", sFil.Text)
 	}
 }
@@ -126,4 +126,102 @@ func TestLaunchConfirm(t *testing.T) {
 	if c := sentBody(t, seenSet); c.Get("confirmer") != true {
 		t.Fatalf("attendu confirmer=true, reçu %+v", c)
 	}
+}
+
+func TestGoalConfirmFlag(t *testing.T) {
+	gr, err := grammar.Embedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("parses --confirm and calls POST /goal/confirm", func(t *testing.T) {
+		req, err := gr.Parse([]string{"goal", "42", "--confirm"})
+		if err != nil {
+			t.Fatalf("parse goal --confirm: %v", err)
+		}
+		if req.Args["confirm"] != true || req.Args["goal"] != nil {
+			t.Fatalf("unexpected parsed args: %+v", req.Args)
+		}
+		var calls []recordedCall
+		g := &Operations{call: func(m, p string, body any) (any, error) {
+			calls = append(calls, recordedCall{method: m, path: p, body: body})
+			return pyjson.O(
+				"id", int64(42),
+				"goal", "Deliver stable release",
+				"confirmed", true,
+			), nil
+		}}
+		out, err := g.goal(A(req.Args), nil)
+		if err != nil || out.Code != grammar.OK {
+			t.Fatalf("goal --confirm: err=%v code=%d out=%s", err, out.Code, out.Text)
+		}
+		if len(calls) != 1 || calls[0].method != "POST" || calls[0].path != "/api/v3/threads/42/goal/confirm" {
+			t.Fatalf("unexpected request: %+v", calls)
+		}
+		want := `ok goal of thread 42 confirmed: "Deliver stable release"`
+		if out.Text != want {
+			t.Fatalf("out.Text = %q, want %q", out.Text, want)
+		}
+	})
+
+	t.Run("accepts French alias but --confirmer", func(t *testing.T) {
+		req, err := gr.Parse([]string{"but", "42", "--confirmer"})
+		if err != nil {
+			t.Fatalf("parse but --confirmer: %v", err)
+		}
+		if req.Command != "goal" || req.Args["confirm"] != true {
+			t.Fatalf("unexpected parsed request: %+v", req)
+		}
+	})
+
+	t.Run("rejects combining goal text with --confirm", func(t *testing.T) {
+		req, err := gr.Parse([]string{"goal", "42", "New goal", "--confirm"})
+		if err != nil {
+			t.Fatalf("parse: %v", err)
+		}
+		g := &Operations{call: func(string, string, any) (any, error) {
+			t.Fatal("unexpected HTTP call")
+			return nil, nil
+		}}
+		if _, err := g.goal(A(req.Args), nil); err == nil {
+			t.Fatal("expected usage error when combining goal text and --confirm")
+		}
+	})
+
+	t.Run("rejects missing goal text without --confirm", func(t *testing.T) {
+		req, err := gr.Parse([]string{"goal", "42"})
+		if err != nil {
+			t.Fatalf("parse: %v", err)
+		}
+		g := &Operations{call: func(string, string, any) (any, error) {
+			t.Fatal("unexpected HTTP call")
+			return nil, nil
+		}}
+		if _, err := g.goal(A(req.Args), nil); err == nil {
+			t.Fatal("expected usage error when neither goal text nor --confirm is provided")
+		}
+	})
+
+	t.Run("prints confirmed when resubmitting the unchanged goal", func(t *testing.T) {
+		var calls []recordedCall
+		g := &Operations{call: func(m, p string, body any) (any, error) {
+			calls = append(calls, recordedCall{method: m, path: p, body: body})
+			return pyjson.O(
+				"id", int64(42),
+				"goal", "Deliver stable release",
+				"confirmed", true,
+			), nil
+		}}
+		out, err := g.goal(A{"thread": int64(42), "goal": "Deliver stable release"}, nil)
+		if err != nil || out.Code != grammar.OK {
+			t.Fatalf("goal same: err=%v code=%d out=%s", err, out.Code, out.Text)
+		}
+		if len(calls) != 1 || calls[0].method != "PUT" || calls[0].path != "/api/v3/threads/42/goal" {
+			t.Fatalf("unexpected request: %+v", calls)
+		}
+		want := `ok goal of thread 42 confirmed: "Deliver stable release"`
+		if out.Text != want {
+			t.Fatalf("out.Text = %q, want %q", out.Text, want)
+		}
+	})
 }

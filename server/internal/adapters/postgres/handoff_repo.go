@@ -700,7 +700,7 @@ func (r *OrchestrationRepo) BuildSessionThreadInventory(
 	// 1. Collect open, non-archived threads where sessionID participates at session level.
 	tRows, err := q.Query(ctx, `
 		SELECT DISTINCT ON (t.id)
-		       t.id, t.subject, COALESCE(t.goal, ''), t.last_activity_at,
+		       t.id, t.subject, COALESCE(t.goal, ''), t.goal_reviewed_at, t.created_at, t.last_activity_at,
 		       COALESCE(tp.reads_from, 0)
 		FROM thread_participants tp
 		JOIN threads t ON t.id = tp.thread_id
@@ -716,13 +716,15 @@ func (r *OrchestrationRepo) BuildSessionThreadInventory(
 		id             int64
 		subject        string
 		goal           string
+		goalReviewedAt *time.Time
+		createdAt      time.Time
 		lastActivityAt time.Time
 		readsFrom      int64
 	}
 	var seeds []threadSeed
 	for tRows.Next() {
 		var s threadSeed
-		if err := tRows.Scan(&s.id, &s.subject, &s.goal, &s.lastActivityAt, &s.readsFrom); err != nil {
+		if err := tRows.Scan(&s.id, &s.subject, &s.goal, &s.goalReviewedAt, &s.createdAt, &s.lastActivityAt, &s.readsFrom); err != nil {
 			tRows.Close()
 			return nil, fmt.Errorf("scan inventory thread seed: %w", err)
 		}
@@ -1037,27 +1039,20 @@ func (r *OrchestrationRepo) BuildSessionThreadInventory(
 			dkRows.Close()
 		}
 
-		// Goal staleness heuristic: check latest 'goal' system event if goal is set.
-		if inv.Goal != "" {
-			var (
-				goalAt    *time.Time
-				msgsSince int
-			)
+		// Goal staleness: single source of truth (goal_reviewed_at) and pure domain rule.
+		if reviewedAt := domain.GoalReviewedAt(inv.Goal, s.goalReviewedAt, s.createdAt); reviewedAt != nil {
+			var msgsSince int
 			_ = q.QueryRow(ctx, `
-				SELECT g.created_at,
-				       (SELECT COUNT(*) FROM messages m2
-				        WHERE m2.thread_id = $1 AND m2.id > g.id
-				          AND m2.kind IN ('message', 'request') AND m2.deleted_at IS NULL)
-				FROM messages g
-				WHERE g.thread_id = $1 AND g.event = 'goal'
-				ORDER BY g.id DESC LIMIT 1
-			`, s.id).Scan(&goalAt, &msgsSince)
-			if goalAt != nil {
-				inv.GoalDate = goalAt.UTC().Format("02/01")
-				if now.Sub(*goalAt) >= domain.HandoffGoalStaleAge && msgsSince >= domain.HandoffGoalStaleMessages {
-					inv.GoalStale = true
-				}
-			}
+				SELECT COUNT(*)::int
+				FROM messages
+				WHERE thread_id = $1
+				  AND created_at > $2
+				  AND kind <> 'system'
+				  AND deleted_at IS NULL
+				  AND archived_at IS NULL
+			`, s.id, *reviewedAt).Scan(&msgsSince)
+			inv.GoalDate = domain.GoalShortDate(reviewedAt)
+			inv.GoalStale = domain.GoalIsStale(inv.Goal, reviewedAt, msgsSince, now)
 		}
 
 		out = append(out, inv)

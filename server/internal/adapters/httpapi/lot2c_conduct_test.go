@@ -179,15 +179,42 @@ func TestConductRemindersQuestionPreflightsReactionAndRecipientsStatus(t *testin
 			t.Fatalf("4th consecutive message status=%d error=%v, want 422 journal_refused", status4, body4["error"])
 		}
 
-		// Reviewer catches up and replies -> resets run, and after 15 days goal_stale reminder triggers.
+		// Reviewer catches up and replies -> resets run; after 15 days with < 40 messages,
+		// goal_stale must NOT trigger yet (requires >= 3 days AND >= 40 non-system messages).
 		client.mustJSON(http.MethodGet, fmt.Sprintf("/api/v3/threads/%d/messages?after=0", threadID), s2Headers, nil, http.StatusOK)
 		client.mustJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/messages", threadID), s2Headers, map[string]any{
 			"content": "Acknowledged, taking a look.",
 		}, http.StatusCreated)
 		client.mustJSON(http.MethodGet, fmt.Sprintf("/api/v3/threads/%d/messages?after=0", threadID), s1Headers, nil, http.StatusOK)
 		clk.Advance(15 * 24 * time.Hour)
+		respQuiet := client.mustJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/messages", threadID), s1Headers, map[string]any{
+			"content": "Checking in after two weeks on a quiet thread.",
+		}, http.StatusCreated)
+		if remsQuiet, ok := respQuiet["reminders"].([]any); ok && len(remsQuiet) > 0 {
+			t.Fatalf("expected no goal_stale reminder under 40 messages, got %v", respQuiet["reminders"])
+		}
+
+		// Once >= 40 non-system messages exist since goal_reviewed_at, goal_stale triggers.
+		var s2AgentID, s2SessID, ownerUserID int64
+		if err := pool.QueryRow(ctx, `SELECT agent_id, id FROM sessions WHERE code = $1`, s2["code"].(string)).Scan(&s2AgentID, &s2SessID); err != nil {
+			t.Fatalf("lookup reviewer session: %v", err)
+		}
+		if err := pool.QueryRow(ctx, `SELECT owner_user_id FROM threads WHERE id = $1`, threadID).Scan(&ownerUserID); err != nil {
+			t.Fatalf("lookup thread owner: %v", err)
+		}
+		for i := 0; i < 40; i++ {
+			ts := clk.Now().Add(-time.Hour + time.Duration(i)*time.Second)
+			if _, err := pool.Exec(ctx, `
+				INSERT INTO messages (thread_id, owner_user_id, kind, author_agent, author_session, content, created_at)
+				VALUES ($1, $2, 'message', $3, $4, $5, $6)
+			`, threadID, ownerUserID, s2AgentID, s2SessID, fmt.Sprintf("Exchange message #%d", i+1), ts); err != nil {
+				t.Fatalf("seed message %d: %v", i, err)
+			}
+		}
+		client.mustJSON(http.MethodGet, fmt.Sprintf("/api/v3/threads/%d/messages?after=0", threadID), s1Headers, nil, http.StatusOK)
+		clk.Advance(2 * time.Minute)
 		respStale := client.mustJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/messages", threadID), s1Headers, map[string]any{
-			"content": "Checking in after two weeks.",
+			"content": "Checking in after two weeks and 40+ messages.",
 		}, http.StatusCreated)
 		remsStale := respStale["reminders"].([]any)
 		if len(remsStale) != 1 || remsStale[0].(map[string]any)["rule"] != domain.ConductRuleGoalStale {

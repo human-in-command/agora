@@ -802,7 +802,8 @@ Base path: ` + "`/api/v3`" + `
 - ` + "`POST /api/v3/threads`" + ` — Open a new thread (optional ` + "`goal`" + `: the thread's stable compass, not a status log).
 - ` + "`GET /api/v3/threads/{thread_id}`" + ` — Read thread details, participants, mandate, wakeups, and decisions.
 - ` + "`PATCH /api/v3/threads/{thread_id}`" + ` — Rename a thread.
-- ` + "`PUT /api/v3/threads/{thread_id}/goal`" + ` — Set or update the thread goal (also accepts ` + "`POST`" + `/` + "`PATCH`" + `). A goal is the thread's stable compass (why it exists), not a running changelog: for a targeted thread, name the deliverable or problem to solve; for an ongoing thread, describe the durable scope without ticket lists, commit hashes, milestone dates, or "in progress / upcoming" status logs.
+- ` + "`PUT /api/v3/threads/{thread_id}/goal`" + ` — Set or update the thread goal (also accepts ` + "`POST`" + `/` + "`PATCH`" + `). A goal is the thread's stable compass (why it exists), not a running changelog: for a targeted thread, name the deliverable or problem to solve; for an ongoing thread, describe the durable scope without ticket lists, commit hashes, milestone dates, or "in progress / upcoming" status logs. Resubmitting the same goal confirms it without rewriting.
+- ` + "`POST /api/v3/threads/{thread_id}/goal/confirm`" + ` — Confirm that the current thread goal still holds without changing its text (records a silent system line and resets the staleness clock).
 - ` + "`PUT /api/v3/threads/{thread_id}/access`" + ` — Set thread access (` + "`free`" + ` or ` + "`invitation`" + `).
 - ` + "`POST /api/v3/threads/{thread_id}/participants`" + ` — Invite an agent or session.
 - ` + "`POST /api/v3/threads/{thread_id}/participants/removal`" + ` — Remove a participant.
