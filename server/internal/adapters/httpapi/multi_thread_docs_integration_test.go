@@ -533,8 +533,10 @@ func TestMultiThreadDocumentsIntegration(t *testing.T) {
 	}
 	guestLegacyDocID := int64(guestDocBody["id"].(float64))
 
-	// Outbound: internal participant attaches guest doc (by legacy documents.id!) to internal thread B.
-	code, outAttachBody, raw := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/decks/%d/attach", threadBID, guestLegacyDocID), map[string]any{}, leadHdr)
+	// Outbound: internal participant attaches guest doc (by legacy documents.id!) from guestThreadID to internal thread B.
+	code, outAttachBody, raw := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/decks/%d/attach", guestThreadID, guestLegacyDocID), map[string]any{
+		"target_thread_id": threadBID,
+	}, leadHdr)
 	if code != http.StatusCreated {
 		t.Fatalf("outbound attach from guest origin by legacy doc ID: status=%d body=%s", code, raw)
 	}

@@ -3229,13 +3229,21 @@ func (r *ContentRepo) ResolveDeckID(ctx context.Context, rawID int64) (int64, er
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return 0, fmt.Errorf("resolve deck %d: %w", rawID, err)
 	}
+	return r.ResolveLegacyDocumentDeckID(ctx, rawID)
+}
+
+func (r *ContentRepo) ResolveLegacyDocumentDeckID(ctx context.Context, legacyDocID int64) (int64, error) {
+	if legacyDocID <= 0 {
+		return 0, domain.ErrNotFound
+	}
+	q := QuerierFromContext(ctx, r.pool)
 	var deckID *int64
-	err = q.QueryRow(ctx, `SELECT deck_id FROM documents WHERE id = $1`, rawID).Scan(&deckID)
+	err := q.QueryRow(ctx, `SELECT deck_id FROM documents WHERE id = $1`, legacyDocID).Scan(&deckID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return 0, domain.ErrNotFound
 		}
-		return 0, fmt.Errorf("resolve legacy document %d: %w", rawID, err)
+		return 0, fmt.Errorf("resolve legacy document %d: %w", legacyDocID, err)
 	}
 	if deckID == nil || *deckID <= 0 {
 		return 0, domain.ErrNotFound

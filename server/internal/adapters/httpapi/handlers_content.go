@@ -7464,10 +7464,12 @@ func (rt *Router) handleAttachDeck(w http.ResponseWriter, r *http.Request) {
 	}
 	targetThreadID := threadID
 	if body.TargetThreadID != nil && *body.TargetThreadID > 0 {
-		if _, err := rt.deps.Content.RequireThreadReadable(r.Context(), actor, threadID); err != nil {
+		resolvedID, err := rt.deps.Content.ResolveDeckIDInThread(r.Context(), actor, threadID, docID)
+		if err != nil {
 			WriteError(w, r, rt.deps.Logger, err)
 			return
 		}
+		docID = resolvedID
 		targetThreadID = *body.TargetThreadID
 	}
 	accessMode := body.AccessMode
@@ -7526,10 +7528,12 @@ func (rt *Router) handleDetachDeck(w http.ResponseWriter, r *http.Request) {
 	}
 	targetThreadID := threadID
 	if body.TargetThreadID != nil && *body.TargetThreadID > 0 {
-		if _, err := rt.deps.Content.RequireThreadReadable(r.Context(), actor, threadID); err != nil {
+		resolvedID, err := rt.deps.Content.ResolveDeckIDInThread(r.Context(), actor, threadID, docID)
+		if err != nil {
 			WriteError(w, r, rt.deps.Logger, err)
 			return
 		}
+		docID = resolvedID
 		targetThreadID = *body.TargetThreadID
 	}
 	res, err := rt.deps.Content.DetachDeck(r.Context(), actor, targetThreadID, docID)

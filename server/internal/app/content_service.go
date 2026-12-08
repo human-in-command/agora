@@ -783,7 +783,7 @@ func (s *ContentService) GetDeckForRound(ctx context.Context, actor domain.Actor
 	}
 	deck, rounds, err := s.repo.GetDeckForRound(ctx, threadID, deckID, includeArchived, round)
 	if errors.Is(err, domain.ErrNotFound) {
-		if resolved, rErr := s.repo.ResolveDeckID(ctx, deckID); rErr == nil && resolved != deckID {
+		if resolved, rErr := s.repo.ResolveLegacyDocumentDeckID(ctx, deckID); rErr == nil && resolved != deckID {
 			deck, rounds, err = s.repo.GetDeckForRound(ctx, threadID, resolved, includeArchived, round)
 		}
 	}
@@ -800,7 +800,7 @@ func (s *ContentService) GetDeckForRound(ctx context.Context, actor domain.Actor
 func (s *ContentService) getDeckResolvingLegacy(ctx context.Context, threadID, deckID int64, includeArchived bool) (domain.Deck, error) {
 	deck, err := s.repo.GetDeck(ctx, threadID, deckID, includeArchived)
 	if errors.Is(err, domain.ErrNotFound) {
-		if resolved, rErr := s.repo.ResolveDeckID(ctx, deckID); rErr == nil && resolved != deckID {
+		if resolved, rErr := s.repo.ResolveLegacyDocumentDeckID(ctx, deckID); rErr == nil && resolved != deckID {
 			deck, err = s.repo.GetDeck(ctx, threadID, resolved, includeArchived)
 		}
 	}
@@ -3828,10 +3828,10 @@ func (s *ContentService) DetachDeck(ctx context.Context, actor domain.Actor, tar
 			}
 			return err
 		}
-		deckID, err := s.repo.ResolveDeckID(txCtx, rawDocID)
+		deckID, err := s.resolveDeckIDForThread(txCtx, targetThreadID, rawDocID)
 		if err != nil {
 			if errors.Is(err, domain.ErrNotFound) {
-				return domain.NotFound(apiv3.CodeNotFound, "Document not found.", "Verify the document ID.")
+				return domain.NotFound(apiv3.CodeNotFound, "Document is not attached to this thread.", "Verify the thread and document IDs.")
 			}
 			return err
 		}
@@ -3961,6 +3961,38 @@ func (s *ContentService) DetachDeck(ctx context.Context, actor domain.Actor, tar
 	return res, nil
 }
 
+// ResolveDeckIDInThread resolves rawDocID (decks.id or legacy documents.id)
+// within the context of threadID, preferring a deck actually attached to threadID.
+func (s *ContentService) ResolveDeckIDInThread(ctx context.Context, actor domain.Actor, threadID, rawDocID int64) (int64, error) {
+	if _, err := s.requireThreadReadable(ctx, actor, threadID); err != nil {
+		return 0, err
+	}
+	deckID, err := s.resolveDeckIDForThread(ctx, threadID, rawDocID)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return 0, domain.NotFound(apiv3.CodeNotFound, "Deck not found.", "Verify the deck ID.")
+		}
+		return 0, err
+	}
+	return deckID, nil
+}
+
+func (s *ContentService) resolveDeckIDForThread(ctx context.Context, threadID, rawDocID int64) (int64, error) {
+	if _, err := s.repo.GetDeckThreadLink(ctx, rawDocID, threadID); err == nil {
+		return rawDocID, nil
+	} else if !errors.Is(err, domain.ErrNotFound) {
+		return 0, err
+	}
+	resolved, err := s.repo.ResolveLegacyDocumentDeckID(ctx, rawDocID)
+	if err != nil {
+		return 0, err
+	}
+	if _, err := s.repo.GetDeckThreadLink(ctx, resolved, threadID); err != nil {
+		return 0, err
+	}
+	return resolved, nil
+}
+
 // ListDeckThreads lists the threads attached to a deck, filtered according to
 // the caller's role (origin thread participants and operators see all links;
 // attached-thread sessions see only the origin and their own thread).
@@ -3968,7 +4000,7 @@ func (s *ContentService) ListDeckThreads(ctx context.Context, actor domain.Actor
 	if _, err := s.requireThreadReadable(ctx, actor, threadID); err != nil {
 		return nil, err
 	}
-	deckID, err := s.repo.ResolveDeckID(ctx, rawDocID)
+	deckID, err := s.resolveDeckIDForThread(ctx, threadID, rawDocID)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
 			return nil, domain.NotFound(apiv3.CodeNotFound, "Deck not found.", "Verify the deck ID.")

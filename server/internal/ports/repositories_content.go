@@ -114,6 +114,7 @@ type ContentRepository interface {
 
 	// Multi-thread document attachments (deck_threads).
 	ResolveDeckID(ctx context.Context, rawID int64) (int64, error)
+	ResolveLegacyDocumentDeckID(ctx context.Context, legacyDocID int64) (int64, error)
 	GetThreadDeckPolicy(ctx context.Context, threadID int64, now time.Time) (domain.ThreadDeckPolicy, error)
 	GetDeckPolicyInfo(ctx context.Context, deckID int64, now time.Time) (DeckPolicyInfo, error)
 	AttachDeckToThread(ctx context.Context, link domain.DeckThreadLink) (bool, error)
