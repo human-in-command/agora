@@ -26,6 +26,9 @@ type RequestHandoffInput struct {
 	TriggerKind      string
 	TriggerContext   *int
 	TriggerThreshold *int
+	// ApprovedBy is the id of the human message approving a max-tier
+	// successor requested by an agent (--approved-by); 0 when none is cited.
+	ApprovedBy int64
 }
 
 type preparedHandoff struct {
@@ -638,6 +641,21 @@ func (s *OrchestrationService) RequestHandoff(ctx context.Context, actor domain.
 		return domain.Handoff{}, err
 	}
 
+	// Only an explicitly requested max tier (--level max or a max-rank
+	// --model) needs the human's approval; a successor inheriting the
+	// current session's model is not a level rise.
+	var reqLevelRank, reqModelRank int
+	if strings.TrimSpace(in.Level) != "" {
+		reqLevelRank, _ = domain.ParseLevel(in.Level)
+	}
+	if strings.TrimSpace(in.Model) != "" {
+		reqModelRank = domain.ModelRank(prep.Tool, in.Model)
+	}
+	approvedBy, err := s.checkMaxLevelApproval(ctx, actor, in.ApprovedBy, reqLevelRank, reqModelRank)
+	if err != nil {
+		return domain.Handoff{}, err
+	}
+
 	// Enforce ZDR boundary before creating the handoff record.
 	if !domain.ToolGuaranteesZDR(prep.Tool) {
 		var (
@@ -680,6 +698,9 @@ func (s *OrchestrationService) RequestHandoff(ctx context.Context, actor domain.
 	}
 	if in.Confirm {
 		paramsMap["confirm"] = true
+	}
+	if approvedBy > 0 {
+		paramsMap["approved_by"] = approvedBy
 	}
 	paramsJSON, err := json.Marshal(paramsMap)
 	if err != nil {
@@ -771,6 +792,9 @@ func (s *OrchestrationService) RequestHandoff(ctx context.Context, actor domain.
 			}
 			if prep.FallbackCredit {
 				actParamsMap["fallback_credit"] = true
+			}
+			if approvedBy > 0 {
+				actParamsMap["approved_by"] = approvedBy
 			}
 			var (
 				targetInstID    *int64
@@ -1016,6 +1040,9 @@ func (s *OrchestrationService) DepositHandoffNote(ctx context.Context, actor dom
 	}
 	if prep.FallbackCredit {
 		paramsMap["fallback_credit"] = true
+	}
+	if approvedBy := parsePositiveInt64Value(handoffParams["approved_by"]); approvedBy > 0 {
+		paramsMap["approved_by"] = approvedBy
 	}
 	var originThreadID *int64
 	if rawTID, ok := handoffParams["thread_id"]; ok {

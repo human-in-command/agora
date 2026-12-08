@@ -59,6 +59,7 @@ func (rt *Router) handleRequestHandoff(w http.ResponseWriter, r *http.Request) {
 		Confirm      bool   `json:"confirm"`
 		HandoffNote  string `json:"handoff_note"`
 		TriggerKind  string `json:"trigger_kind"`
+		ApprovedBy   int64  `json:"approved_by"`
 	}
 	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
@@ -78,6 +79,7 @@ func (rt *Router) handleRequestHandoff(w http.ResponseWriter, r *http.Request) {
 		Confirm:      body.Confirm,
 		HandoffNote:  body.HandoffNote,
 		TriggerKind:  body.TriggerKind,
+		ApprovedBy:   body.ApprovedBy,
 	})
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)

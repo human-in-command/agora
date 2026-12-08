@@ -125,7 +125,7 @@ func TestOrchestrationIntegrationEndToEnd(t *testing.T) {
 		t.Fatalf("got %d quotas, want 3", len(quotas))
 	}
 
-	// 3. Top-tier level max (rank 50) is reserved for human operators only.
+	// 3. Top-tier level max (rank 50) needs a cited human approval for an agent.
 	_, err = orchSvc.LaunchSession(ctx, agentActor, app.LaunchSessionInput{
 		Machine: mach.Name,
 		Level:   "max",
@@ -135,8 +135,62 @@ func TestOrchestrationIntegrationEndToEnd(t *testing.T) {
 		},
 	})
 	var maxRef *domain.Refusal
-	if !errors.As(err, &maxRef) || maxRef.Status != 403 || maxRef.Code != domain.CodeReservedLevelHumanOnly {
-		t.Fatalf("expected agent requesting max to be refused with 403 %s, got %v", domain.CodeReservedLevelHumanOnly, err)
+	if !errors.As(err, &maxRef) || maxRef.Status != 409 || maxRef.Code != domain.CodeHumanApprovalRequired {
+		t.Fatalf("expected agent requesting max without approval to get 409 %s, got %v", domain.CodeHumanApprovalRequired, err)
+	}
+
+	// 3b. --approved-by: the cited message must come from the human, in a
+	// thread where the launching session participates.
+	approvalThread, err := msgSvc.CreateThread(ctx, agentActor, app.CreateThreadInput{
+		Subject: "Max level approval",
+	})
+	if err != nil {
+		t.Fatalf("CreateThread for approval: %v", err)
+	}
+	agentMsg, err := msgSvc.PostMessage(ctx, agentActor, app.PostMessageInput{
+		ThreadID: approvalThread.ID,
+		Content:  "I would like the max level.",
+	})
+	if err != nil {
+		t.Fatalf("PostMessage agent approval: %v", err)
+	}
+	_, err = orchSvc.LaunchSession(ctx, agentActor, app.LaunchSessionInput{
+		Machine:    mach.Name,
+		Level:      "max",
+		Role:       "self-approved",
+		ApprovedBy: agentMsg.ID,
+		NewThread:  &app.NewThreadSpec{Subject: "Agent self-approved max"},
+	})
+	if !errors.As(err, &maxRef) || maxRef.Status != 403 || maxRef.Code != domain.CodeApprovalNotHuman {
+		t.Fatalf("expected an agent-authored approval to be refused with 403 %s, got %v", domain.CodeApprovalNotHuman, err)
+	}
+	_, err = orchSvc.LaunchSession(ctx, agentActor, app.LaunchSessionInput{
+		Machine:    mach.Name,
+		Level:      "max",
+		Role:       "unknown-approval",
+		ApprovedBy: 999999999,
+		NewThread:  &app.NewThreadSpec{Subject: "Agent max with unknown approval"},
+	})
+	if !errors.As(err, &maxRef) || maxRef.Status != 404 || maxRef.Code != domain.CodeApprovalNotFound {
+		t.Fatalf("expected an unknown approval to be refused with 404 %s, got %v", domain.CodeApprovalNotFound, err)
+	}
+	humanMsg, err := msgSvc.PostMessage(ctx, humanActor, app.PostMessageInput{
+		ThreadID: approvalThread.ID,
+		Content:  "Yes, launch it at max.",
+	})
+	if err != nil {
+		t.Fatalf("PostMessage human approval: %v", err)
+	}
+	launcherSID := sess.ID
+	approval, err := orchRepo.GetLaunchApproval(ctx, humanMsg.ID, agent.ID, &launcherSID)
+	if err != nil {
+		t.Fatalf("GetLaunchApproval: %v", err)
+	}
+	if !approval.Found || !approval.AuthorIsHuman || approval.AuthorUserID != user.ID || !approval.LauncherIsParticipant || approval.Deleted || approval.Withdrawn {
+		t.Fatalf("unexpected approval facts for the human message: %+v", approval)
+	}
+	if ref := domain.CheckLevelPermission(agentActor, domain.MaxRank, &approval, now); ref != nil {
+		t.Fatalf("a fresh human approval must pass, got %v", ref)
 	}
 
 	// 4. Event-driven WaitConnectorActions woken immediately via LISTEN/NOTIFY when LaunchSession commits.

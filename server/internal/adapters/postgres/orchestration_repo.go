@@ -1530,6 +1530,51 @@ func fillHandoffNullables(h *domain.Handoff, reqName, note, endMode, reason *str
 	}
 }
 
+// GetLaunchApproval implements ports.LaunchApprovalRepository. Participation
+// uses the same rule as MessagingRepo.FindParticipant: an agent-level row, or
+// a row bound to the launching session.
+func (r *OrchestrationRepo) GetLaunchApproval(ctx context.Context, messageID, launcherAgentID int64, launcherSessionID *int64) (domain.LaunchApproval, error) {
+	out := domain.LaunchApproval{MessageID: messageID}
+	if messageID <= 0 {
+		return out, nil
+	}
+	q := QuerierFromContext(ctx, r.pool)
+	var (
+		agentType    *string
+		authorUserID *int64
+	)
+	err := q.QueryRow(ctx, `
+		SELECT msg.thread_id, msg.created_at,
+		       msg.deleted_at IS NOT NULL OR msg.archived_at IS NOT NULL,
+		       msg.withdrawn_at IS NOT NULL,
+		       a.agent_type, a.user_id,
+		       EXISTS (
+		           SELECT 1 FROM thread_participants tp
+		           WHERE tp.thread_id = msg.thread_id
+		             AND tp.agent_id = $2
+		             AND (tp.session_id IS NULL OR ($3::bigint IS NOT NULL AND tp.session_id = $3))
+		       )
+		FROM messages msg
+		LEFT JOIN agents a ON a.id = msg.author_agent
+		WHERE msg.id = $1
+	`, messageID, launcherAgentID, launcherSessionID).Scan(
+		&out.ThreadID, &out.CreatedAt, &out.Deleted, &out.Withdrawn,
+		&agentType, &authorUserID, &out.LauncherIsParticipant,
+	)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return out, nil
+		}
+		return out, fmt.Errorf("load launch approval message %d: %w", messageID, err)
+	}
+	out.Found = true
+	out.AuthorIsHuman = agentType != nil && domain.IsHumanAgentType(*agentType)
+	if authorUserID != nil {
+		out.AuthorUserID = *authorUserID
+	}
+	return out, nil
+}
+
 func (r *OrchestrationRepo) IsLiaisonSession(ctx context.Context, sessionID int64) (bool, error) {
 	if sessionID <= 0 {
 		return false, nil

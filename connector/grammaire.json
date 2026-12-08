@@ -4833,7 +4833,23 @@
       "max"
      ],
      "valeur": "tier",
-     "aide": "intelligence tier when --tool is omitted (default: standard) — fast: monitoring, triage, simple checks; standard: well-scoped work, writing or execution from clear instructions; advanced: steering, design, UX/UI, demanding creation, complex problems; expert: critical decisions, very hard problems; max: out-of-category (human-only)",
+     "aide": "intelligence tier when --tool is omitted (default: standard) — fast: monitoring, triage, simple checks; standard: well-scoped work, writing or execution from clear instructions; advanced: steering, design, UX/UI, demanding creation, complex problems; expert: critical decisions, very hard problems; max: out-of-category, never chosen by Agora: only on the human's explicit request (an agent cites that message with --approved-by)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "approuve_par",
+     "en": "approved_by",
+     "drapeaux": [
+      "--approuve-par"
+     ],
+     "en_drapeaux": [
+      "--approved-by"
+     ],
+     "type": "entier",
+     "choix": [],
+     "valeur": "message",
+     "aide": "an agent asking max for the spawned session (--level max, or a max model): the number of the message, under 24 h old, where your human asks for it, in a thread you are in; without it, refusal human_approval_required",
      "requis": false,
      "multiple": false
     },
@@ -5128,7 +5144,23 @@
       "max"
      ],
      "valeur": "tier",
-     "aide": "target intelligence tier for the successor (fast, standard, advanced, expert, max) — fast: monitoring, triage, simple checks; standard: well-scoped work, writing or execution from clear instructions; advanced: steering, design, UX/UI, demanding creation, complex problems; expert: critical decisions, very hard problems; max: out-of-category (human-only)",
+     "aide": "target intelligence tier for the successor (fast, standard, advanced, expert, max) — fast: monitoring, triage, simple checks; standard: well-scoped work, writing or execution from clear instructions; advanced: steering, design, UX/UI, demanding creation, complex problems; expert: critical decisions, very hard problems; max: out-of-category, never chosen by Agora: only on the human's explicit request (an agent cites that message with --approved-by)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "approuve_par",
+     "en": "approved_by",
+     "drapeaux": [
+      "--approuve-par"
+     ],
+     "en_drapeaux": [
+      "--approved-by"
+     ],
+     "type": "entier",
+     "choix": [],
+     "valeur": "message",
+     "aide": "an agent asking max for the successor (--level max, or a max model): the number of the message, under 24 h old, where your human asks for it, in a thread you are in; without it, refusal human_approval_required",
      "requis": false,
      "multiple": false
     },

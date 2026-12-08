@@ -1502,17 +1502,17 @@ func TestE2EFullRecette(t *testing.T) {
 			withHeader("X-Agora-Token", rotNewToken),
 		).RequireStatus(t, http.StatusOK)
 
-		// 7h. no-one-else reserved level refusal for an agent (403 reserved_level_human_only).
+		// 7h. max level pre-flight for an agent without approval (409 human_approval_required).
 		rNoOneElse := c.do(t, http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/sessions", threadID),
 			authConnSess(sessIDStr),
 			withJSON(t, map[string]any{
 				"machine": connMachine,
 				"tool":    "gemini",
 				"role":    "restricted-spawn",
-				"level":   "no-one-else",
+				"level":   "max",
 			}),
 		)
-		rNoOneElse.RequireErrorEnvelope(t, http.StatusForbidden, "reserved_level_human_only")
+		rNoOneElse.RequireErrorEnvelope(t, http.StatusConflict, "human_approval_required")
 
 		// Release delivery cleanly.
 		rRel := c.do(t, http.MethodDelete, fmt.Sprintf("/api/v3/connector/sessions/%d/delivery", sessID), authConn())

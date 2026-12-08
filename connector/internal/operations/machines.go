@@ -359,6 +359,10 @@ func (g *Operations) launch(a A, text *string) (Output, error) {
 	if a.b("confirm") {
 		body.Set("confirm", true)
 	}
+	// the human message approving a max launch, checked by Agora.
+	if a.b("approved_by") {
+		body.Set("approved_by", a.v("approved_by"))
+	}
 	docIDs, err := parseDocIDList(a.v("doc"))
 	if err != nil {
 		return Output{}, err
@@ -499,10 +503,11 @@ func HandoffLine(r *pyjson.Object) string {
 }
 
 // HandoffBody builds the request body of `agora handoff`: tool, model,
-// reasoning effort, target intelligence level, and confirm flag, only when
+// reasoning effort, target intelligence level, confirm flag and the human
+// approval of a max successor (approved_by), only when
 // provided (`--model ""` selects the tool default); returns nil when none are set.
 func HandoffBody(a A) *pyjson.Object {
-	if !a.b("tool") && a.v("model") == nil && !a.b("effort") && !a.b("level") && !a.b("confirm") {
+	if !a.b("tool") && a.v("model") == nil && !a.b("effort") && !a.b("level") && !a.b("confirm") && !a.b("approved_by") {
 		return nil
 	}
 	body := pyjson.O()
@@ -520,6 +525,9 @@ func HandoffBody(a A) *pyjson.Object {
 	}
 	if a.b("confirm") {
 		body.Set("confirm", true)
+	}
+	if a.b("approved_by") {
+		body.Set("approved_by", a.v("approved_by"))
 	}
 	return body
 }

@@ -56,6 +56,7 @@ Instead, Agora enforces **deterministic pre-flight guardrails at the exact point
 | `agora ask` (already open) | `question_deja_ouverte` | `--replaces <id>` / `--additional` | Prevents piling up stale question revisions while allowing independent topics. |
 | `agora spawn` / `agora handoff` | `brief_trop_long` (> 2,500 chars) | `--confirm` | Prevents pasting massive static docs instead of referencing repository files or pinned documents. |
 | `agora close` | `demandes_en_attente` | `--confirm` | Prevents closing a thread while named recipients still have open requests. |
+| `agora spawn` / `agora handoff` (agent asking the `max` level or a max-rank model) | `human_approval_required` | `--approved-by <message>` | Max is never chosen on an agent's initiative: the agent cites the human's request. The server accepts a message authored by the human owning the launching session, in a thread the launcher participates in, neither deleted nor withdrawn, and under 24 h old (`domain.CheckMaxLevelApproval`; otherwise `404 approval_not_found`, `403 approval_not_human` / `approval_not_owner`, `409 approval_withdrawn` / `approval_expired`). The cited id is recorded as `approved_by` in the spawn action parameters and in the `joined` line's `event_data`. Human operators launch max directly. |
 
 ### 2.2 Human-Attention First
 In a fleet of 20–40 concurrent sessions, the bottleneck is never model throughput — it is human attention.
@@ -80,6 +81,7 @@ Control planes must never fabricate reassuring status indicators:
 Individual coding harnesses are treated as interchangeable execution engines beneath one control plane:
 - **Structured handoffs (`agora handoff`)**: When approaching context saturation or quota exhaustion, the outgoing session writes a concise handoff; the successor inherits open threads, pinned documents to read, and active scheduled wake-ups.
 - **Quota-aware model arbitration**: Automatically picks the best `(tool, model)` pair for a requested role tier based on live 5-hour/weekly subscription pressure and in-flight load.
+- **Max is never automatic**: arbitration (`Arbiter.Choose`/`Fallback`), and the default level never land on the `max` tier (rank 50), and credit failover never raises a session to it; only an explicit request reaches it, from a human operator or from an agent citing the human's approval (§2.1).
 
 ### 2.6 Multi-Org Isolation, Team Liaisons & Guest Gateways
 - **Scope (`server/internal/domain/messaging.go`, `identity.go`)**: Every thread is either **personal** (owned by one user and their agents) or **team-scoped**. Out-of-scope resources always return `404` (never leaking existence).

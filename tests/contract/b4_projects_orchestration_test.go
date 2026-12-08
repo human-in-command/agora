@@ -12,8 +12,8 @@ import (
 // describe sheet, who-handles, dispute, reversible merge/unmerge, measured
 // presence, collector drifts & summary, confidentiality_notice in external
 // thread, zero sheets on /threads/{id}/sheets for guest, draft service +
-// publish refusal for agent, mandate refusal for agent), and reserved
-// no-one-else launch level refusal (403 reserved_level_human_only) for agents.
+// publish refusal for agent, mandate refusal for agent), and the max launch
+// level pre-flight (409 human_approval_required) for agents without approval.
 func TestB4ProjectsAndOrchestration(t *testing.T) {
 	c := newContractClient(t)
 
@@ -257,18 +257,18 @@ func TestB4ProjectsAndOrchestration(t *testing.T) {
 		rMandateRefuse.RequireErrorEnvelope(t, http.StatusForbidden, "")
 	})
 
-	t.Run("ReservedLevelNoOneElseRefusedForAgent", func(t *testing.T) {
+	t.Run("MaxLevelNeedsHumanApprovalForAgent", func(t *testing.T) {
 		rLaunch := c.do(t, http.MethodPost, "/api/v3/sessions/launch",
 			c.authSession(alice.IDStr),
 			withJSON(t, map[string]any{
 				"machine": c.machine,
-				"level":   "no-one-else",
+				"level":   "max",
 				"role":    "restricted-task",
 				"new_thread": map[string]any{
 					"subject": uniqueName("B4 reserved level test"),
 				},
 			}),
 		)
-		rLaunch.RequireErrorEnvelope(t, http.StatusForbidden, "reserved_level_human_only")
+		rLaunch.RequireErrorEnvelope(t, http.StatusConflict, "human_approval_required")
 	})
 }
