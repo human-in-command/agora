@@ -2,6 +2,7 @@ package postgres_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -124,20 +125,18 @@ func TestOrchestrationIntegrationEndToEnd(t *testing.T) {
 		t.Fatalf("got %d quotas, want 3", len(quotas))
 	}
 
-	// 3. Top-tier level no-one-else is allowed for an agent as well as a human operator.
-	agentLaunch, err := orchSvc.LaunchSession(ctx, agentActor, app.LaunchSessionInput{
+	// 3. Top-tier level max (rank 50) is reserved for human operators only.
+	_, err = orchSvc.LaunchSession(ctx, agentActor, app.LaunchSessionInput{
 		Machine: mach.Name,
-		Level:   "no-one-else",
-		Role:    "top-tier-allowed",
+		Level:   "max",
+		Role:    "top-tier-refused",
 		NewThread: &app.NewThreadSpec{
 			Subject: "Agent top-tier level launch",
 		},
 	})
-	if err != nil {
-		t.Fatalf("expected agent requesting no-one-else to succeed, got %v", err)
-	}
-	if drained, dErr := orchSvc.WaitConnectorActions(ctx, machineActor, time.Second); dErr != nil || len(drained) != 1 || drained[0].ID != agentLaunch.Action.ID {
-		t.Fatalf("drain agent top-tier action: got %+v err=%v, want action %d", drained, dErr, agentLaunch.Action.ID)
+	var maxRef *domain.Refusal
+	if !errors.As(err, &maxRef) || maxRef.Status != 403 || maxRef.Code != domain.CodeReservedLevelHumanOnly {
+		t.Fatalf("expected agent requesting max to be refused with 403 %s, got %v", domain.CodeReservedLevelHumanOnly, err)
 	}
 
 	// 4. Event-driven WaitConnectorActions woken immediately via LISTEN/NOTIFY when LaunchSession commits.
@@ -159,14 +158,14 @@ func TestOrchestrationIntegrationEndToEnd(t *testing.T) {
 
 	launchRes, err := orchSvc.LaunchSession(ctx, humanActor, app.LaunchSessionInput{
 		Machine: mach.Name,
-		Level:   "no-one-else",
+		Level:   "max",
 		Role:    "human-override",
 		NewThread: &app.NewThreadSpec{
 			Subject: "Human reserved level launch",
 		},
 	})
 	if err != nil {
-		t.Fatalf("human LaunchSession(no-one-else): %v", err)
+		t.Fatalf("human LaunchSession(max): %v", err)
 	}
 	if launchRes.ThreadID <= 0 || launchRes.Action.ID <= 0 {
 		t.Fatalf("unexpected launch result: %+v", launchRes)
@@ -262,7 +261,7 @@ func TestOrchestrationIntegrationEndToEnd(t *testing.T) {
 		t.Fatalf("unexpected model selection counts: accounts=%d levels=%d", len(msView.Accounts), len(msView.Levels))
 	}
 	for _, lv := range msView.Levels {
-		if lv.Rank == domain.ReservedRank && lv.Fallback != nil {
+		if lv.Rank == domain.MaxRank && lv.Fallback != nil {
 			t.Fatalf("reserved level must have nil fallback, got %+v", lv.Fallback)
 		}
 	}

@@ -109,6 +109,7 @@ func WriteError(w http.ResponseWriter, r *http.Request, logger *slog.Logger, err
 			logger.Warn(logMsg, attrs...)
 		}
 	}
+	recordRefusalCode(w, string(envelope.Error))
 	WriteJSON(w, status, envelope)
 }
 

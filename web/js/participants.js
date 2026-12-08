@@ -19,6 +19,8 @@ import { humanPresenceLine, humanLastMessageText } from './human-presence-pure.j
 import { GAUGE_THRESHOLD } from './sessions-pure.js';
 import { notePulseClock, getCurrentUser } from './state.js';
 import { authorName } from './messages.js';
+import { cognitiveTierForSession } from './model-selection-pure.js';
+import { effortLevel } from './model-pure.js';
 import { participantsWindow, updateOffersOpen, openNewThread } from './participant-picker.js';
 import { teamCandidates } from './layouts.js';
 import { teamParticipantTitle, participantOwnerLabel, groupTeamParticipants } from './layout-pure.js';
@@ -144,6 +146,59 @@ export function gauge(m, short, opts) {
     pct != null ? bar : null,
     h('span', { class: 'jg-txt', text: figure }),
     showAge ? h('span', { class: 'jg-age', text: age }) : null);
+}
+
+// -- the cognitive tier of a session -------------------------------------------------------
+//
+// A session shows its tier of the cognitive 5-tier scale (Fast / Standard / Advanced /
+// Expert / Max) instead of its raw model slug: the tier reads at a glance, the exact
+// model + reasoning effort stays on hover. The tier comes from the arbitration view
+// (GET /api/v3/ui/model-selection), reread at most every 60 s; a card already built is
+// patched in place when the view arrives, like the "lent by" marks. Without a resolvable
+// tier, the model pill of model-pure.js stays (and nothing at all without a model).
+
+let arbitration = { at: 0, view: null, pending: false };
+
+function readArbitration() {
+  if (arbitration.view && Date.now() - arbitration.at < 60000) return arbitration.view;
+  if (arbitration.pending) return arbitration.view;
+  arbitration.pending = true;
+  api('GET', '/api/v3/ui/model-selection')
+    .then((view) => {
+      arbitration = { at: Date.now(), view, pending: false };
+      applyCognitiveTiers();
+    })
+    .catch(() => { arbitration.pending = false; });
+  return arbitration.view;
+}
+
+/** The tier badge of a session participant, or null when nothing says its tier. */
+function cognitiveBadge(p) {
+  const t = cognitiveTierForSession(p, arbitration.view);
+  if (!t) return null;
+  return h('span', { class: 'tag modele ppl-niveau', text: t.label,
+    title: t.tooltip || t.label, 'aria-label': t.tooltip || t.label });
+}
+
+/**
+ * Puts the tier of each session of the participants card in place, once the arbitration
+ * view is known: the raw model pill gives way to the cognitive tier (the exact model +
+ * effort stays on hover); an unresolved model keeps its pill.
+ */
+function applyCognitiveTiers() {
+  const card = $('.thread-people');
+  if (!card || !arbitration.view) return;
+  $$('.ppl[data-tier-model]', card).forEach((chip) => {
+    const badge = $('.ppl-l2 .tag.modele', chip);
+    if (!badge || badge.classList.contains('ppl-niveau')) return;
+    const t = cognitiveTierForSession(
+      { model: chip.dataset.tierModel, effort: chip.dataset.tierEffort || null }, arbitration.view);
+    if (!t) return;
+    badge.classList.add('ppl-niveau');
+    badge.textContent = t.label;
+    badge.title = t.tooltip || t.label;
+    badge.setAttribute('aria-label', t.tooltip || t.label);
+  });
 }
 
 // -- the icon of an agent's tool -----------------------------------------------------------
@@ -285,9 +340,17 @@ function pplChip(p, codes, actionsList, team, me, ownersMap) {
       actionsList ? menuButton(authorName(p), () => actionsList(p)) : null);
   }
   const owner = team ? participantOwnerLabel(p, ownersMap) : null;
+  // The tier badge of the cognitive scale comes first; the arbitration view not read yet,
+  // the chip keeps what it takes to be patched in place (model + effort).
+  const tier = cognitiveBadge(p);
+  if (!tier && p.model) {
+    attrs.dataset.tierModel = p.model;
+    const eff = effortLevel(p.effort);
+    if (eff) attrs.dataset.tierEffort = eff;
+  }
   const meta = [
     owner ? h('span', { class: 'ppl-lent', text: tp('disp.lent_by', { qui: owner }) }) : null,
-    modelBadge(p.model, p.effort),
+    tier || modelBadge(p.model, p.effort),
     p.metrics && (p.metrics.context_used != null || p.metrics.state === 'failed')
       ? gauge(p.metrics, true, { sansAgeFrais: true }) : null,
   ].filter(Boolean);
@@ -633,6 +696,9 @@ export function peopleCard(t, codes) {
   })() : null;
   const teamId = team && t.team ? t.team.id : null;
   const cachedOwners = teamId && teamOwnersCache.get(teamId) ? teamOwnersCache.get(teamId).owners : null;
+  // The arbitration view feeds the tier badges of the card's sessions (a read at most every
+  // 60 s; the badges of a card already built are patched when it arrives).
+  readArbitration();
   const body = h('div', { class: 'people' + (team ? ' people-team' : '') });
   if (team) {
     const grouped = groupTeamParticipants(all, HUMAN_TYPE, t.pending_invites);

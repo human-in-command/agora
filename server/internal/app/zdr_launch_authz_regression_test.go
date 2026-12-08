@@ -80,6 +80,10 @@ func (r *lot1aOrchRepo) PostLaunchBriefMessage(_ context.Context, _, _ int64, _ 
 	return 0, nil
 }
 
+func (r *lot1aOrchRepo) PostThreadSystemMessage(_ context.Context, _ int64, _, _ string, _ []byte, _ time.Time) (int64, error) {
+	return 0, nil
+}
+
 func (r *lot1aOrchRepo) FindSpawnActionForSession(_ context.Context, sessionID, _ int64, _ string) (domain.Action, error) {
 	if act, ok := r.spawnActions[sessionID]; ok {
 		return act, nil
@@ -186,6 +190,10 @@ func (r *lot1aMsgRepo) GetThread(_ context.Context, threadID int64) (domain.Thre
 		return th, nil
 	}
 	return domain.Thread{}, domain.ErrNotFound
+}
+
+func (r *lot1aMsgRepo) ListThreads(_ context.Context, _ domain.ThreadFilter) ([]domain.Thread, int, error) {
+	return nil, 0, nil
 }
 
 func (r *lot1aMsgRepo) GetMessage(_ context.Context, msgID int64) (domain.Message, error) {
@@ -354,7 +362,7 @@ func TestZDRLaunchHandoffDepositMetricsAndFailover(t *testing.T) {
 	}
 
 	// 1b. arbitrateForRank: when ZDR is required, picks claude-code, never codex.
-	choice, err := svc.arbitrateForRank(ctx, 1, domain.AgentRank, orchRepo.installations, true)
+	choice, err := svc.arbitrateForRank(ctx, 1, domain.StandardRank, orchRepo.installations, true, "spawn")
 	if err != nil || choice == nil || !domain.ProviderGuaranteesZDR(choice.Model.Account) {
 		t.Fatalf("arbitrateForRank(zdrRequired=true) = (%+v, %v), want ZDR model", choice, err)
 	}
@@ -408,7 +416,7 @@ func TestZDRLaunchHandoffDepositMetricsAndFailover(t *testing.T) {
 
 	// 1f. pickFailoverTargetFromCatalog: excludes non-ZDR when zdrRequired=true, allows when zdrRequired=false.
 	customCatalog := []domain.AvailableModel{
-		{ID: "gpt-5.3-codex", Rank: domain.AgentRank, Account: "openai", Tool: "codex"},
+		{ID: "gpt-5.3-codex", Rank: domain.StandardRank, Account: "openai", Tool: "codex"},
 	}
 	arb := domain.NewDefaultArbiter()
 	delete(arb.BackupProviders, "openai")

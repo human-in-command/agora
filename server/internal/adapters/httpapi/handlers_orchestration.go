@@ -77,6 +77,7 @@ func (rt *Router) registerOrchestrationRoutes() {
 	rt.mux.HandleFunc("PUT /api/v3/connector/quotas", rt.handlePutConnectorQuotas)
 	rt.mux.HandleFunc("POST /api/v3/connector/out-of-credit", rt.handlePostConnectorOutOfCredit)
 	rt.mux.HandleFunc("GET /api/v3/ui/model-selection", rt.handleGetUIModelSelection)
+	rt.mux.HandleFunc("PUT /api/v3/ui/model-selection/levels", rt.handlePutUIModelSelectionLevels)
 	rt.mux.HandleFunc("GET /api/v3/ui/tool-accounts", rt.handleListUIToolAccounts)
 }
 
@@ -1166,43 +1167,48 @@ func (rt *Router) handleLaunchThreadSession(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	var body struct {
-		Machine     string `json:"machine"`
-		Tool        string `json:"tool"`
-		Model       string `json:"model"`
-		Level       string `json:"level"`
-		Role        string `json:"role"`
-		Brief       string `json:"brief"`
-		Instruction string `json:"instruction"`
-		Message     string `json:"message"`
-		Repo        string `json:"repo"`
-		Repository  string `json:"repository"`
-		Project     string `json:"project"`
-		CWD         string `json:"cwd"`
-		Folder      string `json:"folder"`
-		Reasoning   string `json:"reasoning"`
-		Effort      string `json:"effort"`
-		Isolation   string `json:"isolation"`
-		Confirm     bool   `json:"confirm"`
+		OriginThreadID int64  `json:"origin_thread_id"`
+		Machine        string `json:"machine"`
+		Tool           string `json:"tool"`
+		Model          string `json:"model"`
+		Level          string `json:"level"`
+		Role           string `json:"role"`
+		Brief          string `json:"brief"`
+		Instruction    string `json:"instruction"`
+		Message        string `json:"message"`
+		Repo           string `json:"repo"`
+		Repository     string `json:"repository"`
+		Project        string `json:"project"`
+		CWD            string `json:"cwd"`
+		Folder         string `json:"folder"`
+		Reasoning      string `json:"reasoning"`
+		Effort         string `json:"effort"`
+		Isolation      string `json:"isolation"`
+		Confirm        bool   `json:"confirm"`
 	}
 	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	reqRepo := firstNonEmpty(body.Repository, body.Project, body.Repo)
+	reqCWD := firstNonEmpty(body.Folder, body.CWD)
 	res, err := rt.deps.Orchestration.LaunchSession(r.Context(), actor, app.LaunchSessionInput{
-		ThreadID:  threadID,
-		Machine:   body.Machine,
+		ThreadID:       threadID,
+		OriginThreadID: body.OriginThreadID,
+		Machine:        body.Machine,
 		Tool:      body.Tool,
 		Model:     body.Model,
 		Level:     body.Level,
 		Role:      body.Role,
 		Brief:     firstNonEmpty(body.Brief, body.Instruction, body.Message),
-		Repo:      firstNonEmpty(body.Repository, body.Project, body.Repo),
-		CWD:       firstNonEmpty(body.Folder, body.CWD),
+		Repo:      reqRepo,
+		CWD:       reqCWD,
 		Reasoning: firstNonEmpty(body.Reasoning, body.Effort),
 		Isolation: body.Isolation,
 		Confirm:   body.Confirm,
 	})
 	if err != nil {
+		rt.recordRepositoryApprovalRefusal(r.Context(), actor, body.Machine, body.Tool, reqRepo, reqCWD, err)
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
@@ -1212,25 +1218,26 @@ func (rt *Router) handleLaunchThreadSession(w http.ResponseWriter, r *http.Reque
 func (rt *Router) handleLaunchNewThreadSession(w http.ResponseWriter, r *http.Request) {
 	actor, _ := ActorFromContext(r.Context())
 	var body struct {
-		ThreadID    int64  `json:"thread_id"`
-		Machine     string `json:"machine"`
-		Tool        string `json:"tool"`
-		Model       string `json:"model"`
-		Level       string `json:"level"`
-		Role        string `json:"role"`
-		Brief       string `json:"brief"`
-		Instruction string `json:"instruction"`
-		Message     string `json:"message"`
-		Repo        string `json:"repo"`
-		Repository  string `json:"repository"`
-		Project     string `json:"project"`
-		CWD         string `json:"cwd"`
-		Folder      string `json:"folder"`
-		Reasoning   string `json:"reasoning"`
-		Effort      string `json:"effort"`
-		Isolation   string `json:"isolation"`
-		Confirm     bool   `json:"confirm"`
-		NewThread   *struct {
+		ThreadID       int64  `json:"thread_id"`
+		OriginThreadID int64  `json:"origin_thread_id"`
+		Machine        string `json:"machine"`
+		Tool           string `json:"tool"`
+		Model          string `json:"model"`
+		Level          string `json:"level"`
+		Role           string `json:"role"`
+		Brief          string `json:"brief"`
+		Instruction    string `json:"instruction"`
+		Message        string `json:"message"`
+		Repo           string `json:"repo"`
+		Repository     string `json:"repository"`
+		Project        string `json:"project"`
+		CWD            string `json:"cwd"`
+		Folder         string `json:"folder"`
+		Reasoning      string `json:"reasoning"`
+		Effort         string `json:"effort"`
+		Isolation      string `json:"isolation"`
+		Confirm        bool   `json:"confirm"`
+		NewThread      *struct {
 			Subject      string   `json:"subject"`
 			Goal         string   `json:"goal"`
 			Participants []string `json:"participants"`
@@ -1258,22 +1265,26 @@ func (rt *Router) handleLaunchNewThreadSession(w http.ResponseWriter, r *http.Re
 			TeamID:       body.NewThread.TeamID,
 		}
 	}
+	reqRepo := firstNonEmpty(body.Repository, body.Project, body.Repo)
+	reqCWD := firstNonEmpty(body.Folder, body.CWD)
 	res, err := rt.deps.Orchestration.LaunchSession(r.Context(), actor, app.LaunchSessionInput{
-		ThreadID:  body.ThreadID,
-		NewThread: spec,
+		ThreadID:       body.ThreadID,
+		OriginThreadID: body.OriginThreadID,
+		NewThread:      spec,
 		Machine:   body.Machine,
 		Tool:      body.Tool,
 		Model:     body.Model,
 		Level:     body.Level,
 		Role:      body.Role,
 		Brief:     firstNonEmpty(body.Brief, body.Instruction, body.Message),
-		Repo:      firstNonEmpty(body.Repository, body.Project, body.Repo),
-		CWD:       firstNonEmpty(body.Folder, body.CWD),
+		Repo:      reqRepo,
+		CWD:       reqCWD,
 		Reasoning: firstNonEmpty(body.Reasoning, body.Effort),
 		Isolation: body.Isolation,
 		Confirm:   body.Confirm,
 	})
 	if err != nil {
+		rt.recordRepositoryApprovalRefusal(r.Context(), actor, body.Machine, body.Tool, reqRepo, reqCWD, err)
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
@@ -1976,6 +1987,93 @@ func (rt *Router) handlePostConnectorOutOfCredit(w http.ResponseWriter, r *http.
 	})
 }
 
+func renderModelSelectionLevelEntry(lv app.ModelSelectionLevelView) map[string]any {
+	candidates := make([]map[string]any, 0, len(lv.Candidates))
+	for _, c := range lv.Candidates {
+		candidates = append(candidates, map[string]any{
+			"tool":         c.Tool,
+			"model_id":     c.ModelID,
+			"provider":     c.Provider,
+			"rank":         c.Rank,
+			"default_rank": c.DefaultRank,
+			"pressure":     c.Pressure,
+			"saturated":    c.Saturated,
+			"selected":     c.Selected,
+			"eligible":     c.Eligible,
+			"overridden":   c.Overridden,
+			"reason":       c.Reason,
+		})
+	}
+	entry := map[string]any{
+		"rank":        lv.Rank,
+		"slug":        lv.Slug,
+		"role":        lv.Role,
+		"saturated":   lv.Saturated,
+		"explanation": lv.Explanation,
+		"candidates":  candidates,
+	}
+	if lv.Choice != nil {
+		p := math.Round(lv.Choice.Pressure*10) / 10
+		entry["model"] = lv.Choice.Model.ID
+		entry["tool"] = lv.Choice.Model.Tool
+		entry["tool_account"] = lv.Choice.Model.Account
+		entry["pressure"] = p
+		entry["choice"] = map[string]any{
+			"model":    lv.Choice.Model.ID,
+			"tool":     lv.Choice.Model.Tool,
+			"provider": lv.Choice.Model.Account,
+			"rank":     lv.Choice.Model.Rank,
+			"pressure": p,
+		}
+	}
+	if lv.Fallback != nil {
+		fp := math.Round(lv.Fallback.Pressure*10) / 10
+		fbRole := domain.LevelRoles[domain.LevelOfRank(lv.Fallback.Model.Rank)]
+		entry["fallback"] = map[string]any{
+			"model":        lv.Fallback.Model.ID,
+			"tool":         lv.Fallback.Model.Tool,
+			"tool_account": lv.Fallback.Model.Account,
+			"provider":     lv.Fallback.Model.Account,
+			"rank":         lv.Fallback.Model.Rank,
+			"slug":         fbRole,
+			"role":         fbRole,
+			"pressure":     fp,
+		}
+	}
+	return entry
+}
+
+func renderModelSelectionView(view app.ModelSelectionView) map[string]any {
+	accounts := make([]map[string]any, 0, len(view.Accounts))
+	for _, a := range view.Accounts {
+		accounts = append(accounts, toolAccountViewToJSON(a))
+	}
+	levels := make(map[string]any)
+	tiers := make([]map[string]any, 0, len(view.Levels))
+	for _, lv := range view.Levels {
+		entry := renderModelSelectionLevelEntry(lv)
+		tiers = append(tiers, entry)
+		if len(accounts) > 0 {
+			levels[strconv.Itoa(lv.Rank)] = entry
+		}
+	}
+	overrides := make([]map[string]any, 0, len(view.Overrides))
+	for _, ov := range view.Overrides {
+		overrides = append(overrides, map[string]any{
+			"tool":       ov.Tool,
+			"model_id":   ov.ModelID,
+			"rank":       ov.Rank,
+			"updated_at": ov.UpdatedAt.UTC().Format(time.RFC3339),
+		})
+	}
+	return map[string]any{
+		"tool_accounts": accounts,
+		"levels":        levels,
+		"tiers":         tiers,
+		"overrides":     overrides,
+	}
+}
+
 func (rt *Router) handleGetUIModelSelection(w http.ResponseWriter, r *http.Request) {
 	actor, _ := ActorFromContext(r.Context())
 	view, err := rt.deps.Orchestration.GetUIModelSelection(r.Context(), actor)
@@ -1983,53 +2081,36 @@ func (rt *Router) handleGetUIModelSelection(w http.ResponseWriter, r *http.Reque
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	accounts := make([]map[string]any, 0, len(view.Accounts))
-	for _, a := range view.Accounts {
-		accounts = append(accounts, toolAccountViewToJSON(a))
+	WriteJSON(w, http.StatusOK, renderModelSelectionView(view))
+}
+
+func (rt *Router) handlePutUIModelSelectionLevels(w http.ResponseWriter, r *http.Request) {
+	actor, _ := ActorFromContext(r.Context())
+	var body struct {
+		Overrides []struct {
+			Tool    string `json:"tool"`
+			ModelID string `json:"model_id"`
+			Rank    *int   `json:"rank"`
+		} `json:"overrides"`
 	}
-	levels := make(map[string]any)
-	if len(accounts) > 0 {
-		for _, lv := range view.Levels {
-			entry := map[string]any{
-				"rank":        lv.Rank,
-				"role":        lv.Role,
-				"saturated":   lv.Saturated,
-				"explanation": lv.Explanation,
-			}
-			if lv.Choice != nil {
-				p := math.Round(lv.Choice.Pressure*10) / 10
-				entry["model"] = lv.Choice.Model.ID
-				entry["tool"] = lv.Choice.Model.Tool
-				entry["tool_account"] = lv.Choice.Model.Account
-				entry["pressure"] = p
-				entry["choice"] = map[string]any{
-					"model":    lv.Choice.Model.ID,
-					"tool":     lv.Choice.Model.Tool,
-					"provider": lv.Choice.Model.Account,
-					"rank":     lv.Choice.Model.Rank,
-					"pressure": p,
-				}
-			}
-			if lv.Fallback != nil {
-				fp := math.Round(lv.Fallback.Pressure*10) / 10
-				fbRole := domain.LevelRoles[domain.LevelOfRank(lv.Fallback.Model.Rank)]
-				entry["fallback"] = map[string]any{
-					"model":        lv.Fallback.Model.ID,
-					"tool":         lv.Fallback.Model.Tool,
-					"tool_account": lv.Fallback.Model.Account,
-					"provider":     lv.Fallback.Model.Account,
-					"rank":         lv.Fallback.Model.Rank,
-					"role":         fbRole,
-					"pressure":     fp,
-				}
-			}
-			levels[strconv.Itoa(lv.Rank)] = entry
-		}
+	if err := decodeJSONBody(r, &body); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"tool_accounts": accounts,
-		"levels":        levels,
-	})
+	inputs := make([]app.LevelOverrideInput, 0, len(body.Overrides))
+	for _, ov := range body.Overrides {
+		inputs = append(inputs, app.LevelOverrideInput{
+			Tool:    ov.Tool,
+			ModelID: ov.ModelID,
+			Rank:    ov.Rank,
+		})
+	}
+	view, err := rt.deps.Orchestration.SetUIModelSelectionLevels(r.Context(), actor, inputs)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, renderModelSelectionView(view))
 }
 
 func (rt *Router) handleListUIToolAccounts(w http.ResponseWriter, r *http.Request) {

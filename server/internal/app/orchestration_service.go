@@ -101,16 +101,17 @@ type NewThreadSpec struct {
 
 // LaunchSessionInput holds parameters for launching a new agent session.
 type LaunchSessionInput struct {
-	ThreadID  int64
-	NewThread *NewThreadSpec
-	Machine   string
-	Tool      string
-	Model     string
-	Level     string
-	Role      string
-	Brief     string
-	Repo      string
-	CWD       string
+	ThreadID       int64
+	OriginThreadID int64
+	NewThread      *NewThreadSpec
+	Machine        string
+	Tool           string
+	Model          string
+	Level          string
+	Role           string
+	Brief          string
+	Repo           string
+	CWD            string
 	Reasoning      string
 	Isolation      string
 	Confirm        bool
@@ -203,11 +204,22 @@ type ScopePressureView struct {
 // ModelSelectionLevelView summarizes the arbiter's choice for one level.
 type ModelSelectionLevelView struct {
 	Rank        int
+	Slug        string
 	Role        string
 	Choice      *domain.ArbitrationChoice
 	Fallback    *domain.ArbitrationChoice
 	Saturated   bool
 	Explanation string
+	Candidates  []domain.LevelCandidate
+}
+
+// LevelOverrideInput carries one operator override item for
+// PUT /api/v3/ui/model-selection/levels. When Rank is nil, any existing
+// override for (Tool, ModelID) is removed (reset to catalog default).
+type LevelOverrideInput struct {
+	Tool    string
+	ModelID string
+	Rank    *int
 }
 
 // ToolAccountView pairs a tool account with its quotas, installations, and pressure.
@@ -229,6 +241,7 @@ type ModelSelectionView struct {
 	AutoSwitchOnQuota bool
 	Accounts          []ToolAccountView
 	Levels            []ModelSelectionLevelView
+	Overrides         []domain.UserLevelOverride
 	EvaluatedAt       time.Time
 }
 
@@ -280,6 +293,39 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		)
 	}
 
+	originThreadID := in.OriginThreadID
+	if originThreadID <= 0 && actor.Kind == domain.ActorSession && actor.SessionID > 0 && s.messaging != nil && s.messaging.repo != nil {
+		if threads, _, listErr := s.messaging.repo.ListThreads(ctx, domain.ThreadFilter{
+			OwnerUserID:          actor.UserID,
+			AgentID:              actor.AgentID,
+			ParticipantSessionID: actor.SessionID,
+			ParticipantOnly:      true,
+			State:                domain.ThreadStateOpen,
+			Limit:                2,
+		}); listErr == nil && len(threads) == 1 {
+			originThreadID = threads[0].ID
+		}
+	}
+
+	targetThreadWritable := false
+	machineName := strings.TrimSpace(in.Machine)
+	if machineName == "" {
+		machineName = actor.MachineName
+	}
+	rawTool := strings.TrimSpace(in.Tool)
+	normalizedTool := domain.NormalizeToolAlias(rawTool)
+	chosenTool := normalizedTool
+	chosenModel := strings.TrimSpace(in.Model)
+
+	refuse := func(ref *domain.Refusal) (LaunchSessionResult, error) {
+		var notifyTarget int64
+		if targetThreadWritable && in.ThreadID > 0 {
+			notifyTarget = in.ThreadID
+		}
+		s.notifySpawnRefusal(ctx, notifyTarget, originThreadID, strings.TrimSpace(in.Role), machineName, chosenTool, chosenModel, ref.Why)
+		return LaunchSessionResult{}, ref
+	}
+
 	// Liaison sessions holding a team availability cannot spawn new sessions.
 	if actor.Kind == domain.ActorSession && actor.SessionID > 0 {
 		if authzRepo, ok := s.repo.(ports.OrchestrationAuthzRepository); ok {
@@ -288,11 +334,11 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 				return LaunchSessionResult{}, err
 			}
 			if isLiaison {
-				return LaunchSessionResult{}, domain.Forbidden(
+				return refuse(domain.Forbidden(
 					domain.CodeLiaisonCannotLaunch,
 					"Liaison sessions cannot launch new sessions.",
 					"Work within your team threads or ask the owner to launch a session.",
-				)
+				))
 			}
 		}
 	}
@@ -303,27 +349,27 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		th, err := s.messaging.repo.GetThread(ctx, in.ThreadID)
 		if err != nil {
 			if errors.Is(err, domain.ErrNotFound) {
-				return LaunchSessionResult{}, domain.NotFound(
+				return refuse(domain.NotFound(
 					apiv3.CodeNotFound,
 					fmt.Sprintf("Thread %d was not found.", in.ThreadID),
 					"Verify the thread identifier.",
-				)
+				))
 			}
 			return LaunchSessionResult{}, err
 		}
 		if th.State == domain.ThreadStateArchived {
-			return LaunchSessionResult{}, domain.Conflict(
+			return refuse(domain.Conflict(
 				apiv3.CodeThreadArchived,
 				"Cannot launch a session into an archived thread (read-only).",
 				"Choose an open personal thread or create a new thread.",
-			)
+			))
 		}
 		if th.Scope == domain.ThreadScopeTeam || (th.TeamID != nil && *th.TeamID > 0) {
-			return LaunchSessionResult{}, domain.Conflict(
+			return refuse(domain.Conflict(
 				domain.CodeTeamThreadLaunch,
 				"A session launch cannot start from a team thread.",
 				"Launch from a personal thread or make an agent available via its liaison.",
-			)
+			))
 		}
 		if actor.Kind == domain.ActorSession && actor.AgentID > 0 {
 			sid := actor.SessionID
@@ -339,69 +385,67 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 				}
 			}
 			if !hasSess && !hasAgent {
-				return LaunchSessionResult{}, domain.Forbidden(
+				return refuse(domain.Forbidden(
 					apiv3.CodeNotParticipant,
 					fmt.Sprintf("Only participants of thread %d can launch a session there.", in.ThreadID),
 					"Ask a thread participant to launch the session.",
-				)
+				))
 			}
 		}
+		targetThreadWritable = true
+	} else if in.ThreadID > 0 {
+		targetThreadWritable = true
 	} else if in.ThreadID == 0 && in.NewThread != nil && in.NewThread.TeamID != nil && *in.NewThread.TeamID > 0 {
-		return LaunchSessionResult{}, domain.Conflict(
+		return refuse(domain.Conflict(
 			domain.CodeTeamThreadLaunch,
 			"A session launch cannot create a team thread.",
 			"Launch into a personal thread instead.",
-		)
+		))
 	}
 
 	rank, ref := domain.ParseLevel(in.Level)
 	if ref != nil {
-		return LaunchSessionResult{}, ref
+		return refuse(ref)
 	}
 	if permRef := domain.CheckLevelPermission(actor, rank); permRef != nil {
-		return LaunchSessionResult{}, permRef
+		return refuse(permRef)
 	}
-	rawTool := strings.TrimSpace(in.Tool)
-	normalizedTool := domain.NormalizeToolAlias(rawTool)
-	if strings.TrimSpace(in.Model) != "" {
-		if modelRank := domain.ModelRank(normalizedTool, in.Model); modelRank > 0 {
+	if chosenModel != "" {
+		if modelRank := domain.ModelRank(normalizedTool, chosenModel); modelRank > 0 {
 			if permRef := domain.CheckLevelPermission(actor, modelRank); permRef != nil {
-				return LaunchSessionResult{}, permRef
+				return refuse(permRef)
 			}
 		}
 	}
 
-	machineName := strings.TrimSpace(in.Machine)
 	if machineName == "" {
-		machineName = actor.MachineName
-	}
-	if machineName == "" {
-		return LaunchSessionResult{}, domain.InvalidInput(
+		return refuse(domain.InvalidInput(
 			apiv3.CodeMachineRequired,
 			"Target machine is required to launch a session.",
 			"Specify 'machine' in the launch payload.",
 			apiv3.FieldProblem{Name: "machine", Problem: "required"},
-		)
+		))
 	}
 
 	ownerUserID := actor.UserID
 	mach, err := s.machines.GetMachineByOwnerAndName(ctx, ownerUserID, machineName)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
-			return LaunchSessionResult{}, domain.NotFound(
+			return refuse(domain.NotFound(
 				apiv3.CodeNoMachine,
 				fmt.Sprintf("Machine %q was not found.", machineName),
 				"Verify the machine name and enrollment status.",
-			)
+			))
 		}
 		return LaunchSessionResult{}, fmt.Errorf("lookup target machine %q: %w", machineName, err)
 	}
+	machineName = mach.Name
 	if mach.RetiredAt != nil {
-		return LaunchSessionResult{}, domain.Conflict(
+		return refuse(domain.Conflict(
 			apiv3.CodeMachineRetired,
 			fmt.Sprintf("Machine %q is retired and cannot launch sessions.", mach.Name),
 			"Choose an active machine.",
-		)
+		))
 	}
 
 	installations, err := s.repo.ListInstallationsByMachine(ctx, mach.ID)
@@ -411,8 +455,6 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 	choices, _ := s.repo.ListInventoryChoicesByMachine(ctx, mach.ID)
 	declaredInstallations, availableInstallations, availableTools := filterAvailableInstallations(installations, choices)
 
-	chosenTool := normalizedTool
-	chosenModel := strings.TrimSpace(in.Model)
 	var targetInstID *int64
 	var targetAccountID *int64
 
@@ -426,12 +468,12 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 				why = fmt.Sprintf("Tool %q is not served by machine %q (available: %s).", chosenTool, mach.Name, availList)
 				whatToDo = fmt.Sprintf("Choose one of the available tools on %s: %s.", mach.Name, availList)
 			}
-			return LaunchSessionResult{}, domain.InvalidInput(
+			return refuse(domain.InvalidInput(
 				apiv3.CodeInvalidField,
 				why,
 				whatToDo,
 				apiv3.FieldProblem{Name: "tool", Problem: "not served by target machine"},
-			)
+			))
 		}
 		chosenTool = matched.Tool
 		id := matched.ID
@@ -449,28 +491,49 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 	zdrRequired := domain.LaunchRequiresZDR(resolvedRepo, resolvedCWD, installations, choices)
 
 	if rank == 0 && chosenTool == "" && chosenModel == "" {
-		rank = domain.AgentRank
+		rank = domain.StandardRank
 	}
 
 	if len(declaredInstallations) > 0 && len(availableInstallations) == 0 {
-		return LaunchSessionResult{}, domain.InvalidInput(
+		return refuse(domain.InvalidInput(
 			apiv3.CodeInvalidField,
 			fmt.Sprintf("No confirmed spawnable tools are available on machine %q.", mach.Name),
 			fmt.Sprintf("Confirm at least one installed tool on %s in the Machines view.", mach.Name),
 			apiv3.FieldProblem{Name: "tool", Problem: "no confirmed tool available on target machine"},
-		)
+		))
 	}
 
-	if chosenTool == "" && rank > 0 && len(availableInstallations) > 0 {
-		choice, err := s.arbitrateForRank(ctx, ownerUserID, rank, availableInstallations, zdrRequired)
+	// When a model is specified without a tool, match it against declared
+	// installation catalogs first (and then builtin catalog families) so we
+	// never pair a model with an unrelated tool.
+	if chosenTool == "" && chosenModel != "" && len(availableInstallations) > 0 {
+		matchedInst, resolvedID := matchInstallationByModel(chosenModel, availableInstallations, zdrRequired)
+		if matchedInst != nil {
+			chosenTool = matchedInst.Tool
+			id := matchedInst.ID
+			targetInstID = &id
+			targetAccountID = matchedInst.ToolAccountID
+			if resolvedID != "" {
+				chosenModel = resolvedID
+			}
+		} else if anyInstallationDeclaresModels(availableInstallations) {
+			return refuse(domain.InvalidInput(
+				apiv3.CodeInvalidField,
+				fmt.Sprintf("model %s is not in any available tool catalog on machine %s", chosenModel, mach.Name),
+				fmt.Sprintf("Choose a model declared by an available tool on %s, or omit 'model' for automatic selection.", mach.Name),
+				apiv3.FieldProblem{Name: "model", Problem: "not in any tool catalog"},
+			))
+		}
+	}
+
+	if chosenTool == "" && chosenModel == "" && rank > 0 && len(availableInstallations) > 0 {
+		choice, err := s.arbitrateForRank(ctx, ownerUserID, rank, availableInstallations, zdrRequired, "spawn")
 		if err != nil {
 			return LaunchSessionResult{}, err
 		}
 		if choice != nil {
 			chosenTool = choice.Model.Tool
-			if chosenModel == "" {
-				chosenModel = choice.Model.ID
-			}
+			chosenModel = choice.Model.ID
 		}
 	}
 
@@ -500,12 +563,32 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		chosenTool = availableInstallations[pickIdx].Tool
 	}
 	if chosenTool == "" {
-		return LaunchSessionResult{}, domain.InvalidInput(
+		return refuse(domain.InvalidInput(
 			apiv3.CodeInvalidField,
 			fmt.Sprintf("No spawnable tool could be selected on machine %q.", mach.Name),
 			fmt.Sprintf("Declare and confirm a tool on %s or specify 'tool' explicitly.", mach.Name),
 			apiv3.FieldProblem{Name: "tool", Problem: "required"},
-		)
+		))
+	}
+
+	// Deterministic pre-flight catalog check: when the target installation
+	// declared a non-empty model catalog, refuse any model outside it before
+	// queuing the spawn action.
+	if chosenModel != "" {
+		if targetInst := findInstallationByIDOrTool(availableInstallations, targetInstID, chosenTool); targetInst != nil {
+			if declared := buildDeclaredModelMap(targetInst.Capabilities); len(declared) > 0 {
+				resolvedID, ok := matchDeclaredModel(declared, chosenModel)
+				if !ok {
+					return refuse(domain.InvalidInput(
+						apiv3.CodeInvalidField,
+						fmt.Sprintf("model %s is not in tool %s catalog on machine %s", chosenModel, chosenTool, mach.Name),
+						fmt.Sprintf("Choose a model declared by %s on %s, or omit 'model' for automatic selection.", chosenTool, mach.Name),
+						apiv3.FieldProblem{Name: "model", Problem: "not in tool catalog"},
+					))
+				}
+				chosenModel = resolvedID
+			}
+		}
 	}
 
 	// Re-resolve repository with the finalized target installation, then
@@ -514,24 +597,24 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		resolvedRepo, resolvedCWD = resolveLaunchRepository(strings.TrimSpace(in.Repo), installations, targetInstID, choices)
 	}
 	if zdrRef := domain.CheckToolZDRAllowed(chosenTool, resolvedRepo, resolvedCWD, installations, choices); zdrRef != nil {
-		return LaunchSessionResult{}, zdrRef
+		return refuse(zdrRef)
 	}
 	if errRef := checkLaunchRepositoryApproval(actor, mach.Name, chosenTool, resolvedRepo, resolvedCWD, installations, targetInstID, choices); errRef != nil {
-		return LaunchSessionResult{}, errRef
+		return refuse(errRef)
 	}
 	if unapproved := domain.RepositoryToApprove(chosenTool, installations, resolvedRepo, resolvedCWD, choices); unapproved != nil {
 		if actor.Kind == domain.ActorSession {
-			return LaunchSessionResult{}, domain.Forbidden(
+			return refuse(domain.Forbidden(
 				apiv3.CodeRepositoryNotApproved,
 				fmt.Sprintf("Spawn refused: repository %s is not approved on %s for %s.", unapproved.Path, mach.Name, chosenTool),
 				"Ask the owner to approve this repository on the target machine.",
-			)
+			))
 		}
-		return LaunchSessionResult{}, domain.Conflict(
+		return refuse(domain.Conflict(
 			apiv3.CodeRepositoryNeedsApproval,
 			fmt.Sprintf("Repository %s is not yet approved on %s for %s.", unapproved.Path, mach.Name, chosenTool),
 			"Confirm the repository in the machine inventory choices, then launch again.",
-		)
+		))
 	}
 	threadID := in.ThreadID
 	newThreadSubject := ""
@@ -641,6 +724,9 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		if threadID > 0 {
 			paramsMap["thread_id"] = threadID
 		}
+		if originThreadID > 0 {
+			paramsMap["origin_thread_id"] = originThreadID
+		}
 		if in.AvailabilityID != nil && *in.AvailabilityID > 0 {
 			paramsMap["availability_id"] = *in.AvailabilityID
 		}
@@ -653,6 +739,9 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		if threadID > 0 {
 			tid := threadID
 			originThread = &tid
+		} else if originThreadID > 0 {
+			oid := originThreadID
+			originThread = &oid
 		}
 		var reqAgentID, reqSessionID *int64
 		if actor.AgentID > 0 {
@@ -913,9 +1002,13 @@ func (s *OrchestrationService) ReportActionResult(ctx context.Context, actor dom
 	}
 
 	now := s.clock.Now().UTC()
+	type postedFailure struct {
+		threadID int64
+		msgID    int64
+	}
 	var (
-		updated      domain.Action
-		failureMsgID int64
+		updated        domain.Action
+		postedFailures []postedFailure
 	)
 	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
 		var txErr error
@@ -930,15 +1023,26 @@ func (s *OrchestrationService) ReportActionResult(ctx context.Context, actor dom
 		if txErr != nil {
 			return txErr
 		}
-		// Echo spawn failures/rejections into the origin thread on the first
-		// transition into a terminal failure state so callers are not left waiting.
+		// Echo spawn failures/rejections into the target and origin threads on
+		// the first transition into a terminal failure state so callers and
+		// humans see the failure live in context.
 		if isSpawnActionType(updated.Type) &&
-			(updated.State == domain.ActionStateFailed || updated.State == domain.ActionStateRejected) &&
-			updated.OriginThreadID != nil && *updated.OriginThreadID > 0 {
-			reason := extractActionFailureReason(in, payload)
-			content, evData := formatSpawnFailureMessage(updated, reason)
-			failureMsgID, txErr = s.repo.PostThreadSystemMessage(txCtx, *updated.OriginThreadID, content, "launch_failed", evData, now)
-			return txErr
+			(updated.State == domain.ActionStateFailed || updated.State == domain.ActionStateRejected) {
+			targetTID, originTID := extractSpawnActionThreads(updated)
+			notifyThreads := uniquePositiveThreadIDs(targetTID, originTID)
+			if len(notifyThreads) > 0 {
+				reason := extractActionFailureReason(in, payload)
+				content, evData := formatSpawnFailureMessage(updated, reason)
+				for _, tid := range notifyThreads {
+					mid, pErr := s.repo.PostThreadSystemMessage(txCtx, tid, content, "launch_failed", evData, now)
+					if pErr != nil {
+						return pErr
+					}
+					if mid > 0 {
+						postedFailures = append(postedFailures, postedFailure{threadID: tid, msgID: mid})
+					}
+				}
+			}
 		}
 		return nil
 	})
@@ -946,19 +1050,19 @@ func (s *OrchestrationService) ReportActionResult(ctx context.Context, actor dom
 		return domain.Action{}, err
 	}
 
-	if failureMsgID > 0 && updated.OriginThreadID != nil && *updated.OriginThreadID > 0 {
+	for _, pf := range postedFailures {
 		wakeupPayload := map[string]any{
-			"thread_id":  *updated.OriginThreadID,
-			"message_id": failureMsgID,
+			"thread_id":  pf.threadID,
+			"message_id": pf.msgID,
 			"action_id":  updated.ID,
 			"event":      "launch_failed",
 			"state":      updated.State,
 		}
 		if s.messaging != nil {
-			s.messaging.PublishThreadWakeup(ctx, *updated.OriginThreadID, "message_created", wakeupPayload, now)
+			s.messaging.PublishThreadWakeup(ctx, pf.threadID, "message_created", wakeupPayload, now)
 		} else if s.bus != nil {
 			if raw, mErr := json.Marshal(wakeupPayload); mErr == nil {
-				ch := fmt.Sprintf("thread_%d", *updated.OriginThreadID)
+				ch := fmt.Sprintf("thread_%d", pf.threadID)
 				_ = s.bus.Publish(ctx, ch, ports.Event{
 					Channel:    ch,
 					Type:       "message_created",
@@ -1230,18 +1334,176 @@ func extractActionFailureReason(in ActionResultInput, payload map[string]any) st
 	}
 }
 
+func extractSpawnActionThreads(act domain.Action) (targetThreadID, originThreadID int64) {
+	var params struct {
+		ThreadID       int64 `json:"thread_id"`
+		OriginThreadID int64 `json:"origin_thread_id"`
+	}
+	if len(act.Parameters) > 0 {
+		_ = json.Unmarshal(act.Parameters, &params)
+	}
+	targetThreadID = params.ThreadID
+	if targetThreadID <= 0 && act.OriginThreadID != nil && *act.OriginThreadID > 0 {
+		targetThreadID = *act.OriginThreadID
+	}
+	originThreadID = params.OriginThreadID
+	if originThreadID <= 0 && targetThreadID <= 0 && act.OriginThreadID != nil && *act.OriginThreadID > 0 {
+		originThreadID = *act.OriginThreadID
+	}
+	return targetThreadID, originThreadID
+}
+
+func uniquePositiveThreadIDs(ids ...int64) []int64 {
+	out := make([]int64, 0, len(ids))
+	for _, id := range ids {
+		if id <= 0 {
+			continue
+		}
+		dup := false
+		for _, prev := range out {
+			if prev == id {
+				dup = true
+				break
+			}
+		}
+		if !dup {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+func formatSpawnRefusalMessage(role, machine, tool, model, reason string, targetThreadID, originThreadID int64) (string, []byte) {
+	role = strings.TrimSpace(role)
+	machine = strings.TrimSpace(machine)
+	tool = strings.TrimSpace(tool)
+	model = strings.TrimSpace(model)
+	reason = strings.TrimSpace(reason)
+	if reason == "" {
+		reason = "spawn refused"
+	}
+
+	meta := make([]string, 0, 3)
+	toolSpec := tool
+	if model != "" {
+		if toolSpec != "" {
+			toolSpec += "/" + model
+		} else {
+			toolSpec = model
+		}
+	}
+	switch {
+	case toolSpec != "" && machine != "":
+		meta = append(meta, fmt.Sprintf("%s on %s", toolSpec, machine))
+	case toolSpec != "":
+		meta = append(meta, toolSpec)
+	case machine != "":
+		meta = append(meta, "on "+machine)
+	}
+	if role != "" {
+		meta = append(meta, "role: "+role)
+	}
+
+	var content string
+	if len(meta) > 0 {
+		content = fmt.Sprintf("Session launch refused (%s): %s", strings.Join(meta, ", "), reason)
+	} else {
+		content = fmt.Sprintf("Session launch refused: %s", reason)
+	}
+
+	evMap := map[string]any{
+		"kind":             "spawn_refused",
+		"role":             role,
+		"machine":          machine,
+		"tool":             tool,
+		"model":            model,
+		"reason":           reason,
+		"raison":           reason,
+		"target_thread_id": targetThreadID,
+		"origin_thread_id": originThreadID,
+	}
+	evData, _ := json.Marshal(evMap)
+	return content, evData
+}
+
+func (s *OrchestrationService) notifySpawnRefusal(
+	ctx context.Context,
+	targetThreadID, originThreadID int64,
+	role, machine, tool, model, reason string,
+) {
+	if s.repo == nil {
+		return
+	}
+	notifyThreads := uniquePositiveThreadIDs(targetThreadID, originThreadID)
+	if len(notifyThreads) == 0 {
+		return
+	}
+	now := s.clock.Now().UTC()
+	content, evData := formatSpawnRefusalMessage(role, machine, tool, model, reason, targetThreadID, originThreadID)
+
+	type posted struct {
+		threadID int64
+		msgID    int64
+	}
+	postedList := make([]posted, 0, len(notifyThreads))
+	postAll := func(postCtx context.Context) error {
+		for _, tid := range notifyThreads {
+			mid, err := s.repo.PostThreadSystemMessage(postCtx, tid, content, "launch_failed", evData, now)
+			if err != nil {
+				continue
+			}
+			if mid > 0 {
+				postedList = append(postedList, posted{threadID: tid, msgID: mid})
+			}
+		}
+		return nil
+	}
+	if s.tx != nil {
+		_ = s.tx.WithinTx(ctx, postAll)
+	} else {
+		_ = postAll(ctx)
+	}
+
+	for _, p := range postedList {
+		wakeupPayload := map[string]any{
+			"thread_id":  p.threadID,
+			"message_id": p.msgID,
+			"event":      "launch_failed",
+			"kind":       "spawn_refused",
+		}
+		if s.messaging != nil {
+			s.messaging.PublishThreadWakeup(ctx, p.threadID, "message_created", wakeupPayload, now)
+		} else if s.bus != nil {
+			if raw, mErr := json.Marshal(wakeupPayload); mErr == nil {
+				ch := fmt.Sprintf("thread_%d", p.threadID)
+				_ = s.bus.Publish(ctx, ch, ports.Event{
+					Channel:    ch,
+					Type:       "message_created",
+					Payload:    raw,
+					OccurredAt: now,
+				})
+			}
+		}
+	}
+}
+
 func formatSpawnFailureMessage(act domain.Action, reason string) (string, []byte) {
 	var params struct {
-		Tool    string `json:"tool"`
-		Machine string `json:"machine"`
-		Role    string `json:"role"`
+		Tool           string `json:"tool"`
+		Model          string `json:"model"`
+		Machine        string `json:"machine"`
+		Role           string `json:"role"`
+		ThreadID       int64  `json:"thread_id"`
+		OriginThreadID int64  `json:"origin_thread_id"`
 	}
 	if len(act.Parameters) > 0 {
 		_ = json.Unmarshal(act.Parameters, &params)
 	}
 	tool := strings.TrimSpace(params.Tool)
+	model := strings.TrimSpace(params.Model)
 	machine := strings.TrimSpace(params.Machine)
 	role := strings.TrimSpace(params.Role)
+	targetThreadID, originThreadID := extractSpawnActionThreads(act)
 
 	verb := "failed"
 	if act.State == domain.ActionStateRejected {
@@ -1264,18 +1526,17 @@ func formatSpawnFailureMessage(act domain.Action, reason string) (string, []byte
 
 	content := fmt.Sprintf("Session launch %s (%s): %s", verb, strings.Join(meta, ", "), reason)
 	evMap := map[string]any{
-		"action": act.ID,
-		"state":  act.State,
-		"reason": reason,
-	}
-	if tool != "" {
-		evMap["tool"] = tool
-	}
-	if machine != "" {
-		evMap["machine"] = machine
-	}
-	if role != "" {
-		evMap["role"] = role
+		"kind":             "spawn_refused",
+		"action":           act.ID,
+		"state":            act.State,
+		"reason":           reason,
+		"raison":           reason,
+		"role":             role,
+		"machine":          machine,
+		"tool":             tool,
+		"model":            model,
+		"target_thread_id": targetThreadID,
+		"origin_thread_id": originThreadID,
 	}
 	evData, _ := json.Marshal(evMap)
 	return content, evData
@@ -2342,11 +2603,56 @@ func (s *OrchestrationService) GetUIModelSelection(ctx context.Context, actor do
 		quotaAccounts[prov] = buildScopedAccount(prov, wins)
 	}
 
-	ranks := []int{domain.SmallHandsRank, domain.AgentRank, domain.CoordinatorRank, domain.ExpertRank, domain.ReservedRank}
+	var overrides []domain.UserLevelOverride
+	if levelRepo, ok := s.repo.(ports.OrchestrationLevelRepository); ok {
+		if ovs, ovErr := levelRepo.ListUserLevelOverrides(ctx, actor.UserID); ovErr == nil {
+			overrides = ovs
+		}
+	}
+
+	effectiveCatalog := domain.ApplyUserLevelOverrides(domain.BuiltinModelCatalog, overrides, true)
+
+	// Build declared catalog lookup from owner installations for out_of_catalog reason reporting.
+	declaredByTool := make(map[string]map[string]string)
+	for _, inst := range installations {
+		tl := strings.ToLower(strings.TrimSpace(inst.Tool))
+		if tl == "" {
+			continue
+		}
+		if declared := buildDeclaredModelMap(inst.Capabilities); len(declared) > 0 {
+			for _, key := range []string{tl, strings.ToLower(domain.NormalizeToolAlias(inst.Tool))} {
+				if key == "" {
+					continue
+				}
+				if declaredByTool[key] == nil {
+					declaredByTool[key] = make(map[string]string, len(declared))
+				}
+				for k, v := range declared {
+					if _, exists := declaredByTool[key][k]; !exists {
+						declaredByTool[key][k] = v
+					}
+				}
+			}
+		}
+	}
+	var inCatalog func(tool, modelID string) bool
+	if len(declaredByTool) > 0 {
+		inCatalog = func(tool, modelID string) bool {
+			tl := strings.ToLower(domain.NormalizeToolAlias(tool))
+			declared := declaredByTool[tl]
+			if len(declared) == 0 {
+				return false
+			}
+			_, ok := matchDeclaredModel(declared, modelID)
+			return ok
+		}
+	}
+
+	ranks := domain.AllLevelRanks
 	levels := make([]ModelSelectionLevelView, 0, len(ranks))
 	for _, r := range ranks {
-		choice := arb.Choose(domain.BuiltinModelCatalog, quotaAccounts, r, nil, nil)
-		fb := arb.Fallback(domain.BuiltinModelCatalog, quotaAccounts, r, nil, nil)
+		choice := arb.Choose(effectiveCatalog, quotaAccounts, r, nil, nil)
+		fb := arb.Fallback(effectiveCatalog, quotaAccounts, r, nil, nil)
 		saturated := choice != nil && arb.IsSaturatedModel(choice.Model, quotaAccounts)
 		explanation := ""
 		if choice != nil {
@@ -2355,13 +2661,17 @@ func (s *OrchestrationService) GetUIModelSelection(ctx context.Context, actor do
 				explanation += " — saturated"
 			}
 		}
+		slug := domain.LevelRoles[r]
+		candidates := arb.EvaluateLevelCandidates(domain.BuiltinModelCatalog, overrides, quotaAccounts, r, choice, false, inCatalog)
 		levels = append(levels, ModelSelectionLevelView{
 			Rank:        r,
-			Role:        domain.LevelRoles[r],
+			Slug:        slug,
+			Role:        slug,
 			Choice:      choice,
 			Fallback:    fb,
 			Saturated:   saturated,
 			Explanation: explanation,
+			Candidates:  candidates,
 		})
 	}
 
@@ -2369,8 +2679,81 @@ func (s *OrchestrationService) GetUIModelSelection(ctx context.Context, actor do
 		AutoSwitchOnQuota: autoSwitch,
 		Accounts:          accViews,
 		Levels:            levels,
+		Overrides:         overrides,
 		EvaluatedAt:       now,
 	}, nil
+}
+
+// SetUIModelSelectionLevels persists per-user cognitive tier overrides for
+// PUT /api/v3/ui/model-selection/levels and returns the refreshed view.
+func (s *OrchestrationService) SetUIModelSelectionLevels(ctx context.Context, actor domain.Actor, inputs []LevelOverrideInput) (ModelSelectionView, error) {
+	if actor.Kind != domain.ActorOperator && !actor.CanAdmin() {
+		return ModelSelectionView{}, domain.Forbidden(
+			apiv3.CodeUIOnly,
+			"Model selection configuration is reserved for human operators.",
+			"Authenticate through the web interface.",
+		)
+	}
+	levelRepo, ok := s.repo.(ports.OrchestrationLevelRepository)
+	if !ok {
+		return ModelSelectionView{}, fmt.Errorf("orchestration repository does not support user level overrides")
+	}
+
+	now := s.clock.Now().UTC()
+	var upserts []domain.UserLevelOverride
+	var resets [][2]string
+	for i, in := range inputs {
+		tool := domain.NormalizeToolAlias(in.Tool)
+		modelID := strings.TrimSpace(in.ModelID)
+		if tool == "" {
+			return ModelSelectionView{}, domain.InvalidInput(
+				apiv3.CodeInvalidField,
+				fmt.Sprintf("overrides[%d].tool is required.", i),
+				"Specify a valid CLI tool name for each level override.",
+				apiv3.FieldProblem{Name: "overrides", Problem: "tool is required"},
+			)
+		}
+		if modelID == "" {
+			return ModelSelectionView{}, domain.InvalidInput(
+				apiv3.CodeInvalidField,
+				fmt.Sprintf("overrides[%d].model_id is required.", i),
+				"Specify a valid model identifier for each level override.",
+				apiv3.FieldProblem{Name: "overrides", Problem: "model_id is required"},
+			)
+		}
+		if in.Rank == nil {
+			resets = append(resets, [2]string{tool, modelID})
+			continue
+		}
+		if !domain.IsValidOverrideRank(*in.Rank) {
+			return ModelSelectionView{}, domain.InvalidInput(
+				apiv3.CodeInvalidField,
+				fmt.Sprintf("overrides[%d].rank (%d) must be 0 (disabled) or one of 10, 20, 30, 40, 50.", i, *in.Rank),
+				"Use 0 to disable a model, or 10 (fast), 20 (standard), 30 (advanced), 40 (expert), 50 (max).",
+				apiv3.FieldProblem{Name: "overrides", Problem: "invalid rank"},
+			)
+		}
+		upserts = append(upserts, domain.UserLevelOverride{
+			OwnerUserID: actor.UserID,
+			Tool:        tool,
+			ModelID:     modelID,
+			Rank:        *in.Rank,
+			UpdatedAt:   now,
+		})
+	}
+
+	persist := func(txCtx context.Context) error {
+		return levelRepo.UpsertUserLevelOverrides(txCtx, actor.UserID, upserts, resets, now)
+	}
+	if s.tx != nil {
+		if err := s.tx.WithinTx(ctx, persist); err != nil {
+			return ModelSelectionView{}, err
+		}
+	} else if err := persist(ctx); err != nil {
+		return ModelSelectionView{}, err
+	}
+
+	return s.GetUIModelSelection(ctx, actor)
 }
 
 // ListUIToolAccounts returns tool accounts with their quotas and installations for GET /api/v3/ui/tool-accounts.
@@ -2382,7 +2765,7 @@ func (s *OrchestrationService) ListUIToolAccounts(ctx context.Context, actor dom
 	return view.Accounts, nil
 }
 
-func (s *OrchestrationService) arbitrateForRank(ctx context.Context, ownerUserID int64, rank int, installations []domain.Installation, zdrRequired bool) (*domain.ArbitrationChoice, error) {
+func (s *OrchestrationService) arbitrateForRank(ctx context.Context, ownerUserID int64, rank int, installations []domain.Installation, zdrRequired bool, kind string) (*domain.ArbitrationChoice, error) {
 	now := s.clock.Now().UTC()
 	accounts, err := s.repo.ListToolAccountsByOwner(ctx, ownerUserID)
 	if err != nil {
@@ -2391,6 +2774,13 @@ func (s *OrchestrationService) arbitrateForRank(ctx context.Context, ownerUserID
 	quotas, err := s.repo.ListQuotasByOwner(ctx, ownerUserID)
 	if err != nil {
 		return nil, err
+	}
+
+	var overrides []domain.UserLevelOverride
+	if levelRepo, ok := s.repo.(ports.OrchestrationLevelRepository); ok {
+		if ovs, ovErr := levelRepo.ListUserLevelOverrides(ctx, ownerUserID); ovErr == nil {
+			overrides = ovs
+		}
 	}
 
 	quotasByAcc := make(map[int64][]domain.QuotaWindow)
@@ -2410,19 +2800,224 @@ func (s *OrchestrationService) arbitrateForRank(ctx context.Context, ownerUserID
 		quotaAccounts[prov] = buildQuotaAccount(prov, wins, now)
 	}
 
-	models := resolveArbitrableModels(installations, zdrRequired)
+	models := resolveArbitrableModelsWithOverrides(installations, zdrRequired, overrides)
 
 	choice := arb.Choose(models, quotaAccounts, rank, nil, nil)
+	selected := choice
+	reason := "best_quota"
 	if choice != nil && !quotaAccounts[choice.Model.Account].IsSaturatedFor(domain.ScopesForModel(choice.Model.Tool, choice.Model.ID, choice.Model.Account)) {
-		return choice, nil
+		selected = choice
+		reason = "best_quota"
+	} else if fb := arb.Fallback(models, quotaAccounts, rank, nil, nil); fb != nil {
+		selected = fb
+		reason = "fallback"
+	} else if choice != nil {
+		selected = choice
+		reason = "saturated_best_quota"
 	}
-	if fb := arb.Fallback(models, quotaAccounts, rank, nil, nil); fb != nil {
-		return fb, nil
+
+	if selected != nil && ownerUserID > 0 {
+		if levelRepo, ok := s.repo.(ports.OrchestrationLevelRepository); ok {
+			auditKind := strings.TrimSpace(kind)
+			if auditKind == "" {
+				auditKind = "spawn"
+			}
+			snapBytes, _ := json.Marshal(map[string]any{
+				"pressure":     math.Round(selected.Pressure*10) / 10,
+				"provider":     selected.Model.Account,
+				"rank":         rank,
+				"chosen_rank":  selected.Model.Rank,
+				"zdr_required": zdrRequired,
+			})
+			_ = levelRepo.RecordArbitrationDecision(ctx, domain.ArbitrationAuditEntry{
+				OwnerUserID:     ownerUserID,
+				Kind:            auditKind,
+				RequestedLevel:  domain.LevelRoles[rank],
+				ChosenTool:      selected.Model.Tool,
+				ChosenModel:     selected.Model.ID,
+				AccountProvider: selected.Model.Account,
+				Reason:          reason,
+				QuotaSnapshot:   snapBytes,
+			})
+		}
 	}
-	return choice, nil
+
+	return selected, nil
+}
+
+// extractDeclaredModelIDs parses declared model identifiers from an
+// installation's JSON capabilities payload, supporting both
+// {"models": [{"id": "..."}]} and {"models": ["..."]}.
+func extractDeclaredModelIDs(rawCaps []byte) []string {
+	if len(rawCaps) == 0 {
+		return nil
+	}
+	var capDoc struct {
+		Models []json.RawMessage `json:"models"`
+	}
+	if json.Unmarshal(rawCaps, &capDoc) != nil || len(capDoc.Models) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(capDoc.Models))
+	for _, raw := range capDoc.Models {
+		var s string
+		if json.Unmarshal(raw, &s) == nil {
+			if id := strings.TrimSpace(s); id != "" {
+				out = append(out, id)
+			}
+			continue
+		}
+		var obj struct {
+			ID string `json:"id"`
+		}
+		if json.Unmarshal(raw, &obj) == nil {
+			if id := strings.TrimSpace(obj.ID); id != "" {
+				out = append(out, id)
+			}
+		}
+	}
+	return out
+}
+
+// buildDeclaredModelMap indexes an installation's declared model IDs by
+// lowercase full ID and BareModelID -> canonical declared ID.
+func buildDeclaredModelMap(rawCaps []byte) map[string]string {
+	ids := extractDeclaredModelIDs(rawCaps)
+	if len(ids) == 0 {
+		return nil
+	}
+	declared := make(map[string]string, len(ids)*2)
+	for _, id := range ids {
+		low := strings.ToLower(id)
+		if _, exists := declared[low]; !exists {
+			declared[low] = id
+		}
+		if bare := domain.BareModelID(id); bare != "" && bare != low {
+			if _, exists := declared[bare]; !exists {
+				declared[bare] = id
+			}
+		}
+	}
+	return declared
+}
+
+// matchDeclaredModel checks whether modelID is present in declared (built by
+// buildDeclaredModelMap), checking exact match, BareModelID, and
+// -medium/-high/-low suffix resolution.
+func matchDeclaredModel(declared map[string]string, modelID string) (string, bool) {
+	if len(declared) == 0 {
+		return "", false
+	}
+	low := strings.ToLower(strings.TrimSpace(modelID))
+	if low == "" {
+		return "", false
+	}
+	if exact, ok := declared[low]; ok {
+		return exact, true
+	}
+	bare := domain.BareModelID(modelID)
+	if bare != "" && bare != low {
+		if exact, ok := declared[bare]; ok {
+			return exact, true
+		}
+	}
+	for _, suffix := range []string{"-medium", "-high", "-low"} {
+		if exact, ok := declared[low+suffix]; ok {
+			return exact, true
+		}
+		if bare != "" && bare != low {
+			if exact, ok := declared[bare+suffix]; ok {
+				return exact, true
+			}
+		}
+	}
+	return "", false
+}
+
+func anyInstallationDeclaresModels(installations []domain.Installation) bool {
+	for _, inst := range installations {
+		if len(extractDeclaredModelIDs(inst.Capabilities)) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func findInstallationByIDOrTool(installations []domain.Installation, targetInstID *int64, tool string) *domain.Installation {
+	if targetInstID != nil {
+		for i := range installations {
+			if installations[i].ID == *targetInstID {
+				return &installations[i]
+			}
+		}
+	}
+	if tool != "" {
+		norm := domain.NormalizeToolAlias(tool)
+		for i := range installations {
+			if strings.EqualFold(installations[i].Tool, tool) ||
+				(norm != "" && strings.EqualFold(domain.NormalizeToolAlias(installations[i].Tool), norm)) {
+				return &installations[i]
+			}
+		}
+	}
+	return nil
+}
+
+// matchInstallationByModel finds the installation in available that offers
+// modelID, checking declared installation catalogs first and falling back to
+// BuiltinModelCatalog tool families when no declared catalog matched.
+func matchInstallationByModel(modelID string, available []domain.Installation, zdrRequired bool) (*domain.Installation, string) {
+	if strings.TrimSpace(modelID) == "" || len(available) == 0 {
+		return nil, ""
+	}
+	// 1. Declared installation catalogs (prefer ZDR-guaranteed tools when zdrRequired).
+	passes := []bool{false}
+	if zdrRequired {
+		passes = []bool{true, false}
+	}
+	for _, onlyZDR := range passes {
+		for i := range available {
+			if onlyZDR && !domain.ToolGuaranteesZDR(available[i].Tool) {
+				continue
+			}
+			declared := buildDeclaredModelMap(available[i].Capabilities)
+			if resolved, ok := matchDeclaredModel(declared, modelID); ok {
+				return &available[i], resolved
+			}
+		}
+	}
+
+	// 2. Fallback to BuiltinModelCatalog family mapping when no declared catalog matched.
+	normModel := strings.ReplaceAll(domain.BareModelID(modelID), ".", "-")
+	if normModel == "" {
+		return nil, ""
+	}
+	bestPrefixLen := -1
+	bestTool := ""
+	for _, entry := range domain.BuiltinModelCatalog {
+		entryNorm := strings.ReplaceAll(domain.BareModelID(entry.ID), ".", "-")
+		if entryNorm == normModel {
+			bestTool = entry.Tool
+			break
+		}
+		if strings.HasPrefix(normModel, entryNorm+"-") && len(entryNorm) > bestPrefixLen {
+			bestPrefixLen = len(entryNorm)
+			bestTool = entry.Tool
+		}
+	}
+	if bestTool != "" {
+		if matched := matchInstalledTool(bestTool, domain.NormalizeToolAlias(bestTool), available); matched != nil {
+			return matched, modelID
+		}
+	}
+	return nil, ""
 }
 
 func resolveArbitrableModels(installations []domain.Installation, zdrRequired bool) []domain.AvailableModel {
+	return resolveArbitrableModelsWithOverrides(installations, zdrRequired, nil)
+}
+
+func resolveArbitrableModelsWithOverrides(installations []domain.Installation, zdrRequired bool, overrides []domain.UserLevelOverride) []domain.AvailableModel {
 	installedTools := make(map[string]bool, len(installations))
 	declaredByTool := make(map[string]map[string]string, len(installations))
 	for _, inst := range installations {
@@ -2431,51 +3026,48 @@ func resolveArbitrableModels(installations []domain.Installation, zdrRequired bo
 			continue
 		}
 		installedTools[tl] = true
-		if len(inst.Capabilities) > 0 {
-			var capDoc struct {
-				Models []struct {
-					ID string `json:"id"`
-				} `json:"models"`
-			}
-			if json.Unmarshal(inst.Capabilities, &capDoc) == nil && len(capDoc.Models) > 0 {
-				if declaredByTool[tl] == nil {
-					declaredByTool[tl] = make(map[string]string, len(capDoc.Models))
+		norm := strings.ToLower(domain.NormalizeToolAlias(inst.Tool))
+		if norm != "" {
+			installedTools[norm] = true
+		}
+		if declared := buildDeclaredModelMap(inst.Capabilities); len(declared) > 0 {
+			mergeDeclared := func(key string) {
+				if declaredByTool[key] == nil {
+					declaredByTool[key] = make(map[string]string, len(declared))
 				}
-				for _, cm := range capDoc.Models {
-					id := strings.TrimSpace(cm.ID)
-					if id != "" {
-						low := strings.ToLower(id)
-						declaredByTool[tl][low] = id
-						if bare := domain.BareModelID(id); bare != "" && bare != low {
-							if _, exists := declaredByTool[tl][bare]; !exists {
-								declaredByTool[tl][bare] = id
-							}
-						}
+				for k, v := range declared {
+					if _, exists := declaredByTool[key][k]; !exists {
+						declaredByTool[key][k] = v
 					}
 				}
 			}
+			mergeDeclared(tl)
+			if norm != "" && norm != tl {
+				mergeDeclared(norm)
+			}
 		}
 	}
+
+	// Once at least one installation on the machine declares a model catalog,
+	// installations without a declared catalog must not be eligible for
+	// speculative BuiltinModelCatalog IDs that the host connector will reject.
+	hasAnyDeclaredCatalog := len(declaredByTool) > 0
 
 	resolveDeclaredModel := func(toolLower, modelID string) (string, bool) {
 		declared := declaredByTool[toolLower]
 		if len(declared) == 0 {
+			if hasAnyDeclaredCatalog {
+				return "", false
+			}
 			return modelID, true
 		}
-		low := strings.ToLower(strings.TrimSpace(modelID))
-		if exact, ok := declared[low]; ok {
-			return exact, true
-		}
-		for _, suffix := range []string{"-medium", "-high", "-low"} {
-			if exact, ok := declared[low+suffix]; ok {
-				return exact, true
-			}
-		}
-		return "", false
+		return matchDeclaredModel(declared, modelID)
 	}
 
-	models := make([]domain.AvailableModel, 0, len(domain.BuiltinModelCatalog))
-	for _, m := range domain.BuiltinModelCatalog {
+	catalog := domain.ApplyUserLevelOverrides(domain.BuiltinModelCatalog, overrides, true)
+
+	models := make([]domain.AvailableModel, 0, len(catalog))
+	for _, m := range catalog {
 		if zdrRequired && (!domain.ProviderGuaranteesZDR(m.Account) || !domain.ToolGuaranteesZDR(m.Tool)) {
 			continue
 		}
@@ -2491,7 +3083,7 @@ func resolveArbitrableModels(installations []domain.Installation, zdrRequired bo
 		models = append(models, m)
 	}
 	if len(models) == 0 && len(installedTools) == 0 && len(declaredByTool) == 0 {
-		for _, m := range domain.BuiltinModelCatalog {
+		for _, m := range catalog {
 			if zdrRequired && (!domain.ProviderGuaranteesZDR(m.Account) || !domain.ToolGuaranteesZDR(m.Tool)) {
 				continue
 			}

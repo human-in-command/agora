@@ -327,7 +327,7 @@ func (g *Operations) launch(a A, text *string) (Output, error) {
 	}
 	body := pyjson.O("machine", a.v("machine"))
 	// --tool is optional (without it, Agora arbitrates according to credits
-	// and --level, default agent). Key order preserved for the witnesses.
+	// and --level, default standard). Key order preserved for the witnesses.
 	if a.b("tool") {
 		body.Set("tool", a.v("tool"))
 	}

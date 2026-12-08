@@ -12,15 +12,16 @@ func TestParseLevelAndReservedHumanOnlyPermission(t *testing.T) {
 		raw  string
 		want int
 	}{
-		{"petite-main", SmallHandsRank},
-		{"small-hands", SmallHandsRank},
-		{"10", SmallHandsRank},
-		{"agent", AgentRank},
-		{"coordinateur", CoordinatorRank},
-		{"coordinator", CoordinatorRank},
+		{"fast", FastRank},
+		{"10", FastRank},
+		{"standard", StandardRank},
+		{"20", StandardRank},
+		{"advanced", AdvancedRank},
+		{"30", AdvancedRank},
 		{"expert", ExpertRank},
-		{"no-one-else", ReservedRank},
-		{"50", ReservedRank},
+		{"40", ExpertRank},
+		{"max", MaxRank},
+		{"50", MaxRank},
 		{"", 0},
 	}
 	for _, tc := range cases {
@@ -33,13 +34,16 @@ func TestParseLevelAndReservedHumanOnlyPermission(t *testing.T) {
 		}
 	}
 
-	if _, ref := ParseLevel("invalid-tier"); ref == nil || ref.Status != 422 {
-		t.Fatalf("expected 422 refusal for unknown level, got %v", ref)
+	// Pre-1.0 clean rename (ADR 0001): legacy aliases must be rejected with 422.
+	for _, legacy := range []string{"petite-main", "small-hands", "helper", "agent", "coordinateur", "coordinator", "no-one-else", "invalid-tier"} {
+		if _, ref := ParseLevel(legacy); ref == nil || ref.Status != 422 {
+			t.Fatalf("expected 422 refusal for legacy/unknown level %q, got %v", legacy, ref)
+		}
 	}
 
 	agentActor := Actor{Kind: ActorSession, SessionID: 10, AgentID: 2}
-	if ref := CheckLevelPermission(agentActor, ReservedRank); ref != nil {
-		t.Fatalf("agent should be allowed no-one-else level, got %v", ref)
+	if ref := CheckLevelPermission(agentActor, MaxRank); ref == nil || ref.Status != 403 || ref.Code != CodeReservedLevelHumanOnly {
+		t.Fatalf("agent requesting max level must be refused with 403 %s, got %v", CodeReservedLevelHumanOnly, ref)
 	}
 
 	if ref := CheckLevelPermission(agentActor, ExpertRank); ref != nil {
@@ -47,8 +51,8 @@ func TestParseLevelAndReservedHumanOnlyPermission(t *testing.T) {
 	}
 
 	humanActor := Actor{Kind: ActorOperator, UserID: 1, PlatformAdmin: true}
-	if ref := CheckLevelPermission(humanActor, ReservedRank); ref != nil {
-		t.Fatalf("human operator should be allowed no-one-else level, got %v", ref)
+	if ref := CheckLevelPermission(humanActor, MaxRank); ref != nil {
+		t.Fatalf("human operator should be allowed max level, got %v", ref)
 	}
 }
 
@@ -149,10 +153,10 @@ func TestArbiterReservedLevelNeverFallbackAndNotchOrdering(t *testing.T) {
 	arb := NewDefaultArbiter()
 
 	models := []AvailableModel{
-		{ID: "claude-opus-5-5", Rank: CoordinatorRank, Account: "anthropic", Tool: "claude-code"},
-		{ID: "gemini-4-neon-high", Rank: CoordinatorRank, Account: "google", Tool: "gemini"},
+		{ID: "claude-opus-5-5", Rank: AdvancedRank, Account: "anthropic", Tool: "claude-code"},
+		{ID: "gemini-4-neon-high", Rank: AdvancedRank, Account: "google", Tool: "gemini"},
 		{ID: "glm-5.3-high", Rank: 29, Account: "zai", Tool: "zcode"},
-		{ID: "claude-fable-5-2", Rank: ReservedRank, Account: "anthropic", Tool: "claude-code"},
+		{ID: "claude-fable-5-2", Rank: MaxRank, Account: "anthropic", Tool: "claude-code"},
 		{ID: "gemini-4-neon-xhigh", Rank: ExpertRank, Account: "google", Tool: "gemini"},
 	}
 
@@ -163,40 +167,110 @@ func TestArbiterReservedLevelNeverFallbackAndNotchOrdering(t *testing.T) {
 	}
 
 	// Exact rank 30 member (google, pressure 40) beats notch rank 29 (zai, pressure 5).
-	choice := arb.Choose(models, accounts, CoordinatorRank, nil, nil)
+	choice := arb.Choose(models, accounts, AdvancedRank, nil, nil)
 	if choice == nil || choice.Model.ID != "gemini-4-neon-high" {
 		t.Fatalf("expected gemini-4-neon-high, got %+v", choice)
 	}
 
-	// Reserved level never falls back.
-	if fb := arb.Fallback(models, accounts, ReservedRank, nil, nil); fb != nil {
-		t.Fatalf("reserved level must never fall back, got %+v", fb)
+	// Max level never falls back.
+	if fb := arb.Fallback(models, accounts, MaxRank, nil, nil); fb != nil {
+		t.Fatalf("max level must never fall back, got %+v", fb)
 	}
 
-	// Expert level (40) saturated -> falls back to Coordinator (30), NEVER to Reserved (50).
+	// Expert level (40) saturated -> falls back to Advanced (30), NEVER to Max (50).
 	accounts["google"] = QuotaAccount{Provider: "google", Quotas: map[string]float64{"5h": 100}, Now: now}
 	fb := arb.Fallback(models, accounts, ExpertRank, nil, nil)
 	if fb == nil {
 		t.Fatalf("expected fallback for expert level")
 	}
-	if fb.Model.Rank == ReservedRank {
-		t.Fatalf("reserved level must never be used as fallback, got %+v", fb)
+	if fb.Model.Rank == MaxRank {
+		t.Fatalf("max level must never be used as fallback, got %+v", fb)
 	}
 	// Verify BuiltinModelCatalog recalibration invariants:
-	// no glm-5.3-high notch at rank 29, hydrogen-xhigh at AgentRank, hydrogen-medium at SmallHandsRank.
+	// no glm-5.3-high notch at rank 29, hydrogen-xhigh at StandardRank, hydrogen-medium at FastRank.
 	for _, m := range BuiltinModelCatalog {
 		if strings.EqualFold(m.ID, "glm-5.3-high") {
 			t.Fatalf("glm-5.3-high must be removed from BuiltinModelCatalog")
 		}
-		if strings.EqualFold(m.ID, "glm-5.3") && m.Rank != SmallHandsRank {
-			t.Fatalf("glm-5.3 rank = %d, want SmallHandsRank (%d)", m.Rank, SmallHandsRank)
+		if strings.EqualFold(m.ID, "glm-5.3") && m.Rank != FastRank {
+			t.Fatalf("glm-5.3 rank = %d, want FastRank (%d)", m.Rank, FastRank)
 		}
-		if strings.EqualFold(m.ID, "gemini-4-hydrogen-xhigh") && m.Rank != AgentRank {
-			t.Fatalf("gemini-4-hydrogen-xhigh rank = %d, want AgentRank (%d)", m.Rank, AgentRank)
+		if strings.EqualFold(m.ID, "gemini-4-hydrogen-xhigh") && m.Rank != StandardRank {
+			t.Fatalf("gemini-4-hydrogen-xhigh rank = %d, want StandardRank (%d)", m.Rank, StandardRank)
 		}
-		if strings.EqualFold(m.ID, "gemini-4-hydrogen-medium") && m.Rank != SmallHandsRank {
-			t.Fatalf("gemini-4-hydrogen-medium rank = %d, want SmallHandsRank (%d)", m.Rank, SmallHandsRank)
+		if strings.EqualFold(m.ID, "gemini-4-hydrogen-medium") && m.Rank != FastRank {
+			t.Fatalf("gemini-4-hydrogen-medium rank = %d, want FastRank (%d)", m.Rank, FastRank)
 		}
+	}
+}
+
+func TestApplyUserLevelOverridesAndEvaluateCandidates(t *testing.T) {
+	now := time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC)
+	arb := NewDefaultArbiter()
+	arb.ManualOnly["zai"] = true
+
+	overrides := []UserLevelOverride{
+		// Disable claude-sonnet-5-5 on claude-code (rank 0).
+		{Tool: "claude-code", ModelID: "claude-sonnet-5-5", Rank: 0},
+		// Promote gemini-4-hydrogen-medium from fast (10) to standard (20).
+		{Tool: "gemini", ModelID: "gemini-4-hydrogen-medium", Rank: StandardRank},
+	}
+
+	effective := ApplyUserLevelOverrides(BuiltinModelCatalog, overrides, true)
+	for _, m := range effective {
+		if m.Tool == "claude-code" && m.ID == "claude-sonnet-5-5" {
+			t.Fatalf("disabled model claude-sonnet-5-5 should be excluded from effective models")
+		}
+		if m.Tool == "gemini" && m.ID == "gemini-4-hydrogen-medium" && m.Rank != StandardRank {
+			t.Fatalf("overridden gemini-4-hydrogen-medium rank = %d, want %d", m.Rank, StandardRank)
+		}
+	}
+
+	accounts := map[string]QuotaAccount{
+		"anthropic": {Provider: "anthropic", Quotas: map[string]float64{"5h": 10}, Now: now},
+		"google":    {Provider: "google", Quotas: map[string]float64{"5h": 25}, Now: now},
+		"openai":    {Provider: "openai", Quotas: map[string]float64{"5h": 5}, Now: now},
+		"zai":       {Provider: "zai", Quotas: map[string]float64{"5h": 5}, Now: now},
+	}
+
+	choice := arb.Choose(effective, accounts, StandardRank, nil, nil)
+	if choice == nil || choice.Model.Tool != "gemini" {
+		t.Fatalf("expected gemini winner at standard rank after disabling claude-sonnet-5-5, got %+v", choice)
+	}
+
+	cands := arb.EvaluateLevelCandidates(BuiltinModelCatalog, overrides, accounts, StandardRank, choice, false, nil)
+	reasons := map[string]string{}
+	selectedCount := 0
+	for _, c := range cands {
+		reasons[c.Tool+"/"+c.ModelID] = c.Reason
+		if c.Selected {
+			selectedCount++
+		}
+	}
+	if selectedCount != 1 {
+		t.Fatalf("selectedCount = %d, want 1", selectedCount)
+	}
+	if reasons["claude-code/claude-sonnet-5-5"] != "disabled" {
+		t.Fatalf("claude-sonnet-5-5 reason = %q, want disabled", reasons["claude-code/claude-sonnet-5-5"])
+	}
+	if reasons["codex/gpt-6.1-terra"] != "backup_provider" {
+		t.Fatalf("codex/gpt-6.1-terra reason = %q, want backup_provider", reasons["codex/gpt-6.1-terra"])
+	}
+	if _, ok := reasons["gemini/gemini-4-hydrogen-medium"]; !ok {
+		t.Fatalf("promoted gemini-4-hydrogen-medium missing from standard candidates: %+v", reasons)
+	}
+
+	// Fast rank: zai is manual_only.
+	fastChoice := arb.Choose(effective, accounts, FastRank, nil, nil)
+	fastCands := arb.EvaluateLevelCandidates(BuiltinModelCatalog, overrides, accounts, FastRank, fastChoice, false, nil)
+	foundManual := false
+	for _, c := range fastCands {
+		if c.Tool == "zcode" && c.ModelID == "glm-5.3" && c.Reason == "manual_only" {
+			foundManual = true
+		}
+	}
+	if !foundManual {
+		t.Fatalf("expected zcode/glm-5.3 to report manual_only in fast candidates: %+v", fastCands)
 	}
 }
 

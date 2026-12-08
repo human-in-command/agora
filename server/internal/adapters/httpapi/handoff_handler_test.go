@@ -109,8 +109,8 @@ func TestHandleRequestHandoffWithLevelAndDepositReminder(t *testing.T) {
 	orchSvc := app.NewOrchestrationService(f1StubTxManager{}, orchRepo, nil, sessRepo, nil, &f1RecordingBus{}, f1StubClock{now: now})
 	rt := &Router{deps: Dependencies{Orchestration: orchSvc, Clock: f1StubClock{now: now}}}
 
-	// 1. POST /api/v3/sessions/101/handoffs with level="coordinator"
-	reqBody := bytes.NewBufferString(`{"level":"coordinator"}`)
+	// 1. POST /api/v3/sessions/101/handoffs with level="advanced"
+	reqBody := bytes.NewBufferString(`{"level":"advanced"}`)
 	req := httptest.NewRequest(http.MethodPost, "/api/v3/sessions/101/handoffs", reqBody)
 	req.SetPathValue("session_id", "101")
 	actor := domain.Actor{Kind: domain.ActorOperator, UserID: 7, UserLogin: "owner", PlatformAdmin: true}
@@ -123,8 +123,8 @@ func TestHandleRequestHandoffWithLevelAndDepositReminder(t *testing.T) {
 	}
 	var pMap map[string]any
 	_ = json.Unmarshal(orchRepo.handoff.Parameters, &pMap)
-	if lvl, _ := pMap["level"].(string); lvl != "coordinator" {
-		t.Fatalf("stored handoff level = %q, want coordinator", lvl)
+	if lvl, _ := pMap["level"].(string); lvl != "advanced" {
+		t.Fatalf("stored handoff level = %q, want advanced", lvl)
 	}
 	if tool, _ := pMap["tool"].(string); tool != "gemini" {
 		t.Fatalf("arbitrated tool = %q, want gemini", tool)

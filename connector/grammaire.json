@@ -4758,19 +4758,21 @@
      ],
      "type": "choix",
      "choix": [
-      "petite-main",
-      "agent",
-      "coordinateur",
-      "expert"
+      "fast",
+      "standard",
+      "advanced",
+      "expert",
+      "max"
      ],
      "en_choix": [
-      "helper",
-      "agent",
-      "coordinator",
-      "expert"
+      "fast",
+      "standard",
+      "advanced",
+      "expert",
+      "max"
      ],
-     "valeur": "class",
-     "aide": "intelligence class when --tool is omitted (default: agent) — Agora picks the best candidate according to the credits available",
+     "valeur": "tier",
+     "aide": "intelligence tier when --tool is omitted (default: standard) — fast: monitoring, triage, simple checks; standard: well-scoped work, writing or execution from clear instructions; advanced: steering, design, UX/UI, demanding creation, complex problems; expert: critical decisions, very hard problems; max: out-of-category (human-only)",
      "requis": false,
      "multiple": false
     },
@@ -4902,7 +4904,7 @@
    "texte": "facultatif",
    "texte_nom": "brief",
    "ecrit": true,
-   "exemple": "agora spawn --new-thread \"Lot 4 — validation\" --goal \"Deliver and check lot 4\" --machine my-machine --level agent --project my-project --role \"Lot 4\" <<'EOF'\n(Before spawning: record first the specifications and the lasting detail on their static medium — repository documentation, tracker, note — then reference them here without copying them: the spawned session works on the repository and knows how to read them)\n- References: task #42, docs/architecture.md, thread #12 msg 340.\n- Scope: only src/module_x/ (disjoint files, no change elsewhere).\n- Expected: green tests and a report in one answer in this thread.\nEOF",
+   "exemple": "agora spawn --new-thread \"Lot 4 — validation\" --goal \"Deliver and check lot 4\" --machine my-machine --level standard --project my-project --role \"Lot 4\" <<'EOF'\n(Before spawning: record first the specifications and the lasting detail on their static medium — repository documentation, tracker, note — then reference them here without copying them: the spawned session works on the repository and knows how to read them)\n- References: task #42, docs/architecture.md, thread #12 msg 340.\n- Scope: only src/module_x/ (disjoint files, no change elsewhere).\n- Expected: green tests and a report in one answer in this thread.\nEOF",
    "alias": {}
   },
   {
@@ -5023,21 +5025,21 @@
      ],
      "type": "choix",
      "choix": [
-      "petite-main",
-      "agent",
-      "coordinateur",
+      "fast",
+      "standard",
+      "advanced",
       "expert",
-      "no-one-else"
+      "max"
      ],
      "en_choix": [
-      "helper",
-      "agent",
-      "coordinator",
+      "fast",
+      "standard",
+      "advanced",
       "expert",
-      "no-one-else"
+      "max"
      ],
-     "valeur": "class",
-     "aide": "target intelligence class for the successor (helper, agent, coordinator, expert, no-one-else) — Agora arbitrates the best (tool, model) pair for that class according to available credits",
+     "valeur": "tier",
+     "aide": "target intelligence tier for the successor (fast, standard, advanced, expert, max) — fast: monitoring, triage, simple checks; standard: well-scoped work, writing or execution from clear instructions; advanced: steering, design, UX/UI, demanding creation, complex problems; expert: critical decisions, very hard problems; max: out-of-category (human-only)",
      "requis": false,
      "multiple": false
     },
@@ -5388,6 +5390,74 @@
    "texte": "",
    "texte_nom": "text",
    "exemple": "agora who-handles reverse proxy",
+   "alias": {}
+  },
+  {
+   "nom": "feedback",
+   "famille": "Write",
+   "resume": "report a bug, friction point, missing feature, or UX issue to Agora maintainers",
+   "cachee": false,
+   "args": [],
+   "opts": [
+    {
+     "nom": "category",
+     "drapeaux": [
+      "--category"
+     ],
+     "type": "choix",
+     "choix": [
+      "bug",
+      "friction",
+      "missing",
+      "ux",
+      "other"
+     ],
+     "valeur": "category",
+     "aide": "feedback category (bug, friction, missing, ux, other)",
+     "requis": true,
+     "multiple": false
+    },
+    {
+     "nom": "title",
+     "drapeaux": [
+      "--title"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "title",
+     "aide": "short summary of the issue or suggestion (1..200 characters)",
+     "requis": true,
+     "multiple": false
+    },
+    {
+     "nom": "command",
+     "drapeaux": [
+      "--command"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "command",
+     "aide": "related agora command or workflow, if applicable",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "thread",
+     "drapeaux": [
+      "--thread"
+     ],
+     "type": "entier",
+     "choix": [],
+     "valeur": "id",
+     "aide": "related thread number, if applicable",
+     "requis": false,
+     "multiple": false
+    }
+   ],
+   "texte": "facultatif",
+   "texte_nom": "detail",
+   "ecrit": true,
+   "exemple": "agora feedback --category friction --title \"Clarify spawn error\" --command \"agora spawn\" <<'EOF'\nExtra context on standard input.\nEOF",
    "alias": {}
   }
  ]

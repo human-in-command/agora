@@ -3091,7 +3091,13 @@ func (rt *Router) handleUIForYou(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, rt.buildUIForYouJSON(r.Context(), actor, data))
+	payload := rt.buildUIForYouJSON(r.Context(), actor, data)
+	unapprovedRepos := rt.loadForYouUnapprovedRepositories(r.Context(), actor.UserID)
+	payload["unapproved_repositories"] = unapprovedRepos
+	if badge, ok := payload["badge"].(int); ok {
+		payload["badge"] = badge + len(unapprovedRepos)
+	}
+	WriteJSON(w, http.StatusOK, payload)
 }
 
 func (rt *Router) handleUIOverview(w http.ResponseWriter, r *http.Request) {

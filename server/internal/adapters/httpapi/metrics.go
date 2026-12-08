@@ -112,6 +112,14 @@ func (m *Metrics) DecSSEStreams() {
 	m.sseActiveStreams.Add(-1)
 }
 
+// ActiveSSEStreams returns the current number of open SSE streams.
+func (m *Metrics) ActiveSSEStreams() int64 {
+	if m == nil {
+		return 0
+	}
+	return m.sseActiveStreams.Load()
+}
+
 // IncUIJSError increments the bounded client JS error counter by error kind.
 func (m *Metrics) IncUIJSError(kind string) {
 	if m == nil {

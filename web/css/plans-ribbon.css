@@ -753,3 +753,90 @@ header.top .plans.pl-host.is-folded {
 :root[data-palette="editorial"] .pl-card,
 :root[data-palette="editorial"] .pl-chip,
 :root[data-palette="editorial"] .pl-fold-btn { border-radius: 4px; }
+
+/* ============================================================================
+   Intelligence levels summary: the button at the right of the ribbon, its popover
+   listing the 5 cognitive tiers (rank, label, description) with, per tier, the
+   (tool · model) candidate that currently wins, why (pressure, quota wall with its
+   reset), and the other accounts as candidates not picked.
+   ============================================================================ */
+
+.pl-levels-btn {
+  flex: none;
+  align-self: stretch;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 11px;
+  min-height: 28px;
+  border-radius: 9px;
+  border: 1px solid var(--edging);
+  background: var(--panel);
+  color: var(--muted);
+  font: 600 11px var(--mono);
+  letter-spacing: .04em;
+  cursor: pointer;
+  transition: border-color .14s, color .14s, background .14s;
+}
+.pl-levels-btn:hover,
+.pl-levels-btn[aria-expanded="true"] {
+  color: var(--text);
+  border-color: rgba(var(--accent-rgb), .5);
+  background: var(--panel-2);
+}
+.pl-levels-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.pl-host.is-folded .pl-levels-btn {
+  align-self: center;
+  min-height: 26px;
+  border-radius: 7px;
+}
+
+.pl-levels {
+  display: flex;
+  flex-direction: column;
+  margin-top: 10px;
+}
+.pl-level {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 0 7px;
+  border-top: 1px solid var(--edging);
+}
+.pl-level:first-child { border-top: none; padding-top: 2px; }
+.pl-level-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 12.5px;
+  color: var(--text);
+}
+.pl-level-rank {
+  font: 650 11px var(--mono);
+  color: var(--accent);
+}
+.pl-level-name { font-weight: 650; }
+.pl-level-help { color: var(--muted); font-weight: 400; }
+.pl-level-line {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.pl-level-mark { flex: none; width: 12px; text-align: center; color: var(--faint); }
+.pl-level-line.is-winner { color: var(--text); }
+.pl-level-line.is-winner .pl-level-mark { color: var(--live); }
+.pl-level-line.is-wall .pl-level-mark { color: var(--warn); }
+.pl-level-line.is-none .pl-level-cand { color: var(--faint); }
+.pl-level-cand {
+  font-family: var(--mono);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.pl-level-line.is-winner .pl-level-cand { color: var(--text-strong); }
+.pl-level-why { color: var(--muted); font-weight: 400; }

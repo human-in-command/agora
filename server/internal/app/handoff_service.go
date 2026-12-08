@@ -138,7 +138,7 @@ func (s *OrchestrationService) prepareHandoffLaunch(
 				installations = filtered
 			}
 			if len(installations) > 0 {
-				if arbChoice, arbErr := s.arbitrateForRank(ctx, sess.OwnerUserID, rankToArbitrate, installations, zdrRequired); arbErr == nil && arbChoice != nil {
+				if arbChoice, arbErr := s.arbitrateForRank(ctx, sess.OwnerUserID, rankToArbitrate, installations, zdrRequired, "handoff"); arbErr == nil && arbChoice != nil {
 					arbitratedTool = domain.NormalizeToolAlias(arbChoice.Model.Tool)
 					arbitratedModel = strings.TrimSpace(arbChoice.Model.ID)
 				}

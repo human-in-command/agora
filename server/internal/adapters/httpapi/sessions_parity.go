@@ -2512,6 +2512,12 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 								if rawDeps == nil {
 									rawDeps, _ = declMap["repositories_detail"].([]any)
 								}
+								if rawDeps == nil {
+									rawDeps, _ = declMap["repositories"].([]any)
+								}
+								if rawDeps == nil {
+									rawDeps, _ = declMap["depots"].([]any)
+								}
 								for _, item := range rawDeps {
 									dm, ok := item.(map[string]any)
 									if !ok {

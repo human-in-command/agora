@@ -75,7 +75,7 @@ var Table = map[string]action{
 	"threads": (*Operations).threads, "thread": (*Operations).thread, "read": (*Operations).read,
 	"write": (*Operations).write, "delete": (*Operations).hide,
 	"hide": (*Operations).hide, "unhide": (*Operations).unhide,
-	"react": (*Operations).react, "secret": (*Operations).secret,
+	"react": (*Operations).react, "secret": (*Operations).secret, "feedback": (*Operations).feedback,
 	"request": (*Operations).ask, "ask": (*Operations).question,
 	"requests": (*Operations).requests, "show-request": (*Operations).requested, "status": (*Operations).status,
 	"withdraw-request": (*Operations).withdrawRequest,

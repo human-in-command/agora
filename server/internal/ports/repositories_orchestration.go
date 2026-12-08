@@ -111,3 +111,12 @@ type OrchestrationAuthzRepository interface {
 	GetSessionTerminationState(ctx context.Context, sessionID int64) (domain.SessionTerminationState, error)
 	RemoveSessionFromOpenThreads(ctx context.Context, sessionID int64) error
 }
+
+// OrchestrationLevelRepository provides persistence for per-user cognitive tier
+// overrides (user_level_overrides) and automatic arbitration audit entries
+// (arbitration_audit_log).
+type OrchestrationLevelRepository interface {
+	ListUserLevelOverrides(ctx context.Context, ownerUserID int64) ([]domain.UserLevelOverride, error)
+	UpsertUserLevelOverrides(ctx context.Context, ownerUserID int64, overrides []domain.UserLevelOverride, resetKeys [][2]string, now time.Time) error
+	RecordArbitrationDecision(ctx context.Context, entry domain.ArbitrationAuditEntry) error
+}

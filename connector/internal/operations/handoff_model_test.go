@@ -88,32 +88,34 @@ func TestHandoffLevelOption(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := g.Parse([]string{"handoff", "2643", "--level", "coordinator"})
+	r, err := g.Parse([]string{"handoff", "2643", "--level", "advanced"})
 	if err != nil {
-		t.Fatalf("parse --level coordinator: %v", err)
+		t.Fatalf("parse --level advanced: %v", err)
 	}
 	c := HandoffBody(A(r.Args))
-	if c == nil || c.Get("level") != "coordinator" || c.Has("tool") || c.Has("model") {
-		t.Fatalf("body for --level coordinator: %+v", c)
+	if c == nil || c.Get("level") != "advanced" || c.Has("tool") || c.Has("model") {
+		t.Fatalf("body for --level advanced: %+v", c)
 	}
 
-	r, err = g.Parse([]string{"handoff", "2643", "--level", "helper"})
+	r, err = g.Parse([]string{"handoff", "2643", "--level", "fast"})
 	if err != nil {
-		t.Fatalf("parse --level helper: %v", err)
+		t.Fatalf("parse --level fast: %v", err)
 	}
-	if c := HandoffBody(A(r.Args)); c == nil || c.Get("level") != "helper" {
-		t.Fatalf("body for --level helper: %+v", c)
+	if c := HandoffBody(A(r.Args)); c == nil || c.Get("level") != "fast" {
+		t.Fatalf("body for --level fast: %+v", c)
 	}
 
-	r, err = g.Parse([]string{"relais", "2643", "--niveau", "coordinateur"})
+	r, err = g.Parse([]string{"handoff", "2643", "--level", "max"})
 	if err != nil {
-		t.Fatalf("parse --niveau coordinateur: %v", err)
+		t.Fatalf("parse --level max: %v", err)
 	}
-	if c := HandoffBody(A(r.Args)); c == nil || c.Get("level") != "coordinator" {
-		t.Fatalf("body for --niveau coordinateur: %+v", c)
+	if c := HandoffBody(A(r.Args)); c == nil || c.Get("level") != "max" {
+		t.Fatalf("body for --level max: %+v", c)
 	}
 
-	if _, err := g.Parse([]string{"handoff", "2643", "--level", "invalid-class"}); err == nil {
-		t.Fatal("expected parse error for unknown --level class")
+	for _, legacy := range []string{"helper", "agent", "coordinator", "coordinateur", "petite-main", "no-one-else", "invalid-tier"} {
+		if _, err := g.Parse([]string{"handoff", "2643", "--level", legacy}); err == nil {
+			t.Fatalf("expected parse error for legacy/unknown --level %q", legacy)
+		}
 	}
 }

@@ -22,6 +22,7 @@ type OrchestrationRepo struct {
 
 var _ ports.OrchestrationRepository = (*OrchestrationRepo)(nil)
 var _ ports.OrchestrationAuthzRepository = (*OrchestrationRepo)(nil)
+var _ ports.OrchestrationLevelRepository = (*OrchestrationRepo)(nil)
 
 // NewOrchestrationRepo creates an OrchestrationRepo bound to pool.
 func NewOrchestrationRepo(pool *pgxpool.Pool) *OrchestrationRepo {
@@ -1611,6 +1612,94 @@ func (r *OrchestrationRepo) RemoveSessionFromOpenThreads(ctx context.Context, se
 		  AND tp.session_id = $1
 	`, sessionID); err != nil {
 		return fmt.Errorf("remove session %d from open threads: %w", sessionID, err)
+	}
+	return nil
+}
+
+func (r *OrchestrationRepo) ListUserLevelOverrides(ctx context.Context, ownerUserID int64) ([]domain.UserLevelOverride, error) {
+	if ownerUserID <= 0 {
+		return nil, nil
+	}
+	q := QuerierFromContext(ctx, r.pool)
+	rows, err := q.Query(ctx, `
+		SELECT owner_user_id, tool, model_id, rank, updated_at
+		FROM user_level_overrides
+		WHERE owner_user_id = $1
+		ORDER BY tool ASC, model_id ASC
+	`, ownerUserID)
+	if err != nil {
+		return nil, fmt.Errorf("list user level overrides for owner %d: %w", ownerUserID, err)
+	}
+	defer rows.Close()
+
+	out := make([]domain.UserLevelOverride, 0)
+	for rows.Next() {
+		var ov domain.UserLevelOverride
+		if err := rows.Scan(&ov.OwnerUserID, &ov.Tool, &ov.ModelID, &ov.Rank, &ov.UpdatedAt); err != nil {
+			return nil, fmt.Errorf("scan user level override: %w", err)
+		}
+		out = append(out, ov)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate user level overrides: %w", err)
+	}
+	return out, nil
+}
+
+func (r *OrchestrationRepo) UpsertUserLevelOverrides(ctx context.Context, ownerUserID int64, overrides []domain.UserLevelOverride, resetKeys [][2]string, now time.Time) error {
+	if ownerUserID <= 0 {
+		return nil
+	}
+	q := QuerierFromContext(ctx, r.pool)
+	for _, key := range resetKeys {
+		if _, err := q.Exec(ctx, `
+			DELETE FROM user_level_overrides
+			WHERE owner_user_id = $1 AND tool = $2 AND model_id = $3
+		`, ownerUserID, key[0], key[1]); err != nil {
+			return fmt.Errorf("delete user level override (%s, %s): %w", key[0], key[1], err)
+		}
+	}
+	for _, ov := range overrides {
+		if _, err := q.Exec(ctx, `
+			INSERT INTO user_level_overrides (owner_user_id, tool, model_id, rank, updated_at)
+			VALUES ($1, $2, $3, $4, $5)
+			ON CONFLICT (owner_user_id, tool, model_id) DO UPDATE
+			SET rank = EXCLUDED.rank,
+			    updated_at = EXCLUDED.updated_at
+		`, ownerUserID, ov.Tool, ov.ModelID, ov.Rank, now.UTC()); err != nil {
+			return fmt.Errorf("upsert user level override (%s, %s, %d): %w", ov.Tool, ov.ModelID, ov.Rank, err)
+		}
+	}
+	return nil
+}
+
+func (r *OrchestrationRepo) RecordArbitrationDecision(ctx context.Context, entry domain.ArbitrationAuditEntry) error {
+	if entry.OwnerUserID <= 0 || r.pool == nil {
+		return nil
+	}
+	q := QuerierFromContext(ctx, r.pool)
+	snap := entry.QuotaSnapshot
+	if len(snap) == 0 {
+		snap = []byte("{}")
+	}
+	_, err := q.Exec(ctx, `
+		INSERT INTO arbitration_audit_log (
+			owner_user_id, kind, requested_level, chosen_tool, chosen_model,
+			account_provider, reason, quota_snapshot
+		)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)
+	`,
+		entry.OwnerUserID,
+		strings.TrimSpace(entry.Kind),
+		strings.TrimSpace(entry.RequestedLevel),
+		strings.TrimSpace(entry.ChosenTool),
+		strings.TrimSpace(entry.ChosenModel),
+		strings.TrimSpace(entry.AccountProvider),
+		strings.TrimSpace(entry.Reason),
+		string(snap),
+	)
+	if err != nil {
+		return fmt.Errorf("record arbitration decision: %w", err)
 	}
 	return nil
 }

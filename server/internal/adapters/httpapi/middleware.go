@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -69,10 +70,25 @@ func ActorFromContext(ctx context.Context) (domain.Actor, bool) {
 
 type responseTracker struct {
 	http.ResponseWriter
-	status      int
-	wroteHeader bool
-	start       time.Time
-	emitTiming  bool
+	status       int
+	wroteHeader  bool
+	start        time.Time
+	emitTiming   bool
+	routePattern string
+	refusalCode  string
+	errBuf       bytes.Buffer
+}
+
+func (rt *responseTracker) SetRoutePattern(pattern string) {
+	if rt.routePattern == "" {
+		rt.routePattern = pattern
+	}
+}
+
+func (rt *responseTracker) SetRefusalCode(code string) {
+	if rt.refusalCode == "" {
+		rt.refusalCode = code
+	}
 }
 
 func (rt *responseTracker) WriteHeader(code int) {
@@ -91,6 +107,14 @@ func (rt *responseTracker) WriteHeader(code int) {
 func (rt *responseTracker) Write(p []byte) (int, error) {
 	if !rt.wroteHeader {
 		rt.WriteHeader(http.StatusOK)
+	}
+	if rt.status >= http.StatusBadRequest && rt.refusalCode == "" && rt.errBuf.Len() < functionalMaxErrorSniffBytes {
+		rem := functionalMaxErrorSniffBytes - rt.errBuf.Len()
+		if len(p) > rem {
+			_, _ = rt.errBuf.Write(p[:rem])
+		} else {
+			_, _ = rt.errBuf.Write(p)
+		}
 	}
 	return rt.ResponseWriter.Write(p)
 }
@@ -128,7 +152,7 @@ func requestIDMiddleware(next http.Handler) http.Handler {
 	})
 }
 
-func observabilityMiddleware(logger *slog.Logger, metrics *Metrics, telemetry *uiTelemetryCollector) func(http.Handler) http.Handler {
+func observabilityMiddleware(logger *slog.Logger, metrics *Metrics, telemetry *uiTelemetryCollector, functional *functionalMetricsTracker) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			start := time.Now()
@@ -150,12 +174,21 @@ func observabilityMiddleware(logger *slog.Logger, metrics *Metrics, telemetry *u
 			}
 
 			dur := time.Since(start)
-			route := r.Pattern
+			pattern := tracker.routePattern
+			if pattern == "" {
+				pattern = r.Pattern
+			}
+			route := pattern
 			if route == "" {
 				route = normalizedRouteLabel(r.URL.Path)
 			}
+			refusalCode := tracker.refusalCode
+			if refusalCode == "" && tracker.status >= http.StatusBadRequest && tracker.errBuf.Len() > 0 {
+				refusalCode = extractRefusalCodeFromBody(tracker.errBuf.Bytes())
+			}
 			metrics.Observe(r.Method, route, r.URL.Path, tracker.status, dur)
 			telemetry.RecordHTTP(r.Method, route, r.URL.Path, tracker.status, dur)
+			functional.Observe(r.Method, pattern, r.URL.Path, tracker.status, refusalCode, dur)
 
 			if logger != nil && r.URL.Path != "/healthz" && r.URL.Path != "/metrics" {
 				attrs := []any{

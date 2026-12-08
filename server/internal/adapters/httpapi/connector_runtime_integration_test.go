@@ -718,7 +718,8 @@ func TestConnectorRuntimeAndCLIIntegration(t *testing.T) {
 	// 7. Regression tests for connector wire contract, reserved model guard, and multi-tenant isolation.
 	t.Run("Connector_Wire_And_Security_Regressions", func(t *testing.T) {
 		ctx := context.Background()
-		// 7a. Agent session is allowed to request top-tier model claude-fable-5-2 directly.
+		// 7a. Agent session requesting rank-50 max model claude-fable-5-2 is refused
+		// with 403 reserved_level_human_only; human operator is allowed.
 		fableCode, fableBody := client.doJSON(http.MethodPost, "/api/v3/sessions/launch", s1Headers, map[string]any{
 			"machine": "workstation",
 			"tool":    "claude-code",
@@ -726,15 +727,25 @@ func TestConnectorRuntimeAndCLIIntegration(t *testing.T) {
 			"repo":    "agora",
 			"brief":   "top-tier model request",
 		})
-		if fableCode != http.StatusCreated && fableCode != http.StatusOK {
-			t.Fatalf("expected 200/201 for agent requesting claude-fable-5-2 directly, got %d (%v)", fableCode, fableBody)
+		if fableCode != http.StatusForbidden || fableBody["error"] != "reserved_level_human_only" {
+			t.Fatalf("expected 403 reserved_level_human_only for agent requesting claude-fable-5-2, got %d (%v)", fableCode, fableBody)
+		}
+		opFableCode, opFableBody := client.doJSON(http.MethodPost, "/api/v3/sessions/launch", opHeaders, map[string]any{
+			"machine": "workstation",
+			"tool":    "claude-code",
+			"model":   "claude-fable-5-2",
+			"repo":    "agora",
+			"brief":   "human operator top-tier model request",
+		})
+		if opFableCode != http.StatusCreated && opFableCode != http.StatusOK {
+			t.Fatalf("expected 200/201 for operator requesting claude-fable-5-2, got %d (%v)", opFableCode, opFableBody)
 		}
 
 		// 7b. Connector action result accepts wire fields status/detail/data (and maps unsupported -> rejected).
 		launchRes := client.mustJSON(http.MethodPost, "/api/v3/sessions/launch", opHeaders, map[string]any{
 			"machine": "workstation",
 			"tool":    "claude-code",
-			"level":   "helper",
+			"level":   "fast",
 			"repo":    "agora",
 			"cwd":     "/tmp/agora-repo",
 			"brief":   "wire contract check",

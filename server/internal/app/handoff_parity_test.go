@@ -276,15 +276,15 @@ func TestHandoffLevelArbitrationAndCrossToolPurgePostgres(t *testing.T) {
 		t.Fatal("expected 422 error for invalid --level")
 	}
 
-	// RequestHandoff with --level helper must arbitrate to google/gemini (lower pressure)
+	// RequestHandoff with --level fast must arbitrate to google/gemini (lower pressure)
 	// and purge claude-code's incompatible worktree isolation and "max" reasoning!
 	h, err := orchSvc.RequestHandoff(ctx, actor, sessAID, RequestHandoffInput{
-		Level:       "helper",
+		Level:       "fast",
 		HandoffNote: "Emergency credit rescue fallback.",
 		Reason:      "credit exhausted",
 	})
 	if err != nil {
-		t.Fatalf("RequestHandoff with --level helper: %v", err)
+		t.Fatalf("RequestHandoff with --level fast: %v", err)
 	}
 	var hParams map[string]any
 	if err := json.Unmarshal(h.Parameters, &hParams); err != nil {
@@ -294,7 +294,7 @@ func TestHandoffLevelArbitrationAndCrossToolPurgePostgres(t *testing.T) {
 		t.Fatalf("arbitrated tool = %q, want gemini", tool)
 	}
 	if model, _ := hParams["model"].(string); model != "gemini-4-hydrogen-medium" {
-		t.Fatalf("arbitrated model for helper = %q, want gemini-4-hydrogen-medium", model)
+		t.Fatalf("arbitrated model for fast = %q, want gemini-4-hydrogen-medium", model)
 	}
 	if iso, _ := hParams["isolation"].(string); iso != "" {
 		t.Fatalf("cross-tool isolation should be purged, got %q", iso)

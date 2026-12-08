@@ -54,12 +54,12 @@ const (
 	AnthropicCaution      = 1.3
 	DefaultCaution        = 1.0
 	SubLevelNotch         = 1
-	SmallHandsRank        = 10
-	AgentRank             = 20
-	CoordinatorRank       = 30
+	FastRank              = 10
+	StandardRank          = 20
+	AdvancedRank          = 30
 	ExpertRank            = 40
-	ReservedRank          = 50
-	MaxArbitrableRank     = ReservedRank
+	MaxRank               = 50
+	MaxArbitrableRank     = MaxRank
 )
 
 // Credit failover thresholds and warm-cache windows.
@@ -137,16 +137,19 @@ const (
 )
 
 var (
-	// LevelRoles maps canonical arbitration ranks to their display role names.
+	// AllLevelRanks lists the five canonical cognitive tier ranks in ascending order.
+	AllLevelRanks = []int{FastRank, StandardRank, AdvancedRank, ExpertRank, MaxRank}
+
+	// LevelRoles maps canonical arbitration ranks to their cognitive tier slugs.
 	LevelRoles = map[int]string{
-		SmallHandsRank:  "small-hands",
-		AgentRank:       "agent",
-		CoordinatorRank: "coordinator",
-		ExpertRank:      "expert",
-		ReservedRank:    "no-one-else",
+		FastRank:     "fast",
+		StandardRank: "standard",
+		AdvancedRank: "advanced",
+		ExpertRank:   "expert",
+		MaxRank:      "max",
 	}
 
-	// DefaultBackupProviders are excluded from everyday arbitration outside the small-hands rank.
+	// DefaultBackupProviders are excluded from everyday arbitration outside the fast rank.
 	DefaultBackupProviders = map[string]bool{
 		"cursor":     true,
 		"openrouter": true,
@@ -201,25 +204,16 @@ var (
 	}
 
 	levelAliases = map[string]int{
-		"petite-main":  SmallHandsRank,
-		"petite main":  SmallHandsRank,
-		"petite_main":  SmallHandsRank,
-		"small-hands":  SmallHandsRank,
-		"small hands":  SmallHandsRank,
-		"small_hands":  SmallHandsRank,
-		"helper":       SmallHandsRank,
-		"10":           SmallHandsRank,
-		"agent":        AgentRank,
-		"20":           AgentRank,
-		"coordinateur": CoordinatorRank,
-		"coordinator":  CoordinatorRank,
-		"30":           CoordinatorRank,
-		"expert":       ExpertRank,
-		"40":           ExpertRank,
-		"no-one-else":  ReservedRank,
-		"no one else":  ReservedRank,
-		"no_one_else":  ReservedRank,
-		"50":           ReservedRank,
+		"fast":     FastRank,
+		"10":       FastRank,
+		"standard": StandardRank,
+		"20":       StandardRank,
+		"advanced": AdvancedRank,
+		"30":       AdvancedRank,
+		"expert":   ExpertRank,
+		"40":       ExpertRank,
+		"max":      MaxRank,
+		"50":       MaxRank,
 	}
 
 	descendingEfforts = []string{"xhigh", "high", "medium", "low"}
@@ -227,35 +221,35 @@ var (
 
 // BuiltinModelCatalog lists known arbitrable models and their canonical ranks.
 var BuiltinModelCatalog = []AvailableModel{
-	// Small-hands (rank 10)
-	{ID: "claude-haiku-5-5", Rank: SmallHandsRank, Account: "anthropic", Tool: "claude-code"},
-	{ID: "gemini-4-hydrogen-medium", Rank: SmallHandsRank, Account: "google", Tool: "gemini"},
-	{ID: "gemini-4-hydrogen-low", Rank: SmallHandsRank, Account: "google", Tool: "gemini"},
-	{ID: "gemini-4-hydrogen", Rank: SmallHandsRank, Account: "google", Tool: "gemini"},
-	{ID: "glm-5.3", Rank: SmallHandsRank, Account: "zai", Tool: "zcode"},
-	{ID: "glm-5.3-flash", Rank: SmallHandsRank, Account: "zai", Tool: "zcode"},
-	{ID: "gpt-6-luna", Rank: SmallHandsRank, Account: "openai", Tool: "codex"},
+	// Fast (rank 10)
+	{ID: "claude-haiku-5-5", Rank: FastRank, Account: "anthropic", Tool: "claude-code"},
+	{ID: "gemini-4-hydrogen-medium", Rank: FastRank, Account: "google", Tool: "gemini"},
+	{ID: "gemini-4-hydrogen-low", Rank: FastRank, Account: "google", Tool: "gemini"},
+	{ID: "gemini-4-hydrogen", Rank: FastRank, Account: "google", Tool: "gemini"},
+	{ID: "glm-5.3", Rank: FastRank, Account: "zai", Tool: "zcode"},
+	{ID: "glm-5.3-flash", Rank: FastRank, Account: "zai", Tool: "zcode"},
+	{ID: "gpt-6-luna", Rank: FastRank, Account: "openai", Tool: "codex"},
 
-	// Agent (rank 20)
-	{ID: "gemini-4-neon-medium", Rank: AgentRank, Account: "google", Tool: "gemini"},
-	{ID: "claude-sonnet-5-5", Rank: AgentRank, Account: "anthropic", Tool: "claude-code"},
-	{ID: "claude-sonnet-5-5", Rank: AgentRank, Account: "google", Tool: "gemini", Scopes: []string{"", "claude-gpt"}},
-	{ID: "gemini-4-hydrogen-xhigh", Rank: AgentRank, Account: "google", Tool: "gemini"},
-	{ID: "gpt-6.1-terra", Rank: AgentRank, Account: "openai", Tool: "codex"},
+	// Standard (rank 20)
+	{ID: "gemini-4-neon-medium", Rank: StandardRank, Account: "google", Tool: "gemini"},
+	{ID: "claude-sonnet-5-5", Rank: StandardRank, Account: "anthropic", Tool: "claude-code"},
+	{ID: "claude-sonnet-5-5", Rank: StandardRank, Account: "google", Tool: "gemini", Scopes: []string{"", "claude-gpt"}},
+	{ID: "gemini-4-hydrogen-xhigh", Rank: StandardRank, Account: "google", Tool: "gemini"},
+	{ID: "gpt-6.1-terra", Rank: StandardRank, Account: "openai", Tool: "codex"},
 
-	// Coordinator (rank 30)
-	{ID: "gemini-4-neon-high", Rank: CoordinatorRank, Account: "google", Tool: "gemini"},
-	{ID: "gemini-4-carbon-high", Rank: CoordinatorRank, Account: "google", Tool: "gemini"},
-	{ID: "claude-opus-5-5", Rank: CoordinatorRank, Account: "anthropic", Tool: "claude-code"},
-	{ID: "claude-opus-5-5", Rank: CoordinatorRank, Account: "google", Tool: "gemini", Scopes: []string{"", "claude-gpt"}},
-	{ID: "gpt-6.2-sol", Rank: CoordinatorRank, Account: "openai", Tool: "codex"},
+	// Advanced (rank 30)
+	{ID: "gemini-4-neon-high", Rank: AdvancedRank, Account: "google", Tool: "gemini"},
+	{ID: "gemini-4-carbon-high", Rank: AdvancedRank, Account: "google", Tool: "gemini"},
+	{ID: "claude-opus-5-5", Rank: AdvancedRank, Account: "anthropic", Tool: "claude-code"},
+	{ID: "claude-opus-5-5", Rank: AdvancedRank, Account: "google", Tool: "gemini", Scopes: []string{"", "claude-gpt"}},
+	{ID: "gpt-6.2-sol", Rank: AdvancedRank, Account: "openai", Tool: "codex"},
 
 	// Expert (rank 40)
 	{ID: "gemini-4-neon-xhigh", Rank: ExpertRank, Account: "google", Tool: "gemini"},
 	{ID: "gpt-6.2-astra", Rank: ExpertRank, Account: "openai", Tool: "codex"},
 
-	// Reserved (rank 50)
-	{ID: "claude-fable-5-2", Rank: ReservedRank, Account: "anthropic", Tool: "claude-code"},
+	// Max (rank 50)
+	{ID: "claude-fable-5-2", Rank: MaxRank, Account: "anthropic", Tool: "claude-code"},
 }
 
 // ToolAccount represents a durable subscription or API account owned by a user.
@@ -459,8 +453,8 @@ func NewDefaultArbiter() Arbiter {
 	}
 }
 
-// ParseLevel converts a level alias (petite-main, agent, coordinateur, expert,
-// no-one-else, or numeric rank) into its canonical integer rank.
+// ParseLevel converts a cognitive tier slug (fast, standard, advanced, expert,
+// max, or numeric rank 10..50) into its canonical integer rank.
 // Returns (0, nil) when raw is blank, or a 422 Refusal when unrecognized.
 func ParseLevel(raw string) (int, *Refusal) {
 	s := strings.ToLower(strings.TrimSpace(raw))
@@ -472,16 +466,22 @@ func ParseLevel(raw string) (int, *Refusal) {
 	}
 	return 0, InvalidInput(
 		apiv3.CodeInvalidField,
-		"Unknown launch level: expected petite-main, agent, coordinateur, expert, or no-one-else.",
-		"Choose a level among petite-main, agent, coordinateur, expert, or no-one-else.",
+		"Unknown launch level: expected fast, standard, advanced, expert, or max.",
+		"Choose a level among fast, standard, advanced, expert, or max.",
 		apiv3.FieldProblem{Name: "level", Problem: "invalid launch level"},
 	)
 }
 
-// CheckLevelPermission checks whether an actor may request a given launch rank.
-// All valid launch tiers, including no-one-else (rank 50), are available to both
-// human operators and agents.
-func CheckLevelPermission(_ Actor, _ int) *Refusal {
+// CheckLevelPermission enforces that the max tier (rank 50) is reserved for
+// human operators and cannot be requested by automated agents.
+func CheckLevelPermission(actor Actor, rank int) *Refusal {
+	if rank == MaxRank && actor.Kind != ActorOperator && !actor.CanAdmin() {
+		return Forbidden(
+			CodeReservedLevelHumanOnly,
+			"The 'max' level is reserved for human operators only.",
+			"Choose another level (fast, standard, advanced, or expert) or ask a human operator.",
+		)
+	}
 	return nil
 }
 
@@ -510,7 +510,7 @@ func ModelRank(tool, modelID string) int {
 		return rank
 	}
 	if strings.HasPrefix(norm, "claude-fable") {
-		return ReservedRank
+		return MaxRank
 	}
 	return 0
 }
@@ -1113,7 +1113,7 @@ func modelKey(m AvailableModel) string {
 
 // Category returns the candidate models serving the requested rank.
 // Manual-only accounts are always excluded; backup accounts are excluded outside
-// the small-hands rank.
+// the fast rank.
 func (a Arbiter) Category(models []AvailableModel, rank int, requiredCaps map[string]bool) []AvailableModel {
 	bottom := rank - a.RankTolerance
 	top := rank + a.RankTolerance
@@ -1122,7 +1122,7 @@ func (a Arbiter) Category(models []AvailableModel, rank int, requiredCaps map[st
 		if a.ManualOnly[m.Account] {
 			continue
 		}
-		if rank != SmallHandsRank && a.BackupProviders[m.Account] {
+		if rank != FastRank && a.BackupProviders[m.Account] {
 			continue
 		}
 		if m.Rank <= 0 {
@@ -1135,7 +1135,7 @@ func (a Arbiter) Category(models []AvailableModel, rank int, requiredCaps map[st
 		if !hasAllCapabilities(m.Capabilities, requiredCaps) {
 			continue
 		}
-		if a.BackupProviders[m.Account] && m.Rank != SmallHandsRank {
+		if a.BackupProviders[m.Account] && m.Rank != FastRank {
 			continue
 		}
 		out = append(out, m)
@@ -1194,7 +1194,7 @@ func (a Arbiter) Fallback(
 	requiredCaps map[string]bool,
 	preventiveKeys map[string]bool,
 ) *ArbitrationChoice {
-	if rank == ReservedRank {
+	if rank == MaxRank {
 		return nil
 	}
 	var neighbors []AvailableModel
@@ -1203,7 +1203,7 @@ func (a Arbiter) Fallback(
 			continue
 		}
 		lvl := LevelOfRank(m.Rank)
-		if lvl == 0 || lvl == ReservedRank || lvl == rank {
+		if lvl == 0 || lvl == MaxRank || lvl == rank {
 			continue
 		}
 		if !hasAllCapabilities(m.Capabilities, requiredCaps) {
@@ -1615,4 +1615,262 @@ func IsSessionProcessDead(
 		return true
 	}
 	return false
+}
+
+// UserLevelOverride records an operator's explicit tier assignment for a
+// (tool, model_id) pair. Rank 0 disables the model from automatic arbitration.
+type UserLevelOverride struct {
+	OwnerUserID int64
+	Tool        string
+	ModelID     string
+	Rank        int
+	UpdatedAt   time.Time
+}
+
+// ArbitrationAuditEntry captures one automatic model arbitration decision
+// persisted to arbitration_audit_log.
+type ArbitrationAuditEntry struct {
+	OwnerUserID     int64
+	Kind            string
+	RequestedLevel  string
+	ChosenTool      string
+	ChosenModel     string
+	AccountProvider string
+	Reason          string
+	QuotaSnapshot   []byte
+}
+
+// LevelCandidate describes a (tool, model) candidate evaluated for one
+// cognitive tier in the model-selection overview.
+type LevelCandidate struct {
+	Tool        string
+	ModelID     string
+	Provider    string
+	Rank        int
+	DefaultRank int
+	Pressure    float64
+	Saturated   bool
+	Selected    bool
+	Eligible    bool
+	Overridden  bool
+	Reason      string
+}
+
+// IsValidOverrideRank reports whether rank is allowed in user_level_overrides
+// (0 = disabled, or one of the 5 canonical cognitive tier ranks 10..50).
+func IsValidOverrideRank(rank int) bool {
+	if rank == 0 {
+		return true
+	}
+	_, ok := LevelRoles[rank]
+	return ok
+}
+
+func overrideMatchesModel(ov UserLevelOverride, tool, modelID string) bool {
+	ovTool := strings.ToLower(NormalizeToolAlias(ov.Tool))
+	mTool := strings.ToLower(NormalizeToolAlias(tool))
+	if ovTool == "" || mTool == "" || ovTool != mTool {
+		return false
+	}
+	if strings.EqualFold(strings.TrimSpace(ov.ModelID), strings.TrimSpace(modelID)) {
+		return true
+	}
+	ovBare := BareModelID(ov.ModelID)
+	mBare := BareModelID(modelID)
+	return ovBare != "" && ovBare == mBare
+}
+
+// LookupUserLevelOverride returns the matching override for (tool, modelID), if any.
+func LookupUserLevelOverride(overrides []UserLevelOverride, tool, modelID string) (UserLevelOverride, bool) {
+	for _, ov := range overrides {
+		if overrideMatchesModel(ov, tool, modelID) {
+			return ov, true
+		}
+	}
+	return UserLevelOverride{}, false
+}
+
+// ApplyUserLevelOverrides applies per-user rank overrides to a slice of
+// candidate models. Models overridden to rank 0 are excluded (disabled); models
+// overridden to a positive rank are moved to that rank. When includeExtra is
+// true, positive-rank overrides not already present in models are appended.
+func ApplyUserLevelOverrides(models []AvailableModel, overrides []UserLevelOverride, includeExtra bool) []AvailableModel {
+	if len(overrides) == 0 {
+		out := make([]AvailableModel, len(models))
+		copy(out, models)
+		return out
+	}
+	matchedOverride := make([]bool, len(overrides))
+	out := make([]AvailableModel, 0, len(models)+len(overrides))
+	for _, m := range models {
+		var matched *UserLevelOverride
+		for i := range overrides {
+			if overrideMatchesModel(overrides[i], m.Tool, m.ID) {
+				matched = &overrides[i]
+				matchedOverride[i] = true
+				break
+			}
+		}
+		if matched != nil {
+			if matched.Rank == 0 {
+				continue
+			}
+			m.Rank = matched.Rank
+		}
+		out = append(out, m)
+	}
+	if includeExtra {
+		for i, ov := range overrides {
+			if matchedOverride[i] || ov.Rank <= 0 {
+				continue
+			}
+			normTool := NormalizeToolAlias(ov.Tool)
+			prov := ProviderOfTool(normTool)
+			if normTool == "" || prov == "" {
+				continue
+			}
+			out = append(out, AvailableModel{
+				ID:      strings.TrimSpace(ov.ModelID),
+				Rank:    ov.Rank,
+				Account: prov,
+				Tool:    normTool,
+			})
+		}
+	}
+	return out
+}
+
+// EvaluateLevelCandidates evaluates all catalog (and overridden) models for a
+// given cognitive tier rank, annotating each candidate with its eligibility,
+// winner status, and structured reason (best_quota, runner_up, saturated,
+// backup_provider, manual_only, disabled, zdr_excluded, out_of_catalog).
+func (a Arbiter) EvaluateLevelCandidates(
+	catalog []AvailableModel,
+	overrides []UserLevelOverride,
+	accounts map[string]QuotaAccount,
+	rank int,
+	choice *ArbitrationChoice,
+	zdrRequired bool,
+	inCatalog func(tool, modelID string) bool,
+) []LevelCandidate {
+	type evalItem struct {
+		model       AvailableModel
+		defaultRank int
+		overridden  bool
+		disabled    bool
+	}
+
+	matchedOverride := make([]bool, len(overrides))
+	var items []evalItem
+	for _, m := range catalog {
+		defRank := m.Rank
+		effRank := m.Rank
+		overridden := false
+		disabled := false
+		for i := range overrides {
+			if overrideMatchesModel(overrides[i], m.Tool, m.ID) {
+				matchedOverride[i] = true
+				overridden = true
+				if overrides[i].Rank == 0 {
+					disabled = true
+				} else {
+					effRank = overrides[i].Rank
+				}
+				break
+			}
+		}
+		if disabled {
+			if LevelOfRank(defRank) == rank {
+				m.Rank = 0
+				items = append(items, evalItem{model: m, defaultRank: defRank, overridden: true, disabled: true})
+			}
+			continue
+		}
+		if LevelOfRank(effRank) == rank {
+			m.Rank = effRank
+			items = append(items, evalItem{model: m, defaultRank: defRank, overridden: overridden})
+		}
+	}
+	for i, ov := range overrides {
+		if matchedOverride[i] || ov.Rank <= 0 || LevelOfRank(ov.Rank) != rank {
+			continue
+		}
+		normTool := NormalizeToolAlias(ov.Tool)
+		prov := ProviderOfTool(normTool)
+		if normTool == "" || prov == "" {
+			continue
+		}
+		items = append(items, evalItem{
+			model: AvailableModel{
+				ID:      strings.TrimSpace(ov.ModelID),
+				Rank:    ov.Rank,
+				Account: prov,
+				Tool:    normTool,
+			},
+			defaultRank: 0,
+			overridden:  true,
+		})
+	}
+
+	out := make([]LevelCandidate, 0, len(items))
+	for _, it := range items {
+		m := it.model
+		p := math.Round(a.pressureOfModel(m, accounts)*10) / 10
+		sat := a.isSaturatedModel(m, accounts)
+		cand := LevelCandidate{
+			Tool:        m.Tool,
+			ModelID:     m.ID,
+			Provider:    m.Account,
+			Rank:        m.Rank,
+			DefaultRank: it.defaultRank,
+			Pressure:    p,
+			Saturated:   sat,
+			Overridden:  it.overridden,
+		}
+		switch {
+		case it.disabled:
+			cand.Reason = "disabled"
+		case a.ManualOnly[m.Account]:
+			cand.Reason = "manual_only"
+		case rank != FastRank && a.BackupProviders[m.Account]:
+			cand.Reason = "backup_provider"
+		case zdrRequired && (!ProviderGuaranteesZDR(m.Account) || !ToolGuaranteesZDR(m.Tool)):
+			cand.Reason = "zdr_excluded"
+		case inCatalog != nil && !inCatalog(m.Tool, m.ID):
+			cand.Reason = "out_of_catalog"
+		default:
+			cand.Eligible = true
+			if choice != nil &&
+				strings.EqualFold(choice.Model.Tool, m.Tool) &&
+				strings.EqualFold(choice.Model.Account, m.Account) &&
+				(strings.EqualFold(choice.Model.ID, m.ID) || BareModelID(choice.Model.ID) == BareModelID(m.ID)) {
+				cand.Selected = true
+				cand.Reason = "best_quota"
+			} else if sat {
+				cand.Reason = "saturated"
+			} else {
+				cand.Reason = "runner_up"
+			}
+		}
+		out = append(out, cand)
+	}
+
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Selected != out[j].Selected {
+			return out[i].Selected
+		}
+		if out[i].Eligible != out[j].Eligible {
+			return out[i].Eligible
+		}
+		if out[i].Eligible && out[j].Eligible {
+			if out[i].Saturated != out[j].Saturated {
+				return !out[i].Saturated
+			}
+			if out[i].Pressure != out[j].Pressure {
+				return out[i].Pressure < out[j].Pressure
+			}
+		}
+		return out[i].ModelID < out[j].ModelID
+	})
+	return out
 }

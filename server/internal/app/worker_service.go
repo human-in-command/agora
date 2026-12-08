@@ -1522,7 +1522,7 @@ func pickFailoverTargetCore(
 		return nil, ""
 	}
 
-	targetRank := domain.AgentRank
+	targetRank := domain.StandardRank
 	if strings.TrimSpace(currentModel) != "" {
 		if r := domain.ModelRank(currentTool, currentModel); r > 0 {
 			if lvl := domain.LevelOfRank(r); lvl > 0 {
@@ -1530,7 +1530,7 @@ func pickFailoverTargetCore(
 			}
 		}
 	}
-	if targetRank == domain.AgentRank {
+	if targetRank == domain.StandardRank {
 		for _, m := range catalog {
 			if m.Tool == currentTool && (currentModel == "" || strings.EqualFold(m.ID, currentModel)) {
 				if lvl := domain.LevelOfRank(m.Rank); lvl > 0 {

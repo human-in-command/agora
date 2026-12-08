@@ -27,7 +27,8 @@ import { cardAction, compareKeys, threadSignature, questionSignature, RESTARTS, 
   enterSends, readableExcerpt, cardHead, enrollmentText, afterWithdrawal, classifyGesture, currentItem, splitOption,
   keepAlive, selectionState, initials, bodyMode, stackOrder, forYouParts, later, progressValue, whoWaits, bringBackLate,
   remainderSummary, CLICK_THRESHOLD, following, reconnectState, disconnectionsTitle, questionTitle,
-  forYouBadgeCount, pendingInviteView, gatewayProposalView, forYouThreadWorking, forYouThreadBackgroundJob } from './for-you-pure.js';
+  forYouBadgeCount, pendingInviteView, gatewayProposalView, forYouThreadWorking, forYouThreadBackgroundJob,
+  unapprovedRepositoryView, unapprovedRepositoriesTitle, unapprovedRepositoriesHero } from './for-you-pure.js';
 import { threadHasWorking, threadWorkingState, threadHasBackgroundJob, threadBackgroundJobState } from './activity.js';
 import { workingDiamondLabel, backgroundJobLabel } from './activity-pure.js';
 import { forYouPill } from './wakeups-display.js';
@@ -228,12 +229,19 @@ function ptUpdateOnPlace() {
   const npa = (ptData.project_alerts || []).length;
   const npi = (ptData.pending_agent_invites || []).length;
   const ngp = (ptData.gateway_proposals || []).length;
-  if (title) title.textContent = forYouTitle(nq, nc, not, notAvailable, np, deco, npa, npi, ngp);
+  const nur = (ptData.unapproved_repositories || []).length;
+  if (title) title.textContent = forYouTitle(nq, nc, not, notAvailable, np, deco, npa, npi, ngp, nur);
   const ctx = $('.pt-ctx', el);
-  if (ctx) ctx.textContent = heroSentence(nq, nc, not, notAvailable, np, deco, npa, npi, ngp);
+  if (ctx) ctx.textContent = heroSentence(nq, nc, not, notAvailable, np, deco, npa, npi, ngp, nur);
   for (const inv of ptData.pending_agent_invites || []) {
     const a = $(`.pt-pinv-card[data-inv-id="${inv.id}"] .pt-pinv-age`, el);
     if (a) a.textContent = ago(inv.created_at);
+  }
+  for (const r of ptData.unapproved_repositories || []) {
+    if (!r.requested_at) continue;
+    const rid = `${r.machine || ''}:${r.key || r.path || ''}`;
+    const a = $(`.pt-repo-card[data-repo-id="${CSS.escape(rid)}"] .pt-pinv-age`, el);
+    if (a) a.textContent = ago(r.requested_at);
   }
   for (const q of ptData.questions) {
     const m = $(`.pt-q[data-rid="${q.request_id}"] .pt-qmeta`, el);
@@ -356,6 +364,8 @@ export async function refreshForYou(navigation, opts, ready) {
     pending_agent_invites: data.pending_agent_invites || [],
     // Guest gateways proposed by an agent, awaiting the operator's approval.
     gateway_proposals: data.gateway_proposals || [],
+    // Unapproved repositories detected on owned machines or refused on spawn.
+    unapproved_repositories: data.unapproved_repositories || [],
     code_to_set: data.code_to_set || '' };
   updateForYouBadge(forYouBadgeCount(ptData, questions.length));
   if (newEntries.length) notifyQuestions(newEntries);
@@ -505,9 +515,10 @@ function excerptAge(e) {
  * The title of "For You": decisions first; without a decision, decks to decide, sessions to
  * compact; else "Nothing is waiting for you".
  */
-function forYouTitle(nq, nc, not, notAvailable = 0, np = 0, deco = [], npa = 0, npi = 0, ngp = 0) {
+function forYouTitle(nq, nc, not, notAvailable = 0, np = 0, deco = [], npa = 0, npi = 0, ngp = 0, nur = 0) {
   if (npi) return npi === 1 ? t('pt.pending_invite_one') : t('pt.pending_invite_many', { n: npi });
   if (ngp) return ngp === 1 ? t('pt.gw_prop_one') : t('pt.gw_prop_many', { n: ngp });
+  if (nur) return unapprovedRepositoriesTitle(nur);
   if (nq) return nq === 1 ? t('pt.one_decision') : t('pt.n_decisions', { n: nq });
   if (deco.length) return disconnectionsTitle(deco);
   if (np) return np === 1 ? t('pt.one_perm') : t('pt.n_perms', { n: np });
@@ -546,9 +557,10 @@ function forYouContext() {
  * The sentence of the header line: who is waiting when a decision is there; with nothing to
  * decide, what the page is for; the things to type yourself already have their title.
  */
-function heroSentence(nq, nc, not, notAvailable = 0, np = 0, deco = [], npa = 0, npi = 0, ngp = 0) {
+function heroSentence(nq, nc, not, notAvailable = 0, np = 0, deco = [], npa = 0, npi = 0, ngp = 0, nur = 0) {
   if (npi) return t('pt.hero_pending_invite');
   if (ngp) return t('pt.hero_gw_prop');
+  if (nur) return unapprovedRepositoriesHero();
   if (nq) return forYouContext();
   if (deco.length) return t('pt.hero_deco');
   if (np) return t('pt.hero_perm');
@@ -654,6 +666,8 @@ function renderForYou(navigation) {
   const npi = pendingInvites.length;
   const gatewayProposals = data.gateway_proposals || [];
   const ngp = gatewayProposals.length;
+  const unapprovedRepos = data.unapproved_repositories || [];
+  const nur = unapprovedRepos.length;
   const alerts = contextAlerts(data.context_sessions);
 
   const main = h('div', { class: 'pt-main' });
@@ -663,9 +677,9 @@ function renderForYou(navigation) {
   // Consistent executive header: stacked title + subtitle on the left,
   // right-aligned live status timestamp on the right, same geometry whether empty or active.
   const heroT = h('div', { class: 'pt-hero-t' },
-    h('h1', { class: 'pt-h1', text: forYouTitle(nq, nc, not, notAvailable, np, deco, npa, npi, ngp) }),
-    h('p', { class: 'pt-ctx', text: heroSentence(nq, nc, not, notAvailable, np, deco, npa, npi, ngp) }));
-  main.appendChild(h('div', { class: 'pt-hero' + (nq || nc || not || notAvailable || np || nd || npa || npi || ngp ? '' : ' vide') }, heroT,
+    h('h1', { class: 'pt-h1', text: forYouTitle(nq, nc, not, notAvailable, np, deco, npa, npi, ngp, nur) }),
+    h('p', { class: 'pt-ctx', text: heroSentence(nq, nc, not, notAvailable, np, deco, npa, npi, ngp, nur) }));
+  main.appendChild(h('div', { class: 'pt-hero' + (nq || nc || not || notAvailable || np || nd || npa || npi || ngp || nur ? '' : ' vide') }, heroT,
     h('span', { class: 'pt-fresh' + (ptErr ? ' err' : '') },
       ptErr ? null : h('span', { class: 'pt-empty-point', 'aria-hidden': 'true' }),
       ptErr ? t('pt.refresh_failed')
@@ -676,7 +690,7 @@ function renderForYou(navigation) {
   // them. Without any decision at all, alerts fit in the header line itself.
   // No more documents here: they are read in their thread and in Documents.
   ptAnnexesThen = alertsPills(data, alerts);
-  const fullEmpty = !nq && !nc && !not && !notAvailable && !np && !nd && !npa && !npi && !ngp;
+  const fullEmpty = !nq && !nc && !not && !notAvailable && !np && !nd && !npa && !npi && !ngp && !nur;
   ptAnnexesInHero = fullEmpty;
   const then = h('div', { class: 'pt-then' },
     h('span', { class: 'pt-kicker', text: t('pt.next') }),
@@ -688,6 +702,8 @@ function renderForYou(navigation) {
   if (npi) main.appendChild(ptPendingInvites(pendingInvites));
   // Guest gateways proposed by agents: approve (shows the code) or refuse.
   if (ngp) main.appendChild(ptGatewayProposals(gatewayProposals));
+  // Unapproved repositories on owned machines: 1-click Approve / Ignore cards.
+  if (nur) main.appendChild(ptUnapprovedRepositories(unapprovedRepos));
 
   const zone = beforeZone || h('section', { class: 'pt-stack', 'aria-label': tp('pt.decisions_aria') });
   main.appendChild(zone);
@@ -1887,6 +1903,76 @@ function showForYouToast(text) {
   const el = h('div', { class: 'copy-notice', role: 'status', text });
   document.body.appendChild(el);
   setTimeout(() => el.remove(), 2600);
+}
+
+/**
+ * 1-click Approve / Ignore cards for unapproved repositories on owned machines.
+ */
+function ptUnapprovedRepositories(list) {
+  const firstView = unapprovedRepositoryView(list[0]);
+  const wrap = h('section', { class: 'pt-pinv-list pt-repo-list', 'aria-label': firstView.eyebrow });
+  for (const repo of list) {
+    const v = unapprovedRepositoryView(repo);
+    const stat = h('div', { class: 'pt-qstat' });
+    const card = h('article', { class: 'card pt-pinv-card pt-repo-card', dataset: { repoId: v.id } });
+    const btns = [];
+
+    const decide = (state, toastMsg) => async () => {
+      for (const b of btns) b.disabled = true;
+      clear(stat);
+      try {
+        await api('POST', '/api/v3/ui/machines/choices', {
+          machine: v.machine,
+          kind: 'repository',
+          key: v.key,
+          state,
+        });
+        card.remove();
+        if (ptData && Array.isArray(ptData.unapproved_repositories)) {
+          ptData.unapproved_repositories = ptData.unapproved_repositories.filter(
+            (x) => `${x.machine || ''}:${x.key || x.path || ''}` !== v.id,
+          );
+          if (ptData.badge != null && ptData.badge > 0) ptData.badge -= 1;
+          updateForYouBadge(forYouBadgeCount(ptData, ptRemaining()));
+        }
+        if (!wrap.querySelector('.pt-repo-card')) wrap.remove();
+        showForYouToast(toastMsg);
+        refreshForYou('geste');
+      } catch (e) {
+        for (const b of btns) b.disabled = false;
+        if (e.status !== 401) clear(stat).appendChild(errorBox(e));
+      }
+    };
+
+    const approveBtn = h('button', {
+      class: 'btn primary pt-pinv-btn',
+      type: 'button',
+      text: v.approveLabel,
+      onclick: decide('confirmed', v.approvedToast),
+    });
+    const ignoreBtn = h('button', {
+      class: 'btn pt-pinv-btn',
+      type: 'button',
+      text: v.ignoreLabel,
+      onclick: decide('excluded', v.ignoredToast),
+    });
+    btns.push(approveBtn, ignoreBtn);
+
+    const metaStrip = h('div', { class: 'pt-pinv-ctx' },
+      h('code', { class: 'pt-pinv-chip mono', text: v.path }),
+      ...v.tools.map((tool) => h('span', { class: 'pt-pinv-team-pill', text: tool })));
+
+    card.append(
+      h('div', { class: 'pt-pinv-head' },
+        h('span', { class: 'pt-pinv-eyebrow', text: v.eyebrow }),
+        h('span', { class: 'pt-pinv-age', text: v.requestedAt ? ago(v.requestedAt) : '' })),
+      h('h2', { class: 'pt-pinv-title', text: v.title }),
+      metaStrip,
+      h('div', { class: 'pt-compact-actions' }, approveBtn, ignoreBtn),
+      stat);
+    wrap.appendChild(card);
+  }
+  return wrap;
 }
 
 /**

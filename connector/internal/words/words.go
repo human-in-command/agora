@@ -56,7 +56,7 @@ var domains = map[string]map[string]string{
 		"statut": "status", "restauration": "restore"},
 	MetricState:  {"echec": "failed"},
 	MetricNature: {"remplissage": "fill", "cumul": "cumulative"},
-	LaunchLevel:  {"petite-main": "helper", "coordinateur": "coordinator"},
+	LaunchLevel:  {},
 	Isolation:    {"aucune": "none"},
 	Inventory:    {"detecte": "detected", "confirme": "confirmed", "exclu": "excluded"},
 	Window:       {"semaine": "week"},

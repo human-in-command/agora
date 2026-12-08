@@ -32,7 +32,7 @@
  */
 
 import { mentionText as autoHandoffMention } from './auto-handoff-pure.js';
-import { tn, tp } from './i18n-pure.js';
+import { currentAppLanguage, tn, tp } from './i18n-pure.js';
 
 /**
  * The display name of an `event_data` value, which until then carried technical addresses.
@@ -128,6 +128,34 @@ function gatewayRendering(event, d) {
   if (step === 'bientot') return line('echec', 'warn', null, 'bientot');
   if (step === 'expiree') return line('sortie', null, null, d.jamais_entre ? 'jamais' : 'expiree');
   return null;
+}
+
+function formatSpawnRefusalHeadline(d) {
+  const isEn = currentAppLanguage() === 'en';
+  const role = String(d.role || '').trim();
+  const machine = String(d.machine || '').trim();
+  const tool = String(d.tool || '').trim();
+  const model = String(d.model || '').trim();
+  const toolModel = tool && model ? `${tool}/${model}` : (tool || model);
+  let headline = isEn
+    ? (role ? `Spawn refused for "${role}"` : 'Spawn refused')
+    : (role ? `Lancement refusé pour « ${role} »` : 'Lancement refusé');
+  if (machine) headline += isEn ? ` on ${machine}` : ` sur ${machine}`;
+  if (toolModel) headline += ` (${toolModel})`;
+  return headline;
+}
+
+function renderSpawnRefusal(d) {
+  const isEn = currentAppLanguage() === 'en';
+  const headline = formatSpawnRefusalHeadline(d);
+  const reason = String(d.reason || d.raison || '').trim();
+  const texte = reason ? (isEn ? `${headline}: ${reason}` : `${headline} : ${reason}`) : headline;
+  return { famille: 'echec', ton: 'warn', qui: null, texte };
+}
+
+function isStructuredSpawnRefusal(event, d) {
+  if (event === 'spawn_refused') return true;
+  return event === 'launch_failed' && (d.kind === 'spawn_refused' || !!(d.role || d.tool || d.model));
 }
 
 /**
@@ -236,7 +264,12 @@ function groupRendering(members) {
     case 'launch_done':
       return { famille: 'arrivee', ton: 'live', qui: null,
         texte: tp('ev.session_launched') + (d.machine ? tp('ev.on_machine', { machine: d.machine }) : '') };
+    case 'spawn_refused':
+      return renderSpawnRefusal(d);
     case 'launch_failed':
+      if (isStructuredSpawnRefusal(first.event, d)) {
+        return renderSpawnRefusal(d);
+      }
       return { famille: 'echec', ton: 'warn', qui: null,
         texte: tp('ev.launch_failed', { suite: d.machine ? tp('ev.on_machine', { machine: d.machine }) : '', raison: d.raison }) };
     case 'invited': {
@@ -740,6 +773,15 @@ export function classifyEvent(m, docState = null) {
     return { niveau: 'alerte', qui: who,
       action: tp('ev.action_blocked', { fournisseur: d.provider_libelle || d.provider }),
       sousTitre: tp('ev.subtitle_window', { fenetre: d.fenetre || tp('ev.quota'), pct: u, reprise: resumption, suite: next }) };
+  }
+  if (isStructuredSpawnRefusal(m.event, d)) {
+    const reason = String(d.reason || d.raison || '').trim();
+    return {
+      niveau: 'alerte',
+      qui: null,
+      action: formatSpawnRefusalHeadline(d),
+      sousTitre: reason || null,
+    };
   }
   if (m.event === 'launch_failed') {
     return { niveau: 'alerte', qui: null,

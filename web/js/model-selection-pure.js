@@ -1,14 +1,16 @@
 /*
  * Agora v2 — the user's interface, model-selection-pure.js:
  * pure logic of model arbitration at spawn: the vocabulary of levels (small hand / agent /
- * coordinator / expert / no one else), resolution base key ↔ catalogue identifier, quota reset deadlines
- * and selection of the recommended tool + model.
+ * coordinator / expert / no one else), the canonical cognitive 5-tier scale (Fast /
+ * Standard / Advanced / Expert / Max) that reads it from the outside, resolution base key ↔
+ * catalogue identifier, quota reset deadlines and selection of the recommended tool + model.
  *
- * No DOM, no network request: tested directly under node --test; imports only the
- * translation (`tp`, i18n-pure.js).
+ * No DOM, no network request: tested directly under node --test; imports the translation
+ * (`tp`, `translate`, i18n-pure.js) and the effort level (`effortLevel`, model-pure.js).
  */
 
-import { tp } from './i18n-pure.js';
+import { tp, translate } from './i18n-pure.js';
+import { effortLevel } from './model-pure.js';
 
 export const MODEL_SELECTION_ROLES = [
   { rang: 10, get libelle() { return tp('ms.role_10_label'); }, get aide() { return tp('ms.role_10_help'); } },
@@ -17,6 +19,126 @@ export const MODEL_SELECTION_ROLES = [
   { rang: 40, get libelle() { return tp('ms.role_40_label'); }, get aide() { return tp('ms.role_40_help'); } },
   { rang: 50, get libelle() { return tp('ms.role_50_label'); }, get aide() { return tp('ms.role_50_help'); } },
 ];
+
+// -- the cognitive 5-tier scale ------------------------------------------------------------
+//
+// The same five ranks as MODEL_SELECTION_ROLES, read from the outside: a pure cognitive
+// scale, never code-specific. Both the current backend role keys (small-hands / agent /
+// coordinator / expert / no-one-else) and the clean pre-1.0 keys (fast / standard /
+// advanced / expert / max) resolve to these ranks, so the backend rename lands without
+// touching the interface.
+
+/** The canonical cognitive tiers, by increasing rank (10, 20, 30, 40, 50). */
+export const COGNITIVE_TIERS = [
+  { rank: 10, key: 'fast', get label() { return tp('tier.10.label'); }, get help() { return tp('tier.10.help'); } },
+  { rank: 20, key: 'standard', get label() { return tp('tier.20.label'); }, get help() { return tp('tier.20.help'); }, defaut: true },
+  { rank: 30, key: 'advanced', get label() { return tp('tier.30.label'); }, get help() { return tp('tier.30.help'); } },
+  { rank: 40, key: 'expert', get label() { return tp('tier.40.label'); }, get help() { return tp('tier.40.help'); } },
+  { rank: 50, key: 'max', get label() { return tp('tier.50.label'); }, get help() { return tp('tier.50.help'); } },
+];
+
+// Level keys of both vocabularies → cognitive rank. Numeric ranks ('10'…'50') resolve too.
+const TIER_KEY_ALIASES = {
+  // current backend role keys
+  'small-hands': 10, 'small_hands': 10, 'small hands': 10, helper: 10,
+  'petite-main': 10, 'petite main': 10, 'petite_main': 10,
+  agent: 20,
+  coordinator: 30, coordinateur: 30,
+  expert: 40,
+  'no-one-else': 50, 'no_one_else': 50, 'no one else': 50,
+  // clean pre-1.0 keys
+  fast: 10, standard: 20, advanced: 30, max: 50,
+};
+
+/**
+ * Resolves a level reference to a cognitive rank (10/20/30/40/50), or null. Accepts a
+ * numeric rank, a level key of either vocabulary (current backend or clean pre-1.0,
+ * any of `-`, `_` or space as separator), or a `{rank}` / `{role}` level object.
+ */
+export function cognitiveTierRank(v) {
+  if (v == null) return null;
+  if (typeof v === 'object') return cognitiveTierRank(v.rank != null ? v.rank : v.role);
+  if (typeof v === 'number') return COGNITIVE_TIERS.some((t) => t.rank === v) ? v : null;
+  const s = String(v).trim().toLowerCase();
+  if (!s) return null;
+  if (/^\d+$/.test(s)) {
+    const n = Number(s);
+    return COGNITIVE_TIERS.some((t) => t.rank === n) ? n : null;
+  }
+  return TIER_KEY_ALIASES[s] || null;
+}
+
+/** The cognitive tier of a rank (its entry of COGNITIVE_TIERS), or null. */
+export function cognitiveTierOfRank(rank) {
+  return COGNITIVE_TIERS.find((t) => t.rank === rank) || null;
+}
+
+/** The hover tooltip of a session's tier: the exact model, then its effort ("… · high"). */
+function cognitiveTierTooltip(model, effort) {
+  const id = typeof model === 'string' ? model.trim() : '';
+  if (!id) return null;
+  const tier = effortLevel(effort);
+  return tier ? `${id} · ${tier}` : id;
+}
+
+/**
+ * The cognitive tier a session runs at: `{rank, key, label, tooltip}` or null when nothing
+ * says it. `session`: a participant or session view (`level`, `rank`, `model`, `effort`).
+ * `modelSelection`: the view of GET /api/v3/ui/model-selection (its `levels` map the
+ * session's model to the rank that arbitrates it), nullable.
+ * Resolution order: the explicit level first (object or key of either vocabulary), then the
+ * model matched against the arbitration levels (exact identifier, then base key). The
+ * tooltip always says the exact model + reasoning effort when the view carries them.
+ */
+export function cognitiveTierForSession(session, modelSelection) {
+  if (!session) return null;
+  const model = typeof session.model === 'string' ? session.model.trim() : '';
+  const explicit = cognitiveTierRank(session.level != null ? session.level : session.rank);
+  if (explicit != null) {
+    const tier = cognitiveTierOfRank(explicit);
+    return { ...tier, tooltip: cognitiveTierTooltip(model, session.effort) };
+  }
+  if (!model || !modelSelection || !modelSelection.levels) return null;
+  const levels = modelSelection.levels;
+  for (const pass of ['exact', 'base']) {
+    for (const { rank } of COGNITIVE_TIERS) {
+      const entry = levels[rank] || levels[String(rank)];
+      if (!entry) continue;
+      for (const m of [entry.model, entry.choice && entry.choice.model, entry.fallback && entry.fallback.model]) {
+        if (typeof m !== 'string' || !m) continue;
+        if (pass === 'exact' ? m === model : modelBaseKey(m) === modelBaseKey(model)) {
+          return { ...cognitiveTierOfRank(rank), tooltip: cognitiveTierTooltip(model, session.effort) };
+        }
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Why a `(tool, model)` candidate won or was skipped for a tier, in words: remaining quota
+ * (pressure), quota wall with its reset, zero data retention, backup provider, manual-only
+ * or excluded tool. `candidate`: `{tool, model, won?, saturated?, backup?, manual_only?,
+ * zdr?, excluded?, reserved?, pressure?, resets_at?, reset_in?}` — `zdr` false means the
+ * provider does not guarantee zero data retention. `lang`: 'fr' | 'en'.
+ */
+export function formatLevelCandidateReason(candidate, lang) {
+  const c = candidate || {};
+  const t = (key, vars) => translate(lang, key, vars);
+  if (c.excluded) return t('tier.cand_excluded');
+  if (c.manual_only) return t('tier.cand_manual');
+  if (c.zdr === false) return t('tier.cand_zdr');
+  if (c.backup && !c.won) return t('tier.cand_backup');
+  if (c.saturated) {
+    if (c.won && c.reserved) return t('tier.cand_reserved');
+    const dans = c.reset_in || (c.resets_at ? shortDueDate(c.resets_at) : null);
+    return dans ? t('tier.cand_wall', { dans }) : t('tier.cand_wall_plain');
+  }
+  if (c.won) {
+    return c.pressure != null ? t('tier.cand_win', { p: c.pressure }) : t('tier.cand_win_plain');
+  }
+  return c.pressure != null ? t('tier.cand_skip', { p: c.pressure }) : t('tier.cand_skip_plain');
+}
 
 export const TOOL_OF_PROVIDER = {
   anthropic: 'claude-code',

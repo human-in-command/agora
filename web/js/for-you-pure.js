@@ -30,7 +30,7 @@
  * pourtoi-choisir-641.test.mjs and pourtoi-en-place-134.test.mjs.
  */
 
-import { tn, tp } from './i18n-pure.js';
+import { tn, tp, currentAppLanguage } from './i18n-pure.js';
 import { normalizePermissions, permissionLabel } from './gateway-pure.js';
 import { initials } from './formats-pure.js';
 import { contextAlerts, displayName } from './sessions-pure.js';
@@ -404,7 +404,8 @@ export function forYouParts(d, done) {
       (x.disconnections || []).map((d) => [d.id, d.body, d.reason]),
       (x.project_alerts || []).map((a) => [a.id, a.kind, a.new_version]),
       (x.pending_agent_invites || []).map((i) => [i.id, i.thread_id, i.target_agent_id, i.team_id, i.reason]),
-      (x.gateway_proposals || []).map((g) => [g.id, g.thread_id, g.action || 'create', g.target_gateway_id || null, g.read_up_to || null, g.name, g.duration_h, g.history_scope, g.permissions || 'read_write'])], noAge),
+      (x.gateway_proposals || []).map((g) => [g.id, g.thread_id, g.action || 'create', g.target_gateway_id || null, g.read_up_to || null, g.name, g.duration_h, g.history_scope, g.permissions || 'read_write']),
+      (x.unapproved_repositories || []).map((r) => [r.machine, r.key, r.path, r.name, (r.tools || []).join(',')])], noAge),
     fils: JSON.stringify(x.threads || [], noAge),
   };
 }
@@ -500,7 +501,8 @@ export const RESTARTS = [
  */
 export function forYouBadgeCount(data, openQuestionsCount = 0) {
   const pending = ((data && data.pending_agent_invites) || []).length +
-    ((data && data.gateway_proposals) || []).length;
+    ((data && data.gateway_proposals) || []).length +
+    ((data && data.unapproved_repositories) || []).length;
   if (data && data.badge != null) {
     return Math.max(Number(data.badge) || 0, pending);
   }
@@ -602,4 +604,63 @@ export function forYouThreadWorking(f) {
  */
 export function forYouThreadBackgroundJob(f) {
   return threadBackgroundJobInfo(f);
+}
+
+/**
+ * Formats an unapproved repository entry into localized display fields for the
+ * 1-click Approve / Ignore card in "For You".
+ */
+export function unapprovedRepositoryView(repo, lang = currentAppLanguage()) {
+  const isFr = lang === 'fr';
+  const machine = String((repo && repo.machine) || '').trim();
+  const path = String((repo && (repo.path || repo.key)) || '').trim();
+  const key = String((repo && (repo.key || repo.path)) || '').trim();
+  const cleanPath = path.replace(/\\+/g, '/').replace(/\/+$/, '');
+  const fallbackName = cleanPath ? cleanPath.slice(cleanPath.lastIndexOf('/') + 1) : '';
+  const name = String((repo && repo.name) || '').trim() || fallbackName || key;
+  const tools = Array.isArray(repo && repo.tools) ? repo.tools.filter(Boolean) : [];
+  const requestedAt = (repo && repo.requested_at) || null;
+  const id = `${machine}:${key}`;
+  const title = isFr
+    ? (machine ? `Approuver le dépôt ${name} sur ${machine} ?` : `Approuver le dépôt ${name} ?`)
+    : (machine ? `Approve repository ${name} on ${machine}?` : `Approve repository ${name}?`);
+  return {
+    id,
+    machine,
+    key,
+    path,
+    name,
+    tools,
+    requestedAt,
+    eyebrow: isFr ? 'Approbation de dépôt' : 'Repository approval',
+    title,
+    approveLabel: isFr ? 'Approuver' : 'Approve',
+    ignoreLabel: isFr ? 'Ignorer' : 'Ignore',
+    approvedToast: isFr
+      ? (machine ? `Dépôt ${name} approuvé sur ${machine}.` : `Dépôt ${name} approuvé.`)
+      : (machine ? `Approved repository ${name} on ${machine}.` : `Approved repository ${name}.`),
+    ignoredToast: isFr
+      ? (machine ? `Dépôt ${name} ignoré sur ${machine}.` : `Dépôt ${name} ignoré.`)
+      : (machine ? `Ignored repository ${name} on ${machine}.` : `Ignored repository ${name}.`),
+  };
+}
+
+/**
+ * Hero title for "For You" when unapproved repositories await owner approval.
+ */
+export function unapprovedRepositoriesTitle(count, lang = currentAppLanguage()) {
+  const n = Number(count) || 0;
+  if (lang === 'fr') {
+    return n === 1 ? '1 dépôt à approuver' : `${n} dépôts à approuver`;
+  }
+  return n === 1 ? '1 repository to approve' : `${n} repositories to approve`;
+}
+
+/**
+ * Hero subtitle for "For You" when unapproved repositories await owner approval.
+ */
+export function unapprovedRepositoriesHero(lang = currentAppLanguage()) {
+  return lang === 'fr'
+    ? 'Approuve ou ignore ces dépôts pour autoriser ou bloquer les sessions agents dessus.'
+    : 'Approve or ignore these repositories to allow or block agent sessions on them.';
 }

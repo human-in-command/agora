@@ -55,8 +55,9 @@ type Router struct {
 	deps             Dependencies
 	mux              *http.ServeMux
 	passkeys         *passkeyCeremonyStore
-	telemetry        *uiTelemetryCollector
-	thumbCache       *thumbnailCache
+	telemetry         *uiTelemetryCollector
+	functionalMetrics *functionalMetricsTracker
+	thumbCache        *thumbnailCache
 	presence         *UserPresenceTracker
 	installLimitMu   sync.Mutex
 	installMemLimits map[string]ports.RateLimitState
@@ -85,8 +86,9 @@ func NewRouter(deps Dependencies) http.Handler {
 		deps:             deps,
 		mux:              http.NewServeMux(),
 		passkeys:         newPasskeyCeremonyStore(deps.Ephemeral),
-		telemetry:        newUITelemetryCollector(deps.Clock.Now().UTC()),
-		thumbCache:       newThumbnailCache(defaultThumbCacheMaxBytes, defaultThumbCacheMaxEntries),
+		telemetry:         newUITelemetryCollector(deps.Clock.Now().UTC()),
+		functionalMetrics: newFunctionalMetricsTracker(),
+		thumbCache:        newThumbnailCache(defaultThumbCacheMaxBytes, defaultThumbCacheMaxEntries),
 		presence:         NewUserPresenceTracker(),
 		installMemLimits: make(map[string]ports.RateLimitState),
 	}
@@ -102,7 +104,7 @@ func NewRouter(deps Dependencies) http.Handler {
 		}
 		authed.ServeHTTP(w, req)
 	})
-	h = observabilityMiddleware(deps.Logger, deps.Metrics, r.telemetry)(h)
+	h = observabilityMiddleware(deps.Logger, deps.Metrics, r.telemetry, r.functionalMetrics)(h)
 	h = requestIDMiddleware(h)
 	h = shutdownContextMiddleware(deps.ShutdownCtx)(h)
 	h = recoverMiddleware(deps.Logger)(h)
@@ -121,6 +123,7 @@ func (p *probeResponseWriter) WriteHeader(code int)        { p.status = code }
 func (rt *Router) serveMuxWithJSONErrors(w http.ResponseWriter, r *http.Request) {
 	h, pattern := rt.mux.Handler(r)
 	if pattern != "" {
+		recordRoutePattern(w, pattern)
 		rt.mux.ServeHTTP(w, r)
 		return
 	}
@@ -196,6 +199,7 @@ func (rt *Router) registerRoutes() {
 	rt.registerUIParityO6Routes(rt.mux)
 	rt.registerGatewayDocRoutes()
 	rt.registerIncidentRoutes()
+	rt.registerAdminTelemetryRoutes()
 	rt.registerStaticRoutes()
 }
 

@@ -9,22 +9,25 @@ import (
 	"agora/server/internal/ports"
 )
 
-func TestParseLevelHelperAliasAndModelRankReserved(t *testing.T) {
-	rank, ref := domain.ParseLevel("helper")
-	if ref != nil || rank != domain.SmallHandsRank {
-		t.Fatalf("ParseLevel(helper) = (%d, %v), want (%d, nil)", rank, ref, domain.SmallHandsRank)
+func TestParseLevelFastSlugAndModelRankMax(t *testing.T) {
+	rank, ref := domain.ParseLevel("fast")
+	if ref != nil || rank != domain.FastRank {
+		t.Fatalf("ParseLevel(fast) = (%d, %v), want (%d, nil)", rank, ref, domain.FastRank)
+	}
+	if _, legacyRef := domain.ParseLevel("helper"); legacyRef == nil || legacyRef.Status != 422 {
+		t.Fatalf("ParseLevel(helper) must be rejected with 422, got %v", legacyRef)
 	}
 
-	if got := domain.ModelRank("claude-code", "claude-fable-5-2"); got != domain.ReservedRank {
-		t.Fatalf("ModelRank(claude-fable-5-2) = %d, want %d", got, domain.ReservedRank)
+	if got := domain.ModelRank("claude-code", "claude-fable-5-2"); got != domain.MaxRank {
+		t.Fatalf("ModelRank(claude-fable-5-2) = %d, want %d", got, domain.MaxRank)
 	}
-	if got := domain.ModelRank("", "claude-fable-5-2-20261001"); got != domain.ReservedRank {
-		t.Fatalf("ModelRank(claude-fable-5-2-20261001) = %d, want %d", got, domain.ReservedRank)
+	if got := domain.ModelRank("", "claude-fable-5-2-20261001"); got != domain.MaxRank {
+		t.Fatalf("ModelRank(claude-fable-5-2-20261001) = %d, want %d", got, domain.MaxRank)
 	}
 
 	agentActor := domain.Actor{Kind: domain.ActorSession, UserID: 1, SessionID: 10}
-	if ref := domain.CheckLevelPermission(agentActor, domain.ModelRank("claude-code", "claude-fable-5-2")); ref != nil {
-		t.Fatalf("expected agent to be allowed claude-fable-5-2, got %v", ref)
+	if ref := domain.CheckLevelPermission(agentActor, domain.ModelRank("claude-code", "claude-fable-5-2")); ref == nil || ref.Status != 403 || ref.Code != domain.CodeReservedLevelHumanOnly {
+		t.Fatalf("expected agent requesting claude-fable-5-2 to be refused with 403 %s, got %v", domain.CodeReservedLevelHumanOnly, ref)
 	}
 }
 
@@ -223,32 +226,32 @@ func TestResolveArbitrableModelsPrefixedGLMAndHydrogenRanks(t *testing.T) {
 	models := resolveArbitrableModels(installations, true)
 	arb := domain.NewDefaultArbiter()
 
-	// Zai has lowest pressure -> SmallHandsRank picks prefixed GLM-5.3 cleanly.
+	// Zai has lowest pressure -> FastRank picks prefixed GLM-5.3 cleanly.
 	accounts := map[string]domain.QuotaAccount{
 		"zai":    {Provider: "zai", Quotas: map[string]float64{"5h": 5}, Now: now},
 		"google": {Provider: "google", Quotas: map[string]float64{"5h": 60}, Now: now},
 	}
-	smallChoice := arb.Choose(models, accounts, domain.SmallHandsRank, nil, nil)
+	smallChoice := arb.Choose(models, accounts, domain.FastRank, nil, nil)
 	if smallChoice == nil || smallChoice.Model.Tool != "zcode" || smallChoice.Model.ID != "account:zai-individual-coding-plan/GLM-5.3" {
-		t.Fatalf("SmallHandsRank choice = %+v, want zcode account:zai-individual-coding-plan/GLM-5.3", smallChoice)
+		t.Fatalf("FastRank choice = %+v, want zcode account:zai-individual-coding-plan/GLM-5.3", smallChoice)
 	}
 
-	// Google has lowest pressure -> SmallHandsRank picks gemini-4-hydrogen-medium,
-	// while AgentRank picks gemini-4-hydrogen-xhigh (never GLM-5.3).
+	// Google has lowest pressure -> FastRank picks gemini-4-hydrogen-medium,
+	// while StandardRank picks gemini-4-hydrogen-xhigh (never GLM-5.3).
 	accounts["zai"] = domain.QuotaAccount{Provider: "zai", Quotas: map[string]float64{"5h": 5}, Now: now}
 	accounts["google"] = domain.QuotaAccount{Provider: "google", Quotas: map[string]float64{"5h": 1}, Now: now}
-	smallGoogle := arb.Choose(models, accounts, domain.SmallHandsRank, nil, nil)
+	smallGoogle := arb.Choose(models, accounts, domain.FastRank, nil, nil)
 	if smallGoogle == nil || smallGoogle.Model.ID != "gemini-4-hydrogen-medium" {
-		t.Fatalf("SmallHandsRank google choice = %+v, want gemini-4-hydrogen-medium", smallGoogle)
+		t.Fatalf("FastRank google choice = %+v, want gemini-4-hydrogen-medium", smallGoogle)
 	}
 
-	// Even with zai at 0% pressure and google at 50%, AgentRank must select gemini-4-hydrogen-xhigh
-	// because glm-5.3 is ranked SmallHandsRank (10), not AgentRank (20).
+	// Even with zai at 0% pressure and google at 50%, StandardRank must select gemini-4-hydrogen-xhigh
+	// because glm-5.3 is ranked FastRank (10), not StandardRank (20).
 	accounts["zai"] = domain.QuotaAccount{Provider: "zai", Quotas: map[string]float64{"5h": 0}, Now: now}
 	accounts["google"] = domain.QuotaAccount{Provider: "google", Quotas: map[string]float64{"5h": 50}, Now: now}
-	agentChoice := arb.Choose(models, accounts, domain.AgentRank, nil, nil)
+	agentChoice := arb.Choose(models, accounts, domain.StandardRank, nil, nil)
 	if agentChoice == nil || agentChoice.Model.ID != "gemini-4-hydrogen-xhigh" {
-		t.Fatalf("AgentRank choice = %+v, want gemini-4-hydrogen-xhigh", agentChoice)
+		t.Fatalf("StandardRank choice = %+v, want gemini-4-hydrogen-xhigh", agentChoice)
 	}
 }
 

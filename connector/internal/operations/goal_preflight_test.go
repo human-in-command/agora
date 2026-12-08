@@ -111,7 +111,7 @@ func TestLaunchConfirm(t *testing.T) {
 	}
 	req, err := gr.Parse([]string{
 		"lancer", "--nouveau-fil", "Mission", "--poste", "sentinel",
-		"--niveau", "agent", "--depot", "agora", "--role", "Ouvrier", "--confirmer",
+		"--niveau", "standard", "--depot", "agora", "--role", "Ouvrier", "--confirmer",
 	})
 	if err != nil || req.Args["confirm"] != true {
 		t.Fatalf("analyse --confirmer : %+v / %v", req, err)
