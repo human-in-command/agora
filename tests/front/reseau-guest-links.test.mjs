@@ -1,0 +1,51 @@
+// Pure unit tests for the lines of code gateway guests in the 3D Network view (agora#18):
+// a guest writing in its thread gets the same line as an agent — width, full or dotted,
+// halo, distance — by the activity of the thread; only a human's own line stays thin.
+// `threadLineKind` and `g5LinkWidth` of network-pure.js, and the wiring of the scene.
+//
+// COMMAND (from the repository root):
+//   node --test tests/front/reseau-guest-links.test.mjs
+
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const STATIC = fileURLToPath(new URL('../../web/', import.meta.url));
+const R = await import(STATIC + 'js/network-pure.js');
+const SCENE = readFileSync(STATIC + 'js/network-scene.js', 'utf8');
+
+const thread = { id: 't:1', fil: { id: 1 } };
+const session = { id: 's:a', sess: { code: 'a' } };
+const human = { id: 'h:me', humain: { handle: 'me@agora' } };
+const guest = { id: 'h:g', humain: { handle: 'guest@box', invite: true }, invite: true };
+
+test('threadLineKind: a guest line is an agent line; only a human keeps the human line', () => {
+  assert.equal(R.threadLineKind(session, thread), 'agent');
+  assert.equal(R.threadLineKind(thread, session), 'agent', 'either end');
+  assert.equal(R.threadLineKind(guest, thread), 'agent', 'the guest writes like an agent');
+  assert.equal(R.threadLineKind(human, thread), 'human');
+  assert.equal(R.threadLineKind(thread, thread), null, 'thread to thread: not a participant line');
+  assert.equal(R.threadLineKind(session, human), null, 'no thread end');
+  assert.equal(R.threadLineKind('s:a', 't:1'), null, 'ids before the library resolves them');
+});
+
+test('g5LinkWidth: the agents rule, by the liveliness of the thread', () => {
+  const W = (o) => R.g5LinkWidth({ kind: 'agent', active: false, working: false, heat: 0, hovered: false, ...o });
+  assert.equal(W({ active: true }), 1.0);
+  assert.equal(W({ active: true, working: true }), 1.5);
+  assert.equal(W({ heat: 0.3 }), 0.5, 'warm');
+  assert.equal(W({ heat: 0.1 }), 0.3, 'cold');
+  assert.equal(W({ active: true, hovered: true }), 1.5, 'hovered: +0.5');
+  assert.equal(R.g5LinkWidth({ kind: 'human', active: true, heat: 1, hovered: true }), 0,
+    'the human line stays the thin one');
+});
+
+test('the scene reads both helpers; no guest-specific weaker line is left', () => {
+  assert.match(SCENE, /return threadLineKind\(l\.source, l\.target\) === 'human';/);
+  assert.match(SCENE, /return threadLineKind\(l\.source, l\.target\) === 'agent';/);
+  assert.match(SCENE, /return g5LinkWidth\(\{\s*\n\s*kind: threadLineKind\(l\.source, l\.target\),/);
+  assert.ok(!/invite \? 0\.7 \* DA\.trait/.test(SCENE), 'the fixed 0.7 guest width is gone');
+  assert.ok(!/H\.invite \? \(!openGuest\(H\)/.test(SCENE), 'the amber guest opacity is gone');
+  assert.ok(!/guestArc/.test(SCENE), 'no dashed arc for guests in the vaulted rendering');
+});
