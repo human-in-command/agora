@@ -909,7 +909,9 @@ func TestGH16_HideFolderNameInPublicAgentNamesPG17(t *testing.T) {
 		}
 
 		// Verify Alice's view: Alice sees her OWN agent in clear ("api-claude@workstation"),
-		// Bob's leave masked as "Bob API · Claude Code", and ambiguous withdrawal masked.
+		// Bob's leave masked as "Bob API · Claude Code", and ambiguous withdrawal kept as
+		// "api-claude" (she already owns an agent with that exact bare name, so nothing leaks
+		// and her own historical lines are never rewritten to Bob's project name).
 		rAliceMsgs, aliceMsgsBody, rawAliceMsgs := doJSON(http.MethodGet, fmt.Sprintf("/api/v3/threads/%d/messages?after=0", homTID), nil, uiAlice)
 		if rAliceMsgs.StatusCode != http.StatusOK {
 			t.Fatalf("alice homonym messages: status=%d body=%s", rAliceMsgs.StatusCode, rawAliceMsgs)
@@ -931,14 +933,15 @@ func TestGH16_HideFolderNameInPublicAgentNamesPG17(t *testing.T) {
 					t.Errorf("Alice should see Bob's leave masked as Bob API · Claude Code, got %q", content)
 				}
 			case ambigWithdrawMsgID:
-				if strings.Contains(content, "api-claude") {
-					t.Errorf("ambiguous historical withdrawal must be masked for Alice, got %q", content)
+				if !strings.Contains(content, "api-claude") || strings.Contains(content, "Bob API") {
+					t.Errorf("Alice owns api-claude: ambiguous bare-name withdrawal must not be rewritten to Bob's project, got %q", content)
 				}
 			}
 		}
 
 		// Verify Bob's view: Bob sees his OWN agent in clear ("api-claude@workstation"),
-		// Alice's leave masked as "Alice API · Claude Code", and ambiguous withdrawal masked.
+		// Alice's leave masked as "Alice API · Claude Code", and ambiguous withdrawal kept as
+		// "api-claude" (he already owns an agent with that exact bare name).
 		rBobMsgs, bobMsgsBody, rawBobMsgs := doJSON(http.MethodGet, fmt.Sprintf("/api/v3/threads/%d/messages?after=0", homTID), nil, uiBob)
 		if rBobMsgs.StatusCode != http.StatusOK {
 			t.Fatalf("bob homonym messages: status=%d body=%s", rBobMsgs.StatusCode, rawBobMsgs)
@@ -960,9 +963,52 @@ func TestGH16_HideFolderNameInPublicAgentNamesPG17(t *testing.T) {
 					t.Errorf("Bob should see Alice's leave masked as Alice API · Claude Code, got %q", content)
 				}
 			case ambigWithdrawMsgID:
-				if strings.Contains(content, "api-claude") {
-					t.Errorf("ambiguous historical withdrawal must be masked for Bob, got %q", content)
+				if !strings.Contains(content, "api-claude") || strings.Contains(content, "Alice API") {
+					t.Errorf("Bob owns api-claude: ambiguous bare-name withdrawal must not be rewritten to Alice's project, got %q", content)
 				}
+			}
+		}
+
+		// Delivery to Bob's agent on homTID follows the exact same rule: Alice's leave is
+		// masked, while the ambiguous bare-name withdrawal matching Bob's own agent name is not
+		// rewritten to Alice's project name.
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO thread_participants (thread_id, agent_id, session_id, role, joined_at, reads_from)
+			VALUES ($1, $2, $3, 'member', $4, 0)
+			ON CONFLICT DO NOTHING
+		`, homTID, bobAgentID, sessBobID, now); err != nil {
+			t.Fatalf("add bobAgent to homTID for delivery check: %v", err)
+		}
+		homDeliv, err := orchRepo.FetchUndeliveredItems(ctx, domain.DeliverySessionState{
+			SessionID:   sessBobID,
+			AgentID:     bobAgentID,
+			MachineID:   machBob,
+			OwnerUserID: bobID,
+		}, 0, 0, 50)
+		if err != nil {
+			t.Fatalf("FetchUndeliveredItems(homTID): %v", err)
+		}
+		for _, it := range homDeliv {
+			switch it.MessageID {
+			case aliceLeaveMsgID:
+				if !strings.Contains(it.Content, "Alice API · Claude Code") || strings.Contains(it.Content, "api-claude") {
+					t.Errorf("delivery of Alice's leave to Bob must be masked, got %q", it.Content)
+				}
+			case ambigWithdrawMsgID:
+				if !strings.Contains(it.Content, "api-claude") || strings.Contains(it.Content, "Alice API") {
+					t.Errorf("delivery of ambiguous bare-name withdrawal to Bob (who owns api-claude) must not be rewritten to Alice's project, got %q", it.Content)
+				}
+			}
+		}
+
+		// Gateway (guest owns no agent) MUST still mask the ambiguous bare-name withdrawal.
+		gwHomRows, err := contentRepo.ListGatewayMessages(ctx, homTID, nil, 0, 100)
+		if err != nil {
+			t.Fatalf("ListGatewayMessages(homTID): %v", err)
+		}
+		for _, row := range gwHomRows {
+			if row.Message.ID == ambigWithdrawMsgID && strings.Contains(row.Message.Content, "api-claude") {
+				t.Errorf("gateway view must still mask bare-name withdrawal for guests, got %q", row.Message.Content)
 			}
 		}
 

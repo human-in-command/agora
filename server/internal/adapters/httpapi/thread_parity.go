@@ -208,6 +208,19 @@ func masksForSystemMessage(
 		if _, ok := matchedHandles[h]; ok {
 			continue
 		}
+		// If the viewer already owns an agent with this exact handle in scope,
+		// leaving the handle unmasked leaks nothing and preserves the owner's
+		// own historical system lines.
+		viewerOwnsHandle := false
+		for _, ident := range agentsMap {
+			if ident.Handle == h && ident.OwnerUserID == viewerUserID {
+				viewerOwnsHandle = true
+				break
+			}
+		}
+		if viewerOwnsHandle {
+			continue
+		}
 		for id, ident := range agentsMap {
 			if ident.Handle == h {
 				addMask(id, ident)
@@ -216,6 +229,18 @@ func masksForSystemMessage(
 	}
 	for _, bn := range refs.BareNames {
 		if _, ok := matchedBare[bn]; ok {
+			continue
+		}
+		// Same rule for bare names (e.g. historical withdrawal lines): never
+		// replace a bare name the viewer already owns with a colleague's project.
+		viewerOwnsBare := false
+		for _, ident := range agentsMap {
+			if ident.Name == bn && ident.OwnerUserID == viewerUserID {
+				viewerOwnsBare = true
+				break
+			}
+		}
+		if viewerOwnsBare {
 			continue
 		}
 		for id, ident := range agentsMap {
