@@ -1928,7 +1928,6 @@ export function contextFilterWindow(sessions, threads, filter) {
   for (const t of ts) {
     if (!t || !(t.awaits_me || t.my_wakeup)) continue;
     for (const p of t.sessions || []) if (p && p.code) awaitingCodes.add(p.code);
-    for (const c of t.members || []) if (c) awaitingCodes.add(c);
   }
   const keptSessions = ss.filter((s) => s && (matchesContextFilter(s.context_tags, filter)
     || !!s.delivery_blocked || awaitingCodes.has(s.code)));
@@ -2111,18 +2110,18 @@ export function contextFilterOverview(ov, filter) {
 }
 
 /**
- * Drops `/api/v3/ui/recent` messages and deliveries belonging to threads or sessions known
- * as hidden under `filter` in `rawOverview`. Unknown ids (a brand-new visible thread or
- * session) stay so live updates still reread; hidden ones no longer trigger reload loops.
+ * Drops `/api/v3/ui/recent` messages and deliveries belonging to threads known as hidden
+ * under `filter` in `rawOverview`. Filters on `thread_id` only so a hidden session writing
+ * in a visible (e.g. untagged or dual-context) thread never loses its electron or delivery
+ * update; unknown thread ids stay so brand-new visible threads still reread.
  */
 export function filterRecentByContext(recent, rawOverview, filter) {
   if (!recent || !rawOverview || !rawOverview.window || !isFiltering(filter)) return recent;
   const rawW = rawOverview.window;
   const ctx = contextFilterWindow(rawW.sessions, rawW.threads, filter);
-  const { hiddenCodes, hiddenThreadIds } = hiddenWindowSets(rawW, ctx.sessions, ctx.threads);
-  if (!hiddenCodes.size && !hiddenThreadIds.size) return recent;
-  const keep = (x) => x && !hiddenThreadIds.has(x.thread_id)
-    && !(x.session_code && hiddenCodes.has(x.session_code));
+  const { hiddenThreadIds } = hiddenWindowSets(rawW, ctx.sessions, ctx.threads);
+  if (!hiddenThreadIds.size) return recent;
+  const keep = (x) => x && !hiddenThreadIds.has(x.thread_id);
   return {
     ...recent,
     items: Array.isArray(recent.items) ? recent.items.filter(keep) : recent.items,
@@ -2131,8 +2130,11 @@ export function filterRecentByContext(recent, rawOverview, filter) {
 }
 
 /**
- * Filters `/api/v3/pulse` rows (`{a, s}`) for the Network watch drawer: uses `s.context_tags`
- * when served, else drops sessions known as hidden under `filter` in `rawOverview.window`.
+ * Filters `/api/v3/pulse` rows (`{a, s}`) for the Network watch drawer so it shows the same
+ * sessions as the scene: any session kept by `contextFilterWindow` (including one kept
+ * because an awaited thread needs the human) stays even when its own `context_tags` belong
+ * to the other side; otherwise `s.context_tags` is checked when served, falling back to
+ * dropping sessions known as hidden in `rawOverview.window`.
  */
 export function contextFilterPulseLines(lines, rawOverview, filter) {
   const list = Array.isArray(lines) ? lines : [];
@@ -2142,7 +2144,7 @@ export function contextFilterPulseLines(lines, rawOverview, filter) {
   const rawThreads = (rawW && rawW.threads) || [];
   const ctx = contextFilterWindow(rawSessions, rawThreads, filter);
   const keptIds = new Set(ctx.sessions.map((s) => s.session_id).filter((id) => id != null));
-  const { hiddenCodes } = hiddenWindowSets(rawW, ctx.sessions, ctx.threads);
+  const { keptCodes, hiddenCodes } = hiddenWindowSets(rawW, ctx.sessions, ctx.threads);
   const hiddenIds = new Set();
   for (const s of rawSessions) {
     if (s && s.session_id != null && !keptIds.has(s.session_id)) hiddenIds.add(s.session_id);
@@ -2150,6 +2152,9 @@ export function contextFilterPulseLines(lines, rawOverview, filter) {
   return list.filter((row) => {
     const s = row && row.s;
     if (!s) return false;
+    if ((s.session_id != null && keptIds.has(s.session_id)) || (s.code && keptCodes.has(s.code))) {
+      return true;
+    }
     if (Array.isArray(s.context_tags)) {
       return matchesContextFilter(s.context_tags, filter) || !!s.delivery_blocked;
     }

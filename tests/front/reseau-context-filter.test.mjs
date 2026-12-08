@@ -26,11 +26,10 @@ const THR = (id, tags, extra = {}) => ({ id, context_tags: tags, state: 'open', 
 const sessions = [
   SESS('w1', ['work']), SESS('p1', ['personal']), SESS('b1', ['personal', 'work']), SESS('u1', []),
   SESS('p2', ['personal'], { delivery_blocked: 'no deliverer' }), SESS('p3', ['personal']),
-  SESS('p4', ['personal']),
 ];
 const threads = [
   THR(1, ['work']), THR(2, ['personal']), THR(3, []),
-  THR(4, ['personal'], { awaits_me: true, sessions: [{ code: 'p3', messages: 2 }], members: ['p4'] }),
+  THR(4, ['personal'], { awaits_me: true, sessions: [{ code: 'p3', messages: 2 }] }),
   THR(5, ['personal'], { my_wakeup: true }),
 ];
 
@@ -41,10 +40,10 @@ test('Pro + Perso: everything stays, nothing counted hidden', () => {
   assert.deepEqual(r.hidden, { sessions: 0, threads: 0 });
 });
 
-test('Pro: personal-only projects leave with their sessions and threads (mute members of awaited threads stay)', () => {
+test('Pro: personal-only projects leave with their sessions and threads', () => {
   const r = R.contextFilterWindow(sessions, threads, C.filterForMode('work'));
-  assert.deepEqual(r.sessions.map((s) => s.code), ['w1', 'b1', 'u1', 'p2', 'p3', 'p4'],
-    'p1 leaves; untagged and both-sides stay; blocked p2 and awaited-thread participants p3/p4 stay');
+  assert.deepEqual(r.sessions.map((s) => s.code), ['w1', 'b1', 'u1', 'p2', 'p3'],
+    'p1 leaves; untagged and both-sides stay; blocked p2 and awaited-thread participant p3 stay');
   assert.deepEqual(r.threads.map((t) => t.id), [1, 3, 4, 5],
     'thread 2 leaves; untagged 3, awaited 4 and the human wake-up 5 stay');
   assert.deepEqual(r.hidden, { sessions: 1, threads: 1 });
@@ -52,7 +51,7 @@ test('Pro: personal-only projects leave with their sessions and threads (mute me
 
 test('Perso: work-only projects leave', () => {
   const r = R.contextFilterWindow(sessions, threads, C.filterForMode('personal'));
-  assert.deepEqual(r.sessions.map((s) => s.code), ['p1', 'b1', 'u1', 'p2', 'p3', 'p4']);
+  assert.deepEqual(r.sessions.map((s) => s.code), ['p1', 'b1', 'u1', 'p2', 'p3']);
   assert.deepEqual(r.threads.map((t) => t.id), [2, 3, 4, 5]);
   assert.deepEqual(r.hidden, { sessions: 1, threads: 1 });
 });
@@ -168,57 +167,63 @@ test('contextFilterOverview drops personal sharing teams and liaisons so B2 ring
   assert.deepEqual(S.sharedThreadsList(workOv), []);
 });
 
-test('filterRecentByContext drops hidden activity while keeping visible and brand-new events', () => {
+test('filterRecentByContext filters on thread_id only so visible threads never lose events from hidden sessions', () => {
   const rawOv = {
     window: {
       sessions: [
         SESS('w1', ['work']),
         SESS('p1', ['personal'], { handoff_codes: ['p0'] }),
       ],
-      threads: [THR(1, ['work']), THR(2, ['personal'])],
+      threads: [THR(1, ['work']), THR(2, ['personal']), THR(3, [])],
     },
   };
   const recent = {
     items: [
       { id: 1, thread_id: 1, session_code: 'w1' },
       { id: 2, thread_id: 2, session_code: 'p1' },
-      { id: 3, thread_id: 1, session_code: 'p0' },
+      { id: 3, thread_id: 3, session_code: 'p1' },
       { id: 4, thread_id: 999, session_code: 'new1' },
     ],
     deliveries: [
       { thread_id: 1, session_code: 'w1', upto: 1 },
       { thread_id: 2, session_code: 'p1', upto: 2 },
+      { thread_id: 3, session_code: 'p1', upto: 3 },
       { thread_id: 999, session_code: 'new1', upto: 4 },
     ],
   };
 
   assert.equal(R.filterRecentByContext(recent, rawOv, C.filterForMode('both')), recent);
   const filtered = R.filterRecentByContext(recent, rawOv, C.filterForMode('work'));
-  assert.deepEqual(filtered.items.map((x) => x.id), [1, 4],
-    'hidden thread 2 and hidden handoff code p0 are dropped; visible 1 and brand-new 999 stay');
-  assert.deepEqual(filtered.deliveries.map((x) => x.thread_id), [1, 999]);
+  assert.deepEqual(filtered.items.map((x) => x.id), [1, 3, 4],
+    'hidden thread 2 is dropped; visible 1, untagged 3 written by personal session p1, and brand-new 999 stay');
+  assert.deepEqual(filtered.deliveries.map((x) => x.thread_id), [1, 3, 999]);
 });
 
-test('contextFilterPulseLines filters watch-drawer sessions via context_tags or raw overview', () => {
+test('contextFilterPulseLines matches the scene, keeping awaited-thread sessions even with personal context_tags', () => {
   const rawOv = {
     window: {
       sessions: [
         SESS('w1', ['work'], { session_id: 10 }),
         SESS('p1', ['personal'], { session_id: 20 }),
+        SESS('pAwaited', ['personal'], { session_id: 25 }),
       ],
-      threads: [],
+      threads: [
+        THR(4, ['personal'], { awaits_me: true, sessions: [{ code: 'pAwaited', messages: 1 }] }),
+      ],
     },
   };
   const lines = [
     { a: { handle: 'work@host' }, s: { session_id: 10, code: 'w1' } },
     { a: { handle: 'perso@host' }, s: { session_id: 20, code: 'p1' } },
+    { a: { handle: 'awaited@host' }, s: { session_id: 25, code: 'pAwaited', context_tags: ['personal'] } },
     { a: { handle: 'tagged@host' }, s: { session_id: 30, code: 'p2', context_tags: ['personal'] } },
     { a: { handle: 'blocked@host' }, s: { session_id: 31, code: 'p3', context_tags: ['personal'], delivery_blocked: 'err' } },
     { a: { handle: 'untagged@host' }, s: { session_id: 40, code: 'u1' } },
   ];
   assert.equal(R.contextFilterPulseLines(lines, rawOv, C.filterForMode('both')), lines);
   const kept = R.contextFilterPulseLines(lines, rawOv, C.filterForMode('work'));
-  assert.deepEqual(kept.map((x) => x.s.code), ['w1', 'p3', 'u1']);
+  assert.deepEqual(kept.map((x) => x.s.code), ['w1', 'pAwaited', 'p3', 'u1'],
+    'awaited-thread session pAwaited stays alongside work w1, blocked p3 and untagged u1');
 });
 
 test('G5 regression: resetting memory on context filter switch leaves zero ghost islands', () => {
