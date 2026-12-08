@@ -879,7 +879,7 @@ export function agentName(c) {
 }
 
 /** Lowercase, without accents: the compared form of a card search. */
-function foldCard(v) {
+export function foldCard(v) {
   return String(v || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 }
 

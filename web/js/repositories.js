@@ -18,6 +18,8 @@
 
 import { $, api, clear, errorBox, h, when } from './core.js';
 import { tn, tp } from './i18n-pure.js';
+import { filterByContext, nextTags, tagPills, contextLabels, cleanTags } from './context-filter-pure.js';
+import { currentContextFilter } from './context-filter.js';
 import {
   FILTERS,
   activeMandate,
@@ -256,7 +258,31 @@ function activeWhoHandlesFor(query) {
 }
 
 function visibleRepositories(items, filter, query) {
-  return mergeWhoHandlesResults(items, activeWhoHandlesFor(query), filter, query);
+  const scoped = filterByContext(items, currentContextFilter());
+  return mergeWhoHandlesResults(scoped, activeWhoHandlesFor(query), filter, query);
+}
+
+// One click on a Work / Personal pill saves the new tag list of the project.
+async function setContextTags(repo, which) {
+  const tags = nextTags(repo.context_tags, which);
+  try {
+    const updated = await api('PUT', `/api/v3/ui/projects/${repo.id}/context-tags`, { context_tags: tags });
+    repo.context_tags = cleanTags(updated && updated.context_tags);
+    setFeedback('');
+  } catch (e) {
+    setFeedback((e.body && e.body.why) || e.message, 'bad');
+  }
+  render();
+}
+
+function renderContextTags(repo) {
+  return h('span', { class: 'rp-ctx-tags', role: 'group', 'aria-label': contextLabels().tag_group },
+    ...tagPills(repo.context_tags).map((p) => h('button', {
+      class: 'rp-ctx-pill' + (p.on ? ' on' : ''), type: 'button', 'aria-pressed': p.on ? 'true' : 'false',
+      'data-context-tag': p.tag,
+      onclick: (ev) => { ev.stopPropagation(); setContextTags(repo, p.tag); },
+      onkeydown: (ev) => ev.stopPropagation(),
+    }, p.on ? h('span', { class: 'rp-ctx-check', 'aria-hidden': 'true', text: '✓' }) : null, p.label)));
 }
 
 function scheduleWhoHandlesSearch(query) {
@@ -565,6 +591,7 @@ function renderRepoCards(gridEl, visible) {
       ),
       heading !== r.display_name ? h('div', { class: 'rp-item-name', text: r.display_name }) : null,
       h('div', { class: 'rp-item-mission', text: mission }),
+      renderContextTags(r),
       actText ? h('div', { class: 'rp-card-activity', text: actText }) : null,
       h('div', { class: 'rp-card-footer' },
         h('div', { class: 'rp-card-hosts' },
@@ -1587,3 +1614,6 @@ function renderCreateForm() {
     ),
   );
 }
+
+// The header switches changed: the project list is drawn again with the new filter.
+addEventListener('agora:context-filter', () => { if ($('#view-depots') && overview) render(); });

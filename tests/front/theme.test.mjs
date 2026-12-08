@@ -544,6 +544,27 @@ cas('mobile : onglets en bas, sous le pouce — fixés, zone sûre, cibles de 44
   assert.match(decl('#app', 'padding-bottom') || '', /env\(safe-area-inset-bottom\)/, 'la page s’arrête au-dessus de la barre');
 });
 
+// GH #3: an opacity below 1 on text lowers its contrast under what the token tests
+// measure (--muted × 0.6 fails in every palette). On the Machines screen and its inventory
+// lines, no rule that carries text may lower it; a disabled control may, and so may the
+// listed decorations without text.
+cas('Machines screen: no opacity below 1 on text (#view-postes, .inv-, .dp-)', () => {
+  const SCOPE = /#view-postes|\.inv-|\.dp-/;
+  const ALLOWED = /:disabled|\[aria-disabled/;
+  const NO_TEXT = ['.mc-bar i', '.mc-sl-pt', '.mc-projet-case', '::before', '::after', '.mc-ic'];
+  const offenders = [];
+  for (const { sel, corps } of regles(CSS)) {
+    if (!SCOPE.test(sel)) continue;
+    for (const [, v] of corps.matchAll(/(?<![\w-])opacity\s*:\s*([\d.]+)/g)) {
+      if (Number(v) >= 1) continue;
+      const parts = sel.split(',').map((x) => x.trim()).filter((x) => SCOPE.test(x)
+        && !ALLOWED.test(x) && !NO_TEXT.some((d) => x.endsWith(d)));
+      if (parts.length) offenders.push(`${parts.join(', ')} { opacity: ${v} }`);
+    }
+  }
+  assert.deepEqual(offenders, [], 'text keeps full opacity: use color: var(--muted) and a non-colour cue');
+});
+
 // The contrast table, for the report: node tests/front/theme.test.mjs --rapport
 if (process.argv.includes('--rapport')) {
   for (const [nom, j] of TOUTES_PALETTES) {

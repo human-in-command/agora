@@ -258,7 +258,7 @@ func (r *UIRepo) GetForYou(ctx context.Context, userID int64, platformAdmin bool
 
 	// 3. Unresolved project alerts for the user.
 	alertRows, err := r.q(ctx).Query(ctx, `
-		SELECT a.id, a.repository_id, r.canonical_key, r.display_name,
+		SELECT a.id, a.repository_id, r.canonical_key, r.display_name, r.context_tags,
 		       a.kind, a.base_version, a.new_version, a.actor_label, a.reason, a.created_at
 		FROM repository_alerts a
 		JOIN repositories r ON r.id = a.repository_id
@@ -274,7 +274,7 @@ func (r *UIRepo) GetForYou(ctx context.Context, userID int64, platformAdmin bool
 	for alertRows.Next() {
 		var item ports.UIProjectAlert
 		if err := alertRows.Scan(
-			&item.ID, &item.RepositoryID, &item.RepositoryKey, &item.RepositoryName,
+			&item.ID, &item.RepositoryID, &item.RepositoryKey, &item.RepositoryName, &item.ContextTags,
 			&item.Kind, &item.BaseVersion, &item.NewVersion, &item.ActorLabel,
 			&item.Reason, &item.CreatedAt,
 		); err != nil {
@@ -340,7 +340,7 @@ func (r *UIRepo) GetForYou(ctx context.Context, userID int64, platformAdmin bool
 
 	// 5. Unresolved project drifts for the user.
 	driftRows, err := r.q(ctx).Query(ctx, `
-		SELECT d.id, d.repository_id, r.canonical_key, r.display_name,
+		SELECT d.id, d.repository_id, r.canonical_key, r.display_name, r.context_tags,
 		       d.machine_id, m.name, d.kind, d.subject, d.summary, d.detected_at
 		FROM repository_drifts d
 		JOIN repositories r ON r.id = d.repository_id
@@ -357,7 +357,7 @@ func (r *UIRepo) GetForYou(ctx context.Context, userID int64, platformAdmin bool
 	for driftRows.Next() {
 		var item ports.UIProjectDrift
 		if err := driftRows.Scan(
-			&item.ID, &item.RepositoryID, &item.RepositoryKey, &item.RepositoryName,
+			&item.ID, &item.RepositoryID, &item.RepositoryKey, &item.RepositoryName, &item.ContextTags,
 			&item.MachineID, &item.MachineName, &item.Kind, &item.Subject,
 			&item.Summary, &item.DetectedAt,
 		); err != nil {

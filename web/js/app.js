@@ -176,6 +176,7 @@ import { refFromPath } from './documents-screen-pure.js';
 import { startPlans } from './plans.js';
 import { startActivity, followRevisionActivity } from './activity.js';
 import { startSuccessorAuto } from './auto-handoff.js';
+import { startContextFilter } from './context-filter.js';
 import { loadAdminToken, loadLogins } from './admin.js';
 import { loadAdminConsole, syncAdminChrome } from './admin-console.js';
 import { startTelemetrie, measureRenderedView } from './telemetry.js';
@@ -1049,6 +1050,7 @@ function showApp(user, ready) {
   startPlans(); // the header plans, at their own cadence
   startActivity(); // who is working, in the header and the thread
   startSuccessorAuto(); // the automatic handoff switch, in the header
+  startContextFilter(); // the Work / Personal switches, next to it
   startTelemetrie(); // front auditor (freezes, API waits, slow renderings)
   followMachines(); // without a machine, neither Network, Conso., Sessions nor Machines
   startPolling();

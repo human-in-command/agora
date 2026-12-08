@@ -111,6 +111,7 @@
      token; their composed contrast is computed. */
   --accent-2: #3fd9ff;        /* the cyan of the gradient: links, "new" dot */
   --accent-2-rgb: 63,217,255;
+  --wakeup: #59d8ff;        /* the clock and time of an armed wake-up (Network view): cold cyan, never the gold of humans */
   --grad-1: #8f8dff;          /* gradient of strong actions (Send, New thread) */
   --grad-2: #5c9dff;
   --grad-3: #3fd9ff;
@@ -199,6 +200,7 @@
   --bad-fond: #f6d5dc;
   --accent-2: #05698f;
   --accent-2-rgb: 5,105,143;
+  --wakeup: #045f7d;
   --grad-1: #5a45e0;
   --grad-2: #3d63e6;
   --grad-3: #05698f;
@@ -243,6 +245,7 @@
   --ligne-forte: #21483f;
   --accent-2: #f0bf4c;
   --accent-2-rgb: 240,191,76;
+  --wakeup: #59d8ff;
   --grad-1: #2fb8a0;
   --grad-2: #4fe0c0;
   --grad-3: #f0bf4c;
@@ -283,6 +286,7 @@
   --ligne-forte: #433238;
   --accent-2: #e6b86a;
   --accent-2-rgb: 230,184,106;
+  --wakeup: #59d8ff;
   --grad-1: #df7d46;
   --grad-2: #e8945a;
   --grad-3: #f0c26b;
@@ -323,6 +327,7 @@
   --ligne-forte: #352f54;
   --accent-2: #f08cc8;
   --accent-2-rgb: 240,140,200;
+  --wakeup: #59d8ff;
   --grad-1: #9f7aea;
   --grad-2: #b78cff;
   --grad-3: #f08cc8;
@@ -365,6 +370,7 @@
   --ligne-forte: #3e372e;
   --accent-2: #dfb97a;
   --accent-2-rgb: 223,185,122;
+  --wakeup: #59d8ff;
   --grad-1: #8fb580;
   --grad-2: #a6c796;
   --grad-3: #dfb97a;
@@ -462,6 +468,7 @@
   --bad-fond: #44221d;
   --accent-2: #b9c4d4;
   --accent-2-rgb: 185,196,212;
+  --wakeup: #59d8ff;
   --grad-1: #fbf9f4;
   --grad-2: #e6e3dc;
   --grad-3: #bdbab3;
@@ -543,6 +550,7 @@
   --bad-fond: #f4dbd5;
   --accent-2: #4a45c4;
   --accent-2-rgb: 74,69,196;
+  --wakeup: #045f7d;
   --grad-1: #17181a;
   --grad-2: #1e2024;
   --grad-3: #292c30;
@@ -609,6 +617,7 @@
   --bad-fond: #f6d5dc;
   --accent-2: #825500;
   --accent-2-rgb: 130,85,0;
+  --wakeup: #045f7d;
   --grad-1: #096956;
   --grad-2: #0c7060;
   --grad-3: #7a5000;
@@ -670,6 +679,7 @@
   --bad-fond: #f5d5da;
   --accent-2: #7f5005;
   --accent-2-rgb: 127,80,5;
+  --wakeup: #045f7d;
   --grad-1: #963d14;
   --grad-2: #994418;
   --grad-3: #7d4f06;
@@ -731,6 +741,7 @@
   --bad-fond: #f6d5dc;
   --accent-2: #465066;
   --accent-2-rgb: 70,80,102;
+  --wakeup: #045f7d;
   --grad-1: #232834;
   --grad-2: #343c4d;
   --grad-3: #475166;
@@ -792,6 +803,7 @@
   --bad-fond: #f6d5dc;
   --accent-2: #763599;
   --accent-2-rgb: 118,53,153;
+  --wakeup: #045f7d;
   --grad-1: #4c38b0;
   --grad-2: #5d3eb5;
   --grad-3: #763599;
@@ -3146,7 +3158,7 @@ button.link {
   border: 1px solid var(--line); }
 /* the clock and the time of the next wake-up, before the thread subject */
 .glabel .gl-wakeup { display: inline-flex; align-items: center; gap: 2px; margin-right: 5px; vertical-align: -1px;
-  color: var(--accent-2); font: 500 10.5px var(--mono); font-style: normal; font-variant-numeric: tabular-nums; }
+  color: var(--wakeup); font: 500 10.5px var(--mono); font-style: normal; font-variant-numeric: tabular-nums; }
 .glabel .gl-wakeup .ic-clock { width: 11px; height: 11px; }
 /* names always visible — discreet for agents, highlighted for the human. */
 .glabel.agent { font-size: 11.5px; color: var(--muted); background: rgba(var(--bg-rgb),.55); }
@@ -5195,7 +5207,9 @@ textarea.pt-field { resize: vertical; min-height: 56px; }
 .inv-actions { display: flex; gap: 6px; margin-left: auto; }
 .inv-actions .btn.small { min-height: 28px; padding: 0 10px; font-size: 12px; }
 .inv-line.a-confirmer { box-shadow: inset 2px 0 0 var(--warn); padding-left: 8px; }
-.inv-line.exclu .inv-what { opacity: .6; }
+/* excluded: the text steps down to --muted (full opacity keeps 4.5:1), the
+   name loses its weight and the state tag says it without colour (GH #3). */
+.inv-line.exclu .inv-what, .inv-line.exclu .inv-what b { color: var(--muted); font-weight: 500; }
 .inv-msg { flex-basis: 100%; }
 .inv-msg:empty { display: none; }
 /* one checkbox per repository, filed under its root; the "Trust new
@@ -5240,7 +5254,7 @@ textarea.pt-field { resize: vertical; min-height: 56px; }
 .dp-option { font-size: 12.5px; color: var(--text); flex: 0 1 auto; }
 /* ticked but missing from disk — the name greyed, the box stays filled (it
    can be unticked), the reason readable below. */
-.dp-line.manquant .inv-what { opacity: .55; }
+.dp-line.manquant .inv-what, .dp-line.manquant .inv-what b { color: var(--muted); font-weight: 500; font-style: italic; }
 .dp-line.manquant .dp-note { color: var(--muted); }
 @media (pointer: coarse) {
   .dp-slot, .dp-option { min-height: 44px; align-items: center; }
@@ -6262,17 +6276,53 @@ button.fp-chip-b { cursor: pointer; }
 #view-postes .mc-ic { width: 16px; height: 16px; flex: none; }
 #view-postes .tag.op { color: var(--live); border-color: rgba(var(--live-rgb),.3); background: rgba(var(--live-rgb),.06); }
 
-/* -- the card of a machine: full width, its head, then three columns always
-   visible — Tools, Repositories, Sessions — each of which scrolls on its
-   own; stacked on a phone. -- */
+/* -- the card of a machine (GH #3): one compact line — its toggle (name,
+   system), tags, "N to decide", connector — and its counts; unfolded, four
+   tabs (Sessions, Projects, Tools, Settings), one list at a time, full width:
+   the page is the only scroll. -- */
 #view-postes .machines-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
-#view-postes .mc { margin: 0; padding: 20px 20px 16px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-#view-postes .mc-t { display: flex; align-items: center; gap: 12px; min-width: 0; }
+#view-postes .machines-cards { gap: 12px; }
+#view-postes .mc { margin: 0; padding: 14px 18px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+#view-postes .mc.open { padding-bottom: 16px; gap: 12px; }
+#view-postes .mc-t { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; min-width: 0; }
+#view-postes .mc-h { flex: 1 1 260px; min-width: 0; margin: 0; font: inherit; }
+#view-postes .mc-toggle { display: flex; align-items: center; gap: 12px; width: 100%; min-width: 0; padding: 2px 0;
+  background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+#view-postes .mc-toggle > .mc-ic-chevron { width: 16px; height: 16px; color: var(--muted); transition: transform .15s ease; }
+#view-postes .mc-toggle[aria-expanded="true"] > .mc-ic-chevron { transform: rotate(90deg); }
+#view-postes .mc-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 8px; }
+#view-postes .mc-counts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding-left: 80px;
+  font-size: 12.5px; color: var(--muted); }
+#view-postes .mc-counts b { color: var(--text); font-weight: 600; }
+#view-postes .mc-counts .mc-col-states { margin-left: 0; }
+#view-postes .mc-body { border-top: 1px solid var(--edging); padding-top: 4px; }
+/* the tabs: a segmented row, the active one underlined in --accent */
+#view-postes .mc-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--edging); margin-bottom: 12px; }
+#view-postes .mc-tab { flex: 0 1 auto; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px;
+  background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; color: var(--muted);
+  font: 500 13px var(--sans); cursor: pointer; }
+#view-postes .mc-tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+#view-postes .mc-tab:hover { color: var(--text); }
+#view-postes .mc-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 6px; }
+#view-postes .mc-tab-n { font: 11px var(--mono); color: var(--muted); }
+#view-postes .mc-filter { width: min(100%, 440px); min-height: 34px; margin: 0 0 10px; padding: 0 12px; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--panel-2); color: var(--text); font: 13px var(--sans); }
+#view-postes .mc-filter:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+#view-postes .mc-list { display: flex; flex-direction: column; }
+#view-postes .mc-sec + .mc-sec { margin-top: 16px; }
+#view-postes .mc-sec-t { font: 600 10.5px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 0 0 6px; }
+#view-postes .mc-facts { font: 12px var(--mono); color: var(--muted); margin-bottom: 6px; overflow-wrap: anywhere; }
+#view-postes .mc-rsec + .mc-rsec { margin-top: 6px; }
+#view-postes .mc-projet-n { flex: none; font: 11.5px var(--mono); color: var(--muted); }
+#view-postes .mc-sgroup > summary { display: flex; align-items: center; gap: 8px; padding: 5px 0; cursor: pointer; font-size: 13px; }
+#view-postes .mc-sgroup-n { font: 11.5px var(--mono); color: var(--muted); }
+#view-postes .mc-sgroup .mc-sls { padding-left: 14px; }
+#view-postes .mc-start-more { font: 12px var(--mono); color: var(--muted); }
 #view-postes .mc-os { width: 40px; height: 40px; flex: none; border-radius: 13px; display: grid; place-items: center;
   background: var(--panel-2); border: 1px solid var(--edging); color: var(--muted); }
 #view-postes .mc-os .mc-ic { width: 20px; height: 20px; }
 #view-postes .mc-name { min-width: 0; flex: 1; }
-#view-postes .mc-name h3 { font-size: 18px; font-weight: 650; letter-spacing: -.02em; line-height: 1.25; overflow-wrap: anywhere; }
+#view-postes .mc-name-t { display: block; font-size: 18px; font-weight: 650; letter-spacing: -.02em; line-height: 1.25; overflow-wrap: anywhere; }
 #view-postes .mc-sys { display: block; font: 11.5px var(--mono); color: var(--faint); margin-top: 1px; }
 #view-postes .mc-conn { flex: none; display: inline-flex; align-items: center; gap: 7px; padding: 3px 10px;
   font-family: var(--sans); font-size: 12px; white-space: normal; max-width: 50%; }
@@ -6288,36 +6338,62 @@ button.fp-chip-b { cursor: pointer; }
 #view-postes .mc-panel { padding: 4px 14px 12px; border-radius: 14px; background: rgba(var(--bg-rgb),.5); border: 1px solid var(--edging); }
 #view-postes .mc-panel > .inventaire { border-top: none; margin-top: 0; }
 
-/* the three columns */
-#view-postes .mc-cols { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.2fr) minmax(0, 1.2fr);
-  border-top: 1px solid var(--edging); }
-#view-postes .mc-col { min-width: 0; padding: 14px 20px 2px; border-left: 1px solid var(--edging); display: flex; flex-direction: column; }
-#view-postes .mc-col:first-child { border-left: 0; padding-left: 0; }
-#view-postes .mc-col:last-child { padding-right: 0; }
-#view-postes .mc-col-t { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin-bottom: 8px; min-height: 22px; }
-#view-postes .mc-col-t .mc-ic { width: 15px; height: 15px; color: var(--accent); }
-#view-postes .mc-col-t h4 { font: 600 11px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--text); }
-#view-postes .mc-col-n { font: 11px var(--mono); color: var(--faint); }
+/* the "To decide" banner (GH #3): what awaits the user's decision on their own machines,
+   one click per line; a 2 px edge in --warn, the gold hairline in dark Editorial (the
+   human decides; --or-trait only exists there), drawn by a pseudo-element since a
+   border-image loses the rounded card. Not sticky: the badge of each machine brings it
+   back into view. */
+#view-postes .mc-pending { margin: 0 0 18px; padding: 12px 16px 10px 18px; border-radius: 14px;
+  background: var(--panel); border: 1px solid var(--edging); border-left: 2px solid var(--warn); }
+:root[data-theme="sombre"][data-palette="editorial"] #view-postes .mc-pending { position: relative; border-left: 1px solid var(--edging); }
+:root[data-theme="sombre"][data-palette="editorial"] #view-postes .mc-pending::before { content: ''; position: absolute;
+  left: -1px; top: 10px; bottom: 10px; width: 2px; border-radius: 2px; background: var(--or-trait); }
+#view-postes .mc-pending-title { font: 600 11px var(--mono); letter-spacing: .12em; text-transform: uppercase;
+  color: var(--text); margin: 0 0 6px; }
+#view-postes .mc-pending-title:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#view-postes .mc-pending-line { font-size: 13px; padding: 6px 0; }
+#view-postes .mc-pending-kind { flex: none; min-width: 84px; font: 600 10.5px var(--mono); letter-spacing: .08em;
+  text-transform: uppercase; color: var(--muted); }
+#view-postes .mc-pending-machine { flex: none; font: 12px var(--mono); color: var(--text); }
+#view-postes .mc-pending-why { flex-basis: 100%; font-size: 12px; }
+#view-postes .mc-pending-enroll { flex-basis: 100%; }
+#view-postes .mc-pending-enroll .enr-card { margin: 6px 0 0; }
+#view-postes .mc-pending-more { margin-top: 6px; }
+#view-postes .mc-pending .btn[aria-disabled="true"] { cursor: not-allowed; color: var(--muted); }
+#view-postes .mc-decide { flex: none; font: 600 11.5px var(--sans); color: var(--on-accent); background: var(--warn);
+  border: 0; border-radius: 10px; padding: 2px 9px; cursor: pointer; }
+#view-postes .mc-decide:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#view-postes .mc-owner { flex: none; }
+@media (pointer: coarse) {
+  #view-postes .mc-pending .inv-actions .btn.small, #view-postes .mc-pending-more, #view-postes .mc-decide { min-height: 44px; }
+}
+@media (max-width: 640px) {
+  #view-postes .mc-pending { padding: 10px 12px 8px 14px; }
+  #view-postes .mc-pending-line { padding: 10px 0; }
+  #view-postes .mc-pending .inv-actions { margin-left: 0; flex-basis: 100%; }
+  #view-postes .mc-pending .inv-actions .btn { flex: 1 1 0; }
+}
+
 #view-postes .mc-waiting { font: 600 11.5px var(--sans); color: var(--on-accent); background: var(--warn); border-radius: 10px; padding: 1px 8px; white-space: nowrap; }
 #view-postes .mc-waiting.discrete { color: var(--warn); background: none; border: 1px solid rgba(var(--warn-rgb),.45); }
-#view-postes .mc-col-states { margin-left: auto; font-size: 12px; color: var(--faint); }
+#view-postes .mc-col-states { font-size: 12px; color: var(--muted); }
+#view-postes .mc-tabpanel > .mc-col-states { margin-bottom: 6px; }
 #view-postes .mc-col-states .e-ecoute { color: var(--live); }
 #view-postes .mc-col-states .e-occupee { color: var(--accent); }
 #view-postes .mc-col-states .e-pause { color: var(--warn); }
-#view-postes .mc-col-body { max-height: clamp(280px, 50dvh, 640px); overflow-y: auto; overscroll-behavior: contain; padding-right: 6px; padding-bottom: 12px; }
-#view-postes .mc-col .inventaire { border-top: none; margin-top: 0; padding-top: 0; }
-#view-postes .mc-col .inv-title { font: 10.5px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--faint); margin: 12px 0 4px; }
-#view-postes .mc-col .inv-group:first-child > .inv-title:first-child,
-#view-postes .mc-col .inventaire > .inv-group:first-of-type .dp-root:first-child .inv-title { margin-top: 0; }
-#view-postes .mc-col .inv-line { font-size: 13px; padding: 5px 0; }
-#view-postes .mc-col .inv-line.a-confirmer { padding-left: 8px; }
-#view-postes .mc-col .inv-what { flex-basis: 160px; }
+#view-postes .mc-tabpanel .inventaire { border-top: none; margin-top: 0; padding-top: 0; }
+#view-postes .mc-tabpanel .inv-title { font: 10.5px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--faint); margin: 12px 0 4px; }
+#view-postes .mc-tabpanel .inv-group:first-child > .inv-title:first-child,
+#view-postes .mc-tabpanel .inventaire > .inv-group:first-of-type .dp-root:first-child .inv-title { margin-top: 0; }
+#view-postes .mc-tabpanel .inv-line { font-size: 13px; padding: 5px 0; }
+#view-postes .mc-tabpanel .inv-line.a-confirmer { padding-left: 8px; }
+#view-postes .mc-tabpanel .inv-what { flex-basis: 160px; }
 /* the help of the checkboxes moves into the title's tooltip; a repository
    fits on one line (its path and tools cut, whole on hover) */
-#view-postes .mc-col .dp-help { display: none; }
-#view-postes .mc-col .dp-line .dp-slot { align-items: center; }
-#view-postes .mc-col .dp-line.a-confirmer > .tag { display: none; }   /* "To approve (N)" says it above */
-#view-postes .mc-col .dp-line .inv-what { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#view-postes .mc-tabpanel .dp-help { display: none; }
+#view-postes .mc-tabpanel .dp-line .dp-slot { align-items: center; }
+#view-postes .mc-tabpanel .dp-line.a-confirmer > .tag { display: none; }   /* "To approve (N)" says it above */
+#view-postes .mc-tabpanel .dp-line .inv-what { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #view-postes .mc-v { font: 12px var(--mono); color: var(--faint); }
 #view-postes .mc-empty { font-size: 13px; padding: 4px 0; }
 #view-postes .mc-flow { font-size: 12px; color: var(--muted); margin-top: 6px; }
@@ -6331,7 +6407,7 @@ button.fp-chip-b { cursor: pointer; }
 #view-postes .mc-projet.oui .mc-projet-case { background: var(--accent); border-color: var(--accent); }
 #view-postes .mc-projet.exclu .mc-projet-case, #view-postes .mc-projet.manquant .mc-projet-case { border-style: dashed; }
 #view-postes .mc-projet.a-confirmer { box-shadow: inset 2px 0 0 var(--warn); padding-left: 8px; }
-#view-postes .mc-projet.exclu > :not(.mc-projet-case) { opacity: .7; }
+#view-postes .mc-projet.exclu b { color: var(--muted); font-weight: 500; }
 #view-postes .mc-projet b { flex: none; max-width: 45%; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #view-postes .mc-projet .dp-path { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #view-postes .mc-attente { margin-left: 8px; }
@@ -6359,9 +6435,9 @@ button.fp-chip-b { cursor: pointer; }
 #view-postes .machines-enroll > .section-title, #view-postes .machines-enroll > .enr-guide { grid-column: 1 / -1; }
 #view-postes .enr-card { margin: 0; }
 #view-postes .mwithdrawn-list { border: 1px dashed var(--line); border-radius: 14px; padding: 4px 18px; }
-/* a confirmed line is discreet: "Exclude" on hover or by keyboard */
-#view-postes .mc-col .inv-line.discret .inv-actions { opacity: 0; transition: opacity .15s ease; }
-#view-postes .mc-col .inv-line.discret:is(:hover, :focus-within) .inv-actions { opacity: 1; }
+/* a confirmed line is discreet: its "Exclude" stays visible as a quiet text button, outlined on hover or by keyboard (GH #3) */
+#view-postes .mc-tabpanel .inv-line.discret .inv-actions .btn { background: none; border-color: transparent; color: var(--muted); }
+#view-postes .mc-tabpanel .inv-line.discret:is(:hover, :focus-within) .inv-actions .btn { border-color: var(--line); color: var(--text); }
 
 /* the sessions, one line each */
 #view-postes .mc-sls { display: flex; flex-direction: column; }
@@ -6410,13 +6486,22 @@ button.fp-chip-b { cursor: pointer; }
 #view-postes .mc-caps-note { display: block; font-size: 12px; color: var(--faint); margin-top: 2px; }
 #view-postes .mf-caps + .mf-caps { margin-top: 6px; }
 
-/* below the width of the three columns, they stack, without their own
-   scrolling (the page scrolls) */
-@media (max-width: 960px) {
-  #view-postes .mc-cols { grid-template-columns: minmax(0, 1fr); }
-  #view-postes .mc-col, #view-postes .mc-col:first-child, #view-postes .mc-col:last-child { padding: 14px 0 0; border-left: 0; }
-  #view-postes .mc-col + .mc-col { border-top: 1px solid var(--edging); }
-  #view-postes .mc-col-body { max-height: none; overflow: visible; padding-right: 0; }
+/* on a phone the four tabs share the width, full labels, no count (the
+   compact line says it); the counts line loses its indent */
+@media (max-width: 640px) {
+  #view-postes .mc-tabpanel .dp-line .inv-what { white-space: normal; overflow: visible; }
+  #view-postes .mc-tabpanel .dp-line .dp-path { display: block; overflow-wrap: anywhere; }
+  #view-postes .mc-tabpanel .dp-line .dp-slot { align-items: flex-start; flex-basis: 100%; }
+  #view-postes .mc-tab { flex: 1 1 0; justify-content: center; padding: 0 4px; font-size: 13px; text-align: center; }
+  #view-postes .mc-tab-n { display: none; }
+  #view-postes .mc-counts { padding-left: 0; }
+  #view-postes .mc-filter { width: 100%; }
+}
+@media (pointer: coarse) {
+  #view-postes .mc-tab, #view-postes .mc-toggle, #view-postes .mc-filter { min-height: 44px; }
+  #view-postes .mc-tabpanel .dp-slot input { width: 22px; height: 22px; }
+  #view-postes .mc-tabpanel .dp-zdr, #view-postes .mc-tabpanel .inv-actions .btn.small { min-height: 44px; }
+  #view-postes .mc-sgroup > summary { min-height: 44px; }
 }
 
 /* -- the accounts, plans as large gauges (Subscriptions) -- */
@@ -6464,7 +6549,7 @@ button.fp-chip-b { cursor: pointer; }
   #view-postes .mwithdrawn-list { order: 4; }
   #view-postes .machines-head { margin-left: 0; }
   #view-postes .mc-admin-actions { margin-left: 0; }
-  #view-postes .mc { padding: 16px; gap: 14px; }
+  #view-postes .mc { padding: 12px 14px; gap: 8px; }
   :is(#view-postes, #view-abonnements) .cp { padding: 16px; gap: 14px; }
   :is(#view-postes, #view-abonnements) .cp-fens { gap: 10px; }
   :is(#view-postes, #view-abonnements) .cp-fen { padding: 12px; }
@@ -6472,14 +6557,13 @@ button.fp-chip-b { cursor: pointer; }
   :is(#view-postes, #view-abonnements) .cp-fen-h b { font-size: 18px; }
   :is(#view-postes, #view-abonnements) .cp-age { margin-left: 0; flex-basis: 100%; }
   /* the head: the name keeps its line, the state and "To a team…" go below */
-  #view-postes .mc-t { flex-wrap: wrap; row-gap: 10px; }
-  #view-postes .mc-name { flex: 1 1 calc(100% - 52px); }
-  #view-postes .mc-conn { max-width: none; margin-left: 52px; }
+  #view-postes .mc-t { row-gap: 8px; }
+  #view-postes .mc-h { flex-basis: 100%; }
+  #view-postes .mc-conn { max-width: none; }
   #view-postes .mc-team { margin-left: auto; }
 }
 @media (pointer: coarse) {
   #view-postes .mc-team { min-height: 44px; }
-  #view-postes .mc-col .inv-line.discret .inv-actions { opacity: 1; }
 }
 
 /* the handoff note, read from the Sessions view. */
@@ -9745,6 +9829,9 @@ a.docs-g-t:hover { color: var(--accent-2); }
 :root[data-theme="sombre"][data-palette="editorial"] #app :is(.tag, code):not(.humain):not(.qtag) {
   border-color: transparent; background: var(--ed-tag-bg);
 }
+/* that translucent ground is no longer --warn: the dark --on-accent text of a
+   warning tag ("denied" of an enrollment) fell to 1.02:1; it takes --warn. */
+:root[data-theme="sombre"][data-palette="editorial"] #app .tag.warn:not(.humain):not(.qtag) { color: var(--warn); }
 :root[data-theme="sombre"][data-palette="editorial"] .gauge .jg-full,
 :root[data-theme="sombre"][data-palette="editorial"] .plan .gauge .jg-full { background: var(--ed-gauge-ok); }
 :root[data-theme="sombre"][data-palette="editorial"] .gauge.moyen .jg-full,

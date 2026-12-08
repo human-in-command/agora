@@ -35,7 +35,7 @@ const MODULES = ['app.js', 'core.js', 'core-pure.js', 'startup-pure.js', 'for-yo
   'session-actions.js', 'session-actions-pure.js', 'sessions.js', 'usage.js', 'usage-pure.js', 'api-prices.js', 'plans.js',
   'plan-metering.js', 'people.js', 'people-pure.js', 'human-presence-pure.js', 'layouts.js', 'layout-pure.js',
   'one-to-one-thread-pure.js', 'share-pure.js', 'download-pure.js', 'thread-sections-pure.js',
-  'change-pure.js', 'sessions-pure.js', 'handoff-pure.js', 'auto-handoff.js', 'auto-handoff-pure.js', 'machines-pure.js', 'attachments.js', 'attachments-pure.js', 'wakeups-pure.js',
+  'change-pure.js', 'sessions-pure.js', 'handoff-pure.js', 'auto-handoff.js', 'auto-handoff-pure.js', 'machines-pure.js', 'machines-view-pure.js', 'attachments.js', 'attachments-pure.js', 'wakeups-pure.js',
   'reconnect-pure.js', 'neighborhood-pure.js', 'logins-pure.js', 'passkeys-pure.js', 'for-you-pure.js',
   'secret.js', 'secret-pure.js', 'paths-pure.js', 'tints-pure.js', 'model-pure.js',
   'shortcuts-pure.js', 'first-day-pure.js', 'presets-ui.js', 'markdown-pure.js', 'network-pure.js', 'network-g5-pure.js', 'network-icons.js', 'network-column.js', 'network-style.js', 'outils.js', 'wakeups-ui.js',
@@ -48,7 +48,7 @@ const MODULES = ['app.js', 'core.js', 'core-pure.js', 'startup-pure.js', 'for-yo
   'reactions.js', 'reactions-pure.js', 'access-pure.js', 'permission-pure.js', 'thread-permission.js', 'quote-pure.js',
   'gateway-pure.js', 'thread-gateway.js', 'guest-presence-pure.js', 'sketch.js', 'sketch-pure.js',
   'readers.js', 'readers-pure.js', 'model-selection-pure.js', 'telemetry.js', 'telemetry-pure.js',
-  'repositories.js', 'repositories-pure.js', 'subscriptions.js',
+  'repositories.js', 'repositories-pure.js', 'context-filter.js', 'context-filter-pure.js', 'subscriptions.js',
   'i18n.js', 'i18n-pure.js', 'formats-pure.js',
   'state.js', 'poll.js', 'poll-pure.js', 'sse.js', 'sse-pure.js'];
 const SHELL = [PAGE, '/static/agora.css', '/static/icons/icon-64.png?v=3', ...MODULES.map((m) => '/static/js/' + m)];

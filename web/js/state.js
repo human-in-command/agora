@@ -70,9 +70,13 @@ export function setBadge(n) {
 export function busy(viewEl) {
   if (!viewEl) return false;
   if (viewEl.querySelector('.confirm:not([hidden])')) return true;
-  if (Array.from(viewEl.querySelectorAll('input')).some(touchedField)) return true;
+  // A field marked `data-poll-free` (a list filter: a view preference the view restores
+  // itself, not work in progress) neither blocks by its text nor by its focus; the view
+  // bounds its own wait (machines.js).
+  const free = (i) => i.hasAttribute('data-poll-free');
+  if (Array.from(viewEl.querySelectorAll('input')).some((i) => !free(i) && touchedField(i))) return true;
   const a = document.activeElement;
-  return !!(a && viewEl.contains(a) && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA'));
+  return !!(a && viewEl.contains(a) && !free(a) && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA'));
 }
 
 /** Formatted "updated at HH:MM" stamp in Paris time. */

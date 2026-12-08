@@ -47,6 +47,7 @@ func (rt *Router) registerProjectRoutes() {
 	rt.mux.HandleFunc("POST /api/v3/ui/projects/{repo_id}/unmerge", rt.handleUnmergeProject)
 	rt.mux.HandleFunc("PUT /api/v3/ui/projects/{repo_id}/presences/{machine}", rt.handleWritePresence)
 	rt.mux.HandleFunc("PUT /api/v3/ui/projects/{repo_id}/keys", rt.handleUpdateKeys)
+	rt.mux.HandleFunc("PUT /api/v3/ui/projects/{repo_id}/context-tags", rt.handleSetContextTags)
 	rt.mux.HandleFunc("POST /api/v3/ui/projects/{repo_id}/mandate", rt.handleSetMandate)
 	rt.mux.HandleFunc("DELETE /api/v3/ui/projects/{repo_id}/mandate", rt.handleRevokeMandate)
 
@@ -751,6 +752,31 @@ func (rt *Router) handleUpdateKeys(w http.ResponseWriter, r *http.Request) {
 	WriteJSON(w, http.StatusOK, rt.enrichProjectItemJSON(r.Context(), view, true))
 }
 
+func (rt *Router) handleSetContextTags(w http.ResponseWriter, r *http.Request) {
+	if !rt.requireProjectsService(w, r) {
+		return
+	}
+	actor, _ := ActorFromContext(r.Context())
+	repoID, err := parsePositiveID(r.PathValue("repo_id"), "repo_id")
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	var body struct {
+		ContextTags []string `json:"context_tags"`
+	}
+	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	view, err := rt.deps.Projects.SetContextTags(r.Context(), actor, repoID, body.ContextTags)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, rt.enrichProjectItemJSON(r.Context(), view, true))
+}
+
 func (rt *Router) handleResolveAlert(w http.ResponseWriter, r *http.Request) {
 	if !rt.requireProjectsService(w, r) {
 		return
@@ -1114,6 +1140,7 @@ func projectViewToJSON(pv app.ProjectView) map[string]any {
 		"id":               r.ID,
 		"canonical_key":    r.CanonicalKey,
 		"key_aliases":      nonNilStrings(pv.KeyAliases),
+		"context_tags":     nonNilStrings(r.ContextTags),
 		"display_name":     r.DisplayName,
 		"status":           r.Status,
 		"current_version":  r.CurrentVersion,

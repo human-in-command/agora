@@ -2076,24 +2076,27 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 	if rt.deps.DB != nil {
 		// Load machines first so we have machine name -> ID mapping for inventory choices.
 		type mRow struct {
-			id   int64
-			name string
-			kind string
-			sys  []byte
-			caps []byte
+			id    int64
+			name  string
+			kind  string
+			sys   []byte
+			caps  []byte
+			owner int64
+			login string
 		}
 		var mList []mRow
 		machineIDByName := make(map[string]int64)
 		if rows, err := rt.deps.DB.Query(r.Context(), `
-			SELECT id, name, kind, system, capabilities
-			FROM machines
-			WHERE retired_at IS NULL AND kind = 'machine'
-			  AND ($1::boolean OR owner_user_id = $2)
-			ORDER BY name ASC
+			SELECT m.id, m.name, m.kind, m.system, m.capabilities, m.owner_user_id, u.login
+			FROM machines m
+			JOIN users u ON u.id = m.owner_user_id
+			WHERE m.retired_at IS NULL AND m.kind = 'machine'
+			  AND ($1::boolean OR m.owner_user_id = $2)
+			ORDER BY m.name ASC
 		`, actor.PlatformAdmin, actor.UserID); err == nil {
 			for rows.Next() {
 				var mr mRow
-				if rows.Scan(&mr.id, &mr.name, &mr.kind, &mr.sys, &mr.caps) == nil {
+				if rows.Scan(&mr.id, &mr.name, &mr.kind, &mr.sys, &mr.caps, &mr.owner, &mr.login) == nil {
 					mList = append(mList, mr)
 					machineIDByName[mr.name] = mr.id
 				}
@@ -2928,8 +2931,13 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 				machAccountIDs = make([]int64, 0)
 			}
 
-			machinesOut = append(machinesOut, map[string]any{
+			// `mine`: the caller owns the machine, so its inventory choices are theirs to
+			// make (POST /api/v3/ui/machines/choices only accepts the owner). The platform
+			// administrator also sees other people's machines: `owner` names their owner.
+			mine := mr.owner == actor.UserID
+			machineOut := map[string]any{
 				"machine":               mr.name,
+				"mine":                  mine,
 				"kind":                  mr.kind,
 				"system":                sysObj,
 				"connector":             connectorObj,
@@ -2943,7 +2951,11 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 				"repositories_to_check": reposToCheck,
 				"to_confirm":            toConfirmCount,
 				"tool_accounts":         machAccountIDs,
-			})
+			}
+			if !mine {
+				machineOut["owner"] = mr.login
+			}
+			machinesOut = append(machinesOut, machineOut)
 		}
 	}
 

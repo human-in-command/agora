@@ -83,6 +83,7 @@ func setupW3Harness(t *testing.T) *w3Harness {
 		Messaging:     msgSvc,
 		Content:       contentSvc,
 		Orchestration: orchSvc,
+		Projects:      app.NewProjectsService(tx, postgres.NewProjectsRepo(pool), clk),
 		UI:            uiSvc,
 		EventBus:      bus,
 		Ephemeral:     eph,

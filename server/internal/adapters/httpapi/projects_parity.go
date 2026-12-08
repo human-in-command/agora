@@ -337,6 +337,7 @@ func (rt *Router) loadForYouProjectAlerts(ctx context.Context, actor domain.Acto
 			"repository_key":  a.RepositoryKey,
 			"repository_name": a.RepositoryName,
 			"display_name":    a.RepositoryName,
+			"context_tags":    nonNilStrings(a.ContextTags),
 			"kind":            a.Kind,
 			"base_version":    a.BaseVersion,
 			"new_version":     a.NewVersion,

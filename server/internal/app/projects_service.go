@@ -1451,6 +1451,31 @@ func (s *ProjectsService) UpdateKeys(ctx context.Context, actor domain.Actor, re
 	return s.hydrateSingle(ctx, updated, true)
 }
 
+// SetContextTags replaces a repository's work/personal context tags (operator only).
+func (s *ProjectsService) SetContextTags(ctx context.Context, actor domain.Actor, repoID int64, tags []string) (ProjectView, error) {
+	if ref := domain.CheckHumanOperatorOnly(actor, apiv3.CodeNotOperator, "Only the human operator can tag a project.", "Use the web interface to set project tags."); ref != nil {
+		return ProjectView{}, ref
+	}
+	repo, _, err := s.loadOwnerRepo(ctx, actor, repoID)
+	if err != nil {
+		return ProjectView{}, err
+	}
+	clean, ok := domain.NormalizeContextTags(tags)
+	if !ok {
+		return ProjectView{}, domain.InvalidInput(apiv3.CodeInvalidField, "context_tags may only contain \"work\" and \"personal\".", "Send a subset of [\"work\", \"personal\"].")
+	}
+	if err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		return s.repo.UpdateRepositoryContextTags(txCtx, repo.OwnerUserID, repo.ID, clean, s.clock.Now().UTC())
+	}); err != nil {
+		return ProjectView{}, err
+	}
+	updated, err := s.repo.GetRepository(ctx, repo.ID)
+	if err != nil {
+		return ProjectView{}, err
+	}
+	return s.hydrateSingle(ctx, updated, true)
+}
+
 // ResolveAlert resolves an open owner review alert (operator only).
 func (s *ProjectsService) ResolveAlert(ctx context.Context, actor domain.Actor, alertID int64, action, reason string) (domain.RepositoryAlert, error) {
 	if ref := domain.CheckHumanOperatorOnly(actor, apiv3.CodeNotOperator, "Only the human operator can resolve sheet alerts.", "Use the web interface to resolve alerts."); ref != nil {

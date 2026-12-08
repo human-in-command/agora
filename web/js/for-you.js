@@ -21,6 +21,8 @@ import { previewDepartureEl, renderText } from './messages.js';
 import { departureOf } from './departure-pure.js';
 import { alertText } from './logins-pure.js';
 import { tn, tp } from './i18n-pure.js';
+import { filterByContext } from './context-filter-pure.js';
+import { currentContextFilter } from './context-filter.js';
 import { formatInteger } from './formats-pure.js';
 import { handoffDate, abandonLine, handoffTitle } from './handoff-pure.js';
 import { cardAction, compareKeys, threadSignature, questionSignature, RESTARTS, requestAuthor, questionAuthor as questionCardAuthor, ageMinute, smallLine, enrollmentReminder,
@@ -359,7 +361,7 @@ export async function refreshForYou(navigation, opts, ready) {
     // A tool disconnected on one of their machines.
     disconnections: data.disconnections || [],
     // Project sheet alerts awaiting the owner's decision.
-    project_alerts: data.project_alerts || [],
+    project_alerts: filterByContext(data.project_alerts || [], currentContextFilter()),
     // Pending team agent invites awaiting owner approval.
     pending_agent_invites: data.pending_agent_invites || [],
     // Guest gateways proposed by an agent, awaiting the operator's approval.
@@ -2716,3 +2718,6 @@ function ptThread(f, narrow) {
   card.__bgJobLabel = bgLabel;
   return card;
 }
+
+// The Work / Personal switches changed: the project alerts are read and filtered again.
+addEventListener('agora:context-filter', () => { refreshForYou('geste'); });

@@ -80,8 +80,34 @@ type Repository struct {
 	MergedIntoID       *int64
 	MergedAt           *time.Time
 	MergedBy           string
+	ContextTags        []string
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
+}
+
+// Project context tags classify a repository as professional or personal.
+const (
+	ContextTagWork     = "work"
+	ContextTagPersonal = "personal"
+)
+
+// NormalizeContextTags validates, deduplicates and sorts a context tag list.
+// It returns ok=false when any tag is outside the allowed set.
+func NormalizeContextTags(in []string) (out []string, ok bool) {
+	seen := map[string]bool{}
+	out = []string{}
+	for _, raw := range in {
+		t := strings.ToLower(strings.TrimSpace(raw))
+		if t != ContextTagWork && t != ContextTagPersonal {
+			return nil, false
+		}
+		if !seen[t] {
+			seen[t] = true
+			out = append(out, t)
+		}
+	}
+	sort.Strings(out)
+	return out, true
 }
 
 // ReferenceEntry is an internal cross-reference from one sheet to another project.

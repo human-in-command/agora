@@ -27,7 +27,7 @@ import { ARRIVAL, advance, startBase, createIgnition, createWaiter, createQueue,
   arrivalBrake, recordDeliveryImpact, arrivalPlan, workingSynced,
   mustReread, ELECTRONS, electronLook, LIGHT, rebuildState, outOfFrame, newIds, humanDeliveries, recordDeliveries, recordMessages,
   humanParticipations, schedule, takeBack, retain, volumeUpTo,
-  sizeScale, permanentTags, sessionFactsText, treeStrength, sceneHierarchy, treeLink, treeMass, visibleRepoName, longPeriod, separationOn, separateRepos,
+  sizeScale, permanentTags, armedWakeup, labelRankG5, sessionFactsText, treeStrength, sceneHierarchy, treeLink, treeMass, visibleRepoName, longPeriod, separationOn, separateRepos,
   relativeSize, accountOf, TOKENS_CURVE, DAY_CURVE, lastActivity, layoutIslets, machineOf, tokenSeries, curvePath, toolOf, fogDensity,
   tierAge, livelinessState, threadDressing, strokeTint, LIVELINESS,
   framingBox, FRAMING, framingCorrection, createSceneLoop, zoneMargins } from './network-pure.js';
@@ -227,6 +227,25 @@ function mat(V, o) { return new V.THREE.MeshBasicMaterial({ transparent: true, .
  * everything).
  */
 function mix(V) { return paletteScene().additif ? V.THREE.AdditiveBlending : V.THREE.NormalBlending; }
+
+// -- the cold cyan of armed wake-ups ------------------------------------------
+//
+// The `--wakeup` token of agora.css carries it to the floating labels; the scene
+// reads it back for the halo above an armed diamond (one token, one meaning),
+// with a safe cold cyan when the sheet exposes none. Gold stays the mark of the
+// human. Cached per palette version.
+
+let cachedWakeColor = null;
+function wakeupColor() {
+  const P = paletteScene();
+  if (cachedWakeColor && cachedWakeColor.version === P.version) return cachedWakeColor.color;
+  let cs = null;
+  try { cs = getComputedStyle(document.documentElement); } catch (e) { /* outside the browser */ }
+  const raw = cs ? cs.getPropertyValue('--wakeup').trim() : '';
+  const color = /^#[0-9a-f]{6}$/i.test(raw) ? raw : (P.clair ? 0x045f7d : 0x59d8ff);
+  cachedWakeColor = { version: P.version, color };
+  return color;
+}
 
 // -- Editorial PBR metallic foundation ----------------------------------------
 //
@@ -644,6 +663,29 @@ function ringTexture(arc) {
 }
 
 /**
+ * The halo of an armed wake-up: one crisp thin ring, camera-facing (drawn white,
+ * tinted cold cyan by `wakeupColor`), crowning the diamond of the thread. Unlike
+ * a ring in the scene space, it never turns edge-on with the camera.
+ */
+function wakeHaloTexture() {
+  return icon('wake-halo', (g, m) => {
+    g.strokeStyle = '#ffffff';
+    g.lineCap = 'round';
+    g.beginPath();
+    g.arc(m, m, 56, 0, Math.PI * 2);
+    // a slight backing halo, same hue (the tint colors both): it detaches the
+    // ring from the background, the cream of light themes above all.
+    g.globalAlpha = 0.34;
+    g.lineWidth = 26;
+    g.stroke();
+    // the ring itself, crisp: ~3 px thick at the 28 px screen floor of `breathe`.
+    g.globalAlpha = 1;
+    g.lineWidth = 14;
+    g.stroke();
+  });
+}
+
+/**
  * The machine pill: its initial in a round, in theme colors (scene background, `--scene-vif`
  * light).
  */
@@ -969,8 +1011,17 @@ const PLAIN = {
     }));
     gleam.raycast = () => {};
     gleam.visible = false;
-    grp.add(gleam, faces, edges, ringH);
-    return { grp, faces, edges, anneauH: ringH, gleam, extras: [{ obj: ringH, k: 0.8 }, { obj: gleam, k: 2.8 }] };
+    // the halo of an armed wake-up: a thin camera-facing ring crowning the diamond
+    // (`dressThread` shows or hides it, `breathe` keeps it above whatever the zoom).
+    // Cold cyan (`--wakeup`): gold stays the mark of the human.
+    const wakeHalo = new V.THREE.Sprite(new V.THREE.SpriteMaterial({
+      map: wakeHaloTexture(), color: wakeupColor(), transparent: true, opacity: 0,
+      depthWrite: false, blending: mix(V),
+    }));
+    wakeHalo.raycast = () => {};
+    wakeHalo.visible = false;
+    grp.add(gleam, faces, edges, ringH, wakeHalo);
+    return { grp, faces, edges, anneauH: ringH, wakeHalo, gleam, extras: [{ obj: ringH, k: 0.8 }, { obj: gleam, k: 2.8 }] };
   },
   peindreHumain(v) {
     if (v.pbr) {
@@ -1395,7 +1446,8 @@ function vizHuman(n) {
 function threadViz(n) {
   const o = rendered().fil(n);
   const v = born({ n, faces: o.faces, edges: o.edges, extras: o.extras, anneauH: o.anneauH || null,
-    gleam: o.gleam || null, base: threadRadius(n), dim: false, etat: null, clos: null }, o.grp);
+    gleam: o.gleam || null, wakeHalo: o.wakeHalo || null, base: threadRadius(n), dim: false,
+    etat: null, clos: null }, o.grp);
   graph.tviz.set(n.id, v);
   dressThread(v);
   return o.grp;
@@ -1453,6 +1505,16 @@ function dressThread(v) {
     v.anneauH.visible = !!v.n.__humainEcrit;
     v.anneauH.material.color.set(paletteScene().editorial ? editorialMetalConfig().goldColor : colorsHuman().coeur);
     v.anneauH.material.opacity = v.dim ? 0.1 : state === 'eteint' ? 0.35 : 0.85;
+  }
+  // an armed wake-up: a thin cold-cyan halo crowns the diamond, whatever its
+  // liveliness. Its time rides in the label, which can be culled on overlap; the
+  // halo stays, whatever the zoom.
+  if (v.wakeHalo) {
+    v.wakeHalo.visible = !!armedWakeup(v.n.fil);
+    if (v.wakeHalo.visible) {
+      v.wakeHalo.material.color.set(wakeupColor());
+      v.wakeHalo.material.opacity = v.dim ? 0.25 : 0.9;
+    }
   }
   const el = graph.labels && graph.labels.get(v.n.id);
   if (el) for (const e of ['actif', 'pause', 'eteint']) el.classList.toggle(`fil-${e}`, e === state);
@@ -3469,6 +3531,14 @@ function initGraph() {
       v.faces.scale.setScalar(v.base * kS);
       v.edges.scale.setScalar(v.base * kS);
       extrasScale(v, v.base * kS);
+      // the wake-up halo crowns the diamond whatever the zoom: a screen floor of
+      // its own (~28 px: the view reads from afar), and a seat clearly above the
+      // top vertex, never on it. Nothing at all when it is hidden.
+      if (v.wakeHalo && v.wakeHalo.visible) {
+        const kW = Math.max(kS, 28 / (v.base * pxByUnite));
+        v.wakeHalo.scale.setScalar(v.base * kW);
+        v.wakeHalo.position.y = v.base * kW * 1.15;
+      }
       if (!REDUCED && !rendered().simple && !rendered().epure) v.edges.rotation.y += dt * 0.00022;
       if (rendered().anime && !REDUCED) rendered().anime(v, 'fil', t, dt);
       melt(v, t);
@@ -3721,8 +3791,8 @@ function labelThread(t) {
  * when the time or subject changes.
  */
 function threadTag(el, t) {
-  const pr = t.next_wakeup;
-  const whenAt = pr && pr.at ? dateOrTime(pr.at) : '';
+  const pr = armedWakeup(t);
+  const whenAt = pr ? dateOrTime(pr.at) : '';
   const subject = labelThread(t);
   const sig = `${whenAt}|${subject}`;
   if (el.dataset.sig === sig) return;
@@ -3863,7 +3933,11 @@ function labelSet(key, pv, cam, camDir, pxRadius, hPx, wL, seen, dCam, pending, 
   const x = ((pv.x + 1) / 2) * wL;
   const y = ((1 - pv.y) / 2) * (hPx * 2) - pxRadius - 6;
   el.classList.remove('off');
-  if (pending) pending.push({ el, key, x, y, dCam: dCam || 1, hum: !!hum, nx: x, ny: y + pxRadius + 6, r: pxRadius });
+  // an armed wake-up keeps its clock and time ahead of idle labels when labels are
+  // de-overlapped (`resolveTags`, `resolveTagsG5`).
+  const nd = hum ? null : graph.nodes.get(key);
+  const armed = !!(nd && nd.fil && armedWakeup(nd.fil));
+  if (pending) pending.push({ el, key, x, y, dCam: dCam || 1, hum: !!hum, armed, nx: x, ny: y + pxRadius + 6, r: pxRadius });
   else el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) translate(-50%, -100%)`;
 }
 
@@ -3904,6 +3978,8 @@ function resolveTags(pending, wL, hTotal, hover) {
   const order = pending.slice().sort((a, b) => {
     const ga = a.hum || a.key === hover, gb = b.hum || b.key === hover;
     if (ga !== gb) return ga ? -1 : 1;
+    // an armed wake-up keeps its clock and time, whatever its distance to camera.
+    if (!!a.armed !== !!b.armed) return a.armed ? -1 : 1;
     return a.dCam - b.dCam;
   });
   const placed = [];
@@ -3939,7 +4015,8 @@ function resolveTagsG5(pending, wL, hTotal, hover, islands) {
   const margin = 4;
   const zone = currentZone(wL, hTotal);
   const capW = Math.max(40, wL - margin * 2 - 14);
-  const rank = (p) => (p.garde ? 0 : p.travaille ? 1 : p.actif ? 2 : p.fil ? 3 : 4);
+  const rank = (p) => labelRankG5({ guard: p.garde, working: p.travaille, active: p.actif,
+    armed: p.armed, thread: p.fil });
   for (const p of pending) {
     if (p.el.classList.contains('carte')) p.el.classList.toggle('hovered', p.key === hover);
     if (p.el.style.maxWidth !== capW + 'px') p.el.style.maxWidth = capW + 'px';
@@ -4303,7 +4380,8 @@ export function updateGraph(ov) {
     ...threadList.map((t) => 't:' + t.id),
   ]) : graph.longue ? permanentTags([
     ...sessions.map((s) => ({ id: sessKey(s), vivant: s.state !== 'ended', poids: s.messages || 0 })),
-    ...threadList.map((t) => ({ id: 't:' + t.id, vivant: (t.recent || 0) > 0, poids: t.messages || 0 })),
+    ...threadList.map((t) => ({ id: 't:' + t.id, vivant: (t.recent || 0) > 0 || !!armedWakeup(t),
+      poids: t.messages || 0 })),
     ...telling.map((x) => ({ id: humKey(x), humain: true })),
   ]) : null;
   updateCaption(sessions);

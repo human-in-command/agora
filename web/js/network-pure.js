@@ -1352,6 +1352,28 @@ export function relativeSize(v, nmax, log) {
 }
 
 /**
+ * The armed wake-up of a thread (`next_wakeup` with its time set): what the scene shows —
+ * the cold-cyan halo above the diamond, the clock and time in its label, and the boosted
+ * placement of that label when labels are de-overlapped. Null when the thread has none, or
+ * its time is unset.
+ */
+export function armedWakeup(t) {
+  const pr = t && t.next_wakeup;
+  return pr && pr.at ? pr : null;
+}
+
+/**
+ * The placement priority of a G5 label, lowest first: the guarded (a human, the hovered
+ * node), working sessions, active threads, then armed wake-ups, other threads, and sessions
+ * at rest. An armed wake-up must not lose its label to an idle thread: its clock and time
+ * read before them.
+ */
+export function labelRankG5({ guard = false, working = false, active = false, armed = false,
+  thread = false } = {}) {
+  return guard ? 0 : working ? 1 : active ? 2 : armed ? 3 : thread ? 4 : 5;
+}
+
+/**
  * Labels always shown on a long period: humans, what lives (`vivant`), and the `max` largest
  * (`poids`); others on hover. `noeuds`: `[{id, humain, vivant, poids}]`. Returns a Set of
  * ids.
