@@ -57,13 +57,24 @@ func TestConnectorBatchWritesMatchPerSessionWrites(t *testing.T) {
 	}
 	actor := domain.Actor{Kind: domain.ActorMachine, UserID: owner.ID, MachineID: mach.ID, MachineName: mach.Name}
 
+	// Session codes are 5 characters from an alphabet without 0 or 1.
+	const codeAlphabet = "abcdefghjkmnpqrstuvwxyz"
+	codeSeq := 0
+	nextCode := func() string {
+		codeSeq++
+		var b [5]byte
+		for k, v := 4, codeSeq; k >= 0; k, v = k-1, v/len(codeAlphabet) {
+			b[k] = codeAlphabet[v%len(codeAlphabet)]
+		}
+		return string(b[:])
+	}
 	newSession := func(m domain.Machine, name string) int64 {
 		t.Helper()
 		agent, err := sessionRepo.GetOrCreateAgent(ctx, m.ID, "gemini", name, "agora", now)
 		if err != nil {
 			t.Fatalf("create agent %s: %v", name, err)
 		}
-		sess, err := sessionRepo.CreateSession(ctx, domain.Session{AgentID: agent.ID, Code: name, Adapter: "gemini", WakeMode: "poll", StartedAt: now})
+		sess, err := sessionRepo.CreateSession(ctx, domain.Session{AgentID: agent.ID, Code: nextCode(), Adapter: "gemini", WakeMode: "poll", StartedAt: now})
 		if err != nil {
 			t.Fatalf("create session %s: %v", name, err)
 		}
