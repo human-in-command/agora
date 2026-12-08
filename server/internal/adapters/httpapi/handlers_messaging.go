@@ -1170,12 +1170,12 @@ func (rt *Router) handleDeleteWakeup(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	number, err := parsePositiveID(r.PathValue("number"), "number")
+	number, err := parsePositiveInt(r.PathValue("number"), "number")
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	res, err := rt.deps.Messaging.DeleteWakeup(r.Context(), actor, threadID, int(number))
+	res, err := rt.deps.Messaging.DeleteWakeup(r.Context(), actor, threadID, number)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return

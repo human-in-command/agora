@@ -45,8 +45,8 @@ func pyInt(v any) (int, bool) {
 		}
 		return 0, true
 	case json.Number:
-		if n, err := strconv.ParseInt(string(x), 10, 64); err == nil {
-			return int(n), true
+		if n, err := strconv.Atoi(string(x)); err == nil {
+			return n, true
 		}
 		if f, err := x.Float64(); err == nil && !math.IsInf(f, 0) && !math.IsNaN(f) {
 			return int(f), true

@@ -296,8 +296,8 @@ func (g *Operations) joinPath(a A, text *string) (Output, error) {
 		return Output{}, err
 	}
 	p, m := pyjson.Obj(orElse(o.Get("attachment"))), pyjson.Obj(orElse(o.Get("message")))
-	size, _ := pyjson.Int(p.Get("size"))
-	line := "ok attachment #" + s(p.Get("id")) + " · " + s(p.Get("name")) + " · " + readableSize(int(size)) + " · " +
+	size, _ := pyjson.IntValue(p.Get("size"))
+	line := "ok attachment #" + s(p.Get("id")) + " · " + s(p.Get("name")) + " · " + readableSize(size) + " · " +
 		s(p.Get("type")) + large(m.Get("display")) + " · thread " + thread + " (#" + s(m.Get("id")) + ")"
 	if text == nil || local.StripPy(*text) == "" {
 		return Output{Text: line, Raw: r}, nil

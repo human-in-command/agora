@@ -261,8 +261,8 @@ func refOf(o *pyjson.Object) contract.SessionRef {
 	if n, ok := pyjson.Int(o.Get("session_id")); ok {
 		ref.SessionID = &n
 	}
-	if n, ok := pyjson.Int(o.Get("pid")); ok {
-		p := int(n)
+	if n, ok := pyjson.IntValue(o.Get("pid")); ok {
+		p := n
 		ref.PID = &p
 	}
 	return ref

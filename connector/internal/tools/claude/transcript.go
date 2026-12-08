@@ -106,6 +106,29 @@ func pyInt(v any) (int64, bool) {
 	return 0, false
 }
 
+// pyIntValue: like pyInt, narrowed to platform int via strconv.Atoi.
+func pyIntValue(v any) (int, bool) {
+	switch x := v.(type) {
+	case bool:
+		if x {
+			return 1, true
+		}
+		return 0, true
+	case json.Number:
+		if n, err := strconv.Atoi(string(x)); err == nil {
+			return n, true
+		}
+		if f, err := x.Float64(); err == nil {
+			return int(f), true
+		}
+	case string:
+		if n, err := strconv.Atoi(strings.TrimSpace(x)); err == nil {
+			return n, true
+		}
+	}
+	return 0, false
+}
+
 // RegistryInTurn follows `en_tour_du_registre`: busy → true; idle, waiting
 // (the session waits for someone) and shell → false, otherwise unknown. Claude
 // Code also writes `shell` and `waiting`. `shell` is not a turn — the turn is

@@ -156,8 +156,8 @@ func responseModels(raw []byte) ([]contract.CatalogModel, error) {
 			continue
 		}
 		window := 0
-		if n, ok := pyjson.Int(o.Get("max_input_tokens")); ok && n >= 1 {
-			window = int(n)
+		if n, ok := pyjson.IntValue(o.Get("max_input_tokens")); ok && n >= 1 {
+			window = n
 		}
 		if len(out) >= contract.MaxModels {
 			break

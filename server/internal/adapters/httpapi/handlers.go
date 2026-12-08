@@ -459,6 +459,7 @@ Without a token:
   GET %s/api/v3/onboarding/agora/versions    the current version manifest
 `, base, base, base, base, base)
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(http.StatusOK)
 	if r.Method != http.MethodHead {
 		_, _ = w.Write([]byte(text))
@@ -1434,6 +1435,19 @@ func setInterfaceCookie(w http.ResponseWriter, r *http.Request, token string, ex
 
 func parsePositiveID(raw, field string) (int64, error) {
 	id, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
+	if err != nil || id <= 0 {
+		return 0, domain.InvalidInput(
+			apiv3.CodeInvalidField,
+			"Identifier must be a positive integer.",
+			"Provide a valid positive integer identifier.",
+			apiv3.FieldProblem{Name: field, Problem: "must be a positive integer"},
+		)
+	}
+	return id, nil
+}
+
+func parsePositiveInt(raw, field string) (int, error) {
+	id, err := strconv.Atoi(strings.TrimSpace(raw))
 	if err != nil || id <= 0 {
 		return 0, domain.InvalidInput(
 			apiv3.CodeInvalidField,

@@ -156,8 +156,8 @@ func versionMark(d *pyjson.Object, since int) string {
 	if d == nil {
 		return ""
 	}
-	n, ok := pyjson.Int(d.Get("version"))
-	if !ok || int(n) < since {
+	n, ok := pyjson.IntValue(d.Get("version"))
+	if !ok || n < since {
 		return ""
 	}
 	return " · v" + s(n)
