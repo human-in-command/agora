@@ -177,6 +177,7 @@ import { startPlans } from './plans.js';
 import { startActivity, followRevisionActivity } from './activity.js';
 import { startSuccessorAuto } from './auto-handoff.js';
 import { loadAdminToken, loadLogins } from './admin.js';
+import { loadAdminConsole, syncAdminChrome } from './admin-console.js';
 import { startTelemetrie, measureRenderedView } from './telemetry.js';
 import { loadMachineScreen } from './machines.js';
 import { askProject, loadRepositories } from './repositories.js';
@@ -739,8 +740,8 @@ applyLanguageDom();
 // "For You" is the home: empty or unknown path, it is this one. Screens are real paths
 // (`/threads/118`), no longer fragments; former French addresses are rewritten by
 // `canonicalPath` (paths-pure.js) before the table is read.
-const VIEWS = { '': 'pourtoi', network: 'reseau', usage: 'consommation', threads: 'threads', documents: 'documents', document: 'document', machines: 'postes', sessions: 'sessions', projects: 'depots', subscriptions: 'abonnements', 'admin-token': 'jeton', people: 'personnes', logins: 'connexions' };
-const PATH_OF = { pourtoi: '', reseau: 'network', consommation: 'usage', threads: 'threads', documents: 'documents', postes: 'machines', sessions: 'sessions', depots: 'projects', abonnements: 'subscriptions', jeton: 'admin-token', personnes: 'people', connexions: 'logins' };
+const VIEWS = { '': 'pourtoi', network: 'reseau', usage: 'consommation', threads: 'threads', documents: 'documents', document: 'document', machines: 'postes', sessions: 'sessions', projects: 'depots', subscriptions: 'abonnements', admin: 'admin', 'admin-token': 'jeton', people: 'personnes', logins: 'connexions' };
+const PATH_OF = { pourtoi: '', reseau: 'network', consommation: 'usage', threads: 'threads', documents: 'documents', postes: 'machines', sessions: 'sessions', depots: 'projects', abonnements: 'subscriptions', admin: 'admin', jeton: 'admin-token', personnes: 'people', connexions: 'logins' };
 
 // `[data-view]` on tabs too: "Plus" has no screen.
 $$('.tab[data-view], .menu-item[data-view]').forEach((t) => t.addEventListener('click', () => {
@@ -869,6 +870,9 @@ function loadInternal(view, full, opts, ready) {
   // A document no longer moves: only its address now counts, the layer of its thread, which
   // only navigation mounts; its remarks reread themselves (documents-screen.js).
   if (view === 'jeton') return loadAdminToken(opts);
+  // The cloisonned /admin console: strictly the platform administrator (the
+  // server seals it too; a non-admin is sent back home).
+  if (view === 'admin') return loadAdminConsole(opts);
   if (view === 'postes') return loadMachineScreen(opts);
   if (view === 'abonnements') return loadSubscriptions(opts);
   if (view === 'depots') return loadRepositories(opts);
@@ -1008,6 +1012,9 @@ function applyRole(user) {
   setPlatformAdmin(!user || user.platform_admin !== false);
   setCurrentUser(user || null);
   setHuman(user && user.login);
+  // The Admin tab (and the Options re-entry) follow the signed-in account and
+  // the admin / standard-user view mode (admin-console.js).
+  syncAdminChrome(user || null);
 }
 
 // The badge is a poll like the others: its GET carries the timeout, and if it drags, the

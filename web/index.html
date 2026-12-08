@@ -113,6 +113,10 @@
       <!-- Subscriptions: the tool accounts and their plans (js/subscriptions.js); the credits
            ribbon above leads there. -->
       <button class="tab" type="button" data-view="abonnements">Abonnements</button>
+      <!-- The platform administration console (js/admin-console.js): shown only to the
+           platform administrator, and hidden again by the "Standard user view" switch
+           (js/app.js then applies the session flag and the stored view mode). -->
+      <button class="tab" type="button" data-view="admin" hidden>Admin</button>
       <!-- On a phone, Réseau, Conso., Abonnements and Machines move behind "Plus" (the
            #plus-pop panel); on desktop this button does not exist (agora.css). -->
       <button class="tab tab-more" id="plus-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="plus-pop">Plus<span class="badge plus-badge" data-plus-badge hidden></span></button>
@@ -159,6 +163,13 @@
       </button>
       <div class="menu-pop" id="menu-pop" role="menu" hidden>
         <div class="menu-sep" role="separator"></div>
+        <!-- Way back to the /admin console once the "Standard user view" switch has hidden
+             the admin chrome: visible to the platform administrator only (js/admin-console.js
+             carries the label in both languages). -->
+        <button class="menu-item" type="button" data-view="admin" role="menuitem" hidden>
+          <span class="menu-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3 4 7v5c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V7z"/></svg></span>
+          <span class="menu-txt"><span class="menu-name">Console d’administration</span><span class="menu-help">Vue de la plateforme, comptes, machines</span></span>
+        </button>
         <button class="menu-item" type="button" data-view="jeton" role="menuitem">
           <span class="menu-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15" r="1.4"/></svg></span>
           <span class="menu-txt"><span class="menu-name">Jeton d’administration</span><span class="menu-help">Ce qu’il permet, son fichier, ses derniers usages</span></span>
@@ -265,6 +276,11 @@
 
     <!-- "Subscriptions": rendered by js/subscriptions.js. -->
     <section class="view" id="view-abonnements" aria-label="Abonnements"></section>
+
+    <!-- "Administration": the cloisonned platform console (js/admin-console.js) — system
+         health, accounts and organizations, machines and enrollments, telemetry. Strictly
+         for the platform administrator; the tab appears only for that account. -->
+    <section class="view" id="view-admin" aria-label="Administration"></section>
 
     <!-- "Administration token": rendered by js/admin.js. The machines themselves (tokens,
          identities, revoke, remove, merge), the installation and the enrollment desk are on

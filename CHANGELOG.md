@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **Cloisonned `/admin` platform console**: New `GET /api/v3/admin/overview` endpoint, strictly sealed to the platform administrator (`403 not_platform_admin` for any other authenticated user), returning a read-only platform overview (`system` build and health counters, `users`, `organizations`, `machines` fleet summaries — zero private thread, message, or credential data). New `/admin` web screen (`web/js/admin-console.js` + `web/js/admin-console-pure.js`) with System Health, Users & Organizations, Machines & Enrollments, and Telemetry & Feedback sections, an admin/standard-user view mode toggle persisted in `localStorage` (`agora.admin_view_mode`), an Admin tab visible only to the platform administrator, and a subtle Options-menu re-entry while in standard-user view.
+
 ### Breaking
 
 - **Pure cognitive 5-tier `--level` rename (no legacy aliases)**: Renamed launch and handoff intelligence tiers (`--level` / API `level`) from role-based names (`petite-main` / `small-hands` / `helper`, `agent`, `coordinateur` / `coordinator`, `expert`, `no-one-else`) to pure cognitive tier slugs (`fast`, `standard`, `advanced`, `expert`, `max`) per [ADR 0001](docs/adr/0001-pre-1-0-no-compat-aliases.md). Default spawn tier is `standard` (rank 20); `max` (rank 50) is reserved for human operators (`reserved_level_human_only`).

@@ -30,7 +30,8 @@ const PAGE = '/';  // the page, the same for every screen path
 // module added there must be added here, otherwise it is missing offline.
 const MODULES = ['app.js', 'core.js', 'core-pure.js', 'startup-pure.js', 'for-you.js', 'composer.js', 'network.js',
   'network-scene.js', 'thread-list.js', 'thread.js', 'participants.js',
-  'participant-picker.js', 'documents.js', 'documents-pure.js', 'messages.js', 'admin.js', 'machines.js',
+  'participant-picker.js', 'documents.js', 'documents-pure.js', 'messages.js', 'admin.js', 'admin-console.js',
+  'admin-console-pure.js', 'machines.js',
   'session-actions.js', 'session-actions-pure.js', 'sessions.js', 'usage.js', 'usage-pure.js', 'api-prices.js', 'plans.js',
   'plan-metering.js', 'people.js', 'people-pure.js', 'human-presence-pure.js', 'layouts.js', 'layout-pure.js',
   'one-to-one-thread-pure.js', 'share-pure.js', 'download-pure.js', 'thread-sections-pure.js',

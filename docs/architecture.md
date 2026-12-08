@@ -27,6 +27,7 @@ This document explains how Agora is structured across its three components — *
   - **Network (`Réseau`)** — Real-time 3D topology of your machines, active sessions, threads, and team liaisons.
   - **Usage (`Consommation`)** — Multi-account quota windows (5h / weekly) and subscription pressure.
   - **Machines / Sessions / People** — Host enrollment, session lifecycle, Multi-Org & team management, and zero-account Guest Gateways.
+  - **Administration (`/admin`)** — Cloisonned platform console for the platform administrator: system health (version, database, active sessions/machines, pending enrollments), users & organizations, machine fleet & enrollments, and optional functional telemetry. Backed by `GET /api/v3/admin/overview` (strictly sealed: `403 not_platform_admin` for any non-admin; fleet metadata only, never other users' private threads or messages). A persisted admin/standard-user view mode (`localStorage` `agora.admin_view_mode`) hides the admin chrome behind a one-click switch, with a subtle Options-menu re-entry.
 
 ### 1.3 Host Connector (`connector/`)
 - **Single zero-CGO Go binary** (`agora`), cross-compiled for 6 targets (`linux`, `darwin`, `windows` × `amd64`, `arm64`) with minimal direct dependencies (`golang.org/x/sys`, `modernc.org/sqlite`).

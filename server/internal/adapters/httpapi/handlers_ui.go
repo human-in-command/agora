@@ -45,6 +45,8 @@ func (rt *Router) registerUIRoutes() {
 	rt.mux.HandleFunc("PUT /api/v3/ui/settings/auto-handoff", rt.handleSetUIAutoHandoffSettings)
 	rt.mux.HandleFunc("PUT /api/v3/ui/sessions/{session_id}/auto-handoff", rt.handleSetSessionAutoHandoff)
 	rt.mux.HandleFunc("GET /api/v3/admin/enrollments", rt.handleAdminListEnrollments)
+	// Cloisonned /admin console overview (strictly sealed to the platform admin).
+	rt.mux.HandleFunc("GET /api/v3/admin/overview", rt.handleAdminConsoleOverview)
 	rt.mux.HandleFunc("GET /api/v3/admin/presets", rt.handleAdminListPresets)
 	rt.mux.HandleFunc("POST /api/v3/admin/presets", rt.handleAdminCreatePreset)
 	rt.mux.HandleFunc("PATCH /api/v3/admin/presets/{preset_id}", rt.handleAdminPatchPreset)

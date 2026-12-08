@@ -9779,3 +9779,63 @@ a.docs-g-t:hover { color: var(--accent-2); }
   background: rgba(var(--accent-rgb),.18); box-shadow: inset 0 0 0 1px var(--accent); }
 :root[data-theme="sombre"][data-palette="editorial"] #app .pt-copt.checked .pt-k { background: var(--accent);
   color: var(--on-accent); border-color: transparent; box-shadow: none; }
+
+/* ===== /admin — the cloisonned platform console (js/admin-console.js): system
+health, accounts and organizations, machines and enrollments, telemetry. The
+Admin tab and its Options re-entry are carried by js/app.js (session flag) and
+js/admin-console.js (admin / standard-user view mode); colors stay on the
+tokens, both themes included. ===== */
+.adm-page { display: flex; flex-direction: column; gap: 14px; max-width: 1080px; margin: 0 auto;
+  padding: 18px 16px 32px; }
+.adm-title { display: flex; align-items: flex-start; gap: 14px; flex-wrap: wrap; }
+.adm-title h1 { margin: 0; font-size: 19px; }
+.adm-title p { margin: 3px 0 0; font-size: 12.5px; }
+.adm-update { margin-left: auto; font-size: 11.5px; white-space: nowrap; }
+.adm-switch { flex: none; }
+.adm-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.adm-section { margin: 0; padding: 14px 16px; }
+/* The health cards: a small board, one tile per fact, the tone on the value
+alone (the tokens of the tags: live / warn / bad). */
+.adm-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 4px; }
+.adm-card { display: flex; flex-direction: column; gap: 3px; min-height: 58px; padding: 10px 12px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
+.adm-card-label { font: 10.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
+.adm-card-value { font: 650 14px var(--sans); color: var(--text); overflow-wrap: anywhere; }
+.adm-card.ok .adm-card-value { color: var(--live); }
+.adm-card.warn .adm-card-value { color: var(--warn); }
+.adm-card.bad .adm-card-value { color: var(--bad); }
+/* One query for accounts and machines; the sorting stays modest. */
+.adm-controls { display: flex; gap: 8px; margin: 10px 0 6px; flex-wrap: wrap; }
+.adm-search { flex: 1 1 200px; min-width: 0; height: 32px; padding: 0 10px; border-radius: 8px;
+  border: 1px solid var(--line); background: var(--panel-2); color: var(--text); font: 13px var(--sans); }
+.adm-search::placeholder { color: var(--faint); }
+.adm-search:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.adm-sort { flex: none; height: 32px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--panel-2); color: var(--muted); font: 12.5px var(--sans); }
+/* The lists: one line per account, organization or machine. */
+.adm-list { display: flex; flex-direction: column; }
+.adm-row { display: flex; align-items: baseline; gap: 10px; min-height: 34px; padding: 6px 2px;
+  border-bottom: 1px solid var(--line); font-size: 13px; flex-wrap: wrap; }
+.adm-list .adm-row:last-child { border-bottom: 0; }
+.adm-who { min-width: 0; color: var(--text); overflow-wrap: anywhere; }
+.adm-facts { margin-left: auto; }
+.adm-when { flex: none; font-size: 11.5px; }
+.adm-faint { min-width: 0; }
+.adm-orgs { margin-top: 10px; }
+.adm-seg { margin: 10px 0 6px; }
+.adm-telemetry { padding: 4px 14px; }
+@media (max-width: 900px) {
+  .adm-grid { grid-template-columns: minmax(0, 1fr); }
+  .adm-update { margin-left: 0; width: 100%; }
+}
+/* The Admin tab takes the shield on the big grid; on the phone it stays in
+   the Options menu (the re-entry line), never in the five tabs. */
+.top .nav .tab[data-view="admin"] { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3 4 7v5c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V7z'/%3E%3Cpath d='m9 12 2 2 4-4'/%3E%3C/svg%3E"); }
+@media (max-width: 640px) {
+  .top .nav .tab[data-view="admin"] { display: none; }
+}
+/* The hidden attribute must win over the flex of the tab (the big grid) and of
+   the menu line: the Admin tab and its re-entry exist in the DOM, sealed off
+   until the session and the view mode show them. */
+.tab[data-view="admin"][hidden],
+.menu-item[data-view="admin"][hidden] { display: none; }
