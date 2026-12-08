@@ -630,7 +630,7 @@ func TestGH16_HideFolderNameInPublicAgentNamesPG17(t *testing.T) {
 			t.Errorf("breadcrumb to = %v, want %q", bcBody["to"], wantFallbackPublic)
 		}
 
-		// 5b. Offline invitation warning via dispo:<n> masks target handle.
+		// 5b. Offline invitation warning masks target handle (while dispo:<n> without liaison returns 409 liaison_absente without leaking).
 		var aliceOfflineAgentID int64
 		if err := pool.QueryRow(ctx, `
 			INSERT INTO agents (machine_id, name, agent_type, repo, created_at, last_seen_at)
@@ -645,11 +645,22 @@ func TestGH16_HideFolderNameInPublicAgentNamesPG17(t *testing.T) {
 		`, aliceOfflineAgentID, teamID, aliceID, now).Scan(&availOfflineID); err != nil {
 			t.Fatalf("seed availOffline: %v", err)
 		}
-		rOff, offBody, rawOff := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/participants", otherTID), map[string]any{
+		rNoLiaison, _, rawNoLiaison := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/participants", otherTID), map[string]any{
 			"agent": fmt.Sprintf("dispo:%d", availOfflineID),
 		}, hdrBob)
+		if rNoLiaison.StatusCode != http.StatusConflict {
+			t.Fatalf("offline dispo:<n> without liaison: status=%d body=%s", rNoLiaison.StatusCode, rawNoLiaison)
+		}
+		if strings.Contains(rawNoLiaison, "secret-offline") {
+			t.Errorf("SECURITY LEAK: liaison_absente exposed secret-offline: %s", rawNoLiaison)
+		}
+
+		// Inviting an admitted teammate agent without an open session hits 202 Accepted offline invitation; warning must mask raw handle.
+		rOff, offBody, rawOff := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/participants", otherTID), map[string]any{
+			"agent": "secret-offline-codex@alice-laptop",
+		}, hdrBob)
 		if rOff.StatusCode != http.StatusAccepted {
-			t.Fatalf("offline invite via dispo:<n>: status=%d body=%s", rOff.StatusCode, rawOff)
+			t.Fatalf("offline invite for admitted foreign agent: status=%d body=%s", rOff.StatusCode, rawOff)
 		}
 		assertNoAliceLeak(t, "offline invite response", rawOff)
 		if strings.Contains(rawOff, "secret-offline") {
