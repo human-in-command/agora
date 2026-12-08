@@ -1643,7 +1643,7 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 			}
 
 			nextSlot := len(repoSlots)
-			levelOverrides := rt.loadUserLevelOverrides(r.Context(), actor.UserID)
+			levelOverrides := rt.loadUserLevelOverrides(ctx, actor.UserID)
 			for _, sr := range sList {
 				// Emit one node per handoff chain (the head session).
 				if fold.Head[sr.id] != sr.id {
