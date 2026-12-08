@@ -39,7 +39,10 @@ export { initials };
 import { carrierSummary } from './attachments-pure.js';
 import { permissionSignature } from './permission-pure.js';
 import { threadWorkingInfo, threadBackgroundJobInfo } from './activity-pure.js';
-import { contextLabels, filterByContext, filterDocuments, isFiltering, matchesContextFilter, otherContextMode } from './context-filter-pure.js';
+import {
+  contextLabels, filterByContext, filterDocuments, filterThreads, isFiltering,
+  matchesContextFilter, otherContextMode, threadAwaitsHuman, threadVisible,
+} from './context-filter-pure.js';
 
 /** The reminder of the approval screen and of the "For You" alert. */
 export const ENROLLMENT_REMINDER = 'N’approuve que le code affiché sur ta machine : '
@@ -696,13 +699,16 @@ export function unapprovedRepositoriesHero(lang = currentAppLanguage()) {
  * section of a For You payload — including items awaiting a human response (`questions`,
  * `permissions`, `join_requests`, `pending_agent_invites`, `gateway_proposals`,
  * `unapproved_repositories`, `decks`, `compactions`, `abandoned_handoffs`, `project_alerts`,
- * `documents`, `context_sessions`) — while keeping untagged/dual-tagged items and
- * account-wide security or disconnection alerts (`new_logins`, `short_code`,
+ * `documents`, `context_sessions`, and `threads`) — while keeping untagged/dual-tagged items
+ * and account-wide security or disconnection alerts (`new_logins`, `short_code`,
  * `factor_changes`, `enrollments`, `disconnections`) visible.
  *
- * Reports `hidden_pending` (how many badge-counted items are hidden in the other context)
- * and subtracts it from `badge` so the tab badge and header guardrail can surface them
- * ("2 en attente dans Perso" / "2 waiting in Personal").
+ * Subtracts only hidden server-badge buckets (`ui_parity.go` + `unapproved_repositories`
+ * added in `handlers_ui.go`) from `badge`. Reports `hidden_pending` for the tab badge and
+ * header guardrail ("2 en attente dans Perso" / "2 waiting in Personal"), adding hidden
+ * awaiting threads (`awaits_me` / `my_wakeup`, deduplicated against hidden questions on the
+ * same thread) and hidden documents awaiting review (`to_review > 0`, deduplicated against
+ * hidden decks) without subtracting those non-badge buckets from `badge`.
  */
 export function filterForYouByContext(data, filter) {
   if (!data || !isFiltering(filter)) return data;
@@ -719,9 +725,11 @@ export function filterForYouByContext(data, filter) {
   const projectAlerts = keepList(data.project_alerts);
   const documents = filterDocuments(data.documents || [], filter).shown;
   const contextSessions = keepList(data.context_sessions);
+  const hasThreads = Array.isArray(data.threads);
+  const threadsCtx = hasThreads ? filterThreads(data.threads, filter, null) : null;
 
   const hiddenCount = (orig, kept) => Math.max(0, (Array.isArray(orig) ? orig.length : 0) - kept.length);
-  const hiddenPending = hiddenCount(data.questions, questions)
+  const hiddenBadge = hiddenCount(data.questions, questions)
     + hiddenCount(data.permissions, permissions)
     + hiddenCount(data.join_requests, joinRequests)
     + hiddenCount(data.pending_agent_invites, pendingAgentInvites)
@@ -732,8 +740,48 @@ export function filterForYouByContext(data, filter) {
     + hiddenCount(data.abandoned_handoffs, abandonedHandoffs)
     + hiddenCount(data.project_alerts, projectAlerts);
 
-  const badge = data.badge != null ? Math.max(0, (Number(data.badge) || 0) - hiddenPending) : data.badge;
-  return {
+  const hiddenQuestionThreads = new Set();
+  for (const q of Array.isArray(data.questions) ? data.questions : []) {
+    if (q && q.thread_id != null && !matchesContextFilter(q.context_tags, filter)) {
+      hiddenQuestionThreads.add(String(q.thread_id));
+    }
+  }
+  let hiddenAwaitingThreads = 0;
+  const countedHiddenThreads = new Set();
+  if (hasThreads) {
+    for (const th of data.threads) {
+      if (!th || threadVisible(th, filter, null) || !threadAwaitsHuman(th)) continue;
+      const tid = th.thread_id != null ? th.thread_id : th.id;
+      if (tid != null) {
+        const key = String(tid);
+        if (hiddenQuestionThreads.has(key) || countedHiddenThreads.has(key)) continue;
+        countedHiddenThreads.add(key);
+      }
+      hiddenAwaitingThreads += 1;
+    }
+  }
+
+  const hiddenDeckIds = new Set();
+  for (const d of Array.isArray(data.decks) ? data.decks : []) {
+    if (d && d.id != null && !matchesContextFilter(d.context_tags, filter)) {
+      hiddenDeckIds.add(String(d.id));
+    }
+  }
+  let hiddenReviewDocs = 0;
+  const countedHiddenDocs = new Set();
+  for (const d of Array.isArray(data.documents) ? data.documents : []) {
+    if (!d || matchesContextFilter(d.context_tags, filter) || (d.to_review | 0) <= 0) continue;
+    if (d.id != null) {
+      const key = String(d.id);
+      if (hiddenDeckIds.has(key) || countedHiddenDocs.has(key)) continue;
+      countedHiddenDocs.add(key);
+    }
+    hiddenReviewDocs += 1;
+  }
+
+  const hiddenPending = hiddenBadge + hiddenAwaitingThreads + hiddenReviewDocs;
+  const badge = data.badge != null ? Math.max(0, (Number(data.badge) || 0) - hiddenBadge) : data.badge;
+  const out = {
     ...data,
     questions,
     permissions,
@@ -750,6 +798,11 @@ export function filterForYouByContext(data, filter) {
     badge,
     hidden_pending: hiddenPending,
   };
+  if (threadsCtx) {
+    out.threads = threadsCtx.shown;
+    out.threads_hidden = threadsCtx.hidden;
+  }
+  return out;
 }
 
 /**

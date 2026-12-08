@@ -56,8 +56,16 @@ test('for-you: filterForYouByContext hides all other-context pending items, keep
   const raw = {
     badge: 15,
     questions: [
-      { request_id: 1, context_tags: ['personal'] },
-      { request_id: 2, context_tags: ['work'] },
+      { request_id: 1, thread_id: 100, context_tags: ['personal'] },
+      { request_id: 2, thread_id: 200, context_tags: ['work'] },
+    ],
+    threads: [
+      { thread_id: 100, awaits_me: true, my_wakeup: false, context_tags: ['personal'] }, // already counted via question 1
+      { thread_id: 101, awaits_me: true, my_wakeup: false, context_tags: ['personal'] }, // hidden awaiting thread (+1)
+      { thread_id: 102, awaits_me: false, my_wakeup: true, context_tags: ['personal'] }, // hidden wakeup thread (+1)
+      { thread_id: 103, awaits_me: false, my_wakeup: false, context_tags: ['personal'] }, // non-waiting hidden thread
+      { thread_id: 200, awaits_me: true, my_wakeup: false, context_tags: ['work'] },
+      { thread_id: 201, awaits_me: false, my_wakeup: true, context_tags: [] },
     ],
     permissions: [{ id: 10, context_tags: ['personal'] }],
     disconnections: [{ id: 20 }],
@@ -76,7 +84,8 @@ test('for-you: filterForYouByContext hides all other-context pending items, keep
     abandoned_handoffs: [{ id: 1, context_tags: ['personal'] }],
     documents: [
       { id: 1, to_review: 0, context_tags: ['personal'] },
-      { id: 2, to_review: 3, context_tags: ['personal'] },
+      { id: 2, to_review: 3, context_tags: ['personal'] }, // hidden to_review doc (+1, not in badge)
+      { id: 10, to_review: 2, context_tags: ['personal'] }, // same id as hidden deck 10 (deduplicated)
       { id: 3, to_review: 0, context_tags: ['work'] },
       { id: 4, to_review: 0, context_tags: [] },
     ],
@@ -120,11 +129,34 @@ test('for-you: filterForYouByContext hides all other-context pending items, keep
   assert.equal(filtered.abandoned_handoffs.length, 0);
   assert.deepEqual(filtered.project_alerts.map((a) => a.id), [1]);
 
-  // Hidden badge-counted pending items: 1 question + 1 permission + 1 join_request + 1 invite
+  assert.deepEqual(filtered.threads.map((t) => t.thread_id), [200, 201]);
+  assert.equal(filtered.threads_hidden, 4);
+
+  // Hidden server-badge items: 1 question + 1 permission + 1 join_request + 1 invite
   // + 1 gateway + 1 unapproved_repo + 1 deck + 1 compaction + 1 handoff + 1 project_alert = 10.
-  assert.equal(filtered.hidden_pending, 10);
+  // Extra hidden pending items (not in server badge): 2 awaiting/wakeup threads (thread 100
+  // deduplicated with hidden question 1) + 1 to_review document (doc 10 deduplicated with deck 10).
+  assert.equal(filtered.hidden_pending, 13);
   assert.equal(filtered.badge, 5);
   assert.equal(forYouBadgeCount(filtered, filtered.questions.length), 5);
+
+  // Server counts unapproved_repositories in badge (handlers_ui.go): 3 visible work questions +
+  // 2 hidden personal unapproved repos arrive with badge=5 and display as "3 +2".
+  const repoMix = filterForYouByContext({
+    badge: 5,
+    questions: [
+      { request_id: 1, thread_id: 1, context_tags: ['work'] },
+      { request_id: 2, thread_id: 2, context_tags: ['work'] },
+      { request_id: 3, thread_id: 3, context_tags: ['work'] },
+    ],
+    unapproved_repositories: [
+      { machine: 'm', key: '/p1', context_tags: ['personal'] },
+      { machine: 'm', key: '/p2', context_tags: ['personal'] },
+    ],
+  }, WORK);
+  assert.equal(repoMix.badge, 3);
+  assert.equal(repoMix.hidden_pending, 2);
+  assert.equal(forYouBadgeView(forYouBadgeCount(repoMix, repoMix.questions.length), repoMix.hidden_pending, WORK, 'fr').text, '3 +2');
 
   // forYouParts tracks hidden_pending so header guardrail redraws when other-context items arrive.
   assert.notEqual(

@@ -181,7 +181,8 @@ export function tagPills(tags, lang) {
 
 /**
  * Is the human awaited in this thread? An open request or question addressed to them
- * (`awaits_me`) or a wake-up they set (`my_wakeup`): the context filter never hides it.
+ * (`awaits_me`) or a wake-up they set (`my_wakeup`). Used by the For You guardrail to
+ * count hidden awaiting threads under an active Work / Personal filter.
  */
 export function threadAwaitsHuman(thread) {
   return !!(thread && (thread.awaits_me || thread.my_wakeup));
@@ -234,22 +235,6 @@ export function hiddenContextNote(hidden, filter, tn, lang, { partial = false } 
   if (!hidden) return '';
   const key = partial ? 'threads.context_hidden_at_least' : 'threads.context_hidden';
   return ' · ' + tn(key, hidden, { mode: contextLabels(lang)[contextMode(filter)] });
-}
-
-/**
- * Does the human need to see this session whatever the filter? An open session that waits
- * for them (a permission, an answer: `waits`, the state known from the connector), whose
- * delivery is blocked, or that is unreachable (the error states of the Sessions and Machines
- * screens). An ended or paused session needs nothing; payloads without a live `state` field
- * (such as `/api/v3/activity`) rely on `waits` and `delivery_blocked`.
- */
-export function sessionNeedsHuman(session, waits) {
-  if (!session || session.ended_at) return false;
-  if (waits) return true;
-  if (session.delivery_blocked) return true;
-  if (session.paused || session.push_paused_at) return false;
-  if (session.state == null) return false;
-  return session.state !== 'listening' && session.state !== 'busy';
 }
 
 /**

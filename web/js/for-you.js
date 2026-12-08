@@ -21,7 +21,7 @@ import { previewDepartureEl, renderText } from './messages.js';
 import { departureOf } from './departure-pure.js';
 import { alertText } from './logins-pure.js';
 import { tn, tp } from './i18n-pure.js';
-import { contextLabels, filterThreads, hiddenContextNote, matchesContextFilter, otherContextMode } from './context-filter-pure.js';
+import { contextLabels, hiddenContextNote, matchesContextFilter, otherContextMode } from './context-filter-pure.js';
 import { currentContextFilter, setContextMode } from './context-filter.js';
 import { formatInteger } from './formats-pure.js';
 import { handoffDate, abandonLine, handoffTitle } from './handoff-pure.js';
@@ -341,13 +341,11 @@ export async function refreshForYou(navigation, opts, ready) {
       }));
     } catch (e) { /* followed threads will wait for the next read */ }
   }
-  // The Work / Personal filter hides all other-context items (including pending ones),
-  // keeping account-wide security/disconnection alerts visible and counting hidden pending
-  // items for the badge and header guardrail.
-  const threadsCtx = filterThreads(threads, ctxFilter, null);
-  threads = threadsCtx.shown;
+  // The Work / Personal filter hides all other-context items (including pending ones and
+  // threads), keeping account-wide security/disconnection alerts visible and counting hidden
+  // pending items for the badge and header guardrail.
   // Open compaction requests, session gauges (only for the alert line beyond the threshold).
-  ptData = filterForYouByContext({ questions, all_questions: questions, threads, threads_hidden: threadsCtx.hidden, badge: data.badge, compactions: data.compactions || [],
+  ptData = filterForYouByContext({ questions, all_questions: questions, threads, threads_hidden: 0, badge: data.badge, compactions: data.compactions || [],
     context_sessions: data.context_sessions || [],
     // The entry requests into threads the user created.
     join_requests: data.join_requests || [],

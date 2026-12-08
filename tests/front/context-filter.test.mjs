@@ -6,7 +6,7 @@ import {
   STORAGE_KEY, defaultFilter, normalizeFilter, loadFilter, saveFilter, nextFilterFromStorage, contextMode, otherContextMode, filterForMode, modeChoices, MODES, contextTagLabel,
   matchesContextFilter, filterByContext, nextTags, tagPills, contextLabels, cleanTags, isFiltering,
   threadAwaitsHuman, threadVisible, filterThreads, hiddenContextNote, filterDocuments, filterAppliesTo,
-  filterSessions, sessionNeedsHuman,
+  filterSessions,
 } from '../../web/js/context-filter-pure.js';
 
 const memory = (init = {}) => {
@@ -163,6 +163,8 @@ test('threads: other-context threads are hidden even when awaiting the human or 
   assert.equal(threadVisible({ id: 1, context_tags: ['personal'], awaits_me: true }, work), false);
   assert.equal(threadVisible({ id: 2, context_tags: ['personal'], my_wakeup: true }, work), false);
   assert.equal(threadVisible({ id: 3, context_tags: [], awaits_me: true }, work), true);
+  assert.equal(threadAwaitsHuman({ awaits_me: true }), true);
+  assert.equal(threadAwaitsHuman({ my_wakeup: true }), true);
   assert.equal(threadAwaitsHuman({ awaits_me: false, my_wakeup: false }), false);
   assert.equal(threadAwaitsHuman(undefined), false);
 });
@@ -239,23 +241,11 @@ test('filterSessions: other side hidden including waiting, blocked and unreachab
     { id: 8, state: 'unreachable', context_tags: ['personal'], ended_at: '2026-12-01T00:00:00Z' },
     { id: 9, state: 'unreachable', paused: true, context_tags: ['personal'] },
   ];
-  const r = filterSessions(list, filterForMode('work'), new Set([5]));
+  const r = filterSessions(list, filterForMode('work'));
   assert.deepEqual(r.shown.map((s) => s.id), [1, 3, 4]);
   assert.equal(r.hidden, 6);
   const all = filterSessions(list, filterForMode('both'));
   assert.equal(all.shown, list);
   assert.equal(all.hidden, 0);
   assert.deepEqual(filterSessions(null, filterForMode('work')), { shown: [], hidden: 0 });
-});
-
-test('sessionNeedsHuman: waiting, blocked or unreachable open sessions only', () => {
-  assert.equal(sessionNeedsHuman({ state: 'busy' }, false), false);
-  assert.equal(sessionNeedsHuman({ state: 'busy' }, true), true);
-  assert.equal(sessionNeedsHuman({ state: 'listening', delivery_blocked: { reason: 'r' } }), true);
-  assert.equal(sessionNeedsHuman({ state: 'unreachable' }), true);
-  assert.equal(sessionNeedsHuman({ state: 'unreachable', push_paused_at: '2026-12-08T10:00:00Z' }), false);
-  assert.equal(sessionNeedsHuman({ state: 'unreachable', ended_at: 'x' }, true), false);
-  assert.equal(sessionNeedsHuman({ id: 1 }, false), false);
-  assert.equal(sessionNeedsHuman({ id: 1 }, true), true);
-  assert.equal(sessionNeedsHuman(null, true), false);
 });
