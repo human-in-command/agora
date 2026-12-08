@@ -219,24 +219,28 @@ export function filterDocuments(items, filter) {
 
 /**
  * The count line suffix for threads or documents the filter hides: "· 3 masqués (filtre
- * Pro)"; empty when nothing is hidden. `tn` is the agreeing-count translator (injected, to stay pure).
+ * Pro)", or "· au moins 3 masqués (filtre Pro)" when the list is paginated (`partial: true`);
+ * empty when nothing is hidden. `tn` is the agreeing-count translator (injected, to stay pure).
  */
-export function hiddenContextNote(hidden, filter, tn, lang) {
+export function hiddenContextNote(hidden, filter, tn, lang, { partial = false } = {}) {
   if (!hidden) return '';
-  return ' · ' + tn('threads.context_hidden', hidden, { mode: contextLabels(lang)[contextMode(filter)] });
+  const key = partial ? 'threads.context_hidden_at_least' : 'threads.context_hidden';
+  return ' · ' + tn(key, hidden, { mode: contextLabels(lang)[contextMode(filter)] });
 }
 
 /**
  * Does the human need to see this session whatever the filter? An open session that waits
  * for them (a permission, an answer: `waits`, the state known from the connector), whose
- * delivery is blocked, or that is unreachable (the error states of the Sessions screen).
- * An ended session needs nothing.
+ * delivery is blocked, or that is unreachable (the error states of the Sessions and Machines
+ * screens). An ended or paused session needs nothing; payloads without a live `state` field
+ * (such as `/api/v3/activity`) rely on `waits` and `delivery_blocked`.
  */
 export function sessionNeedsHuman(session, waits) {
   if (!session || session.ended_at) return false;
   if (waits) return true;
   if (session.delivery_blocked) return true;
-  if (session.paused) return false;
+  if (session.paused || session.push_paused_at) return false;
+  if (session.state == null) return false;
   return session.state !== 'listening' && session.state !== 'busy';
 }
 

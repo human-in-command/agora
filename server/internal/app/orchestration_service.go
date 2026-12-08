@@ -1299,6 +1299,46 @@ func filterAvailableInstallations(installations []domain.Installation, choices [
 	return declared, available, names
 }
 
+// SpawnableInstallationsByOwner returns, per active (non-retired) machine owned by
+// ownerUserID, the installations that are spawnable according to `filterAvailableInstallations`
+// (excluding synthetic installations, `excluded`/`detected` inventory choices across tool
+// aliases, and capability-level `excluded`/`detected` states).
+func (s *OrchestrationService) SpawnableInstallationsByOwner(ctx context.Context, ownerUserID int64) (map[int64][]domain.Installation, error) {
+	if s == nil || s.repo == nil || ownerUserID <= 0 {
+		return map[int64][]domain.Installation{}, nil
+	}
+	all, err := s.repo.ListInstallationsByOwner(ctx, ownerUserID)
+	if err != nil {
+		return nil, fmt.Errorf("list installations by owner %d: %w", ownerUserID, err)
+	}
+	byMachine := make(map[int64][]domain.Installation)
+	for _, inst := range all {
+		byMachine[inst.MachineID] = append(byMachine[inst.MachineID], inst)
+	}
+	out := make(map[int64][]domain.Installation, len(byMachine))
+	for machID, insts := range byMachine {
+		choices, err := s.repo.ListInventoryChoicesByMachine(ctx, machID)
+		if err != nil {
+			return nil, fmt.Errorf("list inventory choices for machine %d: %w", machID, err)
+		}
+		_, available, _ := filterAvailableInstallations(insts, choices)
+		if len(available) > 0 {
+			out[machID] = available
+		}
+	}
+	return out, nil
+}
+
+// CanSpawnToolOnMachine reports whether `tool` (matching raw name or canonical alias via
+// `domain.NormalizeToolAlias`) matches any spawnable installation in `available`.
+func CanSpawnToolOnMachine(tool string, available []domain.Installation) bool {
+	raw := strings.TrimSpace(tool)
+	if raw == "" || len(available) == 0 {
+		return false
+	}
+	return matchInstalledTool(raw, domain.NormalizeToolAlias(raw), available) != nil
+}
+
 func checkLaunchRepositoryApproval(
 	actor domain.Actor,
 	machineName, tool, repo, cwd string,

@@ -192,6 +192,10 @@ test('hiddenContextNote: empty when nothing hidden, names the active mode otherw
   assert.equal(hiddenContextNote(0, filterForMode('work'), tn, 'fr'), '');
   assert.equal(hiddenContextNote(3, filterForMode('work'), tn, 'fr'), ' · threads.context_hidden:3:Pro');
   assert.equal(hiddenContextNote(1, filterForMode('personal'), tn, 'en'), ' · threads.context_hidden:1:Personal');
+  assert.equal(
+    hiddenContextNote(2, filterForMode('work'), tn, 'fr', { partial: true }),
+    ' · threads.context_hidden_at_least:2:Pro',
+  );
 });
 
 test('filterDocuments: other side hidden, untagged and awaiting review kept', () => {
@@ -245,6 +249,9 @@ test('sessionNeedsHuman: waiting, blocked or unreachable open sessions only', ()
   assert.equal(sessionNeedsHuman({ state: 'busy' }, true), true);
   assert.equal(sessionNeedsHuman({ state: 'listening', delivery_blocked: { reason: 'r' } }), true);
   assert.equal(sessionNeedsHuman({ state: 'unreachable' }), true);
+  assert.equal(sessionNeedsHuman({ state: 'unreachable', push_paused_at: '2026-12-08T10:00:00Z' }), false);
   assert.equal(sessionNeedsHuman({ state: 'unreachable', ended_at: 'x' }, true), false);
+  assert.equal(sessionNeedsHuman({ id: 1 }, false), false);
+  assert.equal(sessionNeedsHuman({ id: 1 }, true), true);
   assert.equal(sessionNeedsHuman(null, true), false);
 });

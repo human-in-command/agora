@@ -1504,20 +1504,16 @@ func (rt *Router) handleUICandidatesParity(w http.ResponseWriter, r *http.Reques
 		}
 
 		// Non-human agents without open sessions.
+		var spawnableByMachine map[int64][]domain.Installation
+		if rt.deps.Orchestration != nil {
+			var sErr error
+			spawnableByMachine, sErr = rt.deps.Orchestration.SpawnableInstallationsByOwner(r.Context(), actor.UserID)
+			if sErr != nil && rt.deps.Logger != nil {
+				rt.deps.Logger.ErrorContext(r.Context(), "load spawnable installations for candidates failed", "error", sErr, "user_id", actor.UserID)
+			}
+		}
 		aRows, err := rt.deps.DB.Query(r.Context(), `
-			SELECT a.name, m.name, a.agent_type, COALESCE(NULLIF(a.repo, ''), 'aucun'), a.last_seen_at,
-			       (m.retired_at IS NULL AND EXISTS (
-			         SELECT 1 FROM installations inst
-			         WHERE inst.machine_id = m.id
-			           AND lower(inst.tool) = lower(a.agent_type)
-			           AND NOT EXISTS (
-			             SELECT 1 FROM inventory_choices ic
-			             WHERE ic.machine_id = m.id
-			               AND ic.kind = 'tool'
-			               AND lower(ic.key) = lower(inst.tool)
-			               AND ic.state = 'excluded'
-			           )
-			       )) AS can_spawn
+			SELECT a.name, m.id, m.name, a.agent_type, COALESCE(NULLIF(a.repo, ''), 'aucun'), a.last_seen_at
 			FROM agents a
 			JOIN machines m ON m.id = a.machine_id
 			WHERE m.owner_user_id = $1
@@ -1536,10 +1532,11 @@ func (rt *Router) handleUICandidatesParity(w http.ResponseWriter, r *http.Reques
 			defer aRows.Close()
 			for aRows.Next() {
 				var name, mach, aType, repo string
+				var machID int64
 				var lastSeen time.Time
-				var canSpawn bool
-				if err := aRows.Scan(&name, &mach, &aType, &repo, &lastSeen, &canSpawn); err == nil {
+				if err := aRows.Scan(&name, &machID, &mach, &aType, &repo, &lastSeen); err == nil {
 					handle := name + "@" + mach
+					canSpawn := app.CanSpawnToolOnMachine(aType, spawnableByMachine[machID])
 					var unavailableVal any
 					if !canSpawn {
 						unavailableVal = "No open session and cannot be spawned on this host."

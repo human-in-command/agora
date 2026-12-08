@@ -692,49 +692,38 @@ export function unapprovedRepositoriesHero(lang = currentAppLanguage()) {
 
 /**
  * Applies the Work / Personal context filter to the non-blocking sections of a For You
- * payload (`compactions`, `context_sessions`, `join_requests`, `abandoned_handoffs`,
- * `documents`, `decks`, `project_alerts`, `pending_agent_invites`, `gateway_proposals`,
- * `unapproved_repositories`) while keeping human-awaiting questions, permission prompts,
- * decks/documents awaiting review (`to_review > 0`) and account-wide security alerts visible.
- * Adjusts `badge` by subtracting the hidden badge-counted items so the nav badge matches.
+ * payload (`compactions`, `context_sessions`, `abandoned_handoffs`, read-only `documents`,
+ * `decks` with nothing to review, `project_alerts`) while NEVER hiding anything awaiting a
+ * human action (`questions`, `permissions`, `join_requests`, `pending_agent_invites`,
+ * `gateway_proposals`, `unapproved_repositories`, documents/decks with `to_review > 0`, and
+ * account-wide security or disconnection alerts). Adjusts `badge` only for hidden
+ * badge-counted items so the nav badge stays consistent.
  */
 export function filterForYouByContext(data, filter) {
   if (!data || !isFiltering(filter)) return data;
   const keepList = (arr) => filterByContext(arr || [], filter);
   const compactions = keepList(data.compactions);
   const contextSessions = keepList(data.context_sessions);
-  const joinRequests = keepList(data.join_requests);
   const abandonedHandoffs = keepList(data.abandoned_handoffs);
   const docsCtx = filterDocuments(data.documents || [], filter);
   const decksCtx = filterDocuments(data.decks || [], filter);
   const projectAlerts = keepList(data.project_alerts);
-  const pendingAgentInvites = keepList(data.pending_agent_invites);
-  const gatewayProposals = keepList(data.gateway_proposals);
-  const unapprovedRepositories = keepList(data.unapproved_repositories);
 
   const hiddenCount = (orig, kept) => Math.max(0, (Array.isArray(orig) ? orig.length : 0) - kept.length);
   const hiddenBadge = decksCtx.hidden
     + hiddenCount(data.compactions, compactions)
-    + hiddenCount(data.join_requests, joinRequests)
     + hiddenCount(data.abandoned_handoffs, abandonedHandoffs)
-    + hiddenCount(data.project_alerts, projectAlerts)
-    + hiddenCount(data.pending_agent_invites, pendingAgentInvites)
-    + hiddenCount(data.gateway_proposals, gatewayProposals)
-    + hiddenCount(data.unapproved_repositories, unapprovedRepositories);
+    + hiddenCount(data.project_alerts, projectAlerts);
 
   const badge = data.badge != null ? Math.max(0, (Number(data.badge) || 0) - hiddenBadge) : data.badge;
   return {
     ...data,
     compactions,
     context_sessions: contextSessions,
-    join_requests: joinRequests,
     abandoned_handoffs: abandonedHandoffs,
     documents: docsCtx.shown,
     decks: decksCtx.shown,
     project_alerts: projectAlerts,
-    pending_agent_invites: pendingAgentInvites,
-    gateway_proposals: gatewayProposals,
-    unapproved_repositories: unapprovedRepositories,
     badge,
   };
 }

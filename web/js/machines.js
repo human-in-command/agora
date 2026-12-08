@@ -27,8 +27,9 @@ import { enrollCard, enrollDesk, freshAnnouncement, installControl, installPanel
   readEnrollments, removedBlock } from './admin.js';
 import { tn, tp } from './i18n-pure.js';
 import { formatDecimal, formatPercent } from './formats-pure.js';
-import { contextLabels, contextMode, contextTagLabel } from './context-filter-pure.js';
+import { contextLabels, contextMode, contextTagLabel, isFiltering } from './context-filter-pure.js';
 import { currentContextFilter } from './context-filter.js';
+import { knownStates } from './activity.js';
 import { GAUGE_THRESHOLD } from './participants.js';
 import { machineLentSummaryLine, readDispositions } from './layouts.js';
 import { repoBar, capabilitiesByTool, repoSlot, repoZdrToggle, machineSessionStates, missingTag,
@@ -979,17 +980,24 @@ function restoreView(el, { saved, focus }) {
   }
 }
 
+function waitingSessionIds() {
+  const states = knownStates();
+  return new Set([...states].filter(([, e]) => e === 'waiting').map(([id]) => id));
+}
+
 function renderMachineScreen(el, loaded, rendered) {
   const { data, libs, availabilities, directory, tokens, enrollments, announcement } = loaded;
   const ctxFilter = currentContextFilter();
-  lastSnapshot = snapshotOf(data, libs, availabilities, directory, tokens, enrollments, announcement, contextMode(ctxFilter));
+  const waitingIds = waitingSessionIds();
+  const waitSnap = isFiltering(ctxFilter) ? [...waitingIds].sort((a, b) => a - b) : null;
+  lastSnapshot = snapshotOf(data, libs, availabilities, directory, tokens, enrollments, announcement, contextMode(ctxFilter), waitSnap);
   renderedAt = Date.now();
   typingSince = null;
   const kept = rendered ? captureView(el) : null;
   focusedKey = kept ? kept.focus : null;
   const accountsById = new Map((data.tool_accounts || []).map((c) => [c.id, c]));
   const { claimed } = placeRepositories((directory && directory.items) || [], data.machines);
-  const ctx = filterMachinesByContext(data.machines, claimed, ctxFilter);
+  const ctx = filterMachinesByContext(data.machines, claimed, ctxFilter, waitingIds);
   const sheet = machinesSheet(ctx.machines, tokens && tokens.actives, tokens && tokens.withRetired);
   const tokensList = tokens ? tokens.actives : [];
   const cards = sheet.cards;
@@ -998,8 +1006,9 @@ function renderMachineScreen(el, loaded, rendered) {
   const activeOnes = cards.filter((card) => card.lively);
   const ofHosts = (pick) => cards.reduce((n, card) => n + (card.host ? pick(card.host) : 0), 0);
   const nSessions = ofHosts((p) => p.sessions.length);
-  // One list for the banner, the badge of each machine and the line under the title.
-  const pending = pendingActions(ctx.machines, accountsById, enrollments);
+  // One list for the banner, the badge of each machine and the line under the title:
+  // computed from unfiltered `data.machines` so pending approvals never disappear.
+  const pending = pendingActions(data.machines, accountsById, enrollments);
   const counts = pendingCounts(pending);
   pendingDrawn = pending;
   const expanded = defaultExpanded(cards,
@@ -1078,7 +1087,9 @@ export async function loadMachineScreen(opts) {
   const announcement = freshAnnouncement();
   const loaded = { data, libs, availabilities, directory, tokens, enrollments, announcement };
   lastLoaded = loaded;
-  const snap = snapshotOf(data, libs, availabilities, directory, tokens, enrollments, announcement, contextMode(currentContextFilter()));
+  const ctxFilter = currentContextFilter();
+  const waitSnap = isFiltering(ctxFilter) ? [...waitingSessionIds()].sort((a, b) => a - b) : null;
+  const snap = snapshotOf(data, libs, availabilities, directory, tokens, enrollments, announcement, contextMode(ctxFilter), waitSnap);
   const rendered = !!el.querySelector('.machines-page');
   if (sameSkip({ tick, rendered, same: sameSnapshot(lastSnapshot, snap), renderedAt, now: Date.now() })) {
     typingSince = null;

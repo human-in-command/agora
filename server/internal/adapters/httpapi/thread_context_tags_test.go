@@ -438,9 +438,23 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 		}
 	}
 
+	exec(`INSERT INTO installations (machine_id, tool, capabilities) VALUES ($1, 'claude-code', $2::jsonb)`,
+		h.machineID, `{"repositories":[
+			{"name":"work-app","path":"/srv/work-app"},
+			{"name":"perso-game","path":"/srv/perso-game"},
+			{"name":"dual-platform","path":"/srv/dual-platform"},
+			{"name":"untagged-tool","path":"/srv/untagged-tool"}
+		]}`)
+	exec(`INSERT INTO installations (machine_id, tool, capabilities) VALUES ($1, 'gemini', '{"synthetic":true}'::jsonb)`, h.machineID)
+	exec(`INSERT INTO installations (machine_id, tool, capabilities) VALUES ($1, 'codex', '{"state":"detected"}'::jsonb)`, h.machineID)
+	exec(`INSERT INTO installations (machine_id, tool, capabilities) VALUES ($1, 'opencode', '{}'::jsonb)`, h.machineID)
+	exec(`INSERT INTO inventory_choices (machine_id, kind, key, state, decided_by) VALUES ($1, 'tool', 'open-code', 'excluded', 'test')`, h.machineID)
+
 	exec(`INSERT INTO agents (name, machine_id, agent_type, repo) VALUES ('idle-perso', $1, 'claude-code', 'perso-game')`, h.machineID)
-	exec(`INSERT INTO agents (name, machine_id, agent_type, repo) VALUES ('idle-work', $1, 'claude-code', 'work-app')`, h.machineID)
-	exec(`INSERT INTO agents (name, machine_id, agent_type, repo) VALUES ('idle-none', $1, 'claude-code', 'aucun')`, h.machineID)
+	exec(`INSERT INTO agents (name, machine_id, agent_type, repo) VALUES ('idle-work', $1, 'claude', 'work-app')`, h.machineID)
+	exec(`INSERT INTO agents (name, machine_id, agent_type, repo) VALUES ('idle-none', $1, 'gemini', 'aucun')`, h.machineID)
+	exec(`INSERT INTO agents (name, machine_id, agent_type, repo) VALUES ('idle-detected', $1, 'codex', 'work-app')`, h.machineID)
+	exec(`INSERT INTO agents (name, machine_id, agent_type, repo) VALUES ('idle-excluded', $1, 'opencode', 'work-app')`, h.machineID)
 
 	resp, raw = rtJSON(t, h.srv, http.MethodGet, "/api/v3/ui/candidates", nil, h.opHeaders)
 	mustStatus(t, resp, raw, http.StatusOK)
@@ -452,6 +466,7 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 		Agents []struct {
 			Name        string   `json:"name"`
 			ContextTags []string `json:"context_tags"`
+			Unavailable *string  `json:"unavailable"`
 		} `json:"agents"`
 	}
 	if err := json.Unmarshal(raw, &candBody); err != nil {
@@ -469,28 +484,33 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 		}
 	}
 	candAgentTags := map[string][]string{}
+	candAgentUnavailable := map[string]bool{}
 	for _, a := range candBody.Agents {
 		candAgentTags[a.Name] = a.ContextTags
+		candAgentUnavailable[a.Name] = a.Unavailable != nil && *a.Unavailable != ""
 	}
 	for name, wantTags := range map[string][]string{
-		"idle-perso": {"personal"}, "idle-work": {"work"}, "idle-none": {},
+		"idle-perso": {"personal"}, "idle-work": {"work"}, "idle-none": {}, "idle-detected": {"work"}, "idle-excluded": {"work"},
 	} {
 		if got, ok := candAgentTags[name]; !ok || !reflect.DeepEqual(got, wantTags) {
 			t.Errorf("candidates agent %q: got %v (present=%v), want %v", name, got, ok, wantTags)
 		}
 	}
+	// Spawnability reuses app.filterAvailableInstallations: confirmed tool + alias are spawnable,
+	// synthetic, capability-detected, and alias-excluded installations are marked unavailable.
+	for name, wantUnavail := range map[string]bool{
+		"idle-perso": false, "idle-work": false, "idle-none": true, "idle-detected": true, "idle-excluded": true,
+	} {
+		if got := candAgentUnavailable[name]; got != wantUnavail {
+			t.Errorf("candidates agent %q unavailable=%v, want %v", name, got, wantUnavail)
+		}
+	}
 
-	exec(`INSERT INTO installations (machine_id, tool, capabilities) VALUES ($1, 'claude-code', $2::jsonb)`,
-		h.machineID, `{"repositories":[
-			{"name":"work-app","path":"/srv/work-app"},
-			{"name":"perso-game","path":"/srv/perso-game"},
-			{"name":"dual-platform","path":"/srv/dual-platform"},
-			{"name":"untagged-tool","path":"/srv/untagged-tool"}
-		]}`)
 	resp, raw = rtJSON(t, h.srv, http.MethodGet, "/api/v3/ui/launch", nil, h.opHeaders)
 	mustStatus(t, resp, raw, http.StatusOK)
 	var launchBody struct {
 		Offers []struct {
+			Tool         string `json:"tool"`
 			Repositories []struct {
 				Name        string   `json:"name"`
 				ContextTags []string `json:"context_tags"`
@@ -504,16 +524,23 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 	if err := json.Unmarshal(raw, &launchBody); err != nil {
 		t.Fatalf("decode launch: %v", err)
 	}
-	if len(launchBody.Offers) == 0 {
-		t.Fatalf("launch: expected at least 1 offer")
-	}
 	launchRepoTags := map[string][]string{}
-	for _, r := range launchBody.Offers[0].Repositories {
-		launchRepoTags[r.Name] = r.ContextTags
-	}
 	launchDetailTags := map[string][]string{}
-	for _, r := range launchBody.Offers[0].RepositoryDetails {
-		launchDetailTags[r.Name] = r.ContextTags
+	foundClaudeOffer := false
+	for _, off := range launchBody.Offers {
+		if off.Tool != "claude-code" {
+			continue
+		}
+		foundClaudeOffer = true
+		for _, r := range off.Repositories {
+			launchRepoTags[r.Name] = r.ContextTags
+		}
+		for _, r := range off.RepositoryDetails {
+			launchDetailTags[r.Name] = r.ContextTags
+		}
+	}
+	if !foundClaudeOffer {
+		t.Fatalf("launch: expected claude-code offer")
 	}
 	for name, wantTags := range map[string][]string{
 		"work-app": {"work"}, "perso-game": {"personal"}, "dual-platform": {"personal", "work"}, "untagged-tool": {},
