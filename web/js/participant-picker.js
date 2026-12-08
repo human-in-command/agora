@@ -40,6 +40,7 @@ import {
   agentName, toApproveNote, toolOrder, offeredTools, launchSentence, toolQuota,
   missingRefusal, regroupModelsByBase, noSessionFold, modelDescriptionSummary,
   autoLaunchRole, splitSessionsByRepo, listText, footerText, pickerKey,
+  filterOffersByContext, filterCandidatePayloadByContext,
 } from './machines-pure.js';
 import { modelSelectionRoleCards, modelSelectionAccountSummary, modelSelectionRoleName } from './model-selection-pure.js';
 
@@ -58,7 +59,9 @@ export function updateOffersOpen(data) {
 }
 
 const detailOf = (o) => (o.repository_details && o.repository_details.length ? o.repository_details
-  : (o.repositories || []).map((name) => ({ name, path: null, source: null, to_approve: false })));
+  : (o.repositories || []).map((item) => (item && typeof item === 'object'
+    ? { path: null, source: null, to_approve: false, ...item }
+    : { name: item, path: null, source: null, to_approve: false })));
 
 async function readQuotas() {
   if (cacheQuotas.comptes.length && Date.now() - cacheQuotas.lu < 45000) return cacheQuotas.comptes;
@@ -83,6 +86,7 @@ export function participantsWindow(opts) {
   if (open) open.fermer();
   const lines = [];
   let latest = null;         // {sessions, agents}
+  let lastOffersData = null; // raw payload from /ui/launch or /ui/threads/{id}/launch
   let offers = [];
   let unavailableOnes = [];
   let toolsRefs = [];
@@ -243,7 +247,8 @@ export function participantsWindow(opts) {
     if (opts.depotInitial) push(opts.depotInitial);
     if (inheritedPlace && inheritedPlace.depot) push(inheritedPlace.depot);
     for (const p of opts.participantsFil || []) push(p && p.repo);
-    for (const s of (latest && latest.sessions) || []) push(s && s.repo);
+    const scoped = filterCandidatePayloadByContext(latest, currentContextFilter());
+    for (const s of (scoped && scoped.sessions) || []) push(s && s.repo);
     return out;
   }
 
@@ -554,8 +559,9 @@ export function participantsWindow(opts) {
     || c.machine;
 
   function rawCards() {
+    const scoped = filterCandidatePayloadByContext(latest, currentContextFilter());
     const out = [];
-    for (const c of (latest && latest.sessions) || []) {
+    for (const c of (scoped && scoped.sessions) || []) {
       out.push({
         c, ref: c.ref, titre: doSessionName(c), sous: underOf(c),
         depot: hasRepo(c.repo) ? c.repo : null, outil: toolName(c.agent_type),
@@ -563,7 +569,7 @@ export function participantsWindow(opts) {
         indisponible: null, avertissement: localizeServerText(c.warning),
       });
     }
-    for (const c of (latest && latest.agents) || []) {
+    for (const c of (scoped && scoped.agents) || []) {
       out.push({
         c, ref: c.ref, titre: isHumanType(c.agent_type) ? doSessionName(c) : agentName(c),
         sous: underOf(c), depot: hasRepo(c.repo) ? c.repo : null,
@@ -1450,22 +1456,26 @@ export function participantsWindow(opts) {
   }
 
   function updateOffers(data) {
+    lastOffersData = data;
     const allOnes = (data && data.offers) || [];
     const allInd = (data && data.unavailable) || [];
-    offers = data && data.active ? allOnes : [];
+    const rawActive = data && data.active ? allOnes : [];
     unavailableOnes = data && data.active ? allInd : [];
     toolsRefs = [...allOnes, ...allInd];
-    byName = repoIndex(offers);
 
-    if (!appliqueContext && offers.length) {
+    if (!appliqueContext && rawActive.length) {
       appliqueContext = true;
-      const ctx = threadContext(opts.participantsFil, offers);
+      const ctx = threadContext(opts.participantsFil, rawActive);
       if (ctx.depot || ctx.machine) inheritedPlace = ctx;
       if (!draft.depot && ctx.depot) draft.depot = ctx.depot;
       if (!draft.machine && ctx.machine) draft.machine = ctx.machine;
       if (!created && draft.depot) choosePlaceOpen = false;
-      if (!chosenDoor && !offers.length) door = 'sessions';
+      if (!chosenDoor && !rawActive.length) door = 'sessions';
     }
+
+    const keepRepo = opts.depotInitial || (inheritedPlace && inheritedPlace.depot) || '';
+    offers = filterOffersByContext(rawActive, currentContextFilter(), keepRepo);
+    byName = repoIndex(offers);
 
     const prefMach = (inheritedPlace && inheritedPlace.machine) || opts.machineInitiale || '';
     const m = draft.depot
@@ -1537,7 +1547,14 @@ export function participantsWindow(opts) {
   // -- closing and sending
   // -------------------------------------------------------------------
 
+  const onContextFilter = () => {
+    if (lastOffersData) updateOffers(lastOffersData);
+    else paintAll();
+    if (created) loadTeams();
+  };
+
   function close() {
+    window.removeEventListener('agora:context-filter', onContextFilter);
     veil.remove();
     if (open === apiFen) open = null;
   }
@@ -1776,6 +1793,7 @@ export function participantsWindow(opts) {
     ouvrir(on = true) {
       if (!on) { close(); return; }
       if (!veil.isConnected) document.body.appendChild(veil);
+      window.addEventListener('agora:context-filter', onContextFilter);
       open = apiFen;
       if (opts.lignes) { setLines(opts.lignes); opts.lignes = null; }
       if (opts.message) { status.textContent = opts.message; opts.message = null; }

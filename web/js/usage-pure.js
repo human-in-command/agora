@@ -308,3 +308,15 @@ export function usageUnderContext(usage, filter, prices = API_PRICES) {
     all: { sessions: all.length, tokens: (usage.totals && usage.totals.tokens) || 0,
       usd: priceSummary(all, prices).usd } };
 }
+
+/**
+ * Drops repository/model chip selections that no longer appear in the context-scoped usage
+ * view (e.g. after switching between Work and Personal filters).
+ */
+export function pruneUsageFilters(filters, u, models) {
+  const f = filters || { depot: null, modele: null, ouvertes: true };
+  const hasRepo = !f.depot || ((u && u.repositories) || []).some((r) => r && r.name === f.depot);
+  const hasModel = !f.modele || (models || []).some((m) => m && m.name === f.modele);
+  if (hasRepo && hasModel) return f;
+  return { ...f, depot: hasRepo ? f.depot : null, modele: hasModel ? f.modele : null };
+}

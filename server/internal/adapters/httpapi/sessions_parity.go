@@ -1432,6 +1432,7 @@ func (rt *Router) handleUICandidatesParity(w http.ResponseWriter, r *http.Reques
 	}
 	sessionsOut := make([]map[string]any, 0)
 	agentsOut := make([]map[string]any, 0)
+	sessionIDs := make([]int64, 0)
 	now := rt.deps.Clock.Now().UTC()
 	if rt.deps.DB != nil {
 		// Open sessions not already participating in threadID (when specified).
@@ -1474,6 +1475,7 @@ func (rt *Router) handleUICandidatesParity(w http.ResponseWriter, r *http.Reques
 					} else if deliverer == nil || strings.TrimSpace(*deliverer) == "" || heartbeatAt == nil || now.Sub(*heartbeatAt) > 90*time.Second {
 						warningVal = "Session has no active push deliverer."
 					}
+					sessionIDs = append(sessionIDs, sid)
 					sessionsOut = append(sessionsOut, map[string]any{
 						"ref":            handle + "#" + code,
 						"handle":         handle,
@@ -1493,16 +1495,25 @@ func (rt *Router) handleUICandidatesParity(w http.ResponseWriter, r *http.Reques
 				}
 			}
 		}
+		if len(sessionIDs) > 0 {
+			sessTags := rt.loadSessionContextTags(r.Context(), actor.UserID, sessionIDs)
+			for _, item := range sessionsOut {
+				sid, _ := item["session_id"].(int64)
+				item["context_tags"] = sessionContextTagsJSON(sessTags, sid)
+			}
+		}
 
 		// Non-human agents without open sessions.
+		var spawnableByMachine map[int64][]domain.Installation
+		if rt.deps.Orchestration != nil {
+			var sErr error
+			spawnableByMachine, sErr = rt.deps.Orchestration.SpawnableInstallationsByOwner(r.Context(), actor.UserID)
+			if sErr != nil && rt.deps.Logger != nil {
+				rt.deps.Logger.ErrorContext(r.Context(), "load spawnable installations for candidates failed", "error", sErr, "user_id", actor.UserID)
+			}
+		}
 		aRows, err := rt.deps.DB.Query(r.Context(), `
-			SELECT a.name, m.name, a.agent_type, COALESCE(NULLIF(a.repo, ''), 'aucun'), a.last_seen_at,
-			       EXISTS (
-			         SELECT 1 FROM installations inst
-			         WHERE inst.machine_id = m.id
-			           AND inst.tool = a.agent_type
-			           AND inst.spawnable = TRUE
-			       ) AS can_spawn
+			SELECT a.name, m.id, m.name, a.agent_type, COALESCE(NULLIF(a.repo, ''), 'aucun'), a.last_seen_at
 			FROM agents a
 			JOIN machines m ON m.id = a.machine_id
 			WHERE m.owner_user_id = $1
@@ -1513,14 +1524,19 @@ func (rt *Router) handleUICandidatesParity(w http.ResponseWriter, r *http.Reques
 			  ))
 			ORDER BY a.id ASC
 		`, actor.UserID, threadID)
-		if err == nil {
+		if err != nil {
+			if rt.deps.Logger != nil {
+				rt.deps.Logger.ErrorContext(r.Context(), "load candidate agents failed", "error", err, "user_id", actor.UserID, "thread_id", threadID)
+			}
+		} else {
 			defer aRows.Close()
 			for aRows.Next() {
 				var name, mach, aType, repo string
+				var machID int64
 				var lastSeen time.Time
-				var canSpawn bool
-				if err := aRows.Scan(&name, &mach, &aType, &repo, &lastSeen, &canSpawn); err == nil {
+				if err := aRows.Scan(&name, &machID, &mach, &aType, &repo, &lastSeen); err == nil {
 					handle := name + "@" + mach
+					canSpawn := app.CanSpawnToolOnMachine(aType, spawnableByMachine[machID])
 					var unavailableVal any
 					if !canSpawn {
 						unavailableVal = "No open session and cannot be spawned on this host."
@@ -1539,6 +1555,18 @@ func (rt *Router) handleUICandidatesParity(w http.ResponseWriter, r *http.Reques
 						"unavailable":  unavailableVal,
 					})
 				}
+			}
+		}
+		if len(agentsOut) > 0 {
+			idx := rt.loadProjectIndex(r.Context(), actor.UserID)
+			for _, item := range agentsOut {
+				var tags []string
+				if repo, _ := item["repo"].(string); repo != "" && repo != "aucun" {
+					if p, ok := idx.Resolve(domain.SessionProjectInput{AgentRepo: repo}); ok {
+						tags = domain.ThreadContextTags([][]string{p.ContextTags})
+					}
+				}
+				item["context_tags"] = nonNilContextTags(tags)
 			}
 		}
 	}
@@ -3001,6 +3029,26 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 				machineOut["owner"] = mr.login
 			}
 			machinesOut = append(machinesOut, machineOut)
+		}
+
+		allSessIDs := make([]int64, 0)
+		for _, m := range machinesOut {
+			if sList, ok := m["sessions"].([]map[string]any); ok {
+				for _, s := range sList {
+					if sid, ok := s["session_id"].(int64); ok && sid > 0 {
+						allSessIDs = append(allSessIDs, sid)
+					}
+				}
+			}
+		}
+		sessTags := rt.loadSessionContextTags(r.Context(), actor.UserID, allSessIDs)
+		for _, m := range machinesOut {
+			if sList, ok := m["sessions"].([]map[string]any); ok {
+				for _, s := range sList {
+					sid, _ := s["session_id"].(int64)
+					s["context_tags"] = sessionContextTagsJSON(sessTags, sid)
+				}
+			}
 		}
 	}
 

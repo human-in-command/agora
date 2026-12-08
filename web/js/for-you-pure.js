@@ -39,6 +39,7 @@ export { initials };
 import { carrierSummary } from './attachments-pure.js';
 import { permissionSignature } from './permission-pure.js';
 import { threadWorkingInfo, threadBackgroundJobInfo } from './activity-pure.js';
+import { filterByContext, filterDocuments, isFiltering, matchesContextFilter } from './context-filter-pure.js';
 
 /** The reminder of the approval screen and of the "For You" alert. */
 export const ENROLLMENT_REMINDER = 'N’approuve que le code affiché sur ta machine : '
@@ -687,4 +688,61 @@ export function unapprovedRepositoriesHero(lang = currentAppLanguage()) {
   return lang === 'fr'
     ? 'Approuve ou ignore ces dépôts pour autoriser ou bloquer les sessions agents dessus.'
     : 'Approve or ignore these repositories to allow or block agent sessions on them.';
+}
+
+/**
+ * Applies the Work / Personal context filter to the non-blocking sections of a For You
+ * payload (`compactions`, `context_sessions`, `abandoned_handoffs`, read-only `documents`,
+ * `decks` with nothing to review, `project_alerts`) while NEVER hiding anything awaiting a
+ * human action (`questions`, `permissions`, `join_requests`, `pending_agent_invites`,
+ * `gateway_proposals`, `unapproved_repositories`, documents/decks with `to_review > 0`, and
+ * account-wide security or disconnection alerts). Adjusts `badge` only for hidden
+ * badge-counted items so the nav badge stays consistent.
+ */
+export function filterForYouByContext(data, filter) {
+  if (!data || !isFiltering(filter)) return data;
+  const keepList = (arr) => filterByContext(arr || [], filter);
+  const compactions = keepList(data.compactions);
+  const contextSessions = keepList(data.context_sessions);
+  const abandonedHandoffs = keepList(data.abandoned_handoffs);
+  const docsCtx = filterDocuments(data.documents || [], filter);
+  const decksCtx = filterDocuments(data.decks || [], filter);
+  const projectAlerts = keepList(data.project_alerts);
+
+  const hiddenCount = (orig, kept) => Math.max(0, (Array.isArray(orig) ? orig.length : 0) - kept.length);
+  const hiddenBadge = decksCtx.hidden
+    + hiddenCount(data.compactions, compactions)
+    + hiddenCount(data.abandoned_handoffs, abandonedHandoffs)
+    + hiddenCount(data.project_alerts, projectAlerts);
+
+  const badge = data.badge != null ? Math.max(0, (Number(data.badge) || 0) - hiddenBadge) : data.badge;
+  return {
+    ...data,
+    compactions,
+    context_sessions: contextSessions,
+    abandoned_handoffs: abandonedHandoffs,
+    documents: docsCtx.shown,
+    decks: decksCtx.shown,
+    project_alerts: projectAlerts,
+    badge,
+  };
+}
+
+/**
+ * Filters a GET /api/v3/ui/silent-sessions response under the Work / Personal context filter,
+ * excluding threads and sessions from the hidden context and recomputing the session total.
+ */
+export function filterSilentSessions(payload, filter) {
+  if (!payload || !isFiltering(filter)) return payload;
+  const keptThreads = [];
+  let totalSessions = 0;
+  for (const th of payload.threads || []) {
+    if (!th || !matchesContextFilter(th.context_tags, filter)) continue;
+    const rawSessions = Array.isArray(th.sessions) ? th.sessions : [];
+    const sessions = rawSessions.filter((s) => matchesContextFilter(s && s.context_tags, filter));
+    if (rawSessions.length > 0 && sessions.length === 0) continue;
+    keptThreads.push({ ...th, sessions });
+    totalSessions += sessions.length;
+  }
+  return { ...payload, threads: keptThreads, sessions: totalSessions };
 }

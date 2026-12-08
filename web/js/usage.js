@@ -19,7 +19,7 @@ import { threadAAddStrip, handoffNoteStrip, handoffStrip, renameStrip, terminate
 import { SLOT_COLORS } from './tints-pure.js';
 import { USAGE_WINDOWS, USAGE_NOTE, pieArcs, priceSummary, modelSlot, filterUsage, fmtUsage, fmtUsd, modelEffort,
   fmtPart, baseModel, cachedShares, pieShares, apiPrice, priceByRepo,
-  regroupModels, usageUnderContext } from './usage-pure.js';
+  regroupModels, usageUnderContext, pruneUsageFilters } from './usage-pure.js';
 import { contextLabels, contextMode } from './context-filter-pure.js';
 import { currentContextFilter } from './context-filter.js';
 import { DATE_PRICES } from './api-prices.js';
@@ -117,6 +117,7 @@ function render() {
   const u = usageUnderContext(usage, ctxFilter);
   const t = u.totals;
   const models = regroupModels(u.models);
+  filters = pruneUsageFilters(filters, u, models);
   const lines = filterUsage(u.sessions, filters);
   const maxJ = Math.max(1, ...(lines.length ? lines.map((s) => s.tokens) : [1]));
   const whoseClaude = (t.engines || {}).claude ? tp('usage.incl_claude', { v: fmtUsage(t.engines.claude) }) : null;

@@ -17,7 +17,7 @@ import {
   viewPath, viewCount, nextCursor, moveItem, viewState, filterBy, activeFilter, batchActions, swiped,
   groupUp, checkedLabel, doneItemLabel, emptyLabel, line, lineMeta,
   authorOptions, threadOptions, range as filed, archiveQuestion, shortcut, fileable, regroupCopiedVersions, actionRequests,
-  unfiltered, lineSignature, nextAfter, batchPath,
+  unfiltered, pruneDocumentFilters, lineSignature, nextAfter, batchPath,
 } from './all-documents-pure.js';
 import { missedTick } from './core-pure.js';
 import { filterDocuments, hiddenContextNote } from './context-filter-pure.js';
@@ -113,6 +113,9 @@ export function mount(root, { lire: read, envoyer: send, surComptes: onAccounts,
 
   let contentType = '';
   const byId = () => new Map(items.map((i) => [i.id, i]));
+  function contextItems() {
+    return filterDocuments(items.filter((i) => !leaving.has(i.id)), currentContextFilter()).shown;
+  }
   function visible() {
     const filter = currentContextFilter();
     const ctx = filterDocuments(filterBy(items.filter((i) => !leaving.has(i.id)), { ...e, contentType }, clock()), filter);
@@ -141,12 +144,13 @@ export function mount(root, { lire: read, envoyer: send, surComptes: onAccounts,
         class: `chip docs-ct-btn${contentType === ct.cle ? ' on' : ''}`, type: 'button',
         'aria-pressed': contentType === ct.cle ? 'true' : 'false', 'data-content-type': ct.cle, text: tp(ct.key),
       })));
+    const scoped = contextItems();
     const locPeriods = PERIODS.map((p) => ({ ...p, libelle: t('docs.periode_' + p.cle) || p.libelle }));
     const locGroups = GROUPS.map((g) => ({ ...g, libelle: t('docs.groupe_' + g.cle) || g.libelle }));
     fill(filtersEl,
       ctGroup,
-      choice('auteur', tp('dt.flt_author'), authorOptions(items), e.auteur, t('docs.all_authors')),
-      choice('fil', tp('dt.flt_thread'), threadOptions(items), e.fil, t('docs.all_threads')),
+      choice('auteur', tp('dt.flt_author'), authorOptions(scoped), e.auteur, t('docs.all_authors')),
+      choice('fil', tp('dt.flt_thread'), threadOptions(scoped), e.fil, t('docs.all_threads')),
       choice('periode', tp('dt.flt_period'), locPeriods, e.periode, null),
       (activeFilter(e) || contentType) ? el('button', { class: 'chip ghost docs-clear', type: 'button', title: t('docs.clear_filters_title'), text: t('docs.clear_filters') }) : null,
       choice('groupe', tp('dt.flt_group'), locGroups, e.groupe, null),
@@ -306,6 +310,7 @@ function tradUnderDoc(under) {
   }
 
   function draw() {
+    if (loadValue) e = pruneDocumentFilters(e, contextItems());
     drawChips();
     drawFilters();
     drawBatch();

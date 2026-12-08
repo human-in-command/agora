@@ -18,7 +18,7 @@
 
 import { $, api, clear, errorBox, h, when } from './core.js';
 import { tn, tp } from './i18n-pure.js';
-import { filterByContext, nextTags, tagPills, contextLabels, contextTagLabel, cleanTags } from './context-filter-pure.js';
+import { filterByContext, nextTags, tagPills, contextLabels, contextTagLabel, cleanTags, isFiltering, hiddenContextNote } from './context-filter-pure.js';
 import { currentContextFilter } from './context-filter.js';
 import {
   FILTERS,
@@ -42,6 +42,7 @@ import {
   projectMachines,
   repoActivityScore,
   repoBadges,
+  repositoriesSummary,
   revokedMandates,
   serviceExposureSummary,
   serviceStateTone,
@@ -268,7 +269,11 @@ async function setContextTags(repo, which) {
   const tags = nextTags(repo.context_tags, which);
   try {
     const updated = await api('PUT', `/api/v3/ui/projects/${repo.id}/context-tags`, { context_tags: tags });
-    repo.context_tags = cleanTags(updated && updated.context_tags);
+    const next = cleanTags(updated && updated.context_tags);
+    repo.context_tags = next;
+    if (detail && detail.id === repo.id) detail.context_tags = next;
+    const inList = overview && Array.isArray(overview.items) && overview.items.find((x) => x.id === repo.id);
+    if (inList) inList.context_tags = next;
     setFeedback('');
   } catch (e) {
     setFeedback((e.body && e.body.why) || e.message, 'bad');
@@ -288,7 +293,7 @@ function renderContextTags(repo) {
     }, h('span', { class: 'rp-ctx-check', 'aria-hidden': 'true', text: p.on ? '✓' : '+' }), p.label)));
 }
 
-// The read-only context label of a card header (Pro, Perso, Pro + Perso), styled like ZDR;
+// The read-only context label of a card header (Pro, Perso, Tous / Work, Personal, All), styled like ZDR;
 // nothing when the project carries no tag.
 function renderContextLabel(repo) {
   const text = contextTagLabel(repo && repo.context_tags);
@@ -337,9 +342,14 @@ function render() {
   clear(root);
 
   const items = (overview && overview.items) || [];
-  const summary = (overview && overview.summary) || {};
-  const counts = filterCounts(items);
-  const visible = visibleRepositories(items, activeFilter, searchQuery);
+  const ctxFilter = currentContextFilter();
+  const scoped = filterByContext(items, ctxFilter);
+  const hiddenCount = items.length - scoped.length;
+  const summary = isFiltering(ctxFilter)
+    ? repositoriesSummary(scoped)
+    : ((overview && overview.summary) || {});
+  const counts = filterCounts(scoped);
+  const visible = mergeWhoHandlesResults(scoped, activeWhoHandlesFor(searchQuery), activeFilter, searchQuery);
   const inDetail = mode === 'create' || selectedId !== null || selectedKey !== null;
 
   const header = h('div', { class: 'rp-head' },
@@ -349,7 +359,7 @@ function render() {
         total: summary.total || 0,
         review: summary.to_review || 0,
         stale: summary.stale || 0,
-      }) }),
+      }) + hiddenContextNote(hiddenCount, ctxFilter, tn) }),
     ),
     h('div', { class: 'rp-head-actions' },
       h('button', {
@@ -664,6 +674,7 @@ function renderDetailHeader(repo) {
       h('div', { class: 'rp-detail-sub' },
         h('code', { text: repo.display_name }),
         ...hosts.map((host) => renderHostChip(host.machine, host.online, host.path)),
+        renderContextTags(repo),
         renderMandatePill(repo),
         renderZdrPill(repo),
         actText ? pill(actText, (repo.activity && repo.activity.live_sessions > 0) ? 'live' : 'muted') : null,
@@ -1592,6 +1603,19 @@ function renderCreateForm() {
     ...machines.map((m) => h('option', { value: m.name, text: m.name, selected: !!draft.machine && m.name === draft.machine })),
   );
   const msg = h('div', { class: 'rp-inline-msg' });
+  let createTags = [];
+  const tagsGroup = h('span', { class: 'rp-ctx-tags', role: 'group', 'aria-label': contextLabels().tag_group });
+  const drawCreateTags = () => {
+    clear(tagsGroup);
+    for (const p of tagPills(createTags)) {
+      tagsGroup.appendChild(h('button', {
+        class: 'rp-ctx-pill' + (p.on ? ' on' : ''), type: 'button', 'aria-pressed': p.on ? 'true' : 'false',
+        'data-context-tag': p.tag,
+        onclick: () => { createTags = nextTags(createTags, p.tag); drawCreateTags(); },
+      }, h('span', { class: 'rp-ctx-check', 'aria-hidden': 'true', text: p.on ? '✓' : '+' }), p.label));
+    }
+  };
+  drawCreateTags();
 
   return h('form', {
     class: 'rp-card rp-edit-form',
@@ -1606,6 +1630,9 @@ function renderCreateForm() {
           role: roleIn.value.trim(),
           machine: machineSel.value,
         });
+        if (createTags.length) {
+          await api('PUT', `/api/v3/ui/projects/${created.id}/context-tags`, { context_tags: createTags });
+        }
         selectedId = created.id;
         selectedKey = null;
         mode = 'edit';
@@ -1624,6 +1651,7 @@ function renderCreateForm() {
     h('label', { class: 'rp-form-row' }, h('span', { class: 'rp-field-label', text: tp('repos.machine_label') }), machineSel),
     h('label', { class: 'rp-form-row' }, h('span', { class: 'rp-field-label', text: tp('repos.presence_path_ph') }), pathIn),
     h('label', { class: 'rp-form-row' }, h('span', { class: 'rp-field-label', text: tp('repos.presence_role_ph') }), roleIn),
+    h('div', { class: 'rp-form-row' }, h('span', { class: 'rp-field-label', text: contextLabels().tag_group }), tagsGroup),
     h('div', { class: 'rp-form-actions' },
       h('button', { class: 'btn primary', type: 'submit', text: tp('repos.create_btn') }),
       h('button', { class: 'btn', type: 'button', text: tp('repos.btn_cancel'), onclick: () => { mode = 'view'; render(); } }),

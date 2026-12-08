@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  STORAGE_KEY, defaultFilter, normalizeFilter, loadFilter, saveFilter, contextMode, filterForMode, modeChoices, MODES, contextTagLabel,
+  STORAGE_KEY, defaultFilter, normalizeFilter, loadFilter, saveFilter, nextFilterFromStorage, contextMode, filterForMode, modeChoices, MODES, contextTagLabel,
   matchesContextFilter, filterByContext, nextTags, tagPills, contextLabels, cleanTags, isFiltering,
   threadAwaitsHuman, threadVisible, filterThreads, hiddenContextNote, filterDocuments, filterAppliesTo,
   filterSessions, sessionNeedsHuman,
@@ -112,11 +112,32 @@ test('labels: Pro / Perso in French, Work / Personal in English', () => {
   assert.equal(contextLabels('fr').team_tag_group, 'Contexte de l’équipe');
 });
 
-test('contextTagLabel: Pro, Perso, Pro + Perso, or nothing when untagged', () => {
+test('nextFilterFromStorage syncs across tabs on STORAGE_KEY or clear, ignores other keys', () => {
+  const s = memory({ [STORAGE_KEY]: JSON.stringify({ work: true, personal: false }) });
+  assert.deepEqual(nextFilterFromStorage(defaultFilter(), s, 'agora.theme'), {
+    changed: false,
+    filter: defaultFilter(),
+  });
+  assert.deepEqual(nextFilterFromStorage(defaultFilter(), s, STORAGE_KEY), {
+    changed: true,
+    filter: { work: true, personal: false },
+  });
+  assert.deepEqual(nextFilterFromStorage({ work: true, personal: false }, s, STORAGE_KEY), {
+    changed: false,
+    filter: { work: true, personal: false },
+  });
+  const empty = memory();
+  assert.deepEqual(nextFilterFromStorage({ work: true, personal: false }, empty, null), {
+    changed: true,
+    filter: defaultFilter(),
+  });
+});
+
+test('contextTagLabel: Pro, Perso, Tous (Work, Personal, All), or nothing when untagged', () => {
   assert.equal(contextTagLabel(['work'], 'fr'), 'Pro');
   assert.equal(contextTagLabel(['personal'], 'fr'), 'Perso');
-  assert.equal(contextTagLabel(['personal', 'work'], 'fr'), 'Pro + Perso');
-  assert.equal(contextTagLabel(['work', 'personal'], 'en'), 'Work + Personal');
+  assert.equal(contextTagLabel(['personal', 'work'], 'fr'), 'Tous');
+  assert.equal(contextTagLabel(['work', 'personal'], 'en'), 'All');
   assert.equal(contextTagLabel([], 'fr'), null);
   assert.equal(contextTagLabel(undefined, 'fr'), null);
   assert.equal(contextTagLabel(['other'], 'fr'), null);
@@ -171,6 +192,10 @@ test('hiddenContextNote: empty when nothing hidden, names the active mode otherw
   assert.equal(hiddenContextNote(0, filterForMode('work'), tn, 'fr'), '');
   assert.equal(hiddenContextNote(3, filterForMode('work'), tn, 'fr'), ' · threads.context_hidden:3:Pro');
   assert.equal(hiddenContextNote(1, filterForMode('personal'), tn, 'en'), ' · threads.context_hidden:1:Personal');
+  assert.equal(
+    hiddenContextNote(2, filterForMode('work'), tn, 'fr', { partial: true }),
+    ' · threads.context_hidden_at_least:2:Pro',
+  );
 });
 
 test('filterDocuments: other side hidden, untagged and awaiting review kept', () => {
@@ -189,10 +214,10 @@ test('filterDocuments: other side hidden, untagged and awaiting review kept', ()
 });
 
 test('filterAppliesTo: the selector shows only on the screens it filters', () => {
-  for (const v of ['pourtoi', 'threads', 'depots', 'documents', 'reseau', 'sessions', 'consommation', 'personnes']) {
+  for (const v of ['pourtoi', 'threads', 'depots', 'documents', 'reseau', 'sessions', 'consommation', 'personnes', 'postes']) {
     assert.equal(filterAppliesTo(v), true, v);
   }
-  for (const v of ['usage', 'abonnements', 'admin', 'postes', '']) {
+  for (const v of ['usage', 'abonnements', 'admin', '']) {
     assert.equal(filterAppliesTo(v), false, v);
   }
 });
@@ -224,6 +249,9 @@ test('sessionNeedsHuman: waiting, blocked or unreachable open sessions only', ()
   assert.equal(sessionNeedsHuman({ state: 'busy' }, true), true);
   assert.equal(sessionNeedsHuman({ state: 'listening', delivery_blocked: { reason: 'r' } }), true);
   assert.equal(sessionNeedsHuman({ state: 'unreachable' }), true);
+  assert.equal(sessionNeedsHuman({ state: 'unreachable', push_paused_at: '2026-12-08T10:00:00Z' }), false);
   assert.equal(sessionNeedsHuman({ state: 'unreachable', ended_at: 'x' }, true), false);
+  assert.equal(sessionNeedsHuman({ id: 1 }, false), false);
+  assert.equal(sessionNeedsHuman({ id: 1 }, true), true);
   assert.equal(sessionNeedsHuman(null, true), false);
 });

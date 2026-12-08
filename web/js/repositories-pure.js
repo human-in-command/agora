@@ -177,6 +177,19 @@ export function filterCounts(items) {
   };
 }
 
+/**
+ * Computes the header summary (`total`, `to_review`, `stale`) from a context-scoped list of
+ * projects, matching the server's `GET /api/v3/ui/projects` summary rules.
+ */
+export function repositoriesSummary(items) {
+  const list = Array.isArray(items) ? items : [];
+  return {
+    total: list.length,
+    to_review: list.filter((r) => r && r.mark === 'to_review').length,
+    stale: list.filter((r) => r && (r.sheet || r.current_version > 0) && r.stale).length,
+  };
+}
+
 /** Splits a multiline textarea into trimmed non-empty lines. */
 export function parseLines(text) {
   return String(text || '')

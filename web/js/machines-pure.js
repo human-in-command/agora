@@ -27,6 +27,7 @@
 
 import { tn, tp } from './i18n-pure.js';
 import { groupByScope, prevails, scopeLabel } from './plan-metering.js';
+import { isFiltering, matchesContextFilter } from './context-filter-pure.js';
 
 /** Groups an account's quota rows by scope, each with its localized label. */
 export function accountQuotaScopes(quotas) {
@@ -929,7 +930,9 @@ export function repoIndex(offers) {
   const byName = new Map();
   const tools = new Map();
   const detailOf = (o) => (o.repository_details && o.repository_details.length ? o.repository_details
-    : (o.repositories || []).map((name) => ({ name, path: null, source: null, to_approve: false })));
+    : (o.repositories || []).map((item) => (item && typeof item === 'object'
+      ? { path: null, source: null, to_approve: false, ...item }
+      : { name: item, path: null, source: null, to_approve: false })));
   for (const o of offers || []) {
     if (!o || !o.machine || !o.tool) continue;
     if (!tools.has(o.machine)) tools.set(o.machine, []);
@@ -1145,7 +1148,7 @@ export function machineForRepo(offers, repo, currentOne = '', preferredOne = '')
   if (preferredOne && allowedOnes.includes(preferredOne)) return preferredOne;
   if (currentOne && allowedOnes.includes(currentOne)) return currentOne;
   const toolCount = (m) => offs.filter((o) => o.machine === m && !o.deprecated
-    && (!repo || (o.repositories || []).includes(repo)
+    && (!repo || (o.repositories || []).some((x) => x === repo || (x && x.name === repo))
       || (o.repository_details || []).some((x) => x && x.name === repo))).length;
   return allowedOnes.slice().sort((a, b) => toolCount(b) - toolCount(a))[0];
 }
@@ -1377,4 +1380,48 @@ export function toolQuota(accounts, tool, machineName = '') {
   const fmt = (n) => Math.round(Number(n) * 10) / 10;
   const text = retainedOnes.map((q) => `${windowName[q.window] || q.window} ${fmt(q.utilization)}\u00a0%`).join(' · ');
   return { texte: text, niveau: tier };
+}
+
+/**
+ * Filters launch offers' repository lists under the Work / Personal context filter.
+ * `keepRepo` preserves an explicit repository (e.g. inherited from an already-open thread
+ * or prefilled from a project card).
+ */
+export function filterOffersByContext(offers, filter, keepRepo = '') {
+  const list = Array.isArray(offers) ? offers : [];
+  if (!isFiltering(filter)) return list;
+  const keep = (item) => {
+    if (!item || typeof item !== 'object') return true;
+    if (keepRepo && item.name === keepRepo) return true;
+    return matchesContextFilter(item.context_tags, filter);
+  };
+  return list.map((o) => {
+    if (!o) return o;
+    const hasDetails = Array.isArray(o.repository_details);
+    const details = hasDetails ? o.repository_details.filter(keep) : undefined;
+    const keptNames = hasDetails ? new Set(details.map((d) => d && d.name).filter(Boolean)) : null;
+    const repos = Array.isArray(o.repositories)
+      ? o.repositories.filter((item) => {
+        if (item && typeof item === 'object') return keep(item);
+        if (keptNames) return keptNames.has(item);
+        return true;
+      })
+      : o.repositories;
+    return hasDetails ? { ...o, repository_details: details, repositories: repos } : { ...o, repositories: repos };
+  });
+}
+
+/**
+ * Filters a GET /api/v3/ui/candidates payload under the Work / Personal context filter:
+ * sessions and idle non-human agents whose project belongs only to the hidden context are
+ * removed; human candidates and untagged/dual-tagged items stay visible.
+ */
+export function filterCandidatePayloadByContext(latest, filter) {
+  if (!latest || !isFiltering(filter)) return latest;
+  const isHuman = (a) => !!a && (a.agent_type === 'human' || a.agent_type === 'humain');
+  return {
+    ...latest,
+    sessions: (latest.sessions || []).filter((s) => matchesContextFilter(s && s.context_tags, filter)),
+    agents: (latest.agents || []).filter((a) => isHuman(a) || matchesContextFilter(a && a.context_tags, filter)),
+  };
 }

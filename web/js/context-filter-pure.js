@@ -21,9 +21,9 @@ export const TAGS = ['work', 'personal'];
  * The screens (router views) the filter acts on; the header selector shows only there, so
  * it never seems to do nothing.
  * `consommation` is the Usage screen (path /usage), `sessions` the Sessions screen,
- * `personnes` the Teams screen (path /teams).
+ * `personnes` the Teams screen (path /teams), `postes` the Machines screen (path /machines).
  */
-export const FILTERED_VIEWS = ['pourtoi', 'threads', 'depots', 'documents', 'reseau', 'sessions', 'consommation', 'personnes'];
+export const FILTERED_VIEWS = ['pourtoi', 'threads', 'depots', 'documents', 'reseau', 'sessions', 'consommation', 'personnes', 'postes'];
 
 /** Does the filter act on this screen (and so does its selector show)? */
 export function filterAppliesTo(view) {
@@ -80,6 +80,20 @@ export function saveFilter(storage, filter) {
   }
 }
 
+/**
+ * Resolves a browser `storage` event from another tab: ignores unrelated keys, reloads
+ * from `storage` when `key` is null (clear) or `STORAGE_KEY`, and reports whether the
+ * active mode changed.
+ */
+export function nextFilterFromStorage(prevFilter, storage, key) {
+  const prev = normalizeFilter(prevFilter);
+  if (key != null && key !== STORAGE_KEY) {
+    return { changed: false, filter: prev };
+  }
+  const next = loadFilter(storage);
+  return { changed: contextMode(next) !== contextMode(prev), filter: next };
+}
+
 /** The selector mode of a state: `'both'`, `'work'` or `'personal'`. */
 export function contextMode(filter) {
   const f = normalizeFilter(filter);
@@ -133,14 +147,14 @@ export function filterByContext(items, filter, getTags = (item) => item && item.
 }
 
 /**
- * The read-only context label of a project (Machines screen, next to ZDR): `Pro`, `Perso` or
- * `Pro + Perso`; null when the project carries no tag.
+ * The read-only context label of a project or team (Projects, Teams and Machines screens):
+ * `Pro`, `Perso` or `Tous` (`Work`, `Personal` or `All` in English); null when untagged.
  */
 export function contextTagLabel(tags, lang) {
   const t = cleanTags(tags);
   if (!t.length) return null;
   const labels = contextLabels(lang);
-  return t.map((k) => labels[k]).join(' + ');
+  return labels[t.length === TAGS.length ? 'both' : t[0]];
 }
 
 /** The tag list after a click on one tag pill (added when absent, removed when present). */
@@ -205,24 +219,28 @@ export function filterDocuments(items, filter) {
 
 /**
  * The count line suffix for threads or documents the filter hides: "· 3 masqués (filtre
- * Pro)"; empty when nothing is hidden. `tn` is the agreeing-count translator (injected, to stay pure).
+ * Pro)", or "· au moins 3 masqués (filtre Pro)" when the list is paginated (`partial: true`);
+ * empty when nothing is hidden. `tn` is the agreeing-count translator (injected, to stay pure).
  */
-export function hiddenContextNote(hidden, filter, tn, lang) {
+export function hiddenContextNote(hidden, filter, tn, lang, { partial = false } = {}) {
   if (!hidden) return '';
-  return ' · ' + tn('threads.context_hidden', hidden, { mode: contextLabels(lang)[contextMode(filter)] });
+  const key = partial ? 'threads.context_hidden_at_least' : 'threads.context_hidden';
+  return ' · ' + tn(key, hidden, { mode: contextLabels(lang)[contextMode(filter)] });
 }
 
 /**
  * Does the human need to see this session whatever the filter? An open session that waits
  * for them (a permission, an answer: `waits`, the state known from the connector), whose
- * delivery is blocked, or that is unreachable (the error states of the Sessions screen).
- * An ended session needs nothing.
+ * delivery is blocked, or that is unreachable (the error states of the Sessions and Machines
+ * screens). An ended or paused session needs nothing; payloads without a live `state` field
+ * (such as `/api/v3/activity`) rely on `waits` and `delivery_blocked`.
  */
 export function sessionNeedsHuman(session, waits) {
   if (!session || session.ended_at) return false;
   if (waits) return true;
   if (session.delivery_blocked) return true;
-  if (session.paused) return false;
+  if (session.paused || session.push_paused_at) return false;
+  if (session.state == null) return false;
   return session.state !== 'listening' && session.state !== 'busy';
 }
 

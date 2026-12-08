@@ -12,10 +12,11 @@
  */
 
 import { $, appendAll, clear, h } from './core.js';
-import { contextLabels, contextMode, filterAppliesTo, filterForMode, loadFilter, modeChoices, saveFilter } from './context-filter-pure.js';
+import { contextLabels, contextMode, filterAppliesTo, filterForMode, loadFilter, modeChoices, nextFilterFromStorage, saveFilter } from './context-filter-pure.js';
 import { current } from './state.js';
 
 let filter = null;
+let started = false;
 
 /** The current state (read from the storage the first time). */
 export function currentContextFilter() {
@@ -112,14 +113,27 @@ function arm() {
   });
 }
 
+function onStorage(ev) {
+  const res = nextFilterFromStorage(currentContextFilter(), globalThis.localStorage, ev ? ev.key : null);
+  filter = res.filter;
+  if (res.changed) {
+    dispatchEvent(new CustomEvent('agora:context-filter', { detail: filter }));
+  }
+  render();
+}
+
 /** Shows or hides the selector for the screen just displayed (called by app.js on navigation). */
 export function syncContextFilterView() {
   render();
 }
 
-/** Draws the selector and keeps its labels in step with the language. */
+/** Draws the selector and keeps its labels and cross-tab state in step. */
 export function startContextFilter() {
   arm();
   render();
-  addEventListener('agora:lang', render);
+  if (!started) {
+    started = true;
+    addEventListener('agora:lang', render);
+    addEventListener('storage', onStorage);
+  }
 }
