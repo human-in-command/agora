@@ -18,7 +18,10 @@ type AuthRepo struct {
 	pool *pgxpool.Pool
 }
 
-var _ ports.AuthRepository = (*AuthRepo)(nil)
+var (
+	_ ports.AuthRepository      = (*AuthRepo)(nil)
+	_ ports.EmailAuthRepository = (*AuthRepo)(nil)
+)
 
 // NewAuthRepo creates an AuthRepo bound to pool.
 func NewAuthRepo(pool *pgxpool.Pool) *AuthRepo {
@@ -124,6 +127,26 @@ func (r *AuthRepo) GetUserByLogin(ctx context.Context, login string) (domain.Use
 			return domain.User{}, domain.ErrNotFound
 		}
 		return domain.User{}, fmt.Errorf("get user by login %q: %w", login, err)
+	}
+	return out, nil
+}
+
+func (r *AuthRepo) GetUserByEmail(ctx context.Context, email string) (domain.User, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	var out domain.User
+	err := q.QueryRow(ctx, `
+		SELECT id, login, display_name, email, platform_admin, state, created_at
+		FROM users
+		WHERE email IS NOT NULL AND lower(email) = lower($1)
+	`, email).Scan(
+		&out.ID, &out.Login, &out.DisplayName, &out.Email,
+		&out.PlatformAdmin, &out.State, &out.CreatedAt,
+	)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domain.User{}, domain.ErrNotFound
+		}
+		return domain.User{}, fmt.Errorf("get user by email %q: %w", email, err)
 	}
 	return out, nil
 }
@@ -279,10 +302,25 @@ func (r *AuthRepo) RecordUILogin(ctx context.Context, userID *int64, ok bool, ip
 	if method != "code" && method != "passkey" {
 		method = "code"
 	}
+	newIP := false
+	if ok && userID != nil && *userID > 0 {
+		var seen bool
+		err := q.QueryRow(ctx, `
+			SELECT EXISTS(
+				SELECT 1
+				FROM ui_logins
+				WHERE ok = TRUE AND user_id = $1 AND ip = $2
+			)
+		`, *userID, ip).Scan(&seen)
+		if err != nil {
+			return fmt.Errorf("check known login ip user=%d: %w", *userID, err)
+		}
+		newIP = !seen
+	}
 	_, err := q.Exec(ctx, `
-		INSERT INTO ui_logins (ok, user_id, ip, origin, browser, method)
-		VALUES ($1, $2, $3, $4, $5, $6)
-	`, ok, userID, ip, origin, browser, method)
+		INSERT INTO ui_logins (ok, user_id, ip, origin, browser, new_ip, method)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
+	`, ok, userID, ip, origin, browser, newIP, method)
 	if err != nil {
 		return fmt.Errorf("record ui login: %w", err)
 	}

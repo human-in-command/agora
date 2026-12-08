@@ -244,9 +244,10 @@ func (a *Agent) ReadTurnStateCondition(s *contract.LocalSession) string {
 }
 
 // ReadActivity: contract.ReadsActivity — working during an active model step
-// (connector prompt or internal wake-up of `agy acp`), inactive between two —
-// including when an ACP `session/prompt` is only waiting for a background task
-// after `Done.`. No permission wait (bypass).
+// (connector prompt or internal wake-up of `agy acp`) or while a live
+// non-daemon background task (command or subagent) is executing, idle
+// otherwise (including when only a standing daemon or schedule timer exists).
+// No permission wait (bypass).
 func (a *Agent) ReadActivity(s *contract.LocalSession) (contract.Activity, bool, error) {
 	a.mu.Lock()
 	c := a.convs[s.Key]
@@ -269,6 +270,13 @@ func (a *Agent) ReadActivity(s *contract.LocalSession) (contract.Activity, bool,
 	a.mu.Unlock()
 	if occ {
 		if waitsBackground, bgEnd := a.acpPromptWaitsBackground(c); waitsBackground {
+			if a.hasActiveBackgroundWork(c, true, path) {
+				bgSince := since
+				if bgSince == "" {
+					bgSince = bgEnd
+				}
+				return contract.Activity{State: contract.ActivityWorking, Detail: "background", Since: bgSince}, true, nil
+			}
 			if bgEnd != "" {
 				turnEnded = bgEnd
 			}
@@ -285,6 +293,13 @@ func (a *Agent) ReadActivity(s *contract.LocalSession) (contract.Activity, bool,
 				turnEnded = dep
 			}
 		}
+	}
+	if a.hasActiveBackgroundWork(c, false, path) {
+		bgSince := turnEnded
+		if bgSince == "" {
+			bgSince = since
+		}
+		return contract.Activity{State: contract.ActivityWorking, Detail: "background", Since: bgSince}, true, nil
 	}
 	return contract.Activity{State: contract.ActivityIdle, Since: turnEnded}, true, nil
 }

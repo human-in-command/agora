@@ -732,7 +732,7 @@ func (g *Operations) blockRead(a A) (Output, error) {
 		b = pyjson.New()
 	}
 	lines := []string{blockHead(b)}
-	for _, x := range iterable(pyjson.Or(r.Get("versions"), []any{})) {
+	for _, x := range iterable(pyjson.Or(pyjson.Or(r.Get("versions"), r.Get("items")), []any{})) {
 		v := pyjson.Obj(x)
 		t := "── v" + s(v.Get("version")) + " · " + s(words.Wire(words.BlockChange, v.Get("operation"))) + " · " + Who(v.Get("by")) + " · " + HM(v.Get("at"))
 		if p, ok := pyjson.Int(v.Get("position")); ok {
@@ -749,7 +749,7 @@ func (g *Operations) blockRead(a A) (Output, error) {
 		}
 		body := s(pyjson.Or(v.Get("content"), ""))
 		if body == "" {
-			body = "[attachment #" + s(pyjson.Or(v.Get("piece_id"), "?")) + "] " + s(pyjson.Or(v.Get("caption"), ""))
+			body = "[attachment #" + s(pyjson.Or(pyjson.Or(v.Get("attachment"), v.Get("piece_id")), "?")) + "] " + s(pyjson.Or(v.Get("caption"), ""))
 		}
 		lines = append(lines, "", t, body)
 	}

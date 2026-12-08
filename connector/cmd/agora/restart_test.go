@@ -14,12 +14,12 @@ func TestRestartLine(t *testing.T) {
 	}
 	l, ok = restartLine("0.1.39", "0.1.36", true, "windows")
 	if ok || l != "service NOT restarted on the new version: the connector that answers is on 0.1.36"+
-		" (0.1.39 expected) → schtasks /End /TN Agora, then schtasks /Run /TN Agora; log: ~/.agora/journal/agora.log" {
+		" (0.1.39 expected) → schtasks /End /TN Agora, then schtasks /Run /TN Agora; log: ~/.agora/logs/agora.log" {
 		t.Errorf("older: %q %v", l, ok)
 	}
 	l, ok = restartLine("0.1.39", "", false, "windows")
 	if ok || l != "service NOT restarted: connector absent, no socket answers"+
-		" → schtasks /Run /TN Agora; log: ~/.agora/journal/agora.log" {
+		" → schtasks /Run /TN Agora; log: ~/.agora/logs/agora.log" {
 		t.Errorf("absent: %q %v", l, ok)
 	}
 	l, ok = restartLine("0.1.39", "", false, "linux")
@@ -30,7 +30,7 @@ func TestRestartLine(t *testing.T) {
 	// 1") is neither the new version nor an absence.
 	l, ok = restartLine("0.1.40", "", true, "windows")
 	if ok || l != "service NOT restarted on the new version: the connector that answers does not say its version (before 0.1.40)"+
-		" (0.1.40 expected) → schtasks /End /TN Agora, then schtasks /Run /TN Agora; log: ~/.agora/journal/agora.log" {
+		" (0.1.40 expected) → schtasks /End /TN Agora, then schtasks /Run /TN Agora; log: ~/.agora/logs/agora.log" {
 		t.Errorf("without version: %q %v", l, ok)
 	}
 	if l, _ := restartLine("0.1.39", "", false, "darwin"); !strings.Contains(l, "launchctl kickstart -k gui/$(id -u)/org.agora.poste") {
@@ -43,12 +43,12 @@ func TestConnectorMissingLine(t *testing.T) {
 	err := errors.New("no socket")
 	if l := connectorMissingLine(`C:\u\.agora\run\agora.sock`, err, false, 0, "windows"); l !=
 		`connector: ABSENT — no connector runs on this machine (socket C:\u\.agora\run\agora.sock: no socket)`+
-			" → schtasks /Run /TN Agora; log: ~/.agora/journal/agora.log" {
+			" → schtasks /Run /TN Agora; log: ~/.agora/logs/agora.log" {
 		t.Errorf("free lock: %q", l)
 	}
 	if l := connectorMissingLine("/s", err, true, 38612, "windows"); l !=
 		"connector: ABSENT in fact — process 38612 holds the connector's lock but its socket does not answer"+
-			" (socket /s: no socket) → schtasks /End /TN Agora, then schtasks /Run /TN Agora; log: ~/.agora/journal/agora.log" {
+			" (socket /s: no socket) → schtasks /End /TN Agora, then schtasks /Run /TN Agora; log: ~/.agora/logs/agora.log" {
 		t.Errorf("held lock: %q", l)
 	}
 	if l := connectorMissingLine("/s", err, true, 0, "linux"); !strings.Contains(l, "— a process holds the connector's lock") {

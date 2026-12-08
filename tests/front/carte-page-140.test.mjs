@@ -10,7 +10,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
-const js = (f) => fileURLToPath(new URL(`../../sentinel_agora/v2/static/js/${f}`, import.meta.url));
+const js = (f) => fileURLToPath(new URL(`../../web/js/${f}`, import.meta.url));
 const P = await import(js('documents-pure.js'));
 
 const l = (id, plus = {}) => ({ genre: 'travail', cle: `t${id}`, id, titre: `D${id}`, nature: 'read', audience: 'human', ...plus });

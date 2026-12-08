@@ -17,6 +17,7 @@ type OrchestrationRepository interface {
 	GetToolAccountByOwnerAndProvider(ctx context.Context, ownerUserID int64, provider string) (domain.ToolAccount, error)
 	UpsertQuota(ctx context.Context, ownerUserID int64, q domain.QuotaWindow) (domain.QuotaWindow, error)
 	ListQuotasByOwner(ctx context.Context, ownerUserID int64) ([]domain.QuotaWindow, error)
+	ListOpenSessionsForArbitration(ctx context.Context, ownerUserID int64) ([]domain.ArbitrationSession, error)
 	GetUserAutoSwitchOnQuota(ctx context.Context, userID int64) (bool, error)
 
 	// Machine tool installations with SemVer compatibility metadata.
@@ -68,6 +69,7 @@ type OrchestrationRepository interface {
 	UpsertServedWelcome(ctx context.Context, sw domain.ServedWelcome) (domain.ServedWelcome, error)
 	GetSessionRepositoryInfo(ctx context.Context, sessionID int64) (domain.SessionRepositoryInfo, error)
 	MarkSessionEndPrompted(ctx context.Context, sessionID int64, now time.Time) (bool, error)
+	GetRepositoryEndContext(ctx context.Context, sessionID int64, authorLabel string) (domain.RepositoryEndContext, error)
 
 	// Tool connections, permissions, reconnect streams, and token rotation.
 	UpsertToolConnection(ctx context.Context, tc domain.ToolConnection) (domain.ToolConnection, error)
@@ -77,21 +79,35 @@ type OrchestrationRepository interface {
 	GetPermissionOwner(ctx context.Context, requestID string) (ownerUserID int64, err error)
 	DecidePermissionRequest(ctx context.Context, requestID, state, decision, reason, decidedBy string, now time.Time) (domain.PermissionRequest, error)
 	ClosePermissionRequest(ctx context.Context, requestID string, machineID int64, state, reason string, now time.Time) (bool, error)
+	RecordAuditLog(ctx context.Context, entry domain.AuditLogEntry) error
 	GetMachineOwnership(ctx context.Context, machineID int64) (ownerUserID int64, retired bool, err error)
 	UpsertReconnectStream(ctx context.Context, rs domain.ReconnectStream) (domain.ReconnectStream, error)
 	GetActiveReconnectStreamForMachine(ctx context.Context, machineID int64) (domain.ReconnectStream, error)
 	GetReconnectStreamByID(ctx context.Context, id string) (domain.ReconnectStream, error)
 	UpdateReconnectStreamStep(ctx context.Context, id string, machineID int64, step, url, userCode string, awaitingCode *bool, message string, now time.Time) (domain.ReconnectStream, error)
 	GetActiveMachineToken(ctx context.Context, machineID int64) (domain.MachineToken, error)
+	GetMachineTokenByHash(ctx context.Context, machineID int64, tokenHash string) (domain.MachineToken, error)
+	RotateMachineToken(ctx context.Context, machineID, tokenID int64, newTokenHash string, now time.Time) (domain.MachineToken, error)
 
 	// Connector delivery stream, claims, cursors, and turn waits.
 	ClaimSessionDelivery(ctx context.Context, sessionID, machineID int64, deliverer string, now time.Time) (domain.SessionDeliverer, error)
 	ReleaseSessionDelivery(ctx context.Context, sessionID, machineID int64) error
 	GetDeliverySessionState(ctx context.Context, sessionID int64) (domain.DeliverySessionState, error)
+	GetDeliverySessionStates(ctx context.Context, sessionIDs []int64) (map[int64]domain.DeliverySessionState, error)
 	UpdateDeliveryHeartbeat(ctx context.Context, sessionID int64, blocked *string, now time.Time) error
 	FetchUndeliveredItems(ctx context.Context, st domain.DeliverySessionState, afterMsgID, afterBCID int64, limit int) ([]domain.DeliveryItem, error)
 	AdvanceDeliveryCursor(ctx context.Context, sessionID int64, msgCursor, bcCursor int64, mode string, now time.Time) (int64, int64, error)
 	CreateTurnWait(ctx context.Context, sessionID, threadID, lineID int64, messageIDs []int64, since, now time.Time) (domain.TurnWait, error)
 	GetTurnWait(ctx context.Context, sessionID, lineID int64) (domain.TurnWait, error)
 	MarkTurnWaitDelivered(ctx context.Context, sessionID, lineID int64, now time.Time) (bool, error)
+}
+
+// OrchestrationAuthzRepository provides authorization and session-lifecycle
+// queries used by launch, termination, handoff ZDR checks, and dead-session
+// closure.
+type OrchestrationAuthzRepository interface {
+	IsLiaisonSession(ctx context.Context, sessionID int64) (bool, error)
+	GetSessionLineage(ctx context.Context, sessionID int64) ([]int64, error)
+	GetSessionTerminationState(ctx context.Context, sessionID int64) (domain.SessionTerminationState, error)
+	RemoveSessionFromOpenThreads(ctx context.Context, sessionID int64) error
 }

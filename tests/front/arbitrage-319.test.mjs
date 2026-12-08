@@ -9,8 +9,8 @@ import {
   nextDelivery,
   resolveModelInCatalog,
   modelSelectionAccountSummary,
-} from '../../sentinel_agora/v2/static/js/model-selection-pure.js';
-import { eventRendering } from '../../sentinel_agora/v2/static/js/events-pure.js';
+} from '../../web/js/model-selection-pure.js';
+import { eventRendering } from '../../web/js/events-pure.js';
 
 const NOW = Date.parse('2026-11-23T21:00:00Z');
 

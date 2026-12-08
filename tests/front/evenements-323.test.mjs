@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyEvent, eventRendering } from '../../sentinel_agora/v2/static/js/events-pure.js';
-import { indexThreadDocuments, threadLineDocumentStatus } from '../../sentinel_agora/v2/static/js/documents-pure.js';
-import { parisDateTime } from '../../sentinel_agora/v2/static/js/core-pure.js';
+import { classifyEvent, eventRendering } from '../../web/js/events-pure.js';
+import { indexThreadDocuments, threadLineDocumentStatus } from '../../web/js/documents-pure.js';
+import { parisDateTime } from '../../web/js/core-pure.js';
 
 const sys = (event, event_data = {}) => ({ id: 1, kind: 'system', event, event_data, content: '' });
 

@@ -468,9 +468,9 @@ func TestEnrollInstallationRejectsInterfaceMachines(t *testing.T) {
 	}
 
 	// 1. Unbound code with machine "agora" is refused (422).
-	insertCode("CODEAGORA1", nil)
+	insertCode("TKAGRA22", nil)
 	resp1, body1 := doJSON(http.MethodPost, "/api/v3/enroll/installation", map[string]any{
-		"code":    "CODEAGORA1",
+		"code":    "TKAGRA22",
 		"machine": "agora",
 	}, nil)
 	if resp1.StatusCode != http.StatusUnprocessableEntity && resp1.StatusCode != http.StatusConflict {
@@ -478,9 +478,9 @@ func TestEnrollInstallationRejectsInterfaceMachines(t *testing.T) {
 	}
 
 	// 2. Unbound code with machine "AGORA" (case-insensitive) is refused (422).
-	insertCode("CODEAGORA2", nil)
+	insertCode("TKAGRA33", nil)
 	resp2, body2 := doJSON(http.MethodPost, "/api/v3/enroll/installation", map[string]any{
-		"code":    "CODEAGORA2",
+		"code":    "TKAGRA33",
 		"machine": "AGORA",
 	}, nil)
 	if resp2.StatusCode != http.StatusUnprocessableEntity && resp2.StatusCode != http.StatusConflict {
@@ -488,9 +488,9 @@ func TestEnrollInstallationRejectsInterfaceMachines(t *testing.T) {
 	}
 
 	// 3. Unbound code matching an existing is_interface=true machine ('web-console') is refused (409).
-	insertCode("CODEIFACE1", nil)
+	insertCode("TKFACE22", nil)
 	resp3, body3 := doJSON(http.MethodPost, "/api/v3/enroll/installation", map[string]any{
-		"code":    "CODEIFACE1",
+		"code":    "TKFACE22",
 		"machine": "web-console",
 	}, nil)
 	if resp3.StatusCode != http.StatusConflict && resp3.StatusCode != http.StatusUnprocessableEntity {
@@ -498,9 +498,9 @@ func TestEnrollInstallationRejectsInterfaceMachines(t *testing.T) {
 	}
 
 	// 4. Bound code pointing directly to an is_interface=true machine is refused (409).
-	insertCode("CODEBOUND1", &agoraMachID)
+	insertCode("TKBND222", &agoraMachID)
 	resp4, body4 := doJSON(http.MethodPost, "/api/v3/enroll/installation", map[string]any{
-		"code": "CODEBOUND1",
+		"code": "TKBND222",
 	}, nil)
 	if resp4.StatusCode != http.StatusConflict && resp4.StatusCode != http.StatusUnprocessableEntity {
 		t.Fatalf("enroll bound interface machine: expected 409/422, got %d body=%v", resp4.StatusCode, body4)
@@ -521,9 +521,9 @@ func TestEnrollInstallationRejectsInterfaceMachines(t *testing.T) {
 	}
 
 	// 5. Regular machine enrollment with an unbound code still succeeds.
-	insertCode("CODEOK1", nil)
+	insertCode("TKPK2222", nil)
 	resp5, body5 := doJSON(http.MethodPost, "/api/v3/enroll/installation", map[string]any{
-		"code":    "CODEOK1",
+		"code":    "TKPK2222",
 		"machine": "workstation-01",
 	}, nil)
 	if resp5.StatusCode != http.StatusOK && resp5.StatusCode != http.StatusCreated {

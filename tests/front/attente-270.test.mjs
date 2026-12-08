@@ -9,7 +9,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const E = await import(fileURLToPath(new URL(
-  '../../sentinel_agora/v2/static/js/events-pure.js', import.meta.url)));
+  '../../web/js/events-pure.js', import.meta.url)));
 
 const ligne = (reactions) => ({
   id: 9, kind: 'system', event: 'waiting_turn', thread_id: 1,

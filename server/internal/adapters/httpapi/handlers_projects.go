@@ -31,6 +31,7 @@ func (rt *Router) registerProjectRoutes() {
 	rt.mux.HandleFunc("PUT /api/v3/projects/{repo_id}/presences/{machine}", rt.handleWritePresence)
 	rt.mux.HandleFunc("PUT /api/v3/projects/{repo_id}/presences/{machine}/measured", rt.handleWriteMeasuredPresence)
 	rt.mux.HandleFunc("GET /api/v3/projects/{repo_id}/versions/{version}", rt.handleGetVersion)
+	rt.mux.HandleFunc("GET /api/v3/forge-aliases", rt.handleListForgeAliases)
 
 	// UI mirrors and operator-only project directory actions.
 	rt.mux.HandleFunc("GET /api/v3/ui/projects", rt.handleListProjects)
@@ -62,6 +63,33 @@ func (rt *Router) registerProjectRoutes() {
 	rt.mux.HandleFunc("GET /api/v3/ui/services", rt.handleListServices)
 	rt.mux.HandleFunc("POST /api/v3/ui/services", rt.handleCreateService)
 	rt.mux.HandleFunc("POST /api/v3/ui/services/{service_id}/publish", rt.handlePublishService)
+}
+
+func (rt *Router) handleListForgeAliases(w http.ResponseWriter, r *http.Request) {
+	actor, _ := ActorFromContext(r.Context())
+	if actor.UserID <= 0 || actor.Kind == domain.ActorGateway {
+		WriteJSON(w, http.StatusOK, map[string]any{"items": []map[string]any{}})
+		return
+	}
+	if actor.Kind == domain.ActorSession && actor.SessionID > 0 && rt.deps.DB != nil {
+		var isLiaison bool
+		if err := rt.deps.DB.QueryRow(r.Context(), `
+			SELECT EXISTS(SELECT 1 FROM availabilities WHERE liaison_session_id = $1)
+		`, actor.SessionID).Scan(&isLiaison); err != nil {
+			WriteError(w, r, rt.deps.Logger, fmt.Errorf("check liaison session: %w", err))
+			return
+		}
+		if isLiaison {
+			WriteJSON(w, http.StatusOK, map[string]any{"items": []map[string]any{}})
+			return
+		}
+	}
+	items, err := rt.listForgeAliasesForOwner(r.Context(), actor.UserID)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("list forge aliases: %w", err))
+		return
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
 func (rt *Router) requireProjectsService(w http.ResponseWriter, r *http.Request) bool {
@@ -425,11 +453,16 @@ func (rt *Router) handleDeclareSame(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	targetJSON := projectViewToJSON(res.Target)
+	sourceJSON := projectViewToJSON(res.Source)
 	WriteJSON(w, http.StatusOK, map[string]any{
-		"merge_id":            res.Merge.ID,
-		"target_repository":   projectViewToJSON(res.Target),
-		"source_repository":   projectViewToJSON(res.Source),
-		"transferred_aliases": nonNilStrings(res.Merge.TransferredAliases),
+		"merge_id":              res.Merge.ID,
+		"target_repository":     targetJSON,
+		"source_repository":     sourceJSON,
+		"kept":                  targetJSON,
+		"absorbed_id":           res.Source.Repository.ID,
+		"absorbed_display_name": res.Source.Repository.DisplayName,
+		"transferred_aliases":   nonNilStrings(res.Merge.TransferredAliases),
 	})
 }
 
@@ -448,11 +481,14 @@ func (rt *Router) handleUnmergeProject(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	targetJSON := projectViewToJSON(res.Target)
+	sourceJSON := projectViewToJSON(res.Source)
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"merge_id":          res.Merge.ID,
 		"reverted":          true,
-		"target_repository": projectViewToJSON(res.Target),
-		"source_repository": projectViewToJSON(res.Source),
+		"target_repository": targetJSON,
+		"source_repository": sourceJSON,
+		"restored":          sourceJSON,
 	})
 }
 
@@ -578,7 +614,7 @@ func (rt *Router) handlePushDrifts(w http.ResponseWriter, r *http.Request) {
 			DetectedAt:   d.DetectedAt,
 		})
 	}
-	recorded, err := rt.deps.Projects.PushDrifts(r.Context(), actor, app.PushDriftsInput{
+	res, err := rt.deps.Projects.PushDrifts(r.Context(), actor, app.PushDriftsInput{
 		Machine: body.Machine,
 		Drifts:  inputs,
 	})
@@ -586,13 +622,26 @@ func (rt *Router) handlePushDrifts(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	items := make([]map[string]any, 0, len(recorded))
-	for _, d := range recorded {
-		items = append(items, driftToJSON(d))
+	items := make([]map[string]any, 0, len(res.Items))
+	for _, it := range res.Items {
+		var entry map[string]any
+		if it.Drift != nil {
+			entry = driftToJSON(*it.Drift)
+			entry["display_name"] = it.DisplayName
+			entry["drift_id"] = it.Drift.ID
+		} else {
+			entry = map[string]any{"repository_id": nil, "drift_id": nil, "fingerprint": it.Fingerprint}
+		}
+		entry["status"] = it.Status
+		items = append(items, entry)
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{
-		"recorded": len(items),
-		"items":    items,
+		"machine":      res.Machine,
+		"created":      res.Created,
+		"deduplicated": res.Deduplicated,
+		"ignored":      res.Ignored,
+		"recorded":     res.Created + res.Deduplicated,
+		"items":        items,
 	})
 }
 
@@ -1138,7 +1187,7 @@ func presenceToJSON(p domain.RepositoryPresence) map[string]any {
 		"updated_at":     p.UpdatedAt.UTC().Format(time.RFC3339Nano),
 		"updated_by":     p.UpdatedBy,
 		"measured":       p.Measured,
-		"machine_online": true,
+		"machine_online": p.MachineOnline,
 	}
 }
 
@@ -1178,6 +1227,18 @@ func driftToJSON(d domain.RepositoryDrift) map[string]any {
 }
 
 func serviceToJSON(s domain.PublishedService) map[string]any {
+	if s.External {
+		return map[string]any{
+			"id":              s.ID,
+			"public_name":     s.PublicName,
+			"description":     s.Description,
+			"audience_kind":   s.AudienceKind,
+			"audience_target": s.AudienceTarget,
+			"state":           s.State,
+			"published_at":    formatOptionalTime(s.PublishedAt),
+			"own":             false,
+		}
+	}
 	return map[string]any{
 		"id":                      s.ID,
 		"repository_id":           s.RepositoryID,

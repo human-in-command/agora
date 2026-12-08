@@ -2,10 +2,12 @@ package domain
 
 import (
 	"fmt"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"agora/shared/apiv3"
@@ -109,6 +111,7 @@ const (
 	maxReactionEmojiLen  = 16
 	maxWakeupBodyLen     = 200000
 	minWakeupIntervalSec = 60
+	maxWakeupTimes       = 10000
 )
 
 // Thread represents a conversation thread in Agora.
@@ -198,6 +201,49 @@ func (p ThreadParticipant) DisplayRef() string {
 	return p.Ref()
 }
 
+// ChooseSuccessor selects the participant who inherits the creator role when
+// the current creator leaves a thread: the earliest-joined human participant if
+// one remains, otherwise the earliest-joined remaining participant. Ties break
+// by smallest agent ID, then smallest session ID (0 for an agent-level row).
+func ChooseSuccessor(remaining []ThreadParticipant) (ThreadParticipant, bool) {
+	if len(remaining) == 0 {
+		return ThreadParticipant{}, false
+	}
+	pool := make([]ThreadParticipant, 0, len(remaining))
+	for _, p := range remaining {
+		if p.AgentType == "human" {
+			pool = append(pool, p)
+		}
+	}
+	if len(pool) == 0 {
+		pool = remaining
+	}
+	best := pool[0]
+	for _, cand := range pool[1:] {
+		if participantBefore(cand, best) {
+			best = cand
+		}
+	}
+	return best, true
+}
+
+func participantBefore(a, b ThreadParticipant) bool {
+	if !a.JoinedAt.Equal(b.JoinedAt) {
+		return a.JoinedAt.Before(b.JoinedAt)
+	}
+	if a.AgentID != b.AgentID {
+		return a.AgentID < b.AgentID
+	}
+	var aSess, bSess int64
+	if a.SessionID != nil {
+		aSess = *a.SessionID
+	}
+	if b.SessionID != nil {
+		bSess = *b.SessionID
+	}
+	return aSess < bSess
+}
+
 // ThreadDetail combines a Thread with its participants and resolved creator handle.
 type ThreadDetail struct {
 	Thread
@@ -238,8 +284,9 @@ type Message struct {
 	Kind             string
 	AuthorAgent      *int64
 	AuthorSession    *int64
-	AuthorName       string
-	AuthorMachine    string
+	AuthorName        string
+	AuthorDisplayName string
+	AuthorMachine     string
 	AuthorCode       string
 	CausedByAgent    *int64
 	CausedBySession  *int64
@@ -257,12 +304,93 @@ type Message struct {
 	DeletedAt        *time.Time
 	DeletedBy        string
 	DeletedReason    string
-	ArchivedAt       *time.Time
-	WithdrawnAt      *time.Time
-	WithdrawnReason  string
-	RequestStatuses  []RequestStatus
-	Reactions        []Reaction
-	Files            []MessageFile
+	ArchivedAt           *time.Time
+	ArchivedBy           string
+	WithdrawnAt          *time.Time
+	WithdrawnReason      string
+	RequestStatuses      []RequestStatus
+	Reactions            []Reaction
+	Files                []MessageFile
+	Reminders            []ConductReminder
+	RecipientsStatus     []RecipientStatus
+	PendingDelivery      []string
+	PendingDeliveryTotal int
+}
+
+// SessionLiveness holds the live delivery state of a session used for
+// blind-write enforcement and read-receipt acknowledgement decisions.
+type SessionLiveness struct {
+	WakeMode        string
+	StartedAt       time.Time
+	EndedAt         *time.Time
+	InboxMsgCursor  int64
+	Deliverer       string
+	DelivererAt     *time.Time
+	DeliveryBlocked string
+	WaitingUntil    *time.Time
+	LastPulseAt     *time.Time
+}
+
+const sessionListeningWindow = 90 * time.Second
+
+// IsPushDelivered reports whether an active deliverer is currently serving this
+// session in push mode at the given timestamp.
+func (l SessionLiveness) IsPushDelivered(now time.Time) bool {
+	if l.EndedAt != nil || strings.TrimSpace(l.DeliveryBlocked) != "" {
+		return false
+	}
+	if l.WakeMode != "push" {
+		return false
+	}
+	if l.WaitingUntil != nil && l.WaitingUntil.After(now) {
+		return true
+	}
+	cutoff := now.Add(-sessionListeningWindow)
+	if l.LastPulseAt != nil && !l.LastPulseAt.Before(cutoff) {
+		return true
+	}
+	if l.Deliverer == "connector" && l.DelivererAt != nil && !l.DelivererAt.Before(cutoff) {
+		return true
+	}
+	return false
+}
+
+// UnreceivedMessage summarizes a thread message that has not yet reached a session.
+type UnreceivedMessage struct {
+	ID            int64
+	Kind          string
+	Content       string
+	AuthorName    string
+	AuthorType    string
+	AuthorMachine string
+}
+
+// FormatLine formats an unreceived message as a compact single-line summary.
+func (u UnreceivedMessage) FormatLine() string {
+	text := strings.Join(strings.Fields(u.Content), " ")
+	const maxChars = 80
+	runes := []rune(text)
+	if len(runes) > maxChars {
+		text = strings.TrimRight(string(runes[:maxChars]), " ") + "…"
+	}
+	kindSuffix := ""
+	if u.Kind == MessageKindRequest {
+		kindSuffix = " (request)"
+	}
+	who := u.AuthorName
+	if u.AuthorType == "human" {
+		who = u.AuthorName + "@agora"
+	} else if u.AuthorMachine != "" {
+		who = u.AuthorName + "@" + u.AuthorMachine
+	}
+	return fmt.Sprintf("#%d %s%s: %s", u.ID, who, kindSuffix, text)
+}
+
+// RecipientTarget identifies an agent (and optional session) whose reachability
+// state should be computed on message write.
+type RecipientTarget struct {
+	AgentID   int64
+	SessionID *int64
 }
 
 // AuthorHandle returns the canonical author handle, or empty for system messages.
@@ -372,11 +500,18 @@ func (r Reaction) ActorHandle() string {
 	return r.AgentName + "@" + r.MachineName
 }
 
+// ReactionWho identifies a single reactor for UI tooltips.
+type ReactionWho struct {
+	Name string
+	Me   bool
+}
+
 // ReactionGroup aggregates reactions by emoji for API responses.
 type ReactionGroup struct {
 	Emoji  string
 	Count  int
 	Actors []string
+	Who    []ReactionWho
 	Mine   bool
 }
 
@@ -495,7 +630,7 @@ func ValidateThreadGoal(raw string) (string, *Refusal) {
 func ValidateThreadAccess(raw string) (string, *Refusal) {
 	access := strings.ToLower(strings.TrimSpace(raw))
 	if access == "" {
-		return ThreadAccessInvitation, nil
+		return ThreadAccessFree, nil
 	}
 	if access != ThreadAccessInvitation && access != ThreadAccessFree {
 		return "", InvalidInput(
@@ -504,6 +639,35 @@ func ValidateThreadAccess(raw string) (string, *Refusal) {
 			"Use 'invitation' or 'free' for the access field.",
 			apiv3.FieldProblem{Name: "access", Problem: "must be 'invitation' or 'free'"},
 		)
+	}
+	return access, nil
+}
+
+// ResolveInitialThreadAccess resolves the initial access mode for a newly
+// created thread according to its scope: personal defaults to "free", team
+// defaults to "invitation" and forbids "free".
+func ResolveInitialThreadAccess(raw, scope string) (string, *Refusal) {
+	access := strings.ToLower(strings.TrimSpace(raw))
+	if access != "" && access != ThreadAccessInvitation && access != ThreadAccessFree {
+		return "", InvalidInput(
+			apiv3.CodeInvalidField,
+			"Thread access must be 'invitation' or 'free'.",
+			"Use 'invitation' or 'free' for the access field.",
+			apiv3.FieldProblem{Name: "access", Problem: "must be 'invitation' or 'free'"},
+		)
+	}
+	if scope != ThreadScopePersonal {
+		if access == ThreadAccessFree {
+			return "", Conflict(
+				apiv3.CodeTeamAccess,
+				"A team thread is never open-access: entry is only via an availability or an invitation.",
+				"Leave the thread on 'invitation'.",
+			)
+		}
+		return ThreadAccessInvitation, nil
+	}
+	if access == "" {
+		return ThreadAccessFree, nil
 	}
 	return access, nil
 }
@@ -540,16 +704,224 @@ func ValidateMessageSummary(raw string) (string, *Refusal) {
 	return summary, nil
 }
 
-// ValidateEmoji checks that a reaction emoji satisfies schema bounds.
+var reactionPalette = map[string]string{
+	"👍":  "Agreed",
+	"❤️": "Love it",
+	"🎉":  "Well done",
+	"👏":  "Bravo",
+	"🙏":  "Thanks",
+	"✅":  "Approved",
+	"👀":  "Looking",
+	"🤔":  "To think about",
+	"🚀":  "Go ahead",
+	"⚠️": "Warning",
+	"😕":  "Not convinced",
+	"👎":  "Disagree",
+}
+
+var reactionAliases = map[string]string{
+	// Palette English keys.
+	"agreed":        "👍",
+	"love-it":       "❤️",
+	"well-done":     "🎉",
+	"bravo":         "👏",
+	"thanks":        "🙏",
+	"approved":      "✅",
+	"looking":       "👀",
+	"to-think-about": "🤔",
+	"go-ahead":      "🚀",
+	"warning":       "⚠️",
+	"not-convinced": "😕",
+	"disagree":      "👎",
+	// Common French and short aliases.
+	"d-accord":      "👍",
+	"j-adore":       "❤️",
+	"bien-joue":     "🎉",
+	"merci":         "🙏",
+	"valide":        "✅",
+	"je-regarde":    "👀",
+	"a-reflechir":   "🤔",
+	"vas-y":         "🚀",
+	"attention":     "⚠️",
+	"pas-convaincu": "😕",
+	"pas-d-accord":  "👎",
+	"mort-de-rire":  "😂",
+	"mdr":           "😂",
+	"plie-de-rire":  "🤣",
+	"bisou":         "😘",
+	"bisous":        "😘",
+	"canon":         "🔥",
+	"feu":           "🔥",
+	"bluffant":      "🤯",
+	"bonne-idee":    "💡",
+	"100":           "💯",
+}
+
+const emojiVariationSelector = "\ufe0f"
+
+func isBaseEmojiRune(r rune) bool {
+	if (r >= 0x1F000 && r <= 0x1FAFF) ||
+		(r >= 0x2600 && r <= 0x27BF) ||
+		(r >= 0x2300 && r <= 0x23FF) ||
+		(r >= 0x2B00 && r <= 0x2BFF) {
+		return true
+	}
+	switch r {
+	case 0x00A9, 0x00AE, 0x203C, 0x2049, 0x2122, 0x2139,
+		0x2194, 0x2195, 0x2196, 0x2197, 0x2198, 0x2199,
+		0x21A9, 0x21AA, 0x25AA, 0x25AB, 0x25B6, 0x25C0,
+		0x25FB, 0x25FC, 0x25FD, 0x25FE, 0x2934, 0x2935,
+		0x3030, 0x303D, 0x3297, 0x3299:
+		return true
+	}
+	return false
+}
+
+func isEmojiModifierRune(r rune) bool {
+	return r == 0xFE0E || r == 0xFE0F || r == 0x20E3 ||
+		(r >= 0x1F3FB && r <= 0x1F3FF) ||
+		(r >= 0xE0020 && r <= 0xE007F)
+}
+
+// IsSingleEmoji reports whether s is a single valid Unicode emoji grapheme
+// (1 to 16 code points): simple emoji, variation selector, skin tone modifier,
+// two-letter regional flag, keycap sequence, or ZWJ sequence. Plain text,
+// spaces, and multiple adjacent emojis are rejected.
+func IsSingleEmoji(s string) bool {
+	runes := []rune(s)
+	if len(runes) < 1 || len(runes) > maxReactionEmojiLen {
+		return false
+	}
+	// Regional flag: exactly two consecutive Regional Indicator Symbols.
+	if len(runes) == 2 &&
+		runes[0] >= 0x1F1E6 && runes[0] <= 0x1F1FF &&
+		runes[1] >= 0x1F1E6 && runes[1] <= 0x1F1FF {
+		return true
+	}
+	// Keycap sequence (#️⃣, *️⃣, 0️⃣..9️⃣).
+	if (len(runes) == 2 || len(runes) == 3) && runes[len(runes)-1] == 0x20E3 {
+		first := runes[0]
+		if first == '#' || first == '*' || (first >= '0' && first <= '9') {
+			validTail := true
+			for _, r := range runes[1:] {
+				if r != 0xFE0F && r != 0x20E3 {
+					validTail = false
+					break
+				}
+			}
+			if validTail {
+				return true
+			}
+		}
+	}
+	waitBase := true
+	seenBase := false
+	for _, r := range runes {
+		switch {
+		case r == 0x200D: // Zero-Width Joiner connects two bases into one emoji.
+			if waitBase || !seenBase {
+				return false
+			}
+			waitBase = true
+		case isEmojiModifierRune(r):
+			if waitBase || !seenBase {
+				return false
+			}
+		case isBaseEmojiRune(r):
+			if !waitBase {
+				return false
+			}
+			seenBase = true
+			waitBase = false
+		default:
+			return false
+		}
+	}
+	return seenBase && !waitBase
+}
+
+func normalizeReactionKey(raw string) string {
+	var b strings.Builder
+	b.Grow(len(raw))
+	prevDash := true
+	for _, r := range strings.ToLower(strings.TrimSpace(raw)) {
+		if unicode.Is(unicode.Mn, r) {
+			continue
+		}
+		var mapped string
+		switch r {
+		case 'à', 'á', 'â', 'ã', 'ä', 'å':
+			mapped = "a"
+		case 'ç':
+			mapped = "c"
+		case 'è', 'é', 'ê', 'ë':
+			mapped = "e"
+		case 'ì', 'í', 'î', 'ï':
+			mapped = "i"
+		case 'ñ':
+			mapped = "n"
+		case 'ò', 'ó', 'ô', 'õ', 'ö':
+			mapped = "o"
+		case 'ù', 'ú', 'û', 'ü':
+			mapped = "u"
+		case 'ý', 'ÿ':
+			mapped = "y"
+		case 'œ':
+			mapped = "oe"
+		case 'æ':
+			mapped = "ae"
+		default:
+			if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+				b.WriteRune(r)
+				prevDash = false
+				continue
+			}
+			if !prevDash {
+				b.WriteByte('-')
+				prevDash = true
+			}
+			continue
+		}
+		b.WriteString(mapped)
+		prevDash = false
+	}
+	return strings.Trim(b.String(), "-")
+}
+
+// ResolveReaction resolves a raw reaction input (direct emoji, bare heart or
+// warning sign without variation selector, or label shortcut) into a canonical
+// single Unicode emoji.
+func ResolveReaction(raw string) (string, bool) {
+	t := strings.TrimSpace(raw)
+	if t == "" {
+		return "", false
+	}
+	if _, ok := reactionPalette[t]; ok {
+		return t, true
+	}
+	if _, ok := reactionPalette[t+emojiVariationSelector]; ok {
+		return t + emojiVariationSelector, true
+	}
+	if t != "❤" && t != "⚠" && IsSingleEmoji(t) {
+		return t, true
+	}
+	key := normalizeReactionKey(t)
+	if emoji, ok := reactionAliases[key]; ok {
+		return emoji, true
+	}
+	return "", false
+}
+
+// ValidateEmoji resolves label shortcuts and verifies that the reaction is a
+// single valid Unicode emoji within schema bounds.
 func ValidateEmoji(raw string) (string, *Refusal) {
-	emoji := strings.TrimSpace(raw)
-	n := utf8.RuneCountInString(emoji)
-	if n < 1 || n > maxReactionEmojiLen {
+	emoji, ok := ResolveReaction(raw)
+	if !ok {
 		return "", InvalidInput(
 			apiv3.CodeInvalidField,
-			fmt.Sprintf("Reaction emoji must be between 1 and %d characters.", maxReactionEmojiLen),
-			"Provide a valid emoji or short reaction token.",
-			apiv3.FieldProblem{Name: "emoji", Problem: fmt.Sprintf("must be between 1 and %d characters", maxReactionEmojiLen)},
+			fmt.Sprintf("Invalid reaction %q: expected a single Unicode emoji or known label shortcut.", strings.TrimSpace(raw)),
+			"Provide a single Unicode emoji (for example 👍, 🙏, 🔥) or a label shortcut (for example agreed, bravo, merci).",
+			apiv3.FieldProblem{Name: "emoji", Problem: "must be a single Unicode emoji or known label shortcut"},
 		)
 	}
 	return emoji, nil
@@ -681,6 +1053,34 @@ func ValidateThreadReopen(thread Thread, reason string) (string, *Refusal) {
 	return clean, nil
 }
 
+// validateSessionCodeSuffix returns a refusal when the text after '#' is not a
+// 5-character session code. Purely numeric suffixes (thread or message numbers)
+// get a dedicated explanation.
+func validateSessionCodeSuffix(code, example string) *Refusal {
+	if len(code) == 5 {
+		return nil
+	}
+	numeric := code != ""
+	for _, c := range code {
+		if c < '0' || c > '9' {
+			numeric = false
+			break
+		}
+	}
+	if numeric {
+		return InvalidInput(
+			apiv3.CodeUnreadableAddress,
+			fmt.Sprintf("#%s is a number, not a session code.", code),
+			"Address a session with its 5-character #<code> as shown by `agora pulse`, for example "+example+".",
+		)
+	}
+	return InvalidInput(
+		apiv3.CodeUnreadableAddress,
+		"Session code must be 5 characters after '#'.",
+		"Use "+example+" with a valid 5-character session code from `agora pulse`.",
+	)
+}
+
 // ParseAgentTarget parses a participant or recipient reference.
 // Accepted forms:
 //   - "agent@machine#code"
@@ -698,12 +1098,8 @@ func ParseAgentTarget(raw string) (AgentTarget, *Refusal) {
 	out := AgentTarget{Raw: s}
 	if strings.HasPrefix(s, "#") {
 		code := strings.TrimSpace(s[1:])
-		if len(code) != 5 {
-			return AgentTarget{}, InvalidInput(
-				apiv3.CodeUnreadableAddress,
-				"Session code reference must be 5 characters after '#'.",
-				"Use #<code> with a valid 5-character session code.",
-			)
+		if ref := validateSessionCodeSuffix(code, "#<code>"); ref != nil {
+			return AgentTarget{}, ref
 		}
 		out.SessionCode = strings.ToLower(code)
 		return out, nil
@@ -713,12 +1109,8 @@ func ParseAgentTarget(raw string) (AgentTarget, *Refusal) {
 	if hash := strings.IndexByte(s, '#'); hash >= 0 {
 		addr = strings.TrimSpace(s[:hash])
 		code := strings.TrimSpace(s[hash+1:])
-		if len(code) != 5 {
-			return AgentTarget{}, InvalidInput(
-				apiv3.CodeUnreadableAddress,
-				"Session code suffix must be 5 characters.",
-				"Use agent@machine#code with a valid 5-character session code.",
-			)
+		if ref := validateSessionCodeSuffix(code, "agent@machine#<code>"); ref != nil {
+			return AgentTarget{}, ref
 		}
 		out.SessionCode = strings.ToLower(code)
 	}
@@ -869,12 +1261,12 @@ func ParseWakeupScheduleSpec(spec WakeupScheduleSpec, now time.Time) (WakeupSche
 	switch {
 	case inStr != "":
 		dur, err := parseFlexibleDuration(inStr)
-		if err != nil || dur <= 0 {
+		if err != nil || int(dur.Seconds()) < minWakeupIntervalSec {
 			return WakeupScheduleResult{}, InvalidInput(
 				apiv3.CodeInvalidField,
-				fmt.Sprintf("Invalid relative delay %q.", inStr),
-				"Use a positive duration such as '30m', '2h', or '1d'.",
-				apiv3.FieldProblem{Name: "in", Problem: "must be a positive duration"},
+				fmt.Sprintf("Invalid relative delay %q (minimum %ds).", inStr, minWakeupIntervalSec),
+				"Use a positive duration of at least 1 minute such as '30m', '1h30', '2h', '1d', '2w', '6mo', or '2y'.",
+				apiv3.FieldProblem{Name: "in", Problem: "must be a valid duration of at least 60s"},
 			)
 		}
 		firstFire = nowUTC.Add(dur)
@@ -944,12 +1336,12 @@ func ParseWakeupScheduleSpec(spec WakeupScheduleSpec, now time.Time) (WakeupSche
 	switch {
 	case spec.Times != nil:
 		timesVal := *spec.Times
-		if timesVal < 1 || timesVal > 500 {
+		if timesVal < 1 || timesVal > maxWakeupTimes {
 			return WakeupScheduleResult{}, InvalidInput(
 				apiv3.CodeInvalidField,
-				"Occurrence count 'times' must be between 1 and 500.",
+				fmt.Sprintf("Occurrence count 'times' must be between 1 and %d.", maxWakeupTimes),
 				"Provide a valid positive integer for 'times'.",
-				apiv3.FieldProblem{Name: "times", Problem: "must be between 1 and 500"},
+				apiv3.FieldProblem{Name: "times", Problem: fmt.Sprintf("must be between 1 and %d", maxWakeupTimes)},
 			)
 		}
 		if !recurring && timesVal > 1 {
@@ -998,7 +1390,7 @@ func ParseWakeupScheduleSpec(spec WakeupScheduleSpec, now time.Time) (WakeupSche
 		} else if len(allowedDays) > 0 {
 			cur := firstFire.In(loc)
 			c := 0
-			for !cur.UTC().After(endsAt) && c < 5000 {
+			for !cur.UTC().After(endsAt) && c < maxWakeupTimes {
 				if allowedDays[isoWeekday(cur.Weekday())] {
 					c++
 				}
@@ -1028,17 +1420,30 @@ func ParseWakeupScheduleSpec(spec WakeupScheduleSpec, now time.Time) (WakeupSche
 	}, nil
 }
 
+var wakeupClockRE = regexp.MustCompile(`^(\d{1,2})\s*(?::\s*(\d{2})|[hH]\s*(\d{2})?)$`)
+
 func parseClockHHMM(raw string) (int, int, bool) {
-	parts := strings.Split(strings.TrimSpace(raw), ":")
-	if len(parts) != 2 {
+	m := wakeupClockRE.FindStringSubmatch(strings.TrimSpace(raw))
+	if m == nil {
 		return 0, 0, false
 	}
-	h, err1 := strconv.Atoi(parts[0])
-	m, err2 := strconv.Atoi(parts[1])
-	if err1 != nil || err2 != nil || h < 0 || h > 23 || m < 0 || m > 59 {
+	h, err1 := strconv.Atoi(m[1])
+	if err1 != nil || h < 0 || h > 23 {
 		return 0, 0, false
 	}
-	return h, m, true
+	minStr := m[2]
+	if minStr == "" {
+		minStr = m[3]
+	}
+	mi := 0
+	if minStr != "" {
+		var err2 error
+		mi, err2 = strconv.Atoi(minStr)
+		if err2 != nil || mi < 0 || mi > 59 {
+			return 0, 0, false
+		}
+	}
+	return h, mi, true
 }
 
 func parseWakeupAtTimestamp(raw string, loc *time.Location, nowLocal time.Time) (time.Time, bool) {
@@ -1050,19 +1455,33 @@ func parseWakeupAtTimestamp(raw string, loc *time.Location, nowLocal time.Time) 
 			return ts.UTC(), true
 		}
 	}
-	// Support short day/month format "DD/MM HH:MM" in local timezone.
-	if parts := strings.Fields(raw); len(parts) == 2 && strings.Contains(parts[0], "/") {
-		dm := strings.Split(parts[0], "/")
-		if len(dm) == 2 {
-			d, err1 := strconv.Atoi(dm[0])
-			mo, err2 := strconv.Atoi(dm[1])
-			h, mi, ok := parseClockHHMM(parts[1])
-			if err1 == nil && err2 == nil && ok && d >= 1 && d <= 31 && mo >= 1 && mo <= 12 {
-				cand := time.Date(nowLocal.Year(), time.Month(mo), d, h, mi, 0, 0, loc)
-				if !cand.After(nowLocal) {
-					cand = cand.AddDate(1, 0, 0)
-				}
+	// Support "YYYY-MM-DD <clock>" and "DD/MM[/YYYY] <clock>" (including 9h / 14h30).
+	if parts := strings.Fields(raw); len(parts) == 2 {
+		if h, mi, ok := parseClockHHMM(parts[1]); ok {
+			if d, err := time.ParseInLocation("2006-01-02", parts[0], loc); err == nil {
+				cand := time.Date(d.Year(), d.Month(), d.Day(), h, mi, 0, 0, loc)
 				return cand.UTC(), true
+			}
+			if strings.Contains(parts[0], "/") {
+				dm := strings.Split(parts[0], "/")
+				if len(dm) == 2 || len(dm) == 3 {
+					day, err1 := strconv.Atoi(dm[0])
+					mo, err2 := strconv.Atoi(dm[1])
+					yr := nowLocal.Year()
+					explicitYear := false
+					err3 := error(nil)
+					if len(dm) == 3 {
+						yr, err3 = strconv.Atoi(dm[2])
+						explicitYear = true
+					}
+					if err1 == nil && err2 == nil && err3 == nil && day >= 1 && day <= 31 && mo >= 1 && mo <= 12 {
+						cand := time.Date(yr, time.Month(mo), day, h, mi, 0, 0, loc)
+						if !explicitYear && !cand.After(nowLocal) {
+							cand = cand.AddDate(1, 0, 0)
+						}
+						return cand.UTC(), true
+					}
+				}
 			}
 		}
 	}
@@ -1081,6 +1500,14 @@ func parseWakeupUntil(raw string, loc *time.Location, nowLocal, nowUTC time.Time
 	if ts, err := time.ParseInLocation("2006-01-02", raw, loc); err == nil {
 		endOfDay := time.Date(ts.Year(), ts.Month(), ts.Day(), 23, 59, 59, 0, loc)
 		return endOfDay.UTC(), true
+	}
+	// Bare durations such as "3h" or "1h30" (without ':', '/', or '-') take
+	// precedence over clock times in 'until', while colon times such as "18:00"
+	// resolve to the next matching wall-clock time.
+	if !strings.ContainsAny(raw, ":/-") {
+		if dur, err := parseFlexibleDuration(raw); err == nil && dur > 0 {
+			return nowUTC.Add(dur), true
+		}
 	}
 	if h, m, ok := parseClockHHMM(raw); ok {
 		cand := time.Date(nowLocal.Year(), nowLocal.Month(), nowLocal.Day(), h, m, 0, 0, loc)
@@ -1150,19 +1577,79 @@ func parseWakeupWeekdays(raw string) (string, map[int]bool, *Refusal) {
 	return strings.Join(parts, ","), allowed, nil
 }
 
+type wakeupDurationUnit struct {
+	suffix  string
+	seconds int64
+	isHour  bool
+}
+
+// Ordered longest-first so multi-letter units match before their prefixes.
+var wakeupDurationUnits = []wakeupDurationUnit{
+	{"minutes", 60, false}, {"minute", 60, false}, {"mins", 60, false}, {"min", 60, false}, {"mn", 60, false},
+	{"hours", 3600, true}, {"hour", 3600, true}, {"hrs", 3600, true}, {"hr", 3600, true},
+	{"months", 30 * 86400, false}, {"month", 30 * 86400, false}, {"mois", 30 * 86400, false}, {"mos", 30 * 86400, false}, {"mo", 30 * 86400, false},
+	{"weeks", 7 * 86400, false}, {"week", 7 * 86400, false}, {"wks", 7 * 86400, false}, {"wk", 7 * 86400, false}, {"sem", 7 * 86400, false},
+	{"years", 365 * 86400, false}, {"year", 365 * 86400, false}, {"yrs", 365 * 86400, false}, {"yr", 365 * 86400, false},
+	{"ans", 365 * 86400, false}, {"an", 365 * 86400, false},
+	{"days", 86400, false}, {"day", 86400, false},
+	{"y", 365 * 86400, false}, {"a", 365 * 86400, false},
+	{"m", 60, false}, {"h", 3600, true}, {"j", 86400, false}, {"d", 86400, false}, {"w", 7 * 86400, false},
+}
+
 func parseFlexibleDuration(raw string) (time.Duration, error) {
-	s := strings.TrimSpace(strings.ToLower(raw))
+	s := strings.ReplaceAll(strings.TrimSpace(strings.ToLower(raw)), " ", "")
 	if s == "" {
 		return 0, fmt.Errorf("empty duration")
 	}
-	if strings.HasSuffix(s, "d") && !strings.ContainsAny(s[:len(s)-1], "hms") {
-		days, err := strconv.ParseFloat(s[:len(s)-1], 64)
-		if err != nil {
-			return 0, err
+	var totalSec int64
+	i := 0
+	prevWasHour := false
+	for i < len(s) {
+		// Parse leading digits.
+		numStart := i
+		for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+			i++
 		}
-		return time.Duration(days * float64(24*time.Hour)), nil
+		if i == numStart {
+			return 0, fmt.Errorf("invalid duration %q", raw)
+		}
+		n, err := strconv.ParseInt(s[numStart:i], 10, 64)
+		if err != nil {
+			return 0, fmt.Errorf("invalid duration %q: %w", raw, err)
+		}
+		// Bare trailing 1..2 digit minutes immediately after an hour unit (e.g. "1h30").
+		if i == len(s) {
+			if prevWasHour && (i-numStart) <= 2 {
+				totalSec += n * 60
+				break
+			}
+			return 0, fmt.Errorf("missing unit in duration %q", raw)
+		}
+		// Match unit suffix (longest match first).
+		rest := s[i:]
+		matched := false
+		for _, u := range wakeupDurationUnits {
+			if strings.HasPrefix(rest, u.suffix) {
+				// Ensure the next character after the unit is either end-of-string or a digit.
+				nextIdx := i + len(u.suffix)
+				if nextIdx < len(s) && (s[nextIdx] < '0' || s[nextIdx] > '9') {
+					continue
+				}
+				totalSec += n * u.seconds
+				i = nextIdx
+				prevWasHour = u.isHour
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			return 0, fmt.Errorf("unknown unit in duration %q", raw)
+		}
 	}
-	return time.ParseDuration(s)
+	if totalSec < minWakeupIntervalSec {
+		return 0, fmt.Errorf("duration %q is below minimum %ds", raw, minWakeupIntervalSec)
+	}
+	return time.Duration(totalSec) * time.Second, nil
 }
 
 // TruncateRunes truncates s to at most maxRunes Unicode code points without
@@ -1206,16 +1693,28 @@ func GroupReactions(reactions []Reaction, actor Actor) []ReactionGroup {
 			groups = append(groups, ReactionGroup{
 				Emoji:  r.Emoji,
 				Actors: make([]string, 0, 2),
+				Who:    make([]ReactionWho, 0, 2),
 			})
 		}
 		groups[idx].Count++
-		if h := r.ActorHandle(); h != "" {
-			groups[idx].Actors = append(groups[idx].Actors, h)
+		handle := r.ActorHandle()
+		if handle != "" {
+			groups[idx].Actors = append(groups[idx].Actors, handle)
 		}
-		if actor.Kind == ActorSession && r.SessionID != nil && *r.SessionID == actor.SessionID {
+		isMe := (actor.Kind == ActorSession && r.SessionID != nil && *r.SessionID == actor.SessionID) ||
+			(actor.Kind == ActorOperator && r.UserID != nil && *r.UserID == actor.UserID)
+		if isMe {
 			groups[idx].Mine = true
-		} else if actor.Kind == ActorOperator && r.UserID != nil && *r.UserID == actor.UserID {
-			groups[idx].Mine = true
+		}
+		displayName := r.AgentName
+		if displayName == "" {
+			displayName = handle
+		}
+		if displayName != "" {
+			groups[idx].Who = append(groups[idx].Who, ReactionWho{
+				Name: displayName,
+				Me:   isMe,
+			})
 		}
 	}
 	return groups

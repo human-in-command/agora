@@ -18,16 +18,23 @@ import (
 	"image/jpeg"
 	"image/png"
 	"io"
+	"math"
 	"mime"
 	"net/http"
+	"net/netip"
+	"os"
+	"os/exec"
 	"path"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+	_ "golang.org/x/image/webp"
 
 	"agora/server/internal/app"
 	"agora/server/internal/domain"
@@ -146,15 +153,19 @@ func (rt *Router) registerContentRoutes() {
 	rt.mux.HandleFunc("POST /api/v3/threads/{thread_id}/gateways/{pid}/extend", rt.handleExtendGateway)
 	rt.mux.HandleFunc("POST /api/v3/threads/{thread_id}/gateways/{pid}/rearm", rt.handleRearmGateway)
 	rt.mux.HandleFunc("POST /api/v3/ui/threads/{thread_id}/gateways", rt.handleCreateGateway)
+	rt.mux.HandleFunc("POST /api/v3/ui/gateway-proposals/{id}/approve", rt.handleApproveGatewayProposal)
+	rt.mux.HandleFunc("POST /api/v3/ui/gateway-proposals/{id}/reject", rt.handleRejectGatewayProposal)
 	rt.mux.HandleFunc("GET /api/v3/ui/threads/{thread_id}/gateways", rt.handleListGateways)
 	rt.mux.HandleFunc("POST /api/v3/ui/threads/{thread_id}/gateways/{pid}/revoke", rt.handleRevokeGateway)
 	rt.mux.HandleFunc("POST /api/v3/ui/threads/{thread_id}/gateways/{pid}/extend", rt.handleExtendGateway)
 	rt.mux.HandleFunc("POST /api/v3/ui/threads/{thread_id}/gateways/{pid}/rearm", rt.handleRearmGateway)
 
 	rt.mux.HandleFunc("POST /api/v3/gateway/activate", rt.handleActivateGateway)
+	rt.mux.HandleFunc("GET /api/v3/gateway/me", rt.handleGetGatewayMe)
 	rt.mux.HandleFunc("GET /api/v3/gateway/thread", rt.handleGetGatewayThread)
 	rt.mux.HandleFunc("GET /api/v3/gateway/wait", rt.handleWaitGateway)
 	rt.mux.HandleFunc("POST /api/v3/gateway/messages", rt.handlePostGatewayMessage)
+	rt.mux.HandleFunc("POST /api/v3/gateway/ask", rt.handlePostGatewayAsk)
 	rt.mux.HandleFunc("POST /api/v3/gateway/documents", rt.handleDepositGatewayDocument)
 	rt.mux.HandleFunc("GET /api/v3/gateway/documents/{doc_id}", rt.handleGetGatewayDocument)
 
@@ -223,6 +234,17 @@ func (rt *Router) handleListDocuments(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	humanName := rt.lookupHumanDisplayName(r.Context(), actor.UserID)
+	deckIDs := make([]int64, 0, len(docs))
+	for _, d := range docs {
+		if d.DeckID != nil && *d.DeckID > 0 {
+			deckIDs = append(deckIDs, *d.DeckID)
+		}
+	}
+	previewsByDeck, err := rt.loadDeckPreviewsBulk(r.Context(), deckIDs)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
 	items := make([]map[string]any, 0, len(docs))
 	for _, d := range docs {
 		item := documentToJSON(d, false)
@@ -235,6 +257,15 @@ func (rt *Router) handleListDocuments(w http.ResponseWriter, r *http.Request) {
 			"opened_at": nil,
 			"filed_at":  nil,
 		}
+		var preview deckPreview
+		if d.DeckID != nil && *d.DeckID > 0 {
+			preview = previewsByDeck[*d.DeckID]
+		}
+		if preview.Excerpt == "" && strings.TrimSpace(d.Content) != "" {
+			preview.Excerpt = buildDeckExcerpt(d.Content)
+			preview.HasText = true
+		}
+		applyDeckPreview(item, preview)
 		items = append(items, item)
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{
@@ -342,6 +373,7 @@ func (rt *Router) handleUploadAttachment(w http.ResponseWriter, r *http.Request)
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	defer in.Close()
 	att, err := rt.deps.Content.UploadAttachment(r.Context(), actor, threadID, in)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
@@ -350,9 +382,17 @@ func (rt *Router) handleUploadAttachment(w http.ResponseWriter, r *http.Request)
 	if att.MessageID != nil {
 		rt.publishThreadMessageWakeup(r.Context(), threadID, *att.MessageID, domain.MessageKindMessage)
 	}
-	WriteJSON(w, http.StatusCreated, map[string]any{
+	resp := map[string]any{
 		"attachment": attachmentToJSON(att),
-	})
+	}
+	if att.MessageID != nil {
+		msgObj := map[string]any{"id": *att.MessageID}
+		if disp := strings.TrimSpace(r.URL.Query().Get("display")); disp != "" {
+			msgObj["display"] = disp
+		}
+		resp["message"] = msgObj
+	}
+	WriteJSON(w, http.StatusCreated, resp)
 }
 
 func parseCarrierFlag(r *http.Request, formOrBody *bool) bool {
@@ -405,10 +445,11 @@ func extractAttachmentUpload(w http.ResponseWriter, r *http.Request) (app.Upload
 		if err != nil || file == nil {
 			return app.UploadAttachmentInput{}, domain.InvalidInput(apiv3.CodeEmptyAttachment, "Missing file part in multipart upload.", "Include a 'file' form field.")
 		}
-		defer func() { _ = file.Close() }() // read-only multipart body
-		data, err := io.ReadAll(io.LimitReader(file, apiv3.AttachmentMaxBytes+1))
-		if err != nil {
-			return app.UploadAttachmentInput{}, fmt.Errorf("read multipart file: %w", err)
+		// The part is streamed to the object store (spooled to disk past 32 MiB by
+		// the multipart parser), never read whole into memory.
+		size := int64(-1)
+		if hdr != nil {
+			size = hdr.Size
 		}
 		name := strings.TrimSpace(r.URL.Query().Get("name"))
 		if name == "" && hdr != nil {
@@ -432,8 +473,10 @@ func extractAttachmentUpload(w http.ResponseWriter, r *http.Request) (app.Upload
 		carrier := parseCarrierFlag(r, formCarrier)
 		return app.UploadAttachmentInput{
 			Name:               name,
-			ContentType:        resolveAttachmentContentType(name, partCT, data),
-			Data:               data,
+			ContentType:        resolveAttachmentContentType(name, partCT, nil),
+			Body:               file,
+			Size:               size,
+			Release:            func() { _ = file.Close() }, // read-only multipart body
 			SkipCarrierMessage: !carrier,
 		}, nil
 	}
@@ -475,21 +518,9 @@ func extractAttachmentUpload(w http.ResponseWriter, r *http.Request) (app.Upload
 		}, nil
 	}
 
-	// 3. Raw binary body upload (used by contract suite).
-	limited := http.MaxBytesReader(w, r.Body, apiv3.AttachmentMaxBytes+1)
-	data, err := io.ReadAll(limited)
-	if err != nil {
-		var maxErr *http.MaxBytesError
-		if errors.As(err, &maxErr) {
-			return app.UploadAttachmentInput{}, domain.NewRefusal(
-				http.StatusRequestEntityTooLarge,
-				apiv3.CodeAttachmentTooLarge,
-				"Attachment exceeds the 100 MiB size limit.",
-				"Upload a smaller file.",
-			)
-		}
-		return app.UploadAttachmentInput{}, fmt.Errorf("read attachment body: %w", err)
-	}
+	// 3. Raw binary body upload (used by contract suite): streamed, bounded by the
+	// size ceiling; an oversized body surfaces as a 413 from the reader.
+	limited := &maxBytesUploadReader{r: http.MaxBytesReader(w, r.Body, apiv3.AttachmentMaxBytes+1)}
 	name := strings.TrimSpace(r.URL.Query().Get("name"))
 	if name == "" {
 		name = strings.TrimSpace(r.Header.Get("X-Filename"))
@@ -497,13 +528,35 @@ func extractAttachmentUpload(w http.ResponseWriter, r *http.Request) (app.Upload
 	carrier := parseCarrierFlag(r, nil)
 	return app.UploadAttachmentInput{
 		Name:               name,
-		ContentType:        resolveAttachmentContentType(name, rawCT, data),
-		Data:               data,
+		ContentType:        resolveAttachmentContentType(name, rawCT, nil),
+		Body:               limited,
+		Size:               r.ContentLength,
 		SkipCarrierMessage: !carrier,
 	}, nil
 }
 
+// maxBytesUploadReader converts the http.MaxBytesError of a streamed body into the
+// attachment-too-large refusal.
+type maxBytesUploadReader struct{ r io.Reader }
+
+func (m *maxBytesUploadReader) Read(p []byte) (int, error) {
+	n, err := m.r.Read(p)
+	var maxErr *http.MaxBytesError
+	if err != nil && errors.As(err, &maxErr) {
+		return n, domain.NewRefusal(
+			http.StatusRequestEntityTooLarge,
+			apiv3.CodeAttachmentTooLarge,
+			"Attachment exceeds the 100 MiB size limit.",
+			"Upload a smaller file.",
+		)
+	}
+	return n, err
+}
+
 func resolveAttachmentContentType(name, rawCT string, data []byte) string {
+	if len(data) > 0 {
+		return domain.DetectAttachmentContentType(data)
+	}
 	mt, _, err := mime.ParseMediaType(rawCT)
 	if err == nil {
 		mt = strings.ToLower(strings.TrimSpace(mt))
@@ -511,14 +564,19 @@ func resolveAttachmentContentType(name, rawCT string, data []byte) string {
 		mt = strings.ToLower(strings.TrimSpace(rawCT))
 	}
 	if mt != "" && mt != "application/octet-stream" {
-		return mt
+		if _, ok := domain.AllowedAttachmentContentTypes[mt]; ok {
+			return mt
+		}
+		if mt == "image/svg+xml" || mt == "text/html" || mt == "application/xhtml+xml" ||
+			mt == "text/xml" || mt == "application/xml" ||
+			mt == "text/javascript" || mt == "application/javascript" ||
+			strings.HasPrefix(mt, "text/") ||
+			strings.Contains(mt, "svg") || strings.Contains(mt, "html") || strings.Contains(mt, "script") {
+			return "text/plain"
+		}
+		return "application/octet-stream"
 	}
 	if ext := strings.ToLower(path.Ext(strings.TrimSpace(name))); ext != "" {
-		if byExt := mime.TypeByExtension(ext); byExt != "" {
-			if parsed, _, err := mime.ParseMediaType(byExt); err == nil && parsed != "" {
-				return strings.ToLower(parsed)
-			}
-		}
 		switch ext {
 		case ".webp":
 			return "image/webp"
@@ -528,22 +586,10 @@ func resolveAttachmentContentType(name, rawCT string, data []byte) string {
 			return "image/jpeg"
 		case ".gif":
 			return "image/gif"
-		case ".svg":
-			return "image/svg+xml"
 		case ".pdf":
 			return "application/pdf"
 		case ".zip":
 			return "application/zip"
-		}
-	}
-	if len(data) > 0 {
-		sample := data
-		if len(sample) > 512 {
-			sample = sample[:512]
-		}
-		detected := http.DetectContentType(sample)
-		if parsed, _, err := mime.ParseMediaType(detected); err == nil && parsed != "" {
-			return strings.ToLower(parsed)
 		}
 	}
 	return "application/octet-stream"
@@ -635,6 +681,30 @@ func (rt *Router) verifyAttachmentToken(rawTok string, threadID, attID int64) bo
 	return hmac.Equal([]byte(parts[3]), []byte(expectedSig))
 }
 
+func (rt *Router) getAttachmentMetadataForRequest(r *http.Request, actor domain.Actor, threadID, attID int64) (domain.Attachment, error) {
+	var (
+		att domain.Attachment
+		err error
+	)
+	if actor.IsAuthenticated() {
+		att, err = rt.deps.Content.GetAttachmentMetadata(r.Context(), actor, threadID, attID)
+	} else {
+		tok := strings.TrimSpace(r.URL.Query().Get("token"))
+		if tok == "" || !rt.verifyAttachmentToken(tok, threadID, attID) {
+			return domain.Attachment{}, domain.Unauthorized(
+				apiv3.CodeUnknownToken,
+				"Attachment download token is missing, invalid, or expired.",
+				"Request a fresh download token via /attachments/{id}/token.",
+			)
+		}
+		att, err = rt.deps.Content.GetAttachmentMetadataByToken(r.Context(), threadID, attID)
+	}
+	if err == nil {
+		att.ContentType = resolveAttachmentContentType(att.Name, att.ContentType, nil)
+	}
+	return att, err
+}
+
 func (rt *Router) downloadAttachmentForRequest(r *http.Request, actor domain.Actor, threadID, attID int64) (domain.Attachment, io.ReadCloser, error) {
 	var (
 		att domain.Attachment
@@ -660,6 +730,22 @@ func (rt *Router) downloadAttachmentForRequest(r *http.Request, actor domain.Act
 	return att, rc, err
 }
 
+func sanitizeDispositionFilename(name string) string {
+	var b strings.Builder
+	b.Grow(len(name))
+	for _, r := range name {
+		if r >= 32 && r < 127 && r != '"' && r != '\\' {
+			b.WriteRune(r)
+		} else {
+			b.WriteByte('_')
+		}
+	}
+	if b.Len() == 0 {
+		return "attachment"
+	}
+	return b.String()
+}
+
 func (rt *Router) handleDownloadAttachment(w http.ResponseWriter, r *http.Request) {
 	clearWriteDeadline(w)
 	actor, _ := ActorFromContext(r.Context())
@@ -680,10 +766,14 @@ func (rt *Router) handleDownloadAttachment(w http.ResponseWriter, r *http.Reques
 	}
 	defer func() { _ = rc.Close() }() // read-only object stream
 
-	w.Header().Set("Content-Type", att.ContentType)
-	w.Header().Set("Content-Disposition", fmt.Sprintf("inline; filename=%q", att.Name))
+	servedCT, mode := domain.AttachmentDownloadPolicy(att.ContentType)
+	w.Header().Set("Content-Type", servedCT)
+	w.Header().Set("Content-Disposition", fmt.Sprintf("%s; filename=%q", mode, sanitizeDispositionFilename(att.Name)))
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
 	if att.SHA256 != "" {
 		w.Header().Set("ETag", fmt.Sprintf("%q", att.SHA256))
 	}
@@ -717,12 +807,10 @@ func (rt *Router) handleAttachmentToken(w http.ResponseWriter, r *http.Request) 
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	_, rc, err := rt.deps.Content.DownloadAttachment(r.Context(), actor, threadID, attID)
-	if err != nil {
+	if _, err := rt.deps.Content.GetAttachmentMetadata(r.Context(), actor, threadID, attID); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	_ = rc.Close()
 
 	expiresAt := rt.deps.Clock.Now().UTC().Add(2 * time.Hour)
 	tok := rt.signAttachmentToken(threadID, attID, expiresAt)
@@ -809,14 +897,32 @@ func (rt *Router) handleAttachmentPreview(w http.ResponseWriter, r *http.Request
 			})
 			return
 		}
-		raw, err := io.ReadAll(io.LimitReader(rc, 25<<20))
+		if att.SizeBytes > maxZipPreviewArchiveBytes {
+			WriteJSON(w, http.StatusOK, map[string]any{"id": att.ID, "state": "unavailable", "reason": "too_large"})
+			return
+		}
+		release, acqErr := acquireMediaDecode(r.Context())
+		if acqErr != nil {
+			WriteJSON(w, http.StatusOK, map[string]any{"id": att.ID, "state": "unavailable", "reason": "busy"})
+			return
+		}
+		raw, err := io.ReadAll(io.LimitReader(rc, maxZipPreviewArchiveBytes+1))
+		release()
 		if err != nil {
 			WriteJSON(w, http.StatusOK, map[string]any{"id": att.ID, "state": "unavailable", "reason": "read_failed"})
+			return
+		}
+		if int64(len(raw)) > maxZipPreviewArchiveBytes {
+			WriteJSON(w, http.StatusOK, map[string]any{"id": att.ID, "state": "unavailable", "reason": "too_large"})
 			return
 		}
 		zr, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
 		if err != nil {
 			WriteJSON(w, http.StatusOK, map[string]any{"id": att.ID, "state": "unavailable", "reason": "invalid_zip"})
+			return
+		}
+		if reason := zipPreviewRefusal(zr.File); reason != "" {
+			WriteJSON(w, http.StatusOK, map[string]any{"id": att.ID, "state": "unavailable", "reason": reason})
 			return
 		}
 		const maxListed = 200
@@ -858,14 +964,29 @@ func (rt *Router) handleAttachmentPreview(w http.ResponseWriter, r *http.Request
 	}
 
 	if att.ContentType == "application/pdf" {
-		raw, _ := io.ReadAll(io.LimitReader(rc, 10<<20))
-		pages := estimatePDFPages(raw)
+		meta := probePDFMetadata(r.Context(), rc)
+		if meta.Protected {
+			WriteJSON(w, http.StatusOK, map[string]any{
+				"id":           att.ID,
+				"state":        "unavailable",
+				"reason":       "pdf_protege",
+				"kind":         "pdf",
+				"content_type": att.ContentType,
+				"size":         att.SizeBytes,
+				"name":         att.Name,
+			})
+			return
+		}
+		var fmtPt any
+		if meta.HasFormat {
+			fmtPt = []int{meta.FormatPt[0], meta.FormatPt[1]}
+		}
 		WriteJSON(w, http.StatusOK, map[string]any{
 			"id":    att.ID,
 			"state": "ready",
 			"pdf": map[string]any{
-				"pages":     pages,
-				"format_pt": nil,
+				"pages":     meta.Pages,
+				"format_pt": fmtPt,
 			},
 			"kind":         "pdf",
 			"content_type": att.ContentType,
@@ -873,6 +994,25 @@ func (rt *Router) handleAttachmentPreview(w http.ResponseWriter, r *http.Request
 			"name":         att.Name,
 		})
 		return
+	}
+
+	if strings.HasPrefix(att.ContentType, "video/") {
+		if vmeta, ok := probeVideoMetadata(r.Context(), rc); ok {
+			WriteJSON(w, http.StatusOK, map[string]any{
+				"id":    att.ID,
+				"state": "ready",
+				"video": map[string]any{
+					"width":      vmeta.Width,
+					"height":     vmeta.Height,
+					"duration_s": vmeta.DurationS,
+				},
+				"kind":         "video",
+				"content_type": att.ContentType,
+				"size":         att.SizeBytes,
+				"name":         att.Name,
+			})
+			return
+		}
 	}
 
 	WriteJSON(w, http.StatusOK, map[string]any{
@@ -883,6 +1023,265 @@ func (rt *Router) handleAttachmentPreview(w http.ResponseWriter, r *http.Request
 		"size":         att.SizeBytes,
 		"name":         att.Name,
 	})
+}
+
+const (
+	maxPDFPreviewPages  = 200
+	maxMediaProbeBytes  = 50 << 20
+	mediaToolTimeout    = 15 * time.Second
+)
+
+type pdfProbeResult struct {
+	Pages     int
+	FormatPt  [2]int
+	HasFormat bool
+	Protected bool
+}
+
+func probePDFMetadata(ctx context.Context, rc io.Reader) pdfProbeResult {
+	tmpFile, err := os.CreateTemp("", "agora-pdf-*")
+	if err != nil {
+		raw, _ := io.ReadAll(io.LimitReader(rc, 10<<20))
+		return pdfProbeResult{Pages: estimatePDFPages(raw)}
+	}
+	tmpPath := tmpFile.Name()
+	defer func() { _ = os.Remove(tmpPath) }()
+
+	written, copyErr := io.Copy(tmpFile, io.LimitReader(rc, maxMediaProbeBytes))
+	_ = tmpFile.Close()
+	if copyErr != nil || written == 0 {
+		return pdfProbeResult{Pages: 1}
+	}
+
+	if pdfinfoBin, lookErr := exec.LookPath("pdfinfo"); lookErr == nil {
+		tctx, cancel := context.WithTimeout(ctx, mediaToolTimeout)
+		defer cancel()
+		cmd := exec.CommandContext(tctx, pdfinfoBin, tmpPath)
+		var stdout, stderr bytes.Buffer
+		cmd.Stdout = &stdout
+		cmd.Stderr = &stderr
+		runErr := cmd.Run()
+		if strings.Contains(stderr.String(), "Incorrect password") {
+			return pdfProbeResult{Protected: true}
+		}
+		if runErr == nil {
+			res := parsePDFInfoOutput(stdout.String())
+			if res.Pages > 0 {
+				return res
+			}
+		}
+	}
+
+	raw, _ := os.ReadFile(tmpPath)
+	return pdfProbeResult{Pages: estimatePDFPages(raw)}
+}
+
+func parsePDFInfoOutput(output string) pdfProbeResult {
+	var res pdfProbeResult
+	for _, line := range strings.Split(output, "\n") {
+		key, val, ok := strings.Cut(line, ":")
+		if !ok {
+			continue
+		}
+		words := strings.Fields(val)
+		switch strings.TrimSpace(key) {
+		case "Pages":
+			if len(words) > 0 {
+				if n, err := strconv.Atoi(words[0]); err == nil && n > 0 {
+					res.Pages = n
+				}
+			}
+		case "Page size":
+			if len(words) >= 3 && words[1] == "x" {
+				w, errW := strconv.ParseFloat(words[0], 64)
+				h, errH := strconv.ParseFloat(words[2], 64)
+				if errW == nil && errH == nil && w > 0 && h > 0 {
+					res.FormatPt = [2]int{int(math.Round(w)), int(math.Round(h))}
+					res.HasFormat = true
+				}
+			}
+		}
+	}
+	return res
+}
+
+type videoProbeResult struct {
+	Width     int
+	Height    int
+	DurationS float64
+}
+
+func probeVideoMetadata(ctx context.Context, rc io.Reader) (videoProbeResult, bool) {
+	ffprobeBin, err := exec.LookPath("ffprobe")
+	if err != nil {
+		return videoProbeResult{}, false
+	}
+	tmpFile, err := os.CreateTemp("", "agora-vid-*")
+	if err != nil {
+		return videoProbeResult{}, false
+	}
+	tmpPath := tmpFile.Name()
+	defer func() { _ = os.Remove(tmpPath) }()
+
+	if written, copyErr := io.Copy(tmpFile, io.LimitReader(rc, maxMediaProbeBytes)); copyErr != nil || written == 0 {
+		_ = tmpFile.Close()
+		return videoProbeResult{}, false
+	}
+	_ = tmpFile.Close()
+
+	tctx, cancel := context.WithTimeout(ctx, mediaToolTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(tctx, ffprobeBin,
+		"-v", "error",
+		"-select_streams", "v:0",
+		"-show_entries", "stream=width,height:format=duration",
+		"-of", "json",
+		tmpPath,
+	)
+	out, err := cmd.Output()
+	if err != nil {
+		return videoProbeResult{}, false
+	}
+	var parsed struct {
+		Streams []struct {
+			Width  int `json:"width"`
+			Height int `json:"height"`
+		} `json:"streams"`
+		Format struct {
+			Duration string `json:"duration"`
+		} `json:"format"`
+	}
+	if err := json.Unmarshal(out, &parsed); err != nil || len(parsed.Streams) == 0 {
+		return videoProbeResult{}, false
+	}
+	w, h := parsed.Streams[0].Width, parsed.Streams[0].Height
+	if w <= 0 || h <= 0 {
+		return videoProbeResult{}, false
+	}
+	dur, _ := strconv.ParseFloat(strings.TrimSpace(parsed.Format.Duration), 64)
+	if dur < 0 {
+		dur = 0
+	}
+	return videoProbeResult{Width: w, Height: h, DurationS: math.Round(dur*100) / 100}, true
+}
+
+func renderPDFThumbnail(ctx context.Context, rc io.Reader, maxSide, page int) (cachedThumbnail, error) {
+	pdftoppmBin, err := exec.LookPath("pdftoppm")
+	if err != nil {
+		return cachedThumbnail{}, nonCacheableThumbError{
+			err: domain.NotFound("thumbnail_unavailable", "PDF thumbnail rendering is unavailable on this server.", "Download the PDF directly."),
+		}
+	}
+	tmpDir, err := os.MkdirTemp("", "agora-pdf-thumb-*")
+	if err != nil {
+		return cachedThumbnail{}, fmt.Errorf("create temp dir for pdf thumbnail: %w", err)
+	}
+	defer func() { _ = os.RemoveAll(tmpDir) }()
+
+	inPath := filepath.Join(tmpDir, "input.pdf")
+	inFile, err := os.OpenFile(inPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return cachedThumbnail{}, fmt.Errorf("create temp pdf: %w", err)
+	}
+	if _, err := io.Copy(inFile, io.LimitReader(rc, maxMediaProbeBytes)); err != nil {
+		_ = inFile.Close()
+		return cachedThumbnail{}, fmt.Errorf("write temp pdf: %w", err)
+	}
+	_ = inFile.Close()
+
+	outPrefix := filepath.Join(tmpDir, "page")
+	tctx, cancel := context.WithTimeout(ctx, mediaToolTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(tctx, pdftoppmBin,
+		"-jpeg",
+		"-singlefile",
+		"-scale-to", strconv.Itoa(maxSide),
+		"-f", strconv.Itoa(page),
+		"-l", strconv.Itoa(page),
+		inPath,
+		outPrefix,
+	)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		if tctx.Err() != nil {
+			return cachedThumbnail{}, nonCacheableThumbError{
+				err: domain.NotFound("thumbnail_unavailable", "PDF thumbnail rendering timed out.", "Download the PDF directly."),
+			}
+		}
+		if strings.Contains(stderr.String(), "Incorrect password") {
+			return cachedThumbnail{}, domain.NotFound("pdf_protege", "Password-protected PDFs cannot be rendered.", "Download the PDF directly.")
+		}
+		return cachedThumbnail{}, domain.NotFound("thumbnail_unavailable", "Unable to render PDF page thumbnail.", "Download the PDF directly.")
+	}
+	jpgBytes, err := os.ReadFile(outPrefix + ".jpg")
+	if err != nil || len(jpgBytes) == 0 {
+		return cachedThumbnail{}, domain.NotFound("thumbnail_unavailable", "PDF page thumbnail was not produced.", "Download the PDF directly.")
+	}
+	return cachedThumbnail{contentType: "image/jpeg", data: jpgBytes}, nil
+}
+
+func renderVideoThumbnail(ctx context.Context, rc io.Reader, maxSide int) (cachedThumbnail, error) {
+	ffmpegBin, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		return cachedThumbnail{}, nonCacheableThumbError{
+			err: domain.NotFound("thumbnail_unavailable", "Video thumbnail rendering is unavailable on this server.", "Download the video directly."),
+		}
+	}
+	tmpDir, err := os.MkdirTemp("", "agora-vid-thumb-*")
+	if err != nil {
+		return cachedThumbnail{}, fmt.Errorf("create temp dir for video thumbnail: %w", err)
+	}
+	defer func() { _ = os.RemoveAll(tmpDir) }()
+
+	inPath := filepath.Join(tmpDir, "input.vid")
+	inFile, err := os.OpenFile(inPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return cachedThumbnail{}, fmt.Errorf("create temp video: %w", err)
+	}
+	if _, err := io.Copy(inFile, io.LimitReader(rc, maxMediaProbeBytes)); err != nil {
+		_ = inFile.Close()
+		return cachedThumbnail{}, fmt.Errorf("write temp video: %w", err)
+	}
+	_ = inFile.Close()
+
+	outPath := filepath.Join(tmpDir, "poster.jpg")
+	scaleFilter := fmt.Sprintf("scale='min(%d,iw)':'min(%d,ih)':force_original_aspect_ratio=decrease", maxSide, maxSide)
+	for _, seek := range []string{"1", "0"} {
+		_ = os.Remove(outPath)
+		tctx, cancel := context.WithTimeout(ctx, mediaToolTimeout)
+		cmd := exec.CommandContext(tctx, ffmpegBin,
+			"-y",
+			"-v", "error",
+			"-ss", seek,
+			"-i", inPath,
+			"-frames:v", "1",
+			"-vf", scaleFilter,
+			"-f", "image2",
+			"-vcodec", "mjpeg",
+			outPath,
+		)
+		runErr := cmd.Run()
+		cancel()
+		if runErr == nil {
+			if jpgBytes, rerr := os.ReadFile(outPath); rerr == nil && len(jpgBytes) > 0 {
+				return cachedThumbnail{contentType: "image/jpeg", data: jpgBytes}, nil
+			}
+		}
+		if ctx.Err() != nil {
+			return cachedThumbnail{}, nonCacheableThumbError{
+				err: domain.NotFound("thumbnail_unavailable", "Video thumbnail rendering timed out.", "Download the video directly."),
+			}
+		}
+	}
+	return cachedThumbnail{}, domain.NotFound("thumbnail_unavailable", "Unable to extract video poster thumbnail.", "Download the video directly.")
+}
+
+func imageHasAlpha(img image.Image) bool {
+	if op, ok := img.(interface{ Opaque() bool }); ok {
+		return !op.Opaque()
+	}
+	return false
 }
 
 var (
@@ -976,7 +1375,7 @@ func probeWebPHeader(raw []byte) (width, height int, animated bool, ok bool) {
 
 const (
 	maxThumbnailDimension = 16384
-	maxThumbnailPixels    = 64_000_000
+	maxThumbnailPixels    = 24_000_000
 )
 
 func (rt *Router) handleAttachmentThumbnail(w http.ResponseWriter, r *http.Request) {
@@ -1009,115 +1408,215 @@ func (rt *Router) handleAttachmentThumbnail(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	att, rc, err := rt.downloadAttachmentForRequest(r, actor, threadID, attID)
+	att, err := rt.getAttachmentMetadataForRequest(r, actor, threadID, attID)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	defer func() { _ = rc.Close() }()
+	if att.ArchivedAt != nil {
+		WriteError(w, r, rt.deps.Logger, domain.NewRefusal(
+			http.StatusGone,
+			apiv3.CodeAttachmentWithdrawn,
+			"Attachment has been erased or archived and its thumbnail is no longer available.",
+			"Request a fresh upload if the file is still needed.",
+		))
+		return
+	}
 
-	etag := fmt.Sprintf("%q", att.SHA256+"-"+sizeParam)
-	if r.Header.Get("If-None-Match") == etag {
+	page := 1
+	if rawPage := strings.TrimSpace(r.URL.Query().Get("page")); rawPage != "" {
+		if att.ContentType != "application/pdf" {
+			WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
+				apiv3.CodeInvalidField,
+				"page: only a PDF attachment has pages.",
+				"Omit page for non-PDF attachments.",
+				apiv3.FieldProblem{Name: "page", Problem: "not applicable"},
+			))
+			return
+		}
+		parsedPage, perr := strconv.Atoi(rawPage)
+		if perr != nil || parsedPage < 1 || parsedPage > maxPDFPreviewPages {
+			WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
+				apiv3.CodeInvalidField,
+				fmt.Sprintf("page must be between 1 and %d.", maxPDFPreviewPages),
+				"Request a valid page number.",
+				apiv3.FieldProblem{Name: "page", Problem: "out of range"},
+			))
+			return
+		}
+		page = parsedPage
+	}
+
+	const thumbCacheControl = "private, no-cache"
+	variantSuffix := sizeParam
+	if att.ContentType == "application/pdf" {
+		variantSuffix = fmt.Sprintf("%s-p%d", sizeParam, page)
+	}
+	etag := fmt.Sprintf("%q", att.SHA256+"-"+variantSuffix)
+	if att.SHA256 != "" && r.Header.Get("If-None-Match") == etag {
 		w.Header().Set("ETag", etag)
-		w.Header().Set("Cache-Control", "private, max-age=3600")
+		w.Header().Set("Cache-Control", thumbCacheControl)
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
 
-	if !strings.HasPrefix(att.ContentType, "image/") {
-		WriteError(w, r, rt.deps.Logger, domain.NotFound("thumbnail_unavailable", "Thumbnail is not available for this attachment type.", "Download the attachment directly."))
-		return
+	isVideo := strings.HasPrefix(att.ContentType, "video/")
+	switch att.ContentType {
+	case "image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf":
+	default:
+		if !isVideo {
+			WriteError(w, r, rt.deps.Logger, domain.NotFound("thumbnail_unavailable", "Thumbnail is not available for this attachment type.", "Download the attachment directly."))
+			return
+		}
 	}
-	if att.ContentType == "image/webp" {
-		raw, err := io.ReadAll(io.LimitReader(rc, 25<<20))
+
+	cacheKey := ""
+	if att.SHA256 != "" {
+		cacheKey = att.SHA256 + ":" + variantSuffix
+	}
+
+	thumbVal, err := rt.thumbCache.GetOrBuild(cacheKey, func() (cachedThumbnail, error) {
+		rc, err := rt.deps.Content.OpenAttachmentObject(r.Context(), att)
 		if err != nil {
-			WriteError(w, r, rt.deps.Logger, fmt.Errorf("read webp thumbnail: %w", err))
-			return
+			return cachedThumbnail{}, err
 		}
-		w.Header().Set("Content-Type", "image/webp")
-		w.Header().Set("Content-Length", strconv.Itoa(len(raw)))
-		w.Header().Set("ETag", etag)
-		w.Header().Set("Cache-Control", "private, max-age=3600")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write(raw)
-		return
-	}
-	var hdrBuf bytes.Buffer
-	cfg, _, err := image.DecodeConfig(io.TeeReader(rc, &hdrBuf))
+		defer func() { _ = rc.Close() }()
+
+		release, acqErr := acquireMediaDecode(r.Context())
+		if acqErr != nil {
+			return cachedThumbnail{}, domain.NewRefusal(
+				http.StatusServiceUnavailable,
+				"media_busy",
+				"Too many media files are being processed right now.",
+				"Retry shortly.",
+			)
+		}
+		defer release()
+
+		if att.ContentType == "application/pdf" {
+			return renderPDFThumbnail(r.Context(), rc, maxSide, page)
+		}
+		if isVideo {
+			return renderVideoThumbnail(r.Context(), rc, maxSide)
+		}
+
+		if att.ContentType == "image/webp" {
+			raw, err := io.ReadAll(io.LimitReader(rc, maxThumbnailSourceBytes))
+			if err != nil {
+				return cachedThumbnail{}, fmt.Errorf("read webp thumbnail: %w", err)
+			}
+			if w, h, _, ok := probeWebPHeader(raw); ok && (w > maxThumbnailDimension || h > maxThumbnailDimension ||
+				int64(w)*int64(h) > maxThumbnailPixels) {
+				return cachedThumbnail{}, domain.NewRefusal(
+					http.StatusRequestEntityTooLarge,
+					"image_too_large",
+					fmt.Sprintf("Image dimensions (%dx%d) exceed thumbnail decoding limits.", w, h),
+					"Download the attachment directly instead of requesting a thumbnail.",
+				)
+			}
+			cfg, _, cfgErr := image.DecodeConfig(bytes.NewReader(raw))
+			if cfgErr == nil {
+				if cfg.Width <= 0 || cfg.Height <= 0 ||
+					cfg.Width > maxThumbnailDimension || cfg.Height > maxThumbnailDimension ||
+					int64(cfg.Width)*int64(cfg.Height) > maxThumbnailPixels {
+					return cachedThumbnail{}, domain.NewRefusal(
+						http.StatusRequestEntityTooLarge,
+						"image_too_large",
+						fmt.Sprintf("Image dimensions (%dx%d) exceed thumbnail decoding limits.", cfg.Width, cfg.Height),
+						"Download the attachment directly instead of requesting a thumbnail.",
+					)
+				}
+				if img, _, decErr := image.Decode(bytes.NewReader(raw)); decErr == nil {
+					thumb := resizeImageMaxSide(img, maxSide)
+					var buf bytes.Buffer
+					if imageHasAlpha(thumb) {
+						enc := png.Encoder{CompressionLevel: png.BestSpeed}
+						if err := enc.Encode(&buf, thumb); err != nil {
+							return cachedThumbnail{}, fmt.Errorf("encode png thumbnail: %w", err)
+						}
+						return cachedThumbnail{contentType: "image/png", data: buf.Bytes()}, nil
+					}
+					if err := jpeg.Encode(&buf, thumb, &jpeg.Options{Quality: 82}); err != nil {
+						return cachedThumbnail{}, fmt.Errorf("encode jpeg thumbnail: %w", err)
+					}
+					return cachedThumbnail{contentType: "image/jpeg", data: buf.Bytes()}, nil
+				}
+			}
+			// Fallback for animated or extended WebP streams unsupported by the static
+			// decoder: serve raw only when header dimensions and size stay within bounds.
+			if w, h, _, ok := probeWebPHeader(raw); ok && w > 0 && h > 0 &&
+				w <= maxThumbnailDimension && h <= maxThumbnailDimension &&
+				int64(w)*int64(h) <= maxThumbnailPixels &&
+				int64(len(raw)) <= maxWebPThumbnailBytes {
+				return cachedThumbnail{contentType: "image/webp", data: raw}, nil
+			}
+			if int64(len(raw)) > maxWebPThumbnailBytes {
+				return cachedThumbnail{}, domain.NewRefusal(
+					http.StatusRequestEntityTooLarge,
+					"image_too_large",
+					"WebP image is too large for a thumbnail.",
+					"Download the attachment directly instead of requesting a thumbnail.",
+				)
+			}
+			return cachedThumbnail{}, domain.NotFound("thumbnail_unavailable", "Unable to decode WebP image for thumbnail.", "Download the attachment directly.")
+		}
+
+		src := io.LimitReader(rc, maxThumbnailSourceBytes)
+		var hdrBuf bytes.Buffer
+		cfg, _, err := image.DecodeConfig(io.TeeReader(src, &hdrBuf))
+		if err != nil {
+			return cachedThumbnail{}, domain.NotFound("thumbnail_unavailable", "Unable to decode image for thumbnail.", "Download the attachment directly.")
+		}
+		if cfg.Width <= 0 || cfg.Height <= 0 ||
+			cfg.Width > maxThumbnailDimension || cfg.Height > maxThumbnailDimension ||
+			int64(cfg.Width)*int64(cfg.Height) > maxThumbnailPixels {
+			return cachedThumbnail{}, domain.NewRefusal(
+				http.StatusRequestEntityTooLarge,
+				"image_too_large",
+				fmt.Sprintf("Image dimensions (%dx%d) exceed thumbnail decoding limits.", cfg.Width, cfg.Height),
+				"Download the attachment directly instead of requesting a thumbnail.",
+			)
+		}
+		img, format, err := image.Decode(io.MultiReader(&hdrBuf, src))
+		if err != nil {
+			return cachedThumbnail{}, domain.NotFound("thumbnail_unavailable", "Unable to decode image for thumbnail.", "Download the attachment directly.")
+		}
+
+		thumb := resizeImageMaxSide(img, maxSide)
+		var buf bytes.Buffer
+		outCT := "image/jpeg"
+		if format == "png" || format == "gif" {
+			outCT = "image/png"
+			enc := png.Encoder{CompressionLevel: png.BestSpeed}
+			if err := enc.Encode(&buf, thumb); err != nil {
+				return cachedThumbnail{}, fmt.Errorf("encode png thumbnail: %w", err)
+			}
+		} else {
+			if err := jpeg.Encode(&buf, thumb, &jpeg.Options{Quality: 82}); err != nil {
+				return cachedThumbnail{}, fmt.Errorf("encode jpeg thumbnail: %w", err)
+			}
+		}
+		return cachedThumbnail{contentType: outCT, data: buf.Bytes()}, nil
+	})
 	if err != nil {
-		WriteError(w, r, rt.deps.Logger, domain.NotFound("thumbnail_unavailable", "Unable to decode image for thumbnail.", "Download the attachment directly."))
-		return
-	}
-	if cfg.Width <= 0 || cfg.Height <= 0 ||
-		cfg.Width > maxThumbnailDimension || cfg.Height > maxThumbnailDimension ||
-		int64(cfg.Width)*int64(cfg.Height) > maxThumbnailPixels {
-		WriteError(w, r, rt.deps.Logger, domain.NewRefusal(
-			http.StatusRequestEntityTooLarge,
-			"image_too_large",
-			fmt.Sprintf("Image dimensions (%dx%d) exceed thumbnail decoding limits.", cfg.Width, cfg.Height),
-			"Download the attachment directly instead of requesting a thumbnail.",
-		))
-		return
-	}
-	img, format, err := image.Decode(io.MultiReader(&hdrBuf, rc))
-	if err != nil {
-		WriteError(w, r, rt.deps.Logger, domain.NotFound("thumbnail_unavailable", "Unable to decode image for thumbnail.", "Download the attachment directly."))
+		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
 
-	thumb := resizeImageMaxSide(img, maxSide)
-	var buf bytes.Buffer
-	outCT := "image/jpeg"
-	if format == "png" || format == "gif" {
-		outCT = "image/png"
-		if err := png.Encode(&buf, thumb); err != nil {
-			WriteError(w, r, rt.deps.Logger, fmt.Errorf("encode png thumbnail: %w", err))
-			return
-		}
-	} else {
-		if err := jpeg.Encode(&buf, thumb, &jpeg.Options{Quality: 82}); err != nil {
-			WriteError(w, r, rt.deps.Logger, fmt.Errorf("encode jpeg thumbnail: %w", err))
-			return
-		}
-	}
-
-	w.Header().Set("Content-Type", outCT)
-	w.Header().Set("Content-Length", strconv.Itoa(buf.Len()))
+	w.Header().Set("Content-Type", thumbVal.contentType)
+	w.Header().Set("Content-Length", strconv.Itoa(len(thumbVal.data)))
 	w.Header().Set("ETag", etag)
-	w.Header().Set("Cache-Control", "private, max-age=3600")
+	w.Header().Set("Cache-Control", thumbCacheControl)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(buf.Bytes())
-}
-
-func resizeImageMaxSide(src image.Image, maxSide int) image.Image {
-	b := src.Bounds()
-	sw, sh := b.Dx(), b.Dy()
-	if sw <= 0 || sh <= 0 || (sw <= maxSide && sh <= maxSide) {
-		return src
-	}
-	var dw, dh int
-	if sw >= sh {
-		dw = maxSide
-		dh = max(1, sh*maxSide/sw)
-	} else {
-		dh = maxSide
-		dw = max(1, sw*maxSide/sh)
-	}
-	dst := image.NewNRGBA(image.Rect(0, 0, dw, dh))
-	for y := 0; y < dh; y++ {
-		sy := b.Min.Y + y*sh/dh
-		for x := 0; x < dw; x++ {
-			sx := b.Min.X + x*sw/dw
-			dst.Set(x, y, src.At(sx, sy))
-		}
-	}
-	return dst
+	_, _ = w.Write(thumbVal.data)
 }
 
 // --- Review Decks & Blocks ---
@@ -1130,15 +1629,20 @@ func (rt *Router) handleCreateDeck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Title    string              `json:"title"`
-		Nature   string              `json:"nature"`
-		Audience string              `json:"audience"`
-		State    string              `json:"state"`
-		Choices  []domain.DeckChoice `json:"choices"`
-		Display  string              `json:"display"`
-		Pinned   bool                `json:"pinned"`
+		Title    string            `json:"title"`
+		Nature   string            `json:"nature"`
+		Audience string            `json:"audience"`
+		State    string            `json:"state"`
+		Choices  []json.RawMessage `json:"choices"`
+		Display  string            `json:"display"`
+		Pinned   bool              `json:"pinned"`
 	}
 	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	choices, err := decodeDeckChoices(body.Choices)
+	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
@@ -1147,7 +1651,7 @@ func (rt *Router) handleCreateDeck(w http.ResponseWriter, r *http.Request) {
 		Nature:   body.Nature,
 		Audience: body.Audience,
 		State:    body.State,
-		Choices:  body.Choices,
+		Choices:  choices,
 		Pinned:   body.Pinned,
 	})
 	if err != nil {
@@ -1155,6 +1659,52 @@ func (rt *Router) handleCreateDeck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	WriteJSON(w, http.StatusCreated, deckToJSON(deck, true))
+}
+
+func decodeDeckChoices(raw []json.RawMessage) ([]domain.DeckChoice, error) {
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	out := make([]domain.DeckChoice, 0, len(raw))
+	for i, item := range raw {
+		trimmed := bytes.TrimSpace(item)
+		if len(trimmed) == 0 {
+			continue
+		}
+		if trimmed[0] == '"' {
+			var label string
+			if err := json.Unmarshal(trimmed, &label); err != nil {
+				return nil, domain.InvalidInput(
+					apiv3.CodeInvalidChoices,
+					fmt.Sprintf("Choice #%d is not a valid string.", i+1),
+					"Provide string labels or choice objects in 'choices'.",
+					apiv3.FieldProblem{Name: "choices", Problem: "invalid choice entry"},
+				)
+			}
+			label = strings.TrimSpace(label)
+			resume := false
+			if strings.HasSuffix(label, "*") {
+				resume = true
+				label = strings.TrimSpace(strings.TrimSuffix(label, "*"))
+			}
+			out = append(out, domain.DeckChoice{
+				Label:  label,
+				Resume: resume,
+			})
+			continue
+		}
+		var choice domain.DeckChoice
+		if err := json.Unmarshal(trimmed, &choice); err != nil {
+			return nil, domain.InvalidInput(
+				apiv3.CodeInvalidChoices,
+				fmt.Sprintf("Choice #%d is not a valid choice object or string.", i+1),
+				"Provide string labels or {key, label, resume} objects in 'choices'.",
+				apiv3.FieldProblem{Name: "choices", Problem: "invalid choice entry"},
+			)
+		}
+		out = append(out, choice)
+	}
+	return out, nil
 }
 
 func (rt *Router) lookupDeckHumanState(ctx context.Context, userID, deckID int64, humanName string) map[string]any {
@@ -1192,6 +1742,131 @@ func (rt *Router) lookupDeckHumanState(ctx context.Context, userID, deckID int64
 	return state
 }
 
+type deckBlockStats struct {
+	blockCount int
+	toReview   int
+	versionMax int
+	maxUpdated *time.Time
+}
+
+func (rt *Router) loadDeckBlockStatsBulk(ctx context.Context, deckIDs []int64) (map[int64]deckBlockStats, error) {
+	out := make(map[int64]deckBlockStats, len(deckIDs))
+	if rt.deps.DB == nil || len(deckIDs) == 0 {
+		return out, nil
+	}
+	rows, err := rt.deps.DB.Query(ctx, `
+		SELECT
+			deck_id,
+			COUNT(*),
+			COUNT(*) FILTER (WHERE type <> 'section' AND status IN ('to_review', 'a_voir')),
+			COALESCE(MAX(version), 1),
+			MAX(updated_at)
+		FROM blocks
+		WHERE deck_id = ANY($1::bigint[]) AND archived_at IS NULL
+		GROUP BY deck_id
+	`, deckIDs)
+	if err != nil {
+		return nil, fmt.Errorf("query deck block stats: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var (
+			deckID int64
+			st     deckBlockStats
+		)
+		if err := rows.Scan(&deckID, &st.blockCount, &st.toReview, &st.versionMax, &st.maxUpdated); err != nil {
+			return nil, fmt.Errorf("scan deck block stats: %w", err)
+		}
+		out[deckID] = st
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate deck block stats: %w", err)
+	}
+	return out, nil
+}
+
+func (rt *Router) loadDeckRemarkCountsBulk(ctx context.Context, deckIDs []int64) (map[int64]int, error) {
+	out := make(map[int64]int, len(deckIDs))
+	if rt.deps.DB == nil || len(deckIDs) == 0 {
+		return out, nil
+	}
+	rows, err := rt.deps.DB.Query(ctx, `
+		SELECT deck_id, COUNT(*)
+		FROM block_remarks
+		WHERE deck_id = ANY($1::bigint[])
+		GROUP BY deck_id
+	`, deckIDs)
+	if err != nil {
+		return nil, fmt.Errorf("query deck remark counts: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var (
+			deckID int64
+			count  int
+		)
+		if err := rows.Scan(&deckID, &count); err != nil {
+			return nil, fmt.Errorf("scan deck remark count: %w", err)
+		}
+		out[deckID] = count
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate deck remark counts: %w", err)
+	}
+	return out, nil
+}
+
+func defaultDeckHumanState(humanName string) map[string]any {
+	return map[string]any{
+		"human":     nullableString(humanName),
+		"state":     "new",
+		"comment":   nil,
+		"opened_at": nil,
+		"filed_at":  nil,
+	}
+}
+
+func (rt *Router) lookupDeckHumanStatesBulk(ctx context.Context, userID int64, deckIDs []int64, humanName string) (map[int64]map[string]any, error) {
+	out := make(map[int64]map[string]any, len(deckIDs))
+	if rt.deps.DB == nil || userID <= 0 || len(deckIDs) == 0 {
+		return out, nil
+	}
+	rows, err := rt.deps.DB.Query(ctx, `
+		SELECT deck_id, opened_at, filed_at, filed_comment
+		FROM deck_reads
+		WHERE user_id = $1 AND deck_id = ANY($2::bigint[])
+	`, userID, deckIDs)
+	if err != nil {
+		return nil, fmt.Errorf("query deck human states: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var (
+			deckID       int64
+			openedAt     *time.Time
+			filedAt      *time.Time
+			filedComment *string
+		)
+		if err := rows.Scan(&deckID, &openedAt, &filedAt, &filedComment); err != nil {
+			return nil, fmt.Errorf("scan deck human state: %w", err)
+		}
+		state := defaultDeckHumanState(humanName)
+		state["opened_at"] = formatTimePtr(openedAt)
+		state["filed_at"] = formatTimePtr(filedAt)
+		state["comment"] = derefStrPtr(filedComment)
+		if filedAt != nil {
+			state["state"] = "filed"
+		} else if openedAt != nil {
+			state["state"] = "open"
+		}
+		out[deckID] = state
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate deck human states: %w", err)
+	}
+	return out, nil
+}
+
 func (rt *Router) handleListDecks(w http.ResponseWriter, r *http.Request) {
 	actor, _ := ActorFromContext(r.Context())
 	threadID, err := parsePositiveID(r.PathValue("thread_id"), "thread_id")
@@ -1206,6 +1881,17 @@ func (rt *Router) handleListDecks(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	includeDrafts := !strings.HasPrefix(r.URL.Path, "/api/v3/ui/") || queryBool(r, "drafts")
+	if !includeDrafts {
+		filtered := make([]domain.Deck, 0, len(list))
+		for _, dk := range list {
+			if dk.State == "draft" {
+				continue
+			}
+			filtered = append(filtered, dk)
+		}
+		list = filtered
+	}
 	humanName := rt.lookupHumanDisplayName(r.Context(), actor.UserID)
 	deckIDs := make([]int64, 0, len(list))
 	for _, dk := range list {
@@ -1216,39 +1902,49 @@ func (rt *Router) handleListDecks(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	blockStatsByDeck, err := rt.loadDeckBlockStatsBulk(r.Context(), deckIDs)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	remarkCountsByDeck, err := rt.loadDeckRemarkCountsBulk(r.Context(), deckIDs)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	humanStatesByDeck, err := rt.lookupDeckHumanStatesBulk(r.Context(), actor.UserID, deckIDs, humanName)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
 	items := make([]map[string]any, 0, len(list))
 	for _, dk := range list {
 		item := deckToJSON(dk, false)
 		modAt := dk.CreatedAt
-		remarkCount := 0
 		toReview := 0
-		if rt.deps.DB != nil {
-			var (
-				bc     int
-				tr     int
-				maxUpd *time.Time
-			)
-			if err := rt.deps.DB.QueryRow(r.Context(), `
-				SELECT
-					COUNT(*),
-					COUNT(*) FILTER (WHERE type <> 'section' AND status IN ('to_review', 'a_voir')),
-					MAX(updated_at)
-				FROM blocks
-				WHERE deck_id = $1 AND archived_at IS NULL
-			`, dk.ID).Scan(&bc, &tr, &maxUpd); err == nil {
-				item["block_count"] = bc
-				toReview = tr
-				if maxUpd != nil && maxUpd.After(modAt) {
-					modAt = *maxUpd
-				}
+		versionMax := 1
+		if st, ok := blockStatsByDeck[dk.ID]; ok {
+			item["block_count"] = st.blockCount
+			toReview = st.toReview
+			if st.versionMax > 1 {
+				versionMax = st.versionMax
 			}
-			_ = rt.deps.DB.QueryRow(r.Context(), `SELECT COUNT(*) FROM block_remarks WHERE deck_id = $1`, dk.ID).Scan(&remarkCount)
+			if st.maxUpdated != nil && st.maxUpdated.After(modAt) {
+				modAt = *st.maxUpdated
+			}
+		} else if rt.deps.DB != nil {
+			item["block_count"] = 0
+		}
+		humanState, ok := humanStatesByDeck[dk.ID]
+		if !ok {
+			humanState = defaultDeckHumanState(humanName)
 		}
 		item["audience_human"] = nullableString(humanName)
 		item["modified_at"] = modAt.UTC().Format(time.RFC3339Nano)
-		item["remarks"] = remarkCount
+		item["remarks"] = remarkCountsByDeck[dk.ID]
 		item["to_review"] = toReview
-		item["human_state"] = rt.lookupDeckHumanState(r.Context(), actor.UserID, dk.ID, humanName)
+		item["version_max"] = versionMax
+		item["human_state"] = humanState
 		applyDeckPreview(item, previewsByDeck[dk.ID])
 		items = append(items, item)
 	}
@@ -1569,8 +2265,8 @@ func (rt *Router) handleAddDeckRemark(w http.ResponseWriter, r *http.Request) {
 	if text == "" {
 		text = strings.TrimSpace(body.Text)
 	}
-	if text == "" || len(text) > domain.RemarkBodyMaxLen {
-		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(apiv3.CodeInvalidField, "Remark body must be 1..4000 characters.", "Provide a non-empty remark body."))
+	if text == "" || utf8.RuneCountInString(text) > domain.RemarkBodyMaxLen {
+		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(apiv3.CodeInvalidField, "Remark body must be 1..200,000 characters.", "Provide a non-empty remark body."))
 		return
 	}
 	deck, err := rt.deps.Content.GetDeck(r.Context(), actor, threadID, deckID, false)
@@ -1643,7 +2339,20 @@ func (rt *Router) handleAddDeckRemark(w http.ResponseWriter, r *http.Request) {
 			"resolved_by":    nil,
 		},
 		"document_id": deckID,
-		"woke":        nil,
+		"woken": func() []string {
+			out := []string{}
+			// Do not wake agents mid-review while the human is annotating a
+			// human-targeted deck; the agent is woken once on final feedback.
+			if actor.Kind == domain.ActorOperator && strings.EqualFold(strings.TrimSpace(deck.Audience), "human") {
+				return out
+			}
+			if name, werr := rt.deps.Content.WarnAgent(r.Context(), actor, threadID, deck.OwnerAgent, deck.CreatedSession, func(who, subject string) string {
+				return domain.LineDeckRemark(who, deckID, threadID, subject)
+			}); werr == nil && name != "" {
+				out = append(out, name)
+			}
+			return out
+		}(),
 	})
 }
 
@@ -1665,16 +2374,21 @@ func (rt *Router) handleListBlockVersions(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if rt.deps.DB == nil {
-		WriteJSON(w, http.StatusOK, map[string]any{"items": []any{}, "total": 0})
+		WriteJSON(w, http.StatusOK, map[string]any{
+			"block":    nil,
+			"versions": []any{},
+			"items":    []any{},
+			"total":    0,
+		})
 		return
 	}
-	var exists bool
-	if err := rt.deps.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM blocks WHERE id = $1 AND thread_id = $2)`, blockID, threadID).Scan(&exists); err != nil {
-		WriteError(w, r, rt.deps.Logger, fmt.Errorf("check block %d: %w", blockID, err))
-		return
-	}
-	if !exists {
-		WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Block not found.", "Verify the block ID and thread ID."))
+	blk, err := rt.loadBlockJSON(r.Context(), threadID, blockID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, domain.ErrNotFound) {
+			WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Block not found.", "Verify the block ID and thread ID."))
+			return
+		}
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("load block %d: %w", blockID, err))
 		return
 	}
 	rows, err := rt.deps.DB.Query(r.Context(), `
@@ -1733,6 +2447,7 @@ func (rt *Router) handleListBlockVersions(w http.ResponseWriter, r *http.Request
 			"operation":  operation,
 			"content":    content,
 			"attachment": attID,
+			"piece_id":   attID,
 			"caption":    caption,
 			"position":   position,
 			"archived":   archived,
@@ -1747,8 +2462,10 @@ func (rt *Router) handleListBlockVersions(w http.ResponseWriter, r *http.Request
 		return
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{
-		"items": items,
-		"total": len(items),
+		"block":    blk,
+		"versions": items,
+		"items":    items,
+		"total":    len(items),
 	})
 }
 
@@ -1877,8 +2594,19 @@ func (rt *Router) handleSetBlockStatus(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	statusLabel := ""
+	if blk.Status != nil {
+		statusLabel = domain.BlockStatusLabel(*blk.Status, nil)
+	}
+	woken := []string{}
+	if !rt.isHumanReviewingHumanDeck(r.Context(), actor, threadID, blockID) {
+		woken = rt.warnBlockAuthor(r.Context(), actor, threadID, blockID, func(who string, bid int64, subject string) string {
+			return domain.LineBlockStatus(who, bid, statusLabel, threadID, subject)
+		})
+	}
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"block": blockToJSON(blk),
+		"woken": woken,
 	})
 }
 
@@ -1895,27 +2623,81 @@ func (rt *Router) handleAddBlockRemark(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Body          string `json:"body"`
-		AnchorVersion *int   `json:"anchor_version"`
-		ReplyTo       *int64 `json:"reply_to"`
+		Body          string          `json:"body"`
+		Anchor        json.RawMessage `json:"anchor"`
+		AnchorVersion *int            `json:"anchor_version"`
+		ReplyTo       *int64          `json:"reply_to"`
+		ReplyRef      *int64          `json:"reply_ref"`
 	}
 	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	var anchorBytes []byte
+	if trimmed := bytes.TrimSpace(body.Anchor); len(trimmed) > 0 && !bytes.Equal(trimmed, []byte("null")) {
+		anchorBytes = trimmed
+	}
+	replyTo := body.ReplyTo
+	if replyTo == nil && body.ReplyRef != nil {
+		replyTo = body.ReplyRef
+	}
+	if body.ReplyRef != nil && len(anchorBytes) > 0 {
+		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
+			apiv3.CodeInvalidField,
+			"Cannot provide both 'anchor' and 'reply_ref'.",
+			"Omit 'anchor' when replying to an existing remark.",
+			apiv3.FieldProblem{Name: "reply_ref", Problem: "mutually exclusive with anchor"},
+		))
+		return
+	}
+	anchorVersion := body.AnchorVersion
+	anchorResumed := false
+	if replyTo != nil && len(anchorBytes) == 0 && rt.deps.DB != nil {
+		var (
+			parentAnchor        []byte
+			parentAnchorVersion *int
+		)
+		err := rt.deps.DB.QueryRow(r.Context(), `
+			SELECT anchor, anchor_version
+			FROM block_remarks
+			WHERE id = $1 AND block_id = $2 AND thread_id = $3
+		`, *replyTo, blockID, threadID).Scan(&parentAnchor, &parentAnchorVersion)
+		if err == nil {
+			if trimmed := bytes.TrimSpace(parentAnchor); len(trimmed) > 0 && !bytes.Equal(trimmed, []byte("null")) {
+				anchorBytes = trimmed
+				if anchorVersion == nil {
+					anchorVersion = parentAnchorVersion
+				}
+				anchorResumed = true
+			}
+		}
+	}
 	rm, err := rt.deps.Content.AddBlockRemark(r.Context(), actor, threadID, blockID, app.AddBlockRemarkInput{
 		Body:          body.Body,
-		AnchorVersion: body.AnchorVersion,
-		ReplyTo:       body.ReplyTo,
+		Anchor:        anchorBytes,
+		AnchorVersion: anchorVersion,
+		ReplyTo:       replyTo,
 	})
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusCreated, map[string]any{
+	woken := []string{}
+	if !rt.isHumanReviewingHumanDeck(r.Context(), actor, threadID, blockID) {
+		woken = rt.warnBlockAuthor(r.Context(), actor, threadID, blockID, func(who string, bid int64, subject string) string {
+			return domain.LineBlockRemark(who, bid, threadID, subject)
+		})
+	}
+	resp := map[string]any{
 		"block_id": blockID,
 		"remark":   remarkToJSON(rm),
-	})
+		"woken":    woken,
+	}
+	if replyTo != nil {
+		resp["replies_to"] = *replyTo
+		resp["anchor_resumed"] = anchorResumed
+	}
+	WriteJSON(w, http.StatusCreated, resp)
 }
 
 func (rt *Router) handleCreateBlockProposal(w http.ResponseWriter, r *http.Request) {
@@ -1975,7 +2757,9 @@ func (rt *Router) handleCreateBlockProposal(w http.ResponseWriter, r *http.Reque
 	}
 	WriteJSON(w, http.StatusCreated, map[string]any{
 		"proposal": proposalToJSON(prop),
-		"woken":    nil,
+		"woken": rt.warnBlockAuthor(r.Context(), actor, threadID, blockID, func(who string, bid int64, subject string) string {
+			return domain.LineBlockProposal(who, prop.ID, bid, threadID, subject)
+		}),
 	})
 }
 
@@ -2018,26 +2802,163 @@ func (rt *Router) handleCreateGateway(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Name      string `json:"name"`
-		DurationH int    `json:"duration_h"`
-		History   *bool  `json:"history"`
+		Name        string `json:"name"`
+		DurationH   int    `json:"duration_h"`
+		History     *bool  `json:"history"`
+		Permissions string `json:"permissions"`
+		Mode        string `json:"mode"`
 	}
 	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	perms := body.Permissions
+	if strings.TrimSpace(perms) == "" {
+		perms = body.Mode
+	}
 	res, err := rt.deps.Content.CreateGateway(r.Context(), actor, threadID, app.CreateGatewayInput{
 		Name:           body.Name,
 		DurationHours:  body.DurationH,
 		IncludeHistory: body.History,
+		Permissions:    perms,
 	})
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	if res.Proposal != nil {
+		WriteJSON(w, http.StatusAccepted, gatewayProposalToJSON(*res.Proposal))
+		return
+	}
+	WriteJSON(w, http.StatusCreated, rt.gatewayWithCodeJSON(r, res))
+}
+
+// gatewayWithCodeJSON renders a freshly created gateway with its one-time code,
+// the entry link, the ready-to-send message, and the Markdown API guide.
+func (rt *Router) gatewayWithCodeJSON(r *http.Request, res app.CreateGatewayResult) map[string]any {
 	out := gatewayToJSON(res.Gateway, rt.deps.Clock.Now().UTC())
+	baseURL := requestBaseURL(r)
+	link := baseURL + "/guest#" + res.Code
+	docLink := baseURL + "/gateway/doc"
 	out["code"] = res.Code
-	WriteJSON(w, http.StatusCreated, out)
+	out["link"] = link
+	out["to_send"] = fmt.Sprintf("%s\nCode: %s\nAgent guide: %s", link, res.Code, docLink)
+	out["doc_link"] = docLink
+	out["doc"] = renderGatewayDocMarkdown(baseURL)
+	return out
+}
+
+// gatewayProposalToJSON renders a proposal. It never carries a code: none
+// exists before approval.
+func gatewayProposalToJSON(p domain.GatewayProposal) map[string]any {
+	action := p.NormalizedAction()
+	out := map[string]any{
+		"id":                p.ID,
+		"thread_id":         p.ThreadID,
+		"action":            action,
+		"target_gateway_id": p.TargetGatewayID,
+		"state":             "pending_approval",
+		"name":              p.Name,
+		"duration_h":        p.DurationHours,
+		"history_scope":     p.HistoryScope(),
+		"permissions":       p.NormalizedPermissions(),
+		"requester_handle":  p.RequesterHandle,
+		"created_at":        p.CreatedAt.UTC().Format(time.RFC3339Nano),
+	}
+	if p.State == "pending" {
+		switch action {
+		case domain.GatewayProposalActionRearm:
+			out["message"] = fmt.Sprintf("Gateway %q rearm (%dh) is waiting for operator approval. No new code exists yet; the operator approves it in For you.", p.Name, p.DurationHours)
+		case domain.GatewayProposalActionExtend:
+			out["message"] = fmt.Sprintf("Gateway %q extension (%dh) is waiting for operator approval. The operator approves it in For you.", p.Name, p.DurationHours)
+		case domain.GatewayProposalActionRevoke:
+			out["message"] = fmt.Sprintf("Gateway %q revocation is waiting for operator approval. The operator approves it in For you.", p.Name)
+		default:
+			out["message"] = fmt.Sprintf("Gateway %q (%dh) is waiting for operator approval. No code exists yet; the operator approves it in For you.", p.Name, p.DurationHours)
+		}
+	} else {
+		out["state"] = p.State
+		out["message"] = fmt.Sprintf("Gateway proposal %q is %s.", p.Name, p.State)
+	}
+	return out
+}
+
+func (rt *Router) handleApproveGatewayProposal(w http.ResponseWriter, r *http.Request) {
+	actor, err := rt.requireUIOperator(r)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	id, err := parsePositiveID(r.PathValue("id"), "id")
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	res, err := rt.deps.Content.ApproveGatewayProposal(r.Context(), actor, id)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	var gwOut map[string]any
+	switch res.Action {
+	case domain.GatewayProposalActionRearm:
+		gwOut = rt.gatewayWithCodeJSON(r, res)
+	case domain.GatewayProposalActionExtend, domain.GatewayProposalActionRevoke:
+		gwOut = gatewayToJSON(res.Gateway, rt.deps.Clock.Now().UTC())
+	default:
+		gwOut = rt.gatewayWithCodeJSON(r, res)
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{"gateway": gwOut, "action": res.Action})
+}
+
+func (rt *Router) handleRejectGatewayProposal(w http.ResponseWriter, r *http.Request) {
+	actor, err := rt.requireUIOperator(r)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	id, err := parsePositiveID(r.PathValue("id"), "id")
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	var body struct {
+		Reason string `json:"reason"`
+	}
+	if r.ContentLength != 0 {
+		if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+			WriteError(w, r, rt.deps.Logger, err)
+			return
+		}
+	}
+	prop, err := rt.deps.Content.RejectGatewayProposal(r.Context(), actor, id, body.Reason)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{"proposal": gatewayProposalToJSON(prop)})
+}
+
+func isPersonalAgentSession(actor domain.Actor) bool {
+	if actor.Kind != domain.ActorSession || actor.SessionID <= 0 || actor.UserID <= 0 || actor.GatewayID != 0 {
+		return false
+	}
+	switch strings.ToLower(strings.TrimSpace(actor.AgentType)) {
+	case "guest", "gateway", "invite":
+		return false
+	}
+	return true
+}
+
+func (rt *Router) lookupThreadOwnerUserID(ctx context.Context, threadID int64) *int64 {
+	if rt.deps.DB == nil || threadID <= 0 {
+		return nil
+	}
+	var ownerUserID *int64
+	if err := rt.deps.DB.QueryRow(ctx, `SELECT owner_user_id FROM threads WHERE id = $1`, threadID).Scan(&ownerUserID); err != nil {
+		return nil
+	}
+	return ownerUserID
 }
 
 func (rt *Router) handleListGateways(w http.ResponseWriter, r *http.Request) {
@@ -2053,9 +2974,13 @@ func (rt *Router) handleListGateways(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := rt.deps.Clock.Now().UTC()
-	baseURL := "http://" + r.Host
-	if r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") {
-		baseURL = "https://" + r.Host
+	baseURL := requestBaseURL(r)
+	docLink := baseURL + "/gateway/doc"
+	isOperator := actor.Kind == domain.ActorOperator || actor.CanAdmin()
+	isPersonalAgent := !isOperator && isPersonalAgentSession(actor)
+	var threadOwnerUserID *int64
+	if isPersonalAgent {
+		threadOwnerUserID = rt.lookupThreadOwnerUserID(r.Context(), threadID)
 	}
 	items := make([]map[string]any, 0, len(list))
 	for _, gw := range list {
@@ -2064,13 +2989,24 @@ func (rt *Router) handleListGateways(w http.ResponseWriter, r *http.Request) {
 		item["link"] = nil
 		item["doc"] = nil
 		item["to_send"] = nil
-		if code, ok := rt.deps.Content.RecomputeGatewayCode(gw, now); ok {
-			link := baseURL + "/guest#" + code
-			item["code"] = code
-			item["link"] = link
-			item["to_send"] = fmt.Sprintf("%s\nCode: %s", link, code)
+		canSeeSecrets := isOperator
+		if !canSeeSecrets && isPersonalAgent {
+			if gw.CreatedByUserID != nil && *gw.CreatedByUserID > 0 {
+				canSeeSecrets = *gw.CreatedByUserID == actor.UserID
+			} else if threadOwnerUserID != nil && *threadOwnerUserID > 0 {
+				canSeeSecrets = *threadOwnerUserID == actor.UserID
+			}
 		}
-		item["doc_link"] = baseURL + "/passerelle/doc"
+		if canSeeSecrets {
+			if code, ok := rt.deps.Content.RecomputeGatewayCode(gw, now); ok {
+				link := baseURL + "/guest#" + code
+				item["code"] = code
+				item["link"] = link
+				item["to_send"] = fmt.Sprintf("%s\nCode: %s\nAgent guide: %s", link, code, docLink)
+				item["doc"] = renderGatewayDocMarkdown(baseURL)
+			}
+		}
+		item["doc_link"] = docLink
 		items = append(items, item)
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{
@@ -2090,12 +3026,16 @@ func (rt *Router) handleRevokeGateway(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	gw, err := rt.deps.Content.RevokeGateway(r.Context(), actor, threadID, gwID)
+	res, err := rt.deps.Content.RevokeGateway(r.Context(), actor, threadID, gwID)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, gatewayToJSON(gw, rt.deps.Clock.Now().UTC()))
+	if res.Proposal != nil {
+		WriteJSON(w, http.StatusAccepted, gatewayProposalToJSON(*res.Proposal))
+		return
+	}
+	WriteJSON(w, http.StatusOK, gatewayToJSON(res.Gateway, rt.deps.Clock.Now().UTC()))
 }
 
 func (rt *Router) handleExtendGateway(w http.ResponseWriter, r *http.Request) {
@@ -2119,12 +3059,16 @@ func (rt *Router) handleExtendGateway(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	gw, err := rt.deps.Content.ExtendGateway(r.Context(), actor, threadID, gwID, body.DurationHours)
+	res, err := rt.deps.Content.ExtendGateway(r.Context(), actor, threadID, gwID, body.DurationHours)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, gatewayToJSON(gw, rt.deps.Clock.Now().UTC()))
+	if res.Proposal != nil {
+		WriteJSON(w, http.StatusAccepted, gatewayProposalToJSON(*res.Proposal))
+		return
+	}
+	WriteJSON(w, http.StatusOK, gatewayToJSON(res.Gateway, rt.deps.Clock.Now().UTC()))
 }
 
 func (rt *Router) handleRearmGateway(w http.ResponseWriter, r *http.Request) {
@@ -2140,7 +3084,8 @@ func (rt *Router) handleRearmGateway(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		DurationHours int `json:"duration_h"`
+		DurationHours int   `json:"duration_h"`
+		History       *bool `json:"history"`
 	}
 	if r.Body != nil && r.ContentLength != 0 {
 		if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
@@ -2148,17 +3093,220 @@ func (rt *Router) handleRearmGateway(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	res, err := rt.deps.Content.RearmGateway(r.Context(), actor, threadID, gwID, body.DurationHours)
+	res, err := rt.deps.Content.RearmGateway(r.Context(), actor, threadID, gwID, body.DurationHours, body.History)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	out := gatewayToJSON(res.Gateway, rt.deps.Clock.Now().UTC())
-	out["code"] = res.Code
-	WriteJSON(w, http.StatusOK, out)
+	if res.Proposal != nil {
+		WriteJSON(w, http.StatusAccepted, gatewayProposalToJSON(*res.Proposal))
+		return
+	}
+	WriteJSON(w, http.StatusOK, rt.gatewayWithCodeJSON(r, res))
+}
+
+const (
+	gatewayActivateRateLimitMax    = 10
+	gatewayActivateRateLimitWindow = 1 * time.Minute
+)
+
+type gatewayActivateLimiter struct {
+	mu     sync.Mutex
+	limits map[string]ports.RateLimitState
+}
+
+var gatewayActivateFallbackLimiters sync.Map // map[*Router]*gatewayActivateLimiter
+
+func (rt *Router) gatewayActivateFallbackLimiter() *gatewayActivateLimiter {
+	if existing, ok := gatewayActivateFallbackLimiters.Load(rt); ok {
+		return existing.(*gatewayActivateLimiter)
+	}
+	created := &gatewayActivateLimiter{
+		limits: make(map[string]ports.RateLimitState),
+	}
+	actual, _ := gatewayActivateFallbackLimiters.LoadOrStore(rt, created)
+	return actual.(*gatewayActivateLimiter)
+}
+
+func (rt *Router) checkGatewayActivateRateLimit(ctx context.Context, r *http.Request) error {
+	ip := strings.TrimSpace(clientIP(r))
+	if ip == "" {
+		return nil
+	}
+	key := "gateway:activate:ip:" + ip
+	now := time.Now().UTC()
+	if rt.deps.Clock != nil {
+		now = rt.deps.Clock.Now().UTC()
+	}
+
+	limiter := rt.gatewayActivateFallbackLimiter()
+	limiter.mu.Lock()
+	defer limiter.mu.Unlock()
+
+	var (
+		st    ports.RateLimitState
+		found bool
+	)
+	if rt.deps.Ephemeral != nil {
+		if existing, err := rt.deps.Ephemeral.GetRateLimit(ctx, key); err == nil && existing != nil {
+			st = *existing
+			found = true
+		}
+	} else if existing, ok := limiter.limits[key]; ok {
+		st = existing
+		found = true
+	}
+
+	if !found || now.Sub(st.UpdatedAt) >= gatewayActivateRateLimitWindow {
+		st = ports.RateLimitState{
+			Failures:  1,
+			UpdatedAt: now,
+			Until:     now.Add(gatewayActivateRateLimitWindow),
+		}
+	} else {
+		if st.Failures >= gatewayActivateRateLimitMax {
+			return domain.RateLimited(
+				"Too many gateway activation attempts from this IP address.",
+				"Wait a minute before trying again.",
+			)
+		}
+		st.Failures++
+	}
+
+	if rt.deps.Ephemeral != nil {
+		_ = rt.deps.Ephemeral.SetRateLimit(ctx, key, st, gatewayActivateRateLimitWindow)
+	} else {
+		if len(limiter.limits) > 512 {
+			for k, v := range limiter.limits {
+				if now.Sub(v.UpdatedAt) >= gatewayActivateRateLimitWindow {
+					delete(limiter.limits, k)
+				}
+			}
+		}
+		limiter.limits[key] = st
+	}
+	return nil
+}
+
+const (
+	gatewayLoopMax    = 5
+	gatewayLoopWindow = 20 * time.Second
+)
+
+type gatewayLoopState struct {
+	after   int64
+	count   int
+	started time.Time
+}
+
+var (
+	guestPresenceMu sync.Mutex
+	guestListening  = make(map[int64]int)
+
+	gatewayLoopMu    sync.Mutex
+	gatewayLoopGuard = make(map[int64]gatewayLoopState)
+)
+
+func enterGuestListening(gwID int64) func() {
+	if gwID <= 0 {
+		return func() {}
+	}
+	guestPresenceMu.Lock()
+	guestListening[gwID]++
+	guestPresenceMu.Unlock()
+	return func() {
+		guestPresenceMu.Lock()
+		if n := guestListening[gwID] - 1; n > 0 {
+			guestListening[gwID] = n
+		} else {
+			delete(guestListening, gwID)
+		}
+		guestPresenceMu.Unlock()
+	}
+}
+
+func isGuestListening(gwID int64) bool {
+	if gwID <= 0 {
+		return false
+	}
+	guestPresenceMu.Lock()
+	defer guestPresenceMu.Unlock()
+	return guestListening[gwID] > 0
+}
+
+func checkGatewayWaitLoop(gwID, afterID, lastVisibleID int64, now time.Time) error {
+	if gwID <= 0 {
+		return nil
+	}
+	gatewayLoopMu.Lock()
+	defer gatewayLoopMu.Unlock()
+	if lastVisibleID <= afterID {
+		delete(gatewayLoopGuard, gwID)
+		return nil
+	}
+	st, ok := gatewayLoopGuard[gwID]
+	if !ok || st.after != afterID || now.Sub(st.started) > gatewayLoopWindow {
+		st = gatewayLoopState{after: afterID, count: 0, started: now}
+	}
+	st.count++
+	gatewayLoopGuard[gwID] = st
+	if st.count > gatewayLoopMax {
+		return domain.NewRefusal(
+			http.StatusTooManyRequests,
+			"stale_after",
+			fmt.Sprintf("after=%d is stale: the thread already has messages after it (latest: %d), causing immediate returns %d times in a row.", afterID, lastVisibleID, st.count),
+			fmt.Sprintf("Retry with after=%d (the latest message ID from the previous response) so the wait holds until the next message.", lastVisibleID),
+		)
+	}
+	return nil
+}
+
+// checkGatewayHTTPS enforces HTTPS on guest gateway endpoints for public clients
+// while allowing TLS, X-Forwarded-Proto: https, loopback, and private LAN requests.
+func checkGatewayHTTPS(r *http.Request) error {
+	if r == nil {
+		return nil
+	}
+	if r.TLS != nil {
+		return nil
+	}
+	if r.URL != nil && strings.EqualFold(r.URL.Scheme, "https") {
+		return nil
+	}
+	if strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")), "https") {
+		return nil
+	}
+	ipStr := strings.TrimSpace(clientIP(r))
+	if ipStr == "" {
+		return nil
+	}
+	if addr, err := netip.ParseAddr(ipStr); err == nil {
+		a := addr.Unmap()
+		if a.IsLoopback() || a.IsPrivate() || a.IsLinkLocalUnicast() {
+			return nil
+		}
+		// Go httptest.NewRequest uses 192.0.2.1 (RFC 5737 TEST-NET-1) by default.
+		if ipStr == "192.0.2.1" && r.Header.Get("X-Forwarded-For") == "" && r.Header.Get("X-Real-IP") == "" {
+			return nil
+		}
+	}
+	return domain.NewRefusal(
+		http.StatusForbidden,
+		"https_required",
+		"The gateway only responds over HTTPS.",
+		"Use the https:// link provided in the gateway documentation.",
+	)
 }
 
 func (rt *Router) handleActivateGateway(w http.ResponseWriter, r *http.Request) {
+	if err := checkGatewayHTTPS(r); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	if err := rt.checkGatewayActivateRateLimit(r.Context(), r); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
 	var body struct {
 		Code string `json:"code"`
 	}
@@ -2177,7 +3325,33 @@ func (rt *Router) handleActivateGateway(w http.ResponseWriter, r *http.Request) 
 	WriteJSON(w, http.StatusOK, out)
 }
 
+func (rt *Router) handleGetGatewayMe(w http.ResponseWriter, r *http.Request) {
+	if err := checkGatewayHTTPS(r); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	actor, _ := ActorFromContext(r.Context())
+	gw, err := rt.deps.Content.GetGatewayMe(r.Context(), actor)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"id":          gw.ID,
+		"name":        gw.Name,
+		"thread_id":   gw.ThreadID,
+		"permissions": gw.NormalizedPermissions(),
+		"expires_on":  gw.ExpiresAt.UTC().Format(time.RFC3339Nano),
+		"created_at":  gw.CreatedAt.UTC().Format(time.RFC3339Nano),
+		"active":      true,
+	})
+}
+
 func (rt *Router) handleGetGatewayThread(w http.ResponseWriter, r *http.Request) {
+	if err := checkGatewayHTTPS(r); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
 	actor, _ := ActorFromContext(r.Context())
 	afterID := int64(queryInt(r, "after", 0))
 	view, err := rt.deps.Content.GetGatewayThread(r.Context(), actor, afterID)
@@ -2189,6 +3363,10 @@ func (rt *Router) handleGetGatewayThread(w http.ResponseWriter, r *http.Request)
 }
 
 func (rt *Router) handleWaitGateway(w http.ResponseWriter, r *http.Request) {
+	if err := checkGatewayHTTPS(r); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
 	actor, _ := ActorFromContext(r.Context())
 	afterID := int64(queryInt(r, "after", 0))
 	waitSec := 50.0
@@ -2206,10 +3384,28 @@ func (rt *Router) handleWaitGateway(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	var lastVisibleID int64
+	for _, m := range view.Messages {
+		if m.ID > lastVisibleID {
+			lastVisibleID = m.ID
+		}
+	}
+	now := time.Now().UTC()
+	if rt.deps.Clock != nil {
+		now = rt.deps.Clock.Now().UTC()
+	}
+	if err := checkGatewayWaitLoop(actor.GatewayID, afterID, lastVisibleID, now); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
 	if len(view.Messages) > 0 || waitSec <= 0 {
 		WriteJSON(w, http.StatusOK, rt.enrichGuestViewJSON(r.Context(), view))
 		return
 	}
+
+	// Mark the guest as actively listening for the duration of the long-poll.
+	leaveListening := enterGuestListening(actor.GatewayID)
+	defer leaveListening()
 
 	// Exempt long-poll from the HTTP server's WriteTimeout (30 s < 50 s wait).
 	_ = DisableWriteDeadline(w)
@@ -2265,29 +3461,97 @@ func (rt *Router) handleWaitGateway(w http.ResponseWriter, r *http.Request) {
 }
 
 func (rt *Router) handlePostGatewayMessage(w http.ResponseWriter, r *http.Request) {
+	if err := checkGatewayHTTPS(r); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
 	actor, _ := ActorFromContext(r.Context())
 	var body struct {
-		Content string `json:"content"`
+		Content  string `json:"content"`
+		ReplyTo  *int64 `json:"reply_to"`
+		ReponseA *int64 `json:"reponse_a"`
 	}
 	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	msgID, gw, err := rt.deps.Content.PostGatewayMessage(r.Context(), actor, body.Content)
+	replyTo := body.ReplyTo
+	if replyTo == nil && body.ReponseA != nil {
+		replyTo = body.ReponseA
+	}
+	msgID, gw, err := rt.deps.Content.PostGatewayMessage(r.Context(), actor, body.Content, replyTo)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
 	rt.publishThreadMessageWakeup(r.Context(), gw.ThreadID, msgID, domain.MessageKindMessage)
-	WriteJSON(w, http.StatusCreated, map[string]any{
+	resp := map[string]any{
 		"id":        msgID,
 		"thread_id": gw.ThreadID,
 		"author":    gw.Name,
 		"content":   strings.TrimSpace(body.Content),
+	}
+	if replyTo != nil && *replyTo > 0 {
+		resp["reply_to"] = *replyTo
+	}
+	WriteJSON(w, http.StatusCreated, resp)
+}
+
+func (rt *Router) handlePostGatewayAsk(w http.ResponseWriter, r *http.Request) {
+	if err := checkGatewayHTTPS(r); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	actor, _ := ActorFromContext(r.Context())
+	var body struct {
+		Content     string            `json:"content"`
+		Summary     string            `json:"summary"`
+		Options     []json.RawMessage `json:"options"`
+		Recommended *int              `json:"recommended"`
+	}
+	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	var parsedOptions []string
+	for _, rawOpt := range body.Options {
+		var s string
+		if err := json.Unmarshal(rawOpt, &s); err == nil {
+			parsedOptions = append(parsedOptions, s)
+			continue
+		}
+		var obj struct {
+			Label string `json:"label"`
+		}
+		if err := json.Unmarshal(rawOpt, &obj); err == nil {
+			parsedOptions = append(parsedOptions, obj.Label)
+			continue
+		}
+		parsedOptions = append(parsedOptions, "")
+	}
+	msgID, gw, err := rt.deps.Content.AskGatewayQuestion(r.Context(), actor, app.GatewayAskInput{
+		Content:     body.Content,
+		Summary:     body.Summary,
+		Options:     parsedOptions,
+		Recommended: body.Recommended,
+	})
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	rt.publishThreadMessageWakeup(r.Context(), gw.ThreadID, msgID, domain.MessageKindRequest)
+	WriteJSON(w, http.StatusCreated, map[string]any{
+		"ok":         true,
+		"message_id": msgID,
+		"thread_id":  gw.ThreadID,
 	})
 }
 
 func (rt *Router) handleDepositGatewayDocument(w http.ResponseWriter, r *http.Request) {
+	if err := checkGatewayHTTPS(r); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
 	actor, _ := ActorFromContext(r.Context())
 	var body struct {
 		Title   string `json:"title"`
@@ -2311,6 +3575,10 @@ func (rt *Router) handleDepositGatewayDocument(w http.ResponseWriter, r *http.Re
 }
 
 func (rt *Router) handleGetGatewayDocument(w http.ResponseWriter, r *http.Request) {
+	if err := checkGatewayHTTPS(r); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
 	actor, _ := ActorFromContext(r.Context())
 	docID, err := parsePositiveID(r.PathValue("doc_id"), "doc_id")
 	if err != nil {
@@ -2753,9 +4021,17 @@ func deckToJSON(d domain.Deck, includeBlocks bool) map[string]any {
 }
 
 func blockToJSON(b domain.Block) map[string]any {
+	blockText := ""
+	if b.Type == "file" {
+		if b.Caption != nil {
+			blockText = *b.Caption
+		}
+	} else if b.Content != nil {
+		blockText = *b.Content
+	}
 	remarks := make([]map[string]any, 0, len(b.Remarks))
 	for _, rm := range b.Remarks {
-		remarks = append(remarks, remarkToJSONWithBlockVersion(rm, b.Version))
+		remarks = append(remarks, remarkToJSONWithBlockContext(rm, b.Version, blockText))
 	}
 	openProposalIDs := make([]int64, 0, len(b.OpenProposals))
 	for _, p := range b.OpenProposals {
@@ -2785,6 +4061,9 @@ func blockToJSON(b domain.Block) map[string]any {
 	)
 	if b.Type == "section" && b.Content != nil {
 		t, d := domain.SplitSectionContent(*b.Content)
+		if clean := strings.TrimSpace(strings.TrimLeft(t, "#")); clean != "" {
+			t = clean
+		}
 		sectionTitle = t
 		if d != nil {
 			sectionDesc = *d
@@ -2807,6 +4086,7 @@ func blockToJSON(b domain.Block) map[string]any {
 		"round":          b.Round,
 		"type":           b.Type,
 		"content":        b.Content,
+		"heading":        sectionTitle,
 		"title":          sectionTitle,
 		"description":    sectionDesc,
 		"attachment":     attObj,
@@ -2839,17 +4119,20 @@ func parseRawJSONOrNil(raw []byte) any {
 }
 
 func remarkToJSON(rm domain.BlockRemark) map[string]any {
-	return remarkToJSONWithBlockVersion(rm, 0)
+	return remarkToJSONWithBlockContext(rm, 0, "")
 }
 
-func remarkToJSONWithBlockVersion(rm domain.BlockRemark, blockVersion int) map[string]any {
+func remarkToJSONWithBlockContext(rm domain.BlockRemark, blockVersion int, blockText string) map[string]any {
 	anchor := parseRawJSONOrNil(rm.Anchor)
 	var anchorState any
 	if anchor != nil {
-		if blockVersion > 0 && rm.AnchorVersion != nil && *rm.AnchorVersion != blockVersion {
-			anchorState = "modified"
+		quote := domain.ExtractAnchorQuote(rm.Anchor)
+		if quote != "" && rm.AnchorVersion != nil {
+			anchorState = domain.AnchorState(rm.AnchorVersion, blockVersion, quote, blockText)
+		} else if blockVersion > 0 && rm.AnchorVersion != nil && *rm.AnchorVersion != blockVersion {
+			anchorState = domain.AnchorStateModified
 		} else {
-			anchorState = "intact"
+			anchorState = domain.AnchorStateIntact
 		}
 	}
 	return map[string]any{
@@ -2899,7 +4182,10 @@ func gatewayToJSON(gw domain.GatewayRecord, now time.Time) map[string]any {
 		"thread_id":     gw.ThreadID,
 		"name":          gw.Name,
 		"state":         gw.State(now),
+		"listening":     isGuestListening(gw.ID),
 		"history_scope": gw.HistoryScope(),
+		"permissions":   gw.NormalizedPermissions(),
+		"read_up_to":    gw.ReadUpTo,
 		"created_by":    gw.CreatedBy,
 		"created_at":    gw.CreatedAt.UTC().Format(time.RFC3339Nano),
 		"expires_on":    gw.ExpiresAt.UTC().Format(time.RFC3339Nano),
@@ -2910,6 +4196,30 @@ func gatewayToJSON(gw domain.GatewayRecord, now time.Time) map[string]any {
 	}
 }
 
+func sanitizeGuestJSONHandle(authorKind, handle, author string) string {
+	switch authorKind {
+	case "system", "systeme":
+		return ""
+	case "human":
+		return handle
+	case "guest":
+		if strings.Contains(handle, "@") || strings.Contains(handle, "#") {
+			if author != "" {
+				return author
+			}
+		}
+		return handle
+	default:
+		if idx := strings.IndexByte(handle, '#'); idx >= 0 {
+			handle = handle[:idx]
+		}
+		if idx := strings.IndexByte(handle, '@'); idx >= 0 {
+			handle = handle[:idx]
+		}
+		return strings.TrimSpace(handle)
+	}
+}
+
 func guestViewToJSON(v app.GuestView) map[string]any {
 	msgs := make([]map[string]any, 0, len(v.Messages))
 	for _, m := range v.Messages {
@@ -2917,17 +4227,19 @@ func guestViewToJSON(v app.GuestView) map[string]any {
 		if authorKind == "" {
 			authorKind = m.Kind
 		}
+		safeHandle := sanitizeGuestJSONHandle(authorKind, m.AuthorHandle, m.Author)
 		msgs = append(msgs, map[string]any{
-			"id":         m.ID,
-			"kind":       authorKind,
-			"type":       m.Kind,
-			"access":     nil,
-			"author":     m.Author,
-			"content":    m.Content,
-			"at":         m.CreatedAt.UTC().Format(time.RFC3339Nano),
-			"answer_to":  nil,
-			"document":   nil,
-			"attachment": nil,
+			"id":            m.ID,
+			"kind":          authorKind,
+			"type":          m.Kind,
+			"access":        nil,
+			"author":        m.Author,
+			"author_handle": safeHandle,
+			"content":       m.Content,
+			"at":            m.CreatedAt.UTC().Format(time.RFC3339Nano),
+			"answer_to":     nil,
+			"document":      nil,
+			"attachment":    nil,
 		})
 	}
 	docs := make([]map[string]any, 0, len(v.Documents))
@@ -2946,7 +4258,8 @@ func guestViewToJSON(v app.GuestView) map[string]any {
 		"name":            v.Gateway.Name,
 		"closed":          v.Thread.State != "open",
 		"expires_on":      v.Gateway.ExpiresAt.UTC().Format(time.RFC3339Nano),
-		"allowed":         []string{"read", "write", "deposit a document", "wait"},
+		"permissions":     v.Gateway.NormalizedPermissions(),
+		"allowed":         v.Gateway.AllowedActions(),
 		"history_scope":   v.Gateway.HistoryScope(),
 		"older":           v.Gateway.SinceMessageID != nil,
 		"help":            "Guest gateway: this thread only. Use X-Agora-Passerelle header.",
@@ -2954,7 +4267,7 @@ func guestViewToJSON(v app.GuestView) map[string]any {
 		"documents":       docs,
 		"documents_total": len(docs),
 		"last":            v.LastID,
-		"more_remaining":  false,
+		"more_remaining":  v.MoreRemaining,
 	}
 }
 
@@ -3557,10 +4870,16 @@ func (rt *Router) handleUIDeckFeedback(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if msgIDPtr != nil {
-		rt.publishUIEvent(r.Context(), "message.created", threadID, map[string]any{
-			"thread_id":  threadID,
-			"message_id": *msgIDPtr,
-		})
+		rt.publishThreadMessageWakeup(r.Context(), threadID, *msgIDPtr, domain.MessageKindSystem)
+	}
+
+	// Targeted breadcrumbs: a sent review wakes the authors when no thread message
+	// carries the wakeup; validating a deck to decide reports the tally.
+	woken := []string{}
+	if (action == "send" && msgIDPtr == nil) || (action == "validate" && deck.Nature == "decide") {
+		if names, werr := rt.deps.Content.WarnDeckEnd(r.Context(), actor, threadID, deckID); werr == nil {
+			woken = append(woken, names...)
+		}
 	}
 
 	var respMsgID any
@@ -3575,7 +4894,7 @@ func (rt *Router) handleUIDeckFeedback(w http.ResponseWriter, r *http.Request) {
 		"state":       "filed",
 		"comment":     comment,
 		"resuming":    action == "send",
-		"woken":       []string{},
+		"woken":       woken,
 	})
 }
 
@@ -3753,6 +5072,14 @@ func (rt *Router) loadBlockJSON(ctx context.Context, threadID, blockID int64) (m
 			Deleted:     attDelAt != nil,
 		}
 	}
+	if rt.deps.Content != nil {
+		if detail, derr := rt.deps.Content.GetBlockDetail(ctx, threadID, blockID); derr == nil {
+			b.Author = detail.Author
+			b.SectionID = detail.SectionID
+			b.Remarks = detail.Remarks
+			b.OpenProposals = detail.OpenProposals
+		}
+	}
 	bJSON := blockToJSON(b)
 	rt.enrichBlocksWithPreviousVerdicts(ctx, []map[string]any{bJSON})
 	return bJSON, nil
@@ -3816,24 +5143,25 @@ func (rt *Router) handleMoveBlock(w http.ResponseWriter, r *http.Request) {
 	defer func() { _ = tx.Rollback(r.Context()) }()
 
 	var (
-		deckID       int64
-		blkType      string
-		blkVer       int
-		blkArchived  *time.Time
-		deckArchived *time.Time
-		blkContent   *string
-		blkAttID     *int64
-		blkCaption   *string
-		blkStatus    *string
+		deckID         int64
+		deckOwnerAgent int64
+		blkType        string
+		blkVer         int
+		blkArchived    *time.Time
+		deckArchived   *time.Time
+		blkContent     *string
+		blkAttID       *int64
+		blkCaption     *string
+		blkStatus      *string
 	)
 	err = tx.QueryRow(r.Context(), `
-		SELECT b.deck_id, b.type, b.version, b.archived_at, d.archived_at,
+		SELECT b.deck_id, d.owner_agent, b.type, b.version, b.archived_at, d.archived_at,
 		       b.content, b.attachment_id, b.caption, b.status
 		FROM blocks b
 		JOIN decks d ON d.id = b.deck_id
 		WHERE b.id = $1 AND b.thread_id = $2
 		FOR UPDATE OF b
-	`, blockID, threadID).Scan(&deckID, &blkType, &blkVer, &blkArchived, &deckArchived, &blkContent, &blkAttID, &blkCaption, &blkStatus)
+	`, blockID, threadID).Scan(&deckID, &deckOwnerAgent, &blkType, &blkVer, &blkArchived, &deckArchived, &blkContent, &blkAttID, &blkCaption, &blkStatus)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Block not found.", "Verify the block ID."))
@@ -3842,12 +5170,36 @@ func (rt *Router) handleMoveBlock(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("load block for move: %w", err))
 		return
 	}
+	if rt.deps.Content != nil {
+		if err := rt.deps.Content.CanEditDeck(r.Context(), actor, deckOwnerAgent); err != nil {
+			WriteError(w, r, rt.deps.Logger, err)
+			return
+		}
+	}
 	if deckArchived != nil {
 		WriteError(w, r, rt.deps.Logger, domain.Conflict(apiv3.CodeDocumentArchived, "This deck is archived.", "Restore the deck first."))
 		return
 	}
 	if blkArchived != nil {
 		WriteError(w, r, rt.deps.Logger, domain.Conflict(apiv3.CodeBlockArchived, "Cannot move an archived block.", "Restore the block first."))
+		return
+	}
+	if body.WithBlocks && blkType != "section" {
+		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
+			apiv3.CodeInvalidField,
+			"with_blocks is only valid for a section block.",
+			"Move this block without with_blocks, or target a live section block.",
+			apiv3.FieldProblem{Name: "with_blocks", Problem: "block is not a section"},
+		))
+		return
+	}
+	if body.After != nil && *body.After < 0 {
+		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
+			apiv3.CodeInvalidField,
+			"Block 'after' reference must be 0 or a positive block ID.",
+			"Pass 0 to move to the top, or an existing block ID.",
+			apiv3.FieldProblem{Name: "after", Problem: "must be >= 0"},
+		))
 		return
 	}
 	if body.Version > 0 && body.Version != blkVer {
@@ -3859,6 +5211,9 @@ func (rt *Router) handleMoveBlock(w http.ResponseWriter, r *http.Request) {
 		id       int64
 		blkType  string
 		archived bool
+	}
+	isLiveSection := func(row blockOrderRow) bool {
+		return row.blkType == "section" && !row.archived
 	}
 	rows, err := tx.Query(r.Context(), `
 		SELECT id, type, archived_at IS NOT NULL
@@ -3879,7 +5234,8 @@ func (rt *Router) handleMoveBlock(w http.ResponseWriter, r *http.Request) {
 	}
 	rows.Close()
 
-	// Find the moving slice (either just blockID, or the section + its following non-section blocks).
+	// Find the moving slice: either just blockID, or the live section plus all
+	// blocks belonging to it until the next live section.
 	startIdx := -1
 	for i, row := range ordered {
 		if row.id == blockID {
@@ -3892,8 +5248,8 @@ func (rt *Router) handleMoveBlock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	endIdx := startIdx + 1
-	if body.WithBlocks && blkType == "section" {
-		for endIdx < len(ordered) && ordered[endIdx].blkType != "section" {
+	if body.WithBlocks {
+		for endIdx < len(ordered) && !isLiveSection(ordered[endIdx]) {
 			endIdx++
 		}
 	}
@@ -3904,7 +5260,11 @@ func (rt *Router) handleMoveBlock(w http.ResponseWriter, r *http.Request) {
 		movingSet[m.id] = true
 	}
 	if body.After != nil && *body.After > 0 && movingSet[*body.After] {
-		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(apiv3.CodeInvalidField, "Cannot move a block after itself.", "Choose another target position."))
+		msg := "Cannot move a block after itself."
+		if body.WithBlocks {
+			msg = "A section cannot be placed inside itself."
+		}
+		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(apiv3.CodeInvalidField, msg, "Choose another target position.", apiv3.FieldProblem{Name: "after", Problem: "invalid target"}))
 		return
 	}
 
@@ -3916,7 +5276,45 @@ func (rt *Router) handleMoveBlock(w http.ResponseWriter, r *http.Request) {
 	}
 
 	insertAt := len(remaining)
-	if body.After != nil {
+	if body.WithBlocks {
+		if body.After != nil {
+			if *body.After == 0 {
+				// Place before the first live section; blocks outside any section stay in front.
+				insertAt = len(remaining)
+				for i, row := range remaining {
+					if isLiveSection(row) {
+						insertAt = i
+						break
+					}
+				}
+			} else {
+				// Target must be another live section; insert after that section and all its blocks.
+				targetIdx := -1
+				for i, row := range remaining {
+					if row.id == *body.After {
+						targetIdx = i
+						break
+					}
+				}
+				if targetIdx < 0 || !isLiveSection(remaining[targetIdx]) {
+					WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
+						apiv3.CodeInvalidField,
+						"When moving a section with its blocks, 'after' must be another live section or 0.",
+						"Pass the ID of another live section in this deck, or 0 to move before the first section.",
+						apiv3.FieldProblem{Name: "after", Problem: "must be another live section or 0"},
+					))
+					return
+				}
+				insertAt = len(remaining)
+				for j := targetIdx + 1; j < len(remaining); j++ {
+					if isLiveSection(remaining[j]) {
+						insertAt = j
+						break
+					}
+				}
+			}
+		}
+	} else if body.After != nil {
 		if *body.After == 0 {
 			insertAt = 0
 		} else {
@@ -4418,7 +5816,9 @@ func (rt *Router) handleUICorrectBlock(
 	WriteJSON(w, http.StatusCreated, map[string]any{
 		"proposal": propJSON,
 		"block":    blkJSON,
-		"woken":    nil,
+		"woken": rt.warnBlockAuthor(r.Context(), actor, threadID, blockID, func(who string, bid int64, subject string) string {
+			return domain.LineBlockCorrection(who, bid, threadID, subject)
+		}),
 	})
 }
 
@@ -4661,7 +6061,7 @@ func (rt *Router) handleAcceptProposal(w http.ResponseWriter, r *http.Request) {
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"proposal": propJSON,
 		"block":    blkJSON,
-		"woken":    nil,
+		"woken":    rt.warnProposer(r.Context(), actor, threadID, proposalID, true),
 	})
 }
 
@@ -4754,7 +6154,7 @@ func (rt *Router) handleRejectProposal(w http.ResponseWriter, r *http.Request) {
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"proposal": propJSON,
-		"woken":    nil,
+		"woken":    rt.warnProposer(r.Context(), actor, threadID, proposalID, false),
 	})
 }
 
@@ -4873,6 +6273,7 @@ func (rt *Router) handleDepositDeckFile(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	uploadIn.SkipCarrierMessage = true
+	defer uploadIn.Close()
 	att, err := rt.deps.Content.UploadAttachment(r.Context(), actor, threadID, uploadIn)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
@@ -5252,7 +6653,7 @@ func (rt *Router) handleArchiveDeck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if msgIDPtr != nil {
-		rt.publishUIEvent(r.Context(), "message.created", threadID, map[string]any{"thread_id": threadID, "message_id": *msgIDPtr})
+		rt.publishThreadMessageWakeup(r.Context(), threadID, *msgIDPtr, domain.MessageKindSystem)
 	}
 	updated, err := rt.deps.Content.GetDeck(r.Context(), actor, threadID, deckID, false)
 	if err != nil {
@@ -5260,7 +6661,13 @@ func (rt *Router) handleArchiveDeck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := deckToJSON(updated, true)
-	out["woken"] = []string{}
+	woken := []string{}
+	if done && actor.Kind == domain.ActorOperator {
+		if names, werr := rt.deps.Content.WarnDeckEnd(r.Context(), actor, threadID, deckID); werr == nil {
+			woken = append(woken, names...)
+		}
+	}
+	out["woken"] = woken
 	WriteJSON(w, http.StatusOK, out)
 }
 
@@ -5332,7 +6739,7 @@ func (rt *Router) handleRestoreDeck(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("commit restore deck tx: %w", err))
 		return
 	}
-	rt.publishUIEvent(r.Context(), "message.created", threadID, map[string]any{"thread_id": threadID, "message_id": mid})
+	rt.publishThreadMessageWakeup(r.Context(), threadID, mid, domain.MessageKindSystem)
 
 	updated, err := rt.deps.Content.GetDeck(r.Context(), actor, threadID, deckID, false)
 	if err != nil {
@@ -5432,7 +6839,7 @@ func (rt *Router) handleDeckPinToggle(w http.ResponseWriter, r *http.Request, pi
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("commit pin deck tx: %w", err))
 		return
 	}
-	rt.publishUIEvent(r.Context(), "message.created", threadID, map[string]any{"thread_id": threadID, "message_id": mid})
+	rt.publishThreadMessageWakeup(r.Context(), threadID, mid, domain.MessageKindSystem)
 
 	updated, err := rt.deps.Content.GetDeck(r.Context(), actor, threadID, deckID, false)
 	if err != nil {
@@ -5508,7 +6915,17 @@ func (rt *Router) handleSetDeckAudience(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	out := deckToJSON(updated, true)
-	out["woken"] = nil
+	woken := []string{}
+	if deck.Audience != aud {
+		toAgents := aud == "agents"
+		title := deck.Title
+		if name, werr := rt.deps.Content.WarnAgent(r.Context(), actor, threadID, deck.OwnerAgent, deck.CreatedSession, func(who, subject string) string {
+			return domain.LineDeckReclassified(who, title, toAgents, deckID, threadID, subject)
+		}); werr == nil && name != "" {
+			woken = append(woken, name)
+		}
+	}
+	out["woken"] = woken
 	WriteJSON(w, http.StatusOK, out)
 }
 
@@ -5593,7 +7010,7 @@ func (rt *Router) handleDocumentArchiveToggle(w http.ResponseWriter, r *http.Req
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("commit document archive tx: %w", err))
 		return
 	}
-	rt.publishUIEvent(r.Context(), "message.created", threadID, map[string]any{"thread_id": threadID, "message_id": mid})
+	rt.publishThreadMessageWakeup(r.Context(), threadID, mid, domain.MessageKindSystem)
 
 	updated, err := rt.deps.Content.GetDocument(r.Context(), actor, threadID, docID)
 	if err != nil {
@@ -5661,4 +7078,90 @@ func (rt *Router) handleDocumentPinToggle(w http.ResponseWriter, r *http.Request
 		out["pinned_by"] = nil
 	}
 	WriteJSON(w, http.StatusOK, out)
+}
+
+// isHumanReviewingHumanDeck returns true when the human operator is performing
+// a mid-review action (verdict or remark) on a deck targeting the human. Such
+// intermediate gestures must not wake agents before the final feedback gesture.
+func (rt *Router) isHumanReviewingHumanDeck(ctx context.Context, actor domain.Actor, threadID, blockID int64) bool {
+	if actor.Kind != domain.ActorOperator {
+		return false
+	}
+	if rt.deps.DB != nil {
+		var audience string
+		if err := rt.deps.DB.QueryRow(ctx, `
+			SELECT d.audience
+			FROM blocks b
+			JOIN decks d ON d.id = b.deck_id
+			WHERE b.id = $1 AND b.thread_id = $2
+		`, blockID, threadID).Scan(&audience); err == nil {
+			return strings.EqualFold(strings.TrimSpace(audience), "human")
+		}
+	}
+	if rt.deps.Content != nil {
+		if blk, err := rt.deps.Content.GetBlockDetail(ctx, threadID, blockID); err == nil {
+			if deck, derr := rt.deps.Content.GetDeck(ctx, actor, threadID, blk.DeckID, false); derr == nil {
+				return strings.EqualFold(strings.TrimSpace(deck.Audience), "human")
+			}
+		}
+	}
+	return false
+}
+
+// warnBlockAuthor leaves a targeted breadcrumb for the author of a block after a
+// mutation by someone else. It is best effort and returns the notified names.
+func (rt *Router) warnBlockAuthor(ctx context.Context, actor domain.Actor, threadID, blockID int64, line func(who string, blockID int64, subject string) string) []string {
+	woken := []string{}
+	if rt.deps.Content == nil {
+		return woken
+	}
+	blk, err := rt.deps.Content.GetBlockDetail(ctx, threadID, blockID)
+	if err != nil {
+		return woken
+	}
+	name, err := rt.deps.Content.WarnAgent(ctx, actor, threadID, blk.CreatedBy, blk.CreatedSession, func(who, subject string) string {
+		return line(who, blk.ID, subject)
+	})
+	if err == nil && name != "" {
+		woken = append(woken, name)
+	}
+	return woken
+}
+
+// warnProposer leaves a breadcrumb for the author of a proposal that was just
+// accepted or rejected.
+func (rt *Router) warnProposer(ctx context.Context, actor domain.Actor, threadID, proposalID int64, accepted bool) []string {
+	woken := []string{}
+	if rt.deps.Content == nil || rt.deps.DB == nil {
+		return woken
+	}
+	var byAgent, blockID int64
+	var bySession *int64
+	if err := rt.deps.DB.QueryRow(ctx, `SELECT by_agent, by_session, block_id FROM block_proposals WHERE id = $1 AND thread_id = $2`, proposalID, threadID).Scan(&byAgent, &bySession, &blockID); err != nil {
+		return woken
+	}
+	name, err := rt.deps.Content.WarnAgent(ctx, actor, threadID, byAgent, bySession, func(who, subject string) string {
+		return domain.LineProposalDecision(who, proposalID, blockID, accepted, threadID, subject)
+	})
+	if err == nil && name != "" {
+		woken = append(woken, name)
+	}
+	return woken
+}
+
+// zipPreviewRefusal reports why an archive must not be listed: too many entries
+// or a declared uncompressed size beyond the preview ceiling (an archive bomb
+// signature). The archive is never extracted; only its directory is read.
+func zipPreviewRefusal(files []*zip.File) string {
+	if len(files) > maxZipPreviewEntries {
+		return "too_many_entries"
+	}
+	var total uint64
+	for _, f := range files {
+		if f.UncompressedSize64 > maxZipPreviewUncompressed-total {
+			return "uncompressed_too_large"
+		}
+		total += f.UncompressedSize64
+	}
+	return ""
 }

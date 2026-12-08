@@ -8,7 +8,7 @@
 //   node tests/front/couleur-libre-23.test.mjs
 import assert from 'node:assert/strict';
 
-const js = (f) => import(new URL(`../../sentinel_agora/v2/static/js/${f}`, import.meta.url));
+const js = (f) => import(new URL(`../../web/js/${f}`, import.meta.url));
 const T = await js('tints-pure.js');
 const S = await js('sessions-pure.js');
 const D = await js('departure-pure.js');

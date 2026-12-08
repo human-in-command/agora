@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"agora/server/internal/domain"
 	"agora/server/internal/ports"
@@ -26,6 +27,7 @@ type DeclareSessionInput struct {
 	Role       string
 	SessionKey string
 	WakeMode   string
+	PushPaused *bool
 	PID        *int
 	CWD        string
 	Remote     string
@@ -38,16 +40,15 @@ type SpawnAttacher interface {
 	AttachDeclaredSession(ctx context.Context, machineID int64, sess domain.SessionDetail, actionID *int64) error
 }
 
-// DeclareSessionResult is returned after creating or resuming a session.
+// DeclareSessionResult is returned after creating, attaching, or resuming a session.
 type DeclareSessionResult struct {
-	Session domain.SessionDetail
-	Outcome string // "created" or "resumed"
-}
-
-// WelcomeSheet holds the structured and rendered welcome payload for a session.
-type WelcomeSheet struct {
-	Session domain.SessionDetail
-	Text    string
+	Session        domain.SessionDetail
+	Outcome        string // "created", "attached", or "resumed"
+	PushPausedAt   *time.Time
+	RelaunchOf     *int64
+	RelaunchOfCode string
+	RepositoryID   *int64
+	Ignored        []domain.SessionIgnoredField
 }
 
 // SessionService manages session declaration, listing, and welcome sheets.
@@ -104,9 +105,18 @@ func (s *SessionService) DeclareSession(ctx context.Context, actor domain.Actor,
 	if adapter == "" {
 		adapter = agentType
 	}
+	repo := domain.NormalizeRepositorySlug(in.Repo)
 	name := strings.TrimSpace(in.Name)
 	if name == "" {
-		name = agentType
+		if strings.EqualFold(agentType, "application") {
+			return DeclareSessionResult{}, domain.InvalidInput(
+				apiv3.CodeIncompleteIdentity,
+				"An application session must declare an explicit name.",
+				"Provide a non-empty 'name' between 2 and 63 characters.",
+				apiv3.FieldProblem{Name: "name", Problem: "is required for application agents"},
+			)
+		}
+		name = domain.DerivedAgentName(agentType, repo)
 	}
 	if len(name) < 2 || len(name) > 63 {
 		return DeclareSessionResult{}, domain.InvalidInput(
@@ -116,14 +126,19 @@ func (s *SessionService) DeclareSession(ctx context.Context, actor domain.Actor,
 			apiv3.FieldProblem{Name: "name", Problem: "must be between 2 and 63 characters"},
 		)
 	}
-	repo := strings.TrimSpace(in.Repo)
-	if repo == "" {
-		repo = "none"
-	}
 	role := strings.TrimSpace(in.Role)
-	if len(role) > 60 {
-		role = role[:60]
+	if role != "" && (strings.ContainsAny(role, "\r\n") || utf8.RuneCountInString(role) > apiv3.RoleMaxLen) {
+		return DeclareSessionResult{}, domain.InvalidInput(
+			apiv3.CodeInvalidField,
+			fmt.Sprintf("Role must be a single line of at most %d characters.", apiv3.RoleMaxLen),
+			"Provide a short single-line role.",
+			apiv3.FieldProblem{Name: "role", Problem: fmt.Sprintf("must be single-line and <= %d characters", apiv3.RoleMaxLen)},
+		)
 	}
+	rawRemote := strings.TrimSpace(in.Remote)
+	cleanRemote := domain.NormalizeRemote(rawRemote, nil)
+	cleanRoot := domain.TruncateRunes(strings.TrimSpace(in.RepoRoot), 1024)
+	cleanCWD := strings.TrimSpace(in.CWD)
 	sessionKey := strings.TrimSpace(in.SessionKey)
 	wakeMode := strings.ToLower(strings.TrimSpace(in.WakeMode))
 	switch wakeMode {
@@ -143,14 +158,57 @@ func (s *SessionService) DeclareSession(ctx context.Context, actor domain.Actor,
 	var res DeclareSessionResult
 
 	err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		var ignored []domain.SessionIgnoredField
 		if sessionKey != "" {
 			existing, err := s.sessions.FindActiveSessionByKey(txCtx, actor.MachineID, sessionKey)
 			if err == nil {
-				_ = s.sessions.TouchSession(txCtx, existing.ID, now)
-				existing.LastSeenAt = now
+				var fillRole *string
+				if existing.Role == "" && role != "" {
+					holder, hErr := s.sessions.FindRoleHolder(txCtx, existing.AgentID, role, existing.ID)
+					if hErr != nil {
+						return hErr
+					}
+					if holder != nil {
+						ignored = append(ignored, domain.SessionIgnoredField{
+							Field:     "role",
+							Announced: role,
+							Applied:   existing.Role,
+							HeldBy: map[string]any{
+								"session_id": holder.ID,
+								"code":       holder.Code,
+								"role":       holder.Role,
+							},
+							Why: fmt.Sprintf("Role %q is already held by open session %q (#%d) of %s.", role, holder.Code, holder.ID, existing.Handle()),
+						})
+					} else {
+						rCopy := role
+						fillRole = &rCopy
+					}
+				}
+				attached, err := s.sessions.UpdateSessionAttachment(txCtx, existing.ID, in.PID, cleanCWD, cleanRemote, cleanRoot, fillRole, now)
+				if err != nil {
+					return err
+				}
+				if in.PushPaused != nil {
+					attached, err = s.sessions.PatchSession(txCtx, attached.ID, nil, false, in.PushPaused, now)
+					if err != nil {
+						return err
+					}
+				}
+				repoID, err := s.sessions.ResolveAndLinkRepository(txCtx, actor.UserID, attached.ID, actor.MachineName, rawRemote, cleanRoot, cleanCWD)
+				if err != nil {
+					return err
+				}
+				pausedAt, err := s.sessions.GetSessionPushPausedAt(txCtx, attached.ID)
+				if err != nil {
+					return err
+				}
 				res = DeclareSessionResult{
-					Session: existing,
-					Outcome: "resumed",
+					Session:      attached,
+					Outcome:      "attached",
+					PushPausedAt: pausedAt,
+					RepositoryID: repoID,
+					Ignored:      ignored,
 				}
 				return nil
 			}
@@ -164,6 +222,28 @@ func (s *SessionService) DeclareSession(ctx context.Context, actor domain.Actor,
 			return err
 		}
 
+		roleToCreate := role
+		if roleToCreate != "" {
+			holder, hErr := s.sessions.FindRoleHolder(txCtx, agent.ID, roleToCreate, 0)
+			if hErr != nil {
+				return hErr
+			}
+			if holder != nil {
+				ignored = append(ignored, domain.SessionIgnoredField{
+					Field:     "role",
+					Announced: roleToCreate,
+					Applied:   "",
+					HeldBy: map[string]any{
+						"session_id": holder.ID,
+						"code":       holder.Code,
+						"role":       holder.Role,
+					},
+					Why: fmt.Sprintf("Role %q is already held by open session %q (#%d) of %s@%s.", roleToCreate, holder.Code, holder.ID, agent.Name, actor.MachineName),
+				})
+				roleToCreate = ""
+			}
+		}
+
 		var created domain.Session
 		for attempt := 0; attempt < 5; attempt++ {
 			code, err := randomFromAlphabet(sessionCodeAlphabet, 5)
@@ -173,16 +253,16 @@ func (s *SessionService) DeclareSession(ctx context.Context, actor domain.Actor,
 			created, err = s.sessions.CreateSession(txCtx, domain.Session{
 				AgentID:    agent.ID,
 				Code:       code,
-				Role:       role,
+				Role:       roleToCreate,
 				SessionKey: sessionKey,
 				Adapter:    adapter,
 				WakeMode:   wakeMode,
 				StartedAt:  now,
 				LastSeenAt: now,
 				PID:        in.PID,
-				CWD:        strings.TrimSpace(in.CWD),
-				RepoRemote: strings.TrimSpace(in.Remote),
-				RepoRoot:   strings.TrimSpace(in.RepoRoot),
+				CWD:        cleanCWD,
+				RepoRemote: cleanRemote,
+				RepoRoot:   cleanRoot,
 			})
 			if err == nil {
 				break
@@ -195,6 +275,44 @@ func (s *SessionService) DeclareSession(ctx context.Context, actor domain.Actor,
 			return fmt.Errorf("allocate unique session code: %w", domain.ErrConflict)
 		}
 
+		outcome := "created"
+		var (
+			relaunchOf     *int64
+			relaunchOfCode string
+		)
+		if sessionKey != "" {
+			prev, rErr := s.sessions.ResumeClosedSessionByKey(txCtx, agent.ID, sessionKey, created.ID, now)
+			if rErr != nil {
+				return rErr
+			}
+			if prev != nil {
+				outcome = "resumed"
+				pid := prev.ID
+				relaunchOf = &pid
+				relaunchOfCode = prev.Code
+				created.RelaunchState = "restarted"
+			}
+		}
+
+		if _, err := s.sessions.AcceptPendingInvitations(txCtx, agent.ID, created.ID, now); err != nil {
+			return err
+		}
+
+		if in.PushPaused != nil {
+			if _, err := s.sessions.PatchSession(txCtx, created.ID, nil, false, in.PushPaused, now); err != nil {
+				return err
+			}
+		}
+
+		repoID, err := s.sessions.ResolveAndLinkRepository(txCtx, actor.UserID, created.ID, actor.MachineName, rawRemote, cleanRoot, cleanCWD)
+		if err != nil {
+			return err
+		}
+		pausedAt, err := s.sessions.GetSessionPushPausedAt(txCtx, created.ID)
+		if err != nil {
+			return err
+		}
+
 		res = DeclareSessionResult{
 			Session: domain.SessionDetail{
 				Session:     created,
@@ -205,7 +323,12 @@ func (s *SessionService) DeclareSession(ctx context.Context, actor domain.Actor,
 				MachineName: actor.MachineName,
 				OwnerUserID: actor.UserID,
 			},
-			Outcome: "created",
+			Outcome:        outcome,
+			PushPausedAt:   pausedAt,
+			RelaunchOf:     relaunchOf,
+			RelaunchOfCode: relaunchOfCode,
+			RepositoryID:   repoID,
+			Ignored:        ignored,
 		}
 		return nil
 	})
@@ -214,10 +337,10 @@ func (s *SessionService) DeclareSession(ctx context.Context, actor domain.Actor,
 	}
 
 	// Record volatile live presence outside the SQL transaction without wiping
-	// existing activity or turn fields when reusing an open session.
+	// existing activity or turn fields when attaching to an open session.
 	if s.ephemeral != nil {
 		var p ports.SessionPresence
-		if res.Outcome == "reused" {
+		if res.Outcome == "attached" {
 			if cur, err := s.ephemeral.GetPresence(ctx, res.Session.ID); err == nil && cur != nil {
 				p = *cur
 			}
@@ -271,27 +394,6 @@ func (s *SessionService) GetSession(ctx context.Context, actor domain.Actor, ses
 		)
 	}
 	return detail, nil
-}
-
-// GetWelcome builds the welcome sheet for an active session.
-func (s *SessionService) GetWelcome(ctx context.Context, actor domain.Actor, sessionID int64) (WelcomeSheet, error) {
-	detail, err := s.GetSession(ctx, actor, sessionID)
-	if err != nil {
-		return WelcomeSheet{}, err
-	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "Agora — you are %s (%s, repo %s), session %q (#%d).\n",
-		detail.Handle(), detail.AgentType, detail.Repo, detail.Code, detail.ID)
-	if detail.Role != "" {
-		fmt.Fprintf(&b, "Role: %s.\n", detail.Role)
-	}
-	fmt.Fprintf(&b, "Session code: %s · Machine: %s · Wake mode: %s.\n",
-		detail.Code, detail.MachineName, detail.WakeMode)
-
-	return WelcomeSheet{
-		Session: detail,
-		Text:    b.String(),
-	}, nil
 }
 
 // ListConnectorSessions returns active sessions belonging to the authenticated machine.
@@ -434,6 +536,26 @@ func (s *SessionService) PatchSession(ctx context.Context, actor domain.Actor, s
 	updated := detail
 	if in.HasRole || in.PushPaused != nil {
 		err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+			if rolePtr != nil {
+				holder, hErr := s.sessions.FindRoleHolder(txCtx, detail.AgentID, *rolePtr, sessionID)
+				if hErr != nil {
+					return hErr
+				}
+				if holder != nil {
+					return domain.Conflict(
+						apiv3.CodeRoleTaken,
+						fmt.Sprintf("Role %q is already held by open session %q (#%d) of %s.", *rolePtr, holder.Code, holder.ID, detail.Handle()),
+						fmt.Sprintf("Choose another role, or ask session %q to change theirs.", holder.Code),
+					).WithDetails(map[string]any{
+						"role": *rolePtr,
+						"held_by": map[string]any{
+							"session_id": holder.ID,
+							"code":       holder.Code,
+							"role":       holder.Role,
+						},
+					})
+				}
+			}
 			var txErr error
 			updated, txErr = s.sessions.PatchSession(txCtx, sessionID, rolePtr, clearRole, in.PushPaused, now)
 			return txErr
@@ -505,15 +627,145 @@ func (s *SessionService) CloseSession(ctx context.Context, actor domain.Actor, s
 	return closed, err
 }
 
+// CapabilityDefinition describes one entry in the structured connector
+// capability vocabulary returned by GET /api/v3/capabilities.
+type CapabilityDefinition struct {
+	ID     string `json:"id"`
+	Label  string `json:"label"`
+	Level  string `json:"level"`
+	Scope  string `json:"scope"`
+	Method string `json:"method"`
+}
+
+var capabilityCatalog = []CapabilityDefinition{
+	{
+		ID:     "agora/session.wake.push",
+		Label:  "be woken while idle by Agora",
+		Level:  "tool",
+		Scope:  "session",
+		Method: "AdaptateurOutil.livrer",
+	},
+	{
+		ID:     "agora/session.pause_on_compact",
+		Label:  "pause push delivery during compaction",
+		Level:  "tool",
+		Scope:  "session",
+		Method: "AdaptateurOutil.annoncer_compactage",
+	},
+	{
+		ID:     "agora/session.context.read",
+		Label:  "report context usage",
+		Level:  "tool",
+		Scope:  "session",
+		Method: "AdaptateurOutil.lire_contexte",
+	},
+	{
+		ID:     "agora/session.model.read",
+		Label:  "report current model",
+		Level:  "tool",
+		Scope:  "session",
+		Method: "AdaptateurOutil.lire_modele",
+	},
+	{
+		ID:     "agora/session.busy.read",
+		Label:  "report whether it is mid-turn or idle",
+		Level:  "tool",
+		Scope:  "session",
+		Method: "AdaptateurOutil.lire_etat_du_tour",
+	},
+	{
+		ID:     "agora/session.activity.read",
+		Label:  "report whether it is working, waiting on someone, or idle",
+		Level:  "tool",
+		Scope:  "session",
+		Method: "AdaptateurOutil.lire_activite",
+	},
+	{
+		ID:     "agora/session.tokens.read",
+		Label:  "count tokens consumed",
+		Level:  "tool",
+		Scope:  "session",
+		Method: "AdaptateurOutil.lire_tokens",
+	},
+	{
+		ID:     "agora/session.permission.answer",
+		Label:  "receive permission answers from Agora",
+		Level:  "tool",
+		Scope:  "session",
+		Method: "AdaptateurOutil.repondre_permission",
+	},
+	{
+		ID:     "agora/session.compact.trigger",
+		Label:  "compact on request from Agora",
+		Level:  "tool",
+		Scope:  "session",
+		Method: "AdaptateurOutil.compacter",
+	},
+	{
+		ID:     "agora/host.session.spawn",
+		Label:  "spawn a session on the host",
+		Level:  "tool",
+		Scope:  "installation",
+		Method: "AdaptateurOutil.lancer",
+	},
+	{
+		ID:     "agora/session.terminate",
+		Label:  "terminate a session spawned by Agora",
+		Level:  "tool",
+		Scope:  "installation",
+		Method: "AdaptateurOutil.terminer",
+	},
+	{
+		ID:     "agora/session.effort.set",
+		Label:  "change reasoning effort of a live session",
+		Level:  "tool",
+		Scope:  "installation",
+		Method: "AdaptateurOutil.poser_raisonnement",
+	},
+	{
+		ID:     "agora/host.sessions.list",
+		Label:  "list live sessions on the host",
+		Level:  "tool",
+		Scope:  "installation",
+		Method: "AdaptateurOutil.lister_sessions",
+	},
+	{
+		ID:     "agora/host.fs.browse",
+		Label:  "browse host directories",
+		Level:  "machine",
+		Scope:  "machine",
+		Method: "AdaptateurMachine.parcourir",
+	},
+	{
+		ID:     "agora/account.quota.read",
+		Label:  "read account quotas",
+		Level:  "provider",
+		Scope:  "account",
+		Method: "AdaptateurFournisseur.lire_quotas",
+	},
+	{
+		ID:     "agora/account.models.list",
+		Label:  "list account models",
+		Level:  "provider",
+		Scope:  "account",
+		Method: "AdaptateurFournisseur.lister_modeles",
+	},
+}
+
 // Capabilities returns the API v3 server capability catalog.
 func (s *SessionService) Capabilities() map[string]any {
 	ver := s.version
 	if ver == "" {
 		ver = "dev"
 	}
+	caps := make([]CapabilityDefinition, len(capabilityCatalog))
+	copy(caps, capabilityCatalog)
 	return map[string]any{
-		"api_version": "v3",
-		"version":     ver,
+		"version":        2,
+		"contract":       1,
+		"capabilities":   caps,
+		"api_version":    "v3",
+		"server_version": ver,
 		"features": map[string]bool{
 			"enrollment": true,
 			"sessions":   true,

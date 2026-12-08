@@ -28,6 +28,7 @@ import (
 	"agora/connector/internal/contract"
 	"agora/connector/internal/delivery"
 	"agora/connector/internal/grammar"
+	"agora/connector/internal/incidents"
 	"agora/connector/internal/local"
 	"agora/connector/internal/machine"
 	"agora/connector/internal/operations"
@@ -37,6 +38,7 @@ import (
 	"agora/connector/internal/tools"
 	"agora/connector/internal/update"
 	"agora/connector/internal/version"
+	"agora/connector/internal/words"
 )
 
 // lockPaths: the single-instance lock of the service.
@@ -259,7 +261,7 @@ func primeConnector(m contract.Machine, o connectorOptions) (c *connector.Connec
 	}
 	var tools []string
 	for _, n := range c.ServedTools() {
-		tools = append(tools, n+" ("+c.ToolState(n)+")")
+		tools = append(tools, n+" ("+pyjson.Str(words.Wire(words.Inventory, c.ToolState(n)))+")")
 	}
 	o2 := "none"
 	if len(tools) > 0 {
@@ -386,7 +388,10 @@ func startConnectorService(c *connector.Connector, conf *pyjson.Object, locks []
 		contract.SignalStart: signalOf(accueil.Start), contract.SignalPause: signalOf(accueil.Pause),
 		contract.SignalEndCheck: signalOf(accueil.EndCheck),
 		contract.SignalOff:      unsub.Off,
+		"incident":              incidentSignalHandler(),
 	}
+	hostname, _ := os.Hostname()
+	incidents.SetDefault(incidents.New(c.URL, c.Token, hostname))
 	// The tools' turns in flight, which `agora update` (another process)
 	// waits for before restarting the service. The drain does not
 	// wait for itself — when the signal carries the update in progress
@@ -546,6 +551,31 @@ func startConnectorService(c *connector.Connector, conf *pyjson.Object, locks []
 // format of the operations.
 func signalOf(f func(any, int, bool) *pyjson.Object) operations.Signal {
 	return func(sig any, pid int, aPID bool) (*pyjson.Object, error) { return f(sig, pid, aPID), nil }
+}
+
+func incidentSignalHandler() operations.Signal {
+	return func(sig any, _ int, _ bool) (*pyjson.Object, error) {
+		obj := pyjson.Obj(sig)
+		if obj != nil {
+			inc := incidents.Incident{
+				Kind:        pyjson.Str(obj.Get("kind")),
+				Severity:    pyjson.Str(obj.Get("severity")),
+				SessionCode: pyjson.Str(obj.Get("session_code")),
+				Agent:       pyjson.Str(obj.Get("agent")),
+				Tool:        pyjson.Str(obj.Get("tool")),
+				Message:     pyjson.Str(obj.Get("message")),
+			}
+			if rawDetails := pyjson.Obj(obj.Get("details")); rawDetails != nil {
+				details := make(map[string]any, len(rawDetails.Keys()))
+				for _, k := range rawDetails.Keys() {
+					details[k] = rawDetails.Get(k)
+				}
+				inc.Details = details
+			}
+			incidents.Report(inc)
+		}
+		return pyjson.O("code", grammar.OK, "output", "ok"), nil
+	}
 }
 
 // quietOutage follows `quiet_outage_s`: AGORA_QUIET_OUTAGE_S, otherwise 300

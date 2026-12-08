@@ -13,6 +13,7 @@ import (
 
 	"agora/connector/internal/api"
 	"agora/connector/internal/contract"
+	"agora/connector/internal/incidents"
 	"agora/connector/internal/machine"
 	"agora/connector/internal/pyjson"
 	"agora/connector/internal/words"
@@ -308,6 +309,17 @@ func (c *Connector) Run(a *pyjson.Object) (out *pyjson.Object, err error) {
 		}
 		launched, err := o.(contract.Launches).Launch(requested)
 		if err != nil {
+			incidents.Report(incidents.Incident{
+				Kind:     incidents.KindWakeFailure,
+				Severity: incidents.SeverityError,
+				Agent:    requested.Name,
+				Tool:     name,
+				Message:  fmt.Sprintf("spawn failed for %s: %v", name, err),
+				Details: map[string]any{
+					"action_id":  requested.Action,
+					"repository": requested.Repository,
+				},
+			})
 			if res, ok := errorStatus(err); ok {
 				return res, nil
 			}

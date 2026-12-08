@@ -38,6 +38,8 @@ type fakeEngine struct {
 	settings       map[string]any // the settings returned by session/create (nil: none)
 	// session/setThoughtLevel fails (the engine refuses the level for the served model).
 	setLevelFailure bool
+	// non nil: the exact payload of a successful turn.completed (nil: empty payload).
+	completedPayload map[string]any
 }
 
 func newFakeEngine() *fakeEngine {
@@ -95,12 +97,16 @@ func (f *fakeEngine) Call(_ context.Context, method string, params map[string]an
 		}
 		f.sends = append(f.sends, params["content"].(string))
 		retain := f.retain
+		done := f.completedPayload
+		if done == nil {
+			done = map[string]any{}
+		}
 		go func() {
 			if retain != nil {
 				<-retain
 			}
 			f.events <- Event{Type: "turn.completed",
-				SessionID: params["sessionId"].(string), Payload: map[string]any{}}
+				SessionID: params["sessionId"].(string), Payload: done}
 		}()
 		return map[string]any{"accepted": true}, nil
 	}

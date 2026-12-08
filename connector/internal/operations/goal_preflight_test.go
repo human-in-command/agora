@@ -36,7 +36,7 @@ func TestThreadsAndThreadShowGoalAndAge(t *testing.T) {
 	if !strings.Contains(sFils.Text, "  goal : Amélioration continue") {
 		t.Errorf("but frais manquant dans fils :\n%s", sFils.Text)
 	}
-	if !strings.Contains(sFils.Text, "  goal (old, set on 12/10 — agora goal 259 \"…\") : But initial") {
+	if !strings.Contains(sFils.Text, "  goal (set on 12/10 — scope changed? agora goal 259 \"…\") : But initial") {
 		t.Errorf("but ancien manquant dans fils :\n%s", sFils.Text)
 	}
 
@@ -44,9 +44,64 @@ func TestThreadsAndThreadShowGoalAndAge(t *testing.T) {
 	if err != nil || sFil.Code != grammar.OK {
 		t.Fatalf("fil : err=%v code=%d sortie=%s", err, sFil.Code, sFil.Text)
 	}
-	if !strings.Contains(sFil.Text, "Goal (old, set on 12/10 — agora goal 259 \"…\") : But initial") {
+	if !strings.Contains(sFil.Text, "Goal (set on 12/10 — scope changed? agora goal 259 \"…\") : But initial") {
 		t.Errorf("but ancien manquant dans fil :\n%s", sFil.Text)
 	}
+}
+
+func TestGoalAndOpenDisplayHintWhenReturned(t *testing.T) {
+	const sampleHint = "The thread goal is meant to be a stable compass, not a running status log."
+
+	t.Run("agora goal displays hint when present", func(t *testing.T) {
+		g, _ := responses(pyjson.O(
+			"id", int64(42),
+			"goal", "In progress: ABC-12, ABC-13",
+			"hint", sampleHint,
+		))
+		out, err := g.goal(A{"thread": int64(42), "goal": "In progress: ABC-12, ABC-13"}, nil)
+		if err != nil || out.Code != grammar.OK {
+			t.Fatalf("goal: err=%v code=%d out=%s", err, out.Code, out.Text)
+		}
+		if !strings.Contains(out.Text, "ok goal of thread 42:") {
+			t.Errorf("missing ok line:\n%s", out.Text)
+		}
+		if !strings.Contains(out.Text, "  hint: "+sampleHint) {
+			t.Errorf("missing hint line:\n%s", out.Text)
+		}
+	})
+
+	t.Run("agora goal omits hint when absent", func(t *testing.T) {
+		g, _ := responses(pyjson.O(
+			"id", int64(42),
+			"goal", "Implement login flow",
+		))
+		out, err := g.goal(A{"thread": int64(42), "goal": "Implement login flow"}, nil)
+		if err != nil || out.Code != grammar.OK {
+			t.Fatalf("goal: err=%v code=%d out=%s", err, out.Code, out.Text)
+		}
+		if strings.Contains(out.Text, "hint:") {
+			t.Errorf("unexpected hint line:\n%s", out.Text)
+		}
+	})
+
+	t.Run("agora open displays hint when present", func(t *testing.T) {
+		g, _ := responses(pyjson.O(
+			"id", int64(77),
+			"subject", "Release tracking",
+			"goal", "Done: auth; next: billing",
+			"hint", sampleHint,
+		))
+		out, err := g.open(A{"subject": "Release tracking", "goal": "Done: auth; next: billing", "with": []any{}}, nil)
+		if err != nil || out.Code != grammar.OK {
+			t.Fatalf("open: err=%v code=%d out=%s", err, out.Code, out.Text)
+		}
+		if !strings.Contains(out.Text, "ok thread #77") {
+			t.Errorf("missing ok line:\n%s", out.Text)
+		}
+		if !strings.Contains(out.Text, "  hint: "+sampleHint) {
+			t.Errorf("missing hint line:\n%s", out.Text)
+		}
+	})
 }
 
 func TestLaunchConfirm(t *testing.T) {

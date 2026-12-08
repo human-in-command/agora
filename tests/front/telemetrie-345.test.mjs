@@ -8,7 +8,7 @@ import {
   readServerTiming,
   normalizeFrontRoute,
   imageSummary,
-} from '../../sentinel_agora/v2/static/js/telemetry-pure.js';
+} from '../../web/js/telemetry-pure.js';
 
 test('lireServerTiming et normaliserRouteFront isolent serveur, SQLite et réseau', () => {
   assert.deepEqual(

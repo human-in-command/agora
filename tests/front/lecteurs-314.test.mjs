@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
-const dossier = '../../sentinel_agora/v2/static/js/';
+const dossier = '../../web/js/';
 const L = await import(fileURLToPath(new URL(dossier + 'readers-pure.js', import.meta.url)));
 
 let n = 0; let echecs = 0;

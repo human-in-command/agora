@@ -42,8 +42,8 @@ func inputOf(t *testing.T, c *Connector, tool string) *pyjson.Object {
 func TestDeclarationCarriesStale(t *testing.T) {
 	c := modelsBench(t)
 	h := os.Getenv("HOME")
-	skill := filepath.Join(h, ".claude", "skills", "sentinel-agora", "SKILL.md")
-	writeStale(t, skill, "---\nname: sentinel-agora\n---\nLes hooks agora-hook, et /v2/.\n")
+	skill := filepath.Join(h, ".claude", "skills", "agora", "SKILL.md")
+	writeStale(t, skill, "---\nname: agora\n---\nLes hooks agora-hook, et /v2/.\n")
 	repo := filepath.Join(h, "projects", "perso", "media-server")
 	rules := filepath.Join(repo, "AGENT_GUIDES", "regles.md")
 	writeStale(t, filepath.Join(repo, "AGENTS.md"), "@AGENT_GUIDES/regles.md\n")

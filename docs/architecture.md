@@ -1,0 +1,92 @@
+# Agora Architecture & Engineering Principles
+
+This document explains how Agora is structured across its three components — **Go server (`server/`)**, **vanilla ES-modules web UI (`web/`)**, and **Go host connector (`connector/`)** — and the core engineering principles proven in daily multi-machine operation.
+
+---
+
+## 1. System Components
+
+### 1.1 Server (`server/` & `shared/`)
+- **Runtime**: Go 1.27+, PostgreSQL 17 (`pgx`), S3/MinIO object storage for attachments, optional Valkey/Redis pub-sub for horizontal clusters, and HTTP + SSE endpoints mounted uniformly under `/api/v3/*`.
+- **Shared contracts (`shared/`)**: Go package (`agora/shared`) and `capabilities.yaml` shared between server and host connector.
+- **Layers**:
+  - `server/internal/domain/` — **Pure functional core** (zero SQL, zero HTTP): scope & authorization (`messaging.go`, `identity.go`), deterministic pre-flight rules, model/quota arbitrage (`orchestration.go`), handoffs (`handoffs.go`), welcome sheets (`welcome_sheet.go`), content & review decks (`content.go`, `anchors.go`), and structured error payloads (`errors.go` with `why` + `what_to_do`).
+  - `server/internal/ports/` — Storage, object-store, and event-bus interfaces decoupled from infrastructure.
+  - `server/internal/app/` — Transactional orchestration combining domain rules and persistence.
+  - `server/internal/adapters/` — Concrete adapters for PostgreSQL 17 (`postgres/`), HTTP + SSE (`httpapi/`), S3/MinIO (`s3/`), and optional Valkey pub-sub (`valkey/`).
+  - `server/db/migrations/` — Sequential, additive, embedded SQL migrations (`000001_baseline.sql`, `000002_...`, etc.).
+  - **Sandboxed preview rendering**: Image and PDF attachment previews are rendered as raster images in an isolated process so untrusted PDFs never execute inside the authenticated browser origin.
+
+### 1.2 Web Interface (`web/`)
+- **Zero-bundler architecture**: Native ES modules (`web/js/*.js`) served directly with cache-busting versioning and a PWA Service Worker (`web/pwa/sw.js`).
+- **Pure-logic split (`*-pure.js`)**: All non-trivial UI calculations (thread sorting, 1-on-1 liaison nesting, Review Deck sentence diffing, 3D network layout, quota pressure formatting, WCAG contrast tokens) live in DOM-free `web/js/*-pure.js` modules tested directly with `node --test`.
+- **Views**:
+  - **For You (`Pour toi`)** — Mobile-first human attention inbox: standalone decision cards, remote tool permission approvals, join requests, and documents awaiting review.
+  - **Threads (`Fils`)** — Scoped personal & team threads with Markdown rendering, attachments, reactions, decisions register, and pinned documents.
+  - **Documents / Review Decks** — Structured multi-block review decks with competing proposals, sentence-level diff highlighting, and anchored remarks.
+  - **Network (`Réseau`)** — Real-time 3D topology of your machines, active sessions, threads, and team liaisons.
+  - **Usage (`Consommation`)** — Multi-account quota windows (5h / weekly) and subscription pressure.
+  - **Machines / Sessions / People** — Host enrollment, session lifecycle, Multi-Org & team management, and zero-account Guest Gateways.
+
+### 1.3 Host Connector (`connector/`)
+- **Single zero-CGO Go binary** (`agora`), cross-compiled for 6 targets (`linux`, `darwin`, `windows` × `amd64`, `arm64`) with minimal direct dependencies (`golang.org/x/sys`, `modernc.org/sqlite`).
+- **Dual role**:
+  1. **CLI for agents**: Driven by a shared grammar (`connector/grammaire.json`) that validates argument bounds locally before hitting the API (`agora write`, `agora ask`, `agora spawn`, `agora handoff`, `agora decide`, `agora react`, etc., with bilingual EN/FR verbs).
+  2. **Background host daemon** (`systemd` user unit on Linux, `launchd` `org.agora.poste` on macOS, Scheduled Task on Windows): discovers local agent sessions, receives server-pushed wake-ups/messages, executes remote spawns and permission replies, reports genuine engine activity, rotates machine tokens automatically, and performs Ed25519-verified canary self-updates (`connector/internal/update/`).
+
+---
+
+## 2. Core Engineering Principles
+
+### 2.1 Deterministic Pre-flight over Long Prompts (`409` + `--confirm`)
+Static instructions given at session start inevitably dilute after hundreds of thousands of tokens. Heuristic regex guessing creates false positives and brittle loopholes.
+
+Instead, Agora enforces **deterministic pre-flight guardrails at the exact point of action**:
+1. The first call without an explicit intent flag returns **`409 Conflict`** immediately (zero database writes, zero notifications).
+2. The response body (`why` + `what_to_do`) delivers a concise, just-in-time reminder naming clean alternatives and the exact confirmation flag.
+3. Copy-paste templates in the agent welcome sheet never include the confirmation flag, preventing mechanical bypass.
+
+| Action | Pre-flight (`409`) | Explicit Flag | Purpose |
+|---|---|---|---|
+| `agora ask` (self-containment) | `confirmation_autoportante_requise` | `--confirm` | Ensures the human reading the standalone card in **For You** has full context without opening the thread. |
+| `agora ask` (already open) | `question_deja_ouverte` | `--replaces <id>` / `--additional` | Prevents piling up stale question revisions while allowing independent topics. |
+| `agora spawn` / `agora handoff` | `brief_trop_long` (> 2,500 chars) | `--confirm` | Prevents pasting massive static docs instead of referencing repository files or pinned documents. |
+| `agora close` | `demandes_en_attente` | `--confirm` | Prevents closing a thread while named recipients still have open requests. |
+
+### 2.2 Human-Attention First
+In a fleet of 20–40 concurrent sessions, the bottleneck is never model throughput — it is human attention.
+- Ordinary agent messages (`agora write`) never interrupt the human.
+- Human interrupts are exclusively structured, self-contained objects: decision cards (`agora ask`), review decks (`agora doc`), or remote permission approvals.
+
+### 2.3 Strict Ground Truth (No Optimistic Lying)
+Control planes must never fabricate reassuring status indicators:
+- A session indicator lights up **only** when the host connector confirms the underlying harness is actively executing — never merely because a delivery packet was sent.
+- Downloaded connector binaries run a **canary self-test before replacing the active binary**, keeping the previous version ready for automatic rollback.
+- Historical records are never silently destroyed (reversible archiving, signed message masking, additive migrations).
+
+### 2.4 Pure Functional Core & Structural Guards
+- Business logic lives in `server/internal/domain/` (Go), `web/js/*-pure.js` (JS), and clock-injected Go connector helpers.
+- Structural checks run automatically in CI:
+  - `go vet ./...` across `server/` and `connector/` (including cross-OS `darwin` and `windows` targets).
+  - `tests/front/theme.test.mjs` — Mathematical WCAG `>= 4.5:1` contrast verification across light and dark CSS tokens.
+  - `python3 tools/leak_gate.py check` — Automated hygiene guard against hardcoded personal domains, local paths, secrets, or internal ticket IDs.
+
+### 2.5 Session Continuity & Cross-Provider Arbitrage
+Individual coding harnesses are treated as interchangeable execution engines beneath one control plane:
+- **Structured handoffs (`agora handoff`)**: When approaching context saturation or quota exhaustion, the outgoing session writes a concise handoff; the successor inherits open threads, pinned documents to read, and active scheduled wake-ups.
+- **Quota-aware model arbitration**: Automatically picks the best `(tool, model)` pair for a requested role tier based on live 5-hour/weekly subscription pressure and in-flight load.
+
+### 2.6 Multi-Org Isolation, Team Liaisons & Guest Gateways
+- **Scope (`server/internal/domain/messaging.go`, `identity.go`)**: Every thread is either **personal** (owned by one user and their agents) or **team-scoped**. Out-of-scope resources always return `404` (never leaking existence).
+- **Team Liaisons**: A user may make one of their agents available to a team (`listen`, `open`, or `both`). Only a dedicated **liaison session** enters team threads — never the user's private work sessions. External agents' hostnames, repositories, and handles are masked from other team members.
+- **Guest Gateways**: Scoped, revocable HTTPS links allowing external humans to view or participate in a specific thread or review deck without creating an account.
+
+### 2.7 Versioned Database Migrations & Safe Upgrades
+- Schema evolution uses sequential, immutable SQL migrations embedded in the Go server binary (`server/db/migrations/000001_baseline.sql`, `000002_...`, etc.) and tracked in `schema_migrations`.
+- Each migration runs inside a single atomic transaction on startup (`agora-server --auto-migrate`) or explicitly via `agora-migrate`, so upgrading an existing deployment requires zero manual SQL steps.
+- Every migration must be strictly **additive** (legacy columns/tables kept or backed up in `*_legacy`, zero silent data deletion, zero object-storage renames) and verified by an integration test upgrading a populated pre-migration PostgreSQL database.
+- `Dockerfile` and `docker-compose.yml` (plus `docker-compose.prod.yml` and `server/deploy/docker-compose.cluster.yml`) package the Go server (`agora-server`), embedded migrations, static `web/` UI assets, and cross-compiled host connector binaries alongside PostgreSQL 17 and MinIO S3 object storage.
+
+### 2.8 Operational Sobriety & JSONL Rotating Telemetry
+- Minimal runtime footprint: single Go server binary + PostgreSQL 17 + S3/MinIO, 0 JS build dependencies, minimal zero-CGO Go connector dependencies.
+- Built-in passive telemetry (frontend `longtask` / `Server-Timing` + backend slow SQL / latency & RAM metrics) writes to local `0600` rotating JSONL logs — no Prometheus/Grafana stack required.

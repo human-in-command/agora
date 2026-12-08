@@ -12,6 +12,7 @@ const (
 	telemetryMaxRouteSamples = 128
 	telemetryMaxFrontRecent  = 100
 	telemetryMaxFrontBatch   = 50
+	telemetryMaxJSErrorLen   = 500
 )
 
 type routeLatencyStats struct {
@@ -139,6 +140,12 @@ func (c *uiTelemetryCollector) RecordFront(events []map[string]any, now time.Tim
 		}
 		entry := make(map[string]any, len(ev)+1)
 		for k, v := range ev {
+			if (kind == "js_error" || kind == "js_unhandled_rejection") && (k == "detail" || k == "details" || k == "message") {
+				if s, ok := v.(string); ok {
+					entry[k] = truncateRunes(strings.TrimSpace(s), telemetryMaxJSErrorLen)
+					continue
+				}
+			}
 			entry[k] = v
 		}
 		entry["received_at"] = ts
@@ -282,4 +289,18 @@ func firstAnyField(m map[string]any, keys ...string) any {
 		}
 	}
 	return nil
+}
+
+func truncateRunes(s string, maxRunes int) string {
+	if maxRunes <= 0 || len(s) <= maxRunes {
+		return s
+	}
+	n := 0
+	for i := range s {
+		if n == maxRunes {
+			return s[:i]
+		}
+		n++
+	}
+	return s
 }

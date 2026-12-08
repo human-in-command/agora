@@ -11,10 +11,10 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const chemin = fileURLToPath(new URL(
-  '../../sentinel_agora/v2/static/js/machines-pure.js', import.meta.url));
+  '../../web/js/machines-pure.js', import.meta.url));
 const P = await import(chemin);
 const CHOIX = readFileSync(fileURLToPath(new URL(
-  '../../sentinel_agora/v2/static/js/participant-picker.js', import.meta.url)), 'utf8');
+  '../../web/js/participant-picker.js', import.meta.url)), 'utf8');
 
 test('plus de modesCreation', () => {
   assert.equal('modesCreation' in P, false);

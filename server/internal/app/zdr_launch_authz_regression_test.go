@@ -1,0 +1,612 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"testing"
+	"time"
+
+	"agora/server/internal/domain"
+	"agora/server/internal/ports"
+	"agora/shared/apiv3"
+)
+
+type lot1aOrchRepo struct {
+	ports.OrchestrationRepository
+
+	installations []domain.Installation
+	choices       []domain.InventoryChoice
+	toolAccounts  []domain.ToolAccount
+	quotas        []domain.QuotaWindow
+	liaisonIDs    map[int64]bool
+	lineages      map[int64][]int64
+	termStates    map[int64]domain.SessionTerminationState
+	spawnActions  map[int64]domain.Action
+	handoffs      map[int64]domain.Handoff
+	autoCfg       domain.UserAutoSuccessorConfig
+	autoGuard     domain.AutoHandoffGuard
+
+	createdActions  []domain.Action
+	removedSessions []int64
+	nextActionID    int64
+	nextHandoffID   int64
+}
+
+var _ ports.OrchestrationAuthzRepository = (*lot1aOrchRepo)(nil)
+
+func (r *lot1aOrchRepo) ListInstallationsByMachine(_ context.Context, _ int64) ([]domain.Installation, error) {
+	return r.installations, nil
+}
+
+func (r *lot1aOrchRepo) ListInventoryChoicesByMachine(_ context.Context, _ int64) ([]domain.InventoryChoice, error) {
+	return r.choices, nil
+}
+
+func (r *lot1aOrchRepo) ListToolAccountsByOwner(_ context.Context, _ int64) ([]domain.ToolAccount, error) {
+	return r.toolAccounts, nil
+}
+
+func (r *lot1aOrchRepo) ListQuotasByOwner(_ context.Context, _ int64) ([]domain.QuotaWindow, error) {
+	return r.quotas, nil
+}
+
+func (r *lot1aOrchRepo) FindInstallationByMachineAndTool(_ context.Context, _ int64, tool string) (domain.Installation, error) {
+	for _, inst := range r.installations {
+		if inst.Tool == tool {
+			return inst, nil
+		}
+	}
+	return domain.Installation{}, domain.ErrNotFound
+}
+
+func (r *lot1aOrchRepo) UpsertInstallation(_ context.Context, inst domain.Installation) (domain.Installation, error) {
+	if inst.ID == 0 {
+		inst.ID = 900
+	}
+	return inst, nil
+}
+
+func (r *lot1aOrchRepo) CreateAction(_ context.Context, a domain.Action) (domain.Action, error) {
+	r.nextActionID++
+	if a.ID == 0 {
+		a.ID = r.nextActionID
+	}
+	r.createdActions = append(r.createdActions, a)
+	return a, nil
+}
+
+func (r *lot1aOrchRepo) PostLaunchBriefMessage(_ context.Context, _, _ int64, _ domain.Actor, _, _ string, _ time.Time) (int64, error) {
+	return 0, nil
+}
+
+func (r *lot1aOrchRepo) FindSpawnActionForSession(_ context.Context, sessionID, _ int64, _ string) (domain.Action, error) {
+	if act, ok := r.spawnActions[sessionID]; ok {
+		return act, nil
+	}
+	return domain.Action{}, domain.ErrNotFound
+}
+
+func (r *lot1aOrchRepo) CreateHandoff(_ context.Context, h domain.Handoff) (domain.Handoff, error) {
+	r.nextHandoffID++
+	h.ID = r.nextHandoffID
+	if r.handoffs == nil {
+		r.handoffs = make(map[int64]domain.Handoff)
+	}
+	r.handoffs[h.SessionID] = h
+	return h, nil
+}
+
+func (r *lot1aOrchRepo) InsertSessionBreadcrumb(_ context.Context, _ int64, _ *int64, _, _ string, _ time.Time) (int64, error) {
+	return 1, nil
+}
+
+func (r *lot1aOrchRepo) GetActiveHandoffBySession(_ context.Context, sessionID int64) (domain.Handoff, error) {
+	if h, ok := r.handoffs[sessionID]; ok {
+		return h, nil
+	}
+	return domain.Handoff{}, domain.ErrNotFound
+}
+
+func (r *lot1aOrchRepo) UpdateHandoffNoteAndLaunch(_ context.Context, handoffID int64, note string, actionID int64, now time.Time) (domain.Handoff, error) {
+	for sid, h := range r.handoffs {
+		if h.ID == handoffID {
+			h.State = domain.HandoffStateLaunch
+			h.HandoffNote = note
+			h.ActionID = &actionID
+			h.DepositedAt = &now
+			r.handoffs[sid] = h
+			return h, nil
+		}
+	}
+	return domain.Handoff{}, domain.ErrNotFound
+}
+
+func (r *lot1aOrchRepo) GetUserAutoSuccessorConfig(_ context.Context, _ int64) (domain.UserAutoSuccessorConfig, error) {
+	return r.autoCfg, nil
+}
+
+func (r *lot1aOrchRepo) UpsertSessionMetrics(_ context.Context, _ domain.SessionMetricRecord) error {
+	return nil
+}
+
+func (r *lot1aOrchRepo) GetSessionAutoHandoffGuard(_ context.Context, _ int64) (domain.AutoHandoffGuard, error) {
+	return r.autoGuard, nil
+}
+
+func (r *lot1aOrchRepo) CreateTurnWait(_ context.Context, sessionID, threadID, lineID int64, messageIDs []int64, since, now time.Time) (domain.TurnWait, error) {
+	return domain.TurnWait{SessionID: sessionID, ThreadID: threadID, LineID: lineID, MessageIDs: messageIDs, Since: since, CreatedAt: now}, nil
+}
+
+func (r *lot1aOrchRepo) IsLiaisonSession(_ context.Context, sessionID int64) (bool, error) {
+	return r.liaisonIDs[sessionID], nil
+}
+
+func (r *lot1aOrchRepo) GetSessionLineage(_ context.Context, sessionID int64) ([]int64, error) {
+	if lin, ok := r.lineages[sessionID]; ok {
+		return lin, nil
+	}
+	return []int64{sessionID}, nil
+}
+
+func (r *lot1aOrchRepo) GetSessionTerminationState(_ context.Context, sessionID int64) (domain.SessionTerminationState, error) {
+	if st, ok := r.termStates[sessionID]; ok {
+		return st, nil
+	}
+	return domain.SessionTerminationState{}, domain.ErrNotFound
+}
+
+func (r *lot1aOrchRepo) RemoveSessionFromOpenThreads(_ context.Context, sessionID int64) error {
+	r.removedSessions = append(r.removedSessions, sessionID)
+	return nil
+}
+
+type lot1aMachineRepo struct {
+	ports.MachineRepository
+	machines map[string]domain.Machine
+}
+
+func (r *lot1aMachineRepo) GetMachineByOwnerAndName(_ context.Context, _ int64, name string) (domain.Machine, error) {
+	if m, ok := r.machines[name]; ok {
+		return m, nil
+	}
+	return domain.Machine{}, domain.ErrNotFound
+}
+
+type lot1aMsgRepo struct {
+	ports.MessagingRepository
+	threads      map[int64]domain.Thread
+	messages     map[int64]domain.Message
+	participants map[[3]int64]bool
+	nextMsgID    int64
+}
+
+func (r *lot1aMsgRepo) GetThread(_ context.Context, threadID int64) (domain.Thread, error) {
+	if th, ok := r.threads[threadID]; ok {
+		return th, nil
+	}
+	return domain.Thread{}, domain.ErrNotFound
+}
+
+func (r *lot1aMsgRepo) GetMessage(_ context.Context, msgID int64) (domain.Message, error) {
+	if m, ok := r.messages[msgID]; ok {
+		return m, nil
+	}
+	return domain.Message{}, domain.ErrNotFound
+}
+
+func (r *lot1aMsgRepo) FindParticipant(_ context.Context, threadID, agentID int64, sessionID *int64) (domain.ThreadParticipant, bool, error) {
+	sid := int64(0)
+	if sessionID != nil {
+		sid = *sessionID
+	}
+	if r.participants[[3]int64{threadID, agentID, sid}] {
+		return domain.ThreadParticipant{ThreadID: threadID, AgentID: agentID, SessionID: sessionID}, true, nil
+	}
+	return domain.ThreadParticipant{}, false, nil
+}
+
+func (r *lot1aMsgRepo) CreateMessage(_ context.Context, m domain.Message) (domain.Message, error) {
+	r.nextMsgID++
+	m.ID = r.nextMsgID
+	return m, nil
+}
+
+type lot1aSessionRepo struct {
+	ports.SessionRepository
+	sessions map[int64]domain.SessionDetail
+	closed   map[int64]string
+}
+
+func (r *lot1aSessionRepo) GetSessionByID(_ context.Context, id int64) (domain.SessionDetail, error) {
+	if s, ok := r.sessions[id]; ok {
+		return s, nil
+	}
+	return domain.SessionDetail{}, domain.ErrNotFound
+}
+
+func (r *lot1aSessionRepo) CloseSession(_ context.Context, id int64, reason string, now time.Time) (domain.SessionDetail, error) {
+	if r.closed == nil {
+		r.closed = make(map[int64]string)
+	}
+	r.closed[id] = reason
+	s := r.sessions[id]
+	s.EndedAt = &now
+	s.EndReason = reason
+	r.sessions[id] = s
+	return s, nil
+}
+
+func assertRefusal(t *testing.T, err error, wantStatus int, wantCode apiv3.RefusalCode) {
+	t.Helper()
+	if err == nil {
+		t.Fatalf("expected refusal %d/%s, got nil", wantStatus, wantCode)
+	}
+	var ref *domain.Refusal
+	if !errors.As(err, &ref) {
+		t.Fatalf("expected *domain.Refusal (%d/%s), got %T: %v", wantStatus, wantCode, err, err)
+	}
+	if ref.HTTPStatus() != wantStatus || ref.Code != wantCode {
+		t.Fatalf("got refusal %d/%s (%s), want %d/%s", ref.HTTPStatus(), ref.Code, ref.Why, wantStatus, wantCode)
+	}
+}
+
+func TestZDRLaunchHandoffDepositMetricsAndFailover(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 12, 7, 15, 0, 0, 0, time.UTC)
+	clk := &stubClock{now: now}
+	bus := &recordingEventBus{}
+
+	repoCaps := []byte(`{"repositories":[
+		{"name":"private-app","path":"/home/dev/private-app"},
+		{"name":"public-oss","path":"/home/dev/public-oss"}
+	]}`)
+
+	orchRepo := &lot1aOrchRepo{
+		installations: []domain.Installation{
+			{ID: 1, MachineID: 10, MachineName: "devbox", Tool: "codex", Capabilities: repoCaps},
+			{ID: 2, MachineID: 10, MachineName: "devbox", Tool: "claude-code", Capabilities: repoCaps},
+		},
+		choices: []domain.InventoryChoice{
+			{MachineID: 10, Kind: "repository", Key: "/home/dev/private-app", State: "confirmed"},
+			{MachineID: 10, Kind: "repository", Key: "/home/dev/public-oss", State: "confirmed"},
+			{MachineID: 10, Kind: "repository_zdr", Key: "/home/dev/public-oss", State: "excluded"},
+		},
+		autoCfg: domain.UserAutoSuccessorConfig{Enabled: true, Threshold: 100000},
+		autoGuard: domain.AutoHandoffGuard{
+			LaunchedByAgora: true,
+		},
+	}
+	machRepo := &lot1aMachineRepo{
+		machines: map[string]domain.Machine{
+			"devbox": {ID: 10, OwnerUserID: 1, Name: "devbox"},
+		},
+	}
+	sessRepo := &lot1aSessionRepo{
+		sessions: map[int64]domain.SessionDetail{
+			301: {
+				Session: domain.Session{
+					ID:         301,
+					AgentID:    11,
+					Code:       "s301x",
+					Adapter:    "codex",
+					CWD:        "/home/dev/private-app",
+					LastSeenAt: now,
+				},
+				AgentName:   "codex-priv",
+				AgentType:   "codex",
+				Repo:        "private-app",
+				MachineID:   10,
+				MachineName: "devbox",
+				OwnerUserID: 1,
+			},
+			302: {
+				Session: domain.Session{
+					ID:         302,
+					AgentID:    12,
+					Code:       "s302x",
+					Adapter:    "codex",
+					CWD:        "/home/dev/public-oss",
+					LastSeenAt: now,
+				},
+				AgentName:   "codex-pub",
+				AgentType:   "codex",
+				Repo:        "public-oss",
+				MachineID:   10,
+				MachineName: "devbox",
+				OwnerUserID: 1,
+			},
+		},
+	}
+
+	svc := NewOrchestrationService(stubTxManager{}, orchRepo, machRepo, sessRepo, nil, bus, clk)
+	op := domain.Actor{Kind: domain.ActorOperator, UserID: 1, UserLogin: "owner"}
+
+	// 1a. LaunchSession: codex on private-app refused 422 zdr_required.
+	_, err := svc.LaunchSession(ctx, op, LaunchSessionInput{
+		Machine: "devbox",
+		Tool:    "codex",
+		Repo:    "private-app",
+		Role:    "worker",
+	})
+	assertRefusal(t, err, 422, apiv3.CodeZDRRequired)
+
+	// 1a. LaunchSession: codex on public-oss (repository_zdr=excluded) allowed.
+	res, err := svc.LaunchSession(ctx, op, LaunchSessionInput{
+		Machine: "devbox",
+		Tool:    "codex",
+		Repo:    "public-oss",
+		Role:    "worker",
+	})
+	if err != nil || res.ChosenTool != "codex" {
+		t.Fatalf("LaunchSession codex on public-oss: res=%+v err=%v", res, err)
+	}
+
+	// 1a. LaunchSession: claude-code (ZDR) on private-app allowed.
+	res, err = svc.LaunchSession(ctx, op, LaunchSessionInput{
+		Machine: "devbox",
+		Tool:    "claude-code",
+		Repo:    "private-app",
+		Role:    "worker",
+	})
+	if err != nil || res.ChosenTool != "claude-code" {
+		t.Fatalf("LaunchSession claude-code on private-app: res=%+v err=%v", res, err)
+	}
+
+	// 1b. arbitrateForRank: when ZDR is required, picks claude-code, never codex.
+	choice, err := svc.arbitrateForRank(ctx, 1, domain.AgentRank, orchRepo.installations, true)
+	if err != nil || choice == nil || !domain.ProviderGuaranteesZDR(choice.Model.Account) {
+		t.Fatalf("arbitrateForRank(zdrRequired=true) = (%+v, %v), want ZDR model", choice, err)
+	}
+
+	// 1c. RequestHandoff: non-ZDR session on private-app refused 422 zdr_required.
+	_, err = svc.RequestHandoff(ctx, op, 301, RequestHandoffInput{Reason: "context full"})
+	assertRefusal(t, err, 422, apiv3.CodeZDRRequired)
+
+	// 1c. RequestHandoff: overriding to claude-code on private-app allowed.
+	if _, err := svc.RequestHandoff(ctx, op, 301, RequestHandoffInput{Tool: "claude-code", Reason: "switch to ZDR"}); err != nil {
+		t.Fatalf("RequestHandoff to claude-code failed: %v", err)
+	}
+
+	// 1d. DepositHandoffNote: create handoff for public-oss codex, then revoke ZDR exclusion -> deposit fails 422 zdr_required.
+	if _, err := svc.RequestHandoff(ctx, op, 302, RequestHandoffInput{Tool: "codex", Reason: "handoff"}); err != nil {
+		t.Fatalf("RequestHandoff codex on public-oss failed: %v", err)
+	}
+	orchRepo.choices = []domain.InventoryChoice{
+		{MachineID: 10, Kind: "repository", Key: "/home/dev/private-app", State: "confirmed"},
+		{MachineID: 10, Kind: "repository", Key: "/home/dev/public-oss", State: "confirmed"},
+	}
+	_, _, err = svc.DepositHandoffNote(ctx, op, 302, "continue work")
+	assertRefusal(t, err, 422, apiv3.CodeZDRRequired)
+
+	// Re-exclude public-oss -> DepositHandoffNote succeeds.
+	orchRepo.choices = append(orchRepo.choices, domain.InventoryChoice{
+		MachineID: 10, Kind: "repository_zdr", Key: "/home/dev/public-oss", State: "excluded",
+	})
+	if _, _, err := svc.DepositHandoffNote(ctx, op, 302, "continue work"); err != nil {
+		t.Fatalf("DepositHandoffNote after ZDR exclusion failed: %v", err)
+	}
+
+	// 1e. PutConnectorSessionMetrics: when only non-ZDR tool is installed on a ZDR repo,
+	// auto-handoff is suppressed while the metric is still recorded.
+	delete(orchRepo.handoffs, 301)
+	orchRepo.installations = []domain.Installation{
+		{ID: 1, MachineID: 10, MachineName: "devbox", Tool: "codex", Capabilities: repoCaps},
+	}
+	machActor := domain.Actor{Kind: domain.ActorMachine, UserID: 1, MachineID: 10, MachineName: "devbox"}
+	highCtx := 150000
+	inTurnFalse := false
+	acks, err := svc.PutConnectorSessionMetrics(ctx, machActor, []ConnectorSessionMetricInput{
+		{SessionID: 301, Tool: "codex", ContextUsed: &highCtx, InTurn: &inTurnFalse, Nature: "fill", MetricState: "ok"},
+	})
+	if err != nil {
+		t.Fatalf("PutConnectorSessionMetrics: %v", err)
+	}
+	if len(acks) != 1 || !acks[0].Taken || acks[0].AutoHandoffTriggered {
+		t.Fatalf("expected metric taken without auto-handoff on ZDR-blocked session, got %+v", acks)
+	}
+
+	// 1f. pickFailoverTargetFromCatalog: excludes non-ZDR when zdrRequired=true, allows when zdrRequired=false.
+	customCatalog := []domain.AvailableModel{
+		{ID: "gpt-5.3-codex", Rank: domain.AgentRank, Account: "openai", Tool: "codex"},
+	}
+	arb := domain.NewDefaultArbiter()
+	delete(arb.BackupProviders, "openai")
+	insts := []domain.Installation{{ID: 1, MachineID: 10, Tool: "codex"}}
+	if inst, mod := pickFailoverTargetFromCatalog(arb, map[string]domain.QuotaAccount{}, insts, customCatalog, 10, "anthropic", "claude-code", "claude-sonnet-5-5", true); inst != nil || mod != "" {
+		t.Fatalf("expected nil failover target when zdrRequired=true and only non-ZDR tool available, got (%v, %q)", inst, mod)
+	}
+	if inst, mod := pickFailoverTargetFromCatalog(arb, map[string]domain.QuotaAccount{}, insts, customCatalog, 10, "anthropic", "claude-code", "claude-sonnet-5-5", false); inst == nil || inst.Tool != "codex" || mod != "gpt-5.3-codex" {
+		t.Fatalf("expected codex failover target when zdrRequired=false, got (%v, %q)", inst, mod)
+	}
+}
+
+func TestLaunchAuthZGuards(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 12, 7, 15, 0, 0, 0, time.UTC)
+	clk := &stubClock{now: now}
+	bus := &recordingEventBus{}
+
+	teamID := int64(42)
+	msgRepo := &lot1aMsgRepo{
+		threads: map[int64]domain.Thread{
+			10: {ID: 10, State: domain.ThreadStateOpen, Scope: domain.ThreadScopePersonal},
+			11: {ID: 11, State: domain.ThreadStateArchived, Scope: domain.ThreadScopePersonal},
+			12: {ID: 12, State: domain.ThreadStateOpen, Scope: domain.ThreadScopeTeam, TeamID: &teamID},
+		},
+		participants: map[[3]int64]bool{
+			{10, 5, 50}: true, // session 50 (agent 5) participates in thread 10
+		},
+	}
+	msgSvc := &MessagingService{repo: msgRepo}
+
+	orchRepo := &lot1aOrchRepo{
+		installations: []domain.Installation{
+			{
+				ID: 1, MachineID: 10, MachineName: "devbox", Tool: "claude-code",
+				Capabilities: []byte(`{"repositories":[{"name":"unapproved-repo","path":"/home/dev/unapproved-repo"}]}`),
+			},
+		},
+		liaisonIDs: map[int64]bool{99: true},
+	}
+	machRepo := &lot1aMachineRepo{
+		machines: map[string]domain.Machine{
+			"devbox": {ID: 10, OwnerUserID: 1, Name: "devbox"},
+		},
+	}
+	svc := NewOrchestrationService(stubTxManager{}, orchRepo, machRepo, nil, msgSvc, bus, clk)
+
+	// 2a. Liaison session refused 403 liaison_cannot_launch.
+	liaisonActor := domain.Actor{Kind: domain.ActorSession, UserID: 1, AgentID: 9, SessionID: 99, MachineName: "devbox"}
+	_, err := svc.LaunchSession(ctx, liaisonActor, LaunchSessionInput{ThreadID: 10, Machine: "devbox", Tool: "claude-code"})
+	assertRefusal(t, err, 403, domain.CodeLiaisonCannotLaunch)
+
+	// 2b. Archived thread refused 409 thread_archived.
+	op := domain.Actor{Kind: domain.ActorOperator, UserID: 1, UserLogin: "owner"}
+	_, err = svc.LaunchSession(ctx, op, LaunchSessionInput{ThreadID: 11, Machine: "devbox", Tool: "claude-code"})
+	assertRefusal(t, err, 409, apiv3.CodeThreadArchived)
+
+	// 2c. Team thread refused 409 team_thread.
+	_, err = svc.LaunchSession(ctx, op, LaunchSessionInput{ThreadID: 12, Machine: "devbox", Tool: "claude-code"})
+	assertRefusal(t, err, 409, domain.CodeTeamThreadLaunch)
+	_, err = svc.LaunchSession(ctx, op, LaunchSessionInput{
+		Machine:   "devbox",
+		Tool:      "claude-code",
+		NewThread: &NewThreadSpec{Subject: "Team launch", TeamID: &teamID},
+	})
+	assertRefusal(t, err, 409, domain.CodeTeamThreadLaunch)
+
+	// 2d. Non-participant session refused 403 not_participant.
+	outsider := domain.Actor{Kind: domain.ActorSession, UserID: 1, AgentID: 6, SessionID: 60, MachineName: "devbox"}
+	_, err = svc.LaunchSession(ctx, outsider, LaunchSessionInput{ThreadID: 10, Machine: "devbox", Tool: "claude-code"})
+	assertRefusal(t, err, 403, apiv3.CodeNotParticipant)
+
+	// 2e. Unapproved repository: operator gets 409 repository_needs_approval; agent session gets 403 repository_not_approved.
+	_, err = svc.LaunchSession(ctx, op, LaunchSessionInput{ThreadID: 10, Machine: "devbox", Tool: "claude-code", Repo: "unapproved-repo"})
+	assertRefusal(t, err, 409, apiv3.CodeRepositoryNeedsApproval)
+
+	participant := domain.Actor{Kind: domain.ActorSession, UserID: 1, AgentID: 5, SessionID: 50, MachineName: "devbox"}
+	_, err = svc.LaunchSession(ctx, participant, LaunchSessionInput{ThreadID: 10, Machine: "devbox", Tool: "claude-code", Repo: "unapproved-repo"})
+	assertRefusal(t, err, 403, apiv3.CodeRepositoryNotApproved)
+
+	// Confirm repository -> participant session launch succeeds.
+	orchRepo.choices = []domain.InventoryChoice{
+		{MachineID: 10, Kind: "repository", Key: "/home/dev/unapproved-repo", State: "confirmed"},
+	}
+	if _, err := svc.LaunchSession(ctx, participant, LaunchSessionInput{ThreadID: 10, Machine: "devbox", Tool: "claude-code", Repo: "unapproved-repo"}); err != nil {
+		t.Fatalf("LaunchSession after repo approval failed: %v", err)
+	}
+}
+
+func TestTerminateAuthZAndAgoraSeulMode(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 12, 7, 15, 0, 0, 0, time.UTC)
+	clk := &stubClock{now: now}
+	bus := &recordingEventBus{}
+
+	launcherSID := int64(100)
+	sessRepo := &lot1aSessionRepo{
+		sessions: map[int64]domain.SessionDetail{
+			100: {Session: domain.Session{ID: 100, AgentID: 1, Code: "coord", Adapter: "claude-code", LastSeenAt: now}, AgentName: "coord", AgentType: "claude-code", MachineID: 10, MachineName: "devbox", OwnerUserID: 1},
+			200: {Session: domain.Session{ID: 200, AgentID: 2, Code: "work1", Adapter: "claude-code", LastSeenAt: now}, AgentName: "worker", AgentType: "claude-code", MachineID: 10, MachineName: "devbox", OwnerUserID: 1},
+			300: {Session: domain.Session{ID: 300, AgentID: 3, Code: "dead1", Adapter: "claude-code", LastSeenAt: now.Add(-30 * time.Minute)}, AgentName: "stale", AgentType: "claude-code", MachineID: 10, MachineName: "devbox", OwnerUserID: 1},
+		},
+	}
+	orchRepo := &lot1aOrchRepo{
+		spawnActions: map[int64]domain.Action{
+			200: {ID: 55, RequesterSessionID: &launcherSID},
+		},
+		lineages: map[int64][]int64{
+			101: {101, 100}, // handoff successor of coordinator 100
+		},
+		termStates: map[int64]domain.SessionTerminationState{
+			100: {LastSeenAt: now},
+			200: {LastSeenAt: now},
+			300: {LastSeenAt: now.Add(-30 * time.Minute)},
+		},
+	}
+
+	svc := NewOrchestrationService(stubTxManager{}, orchRepo, nil, sessRepo, nil, bus, clk)
+
+	// Unrelated session 999 cannot kill worker 200 or coordinator 100.
+	outsider := domain.Actor{Kind: domain.ActorSession, UserID: 1, AgentID: 9, SessionID: 999}
+	_, err := svc.TerminateSession(ctx, outsider, 200, "nope")
+	assertRefusal(t, err, 403, domain.CodeNotLauncher)
+	_, err = svc.TerminateSession(ctx, outsider, 100, "nope")
+	assertRefusal(t, err, 403, domain.CodeNotLauncher)
+
+	// Worker 200 cannot kill its launcher (coordinator 100).
+	worker := domain.Actor{Kind: domain.ActorSession, UserID: 1, AgentID: 2, SessionID: 200}
+	_, err = svc.TerminateSession(ctx, worker, 100, "mutiny")
+	assertRefusal(t, err, 403, domain.CodeNotLauncher)
+
+	// Successor 101 of launcher 100 CAN kill worker 200.
+	successor := domain.Actor{Kind: domain.ActorSession, UserID: 1, AgentID: 1, SessionID: 101}
+	act, err := svc.TerminateSession(ctx, successor, 200, "batch done")
+	if err != nil {
+		t.Fatalf("successor terminate worker failed: %v", err)
+	}
+	if act.State != domain.ActionStateRequested {
+		t.Fatalf("live session terminate state = %q, want requested", act.State)
+	}
+
+	// Dead session 300 closes immediately in agora_seul mode.
+	op := domain.Actor{Kind: domain.ActorOperator, UserID: 1, UserLogin: "owner"}
+	deadAct, err := svc.TerminateSession(ctx, op, 300, "cleanup")
+	if err != nil {
+		t.Fatalf("dead session terminate failed: %v", err)
+	}
+	if deadAct.State != domain.ActionStateDone || deadAct.FinishedAt == nil {
+		t.Fatalf("expected agora_seul action state=done with FinishedAt, got state=%q finished=%v", deadAct.State, deadAct.FinishedAt)
+	}
+	var params map[string]any
+	_ = json.Unmarshal(deadAct.Parameters, &params)
+	if params["mode"] != domain.TerminateModeAgoraOnly {
+		t.Fatalf("expected mode=%q, got %v", domain.TerminateModeAgoraOnly, params["mode"])
+	}
+	if sessRepo.closed[300] != "detached" {
+		t.Fatalf("expected session 300 closed as detached, got %q", sessRepo.closed[300])
+	}
+	if len(orchRepo.removedSessions) != 1 || orchRepo.removedSessions[0] != 300 {
+		t.Fatalf("expected session 300 removed from open threads, got %v", orchRepo.removedSessions)
+	}
+}
+
+func TestAnnounceTurnWaitAuthZ(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 12, 7, 15, 0, 0, 0, time.UTC)
+	clk := &stubClock{now: now}
+
+	msgRepo := &lot1aMsgRepo{
+		threads: map[int64]domain.Thread{
+			77: {ID: 77, State: domain.ThreadStateOpen, Scope: domain.ThreadScopePersonal},
+		},
+		messages: map[int64]domain.Message{
+			501: {ID: 501, ThreadID: 77},
+		},
+		participants: map[[3]int64]bool{
+			{77, 20, 200}: true, // session 200 participates in thread 77
+		},
+	}
+	msgSvc := &MessagingService{repo: msgRepo}
+	sessRepo := &lot1aSessionRepo{
+		sessions: map[int64]domain.SessionDetail{
+			200: {Session: domain.Session{ID: 200, AgentID: 20, Code: "m200a"}, AgentName: "member", MachineID: 10, MachineName: "devbox", OwnerUserID: 1},
+			201: {Session: domain.Session{ID: 201, AgentID: 21, Code: "o201a"}, AgentName: "outsider", MachineID: 10, MachineName: "devbox", OwnerUserID: 1},
+		},
+	}
+	orchRepo := &lot1aOrchRepo{}
+	svc := NewOrchestrationService(stubTxManager{}, orchRepo, nil, sessRepo, msgSvc, nil, clk)
+
+	machActor := domain.Actor{Kind: domain.ActorMachine, UserID: 1, MachineID: 10, MachineName: "devbox"}
+
+	// Non-participant session refused 403 not_participant.
+	_, err := svc.AnnounceTurnWait(ctx, machActor, 201, []int64{501}, now)
+	assertRefusal(t, err, 403, apiv3.CodeNotParticipant)
+
+	// Participant session allowed.
+	lineID, err := svc.AnnounceTurnWait(ctx, machActor, 200, []int64{501}, now)
+	if err != nil || lineID <= 0 {
+		t.Fatalf("AnnounceTurnWait for participant failed: lineID=%d err=%v", lineID, err)
+	}
+}

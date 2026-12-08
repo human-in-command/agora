@@ -41,7 +41,7 @@ RUN apk add --no-cache ca-certificates tzdata && \
     adduser -u "${UID}" -G agora -D -s /sbin/nologin agora
 
 COPY --from=builder /out/agora-server /usr/local/bin/agora-server
-COPY --chown=agora:agora sentinel_agora/v2/static/ /app/static/
+COPY --chown=agora:agora web/ /app/static/
 
 ENV AGORA_LISTEN_ADDR=0.0.0.0:8080 \
     AGORA_STATIC_DIR=/app/static

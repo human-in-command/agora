@@ -70,7 +70,7 @@ func TestHandoffHelpSaysModelAndEffort(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The options are shown under their English flag, whatever the wording.
-	for _, name := range []string{"tool", "model", "effort"} {
+	for _, name := range []string{"tool", "model", "effort", "level"} {
 		flag := ""
 		for _, o := range c.Opts {
 			if o.Name == name {
@@ -80,5 +80,40 @@ func TestHandoffHelpSaysModelAndEffort(t *testing.T) {
 		if flag == "" || !strings.Contains(help, flag+" ") {
 			t.Errorf("help handoff: the option %s (%s) is missing:\n%s", name, flag, help)
 		}
+	}
+}
+
+func TestHandoffLevelOption(t *testing.T) {
+	g, err := grammar.Embedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := g.Parse([]string{"handoff", "2643", "--level", "coordinator"})
+	if err != nil {
+		t.Fatalf("parse --level coordinator: %v", err)
+	}
+	c := HandoffBody(A(r.Args))
+	if c == nil || c.Get("level") != "coordinator" || c.Has("tool") || c.Has("model") {
+		t.Fatalf("body for --level coordinator: %+v", c)
+	}
+
+	r, err = g.Parse([]string{"handoff", "2643", "--level", "helper"})
+	if err != nil {
+		t.Fatalf("parse --level helper: %v", err)
+	}
+	if c := HandoffBody(A(r.Args)); c == nil || c.Get("level") != "helper" {
+		t.Fatalf("body for --level helper: %+v", c)
+	}
+
+	r, err = g.Parse([]string{"relais", "2643", "--niveau", "coordinateur"})
+	if err != nil {
+		t.Fatalf("parse --niveau coordinateur: %v", err)
+	}
+	if c := HandoffBody(A(r.Args)); c == nil || c.Get("level") != "coordinator" {
+		t.Fatalf("body for --niveau coordinateur: %+v", c)
+	}
+
+	if _, err := g.Parse([]string{"handoff", "2643", "--level", "invalid-class"}); err == nil {
+		t.Fatal("expected parse error for unknown --level class")
 	}
 }

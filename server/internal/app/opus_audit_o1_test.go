@@ -8,10 +8,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"net"
-	"os"
-	"os/exec"
-	"strings"
 	"testing"
 	"time"
 
@@ -20,84 +16,12 @@ import (
 	"agora/server/internal/adapters/postgres"
 	"agora/server/internal/domain"
 	"agora/server/internal/ports"
+	"agora/server/internal/testpg"
 )
 
 func startAuditTestPostgres(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-
-	if dsn := os.Getenv("AGORA_TEST_POSTGRES_DSN"); dsn != "" {
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		defer cancel()
-		pool, err := postgres.NewPool(ctx, dsn)
-		if err != nil {
-			t.Fatalf("connect AGORA_TEST_POSTGRES_DSN: %v", err)
-		}
-		if err := postgres.Migrate(ctx, pool); err != nil {
-			pool.Close()
-			t.Fatalf("migrate: %v", err)
-		}
-		t.Cleanup(pool.Close)
-		return pool
-	}
-
-	if _, err := exec.LookPath("docker"); err != nil {
-		t.Skip("skipping postgres integration test: AGORA_TEST_POSTGRES_DSN not set and docker not found")
-	}
-	if err := exec.Command("docker", "info").Run(); err != nil {
-		t.Skipf("skipping postgres integration test: docker unavailable: %v", err)
-	}
-
-	const password = "agora_audit_test_pw"
-	cmd := exec.Command(
-		"docker", "run", "--rm", "-d", "-P",
-		"-e", "POSTGRES_USER=agora",
-		"-e", "POSTGRES_PASSWORD="+password,
-		"-e", "POSTGRES_DB=agora_test",
-		"postgres:16-alpine",
-	)
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Skipf("skipping postgres integration test: docker run failed: %v (%s)", err, strings.TrimSpace(string(out)))
-	}
-	outLines := strings.Split(strings.TrimSpace(string(out)), "\n")
-	containerID := strings.TrimSpace(outLines[len(outLines)-1])
-	t.Cleanup(func() {
-		_ = exec.Command("docker", "rm", "-f", containerID).Run()
-	})
-
-	portOut, err := exec.Command("docker", "port", containerID, "5432/tcp").CombinedOutput()
-	if err != nil {
-		t.Fatalf("docker port: %v (%s)", err, string(portOut))
-	}
-	line := strings.Split(strings.TrimSpace(string(portOut)), "\n")[0]
-	_, port, err := net.SplitHostPort(strings.TrimSpace(line))
-	if err != nil {
-		t.Fatalf("parse docker port %q: %v", line, err)
-	}
-	dsn := fmt.Sprintf("postgres://agora:%s@127.0.0.1:%s/agora_test?sslmode=disable", password, port)
-
-	var pool *pgxpool.Pool
-	deadline := time.Now().Add(30 * time.Second)
-	for time.Now().Before(deadline) {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		pool, err = postgres.NewPool(ctx, dsn)
-		cancel()
-		if err == nil {
-			break
-		}
-		time.Sleep(300 * time.Millisecond)
-	}
-	if err != nil {
-		t.Fatalf("postgres container never became ready: %v", err)
-	}
-	t.Cleanup(pool.Close)
-
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	if err := postgres.Migrate(ctx, pool); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
-	return pool
+	return testpg.NewDatabase(t)
 }
 
 func randomAuditSuffix(t *testing.T) string {
@@ -504,7 +428,7 @@ func TestWithoutThreadWarnedAtSeparateFromEndPromptAtPostgres(t *testing.T) {
 		INSERT INTO sessions (agent_id, code, adapter, wake_mode, started_at, last_seen_at)
 		VALUES ($1, $2, 'claude-code', 'push', $3, $3)
 		RETURNING id
-	`, agentID, "w"+suf[:4], t0).Scan(&sessionID); err != nil {
+	`, agentID, "w"+suf[:4], t0.Add(-15*time.Minute)).Scan(&sessionID); err != nil {
 		t.Fatalf("insert session: %v", err)
 	}
 	if err := pool.QueryRow(ctx, `

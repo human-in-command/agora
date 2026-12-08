@@ -135,7 +135,7 @@ func (c *Claude) FixSignal(sig contract.Signal) contract.Signal {
 func (c *Claude) birth(sig contract.Signal) int64 {
 	n, reason := JobAction(c.root, sig.Job, sig.Key)
 	if n > 0 {
-		c.journal("naissance : action %d (CLAUDE_JOB_DIR, job %s)", n, sig.Job)
+		c.journal("spawn: action %d (CLAUDE_JOB_DIR, job %s)", n, sig.Job)
 	} else {
 		c.journal("unknown spawn origin at startup (%s)", reason)
 	}

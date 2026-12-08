@@ -8,21 +8,18 @@ import (
 	"io"
 	"log/slog"
 	"mime/multipart"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/textproto"
-	"os/exec"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"agora/server/internal/adapters/postgres"
 	"agora/server/internal/app"
 	"agora/server/internal/domain"
+	"agora/server/internal/testpg"
 )
 
 func TestWakeupScheduleSpecToEveryTimesUnit(t *testing.T) {
@@ -95,57 +92,8 @@ func (b *syncedLogBuffer) String() string {
 }
 
 func TestBlindspotParityGapsIntegration(t *testing.T) {
-	if _, err := exec.LookPath("docker"); err != nil {
-		t.Skip("skipping integration test: docker not found")
-	}
-	if err := exec.Command("docker", "info").Run(); err != nil {
-		t.Skipf("skipping integration test: docker daemon unavailable: %v", err)
-	}
-
-	const pgPass = "agora_f2_pass"
-	pgOut, err := exec.Command(
-		"docker", "run", "--rm", "-d", "-P",
-		"-e", "POSTGRES_USER=agora",
-		"-e", "POSTGRES_PASSWORD="+pgPass,
-		"-e", "POSTGRES_DB=agora_f2",
-		"postgres:17-alpine",
-		"-c", "fsync=off", "-c", "synchronous_commit=off",
-	).CombinedOutput()
-	if err != nil {
-		t.Skipf("failed to start postgres container: %v (%s)", err, strings.TrimSpace(string(pgOut)))
-	}
-	pgContainer := strings.TrimSpace(string(pgOut))
-	t.Cleanup(func() { _ = exec.Command("docker", "rm", "-f", pgContainer).Run() })
-
-	pgPortOut, err := exec.Command("docker", "port", pgContainer, "5432/tcp").CombinedOutput()
-	if err != nil {
-		t.Fatalf("docker port postgres: %v", err)
-	}
-	_, pgPort, err := net.SplitHostPort(strings.TrimSpace(strings.Split(string(pgPortOut), "\n")[0]))
-	if err != nil {
-		t.Fatalf("parse postgres port: %v", err)
-	}
-	dsn := fmt.Sprintf("postgres://agora:%s@127.0.0.1:%s/agora_f2?sslmode=disable", pgPass, pgPort)
-
 	ctx := context.Background()
-	var pool *pgxpool.Pool
-	deadline := time.Now().Add(30 * time.Second)
-	for time.Now().Before(deadline) {
-		p, pErr := postgres.NewPool(ctx, dsn)
-		if pErr == nil {
-			pool = p
-			break
-		}
-		time.Sleep(250 * time.Millisecond)
-	}
-	if pool == nil {
-		t.Fatalf("postgres container did not become ready in time")
-	}
-	t.Cleanup(pool.Close)
-
-	if err := postgres.Migrate(ctx, pool); err != nil {
-		t.Fatalf("postgres.Migrate: %v", err)
-	}
+	pool := testpg.NewDatabase(t)
 
 	clk := &mutableTestClock{now: time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)}
 	txMgr := postgres.NewTxManager(pool)
@@ -400,9 +348,9 @@ func TestBlindspotParityGapsIntegration(t *testing.T) {
 	}
 
 	accResp, accBody := doJSON(http.MethodPut, fmt.Sprintf("/api/v3/threads/%d/access", threadID), map[string]any{
-		"access": "free",
+		"access": "invitation",
 	}, sessHeaders, nil)
-	if accResp.StatusCode != http.StatusOK || accBody["access"] != "free" || accBody["changed"] != true {
+	if accResp.StatusCode != http.StatusOK || accBody["access"] != "invitation" || accBody["changed"] != true {
 		t.Fatalf("PUT thread access status=%d body=%v", accResp.StatusCode, accBody)
 	}
 
@@ -440,20 +388,69 @@ func TestBlindspotParityGapsIntegration(t *testing.T) {
 	if hideResp.StatusCode != http.StatusOK || hideBody["hidden"] != true || hideBody["already"] != false {
 		t.Fatalf("hide message status=%d body=%v", hideResp.StatusCode, hideBody)
 	}
+	// Hide response must return author as an identity object (not a bare string)
+	// and expose hidden_at / hidden_by matching GET /messages?hidden=true.
+	hideAuthor, ok := hideBody["author"].(map[string]any)
+	if !ok || hideAuthor["handle"] == "" {
+		t.Fatalf("hide response author must be an identity object, got %T (%v)", hideBody["author"], hideBody["author"])
+	}
+	if hideBody["hidden_at"] == nil || hideBody["hidden_at"] == "" {
+		t.Fatalf("hide response missing hidden_at: %v", hideBody)
+	}
+	hideBy, ok := hideBody["hidden_by"].(string)
+	if !ok || hideBy == "" {
+		t.Fatalf("hide response missing hidden_by: %v", hideBody)
+	}
+	listHiddenResp, listHiddenBody := doJSON(http.MethodGet, fmt.Sprintf("/api/v3/threads/%d/messages?after=0&hidden=true", threadID), nil, sessHeaders, nil)
+	if listHiddenResp.StatusCode != http.StatusOK {
+		t.Fatalf("GET messages?hidden=true status=%d body=%v", listHiddenResp.StatusCode, listHiddenBody)
+	}
+	var listedMsg map[string]any
+	items, _ := listHiddenBody["items"].([]any)
+	for _, raw := range items {
+		m, _ := raw.(map[string]any)
+		if int64(m["id"].(float64)) == msgID {
+			listedMsg = m
+			break
+		}
+	}
+	if listedMsg == nil {
+		t.Fatalf("hidden message %d not found in GET /messages?hidden=true", msgID)
+	}
+	listedAuthor, ok := listedMsg["author"].(map[string]any)
+	if !ok || listedAuthor["handle"] != hideAuthor["handle"] {
+		t.Fatalf("hide author %v does not match GET /messages author %v", hideAuthor, listedMsg["author"])
+	}
+	if listedMsg["hidden_by"] != hideBody["hidden_by"] || listedMsg["hidden_at"] != hideBody["hidden_at"] {
+		t.Fatalf("hide response (hidden_by=%v hidden_at=%v) does not match GET /messages (hidden_by=%v hidden_at=%v)",
+			hideBody["hidden_by"], hideBody["hidden_at"], listedMsg["hidden_by"], listedMsg["hidden_at"])
+	}
 	// Repeating hide is idempotent (`already: true`).
 	hideAgainResp, hideAgainBody := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/messages/%d/hide", threadID, msgID), nil, sessHeaders, nil)
 	if hideAgainResp.StatusCode != http.StatusOK || hideAgainBody["already"] != true {
 		t.Fatalf("repeat hide status=%d body=%v", hideAgainResp.StatusCode, hideAgainBody)
 	}
-	// Unhide restores it.
+	// Unhide restores it and clears hidden_at / hidden_by while keeping the author identity object.
 	unhideResp, unhideBody := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/messages/%d/unhide", threadID, msgID), nil, sessHeaders, nil)
 	if unhideResp.StatusCode != http.StatusOK || unhideBody["hidden"] != false || unhideBody["already"] != false {
 		t.Fatalf("unhide message status=%d body=%v", unhideResp.StatusCode, unhideBody)
+	}
+	if unhideAuthor, ok := unhideBody["author"].(map[string]any); !ok || unhideAuthor["handle"] != hideAuthor["handle"] {
+		t.Fatalf("unhide response author must be an identity object matching %v, got %T (%v)", hideAuthor["handle"], unhideBody["author"], unhideBody["author"])
+	}
+	if unhideBody["hidden_at"] != nil || unhideBody["hidden_by"] != nil {
+		t.Fatalf("unhide response must clear hidden_at/hidden_by, got hidden_at=%v hidden_by=%v", unhideBody["hidden_at"], unhideBody["hidden_by"])
 	}
 	// DELETE soft-hides it as well (UI contract).
 	delResp, delBody := doJSON(http.MethodDelete, fmt.Sprintf("/api/v3/threads/%d/messages/%d?reason=cleanup", threadID, msgID), nil, opHeaders, opCookies)
 	if delResp.StatusCode != http.StatusOK || delBody["hidden"] != true {
 		t.Fatalf("DELETE message status=%d body=%v", delResp.StatusCode, delBody)
+	}
+	if _, ok := delBody["author"].(map[string]any); !ok {
+		t.Fatalf("DELETE response author must be an identity object, got %T (%v)", delBody["author"], delBody["author"])
+	}
+	if delBody["hidden_by"] == nil || delBody["hidden_by"] == "" {
+		t.Fatalf("DELETE response missing hidden_by: %v", delBody)
 	}
 
 	// --- 5. Request detail: GET /api/v3/requests/{message_id} ---

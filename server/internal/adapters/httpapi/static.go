@@ -14,6 +14,18 @@ func init() {
 	_ = mime.AddExtensionType(".webmanifest", "application/manifest+json")
 }
 
+// uiContentSecurityPolicy restricts the main UI and guest gateway pages to
+// self-hosted assets and disallows framing. The four style-src SHA-256 hashes
+// match the frozen <style> blocks injected at load time by the vendored 3D
+// graph library (empty element on insertion, tooltip, nav info, graph cursors).
+const uiContentSecurityPolicy = "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data: https:; " +
+	"style-src 'self' " +
+	"'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=' " +
+	"'sha256-9xjtvxMT1ApHlgn9ohbh2FNfvK5Tqtzy94BjfXBeMSY=' " +
+	"'sha256-yfc2FhpkFR0EAy3T+zDsaAFGXSP9B3ELNvaJKDzNhkk=' " +
+	"'sha256-0/4q5IwejFb2zgHlQwwtwmGHS8ZbXE1kmz/TkRFlZ7M='; " +
+	"font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+
 // formerScreens maps legacy or localized screen roots to their canonical SPA root.
 var formerScreens = map[string]string{
 	"pourtoi":        "",
@@ -29,13 +41,15 @@ var formerScreens = map[string]string{
 	"depots":         "projects",
 	"repositories":   "projects",
 	"personnes":      "people",
+	"teams":          "people",
+	"equipes":        "people",
 	"connexions":     "logins",
 }
 
 func isReservedPath(path string) bool {
 	for _, prefix := range []string{
 		"/api", "/v2", "/static", "/docs", "/redoc", "/openapi.json",
-		"/sw.js", "/favicon.ico", "/guest", "/passerelle", "/healthz", "/readyz", "/metrics",
+		"/sw.js", "/favicon.ico", "/guest", "/gateway", "/passerelle", "/healthz", "/readyz", "/metrics",
 	} {
 		if path == prefix || strings.HasPrefix(path, prefix+"/") {
 			return true
@@ -84,6 +98,7 @@ func (rt *Router) registerStaticRoutes() {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("Content-Security-Policy", uiContentSecurityPolicy)
 		http.ServeFile(w, r, indexPath)
 	})
 
@@ -99,13 +114,14 @@ func (rt *Router) registerStaticRoutes() {
 			w.Header().Set("X-Content-Type-Options", "nosniff")
 			w.Header().Set("X-Frame-Options", "DENY")
 			w.Header().Set("Referrer-Policy", "no-referrer")
+			w.Header().Set("Content-Security-Policy", uiContentSecurityPolicy)
 			w.Header().Set("X-Robots-Tag", "noindex, nofollow")
 			http.ServeFile(w, r, guestIndexPath)
 		})
 		rt.mux.Handle("GET /guest", guestHandler)
-		rt.mux.Handle("GET /guest/", guestHandler)
+		rt.mux.Handle("GET /guest/{$}", guestHandler)
 		rt.mux.Handle("GET /passerelle", guestHandler)
-		rt.mux.Handle("GET /passerelle/", guestHandler)
+		rt.mux.Handle("GET /passerelle/{$}", guestHandler)
 	}
 
 	// PWA icons live in staticDir/pwa/icons/ and are referenced under /static/icons/.
@@ -213,6 +229,8 @@ func (rt *Router) registerStaticRoutes() {
 		"activity",
 		"settings",
 		"admin",
+		"admin-token",
+		"document",
 	}
 	rt.mux.Handle("GET /{$}", indexHandler)
 	for _, root := range spaRoots {

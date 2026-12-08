@@ -6,6 +6,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base32"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -13,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"agora/server/internal/domain"
 	"agora/server/internal/ports"
@@ -27,10 +29,21 @@ type ContentService struct {
 	tx             ports.TxManager
 	repo           ports.ContentRepository
 	objects        ports.ObjectStore
+	bus            ports.EventBus
 	clock          ports.Clock
 	secretKeys     domain.SecretKeyRing
 	pendingCodesMu sync.RWMutex
 	pendingCodes   map[int64]string
+}
+
+// SetEventBus attaches a real-time EventBus so targeted deck breadcrumbs wake
+// the recipient's connector immediately on machine_<id>.
+func (s *ContentService) SetEventBus(bus ports.EventBus) {
+	s.bus = bus
+}
+
+type agentMachineResolver interface {
+	GetAgentMachineID(ctx context.Context, agentID int64) (int64, error)
 }
 
 // NewContentService wires a ContentService with its required ports and key ring.
@@ -124,10 +137,24 @@ type ReplaceDocumentResult struct {
 
 // UploadAttachmentInput carries parameters for uploading a binary attachment.
 type UploadAttachmentInput struct {
-	Name               string
-	ContentType        string
-	Data               []byte
+	Name        string
+	ContentType string
+	// Data holds a fully buffered payload. Prefer Body for large uploads.
+	Data []byte
+	// Body streams the payload to the object store without buffering it in
+	// memory. Size is the declared length, or -1 when unknown. Release, when set,
+	// frees the underlying source (for example a spooled multipart part).
+	Body               io.Reader
+	Size               int64
+	Release            func()
 	SkipCarrierMessage bool
+}
+
+// Close frees the streaming source of the upload, if any.
+func (in UploadAttachmentInput) Close() {
+	if in.Release != nil {
+		in.Release()
+	}
 }
 
 // CreateDeckInput carries parameters for creating a review deck.
@@ -187,21 +214,36 @@ type CreateGatewayInput struct {
 	Name           string
 	DurationHours  int
 	IncludeHistory *bool
+	Permissions    string
+}
+
+// GatewayAskInput carries parameters for a structured question from a guest gateway
+// to the thread's human participant(s).
+type GatewayAskInput struct {
+	Content     string
+	Summary     string
+	Options     []string
+	Recommended *int
 }
 
 // CreateGatewayResult pairs the created gateway record with its one-time code.
 type CreateGatewayResult struct {
 	Gateway domain.GatewayRecord
 	Code    string
+	Action  string
+	// Proposal is set instead of Gateway when an agent session asked and an
+	// operator still has to approve.
+	Proposal *domain.GatewayProposal
 }
 
 // GuestView holds the isolated thread projection returned to a guest gateway.
 type GuestView struct {
-	Gateway   domain.GatewayRecord
-	Thread    domain.ThreadSummary
-	Messages  []domain.GatewayMessage
-	Documents []domain.Document
-	LastID    int64
+	Gateway       domain.GatewayRecord
+	Thread        domain.ThreadSummary
+	Messages      []domain.GatewayMessage
+	Documents     []domain.Document
+	LastID        int64
+	MoreRemaining bool
 }
 
 // ActivateGatewayResult returns the bearer gateway token and initial thread view.
@@ -426,14 +468,44 @@ func (s *ContentService) UploadAttachment(ctx context.Context, actor domain.Acto
 	if err != nil {
 		return domain.Attachment{}, err
 	}
-	if len(in.Data) == 0 {
+	tooLarge := func() error {
+		return domain.NewRefusal(
+			413,
+			apiv3.CodeAttachmentTooLarge,
+			"Attachment exceeds the 100 MiB size limit.",
+			"Reduce the file size below 100 MiB and retry.",
+		)
+	}
+	var (
+		header   []byte
+		body     io.Reader
+		declared int64
+	)
+	if in.Body != nil {
+		if in.Size > apiv3.AttachmentMaxBytes {
+			return domain.Attachment{}, tooLarge()
+		}
+		peek := make([]byte, attachmentSniffBytes)
+		n, rerr := io.ReadFull(in.Body, peek)
+		if rerr != nil && !errors.Is(rerr, io.EOF) && !errors.Is(rerr, io.ErrUnexpectedEOF) {
+			return domain.Attachment{}, fmt.Errorf("read attachment header: %w", rerr)
+		}
+		header = peek[:n]
+		declared = in.Size
+		body = io.MultiReader(bytes.NewReader(header), in.Body)
+	} else {
+		header = in.Data
+		declared = int64(len(in.Data))
+		body = bytes.NewReader(in.Data)
+	}
+	if len(header) == 0 {
 		return domain.Attachment{}, domain.InvalidInput(
 			apiv3.CodeEmptyAttachment,
 			"Attachment body cannot be empty.",
 			"Provide non-empty file content.",
 		)
 	}
-	if int64(len(in.Data)) > apiv3.AttachmentMaxBytes {
+	if declared > apiv3.AttachmentMaxBytes {
 		return domain.Attachment{}, domain.NewRefusal(
 			413,
 			apiv3.CodeAttachmentTooLarge,
@@ -445,7 +517,8 @@ func (s *ContentService) UploadAttachment(ctx context.Context, actor domain.Acto
 	if ref != nil {
 		return domain.Attachment{}, ref
 	}
-	contentType := domain.NormalizeAttachmentContentType(in.ContentType)
+	// Never trust client-supplied Content-Type: detect strictly from magic bytes / UTF-8 text.
+	contentType := domain.DetectAttachmentContentType(header)
 
 	keyRand, err := randomHex(16)
 	if err != nil {
@@ -458,9 +531,18 @@ func (s *ContentService) UploadAttachment(ctx context.Context, actor domain.Acto
 	objectKey := fmt.Sprintf("threads/%d/%s%s", threadID, keyRand, ext)
 
 	// Upload binary payload to S3/MinIO outside the database transaction.
-	meta, err := s.objects.Put(ctx, objectKey, contentType, int64(len(in.Data)), bytes.NewReader(in.Data))
+	if in.Body != nil {
+		// Never store more than the ceiling, even when the declared size lies.
+		body = &ceilingReader{r: body, remaining: apiv3.AttachmentMaxBytes + 1}
+	}
+	meta, err := s.objects.Put(ctx, objectKey, contentType, declared, body)
 	if err != nil {
+		_ = s.objects.Delete(ctx, objectKey)
 		return domain.Attachment{}, fmt.Errorf("store attachment object: %w", err)
+	}
+	if meta.SizeBytes > apiv3.AttachmentMaxBytes {
+		_ = s.objects.Delete(ctx, objectKey)
+		return domain.Attachment{}, tooLarge()
 	}
 
 	now := s.clock.Now().UTC()
@@ -510,27 +592,62 @@ func (s *ContentService) ListAttachments(ctx context.Context, actor domain.Actor
 	return s.repo.ListAttachments(ctx, threadID, includeArchived, clampLimit(limit))
 }
 
+// GetAttachmentMetadata verifies thread readability and returns attachment
+// metadata without opening the underlying object stream.
+func (s *ContentService) GetAttachmentMetadata(ctx context.Context, actor domain.Actor, threadID, attID int64) (domain.Attachment, error) {
+	if _, err := s.requireThreadReadable(ctx, actor, threadID); err != nil {
+		return domain.Attachment{}, err
+	}
+	att, err := s.repo.GetAttachment(ctx, threadID, attID)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return domain.Attachment{}, domain.NotFound(apiv3.CodeAttachmentMissing, "Attachment not found.", "Verify the attachment ID.")
+		}
+		return domain.Attachment{}, err
+	}
+	return att, nil
+}
+
+// GetAttachmentMetadataByToken returns attachment metadata after the HTTP
+// layer has verified a short-lived HMAC token bound to (threadID, attID).
+func (s *ContentService) GetAttachmentMetadataByToken(ctx context.Context, threadID, attID int64) (domain.Attachment, error) {
+	att, err := s.repo.GetAttachment(ctx, threadID, attID)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return domain.Attachment{}, domain.NotFound(apiv3.CodeAttachmentMissing, "Attachment not found.", "Verify the attachment ID.")
+		}
+		return domain.Attachment{}, err
+	}
+	return att, nil
+}
+
+// OpenAttachmentObject opens the object stream for a previously resolved attachment.
+func (s *ContentService) OpenAttachmentObject(ctx context.Context, att domain.Attachment) (io.ReadCloser, error) {
+	if s.objects == nil {
+		return nil, fmt.Errorf("object store is not configured")
+	}
+	rc, _, err := s.objects.Get(ctx, att.ObjectKey)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return nil, domain.NotFound(apiv3.CodeAttachmentMissing, "Attachment object is missing from storage.", "Re-upload the attachment.")
+		}
+		return nil, fmt.Errorf("read attachment object: %w", err)
+	}
+	return rc, nil
+}
+
 // DownloadAttachment returns the attachment metadata and an open stream from ObjectStore.
 func (s *ContentService) DownloadAttachment(ctx context.Context, actor domain.Actor, threadID, attID int64) (domain.Attachment, io.ReadCloser, error) {
 	if s.objects == nil {
 		return domain.Attachment{}, nil, fmt.Errorf("object store is not configured")
 	}
-	if _, err := s.requireThreadReadable(ctx, actor, threadID); err != nil {
+	att, err := s.GetAttachmentMetadata(ctx, actor, threadID, attID)
+	if err != nil {
 		return domain.Attachment{}, nil, err
 	}
-	att, err := s.repo.GetAttachment(ctx, threadID, attID)
+	rc, err := s.OpenAttachmentObject(ctx, att)
 	if err != nil {
-		if errors.Is(err, domain.ErrNotFound) {
-			return domain.Attachment{}, nil, domain.NotFound(apiv3.CodeAttachmentMissing, "Attachment not found.", "Verify the attachment ID.")
-		}
 		return domain.Attachment{}, nil, err
-	}
-	rc, _, err := s.objects.Get(ctx, att.ObjectKey)
-	if err != nil {
-		if errors.Is(err, domain.ErrNotFound) {
-			return domain.Attachment{}, nil, domain.NotFound(apiv3.CodeAttachmentMissing, "Attachment object is missing from storage.", "Re-upload the attachment.")
-		}
-		return domain.Attachment{}, nil, fmt.Errorf("read attachment object: %w", err)
 	}
 	return att, rc, nil
 }
@@ -541,19 +658,13 @@ func (s *ContentService) DownloadAttachmentByToken(ctx context.Context, threadID
 	if s.objects == nil {
 		return domain.Attachment{}, nil, fmt.Errorf("object store is not configured")
 	}
-	att, err := s.repo.GetAttachment(ctx, threadID, attID)
+	att, err := s.GetAttachmentMetadataByToken(ctx, threadID, attID)
 	if err != nil {
-		if errors.Is(err, domain.ErrNotFound) {
-			return domain.Attachment{}, nil, domain.NotFound(apiv3.CodeAttachmentMissing, "Attachment not found.", "Verify the attachment ID.")
-		}
 		return domain.Attachment{}, nil, err
 	}
-	rc, _, err := s.objects.Get(ctx, att.ObjectKey)
+	rc, err := s.OpenAttachmentObject(ctx, att)
 	if err != nil {
-		if errors.Is(err, domain.ErrNotFound) {
-			return domain.Attachment{}, nil, domain.NotFound(apiv3.CodeAttachmentMissing, "Attachment object is missing from storage.", "Re-upload the attachment.")
-		}
-		return domain.Attachment{}, nil, fmt.Errorf("read attachment object: %w", err)
+		return domain.Attachment{}, nil, err
 	}
 	return att, rc, nil
 }
@@ -748,6 +859,19 @@ func (s *ContentService) SetDeckReady(ctx context.Context, actor domain.Actor, t
 	return res, nil
 }
 
+// GetBlockDetail returns a block with author, section, remarks and open proposals.
+// Callers must have authorised thread access beforehand.
+func (s *ContentService) GetBlockDetail(ctx context.Context, threadID, blockID int64) (domain.Block, error) {
+	b, err := s.repo.GetBlockDetail(ctx, threadID, blockID)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return domain.Block{}, domain.NotFound(apiv3.CodeNotFound, "Block not found.", "Verify the block ID.")
+		}
+		return domain.Block{}, err
+	}
+	return b, nil
+}
+
 // AddBlock appends a new block to an existing review deck.
 func (s *ContentService) AddBlock(ctx context.Context, actor domain.Actor, threadID, deckID int64, in AddBlockInput) (domain.Block, error) {
 	_, agentID, sessionID, err := s.requireThreadWriter(ctx, actor, threadID)
@@ -878,7 +1002,13 @@ func (s *ContentService) AddBlock(ctx context.Context, actor domain.Actor, threa
 				targetPos = anchor.Position + 1
 			}
 		}
+		var initialStatus *string
+		if blockType != "section" {
+			st := "to_review"
+			initialStatus = &st
+		}
 		b, err := s.repo.CreateBlock(txCtx, domain.Block{
+			Status:         initialStatus,
 			DeckID:         deckID,
 			ThreadID:       threadID,
 			Position:       targetPos,
@@ -913,11 +1043,15 @@ func (s *ContentService) SetBlockStatus(ctx context.Context, actor domain.Actor,
 			"Use the operator UI endpoint with human operator authentication.",
 		)
 	}
-	if _, err := s.repo.GetThreadSummary(ctx, threadID); err != nil {
-		if errors.Is(err, domain.ErrNotFound) {
-			return domain.Block{}, domain.NotFound(apiv3.CodeNotFound, "Thread not found.", "Verify the thread ID.")
-		}
+	thread, err := s.requireThreadReadable(ctx, actor, threadID)
+	if err != nil {
 		return domain.Block{}, err
+	}
+	if thread.State == "closed" {
+		return domain.Block{}, domain.Conflict(apiv3.CodeThreadClosed, "Thread is closed.", "Reopen the thread first.")
+	}
+	if thread.State == "archived" {
+		return domain.Block{}, domain.Conflict(apiv3.CodeThreadArchived, "Thread is archived.", "Archived threads are read-only.")
 	}
 
 	var statusPtr *string
@@ -940,7 +1074,7 @@ func (s *ContentService) SetBlockStatus(ctx context.Context, actor domain.Actor,
 
 	now := s.clock.Now().UTC()
 	var updated domain.Block
-	err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
 		humanAgentID, err := s.repo.EnsureHumanAgent(txCtx, actor.UserID, actor.UserLogin, now)
 		if err != nil {
 			return err
@@ -952,30 +1086,46 @@ func (s *ContentService) SetBlockStatus(ctx context.Context, actor domain.Actor,
 			}
 			return err
 		}
+		deck, err := s.repo.GetDeck(txCtx, threadID, blk.DeckID, true)
+		if err != nil {
+			if errors.Is(err, domain.ErrNotFound) {
+				return domain.NotFound(apiv3.CodeNotFound, "Deck not found.", "Verify the deck ID.")
+			}
+			return err
+		}
+		if deck.ArchivedAt != nil {
+			return domain.Conflict(apiv3.CodeDocumentArchived, "Cannot set verdict on a block in an archived deck.", "Restore the deck first.")
+		}
 		if blk.ArchivedAt != nil {
 			return domain.Conflict(apiv3.CodeBlockArchived, "Cannot set verdict on an archived block.", "Restore the block first.")
 		}
-		if statusPtr != nil {
-			deck, err := s.repo.GetDeck(txCtx, threadID, blk.DeckID, true)
-			if err != nil {
-				return err
+		if blk.Type == "section" {
+			return domain.InvalidInput(
+				apiv3.CodeInvalidField,
+				"Section blocks do not have a verdict status.",
+				"Set verdicts on text or attachment blocks instead.",
+				apiv3.FieldProblem{Name: "block_id", Problem: "section blocks do not have a status"},
+			)
+		}
+		if statusPtr != nil && *statusPtr != "to_review" {
+			choices := deck.Choices
+			if len(choices) == 0 && deck.Nature != "read" {
+				choices = domain.DefaultDeckChoices()
 			}
-			if len(deck.Choices) > 0 && *statusPtr != "to_review" {
-				allowed := false
-				for _, c := range deck.Choices {
-					if c.Key == *statusPtr || domain.NormalizeDeckChoiceKey(c.Key) == *statusPtr {
-						allowed = true
-						break
-					}
+			allowed := false
+			for _, c := range choices {
+				if c.Key == *statusPtr || domain.NormalizeDeckChoiceKey(c.Key) == *statusPtr {
+					allowed = true
+					break
 				}
-				if !allowed {
-					return domain.InvalidInput(
-						apiv3.CodeInvalidField,
-						fmt.Sprintf("Verdict %q is not among this deck's choices.", *statusPtr),
-						"Pick one of the deck's configured choice keys.",
-						apiv3.FieldProblem{Name: "status", Problem: "unknown choice key"},
-					)
-				}
+			}
+			if !allowed {
+				return domain.InvalidInput(
+					apiv3.CodeInvalidField,
+					fmt.Sprintf("Verdict %q is not among this deck's choices.", *statusPtr),
+					"Pick one of the deck's configured choice keys.",
+					apiv3.FieldProblem{Name: "status", Problem: "unknown choice key"},
+				)
 			}
 		}
 		b, err := s.repo.UpdateBlockStatus(txCtx, threadID, blockID, statusPtr, in.Version, humanAgentID, nil, now)
@@ -998,12 +1148,13 @@ func (s *ContentService) AddBlockRemark(ctx context.Context, actor domain.Actor,
 		return domain.BlockRemark{}, err
 	}
 	body := strings.TrimSpace(in.Body)
-	if len(body) < domain.RemarkBodyMinLen || len(body) > domain.RemarkBodyMaxLen {
+	bodyRunes := utf8.RuneCountInString(body)
+	if bodyRunes < domain.RemarkBodyMinLen || bodyRunes > domain.RemarkBodyMaxLen {
 		return domain.BlockRemark{}, domain.InvalidInput(
 			apiv3.CodeInvalidField,
-			"Remark body must be between 1 and 4,000 characters.",
-			"Provide a non-empty remark up to 4,000 characters.",
-			apiv3.FieldProblem{Name: "body", Problem: "must be between 1 and 4000 characters"},
+			"Remark body must be between 1 and 200,000 characters.",
+			"Provide a non-empty remark up to 200,000 characters.",
+			apiv3.FieldProblem{Name: "body", Problem: "must be between 1 and 200,000 characters"},
 		)
 	}
 
@@ -1044,6 +1195,11 @@ func (s *ContentService) AddBlockRemark(ctx context.Context, actor domain.Actor,
 			remarkRound = 1
 		}
 		bID := blk.ID
+		anchorVersion := in.AnchorVersion
+		if len(in.Anchor) > 0 && anchorVersion == nil && blk.Version > 0 {
+			v := blk.Version
+			anchorVersion = &v
+		}
 		rm, err := s.repo.CreateBlockRemark(txCtx, domain.BlockRemark{
 			BlockID:       &bID,
 			DeckID:        blk.DeckID,
@@ -1054,7 +1210,7 @@ func (s *ContentService) AddBlockRemark(ctx context.Context, actor domain.Actor,
 			ByAgent:       agentID,
 			BySession:     sessionID,
 			Anchor:        in.Anchor,
-			AnchorVersion: in.AnchorVersion,
+			AnchorVersion: anchorVersion,
 		}, now)
 		if err != nil {
 			return err
@@ -1185,25 +1341,270 @@ func (s *ContentService) ListBlockProposals(ctx context.Context, actor domain.Ac
 // --- Guest Gateways ---
 
 // CreateGateway issues a new code-based guest gateway scoped strictly to threadID.
+//
+// An operator gets the gateway immediately. A participating agent session only
+// files a proposal: no gateway row, code or access exists until an operator
+// approves it (see ApproveGatewayProposal).
 func (s *ContentService) CreateGateway(ctx context.Context, actor domain.Actor, threadID int64, in CreateGatewayInput) (CreateGatewayResult, error) {
 	if actor.Kind != domain.ActorOperator && !actor.CanAdmin() {
+		if actor.Kind == domain.ActorSession && actor.SessionID > 0 {
+			return s.proposeGateway(ctx, actor, threadID, in)
+		}
 		return CreateGatewayResult{}, domain.Forbidden(
 			apiv3.CodeNotOperator,
 			"Only an operator can create a guest gateway.",
 			"Authenticate as an operator to issue a guest gateway.",
 		)
 	}
-	name, ref := domain.ValidateGatewayName(in.Name)
-	if ref != nil {
-		return CreateGatewayResult{}, ref
-	}
+	return s.issueGateway(ctx, actor, threadID, in)
+}
+
+// gatewayDuration applies the default and the maximum to a requested duration.
+func gatewayDuration(hours int) time.Duration {
 	dur := domain.GatewayDefaultDuration
-	if in.DurationHours > 0 {
-		dur = time.Duration(in.DurationHours) * time.Hour
+	if hours > 0 {
+		dur = time.Duration(hours) * time.Hour
 	}
 	if dur > domain.GatewayMaxDuration {
 		dur = domain.GatewayMaxDuration
 	}
+	return dur
+}
+
+// proposeGateway records a pending gateway proposal for operator approval.
+func (s *ContentService) proposeGateway(ctx context.Context, actor domain.Actor, threadID int64, in CreateGatewayInput) (CreateGatewayResult, error) {
+	name, ref := domain.ValidateGatewayName(in.Name)
+	if ref != nil {
+		return CreateGatewayResult{}, ref
+	}
+	perms, ref := domain.ValidateGatewayPermissions(in.Permissions)
+	if ref != nil {
+		return CreateGatewayResult{}, ref
+	}
+	durH := int(gatewayDuration(in.DurationHours) / time.Hour)
+	includeHistory := true
+	if in.IncludeHistory != nil {
+		includeHistory = *in.IncludeHistory
+	}
+	now := s.clock.Now().UTC()
+	var out domain.GatewayProposal
+	err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		thread, err := s.requireThreadReadable(txCtx, actor, threadID)
+		if err != nil {
+			return err
+		}
+		if thread.State != "open" {
+			return domain.Conflict(apiv3.CodeThreadClosed, "Cannot propose a gateway on a closed thread.", "Reopen the thread first.")
+		}
+		agentID, sessionID := actor.AgentID, actor.SessionID
+		out, err = s.repo.CreateGatewayProposal(txCtx, domain.GatewayProposal{
+			ThreadID:         threadID,
+			Action:           "create",
+			Name:             name,
+			DurationHours:    durH,
+			IncludeHistory:   includeHistory,
+			Permissions:      perms,
+			RequesterAgentID: &agentID,
+			RequesterSession: &sessionID,
+			RequesterHandle:  actor.Handle(),
+		}, now)
+		if err != nil {
+			return err
+		}
+		content := fmt.Sprintf("%s proposed a guest gateway %q (%dh), waiting for operator approval", actor.Handle(), name, durH)
+		_, err = s.repo.AppendThreadSystemMessage(txCtx, thread, &agentID, &sessionID, content, "gateway_proposal", map[string]any{
+			"proposal_id": out.ID,
+			"action":      "create",
+			"name":        name,
+			"duration_h":  durH,
+			"permissions": perms,
+			"requester":   actor.Handle(),
+		}, now)
+		return err
+	})
+	if err != nil {
+		return CreateGatewayResult{}, err
+	}
+	return CreateGatewayResult{Proposal: &out}, nil
+}
+
+// ApproveGatewayProposal applies a pending gateway proposal (create, rearm,
+// extend, or revoke) and tells the thread. Any secret code is returned to the
+// approving operator only and never posted.
+func (s *ContentService) ApproveGatewayProposal(ctx context.Context, actor domain.Actor, proposalID int64) (CreateGatewayResult, error) {
+	if actor.Kind != domain.ActorOperator && !actor.CanAdmin() {
+		return CreateGatewayResult{}, domain.Forbidden(apiv3.CodeNotOperator, "Only an operator can approve a gateway proposal.", "Authenticate as an operator.")
+	}
+	var res CreateGatewayResult
+	err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		prop, err := s.lockPendingGatewayProposal(txCtx, actor, proposalID)
+		if err != nil {
+			return err
+		}
+		action := prop.NormalizedAction()
+		var applied CreateGatewayResult
+		switch action {
+		case domain.GatewayProposalActionRearm:
+			if prop.TargetGatewayID == nil {
+				return domain.NotFound(apiv3.CodeNotFound, "Target gateway not found.", "Verify the gateway ID.")
+			}
+			incl := prop.IncludeHistory
+			applied, err = s.applyRearmGateway(txCtx, actor, prop.ThreadID, *prop.TargetGatewayID, prop.DurationHours, &incl)
+		case domain.GatewayProposalActionExtend:
+			if prop.TargetGatewayID == nil {
+				return domain.NotFound(apiv3.CodeNotFound, "Target gateway not found.", "Verify the gateway ID.")
+			}
+			applied, err = s.applyExtendGateway(txCtx, actor, prop.ThreadID, *prop.TargetGatewayID, prop.DurationHours)
+		case domain.GatewayProposalActionRevoke:
+			if prop.TargetGatewayID == nil {
+				return domain.NotFound(apiv3.CodeNotFound, "Target gateway not found.", "Verify the gateway ID.")
+			}
+			applied, err = s.applyRevokeGateway(txCtx, actor, prop.ThreadID, *prop.TargetGatewayID)
+		default:
+			incl := prop.IncludeHistory
+			applied, err = s.issueGateway(txCtx, actor, prop.ThreadID, CreateGatewayInput{
+				Name: prop.Name, DurationHours: prop.DurationHours, IncludeHistory: &incl, Permissions: prop.NormalizedPermissions(),
+			})
+		}
+		if err != nil {
+			return err
+		}
+		applied.Action = action
+		now := s.clock.Now().UTC()
+		var by *int64
+		if actor.UserID > 0 {
+			u := actor.UserID
+			by = &u
+		}
+		gwID := applied.Gateway.ID
+		if err := s.repo.DecideGatewayProposal(txCtx, prop.ID, "approved", "", &gwID, by, now); err != nil {
+			return err
+		}
+		thread, err := s.repo.GetThreadSummary(txCtx, prop.ThreadID)
+		if err != nil {
+			return err
+		}
+		var content string
+		switch action {
+		case domain.GatewayProposalActionRearm:
+			content = fmt.Sprintf("Guest gateway %q rearm proposed by %s was approved by %s", prop.Name, prop.RequesterHandle, actor.Handle())
+		case domain.GatewayProposalActionExtend:
+			content = fmt.Sprintf("Guest gateway %q extension proposed by %s was approved by %s", prop.Name, prop.RequesterHandle, actor.Handle())
+		case domain.GatewayProposalActionRevoke:
+			content = fmt.Sprintf("Guest gateway %q revocation proposed by %s was approved by %s", prop.Name, prop.RequesterHandle, actor.Handle())
+		default:
+			content = fmt.Sprintf("Guest gateway %q proposed by %s was approved by %s", prop.Name, prop.RequesterHandle, actor.Handle())
+		}
+		if _, err := s.repo.AppendThreadSystemMessage(txCtx, thread, prop.RequesterAgentID, prop.RequesterSession, content, "gateway_proposal_decided", map[string]any{
+			"proposal_id": prop.ID,
+			"action":      action,
+			"state":       "approved",
+			"gateway_id":  gwID,
+			"name":        prop.Name,
+			"requester":   prop.RequesterHandle,
+			"decided_by":  actor.Handle(),
+		}, now); err != nil {
+			return err
+		}
+		res = applied
+		return nil
+	})
+	return res, err
+}
+
+// RejectGatewayProposal refuses a pending proposal and tells the thread.
+func (s *ContentService) RejectGatewayProposal(ctx context.Context, actor domain.Actor, proposalID int64, reason string) (domain.GatewayProposal, error) {
+	if actor.Kind != domain.ActorOperator && !actor.CanAdmin() {
+		return domain.GatewayProposal{}, domain.Forbidden(apiv3.CodeNotOperator, "Only an operator can reject a gateway proposal.", "Authenticate as an operator.")
+	}
+	reason = strings.TrimSpace(reason)
+	if len(reason) > 500 {
+		reason = reason[:500]
+	}
+	var out domain.GatewayProposal
+	err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		prop, err := s.lockPendingGatewayProposal(txCtx, actor, proposalID)
+		if err != nil {
+			return err
+		}
+		now := s.clock.Now().UTC()
+		var by *int64
+		if actor.UserID > 0 {
+			u := actor.UserID
+			by = &u
+		}
+		if err := s.repo.DecideGatewayProposal(txCtx, prop.ID, "rejected", reason, nil, by, now); err != nil {
+			return err
+		}
+		thread, err := s.repo.GetThreadSummary(txCtx, prop.ThreadID)
+		if err != nil {
+			return err
+		}
+		action := prop.NormalizedAction()
+		var content string
+		switch action {
+		case domain.GatewayProposalActionRearm:
+			content = fmt.Sprintf("Guest gateway %q rearm proposed by %s was declined by %s", prop.Name, prop.RequesterHandle, actor.Handle())
+		case domain.GatewayProposalActionExtend:
+			content = fmt.Sprintf("Guest gateway %q extension proposed by %s was declined by %s", prop.Name, prop.RequesterHandle, actor.Handle())
+		case domain.GatewayProposalActionRevoke:
+			content = fmt.Sprintf("Guest gateway %q revocation proposed by %s was declined by %s", prop.Name, prop.RequesterHandle, actor.Handle())
+		default:
+			content = fmt.Sprintf("Guest gateway %q proposed by %s was declined by %s", prop.Name, prop.RequesterHandle, actor.Handle())
+		}
+		if reason != "" {
+			content += ": " + reason
+		}
+		if _, err := s.repo.AppendThreadSystemMessage(txCtx, thread, prop.RequesterAgentID, prop.RequesterSession, content, "gateway_proposal_decided", map[string]any{
+			"proposal_id": prop.ID,
+			"action":      action,
+			"state":       "rejected",
+			"name":        prop.Name,
+			"requester":   prop.RequesterHandle,
+			"decided_by":  actor.Handle(),
+			"reason":      reason,
+		}, now); err != nil {
+			return err
+		}
+		prop.State = "rejected"
+		prop.Reason = reason
+		out = prop
+		return nil
+	})
+	return out, err
+}
+
+// lockPendingGatewayProposal loads a proposal for update, checks the operator
+// can see its thread and that it is still undecided.
+func (s *ContentService) lockPendingGatewayProposal(ctx context.Context, actor domain.Actor, id int64) (domain.GatewayProposal, error) {
+	prop, err := s.repo.GetGatewayProposal(ctx, id)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return domain.GatewayProposal{}, domain.NotFound(apiv3.CodeNotFound, "Gateway proposal not found.", "Verify the proposal ID.")
+		}
+		return domain.GatewayProposal{}, err
+	}
+	if _, err := s.requireThreadReadable(ctx, actor, prop.ThreadID); err != nil {
+		return domain.GatewayProposal{}, err
+	}
+	if prop.State != "pending" {
+		return domain.GatewayProposal{}, domain.Conflict(apiv3.CodeAlreadyDecided, "This gateway proposal was already decided.", "Refresh the list.")
+	}
+	return prop, nil
+}
+
+// issueGateway creates the gateway row and its one-time code. The caller has
+// already established that the actor may do so.
+func (s *ContentService) issueGateway(ctx context.Context, actor domain.Actor, threadID int64, in CreateGatewayInput) (CreateGatewayResult, error) {
+	name, ref := domain.ValidateGatewayName(in.Name)
+	if ref != nil {
+		return CreateGatewayResult{}, ref
+	}
+	perms, ref := domain.ValidateGatewayPermissions(in.Permissions)
+	if ref != nil {
+		return CreateGatewayResult{}, ref
+	}
+	dur := gatewayDuration(in.DurationHours)
 	includeHistory := true
 	if in.IncludeHistory != nil {
 		includeHistory = *in.IncludeHistory
@@ -1275,6 +1676,7 @@ func (s *ContentService) CreateGateway(ctx context.Context, actor domain.Actor, 
 			ExpiresAt:       now.Add(dur),
 			IncludeHistory:  includeHistory,
 			SinceMessageID:  sinceMsgID,
+			Permissions:     perms,
 		}, now)
 		if err != nil {
 			return err
@@ -1294,106 +1696,200 @@ func (s *ContentService) CreateGateway(ctx context.Context, actor domain.Actor, 
 	}, nil
 }
 
-// ListGateways lists all gateways created on threadID.
+// ListGateways lists all gateways created on threadID for any readable participant.
+// Secret codes and links are filtered out at the HTTP layer for non-operators.
 func (s *ContentService) ListGateways(ctx context.Context, actor domain.Actor, threadID int64) ([]domain.GatewayRecord, error) {
-	if actor.Kind != domain.ActorOperator && !actor.CanAdmin() {
-		return nil, domain.Forbidden(
-			apiv3.CodeNotOperator,
-			"Only an operator can list guest gateways.",
-			"Authenticate as an operator.",
-		)
-	}
 	if _, err := s.requireThreadReadable(ctx, actor, threadID); err != nil {
 		return nil, err
 	}
 	return s.repo.ListGateways(ctx, threadID)
 }
 
-// RevokeGateway immediately revokes a guest gateway.
-func (s *ContentService) RevokeGateway(ctx context.Context, actor domain.Actor, threadID, gwID int64) (domain.GatewayRecord, error) {
+// RevokeGateway immediately revokes a guest gateway when called by an operator.
+// A participating agent session files a pending revocation proposal for operator approval.
+func (s *ContentService) RevokeGateway(ctx context.Context, actor domain.Actor, threadID, gwID int64) (CreateGatewayResult, error) {
 	if actor.Kind != domain.ActorOperator && !actor.CanAdmin() {
-		return domain.GatewayRecord{}, domain.Forbidden(
+		if actor.Kind == domain.ActorSession && actor.SessionID > 0 {
+			return s.proposeGatewayAction(ctx, actor, threadID, gwID, domain.GatewayProposalActionRevoke, 0, nil)
+		}
+		return CreateGatewayResult{}, domain.Forbidden(
 			apiv3.CodeNotOperator,
 			"Only an operator can revoke a guest gateway.",
 			"Authenticate as an operator.",
 		)
 	}
+	return s.applyRevokeGateway(ctx, actor, threadID, gwID)
+}
+
+func (s *ContentService) applyRevokeGateway(ctx context.Context, actor domain.Actor, threadID, gwID int64) (CreateGatewayResult, error) {
 	if _, err := s.requireThreadReadable(ctx, actor, threadID); err != nil {
-		return domain.GatewayRecord{}, err
+		return CreateGatewayResult{}, err
 	}
 	now := s.clock.Now().UTC()
 	gw, err := s.repo.RevokeGateway(ctx, threadID, gwID, actor.UserLogin, now)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
-			return domain.GatewayRecord{}, domain.NotFound(apiv3.CodeNotFound, "Gateway not found.", "Verify the gateway ID.")
+			return CreateGatewayResult{}, domain.NotFound(apiv3.CodeNotFound, "Gateway not found or already revoked.", "Verify the gateway ID.")
 		}
-		return domain.GatewayRecord{}, err
+		return CreateGatewayResult{}, err
 	}
 	s.pendingCodesMu.Lock()
 	delete(s.pendingCodes, gw.ID)
 	s.pendingCodesMu.Unlock()
-	return gw, nil
+	return CreateGatewayResult{Gateway: gw}, nil
+}
+
+// proposeGatewayAction records a pending rearm, extend, or revoke proposal on an
+// existing gateway for operator approval.
+func (s *ContentService) proposeGatewayAction(ctx context.Context, actor domain.Actor, threadID, gwID int64, action string, durationHours int, includeHistory *bool) (CreateGatewayResult, error) {
+	durH := int(gatewayDuration(durationHours) / time.Hour)
+	now := s.clock.Now().UTC()
+	var out domain.GatewayProposal
+	err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		thread, err := s.requireThreadReadable(txCtx, actor, threadID)
+		if err != nil {
+			return err
+		}
+		if thread.State != "open" {
+			return domain.Conflict(apiv3.CodeThreadClosed, "Cannot propose a gateway action on a closed thread.", "Reopen the thread first.")
+		}
+		gw, err := s.repo.GetGatewayByID(txCtx, gwID)
+		if err != nil {
+			if errors.Is(err, domain.ErrNotFound) {
+				return domain.NotFound(apiv3.CodeNotFound, "Gateway not found.", "Verify the gateway ID.")
+			}
+			return err
+		}
+		if gw.ThreadID != threadID {
+			return domain.NotFound(apiv3.CodeNotFound, "Gateway not found.", "Verify the gateway ID.")
+		}
+		if (action == domain.GatewayProposalActionExtend || action == domain.GatewayProposalActionRevoke) && gw.RevokedAt != nil {
+			return domain.NotFound(apiv3.CodeNotFound, "Gateway not found or already revoked.", "Verify the gateway ID.")
+		}
+		incl := gw.IncludeHistory
+		if action == domain.GatewayProposalActionRearm && includeHistory != nil {
+			incl = *includeHistory
+		}
+		agentID, sessionID := actor.AgentID, actor.SessionID
+		targetID := gw.ID
+		out, err = s.repo.CreateGatewayProposal(txCtx, domain.GatewayProposal{
+			ThreadID:         threadID,
+			Action:           action,
+			TargetGatewayID:  &targetID,
+			Name:             gw.Name,
+			DurationHours:    durH,
+			IncludeHistory:   incl,
+			Permissions:      gw.NormalizedPermissions(),
+			RequesterAgentID: &agentID,
+			RequesterSession: &sessionID,
+			RequesterHandle:  actor.Handle(),
+		}, now)
+		if err != nil {
+			return err
+		}
+		var content string
+		switch action {
+		case domain.GatewayProposalActionRearm:
+			content = fmt.Sprintf("%s proposed rearming guest gateway %q (%dh), waiting for operator approval", actor.Handle(), gw.Name, durH)
+		case domain.GatewayProposalActionExtend:
+			content = fmt.Sprintf("%s proposed extending guest gateway %q (%dh), waiting for operator approval", actor.Handle(), gw.Name, durH)
+		case domain.GatewayProposalActionRevoke:
+			content = fmt.Sprintf("%s proposed revoking guest gateway %q, waiting for operator approval", actor.Handle(), gw.Name)
+		default:
+			content = fmt.Sprintf("%s proposed a guest gateway %q (%dh), waiting for operator approval", actor.Handle(), gw.Name, durH)
+		}
+		_, err = s.repo.AppendThreadSystemMessage(txCtx, thread, &agentID, &sessionID, content, "gateway_proposal", map[string]any{
+			"proposal_id":       out.ID,
+			"action":            action,
+			"target_gateway_id": targetID,
+			"name":              gw.Name,
+			"duration_h":        durH,
+			"requester":         actor.Handle(),
+		}, now)
+		return err
+	})
+	if err != nil {
+		return CreateGatewayResult{}, err
+	}
+	return CreateGatewayResult{Proposal: &out, Action: action}, nil
 }
 
 // ExtendGateway extends the expiration of an active (non-revoked) guest gateway.
-func (s *ContentService) ExtendGateway(ctx context.Context, actor domain.Actor, threadID, gwID int64, durationHours int) (domain.GatewayRecord, error) {
+// An operator applies the extension immediately; a participating agent session
+// files a pending proposal for operator approval.
+func (s *ContentService) ExtendGateway(ctx context.Context, actor domain.Actor, threadID, gwID int64, durationHours int) (CreateGatewayResult, error) {
 	if actor.Kind != domain.ActorOperator && !actor.CanAdmin() {
-		return domain.GatewayRecord{}, domain.Forbidden(
+		if actor.Kind == domain.ActorSession && actor.SessionID > 0 {
+			return s.proposeGatewayAction(ctx, actor, threadID, gwID, "extend", durationHours, nil)
+		}
+		return CreateGatewayResult{}, domain.Forbidden(
 			apiv3.CodeNotOperator,
 			"Only an operator can extend a guest gateway.",
 			"Authenticate as an operator.",
 		)
 	}
+	return s.applyExtendGateway(ctx, actor, threadID, gwID, durationHours)
+}
+
+func (s *ContentService) applyExtendGateway(ctx context.Context, actor domain.Actor, threadID, gwID int64, durationHours int) (CreateGatewayResult, error) {
 	if _, err := s.requireThreadReadable(ctx, actor, threadID); err != nil {
-		return domain.GatewayRecord{}, err
+		return CreateGatewayResult{}, err
 	}
-	dur := domain.GatewayDefaultDuration
-	if durationHours > 0 {
-		dur = time.Duration(durationHours) * time.Hour
-	}
-	if dur > domain.GatewayMaxDuration {
-		dur = domain.GatewayMaxDuration
-	}
+	dur := gatewayDuration(durationHours)
 	now := s.clock.Now().UTC()
 	gw, err := s.repo.ExtendGateway(ctx, threadID, gwID, now.Add(dur))
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
-			return domain.GatewayRecord{}, domain.NotFound(apiv3.CodeNotFound, "Gateway not found or already revoked.", "Verify the gateway ID.")
+			return CreateGatewayResult{}, domain.NotFound(apiv3.CodeNotFound, "Gateway not found or already revoked.", "Verify the gateway ID.")
 		}
-		return domain.GatewayRecord{}, err
+		return CreateGatewayResult{}, err
 	}
-	return gw, nil
+	return CreateGatewayResult{Gateway: gw, Action: "extend"}, nil
 }
 
 // RearmGateway issues a fresh one-time activation code for an existing guest gateway,
-// invalidating any previous code or guest bearer token.
-func (s *ContentService) RearmGateway(ctx context.Context, actor domain.Actor, threadID, gwID int64, durationHours int) (CreateGatewayResult, error) {
+// invalidating any previous code or guest bearer token while preserving agent_id and
+// read_up_to. A participating agent session files a pending proposal for operator approval.
+func (s *ContentService) RearmGateway(ctx context.Context, actor domain.Actor, threadID, gwID int64, durationHours int, includeHistory *bool) (CreateGatewayResult, error) {
 	if actor.Kind != domain.ActorOperator && !actor.CanAdmin() {
+		if actor.Kind == domain.ActorSession && actor.SessionID > 0 {
+			return s.proposeGatewayAction(ctx, actor, threadID, gwID, "rearm", durationHours, includeHistory)
+		}
 		return CreateGatewayResult{}, domain.Forbidden(
 			apiv3.CodeNotOperator,
 			"Only an operator can rearm a guest gateway.",
 			"Authenticate as an operator.",
 		)
 	}
-	if _, err := s.requireThreadReadable(ctx, actor, threadID); err != nil {
-		return CreateGatewayResult{}, err
-	}
-	dur := domain.GatewayDefaultDuration
-	if durationHours > 0 {
-		dur = time.Duration(durationHours) * time.Hour
-	}
-	if dur > domain.GatewayMaxDuration {
-		dur = domain.GatewayMaxDuration
-	}
-	rawCode, err := randomFromAlphabet(gatewayCodeAlphabet, 20)
+	return s.applyRearmGateway(ctx, actor, threadID, gwID, durationHours, includeHistory)
+}
+
+func (s *ContentService) applyRearmGateway(ctx context.Context, actor domain.Actor, threadID, gwID int64, durationHours int, includeHistory *bool) (CreateGatewayResult, error) {
+	thread, err := s.requireThreadReadable(ctx, actor, threadID)
 	if err != nil {
 		return CreateGatewayResult{}, err
 	}
-	formattedCode := "agp-" + strings.ToLower(rawCode)
+	dur := gatewayDuration(durationHours)
+	salt, err := randomHex(16)
+	if err != nil {
+		return CreateGatewayResult{}, err
+	}
+	formattedCode, ok := s.DeriveGatewayCode(salt)
+	if !ok {
+		rawCode, err := randomFromAlphabet(gatewayCodeAlphabet, 20)
+		if err != nil {
+			return CreateGatewayResult{}, err
+		}
+		formattedCode = "agp-" + strings.ToLower(rawCode)
+	}
 	codeHash := SHA256Hex(formattedCode)
 	now := s.clock.Now().UTC()
+	var sinceMsgID *int64
+	if includeHistory != nil && !*includeHistory {
+		sinceMsgID = thread.LastMessageID
+	}
 
-	gw, err := s.repo.RearmGateway(ctx, threadID, gwID, codeHash, now.Add(dur))
+	gw, err := s.repo.RearmGateway(ctx, threadID, gwID, salt, codeHash, now.Add(dur), includeHistory, sinceMsgID)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
 			return CreateGatewayResult{}, domain.NotFound(apiv3.CodeNotFound, "Gateway not found.", "Verify the gateway ID.")
@@ -1406,20 +1902,28 @@ func (s *ContentService) RearmGateway(ctx context.Context, actor domain.Actor, t
 	return CreateGatewayResult{
 		Gateway: gw,
 		Code:    formattedCode,
+		Action:  "rearm",
 	}, nil
 }
 
+const codeGatewayClosed apiv3.RefusalCode = "gateway_closed"
+
+func gatewayClosedErr() *domain.Refusal {
+	return domain.Unauthorized(
+		codeGatewayClosed,
+		"This guest code or token is invalid (already used, expired, revoked, or unknown).",
+		"Ask the person who invited you for a new code; they can find or recreate it from the thread.",
+	)
+}
+
 // ActivateGateway exchanges a one-time short code for an X-Agora-Passerelle bearer token.
+// All invalid, unknown, expired, revoked, already-used, or closed-thread states return
+// a single uniform 401 refusal to avoid leaking gateway code state.
 func (s *ContentService) ActivateGateway(ctx context.Context, rawCode string) (ActivateGatewayResult, error) {
 	trimmed := strings.TrimSpace(rawCode)
 	normalized := domain.NormalizeGatewayCode(trimmed)
 	if trimmed == "" || normalized == "" {
-		return ActivateGatewayResult{}, domain.InvalidInput(
-			apiv3.CodeMalformedCode,
-			"Activation code is required.",
-			"Provide the gateway activation code.",
-			apiv3.FieldProblem{Name: "code", Problem: "must not be empty"},
-		)
+		return ActivateGatewayResult{}, gatewayClosedErr()
 	}
 	exactHash := SHA256Hex(trimmed)
 	legacyHash := SHA256Hex(normalized)
@@ -1440,37 +1944,29 @@ func (s *ContentService) ActivateGateway(ctx context.Context, rawCode string) (A
 		}
 		if err != nil {
 			if errors.Is(err, domain.ErrNotFound) {
-				return domain.Unauthorized(
-					apiv3.CodeUnknownCode,
-					"Gateway activation code is not recognized.",
-					"Verify the code or ask the operator for a new invitation.",
-				)
+				return gatewayClosedErr()
 			}
 			return err
 		}
-		if rec.RevokedAt != nil {
-			return domain.Unauthorized(
-				apiv3.CodeTokenRevoked,
-				"This gateway invitation has been revoked.",
-				"Request a new gateway invitation.",
-			)
+		if rec.RevokedAt != nil || !rec.ExpiresAt.After(now) || rec.ActivatedAt != nil {
+			return gatewayClosedErr()
 		}
-		if !rec.ExpiresAt.After(now) {
-			return domain.Unauthorized(
-				apiv3.CodeCodeExpired,
-				"This gateway invitation has expired.",
-				"Request a new gateway invitation.",
-			)
+		thread, err := s.repo.GetThreadSummary(txCtx, rec.ThreadID)
+		if err != nil {
+			if errors.Is(err, domain.ErrNotFound) {
+				return gatewayClosedErr()
+			}
+			return err
 		}
-		if rec.ActivatedAt != nil {
-			return domain.Conflict(
-				apiv3.CodeCodeUsed,
-				"This gateway activation code has already been used.",
-				"Request a new gateway invitation if you lost your token.",
-			)
+		if thread.State != "open" {
+			return gatewayClosedErr()
 		}
 		activated, err := s.repo.ActivateGateway(txCtx, rec.ID, tokenHash, now)
 		if err != nil {
+			var ref *domain.Refusal
+			if errors.As(err, &ref) {
+				return gatewayClosedErr()
+			}
 			return err
 		}
 		gw = activated
@@ -1493,20 +1989,68 @@ func (s *ContentService) ActivateGateway(ctx context.Context, rawCode string) (A
 	}, nil
 }
 
+// requireGatewayPermission enforces the gateway's granular permission mode.
+func requireGatewayPermission(gw domain.GatewayRecord, allowed bool, action string) error {
+	if allowed {
+		return nil
+	}
+	return domain.Forbidden(
+		apiv3.CodeGatewayPermissionDenied,
+		fmt.Sprintf("Gateway permission mode %q does not allow %s.", gw.NormalizedPermissions(), action),
+		"Ask the thread operator to issue a gateway with the required permission mode.",
+	)
+}
+
+// GetGatewayMe returns lightweight metadata for the authenticated guest gateway.
+// It is accessible in every permission mode (including write_only) and returns
+// no thread messages or history.
+func (s *ContentService) GetGatewayMe(ctx context.Context, actor domain.Actor) (domain.GatewayRecord, error) {
+	gw, err := s.requireGatewayActor(ctx, actor)
+	if err != nil {
+		return domain.GatewayRecord{}, err
+	}
+	_ = s.repo.TouchGateway(ctx, gw.ID, s.clock.Now().UTC())
+	return gw, nil
+}
+
 // GetGatewayThread returns the isolated thread view for an authenticated guest gateway.
 func (s *ContentService) GetGatewayThread(ctx context.Context, actor domain.Actor, afterID int64) (GuestView, error) {
 	gw, err := s.requireGatewayActor(ctx, actor)
 	if err != nil {
 		return GuestView{}, err
 	}
+	if err := requireGatewayPermission(gw, gw.CanRead(), "reading thread messages"); err != nil {
+		return GuestView{}, err
+	}
 	_ = s.repo.TouchGateway(ctx, gw.ID, s.clock.Now().UTC())
 	return s.buildGuestView(ctx, gw, afterID)
 }
 
-// PostGatewayMessage posts a message into the gateway's single assigned thread.
-func (s *ContentService) PostGatewayMessage(ctx context.Context, actor domain.Actor, content string) (int64, domain.GatewayRecord, error) {
+type gatewayReplyAppender interface {
+	AppendThreadMessageWithReply(
+		ctx context.Context,
+		thread domain.ThreadSummary,
+		kind string,
+		authorAgent *int64,
+		authorSession *int64,
+		causedByAgent *int64,
+		causedBySession *int64,
+		content string,
+		replyTo *int64,
+		viewingDoc *int64,
+		event *string,
+		now time.Time,
+	) (int64, error)
+}
+
+// PostGatewayMessage posts a message into the gateway's single assigned thread,
+// optionally replying to an existing message in that thread.
+func (s *ContentService) PostGatewayMessage(ctx context.Context, actor domain.Actor, content string, replyTo *int64) (int64, domain.GatewayRecord, error) {
 	gw, err := s.requireGatewayActor(ctx, actor)
 	if err != nil {
+		return 0, domain.GatewayRecord{}, err
+	}
+	if err := requireGatewayPermission(gw, gw.CanWrite(), "posting messages"); err != nil {
 		return 0, domain.GatewayRecord{}, err
 	}
 	body := strings.TrimSpace(content)
@@ -1534,7 +2078,141 @@ func (s *ContentService) PostGatewayMessage(ctx context.Context, actor domain.Ac
 			)
 		}
 		agentID := gw.AgentID
-		id, err := s.repo.AppendThreadMessage(txCtx, thread, "message", &agentID, nil, nil, nil, body, nil, nil, now)
+		var id int64
+		if appender, ok := s.repo.(gatewayReplyAppender); ok {
+			id, err = appender.AppendThreadMessageWithReply(txCtx, thread, "message", &agentID, nil, nil, nil, body, replyTo, nil, nil, now)
+		} else {
+			id, err = s.repo.AppendThreadMessage(txCtx, thread, "message", &agentID, nil, nil, nil, body, nil, nil, now)
+		}
+		if err != nil {
+			return err
+		}
+		_ = s.repo.TouchGateway(txCtx, gw.ID, now)
+		msgID = id
+		return nil
+	})
+	if err != nil {
+		return 0, domain.GatewayRecord{}, err
+	}
+	return msgID, gw, nil
+}
+
+// AskGatewayQuestion submits a structured question targeted at the human participant(s)
+// of the gateway's assigned thread so it appears as a one-click card in For you.
+func (s *ContentService) AskGatewayQuestion(ctx context.Context, actor domain.Actor, in GatewayAskInput) (int64, domain.GatewayRecord, error) {
+	gw, err := s.requireGatewayActor(ctx, actor)
+	if err != nil {
+		return 0, domain.GatewayRecord{}, err
+	}
+	if err := requireGatewayPermission(gw, gw.CanAsk(), "asking questions to the thread human"); err != nil {
+		return 0, domain.GatewayRecord{}, err
+	}
+	body := strings.TrimSpace(in.Content)
+	if len(body) < apiv3.MessageMinLen || len(body) > apiv3.MessageMaxLen {
+		return 0, domain.GatewayRecord{}, domain.InvalidInput(
+			apiv3.CodeInvalidField,
+			"Question content must be between 1 and 32,000 characters.",
+			"Provide a non-empty question up to 32,000 characters.",
+			apiv3.FieldProblem{Name: "content", Problem: "must be between 1 and 32000 characters"},
+		)
+	}
+	summary := strings.TrimSpace(in.Summary)
+	if len(summary) > apiv3.SummaryMaxLen {
+		return 0, domain.GatewayRecord{}, domain.InvalidInput(
+			apiv3.CodeInvalidField,
+			fmt.Sprintf("Summary must be at most %d characters.", apiv3.SummaryMaxLen),
+			"Shorten the summary.",
+			apiv3.FieldProblem{Name: "summary", Problem: "too long"},
+		)
+	}
+
+	var optionsJSON []byte
+	var recommended *int
+	if in.Recommended != nil && len(in.Options) == 0 {
+		return 0, domain.GatewayRecord{}, domain.InvalidInput(
+			apiv3.CodeInvalidField,
+			"recommended requires options.",
+			"Provide one to six options or omit 'recommended'.",
+			apiv3.FieldProblem{Name: "recommended", Problem: "cannot be set without options"},
+		)
+	}
+	if len(in.Options) > 0 {
+		const maxRequestOptions = 6
+		const maxOptionChars = 200
+		if len(in.Options) > maxRequestOptions {
+			return 0, domain.GatewayRecord{}, domain.InvalidInput(
+				apiv3.CodeInvalidField,
+				fmt.Sprintf("At most %d options are allowed.", maxRequestOptions),
+				"Reduce the number of options to 6 or fewer.",
+				apiv3.FieldProblem{Name: "options", Problem: "too many options"},
+			)
+		}
+		cleaned := make([]string, 0, len(in.Options))
+		for _, o := range in.Options {
+			trimmed := strings.TrimSpace(o)
+			if trimmed == "" {
+				return 0, domain.GatewayRecord{}, domain.InvalidInput(
+					apiv3.CodeInvalidField,
+					"Each option must be non-empty.",
+					"Remove empty options or omit 'options'.",
+					apiv3.FieldProblem{Name: "options", Problem: "contains an empty option"},
+				)
+			}
+			if len([]rune(trimmed)) > maxOptionChars {
+				return 0, domain.GatewayRecord{}, domain.InvalidInput(
+					apiv3.CodeInvalidField,
+					fmt.Sprintf("Each option must be at most %d characters.", maxOptionChars),
+					"Shorten the option label and put details in the question content.",
+					apiv3.FieldProblem{Name: "options", Problem: "option too long"},
+				)
+			}
+			cleaned = append(cleaned, trimmed)
+		}
+		if in.Recommended != nil && (*in.Recommended < 0 || *in.Recommended >= len(cleaned)) {
+			return 0, domain.GatewayRecord{}, domain.InvalidInput(
+				apiv3.CodeInvalidField,
+				fmt.Sprintf("recommended=%d is out of range for %d option(s).", *in.Recommended, len(cleaned)),
+				"Provide a zero-based index matching one of the options.",
+				apiv3.FieldProblem{Name: "recommended", Problem: "out of range"},
+			)
+		}
+		rawOpts, err := json.Marshal(cleaned)
+		if err != nil {
+			return 0, domain.GatewayRecord{}, fmt.Errorf("marshal gateway ask options: %w", err)
+		}
+		optionsJSON = rawOpts
+		if in.Recommended != nil {
+			rec := *in.Recommended
+			recommended = &rec
+		}
+	}
+
+	now := s.clock.Now().UTC()
+	var msgID int64
+	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		thread, err := s.repo.GetThreadSummary(txCtx, gw.ThreadID)
+		if err != nil {
+			return err
+		}
+		if thread.State != "open" {
+			return domain.Conflict(
+				apiv3.CodeThreadClosed,
+				"This thread is closed and no longer accepts questions.",
+				"Ask the operator to reopen the thread if discussion must continue.",
+			)
+		}
+		humanIDs, err := s.repo.ResolveThreadHumanAgentIDs(txCtx, thread, now)
+		if err != nil {
+			return err
+		}
+		if len(humanIDs) == 0 {
+			return domain.Conflict(
+				apiv3.CodeRecipientRequired,
+				"This thread has no human participant to receive the question.",
+				"Ask the operator to join the thread first.",
+			)
+		}
+		id, err := s.repo.AppendThreadRequest(txCtx, thread, gw.AgentID, body, summary, optionsJSON, recommended, humanIDs, now)
 		if err != nil {
 			return err
 		}
@@ -1554,12 +2232,32 @@ func (s *ContentService) GetGatewayDocument(ctx context.Context, actor domain.Ac
 	if err != nil {
 		return domain.Document{}, err
 	}
+	if err := requireGatewayPermission(gw, gw.CanRead(), "reading documents"); err != nil {
+		return domain.Document{}, err
+	}
 	doc, err := s.repo.GetDocument(ctx, gw.ThreadID, docID)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
 			return domain.Document{}, domain.NotFound(apiv3.CodeNotFound, "Document not found in this thread.", "Verify the document ID.")
 		}
 		return domain.Document{}, err
+	}
+	deckState := ""
+	if doc.DeckID != nil {
+		deck, err := s.repo.GetDeck(ctx, gw.ThreadID, *doc.DeckID, false)
+		if err != nil {
+			if errors.Is(err, domain.ErrNotFound) {
+				return domain.Document{}, domain.NotFound(apiv3.CodeNotFound, "Document not found in this thread.", "Verify the document ID.")
+			}
+			return domain.Document{}, err
+		}
+		if deck.ArchivedAt != nil {
+			return domain.Document{}, domain.NotFound(apiv3.CodeNotFound, "Document not found in this thread.", "Verify the document ID.")
+		}
+		deckState = deck.State
+	}
+	if !isGatewayDocumentVisible(gw, doc, deckState) {
+		return domain.Document{}, domain.NotFound(apiv3.CodeNotFound, "Document not found in this thread.", "Verify the document ID.")
 	}
 	return doc, nil
 }
@@ -1568,6 +2266,9 @@ func (s *ContentService) GetGatewayDocument(ctx context.Context, actor domain.Ac
 func (s *ContentService) DepositGatewayDocument(ctx context.Context, actor domain.Actor, titleRaw, contentRaw string) (domain.Document, error) {
 	gw, err := s.requireGatewayActor(ctx, actor)
 	if err != nil {
+		return domain.Document{}, err
+	}
+	if err := requireGatewayPermission(gw, gw.CanWrite(), "depositing documents"); err != nil {
 		return domain.Document{}, err
 	}
 	title, ref := domain.ValidateDocumentTitle(titleRaw)
@@ -1614,32 +2315,227 @@ func (s *ContentService) DepositGatewayDocument(ctx context.Context, actor domai
 	return doc, nil
 }
 
+func isGatewayDocumentVisible(gw domain.GatewayRecord, doc domain.Document, deckState string) bool {
+	if doc.ArchivedAt != nil {
+		return false
+	}
+	if doc.Audience == "agents" {
+		return false
+	}
+	if deckState == "draft" {
+		return false
+	}
+	if !gw.IncludeHistory && doc.CreatedAt.Before(gw.CreatedAt) {
+		return false
+	}
+	return true
+}
+
 func (s *ContentService) buildGuestView(ctx context.Context, gw domain.GatewayRecord, afterID int64) (GuestView, error) {
 	thread, err := s.repo.GetThreadSummary(ctx, gw.ThreadID)
 	if err != nil {
 		return GuestView{}, err
 	}
-	msgs, err := s.repo.ListGatewayMessages(ctx, gw.ThreadID, gw.SinceMessageID, afterID, apiv3.PageLimitDefault)
+	if !gw.CanRead() {
+		return GuestView{
+			Gateway: gw,
+			Thread:  thread,
+		}, nil
+	}
+	pageLimit := apiv3.PageLimitDefault
+	rawRows, err := s.repo.ListGatewayMessages(ctx, gw.ThreadID, gw.SinceMessageID, afterID, pageLimit+1)
 	if err != nil {
 		return GuestView{}, err
 	}
+	moreRemaining := len(rawRows) > pageLimit
+	if moreRemaining {
+		rawRows = rawRows[:pageLimit]
+	}
+
+	// Advance lastID before filtering out other guests' system lines so long-poll
+	// cursors move past hidden entries instead of tight-looping.
+	var lastID int64
+	if len(rawRows) > 0 {
+		lastID = rawRows[len(rawRows)-1].Message.ID
+	} else if thread.LastMessageID != nil {
+		lastID = *thread.LastMessageID
+	}
+
+	var otherNames map[string]struct{}
+	otherNamesLoaded := false
+	msgs := make([]domain.GatewayMessage, 0, len(rawRows))
+	for _, row := range rawRows {
+		if (row.Message.Kind == "system" || row.Message.Kind == "systeme") && !otherNamesLoaded && len(row.EventData) > 0 {
+			otherNames = make(map[string]struct{})
+			if allGateways, listErr := s.repo.ListGateways(ctx, gw.ThreadID); listErr == nil {
+				for _, other := range allGateways {
+					if other.ID != gw.ID && other.Name != "" {
+						otherNames[other.Name] = struct{}{}
+					}
+				}
+			}
+			otherNamesLoaded = true
+		}
+		if !isGatewaySystemLineReadable(row.Message.Kind, row.Event, row.EventData, gw, otherNames) {
+			continue
+		}
+		msg := row.Message
+		msg.Author = sanitizeGuestAuthorDisplay(msg.AuthorKind, msg.Author)
+		msg.AuthorHandle = sanitizeGuestAuthorHandle(msg.AuthorKind, msg.AuthorHandle, msg.Author)
+		msgs = append(msgs, msg)
+	}
+
 	docs, err := s.repo.ListDocuments(ctx, gw.ThreadID, false, apiv3.PageLimitDefault)
 	if err != nil {
 		return GuestView{}, err
 	}
-	var lastID int64
-	if len(msgs) > 0 {
-		lastID = msgs[len(msgs)-1].ID
-	} else if thread.LastMessageID != nil {
-		lastID = *thread.LastMessageID
+	deckStateByID := make(map[int64]string)
+	if len(docs) > 0 {
+		decks, err := s.repo.ListDecks(ctx, gw.ThreadID, false, apiv3.PageLimitDefault)
+		if err != nil {
+			return GuestView{}, err
+		}
+		for _, dk := range decks {
+			deckStateByID[dk.ID] = dk.State
+		}
+	}
+	visibleDocs := make([]domain.Document, 0, len(docs))
+	for _, doc := range docs {
+		deckState := ""
+		if doc.DeckID != nil {
+			st, ok := deckStateByID[*doc.DeckID]
+			if !ok {
+				deck, err := s.repo.GetDeck(ctx, gw.ThreadID, *doc.DeckID, false)
+				if err != nil {
+					if errors.Is(err, domain.ErrNotFound) {
+						continue
+					}
+					return GuestView{}, err
+				}
+				if deck.ArchivedAt != nil {
+					continue
+				}
+				st = deck.State
+				deckStateByID[*doc.DeckID] = st
+			}
+			deckState = st
+		}
+		if isGatewayDocumentVisible(gw, doc, deckState) {
+			visibleDocs = append(visibleDocs, doc)
+		}
 	}
 	return GuestView{
-		Gateway:   gw,
-		Thread:    thread,
-		Messages:  msgs,
-		Documents: docs,
-		LastID:    lastID,
+		Gateway:       gw,
+		Thread:        thread,
+		Messages:      msgs,
+		Documents:     visibleDocs,
+		LastID:        lastID,
+		MoreRemaining: moreRemaining,
 	}, nil
+}
+
+// isGatewaySystemLineReadable reports whether a guest gateway may see a thread
+// message. System lines describing another guest's lifecycle or internal
+// gateway proposals are hidden from external guests.
+func isGatewaySystemLineReadable(kind, event string, eventData map[string]any, gw domain.GatewayRecord, otherNames map[string]struct{}) bool {
+	if kind != "system" && kind != "systeme" {
+		return true
+	}
+	if event == "gateway_proposal" || event == "gateway_proposal_decided" {
+		return false
+	}
+	if len(eventData) == 0 {
+		return true
+	}
+	par, _ := eventData["par"].(string)
+	by, _ := eventData["by"].(string)
+	isGatewayEvent := par == "passerelle" || by == "gateway"
+
+	gwID, hasGWID := extractEventInt64(eventData, "passerelle", "gateway", "gateway_id", "target_gateway_id")
+	if !isGatewayEvent && !hasGWID {
+		return true
+	}
+	if hasGWID {
+		return gwID == gw.ID
+	}
+	who, _ := eventData["qui"].(string)
+	if who == "" {
+		who, _ = eventData["who"].(string)
+	}
+	if who == "" {
+		who, _ = eventData["name"].(string)
+	}
+	if who == "" || who != gw.Name {
+		return false
+	}
+	_, collision := otherNames[gw.Name]
+	return !collision
+}
+
+func extractEventInt64(m map[string]any, keys ...string) (int64, bool) {
+	for _, k := range keys {
+		raw, ok := m[k]
+		if !ok || raw == nil {
+			continue
+		}
+		switch v := raw.(type) {
+		case float64:
+			return int64(v), true
+		case int64:
+			return v, true
+		case int:
+			return int64(v), true
+		case json.Number:
+			if n, err := v.Int64(); err == nil {
+				return n, true
+			}
+		}
+	}
+	return 0, false
+}
+
+// sanitizeGuestAuthorDisplay strips internal machine/session suffixes from
+// agent display names shown to external guests.
+func sanitizeGuestAuthorDisplay(kind, author string) string {
+	if kind != "agent" {
+		return author
+	}
+	return stripMachineAndSession(author)
+}
+
+// sanitizeGuestAuthorHandle ensures external guests never receive internal
+// machine names (@machine) or session codes (#code) in author_handle.
+func sanitizeGuestAuthorHandle(kind, handle, fallbackAuthor string) string {
+	switch kind {
+	case "system", "systeme":
+		return ""
+	case "human":
+		return handle
+	case "guest":
+		if strings.Contains(handle, "@") || strings.Contains(handle, "#") {
+			if fallbackAuthor != "" {
+				return fallbackAuthor
+			}
+			return stripMachineAndSession(handle)
+		}
+		return handle
+	default:
+		cleaned := stripMachineAndSession(handle)
+		if cleaned == "" {
+			cleaned = stripMachineAndSession(fallbackAuthor)
+		}
+		return cleaned
+	}
+}
+
+func stripMachineAndSession(s string) string {
+	if idx := strings.IndexByte(s, '#'); idx >= 0 {
+		s = s[:idx]
+	}
+	if idx := strings.IndexByte(s, '@'); idx >= 0 {
+		s = s[:idx]
+	}
+	return strings.TrimSpace(s)
 }
 
 // --- Encrypted Secrets (AEAD AES-256-GCM) ---
@@ -2140,9 +3036,6 @@ func (s *ContentService) requireHumanSecretOperator(ctx context.Context, actor d
 		}
 		return domain.ThreadSummary{}, err
 	}
-	if actor.PlatformAdmin && thread.Scope != domain.ThreadScopePersonal {
-		return thread, nil
-	}
 	ok, err := s.repo.IsUserThreadMember(ctx, threadID, actor.UserID)
 	if err != nil {
 		return domain.ThreadSummary{}, err
@@ -2347,4 +3240,133 @@ func (s *ContentService) DeleteObject(ctx context.Context, key string) error {
 		return nil
 	}
 	return s.objects.Delete(ctx, key)
+}
+
+// WarnAgent stores a targeted breadcrumb for the author of a deck or block after
+// a mutation. lineFor composes the line from the acting identity's name. It
+// returns the notified agent's name, or "" when nobody is notified (the actor is
+// the author, or the author left the thread). Failures never undo the mutation:
+// callers treat the error as best effort.
+func (s *ContentService) WarnAgent(
+	ctx context.Context,
+	actor domain.Actor,
+	threadID, authorAgent int64,
+	authorSession *int64,
+	lineFor func(who, subject string) string,
+) (string, error) {
+	if authorAgent <= 0 || lineFor == nil {
+		return "", nil
+	}
+	thread, err := s.requireThreadReadable(ctx, actor, threadID)
+	if err != nil {
+		return "", err
+	}
+	now := s.clock.Now().UTC()
+	var callerAgent int64
+	var who string
+	switch actor.Kind {
+	case domain.ActorOperator:
+		callerAgent, err = s.repo.EnsureHumanAgent(ctx, actor.UserID, actor.UserLogin, now)
+		if err != nil {
+			return "", err
+		}
+		who = actor.UserLogin
+	default:
+		callerAgent = actor.AgentID
+		if callerAgent > 0 {
+			who, _ = s.repo.GetAgentName(ctx, callerAgent)
+		}
+	}
+	if who == "" {
+		who = "someone"
+	}
+	lines, err := s.repo.ListAgentThreadSessions(ctx, threadID, authorAgent)
+	if err != nil {
+		return "", err
+	}
+	var chain []domain.SessionChainLink
+	if authorSession != nil {
+		chain, err = s.repo.DoneSessionChain(ctx, *authorSession)
+		if err != nil {
+			return "", err
+		}
+	}
+	target, ok := domain.WhomToWake(authorAgent, authorSession, callerAgent, lines, chain)
+	if !ok {
+		return "", nil
+	}
+	bcID, err := s.repo.InsertDeckBreadcrumb(ctx, target.AgentID, target.SessionID, threadID, callerAgent, lineFor(who, thread.Subject), now)
+	if err != nil {
+		return "", err
+	}
+	if s.bus != nil {
+		if resolver, ok := s.repo.(agentMachineResolver); ok {
+			if machineID, merr := resolver.GetAgentMachineID(ctx, target.AgentID); merr == nil && machineID > 0 {
+				ch := fmt.Sprintf("machine_%d", machineID)
+				payload, _ := json.Marshal(map[string]any{
+					"breadcrumb_id": bcID,
+					"thread_id":     threadID,
+					"agent_id":      target.AgentID,
+					"session_id":    target.SessionID,
+					"kind":          "breadcrumb",
+				})
+				_ = s.bus.Publish(ctx, ch, ports.Event{
+					Channel:    ch,
+					Type:       "breadcrumb",
+					Payload:    payload,
+					OccurredAt: now,
+				})
+			}
+		}
+	}
+	name, _ := s.repo.GetAgentName(ctx, target.AgentID)
+	return name, nil
+}
+
+// WarnDeckEnd notifies the deck owner then each live block author, once per
+// agent, that the human finished the deck (decision tally included for decide
+// decks). It returns the names of the notified agents.
+func (s *ContentService) WarnDeckEnd(ctx context.Context, actor domain.Actor, threadID, deckID int64) ([]string, error) {
+	deck, err := s.repo.GetDeck(ctx, threadID, deckID, false)
+	if err != nil {
+		return nil, err
+	}
+	var tally *string
+	if deck.Nature != "read" {
+		t := domain.DecisionTally(deck.Blocks, deck.Choices)
+		tally = &t
+	}
+	var warned []string
+	for _, rcp := range domain.ToWarnOfEnd(deck.OwnerAgent, deck.CreatedSession, deck.Blocks) {
+		name, werr := s.WarnAgent(ctx, actor, threadID, rcp.AgentID, rcp.SessionID, func(who, subject string) string {
+			return domain.LineDeckDone(who, deck.ID, deck.Title, threadID, subject, tally)
+		})
+		if werr == nil && name != "" {
+			warned = append(warned, name)
+		}
+	}
+	return warned, nil
+}
+
+// attachmentSniffBytes is how much of an upload is inspected to detect its type
+// (one byte more than the magic header so truncation is known).
+const attachmentSniffBytes = 49
+
+// ceilingReader stops after remaining bytes so a streamed upload can never grow
+// past the attachment ceiling plus one byte.
+type ceilingReader struct {
+	r         io.Reader
+	remaining int64
+}
+
+func (c *ceilingReader) Read(p []byte) (int, error) {
+	if c.remaining <= 0 {
+		return 0, io.EOF
+	}
+	if int64(len(p)) > c.remaining {
+		p = p[:c.remaining]
+	}
+	n, err := c.r.Read(p)
+	c.remaining -= int64(n)
+	return n, err
 }

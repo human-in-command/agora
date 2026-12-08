@@ -39,6 +39,7 @@ import (
 	"sync"
 	"time"
 
+	"agora/connector/internal/incidents"
 	"agora/connector/internal/machine"
 	"agora/connector/internal/state"
 	"agora/connector/internal/zcodevault"
@@ -434,8 +435,54 @@ func (mt *heldEngine) follow() {
 			b, _ := json.Marshal(ev.Payload)
 			verdict = "echec " + string(b)
 		}
+		if ev.Type == "turn.completed" && emptyTurn(ev.Payload) {
+			// The engine reported a clean end, but nothing was produced: no
+			// assistant text and no model usage. Delivering that as a success
+			// would drop the messages silently, so it is a (retryable) failure.
+			msg := "empty turn: the engine ended the turn with no assistant output and zero model usage"
+			incidents.Report(incidents.Incident{
+				Kind:        incidents.KindEmptyTurn,
+				Severity:    incidents.SeverityWarning,
+				SessionCode: ev.SessionID,
+				Tool:        "zcode",
+				Message:     msg,
+				Details:     map[string]any{"event": ev.Type},
+			})
+			b, _ := json.Marshal(map[string]any{"error": map[string]any{
+				"message":   msg,
+				"retryable": true}})
+			verdict = "echec " + string(b)
+		}
 		mt.resolve(ev.SessionID, verdict)
 	}
+}
+
+// emptyTurn: does a turn.completed payload describe a turn that produced nothing?
+// Only an explicit empty "response" with a zero or missing "tokenCount" counts; a
+// payload without a "response" field says nothing and is never judged empty, and a
+// turn that consumed tokens (tool calls only, for instance) did work.
+func emptyTurn(payload map[string]any) bool {
+	resp, ok := payload["response"]
+	if !ok {
+		return false
+	}
+	if s, isStr := resp.(string); resp != nil && (!isStr || strings.TrimSpace(s) != "") {
+		return false
+	}
+	switch n := payload["tokenCount"].(type) {
+	case nil:
+		return true
+	case float64:
+		return n == 0
+	case int:
+		return n == 0
+	case int64:
+		return n == 0
+	case json.Number:
+		f, err := n.Float64()
+		return err == nil && f == 0
+	}
+	return false
 }
 
 // send: a turn through the live engine, its end awaited by event. The watcher is
@@ -854,7 +901,7 @@ func (z *ZCode) handleHold(r *launchedConversation, l *zcodeDelivery) {
 	r.resumeAttempts, r.busySince = 0, time.Time{} // a returned turn, the failure episode is over
 	z.persist()
 	z.lmu.Unlock()
-	z.journal("conversation tenue %s : tour rendu (%d message(s))", r.Key, len(names))
+	z.journal("held conversation %s: turn returned (%d message(s))", r.Key, len(names))
 }
 
 // adoptedTurnInFlight: does the conversation have a turn in flight in a re-adopted engine

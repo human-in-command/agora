@@ -4,8 +4,8 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const R = await import(fileURLToPath(new URL('../../sentinel_agora/v2/static/js/network-pure.js', import.meta.url)));
-const scene = readFileSync(fileURLToPath(new URL('../../sentinel_agora/v2/static/js/network-scene.js', import.meta.url)), 'utf8');
+const R = await import(fileURLToPath(new URL('../../web/js/network-pure.js', import.meta.url)));
+const scene = readFileSync(fileURLToPath(new URL('../../web/js/network-scene.js', import.meta.url)), 'utf8');
 
 test('faits : messages, récents, fils et geste', () => {
   const s = { messages: 12, recent: 4, threads: [1, 2], state: 'vivante' };

@@ -96,6 +96,13 @@ func (rt *Router) handleUIEvents(w http.ResponseWriter, r *http.Request) {
 		_ = sub.Close()
 	}()
 
+	if actor.Kind == domain.ActorOperator && actor.UserID > 0 {
+		rt.presence.StreamOpened(actor.UserID, rt.deps.Clock.Now().UTC())
+		defer func(uid int64) { rt.presence.StreamClosed(uid, rt.deps.Clock.Now().UTC()) }(actor.UserID)
+	}
+	rt.deps.Metrics.IncSSEStreams()
+	defer rt.deps.Metrics.DecSSEStreams()
+
 	// Exempt this long-lived SSE stream from the HTTP server's WriteTimeout.
 	_ = DisableWriteDeadline(w)
 

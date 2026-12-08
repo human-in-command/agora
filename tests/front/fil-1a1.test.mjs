@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
 const chemin = fileURLToPath(new URL(
-  '../../sentinel_agora/v2/static/js/one-to-one-thread-pure.js', import.meta.url));
+  '../../web/js/one-to-one-thread-pure.js', import.meta.url));
 let P;
 try { P = await import(chemin); } catch (e) { console.error(`ÉCHEC : ${e.message}`); process.exit(1); }
 
@@ -107,6 +107,23 @@ cas('libelleQui : singulier et pluriel', () => {
 cas('libelleNouveaux : le repère des messages arrivés pendant qu’on lit plus haut', () => {
   assert.equal(P.newOnesLabel(1), '1 nouveau message');
   assert.equal(P.newOnesLabel(4), '4 nouveaux messages');
+});
+
+cas('guestsLabel : counts only active and to_activate, ignores expired and revoked, handles all and tout', () => {
+  assert.equal(P.guestsLabel([]), null);
+  assert.equal(P.guestsLabel([{ name: 'Old', state: 'expired', history: 'all' }, { name: 'Rev', state: 'revoked', history: 'tout' }]), null);
+  const res = P.guestsLabel([
+    { name: 'ActiveGuest', state: 'active', history: 'all' },
+    { name: 'PendingGuest', state: 'to_activate', history: 'tout' },
+    { name: 'ExpiredGuest', state: 'expired', history: 'since' },
+    { name: 'RevokedGuest', state: 'revoked', history: 'all' },
+  ]);
+  assert.ok(res);
+  assert.equal(res.entres, 1);
+  assert.match(res.texte, /1 invité/);
+  assert.match(res.texte, /1 code en attente/);
+  assert.match(res.title, /ActiveGuest — entré, lit tout l'historique/);
+  assert.match(res.title, /PendingGuest — code pas encore utilisé, lit tout l'historique/);
 });
 
 console.log(`${n - echecs}/${n} cas`);

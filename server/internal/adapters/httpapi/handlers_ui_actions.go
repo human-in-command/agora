@@ -40,6 +40,8 @@ func (rt *Router) registerUIActionRoutes() {
 	rt.mux.HandleFunc("POST /api/v3/admin/threads/{thread_id}/goal", rt.handleAdminSetThreadGoal)
 	rt.mux.HandleFunc("PUT /api/v3/ui/threads/{thread_id}/access", rt.handleUISetThreadAccess)
 	rt.mux.HandleFunc("POST /api/v3/ui/threads/{thread_id}/open-to-team", rt.handleUIOpenThreadToTeam)
+	rt.mux.HandleFunc("POST /api/v3/threads/{thread_id}/open-to-team", rt.handleAgentOpenThreadToTeam)
+	rt.mux.HandleFunc("PUT /api/v3/ui/network/color", rt.handleUISetNetworkColor)
 	rt.mux.HandleFunc("POST /api/v3/ui/join-requests/{request_id}/dismiss", rt.handleUIDismissJoinRequest)
 	rt.mux.HandleFunc("POST /api/v3/ui/join-requests/{request_id}/reject", rt.handleUIRejectJoinRequest)
 
@@ -54,6 +56,7 @@ func (rt *Router) registerUIActionRoutes() {
 	rt.mux.HandleFunc("GET /api/v3/ui/handoffs/{handoff_id}/handoff-note", rt.handleUIGetHandoffNote)
 	rt.mux.HandleFunc("POST /api/v3/ui/sessions/{session_id}/role", rt.handleUISetSessionRole)
 	rt.mux.HandleFunc("POST /api/v3/ui/sessions/{session_id}/effort", rt.handleUISetSessionEffort)
+	rt.mux.HandleFunc("POST /api/v3/ui/sessions/{session_id}/compact", rt.handleUIRequestCompact)
 	rt.mux.HandleFunc("POST /api/v3/ui/actions/{action_id}/close", rt.handleUICloseAction)
 	rt.mux.HandleFunc("POST /api/v3/ui/installations", rt.handleUICreateInstallationCode)
 	rt.mux.HandleFunc("POST /api/v3/admin/machines/{name}/merge", rt.handleAdminMergeMachine)
@@ -168,15 +171,7 @@ func (rt *Router) loadVisibleThread(ctx context.Context, userID, threadID int64)
 		       t.team_id, t.team_visibility, t.access, t.created_by
 		FROM threads t
 		WHERE t.id = $1
-		  AND (
-		      t.owner_user_id = $2
-		      OR EXISTS (SELECT 1 FROM team_members tm JOIN teams team ON team.id = tm.team_id LEFT JOIN memberships mb ON mb.organization_id = team.organization_id AND mb.user_id = tm.user_id WHERE tm.team_id = t.team_id AND tm.user_id = $2 AND COALESCE(mb.role, 'member') <> 'guest')
-		      OR EXISTS (
-		          SELECT 1 FROM thread_participants tp
-		          JOIN agents a ON a.id = tp.agent_id
-		          WHERE tp.thread_id = t.id AND a.user_id = $2
-		      )
-		  )
+		  AND `+userSeesThreadSQL("t", "$2")+`
 	`, threadID, userID).Scan(
 		&m.ID, &m.Subject, &m.Goal, &m.State, &m.Scope,
 		&m.OwnerUserID, &m.TeamID, &m.TeamVisibility, &m.Access, &m.CreatedBy,
@@ -188,6 +183,82 @@ func (rt *Router) loadVisibleThread(ctx context.Context, userID, threadID int64)
 		return uiThreadMeta{}, fmt.Errorf("load thread %d: %w", threadID, err)
 	}
 	return m, nil
+}
+
+// requireOperableThread enforces that the operator user may mutate the thread
+// (owner for personal threads; non-guest member for team threads). A user who
+// can only see the thread gets 403 thread_not_operable.
+func (rt *Router) requireOperableThread(ctx context.Context, actor domain.Actor, t uiThreadMeta) error {
+	if actor.PlatformAdmin {
+		return nil
+	}
+	if t.Scope == "personal" {
+		if t.OwnerUserID != nil && *t.OwnerUserID == actor.UserID {
+			return nil
+		}
+		return domain.Forbidden(
+			apiv3.CodeThreadNotOperable,
+			fmt.Sprintf("Thread %d is not yours: closing, renaming, setting the goal or reopening is reserved to its owner (personal thread) or to the members of its team (team thread).", t.ID),
+			"Ask its owner or a member of its team.",
+		).WithDetails(map[string]any{"thread_id": t.ID})
+	}
+	if t.Scope == "team" && t.TeamID != nil && *t.TeamID > 0 {
+		var isMember bool
+		err := rt.deps.DB.QueryRow(ctx, `
+			SELECT EXISTS (
+				SELECT 1
+				FROM team_members tm
+				JOIN teams team ON team.id = tm.team_id
+				LEFT JOIN memberships mb ON mb.organization_id = team.organization_id AND mb.user_id = tm.user_id
+				WHERE tm.team_id = $1
+				  AND tm.user_id = $2
+				  AND COALESCE(mb.role, 'member') <> 'guest'
+			)
+		`, *t.TeamID, actor.UserID).Scan(&isMember)
+		if err != nil {
+			return fmt.Errorf("check team operability for thread %d: %w", t.ID, err)
+		}
+		if isMember {
+			return nil
+		}
+	}
+	return domain.Forbidden(
+		apiv3.CodeThreadNotOperable,
+		fmt.Sprintf("Thread %d is not yours: closing, renaming, setting the goal or reopening is reserved to its owner (personal thread) or to the members of its team (team thread).", t.ID),
+		"Ask its owner or a member of its team.",
+	).WithDetails(map[string]any{"thread_id": t.ID})
+}
+
+// resolveHumanRecipientForRequest verifies that requestID is addressed to a
+// human agent belonging to actor.UserID, returning that human agent's ID and
+// canonical handle, or 403 not_recipient otherwise.
+func (rt *Router) resolveHumanRecipientForRequest(ctx context.Context, actor domain.Actor, requestID int64) (int64, string, error) {
+	var (
+		agentID   int64
+		agentName string
+	)
+	err := rt.deps.DB.QueryRow(ctx, `
+		SELECT a.id, a.name
+		FROM request_statuses rs
+		JOIN agents a ON a.id = rs.agent_id
+		LEFT JOIN machines m ON m.id = a.machine_id
+		WHERE rs.message_id = $1
+		  AND a.agent_type IN ('human', 'humain')
+		  AND COALESCE(a.user_id, m.owner_user_id) = $2
+		ORDER BY rs.id ASC
+		LIMIT 1
+	`, requestID, actor.UserID).Scan(&agentID, &agentName)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return 0, "", domain.Forbidden(
+				apiv3.RefusalCode("not_recipient"),
+				fmt.Sprintf("Request %d is not addressed to the signed-in user.", requestID),
+				"Agent requests are handled by the targeted agent.",
+			).WithDetails(map[string]any{"request_id": requestID})
+		}
+		return 0, "", fmt.Errorf("lookup human recipient for request %d: %w", requestID, err)
+	}
+	return agentID, agentName + "@agora", nil
 }
 
 func (rt *Router) insertSystemMessage(ctx context.Context, t uiThreadMeta, content, event string, eventData map[string]any) (int64, error) {
@@ -302,16 +373,38 @@ func (rt *Router) publishSessionTeamUIEvent(ctx context.Context, sessionIDs []in
 		return
 	}
 	rows, err := rt.deps.DB.Query(ctx, `
+		WITH RECURSIVE ancestor_sessions(session_id, depth) AS (
+			SELECT UNNEST($1::bigint[]), 0
+			UNION
+			SELECT parent_id, a.depth + 1
+			FROM ancestor_sessions a
+			JOIN LATERAL (
+				SELECT act.requester_session_id AS parent_id
+				FROM actions act
+				WHERE act.type IN ('agora/host.session.spawn', 'launch', 'spawn')
+				  AND act.state IN ('requested', 'in_progress', 'done')
+				  AND act.requester_session_id IS NOT NULL
+				  AND (
+				    act.target_session_id = a.session_id
+				    OR (act.result IS NOT NULL AND (act.result->>'session_id') ~ '^[0-9]+$' AND (act.result->>'session_id')::bigint = a.session_id)
+				  )
+				UNION
+				SELECT s.relaunch_of AS parent_id
+				FROM sessions s
+				WHERE s.id = a.session_id AND s.relaunch_of IS NOT NULL
+			) p ON p.parent_id IS NOT NULL
+			WHERE a.depth < 16
+		)
 		SELECT DISTINCT t.team_id
 		FROM thread_participants tp
 		JOIN threads t ON t.id = tp.thread_id
 		WHERE t.state = 'open'
 		  AND t.team_id IS NOT NULL
 		  AND (
-		    tp.session_id = ANY($1::bigint[])
+		    tp.session_id IN (SELECT session_id FROM ancestor_sessions)
 		    OR (
 		      tp.session_id IS NULL
-		      AND tp.agent_id IN (SELECT agent_id FROM sessions WHERE id = ANY($1::bigint[]))
+		      AND tp.agent_id IN (SELECT agent_id FROM sessions WHERE id IN (SELECT session_id FROM ancestor_sessions))
 		    )
 		  )
 	`, sessionIDs)
@@ -377,7 +470,7 @@ func (rt *Router) ensureReconnectTable(ctx context.Context) error {
 			machine_id    BIGINT REFERENCES machines(id),
 			card_id       BIGINT,
 			tool          TEXT NOT NULL DEFAULT '',
-			step          TEXT NOT NULL DEFAULT 'requested',
+			step          TEXT NOT NULL DEFAULT 'request',
 			url           TEXT,
 			user_code     TEXT,
 			awaiting_code BOOLEAN NOT NULL DEFAULT FALSE,
@@ -386,7 +479,10 @@ func (rt *Router) ensureReconnectTable(ctx context.Context) error {
 			created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
 			updated_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
 			expires_at    TIMESTAMPTZ NOT NULL DEFAULT (now() + interval '15 minutes')
-		)
+		);
+		ALTER TABLE reconnect_streams ADD COLUMN IF NOT EXISTS card_id BIGINT;
+		ALTER TABLE reconnect_streams ADD COLUMN IF NOT EXISTS pasted_code TEXT;
+		ALTER TABLE reconnect_streams ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ DEFAULT (now() + interval '15 minutes');
 	`)
 	return err
 }
@@ -610,7 +706,7 @@ func (rt *Router) handleUIAnswerQuestion(w http.ResponseWriter, r *http.Request)
 		JOIN threads t ON t.id = m.thread_id
 		WHERE m.id = $1
 		  AND m.deleted_at IS NULL
-		  AND (t.owner_user_id = $2 OR EXISTS (SELECT 1 FROM team_members tm JOIN teams team ON team.id = tm.team_id LEFT JOIN memberships mb ON mb.organization_id = team.organization_id AND mb.user_id = tm.user_id WHERE tm.team_id = t.team_id AND tm.user_id = $2 AND COALESCE(mb.role, 'member') <> 'guest'))
+		  AND `+userSeesThreadSQL("t", "$2")+`
 	`, body.RequestID, actor.UserID).Scan(&threadID, &kind, &answeredAt, &withdrawnAt, &rawOptions)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -634,7 +730,15 @@ func (rt *Router) handleUIAnswerQuestion(w http.ResponseWriter, r *http.Request)
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	humanAgentID, humanHandle, err := rt.ensureHumanAgent(r.Context(), actor)
+	if t.State == "archived" {
+		WriteError(w, r, rt.deps.Logger, domain.Conflict(apiv3.CodeThreadArchived, "This thread is archived and read-only.", "Open a new thread instead."))
+		return
+	}
+	if t.State == "closed" {
+		WriteError(w, r, rt.deps.Logger, domain.Conflict(apiv3.CodeThreadClosed, "This thread is closed: no more replies allowed.", "Reopen the thread before answering."))
+		return
+	}
+	humanAgentID, humanHandle, err := rt.resolveHumanRecipientForRequest(r.Context(), actor, body.RequestID)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
@@ -697,8 +801,8 @@ func (rt *Router) handleUIAnswerQuestion(w http.ResponseWriter, r *http.Request)
 	if _, err := tx.Exec(r.Context(), `
 		UPDATE request_statuses
 		SET done_at = $1, result = $2
-		WHERE message_id = $3 AND done_at IS NULL
-	`, now, resultSummary, body.RequestID); err != nil {
+		WHERE message_id = $3 AND agent_id = $4 AND done_at IS NULL
+	`, now, resultSummary, body.RequestID, humanAgentID); err != nil {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("update request statuses: %w", err))
 		return
 	}
@@ -777,7 +881,7 @@ func (rt *Router) handleUICloseQuestion(w http.ResponseWriter, r *http.Request) 
 		FROM messages m
 		JOIN threads t ON t.id = m.thread_id
 		WHERE m.id = $1 AND m.kind = 'request' AND m.deleted_at IS NULL
-		  AND (t.owner_user_id = $2 OR EXISTS (SELECT 1 FROM team_members tm JOIN teams team ON team.id = tm.team_id LEFT JOIN memberships mb ON mb.organization_id = team.organization_id AND mb.user_id = tm.user_id WHERE tm.team_id = t.team_id AND tm.user_id = $2 AND COALESCE(mb.role, 'member') <> 'guest'))
+		  AND `+userSeesThreadSQL("t", "$2")+`
 	`, reqID, actor.UserID).Scan(&threadID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -792,7 +896,15 @@ func (rt *Router) handleUICloseQuestion(w http.ResponseWriter, r *http.Request) 
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	humanAgentID, humanHandle, err := rt.ensureHumanAgent(r.Context(), actor)
+	if t.State == "archived" {
+		WriteError(w, r, rt.deps.Logger, domain.Conflict(apiv3.CodeThreadArchived, "This thread is archived and read-only.", "Open a new thread instead."))
+		return
+	}
+	if t.State == "closed" {
+		WriteError(w, r, rt.deps.Logger, domain.Conflict(apiv3.CodeThreadClosed, "This thread is closed.", "Reopen the thread before closing questions."))
+		return
+	}
+	humanAgentID, humanHandle, err := rt.resolveHumanRecipientForRequest(r.Context(), actor, reqID)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
@@ -820,8 +932,8 @@ func (rt *Router) handleUICloseQuestion(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if _, err := tx.Exec(r.Context(), `
-		UPDATE request_statuses SET done_at = $1, result = $2 WHERE message_id = $3 AND done_at IS NULL
-	`, now, reason, reqID); err != nil {
+		UPDATE request_statuses SET done_at = $1, result = $2 WHERE message_id = $3 AND agent_id = $4 AND done_at IS NULL
+	`, now, reason, reqID, humanAgentID); err != nil {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("resolve request statuses %d: %w", reqID, err))
 		return
 	}
@@ -882,15 +994,16 @@ func (rt *Router) handleUIRequestAction(w http.ResponseWriter, r *http.Request) 
 
 	var (
 		teamID      int64
+		threadID    int64
 		ownerUserID *int64
 	)
 	if err := rt.deps.DB.QueryRow(r.Context(), `
-		SELECT a.team_id, t.owner_user_id
+		SELECT a.team_id, m.thread_id, t.owner_user_id
 		FROM announcements a
 		JOIN messages m ON m.id = a.message_id
 		JOIN threads t ON t.id = m.thread_id
 		WHERE a.message_id = $1
-	`, reqID).Scan(&teamID, &ownerUserID); err != nil {
+	`, reqID).Scan(&teamID, &threadID, &ownerUserID); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Announcement request not found.", "Verify request_id."))
 			return
@@ -923,7 +1036,15 @@ func (rt *Router) handleUIRequestAction(w http.ResponseWriter, r *http.Request) 
 			WriteError(w, r, rt.deps.Logger, domain.Conflict(apiv3.CodeAlreadyTaken, "This announcement has already been taken.", "Wait for it to be released."))
 			return
 		}
-		WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "request_id": reqID, "take_id": takeID, "taken": true})
+		ann := rt.buildAnnouncementMap(r.Context(), actor, []int64{reqID})[reqID]
+		WriteJSON(w, http.StatusOK, map[string]any{
+			"ok":           true,
+			"request_id":   reqID,
+			"thread_id":    threadID,
+			"take_id":      takeID,
+			"taken":        true,
+			"announcement": ann,
+		})
 		return
 	}
 
@@ -940,7 +1061,14 @@ func (rt *Router) handleUIRequestAction(w http.ResponseWriter, r *http.Request) 
 		WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "No active take found for this user.", "Nothing to release."))
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "request_id": reqID, "taken": false})
+	ann := rt.buildAnnouncementMap(r.Context(), actor, []int64{reqID})[reqID]
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"ok":           true,
+		"request_id":   reqID,
+		"thread_id":    threadID,
+		"taken":        false,
+		"announcement": ann,
+	})
 }
 
 func (rt *Router) handleUIPinThread(w http.ResponseWriter, r *http.Request) {
@@ -1019,7 +1147,7 @@ func (rt *Router) handleUISetThreadPin(w http.ResponseWriter, r *http.Request) {
 	}
 	var notePtr *string
 	if body.Note != nil {
-		n := strings.TrimSpace(*body.Note)
+		n := strings.Join(strings.Fields(*body.Note), " ")
 		if n != "" {
 			if kind != "waiting" {
 				WriteError(w, r, rt.deps.Logger, domain.InvalidInput(apiv3.CodeInvalidField, "note is only allowed when kind is 'waiting'.", "Omit note for pin/background marks."))
@@ -1197,32 +1325,69 @@ func (rt *Router) handleAdminCloseThread(w http.ResponseWriter, r *http.Request)
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	if err := rt.requireOperableThread(r.Context(), actor, t); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
 	if t.State != "open" {
 		WriteError(w, r, rt.deps.Logger, domain.Conflict(apiv3.CodeThreadClosed, "Thread is already closed or archived.", "Nothing to close."))
 		return
 	}
 
-	var pending int
-	if err := rt.deps.DB.QueryRow(r.Context(), `
-		SELECT COUNT(DISTINCT m.id)
-		FROM messages m
-		JOIN request_statuses rs ON rs.message_id = m.id
-		WHERE m.thread_id = $1
-		  AND m.kind = 'request'
-		  AND m.deleted_at IS NULL
-		  AND m.withdrawn_at IS NULL
-		  AND rs.done_at IS NULL
-	`, threadID).Scan(&pending); err != nil {
-		WriteError(w, r, rt.deps.Logger, fmt.Errorf("count pending requests for thread %d: %w", threadID, err))
-		return
-	}
-	if pending > 0 && !body.Confirm {
-		WriteError(w, r, rt.deps.Logger, domain.PreFlightRequired(
-			apiv3.CodePendingRequests,
-			fmt.Sprintf("This thread still has %d open request(s).", pending),
-			"Resolve the open requests first or retry with confirm=true.",
-		))
-		return
+	if !body.Confirm {
+		pRows, err := rt.deps.DB.Query(r.Context(), `
+			SELECT m.id,
+			       CASE WHEN a.agent_type IN ('human', 'humain') THEN a.name || '@agora' ELSE a.name || '@' || mach.name END,
+			       COALESCE(s.code, '')
+			FROM messages m
+			JOIN request_statuses rs ON rs.message_id = m.id
+			JOIN agents a ON a.id = rs.agent_id
+			JOIN machines mach ON mach.id = a.machine_id
+			LEFT JOIN sessions s ON s.id = rs.session_id
+			WHERE m.thread_id = $1
+			  AND m.kind = 'request'
+			  AND m.deleted_at IS NULL
+			  AND m.withdrawn_at IS NULL
+			  AND rs.done_at IS NULL
+			ORDER BY m.id ASC, rs.id ASC
+		`, threadID)
+		if err != nil {
+			WriteError(w, r, rt.deps.Logger, fmt.Errorf("list pending requests for thread %d: %w", threadID, err))
+			return
+		}
+		defer pRows.Close()
+		order := make([]int64, 0)
+		byReq := make(map[int64][]string)
+		for pRows.Next() {
+			var reqID int64
+			var handle, code string
+			if err := pRows.Scan(&reqID, &handle, &code); err == nil {
+				if _, seen := byReq[reqID]; !seen {
+					order = append(order, reqID)
+				}
+				rec := handle
+				if code != "" {
+					rec += "#" + code
+				}
+				byReq[reqID] = append(byReq[reqID], rec)
+			}
+		}
+		if len(order) > 0 {
+			pendingList := make([]map[string]any, 0, len(order))
+			for _, reqID := range order {
+				pendingList = append(pendingList, map[string]any{
+					"request_id": reqID,
+					"recipients": byReq[reqID],
+				})
+			}
+			WriteJSON(w, http.StatusConflict, map[string]any{
+				"error":   string(apiv3.CodePendingRequests),
+				"message": fmt.Sprintf("This thread still has %d open request(s).", len(pendingList)),
+				"hint":    "Resolve the open requests first or retry with confirm=true.",
+				"pending": pendingList,
+			})
+			return
+		}
 	}
 
 	humanAgentID, _, err := rt.ensureHumanAgent(r.Context(), actor)
@@ -1297,6 +1462,10 @@ func (rt *Router) handleAdminReopenThread(w http.ResponseWriter, r *http.Request
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	if err := rt.requireOperableThread(r.Context(), actor, t); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
 	if t.State == "open" {
 		WriteError(w, r, rt.deps.Logger, domain.Conflict(apiv3.CodeAlreadyOpen, "Thread is already open.", "Nothing to reopen."))
 		return
@@ -1365,6 +1534,10 @@ func (rt *Router) handleAdminRenameThread(w http.ResponseWriter, r *http.Request
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	if err := rt.requireOperableThread(r.Context(), actor, t); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
 	if t.State == "archived" {
 		WriteError(w, r, rt.deps.Logger, domain.Conflict(apiv3.CodeThreadArchived, "Archived threads cannot be renamed.", "Choose an active thread."))
 		return
@@ -1427,6 +1600,10 @@ func (rt *Router) handleAdminSetThreadGoal(w http.ResponseWriter, r *http.Reques
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	if err := rt.requireOperableThread(r.Context(), actor, t); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
 	if t.State == "archived" {
 		WriteError(w, r, rt.deps.Logger, domain.Conflict(apiv3.CodeThreadArchived, "Archived threads cannot be modified.", "Choose an active thread."))
 		return
@@ -1436,13 +1613,17 @@ func (rt *Router) handleAdminSetThreadGoal(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	sysMsgID, _ := rt.insertSystemMessage(r.Context(), t, "Thread goal set: "+goal, "goal", map[string]any{"goal": goal})
-	WriteJSON(w, http.StatusOK, map[string]any{
+	resp := map[string]any{
 		"id":                threadID,
 		"subject":           t.Subject,
 		"goal":              goal,
 		"state":             t.State,
 		"system_message_id": sysMsgID,
-	})
+	}
+	if hint := DetectVolatileGoalHint(goal); hint != "" {
+		resp["hint"] = hint
+	}
+	WriteJSON(w, http.StatusOK, resp)
 }
 
 func (rt *Router) handleUISetThreadAccess(w http.ResponseWriter, r *http.Request) {
@@ -1473,8 +1654,12 @@ func (rt *Router) handleUISetThreadAccess(w http.ResponseWriter, r *http.Request
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	if t.State == "archived" {
+		WriteError(w, r, rt.deps.Logger, domain.Conflict(apiv3.CodeThreadArchived, "Archived threads cannot change access.", "Choose an active thread."))
+		return
+	}
 	if t.Scope == "team" && acc == "free" {
-		WriteError(w, r, rt.deps.Logger, domain.Conflict(apiv3.CodeInvalidField, "Team threads must remain invitation-only.", "Keep access set to 'invitation'."))
+		WriteError(w, r, rt.deps.Logger, domain.Conflict(apiv3.CodeTeamAccess, "A team thread is never open-access: entry is only via an availability or an invitation.", "Leave the thread on 'invitation'."))
 		return
 	}
 	if t.Access == acc {
@@ -1502,6 +1687,23 @@ func (rt *Router) handleUIOpenThreadToTeam(w http.ResponseWriter, r *http.Reques
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	rt.openThreadToTeam(w, r, actor)
+}
+
+func (rt *Router) handleAgentOpenThreadToTeam(w http.ResponseWriter, r *http.Request) {
+	actor, _ := ActorFromContext(r.Context())
+	if !actor.IsAuthenticated() || (actor.Kind != domain.ActorSession && actor.Kind != domain.ActorOperator) {
+		WriteError(w, r, rt.deps.Logger, domain.Unauthorized(
+			apiv3.CodeSessionRequired,
+			"An authenticated agent session or UI operator is required.",
+			"Provide X-Agora-Session alongside X-Agora-Token.",
+		))
+		return
+	}
+	rt.openThreadToTeam(w, r, actor)
+}
+
+func (rt *Router) openThreadToTeam(w http.ResponseWriter, r *http.Request, actor domain.Actor) {
 	threadID, err := parsePositiveID(r.PathValue("thread_id"), "thread_id")
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
@@ -1518,10 +1720,27 @@ func (rt *Router) handleUIOpenThreadToTeam(w http.ResponseWriter, r *http.Reques
 		WriteError(w, r, rt.deps.Logger, domain.Conflict(apiv3.CodeInvalidField, "Confirmation is required to open this thread to the entire team.", "Resend with {\"confirm\": true}."))
 		return
 	}
+	if err := rt.requireDB(); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
 	t, err := rt.loadVisibleThread(r.Context(), actor.UserID, threadID)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
+	}
+	if actor.Kind == domain.ActorSession && actor.AgentID > 0 {
+		var isParticipant bool
+		if err := rt.deps.DB.QueryRow(r.Context(), `
+			SELECT EXISTS(SELECT 1 FROM thread_participants WHERE thread_id = $1 AND agent_id = $2)
+		`, threadID, actor.AgentID).Scan(&isParticipant); err != nil {
+			WriteError(w, r, rt.deps.Logger, fmt.Errorf("check thread %d participation: %w", threadID, err))
+			return
+		}
+		if !isParticipant {
+			WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Thread was not found.", "Verify the thread ID."))
+			return
+		}
 	}
 	if t.Scope != "team" {
 		WriteError(w, r, rt.deps.Logger, domain.Conflict(apiv3.CodeInvalidField, "Only team-scoped threads can be opened to the team.", "Verify thread scope."))
@@ -1535,6 +1754,140 @@ func (rt *Router) handleUIOpenThreadToTeam(w http.ResponseWriter, r *http.Reques
 		"id":              threadID,
 		"team_visibility": "team",
 		"ok":              true,
+	})
+}
+
+const networkColorPaletteSize = 14
+
+func isValidHexColor(s string) bool {
+	if len(s) != 7 || s[0] != '#' {
+		return false
+	}
+	for i := 1; i < 7; i++ {
+		c := s[i]
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) {
+			return false
+		}
+	}
+	return true
+}
+
+func (rt *Router) handleUISetNetworkColor(w http.ResponseWriter, r *http.Request) {
+	actor, err := rt.requireUIOperator(r)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	if err := rt.requireDB(); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	var body struct {
+		Repo  string  `json:"repo"`
+		Slot  *int    `json:"slot"`
+		Color *string `json:"color"`
+	}
+	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	repo := strings.TrimSpace(body.Repo)
+	if repo == "" || utf8.RuneCountInString(repo) > 100 {
+		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
+			apiv3.CodeInvalidField,
+			"Repository name must be between 1 and 100 characters.",
+			"Provide a valid repository name.",
+			apiv3.FieldProblem{Name: "repo", Problem: "invalid"},
+		))
+		return
+	}
+	if (body.Slot == nil) == (body.Color == nil) {
+		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
+			apiv3.CodeInvalidField,
+			"Provide either slot (a palette index) or color (#rrggbb), not both.",
+			"Send exactly one of slot or color.",
+		))
+		return
+	}
+	var normalizedColor *string
+	if body.Slot != nil {
+		if *body.Slot < 0 || *body.Slot >= networkColorPaletteSize {
+			WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
+				apiv3.CodeInvalidField,
+				fmt.Sprintf("Slot must be between 0 and %d.", networkColorPaletteSize-1),
+				"Choose a valid palette index.",
+				apiv3.FieldProblem{Name: "slot", Problem: "out_of_range"},
+			))
+			return
+		}
+	} else {
+		raw := strings.TrimSpace(*body.Color)
+		if !isValidHexColor(raw) {
+			WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
+				apiv3.CodeInvalidField,
+				"Color must match #rrggbb.",
+				"Provide a six-digit hexadecimal color.",
+				apiv3.FieldProblem{Name: "color", Problem: "invalid_format"},
+			))
+			return
+		}
+		lower := strings.ToLower(raw)
+		normalizedColor = &lower
+	}
+
+	setBy := strings.TrimSpace(actor.UserLogin)
+	if setBy == "" {
+		setBy = "interface"
+	}
+	now := rt.deps.Clock.Now().UTC()
+
+	if body.Slot != nil {
+		_, err = rt.deps.DB.Exec(r.Context(), `
+			INSERT INTO repo_colors (owner_user_id, repo, slot, color, set_by, set_at)
+			VALUES ($1, $2, $3, NULL, $4, $5)
+			ON CONFLICT (owner_user_id, repo) DO UPDATE
+			SET slot = EXCLUDED.slot,
+			    color = NULL,
+			    set_by = EXCLUDED.set_by,
+			    set_at = EXCLUDED.set_at
+		`, actor.UserID, repo, *body.Slot, setBy, now)
+	} else {
+		usage := make([]int, networkColorPaletteSize)
+		if rows, qErr := rt.deps.DB.Query(r.Context(), `
+			SELECT slot FROM repo_colors WHERE owner_user_id = $1
+		`, actor.UserID); qErr == nil {
+			for rows.Next() {
+				var s int
+				if rows.Scan(&s) == nil && s >= 0 {
+					usage[s%networkColorPaletteSize]++
+				}
+			}
+			rows.Close()
+		}
+		fallbackSlot := 0
+		for i := 1; i < networkColorPaletteSize; i++ {
+			if usage[i] < usage[fallbackSlot] {
+				fallbackSlot = i
+			}
+		}
+		_, err = rt.deps.DB.Exec(r.Context(), `
+			INSERT INTO repo_colors (owner_user_id, repo, slot, color, set_by, set_at)
+			VALUES ($1, $2, $3, $4, $5, $6)
+			ON CONFLICT (owner_user_id, repo) DO UPDATE
+			SET color = EXCLUDED.color,
+			    set_by = EXCLUDED.set_by,
+			    set_at = EXCLUDED.set_at
+		`, actor.UserID, repo, fallbackSlot, *normalizedColor, setBy, now)
+	}
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("persist network color for %q: %w", repo, err))
+		return
+	}
+
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"repo":  repo,
+		"slot":  body.Slot,
+		"color": normalizedColor,
 	})
 }
 
@@ -1557,7 +1910,7 @@ func (rt *Router) handleUIDismissJoinRequest(w http.ResponseWriter, r *http.Requ
 		DELETE FROM entry_requests er
 		USING threads t
 		WHERE er.id = $1 AND er.thread_id = t.id
-		  AND (t.owner_user_id = $2 OR EXISTS (SELECT 1 FROM team_members tm JOIN teams team ON team.id = tm.team_id LEFT JOIN memberships mb ON mb.organization_id = team.organization_id AND mb.user_id = tm.user_id WHERE tm.team_id = t.team_id AND tm.user_id = $2 AND COALESCE(mb.role, 'member') <> 'guest'))
+		  AND `+userSeesThreadSQL("t", "$2")+`
 	`, reqID, actor.UserID)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("dismiss join request %d: %w", reqID, err))
@@ -1600,7 +1953,7 @@ func (rt *Router) handleUIRejectJoinRequest(w http.ResponseWriter, r *http.Reque
 		DELETE FROM entry_requests er
 		USING threads t
 		WHERE er.id = $1 AND er.thread_id = t.id
-		  AND (t.owner_user_id = $2 OR EXISTS (SELECT 1 FROM team_members tm JOIN teams team ON team.id = tm.team_id LEFT JOIN memberships mb ON mb.organization_id = team.organization_id AND mb.user_id = tm.user_id WHERE tm.team_id = t.team_id AND tm.user_id = $2 AND COALESCE(mb.role, 'member') <> 'guest'))
+		  AND `+userSeesThreadSQL("t", "$2")+`
 		RETURNING er.thread_id, er.agent_id, er.session_id
 	`, reqID, actor.UserID).Scan(&threadID, &agentID, &sessionID)
 	if err != nil {
@@ -2236,11 +2589,13 @@ func (rt *Router) handleUIGetHandoffNote(w http.ResponseWriter, r *http.Request)
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("read handoff note %d: %w", handoffID, err))
 		return
 	}
+	noteText := derefStrPtr(note)
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"id":           handoffID,
 		"session_id":   sessionID,
 		"state":        state,
-		"handoff_note": derefStrPtr(note),
+		"body":         noteText,
+		"handoff_note": noteText,
 		"deposited_at": formatTimePtr(depositedAt),
 	})
 }
@@ -2366,15 +2721,18 @@ func (rt *Router) handleUICloseAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := rt.deps.Clock.Now().UTC()
-	var currentState string
+	var (
+		actionType   string
+		currentState string
+	)
 	err = rt.deps.DB.QueryRow(r.Context(), `
-		SELECT a.state
+		SELECT a.type, a.state
 		FROM actions a
-		LEFT JOIN sessions s ON s.id = a.target_session_id
-		LEFT JOIN agents ag ON ag.id = s.agent_id
-		LEFT JOIN machines m ON m.id = ag.machine_id
-		WHERE a.id = $1 AND (m.owner_user_id = $2 OR $3 = TRUE)
-	`, actionID, actor.UserID, actor.CanAdmin()).Scan(&currentState)
+		JOIN sessions s ON s.id = a.target_session_id
+		JOIN agents ag ON ag.id = s.agent_id
+		JOIN machines m ON m.id = ag.machine_id
+		WHERE a.id = $1 AND m.owner_user_id = $2
+	`, actionID, actor.UserID).Scan(&actionType, &currentState)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Action not found.", "Verify action_id."))
@@ -2383,16 +2741,68 @@ func (rt *Router) handleUICloseAction(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("load action %d: %w", actionID, err))
 		return
 	}
-	if currentState == "done" || currentState == "cancelled" || currentState == "failed" {
+	// Only manual compaction requests and permission cards may be closed through this UI endpoint.
+	switch actionType {
+	case domain.ActionTypeSessionCompact, "compact", domain.ActionTypeSessionPermission, "permission", domain.ActionTypePermissionWait:
+	default:
+		WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Action not found.", "Verify action_id."))
+		return
+	}
+	if currentState == domain.ActionStateDone || currentState == domain.ActionStateCancelled ||
+		currentState == domain.ActionStateFailed || currentState == domain.ActionStateRejected {
 		WriteError(w, r, rt.deps.Logger, domain.Conflict(apiv3.CodeAlreadyResolved, "Action is already closed.", "Refresh the view."))
 		return
 	}
-	if _, err := rt.deps.DB.Exec(r.Context(), `UPDATE actions SET state = $1, finished_at = $2 WHERE id = $3`, st, now, actionID); err != nil {
+	closedBy := strings.TrimSpace(actor.UserLogin)
+	if closedBy == "" {
+		closedBy = actor.Handle()
+	}
+	if closedBy == "" {
+		closedBy = "operator"
+	}
+	if isPermissionWaitType(actionType) {
+		// "Seen": the card leaves For You but stays open, with its command,
+		// until the blockage ends; the thread keeps displaying it.
+		tag, err := rt.deps.DB.Exec(r.Context(), `
+			UPDATE actions
+			SET parameters = COALESCE(parameters, '{}'::jsonb)
+			    || jsonb_build_object('vue', jsonb_build_object('par', $2::text, 'le', $3::text))
+			WHERE id = $1 AND state = 'requested' AND NOT (COALESCE(parameters, '{}'::jsonb) ? 'vue')
+		`, actionID, closedBy, now.Format(time.RFC3339Nano))
+		if err != nil {
+			WriteError(w, r, rt.deps.Logger, fmt.Errorf("mark permission wait %d seen: %w", actionID, err))
+			return
+		}
+		if tag.RowsAffected() == 0 {
+			WriteError(w, r, rt.deps.Logger, domain.Conflict(apiv3.CodeAlreadyResolved, "Action is already seen or closed.", "Refresh the view."))
+			return
+		}
+		WriteJSON(w, http.StatusOK, map[string]any{
+			"id":    actionID,
+			"type":  actionType,
+			"state": domain.ActionStateRequested,
+			"seen":  true,
+		})
+		return
+	}
+	tag, err := rt.deps.DB.Exec(r.Context(), `
+		UPDATE actions
+		SET state = $1,
+		    finished_at = $2,
+		    result = COALESCE(result, '{}'::jsonb) || jsonb_build_object('by', $4::text)
+		WHERE id = $3 AND state IN ('requested', 'in_progress')
+	`, st, now, actionID, closedBy)
+	if err != nil {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("close action %d: %w", actionID, err))
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		WriteError(w, r, rt.deps.Logger, domain.Conflict(apiv3.CodeAlreadyResolved, "Action is already closed.", "Refresh the view."))
 		return
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"id":          actionID,
+		"type":        actionType,
 		"state":       st,
 		"finished_at": now.Format(time.RFC3339Nano),
 	})
@@ -2513,16 +2923,40 @@ func (rt *Router) handleAdminRevokeMachine(w http.ResponseWriter, r *http.Reques
 	if revokedBy == "" {
 		revokedBy = "operator"
 	}
-	_, err = rt.deps.DB.Exec(r.Context(), `
+	tx, err := rt.deps.DB.Begin(r.Context())
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("begin revoke machine %q: %w", name, err))
+		return
+	}
+	defer func() { _ = tx.Rollback(r.Context()) }()
+	if _, err := tx.Exec(r.Context(), `
 		UPDATE machine_tokens
 		SET revoked_at = $1, revoked_by = $2, revoked_reason = $3
 		WHERE machine_id = $4 AND revoked_at IS NULL
-	`, now, revokedBy, reason, machineID)
-	if err != nil {
+	`, now, revokedBy, reason, machineID); err != nil {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("revoke machine %q: %w", name, err))
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "machine": name, "revoked_at": now.Format(time.RFC3339Nano)})
+	sessTag, err := tx.Exec(r.Context(), `
+		UPDATE sessions
+		SET ended_at = $1, end_reason = 'token_revoked'
+		WHERE ended_at IS NULL
+		  AND agent_id IN (SELECT id FROM agents WHERE machine_id = $2)
+	`, now, machineID)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("end sessions on revoke machine %q: %w", name, err))
+		return
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("commit revoke machine %q: %w", name, err))
+		return
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"ok":             true,
+		"machine":        name,
+		"revoked_at":     now.Format(time.RFC3339Nano),
+		"sessions_ended": sessTag.RowsAffected(),
+	})
 }
 
 func (rt *Router) handleAdminWithdrawMachine(w http.ResponseWriter, r *http.Request) {
@@ -2566,16 +3000,43 @@ func (rt *Router) handleAdminWithdrawMachine(w http.ResponseWriter, r *http.Requ
 	if revokedBy == "" {
 		revokedBy = "operator"
 	}
-	_, _ = rt.deps.DB.Exec(r.Context(), `
+	tx, err := rt.deps.DB.Begin(r.Context())
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("begin withdraw machine %q: %w", name, err))
+		return
+	}
+	defer func() { _ = tx.Rollback(r.Context()) }()
+	if _, err := tx.Exec(r.Context(), `
 		UPDATE machine_tokens SET revoked_at = $1, revoked_by = $2, revoked_reason = $3
 		WHERE machine_id = $4 AND revoked_at IS NULL
-	`, now, revokedBy, reason, machineID)
-	_, err = rt.deps.DB.Exec(r.Context(), `UPDATE machines SET retired_at = $1 WHERE id = $2`, now, machineID)
+	`, now, revokedBy, reason, machineID); err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("revoke tokens on withdraw machine %q: %w", name, err))
+		return
+	}
+	sessTag, err := tx.Exec(r.Context(), `
+		UPDATE sessions
+		SET ended_at = $1, end_reason = 'token_revoked'
+		WHERE ended_at IS NULL
+		  AND agent_id IN (SELECT id FROM agents WHERE machine_id = $2)
+	`, now, machineID)
 	if err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("end sessions on withdraw machine %q: %w", name, err))
+		return
+	}
+	if _, err := tx.Exec(r.Context(), `UPDATE machines SET retired_at = $1 WHERE id = $2`, now, machineID); err != nil {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("withdraw machine %q: %w", name, err))
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "machine": name, "retired_at": now.Format(time.RFC3339Nano)})
+	if err := tx.Commit(r.Context()); err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("commit withdraw machine %q: %w", name, err))
+		return
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"ok":             true,
+		"machine":        name,
+		"retired_at":     now.Format(time.RFC3339Nano),
+		"sessions_ended": sessTag.RowsAffected(),
+	})
 }
 
 func (rt *Router) handleAdminMergeMachine(w http.ResponseWriter, r *http.Request) {
@@ -2603,8 +3064,13 @@ func (rt *Router) handleAdminMergeMachine(w http.ResponseWriter, r *http.Request
 		return
 	}
 	var srcID, dstID int64
-	if err := rt.deps.DB.QueryRow(r.Context(), `SELECT id FROM machines WHERE owner_user_id = $1 AND name = $2`, actor.UserID, name).Scan(&srcID); err != nil {
+	var srcIsOperator bool
+	if err := rt.deps.DB.QueryRow(r.Context(), `SELECT id, is_operator FROM machines WHERE owner_user_id = $1 AND name = $2`, actor.UserID, name).Scan(&srcID, &srcIsOperator); err != nil {
 		WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Source machine not found.", "Verify the source machine name."))
+		return
+	}
+	if srcIsOperator {
+		WriteError(w, r, rt.deps.Logger, domain.Conflict(apiv3.CodeOperatorNotRemovable, "Operator machine cannot be merged.", "Choose a non-operator source machine."))
 		return
 	}
 	if err := rt.deps.DB.QueryRow(r.Context(), `SELECT id FROM machines WHERE owner_user_id = $1 AND name = $2 AND retired_at IS NULL`, actor.UserID, into).Scan(&dstID); err != nil {
@@ -2612,12 +3078,59 @@ func (rt *Router) handleAdminMergeMachine(w http.ResponseWriter, r *http.Request
 		return
 	}
 	now := rt.deps.Clock.Now().UTC()
-	_, err = rt.deps.DB.Exec(r.Context(), `UPDATE machines SET merged_into_machine_id = $1, retired_at = $2 WHERE id = $3`, dstID, now, srcID)
+	revokedBy := actor.UserLogin
+	if revokedBy == "" {
+		revokedBy = "operator"
+	}
+	reason := strings.TrimSpace(body.Reason)
+	if reason == "" {
+		reason = fmt.Sprintf("Merged into %s", into)
+	}
+	if len(reason) > 300 {
+		reason = reason[:300]
+	}
+	tx, err := rt.deps.DB.Begin(r.Context())
 	if err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("begin merge machine %q into %q: %w", name, into, err))
+		return
+	}
+	defer func() { _ = tx.Rollback(r.Context()) }()
+	if _, err := tx.Exec(r.Context(), `
+		UPDATE machine_tokens
+		SET revoked_at = $1, revoked_by = $2, revoked_reason = $3
+		WHERE machine_id = $4 AND revoked_at IS NULL
+	`, now, revokedBy, reason, srcID); err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("revoke tokens on merge machine %q: %w", name, err))
+		return
+	}
+	sessTag, err := tx.Exec(r.Context(), `
+		UPDATE sessions
+		SET ended_at = $1, end_reason = 'token_revoked'
+		WHERE ended_at IS NULL
+		  AND agent_id IN (SELECT id FROM agents WHERE machine_id = $2)
+	`, now, srcID)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("end sessions on merge machine %q: %w", name, err))
+		return
+	}
+	if _, err := tx.Exec(r.Context(), `
+		UPDATE machines
+		SET merged_into_machine_id = $1, retired_at = COALESCE(retired_at, $2)
+		WHERE id = $3
+	`, dstID, now, srcID); err != nil {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("merge machine %q into %q: %w", name, into, err))
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "machine": name, "merged_into": into})
+	if err := tx.Commit(r.Context()); err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("commit merge machine %q into %q: %w", name, into, err))
+		return
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"ok":             true,
+		"machine":        name,
+		"merged_into":    into,
+		"sessions_ended": sessTag.RowsAffected(),
+	})
 }
 
 func (rt *Router) handleUISetMachineChoice(w http.ResponseWriter, r *http.Request) {
@@ -2650,6 +3163,19 @@ func (rt *Router) handleUISetMachineChoice(w http.ResponseWriter, r *http.Reques
 	if !validKinds[kind] || (state != "confirmed" && state != "excluded") || key == "" {
 		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(apiv3.CodeInvalidField, "Invalid machine choice parameters.", "Provide valid machine, kind, key, and state ('confirmed' or 'excluded')."))
 		return
+	}
+	if kind == "repository" || kind == "repository_zdr" || kind == "root" || kind == "trusted_root" {
+		canon := domain.CanonicalRepoPathKey(key)
+		if canon == "" {
+			WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
+				apiv3.CodeInvalidField,
+				"Invalid path key for machine choice.",
+				"Provide an absolute non-root path without relative segments.",
+				apiv3.FieldProblem{Name: "key", Problem: "must be an absolute canonical path"},
+			))
+			return
+		}
+		key = canon
 	}
 	if err := rt.requireDB(); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
@@ -2759,13 +3285,22 @@ func (rt *Router) handleUIAttachToolAccount(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	var body struct {
-		To int64 `json:"to"`
+		To            int64 `json:"to"`
+		TargetID      int64 `json:"target_id"`
+		ToolAccountID int64 `json:"tool_account_id"`
 	}
 	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	if body.To <= 0 || body.To == accountID {
+	targetID := body.To
+	if targetID <= 0 {
+		targetID = body.TargetID
+	}
+	if targetID <= 0 {
+		targetID = body.ToolAccountID
+	}
+	if targetID <= 0 || targetID == accountID {
 		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(apiv3.CodeInvalidField, "A distinct target account ID is required in 'to'.", "Provide a valid target account ID."))
 		return
 	}
@@ -2773,16 +3308,31 @@ func (rt *Router) handleUIAttachToolAccount(w http.ResponseWriter, r *http.Reque
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	var srcKey string
-	if err := rt.deps.DB.QueryRow(r.Context(), `SELECT key FROM tool_accounts WHERE id = $1 AND owner_user_id = $2`, accountID, actor.UserID).Scan(&srcKey); err != nil {
+	var srcKey, srcProvider string
+	if err := rt.deps.DB.QueryRow(r.Context(), `SELECT key, provider FROM tool_accounts WHERE id = $1 AND owner_user_id = $2`, accountID, actor.UserID).Scan(&srcKey, &srcProvider); err != nil {
 		WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Source tool account not found.", "Verify account_id."))
 		return
 	}
-	var dstExists bool
-	_ = rt.deps.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM tool_accounts WHERE id = $1 AND owner_user_id = $2)`, body.To, actor.UserID).Scan(&dstExists)
-	if !dstExists {
+	var dstProvider string
+	if err := rt.deps.DB.QueryRow(r.Context(), `SELECT provider FROM tool_accounts WHERE id = $1 AND owner_user_id = $2`, targetID, actor.UserID).Scan(&dstProvider); err != nil {
 		WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Target tool account not found.", "Verify 'to'."))
 		return
+	}
+	if srcProvider != dstProvider {
+		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(apiv3.CodeInvalidField, "Cannot attach accounts from different providers.", "Choose a target account with the same provider."))
+		return
+	}
+	machineName := "ui"
+	var instMach string
+	if err := rt.deps.DB.QueryRow(r.Context(), `
+		SELECT m.name
+		FROM installations i
+		JOIN machines m ON m.id = i.machine_id
+		WHERE i.tool_account_id = $1 AND m.owner_user_id = $2
+		ORDER BY i.id ASC
+		LIMIT 1
+	`, accountID, actor.UserID).Scan(&instMach); err == nil && strings.TrimSpace(instMach) != "" {
+		machineName = strings.TrimSpace(instMach)
 	}
 	by := actor.UserLogin
 	if by == "" {
@@ -2790,15 +3340,22 @@ func (rt *Router) handleUIAttachToolAccount(w http.ResponseWriter, r *http.Reque
 	}
 	_, err = rt.deps.DB.Exec(r.Context(), `
 		INSERT INTO tool_account_aliases (owner_user_id, key, tool_account_id, machine, set_at, set_by_user)
-		VALUES ($1, $2, $3, 'ui', $4, $5)
-		ON CONFLICT (owner_user_id, key) DO UPDATE SET tool_account_id = EXCLUDED.tool_account_id, set_at = EXCLUDED.set_at
-	`, actor.UserID, srcKey, body.To, rt.deps.Clock.Now().UTC(), by)
+		VALUES ($1, $2, $3, $4, $5, $6)
+		ON CONFLICT (owner_user_id, key) DO UPDATE SET tool_account_id = EXCLUDED.tool_account_id, machine = EXCLUDED.machine, set_at = EXCLUDED.set_at, set_by_user = EXCLUDED.set_by_user
+	`, actor.UserID, srcKey, targetID, machineName, rt.deps.Clock.Now().UTC(), by)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("attach tool account: %w", err))
 		return
 	}
-	_, _ = rt.deps.DB.Exec(r.Context(), `UPDATE installations SET tool_account_id = $1 WHERE tool_account_id = $2`, body.To, accountID)
-	WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "account_id": accountID, "attached_to": body.To})
+	_, _ = rt.deps.DB.Exec(r.Context(), `UPDATE installations SET tool_account_id = $1 WHERE tool_account_id = $2`, targetID, accountID)
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"ok":              true,
+		"attached":        true,
+		"machine":         machineName,
+		"tool_account_id": targetID,
+		"account_id":      accountID,
+		"attached_to":     targetID,
+	})
 }
 
 func (rt *Router) handleUIDetachToolAccount(w http.ResponseWriter, r *http.Request) {
@@ -2958,10 +3515,49 @@ func (rt *Router) handleUIThreadPermissions(w http.ResponseWriter, r *http.Reque
 			return
 		}
 	}
+	// Priority per session: open request > wait card > raw activity.
+	now := rt.deps.Clock.Now().UTC()
+	inThread := rt.threadSessionSet(r.Context(), threadID)
+	var waitCards, activityCards []map[string]any
+	for _, c := range rt.loadOpenPermissionWaitCards(r.Context(), actor.UserID) {
+		waitCards = append(waitCards, buildPermissionWaitCard(c, "action"))
+	}
+	for _, c := range rt.loadThreadActivityPermissionWaits(r.Context(), actor.UserID, threadID, now) {
+		activityCards = append(activityCards, buildPermissionWaitCard(c, "activity"))
+	}
+	items = mergeThreadPermissionWaits(items, waitCards, activityCards, inThread)
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"thread_id": threadID,
 		"items":     items,
 	})
+}
+
+// threadSessionSet returns the IDs of the open sessions participating in the thread.
+func (rt *Router) threadSessionSet(ctx context.Context, threadID int64) map[int64]struct{} {
+	out := map[int64]struct{}{}
+	if rt.deps.DB == nil {
+		return out
+	}
+	rows, err := rt.deps.DB.Query(ctx, `
+		SELECT s.id FROM sessions s
+		WHERE s.ended_at IS NULL
+		  AND EXISTS (
+		      SELECT 1 FROM thread_participants tp
+		      WHERE tp.thread_id = $1 AND tp.agent_id = s.agent_id
+		        AND (tp.session_id IS NULL OR tp.session_id = s.id)
+		  )
+	`, threadID)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		if rows.Scan(&id) == nil {
+			out[id] = struct{}{}
+		}
+	}
+	return out
 }
 
 func (rt *Router) handleUIAnswerPermission(w http.ResponseWriter, r *http.Request) {
@@ -3050,6 +3646,43 @@ func (rt *Router) handleUIAnswerPermission(w http.ResponseWriter, r *http.Reques
 	})
 }
 
+// parseReconnectCard parses the reconnect "card" field, accepting either an
+// integer card ID or a composite "<machine_id>:<tool>" string emitted by For You.
+func parseReconnectCard(raw json.RawMessage) (cardID int64, machineID *int64, tool string, err error) {
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "" || trimmed == "null" {
+		return 0, nil, "", nil
+	}
+	var num int64
+	if err := json.Unmarshal(raw, &num); err == nil {
+		if num < 0 {
+			return 0, nil, "", domain.InvalidInput(apiv3.CodeInvalidField, "Field 'card' must be a non-negative integer or '<machine_id>:<tool>'.", "Provide a valid disconnection card identifier.")
+		}
+		return num, nil, "", nil
+	}
+	var str string
+	if err := json.Unmarshal(raw, &str); err != nil {
+		return 0, nil, "", domain.InvalidInput(apiv3.CodeInvalidField, "Field 'card' must be an integer or '<machine_id>:<tool>' string.", "Provide a valid disconnection card identifier.")
+	}
+	str = strings.TrimSpace(str)
+	if str == "" {
+		return 0, nil, "", nil
+	}
+	if idx := strings.IndexByte(str, ':'); idx >= 0 {
+		machPart := strings.TrimSpace(str[:idx])
+		toolPart := strings.TrimSpace(str[idx+1:])
+		mid, parseErr := strconv.ParseInt(machPart, 10, 64)
+		if parseErr != nil || mid <= 0 || toolPart == "" {
+			return 0, nil, "", domain.InvalidInput(apiv3.CodeInvalidField, "Field 'card' must match '<machine_id>:<tool>'.", "Provide a valid disconnection card identifier.")
+		}
+		return 0, &mid, toolPart, nil
+	}
+	if parsed, parseErr := strconv.ParseInt(str, 10, 64); parseErr == nil && parsed >= 0 {
+		return parsed, nil, "", nil
+	}
+	return 0, nil, "", domain.InvalidInput(apiv3.CodeInvalidField, "Field 'card' must be an integer or '<machine_id>:<tool>' string.", "Provide a valid disconnection card identifier.")
+}
+
 func (rt *Router) handleUIStartReconnect(w http.ResponseWriter, r *http.Request) {
 	actor, err := rt.requireUIOperator(r)
 	if err != nil {
@@ -3057,42 +3690,75 @@ func (rt *Router) handleUIStartReconnect(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	var body struct {
-		Card      int64  `json:"card"`
-		MachineID *int64 `json:"machine_id"`
-		Tool      string `json:"tool"`
+		Card      json.RawMessage `json:"card"`
+		MachineID *int64          `json:"machine_id"`
+		Tool      string          `json:"tool"`
 	}
 	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	cardID, cardMachID, cardTool, err := parseReconnectCard(body.Card)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	machineID := body.MachineID
+	if machineID == nil && cardMachID != nil {
+		machineID = cardMachID
+	}
+	tool := strings.TrimSpace(body.Tool)
+	if tool == "" && cardTool != "" {
+		tool = cardTool
+	}
 	if err := rt.ensureReconnectTable(r.Context()); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
+	}
+	if machineID != nil {
+		var owned bool
+		if qErr := rt.deps.DB.QueryRow(r.Context(), `
+			SELECT EXISTS(
+				SELECT 1 FROM machines
+				WHERE id = $1 AND owner_user_id = $2 AND retired_at IS NULL
+			)
+		`, *machineID, actor.UserID).Scan(&owned); qErr != nil {
+			WriteError(w, r, rt.deps.Logger, fmt.Errorf("verify machine ownership: %w", qErr))
+			return
+		}
+		if !owned {
+			WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Machine not found.", "Verify the machine identifier."))
+			return
+		}
 	}
 	var rnd [12]byte
 	_, _ = rand.Read(rnd[:])
 	streamID := "rc-" + hex.EncodeToString(rnd[:])
 	now := rt.deps.Clock.Now().UTC()
 	expiresAt := now.Add(15 * time.Minute)
-	tool := strings.TrimSpace(body.Tool)
 
 	_, err = rt.deps.DB.Exec(r.Context(), `
 		INSERT INTO reconnect_streams (id, owner_user_id, machine_id, card_id, tool, step, created_at, updated_at, expires_at)
-		VALUES ($1, $2, $3, $4, $5, 'requested', $6, $6, $7)
-	`, streamID, actor.UserID, body.MachineID, body.Card, tool, now, expiresAt)
+		VALUES ($1, $2, $3, $4, $5, 'request', $6, $6, $7)
+	`, streamID, actor.UserID, machineID, cardID, tool, now, expiresAt)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("start reconnect stream: %w", err))
 		return
 	}
+	if machineID != nil && rt.deps.Orchestration != nil {
+		rt.deps.Orchestration.PublishReconnectWake(r.Context(), *machineID, "reconnect.requested", streamID, "request", tool)
+	}
+	expStr := expiresAt.Format(time.RFC3339Nano)
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"id":            streamID,
 		"tool":          tool,
-		"step":          "requested",
+		"step":          "request",
 		"url":           nil,
 		"user_code":     nil,
 		"awaiting_code": false,
 		"message":       nil,
-		"expires_at":    expiresAt.Format(time.RFC3339Nano),
+		"expires_at":    expStr,
+		"expires_on":    expStr,
 	})
 }
 
@@ -3152,33 +3818,27 @@ func (rt *Router) handleUIPasteReconnectCode(w http.ResponseWriter, r *http.Requ
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	code := strings.TrimSpace(body.Code)
-	if code == "" || len(code) > 4096 {
-		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(apiv3.CodeInvalidField, "A valid code is required.", "Paste the code from the login page."))
-		return
-	}
 	if err := rt.ensureReconnectTable(r.Context()); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	now := rt.deps.Clock.Now().UTC()
-	tag, err := rt.deps.DB.Exec(r.Context(), `
-		UPDATE reconnect_streams
-		SET pasted_code = $1, step = 'code', awaiting_code = FALSE, updated_at = $2
-		WHERE id = $3 AND owner_user_id = $4
-	`, code, now, streamID, actor.UserID)
-	if err != nil {
-		WriteError(w, r, rt.deps.Logger, fmt.Errorf("paste reconnect code %q: %w", streamID, err))
+	if rt.deps.Orchestration == nil {
+		WriteError(w, r, rt.deps.Logger, errors.New("orchestration service is unavailable"))
 		return
 	}
-	if tag.RowsAffected() == 0 {
-		WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Reconnect stream not found.", "Verify stream_id."))
+	updated, err := rt.deps.Orchestration.PasteReconnectCode(r.Context(), actor, streamID, body.Code)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{
-		"id":            streamID,
-		"step":          "code",
-		"awaiting_code": false,
+		"id":            updated.ID,
+		"tool":          updated.Tool,
+		"step":          updated.Step,
+		"url":           nullableString(updated.URL),
+		"user_code":     nullableString(updated.UserCode),
+		"awaiting_code": updated.AwaitingCode,
+		"message":       nullableString(updated.Message),
 	})
 }
 
@@ -3193,23 +3853,175 @@ func (rt *Router) handleUICancelReconnect(w http.ResponseWriter, r *http.Request
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	now := rt.deps.Clock.Now().UTC()
-	tag, err := rt.deps.DB.Exec(r.Context(), `
-		UPDATE reconnect_streams
-		SET step = 'cancelled', pasted_code = NULL, updated_at = $1
-		WHERE id = $2 AND owner_user_id = $3
-	`, now, streamID, actor.UserID)
-	if err != nil {
-		WriteError(w, r, rt.deps.Logger, fmt.Errorf("cancel reconnect %q: %w", streamID, err))
+	if rt.deps.Orchestration == nil {
+		WriteError(w, r, rt.deps.Logger, errors.New("orchestration service is unavailable"))
 		return
 	}
-	if tag.RowsAffected() == 0 {
-		WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Reconnect stream not found.", "Verify stream_id."))
+	updated, err := rt.deps.Orchestration.CancelReconnectStream(r.Context(), actor, streamID)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{
-		"id":   streamID,
-		"step": "cancelled",
+		"id":            updated.ID,
+		"tool":          updated.Tool,
+		"step":          updated.Step,
+		"awaiting_code": updated.AwaitingCode,
+		"message":       nullableString(updated.Message),
+	})
+}
+
+func (rt *Router) handleUIRequestCompact(w http.ResponseWriter, r *http.Request) {
+	actor, err := rt.requireUIOperator(r)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	sessionID, err := strconv.ParseInt(r.PathValue("session_id"), 10, 64)
+	if err != nil || sessionID <= 0 {
+		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(apiv3.CodeInvalidField, "Invalid session_id.", "Pass a numeric session ID."))
+		return
+	}
+	var body struct {
+		ThreadID *int64 `json:"thread_id"`
+		Reason   string `json:"reason"`
+	}
+	if r.Body != nil {
+		_ = DecodeJSON(w, r, &body, defaultMaxJSONBytes)
+	}
+	if err := rt.requireDB(); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	ctx := r.Context()
+
+	var (
+		code        string
+		role        *string
+		agentName   string
+		machineID   int64
+		ownerUserID int64
+		endedAt     *time.Time
+		ctxUsed     *int
+		ctxMax      *int
+	)
+	err = rt.deps.DB.QueryRow(ctx, `
+		SELECT s.code, s.role, a.name, m.id, COALESCE(m.owner_user_id, 0), s.ended_at,
+		       sm.context_used, sm.context_max
+		FROM sessions s
+		JOIN agents a ON a.id = s.agent_id
+		JOIN machines m ON m.id = a.machine_id
+		LEFT JOIN session_metrics sm ON sm.session_id = s.id
+		WHERE s.id = $1
+	`, sessionID).Scan(&code, &role, &agentName, &machineID, &ownerUserID, &endedAt, &ctxUsed, &ctxMax)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeUnknownSession, fmt.Sprintf("Unknown session %d.", sessionID), "Verify the session identifier."))
+			return
+		}
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("load session for compact %d: %w", sessionID, err))
+		return
+	}
+	if !actor.CanAdmin() && ownerUserID > 0 && ownerUserID != actor.UserID {
+		WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeUnknownSession, fmt.Sprintf("Unknown session %d.", sessionID), "Verify the session identifier."))
+		return
+	}
+	if endedAt != nil {
+		WriteError(w, r, rt.deps.Logger, domain.Conflict(apiv3.CodeSessionEnded, fmt.Sprintf("Session %d has already ended.", sessionID), "Only open sessions can be compacted."))
+		return
+	}
+
+	// Idempotent: if an open compaction request already exists for this session, return it.
+	var (
+		existingID     int64
+		existingType   string
+		existingState  string
+		existingReqAt  time.Time
+		existingParams []byte
+	)
+	err = rt.deps.DB.QueryRow(ctx, `
+		SELECT id, type, state, requested_at, parameters
+		FROM actions
+		WHERE target_session_id = $1
+		  AND type IN ('agora/session.compact', 'compact', 'compacter')
+		  AND state IN ('requested', 'in_progress')
+		ORDER BY id DESC
+		LIMIT 1
+	`, sessionID).Scan(&existingID, &existingType, &existingState, &existingReqAt, &existingParams)
+	if err == nil {
+		var p map[string]any
+		_ = json.Unmarshal(existingParams, &p)
+		WriteJSON(w, http.StatusOK, map[string]any{
+			"id":           existingID,
+			"type":         existingType,
+			"state":        existingState,
+			"session_id":   sessionID,
+			"lane":         p["lane"],
+			"reason":       p["reason"],
+			"human_line":   p["human_line"],
+			"percentage":   p["percentage"],
+			"requested_at": existingReqAt.UTC().Format(time.RFC3339Nano),
+			"finished_at":  nil,
+			"result":       nil,
+		})
+		return
+	}
+
+	nameVal := code
+	if role != nil && strings.TrimSpace(*role) != "" {
+		nameVal = strings.TrimSpace(*role)
+	} else if nameVal == "" {
+		nameVal = agentName
+	}
+	var pct any
+	humanLine := fmt.Sprintf("Compaction requested for session %s: type /compact in the session.", nameVal)
+	if ctxUsed != nil && ctxMax != nil && *ctxMax > 0 {
+		p := (*ctxUsed * 100) / *ctxMax
+		pct = p
+		humanLine = fmt.Sprintf("Session %s is approaching %d%% of its context: type /compact in the session.", nameVal, p)
+	}
+	reasonVal := strings.TrimSpace(body.Reason)
+	if reasonVal == "" {
+		reasonVal = "manual compaction requested"
+	}
+	params := map[string]any{
+		"lane":       "human",
+		"reason":     reasonVal,
+		"human_line": humanLine,
+		"percentage": pct,
+	}
+	paramsJSON, _ := json.Marshal(params)
+	now := rt.deps.Clock.Now().UTC()
+	reqHandle := actor.Handle()
+	if reqHandle == "" {
+		reqHandle = "operator"
+	}
+
+	var actID int64
+	err = rt.deps.DB.QueryRow(ctx, `
+		INSERT INTO actions (
+			type, state, target_session_id, origin_thread_id,
+			requester_handle, requester_kind, depth, parameters, requested_at
+		)
+		VALUES ($1, 'requested', $2, $3, $4, 'operator', 1, $5::jsonb, $6)
+		RETURNING id
+	`, domain.ActionTypeSessionCompact, sessionID, body.ThreadID, reqHandle, paramsJSON, now).Scan(&actID)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("create compaction action for session %d: %w", sessionID, err))
+		return
+	}
+	WriteJSON(w, http.StatusCreated, map[string]any{
+		"id":           actID,
+		"type":         domain.ActionTypeSessionCompact,
+		"state":        "requested",
+		"session_id":   sessionID,
+		"lane":         "human",
+		"reason":       reasonVal,
+		"human_line":   humanLine,
+		"percentage":   pct,
+		"requested_at": now.Format(time.RFC3339Nano),
+		"finished_at":  nil,
+		"result":       nil,
 	})
 }
 

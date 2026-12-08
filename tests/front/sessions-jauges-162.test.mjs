@@ -1,7 +1,7 @@
 // two named gauges (work, context), a single threshold rule.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import * as S from '../../sentinel_agora/v2/static/js/sessions-pure.js';
+import * as S from '../../web/js/sessions-pure.js';
 
 test('une seule règle de seuils : 50 / 85', () => {
   assert.deepEqual({ ...S.GAUGE_THRESHOLD }, { haut: 85, moyen: 50 });

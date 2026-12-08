@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-const base = '../../sentinel_agora/v2/static/js/';
+const base = '../../web/js/';
 const R = await import(new URL(`${base}network-pure.js`, import.meta.url));
 const A = await import(new URL(`${base}activity-pure.js`, import.meta.url));
 const G = await import(new URL(`${base}session-actions-pure.js`, import.meta.url));

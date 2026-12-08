@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"agora/connector/internal/contract"
+	"agora/connector/internal/incidents"
 	"agora/connector/internal/pyjson"
 )
 
@@ -80,8 +81,20 @@ func (l *Deliverer) Deposit(s *Served, items []any) {
 
 func (l *Deliverer) failure(s *Served, detail string) {
 	now := l.Clock()
-	if !s.failingNow {
+	firstFailure := !s.failingNow
+	if firstFailure {
 		s.failingNow, s.failingSince = true, now
+		incidents.Report(incidents.Incident{
+			Kind:        incidents.KindWakeFailure,
+			Severity:    incidents.SeverityWarning,
+			SessionCode: s.Key,
+			Agent:       s.Signal.Name,
+			Tool:        s.Tool,
+			Message:     fmt.Sprintf("deposit refused for session %d: %s", s.SessionID, detail),
+			Details: map[string]any{
+				"session_id": s.SessionID,
+			},
+		})
 	}
 	l.journal(fmt.Sprintf("deposit refused for session %d: %s; retrying in %.0f s", s.SessionID, detail, s.backoff))
 	s.nextTry = now + s.backoff

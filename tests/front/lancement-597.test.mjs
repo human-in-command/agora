@@ -9,7 +9,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const chemin = fileURLToPath(new URL(
-  '../../sentinel_agora/v2/static/js/machines-pure.js', import.meta.url));
+  '../../web/js/machines-pure.js', import.meta.url));
 const P = await import(chemin);
 
 const LONG = 'Claude Fable 5.1 1M Extra High Thinking (NO ZDR)';

@@ -1,7 +1,7 @@
 package stale
 
 // Detection of the files of the old Agora, on fixtures faithful to two real
-// findings (the `sentinel-agora` skill of one machine; the `regles.md` of a
+// findings (an old `agora` skill of one machine; the `regles.md` of a
 // repository). Everything happens in throwaway folders (t.TempDir), never
 // the real ~/.claude.
 
@@ -13,11 +13,11 @@ import (
 	"testing"
 )
 
-// NomadSkill: the `~/.claude/skills/sentinel-agora/SKILL.md` found on one
+// NomadSkill: a `~/.claude/skills/agora/SKILL.md` found on one
 // laptop, an ordinary file: it quotes `/v2/` (V1Skill lets it pass),
 // `agora-hook`, `curl` and `~/.config/agora/token`.
 const NomadSkill = `---
-name: sentinel-agora
+name: agora
 description: Agora v2, la messagerie des agents
 ---
 # Agora v2
@@ -94,13 +94,13 @@ func TestV1RoutesArePatterns(t *testing.T) {
 func TestNomadSkillReported(t *testing.T) {
 	h := t.TempDir()
 	skills := filepath.Join(h, ".claude", "skills")
-	write(t, filepath.Join(skills, "sentinel-agora", "SKILL.md"), NomadSkill)
+	write(t, filepath.Join(skills, "agora", "SKILL.md"), NomadSkill)
 	got := Skills([]string{skills})
 	if len(got) != 1 {
 		t.Fatalf("un skill attendu : %+v", got)
 	}
 	p := got[0]
-	want := Finding{Kind: KindSkill, Path: filepath.Join(skills, "sentinel-agora", "SKILL.md"),
+	want := Finding{Kind: KindSkill, Path: filepath.Join(skills, "agora", "SKILL.md"),
 		Lines: []int{7, 8}, Patterns: []string{"agora-hook", ".config/agora/token"}}
 	if !reflect.DeepEqual(p, want) {
 		t.Errorf("%+v, attendu %+v", p, want)
@@ -131,11 +131,11 @@ func TestUserSkills(t *testing.T) {
 
 func TestSkillLinkNotFollowed(t *testing.T) {
 	h := t.TempDir()
-	elsewhere := filepath.Join(h, "ailleurs", "sentinel-agora")
+	elsewhere := filepath.Join(h, "ailleurs", "agora")
 	write(t, filepath.Join(elsewhere, "SKILL.md"), NomadSkill)
 	skills := filepath.Join(h, "skills")
 	// The skill folder is a link.
-	link(t, elsewhere, filepath.Join(skills, "sentinel-agora"))
+	link(t, elsewhere, filepath.Join(skills, "legacy-agora"))
 	// The SKILL.md is a link.
 	link(t, filepath.Join(elsewhere, "SKILL.md"), filepath.Join(skills, "agora", "SKILL.md"))
 	if got := Skills([]string{skills}); len(got) != 0 {

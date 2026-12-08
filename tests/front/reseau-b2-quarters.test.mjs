@@ -8,8 +8,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-const sharePath = fileURLToPath(new URL('../../sentinel_agora/v2/static/js/share-pure.js', import.meta.url));
-const g5Path = fileURLToPath(new URL('../../sentinel_agora/v2/static/js/network-g5-pure.js', import.meta.url));
+const sharePath = fileURLToPath(new URL('../../web/js/share-pure.js', import.meta.url));
+const g5Path = fileURLToPath(new URL('../../web/js/network-g5-pure.js', import.meta.url));
 const S = await import(sharePath);
 const G = await import(g5Path);
 
@@ -190,7 +190,8 @@ test('layoutG5 B2 mode: excludes external sessions from islands, places satellit
   const [q0, q1] = d.b2.quarters;
   assert.ok(q0.rIn > d.b2.myCircleR);
   assert.ok(q0.rOut < d.b2.orgR);
-  assert.ok(angularDistance(q0.aMid, q1.aMid) > 2.0);
+  const minCenterSep = (q0.aEnd - q0.aStart) / 2 + (q1.aEnd - q1.aStart) / 2;
+  assert.ok(angularDistance(q0.aMid, q1.aMid) > minCenterSep + 0.15);
 
   // Rule 7: External guest sits strictly OUTSIDE orgR.
   const guest = d.humains.get('h:guest-1');

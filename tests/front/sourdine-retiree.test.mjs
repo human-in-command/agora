@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const dossier = fileURLToPath(new URL('../../sentinel_agora/v2/static/js/', import.meta.url));
+const dossier = fileURLToPath(new URL('../../web/js/', import.meta.url));
 
 let n = 0; let echecs = 0;
 function cas(nom, f) {

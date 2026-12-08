@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -26,7 +25,12 @@ import (
 	"agora/server/internal/adapters/s3"
 	"agora/server/internal/app"
 	"agora/server/internal/domain"
+	"agora/server/internal/testpg"
 )
+
+func TestMain(m *testing.M) {
+	testpg.RunTestMain(m)
+}
 
 func TestConvertHelpers(t *testing.T) {
 	// Timestamps
@@ -131,80 +135,7 @@ func TestSchemaCoverageMatchesBaseline(t *testing.T) {
 
 func startTestPostgres(t *testing.T) (*pgxpool.Pool, string) {
 	t.Helper()
-
-	if dsn := os.Getenv("AGORA_TEST_POSTGRES_DSN"); dsn != "" {
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		defer cancel()
-		pool, err := postgres.NewPool(ctx, dsn)
-		if err != nil {
-			t.Fatalf("connect AGORA_TEST_POSTGRES_DSN: %v", err)
-		}
-		t.Cleanup(pool.Close)
-		return pool, dsn
-	}
-
-	if _, err := exec.LookPath("docker"); err != nil {
-		t.Skip("skipping postgres integration test: AGORA_TEST_POSTGRES_DSN not set and docker not found")
-	}
-	if err := exec.Command("docker", "info").Run(); err != nil {
-		t.Skipf("skipping postgres integration test: docker daemon unavailable: %v", err)
-	}
-
-	const password = "agora_migrate_test_pw"
-	cmd := exec.Command(
-		"docker", "run", "--rm", "-d", "-P",
-		"-e", "POSTGRES_USER=agora",
-		"-e", "POSTGRES_PASSWORD="+password,
-		"-e", "POSTGRES_DB=agora_migrate_test",
-		"postgres:17-alpine",
-	)
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Skipf("skipping postgres integration test: failed to start postgres container: %v (%s)", err, strings.TrimSpace(string(out)))
-	}
-	containerID := strings.TrimSpace(string(out))
-	t.Cleanup(func() {
-		_ = exec.Command("docker", "rm", "-f", containerID).Run()
-	})
-
-	portOut, err := exec.Command("docker", "port", containerID, "5432/tcp").CombinedOutput()
-	if err != nil {
-		t.Fatalf("docker port failed: %v (%s)", err, string(portOut))
-	}
-	var hostPort string
-	for _, line := range strings.Split(strings.TrimSpace(string(portOut)), "\n") {
-		line = strings.TrimSpace(line)
-		if strings.HasPrefix(line, "0.0.0.0:") {
-			hostPort = "127.0.0.1:" + strings.TrimPrefix(line, "0.0.0.0:")
-			break
-		}
-		if strings.HasPrefix(line, "127.0.0.1:") {
-			hostPort = line
-			break
-		}
-	}
-	if hostPort == "" {
-		t.Fatalf("could not parse docker port output: %q", string(portOut))
-	}
-	dsn := fmt.Sprintf("postgres://agora:%s@%s/agora_migrate_test?sslmode=disable", password, hostPort)
-
-	deadline := time.Now().Add(30 * time.Second)
-	var pool *pgxpool.Pool
-	for time.Now().Before(deadline) {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		p, err := postgres.NewPool(ctx, dsn)
-		cancel()
-		if err == nil {
-			pool = p
-			break
-		}
-		time.Sleep(250 * time.Millisecond)
-	}
-	if pool == nil {
-		t.Fatalf("postgres container did not become ready in time")
-	}
-	t.Cleanup(pool.Close)
-	return pool, dsn
+	return testpg.NewEmptyDatabase(t)
 }
 
 func createSyntheticSQLite(t *testing.T, dbPath string, uiTokenHash string) {
@@ -893,9 +824,12 @@ func TestMigrateSQLiteToPostgresAndServe(t *testing.T) {
 		EventBus:      bus,
 	})
 
-	// 5a. Deep health check
+	// 5a. Deep health check (requires operator auth)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/api/v3/health?deep=true", nil)
+	req.RemoteAddr = "127.0.0.1:1234"
+	req.Header.Set("X-Agora-Interface", "1")
+	req.AddCookie(&http.Cookie{Name: "agora_interface", Value: rawUIToken})
 	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /api/v3/health?deep=true = %d: %s", rec.Code, rec.Body.String())
@@ -904,6 +838,7 @@ func TestMigrateSQLiteToPostgresAndServe(t *testing.T) {
 	// 5b. UI session check with migrated cookie
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/api/v3/ui/session", nil)
+	req.RemoteAddr = "127.0.0.1:1234"
 	req.AddCookie(&http.Cookie{Name: "agora_interface", Value: rawUIToken})
 	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
@@ -916,6 +851,7 @@ func TestMigrateSQLiteToPostgresAndServe(t *testing.T) {
 	// 5c. Read migrated threads
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/api/v3/threads", nil)
+	req.RemoteAddr = "127.0.0.1:1234"
 	req.AddCookie(&http.Cookie{Name: "agora_interface", Value: rawUIToken})
 	req.Header.Set("X-Agora-Interface", "1")
 	router.ServeHTTP(rec, req)
@@ -929,6 +865,7 @@ func TestMigrateSQLiteToPostgresAndServe(t *testing.T) {
 	// 5d. Read migrated messages
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/api/v3/threads/42/messages", nil)
+	req.RemoteAddr = "127.0.0.1:1234"
 	req.AddCookie(&http.Cookie{Name: "agora_interface", Value: rawUIToken})
 	req.Header.Set("X-Agora-Interface", "1")
 	router.ServeHTTP(rec, req)
@@ -942,6 +879,7 @@ func TestMigrateSQLiteToPostgresAndServe(t *testing.T) {
 	// 5e. Read migrated projects
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/api/v3/projects", nil)
+	req.RemoteAddr = "127.0.0.1:1234"
 	req.AddCookie(&http.Cookie{Name: "agora_interface", Value: rawUIToken})
 	req.Header.Set("X-Agora-Interface", "1")
 	router.ServeHTTP(rec, req)

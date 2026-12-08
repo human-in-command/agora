@@ -18,7 +18,12 @@ type MachineRepo struct {
 	pool *pgxpool.Pool
 }
 
-var _ ports.MachineRepository = (*MachineRepo)(nil)
+var (
+	_ ports.MachineRepository            = (*MachineRepo)(nil)
+	_ ports.MachineTokenOverlapChecker   = (*MachineRepo)(nil)
+	_ ports.EnrollmentApprovalRepository = (*MachineRepo)(nil)
+	_ ports.MachineLifecycleRepository   = (*MachineRepo)(nil)
+)
 
 // NewMachineRepo creates a MachineRepo bound to pool.
 func NewMachineRepo(pool *pgxpool.Pool) *MachineRepo {
@@ -81,6 +86,27 @@ func (r *MachineRepo) TouchMachineToken(ctx context.Context, tokenID int64, ip s
 		return fmt.Errorf("touch machine token %d: %w", tokenID, err)
 	}
 	return nil
+}
+
+func (r *MachineRepo) GetMachineByID(ctx context.Context, id int64) (domain.Machine, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	var m domain.Machine
+	err := q.QueryRow(ctx, `
+		SELECT id, owner_user_id, name, kind, is_operator, is_interface,
+		       system, capabilities, created_at, retired_at
+		FROM machines
+		WHERE id = $1
+	`, id).Scan(
+		&m.ID, &m.OwnerUserID, &m.Name, &m.Kind, &m.IsOperator, &m.IsInterface,
+		&m.System, &m.Capabilities, &m.CreatedAt, &m.RetiredAt,
+	)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domain.Machine{}, domain.ErrNotFound
+		}
+		return domain.Machine{}, fmt.Errorf("get machine %d: %w", id, err)
+	}
+	return m, nil
 }
 
 func (r *MachineRepo) GetMachineByOwnerAndName(ctx context.Context, ownerUserID int64, name string) (domain.Machine, error) {
@@ -243,12 +269,88 @@ func (r *MachineRepo) ApproveEnrollment(ctx context.Context, id int64, ownerUser
 		    owner_user_id = COALESCE(owner_user_id, $2),
 		    decided_at = $3,
 		    decided_by = $4
-		WHERE id = $1
+		WHERE id = $1 AND state = 'pending'
 		RETURNING id, owner_user_id, device_code_hash, user_code, machine_name, account,
 		          kind, state, requested_at, expires_at, requested_ip, interval_seconds,
 		          last_poll_at, polls_count, decided_at, decided_by, decision_note,
 		          replace_active, delivered_at
 	`, id, ownerUserID, now, decidedBy))
+}
+
+func (r *MachineRepo) ApproveEnrollmentWithOptions(ctx context.Context, id, ownerUserID int64, machineName string, replaceActive bool, decidedBy string, now time.Time) (domain.Enrollment, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	return scanEnrollment(q.QueryRow(ctx, `
+		UPDATE enrollments
+		SET state = 'approved',
+		    owner_user_id = $2,
+		    machine_name = $3,
+		    replace_active = $4,
+		    decided_at = $5,
+		    decided_by = $6
+		WHERE id = $1 AND state = 'pending'
+		RETURNING id, owner_user_id, device_code_hash, user_code, machine_name, account,
+		          kind, state, requested_at, expires_at, requested_ip, interval_seconds,
+		          last_poll_at, polls_count, decided_at, decided_by, decision_note,
+		          replace_active, delivered_at
+	`, id, ownerUserID, machineName, replaceActive, now, decidedBy))
+}
+
+func (r *MachineRepo) HasActiveMachineToken(ctx context.Context, machineID int64) (bool, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	var active bool
+	err := q.QueryRow(ctx, `
+		SELECT EXISTS(
+			SELECT 1
+			FROM machine_tokens
+			WHERE machine_id = $1 AND revoked_at IS NULL
+		)
+	`, machineID).Scan(&active)
+	if err != nil {
+		return false, fmt.Errorf("check active token machine=%d: %w", machineID, err)
+	}
+	return active, nil
+}
+
+func (r *MachineRepo) IsMachineTokenActive(ctx context.Context, machineID, tokenID int64) (bool, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	var active bool
+	err := q.QueryRow(ctx, `
+		SELECT EXISTS(
+			SELECT 1
+			FROM machine_tokens
+			WHERE id = $1 AND machine_id = $2 AND revoked_at IS NULL
+		)
+	`, tokenID, machineID).Scan(&active)
+	if err != nil {
+		return false, fmt.Errorf("check token active machine=%d token=%d: %w", machineID, tokenID, err)
+	}
+	return active, nil
+}
+
+func (r *MachineRepo) EndMachineSessions(ctx context.Context, machineID int64, reason string, now time.Time) (int64, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	if reason == "" {
+		reason = "token_revoked"
+	}
+	tag, err := q.Exec(ctx, `
+		UPDATE sessions
+		SET ended_at = $1, end_reason = $2
+		WHERE ended_at IS NULL
+		  AND agent_id IN (SELECT id FROM agents WHERE machine_id = $3)
+	`, now, reason, machineID)
+	if err != nil {
+		return 0, fmt.Errorf("end sessions machine=%d: %w", machineID, err)
+	}
+	return tag.RowsAffected(), nil
+}
+
+func (r *MachineRepo) ClearMachineRetiredAt(ctx context.Context, machineID int64) error {
+	q := QuerierFromContext(ctx, r.pool)
+	_, err := q.Exec(ctx, `UPDATE machines SET retired_at = NULL WHERE id = $1`, machineID)
+	if err != nil {
+		return fmt.Errorf("clear retired_at machine=%d: %w", machineID, err)
+	}
+	return nil
 }
 
 func (r *MachineRepo) DenyEnrollment(ctx context.Context, id int64, decidedBy, note string, now time.Time) (domain.Enrollment, error) {

@@ -5,7 +5,7 @@ import {
   stickAfterNewMessages,
   stickAfterThreadResponse,
   pendingQuestionBelow,
-} from '../../sentinel_agora/v2/static/js/question-bubble-pure.js';
+} from '../../web/js/question-bubble-pure.js';
 
 test('questionEnAttentePlusBas détecte les questions empilées en dessous', () => {
   assert.equal(pendingQuestionBelow(120, []), false);

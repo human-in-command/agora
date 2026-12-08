@@ -17,6 +17,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"agora/server/internal/app"
 	"agora/server/internal/domain"
 	"agora/server/internal/ports"
 	"agora/shared/apiv3"
@@ -43,6 +44,8 @@ func (rt *Router) registerParityGapRoutes() {
 	for _, prefix := range []string{"/api/v3/threads", "/api/v3/ui/threads"} {
 		rt.mux.HandleFunc("PATCH "+prefix+"/{thread_id}", rt.handleRenameThread)
 		rt.mux.HandleFunc("PUT "+prefix+"/{thread_id}/goal", rt.handleSetThreadGoal)
+		rt.mux.HandleFunc("POST "+prefix+"/{thread_id}/goal", rt.handleSetThreadGoal)
+		rt.mux.HandleFunc("PATCH "+prefix+"/{thread_id}/goal", rt.handleSetThreadGoal)
 		rt.mux.HandleFunc("POST "+prefix+"/{thread_id}/decisions", rt.handleCreateDecision)
 
 		// Message soft-delete / hide / unhide.
@@ -113,28 +116,29 @@ func (rt *Router) handleSetMessageHidden(w http.ResponseWriter, r *http.Request,
 	}
 
 	var (
-		kind         string
-		authorAgent  *int64
-		authorUserID *int64
-		deletedAt    *time.Time
-		archivedAt   *time.Time
-		archivedBy   *string
-		content      string
-		summary      *string
-		replyTo      *int64
-		createdAt    time.Time
-		authorName   *string
-		authorMach   *string
+		kind          string
+		authorAgent   *int64
+		authorSession *int64
+		authorUserID  *int64
+		deletedAt     *time.Time
+		archivedAt    *time.Time
+		archivedBy    *string
+		content       string
+		summary       *string
+		replyTo       *int64
+		createdAt     time.Time
+		authorName    *string
+		authorMach    *string
 	)
 	err = rt.deps.DB.QueryRow(r.Context(), `
-		SELECT m.kind, m.author_agent, a.user_id, m.deleted_at, m.archived_at, m.archived_by,
+		SELECT m.kind, m.author_agent, m.author_session, a.user_id, m.deleted_at, m.archived_at, m.archived_by,
 		       m.content, m.summary, m.reply_to, m.created_at, a.name, mach.name
 		FROM messages m
 		LEFT JOIN agents a ON a.id = m.author_agent
 		LEFT JOIN machines mach ON mach.id = a.machine_id
 		WHERE m.id = $1 AND m.thread_id = $2
 	`, messageID, threadID).Scan(
-		&kind, &authorAgent, &authorUserID, &deletedAt, &archivedAt, &archivedBy,
+		&kind, &authorAgent, &authorSession, &authorUserID, &deletedAt, &archivedAt, &archivedBy,
 		&content, &summary, &replyTo, &createdAt, &authorName, &authorMach,
 	)
 	if err != nil {
@@ -214,9 +218,49 @@ func (rt *Router) handleSetMessageHidden(w http.ResponseWriter, r *http.Request,
 		changed = true
 	}
 
-	var authorHandle any
-	if authorName != nil && authorMach != nil {
-		authorHandle = *authorName + "@" + *authorMach
+	// Build the author identity object using the same shape as GET /messages
+	// so in-place message updates never overwrite author with a bare handle string.
+	var authorObj any
+	if authorAgent != nil {
+		var sessIDs []int64
+		if authorSession != nil {
+			sessIDs = []int64{*authorSession}
+		}
+		agentsMap, sessMap := rt.lookupAgentIdentities(r.Context(), []int64{*authorAgent}, sessIDs)
+		ident, ok := agentsMap[*authorAgent]
+		if !ok || ident.Handle == "" {
+			var name, mach string
+			if authorName != nil {
+				name = *authorName
+			}
+			if authorMach != nil {
+				mach = *authorMach
+			}
+			handle := ""
+			if name != "" && mach != "" {
+				handle = name + "@" + mach
+			}
+			ident = agentIdentityRow{
+				Handle:  handle,
+				Name:    name,
+				Machine: mach,
+				Repo:    "aucun",
+			}
+		}
+		if authorSession != nil {
+			ident.SessionID = authorSession
+			if si, ok := sessMap[*authorSession]; ok {
+				if si.code != "" {
+					c := si.code
+					ident.SessionCode = &c
+				}
+				if si.role != "" {
+					r := si.role
+					ident.SessionRole = &r
+				}
+			}
+		}
+		authorObj = ident.toJSON()
 	}
 	var sumVal any
 	if summary != nil {
@@ -235,12 +279,14 @@ func (rt *Router) handleSetMessageHidden(w http.ResponseWriter, r *http.Request,
 		"id":          messageID,
 		"thread_id":   threadID,
 		"kind":        kind,
-		"author":      authorHandle,
+		"author":      authorObj,
 		"content":     content,
 		"summary":     sumVal,
 		"reply_to":    repVal,
 		"created_at":  createdAt.UTC().Format(time.RFC3339Nano),
 		"hidden":      archivedAt != nil,
+		"hidden_at":   formatTimePtr(archivedAt),
+		"hidden_by":   archByVal,
 		"archived_at": formatTimePtr(archivedAt),
 		"archived_by": archByVal,
 		"deleted":     deletedAt != nil,
@@ -293,9 +339,9 @@ func (rt *Router) handleUIMachinesBrowse(w http.ResponseWriter, r *http.Request)
 		FROM machines
 		WHERE name = $1
 		  AND retired_at IS NULL
-		  AND (owner_user_id = $2 OR $3 = TRUE)
+		  AND owner_user_id = $2
 		LIMIT 1
-	`, machineName, actor.UserID, actor.PlatformAdmin).Scan(&machineID, &capsRaw)
+	`, machineName, actor.UserID).Scan(&machineID, &capsRaw)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			WriteError(w, r, rt.deps.Logger, domain.NotFound(
@@ -565,19 +611,20 @@ func (rt *Router) handlePatchBlock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Version int     `json:"version"`
-		Content *string `json:"content"`
-		Caption *string `json:"caption"`
+		Version    int     `json:"version"`
+		Content    *string `json:"content"`
+		Caption    *string `json:"caption"`
+		Attachment *int64  `json:"attachment"`
 	}
 	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	if body.Content == nil && body.Caption == nil {
+	if body.Content == nil && body.Caption == nil && body.Attachment == nil {
 		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
 			apiv3.CodeInvalidField,
-			"Provide either 'content' or 'caption' to edit a block.",
-			"Supply the updated text content or caption.",
+			"Provide 'content', 'caption', or 'attachment' to edit a block.",
+			"Supply the updated text content, caption, or attachment ID.",
 		))
 		return
 	}
@@ -697,6 +744,44 @@ func (rt *Router) handlePatchBlock(w http.ResponseWriter, r *http.Request) {
 	}
 	newContent := blkContent
 	newCaption := blkCaption
+	newAttID := blkAttID
+	if body.Attachment != nil {
+		if blkType == "text" {
+			WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
+				apiv3.CodeInvalidField,
+				"Text blocks do not have an attachment; edit 'content' instead.",
+				"Provide 'content' for text blocks.",
+				apiv3.FieldProblem{Name: "attachment", Problem: "not supported on text blocks"},
+			))
+			return
+		}
+		if *body.Attachment <= 0 {
+			WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
+				apiv3.CodeInvalidField,
+				"Attachment ID must be a positive integer.",
+				"Provide a valid attachment identifier.",
+				apiv3.FieldProblem{Name: "attachment", Problem: "must be a positive integer"},
+			))
+			return
+		}
+		var attExists bool
+		if err := tx.QueryRow(r.Context(), `
+			SELECT EXISTS(SELECT 1 FROM attachments WHERE id = $1 AND thread_id = $2)
+		`, *body.Attachment, threadID).Scan(&attExists); err != nil {
+			WriteError(w, r, rt.deps.Logger, fmt.Errorf("check attachment %d: %w", *body.Attachment, err))
+			return
+		}
+		if !attExists {
+			WriteError(w, r, rt.deps.Logger, domain.NotFound(
+				apiv3.CodeAttachmentMissing,
+				"Attachment not found in this thread.",
+				"Verify the attachment ID.",
+			))
+			return
+		}
+		attID := *body.Attachment
+		newAttID = &attID
+	}
 	if body.Content != nil {
 		if blkType == "attachment" {
 			WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
@@ -776,10 +861,10 @@ func (rt *Router) handlePatchBlock(w http.ResponseWriter, r *http.Request) {
 	newVer := blkVer + 1
 	if _, err := tx.Exec(r.Context(), `
 		UPDATE blocks
-		SET content = $1, caption = $2, version = $3, status = $4,
-		    updated_by = $5, updated_session = $6, updated_at = $7
-		WHERE id = $8
-	`, newContent, newCaption, newVer, newStatus, actorAgentID, actorSessionID, now, blockID); err != nil {
+		SET content = $1, attachment_id = $2, caption = $3, version = $4, status = $5,
+		    updated_by = $6, updated_session = $7, updated_at = $8
+		WHERE id = $9
+	`, newContent, newAttID, newCaption, newVer, newStatus, actorAgentID, actorSessionID, now, blockID); err != nil {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("update block %d: %w", blockID, err))
 		return
 	}
@@ -789,7 +874,7 @@ func (rt *Router) handlePatchBlock(w http.ResponseWriter, r *http.Request) {
 			position, archived, status, by_agent, by_session, at
 		)
 		VALUES ($1, $2, $3, 'edit', $4, $5, $6, $7, $8, $9, $10, $11, $12)
-	`, blockID, newVer, deckRound, newContent, blkAttID, newCaption, blkPos, blkArchived != nil, newStatus, actorAgentID, actorSessionID, now); err != nil {
+	`, blockID, newVer, deckRound, newContent, newAttID, newCaption, blkPos, blkArchived != nil, newStatus, actorAgentID, actorSessionID, now); err != nil {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("insert block edit version: %w", err))
 		return
 	}
@@ -1089,6 +1174,31 @@ func (rt *Router) publishedPublicKey() string {
 	return strings.TrimSpace(m.PublicKey)
 }
 
+func (rt *Router) servedVersionForMachine(machineName string) string {
+	m, err := readOnboardingManifestFromDir(rt.deps.BinariesDir)
+	if err == nil && m != nil {
+		if len(m.Machines) > 0 {
+			allowed := false
+			for _, allowedName := range m.Machines {
+				if allowedName == machineName {
+					allowed = true
+					break
+				}
+			}
+			if !allowed {
+				return ""
+			}
+		}
+		if v := strings.TrimSpace(m.Version); v != "" {
+			return v
+		}
+	}
+	if v := strings.TrimSpace(rt.deps.Version); v != "" && v != "dev" {
+		return v
+	}
+	return ""
+}
+
 func normalizeInstallationCode(raw string) string {
 	cleaned := strings.ToUpper(strings.TrimSpace(raw))
 	cleaned = strings.ReplaceAll(cleaned, "-", "")
@@ -1143,12 +1253,62 @@ func (rt *Router) checkInstallRateLimit(ctx context.Context, r *http.Request) er
 	if rt.deps.Ephemeral != nil {
 		_ = rt.deps.Ephemeral.SetRateLimit(ctx, key, st, installRateLimitWindow)
 	} else {
+		if len(rt.installMemLimits) > 512 {
+			for k, v := range rt.installMemLimits {
+				if now.Sub(v.UpdatedAt) >= installRateLimitWindow {
+					delete(rt.installMemLimits, k)
+				}
+			}
+		}
 		rt.installMemLimits[key] = st
 	}
 	return nil
 }
 
+// installationCodeDefect says, in words, why raw is not an installation code
+// ("empty", "character '~'", "7 characters instead of 8"), or "" if it is one.
+// A malformed code is refused with a 400 naming the defect, so that the
+// connector shows it instead of treating the answer as an unknown route.
+func installationCodeDefect(raw string) string {
+	code := normalizeInstallationCode(raw)
+	if code == "" {
+		return "empty"
+	}
+	for _, ch := range code {
+		if !strings.ContainsRune(installCodeAlphabet, ch) {
+			return fmt.Sprintf("character '%c'", ch)
+		}
+	}
+	if len(code) != installCodeLength {
+		return fmt.Sprintf("%d characters instead of %d", len(code), installCodeLength)
+	}
+	return ""
+}
+
+const installCodeWhatToDo = "Copy the code shown in the web UI (8 characters, e.g. K7QM-2XPA: digits 2-9 and uppercase letters without O, I, L, or U)."
+
+func malformedInstallationCodeRefusal(defect string) *domain.Refusal {
+	ref := domain.NewRefusal(http.StatusBadRequest, apiv3.RefusalCode("code_malformed"),
+		"Malformed installation code: "+defect+".", installCodeWhatToDo)
+	ref.Details = map[string]any{"defaut": defect, "defect": defect}
+	return ref
+}
+
+func unknownInstallationCodeRefusal() *domain.Refusal {
+	return domain.NewRefusal(http.StatusBadRequest, apiv3.RefusalCode("code_unknown"),
+		"This installation code does not exist.",
+		"Copy the code shown in the web UI, or generate a new one.")
+}
+
+// setNoStore marks a response as uncacheable: enrollment responses can carry a
+// plaintext machine token.
+func setNoStore(w http.ResponseWriter) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Pragma", "no-cache")
+}
+
 func (rt *Router) handleVerifyEnrollInstallation(w http.ResponseWriter, r *http.Request) {
+	setNoStore(w)
 	if err := rt.checkInstallRateLimit(r.Context(), r); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
@@ -1165,16 +1325,11 @@ func (rt *Router) handleVerifyEnrollInstallation(w http.ResponseWriter, r *http.
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	code := normalizeInstallationCode(body.Code)
-	if code == "" {
-		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
-			apiv3.CodeInvalidField,
-			"Installation code is required.",
-			"Provide the installation code generated in the web UI.",
-			apiv3.FieldProblem{Name: "code", Problem: "is required"},
-		))
+	if defect := installationCodeDefect(body.Code); defect != "" {
+		WriteError(w, r, rt.deps.Logger, malformedInstallationCodeRefusal(defect))
 		return
 	}
+	code := normalizeInstallationCode(body.Code)
 	sum := sha256.Sum256([]byte(code))
 	codeHash := hex.EncodeToString(sum[:])
 	now := rt.deps.Clock.Now().UTC()
@@ -1192,11 +1347,7 @@ func (rt *Router) handleVerifyEnrollInstallation(w http.ResponseWriter, r *http.
 	`, codeHash).Scan(&ownerUserID, &machineID, &expiresAt, &usedAt)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			WriteError(w, r, rt.deps.Logger, domain.NotFound(
-				apiv3.CodeNotFound,
-				"Unknown installation code.",
-				"Generate a new installation code from the web UI.",
-			))
+			WriteError(w, r, rt.deps.Logger, unknownInstallationCodeRefusal())
 			return
 		}
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("lookup installation code: %w", err))
@@ -1238,6 +1389,21 @@ func (rt *Router) handleVerifyEnrollInstallation(w http.ResponseWriter, r *http.
 		})
 		return
 	}
+	validName, nameRefusal := domain.ValidateMachineName(machineName)
+	if nameRefusal != nil {
+		WriteError(w, r, rt.deps.Logger, nameRefusal)
+		return
+	}
+	machineName = validName
+	if strings.EqualFold(machineName, "agora") {
+		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
+			apiv3.CodeInvalidMachine,
+			"Machine name 'agora' is reserved for the internal web interface.",
+			"Choose a different machine name.",
+			apiv3.FieldProblem{Name: "machine", Problem: "is reserved"},
+		))
+		return
+	}
 
 	var activeCount int
 	if ownerUserID != nil {
@@ -1260,6 +1426,7 @@ func (rt *Router) handleVerifyEnrollInstallation(w http.ResponseWriter, r *http.
 }
 
 func (rt *Router) handleEnrollInstallation(w http.ResponseWriter, r *http.Request) {
+	setNoStore(w)
 	if err := rt.checkInstallRateLimit(r.Context(), r); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
@@ -1276,16 +1443,11 @@ func (rt *Router) handleEnrollInstallation(w http.ResponseWriter, r *http.Reques
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	code := normalizeInstallationCode(body.Code)
-	if code == "" {
-		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
-			apiv3.CodeInvalidField,
-			"Installation code is required.",
-			"Provide the installation code generated in the web UI.",
-			apiv3.FieldProblem{Name: "code", Problem: "is required"},
-		))
+	if defect := installationCodeDefect(body.Code); defect != "" {
+		WriteError(w, r, rt.deps.Logger, malformedInstallationCodeRefusal(defect))
 		return
 	}
+	code := normalizeInstallationCode(body.Code)
 	sum := sha256.Sum256([]byte(code))
 	codeHash := hex.EncodeToString(sum[:])
 	now := rt.deps.Clock.Now().UTC()
@@ -1312,11 +1474,7 @@ func (rt *Router) handleEnrollInstallation(w http.ResponseWriter, r *http.Reques
 	`, codeHash).Scan(&codeID, &ownerUserID, &boundMachID, &expiresAt, &usedAt)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			WriteError(w, r, rt.deps.Logger, domain.NotFound(
-				apiv3.CodeNotFound,
-				"Unknown installation code.",
-				"Generate a new installation code from the web UI.",
-			))
+			WriteError(w, r, rt.deps.Logger, unknownInstallationCodeRefusal())
 			return
 		}
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("lock installation code: %w", err))
@@ -1521,6 +1679,27 @@ func (rt *Router) handleConnectorRevoke(w http.ResponseWriter, r *http.Request) 
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	var (
+		kind        string
+		isOperator  bool
+		isInterface bool
+	)
+	if err := rt.deps.DB.QueryRow(r.Context(), `
+		SELECT kind, is_operator, is_interface
+		FROM machines
+		WHERE id = $1
+	`, actor.MachineID).Scan(&kind, &isOperator, &isInterface); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Machine not found.", "Verify the machine token."))
+			return
+		}
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("lookup connector machine %d: %w", actor.MachineID, err))
+		return
+	}
+	if err := app.ValidateSelfRevoke(actor, kind, isOperator, isInterface); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
 	var body struct {
 		Reason string `json:"reason"`
 	}
@@ -1534,8 +1713,17 @@ func (rt *Router) handleConnectorRevoke(w http.ResponseWriter, r *http.Request) 
 	if reason == "" {
 		reason = "revoked by connector"
 	}
+	if len(reason) > 300 {
+		reason = reason[:300]
+	}
 	now := rt.deps.Clock.Now().UTC()
-	tag, err := rt.deps.DB.Exec(r.Context(), `
+	tx, err := rt.deps.DB.Begin(r.Context())
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("begin revoke connector token: %w", err))
+		return
+	}
+	defer func() { _ = tx.Rollback(r.Context()) }()
+	tag, err := tx.Exec(r.Context(), `
 		UPDATE machine_tokens
 		SET revoked_at = $1, revoked_by = $2, revoked_reason = $3
 		WHERE machine_id = $4 AND revoked_at IS NULL
@@ -1544,10 +1732,26 @@ func (rt *Router) handleConnectorRevoke(w http.ResponseWriter, r *http.Request) 
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("revoke connector token: %w", err))
 		return
 	}
+	sessTag, err := tx.Exec(r.Context(), `
+		UPDATE sessions
+		SET ended_at = $1, end_reason = 'token_revoked'
+		WHERE ended_at IS NULL
+		  AND agent_id IN (SELECT id FROM agents WHERE machine_id = $2)
+	`, now, actor.MachineID)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("end sessions on connector self-revoke: %w", err))
+		return
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("commit revoke connector token: %w", err))
+		return
+	}
 	WriteJSON(w, http.StatusOK, map[string]any{
-		"revoked": tag.RowsAffected() > 0,
-		"machine": actor.MachineName,
-		"reason":  reason,
+		"revoked":        tag.RowsAffected() > 0,
+		"machine":        actor.MachineName,
+		"reason":         reason,
+		"revoked_at":     now.Format(time.RFC3339Nano),
+		"sessions_ended": sessTag.RowsAffected(),
 	})
 }
 
@@ -1725,9 +1929,9 @@ func (rt *Router) handleSetThreadAccess(w http.ResponseWriter, r *http.Request) 
 	}
 	if scope == "team" && acc == "free" {
 		WriteError(w, r, rt.deps.Logger, domain.Conflict(
-			apiv3.CodeInvalidField,
-			"Team threads must remain invitation-only.",
-			"Keep access set to 'invitation'.",
+			apiv3.CodeTeamAccess,
+			"A team thread is never open-access: entry is only via an availability or an invitation.",
+			"Leave the thread on 'invitation'.",
 		))
 		return
 	}
@@ -1800,13 +2004,17 @@ func (rt *Router) handleSetThreadGoal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sysMsgID := rt.insertThreadParitySystemMessage(r.Context(), th, "Thread goal set: "+goal, "goal", map[string]any{"goal": goal})
-	WriteJSON(w, http.StatusOK, map[string]any{
+	resp := map[string]any{
 		"id":                threadID,
 		"subject":           th.Subject,
 		"goal":              goal,
 		"state":             th.State,
 		"system_message_id": sysMsgID,
-	})
+	}
+	if hint := DetectVolatileGoalHint(goal); hint != "" {
+		resp["hint"] = hint
+	}
+	WriteJSON(w, http.StatusOK, resp)
 }
 
 func (rt *Router) handleCreateDecision(w http.ResponseWriter, r *http.Request) {
@@ -1844,8 +2052,25 @@ func (rt *Router) handleCreateDecision(w http.ResponseWriter, r *http.Request) {
 		))
 		return
 	}
-	if _, err := rt.loadThreadForDeckAction(r.Context(), actor, threadID, true); err != nil {
+	th, err := rt.loadThreadForDeckAction(r.Context(), actor, threadID, true)
+	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	if th.State == domain.ThreadStateArchived {
+		WriteError(w, r, rt.deps.Logger, domain.Conflict(
+			apiv3.CodeThreadArchived,
+			fmt.Sprintf("Thread %d is archived: it is read only.", threadID),
+			fmt.Sprintf("Open a new thread that refers to it (refers_to: %d).", threadID),
+		))
+		return
+	}
+	if th.State == domain.ThreadStateClosed {
+		WriteError(w, r, rt.deps.Logger, domain.Conflict(
+			apiv3.CodeThreadClosed,
+			fmt.Sprintf("Thread %d is closed.", threadID),
+			"Reopen the thread before recording new decisions.",
+		))
 		return
 	}
 	actorAgentID, actorSessionID, authorName, err := rt.lookupDeckActor(r.Context(), actor)
@@ -1854,22 +2079,224 @@ func (rt *Router) handleCreateDecision(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	saidByHuman := body.SaidByHuman || strings.TrimSpace(body.SaidBy) != ""
+	var (
+		mandateHolder  *int64
+		mandateSession *int64
+		ownerUserID    *int64
+	)
+	if err := rt.deps.DB.QueryRow(r.Context(), `
+		SELECT mandate_holder, mandate_session, owner_user_id
+		FROM threads
+		WHERE id = $1
+	`, threadID).Scan(&mandateHolder, &mandateSession, &ownerUserID); err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("load thread mandate %d: %w", threadID, err))
+		return
+	}
+
+	rawSaidBy := strings.TrimSpace(body.SaidBy)
+	saidByHuman := body.SaidByHuman || rawSaidBy != ""
+	if saidByHuman && actor.Kind != domain.ActorOperator && !actor.CanAdmin() {
+		isHolder := mandateHolder != nil && *mandateHolder == actorAgentID &&
+			(mandateSession == nil || (actorSessionID != nil && *mandateSession == *actorSessionID))
+		if !isHolder {
+			WriteError(w, r, rt.deps.Logger, domain.Forbidden(
+				apiv3.CodeNotMandateHolder,
+				fmt.Sprintf("Only the mandate holder of thread %d records what the human said.", threadID),
+				"Record the decision without said_by_human, or take the mandate first.",
+			).WithDetails(map[string]any{"thread_id": threadID}))
+			return
+		}
+	}
+
 	var saidByAgent *int64
 	var saidByObj any
-	if rawSaidBy := strings.TrimSpace(body.SaidBy); rawSaidBy != "" {
-		if parts := strings.SplitN(rawSaidBy, "@", 2); len(parts) == 2 {
+	if saidByHuman {
+		type humanEntry struct {
+			id     int64
+			name   string
+			handle string
+		}
+		pRows, err := rt.deps.DB.Query(r.Context(), `
+			SELECT DISTINCT a.id, a.name, a.agent_type, COALESCE(m.name, '')
+			FROM thread_participants tp
+			JOIN agents a ON a.id = tp.agent_id
+			LEFT JOIN machines m ON m.id = a.machine_id
+			LEFT JOIN sessions s ON s.id = tp.session_id
+			WHERE tp.thread_id = $1
+			  AND (tp.session_id IS NULL OR s.ended_at IS NULL)
+			ORDER BY a.id ASC
+		`, threadID)
+		if err != nil {
+			WriteError(w, r, rt.deps.Logger, fmt.Errorf("list thread participants for decision: %w", err))
+			return
+		}
+		var (
+			threadHumans []humanEntry
+			otherHandles = make(map[string]struct{})
+		)
+		for pRows.Next() {
 			var aid int64
-			var aName string
-			if err := rt.deps.DB.QueryRow(r.Context(), `
-				SELECT a.id, a.name
-				FROM agents a
-				JOIN machines m ON m.id = a.machine_id
-				WHERE a.name = $1 AND m.name = $2 AND a.agent_type = 'human'
-				LIMIT 1
-			`, parts[0], parts[1]).Scan(&aid, &aName); err == nil {
+			var aName, aType, mName string
+			if err := pRows.Scan(&aid, &aName, &aType, &mName); err != nil {
+				pRows.Close()
+				WriteError(w, r, rt.deps.Logger, fmt.Errorf("scan participant for decision: %w", err))
+				return
+			}
+			if aType == "human" || aType == "humain" {
+				threadHumans = append(threadHumans, humanEntry{
+					id:     aid,
+					name:   aName,
+					handle: strings.ToLower(aName) + "@agora",
+				})
+			} else {
+				h := strings.ToLower(aName)
+				if mName != "" {
+					h += "@" + strings.ToLower(mName)
+				} else {
+					h += "@agora"
+				}
+				otherHandles[h] = struct{}{}
+				otherHandles[strings.ToLower(aName)+"@agora"] = struct{}{}
+			}
+		}
+		pRows.Close()
+
+		normalizeHumanAddr := func(raw string) string {
+			v := strings.ToLower(strings.TrimSpace(raw))
+			if !strings.Contains(v, "@") {
+				v += "@agora"
+			}
+			return v
+		}
+
+		if rawSaidBy != "" {
+			wanted := normalizeHumanAddr(rawSaidBy)
+			var matched *humanEntry
+			for i := range threadHumans {
+				if threadHumans[i].handle == wanted {
+					matched = &threadHumans[i]
+					break
+				}
+			}
+			if matched != nil {
+				aid := matched.id
 				saidByAgent = &aid
-				saidByObj = map[string]any{"id": aid, "name": aName, "handle": rawSaidBy}
+				saidByObj = map[string]any{"id": aid, "name": matched.name, "handle": matched.handle}
+			} else if _, isNonHuman := otherHandles[wanted]; isNonHuman {
+				WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
+					apiv3.CodeInvalidField,
+					fmt.Sprintf("`%s` is not a human: \"said_by\" names a human participant of the thread.", rawSaidBy),
+					"Name a human participant of the thread (`name@agora`), or omit `said_by`.",
+					apiv3.FieldProblem{Name: "said_by", Problem: "not a human"},
+				))
+				return
+			} else {
+				handles := make([]string, 0, len(threadHumans))
+				for _, h := range threadHumans {
+					handles = append(handles, h.handle)
+				}
+				WriteError(w, r, rt.deps.Logger, domain.NewRefusal(
+					http.StatusUnprocessableEntity,
+					apiv3.CodeHumanNotParticipant,
+					fmt.Sprintf("`%s` is not a human participant of thread %d.", rawSaidBy, threadID),
+					"Name a human participant of the thread, or invite them first.",
+				).WithDetails(map[string]any{"thread_id": threadID, "humans": handles}))
+				return
+			}
+		} else {
+			if len(threadHumans) == 1 {
+				aid := threadHumans[0].id
+				saidByAgent = &aid
+				saidByObj = map[string]any{"id": aid, "name": threadHumans[0].name, "handle": threadHumans[0].handle}
+			} else if len(threadHumans) > 1 {
+				handles := make([]string, 0, len(threadHumans))
+				for _, h := range threadHumans {
+					handles = append(handles, h.handle)
+				}
+				WriteError(w, r, rt.deps.Logger, domain.NewRefusal(
+					http.StatusUnprocessableEntity,
+					apiv3.CodeHumanRequired,
+					fmt.Sprintf("Thread %d has several humans (%s): which one said this decision cannot be guessed.", threadID, strings.Join(handles, ", ")),
+					"Name them explicitly via `said_by` (`name@agora`).",
+				).WithDetails(map[string]any{"thread_id": threadID, "humans": handles}))
+				return
+			} else {
+				var ownerHumans []humanEntry
+				if ownerUserID != nil && *ownerUserID > 0 {
+					oRows, err := rt.deps.DB.Query(r.Context(), `
+						SELECT a.id, a.name
+						FROM agents a
+						LEFT JOIN machines m ON m.id = a.machine_id
+						WHERE a.agent_type IN ('human', 'humain')
+						  AND COALESCE(a.user_id, m.owner_user_id) = $1
+						ORDER BY a.id ASC
+					`, *ownerUserID)
+					if err == nil {
+						for oRows.Next() {
+							var aid int64
+							var aName string
+							if oRows.Scan(&aid, &aName) == nil {
+								ownerHumans = append(ownerHumans, humanEntry{
+									id:     aid,
+									name:   aName,
+									handle: strings.ToLower(aName) + "@agora",
+								})
+							}
+						}
+						oRows.Close()
+					}
+				}
+				if len(ownerHumans) == 1 {
+					aid := ownerHumans[0].id
+					saidByAgent = &aid
+					saidByObj = map[string]any{"id": aid, "name": ownerHumans[0].name, "handle": ownerHumans[0].handle}
+				} else {
+					WriteError(w, r, rt.deps.Logger, domain.NewRefusal(
+						http.StatusUnprocessableEntity,
+						apiv3.CodeHumanRequired,
+						fmt.Sprintf("Cannot identify which human said this decision in thread %d.", threadID),
+						"Invite a human participant or specify `said_by` (`name@agora`).",
+					).WithDetails(map[string]any{"thread_id": threadID, "humans": []string{}}))
+					return
+				}
+			}
+		}
+	}
+
+	if body.MessageID != nil {
+		if *body.MessageID <= 0 {
+			WriteError(w, r, rt.deps.Logger, domain.NotFound(
+				apiv3.CodeNotFound,
+				fmt.Sprintf("Message %d is not a message of thread %d that you can read.", *body.MessageID, threadID),
+				"Omit `message_id`, or provide a readable message from this thread.",
+			))
+			return
+		}
+		var msgThreadID int64
+		err := rt.deps.DB.QueryRow(r.Context(), `SELECT thread_id FROM messages WHERE id = $1`, *body.MessageID).Scan(&msgThreadID)
+		if err != nil || msgThreadID != threadID {
+			WriteError(w, r, rt.deps.Logger, domain.NotFound(
+				apiv3.CodeNotFound,
+				fmt.Sprintf("Message %d is not a message of thread %d that you can read.", *body.MessageID, threadID),
+				"Omit `message_id`, or provide a readable message from this thread.",
+			))
+			return
+		}
+		if actor.Kind == domain.ActorSession && actor.AgentID > 0 {
+			var readsFrom int64
+			_ = rt.deps.DB.QueryRow(r.Context(), `
+				SELECT COALESCE(MIN(reads_from), 0)
+				FROM thread_participants
+				WHERE thread_id = $1 AND agent_id = $2
+				  AND (session_id IS NULL OR session_id = $3)
+			`, threadID, actor.AgentID, actor.SessionID).Scan(&readsFrom)
+			if *body.MessageID < readsFrom {
+				WriteError(w, r, rt.deps.Logger, domain.NotFound(
+					apiv3.CodeNotFound,
+					fmt.Sprintf("Message %d is not a message of thread %d that you can read.", *body.MessageID, threadID),
+					"Omit `message_id`, or provide a readable message from this thread.",
+				))
+				return
 			}
 		}
 	}
@@ -1983,24 +2410,43 @@ func (rt *Router) handleGetRequest(w http.ResponseWriter, r *http.Request) {
 		createdAt       time.Time
 		authorName      *string
 		authorMach      *string
+		authorType      *string
+		authorCode      *string
+		authorRole      *string
+		answeredByType  *string
+		answeredByCode  *string
+		answeredByRole  *string
 	)
 	err = rt.deps.DB.QueryRow(r.Context(), `
 		SELECT m.thread_id, t.subject, m.content, m.summary, m.options, m.recommended,
 		       m.answer_options, m.answer_text, m.answered_at, aa.name, am.name,
 		       m.withdrawn_reason, m.withdrawn_at, m.created_at,
-		       au.name, aum.name
+		       au.name, aum.name,
+		       au.agent_type, aus.code, aus.role,
+		       aa.agent_type, ans.code, ans.role
 		FROM messages m
 		JOIN threads t ON t.id = m.thread_id
 		LEFT JOIN agents au ON au.id = m.author_agent
 		LEFT JOIN machines aum ON aum.id = au.machine_id
+		LEFT JOIN sessions aus ON aus.id = m.author_session
 		LEFT JOIN agents aa ON aa.id = m.answered_by
 		LEFT JOIN machines am ON am.id = aa.machine_id
+		LEFT JOIN LATERAL (
+			SELECT s.code, s.role
+			FROM request_statuses rs
+			JOIN sessions s ON s.id = rs.session_id
+			WHERE rs.message_id = m.id AND rs.agent_id = m.answered_by
+			ORDER BY rs.done_at DESC NULLS LAST, rs.id DESC
+			LIMIT 1
+		) ans ON TRUE
 		WHERE m.id = $1 AND m.kind = 'request'
 	`, messageID).Scan(
 		&threadID, &threadSubject, &content, &summary, &optionsRaw, &recommended,
 		&answerOptsRaw, &answerText, &answeredAt, &answeredByName, &answeredByMach,
 		&withdrawnReason, &withdrawnAt, &createdAt,
 		&authorName, &authorMach,
+		&authorType, &authorCode, &authorRole,
+		&answeredByType, &answeredByCode, &answeredByRole,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -2019,13 +2465,30 @@ func (rt *Router) handleGetRequest(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	if actor.Kind == domain.ActorSession && actor.AgentID > 0 {
+		var readsFrom int64
+		if err := rt.deps.DB.QueryRow(r.Context(), `
+			SELECT COALESCE(MIN(reads_from), 0)
+			FROM thread_participants
+			WHERE thread_id = $1 AND agent_id = $2
+			  AND (session_id IS NULL OR session_id = $3)
+		`, threadID, actor.AgentID, actor.SessionID).Scan(&readsFrom); err == nil && messageID < readsFrom {
+			WriteError(w, r, rt.deps.Logger, domain.NotFound(
+				apiv3.CodeNotFound,
+				fmt.Sprintf("Request %d predates your history-less entry into thread %d: it cannot be read.", messageID, threadID),
+				"A participant of the thread can invite you with history.",
+			))
+			return
+		}
+	}
 
 	// Load recipient statuses.
 	statusRows, err := rt.deps.DB.Query(r.Context(), `
-		SELECT rs.received_at, rs.started_at, rs.done_at, rs.eta_minutes, rs.result, a.name, m.name
+		SELECT rs.received_at, rs.started_at, rs.done_at, rs.eta_minutes, rs.result, a.name, m.name, COALESCE(rsess.code, '')
 		FROM request_statuses rs
 		JOIN agents a ON a.id = rs.agent_id
 		JOIN machines m ON m.id = a.machine_id
+		LEFT JOIN sessions rsess ON rsess.id = rs.session_id
 		WHERE rs.message_id = $1
 		ORDER BY rs.id ASC
 	`, messageID)
@@ -2036,6 +2499,7 @@ func (rt *Router) handleGetRequest(w http.ResponseWriter, r *http.Request) {
 	defer statusRows.Close()
 
 	statuses := make([]map[string]any, 0)
+	statusLines := make([]string, 0)
 	openCount := 0
 	for statusRows.Next() {
 		var (
@@ -2046,8 +2510,9 @@ func (rt *Router) handleGetRequest(w http.ResponseWriter, r *http.Request) {
 			resStr     *string
 			recName    string
 			recMach    string
+			recCode    string
 		)
-		if err := statusRows.Scan(&receivedAt, &startedAt, &doneAt, &etaMin, &resStr, &recName, &recMach); err != nil {
+		if err := statusRows.Scan(&receivedAt, &startedAt, &doneAt, &etaMin, &resStr, &recName, &recMach, &recCode); err != nil {
 			WriteError(w, r, rt.deps.Logger, fmt.Errorf("scan request status: %w", err))
 			return
 		}
@@ -2063,8 +2528,15 @@ func (rt *Router) handleGetRequest(w http.ResponseWriter, r *http.Request) {
 		if st != "done" {
 			openCount++
 		}
+		recipientRef := recName + "@" + recMach
+		if recCode != "" {
+			recipientRef += "#" + recCode
+		}
+		line := formatRequestStatusLine(recipientRef, st, etaMin, resStr)
+		statusLines = append(statusLines, line)
 		statuses = append(statuses, map[string]any{
-			"recipient":   recName + "@" + recMach,
+			"recipient":   recipientRef,
+			"line":        line,
 			"state":       st,
 			"received_at": formatTimePtr(receivedAt),
 			"started_at":  formatTimePtr(startedAt),
@@ -2079,19 +2551,24 @@ func (rt *Router) handleGetRequest(w http.ResponseWriter, r *http.Request) {
 		var parsed []string
 		if err := json.Unmarshal(optionsRaw, &parsed); err == nil {
 			opts = parsed
+		} else {
+			var rawItems []json.RawMessage
+			if err := json.Unmarshal(optionsRaw, &rawItems); err == nil {
+				opts = parseRawRequestOptions(rawItems)
+			}
 		}
 	}
 
 	var answerObj any
 	if answeredAt != nil {
-		var ansOpts []string
+		var ansOpts []int
 		if len(answerOptsRaw) > 0 {
 			_ = json.Unmarshal(answerOptsRaw, &ansOpts)
 		}
-		var ansBy any
-		if answeredByName != nil && answeredByMach != nil {
-			ansBy = *answeredByName + "@" + *answeredByMach
+		if ansOpts == nil {
+			ansOpts = []int{}
 		}
+		ansBy := requestIdentityJSON(answeredByName, answeredByMach, answeredByType, answeredByCode, answeredByRole)
 		var ansBody string
 		if answerText != nil {
 			ansBody = *answerText
@@ -2116,10 +2593,7 @@ func (rt *Router) handleGetRequest(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	var authorHandle any
-	if authorName != nil && authorMach != nil {
-		authorHandle = *authorName + "@" + *authorMach
-	}
+	authorHandle := requestIdentityJSON(authorName, authorMach, authorType, authorCode, authorRole)
 	var sumVal any
 	if summary != nil {
 		sumVal = *summary
@@ -2131,17 +2605,52 @@ func (rt *Router) handleGetRequest(w http.ResponseWriter, r *http.Request) {
 		"thread":      map[string]any{"id": threadID, "subject": threadSubject},
 		"author":      authorHandle,
 		"content":     content,
+		"text":        content,
 		"summary":     sumVal,
 		"options":     opts,
 		"recommended": recommended,
 		"created_at":  createdAt.UTC().Format(time.RFC3339Nano),
 		"request": map[string]any{
-			"open":     openCount,
-			"statuses": statuses,
+			"open":       openCount,
+			"text":       strings.Join(statusLines, "\n"),
+			"statuses":   statuses,
+			"recipients": statuses,
 		},
 		"answer":  answerObj,
 		"removal": removalObj,
 	})
+}
+
+// requestIdentityJSON renders an agent identity as an object carrying the
+// handle, session code and session role, or nil when the agent is unknown.
+// Human agents live under the @agora pseudo-machine.
+func requestIdentityJSON(name, machine, agentType, code, role *string) any {
+	if name == nil {
+		return nil
+	}
+	handle := *name
+	switch {
+	case agentType != nil && (*agentType == "human" || *agentType == "humain"):
+		handle += "@agora"
+	case machine != nil:
+		handle += "@" + *machine
+	}
+	out := map[string]any{
+		"handle":       handle,
+		"name":         *name,
+		"session_code": nil,
+		"session_role": nil,
+	}
+	if code != nil && *code != "" {
+		out["session_code"] = *code
+	}
+	if role != nil && *role != "" {
+		out["session_role"] = *role
+	}
+	if agentType != nil {
+		out["agent_type"] = *agentType
+	}
+	return out
 }
 
 func shouldResetStatusOnBlockEdit(status string, deckChoiceRaw []byte) bool {

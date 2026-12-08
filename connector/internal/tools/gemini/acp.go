@@ -41,11 +41,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"agora/connector/internal/state"
 )
 
 const (
@@ -201,8 +204,9 @@ type acpClient struct {
 	errBounds []byte
 	errFile   string
 
-	detached bool
-	shut     func()
+	detached  bool
+	enginePID int
+	shut      func()
 	done     chan struct{}
 	closed   bool
 }
@@ -596,6 +600,8 @@ func (c *acpClient) Alive() bool {
 
 func (c *acpClient) Detached() bool { return c.detached }
 
+func (c *acpClient) EnginePID() int { return c.enginePID }
+
 func (c *acpClient) Close() {
 	c.mu.Lock()
 	if c.closed {
@@ -631,7 +637,7 @@ func (a *Agent) acpEnginesFolder() string {
 	if a.enginesFolder != "" {
 		return a.enginesFolder
 	}
-	return filepath.Join(a.home, ".agora", "etat", "gemini-moteurs")
+	return filepath.Join(state.For(a.home, runtime.GOOS).State, "gemini-moteurs")
 }
 
 // startRealACP: starts an `agy acp` server — through a detached relay outside
@@ -782,6 +788,9 @@ func startDirectACP(cfg acpConfig, argv []string) (acpEngine, error) {
 	procFinished := make(chan struct{})
 	reader := bufio.NewReader(stdout)
 	cli := newACPClientFromStream(reader, stdin, cfg, false, "", nil, false)
+	if cmd.Process != nil {
+		cli.enginePID = cmd.Process.Pid
+	}
 	cli.shut = func() {
 		_ = stopTree(cmd, procFinished)
 	}

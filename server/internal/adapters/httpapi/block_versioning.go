@@ -109,8 +109,8 @@ func (rt *Router) enrichBlocksWithPreviousVerdicts(ctx context.Context, blocks [
 			continue
 		}
 		ver, _ := b["version"].(int)
-		curStatus, _ := b["status"].(string)
-		curContent, _ := b["content"].(string)
+		curStatus := mapStringVal(b, "status")
+		curContent := mapStringVal(b, "content")
 		prevVerdict, prevContent := derivePreviousVerdictAndContent(ver, curStatus, curContent, hist)
 		if prevVerdict != nil {
 			b["previous_verdict"] = prevVerdict
@@ -119,4 +119,16 @@ func (rt *Router) enrichBlocksWithPreviousVerdicts(ctx context.Context, blocks [
 			b["previous_content"] = *prevContent
 		}
 	}
+}
+
+func mapStringVal(m map[string]any, key string) string {
+	switch v := m[key].(type) {
+	case string:
+		return v
+	case *string:
+		if v != nil {
+			return *v
+		}
+	}
+	return ""
 }

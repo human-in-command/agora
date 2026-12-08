@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
 const chemin = fileURLToPath(new URL(
-  '../../sentinel_agora/v2/static/js/events-pure.js', import.meta.url));
+  '../../web/js/events-pure.js', import.meta.url));
 let E;
 try { E = await import(chemin); } catch (e) { console.error(`ÉCHEC : ${e.message}`); process.exit(1); }
 

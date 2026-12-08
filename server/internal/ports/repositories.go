@@ -27,6 +27,34 @@ type AuthRepository interface {
 	RecordUILogin(ctx context.Context, userID *int64, ok bool, ip, origin, browser, method string) error
 }
 
+// EmailAuthRepository extends AuthRepository with case-insensitive email lookup.
+type EmailAuthRepository interface {
+	GetUserByEmail(ctx context.Context, email string) (domain.User, error)
+}
+
+// MachineTokenOverlapChecker verifies whether a machine or a specific successor
+// token is still active during bearer token rotation overlap checks.
+type MachineTokenOverlapChecker interface {
+	IsMachineTokenActive(ctx context.Context, machineID, tokenID int64) (bool, error)
+	HasActiveMachineToken(ctx context.Context, machineID int64) (bool, error)
+}
+
+// EnrollmentApprovalRepository extends MachineRepository with guarded
+// enrollment approval and token replacement lifecycle operations.
+type EnrollmentApprovalRepository interface {
+	ApproveEnrollmentWithOptions(ctx context.Context, id, ownerUserID int64, machineName string, replaceActive bool, decidedBy string, now time.Time) (domain.Enrollment, error)
+	HasActiveMachineToken(ctx context.Context, machineID int64) (bool, error)
+	EndMachineSessions(ctx context.Context, machineID int64, reason string, now time.Time) (int64, error)
+	ClearMachineRetiredAt(ctx context.Context, machineID int64) error
+}
+
+// MachineLifecycleRepository extends MachineRepository with machine lookup and
+// open-session termination for revocation, withdrawal, and merge operations.
+type MachineLifecycleRepository interface {
+	GetMachineByID(ctx context.Context, id int64) (domain.Machine, error)
+	EndMachineSessions(ctx context.Context, machineID int64, reason string, now time.Time) (int64, error)
+}
+
 // MachineRepository manages machines, device-flow enrollments, and machine tokens.
 type MachineRepository interface {
 	GetMachineByTokenHash(ctx context.Context, tokenHash string) (domain.Machine, domain.MachineToken, domain.User, error)
@@ -54,6 +82,12 @@ type SessionRepository interface {
 	GetSessionByID(ctx context.Context, id int64) (domain.SessionDetail, error)
 	GetSessionByCode(ctx context.Context, code string) (domain.SessionDetail, error)
 	FindActiveSessionByKey(ctx context.Context, machineID int64, sessionKey string) (domain.SessionDetail, error)
+	FindRoleHolder(ctx context.Context, agentID int64, role string, excludeSessionID int64) (*domain.SessionDetail, error)
+	UpdateSessionAttachment(ctx context.Context, sessionID int64, pid *int, cwd, repoRemote, repoRoot string, fillRole *string, now time.Time) (domain.SessionDetail, error)
+	ResumeClosedSessionByKey(ctx context.Context, agentID int64, sessionKey string, newSessionID int64, now time.Time) (*domain.SessionDetail, error)
+	AcceptPendingInvitations(ctx context.Context, agentID, sessionID int64, now time.Time) (int, error)
+	ResolveAndLinkRepository(ctx context.Context, ownerUserID, sessionID int64, machineName, repoRemote, repoRoot, cwd string) (*int64, error)
+	GetSessionPushPausedAt(ctx context.Context, sessionID int64) (*time.Time, error)
 	TouchSession(ctx context.Context, id int64, now time.Time) error
 	ListActiveSessions(ctx context.Context, filter domain.SessionFilter) ([]domain.SessionDetail, error)
 	CloseSession(ctx context.Context, sessionID int64, reason string, now time.Time) (domain.SessionDetail, error)

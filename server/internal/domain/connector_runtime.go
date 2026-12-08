@@ -1,6 +1,12 @@
 package domain
 
-import "time"
+import (
+	"fmt"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+)
 
 // InventoryChoice records an owner or installer decision on a machine inventory item.
 type InventoryChoice struct {
@@ -172,13 +178,192 @@ type DeliveryItem struct {
 	MessageKind    string
 	Content        string
 	CreatedAt      time.Time
-	AuthorHandle   string
-	AuthorName     string
-	AuthorType     string
-	AuthorRole     string
-	IsRequest      bool
-	RequestForMe   bool
-	BreadcrumbKind string
+	AuthorHandle      string
+	AuthorName        string
+	AuthorType        string
+	AuthorRepo        string
+	AuthorRole        string
+	AuthorCode        string
+	AuthorOwnerUserID int64
+	AuthorExternal    bool
+	IsRequest         bool
+	RequestForMe      bool
+	BreadcrumbKind    string
+
+	// Secret is set when the message is a secret the viewing session was
+	// entrusted with. It is consumed by the application layer and never
+	// serialized.
+	Secret *DeliverySecret
+}
+
+// AuditLogEntry represents a durable security audit record written to audit_log.
+type AuditLogEntry struct {
+	At               time.Time
+	ActorKind        string // "user", "agent", "service", or "system"
+	ActorUserID      *int64
+	ActorAgentID     *int64
+	ActorSessionID   *int64
+	OnBehalfOfUserID *int64
+	Action           string
+	ObjectType       string
+	ObjectID         *int64
+	Details          []byte
+}
+
+// Machine token rotation audit markers.
+const (
+	RotationRevokedBy    = "rotation"
+	RotationReasonPrefix = "rotation:"
+	RotationAbandonedBy  = "rotation-abandonnee"
+	MaxReconnectURLLength = 4096
+)
+
+// RotationReason formats the revoked_reason value linking a rotated token to its successor.
+func RotationReason(successorID int64) string {
+	return fmt.Sprintf("%s%d", RotationReasonPrefix, successorID)
+}
+
+// ParseRotationSuccessorID extracts the successor token ID from a rotation-revoked token.
+func ParseRotationSuccessorID(revokedBy, revokedReason string) (int64, bool) {
+	if revokedBy != RotationRevokedBy || !strings.HasPrefix(revokedReason, RotationReasonPrefix) {
+		return 0, false
+	}
+	rawID := strings.TrimPrefix(revokedReason, RotationReasonPrefix)
+	if rawID == "" {
+		return 0, false
+	}
+	id, err := strconv.ParseInt(rawID, 10, 64)
+	if err != nil || id <= 0 {
+		return 0, false
+	}
+	return id, true
+}
+
+var reconnectAllowedHosts = map[string][]string{
+	"claude-code":  {"claude.com", "claude.ai", "anthropic.com"},
+	"cursor-agent": {"cursor.com"},
+	"grok":         {"auth.x.ai", "x.ai", "grok.com"},
+	"zcode":        {"z.ai"},
+}
+
+// IsReconnectableTool reports whether the tool has a configured reconnect host allowlist.
+func IsReconnectableTool(tool string) bool {
+	hosts, ok := reconnectAllowedHosts[strings.ToLower(strings.TrimSpace(tool))]
+	return ok && len(hosts) > 0
+}
+
+// AllowedReconnectURL reports whether rawURL is a valid https:// login URL
+// without userinfo whose lowercase host matches the tool's reconnect allowlist
+// (exact host or subdomain).
+func AllowedReconnectURL(tool, rawURL string) bool {
+	if rawURL == "" || len(rawURL) > MaxReconnectURLLength || !strings.HasPrefix(rawURL, "https://") {
+		return false
+	}
+	hosts, ok := reconnectAllowedHosts[strings.ToLower(strings.TrimSpace(tool))]
+	if !ok || len(hosts) == 0 {
+		return false
+	}
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return false
+	}
+	if !strings.EqualFold(u.Scheme, "https") || u.User != nil {
+		return false
+	}
+	host := strings.ToLower(strings.TrimSpace(u.Hostname()))
+	if host == "" {
+		return false
+	}
+	for _, allowed := range hosts {
+		if host == allowed || strings.HasSuffix(host, "."+allowed) {
+			return true
+		}
+	}
+	return false
+}
+
+// MaxReconnectCodeLength bounds OAuth authorization codes pasted by operators.
+const MaxReconnectCodeLength = 512
+
+// ValidateReconnectCode trims and validates an operator-pasted OAuth code.
+// It accepts non-empty printable ASCII without whitespace up to MaxReconnectCodeLength.
+func ValidateReconnectCode(raw string) (string, bool) {
+	c := strings.TrimSpace(raw)
+	if len(c) == 0 || len(c) > MaxReconnectCodeLength {
+		return "", false
+	}
+	for i := 0; i < len(c); i++ {
+		if c[i] < 0x21 || c[i] > 0x7e {
+			return "", false
+		}
+	}
+	return c, true
+}
+
+// ToolOutage describes an active tool disconnection on a host machine.
+type ToolOutage struct {
+	MachineID int64
+	Machine   string
+	Tool      string
+	Since     *time.Time
+	Text      string
+}
+
+// ToolDisplayName returns the human-readable name for a canonical tool identifier.
+func ToolDisplayName(tool string) string {
+	switch strings.ToLower(strings.TrimSpace(tool)) {
+	case "claude-code", "claude":
+		return "Claude Code"
+	case "codex":
+		return "Codex"
+	case "cursor-agent":
+		return "Cursor"
+	case "cursor-ide":
+		return "Cursor IDE"
+	case "gemini":
+		return "Gemini"
+	case "grok":
+		return "Grok"
+	case "zcode":
+		return "ZCode"
+	default:
+		if t := strings.TrimSpace(tool); t != "" {
+			return t
+		}
+		return "the tool"
+	}
+}
+
+// FormatToolOutageText formats a concise outage notice for pulse and write responses.
+func FormatToolOutageText(tool, machine string, since *time.Time, now time.Time) string {
+	host := strings.TrimSpace(machine)
+	if host == "" {
+		host = "its host"
+	}
+	base := fmt.Sprintf("%s disconnected on %s", ToolDisplayName(tool), host)
+	if since == nil || since.IsZero() {
+		return base
+	}
+	s := since.UTC()
+	hm := fmt.Sprintf("%02dh%02d", s.Hour(), s.Minute())
+	if now.UTC().Sub(s) > 20*time.Hour {
+		return fmt.Sprintf("%s since on %02d/%02d at %s", base, s.Day(), int(s.Month()), hm)
+	}
+	return fmt.Sprintf("%s since %s", base, hm)
+}
+
+// MaskCrossOwnerDeliveryItem strips cross-owner metadata (@machine handle, repo,
+// session_code) and marks AuthorExternal when the item's author belongs to a
+// different owner than viewerOwnerUserID.
+func MaskCrossOwnerDeliveryItem(it DeliveryItem, viewerOwnerUserID int64) DeliveryItem {
+	if viewerOwnerUserID <= 0 || it.AuthorOwnerUserID <= 0 || it.AuthorOwnerUserID == viewerOwnerUserID {
+		return it
+	}
+	it.AuthorHandle = ""
+	it.AuthorRepo = ""
+	it.AuthorCode = ""
+	it.AuthorExternal = true
+	return it
 }
 
 // UserAutoSuccessorConfig holds a user's automatic successor handoff settings.
@@ -212,4 +397,8 @@ type AnnouncementTake struct {
 	AgentHandle string
 	TakenAt     time.Time
 	ReleasedAt  *time.Time
+
+	// LiaisonThreadID is the hidden 1-1 thread opened between the announcer
+	// and the volunteer when the announcement was taken.
+	LiaisonThreadID *int64
 }

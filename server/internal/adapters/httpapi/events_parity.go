@@ -614,7 +614,32 @@ func normalizeInvitedEvent(d map[string]any, content, causedBy string) {
 	if byStr, _ := d["by"].(string); byStr == "handoff" && !nonEmptyString(d, "par") {
 		d["par"] = "relais"
 	}
-	if par, _ := d["par"].(string); par == "credit_epuise" || par == "relais" {
+	if par, _ := d["par"].(string); par == "credit_epuise" {
+		copyAliasString(d, "fenetre", "window")
+		if _, ok := d["utilisation"]; !ok {
+			if u, has := d["utilization"]; has {
+				d["utilisation"] = u
+			}
+		}
+		return
+	}
+	if par, _ := d["par"].(string); par == "relais" {
+		copyAliasString(d, "releve", "invited", "successor")
+		copyAliasString(d, "ancienne", "predecessor")
+		copyAliasString(d, "declencheur", "trigger")
+		copyAliasString(d, "outil", "tool")
+		copyAliasString(d, "modele", "model")
+		copyAliasString(d, "raisonnement", "reasoning")
+		if _, ok := d["contexte"]; !ok {
+			if c, has := d["context"]; has {
+				d["contexte"] = c
+			}
+		}
+		if _, ok := d["seuil"]; !ok {
+			if s, has := d["threshold"]; has {
+				d["seuil"] = s
+			}
+		}
 		return
 	}
 
@@ -657,6 +682,11 @@ func normalizeInvitedEvent(d map[string]any, content, causedBy string) {
 func normalizeJoinedEvent(d map[string]any, content, causedBy string) {
 	if normalizeGatewayEvent(d, "joined", content) {
 		return
+	}
+	if byStr, _ := d["by"].(string); byStr == "launch" {
+		if inv, ok := d["invited"].(string); ok && strings.TrimSpace(inv) != "" {
+			setIfEmptyString(d, "qui", inv)
+		}
 	}
 	copyAliasString(d, "qui", "who", "session", "agent")
 	if !nonEmptyString(d, "qui") {

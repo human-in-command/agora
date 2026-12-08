@@ -6,7 +6,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { reconnectState } from '../../sentinel_agora/v2/static/js/for-you-pure.js';
+import { reconnectState } from '../../web/js/for-you-pure.js';
 
 test('sans flux : le bouton Reconnecter', () => {
   assert.deepEqual(reconnectState(null, 'sentinel'),
@@ -15,6 +15,10 @@ test('sans flux : le bouton Reconnecter', () => {
 
 test('les étapes en cours se suivent, la page puis le code', () => {
   assert.equal(reconnectState({ step: 'request' }, 'sentinel').ligne, 'Lancement du login sur sentinel…');
+  const reqAlias = reconnectState({ step: 'requested' }, 'sentinel');
+  assert.equal(reqAlias.vue, 'attente');
+  assert.equal(reqAlias.suivre, true);
+  assert.equal(reqAlias.ligne, 'Lancement du login sur sentinel…');
   const lien = reconnectState({ step: 'link', awaiting_code: true }, 'sentinel');
   assert.equal(lien.vue, 'lien');
   assert.ok(lien.code && lien.suivre && lien.annuler);

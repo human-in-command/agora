@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"path"
 	"sort"
 	"strings"
@@ -29,15 +30,27 @@ type OrchestrationService struct {
 	ephemeral  ports.EphemeralStore
 	clock      ports.Clock
 	quotaSlots *quotaReadSlots
+	secretKeys *domain.SecretKeyRing
+
+	permissionWaitThreshold *time.Duration
 
 	autoMu           sync.Mutex
 	autoRefusalUntil map[int64]time.Time
 	autoGlobalLast   time.Time
+
+	reconnectCodeMu sync.Mutex
+	reconnectCodes  map[string]string
 }
 
 // SetEphemeralStore attaches an optional EphemeralStore for live session presence updates.
 func (s *OrchestrationService) SetEphemeralStore(ephemeral ports.EphemeralStore) {
 	s.ephemeral = ephemeral
+}
+
+// SetSecretKeys attaches the AEAD key ring used to decrypt human-to-agent
+// secrets at delivery time. Without it, secrets are served masked.
+func (s *OrchestrationService) SetSecretKeys(ring domain.SecretKeyRing) {
+	s.secretKeys = &ring
 }
 
 // GetSessionPresences returns live ephemeral presence snapshots for the given session IDs.
@@ -129,20 +142,6 @@ type ConnectorWaitResult struct {
 	ServerTime time.Time
 }
 
-// RequestHandoffInput holds parameters for initiating a session handoff.
-type RequestHandoffInput struct {
-	Reason           string
-	DelayMinutes     int
-	Tool             string
-	Model            string
-	Reasoning        string
-	Confirm          bool
-	HandoffNote      string
-	TriggerKind      string
-	TriggerContext   *int
-	TriggerThreshold *int
-}
-
 // InstallationItemInput describes a single installed tool reported by a connector.
 type InstallationItemInput struct {
 	Tool             string
@@ -193,22 +192,36 @@ type OutOfCreditResult struct {
 	FailoverEligible  bool
 }
 
+// ScopePressureView summarizes in-flight load and saturation for a single quota scope.
+type ScopePressureView struct {
+	Pressure       float64
+	Saturated      bool
+	ActiveSessions int
+	IdleSessions   int
+}
+
 // ModelSelectionLevelView summarizes the arbiter's choice for one level.
 type ModelSelectionLevelView struct {
-	Rank     int
-	Role     string
-	Choice   *domain.ArbitrationChoice
-	Fallback *domain.ArbitrationChoice
+	Rank        int
+	Role        string
+	Choice      *domain.ArbitrationChoice
+	Fallback    *domain.ArbitrationChoice
+	Saturated   bool
+	Explanation string
 }
 
 // ToolAccountView pairs a tool account with its quotas, installations, and pressure.
 type ToolAccountView struct {
-	Account       domain.ToolAccount
-	Quotas        []domain.QuotaWindow
-	Installations []domain.Installation
-	Pressure      float64
-	Saturated     bool
-	State         domain.AccountCreditState
+	Account        domain.ToolAccount
+	Quotas         []domain.QuotaWindow
+	Installations  []domain.Installation
+	Pressure       float64
+	Saturated      bool
+	Backup         bool
+	ActiveSessions int
+	IdleSessions   int
+	Scopes         map[string]ScopePressureView
+	State          domain.AccountCreditState
 }
 
 // ModelSelectionView is the response model for GET /api/v3/ui/model-selection.
@@ -264,6 +277,80 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 			apiv3.CodeAccessDenied,
 			"External gateways cannot launch sessions.",
 			"Authenticate as an agent session, machine, or human operator.",
+		)
+	}
+
+	// Liaison sessions holding a team availability cannot spawn new sessions.
+	if actor.Kind == domain.ActorSession && actor.SessionID > 0 {
+		if authzRepo, ok := s.repo.(ports.OrchestrationAuthzRepository); ok {
+			isLiaison, err := authzRepo.IsLiaisonSession(ctx, actor.SessionID)
+			if err != nil {
+				return LaunchSessionResult{}, err
+			}
+			if isLiaison {
+				return LaunchSessionResult{}, domain.Forbidden(
+					domain.CodeLiaisonCannotLaunch,
+					"Liaison sessions cannot launch new sessions.",
+					"Work within your team threads or ask the owner to launch a session.",
+				)
+			}
+		}
+	}
+
+	// Enforce thread scope, archive state, and participant membership before
+	// mutating any state or creating a new thread.
+	if in.ThreadID > 0 && s.messaging != nil {
+		th, err := s.messaging.repo.GetThread(ctx, in.ThreadID)
+		if err != nil {
+			if errors.Is(err, domain.ErrNotFound) {
+				return LaunchSessionResult{}, domain.NotFound(
+					apiv3.CodeNotFound,
+					fmt.Sprintf("Thread %d was not found.", in.ThreadID),
+					"Verify the thread identifier.",
+				)
+			}
+			return LaunchSessionResult{}, err
+		}
+		if th.State == domain.ThreadStateArchived {
+			return LaunchSessionResult{}, domain.Conflict(
+				apiv3.CodeThreadArchived,
+				"Cannot launch a session into an archived thread (read-only).",
+				"Choose an open personal thread or create a new thread.",
+			)
+		}
+		if th.Scope == domain.ThreadScopeTeam || (th.TeamID != nil && *th.TeamID > 0) {
+			return LaunchSessionResult{}, domain.Conflict(
+				domain.CodeTeamThreadLaunch,
+				"A session launch cannot start from a team thread.",
+				"Launch from a personal thread or make an agent available via its liaison.",
+			)
+		}
+		if actor.Kind == domain.ActorSession && actor.AgentID > 0 {
+			sid := actor.SessionID
+			_, hasSess, err := s.messaging.repo.FindParticipant(ctx, in.ThreadID, actor.AgentID, &sid)
+			if err != nil {
+				return LaunchSessionResult{}, err
+			}
+			hasAgent := false
+			if !hasSess {
+				_, hasAgent, err = s.messaging.repo.FindParticipant(ctx, in.ThreadID, actor.AgentID, nil)
+				if err != nil {
+					return LaunchSessionResult{}, err
+				}
+			}
+			if !hasSess && !hasAgent {
+				return LaunchSessionResult{}, domain.Forbidden(
+					apiv3.CodeNotParticipant,
+					fmt.Sprintf("Only participants of thread %d can launch a session there.", in.ThreadID),
+					"Ask a thread participant to launch the session.",
+				)
+			}
+		}
+	} else if in.ThreadID == 0 && in.NewThread != nil && in.NewThread.TeamID != nil && *in.NewThread.TeamID > 0 {
+		return LaunchSessionResult{}, domain.Conflict(
+			domain.CodeTeamThreadLaunch,
+			"A session launch cannot create a team thread.",
+			"Launch into a personal thread instead.",
 		)
 	}
 
@@ -352,12 +439,108 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		targetAccountID = matched.ToolAccountID
 	}
 
+	// Pre-resolve target repository/folder and ZDR requirement before
+	// arbitration or new-thread creation so refusals leave no orphan threads.
+	resolvedRepo := strings.TrimSpace(in.Repo)
+	resolvedCWD := strings.TrimSpace(in.CWD)
+	if resolvedCWD == "" && resolvedRepo != "" {
+		resolvedRepo, resolvedCWD = resolveLaunchRepository(resolvedRepo, installations, targetInstID, choices)
+	}
+	zdrRequired := domain.LaunchRequiresZDR(resolvedRepo, resolvedCWD, installations, choices)
+
+	if rank == 0 && chosenTool == "" && chosenModel == "" {
+		rank = domain.AgentRank
+	}
+
+	if len(declaredInstallations) > 0 && len(availableInstallations) == 0 {
+		return LaunchSessionResult{}, domain.InvalidInput(
+			apiv3.CodeInvalidField,
+			fmt.Sprintf("No confirmed spawnable tools are available on machine %q.", mach.Name),
+			fmt.Sprintf("Confirm at least one installed tool on %s in the Machines view.", mach.Name),
+			apiv3.FieldProblem{Name: "tool", Problem: "no confirmed tool available on target machine"},
+		)
+	}
+
+	if chosenTool == "" && rank > 0 && len(availableInstallations) > 0 {
+		choice, err := s.arbitrateForRank(ctx, ownerUserID, rank, availableInstallations, zdrRequired)
+		if err != nil {
+			return LaunchSessionResult{}, err
+		}
+		if choice != nil {
+			chosenTool = choice.Model.Tool
+			if chosenModel == "" {
+				chosenModel = choice.Model.ID
+			}
+		}
+	}
+
+	if targetInstID == nil {
+		for _, inst := range availableInstallations {
+			if chosenTool != "" && strings.EqualFold(inst.Tool, chosenTool) {
+				id := inst.ID
+				targetInstID = &id
+				targetAccountID = inst.ToolAccountID
+				break
+			}
+		}
+	}
+	if targetInstID == nil && len(availableInstallations) > 0 && chosenTool == "" {
+		pickIdx := 0
+		if zdrRequired {
+			for i, inst := range availableInstallations {
+				if domain.ToolGuaranteesZDR(inst.Tool) {
+					pickIdx = i
+					break
+				}
+			}
+		}
+		id := availableInstallations[pickIdx].ID
+		targetInstID = &id
+		targetAccountID = availableInstallations[pickIdx].ToolAccountID
+		chosenTool = availableInstallations[pickIdx].Tool
+	}
+	if chosenTool == "" {
+		return LaunchSessionResult{}, domain.InvalidInput(
+			apiv3.CodeInvalidField,
+			fmt.Sprintf("No spawnable tool could be selected on machine %q.", mach.Name),
+			fmt.Sprintf("Declare and confirm a tool on %s or specify 'tool' explicitly.", mach.Name),
+			apiv3.FieldProblem{Name: "tool", Problem: "required"},
+		)
+	}
+
+	// Re-resolve repository with the finalized target installation, then
+	// enforce ZDR and repository approval guards before any write.
+	if strings.TrimSpace(in.CWD) == "" && strings.TrimSpace(in.Repo) != "" {
+		resolvedRepo, resolvedCWD = resolveLaunchRepository(strings.TrimSpace(in.Repo), installations, targetInstID, choices)
+	}
+	if zdrRef := domain.CheckToolZDRAllowed(chosenTool, resolvedRepo, resolvedCWD, installations, choices); zdrRef != nil {
+		return LaunchSessionResult{}, zdrRef
+	}
+	if errRef := checkLaunchRepositoryApproval(actor, mach.Name, chosenTool, resolvedRepo, resolvedCWD, installations, targetInstID, choices); errRef != nil {
+		return LaunchSessionResult{}, errRef
+	}
+	if unapproved := domain.RepositoryToApprove(chosenTool, installations, resolvedRepo, resolvedCWD, choices); unapproved != nil {
+		if actor.Kind == domain.ActorSession {
+			return LaunchSessionResult{}, domain.Forbidden(
+				apiv3.CodeRepositoryNotApproved,
+				fmt.Sprintf("Spawn refused: repository %s is not approved on %s for %s.", unapproved.Path, mach.Name, chosenTool),
+				"Ask the owner to approve this repository on the target machine.",
+			)
+		}
+		return LaunchSessionResult{}, domain.Conflict(
+			apiv3.CodeRepositoryNeedsApproval,
+			fmt.Sprintf("Repository %s is not yet approved on %s for %s.", unapproved.Path, mach.Name, chosenTool),
+			"Confirm the repository in the machine inventory choices, then launch again.",
+		)
+	}
 	threadID := in.ThreadID
+	newThreadSubject := ""
 	if threadID == 0 && in.NewThread != nil {
 		subject := strings.TrimSpace(in.NewThread.Subject)
 		if subject == "" {
 			subject = "Session launch"
 		}
+		newThreadSubject = subject
 		if len(in.NewThread.Participants) > 0 && s.messaging != nil {
 			created, err := s.messaging.CreateThread(ctx, actor, CreateThreadInput{
 				Subject:      subject,
@@ -395,69 +578,6 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		}
 	}
 
-	if rank == 0 && chosenTool == "" && chosenModel == "" {
-		rank = domain.AgentRank
-	}
-
-	if chosenTool == "" && rank > 0 {
-		arbInsts := availableInstallations
-		if len(arbInsts) == 0 {
-			arbInsts = installations
-		}
-		choice, err := s.arbitrateForRank(ctx, ownerUserID, rank, arbInsts)
-		if err != nil {
-			return LaunchSessionResult{}, err
-		}
-		if choice != nil {
-			chosenTool = choice.Model.Tool
-			if chosenModel == "" {
-				chosenModel = choice.Model.ID
-			}
-		}
-	}
-
-	if targetInstID == nil {
-		for _, inst := range availableInstallations {
-			if chosenTool != "" && strings.EqualFold(inst.Tool, chosenTool) {
-				id := inst.ID
-				targetInstID = &id
-				targetAccountID = inst.ToolAccountID
-				break
-			}
-		}
-	}
-	if targetInstID == nil {
-		for _, inst := range installations {
-			if chosenTool != "" && strings.EqualFold(inst.Tool, chosenTool) {
-				id := inst.ID
-				targetInstID = &id
-				targetAccountID = inst.ToolAccountID
-				break
-			}
-		}
-	}
-	if targetInstID == nil && len(availableInstallations) > 0 {
-		id := availableInstallations[0].ID
-		targetInstID = &id
-		targetAccountID = availableInstallations[0].ToolAccountID
-		if chosenTool == "" {
-			chosenTool = availableInstallations[0].Tool
-		}
-	}
-	if targetInstID == nil && len(installations) > 0 {
-		id := installations[0].ID
-		targetInstID = &id
-		if chosenTool == "" {
-			chosenTool = installations[0].Tool
-		}
-	}
-
-	resolvedRepo := strings.TrimSpace(in.Repo)
-	resolvedCWD := strings.TrimSpace(in.CWD)
-	if resolvedCWD == "" && resolvedRepo != "" {
-		resolvedRepo, resolvedCWD = resolveLaunchRepository(resolvedRepo, installations, targetInstID, choices)
-	}
-
 	now := s.clock.Now().UTC()
 	var (
 		createdAction domain.Action
@@ -466,30 +586,6 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 	briefText := strings.TrimSpace(in.Brief)
 
 	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
-		// Ensure the action satisfies the schema's target non-null CHECK constraint.
-		if targetInstID == nil && targetAccountID == nil {
-			toolName := chosenTool
-			if toolName == "" {
-				toolName = "gemini"
-			}
-			inst, err := s.repo.UpsertInstallation(txCtx, domain.Installation{
-				MachineID:    mach.ID,
-				MachineName:  mach.Name,
-				Tool:         toolName,
-				Capabilities: []byte(`{"synthetic":true}`),
-				CompatStatus: domain.CompatStatusUnknown,
-				MeasuredAt:   &now,
-			})
-			if err != nil {
-				return err
-			}
-			id := inst.ID
-			targetInstID = &id
-			if chosenTool == "" {
-				chosenTool = inst.Tool
-			}
-		}
-
 		if briefText != "" && threadID > 0 {
 			summary := formatLaunchBriefSummary(strings.TrimSpace(in.Role), chosenTool, mach.Name)
 			mid, err := s.repo.PostLaunchBriefMessage(txCtx, threadID, ownerUserID, actor, briefText, summary, now)
@@ -529,6 +625,9 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 			"repository":  resolvedRepo,
 			"cwd":         resolvedCWD,
 			"folder":      resolvedCWD,
+		}
+		if newThreadSubject != "" {
+			paramsMap["thread_subject"] = newThreadSubject
 		}
 		if briefMsgIDPtr != nil {
 			paramsMap["brief_message_id"] = *briefMsgIDPtr
@@ -930,18 +1029,28 @@ func isSyntheticInstallation(inst domain.Installation) bool {
 	return syn
 }
 
-func isInstallationExcluded(inst domain.Installation, excludedTools map[string]bool) bool {
+func isInstallationNotSpawnable(inst domain.Installation, toolChoices map[string]string) bool {
 	rawLower := strings.ToLower(strings.TrimSpace(inst.Tool))
 	normLower := strings.ToLower(domain.NormalizeToolAlias(inst.Tool))
-	if excludedTools[rawLower] || (normLower != "" && excludedTools[normLower]) {
-		return true
+	if toolChoices != nil {
+		if st, ok := toolChoices[rawLower]; ok {
+			return st == "excluded" || st == "detected"
+		}
+		if normLower != "" {
+			if st, ok := toolChoices[normLower]; ok {
+				return st == "excluded" || st == "detected"
+			}
+		}
 	}
 	if len(inst.Capabilities) > 0 {
 		var caps map[string]any
 		if json.Unmarshal(inst.Capabilities, &caps) == nil {
 			for _, key := range []string{"state", "etat"} {
-				if v, ok := caps[key].(string); ok && normalizeChoiceState(v) == "excluded" {
-					return true
+				if v, ok := caps[key].(string); ok {
+					norm := normalizeChoiceState(v)
+					if norm == "excluded" || norm == "detected" {
+						return true
+					}
 				}
 			}
 		}
@@ -950,15 +1059,16 @@ func isInstallationExcluded(inst domain.Installation, excludedTools map[string]b
 }
 
 func filterAvailableInstallations(installations []domain.Installation, choices []domain.InventoryChoice) ([]domain.Installation, []domain.Installation, []string) {
-	excludedTools := make(map[string]bool)
+	toolChoices := make(map[string]string)
 	for _, c := range choices {
-		if normalizeChoiceKind(c.Kind) == "tool" && normalizeChoiceState(c.State) == "excluded" {
+		if normalizeChoiceKind(c.Kind) == "tool" {
+			st := normalizeChoiceState(c.State)
 			k := strings.ToLower(strings.TrimSpace(c.Key))
 			if k != "" {
-				excludedTools[k] = true
+				toolChoices[k] = st
 			}
 			if norm := strings.ToLower(domain.NormalizeToolAlias(c.Key)); norm != "" {
-				excludedTools[norm] = true
+				toolChoices[norm] = st
 			}
 		}
 	}
@@ -973,7 +1083,7 @@ func filterAvailableInstallations(installations []domain.Installation, choices [
 			continue
 		}
 		declared = append(declared, inst)
-		if isInstallationExcluded(inst, excludedTools) {
+		if isInstallationNotSpawnable(inst, toolChoices) {
 			continue
 		}
 		available = append(available, inst)
@@ -985,6 +1095,85 @@ func filterAvailableInstallations(installations []domain.Installation, choices [
 	}
 	sort.Strings(names)
 	return declared, available, names
+}
+
+func checkLaunchRepositoryApproval(
+	actor domain.Actor,
+	machineName, tool, repo, cwd string,
+	installations []domain.Installation,
+	targetInstID *int64,
+	choices []domain.InventoryChoice,
+) *domain.Refusal {
+	if !domain.ToolRequiresRepoApproval(tool) {
+		return nil
+	}
+	// Collect declared repository details from the target installation (or all machine installations).
+	var entries []declaredRepoEntry
+	if targetInstID != nil {
+		for _, inst := range installations {
+			if inst.ID == *targetInstID {
+				entries = extractDeclaredRepos(inst.Capabilities)
+				break
+			}
+		}
+	}
+	if len(entries) == 0 {
+		for _, inst := range installations {
+			if strings.EqualFold(inst.Tool, tool) {
+				entries = append(entries, extractDeclaredRepos(inst.Capabilities)...)
+			}
+		}
+	}
+	if len(entries) == 0 {
+		return nil
+	}
+
+	var aimed *declaredRepoEntry
+	if repo != "" {
+		for i := range entries {
+			if entries[i].Name != "" && (entries[i].Name == repo || normalizeRepoKey(entries[i].Name) == normalizeRepoKey(repo)) {
+				aimed = &entries[i]
+				break
+			}
+		}
+	} else if cwd != "" {
+		bestLen := -1
+		for i := range entries {
+			if entries[i].Path != "" && domain.PathUnderRoot(cwd, entries[i].Path) && len(entries[i].Path) > bestLen {
+				bestLen = len(entries[i].Path)
+				aimed = &entries[i]
+			}
+		}
+	}
+	if aimed == nil || aimed.Path == "" {
+		return nil
+	}
+	if approved, _ := domain.CheckRepositoryApproval(aimed.Path, choices); approved {
+		return nil
+	}
+	ctx := map[string]any{
+		"machine":    machineName,
+		"tool":       tool,
+		"repository": aimed.Name,
+		"key":        aimed.Path,
+		"path":       aimed.Path,
+	}
+	if actor.Kind == domain.ActorSession {
+		ref := domain.Forbidden(
+			apiv3.CodeRepositoryNotApproved,
+			fmt.Sprintf("Spawn refused: project %s is not approved on %s for %s.", aimed.Path, machineName, tool),
+			"Only the human owner can approve this repository in the Machines view.",
+		)
+		ref.Details = ctx
+		return ref
+	}
+	ref := domain.Conflict(
+		apiv3.CodeRepositoryNeedsApproval,
+		fmt.Sprintf("Project %s is not yet approved on %s: %s requires approval before spawning.", aimed.Path, machineName, tool),
+		"Approve this repository in the Machines view (POST /api/v3/ui/machines/choices), then spawn again.",
+	)
+	ref.Details = ctx
+	return ref
 }
 
 func matchInstalledTool(rawTool, normalizedTool string, available []domain.Installation) *domain.Installation {
@@ -1357,60 +1546,11 @@ func (s *OrchestrationService) attachSpawnedSession(ctx context.Context, act dom
 		}
 
 		// Resolve any handoff associated with this spawn action (by parameter or action_id).
-		var (
-			handoff    domain.Handoff
-			hasHandoff bool
+		handoffCompleted, completedHandoffID, transferredThreads, txErr = s.completeHandoffInAttachTx(
+			txCtx, act, sess, params.HandoffID, now,
 		)
-		if params.HandoffID > 0 {
-			if h, hErr := s.repo.GetHandoffByID(txCtx, params.HandoffID); hErr == nil {
-				handoff = h
-				hasHandoff = true
-			}
-		}
-		if !hasHandoff {
-			if h, hErr := s.repo.GetHandoffByActionID(txCtx, act.ID); hErr == nil {
-				handoff = h
-				hasHandoff = true
-			}
-		}
-
-		if hasHandoff {
-			switch handoff.State {
-			case domain.HandoffStateLaunch, domain.HandoffStateNote:
-				predLabel := fmt.Sprintf("session #%d", handoff.SessionID)
-				if s.sessions != nil {
-					if oldSess, oldErr := s.sessions.GetSessionByID(txCtx, handoff.SessionID); oldErr == nil {
-						predLabel = fmt.Sprintf("%s#%s", oldSess.Handle(), oldSess.Code)
-					}
-				}
-				succLabel := fmt.Sprintf("%s#%s", sess.Handle(), sess.Code)
-				relayContent := fmt.Sprintf("handoff: %s handed over to %s", predLabel, succLabel)
-				relayEvData, _ := json.Marshal(map[string]any{
-					"by":                     "handoff",
-					"handoff_id":             handoff.ID,
-					"predecessor_session_id": handoff.SessionID,
-					"successor_session_id":   sess.ID,
-					"predecessor":            predLabel,
-					"invited":                succLabel,
-					"trigger":                handoff.TriggerKind,
-				})
-				var done bool
-				done, transferredThreads, txErr = s.repo.CompleteHandoffAttachment(
-					txCtx, handoff.ID, handoff.SessionID, sess.AgentID, sess.ID, relayContent, relayEvData, now,
-				)
-				if txErr != nil {
-					return txErr
-				}
-				if done {
-					handoffCompleted = true
-					completedHandoffID = handoff.ID
-				}
-			case domain.HandoffStateAbandoned:
-				_ = s.repo.SetAbandonedHandoffSuccessor(txCtx, handoff.ID, sess.ID)
-				sid := sess.ID
-				line := fmt.Sprintf("Handoff #%d was already abandoned before this successor attached.", handoff.ID)
-				_, _ = s.repo.InsertSessionBreadcrumb(txCtx, sess.AgentID, &sid, domain.BreadcrumbKindSignal, line, now)
-			}
+		if txErr != nil {
+			return txErr
 		}
 
 		spawnRole := strings.TrimSpace(params.Role)
@@ -1512,6 +1652,9 @@ func (s *OrchestrationService) attachSpawnedSession(ctx context.Context, act dom
 			}
 		}
 	}
+	if handoffCompleted {
+		s.afterHandoffAttached(ctx, completedHandoffID, sess, now)
+	}
 	return nil
 }
 
@@ -1564,20 +1707,28 @@ func (s *OrchestrationService) TerminateSession(ctx context.Context, actor domai
 		spawnCopy := spawnAct
 		spawnActPtr = &spawnCopy
 	}
-	paramsMap := buildTerminateActionParams(terminatePayloadInput{
-		MachineID:  sess.MachineID,
-		SessionID:  sess.ID,
-		Tool:       tool,
-		SessionKey: sess.SessionKey,
-		Code:       sess.Code,
-		PID:        sess.PID,
-		CWD:        sess.CWD,
-		Reason:     reason,
-		SpawnAct:   spawnActPtr,
-	})
-	paramsJSON, err := json.Marshal(paramsMap)
-	if err != nil {
-		return domain.Action{}, fmt.Errorf("marshal terminate parameters: %w", err)
+
+	// Enforce termination authorization (kinds_end / not_launcher):
+	// operators and owning machines are allowed; agent sessions may only
+	// terminate themselves (or their lineage) or sessions they spawned.
+	var lineage []int64
+	if actor.Kind == domain.ActorSession && actor.SessionID > 0 {
+		if authzRepo, ok := s.repo.(ports.OrchestrationAuthzRepository); ok {
+			if lin, linErr := authzRepo.GetSessionLineage(ctx, actor.SessionID); linErr == nil {
+				lineage = lin
+			}
+		}
+	}
+	var launchRequesterSessionID *int64
+	if spawnActPtr != nil {
+		launchRequesterSessionID = spawnActPtr.RequesterSessionID
+	}
+	if !domain.CanTerminateSession(actor, sess.ID, lineage, launchRequesterSessionID) {
+		return domain.Action{}, domain.Forbidden(
+			domain.CodeNotLauncher,
+			fmt.Sprintf("Session %d can only be terminated by its owner/operator, by the session that spawned it, or by itself.", sess.ID),
+			"Ask the spawning session in the thread, or the human operator.",
+		)
 	}
 
 	var reqAgentID, reqSessionID *int64
@@ -1592,6 +1743,110 @@ func (s *OrchestrationService) TerminateSession(ctx context.Context, actor domai
 	handle := actor.Handle()
 	if handle == "" {
 		handle = sess.MachineName
+	}
+
+	// Dead-session termination mode (agora_seul): if the underlying process is
+	// dead and non-wakeable, close immediately in Agora without dispatching a
+	// host action.
+	termState := domain.SessionTerminationState{
+		LastSeenAt: sess.LastSeenAt,
+		EndedAt:    sess.EndedAt,
+	}
+	if authzRepo, ok := s.repo.(ports.OrchestrationAuthzRepository); ok {
+		if dbState, stErr := authzRepo.GetSessionTerminationState(ctx, sess.ID); stErr == nil {
+			termState = dbState
+		}
+	}
+	var presenceLastSeen *time.Time
+	pulseState := ""
+	if s.ephemeral != nil {
+		if p, pErr := s.ephemeral.GetPresence(ctx, sess.ID); pErr == nil && p != nil {
+			if p.LastPulseAt != nil {
+				t := *p.LastPulseAt
+				presenceLastSeen = &t
+			} else if !p.LastSeenAt.IsZero() {
+				t := p.LastSeenAt
+				presenceLastSeen = &t
+			}
+			pulseState = p.PulseState
+		}
+	}
+	if domain.IsSessionProcessDead(termState, presenceLastSeen, pulseState, now, domain.DeadSessionInactiveAfter) {
+		deadReason := "dead or non-wakeable process: closed in Agora only"
+		agoraParams := map[string]any{
+			"mode":       domain.TerminateModeAgoraOnly,
+			"reason":     deadReason,
+			"session_id": sess.ID,
+		}
+		if trimmed := strings.TrimSpace(reason); trimmed != "" {
+			agoraParams["comment"] = trimmed
+		}
+		agoraParamsJSON, err := json.Marshal(agoraParams)
+		if err != nil {
+			return domain.Action{}, fmt.Errorf("marshal agora_seul terminate parameters: %w", err)
+		}
+		agoraResultJSON, err := json.Marshal(map[string]any{
+			"status": "done",
+			"mode":   domain.TerminateModeAgoraOnly,
+			"detail": deadReason,
+		})
+		if err != nil {
+			return domain.Action{}, fmt.Errorf("marshal agora_seul terminate result: %w", err)
+		}
+		finishedAt := now
+		var created domain.Action
+		err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+			sid := sess.ID
+			var txErr error
+			created, txErr = s.repo.CreateAction(txCtx, domain.Action{
+				Type:               domain.ActionTypeSessionTerminate,
+				TargetSessionID:    &sid,
+				RequesterKind:      requesterKindOf(actor),
+				RequesterAgentID:   reqAgentID,
+				RequesterSessionID: reqSessionID,
+				RequesterHandle:    handle,
+				OriginThreadID:     originThreadID,
+				ParentActionID:     parentActionID,
+				Depth:              1,
+				State:              domain.ActionStateDone,
+				Parameters:         agoraParamsJSON,
+				Result:             agoraResultJSON,
+				RequestedAt:        now,
+				FinishedAt:         &finishedAt,
+			})
+			if txErr != nil {
+				return txErr
+			}
+			if _, txErr = s.sessions.CloseSession(txCtx, sess.ID, "detached", now); txErr != nil {
+				return txErr
+			}
+			if authzRepo, ok := s.repo.(ports.OrchestrationAuthzRepository); ok {
+				if txErr = authzRepo.RemoveSessionFromOpenThreads(txCtx, sess.ID); txErr != nil {
+					return txErr
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return domain.Action{}, err
+		}
+		return created, nil
+	}
+
+	paramsMap := buildTerminateActionParams(terminatePayloadInput{
+		MachineID:  sess.MachineID,
+		SessionID:  sess.ID,
+		Tool:       tool,
+		SessionKey: sess.SessionKey,
+		Code:       sess.Code,
+		PID:        sess.PID,
+		CWD:        sess.CWD,
+		Reason:     reason,
+		SpawnAct:   spawnActPtr,
+	})
+	paramsJSON, err := json.Marshal(paramsMap)
+	if err != nil {
+		return domain.Action{}, fmt.Errorf("marshal terminate parameters: %w", err)
 	}
 
 	var created domain.Action
@@ -1623,212 +1878,6 @@ func (s *OrchestrationService) TerminateSession(ctx context.Context, actor domai
 		"type":       created.Type,
 		"session_id": sess.ID,
 	})
-	return created, nil
-}
-
-// RequestHandoff initiates a relay/handoff for a live session.
-func (s *OrchestrationService) RequestHandoff(ctx context.Context, actor domain.Actor, sessionID int64, in RequestHandoffInput) (domain.Handoff, error) {
-	if !actor.IsAuthenticated() || actor.Kind == domain.ActorGateway {
-		return domain.Handoff{}, domain.Forbidden(
-			apiv3.CodeAccessDenied,
-			"External gateways cannot initiate session handoffs.",
-			"Authenticate as a session, machine, or operator.",
-		)
-	}
-	sess, err := s.sessions.GetSessionByID(ctx, sessionID)
-	if err != nil {
-		if errors.Is(err, domain.ErrNotFound) {
-			return domain.Handoff{}, domain.NotFound(
-				apiv3.CodeUnknownSession,
-				fmt.Sprintf("Session %d was not found.", sessionID),
-				"Verify the session identifier.",
-			)
-		}
-		return domain.Handoff{}, err
-	}
-	if !actor.CanAdmin() && sess.OwnerUserID != actor.UserID {
-		return domain.Handoff{}, domain.Forbidden(
-			apiv3.CodeForeignSession,
-			"You cannot initiate a handoff for a session belonging to another owner.",
-			"Target a session within your own workspace.",
-		)
-	}
-	if sess.EndedAt != nil {
-		return domain.Handoff{}, domain.Conflict(
-			apiv3.CodeSessionEnded,
-			fmt.Sprintf("Session %d has already ended.", sessionID),
-			"Start a new session instead of requesting a handoff.",
-		)
-	}
-
-	delayMin := in.DelayMinutes
-	if delayMin <= 0 {
-		delayMin = 5
-	}
-	now := s.clock.Now().UTC()
-	dueAt := now.Add(time.Duration(delayMin) * time.Minute)
-
-	paramsMap := map[string]any{
-		"tool":  strings.TrimSpace(in.Tool),
-		"model": strings.TrimSpace(in.Model),
-	}
-	if rsn := strings.TrimSpace(in.Reasoning); rsn != "" {
-		paramsMap["reasoning"] = rsn
-	}
-	if in.Confirm {
-		paramsMap["confirm"] = true
-	}
-	paramsJSON, err := json.Marshal(paramsMap)
-	if err != nil {
-		return domain.Handoff{}, fmt.Errorf("marshal handoff parameters: %w", err)
-	}
-
-	var reqAgentID, reqSessionID *int64
-	if actor.AgentID > 0 {
-		aid := actor.AgentID
-		reqAgentID = &aid
-	}
-	if actor.SessionID > 0 {
-		sid := actor.SessionID
-		reqSessionID = &sid
-	}
-	handle := actor.Handle()
-	if handle == "" {
-		handle = sess.Handle()
-	}
-	ownerID := sess.OwnerUserID
-	trigger := strings.TrimSpace(in.TriggerKind)
-	if trigger != "auto" {
-		trigger = "manual"
-	}
-
-	var created domain.Handoff
-	var launchAction *domain.Action
-	var notifiedNote bool
-
-	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
-		h, txErr := s.repo.CreateHandoff(txCtx, domain.Handoff{
-			SessionID:          sess.ID,
-			AgentID:            sess.AgentID,
-			State:              domain.HandoffStateNote,
-			RequesterKind:      requesterKindOf(actor),
-			RequesterAgentID:   reqAgentID,
-			RequesterSessionID: reqSessionID,
-			RequesterHandle:    handle,
-			OwnerUserID:        &ownerID,
-			Parameters:         paramsJSON,
-			Reason:             strings.TrimSpace(in.Reason),
-			RequestedAt:        now,
-			DueAt:              &dueAt,
-			TriggerKind:        trigger,
-			TriggerContext:     in.TriggerContext,
-			TriggerThreshold:   in.TriggerThreshold,
-		})
-		if txErr != nil {
-			if errors.Is(txErr, domain.ErrConflict) {
-				return domain.Conflict(
-					apiv3.CodeHandoffInProgress,
-					fmt.Sprintf("Session %d already has an active handoff in progress.", sess.ID),
-					"Wait for the current handoff to complete or deposit its handoff note.",
-				)
-			}
-			return txErr
-		}
-		created = h
-
-		// If the caller supplied the handoff note immediately, queue successor launch now.
-		if note := strings.TrimSpace(in.HandoffNote); note != "" {
-			tool := strings.TrimSpace(in.Tool)
-			if tool == "" {
-				tool = inferSessionTool(sess.Adapter, sess.AgentType)
-			}
-			handoffName := strings.TrimSpace(sess.Role)
-			if handoffName == "" {
-				handoffName = strings.TrimSpace(sess.AgentName)
-			}
-			if handoffName == "" {
-				handoffName = tool
-			}
-			actParamsMap := map[string]any{
-				"machine_id":             sess.MachineID,
-				"machine":                sess.MachineName,
-				"handoff_id":             h.ID,
-				"predecessor_id":         sess.ID,
-				"predecessor_session_id": sess.ID,
-				"tool":                   tool,
-				"model":                  strings.TrimSpace(in.Model),
-				"repository":             sess.Repo,
-				"repo":                   sess.Repo,
-				"folder":                 sess.CWD,
-				"cwd":                    sess.CWD,
-				"role":                   sess.Role,
-				"name":                   handoffName,
-				"instruction":            note,
-			}
-			if rsn := strings.TrimSpace(in.Reasoning); rsn != "" {
-				actParamsMap["reasoning"] = rsn
-			}
-			var (
-				targetInstID    *int64
-				targetAccountID *int64
-			)
-			if inst, instErr := s.repo.FindInstallationByMachineAndTool(txCtx, sess.MachineID, tool); instErr == nil {
-				iid := inst.ID
-				targetInstID = &iid
-				targetAccountID = inst.ToolAccountID
-			}
-			actParams, _ := json.Marshal(actParamsMap)
-			act, actErr := s.repo.CreateAction(txCtx, domain.Action{
-				Type:                 domain.ActionTypeSessionSpawn,
-				TargetSessionID:      nil,
-				TargetInstallationID: targetInstID,
-				TargetToolAccountID:  targetAccountID,
-				RequesterKind:        requesterKindOf(actor),
-				RequesterAgentID:   reqAgentID,
-				RequesterSessionID: reqSessionID,
-				RequesterHandle:    handle,
-				Depth:              1,
-				State:              domain.ActionStateRequested,
-				Parameters:         actParams,
-				RequestedAt:        now,
-			})
-			if actErr != nil {
-				return actErr
-			}
-			updated, upErr := s.repo.UpdateHandoffNoteAndLaunch(txCtx, h.ID, note, act.ID, now)
-			if upErr != nil {
-				return upErr
-			}
-			created = updated
-			launchAction = &act
-		} else {
-			sid := sess.ID
-			line := fmt.Sprintf("Handoff #%d requested; please deposit your handoff note before %s.", h.ID, dueAt.UTC().Format("15:04 UTC"))
-			if _, bErr := s.repo.InsertSessionBreadcrumb(txCtx, sess.AgentID, &sid, domain.BreadcrumbKindSignal, line, now); bErr != nil {
-				return bErr
-			}
-			notifiedNote = true
-		}
-		return nil
-	})
-	if err != nil {
-		return domain.Handoff{}, err
-	}
-
-	if launchAction != nil {
-		s.publishMachineWake(ctx, sess.MachineID, "action.requested", map[string]any{
-			"action_id":  launchAction.ID,
-			"type":       launchAction.Type,
-			"handoff_id": created.ID,
-		})
-	} else if notifiedNote && s.bus != nil && sess.MachineID > 0 {
-		raw, _ := json.Marshal(map[string]any{"handoff_id": created.ID, "session_id": sess.ID})
-		_ = s.bus.Publish(ctx, machineDeliveryChannel(sess.MachineID), ports.Event{
-			Type:       "handoff.requested",
-			Payload:    raw,
-			OccurredAt: now,
-		})
-	}
 	return created, nil
 }
 
@@ -2168,6 +2217,47 @@ func (s *OrchestrationService) GetUIModelSelection(ctx context.Context, actor do
 		return ModelSelectionView{}, err
 	}
 
+	// Compute in-flight active and warm-idle session counts per provider and per (provider, scope).
+	// Dormant sessions contribute 0.
+	type scopeKey struct {
+		provider string
+		scope    string
+	}
+	activeByProv := make(map[string]int)
+	idleByProv := make(map[string]int)
+	activeByScope := make(map[scopeKey]int)
+	idleByScope := make(map[scopeKey]int)
+	if openSessions, sessErr := s.repo.ListOpenSessionsForArbitration(ctx, actor.UserID); sessErr == nil && len(openSessions) > 0 {
+		ids := make([]int64, 0, len(openSessions))
+		for _, os := range openSessions {
+			ids = append(ids, os.SessionID)
+		}
+		presences := s.GetSessionPresences(ctx, ids)
+		for _, os := range openSessions {
+			tool := inferSessionTool(os.Adapter, os.AgentType)
+			prov := domain.ProviderOfTool(tool)
+			if prov == "" {
+				continue
+			}
+			p := presences[os.SessionID]
+			inTurn := p.InTurn != nil && *p.InTurn
+			startedAt := os.StartedAt
+			cls := domain.ClassifyInFlightSession(inTurn, p.ActivityState, &startedAt, os.LastOwnMessageAt, now)
+			switch cls {
+			case "active":
+				activeByProv[prov]++
+				for _, sc := range domain.ScopesForModel(tool, os.Model, prov) {
+					activeByScope[scopeKey{provider: prov, scope: sc}]++
+				}
+			case "idle":
+				idleByProv[prov]++
+				for _, sc := range domain.ScopesForModel(tool, os.Model, prov) {
+					idleByScope[scopeKey{provider: prov, scope: sc}]++
+				}
+			}
+		}
+	}
+
 	quotasByAcc := make(map[int64][]domain.QuotaWindow)
 	for _, q := range quotas {
 		quotasByAcc[q.ToolAccountID] = append(quotasByAcc[q.ToolAccountID], q)
@@ -2176,6 +2266,40 @@ func (s *OrchestrationService) GetUIModelSelection(ctx context.Context, actor do
 	for _, inst := range installations {
 		if inst.ToolAccountID != nil {
 			instByAcc[*inst.ToolAccountID] = append(instByAcc[*inst.ToolAccountID], inst)
+		}
+	}
+
+	buildScopedAccount := func(prov string, wins []domain.QuotaWindow) domain.QuotaAccount {
+		byScope := make(map[string][]domain.QuotaWindow)
+		for _, w := range wins {
+			sc := strings.ToLower(strings.TrimSpace(w.Scope))
+			byScope[sc] = append(byScope[sc], w)
+		}
+		scopes := make(map[string]domain.QuotaAccount, len(byScope))
+		for sc, list := range byScope {
+			qMap := make(map[string]float64, len(list))
+			rMap := make(map[string]*time.Time, len(list))
+			for _, w := range list {
+				if w.Utilization != nil {
+					qMap[w.WindowName] = *w.Utilization
+					rMap[w.WindowName] = w.ResetsAt
+				}
+			}
+			scopes[sc] = domain.QuotaAccount{
+				Provider:       prov,
+				Quotas:         qMap,
+				Resets:         rMap,
+				ActiveSessions: activeByScope[scopeKey{provider: prov, scope: sc}],
+				IdleSessions:   idleByScope[scopeKey{provider: prov, scope: sc}],
+				Now:            now,
+			}
+		}
+		return domain.QuotaAccount{
+			Provider:       prov,
+			ActiveSessions: activeByProv[prov],
+			IdleSessions:   idleByProv[prov],
+			Now:            now,
+			Scopes:         scopes,
 		}
 	}
 
@@ -2189,19 +2313,33 @@ func (s *OrchestrationService) GetUIModelSelection(ctx context.Context, actor do
 			arb.ManualOnly[acc.Provider] = true
 		}
 		quotasByProv[acc.Provider] = append(quotasByProv[acc.Provider], quotasByAcc[acc.ID]...)
-		qa := buildQuotaAccount(acc.Provider, quotasByAcc[acc.ID], now)
-		state, _ := domain.EvaluateAccountState(quotasByAcc[acc.ID], now, domain.PreventiveThreshold, domain.PreventiveThreshold5hBase, domain.WallThreshold, nil)
+		qa := buildScopedAccount(acc.Provider, quotasByAcc[acc.ID])
+		scopesView := make(map[string]ScopePressureView, len(qa.Scopes))
+		for sc, sub := range qa.Scopes {
+			scopesView[sc] = ScopePressureView{
+				Pressure:       math.Round(sub.Pressure()*10) / 10,
+				Saturated:      sub.IsSaturated(),
+				ActiveSessions: sub.ActiveSessions,
+				IdleSessions:   sub.IdleSessions,
+			}
+		}
+		thresh5h := domain.PreventiveThreshold5h(acc.Provider, activeByProv[acc.Provider], idleByProv[acc.Provider], domain.PreventiveThreshold5hBase, domain.PreventiveThreshold5hFloor)
+		state, _ := domain.EvaluateAccountState(quotasByAcc[acc.ID], now, domain.PreventiveThreshold, thresh5h, domain.WallThreshold, nil)
 		accViews = append(accViews, ToolAccountView{
-			Account:       acc,
-			Quotas:        quotasByAcc[acc.ID],
-			Installations: instByAcc[acc.ID],
-			Pressure:      qa.Pressure(),
-			Saturated:     qa.IsSaturated(),
-			State:         state,
+			Account:        acc,
+			Quotas:         quotasByAcc[acc.ID],
+			Installations:  instByAcc[acc.ID],
+			Pressure:       math.Round(qa.Pressure()*10) / 10,
+			Saturated:      qa.IsSaturated(),
+			Backup:         arb.BackupProviders[acc.Provider],
+			ActiveSessions: activeByProv[acc.Provider],
+			IdleSessions:   idleByProv[acc.Provider],
+			Scopes:         scopesView,
+			State:          state,
 		})
 	}
 	for prov, wins := range quotasByProv {
-		quotaAccounts[prov] = buildQuotaAccount(prov, wins, now)
+		quotaAccounts[prov] = buildScopedAccount(prov, wins)
 	}
 
 	ranks := []int{domain.SmallHandsRank, domain.AgentRank, domain.CoordinatorRank, domain.ExpertRank, domain.ReservedRank}
@@ -2209,11 +2347,21 @@ func (s *OrchestrationService) GetUIModelSelection(ctx context.Context, actor do
 	for _, r := range ranks {
 		choice := arb.Choose(domain.BuiltinModelCatalog, quotaAccounts, r, nil, nil)
 		fb := arb.Fallback(domain.BuiltinModelCatalog, quotaAccounts, r, nil, nil)
+		saturated := choice != nil && arb.IsSaturatedModel(choice.Model, quotaAccounts)
+		explanation := ""
+		if choice != nil {
+			explanation = fmt.Sprintf("%s on %s (pressure %.1f)", choice.Model.ID, choice.Model.Account, math.Round(choice.Pressure*10)/10)
+			if saturated {
+				explanation += " — saturated"
+			}
+		}
 		levels = append(levels, ModelSelectionLevelView{
-			Rank:     r,
-			Role:     domain.LevelRoles[r],
-			Choice:   choice,
-			Fallback: fb,
+			Rank:        r,
+			Role:        domain.LevelRoles[r],
+			Choice:      choice,
+			Fallback:    fb,
+			Saturated:   saturated,
+			Explanation: explanation,
 		})
 	}
 
@@ -2234,7 +2382,7 @@ func (s *OrchestrationService) ListUIToolAccounts(ctx context.Context, actor dom
 	return view.Accounts, nil
 }
 
-func (s *OrchestrationService) arbitrateForRank(ctx context.Context, ownerUserID int64, rank int, installations []domain.Installation) (*domain.ArbitrationChoice, error) {
+func (s *OrchestrationService) arbitrateForRank(ctx context.Context, ownerUserID int64, rank int, installations []domain.Installation, zdrRequired bool) (*domain.ArbitrationChoice, error) {
 	now := s.clock.Now().UTC()
 	accounts, err := s.repo.ListToolAccountsByOwner(ctx, ownerUserID)
 	if err != nil {
@@ -2262,21 +2410,7 @@ func (s *OrchestrationService) arbitrateForRank(ctx context.Context, ownerUserID
 		quotaAccounts[prov] = buildQuotaAccount(prov, wins, now)
 	}
 
-	installedTools := make(map[string]bool, len(installations))
-	for _, inst := range installations {
-		installedTools[strings.ToLower(inst.Tool)] = true
-	}
-
-	models := make([]domain.AvailableModel, 0, len(domain.BuiltinModelCatalog))
-	for _, m := range domain.BuiltinModelCatalog {
-		if len(installedTools) > 0 && !installedTools[strings.ToLower(m.Tool)] {
-			continue
-		}
-		models = append(models, m)
-	}
-	if len(models) == 0 {
-		models = domain.BuiltinModelCatalog
-	}
+	models := resolveArbitrableModels(installations, zdrRequired)
 
 	choice := arb.Choose(models, quotaAccounts, rank, nil, nil)
 	if choice != nil && !quotaAccounts[choice.Model.Account].IsSaturatedFor(domain.ScopesForModel(choice.Model.Tool, choice.Model.ID, choice.Model.Account)) {
@@ -2286,6 +2420,85 @@ func (s *OrchestrationService) arbitrateForRank(ctx context.Context, ownerUserID
 		return fb, nil
 	}
 	return choice, nil
+}
+
+func resolveArbitrableModels(installations []domain.Installation, zdrRequired bool) []domain.AvailableModel {
+	installedTools := make(map[string]bool, len(installations))
+	declaredByTool := make(map[string]map[string]string, len(installations))
+	for _, inst := range installations {
+		tl := strings.ToLower(strings.TrimSpace(inst.Tool))
+		if tl == "" {
+			continue
+		}
+		installedTools[tl] = true
+		if len(inst.Capabilities) > 0 {
+			var capDoc struct {
+				Models []struct {
+					ID string `json:"id"`
+				} `json:"models"`
+			}
+			if json.Unmarshal(inst.Capabilities, &capDoc) == nil && len(capDoc.Models) > 0 {
+				if declaredByTool[tl] == nil {
+					declaredByTool[tl] = make(map[string]string, len(capDoc.Models))
+				}
+				for _, cm := range capDoc.Models {
+					id := strings.TrimSpace(cm.ID)
+					if id != "" {
+						low := strings.ToLower(id)
+						declaredByTool[tl][low] = id
+						if bare := domain.BareModelID(id); bare != "" && bare != low {
+							if _, exists := declaredByTool[tl][bare]; !exists {
+								declaredByTool[tl][bare] = id
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+
+	resolveDeclaredModel := func(toolLower, modelID string) (string, bool) {
+		declared := declaredByTool[toolLower]
+		if len(declared) == 0 {
+			return modelID, true
+		}
+		low := strings.ToLower(strings.TrimSpace(modelID))
+		if exact, ok := declared[low]; ok {
+			return exact, true
+		}
+		for _, suffix := range []string{"-medium", "-high", "-low"} {
+			if exact, ok := declared[low+suffix]; ok {
+				return exact, true
+			}
+		}
+		return "", false
+	}
+
+	models := make([]domain.AvailableModel, 0, len(domain.BuiltinModelCatalog))
+	for _, m := range domain.BuiltinModelCatalog {
+		if zdrRequired && (!domain.ProviderGuaranteesZDR(m.Account) || !domain.ToolGuaranteesZDR(m.Tool)) {
+			continue
+		}
+		tl := strings.ToLower(m.Tool)
+		if len(installedTools) > 0 && !installedTools[tl] {
+			continue
+		}
+		resolvedID, ok := resolveDeclaredModel(tl, m.ID)
+		if !ok {
+			continue
+		}
+		m.ID = resolvedID
+		models = append(models, m)
+	}
+	if len(models) == 0 && len(installedTools) == 0 && len(declaredByTool) == 0 {
+		for _, m := range domain.BuiltinModelCatalog {
+			if zdrRequired && (!domain.ProviderGuaranteesZDR(m.Account) || !domain.ToolGuaranteesZDR(m.Tool)) {
+				continue
+			}
+			models = append(models, m)
+		}
+	}
+	return models
 }
 
 func buildQuotaAccount(provider string, windows []domain.QuotaWindow, now time.Time) domain.QuotaAccount {

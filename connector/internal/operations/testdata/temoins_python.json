@@ -457,7 +457,7 @@
    "reponse": {
     "v": 2,
     "code": 1,
-    "output": "refusal undeclared_session: this shell belongs to a session claude-code (process 3000) that is not declared on Agora (AGORA_OFF, agora off, startup hook ignored, or declaration failed) → declare it from this shell by replaying the startup hook: echo \"{\\\"session_id\\\":\\\"<session key>\\\"}\" | agora shim claude demarrer (outside a repository, it is declared with AGORA_REPO=aucun, the default; after agora off, agora on first); a shim that declares nothing says why in ~/.agora/journal/agora.log (\"hook ignored: …\")",
+    "output": "refusal undeclared_session: this shell belongs to a session claude-code (process 3000) that is not declared on Agora (AGORA_OFF, agora off, startup hook ignored, or declaration failed) → declare it from this shell by replaying the startup hook: echo \"{\\\"session_id\\\":\\\"<session key>\\\"}\" | agora shim claude demarrer (outside a repository, it is declared with AGORA_REPO=aucun, the default; after agora off, agora on first); a shim that declares nothing says why in ~/.agora/logs/agora.log (\"hook ignored: …\")",
     "notes": []
    }
   },
@@ -689,7 +689,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "#35 \"Client Go\" — open (chantier), opened by lien-claude@sentinel \"relais\" on 30/09 23:30 ; mandate: s@m \"orch\" (plein)\nGoal : livrer le binaire\nSteps: 1 [fait] conception · 2 [en_cours] lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 l…\nParticipants (2): lien-claude@sentinel \"relais\", z@m (absent) (closed)\nPending invitations: nexus (until 10:01)\nDecisions (12, latest): 10:01 d2 · 10:01 d3 · 10:01 d4\nMe: participant",
+    "output": "#35 \"Client Go\" — open (chantier), opened by lien-claude@sentinel#dalor \"relais\" on 30/09 23:30 ; mandate: s@m \"orch\" (plein)\nGoal : livrer le binaire\nSteps: 1 [fait] conception · 2 [en_cours] lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 l…\nParticipants (2): lien-claude@sentinel#dalor \"relais\", z@m (absent) (closed)\nPending invitations: nexus (until 10:01)\nDecisions (12, latest): 10:01 d2 · 10:01 d3 · 10:01 d4\nMe: participant",
     "notes": []
    }
   },
@@ -830,7 +830,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "[#2740 10:01] · Fil ouvert par x\n[#2741 10:01] lien-claude@sentinel \"relais\" · reply to #2740 · for you\nligne 1\nligne 2\n[#2742 30/09 23:30] x@m · request · for y@m \"k\"\nA ou B ?\n  1. A\n  2. B (recommended)\n  → clara — pas encore reçu\n  → suite\n[#2743 10:01] Clara — deleted by clara (doublon ici)\n[#2744 ?] Agora\n",
+    "output": "[#2740 10:01] · Fil ouvert par x\n[#2741 10:01] lien-claude@sentinel#dalor \"relais\" · reply to #2740 · for you\nligne 1\nligne 2\n[#2742 30/09 23:30] x@m · request · for y@m#k\nA ou B ?\n  1. A\n  2. B (recommended)\n  → clara — pas encore reçu\n  → suite\n[#2743 10:01] Clara — deleted by clara (doublon ici)\n[#2744 ?] Agora\n",
     "notes": []
    }
   },
@@ -934,7 +934,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "[#2740 10:01] · Fil ouvert par x\n[#2741 10:01] lien-claude@sentinel \"relais\" · reply to #2740 · for you\nligne 1\nligne 2\n[#2742 30/09 23:30] x@m · request · for y@m \"k\"\nA ou B ?\n  1. A\n  2. B (recommended)\n  → clara — pas encore reçu\n  → suite\n[#2743 10:01] Clara — deleted by clara (doublon ici)\n[#2744 ?] Agora\n\n(more: agora read 35 --since 2744)",
+    "output": "[#2740 10:01] · Fil ouvert par x\n[#2741 10:01] lien-claude@sentinel#dalor \"relais\" · reply to #2740 · for you\nligne 1\nligne 2\n[#2742 30/09 23:30] x@m · request · for y@m#k\nA ou B ?\n  1. A\n  2. B (recommended)\n  → clara — pas encore reçu\n  → suite\n[#2743 10:01] Clara — deleted by clara (doublon ici)\n[#2744 ?] Agora\n\n(more: agora read 35 --since 2744)",
     "notes": []
    }
   },
@@ -1646,7 +1646,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "#5 thread 35 \"Client Go\" · from lien-claude@sentinel \"relais\" 10:01 · me: in_progress — résumé\n#6 thread 36 · from Agora 30/09 23:30 · 2 open — contenu long\n#7 thread None · from Agora ? · ? open — \n+2 more",
+    "output": "#5 thread 35 \"Client Go\" · from lien-claude@sentinel#dalor \"relais\" 10:01 · me: in_progress — résumé\n#6 thread 36 · from Agora 30/09 23:30 · 2 open — contenu long\n#7 thread None · from Agora ? · ? open — \n+2 more",
     "notes": []
    }
   },
@@ -1752,7 +1752,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "request #2742 · thread 35 \"S\" · from lien-claude@sentinel \"relais\" 10:01\nA ou B ?\n  1. A (recommended)\n  2. B\n  → l1\n  → l2\nanswer from clara 10:01: A — va\nwithdrawn 10:01: plus utile",
+    "output": "request #2742 · thread 35 \"S\" · from lien-claude@sentinel#dalor \"relais\" 10:01\nA ou B ?\n  1. A (recommended)\n  2. B\n  → l1\n  → l2\nanswer from clara 10:01: A — va\nwithdrawn 10:01: plus utile",
     "notes": []
    }
   },
@@ -3042,7 +3042,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "#1 \"Conception\" · lien-claude@sentinel \"relais\" · 10:01",
+    "output": "#1 \"Conception\" · lien-claude@sentinel#dalor \"relais\" · 10:01",
     "notes": [
      "→ new name: agora doc <thread>"
     ]
@@ -3090,7 +3090,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "# Conception (document #1 · lien-claude@sentinel \"relais\" · 10:01)\n# titre\ncorps",
+    "output": "# Conception (document #1 · lien-claude@sentinel#dalor \"relais\" · 10:01)\n# titre\ncorps",
     "notes": [
      "→ new name: agora doc <thread> <n>"
     ]
@@ -3752,7 +3752,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "lien@sentinel \"relais\" #52 · actif · occupe (build) · paused\nlien@sentinel \"x\" #53 · ? · paused\n+2 agent(s) without an open session",
+    "output": "lien@sentinel \"relais\" #52 · actif · occupe (build) · paused\nlien@sentinel#x · ? · paused\n+2 agent(s) without an open session",
     "notes": []
    }
   },

@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"agora/server/internal/domain"
 	"agora/server/internal/ports"
@@ -16,11 +18,18 @@ import (
 // MessagingService implements use cases for threads, participants, messages,
 // requests, reactions, wakeups, and real-time event fan-out.
 type MessagingService struct {
-	tx    ports.TxManager
-	repo  ports.MessagingRepository
-	auth  ports.AuthRepository
-	bus   ports.EventBus
-	clock ports.Clock
+	tx      ports.TxManager
+	repo    ports.MessagingRepository
+	auth    ports.AuthRepository
+	bus     ports.EventBus
+	clock   ports.Clock
+	conduct domain.ConductConfig
+}
+
+// SetConductConfig overrides the write-time conduct thresholds used on
+// message creation (for example, setting JournalRefuseAt > 0 to enforce 422).
+func (s *MessagingService) SetConductConfig(cfg domain.ConductConfig) {
+	s.conduct = cfg
 }
 
 // NewMessagingService wires a MessagingService with its required ports.
@@ -35,11 +44,12 @@ func NewMessagingService(
 		clk = ports.RealClock{}
 	}
 	return &MessagingService{
-		tx:    tx,
-		repo:  repo,
-		auth:  auth,
-		bus:   bus,
-		clock: clk,
+		tx:      tx,
+		repo:    repo,
+		auth:    auth,
+		bus:     bus,
+		clock:   clk,
+		conduct: domain.DefaultConductConfig(),
 	}
 }
 
@@ -87,7 +97,17 @@ type InviteParticipantResult struct {
 	Thread        domain.ThreadDetail
 	Pending       bool
 	PendingInvite *domain.PendingAgentInvite
+
+	// Offline is set when the target agent has no live session: the invitation
+	// waits for its next session instead of adding a participant.
+	Offline             bool
+	OfflineInvitationID int64
+	OfflineExpiresAt    time.Time
+	Warning             string
 }
+
+// offlineInvitationTTL is how long an invitation waits for an agent's next session.
+const offlineInvitationTTL = 168 * time.Hour
 
 // DecidePendingInviteInput holds parameters for a human owner deciding a pending team invite.
 type DecidePendingInviteInput struct {
@@ -111,6 +131,7 @@ type PostMessageInput struct {
 	Content           string
 	Summary           string
 	ReplyTo           *int64
+	ReplyToSet        bool
 	Files             []int64
 	IsRequest         bool
 	RequestRecipients []string
@@ -268,7 +289,11 @@ func (s *MessagingService) CreateThread(ctx context.Context, actor domain.Actor,
 	if ref != nil {
 		return domain.ThreadDetail{}, ref
 	}
-	access, ref := domain.ValidateThreadAccess(in.Access)
+	initialScope := domain.ThreadScopePersonal
+	if in.TeamID != nil && *in.TeamID > 0 {
+		initialScope = domain.ThreadScopeTeam
+	}
+	access, ref := domain.ResolveInitialThreadAccess(in.Access, initialScope)
 	if ref != nil {
 		return domain.ThreadDetail{}, ref
 	}
@@ -309,15 +334,15 @@ func (s *MessagingService) CreateThread(ctx context.Context, actor domain.Actor,
 			tid := *in.TeamID
 			teamID = &tid
 			if actor.Kind == domain.ActorSession {
-				available, err := s.repo.HasActiveAvailability(txCtx, creator.agentID, tid)
+				available, err := s.repo.HasActiveLiaisonAvailability(txCtx, creator.agentID, tid, creator.sessionID, "open")
 				if err != nil {
 					return err
 				}
 				if !available {
-					return domain.Forbidden(
-						apiv3.CodeOutOfScope,
-						"This agent does not have an active availability for the requested team.",
-						"Grant an active team availability for this agent before opening a team thread.",
+					return domain.NotFound(
+						apiv3.CodeTeamAccess,
+						"No team with that name is open to you.",
+						"Grant an active open-direction liaison availability for this session before opening a team thread.",
 					)
 				}
 			}
@@ -326,13 +351,19 @@ func (s *MessagingService) CreateThread(ctx context.Context, actor domain.Actor,
 			ownerUserID = &uid
 		}
 
+		if in.RefersTo != nil && *in.RefersTo > 0 {
+			if err := s.verifyRefersToVisible(txCtx, actor, creator, *in.RefersTo); err != nil {
+				return err
+			}
+		}
+
 		// Resolve invited participants, enforce scope admission, and deduplicate.
 		targets := make([]resolvedTarget, 0, len(in.Participants))
 		seenKey := map[string]struct{}{
 			participantKey(creator.agentID, creator.sessionID): {},
 		}
 		for _, raw := range in.Participants {
-			target, err := s.resolveTarget(txCtx, actor, raw)
+			target, err := s.resolveTargetInScope(txCtx, actor, raw, teamID)
 			if err != nil {
 				return err
 			}
@@ -519,16 +550,53 @@ func (s *MessagingService) ListThreads(ctx context.Context, actor domain.Actor, 
 	}
 
 	items := make([]domain.ThreadDetail, 0, len(threads))
-	for _, th := range threads {
-		parts, err := s.repo.ListParticipants(ctx, th.ID)
+	if len(threads) > 0 {
+		threadIDs := make([]int64, 0, len(threads))
+		agentIDs := make([]int64, 0, len(threads))
+		seenAgents := make(map[int64]struct{}, len(threads))
+		addAgent := func(id int64) {
+			if id <= 0 {
+				return
+			}
+			if _, ok := seenAgents[id]; ok {
+				return
+			}
+			seenAgents[id] = struct{}{}
+			agentIDs = append(agentIDs, id)
+		}
+		for _, th := range threads {
+			threadIDs = append(threadIDs, th.ID)
+			addAgent(th.CreatedBy)
+			if th.ClosedBy != nil {
+				addAgent(*th.ClosedBy)
+			}
+		}
+
+		partsByThread, err := s.repo.ListParticipantsByThreads(ctx, threadIDs)
 		if err != nil {
 			return ThreadPage{}, err
 		}
-		detail, err := s.buildThreadDetail(ctx, th, parts)
+		handlesByAgent, err := s.repo.GetAgentHandles(ctx, agentIDs)
 		if err != nil {
 			return ThreadPage{}, err
 		}
-		items = append(items, detail)
+
+		for _, th := range threads {
+			parts := partsByThread[th.ID]
+			if parts == nil {
+				parts = []domain.ThreadParticipant{}
+			}
+			var closedByHandle string
+			if th.ClosedBy != nil {
+				closedByHandle = handlesByAgent[*th.ClosedBy]
+			}
+			items = append(items, domain.ThreadDetail{
+				Thread:          th,
+				Participants:    parts,
+				CreatedByHandle: handlesByAgent[th.CreatedBy],
+				ClosedByHandle:  closedByHandle,
+			})
+		}
 	}
 
 	var nextCursor string
@@ -568,6 +636,7 @@ func (s *MessagingService) JoinThread(ctx context.Context, actor domain.Actor, t
 		thread      domain.Thread
 		participant domain.ThreadParticipant
 		added       bool
+		sysMsgID    int64
 		notifyMach  []int64
 		notifyUsers []int64
 	)
@@ -611,10 +680,42 @@ func (s *MessagingService) JoinThread(ctx context.Context, actor domain.Actor, t
 		if err != nil {
 			return err
 		}
+		if wasAdded {
+			byKind := "agent"
+			if actor.Kind == domain.ActorOperator {
+				byKind = "human"
+			}
+			evData, _ := json.Marshal(map[string]any{
+				"by":  byKind,
+				"who": me.handle,
+			})
+			sysMsg, err := s.repo.CreateMessage(txCtx, domain.Message{
+				ThreadID:        th.ID,
+				OwnerUserID:     th.OwnerUserID,
+				TeamID:          th.TeamID,
+				Kind:            domain.MessageKindSystem,
+				CausedByAgent:   &me.agentID,
+				CausedBySession: me.sessionID,
+				Content:         fmt.Sprintf("%s joined the thread.", me.handle),
+				Event:           "joined",
+				EventData:       evData,
+				CreatedAt:       now,
+			})
+			if err != nil {
+				return err
+			}
+			if err := s.repo.UpdateThreadLastActivity(txCtx, th.ID, &sysMsg.ID, now); err != nil {
+				return err
+			}
+			sysMsgID = sysMsg.ID
+		}
 		if actor.Kind == domain.ActorSession && actor.SessionID > 0 {
 			maxMsgID, err := s.repo.GetThreadMaxMessageID(txCtx, th.ID)
 			if err != nil {
 				return err
+			}
+			if sysMsgID > maxMsgID {
+				maxMsgID = sysMsgID
 			}
 			if err := s.repo.SeedThreadReceipt(txCtx, domain.ThreadReceipt{
 				SessionID:    actor.SessionID,
@@ -643,9 +744,17 @@ func (s *MessagingService) JoinThread(ctx context.Context, actor domain.Actor, t
 	}
 	if added {
 		s.publishThreadEvent(ctx, thread, notifyMach, notifyUsers, "participant_added", map[string]any{
-			"thread_id": thread.ID,
-			"agent_id":  participant.AgentID,
+			"thread_id":         thread.ID,
+			"agent_id":          participant.AgentID,
+			"system_message_id": sysMsgID,
 		}, now)
+		if sysMsgID > 0 {
+			s.publishThreadEvent(ctx, thread, notifyMach, notifyUsers, "message_created", map[string]any{
+				"thread_id":  thread.ID,
+				"message_id": sysMsgID,
+				"kind":       domain.MessageKindSystem,
+			}, now)
+		}
 	}
 	return InviteParticipantResult{
 		Participant: participant,
@@ -667,6 +776,9 @@ func (s *MessagingService) InviteParticipant(ctx context.Context, actor domain.A
 		notifyUsers   []int64
 		pendingInvite *domain.PendingAgentInvite
 		pendingNew    bool
+		offlineInvID  int64
+		offlineExpiry time.Time
+		offlineHandle string
 	)
 
 	err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
@@ -685,7 +797,7 @@ func (s *MessagingService) InviteParticipant(ctx context.Context, actor domain.A
 		if err != nil {
 			return err
 		}
-		target, err := s.resolveTarget(txCtx, actor, in.AgentRef)
+		target, err := s.resolveTargetInScope(txCtx, actor, in.AgentRef, th.TeamID)
 		if err != nil {
 			// In an open team thread, allow resolving a teammate's private agent
 			// by agent@machine handle so we can create a pending owner-approval
@@ -824,6 +936,76 @@ func (s *MessagingService) InviteParticipant(ctx context.Context, actor domain.A
 			readsFrom = *th.LastMessageID + 1
 		}
 
+		// An agent without any live session cannot join yet: record a pending
+		// invitation that its next declared session will accept.
+		if !isHumanAgentType(target.agentType) && target.sessionID == nil {
+			live, liveErr := s.repo.AgentHasLiveSession(txCtx, target.agentID)
+			if liveErr != nil {
+				return liveErr
+			}
+			if !live {
+				kind := "agent"
+				if actor.Kind == domain.ActorOperator {
+					kind = "operator"
+				}
+				expires := now.Add(offlineInvitationTTL)
+				invID, created, cErr := s.repo.CreateOfflineInvitation(txCtx, ports.OfflineInvitationInput{
+					ThreadID:       th.ID,
+					AgentID:        target.agentID,
+					InvitedBy:      &inviter.agentID,
+					InvitedByKind:  kind,
+					InvitedByLabel: domain.TruncateRunes(inviter.handle, 200),
+					IncludeHistory: in.History,
+					ReadsFrom:      readsFrom,
+					CreatedAt:      now,
+					ExpiresAt:      expires,
+				})
+				if cErr != nil {
+					return cErr
+				}
+				if created {
+					evPayload, _ := json.Marshal(map[string]any{
+						"invite": target.handle,
+						"by":     inviter.handle,
+						"state":  "pending",
+					})
+					sysMsg, msgErr := s.repo.CreateMessage(txCtx, domain.Message{
+						ThreadID:        th.ID,
+						OwnerUserID:     th.OwnerUserID,
+						TeamID:          th.TeamID,
+						Kind:            domain.MessageKindSystem,
+						CausedByAgent:   &inviter.agentID,
+						CausedBySession: inviter.sessionID,
+						Content:         fmt.Sprintf("%s invited %s: waiting for its next session.", inviter.handle, target.handle),
+						Event:           "invited",
+						EventData:       evPayload,
+						CreatedAt:       now,
+					})
+					if msgErr != nil {
+						return msgErr
+					}
+					if err := s.repo.SetOfflineInvitationMessage(txCtx, invID, sysMsg.ID); err != nil {
+						return err
+					}
+					if err := s.repo.UpdateThreadLastActivity(txCtx, th.ID, &sysMsg.ID, now); err != nil {
+						return err
+					}
+					th.LastMessageID = &sysMsg.ID
+					th.LastActivityAt = now
+				}
+				allParts, err := s.repo.ListParticipants(txCtx, th.ID)
+				if err != nil {
+					return err
+				}
+				thread = th
+				parts = allParts
+				offlineInvID = invID
+				offlineExpiry = expires
+				offlineHandle = target.handle
+				return nil
+			}
+		}
+
 		p, wasAdded, err := s.repo.AddParticipant(txCtx, domain.ThreadParticipant{
 			ThreadID:  th.ID,
 			AgentID:   target.agentID,
@@ -906,6 +1088,21 @@ func (s *MessagingService) InviteParticipant(ctx context.Context, actor domain.A
 		return InviteParticipantResult{
 			Pending:       true,
 			PendingInvite: pendingInvite,
+		}, nil
+	}
+
+	if offlineInvID > 0 {
+		detail, err := s.buildThreadDetail(ctx, thread, parts)
+		if err != nil {
+			return InviteParticipantResult{}, err
+		}
+		return InviteParticipantResult{
+			Thread:              detail,
+			Offline:             true,
+			OfflineInvitationID: offlineInvID,
+			OfflineExpiresAt:    offlineExpiry,
+			Warning: fmt.Sprintf("%s has no open session: the invitation is waiting for its next session, which will join the thread (expires %s).",
+				offlineHandle, offlineExpiry.UTC().Format("2006-01-02 15:04")),
 		}, nil
 	}
 
@@ -1282,7 +1479,7 @@ func (s *MessagingService) PostMessage(ctx context.Context, actor domain.Actor, 
 	)
 
 	err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
-		th, _, err := s.loadAuthorizedThread(txCtx, actor, in.ThreadID, true)
+		th, part, err := s.loadAuthorizedThread(txCtx, actor, in.ThreadID, true)
 		if err != nil {
 			return err
 		}
@@ -1306,14 +1503,54 @@ func (s *MessagingService) PostMessage(ctx context.Context, actor domain.Actor, 
 			return err
 		}
 
-		if in.ReplyTo != nil && *in.ReplyTo > 0 {
+		readsFrom := int64(0)
+		if part != nil {
+			readsFrom = part.ReadsFrom
+		}
+
+		var (
+			replyTo          *int64
+			replyToDefaulted bool
+		)
+		if in.ReplyToSet {
+			if in.ReplyTo != nil {
+				if *in.ReplyTo <= 0 {
+					return domain.NotFound(
+						apiv3.CodeUnknownReplyTo,
+						fmt.Sprintf("Message %d is not a message of thread %d that you can read.", *in.ReplyTo, th.ID),
+						"Omit reply_to to default to the last readable message from another author, or pass null.",
+					)
+				}
+				parent, err := s.repo.GetMessage(txCtx, *in.ReplyTo)
+				if err != nil || parent.ThreadID != th.ID || *in.ReplyTo < readsFrom {
+					return domain.NotFound(
+						apiv3.CodeUnknownReplyTo,
+						fmt.Sprintf("Message %d is not a message of thread %d that you can read.", *in.ReplyTo, th.ID),
+						"Omit reply_to to default to the last readable message from another author, or pass null.",
+					)
+				}
+				replyTo = in.ReplyTo
+			}
+		} else if in.ReplyTo != nil && *in.ReplyTo > 0 {
 			parent, err := s.repo.GetMessage(txCtx, *in.ReplyTo)
-			if err != nil || parent.ThreadID != th.ID {
-				return domain.InvalidInput(
+			if err != nil || parent.ThreadID != th.ID || *in.ReplyTo < readsFrom {
+				return domain.NotFound(
 					apiv3.CodeUnknownReplyTo,
-					fmt.Sprintf("Message %d does not exist in thread %d.", *in.ReplyTo, th.ID),
-					"Reply to a valid message ID in the same thread.",
+					fmt.Sprintf("Message %d is not a message of thread %d that you can read.", *in.ReplyTo, th.ID),
+					"Omit reply_to to default to the last readable message from another author, or pass null.",
 				)
+			}
+			replyTo = in.ReplyTo
+		} else {
+			var receivedUpto int64
+			if author.sessionID != nil {
+				if ru, ruErr := s.repo.GetThreadReceiptUpto(txCtx, *author.sessionID, th.ID); ruErr == nil {
+					receivedUpto = ru
+				}
+			}
+			if defID, defErr := s.repo.GetDefaultReplyTo(txCtx, th.ID, author.agentID, readsFrom, receivedUpto); defErr == nil && defID != nil {
+				replyTo = defID
+				replyToDefaulted = true
 			}
 		}
 
@@ -1346,6 +1583,31 @@ func (s *MessagingService) PostMessage(ctx context.Context, actor domain.Actor, 
 					apiv3.FieldProblem{Name: "request.announcement", Problem: "thread is not team-scoped"},
 				)
 			}
+			if th.TeamVisibility != "" && th.TeamVisibility != "team" {
+				// Delivered to every listening liaison, it would leak out of a
+				// thread hidden from the rest of the team.
+				return domain.NewRefusal(422, domain.CodeAnnouncementHiddenThread,
+					"This thread is hidden from the rest of the team: an announcement would be delivered to the whole team.",
+					"Post the announcement in a thread open to the team, or name the request recipients.")
+			}
+			anyDir, err := s.repo.HasActiveLiaisonAvailability(txCtx, author.agentID, *th.TeamID, author.sessionID, "any")
+			if err != nil {
+				return err
+			}
+			if !anyDir {
+				return domain.Forbidden(domain.CodeAnnouncementReserved,
+					"Only the liaison session of an agent made available to the team can post an announcement.",
+					"Name the request recipients.")
+			}
+			canOpen, err := s.repo.HasActiveLiaisonAvailability(txCtx, author.agentID, *th.TeamID, author.sessionID, "open")
+			if err != nil {
+				return err
+			}
+			if !canOpen {
+				return domain.Forbidden(domain.CodeAnnouncementListenOnly,
+					"This liaison is available to the team in listen-only mode: it answers announcements, it does not post them.",
+					"Name the request recipients, or ask its owner to enable the open direction.")
+			}
 			kind = domain.MessageKindRequest
 		} else if isReq {
 			kind = domain.MessageKindRequest
@@ -1366,7 +1628,7 @@ func (s *MessagingService) PostMessage(ctx context.Context, actor domain.Actor, 
 
 			if len(in.RequestRecipients) > 0 {
 				for _, raw := range in.RequestRecipients {
-					t, err := s.resolveTarget(txCtx, actor, raw)
+					t, err := s.resolveTargetInScope(txCtx, actor, raw, th.TeamID)
 					if err != nil {
 						return err
 					}
@@ -1409,10 +1671,27 @@ func (s *MessagingService) PostMessage(ctx context.Context, actor domain.Actor, 
 						}
 					}
 					if !isPart {
+						whatToDo := "Invite the recipient to the thread before sending them a request."
+						if parts, pErr := loadParts(); pErr == nil {
+							var others []string
+							for _, p := range parts {
+								if p.AgentID != t.agentID || p.SessionCode == "" {
+									continue
+								}
+								item := p.Handle() + "#" + p.SessionCode
+								if role := strings.TrimSpace(p.SessionRole); role != "" {
+									item += fmt.Sprintf(" %q", role)
+								}
+								others = append(others, item)
+							}
+							if len(others) > 0 {
+								whatToDo = "Other sessions of this agent are in the thread: " + strings.Join(others, ", ") + ". Address one with its #<code>."
+							}
+						}
 						return domain.InvalidInput(
 							apiv3.CodeRecipientNotParticipant,
 							fmt.Sprintf("Recipient %q is not a participant of thread %d.", raw, th.ID),
-							"Invite the recipient to the thread before sending them a request.",
+							whatToDo,
 						)
 					}
 					k := participantKey(t.agentID, t.sessionID)
@@ -1570,19 +1849,223 @@ func (s *MessagingService) PostMessage(ctx context.Context, actor domain.Actor, 
 			}
 		}
 
+		// Collect human recipients targeted by this request (if any) for
+		// human-question pre-flights and conduct reminders.
+		var humanRecipientIDs []int64
+		var firstHumanHandle string
+		for _, rec := range recipients {
+			if isHumanAgentType(rec.agentType) {
+				humanRecipientIDs = append(humanRecipientIDs, rec.agentID)
+				if firstHumanHandle == "" {
+					if rec.handle != "" {
+						firstHumanHandle = rec.handle
+					} else if rec.agentName != "" {
+						firstHumanHandle = rec.agentName + "@agora"
+					} else {
+						firstHumanHandle = "the human"
+					}
+				}
+			}
+		}
+
+		// Validate human question pre-flights before writing the message.
+		const maxReplacedQuestions = 10
+		if len(in.Replaces) > maxReplacedQuestions {
+			return domain.InvalidInput(
+				apiv3.CodeInvalidField,
+				fmt.Sprintf("request.replaces: at most %d questions can be replaced at once (received %d).", maxReplacedQuestions, len(in.Replaces)),
+				fmt.Sprintf("Replace at most %d questions at once.", maxReplacedQuestions),
+				apiv3.FieldProblem{Name: "request.replaces", Problem: fmt.Sprintf("at most %d items", maxReplacedQuestions)},
+			)
+		}
+		if actor.Kind == domain.ActorSession && len(humanRecipientIDs) > 0 {
+			if len(in.Replaces) > 0 {
+				for _, oldID := range in.Replaces {
+					if oldID <= 0 {
+						continue
+					}
+					oldMsg, getErr := s.repo.GetMessage(txCtx, oldID)
+					if getErr != nil || oldMsg.ThreadID != th.ID || oldMsg.Kind != domain.MessageKindRequest {
+						return domain.InvalidInput(
+							apiv3.CodeInvalidField,
+							fmt.Sprintf("Replaced request %d does not exist in thread %d.", oldID, th.ID),
+							"Specify open request IDs from the same thread in 'request.replaces'.",
+							apiv3.FieldProblem{Name: "request.replaces", Problem: "unknown request in thread"},
+						)
+					}
+					if oldMsg.WithdrawnAt != nil {
+						return domain.Conflict(
+							apiv3.CodeAlreadyWithdrawn,
+							fmt.Sprintf("Question #%d is already withdrawn and can no longer be replaced.", oldID),
+							"Remove this ID from 'request.replaces' and resend the question.",
+						).WithDetails(map[string]any{"request_id": oldID})
+					}
+				}
+			} else if !in.Additional {
+				openQuestions, qErr := s.repo.ListOpenHumanQuestions(txCtx, th.ID, humanRecipientIDs)
+				if qErr != nil {
+					return qErr
+				}
+				if len(openQuestions) > 0 {
+					summaries := make([]string, 0, len(openQuestions))
+					for _, oq := range openQuestions {
+						summaries = append(summaries, fmt.Sprintf("#%d (%s, %s): %q", oq.ID, oq.AuthorHandle, oq.CreatedAt.UTC().Format("15:04"), oq.Excerpt))
+					}
+					firstID := openQuestions[0].ID
+					whatToDo := fmt.Sprintf(
+						"Judge whether your new question relates to the existing one (inspect: agora show-request %d). "+
+							"1) If it replaces an obsolete one: resend with --replaces %d. "+
+							"2) If it is another independent topic: resend with --additional.",
+						firstID, firstID,
+					)
+					if in.Question && !in.Confirm {
+						whatToDo += " Also add --confirm after verifying that your question is 100% self-contained."
+					}
+					return domain.Conflict(
+						apiv3.CodeQuestionAlreadyOpen,
+						fmt.Sprintf("%d question(s) already open in thread %d for this human: %s.", len(openQuestions), th.ID, strings.Join(summaries, "; ")),
+						whatToDo,
+					).WithDetails(map[string]any{
+						"thread_id":      th.ID,
+						"open_questions": openQuestions,
+					})
+				}
+			}
+			if in.Question && !in.Confirm {
+				return domain.Conflict(
+					apiv3.CodeSelfContainedConfirmReq,
+					`Heads-up: the user may not currently be looking at the discussion thread — your question lands alone in "For You" (without your previous messages).`,
+					`Are you sure your question is fully self-contained (problem, context, impact of each option, or exact text to validate included — without "see above")? `+
+						`If yes, re-run with --confirm (request.confirm: true). Otherwise, rewrite it so it stands on its own, then pass --confirm.`,
+				).WithDetails(map[string]any{"thread_id": th.ID})
+			}
+		}
+
+		// Evaluate write-time conduct rules for agent sessions before inserting.
+		var conductReminders []domain.ConductReminder
+		if actor.Kind == domain.ActorSession {
+			conductLimit := 20
+			if s.conduct.JournalRefuseAt+5 > conductLimit {
+				conductLimit = s.conduct.JournalRefuseAt + 5
+			}
+			if s.conduct.JournalThreshold+5 > conductLimit {
+				conductLimit = s.conduct.JournalThreshold + 5
+			}
+			recent, cErr := s.repo.ListRecentMessagesForConduct(txCtx, th.ID, conductLimit)
+			if cErr != nil {
+				return cErr
+			}
+			cAuthor := domain.ConductAuthor{
+				AgentID:   &author.agentID,
+				SessionID: author.sessionID,
+			}
+			isQuestionForHuman := isReq && (len(in.Options) > 0 || len(humanRecipientIDs) > 0)
+			run := domain.JournalRunMessages(recent, cAuthor, conductLimit, isQuestionForHuman)
+			if domain.JournalRefused(run, s.conduct.JournalRefuseAt) {
+				return domain.InvalidInput(
+					domain.CodeJournalRefused,
+					fmt.Sprintf("%d messages in a row without an answer: Agora is a channel, not a diary.", run),
+					"Wait for an answer from another participant before posting again; operational logs belong in the changelog or ticket.",
+				).WithDetails(map[string]any{
+					"run":       run,
+					"refuse_at": s.conduct.JournalRefuseAt,
+				})
+			}
+
+			var poorQ *domain.ConductReminder
+			if isReq && len(humanRecipientIDs) > 0 && (len(in.RequestRecipients) > 0 || in.Question) {
+				poorQ = domain.PoorQuestionReminder(firstHumanHandle, in.Options, content, in.Question)
+			}
+			longRem := domain.LongReminder(utf8.RuneCountInString(content), summary != "", s.conduct.LongOver)
+			journalRem := domain.JournalReminder(run, s.conduct.JournalThreshold)
+			burstRem := domain.BurstReminder(domain.SecondsForBurst(recent, cAuthor, now, isQuestionForHuman), s.conduct.BurstWindowSec)
+			var goalRem *domain.ConductReminder
+			if strings.TrimSpace(th.Goal) != "" && s.conduct.GoalStaleDays > 0 {
+				goalAt := th.CreatedAt
+				if latestGoal, gErr := s.repo.GetLatestGoalEventTime(txCtx, th.ID); gErr == nil && latestGoal != nil {
+					goalAt = *latestGoal
+				}
+				if now.Sub(goalAt) >= time.Duration(s.conduct.GoalStaleDays)*24*time.Hour {
+					goalRem = domain.GoalOldReminder(th.ID, true, goalAt.UTC().Format("2006-01-02"))
+				}
+			}
+			conductReminders = domain.SelectConductReminder(poorQ, longRem, journalRem, burstRem, goalRem)
+		}
+
+		// Blind-write guard: an agent session cannot write to a thread while it has
+		// unreceived messages from others, unless an active push deliverer serves it
+		// (in which case the in-flight messages are returned in pending_delivery).
+		var (
+			pendingDelivery      []string
+			pendingDeliveryTotal int
+		)
+		if actor.Kind == domain.ActorSession && actor.SessionID > 0 && author.sessionID != nil {
+			live, lErr := s.repo.GetSessionLiveness(txCtx, *author.sessionID)
+			if lErr != nil && !errors.Is(lErr, domain.ErrNotFound) {
+				return lErr
+			}
+			if lErr == nil {
+				pushed := part != nil && live.IsPushDelivered(now)
+				floor := int64(0)
+				if pushed {
+					floor = live.InboxMsgCursor
+				}
+				missedRows, missedTotal, mErr := s.repo.ListUnreceivedMessages(
+					txCtx, *author.sessionID, author.agentID, live.StartedAt, th.ID, readsFrom, floor, 10,
+				)
+				if mErr != nil {
+					return mErr
+				}
+				if missedTotal > 0 {
+					lines := make([]string, 0, len(missedRows))
+					for _, mr := range missedRows {
+						lines = append(lines, mr.FormatLine())
+					}
+					if !pushed {
+						var how string
+						switch {
+						case part == nil:
+							how = "you are not a participant: no deliverer delivers this thread to you"
+						case live.WakeMode == "push":
+							how = "session declared in push mode without an active deliverer: treated as polling"
+						default:
+							how = fmt.Sprintf("session in %s mode: nothing delivers this thread to you, it must be read", live.WakeMode)
+						}
+						after := int64(0)
+						if len(missedRows) > 0 && missedRows[0].ID > 0 {
+							after = missedRows[0].ID - 1
+						}
+						return domain.Conflict(
+							apiv3.CodeNotReceived,
+							fmt.Sprintf("%d message(s) arrived in thread %d that did not reach you; one does not write without having received (%s). Nothing is recorded.", missedTotal, th.ID, how),
+							fmt.Sprintf("Catch up: agora read %d --since %d (full text; this read counts as acknowledging \"received\"), then send the writing again.", th.ID, after),
+						).WithDetails(map[string]any{
+							"thread_id":    th.ID,
+							"missed":       lines,
+							"missed_total": missedTotal,
+							"read":         fmt.Sprintf("/api/v3/threads/%d/messages?after=%d", th.ID, after),
+						})
+					}
+					pendingDelivery = lines
+					pendingDeliveryTotal = missedTotal
+				}
+			}
+		}
+
 		msg, err := s.repo.CreateMessage(txCtx, domain.Message{
-			ThreadID:      th.ID,
-			OwnerUserID:   th.OwnerUserID,
-			TeamID:        th.TeamID,
-			Kind:          kind,
-			AuthorAgent:   &author.agentID,
-			AuthorSession: author.sessionID,
-			Content:       content,
-			Summary:       summary,
-			ReplyTo:       in.ReplyTo,
-			Options:       optionsJSON,
-			Recommended:   recommended,
-			CreatedAt:     now,
+			ThreadID:         th.ID,
+			OwnerUserID:      th.OwnerUserID,
+			TeamID:           th.TeamID,
+			Kind:             kind,
+			AuthorAgent:      &author.agentID,
+			AuthorSession:    author.sessionID,
+			Content:          content,
+			Summary:          summary,
+			ReplyTo:          replyTo,
+			ReplyToDefaulted: replyToDefaulted,
+			Options:          optionsJSON,
+			Recommended:      recommended,
+			CreatedAt:        now,
 		})
 		if err != nil {
 			return err
@@ -1659,25 +2142,62 @@ func (s *MessagingService) PostMessage(ctx context.Context, actor domain.Actor, 
 			return err
 		}
 
-		if author.sessionID != nil {
-			if err := s.repo.UpsertThreadReceipt(txCtx, domain.ThreadReceipt{
-				SessionID:    *author.sessionID,
-				ThreadID:     th.ID,
-				ReceivedUpto: msg.ID,
-				ReceivedAt:   now,
-				Mode:         "poll",
-			}); err != nil {
-				return err
-			}
-		}
+		// Do not advance thread_receipts on PostMessage: a write must never
+		// silently acknowledge unreceived messages from other participants.
 
 		parts, err := s.repo.ListParticipants(txCtx, th.ID)
 		if err != nil {
 			return err
 		}
+
+		// Compute real reachability status for the message's recipients.
+		var reachTargets []domain.RecipientTarget
+		if len(recipients) > 0 {
+			reachTargets = make([]domain.RecipientTarget, 0, len(recipients))
+			for _, rec := range recipients {
+				reachTargets = append(reachTargets, domain.RecipientTarget{
+					AgentID:   rec.agentID,
+					SessionID: rec.sessionID,
+				})
+			}
+		} else {
+			seenReach := make(map[string]struct{}, len(parts))
+			for _, p := range parts {
+				if p.AgentID == author.agentID && (p.SessionID == nil || (author.sessionID != nil && *p.SessionID == *author.sessionID)) {
+					continue
+				}
+				k := participantKey(p.AgentID, p.SessionID)
+				if _, dup := seenReach[k]; dup {
+					continue
+				}
+				seenReach[k] = struct{}{}
+				reachTargets = append(reachTargets, domain.RecipientTarget{
+					AgentID:   p.AgentID,
+					SessionID: p.SessionID,
+				})
+			}
+		}
+		if len(reachTargets) > 0 {
+			if statuses, rErr := s.repo.ComputeRecipientsStatus(txCtx, reachTargets, now); rErr == nil {
+				msg.RecipientsStatus = statuses
+			}
+		}
+		msg.Reminders = conductReminders
+		msg.PendingDelivery = pendingDelivery
+		msg.PendingDeliveryTotal = pendingDeliveryTotal
+
 		thread = th
 		created = msg
 		notifyMach, notifyUsers = collectAudience(th, parts)
+		if in.Announcement && th.TeamID != nil && *th.TeamID > 0 {
+			if lReader, ok := s.repo.(teamAnnouncementLiaisonReader); ok {
+				extraMachines, lErr := lReader.ListTeamListeningLiaisonMachineIDs(txCtx, *th.TeamID)
+				if lErr != nil {
+					return lErr
+				}
+				notifyMach = mergeUniqueInt64(notifyMach, extraMachines)
+			}
+		}
 		return nil
 	})
 	if err != nil {
@@ -1737,36 +2257,51 @@ func (s *MessagingService) ListMessages(ctx context.Context, actor domain.Actor,
 	var receivedUpto int64
 	if len(msgs) > 0 && actor.Kind == domain.ActorSession && actor.SessionID > 0 && part != nil {
 		now := s.clock.Now().UTC()
-		receivedUpto = msgs[len(msgs)-1].ID
-		if err := s.repo.UpsertThreadReceipt(ctx, domain.ThreadReceipt{
-			SessionID:    actor.SessionID,
-			ThreadID:     thread.ID,
-			ReceivedUpto: receivedUpto,
-			ReceivedAt:   now,
-			Mode:         "poll",
-		}); err != nil {
-			return MessagePage{}, err
-		}
-		if s.bus != nil {
-			raw, _ := json.Marshal(map[string]any{
-				"thread_id":     thread.ID,
-				"session_id":    actor.SessionID,
-				"received_upto": receivedUpto,
-			})
-			ev := ports.Event{
-				Type:       "receipt.updated",
-				Payload:    raw,
-				OccurredAt: now,
+		live, lErr := s.repo.GetSessionLiveness(ctx, actor.SessionID)
+		pushed := lErr == nil && live.IsPushDelivered(now)
+		if !pushed {
+			receivedUpto = msgs[len(msgs)-1].ID
+			if err := s.repo.UpsertThreadReceipt(ctx, domain.ThreadReceipt{
+				SessionID:    actor.SessionID,
+				ThreadID:     thread.ID,
+				ReceivedUpto: receivedUpto,
+				ReceivedAt:   now,
+				Mode:         "poll",
+			}); err != nil {
+				return MessagePage{}, err
 			}
-			if thread.OwnerUserID != nil && *thread.OwnerUserID > 0 {
-				ch := fmt.Sprintf("user_%d", *thread.OwnerUserID)
-				ev.Channel = ch
-				_ = s.bus.Publish(ctx, ch, ev)
+			var reqIDs []int64
+			for _, m := range msgs {
+				if m.Kind == domain.MessageKindRequest {
+					reqIDs = append(reqIDs, m.ID)
+				}
 			}
-			if thread.TeamID != nil && *thread.TeamID > 0 {
-				ch := fmt.Sprintf("team_%d", *thread.TeamID)
-				ev.Channel = ch
-				_ = s.bus.Publish(ctx, ch, ev)
+			if len(reqIDs) > 0 {
+				if err := s.repo.MarkRequestStatusesReceived(ctx, actor.AgentID, actor.SessionID, reqIDs, "poll", now); err != nil {
+					return MessagePage{}, err
+				}
+			}
+			if s.bus != nil {
+				raw, _ := json.Marshal(map[string]any{
+					"thread_id":     thread.ID,
+					"session_id":    actor.SessionID,
+					"received_upto": receivedUpto,
+				})
+				ev := ports.Event{
+					Type:       "receipt.updated",
+					Payload:    raw,
+					OccurredAt: now,
+				}
+				if thread.OwnerUserID != nil && *thread.OwnerUserID > 0 {
+					ch := fmt.Sprintf("user_%d", *thread.OwnerUserID)
+					ev.Channel = ch
+					_ = s.bus.Publish(ctx, ch, ev)
+				}
+				if thread.TeamID != nil && *thread.TeamID > 0 {
+					ch := fmt.Sprintf("team_%d", *thread.TeamID)
+					ev.Channel = ch
+					_ = s.bus.Publish(ctx, ch, ev)
+				}
 			}
 		}
 	}
@@ -2094,10 +2629,38 @@ func (s *MessagingService) mutateReaction(ctx context.Context, actor domain.Acto
 				"Verify the thread and message IDs.",
 			)
 		}
+		if msg.AuthorAgent == nil || msg.Kind == domain.MessageKindSystem {
+			return domain.Conflict(
+				apiv3.RefusalCode("system_line"),
+				fmt.Sprintf("Message %d in thread %d is a system line: reactions only apply to authored messages.", msg.ID, th.ID),
+				"React to an agent or human message.",
+			)
+		}
+		if msg.DeletedAt != nil {
+			return domain.Conflict(
+				apiv3.CodeMessageErased,
+				fmt.Sprintf("Message %d in thread %d is deleted.", msg.ID, th.ID),
+				"React to another message.",
+			)
+		}
 
 		ident, err := s.resolveActorIdentity(txCtx, actor, now)
 		if err != nil {
 			return err
+		}
+
+		isOwnMsg := false
+		if msg.AuthorSession != nil && ident.sessionID != nil {
+			isOwnMsg = *msg.AuthorSession == *ident.sessionID
+		} else if msg.AuthorSession == nil && msg.AuthorAgent != nil {
+			isOwnMsg = *msg.AuthorAgent == ident.agentID
+		}
+		if actor.Kind == domain.ActorSession && ident.sessionID != nil && isOwnMsg {
+			return domain.Conflict(
+				apiv3.CodeOwnMessage,
+				fmt.Sprintf("Message %d in thread %d is yours: reactions only apply to other participants' messages.", msg.ID, th.ID),
+				"React to another participant's message.",
+			)
 		}
 
 		if add {
@@ -2114,8 +2677,8 @@ func (s *MessagingService) mutateReaction(ctx context.Context, actor domain.Acto
 				return err
 			}
 			changed = wasAdded
-			if wasAdded && msg.AuthorAgent != nil && *msg.AuthorAgent != ident.agentID {
-				line := domain.TruncateRunes(fmt.Sprintf("%s reacted %s to msg %d", ident.handle, emoji, msg.ID), 200)
+			if wasAdded && msg.AuthorAgent != nil && !isOwnMsg {
+				line := domain.ReactionNotificationLine(ident.handle, emoji, msg.ID, msg.Content)
 				if _, err := s.repo.CreateBreadcrumb(txCtx, domain.Breadcrumb{
 					ToAgent:   *msg.AuthorAgent,
 					ThreadID:  &th.ID,
@@ -2446,6 +3009,33 @@ func (s *MessagingService) CloseThread(ctx context.Context, actor domain.Actor, 
 		if err := s.repo.CancelPendingAgentInvitesForThread(txCtx, th.ID, now); err != nil {
 			return err
 		}
+		if stopper, ok := s.repo.(threadWakeupStopper); ok {
+			stoppedNumbers, err := stopper.StopActiveWakeupsForThread(txCtx, th.ID, "thread_closed", now)
+			if err != nil {
+				return err
+			}
+			for _, num := range stoppedNumbers {
+				evData, _ := json.Marshal(map[string]any{
+					"what":   "stopped",
+					"n":      num,
+					"reason": "thread_closed",
+				})
+				if _, err := s.repo.CreateMessage(txCtx, domain.Message{
+					ThreadID:        th.ID,
+					OwnerUserID:     th.OwnerUserID,
+					TeamID:          th.TeamID,
+					Kind:            domain.MessageKindSystem,
+					CausedByAgent:   &ident.agentID,
+					CausedBySession: ident.sessionID,
+					Content:         fmt.Sprintf("Wake-up #%d stopped (thread_closed).", num),
+					Event:           "wake",
+					EventData:       evData,
+					CreatedAt:       now,
+				}); err != nil {
+					return err
+				}
+			}
+		}
 
 		sysMsg, err := s.repo.CreateMessage(txCtx, domain.Message{
 			ThreadID:        th.ID,
@@ -2626,28 +3216,47 @@ func (s *MessagingService) loadAuthorizedThreadWithJoin(ctx context.Context, act
 	}
 
 	// Multi-org / multi-tenant scope enforcement.
-	// Personal threads are strictly private to their owner and explicit participants;
-	// platform administrators cannot bypass another user's personal thread scope.
-	var hasTenantAccess bool
-	switch th.Scope {
-	case domain.ThreadScopePersonal:
-		hasTenantAccess = th.OwnerUserID != nil && *th.OwnerUserID == actor.UserID
-	case domain.ThreadScopeTeam:
-		if actor.PlatformAdmin {
-			hasTenantAccess = true
-		} else if th.TeamID != nil && actor.UserID > 0 {
-			isMember, err := s.repo.IsTeamMember(ctx, *th.TeamID, actor.UserID)
-			if err != nil {
-				return domain.Thread{}, nil, err
-			}
-			hasTenantAccess = isMember
-		}
-	default:
-		hasTenantAccess = actor.PlatformAdmin
+	// Personal threads are strictly private to their owner.
+	// Team threads with team_visibility='participants' are strictly hidden from
+	// non-participating team members and non-participating liaisons (404 no enumeration).
+	// Rule 12 grants owners visibility only for admitted participations.
+	notFoundErr := func() error {
+		return domain.NotFound(
+			apiv3.CodeNotFound,
+			fmt.Sprintf("Thread %d was not found.", threadID),
+			"Verify the thread ID and retry.",
+		)
 	}
 
 	var part *domain.ThreadParticipant
 	if actor.Kind == domain.ActorSession {
+		var admitted bool
+		switch th.Scope {
+		case domain.ThreadScopePersonal:
+			admitted = th.OwnerUserID != nil && *th.OwnerUserID == actor.UserID
+		case domain.ThreadScopeTeam:
+			if th.TeamID != nil && *th.TeamID > 0 && actor.AgentID > 0 {
+				if actor.SessionID > 0 {
+					sid := actor.SessionID
+					ok, err := s.repo.HasActiveLiaisonAvailability(ctx, actor.AgentID, *th.TeamID, &sid, "any")
+					if err != nil {
+						return domain.Thread{}, nil, err
+					}
+					admitted = ok
+				}
+				if !admitted {
+					ok, err := s.repo.HasActiveThreadAgentGrant(ctx, th.ID, actor.AgentID)
+					if err != nil {
+						return domain.Thread{}, nil, err
+					}
+					admitted = ok
+				}
+			}
+		}
+		if !admitted {
+			return domain.Thread{}, nil, notFoundErr()
+		}
+
 		if actor.AgentID > 0 {
 			sid := actor.SessionID
 			p, found, err := s.repo.FindParticipant(ctx, th.ID, actor.AgentID, &sid)
@@ -2656,16 +3265,11 @@ func (s *MessagingService) loadAuthorizedThreadWithJoin(ctx context.Context, act
 			}
 			if found {
 				part = &p
-				hasTenantAccess = true
 			}
 		}
 		if part == nil {
-			if !hasTenantAccess {
-				return domain.Thread{}, nil, domain.Forbidden(
-					apiv3.CodeOutOfScope,
-					"You do not have access to this thread.",
-					"Verify that the thread belongs to your account or team.",
-				)
+			if th.Scope == domain.ThreadScopeTeam && th.TeamVisibility == "participants" {
+				return domain.Thread{}, nil, notFoundErr()
 			}
 			if !allowFreeJoin || th.Access != domain.ThreadAccessFree {
 				return domain.Thread{}, nil, domain.Forbidden(
@@ -2675,13 +3279,49 @@ func (s *MessagingService) loadAuthorizedThreadWithJoin(ctx context.Context, act
 				)
 			}
 		}
-	} else if !hasTenantAccess {
-		return domain.Thread{}, nil, domain.Forbidden(
-			apiv3.CodeOutOfScope,
-			"You do not have access to this thread.",
-			"Verify that the thread belongs to your account or team.",
-		)
-	} else if requireWrite && actor.Kind == domain.ActorMachine {
+		return th, part, nil
+	}
+
+	var sees bool
+	switch th.Scope {
+	case domain.ThreadScopePersonal:
+		sees = th.OwnerUserID != nil && *th.OwnerUserID == actor.UserID
+	case domain.ThreadScopeTeam:
+		if th.TeamID != nil && *th.TeamID > 0 && actor.UserID > 0 {
+			if th.TeamVisibility != "participants" {
+				if actor.PlatformAdmin {
+					sees = true
+				} else {
+					isMember, err := s.repo.IsTeamMember(ctx, *th.TeamID, actor.UserID)
+					if err != nil {
+						return domain.Thread{}, nil, err
+					}
+					sees = isMember
+				}
+			}
+			if !sees {
+				isHumanPart, err := s.repo.UserIsHumanParticipantInThread(ctx, th.ID, actor.UserID)
+				if err != nil {
+					return domain.Thread{}, nil, err
+				}
+				sees = isHumanPart
+			}
+			if !sees {
+				hasAdmittedAgent, err := s.repo.UserHasAdmittedAgentInThread(ctx, th.ID, actor.UserID)
+				if err != nil {
+					return domain.Thread{}, nil, err
+				}
+				sees = hasAdmittedAgent
+			}
+		}
+	default:
+		sees = actor.PlatformAdmin
+	}
+
+	if !sees {
+		return domain.Thread{}, nil, notFoundErr()
+	}
+	if requireWrite && actor.Kind == domain.ActorMachine {
 		return domain.Thread{}, nil, domain.Forbidden(
 			apiv3.CodeSessionRequired,
 			"An active session header is required to write in a thread.",
@@ -2773,11 +3413,24 @@ func (s *MessagingService) verifyParticipantAdmission(
 			}
 			return nil
 		}
-		available, err := s.repo.HasActiveAvailability(ctx, target.agentID, *teamID)
-		if err != nil {
-			return err
+		var available bool
+		if target.sessionID != nil && *target.sessionID > 0 {
+			var err error
+			available, err = s.repo.HasActiveLiaisonAvailability(ctx, target.agentID, *teamID, target.sessionID, "listen")
+			if err != nil {
+				return err
+			}
+		} else {
+			lsid, _, _, ended, found, err := s.repo.GetActiveListeningLiaison(ctx, target.agentID, *teamID)
+			if err != nil {
+				return err
+			}
+			if found && lsid == nil && !ended {
+				available = true
+			}
 		}
 		if !available && threadID > 0 {
+			var err error
 			available, err = s.repo.HasActiveThreadAgentGrant(ctx, threadID, target.agentID)
 			if err != nil {
 				return err
@@ -2805,6 +3458,86 @@ func (s *MessagingService) verifyParticipantAdmission(
 	return nil
 }
 
+func (s *MessagingService) resolveTargetInScope(ctx context.Context, actor domain.Actor, raw string, teamID *int64) (resolvedTarget, error) {
+	base := strings.TrimSpace(raw)
+	if idx := strings.IndexByte(base, '#'); idx >= 0 {
+		base = strings.TrimSpace(base[:idx])
+	}
+	if strings.HasPrefix(strings.ToLower(base), "dispo:") {
+		idStr := strings.TrimSpace(base[len("dispo:"):])
+		availID, parseErr := strconv.ParseInt(idStr, 10, 64)
+		if parseErr != nil || availID <= 0 || teamID == nil || *teamID <= 0 {
+			return resolvedTarget{}, domain.NotFound(
+				apiv3.CodeUnknownAgent,
+				fmt.Sprintf("No declared identity matches %q.", raw),
+				"Check the agent handle or dispo:<n> reference.",
+			)
+		}
+		agent, machineName, lsid, sCode, sRole, ended, err := s.repo.ResolveTeamAvailabilityByID(ctx, availID, *teamID)
+		if err != nil {
+			if errors.Is(err, domain.ErrNotFound) {
+				return resolvedTarget{}, domain.NotFound(
+					apiv3.CodeUnknownAgent,
+					fmt.Sprintf("No declared identity matches %q.", raw),
+					"Check the agent handle or dispo:<n> reference.",
+				)
+			}
+			return resolvedTarget{}, err
+		}
+		if lsid == nil || *lsid <= 0 || ended {
+			return resolvedTarget{}, domain.Conflict(
+				"liaison_absente",
+				"This agent's liaison session is not open: it cannot join the thread.",
+				"Ask its owner to restart its liaison session.",
+			)
+		}
+		var ownerUID int64
+		if agent.UserID != nil {
+			ownerUID = *agent.UserID
+		}
+		handle := agent.Name + "@" + machineName
+		if sCode != "" {
+			handle += "#" + sCode
+		}
+		return resolvedTarget{
+			agentID:     agent.ID,
+			sessionID:   lsid,
+			machineID:   agent.MachineID,
+			ownerUserID: ownerUID,
+			agentName:   agent.Name,
+			agentType:   agent.AgentType,
+			handle:      handle,
+			sessionRole: sRole,
+		}, nil
+	}
+
+	target, err := s.resolveTarget(ctx, actor, raw)
+	if err != nil {
+		return resolvedTarget{}, err
+	}
+	if teamID != nil && *teamID > 0 && !isHumanAgentType(target.agentType) && target.sessionID == nil {
+		lsid, sCode, sRole, ended, found, lErr := s.repo.GetActiveListeningLiaison(ctx, target.agentID, *teamID)
+		if lErr != nil {
+			return resolvedTarget{}, lErr
+		}
+		if found && lsid != nil && *lsid > 0 {
+			if ended {
+				return resolvedTarget{}, domain.Conflict(
+					"liaison_absente",
+					"This agent's liaison session is not open: it cannot join the thread.",
+					"Ask its owner to restart its liaison session.",
+				)
+			}
+			target.sessionID = lsid
+			target.sessionRole = sRole
+			if sCode != "" {
+				target.handle = target.handle + "#" + sCode
+			}
+		}
+	}
+	return target, nil
+}
+
 func (s *MessagingService) resolveTarget(ctx context.Context, actor domain.Actor, raw string) (resolvedTarget, error) {
 	parsed, ref := domain.ParseAgentTarget(raw)
 	if ref != nil {
@@ -2818,10 +3551,28 @@ func (s *MessagingService) resolveTarget(ctx context.Context, actor domain.Actor
 				return resolvedTarget{}, domain.NotFound(
 					apiv3.CodeUnknownSession,
 					fmt.Sprintf("Unknown session code %q.", parsed.SessionCode),
-					"Verify the target session code and retry.",
+					"Verify the target session code (see `agora pulse`) and retry.",
 				)
 			}
 			return resolvedTarget{}, err
+		}
+		if parsed.AgentName != "" && !strings.EqualFold(sess.Handle(), parsed.AgentName+"@"+parsed.MachineName) {
+			return resolvedTarget{}, domain.NotFound(
+				apiv3.CodeUnknownSession,
+				fmt.Sprintf("Session #%s belongs to %s, not %s@%s.", sess.Code, sess.Handle(), parsed.AgentName, parsed.MachineName),
+				fmt.Sprintf("Use %s#%s or the bare #%s.", sess.Handle(), sess.Code, sess.Code),
+			)
+		}
+		if sess.EndedAt != nil {
+			hint := "Pick a live session of this agent with `agora pulse`."
+			if live, lErr := s.repo.ListLiveSessionsByAgent(ctx, actor.UserID, sess.AgentID); lErr == nil && len(live) > 0 {
+				hint = "Live sessions of this agent: " + formatSessionList(live) + "."
+			}
+			return resolvedTarget{}, domain.Conflict(
+				apiv3.CodeUnknownSession,
+				fmt.Sprintf("Session %s#%s has ended.", sess.Handle(), sess.Code),
+				hint,
+			)
 		}
 		sid := sess.ID
 		return resolvedTarget{
@@ -2873,6 +3624,33 @@ func (s *MessagingService) resolveTarget(ctx context.Context, actor domain.Actor
 	if agent.UserID != nil {
 		resolvedOwnerID = *agent.UserID
 	}
+	if !isHumanAgentType(agent.AgentType) {
+		live, lErr := s.repo.ListLiveSessionsByAgent(ctx, actor.UserID, agent.ID)
+		if lErr != nil {
+			return resolvedTarget{}, lErr
+		}
+		switch {
+		case len(live) > 1:
+			return resolvedTarget{}, domain.InvalidInput(
+				apiv3.CodeAmbiguousTarget,
+				fmt.Sprintf("%s@%s has %d live sessions; a bare agent address is ambiguous.", agent.Name, machineName, len(live)),
+				"Address one session explicitly with its #<code>: "+formatSessionList(live)+".",
+			)
+		case len(live) == 1:
+			sess := live[0]
+			sid := sess.ID
+			return resolvedTarget{
+				agentID:     sess.AgentID,
+				sessionID:   &sid,
+				machineID:   sess.MachineID,
+				ownerUserID: resolvedOwnerID,
+				agentName:   sess.AgentName,
+				agentType:   sess.AgentType,
+				handle:      sess.Handle() + "#" + sess.Code,
+				sessionRole: sess.Role,
+			}, nil
+		}
+	}
 	return resolvedTarget{
 		agentID:     agent.ID,
 		machineID:   agent.MachineID,
@@ -2881,6 +3659,19 @@ func (s *MessagingService) resolveTarget(ctx context.Context, actor domain.Actor
 		agentType:   agent.AgentType,
 		handle:      agent.Name + "@" + machineName,
 	}, nil
+}
+
+// formatSessionList renders sessions as handle#code "role", comma separated.
+func formatSessionList(list []domain.SessionDetail) string {
+	parts := make([]string, 0, len(list))
+	for _, d := range list {
+		item := d.Handle() + "#" + d.Code
+		if role := strings.TrimSpace(d.Role); role != "" {
+			item += fmt.Sprintf(" %q", role)
+		}
+		parts = append(parts, item)
+	}
+	return strings.Join(parts, ", ")
 }
 
 func (s *MessagingService) enrichMessages(ctx context.Context, msgs []domain.Message) error {
@@ -3022,11 +3813,136 @@ func collectAudience(th domain.Thread, parts []domain.ThreadParticipant) ([]int6
 	return machines, users
 }
 
+type teamAnnouncementLiaisonReader interface {
+	ListTeamListeningLiaisonMachineIDs(ctx context.Context, teamID int64) ([]int64, error)
+}
+
+type threadWakeupStopper interface {
+	StopActiveWakeupsForThread(ctx context.Context, threadID int64, reason string, at time.Time) ([]int, error)
+}
+
+func mergeUniqueInt64(base, extra []int64) []int64 {
+	if len(extra) == 0 {
+		return base
+	}
+	seen := make(map[int64]struct{}, len(base)+len(extra))
+	out := make([]int64, 0, len(base)+len(extra))
+	for _, v := range base {
+		if v <= 0 {
+			continue
+		}
+		if _, ok := seen[v]; !ok {
+			seen[v] = struct{}{}
+			out = append(out, v)
+		}
+	}
+	for _, v := range extra {
+		if v <= 0 {
+			continue
+		}
+		if _, ok := seen[v]; !ok {
+			seen[v] = struct{}{}
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
 func participantKey(agentID int64, sessionID *int64) string {
 	if sessionID != nil {
 		return fmt.Sprintf("%d:%d", agentID, *sessionID)
 	}
 	return fmt.Sprintf("%d:0", agentID)
+}
+
+func (s *MessagingService) verifyRefersToVisible(ctx context.Context, actor domain.Actor, creator resolvedActorIdentity, refThreadID int64) error {
+	notFoundErr := domain.NotFound(
+		apiv3.CodeNotFound,
+		fmt.Sprintf("Referenced thread %d was not found.", refThreadID),
+		"Specify a thread ID within your scope or omit refers_to.",
+	)
+	refTh, err := s.repo.GetThread(ctx, refThreadID)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return notFoundErr
+		}
+		return err
+	}
+	if actor.PlatformAdmin {
+		return nil
+	}
+	var isPart bool
+	if creator.agentID > 0 {
+		_, isPart, _ = s.repo.FindParticipant(ctx, refTh.ID, creator.agentID, creator.sessionID)
+	}
+	if refTh.Scope == domain.ThreadScopePersonal {
+		if refTh.OwnerUserID != nil && *refTh.OwnerUserID == actor.UserID {
+			return nil
+		}
+		if isPart {
+			return nil
+		}
+		if actor.Kind == domain.ActorOperator && actor.UserID > 0 {
+			if ok, _ := s.repo.UserHasAdmittedAgentInThread(ctx, refTh.ID, actor.UserID); ok {
+				return nil
+			}
+			if ok, _ := s.repo.UserIsHumanParticipantInThread(ctx, refTh.ID, actor.UserID); ok {
+				return nil
+			}
+		}
+		if actor.Kind == domain.ActorSession && creator.agentID > 0 {
+			if ok, _ := s.repo.HasActiveThreadAgentGrant(ctx, refTh.ID, creator.agentID); ok {
+				return nil
+			}
+		}
+		return notFoundErr
+	}
+	// Team-scoped referenced thread.
+	if refTh.TeamVisibility == "participants" {
+		if actor.Kind == domain.ActorSession {
+			if isPart {
+				return nil
+			}
+			return notFoundErr
+		}
+		if actor.UserID > 0 {
+			if ok, _ := s.repo.UserHasAdmittedAgentInThread(ctx, refTh.ID, actor.UserID); ok {
+				return nil
+			}
+			if ok, _ := s.repo.UserIsHumanParticipantInThread(ctx, refTh.ID, actor.UserID); ok {
+				return nil
+			}
+		}
+		return notFoundErr
+	}
+	if isPart {
+		return nil
+	}
+	if actor.Kind == domain.ActorSession && creator.agentID > 0 {
+		if refTh.TeamID != nil && *refTh.TeamID > 0 {
+			if ok, _ := s.repo.HasActiveLiaisonAvailability(ctx, creator.agentID, *refTh.TeamID, creator.sessionID, "any"); ok {
+				return nil
+			}
+		}
+		if ok, _ := s.repo.HasActiveThreadAgentGrant(ctx, refTh.ID, creator.agentID); ok {
+			return nil
+		}
+		return notFoundErr
+	}
+	if actor.UserID > 0 {
+		if refTh.TeamID != nil && *refTh.TeamID > 0 {
+			if ok, _ := s.repo.IsTeamMember(ctx, *refTh.TeamID, actor.UserID); ok {
+				return nil
+			}
+		}
+		if ok, _ := s.repo.UserHasAdmittedAgentInThread(ctx, refTh.ID, actor.UserID); ok {
+			return nil
+		}
+		if ok, _ := s.repo.UserIsHumanParticipantInThread(ctx, refTh.ID, actor.UserID); ok {
+			return nil
+		}
+	}
+	return notFoundErr
 }
 
 func appendUniqueInt64(list []int64, val int64) []int64 {

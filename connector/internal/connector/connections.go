@@ -122,7 +122,7 @@ func (c *Connector) ConnectionsLoop() {
 				agedAt = now
 			default:
 				if !inError {
-					c.Journal("connexions : " + err.Error())
+					c.Journal("connections: " + err.Error())
 				}
 				inError = true
 			}

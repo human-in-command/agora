@@ -9,7 +9,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
-const js = (f) => fileURLToPath(new URL(`../../sentinel_agora/v2/static/js/${f}`, import.meta.url));
+const js = (f) => fileURLToPath(new URL(`../../web/js/${f}`, import.meta.url));
 const D = await import(js('all-documents-pure.js'));
 const P = await import(js('documents-pure.js'));
 
@@ -109,20 +109,20 @@ const doc = (sur) => item({
 
 test('état de la vue : valeurs connues seulement, changer de puce oublie auteur et fil', () => {
   assert.deepEqual(D.viewState(null),
-    { vue: 'pour_moi', forme: '', periode: '', auteur: '', fil: '', groupe: 'fil' });
-  assert.deepEqual(D.viewState({ vue: 'x', forme: 'y', periode: 'z', groupe: 'w', fil: '../', auteur: 3 }),
+    { vue: 'pour_moi', periode: '', auteur: '', fil: '', groupe: 'fil' });
+  assert.deepEqual(D.viewState({ vue: 'x', periode: 'z', groupe: 'w', fil: '../', auteur: 3 }),
     D.viewState(null));
-  const e = D.viewState({ vue: 'notes', forme: 'assemblage', auteur: 'a', fil: 98, periode: '7j', groupe: 'auteur' });
+  const e = D.viewState({ vue: 'notes', auteur: 'a', fil: 98, periode: '7j', groupe: 'auteur' });
   assert.equal(e.fil, '98');
   assert.equal(D.activeFilter(e), true);
   assert.deepEqual(D.chooseView(e, 'ranges'),
-    { vue: 'ranges', forme: 'assemblage', periode: '7j', auteur: '', fil: '', groupe: 'auteur' });
+    { vue: 'ranges', periode: '7j', auteur: '', fil: '', groupe: 'auteur' });
   assert.deepEqual(D.chooseView(e, 'inconnue'), e);
-  assert.deepEqual(D.unfiltered(e), { ...e, forme: '', periode: '', auteur: '', fil: '' });
+  assert.deepEqual(D.unfiltered(e), { ...e, periode: '', auteur: '', fil: '' });
   assert.equal(D.activeFilter({ groupe: 'date' }), false);
 });
 
-test('filtres : forme, auteur, fil, période (Paris), cumulés', () => {
+test('filtres : auteur, fil, période (Paris), cumulés', () => {
   const xs = [
     doc({ id: 1, thread_id: 98, activity_at: '2026-10-10T07:00:00Z' }),
     doc({ id: 2, thread_id: 98, blocks: 6, author: 'agora-claude', activity_at: '2026-10-05T07:00:00Z' }),
@@ -130,14 +130,12 @@ test('filtres : forme, auteur, fil, période (Paris), cumulés', () => {
   ];
   const ids = (e) => D.filterBy(xs, e, MAINTENANT).map((i) => i.id);
   assert.deepEqual(ids({}), [1, 2, 3]);
-  assert.deepEqual(ids({ forme: 'assemblage' }), [2, 3]);
-  assert.deepEqual(ids({ forme: 'document' }), [1]);
   assert.deepEqual(ids({ auteur: 'agora-claude' }), [2]);
   assert.deepEqual(ids({ auteur: D.NO_AUTHOR }), [3]);
   assert.deepEqual(ids({ fil: '98' }), [1, 2]);
   assert.deepEqual(ids({ periode: 'jour' }), [1]);
   assert.deepEqual(ids({ periode: '7j' }), [1, 2]);
-  assert.deepEqual(ids({ periode: '30j', fil: 98, forme: 'assemblage' }), [2]);
+  assert.deepEqual(ids({ periode: '30j', fil: 98, auteur: 'agora-claude' }), [2]);
   // midnight in Paris: 22:30 UTC on the 9th is already the 10th
   assert.equal(D.inPeriod('2026-10-09T22:30:00Z', 'jour', MAINTENANT), true);
   assert.equal(D.inPeriod('2026-10-09T21:30:00Z', 'jour', MAINTENANT), false);

@@ -1,7 +1,7 @@
 // the "Terminer les N" button of the À nettoyer group, on the phone.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanButton } from '../../sentinel_agora/v2/static/js/sessions-pure.js';
+import { cleanButton } from '../../web/js/sessions-pure.js';
 
 test('N compte celles dont la fin peut partir', () => {
   const b = cleanButton(['process', 'process', 'agora_only', 'non', 'demandee']);

@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
 const CHEMIN_MESSAGES = fileURLToPath(
-  new URL('../../sentinel_agora/v2/static/js/messages.js', import.meta.url));
+  new URL('../../web/js/messages.js', import.meta.url));
 const KATEX_JS = '/static/vendor/katex/katex.min.js';
 const KATEX_CSS = '/static/vendor/katex/katex.min.css';
 
@@ -151,7 +151,7 @@ function mondeNeuf() {
 // single instance, that of messages.js), like the browser: the app <-> noyau cycle
 // only resolves well from its entry point ($ otherwise in TDZ).
 const CHEMIN_APP = fileURLToPath(
-  new URL('../../sentinel_agora/v2/static/js/app.js', import.meta.url));
+  new URL('../../web/js/app.js', import.meta.url));
 let mondes = 0;
 async function monterMessages() {
   if (mondes === 0) await import(CHEMIN_APP);

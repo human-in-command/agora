@@ -161,6 +161,8 @@ type RepositoryPresence struct {
 	Measured     MeasuredPresence
 	MeasuredAt   *time.Time
 	MeasuredBy   string
+	// MachineOnline reports whether the machine's connector or an open session reported recently.
+	MachineOnline bool
 }
 
 // SheetDiffEntry records one changed field between two sheet versions.
@@ -271,6 +273,9 @@ type PublishedService struct {
 	PublishedBy           string
 	WithdrawnAt           *time.Time
 	WithdrawnBy           string
+	// External marks the stripped catalog view served to teammates and liaisons;
+	// repository linkage and exposure data are never carried by such a service.
+	External bool
 }
 
 // RepositoryMandate represents an owner-only delegation scope for a repository.
@@ -1479,7 +1484,49 @@ func ComputeSheetDiff(before, after *RepositorySheetVersion) []SheetDiffEntry {
 	if bKey != aKey {
 		diffs = append(diffs, SheetDiffEntry{Field: "project_key", Before: before.ProjectKey, After: after.ProjectKey})
 	}
+	bRefs, aRefs := normalizeDiffReferences(before.References), normalizeDiffReferences(after.References)
+	if !equalStringSlices(refKeys(bRefs), refKeys(aRefs)) {
+		diffs = append(diffs, SheetDiffEntry{Field: "references", Before: bRefs, After: aRefs})
+	}
 	return diffs
+}
+
+// diffReference is the comparable projection of a sheet reference used in diffs.
+type diffReference struct {
+	Topic             string `json:"topic"`
+	TargetDisplayName string `json:"target_display_name"`
+	Note              string `json:"note"`
+}
+
+func normalizeDiffReferences(in []ReferenceEntry) []diffReference {
+	out := make([]diffReference, 0, len(in))
+	for _, r := range in {
+		out = append(out, diffReference{Topic: r.Topic, TargetDisplayName: r.TargetDisplayName, Note: r.Note})
+	}
+	return out
+}
+
+func refKeys(in []diffReference) []string {
+	out := make([]string, 0, len(in))
+	for _, r := range in {
+		out = append(out, r.Topic+"\x00"+r.TargetDisplayName+"\x00"+r.Note)
+	}
+	return out
+}
+
+// IsDisputeOverdue reports whether a disputed sheet has had no follow-up for at least
+// ProjectDisputeEscalationDays.
+func IsDisputeOverdue(mark string, markAt *time.Time, now time.Time) bool {
+	if mark != "disputed" || markAt == nil {
+		return false
+	}
+	return now.Sub(*markAt) >= time.Duration(ProjectDisputeEscalationDays)*24*time.Hour
+}
+
+// ForgeAlias maps an alias forge host to its canonical host.
+type ForgeAlias struct {
+	AliasHost     string
+	CanonicalHost string
 }
 
 func equalStringSlices(a, b []string) bool {
@@ -1964,4 +2011,205 @@ func CheckHumanOperatorOnly(actor Actor, code apiv3.RefusalCode, why, whatToDo s
 		return Forbidden(code, why, whatToDo)
 	}
 	return nil
+}
+
+// IsRepositoryIgnored reports whether a session's repository matches a machine's
+// ignored-repositories list. Keys containing a slash are filesystem paths that match
+// the repository root or working directory (or anything below them); bare keys match
+// folder names case-insensitively.
+func IsRepositoryIgnored(ignoredKeys []string, repoRoot, cwd, repoName string) bool {
+	normRoot := normalizeFSPath(repoRoot)
+	normCWD := normalizeFSPath(cwd)
+	base := func(p string) string {
+		if idx := strings.LastIndex(p, "/"); idx >= 0 {
+			return p[idx+1:]
+		}
+		return p
+	}
+	names := map[string]bool{}
+	for _, n := range []string{repoName, base(normRoot), base(normCWD)} {
+		n = strings.ToLower(strings.TrimSpace(n))
+		if n == "" || n == "aucun" || n == "none" {
+			continue
+		}
+		names[n] = true
+	}
+	for _, raw := range ignoredKeys {
+		key := normalizeFSPath(raw)
+		if key == "" {
+			continue
+		}
+		if strings.Contains(key, "/") {
+			kLow := strings.ToLower(key)
+			for _, cand := range []string{normRoot, normCWD} {
+				if cand == "" {
+					continue
+				}
+				cLow := strings.ToLower(cand)
+				if cLow == kLow || strings.HasPrefix(cLow, kLow+"/") {
+					return true
+				}
+			}
+		} else if names[strings.ToLower(key)] {
+			return true
+		}
+	}
+	return false
+}
+
+// EndOfSessionRepoView is the repository state needed by the end-of-session decision.
+type EndOfSessionRepoView struct {
+	ID             int64
+	DisplayName    string
+	Status         string
+	CurrentVersion int
+}
+
+// EndOfSessionInput gathers the facts evaluated by EndOfSessionDecision.
+type EndOfSessionInput struct {
+	IsLiaison              bool
+	MergedOnMain           bool
+	AlreadyAsked           bool
+	AlreadyUpdatedInSession bool
+	Repo                   *EndOfSessionRepoView
+	MainBranch             string
+	CommandAccess          bool
+}
+
+// EndOfSessionDecision is the outcome of the end-of-session repository question.
+type EndOfSessionDecision struct {
+	Ask            bool
+	Reason         string
+	RepositoryID   int64
+	DisplayName    string
+	CurrentVersion int
+	Question       string
+	// Describe, Edit and Verify are the ready-to-use actions suggested to the session.
+	Describe string
+	Edit     string
+	Verify   string
+}
+
+// EndOfSessionDecide decides whether to ask the end-of-session repository question.
+// It only fires for a non-liaison session that merged work onto the main branch of an
+// active, tracked repository whose sheet the session has not already touched.
+func EndOfSessionDecide(in EndOfSessionInput) EndOfSessionDecision {
+	switch {
+	case in.AlreadyAsked:
+		return EndOfSessionDecision{Reason: "already_asked"}
+	case in.IsLiaison:
+		return EndOfSessionDecision{Reason: "liaison"}
+	case !in.MergedOnMain:
+		return EndOfSessionDecision{Reason: "not_merged"}
+	case in.Repo == nil:
+		return EndOfSessionDecision{Reason: "no_repository"}
+	}
+	status := in.Repo.Status
+	if status == "" {
+		status = "active"
+	}
+	if status == "archived" {
+		return EndOfSessionDecision{Reason: "archived"}
+	}
+	if in.AlreadyUpdatedInSession {
+		return EndOfSessionDecision{Reason: "already_updated"}
+	}
+	name := strings.TrimSpace(in.Repo.DisplayName)
+	branch := strings.TrimSpace(in.MainBranch)
+	if branch == "" {
+		branch = "main"
+	}
+	id := in.Repo.ID
+	dec := EndOfSessionDecision{
+		Ask:            true,
+		RepositoryID:   id,
+		DisplayName:    name,
+		CurrentVersion: in.Repo.CurrentVersion,
+	}
+	if in.CommandAccess {
+		dec.Describe = fmt.Sprintf(`agora projects describe %s --title "..." --mission "..."`, name)
+		dec.Edit = fmt.Sprintf("agora projects edit %s ...", name)
+		dec.Verify = fmt.Sprintf("agora projects verify %s", name)
+	} else {
+		dec.Describe = fmt.Sprintf("PUT /api/v3/projects/%d/sheet", id)
+		dec.Edit = dec.Describe
+		dec.Verify = fmt.Sprintf("POST /api/v3/projects/%d/verify", id)
+	}
+	switch {
+	case in.Repo.CurrentVersion <= 0 && in.CommandAccess:
+		dec.Question = fmt.Sprintf("Work was merged into `%s` in `%s`, which has no directory sheet yet. Describe what this project does with `%s`.", branch, name, dec.Describe)
+	case in.Repo.CurrentVersion <= 0:
+		dec.Question = fmt.Sprintf("Work was merged into `%s` in `%s`, which has no directory sheet yet. Write its sheet via %s.", branch, name, dec.Describe)
+	case in.CommandAccess:
+		dec.Question = fmt.Sprintf("Work was merged into `%s` in `%s`. Does your work change what this project does? Update its sheet (`agora projects edit %s ...`), confirm it (`agora projects verify %s`), or continue if nothing changed.", branch, name, name, name)
+	default:
+		dec.Question = fmt.Sprintf("Work was merged into `%s` in `%s`. Does your work change what this project does? Update %s or confirm with %s.", branch, name, dec.Edit, dec.Verify)
+	}
+	return dec
+}
+
+// RepositoryEndContext holds the persisted facts about a session needed to decide the
+// end-of-session repository question.
+type RepositoryEndContext struct {
+	IsLiaison bool
+	Repo      *EndOfSessionRepoView
+	// Touched is true when the session already wrote a sheet version or verified the sheet.
+	Touched bool
+}
+
+// ValidServiceStates lists the lifecycle states of a published service.
+var ValidServiceStates = map[string]bool{"draft": true, "published": true, "withdrawn": true}
+
+// ProjectExternalService strips a published service down to its external catalog view.
+// It never carries the repository linkage, exposure measurements, exposure audit or
+// internal author metadata.
+func ProjectExternalService(s PublishedService) PublishedService {
+	return PublishedService{
+		ID:             s.ID,
+		PublicName:     s.PublicName,
+		Description:    s.Description,
+		AudienceKind:   s.AudienceKind,
+		AudienceTarget: s.AudienceTarget,
+		State:          s.State,
+		PublishedAt:    s.PublishedAt,
+		External:       true,
+	}
+}
+
+// TeamInfo identifies a team by id and name.
+type TeamInfo struct {
+	ID   int64
+	Name string
+}
+
+// Default liveness windows for IsMachineOnline.
+const (
+	MachineConnectorWindow = 90 * time.Second
+	MachineSessionWindow   = 180 * time.Second
+)
+
+// MachineLiveness holds the latest connector measurement and open-session heartbeat of a machine.
+type MachineLiveness struct {
+	ConnectorSeenAt *time.Time
+	SessionSeenAt   *time.Time
+}
+
+// IsMachineOnline reports whether a machine's connector or one of its open sessions reported
+// within its live window.
+func IsMachineOnline(l MachineLiveness, now time.Time, connectorWindow, sessionWindow time.Duration) bool {
+	if l.ConnectorSeenAt != nil && now.Sub(*l.ConnectorSeenAt) <= connectorWindow {
+		return true
+	}
+	if l.SessionSeenAt != nil && now.Sub(*l.SessionSeenAt) <= sessionWindow {
+		return true
+	}
+	return false
+}
+
+// AgentThreadRow is a thread joined by an agent, used for per-repository activity scoring.
+type AgentThreadRow struct {
+	AgentID        int64
+	ThreadID       int64
+	State          string
+	LastActivityAt time.Time
 }

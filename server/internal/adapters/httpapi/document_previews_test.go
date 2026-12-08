@@ -12,18 +12,16 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"os/exec"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
 	"unicode/utf8"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"agora/server/internal/adapters/postgres"
 	"agora/server/internal/app"
 	"agora/server/internal/domain"
+	"agora/server/internal/testpg"
 )
 
 func TestBuildDeckExcerpt(t *testing.T) {
@@ -110,59 +108,8 @@ func makeTinyPNGBytes(t *testing.T) []byte {
 }
 
 func TestDocumentPreviewsAndAttachmentParentBadges(t *testing.T) {
-	if _, err := exec.LookPath("docker"); err != nil {
-		t.Skip("docker not available")
-	}
-	if err := exec.Command("docker", "info").Run(); err != nil {
-		t.Skip("docker daemon not running")
-	}
-
-	const pgPass = "doc_preview_pass"
-	pgOut, err := exec.Command(
-		"docker", "run", "--rm", "-d", "-P",
-		"-e", "POSTGRES_USER=agora",
-		"-e", "POSTGRES_PASSWORD="+pgPass,
-		"-e", "POSTGRES_DB=agora_doc_preview",
-		"postgres:17-alpine",
-		"-c", "fsync=off", "-c", "synchronous_commit=off",
-	).CombinedOutput()
-	if err != nil {
-		t.Skipf("failed to start postgres container: %v (%s)", err, strings.TrimSpace(string(pgOut)))
-	}
-	pgContainer := strings.TrimSpace(string(pgOut))
-	t.Cleanup(func() { _ = exec.Command("docker", "rm", "-f", pgContainer).Run() })
-
-	pgPortOut, err := exec.Command("docker", "port", pgContainer, "5432/tcp").CombinedOutput()
-	if err != nil {
-		t.Fatalf("docker port: %v (%s)", err, string(pgPortOut))
-	}
-	pgAddr := strings.TrimSpace(strings.Split(strings.TrimSpace(string(pgPortOut)), "\n")[0])
-	if strings.HasPrefix(pgAddr, "0.0.0.0:") {
-		pgAddr = "127.0.0.1:" + strings.TrimPrefix(pgAddr, "0.0.0.0:")
-	} else if strings.HasPrefix(pgAddr, "[::]:") {
-		pgAddr = "127.0.0.1:" + strings.TrimPrefix(pgAddr, "[::]:")
-	}
-	dsn := fmt.Sprintf("postgres://agora:%s@%s/agora_doc_preview?sslmode=disable", pgPass, pgAddr)
-
 	ctx := context.Background()
-	var pool *pgxpool.Pool
-	deadline := time.Now().Add(30 * time.Second)
-	for time.Now().Before(deadline) {
-		p, pErr := postgres.NewPool(ctx, dsn)
-		if pErr == nil {
-			pool = p
-			break
-		}
-		time.Sleep(250 * time.Millisecond)
-	}
-	if pool == nil {
-		t.Fatalf("postgres container did not become ready in time")
-	}
-	t.Cleanup(pool.Close)
-
-	if err := postgres.Migrate(ctx, pool); err != nil {
-		t.Fatalf("postgres.Migrate: %v", err)
-	}
+	pool := testpg.NewDatabase(t)
 
 	clk := &controllableDeckClock{now: time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)}
 	txMgr := postgres.NewTxManager(pool)
@@ -526,6 +473,53 @@ func TestDocumentPreviewsAndAttachmentParentBadges(t *testing.T) {
 		}
 		if _, exists := mStand["document_title"]; exists {
 			t.Fatalf("GET %s: standalone attachment %d must omit document_title, got %#v", path, standaloneAttID, mStand["document_title"])
+		}
+	}
+
+	// 4. Verify GET /api/v3/threads/{t}/documents and GET /api/v3/ui/threads/{t}/documents
+	// consistently populate preview_attachment_ids and excerpt.
+	recDepDoc := callJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/documents", threadID), agentActor, map[string]any{
+		"title":   "Release Notes",
+		"content": "# Summary\n\nUnified **document** previews with `clean` excerpts.",
+	})
+	if recDepDoc.Code != http.StatusCreated {
+		t.Fatalf("POST /documents: status=%d body=%s", recDepDoc.Code, recDepDoc.Body.String())
+	}
+	var depDocOut map[string]any
+	_ = json.Unmarshal(recDepDoc.Body.Bytes(), &depDocOut)
+	docID := int64(depDocOut["id"].(float64))
+
+	for _, path := range []string{
+		fmt.Sprintf("/api/v3/threads/%d/documents", threadID),
+		fmt.Sprintf("/api/v3/ui/threads/%d/documents", threadID),
+	} {
+		recDocs := callJSON(http.MethodGet, path, opActor, nil)
+		if recDocs.Code != http.StatusOK {
+			t.Fatalf("GET %s: status=%d body=%s", path, recDocs.Code, recDocs.Body.String())
+		}
+		var docsOut map[string]any
+		_ = json.Unmarshal(recDocs.Body.Bytes(), &docsOut)
+		var found map[string]any
+		for _, raw := range docsOut["items"].([]any) {
+			m := raw.(map[string]any)
+			if int64(m["id"].(float64)) == docID {
+				found = m
+				break
+			}
+		}
+		if found == nil {
+			t.Fatalf("GET %s: deposited document %d missing", path, docID)
+		}
+		if _, ok := found["preview_attachment_ids"].([]any); !ok {
+			t.Fatalf("GET %s: preview_attachment_ids is not an array: %#v", path, found["preview_attachment_ids"])
+		}
+		wantExcerpt := "Summary Unified document previews with clean excerpts."
+		if gotExcerpt, _ := found["excerpt"].(string); gotExcerpt != wantExcerpt {
+			t.Fatalf("GET %s: excerpt = %q, want %q", path, gotExcerpt, wantExcerpt)
+		}
+		if found["has_text"] != true || found["has_images"] != false || found["has_files"] != false {
+			t.Fatalf("GET %s: flags mismatch: has_text=%v has_images=%v has_files=%v",
+				path, found["has_text"], found["has_images"], found["has_files"])
 		}
 	}
 }

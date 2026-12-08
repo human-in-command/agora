@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-const STATIC = fileURLToPath(new URL('../../sentinel_agora/v2/static/', import.meta.url));
+const STATIC = fileURLToPath(new URL('../../web/', import.meta.url));
 const I = await import(STATIC + 'js/i18n-pure.js');
 
 test('normaliserLangue reconnaît fr/en et variantes régionales', () => {
@@ -189,4 +189,20 @@ test('MODEL_SELECTION_ROLES and RESTARTS follow active language', async () => {
   } finally {
     I.setAppLanguage('fr');
   }
+});
+
+test('thread goal placeholders, hint, and freshness reminder frame goal as stable compass in FR and EN', () => {
+  for (const key of ['cp.goal_ph', 'fil.goal_ph', 'fil.goal_hint', 'fil.goal_stale']) {
+    const fr = I.translate('fr', key);
+    const en = I.translate('en', key);
+    assert.notEqual(fr, key, `missing FR key: ${key}`);
+    assert.notEqual(en, key, `missing EN key: ${key}`);
+    assert.notEqual(fr, en, `FR/EN identical for ${key}`);
+  }
+  assert.match(I.translate('en', 'cp.goal_ph'), /stable compass/i);
+  assert.match(I.translate('fr', 'cp.goal_ph'), /boussole stable/i);
+  assert.match(I.translate('en', 'fil.goal_ph'), /stable compass/i);
+  assert.match(I.translate('fr', 'fil.goal_ph'), /boussole stable/i);
+  assert.match(I.translate('en', 'fil.goal_stale'), /scope changed/i);
+  assert.match(I.translate('fr', 'fil.goal_stale'), /périmètre.*changé/i);
 });

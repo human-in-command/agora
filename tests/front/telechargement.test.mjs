@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
 const chemin = fileURLToPath(new URL(
-  '../../sentinel_agora/v2/static/js/download-pure.js', import.meta.url));
+  '../../web/js/download-pure.js', import.meta.url));
 const { markdownFileName } = await import(chemin);
 
 test('titre simple : espaces en tirets, extension .md', () => {

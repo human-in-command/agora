@@ -10,7 +10,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 SERVER_DIR="${REPO_ROOT}/server"
-STATIC_DIR="${REPO_ROOT}/sentinel_agora/v2/static"
+STATIC_DIR="${REPO_ROOT}/web"
 
 for cmd in go docker python3 node; do
     if ! command -v "${cmd}" >/dev/null 2>&1; then

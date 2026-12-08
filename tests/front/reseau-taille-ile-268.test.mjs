@@ -1,7 +1,7 @@
 // the island of a repository loaded with sessions grows more, its sessions spread out.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { G5, islandAir, layoutG5 } from '../../sentinel_agora/v2/static/js/network-g5-pure.js';
+import { G5, islandAir, layoutG5 } from '../../web/js/network-g5-pure.js';
 
 test("l'air entre colonnes ne bouge pas jusqu'à trois sessions, puis croît avec leur nombre", () => {
   for (const n of [1, 2, 3]) assert.equal(islandAir(n), G5.airSession);

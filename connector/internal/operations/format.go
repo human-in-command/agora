@@ -91,19 +91,22 @@ func OneLine(text any, n int) string {
 	return string(r[:n-1]) + "…"
 }
 
-// Who follows `qui`: `handle "role"` for a session, the handle alone
+// Who formats an identity as `handle#<code> "<role>"` when a session code is
+// present (or `handle#<code>` without role), and `handle` (or `handle "<role>"`)
 // otherwise.
 func Who(ident any) string {
 	o, ok := ident.(*pyjson.Object)
 	if !ok || o == nil {
 		return "Agora"
 	}
-	h := pyjson.Or(pyjson.Or(o.Get("handle"), o.Get("name")), "?")
-	name := pyjson.Or(o.Get("session_role"), o.Get("session_code"))
-	if pyjson.Truthy(name) {
-		return pyjson.Str(h) + " \"" + pyjson.Str(name) + "\""
+	h := pyjson.Str(pyjson.Or(pyjson.Or(o.Get("handle"), o.Get("name")), "?"))
+	if code := o.Get("session_code"); pyjson.Truthy(code) {
+		h += "#" + pyjson.Str(code)
 	}
-	return pyjson.Str(h)
+	if role := o.Get("session_role"); pyjson.Truthy(role) {
+		return h + " \"" + pyjson.Str(role) + "\""
+	}
+	return h
 }
 
 // AgoraRefusal follows `refus_agora`: an Agora refusal in one line.

@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {
   crc32, extractPngChunk, injectPngChunk, smoothPoints,
   sketchName, normalizeScene, touchObject,
-} from '../../sentinel_agora/v2/static/js/sketch-pure.js';
-import { singleAttachment, carrierSummary, noCarrierText } from '../../sentinel_agora/v2/static/js/attachments-pure.js';
+} from '../../web/js/sketch-pure.js';
+import { singleAttachment, carrierSummary, noCarrierText } from '../../web/js/attachments-pure.js';
 
 function pngMinimal() {
   const sig = [137, 80, 78, 71, 13, 10, 26, 10];

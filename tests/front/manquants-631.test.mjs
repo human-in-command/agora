@@ -11,7 +11,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const P = await import(fileURLToPath(new URL(
-  '../../sentinel_agora/v2/static/js/machines-pure.js', import.meta.url)));
+  '../../web/js/machines-pure.js', import.meta.url)));
 
 const depot = (x) => ({ key: 'c:\\sources\\a', path: 'C:\\Sources\\a', name: 'a',
   tools: ['claude-code'], state: 'confirmed', checked: true, under_root: null, declared: true, ...x });

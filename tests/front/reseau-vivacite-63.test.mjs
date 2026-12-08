@@ -2,7 +2,7 @@
 // max(recency, heat); the states are its tiers, the lines take their hue.
 import assert from 'node:assert/strict';
 
-const R = await import(new URL('../../sentinel_agora/v2/static/js/network-pure.js', import.meta.url));
+const R = await import(new URL('../../web/js/network-pure.js', import.meta.url));
 
 let n = 0, echecs = 0;
 function cas(nom, f) {

@@ -9,7 +9,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"os/exec"
 	"strconv"
 	"strings"
 	"testing"
@@ -23,63 +22,12 @@ import (
 	"agora/server/internal/app"
 	"agora/server/internal/domain"
 	"agora/server/internal/ports"
+	"agora/server/internal/testpg"
 )
 
 func startConnectorTestPG(t *testing.T) (*pgxpool.Pool, *postgres.EventBus) {
 	t.Helper()
-
-	if _, err := exec.LookPath("docker"); err != nil {
-		t.Skip("skipping connector runtime integration test: docker not found")
-	}
-	if err := exec.Command("docker", "info").Run(); err != nil {
-		t.Skipf("skipping connector runtime integration test: docker daemon unavailable: %v", err)
-	}
-
-	const pgPass = "agora_rt_pass"
-	pgOut, err := exec.Command(
-		"docker", "run", "--rm", "-d", "-P",
-		"-e", "POSTGRES_USER=agora",
-		"-e", "POSTGRES_PASSWORD="+pgPass,
-		"-e", "POSTGRES_DB=agora_rt",
-		"postgres:17-alpine",
-		"-c", "fsync=off", "-c", "synchronous_commit=off",
-	).CombinedOutput()
-	if err != nil {
-		t.Skipf("failed to start postgres container: %v (%s)", err, strings.TrimSpace(string(pgOut)))
-	}
-	pgContainer := strings.TrimSpace(string(pgOut))
-	t.Cleanup(func() { _ = exec.Command("docker", "rm", "-f", pgContainer).Run() })
-
-	pgPortOut, err := exec.Command("docker", "port", pgContainer, "5432/tcp").CombinedOutput()
-	if err != nil {
-		t.Fatalf("docker port postgres: %v (%s)", err, string(pgPortOut))
-	}
-	pgAddr := firstDockerMappedAddr(string(pgPortOut))
-	dsn := fmt.Sprintf("postgres://agora:%s@%s/agora_rt?sslmode=disable", pgPass, pgAddr)
-
-	var pool *pgxpool.Pool
-	deadline := time.Now().Add(30 * time.Second)
-	for time.Now().Before(deadline) {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		p, err := postgres.NewPool(ctx, dsn)
-		cancel()
-		if err == nil {
-			pool = p
-			break
-		}
-		time.Sleep(200 * time.Millisecond)
-	}
-	if pool == nil {
-		t.Fatalf("postgres did not become ready at %s", pgAddr)
-	}
-	t.Cleanup(pool.Close)
-
-	migCtx, migCancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer migCancel()
-	if err := postgres.Migrate(migCtx, pool); err != nil {
-		t.Fatalf("postgres.Migrate: %v", err)
-	}
-
+	pool := testpg.NewDatabase(t)
 	bus := postgres.NewEventBus(pool)
 	t.Cleanup(func() { _ = bus.Close() })
 	return pool, bus
@@ -434,7 +382,17 @@ func TestConnectorRuntimeAndCLIIntegration(t *testing.T) {
 			t.Fatalf("unexpected served welcome response: %v", wel)
 		}
 
-		// Test repository end-check (at-most-once).
+		// Test repository end-check (at-most-once). The session must work in a tracked repository.
+		if _, err := pool.Exec(context.Background(), `
+			WITH rep AS (
+				INSERT INTO repositories (owner_user_id, canonical_key, display_name, status, created_at, updated_at)
+				VALUES ($1, 'forge.example/owner/agora', 'agora', 'active', now(), now())
+				RETURNING id
+			)
+			UPDATE sessions SET repository_id = (SELECT id FROM rep) WHERE id = $2
+		`, userID, s2ID); err != nil {
+			t.Fatalf("link session to tracked repository: %v", err)
+		}
 		ec1 := client.mustJSON(http.MethodPost, fmt.Sprintf("/api/v3/sessions/%d/repository-end-check", s2ID), machHeaders, map[string]any{
 			"merged_on_main": true,
 			"main_branch":    "main",
@@ -586,8 +544,9 @@ func TestConnectorRuntimeAndCLIIntegration(t *testing.T) {
 		}()
 		time.Sleep(150 * time.Millisecond)
 		client.mustJSON(http.MethodPost, "/api/v3/ui/permissions/"+permID+"/answer", opHeaders, map[string]any{
-			"decision": "allow",
-			"reason":   "approved in test",
+			"decision":     "allow",
+			"reason":       "approved in test",
+			"input_sha256": "abc123",
 		}, http.StatusOK)
 
 		ansRes := <-ansCh
@@ -614,7 +573,7 @@ func TestConnectorRuntimeAndCLIIntegration(t *testing.T) {
 		time.Sleep(150 * time.Millisecond)
 		started := client.mustJSON(http.MethodPost, "/api/v3/ui/reconnect", opHeaders, map[string]any{
 			"machine_id": machineID,
-			"tool":       "gemini",
+			"tool":       "claude-code",
 		}, http.StatusCreated)
 		flowID := started["flow"].(map[string]any)["id"].(string)
 
@@ -629,7 +588,7 @@ func TestConnectorRuntimeAndCLIIntegration(t *testing.T) {
 		}
 		client.mustJSON(http.MethodPost, "/api/v3/connector/reconnect/"+flowID, machHeaders, map[string]any{
 			"step":          "link",
-			"url":           "https://auth.example.test/login",
+			"url":           "https://claude.ai/oauth/authorize",
 			"awaiting_code": false,
 		}, http.StatusOK)
 		doneFlow := client.mustJSON(http.MethodPost, "/api/v3/connector/reconnect/"+flowID, machHeaders, map[string]any{
@@ -691,20 +650,26 @@ func TestConnectorRuntimeAndCLIIntegration(t *testing.T) {
 			t.Fatalf("unexpected withdraw response: %v", wd)
 		}
 
-		// Announcement take & release.
-		if _, err := pool.Exec(context.Background(), `INSERT INTO announcements (message_id, team_id) VALUES ($1, $2)`, reqMsgID, teamID); err != nil {
+		// Announcement take & release. A withdrawn request can no longer be
+		// taken, so the announcement is a fresh, open request.
+		annMsg := client.mustJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/requests", threadID), s1Headers, map[string]any{
+			"content":    "Who can review this too?",
+			"recipients": []string{"receiver@workstation"},
+		}, http.StatusCreated)
+		annMsgID := int64(annMsg["message"].(map[string]any)["id"].(float64))
+		if _, err := pool.Exec(context.Background(), `INSERT INTO announcements (message_id, team_id) VALUES ($1, $2)`, annMsgID, teamID); err != nil {
 			t.Fatalf("insert announcement: %v", err)
 		}
-		taken := client.mustJSON(http.MethodPost, fmt.Sprintf("/api/v3/requests/%d/take", reqMsgID), s2Headers, map[string]any{}, http.StatusOK)
+		taken := client.mustJSON(http.MethodPost, fmt.Sprintf("/api/v3/requests/%d/take", annMsgID), s2Headers, map[string]any{}, http.StatusOK)
 		if taken["announcement"].(map[string]any)["state"] != "taken" {
 			t.Fatalf("unexpected take response: %v", taken)
 		}
 		// Second take must conflict (409).
-		dupCode, _ := client.doJSON(http.MethodPost, fmt.Sprintf("/api/v3/requests/%d/take", reqMsgID), s1Headers, map[string]any{})
+		dupCode, _ := client.doJSON(http.MethodPost, fmt.Sprintf("/api/v3/requests/%d/take", annMsgID), s1Headers, map[string]any{})
 		if dupCode != http.StatusConflict {
 			t.Fatalf("expected 409 on duplicate take, got %d", dupCode)
 		}
-		rel := client.mustJSON(http.MethodPost, fmt.Sprintf("/api/v3/requests/%d/release", reqMsgID), s2Headers, map[string]any{}, http.StatusOK)
+		rel := client.mustJSON(http.MethodPost, fmt.Sprintf("/api/v3/requests/%d/release", annMsgID), s2Headers, map[string]any{}, http.StatusOK)
 		if rel["announcement"].(map[string]any)["state"] != "open" {
 			t.Fatalf("unexpected release response: %v", rel)
 		}
@@ -858,8 +823,8 @@ func TestConnectorRuntimeAndCLIIntegration(t *testing.T) {
 		permForbCode, _ := client.doJSON(http.MethodPost, "/api/v3/ui/permissions/perm-iso-1/answer", otherUIHeaders, map[string]any{
 			"decision": "allow",
 		})
-		if permForbCode != http.StatusForbidden {
-			t.Fatalf("expected 403 for foreign operator deciding permission, got %d", permForbCode)
+		if permForbCode != http.StatusNotFound {
+			t.Fatalf("expected 404 for foreign operator deciding permission, got %d", permForbCode)
 		}
 		// Clean up open permission.
 		client.mustJSON(http.MethodDelete, "/api/v3/connector/permissions/perm-iso-1?reason=cancelled", machHeaders, nil, http.StatusNoContent)

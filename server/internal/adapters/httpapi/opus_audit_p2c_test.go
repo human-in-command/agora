@@ -585,7 +585,8 @@ func TestOpusAuditP2CFixesIntegration(t *testing.T) {
 			t.Fatalf("could not extract request message id from %v", body)
 		}
 
-		// Beta attempts to replace alpha's request -> 403 not_author.
+		// Beta catches up, then attempts to replace alpha's request -> 403 not_author.
+		doJSON(http.MethodGet, fmt.Sprintf("/api/v3/threads/%d/messages?after=0", threadID), nil, betaHeaders)
 		resp, body = doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/messages", threadID), map[string]any{
 			"content": "Beta trying to replace alpha's request",
 			"request": map[string]any{

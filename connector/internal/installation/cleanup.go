@@ -1,9 +1,7 @@
 package installation
 
-// The cleanup specific to a tool (formerly `RetirerSkillAgora`, the old
-// `sentinel-agora` skill of Claude Code — moved to `tools/claude`).
-// `installation` no longer names the tool: it loops over
-// `contract.InstallationCleanup`.
+// Tool-specific cleanup at installation time (`contract.InstallationCleanup`).
+// `installation` loops over every tool implementing that interface.
 
 import "agora/connector/internal/contract"
 
@@ -19,7 +17,7 @@ func (in *installation) removeSkill(av *Progress) {
 		if err == nil && len(lines) == 0 {
 			continue
 		}
-		av.Start("Legacy sentinel-agora skill")
+		av.Start("Legacy skill cleanup")
 		for _, l := range lines {
 			av.Row(l)
 		}

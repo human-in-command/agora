@@ -27,64 +27,24 @@ import (
 	"agora/server/internal/app"
 	"agora/server/internal/domain"
 	"agora/server/internal/ports"
+	"agora/server/internal/testpg"
 )
 
 const samplePNGBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
 
 func startContentTestInfra(t *testing.T) (*pgxpool.Pool, *s3.ObjectStore) {
 	t.Helper()
+	if testing.Short() {
+		t.Skip("skipping content integration test in -short mode")
+	}
+
+	pool := testpg.NewDatabase(t)
 
 	if _, err := exec.LookPath("docker"); err != nil {
 		t.Skip("skipping content integration test: docker not found")
 	}
 	if err := exec.Command("docker", "info").Run(); err != nil {
 		t.Skipf("skipping content integration test: docker daemon unavailable: %v", err)
-	}
-
-	// Start PostgreSQL 17 container.
-	const pgPass = "agora_b3_pass"
-	pgOut, err := exec.Command(
-		"docker", "run", "--rm", "-d", "-P",
-		"-e", "POSTGRES_USER=agora",
-		"-e", "POSTGRES_PASSWORD="+pgPass,
-		"-e", "POSTGRES_DB=agora_b3",
-		"postgres:17-alpine",
-		"-c", "fsync=off", "-c", "synchronous_commit=off",
-	).CombinedOutput()
-	if err != nil {
-		t.Skipf("failed to start postgres container: %v (%s)", err, strings.TrimSpace(string(pgOut)))
-	}
-	pgContainer := strings.TrimSpace(string(pgOut))
-	t.Cleanup(func() { _ = exec.Command("docker", "rm", "-f", pgContainer).Run() })
-
-	pgPortOut, err := exec.Command("docker", "port", pgContainer, "5432/tcp").CombinedOutput()
-	if err != nil {
-		t.Fatalf("docker port postgres: %v (%s)", err, string(pgPortOut))
-	}
-	pgAddr := firstDockerMappedAddr(string(pgPortOut))
-	dsn := fmt.Sprintf("postgres://agora:%s@%s/agora_b3?sslmode=disable", pgPass, pgAddr)
-
-	var pool *pgxpool.Pool
-	pgDeadline := time.Now().Add(30 * time.Second)
-	for time.Now().Before(pgDeadline) {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		p, err := postgres.NewPool(ctx, dsn)
-		cancel()
-		if err == nil {
-			pool = p
-			break
-		}
-		time.Sleep(200 * time.Millisecond)
-	}
-	if pool == nil {
-		t.Fatalf("postgres did not become ready at %s", pgAddr)
-	}
-	t.Cleanup(pool.Close)
-
-	migCtx, migCancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer migCancel()
-	if err := postgres.Migrate(migCtx, pool); err != nil {
-		t.Fatalf("postgres.Migrate: %v", err)
 	}
 
 	// Start MinIO container.
@@ -103,7 +63,7 @@ func startContentTestInfra(t *testing.T) (*pgxpool.Pool, *s3.ObjectStore) {
 		t.Skipf("failed to start minio container: %v (%s)", err, strings.TrimSpace(string(minioOut)))
 	}
 	minioContainer := strings.TrimSpace(string(minioOut))
-	t.Cleanup(func() { _ = exec.Command("docker", "rm", "-f", minioContainer).Run() })
+	t.Cleanup(func() { _ = exec.Command("docker", "rm", "-fv", minioContainer).Run() })
 
 	minioPortOut, err := exec.Command("docker", "port", minioContainer, "9000/tcp").CombinedOutput()
 	if err != nil {
@@ -169,7 +129,9 @@ func TestContentAndAccessIntegration(t *testing.T) {
 	machineRepo := postgres.NewMachineRepo(pool)
 	sessionRepo := postgres.NewSessionRepo(pool)
 	gatewayRepo := postgres.NewGatewayRepo(pool)
+	messagingRepo := postgres.NewMessagingRepo(pool)
 	contentRepo := postgres.NewContentRepo(pool)
+	uiRepo := postgres.NewUIRepo(pool)
 	ephemeral := postgres.NewEphemeralStore(pool, clk)
 
 	secretRing, err := domain.NewSecretKeyRing("test-v1", bytes.Repeat([]byte{0x42}, domain.SecretKeySizeBytes))
@@ -181,17 +143,22 @@ func TestContentAndAccessIntegration(t *testing.T) {
 	enrollSvc := app.NewEnrollmentService(txMgr, authRepo, machineRepo, clk)
 	machineSvc := app.NewMachineService(machineRepo)
 	sessionSvc := app.NewSessionService(txMgr, sessionRepo, ephemeral, clk, "test-v3")
+	messagingSvc := app.NewMessagingService(txMgr, messagingRepo, authRepo, nil, clk)
 	contentSvc := app.NewContentService(txMgr, contentRepo, objStore, clk, secretRing)
+	uiSvc := app.NewUIService(uiRepo, clk, "test-v3")
 
 	router := httpapi.NewRouter(httpapi.Dependencies{
 		Version:    "test-v3",
 		Clock:      clk,
 		Logger:     logger,
+		DB:         pool,
 		Auth:       authSvc,
 		Enrollment: enrollSvc,
 		Machines:   machineSvc,
 		Sessions:   sessionSvc,
+		Messaging:  messagingSvc,
 		Content:    contentSvc,
+		UI:         uiSvc,
 	})
 	srv := httptest.NewServer(router)
 	t.Cleanup(srv.Close)
@@ -641,8 +608,42 @@ func TestContentAndAccessIntegration(t *testing.T) {
 		if gwJSON["state"] != "to_activate" {
 			t.Fatalf("new gateway state = %v, want to_activate", gwJSON["state"])
 		}
+		docLink, _ := gwJSON["doc_link"].(string)
+		if !strings.HasSuffix(docLink, "/gateway/doc") {
+			t.Fatalf("new gateway doc_link = %q, want suffix /gateway/doc", docLink)
+		}
+		toSend, _ := gwJSON["to_send"].(string)
+		if !strings.Contains(toSend, docLink) {
+			t.Fatalf("new gateway to_send = %q, want it to contain doc_link %q", toSend, docLink)
+		}
+		docMD, _ := gwJSON["doc"].(string)
+		if !strings.Contains(docMD, "/api/v3/gateway/activate") || !strings.Contains(docMD, "X-Agora-Passerelle") || !strings.Contains(docMD, "wait_s") || strings.Contains(docMD, "/api/passerelle/") {
+			t.Fatalf("new gateway doc field invalid or outdated: %q", docMD)
+		}
 
-		// GET /gateways exposes state=to_activate, code, link, and to_send for pending gateways.
+		// Public guest gateway documentation routes require no auth and reflect v3 routes.
+		for _, docPath := range []string{"/gateway/doc", "/passerelle/doc", "/gateway/doc.md"} {
+			docResp, err := http.Get(srv.URL + docPath)
+			if err != nil {
+				t.Fatalf("GET %s: %v", docPath, err)
+			}
+			docBodyBytes, _ := io.ReadAll(docResp.Body)
+			_ = docResp.Body.Close()
+			docBody := string(docBodyBytes)
+			if docResp.StatusCode != http.StatusOK {
+				t.Fatalf("GET %s status = %d, want 200", docPath, docResp.StatusCode)
+			}
+			for _, needle := range []string{"/api/v3/gateway/activate", "X-Agora-Passerelle", "wait_s"} {
+				if !strings.Contains(docBody, needle) {
+					t.Fatalf("GET %s missing %q", docPath, needle)
+				}
+			}
+			if strings.Contains(docBody, "/api/passerelle/") {
+				t.Fatalf("GET %s unexpectedly contains legacy /api/passerelle/ path", docPath)
+			}
+		}
+
+		// GET /gateways exposes state=to_activate, code, link, doc_link, doc, and to_send for pending gateways.
 		respListGW, listGWJSON, rawListGW := doJSON(http.MethodGet, fmt.Sprintf("/api/v3/threads/%d/gateways", threadAID), nil, opHeaders)
 		if respListGW.StatusCode != http.StatusOK {
 			t.Fatalf("list gateways status = %d, body = %s", respListGW.StatusCode, string(rawListGW))
@@ -652,11 +653,33 @@ func TestContentAndAccessIntegration(t *testing.T) {
 			t.Fatalf("expected 1 gateway, got %d", len(gwList))
 		}
 		gwItem := gwList[0].(map[string]any)
-		if gwItem["state"] != "to_activate" || gwItem["code"] != code || gwItem["to_send"] == nil {
-			t.Fatalf("expected to_activate with recomputed code/to_send, got %v", gwItem)
+		if gwItem["state"] != "to_activate" || gwItem["code"] != code || gwItem["to_send"] == nil || gwItem["doc"] == nil {
+			t.Fatalf("expected to_activate with recomputed code/to_send/doc, got %v", gwItem)
+		}
+		if itemDocLink, _ := gwItem["doc_link"].(string); !strings.HasSuffix(itemDocLink, "/gateway/doc") {
+			t.Fatalf("unexpected gateway item doc_link %q", itemDocLink)
+		} else if itemToSend, _ := gwItem["to_send"].(string); !strings.Contains(itemToSend, itemDocLink) {
+			t.Fatalf("gateway item to_send %q missing doc_link %q", itemToSend, itemDocLink)
 		}
 		if link, _ := gwItem["link"].(string); !strings.HasSuffix(link, "/guest#"+code) {
 			t.Fatalf("unexpected gateway link %q", link)
+		}
+
+		// Owner's personal agent participant CAN read pending code, link, to_send, and doc.
+		respOwnerAgentGW, ownerAgentGWJSON, rawOwnerAgentGW := doJSON(http.MethodGet, fmt.Sprintf("/api/v3/threads/%d/gateways", threadAID), nil, aliceHdr)
+		if respOwnerAgentGW.StatusCode != http.StatusOK {
+			t.Fatalf("owner agent list gateways status = %d, body = %s", respOwnerAgentGW.StatusCode, string(rawOwnerAgentGW))
+		}
+		ownerAgentGWs := ownerAgentGWJSON["gateways"].([]any)
+		if len(ownerAgentGWs) != 1 {
+			t.Fatalf("expected 1 gateway for owner agent, got %d", len(ownerAgentGWs))
+		}
+		ownerAgentGWItem := ownerAgentGWs[0].(map[string]any)
+		if ownerAgentGWItem["state"] != "to_activate" || ownerAgentGWItem["code"] != code || ownerAgentGWItem["to_send"] == nil || ownerAgentGWItem["doc"] == nil {
+			t.Fatalf("expected owner personal agent to read pending code/link/to_send/doc, got %v", ownerAgentGWItem)
+		}
+		if link, _ := ownerAgentGWItem["link"].(string); !strings.HasSuffix(link, "/guest#"+code) {
+			t.Fatalf("unexpected owner agent gateway link %q", link)
 		}
 
 		// Activate without auth.
@@ -669,10 +692,10 @@ func TestContentAndAccessIntegration(t *testing.T) {
 		gwToken := actJSON["token"].(string)
 		gwHdr := map[string]string{"X-Agora-Passerelle": gwToken}
 
-		// Re-using code is rejected with 409.
+		// Re-using code is rejected with uniform 401 (anti-oracle).
 		respReuse, _, _ := doJSON(http.MethodPost, "/api/v3/gateway/activate", map[string]any{"code": code}, nil)
-		if respReuse.StatusCode != http.StatusConflict {
-			t.Fatalf("code reuse status = %d, want 409", respReuse.StatusCode)
+		if respReuse.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("code reuse status = %d, want 401", respReuse.StatusCode)
 		}
 
 		// Read assigned thread A.
@@ -711,7 +734,37 @@ func TestContentAndAccessIntegration(t *testing.T) {
 			t.Fatalf("guest message not found in gateway thread view")
 		}
 
+		// Operator thread detail exposes the guest under `guests` and never duplicates
+		// the technical `guest-*@gateway` agent in `participants`.
+		respDetail, detailJSON, rawDetail := doJSON(http.MethodGet, fmt.Sprintf("/api/v3/threads/%d", threadAID), nil, opHeaders)
+		if respDetail.StatusCode != http.StatusOK {
+			t.Fatalf("GET operator thread detail status = %d, body = %s", respDetail.StatusCode, string(rawDetail))
+		}
+		for _, rawP := range detailJSON["participants"].([]any) {
+			pm := rawP.(map[string]any)
+			h, _ := pm["handle"].(string)
+			at, _ := pm["agent_type"].(string)
+			if strings.HasSuffix(h, "@gateway") || at == "guest" || at == "invite" || at == "gateway" {
+				t.Fatalf("technical gateway agent leaked into thread participants: %v", pm)
+			}
+		}
+		foundInGuests := false
+		for _, rawG := range detailJSON["guests"].([]any) {
+			gm := rawG.(map[string]any)
+			if gm["name"] == "External Reviewer" {
+				foundInGuests = true
+				break
+			}
+		}
+		if !foundInGuests {
+			t.Fatalf("External Reviewer missing from thread guests: %v", detailJSON["guests"])
+		}
+
 		// Gateway token MUST be refused outside /api/v3/gateway/* with 401.
+		respOutGateways, outErrGW, _ := doJSON(http.MethodGet, fmt.Sprintf("/api/v3/threads/%d/gateways", threadAID), nil, gwHdr)
+		if respOutGateways.StatusCode != http.StatusUnauthorized || outErrGW["error"] == "" {
+			t.Fatalf("gateway on thread gateways list status=%d body=%v, want 401 envelope", respOutGateways.StatusCode, outErrGW)
+		}
 		respOutThread, outErr1, _ := doJSON(http.MethodGet, fmt.Sprintf("/api/v3/threads/%d", threadBID), nil, gwHdr)
 		if respOutThread.StatusCode != http.StatusUnauthorized || outErr1["error"] == "" {
 			t.Fatalf("gateway on thread B status=%d body=%v, want 401 envelope", respOutThread.StatusCode, outErr1)
@@ -729,6 +782,398 @@ func TestContentAndAccessIntegration(t *testing.T) {
 		respAfterRev, _, _ := doJSON(http.MethodGet, "/api/v3/gateway/thread", nil, gwHdr)
 		if respAfterRev.StatusCode != http.StatusUnauthorized {
 			t.Fatalf("gateway after revoke status = %d, want 401", respAfterRev.StatusCode)
+		}
+	})
+
+	// 5a. Guest gateway pagination reports more_remaining accurately when >50 messages exist.
+	t.Run("GuestGatewayMoreRemainingPagination", func(t *testing.T) {
+		respPagThread, pagThreadJSON, rawPagThread := doJSON(http.MethodPost, "/api/v3/threads", map[string]any{
+			"subject": "Gateway pagination test thread",
+		}, opHeaders)
+		if respPagThread.StatusCode != http.StatusCreated {
+			t.Fatalf("create pagination thread status = %d, body = %s", respPagThread.StatusCode, string(rawPagThread))
+		}
+		pagThreadID := int64(pagThreadJSON["id"].(float64))
+
+		respPagGW, pagGWJSON, rawPagGW := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/gateways", pagThreadID), map[string]any{
+			"name":       "Pagination Guest",
+			"duration_h": 2,
+			"history":    true,
+		}, opHeaders)
+		if respPagGW.StatusCode != http.StatusCreated {
+			t.Fatalf("create pagination gateway status = %d, body = %s", respPagGW.StatusCode, string(rawPagGW))
+		}
+		pagCode := pagGWJSON["code"].(string)
+		respPagAct, pagActJSON, rawPagAct := doJSON(http.MethodPost, "/api/v3/gateway/activate", map[string]any{
+			"code": pagCode,
+		}, nil)
+		if respPagAct.StatusCode != http.StatusOK {
+			t.Fatalf("activate pagination gateway status = %d, body = %s", respPagAct.StatusCode, string(rawPagAct))
+		}
+		pagHdr := map[string]string{"X-Agora-Passerelle": pagActJSON["token"].(string)}
+
+		for i := 1; i <= 52; i++ {
+			rMsg, _, rawM := doJSON(http.MethodPost, "/api/v3/gateway/messages", map[string]any{
+				"content": fmt.Sprintf("Pagination message %02d", i),
+			}, pagHdr)
+			if rMsg.StatusCode != http.StatusCreated {
+				t.Fatalf("post pagination message %d status = %d, body = %s", i, rMsg.StatusCode, string(rawM))
+			}
+		}
+
+		respPage1, page1JSON, rawPage1 := doJSON(http.MethodGet, "/api/v3/gateway/thread", nil, pagHdr)
+		if respPage1.StatusCode != http.StatusOK {
+			t.Fatalf("GET gateway page 1 status = %d, body = %s", respPage1.StatusCode, string(rawPage1))
+		}
+		page1Msgs := page1JSON["messages"].([]any)
+		if len(page1Msgs) != 50 {
+			t.Fatalf("page 1 message count = %d, want 50", len(page1Msgs))
+		}
+		if more, _ := page1JSON["more_remaining"].(bool); !more {
+			t.Fatalf("page 1 more_remaining = %v, want true", page1JSON["more_remaining"])
+		}
+		lastID := int64(page1JSON["last"].(float64))
+		if lastID <= 0 {
+			t.Fatalf("page 1 last = %d, want > 0", lastID)
+		}
+
+		respPage2, page2JSON, rawPage2 := doJSON(http.MethodGet, fmt.Sprintf("/api/v3/gateway/thread?after=%d", lastID), nil, pagHdr)
+		if respPage2.StatusCode != http.StatusOK {
+			t.Fatalf("GET gateway page 2 status = %d, body = %s", respPage2.StatusCode, string(rawPage2))
+		}
+		page2Msgs := page2JSON["messages"].([]any)
+		if len(page2Msgs) < 2 {
+			t.Fatalf("page 2 message count = %d, want >= 2", len(page2Msgs))
+		}
+		if more, _ := page2JSON["more_remaining"].(bool); more {
+			t.Fatalf("page 2 more_remaining = %v, want false", page2JSON["more_remaining"])
+		}
+	})
+
+	// 5b. An agent session proposes a gateway; the operator approves or rejects.
+	t.Run("GatewayProposalByAgent", func(t *testing.T) {
+		countGateways := func() int {
+			var n int
+			if err := pool.QueryRow(ctx, `SELECT count(*) FROM gateways WHERE thread_id = $1`, threadAID).Scan(&n); err != nil {
+				t.Fatalf("count gateways: %v", err)
+			}
+			return n
+		}
+		before := countGateways()
+		resp, body, raw := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/gateways", threadAID), map[string]any{
+			"name": "Agent Guest", "duration_h": 168,
+		}, bobHdr)
+		if resp.StatusCode != http.StatusAccepted {
+			t.Fatalf("propose status = %d, body = %s", resp.StatusCode, string(raw))
+		}
+		if body["state"] != "pending_approval" || body["name"] != "Agent Guest" || body["duration_h"] != float64(168) || body["message"] == "" {
+			t.Fatalf("unexpected proposal body: %v", body)
+		}
+		if _, leaked := body["code"]; leaked {
+			t.Fatalf("proposal must not carry a code: %v", body)
+		}
+		if countGateways() != before {
+			t.Fatalf("a gateway row exists before approval")
+		}
+		propID := int64(body["id"].(float64))
+
+		// A session cannot approve its own proposal.
+		respSelf, _, _ := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/ui/gateway-proposals/%d/approve", propID), map[string]any{}, bobHdr)
+		if respSelf.StatusCode != http.StatusForbidden {
+			t.Fatalf("session approve status = %d, want 403", respSelf.StatusCode)
+		}
+
+		respApprove, appJSON, rawApprove := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/ui/gateway-proposals/%d/approve", propID), map[string]any{}, opHeaders)
+		if respApprove.StatusCode != http.StatusOK {
+			t.Fatalf("approve status = %d, body = %s", respApprove.StatusCode, string(rawApprove))
+		}
+		gw := appJSON["gateway"].(map[string]any)
+		if gw["code"] == "" || gw["code"] == nil || gw["link"] == nil || gw["to_send"] == nil || gw["state"] != "to_activate" {
+			t.Fatalf("approved gateway incomplete: %v", gw)
+		}
+		if countGateways() != before+1 {
+			t.Fatalf("approval must create exactly one gateway")
+		}
+		// The code is never posted in the thread.
+		var leaks int
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM messages WHERE thread_id = $1 AND content LIKE '%' || $2 || '%'`, threadAID, gw["code"]).Scan(&leaks); err != nil || leaks != 0 {
+			t.Fatalf("code leaked in thread messages: n=%d err=%v", leaks, err)
+		}
+		respTwice, _, _ := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/ui/gateway-proposals/%d/approve", propID), map[string]any{}, opHeaders)
+		if respTwice.StatusCode != http.StatusConflict {
+			t.Fatalf("second approve status = %d, want 409", respTwice.StatusCode)
+		}
+
+		// Rejection creates nothing.
+		_, body2, _ := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/gateways", threadAID), map[string]any{"name": "Other Guest"}, bobHdr)
+		rejID := int64(body2["id"].(float64))
+		respRej, _, rawRej := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/ui/gateway-proposals/%d/reject", rejID), map[string]any{"reason": "not now"}, opHeaders)
+		if respRej.StatusCode != http.StatusOK {
+			t.Fatalf("reject status = %d, body = %s", respRej.StatusCode, string(rawRej))
+		}
+		if countGateways() != before+1 {
+			t.Fatalf("rejection must not create a gateway")
+		}
+
+		// Record a read cursor on the approved gateway and verify owner's personal agent
+		// participant can read the pending activation code, link, to_send, and doc.
+		gwID := int64(gw["id"].(float64))
+		approvedCode := gw["code"].(string)
+		var origAgentID int64
+		if err := pool.QueryRow(ctx, `UPDATE gateways SET read_up_to = 1234 WHERE id = $1 RETURNING agent_id`, gwID).Scan(&origAgentID); err != nil {
+			t.Fatalf("set read_up_to: %v", err)
+		}
+		respListAgent, listAgentJSON, rawListAgent := doJSON(http.MethodGet, fmt.Sprintf("/api/v3/threads/%d/gateways", threadAID), nil, bobHdr)
+		if respListAgent.StatusCode != http.StatusOK {
+			t.Fatalf("agent list gateways status = %d, body = %s", respListAgent.StatusCode, string(rawListAgent))
+		}
+		gws := listAgentJSON["gateways"].([]any)
+		var foundAgentGW map[string]any
+		for _, item := range gws {
+			m := item.(map[string]any)
+			if int64(m["id"].(float64)) == gwID {
+				foundAgentGW = m
+				break
+			}
+		}
+		if foundAgentGW == nil {
+			t.Fatalf("gateway %d missing from agent list: %v", gwID, gws)
+		}
+		if foundAgentGW["read_up_to"] != float64(1234) || foundAgentGW["state"] != "to_activate" {
+			t.Fatalf("unexpected agent gateway metadata: %v", foundAgentGW)
+		}
+		if foundAgentGW["code"] != approvedCode || foundAgentGW["link"] == nil || foundAgentGW["to_send"] == nil || foundAgentGW["doc"] == nil {
+			t.Fatalf("owner personal agent must see pending gateway code/link/to_send/doc, got %v", foundAgentGW)
+		}
+		if link, _ := foundAgentGW["link"].(string); !strings.HasSuffix(link, "/guest#"+approvedCode) {
+			t.Fatalf("unexpected agent gateway link %q", link)
+		}
+
+		// Cross-tenant participating agent session MUST NOT see code, link, to_send, or doc.
+		nowSeed := time.Now().UTC()
+		var otherUserID, otherMachineID int64
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO users (login, display_name, email, platform_admin, state, created_at)
+			VALUES ('other-tenant', 'Other Tenant', 'other-tenant@example.com', FALSE, 'active', $1)
+			RETURNING id
+		`, nowSeed).Scan(&otherUserID); err != nil {
+			t.Fatalf("seed other tenant user: %v", err)
+		}
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO machines (name, owner_user_id, kind, is_operator, created_at)
+			VALUES ('other-workstation', $1, 'machine', FALSE, $2)
+			RETURNING id
+		`, otherUserID, nowSeed).Scan(&otherMachineID); err != nil {
+			t.Fatalf("seed other tenant machine: %v", err)
+		}
+		otherMachineTok := "other-tenant-machine-token-secret"
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO machine_tokens (machine_id, token_hash, issued_at, issued_via)
+			VALUES ($1, $2, $3, 'bootstrap')
+		`, otherMachineID, app.SHA256Hex(otherMachineTok), nowSeed); err != nil {
+			t.Fatalf("seed other tenant machine_token: %v", err)
+		}
+		otherSessResp, otherSessJSON, otherSessRaw := doJSON(http.MethodPost, "/api/v3/sessions", map[string]any{
+			"agent_type": "codex",
+			"name":       "outsider",
+			"repo":       "agora",
+			"role":       "guest-collab",
+		}, map[string]string{"X-Agora-Token": otherMachineTok})
+		if otherSessResp.StatusCode != http.StatusOK {
+			t.Fatalf("declare other tenant session status = %d, body = %s", otherSessResp.StatusCode, string(otherSessRaw))
+		}
+		otherSessID := int64(otherSessJSON["session_id"].(float64))
+		var otherAgentID int64
+		if err := pool.QueryRow(ctx, `SELECT agent_id FROM sessions WHERE id = $1`, otherSessID).Scan(&otherAgentID); err != nil {
+			t.Fatalf("lookup other agent: %v", err)
+		}
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO thread_participants (thread_id, agent_id, session_id, role)
+			VALUES ($1, $2, $3, 'member')
+		`, threadAID, otherAgentID, otherSessID); err != nil {
+			t.Fatalf("add cross-tenant participant: %v", err)
+		}
+		otherHdr := map[string]string{
+			"X-Agora-Token":   otherMachineTok,
+			"X-Agora-Session": strconv.FormatInt(otherSessID, 10),
+		}
+		respListOther, listOtherJSON, rawListOther := doJSON(http.MethodGet, fmt.Sprintf("/api/v3/threads/%d/gateways", threadAID), nil, otherHdr)
+		if respListOther.StatusCode != http.StatusOK {
+			t.Fatalf("cross-tenant agent list gateways status = %d, body = %s", respListOther.StatusCode, string(rawListOther))
+		}
+		var foundOtherGW map[string]any
+		for _, item := range listOtherJSON["gateways"].([]any) {
+			m := item.(map[string]any)
+			if int64(m["id"].(float64)) == gwID {
+				foundOtherGW = m
+				break
+			}
+		}
+		if foundOtherGW == nil {
+			t.Fatalf("gateway %d missing from cross-tenant list: %v", gwID, listOtherJSON["gateways"])
+		}
+		for _, secretKey := range []string{"code", "link", "to_send", "doc"} {
+			if foundOtherGW[secretKey] != nil {
+				t.Fatalf("cross-tenant agent leaked %s: %v", secretKey, foundOtherGW[secretKey])
+			}
+		}
+
+		// Agent proposes rearm with updated history scope; operator approves; agent_id & read_up_to preserved.
+		respRearmProp, rearmPropJSON, rawRearmProp := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/gateways/%d/rearm", threadAID, gwID), map[string]any{
+			"duration_h": 72, "history": false,
+		}, bobHdr)
+		if respRearmProp.StatusCode != http.StatusAccepted {
+			t.Fatalf("agent rearm propose status = %d, body = %s", respRearmProp.StatusCode, string(rawRearmProp))
+		}
+		if rearmPropJSON["state"] != "pending_approval" || rearmPropJSON["action"] != "rearm" || int64(rearmPropJSON["target_gateway_id"].(float64)) != gwID {
+			t.Fatalf("unexpected rearm proposal body: %v", rearmPropJSON)
+		}
+		rearmPropID := int64(rearmPropJSON["id"].(float64))
+		respRearmApp, rearmAppJSON, rawRearmApp := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/ui/gateway-proposals/%d/approve", rearmPropID), map[string]any{}, opHeaders)
+		if respRearmApp.StatusCode != http.StatusOK {
+			t.Fatalf("approve rearm status = %d, body = %s", respRearmApp.StatusCode, string(rawRearmApp))
+		}
+		rearmedGW := rearmAppJSON["gateway"].(map[string]any)
+		if rearmedGW["code"] == nil || rearmedGW["code"] == "" || rearmedGW["link"] == nil || rearmedGW["to_send"] == nil {
+			t.Fatalf("approved rearm missing code/link/to_send: %v", rearmedGW)
+		}
+		if rearmedGW["history_scope"] != "since_creation" || rearmedGW["read_up_to"] != float64(1234) {
+			t.Fatalf("approved rearm did not update history_scope or preserve read_up_to: %v", rearmedGW)
+		}
+		var afterAgentID int64
+		if err := pool.QueryRow(ctx, `SELECT agent_id FROM gateways WHERE id = $1`, gwID).Scan(&afterAgentID); err != nil || afterAgentID != origAgentID {
+			t.Fatalf("rearm changed agent_id: got %d want %d (err=%v)", afterAgentID, origAgentID, err)
+		}
+
+		// After rearm approval, owner's personal agent sees the new pending code; cross-tenant agent still does not.
+		rearmedCode := rearmedGW["code"].(string)
+		respListRearmOwner, listRearmOwnerJSON, rawListRearmOwner := doJSON(http.MethodGet, fmt.Sprintf("/api/v3/threads/%d/gateways", threadAID), nil, bobHdr)
+		if respListRearmOwner.StatusCode != http.StatusOK {
+			t.Fatalf("owner agent list after rearm status = %d, body = %s", respListRearmOwner.StatusCode, string(rawListRearmOwner))
+		}
+		var foundRearmOwner map[string]any
+		for _, item := range listRearmOwnerJSON["gateways"].([]any) {
+			m := item.(map[string]any)
+			if int64(m["id"].(float64)) == gwID {
+				foundRearmOwner = m
+				break
+			}
+		}
+		if foundRearmOwner == nil || foundRearmOwner["code"] != rearmedCode || foundRearmOwner["link"] == nil || foundRearmOwner["to_send"] == nil || foundRearmOwner["doc"] == nil {
+			t.Fatalf("owner personal agent missing rearmed gateway secrets: %v", foundRearmOwner)
+		}
+		respListRearmOther, listRearmOtherJSON, rawListRearmOther := doJSON(http.MethodGet, fmt.Sprintf("/api/v3/threads/%d/gateways", threadAID), nil, otherHdr)
+		if respListRearmOther.StatusCode != http.StatusOK {
+			t.Fatalf("cross-tenant agent list after rearm status = %d, body = %s", respListRearmOther.StatusCode, string(rawListRearmOther))
+		}
+		for _, item := range listRearmOtherJSON["gateways"].([]any) {
+			m := item.(map[string]any)
+			if int64(m["id"].(float64)) == gwID {
+				for _, secretKey := range []string{"code", "link", "to_send", "doc"} {
+					if m[secretKey] != nil {
+						t.Fatalf("cross-tenant agent leaked rearmed %s: %v", secretKey, m[secretKey])
+					}
+				}
+			}
+		}
+
+		// Agent proposes extend; operator approves; read_up_to preserved and no new code returned.
+		respExtProp, extPropJSON, rawExtProp := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/gateways/%d/extend", threadAID, gwID), map[string]any{
+			"duration_h": 48,
+		}, bobHdr)
+		if respExtProp.StatusCode != http.StatusAccepted {
+			t.Fatalf("agent extend propose status = %d, body = %s", respExtProp.StatusCode, string(rawExtProp))
+		}
+		if extPropJSON["state"] != "pending_approval" || extPropJSON["action"] != "extend" || int64(extPropJSON["target_gateway_id"].(float64)) != gwID {
+			t.Fatalf("unexpected extend proposal body: %v", extPropJSON)
+		}
+		extPropID := int64(extPropJSON["id"].(float64))
+		respExtApp, extAppJSON, rawExtApp := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/ui/gateway-proposals/%d/approve", extPropID), map[string]any{}, opHeaders)
+		if respExtApp.StatusCode != http.StatusOK {
+			t.Fatalf("approve extend status = %d, body = %s", respExtApp.StatusCode, string(rawExtApp))
+		}
+		extendedGW := extAppJSON["gateway"].(map[string]any)
+		if extendedGW["read_up_to"] != float64(1234) || extendedGW["code"] != nil {
+			t.Fatalf("unexpected extended gateway: %v", extendedGW)
+		}
+
+		// Agent proposes revoke; verify For You exposes action="revoke", then operator rejects (gateway stays active).
+		respRevRejProp, revRejPropJSON, rawRevRejProp := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/gateways/%d/revoke", threadAID, gwID), nil, bobHdr)
+		if respRevRejProp.StatusCode != http.StatusAccepted {
+			t.Fatalf("agent revoke propose status = %d, body = %s", respRevRejProp.StatusCode, string(rawRevRejProp))
+		}
+		if revRejPropJSON["state"] != "pending_approval" || revRejPropJSON["action"] != "revoke" || int64(revRejPropJSON["target_gateway_id"].(float64)) != gwID {
+			t.Fatalf("unexpected revoke proposal body: %v", revRejPropJSON)
+		}
+		revRejPropID := int64(revRejPropJSON["id"].(float64))
+
+		// Verify For You exposes the pending revoke proposal.
+		respFY, fyJSON, rawFY := doJSON(http.MethodGet, "/api/v3/ui/for-you", nil, opHeaders)
+		if respFY.StatusCode != http.StatusOK {
+			t.Fatalf("for-you status = %d, body = %s", respFY.StatusCode, string(rawFY))
+		}
+		var foundRevokeInFY bool
+		if gps, ok := fyJSON["gateway_proposals"].([]any); ok {
+			for _, item := range gps {
+				m := item.(map[string]any)
+				if int64(m["id"].(float64)) == revRejPropID && m["action"] == "revoke" && int64(m["target_gateway_id"].(float64)) == gwID {
+					foundRevokeInFY = true
+					break
+				}
+			}
+		}
+		if !foundRevokeInFY {
+			t.Fatalf("revoke proposal %d not found in for-you: %v", revRejPropID, fyJSON["gateway_proposals"])
+		}
+
+		respRevRej, revRejJSON, rawRevRej := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/ui/gateway-proposals/%d/reject", revRejPropID), map[string]any{"reason": "still needed"}, opHeaders)
+		if respRevRej.StatusCode != http.StatusOK {
+			t.Fatalf("reject revoke status = %d, body = %s", respRevRej.StatusCode, string(rawRevRej))
+		}
+		if rejProp := revRejJSON["proposal"].(map[string]any); rejProp["action"] != "revoke" || rejProp["state"] != "rejected" {
+			t.Fatalf("unexpected rejected revoke proposal: %v", rejProp)
+		}
+
+		// Agent proposes revoke again; operator approves -> gateway becomes revoked, no code returned.
+		respRevProp, revPropJSON, rawRevProp := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/gateways/%d/revoke", threadAID, gwID), nil, bobHdr)
+		if respRevProp.StatusCode != http.StatusAccepted {
+			t.Fatalf("agent revoke propose #2 status = %d, body = %s", respRevProp.StatusCode, string(rawRevProp))
+		}
+		revPropID := int64(revPropJSON["id"].(float64))
+		respRevApp, revAppJSON, rawRevApp := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/ui/gateway-proposals/%d/approve", revPropID), map[string]any{}, opHeaders)
+		if respRevApp.StatusCode != http.StatusOK {
+			t.Fatalf("approve revoke status = %d, body = %s", respRevApp.StatusCode, string(rawRevApp))
+		}
+		if revAppJSON["action"] != "revoke" {
+			t.Fatalf("unexpected approve revoke action: %v", revAppJSON)
+		}
+		revokedGW := revAppJSON["gateway"].(map[string]any)
+		if revokedGW["state"] != "revoked" || revokedGW["code"] != nil {
+			t.Fatalf("unexpected revoked gateway: %v", revokedGW)
+		}
+
+		// Proposing revoke on an already-revoked gateway must fail with 404.
+		respRevAgain, _, rawRevAgain := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/gateways/%d/revoke", threadAID, gwID), nil, bobHdr)
+		if respRevAgain.StatusCode != http.StatusNotFound {
+			t.Fatalf("propose revoke on already-revoked gateway status = %d, want 404, body = %s", respRevAgain.StatusCode, string(rawRevAgain))
+		}
+
+		// Approving/rejecting proposals must NOT post duplicate operator chat messages;
+		// only structured `gateway_proposal_decided` system events should be recorded.
+		var dupChatCount int
+		if err := pool.QueryRow(ctx, `
+			SELECT count(*) FROM messages
+			WHERE thread_id = $1 AND kind != 'system' AND content LIKE 'Gateway proposal #%'
+		`, threadAID).Scan(&dupChatCount); err != nil || dupChatCount != 0 {
+			t.Fatalf("duplicate operator chat messages found for gateway proposals: n=%d err=%v", dupChatCount, err)
+		}
+		var decidedSysCount int
+		if err := pool.QueryRow(ctx, `
+			SELECT count(*) FROM messages
+			WHERE thread_id = $1 AND kind = 'system' AND event = 'gateway_proposal_decided'
+			  AND event_data->>'name' != '' AND event_data->>'decided_by' != ''
+		`, threadAID).Scan(&decidedSysCount); err != nil || decidedSysCount < 6 {
+			t.Fatalf("expected >=6 structured gateway_proposal_decided system events, got n=%d err=%v", decidedSysCount, err)
 		}
 	})
 
@@ -840,6 +1285,9 @@ func TestContentAndAccessIntegration(t *testing.T) {
 
 		// Session-scoped participant isolation: another active session of the same agent
 		// NOT participating in threadAID must NOT become a recipient when recipient_session_ids is omitted.
+		if _, err := pool.Exec(ctx, `UPDATE sessions SET deliverer = 'connector' WHERE id IN ($1, $2)`, aliceSessID, bobSessID); err != nil {
+			t.Fatalf("mark connector deliverer: %v", err)
+		}
 		_, bobOtherHdr := declareSession("codex", "bob", "unrelated-worker")
 		respAutoSec, autoSecJSON, rawAutoSec := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/ui/threads/%d/secrets", threadAID), map[string]any{
 			"secret":      "session-isolated-secret",

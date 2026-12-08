@@ -3363,7 +3363,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/sentinel_agora__v2__routes__requests__StatusBody'
+              $ref: '#/components/schemas/agora__v3__requests__StatusBody'
       responses:
         '200':
           description: Successful response
@@ -3438,7 +3438,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/sentinel_agora__v2__routes__requests__RemovalBody'
+              $ref: '#/components/schemas/agora__v3__requests__RemovalBody'
       responses:
         '200':
           description: Successful response
@@ -4766,7 +4766,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/sentinel_agora__v2__routes__decks__EditBody'
+              $ref: '#/components/schemas/agora__v3__decks__EditBody'
       responses:
         '200':
           description: Successful response
@@ -5458,7 +5458,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/sentinel_agora__v2__routes__decks__AddBody'
+              $ref: '#/components/schemas/agora__v3__decks__AddBody'
       responses:
         '201':
           description: Successful response
@@ -6866,7 +6866,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/sentinel_agora__v2__routes__threads__AddBody'
+              $ref: '#/components/schemas/agora__v3__threads__AddBody'
       responses:
         '201':
           description: Successful response
@@ -6910,7 +6910,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/sentinel_agora__v2__routes__threads__RemovalBody'
+              $ref: '#/components/schemas/agora__v3__threads__RemovalBody'
       responses:
         '200':
           description: Successful response
@@ -7686,7 +7686,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/sentinel_agora__v2__routes__availability__EditBody'
+              $ref: '#/components/schemas/agora__v3__availability__EditBody'
       responses:
         '200':
           description: Successful response
@@ -8140,7 +8140,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/sentinel_agora__v2__routes__installation__InstallationIn'
+              $ref: '#/components/schemas/agora__v3__installation__InstallationIn'
       responses:
         '201':
           description: Successful response
@@ -8219,7 +8219,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/sentinel_agora__v2__routes__people__CodeBody'
+              $ref: '#/components/schemas/agora__v3__people__CodeBody'
       responses:
         '200':
           description: Successful response
@@ -8336,7 +8336,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/sentinel_agora__v2__routes__ui__access__LoginBody'
+              $ref: '#/components/schemas/agora__v3__ui__access__LoginBody'
       responses:
         '200':
           description: Successful response
@@ -9188,7 +9188,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/sentinel_agora__v2__routes__ui__passkeys__CodeBody'
+              $ref: '#/components/schemas/agora__v3__ui__passkeys__CodeBody'
       responses:
         '200':
           description: Successful response
@@ -10647,7 +10647,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/sentinel_agora__v2__routes__people__LoginBody'
+              $ref: '#/components/schemas/agora__v3__people__LoginBody'
       responses:
         '200':
           description: Successful response
@@ -11211,7 +11211,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/sentinel_agora__v2__routes__decks__StatusBody'
+              $ref: '#/components/schemas/agora__v3__decks__StatusBody'
       responses:
         '200':
           description: Successful response
@@ -16291,7 +16291,7 @@ components:
       properties:
         installations:
           items:
-            $ref: '#/components/schemas/sentinel_agora__v2__routes__machines__InstallationIn'
+            $ref: '#/components/schemas/agora__v3__machines__InstallationIn'
           type: array
           maxItems: 20
           title: Installations
@@ -21574,7 +21574,7 @@ components:
         thread_id: {}
         thread_subject: {}
         user_agent: {}
-    sentinel_agora__v2__routes__availability__EditBody:
+    agora__v3__availability__EditBody:
       properties:
         direction:
           anyOf:
@@ -21614,7 +21614,7 @@ components:
       additionalProperties: false
       type: object
       title: EditBody
-    sentinel_agora__v2__routes__decks__AddBody:
+    agora__v3__decks__AddBody:
       properties:
         type:
           type: string
@@ -21649,7 +21649,7 @@ components:
       additionalProperties: false
       type: object
       title: AddBody
-    sentinel_agora__v2__routes__decks__EditBody:
+    agora__v3__decks__EditBody:
       properties:
         version:
           type: integer
@@ -21675,7 +21675,7 @@ components:
       required:
       - version
       title: EditBody
-    sentinel_agora__v2__routes__decks__StatusBody:
+    agora__v3__decks__StatusBody:
       properties:
         status:
           type: string
@@ -21694,7 +21694,7 @@ components:
       - status
       - version
       title: StatusBody
-    sentinel_agora__v2__routes__installation__InstallationIn:
+    agora__v3__installation__InstallationIn:
       properties:
         machine:
           anyOf:
@@ -21706,7 +21706,7 @@ components:
       additionalProperties: false
       type: object
       title: InstallationIn
-    sentinel_agora__v2__routes__machines__InstallationIn:
+    agora__v3__machines__InstallationIn:
       properties:
         tool:
           type: string
@@ -21779,7 +21779,7 @@ components:
       required:
       - tool
       title: InstallationIn
-    sentinel_agora__v2__routes__people__CodeBody:
+    agora__v3__people__CodeBody:
       properties:
         code:
           type: string
@@ -21790,7 +21790,7 @@ components:
       required:
       - code
       title: CodeBody
-    sentinel_agora__v2__routes__people__LoginBody:
+    agora__v3__people__LoginBody:
       properties:
         login:
           type: string
@@ -21801,7 +21801,7 @@ components:
       required:
       - login
       title: LoginBody
-    sentinel_agora__v2__routes__requests__RemovalBody:
+    agora__v3__requests__RemovalBody:
       properties:
         reason:
           type: string
@@ -21812,7 +21812,7 @@ components:
       required:
       - reason
       title: RemovalBody
-    sentinel_agora__v2__routes__requests__StatusBody:
+    agora__v3__requests__StatusBody:
       properties:
         state:
           type: string
@@ -21838,7 +21838,7 @@ components:
       required:
       - state
       title: StatusBody
-    sentinel_agora__v2__routes__threads__AddBody:
+    agora__v3__threads__AddBody:
       properties:
         agent:
           type: string
@@ -21860,7 +21860,7 @@ components:
       - agent
       - history
       title: AddBody
-    sentinel_agora__v2__routes__threads__RemovalBody:
+    agora__v3__threads__RemovalBody:
       properties:
         agent:
           type: string
@@ -21872,7 +21872,7 @@ components:
       required:
       - agent
       title: RemovalBody
-    sentinel_agora__v2__routes__ui__access__LoginBody:
+    agora__v3__ui__access__LoginBody:
       properties:
         code:
           type: string
@@ -21889,7 +21889,7 @@ components:
       required:
       - code
       title: LoginBody
-    sentinel_agora__v2__routes__ui__passkeys__CodeBody:
+    agora__v3__ui__passkeys__CodeBody:
       properties:
         code:
           type: string

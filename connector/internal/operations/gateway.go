@@ -25,14 +25,47 @@ func gatewayLine(p *pyjson.Object) string {
 		exp = strings.Replace(exp[:16], "T", " ", 1) + " UTC"
 	}
 	l := "#" + pyjson.Str(p.Get("id")) + " " + pyjson.Str(p.Get("name")) + " (guest) · " + currentState + " · until " + exp
+	if pyjson.Truthy(p.Get("permissions")) {
+		l += " · " + pyjson.Str(p.Get("permissions"))
+	}
 	switch pyjson.Str(p.Get("history_scope")) {
 	case "all":
 		l += " · reads full history"
-	case "since_entry":
+	case "since_entry", "since_creation":
 		l += " · reads since joining"
+	}
+	if ru := pyjson.Str(p.Get("read_up_to")); ru != "" && ru != "0" {
+		l += " · read up to #" + ru
 	}
 	if pyjson.Truthy(p.Get("code")) {
 		l += "\n   code: " + pyjson.Str(p.Get("code")) + "\n   link: " + pyjson.Str(p.Get("link"))
+	}
+	return l
+}
+
+// proposalLine: "#7 Agent guest (guest) · pending approval · 168h", then the
+// server's own explanation.
+func proposalLine(p *pyjson.Object) string {
+	action := pyjson.Str(p.Get("action"))
+	status := "pending approval"
+	if action == "rearm" || action == "extend" || action == "revoke" {
+		status = action + " · pending approval"
+	}
+	l := "#" + pyjson.Str(p.Get("id")) + " " + pyjson.Str(p.Get("name")) + " (guest) · " + status
+	if action != "revoke" {
+		l += " · " + pyjson.Str(p.Get("duration_h")) + "h"
+		if pyjson.Truthy(p.Get("permissions")) {
+			l += " · " + pyjson.Str(p.Get("permissions"))
+		}
+		switch pyjson.Str(p.Get("history_scope")) {
+		case "all":
+			l += " · reads full history"
+		case "since_creation", "since_entry":
+			l += " · reads since joining"
+		}
+	}
+	if m := pyjson.Str(p.Get("message")); m != "" {
+		l += "\n" + m
 	}
 	return l
 }
@@ -72,6 +105,9 @@ func (g *Operations) gateway(a A, _ *string) (Output, error) {
 		if duration != nil {
 			body.Set("duration_h", duration)
 		}
+		if mode := a.s("mode"); mode != "" {
+			body.Set("permissions", mode)
+		}
 		// the whole history, or since they entered (Agora's default, the
 		// safest).
 		body.Set("history", a.s("history") == "all")
@@ -79,11 +115,19 @@ func (g *Operations) gateway(a A, _ *string) (Output, error) {
 		if err != nil {
 			return Output{}, err
 		}
+		// An agent session only files a proposal: no code exists until an
+		// operator approves it.
+		if pyjson.Str(r.Get("state")) == "pending_approval" {
+			return Output{Text: "ok gateway proposed — waiting for operator approval (nothing to share yet)\n" + proposalLine(r), Raw: raw}, nil
+		}
 		return Output{Text: "ok gateway created — share through another channel (single use)\n" + withSend(r), Raw: raw}, nil
 	case a.s("revoke") != "":
 		r, raw, err := g.sending("POST", base+"/"+a.s("revoke")+"/revoke", nil)
 		if err != nil {
 			return Output{}, err
+		}
+		if pyjson.Str(r.Get("state")) == "pending_approval" {
+			return Output{Text: "ok gateway revocation proposed — waiting for operator approval\n" + proposalLine(r), Raw: raw}, nil
 		}
 		return Output{Text: "ok revoked\n" + gatewayLine(r), Raw: raw}, nil
 	case a.s("extend") != "":
@@ -95,15 +139,24 @@ func (g *Operations) gateway(a A, _ *string) (Output, error) {
 		if err != nil {
 			return Output{}, err
 		}
+		if pyjson.Str(r.Get("state")) == "pending_approval" {
+			return Output{Text: "ok gateway extension proposed — waiting for operator approval\n" + proposalLine(r), Raw: raw}, nil
+		}
 		return Output{Text: "ok access extended (same code, same token)\n" + gatewayLine(r), Raw: raw}, nil
 	case a.s("rearm") != "":
 		body := pyjson.New()
 		if duration != nil {
 			body.Set("duration_h", duration)
 		}
+		if h := a.s("history"); h != "" {
+			body.Set("history", h == "all" || h == "tout")
+		}
 		r, raw, err := g.sending("POST", base+"/"+a.s("rearm")+"/rearm", body)
 		if err != nil {
 			return Output{}, err
+		}
+		if pyjson.Str(r.Get("state")) == "pending_approval" {
+			return Output{Text: "ok gateway rearm proposed — waiting for operator approval (nothing to share yet)\n" + proposalLine(r), Raw: raw}, nil
 		}
 		return Output{Text: "ok new code (previous access ends)\n" + withSend(r), Raw: raw}, nil
 	}

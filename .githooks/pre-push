@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# pre-push: block any push whose commits would leak secrets, personal data, or forbidden binaries.
+# Delegates to tools/leak_gate.py pre-push "$@".
+# Set AGORA_SKIP_LEAK_GATE=1 to bypass in an emergency (do not make it a habit).
+set -euo pipefail
+
+if [ "${AGORA_SKIP_LEAK_GATE:-}" = "1" ]; then
+  echo "pre-push: leak gate skipped (AGORA_SKIP_LEAK_GATE=1)" >&2
+  exit 0
+fi
+
+ROOT="$(git rev-parse --show-toplevel)"
+if command -v python3 >/dev/null 2>&1; then
+  PY=python3
+else
+  PY=python
+fi
+exec "$PY" "$ROOT/tools/leak_gate.py" pre-push "$@"

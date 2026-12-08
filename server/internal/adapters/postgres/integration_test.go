@@ -5,10 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net"
-	"os"
-	"os/exec"
-	"strings"
 	"testing"
 	"time"
 
@@ -16,91 +12,12 @@ import (
 
 	"agora/server/internal/adapters/postgres"
 	"agora/server/internal/ports"
+	"agora/server/internal/testpg"
 )
 
 func startTestPostgres(t *testing.T) (*pgxpool.Pool, string) {
 	t.Helper()
-
-	if dsn := os.Getenv("AGORA_TEST_POSTGRES_DSN"); dsn != "" {
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		defer cancel()
-		pool, err := postgres.NewPool(ctx, dsn)
-		if err != nil {
-			t.Fatalf("connect AGORA_TEST_POSTGRES_DSN: %v", err)
-		}
-		t.Cleanup(pool.Close)
-		return pool, dsn
-	}
-
-	if _, err := exec.LookPath("docker"); err != nil {
-		t.Skip("skipping postgres integration test: AGORA_TEST_POSTGRES_DSN not set and docker not found")
-	}
-	if err := exec.Command("docker", "info").Run(); err != nil {
-		t.Skipf("skipping postgres integration test: docker daemon unavailable: %v", err)
-	}
-
-	const password = "agora_test_password"
-	cmd := exec.Command(
-		"docker", "run", "--rm", "-d", "-P",
-		"-e", "POSTGRES_USER=agora",
-		"-e", "POSTGRES_PASSWORD="+password,
-		"-e", "POSTGRES_DB=agora_test",
-		"postgres:17-alpine",
-	)
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Skipf("skipping postgres integration test: failed to start postgres container: %v (%s)", err, strings.TrimSpace(string(out)))
-	}
-	containerID := strings.TrimSpace(string(out))
-	t.Cleanup(func() {
-		_ = exec.Command("docker", "rm", "-f", containerID).Run()
-	})
-
-	portOut, err := exec.Command("docker", "port", containerID, "5432/tcp").CombinedOutput()
-	if err != nil {
-		t.Fatalf("docker port failed: %v (%s)", err, string(portOut))
-	}
-	hostPort := firstMappedAddr(string(portOut))
-	if hostPort == "" {
-		t.Fatalf("could not parse docker port output: %q", string(portOut))
-	}
-	dsn := fmt.Sprintf("postgres://agora:%s@%s/agora_test?sslmode=disable", password, hostPort)
-
-	deadline := time.Now().Add(30 * time.Second)
-	var pool *pgxpool.Pool
-	for time.Now().Before(deadline) {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		p, err := postgres.NewPool(ctx, dsn)
-		cancel()
-		if err == nil {
-			pool = p
-			break
-		}
-		time.Sleep(250 * time.Millisecond)
-	}
-	if pool == nil {
-		t.Fatalf("postgres container did not become ready at %s", hostPort)
-	}
-	t.Cleanup(pool.Close)
-	return pool, dsn
-}
-
-func firstMappedAddr(portOutput string) string {
-	for _, line := range strings.Split(portOutput, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		host, port, err := net.SplitHostPort(line)
-		if err != nil {
-			continue
-		}
-		if host == "0.0.0.0" || host == "::" {
-			host = "127.0.0.1"
-		}
-		return net.JoinHostPort(host, port)
-	}
-	return ""
+	return testpg.NewEmptyDatabase(t)
 }
 
 func TestPostgresIntegration(t *testing.T) {

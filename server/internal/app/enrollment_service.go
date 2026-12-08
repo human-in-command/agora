@@ -173,8 +173,20 @@ func (s *EnrollmentService) GetEnrollmentByCode(ctx context.Context, rawCode str
 	return enr, nil
 }
 
+// ApproveEnrollmentOptions holds optional parameters for approving an enrollment.
+type ApproveEnrollmentOptions struct {
+	Machine string
+	Replace bool
+}
+
 // ApproveEnrollment marks a pending enrollment as approved by an operator.
 func (s *EnrollmentService) ApproveEnrollment(ctx context.Context, actor domain.Actor, rawCode string) (domain.Enrollment, error) {
+	return s.ApproveEnrollmentWithOptions(ctx, actor, rawCode, ApproveEnrollmentOptions{})
+}
+
+// ApproveEnrollmentWithOptions validates ownership, machine kind, and active-token
+// replacement rules before approving a pending enrollment.
+func (s *EnrollmentService) ApproveEnrollmentWithOptions(ctx context.Context, actor domain.Actor, rawCode string, opts ApproveEnrollmentOptions) (domain.Enrollment, error) {
 	if !actor.CanAdmin() {
 		return domain.Enrollment{}, domain.Forbidden(
 			apiv3.CodeNotOperator,
@@ -218,11 +230,91 @@ func (s *EnrollmentService) ApproveEnrollment(ctx context.Context, actor domain.
 				"No further approval is needed.",
 			)
 		}
+
+		targetMachine := strings.TrimSpace(opts.Machine)
+		if targetMachine == "" {
+			targetMachine = enr.MachineName
+		}
+		targetMachine, refusal := domain.ValidateMachineName(targetMachine)
+		if refusal != nil {
+			return refusal
+		}
+
+		// Verify the requested account matches the approving actor's account.
+		requestedAccount := strings.ToLower(strings.TrimSpace(enr.Account))
+		if requestedAccount == "" {
+			return domain.Conflict(
+				apiv3.CodeInvalidAccount,
+				"This enrollment request does not name the target account.",
+				"Deny this code and enroll again with an explicit account login.",
+			)
+		}
+		approverLogin := strings.ToLower(strings.TrimSpace(actor.UserLogin))
+		if approverLogin == "" && actor.UserID > 0 {
+			if u, uErr := s.auth.GetUserByID(txCtx, actor.UserID); uErr == nil {
+				approverLogin = strings.ToLower(strings.TrimSpace(u.Login))
+			}
+		}
+		if approverLogin == "" || requestedAccount != approverLogin {
+			return domain.Conflict(
+				apiv3.CodeNotSameAccount,
+				fmt.Sprintf("This enrollment request targets account %q, not %q.", requestedAccount, approverLogin),
+				"Deny this code; the target account must install its own machine.",
+			)
+		}
+		if enr.OwnerUserID != nil && actor.UserID > 0 && *enr.OwnerUserID != actor.UserID {
+			return domain.Conflict(
+				apiv3.CodeNotSameAccount,
+				"This enrollment request belongs to another account.",
+				"Deny this code; only the named account owner may approve it.",
+			)
+		}
+
+		// Check existing machine kind mismatch and active-token replacement guard.
+		if actor.UserID > 0 {
+			existing, mErr := s.machines.GetMachineByOwnerAndName(txCtx, actor.UserID, targetMachine)
+			if mErr == nil {
+				if existing.Kind != enr.Kind {
+					return domain.Conflict(
+						apiv3.CodeMachineMismatch,
+						fmt.Sprintf("Machine %q already exists as %q, whereas this request is for %q.", targetMachine, existing.Kind, enr.Kind),
+						"Approve under a different machine name or deny the request.",
+					)
+				}
+				if approvalRepo, ok := s.machines.(ports.EnrollmentApprovalRepository); ok {
+					hasActive, aErr := approvalRepo.HasActiveMachineToken(txCtx, existing.ID)
+					if aErr != nil {
+						return aErr
+					}
+					if hasActive && !opts.Replace {
+						return domain.Conflict(
+							apiv3.CodeMachineActive,
+							fmt.Sprintf("Machine %q already has an active token.", targetMachine),
+							"Approve with replace=true to revoke the current token on delivery, or choose another machine name.",
+						)
+					}
+				}
+			} else if !errors.Is(mErr, domain.ErrNotFound) {
+				return mErr
+			}
+		}
+
 		decidedBy := actor.UserLogin
 		if decidedBy == "" {
 			decidedBy = actor.Handle()
 		}
-		updated, err = s.machines.ApproveEnrollment(txCtx, enr.ID, actor.UserID, decidedBy, now)
+		if approvalRepo, ok := s.machines.(ports.EnrollmentApprovalRepository); ok {
+			updated, err = approvalRepo.ApproveEnrollmentWithOptions(txCtx, enr.ID, actor.UserID, targetMachine, opts.Replace, decidedBy, now)
+		} else {
+			updated, err = s.machines.ApproveEnrollment(txCtx, enr.ID, actor.UserID, decidedBy, now)
+		}
+		if errors.Is(err, domain.ErrNotFound) {
+			return domain.Conflict(
+				apiv3.CodeAlreadyDecided,
+				"Enrollment was already decided.",
+				"Refresh the enrollment list.",
+			)
+		}
 		return err
 	})
 	if err != nil {
@@ -366,9 +458,43 @@ func (s *EnrollmentService) ExchangeToken(ctx context.Context, deviceCode string
 				return err
 			}
 		} else {
-			replaced = true
-			if err := s.machines.RevokeActiveMachineTokens(txCtx, machine.ID, enr.DecidedBy, "replaced", now); err != nil {
-				return err
+			if machine.Kind != enr.Kind {
+				return domain.Conflict(
+					apiv3.CodeMachineMismatch,
+					fmt.Sprintf("Machine %q already exists as %q, whereas this enrollment is for %q.", machine.Name, machine.Kind, enr.Kind),
+					"Start a new enrollment with a distinct machine name.",
+				)
+			}
+			approvalRepo, hasApprovalRepo := s.machines.(ports.EnrollmentApprovalRepository)
+			hasActive := true
+			if hasApprovalRepo {
+				hasActive, err = approvalRepo.HasActiveMachineToken(txCtx, machine.ID)
+				if err != nil {
+					return err
+				}
+			}
+			if hasActive {
+				if !enr.ReplaceActive {
+					return domain.Conflict(
+						apiv3.CodeMachineActive,
+						fmt.Sprintf("Machine %q already has an active token and replacement was not approved.", machine.Name),
+						"Start a new enrollment and approve it with replace=true.",
+					)
+				}
+				replaced = true
+				if err := s.machines.RevokeActiveMachineTokens(txCtx, machine.ID, enr.DecidedBy, "replaced", now); err != nil {
+					return err
+				}
+				if hasApprovalRepo {
+					if _, err := approvalRepo.EndMachineSessions(txCtx, machine.ID, "token_revoked", now); err != nil {
+						return err
+					}
+				}
+			}
+			if hasApprovalRepo && machine.RetiredAt != nil {
+				if err := approvalRepo.ClearMachineRetiredAt(txCtx, machine.ID); err != nil {
+					return err
+				}
 			}
 		}
 

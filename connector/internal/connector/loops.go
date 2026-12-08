@@ -166,13 +166,13 @@ func (c *Connector) SessionsLoop() {
 		switch {
 		case err == nil:
 			if inError {
-				c.Journal("sessions : retablies")
+				c.Journal("sessions: restored")
 			}
 			inError = false
 		default:
 			if ok, _ := isAgora(err); ok {
 				if !inError {
-					c.Journal("sessions : Agora " + err.Error())
+					c.Journal("sessions: Agora " + err.Error())
 				}
 				inError = true
 			} else {

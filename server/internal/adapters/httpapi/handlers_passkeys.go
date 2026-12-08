@@ -25,6 +25,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"agora/server/internal/app"
 	"agora/server/internal/domain"
 	"agora/server/internal/ports"
 	"agora/shared/apiv3"
@@ -181,14 +182,7 @@ func (rt *Router) effectivePasskeyOrigin(r *http.Request) string {
 	if orig := strings.TrimSpace(rt.deps.PasskeyOrigin); orig != "" {
 		return orig
 	}
-	if orig := strings.TrimSpace(r.Header.Get("Origin")); orig != "" {
-		return orig
-	}
-	scheme := "http"
-	if r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") {
-		scheme = "https"
-	}
-	return fmt.Sprintf("%s://%s", scheme, r.Host)
+	return "https://" + rt.effectivePasskeyRPID(r)
 }
 
 func (rt *Router) passkeysAvailable(r *http.Request) bool {
@@ -253,9 +247,33 @@ func (rt *Router) handlePasskeyLoginVerify(w http.ResponseWriter, r *http.Reques
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	ip := clientIP(r)
+	ua := r.UserAgent()
+	if rt.deps.Auth != nil {
+		if lockSec := rt.deps.Auth.CheckLoginLock(r.Context(), ip, ""); lockSec > 0 {
+			WriteError(w, r, rt.deps.Logger, domain.NewRefusal(
+				http.StatusTooManyRequests,
+				apiv3.CodeLocked,
+				fmt.Sprintf("Too many failed attempts: UI locked for %d s.", lockSec),
+				"Wait for the lockout period to expire before trying again.",
+			).WithRetryAfter(lockSec))
+			return
+		}
+	}
 	now := rt.deps.Clock.Now().UTC()
 	c, ok := rt.passkeys.take(r.Context(), strings.TrimSpace(body.Ceremony), ceremonyAuthentication, now)
 	if !ok {
+		if rt.deps.Auth != nil {
+			if lockSec := rt.deps.Auth.RecordPasskeyLoginFailure(r.Context(), nil, "", ip, ua); lockSec > 0 {
+				WriteError(w, r, rt.deps.Logger, domain.NewRefusal(
+					http.StatusTooManyRequests,
+					apiv3.CodeLocked,
+					fmt.Sprintf("Passkey ceremony rejected. Too many failed attempts: UI locked for %d s.", lockSec),
+					"Wait for the lockout period to expire before trying again.",
+				).WithRetryAfter(lockSec))
+				return
+			}
+		}
 		WriteError(w, r, rt.deps.Logger, domain.Unauthorized("unknown_ceremony", "Passkey ceremony is unknown or expired.", "Restart sign-in."))
 		return
 	}
@@ -264,6 +282,17 @@ func (rt *Router) handlePasskeyLoginVerify(w http.ResponseWriter, r *http.Reques
 		credID = strings.TrimSpace(body.Credential.ID)
 	}
 	if credID == "" || rt.deps.DB == nil || rt.deps.Auth == nil {
+		if rt.deps.Auth != nil {
+			if lockSec := rt.deps.Auth.RecordPasskeyLoginFailure(r.Context(), nil, "", ip, ua); lockSec > 0 {
+				WriteError(w, r, rt.deps.Logger, domain.NewRefusal(
+					http.StatusTooManyRequests,
+					apiv3.CodeLocked,
+					fmt.Sprintf("Passkey rejected. Too many failed attempts: UI locked for %d s.", lockSec),
+					"Wait for the lockout period to expire before trying again.",
+				).WithRetryAfter(lockSec))
+				return
+			}
+		}
 		WriteError(w, r, rt.deps.Logger, domain.Unauthorized("passkey_rejected", "Passkey verification failed.", "Try again or sign in with your access code."))
 		return
 	}
@@ -285,16 +314,52 @@ func (rt *Router) handlePasskeyLoginVerify(w http.ResponseWriter, r *http.Reques
 		&user.PlatformAdmin, &user.State, &user.CreatedAt,
 	)
 	if err != nil {
+		if lockSec := rt.deps.Auth.RecordPasskeyLoginFailure(r.Context(), nil, "", ip, ua); lockSec > 0 {
+			WriteError(w, r, rt.deps.Logger, domain.NewRefusal(
+				http.StatusTooManyRequests,
+				apiv3.CodeLocked,
+				fmt.Sprintf("Passkey rejected. Too many failed attempts: UI locked for %d s.", lockSec),
+				"Wait for the lockout period to expire before trying again.",
+			).WithRetryAfter(lockSec))
+			return
+		}
 		WriteError(w, r, rt.deps.Logger, domain.Unauthorized("passkey_rejected", "Passkey was not recognized.", "Try another passkey or sign in with your access code."))
 		return
 	}
+	if lockSec := rt.deps.Auth.CheckLoginLock(r.Context(), ip, user.Login); lockSec > 0 {
+		WriteError(w, r, rt.deps.Logger, domain.NewRefusal(
+			http.StatusTooManyRequests,
+			apiv3.CodeLocked,
+			fmt.Sprintf("Too many failed attempts: UI locked for %d s.", lockSec),
+			"Wait for the lockout period to expire before trying again.",
+		).WithRetryAfter(lockSec))
+		return
+	}
 	if user.State != "active" {
+		if lockSec := rt.deps.Auth.RecordPasskeyLoginFailure(r.Context(), &user.ID, user.Login, ip, ua); lockSec > 0 {
+			WriteError(w, r, rt.deps.Logger, domain.NewRefusal(
+				http.StatusTooManyRequests,
+				apiv3.CodeLocked,
+				fmt.Sprintf("Passkey rejected. Too many failed attempts: UI locked for %d s.", lockSec),
+				"Wait for the lockout period to expire before trying again.",
+			).WithRetryAfter(lockSec))
+			return
+		}
 		WriteError(w, r, rt.deps.Logger, domain.Forbidden(apiv3.CodeAccountDisabled, "This account is suspended.", "Contact a platform administrator."))
 		return
 	}
 
 	var stored passkeyStoredData
 	if err := json.Unmarshal(rawData, &stored); err != nil {
+		if lockSec := rt.deps.Auth.RecordPasskeyLoginFailure(r.Context(), &user.ID, user.Login, ip, ua); lockSec > 0 {
+			WriteError(w, r, rt.deps.Logger, domain.NewRefusal(
+				http.StatusTooManyRequests,
+				apiv3.CodeLocked,
+				fmt.Sprintf("Passkey rejected. Too many failed attempts: UI locked for %d s.", lockSec),
+				"Wait for the lockout period to expire before trying again.",
+			).WithRetryAfter(lockSec))
+			return
+		}
 		WriteError(w, r, rt.deps.Logger, domain.Unauthorized("passkey_rejected", "Stored passkey data is invalid.", "Sign in with your access code."))
 		return
 	}
@@ -308,9 +373,20 @@ func (rt *Router) handlePasskeyLoginVerify(w http.ResponseWriter, r *http.Reques
 		stored.SignCount,
 	)
 	if err != nil {
+		if lockSec := rt.deps.Auth.RecordPasskeyLoginFailure(r.Context(), &user.ID, user.Login, ip, ua); lockSec > 0 {
+			WriteError(w, r, rt.deps.Logger, domain.NewRefusal(
+				http.StatusTooManyRequests,
+				apiv3.CodeLocked,
+				fmt.Sprintf("Passkey rejected. Too many failed attempts: UI locked for %d s.", lockSec),
+				"Wait for the lockout period to expire before trying again.",
+			).WithRetryAfter(lockSec))
+			return
+		}
 		WriteError(w, r, rt.deps.Logger, domain.Unauthorized("passkey_rejected", "Passkey verification failed.", "Try again or sign in with your access code."))
 		return
 	}
+
+	rt.deps.Auth.ClearLoginLock(r.Context(), ip, user.Login)
 
 	stored.SignCount = newSignCount
 	stored.BackedUp = backedUp
@@ -319,7 +395,7 @@ func (rt *Router) handlePasskeyLoginVerify(w http.ResponseWriter, r *http.Reques
 		UPDATE auth_factors SET data = $1, last_used_at = $2 WHERE id = $3
 	`, updatedData, now, factorID)
 
-	loginRes, err := rt.deps.Auth.IssueUISession(r.Context(), user, clientIP(r), r.UserAgent(), "passkey")
+	loginRes, err := rt.deps.Auth.IssueUISession(r.Context(), user, ip, ua, "passkey")
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
@@ -358,7 +434,7 @@ func (rt *Router) handlePasskeyRegisterOptions(w http.ResponseWriter, r *http.Re
 		return
 	}
 	if rt.deps.Auth != nil {
-		if err := rt.deps.Auth.VerifyUserCode(r.Context(), actor.UserID, body.Code); err != nil {
+		if err := rt.deps.Auth.VerifyUserCode(r.Context(), actor.UserID, actor.UserLogin, body.Code, clientIP(r), r.UserAgent()); err != nil {
 			WriteError(w, r, rt.deps.Logger, err)
 			return
 		}
@@ -499,6 +575,7 @@ func (rt *Router) handlePasskeyRegister(w http.ResponseWriter, r *http.Request) 
 	}
 
 	ip := clientIP(r)
+	origin := app.ClassifyOrigin(ip)
 	if len(ip) > 64 {
 		ip = ip[:64]
 	}
@@ -508,8 +585,8 @@ func (rt *Router) handlePasskeyRegister(w http.ResponseWriter, r *http.Request) 
 	}
 	_, _ = rt.deps.DB.Exec(r.Context(), `
 		INSERT INTO ui_factor_alerts (user_id, at, action, kind, label, ip, origin, browser)
-		VALUES ($1, $2, 'added', 'passkey', $3, $4, 'lan', $5)
-	`, actor.UserID, now, c.Label, ip, ua)
+		VALUES ($1, $2, 'added', 'passkey', $3, $4, $5, $6)
+	`, actor.UserID, now, c.Label, ip, origin, ua)
 
 	WriteJSON(w, http.StatusCreated, map[string]any{
 		"id":    factorID,
@@ -581,7 +658,7 @@ func (rt *Router) handlePasskeyWithdraw(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if rt.deps.Auth != nil {
-		if err := rt.deps.Auth.VerifyUserCode(r.Context(), actor.UserID, body.Code); err != nil {
+		if err := rt.deps.Auth.VerifyUserCode(r.Context(), actor.UserID, actor.UserLogin, body.Code, clientIP(r), r.UserAgent()); err != nil {
 			WriteError(w, r, rt.deps.Logger, err)
 			return
 		}
@@ -614,6 +691,7 @@ func (rt *Router) handlePasskeyWithdraw(w http.ResponseWriter, r *http.Request) 
 	}
 
 	ip := clientIP(r)
+	origin := app.ClassifyOrigin(ip)
 	if len(ip) > 64 {
 		ip = ip[:64]
 	}
@@ -623,8 +701,8 @@ func (rt *Router) handlePasskeyWithdraw(w http.ResponseWriter, r *http.Request) 
 	}
 	_, _ = rt.deps.DB.Exec(r.Context(), `
 		INSERT INTO ui_factor_alerts (user_id, at, action, kind, label, ip, origin, browser)
-		VALUES ($1, $2, 'removed', 'passkey', $3, $4, 'lan', $5)
-	`, actor.UserID, rt.deps.Clock.Now().UTC(), label, ip, ua)
+		VALUES ($1, $2, 'removed', 'passkey', $3, $4, $5, $6)
+	`, actor.UserID, rt.deps.Clock.Now().UTC(), label, ip, origin, ua)
 
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"id":        factorID,

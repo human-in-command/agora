@@ -14,7 +14,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
-const dossier = '../../sentinel_agora/v2/static/js/';
+const dossier = '../../web/js/';
 const { createRaceTokens } = await import(
   fileURLToPath(new URL(dossier + 'core-pure.js', import.meta.url))
 );

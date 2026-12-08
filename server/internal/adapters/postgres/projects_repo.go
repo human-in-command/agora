@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -42,9 +43,9 @@ func derefText(p *string) string {
 
 func scanRepository(row pgx.Row) (domain.Repository, error) {
 	var (
-		repo                                         domain.Repository
-		verifiedBy, mark, markReason, markBy         *string
-		responderSuggested, mergedBy                 *string
+		repo                                 domain.Repository
+		verifiedBy, mark, markReason, markBy *string
+		responderSuggested, mergedBy         *string
 	)
 	err := row.Scan(
 		&repo.ID, &repo.OwnerUserID, &repo.CanonicalKey, &repo.DisplayName,
@@ -682,6 +683,21 @@ func (r *ProjectsRepo) GetSessionCWD(ctx context.Context, sessionID int64) (stri
 	return derefText(cwd), nil
 }
 
+func (r *ProjectsRepo) GetSessionRepoContext(ctx context.Context, sessionID int64) (ports.SessionRepoContext, error) {
+	var cwd, root *string
+	var out ports.SessionRepoContext
+	err := r.q(ctx).QueryRow(ctx, `SELECT cwd, repo_root, repository_id FROM sessions WHERE id = $1`, sessionID).
+		Scan(&cwd, &root, &out.RepositoryID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ports.SessionRepoContext{}, nil
+		}
+		return ports.SessionRepoContext{}, err
+	}
+	out.CWD, out.RepoRoot = derefText(cwd), derefText(root)
+	return out, nil
+}
+
 // -- Review alerts -----------------------------------------------------------
 
 func scanAlert(row pgx.Row) (domain.RepositoryAlert, error) {
@@ -1003,29 +1019,42 @@ func scanDrift(row pgx.Row) (domain.RepositoryDrift, error) {
 }
 
 func (r *ProjectsRepo) UpsertDrift(ctx context.Context, d domain.RepositoryDrift) (domain.RepositoryDrift, error) {
+	out, _, err := r.InsertDriftIfNew(ctx, d)
+	return out, err
+}
+
+const driftReturnCols = `id, owner_user_id, repository_id, machine_id,
+	(SELECT name FROM machines WHERE id = repository_drifts.machine_id),
+	fingerprint, kind, subject, summary, details,
+	detected_at, created_at, resolved_at, resolved_by, resolution`
+
+func (r *ProjectsRepo) InsertDriftIfNew(ctx context.Context, d domain.RepositoryDrift) (domain.RepositoryDrift, bool, error) {
 	detJSON, _ := json.Marshal(d.Details)
 	row := r.q(ctx).QueryRow(ctx, `
 		INSERT INTO repository_drifts (
 			owner_user_id, repository_id, machine_id, fingerprint, kind,
 			subject, summary, details, detected_at, created_at
 		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-		ON CONFLICT (repository_id, machine_id, fingerprint) DO UPDATE
-		SET kind = EXCLUDED.kind,
-		    subject = EXCLUDED.subject,
-		    summary = EXCLUDED.summary,
-		    details = EXCLUDED.details,
-		    detected_at = EXCLUDED.detected_at,
-		    resolved_at = NULL,
-		    resolved_by = NULL,
-		    resolution = NULL
-		RETURNING id, owner_user_id, repository_id, machine_id,
-		          (SELECT name FROM machines WHERE id = repository_drifts.machine_id),
-		          fingerprint, kind, subject, summary, details,
-		          detected_at, created_at, resolved_at, resolved_by, resolution`,
+		ON CONFLICT (repository_id, machine_id, fingerprint) DO NOTHING
+		RETURNING `+driftReturnCols,
 		d.OwnerUserID, d.RepositoryID, d.MachineID, d.Fingerprint, d.Kind,
 		d.Subject, d.Summary, detJSON, d.DetectedAt.UTC(), d.CreatedAt.UTC(),
 	)
-	return scanDrift(row)
+	out, err := scanDrift(row)
+	if err == nil {
+		return out, true, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return domain.RepositoryDrift{}, false, err
+	}
+	existing, err := scanDrift(r.q(ctx).QueryRow(ctx, `
+		SELECT `+driftReturnCols+` FROM repository_drifts
+		WHERE repository_id = $1 AND machine_id = $2 AND fingerprint = $3`,
+		d.RepositoryID, d.MachineID, d.Fingerprint))
+	if err != nil {
+		return domain.RepositoryDrift{}, false, err
+	}
+	return existing, false, nil
 }
 
 func (r *ProjectsRepo) ListOpenDriftsForRepo(ctx context.Context, repoID int64) ([]domain.RepositoryDrift, error) {
@@ -1100,7 +1129,7 @@ func (r *ProjectsRepo) IsLiaisonSession(ctx context.Context, sessionID int64) (b
 	err := r.q(ctx).QueryRow(ctx, `
 		SELECT EXISTS(
 			SELECT 1 FROM availabilities
-			WHERE liaison_session_id = $1 AND revoked_at IS NULL
+			WHERE liaison_session_id = $1
 		)`,
 		sessionID,
 	).Scan(&exists)
@@ -1118,8 +1147,11 @@ func (r *ProjectsRepo) SessionHasExternalThread(ctx context.Context, agentID, se
 			 AND tp.agent_id = $1
 			 AND (tp.session_id IS NULL OR tp.session_id = $2)
 			WHERE t.state = 'open'
+			  AND t.archived_at IS NULL
 			  AND (
 				t.scope = 'team'
+				OR t.team_id IS NOT NULL
+				OR ($3 > 0 AND t.owner_user_id IS NOT NULL AND t.owner_user_id <> $3)
 				OR EXISTS (
 					SELECT 1 FROM gateways g
 					WHERE g.thread_id = t.id
@@ -1132,7 +1164,11 @@ func (r *ProjectsRepo) SessionHasExternalThread(ctx context.Context, agentID, se
 					JOIN agents a2 ON a2.id = tp2.agent_id
 					JOIN machines m2 ON m2.id = a2.machine_id
 					WHERE tp2.thread_id = t.id
-					  AND m2.owner_user_id <> $3
+					  AND (
+						a2.agent_type IN ('invite', 'guest')
+						OR ($3 > 0 AND COALESCE(a2.user_id, m2.owner_user_id) IS NOT NULL
+						    AND COALESCE(a2.user_id, m2.owner_user_id) <> $3)
+					  )
 				)
 			  )
 		)`,
@@ -1160,7 +1196,8 @@ func (r *ProjectsRepo) ListThreadParticipantInfo(ctx context.Context, threadID i
 	rows, err := r.q(ctx).Query(ctx, `
 		SELECT tp.agent_id, a.agent_type, a.repo, m.owner_user_id,
 		       tp.session_id, s.repository_id, COALESCE(s.cwd, ''),
-		       COALESCE(ab.agent_type, ''), COALESCE(cb.agent_type, '')
+		       COALESCE(ab.agent_type, ''), COALESCE(cb.agent_type, ''),
+		       a.machine_id, COALESCE(s.repo_root, ''), COALESCE(s.repo_remote, '')
 		FROM thread_participants tp
 		JOIN threads t ON t.id = tp.thread_id
 		JOIN agents a ON a.id = tp.agent_id
@@ -1183,6 +1220,7 @@ func (r *ProjectsRepo) ListThreadParticipantInfo(ctx context.Context, threadID i
 			&p.AgentID, &p.AgentType, &p.Repo, &p.OwnerUserID,
 			&p.SessionID, &p.SessionRepoID, &p.SessionCWD,
 			&p.AddedByType, &p.ThreadCreatedByType,
+			&p.MachineID, &p.SessionRepoRoot, &p.SessionRepoRemote,
 		); err != nil {
 			return nil, err
 		}
@@ -1250,9 +1288,9 @@ func (r *ProjectsRepo) UpsertThreadSheetVisibility(ctx context.Context, v domain
 
 func scanService(row pgx.Row) (domain.PublishedService, error) {
 	var (
-		s                          domain.PublishedService
-		expRaw, auditRaw           []byte
-		expBy, pubBy, withdrawnBy  *string
+		s                         domain.PublishedService
+		expRaw, auditRaw          []byte
+		expBy, pubBy, withdrawnBy *string
 	)
 	err := row.Scan(
 		&s.ID, &s.OwnerUserID, &s.RepositoryID, &s.RepositoryDisplayName,
@@ -1503,6 +1541,261 @@ func (r *ProjectsRepo) ListActiveMandatesForOwner(ctx context.Context, ownerUser
 		if _, exists := out[m.RepositoryID]; !exists {
 			out[m.RepositoryID] = m
 		}
+	}
+	return out, rows.Err()
+}
+
+func (r *ProjectsRepo) ListPublishedServicesForAudiences(ctx context.Context, teamTargets, linkTargets []string, excludeOwnerUserID int64) ([]domain.PublishedService, error) {
+	lower := func(in []string) []string {
+		seen := map[string]bool{}
+		out := []string{}
+		for _, t := range in {
+			t = strings.ToLower(strings.TrimSpace(t))
+			if t != "" && !seen[t] {
+				seen[t] = true
+				out = append(out, t)
+			}
+		}
+		return out
+	}
+	teams, links := lower(teamTargets), lower(linkTargets)
+	if len(teams) == 0 && len(links) == 0 {
+		return []domain.PublishedService{}, nil
+	}
+	rows, err := r.q(ctx).Query(ctx, serviceSelectSQL+`
+		WHERE s.state = 'published'
+		  AND ((s.audience_kind = 'team' AND lower(s.audience_target) = ANY($1::text[]))
+		    OR (s.audience_kind = 'link' AND lower(s.audience_target) = ANY($2::text[])))
+		  AND ($3::bigint = 0 OR s.owner_user_id <> $3)
+		ORDER BY s.published_at DESC, s.id DESC`, teams, links, excludeOwnerUserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []domain.PublishedService{}
+	for rows.Next() {
+		svc, err := scanService(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, svc)
+	}
+	return out, rows.Err()
+}
+
+func (r *ProjectsRepo) ListUserTeams(ctx context.Context, userID int64) ([]domain.TeamInfo, error) {
+	rows, err := r.q(ctx).Query(ctx, `
+		SELECT t.id, t.name
+		FROM team_members tm
+		JOIN teams t ON t.id = tm.team_id
+		JOIN memberships mb ON mb.organization_id = t.organization_id AND mb.user_id = tm.user_id
+		WHERE tm.user_id = $1 AND mb.role <> 'guest'
+		ORDER BY t.id`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []domain.TeamInfo{}
+	for rows.Next() {
+		var t domain.TeamInfo
+		if err := rows.Scan(&t.ID, &t.Name); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+func (r *ProjectsRepo) ListLiaisonAudiences(ctx context.Context, sessionID int64, now time.Time) ([]string, []string, error) {
+	rows, err := r.q(ctx).Query(ctx, `
+		SELECT av.id, av.team_id, t.name
+		FROM availabilities av
+		JOIN teams t ON t.id = av.team_id
+		JOIN agents a ON a.id = av.agent_id
+		JOIN machines mc ON mc.id = a.machine_id
+		WHERE av.liaison_session_id = $1
+		  AND av.revoked_at IS NULL
+		  AND (av.expires_at IS NULL OR av.expires_at > $2)
+		  AND EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = av.team_id AND tm.user_id = mc.owner_user_id)`,
+		sessionID, now.UTC())
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	teams, links := []string{}, []string{}
+	for rows.Next() {
+		var aid, tid int64
+		var name string
+		if err := rows.Scan(&aid, &tid, &name); err != nil {
+			return nil, nil, err
+		}
+		name = strings.TrimSpace(name)
+		teams = append(teams, strconv.FormatInt(tid, 10))
+		links = append(links, strconv.FormatInt(aid, 10), "availability:"+strconv.FormatInt(aid, 10), strconv.FormatInt(tid, 10))
+		if name != "" {
+			teams = append(teams, name)
+			links = append(links, name)
+		}
+	}
+	return teams, links, rows.Err()
+}
+
+func (r *ProjectsRepo) ListForgeAliases(ctx context.Context, ownerUserID int64) ([]domain.ForgeAlias, error) {
+	rows, err := r.q(ctx).Query(ctx, `SELECT alias_host, canonical_host FROM forge_aliases WHERE owner_user_id = $1 ORDER BY id`, ownerUserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []domain.ForgeAlias{}
+	for rows.Next() {
+		var f domain.ForgeAlias
+		if err := rows.Scan(&f.AliasHost, &f.CanonicalHost); err != nil {
+			return nil, err
+		}
+		out = append(out, f)
+	}
+	return out, rows.Err()
+}
+
+func (r *ProjectsRepo) GetRepositoryByPresencePath(ctx context.Context, ownerUserID, machineID int64, path string) (domain.Repository, bool, error) {
+	clean := strings.TrimRight(strings.ReplaceAll(strings.TrimSpace(path), "\\", "/"), "/")
+	if clean == "" {
+		return domain.Repository{}, false, nil
+	}
+	rows, err := r.q(ctx).Query(ctx, `
+		SELECT p.repository_id, p.path
+		FROM repository_presences p
+		JOIN repositories rep ON rep.id = p.repository_id
+		WHERE rep.owner_user_id = $1 AND rep.merged_into_id IS NULL
+		  AND p.machine_id = $2 AND p.archived_at IS NULL`, ownerUserID, machineID)
+	if err != nil {
+		return domain.Repository{}, false, err
+	}
+	cleanLow := strings.ToLower(clean)
+	bestID, bestLen := int64(0), -1
+	for rows.Next() {
+		var id int64
+		var pp string
+		if err := rows.Scan(&id, &pp); err != nil {
+			rows.Close()
+			return domain.Repository{}, false, err
+		}
+		pp = strings.TrimRight(strings.ReplaceAll(strings.TrimSpace(pp), "\\", "/"), "/")
+		if pp == "" {
+			continue
+		}
+		ppLow := strings.ToLower(pp)
+		if (cleanLow == ppLow || strings.HasPrefix(cleanLow, ppLow+"/")) && len(pp) > bestLen {
+			bestID, bestLen = id, len(pp)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return domain.Repository{}, false, err
+	}
+	if bestID == 0 {
+		return domain.Repository{}, false, nil
+	}
+	repo, err := r.GetRepository(ctx, bestID)
+	if err != nil {
+		return domain.Repository{}, false, err
+	}
+	return repo, true, nil
+}
+
+func (r *ProjectsRepo) ListDisputedRepositories(ctx context.Context, ownerUserID int64) ([]domain.Repository, error) {
+	rows, err := r.q(ctx).Query(ctx, `SELECT `+repoSelectCols+` FROM repositories
+		WHERE owner_user_id = $1 AND merged_into_id IS NULL AND mark = 'disputed' AND mark_at IS NOT NULL
+		ORDER BY id`, ownerUserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []domain.Repository{}
+	for rows.Next() {
+		repo, err := scanRepository(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, repo)
+	}
+	return out, rows.Err()
+}
+
+func (r *ProjectsRepo) ClearRepositoryMark(ctx context.Context, repoID int64, now time.Time) error {
+	_, err := r.q(ctx).Exec(ctx, `
+		UPDATE repositories
+		SET mark = NULL, mark_reason = NULL, mark_at = NULL, mark_by = NULL, updated_at = $1
+		WHERE id = $2`, now.UTC(), repoID)
+	return err
+}
+
+func (r *ProjectsRepo) ResolveOpenAlertsForRepo(ctx context.Context, repoID int64, resolvedBy, resolution string, kinds []string, now time.Time) (int, error) {
+	tag, err := r.q(ctx).Exec(ctx, `
+		UPDATE repository_alerts
+		SET resolved_at = $1, resolved_by = $2, resolution = $3
+		WHERE repository_id = $4 AND resolved_at IS NULL
+		  AND (COALESCE(cardinality($5::text[]), 0) = 0 OR kind = ANY($5::text[]))`,
+		now.UTC(), resolvedBy, resolution, repoID, kinds)
+	if err != nil {
+		return 0, err
+	}
+	return int(tag.RowsAffected()), nil
+}
+
+func (r *ProjectsRepo) HasDisputeAlertFor(ctx context.Context, repoID int64, disputeAt time.Time) (bool, error) {
+	var ok bool
+	err := r.q(ctx).QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM repository_alerts
+		WHERE repository_id = $1 AND kind = 'dispute_unanswered' AND dispute_at = $2)`,
+		repoID, disputeAt.UTC()).Scan(&ok)
+	return ok, err
+}
+
+func (r *ProjectsRepo) ListOwnerMachineLiveness(ctx context.Context, ownerUserID int64) (map[int64]domain.MachineLiveness, error) {
+	rows, err := r.q(ctx).Query(ctx, `
+		SELECT m.id,
+		       (SELECT MAX(i.measured_at) FROM installations i WHERE i.machine_id = m.id),
+		       (SELECT MAX(s.last_seen_at) FROM sessions s JOIN agents a ON a.id = s.agent_id
+		        WHERE a.machine_id = m.id AND s.ended_at IS NULL)
+		FROM machines m WHERE m.owner_user_id = $1 AND m.kind = 'machine'`, ownerUserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]domain.MachineLiveness{}
+	for rows.Next() {
+		var id int64
+		var l domain.MachineLiveness
+		if err := rows.Scan(&id, &l.ConnectorSeenAt, &l.SessionSeenAt); err != nil {
+			return nil, err
+		}
+		out[id] = l
+	}
+	return out, rows.Err()
+}
+
+func (r *ProjectsRepo) ListOwnerAgentThreads(ctx context.Context, ownerUserID int64, since time.Time) ([]domain.AgentThreadRow, error) {
+	rows, err := r.q(ctx).Query(ctx, `
+		SELECT DISTINCT tp.agent_id, t.id, t.state, t.last_activity_at
+		FROM thread_participants tp
+		JOIN threads t ON t.id = tp.thread_id
+		JOIN agents a ON a.id = tp.agent_id
+		JOIN machines m ON m.id = a.machine_id
+		WHERE m.owner_user_id = $1
+		  AND a.agent_type NOT IN ('humain', 'human', 'application')
+		  AND (t.state = 'open' OR t.last_activity_at >= $2)`, ownerUserID, since.UTC())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []domain.AgentThreadRow{}
+	for rows.Next() {
+		var t domain.AgentThreadRow
+		if err := rows.Scan(&t.AgentID, &t.ThreadID, &t.State, &t.LastActivityAt); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
 	}
 	return out, rows.Err()
 }

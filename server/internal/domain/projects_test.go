@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -236,5 +237,178 @@ func TestDetectEditAlertAndExposureAuditAndGuards(t *testing.T) {
 	}
 	if ref := CheckHumanOperatorOnly(Actor{Kind: ActorOperator, UserID: 1}, apiv3.CodeHumanOnly, "no", "ui"); ref != nil {
 		t.Fatalf("expected operator allowed on human-only action, got %+v", ref)
+	}
+}
+
+func TestEndOfSessionDecideGuards(t *testing.T) {
+	t.Parallel()
+
+	active := &EndOfSessionRepoView{ID: 7, DisplayName: " tools/agora ", Status: "active", CurrentVersion: 3}
+	base := EndOfSessionInput{MergedOnMain: true, Repo: active, MainBranch: "main", CommandAccess: true}
+	with := func(f func(*EndOfSessionInput)) EndOfSessionInput {
+		in := base
+		f(&in)
+		return in
+	}
+	cases := []struct {
+		name   string
+		in     EndOfSessionInput
+		reason string
+	}{
+		{"already asked wins", with(func(i *EndOfSessionInput) { i.AlreadyAsked = true; i.IsLiaison = true }), "already_asked"},
+		{"liaison", with(func(i *EndOfSessionInput) { i.IsLiaison = true }), "liaison"},
+		{"not merged", with(func(i *EndOfSessionInput) { i.MergedOnMain = false }), "not_merged"},
+		{"untracked", with(func(i *EndOfSessionInput) { i.Repo = nil }), "no_repository"},
+		{"archived", with(func(i *EndOfSessionInput) {
+			i.Repo = &EndOfSessionRepoView{ID: 1, DisplayName: "x", Status: "archived"}
+		}), "archived"},
+		{"already updated", with(func(i *EndOfSessionInput) { i.AlreadyUpdatedInSession = true }), "already_updated"},
+	}
+	for _, tc := range cases {
+		got := EndOfSessionDecide(tc.in)
+		if got.Ask || got.Reason != tc.reason {
+			t.Errorf("%s: got ask=%v reason=%q, want ask=false reason=%q", tc.name, got.Ask, got.Reason, tc.reason)
+		}
+	}
+}
+
+func TestEndOfSessionDecideAskFields(t *testing.T) {
+	t.Parallel()
+
+	repo := &EndOfSessionRepoView{ID: 7, DisplayName: " tools/agora ", CurrentVersion: 3}
+	got := EndOfSessionDecide(EndOfSessionInput{MergedOnMain: true, Repo: repo, CommandAccess: true})
+	if !got.Ask || got.RepositoryID != 7 || got.DisplayName != "tools/agora" || got.CurrentVersion != 3 {
+		t.Fatalf("unexpected decision: %+v", got)
+	}
+	if got.Edit != "agora projects edit tools/agora ..." || got.Verify != "agora projects verify tools/agora" {
+		t.Fatalf("unexpected command hints: %+v", got)
+	}
+	if got.Question == "" || !containsAll(got.Question, "`main`", "agora projects verify tools/agora") {
+		t.Fatalf("question missing branch or verify hint: %q", got.Question)
+	}
+
+	api := EndOfSessionDecide(EndOfSessionInput{MergedOnMain: true, Repo: repo, MainBranch: "trunk", CommandAccess: false})
+	if api.Verify != "POST /api/v3/projects/7/verify" || !containsAll(api.Question, "`trunk`", "PUT /api/v3/projects/7/sheet") {
+		t.Fatalf("API variant mismatch: %+v", api)
+	}
+
+	fresh := EndOfSessionDecide(EndOfSessionInput{MergedOnMain: true, Repo: &EndOfSessionRepoView{ID: 9, DisplayName: "new", CurrentVersion: 0}, CommandAccess: true})
+	if !fresh.Ask || fresh.Describe == "" || !containsAll(fresh.Question, "no directory sheet yet", "agora projects describe new") {
+		t.Fatalf("no-sheet decision mismatch: %+v", fresh)
+	}
+}
+
+func containsAll(s string, parts ...string) bool {
+	for _, p := range parts {
+		if !strings.Contains(s, p) {
+			return false
+		}
+	}
+	return true
+}
+
+func TestIsRepositoryIgnored(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name string
+		keys []string
+		root string
+		cwd  string
+		repo string
+		want bool
+	}{
+		{"path key matches root", []string{"/srv/repos/app"}, "/srv/repos/app", "", "", true},
+		{"path key matches worktree below", []string{"/srv/repos/app/"}, "", "/srv/repos/app/.worktrees/x", "", true},
+		{"path key is not a prefix of a sibling", []string{"/srv/repos/app"}, "/srv/repos/app-two", "", "", false},
+		{"bare name matches repo slug", []string{"Agora"}, "", "", "agora", true},
+		{"bare name matches cwd basename", []string{"agora"}, "", "/home/u/agora", "other", true},
+		{"none is never a name", []string{"none"}, "", "", "none", false},
+		{"no keys", nil, "/a", "/a", "a", false},
+	}
+	for _, tc := range cases {
+		if got := IsRepositoryIgnored(tc.keys, tc.root, tc.cwd, tc.repo); got != tc.want {
+			t.Errorf("%s: got %v want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestIsDisputeOverdueSevenDays(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	at := func(d time.Duration) *time.Time { v := now.Add(-d); return &v }
+	if IsDisputeOverdue("disputed", at(7*24*time.Hour), now) != true {
+		t.Error("exactly 7 days must be overdue")
+	}
+	if IsDisputeOverdue("disputed", at(7*24*time.Hour-time.Second), now) {
+		t.Error("just under 7 days must not be overdue")
+	}
+	if IsDisputeOverdue("to_review", at(30*24*time.Hour), now) || IsDisputeOverdue("disputed", nil, now) {
+		t.Error("only a disputed mark with a timestamp can be overdue")
+	}
+}
+
+func TestComputeSheetDiffIncludesReferences(t *testing.T) {
+	t.Parallel()
+
+	before := &RepositorySheetVersion{Title: "t", References: []ReferenceEntry{{Topic: "billing", TargetDisplayName: "core/billing", Note: "owner"}}}
+	same := &RepositorySheetVersion{Title: "t", References: []ReferenceEntry{{Topic: "billing", TargetDisplayName: "core/billing", Note: "owner"}}}
+	if d := ComputeSheetDiff(before, same); len(d) != 0 {
+		t.Fatalf("identical references must not diff: %+v", d)
+	}
+	changed := &RepositorySheetVersion{Title: "t", References: []ReferenceEntry{{Topic: "billing", TargetDisplayName: "core/billing", Note: "moved"}}}
+	d := ComputeSheetDiff(before, changed)
+	if len(d) != 1 || d[0].Field != "references" {
+		t.Fatalf("expected a single references diff, got %+v", d)
+	}
+	// A reference added by an agent is enough to raise a review alert for a human-written sheet.
+	prev := RepositorySheetVersion{RepositoryID: 1, Version: 1, AuthorKind: "human", AuthorLabel: "owner", Title: "t"}
+	next := RepositorySheetVersion{RepositoryID: 1, Version: 2, AuthorKind: "agent", AuthorLabel: "bot@box", Title: "t",
+		References: []ReferenceEntry{{Topic: "x", TargetDisplayName: "y"}}}
+	if a := DetectEditAlert(&prev, next, time.Now()); a == nil || a.Kind != "human_version_modified" {
+		t.Fatalf("reference-only edit should alert, got %+v", a)
+	}
+}
+
+func TestIsMachineOnlineWindows(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	ago := func(s int) *time.Time { v := now.Add(-time.Duration(s) * time.Second); return &v }
+	cases := []struct {
+		name string
+		l    MachineLiveness
+		want bool
+	}{
+		{"nothing known", MachineLiveness{}, false},
+		{"fresh connector", MachineLiveness{ConnectorSeenAt: ago(60)}, true},
+		{"stale connector", MachineLiveness{ConnectorSeenAt: ago(120)}, false},
+		{"session within its longer window", MachineLiveness{ConnectorSeenAt: ago(600), SessionSeenAt: ago(150)}, true},
+		{"stale session", MachineLiveness{SessionSeenAt: ago(181)}, false},
+	}
+	for _, tc := range cases {
+		if got := IsMachineOnline(tc.l, now, MachineConnectorWindow, MachineSessionWindow); got != tc.want {
+			t.Errorf("%s: got %v want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestProjectExternalServiceStripsInternalFields(t *testing.T) {
+	t.Parallel()
+
+	pub := time.Now()
+	in := PublishedService{
+		ID: 3, OwnerUserID: 9, RepositoryID: 5, RepositoryDisplayName: "internal/name",
+		PublicName: "Billing API", Description: "d", AudienceKind: "team", AudienceTarget: "core", State: "published",
+		Exposure: &ServiceExposure{}, ExposureAudit: &ServiceExposureAudit{}, CreatedBy: "me", PublishedAt: &pub, PublishedBy: "me",
+	}
+	out := ProjectExternalService(in)
+	if !out.External || out.RepositoryID != 0 || out.RepositoryDisplayName != "" || out.Exposure != nil || out.ExposureAudit != nil ||
+		out.OwnerUserID != 0 || out.CreatedBy != "" || out.PublishedBy != "" {
+		t.Fatalf("internal fields leaked: %+v", out)
+	}
+	if out.ID != 3 || out.PublicName != "Billing API" || out.AudienceTarget != "core" || out.PublishedAt == nil {
+		t.Fatalf("catalog fields lost: %+v", out)
 	}
 }

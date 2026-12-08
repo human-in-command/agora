@@ -27,6 +27,7 @@ const (
 	lockKeySilentLaunch     int64 = 0x61676f7261000006
 	lockKeyDeckReading      int64 = 0x61676f7261000007
 	lockKeySweeper          int64 = 0x61676f7261000008
+	lockKeyStuckSessions    int64 = 0x61676f7261000009
 
 	creditAlertTTL = 8 * 24 * time.Hour
 	creditAlertCap = 4096
@@ -53,6 +54,7 @@ type WorkerConfig struct {
 	ActivityRetentionDays   int
 	AuthRetentionDays       int
 	PurgeMaxRows            int
+	StuckSessionThreshold   time.Duration
 }
 
 // DefaultWorkerConfig returns production defaults aligned with the background sweeper specification.
@@ -75,6 +77,7 @@ func DefaultWorkerConfig() WorkerConfig {
 		ActivityRetentionDays:   7,
 		AuthRetentionDays:       90,
 		PurgeMaxRows:            10000,
+		StuckSessionThreshold:   DefaultStuckSessionThreshold,
 	}
 }
 
@@ -128,6 +131,9 @@ func (c WorkerConfig) withDefaults() WorkerConfig {
 	if c.PurgeMaxRows <= 0 {
 		c.PurgeMaxRows = d.PurgeMaxRows
 	}
+	if c.StuckSessionThreshold <= 0 {
+		c.StuckSessionThreshold = d.StuckSessionThreshold
+	}
 	return c
 }
 
@@ -162,9 +168,18 @@ type WorkerService struct {
 	clock     ports.Clock
 	logger    *slog.Logger
 	cfg       WorkerConfig
+	stuck     *StuckSessionDetector
 
 	mu               sync.Mutex
 	creditAlertsSent map[creditAlertKey]time.Time
+}
+
+// SetStuckDetector attaches a StuckSessionDetector to be evaluated on each fast worker tick.
+func (s *WorkerService) SetStuckDetector(d *StuckSessionDetector) {
+	if s == nil {
+		return
+	}
+	s.stuck = d
 }
 
 // NewWorkerService creates a WorkerService with its required dependencies.
@@ -213,6 +228,7 @@ func (s *WorkerService) Run(ctx context.Context) {
 		{name: "silent_launch", interval: s.cfg.FastInterval, fn: s.RunSilentLaunchTick},
 		{name: "gateways", interval: s.cfg.FastInterval, fn: s.RunGatewaysTick},
 		{name: "credit_failover", interval: s.cfg.FastInterval, fn: s.RunCreditFailoverTick},
+		{name: "stuck_sessions", interval: s.cfg.FastInterval, fn: s.RunStuckSessionsTick},
 	}
 
 	if s.cfg.StaggerLoops && len(fastLoops) > 1 {
@@ -375,9 +391,39 @@ func (s *WorkerService) RunWakeupsTick(ctx context.Context) (int, error) {
 					continue
 				}
 
-				_, listening, err := s.repo.CountWakeupRecipients(txCtx, w.ThreadID)
+				eligible, listening, err := s.repo.CountWakeupRecipients(txCtx, w.ThreadID)
 				if err != nil {
 					return err
+				}
+				if eligible == 0 {
+					const reason = "missing_recipient"
+					ok, err := s.repo.StopWakeup(txCtx, w.ID, domain.WakeupStateStopped, reason, now)
+					if err != nil {
+						return err
+					}
+					if ok {
+						evData, _ := json.Marshal(map[string]any{
+							"what":   "stopped",
+							"n":      w.Number,
+							"reason": reason,
+						})
+						content := fmt.Sprintf("Wake-up #%d stopped (no recipients left to deliver to).", w.Number)
+						if _, _, err := s.repo.InsertSystemMessage(txCtx, w.ThreadID, content, "wake", evData, nil, nil, now); err != nil {
+							return err
+						}
+						total++
+						events = append(events, pendingThreadEvent{
+							ThreadID:  w.ThreadID,
+							EventType: "wakeup.stopped",
+							Payload: map[string]any{
+								"thread_id": w.ThreadID,
+								"wakeup_id": w.ID,
+								"number":    w.Number,
+								"reason":    reason,
+							},
+						})
+					}
+					continue
 				}
 
 				nextFire := computeNextWakeupFire(w, now)
@@ -782,7 +828,8 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 		quotasByProv[acc.Provider] = append(quotasByProv[acc.Provider], qw)
 	}
 
-	// Count active/idle sessions per provider for dynamic 5h preventive threshold.
+	// Count active and warm-idle sessions per provider for dynamic 5h preventive threshold.
+	// Dormant sessions contribute 0.
 	activeByProv := make(map[string]int)
 	idleByProv := make(map[string]int)
 	for _, sess := range sessions {
@@ -793,9 +840,10 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 		}
 		p := presences[sess.SessionID]
 		inTurn := p.InTurn != nil && *p.InTurn
-		if domain.SessionIsWarm(inTurn, p.ActivityState, &sess.StartedAt, sess.LastOwnMessageAt, sess.LastIncomingAt, now, domain.WarmHandoffWindow) {
+		switch domain.ClassifyInFlightSession(inTurn, p.ActivityState, &sess.StartedAt, sess.LastOwnMessageAt, now) {
+		case "active":
 			activeByProv[prov]++
-		} else {
+		case "idle":
 			idleByProv[prov]++
 		}
 	}
@@ -901,8 +949,22 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 			continue
 		}
 
-		// Find best cross-provider target on the same machine.
-		targetInst, targetModel := pickFailoverTarget(arbiter, quotaAccounts, installations, c.sess.MachineID, c.provider, c.tool, c.sess.Model)
+		// Find best cross-provider target on the same machine, respecting ZDR and live quotas.
+		zdrRequired := true
+		if choiceReader, ok := s.repo.(interface {
+			ListInventoryChoicesByMachine(ctx context.Context, machineID int64) ([]domain.InventoryChoice, error)
+		}); ok {
+			if choices, cErr := choiceReader.ListInventoryChoicesByMachine(ctx, c.sess.MachineID); cErr == nil {
+				var machInsts []domain.Installation
+				for _, inst := range installations {
+					if inst.MachineID == c.sess.MachineID {
+						machInsts = append(machInsts, inst)
+					}
+				}
+				zdrRequired = domain.SessionRequiresZDR(c.sess.CWD, c.sess.Repo, machInsts, choices)
+			}
+		}
+		targetInst, targetModel := pickFailoverTargetWithQuotasAndZDR(arbiter, quotaAccounts, quotasByProv, activeByProv, idleByProv, installations, c.sess.MachineID, c.provider, c.tool, c.sess.Model, now, zdrRequired)
 
 		// 1. Always post wall alert once per episode in open session-level threads.
 		if c.state == domain.CreditStateWall {
@@ -910,7 +972,7 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 			if c.win != nil && c.win.ResetsAt != nil {
 				resetKey = c.win.ResetsAt.UTC().Format(time.RFC3339)
 			}
-			if s.claimCreditAlertSlot(c.sess.SessionID, c.provider, resetKey, now) {
+			if s.claimCreditAlertSlot(ctx, c.sess.SessionID, c.provider, resetKey, now) {
 				util := 100.0
 				winName := "quota"
 				if c.win != nil {
@@ -972,23 +1034,31 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 			successorName = targetInst.Tool
 		}
 
+		acceptedReasoning := ""
+		if r := strings.TrimSpace(c.sess.Reasoning); r != "" && domain.ToolAcceptsReasoning(targetInst.Tool, r) {
+			acceptedReasoning = r
+		}
+
 		// At the wall with an existing handoff waiting for a note: inject rescue note and launch.
 		if c.state == domain.CreditStateWall && handoffWaiting && c.sess.ActiveHandoffID != nil {
-			note := buildRescueHandoffNote(c.sess, c.provider, targetInst.Tool, targetModel)
+			note := s.buildRescueHandoffInstruction(ctx, c.sess, c.provider, targetInst.Tool, targetModel, acceptedReasoning, now)
 			paramsMap := map[string]any{
 				"machine_id":  c.sess.MachineID,
 				"tool":        targetInst.Tool,
 				"model":       targetModel,
-				"repository":  domain.SessionRepoName(c.sess.CWD, c.sess.Repo),
-				"folder":      c.sess.CWD,
 				"instruction": note,
 				"role":        c.sess.Role,
 				"name":        successorName,
 				"handoff_id":  *c.sess.ActiveHandoffID,
 				"rescue":      true,
 			}
-			if r := strings.TrimSpace(c.sess.Reasoning); r != "" {
-				paramsMap["reasoning"] = r
+			if strings.TrimSpace(c.sess.CWD) != "" {
+				paramsMap["folder"] = strings.TrimSpace(c.sess.CWD)
+			} else if repoName := domain.SessionRepoName("", c.sess.Repo); repoName != "" {
+				paramsMap["repository"] = repoName
+			}
+			if acceptedReasoning != "" {
+				paramsMap["reasoning"] = acceptedReasoning
 			}
 			if c.sess.LaunchOriginThreadID != nil {
 				paramsMap["thread_id"] = *c.sess.LaunchOriginThreadID
@@ -1036,8 +1106,18 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 			continue
 		}
 
-		// Skip if a handoff is already active or if preventive while in-turn.
-		if c.sess.HasActiveHandoff || !c.sess.LaunchedByAgora {
+		// Anti-loop guards: never re-relay an already relayed session, a session
+		// with a pending termination, repeated auto-handoff abandonments, recent
+		// abandonment cooldown (1h), or global auto-handoff burst (<1m).
+		if c.sess.HasActiveHandoff || !c.sess.LaunchedByAgora ||
+			c.sess.AlreadyRelayed || c.sess.HasPendingTerminate ||
+			c.sess.AbandonedAutoCount >= 2 {
+			continue
+		}
+		if c.sess.LastAbandonedAt != nil && now.Before(c.sess.LastAbandonedAt.Add(time.Hour)) {
+			continue
+		}
+		if c.sess.LastGlobalAutoAt != nil && now.Before(c.sess.LastGlobalAutoAt.Add(time.Minute)) {
 			continue
 		}
 		if c.state == domain.CreditStatePreventive && c.inTurn {
@@ -1051,27 +1131,48 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 			"predecessor_session_id": c.sess.SessionID,
 			"tool":                   targetInst.Tool,
 			"model":                  targetModel,
-			"repository":             domain.SessionRepoName(c.sess.CWD, c.sess.Repo),
-			"folder":                 c.sess.CWD,
 			"role":                   c.sess.Role,
 			"name":                   successorName,
 			"credit_switch":          true,
 			"from_provider":          c.provider,
 		}
-		if r := strings.TrimSpace(c.sess.Reasoning); r != "" {
-			baseParamsMap["reasoning"] = r
+		if strings.TrimSpace(c.sess.CWD) != "" {
+			baseParamsMap["folder"] = strings.TrimSpace(c.sess.CWD)
+		} else if repoName := domain.SessionRepoName("", c.sess.Repo); repoName != "" {
+			baseParamsMap["repository"] = repoName
+		}
+		if acceptedReasoning != "" {
+			baseParamsMap["reasoning"] = acceptedReasoning
 		}
 		if c.sess.LaunchOriginThreadID != nil {
 			baseParamsMap["thread_id"] = *c.sess.LaunchOriginThreadID
 		}
 		params, _ := json.Marshal(baseParamsMap)
 		if c.state == domain.CreditStateWall {
-			note := buildRescueHandoffNote(c.sess, c.provider, targetInst.Tool, targetModel)
+			note := s.buildRescueHandoffInstruction(ctx, c.sess, c.provider, targetInst.Tool, targetModel, acceptedReasoning, now)
 			baseParamsMap["instruction"] = note
-			wallParams, _ := json.Marshal(baseParamsMap)
 			var act domain.Action
 			err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
-				var txErr error
+				createdHandoff, txErr := s.repo.CreateAutoHandoff(txCtx, domain.Handoff{
+					SessionID:       c.sess.SessionID,
+					AgentID:         c.sess.AgentID,
+					State:           domain.HandoffStateNote,
+					RequesterKind:   "operator",
+					RequesterHandle: "Agora",
+					OwnerUserID:     &ownerID,
+					Parameters:      params,
+					HandoffNote:     note,
+					Reason:          fmt.Sprintf("Automatic credit rescue switch from %s to %s/%s.", c.provider, targetInst.Tool, targetModel),
+					RequestedAt:     now,
+					DueAt:           &dueAt,
+					DepositedAt:     &now,
+					TriggerKind:     "auto",
+				})
+				if txErr != nil {
+					return txErr
+				}
+				baseParamsMap["handoff_id"] = createdHandoff.ID
+				wallParams, _ := json.Marshal(baseParamsMap)
 				act, txErr = s.repo.CreateWorkerAction(txCtx, domain.Action{
 					Type:                 domain.ActionTypeSessionSpawn,
 					TargetInstallationID: &targetInst.ID,
@@ -1086,23 +1187,14 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 				if txErr != nil {
 					return txErr
 				}
-				_, txErr = s.repo.CreateAutoHandoff(txCtx, domain.Handoff{
-					SessionID:       c.sess.SessionID,
-					AgentID:         c.sess.AgentID,
-					State:           domain.HandoffStateLaunch,
-					RequesterKind:   "operator",
-					RequesterHandle: "Agora",
-					OwnerUserID:     &ownerID,
-					Parameters:      params,
-					HandoffNote:     note,
-					ActionID:        &act.ID,
-					Reason:          fmt.Sprintf("Automatic credit rescue switch from %s to %s/%s.", c.provider, targetInst.Tool, targetModel),
-					RequestedAt:     now,
-					DueAt:           &dueAt,
-					DepositedAt:     &now,
-					TriggerKind:     "auto",
-				})
-				return txErr
+				updated, txErr := s.repo.UpdateHandoffRescueLaunch(txCtx, createdHandoff.ID, note, act.ID, now)
+				if txErr != nil {
+					return txErr
+				}
+				if !updated {
+					return domain.ErrConflict
+				}
+				return nil
 			})
 			if err == nil {
 				switches++
@@ -1150,7 +1242,23 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 	return effects, threadEvents, machineEvents, nil
 }
 
-func (s *WorkerService) claimCreditAlertSlot(sessionID int64, provider, resetKey string, now time.Time) bool {
+func creditAlertEphemeralKey(sessionID int64, provider, resetKey string) string {
+	return fmt.Sprintf("credit_alert:%d:%s:%s", sessionID, provider, resetKey)
+}
+
+func (s *WorkerService) claimCreditAlertSlot(ctx context.Context, sessionID int64, provider, resetKey string, now time.Time) bool {
+	if s.ephemeral != nil {
+		ekey := creditAlertEphemeralKey(sessionID, provider, resetKey)
+		if _, found, err := s.ephemeral.GetKV(ctx, ekey); err == nil {
+			if found {
+				return false
+			}
+			if err := s.ephemeral.SetKV(ctx, ekey, []byte("1"), creditAlertTTL); err == nil {
+				return true
+			}
+		}
+	}
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -1281,23 +1389,131 @@ func pickFailoverTarget(
 	machineID int64,
 	excludedProvider, currentTool, currentModel string,
 ) (*domain.Installation, string) {
+	return pickFailoverTargetWithQuotasAndZDR(arbiter, quotaAccounts, nil, nil, nil, installations, machineID, excludedProvider, currentTool, currentModel, time.Time{}, true)
+}
+
+func pickFailoverTargetWithZDR(
+	arbiter domain.Arbiter,
+	quotaAccounts map[string]domain.QuotaAccount,
+	installations []domain.Installation,
+	machineID int64,
+	excludedProvider, currentTool, currentModel string,
+	zdrRequired bool,
+) (*domain.Installation, string) {
+	return pickFailoverTargetFromCatalog(
+		arbiter, quotaAccounts, installations, domain.BuiltinModelCatalog,
+		machineID, excludedProvider, currentTool, currentModel, zdrRequired,
+	)
+}
+
+func pickFailoverTargetFromCatalog(
+	arbiter domain.Arbiter,
+	quotaAccounts map[string]domain.QuotaAccount,
+	installations []domain.Installation,
+	catalog []domain.AvailableModel,
+	machineID int64,
+	excludedProvider, currentTool, currentModel string,
+	zdrRequired bool,
+) (*domain.Installation, string) {
+	return pickFailoverTargetCore(
+		arbiter, quotaAccounts, nil, nil, nil, installations, catalog,
+		machineID, excludedProvider, currentTool, currentModel, time.Time{}, zdrRequired,
+	)
+}
+
+func pickFailoverTargetWithQuotas(
+	arbiter domain.Arbiter,
+	quotaAccounts map[string]domain.QuotaAccount,
+	quotasByProv map[string][]domain.QuotaWindow,
+	activeByProv, idleByProv map[string]int,
+	installations []domain.Installation,
+	machineID int64,
+	excludedProvider, currentTool, currentModel string,
+	now time.Time,
+) (*domain.Installation, string) {
+	return pickFailoverTargetWithQuotasAndZDR(
+		arbiter, quotaAccounts, quotasByProv, activeByProv, idleByProv,
+		installations, machineID, excludedProvider, currentTool, currentModel, now, true,
+	)
+}
+
+func pickFailoverTargetWithQuotasAndZDR(
+	arbiter domain.Arbiter,
+	quotaAccounts map[string]domain.QuotaAccount,
+	quotasByProv map[string][]domain.QuotaWindow,
+	activeByProv, idleByProv map[string]int,
+	installations []domain.Installation,
+	machineID int64,
+	excludedProvider, currentTool, currentModel string,
+	now time.Time,
+	zdrRequired bool,
+) (*domain.Installation, string) {
+	return pickFailoverTargetCore(
+		arbiter, quotaAccounts, quotasByProv, activeByProv, idleByProv,
+		installations, domain.BuiltinModelCatalog,
+		machineID, excludedProvider, currentTool, currentModel, now, zdrRequired,
+	)
+}
+
+func pickFailoverTargetCore(
+	arbiter domain.Arbiter,
+	quotaAccounts map[string]domain.QuotaAccount,
+	quotasByProv map[string][]domain.QuotaWindow,
+	activeByProv, idleByProv map[string]int,
+	installations []domain.Installation,
+	catalog []domain.AvailableModel,
+	machineID int64,
+	excludedProvider, currentTool, currentModel string,
+	now time.Time,
+	zdrRequired bool,
+) (*domain.Installation, string) {
 	instByTool := make(map[string]*domain.Installation)
 	for i := range installations {
-		if installations[i].MachineID == machineID {
-			instByTool[installations[i].Tool] = &installations[i]
+		inst := installations[i]
+		if inst.MachineID != machineID {
+			continue
 		}
+		if isSyntheticInstallation(inst) || isInstallationNotSpawnable(inst, nil) {
+			continue
+		}
+		if zdrRequired && !domain.ToolGuaranteesZDR(inst.Tool) {
+			continue
+		}
+		instByTool[inst.Tool] = &installations[i]
 	}
 	if len(instByTool) == 0 {
 		return nil, ""
 	}
 
-	// Build available models installed on this machine excluding the saturated provider.
+	// Build available models installed on this machine excluding the saturated provider,
+	// the current tool, any non-ZDR candidate when ZDR is required, and any provider/scope
+	// already at preventive or wall threshold.
 	var available []domain.AvailableModel
-	for _, m := range domain.BuiltinModelCatalog {
+	for _, m := range catalog {
 		if m.Account == excludedProvider {
 			continue
 		}
+		if currentTool != "" && strings.EqualFold(m.Tool, currentTool) {
+			continue
+		}
+		if zdrRequired && (!domain.ProviderGuaranteesZDR(m.Account) || !domain.ToolGuaranteesZDR(m.Tool)) {
+			continue
+		}
 		if _, installed := instByTool[m.Tool]; !installed {
+			continue
+		}
+		scopes := domain.ScopesForModel(m.Tool, m.ID, m.Account)
+		if pws := quotasByProv[m.Account]; len(pws) > 0 {
+			thresh5h := domain.PreventiveThreshold5h(
+				m.Account, activeByProv[m.Account], idleByProv[m.Account],
+				domain.PreventiveThreshold5hBase, domain.PreventiveThreshold5hFloor,
+			)
+			st, _ := domain.EvaluateAccountState(pws, now, domain.PreventiveThreshold, thresh5h, domain.WallThreshold, scopes)
+			if st == domain.CreditStateWall || st == domain.CreditStatePreventive {
+				continue
+			}
+		}
+		if acc, ok := quotaAccounts[m.Account]; ok && acc.IsSaturatedFor(scopes) {
 			continue
 		}
 		available = append(available, m)
@@ -1307,13 +1523,21 @@ func pickFailoverTarget(
 	}
 
 	targetRank := domain.AgentRank
-	for _, m := range domain.BuiltinModelCatalog {
-		if m.Tool == currentTool && (currentModel == "" || strings.EqualFold(m.ID, currentModel)) {
-			targetRank = domain.LevelOfRank(m.Rank)
-			if targetRank == 0 {
-				targetRank = domain.AgentRank
+	if strings.TrimSpace(currentModel) != "" {
+		if r := domain.ModelRank(currentTool, currentModel); r > 0 {
+			if lvl := domain.LevelOfRank(r); lvl > 0 {
+				targetRank = lvl
 			}
-			break
+		}
+	}
+	if targetRank == domain.AgentRank {
+		for _, m := range catalog {
+			if m.Tool == currentTool && (currentModel == "" || strings.EqualFold(m.ID, currentModel)) {
+				if lvl := domain.LevelOfRank(m.Rank); lvl > 0 {
+					targetRank = lvl
+				}
+				break
+			}
 		}
 	}
 
@@ -1324,12 +1548,6 @@ func pickFailoverTarget(
 	if choice == nil {
 		return nil, ""
 	}
-	// Verify chosen target is not itself saturated.
-	if acc, ok := quotaAccounts[choice.Model.Account]; ok {
-		if acc.IsSaturatedFor(domain.ScopesForModel(choice.Model.Tool, choice.Model.ID, choice.Model.Account)) {
-			return nil, ""
-		}
-	}
 	inst := instByTool[choice.Model.Tool]
 	if inst == nil {
 		return nil, ""
@@ -1337,14 +1555,70 @@ func pickFailoverTarget(
 	return inst, choice.Model.ID
 }
 
-func buildRescueHandoffNote(sess ports.WorkerCreditSession, provider, targetTool, targetModel string) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "Automatic credit rescue handoff for %s@%s#%s (%s exhausted -> %s / %s).\n",
-		sess.AgentName, sess.MachineName, sess.Code, provider, targetTool, targetModel)
-	if sess.LaunchBrief != "" {
-		fmt.Fprintf(&b, "\nInitial brief:\n%s\n", sess.LaunchBrief)
+type creditRescueContextProvider interface {
+	BuildSessionThreadInventory(ctx context.Context, sessionID, agentID int64, now time.Time) ([]domain.HandoffThreadInventory, error)
+	ListAliveSpawnedSessions(ctx context.Context, sessionID int64) ([]domain.HandoffLaunchedSession, error)
+	ListRecentThreadMessages(ctx context.Context, threadIDs []int64, perThread int) (map[int64][]domain.HandoffRecentMessage, error)
+}
+
+func (s *WorkerService) buildRescueHandoffInstruction(
+	ctx context.Context,
+	sess ports.WorkerCreditSession,
+	provider, targetTool, targetModel, reasoning string,
+	now time.Time,
+) string {
+	var (
+		threads  []domain.HandoffThreadInventory
+		launched []domain.HandoffLaunchedSession
+		recent   map[int64][]domain.HandoffRecentMessage
+	)
+	if prov, ok := s.repo.(creditRescueContextProvider); ok {
+		if inv, err := prov.BuildSessionThreadInventory(ctx, sess.SessionID, sess.AgentID, now); err == nil {
+			threads = inv
+		}
+		if l, err := prov.ListAliveSpawnedSessions(ctx, sess.SessionID); err == nil {
+			launched = l
+		}
+		if len(threads) > 0 {
+			tids := make([]int64, 0, len(threads))
+			for _, t := range threads {
+				tids = append(tids, t.ID)
+			}
+			if rm, err := prov.ListRecentThreadMessages(ctx, tids, domain.HandoffFallbackLastN); err == nil {
+				recent = rm
+			}
+		}
 	}
-	return b.String()
+
+	var fallbackSheet strings.Builder
+	fmt.Fprintf(&fallbackSheet, "Automatic credit rescue handoff for %s@%s#%s (%s exhausted -> %s / %s).",
+		sess.AgentName, sess.MachineName, sess.Code, provider, targetTool, targetModel)
+	if strings.TrimSpace(sess.LaunchBrief) != "" {
+		fmt.Fprintf(&fallbackSheet, "\n\nInitial brief:\n%s", strings.TrimSpace(sess.LaunchBrief))
+	}
+
+	choice := &domain.HandoffChoice{
+		Tool: targetTool,
+	}
+	if targetModel != "" {
+		m := targetModel
+		choice.Model = &m
+	}
+	if reasoning != "" {
+		r := reasoning
+		choice.Reasoning = &r
+	}
+	oldLabel := fmt.Sprintf("%s@%s#%s", sess.AgentName, sess.MachineName, sess.Code)
+	return domain.BuildSuccessorInstruction(domain.HandoffInstructionInput{
+		Requester:      "Agora (credit failover)",
+		OldSession:     oldLabel,
+		HandoffNote:    fallbackSheet.String(),
+		Threads:        threads,
+		Choice:         choice,
+		Launched:       launched,
+		RecentMessages: recent,
+		FallbackCredit: true,
+	})
 }
 
 // --- 5. End-Without-Thread Loop ---
@@ -1397,10 +1671,26 @@ func (s *WorkerService) RunEndWithoutThreadTick(ctx context.Context) (int, error
 			}
 
 			// Do not count a session that is currently working in a turn.
+			// Warning breadcrumbs wake the session; ignore working activity within
+			// the post-warning notice trail so the grace timer is not reset in a loop.
 			p := presences[c.SessionID]
 			inTurn := p.InTurn != nil && *p.InTurn
-			if inTurn || strings.EqualFold(p.ActivityState, "working") {
-				if c.WithoutThreadWarnedAt != nil {
+			actState := strings.ToLower(strings.TrimSpace(p.ActivityState))
+			atWork := false
+			switch actState {
+			case "idle", "inactif":
+				atWork = false
+			case "working", "travaille", "waiting", "attend":
+				atWork = true
+			default:
+				if inTurn {
+					atWork = true
+				} else if c.LastActivityAt != nil && now.Sub(*c.LastActivityAt) < domain.EndWithoutThreadActiveWindow {
+					atWork = true
+				}
+			}
+			if atWork {
+				if c.WithoutThreadWarnedAt != nil && !domain.NoticeTrail(c.LastActivityAt, *c.WithoutThreadWarnedAt, domain.EndWithoutThreadActiveWindow) {
 					if err := s.repo.ClearSessionWithoutThreadWarnedAt(lockCtx, c.SessionID); err != nil {
 						return err
 					}
@@ -1690,9 +1980,10 @@ func (s *WorkerService) RunDeckReadingTick(ctx context.Context) (int, error) {
 // and retention purges.
 func (s *WorkerService) RunSweeperTick(ctx context.Context) (int, error) {
 	var (
-		effects       int
-		threadEvents  []pendingThreadEvent
-		machineEvents []pendingMachineEvent
+		effects          int
+		threadEvents     []pendingThreadEvent
+		machineEvents    []pendingMachineEvent
+		sweptPermissions []ports.SweptPermissionRequest
 	)
 	now := s.clock.Now().UTC()
 
@@ -1720,6 +2011,15 @@ func (s *WorkerService) RunSweeperTick(ctx context.Context) (int, error) {
 		}
 		effects += n
 		threadEvents = append(threadEvents, te...)
+
+		// 3b. Cancel open manual compaction actions whose target session has ended.
+		if cs, ok := s.repo.(ports.WorkerCompactionSweeper); ok {
+			cancelledCompactions, cErr := cs.CancelCompactionsOfEndedSessions(lockCtx, now)
+			if cErr != nil {
+				return cErr
+			}
+			effects += len(cancelledCompactions)
+		}
 
 		// 4. Expire timed-out handoffs and complete pending gentle ends.
 		n, me, err := s.sweepHandoffs(lockCtx, now)
@@ -1770,6 +2070,15 @@ func (s *WorkerService) RunSweeperTick(ctx context.Context) (int, error) {
 			effects += int(archivedAtts)
 			s.logger.Info("sweeper archived unattached attachments", slog.Int64("count", archivedAtts))
 		}
+
+		// 9. Close permission wait cards and permission requests that can no
+		// longer be answered (ended session, passed deadline).
+		n, swept, err := s.sweepPermissions(lockCtx, now)
+		if err != nil {
+			return err
+		}
+		effects += n
+		sweptPermissions = append(sweptPermissions, swept...)
 		return nil
 	})
 	if err != nil || !acquired {
@@ -1778,7 +2087,52 @@ func (s *WorkerService) RunSweeperTick(ctx context.Context) (int, error) {
 
 	s.publishThreadEvents(ctx, threadEvents, now)
 	s.publishMachineEvents(ctx, machineEvents, now)
+	s.publishSweptPermissions(ctx, sweptPermissions, now)
 	return effects, nil
+}
+
+// sweepPermissions closes the permission wait cards of ended sessions and the
+// open permission requests whose session ended or whose deadline passed.
+func (s *WorkerService) sweepPermissions(ctx context.Context, now time.Time) (int, []ports.SweptPermissionRequest, error) {
+	sw, ok := s.repo.(ports.WorkerPermissionSweeper)
+	if !ok {
+		return 0, nil, nil
+	}
+	var (
+		count int
+		reqs  []ports.SweptPermissionRequest
+	)
+	err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		cards, err := sw.ClosePermissionWaitsOfEndedSessions(txCtx, now)
+		if err != nil {
+			return err
+		}
+		count += len(cards)
+		reqs, err = sw.SweepPermissionRequests(txCtx, now)
+		if err != nil {
+			return err
+		}
+		count += len(reqs)
+		return nil
+	})
+	if err != nil {
+		return 0, nil, err
+	}
+	return count, reqs, nil
+}
+
+func (s *WorkerService) publishSweptPermissions(ctx context.Context, swept []ports.SweptPermissionRequest, now time.Time) {
+	if s.bus == nil {
+		return
+	}
+	for _, sw := range swept {
+		raw, _ := json.Marshal(map[string]any{"request_id": sw.RequestID, "state": sw.State})
+		_ = s.bus.Publish(ctx, permissionChannel(sw.RequestID), ports.Event{
+			Type:       "permission.closed",
+			Payload:    raw,
+			OccurredAt: now,
+		})
+	}
 }
 
 func (s *WorkerService) sweepThreadFreshness(ctx context.Context, now time.Time) (int, []pendingThreadEvent, error) {
@@ -1895,6 +2249,11 @@ func (s *WorkerService) sweepOrphanActions(ctx context.Context, now time.Time) (
 		events []pendingThreadEvent
 	)
 	for _, act := range openActions {
+		// Manual compaction actions are human-driven ("type /compact") and
+		// stay open until observed/closed or cancelled on session end.
+		if isCompactActionType(act.Type) {
+			continue
+		}
 		var reason string
 		switch act.State {
 		case domain.ActionStateRequested:
@@ -2268,12 +2627,33 @@ func (s *WorkerService) publishMachineEvents(ctx context.Context, events []pendi
 	}
 }
 
+// RunStuckSessionsTick evaluates stuck-agent conditions under an advisory lock.
+func (s *WorkerService) RunStuckSessionsTick(ctx context.Context) (int, error) {
+	if s == nil || s.stuck == nil {
+		return 0, nil
+	}
+	var count int
+	acquired, err := s.repo.WithAdvisoryLock(ctx, lockKeyStuckSessions, func(lockCtx context.Context) error {
+		n, evalErr := s.stuck.Evaluate(lockCtx)
+		count = n
+		return evalErr
+	})
+	if err != nil || !acquired {
+		return 0, err
+	}
+	return count, nil
+}
+
 func isLaunchActionType(t string) bool {
 	return t == "agora/host.session.spawn" || t == "launch"
 }
 
 func isTerminateActionType(t string) bool {
 	return t == "agora/session.terminate" || t == "terminate"
+}
+
+func isCompactActionType(t string) bool {
+	return t == domain.ActionTypeSessionCompact || t == "compact" || t == "compacter"
 }
 
 func fallbackMachine(name string) string {

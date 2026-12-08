@@ -32,6 +32,7 @@ func (e *LocalRefusal) Line() string {
 type Identification struct {
 	SessionID int64
 	Code      string // "": None
+	Handle    string // "": None
 	AgentType string // "": None
 	Source    string // ascendance | variable | code
 	Detail    string
@@ -102,7 +103,7 @@ func UndeclaredRemedy(tool string, tools []contract.Tool) string {
 	return `declare it from this shell by replaying the startup hook: echo "{\"session_id\":\"` + key +
 		`\"}" | agora shim ` + short + ` demarrer (outside a repository, it is declared with AGORA_REPO=aucun, ` +
 		`the default; after agora off, agora on first); a shim that declares nothing says why ` +
-		`in ~/.agora/journal/agora.log ("hook ignored: …")`
+		`in ~/.agora/logs/agora.log ("hook ignored: …")`
 }
 
 // NoSession: what to do, without a recognized session.
@@ -181,8 +182,12 @@ func identOf(s *pyjson.Object, source, detail string, notes []string) *Identific
 	if s.Get("code") != nil && code == "" {
 		code = pyjson.Str(s.Get("code"))
 	}
+	handle, _ := s.Get("handle").(string)
+	if s.Get("handle") != nil && handle == "" {
+		handle = pyjson.Str(s.Get("handle"))
+	}
 	at, _ := s.Get("agent_type").(string)
-	return &Identification{SessionID: n, Code: code, AgentType: at, Source: source, Detail: detail, Notes: notes}
+	return &Identification{SessionID: n, Code: code, Handle: handle, AgentType: at, Source: source, Detail: detail, Notes: notes}
 }
 
 // Pick follows `choisir` (pure): ancestry is authoritative; otherwise

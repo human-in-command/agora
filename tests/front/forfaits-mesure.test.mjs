@@ -24,9 +24,9 @@ import { REQUEST_HIST_MIN, abbreviateName, aggregateBy, shortCause, accountCause
          longestQuota, mostCriticalQuota, bindingQuota, quotaTier,
          weekCreditBurn, creditCurveSummary, scopeCreditCurves, lastDayBurn, burnForecast,
          orderProvidersByImportance } from
-  '../../sentinel_agora/v2/static/js/plan-metering.js';
-import { accountManualOnlyToggle, accountQuotaScopes } from '../../sentinel_agora/v2/static/js/machines-pure.js';
-import { setAppLanguage } from '../../sentinel_agora/v2/static/js/i18n-pure.js';
+  '../../web/js/plan-metering.js';
+import { accountManualOnlyToggle, accountQuotaScopes } from '../../web/js/machines-pure.js';
+import { setAppLanguage } from '../../web/js/i18n-pure.js';
 
 let echecs = 0;
 let cas = 0;

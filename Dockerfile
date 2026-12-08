@@ -79,16 +79,14 @@ WORKDIR /app
 
 COPY --from=server-builder /out/agora-server /usr/local/bin/agora-server
 COPY server/db/migrations /app/migrations
-COPY sentinel_agora/v2/static /app/static
-COPY sentinel_agora/v2/domain/installation.py /app/sentinel_agora/v2/domain/installation.py
+COPY web /app/static
 COPY connector/grammaire.json /app/connector/grammaire.json
 COPY tools/agora-publier /app/tools/agora-publier
 COPY docker-entrypoint-go.sh /usr/local/bin/docker-entrypoint-go.sh
 COPY --from=connector-builder /out /opt/agora/poste-dist
 
 RUN chmod +x /usr/local/bin/docker-entrypoint-go.sh /app/tools/agora-publier && \
-    mkdir -p /data /app/sentinel_agora/v2/domain && \
-    touch /app/sentinel_agora/__init__.py /app/sentinel_agora/v2/__init__.py /app/sentinel_agora/v2/domain/__init__.py && \
+    mkdir -p /data && \
     chown -R agora:agora /data /app /opt/agora/poste-dist
 
 USER agora

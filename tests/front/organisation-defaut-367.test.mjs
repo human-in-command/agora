@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-const STATIC = fileURLToPath(new URL('../../sentinel_agora/v2/static/', import.meta.url));
+const STATIC = fileURLToPath(new URL('../../web/', import.meta.url));
 const { defaultOrganization } = await import(STATIC + 'js/core-pure.js');
 
 test('celle où le rôle donne le plus, pas la première par le nom', () => {

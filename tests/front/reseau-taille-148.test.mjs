@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const src = readFileSync(new URL('../../sentinel_agora/v2/static/js/network-scene.js', import.meta.url), 'utf8');
+const src = readFileSync(new URL('../../web/js/network-scene.js', import.meta.url), 'utf8');
 
 let echecs = 0;
 function cas(nom, f) {

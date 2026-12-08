@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
 const charger = (f) => import(fileURLToPath(new URL(
-  `../../sentinel_agora/v2/static/js/${f}`, import.meta.url)));
+  `../../web/js/${f}`, import.meta.url)));
 let E, D;
 try {
   E = await charger('events-pure.js');

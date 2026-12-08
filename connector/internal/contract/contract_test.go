@@ -7,10 +7,10 @@ import (
 	"testing"
 )
 
-// The agreement with the server: v2/capacites.yaml (a flat file, read by
+// The agreement with the server: shared/capabilities.yaml (a flat file, read by
 // regular expressions, without a YAML library), in both directions.
 func TestAgreementWithCapabilitiesYaml(t *testing.T) {
-	b, err := os.ReadFile("../../../sentinel_agora/v2/capacites.yaml")
+	b, err := os.ReadFile("../../../shared/capabilities.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,7 +1,7 @@
 // the G5 layout of the Network view (network-g5-pure.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { G5, withSomeoneElse, layoutG5, columnHeight, islandOrder, columnHead } from '../../sentinel_agora/v2/static/js/network-g5-pure.js';
+import { G5, withSomeoneElse, layoutG5, columnHeight, islandOrder, columnHead } from '../../web/js/network-g5-pure.js';
 
 // 9 repositories, 26 sessions, threads of one repository and of two
 function donnees() {
@@ -184,12 +184,12 @@ test('un fil qui gagne des messages ne réarrange pas les sessions', () => {
 
 // the guest at the height of the human, near their thread.
 test('un invité gravite près de son fil, un étage au-dessus', async () => {
-  const { setGuests } = await import('../../sentinel_agora/v2/static/js/network-g5-pure.js');
+  const { setGuests } = await import('../../web/js/network-g5-pure.js');
   const posF = new Map([['t:1', { x: 100, y: 120, z: 0, r: 6 }]]);
   const posH = new Map();
   setGuests([{ id: 'h:a', invite: true, fils: ['t:1'] }, { id: 'h:b', invite: true, fils: [] }], posF, posH, 1);
   const a = posH.get('h:a');
-  assert.equal(a.y, 120 + G5.dessusInvite);
+  assert.equal(a.y, G5.hautHumain);
   assert.ok(a.x > 100 && Math.hypot(a.x - 100, a.z) < 30, `près du fil, vers l'extérieur : ${JSON.stringify(a)}`);
   assert.equal(posH.get('h:b').z, 0);   // without a thread: next to the humans, as before
 });

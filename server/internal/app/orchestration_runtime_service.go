@@ -300,6 +300,7 @@ type ConnectorWaitRejection struct {
 	SessionID int64
 	Code      string
 	Cause     string
+	Successor *int64
 }
 
 // ConnectorDeliveryWaitResult is the response model for POST /api/v3/connector/wait.
@@ -308,6 +309,7 @@ type ConnectorDeliveryWaitResult struct {
 	Rejected   []ConnectorWaitRejection
 	Actions    []domain.Action
 	Woken      bool
+	ToReread   bool
 	ServerTime time.Time
 }
 
@@ -352,15 +354,30 @@ func (s *OrchestrationService) WaitConnectorDelivery(
 	}
 
 	now := s.clock.Now().UTC()
+	// Deduplicate requested sessions by session_id (last mention wins).
+	deduped := make([]ConnectorWaitSessionInput, 0, len(in.Sessions))
+	lastIdxBySession := make(map[int64]int, len(in.Sessions))
+	for i, req := range in.Sessions {
+		lastIdxBySession[req.SessionID] = i
+	}
+	for i, req := range in.Sessions {
+		if lastIdxBySession[req.SessionID] == i {
+			deduped = append(deduped, req)
+		}
+	}
+
+	parityRepo, _ := s.repo.(ports.ConnectorDeliveryParityRepository)
+
 	type validSession struct {
 		state    domain.DeliverySessionState
 		afterMsg int64
 		afterBC  int64
 	}
-	valid := make([]validSession, 0, len(in.Sessions))
+	valid := make([]validSession, 0, len(deduped))
+	validIDs := make(map[int64]struct{}, len(deduped))
 	rejected := make([]ConnectorWaitRejection, 0)
 
-	for _, req := range in.Sessions {
+	for _, req := range deduped {
 		st, err := s.repo.GetDeliverySessionState(ctx, req.SessionID)
 		if err != nil {
 			if errors.Is(err, domain.ErrNotFound) {
@@ -382,10 +399,17 @@ func (s *OrchestrationService) WaitConnectorDelivery(
 			continue
 		}
 		if st.EndedAt != nil {
+			var succID *int64
+			if parityRepo != nil {
+				if sid, sErr := parityRepo.GetSessionSuccessorID(ctx, req.SessionID); sErr == nil {
+					succID = sid
+				}
+			}
 			rejected = append(rejected, ConnectorWaitRejection{
 				SessionID: req.SessionID,
 				Code:      "session_ended",
 				Cause:     "Session has already ended.",
+				Successor: succID,
 			})
 			continue
 		}
@@ -414,43 +438,78 @@ func (s *OrchestrationService) WaitConnectorDelivery(
 			afterBC = bCur
 		}
 
-		if err := s.repo.UpdateDeliveryHeartbeat(ctx, req.SessionID, req.Blocked, now); err != nil {
-			return ConnectorDeliveryWaitResult{}, err
-		}
-		pulseState := strings.TrimSpace(req.State)
-		s.mergeSessionPresence(ctx, req.SessionID, now, func(p *ports.SessionPresence) {
-			t := now
-			p.LastPulseAt = &t
-			if pulseState != "" {
-				p.PulseState = pulseState
-				if pulseState == "alive_busy" {
-					v := true
-					p.InTurn = &v
-				} else if pulseState == "alive_idle" {
-					v := false
-					p.InTurn = &v
-				}
+		if req.Listening {
+			if err := s.repo.UpdateDeliveryHeartbeat(ctx, req.SessionID, req.Blocked, now); err != nil {
+				return ConnectorDeliveryWaitResult{}, err
 			}
-		})
+			pulseState := strings.TrimSpace(req.State)
+			s.mergeSessionPresence(ctx, req.SessionID, now, func(p *ports.SessionPresence) {
+				t := now
+				p.LastPulseAt = &t
+				if pulseState != "" {
+					p.PulseState = pulseState
+					if pulseState == "alive_busy" {
+						v := true
+						p.InTurn = &v
+					} else if pulseState == "alive_idle" {
+						v := false
+						p.InTurn = &v
+					}
+				}
+			})
+		} else if req.Blocked != nil && parityRepo != nil {
+			// Non-listening stream (e.g. external watch process): never refresh
+			// pulse or heartbeat timestamps, only update delivery blockage if reported.
+			if err := parityRepo.UpdateDeliveryBlockageOnly(ctx, req.SessionID, *req.Blocked, now); err != nil {
+				return ConnectorDeliveryWaitResult{}, err
+			}
+		}
 		valid = append(valid, validSession{
 			state:    st,
 			afterMsg: afterMsg,
 			afterBC:  afterBC,
 		})
+		validIDs[st.SessionID] = struct{}{}
+	}
+
+	validSessionIDList := make([]int64, 0, len(valid))
+	for _, vs := range valid {
+		validSessionIDList = append(validSessionIDList, vs.state.SessionID)
 	}
 
 	collect := func() ([]ConnectorWaitSessionPage, bool, error) {
+		if len(valid) == 0 {
+			return []ConnectorWaitSessionPage{}, false, nil
+		}
+		// Take a fresh pause/end/claim snapshot on every read pass so sessions
+		// paused or ended during the long-poll are skipped immediately.
+		freshStates, err := s.repo.GetDeliverySessionStates(ctx, validSessionIDList)
+		if err != nil {
+			return nil, false, err
+		}
 		pages := make([]ConnectorWaitSessionPage, 0, len(valid))
 		hasItems := false
 		for _, vs := range valid {
-			items, err := s.repo.FetchUndeliveredItems(ctx, vs.state, vs.afterMsg, vs.afterBC, limit)
+			fresh, ok := freshStates[vs.state.SessionID]
+			if !ok || fresh.EndedAt != nil || fresh.Deliverer != "connector" || fresh.PushPausedAt != nil {
+				continue
+			}
+			items, err := s.repo.FetchUndeliveredItems(ctx, fresh, vs.afterMsg, vs.afterBC, limit)
 			if err != nil {
 				return nil, false, err
 			}
 			if len(items) > 0 {
+				viewerOwnerID := actor.UserID
+				if viewerOwnerID <= 0 {
+					viewerOwnerID = fresh.OwnerUserID
+				}
+				for i := range items {
+					items[i] = domain.MaskCrossOwnerDeliveryItem(items[i], viewerOwnerID)
+					s.applyDeliverySecret(&items[i])
+				}
 				hasItems = true
 				pages = append(pages, ConnectorWaitSessionPage{
-					SessionID: vs.state.SessionID,
+					SessionID: fresh.SessionID,
 					Items:     items,
 				})
 			}
@@ -519,7 +578,7 @@ func (s *OrchestrationService) WaitConnectorDelivery(
 				Woken:      false,
 				ServerTime: s.clock.Now().UTC(),
 			}, nil
-		case _, ok := <-sub.Events():
+		case ev, ok := <-sub.Events():
 			if !ok {
 				return ConnectorDeliveryWaitResult{
 					Sessions:   []ConnectorWaitSessionPage{},
@@ -528,6 +587,33 @@ func (s *OrchestrationService) WaitConnectorDelivery(
 					Woken:      false,
 					ServerTime: s.clock.Now().UTC(),
 				}, nil
+			}
+			if ev.Type == "delivery.claimed" {
+				var claimedPayload struct {
+					SessionID int64 `json:"session_id"`
+				}
+				_ = json.Unmarshal(ev.Payload, &claimedPayload)
+				if claimedPayload.SessionID == 0 {
+					// Unknown payload: ask connector to re-read its list to be safe.
+					return ConnectorDeliveryWaitResult{
+						Sessions:   []ConnectorWaitSessionPage{},
+						Rejected:   rejected,
+						Actions:    []domain.Action{},
+						Woken:      true,
+						ToReread:   true,
+						ServerTime: s.clock.Now().UTC(),
+					}, nil
+				}
+				if _, alreadyServed := validIDs[claimedPayload.SessionID]; !alreadyServed {
+					return ConnectorDeliveryWaitResult{
+						Sessions:   []ConnectorWaitSessionPage{},
+						Rejected:   rejected,
+						Actions:    []domain.Action{},
+						Woken:      true,
+						ToReread:   true,
+						ServerTime: s.clock.Now().UTC(),
+					}, nil
+				}
 			}
 			pages, hasItems, err = collect()
 			if err != nil {
@@ -683,7 +769,21 @@ func (s *OrchestrationService) AckConnectorDelivery(
 		)
 	}
 	now := s.clock.Now().UTC()
+
+	// Deduplicate valid acks by session_id (largest (msgCur, bcCur) wins),
+	// while still reporting malformed cursor entries individually.
+	type parsedAck struct {
+		idx       int
+		sessionID int64
+		msgCur    int64
+		bcCur     int64
+		wakeMode  string
+	}
 	results := make([]ConnectorAckResult, 0, len(acks))
+	parsed := make([]parsedAck, 0, len(acks))
+	validIdxBySession := make(map[int64]int, len(acks))
+	sessionIDs := make([]int64, 0, len(acks))
+
 	for _, a := range acks {
 		msgCur, bcCur, ok := ParseDeliveryCursor(a.UpTo)
 		if !ok {
@@ -695,50 +795,112 @@ func (s *OrchestrationService) AckConnectorDelivery(
 			})
 			continue
 		}
-		st, err := s.repo.GetDeliverySessionState(ctx, a.SessionID)
+		if pIdx, exists := validIdxBySession[a.SessionID]; exists {
+			prev := parsed[pIdx]
+			if msgCur > prev.msgCur || (msgCur == prev.msgCur && bcCur > prev.bcCur) {
+				parsed[pIdx].msgCur = msgCur
+				parsed[pIdx].bcCur = bcCur
+			}
+			continue
+		}
+		resIdx := len(results)
+		results = append(results, ConnectorAckResult{SessionID: a.SessionID})
+		validIdxBySession[a.SessionID] = len(parsed)
+		parsed = append(parsed, parsedAck{
+			idx:       resIdx,
+			sessionID: a.SessionID,
+			msgCur:    msgCur,
+			bcCur:     bcCur,
+		})
+		sessionIDs = append(sessionIDs, a.SessionID)
+	}
+
+	if len(sessionIDs) > 0 {
+		states, err := s.repo.GetDeliverySessionStates(ctx, sessionIDs)
 		if err != nil {
-			if errors.Is(err, domain.ErrNotFound) {
-				results = append(results, ConnectorAckResult{
-					SessionID: a.SessionID,
+			return nil, err
+		}
+		var maxMsgID, maxBCID int64
+		var hasBounds bool
+		if parityRepo, ok := s.repo.(ports.ConnectorDeliveryParityRepository); ok {
+			mID, bID, bErr := parityRepo.GetMaxDeliveryIDs(ctx)
+			if bErr != nil {
+				return nil, bErr
+			}
+			maxMsgID, maxBCID, hasBounds = mID, bID, true
+		}
+		valid := make([]parsedAck, 0, len(parsed))
+		for _, p := range parsed {
+			st, ok := states[p.sessionID]
+			if !ok {
+				results[p.idx] = ConnectorAckResult{
+					SessionID: p.sessionID,
 					Taken:     false,
 					Code:      "unknown",
 					Cause:     "Session was not found.",
-				})
+				}
 				continue
 			}
-			return nil, err
+			if st.MachineID != actor.MachineID {
+				results[p.idx] = ConnectorAckResult{
+					SessionID: p.sessionID,
+					Taken:     false,
+					Code:      "unknown",
+					Cause:     "Session belongs to another machine.",
+				}
+				continue
+			}
+			if st.EndedAt != nil {
+				results[p.idx] = ConnectorAckResult{
+					SessionID: p.sessionID,
+					Taken:     false,
+					Code:      "session_ended",
+					Cause:     "Session has already ended.",
+				}
+				continue
+			}
+			if hasBounds && (p.msgCur > maxMsgID || p.bcCur > maxBCID) {
+				results[p.idx] = ConnectorAckResult{
+					SessionID: p.sessionID,
+					Taken:     false,
+					Code:      "future_cursor",
+					Cause:     "Cursor exceeds existing message or breadcrumb IDs.",
+				}
+				continue
+			}
+			p.wakeMode = st.WakeMode
+			valid = append(valid, p)
 		}
-		if st.MachineID != actor.MachineID {
-			results = append(results, ConnectorAckResult{
-				SessionID: a.SessionID,
-				Taken:     false,
-				Code:      "unknown",
-				Cause:     "Session belongs to another machine.",
+
+		if len(valid) > 0 {
+			// Acquire session row locks in deterministic ascending session_id
+			// order within a single transaction to avoid deadlocks and cut
+			// transaction overhead for batched acknowledgements.
+			sort.SliceStable(valid, func(i, j int) bool {
+				return valid[i].sessionID < valid[j].sessionID
 			})
-			continue
+			if err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+				for _, p := range valid {
+					newMsg, newBC, txErr := s.repo.AdvanceDeliveryCursor(txCtx, p.sessionID, p.msgCur, p.bcCur, p.wakeMode, now)
+					if txErr != nil {
+						return txErr
+					}
+					if sr, ok := s.repo.(ports.SecretReceiptRepository); ok && p.msgCur > 0 {
+						if _, txErr := sr.MarkSecretsReceivedUpTo(txCtx, p.sessionID, p.msgCur, now); txErr != nil {
+							return txErr
+						}
+					}
+					results[p.idx] = ConnectorAckResult{
+						SessionID: p.sessionID,
+						Taken:     true,
+						Cursor:    fmt.Sprintf("%d.%d", newMsg, newBC),
+					}
+				}
+				return nil
+			}); err != nil {
+				return nil, err
+			}
 		}
-		if st.EndedAt != nil {
-			results = append(results, ConnectorAckResult{
-				SessionID: a.SessionID,
-				Taken:     false,
-				Code:      "session_ended",
-				Cause:     "Session has already ended.",
-			})
-			continue
-		}
-		var newMsg, newBC int64
-		if err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
-			var txErr error
-			newMsg, newBC, txErr = s.repo.AdvanceDeliveryCursor(txCtx, a.SessionID, msgCur, bcCur, st.WakeMode, now)
-			return txErr
-		}); err != nil {
-			return nil, err
-		}
-		results = append(results, ConnectorAckResult{
-			SessionID: a.SessionID,
-			Taken:     true,
-			Cursor:    fmt.Sprintf("%d.%d", newMsg, newBC),
-		})
 	}
 	if s.bus != nil {
 		anyTaken := false
@@ -847,6 +1009,26 @@ func (s *OrchestrationService) AnnounceTurnWait(
 	th, err := s.messaging.repo.GetThread(ctx, threadID)
 	if err != nil {
 		return 0, err
+	}
+	// Verify that the session (or its agent) participates in the target thread.
+	sid := sess.ID
+	_, hasSessPart, err := s.messaging.repo.FindParticipant(ctx, threadID, sess.AgentID, &sid)
+	if err != nil {
+		return 0, err
+	}
+	hasAgentPart := false
+	if !hasSessPart {
+		_, hasAgentPart, err = s.messaging.repo.FindParticipant(ctx, threadID, sess.AgentID, nil)
+		if err != nil {
+			return 0, err
+		}
+	}
+	if !hasSessPart && !hasAgentPart {
+		return 0, domain.Forbidden(
+			apiv3.CodeNotParticipant,
+			fmt.Sprintf("Session %d is not a participant of thread %d.", sess.ID, threadID),
+			"Only announce turn waits for threads in which the session participates.",
+		)
 	}
 	if th.State != domain.ThreadStateOpen {
 		// Closed or archived thread: return 0 without writing a notice.
@@ -1047,11 +1229,20 @@ type RepositoryEndCheckInput struct {
 
 // RepositoryEndCheckResult holds the response for POST /api/v3/sessions/{session_id}/repository-end-check.
 type RepositoryEndCheckResult struct {
-	Ask      bool
-	Question string
+	Ask            bool
+	Reason         string
+	Question       string
+	RepositoryID   int64
+	DisplayName    string
+	CurrentVersion int
+	Describe       string
+	Edit           string
+	Verify         string
 }
 
 // RepositoryEndCheck performs the at-most-once end-of-session repository sheet check.
+// The question is only asked for a non-liaison session that merged work onto the main
+// branch of an active, tracked repository whose sheet the session has not already touched.
 func (s *OrchestrationService) RepositoryEndCheck(
 	ctx context.Context,
 	actor domain.Actor,
@@ -1083,29 +1274,47 @@ func (s *OrchestrationService) RepositoryEndCheck(
 			"Target a session owned by your machine.",
 		)
 	}
-	if !in.MergedOnMain || info.EndPromptAt != nil || info.Repo == "" || info.Repo == "none" {
-		return RepositoryEndCheckResult{Ask: false}, nil
+	if info.EndPromptAt != nil {
+		return RepositoryEndCheckResult{Reason: "already_asked"}, nil
+	}
+	end, err := s.repo.GetRepositoryEndContext(ctx, sessionID, endCheckAuthorLabel(actor))
+	if err != nil {
+		return RepositoryEndCheckResult{}, err
+	}
+	dec := domain.EndOfSessionDecide(domain.EndOfSessionInput{
+		IsLiaison:               end.IsLiaison,
+		MergedOnMain:            in.MergedOnMain,
+		AlreadyAsked:            false,
+		AlreadyUpdatedInSession: end.Touched,
+		Repo:                    end.Repo,
+		MainBranch:              in.MainBranch,
+		CommandAccess:           in.CommandAccess,
+	})
+	if !dec.Ask {
+		return RepositoryEndCheckResult{Reason: dec.Reason}, nil
 	}
 	marked, err := s.repo.MarkSessionEndPrompted(ctx, sessionID, s.clock.Now().UTC())
 	if err != nil {
 		return RepositoryEndCheckResult{}, err
 	}
 	if !marked {
-		return RepositoryEndCheckResult{Ask: false}, nil
+		return RepositoryEndCheckResult{Reason: "already_asked"}, nil
 	}
-	branch := strings.TrimSpace(in.MainBranch)
-	if branch == "" {
-		branch = "main"
-	}
-	repoLabel := info.RepositoryName
-	if repoLabel == "" {
-		repoLabel = info.Repo
-	}
-	question := fmt.Sprintf(
-		"Work was merged onto %s (%d commit(s)). Check whether the repository sheet for %q needs an update before ending the session.",
-		branch, max(1, in.CommitsCount), repoLabel,
-	)
-	return RepositoryEndCheckResult{Ask: true, Question: question}, nil
+	return RepositoryEndCheckResult{
+		Ask:            true,
+		Question:       dec.Question,
+		RepositoryID:   dec.RepositoryID,
+		DisplayName:    dec.DisplayName,
+		CurrentVersion: dec.CurrentVersion,
+		Describe:       dec.Describe,
+		Edit:           dec.Edit,
+		Verify:         dec.Verify,
+	}, nil
+}
+
+// endCheckAuthorLabel returns the label under which an actor's sheet verifications are recorded.
+func endCheckAuthorLabel(actor domain.Actor) string {
+	return actorAuthorLabel(actor)
 }
 
 // ConnectorConfigView holds the durable configuration returned by GET /api/v3/connector/config.
@@ -1281,6 +1490,18 @@ func (s *OrchestrationService) PutConnectorChoices(ctx context.Context, actor do
 					apiv3.FieldProblem{Name: g.kind, Problem: "invalid key"},
 				)
 			}
+			if g.kind == "repository" || g.kind == "repository_zdr" || g.kind == "root" || g.kind == "trusted_root" {
+				canon := domain.CanonicalRepoPathKey(key)
+				if canon == "" {
+					return ConnectorConfigView{}, domain.InvalidInput(
+						apiv3.CodeInvalidField,
+						fmt.Sprintf("Invalid path key %q for %s.", k, g.kind),
+						"Provide an absolute non-root path without relative segments.",
+						apiv3.FieldProblem{Name: g.kind, Problem: "must be an absolute canonical path"},
+					)
+				}
+				key = canon
+			}
 			if state != "confirmed" && state != "excluded" {
 				return ConnectorConfigView{}, domain.InvalidInput(
 					apiv3.CodeInvalidField,
@@ -1342,6 +1563,7 @@ type ConnectorSessionAck struct {
 	Code                 string
 	Reason               string
 	AutoHandoffTriggered bool
+	ObservedCompactions  []int64
 }
 
 // PutConnectorSessionMetrics persists session metrics and triggers automatic handoffs when threshold is crossed.
@@ -1359,6 +1581,9 @@ func (s *OrchestrationService) PutConnectorSessionMetrics(
 	}
 	now := s.clock.Now().UTC()
 	autoCfg, _ := s.repo.GetUserAutoSuccessorConfig(ctx, actor.UserID)
+	if autoCfg.Threshold <= 0 {
+		autoCfg.Threshold = domain.DefaultAutoSuccessorThreshold
+	}
 
 	acks := make([]ConnectorSessionAck, 0, len(items))
 	for _, it := range items {
@@ -1423,6 +1648,14 @@ func (s *OrchestrationService) PutConnectorSessionMetrics(
 			})
 		}
 
+		var beforeCtxUsed *int
+		compRepo, hasCompRepo := s.repo.(ports.CompactionLifecycleRepository)
+		if hasCompRepo && it.ContextUsed != nil {
+			if prev, gErr := compRepo.GetSessionContextUsed(ctx, it.SessionID); gErr == nil {
+				beforeCtxUsed = prev
+			}
+		}
+
 		measuredAt := now
 		rec := domain.SessionMetricRecord{
 			SessionID:    it.SessionID,
@@ -1438,8 +1671,21 @@ func (s *OrchestrationService) PutConnectorSessionMetrics(
 			Capabilities: capsJSON,
 			InTurn:       it.InTurn,
 		}
+		var observedCompactions []int64
 		if err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
-			return s.repo.UpsertSessionMetrics(txCtx, rec)
+			if err := s.repo.UpsertSessionMetrics(txCtx, rec); err != nil {
+				return err
+			}
+			if hasCompRepo && beforeCtxUsed != nil && *beforeCtxUsed > 0 &&
+				it.ContextUsed != nil && nature != "cumulative" &&
+				float64(*it.ContextUsed) < float64(*beforeCtxUsed)*0.5 {
+				closedIDs, cErr := compRepo.CompleteOpenCompactionsForSession(txCtx, it.SessionID, *beforeCtxUsed, *it.ContextUsed, now)
+				if cErr != nil {
+					return cErr
+				}
+				observedCompactions = closedIDs
+			}
+			return nil
 		}); err != nil {
 			return nil, err
 		}
@@ -1482,20 +1728,56 @@ func (s *OrchestrationService) PutConnectorSessionMetrics(
 					!globalRateLimited {
 					ctxUsed := *it.ContextUsed
 					thresh := autoCfg.Threshold
-					_, hErr := s.RequestHandoff(ctx, actor, it.SessionID, RequestHandoffInput{
-						Reason:           fmt.Sprintf("Automatic handoff: context reached %d tokens (threshold %d).", ctxUsed, thresh),
-						TriggerKind:      "auto",
-						TriggerContext:   &ctxUsed,
-						TriggerThreshold: &thresh,
-					})
-					if hErr == nil {
-						autoTriggered = true
-						if s.ephemeral != nil {
-							_ = s.ephemeral.SetKV(ctx, cooldownKey, []byte(now.Format(time.RFC3339)), time.Hour)
+					handoffTool := ""
+					handoffModel := ""
+					sessTool := strings.TrimSpace(it.Tool)
+					if sessTool == "" {
+						sessTool = inferSessionTool(sess.Adapter, sess.AgentType)
+					}
+					zdrBlocked := false
+					if !domain.ToolGuaranteesZDR(sessTool) {
+						if _, ok := s.repo.(ports.OrchestrationAuthzRepository); ok {
+							insts, _ := s.repo.ListInstallationsByMachine(ctx, sess.MachineID)
+							choices, _ := s.repo.ListInventoryChoicesByMachine(ctx, sess.MachineID)
+							if domain.CheckSessionToolZDRAllowed(sessTool, sess.CWD, sess.Repo, insts, choices) != nil {
+								// Non-ZDR session on a ZDR-required target: arbitrate a ZDR-compliant
+								// successor tool on this machine, or suppress auto-handoff if none exists.
+								declared, available, _ := filterAvailableInstallations(insts, choices)
+								arbInsts := available
+								if len(declared) == 0 {
+									arbInsts = insts
+								}
+								if len(declared) > 0 && len(available) == 0 {
+									zdrBlocked = true
+								} else if choice, arbErr := s.arbitrateForRank(ctx, sess.OwnerUserID, domain.AgentRank, arbInsts, true); arbErr == nil && choice != nil && domain.ToolGuaranteesZDR(choice.Model.Tool) {
+									handoffTool = choice.Model.Tool
+									handoffModel = choice.Model.ID
+								} else {
+									zdrBlocked = true
+								}
+							}
 						}
-						s.recordAutoHandoffGlobalTrigger(ctx, now)
-					} else {
+					}
+					if zdrBlocked {
 						s.recordAutoHandoffRefusal(ctx, it.SessionID, now)
+					} else {
+						_, hErr := s.RequestHandoff(ctx, actor, it.SessionID, RequestHandoffInput{
+							Tool:             handoffTool,
+							Model:            handoffModel,
+							Reason:           fmt.Sprintf("Automatic handoff: context reached %d tokens (threshold %d).", ctxUsed, thresh),
+							TriggerKind:      "auto",
+							TriggerContext:   &ctxUsed,
+							TriggerThreshold: &thresh,
+						})
+						if hErr == nil {
+							autoTriggered = true
+							if s.ephemeral != nil {
+								_ = s.ephemeral.SetKV(ctx, cooldownKey, []byte(now.Format(time.RFC3339)), time.Hour)
+							}
+							s.recordAutoHandoffGlobalTrigger(ctx, now)
+						} else {
+							s.recordAutoHandoffRefusal(ctx, it.SessionID, now)
+						}
 					}
 				}
 			}
@@ -1505,6 +1787,7 @@ func (s *OrchestrationService) PutConnectorSessionMetrics(
 			SessionID:            it.SessionID,
 			Taken:                true,
 			AutoHandoffTriggered: autoTriggered,
+			ObservedCompactions:  observedCompactions,
 		})
 	}
 	if len(acks) > 0 {
@@ -1587,6 +1870,7 @@ type ConnectorActivityInput struct {
 	State            string
 	Detail           string
 	Since            *time.Time
+	Permission       *ConnectorActivityPermission
 	InputTokens      *int64
 	OutputTokens     *int64
 	CacheReadTokens  *int64
@@ -1753,6 +2037,21 @@ func (s *OrchestrationService) PutConnectorActivity(
 			return nil
 		}); err != nil {
 			return nil, err
+		}
+		if normState != "" {
+			var perm *domain.PermissionBlock
+			if it.Permission != nil {
+				perm = domain.NewPermissionBlock(it.Permission.Tool, it.Permission.Description)
+			}
+			var closedReqs []closedPermissionRequest
+			if err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+				var txErr error
+				closedReqs, txErr = s.followPermissionWait(txCtx, it.SessionID, normState, strings.TrimSpace(it.Detail), it.Since, perm, now)
+				return txErr
+			}); err != nil {
+				return nil, err
+			}
+			s.publishClosedPermissionRequests(ctx, closedReqs, now)
 		}
 		if normState != "" {
 			detail := truncateActivityDetail(it.Detail)
@@ -2213,8 +2512,10 @@ type TokenRotationResult struct {
 	NextAt  time.Time
 }
 
-// RotateMachineToken rotates the machine's bearer token when due (or when forced).
-func (s *OrchestrationService) RotateMachineToken(ctx context.Context, actor domain.Actor, force bool) (TokenRotationResult, error) {
+// RotateMachineToken rotates the machine's bearer token when due (or when forced),
+// and handles interrupted-rotation catch-up when called with an already-rotated
+// token still inside its overlap window.
+func (s *OrchestrationService) RotateMachineToken(ctx context.Context, actor domain.Actor, callerTokenHash string, force bool) (TokenRotationResult, error) {
 	if actor.Kind != domain.ActorMachine || actor.MachineID <= 0 {
 		return TokenRotationResult{}, domain.Forbidden(
 			apiv3.CodeConnectorOnly,
@@ -2230,17 +2531,37 @@ func (s *OrchestrationService) RotateMachineToken(ctx context.Context, actor dom
 		)
 	}
 
-	active, err := s.repo.GetActiveMachineToken(ctx, actor.MachineID)
+	var (
+		callerTok domain.MachineToken
+		err       error
+	)
+	callerTokenHash = strings.TrimSpace(callerTokenHash)
+	if callerTokenHash != "" {
+		callerTok, err = s.repo.GetMachineTokenByHash(ctx, actor.MachineID, callerTokenHash)
+	} else {
+		callerTok, err = s.repo.GetActiveMachineToken(ctx, actor.MachineID)
+	}
 	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return TokenRotationResult{}, domain.Conflict(
+				apiv3.RefusalCode("rotation_impossible"),
+				"This token is no longer the machine's token: it was replaced or revoked in the meantime.",
+				"Re-read the token file or re-enroll the machine.",
+			)
+		}
 		return TokenRotationResult{}, err
 	}
+
 	now := s.clock.Now().UTC()
-	nextAt := active.IssuedAt.Add(defaultTokenRotationPeriod)
-	if !force && now.Before(nextAt) {
-		return TokenRotationResult{
-			Renewed: false,
-			NextAt:  nextAt,
-		}, nil
+	inOverlap := callerTok.RevokedAt != nil
+	if !inOverlap {
+		nextAt := callerTok.IssuedAt.Add(defaultTokenRotationPeriod)
+		if !force && now.Before(nextAt) {
+			return TokenRotationResult{
+				Renewed: false,
+				NextAt:  nextAt,
+			}, nil
+		}
 	}
 
 	suffix, err := randomHex(32)
@@ -2251,17 +2572,15 @@ func (s *OrchestrationService) RotateMachineToken(ctx context.Context, actor dom
 	tokenHash := SHA256Hex(rawToken)
 
 	if err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
-		if err := s.machines.RevokeActiveMachineTokens(txCtx, actor.MachineID, "connector", "rotated", now); err != nil {
-			return err
+		_, txErr := s.repo.RotateMachineToken(txCtx, actor.MachineID, callerTok.ID, tokenHash, now)
+		if errors.Is(txErr, domain.ErrConflict) {
+			return domain.Conflict(
+				apiv3.RefusalCode("rotation_impossible"),
+				"This token is no longer the machine's token: it was replaced or revoked in the meantime.",
+				"Re-read the token file or re-enroll the machine.",
+			)
 		}
-		_, err := s.machines.CreateMachineToken(txCtx, domain.MachineToken{
-			MachineID:    actor.MachineID,
-			TokenHash:    tokenHash,
-			IssuedAt:     now,
-			IssuedVia:    "enrollment",
-			EnrollmentID: active.EnrollmentID,
-		})
-		return err
+		return txErr
 	}); err != nil {
 		return TokenRotationResult{}, err
 	}
@@ -2360,6 +2679,13 @@ func (s *OrchestrationService) PutConnectorPermission(ctx context.Context, actor
 		return txErr
 	})
 	if err != nil {
+		if errors.Is(err, domain.ErrConflict) {
+			return domain.PermissionRequest{}, domain.Conflict(
+				apiv3.RefusalCode("different_request"),
+				fmt.Sprintf("Permission request %q is already used for a different request.", reqID),
+				"Use a fresh request_id per permission request.",
+			)
+		}
 		return domain.PermissionRequest{}, err
 	}
 	if s.bus != nil && actor.UserID > 0 {
@@ -2385,8 +2711,8 @@ func (s *OrchestrationService) WaitPermissionAnswer(ctx context.Context, actor d
 	if wait < 0 {
 		wait = 0
 	}
-	if wait > 55*time.Second {
-		wait = 55 * time.Second
+	if wait > permissionWaitMax {
+		wait = permissionWaitMax
 	}
 	pr, err := s.repo.GetPermissionRequest(ctx, requestID)
 	if err != nil {
@@ -2406,6 +2732,22 @@ func (s *OrchestrationService) WaitPermissionAnswer(ctx context.Context, actor d
 			"Authenticate with the owning machine token.",
 		)
 	}
+
+	// refresh closes a request that is due or whose session ended (the
+	// connector learns it here), then marks a human decision as delivered.
+	refresh := func(cur domain.PermissionRequest) (domain.PermissionRequest, error) {
+		cur, err := s.closeDuePermissionRequest(ctx, cur)
+		if err != nil {
+			return cur, err
+		}
+		s.markPermissionDecisionDelivered(ctx, cur)
+		return cur, nil
+	}
+
+	pr, err = refresh(pr)
+	if err != nil {
+		return domain.PermissionRequest{}, err
+	}
 	if pr.State != "open" || wait == 0 || s.bus == nil {
 		return pr, nil
 	}
@@ -2418,7 +2760,10 @@ func (s *OrchestrationService) WaitPermissionAnswer(ctx context.Context, actor d
 
 	// Re-check after subscribing.
 	pr, err = s.repo.GetPermissionRequest(ctx, requestID)
-	if err != nil || pr.State != "open" {
+	if err != nil {
+		return pr, err
+	}
+	if pr, err = refresh(pr); err != nil || pr.State != "open" {
 		return pr, err
 	}
 
@@ -2430,13 +2775,20 @@ func (s *OrchestrationService) WaitPermissionAnswer(ctx context.Context, actor d
 		case <-ctx.Done():
 			return pr, nil
 		case <-timer.C:
-			return pr, nil
+			cur, err := s.repo.GetPermissionRequest(ctx, requestID)
+			if err != nil {
+				return pr, nil
+			}
+			return refresh(cur)
 		case _, ok := <-sub.Events():
 			if !ok {
 				return pr, nil
 			}
 			pr, err = s.repo.GetPermissionRequest(ctx, requestID)
 			if err != nil {
+				return domain.PermissionRequest{}, err
+			}
+			if pr, err = refresh(pr); err != nil {
 				return domain.PermissionRequest{}, err
 			}
 			if pr.State != "open" {
@@ -2446,29 +2798,59 @@ func (s *OrchestrationService) WaitPermissionAnswer(ctx context.Context, actor d
 	}
 }
 
-// DecidePermission records an operator decision on an open permission request and wakes waiting connectors.
+// permissionWaitMax caps how long a connector may long-poll one request.
+const permissionWaitMax = 25 * time.Second
+
+// closeDuePermissionRequest closes an open request whose deadline passed or
+// whose session ended, and returns the refreshed request.
+func (s *OrchestrationService) closeDuePermissionRequest(ctx context.Context, pr domain.PermissionRequest) (domain.PermissionRequest, error) {
+	if pr.State != "open" {
+		return pr, nil
+	}
+	now := s.clock.Now().UTC()
+	state, reason := "", ""
+	if sess, err := s.sessions.GetSessionByID(ctx, pr.SessionID); err == nil && sess.EndedAt != nil {
+		state, reason = "cancelled", "session_ended"
+	} else if !pr.ExpiresOn.IsZero() && !pr.ExpiresOn.After(now) {
+		state, reason = "expired", "expired"
+	}
+	if state == "" {
+		return pr, nil
+	}
+	closed, err := s.repo.ClosePermissionRequest(ctx, pr.RequestID, pr.MachineID, state, reason, now)
+	if err != nil {
+		return pr, err
+	}
+	if closed {
+		sid, oid := pr.SessionID, pr.ID
+		details, _ := json.Marshal(map[string]any{"request_id": pr.RequestID, "state": state, "reason": reason, "by": "agora"})
+		_ = s.repo.RecordAuditLog(ctx, domain.AuditLogEntry{
+			At: now, ActorKind: "service", ActorSessionID: &sid,
+			Action: "permission.closed", ObjectType: "permission_request", ObjectID: &oid, Details: details,
+		})
+	}
+	return s.repo.GetPermissionRequest(ctx, pr.RequestID)
+}
+
+// markPermissionDecisionDelivered records, the first time only, that a human
+// decision was handed to the connector.
+func (s *OrchestrationService) markPermissionDecisionDelivered(ctx context.Context, pr domain.PermissionRequest) {
+	if pr.State != "allowed" && pr.State != "denied" {
+		return
+	}
+	if lr, ok := s.repo.(ports.PermissionRequestLifecycleRepository); ok {
+		_, _ = lr.MarkPermissionRequestDelivered(ctx, pr.RequestID, s.clock.Now().UTC())
+	}
+}
+
+// DecidePermission records an owner decision on an open permission request and wakes waiting connectors.
 // requestRef may be either the opaque request_id or the numeric permission row ID used by the UI.
 func (s *OrchestrationService) DecidePermission(ctx context.Context, actor domain.Actor, requestRef, decision, reason, inputSHA256 string) (domain.PermissionRequest, error) {
-	if !actor.IsAuthenticated() || (!actor.CanAdmin() && actor.Kind != domain.ActorOperator) {
+	if !actor.IsAuthenticated() || actor.Kind != domain.ActorOperator || actor.UserID <= 0 {
 		return domain.PermissionRequest{}, domain.Forbidden(
 			apiv3.CodeNotOperator,
-			"Operator privileges are required to answer permission requests.",
-			"Authenticate as a human operator.",
-		)
-	}
-	dec := strings.ToLower(strings.TrimSpace(decision))
-	var state string
-	switch dec {
-	case "allow", "allowed", "allow_once", "allow_session":
-		state = "allowed"
-	case "deny", "denied":
-		state = "denied"
-	default:
-		return domain.PermissionRequest{}, domain.InvalidInput(
-			apiv3.CodeInvalidField,
-			"Decision must be allow or deny.",
-			"Provide 'allow' or 'deny'.",
-			apiv3.FieldProblem{Name: "decision", Problem: "must be allow or deny"},
+			"Human operator authentication is required to answer permission requests.",
+			"Authenticate as the owning human operator via the web interface.",
 		)
 	}
 	pr, err := s.repo.GetPermissionRequest(ctx, requestRef)
@@ -2493,15 +2875,78 @@ func (s *OrchestrationService) DecidePermission(ctx context.Context, actor domai
 		}
 		return domain.PermissionRequest{}, err
 	}
-	if !actor.CanAdmin() && ownerUserID != actor.UserID {
-		return domain.PermissionRequest{}, domain.Forbidden(
-			apiv3.CodeForeignSession,
-			"You cannot decide a permission request belonging to another owner.",
-			"Target a permission request within your own workspace.",
+	if ownerUserID != actor.UserID {
+		return domain.PermissionRequest{}, domain.NotFound(
+			apiv3.CodeNotFound,
+			fmt.Sprintf("Permission request %q was not found.", requestRef),
+			"Verify the permission request identifier.",
 		)
 	}
+
 	now := s.clock.Now().UTC()
+	dec := strings.ToLower(strings.TrimSpace(decision))
+	sha := strings.TrimSpace(inputSHA256)
+	trimmedReason := strings.TrimSpace(reason)
+	if len(trimmedReason) > 300 {
+		trimmedReason = trimmedReason[:300]
+	}
+
+	recordRefusal := func(refusalCode string, closeExpired bool) {
+		detailsRaw, _ := json.Marshal(map[string]any{
+			"request_id":        pr.RequestID,
+			"session_id":        pr.SessionID,
+			"tool":              pr.Tool,
+			"decision":          dec,
+			"refusal":           refusalCode,
+			"input_sha256":      pr.InputSHA256,
+			"input_sha256_seen": sha,
+		})
+		userID := actor.UserID
+		sessID := pr.SessionID
+		objID := pr.ID
+		_ = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+			if err := s.repo.RecordAuditLog(txCtx, domain.AuditLogEntry{
+				At:               now,
+				ActorKind:        "user",
+				ActorUserID:      &userID,
+				ActorSessionID:   &sessID,
+				OnBehalfOfUserID: &userID,
+				Action:           "permission.answer_refused",
+				ObjectType:       "permission_request",
+				ObjectID:         &objID,
+				Details:          detailsRaw,
+			}); err != nil {
+				return err
+			}
+			if closeExpired {
+				closed, closeErr := s.repo.ClosePermissionRequest(txCtx, pr.RequestID, pr.MachineID, "expired", "expired", now)
+				if closeErr != nil {
+					return closeErr
+				}
+				if closed {
+					closeDetails, _ := json.Marshal(map[string]any{
+						"request_id": pr.RequestID,
+						"state":      "expired",
+						"by":         "server",
+					})
+					return s.repo.RecordAuditLog(txCtx, domain.AuditLogEntry{
+						At:               now,
+						ActorKind:        "service",
+						ActorSessionID:   &sessID,
+						OnBehalfOfUserID: &userID,
+						Action:           "permission.closed",
+						ObjectType:       "permission_request",
+						ObjectID:         &objID,
+						Details:          closeDetails,
+					})
+				}
+			}
+			return nil
+		})
+	}
+
 	if pr.State != "open" {
+		recordRefusal(string(apiv3.CodeAlreadyDecided), false)
 		return domain.PermissionRequest{}, domain.Conflict(
 			apiv3.CodeAlreadyDecided,
 			fmt.Sprintf("Permission request %q is no longer open.", pr.RequestID),
@@ -2509,31 +2954,50 @@ func (s *OrchestrationService) DecidePermission(ctx context.Context, actor domai
 		)
 	}
 	if !pr.ExpiresOn.IsZero() && !pr.ExpiresOn.After(now) {
+		recordRefusal(string(apiv3.CodeExpired), true)
 		return domain.PermissionRequest{}, domain.Conflict(
-			"expired",
+			apiv3.CodeExpired,
 			fmt.Sprintf("Permission request %q has expired.", pr.RequestID),
 			"Answer in the session terminal.",
 		)
 	}
-	sha := strings.TrimSpace(inputSHA256)
-	if sha != "" && pr.InputSHA256 != "" && sha != pr.InputSHA256 {
+
+	var state string
+	switch dec {
+	case "allow":
+		state = "allowed"
+	case "deny":
+		state = "denied"
+	default:
+		recordRefusal(string(apiv3.CodeInvalidField), false)
+		return domain.PermissionRequest{}, domain.InvalidInput(
+			apiv3.CodeInvalidField,
+			"Decision must be 'allow' or 'deny'.",
+			"Provide 'allow' or 'deny'.",
+			apiv3.FieldProblem{Name: "decision", Problem: "must be allow or deny"},
+		)
+	}
+	if sha == "" || pr.InputSHA256 == "" || sha != pr.InputSHA256 {
+		recordRefusal(string(apiv3.CodeInputChanged), false)
 		return domain.PermissionRequest{}, domain.Conflict(
-			"input_changed",
-			"Permission input digest no longer matches what was displayed.",
+			apiv3.CodeInputChanged,
+			"Permission input digest is missing or no longer matches what was displayed.",
 			"Reload the request and review the command before answering.",
 		)
 	}
 	if state == "allowed" && pr.InputTruncated {
+		recordRefusal(string(apiv3.CodeInputTruncated), false)
 		return domain.PermissionRequest{}, domain.Conflict(
-			"input_truncated",
+			apiv3.CodeInputTruncated,
 			"A truncated tool input cannot be allowed remotely.",
 			"Answer in the session terminal, or deny.",
 		)
 	}
+
 	var updated domain.PermissionRequest
 	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
 		var txErr error
-		updated, txErr = s.repo.DecidePermissionRequest(txCtx, pr.RequestID, state, dec, strings.TrimSpace(reason), actor.Handle(), now)
+		updated, txErr = s.repo.DecidePermissionRequest(txCtx, pr.RequestID, state, dec, trimmedReason, actor.Handle(), now)
 		if errors.Is(txErr, domain.ErrConflict) {
 			return domain.Conflict(
 				apiv3.CodeAlreadyDecided,
@@ -2541,7 +3005,33 @@ func (s *OrchestrationService) DecidePermission(ctx context.Context, actor domai
 				"Reload the permission request state.",
 			)
 		}
-		return txErr
+		if txErr != nil {
+			return txErr
+		}
+		detailsRaw, _ := json.Marshal(map[string]any{
+			"request_id":        updated.RequestID,
+			"session_id":        updated.SessionID,
+			"tool":              updated.Tool,
+			"decision":          dec,
+			"state":             state,
+			"reason":            trimmedReason,
+			"input_sha256":      updated.InputSHA256,
+			"input_sha256_seen": sha,
+		})
+		userID := actor.UserID
+		sessID := updated.SessionID
+		objID := updated.ID
+		return s.repo.RecordAuditLog(txCtx, domain.AuditLogEntry{
+			At:               now,
+			ActorKind:        "user",
+			ActorUserID:      &userID,
+			ActorSessionID:   &sessID,
+			OnBehalfOfUserID: &userID,
+			Action:           "permission.answered",
+			ObjectType:       "permission_request",
+			ObjectID:         &objID,
+			Details:          detailsRaw,
+		})
 	})
 	if err != nil {
 		return domain.PermissionRequest{}, err
@@ -2566,17 +3056,69 @@ func (s *OrchestrationService) DeleteConnectorPermission(ctx context.Context, ac
 			"Authenticate with a machine X-Agora-Token.",
 		)
 	}
-	state := "cancelled"
-	switch strings.ToLower(strings.TrimSpace(reason)) {
-	case "expired":
-		state = "expired"
-	case "answered_elsewhere":
-		state = "answered_elsewhere"
+	state, ok := permissionWithdrawalState(reason)
+	if !ok {
+		return domain.InvalidInput(
+			apiv3.CodeInvalidField,
+			fmt.Sprintf("Unknown withdrawal reason %q.", strings.TrimSpace(reason)),
+			"Use one of: withdrawn, expired, answered_elsewhere.",
+			apiv3.FieldProblem{Name: "reason", Problem: "must be withdrawn, expired or answered_elsewhere"},
+		)
 	}
+	trimmedReason := strings.ToLower(strings.TrimSpace(reason))
 	now := s.clock.Now().UTC()
 	if err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
-		_, err := s.repo.ClosePermissionRequest(txCtx, requestID, actor.MachineID, state, strings.TrimSpace(reason), now)
-		return err
+		pr, getErr := s.repo.GetPermissionRequest(txCtx, requestID)
+		if getErr != nil {
+			if errors.Is(getErr, domain.ErrNotFound) {
+				return permissionNotFound(requestID)
+			}
+			return getErr
+		}
+		if pr.MachineID != actor.MachineID {
+			// Never reveal a request that belongs to another machine.
+			return permissionNotFound(requestID)
+		}
+		closed, err := s.repo.ClosePermissionRequest(txCtx, requestID, actor.MachineID, state, trimmedReason, now)
+		if err != nil {
+			return err
+		}
+		if closed {
+			var (
+				sessIDPtr  *int64
+				objIDPtr   *int64
+				ownerIDPtr *int64
+			)
+			if getErr == nil {
+				sid := pr.SessionID
+				oid := pr.ID
+				sessIDPtr = &sid
+				objIDPtr = &oid
+			}
+			if actor.UserID > 0 {
+				uid := actor.UserID
+				ownerIDPtr = &uid
+			}
+			detailsRaw, _ := json.Marshal(map[string]any{
+				"request_id": requestID,
+				"state":      state,
+				"reason":     trimmedReason,
+				"by":         "connector",
+			})
+			if err := s.repo.RecordAuditLog(txCtx, domain.AuditLogEntry{
+				At:               now,
+				ActorKind:        "service",
+				ActorSessionID:   sessIDPtr,
+				OnBehalfOfUserID: ownerIDPtr,
+				Action:           "permission.closed",
+				ObjectType:       "permission_request",
+				ObjectID:         objIDPtr,
+				Details:          detailsRaw,
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
 	}); err != nil {
 		return err
 	}
@@ -2589,6 +3131,103 @@ func (s *OrchestrationService) DeleteConnectorPermission(ctx context.Context, ac
 		})
 	}
 	return nil
+}
+
+const reconnectCodeTTL = 15 * time.Minute
+
+func reconnectCodeKey(streamID string) string {
+	return "reconnect:code:" + streamID
+}
+
+func (s *OrchestrationService) setReconnectCode(ctx context.Context, streamID, code string) {
+	if s.ephemeral != nil {
+		if err := s.ephemeral.SetKV(ctx, reconnectCodeKey(streamID), []byte(code), reconnectCodeTTL); err == nil {
+			return
+		}
+	}
+	s.reconnectCodeMu.Lock()
+	defer s.reconnectCodeMu.Unlock()
+	if s.reconnectCodes == nil {
+		s.reconnectCodes = make(map[string]string)
+	}
+	s.reconnectCodes[streamID] = code
+}
+
+func (s *OrchestrationService) takeReconnectCode(ctx context.Context, streamID string) (string, bool) {
+	if s.ephemeral != nil {
+		if raw, ok, err := s.ephemeral.GetAndDeleteKV(ctx, reconnectCodeKey(streamID)); err == nil && ok {
+			return string(raw), true
+		}
+	}
+	s.reconnectCodeMu.Lock()
+	defer s.reconnectCodeMu.Unlock()
+	if s.reconnectCodes == nil {
+		return "", false
+	}
+	code, ok := s.reconnectCodes[streamID]
+	if ok {
+		delete(s.reconnectCodes, streamID)
+	}
+	return code, ok
+}
+
+func (s *OrchestrationService) clearReconnectCode(ctx context.Context, streamID string) {
+	if s.ephemeral != nil {
+		_, _, _ = s.ephemeral.GetAndDeleteKV(ctx, reconnectCodeKey(streamID))
+	}
+	s.reconnectCodeMu.Lock()
+	defer s.reconnectCodeMu.Unlock()
+	if s.reconnectCodes != nil {
+		delete(s.reconnectCodes, streamID)
+	}
+}
+
+// PublishReconnectWake notifies a machine's connector waiting on /connector/reconnect.
+func (s *OrchestrationService) PublishReconnectWake(ctx context.Context, machineID int64, eventType, streamID, step, tool string) {
+	if s.bus == nil || machineID <= 0 {
+		return
+	}
+	payload := map[string]any{"id": streamID, "step": step}
+	if tool != "" {
+		payload["tool"] = tool
+	}
+	raw, _ := json.Marshal(payload)
+	_ = s.bus.Publish(ctx, reconnectChannel(machineID), ports.Event{
+		Type:       eventType,
+		Payload:    raw,
+		OccurredAt: s.clock.Now().UTC(),
+	})
+}
+
+// deliverReconnectFlow prepares a reconnect stream for the connector. When the
+// flow is at step "code", it atomically pops the ephemeral in-memory OAuth code,
+// attaches it to the returned flow, and transitions the persisted step to
+// "verification" so the code is never stored in DB or delivered twice.
+func (s *OrchestrationService) deliverReconnectFlow(ctx context.Context, machineID int64, flow *domain.ReconnectStream) (*domain.ReconnectStream, error) {
+	if flow == nil {
+		return nil, nil
+	}
+	if flow.Step != "code" {
+		return flow, nil
+	}
+	if ctx.Err() != nil {
+		return nil, nil
+	}
+	code, ok := s.takeReconnectCode(ctx, flow.ID)
+	out := *flow
+	if ok {
+		out.Code = code
+	}
+	now := s.clock.Now().UTC()
+	awaitingFalse := false
+	_ = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		_, txErr := s.repo.UpdateReconnectStreamStep(
+			txCtx, flow.ID, machineID,
+			"verification", "", "", &awaitingFalse, "", now,
+		)
+		return txErr
+	})
+	return &out, nil
 }
 
 // WaitConnectorReconnect long-polls for an active tool reconnection stream on the connector's machine.
@@ -2622,7 +3261,7 @@ func (s *OrchestrationService) WaitConnectorReconnect(
 			return nil, false, err
 		}
 		sig := rs.ID + ":" + rs.Step
-		changed := sig != normKnown
+		changed := sig != normKnown || rs.Step == "code"
 		return &rs, changed, nil
 	}
 
@@ -2631,6 +3270,9 @@ func (s *OrchestrationService) WaitConnectorReconnect(
 		return nil, err
 	}
 	if changed || wait == 0 || s.bus == nil {
+		if changed {
+			return s.deliverReconnectFlow(ctx, actor.MachineID, flow)
+		}
 		return flow, nil
 	}
 
@@ -2641,8 +3283,11 @@ func (s *OrchestrationService) WaitConnectorReconnect(
 	defer func() { _ = sub.Close() }()
 
 	flow, changed, err = check()
-	if err != nil || changed {
-		return flow, err
+	if err != nil {
+		return nil, err
+	}
+	if changed {
+		return s.deliverReconnectFlow(ctx, actor.MachineID, flow)
 	}
 
 	timer := time.NewTimer(wait)
@@ -2663,7 +3308,7 @@ func (s *OrchestrationService) WaitConnectorReconnect(
 				return nil, err
 			}
 			if changed {
-				return flow, nil
+				return s.deliverReconnectFlow(ctx, actor.MachineID, flow)
 			}
 		}
 	}
@@ -2724,18 +3369,47 @@ func (s *OrchestrationService) ReportConnectorReconnectStep(
 	}
 
 	now := s.clock.Now().UTC()
+	trimmedURL := strings.TrimSpace(in.URL)
+	if (step == "link" || trimmedURL != "") && !domain.AllowedReconnectURL(existing.Tool, trimmedURL) {
+		_ = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+			_, txErr := s.repo.UpdateReconnectStreamStep(
+				txCtx, streamID, actor.MachineID,
+				"failed", "", "", nil,
+				"the host returned an unexpected login URL", now,
+			)
+			return txErr
+		})
+		if s.bus != nil {
+			raw, _ := json.Marshal(map[string]any{"id": existing.ID, "step": "failed"})
+			_ = s.bus.Publish(ctx, reconnectChannel(actor.MachineID), ports.Event{
+				Type:       "reconnect.updated",
+				Payload:    raw,
+				OccurredAt: now,
+			})
+		}
+		return domain.ReconnectStream{}, domain.InvalidInput(
+			apiv3.RefusalCode("link_rejected"),
+			"The login URL is not an allowed https URL for this tool.",
+			"Abort the login in progress on the host.",
+			apiv3.FieldProblem{Name: "url", Problem: "not an allowed https URL for this tool"},
+		)
+	}
+
 	var updated domain.ReconnectStream
 	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
 		var txErr error
 		updated, txErr = s.repo.UpdateReconnectStreamStep(
 			txCtx, streamID, actor.MachineID,
-			step, strings.TrimSpace(in.URL), strings.TrimSpace(in.UserCode),
+			step, trimmedURL, strings.TrimSpace(in.UserCode),
 			in.AwaitingCode, strings.TrimSpace(in.Message), now,
 		)
 		return txErr
 	})
 	if err != nil {
 		return domain.ReconnectStream{}, err
+	}
+	if step == "done" || step == "failed" || step == "cancelled" || step == "expired" {
+		s.clearReconnectCode(ctx, streamID)
 	}
 	if s.bus != nil {
 		raw, _ := json.Marshal(map[string]any{"id": updated.ID, "step": updated.Step})
@@ -2748,13 +3422,131 @@ func (s *OrchestrationService) ReportConnectorReconnectStep(
 	return updated, nil
 }
 
-// StartReconnectStream creates a new reconnection flow for a machine and wakes its connector.
-func (s *OrchestrationService) StartReconnectStream(ctx context.Context, actor domain.Actor, machineID int64, streamID, tool string) (domain.ReconnectStream, error) {
-	if !actor.IsAuthenticated() || (!actor.CanAdmin() && actor.Kind != domain.ActorOperator) {
+// PasteReconnectCode stores an operator-pasted OAuth code in ephemeral memory only,
+// transitions the stream to step "code", and wakes the machine connector immediately.
+func (s *OrchestrationService) PasteReconnectCode(ctx context.Context, actor domain.Actor, streamID, rawCode string) (domain.ReconnectStream, error) {
+	if !actor.IsAuthenticated() || actor.Kind != domain.ActorOperator || actor.UserID <= 0 {
 		return domain.ReconnectStream{}, domain.Forbidden(
 			apiv3.CodeNotOperator,
-			"Operator privileges are required to start a reconnection flow.",
-			"Authenticate as a human operator.",
+			"Human operator authentication is required to paste a reconnection code.",
+			"Authenticate as the owning human operator via the web interface.",
+		)
+	}
+	existing, err := s.repo.GetReconnectStreamByID(ctx, streamID)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return domain.ReconnectStream{}, domain.NotFound(
+				apiv3.CodeNotFound,
+				"Reconnect stream not found.",
+				"Restart reconnection from the For You card.",
+			)
+		}
+		return domain.ReconnectStream{}, err
+	}
+	if existing.OwnerUserID != actor.UserID {
+		return domain.ReconnectStream{}, domain.NotFound(
+			apiv3.CodeNotFound,
+			"Reconnect stream not found.",
+			"Restart reconnection from the For You card.",
+		)
+	}
+	if existing.Step != "link" || !existing.AwaitingCode {
+		return domain.ReconnectStream{}, domain.Conflict(
+			apiv3.RefusalCode("no_code_expected"),
+			fmt.Sprintf("This login is not expecting a code right now (step: %s).", existing.Step),
+			"Restart reconnection from the card if it failed.",
+		)
+	}
+	cleaned, ok := domain.ValidateReconnectCode(rawCode)
+	if !ok {
+		return domain.ReconnectStream{}, domain.InvalidInput(
+			apiv3.RefusalCode("unreadable_code"),
+			fmt.Sprintf("The pasted code is not valid (empty, over %d characters, or contains whitespace/control characters).", domain.MaxReconnectCodeLength),
+			"Copy the full code from the login page and paste it as-is.",
+			apiv3.FieldProblem{Name: "code", Problem: "must be printable ASCII without whitespace"},
+		)
+	}
+
+	s.setReconnectCode(ctx, streamID, cleaned)
+	now := s.clock.Now().UTC()
+	awaitingFalse := false
+	var updated domain.ReconnectStream
+	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		var txErr error
+		updated, txErr = s.repo.UpdateReconnectStreamStep(
+			txCtx, streamID, existing.MachineID,
+			"code", "", "", &awaitingFalse, "", now,
+		)
+		return txErr
+	})
+	if err != nil {
+		s.clearReconnectCode(ctx, streamID)
+		return domain.ReconnectStream{}, err
+	}
+	updated.Code = ""
+	s.PublishReconnectWake(ctx, existing.MachineID, "reconnect.code", updated.ID, updated.Step, updated.Tool)
+	return updated, nil
+}
+
+// CancelReconnectStream cancels an operator's reconnection flow, wipes any ephemeral
+// code from memory, and wakes the machine connector immediately.
+func (s *OrchestrationService) CancelReconnectStream(ctx context.Context, actor domain.Actor, streamID string) (domain.ReconnectStream, error) {
+	if !actor.IsAuthenticated() || actor.Kind != domain.ActorOperator || actor.UserID <= 0 {
+		return domain.ReconnectStream{}, domain.Forbidden(
+			apiv3.CodeNotOperator,
+			"Human operator authentication is required to cancel a reconnection flow.",
+			"Authenticate as the owning human operator via the web interface.",
+		)
+	}
+	existing, err := s.repo.GetReconnectStreamByID(ctx, streamID)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return domain.ReconnectStream{}, domain.NotFound(
+				apiv3.CodeNotFound,
+				"Reconnect stream not found.",
+				"Verify stream_id.",
+			)
+		}
+		return domain.ReconnectStream{}, err
+	}
+	if existing.OwnerUserID != actor.UserID {
+		return domain.ReconnectStream{}, domain.NotFound(
+			apiv3.CodeNotFound,
+			"Reconnect stream not found.",
+			"Verify stream_id.",
+		)
+	}
+	s.clearReconnectCode(ctx, streamID)
+	if existing.FinishedAt != nil {
+		existing.Code = ""
+		return existing, nil
+	}
+	now := s.clock.Now().UTC()
+	awaitingFalse := false
+	var updated domain.ReconnectStream
+	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		var txErr error
+		updated, txErr = s.repo.UpdateReconnectStreamStep(
+			txCtx, streamID, existing.MachineID,
+			"cancelled", "", "", &awaitingFalse, "reconnection cancelled", now,
+		)
+		return txErr
+	})
+	if err != nil {
+		return domain.ReconnectStream{}, err
+	}
+	updated.Code = ""
+	s.PublishReconnectWake(ctx, existing.MachineID, "reconnect.cancelled", updated.ID, updated.Step, updated.Tool)
+	return updated, nil
+}
+
+// StartReconnectStream creates a new reconnection flow for a machine and wakes its connector.
+func (s *OrchestrationService) StartReconnectStream(ctx context.Context, actor domain.Actor, machineID int64, streamID, tool string) (domain.ReconnectStream, error) {
+	if !actor.IsAuthenticated() || actor.Kind != domain.ActorOperator || actor.UserID <= 0 {
+		return domain.ReconnectStream{}, domain.Forbidden(
+			apiv3.CodeNotOperator,
+			"Human operator authentication is required to start a reconnection flow.",
+			"Authenticate as the owning human operator via the web interface.",
 		)
 	}
 	if machineID <= 0 {
@@ -2765,7 +3557,7 @@ func (s *OrchestrationService) StartReconnectStream(ctx context.Context, actor d
 			apiv3.FieldProblem{Name: "machine_id", Problem: "must be a positive machine ID"},
 		)
 	}
-	tool = strings.TrimSpace(tool)
+	tool = strings.ToLower(strings.TrimSpace(tool))
 	if tool == "" {
 		return domain.ReconnectStream{}, domain.InvalidInput(
 			apiv3.CodeInvalidField,
@@ -2785,7 +3577,7 @@ func (s *OrchestrationService) StartReconnectStream(ctx context.Context, actor d
 		}
 		return domain.ReconnectStream{}, err
 	}
-	if !actor.CanAdmin() && ownerUserID != actor.UserID {
+	if ownerUserID != actor.UserID {
 		return domain.ReconnectStream{}, domain.Forbidden(
 			apiv3.CodeAccessDenied,
 			"You cannot start a reconnection flow on a machine belonging to another owner.",
@@ -2797,6 +3589,13 @@ func (s *OrchestrationService) StartReconnectStream(ctx context.Context, actor d
 			apiv3.CodeMachineRetired,
 			fmt.Sprintf("Machine %d is retired and cannot start a reconnection flow.", machineID),
 			"Choose an active machine.",
+		)
+	}
+	if !domain.IsReconnectableTool(tool) {
+		return domain.ReconnectStream{}, domain.Conflict(
+			apiv3.RefusalCode("reconnect_unavailable"),
+			fmt.Sprintf("Tool %q does not support remote reconnection.", tool),
+			"Reconnect the tool directly on the host.",
 		)
 	}
 	if strings.TrimSpace(streamID) == "" {
@@ -2886,6 +3685,25 @@ func (s *OrchestrationService) TerminateLaunchAction(ctx context.Context, actor 
 				}
 			}
 		}
+	}
+
+	// Enforce termination hierarchy even before the launched session declares itself:
+	// operators and owning machines may always cancel; agent sessions may only cancel
+	// launches initiated by themselves (or by a session in their handoff lineage).
+	var lineage []int64
+	if actor.Kind == domain.ActorSession && actor.SessionID > 0 {
+		if authzRepo, ok := s.repo.(ports.OrchestrationAuthzRepository); ok {
+			if lin, linErr := authzRepo.GetSessionLineage(ctx, actor.SessionID); linErr == nil {
+				lineage = lin
+			}
+		}
+	}
+	if !domain.CanTerminateSession(actor, 0, lineage, act.RequesterSessionID) {
+		return domain.Action{}, nil, domain.Forbidden(
+			domain.CodeNotLauncher,
+			fmt.Sprintf("Launch action %d can only be terminated by its owner/operator or by the session that initiated it.", act.ID),
+			"Ask the spawning session in the thread, or the human operator.",
+		)
 	}
 
 	machineID := ownerMachID
@@ -3083,182 +3901,6 @@ func (s *OrchestrationService) SetSessionEffort(ctx context.Context, actor domai
 	return created, nil
 }
 
-// DepositHandoffNote deposits a handoff note for an active handoff and launches the successor action.
-func (s *OrchestrationService) DepositHandoffNote(ctx context.Context, actor domain.Actor, sessionID int64, note string) (domain.Handoff, domain.Action, error) {
-	if !actor.IsAuthenticated() || actor.Kind == domain.ActorGateway {
-		return domain.Handoff{}, domain.Action{}, domain.Forbidden(
-			apiv3.CodeAccessDenied,
-			"Authentication is required to deposit a handoff note.",
-			"Authenticate as the owning session or operator.",
-		)
-	}
-	if actor.Kind == domain.ActorSession && actor.SessionID != sessionID {
-		return domain.Handoff{}, domain.Action{}, domain.Forbidden(
-			apiv3.CodeForeignSession,
-			"A session may only deposit its own handoff note.",
-			"Target your own session identifier.",
-		)
-	}
-	trimmed := strings.TrimSpace(note)
-	if trimmed == "" || len(trimmed) > 200000 {
-		return domain.Handoff{}, domain.Action{}, domain.InvalidInput(
-			apiv3.CodeEmptyHandoffNote,
-			"Handoff note must be between 1 and 200000 characters.",
-			"Provide a non-empty handoff note.",
-			apiv3.FieldProblem{Name: "note", Problem: "must be non-empty and <= 200000 characters"},
-		)
-	}
-
-	sess, err := s.sessions.GetSessionByID(ctx, sessionID)
-	if err != nil {
-		if errors.Is(err, domain.ErrNotFound) {
-			return domain.Handoff{}, domain.Action{}, domain.NotFound(
-				apiv3.CodeUnknownSession,
-				fmt.Sprintf("Session %d was not found.", sessionID),
-				"Verify the session identifier.",
-			)
-		}
-		return domain.Handoff{}, domain.Action{}, err
-	}
-	if !actor.CanAdmin() && sess.OwnerUserID != actor.UserID {
-		return domain.Handoff{}, domain.Action{}, domain.Forbidden(
-			apiv3.CodeForeignSession,
-			"Session belongs to another owner.",
-			"Target a session within your own workspace.",
-		)
-	}
-
-	handoff, err := s.repo.GetActiveHandoffBySession(ctx, sessionID)
-	if err != nil {
-		if errors.Is(err, domain.ErrNotFound) {
-			return domain.Handoff{}, domain.Action{}, domain.NotFound(
-				apiv3.CodeNoHandoff,
-				fmt.Sprintf("No active handoff was found for session %d.", sessionID),
-				"Request a handoff before depositing a handoff note.",
-			)
-		}
-		return domain.Handoff{}, domain.Action{}, err
-	}
-	if handoff.State != domain.HandoffStateNote {
-		return domain.Handoff{}, domain.Action{}, domain.Conflict(
-			apiv3.CodeHandoffInProgress,
-			fmt.Sprintf("Handoff %d is already in state %q.", handoff.ID, handoff.State),
-			"A handoff note has already been deposited.",
-		)
-	}
-
-	now := s.clock.Now().UTC()
-	var handoffParams map[string]any
-	if len(handoff.Parameters) > 0 {
-		_ = json.Unmarshal(handoff.Parameters, &handoffParams)
-	}
-	handoffTool := ""
-	if v, ok := handoffParams["tool"].(string); ok {
-		handoffTool = strings.TrimSpace(v)
-	}
-	if handoffTool == "" {
-		handoffTool = inferSessionTool(sess.Adapter, sess.AgentType)
-	}
-	handoffName := strings.TrimSpace(sess.Role)
-	if handoffName == "" {
-		handoffName = strings.TrimSpace(sess.AgentName)
-	}
-	if handoffName == "" {
-		handoffName = handoffTool
-	}
-	paramsMap := map[string]any{
-		"machine_id":             sess.MachineID,
-		"machine":                sess.MachineName,
-		"predecessor_id":         sess.ID,
-		"predecessor_session_id": sess.ID,
-		"handoff_id":             handoff.ID,
-		"tool":                   handoffTool,
-		"repo":                   sess.Repo,
-		"repository":             sess.Repo,
-		"cwd":                    sess.CWD,
-		"folder":                 sess.CWD,
-		"role":                   sess.Role,
-		"name":                   handoffName,
-		"instruction":            trimmed,
-		"handoff_note_len":       len(trimmed),
-	}
-	if v, ok := handoffParams["model"].(string); ok && strings.TrimSpace(v) != "" {
-		paramsMap["model"] = strings.TrimSpace(v)
-	}
-	if v, ok := handoffParams["reasoning"].(string); ok && strings.TrimSpace(v) != "" {
-		paramsMap["reasoning"] = strings.TrimSpace(v)
-	}
-	var originThreadID *int64
-	if rawTID, ok := handoffParams["thread_id"]; ok {
-		if tid := parsePositiveInt64Value(rawTID); tid > 0 {
-			paramsMap["thread_id"] = tid
-			originThreadID = &tid
-		}
-	}
-	paramsJSON, _ := json.Marshal(paramsMap)
-
-	var reqAgentID, reqSessionID *int64
-	if actor.AgentID > 0 {
-		aid := actor.AgentID
-		reqAgentID = &aid
-	}
-	if actor.SessionID > 0 {
-		sid := actor.SessionID
-		reqSessionID = &sid
-	}
-	handle := actor.Handle()
-	if handle == "" {
-		handle = sess.Handle()
-	}
-
-	var (
-		updatedHandoff domain.Handoff
-		launchAction   domain.Action
-	)
-	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
-		var (
-			targetInstID    *int64
-			targetAccountID *int64
-		)
-		if inst, instErr := s.repo.FindInstallationByMachineAndTool(txCtx, sess.MachineID, handoffTool); instErr == nil {
-			iid := inst.ID
-			targetInstID = &iid
-			targetAccountID = inst.ToolAccountID
-		}
-		var txErr error
-		launchAction, txErr = s.repo.CreateAction(txCtx, domain.Action{
-			Type:                 domain.ActionTypeSessionSpawn,
-			TargetSessionID:      nil,
-			TargetInstallationID: targetInstID,
-			TargetToolAccountID:  targetAccountID,
-			RequesterKind:        requesterKindOf(actor),
-			RequesterAgentID:   reqAgentID,
-			RequesterSessionID: reqSessionID,
-			RequesterHandle:    handle,
-			OriginThreadID:     originThreadID,
-			Depth:              1,
-			State:              domain.ActionStateRequested,
-			Parameters:         paramsJSON,
-			RequestedAt:        now,
-		})
-		if txErr != nil {
-			return txErr
-		}
-		updatedHandoff, txErr = s.repo.UpdateHandoffNoteAndLaunch(txCtx, handoff.ID, trimmed, launchAction.ID, now)
-		return txErr
-	})
-	if err != nil {
-		return domain.Handoff{}, domain.Action{}, err
-	}
-
-	s.publishMachineWake(ctx, sess.MachineID, "action.requested", map[string]any{
-		"action_id":  launchAction.ID,
-		"type":       launchAction.Type,
-		"handoff_id": updatedHandoff.ID,
-	})
-	return updatedHandoff, launchAction, nil
-}
-
 // parsePositiveInt64Value converts a JSON-decoded numeric value to a positive int64.
 func parsePositiveInt64Value(raw any) int64 {
 	switch v := raw.(type) {
@@ -3280,4 +3922,39 @@ func parsePositiveInt64Value(raw any) int64 {
 		}
 	}
 	return 0
+}
+
+// applyDeliverySecret replaces the masked thread text of a secret message with
+// the decrypted, instruction-prefixed text for the recipient session. When the
+// clear text no longer exists, the thread text says so.
+func (s *OrchestrationService) applyDeliverySecret(it *domain.DeliveryItem) {
+	sec := it.Secret
+	it.Secret = nil
+	if sec == nil {
+		return
+	}
+	if !sec.HasPlaintext {
+		it.Content += domain.SecretErasedSuffix
+		return
+	}
+	if s.secretKeys == nil {
+		return
+	}
+	plain, err := domain.OpenSecret(*s.secretKeys, secretAAD(it.ThreadID), sec.Envelope)
+	if err != nil {
+		return
+	}
+	human := it.AuthorName
+	if human == "" {
+		human = it.AuthorHandle
+	}
+	it.Content = domain.SecretDeliveredBody(human, sec.Note, string(plain))
+}
+
+func permissionNotFound(requestID string) error {
+	return domain.NotFound(
+		apiv3.CodeNotFound,
+		fmt.Sprintf("Permission request %q was not found.", requestID),
+		"Verify the permission request identifier.",
+	)
 }

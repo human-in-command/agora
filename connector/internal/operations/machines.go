@@ -406,9 +406,16 @@ func (g *Operations) launch(a A, text *string) (Output, error) {
 		"once the subject is closed, terminate it (agora terminate --action " + n + ") and close the thread"
 	displayedTool := a.s("tool")
 	if displayedTool == "" || strings.EqualFold(displayedTool, "auto") {
-		if p := pyjson.Obj(act.Get("parametres")); p != nil && pyjson.Truthy(p.Get("outil")) {
-			displayedTool = s(p.Get("outil"))
-		} else {
+		switch {
+		case pyjson.Truthy(r.Get("tool")):
+			displayedTool = s(r.Get("tool"))
+		case pyjson.Truthy(act.Get("tool")):
+			displayedTool = s(act.Get("tool"))
+		case pyjson.Obj(act.Get("parameters")) != nil && pyjson.Truthy(pyjson.Obj(act.Get("parameters")).Get("tool")):
+			displayedTool = s(pyjson.Obj(act.Get("parameters")).Get("tool"))
+		case pyjson.Obj(act.Get("parametres")) != nil && pyjson.Truthy(pyjson.Obj(act.Get("parametres")).Get("outil")):
+			displayedTool = s(pyjson.Obj(act.Get("parametres")).Get("outil"))
+		default:
 			displayedTool = "auto"
 		}
 	}
@@ -466,13 +473,11 @@ func HandoffLine(r *pyjson.Object) string {
 	return "ok handoff #" + s(rl.Get("id")) + " · " + s(pyjson.Or(r.Get("line"), "requested"))
 }
 
-// HandoffBody: the body of `agora relais` — the tool (manual handoff), the
-// successor's model and effort, same fields as `agora lancer` (`outil`,
-// `modele`, `raisonnement`), only if they are given (`--modele ""` included:
-// the tool's default); without them, nil: the successor keeps those of the
-// old one.
+// HandoffBody builds the request body of `agora handoff`: tool, model,
+// reasoning effort, target intelligence level, and confirm flag, only when
+// provided (`--model ""` selects the tool default); returns nil when none are set.
 func HandoffBody(a A) *pyjson.Object {
-	if !a.b("tool") && a.v("model") == nil && !a.b("effort") && !a.b("confirm") {
+	if !a.b("tool") && a.v("model") == nil && !a.b("effort") && !a.b("level") && !a.b("confirm") {
 		return nil
 	}
 	body := pyjson.O()
@@ -484,6 +489,9 @@ func HandoffBody(a A) *pyjson.Object {
 	}
 	if a.b("effort") {
 		body.Set("reasoning", a.v("effort"))
+	}
+	if a.b("level") {
+		body.Set("level", words.Wire(words.LaunchLevel, a.v("level")))
 	}
 	if a.b("confirm") {
 		body.Set("confirm", true)

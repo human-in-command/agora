@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 let M;
 try {
-  M = await import(fileURLToPath(new URL('../../sentinel_agora/v2/static/js/markdown-pure.js', import.meta.url)));
+  M = await import(fileURLToPath(new URL('../../web/js/markdown-pure.js', import.meta.url)));
 } catch (e) { console.error(`ÉCHEC : ${e.message}`); process.exit(1); }
 
 let n = 0; let echecs = 0;

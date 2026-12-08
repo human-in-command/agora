@@ -7,8 +7,8 @@ import (
 	"time"
 )
 
-// A previous binary writes etat/maj.json with its keys, and reads it again
-// after a rollback: both directions hold.
+// Legacy French keys in maj.json remain readable, while newly encoded files
+// emit only the deduplicated canonical English keys.
 func TestStateFileOfPreviousVersions(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "maj.json")
 	former := `{"essai":"0.2.0","precedente":"0.1.9","depuis":"2026-10-01T10:00:00Z","prete":true,` +
@@ -27,21 +27,16 @@ func TestStateFileOfPreviousVersions(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := `{
-  "depuis": "2026-10-02T00:00:00Z",
-  "essai": "0.3.0",
+  "trial": "0.3.0",
+  "since": "2026-10-02T00:00:00Z",
   "refused": [
     "0.2.1"
-  ],
-  "refusees": [
-    "0.2.1"
-  ],
-  "since": "2026-10-02T00:00:00Z",
-  "trial": "0.3.0"
+  ]
 }`
 	if string(b) != want {
-		t.Errorf("%s", b)
+		t.Errorf("got:\n%s\nwant:\n%s", b, want)
 	}
-	// The key of now wins over the former one.
+	// The canonical English key wins over a legacy French key when both appear.
 	if err := os.WriteFile(path, []byte(`{"trial":"new","essai":"old"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}

@@ -7,6 +7,15 @@ import (
 	"agora/server/internal/domain"
 )
 
+// GatewayMessageRow pairs a projected guest gateway message with its system
+// event metadata so the service layer can filter other guests' lifecycle lines
+// while still advancing the pagination cursor.
+type GatewayMessageRow struct {
+	Message   domain.GatewayMessage
+	Event     string
+	EventData map[string]any
+}
+
 // ContentRepository manages durable documents, attachments, review decks,
 // blocks, remarks, proposals, guest gateways, and encrypted secrets.
 type ContentRepository interface {
@@ -74,6 +83,8 @@ type ContentRepository interface {
 	WithdrawDeckReady(ctx context.Context, threadID, deckID int64) (domain.Deck, int, int, error)
 	CreateBlock(ctx context.Context, block domain.Block, now time.Time) (domain.Block, error)
 	GetBlock(ctx context.Context, threadID, blockID int64) (domain.Block, error)
+	// GetBlockDetail returns a block with author, enclosing section, remarks and open proposals.
+	GetBlockDetail(ctx context.Context, threadID, blockID int64) (domain.Block, error)
 	GetRemarkDeckID(ctx context.Context, remarkID int64) (int64, error)
 	UpdateBlockStatus(
 		ctx context.Context,
@@ -88,6 +99,12 @@ type ContentRepository interface {
 	CreateBlockProposal(ctx context.Context, prop domain.BlockProposal, now time.Time) (domain.BlockProposal, error)
 	ListBlockProposals(ctx context.Context, threadID, blockID int64) ([]domain.BlockProposal, error)
 
+	// Targeted agent breadcrumbs for deck mutations.
+	ListAgentThreadSessions(ctx context.Context, threadID, agentID int64) ([]*int64, error)
+	DoneSessionChain(ctx context.Context, sessionID int64) ([]domain.SessionChainLink, error)
+	InsertDeckBreadcrumb(ctx context.Context, toAgent int64, toSession *int64, threadID int64, fromAgent int64, line string, now time.Time) (int64, error)
+	GetAgentName(ctx context.Context, agentID int64) (string, error)
+
 	// Guest gateways.
 	CreateGateway(ctx context.Context, gw domain.GatewayRecord, now time.Time) (domain.GatewayRecord, error)
 	ListGateways(ctx context.Context, threadID int64) ([]domain.GatewayRecord, error)
@@ -97,8 +114,28 @@ type ContentRepository interface {
 	TouchGateway(ctx context.Context, gwID int64, now time.Time) error
 	RevokeGateway(ctx context.Context, threadID, gwID int64, revokedBy string, now time.Time) (domain.GatewayRecord, error)
 	ExtendGateway(ctx context.Context, threadID, gwID int64, newExpiresAt time.Time) (domain.GatewayRecord, error)
-	RearmGateway(ctx context.Context, threadID, gwID int64, newCodeHash string, newExpiresAt time.Time) (domain.GatewayRecord, error)
-	ListGatewayMessages(ctx context.Context, threadID int64, sinceMsgID *int64, afterID int64, limit int) ([]domain.GatewayMessage, error)
+	RearmGateway(ctx context.Context, threadID, gwID int64, newSalt, newCodeHash string, newExpiresAt time.Time, includeHistory *bool, sinceMessageID *int64) (domain.GatewayRecord, error)
+
+	// Gateway proposals (agent-requested, operator-approved).
+	CreateGatewayProposal(ctx context.Context, p domain.GatewayProposal, now time.Time) (domain.GatewayProposal, error)
+	// GetGatewayProposal locks the row for the surrounding transaction.
+	GetGatewayProposal(ctx context.Context, id int64) (domain.GatewayProposal, error)
+	DecideGatewayProposal(ctx context.Context, id int64, state, reason string, gatewayID *int64, decidedBy *int64, now time.Time) error
+	ListGatewayMessages(ctx context.Context, threadID int64, sinceMsgID *int64, afterID int64, limit int) ([]GatewayMessageRow, error)
+	// ResolveThreadHumanAgentIDs returns the human agent IDs that should receive a gateway ask request on threadID.
+	ResolveThreadHumanAgentIDs(ctx context.Context, thread domain.ThreadSummary, now time.Time) ([]int64, error)
+	// AppendThreadRequest inserts a structured request message and its recipient statuses.
+	AppendThreadRequest(
+		ctx context.Context,
+		thread domain.ThreadSummary,
+		authorAgentID int64,
+		content string,
+		summary string,
+		optionsJSON []byte,
+		recommended *int,
+		recipientAgentIDs []int64,
+		now time.Time,
+	) (int64, error)
 
 	// Encrypted secrets.
 	CreateSecret(ctx context.Context, rec domain.SecretRecord, env domain.SecretEnvelope, recipientSessionIDs []int64) (domain.SecretRecord, error)

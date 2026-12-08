@@ -345,7 +345,12 @@ func (sv *Service) Handle(req any, pid int, aPID bool) (out *pyjson.Object) {
 		var inj *api.Unreachable
 		switch {
 		case errors.As(err, &rl):
-			sv.journal(fmt.Sprintf("command %s refused: %s (pid %s)", name, rl.Code, pidText(pid, aPID)))
+			parentDiag := ""
+			if rl.Code == "unknown_session" {
+				ppid, comm, ok := parentProcessInfo(sv.Machine, pid, aPID)
+				parentDiag = formatParentDiagnostic(ppid, comm, ok)
+			}
+			sv.journal(fmt.Sprintf("command %s refused: %s (pid %s%s)", name, rl.Code, pidText(pid, aPID), parentDiag))
 			return sv.rep(grammar.REFUSAL, rl.Line(), nil)
 		case errors.As(err, &ra):
 			return sv.rep(grammar.REFUSAL, AgoraRefusal(ra), nil)

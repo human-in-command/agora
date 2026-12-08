@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
-import { measureState, contextText, contextTitle } from '../../sentinel_agora/v2/static/js/sessions-pure.js';
+import { measureState, contextText, contextTitle } from '../../web/js/sessions-pure.js';
 
 test('etatMesure : les quatre états, jamais muets', () => {
   assert.equal(measureState(null), null);

@@ -16,7 +16,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
-const dossier = '../../sentinel_agora/v2/static/js/';
+const dossier = '../../web/js/';
 const D = await import(fileURLToPath(new URL(dossier + 'startup-pure.js', import.meta.url)));
 
 const AUTHENTIFIEE = { authenticated: true, user: { login: 'clara' } };

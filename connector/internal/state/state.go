@@ -37,14 +37,27 @@ type Paths struct {
 	Config     string // config.json
 	Run        string // run/
 	Socket     string // run/agora.sock (0600)
-	State      string // etat/
-	Deliveries string // etat/livraisons.json (0600)
-	Off        string // etat/off/
-	Update     string // etat/maj.json
-	Lock       string // etat/connecteur.lock (single instance of the service)
-	French     string // etat/french_aliases.json (use of the French command words)
-	Journal    string // journal/agora.log
-	Backups    string // sauvegardes/
+	State      string // state/ (or legacy etat/)
+	Deliveries string // state/livraisons.json (0600)
+	Off        string // state/off/
+	Update     string // state/maj.json
+	Lock       string // state/connecteur.lock (single instance of the service)
+	French     string // state/french_aliases.json (use of the French command words)
+	Journal    string // logs/agora.log (or legacy journal/agora.log)
+	Backups    string // backups/ (or legacy sauvegardes/)
+}
+
+// resolveDir returns canonical (~/.agora/state, logs, backups) unless only
+// the legacy directory (~/.agora/etat, journal, sauvegardes) exists on disk,
+// keeping existing hosts working without moving active sockets or locks.
+func resolveDir(canonical, legacy string) string {
+	if st, err := os.Stat(canonical); err == nil && st.IsDir() {
+		return canonical
+	}
+	if st, err := os.Stat(legacy); err == nil && st.IsDir() {
+		return legacy
+	}
+	return canonical
 }
 
 // For: the paths under a given home directory, for a given system.
@@ -55,25 +68,28 @@ func For(home, goos string) Paths {
 		exe = "agora.exe"
 	}
 	bin := filepath.Join(d, "bin")
+	stateDir := resolveDir(filepath.Join(d, "state"), filepath.Join(d, "etat"))
+	logsDir := resolveDir(filepath.Join(d, "logs"), filepath.Join(d, "journal"))
+	backupsDir := resolveDir(filepath.Join(d, "backups"), filepath.Join(d, "sauvegardes"))
 	return Paths{
-		Folder:     d,
-		Bin:        bin,
-		Binary:     filepath.Join(bin, exe),
-		Previous:   filepath.Join(bin, exe+".precedent"),
-		New:        filepath.Join(bin, exe+".nouveau"),
+		Folder:      d,
+		Bin:         bin,
+		Binary:      filepath.Join(bin, exe),
+		Previous:    filepath.Join(bin, exe+".precedent"),
+		New:         filepath.Join(bin, exe+".nouveau"),
 		Token:       filepath.Join(d, "token"),
 		LegacyToken: filepath.Join(d, "jeton"),
-		Config:     filepath.Join(d, "config.json"),
-		Run:        filepath.Join(d, "run"),
-		Socket:     filepath.Join(d, "run", "agora.sock"),
-		State:      filepath.Join(d, "etat"),
-		Deliveries: filepath.Join(d, "etat", "livraisons.json"),
-		Off:        filepath.Join(d, "etat", "off"),
-		Update:     filepath.Join(d, "etat", "maj.json"),
-		Lock:       filepath.Join(d, "etat", "connecteur.lock"),
-		French:     filepath.Join(d, "etat", "french_aliases.json"),
-		Journal:    filepath.Join(d, "journal", "agora.log"),
-		Backups:    filepath.Join(d, "sauvegardes"),
+		Config:      filepath.Join(d, "config.json"),
+		Run:         filepath.Join(d, "run"),
+		Socket:      filepath.Join(d, "run", "agora.sock"),
+		State:       stateDir,
+		Deliveries:  filepath.Join(stateDir, "livraisons.json"),
+		Off:         filepath.Join(stateDir, "off"),
+		Update:      filepath.Join(stateDir, "maj.json"),
+		Lock:        filepath.Join(stateDir, "connecteur.lock"),
+		French:      filepath.Join(stateDir, "french_aliases.json"),
+		Journal:     filepath.Join(logsDir, "agora.log"),
+		Backups:     backupsDir,
 	}
 }
 
@@ -117,11 +133,12 @@ func (c Paths) ExistingToken() string {
 }
 
 // StateDir: where the service and the hook shim keep their delivery
-// locks, the ZCode watch commands and the wake-up counter — ~/.agora/etat.
+// locks, the ZCode watch commands and the wake-up counter — ~/.agora/state
+// (or legacy ~/.agora/etat on existing hosts).
 func StateDir() string {
 	c, err := Here()
 	if err != nil {
-		return filepath.Join(os.TempDir(), "agora-etat")
+		return filepath.Join(os.TempDir(), "agora-state")
 	}
 	return c.State
 }

@@ -18,4 +18,13 @@ connector/dist-*/
 .claude/
 .mcp.json
 .playwright-mcp/
+AGENT.local.md
+CLAUDE.local.md
 /*.png
+
+# Local-only artifacts & private config
+agora.yaml
+annuaire.yaml
+.worktrees/
+go.work.sum
+/poste/

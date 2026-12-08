@@ -13,6 +13,7 @@ package machine
 import (
 	"errors"
 	"net"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -38,6 +39,18 @@ func Platform() string {
 	default:
 		return LocalePath().Name()
 	}
+}
+
+// agoraLogPath returns ~/.agora/logs/agora.log, falling back to legacy
+// ~/.agora/journal/agora.log when only the legacy directory exists.
+func agoraLogPath() string {
+	base := filepath.Join(PersonalFolder(), ".agora")
+	canonical := filepath.Join(base, "logs")
+	legacy := filepath.Join(base, "journal")
+	if !Exists(canonical) && Exists(legacy) {
+		return filepath.Join(legacy, "agora.log")
+	}
+	return filepath.Join(canonical, "agora.log")
 }
 
 // skeleton: what is ported nowhere yet. Machines embed it and replace what

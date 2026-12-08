@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const STATIC = fileURLToPath(new URL('../../sentinel_agora/v2/static/', import.meta.url));
+const STATIC = fileURLToPath(new URL('../../web/', import.meta.url));
 let T;
 try {
   T = await import(STATIC + 'js/tints-pure.js');

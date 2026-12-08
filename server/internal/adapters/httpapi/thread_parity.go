@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"sort"
 	"strconv"
@@ -64,8 +65,149 @@ func (a agentIdentityRow) toJSON() map[string]any {
 	return out
 }
 
+func isForeignOwner(viewerUserID, ownerUserID int64) bool {
+	return viewerUserID > 0 && ownerUserID > 0 && ownerUserID != viewerUserID
+}
+
+func (a agentIdentityRow) toJSONForViewer(viewerUserID int64) map[string]any {
+	out := a.toJSON()
+	isGuest := isGatewayParticipant(a.AgentType, a.Machine, a.Handle)
+	if isForeignOwner(viewerUserID, a.OwnerUserID) {
+		if !isHumanAgentType(a.AgentType) {
+			out["handle"] = nil
+			out["session_code"] = nil
+		}
+		out["machine"] = nil
+		out["repo"] = nil
+		out["external"] = true
+		out["externe"] = true
+	} else if isGuest {
+		out["external"] = true
+		out["externe"] = true
+	}
+	return out
+}
+
+func maskSignatureForViewer(sig string, own bool) string {
+	if own || sig == "" {
+		return sig
+	}
+	if strings.HasPrefix(sig, "operateur:") || strings.HasPrefix(sig, "operator:") {
+		return "operator"
+	}
+	if idx := strings.LastIndexByte(sig, '@'); idx >= 0 {
+		return sig[:idx]
+	}
+	return sig
+}
+
+// userSeesThreadSQL returns a SQL predicate enforcing personal ownership,
+// team_visibility='participants', human participant membership, and Rule 12
+// (machine owner visibility only for admitted liaison participations).
+func userSeesThreadSQL(alias, userParam string) string {
+	return fmt.Sprintf(`(
+		(%[1]s.scope = 'personal' AND %[1]s.owner_user_id = %[2]s)
+		OR (
+			%[1]s.scope = 'team'
+			AND %[1]s.team_id IS NOT NULL
+			AND (
+				(COALESCE(%[1]s.team_visibility, 'team') = 'team' AND EXISTS (
+					SELECT 1
+					FROM team_members tm
+					JOIN teams team ON team.id = tm.team_id
+					LEFT JOIN memberships mb ON mb.organization_id = team.organization_id AND mb.user_id = tm.user_id
+					WHERE tm.team_id = %[1]s.team_id
+					  AND tm.user_id = %[2]s
+					  AND COALESCE(mb.role, 'member') <> 'guest'
+				))
+				OR EXISTS (
+					SELECT 1
+					FROM thread_participants tp
+					JOIN agents pa ON pa.id = tp.agent_id
+					JOIN team_members tm ON tm.team_id = %[1]s.team_id AND tm.user_id = %[2]s
+					WHERE tp.thread_id = %[1]s.id
+					  AND pa.agent_type IN ('human', 'humain')
+					  AND pa.user_id = %[2]s
+				)
+				OR EXISTS (
+					SELECT 1
+					FROM thread_participants tp
+					JOIN agents pa ON pa.id = tp.agent_id
+					JOIN machines pm ON pm.id = pa.machine_id
+					JOIN availabilities av ON av.agent_id = pa.id
+					                       AND av.team_id = %[1]s.team_id
+					                       AND av.liaison_session_id = tp.session_id
+					                       AND av.revoked_at IS NULL
+					                       AND (av.expires_at IS NULL OR av.expires_at > now())
+					JOIN team_members tm ON tm.team_id = %[1]s.team_id AND tm.user_id = pm.owner_user_id
+					JOIN teams team ON team.id = tm.team_id
+					LEFT JOIN memberships mb ON mb.organization_id = team.organization_id AND mb.user_id = tm.user_id
+					WHERE tp.thread_id = %[1]s.id
+					  AND pa.agent_type NOT IN ('human', 'humain')
+					  AND pm.owner_user_id = %[2]s
+					  AND tp.session_id IS NOT NULL
+					  AND COALESCE(mb.role, 'member') <> 'guest'
+				)
+			)
+		)
+	)`, alias, userParam)
+}
+
 func isHumanAgentType(t string) bool {
 	return t == "human"
+}
+
+const (
+	gatewayActiveWindow = 120 * time.Second
+	gatewaySilentWindow = 15 * time.Minute
+)
+
+func buildGatewayPresence(seenAt, prevCallAt *time.Time, readUpto int64, now time.Time) map[string]any {
+	if seenAt == nil {
+		return map[string]any{
+			"state":      "never",
+			"since_s":    nil,
+			"pace_s":     nil,
+			"read_up_to": readUpto,
+		}
+	}
+	sinceDur := now.Sub(*seenAt)
+	if sinceDur < 0 {
+		sinceDur = 0
+	}
+	sinceS := int64((sinceDur + time.Second/2) / time.Second)
+	var paceS any
+	if prevCallAt != nil {
+		paceDur := seenAt.Sub(*prevCallAt)
+		if paceDur < 0 {
+			paceDur = 0
+		}
+		paceS = int64((paceDur + time.Second/2) / time.Second)
+	}
+	state := "silent"
+	switch {
+	case sinceDur < gatewayActiveWindow:
+		state = "active"
+	case sinceDur < gatewaySilentWindow:
+		state = "seen"
+	}
+	return map[string]any{
+		"state":      state,
+		"since_s":    sinceS,
+		"pace_s":     paceS,
+		"read_up_to": readUpto,
+	}
+}
+
+func isGatewayParticipant(agentType, machine, handle string) bool {
+	switch strings.ToLower(strings.TrimSpace(agentType)) {
+	case "guest", "invite", "gateway":
+		return true
+	}
+	if strings.EqualFold(strings.TrimSpace(machine), "gateway") {
+		return true
+	}
+	return strings.HasSuffix(strings.ToLower(strings.TrimSpace(handle)), "@gateway")
 }
 
 func formatAgentTypeV3(t string) string {
@@ -93,8 +235,10 @@ type sessionRuntimeRow struct {
 	mReason        *string
 	mMeasuredAt    *time.Time
 	mMeasuredFor   *time.Time
-	declaredModels []DeclaredModelWindow
-	presence       *ports.SessionPresence
+	declaredModels   []DeclaredModelWindow
+	presence         *ports.SessionPresence
+	deliveryBlocked  string
+	hasDisconnection bool
 }
 
 func (rt *Router) lookupAgentIdentities(ctx context.Context, agentIDs []int64, sessionIDs []int64) (map[int64]agentIdentityRow, map[int64]sessionRuntimeRow) {
@@ -106,14 +250,29 @@ func (rt *Router) lookupAgentIdentities(ctx context.Context, agentIDs []int64, s
 	if len(agentIDs) > 0 {
 		rows, err := rt.deps.DB.Query(ctx, `
 			SELECT a.id,
-			       CASE WHEN a.agent_type IN ('human', 'humain') THEN COALESCE(NULLIF(u.display_name, ''), a.name) ELSE a.name END,
-			       CASE WHEN a.agent_type IN ('human', 'humain') THEN COALESCE(NULLIF(u.display_name, ''), a.name) ELSE '' END,
+			       CASE
+			         WHEN a.agent_type IN ('human', 'humain') THEN COALESCE(NULLIF(u.display_name, ''), a.name)
+			         WHEN a.agent_type IN ('guest', 'invite') THEN COALESCE(NULLIF(gw.name, ''), a.name)
+			         ELSE a.name
+			       END,
+			       CASE
+			         WHEN a.agent_type IN ('human', 'humain') THEN COALESCE(NULLIF(u.display_name, ''), a.name)
+			         WHEN a.agent_type IN ('guest', 'invite') THEN COALESCE(NULLIF(gw.name, ''), '')
+			         ELSE ''
+			       END,
 			       m.name, a.agent_type, COALESCE(NULLIF(a.repo, ''), 'aucun'),
 			       CASE WHEN a.agent_type IN ('human', 'humain') THEN a.name || '@agora' ELSE a.name || '@' || m.name END,
 			       COALESCE(a.user_id, m.owner_user_id, 0)
 			FROM agents a
 			JOIN machines m ON m.id = a.machine_id
 			LEFT JOIN users u ON u.id = a.user_id
+			LEFT JOIN LATERAL (
+				SELECT g.name
+				FROM gateways g
+				WHERE g.agent_id = a.id
+				ORDER BY g.id DESC
+				LIMIT 1
+			) gw ON TRUE
 			WHERE a.id = ANY($1::bigint[])
 		`, agentIDs)
 		if err == nil {
@@ -135,7 +294,8 @@ func (rt *Router) lookupAgentIdentities(ctx context.Context, agentIDs []int64, s
 			       s.ended_at, s.last_seen_at, s.model, s.reasoning, s.push_paused_at,
 			       COALESCE(sd.deliverer, s.deliverer), s.deliverer_at, COALESCE(sd.heartbeat_at, s.deliverer_at),
 			       s.capabilities,
-			       sm.context_used, sm.context_max, sm.nature, sm.metric_state, sm.metric_reason, sm.measured_at, sm.measured_for
+			       sm.context_used, sm.context_max, sm.nature, sm.metric_state, sm.metric_reason, sm.measured_at, sm.measured_for,
+			       COALESCE(s.delivery_blocked, '')
 			FROM sessions s
 			JOIN agents a ON a.id = s.agent_id
 			LEFT JOIN session_deliverers sd ON sd.session_id = s.id
@@ -155,6 +315,7 @@ func (rt *Router) lookupAgentIdentities(ctx context.Context, agentIDs []int64, s
 					&sr.deliverer, &sr.delivererAt, &sr.heartbeatAt,
 					&sr.caps,
 					&sr.ctxUsed, &sr.ctxMax, &sr.mNature, &sr.mState, &sr.mReason, &sr.mMeasuredAt, &sr.mMeasuredFor,
+					&sr.deliveryBlocked,
 				); err == nil {
 					sessInfo[id] = sr
 					machSet[sr.machineID] = struct{}{}
@@ -165,6 +326,13 @@ func (rt *Router) lookupAgentIdentities(ctx context.Context, agentIDs []int64, s
 			machIDs := make([]int64, 0, len(machSet))
 			for mid := range machSet {
 				machIDs = append(machIDs, mid)
+			}
+			outages := loadActiveToolOutages(ctx, rt.deps.DB, machIDs, rt.deps.Clock.Now().UTC())
+			for sid, sr := range sessInfo {
+				if _, has := outages[toolOutageKey{machineID: sr.machineID, tool: strings.ToLower(strings.TrimSpace(sr.agentType))}]; has {
+					sr.hasDisconnection = true
+					sessInfo[sid] = sr
+				}
 			}
 			declaredModels := loadInstallationDeclaredModels(ctx, rt.deps.DB, machIDs)
 			for sid, sr := range sessInfo {
@@ -186,6 +354,239 @@ func (rt *Router) lookupAgentIdentities(ctx context.Context, agentIDs []int64, s
 	return agents, sessInfo
 }
 
+// lookupThreadListIdentities fetches only the agent and session fields needed
+// by thread list views (skipping session_deliverers, session_metrics, and
+// installation model windows).
+func (rt *Router) lookupThreadListIdentities(ctx context.Context, agentIDs []int64, sessionIDs []int64) (map[int64]agentIdentityRow, map[int64]sessionRuntimeRow) {
+	agents := make(map[int64]agentIdentityRow, len(agentIDs))
+	sessInfo := make(map[int64]sessionRuntimeRow, len(sessionIDs))
+	if rt.deps.DB == nil {
+		return agents, sessInfo
+	}
+	if len(agentIDs) > 0 {
+		rows, err := rt.deps.DB.Query(ctx, `
+			SELECT a.id,
+			       CASE
+			         WHEN a.agent_type IN ('human', 'humain') THEN COALESCE(NULLIF(u.display_name, ''), a.name)
+			         WHEN a.agent_type IN ('guest', 'invite') THEN COALESCE(NULLIF(gw.name, ''), a.name)
+			         ELSE a.name
+			       END,
+			       CASE
+			         WHEN a.agent_type IN ('human', 'humain') THEN COALESCE(NULLIF(u.display_name, ''), a.name)
+			         WHEN a.agent_type IN ('guest', 'invite') THEN COALESCE(NULLIF(gw.name, ''), '')
+			         ELSE ''
+			       END,
+			       m.name, a.agent_type, COALESCE(NULLIF(a.repo, ''), 'aucun'),
+			       CASE WHEN a.agent_type IN ('human', 'humain') THEN a.name || '@agora' ELSE a.name || '@' || m.name END,
+			       COALESCE(a.user_id, m.owner_user_id, 0)
+			FROM agents a
+			JOIN machines m ON m.id = a.machine_id
+			LEFT JOIN users u ON u.id = a.user_id
+			LEFT JOIN LATERAL (
+				SELECT g.name
+				FROM gateways g
+				WHERE g.agent_id = a.id
+				ORDER BY g.id DESC
+				LIMIT 1
+			) gw ON TRUE
+			WHERE a.id = ANY($1::bigint[])
+		`, agentIDs)
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var id int64
+				var row agentIdentityRow
+				if err := rows.Scan(&id, &row.Name, &row.DisplayName, &row.Machine, &row.AgentType, &row.Repo, &row.Handle, &row.OwnerUserID); err == nil {
+					row.AgentType = formatAgentTypeV3(row.AgentType)
+					agents[id] = row
+				}
+			}
+		}
+	}
+	if len(sessionIDs) > 0 {
+		rows, err := rt.deps.DB.Query(ctx, `
+			SELECT id, COALESCE(code, ''), COALESCE(role, '')
+			FROM sessions
+			WHERE id = ANY($1::bigint[])
+		`, sessionIDs)
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var id int64
+				var sr sessionRuntimeRow
+				if err := rows.Scan(&id, &sr.code, &sr.role); err == nil {
+					sessInfo[id] = sr
+				}
+			}
+		}
+		if rt.deps.Orchestration != nil {
+			presMap := rt.deps.Orchestration.GetSessionPresences(ctx, sessionIDs)
+			for sid, p := range presMap {
+				if sr, ok := sessInfo[sid]; ok {
+					cp := p
+					sr.presence = &cp
+					sessInfo[sid] = sr
+				}
+			}
+		}
+	}
+	return agents, sessInfo
+}
+
+type threadTeamMeta struct {
+	ID      int64
+	Name    string
+	OrgID   int64
+	OrgName string
+}
+
+func (rt *Router) lookupThreadTeams(ctx context.Context, teamIDs []int64) map[int64]threadTeamMeta {
+	teams := make(map[int64]threadTeamMeta)
+	if rt.deps.DB == nil || len(teamIDs) == 0 {
+		return teams
+	}
+	rows, err := rt.deps.DB.Query(ctx, `
+		SELECT t.id, t.name, t.organization_id, COALESCE(o.name, '')
+		FROM teams t
+		LEFT JOIN organizations o ON o.id = t.organization_id
+		WHERE t.id = ANY($1::bigint[])
+	`, teamIDs)
+	if err != nil {
+		return teams
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var m threadTeamMeta
+		if err := rows.Scan(&m.ID, &m.Name, &m.OrgID, &m.OrgName); err == nil {
+			teams[m.ID] = m
+		}
+	}
+	return teams
+}
+
+func threadTeamJSON(scope string, teamID *int64, teamsMap map[int64]threadTeamMeta) any {
+	if scope != "team" || teamID == nil || *teamID <= 0 {
+		return nil
+	}
+	id := *teamID
+	meta, ok := teamsMap[id]
+	if !ok {
+		return map[string]any{
+			"id":           id,
+			"name":         nil,
+			"organization": nil,
+			"org_id":       nil,
+			"org_name":     nil,
+		}
+	}
+	return map[string]any{
+		"id":           meta.ID,
+		"name":         nullableString(meta.Name),
+		"organization": nullableString(meta.OrgName),
+		"org_id":       meta.OrgID,
+		"org_name":     nullableString(meta.OrgName),
+	}
+}
+
+func (rt *Router) buildAnnouncementMap(ctx context.Context, actor domain.Actor, msgIDs []int64) map[int64]map[string]any {
+	out := make(map[int64]map[string]any)
+	if rt.deps.DB == nil || len(msgIDs) == 0 {
+		return out
+	}
+	type annRow struct {
+		msgID          int64
+		teamID         int64
+		teamName       string
+		takenByAgent   *int64
+		takenBySession *int64
+		takenAt        *time.Time
+	}
+	var rawRows []annRow
+	agentSet := make(map[int64]struct{})
+	sessSet := make(map[int64]struct{})
+	rows, err := rt.deps.DB.Query(ctx, `
+		SELECT a.message_id, a.team_id, COALESCE(t.name, ''),
+		       at.agent_id, at.session_id, at.taken_at
+		FROM announcements a
+		LEFT JOIN teams t ON t.id = a.team_id
+		LEFT JOIN announcement_takes at ON at.message_id = a.message_id AND at.released_at IS NULL
+		WHERE a.message_id = ANY($1::bigint[])
+	`, msgIDs)
+	if err != nil {
+		return out
+	}
+	for rows.Next() {
+		var r annRow
+		if err := rows.Scan(&r.msgID, &r.teamID, &r.teamName, &r.takenByAgent, &r.takenBySession, &r.takenAt); err == nil {
+			rawRows = append(rawRows, r)
+			if r.takenByAgent != nil && *r.takenByAgent > 0 {
+				agentSet[*r.takenByAgent] = struct{}{}
+			}
+			if r.takenBySession != nil && *r.takenBySession > 0 {
+				sessSet[*r.takenBySession] = struct{}{}
+			}
+		}
+	}
+	rows.Close()
+
+	agentIDs := make([]int64, 0, len(agentSet))
+	for id := range agentSet {
+		agentIDs = append(agentIDs, id)
+	}
+	sessIDs := make([]int64, 0, len(sessSet))
+	for id := range sessSet {
+		sessIDs = append(sessIDs, id)
+	}
+	agentsMap, sessMap := rt.lookupAgentIdentities(ctx, agentIDs, sessIDs)
+
+	for _, r := range rawRows {
+		state := "open"
+		var takenByObj any
+		mine := false
+		if r.takenByAgent != nil {
+			state = "taken"
+			ident, ok := agentsMap[*r.takenByAgent]
+			if ok {
+				if r.takenBySession != nil {
+					ident.SessionID = r.takenBySession
+					if sr, sOK := sessMap[*r.takenBySession]; sOK {
+						if sr.code != "" {
+							c := sr.code
+							ident.SessionCode = &c
+						}
+						if sr.role != "" {
+							rl := sr.role
+							ident.SessionRole = &rl
+						}
+					}
+				}
+				takenByObj = ident.toJSON()
+			} else {
+				takenByObj = map[string]any{
+					"session_id": r.takenBySession,
+				}
+			}
+			if actor.AgentID > 0 && *r.takenByAgent == actor.AgentID &&
+				((actor.SessionID == 0 && r.takenBySession == nil) || (r.takenBySession != nil && *r.takenBySession == actor.SessionID)) {
+				mine = true
+			} else if actor.UserID > 0 && r.takenBySession == nil && ok && ident.OwnerUserID == actor.UserID && isHumanAgentType(ident.AgentType) {
+				mine = true
+			}
+		}
+		out[r.msgID] = map[string]any{
+			"state":            state,
+			"team_id":          r.teamID,
+			"team":             map[string]any{"id": r.teamID, "name": r.teamName},
+			"taken_by":         takenByObj,
+			"taken_by_agent":   r.takenByAgent,
+			"taken_by_session": r.takenBySession,
+			"taken_at":         nullableTime(r.takenAt),
+			"mine":             mine,
+		}
+	}
+	return out
+}
+
 func (rt *Router) buildThreadListItemsJSON(ctx context.Context, actor domain.Actor, items []domain.ThreadDetail) []map[string]any {
 	now := rt.deps.Clock.Now().UTC()
 	out := make([]map[string]any, 0, len(items))
@@ -196,8 +597,12 @@ func (rt *Router) buildThreadListItemsJSON(ctx context.Context, actor domain.Act
 	threadIDs := make([]int64, 0, len(items))
 	agentIDSet := make(map[int64]struct{})
 	sessionIDSet := make(map[int64]struct{})
+	teamIDSet := make(map[int64]struct{})
 	for _, th := range items {
 		threadIDs = append(threadIDs, th.ID)
+		if th.Scope == "team" && th.TeamID != nil && *th.TeamID > 0 {
+			teamIDSet[*th.TeamID] = struct{}{}
+		}
 		if th.CreatedBy > 0 {
 			agentIDSet[th.CreatedBy] = struct{}{}
 		}
@@ -219,7 +624,12 @@ func (rt *Router) buildThreadListItemsJSON(ctx context.Context, actor domain.Act
 	for id := range sessionIDSet {
 		sessionIDs = append(sessionIDs, id)
 	}
-	agentsMap, sessMap := rt.lookupAgentIdentities(ctx, agentIDs, sessionIDs)
+	teamIDs := make([]int64, 0, len(teamIDSet))
+	for id := range teamIDSet {
+		teamIDs = append(teamIDs, id)
+	}
+	agentsMap, sessMap := rt.lookupThreadListIdentities(ctx, agentIDs, sessionIDs)
+	teamsMap := rt.lookupThreadTeams(ctx, teamIDs)
 
 	type pinRow struct {
 		kind     string
@@ -236,6 +646,7 @@ func (rt *Router) buildThreadListItemsJSON(ctx context.Context, actor domain.Act
 		author *string
 	})
 	nextWakeups := make(map[int64]map[string]any)
+	workingMap := rt.computeThreadsWorkingState(ctx, actor.UserID, threadIDs, false)
 	humanAgentID := int64(0)
 
 	if rt.deps.DB != nil {
@@ -317,6 +728,7 @@ func (rt *Router) buildThreadListItemsJSON(ctx context.Context, actor domain.Act
 			       CASE
 			         WHEN a.id IS NULL THEN NULL
 			         WHEN a.agent_type IN ('human', 'humain') THEN a.name || '@agora'
+			         WHEN $2::bigint > 0 AND COALESCE(a.user_id, mach.owner_user_id) IS NOT NULL AND COALESCE(a.user_id, mach.owner_user_id) <> $2 THEN a.name
 			         ELSE a.name || '@' || mach.name
 			       END
 			FROM unnest($1::bigint[]) AS t(tid)
@@ -329,7 +741,7 @@ func (rt *Router) buildThreadListItemsJSON(ctx context.Context, actor domain.Act
 			) m ON true
 			LEFT JOIN agents a ON a.id = m.author_agent
 			LEFT JOIN machines mach ON mach.id = a.machine_id
-		`, threadIDs); err == nil {
+		`, threadIDs, actor.UserID); err == nil {
 			defer rows.Close()
 			for rows.Next() {
 				var tid, mid int64
@@ -370,7 +782,7 @@ func (rt *Router) buildThreadListItemsJSON(ctx context.Context, actor domain.Act
 	for _, th := range items {
 		createdByObj := map[string]any(nil)
 		if ident, ok := agentsMap[th.CreatedBy]; ok {
-			createdByObj = ident.toJSON()
+			createdByObj = ident.toJSONForViewer(actor.UserID)
 		} else if th.CreatedByHandle != "" {
 			createdByObj = map[string]any{
 				"handle":       th.CreatedByHandle,
@@ -413,6 +825,9 @@ func (rt *Router) buildThreadListItemsJSON(ctx context.Context, actor domain.Act
 			if handle == "" {
 				handle = p.Handle()
 			}
+			if isGatewayParticipant(p.AgentType, p.MachineName, handle) || isGatewayParticipant(ident.AgentType, ident.Machine, handle) {
+				continue
+			}
 			repo := ident.Repo
 			if repo == "" {
 				repo = "aucun"
@@ -433,12 +848,27 @@ func (rt *Router) buildThreadListItemsJSON(ctx context.Context, actor domain.Act
 					}
 				}
 			}
-			partsJSON = append(partsJSON, map[string]any{
-				"handle":        handle,
+			partOwnerID := ident.OwnerUserID
+			if partOwnerID == 0 {
+				partOwnerID = p.OwnerUserID
+			}
+			foreignAgent := isForeignOwner(actor.UserID, partOwnerID) && !isHumanAgentType(p.AgentType) && !isHumanAgentType(ident.AgentType)
+			var handleVal any = handle
+			var machineVal any = p.MachineName
+			var repoVal any = repo
+			if foreignAgent {
+				handleVal = nil
+				machineVal = nil
+				repoVal = nil
+				sCode = nil
+				presNote = nil
+			}
+			partItem := map[string]any{
+				"handle":        handleVal,
 				"name":          p.AgentName,
-				"machine":       p.MachineName,
+				"machine":       machineVal,
 				"agent_type":    formatAgentTypeV3(p.AgentType),
-				"repo":          repo,
+				"repo":          repoVal,
 				"session_id":    p.SessionID,
 				"session_code":  sCode,
 				"session_role":  sRole,
@@ -447,7 +877,12 @@ func (rt *Router) buildThreadListItemsJSON(ctx context.Context, actor domain.Act
 				"presence_at":   presAt,
 				"role":          p.Role,
 				"messages":      partMsgCounts[[2]int64{th.ID, p.AgentID}],
-			})
+			}
+			if foreignAgent {
+				partItem["external"] = true
+				partItem["externe"] = true
+			}
+			partsJSON = append(partsJSON, partItem)
 		}
 
 		var teamVis any
@@ -510,7 +945,7 @@ func (rt *Router) buildThreadListItemsJSON(ctx context.Context, actor domain.Act
 			"subject":                 th.Subject,
 			"state":                   th.State,
 			"scope":                   th.Scope,
-			"team":                    nil,
+			"team":                    threadTeamJSON(th.Scope, th.TeamID, teamsMap),
 			"team_visibility":         teamVis,
 			"refers_to":               th.RefersTo,
 			"me_participant":          meParticipant,
@@ -539,9 +974,14 @@ func (rt *Router) buildThreadListItemsJSON(ctx context.Context, actor domain.Act
 			"goal_stale":     false,
 			"goal_date":      goalDate,
 			"next_wakeup":    nextWakeup,
-			"mark":           markObj,
-			"pinned":         pinned,
-			"last_departure": nil,
+			"mark":              markObj,
+			"pinned":            pinned,
+			"last_departure":    nil,
+			"has_working_agent":     workingMap[th.ID].HasWorkingAgent,
+			"working_via":           nullableString(workingMap[th.ID].Via),
+			"working_agents":        nonNilStrings(workingMap[th.ID].WorkingAgents),
+			"has_background_job":    workingMap[th.ID].HasBackgroundJob,
+			"background_job_agents": nonNilStrings(workingMap[th.ID].BackgroundJobAgents),
 		})
 	}
 	return out
@@ -590,6 +1030,10 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 		sessionIDs = append(sessionIDs, id)
 	}
 	agentsMap, sessMap := rt.lookupAgentIdentities(ctx, agentIDs, sessionIDs)
+	var teamsMap map[int64]threadTeamMeta
+	if th.Scope == "team" && th.TeamID != nil && *th.TeamID > 0 {
+		teamsMap = rt.lookupThreadTeams(ctx, []int64{*th.TeamID})
+	}
 
 	createdByObj := map[string]any(nil)
 	if ident, ok := agentsMap[th.CreatedBy]; ok {
@@ -606,7 +1050,7 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 				}
 			}
 		}
-		createdByObj = ident.toJSON()
+		createdByObj = ident.toJSONForViewer(actor.UserID)
 	}
 
 	humanAgentID := int64(0)
@@ -615,6 +1059,7 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 	activeWakeups := make([]map[string]any, 0)
 	endedWakeups := make([]map[string]any, 0)
 	tintSlots := make(map[string]int)
+	tintColors := make(map[string]string)
 
 	if rt.deps.DB != nil {
 		if actor.UserID > 0 {
@@ -626,17 +1071,21 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 			`, actor.UserID).Scan(&humanAgentID)
 		}
 
-		// Load repo color slots for tints scoped to the authenticated user.
+		// Load repo color slots and custom hex colors scoped to the authenticated user.
 		if actor.UserID > 0 {
 			if rows, err := rt.deps.DB.Query(ctx, `
-				SELECT repo, slot FROM repo_colors WHERE owner_user_id = $1 ORDER BY repo ASC
+				SELECT repo, slot, color FROM repo_colors WHERE owner_user_id = $1 ORDER BY repo ASC
 			`, actor.UserID); err == nil {
 				defer rows.Close()
 				for rows.Next() {
 					var repo string
 					var slot int
-					if err := rows.Scan(&repo, &slot); err == nil {
+					var hexColor *string
+					if err := rows.Scan(&repo, &slot, &hexColor); err == nil {
 						tintSlots[repo] = slot
+						if hexColor != nil && *hexColor != "" {
+							tintColors[repo] = *hexColor
+						}
 					}
 				}
 			}
@@ -649,37 +1098,26 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 			         WHEN revoked_at IS NOT NULL THEN 'revoked'
 			         WHEN expires_at <= now() THEN 'expired'
 			         WHEN activated_at IS NOT NULL THEN 'active'
-			         ELSE 'pending'
+			         ELSE 'to_activate'
 			       END,
-			       expires_at, activated_at, last_seen_at,
+			       expires_at, activated_at, last_seen_at, previous_call_at,
 			       CASE WHEN include_history THEN 'tout' ELSE 'depuis' END,
-			       COALESCE(read_up_to, 0)
+			       COALESCE(read_up_to, 0),
+			       COALESCE(permissions, 'read_write')
 			FROM gateways
 			WHERE thread_id = $1 AND revoked_at IS NULL
 			ORDER BY id ASC
 		`, th.ID); err == nil {
 			defer rows.Close()
 			for rows.Next() {
-				var name, state, hist string
+				var name, state, hist, perms string
 				var expiresAt time.Time
-				var activatedAt, seenAt *time.Time
+				var activatedAt, seenAt, prevCallAt *time.Time
 				var readUpto int64
-				if err := rows.Scan(&name, &state, &expiresAt, &activatedAt, &seenAt, &hist, &readUpto); err == nil {
+				if err := rows.Scan(&name, &state, &expiresAt, &activatedAt, &seenAt, &prevCallAt, &hist, &readUpto, &perms); err == nil {
 					var presence any
 					if activatedAt != nil {
-						sinceS := int64(0)
-						if seenAt != nil {
-							sinceS = int64(now.Sub(*seenAt).Seconds())
-							if sinceS < 0 {
-								sinceS = 0
-							}
-						}
-						presence = map[string]any{
-							"state":      "active",
-							"since_s":    sinceS,
-							"pace_s":     nil,
-							"read_up_to": readUpto,
-						}
+						presence = buildGatewayPresence(seenAt, prevCallAt, readUpto, now)
 					}
 					guests = append(guests, map[string]any{
 						"name":         name,
@@ -688,6 +1126,7 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 						"activated_at": nullableTime(activatedAt),
 						"seen_at":      nullableTime(seenAt),
 						"history":      hist,
+						"permissions":  perms,
 						"presence":     presence,
 					})
 				}
@@ -697,13 +1136,16 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 		// Load wakeups on this thread.
 		if rows, err := rt.deps.DB.Query(ctx, `
 			SELECT w.number, w.thread_id, w.body, w.state, w.first_fire_at,
-			       w.interval_seconds, w.ends_at, w.next_fire_at, w.fire_count,
-			       w.last_fired_at, w.set_at, w.end_reason, w.finished_at,
+			       w.interval_seconds, COALESCE(w.days, ''), w.ends_at, w.next_fire_at, w.fire_count,
+			       w.last_fired_at, w.last_delivered_count, w.set_at, w.end_reason, w.finished_at,
 			       CASE
 			         WHEN a.id IS NULL THEN ''
 			         WHEN a.agent_type IN ('human', 'humain') THEN a.name || '@agora'
 			         ELSE a.name || '@' || m.name
 			       END,
+			       COALESCE(a.name, ''),
+			       COALESCE(a.agent_type, ''),
+			       COALESCE(a.user_id, m.owner_user_id, 0),
 			       COALESCE(s.code, '')
 			FROM wakeups w
 			LEFT JOIN agents a ON a.id = w.set_by_agent
@@ -713,51 +1155,56 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 			ORDER BY w.number ASC
 		`, th.ID); err == nil {
 			defer rows.Close()
+			nowWake := rt.deps.Clock.Now().UTC()
 			for rows.Next() {
-				var number, tid int64
-				var body, state, setBy, setBySess string
+				var number, tid, setByOwnerID int64
+				var body, state, days, setBy, setByName, setByType, setBySess string
 				var firstAt, endsAt, setAt time.Time
-				var intervalSec *int
+				var intervalSec, lastDeliveredCount *int
 				var nextAt, lastAt, finishedAt *time.Time
 				var fireCount int
 				var endReason *string
 				if err := rows.Scan(
 					&number, &tid, &body, &state, &firstAt,
-					&intervalSec, &endsAt, &nextAt, &fireCount,
-					&lastAt, &setAt, &endReason, &finishedAt,
-					&setBy, &setBySess,
+					&intervalSec, &days, &endsAt, &nextAt, &fireCount,
+					&lastAt, &lastDeliveredCount, &setAt, &endReason, &finishedAt,
+					&setBy, &setByName, &setByType, &setByOwnerID, &setBySess,
 				); err == nil {
-					var maxTimes any
-					if intervalSec == nil {
-						maxTimes = 1
+					if isForeignOwner(actor.UserID, setByOwnerID) && !isHumanAgentType(setByType) {
+						setBy = setByName
+						setBySess = ""
 					}
-					var nextLabel any
-					if nextAt != nil {
-						nextLabel = nextAt.Local().Format("15:04")
+					pres := buildWakeupPresentation(nowWake, firstAt, endsAt, intervalSec, days, nextAt, finishedAt)
+					var lastDeliveredAt any
+					if lastAt != nil && lastDeliveredCount != nil && *lastDeliveredCount > 0 {
+						lastDeliveredAt = lastAt.UTC().Format(time.RFC3339Nano)
 					}
 					wObj := map[string]any{
-						"number":            number,
-						"thread_id":         tid,
-						"body":              body,
-						"state":             state,
-						"first_at_time":     firstAt.UTC().Format(time.RFC3339Nano),
-						"interval_seconds":  intervalSec,
-						"ends_at":           endsAt.UTC().Format(time.RFC3339Nano),
-						"next_at":           nullableTime(nextAt),
-						"times":             fireCount,
-						"max_times":         maxTimes,
-						"days":              nil,
-						"last_at_time":      nullableTime(lastAt),
-						"last_delivered_at": nil,
-						"set_by":            nullableString(setBy),
-						"set_by_session":    nullableString(setBySess),
-						"set_on":            setAt.UTC().Format(time.RFC3339Nano),
-						"end_reason":        endReason,
-						"finished_at":       nullableTime(finishedAt),
-						"cadence":           "",
-						"end_label":         nil,
-						"finished_label":    nil,
-						"next_label":        nextLabel,
+						"number":               number,
+						"thread_id":            tid,
+						"body":                 body,
+						"state":                state,
+						"first_at_time":        firstAt.UTC().Format(time.RFC3339Nano),
+						"interval_seconds":     intervalSec,
+						"ends_at":              endsAt.UTC().Format(time.RFC3339Nano),
+						"next_at":              nullableTime(nextAt),
+						"times":                fireCount,
+						"fire_count":           fireCount,
+						"max_times":            pres.MaxTimes,
+						"max_fires":            pres.MaxTimes,
+						"days":                 nullableString(days),
+						"last_at_time":         nullableTime(lastAt),
+						"last_delivered_at":    lastDeliveredAt,
+						"last_delivered_count": lastDeliveredCount,
+						"set_by":               nullableString(setBy),
+						"set_by_session":       nullableString(setBySess),
+						"set_on":               setAt.UTC().Format(time.RFC3339Nano),
+						"end_reason":           endReason,
+						"finished_at":          nullableTime(finishedAt),
+						"cadence":              pres.Cadence,
+						"end_label":            pres.EndLabel,
+						"finished_label":       pres.FinishedLabel,
+						"next_label":           pres.NextLabel,
 					}
 					if state == "active" {
 						activeWakeups = append(activeWakeups, wObj)
@@ -788,6 +1235,7 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 		"reads_from":  nil,
 	}
 	partsJSON := make([]map[string]any, 0, len(sortedParts))
+	var humanPartIDs []int64
 	for _, p := range sortedParts {
 		if humanAgentID > 0 && p.AgentID == humanAgentID {
 			meParticipant = true
@@ -811,6 +1259,9 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 		handle := ident.Handle
 		if handle == "" {
 			handle = p.Handle()
+		}
+		if isGatewayParticipant(p.AgentType, p.MachineName, handle) || isGatewayParticipant(ident.AgentType, ident.Machine, handle) {
+			continue
 		}
 		repo := ident.Repo
 		if repo == "" {
@@ -852,7 +1303,15 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 					presAt = nullableTime(si.presence.PresenceAt)
 					inTurn = si.presence.InTurn
 				}
-				liveStateVal = deriveSessionLiveState(now, si.endedAt, si.deliverer, si.heartbeatAt, si.presence)
+				liveStateVal = deriveSessionLiveStateFull(now, sessionLiveStateInput{
+					EndedAt:          si.endedAt,
+					Deliverer:        si.deliverer,
+					HeartbeatAt:      si.heartbeatAt,
+					LastSeenAt:       &si.lastSeenAt,
+					Presence:         si.presence,
+					HasDisconnection: si.hasDisconnection,
+					DeliveryBlocked:  si.deliveryBlocked,
+				})
 				actObj, actInTurn := buildSessionActivityView(now, si.endedAt, si.presence, si.caps)
 				actObjVal = actObj
 				inTurnVal = actInTurn
@@ -872,7 +1331,15 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 					DeclaredModels: si.declaredModels,
 				})
 				hasDeliverer := sessionHasActivePushDeliverer(now, si.endedAt, si.deliverer, si.delivererAt, si.heartbeatAt, si.presence)
-				capsObj = parseSessionCapabilitiesSummary(si.caps, hasDeliverer)
+				if si.endedAt != nil {
+					noMap := make(map[string]string, len(defaultSessionCapabilityKeys))
+					for _, k := range defaultSessionCapabilityKeys {
+						noMap[k] = "session has ended"
+					}
+					capsObj = map[string]any{"yes": []string{}, "no": noMap}
+				} else {
+					capsObj = parseSessionCapabilitiesSummary(si.caps, hasDeliverer)
+				}
 				if si.endedAt == nil && !hasDeliverer {
 					warningVal = "Session has no active push deliverer."
 				}
@@ -883,12 +1350,11 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 		}
 		var addedBy any
 		if p.Role != "creator" && th.CreatedByHandle != "" {
-			addedBy = th.CreatedByHandle
-		}
-		if repo != "" && repo != "aucun" {
-			if _, exists := tintSlots[repo]; !exists {
-				tintSlots[repo] = len(tintSlots)
+			ab := th.CreatedByHandle
+			if cIdent, ok := agentsMap[th.CreatedBy]; ok && isForeignOwner(actor.UserID, cIdent.OwnerUserID) && !isHumanAgentType(cIdent.AgentType) {
+				ab = maskSignatureForViewer(ab, false)
 			}
+			addedBy = ab
 		}
 		partName := ident.Name
 		if partName == "" {
@@ -898,12 +1364,36 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 		if partOwnerID == 0 {
 			partOwnerID = p.OwnerUserID
 		}
+		isHumanPart := isHumanAgentType(ident.AgentType) || isHumanAgentType(p.AgentType)
+		foreignAgent := isForeignOwner(actor.UserID, partOwnerID) && !isHumanPart
+		var handleVal any = handle
+		var machineVal any = p.MachineName
+		var repoVal any = repo
+		if foreignAgent {
+			handleVal = nil
+			machineVal = nil
+			repoVal = nil
+			presNote = nil
+			capsObj = nil
+			metricsObj = nil
+			modelVal = nil
+			effortVal = nil
+			pushPausedVal = nil
+			warningVal = nil
+			if ab, ok := addedBy.(string); ok {
+				addedBy = maskSignatureForViewer(ab, false)
+			}
+		} else if repo != "" && repo != "aucun" {
+			if _, exists := tintSlots[repo]; !exists {
+				tintSlots[repo] = len(tintSlots)
+			}
+		}
 		partObj := map[string]any{
-			"handle":           handle,
+			"handle":           handleVal,
 			"name":             partName,
-			"machine":          p.MachineName,
+			"machine":          machineVal,
 			"agent_type":       formatAgentTypeV3(p.AgentType),
-			"repo":             repo,
+			"repo":             repoVal,
 			"session_id":       p.SessionID,
 			"session_code":     sCode,
 			"session_role":     sRole,
@@ -928,10 +1418,36 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 			"push_paused_at":   pushPausedVal,
 			"warning":          warningVal,
 		}
+		if foreignAgent {
+			partObj["external"] = true
+			partObj["externe"] = true
+		}
 		if ident.DisplayName != "" {
 			partObj["display_name"] = ident.DisplayName
 		}
+		if isHumanAgentType(ident.AgentType) || isHumanAgentType(p.AgentType) {
+			if partOwnerID > 0 {
+				partObj["user_id"] = partOwnerID
+				humanPartIDs = append(humanPartIDs, partOwnerID)
+			}
+		}
 		partsJSON = append(partsJSON, partObj)
+	}
+	if len(humanPartIDs) > 0 {
+		pres := rt.presenceForUsers(ctx, humanPartIDs)
+		lastMsgs := rt.lastMessageForUsers(ctx, actor.UserID, humanPartIDs, th.ID)
+		for _, po := range partsJSON {
+			if uid, ok := po["user_id"].(int64); ok {
+				po["presence"] = pres[uid]
+				var lmPtr *time.Time
+				if at, hasMsg := lastMsgs[uid]; hasMsg {
+					lmPtr = &at
+				}
+				lmAt, lmSince := formatLastMessageFields(lmPtr, now)
+				po["last_message_at"] = lmAt
+				po["last_message_since_s"] = lmSince
+			}
+		}
 	}
 
 	var teamVis any
@@ -962,7 +1478,7 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 					}
 				}
 			}
-			mandateHolderObj = ident.toJSON()
+			mandateHolderObj = ident.toJSONForViewer(actor.UserID)
 		}
 	}
 	decisionsList, decisionsTotal := rt.queryThreadDecisions(ctx, th.ID, 50)
@@ -990,13 +1506,48 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 				); err == nil {
 					pendingInvites = append(pendingInvites, map[string]any{
 						"id":                id,
+						"agent":             targetAgentName,
 						"target_agent_id":   targetAgentID,
 						"target_agent_name": targetAgentName,
 						"owner_user_id":     ownerUserID,
 						"owner_name":        ownerName,
 						"requester_handle":  requesterHandle,
 						"created_at":        createdAt.UTC().Format(time.RFC3339Nano),
+						"expires_at":        nil,
 						"can_decide":        actor.Kind == domain.ActorOperator && actor.UserID > 0 && ownerUserID == actor.UserID,
+					})
+				}
+			}
+		}
+		if invRows, err := rt.deps.DB.Query(ctx, `
+			SELECT pi.id, pi.agent_id, a.name, m.name, COALESCE(m.owner_user_id, 0),
+			       pi.created_at, pi.expires_at
+			FROM pending_invitations pi
+			JOIN agents a ON a.id = pi.agent_id
+			JOIN machines m ON m.id = a.machine_id
+			WHERE pi.thread_id = $1
+			  AND pi.state = 'pending'
+			ORDER BY pi.created_at ASC, pi.id ASC
+		`, th.ID); err == nil {
+			defer invRows.Close()
+			for invRows.Next() {
+				var id, agID, ownerUID int64
+				var agName, machName string
+				var createdAt, expiresAt time.Time
+				if err := invRows.Scan(&id, &agID, &agName, &machName, &ownerUID, &createdAt, &expiresAt); err == nil {
+					agentLabel := agName
+					if actor.PlatformAdmin || (actor.UserID > 0 && ownerUID == actor.UserID) {
+						agentLabel = agName + "@" + machName
+					}
+					expISO := expiresAt.UTC().Format(time.RFC3339Nano)
+					pendingInvites = append(pendingInvites, map[string]any{
+						"id":                id,
+						"agent":             agentLabel,
+						"target_agent_id":   agID,
+						"target_agent_name": agName,
+						"created_at":        createdAt.UTC().Format(time.RFC3339Nano),
+						"expires_at":        expISO,
+						"state":             "pending",
 					})
 				}
 			}
@@ -1008,20 +1559,84 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 		(th.OwnerUserID != nil && *th.OwnerUserID == actor.UserID) ||
 			(creatorOwnerUserID > 0 && creatorOwnerUserID == actor.UserID))
 
+	accessEditable := th.State == "open"
+	var accessReason any
+	if !accessEditable {
+		accessReason = "Thread is not open."
+	}
+	var closedByCreator any
+	if th.State != "open" && th.ClosedByHandle != "" {
+		creatorHandle := agentsMap[th.CreatedBy].Handle
+		if creatorHandle != "" {
+			closedByCreator = strings.EqualFold(th.ClosedByHandle, creatorHandle)
+		}
+	}
+	goalStale := false
+	if strings.TrimSpace(th.Goal) != "" {
+		goalStale = now.Sub(th.CreatedAt) > 7*24*time.Hour && th.LastActivityAt.Sub(th.CreatedAt) > 7*24*time.Hour
+	}
+
+	var visibleTo any
+	if th.Scope == "team" && th.TeamVisibility == "participants" && rt.deps.DB != nil {
+		if vRows, vErr := rt.deps.DB.Query(ctx, `
+			SELECT DISTINCT COALESCE(NULLIF(u.display_name, ''), u.login)
+			FROM users u
+			WHERE u.id IN (
+				SELECT a.user_id
+				FROM thread_participants tp
+				JOIN agents a ON a.id = tp.agent_id
+				WHERE tp.thread_id = $1 AND a.agent_type IN ('human', 'humain') AND a.user_id IS NOT NULL
+				UNION
+				SELECT m.owner_user_id
+				FROM thread_participants tp
+				JOIN agents a ON a.id = tp.agent_id
+				JOIN machines m ON m.id = a.machine_id
+				JOIN threads t ON t.id = tp.thread_id
+				JOIN availabilities av ON av.agent_id = a.id
+				                       AND av.team_id = t.team_id
+				                       AND av.liaison_session_id = tp.session_id
+				                       AND av.revoked_at IS NULL
+				                       AND (av.expires_at IS NULL OR av.expires_at > now())
+				JOIN team_members tm ON tm.team_id = t.team_id AND tm.user_id = m.owner_user_id
+				WHERE tp.thread_id = $1
+				  AND a.agent_type NOT IN ('human', 'humain')
+				  AND tp.session_id IS NOT NULL
+			)
+			ORDER BY 1 ASC
+		`, th.ID); vErr == nil {
+			names := make([]string, 0)
+			for vRows.Next() {
+				var nm string
+				if vRows.Scan(&nm) == nil && nm != "" {
+					names = append(names, nm)
+				}
+			}
+			vRows.Close()
+			visibleTo = names
+		}
+	}
+
+	closedByVal := th.ClosedByHandle
+	if closedByVal != "" && th.ClosedBy != nil {
+		if cIdent, ok := agentsMap[*th.ClosedBy]; ok && isForeignOwner(actor.UserID, cIdent.OwnerUserID) && !isHumanAgentType(cIdent.AgentType) {
+			closedByVal = maskSignatureForViewer(closedByVal, false)
+		}
+	}
+
 	return map[string]any{
 		"id":                  th.ID,
 		"type":                th.Type,
 		"subject":             th.Subject,
 		"state":               th.State,
 		"scope":               th.Scope,
-		"team":                nil,
+		"team":                threadTeamJSON(th.Scope, th.TeamID, teamsMap),
 		"team_visibility":     teamVis,
-		"visible_to":          nil,
+		"visible_to":          visibleTo,
 		"me_participant":      meParticipant,
 		"created_by_me":       createdByMe,
 		"access":              normalizeAccessV3(th.Access),
-		"access_editable":     true,
-		"access_reason":       nil,
+		"access_editable":     accessEditable,
+		"access_reason":       accessReason,
 		"tier":                computeThreadTier(th.LastActivityAt, now),
 		"created_by":          createdByObj,
 		"created_at":          th.CreatedAt.UTC().Format(time.RFC3339Nano),
@@ -1030,19 +1645,19 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 		"closed_at":           nullableTime(th.ClosedAt),
 		"closed_reason":       nullableString(th.ClosedReason),
 		"conclusion":          nullableString(th.Conclusion),
-		"closed_by":           nullableString(th.ClosedByHandle),
-		"closed_by_creator":   nil,
+		"closed_by":           nullableString(closedByVal),
+		"closed_by_creator":   closedByCreator,
 		"reopened_at":         nullableTime(th.ReopenedAt),
 		"archived_at":         nullableTime(th.ArchivedAt),
 		"refers_to":           th.RefersTo,
 		"human_quote":         nil,
 		"human_name":          nullableString(humanName),
 		"goal":                nullableString(th.Goal),
-		"goal_stale":          false,
+		"goal_stale":          goalStale,
 		"goal_date":           goalDate,
 		"tints": map[string]any{
 			"slots":     tintSlots,
-			"colors":    map[string]any{},
+			"colors":    tintColors,
 			"takeovers": map[string]any{},
 		},
 		"guests": guests,
@@ -1080,6 +1695,11 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 		if m.CausedBySession != nil && *m.CausedBySession > 0 {
 			sessionIDSet[*m.CausedBySession] = struct{}{}
 		}
+		for _, rs := range m.RequestStatuses {
+			if rs.AgentID > 0 {
+				agentIDSet[rs.AgentID] = struct{}{}
+			}
+		}
 	}
 	agentIDs := make([]int64, 0, len(agentIDSet))
 	for id := range agentIDSet {
@@ -1102,46 +1722,21 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 		deletedReason    *string
 		hiddenAt         *time.Time
 		hiddenBy         *string
+		withdrawnAt      *time.Time
+		forAgent         *int64
+		forSession       *int64
 		eventData        any
 		display          *string
 	}
 	extras := make(map[int64]msgExtra, len(msgIDs))
 	attachmentsByMsg := make(map[int64]map[string]any)
 	filesByMsg := make(map[int64][]map[string]any)
-	announcementsByMsg := make(map[int64]map[string]any)
+	secretsByMsg := make(map[int64]map[string]any)
+	secretsMap := make(map[string]map[string]any)
+	announcementsByMsg := rt.buildAnnouncementMap(ctx, actor, msgIDs)
 	delivery := make(map[string]map[string]any)
 
 	if rt.deps.DB != nil && len(msgIDs) > 0 {
-		if rows, err := rt.deps.DB.Query(ctx, `
-			SELECT a.message_id, a.team_id, COALESCE(t.name, ''),
-			       at.agent_id, at.session_id, at.taken_at
-			FROM announcements a
-			LEFT JOIN teams t ON t.id = a.team_id
-			LEFT JOIN announcement_takes at ON at.message_id = a.message_id AND at.released_at IS NULL
-			WHERE a.message_id = ANY($1::bigint[])
-		`, msgIDs); err == nil {
-			defer rows.Close()
-			for rows.Next() {
-				var msgID, teamID int64
-				var teamName string
-				var takenByAgent, takenBySession *int64
-				var takenAt *time.Time
-				if err := rows.Scan(&msgID, &teamID, &teamName, &takenByAgent, &takenBySession, &takenAt); err == nil {
-					state := "open"
-					if takenByAgent != nil {
-						state = "taken"
-					}
-					announcementsByMsg[msgID] = map[string]any{
-						"state":            state,
-						"team_id":          teamID,
-						"team":             map[string]any{"id": teamID, "name": teamName},
-						"taken_by_agent":   takenByAgent,
-						"taken_by_session": takenBySession,
-						"taken_at":         nullableTime(takenAt),
-					}
-				}
-			}
-		}
 		if rows, err := rt.deps.DB.Query(ctx, `
 			SELECT att.id, att.message_id, att.name, att.content_type, att.size_bytes, att.archived_at,
 			       (SELECT b.deck_id FROM blocks b WHERE b.thread_id = att.thread_id AND b.attachment_id = att.id ORDER BY b.id ASC LIMIT 1) AS deck_id
@@ -1208,18 +1803,22 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 
 		if rows, err := rt.deps.DB.Query(ctx, `
 			SELECT id, reply_to_defaulted, evidence, secret_like, options, recommended,
-			       deleted_at, deleted_by, deleted_reason, archived_at, archived_by, event_data, display
+			       deleted_at, deleted_by, deleted_reason, archived_at, archived_by,
+			       withdrawn_at, for_agent, for_session, event_data, display
 			FROM messages
 			WHERE id = ANY($1::bigint[])
 		`, msgIDs); err == nil {
 			defer rows.Close()
+			extraForAgents := make([]int64, 0)
+			extraForSessions := make([]int64, 0)
 			for rows.Next() {
 				var id int64
 				var ex msgExtra
 				var evRaw, secRaw, optRaw, evtRaw []byte
 				if err := rows.Scan(
 					&id, &ex.replyToDefaulted, &evRaw, &secRaw, &optRaw, &ex.recommended,
-					&ex.deletedAt, &ex.deletedBy, &ex.deletedReason, &ex.hiddenAt, &ex.hiddenBy, &evtRaw, &ex.display,
+					&ex.deletedAt, &ex.deletedBy, &ex.deletedReason, &ex.hiddenAt, &ex.hiddenBy,
+					&ex.withdrawnAt, &ex.forAgent, &ex.forSession, &evtRaw, &ex.display,
 				); err == nil {
 					if len(evRaw) > 0 {
 						_ = json.Unmarshal(evRaw, &ex.evidence)
@@ -1245,9 +1844,60 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 							ex.eventData = parsed
 						}
 					}
+					if ex.forAgent != nil && *ex.forAgent > 0 {
+						if _, ok := agentsMap[*ex.forAgent]; !ok {
+							extraForAgents = append(extraForAgents, *ex.forAgent)
+						}
+					}
+					if ex.forSession != nil && *ex.forSession > 0 {
+						if _, ok := sessMap[*ex.forSession]; !ok {
+							extraForSessions = append(extraForSessions, *ex.forSession)
+						}
+					}
 					extras[id] = ex
 				}
 			}
+			if len(extraForAgents) > 0 || len(extraForSessions) > 0 {
+				moreAgents, moreSess := rt.lookupAgentIdentities(ctx, extraForAgents, extraForSessions)
+				for k, v := range moreAgents {
+					agentsMap[k] = v
+				}
+				for k, v := range moreSess {
+					sessMap[k] = v
+				}
+			}
+		}
+
+		// Load entrusted secrets metadata for this thread (never exposes plaintext).
+		if sRows, err := rt.deps.DB.Query(ctx, `
+			SELECT message_id, recipient_count, received_count, erased_at, erased_reason, expires_at
+			FROM secrets
+			WHERE thread_id = $1
+		`, threadID); err == nil {
+			for sRows.Next() {
+				var mid int64
+				var recCnt, gotCnt int
+				var erasedAt *time.Time
+				var erasedReason *string
+				var expiresAt time.Time
+				if sRows.Scan(&mid, &recCnt, &gotCnt, &erasedAt, &erasedReason, &expiresAt) == nil {
+					st := "pending"
+					if erasedAt != nil {
+						st = "erased"
+					}
+					sObj := map[string]any{
+						"state":      st,
+						"recipients": recCnt,
+						"received":   gotCnt,
+						"reason":     erasedReason,
+						"erased_at":  nullableTime(erasedAt),
+						"expires_at": expiresAt.UTC().Format(time.RFC3339Nano),
+					}
+					secretsByMsg[mid] = sObj
+					secretsMap[strconv.FormatInt(mid, 10)] = sObj
+				}
+			}
+			sRows.Close()
 		}
 
 		// Compute human message delivery digest for operator views.
@@ -1366,6 +2016,16 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 		}
 	}
 
+	var threadTeamName string
+	if rt.deps.DB != nil && threadID > 0 {
+		_ = rt.deps.DB.QueryRow(ctx, `
+			SELECT COALESCE(tm.name, '')
+			FROM threads t
+			LEFT JOIN teams tm ON tm.id = t.team_id
+			WHERE t.id = $1 AND t.scope = 'team'
+		`, threadID).Scan(&threadTeamName)
+	}
+
 	items := make([]map[string]any, 0, len(page.Items))
 	reactionsMap := make(map[string][]map[string]any)
 	for _, m := range page.Items {
@@ -1376,7 +2036,11 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 		if ex.secretLike == nil {
 			ex.secretLike = []any{}
 		}
-		var authorObj any
+		var (
+			authorObj    any
+			externalMark any
+			deletedByVal = ex.deletedBy
+		)
 		if m.AuthorAgent != nil {
 			ident := agentsMap[*m.AuthorAgent]
 			if ident.Handle == "" {
@@ -1401,12 +2065,52 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 					}
 				}
 			}
-			authorObj = ident.toJSON()
+			authorObj = ident.toJSONForViewer(actor.UserID)
+			isForeign := isForeignOwner(actor.UserID, ident.OwnerUserID)
+			isGuest := isGatewayParticipant(ident.AgentType, ident.Machine, ident.Handle)
+			if isForeign && deletedByVal != nil {
+				masked := maskSignatureForViewer(*deletedByVal, false)
+				deletedByVal = &masked
+			}
+			if isForeign || isGuest {
+				extName := ident.DisplayName
+				if extName == "" {
+					extName = ident.Name
+				}
+				var teamVal any
+				if threadTeamName != "" {
+					teamVal = threadTeamName
+				}
+				externalMark = map[string]any{
+					"name": extName,
+					"team": teamVal,
+				}
+			}
+		}
+
+		var forObj any
+		if ex.forAgent != nil && *ex.forAgent > 0 {
+			if ident, ok := agentsMap[*ex.forAgent]; ok {
+				if ex.forSession != nil {
+					ident.SessionID = ex.forSession
+					if si, ok := sessMap[*ex.forSession]; ok {
+						if si.code != "" {
+							c := si.code
+							ident.SessionCode = &c
+						}
+						if si.role != "" {
+							r := si.role
+							ident.SessionRole = &r
+						}
+					}
+				}
+				forObj = ident.toJSONForViewer(actor.UserID)
+			}
 		}
 
 		var reqObj any
 		if m.Kind == domain.MessageKindRequest {
-			statuses := requestStatusesToJSON(m.RequestStatuses)
+			statuses := requestStatusesToJSONForViewer(m.RequestStatuses, actor.UserID, agentsMap)
 			reqMap := map[string]any{
 				"statuses":   statuses,
 				"recipients": statuses,
@@ -1439,13 +2143,22 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 			"created_at":         m.CreatedAt.UTC().Format(time.RFC3339Nano),
 			"deleted":            ex.deletedAt != nil,
 			"deleted_at":         nullableTime(ex.deletedAt),
-			"deleted_by":         ex.deletedBy,
+			"deleted_by":         deletedByVal,
 			"deleted_reason":     ex.deletedReason,
 			"hidden":             ex.hiddenAt != nil,
 			"hidden_at":          nullableTime(ex.hiddenAt),
 			"hidden_by":          ex.hiddenBy,
+			"removed_at":         nullableTime(ex.withdrawnAt),
+			"withdrawn_at":       nullableTime(ex.withdrawnAt),
+			"for":                forObj,
 			"carrier":            m.Carrier,
 			"request":            reqObj,
+		}
+		if externalMark != nil {
+			item["external"] = externalMark
+		}
+		if secObj, ok := secretsByMsg[m.ID]; ok {
+			item["secret"] = secObj
 		}
 		if m.Event != "" {
 			rawEvtData := ex.eventData
@@ -1459,13 +2172,18 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 				causedByHandle := ""
 				if m.CausedByAgent != nil {
 					if ident, ok := agentsMap[*m.CausedByAgent]; ok && ident.Handle != "" {
-						causedByHandle = ident.Handle
+						foreignCauser := isForeignOwner(actor.UserID, ident.OwnerUserID) && !isHumanAgentType(ident.AgentType)
+						baseHandle := ident.Handle
+						if foreignCauser {
+							baseHandle = ident.Name
+						}
+						causedByHandle = baseHandle
 						if m.CausedBySession != nil {
 							if si, ok := sessMap[*m.CausedBySession]; ok {
 								if si.role != "" {
-									causedByHandle = ident.Handle + " « " + si.role + " »"
-								} else if si.code != "" {
-									causedByHandle = ident.Handle + "#" + si.code
+									causedByHandle = baseHandle + " « " + si.role + " »"
+								} else if si.code != "" && !foreignCauser {
+									causedByHandle = baseHandle + "#" + si.code
 								}
 							}
 						}
@@ -1554,14 +2272,22 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 	}
 	if actor.Kind != domain.ActorSession {
 		resp["delivery"] = delivery
+		if len(secretsMap) > 0 {
+			resp["secrets"] = secretsMap
+		}
 	}
 	return resp
 }
 
 func (rt *Router) queryThreadDecisions(ctx context.Context, threadID int64, limit int) ([]map[string]any, int) {
+	items, total, _ := rt.queryThreadDecisionsPage(ctx, threadID, 0, limit)
+	return items, total
+}
+
+func (rt *Router) queryThreadDecisionsPage(ctx context.Context, threadID int64, afterID int64, limit int) ([]map[string]any, int, bool) {
 	items := make([]map[string]any, 0)
 	if rt.deps.DB == nil || threadID <= 0 {
-		return items, 0
+		return items, 0, false
 	}
 	if limit <= 0 {
 		limit = 50
@@ -1572,7 +2298,7 @@ func (rt *Router) queryThreadDecisions(ctx context.Context, threadID int64, limi
 	var total int
 	_ = rt.deps.DB.QueryRow(ctx, `SELECT COUNT(*) FROM decisions WHERE thread_id = $1`, threadID).Scan(&total)
 	if total == 0 {
-		return items, 0
+		return items, 0, false
 	}
 	rows, err := rt.deps.DB.Query(ctx, `
 		SELECT d.id, d.thread_id, d.kind, d.text, d.said_by_human, d.message_id, d.created_at,
@@ -1585,11 +2311,12 @@ func (rt *Router) queryThreadDecisions(ctx context.Context, threadID int64, limi
 		LEFT JOIN agents sa ON sa.id = d.said_by_agent
 		LEFT JOIN machines sm ON sm.id = sa.machine_id
 		WHERE d.thread_id = $1
-		ORDER BY d.created_at ASC, d.id ASC
-		LIMIT $2
-	`, threadID, limit)
+		  AND ($2::bigint = 0 OR d.id > $2::bigint)
+		ORDER BY d.id ASC
+		LIMIT $3
+	`, threadID, afterID, limit+1)
 	if err != nil {
-		return items, total
+		return items, total, false
 	}
 	defer rows.Close()
 	for rows.Next() {
@@ -1646,7 +2373,11 @@ func (rt *Router) queryThreadDecisions(ctx context.Context, threadID int64, limi
 			"created_at":    createdAt.UTC().Format(time.RFC3339Nano),
 		})
 	}
-	return items, total
+	hasMore := len(items) > limit
+	if hasMore {
+		items = items[:limit]
+	}
+	return items, total, hasMore
 }
 
 func (rt *Router) handleListThreadDecisions(w http.ResponseWriter, r *http.Request) {
@@ -1668,8 +2399,19 @@ func (rt *Router) handleListThreadDecisions(w http.ResponseWriter, r *http.Reque
 	if limit <= 0 {
 		limit = 200
 	}
-	items, total := rt.queryThreadDecisions(r.Context(), threadID, limit)
-	hasMore := len(items) < total
+	rawCursor := strings.TrimSpace(r.URL.Query().Get("after"))
+	if rawCursor == "" {
+		rawCursor = strings.TrimSpace(r.URL.Query().Get("cursor"))
+	}
+	var afterID int64
+	if rawCursor != "" {
+		afterID, err = parsePositiveID(rawCursor, "after")
+		if err != nil {
+			WriteError(w, r, rt.deps.Logger, err)
+			return
+		}
+	}
+	items, total, hasMore := rt.queryThreadDecisionsPage(r.Context(), threadID, afterID, limit)
 	var nextCursor any
 	if hasMore && len(items) > 0 {
 		if lastID, ok := items[len(items)-1]["id"].(int64); ok {

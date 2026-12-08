@@ -11,7 +11,7 @@
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
-const dossier = '../../sentinel_agora/v2/static/js/';
+const dossier = '../../web/js/';
 let D; let T;
 try {
   D = await import(fileURLToPath(new URL(dossier + 'departure-pure.js', import.meta.url)));

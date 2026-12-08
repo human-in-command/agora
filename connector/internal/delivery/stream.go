@@ -73,6 +73,7 @@ func (l *Deliverer) OneTurn() bool {
 	}
 	now := l.Clock()
 	l.mu.Lock()
+	l.Wakeup.Clear()
 	var readyList []*Served
 	for _, s := range l.list() {
 		if !s.closed && s.nextTry <= now {
@@ -83,7 +84,6 @@ func (l *Deliverer) OneTurn() bool {
 	if len(readyList) == 0 {
 		return false
 	}
-	l.Wakeup.Clear()
 	l.SendAcks()
 	requests := make([]any, len(readyList))
 	for i, s := range readyList {
@@ -214,6 +214,7 @@ func (l *Deliverer) StreamLoop() {
 				// nothing leaves while delivery is suspended (neither
 				// drop-off, nor resumption); lifting it sets the wake-up,
 				// pushed back from here.
+				l.Wakeup.Clear()
 				l.Wakeup.Wait(time.Second)
 				return
 			}

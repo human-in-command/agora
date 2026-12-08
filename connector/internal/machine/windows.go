@@ -334,7 +334,7 @@ func sameUser(pid int) (bool, error) {
 // LogHint: the log file (schtasks has no consultable log; `--journal`,
 // set by TaskXML, writes in agora.log).
 func (machineWindows) LogHint() string {
-	return "journal : " + filepath.Join(PersonalFolder(), ".agora", "journal", "agora.log")
+	return "log: " + agoraLogPath()
 }
 
 // BrowserCommand: `rundll32 url.dll,FileProtocolHandler <address>`.

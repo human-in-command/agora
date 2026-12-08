@@ -98,7 +98,10 @@ func TestShimStartServiceRefusalIsLogged(t *testing.T) {
 func TestShimAgoraOffNoLongerPointsToSkill(t *testing.T) {
 	var output bytes.Buffer
 	shimStart(map[string]any{"session_id": "c"}, map[string]string{"AGORA_OFF": "1"}, &trialService{}, &output, machineWithoutAncestry{})
-	if strings.Contains(output.String(), "skill sentinel-agora") {
-		t.Errorf("le skill sentinel-agora n'existe plus : %q", output.String())
+	if !strings.Contains(output.String(), "agora help") {
+		t.Errorf("expected agora help reference in output: %q", output.String())
+	}
+	if strings.Contains(output.String(), "skill ") {
+		t.Errorf("AGORA_OFF output must not reference a legacy skill: %q", output.String())
 	}
 }

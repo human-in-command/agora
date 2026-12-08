@@ -98,13 +98,7 @@ func (in *installation) legacyEnv() *LegacyEnv {
 		}
 	}
 	env.Skills = toolSkills(theTools(in.o.Computer))
-	claude, label := "", ""
-	for _, s := range env.Skills {
-		if s.Name == "claude" {
-			claude, label = s.Folder, s.Label
-		}
-	}
-	env.Skills = append(env.Skills, LegacySkills(env.Home, claude, label)...)
+	env.Skills = append(env.Skills, LegacySkills(env.Home)...)
 	return env
 }
 

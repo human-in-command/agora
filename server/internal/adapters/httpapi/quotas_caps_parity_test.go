@@ -133,6 +133,7 @@ func TestQuotasCadenceDedupAndSessionCapabilitiesParity(t *testing.T) {
 			}
 		}
 		req := httptest.NewRequest(method, path, &buf)
+		req.RemoteAddr = "127.0.0.1:1234"
 		if body != nil {
 			req.Header.Set("Content-Type", "application/json")
 		}

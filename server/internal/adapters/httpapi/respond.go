@@ -3,6 +3,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -14,7 +15,13 @@ import (
 	"agora/shared/apiv3"
 )
 
-const defaultMaxJSONBytes int64 = 1 << 20 // 1 MiB
+const (
+	defaultMaxJSONBytes       int64             = 1 << 20 // 1 MiB
+	statusClientClosedRequest                   = 499
+	codeClientClosedRequest   apiv3.RefusalCode = "client_closed_request"
+	codeServiceUnavailable    apiv3.RefusalCode = "service_unavailable"
+	codeRequestTimeout        apiv3.RefusalCode = "request_timeout"
+)
 
 // WriteJSON encodes payload as UTF-8 JSON with the given HTTP status code.
 func WriteJSON(w http.ResponseWriter, status int, payload any) {
@@ -28,25 +35,78 @@ func WriteJSON(w http.ResponseWriter, status int, payload any) {
 }
 
 // WriteError translates err into the canonical API v3 JSON error envelope and
-// emits a single structured log entry (Warn for 4xx, Error for 5xx).
+// emits a single structured log entry (Info for client cancellations, Warn for
+// 4xx/shutdown/timeout, Error for unexpected 5xx failures).
 func WriteError(w http.ResponseWriter, r *http.Request, logger *slog.Logger, err error) {
 	status, envelope := domain.ToErrorResponse(err)
+	reqCtx := r.Context()
+	reqCtxErr := reqCtx.Err()
+	isCanceled := errors.Is(err, context.Canceled) ||
+		(status >= http.StatusInternalServerError && errors.Is(reqCtxErr, context.Canceled))
+	isTimeout := !isCanceled && (errors.Is(err, context.DeadlineExceeded) ||
+		(status >= http.StatusInternalServerError && errors.Is(reqCtxErr, context.DeadlineExceeded)))
+
+	logLevel := slog.LevelWarn
+	logMsg := "request refused"
+	includeCause := false
+
+	switch {
+	case isCanceled:
+		if isServerShuttingDown(reqCtx) {
+			status = http.StatusServiceUnavailable
+			envelope = apiv3.NewErrorResponse(
+				codeServiceUnavailable,
+				"The server is shutting down.",
+				"Retry the request shortly.",
+			)
+			logLevel = slog.LevelWarn
+			logMsg = "request aborted during server shutdown"
+		} else {
+			status = statusClientClosedRequest
+			envelope = apiv3.NewErrorResponse(
+				codeClientClosedRequest,
+				"The client closed the connection before the response completed.",
+				"Retry the request if needed.",
+			)
+			logLevel = slog.LevelInfo
+			logMsg = "request canceled by client"
+		}
+	case isTimeout:
+		status = http.StatusGatewayTimeout
+		envelope = apiv3.NewErrorResponse(
+			codeRequestTimeout,
+			"The request exceeded its processing deadline.",
+			"Retry the request shortly.",
+		)
+		logLevel = slog.LevelWarn
+		logMsg = "request deadline exceeded"
+	case status >= http.StatusInternalServerError:
+		logLevel = slog.LevelError
+		logMsg = "request failed"
+		includeCause = true
+	}
+
 	if logger != nil {
 		attrs := []any{
-			slog.String("request_id", RequestIDFromContext(r.Context())),
+			slog.String("request_id", RequestIDFromContext(reqCtx)),
 			slog.String("method", r.Method),
 			slog.String("path", r.URL.Path),
 			slog.Int("status", status),
 			slog.String("error_code", string(envelope.Error)),
 		}
-		if actor, ok := ActorFromContext(r.Context()); ok && actor.IsAuthenticated() {
+		if actor, ok := ActorFromContext(reqCtx); ok && actor.IsAuthenticated() {
 			attrs = append(attrs, slog.String("actor_kind", string(actor.Kind)))
 		}
-		if status >= http.StatusInternalServerError {
+		if includeCause && err != nil {
 			attrs = append(attrs, slog.String("cause", err.Error()))
-			logger.Error("request failed", attrs...)
-		} else {
-			logger.Warn("request refused", attrs...)
+		}
+		switch logLevel {
+		case slog.LevelInfo:
+			logger.Info(logMsg, attrs...)
+		case slog.LevelError:
+			logger.Error(logMsg, attrs...)
+		default:
+			logger.Warn(logMsg, attrs...)
 		}
 	}
 	WriteJSON(w, status, envelope)
@@ -66,6 +126,12 @@ func DecodeJSON(w http.ResponseWriter, r *http.Request, dst any, maxBytes int64)
 	if err := dec.Decode(dst); err != nil {
 		if errors.Is(err, io.EOF) {
 			return nil
+		}
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return err
+		}
+		if ctxErr := r.Context().Err(); ctxErr != nil {
+			return ctxErr
 		}
 		var maxErr *http.MaxBytesError
 		if errors.As(err, &maxErr) {

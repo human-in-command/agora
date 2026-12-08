@@ -1,0 +1,203 @@
+package httpapi_test
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"agora/server/internal/adapters/httpapi"
+	"agora/server/internal/adapters/postgres"
+	"agora/server/internal/adapters/s3"
+	"agora/server/internal/app"
+	"agora/server/internal/domain"
+	"agora/server/internal/ports"
+)
+
+// TestUINetworkAndForYouIntegrationPG17 covers the join-request lifecycle in
+// For You, the network feed (/ui/recent) and the lost-connection card.
+func TestUINetworkAndForYouIntegrationPG17(t *testing.T) {
+	pool := startParityPG(t)
+	clk := ports.RealClock{}
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+
+	txMgr := postgres.NewTxManager(pool)
+	authRepo := postgres.NewAuthRepo(pool)
+	machineRepo := postgres.NewMachineRepo(pool)
+	sessionRepo := postgres.NewSessionRepo(pool)
+	gatewayRepo := postgres.NewGatewayRepo(pool)
+	messagingRepo := postgres.NewMessagingRepo(pool)
+	contentRepo := postgres.NewContentRepo(pool)
+	orchRepo := postgres.NewOrchestrationRepo(pool)
+	projectsRepo := postgres.NewProjectsRepo(pool)
+	uiRepo := postgres.NewUIRepo(pool)
+	ephemeral := postgres.NewEphemeralStore(pool, clk)
+	secretKeys, err := domain.NewEphemeralSecretKeyRing("v1")
+	if err != nil {
+		t.Fatalf("secret key ring: %v", err)
+	}
+	messagingSvc := app.NewMessagingService(txMgr, messagingRepo, authRepo, nil, clk)
+	orchSvc := app.NewOrchestrationService(txMgr, orchRepo, machineRepo, sessionRepo, messagingSvc, nil, clk)
+	orchSvc.SetEphemeralStore(ephemeral)
+	router := httpapi.NewRouter(httpapi.Dependencies{
+		Version:       "test",
+		Clock:         clk,
+		Logger:        logger,
+		DB:            pool,
+		Auth:          app.NewAuthService(txMgr, authRepo, machineRepo, sessionRepo, gatewayRepo, clk),
+		Enrollment:    app.NewEnrollmentService(txMgr, authRepo, machineRepo, clk),
+		Machines:      app.NewMachineService(machineRepo),
+		Sessions:      app.NewSessionService(txMgr, sessionRepo, ephemeral, clk, "test"),
+		Messaging:     messagingSvc,
+		Content:       app.NewContentService(txMgr, contentRepo, s3.NewMemoryObjectStore(), clk, secretKeys),
+		Orchestration: orchSvc,
+		Projects:      app.NewProjectsService(txMgr, projectsRepo, clk),
+		UI:            app.NewUIService(uiRepo, clk, "test"),
+		PasskeyRPID:   "localhost",
+		PasskeyOrigin: "https://localhost",
+	})
+	srv := httptest.NewServer(router)
+	defer srv.Close()
+
+	get := func(cookie, path string) map[string]any {
+		t.Helper()
+		req, _ := http.NewRequest(http.MethodGet, srv.URL+path, nil)
+		req.AddCookie(&http.Cookie{Name: "agora_interface", Value: cookie})
+		req.Header.Set("X-Agora-Interface", "1")
+		resp, err := srv.Client().Do(req)
+		if err != nil {
+			t.Fatalf("GET %s: %v", path, err)
+		}
+		defer resp.Body.Close()
+		raw, _ := io.ReadAll(resp.Body)
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("GET %s = %d %s", path, resp.StatusCode, raw)
+		}
+		var out map[string]any
+		if err := json.Unmarshal(raw, &out); err != nil {
+			t.Fatalf("decode %s: %v", path, err)
+		}
+		return out
+	}
+
+	setupBody := strings.NewReader(`{"login":"operator","email":"operator@example.com","display_name":"Operator","organization_name":"Org","personal_code":"net-foryou-secret-2026"}`)
+	setupReq, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/v3/ui/setup", setupBody)
+	setupReq.Header.Set("Content-Type", "application/json")
+	setupReq.Header.Set("X-Agora-Interface", "1")
+	setupResp, err := srv.Client().Do(setupReq)
+	if err != nil || setupResp.StatusCode != http.StatusCreated {
+		t.Fatalf("setup failed: %v %v", err, setupResp)
+	}
+	var cookie string
+	for _, c := range setupResp.Cookies() {
+		if c.Name == "agora_interface" {
+			cookie = c.Value
+		}
+	}
+	setupResp.Body.Close()
+	if cookie == "" {
+		t.Fatal("missing interface cookie")
+	}
+
+	ctx := context.Background()
+	one := func(q string, args ...any) int64 {
+		t.Helper()
+		var id int64
+		if err := pool.QueryRow(ctx, q, args...).Scan(&id); err != nil {
+			t.Fatalf("seed %q: %v", q, err)
+		}
+		return id
+	}
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, q, args...); err != nil {
+			t.Fatalf("exec %q: %v", q, err)
+		}
+	}
+
+	machineID := one(`INSERT INTO machines (owner_user_id, name, kind) SELECT id, 'host-a', 'machine' FROM users WHERE login = 'operator' RETURNING id`)
+	creatorAgent := one(`INSERT INTO agents (machine_id, agent_type, name, repo) VALUES ($1, 'claude', 'creator', 'demo') RETURNING id`, machineID)
+	joinerAgent := one(`INSERT INTO agents (machine_id, agent_type, name, repo) VALUES ($1, 'gemini', 'joiner', 'demo') RETURNING id`, machineID)
+	creatorSession := one(`INSERT INTO sessions (agent_id, code, adapter, wake_mode) VALUES ($1, 'cr001', 'test', 'push') RETURNING id`, creatorAgent)
+	joinerSession := one(`INSERT INTO sessions (agent_id, code, adapter, wake_mode) VALUES ($1, 'jn001', 'test', 'push') RETURNING id`, joinerAgent)
+	threadID := one(`
+		INSERT INTO threads (subject, created_by, created_session, scope, owner_user_id)
+		SELECT 'Network and join thread', $1, $2, 'personal', id FROM users WHERE login = 'operator' RETURNING id
+	`, creatorAgent, creatorSession)
+	exec(`INSERT INTO thread_participants (thread_id, agent_id, session_id, role) VALUES ($1, $2, $3, 'creator')`, threadID, creatorAgent, creatorSession)
+
+	// --- join request lifecycle ---
+	exec(`INSERT INTO entry_requests (thread_id, agent_id, session_id, reason) VALUES ($1, $2, $3, 'let me in')`, threadID, joinerAgent, joinerSession)
+	joinCount := func() int {
+		t.Helper()
+		list, _ := get(cookie, "/api/v3/ui/for-you")["join_requests"].([]any)
+		return len(list)
+	}
+	if n := joinCount(); n != 1 {
+		t.Fatalf("pending join requests = %d, want 1", n)
+	}
+	exec(`INSERT INTO thread_participants (thread_id, agent_id, session_id, role, added_by) VALUES ($1, $2, $3, 'member', $4)`, threadID, joinerAgent, joinerSession, creatorAgent)
+	if n := joinCount(); n != 0 {
+		t.Fatalf("join requests after accept = %d, want 0", n)
+	}
+	exec(`DELETE FROM thread_participants WHERE thread_id = $1 AND session_id = $2`, threadID, joinerSession)
+	if n := joinCount(); n != 0 {
+		t.Fatalf("join requests after leave = %d, want 0 (accepted request reappeared)", n)
+	}
+
+	// --- network feed ---
+	exec(`INSERT INTO messages (thread_id, owner_user_id, kind, author_agent, author_session, content) SELECT $1, owner_user_id, 'message', $2, $3, 'hello network' FROM threads WHERE id = $1`, threadID, creatorAgent, creatorSession)
+	exec(`INSERT INTO messages (thread_id, owner_user_id, kind, author_agent, author_session, content, created_at) SELECT $1, owner_user_id, 'message', $2, $3, 'old message', now() - interval '10 minutes' FROM threads WHERE id = $1`, threadID, creatorAgent, creatorSession)
+	exec(`INSERT INTO thread_receipts (session_id, thread_id, received_upto, mode) VALUES ($1, $2, 5, 'push')`, joinerSession, threadID)
+
+	rec := get(cookie, "/api/v3/ui/recent?since_s=999")
+	items, _ := rec["items"].([]any)
+	if len(items) != 1 {
+		t.Fatalf("since_s items = %d, want 1 (old message excluded, clamp to 60s): %v", len(items), rec)
+	}
+	item := items[0].(map[string]any)
+	if item["handle"] != "creator@host-a" || item["agent_type"] != "claude" || item["external"] != false || item["session_code"] != "cr001" {
+		t.Fatalf("unexpected recent item: %v", item)
+	}
+	deliveries, _ := rec["deliveries"].([]any)
+	if len(deliveries) != 1 {
+		t.Fatalf("deliveries = %v, want 1", rec["deliveries"])
+	}
+	dl := deliveries[0].(map[string]any)
+	if dl["session_code"] != "jn001" || dl["thread_id"] != float64(threadID) || dl["upto"] != float64(5) || dl["at"] == nil {
+		t.Fatalf("unexpected delivery: %v", dl)
+	}
+	// A cursor beyond the last message yields nothing.
+	cur := get(cookie, fmt.Sprintf("/api/v3/ui/recent?after=%d", int64(rec["last_id"].(float64))))
+	if got, _ := cur["items"].([]any); len(got) != 0 {
+		t.Fatalf("items after cursor = %v, want none", got)
+	}
+	future := time.Now().Add(time.Hour).UTC().Format(time.RFC3339)
+	cur = get(cookie, "/api/v3/ui/recent?after=1&delivered_after="+future)
+	if got, _ := cur["deliveries"].([]any); len(got) != 0 {
+		t.Fatalf("deliveries after future delivered_after = %v, want none", got)
+	}
+
+	// --- lost-connection card ---
+	exec(`INSERT INTO tool_connections (machine_id, tool, state, since) VALUES ($1, 'anthropic', 'disconnected', now() - interval '5 minutes')`, machineID)
+	exec(`INSERT INTO tool_connections (machine_id, tool, state) VALUES ($1, 'openai', 'disconnected')`, machineID)
+	deco, _ := get(cookie, "/api/v3/ui/for-you")["disconnections"].([]any)
+	if len(deco) != 2 {
+		t.Fatalf("disconnections = %v, want 2", deco)
+	}
+	for _, raw := range deco {
+		d := raw.(map[string]any)
+		if d["since"] == nil || d["since"] == "" {
+			t.Fatalf("disconnection without timestamp: %v", d)
+		}
+		if _, hasBody := d["body"]; hasBody {
+			t.Fatalf("server must not send a hardcoded-language body: %v", d)
+		}
+	}
+}

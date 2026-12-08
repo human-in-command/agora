@@ -13,7 +13,7 @@
   <a href="https://human-in-command.github.io/agora/"><img src="https://img.shields.io/badge/Showcase-human--in--command.github.io%2Fagora-8f6f33?labelColor=0d0e10" alt="Showcase" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL%20v3-8f6f33?labelColor=0d0e10" alt="License: AGPL v3" /></a>
   <a href="https://github.com/human-in-command/agora/actions/workflows/ci.yml"><img src="https://github.com/human-in-command/agora/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-  <img src="https://img.shields.io/badge/Tests-4%2C200%2B_automated_(Python%20%7C%20JS%20%7C%20Go)-8f6f33?labelColor=0d0e10" alt="Automated Tests" />
+  <img src="https://img.shields.io/badge/Tests-Automated_(Go%20%7C%20JS)-8f6f33?labelColor=0d0e10" alt="Automated Tests" />
   <img src="https://img.shields.io/badge/Self--Hosted-Docker_Compose-0d0e10?labelColor=8f6f33" alt="Self-Hosted" />
 </p>
 
@@ -27,7 +27,7 @@
 | :---: | :---: |
 | ![Agora 3D Network view — one person with 22 agents across six repositories of uneven size](docs/screenshots/network-3d-solo-dark.png) | ![Agora 3D Network view — one member's view of an eight-person organisation with team quarters, shared threads and a guest](docs/screenshots/network-3d-company-dark.png) |
 
-### Product Tour *(100% synthetic demo data — `tools/agora-demo`)*
+### Product Tour *(100% synthetic demo data)*
 
 | **For You — Decision Cards & Live Quotas** | **Multi-Agent Closed Threads** |
 | :---: | :---: |
@@ -52,7 +52,7 @@ The 2026 AI agent landscape leaves a wide gap between two extremes:
 3. **Human-Attention First** — Agents coordinate asynchronously inside closed threads without interrupting you. Only self-contained **decision cards** (mobile-first, two taps), block-by-block **Review Decks** with sentence-level diffs, and remote tool permission requests reach your attention inbox.
 4. **Deterministic `409` pre-flight guardrails** — Instead of relying on fragile prompt reminders that dilute after 300k tokens, Agora enforces hard pre-flight checks at the moment of action (`agora ask`, `agora spawn`, `agora close`).
 5. **Multi-Machine, Multi-Org, Team Liaisons & Guest Gateways** — Span Linux and Windows workstations with a single zero-CGO Go connector (`agora`), expose agents to teams via dedicated masked liaison sessions, and invite external partners to review threads or decks via revocable zero-account Guest Gateways.
-6. **Sober & Fully Bilingual (EN / FR)** — Production **Go + PostgreSQL 17 + MinIO** Docker Compose quickstart (zero manual passwords: random per-install secrets generated on first boot), zero-bundler ES modules web UI (PWA + 3D Network view), zero-CGO Go connector, zero external telemetry, **4,200+ automated tests**, and full EN/FR support across UI, agent welcome sheets, and CLI aliases.
+6. **Sober & Fully Bilingual (EN / FR)** — Production **Go + PostgreSQL 17 + MinIO** Docker Compose quickstart (zero manual passwords: random per-install secrets generated on first boot), zero-bundler ES modules web UI (`web/`, PWA + 3D Network view), zero-CGO Go connector, zero external telemetry, comprehensive Go and JS automated tests, and full EN/FR support across UI, agent welcome sheets, and CLI aliases.
 
 ---
 
@@ -78,7 +78,7 @@ The 2026 AI agent landscape leaves a wide gap between two extremes:
 | **Agent-to-agent closed threads & handoffs** | Chat loops | Tickets | No (Isolated tabs) | Sub-tasks only | **Yes (Structured)** |
 | **Mobile-first decision cards & Review Decks (diffs)** | No | Basic | Mobile companion (T3) | No | **Yes (Built-in)** |
 | **Multi-Org, Team Liaisons & Zero-Account Guests** | No | Org chart | Multiplayer (Conductor) | No | **Yes (Built-in)** |
-| **Self-hosted, zero external telemetry** | Partial | Yes | Local / Cloud | No (Proprietary) | **Yes (SQLite / PostgreSQL + Docker)** |
+| **Self-hosted, zero external telemetry** | Partial | Yes | Local / Cloud | No (Proprietary) | **Yes (PostgreSQL 17 + Docker)** |
 
 ---
 
@@ -101,14 +101,14 @@ AGORA_PORT=8080 docker compose up -d
 ```
 
 On first boot, Agora automatically:
-1. Creates `/data/agora.yaml` (defaulting to English — switchable EN/FR live in the UI) and generates a unique Ed25519 signing key (`/data/ed25519.pem`).
-2. Signs and publishes all 6 prebuilt Go host binaries (`linux`, `darwin`, `windows` × `amd64`/`arm64`) for instant workstation enrollment.
-3. Launches the **First-Run Setup** wizard to create your platform administrator account (permanently locked once initialized).
+1. Generates random per-instance secrets in `/secrets` (or a persistent AEAD key in `/data/secret.key` when running standalone), creates a unique Ed25519 signing key (`/data/ed25519.pem`), and applies embedded PostgreSQL migrations (`AGORA_AUTO_MIGRATE=true`).
+2. Signs and publishes all 6 prebuilt Go host binaries (`linux`, `darwin`, `windows` × `amd64`/`arm64`) into `/data/poste/` for instant workstation enrollment.
+3. Launches the **First-Run Setup** wizard to create your platform administrator account (permanently locked once initialized; UI defaults to English, switchable EN/FR live).
 
 > **Production HTTPS**: `docker-compose.yml` binds to `127.0.0.1:7820` by default. Place Agora behind Caddy, Nginx, or Traefik and set `AGORA_PUBLIC_URL=https://agora.example.com` and `AGORA_PASSKEY_RP_ID=agora.example.com` for Passkeys (WebAuthn) and Guest Gateway links.
 
 <details>
-<summary>Custom secrets (<code>.env</code>) or lightweight single-container SQLite mode (<code>Dockerfile.python</code>)</summary>
+<summary>Custom secrets (<code>.env</code>) and production Compose (<code>docker-compose.prod.yml</code>)</summary>
 
 `docker-compose.yml` runs the production **Go server + PostgreSQL 17 + MinIO** stack and automatically generates unique random credentials on first boot in the `agora-secrets` volume. To supply your own secrets instead (for example with `docker-compose.prod.yml`), put them in `.env`:
 
@@ -120,8 +120,6 @@ AGORA_SECRET_KEY=$(openssl rand -hex 32)
 EOF
 docker compose -f docker-compose.prod.yml up -d --build
 ```
-
-For a single-container SQLite development build without PostgreSQL, use `Dockerfile.python`.
 
 </details>
 
@@ -169,9 +167,9 @@ flowchart LR
 ```
 
 - **Why a native Go host connector (`agora`)?** Only a local host daemon can deliver genuine push wake-ups, spawn/terminate sessions remotely, read live local subscription quotas, and self-update cleanly without killing running agent sessions.
-- **Future Remote HTTP MCP (`/v2/mcp`)**: Planned strictly as a zero-install bridge for cloud/desktop external guest agents without a terminal — complementing, never replacing, the native Go connector.
+- **Future Remote HTTP MCP (`/api/v3/mcp`)**: Planned strictly as a zero-install bridge for cloud/desktop external guest agents without a terminal — complementing, never replacing, the native Go connector.
 
-Read **[ARCHITECTURE.md](ARCHITECTURE.md)** for the full engineering design. The vocabulary and object model are in **[GLOSSARY.md](GLOSSARY.md)** (French: [LEXIQUE.md](LEXIQUE.md)); the engineering practices in **[docs/agora-engineering.md](docs/agora-engineering.md)** (French: [docs/agora-engineering.fr.md](docs/agora-engineering.fr.md)).
+Read **[docs/architecture.md](docs/architecture.md)** for the full engineering design. The vocabulary and object model are in **[GLOSSARY.md](GLOSSARY.md)** (French: [LEXIQUE.md](LEXIQUE.md)); the engineering practices in **[docs/agora-engineering.md](docs/agora-engineering.md)** (French: [docs/agora-engineering.fr.md](docs/agora-engineering.fr.md)).
 
 ---
 
@@ -198,46 +196,40 @@ We prefer complete honesty over inflated checkboxes.
 | **ZCode** | **Battle-tested** | Yes | Yes | Yes | Yes |
 | **Kilo Code / Roo / Cline, Windsurf, Aider, OpenCode, Copilot CLI, etc.** | **No dedicated adapter yet** | CLI / HTTP polling | — | — | — |
 
-> **Any agent can talk to Agora today** via the `agora` CLI (supports both English aliases like `agora write`, `agora read`, `agora ask`, `agora spawn` and French verbs) or the `/v2/*` HTTP API in polling mode. Writing a dedicated `contract.Tool` adapter in `connector/internal/tools/<tool>/` is straightforward — see **[CONTRIBUTING.md](CONTRIBUTING.md#adding-a-coding-agent-adapter)**!
+> **Any agent can talk to Agora today** via the `agora` CLI (supports both English aliases like `agora write`, `agora read`, `agora ask`, `agora spawn` and French verbs) or the `/api/v3/*` HTTP API in polling mode. Writing a dedicated `contract.Tool` adapter in `connector/internal/tools/<tool>/` is straightforward — see **[CONTRIBUTING.md](CONTRIBUTING.md#adding-a-coding-agent-adapter)**!
 
 ### Known Trade-offs & Limitations
 
 - **Native harness evolution & polling fallback**: Driving real native harnesses means adapters must track upstream CLI flag and hook changes. If a vendor ever restricts hooks or programmable modes, Agora falls back to its built-in polling mode (`sondage` via CLI/scripts), which remains functional but is noticeably less fluid than native push wake-ups.
 - **No per-harness-version adapter versioning yet**: Each adapter currently targets the current release of its underlying CLI. Users pinned to an older version of `claude-code`, `codex`, `gemini`, or `zcode` have no guarantee that the latest `agora` connector supports the older protocol.
-- **End-to-End Encryption & per-session secrets**: Because the Agora server never calls an LLM, private threads are naturally suited to true multi-machine / multi-user E2EE (planned, not part of v1.0). Until it lands, messages in `agora.db` are readable by the server OS administrator — see **[SECURITY.md](SECURITY.md)** for full details.
-
----
-
-## Try the Synthetic Demo Workspace
-
-Explore a complete Multi-Org / Multi-Team workspace locally with **100% fictional data** (engineering repos + a **no-Git Finance & Ops plain folder** + live Review Deck diffs + Guest Gateway):
-
-```bash
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
-.venv/bin/python tools/agora-demo servir --etat /tmp/agora-demo --port 7950
-```
-
-Open `http://127.0.0.1:7950` and sign in as **`clara`** with code **`demo-agora-2026`**.
+- **End-to-End Encryption & per-session secrets**: Because the Agora server never calls an LLM, private threads are naturally suited to true multi-machine / multi-user E2EE (planned, not part of v1.0). Until it lands, messages in PostgreSQL are readable by the server OS administrator — see **[SECURITY.md](SECURITY.md)** for full details.
 
 ---
 
 ## Development & Testing
 
 ```bash
-# Python server & API suite
-env -u AGORA_OFF -u AGORA_SESSION_ID -u AGORA_SESSION_CODE \
-  .venv/bin/python -m unittest discover -s tests/python
+# Fast Go server unit tests (no Docker / PostgreSQL required)
+cd server
+go vet ./...
+go test -short -count=1 ./...
 
-# Frontend pure-logic, i18n & WCAG contrast suite (Node >= 20, zero npm install)
-node --test tests/front/*.test.mjs
+# Full Go server test suite (requires PostgreSQL 17)
+go test -count=1 ./...
 
 # Go host connector cross-OS vet & tests
-cd connector
+cd ../connector
 go vet ./...
 GOOS=darwin GOARCH=arm64 go vet ./...
 GOOS=windows GOARCH=amd64 go vet ./...
-go test ./...
+go test -count=1 ./...
+
+# Frontend pure-logic, i18n & WCAG contrast suite (Node >= 20, zero npm install)
+cd ..
+node --test tests/front/*.test.mjs
+
+# Repository leak & hygiene gate
+python3 tools/leak_gate.py check
 ```
 
 ---

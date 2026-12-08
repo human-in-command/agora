@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -243,12 +244,27 @@ func (s *ProjectsService) sessionMatchesRepo(ctx context.Context, actor domain.A
 	}
 	var cwds []string
 	if actor.SessionID > 0 {
-		cwd, err := s.repo.GetSessionCWD(ctx, actor.SessionID)
+		sc, err := s.repo.GetSessionRepoContext(ctx, actor.SessionID)
 		if err != nil {
-			return false, fmt.Errorf("get session cwd: %w", err)
+			return false, fmt.Errorf("get session repo context: %w", err)
 		}
-		if cwd != "" {
-			cwds = append(cwds, cwd)
+		// A session already linked to this repository (directly or through a merge) matches
+		// whatever directory it runs in, including a git worktree.
+		if sc.RepositoryID != nil {
+			if *sc.RepositoryID == repo.ID {
+				return true, nil
+			}
+			if linked, err := s.repo.GetRepository(ctx, *sc.RepositoryID); err == nil {
+				if active, err := s.resolveActiveRepository(ctx, linked); err == nil && active.ID == repo.ID {
+					return true, nil
+				}
+			}
+		}
+		// The main git root comes first: a worktree directory has an ephemeral path.
+		for _, c := range []string{sc.RepoRoot, sc.CWD} {
+			if strings.TrimSpace(c) != "" {
+				cwds = append(cwds, c)
+			}
 		}
 	}
 	paths := make([]string, 0, len(presences))
@@ -286,6 +302,20 @@ func (s *ProjectsService) hydrateSingle(ctx context.Context, repo domain.Reposit
 	if err != nil {
 		return ProjectView{}, err
 	}
+
+	if err := s.markPresencesOnline(ctx, repo.OwnerUserID, now, presences); err != nil {
+		return ProjectView{}, err
+	}
+	since := now.Add(-time.Duration(domain.ProjectActiveWindowDays) * 24 * time.Hour)
+	actRows, err := s.repo.ListOwnerAgentActivity(ctx, repo.OwnerUserID, since)
+	if err != nil {
+		return ProjectView{}, err
+	}
+	actThreads, err := s.repo.ListOwnerAgentThreads(ctx, repo.OwnerUserID, since)
+	if err != nil {
+		return ProjectView{}, err
+	}
+	activity := repoActivity(repo, presences, actRows, actThreads, now)
 
 	var currentSheet *domain.RepositorySheetVersion
 	var versions []domain.RepositorySheetVersion
@@ -330,6 +360,7 @@ func (s *ProjectsService) hydrateSingle(ctx context.Context, repo domain.Reposit
 		OpenAlerts:      alerts,
 		OpenDrifts:      drifts,
 		Mandate:         mandate,
+		Activity:        activity,
 		Stale:           domain.IsSheetStale(modifiedAt, repo.VerifiedAt, now, repo.CurrentVersion),
 		ShowableOutside: domain.IsShowableOutside(repo.CurrentVersion, preflightOK, title, repo.Mark),
 		ZDRRequired:     domain.ComputeZDRRequired(presences, zdrChoices),
@@ -345,20 +376,50 @@ func (s *ProjectsService) preflightOptions(ctx context.Context, ownerUserID int6
 	if err != nil {
 		return domain.PreflightOptions{}, err
 	}
-	otherNames := make([]string, 0, len(repos))
-	otherKeys := make([]string, 0, len(repos))
-	forgeHosts := make([]string, 0, len(repos))
-	for _, r := range repos {
-		if r.ID != ownRepo.ID {
-			otherNames = append(otherNames, r.DisplayName)
-			otherKeys = append(otherKeys, r.CanonicalKey)
+	aliasesMap, err := s.repo.ListKeyAliasesForOwner(ctx, ownerUserID)
+	if err != nil {
+		return domain.PreflightOptions{}, err
+	}
+	forgeAliases, err := s.repo.ListForgeAliases(ctx, ownerUserID)
+	if err != nil {
+		return domain.PreflightOptions{}, err
+	}
+	hostSet := map[string]bool{}
+	for _, f := range forgeAliases {
+		hostSet[f.AliasHost] = true
+		hostSet[f.CanonicalHost] = true
+	}
+	addHost := func(key string) {
+		if strings.HasPrefix(key, "local:") {
+			return
 		}
-		if !strings.HasPrefix(r.CanonicalKey, "local:") {
-			if host, _, ok := strings.Cut(r.CanonicalKey, "/"); ok && host != "" {
-				forgeHosts = append(forgeHosts, host)
-			}
+		if host, _, ok := strings.Cut(key, "/"); ok && host != "" {
+			hostSet[host] = true
 		}
 	}
+	otherNames := make([]string, 0, len(repos))
+	otherKeys := make([]string, 0, len(repos))
+	for _, r := range repos {
+		addHost(r.CanonicalKey)
+		if r.ID == ownRepo.ID {
+			continue
+		}
+		otherNames = append(otherNames, r.DisplayName)
+		if !strings.HasPrefix(r.CanonicalKey, "local:") {
+			otherKeys = append(otherKeys, r.CanonicalKey)
+		}
+		for _, ak := range aliasesMap[r.ID] {
+			if !strings.HasPrefix(ak, "local:") {
+				otherKeys = append(otherKeys, ak)
+			}
+			addHost(ak)
+		}
+	}
+	forgeHosts := make([]string, 0, len(hostSet))
+	for h := range hostSet {
+		forgeHosts = append(forgeHosts, h)
+	}
+	sort.Strings(forgeHosts)
 	machineNames := make([]string, 0, len(machines))
 	for _, m := range machines {
 		machineNames = append(machineNames, m.Name)
@@ -370,6 +431,176 @@ func (s *ProjectsService) preflightOptions(ctx context.Context, ownerUserID int6
 		ForgeHosts:        forgeHosts,
 		OtherKeys:         otherKeys,
 	}, nil
+}
+
+// markPresencesOnline sets MachineOnline on each presence from the owner's machine liveness.
+func (s *ProjectsService) markPresencesOnline(ctx context.Context, ownerUserID int64, now time.Time, groups ...[]domain.RepositoryPresence) error {
+	live, err := s.repo.ListOwnerMachineLiveness(ctx, ownerUserID)
+	if err != nil {
+		return err
+	}
+	for _, g := range groups {
+		for i := range g {
+			l, ok := live[g[i].MachineID]
+			g[i].MachineOnline = ok && domain.IsMachineOnline(l, now, domain.MachineConnectorWindow, domain.MachineSessionWindow)
+		}
+	}
+	return nil
+}
+
+// repoActivity scores a repository's activity over the 30-day window from the agents matching it
+// and the threads those agents joined.
+func repoActivity(repo domain.Repository, presences []domain.RepositoryPresence, rows []domain.AgentActivityRow, threads []domain.AgentThreadRow, now time.Time) domain.ProjectActivity {
+	paths := make([]string, 0, len(presences))
+	for _, p := range presences {
+		if p.ArchivedAt == nil {
+			paths = append(paths, p.Path)
+		}
+	}
+	var matched []domain.AgentActivityRow
+	agentIDs := map[int64]bool{}
+	for _, ar := range rows {
+		if domain.AgentMatchesRepository(ar.Repo, ar.SessionCWDs, repo.DisplayName, paths) {
+			matched = append(matched, ar)
+			agentIDs[ar.AgentID] = true
+		}
+	}
+	var th []domain.ProjectThreadActivity
+	for _, t := range threads {
+		if agentIDs[t.AgentID] {
+			th = append(th, domain.ProjectThreadActivity{ThreadID: t.ThreadID, State: t.State, LastActivityAt: t.LastActivityAt})
+		}
+	}
+	return domain.ComputeProjectActivity(matched, th, now)
+}
+
+// forgeAliasMap returns the owner's forge host aliases as alias -> canonical host.
+func (s *ProjectsService) forgeAliasMap(ctx context.Context, ownerUserID int64) (map[string]string, error) {
+	rows, err := s.repo.ListForgeAliases(ctx, ownerUserID)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]string, len(rows))
+	for _, f := range rows {
+		out[f.AliasHost] = f.CanonicalHost
+	}
+	return out, nil
+}
+
+// resolveActiveRepository follows merge links (up to 5 hops) to the active repository.
+func (s *ProjectsService) resolveActiveRepository(ctx context.Context, repo domain.Repository) (domain.Repository, error) {
+	seen := 0
+	for repo.MergedIntoID != nil && seen < 5 {
+		next, err := s.repo.GetRepository(ctx, *repo.MergedIntoID)
+		if err != nil {
+			if errors.Is(err, domain.ErrNotFound) {
+				return repo, nil
+			}
+			return repo, err
+		}
+		repo = next
+		seen++
+	}
+	return repo, nil
+}
+
+// escalateOverdueDisputes lazily raises a dispute_unanswered alert for every sheet that has
+// stayed disputed for ProjectDisputeEscalationDays or more (once per dispute timestamp).
+func (s *ProjectsService) escalateOverdueDisputes(ctx context.Context, ownerUserID int64, now time.Time) error {
+	repos, err := s.repo.ListDisputedRepositories(ctx, ownerUserID)
+	if err != nil {
+		return err
+	}
+	for _, r := range repos {
+		if !domain.IsDisputeOverdue(r.Mark, r.MarkAt, now) {
+			continue
+		}
+		exists, err := s.repo.HasDisputeAlertFor(ctx, r.ID, *r.MarkAt)
+		if err != nil {
+			return err
+		}
+		if exists {
+			continue
+		}
+		var base *int
+		if r.CurrentVersion > 0 {
+			v := r.CurrentVersion
+			base = &v
+		}
+		at := *r.MarkAt
+		if _, err := s.repo.CreateAlert(ctx, domain.RepositoryAlert{
+			OwnerUserID:  ownerUserID,
+			RepositoryID: r.ID,
+			Kind:         "dispute_unanswered",
+			BaseVersion:  base,
+			ActorLabel:   r.MarkBy,
+			Reason:       r.MarkReason,
+			Diff:         []domain.SheetDiffEntry{},
+			DisputeAt:    &at,
+			CreatedAt:    now,
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ForYouAlert is an open sheet alert enriched for the owner's For You screen.
+type ForYouAlert struct {
+	Alert       domain.RepositoryAlert
+	DisplayName string
+	BaseAuthor  *string
+	NewAuthor   *string
+}
+
+// ForYouAlerts escalates overdue disputes, then lists the owner's open sheet alerts with the
+// authors of the base and new versions.
+func (s *ProjectsService) ForYouAlerts(ctx context.Context, userID int64) ([]ForYouAlert, error) {
+	if userID <= 0 {
+		return []ForYouAlert{}, nil
+	}
+	now := s.clock.Now().UTC()
+	if err := s.escalateOverdueDisputes(ctx, userID, now); err != nil {
+		return nil, err
+	}
+	byRepo, err := s.repo.ListOpenAlertsForOwner(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	out := []ForYouAlert{}
+	for repoID, alerts := range byRepo {
+		repo, err := s.repo.GetRepository(ctx, repoID)
+		if err != nil {
+			return nil, err
+		}
+		if repo.MergedIntoID != nil {
+			continue
+		}
+		for _, a := range alerts {
+			item := ForYouAlert{Alert: a, DisplayName: repo.DisplayName}
+			author := func(v *int) *string {
+				if v == nil {
+					return nil
+				}
+				ver, err := s.repo.GetSheetVersion(ctx, repoID, *v)
+				if err != nil {
+					return nil
+				}
+				l := ver.AuthorLabel
+				return &l
+			}
+			item.BaseAuthor = author(a.BaseVersion)
+			item.NewAuthor = author(a.NewVersion)
+			out = append(out, item)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].Alert.CreatedAt.Equal(out[j].Alert.CreatedAt) {
+			return out[i].Alert.CreatedAt.After(out[j].Alert.CreatedAt)
+		}
+		return out[i].Alert.ID > out[j].Alert.ID
+	})
+	return out, nil
 }
 
 // -- Project CRUD, search & who-handles --------------------------------------
@@ -384,6 +615,9 @@ func (s *ProjectsService) ListProjects(ctx context.Context, actor domain.Actor, 
 		return ProjectListView{Items: []ProjectView{}, Count: 0}, nil
 	}
 	now := s.clock.Now().UTC()
+	if err := s.escalateOverdueDisputes(ctx, actor.UserID, now); err != nil {
+		return ProjectListView{}, err
+	}
 	repos, err := s.repo.ListRepositories(ctx, actor.UserID, false)
 	if err != nil {
 		return ProjectListView{}, err
@@ -421,9 +655,19 @@ func (s *ProjectsService) ListProjects(ctx context.Context, actor domain.Actor, 
 		return ProjectListView{}, err
 	}
 
+	actThreads, err := s.repo.ListOwnerAgentThreads(ctx, actor.UserID, now.Add(-time.Duration(domain.ProjectActiveWindowDays)*24*time.Hour))
+	if err != nil {
+		return ProjectListView{}, err
+	}
+	liveness, err := s.repo.ListOwnerMachineLiveness(ctx, actor.UserID)
+	if err != nil {
+		return ProjectListView{}, err
+	}
+
 	filterStatus := strings.ToLower(strings.TrimSpace(status))
 	type scoredView struct {
 		score int
+		rel   int
 		view  ProjectView
 	}
 	var scored []scoredView
@@ -447,13 +691,11 @@ func (s *ProjectsService) ListProjects(ctx context.Context, actor domain.Actor, 
 				paths = append(paths, p.Path)
 			}
 		}
-		var matchedRows []domain.AgentActivityRow
-		for _, ar := range activityRows {
-			if domain.AgentMatchesRepository(ar.Repo, ar.SessionCWDs, r.DisplayName, paths) {
-				matchedRows = append(matchedRows, ar)
-			}
+		for k := range pres {
+			l, ok := liveness[pres[k].MachineID]
+			pres[k].MachineOnline = ok && domain.IsMachineOnline(l, now, domain.MachineConnectorWindow, domain.MachineSessionWindow)
 		}
-		act := domain.ComputeProjectActivity(matchedRows, nil, now)
+		act := repoActivity(r, pres, activityRows, actThreads, now)
 
 		var modAt *time.Time
 		title := ""
@@ -471,6 +713,7 @@ func (s *ProjectsService) ListProjects(ctx context.Context, actor domain.Actor, 
 		}
 		scored = append(scored, scoredView{
 			score: qScore + domain.ActivityBoost(act.Score),
+			rel:   qScore,
 			view: ProjectView{
 				Repository:      r,
 				KeyAliases:      aliasesMap[r.ID],
@@ -487,14 +730,44 @@ func (s *ProjectsService) ListProjects(ctx context.Context, actor domain.Actor, 
 		})
 	}
 
-	if strings.TrimSpace(query) != "" {
-		sort.Slice(scored, func(i, j int) bool {
-			if scored[i].score != scored[j].score {
-				return scored[i].score > scored[j].score
-			}
-			return strings.ToLower(scored[i].view.Repository.DisplayName) < strings.ToLower(scored[j].view.Repository.DisplayName)
-		})
+	hasQuery := strings.TrimSpace(query) != ""
+	statusRank := func(v ProjectView) int {
+		if v.Repository.Status == "active" {
+			return 0
+		}
+		return 1
 	}
+	lastTS := func(v ProjectView) int64 {
+		if v.Activity.LastActivityAt == nil {
+			return 0
+		}
+		return v.Activity.LastActivityAt.Unix()
+	}
+	sort.SliceStable(scored, func(i, j int) bool {
+		a, b := scored[i], scored[j]
+		if ra, rb := statusRank(a.view), statusRank(b.view); ra != rb {
+			return ra < rb
+		}
+		if hasQuery {
+			if a.score != b.score {
+				return a.score > b.score
+			}
+			if a.rel != b.rel {
+				return a.rel > b.rel
+			}
+			if a.view.Activity.Score != b.view.Activity.Score {
+				return a.view.Activity.Score > b.view.Activity.Score
+			}
+		} else {
+			if a.view.Activity.Score != b.view.Activity.Score {
+				return a.view.Activity.Score > b.view.Activity.Score
+			}
+			if la, lb := lastTS(a.view), lastTS(b.view); la != lb {
+				return la > lb
+			}
+		}
+		return strings.ToLower(a.view.Repository.DisplayName) < strings.ToLower(b.view.Repository.DisplayName)
+	})
 
 	items := make([]ProjectView, 0, len(scored))
 	for _, sv := range scored {
@@ -550,12 +823,23 @@ func (s *ProjectsService) CreateProject(ctx context.Context, actor domain.Actor,
 	if machineName == "" {
 		machineName = actor.MachineName
 	}
-	canonicalKey := domain.NormalizeRemote(in.Remote, nil)
+	forgeMap, err := s.forgeAliasMap(ctx, actor.UserID)
+	if err != nil {
+		return ProjectView{}, err
+	}
+	canonicalKey := ""
+	if strings.TrimSpace(in.Remote) != "" {
+		canonicalKey = domain.NormalizeRemote(in.Remote, forgeMap)
+	}
 	if canonicalKey == "" {
 		canonicalKey = domain.FallbackRepoKey(machineName, in.Path)
 	}
 	if canonicalKey == "" {
-		canonicalKey = "manual:" + strings.ToLower(displayName)
+		m := strings.ToLower(machineName)
+		if m == "" {
+			m = "manual"
+		}
+		canonicalKey = "local:" + m + ":" + strings.ToLower(displayName)
 	}
 	if len(canonicalKey) > domain.ProjectCanonicalKeyMax {
 		canonicalKey = canonicalKey[:domain.ProjectCanonicalKeyMax]
@@ -686,7 +970,7 @@ func (s *ProjectsService) WhoHandles(ctx context.Context, actor domain.Actor, to
 		}
 		for _, p := range item.Presences {
 			if p.ArchivedAt == nil {
-				entry.Machines = append(entry.Machines, domain.RepoMachineSummary{Machine: p.MachineName})
+				entry.Machines = append(entry.Machines, domain.RepoMachineSummary{Machine: p.MachineName, Online: p.MachineOnline})
 			}
 		}
 		entries = append(entries, entry)
@@ -726,6 +1010,10 @@ func (s *ProjectsService) ProjectsSummary(ctx context.Context, actor domain.Acto
 		return nil, err
 	}
 
+	liveness, err := s.repo.ListOwnerMachineLiveness(ctx, actor.UserID)
+	if err != nil {
+		return nil, err
+	}
 	filterStatus := strings.ToLower(strings.TrimSpace(status))
 	if filterStatus == "" {
 		filterStatus = "active"
@@ -738,6 +1026,10 @@ func (s *ProjectsService) ProjectsSummary(ctx context.Context, actor domain.Acto
 			continue
 		}
 		pres := presencesMap[r.ID]
+		for k := range pres {
+			l, ok := liveness[pres[k].MachineID]
+			pres[k].MachineOnline = ok && domain.IsMachineOnline(l, now, domain.MachineConnectorWindow, domain.MachineSessionWindow)
+		}
 		if filterMachine != "" {
 			matched := false
 			for _, p := range pres {
@@ -917,6 +1209,13 @@ func (s *ProjectsService) WriteSheet(ctx context.Context, actor domain.Actor, re
 		if err := s.repo.UpdateRepositorySheetMeta(txCtx, repo.ID, nextVersion, status, true, now); err != nil {
 			return err
 		}
+		var supersede []string // nil resolves every open alert (a human edit settles them all)
+		if authorKind != "human" {
+			supersede = []string{"dispute_unanswered"}
+		}
+		if _, err := s.repo.ResolveOpenAlertsForRepo(txCtx, repo.ID, actorAuthorLabel(actor), "superseded", supersede, now); err != nil {
+			return err
+		}
 		if _, err := s.repo.ResolveOpenDriftsForRepo(txCtx, repo.ID, actorAuthorLabel(actor), "sheet_updated", now); err != nil {
 			return err
 		}
@@ -957,6 +1256,13 @@ func (s *ProjectsService) VerifySheet(ctx context.Context, actor domain.Actor, r
 			apiv3.CodeNotRepositorySession,
 			fmt.Sprintf("This session is not declared on project `%s` and cannot verify its sheet.", repo.DisplayName),
 			"Verify the sheet from a session working in this project or from the web interface.",
+		)
+	}
+	if repo.CurrentVersion <= 0 {
+		return ProjectView{}, domain.Conflict(
+			apiv3.CodeNoVersion,
+			fmt.Sprintf("Project `%s` has no sheet to verify yet.", repo.DisplayName),
+			"Write a first sheet version before verifying it.",
 		)
 	}
 	now := s.clock.Now().UTC()
@@ -1035,6 +1341,10 @@ func (s *ProjectsService) GetVersion(ctx context.Context, actor domain.Actor, re
 
 // RestoreVersion restores an older sheet version as a new version (operator only).
 func (s *ProjectsService) RestoreVersion(ctx context.Context, actor domain.Actor, repoID int64, version int, reason string) (ProjectView, error) {
+	return s.restoreVersion(ctx, actor, repoID, version, reason, true)
+}
+
+func (s *ProjectsService) restoreVersion(ctx context.Context, actor domain.Actor, repoID int64, version int, reason string, resolveAlerts bool) (ProjectView, error) {
 	if ref := domain.CheckHumanOperatorOnly(actor, apiv3.CodeNotOperator, "Only the human operator can restore a previous sheet version.", "Use the web interface to restore a sheet version."); ref != nil {
 		return ProjectView{}, ref
 	}
@@ -1049,7 +1359,21 @@ func (s *ProjectsService) RestoreVersion(ctx context.Context, actor domain.Actor
 		}
 		return ProjectView{}, err
 	}
+	opts, err := s.preflightOptions(ctx, repo.OwnerUserID, repo)
+	if err != nil {
+		return ProjectView{}, err
+	}
+	issues := domain.CheckSheetPreflight(domain.ProjectShowableSheet(&oldVer), opts)
+	if issues == nil {
+		issues = []domain.PreflightIssue{}
+	}
+	preflightOK := len(issues) == 0 && strings.TrimSpace(oldVer.Title) != ""
 	now := s.clock.Now().UTC()
+	label := actorAuthorLabel(actor)
+	note := strings.TrimSpace(reason)
+	if note == "" {
+		note = fmt.Sprintf("Restored from v%d", version)
+	}
 	restoredFrom := oldVer.Version
 	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
 		nextVer := repo.CurrentVersion + 1
@@ -1066,16 +1390,31 @@ func (s *ProjectsService) RestoreVersion(ctx context.Context, actor domain.Actor
 			References:       oldVer.References,
 			ProjectKey:       oldVer.ProjectKey,
 			AuthorKind:       "human",
-			AuthorLabel:      actorAuthorLabel(actor),
-			Reason:           strings.TrimSpace(reason),
-			PreflightOK:      oldVer.PreflightOK,
-			PreflightIssues:  oldVer.PreflightIssues,
+			AuthorLabel:      label,
+			Reason:           note,
+			PreflightOK:      preflightOK,
+			PreflightIssues:  issues,
 			RestoredFrom:     &restoredFrom,
 			CreatedAt:        now,
 		}); err != nil {
 			return err
 		}
-		return s.repo.UpdateRepositorySheetMeta(txCtx, repo.ID, nextVer, oldVer.Status, true, now)
+		if err := s.repo.UpdateRepositorySheetMeta(txCtx, repo.ID, nextVer, oldVer.Status, true, now); err != nil {
+			return err
+		}
+		if !preflightOK {
+			markReason := fmt.Sprintf("Restored from v%d with %d pre-flight issue(s) or empty title", version, len(issues))
+			if err := s.repo.MarkRepository(txCtx, repo.ID, "to_review", markReason, label, now); err != nil {
+				return err
+			}
+		}
+		if resolveAlerts {
+			if _, err := s.repo.ResolveOpenAlertsForRepo(txCtx, repo.ID, label, "superseded", nil, now); err != nil {
+				return err
+			}
+		}
+		_, err := s.repo.ResolveOpenDriftsForRepo(txCtx, repo.ID, label, "sheet_updated", now)
+		return err
 	})
 	if err != nil {
 		return ProjectView{}, err
@@ -1140,12 +1479,43 @@ func (s *ProjectsService) ResolveAlert(ctx context.Context, actor domain.Actor, 
 	default:
 		return domain.RepositoryAlert{}, domain.InvalidInput(apiv3.CodeInvalidField, "action must be keep or restore.", "Send keep or restore.")
 	}
-	if act == "restore" && alert.BaseVersion != nil {
-		if _, err := s.RestoreVersion(ctx, actor, alert.RepositoryID, *alert.BaseVersion, reason); err != nil {
+	now := s.clock.Now().UTC()
+	if act == "restore" {
+		if alert.BaseVersion == nil || alert.Kind == "dispute_unanswered" {
+			return domain.RepositoryAlert{}, domain.InvalidInput(
+				apiv3.CodeInvalidField,
+				"This alert has no previous version to restore.",
+				"Use `keep` or edit the project sheet directly.",
+			)
+		}
+		note := strings.TrimSpace(reason)
+		if note == "" {
+			note = fmt.Sprintf("Restored v%d from review alert", *alert.BaseVersion)
+		}
+		if _, err := s.restoreVersion(ctx, actor, alert.RepositoryID, *alert.BaseVersion, note, false); err != nil {
 			return domain.RepositoryAlert{}, err
 		}
+		return s.repo.ResolveAlert(ctx, alert.ID, actorAuthorLabel(actor), resolution, now)
 	}
-	return s.repo.ResolveAlert(ctx, alert.ID, actorAuthorLabel(actor), resolution, s.clock.Now().UTC())
+	var resolved domain.RepositoryAlert
+	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		var err error
+		resolved, err = s.repo.ResolveAlert(txCtx, alert.ID, actorAuthorLabel(actor), resolution, now)
+		if err != nil {
+			return err
+		}
+		if alert.Kind == "dispute_unanswered" {
+			repo, err := s.repo.GetRepository(txCtx, alert.RepositoryID)
+			if err != nil {
+				return err
+			}
+			if repo.Mark == "disputed" {
+				return s.repo.ClearRepositoryMark(txCtx, repo.ID, now)
+			}
+		}
+		return nil
+	})
+	return resolved, err
 }
 
 // -- Reversible merges -------------------------------------------------------
@@ -1185,6 +1555,15 @@ func (s *ProjectsService) DeclareSame(ctx context.Context, actor domain.Actor, f
 	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
 		var err error
 		merge, err = s.repo.MergeRepositories(txCtx, actor.UserID, target.ID, source.ID, actorAuthorLabel(actor), now)
+		if err != nil {
+			return err
+		}
+		// The absorbed repository no longer owns review items: close them with the merge.
+		label := actorAuthorLabel(actor)
+		if _, err := s.repo.ResolveOpenAlertsForRepo(txCtx, source.ID, label, "superseded", nil, now); err != nil {
+			return err
+		}
+		_, err = s.repo.ResolveOpenDriftsForRepo(txCtx, source.ID, label, "superseded", now)
 		return err
 	})
 	if err != nil {
@@ -1338,19 +1717,19 @@ func (s *ProjectsService) WriteMeasuredPresence(ctx context.Context, actor domai
 }
 
 // PushDrifts records a batch of collector-detected machine drifts.
-func (s *ProjectsService) PushDrifts(ctx context.Context, actor domain.Actor, in PushDriftsInput) ([]domain.RepositoryDrift, error) {
+func (s *ProjectsService) PushDrifts(ctx context.Context, actor domain.Actor, in PushDriftsInput) (PushDriftsResult, error) {
 	if ref := domain.CheckCollectorOnly(actor); ref != nil {
-		return nil, ref
+		return PushDriftsResult{}, ref
 	}
 	if len(in.Drifts) > domain.DriftBatchMax {
-		return nil, domain.InvalidInput(apiv3.CodeInvalidField, fmt.Sprintf("At most %d drifts per batch.", domain.DriftBatchMax), "Split the batch.")
+		return PushDriftsResult{}, domain.InvalidInput(apiv3.CodeInvalidField, fmt.Sprintf("At most %d drifts per batch.", domain.DriftBatchMax), "Split the batch.")
 	}
 	targetMachine := strings.TrimSpace(in.Machine)
 	if targetMachine == "" {
 		targetMachine = actor.MachineName
 	}
 	if !actor.MachineIsOperator && !strings.EqualFold(actor.MachineName, targetMachine) {
-		return nil, domain.Forbidden(
+		return PushDriftsResult{}, domain.Forbidden(
 			apiv3.CodeOtherMachine,
 			fmt.Sprintf("Machine `%s` cannot push drifts for `%s`.", actor.MachineName, targetMachine),
 			"Push drifts from the machine itself.",
@@ -1359,64 +1738,128 @@ func (s *ProjectsService) PushDrifts(ctx context.Context, actor domain.Actor, in
 	m, err := s.repo.FindMachineByName(ctx, actor.UserID, targetMachine)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
-			return nil, domain.NotFound(apiv3.CodeNoMachine, fmt.Sprintf("Unknown machine `%s`.", targetMachine), "Verify the machine name.")
+			return PushDriftsResult{}, domain.NotFound(apiv3.CodeNoMachine, fmt.Sprintf("Unknown machine `%s`.", targetMachine), "Verify the machine name.")
 		}
-		return nil, err
+		return PushDriftsResult{}, err
 	}
 
 	now := s.clock.Now().UTC()
-	recorded := make([]domain.RepositoryDrift, 0, len(in.Drifts))
+	forgeMap, err := s.forgeAliasMap(ctx, actor.UserID)
+	if err != nil {
+		return PushDriftsResult{}, err
+	}
+	res := PushDriftsResult{Machine: m.Name, Items: make([]PushDriftItem, 0, len(in.Drifts))}
 	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
-		for _, item := range in.Drifts {
+		for idx, item := range in.Drifts {
+			hasTarget := (item.RepositoryID != nil && *item.RepositoryID > 0) ||
+				strings.TrimSpace(item.DisplayName) != "" || strings.TrimSpace(item.CanonicalKey) != "" || strings.TrimSpace(item.Path) != ""
+			if !hasTarget {
+				return domain.InvalidInput(apiv3.CodeInvalidField,
+					fmt.Sprintf("drifts[%d] must identify a project via repository_id, display_name, canonical_key, or path.", idx),
+					"Provide at least one project identifier on each drift entry.")
+			}
 			norm, ref := domain.NormalizeDriftItem(item, now)
 			if ref != nil {
 				return ref
 			}
-			var repoID int64
-			if item.RepositoryID != nil && *item.RepositoryID > 0 {
-				repo, err := s.repo.GetRepository(txCtx, *item.RepositoryID)
-				if err != nil || repo.OwnerUserID != actor.UserID {
-					return domain.NeutralProjectNotFound(*item.RepositoryID)
-				}
-				repoID = repo.ID
-			} else if item.CanonicalKey != "" {
-				repo, ok, err := s.repo.GetRepositoryByCanonicalKey(txCtx, actor.UserID, item.CanonicalKey)
-				if err != nil {
-					return err
-				}
-				if !ok {
-					return domain.NeutralProjectNotFound(item.CanonicalKey)
-				}
-				repoID = repo.ID
-			} else if item.DisplayName != "" {
-				repo, ok, err := s.repo.GetRepositoryByName(txCtx, actor.UserID, item.DisplayName)
-				if err != nil {
-					return err
-				}
-				if !ok {
-					return domain.NeutralProjectNotFound(item.DisplayName)
-				}
-				repoID = repo.ID
-			} else {
-				return domain.InvalidInput(apiv3.CodeInvalidField, "Each drift must specify repository_id, canonical_key, or display_name.", "Include a repository identifier on each drift.")
-			}
-
-			norm.OwnerUserID = actor.UserID
-			norm.RepositoryID = repoID
-			norm.MachineID = m.ID
-			norm.CreatedAt = now
-			saved, err := s.repo.UpsertDrift(txCtx, norm)
+			repo, found, err := s.resolveCollectorTarget(txCtx, actor.UserID, m.ID, forgeMap, item)
 			if err != nil {
 				return err
 			}
-			recorded = append(recorded, saved)
+			if !found {
+				res.Ignored++
+				res.Items = append(res.Items, PushDriftItem{Status: "ignored", Fingerprint: norm.Fingerprint})
+				continue
+			}
+			norm.OwnerUserID = actor.UserID
+			norm.RepositoryID = repo.ID
+			norm.MachineID = m.ID
+			norm.CreatedAt = now
+			saved, isNew, err := s.repo.InsertDriftIfNew(txCtx, norm)
+			if err != nil {
+				return err
+			}
+			status := "deduplicated"
+			if isNew {
+				res.Created++
+				status = "created"
+			} else {
+				res.Deduplicated++
+			}
+			res.Items = append(res.Items, PushDriftItem{Status: status, Fingerprint: saved.Fingerprint, Drift: &saved, DisplayName: repo.DisplayName})
 		}
 		return nil
 	})
 	if err != nil {
-		return nil, err
+		return PushDriftsResult{}, err
 	}
-	return recorded, nil
+	return res, nil
+}
+
+// PushDriftsResult summarizes a pushed drift batch.
+type PushDriftsResult struct {
+	Machine      string
+	Created      int
+	Deduplicated int
+	Ignored      int
+	Items        []PushDriftItem
+}
+
+// PushDriftItem is the outcome of one pushed drift.
+type PushDriftItem struct {
+	Status      string
+	Fingerprint string
+	DisplayName string
+	Drift       *domain.RepositoryDrift
+}
+
+// resolveCollectorTarget finds the active repository a collector drift refers to.
+// An unknown target is reported as not found (never an error) so one unknown repository
+// does not abort the batch.
+func (s *ProjectsService) resolveCollectorTarget(ctx context.Context, ownerID, machineID int64, forgeMap map[string]string, item domain.DriftInput) (domain.Repository, bool, error) {
+	active := func(r domain.Repository) (domain.Repository, bool, error) {
+		r, err := s.resolveActiveRepository(ctx, r)
+		return r, err == nil, err
+	}
+	if item.RepositoryID != nil && *item.RepositoryID > 0 {
+		repo, err := s.repo.GetRepository(ctx, *item.RepositoryID)
+		if err != nil {
+			if errors.Is(err, domain.ErrNotFound) {
+				return domain.Repository{}, false, nil
+			}
+			return domain.Repository{}, false, err
+		}
+		if repo.OwnerUserID != ownerID {
+			return domain.Repository{}, false, nil
+		}
+		return active(repo)
+	}
+	if name := strings.TrimSpace(item.DisplayName); name != "" {
+		if repo, ok, err := s.repo.GetRepositoryByName(ctx, ownerID, name); err != nil {
+			return domain.Repository{}, false, err
+		} else if ok {
+			return repo, true, nil
+		}
+	}
+	if raw := strings.TrimSpace(item.CanonicalKey); raw != "" {
+		key := domain.NormalizeRemote(raw, forgeMap)
+		if key == "" {
+			key = raw
+		}
+		if repo, ok, err := s.repo.GetRepositoryByCanonicalKey(ctx, ownerID, key); err != nil {
+			return domain.Repository{}, false, err
+		} else if ok {
+			return active(repo)
+		}
+	}
+	if path := strings.TrimSpace(item.Path); path != "" {
+		if repo, ok, err := s.repo.GetRepositoryByPresencePath(ctx, ownerID, machineID, path); err != nil {
+			return domain.Repository{}, false, err
+		} else if ok {
+			return active(repo)
+		}
+	}
+	return domain.Repository{}, false, nil
 }
 
 // -- Thread sheet isolation --------------------------------------------------
@@ -1424,6 +1867,11 @@ func (s *ProjectsService) PushDrifts(ctx context.Context, actor domain.Actor, in
 // ListThreadSheets lists repository sheets for a thread.
 // Strictly returns zero sheets for guests (ActorGateway), liaisons, or non-owners.
 func (s *ProjectsService) ListThreadSheets(ctx context.Context, actor domain.Actor, threadID int64, isOperatorUI bool) (ThreadSheetsView, error) {
+	// Guests and unauthenticated actors NEVER receive any directory sheet, and must not
+	// be able to probe thread existence across the instance.
+	if actor.Kind == domain.ActorGateway || actor.UserID <= 0 {
+		return ThreadSheetsView{ThreadID: threadID, Items: []ThreadSheetItem{}, Count: 0}, nil
+	}
 	scope, err := s.repo.GetThreadScope(ctx, threadID)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
@@ -1432,12 +1880,12 @@ func (s *ProjectsService) ListThreadSheets(ctx context.Context, actor domain.Act
 		return ThreadSheetsView{}, err
 	}
 
-	// Guests, unauthenticated, or liaison sessions NEVER receive any directory sheet.
+	// Liaison sessions NEVER receive any directory sheet.
 	liaison, err := s.isLiaison(ctx, actor)
 	if err != nil {
 		return ThreadSheetsView{}, err
 	}
-	if actor.Kind == domain.ActorGateway || actor.UserID <= 0 || liaison {
+	if liaison {
 		return ThreadSheetsView{ThreadID: threadID, Items: []ThreadSheetItem{}, Count: 0}, nil
 	}
 	if !isOperatorUI && scope.OwnerUserID != nil && *scope.OwnerUserID != actor.UserID {
@@ -1481,9 +1929,9 @@ func (s *ProjectsService) ListThreadSheets(ctx context.Context, actor domain.Act
 	if err != nil {
 		return ThreadSheetsView{}, err
 	}
-	repoByID := make(map[int64]domain.Repository, len(ownerRepos))
-	for _, r := range ownerRepos {
-		repoByID[r.ID] = r
+	forgeMap, err := s.forgeAliasMap(ctx, actor.UserID)
+	if err != nil {
+		return ThreadSheetsView{}, err
 	}
 
 	type presentEntry struct {
@@ -1497,31 +1945,13 @@ func (s *ProjectsService) ListThreadSheets(ctx context.Context, actor domain.Act
 		if p.OwnerUserID == nil || *p.OwnerUserID != actor.UserID {
 			continue
 		}
-		var matched *domain.Repository
-		if p.SessionRepoID != nil {
-			if r, ok := repoByID[*p.SessionRepoID]; ok {
-				cp := r
-				matched = &cp
-			}
+		switch strings.ToLower(p.AgentType) {
+		case "humain", "human", "application", "invite", "guest":
+			continue
 		}
-		if matched == nil {
-			var cwds []string
-			if p.SessionCWD != "" {
-				cwds = []string{p.SessionCWD}
-			}
-			for _, r := range ownerRepos {
-				paths := make([]string, 0, len(presMap[r.ID]))
-				for _, pr := range presMap[r.ID] {
-					if pr.ArchivedAt == nil {
-						paths = append(paths, pr.Path)
-					}
-				}
-				if domain.AgentMatchesRepository(p.Repo, cwds, r.DisplayName, paths) {
-					cp := r
-					matched = &cp
-					break
-				}
-			}
+		matched, err := s.resolveRepoForParticipant(ctx, p, actor.UserID, forgeMap, ownerRepos, presMap)
+		if err != nil {
+			return ThreadSheetsView{}, err
 		}
 		if matched == nil {
 			continue
@@ -1603,11 +2033,15 @@ func (s *ProjectsService) SetThreadSheetVisibility(ctx context.Context, actor do
 	if ref != nil {
 		return domain.ThreadSheetVisibility{}, ref
 	}
-	if _, err := s.repo.GetThreadScope(ctx, threadID); err != nil {
+	scope, err := s.repo.GetThreadScope(ctx, threadID)
+	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
 			return domain.ThreadSheetVisibility{}, domain.NotFound(apiv3.CodeNotFound, "Thread not found.", "Check the thread identifier.")
 		}
 		return domain.ThreadSheetVisibility{}, err
+	}
+	if scope.OwnerUserID != nil && *scope.OwnerUserID != actor.UserID && !actor.CanAdmin() {
+		return domain.ThreadSheetVisibility{}, domain.NotFound(apiv3.CodeNotFound, "Thread not found.", "Check the thread identifier.")
 	}
 	repo, _, err := s.loadOwnerRepo(ctx, actor, repoID)
 	if err != nil {
@@ -1627,14 +2061,70 @@ func (s *ProjectsService) SetThreadSheetVisibility(ctx context.Context, actor do
 
 // ListServices lists the owner's services (draft, published, withdrawn).
 func (s *ProjectsService) ListServices(ctx context.Context, actor domain.Actor, repoID *int64, state string) ([]domain.PublishedService, error) {
+	state = strings.ToLower(strings.TrimSpace(state))
+	if state != "" && !domain.ValidServiceStates[state] {
+		return nil, domain.InvalidInput(
+			apiv3.CodeInvalidField,
+			"state must be one of draft, published, withdrawn.",
+			"Filter by draft, published, or withdrawn.",
+			apiv3.FieldProblem{Name: "state", Problem: "invalid"},
+		)
+	}
+	if actor.Kind == domain.ActorGateway {
+		return []domain.PublishedService{}, nil
+	}
 	liaison, err := s.isLiaison(ctx, actor)
 	if err != nil {
 		return nil, err
 	}
-	if liaison || actor.UserID <= 0 || actor.Kind == domain.ActorGateway {
+	now := s.clock.Now().UTC()
+	if liaison {
+		if state != "" && state != "published" {
+			return []domain.PublishedService{}, nil
+		}
+		teamTargets, linkTargets, err := s.repo.ListLiaisonAudiences(ctx, actor.SessionID, now)
+		if err != nil {
+			return nil, err
+		}
+		rows, err := s.repo.ListPublishedServicesForAudiences(ctx, teamTargets, linkTargets, 0)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]domain.PublishedService, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, domain.ProjectExternalService(r))
+		}
+		return out, nil
+	}
+	if actor.UserID <= 0 {
 		return []domain.PublishedService{}, nil
 	}
-	return s.repo.ListPublishedServices(ctx, actor.UserID, repoID, strings.ToLower(strings.TrimSpace(state)))
+	own, err := s.repo.ListPublishedServices(ctx, actor.UserID, repoID, state)
+	if err != nil {
+		return nil, err
+	}
+	out := append([]domain.PublishedService{}, own...)
+	if repoID == nil && (state == "" || state == "published") {
+		teams, err := s.repo.ListUserTeams(ctx, actor.UserID)
+		if err != nil {
+			return nil, err
+		}
+		var targets []string
+		for _, t := range teams {
+			targets = append(targets, strconv.FormatInt(t.ID, 10))
+			if t.Name != "" {
+				targets = append(targets, t.Name)
+			}
+		}
+		ext, err := s.repo.ListPublishedServicesForAudiences(ctx, targets, nil, actor.UserID)
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range ext {
+			out = append(out, domain.ProjectExternalService(r))
+		}
+	}
+	return out, nil
 }
 
 // CreateServiceDraft creates a new service in draft state.
@@ -1830,4 +2320,55 @@ func (s *ProjectsService) RevokeMandate(ctx context.Context, actor domain.Actor,
 		return ProjectView{}, domain.NotFound(apiv3.CodeNotFound, "No active mandate exists for this project.", "Grant a mandate before revoking it.")
 	}
 	return s.hydrateSingle(ctx, repo, true)
+}
+
+// resolveRepoForParticipant resolves the owner's active repository a thread participant works in:
+// the session's linked repository, then its normalized remote (through key aliases), then its
+// main git root and directory against declared presences, and finally the agent/slug fallback.
+func (s *ProjectsService) resolveRepoForParticipant(ctx context.Context, p ports.ThreadParticipantRepoInfo, ownerID int64, forgeMap map[string]string, ownerRepos []domain.Repository, presMap map[int64][]domain.RepositoryPresence) (*domain.Repository, error) {
+	if p.SessionRepoID != nil {
+		repo, err := s.repo.GetRepository(ctx, *p.SessionRepoID)
+		if err == nil && repo.OwnerUserID == ownerID {
+			active, err := s.resolveActiveRepository(ctx, repo)
+			return &active, err
+		}
+		if err != nil && !errors.Is(err, domain.ErrNotFound) {
+			return nil, err
+		}
+	}
+	if key := domain.NormalizeRemote(p.SessionRepoRemote, forgeMap); key != "" {
+		if repo, ok, err := s.repo.GetRepositoryByCanonicalKey(ctx, ownerID, key); err != nil {
+			return nil, err
+		} else if ok {
+			return &repo, nil
+		}
+	}
+	var cwds []string
+	for _, c := range []string{p.SessionRepoRoot, p.SessionCWD} {
+		c = strings.TrimSpace(c)
+		if c == "" {
+			continue
+		}
+		cwds = append(cwds, c)
+		if p.MachineID > 0 {
+			if repo, ok, err := s.repo.GetRepositoryByPresencePath(ctx, ownerID, p.MachineID, c); err != nil {
+				return nil, err
+			} else if ok {
+				return &repo, nil
+			}
+		}
+	}
+	for _, r := range ownerRepos {
+		paths := make([]string, 0, len(presMap[r.ID]))
+		for _, pr := range presMap[r.ID] {
+			if pr.ArchivedAt == nil {
+				paths = append(paths, pr.Path)
+			}
+		}
+		if domain.AgentMatchesRepository(p.Repo, cwds, r.DisplayName, paths) {
+			cp := r
+			return &cp, nil
+		}
+	}
+	return nil, nil
 }

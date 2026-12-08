@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -80,15 +82,236 @@ func (r *MessagingRepo) HasActiveAvailability(ctx context.Context, agentID, team
 	err := q.QueryRow(ctx, `
 		SELECT EXISTS (
 			SELECT 1
-			FROM availabilities
-			WHERE agent_id = $1
-			  AND team_id = $2
-			  AND revoked_at IS NULL
-			  AND (expires_at IS NULL OR expires_at > now())
+			FROM availabilities av
+			JOIN agents a ON a.id = av.agent_id
+			JOIN machines m ON m.id = a.machine_id
+			JOIN team_members tm ON tm.team_id = av.team_id AND tm.user_id = m.owner_user_id
+			JOIN teams team ON team.id = tm.team_id
+			LEFT JOIN memberships mb ON mb.organization_id = team.organization_id AND mb.user_id = tm.user_id
+			WHERE av.agent_id = $1
+			  AND av.team_id = $2
+			  AND av.revoked_at IS NULL
+			  AND (av.expires_at IS NULL OR av.expires_at > now())
+			  AND COALESCE(mb.role, 'member') <> 'guest'
 		)
 	`, agentID, teamID).Scan(&exists)
 	if err != nil {
 		return false, fmt.Errorf("check active availability (%d, %d): %w", agentID, teamID, err)
+	}
+	return exists, nil
+}
+
+func (r *MessagingRepo) HasActiveLiaisonAvailability(
+	ctx context.Context,
+	agentID, teamID int64,
+	sessionID *int64,
+	direction string,
+) (bool, error) {
+	if sessionID == nil || *sessionID <= 0 {
+		return false, nil
+	}
+	q := QuerierFromContext(ctx, r.pool)
+	var exists bool
+	err := q.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1
+			FROM availabilities av
+			JOIN agents a ON a.id = av.agent_id
+			JOIN machines m ON m.id = a.machine_id
+			JOIN team_members tm ON tm.team_id = av.team_id AND tm.user_id = m.owner_user_id
+			JOIN teams team ON team.id = tm.team_id
+			LEFT JOIN memberships mb ON mb.organization_id = team.organization_id AND mb.user_id = tm.user_id
+			WHERE av.agent_id = $1
+			  AND av.team_id = $2
+			  AND av.liaison_session_id = $3
+			  AND av.revoked_at IS NULL
+			  AND (av.expires_at IS NULL OR av.expires_at > now())
+			  AND COALESCE(mb.role, 'member') <> 'guest'
+			  AND (
+				$4 = '' OR $4 = 'any'
+				OR ($4 = 'open' AND av.direction IN ('open', 'both'))
+				OR ($4 = 'listen' AND av.direction IN ('listen', 'both'))
+			  )
+		)
+	`, agentID, teamID, *sessionID, direction).Scan(&exists)
+	if err != nil {
+		return false, fmt.Errorf("check active liaison availability (%d, %d, %d): %w", agentID, teamID, *sessionID, err)
+	}
+	return exists, nil
+}
+
+func (r *MessagingRepo) GetActiveListeningLiaison(
+	ctx context.Context,
+	agentID, teamID int64,
+) (sessionID *int64, sessionCode, sessionRole string, ended, found bool, err error) {
+	q := QuerierFromContext(ctx, r.pool)
+	var (
+		lsid      *int64
+		sCode     *string
+		sRole     *string
+		sEndedAt  *time.Time
+	)
+	qErr := q.QueryRow(ctx, `
+		SELECT av.liaison_session_id, s.code, s.role, s.ended_at
+		FROM availabilities av
+		JOIN agents a ON a.id = av.agent_id
+		JOIN machines m ON m.id = a.machine_id
+		JOIN team_members tm ON tm.team_id = av.team_id AND tm.user_id = m.owner_user_id
+		JOIN teams team ON team.id = tm.team_id
+		LEFT JOIN memberships mb ON mb.organization_id = team.organization_id AND mb.user_id = tm.user_id
+		LEFT JOIN sessions s ON s.id = av.liaison_session_id
+		WHERE av.agent_id = $1
+		  AND av.team_id = $2
+		  AND av.revoked_at IS NULL
+		  AND (av.expires_at IS NULL OR av.expires_at > now())
+		  AND av.direction IN ('listen', 'both')
+		  AND COALESCE(mb.role, 'member') <> 'guest'
+		LIMIT 1
+	`, agentID, teamID).Scan(&lsid, &sCode, &sRole, &sEndedAt)
+	if qErr != nil {
+		if errors.Is(qErr, pgx.ErrNoRows) {
+			return nil, "", "", false, false, nil
+		}
+		return nil, "", "", false, false, fmt.Errorf("get active listening liaison (%d, %d): %w", agentID, teamID, qErr)
+	}
+	if sCode != nil {
+		sessionCode = *sCode
+	}
+	if sRole != nil {
+		sessionRole = *sRole
+	}
+	return lsid, sessionCode, sessionRole, sEndedAt != nil, true, nil
+}
+
+func (r *MessagingRepo) ResolveTeamAvailabilityByID(
+	ctx context.Context,
+	availabilityID, teamID int64,
+) (domain.Agent, string, *int64, string, string, bool, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	var (
+		out         domain.Agent
+		resolvedMch string
+		lsid        *int64
+		sCode       *string
+		sRole       *string
+		sEndedAt    *time.Time
+	)
+	err := q.QueryRow(ctx, `
+		SELECT a.id, a.machine_id, a.agent_type, a.name, a.repo,
+		       COALESCE(a.user_id, m.owner_user_id), a.created_at, a.last_seen_at,
+		       m.name, av.liaison_session_id, s.code, s.role, s.ended_at
+		FROM availabilities av
+		JOIN agents a ON a.id = av.agent_id
+		JOIN machines m ON m.id = a.machine_id
+		JOIN team_members tm ON tm.team_id = av.team_id AND tm.user_id = m.owner_user_id
+		JOIN teams team ON team.id = tm.team_id
+		LEFT JOIN memberships mb ON mb.organization_id = team.organization_id AND mb.user_id = tm.user_id
+		LEFT JOIN sessions s ON s.id = av.liaison_session_id
+		WHERE av.id = $1
+		  AND av.team_id = $2
+		  AND av.revoked_at IS NULL
+		  AND (av.expires_at IS NULL OR av.expires_at > now())
+		  AND av.direction IN ('listen', 'both')
+		  AND m.retired_at IS NULL
+		  AND COALESCE(mb.role, 'member') <> 'guest'
+		LIMIT 1
+	`, availabilityID, teamID).Scan(
+		&out.ID, &out.MachineID, &out.AgentType, &out.Name, &out.Repo,
+		&out.UserID, &out.CreatedAt, &out.LastSeenAt,
+		&resolvedMch, &lsid, &sCode, &sRole, &sEndedAt,
+	)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domain.Agent{}, "", nil, "", "", false, domain.ErrNotFound
+		}
+		return domain.Agent{}, "", nil, "", "", false, fmt.Errorf("resolve availability %d (team %d): %w", availabilityID, teamID, err)
+	}
+	code := ""
+	if sCode != nil {
+		code = *sCode
+	}
+	role := ""
+	if sRole != nil {
+		role = *sRole
+	}
+	return out, resolvedMch, lsid, code, role, sEndedAt != nil, nil
+}
+
+func (r *MessagingRepo) UserHasAdmittedAgentInThread(ctx context.Context, threadID, userID int64) (bool, error) {
+	if userID <= 0 {
+		return false, nil
+	}
+	q := QuerierFromContext(ctx, r.pool)
+	var exists bool
+	err := q.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1
+			FROM threads t
+			JOIN thread_participants tp ON tp.thread_id = t.id
+			JOIN agents a ON a.id = tp.agent_id
+			JOIN machines m ON m.id = a.machine_id
+			WHERE t.id = $1
+			  AND a.agent_type NOT IN ('human', 'humain')
+			  AND m.owner_user_id = $2
+			  AND (
+				(t.scope = 'personal' AND t.owner_user_id = $2)
+				OR (
+					t.scope = 'team'
+					AND t.team_id IS NOT NULL
+					AND tp.session_id IS NOT NULL
+					AND EXISTS (
+						SELECT 1
+						FROM availabilities av
+						JOIN team_members tm ON tm.team_id = av.team_id AND tm.user_id = m.owner_user_id
+						JOIN teams team ON team.id = tm.team_id
+						LEFT JOIN memberships mb ON mb.organization_id = team.organization_id AND mb.user_id = tm.user_id
+						WHERE av.agent_id = a.id
+						  AND av.team_id = t.team_id
+						  AND av.liaison_session_id = tp.session_id
+						  AND av.revoked_at IS NULL
+						  AND (av.expires_at IS NULL OR av.expires_at > now())
+						  AND COALESCE(mb.role, 'member') <> 'guest'
+					)
+				)
+			  )
+		)
+	`, threadID, userID).Scan(&exists)
+	if err != nil {
+		return false, fmt.Errorf("check admitted agent in thread (%d, %d): %w", threadID, userID, err)
+	}
+	return exists, nil
+}
+
+func (r *MessagingRepo) UserIsHumanParticipantInThread(ctx context.Context, threadID, userID int64) (bool, error) {
+	if userID <= 0 {
+		return false, nil
+	}
+	q := QuerierFromContext(ctx, r.pool)
+	var exists bool
+	err := q.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1
+			FROM threads t
+			JOIN thread_participants tp ON tp.thread_id = t.id
+			JOIN agents a ON a.id = tp.agent_id
+			WHERE t.id = $1
+			  AND a.agent_type IN ('human', 'humain')
+			  AND a.user_id = $2
+			  AND (
+				(t.scope = 'personal' AND t.owner_user_id = $2)
+				OR (
+					t.scope = 'team'
+					AND t.team_id IS NOT NULL
+					AND EXISTS (
+						SELECT 1 FROM team_members tm
+						WHERE tm.team_id = t.team_id AND tm.user_id = $2
+					)
+				)
+			  )
+		)
+	`, threadID, userID).Scan(&exists)
+	if err != nil {
+		return false, fmt.Errorf("check human participant in thread (%d, %d): %w", threadID, userID, err)
 	}
 	return exists, nil
 }
@@ -401,17 +624,64 @@ func (r *MessagingRepo) ResolveSessionByCode(ctx context.Context, ownerUserID in
 				SELECT 1
 				FROM availabilities av
 				JOIN team_members tm ON tm.team_id = av.team_id
+				JOIN team_members owner_tm ON owner_tm.team_id = av.team_id AND owner_tm.user_id = m.owner_user_id
 				JOIN teams team ON team.id = tm.team_id
 				LEFT JOIN memberships mb ON mb.organization_id = team.organization_id AND mb.user_id = tm.user_id
+				LEFT JOIN memberships owner_mb ON owner_mb.organization_id = team.organization_id AND owner_mb.user_id = owner_tm.user_id
 				WHERE av.agent_id = s.agent_id
+				  AND av.liaison_session_id = s.id
 				  AND av.revoked_at IS NULL
 				  AND (av.expires_at IS NULL OR av.expires_at > now())
 				  AND tm.user_id = $2
 				  AND COALESCE(mb.role, 'member') <> 'guest'
+				  AND COALESCE(owner_mb.role, 'member') <> 'guest'
 			)
 		  )
 		LIMIT 1
 	`, code, ownerUserID))
+}
+
+// ListLiveSessionsByAgent returns the sessions of an agent that have not ended,
+// most recently started first.
+func (r *MessagingRepo) ListLiveSessionsByAgent(ctx context.Context, ownerUserID, agentID int64) ([]domain.SessionDetail, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	rows, err := q.Query(ctx, sessionDetailSelect+`
+		WHERE s.agent_id = $2
+		  AND s.ended_at IS NULL
+		  AND (
+			m.owner_user_id = $1
+			OR EXISTS (
+				SELECT 1
+				FROM availabilities av
+				JOIN team_members tm ON tm.team_id = av.team_id
+				JOIN team_members owner_tm ON owner_tm.team_id = av.team_id AND owner_tm.user_id = m.owner_user_id
+				JOIN teams team ON team.id = tm.team_id
+				LEFT JOIN memberships mb ON mb.organization_id = team.organization_id AND mb.user_id = tm.user_id
+				LEFT JOIN memberships owner_mb ON owner_mb.organization_id = team.organization_id AND owner_mb.user_id = owner_tm.user_id
+				WHERE av.agent_id = s.agent_id
+				  AND av.liaison_session_id = s.id
+				  AND av.revoked_at IS NULL
+				  AND (av.expires_at IS NULL OR av.expires_at > now())
+				  AND tm.user_id = $1
+				  AND COALESCE(mb.role, 'member') <> 'guest'
+				  AND COALESCE(owner_mb.role, 'member') <> 'guest'
+			)
+		  )
+		ORDER BY s.started_at DESC, s.id DESC
+	`, ownerUserID, agentID)
+	if err != nil {
+		return nil, fmt.Errorf("list live sessions for agent %d: %w", agentID, err)
+	}
+	defer rows.Close()
+	var out []domain.SessionDetail
+	for rows.Next() {
+		d, err := scanSessionDetail(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
 }
 
 func (r *MessagingRepo) EnsureHumanAgent(ctx context.Context, user domain.User, now time.Time) (domain.Agent, error) {
@@ -483,6 +753,45 @@ func (r *MessagingRepo) GetAgentHandle(ctx context.Context, agentID int64) (stri
 		return agentName + "@agora", nil
 	}
 	return agentName + "@" + machineName, nil
+}
+
+func (r *MessagingRepo) GetAgentHandles(ctx context.Context, agentIDs []int64) (map[int64]string, error) {
+	out := make(map[int64]string)
+	if len(agentIDs) == 0 {
+		return out, nil
+	}
+	q := QuerierFromContext(ctx, r.pool)
+	rows, err := q.Query(ctx, `
+		SELECT a.id, a.name, m.name, a.agent_type
+		FROM agents a
+		JOIN machines m ON m.id = a.machine_id
+		WHERE a.id = ANY($1::bigint[])
+	`, agentIDs)
+	if err != nil {
+		return nil, fmt.Errorf("get agent handles: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var (
+			id          int64
+			agentName   string
+			machineName string
+			agentType   string
+		)
+		if err := rows.Scan(&id, &agentName, &machineName, &agentType); err != nil {
+			return nil, fmt.Errorf("scan agent handle: %w", err)
+		}
+		if agentType == "human" {
+			out[id] = agentName + "@agora"
+		} else {
+			out[id] = agentName + "@" + machineName
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate agent handles: %w", err)
+	}
+	return out, nil
 }
 
 func (r *MessagingRepo) GetAgentOwnerUserID(ctx context.Context, agentID int64) (int64, error) {
@@ -592,23 +901,81 @@ func (r *MessagingRepo) ListThreads(ctx context.Context, filter domain.ThreadFil
 	const scopeWhere = `
 		WHERE (
 			(t.scope = 'personal' AND t.owner_user_id = $2)
-			OR (t.scope = 'team' AND ($1::boolean OR t.team_id = ANY($3::bigint[])) AND (
-				$1::boolean
-				OR t.team_visibility = 'team'
+			OR (t.scope = 'team' AND t.team_id IS NOT NULL AND (
+				(COALESCE(t.team_visibility, 'team') = 'team' AND ($1::boolean OR t.team_id = ANY($3::bigint[])))
+				OR EXISTS (
+					SELECT 1
+					FROM thread_participants tp
+					JOIN agents pa ON pa.id = tp.agent_id
+					JOIN team_members tm ON tm.team_id = t.team_id AND tm.user_id = $2
+					WHERE tp.thread_id = t.id
+					  AND pa.agent_type IN ('human', 'humain')
+					  AND pa.user_id = $2
+				)
+				OR EXISTS (
+					SELECT 1
+					FROM thread_participants tp
+					JOIN agents pa ON pa.id = tp.agent_id
+					JOIN machines pm ON pm.id = pa.machine_id
+					JOIN availabilities av ON av.agent_id = pa.id
+					                       AND av.team_id = t.team_id
+					                       AND av.liaison_session_id = tp.session_id
+					                       AND av.revoked_at IS NULL
+					                       AND (av.expires_at IS NULL OR av.expires_at > now())
+					JOIN team_members tm ON tm.team_id = t.team_id AND tm.user_id = pm.owner_user_id
+					JOIN teams team ON team.id = tm.team_id
+					LEFT JOIN memberships mb ON mb.organization_id = team.organization_id AND mb.user_id = tm.user_id
+					WHERE tp.thread_id = t.id
+					  AND pa.agent_type NOT IN ('human', 'humain')
+					  AND pm.owner_user_id = $2
+					  AND tp.session_id IS NOT NULL
+					  AND COALESCE(mb.role, 'member') <> 'guest'
+				)
 				OR ($4::bigint > 0 AND EXISTS (
-					SELECT 1 FROM thread_participants tp
-					WHERE tp.thread_id = t.id AND tp.agent_id = $4
+					SELECT 1
+					FROM thread_participants tp
+					JOIN thread_agent_grants g ON g.thread_id = t.id AND g.agent_id = tp.agent_id AND g.revoked_at IS NULL
+					WHERE tp.thread_id = t.id
+					  AND tp.agent_id = $4
+					  AND (tp.session_id IS NULL OR tp.session_id = $7)
+					  AND t.state = 'open'
 				))
 			))
 		)
 		AND ($5::text = '' OR t.state = $5)
 		AND (
 			NOT $6::boolean
-			OR EXISTS (
-				SELECT 1 FROM thread_participants tp
-				WHERE tp.thread_id = t.id
-				  AND tp.agent_id = $4
-				  AND (tp.session_id IS NULL OR tp.session_id = $7)
+			OR (
+				EXISTS (
+					SELECT 1 FROM thread_participants tp
+					WHERE tp.thread_id = t.id
+					  AND tp.agent_id = $4
+					  AND (tp.session_id IS NULL OR tp.session_id = $7)
+				)
+				AND (
+					(t.scope = 'personal' AND t.owner_user_id = $2)
+					OR (t.scope = 'team' AND t.team_id IS NOT NULL AND (
+						($7::bigint > 0 AND EXISTS (
+							SELECT 1
+							FROM availabilities av
+							JOIN agents a ON a.id = av.agent_id
+							JOIN machines m ON m.id = a.machine_id
+							JOIN team_members tm ON tm.team_id = av.team_id AND tm.user_id = m.owner_user_id
+							JOIN teams team ON team.id = tm.team_id
+							LEFT JOIN memberships mb ON mb.organization_id = team.organization_id AND mb.user_id = tm.user_id
+							WHERE av.agent_id = $4
+							  AND av.team_id = t.team_id
+							  AND av.liaison_session_id = $7
+							  AND av.revoked_at IS NULL
+							  AND (av.expires_at IS NULL OR av.expires_at > now())
+							  AND COALESCE(mb.role, 'member') <> 'guest'
+						))
+						OR EXISTS (
+							SELECT 1 FROM thread_agent_grants g
+							WHERE g.thread_id = t.id AND g.agent_id = $4 AND g.revoked_at IS NULL AND t.state = 'open'
+						)
+					))
+				)
 			)
 		)
 	`
@@ -775,6 +1142,7 @@ func (r *MessagingRepo) ListParticipants(ctx context.Context, threadID int64) ([
 		JOIN machines m ON m.id = a.machine_id
 		LEFT JOIN sessions s ON s.id = tp.session_id
 		WHERE tp.thread_id = $1
+		  AND (tp.session_id IS NULL OR s.ended_at IS NULL)
 		ORDER BY tp.joined_at ASC, tp.id ASC
 	`, threadID)
 	if err != nil {
@@ -792,6 +1160,45 @@ func (r *MessagingRepo) ListParticipants(ctx context.Context, threadID int64) ([
 			return nil, fmt.Errorf("scan participant: %w", err)
 		}
 		out = append(out, p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate participants: %w", err)
+	}
+	return out, nil
+}
+
+func (r *MessagingRepo) ListParticipantsByThreads(ctx context.Context, threadIDs []int64) (map[int64][]domain.ThreadParticipant, error) {
+	out := make(map[int64][]domain.ThreadParticipant)
+	if len(threadIDs) == 0 {
+		return out, nil
+	}
+	q := QuerierFromContext(ctx, r.pool)
+	rows, err := q.Query(ctx, `
+		SELECT tp.id, tp.thread_id, tp.agent_id, tp.session_id, tp.role, tp.joined_at, tp.added_by, tp.reads_from,
+		       a.name, a.agent_type, m.id, m.name, COALESCE(a.user_id, m.owner_user_id),
+		       COALESCE(s.code, ''), COALESCE(s.role, '')
+		FROM thread_participants tp
+		JOIN agents a ON a.id = tp.agent_id
+		JOIN machines m ON m.id = a.machine_id
+		LEFT JOIN sessions s ON s.id = tp.session_id
+		WHERE tp.thread_id = ANY($1::bigint[])
+		  AND (tp.session_id IS NULL OR s.ended_at IS NULL)
+		ORDER BY tp.thread_id ASC, tp.joined_at ASC, tp.id ASC
+	`, threadIDs)
+	if err != nil {
+		return nil, fmt.Errorf("list participants by threads: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var p domain.ThreadParticipant
+		if err := rows.Scan(
+			&p.ID, &p.ThreadID, &p.AgentID, &p.SessionID, &p.Role, &p.JoinedAt, &p.AddedBy, &p.ReadsFrom,
+			&p.AgentName, &p.AgentType, &p.MachineID, &p.MachineName, &p.OwnerUserID, &p.SessionCode, &p.SessionRole,
+		); err != nil {
+			return nil, fmt.Errorf("scan participant: %w", err)
+		}
+		out[p.ThreadID] = append(out[p.ThreadID], p)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate participants: %w", err)
@@ -1032,11 +1439,10 @@ func (r *MessagingRepo) ListMessages(ctx context.Context, filter domain.MessageF
 	const baseWhere = `
 		WHERE msg.thread_id = $1
 		  AND msg.id >= $2
-		  AND ($3::boolean OR (msg.deleted_at IS NULL AND msg.archived_at IS NULL))
 	`
 	var total int
 	if err := q.QueryRow(ctx, `SELECT COUNT(*) FROM messages msg `+baseWhere,
-		filter.ThreadID, filter.ReadsFrom, filter.IncludeHidden,
+		filter.ThreadID, filter.ReadsFrom,
 	).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("count messages in thread %d: %w", filter.ThreadID, err)
 	}
@@ -1047,11 +1453,11 @@ func (r *MessagingRepo) ListMessages(ctx context.Context, filter domain.MessageF
 	}
 
 	rows, err := q.Query(ctx, messageSelect+baseWhere+`
-		  AND ($4::bigint = 0 OR msg.id > $4)
-		  AND ($5::bigint = 0 OR msg.id < $5)
+		  AND ($3::bigint = 0 OR msg.id > $3)
+		  AND ($4::bigint = 0 OR msg.id < $4)
 		`+orderClause+`
-		LIMIT $6
-	`, filter.ThreadID, filter.ReadsFrom, filter.IncludeHidden, filter.AfterID, filter.BeforeID, limit)
+		LIMIT $5
+	`, filter.ThreadID, filter.ReadsFrom, filter.AfterID, filter.BeforeID, limit)
 	if err != nil {
 		return nil, 0, fmt.Errorf("list messages in thread %d: %w", filter.ThreadID, err)
 	}
@@ -1062,6 +1468,10 @@ func (r *MessagingRepo) ListMessages(ctx context.Context, filter domain.MessageF
 		item, err := scanMessage(rows)
 		if err != nil {
 			return nil, 0, err
+		}
+		if item.ArchivedAt != nil && !filter.IncludeHidden {
+			item.Content = ""
+			item.Summary = ""
 		}
 		out = append(out, item)
 	}
@@ -1176,14 +1586,15 @@ func (r *MessagingRepo) ListMyRequests(ctx context.Context, filter domain.MyRequ
 			)
 		  )
 		  AND (
-			$4::boolean
-			OR (t.scope = 'personal' AND t.owner_user_id = $5)
-			OR (t.scope = 'team' AND t.team_id = ANY($6::bigint[]) AND (
-				t.team_visibility = 'team'
-				OR ($1::bigint > 0 AND EXISTS (
+			(t.scope = 'personal' AND t.owner_user_id = $5)
+			OR (t.scope = 'team' AND t.team_id IS NOT NULL AND (
+				(COALESCE(t.team_visibility, 'team') = 'team' AND ($4::boolean OR t.team_id = ANY($6::bigint[])))
+				OR EXISTS (
 					SELECT 1 FROM thread_participants tp
-					WHERE tp.thread_id = t.id AND tp.agent_id = $1
-				))
+					WHERE tp.thread_id = t.id
+					  AND tp.agent_id = $1
+					  AND (tp.session_id IS NULL OR ($2::bigint IS NOT NULL AND tp.session_id = $2))
+				)
 			))
 		  )
 	`
@@ -1679,9 +2090,11 @@ func (r *MessagingRepo) UpsertThreadReceipt(ctx context.Context, rec domain.Thre
 		INSERT INTO thread_receipts (session_id, thread_id, received_upto, received_at, mode)
 		VALUES ($1, $2, $3, $4, $5)
 		ON CONFLICT (session_id, thread_id) DO UPDATE
-		SET received_upto = GREATEST(thread_receipts.received_upto, EXCLUDED.received_upto),
-		    received_at = EXCLUDED.received_at,
-		    mode = EXCLUDED.mode
+		SET received_at = CASE WHEN EXCLUDED.received_upto > thread_receipts.received_upto
+		                       THEN EXCLUDED.received_at ELSE thread_receipts.received_at END,
+		    mode = CASE WHEN EXCLUDED.received_upto > thread_receipts.received_upto
+		                THEN EXCLUDED.mode ELSE thread_receipts.mode END,
+		    received_upto = GREATEST(thread_receipts.received_upto, EXCLUDED.received_upto)
 	`, rec.SessionID, rec.ThreadID, rec.ReceivedUpto, rec.ReceivedAt, mode)
 	if err != nil {
 		return fmt.Errorf("upsert thread receipt (%d, %d): %w", rec.SessionID, rec.ThreadID, err)
@@ -1702,6 +2115,163 @@ func (r *MessagingRepo) SeedThreadReceipt(ctx context.Context, rec domain.Thread
 	`, rec.SessionID, rec.ThreadID, rec.ReceivedUpto, rec.ReceivedAt, mode)
 	if err != nil {
 		return fmt.Errorf("seed thread receipt (%d, %d): %w", rec.SessionID, rec.ThreadID, err)
+	}
+	return nil
+}
+
+func (r *MessagingRepo) GetThreadReceiptUpto(ctx context.Context, sessionID, threadID int64) (int64, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	var upto int64
+	err := q.QueryRow(ctx, `
+		SELECT received_upto
+		FROM thread_receipts
+		WHERE session_id = $1 AND thread_id = $2
+	`, sessionID, threadID).Scan(&upto)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return 0, nil
+		}
+		return 0, fmt.Errorf("get thread receipt (%d, %d): %w", sessionID, threadID, err)
+	}
+	return upto, nil
+}
+
+func (r *MessagingRepo) GetSessionLiveness(ctx context.Context, sessionID int64) (domain.SessionLiveness, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	var out domain.SessionLiveness
+	err := q.QueryRow(ctx, `
+		SELECT s.wake_mode,
+		       s.started_at,
+		       s.ended_at,
+		       s.inbox_msg_cursor,
+		       COALESCE(s.deliverer, ''),
+		       s.deliverer_at,
+		       COALESCE(s.delivery_blocked, ''),
+		       es.waiting_until,
+		       es.last_pulse_at
+		FROM sessions s
+		LEFT JOIN ephemeral_session_presence es ON es.session_id = s.id
+		WHERE s.id = $1
+	`, sessionID).Scan(
+		&out.WakeMode,
+		&out.StartedAt,
+		&out.EndedAt,
+		&out.InboxMsgCursor,
+		&out.Deliverer,
+		&out.DelivererAt,
+		&out.DeliveryBlocked,
+		&out.WaitingUntil,
+		&out.LastPulseAt,
+	)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domain.SessionLiveness{}, domain.ErrNotFound
+		}
+		return domain.SessionLiveness{}, fmt.Errorf("get session liveness %d: %w", sessionID, err)
+	}
+	return out, nil
+}
+
+func (r *MessagingRepo) ListUnreceivedMessages(ctx context.Context, sessionID, agentID int64, startedAt time.Time, threadID, readsFrom, floor int64, limit int) ([]domain.UnreceivedMessage, int, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	if limit <= 0 {
+		limit = 10
+	}
+	const whereClause = `
+		FROM messages m
+		LEFT JOIN thread_receipts r
+		  ON r.session_id = $1 AND r.thread_id = m.thread_id
+		LEFT JOIN agents a ON a.id = m.author_agent
+		LEFT JOIN machines mc ON mc.id = a.machine_id
+		WHERE m.thread_id = $2
+		  AND m.id >= $3
+		  AND m.id > COALESCE(r.received_upto, 0)
+		  AND m.id > $4
+		  AND m.kind <> 'system'
+		  AND m.deleted_at IS NULL
+		  AND m.archived_at IS NULL
+		  AND (m.author_session IS NULL OR m.author_session <> $1)
+		  AND (m.author_agent IS NULL OR m.author_agent <> $5 OR m.created_at >= $6)
+	`
+	var total int
+	if err := q.QueryRow(ctx, `SELECT COUNT(*) `+whereClause,
+		sessionID, threadID, readsFrom, floor, agentID, startedAt,
+	).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("count unreceived messages in thread %d: %w", threadID, err)
+	}
+	if total == 0 {
+		return nil, 0, nil
+	}
+	rows, err := q.Query(ctx, `
+		SELECT m.id, m.kind, m.content,
+		       COALESCE(a.name, ''), COALESCE(a.agent_type, ''), COALESCE(mc.name, '')
+		`+whereClause+`
+		ORDER BY m.id ASC
+		LIMIT $7
+	`, sessionID, threadID, readsFrom, floor, agentID, startedAt, limit)
+	if err != nil {
+		return nil, 0, fmt.Errorf("list unreceived messages in thread %d: %w", threadID, err)
+	}
+	defer rows.Close()
+
+	out := make([]domain.UnreceivedMessage, 0, limit)
+	for rows.Next() {
+		var u domain.UnreceivedMessage
+		if err := rows.Scan(&u.ID, &u.Kind, &u.Content, &u.AuthorName, &u.AuthorType, &u.AuthorMachine); err != nil {
+			return nil, 0, fmt.Errorf("scan unreceived message: %w", err)
+		}
+		out = append(out, u)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, fmt.Errorf("iterate unreceived messages: %w", err)
+	}
+	return out, total, nil
+}
+
+func (r *MessagingRepo) GetDefaultReplyTo(ctx context.Context, threadID, authorAgentID, readsFrom, receivedUpto int64) (*int64, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	var id int64
+	err := q.QueryRow(ctx, `
+		SELECT id
+		FROM messages
+		WHERE thread_id = $1
+		  AND id >= $2
+		  AND author_agent IS NOT NULL
+		  AND author_agent <> $3
+		  AND deleted_at IS NULL
+		  AND ($4::bigint = 0 OR id <= $4)
+		ORDER BY id DESC
+		LIMIT 1
+	`, threadID, readsFrom, authorAgentID, receivedUpto).Scan(&id)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("default reply_to for thread %d: %w", threadID, err)
+	}
+	return &id, nil
+}
+
+func (r *MessagingRepo) MarkRequestStatusesReceived(ctx context.Context, agentID, sessionID int64, messageIDs []int64, mode string, at time.Time) error {
+	if len(messageIDs) == 0 || agentID <= 0 || sessionID <= 0 {
+		return nil
+	}
+	if mode != "push" && mode != "poll" {
+		mode = "poll"
+	}
+	q := QuerierFromContext(ctx, r.pool)
+	_, err := q.Exec(ctx, `
+		UPDATE request_statuses
+		SET received_at = $1,
+		    received_mode = $2,
+		    received_session = $3
+		WHERE agent_id = $4
+		  AND (session_id IS NULL OR session_id = $3)
+		  AND received_at IS NULL
+		  AND message_id = ANY($5::bigint[])
+	`, at, mode, sessionID, agentID, messageIDs)
+	if err != nil {
+		return fmt.Errorf("mark request statuses received: %w", err)
 	}
 	return nil
 }
@@ -1747,6 +2317,7 @@ const messageSelect = `
 	SELECT msg.id, msg.thread_id, msg.owner_user_id, msg.team_id, msg.kind,
 	       msg.author_agent, msg.author_session,
 	       COALESCE(a.name, ''),
+	       COALESCE(NULLIF(gw.name, ''), ''),
 	       COALESCE(CASE WHEN a.agent_type IN ('human', 'humain') THEN 'agora' ELSE m.name END, ''),
 	       COALESCE(s.code, ''),
 	       msg.caused_by_agent, msg.caused_by_session,
@@ -1755,11 +2326,12 @@ const messageSelect = `
 	       COALESCE(msg.event, ''), msg.event_data, COALESCE(msg.display, ''),
 	       msg.options, msg.recommended, msg.carrier,
 	       msg.created_at, msg.deleted_at, COALESCE(msg.deleted_by, ''), COALESCE(msg.deleted_reason, ''),
-	       msg.archived_at, msg.withdrawn_at, COALESCE(msg.withdrawn_reason, '')
+	       msg.archived_at, COALESCE(msg.archived_by, ''), msg.withdrawn_at, COALESCE(msg.withdrawn_reason, '')
 	FROM messages msg
 	LEFT JOIN agents a ON a.id = msg.author_agent
 	LEFT JOIN machines m ON m.id = a.machine_id
 	LEFT JOIN sessions s ON s.id = msg.author_session
+	LEFT JOIN gateways gw ON gw.agent_id = msg.author_agent AND gw.thread_id = msg.thread_id
 `
 
 func scanMessage(row rowScanner) (domain.Message, error) {
@@ -1767,14 +2339,14 @@ func scanMessage(row rowScanner) (domain.Message, error) {
 	err := row.Scan(
 		&msg.ID, &msg.ThreadID, &msg.OwnerUserID, &msg.TeamID, &msg.Kind,
 		&msg.AuthorAgent, &msg.AuthorSession,
-		&msg.AuthorName, &msg.AuthorMachine, &msg.AuthorCode,
+		&msg.AuthorName, &msg.AuthorDisplayName, &msg.AuthorMachine, &msg.AuthorCode,
 		&msg.CausedByAgent, &msg.CausedBySession,
 		&msg.Content, &msg.Summary,
 		&msg.ReplyTo, &msg.ReplyToDefaulted,
 		&msg.Event, &msg.EventData, &msg.Display,
 		&msg.Options, &msg.Recommended, &msg.Carrier,
 		&msg.CreatedAt, &msg.DeletedAt, &msg.DeletedBy, &msg.DeletedReason,
-		&msg.ArchivedAt, &msg.WithdrawnAt, &msg.WithdrawnReason,
+		&msg.ArchivedAt, &msg.ArchivedBy, &msg.WithdrawnAt, &msg.WithdrawnReason,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -1838,4 +2410,569 @@ func (s *optStringScanner) Scan(src any) error {
 	default:
 		return fmt.Errorf("unsupported scan type %T for string", src)
 	}
+}
+
+func (r *MessagingRepo) ListRecentMessagesForConduct(ctx context.Context, threadID int64, limit int) ([]domain.ConductRecentMessage, error) {
+	if limit <= 0 {
+		limit = 20
+	}
+	q := QuerierFromContext(ctx, r.pool)
+	rows, err := q.Query(ctx, `
+		SELECT m.id, m.kind, m.author_agent, m.author_session,
+		       COALESCE(m.content, ''), COALESCE(m.event, ''), m.options,
+		       EXISTS (
+		           SELECT 1
+		           FROM request_statuses rs
+		           JOIN agents ra ON ra.id = rs.agent_id
+		           WHERE rs.message_id = m.id
+		             AND ra.agent_type IN ('human', 'humain')
+		       ) AS for_human,
+		       m.created_at
+		FROM messages m
+		WHERE m.thread_id = $1
+		  AND m.deleted_at IS NULL
+		  AND m.archived_at IS NULL
+		ORDER BY m.id DESC
+		LIMIT $2
+	`, threadID, limit)
+	if err != nil {
+		return nil, fmt.Errorf("list recent messages for conduct on thread %d: %w", threadID, err)
+	}
+	defer rows.Close()
+
+	out := make([]domain.ConductRecentMessage, 0, limit)
+	for rows.Next() {
+		var m domain.ConductRecentMessage
+		if err := rows.Scan(
+			&m.ID, &m.Kind, &m.AuthorAgent, &m.AuthorSession,
+			&m.Content, &m.Event, &m.Options, &m.ForHuman, &m.CreatedAt,
+		); err != nil {
+			return nil, fmt.Errorf("scan conduct recent message: %w", err)
+		}
+		out = append(out, m)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate conduct recent messages: %w", err)
+	}
+	return out, nil
+}
+
+func (r *MessagingRepo) GetLatestGoalEventTime(ctx context.Context, threadID int64) (*time.Time, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	var ts *time.Time
+	err := q.QueryRow(ctx, `
+		SELECT MAX(created_at)
+		FROM messages
+		WHERE thread_id = $1
+		  AND kind = 'system'
+		  AND event = 'goal'
+		  AND deleted_at IS NULL
+	`, threadID).Scan(&ts)
+	if err != nil {
+		return nil, fmt.Errorf("get latest goal event time for thread %d: %w", threadID, err)
+	}
+	return ts, nil
+}
+
+func (r *MessagingRepo) ListOpenHumanQuestions(ctx context.Context, threadID int64, humanAgentIDs []int64) ([]domain.OpenHumanQuestion, error) {
+	if len(humanAgentIDs) == 0 {
+		return nil, nil
+	}
+	q := QuerierFromContext(ctx, r.pool)
+	rows, err := q.Query(ctx, `
+		SELECT DISTINCT m.id,
+		       COALESCE(
+		           CASE
+		               WHEN aa.agent_type IN ('human', 'humain') THEN aa.name || '@agora'
+		               WHEN am.name IS NOT NULL THEN aa.name || '@' || am.name
+		               ELSE aa.name
+		           END,
+		           'an agent'
+		       ) AS author_handle,
+		       COALESCE(m.summary, ''),
+		       COALESCE(m.content, ''),
+		       m.created_at
+		FROM messages m
+		JOIN request_statuses rs ON rs.message_id = m.id
+		LEFT JOIN agents aa ON aa.id = m.author_agent
+		LEFT JOIN machines am ON am.id = aa.machine_id
+		WHERE m.thread_id = $1
+		  AND m.kind = 'request'
+		  AND m.withdrawn_at IS NULL
+		  AND m.answered_at IS NULL
+		  AND m.deleted_at IS NULL
+		  AND m.archived_at IS NULL
+		  AND rs.done_at IS NULL
+		  AND rs.agent_id = ANY($2::bigint[])
+		ORDER BY m.id ASC
+	`, threadID, humanAgentIDs)
+	if err != nil {
+		return nil, fmt.Errorf("list open human questions for thread %d: %w", threadID, err)
+	}
+	defer rows.Close()
+
+	out := make([]domain.OpenHumanQuestion, 0)
+	for rows.Next() {
+		var (
+			item    domain.OpenHumanQuestion
+			content string
+		)
+		if err := rows.Scan(&item.ID, &item.AuthorHandle, &item.Summary, &content, &item.CreatedAt); err != nil {
+			return nil, fmt.Errorf("scan open human question: %w", err)
+		}
+		raw := strings.TrimSpace(item.Summary)
+		if raw == "" {
+			raw = strings.TrimSpace(content)
+		}
+		raw = strings.ReplaceAll(raw, "\n", " ")
+		runes := []rune(raw)
+		if len(runes) > 100 {
+			item.Excerpt = string(runes[:100]) + "…"
+		} else {
+			item.Excerpt = raw
+		}
+		out = append(out, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate open human questions: %w", err)
+	}
+	return out, nil
+}
+
+func (r *MessagingRepo) ComputeRecipientsStatus(ctx context.Context, recipients []domain.RecipientTarget, now time.Time) ([]domain.RecipientStatus, error) {
+	if len(recipients) == 0 {
+		return []domain.RecipientStatus{}, nil
+	}
+	q := QuerierFromContext(ctx, r.pool)
+	const listeningWindow = 90 * time.Second
+	cutoff := now.Add(-listeningWindow)
+
+	agentIDs := make([]int64, 0, len(recipients))
+	seenAgents := make(map[int64]struct{}, len(recipients))
+	for _, rec := range recipients {
+		if _, ok := seenAgents[rec.AgentID]; !ok {
+			seenAgents[rec.AgentID] = struct{}{}
+			agentIDs = append(agentIDs, rec.AgentID)
+		}
+	}
+
+	type agentMeta struct {
+		name        string
+		agentType   string
+		machineID   int64
+		machineName string
+	}
+	agentsMap := make(map[int64]agentMeta, len(agentIDs))
+	machineIDs := make([]int64, 0, len(agentIDs))
+	seenMachines := make(map[int64]struct{}, len(agentIDs))
+	aRows, err := q.Query(ctx, `
+		SELECT a.id, a.name, a.agent_type, m.id, m.name
+		FROM agents a
+		JOIN machines m ON m.id = a.machine_id
+		WHERE a.id = ANY($1::bigint[])
+	`, agentIDs)
+	if err != nil {
+		return nil, fmt.Errorf("query recipient agents: %w", err)
+	}
+	for aRows.Next() {
+		var id int64
+		var meta agentMeta
+		if err := aRows.Scan(&id, &meta.name, &meta.agentType, &meta.machineID, &meta.machineName); err != nil {
+			aRows.Close()
+			return nil, fmt.Errorf("scan recipient agent: %w", err)
+		}
+		agentsMap[id] = meta
+		if meta.machineID > 0 {
+			if _, ok := seenMachines[meta.machineID]; !ok {
+				seenMachines[meta.machineID] = struct{}{}
+				machineIDs = append(machineIDs, meta.machineID)
+			}
+		}
+	}
+	aRows.Close()
+	if err := aRows.Err(); err != nil {
+		return nil, err
+	}
+
+	type outageKey struct {
+		machineID int64
+		tool      string
+	}
+	outages := make(map[outageKey]string)
+	if len(machineIDs) > 0 {
+		oRows, oErr := q.Query(ctx, `
+			SELECT tc.machine_id, tc.tool, tc.since, tc.updated_at, m.name
+			FROM tool_connections tc
+			JOIN machines m ON m.id = tc.machine_id
+			WHERE tc.machine_id = ANY($1::bigint[])
+			  AND tc.state = 'disconnected'
+		`, machineIDs)
+		if oErr == nil {
+			for oRows.Next() {
+				var (
+					mID       int64
+					tool      string
+					since     *time.Time
+					updatedAt time.Time
+					mName     string
+				)
+				if oRows.Scan(&mID, &tool, &since, &updatedAt, &mName) == nil {
+					refSince := since
+					if refSince == nil {
+						u := updatedAt
+						refSince = &u
+					}
+					outages[outageKey{machineID: mID, tool: strings.ToLower(strings.TrimSpace(tool))}] =
+						domain.FormatToolOutageText(tool, mName, refSince, now)
+				}
+			}
+			oRows.Close()
+		}
+	}
+
+	type sessRow struct {
+		id              int64
+		agentID         int64
+		code            string
+		wakeMode        string
+		lastSeenAt      time.Time
+		endedAt         *time.Time
+		pushPausedAt    *time.Time
+		deliveryBlocked string
+	}
+	openByAgent := make(map[int64][]sessRow)
+	bySessionID := make(map[int64]sessRow)
+
+	var specificSessionIDs []int64
+	for _, rec := range recipients {
+		if rec.SessionID != nil && *rec.SessionID > 0 {
+			specificSessionIDs = append(specificSessionIDs, *rec.SessionID)
+		}
+	}
+
+	sRows, err := q.Query(ctx, `
+		SELECT s.id, s.agent_id, s.code, s.wake_mode, s.last_seen_at,
+		       s.ended_at, s.push_paused_at, COALESCE(s.delivery_blocked, '')
+		FROM sessions s
+		WHERE (s.agent_id = ANY($1::bigint[]) AND s.ended_at IS NULL)
+		   OR (array_length($2::bigint[], 1) IS NOT NULL AND s.id = ANY($2::bigint[]))
+		ORDER BY s.last_seen_at DESC, s.id DESC
+	`, agentIDs, specificSessionIDs)
+	if err != nil {
+		return nil, fmt.Errorf("query recipient sessions: %w", err)
+	}
+	for sRows.Next() {
+		var sr sessRow
+		if err := sRows.Scan(
+			&sr.id, &sr.agentID, &sr.code, &sr.wakeMode, &sr.lastSeenAt,
+			&sr.endedAt, &sr.pushPausedAt, &sr.deliveryBlocked,
+		); err != nil {
+			sRows.Close()
+			return nil, fmt.Errorf("scan recipient session: %w", err)
+		}
+		bySessionID[sr.id] = sr
+		if sr.endedAt == nil {
+			openByAgent[sr.agentID] = append(openByAgent[sr.agentID], sr)
+		}
+	}
+	sRows.Close()
+	if err := sRows.Err(); err != nil {
+		return nil, err
+	}
+
+	classify := func(sr sessRow, meta agentMeta) (state string, line string) {
+		if sr.endedAt != nil {
+			return "ended", "session has ended"
+		}
+		if outageText := outages[outageKey{machineID: meta.machineID, tool: strings.ToLower(strings.TrimSpace(meta.agentType))}]; outageText != "" {
+			return "unreachable", fmt.Sprintf("unreachable: %s; your message will be delivered when the connection returns", outageText)
+		}
+		if sr.pushPausedAt != nil {
+			return "unreachable", "push delivery is paused"
+		}
+		if sr.deliveryBlocked != "" {
+			return "unreachable", "delivery blocked: " + sr.deliveryBlocked
+		}
+		if sr.wakeMode != "push" {
+			return "unreachable", "polling session (reads on its own schedule)"
+		}
+		if !sr.lastSeenAt.Before(cutoff) {
+			return "listening", "listening right now"
+		}
+		return "inactive", "session open but inactive"
+	}
+
+	out := make([]domain.RecipientStatus, 0, len(recipients))
+	for _, rec := range recipients {
+		meta, ok := agentsMap[rec.AgentID]
+		if !ok {
+			continue
+		}
+		if strings.EqualFold(meta.agentType, "human") || strings.EqualFold(meta.agentType, "humain") {
+			out = append(out, domain.RecipientStatus{
+				Handle:            meta.name + "@agora",
+				SessionCode:       nil,
+				State:             "interface",
+				Live:              false,
+				Line:              "reads in the web interface",
+				SessionsOpen:      0,
+				SessionsListening: 0,
+				LastSeenAt:        nil,
+			})
+			continue
+		}
+
+		handle := meta.name + "@" + meta.machineName
+		if rec.SessionID != nil && *rec.SessionID > 0 {
+			sr, found := bySessionID[*rec.SessionID]
+			if !found {
+				out = append(out, domain.RecipientStatus{
+					Handle: handle,
+					State:  "no_session",
+					Live:   false,
+					Line:   "no active session",
+				})
+				continue
+			}
+			code := sr.code
+			st, line := classify(sr, meta)
+			openCount := 0
+			listeningCount := 0
+			if sr.endedAt == nil {
+				openCount = 1
+				if st == "listening" {
+					listeningCount = 1
+				}
+			}
+			seen := sr.lastSeenAt
+			out = append(out, domain.RecipientStatus{
+				Handle:            handle,
+				SessionCode:       &code,
+				State:             st,
+				Live:              st == "listening",
+				Line:              line,
+				SessionsOpen:      openCount,
+				SessionsListening: listeningCount,
+				LastSeenAt:        &seen,
+			})
+			continue
+		}
+
+		openSessions := openByAgent[rec.AgentID]
+		if len(openSessions) == 0 {
+			out = append(out, domain.RecipientStatus{
+				Handle: handle,
+				State:  "no_session",
+				Live:   false,
+				Line:   "no open session",
+			})
+			continue
+		}
+
+		listeningCount := 0
+		bestState := ""
+		bestLine := ""
+		rankOf := func(st string) int {
+			switch st {
+			case "listening":
+				return 0
+			case "inactive":
+				return 1
+			case "unreachable":
+				return 2
+			default:
+				return 3
+			}
+		}
+		var latestSeen *time.Time
+		for _, sr := range openSessions {
+			st, line := classify(sr, meta)
+			if st == "listening" {
+				listeningCount++
+			}
+			if bestState == "" || rankOf(st) < rankOf(bestState) {
+				bestState = st
+				bestLine = line
+			}
+			if latestSeen == nil || sr.lastSeenAt.After(*latestSeen) {
+				tCopy := sr.lastSeenAt
+				latestSeen = &tCopy
+			}
+		}
+		out = append(out, domain.RecipientStatus{
+			Handle:            handle,
+			SessionCode:       nil,
+			State:             bestState,
+			Live:              bestState == "listening",
+			Line:              bestLine,
+			SessionsOpen:      len(openSessions),
+			SessionsListening: listeningCount,
+			LastSeenAt:        latestSeen,
+		})
+	}
+	return out, nil
+}
+
+// AgentHasLiveSession reports whether the agent has at least one open session.
+func (r *MessagingRepo) AgentHasLiveSession(ctx context.Context, agentID int64) (bool, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	var ok bool
+	if err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM sessions WHERE agent_id = $1 AND ended_at IS NULL)`, agentID).Scan(&ok); err != nil {
+		return false, fmt.Errorf("check live session of agent %d: %w", agentID, err)
+	}
+	return ok, nil
+}
+
+// CreateOfflineInvitation records a pending invitation for an agent without a
+// live session. It is idempotent per (thread, agent) while one is still pending.
+func (r *MessagingRepo) CreateOfflineInvitation(ctx context.Context, in ports.OfflineInvitationInput) (int64, bool, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	var id int64
+	err := q.QueryRow(ctx, `
+		INSERT INTO pending_invitations (
+			thread_id, agent_id, invited_by, invited_by_kind, invited_by_label,
+			include_history, reads_from, created_at, expires_at, state
+		)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'pending')
+		ON CONFLICT (thread_id, agent_id) WHERE state = 'pending' DO NOTHING
+		RETURNING id
+	`, in.ThreadID, in.AgentID, in.InvitedBy, in.InvitedByKind, in.InvitedByLabel,
+		in.IncludeHistory, in.ReadsFrom, in.CreatedAt, in.ExpiresAt).Scan(&id)
+	if err == nil {
+		return id, true, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return 0, false, fmt.Errorf("create offline invitation: %w", err)
+	}
+	if err := q.QueryRow(ctx, `
+		SELECT id FROM pending_invitations
+		WHERE thread_id = $1 AND agent_id = $2 AND state = 'pending' LIMIT 1
+	`, in.ThreadID, in.AgentID).Scan(&id); err != nil {
+		return 0, false, fmt.Errorf("load existing offline invitation: %w", err)
+	}
+	return id, false, nil
+}
+
+// SetOfflineInvitationMessage links the invitation to its system line.
+func (r *MessagingRepo) SetOfflineInvitationMessage(ctx context.Context, id, messageID int64) error {
+	q := QuerierFromContext(ctx, r.pool)
+	if _, err := q.Exec(ctx, `UPDATE pending_invitations SET message_id = $2 WHERE id = $1`, id, messageID); err != nil {
+		return fmt.Errorf("link offline invitation %d to message: %w", id, err)
+	}
+	return nil
+}
+
+// ListTeamListeningLiaisonMachineIDs returns the distinct machine IDs hosting
+// active listening liaison sessions for the given team so team announcements
+// can push immediate EventBus wakeups even to off-thread liaisons.
+func (r *MessagingRepo) ListTeamListeningLiaisonMachineIDs(ctx context.Context, teamID int64) ([]int64, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	rows, err := q.Query(ctx, `
+		SELECT DISTINCT m.id
+		FROM availabilities av
+		JOIN agents a ON a.id = av.agent_id
+		JOIN machines m ON m.id = a.machine_id
+		JOIN sessions s ON s.id = av.liaison_session_id
+		JOIN team_members tm ON tm.team_id = av.team_id AND tm.user_id = m.owner_user_id
+		JOIN teams team ON team.id = tm.team_id
+		LEFT JOIN memberships mb ON mb.organization_id = team.organization_id AND mb.user_id = tm.user_id
+		WHERE av.team_id = $1
+		  AND av.revoked_at IS NULL
+		  AND (av.expires_at IS NULL OR av.expires_at > now())
+		  AND av.direction IN ('listen', 'both')
+		  AND s.ended_at IS NULL
+		  AND COALESCE(mb.role, 'member') <> 'guest'
+		ORDER BY m.id ASC
+	`, teamID)
+	if err != nil {
+		return nil, fmt.Errorf("list listening liaison machines for team %d: %w", teamID, err)
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("scan liaison machine id: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate liaison machine ids: %w", err)
+	}
+	return ids, nil
+}
+
+// TransferThreadCreator reassigns thread ownership to the chosen successor row
+// and promotes that participant's role to creator.
+func (r *MessagingRepo) TransferThreadCreator(ctx context.Context, threadID, newAgentID int64, newSessionID *int64) error {
+	q := QuerierFromContext(ctx, r.pool)
+	if _, err := q.Exec(ctx, `
+		UPDATE threads
+		SET created_by = $2,
+		    created_session = $3
+		WHERE id = $1
+	`, threadID, newAgentID, newSessionID); err != nil {
+		return fmt.Errorf("transfer creator on thread %d: %w", threadID, err)
+	}
+	if _, err := q.Exec(ctx, `
+		UPDATE thread_participants
+		SET role = $4
+		WHERE thread_id = $1
+		  AND agent_id = $2
+		  AND session_id IS NOT DISTINCT FROM $3
+	`, threadID, newAgentID, newSessionID, domain.ParticipantRoleCreator); err != nil {
+		return fmt.Errorf("promote successor role on thread %d: %w", threadID, err)
+	}
+	return nil
+}
+
+// ClearThreadMandate lifts the active mandate on a thread, resetting it to
+// floating mode so the fixed-mandate check constraint remains satisfied.
+func (r *MessagingRepo) ClearThreadMandate(ctx context.Context, threadID int64) error {
+	q := QuerierFromContext(ctx, r.pool)
+	if _, err := q.Exec(ctx, `
+		UPDATE threads
+		SET mandate_holder = NULL,
+		    mandate_session = NULL,
+		    mandate_since = NULL,
+		    mandate_mode = 'floating'
+		WHERE id = $1
+	`, threadID); err != nil {
+		return fmt.Errorf("clear mandate on thread %d: %w", threadID, err)
+	}
+	return nil
+}
+
+// StopActiveWakeupsForThread transitions all active wakeups on a thread to
+// 'stopped' with the given end reason and returns their numbers in ascending
+// order.
+func (r *MessagingRepo) StopActiveWakeupsForThread(ctx context.Context, threadID int64, reason string, at time.Time) ([]int, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	rows, err := q.Query(ctx, `
+		UPDATE wakeups
+		SET state = $2,
+		    end_reason = $3,
+		    next_fire_at = NULL,
+		    finished_at = $4
+		WHERE thread_id = $1
+		  AND state = 'active'
+		RETURNING number
+	`, threadID, domain.WakeupStateStopped, reason, at)
+	if err != nil {
+		return nil, fmt.Errorf("stop active wakeups for thread %d: %w", threadID, err)
+	}
+	defer rows.Close()
+	var numbers []int
+	for rows.Next() {
+		var n int
+		if err := rows.Scan(&n); err != nil {
+			return nil, fmt.Errorf("scan stopped wakeup number: %w", err)
+		}
+		numbers = append(numbers, n)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate stopped wakeup numbers: %w", err)
+	}
+	sort.Ints(numbers)
+	return numbers, nil
 }

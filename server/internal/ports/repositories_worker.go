@@ -88,6 +88,11 @@ type WorkerCreditSession struct {
 	HasActiveHandoff      bool
 	ActiveHandoffID       *int64
 	ActiveHandoffState    string
+	AlreadyRelayed        bool
+	HasPendingTerminate   bool
+	AbandonedAutoCount    int
+	LastAbandonedAt       *time.Time
+	LastGlobalAutoAt      *time.Time
 	HasHumanThread        bool
 	OpenSessionThreadIDs  []int64
 	LaunchedByAgora       bool
@@ -110,6 +115,7 @@ type WorkerThreadlessSession struct {
 	PID                   *int
 	CWD                   string
 	WithoutThreadWarnedAt *time.Time
+	LastActivityAt        *time.Time
 	StartedAt             time.Time
 	LaunchOriginThreadID *int64
 	HasOpenTerminate     bool
@@ -239,6 +245,18 @@ type WorkerPurgeCounts struct {
 	UILogins        int64
 }
 
+// WorkerActiveSession holds an open non-human session evaluated by the stuck-session detector.
+type WorkerActiveSession struct {
+	SessionID        int64
+	Code             string
+	AgentName        string
+	AgentType        string
+	MachineName      string
+	Adapter          string
+	StartedAt        time.Time
+	LastOwnMessageAt *time.Time
+}
+
 // WorkerRepository defines all durable PostgreSQL operations required by the
 // background worker loops and periodic sweeper.
 type WorkerRepository interface {
@@ -329,4 +347,7 @@ type WorkerRepository interface {
 
 	// 15. Sweeper: archive unattached carrier=false attachments older than 24h (never delete).
 	ArchiveUnattachedAttachments(ctx context.Context, olderThan, now time.Time) (int64, error)
+
+	// 16. Stuck-session detection.
+	ListOpenSessionsForStuckCheck(ctx context.Context) ([]WorkerActiveSession, error)
 }

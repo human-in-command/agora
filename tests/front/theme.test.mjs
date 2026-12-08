@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const STATIC = fileURLToPath(new URL('../../sentinel_agora/v2/static/', import.meta.url));
+const STATIC = fileURLToPath(new URL('../../web/', import.meta.url));
 let P; let T; let R;
 try {
   P = await import(STATIC + 'js/theme-pure.js');
@@ -279,7 +279,7 @@ const SCENE_SEL = /\.g(legend|label|tip|tool)\b|float-tooltip|graph-|scene-/;
 const TEXTES = [...new Set([...CSS.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
   .filter((r) => !SCENE_SEL.test(r[1]))
   .flatMap((r) => [...r[2].matchAll(/(?<![\w-])color\s*:\s*var\(--([\w-]+)/g)].map((x) => x[1])))]
-  .filter((k) => !['sess', 'sess-light', 'on-accent'].includes(k));
+  .filter((k) => !['sess', 'sess-light', 'on-accent', 'new-pill-fg'].includes(k));
 const SCENE = new Set();
 
 function rapport(nom, j) {
@@ -290,6 +290,7 @@ function rapport(nom, j) {
     for (const f of FONDS) lignes.push([t, f, T.contrast(hex6(j[t]), hex6(j[f]))]);
   }
   for (const f of ['accent', 'warn']) lignes.push(['on-accent', f, T.contrast(hex6(j['on-accent']), hex6(j[f]))]);
+  lignes.push(['new-pill-fg', 'new-pill-bg', T.contrast(hex6(j['new-pill-fg']), hex6(j['new-pill-bg']))]);
   return lignes;
 }
 
@@ -324,9 +325,22 @@ cas('all light palettes override their surface, text, accent, and scene ground t
 
 cas('les deux thèmes (sombre / clair) définissent les mêmes jetons de texte et de fond', () => {
   const clairSeul = jetonsDe(/^\[data-theme="clair"\]$/);
-  const manquants = [...TEXTES, ...FONDS, 'line', 'on-accent', 'accent-rgb', 'bad-rgb', 'warn-rgb', 'live-rgb', 'shadow-rgb']
+  const manquants = [...TEXTES, ...FONDS, 'line', 'on-accent', 'new-pill-bg', 'new-pill-fg', 'new-pill-border', 'new-pill-shadow',
+    'work-diamond', 'work-diamond-edge', 'work-diamond-shadow', 'accent-rgb', 'bad-rgb', 'warn-rgb', 'live-rgb', 'shadow-rgb']
     .filter((k) => !SCENE.has(k) && !(k in clairSeul));
   assert.deepEqual(manquants, []);
+});
+
+cas('inverted new pill and faceted silver activity diamond tokens hold across all palettes', () => {
+  for (const [nom, j] of TOUTES_PALETTES) {
+    const ratio = T.contrast(hex6(j['new-pill-fg']), hex6(j['new-pill-bg']));
+    assert.ok(ratio >= 7.0, `${nom}: --new-pill-fg on --new-pill-bg contrast ${ratio.toFixed(2)} < 7.0 (WCAG AAA)`);
+    assert.match(j['work-diamond'], /^linear-gradient\(/, `${nom}: --work-diamond must be a two-tone faceted gradient`);
+    assert.ok(j['work-diamond-edge'] && j['work-diamond-edge'].startsWith('#'), `${nom}: --work-diamond-edge hex color`);
+    assert.match(j['work-diamond-shadow'], /^drop-shadow\(/, `${nom}: --work-diamond-shadow drop-shadow filter`);
+  }
+  assert.ok(!/\.nouveau[^{]*\{[^}]*--or-jonc/.test(CSS), 'no glossy metallic gradient on .nouveau pills');
+  assert.ok(!/\.nouveau[^{]*\{[^}]*--ed-bead-shadow/.test(CSS), 'no specular bead shadow on .nouveau pills');
 });
 
 // -- session hues and Mermaid in light mode --------------------------------
@@ -440,13 +454,13 @@ function couches(v) {
   return out;
 }
 
-cas('Geist : fichiers dans static/fonts, déclarés en @font-face, servis par la liste fermée', () => {
-  const py = readFileSync(STATIC + '../routes/ui/static_files.py', 'utf8');
+cas('Geist: font files in web/fonts, declared in @font-face, served by Go server', () => {
+  const staticGo = readFileSync(STATIC + '../server/internal/adapters/httpapi/static.go', 'utf8');
+  assert.ok(staticGo.includes('"/static/fonts/"'), '/static/fonts/ served by static.go');
   for (const [famille, fichier] of [['Geist', 'Geist-VF.woff2'], ['Geist Mono', 'GeistMono-VF.woff2']]) {
     assert.ok(readFileSync(STATIC + 'fonts/' + fichier).length > 10000, fichier);
     const re = new RegExp(`@font-face\\s*\\{[^}]*font-family:\\s*'${famille}'[^}]*url\\('/static/fonts/${fichier}'\\)\\s*format\\('woff2'\\)`);
     assert.ok(re.test(CSS), `@font-face ${famille}`);
-    assert.ok(py.includes(`"${fichier}"`), `${fichier} dans FONTS (statique.py)`);
   }
   const licence = readFileSync(STATIC + 'fonts/OFL-Geist.txt', 'utf8');
   assert.ok(licence.includes('Geist') && licence.includes('SIL OPEN FONT LICENSE Version 1.1'), 'licence OFL de Geist');
@@ -454,7 +468,6 @@ cas('Geist : fichiers dans static/fonts, déclarés en @font-face, servis par la
     assert.ok(readFileSync(STATIC + 'fonts/' + fichier).length > 10000, fichier);
     const re = new RegExp(`@font-face\\s*\\{[^}]*font-family:\\s*'Fraunces'[^}]*font-style:\\s*${style}[^}]*url\\('/static/fonts/${fichier}'\\)\\s*format\\('truetype'\\)`);
     assert.ok(re.test(CSS), `@font-face Fraunces ${style}`);
-    assert.ok(py.includes(`"${fichier}"`), `${fichier} dans FONTS (static_files.py)`);
   }
   const licenceF = readFileSync(STATIC + 'fonts/OFL-Fraunces.txt', 'utf8');
   assert.ok(licenceF.includes('Fraunces') && licenceF.includes('SIL OPEN FONT LICENSE Version 1.1'), 'licence OFL de Fraunces');

@@ -69,6 +69,7 @@ type UIUnseenHandoff struct {
 	RequestedAt time.Time
 	AbandonedAt *time.Time
 	DoneAt      *time.Time
+	Silent      bool
 }
 
 // UIProjectDrift represents an unresolved infrastructure drift on a project.

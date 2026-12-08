@@ -2,7 +2,7 @@
 // islands and the tightening of the crown. Pure: the clock is a parameter.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { G5, DECAY, layoutG5 } from '../../sentinel_agora/v2/static/js/network-g5-pure.js';
+import { G5, DECAY, layoutG5 } from '../../web/js/network-g5-pure.js';
 
 const T0 = 1_000_000;
 const repoSessions = (repo, n) => Array.from({ length: n }, (_, i) => ({

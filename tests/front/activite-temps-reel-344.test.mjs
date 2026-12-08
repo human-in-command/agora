@@ -2,8 +2,8 @@
 // arrives.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { agentState, sessionActivityState, stateLine } from '../../sentinel_agora/v2/static/js/activity-pure.js';
-import { createIgnition, ELECTRONS, IMPACT_LEAD_MS, recordDeliveryImpact, workingSynced } from '../../sentinel_agora/v2/static/js/network-pure.js';
+import { agentState, sessionActivityState, stateLine } from '../../web/js/activity-pure.js';
+import { createIgnition, ELECTRONS, IMPACT_LEAD_MS, recordDeliveryImpact, workingSynced } from '../../web/js/network-pure.js';
 
 test('etatSessionActivite et ligneEtat alignent Participants et Réseau sur en_tour quand activite est inconnu', () => {
   const sInconnueEnTour = { id: 42, in_turn: true, activity: { state: 'unknown' } };

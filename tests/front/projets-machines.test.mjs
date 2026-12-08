@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-const STATIC = fileURLToPath(new URL('../../sentinel_agora/v2/static/', import.meta.url));
+const STATIC = fileURLToPath(new URL('../../web/', import.meta.url));
 const R = await import(STATIC + 'js/repositories-pure.js');
 
 const HOST = (machine, keys) => ({

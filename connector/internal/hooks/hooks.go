@@ -70,6 +70,13 @@ func matcherOf(g *pyjson.Object) string {
 // modified in place), removes our extra entries. Error if the shape does not
 // allow merging without breaking anything (nothing is then to be written).
 func Merge(ev *pyjson.Object, wanted []Hook, build func(Hook) *pyjson.Object) error {
+	return MergeMatching(ev, wanted, build, IsOurs)
+}
+
+// MergeMatching: Merge with the caller's own notion of "our entry" — a tool whose
+// settings may hold our hooks installed from another binary path (or in the legacy
+// `cale` form) recognizes them all, so exactly one entry per event remains.
+func MergeMatching(ev *pyjson.Object, wanted []Hook, build func(Hook) *pyjson.Object, ours func(string) bool) error {
 	for _, v := range wanted {
 		if x := ev.Get(v.Event); x != nil {
 			if _, ok := x.([]any); !ok {
@@ -100,7 +107,7 @@ func Merge(ev *pyjson.Object, wanted []Hook, build func(Hook) *pyjson.Object) er
 			for _, hv := range pyjson.List(g.Get("hooks")) {
 				h := pyjson.Obj(hv)
 				cmd, _ := h.Get("command").(string)
-				if h == nil || !IsOurs(cmd) {
+				if h == nil || !ours(cmd) {
 					hooksL = append(hooksL, hv)
 					continue
 				}

@@ -2,7 +2,7 @@
 // COMMAND (from the repository root): node --test tests/front/citation-279.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { passageOf, asQuote, withQuote, excerpt, CUT } from '../../sentinel_agora/v2/static/js/quote-pure.js';
+import { passageOf, asQuote, withQuote, excerpt, CUT } from '../../web/js/quote-pure.js';
 
 test('citation Markdown, paragraphes gardés', () => {
   assert.equal(asQuote('  un\ndeux  \n\n\n\ntrois '), '> un\n> deux\n>\n> trois');

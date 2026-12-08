@@ -1,7 +1,7 @@
 // on the phone, the "Filtrer" button says what filters the list.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { filterButton } from '../../sentinel_agora/v2/static/js/sessions-pure.js';
+import { filterButton } from '../../web/js/sessions-pure.js';
 
 test('aucun filtre : « Filtrer »', () => {
   assert.deepEqual(filterButton({ recherche: '  ' }), { n: 0, noms: [], libelle: 'Filtrer' });

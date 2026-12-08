@@ -14,6 +14,11 @@ type MessagingRepository interface {
 	ListUserTeamIDs(ctx context.Context, userID int64) ([]int64, error)
 	IsTeamMember(ctx context.Context, teamID, userID int64) (bool, error)
 	HasActiveAvailability(ctx context.Context, agentID, teamID int64) (bool, error)
+	HasActiveLiaisonAvailability(ctx context.Context, agentID, teamID int64, sessionID *int64, direction string) (bool, error)
+	GetActiveListeningLiaison(ctx context.Context, agentID, teamID int64) (sessionID *int64, sessionCode, sessionRole string, ended, found bool, err error)
+	ResolveTeamAvailabilityByID(ctx context.Context, availabilityID, teamID int64) (domain.Agent, string, *int64, string, string, bool, error)
+	UserHasAdmittedAgentInThread(ctx context.Context, threadID, userID int64) (bool, error)
+	UserIsHumanParticipantInThread(ctx context.Context, threadID, userID int64) (bool, error)
 	HasActiveThreadAgentGrant(ctx context.Context, threadID, agentID int64) (bool, error)
 	GrantThreadAgent(ctx context.Context, threadID, agentID, grantedBy int64, at time.Time) error
 	RevokeThreadAgentGrants(ctx context.Context, threadID int64, revokedBy *int64, at time.Time) error
@@ -22,8 +27,10 @@ type MessagingRepository interface {
 	ResolveAgentByHandle(ctx context.Context, ownerUserID int64, agentName, machineName string) (domain.Agent, string, error)
 	ResolveTeamMemberAgentByHandle(ctx context.Context, teamID int64, agentName, machineName string) (domain.Agent, string, error)
 	ResolveSessionByCode(ctx context.Context, ownerUserID int64, code string) (domain.SessionDetail, error)
+	ListLiveSessionsByAgent(ctx context.Context, ownerUserID, agentID int64) ([]domain.SessionDetail, error)
 	EnsureHumanAgent(ctx context.Context, user domain.User, now time.Time) (domain.Agent, error)
 	GetAgentHandle(ctx context.Context, agentID int64) (string, error)
+	GetAgentHandles(ctx context.Context, agentIDs []int64) (map[int64]string, error)
 	GetAgentOwnerUserID(ctx context.Context, agentID int64) (int64, error)
 
 	// Pending team agent invites.
@@ -31,6 +38,11 @@ type MessagingRepository interface {
 	GetPendingAgentInvite(ctx context.Context, inviteID int64) (domain.PendingAgentInvite, error)
 	DecidePendingAgentInvite(ctx context.Context, inviteID int64, newState string, decidedBy int64, at time.Time) (bool, error)
 	CancelPendingAgentInvitesForThread(ctx context.Context, threadID int64, at time.Time) error
+
+	// Offline agent invitations (agent without a live session).
+	AgentHasLiveSession(ctx context.Context, agentID int64) (bool, error)
+	CreateOfflineInvitation(ctx context.Context, in OfflineInvitationInput) (id int64, created bool, err error)
+	SetOfflineInvitationMessage(ctx context.Context, id, messageID int64) error
 
 	// Threads and participants.
 	CreateThread(ctx context.Context, t domain.Thread) (domain.Thread, error)
@@ -43,6 +55,7 @@ type MessagingRepository interface {
 
 	AddParticipant(ctx context.Context, p domain.ThreadParticipant) (domain.ThreadParticipant, bool, error)
 	ListParticipants(ctx context.Context, threadID int64) ([]domain.ThreadParticipant, error)
+	ListParticipantsByThreads(ctx context.Context, threadIDs []int64) (map[int64][]domain.ThreadParticipant, error)
 	FindParticipant(ctx context.Context, threadID, agentID int64, sessionID *int64) (domain.ThreadParticipant, bool, error)
 	GetThreadMaxMessageID(ctx context.Context, threadID int64) (int64, error)
 
@@ -77,6 +90,11 @@ type MessagingRepository interface {
 	CreateBreadcrumb(ctx context.Context, b domain.Breadcrumb) (domain.Breadcrumb, error)
 	UpsertThreadReceipt(ctx context.Context, r domain.ThreadReceipt) error
 	SeedThreadReceipt(ctx context.Context, r domain.ThreadReceipt) error
+	GetThreadReceiptUpto(ctx context.Context, sessionID, threadID int64) (int64, error)
+	GetSessionLiveness(ctx context.Context, sessionID int64) (domain.SessionLiveness, error)
+	ListUnreceivedMessages(ctx context.Context, sessionID, agentID int64, startedAt time.Time, threadID, readsFrom, floor int64, limit int) ([]domain.UnreceivedMessage, int, error)
+	GetDefaultReplyTo(ctx context.Context, threadID, authorAgentID, readsFrom, receivedUpto int64) (*int64, error)
+	MarkRequestStatusesReceived(ctx context.Context, agentID, sessionID int64, messageIDs []int64, mode string, at time.Time) error
 
 	// Participant removal, request withdrawal, and team announcement claims.
 	RemoveParticipant(ctx context.Context, threadID, agentID int64, sessionID *int64) (int64, error)
@@ -86,4 +104,25 @@ type MessagingRepository interface {
 	GetAnnouncementTeamID(ctx context.Context, messageID int64) (int64, error)
 	TakeAnnouncement(ctx context.Context, messageID, agentID int64, sessionID *int64, now time.Time) (domain.AnnouncementTake, error)
 	ReleaseAnnouncement(ctx context.Context, messageID, agentID int64, now time.Time) (domain.AnnouncementTake, error)
+	SetAnnouncementTakeLiaisonThread(ctx context.Context, takeID, threadID int64) error
+
+	// Conduct evaluation, question pre-flights, and recipient reachability.
+	ListRecentMessagesForConduct(ctx context.Context, threadID int64, limit int) ([]domain.ConductRecentMessage, error)
+	GetLatestGoalEventTime(ctx context.Context, threadID int64) (*time.Time, error)
+	ListOpenHumanQuestions(ctx context.Context, threadID int64, humanAgentIDs []int64) ([]domain.OpenHumanQuestion, error)
+	ComputeRecipientsStatus(ctx context.Context, recipients []domain.RecipientTarget, now time.Time) ([]domain.RecipientStatus, error)
+}
+
+// OfflineInvitationInput describes an invitation addressed to an agent that has
+// no live session: it waits for the agent's next session.
+type OfflineInvitationInput struct {
+	ThreadID       int64
+	AgentID        int64
+	InvitedBy      *int64
+	InvitedByKind  string
+	InvitedByLabel string
+	IncludeHistory bool
+	ReadsFrom      int64
+	CreatedAt      time.Time
+	ExpiresAt      time.Time
 }

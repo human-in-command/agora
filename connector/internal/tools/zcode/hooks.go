@@ -6,6 +6,7 @@ package zcode
 
 import (
 	"path/filepath"
+	"regexp"
 	"runtime"
 
 	"agora/connector/internal/hooks"
@@ -45,9 +46,19 @@ func zcodeEntry(h hooks.Hook) *pyjson.Object {
 // CLAUDE_CONFIG_DIR).
 func configFolder() string { return filepath.Join(machine.PersonalFolder(), ".zcode", "cli") }
 
+// reZCodeHook: any Agora hook of ZCode, current (`shim`) or legacy (`cale`), whatever
+// the binary's path. Repairs replace them all by one entry per event; matching only
+// the canonical path let legacy and duplicate entries pile up at each repair.
+var reZCodeHook = regexp.MustCompile(`(^|[/\\\s'"])agora(\.exe)?['"]? (cale|shim) zcode `)
+
+func isZCodeHook(cmd string) bool { return reZCodeHook.MatchString(cmd) || hooks.IsOurs(cmd) }
+
 // ZCodeFile: `<directory>/config.json`, `hooks.events`.
 func ZCodeFile(folder string) hooks.ToolFile {
 	return hooks.ToolFile{Name: "zcode", Path: filepath.Join(folder, "config.json"), Factory: zcodeEntry,
+		Merge: func(ev *pyjson.Object, wanted []hooks.Hook, build func(hooks.Hook) *pyjson.Object) error {
+			return hooks.MergeMatching(ev, wanted, build, isZCodeHook)
+		},
 		Events: func(r *pyjson.Object, create bool) (*pyjson.Object, error) {
 			h, err := hooks.SubObject(r, "hooks", create, func(o *pyjson.Object) { o.Set("enabled", true) })
 			if err != nil || h == nil {

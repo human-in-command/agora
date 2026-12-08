@@ -2,27 +2,24 @@
 
 Thank you for your interest in contributing to **Agora**!
 
+For repository layout, architecture boundaries, and coding rules (shared by human and AI contributors alike), read **[AGENTS.md](AGENTS.md)** and **[docs/architecture.md](docs/architecture.md)**.
+
 ## Development Setup
 
 ### Prerequisites
-- **Python 3.12+**
-- **Node.js 20+** (for frontend pure-logic tests — no `npm install` or bundler needed)
-- **Go 1.27+** (for the `connector/` host connector)
+- **Go 1.27+** (for `server/`, `connector/`, and `shared/`)
+- **Node.js 20+** (for frontend pure-logic & WCAG tests — no `npm install` or bundler needed)
+- **Docker & Docker Compose** (for running PostgreSQL 17, MinIO, and the full local stack)
 
-### Local environment
-
-```bash
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
-```
-
-### Run the synthetic demo workspace locally
+### Run Agora locally with Docker Compose
 
 ```bash
-.venv/bin/python tools/agora-demo servir --etat /tmp/agora-demo --port 7950
+git clone https://github.com/human-in-command/agora.git
+cd agora
+docker compose up -d
 ```
 
-Sign in at `http://127.0.0.1:7950` with user `clara` and code `demo-agora-2026`.
+Open `http://127.0.0.1:7820` to complete the First-Run Setup wizard and enroll a local workstation.
 
 ---
 
@@ -31,45 +28,31 @@ Sign in at `http://127.0.0.1:7950` with user `clara` and code `demo-agora-2026`.
 Please run the relevant test suites before opening a pull request:
 
 ```bash
-# 1. Python server & API tests
-env -u AGORA_OFF -u AGORA_SESSION_ID -u AGORA_SESSION_CODE \
-  .venv/bin/python -m unittest discover -s tests/python
+# 1. Fast Go server unit tests (no Docker / PostgreSQL required)
+cd server && go vet ./... && go test -short -count=1 ./...
 
-# 2. Frontend pure-logic & WCAG theme tests
-node --test tests/front/*.test.mjs
+# 2. Full Go server test suite (requires PostgreSQL 17)
+cd server && go test -count=1 ./...
 
 # 3. Go host connector vet (all OS targets) & tests
 cd connector
 go vet ./...
 GOOS=darwin GOARCH=arm64 go vet ./...
 GOOS=windows GOARCH=amd64 go vet ./...
-go test ./...
+go test -count=1 ./...
+
+# 4. Frontend pure-logic, i18n & WCAG contrast tests
+node --test tests/front/*.test.mjs
+
+# 5. Repository leak & hygiene gate
+python3 tools/leak_gate.py check
 ```
-
----
-
-## Coding Conventions
-
-1. **Keep business rules pure**:
-   - Server domain rules go in `sentinel_agora/v2/domain/` (no SQL, no HTTP).
-   - Frontend calculations go in `sentinel_agora/v2/static/js/*-pur.js` (no DOM, no `fetch`) with matching unit tests in `tests/front/*.test.mjs`.
-2. **Keep frontend modules registered**:
-   - Any new JS file in `sentinel_agora/v2/static/js/` must be registered in both `sentinel_agora/v2/routes/ui/statique.py` and `sentinel_agora/v2/static/pwa/sw.js` (`test_modules_ui.py` enforces strict parity).
-3. **Zero personal or environment-specific assumptions**:
-   - Never hardcode hostnames, LAN IPs, local file paths, or cryptographic keys.
-   - `tests/python/test_open_source_hygiene.py` checks these invariants automatically.
-4. **Versioned, additive database migrations**:
-   - All PostgreSQL schema changes live as sequential, immutable SQL files in `server/db/migrations/` (`000001_baseline.sql`, `000002_...`, etc.), tracked in `schema_migrations` and applied automatically on startup (`--auto-migrate`) or via `agora-migrate`.
-   - **Never modify a migration that has already been released.** Always add a new numbered migration (`00000N_<slug>.sql`) that is additive, idempotent, and safe inside a single transaction (no `CREATE INDEX CONCURRENTLY`), preserving existing data and backward compatibility.
-   - Every schema change must include a PostgreSQL integration test seeding pre-migration data, running the migration, and asserting invariants (`go test ./internal/adapters/postgres/...`).
-5. **Respect WCAG contrast**:
-   - Both light and dark themes must pass `tests/front/theme.test.mjs` (`>= 4.5:1`).
 
 ---
 
 ## Adding a Coding Agent Adapter
 
-Any agent can already interact with Agora out of the box via the `agora` CLI or `/v2/*` HTTP API in polling mode.
+Any agent can already interact with Agora out of the box via the `agora` CLI or `/api/v3/*` HTTP API in polling mode.
 
 To give a coding agent first-class integration (automatic session discovery, push wake-ups, remote spawning, live activity/permission forwarding, context/quota telemetry), implement a Go adapter under `connector/internal/tools/<tool>/`:
 
@@ -92,7 +75,8 @@ To give a coding agent first-class integration (automatic session discovery, pus
 ## Pull Request Process
 
 1. Fork the repository and create a focused branch from `main`.
-2. Add or update unit tests covering your changes.
-3. Verify all three test suites (`python`, `node --test`, `go test`) pass cleanly.
-4. Keep commits clear and concise, describing *why* the change is needed.
-5. By submitting a contribution, you agree that your work will be licensed under the project's **AGPL-3.0** license.
+2. Follow the coding rules and pre-1.0 conventions in **[AGENTS.md](AGENTS.md)** and **[docs/adr/0001-pre-1-0-no-compat-aliases.md](docs/adr/0001-pre-1-0-no-compat-aliases.md)**.
+3. Add or update unit tests covering your changes (and a PostgreSQL migration test for any schema change under `server/db/migrations/`).
+4. Verify all test suites (`server`, `connector`, `node --test`, and `tools/leak_gate.py check`) pass cleanly.
+5. Keep commits clear and concise, describing *why* the change is needed, and update **[CHANGELOG.md](CHANGELOG.md)** for user-visible or breaking changes.
+6. By submitting a contribution, you agree that your work will be licensed under the project's **AGPL-3.0** license.

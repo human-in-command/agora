@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
-const js = (f) => fileURLToPath(new URL(`../../sentinel_agora/v2/static/js/${f}`, import.meta.url));
+const js = (f) => fileURLToPath(new URL(`../../web/js/${f}`, import.meta.url));
 const D = await import(js('documents-pure.js'));
 const T = await import(js('decks-pure.js'));
 const V = await import(js('all-documents-pure.js'));

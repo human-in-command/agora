@@ -74,69 +74,24 @@ func (s *MessagingService) SendBreadcrumb(ctx context.Context, actor domain.Acto
 		)
 	}
 
-	var (
-		targetAgentID   int64
-		targetSessionID *int64
-		targetMachineID int64
-		targetHandle    string
-	)
-	if idx := strings.IndexByte(ref, '#'); idx > 0 {
-		code := strings.TrimSpace(ref[idx+1:])
-		sess, err := s.repo.ResolveSessionByCode(ctx, actor.UserID, code)
-		if err != nil {
-			if errors.Is(err, domain.ErrNotFound) {
-				return SendBreadcrumbResult{}, domain.NotFound(
-					apiv3.CodeUnknownSession,
-					fmt.Sprintf("Target session %q was not found.", ref),
-					"Verify the target session code.",
-				)
-			}
-			return SendBreadcrumbResult{}, err
-		}
-		targetAgentID = sess.AgentID
-		sid := sess.ID
-		targetSessionID = &sid
-		targetMachineID = sess.MachineID
-		targetHandle = sess.Handle()
-	} else if at := strings.IndexByte(ref, '@'); at > 0 {
-		agentName := strings.TrimSpace(ref[:at])
-		machineName := strings.TrimSpace(ref[at+1:])
-		ag, machName, err := s.repo.ResolveAgentByHandle(ctx, actor.UserID, agentName, machineName)
-		if err != nil {
-			if errors.Is(err, domain.ErrNotFound) {
-				return SendBreadcrumbResult{}, domain.NotFound(
-					apiv3.CodeNoRecipient,
-					fmt.Sprintf("Target agent %q was not found.", ref),
-					"Verify the target handle.",
-				)
-			}
-			return SendBreadcrumbResult{}, err
-		}
-		if ag.AgentType == "human" {
-			return SendBreadcrumbResult{}, domain.Conflict(
-				apiv3.CodeHumanOnly,
-				"Humans do not receive breadcrumbs.",
-				"Address a request or question card to a human instead.",
-			)
-		}
-		targetAgentID = ag.ID
-		targetMachineID = ag.MachineID
-		targetHandle = ag.Name + "@" + machName
-	} else {
-		sess, err := s.repo.ResolveSessionByCode(ctx, actor.UserID, ref)
-		if err != nil {
-			return SendBreadcrumbResult{}, domain.NotFound(
-				apiv3.CodeNoRecipient,
-				fmt.Sprintf("Target %q was not found.", ref),
-				"Use handle@machine or a valid session code.",
-			)
-		}
-		targetAgentID = sess.AgentID
-		sid := sess.ID
-		targetSessionID = &sid
-		targetMachineID = sess.MachineID
-		targetHandle = sess.Handle()
+	if !strings.HasPrefix(strings.ToLower(ref), "dispo:") && !strings.ContainsAny(ref, "#@") {
+		ref = "#" + ref
 	}
+	target, rErr := s.resolveTargetInScope(ctx, actor, ref, th.TeamID)
+	if rErr != nil {
+		return SendBreadcrumbResult{}, rErr
+	}
+	if isHumanAgentType(target.agentType) {
+		return SendBreadcrumbResult{}, domain.Conflict(
+			apiv3.CodeHumanOnly,
+			"Humans do not receive breadcrumbs.",
+			"Address a request or question card to a human instead.",
+		)
+	}
+	targetAgentID := target.agentID
+	targetSessionID := target.sessionID
+	targetMachineID := target.machineID
+	targetHandle := target.handle
 
 	now := s.clock.Now().UTC()
 	var fromAgent *int64
@@ -176,15 +131,24 @@ func (s *MessagingService) SendBreadcrumb(ctx context.Context, actor domain.Acto
 	}, nil
 }
 
-// LeaveThreadResult summarizes a session leaving a thread.
+type threadLeaveMaintainer interface {
+	TransferThreadCreator(ctx context.Context, threadID, newAgentID int64, newSessionID *int64) error
+	ClearThreadMandate(ctx context.Context, threadID int64) error
+}
+
+// LeaveThreadResult summarizes a session or operator leaving a thread.
 type LeaveThreadResult struct {
 	ThreadID        int64
 	RemovedHandle   string
 	Reason          string
 	SystemMessageID int64
+	MandateLifted   bool
+	CreatorPassedTo string
 }
 
-// LeaveThread removes the calling session or operator from an open thread and posts a system notice.
+// LeaveThread removes the calling session or operator from an open or closed
+// thread, transferring creator ownership and lifting any mandate held by the
+// departing participant.
 func (s *MessagingService) LeaveThread(ctx context.Context, actor domain.Actor, threadID int64, reason string) (LeaveThreadResult, error) {
 	if (actor.Kind != domain.ActorSession || actor.SessionID <= 0) && actor.Kind != domain.ActorOperator {
 		return LeaveThreadResult{}, domain.Forbidden(
@@ -205,10 +169,12 @@ func (s *MessagingService) LeaveThread(ctx context.Context, actor domain.Actor, 
 
 	now := s.clock.Now().UTC()
 	var (
-		th             domain.Thread
-		removedHandle  string
-		sysMsg         domain.Message
-		remainingParts []domain.ThreadParticipant
+		th              domain.Thread
+		removedHandle   string
+		sysMsg          domain.Message
+		remainingParts  []domain.ThreadParticipant
+		mandateLifted   bool
+		creatorPassedTo string
 	)
 	err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
 		var txErr error
@@ -216,11 +182,11 @@ func (s *MessagingService) LeaveThread(ctx context.Context, actor domain.Actor, 
 		if txErr != nil {
 			return txErr
 		}
-		if th.State != domain.ThreadStateOpen {
+		if th.State == domain.ThreadStateArchived {
 			return domain.Conflict(
-				apiv3.CodeThreadClosed,
-				fmt.Sprintf("Thread %d is not open.", threadID),
-				"Reopen the thread before leaving it.",
+				apiv3.CodeThreadArchived,
+				fmt.Sprintf("Thread %d is archived.", threadID),
+				"Archived threads cannot be modified.",
 			)
 		}
 		if err := s.repo.LockThread(txCtx, threadID); err != nil {
@@ -230,52 +196,198 @@ func (s *MessagingService) LeaveThread(ctx context.Context, actor domain.Actor, 
 		if err != nil {
 			return err
 		}
-		if _, ok, err := s.repo.FindParticipant(txCtx, threadID, ident.agentID, ident.sessionID); err != nil {
+		allParts, err := s.repo.ListParticipants(txCtx, threadID)
+		if err != nil {
 			return err
-		} else if !ok {
+		}
+
+		// Determine which participation rows leave, matching RemoveParticipant scope.
+		var (
+			leavingMode       string
+			leavingRows       []domain.ThreadParticipant
+			remaining         []domain.ThreadParticipant
+			agentStillPresent bool
+		)
+		if ident.sessionID != nil && *ident.sessionID > 0 {
+			for _, p := range allParts {
+				if p.AgentID == ident.agentID && p.SessionID != nil && *p.SessionID == *ident.sessionID {
+					leavingRows = append(leavingRows, p)
+				}
+			}
+			if len(leavingRows) > 0 {
+				leavingMode = "session"
+			} else {
+				for _, p := range allParts {
+					if p.AgentID == ident.agentID && p.SessionID == nil {
+						leavingRows = append(leavingRows, p)
+					}
+				}
+				if len(leavingRows) > 0 {
+					leavingMode = "agent_line"
+				}
+			}
+		} else {
+			for _, p := range allParts {
+				if p.AgentID == ident.agentID {
+					leavingRows = append(leavingRows, p)
+				}
+			}
+			if len(leavingRows) > 0 {
+				leavingMode = "agent"
+			}
+		}
+		if len(leavingRows) == 0 {
 			return domain.Forbidden(
 				apiv3.CodeNotParticipant,
 				fmt.Sprintf("You do not participate in thread %d.", threadID),
 				"Nothing to leave.",
 			)
 		}
-		count, err := s.repo.CountThreadParticipants(txCtx, threadID)
-		if err != nil {
-			return err
+
+		leavingIDs := make(map[int64]struct{}, len(leavingRows))
+		for _, p := range leavingRows {
+			leavingIDs[p.ID] = struct{}{}
 		}
-		if count <= 1 {
+		for _, p := range allParts {
+			if _, isLeaving := leavingIDs[p.ID]; isLeaving {
+				continue
+			}
+			remaining = append(remaining, p)
+			if p.AgentID == ident.agentID {
+				agentStillPresent = true
+			}
+		}
+		if len(remaining) == 0 {
 			return domain.Conflict(
-				apiv3.CodeAlreadyRemoved,
+				apiv3.CodeLastParticipant,
 				"The last participant cannot leave a thread.",
 				"Close the thread instead.",
 			)
 		}
+
+		coversCreator := false
+		for _, p := range leavingRows {
+			if p.Role == domain.ParticipantRoleCreator {
+				coversCreator = true
+				break
+			}
+		}
+		if !coversCreator && th.CreatedBy == ident.agentID {
+			if th.CreatedSession == nil {
+				coversCreator = leavingMode == "agent" || leavingMode == "agent_line" || !agentStillPresent
+			} else if ident.sessionID != nil && *th.CreatedSession == *ident.sessionID {
+				coversCreator = true
+			}
+		}
+
+		coversMandate := false
+		if th.MandateHolder != nil && *th.MandateHolder == ident.agentID {
+			switch {
+			case leavingMode == "agent":
+				coversMandate = true
+			case th.MandateSession == nil:
+				coversMandate = leavingMode == "agent_line" || !agentStillPresent
+			case ident.sessionID != nil:
+				coversMandate = *th.MandateSession == *ident.sessionID
+			}
+		}
+
 		if _, err := s.repo.RemoveParticipant(txCtx, threadID, ident.agentID, ident.sessionID); err != nil {
 			return err
 		}
+
+		maintainer, hasMaintainer := s.repo.(threadLeaveMaintainer)
+		if coversCreator {
+			if succ, ok := domain.ChooseSuccessor(remaining); ok {
+				if hasMaintainer {
+					if err := maintainer.TransferThreadCreator(txCtx, threadID, succ.AgentID, succ.SessionID); err != nil {
+						return err
+					}
+				}
+				creatorPassedTo = succ.DisplayRef()
+			}
+		}
+		if coversMandate {
+			if hasMaintainer {
+				if err := maintainer.ClearThreadMandate(txCtx, threadID); err != nil {
+					return err
+				}
+			}
+			mandateLifted = true
+		}
+
 		removedHandle = ident.handle
-		content := fmt.Sprintf("%s left the thread.", ident.handle)
-		if reason != "" {
-			content = fmt.Sprintf("%s left the thread — reason: %s", ident.handle, reason)
+		if th.State == domain.ThreadStateOpen {
+			byKind := "agent"
+			if actor.Kind == domain.ActorOperator {
+				byKind = "human"
+			}
+			evMap := map[string]any{
+				"by":   byKind,
+				"who":  ident.handle,
+				"auto": false,
+			}
+			if reason != "" {
+				evMap["reason"] = reason
+			}
+			if creatorPassedTo != "" {
+				evMap["creator"] = creatorPassedTo
+			}
+			if coversMandate {
+				evMap["mandate_lifted"] = true
+			}
+			evData, _ := json.Marshal(evMap)
+
+			content := fmt.Sprintf("%s left the thread.", ident.handle)
+			if reason != "" {
+				content = fmt.Sprintf("%s left the thread — reason: %s", ident.handle, reason)
+			}
+			if creatorPassedTo != "" {
+				content += fmt.Sprintf(" Creator role transferred to %s.", creatorPassedTo)
+			}
+			if coversMandate {
+				content += " Mandate lifted."
+			}
+
+			aid := ident.agentID
+			sysMsg, txErr = s.repo.CreateMessage(txCtx, domain.Message{
+				ThreadID:        threadID,
+				OwnerUserID:     th.OwnerUserID,
+				TeamID:          th.TeamID,
+				Kind:            domain.MessageKindSystem,
+				CausedByAgent:   &aid,
+				CausedBySession: ident.sessionID,
+				Content:         content,
+				Event:           "left",
+				EventData:       evData,
+				CreatedAt:       now,
+			})
+			if txErr != nil {
+				return txErr
+			}
+			if err := s.repo.UpdateThreadLastActivity(txCtx, threadID, &sysMsg.ID, now); err != nil {
+				return err
+			}
 		}
-		aid := ident.agentID
-		sysMsg, txErr = s.repo.CreateMessage(txCtx, domain.Message{
-			ThreadID:        threadID,
-			OwnerUserID:     th.OwnerUserID,
-			TeamID:          th.TeamID,
-			Kind:            domain.MessageKindSystem,
-			CausedByAgent:   &aid,
-			CausedBySession: ident.sessionID,
-			Content:         content,
-			Event:           "left",
-			CreatedAt:       now,
-		})
-		if txErr != nil {
-			return txErr
+
+		if coversMandate {
+			var msgIDPtr *int64
+			if sysMsg.ID > 0 {
+				id := sysMsg.ID
+				msgIDPtr = &id
+			}
+			if _, err := s.repo.CreateDecision(txCtx, domain.Decision{
+				ThreadID:    threadID,
+				Kind:        "mandate",
+				Text:        fmt.Sprintf("Mandate lifted: %s left the thread.", ident.handle),
+				SaidByHuman: false,
+				MessageID:   msgIDPtr,
+				CreatedAt:   now,
+			}); err != nil {
+				return err
+			}
 		}
-		if err := s.repo.UpdateThreadLastActivity(txCtx, threadID, &sysMsg.ID, now); err != nil {
-			return err
-		}
+
 		remainingParts, txErr = s.repo.ListParticipants(txCtx, threadID)
 		return txErr
 	})
@@ -283,18 +395,29 @@ func (s *MessagingService) LeaveThread(ctx context.Context, actor domain.Actor, 
 		return LeaveThreadResult{}, err
 	}
 
-	machines, users := collectAudience(th, remainingParts)
-	s.publishThreadEvent(ctx, th, machines, users, "participant.left", map[string]any{
-		"thread_id":         threadID,
-		"removed":           removedHandle,
-		"system_message_id": sysMsg.ID,
-	}, now)
+	if th.State == domain.ThreadStateOpen {
+		machines, users := collectAudience(th, remainingParts)
+		s.publishThreadEvent(ctx, th, machines, users, "participant.left", map[string]any{
+			"thread_id":         threadID,
+			"removed":           removedHandle,
+			"system_message_id": sysMsg.ID,
+		}, now)
+		if sysMsg.ID > 0 {
+			s.publishThreadEvent(ctx, th, machines, users, "message_created", map[string]any{
+				"thread_id":  threadID,
+				"message_id": sysMsg.ID,
+				"kind":       domain.MessageKindSystem,
+			}, now)
+		}
+	}
 
 	return LeaveThreadResult{
 		ThreadID:        threadID,
 		RemovedHandle:   removedHandle,
 		Reason:          reason,
 		SystemMessageID: sysMsg.ID,
+		MandateLifted:   mandateLifted,
+		CreatorPassedTo: creatorPassedTo,
 	}, nil
 }
 
@@ -409,16 +532,39 @@ func (s *MessagingService) RemoveParticipant(ctx context.Context, actor domain.A
 	} else if at := strings.IndexByte(ref, '@'); at > 0 {
 		agentName := strings.TrimSpace(ref[:at])
 		machineName := strings.TrimSpace(ref[at+1:])
+		var matches []domain.ThreadParticipant
 		for _, p := range currentParts {
 			if strings.EqualFold(p.AgentName, agentName) && strings.EqualFold(p.MachineName, machineName) {
-				targetAgentID = p.AgentID
-				targetHandle = p.Handle()
-				targetDisplayRef = p.DisplayRef()
-				targetAgentType = p.AgentType
-				targetOwnerUserID = p.OwnerUserID
-				matchedPart = true
-				break
+				matches = append(matches, p)
 			}
+		}
+		if len(matches) > 1 && !isHumanAgentType(matches[0].AgentType) {
+			items := make([]string, 0, len(matches))
+			for _, p := range matches {
+				item := p.Ref()
+				if role := strings.TrimSpace(p.SessionRole); role != "" {
+					item += fmt.Sprintf(" %q", role)
+				}
+				items = append(items, item)
+			}
+			return RemoveParticipantResult{}, domain.InvalidInput(
+				apiv3.CodeAmbiguousTarget,
+				fmt.Sprintf("%s@%s has %d sessions in this thread; a bare agent address is ambiguous.", agentName, machineName, len(matches)),
+				"Remove one session explicitly with its #<code>: "+strings.Join(items, ", ")+".",
+			)
+		}
+		if len(matches) >= 1 {
+			p := matches[0]
+			targetAgentID = p.AgentID
+			if p.SessionID != nil && !isHumanAgentType(p.AgentType) {
+				sid := *p.SessionID
+				targetSessionID = &sid
+			}
+			targetHandle = p.Handle()
+			targetDisplayRef = p.DisplayRef()
+			targetAgentType = p.AgentType
+			targetOwnerUserID = p.OwnerUserID
+			matchedPart = true
 		}
 		if !matchedPart {
 			ag, machName, err := s.repo.ResolveAgentByHandle(ctx, actor.UserID, agentName, machineName)
@@ -699,13 +845,13 @@ func (s *MessagingService) WithdrawRequest(ctx context.Context, actor domain.Act
 	}, nil
 }
 
-// TakeAnnouncement claims an open team announcement request for the calling session.
+// TakeAnnouncement claims an open team announcement request for the calling session or UI operator.
 func (s *MessagingService) TakeAnnouncement(ctx context.Context, actor domain.Actor, messageID int64) (domain.AnnouncementTake, error) {
-	if actor.Kind != domain.ActorSession || actor.AgentID <= 0 {
+	if (actor.Kind != domain.ActorSession && actor.Kind != domain.ActorOperator) || actor.AgentID <= 0 {
 		return domain.AnnouncementTake{}, domain.Forbidden(
 			apiv3.CodeSessionRequired,
-			"An active agent session is required to take an announcement.",
-			"Provide X-Agora-Session alongside X-Agora-Token.",
+			"An active agent session or UI operator is required to take an announcement.",
+			"Provide X-Agora-Session alongside X-Agora-Token, or authenticate via the web interface.",
 		)
 	}
 	now := s.clock.Now().UTC()
@@ -714,7 +860,11 @@ func (s *MessagingService) TakeAnnouncement(ctx context.Context, actor domain.Ac
 		v := actor.SessionID
 		sid = &v
 	}
-	var taken domain.AnnouncementTake
+	var (
+		taken         domain.AnnouncementTake
+		liaisonThread domain.Thread
+		liaisonParts  []domain.ThreadParticipant
+	)
 	err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
 		teamID, txErr := s.repo.GetAnnouncementTeamID(txCtx, messageID)
 		if errors.Is(txErr, domain.ErrNotFound) {
@@ -740,6 +890,30 @@ func (s *MessagingService) TakeAnnouncement(ctx context.Context, actor domain.Ac
 				)
 			}
 		}
+		msg, txErr := s.repo.GetMessage(txCtx, messageID)
+		if txErr != nil {
+			if errors.Is(txErr, domain.ErrNotFound) {
+				return domain.NotFound(
+					apiv3.CodeNotFound,
+					fmt.Sprintf("Announcement %d was not found.", messageID),
+					"Verify the announcement message identifier.",
+				)
+			}
+			return txErr
+		}
+		th, txErr := s.repo.GetThread(txCtx, msg.ThreadID)
+		if txErr != nil {
+			return txErr
+		}
+		if refusal := domain.DecideAnnouncementTake(domain.AnnouncementTakeState{
+			MessageID:   messageID,
+			AuthorAgent: msg.AuthorAgent,
+			Deleted:     msg.DeletedAt != nil,
+			Withdrawn:   msg.WithdrawnAt != nil,
+			ThreadState: th.State,
+		}, actor.AgentID); refusal != nil {
+			return refusal
+		}
 		taken, txErr = s.repo.TakeAnnouncement(txCtx, messageID, actor.AgentID, sid, now)
 		if errors.Is(txErr, domain.ErrNotFound) {
 			return domain.NotFound(
@@ -755,18 +929,154 @@ func (s *MessagingService) TakeAnnouncement(ctx context.Context, actor domain.Ac
 				"Another session already claimed this announcement.",
 			)
 		}
-		return txErr
+		if txErr != nil {
+			return txErr
+		}
+
+		// The take and its hidden 1-1 thread go together, in one transaction.
+		liaison, parts, txErr := s.openAnnouncementLiaisonThread(txCtx, actor, msg, th, teamID, sid, now)
+		if txErr != nil {
+			return txErr
+		}
+		if txErr = s.repo.SetAnnouncementTakeLiaisonThread(txCtx, taken.ID, liaison.ID); txErr != nil {
+			return txErr
+		}
+		taken.LiaisonThreadID = &liaison.ID
+		liaisonThread, liaisonParts = liaison, parts
+		return nil
 	})
-	return taken, err
+	if err != nil {
+		return taken, err
+	}
+	if liaisonThread.ID > 0 {
+		mach, users := collectAudience(liaisonThread, liaisonParts)
+		s.publishThreadEvent(ctx, liaisonThread, mach, users, "thread_created", map[string]any{
+			"thread_id": liaisonThread.ID,
+			"subject":   liaisonThread.Subject,
+		}, now)
+	}
+	return taken, nil
+}
+
+// openAnnouncementLiaisonThread creates the hidden 1-1 thread between the
+// announcer and the volunteer: a thread of the team visible to its two
+// participants only, pointing back to the announcement's thread. The announcer
+// is notified through the system message and an invitation breadcrumb.
+func (s *MessagingService) openAnnouncementLiaisonThread(
+	ctx context.Context,
+	actor domain.Actor,
+	msg domain.Message,
+	announcementThread domain.Thread,
+	teamID int64,
+	volunteerSession *int64,
+	now time.Time,
+) (domain.Thread, []domain.ThreadParticipant, error) {
+	if msg.AuthorAgent == nil {
+		return domain.Thread{}, nil, domain.Conflict(
+			domain.CodeAnnouncerUnavailable,
+			fmt.Sprintf("Announcement %d has no author to reach.", msg.ID),
+			"Nothing to do.",
+		)
+	}
+	volunteer, err := s.resolveActorIdentity(ctx, actor, now)
+	if err != nil {
+		return domain.Thread{}, nil, err
+	}
+	refersTo := announcementThread.ID
+	tid := teamID
+	thread, err := s.repo.CreateThread(ctx, domain.Thread{
+		Type:           "closed",
+		Subject:        domain.AnnouncementLiaisonSubject(msg.ID, msg.Content),
+		CreatedBy:      volunteer.agentID,
+		CreatedSession: volunteer.sessionID,
+		CreatedAt:      now,
+		State:          domain.ThreadStateOpen,
+		LastActivityAt: now,
+		MandateMode:    "floating",
+		RefersTo:       &refersTo,
+		Scope:          domain.ThreadScopeTeam,
+		TeamID:         &tid,
+		TeamVisibility: "participants",
+		Access:         domain.ThreadAccessInvitation,
+	})
+	if err != nil {
+		return domain.Thread{}, nil, err
+	}
+	if _, _, err := s.repo.AddParticipant(ctx, domain.ThreadParticipant{
+		ThreadID:  thread.ID,
+		AgentID:   volunteer.agentID,
+		SessionID: volunteer.sessionID,
+		Role:      domain.ParticipantRoleCreator,
+		JoinedAt:  now,
+		AddedBy:   &volunteer.agentID,
+	}); err != nil {
+		return domain.Thread{}, nil, err
+	}
+	if _, _, err := s.repo.AddParticipant(ctx, domain.ThreadParticipant{
+		ThreadID:  thread.ID,
+		AgentID:   *msg.AuthorAgent,
+		SessionID: msg.AuthorSession,
+		Role:      domain.ParticipantRoleMember,
+		JoinedAt:  now,
+		AddedBy:   &volunteer.agentID,
+	}); err != nil {
+		return domain.Thread{}, nil, err
+	}
+	line := domain.TruncateRunes(fmt.Sprintf("Your announcement %d was taken: thread #%d", msg.ID, thread.ID), 200)
+	if _, err := s.repo.CreateBreadcrumb(ctx, domain.Breadcrumb{
+		ToAgent:   *msg.AuthorAgent,
+		ThreadID:  &thread.ID,
+		Kind:      domain.BreadcrumbKindInvitation,
+		Line:      line,
+		FromAgent: &volunteer.agentID,
+		CreatedAt: now,
+		ToSession: msg.AuthorSession,
+	}); err != nil {
+		return domain.Thread{}, nil, err
+	}
+	sysMsg, err := s.repo.CreateMessage(ctx, domain.Message{
+		ThreadID:        thread.ID,
+		OwnerUserID:     thread.OwnerUserID,
+		TeamID:          thread.TeamID,
+		Kind:            domain.MessageKindSystem,
+		CausedByAgent:   &volunteer.agentID,
+		CausedBySession: volunteer.sessionID,
+		Content:         fmt.Sprintf("Thread opened: %s", thread.Subject),
+		Event:           "opened",
+		CreatedAt:       now,
+	})
+	if err != nil {
+		return domain.Thread{}, nil, err
+	}
+	if err := s.repo.UpdateThreadLastActivity(ctx, thread.ID, &sysMsg.ID, now); err != nil {
+		return domain.Thread{}, nil, err
+	}
+	thread.LastMessageID = &sysMsg.ID
+	if volunteer.sessionID != nil {
+		if err := s.repo.UpsertThreadReceipt(ctx, domain.ThreadReceipt{
+			SessionID:    *volunteer.sessionID,
+			ThreadID:     thread.ID,
+			ReceivedUpto: sysMsg.ID,
+			ReceivedAt:   now,
+			Mode:         "poll",
+		}); err != nil {
+			return domain.Thread{}, nil, err
+		}
+	}
+	parts, err := s.repo.ListParticipants(ctx, thread.ID)
+	if err != nil {
+		return domain.Thread{}, nil, err
+	}
+	return thread, parts, nil
 }
 
 // ReleaseAnnouncement releases a previously claimed team announcement.
 func (s *MessagingService) ReleaseAnnouncement(ctx context.Context, actor domain.Actor, messageID int64) (domain.AnnouncementTake, error) {
-	if actor.Kind != domain.ActorSession || actor.AgentID <= 0 {
+	if (actor.Kind != domain.ActorSession && actor.Kind != domain.ActorOperator) || actor.AgentID <= 0 {
 		return domain.AnnouncementTake{}, domain.Forbidden(
 			apiv3.CodeSessionRequired,
-			"An active agent session is required to release an announcement.",
-			"Provide X-Agora-Session alongside X-Agora-Token.",
+			"An active agent session or UI operator is required to release an announcement.",
+			"Provide X-Agora-Session alongside X-Agora-Token, or authenticate via the web interface.",
 		)
 	}
 	now := s.clock.Now().UTC()

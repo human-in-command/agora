@@ -306,11 +306,12 @@ func TestNestedRepoSpawnHumanRecipientAndTerminateJobIntegration(t *testing.T) {
 		t.Fatalf("insert legacy human participant: %v", err)
 	}
 
-	// Agent asks alice@agora in that thread -> must succeed (201), not 422 recipient_not_participant.
+	// Agent catches up on the thread (blind-write guard), then asks alice@agora -> must succeed (201).
 	sessHeaders := map[string]string{
 		"X-Agora-Token":   tokOut.Token,
 		"X-Agora-Session": fmt.Sprintf("%d", sessResp.SessionID),
 	}
+	rtJSON(t, srv, http.MethodGet, fmt.Sprintf("/api/v3/threads/%d/messages?after=0", launchResp.ThreadID), nil, sessHeaders)
 	resp, raw = rtJSON(t, srv, http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/requests", launchResp.ThreadID), map[string]any{
 		"content":    "Please confirm the deployment window.",
 		"recipients": []string{"alice@agora"},

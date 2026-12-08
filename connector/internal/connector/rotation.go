@@ -39,6 +39,11 @@ func (c *Connector) theToken() string {
 	return c.token
 }
 
+// Token returns the connector's current machine authentication token.
+func (c *Connector) Token() string {
+	return c.theToken()
+}
+
 func (c *Connector) setToken(j string) {
 	c.tokenMu.Lock()
 	c.token = j

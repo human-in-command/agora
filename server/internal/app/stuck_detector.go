@@ -1,0 +1,325 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"strings"
+	"sync"
+	"time"
+
+	"agora/server/internal/domain"
+	"agora/server/internal/ports"
+)
+
+const (
+	DefaultStuckSessionThreshold = 15 * time.Minute
+	DefaultStuckFailureWindow    = 10 * time.Minute
+	DefaultStuckFailureThreshold = 3
+	DefaultStuckAlertCooldown    = 30 * time.Minute
+)
+
+var stuckFailureKinds = []string{
+	domain.IncidentKindHookFailure,
+	domain.IncidentKindEmptyTurn,
+	domain.IncidentKindShimError,
+}
+
+// StuckSessionConfig configures stuck-agent detection thresholds and cooldowns.
+type StuckSessionConfig struct {
+	Threshold        time.Duration
+	FailureWindow    time.Duration
+	FailureThreshold int
+	Cooldown         time.Duration
+}
+
+func (c StuckSessionConfig) withDefaults() StuckSessionConfig {
+	if c.Threshold <= 0 {
+		c.Threshold = DefaultStuckSessionThreshold
+	}
+	if c.FailureWindow <= 0 {
+		c.FailureWindow = DefaultStuckFailureWindow
+	}
+	if c.FailureThreshold <= 0 {
+		c.FailureThreshold = DefaultStuckFailureThreshold
+	}
+	if c.Cooldown <= 0 {
+		c.Cooldown = DefaultStuckAlertCooldown
+	}
+	return c
+}
+
+type stuckCooldownKey struct {
+	sessionCode string
+	reason      string
+}
+
+// StuckSessionDetector evaluates active sessions and recent failure incidents to
+// detect stuck agents and emit deduplicated critical incidents and Prometheus metrics.
+type StuckSessionDetector struct {
+	workerRepo   ports.WorkerRepository
+	incidentRepo ports.IncidentRepository
+	ephemeral    ports.EphemeralStore
+	clock        ports.Clock
+	logger       *slog.Logger
+	metrics      ports.IncidentMetrics
+	cfg          StuckSessionConfig
+
+	mu        sync.Mutex
+	cooldowns map[stuckCooldownKey]time.Time
+}
+
+// NewStuckSessionDetector creates a StuckSessionDetector with its dependencies.
+func NewStuckSessionDetector(
+	workerRepo ports.WorkerRepository,
+	incidentRepo ports.IncidentRepository,
+	ephemeral ports.EphemeralStore,
+	clk ports.Clock,
+	logger *slog.Logger,
+	metrics ports.IncidentMetrics,
+	cfg StuckSessionConfig,
+) *StuckSessionDetector {
+	if clk == nil {
+		clk = ports.RealClock{}
+	}
+	if logger == nil {
+		logger = slog.Default()
+	}
+	return &StuckSessionDetector{
+		workerRepo:   workerRepo,
+		incidentRepo: incidentRepo,
+		ephemeral:    ephemeral,
+		clock:        clk,
+		logger:       logger,
+		metrics:      metrics,
+		cfg:          cfg.withDefaults(),
+		cooldowns:    make(map[stuckCooldownKey]time.Time),
+	}
+}
+
+// Evaluate runs both stuck-agent conditions and returns the number of new alerts emitted.
+func (d *StuckSessionDetector) Evaluate(ctx context.Context) (int, error) {
+	if d == nil || d.incidentRepo == nil {
+		return 0, nil
+	}
+	now := d.clock.Now().UTC()
+	emitted := 0
+
+	nBusy, err := d.evaluateBusyTimeouts(ctx, now)
+	if err != nil {
+		return emitted, err
+	}
+	emitted += nBusy
+
+	nFail, err := d.evaluateRepeatedFailures(ctx, now)
+	if err != nil {
+		return emitted, err
+	}
+	emitted += nFail
+
+	return emitted, nil
+}
+
+func (d *StuckSessionDetector) evaluateBusyTimeouts(ctx context.Context, now time.Time) (int, error) {
+	if d.workerRepo == nil || d.ephemeral == nil {
+		return 0, nil
+	}
+	sessions, err := d.workerRepo.ListOpenSessionsForStuckCheck(ctx)
+	if err != nil {
+		return 0, err
+	}
+	if len(sessions) == 0 {
+		return 0, nil
+	}
+	ids := make([]int64, 0, len(sessions))
+	for _, s := range sessions {
+		ids = append(ids, s.SessionID)
+	}
+	presences, err := d.ephemeral.GetPresences(ctx, ids)
+	if err != nil {
+		return 0, err
+	}
+
+	emitted := 0
+	for _, sess := range sessions {
+		p, ok := presences[sess.SessionID]
+		if !ok || !isPresenceBusy(p) {
+			continue
+		}
+		stalledFor, stuck := busyStallDuration(sess, p, now, d.cfg.Threshold)
+		if !stuck {
+			continue
+		}
+		code := strings.TrimSpace(sess.Code)
+		if code == "" {
+			code = fmt.Sprintf("session-%d", sess.SessionID)
+		}
+		tool := inferSessionTool(sess.Adapter, sess.AgentType)
+		details, _ := json.Marshal(map[string]any{
+			"reason":            domain.StuckReasonBusyTimeout,
+			"session_id":        sess.SessionID,
+			"stalled_seconds":   int(stalledFor.Seconds()),
+			"threshold_seconds": int(d.cfg.Threshold.Seconds()),
+			"activity_state":    p.ActivityState,
+			"pulse_state":       p.PulseState,
+		})
+		msg := fmt.Sprintf(
+			"Session %s (%s@%s) appears stuck in busy/working state for %s (threshold %s)",
+			code, sess.AgentName, sess.MachineName,
+			stalledFor.Truncate(time.Second), d.cfg.Threshold,
+		)
+		fired, err := d.recordStuckAlert(ctx, now, code, sess.AgentName, sess.MachineName, tool, domain.StuckReasonBusyTimeout, msg, details)
+		if err != nil {
+			return emitted, err
+		}
+		if fired {
+			emitted++
+		}
+	}
+	return emitted, nil
+}
+
+func (d *StuckSessionDetector) evaluateRepeatedFailures(ctx context.Context, now time.Time) (int, error) {
+	cutoff := now.Add(-d.cfg.FailureWindow)
+	counts, err := d.incidentRepo.CountRecentSessionIncidents(ctx, cutoff, stuckFailureKinds)
+	if err != nil {
+		return 0, err
+	}
+	emitted := 0
+	for _, row := range counts {
+		if row.Count < d.cfg.FailureThreshold {
+			continue
+		}
+		code := strings.TrimSpace(row.SessionCode)
+		if code == "" {
+			continue
+		}
+		details, _ := json.Marshal(map[string]any{
+			"reason":            domain.StuckReasonRepeatedFailures,
+			"failure_count":     row.Count,
+			"failure_threshold": d.cfg.FailureThreshold,
+			"window_seconds":    int(d.cfg.FailureWindow.Seconds()),
+		})
+		msg := fmt.Sprintf(
+			"Session %s recorded %d connector/hook failures within %s",
+			code, row.Count, d.cfg.FailureWindow,
+		)
+		fired, err := d.recordStuckAlert(ctx, now, code, row.Agent, row.Machine, row.Tool, domain.StuckReasonRepeatedFailures, msg, details)
+		if err != nil {
+			return emitted, err
+		}
+		if fired {
+			emitted++
+		}
+	}
+	return emitted, nil
+}
+
+func (d *StuckSessionDetector) recordStuckAlert(
+	ctx context.Context,
+	now time.Time,
+	sessionCode, agent, machine, tool, reason, message string,
+	details json.RawMessage,
+) (bool, error) {
+	key := stuckCooldownKey{sessionCode: sessionCode, reason: reason}
+	d.mu.Lock()
+	if last, ok := d.cooldowns[key]; ok && now.Sub(last) < d.cfg.Cooldown {
+		d.mu.Unlock()
+		return false, nil
+	}
+	d.mu.Unlock()
+
+	recent, err := d.incidentRepo.HasRecentStuckAlert(ctx, sessionCode, reason, now.Add(-d.cfg.Cooldown))
+	if err != nil {
+		return false, err
+	}
+	if recent {
+		d.mu.Lock()
+		d.cooldowns[key] = now
+		d.mu.Unlock()
+		return false, nil
+	}
+
+	inc := domain.ConnectorIncident{
+		Kind:        domain.IncidentKindSessionStuck,
+		Severity:    domain.IncidentSeverityCritical,
+		Machine:     strings.TrimSpace(machine),
+		Agent:       strings.TrimSpace(agent),
+		SessionCode: sessionCode,
+		Tool:        strings.TrimSpace(tool),
+		Message:     domain.TruncateIncidentMessage(message),
+		Details:     domain.TruncateIncidentDetails(details),
+		OccurredAt:  now,
+		CreatedAt:   now,
+	}
+	if _, err := d.incidentRepo.InsertIncidents(ctx, []domain.ConnectorIncident{inc}); err != nil {
+		return false, err
+	}
+
+	d.mu.Lock()
+	d.cooldowns[key] = now
+	d.mu.Unlock()
+
+	if d.metrics != nil {
+		d.metrics.IncStuckSession(reason)
+		d.metrics.IncConnectorIncident(domain.IncidentKindSessionStuck, domain.IncidentSeverityCritical)
+	}
+	d.logger.Warn("stuck agent session detected",
+		slog.String("session_code", sessionCode),
+		slog.String("agent", agent),
+		slog.String("machine", machine),
+		slog.String("reason", reason),
+		slog.String("message", inc.Message),
+	)
+	return true, nil
+}
+
+func isPresenceBusy(p ports.SessionPresence) bool {
+	if p.InTurn != nil && *p.InTurn {
+		return true
+	}
+	state := strings.ToLower(strings.TrimSpace(p.ActivityState))
+	if state == "working" || state == "travaille" {
+		return true
+	}
+	if strings.EqualFold(strings.TrimSpace(p.PulseState), "alive_busy") {
+		return true
+	}
+	if strings.EqualFold(strings.TrimSpace(p.Presence), "busy") {
+		return true
+	}
+	return false
+}
+
+// busyStallDuration reports whether a busy session has exceeded threshold with
+// either a stale heartbeat/progress timestamp or an uninterrupted working state
+// with no message output.
+func busyStallDuration(sess ports.WorkerActiveSession, p ports.SessionPresence, now time.Time, threshold time.Duration) (time.Duration, bool) {
+	// 1. Check heartbeat freshness: if the latest progress timestamp stopped advancing.
+	var lastHeartbeat time.Time
+	switch {
+	case p.ActivityAt != nil && !p.ActivityAt.IsZero():
+		lastHeartbeat = p.ActivityAt.UTC()
+	case p.LastPulseAt != nil && !p.LastPulseAt.IsZero():
+		lastHeartbeat = p.LastPulseAt.UTC()
+	case !p.LastSeenAt.IsZero():
+		lastHeartbeat = p.LastSeenAt.UTC()
+	}
+	if !lastHeartbeat.IsZero() {
+		if d := now.Sub(lastHeartbeat); d > threshold {
+			return d, true
+		}
+	}
+
+	// 2. Check uninterrupted working state without any message output.
+	if p.ActivitySince != nil && !p.ActivitySince.IsZero() {
+		sinceDur := now.Sub(p.ActivitySince.UTC())
+		if sinceDur > threshold {
+			if sess.LastOwnMessageAt == nil || now.Sub(sess.LastOwnMessageAt.UTC()) > threshold {
+				return sinceDur, true
+			}
+		}
+	}
+	return 0, false
+}

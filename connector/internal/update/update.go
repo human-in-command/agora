@@ -217,7 +217,7 @@ func ReadManifest(agoraURL string) (*Manifest, error) {
 	return &m, nil
 }
 
-// -- the state of the update (etat/maj.json) ------------------------------
+// -- the state of the update (state/maj.json) -----------------------------
 
 // State: the current trial and the refused versions.
 type State struct {
@@ -232,10 +232,8 @@ type State struct {
 	Startups []time.Time `json:"startups,omitempty"`
 }
 
-// formerStateKeys: key of etat/maj.json as previous versions write it → now.
-// On a rollback it is a previous binary that reads this file (the unit's
-// ExecStopPost, then the restored service): it must still find the trial and
-// the refused versions, so both sets of keys are written.
+// formerStateKeys maps legacy French keys in maj.json to canonical English
+// keys so existing state files written by older binaries remain readable.
 var formerStateKeys = map[string]string{
 	"essai": "trial", "precedente": "previous", "depuis": "since", "prete": "ready",
 	"chutes": "crashes", "refusees": "refused", "demarrages": "startups",
@@ -258,22 +256,9 @@ func Read(path string) State {
 	return e
 }
 
-// encodeState: the state under its keys and the former ones.
+// encodeState marshals the update state using canonical English keys only.
 func encodeState(e State) ([]byte, error) {
-	b, err := json.Marshal(e)
-	if err != nil {
-		return nil, err
-	}
-	out := map[string]json.RawMessage{}
-	if err := json.Unmarshal(b, &out); err != nil {
-		return nil, err
-	}
-	for former, name := range formerStateKeys {
-		if v, ok := out[name]; ok {
-			out[former] = v
-		}
-	}
-	return json.MarshalIndent(out, "", "  ")
+	return json.MarshalIndent(e, "", "  ")
 }
 
 // Write: the state (0600, atomic).

@@ -6,7 +6,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import * as A from '../../sentinel_agora/v2/static/js/activity-pure.js';
+import * as A from '../../web/js/activity-pure.js';
 
 const NOW = Date.parse('2026-11-14T10:00:00Z');
 const ilYaS = (s) => new Date(NOW - s * 1000).toISOString();

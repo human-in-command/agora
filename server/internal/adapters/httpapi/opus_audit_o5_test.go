@@ -7,20 +7,17 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"net"
 	"net/http"
 	"net/http/httptest"
-	"os/exec"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"agora/server/internal/adapters/postgres"
 	"agora/server/internal/app"
 	"agora/server/internal/domain"
 	"agora/server/internal/ports"
+	"agora/server/internal/testpg"
 )
 
 func TestDeriveSessionLiveStateUsesBusy(t *testing.T) {
@@ -90,57 +87,8 @@ func TestExtractLaunchOfferModelsAndRepos(t *testing.T) {
 }
 
 func TestCLIAndUIContractParityIntegration(t *testing.T) {
-	if _, err := exec.LookPath("docker"); err != nil {
-		t.Skip("skipping integration test: docker not found")
-	}
-	if err := exec.Command("docker", "info").Run(); err != nil {
-		t.Skipf("skipping integration test: docker daemon unavailable: %v", err)
-	}
-
-	const pgPass = "agora_o5_pass"
-	pgOut, err := exec.Command(
-		"docker", "run", "--rm", "-d", "-P",
-		"-e", "POSTGRES_USER=agora",
-		"-e", "POSTGRES_PASSWORD="+pgPass,
-		"-e", "POSTGRES_DB=agora_o5",
-		"postgres:17-alpine",
-		"-c", "fsync=off", "-c", "synchronous_commit=off",
-	).CombinedOutput()
-	if err != nil {
-		t.Skipf("failed to start postgres container: %v (%s)", err, strings.TrimSpace(string(pgOut)))
-	}
-	pgContainer := strings.TrimSpace(string(pgOut))
-	t.Cleanup(func() { _ = exec.Command("docker", "rm", "-f", pgContainer).Run() })
-
-	pgPortOut, err := exec.Command("docker", "port", pgContainer, "5432/tcp").CombinedOutput()
-	if err != nil {
-		t.Fatalf("docker port postgres: %v", err)
-	}
-	_, pgPort, err := net.SplitHostPort(strings.TrimSpace(strings.Split(string(pgPortOut), "\n")[0]))
-	if err != nil {
-		t.Fatalf("parse postgres port: %v", err)
-	}
-	dsn := fmt.Sprintf("postgres://agora:%s@127.0.0.1:%s/agora_o5?sslmode=disable", pgPass, pgPort)
-
 	ctx := context.Background()
-	var pool *pgxpool.Pool
-	deadline := time.Now().Add(30 * time.Second)
-	for time.Now().Before(deadline) {
-		p, pErr := postgres.NewPool(ctx, dsn)
-		if pErr == nil {
-			pool = p
-			break
-		}
-		time.Sleep(250 * time.Millisecond)
-	}
-	if pool == nil {
-		t.Fatalf("postgres container did not become ready in time")
-	}
-	t.Cleanup(pool.Close)
-
-	if err := postgres.Migrate(ctx, pool); err != nil {
-		t.Fatalf("postgres.Migrate: %v", err)
-	}
+	pool := testpg.NewDatabase(t)
 
 	clk := &mutableTestClock{now: time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)}
 	txMgr := postgres.NewTxManager(pool)
@@ -460,6 +408,15 @@ func TestCLIAndUIContractParityIntegration(t *testing.T) {
 	}
 
 	// 6. UI thread launch forwards reasoning & isolation into action parameters.
+	// Approve the target repository first (claude-code enforces repository_approval).
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO inventory_choices (machine_id, kind, key, state, decided_at, decided_by)
+		SELECT id, 'repository', '/home/dev/projects/agora', 'confirmed', now(), 'admin'
+		FROM machines WHERE name = 'workstation'
+		ON CONFLICT (machine_id, kind, key) DO UPDATE SET state = 'confirmed'
+	`); err != nil {
+		t.Fatalf("approve repository on workstation: %v", err)
+	}
 	uiLaunchResp, uiLaunchBody := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/ui/threads/%d/launch", t2ID), uiHeaders, map[string]any{
 		"machine":    "workstation",
 		"tool":       "claude",

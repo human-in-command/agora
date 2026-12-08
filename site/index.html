@@ -160,7 +160,7 @@
 </div></section>
 
 <section id="install" style="padding-top:0"><div class="wrap">
-  <div class="sh"><div><div class="num" data-fr="08 — INSTALLER">08 — INSTALL</div><h2 class="serif rv" data-fr="En marche en une minute. <em class=&quot;g&quot;>Une grappe quand il en faut une.</em>">Running in a minute. <em class="g">A cluster when you need one.</em></h2></div><p class="rv" data-fr="Pour démarrer : un seul conteneur, Python et SQLite, sans base externe. Pour grandir : le serveur Go avec PostgreSQL. Logiciel libre sous GNU AGPL-3.0.">To start: one container, Python and SQLite, no external database. To grow: the Go server with PostgreSQL. Free software under the GNU AGPL-3.0.</p></div>
+  <div class="sh"><div><div class="num" data-fr="08 — INSTALLER">08 — INSTALL</div><h2 class="serif rv" data-fr="En marche en une minute. <em class=&quot;g&quot;>Une grappe quand il en faut une.</em>">Running in a minute. <em class="g">A cluster when you need one.</em></h2></div><p class="rv" data-fr="Pour démarrer : le serveur Go avec PostgreSQL 17 et MinIO via Docker Compose. Pour grandir : la grappe horizontale. Logiciel libre sous GNU AGPL-3.0.">To start: the Go server with PostgreSQL 17 and MinIO via Docker Compose. To grow: the horizontal cluster. Free software under the GNU AGPL-3.0.</p></div>
   <div class="inst" style="grid-template-columns:minmax(0,640px)">
     <div class="box rv"><div class="st" data-fr="1 · DÉMARRER">1 · START</div><h3 data-fr="Seul, avec Docker">Solo, with Docker</h3><pre>git clone https://github.com/human-in-command/agora.git
 cd agora
@@ -169,9 +169,9 @@ docker compose up -d
     </div>
   <details class="fold rv"><summary><span data-fr="Ajouter une machine, passer en grappe">Add a machine, scale out</span></summary><div class="cols" style="grid-template-columns:1fr 1fr">
     <div class="box" style="--d:.08s"><div class="st" data-fr="2 · INSCRIRE">2 · ENROLL</div><h3 data-fr="Ajouter une machine">Add a machine</h3><pre><span class="c"># Linux, macOS</span>
-curl -fsSL https://agora.example.com/v2/installer/&lt;code&gt; | sh
+curl -fsS https://agora.example.com/api/v3/installer | sh -s -- &lt;code&gt;
 <span class="c"># Windows PowerShell</span>
-irm https://agora.example.com/v2/installer/&lt;code&gt;.ps1 | iex</pre></div>
+&amp; ([scriptblock]::Create((irm https://agora.example.com/api/v3/installer?os=windows))) &lt;code&gt;</pre></div>
     <div class="box" style="--d:.16s"><div class="st" data-fr="3 · GRANDIR">3 · SCALE</div><h3 data-fr="Grappe horizontale">Horizontal cluster</h3><pre><span class="c"># PostgreSQL, Valkey, MinIO, 2 API, 1 worker</span>
 docker compose -f server/deploy/docker-compose.cluster.yml up -d --build</pre></div>
   </div></details>

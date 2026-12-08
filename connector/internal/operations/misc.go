@@ -58,12 +58,17 @@ func (g *Operations) pulse(a A, _ *string) (Output, error) {
 		}
 		for _, y := range sessions {
 			se := pyjson.Obj(y)
-			name := pyjson.Or(se.Get("role"), se.Get("code"))
 			t := s(ag.Get("handle"))
-			if pyjson.Truthy(name) {
-				t += " \"" + s(name) + "\""
+			hasCode := pyjson.Truthy(se.Get("code"))
+			if hasCode {
+				t += "#" + s(se.Get("code"))
 			}
-			t += " #" + s(pyjson.Or(se.Get("session_id"), se.Get("id")))
+			if role := se.Get("role"); pyjson.Truthy(role) {
+				t += " \"" + s(role) + "\""
+			}
+			if !hasCode {
+				t += " #" + s(pyjson.Or(se.Get("session_id"), se.Get("id")))
+			}
 			bits := []string{t, stateLabel(s(pyjson.Or(se.Get("state"), "?")))}
 			// the tool is disconnected on the session's machine.
 			if d := pyjson.Obj(se.Get("disconnection")); d != nil && pyjson.Truthy(d.Get("body")) {

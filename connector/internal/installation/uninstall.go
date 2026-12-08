@@ -4,7 +4,7 @@ package installation
 //  1. detach the served sessions (DELETE /api/v3/sessions/{id}, like `agora off`);
 //  2. stop and remove the service;
 //  3. remove our hooks (backup first), the minimal skill of an installation from before skills were dropped if it is intact, and the link;
-//  4. delete ~/.agora except sauvegardes/ (--tout: it too).
+//  4. delete ~/.agora except backups/ (--tout: it too).
 //
 // The token is not revoked by the machine: the user revokes the machine in
 // the interface.
@@ -148,7 +148,7 @@ func detachSessions(c state.Paths) []string {
 	return out
 }
 
-// emptyDir: ~/.agora deleted, except sauvegardes/ (unless --tout). On
+// emptyDir: ~/.agora deleted, except backups/ (unless --tout). On
 // Windows, what cannot be erased (the running binary) is erased later
 // (eraseLater); returns the lines to say.
 func emptyDir(c state.Paths, all bool) ([]string, error) {
@@ -180,7 +180,7 @@ func emptyDir(c state.Paths, all bool) ([]string, error) {
 	}
 	for _, e := range entries {
 		p := filepath.Join(c.Folder, e.Name())
-		if p == c.Backups {
+		if p == c.Backups || p == filepath.Join(c.Folder, "backups") || p == filepath.Join(c.Folder, "sauvegardes") {
 			continue
 		}
 		if err := erase(p); err != nil {

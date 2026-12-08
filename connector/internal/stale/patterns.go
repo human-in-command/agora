@@ -1,7 +1,7 @@
 // Package perimes: what, on the machine, still describes the old Agora. An
 // agent that starts reads its tool's skills and its repository's guides
 // before the welcome sheet; if they describe `agora-hook`, `curl` and
-// `~/.config/agora/token`, nothing warned it (an old `sentinel-agora` skill
+// `~/.config/agora/token`, nothing warned it (an old `agora` skill
 // on one machine; a `regles.md` in a repository).
 //
 // A single list of patterns (a "single list" idea): the connector's
@@ -10,7 +10,7 @@
 // human keeps its strict rules (`installation.V1Skill`).
 //
 // A pattern that becomes live again in Agora's code must leave the list: the
-// "no live pattern" test walks `connector/` and `sentinel_agora/` and fails if
+// "no live pattern" test walks `connector/`, `server/`, and `web/` and fails if
 // it finds one outside the places that detect or remove the old
 // installation.
 package stale

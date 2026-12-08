@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
 const chemin = fileURLToPath(new URL(
-  '../../sentinel_agora/v2/static/js/wakeups-display-pure.js', import.meta.url));
+  '../../web/js/wakeups-display-pure.js', import.meta.url));
 let R;
 try { R = await import(chemin); } catch (e) { console.error(`ÉCHEC : ${e.message}`); process.exit(1); }
 
@@ -115,7 +115,7 @@ console.log(`OK — ${n} cas.`);
 
 // the tooltip of the Network pictogram.
 {
-  const { wakeupTitle } = await import('../../sentinel_agora/v2/static/js/wakeups-display-pure.js');
+  const { wakeupTitle } = await import('../../web/js/wakeups-display-pure.js');
   const nu = new Date('2026-11-09T10:00:00Z'); // 11:00 in Paris
   assert.equal(wakeupTitle({ a: '2026-11-09T13:00:00Z' }, nu), 'Réveil à 14:00 (heure de Paris)');
   assert.equal(wakeupTitle({ a: '2026-11-10T13:00:00Z', texte: 'point' }, nu),

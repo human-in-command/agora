@@ -620,15 +620,43 @@ func (r *WorkerRepo) ListOpenCreditSessions(ctx context.Context, ownerUserID int
 		       s.code, COALESCE(s.role, ''), s.adapter, COALESCE(s.model, ''), COALESCE(s.reasoning, ''),
 		       COALESCE(a.repo, ''), COALESCE(s.cwd, ''), COALESCE(s.session_key, ''),
 		       s.started_at, s.auto_successor_excluded,
-		       (SELECT MAX(msg.created_at) FROM messages msg WHERE msg.author_session = s.id AND msg.deleted_at IS NULL),
+		       (SELECT MAX(msg.created_at)
+		        FROM messages msg
+		        WHERE msg.author_session = s.id
+		          AND msg.deleted_at IS NULL
+		          AND msg.kind <> 'system'),
 		       (SELECT MAX(msg.created_at)
 		        FROM messages msg
 		        JOIN thread_participants tp ON tp.thread_id = msg.thread_id
+		        JOIN threads t ON t.id = tp.thread_id
 		        WHERE tp.agent_id = a.id
 		          AND (tp.session_id IS NULL OR tp.session_id = s.id)
+		          AND t.state = 'open'
 		          AND msg.deleted_at IS NULL
-		          AND (msg.author_session IS NULL OR msg.author_session <> s.id)),
+		          AND (msg.author_session IS NULL OR msg.author_session <> s.id)
+		          AND (msg.caused_by_session IS NULL OR msg.caused_by_session <> s.id)
+		          AND NOT (msg.kind = 'system' AND COALESCE(msg.event_data->>'by', '') = 'credit_exhausted')),
 		       h.id, COALESCE(h.state, ''),
+		       EXISTS (
+		           SELECT 1 FROM handoffs hd
+		           WHERE hd.session_id = s.id AND hd.state = 'done'
+		       ),
+		       EXISTS (
+		           SELECT 1 FROM actions ta
+		           WHERE ta.target_session_id = s.id
+		             AND ta.type IN ('agora/session.terminate', 'terminate')
+		             AND ta.state IN ('requested', 'in_progress')
+		       ),
+		       (SELECT COUNT(*)::int FROM handoffs ha
+		        WHERE ha.session_id = s.id
+		          AND ha.state = 'abandoned'
+		          AND ha.trigger_kind = 'auto'),
+		       (SELECT MAX(ha.abandoned_at) FROM handoffs ha
+		        WHERE ha.session_id = s.id
+		          AND ha.state = 'abandoned'
+		          AND ha.trigger_kind = 'auto'),
+		       (SELECT MAX(hg.requested_at) FROM handoffs hg
+		        WHERE hg.trigger_kind = 'auto'),
 		       EXISTS (
 		           SELECT 1
 		           FROM thread_participants tp1
@@ -682,6 +710,8 @@ func (r *WorkerRepo) ListOpenCreditSessions(ctx context.Context, ownerUserID int
 			&cs.StartedAt, &cs.AutoSuccessorExcluded,
 			&cs.LastOwnMessageAt, &cs.LastIncomingAt,
 			&cs.ActiveHandoffID, &cs.ActiveHandoffState,
+			&cs.AlreadyRelayed, &cs.HasPendingTerminate,
+			&cs.AbandonedAutoCount, &cs.LastAbandonedAt, &cs.LastGlobalAutoAt,
 			&cs.HasHumanThread, &cs.OpenSessionThreadIDs,
 			&cs.LaunchedByAgora, &cs.LaunchOriginThreadID, &cs.LaunchBrief,
 		); err != nil {
@@ -689,6 +719,30 @@ func (r *WorkerRepo) ListOpenCreditSessions(ctx context.Context, ownerUserID int
 		}
 		cs.HasActiveHandoff = cs.ActiveHandoffID != nil
 		out = append(out, cs)
+	}
+	return out, rows.Err()
+}
+
+func (r *WorkerRepo) ListInventoryChoicesByMachine(ctx context.Context, machineID int64) ([]domain.InventoryChoice, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	rows, err := q.Query(ctx, `
+		SELECT id, machine_id, kind, key, state, decided_at, decided_by
+		FROM inventory_choices
+		WHERE machine_id = $1
+		ORDER BY kind ASC, key ASC
+	`, machineID)
+	if err != nil {
+		return nil, fmt.Errorf("list inventory choices for machine %d: %w", machineID, err)
+	}
+	defer rows.Close()
+
+	out := make([]domain.InventoryChoice, 0)
+	for rows.Next() {
+		var c domain.InventoryChoice
+		if err := rows.Scan(&c.ID, &c.MachineID, &c.Kind, &c.Key, &c.State, &c.DecidedAt, &c.DecidedBy); err != nil {
+			return nil, fmt.Errorf("scan inventory choice: %w", err)
+		}
+		out = append(out, c)
 	}
 	return out, rows.Err()
 }
@@ -858,6 +912,17 @@ func (r *WorkerRepo) ListThreadlessSessions(ctx context.Context) ([]ports.Worker
 		SELECT s.id, a.id, a.name, m.id, m.name, s.code, COALESCE(s.role, ''),
 		       s.adapter, a.agent_type, COALESCE(s.session_key, ''),
 		       s.pid, COALESCE(s.cwd, ''), s.without_thread_warned_at,
+		       GREATEST(
+		           (SELECT MAX(msg.created_at)
+		            FROM messages msg
+		            WHERE msg.author_session = s.id
+		              AND msg.deleted_at IS NULL
+		              AND msg.kind <> 'system'),
+		           (SELECT sm.measured_for
+		            FROM session_metrics sm
+		            WHERE sm.session_id = s.id),
+		           s.started_at
+		       ),
 		       s.started_at,
 		       (SELECT la.origin_thread_id FROM actions la
 		        WHERE la.target_session_id = s.id
@@ -912,7 +977,7 @@ func (r *WorkerRepo) ListThreadlessSessions(ctx context.Context) ([]ports.Worker
 		if err := rows.Scan(
 			&ts.SessionID, &ts.AgentID, &ts.AgentName, &ts.MachineID, &ts.MachineName,
 			&ts.Code, &ts.Role, &ts.Adapter, &ts.AgentType, &ts.SessionKey,
-			&ts.PID, &ts.CWD, &ts.WithoutThreadWarnedAt,
+			&ts.PID, &ts.CWD, &ts.WithoutThreadWarnedAt, &ts.LastActivityAt,
 			&ts.StartedAt, &ts.LaunchOriginThreadID,
 			&ts.HasOpenTerminate, &ts.HasActiveHandoff, &ts.IsLiaison,
 		); err != nil {
@@ -1418,6 +1483,7 @@ func (r *WorkerRepo) ListOpenActions(ctx context.Context) ([]ports.WorkerOrphanA
 		LEFT JOIN agents ag ON ag.id = s.agent_id
 		LEFT JOIN machines ms ON ms.id = ag.machine_id
 		WHERE a.state IN ('requested', 'in_progress')
+		  AND a.type <> 'permission_wait'
 		ORDER BY a.requested_at ASC, a.id ASC
 	`)
 	if err != nil {
@@ -1966,4 +2032,108 @@ func (r *WorkerRepo) ArchiveUnattachedAttachments(ctx context.Context, olderThan
 		return 0, fmt.Errorf("archive unattached attachments: %w", err)
 	}
 	return tag.RowsAffected(), nil
+}
+
+// ListOpenSessionsForStuckCheck returns all currently open non-human sessions
+// for stuck-session detection.
+func (r *WorkerRepo) ListOpenSessionsForStuckCheck(ctx context.Context) ([]ports.WorkerActiveSession, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	rows, err := q.Query(ctx, `
+		SELECT s.id,
+		       COALESCE(s.code, ''),
+		       a.name,
+		       a.agent_type,
+		       m.name,
+		       COALESCE(s.adapter, ''),
+		       s.started_at,
+		       (SELECT MAX(msg.created_at)
+		        FROM messages msg
+		        WHERE msg.author_session = s.id AND msg.deleted_at IS NULL)
+		FROM sessions s
+		JOIN agents a ON a.id = s.agent_id
+		JOIN machines m ON m.id = a.machine_id
+		WHERE m.retired_at IS NULL
+		  AND a.agent_type <> 'human'
+		  AND s.ended_at IS NULL
+		ORDER BY s.id DESC
+	`)
+	if err != nil {
+		return nil, fmt.Errorf("list open sessions for stuck check: %w", err)
+	}
+	defer rows.Close()
+
+	var out []ports.WorkerActiveSession
+	for rows.Next() {
+		var row ports.WorkerActiveSession
+		if err := rows.Scan(
+			&row.SessionID,
+			&row.Code,
+			&row.AgentName,
+			&row.AgentType,
+			&row.MachineName,
+			&row.Adapter,
+			&row.StartedAt,
+			&row.LastOwnMessageAt,
+		); err != nil {
+			return nil, fmt.Errorf("scan open session for stuck check: %w", err)
+		}
+		out = append(out, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate open sessions for stuck check: %w", err)
+	}
+	return out, nil
+}
+
+// CancelCompactionsOfEndedSessions cancels open manual compaction actions whose
+// target session has ended, returning the cancelled action IDs.
+func (r *WorkerRepo) CancelCompactionsOfEndedSessions(ctx context.Context, now time.Time) ([]int64, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	rows, err := q.Query(ctx, `
+		UPDATE actions a
+		SET state = 'cancelled',
+		    finished_at = $1,
+		    result = jsonb_build_object(
+		        'observed', 'session_ended',
+		        'by', 'sweeper',
+		        'session_ended_at', to_char(s.ended_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
+		    )
+		FROM sessions s
+		WHERE a.target_session_id = s.id
+		  AND s.ended_at IS NOT NULL
+		  AND a.type IN ('agora/session.compact', 'compact', 'compacter')
+		  AND a.state IN ('requested', 'in_progress')
+		RETURNING a.id
+	`, now)
+	if err != nil {
+		return nil, fmt.Errorf("cancel compactions of ended sessions: %w", err)
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("scan cancelled compaction id: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+// BuildSessionThreadInventory delegates to OrchestrationRepo for emergency
+// credit-rescue handoff instruction generation.
+func (r *WorkerRepo) BuildSessionThreadInventory(ctx context.Context, sessionID, agentID int64, now time.Time) ([]domain.HandoffThreadInventory, error) {
+	return (&OrchestrationRepo{pool: r.pool}).BuildSessionThreadInventory(ctx, sessionID, agentID, now)
+}
+
+// ListAliveSpawnedSessions delegates to OrchestrationRepo for emergency
+// credit-rescue handoff instruction generation.
+func (r *WorkerRepo) ListAliveSpawnedSessions(ctx context.Context, sessionID int64) ([]domain.HandoffLaunchedSession, error) {
+	return (&OrchestrationRepo{pool: r.pool}).ListAliveSpawnedSessions(ctx, sessionID)
+}
+
+// ListRecentThreadMessages delegates to OrchestrationRepo for emergency
+// credit-rescue handoff instruction generation.
+func (r *WorkerRepo) ListRecentThreadMessages(ctx context.Context, threadIDs []int64, perThread int) (map[int64][]domain.HandoffRecentMessage, error) {
+	return (&OrchestrationRepo{pool: r.pool}).ListRecentThreadMessages(ctx, threadIDs, perThread)
 }

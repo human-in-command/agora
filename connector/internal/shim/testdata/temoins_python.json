@@ -229,7 +229,7 @@
    "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
   },
   {
-   "commande": "sudo -u loudsi agora ecrire 3",
+   "commande": "sudo -u operator agora ecrire 3",
    "invocations": [
     [
      "ecrire",

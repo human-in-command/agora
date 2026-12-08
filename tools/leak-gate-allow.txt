@@ -1,0 +1,34 @@
+# Public exceptions that a rule in tools/leak_gate.py would otherwise flag, allowed one by one.
+# Format: path glob<TAB>exact text
+# The exact text is stripped from matching files before line-level rules are applied.
+# Every entry must be preceded by a comment explaining why it is safe to publish.
+
+# Synthetic RFC1918 LAN URL used to test host installer URL validation.
+connector/internal/installation/agora_skill_test.go	192.168.1.20
+
+# Synthetic RFC1918 LAN IPs used in HTTP passkey/LAN detection unit tests.
+server/internal/adapters/httpapi/auth_passkeys_regression_test.go	192.168.1.10
+server/internal/adapters/httpapi/auth_passkeys_regression_test.go	192.168.1.20
+
+# Synthetic RFC1918 LAN IPs used in isLAN() unit tests.
+server/internal/adapters/httpapi/opus_audit_o3_test.go	192.168.1.42
+server/internal/adapters/httpapi/opus_audit_o3_test.go	192.168.1.10
+
+# Synthetic RFC1918 LAN IP used in LAN login lockout bypass unit test.
+server/internal/adapters/httpapi/opus_audit_p2b_test.go	192.168.1.10
+
+# Synthetic RFC1918 LAN IP used in HTTP security sealing unit test.
+server/internal/adapters/httpapi/security_sealing_test.go	192.168.1.42
+
+# Synthetic RFC1918 LAN IP used in enrollment request IP parity unit test.
+server/internal/adapters/httpapi/ui_foryou_parity_test.go	192.168.1.40
+
+# Synthetic RFC1918 LAN IP used in media gateway LAN detection unit test.
+server/internal/adapters/httpapi/wave5b_content_media_gateway_test.go	192.168.1.50
+
+# Standard RFC1918 CIDR prefix constant for private LAN IP classification.
+server/internal/app/auth_service.go	192.168.0.0/16
+
+# Synthetic 6-digit message IDs used in ACP turn-state unit tests.
+connector/internal/tools/gemini/acp_test.go	[msg 100001]
+connector/internal/tools/gemini/acp_test.go	[msg 100002]

@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const STATIC = fileURLToPath(new URL('../../sentinel_agora/v2/static/', import.meta.url));
+const STATIC = fileURLToPath(new URL('../../web/', import.meta.url));
 const FY = await import(STATIC + 'js/for-you-pure.js');
 const EV = await import(STATIC + 'js/events-pure.js');
 const L = await import(STATIC + 'js/layout-pure.js');

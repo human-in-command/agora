@@ -77,25 +77,25 @@ Une interface de pilotage d'agents ne doit **jamais inventer un état rassurant*
   une session à court de crédit ou bloquée doit rester visiblement éteinte).
 - Un binaire de connecteur téléchargé passe un **auto-test canari avant
   remplacement** et garde le binaire précédent prêt au retour arrière automatique
-  (`poste/internal/update/`).
+  (`connector/internal/update/`).
 - En base, rien d'historique n'est détruit silencieusement (archivage réversible,
   masquage signé, migrations additives testées sur copie avant mise en service).
 
 ---
 
-## 4. Cœur fonctionnel pur (`domain/` et `*-pur.js`) & tests instantanés
+## 4. Cœur fonctionnel pur (`server/internal/domain/` et `*-pure.js`) & tests instantanés
 
 Pour garder une vélocité élevée sans dette de tests fragiles :
 - **Séparation systématique entre calcul pur et effets de bord** :
-  - Serveur Python : `sentinel_agora/v2/domain/` (zéro SQL, zéro HTTP) ;
-  - Interface Web : modules ES natifs `*-pur.js` sans DOM ni réseau, testés
+  - Serveur Go : `server/internal/domain/` (zéro SQL, zéro HTTP) ;
+  - Interface Web : modules ES natifs `web/js/*-pure.js` sans DOM ni réseau, testés
     directement par `node --test` en quelques secondes (aucun bundler requis) ;
   - Connecteur Go : fonctions de décision pures testées à horloge injectée, sans
     `sleep` réel ni processus externe.
-- **Gardes structurelles automatiques** (`test_audit_s8.py`, `test_modules_ui.py`,
-  `theme.test.mjs`) : analyse AST anti-`NameError`, parité stricte entre fichiers
-  sur disque et Service Worker, vérification mathématique du contraste WCAG `>= 4,5:1`
-  clair/sombre sur tous les jetons CSS.
+- **Gardes structurelles automatiques** : `go vet ./...` multi-OS (`linux`,
+  `darwin`, `windows`), vérification mathématique du contraste WCAG `>= 4,5:1`
+  clair/sombre sur tous les jetons CSS (`tests/front/theme.test.mjs`) et
+  contrôle d'hygiène du dépôt (`tools/leak_gate.py check`).
 
 ---
 
@@ -117,13 +117,11 @@ sont traités comme des moteurs interchangeables sous un plan de contrôle commu
 
 ## 6. Sobriété opérationnelle & télémétrie par journal rotatif
 
-- **Empreinte minimale** : SQLite WAL (1 écrivain + file de lecteurs `query_only`
-  en `mmap`), 7 dépendances Python, 0 outil de build Front, 2 dépendances Go pur
-  sans CGO (6 cibles compilées d'un seul arbre).
+- **Empreinte minimale** : un binaire serveur Go unique + PostgreSQL 17 +
+  S3/MinIO, 0 outil de build Front, dépendances Go pur sans CGO minimales pour
+  le connecteur (6 cibles compilées d'un seul arbre).
 - **Observabilité sans infrastructure lourde** : plutôt qu'une pile
   Prometheus/Grafana/Loki disproportionnée ou un écran technique imposé aux
   utilisateurs finaux, un capteur Front passif (`longtask`, dérive boucle,
   `Server-Timing`) et les sondes Back-end (requêtes SQL lentes sanitisées,
-  attente de verrous SQLite, lag `asyncio`, RAM/WAL) écrivent dans un **journal
-  JSONL rotatif local (`0600`)** interrogeable en une commande par les agents
-  opérateurs (`tools/agora-telemetrie`).
+  latence et RAM) écrivent dans un **journal JSONL rotatif local (`0600`)**.

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import * as T from '../../sentinel_agora/v2/static/js/tints-pure.js';
+import * as T from '../../web/js/tints-pure.js';
 
 const EDITORIAL_SLOTS = [
   '#6fb6ff', '#b79bff', '#ff8fbf', '#ff9a63', '#4fd3e6', '#a9b9d6', '#d48bf0',

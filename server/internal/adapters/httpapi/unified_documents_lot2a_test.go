@@ -166,6 +166,14 @@ func TestUnifiedDocumentsLot2AIntegration(t *testing.T) {
 		t.Fatalf("seed thread: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
+		INSERT INTO availabilities (agent_id, team_id, direction, granted_by, granted_at, liaison_session_id)
+		VALUES ($1, $2, 'both', $3, $4, $5),
+		       ($6, $2, 'both', $3, $4, $7),
+		       ($8, $2, 'both', $9, $4, $10)
+	`, agentA1ID, teamID, userAID, now, sessA1ID, agentA2ID, sessA2ID, agentBID, userBID, sessBID); err != nil {
+		t.Fatalf("seed team availabilities: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
 		INSERT INTO thread_participants (thread_id, agent_id, session_id, role, joined_at, reads_from)
 		VALUES ($1, $2, $3, 'creator', $4, 0),
 		       ($1, $5, $6, 'member', $4, 0),
@@ -190,6 +198,7 @@ func TestUnifiedDocumentsLot2AIntegration(t *testing.T) {
 			body = bytes.NewReader(raw)
 		}
 		req := httptest.NewRequest(method, path, body)
+		req.RemoteAddr = "127.0.0.1:1234"
 		if payload != nil {
 			req.Header.Set("Content-Type", "application/json")
 		}
@@ -443,8 +452,8 @@ func TestUnifiedDocumentsLot2AIntegration(t *testing.T) {
 		if len(r1Blocks) != 1 {
 			t.Fatalf("round 1 blocks len=%d, want 1", len(r1Blocks))
 		}
-		if r1Blocks[0].(map[string]any)["content"] != "Round 1 content" {
-			t.Fatalf("round 1 block content=%v, want 'Round 1 content'", r1Blocks[0].(map[string]any)["content"])
+		if r1Blocks[0].(map[string]any)["content"] != "In-place update during round 1" {
+			t.Fatalf("round 1 block content=%v, want 'In-place update during round 1'", r1Blocks[0].(map[string]any)["content"])
 		}
 		roundsList := r1Deck["rounds"].([]any)
 		if len(roundsList) != 2 {
@@ -596,8 +605,9 @@ func TestUnifiedDocumentsLot2AIntegration(t *testing.T) {
 			t.Fatalf("re-attach file: status=%d body=%v, want 422 %s", code, errBody, apiv3.CodeFileNotAttachable)
 		}
 
-		// Another agent trying to attach att3 uploaded by agentA1 -> 422 file_not_attachable.
+		// Another agent catches up, then tries to attach att3 uploaded by agentA1 -> 422 file_not_attachable.
 		att3 := uploadNoCarrier("c.png", hdrA1)
+		doJSON(http.MethodGet, fmt.Sprintf("/api/v3/threads/%d/messages?after=0", threadID), nil, hdrA2)
 		code, errBody = doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/messages", threadID), map[string]any{
 			"content": "steal file",
 			"files":   []int64{att3},

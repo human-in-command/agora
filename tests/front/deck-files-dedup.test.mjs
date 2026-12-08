@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { isDeckCarrierBubble } from '../../sentinel_agora/v2/static/js/attachments-pure.js';
-import { mergeEvents, classifyEvent } from '../../sentinel_agora/v2/static/js/events-pure.js';
+import { isDeckCarrierBubble } from '../../web/js/attachments-pure.js';
+import { mergeEvents, classifyEvent } from '../../web/js/events-pure.js';
 
 function makeCarrier(id, name, inDeck, extra = {}) {
   return {

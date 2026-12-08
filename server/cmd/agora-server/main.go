@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"syscall"
@@ -34,6 +35,36 @@ import (
 
 // ServerVersion is overridden at build time via -ldflags "-X main.ServerVersion=...".
 var ServerVersion = "dev"
+
+// ServerCommit is overridden at build time via -ldflags "-X main.ServerCommit=...".
+var ServerCommit = ""
+
+func resolveBuildVersion(override string) string {
+	if v := strings.TrimSpace(override); v != "" {
+		return v
+	}
+	return "dev"
+}
+
+func resolveBuildCommit(override string) string {
+	if c := strings.TrimSpace(override); c != "" {
+		return c
+	}
+	if bi, ok := debug.ReadBuildInfo(); ok && bi != nil {
+		for _, s := range bi.Settings {
+			if s.Key == "vcs.revision" {
+				rev := strings.TrimSpace(s.Value)
+				if rev != "" {
+					if len(rev) > 12 {
+						return rev[:12]
+					}
+					return rev
+				}
+			}
+		}
+	}
+	return "dev"
+}
 
 type runMode string
 
@@ -62,20 +93,24 @@ type config struct {
 	S3Bucket        string
 	S3Region        string
 	S3UseSSL        bool
-	SecretKeyHex    string
-	SecretKeyID     string
-	StaticDir          string
+	SecretKeyHex          string
+	SecretKeyID           string
+	PasskeyRPID           string
+	PasskeyOrigin         string
+	StaticDir             string
 	BinariesDir        string
 	AutoMigrate        bool
-	ShutdownTimeout    time.Duration
-	WorkerFastInterval time.Duration
-	SessionExpireAfter time.Duration
+	ShutdownTimeout       time.Duration
+	WorkerFastInterval    time.Duration
+	SessionExpireAfter    time.Duration
+	StuckSessionThreshold time.Duration
 }
 
 type healthPayload struct {
 	Status     string `json:"status"`
 	ServerTime string `json:"server_time"`
 	Version    string `json:"version"`
+	Commit     string `json:"commit"`
 	DeepCheck  bool   `json:"deep_check"`
 }
 
@@ -131,6 +166,8 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 	if defaultSecretKeyID == "" {
 		defaultSecretKeyID = "v1"
 	}
+	defaultPasskeyRPID := getenv("AGORA_PASSKEY_RP_ID")
+	defaultPublicURL := getenv("AGORA_PUBLIC_URL")
 	defaultStaticDir := getenv("AGORA_STATIC_DIR")
 	defaultBinariesDir := getenv("AGORA_BINARIES_DIR")
 	defaultMigrate := parseBoolEnv(getenv("AGORA_AUTO_MIGRATE"))
@@ -162,6 +199,15 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 		defaultSessionExpiry = parsed
 	}
 
+	var defaultStuckThreshold time.Duration
+	if raw := getenv("AGORA_STUCK_SESSION_THRESHOLD"); raw != "" {
+		parsed, err := time.ParseDuration(raw)
+		if err != nil {
+			return config{}, fmt.Errorf("parse AGORA_STUCK_SESSION_THRESHOLD: %w", err)
+		}
+		defaultStuckThreshold = parsed
+	}
+
 	fs := flag.NewFlagSet("agora-server", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 
@@ -170,12 +216,15 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 	listenFlag := fs.String("listen", defaultListen, "HTTP listen address")
 	dbFlag := fs.String("database-url", defaultDB, "PostgreSQL connection URL")
 	valkeyFlag := fs.String("valkey-addr", defaultValkey, "Valkey address (cluster profile)")
+	passkeyRPIDFlag := fs.String("passkey-rp-id", defaultPasskeyRPID, "optional WebAuthn passkey relying party ID")
+	publicURLFlag := fs.String("public-url", defaultPublicURL, "optional public base URL (used as WebAuthn passkey origin)")
 	staticDirFlag := fs.String("static-dir", defaultStaticDir, "optional directory of web UI static files")
 	binariesDirFlag := fs.String("binaries-dir", defaultBinariesDir, "optional directory of published connector binaries and manifests")
 	migrateFlag := fs.Bool("auto-migrate", defaultMigrate, "apply SQL migrations on startup")
 	shutdownFlag := fs.Duration("shutdown-timeout", defaultShutdown, "graceful shutdown timeout")
 	workerFastFlag := fs.Duration("worker-fast-interval", defaultWorkerFastInterval, "optional fast worker loop interval override")
 	sessionExpiryFlag := fs.Duration("session-expiry", defaultSessionExpiry, "optional idle session expiry duration override (default 720h)")
+	stuckThresholdFlag := fs.Duration("stuck-session-threshold", defaultStuckThreshold, "optional stuck-session detection threshold override (default 15m)")
 
 	if err := fs.Parse(args); err != nil {
 		return config{}, err
@@ -204,6 +253,9 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 	if *sessionExpiryFlag < 0 {
 		return config{}, fmt.Errorf("session-expiry must not be negative, got %s", *sessionExpiryFlag)
 	}
+	if *stuckThresholdFlag < 0 {
+		return config{}, fmt.Errorf("stuck-session-threshold must not be negative, got %s", *stuckThresholdFlag)
+	}
 
 	return config{
 		Mode:               mode,
@@ -219,12 +271,15 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 		S3UseSSL:           defaultS3UseSSL,
 		SecretKeyHex:       strings.TrimSpace(defaultSecretKeyHex),
 		SecretKeyID:        strings.TrimSpace(defaultSecretKeyID),
+		PasskeyRPID:        strings.TrimSpace(*passkeyRPIDFlag),
+		PasskeyOrigin:      strings.TrimRight(strings.TrimSpace(*publicURLFlag), "/"),
 		StaticDir:          strings.TrimSpace(*staticDirFlag),
 		BinariesDir:        strings.TrimSpace(*binariesDirFlag),
 		AutoMigrate:        *migrateFlag,
-		ShutdownTimeout:    *shutdownFlag,
-		WorkerFastInterval: *workerFastFlag,
-		SessionExpireAfter: *sessionExpiryFlag,
+		ShutdownTimeout:       *shutdownFlag,
+		WorkerFastInterval:    *workerFastFlag,
+		SessionExpireAfter:    *sessionExpiryFlag,
+		StuckSessionThreshold: *stuckThresholdFlag,
 	}, nil
 }
 
@@ -241,7 +296,8 @@ func parseBoolEnv(v string) bool {
 // (used by lightweight unit tests).
 func newHandler(clk ports.Clock) http.Handler {
 	return httpapi.NewRouter(httpapi.Dependencies{
-		Version: ServerVersion,
+		Version: resolveBuildVersion(ServerVersion),
+		Commit:  resolveBuildCommit(ServerCommit),
 		Clock:   clk,
 	})
 }
@@ -253,11 +309,17 @@ func run(ctx context.Context, cfg config, clk ports.Clock, logger *slog.Logger, 
 	if cfg.Profile == "" {
 		cfg.Profile = profileSolo
 	}
+	buildVersion := resolveBuildVersion(ServerVersion)
+	buildCommit := resolveBuildCommit(ServerCommit)
 	logger.Info("starting agora-server",
 		slog.String("mode", string(cfg.Mode)),
 		slog.String("profile", string(cfg.Profile)),
-		slog.String("version", ServerVersion),
+		slog.String("version", buildVersion),
+		slog.String("commit", buildCommit),
 	)
+
+	runCtx, cancelFn := context.WithCancel(ctx)
+	defer cancelFn()
 
 	var (
 		pool       *pgxpool.Pool
@@ -319,6 +381,7 @@ func run(ctx context.Context, cfg config, clk ports.Clock, logger *slog.Logger, 
 		projectsRepo := postgres.NewProjectsRepo(pool)
 		uiRepo := postgres.NewUIRepo(pool)
 		workerRepo := postgres.NewWorkerRepo(pool)
+		incidentRepo := postgres.NewIncidentRepo(pool)
 
 		var objStore ports.ObjectStore
 		if cfg.S3Endpoint != "" {
@@ -364,8 +427,10 @@ func run(ctx context.Context, cfg config, clk ports.Clock, logger *slog.Logger, 
 		sessionSvc := app.NewSessionService(txMgr, sessionRepo, ephemeral, clk, ServerVersion)
 		messagingSvc := app.NewMessagingService(txMgr, messagingRepo, authRepo, eventBus, clk)
 		contentSvc := app.NewContentService(txMgr, contentRepo, objStore, clk, secretKeys)
+		contentSvc.SetEventBus(eventBus)
 		orchestrationSvc := app.NewOrchestrationService(txMgr, orchestrationRepo, machineRepo, sessionRepo, messagingSvc, eventBus, clk)
 		orchestrationSvc.SetEphemeralStore(ephemeral)
+		orchestrationSvc.SetSecretKeys(secretKeys)
 		sessionSvc.SetSpawnAttacher(orchestrationSvc)
 		projectsSvc := app.NewProjectsService(txMgr, projectsRepo, clk)
 		uiSvc := app.NewUIService(uiRepo, clk, ServerVersion)
@@ -379,6 +444,9 @@ func run(ctx context.Context, cfg config, clk ports.Clock, logger *slog.Logger, 
 		if cfg.SessionExpireAfter > 0 {
 			workerCfg.SessionExpireAfter = cfg.SessionExpireAfter
 		}
+		if cfg.StuckSessionThreshold > 0 {
+			workerCfg.StuckSessionThreshold = cfg.StuckSessionThreshold
+		}
 		workerSvc = app.NewWorkerService(txMgr, workerRepo, eventBus, ephemeral, clk, logger, workerCfg)
 
 		metrics := httpapi.NewMetrics(func() httpapi.DBPoolStats {
@@ -390,11 +458,27 @@ func run(ctx context.Context, cfg config, clk ports.Clock, logger *slog.Logger, 
 			}
 		})
 
+		incidentSvc := app.NewIncidentService(incidentRepo, clk, logger, metrics)
+		stuckDetector := app.NewStuckSessionDetector(
+			workerRepo,
+			incidentRepo,
+			ephemeral,
+			clk,
+			logger,
+			metrics,
+			app.StuckSessionConfig{
+				Threshold: workerCfg.StuckSessionThreshold,
+			},
+		)
+		workerSvc.SetStuckDetector(stuckDetector)
+
 		httpHandle = httpapi.NewRouter(httpapi.Dependencies{
-			Version: ServerVersion,
-			Clock:   clk,
-			Logger:  logger,
-			Metrics: metrics,
+			Version:     buildVersion,
+			Commit:      buildCommit,
+			Clock:       clk,
+			Logger:      logger,
+			Metrics:     metrics,
+			ShutdownCtx: runCtx,
 			ReadyCheck: func(checkCtx context.Context) error {
 				return pool.Ping(checkCtx)
 			},
@@ -408,29 +492,32 @@ func run(ctx context.Context, cfg config, clk ports.Clock, logger *slog.Logger, 
 			Orchestration: orchestrationSvc,
 			Projects:      projectsSvc,
 			UI:            uiSvc,
+			Incidents:     incidentSvc,
 			EventBus:      eventBus,
 			Ephemeral:     ephemeral,
+			PasskeyRPID:   cfg.PasskeyRPID,
+			PasskeyOrigin: cfg.PasskeyOrigin,
 			StaticDir:     cfg.StaticDir,
 			BinariesDir:   cfg.BinariesDir,
 		})
 	} else {
 		httpHandle = httpapi.NewRouter(httpapi.Dependencies{
-			Version:     ServerVersion,
-			Clock:       clk,
-			Logger:      logger,
-			StaticDir:   cfg.StaticDir,
-			BinariesDir: cfg.BinariesDir,
+			Version:       buildVersion,
+			Commit:        buildCommit,
+			Clock:         clk,
+			Logger:        logger,
+			ShutdownCtx:   runCtx,
+			PasskeyRPID:   cfg.PasskeyRPID,
+			PasskeyOrigin: cfg.PasskeyOrigin,
+			StaticDir:     cfg.StaticDir,
+			BinariesDir:   cfg.BinariesDir,
 		})
 	}
 
 	var (
-		wg       sync.WaitGroup
-		errCh    = make(chan error, 2)
-		runCtx   context.Context
-		cancelFn context.CancelFunc
+		wg    sync.WaitGroup
+		errCh = make(chan error, 2)
 	)
-	runCtx, cancelFn = context.WithCancel(ctx)
-	defer cancelFn()
 
 	if cfg.Mode == modeAPI || cfg.Mode == modeAll {
 		listener := ln

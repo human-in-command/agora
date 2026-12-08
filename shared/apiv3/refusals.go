@@ -33,7 +33,8 @@ const (
 	CodeAmbiguousTarget RefusalCode = "ambiguous_target"
 
 	// Authentication, tokens, codes, and passkeys.
-	CodeAccessDenied        RefusalCode = "access_denied"
+	CodeAccessDenied            RefusalCode = "access_denied"
+	CodeGatewayPermissionDenied RefusalCode = "gateway_permission_denied"
 	CodeMissingToken        RefusalCode = "missing_token"
 	CodeUnknownToken        RefusalCode = "unknown_token"
 	CodeTokenRevoked        RefusalCode = "token_revoked"
@@ -79,6 +80,7 @@ const (
 	CodeOtherOrganization    RefusalCode = "other_organization"
 	CodeOrganizationSuspend  RefusalCode = "organization_suspended"
 	CodeUnknownTeam          RefusalCode = "unknown_team"
+	CodeTeamNotEmpty         RefusalCode = "team_not_empty"
 	CodeTeamAccess           RefusalCode = "team_access"
 	CodeOutOfScope           RefusalCode = "out_of_scope"
 	CodeUnknownAgent         RefusalCode = "unknown_agent"

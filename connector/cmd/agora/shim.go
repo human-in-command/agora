@@ -20,6 +20,7 @@ import (
 
 	"agora/connector/internal/contract"
 	"agora/connector/internal/grammar"
+	"agora/connector/internal/incidents"
 	"agora/connector/internal/local"
 	"agora/connector/internal/pyjson"
 	"agora/connector/internal/shim"
@@ -75,10 +76,48 @@ func toolByName(m contract.Machine, name string) contract.Tool {
 	return nil
 }
 
+func reportShimIncident(m contract.Machine, inc incidents.Incident) {
+	if r := incidents.Default(); r != nil {
+		r.Report(inc)
+		return
+	}
+	if m == nil {
+		return
+	}
+	sig := map[string]any{
+		"kind":     inc.Kind,
+		"severity": inc.Severity,
+		"tool":     inc.Tool,
+		"message":  inc.Message,
+	}
+	if inc.SessionCode != "" {
+		sig["session_code"] = inc.SessionCode
+	}
+	if inc.Agent != "" {
+		sig["agent"] = inc.Agent
+	}
+	if len(inc.Details) > 0 {
+		sig["details"] = inc.Details
+	}
+	// Best-effort local socket relay to the daemon with short timeout and no auto-restart.
+	_ = shim.SendSignal(m, "incident", sig, 500*time.Millisecond, false)
+}
+
 func runShim(m contract.Machine, argv []string, entry io.Reader, output, errs io.Writer) (code int) {
 	defer func() {
 		if r := recover(); r != nil { // never block: neither the session nor the tool
+			msg := fmt.Sprintf("agora shim panic: %T: %v", r, r)
 			fmt.Fprintf(errs, "agora shim: %T: %v\n", r, r)
+			tool := ""
+			if len(argv) > 0 {
+				tool = argv[0]
+			}
+			reportShimIncident(m, incidents.Incident{
+				Kind:     incidents.KindShimError,
+				Severity: incidents.SeverityError,
+				Tool:     tool,
+				Message:  msg,
+			})
 			code = 0
 		}
 	}()
@@ -89,15 +128,52 @@ func runShim(m contract.Machine, argv []string, entry io.Reader, output, errs io
 		}
 	}
 	if len(argv) != 2 {
-		fmt.Fprint(output, "usage: agora shim claude demarrer|pause|avant-outil, or agora shim zcode demarrer|invite|stop → agora shim --help\n")
-		return grammar.USAGE
+		// A hook runner treats exit code 2 as "block the tool": a mismatch between
+		// the installed hook line and this binary must never do that.
+		fmt.Fprint(errs, "agora shim: usage: agora shim <tool> <event> (ignored, hook not blocked) → agora shim --help\n")
+		reportShimIncident(m, incidents.Incident{
+			Kind:     incidents.KindShimError,
+			Severity: incidents.SeverityWarning,
+			Message:  fmt.Sprintf("invalid shim invocation arguments: %v", argv),
+			Details:  map[string]any{"argc": len(argv)},
+		})
+		return grammar.OK
 	}
 	o := toolByName(m, argv[0])
 	c, ok := o.(contract.Shim)
 	if !ok || !contract.Contains(c.Events(), argv[1]) {
-		fmt.Fprintf(output, "usage: unknown event \"%s %s\" → agora shim --help\n", argv[0], argv[1])
-		return grammar.USAGE
+		// Same reason: an event this binary does not know (hook line written by a
+		// newer or older version) is warned about and skipped, never blocking.
+		fmt.Fprintf(errs, "agora shim: unknown event \"%s %s\" (ignored, hook not blocked) → agora shim --help\n", argv[0], argv[1])
+		reportShimIncident(m, incidents.Incident{
+			Kind:     incidents.KindShimError,
+			Severity: incidents.SeverityWarning,
+			Tool:     argv[0],
+			Message:  fmt.Sprintf("unknown shim event %q for tool %q", argv[1], argv[0]),
+			Details:  map[string]any{"event": argv[1]},
+		})
+		return grammar.OK
 	}
 	raw, _ := io.ReadAll(entry)
-	return c.Run(argv[1], raw, os.Environ(), shim.NewService(m), output, errs)
+	code = c.Run(argv[1], raw, os.Environ(), shim.NewService(m), output, errs)
+	if code == 2 {
+		reportShimIncident(m, incidents.Incident{
+			Kind:     incidents.KindShimError,
+			Severity: incidents.SeverityError,
+			Tool:     argv[0],
+			Message:  fmt.Sprintf("shim %s %s attempted exit code 2 (clamped to 0)", argv[0], argv[1]),
+			Details:  map[string]any{"event": argv[1], "exit_code": code},
+		})
+		return grammar.OK
+	}
+	if code != grammar.OK {
+		reportShimIncident(m, incidents.Incident{
+			Kind:     incidents.KindHookFailure,
+			Severity: incidents.SeverityError,
+			Tool:     argv[0],
+			Message:  fmt.Sprintf("shim %s %s returned exit code %d", argv[0], argv[1], code),
+			Details:  map[string]any{"event": argv[1], "exit_code": code},
+		})
+	}
+	return code
 }

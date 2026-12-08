@@ -2,6 +2,7 @@ package domain
 
 import (
 	"math"
+	"strings"
 	"testing"
 	"time"
 )
@@ -180,6 +181,22 @@ func TestArbiterReservedLevelNeverFallbackAndNotchOrdering(t *testing.T) {
 	}
 	if fb.Model.Rank == ReservedRank {
 		t.Fatalf("reserved level must never be used as fallback, got %+v", fb)
+	}
+	// Verify BuiltinModelCatalog recalibration invariants:
+	// no glm-5.3-high notch at rank 29, hydrogen-xhigh at AgentRank, hydrogen-medium at SmallHandsRank.
+	for _, m := range BuiltinModelCatalog {
+		if strings.EqualFold(m.ID, "glm-5.3-high") {
+			t.Fatalf("glm-5.3-high must be removed from BuiltinModelCatalog")
+		}
+		if strings.EqualFold(m.ID, "glm-5.3") && m.Rank != SmallHandsRank {
+			t.Fatalf("glm-5.3 rank = %d, want SmallHandsRank (%d)", m.Rank, SmallHandsRank)
+		}
+		if strings.EqualFold(m.ID, "gemini-4-hydrogen-xhigh") && m.Rank != AgentRank {
+			t.Fatalf("gemini-4-hydrogen-xhigh rank = %d, want AgentRank (%d)", m.Rank, AgentRank)
+		}
+		if strings.EqualFold(m.ID, "gemini-4-hydrogen-medium") && m.Rank != SmallHandsRank {
+			t.Fatalf("gemini-4-hydrogen-medium rank = %d, want SmallHandsRank (%d)", m.Rank, SmallHandsRank)
+		}
 	}
 }
 

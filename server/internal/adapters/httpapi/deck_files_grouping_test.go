@@ -9,17 +9,15 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"os/exec"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"agora/server/internal/adapters/postgres"
 	"agora/server/internal/app"
 	"agora/server/internal/domain"
+	"agora/server/internal/testpg"
 )
 
 type controllableDeckClock struct {
@@ -40,59 +38,8 @@ func (c *controllableDeckClock) Advance(d time.Duration) {
 }
 
 func TestDeckFileDepositNoCarrierAndGrouping(t *testing.T) {
-	if _, err := exec.LookPath("docker"); err != nil {
-		t.Skip("docker not available")
-	}
-	if err := exec.Command("docker", "info").Run(); err != nil {
-		t.Skip("docker daemon not running")
-	}
-
-	const pgPass = "deck_group_pass"
-	pgOut, err := exec.Command(
-		"docker", "run", "--rm", "-d", "-P",
-		"-e", "POSTGRES_USER=agora",
-		"-e", "POSTGRES_PASSWORD="+pgPass,
-		"-e", "POSTGRES_DB=agora_deck_group",
-		"postgres:17-alpine",
-		"-c", "fsync=off", "-c", "synchronous_commit=off",
-	).CombinedOutput()
-	if err != nil {
-		t.Skipf("failed to start postgres container: %v (%s)", err, strings.TrimSpace(string(pgOut)))
-	}
-	pgContainer := strings.TrimSpace(string(pgOut))
-	t.Cleanup(func() { _ = exec.Command("docker", "rm", "-f", pgContainer).Run() })
-
-	pgPortOut, err := exec.Command("docker", "port", pgContainer, "5432/tcp").CombinedOutput()
-	if err != nil {
-		t.Fatalf("docker port: %v (%s)", err, string(pgPortOut))
-	}
-	pgAddr := strings.TrimSpace(strings.Split(strings.TrimSpace(string(pgPortOut)), "\n")[0])
-	if strings.HasPrefix(pgAddr, "0.0.0.0:") {
-		pgAddr = "127.0.0.1:" + strings.TrimPrefix(pgAddr, "0.0.0.0:")
-	} else if strings.HasPrefix(pgAddr, "[::]:") {
-		pgAddr = "127.0.0.1:" + strings.TrimPrefix(pgAddr, "[::]:")
-	}
-	dsn := fmt.Sprintf("postgres://agora:%s@%s/agora_deck_group?sslmode=disable", pgPass, pgAddr)
-
 	ctx := context.Background()
-	var pool *pgxpool.Pool
-	deadline := time.Now().Add(30 * time.Second)
-	for time.Now().Before(deadline) {
-		p, pErr := postgres.NewPool(ctx, dsn)
-		if pErr == nil {
-			pool = p
-			break
-		}
-		time.Sleep(250 * time.Millisecond)
-	}
-	if pool == nil {
-		t.Fatalf("postgres container did not become ready in time")
-	}
-	t.Cleanup(pool.Close)
-
-	if err := postgres.Migrate(ctx, pool); err != nil {
-		t.Fatalf("postgres.Migrate: %v", err)
-	}
+	pool := testpg.NewDatabase(t)
 
 	clk := &controllableDeckClock{now: time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)}
 	txMgr := postgres.NewTxManager(pool)

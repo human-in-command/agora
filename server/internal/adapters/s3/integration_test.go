@@ -21,6 +21,9 @@ import (
 
 func startTestMinIO(t *testing.T) *s3.ObjectStore {
 	t.Helper()
+	if testing.Short() {
+		t.Skip("skipping S3 integration test in -short mode")
+	}
 
 	if endpoint := os.Getenv("AGORA_TEST_S3_ENDPOINT"); endpoint != "" {
 		accessKey := envOrDefault("AGORA_TEST_S3_ACCESS_KEY", "minioadmin")

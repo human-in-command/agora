@@ -184,8 +184,8 @@ func joinPath(goos string, parts ...string) string {
 func cursorFolder() string { return filepath.Join(machine.PersonalFolder(), ".cursor") }
 
 // SkillDirs: contract.SkillsRead, for both adapters — the skills Cursor
-// lists: `~/.cursor/skills`, `~/.claude/skills` (the `sentinel-agora` skill of a
-// remote machine was listed there by Cursor) and `~/.claude/skills/synced`
+// lists: `~/.cursor/skills`, `~/.claude/skills` (legacy skills are also
+// listed there by Cursor) and `~/.claude/skills/synced`
 // (tested), whose skills may be stored one level lower, by bucket
 // (`synced/<bucket>/<name>/SKILL.md`, on a Linux server). A bucket that is a link
 // is not followed.

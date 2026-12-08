@@ -33,7 +33,7 @@ var InstructionFiles = []string{"AGENTS.md", "CLAUDE.md", "AGENT.local.md", file
 
 // SkillNames: the names of the Agora skills. None is installed any more: a
 // skill that bears one of them is outdated, whatever its content.
-var SkillNames = []string{"agora", "sentinel-agora"}
+var SkillNames = []string{"agora"}
 
 // Finding: a file that describes the old Agora.
 type Finding struct {
@@ -72,8 +72,8 @@ func agoraName(name string) bool {
 	return false
 }
 
-// Skills: in each folder of `dossiers`, the outdated
-// `<dossier>/<nom>/SKILL.md` skills — named `agora` or `sentinel-agora`, or
+// Skills: in each folder of `folders`, the outdated
+// `<folder>/<name>/SKILL.md` skills — named `agora`, or
 // containing a pattern. A skill folder or a SKILL.md that is a link is not
 // read.
 func Skills(folders []string) []Finding {

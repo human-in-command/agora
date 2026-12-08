@@ -14,7 +14,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
-const SW = readFileSync(fileURLToPath(new URL('../../sentinel_agora/v2/static/pwa/sw.js', import.meta.url)), 'utf8');
+const SW = readFileSync(fileURLToPath(new URL('../../web/pwa/sw.js', import.meta.url)), 'utf8');
 const ORIGINE = 'https://agora.test';
 
 // A response sufficient for the SW: body, status, clone, json.

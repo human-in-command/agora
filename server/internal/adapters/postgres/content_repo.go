@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -71,20 +72,49 @@ func (r *ContentRepo) IsUserThreadMember(ctx context.Context, threadID, userID i
 			SELECT 1 FROM threads t
 			WHERE t.id = $1
 			  AND (
-				  t.owner_user_id = $2
-				  OR EXISTS (
-					  SELECT 1 FROM team_members tm
-					  JOIN teams team ON team.id = tm.team_id
-					  LEFT JOIN memberships mb ON mb.organization_id = team.organization_id AND mb.user_id = tm.user_id
-					  WHERE tm.team_id = t.team_id
-					    AND tm.user_id = $2
-					    AND COALESCE(mb.role, 'member') <> 'guest'
-				  )
-				  OR EXISTS (
-					  SELECT 1 FROM thread_participants tp
-					  JOIN agents a ON a.id = tp.agent_id
-					  WHERE tp.thread_id = t.id
-					    AND a.user_id = $2
+				  (t.scope = 'personal' AND t.owner_user_id = $2)
+				  OR (
+					  t.scope = 'team'
+					  AND t.team_id IS NOT NULL
+					  AND (
+						  (
+							  COALESCE(t.team_visibility, 'team') = 'team'
+							  AND EXISTS (
+								  SELECT 1 FROM team_members tm
+								  JOIN teams team ON team.id = tm.team_id
+								  LEFT JOIN memberships mb ON mb.organization_id = team.organization_id AND mb.user_id = tm.user_id
+								  WHERE tm.team_id = t.team_id
+								    AND tm.user_id = $2
+								    AND COALESCE(mb.role, 'member') <> 'guest'
+							  )
+						  )
+						  OR EXISTS (
+							  SELECT 1 FROM thread_participants tp
+							  JOIN agents a ON a.id = tp.agent_id
+							  JOIN team_members tm ON tm.team_id = t.team_id AND tm.user_id = $2
+							  WHERE tp.thread_id = t.id
+							    AND a.user_id = $2
+							    AND a.agent_type IN ('human', 'humain')
+						  )
+						  OR EXISTS (
+							  SELECT 1 FROM thread_participants tp
+							  JOIN agents a ON a.id = tp.agent_id
+							  JOIN machines m ON m.id = a.machine_id
+							  JOIN availabilities av ON av.agent_id = a.id
+							    AND av.team_id = t.team_id
+							    AND av.liaison_session_id = tp.session_id
+							    AND av.revoked_at IS NULL
+							    AND (av.expires_at IS NULL OR av.expires_at > now())
+							  JOIN team_members tm ON tm.team_id = t.team_id AND tm.user_id = m.owner_user_id
+							  JOIN teams team ON team.id = tm.team_id
+							  LEFT JOIN memberships mb ON mb.organization_id = team.organization_id AND mb.user_id = tm.user_id
+							  WHERE tp.thread_id = t.id
+							    AND tp.session_id IS NOT NULL
+							    AND a.agent_type NOT IN ('human', 'humain')
+							    AND m.owner_user_id = $2
+							    AND COALESCE(mb.role, 'member') <> 'guest'
+						  )
+					  )
 				  )
 			  )
 		)
@@ -219,10 +249,38 @@ func (r *ContentRepo) ListActiveParticipantSessionIDs(ctx context.Context, threa
 	rows, err := q.Query(ctx, `
 		SELECT DISTINCT s.id
 		FROM thread_participants tp
+		JOIN threads t ON t.id = tp.thread_id
+		JOIN agents a ON a.id = tp.agent_id
+		LEFT JOIN machines m ON m.id = a.machine_id
 		JOIN sessions s ON s.agent_id = tp.agent_id
+		LEFT JOIN session_deliverers sd ON sd.session_id = s.id
 		WHERE tp.thread_id = $1
 		  AND s.ended_at IS NULL
 		  AND (tp.session_id IS NULL OR tp.session_id = s.id)
+		  AND a.agent_type NOT IN ('human', 'humain')
+		  AND COALESCE(sd.deliverer, s.deliverer) IN ('connector', 'connecteur')
+		  AND (
+		      (t.scope = 'personal' AND (t.owner_user_id IS NULL OR t.owner_user_id = COALESCE(a.user_id, m.owner_user_id)))
+		      OR (t.scope = 'team' AND t.team_id IS NOT NULL AND (
+		          EXISTS (
+		              SELECT 1
+		              FROM availabilities av
+		              JOIN team_members tm ON tm.team_id = av.team_id AND tm.user_id = m.owner_user_id
+		              JOIN teams team ON team.id = tm.team_id
+		              LEFT JOIN memberships mb ON mb.organization_id = team.organization_id AND mb.user_id = tm.user_id
+		              WHERE av.agent_id = a.id
+		                AND av.team_id = t.team_id
+		                AND av.liaison_session_id = s.id
+		                AND av.revoked_at IS NULL
+		                AND (av.expires_at IS NULL OR av.expires_at > now())
+		                AND COALESCE(mb.role, 'member') <> 'guest'
+		          )
+		          OR EXISTS (
+		              SELECT 1 FROM thread_agent_grants g
+		              WHERE g.thread_id = t.id AND g.agent_id = a.id AND g.revoked_at IS NULL
+		          )
+		      ))
+		  )
 		ORDER BY s.id
 	`, threadID)
 	if err != nil {
@@ -254,18 +312,43 @@ func (r *ContentRepo) AppendThreadMessage(
 	event *string,
 	now time.Time,
 ) (int64, error) {
+	return r.AppendThreadMessageWithReply(ctx, thread, kind, authorAgent, authorSession, causedByAgent, causedBySession, content, nil, viewingDoc, event, now)
+}
+
+func (r *ContentRepo) AppendThreadMessageWithReply(
+	ctx context.Context,
+	thread domain.ThreadSummary,
+	kind string,
+	authorAgent *int64,
+	authorSession *int64,
+	causedByAgent *int64,
+	causedBySession *int64,
+	content string,
+	replyTo *int64,
+	viewingDoc *int64,
+	event *string,
+	now time.Time,
+) (int64, error) {
 	q := QuerierFromContext(ctx, r.pool)
+	var validReplyTo *int64
+	if replyTo != nil && *replyTo > 0 {
+		var exists bool
+		if err := q.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM messages WHERE id = $1 AND thread_id = $2)`, *replyTo, thread.ID).Scan(&exists); err == nil && exists {
+			id := *replyTo
+			validReplyTo = &id
+		}
+	}
 	var msgID int64
 	err := q.QueryRow(ctx, `
 		INSERT INTO messages (
 			thread_id, owner_user_id, team_id, kind,
 			author_agent, author_session, caused_by_agent, caused_by_session,
-			content, viewing_doc, event, created_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+			content, reply_to, viewing_doc, event, created_at
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 		RETURNING id
 	`, thread.ID, thread.OwnerUserID, thread.TeamID, kind,
 		authorAgent, authorSession, causedByAgent, causedBySession,
-		content, viewingDoc, event, now,
+		content, validReplyTo, viewingDoc, event, now,
 	).Scan(&msgID)
 	if err != nil {
 		return 0, fmt.Errorf("insert thread message in thread %d: %w", thread.ID, err)
@@ -485,14 +568,21 @@ func (r *ContentRepo) ListDocuments(ctx context.Context, threadID int64, include
 	rows, err := q.Query(ctx, `
 		SELECT
 			d.id, d.thread_id, d.deck_id, d.title,
-			COALESCE((SELECT b.content FROM blocks b WHERE b.deck_id = d.deck_id ORDER BY b.position ASC LIMIT 1), d.content),
+			COALESCE(fb.content, d.content),
 			d.created_by, d.created_session, d.created_at, d.archived_at, d.archived_by,
 			dk.audience, dk.pinned_at, dk.pinned_by,
-			COALESCE((SELECT b.version FROM blocks b WHERE b.deck_id = d.deck_id ORDER BY b.position ASC LIMIT 1), 1),
+			COALESCE(fb.version, 1),
 			a.name, m.name, a.agent_type, a.repo,
 			s.code, s.role
 		FROM documents d
 		LEFT JOIN decks dk ON dk.id = d.deck_id
+		LEFT JOIN LATERAL (
+			SELECT b.content, b.version
+			FROM blocks b
+			WHERE b.deck_id = d.deck_id
+			ORDER BY b.position ASC
+			LIMIT 1
+		) fb ON d.deck_id IS NOT NULL
 		JOIN agents a ON a.id = d.created_by
 		JOIN machines m ON m.id = a.machine_id
 		LEFT JOIN sessions s ON s.id = d.created_session
@@ -1124,6 +1214,16 @@ func (r *ContentRepo) MarkDeckReady(ctx context.Context, threadID, deckID int64,
 		return domain.Deck{}, 0, 0, fmt.Errorf("mark deck %d ready: %w", deckID, err)
 	}
 
+	// Clear any prior filed or dismissed read state so every human reader sees
+	// the newly delivered round back in their inbox.
+	if _, err := q.Exec(ctx, `
+		UPDATE deck_reads
+		SET filed_at = NULL, filed_comment = NULL, dismissed_at = NULL
+		WHERE deck_id = $1
+	`, deckID); err != nil {
+		return domain.Deck{}, 0, 0, fmt.Errorf("clear deck_reads filed state for deck %d: %w", deckID, err)
+	}
+
 	var totalBlocks, totalFiles int
 	if err := q.QueryRow(ctx, `
 		SELECT COUNT(*), COUNT(*) FILTER (WHERE type = 'attachment')
@@ -1286,10 +1386,17 @@ func (r *ContentRepo) ListDecks(ctx context.Context, threadID int64, includeArch
 			dk.created_at, dk.archived_at, dk.archived_by,
 			dk.nature, dk.choice, dk.audience, dk.pinned_at, dk.pinned_by,
 			dk.state, dk.round, dk.ready_at, dk.ready_by, dk.ready_session, dk.reviewed_at,
-			(SELECT d.id FROM documents d WHERE d.deck_id = dk.id ORDER BY d.id ASC LIMIT 1) AS legacy_document_id,
+			ld.id AS legacy_document_id,
 			a.name, m.name, a.agent_type, a.repo,
 			s.code, s.role
 		FROM decks dk
+		LEFT JOIN LATERAL (
+			SELECT d.id
+			FROM documents d
+			WHERE d.thread_id = dk.thread_id AND d.deck_id = dk.id
+			ORDER BY d.id ASC
+			LIMIT 1
+		) ld ON true
 		JOIN agents a ON a.id = dk.owner_agent
 		JOIN machines m ON m.id = a.machine_id
 		LEFT JOIN sessions s ON s.id = dk.created_session
@@ -1687,6 +1794,45 @@ func (r *ContentRepo) CreateBlock(ctx context.Context, block domain.Block, now t
 	return r.GetBlock(ctx, block.ThreadID, id)
 }
 
+// GetBlockDetail returns a block hydrated like the deck listing: author, enclosing
+// section, remarks and open proposals.
+func (r *ContentRepo) GetBlockDetail(ctx context.Context, threadID, blockID int64) (domain.Block, error) {
+	b, err := r.GetBlock(ctx, threadID, blockID)
+	if err != nil {
+		return domain.Block{}, err
+	}
+	if b.Type != "section" {
+		q := QuerierFromContext(ctx, r.pool)
+		var secID int64
+		err := q.QueryRow(ctx, `
+			SELECT id FROM blocks
+			WHERE deck_id = $1 AND type = 'section' AND archived_at IS NULL AND position <= $2 AND id <> $3
+			ORDER BY position DESC, id DESC
+			LIMIT 1
+		`, b.DeckID, b.Position, b.ID).Scan(&secID)
+		if err == nil {
+			b.SectionID = &secID
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			return domain.Block{}, fmt.Errorf("lookup block section: %w", err)
+		}
+	}
+	remarks, err := r.listBlockRemarks(ctx, threadID, b.ID)
+	if err != nil {
+		return domain.Block{}, err
+	}
+	b.Remarks = remarks
+	proposals, err := r.ListBlockProposals(ctx, threadID, b.ID)
+	if err != nil {
+		return domain.Block{}, err
+	}
+	for _, p := range proposals {
+		if p.State == "open" {
+			b.OpenProposals = append(b.OpenProposals, p)
+		}
+	}
+	return b, nil
+}
+
 func (r *ContentRepo) GetBlock(ctx context.Context, threadID, blockID int64) (domain.Block, error) {
 	q := QuerierFromContext(ctx, r.pool)
 	var (
@@ -1834,6 +1980,21 @@ func (r *ContentRepo) UpdateBlockStatus(
 	if err != nil {
 		return domain.Block{}, err
 	}
+	if cur.ArchivedAt != nil {
+		return domain.Block{}, domain.Conflict(
+			apiv3.CodeBlockArchived,
+			"Cannot set verdict on an archived block.",
+			"Restore the block first.",
+		)
+	}
+	if cur.Type == "section" {
+		return domain.Block{}, domain.InvalidInput(
+			apiv3.CodeInvalidField,
+			"Section blocks do not have a verdict status.",
+			"Set verdicts on text or attachment blocks instead.",
+			apiv3.FieldProblem{Name: "block_id", Problem: "section blocks do not have a status"},
+		)
+	}
 	if expectedVersion > 0 && cur.Version != expectedVersion {
 		return domain.Block{}, domain.Conflict(
 			apiv3.CodeStaleVersion,
@@ -1846,9 +2007,9 @@ func (r *ContentRepo) UpdateBlockStatus(
 	err = q.QueryRow(ctx, `
 		UPDATE blocks
 		SET status = $1, version = version + 1, updated_by = $2, updated_session = $3, updated_at = $4
-		WHERE id = $5 AND thread_id = $6 AND version = $7
+		WHERE id = $5 AND thread_id = $6 AND deck_id = $7 AND version = $8
 		RETURNING version
-	`, status, byAgent, bySession, now, blockID, threadID, cur.Version).Scan(&newVersion)
+	`, status, byAgent, bySession, now, blockID, threadID, cur.DeckID, cur.Version).Scan(&newVersion)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return domain.Block{}, domain.Conflict(
@@ -1994,12 +2155,12 @@ func (r *ContentRepo) CreateGateway(ctx context.Context, gw domain.GatewayRecord
 		INSERT INTO gateways (
 			thread_id, name, agent_id, salt, code_hash, token_hash,
 			created_by, created_by_user_id, created_at, expires_at,
-			include_history, since_message_id
-		) VALUES ($1, $2, $3, $4, $5, NULL, $6, $7, $8, $9, $10, $11)
+			include_history, since_message_id, permissions
+		) VALUES ($1, $2, $3, $4, $5, NULL, $6, $7, $8, $9, $10, $11, $12)
 		RETURNING id
 	`, gw.ThreadID, gw.Name, gw.AgentID, gw.Salt, gw.CodeHash,
 		gw.CreatedBy, gw.CreatedByUserID, now, gw.ExpiresAt,
-		gw.IncludeHistory, gw.SinceMessageID,
+		gw.IncludeHistory, gw.SinceMessageID, gw.NormalizedPermissions(),
 	).Scan(&id)
 	if err != nil {
 		return domain.GatewayRecord{}, fmt.Errorf("insert gateway: %w", err)
@@ -2014,7 +2175,7 @@ func (r *ContentRepo) ListGateways(ctx context.Context, threadID int64) ([]domai
 			id, thread_id, name, agent_id, salt, code_hash, token_hash,
 			created_by, created_by_user_id, created_at, expires_at,
 			activated_at, last_seen_at, revoked_at, revoked_by_user,
-			include_history, since_message_id
+			include_history, since_message_id, read_up_to, permissions
 		FROM gateways
 		WHERE thread_id = $1
 		ORDER BY id ASC
@@ -2042,7 +2203,7 @@ func (r *ContentRepo) GetGatewayByCodeHash(ctx context.Context, codeHash string)
 			id, thread_id, name, agent_id, salt, code_hash, token_hash,
 			created_by, created_by_user_id, created_at, expires_at,
 			activated_at, last_seen_at, revoked_at, revoked_by_user,
-			include_history, since_message_id
+			include_history, since_message_id, read_up_to, permissions
 		FROM gateways
 		WHERE code_hash = $1
 	`, codeHash)
@@ -2063,7 +2224,7 @@ func (r *ContentRepo) GetGatewayByID(ctx context.Context, gwID int64) (domain.Ga
 			id, thread_id, name, agent_id, salt, code_hash, token_hash,
 			created_by, created_by_user_id, created_at, expires_at,
 			activated_at, last_seen_at, revoked_at, revoked_by_user,
-			include_history, since_message_id
+			include_history, since_message_id, read_up_to, permissions
 		FROM gateways
 		WHERE id = $1
 	`, gwID)
@@ -2082,16 +2243,16 @@ func (r *ContentRepo) ActivateGateway(ctx context.Context, gwID int64, tokenHash
 	tag, err := q.Exec(ctx, `
 		UPDATE gateways
 		SET token_hash = $1, activated_at = $2, last_seen_at = $2
-		WHERE id = $3 AND activated_at IS NULL AND revoked_at IS NULL
+		WHERE id = $3 AND activated_at IS NULL AND revoked_at IS NULL AND expires_at > $2
 	`, tokenHash, now, gwID)
 	if err != nil {
 		return domain.GatewayRecord{}, fmt.Errorf("activate gateway %d: %w", gwID, err)
 	}
 	if tag.RowsAffected() == 0 {
-		return domain.GatewayRecord{}, domain.Conflict(
-			apiv3.CodeCodeUsed,
-			"This gateway activation code has already been used.",
-			"Request a new gateway code from the thread operator.",
+		return domain.GatewayRecord{}, domain.Unauthorized(
+			apiv3.RefusalCode("gateway_closed"),
+			"This guest code or token is invalid (already used, expired, revoked, or unknown).",
+			"Ask the person who invited you for a new code; they can find or recreate it from the thread.",
 		)
 	}
 	return r.GetGatewayByID(ctx, gwID)
@@ -2099,7 +2260,7 @@ func (r *ContentRepo) ActivateGateway(ctx context.Context, gwID int64, tokenHash
 
 func (r *ContentRepo) TouchGateway(ctx context.Context, gwID int64, now time.Time) error {
 	q := QuerierFromContext(ctx, r.pool)
-	_, err := q.Exec(ctx, `UPDATE gateways SET last_seen_at = $1 WHERE id = $2`, now, gwID)
+	_, err := q.Exec(ctx, `UPDATE gateways SET previous_call_at = last_seen_at, last_seen_at = $1 WHERE id = $2`, now, gwID)
 	if err != nil {
 		return fmt.Errorf("touch gateway %d: %w", gwID, err)
 	}
@@ -2138,13 +2299,30 @@ func (r *ContentRepo) ExtendGateway(ctx context.Context, threadID, gwID int64, n
 	return r.GetGatewayByID(ctx, gwID)
 }
 
-func (r *ContentRepo) RearmGateway(ctx context.Context, threadID, gwID int64, newCodeHash string, newExpiresAt time.Time) (domain.GatewayRecord, error) {
+func (r *ContentRepo) RearmGateway(ctx context.Context, threadID, gwID int64, newSalt, newCodeHash string, newExpiresAt time.Time, includeHistory *bool, sinceMessageID *int64) (domain.GatewayRecord, error) {
 	q := QuerierFromContext(ctx, r.pool)
-	tag, err := q.Exec(ctx, `
-		UPDATE gateways
-		SET code_hash = $1, token_hash = NULL, activated_at = NULL, revoked_at = NULL, revoked_by_user = NULL, expires_at = $2
-		WHERE id = $3 AND thread_id = $4
-	`, newCodeHash, newExpiresAt, gwID, threadID)
+	var (
+		tag pgconn.CommandTag
+		err error
+	)
+	if includeHistory != nil {
+		var since any
+		if !*includeHistory {
+			since = sinceMessageID
+		}
+		tag, err = q.Exec(ctx, `
+			UPDATE gateways
+			SET salt = $1, code_hash = $2, token_hash = NULL, activated_at = NULL, revoked_at = NULL, revoked_by_user = NULL,
+			    expires_at = $3, include_history = $4, since_message_id = $5
+			WHERE id = $6 AND thread_id = $7
+		`, newSalt, newCodeHash, newExpiresAt, *includeHistory, since, gwID, threadID)
+	} else {
+		tag, err = q.Exec(ctx, `
+			UPDATE gateways
+			SET salt = $1, code_hash = $2, token_hash = NULL, activated_at = NULL, revoked_at = NULL, revoked_by_user = NULL, expires_at = $3
+			WHERE id = $4 AND thread_id = $5
+		`, newSalt, newCodeHash, newExpiresAt, gwID, threadID)
+	}
 	if err != nil {
 		return domain.GatewayRecord{}, fmt.Errorf("rearm gateway %d: %w", gwID, err)
 	}
@@ -2154,7 +2332,7 @@ func (r *ContentRepo) RearmGateway(ctx context.Context, threadID, gwID int64, ne
 	return r.GetGatewayByID(ctx, gwID)
 }
 
-func (r *ContentRepo) ListGatewayMessages(ctx context.Context, threadID int64, sinceMsgID *int64, afterID int64, limit int) ([]domain.GatewayMessage, error) {
+func (r *ContentRepo) ListGatewayMessages(ctx context.Context, threadID int64, sinceMsgID *int64, afterID int64, limit int) ([]ports.GatewayMessageRow, error) {
 	q := QuerierFromContext(ctx, r.pool)
 	if limit <= 0 {
 		limit = apiv3.PageLimitDefault
@@ -2169,23 +2347,33 @@ func (r *ContentRepo) ListGatewayMessages(ctx context.Context, threadID int64, s
 			COALESCE(
 				gw.name,
 				CASE
-					WHEN a.id IS NOT NULL AND a.agent_type IN ('human', 'humain') THEN a.name || '@agora'
-					WHEN a.id IS NOT NULL THEN a.name || '@' || m.name
-					ELSE 'Agora'
+					WHEN msg.kind IN ('system', 'systeme') OR a.id IS NULL THEN 'Agora'
+					WHEN a.agent_type IN ('human', 'humain') OR m.is_interface THEN a.name
+					ELSE COALESCE(NULLIF(s.role, ''), a.name)
 				END
 			),
 			CASE
+				WHEN msg.kind IN ('system', 'systeme') OR a.id IS NULL THEN 'system'
 				WHEN gw.id IS NOT NULL THEN 'guest'
-				WHEN a.agent_type = 'human' OR m.is_interface THEN 'human'
-				WHEN a.id IS NOT NULL THEN 'agent'
-				ELSE 'system'
-			END
+				WHEN a.agent_type IN ('human', 'humain') OR m.is_interface THEN 'human'
+				ELSE 'agent'
+			END,
+			CASE
+				WHEN msg.kind IN ('system', 'systeme') OR a.id IS NULL THEN ''
+				WHEN gw.id IS NOT NULL THEN COALESCE(NULLIF(gw.name, ''), 'guest:' || gw.id::text)
+				WHEN a.agent_type IN ('human', 'humain') OR m.is_interface THEN a.name || '@agora'
+				ELSE COALESCE(NULLIF(s.role, ''), a.name)
+			END,
+			COALESCE(msg.event, ''),
+			msg.event_data
 		FROM messages msg
 		LEFT JOIN agents a ON a.id = msg.author_agent
 		LEFT JOIN machines m ON m.id = a.machine_id
+		LEFT JOIN sessions s ON s.id = msg.author_session
 		LEFT JOIN gateways gw ON gw.agent_id = msg.author_agent AND gw.thread_id = msg.thread_id
 		WHERE msg.thread_id = $1
 		  AND msg.deleted_at IS NULL
+		  AND msg.archived_at IS NULL
 		  AND msg.id > $2
 		ORDER BY msg.id ASC
 		LIMIT $3
@@ -2195,15 +2383,145 @@ func (r *ContentRepo) ListGatewayMessages(ctx context.Context, threadID int64, s
 	}
 	defer rows.Close()
 
-	var out []domain.GatewayMessage
+	var out []ports.GatewayMessageRow
 	for rows.Next() {
-		var gm domain.GatewayMessage
-		if err := rows.Scan(&gm.ID, &gm.Kind, &gm.Content, &gm.CreatedAt, &gm.Author, &gm.AuthorKind); err != nil {
+		var (
+			row    ports.GatewayMessageRow
+			evtRaw []byte
+		)
+		if err := rows.Scan(
+			&row.Message.ID,
+			&row.Message.Kind,
+			&row.Message.Content,
+			&row.Message.CreatedAt,
+			&row.Message.Author,
+			&row.Message.AuthorKind,
+			&row.Message.AuthorHandle,
+			&row.Event,
+			&evtRaw,
+		); err != nil {
 			return nil, fmt.Errorf("scan gateway message: %w", err)
 		}
-		out = append(out, gm)
+		if len(evtRaw) > 0 {
+			var parsed map[string]any
+			if err := json.Unmarshal(evtRaw, &parsed); err == nil {
+				row.EventData = parsed
+			}
+		}
+		out = append(out, row)
 	}
 	return out, rows.Err()
+}
+
+func (r *ContentRepo) ResolveThreadHumanAgentIDs(ctx context.Context, thread domain.ThreadSummary, now time.Time) ([]int64, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	rows, err := q.Query(ctx, `
+		SELECT DISTINCT a.id
+		FROM thread_participants tp
+		JOIN agents a ON a.id = tp.agent_id
+		WHERE tp.thread_id = $1
+		  AND a.agent_type IN ('human', 'humain')
+		ORDER BY a.id ASC
+	`, thread.ID)
+	if err != nil {
+		return nil, fmt.Errorf("resolve thread %d human participants: %w", thread.ID, err)
+	}
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("scan human participant: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	rows.Close()
+	if len(ids) > 0 {
+		return ids, nil
+	}
+	if thread.OwnerUserID != nil && *thread.OwnerUserID > 0 {
+		var ownerAgentID int64
+		err := q.QueryRow(ctx, `
+			SELECT id
+			FROM agents
+			WHERE user_id = $1 AND agent_type IN ('human', 'humain')
+			ORDER BY id ASC
+			LIMIT 1
+		`, *thread.OwnerUserID).Scan(&ownerAgentID)
+		if err == nil && ownerAgentID > 0 {
+			return []int64{ownerAgentID}, nil
+		}
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return nil, fmt.Errorf("lookup owner human agent for thread %d: %w", thread.ID, err)
+		}
+		var login string
+		err = q.QueryRow(ctx, `SELECT login FROM users WHERE id = $1`, *thread.OwnerUserID).Scan(&login)
+		if err == nil && login != "" {
+			ensuredID, err := r.EnsureHumanAgent(ctx, *thread.OwnerUserID, login, now)
+			if err != nil {
+				return nil, err
+			}
+			return []int64{ensuredID}, nil
+		}
+	}
+	return nil, nil
+}
+
+func (r *ContentRepo) AppendThreadRequest(
+	ctx context.Context,
+	thread domain.ThreadSummary,
+	authorAgentID int64,
+	content string,
+	summary string,
+	optionsJSON []byte,
+	recommended *int,
+	recipientAgentIDs []int64,
+	now time.Time,
+) (int64, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	var summaryParam any
+	if summary != "" {
+		summaryParam = summary
+	}
+	var optionsParam any
+	if len(optionsJSON) > 0 {
+		optionsParam = optionsJSON
+	}
+	var msgID int64
+	err := q.QueryRow(ctx, `
+		INSERT INTO messages (
+			thread_id, owner_user_id, team_id, kind,
+			author_agent, author_session, content, summary,
+			options, recommended, created_at
+		) VALUES ($1, $2, $3, 'request', $4, NULL, $5, $6, $7, $8, $9)
+		RETURNING id
+	`, thread.ID, thread.OwnerUserID, thread.TeamID,
+		authorAgentID, content, summaryParam,
+		optionsParam, recommended, now,
+	).Scan(&msgID)
+	if err != nil {
+		return 0, fmt.Errorf("insert gateway ask request in thread %d: %w", thread.ID, err)
+	}
+	for _, recipientID := range recipientAgentIDs {
+		if _, err := q.Exec(ctx, `
+			INSERT INTO request_statuses (message_id, agent_id, session_id)
+			VALUES ($1, $2, NULL)
+		`, msgID, recipientID); err != nil {
+			return 0, fmt.Errorf("insert request status for message %d recipient %d: %w", msgID, recipientID, err)
+		}
+	}
+	if _, err := q.Exec(ctx, `
+		UPDATE threads
+		SET last_message_id = $1, last_activity_at = $2
+		WHERE id = $3
+	`, msgID, now, thread.ID); err != nil {
+		return 0, fmt.Errorf("update thread %d last_message_id: %w", thread.ID, err)
+	}
+	return msgID, nil
 }
 
 type gatewayRowScanner interface {
@@ -2219,7 +2537,7 @@ func scanGatewayRow(row gatewayRowScanner) (domain.GatewayRecord, error) {
 		&gw.ID, &gw.ThreadID, &gw.Name, &gw.AgentID, &gw.Salt, &gw.CodeHash, &gw.TokenHash,
 		&gw.CreatedBy, &gw.CreatedByUserID, &gw.CreatedAt, &gw.ExpiresAt,
 		&gw.ActivatedAt, &gw.LastSeenAt, &gw.RevokedAt, &revokedBy,
-		&gw.IncludeHistory, &gw.SinceMessageID,
+		&gw.IncludeHistory, &gw.SinceMessageID, &gw.ReadUpTo, &gw.Permissions,
 	)
 	if err != nil {
 		return domain.GatewayRecord{}, err
@@ -2535,4 +2853,183 @@ func (r *ContentRepo) EraseSecret(ctx context.Context, secretID int64, reason st
 		return fmt.Errorf("mark secret %d erased: %w", secretID, err)
 	}
 	return nil
+}
+
+// --- Gateway proposals ---
+
+const gatewayProposalColumns = `id, thread_id, action, target_gateway_id, name, duration_h, include_history, permissions,
+	requester_agent_id, requester_session_id, requester_handle,
+	state, reason, gateway_id, created_at, decided_at`
+
+func scanGatewayProposal(row pgx.Row) (domain.GatewayProposal, error) {
+	var p domain.GatewayProposal
+	err := row.Scan(
+		&p.ID, &p.ThreadID, &p.Action, &p.TargetGatewayID, &p.Name, &p.DurationHours, &p.IncludeHistory, &p.Permissions,
+		&p.RequesterAgentID, &p.RequesterSession, &p.RequesterHandle,
+		&p.State, &p.Reason, &p.GatewayID, &p.CreatedAt, &p.DecidedAt,
+	)
+	return p, err
+}
+
+func (r *ContentRepo) CreateGatewayProposal(ctx context.Context, p domain.GatewayProposal, now time.Time) (domain.GatewayProposal, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	action := p.NormalizedAction()
+	row := q.QueryRow(ctx, `
+		INSERT INTO gateway_proposals (
+			thread_id, action, target_gateway_id, name, duration_h, include_history, permissions,
+			requester_agent_id, requester_session_id, requester_handle, created_at
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+		RETURNING `+gatewayProposalColumns,
+		p.ThreadID, action, p.TargetGatewayID, p.Name, p.DurationHours, p.IncludeHistory, p.NormalizedPermissions(),
+		p.RequesterAgentID, p.RequesterSession, p.RequesterHandle, now)
+	out, err := scanGatewayProposal(row)
+	if err != nil {
+		return domain.GatewayProposal{}, fmt.Errorf("insert gateway proposal: %w", err)
+	}
+	return out, nil
+}
+
+func (r *ContentRepo) GetGatewayProposal(ctx context.Context, id int64) (domain.GatewayProposal, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	row := q.QueryRow(ctx, `SELECT `+gatewayProposalColumns+` FROM gateway_proposals WHERE id = $1 FOR UPDATE`, id)
+	out, err := scanGatewayProposal(row)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domain.GatewayProposal{}, domain.ErrNotFound
+		}
+		return domain.GatewayProposal{}, fmt.Errorf("get gateway proposal %d: %w", id, err)
+	}
+	return out, nil
+}
+
+func (r *ContentRepo) DecideGatewayProposal(ctx context.Context, id int64, state, reason string, gatewayID *int64, decidedBy *int64, now time.Time) error {
+	q := QuerierFromContext(ctx, r.pool)
+	_, err := q.Exec(ctx, `
+		UPDATE gateway_proposals
+		SET state = $2, reason = $3, gateway_id = $4, decided_by = $5, decided_at = $6
+		WHERE id = $1
+	`, id, state, reason, gatewayID, decidedBy, now)
+	if err != nil {
+		return fmt.Errorf("decide gateway proposal %d: %w", id, err)
+	}
+	return nil
+}
+
+// ListAgentThreadSessions returns the agent's participations in a thread: a nil
+// entry stands for the whole agent, otherwise a session id.
+func (r *ContentRepo) ListAgentThreadSessions(ctx context.Context, threadID, agentID int64) ([]*int64, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	rows, err := q.Query(ctx, `
+		SELECT session_id FROM thread_participants
+		WHERE thread_id = $1 AND agent_id = $2
+		ORDER BY id ASC
+	`, threadID, agentID)
+	if err != nil {
+		return nil, fmt.Errorf("list agent thread sessions: %w", err)
+	}
+	defer rows.Close()
+	var out []*int64
+	for rows.Next() {
+		var sid *int64
+		if err := rows.Scan(&sid); err != nil {
+			return nil, fmt.Errorf("scan agent thread session: %w", err)
+		}
+		out = append(out, sid)
+	}
+	return out, rows.Err()
+}
+
+const doneSessionChainMax = 32
+
+// DoneSessionChain follows completed handoffs from a session to its successors.
+// Each link tells whether the session is still open. A cycle or more than
+// doneSessionChainMax links stops the walk.
+func (r *ContentRepo) DoneSessionChain(ctx context.Context, sessionID int64) ([]domain.SessionChainLink, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	var out []domain.SessionChainLink
+	seen := map[int64]struct{}{}
+	cur := sessionID
+	for cur > 0 && len(out) < doneSessionChainMax {
+		if _, dup := seen[cur]; dup {
+			break
+		}
+		seen[cur] = struct{}{}
+		var endedAt *time.Time
+		if err := q.QueryRow(ctx, `SELECT ended_at FROM sessions WHERE id = $1`, cur).Scan(&endedAt); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				break
+			}
+			return nil, fmt.Errorf("load session %d for chain: %w", cur, err)
+		}
+		out = append(out, domain.SessionChainLink{SessionID: cur, Alive: endedAt == nil})
+		var next *int64
+		err := q.QueryRow(ctx, `
+			SELECT successor_session_id FROM handoffs
+			WHERE session_id = $1 AND state = 'done' AND successor_session_id IS NOT NULL
+			ORDER BY id DESC LIMIT 1
+		`, cur).Scan(&next)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				break
+			}
+			return nil, fmt.Errorf("load successor of session %d: %w", cur, err)
+		}
+		if next == nil {
+			break
+		}
+		cur = *next
+	}
+	return out, nil
+}
+
+// InsertDeckBreadcrumb stores a one-line signal for an agent (or one of its sessions).
+func (r *ContentRepo) InsertDeckBreadcrumb(ctx context.Context, toAgent int64, toSession *int64, threadID int64, fromAgent int64, line string, now time.Time) (int64, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	if len(line) > domain.BreadcrumbLineMax {
+		line = line[:domain.BreadcrumbLineMax]
+		for len(line) > 0 && !utf8.ValidString(line) {
+			line = line[:len(line)-1]
+		}
+	}
+	var from *int64
+	if fromAgent > 0 {
+		from = &fromAgent
+	}
+	var id int64
+	err := q.QueryRow(ctx, `
+		INSERT INTO breadcrumbs (to_agent, to_session, thread_id, from_agent, kind, line, created_at)
+		VALUES ($1, $2, $3, $4, 'signal', $5, $6)
+		RETURNING id
+	`, toAgent, toSession, threadID, from, line, now).Scan(&id)
+	if err != nil {
+		return 0, fmt.Errorf("insert deck breadcrumb: %w", err)
+	}
+	return id, nil
+}
+
+// GetAgentName returns an agent's display name.
+func (r *ContentRepo) GetAgentName(ctx context.Context, agentID int64) (string, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	var name string
+	if err := q.QueryRow(ctx, `SELECT name FROM agents WHERE id = $1`, agentID).Scan(&name); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", domain.ErrNotFound
+		}
+		return "", fmt.Errorf("get agent name: %w", err)
+	}
+	return name, nil
+}
+
+// GetAgentMachineID returns the owning machine ID for an agent so callers can
+// publish real-time wakeups on the machine's EventBus channel.
+func (r *ContentRepo) GetAgentMachineID(ctx context.Context, agentID int64) (int64, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	var machineID int64
+	if err := q.QueryRow(ctx, `SELECT machine_id FROM agents WHERE id = $1`, agentID).Scan(&machineID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return 0, domain.ErrNotFound
+		}
+		return 0, fmt.Errorf("get agent machine id: %w", err)
+	}
+	return machineID, nil
 }

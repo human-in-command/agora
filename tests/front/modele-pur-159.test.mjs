@@ -2,7 +2,7 @@
 //   node --test tests/front/modele-pur-159.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { briefLabel, modelPill } from '../../sentinel_agora/v2/static/js/model-pure.js';
+import { briefLabel, modelPill } from '../../web/js/model-pure.js';
 
 test('le libellé court : Claude en « Famille x.y », le reste au dernier segment', () => {
   assert.equal(briefLabel('claude-sonnet-5-5'), 'Sonnet 5.5');
@@ -45,9 +45,9 @@ test('sans modèle : rien', () => {
 test('libelleModele (puces, camemberts « Par modèle ») dit comme la pastille', async () => {
   // core.js pulls the DOM: the delegation is checked in its source.
   const { readFileSync } = await import('node:fs');
-  const src = readFileSync(new URL('../../sentinel_agora/v2/static/js/core.js', import.meta.url), 'utf8');
+  const src = readFileSync(new URL('../../web/js/core.js', import.meta.url), 'utf8');
   assert.match(src, /export function modelLabel\(m\) \{ return briefLabel\(m\); \}/);
-  const sess = readFileSync(new URL('../../sentinel_agora/v2/static/js/usage.js', import.meta.url), 'utf8');
+  const sess = readFileSync(new URL('../../web/js/usage.js', import.meta.url), 'utf8');
   assert.match(sess, /name: modelLabel\(m\.name\), color: modelSlot\(m\.name\)/);
   // catalog entries keep their declared label
   assert.equal(briefLabel({ id: 'claude-sonnet-5-5', libelle: 'Sonnet maison' }), 'Sonnet maison');

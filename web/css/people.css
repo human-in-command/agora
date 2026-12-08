@@ -1,0 +1,873 @@
+/* Agora v2 — Teams & Organization screen (#view-personnes).
+   3-level progressive disclosure layout (Editorial design system):
+   - Level 1: single-line org header + 2-tab bar + 2-column Teams grid.
+   - Level 2: on-click drawers (+ New team, + Invite) and inline team Manage panel.
+   - Level 3: Members & Access tab with per-row overflow menu and collapsed accordions.
+   Color hygiene: CSS variables only — no raw hex or rgba() literals. */
+
+#view-personnes {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding-bottom: 48px;
+}
+
+/* ===== Organization switcher (shown when user belongs to >= 2 orgs) ===== */
+#view-personnes .pp-orgs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 16px;
+}
+
+#view-personnes .pp-org-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 4px;
+  max-width: 100%;
+}
+
+#view-personnes .pp-org-tab-name {
+  font-weight: 600;
+}
+
+#view-personnes .pp-org-tab-meta {
+  font-size: 11.5px;
+  font-family: var(--mono);
+  color: var(--muted);
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+}
+
+#view-personnes .pp-org-tab.on .pp-org-tab-meta {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--panel);
+}
+
+/* ===== Level 1: Organization header banner ===== */
+#view-personnes .pp-org-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  padding: 4px 0 16px;
+  margin-bottom: 16px;
+}
+
+#view-personnes .pp-org-head-main {
+  flex: 1 1 300px;
+  min-width: 0;
+}
+
+#view-personnes .pp-org-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+#view-personnes .pp-org-title {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 650;
+  letter-spacing: -.03em;
+  line-height: 1.1;
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+
+:root[data-palette="editorial"] #view-personnes .pp-org-title {
+  font-family: var(--serif);
+  font-variation-settings: "opsz" 144, "SOFT" 0, "WONK" 0;
+  font-weight: 380;
+  letter-spacing: -.02em;
+  color: var(--text);
+}
+
+#view-personnes .pp-org-title-row .pp-rename {
+  margin-left: 2px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+#view-personnes .pp-org-stats {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+#view-personnes .pp-privacy-note {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+#view-personnes .pp-org-stamp {
+  font-size: 12px;
+  font-family: var(--mono);
+  white-space: nowrap;
+}
+
+#view-personnes .pp-org-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+#view-personnes .pp-org-actions .btn {
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+#view-personnes .pp-org-actions .btn.active {
+  border-color: var(--accent);
+}
+
+#view-personnes .pp-org-head .pp-renaming {
+  margin: 0 0 8px;
+  padding-top: 0;
+  border-top: none;
+}
+
+/* ===== 2-Tab Navigation Bar ===== */
+#view-personnes .pp-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 20px;
+}
+
+#view-personnes .pp-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 14px 10px;
+  margin-bottom: -1px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+  border-radius: 4px 4px 0 0;
+  transition: color .14s ease, border-color .14s ease;
+}
+
+#view-personnes .pp-tab:hover {
+  color: var(--text-strong);
+}
+
+#view-personnes .pp-tab.on {
+  color: var(--text-strong);
+  font-weight: 600;
+  border-bottom-color: var(--accent);
+}
+
+#view-personnes .pp-tab-count {
+  font-size: 11.5px;
+  font-family: var(--mono);
+  color: var(--muted);
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+}
+
+#view-personnes .pp-tab.on .pp-tab-count {
+  color: var(--text-strong);
+  border-color: var(--line);
+}
+
+#view-personnes .pp-tab-pending {
+  font-size: 11px;
+  font-family: var(--mono);
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 4px;
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  background: var(--panel);
+}
+
+/* ===== Cards & Progressive-Disclosure Drawers ===== */
+#view-personnes .card {
+  padding: 18px 20px;
+  border-radius: 4px;
+}
+
+#view-personnes .pp-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-strong);
+  margin-bottom: 8px;
+  letter-spacing: .01em;
+}
+
+#view-personnes .pp-drawer {
+  margin: 0 0 18px;
+  border-top: 2px solid var(--accent);
+  background: var(--panel);
+}
+
+#view-personnes .pp-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+#view-personnes .pp-drawer-head .pp-title {
+  margin-bottom: 0;
+}
+
+#view-personnes .pp-drawer-close {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+#view-personnes .pp-drawer-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+#view-personnes .pp-drawer-row .pp-field {
+  flex: 1 1 240px;
+  margin-top: 0;
+}
+
+#view-personnes .pp-drawer-row .btn,
+#view-personnes .pp-invite-quick .btn {
+  border-radius: 4px;
+  white-space: nowrap;
+  min-height: 40px;
+}
+
+/* ===== Simplified + Invite drawer (1-click default + collapsed options) ===== */
+#view-personnes .pp-invite-quick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 14px;
+}
+
+#view-personnes .pp-invite-team-field {
+  flex: 1 1 220px;
+  max-width: 340px;
+  margin-top: 0;
+}
+
+#view-personnes .pp-invite-hint {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+#view-personnes .pp-invite-need-team {
+  margin: 0 0 10px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+#view-personnes .pp-invite-options {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+#view-personnes .pp-invite-options-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  font-size: 12.5px;
+  color: var(--muted);
+  list-style: none;
+  user-select: none;
+}
+
+#view-personnes .pp-invite-options-summary::-webkit-details-marker {
+  display: none;
+}
+
+#view-personnes .pp-invite-options-summary::before {
+  content: "+";
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--muted);
+}
+
+#view-personnes .pp-invite-options[open] > .pp-invite-options-summary::before {
+  content: "−";
+}
+
+#view-personnes .pp-invite-options-summary:hover {
+  color: var(--text-strong);
+}
+
+#view-personnes .pp-invite-options-body {
+  margin-top: 12px;
+}
+
+/* ===== Tab 1: Teams 2-column grid ===== */
+#view-personnes .pp-teams-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+  align-items: stretch;
+}
+
+@media (min-width: 720px) {
+  #view-personnes .pp-teams-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+#view-personnes .pp-team-card {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--panel);
+}
+
+#view-personnes .pp-team-card.managing {
+  border-color: var(--accent);
+}
+
+#view-personnes .pp-team-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+}
+
+#view-personnes .pp-team-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-width: 0;
+}
+
+#view-personnes .pp-team-name {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-strong);
+  line-height: 1.25;
+}
+
+#view-personnes .pp-team-count {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 4px;
+  font-size: 11.5px;
+  font-family: var(--mono);
+  color: var(--muted);
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+}
+
+#view-personnes .pp-team-default-tag {
+  font-size: 12px;
+}
+
+#view-personnes .pp-team-mine {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 7px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  color: rgb(var(--human-rgb));
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+}
+
+#view-personnes .pp-team-mine::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgb(var(--human-rgb));
+}
+
+#view-personnes .pp-members {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+#view-personnes .pp-member {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 4px;
+  padding: 3px 8px;
+  font-size: 12.5px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  color: var(--text);
+}
+
+#view-personnes .pp-member .pp-x {
+  min-width: 22px;
+  min-height: 22px;
+  margin-right: -4px;
+  font-size: 15px;
+}
+
+/* Level 2: Inline team management panel */
+#view-personnes .pp-team-manage {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+#view-personnes .pp-team-default-note {
+  margin: 0;
+  font-size: 12.5px;
+}
+
+#view-personnes .pp-add {
+  margin-top: 0;
+}
+
+#view-personnes .pp-add select,
+#view-personnes .pp-grid select,
+#view-personnes .field select {
+  border-radius: 4px;
+}
+
+#view-personnes .pp-team-manage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+#view-personnes .pp-team-manage-actions .btn {
+  border-radius: 4px;
+}
+
+#view-personnes .pp-team-delete-btn {
+  font-size: 12.5px;
+  color: var(--bad);
+}
+
+#view-personnes .pp-team-delete-btn:disabled {
+  color: var(--muted);
+  opacity: .55;
+  cursor: not-allowed;
+  text-decoration: none;
+}
+
+/* Minimal team card footer */
+#view-personnes .pp-team-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: auto;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  margin-top: 16px;
+}
+
+#view-personnes .pp-team-card > .pp-team-foot {
+  margin-top: auto;
+  padding-top: 12px;
+}
+
+#view-personnes .pp-team-card > .pp-members {
+  margin-bottom: 14px;
+}
+
+#view-personnes .pp-team-foot .btn {
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+#view-personnes .pp-team-manage-btn {
+  margin-left: auto;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+#view-personnes .pp-team-manage-btn:hover,
+#view-personnes .pp-team-manage-btn.on {
+  color: var(--text-strong);
+}
+
+#view-personnes .pp-note-guest {
+  margin: 0 0 12px;
+  font-size: 12.5px;
+}
+
+/* ===== Tab 2: Members & Access ===== */
+#view-personnes .pp-members-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+#view-personnes .pp-members-pane > .card {
+  margin: 0;
+}
+
+#view-personnes .pp-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 11px 0;
+  border-top: 1px solid var(--line);
+}
+
+#view-personnes .pp-line:first-of-type {
+  border-top: none;
+}
+
+#view-personnes .pp-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+#view-personnes .pp-member-primary {
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+#view-personnes .pp-who .mono {
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+#view-personnes .pp-who .mono.faint {
+  font-weight: 400;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+#view-personnes .pp-member-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--line);
+}
+
+:root[data-palette="editorial"] #view-personnes .pp-member-dot {
+  background: var(--or-jonc);
+  opacity: .55;
+}
+
+#view-personnes .pp-member-dot.online,
+:root[data-palette="editorial"] #view-personnes .pp-member-dot.online {
+  background: rgb(var(--human-rgb));
+  opacity: 1;
+}
+
+#view-personnes .pp-presence {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+#view-personnes .pp-presence-online {
+  color: rgb(var(--human-rgb));
+  font-weight: 500;
+}
+
+#view-personnes .pp-line-end {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* Per-row overflow menu (⋯) */
+#view-personnes .pp-more-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+#view-personnes .pp-more-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  min-height: 28px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+#view-personnes .pp-more-btn:hover,
+#view-personnes .pp-more-btn[aria-expanded="true"] {
+  color: var(--text-strong);
+  border-color: var(--line);
+  background: var(--panel-2);
+}
+
+#view-personnes .pp-row-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 20;
+  min-width: 170px;
+  padding: 4px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  box-shadow: var(--shadow, 0 6px 18px var(--line));
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+#view-personnes .pp-row-menu[hidden] {
+  display: none;
+}
+
+#view-personnes .pp-row-menu-item {
+  width: 100%;
+  text-align: left;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+#view-personnes .pp-row-menu-item:hover {
+  background: var(--panel-2);
+}
+
+#view-personnes .pp-row-menu-item.danger {
+  color: var(--bad);
+}
+
+/* Pending invitations */
+#view-personnes .pp-inv-label {
+  font-weight: 500;
+  color: var(--text-strong);
+}
+
+#view-personnes .pp-copy-status {
+  font-size: 12px;
+}
+
+#view-personnes .pp-revoke-link {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+#view-personnes .pp-revoke-link:hover {
+  color: var(--bad);
+}
+
+/* ===== Grid for optional invite fields ===== */
+#view-personnes .pp-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px 16px;
+}
+
+@media (min-width: 640px) {
+  #view-personnes .pp-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+#view-personnes .pp-grid .field {
+  margin-top: 0;
+}
+
+#view-personnes .pp-form {
+  margin-top: 14px;
+  padding-top: 12px;
+  gap: 10px;
+}
+
+/* ===== Collapsible former accounts ===== */
+#view-personnes .pp-former {
+  padding: 0;
+}
+
+#view-personnes .pp-former-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  padding: 14px 20px;
+  list-style: none;
+}
+
+#view-personnes .pp-former-summary::-webkit-details-marker {
+  display: none;
+}
+
+#view-personnes .pp-former-summary::after {
+  content: "+";
+  font-family: var(--mono);
+  font-size: 14px;
+  color: var(--muted);
+}
+
+#view-personnes .pp-former[open] > .pp-former-summary::after {
+  content: "−";
+}
+
+#view-personnes .pp-former-summary .pp-title {
+  margin-bottom: 0;
+}
+
+#view-personnes .pp-former-body {
+  padding: 0 20px 14px;
+  border-top: 1px solid var(--line);
+}
+
+/* ===== Discreet Leave organization link ===== */
+#view-personnes .pp-leave {
+  margin: 6px 2px 0;
+}
+
+#view-personnes .pp-leave-link {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+#view-personnes .pp-leave-link:hover {
+  color: var(--bad);
+}
+
+/* ===== Platform administration (other organizations) ===== */
+#view-personnes .pp-platform {
+  margin-top: 32px;
+}
+
+#view-personnes .pp-platform .section-title {
+  margin-bottom: 10px;
+}
+
+#view-personnes .pp-platform-line {
+  gap: 10px 16px;
+}
+
+#view-personnes .pp-platform-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex: 0 1 420px;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+#view-personnes .pp-platform-actions .pp-field {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+#view-personnes .pp-platform-actions .btn {
+  white-space: nowrap;
+  flex-shrink: 0;
+  border-radius: 4px;
+}
+
+/* ===== Responsive mobile polish (<= 640px) ===== */
+@media (max-width: 640px) {
+  #view-personnes .pp-org-head {
+    padding-bottom: 12px;
+    margin-bottom: 12px;
+  }
+
+  #view-personnes .pp-org-title {
+    font-size: 25px;
+  }
+
+  #view-personnes .pp-org-actions {
+    width: 100%;
+  }
+
+  #view-personnes .pp-org-actions .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  #view-personnes .card {
+    padding: 14px;
+  }
+
+  #view-personnes .pp-team-card {
+    padding: 14px;
+  }
+
+  #view-personnes .pp-invite-quick .btn,
+  #view-personnes .pp-drawer-row .btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  #view-personnes .pp-line-end {
+    justify-content: flex-start;
+  }
+
+  #view-personnes .pp-platform-actions {
+    flex: 1 1 100%;
+    justify-content: flex-start;
+  }
+
+  #view-personnes .pp-former-summary {
+    padding: 12px 14px;
+  }
+
+  #view-personnes .pp-former-body {
+    padding: 0 14px 12px;
+  }
+}

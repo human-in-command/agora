@@ -35,6 +35,7 @@ type Message struct {
 	Thread         string
 	Subject        string
 	Author         string
+	Code           string
 	Role           string
 	Content        string
 	CreatedAt      string
@@ -58,6 +59,9 @@ func LineFor(purpose any) string {
 		return " · for you"
 	}
 	handle := pyjson.Str(pyjson.Or(pyjson.Or(p.Get("handle"), p.Get("name")), "?"))
+	if code := p.Get("session_code"); pyjson.Truthy(code) {
+		handle += "#" + pyjson.Str(code)
+	}
 	name := p.Get("session_name")
 	who := handle
 	if pyjson.Truthy(name) {
@@ -153,6 +157,9 @@ func FormatFor(m Message, topic, footer bool, access string, powershell bool) st
 		}
 	}
 	sender := m.Author
+	if m.Code != "" {
+		sender += "#" + m.Code
+	}
 	if m.Role != "" {
 		sender += " \"" + m.Role + "\""
 	}
@@ -348,6 +355,7 @@ func Normalize(item *pyjson.Object) (m Message, err error) {
 	m = Message{Kind: "message", Cursor: pyjson.Str(cur), ID: pyjson.Str(id), Thread: pyjson.Str(tid),
 		Subject: pyjson.Str(pyjson.Or(th.Get("subject"), "")),
 		Author:  senderOf(author),
+		Code:    pyjson.Str(pyjson.Or(author.Get("session_code"), "")),
 		Role:    pyjson.Str(pyjson.Or(author.Get("session_role"), "")),
 		Content: c, CreatedAt: pyjson.Str(created),
 		Request: mo.Get("request"), For: mo.Get("for"), External: mo.Get("external"),

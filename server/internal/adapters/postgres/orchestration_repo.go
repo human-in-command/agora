@@ -21,6 +21,7 @@ type OrchestrationRepo struct {
 }
 
 var _ ports.OrchestrationRepository = (*OrchestrationRepo)(nil)
+var _ ports.OrchestrationAuthzRepository = (*OrchestrationRepo)(nil)
 
 // NewOrchestrationRepo creates an OrchestrationRepo bound to pool.
 func NewOrchestrationRepo(pool *pgxpool.Pool) *OrchestrationRepo {
@@ -224,6 +225,47 @@ func (r *OrchestrationRepo) ListQuotasByOwner(ctx context.Context, ownerUserID i
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate quota windows: %w", err)
+	}
+	return out, nil
+}
+
+func (r *OrchestrationRepo) ListOpenSessionsForArbitration(ctx context.Context, ownerUserID int64) ([]domain.ArbitrationSession, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	rows, err := q.Query(ctx, `
+		SELECT s.id, COALESCE(s.adapter, ''), COALESCE(a.agent_type, ''),
+		       COALESCE(s.model, ''), s.started_at,
+		       (SELECT MAX(msg.created_at)
+		        FROM messages msg
+		        WHERE msg.author_session = s.id
+		          AND msg.deleted_at IS NULL
+		          AND msg.kind <> 'system')
+		FROM sessions s
+		JOIN agents a ON a.id = s.agent_id
+		JOIN machines m ON m.id = a.machine_id
+		WHERE m.owner_user_id = $1
+		  AND m.retired_at IS NULL
+		  AND a.agent_type NOT IN ('human', 'humain')
+		  AND s.ended_at IS NULL
+		ORDER BY s.id ASC
+	`, ownerUserID)
+	if err != nil {
+		return nil, fmt.Errorf("list open sessions for arbitration for owner %d: %w", ownerUserID, err)
+	}
+	defer rows.Close()
+
+	out := make([]domain.ArbitrationSession, 0)
+	for rows.Next() {
+		var s domain.ArbitrationSession
+		if err := rows.Scan(
+			&s.SessionID, &s.Adapter, &s.AgentType,
+			&s.Model, &s.StartedAt, &s.LastOwnMessageAt,
+		); err != nil {
+			return nil, fmt.Errorf("scan arbitration session: %w", err)
+		}
+		out = append(out, s)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate arbitration sessions: %w", err)
 	}
 	return out, nil
 }
@@ -650,16 +692,18 @@ func (r *OrchestrationRepo) CreateAction(ctx context.Context, a domain.Action) (
 		INSERT INTO actions (
 			type, target_session_id, target_installation_id, target_tool_account_id,
 			requester_kind, requester_agent_id, requester_session_id, requester_handle,
-			origin_thread_id, parent_action_id, depth, state, parameters, requested_at
+			origin_thread_id, parent_action_id, depth, state, parameters, result,
+			requested_at, finished_at
 		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
 		RETURNING id, type, target_session_id, target_installation_id, target_tool_account_id,
 		          requester_kind, requester_agent_id, requester_session_id, requester_handle,
 		          origin_thread_id, parent_action_id, depth, state, parameters, result,
 		          requested_at, finished_at
 	`, a.Type, a.TargetSessionID, a.TargetInstallationID, a.TargetToolAccountID,
 		a.RequesterKind, a.RequesterAgentID, a.RequesterSessionID, a.RequesterHandle,
-		a.OriginThreadID, a.ParentActionID, depth, state, nullableJSON(a.Parameters), a.RequestedAt).Scan(
+		a.OriginThreadID, a.ParentActionID, depth, state, nullableJSON(a.Parameters), nullableJSON(a.Result),
+		a.RequestedAt, a.FinishedAt).Scan(
 		&out.ID, &out.Type, &out.TargetSessionID, &out.TargetInstallationID, &out.TargetToolAccountID,
 		&out.RequesterKind, &out.RequesterAgentID, &out.RequesterSessionID, &out.RequesterHandle,
 		&out.OriginThreadID, &out.ParentActionID, &out.Depth, &out.State, &out.Parameters, &out.Result,
@@ -734,6 +778,15 @@ func (r *OrchestrationRepo) ClaimPendingActionsForMachine(ctx context.Context, m
 			LEFT JOIN sessions s ON s.id = a.target_session_id
 			LEFT JOIN agents ag ON ag.id = s.agent_id
 			WHERE a.state = 'requested'
+			  -- Only claim connector-executable action types; human-lane actions
+			  -- such as permission_wait and agora/session.compact must never be
+			  -- claimed by a machine connector poll.
+			  AND a.type IN (
+			      'agora/host.session.spawn', 'launch', 'spawn',
+			      'agora/session.terminate', 'terminate',
+			      'agora/session.effort.set', 'effort',
+			      'agora/host.fs.browse', 'browse'
+			  )
 			  AND (
 			      i.machine_id = $1
 			      OR ag.machine_id = $1
@@ -1334,187 +1387,6 @@ func (r *OrchestrationRepo) GetHandoffByActionID(ctx context.Context, actionID i
 	return out, nil
 }
 
-// CompleteHandoffAttachment atomically transitions a pending handoff to done,
-// records successor_session_id and wait_ends_at for gentle predecessor shutdown,
-// inherits lineage/role, transfers open thread participations idempotently, and
-// posts a relay system line in each newly joined open thread.
-func (r *OrchestrationRepo) CompleteHandoffAttachment(
-	ctx context.Context,
-	handoffID, predecessorSessionID, successorAgentID, successorSessionID int64,
-	relayContent string,
-	relayEventData []byte,
-	now time.Time,
-) (bool, []domain.HandoffTransferredThread, error) {
-	q := QuerierFromContext(ctx, r.pool)
-	tag, err := q.Exec(ctx, `
-		UPDATE handoffs
-		SET state = 'done',
-		    successor_session_id = $2,
-		    done_at = $3,
-		    due_at = NULL,
-		    handoff_note = COALESCE(handoff_note, ''),
-		    wait_ends_at = $3
-		WHERE id = $1
-		  AND state IN ('launch', 'handoff_note')
-	`, handoffID, successorSessionID, now)
-	if err != nil {
-		return false, nil, fmt.Errorf("complete handoff %d attachment: %w", handoffID, err)
-	}
-	if tag.RowsAffected() == 0 {
-		return false, nil, nil
-	}
-
-	// Link lineage and transfer role from predecessor to successor if needed.
-	if _, err := q.Exec(ctx, `
-		UPDATE sessions
-		SET relaunch_of = $1,
-		    relaunch_state = 'restarted'
-		WHERE id = $2
-	`, predecessorSessionID, successorSessionID); err != nil {
-		return false, nil, fmt.Errorf("set successor lineage %d -> %d: %w", predecessorSessionID, successorSessionID, err)
-	}
-
-	var predRole *string
-	if err := q.QueryRow(ctx, `SELECT role FROM sessions WHERE id = $1`, predecessorSessionID).Scan(&predRole); err == nil && predRole != nil && strings.TrimSpace(*predRole) != "" {
-		_, _ = q.Exec(ctx, `UPDATE sessions SET role = NULL WHERE id = $1`, predecessorSessionID)
-		_, _ = q.Exec(ctx, `
-			UPDATE sessions
-			SET role = $1
-			WHERE id = $2 AND (role IS NULL OR btrim(role) = '')
-		`, strings.TrimSpace(*predRole), successorSessionID)
-	}
-
-	// Collect all open, non-archived threads where the predecessor participates,
-	// preserving the predecessor's reads_from reading floor as-is so the
-	// successor retains access to full thread history and open requests. Push
-	// deduplication is handled by copying thread_receipts and forwarding inbox
-	// cursors below.
-	rows, err := q.Query(ctx, `
-		SELECT DISTINCT ON (tp.thread_id)
-		       tp.thread_id, tp.role, t.owner_user_id, t.team_id,
-		       COALESCE(tp.reads_from, 0) AS reads_from
-		FROM thread_participants tp
-		JOIN threads t ON t.id = tp.thread_id
-		WHERE tp.session_id = $1
-		  AND t.state = 'open'
-		  AND t.archived_at IS NULL
-		ORDER BY tp.thread_id ASC, tp.id DESC
-	`, predecessorSessionID)
-	if err != nil {
-		return false, nil, fmt.Errorf("list predecessor %d open threads for handoff %d: %w", predecessorSessionID, handoffID, err)
-	}
-	type openThread struct {
-		threadID  int64
-		role      string
-		ownerID   *int64
-		teamID    *int64
-		readsFrom int64
-	}
-	var threads []openThread
-	for rows.Next() {
-		var ot openThread
-		if err := rows.Scan(&ot.threadID, &ot.role, &ot.ownerID, &ot.teamID, &ot.readsFrom); err != nil {
-			rows.Close()
-			return false, nil, fmt.Errorf("scan predecessor open thread: %w", err)
-		}
-		if strings.TrimSpace(ot.role) == "" {
-			ot.role = "member"
-		}
-		threads = append(threads, ot)
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return false, nil, fmt.Errorf("iterate predecessor open threads: %w", err)
-	}
-	rows.Close()
-
-	// Forward inbox cursors so the successor never replays already-seen items.
-	if _, err := q.Exec(ctx, `
-		UPDATE sessions s
-		SET inbox_msg_cursor = GREATEST(COALESCE(s.inbox_msg_cursor, 0), COALESCE(pred.inbox_msg_cursor, 0)),
-		    inbox_bc_cursor = GREATEST(COALESCE(s.inbox_bc_cursor, 0), COALESCE(pred.inbox_bc_cursor, 0))
-		FROM sessions pred
-		WHERE s.id = $1 AND pred.id = $2
-	`, successorSessionID, predecessorSessionID); err != nil {
-		return false, nil, fmt.Errorf("forward inbox cursors %d -> %d: %w", predecessorSessionID, successorSessionID, err)
-	}
-
-	transferred := make([]domain.HandoffTransferredThread, 0, len(threads))
-	for _, ot := range threads {
-		insTag, err := q.Exec(ctx, `
-			INSERT INTO thread_participants (thread_id, agent_id, session_id, role, joined_at, added_by, reads_from)
-			VALUES ($1, $2, $3, $4, $5, NULL, $6)
-			ON CONFLICT (thread_id, agent_id, COALESCE(session_id, 0)) DO NOTHING
-		`, ot.threadID, successorAgentID, successorSessionID, ot.role, now, ot.readsFrom)
-		if err != nil {
-			return false, nil, fmt.Errorf("transfer thread %d to successor %d: %w", ot.threadID, successorSessionID, err)
-		}
-		if _, err := q.Exec(ctx, `
-			INSERT INTO thread_receipts (session_id, thread_id, received_upto, received_at, mode)
-			SELECT $1, tr.thread_id, tr.received_upto, tr.received_at, tr.mode
-			FROM thread_receipts tr
-			WHERE tr.session_id = $2
-			  AND tr.thread_id = $3
-			ON CONFLICT (session_id, thread_id) DO UPDATE
-			SET received_upto = GREATEST(thread_receipts.received_upto, EXCLUDED.received_upto),
-			    received_at = CASE
-			        WHEN EXCLUDED.received_upto > thread_receipts.received_upto THEN EXCLUDED.received_at
-			        ELSE thread_receipts.received_at
-			    END,
-			    mode = CASE
-			        WHEN EXCLUDED.received_upto > thread_receipts.received_upto THEN EXCLUDED.mode
-			        ELSE thread_receipts.mode
-			    END
-		`, successorSessionID, predecessorSessionID, ot.threadID); err != nil {
-			return false, nil, fmt.Errorf("copy thread receipt %d to successor %d: %w", ot.threadID, successorSessionID, err)
-		}
-		if _, err := q.Exec(ctx, `
-			DELETE FROM thread_participants
-			WHERE thread_id = $1 AND session_id = $2
-		`, ot.threadID, predecessorSessionID); err != nil {
-			return false, nil, fmt.Errorf("remove predecessor %d from thread %d: %w", predecessorSessionID, ot.threadID, err)
-		}
-
-		var msgID int64
-		if insTag.RowsAffected() > 0 && strings.TrimSpace(relayContent) != "" {
-			if err := q.QueryRow(ctx, `
-				INSERT INTO messages (
-					thread_id, owner_user_id, team_id, kind,
-					content, event, event_data, created_at
-				)
-				VALUES ($1, $2, $3, 'system', $4, 'invited', $5, $6)
-				RETURNING id
-			`, ot.threadID, ot.ownerID, ot.teamID, relayContent, nullableJSON(relayEventData), now).Scan(&msgID); err != nil {
-				return false, nil, fmt.Errorf("insert handoff relay message for thread %d: %w", ot.threadID, err)
-			}
-			_, _ = q.Exec(ctx, `
-				UPDATE threads
-				SET last_activity_at = GREATEST(last_activity_at, $2)
-				WHERE id = $1
-			`, ot.threadID, now)
-		}
-		transferred = append(transferred, domain.HandoffTransferredThread{
-			ThreadID:  ot.threadID,
-			MessageID: msgID,
-		})
-	}
-
-	return true, transferred, nil
-}
-
-func (r *OrchestrationRepo) SetAbandonedHandoffSuccessor(ctx context.Context, handoffID, successorSessionID int64) error {
-	q := QuerierFromContext(ctx, r.pool)
-	_, err := q.Exec(ctx, `
-		UPDATE handoffs
-		SET successor_session_id = $2
-		WHERE id = $1 AND successor_session_id IS NULL
-	`, handoffID, successorSessionID)
-	if err != nil {
-		return fmt.Errorf("set abandoned handoff %d successor %d: %w", handoffID, successorSessionID, err)
-	}
-	return nil
-}
-
 func (r *OrchestrationRepo) GetSessionAutoHandoffGuard(ctx context.Context, sessionID int64) (domain.AutoHandoffGuard, error) {
 	q := QuerierFromContext(ctx, r.pool)
 	var out domain.AutoHandoffGuard
@@ -1644,4 +1516,101 @@ func fillHandoffNullables(h *domain.Handoff, reqName, note, endMode, reason *str
 	if reason != nil {
 		h.Reason = *reason
 	}
+}
+
+func (r *OrchestrationRepo) IsLiaisonSession(ctx context.Context, sessionID int64) (bool, error) {
+	if sessionID <= 0 {
+		return false, nil
+	}
+	q := QuerierFromContext(ctx, r.pool)
+	var exists bool
+	if err := q.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM availabilities WHERE liaison_session_id = $1
+		)
+	`, sessionID).Scan(&exists); err != nil {
+		return false, fmt.Errorf("check liaison session %d: %w", sessionID, err)
+	}
+	return exists, nil
+}
+
+func (r *OrchestrationRepo) GetSessionLineage(ctx context.Context, sessionID int64) ([]int64, error) {
+	if sessionID <= 0 {
+		return nil, nil
+	}
+	q := QuerierFromContext(ctx, r.pool)
+	rows, err := q.Query(ctx, `
+		WITH RECURSIVE up AS (
+			SELECT id, relaunch_of FROM sessions WHERE id = $1
+			UNION
+			SELECT s.id, s.relaunch_of FROM sessions s JOIN up u ON s.id = u.relaunch_of
+		),
+		root AS (
+			SELECT id FROM up WHERE relaunch_of IS NULL
+			UNION
+			SELECT id FROM up WHERE id = $1
+		),
+		down AS (
+			SELECT id, relaunch_of FROM sessions WHERE id IN (SELECT id FROM root)
+			UNION
+			SELECT s.id, s.relaunch_of FROM sessions s JOIN down d ON s.relaunch_of = d.id
+		)
+		SELECT DISTINCT id FROM down ORDER BY id ASC
+	`, sessionID)
+	if err != nil {
+		return nil, fmt.Errorf("get session lineage %d: %w", sessionID, err)
+	}
+	defer rows.Close()
+	out := make([]int64, 0, 2)
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("scan lineage session id: %w", err)
+		}
+		out = append(out, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate lineage session ids: %w", err)
+	}
+	return out, nil
+}
+
+func (r *OrchestrationRepo) GetSessionTerminationState(ctx context.Context, sessionID int64) (domain.SessionTerminationState, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	var (
+		st      domain.SessionTerminationState
+		blocked *string
+	)
+	err := q.QueryRow(ctx, `
+		SELECT delivery_blocked, capabilities, last_seen_at, ended_at
+		FROM sessions
+		WHERE id = $1
+	`, sessionID).Scan(&blocked, &st.Capabilities, &st.LastSeenAt, &st.EndedAt)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domain.SessionTerminationState{}, domain.ErrNotFound
+		}
+		return domain.SessionTerminationState{}, fmt.Errorf("get termination state for session %d: %w", sessionID, err)
+	}
+	if blocked != nil {
+		st.DeliveryBlocked = *blocked
+	}
+	return st, nil
+}
+
+func (r *OrchestrationRepo) RemoveSessionFromOpenThreads(ctx context.Context, sessionID int64) error {
+	if sessionID <= 0 {
+		return nil
+	}
+	q := QuerierFromContext(ctx, r.pool)
+	if _, err := q.Exec(ctx, `
+		DELETE FROM thread_participants tp
+		USING threads t
+		WHERE tp.thread_id = t.id
+		  AND t.state = 'open'
+		  AND tp.session_id = $1
+	`, sessionID); err != nil {
+		return fmt.Errorf("remove session %d from open threads: %w", sessionID, err)
+	}
+	return nil
 }

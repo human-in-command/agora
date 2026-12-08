@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
-const js = (f) => fileURLToPath(new URL(`../../sentinel_agora/v2/static/js/${f}`, import.meta.url));
+const js = (f) => fileURLToPath(new URL(`../../web/js/${f}`, import.meta.url));
 let V;
 try { V = await import(js('viewer-pure.js')); } catch (e) { console.error(`ÉCHEC : ${e.message}`); process.exit(1); }
 

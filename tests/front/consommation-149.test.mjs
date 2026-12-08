@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
 const chemin = fileURLToPath(new URL(
-  '../../sentinel_agora/v2/static/js/usage-pure.js', import.meta.url));
+  '../../web/js/usage-pure.js', import.meta.url));
 let P;
 try {
   P = await import(chemin);

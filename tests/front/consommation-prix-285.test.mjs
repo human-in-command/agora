@@ -2,8 +2,8 @@
 // api-prices.js). COMMAND: node --test tests/front/
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import * as P from '../../sentinel_agora/v2/static/js/usage-pure.js';
-import { API_PRICES, DATE_PRICES } from '../../sentinel_agora/v2/static/js/api-prices.js';
+import * as P from '../../web/js/usage-pure.js';
+import { API_PRICES, DATE_PRICES } from '../../web/js/api-prices.js';
 
 const M = 1e6;
 

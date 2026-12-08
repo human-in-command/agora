@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { slice, EVERYTHING } from '../../sentinel_agora/v2/static/js/mounting-pure.js';
+import { slice, EVERYTHING } from '../../web/js/mounting-pure.js';
 
 // Each rendering "lasts" `cout` ms on a fake clock.
 function monde(cout) {

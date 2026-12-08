@@ -113,9 +113,10 @@ type Agent struct {
 	home          string
 	declare       func(sig contract.Signal) (contract.Declared, error)
 	sheet         func(sid int64, short bool) (string, error) // the short welcome sheet (prompt.go)
-	trust         func(folder string) bool
-	checked       func(repo string) bool // the repository's tick box
-	clock         func() time.Time       // nil: time.Now (unit tests)
+	trust              func(folder string) bool
+	checked            func(repo string) bool // the repository's tick box
+	clock              func() time.Time       // nil: time.Now (unit tests)
+	hasBackgroundChild func(enginePID int, convID string, allowPTYFallback bool) bool
 
 	// jobs: the monitoring of turns and the delivery attempts in progress
 	// (inBackground). It writes the state and the attachments at the end of a turn; tests

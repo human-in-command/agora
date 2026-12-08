@@ -14,21 +14,18 @@ import (
 	"image/png"
 	"io"
 	"log/slog"
-	"net"
 	"net/http"
 	"net/http/httptest"
-	"os/exec"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"agora/server/internal/adapters/postgres"
 	"agora/server/internal/app"
 	"agora/server/internal/domain"
 	"agora/server/internal/ports"
+	"agora/server/internal/testpg"
 )
 
 func TestDeckChoiceUnmarshalLegacyAndCanonical(t *testing.T) {
@@ -315,57 +312,8 @@ func (m *memObjectStore) PresignGet(_ context.Context, _ string, _ time.Duration
 }
 
 func TestDeckUIActionsIntegration(t *testing.T) {
-	if _, err := exec.LookPath("docker"); err != nil {
-		t.Skip("skipping deck UI actions integration test: docker not found")
-	}
-	if err := exec.Command("docker", "info").Run(); err != nil {
-		t.Skipf("skipping deck UI actions integration test: docker daemon unavailable: %v", err)
-	}
-
-	const pgPass = "agora_deck_pass"
-	pgOut, err := exec.Command(
-		"docker", "run", "--rm", "-d", "-P",
-		"-e", "POSTGRES_USER=agora",
-		"-e", "POSTGRES_PASSWORD="+pgPass,
-		"-e", "POSTGRES_DB=agora_deck",
-		"postgres:17-alpine",
-		"-c", "fsync=off", "-c", "synchronous_commit=off",
-	).CombinedOutput()
-	if err != nil {
-		t.Skipf("failed to start postgres container: %v (%s)", err, strings.TrimSpace(string(pgOut)))
-	}
-	pgContainer := strings.TrimSpace(string(pgOut))
-	t.Cleanup(func() { _ = exec.Command("docker", "rm", "-f", pgContainer).Run() })
-
-	pgPortOut, err := exec.Command("docker", "port", pgContainer, "5432/tcp").CombinedOutput()
-	if err != nil {
-		t.Fatalf("docker port postgres: %v", err)
-	}
-	_, pgPort, err := net.SplitHostPort(strings.TrimSpace(strings.Split(string(pgPortOut), "\n")[0]))
-	if err != nil {
-		t.Fatalf("parse postgres port: %v", err)
-	}
-	dsn := fmt.Sprintf("postgres://agora:%s@127.0.0.1:%s/agora_deck?sslmode=disable", pgPass, pgPort)
-
 	ctx := context.Background()
-	var pool *pgxpool.Pool
-	deadline := time.Now().Add(30 * time.Second)
-	for time.Now().Before(deadline) {
-		p, pErr := postgres.NewPool(ctx, dsn)
-		if pErr == nil {
-			pool = p
-			break
-		}
-		time.Sleep(250 * time.Millisecond)
-	}
-	if pool == nil {
-		t.Fatalf("postgres container did not become ready in time")
-	}
-	t.Cleanup(pool.Close)
-
-	if err := postgres.Migrate(ctx, pool); err != nil {
-		t.Fatalf("postgres.Migrate: %v", err)
-	}
+	pool := testpg.NewDatabase(t)
 
 	clk := ports.RealClock{}
 	txMgr := postgres.NewTxManager(pool)
@@ -647,4 +595,35 @@ func TestDeckUIActionsIntegration(t *testing.T) {
 	if recAudBad.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("expected 422 setting decide deck audience=agents, got %d body=%s", recAudBad.Code, recAudBad.Body.String())
 	}
+
+	// 9. Long remark body ceiling (200,000 characters) for both block and general deck remarks.
+	t.Run("remark_body_limit_200000", func(t *testing.T) {
+		longBody := strings.Repeat("é", 8000)
+		recLongBlock := call(http.MethodPost, fmt.Sprintf("/api/v3/ui/threads/%d/blocks/%d/remarks", threadID, b1ID), opActor, map[string]any{
+			"body": longBody,
+		})
+		if recLongBlock.Code != http.StatusCreated {
+			t.Fatalf("expected 201 for 8,000-char block remark, got %d body=%s", recLongBlock.Code, recLongBlock.Body.String())
+		}
+		recLongDeck := call(http.MethodPost, fmt.Sprintf("/api/v3/ui/threads/%d/decks/%d/remarks", threadID, deckID), opActor, map[string]any{
+			"body": longBody,
+		})
+		if recLongDeck.Code != http.StatusCreated {
+			t.Fatalf("expected 201 for 8,000-char deck remark, got %d body=%s", recLongDeck.Code, recLongDeck.Body.String())
+		}
+
+		tooLongBody := strings.Repeat("a", domain.RemarkBodyMaxLen+1)
+		recTooLongBlock := call(http.MethodPost, fmt.Sprintf("/api/v3/ui/threads/%d/blocks/%d/remarks", threadID, b1ID), opActor, map[string]any{
+			"body": tooLongBody,
+		})
+		if recTooLongBlock.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("expected 422 for >200,000-char block remark, got %d body=%s", recTooLongBlock.Code, recTooLongBlock.Body.String())
+		}
+		recTooLongDeck := call(http.MethodPost, fmt.Sprintf("/api/v3/ui/threads/%d/decks/%d/remarks", threadID, deckID), opActor, map[string]any{
+			"body": tooLongBody,
+		})
+		if recTooLongDeck.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("expected 422 for >200,000-char deck remark, got %d body=%s", recTooLongDeck.Code, recTooLongDeck.Body.String())
+		}
+	})
 }

@@ -653,8 +653,9 @@ func TestActivityInternalWakeACPTranscript(t *testing.T) {
 //     (`PLANNER_RESPONSE` without `tool_calls`), but `agy acp` keeps the JSON-RPC
 //     `session/prompt` request open while waiting for
 //     `WaitForConversationFullyIdle`;
-//   - `ReadTurnState` returns false and `ReadActivity` returns `inactif` as soon
-//     as `Terminé.`;
+//   - `ReadTurnState` returns false as soon as `Terminé.` (so ACP steering
+//     delivers without waiting), while `ReadActivity` reports `working`
+//     (`Detail: "background"`) until the background task finishes;
 //   - a new message delivered while waiting for the background task no longer
 //     waits for the end of `turbine.py`: the connector immediately sends a new
 //     `session/prompt` (ACP steering) which makes the old one yield
@@ -757,14 +758,15 @@ func TestACPSteeringDuringBackgroundTaskAfterFinished(t *testing.T) {
 		t.Fatalf("SessionLocale : %+v", no)
 	}
 
-	// ACP prompt #1 is still in flight on the JSON-RPC side, but the transcript says
-	// `Terminé.`: ReadTurnState is false and ReadActivity is inactive.
+	// ACP prompt #1 is still in flight on the JSON-RPC side, while the transcript
+	// says `Terminé.`: ReadTurnState is false (steering is allowed), and
+	// ReadActivity reports working because the non-daemon background task is active.
 	if occ, ok, err := a.ReadTurnState(loc); err != nil || !ok || occ {
-		t.Fatalf("LireEtatDuTour pendant attente tâche de fond : occ=%v ok=%v err=%v", occ, ok, err)
+		t.Fatalf("ReadTurnState during background task wait: occ=%v ok=%v err=%v", occ, ok, err)
 	}
 	act, ok, err := a.ReadActivity(loc)
-	if err != nil || !ok || act.State != contract.ActivityIdle || act.Since != "2026-11-23T23:00:45Z" {
-		t.Fatalf("LireActivite pendant attente tâche de fond : %+v ok=%v err=%v", act, ok, err)
+	if err != nil || !ok || act.State != contract.ActivityWorking || act.Detail != "background" {
+		t.Fatalf("ReadActivity during background task wait: %+v ok=%v err=%v", act, ok, err)
 	}
 
 	// 2. The user writes a message while `turbine.py` is still running: the connector
@@ -804,10 +806,20 @@ func TestACPSteeringDuringBackgroundTaskAfterFinished(t *testing.T) {
 	}
 
 	// 4. The step of prompt #2 then the background task finish: both prompts return
-	// their tokens without loss (2 * 2000 = 4000 in) and everything is acknowledged.
+	// their tokens without loss (2 * 2000 = 4000 in), everything is acknowledged,
+	// and ReadActivity returns to idle.
+	writeTranscript(
+		`{"step_index":6,"source":"MODEL","type":"PLANNER_RESPONSE","created_at":"2026-11-23T23:05:40Z","tool_calls":[{"name":"run_command"}]}`,
+		`{"step_index":7,"source":"MODEL","type":"PLANNER_RESPONSE","created_at":"2026-11-23T23:05:50Z","tool_calls":[],"content":"Done."}`,
+	)
 	close(unblockPrompt2)
 	close(bgTaskEnd)
 	a.jobs.Wait()
+
+	actAfter, ok, err := a.ReadActivity(loc)
+	if err != nil || !ok || actAfter.State != contract.ActivityIdle {
+		t.Fatalf("ReadActivity after background task finished: %+v ok=%v err=%v", actAfter, ok, err)
+	}
 
 	ent := liv.(contract.Entered).Entered()
 	if !slices.Contains(ent, "100001") || !slices.Contains(ent, "100002") {

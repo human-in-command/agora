@@ -1,7 +1,10 @@
 package domain
 
 import (
+	"encoding/json"
+	"fmt"
 	"math"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -15,6 +18,21 @@ const (
 	CodeReservedLevelHumanOnly apiv3.RefusalCode = "reserved_level_human_only"
 	CodeActionNotFound         apiv3.RefusalCode = "unknown_action"
 	CodeActionAlreadyFinished  apiv3.RefusalCode = "action_already_finished"
+	CodeLiaisonCannotLaunch    apiv3.RefusalCode = "liaison_cannot_launch"
+	CodeTeamThreadLaunch       apiv3.RefusalCode = "team_thread"
+	CodeNotLauncher            apiv3.RefusalCode = "not_launcher"
+)
+
+// Session termination mode identifiers.
+const (
+	TerminateModeProcess   = "process"
+	TerminateModeAgoraOnly = "agora_seul"
+	TerminateModeNone      = "none"
+
+	// DeadSessionInactiveAfter is the silence threshold beyond which an
+	// unblocked session without declared wakeup capability is treated as dead
+	// and eligible for Agora-only closure.
+	DeadSessionInactiveAfter = 15 * time.Minute
 )
 
 // Arbitration engine tuning constants.
@@ -60,6 +78,17 @@ const (
 	// DefaultAutoSwitchOnQuota keeps automatic credit failover disabled until
 	// explicitly enabled by the operator.
 	DefaultAutoSwitchOnQuota = false
+
+	// DefaultAutoSuccessorThreshold is the default context token threshold for
+	// automatic session handoff when users.auto_successor_threshold is NULL.
+	DefaultAutoSuccessorThreshold = 300000
+	MinAutoSuccessorThreshold     = 150000
+	MaxAutoSuccessorThreshold     = 900000
+
+	// EndWithoutThreadActiveWindow is the post-warning wake-up trail window
+	// during which a session's reaction to the warning breadcrumb does not
+	// reset the threadless grace timer.
+	EndWithoutThreadActiveWindow = 10 * time.Minute
 )
 
 // AccountCreditState represents the credit pressure classification of an account scope.
@@ -83,10 +112,12 @@ const (
 
 // Canonical connector action type identifiers matching the connector capability vocabulary.
 const (
-	ActionTypeSessionSpawn     = "agora/host.session.spawn"
-	ActionTypeSessionTerminate = "agora/session.terminate"
-	ActionTypeSessionEffortSet = "agora/session.effort.set"
-	ActionTypeHostFSBrowse     = "agora/host.fs.browse"
+	ActionTypeSessionSpawn      = "agora/host.session.spawn"
+	ActionTypeSessionTerminate  = "agora/session.terminate"
+	ActionTypeSessionEffortSet  = "agora/session.effort.set"
+	ActionTypeHostFSBrowse      = "agora/host.fs.browse"
+	ActionTypeSessionCompact    = "agora/session.compact"
+	ActionTypeSessionPermission = "agora/session.permission"
 )
 
 // HandoffState enumerates durable handoff lifecycle states.
@@ -196,19 +227,35 @@ var (
 
 // BuiltinModelCatalog lists known arbitrable models and their canonical ranks.
 var BuiltinModelCatalog = []AvailableModel{
+	// Small-hands (rank 10)
 	{ID: "claude-haiku-5-5", Rank: SmallHandsRank, Account: "anthropic", Tool: "claude-code"},
-	{ID: "claude-sonnet-5-5", Rank: AgentRank, Account: "anthropic", Tool: "claude-code"},
-	{ID: "claude-opus-5-5", Rank: CoordinatorRank, Account: "anthropic", Tool: "claude-code"},
-	{ID: "claude-fable-5-2", Rank: ReservedRank, Account: "anthropic", Tool: "claude-code"},
+	{ID: "gemini-4-hydrogen-medium", Rank: SmallHandsRank, Account: "google", Tool: "gemini"},
+	{ID: "gemini-4-hydrogen-low", Rank: SmallHandsRank, Account: "google", Tool: "gemini"},
 	{ID: "gemini-4-hydrogen", Rank: SmallHandsRank, Account: "google", Tool: "gemini"},
-	{ID: "gemini-4-neon", Rank: AgentRank, Account: "google", Tool: "gemini"},
-	{ID: "gemini-4-neon-high", Rank: CoordinatorRank, Account: "google", Tool: "gemini"},
-	{ID: "gemini-4-neon-xhigh", Rank: ExpertRank, Account: "google", Tool: "gemini"},
-	{ID: "claude-sonnet-5-5", Rank: AgentRank, Account: "google", Tool: "gemini", Scopes: []string{"", "claude-gpt"}},
-	{ID: "claude-opus-5-5", Rank: CoordinatorRank, Account: "google", Tool: "gemini", Scopes: []string{"", "claude-gpt"}},
+	{ID: "glm-5.3", Rank: SmallHandsRank, Account: "zai", Tool: "zcode"},
 	{ID: "glm-5.3-flash", Rank: SmallHandsRank, Account: "zai", Tool: "zcode"},
-	{ID: "glm-5.3", Rank: AgentRank, Account: "zai", Tool: "zcode"},
-	{ID: "glm-5.3-high", Rank: 29, Account: "zai", Tool: "zcode"},
+	{ID: "gpt-6-luna", Rank: SmallHandsRank, Account: "openai", Tool: "codex"},
+
+	// Agent (rank 20)
+	{ID: "gemini-4-neon-medium", Rank: AgentRank, Account: "google", Tool: "gemini"},
+	{ID: "claude-sonnet-5-5", Rank: AgentRank, Account: "anthropic", Tool: "claude-code"},
+	{ID: "claude-sonnet-5-5", Rank: AgentRank, Account: "google", Tool: "gemini", Scopes: []string{"", "claude-gpt"}},
+	{ID: "gemini-4-hydrogen-xhigh", Rank: AgentRank, Account: "google", Tool: "gemini"},
+	{ID: "gpt-6.1-terra", Rank: AgentRank, Account: "openai", Tool: "codex"},
+
+	// Coordinator (rank 30)
+	{ID: "gemini-4-neon-high", Rank: CoordinatorRank, Account: "google", Tool: "gemini"},
+	{ID: "gemini-4-carbon-high", Rank: CoordinatorRank, Account: "google", Tool: "gemini"},
+	{ID: "claude-opus-5-5", Rank: CoordinatorRank, Account: "anthropic", Tool: "claude-code"},
+	{ID: "claude-opus-5-5", Rank: CoordinatorRank, Account: "google", Tool: "gemini", Scopes: []string{"", "claude-gpt"}},
+	{ID: "gpt-6.2-sol", Rank: CoordinatorRank, Account: "openai", Tool: "codex"},
+
+	// Expert (rank 40)
+	{ID: "gemini-4-neon-xhigh", Rank: ExpertRank, Account: "google", Tool: "gemini"},
+	{ID: "gpt-6.2-astra", Rank: ExpertRank, Account: "openai", Tool: "codex"},
+
+	// Reserved (rank 50)
+	{ID: "claude-fable-5-2", Rank: ReservedRank, Account: "anthropic", Tool: "claude-code"},
 }
 
 // ToolAccount represents a durable subscription or API account owned by a user.
@@ -365,6 +412,17 @@ type QuotaAccount struct {
 	Scopes         map[string]QuotaAccount
 }
 
+// ArbitrationSession holds minimal open-session state used to compute in-flight
+// provider and scope load for model selection arbitration.
+type ArbitrationSession struct {
+	SessionID        int64
+	Adapter          string
+	AgentType        string
+	Model            string
+	StartedAt        time.Time
+	LastOwnMessageAt *time.Time
+}
+
 // AvailableModel is a (tool, model) candidate served by a provider account.
 type AvailableModel struct {
 	ID           string
@@ -428,7 +486,8 @@ func CheckLevelPermission(_ Actor, _ int) *Refusal {
 }
 
 // ModelRank returns the canonical arbitration rank for a concrete model ID from
-// the built-in catalog, or 0 when the model is not listed.
+// the built-in catalog, or 0 when the model is not listed. Exact matches win
+// over prefix matches, and longer prefixes win over shorter prefixes.
 func ModelRank(tool, modelID string) int {
 	m := bareModelID(modelID)
 	if m == "" {
@@ -436,26 +495,43 @@ func ModelRank(tool, modelID string) int {
 	}
 	norm := strings.ReplaceAll(m, ".", "-")
 	wantTool := strings.ToLower(strings.TrimSpace(tool))
-	for _, entry := range BuiltinModelCatalog {
-		if wantTool != "" && !strings.EqualFold(entry.Tool, wantTool) {
-			continue
-		}
-		entryN := strings.ReplaceAll(strings.ToLower(entry.ID), ".", "-")
-		if entryN == norm || strings.HasPrefix(norm, entryN+"-") {
-			return entry.Rank
+	if wantTool != "" {
+		if rank := matchCatalogRank(norm, wantTool); rank > 0 {
+			return rank
 		}
 	}
-	// Fallback match ignoring tool filter (e.g. when model is specified without tool).
-	for _, entry := range BuiltinModelCatalog {
-		entryN := strings.ReplaceAll(strings.ToLower(entry.ID), ".", "-")
-		if entryN == norm || strings.HasPrefix(norm, entryN+"-") {
-			return entry.Rank
-		}
+	if rank := matchCatalogRank(norm, ""); rank > 0 {
+		return rank
+	}
+	if rank := matchCatalogRank(norm+"-medium", wantTool); rank > 0 {
+		return rank
+	}
+	if rank := matchCatalogRank(norm+"-medium", ""); rank > 0 {
+		return rank
 	}
 	if strings.HasPrefix(norm, "claude-fable") {
 		return ReservedRank
 	}
 	return 0
+}
+
+func matchCatalogRank(norm, wantTool string) int {
+	bestPrefixLen := -1
+	bestPrefixRank := 0
+	for _, entry := range BuiltinModelCatalog {
+		if wantTool != "" && !strings.EqualFold(entry.Tool, wantTool) {
+			continue
+		}
+		entryN := strings.ReplaceAll(strings.ToLower(entry.ID), ".", "-")
+		if entryN == norm {
+			return entry.Rank
+		}
+		if strings.HasPrefix(norm, entryN+"-") && len(entryN) > bestPrefixLen {
+			bestPrefixLen = len(entryN)
+			bestPrefixRank = entry.Rank
+		}
+	}
+	return bestPrefixRank
 }
 
 // LevelOfRank returns the arbitration level a catalog rank serves: itself for
@@ -514,12 +590,19 @@ func CautionFactor(provider string) float64 {
 	return DefaultCaution
 }
 
-func bareModelID(modelID string) string {
+// BareModelID normalizes a model identifier to lowercase and strips any
+// leading provider or account prefix before the last slash (e.g.
+// "account:zai-plan/GLM-5.3" -> "glm-5.3").
+func BareModelID(modelID string) string {
 	s := strings.ToLower(strings.TrimSpace(modelID))
 	if idx := strings.LastIndexByte(s, '/'); idx >= 0 {
 		s = s[idx+1:]
 	}
 	return s
+}
+
+func bareModelID(modelID string) string {
+	return BareModelID(modelID)
 }
 
 // ScopesForModel returns the quota scopes applicable to a (tool, model, provider)
@@ -1241,6 +1324,178 @@ func EvaluateCompatStatus(version, testedMin, testedMax string) string {
 	}
 }
 
+// IsSaturatedModel reports whether m's account is saturated across any of its applicable scopes.
+func (a Arbiter) IsSaturatedModel(m AvailableModel, accounts map[string]QuotaAccount) bool {
+	return a.isSaturatedModel(m, accounts)
+}
+
+// NoticeTrail reports whether recent activity on a threadless session falls
+// within the post-warning wake-up window (or has no newer activity timestamp),
+// meaning it should not reset the grace clock.
+func NoticeTrail(lastActivity *time.Time, warnedAt time.Time, activeWindow time.Duration) bool {
+	if activeWindow <= 0 {
+		activeWindow = EndWithoutThreadActiveWindow
+	}
+	if lastActivity == nil {
+		return true
+	}
+	return !lastActivity.After(warnedAt.Add(activeWindow))
+}
+
+var reSessionNameSlug = regexp.MustCompile(`[^A-Za-z0-9_-]+`)
+
+// FormatSpawnSessionName builds the slugified tool session name
+// ("agora-<action_id>-<short-role>", without spaces).
+func FormatSpawnSessionName(role string, actionID int64) string {
+	slug := strings.ToLower(strings.Trim(reSessionNameSlug.ReplaceAllString(role, "-"), "-"))
+	if len(slug) > 30 {
+		slug = strings.TrimRight(slug[:30], "-")
+	}
+	if actionID <= 0 {
+		if slug != "" {
+			return "agora-" + slug
+		}
+		return "agora"
+	}
+	if slug != "" {
+		return fmt.Sprintf("agora-%d-%s", actionID, slug)
+	}
+	return fmt.Sprintf("agora-%d", actionID)
+}
+
+// FormatSpawnInstruction wraps a spawn brief with requester and origin thread
+// context. Never returns an empty string or a string starting with '-'.
+func FormatSpawnInstruction(threadID int64, subject, requester, brief string, briefMsgID int64) string {
+	req := strings.TrimSpace(requester)
+	if req == "" {
+		req = "Agora"
+	}
+	b := strings.TrimSpace(brief)
+	subj := strings.TrimSpace(subject)
+	if threadID <= 0 {
+		if b != "" {
+			return fmt.Sprintf("Brief from %s:\n\n%s", req, b)
+		}
+		return fmt.Sprintf("Spawned by %s, without a brief or source thread.", req)
+	}
+	if b == "" {
+		return fmt.Sprintf("Spawned by %s from thread %d %q, without a brief: read the thread (`agora read %d`) and follow its instructions.", req, threadID, subj, threadID)
+	}
+	ref := ""
+	if briefMsgID > 0 {
+		ref = fmt.Sprintf(" (msg %d)", briefMsgID)
+	}
+	return fmt.Sprintf("Brief from %s, thread %d %q%s:\n\n%s", req, threadID, subj, ref, b)
+}
+
+// ToolRequiresRepoApproval reports whether the CLI tool grants host-side trust
+// in a repository and therefore requires explicit repository approval or a
+// trusted root before spawning.
+func ToolRequiresRepoApproval(tool string) bool {
+	switch strings.ToLower(NormalizeToolAlias(tool)) {
+	case "claude-code", "cursor-agent":
+		return true
+	default:
+		return false
+	}
+}
+
+func cleanRepoPathKey(raw string) string {
+	p := strings.TrimSpace(strings.ReplaceAll(raw, "\\", "/"))
+	for len(p) > 1 && strings.HasSuffix(p, "/") {
+		p = strings.TrimSuffix(p, "/")
+	}
+	if p == "" || p == "/" {
+		return ""
+	}
+	return p
+}
+
+// PathUnderRoot reports whether targetPath equals root or is a descendant of root
+// by path components.
+func PathUnderRoot(targetPath, root string) bool {
+	t := cleanRepoPathKey(targetPath)
+	r := cleanRepoPathKey(root)
+	if t == "" || r == "" {
+		return false
+	}
+	return t == r || strings.HasPrefix(t, r+"/")
+}
+
+func normalizeInventoryKind(kind string) string {
+	switch strings.ToLower(strings.TrimSpace(kind)) {
+	case "depot", "repository":
+		return "repository"
+	case "racine", "root":
+		return "root"
+	case "racine_confiance", "trusted_root":
+		return "trusted_root"
+	case "outil", "tool":
+		return "tool"
+	default:
+		return strings.ToLower(strings.TrimSpace(kind))
+	}
+}
+
+func normalizeInventoryState(state string) string {
+	switch strings.ToLower(strings.TrimSpace(state)) {
+	case "confirme", "confirmed":
+		return "confirmed"
+	case "exclu", "excluded":
+		return "excluded"
+	case "detecte", "detected":
+		return "detected"
+	default:
+		return strings.ToLower(strings.TrimSpace(state))
+	}
+}
+
+// CheckRepositoryApproval checks whether repoKey (normalized absolute path) is
+// approved on a machine given its inventory choices. An explicit repository
+// choice ("confirmed" or "excluded") is authoritative; otherwise a confirmed
+// root paired with a confirmed trusted_root approves all repositories under it.
+func CheckRepositoryApproval(repoKey string, choices []InventoryChoice) (bool, string) {
+	key := cleanRepoPathKey(repoKey)
+	if key == "" {
+		return false, ""
+	}
+	confirmedRoots := make(map[string]bool)
+	trustedRoots := make(map[string]bool)
+	for _, c := range choices {
+		k := normalizeInventoryKind(c.Kind)
+		st := normalizeInventoryState(c.State)
+		ck := cleanRepoPathKey(c.Key)
+		if ck == "" {
+			continue
+		}
+		switch k {
+		case "repository":
+			if ck == key {
+				if st == "confirmed" {
+					return true, ""
+				}
+				if st == "excluded" {
+					return false, ""
+				}
+			}
+		case "root":
+			if st == "confirmed" {
+				confirmedRoots[ck] = true
+			}
+		case "trusted_root":
+			if st == "confirmed" {
+				trustedRoots[ck] = true
+			}
+		}
+	}
+	for root := range confirmedRoots {
+		if trustedRoots[root] && PathUnderRoot(key, root) {
+			return true, root
+		}
+	}
+	return false, ""
+}
+
 func boolToInt(b bool) int {
 	if b {
 		return 1
@@ -1253,4 +1508,111 @@ func absInt(v int) int {
 		return -v
 	}
 	return v
+}
+
+// SessionTerminationState captures durable session fields required to decide
+// whether termination dispatches a host process kill or closes in Agora only.
+type SessionTerminationState struct {
+	DeliveryBlocked string
+	Capabilities    []byte
+	LastSeenAt      time.Time
+	EndedAt         *time.Time
+}
+
+// CanTerminateSession reports whether actor is authorized to terminate
+// targetSessionID (ownership is verified separately). Operators and owning
+// machines are allowed; agent sessions may only terminate themselves (or a
+// session in their handoff lineage) or sessions spawned by their lineage.
+func CanTerminateSession(actor Actor, targetSessionID int64, lineage []int64, launchRequesterSessionID *int64) bool {
+	if actor.Kind == ActorOperator || actor.Kind == ActorMachine || actor.CanAdmin() {
+		return true
+	}
+	if actor.Kind != ActorSession || actor.SessionID <= 0 {
+		return false
+	}
+	inLineage := make(map[int64]bool, len(lineage)+1)
+	inLineage[actor.SessionID] = true
+	for _, id := range lineage {
+		if id > 0 {
+			inLineage[id] = true
+		}
+	}
+	if inLineage[targetSessionID] {
+		return true
+	}
+	if launchRequesterSessionID != nil && *launchRequesterSessionID > 0 && inLineage[*launchRequesterSessionID] {
+		return true
+	}
+	return false
+}
+
+// sessionDeclaredWakeup parses session capabilities JSON to determine whether
+// the host connector declared wakeup present (true), explicitly absent (false),
+// or undeclared (nil).
+func sessionDeclaredWakeup(rawCaps []byte) *bool {
+	if len(rawCaps) == 0 {
+		return nil
+	}
+	var root map[string]any
+	if json.Unmarshal(rawCaps, &root) != nil {
+		return nil
+	}
+	for _, key := range []string{"present", "presentes"} {
+		if m, ok := root[key].(map[string]any); ok {
+			if _, exists := m["agora/session.wakeup"]; exists {
+				v := true
+				return &v
+			}
+		}
+	}
+	for _, key := range []string{"missing", "absentes"} {
+		if m, ok := root[key].(map[string]any); ok {
+			if _, exists := m["agora/session.wakeup"]; exists {
+				v := false
+				return &v
+			}
+		}
+	}
+	return nil
+}
+
+// IsSessionProcessDead reports whether a session's underlying process is dead
+// or non-wakeable and should be closed in Agora only (agora_seul mode).
+// A delivery-blocked session is unreachable rather than dead. A session whose
+// connector declared wakeup present is never treated as dead.
+func IsSessionProcessDead(
+	st SessionTerminationState,
+	presenceLastSeen *time.Time,
+	pulseState string,
+	now time.Time,
+	inactiveAfter time.Duration,
+) bool {
+	if strings.TrimSpace(st.DeliveryBlocked) != "" {
+		return false
+	}
+	wakeup := sessionDeclaredWakeup(st.Capabilities)
+	if wakeup != nil && *wakeup {
+		return false
+	}
+	ps := strings.ToLower(strings.TrimSpace(pulseState))
+	if ps == "alive_idle" || ps == "alive_busy" {
+		return false
+	}
+	if ps == "dead" || ps == "unreachable" || ps == "inactive" || ps == "injoignable" {
+		return true
+	}
+	if inactiveAfter <= 0 {
+		inactiveAfter = DeadSessionInactiveAfter
+	}
+	lastSeen := st.LastSeenAt
+	if presenceLastSeen != nil && presenceLastSeen.After(lastSeen) {
+		lastSeen = *presenceLastSeen
+	}
+	if lastSeen.IsZero() {
+		return false
+	}
+	if now.Sub(lastSeen) >= inactiveAfter {
+		return true
+	}
+	return false
 }

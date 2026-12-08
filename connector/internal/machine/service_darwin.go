@@ -56,7 +56,7 @@ func escapeXML(s string) string {
 }
 
 func (launchd) Text(binary string) (string, error) {
-	journal := filepath.Join(PersonalFolder(), ".agora", "journal", "agora.log")
+	journal := agoraLogPath()
 	return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- Agora: machine service, installed by agora install. -->
@@ -170,5 +170,5 @@ func (s launchd) State() string {
 // LogHint: the agent's log file (StandardOutPath/StandardErrorPath,
 // Text above); no journald on macOS.
 func (darwin) LogHint() string {
-	return "journal : " + filepath.Join(PersonalFolder(), ".agora", "journal", "agora.log")
+	return "log: " + agoraLogPath()
 }

@@ -19,7 +19,7 @@ import (
 func takeOver(m contract.Machine, path string, _ state.Paths, _ bool, log func(string)) contract.Lock {
 	raw, _ := os.ReadFile(path)
 	vs, answers, _ := socketState(m, 3*time.Second, "")
-	log(refusedLockLine(path, update.ReadLockPID(raw), vs, answers, "instance unique"))
+	log(refusedLockLine(path, update.ReadLockPID(raw), vs, answers, "single instance"))
 	return nil
 }
 

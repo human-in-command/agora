@@ -45,7 +45,7 @@ func TestRepairHooksZCodeCreatesAndCompletesFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	l := c.RepairHooks()
-	if len(l) != 1 || !strings.Contains(l[0], "sauvegarde") {
+	if len(l) != 1 || !strings.Contains(l[0], "backup") {
 		t.Fatalf("journal : %q", l)
 	}
 	b, _ = os.ReadFile(file)

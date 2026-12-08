@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
@@ -242,8 +243,11 @@ func (r *OrchestrationRepo) GetUserAutoSuccessorConfig(ctx context.Context, user
 		}
 		return domain.UserAutoSuccessorConfig{}, fmt.Errorf("get auto-successor config for user %d: %w", userID, err)
 	}
-	cfg := domain.UserAutoSuccessorConfig{Enabled: enabled}
-	if threshold != nil {
+	cfg := domain.UserAutoSuccessorConfig{
+		Enabled:   enabled,
+		Threshold: domain.DefaultAutoSuccessorThreshold,
+	}
+	if threshold != nil && *threshold > 0 {
 		cfg.Threshold = *threshold
 	}
 	return cfg, nil
@@ -426,20 +430,35 @@ func (r *OrchestrationRepo) UpsertPermissionRequest(ctx context.Context, pr doma
 			input_sha256, options, state, since, expires_on, created_at, updated_at
 		)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'open', $10, $11, $12, $12)
-		ON CONFLICT (request_id) DO UPDATE
-		SET tool = EXCLUDED.tool,
-		    input = EXCLUDED.input,
-		    input_truncated = EXCLUDED.input_truncated,
-		    input_sha256 = EXCLUDED.input_sha256,
-		    options = EXCLUDED.options,
-		    expires_on = EXCLUDED.expires_on,
-		    updated_at = EXCLUDED.updated_at
+		ON CONFLICT (request_id) DO NOTHING
 		RETURNING id, request_id, machine_id, session_id, kind, tool, input, input_truncated,
 		          input_sha256, options, state, decision, reason, decided_by,
 		          since, expires_on, decided_at, created_at, updated_at
 	`, pr.RequestID, pr.MachineID, pr.SessionID, pr.Kind, pr.Tool, nullableJSON(pr.Input),
 		pr.InputTruncated, nullableText(pr.InputSHA256), opts, pr.Since, pr.ExpiresOn, pr.UpdatedAt)
-	return scanPermissionRequest(row)
+	created, err := scanPermissionRequest(row)
+	if err == nil {
+		return created, nil
+	}
+	if !errors.Is(err, domain.ErrNotFound) {
+		return domain.PermissionRequest{}, err
+	}
+
+	existingRow := q.QueryRow(ctx, `
+		SELECT id, request_id, machine_id, session_id, kind, tool, input, input_truncated,
+		       input_sha256, options, state, decision, reason, decided_by,
+		       since, expires_on, decided_at, created_at, updated_at
+		FROM permission_requests
+		WHERE request_id = $1
+	`, pr.RequestID)
+	existing, err := scanPermissionRequest(existingRow)
+	if err != nil {
+		return domain.PermissionRequest{}, err
+	}
+	if existing.MachineID != pr.MachineID || existing.SessionID != pr.SessionID || existing.InputSHA256 != pr.InputSHA256 {
+		return domain.PermissionRequest{}, domain.ErrConflict
+	}
+	return existing, nil
 }
 
 func (r *OrchestrationRepo) GetPermissionRequest(ctx context.Context, requestRef string) (domain.PermissionRequest, error) {
@@ -523,7 +542,8 @@ func (r *OrchestrationRepo) DecidePermissionRequest(ctx context.Context, request
 		    reason = $4,
 		    decided_by = $5,
 		    decided_at = $6,
-		    updated_at = $6
+		    updated_at = $6,
+		    input = NULL
 		WHERE request_id = $1
 		  AND state = 'open'
 		RETURNING id, request_id, machine_id, session_id, kind, tool, input, input_truncated,
@@ -544,7 +564,8 @@ func (r *OrchestrationRepo) ClosePermissionRequest(ctx context.Context, requestI
 		SET state = $3,
 		    reason = COALESCE($4, reason),
 		    decided_at = COALESCE(decided_at, $5),
-		    updated_at = $5
+		    updated_at = $5,
+		    input = NULL
 		WHERE request_id = $1
 		  AND machine_id = $2
 		  AND state = 'open'
@@ -553,6 +574,37 @@ func (r *OrchestrationRepo) ClosePermissionRequest(ctx context.Context, requestI
 		return false, fmt.Errorf("close permission request %q: %w", requestID, err)
 	}
 	return tag.RowsAffected() > 0, nil
+}
+
+func (r *OrchestrationRepo) RecordAuditLog(ctx context.Context, entry domain.AuditLogEntry) error {
+	q := QuerierFromContext(ctx, r.pool)
+	actorKind := strings.TrimSpace(entry.ActorKind)
+	if actorKind == "" {
+		actorKind = "service"
+	}
+	if actorKind == "user" && (entry.ActorUserID == nil || *entry.ActorUserID <= 0) {
+		actorKind = "service"
+	}
+	if actorKind == "agent" && (entry.ActorAgentID == nil || *entry.ActorAgentID <= 0) {
+		actorKind = "service"
+	}
+	at := entry.At
+	if at.IsZero() {
+		at = time.Now().UTC()
+	}
+	_, err := q.Exec(ctx, `
+		INSERT INTO audit_log (
+			at, actor_kind, actor_user_id, actor_agent_id, actor_session_id,
+			on_behalf_of_user_id, action, object_type, object_id, details
+		)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+	`, at, actorKind, entry.ActorUserID, entry.ActorAgentID, entry.ActorSessionID,
+		entry.OnBehalfOfUserID, entry.Action, nullableText(entry.ObjectType), entry.ObjectID,
+		nullableJSON(entry.Details))
+	if err != nil {
+		return fmt.Errorf("record audit log %q: %w", entry.Action, err)
+	}
+	return nil
 }
 
 func scanPermissionRequest(row rowScanner) (domain.PermissionRequest, error) {
@@ -597,13 +649,13 @@ func (r *OrchestrationRepo) UpsertReconnectStream(ctx context.Context, rs domain
 			id, machine_id, owner_user_id, tool, step, url, user_code,
 			awaiting_code, code, message, created_at, updated_at, finished_at
 		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11, $12)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULL, $9, $10, $10, $11)
 		ON CONFLICT (id) DO UPDATE
 		SET step = EXCLUDED.step,
 		    url = COALESCE(EXCLUDED.url, reconnect_streams.url),
 		    user_code = COALESCE(EXCLUDED.user_code, reconnect_streams.user_code),
 		    awaiting_code = EXCLUDED.awaiting_code,
-		    code = COALESCE(EXCLUDED.code, reconnect_streams.code),
+		    code = NULL,
 		    message = COALESCE(EXCLUDED.message, reconnect_streams.message),
 		    updated_at = EXCLUDED.updated_at,
 		    finished_at = COALESCE(EXCLUDED.finished_at, reconnect_streams.finished_at)
@@ -611,19 +663,20 @@ func (r *OrchestrationRepo) UpsertReconnectStream(ctx context.Context, rs domain
 		          awaiting_code, code, message, created_at, updated_at, finished_at
 	`, rs.ID, rs.MachineID, rs.OwnerUserID, rs.Tool, rs.Step,
 		nullableText(rs.URL), nullableText(rs.UserCode), rs.AwaitingCode,
-		nullableText(rs.Code), nullableText(rs.Message), rs.UpdatedAt, rs.FinishedAt)
+		nullableText(rs.Message), rs.UpdatedAt, rs.FinishedAt)
 	return scanReconnectStream(row)
 }
 
 func (r *OrchestrationRepo) GetActiveReconnectStreamForMachine(ctx context.Context, machineID int64) (domain.ReconnectStream, error) {
 	q := QuerierFromContext(ctx, r.pool)
 	row := q.QueryRow(ctx, `
-		SELECT id, machine_id, owner_user_id, tool, step, url, user_code,
-		       awaiting_code, code, message, created_at, updated_at, finished_at
-		FROM reconnect_streams
-		WHERE machine_id = $1
-		  AND finished_at IS NULL
-		ORDER BY updated_at DESC
+		SELECT rs.id, rs.machine_id, rs.owner_user_id, rs.tool, rs.step, rs.url, rs.user_code,
+		       rs.awaiting_code, rs.code, rs.message, rs.created_at, rs.updated_at, rs.finished_at
+		FROM reconnect_streams rs
+		JOIN machines m ON m.id = rs.machine_id AND m.owner_user_id = rs.owner_user_id AND m.retired_at IS NULL
+		WHERE rs.machine_id = $1
+		  AND rs.finished_at IS NULL
+		ORDER BY rs.updated_at DESC
 		LIMIT 1
 	`, machineID)
 	return scanReconnectStream(row)
@@ -661,6 +714,7 @@ func (r *OrchestrationRepo) UpdateReconnectStreamStep(
 		    url = COALESCE($4, url),
 		    user_code = COALESCE($5, user_code),
 		    awaiting_code = COALESCE($6, awaiting_code),
+		    code = NULL,
 		    message = COALESCE($7, message),
 		    updated_at = $8,
 		    finished_at = COALESCE($9, finished_at)
@@ -740,6 +794,140 @@ func (r *OrchestrationRepo) GetActiveMachineToken(ctx context.Context, machineID
 		tok.LastIP = *lIP
 	}
 	return tok, nil
+}
+
+func (r *OrchestrationRepo) GetMachineTokenByHash(ctx context.Context, machineID int64, tokenHash string) (domain.MachineToken, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	var (
+		tok  domain.MachineToken
+		rBy  *string
+		rRsn *string
+		lIP  *string
+	)
+	err := q.QueryRow(ctx, `
+		SELECT id, machine_id, token_hash, issued_at, issued_via, enrollment_id,
+		       revoked_at, revoked_by, revoked_reason, last_ip, last_used_at, uses_count
+		FROM machine_tokens
+		WHERE machine_id = $1 AND token_hash = $2
+		LIMIT 1
+	`, machineID, tokenHash).Scan(
+		&tok.ID, &tok.MachineID, &tok.TokenHash, &tok.IssuedAt, &tok.IssuedVia, &tok.EnrollmentID,
+		&tok.RevokedAt, &rBy, &rRsn, &lIP, &tok.LastUsedAt, &tok.UsesCount,
+	)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domain.MachineToken{}, domain.ErrNotFound
+		}
+		return domain.MachineToken{}, fmt.Errorf("get machine token by hash for machine %d: %w", machineID, err)
+	}
+	if rBy != nil {
+		tok.RevokedBy = *rBy
+	}
+	if rRsn != nil {
+		tok.RevokedReason = *rRsn
+	}
+	if lIP != nil {
+		tok.LastIP = *lIP
+	}
+	return tok, nil
+}
+
+func (r *OrchestrationRepo) RotateMachineToken(
+	ctx context.Context,
+	machineID, tokenID int64,
+	newTokenHash string,
+	now time.Time,
+) (domain.MachineToken, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	var (
+		revokedAt    *time.Time
+		revokedBy    *string
+		revokedRsn   *string
+		enrollmentID *int64
+	)
+	err := q.QueryRow(ctx, `
+		SELECT revoked_at, revoked_by, revoked_reason, enrollment_id
+		FROM machine_tokens
+		WHERE id = $1 AND machine_id = $2
+		FOR UPDATE
+	`, tokenID, machineID).Scan(&revokedAt, &revokedBy, &revokedRsn, &enrollmentID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domain.MachineToken{}, domain.ErrConflict
+		}
+		return domain.MachineToken{}, fmt.Errorf("lock machine token %d for rotation: %w", tokenID, err)
+	}
+
+	if revokedAt == nil {
+		// Normal rotation: revoke the active token first so the partial unique
+		// index allows inserting its successor.
+		tag, err := q.Exec(ctx, `
+			UPDATE machine_tokens
+			SET revoked_at = $3,
+			    revoked_by = $4,
+			    revoked_reason = $5
+			WHERE id = $1 AND machine_id = $2 AND revoked_at IS NULL
+		`, tokenID, machineID, now, domain.RotationRevokedBy, domain.RotationReason(0))
+		if err != nil {
+			return domain.MachineToken{}, fmt.Errorf("revoke active token %d for rotation: %w", tokenID, err)
+		}
+		if tag.RowsAffected() != 1 {
+			return domain.MachineToken{}, domain.ErrConflict
+		}
+	} else {
+		// Interrupted-rotation catch-up: the caller authenticated with an
+		// already-rotated token still in overlap; abandon its unreceived
+		// successor and issue a fresh one without extending the overlap window.
+		rBy, rRsn := "", ""
+		if revokedBy != nil {
+			rBy = *revokedBy
+		}
+		if revokedRsn != nil {
+			rRsn = *revokedRsn
+		}
+		successorID, ok := domain.ParseRotationSuccessorID(rBy, rRsn)
+		if !ok {
+			return domain.MachineToken{}, domain.ErrConflict
+		}
+		var abandonedID int64
+		err := q.QueryRow(ctx, `
+			UPDATE machine_tokens
+			SET revoked_at = $3,
+			    revoked_by = $4,
+			    revoked_reason = $5
+			WHERE id = $1 AND machine_id = $2 AND revoked_at IS NULL
+			RETURNING id
+		`, successorID, machineID, now, domain.RotationAbandonedBy, "rotation token never received, replaced").Scan(&abandonedID)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return domain.MachineToken{}, domain.ErrConflict
+			}
+			return domain.MachineToken{}, fmt.Errorf("abandon unreceived successor token %d: %w", successorID, err)
+		}
+	}
+
+	var created domain.MachineToken
+	err = q.QueryRow(ctx, `
+		INSERT INTO machine_tokens (machine_id, token_hash, issued_at, issued_via, enrollment_id)
+		VALUES ($1, $2, $3, 'enrollment', $4)
+		RETURNING id, machine_id, token_hash, issued_at, issued_via, enrollment_id, uses_count
+	`, machineID, newTokenHash, now, enrollmentID).Scan(
+		&created.ID, &created.MachineID, &created.TokenHash, &created.IssuedAt,
+		&created.IssuedVia, &created.EnrollmentID, &created.UsesCount,
+	)
+	if err != nil {
+		return domain.MachineToken{}, fmt.Errorf("insert rotated machine token: %w", err)
+	}
+
+	if _, err := q.Exec(ctx, `
+		UPDATE machine_tokens
+		SET revoked_reason = $3
+		WHERE id = $1 AND machine_id = $2
+	`, tokenID, machineID, domain.RotationReason(created.ID)); err != nil {
+		return domain.MachineToken{}, fmt.Errorf("link rotated token %d to successor %d: %w", tokenID, created.ID, err)
+	}
+
+	return created, nil
 }
 
 func (r *OrchestrationRepo) ClaimSessionDelivery(ctx context.Context, sessionID, machineID int64, deliverer string, now time.Time) (domain.SessionDeliverer, error) {
@@ -827,6 +1015,55 @@ func (r *OrchestrationRepo) GetDeliverySessionState(ctx context.Context, session
 	return st, nil
 }
 
+func (r *OrchestrationRepo) GetDeliverySessionStates(ctx context.Context, sessionIDs []int64) (map[int64]domain.DeliverySessionState, error) {
+	out := make(map[int64]domain.DeliverySessionState, len(sessionIDs))
+	if len(sessionIDs) == 0 {
+		return out, nil
+	}
+	q := QuerierFromContext(ctx, r.pool)
+	rows, err := q.Query(ctx, `
+		SELECT s.id, s.agent_id, a.machine_id, m.owner_user_id, s.code, s.wake_mode,
+		       COALESCE(sd.deliverer, s.deliverer),
+		       s.push_paused_at, s.ended_at, s.inbox_msg_cursor, s.inbox_bc_cursor,
+		       s.delivery_blocked
+		FROM sessions s
+		JOIN agents a ON a.id = s.agent_id
+		JOIN machines m ON m.id = a.machine_id
+		LEFT JOIN session_deliverers sd ON sd.session_id = s.id
+		WHERE s.id = ANY($1::bigint[])
+	`, sessionIDs)
+	if err != nil {
+		return nil, fmt.Errorf("get delivery states for %d sessions: %w", len(sessionIDs), err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var (
+			st        domain.DeliverySessionState
+			deliverer *string
+			blocked   *string
+		)
+		if err := rows.Scan(
+			&st.SessionID, &st.AgentID, &st.MachineID, &st.OwnerUserID, &st.Code, &st.WakeMode,
+			&deliverer, &st.PushPausedAt, &st.EndedAt, &st.InboxMsgCursor, &st.InboxBCCursor,
+			&blocked,
+		); err != nil {
+			return nil, fmt.Errorf("scan delivery session state: %w", err)
+		}
+		if deliverer != nil {
+			st.Deliverer = *deliverer
+		}
+		if blocked != nil {
+			st.DeliveryBlocked = *blocked
+		}
+		out[st.SessionID] = st
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate delivery session states: %w", err)
+	}
+	return out, nil
+}
+
 func (r *OrchestrationRepo) UpdateDeliveryHeartbeat(ctx context.Context, sessionID int64, blocked *string, now time.Time) error {
 	q := QuerierFromContext(ctx, r.pool)
 	if blocked == nil {
@@ -861,153 +1098,135 @@ func (r *OrchestrationRepo) UpdateDeliveryHeartbeat(ctx context.Context, session
 	return nil
 }
 
-func (r *OrchestrationRepo) FetchUndeliveredItems(
-	ctx context.Context,
-	st domain.DeliverySessionState,
-	afterMsgID, afterBCID int64,
-	limit int,
-) ([]domain.DeliveryItem, error) {
-	if st.PushPausedAt != nil {
-		return []domain.DeliveryItem{}, nil
-	}
-	if limit <= 0 || limit > 200 {
-		limit = 50
-	}
+// UpdateDeliveryBlockageOnly updates delivery_blocked/delivery_blocked_at without
+// refreshing last_seen_at or session_deliverers.heartbeat_at (used when listening=false).
+func (r *OrchestrationRepo) UpdateDeliveryBlockageOnly(ctx context.Context, sessionID int64, blocked string, now time.Time) error {
 	q := QuerierFromContext(ctx, r.pool)
-
-	msgRows, err := q.Query(ctx, `
-		SELECT m.id, m.thread_id, th.subject, m.kind, m.content, m.created_at,
-		       COALESCE(CASE WHEN aa.agent_type IN ('human', 'humain') THEN aa.name || '@agora' ELSE aa.name || '@' || am.name END, ''),
-		       COALESCE(aa.name, ''),
-		       COALESCE(aa.agent_type, ''),
-		       COALESCE(asess.role, ''),
-		       EXISTS (
-		           SELECT 1 FROM request_statuses rs
-		           WHERE rs.message_id = m.id
-		             AND rs.agent_id = $1
-		             AND (rs.session_id IS NULL OR rs.session_id = $2)
-		       ) AS request_for_me
-		FROM messages m
-		JOIN threads th ON th.id = m.thread_id
-		LEFT JOIN agents aa ON aa.id = m.author_agent
-		LEFT JOIN machines am ON am.id = aa.machine_id
-		LEFT JOIN sessions asess ON asess.id = m.author_session
-		WHERE m.id > GREATEST(0::bigint, $3 - 200)
-		  AND NOT EXISTS (
-		      SELECT 1 FROM thread_receipts tr
-		      WHERE tr.session_id = $2
-		        AND tr.thread_id = m.thread_id
-		        AND tr.received_upto >= m.id
-		  )
-		  AND m.deleted_at IS NULL
-		  AND m.xmin::text::xid8 < pg_snapshot_xmin(pg_current_snapshot())
-		  AND COALESCE(m.author_session, 0) <> $2
-		  AND COALESCE(m.caused_by_session, 0) <> $2
-		  AND (m.event IS NULL OR m.event <> 'waiting_turn')
-		  AND EXISTS (
-		      SELECT 1 FROM thread_participants tp
-		      WHERE tp.thread_id = m.thread_id
-		        AND tp.agent_id = $1
-		        AND (tp.session_id IS NULL OR tp.session_id = $2)
-		        AND m.id > tp.reads_from
-		  )
-		ORDER BY m.id ASC
-		LIMIT $4
-	`, st.AgentID, st.SessionID, afterMsgID, limit)
+	trimmed := strings.TrimSpace(blocked)
+	var blockedParam *string
+	var blockedAt *time.Time
+	if trimmed != "" {
+		if len(trimmed) > 200 {
+			trimmed = trimmed[:200]
+		}
+		blockedParam = &trimmed
+		t := now
+		blockedAt = &t
+	}
+	_, err := q.Exec(ctx, `
+		UPDATE sessions
+		SET delivery_blocked = $2,
+		    delivery_blocked_at = $3
+		WHERE id = $1
+	`, sessionID, blockedParam, blockedAt)
 	if err != nil {
-		return nil, fmt.Errorf("fetch undelivered messages for session %d: %w", st.SessionID, err)
+		return fmt.Errorf("update delivery blockage only for session %d: %w", sessionID, err)
 	}
-	defer msgRows.Close()
+	return nil
+}
 
-	msgItems := make([]domain.DeliveryItem, 0)
-	for msgRows.Next() {
-		var it domain.DeliveryItem
-		it.Kind = "message"
-		if err := msgRows.Scan(
-			&it.MessageID, &it.ThreadID, &it.ThreadSubject, &it.MessageKind,
-			&it.Content, &it.CreatedAt, &it.AuthorHandle, &it.AuthorName,
-			&it.AuthorType, &it.AuthorRole, &it.RequestForMe,
-		); err != nil {
-			return nil, fmt.Errorf("scan undelivered message: %w", err)
-		}
-		it.IsRequest = it.MessageKind == domain.MessageKindRequest
-		msgItems = append(msgItems, it)
+// GetMaxDeliveryIDs returns the current highest message ID and breadcrumb ID.
+func (r *OrchestrationRepo) GetMaxDeliveryIDs(ctx context.Context) (int64, int64, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	var maxMsg, maxBC int64
+	if err := q.QueryRow(ctx, `
+		SELECT COALESCE((SELECT MAX(id) FROM messages), 0),
+		       COALESCE((SELECT MAX(id) FROM breadcrumbs), 0)
+	`).Scan(&maxMsg, &maxBC); err != nil {
+		return 0, 0, fmt.Errorf("query max delivery ids: %w", err)
 	}
-	if err := msgRows.Err(); err != nil {
-		return nil, err
-	}
+	return maxMsg, maxBC, nil
+}
 
-	bcRows, err := q.Query(ctx, `
-		SELECT b.id, COALESCE(b.thread_id, 0), COALESCE(th.subject, ''),
-		       b.kind, b.line, b.created_at,
-		       COALESCE(CASE WHEN fa.agent_type IN ('human', 'humain') THEN fa.name || '@agora' ELSE fa.name || '@' || fm.name END, ''),
-		       COALESCE(fa.name, '')
-		FROM breadcrumbs b
-		LEFT JOIN threads th ON th.id = b.thread_id
-		LEFT JOIN agents fa ON fa.id = b.from_agent
-		LEFT JOIN machines fm ON fm.id = fa.machine_id
-		WHERE (
-		      b.id > $3
-		      OR (
-		          b.id > GREATEST(0::bigint, $3 - 200)
-		          AND b.received_at IS NULL
-		      )
-		  )
-		  AND b.to_agent = $1
-		  AND (b.to_session IS NULL OR b.to_session = $2)
-		  AND b.xmin::text::xid8 < pg_snapshot_xmin(pg_current_snapshot())
-		ORDER BY b.id ASC
-		LIMIT $4
-	`, st.AgentID, st.SessionID, afterBCID, limit)
+// GetSessionSuccessorID returns the most recent successor session ID for an ended session, if any.
+func (r *OrchestrationRepo) GetSessionSuccessorID(ctx context.Context, sessionID int64) (*int64, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	var succID int64
+	err := q.QueryRow(ctx, `
+		SELECT id
+		FROM sessions
+		WHERE relaunch_of = $1
+		ORDER BY id DESC
+		LIMIT 1
+	`, sessionID).Scan(&succID)
+	if err == nil {
+		return &succID, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return nil, fmt.Errorf("query session successor by relaunch_of for %d: %w", sessionID, err)
+	}
+	err = q.QueryRow(ctx, `
+		SELECT successor_session_id
+		FROM handoffs
+		WHERE source_session_id = $1
+		  AND successor_session_id IS NOT NULL
+		ORDER BY id DESC
+		LIMIT 1
+	`, sessionID).Scan(&succID)
+	if err == nil {
+		return &succID, nil
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	return nil, fmt.Errorf("query session successor by handoff for %d: %w", sessionID, err)
+}
+
+// GetSessionContextUsed returns the previously recorded context_used for a session, if any.
+func (r *OrchestrationRepo) GetSessionContextUsed(ctx context.Context, sessionID int64) (*int, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	var ctxUsed *int
+	err := q.QueryRow(ctx, `
+		SELECT context_used
+		FROM session_metrics
+		WHERE session_id = $1
+	`, sessionID).Scan(&ctxUsed)
 	if err != nil {
-		return nil, fmt.Errorf("fetch undelivered breadcrumbs for session %d: %w", st.SessionID, err)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("query session context_used for %d: %w", sessionID, err)
 	}
-	defer bcRows.Close()
+	return ctxUsed, nil
+}
 
-	bcItems := make([]domain.DeliveryItem, 0)
-	for bcRows.Next() {
-		var it domain.DeliveryItem
-		it.Kind = "breadcrumb"
-		if err := bcRows.Scan(
-			&it.BreadcrumbID, &it.ThreadID, &it.ThreadSubject,
-			&it.BreadcrumbKind, &it.Content, &it.CreatedAt,
-			&it.AuthorHandle, &it.AuthorName,
-		); err != nil {
-			return nil, fmt.Errorf("scan undelivered breadcrumb: %w", err)
-		}
-		bcItems = append(bcItems, it)
+// CompleteOpenCompactionsForSession closes all open manual compaction actions
+// for a session as 'done' when a metrics update observes context dropping by >50%.
+func (r *OrchestrationRepo) CompleteOpenCompactionsForSession(
+	ctx context.Context,
+	sessionID int64,
+	contextBefore, contextAfter int,
+	now time.Time,
+) ([]int64, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	resJSON, _ := json.Marshal(map[string]any{
+		"observed":       "metrics",
+		"context_before": contextBefore,
+		"context_after":  contextAfter,
+	})
+	rows, err := q.Query(ctx, `
+		UPDATE actions
+		SET state = 'done',
+		    finished_at = $2,
+		    result = $3::jsonb
+		WHERE target_session_id = $1
+		  AND type IN ('agora/session.compact', 'compact', 'compacter')
+		  AND state IN ('requested', 'in_progress')
+		RETURNING id
+	`, sessionID, now, resJSON)
+	if err != nil {
+		return nil, fmt.Errorf("complete open compactions for session %d: %w", sessionID, err)
 	}
-	if err := bcRows.Err(); err != nil {
-		return nil, err
-	}
-
-	// Merge the two ID-ordered streams by timestamp without ever reordering two
-	// messages or two breadcrumbs relative to their own primary key, so a limit
-	// truncation can never skip a lower ID.
-	items := make([]domain.DeliveryItem, 0, min(limit, len(msgItems)+len(bcItems)))
-	mi, bi := 0, 0
-	for len(items) < limit && (mi < len(msgItems) || bi < len(bcItems)) {
-		if mi < len(msgItems) && (bi >= len(bcItems) || !bcItems[bi].CreatedAt.Before(msgItems[mi].CreatedAt)) {
-			items = append(items, msgItems[mi])
-			mi++
-		} else {
-			items = append(items, bcItems[bi])
-			bi++
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("scan completed compaction id: %w", err)
 		}
+		ids = append(ids, id)
 	}
-
-	curMsg := afterMsgID
-	curBC := afterBCID
-	for i := range items {
-		if items[i].Kind == "message" && items[i].MessageID > curMsg {
-			curMsg = items[i].MessageID
-		}
-		if items[i].Kind == "breadcrumb" && items[i].BreadcrumbID > curBC {
-			curBC = items[i].BreadcrumbID
-		}
-		items[i].Cursor = fmt.Sprintf("%d.%d", curMsg, curBC)
-	}
-	return items, nil
+	return ids, rows.Err()
 }
 
 func (r *OrchestrationRepo) AdvanceDeliveryCursor(
@@ -1020,15 +1239,27 @@ func (r *OrchestrationRepo) AdvanceDeliveryCursor(
 	if mode != "push" && mode != "poll" {
 		mode = "push"
 	}
-	var newMsg, newBC int64
+	var (
+		agentID         int64
+		prevMsg, prevBC int64
+		newMsg, newBC   int64
+	)
 	err := q.QueryRow(ctx, `
-		UPDATE sessions
-		SET inbox_msg_cursor = GREATEST(inbox_msg_cursor, $2),
-		    inbox_bc_cursor = GREATEST(inbox_bc_cursor, $3),
+		WITH prev AS (
+			SELECT id, agent_id, inbox_msg_cursor, inbox_bc_cursor
+			FROM sessions
+			WHERE id = $1
+			FOR UPDATE
+		)
+		UPDATE sessions s
+		SET inbox_msg_cursor = GREATEST(prev.inbox_msg_cursor, $2),
+		    inbox_bc_cursor = GREATEST(prev.inbox_bc_cursor, $3),
 		    last_seen_at = $4
-		WHERE id = $1
-		RETURNING inbox_msg_cursor, inbox_bc_cursor
-	`, sessionID, msgCursor, bcCursor, now).Scan(&newMsg, &newBC)
+		FROM prev
+		WHERE s.id = prev.id
+		RETURNING prev.agent_id, prev.inbox_msg_cursor, prev.inbox_bc_cursor,
+		          s.inbox_msg_cursor, s.inbox_bc_cursor
+	`, sessionID, msgCursor, bcCursor, now).Scan(&agentID, &prevMsg, &prevBC, &newMsg, &newBC)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return 0, 0, domain.ErrNotFound
@@ -1037,43 +1268,75 @@ func (r *OrchestrationRepo) AdvanceDeliveryCursor(
 	}
 
 	if newMsg > 0 {
-		_, err = q.Exec(ctx, `
-			INSERT INTO thread_receipts (session_id, thread_id, received_upto, received_at, mode)
-			SELECT $1, m.thread_id, MAX(m.id), $3, $4
-			FROM messages m
-			JOIN sessions s ON s.id = $1
-			WHERE m.id <= $2
-			  AND m.deleted_at IS NULL
-			  AND m.xmin::text::xid8 < pg_snapshot_xmin(pg_current_snapshot())
-			  AND EXISTS (
-			      SELECT 1 FROM thread_participants tp
-			      WHERE tp.thread_id = m.thread_id
-			        AND tp.agent_id = s.agent_id
-			        AND (tp.session_id IS NULL OR tp.session_id = s.id)
-			        AND m.id > tp.reads_from
-			  )
-			GROUP BY m.thread_id
-			ON CONFLICT (session_id, thread_id) DO UPDATE
-			SET received_upto = GREATEST(thread_receipts.received_upto, EXCLUDED.received_upto),
-			    received_at = EXCLUDED.received_at,
-			    mode = EXCLUDED.mode
-		`, sessionID, newMsg, now, mode)
+		if prevMsg > 0 {
+			// Incremental window matches the out-of-order commit lookback in
+			// FetchUndeliveredItems, avoiding a full-history messages scan on
+			// every acknowledgement.
+			_, err = q.Exec(ctx, `
+				INSERT INTO thread_receipts (session_id, thread_id, received_upto, received_at, mode)
+				SELECT $1, m.thread_id, MAX(m.id), $5, $6
+				FROM messages m
+				WHERE m.id > GREATEST(0::bigint, $3 - 200)
+				  AND m.id <= $4
+				  AND m.deleted_at IS NULL
+				  AND m.xmin::text::xid8 < pg_snapshot_xmin(pg_current_snapshot())
+				  AND EXISTS (
+				      SELECT 1 FROM thread_participants tp
+				      WHERE tp.thread_id = m.thread_id
+				        AND tp.agent_id = $2
+				        AND (tp.session_id IS NULL OR tp.session_id = $1)
+				        AND m.id > tp.reads_from
+				  )
+				GROUP BY m.thread_id
+				ON CONFLICT (session_id, thread_id) DO UPDATE
+				SET received_upto = GREATEST(thread_receipts.received_upto, EXCLUDED.received_upto),
+				    received_at = EXCLUDED.received_at,
+				    mode = EXCLUDED.mode
+				WHERE thread_receipts.received_upto < EXCLUDED.received_upto
+			`, sessionID, agentID, prevMsg, newMsg, now, mode)
+		} else {
+			// First acknowledgement for a session: use a per-thread backward
+			// index lookup instead of scanning the entire messages table.
+			_, err = q.Exec(ctx, `
+				INSERT INTO thread_receipts (session_id, thread_id, received_upto, received_at, mode)
+				SELECT $1, tp.thread_id, MAX(m.id), $4, $5
+				FROM thread_participants tp
+				JOIN LATERAL (
+				    SELECT id
+				    FROM messages
+				    WHERE thread_id = tp.thread_id
+				      AND id <= $3
+				      AND id > tp.reads_from
+				      AND deleted_at IS NULL
+				      AND xmin::text::xid8 < pg_snapshot_xmin(pg_current_snapshot())
+				    ORDER BY id DESC
+				    LIMIT 1
+				) m ON true
+				WHERE tp.agent_id = $2
+				  AND (tp.session_id IS NULL OR tp.session_id = $1)
+				GROUP BY tp.thread_id
+				ON CONFLICT (session_id, thread_id) DO UPDATE
+				SET received_upto = GREATEST(thread_receipts.received_upto, EXCLUDED.received_upto),
+				    received_at = EXCLUDED.received_at,
+				    mode = EXCLUDED.mode
+				WHERE thread_receipts.received_upto < EXCLUDED.received_upto
+			`, sessionID, agentID, newMsg, now, mode)
+		}
 		if err != nil {
 			return 0, 0, fmt.Errorf("upsert thread receipts for session %d: %w", sessionID, err)
 		}
 
 		_, err = q.Exec(ctx, `
 			UPDATE request_statuses rs
-			SET received_at = COALESCE(rs.received_at, $3),
-			    received_mode = COALESCE(rs.received_mode, $4),
+			SET received_at = COALESCE(rs.received_at, $5),
+			    received_mode = COALESCE(rs.received_mode, $6),
 			    received_session = COALESCE(rs.received_session, $1)
-			FROM sessions s
-			WHERE s.id = $1
-			  AND rs.message_id <= $2
-			  AND rs.agent_id = s.agent_id
-			  AND (rs.session_id IS NULL OR rs.session_id = s.id)
+			WHERE rs.agent_id = $2
+			  AND (rs.session_id IS NULL OR rs.session_id = $1)
+			  AND rs.message_id <= $4
+			  AND ($3 = 0::bigint OR rs.message_id > GREATEST(0::bigint, $3 - 200))
 			  AND rs.received_at IS NULL
-		`, sessionID, newMsg, now, mode)
+		`, sessionID, agentID, prevMsg, newMsg, now, mode)
 		if err != nil {
 			return 0, 0, fmt.Errorf("mark request statuses received for session %d: %w", sessionID, err)
 		}
@@ -1082,16 +1345,15 @@ func (r *OrchestrationRepo) AdvanceDeliveryCursor(
 	if newBC > 0 {
 		_, err = q.Exec(ctx, `
 			UPDATE breadcrumbs b
-			SET received_at = COALESCE(b.received_at, $3),
-			    received_mode = COALESCE(b.received_mode, $4)
-			FROM sessions s
-			WHERE s.id = $1
-			  AND b.id <= $2
-			  AND b.to_agent = s.agent_id
-			  AND (b.to_session IS NULL OR b.to_session = s.id)
+			SET received_at = COALESCE(b.received_at, $5),
+			    received_mode = COALESCE(b.received_mode, $6)
+			WHERE b.to_agent = $2
+			  AND (b.to_session IS NULL OR b.to_session = $1)
+			  AND b.id <= $4
+			  AND ($3 = 0::bigint OR b.id > GREATEST(0::bigint, $3 - 200))
 			  AND b.received_at IS NULL
 			  AND b.xmin::text::xid8 < pg_snapshot_xmin(pg_current_snapshot())
-		`, sessionID, newBC, now, mode)
+		`, sessionID, agentID, prevBC, newBC, now, mode)
 		if err != nil {
 			return 0, 0, fmt.Errorf("mark breadcrumbs received for session %d: %w", sessionID, err)
 		}
@@ -1153,4 +1415,160 @@ func (r *OrchestrationRepo) MarkTurnWaitDelivered(ctx context.Context, sessionID
 		return false, fmt.Errorf("mark turn wait delivered (%d/%d): %w", sessionID, lineID, err)
 	}
 	return tag.RowsAffected() > 0, nil
+}
+
+// GetRepositoryEndContext resolves the tracked repository of a session (following merges)
+// and whether the session already touched its sheet. It returns a nil repository when the
+// session's repository is ignored on its machine, belongs to another owner, or is untracked.
+func (r *OrchestrationRepo) GetRepositoryEndContext(ctx context.Context, sessionID int64, authorLabel string) (domain.RepositoryEndContext, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	var (
+		out                       domain.RepositoryEndContext
+		machineID, ownerID        int64
+		machineName, agentRepo    string
+		cwd, repoRoot, repoRemote *string
+		repositoryID              *int64
+		startedAt                 time.Time
+	)
+	err := q.QueryRow(ctx, `
+		SELECT a.machine_id, m.owner_user_id, m.name, a.repo, s.cwd, s.repo_root, s.repo_remote,
+		       s.repository_id, s.started_at,
+		       EXISTS (SELECT 1 FROM availabilities av WHERE av.liaison_session_id = s.id)
+		FROM sessions s
+		JOIN agents a ON a.id = s.agent_id
+		JOIN machines m ON m.id = a.machine_id
+		WHERE s.id = $1
+	`, sessionID).Scan(&machineID, &ownerID, &machineName, &agentRepo, &cwd, &repoRoot, &repoRemote,
+		&repositoryID, &startedAt, &out.IsLiaison)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return out, domain.ErrNotFound
+		}
+		return out, fmt.Errorf("get repository end context %d: %w", sessionID, err)
+	}
+	if out.IsLiaison {
+		return out, nil
+	}
+	deref := func(p *string) string {
+		if p == nil {
+			return ""
+		}
+		return strings.TrimSpace(*p)
+	}
+	root, wd, remote := deref(repoRoot), deref(cwd), deref(repoRemote)
+
+	rows, err := q.Query(ctx, `SELECT key FROM ignored_repositories WHERE machine_id = $1`, machineID)
+	if err != nil {
+		return out, fmt.Errorf("list ignored repositories: %w", err)
+	}
+	var ignored []string
+	for rows.Next() {
+		var k string
+		if err := rows.Scan(&k); err != nil {
+			rows.Close()
+			return out, err
+		}
+		ignored = append(ignored, k)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return out, err
+	}
+	if domain.IsRepositoryIgnored(ignored, root, wd, agentRepo) {
+		return out, nil
+	}
+
+	var repoID int64
+	found := false
+	if repositoryID != nil {
+		var owner int64
+		err := q.QueryRow(ctx, `SELECT owner_user_id FROM repositories WHERE id = $1`, *repositoryID).Scan(&owner)
+		if err == nil && owner == ownerID {
+			repoID, found = *repositoryID, true
+		} else if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return out, err
+		}
+	}
+	byKey := func(key string) error {
+		if found || key == "" {
+			return nil
+		}
+		err := q.QueryRow(ctx, `
+			SELECT id FROM repositories WHERE owner_user_id = $1 AND canonical_key = $2
+			UNION ALL
+			SELECT repository_id FROM repository_key_aliases WHERE owner_user_id = $1 AND alias_key = $2
+			LIMIT 1`, ownerID, key).Scan(&repoID)
+		if err == nil {
+			found = true
+			return nil
+		}
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		return err
+	}
+	if !found && remote != "" {
+		aliases := map[string]string{}
+		arows, err := q.Query(ctx, `SELECT alias_host, canonical_host FROM forge_aliases WHERE owner_user_id = $1`, ownerID)
+		if err != nil {
+			return out, err
+		}
+		for arows.Next() {
+			var a, c string
+			if err := arows.Scan(&a, &c); err != nil {
+				arows.Close()
+				return out, err
+			}
+			aliases[a] = c
+		}
+		arows.Close()
+		if err := byKey(domain.NormalizeRemote(remote, aliases)); err != nil {
+			return out, err
+		}
+	}
+	for _, path := range []string{root, wd} {
+		if found || path == "" {
+			continue
+		}
+		err := q.QueryRow(ctx, `
+			SELECT p.repository_id FROM repository_presences p
+			JOIN repositories rep ON rep.id = p.repository_id
+			WHERE rep.owner_user_id = $1 AND p.machine_id = $2 AND p.path = $3 AND p.archived_at IS NULL
+			ORDER BY p.id LIMIT 1`, ownerID, machineID, path).Scan(&repoID)
+		if err == nil {
+			found = true
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			return out, err
+		}
+		if err := byKey(domain.FallbackRepoKey(machineName, path)); err != nil {
+			return out, err
+		}
+	}
+	if !found {
+		return out, nil
+	}
+	// Follow reversible merges to the active repository.
+	for depth := 0; depth < 16; depth++ {
+		var into *int64
+		if err := q.QueryRow(ctx, `SELECT merged_into_id FROM repositories WHERE id = $1`, repoID).Scan(&into); err != nil {
+			return out, err
+		}
+		if into == nil {
+			break
+		}
+		repoID = *into
+	}
+	view := &domain.EndOfSessionRepoView{ID: repoID}
+	if err := q.QueryRow(ctx, `SELECT display_name, status, current_version FROM repositories WHERE id = $1`, repoID).
+		Scan(&view.DisplayName, &view.Status, &view.CurrentVersion); err != nil {
+		return out, err
+	}
+	out.Repo = view
+	if err := q.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM repository_sheet_versions WHERE repository_id = $1 AND author_session_id = $2)
+		    OR ($3 <> '' AND EXISTS (SELECT 1 FROM repositories WHERE id = $1 AND verified_at >= $4 AND verified_by = $3))
+	`, repoID, sessionID, authorLabel, startedAt).Scan(&out.Touched); err != nil {
+		return out, err
+	}
+	return out, nil
 }

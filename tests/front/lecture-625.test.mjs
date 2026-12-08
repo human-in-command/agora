@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
 const chemin = fileURLToPath(new URL(
-  '../../sentinel_agora/v2/static/js/decks-pure.js', import.meta.url));
+  '../../web/js/decks-pure.js', import.meta.url));
 const T = await import(chemin);
 
 const page = [{ id: 1, haut: -400 }, { id: 2, haut: -40 }, { id: 3, haut: 120 }, { id: 4, haut: 600 }];

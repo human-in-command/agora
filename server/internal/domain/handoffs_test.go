@@ -1,0 +1,299 @@
+package domain
+
+import (
+	"strings"
+	"testing"
+	"time"
+	"unicode/utf8"
+)
+
+func TestHandoffLineRequestAndBounds(t *testing.T) {
+	line := HandoffLineRequest("operator", 5)
+	if !strings.Contains(line, "agora help handoff-note") {
+		t.Fatalf("expected agora help handoff-note reference, got %q", line)
+	}
+	if !strings.Contains(line, "5 min") {
+		t.Fatalf("expected delay in line, got %q", line)
+	}
+	if n := utf8.RuneCountInString(line); n > HandoffBreadcrumbMax {
+		t.Fatalf("line length %d exceeds %d: %q", n, HandoffBreadcrumbMax, line)
+	}
+
+	longRequester := strings.Repeat("agent-name-", 30)
+	bounded := HandoffLineRequest(longRequester, 10)
+	if n := utf8.RuneCountInString(bounded); n > HandoffBreadcrumbMax {
+		t.Fatalf("bounded line length %d exceeds %d: %q", n, HandoffBreadcrumbMax, bounded)
+	}
+	if !strings.Contains(bounded, "agora help handoff-note") {
+		t.Fatalf("bounded line lost help reference: %q", bounded)
+	}
+
+	autoLine := HandoffAutoLineRequest(312000, 300000, 5)
+	if !strings.Contains(autoLine, "312 k") || !strings.Contains(autoLine, "300 k") || !strings.Contains(autoLine, "agora help handoff-note") {
+		t.Fatalf("unexpected auto line: %q", autoLine)
+	}
+	if n := utf8.RuneCountInString(autoLine); n > HandoffBreadcrumbMax {
+		t.Fatalf("auto line length %d exceeds %d", n, HandoffBreadcrumbMax)
+	}
+}
+
+func TestHandoffReminderConsignes(t *testing.T) {
+	full := strings.Join([]string{
+		"## My role and posture",
+		"Coordinator.",
+		"## When and how I delegate",
+		"Delegate implementation.",
+		"## Durable instructions from the human",
+		"Keep tests green.",
+	}, "\n")
+	if got := HandoffReminderConsignes(full); got != "" {
+		t.Fatalf("expected no reminder when all 3 headings present, got %q", got)
+	}
+
+	// Numbered headings and varying heading levels are accepted.
+	numbered := strings.Join([]string{
+		"### 1. My role and posture",
+		"## 2) When and how I delegate",
+		"# 3: Durable instructions from the human",
+	}, "\n")
+	if got := HandoffReminderConsignes(numbered); got != "" {
+		t.Fatalf("expected numbered headings to match, got %q", got)
+	}
+
+	// Missing one heading.
+	missingOne := "## My role and posture\n## When and how I delegate\n## In progress\nworking"
+	gotOne := HandoffReminderConsignes(missingOne)
+	if !strings.Contains(gotOne, `"Durable instructions from the human"`) || !strings.Contains(gotOne, "agora help handoff-note") {
+		t.Fatalf("unexpected single-missing reminder: %q", gotOne)
+	}
+	if !strings.Contains(gotOne, "section ") {
+		t.Fatalf("expected singular 'section', got %q", gotOne)
+	}
+
+	// Missing all three headings.
+	gotAll := HandoffReminderConsignes("Just some notes without headings.")
+	if !strings.Contains(gotAll, "sections ") ||
+		!strings.Contains(gotAll, `"My role and posture"`) ||
+		!strings.Contains(gotAll, `"When and how I delegate"`) ||
+		!strings.Contains(gotAll, `"Durable instructions from the human"`) {
+		t.Fatalf("unexpected all-missing reminder: %q", gotAll)
+	}
+}
+
+func TestHandoffMemoryAidLines(t *testing.T) {
+	if lines := HandoffMemoryAidLines(nil); len(lines) != 0 {
+		t.Fatalf("expected empty memory aid for no threads, got %v", lines)
+	}
+	t1 := time.Date(2026, 12, 7, 18, 0, 0, 0, time.UTC)
+	t2 := time.Date(2026, 12, 7, 19, 0, 0, 0, time.UTC)
+	threads := []HandoffThreadInventory{
+		{
+			ID:             10,
+			Subject:        "Older thread",
+			LastActivityAt: &t1,
+			Alone:          true,
+		},
+		{
+			ID:             20,
+			Subject:        "Active work",
+			LastActivityAt: &t2,
+			PinnedDocs:     []HandoffDocSummary{{ID: 1, Kind: "doc", Title: "Spec"}},
+			RequestsForMe:  []HandoffRequestSummary{{ID: 99, From: "coord", State: "open"}},
+			Wakeups:        []HandoffWakeupSummary{{Number: 1, NextFire: "19:30", Text: "check CI"}},
+		},
+	}
+	lines := HandoffMemoryAidLines(threads)
+	if len(lines) == 0 {
+		t.Fatal("expected non-empty memory aid lines")
+	}
+	for _, l := range lines {
+		if n := utf8.RuneCountInString(l); n > HandoffBreadcrumbMax {
+			t.Fatalf("memory aid line exceeds %d runes (%d): %q", HandoffBreadcrumbMax, n, l)
+		}
+	}
+	joined := strings.Join(lines, " ")
+	idx20 := strings.Index(joined, `#20 "Active work"`)
+	idx10 := strings.Index(joined, `#10 "Older thread"`)
+	if idx20 < 0 || idx10 < 0 || idx20 > idx10 {
+		t.Fatalf("expected #20 before #10 (most recent first), got: %q", joined)
+	}
+	if !strings.Contains(joined, "1 pinned") || !strings.Contains(joined, "1 req.") || !strings.Contains(joined, "1 wake.") {
+		t.Fatalf("expected summary tags in memory aid: %q", joined)
+	}
+}
+
+func TestBuildSuccessorInstructionNormalAndEmergency(t *testing.T) {
+	now := time.Date(2026, 12, 7, 19, 0, 0, 0, time.UTC)
+	model := "gemini-4-neon"
+	effort := "high"
+	threads := []HandoffThreadInventory{
+		{
+			ID:             42,
+			Subject:        "Handoff Parity",
+			LastActivityAt: &now,
+			ActivityLabel:  "07/12 19:00",
+			Goal:           "Ship full handoff parity",
+			Participants:   []string{"coord@sentinel"},
+			RequestsForMe:  []HandoffRequestSummary{{ID: 501, From: "coord@sentinel", State: "open"}},
+			RequestsFromMe: []HandoffRequestSummary{{ID: 502, WaitingOn: []string{"worker@sentinel"}}},
+			Wakeups:        []HandoffWakeupSummary{{Number: 1, NextFire: "20:00", Cadence: "every 30m", Text: "check tests"}},
+			PinnedDocs:     []HandoffDocSummary{{ID: 7, Kind: "doc", Title: "Architecture", Version: 2}},
+			ActiveDocs:     []HandoffDocSummary{{ID: 8, Kind: "note", Title: "Scratchpad"}},
+		},
+		{
+			ID:             43,
+			Subject:        "Private scratch",
+			LastActivityAt: &now,
+			Alone:          true,
+		},
+	}
+	recent := map[int64][]HandoffRecentMessage{
+		42: {
+			{ID: 100, TimeLabel: "07/12 18:55", Author: "coord@sentinel", Text: "Please finish lot 2A."},
+			{ID: 101, TimeLabel: "07/12 18:58", Author: "dev@sentinel", Text: "On it."},
+		},
+	}
+	normal := BuildSuccessorInstruction(HandoffInstructionInput{
+		Requester:   "coord@sentinel",
+		OldSession:  "dev@sentinel#abcde",
+		HandoffNote: "## My role and posture\nDev.\n## In progress\nTests.",
+		Threads:     threads,
+		Choice:      &HandoffChoice{Tool: "gemini", Model: &model, Reasoning: &effort},
+		Launched:    []HandoffLaunchedSession{{ActionID: 77, Role: "sub-worker"}},
+		RecentMessages: recent,
+		FallbackCredit: false,
+	})
+	for _, want := range []string{
+		"Handoff brief from dev@sentinel#abcde, requested by coord@sentinel:",
+		`#77 "sub-worker"`,
+		"Chosen for you at handoff: tool gemini, model gemini-4-neon, effort high.",
+		"Successor of dev@sentinel#abcde ready: handoff received, taking over.",
+		"In threads where it was alone (#43)",
+		"## 📌 Pinned documents to read before acting",
+		"`agora document 42 7`",
+		"## ⏰ Scheduled wake-ups (advisory)",
+		"## System inventory of your taken-over threads (most recent first)",
+		"Goal: Ship full handoff parity",
+		"Requests for you: #501 from coord@sentinel (open)",
+		"Requests you are waiting on: #502 → worker@sentinel",
+		`Active documents: note #8 "Scratchpad"`,
+		"Handoff note:",
+		"Please finish lot 2A.",
+	} {
+		if !strings.Contains(normal, want) {
+			t.Errorf("normal instruction missing %q\n--- full ---\n%s", want, normal)
+		}
+	}
+
+	emergency := BuildSuccessorInstruction(HandoffInstructionInput{
+		Requester:      "Agora",
+		OldSession:     "dev@sentinel#abcde",
+		HandoffNote:    "Fallback sheet.",
+		Threads:        threads,
+		RecentMessages: recent,
+		FallbackCredit: true,
+	})
+	for _, want := range []string{
+		"⚠️ EMERGENCY handoff brief (credit exhausted)",
+		"WARNING — emergency takeover after abrupt stop",
+		"Emergency fallback sheet generated by Agora:",
+		"Recent thread history (expanded emergency excerpt provided by Agora)",
+		"Up to the 15 latest messages",
+	} {
+		if !strings.Contains(emergency, want) {
+			t.Errorf("emergency instruction missing %q\n--- full ---\n%s", want, emergency)
+		}
+	}
+}
+
+func TestResolveSuccessorModelEffortAndIsolation(t *testing.T) {
+	// Same tool: inherits model and reasoning.
+	m, r := ResolveSuccessorModelEffort(nil, "claude-opus-5-5", "high", false, "claude-code")
+	if m != "claude-opus-5-5" || r != "high" {
+		t.Fatalf("same-tool inherit = (%q, %q), want (claude-opus-5-5, high)", m, r)
+	}
+
+	// Cross-tool: purges old tool's model and reasoning.
+	m, r = ResolveSuccessorModelEffort(nil, "claude-opus-5-5", "max", true, "gemini")
+	if m != "" || r != "" {
+		t.Fatalf("cross-tool purge = (%q, %q), want empty", m, r)
+	}
+
+	// Cross-tool with explicit model and incompatible effort ("max" not valid on gemini): purges effort.
+	expModel := "gemini-4-neon-high"
+	expMax := "max"
+	m, r = ResolveSuccessorModelEffort(&HandoffChoice{Tool: "gemini", Model: &expModel, Reasoning: &expMax}, "claude-opus-5-5", "max", true, "gemini")
+	if m != "gemini-4-neon-high" || r != "" {
+		t.Fatalf("cross-tool incompatible effort = (%q, %q), want (gemini-4-neon-high, \"\")", m, r)
+	}
+
+	// Isolation: kept on claude-code, purged on tool change to gemini.
+	prev := map[string]any{"isolation": "worktree"}
+	if iso := IsolationForSuccessor(prev, "claude-code", false); iso != "worktree" {
+		t.Fatalf("same-tool isolation = %q, want worktree", iso)
+	}
+	if iso := IsolationForSuccessor(prev, "gemini", true); iso != "" {
+		t.Fatalf("cross-tool isolation = %q, want empty", iso)
+	}
+}
+
+func TestCheckHandoffAttachment(t *testing.T) {
+	if reason := CheckHandoffAttachment(10, 10, 1, 1, "agora", "agora", ""); reason != "" {
+		t.Fatalf("same agent should pass, got %q", reason)
+	}
+	if reason := CheckHandoffAttachment(10, 20, 1, 1, "agora", "agora", ""); reason == "" {
+		t.Fatal("different agent without tool change should be refused")
+	}
+	if reason := CheckHandoffAttachment(10, 20, 1, 1, "agora", "agora", "gemini"); reason != "" {
+		t.Fatalf("cross-tool same machine+repo should pass, got %q", reason)
+	}
+	if reason := CheckHandoffAttachment(10, 20, 1, 2, "agora", "agora", "gemini"); reason == "" {
+		t.Fatal("cross-tool different machine should be refused")
+	}
+	if reason := CheckHandoffAttachment(10, 20, 1, 1, "agora", "other-repo", "gemini"); reason == "" {
+		t.Fatal("cross-tool different repo should be refused")
+	}
+}
+
+func TestEvaluateHandoffReturnAndCooldown(t *testing.T) {
+	base := time.Date(2026, 12, 7, 18, 0, 0, 0, time.UTC)
+	doneH := Handoff{ID: 1, State: HandoffStateDone, DoneAt: &base}
+
+	// Expected before deadline.
+	st := EvaluateHandoffReturn(doneH, nil, base.Add(5*time.Minute), 10)
+	if st == nil || st.State != HandoffReturnExpected {
+		t.Fatalf("expected state 'expected', got %+v", st)
+	}
+
+	// Silent after deadline.
+	st = EvaluateHandoffReturn(doneH, nil, base.Add(11*time.Minute), 10)
+	if st == nil || st.State != HandoffReturnSilent {
+		t.Fatalf("expected state 'silent', got %+v", st)
+	}
+
+	// Returned once successor posts.
+	retAt := base.Add(2 * time.Minute)
+	st = EvaluateHandoffReturn(doneH, &retAt, base.Add(20*time.Minute), 10)
+	if st == nil || st.State != HandoffReturnReturned || st.ReturnedAt == nil || !st.ReturnedAt.Equal(retAt) {
+		t.Fatalf("expected state 'returned', got %+v", st)
+	}
+
+	// 30m AFTER_RETURN guard.
+	if !HandoffReturnCooldownActive(&retAt, &base, retAt.Add(29*time.Minute)) {
+		t.Fatal("expected cooldown active at +29m")
+	}
+	if HandoffReturnCooldownActive(&retAt, &base, retAt.Add(30*time.Minute)) {
+		t.Fatal("expected cooldown expired at +30m")
+	}
+
+	// Soft end 5m guard.
+	if !HandoffSoftEndShouldWait(true, &base, base.Add(4*time.Minute)) {
+		t.Fatal("expected soft end wait while in-turn within 5m")
+	}
+	if HandoffSoftEndShouldWait(true, &base, base.Add(5*time.Minute)) {
+		t.Fatal("expected soft end force after 5m")
+	}
+	if HandoffSoftEndShouldWait(false, &base, base.Add(1*time.Minute)) {
+		t.Fatal("expected immediate end when idle")
+	}
+}

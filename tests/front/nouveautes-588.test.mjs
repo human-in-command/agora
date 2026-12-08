@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
 const chemin = fileURLToPath(new URL(
-  '../../sentinel_agora/v2/static/js/documents-pure.js', import.meta.url));
+  '../../web/js/documents-pure.js', import.meta.url));
 const D = await import(chemin);
 
 const n = (added, modified, remarks, replies) => ({ added, modified, remarks, replies });

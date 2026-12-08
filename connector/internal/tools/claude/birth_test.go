@@ -82,7 +82,7 @@ func TestFixSignalBirth(t *testing.T) {
 	if sig.Action != 1050 {
 		t.Errorf("action : %d", sig.Action)
 	}
-	if len(journal) != 1 || journal[0] != "claude : naissance : action 1050 (CLAUDE_JOB_DIR, job 5ee8c8f2)" {
+	if len(journal) != 1 || journal[0] != "claude : spawn: action 1050 (CLAUDE_JOB_DIR, job 5ee8c8f2)" {
 		t.Errorf("journal : %q", journal)
 	}
 	// Fallback: a job without state, a name of another shape — the session goes

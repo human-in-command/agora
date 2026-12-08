@@ -11,7 +11,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
-const T = await import(fileURLToPath(new URL('../../sentinel_agora/v2/static/js/decks-pure.js', import.meta.url)));
+const T = await import(fileURLToPath(new URL('../../web/js/decks-pure.js', import.meta.url)));
 
 test('le texte rendu : les segments bout à bout, une espace entre deux blocs qui se touchent', () => {
   const m = T.segmentsText([{ t: 'Titre', saut: true }, { t: 'Un ', saut: true }, { t: 'mot', saut: false }, { t: 'a', saut: true }, { t: 'b', saut: true }]);

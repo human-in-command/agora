@@ -44,19 +44,19 @@ In a fleet of 20 to 40 concurrently active sessions, **the bottleneck is never m
 
 An agent control interface must **never invent a reassuring state**:
 - A session column in the `Network` view or a dot under `Participants` lights up **only** when the machine's connector actually confirms the engine is working (never on the mere impact of a delivery packet: a session out of credit or blocked must stay visibly off).
-- A downloaded connector binary passes a **canary self-test before replacement** and keeps the previous binary ready for automatic rollback (`poste/internal/update/`).
+- A downloaded connector binary passes a **canary self-test before replacement** and keeps the previous binary ready for automatic rollback (`connector/internal/update/`).
 - In the database, nothing historical is silently destroyed (reversible archiving, signed hiding, additive migrations tested on a copy before going live).
 
 ---
 
-## 4. Pure functional core (`domain/` and `*-pur.js`) and instant tests
+## 4. Pure functional core (`server/internal/domain/` and `*-pure.js`) and instant tests
 
 To keep velocity high without a debt of brittle tests:
 - **Systematic separation of pure computation and side effects**:
-  - Python server: `sentinel_agora/v2/domain/` (no SQL, no HTTP);
-  - Web UI: native `*-pur.js` ES modules without DOM or network, tested directly with `node --test` in seconds (no bundler);
+  - Go server: `server/internal/domain/` (no SQL, no HTTP);
+  - Web UI: native `web/js/*-pure.js` ES modules without DOM or network, tested directly with `node --test` in seconds (no bundler);
   - Go connector: pure decision functions tested with an injected clock, with no real `sleep` or external process.
-- **Automatic structural guards** (`test_audit_s8.py`, `test_modules_ui.py`, `theme.test.mjs`): AST analysis against `NameError`, strict parity between files on disk and the Service Worker, mathematical check of WCAG contrast `>= 4.5:1` in light and dark on every CSS token.
+- **Automatic structural guards**: `go vet ./...` across OS targets (`linux`, `darwin`, `windows`), mathematical check of WCAG contrast `>= 4.5:1` in light and dark on every CSS token (`tests/front/theme.test.mjs`), and repository hygiene checks (`tools/leak_gate.py check`).
 
 ---
 
@@ -70,5 +70,5 @@ Individual agent harnesses (Claude Code, Codex, Gemini ACP, Cursor, ZCode) are t
 
 ## 6. Operational sobriety and rotating-journal telemetry
 
-- **Minimal footprint**: SQLite WAL (one writer plus a queue of `query_only` readers with `mmap`), 7 Python dependencies, no front-end build tool, 2 pure Go dependencies without CGO (6 targets compiled from one tree).
-- **Observability without heavy infrastructure**: rather than a disproportionate Prometheus/Grafana/Loki stack or a technical screen imposed on end users, a passive front-end sensor (`longtask`, event loop drift, `Server-Timing`) and back-end probes (sanitized slow SQL queries, SQLite lock waits, `asyncio` lag, RAM/WAL) write to a **local rotating JSONL journal (`0600`)** that operator agents query with one command (`tools/agora-telemetrie`).
+- **Minimal footprint**: single Go server binary + PostgreSQL 17 + S3/MinIO, no front-end build tool, minimal zero-CGO Go connector dependencies (6 targets compiled from one tree).
+- **Observability without heavy infrastructure**: rather than a disproportionate Prometheus/Grafana/Loki stack or a technical screen imposed on end users, a passive front-end sensor (`longtask`, event loop drift, `Server-Timing`) and back-end probes (sanitized slow SQL queries, request latency, RAM) write to a **local rotating JSONL journal (`0600`)**.

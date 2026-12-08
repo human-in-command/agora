@@ -7,11 +7,11 @@ import {
   insertAtCursor,
   QUICK_SET,
   canReact,
-} from '../../sentinel_agora/v2/static/js/reactions-pure.js';
+} from '../../web/js/reactions-pure.js';
 import {
   classifyPollMessages,
   createLocalMessage,
-} from '../../sentinel_agora/v2/static/js/shortcuts-pure.js';
+} from '../../web/js/shortcuts-pure.js';
 
 test('JEU_RAPIDE inclut 😘, 😂 et 🔥, recherche bisou et accepte tout émoji Unicode collé', () => {
   const rapides = QUICK_SET.map(([e]) => e);

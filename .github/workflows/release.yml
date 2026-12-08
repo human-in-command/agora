@@ -66,13 +66,13 @@ jobs:
           name: agora-binaries
           path: dist
 
-      - name: Verify binary runs natively (--version, --help)
+      - name: Verify binary runs natively (version --verifier, --help)
         shell: bash
         run: |
           set -eu
           BIN="dist/${{ matrix.binary }}"
           chmod +x "$BIN" 2>/dev/null || true
-          "$BIN" --version
+          "$BIN" version --verifier
           "$BIN" --help > /dev/null
 
   go-binaries:

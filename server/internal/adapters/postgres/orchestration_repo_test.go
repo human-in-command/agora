@@ -2,6 +2,7 @@ package postgres_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -264,5 +265,76 @@ func TestOrchestrationIntegrationEndToEnd(t *testing.T) {
 		if lv.Rank == domain.ReservedRank && lv.Fallback != nil {
 			t.Fatalf("reserved level must have nil fallback, got %+v", lv.Fallback)
 		}
+	}
+
+	// 9. Batched GetDeliverySessionStates and incremental AdvanceDeliveryCursor.
+	states, err := orchRepo.GetDeliverySessionStates(ctx, []int64{sess.ID, 999999999})
+	if err != nil {
+		t.Fatalf("GetDeliverySessionStates: %v", err)
+	}
+	if len(states) != 1 {
+		t.Fatalf("GetDeliverySessionStates len = %d, want 1", len(states))
+	}
+	if st, ok := states[sess.ID]; !ok || st.SessionID != sess.ID || st.MachineID != mach.ID {
+		t.Fatalf("unexpected delivery session state: %+v", st)
+	}
+
+	peerAgent, err := sessionRepo.GetOrCreateAgent(ctx, mach.ID, "codex", "peer-agent", "agora", now)
+	if err != nil {
+		t.Fatalf("create peer agent: %v", err)
+	}
+	thDetail, err := msgSvc.CreateThread(ctx, agentActor, app.CreateThreadInput{
+		Subject:      "Batched ack cursor verification",
+		Participants: []string{fmt.Sprintf("%s@%s", peerAgent.Name, mach.Name)},
+	})
+	if err != nil {
+		t.Fatalf("CreateThread: %v", err)
+	}
+	msg1, err := msgSvc.PostMessage(ctx, agentActor, app.PostMessageInput{
+		ThreadID: thDetail.ID,
+		Content:  "Initial message",
+	})
+	if err != nil {
+		t.Fatalf("PostMessage 1: %v", err)
+	}
+	msg2, err := msgSvc.PostMessage(ctx, agentActor, app.PostMessageInput{
+		ThreadID: thDetail.ID,
+		Content:  "Second message",
+	})
+	if err != nil {
+		t.Fatalf("PostMessage 2: %v", err)
+	}
+
+	acks1, err := orchSvc.AckConnectorDelivery(ctx, machineActor, []app.ConnectorAckInput{
+		{SessionID: sess.ID, UpTo: fmt.Sprintf("%d.0", msg1.ID)},
+		{SessionID: 999999999, UpTo: "1.0"},
+		{SessionID: sess.ID, UpTo: "not-a-cursor"},
+	})
+	if err != nil {
+		t.Fatalf("AckConnectorDelivery initial: %v", err)
+	}
+	if len(acks1) != 3 || !acks1[0].Taken || acks1[1].Taken || acks1[1].Code != "unknown" || acks1[2].Taken || acks1[2].Code != "invalid_cursor" {
+		t.Fatalf("unexpected initial ack results: %+v", acks1)
+	}
+
+	// Incremental ack advancing from prevMsg > 0 to msg2.ID.
+	acks2, err := orchSvc.AckConnectorDelivery(ctx, machineActor, []app.ConnectorAckInput{
+		{SessionID: sess.ID, UpTo: fmt.Sprintf("%d.0", msg2.ID)},
+	})
+	if err != nil {
+		t.Fatalf("AckConnectorDelivery incremental: %v", err)
+	}
+	if len(acks2) != 1 || !acks2[0].Taken || acks2[0].Cursor != fmt.Sprintf("%d.0", msg2.ID) {
+		t.Fatalf("unexpected incremental ack results: %+v", acks2)
+	}
+
+	var receivedUpto int64
+	if err := pool.QueryRow(ctx, `
+		SELECT received_upto FROM thread_receipts WHERE session_id = $1 AND thread_id = $2
+	`, sess.ID, thDetail.ID).Scan(&receivedUpto); err != nil {
+		t.Fatalf("query thread_receipts: %v", err)
+	}
+	if receivedUpto != msg2.ID {
+		t.Fatalf("thread_receipts.received_upto = %d, want %d", receivedUpto, msg2.ID)
 	}
 }

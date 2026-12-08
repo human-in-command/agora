@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
-const dossier = '../../sentinel_agora/v2/static/js/';
+const dossier = '../../web/js/';
 let C; let S;
 try {
   C = await import(fileURLToPath(new URL(dossier + 'paths-pure.js', import.meta.url)));
@@ -52,6 +52,9 @@ cas('former French screen addresses translate to the English ones', () => {
   assert.equal(C.canonicalPath('/postes'), '/machines');
   assert.equal(C.canonicalPath('/enrolements'), '/machines');
   assert.equal(C.canonicalPath('/personnes'), '/people');
+  assert.equal(C.canonicalPath('/teams'), '/people');
+  assert.equal(C.canonicalPath('/equipes'), '/people');
+  assert.equal(C.canonicalPath('/teams/7'), '/people/7');
   assert.equal(C.canonicalPath('/connexions'), '/logins');
   for (const p of ['/', '', '/threads/118', '/machines', '/sessions/machine/x', '/constructor'])
     assert.equal(C.canonicalPath(p), null, p);
@@ -76,8 +79,14 @@ cas('lien interne : même origine, chemin d’écran seulement', () => {
   assert.equal(C.innerPath(o + '/', o), '/');
   assert.equal(C.innerPath(o + '/sessions/machine/x?y=1#z', o), '/sessions/machine/x?y=1#z');
   assert.equal(C.innerPath('https://ailleurs.org/fils/3', o), null);
-  for (const p of ['/api/threads', '/api', '/v2/threads/3/pieces/1', '/static/agora.css', '/sw.js', '/docs'])
+  for (const p of [
+    '/api/threads', '/api', '/v2/threads/3/pieces/1', '/static/agora.css', '/sw.js', '/docs',
+    '/guest', '/guest/abc', '/passerelle', '/passerelle/abc', '/gateway', '/gateway/1',
+    '/healthz', '/readyz', '/metrics',
+  ])
     assert.equal(C.innerPath(o + p, o), null, p);
+  assert.equal(C.innerPath(o + '/admin-token', o), '/admin-token');
+  assert.equal(C.innerPath(o + '/document/3/4', o), '/document/3/4');
   assert.equal(C.innerPath('pas une url', o), null);
 });
 

@@ -1,17 +1,17 @@
 // the presence of a guest in words.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { presenceLine, guestsSig } from '../../sentinel_agora/v2/static/js/guest-presence-pure.js';
+import { presenceLine, guestsSig } from '../../web/js/guest-presence-pure.js';
 
 test('présence de l\'invité', () => {
   assert.equal(presenceLine({ etat: 'active', presence: { etat: 'ecoute', rythme_s: 50, lu_jusqu: 1000 } }).texte,
     'en écoute · relève toutes les ~50 s · a lu jusqu\'au msg 1000');
-  assert.equal(presenceLine({ etat: 'active', presence: { etat: 'muet', depuis_s: 3900 } }).texte, 'muet depuis 1 h 05');
+  assert.equal(presenceLine({ etat: 'active', presence: { etat: 'muet', depuis_s: 3900 } }).texte, 'Dernier appel il y a 1 h 05');
   assert.equal(presenceLine({ state: 'a_activer' }).texte, 'code pas encore utilisé');
 });
 
 test('un rythme sous 5 s ne se dit pas', () => {
-  assert.equal(presenceLine({ etat: 'active', presence: { etat: 'actif', rythme_s: 0 } }).texte, 'actif');
+  assert.equal(presenceLine({ etat: 'active', presence: { etat: 'actif', rythme_s: 0 } }).texte, 'Actif');
 });
 
 test('sigInvites détecte le réveil d’un invité muet et son avance de lecture sans trembler entre deux ticks', () => {

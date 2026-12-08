@@ -176,3 +176,20 @@ func TestTruncateRunes(t *testing.T) {
 		t.Fatalf("TruncateRunes(0) = %q, want empty", got)
 	}
 }
+
+func TestParseAgentTargetSessionCodeSuffix(t *testing.T) {
+	got, ref := ParseAgentTarget("worker@box#ab12c")
+	if ref != nil || got.AgentName != "worker" || got.MachineName != "box" || got.SessionCode != "ab12c" {
+		t.Fatalf("qualified target = %+v, ref=%v", got, ref)
+	}
+	got, ref = ParseAgentTarget("#AB12C")
+	if ref != nil || got.SessionCode != "ab12c" || got.AgentName != "" {
+		t.Fatalf("bare code target = %+v, ref=%v", got, ref)
+	}
+	for _, raw := range []string{"#4935", "worker@box#4935"} {
+		_, ref := ParseAgentTarget(raw)
+		if ref == nil || ref.Code != apiv3.CodeUnreadableAddress || !strings.Contains(ref.WhatToDo, "agora pulse") {
+			t.Fatalf("ParseAgentTarget(%q) refusal = %+v", raw, ref)
+		}
+	}
+}

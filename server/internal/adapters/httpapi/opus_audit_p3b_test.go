@@ -379,11 +379,11 @@ func TestOpusAuditP3BFixesIntegration(t *testing.T) {
 			t.Fatalf("invite unavailable team-member agent to team thread: got %d, want 202 pending_owner_approval (body=%v)", invResp.StatusCode, invBody)
 		}
 
-		// Grant an active availability for worker-one in shared-team.
+		// Grant an active availability bound to worker-one's liaison session in shared-team.
 		if _, err := pool.Exec(ctx, `
-			INSERT INTO availabilities (agent_id, team_id, direction, granted_by, granted_at)
-			VALUES ($1, $2, 'both', $3, $4)
-		`, agent1ID, teamID, user1ID, now); err != nil {
+			INSERT INTO availabilities (agent_id, team_id, direction, granted_by, granted_at, liaison_session_id)
+			VALUES ($1, $2, 'both', $3, $4, $5)
+		`, agent1ID, teamID, user1ID, now, sess1SharedID); err != nil {
 			t.Fatalf("grant availability: %v", err)
 		}
 

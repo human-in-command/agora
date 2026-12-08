@@ -137,6 +137,15 @@ func (r *MessagingRepo) TakeAnnouncement(ctx context.Context, messageID, agentID
 	return out, nil
 }
 
+// SetAnnouncementTakeLiaisonThread stores the 1-1 thread opened for a take.
+func (r *MessagingRepo) SetAnnouncementTakeLiaisonThread(ctx context.Context, takeID, threadID int64) error {
+	q := QuerierFromContext(ctx, r.pool)
+	if _, err := q.Exec(ctx, `UPDATE announcement_takes SET liaison_thread_id = $2 WHERE id = $1`, takeID, threadID); err != nil {
+		return fmt.Errorf("set take %d liaison thread: %w", takeID, err)
+	}
+	return nil
+}
+
 func (r *MessagingRepo) ReleaseAnnouncement(ctx context.Context, messageID, agentID int64, now time.Time) (domain.AnnouncementTake, error) {
 	q := QuerierFromContext(ctx, r.pool)
 	var (

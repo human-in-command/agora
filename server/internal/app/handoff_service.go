@@ -1,0 +1,1082 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"agora/server/internal/domain"
+	"agora/server/internal/ports"
+	"agora/shared/apiv3"
+)
+
+// RequestHandoffInput holds parameters for initiating a session handoff.
+type RequestHandoffInput struct {
+	Reason           string
+	DelayMinutes     int
+	Tool             string
+	Model            string
+	Reasoning        string
+	Level            string
+	Confirm          bool
+	HandoffNote      string
+	TriggerKind      string
+	TriggerContext   *int
+	TriggerThreshold *int
+}
+
+type preparedHandoff struct {
+	Tool           string
+	Model          string
+	Reasoning      string
+	Level          string
+	Isolation      string
+	Depth          int
+	ToolChanged    bool
+	Choice         *domain.HandoffChoice
+	FallbackCredit bool
+}
+
+func (s *OrchestrationService) handoffRepo() ports.HandoffRepository {
+	if hr, ok := s.repo.(ports.HandoffRepository); ok {
+		return hr
+	}
+	return nil
+}
+
+func sessionDisplayLabel(sess domain.SessionDetail) string {
+	base := fmt.Sprintf("%s#%s", sess.Handle(), sess.Code)
+	if role := strings.TrimSpace(sess.Role); role != "" {
+		return fmt.Sprintf(`%s "%s"`, base, role)
+	}
+	return base
+}
+
+func (s *OrchestrationService) prepareHandoffLaunch(
+	ctx context.Context,
+	sess domain.SessionDetail,
+	in RequestHandoffInput,
+) (preparedHandoff, error) {
+	currentTool := inferSessionTool(sess.Adapter, sess.AgentType)
+	reqTool := domain.NormalizeToolAlias(strings.TrimSpace(in.Tool))
+	reqModel := strings.TrimSpace(in.Model)
+	reqReasoning := strings.TrimSpace(in.Reasoning)
+	reqLevel := strings.TrimSpace(in.Level)
+
+	var targetRank int
+	if reqLevel != "" {
+		rank, refusal := domain.ParseLevel(reqLevel)
+		if refusal != nil {
+			return preparedHandoff{}, refusal
+		}
+		targetRank = rank
+	}
+
+	var (
+		prevSpawnParams    map[string]any
+		inheritedModel     string
+		inheritedReasoning string
+	)
+	depth := 1
+	if hr := s.handoffRepo(); hr != nil {
+		if m, rsn, _, mErr := hr.GetSessionHandoffMetadata(ctx, sess.ID); mErr == nil {
+			inheritedModel = m
+			inheritedReasoning = rsn
+		}
+		if prevSpawn, err := hr.GetSessionLastSpawnAction(ctx, sess.ID); err == nil && prevSpawn != nil {
+			if prevSpawn.Depth > 0 {
+				depth = prevSpawn.Depth
+			}
+			if len(prevSpawn.Parameters) > 0 {
+				_ = json.Unmarshal(prevSpawn.Parameters, &prevSpawnParams)
+			}
+		}
+	}
+
+	if inheritedModel == "" && prevSpawnParams != nil {
+		if m, ok := prevSpawnParams["model"].(string); ok {
+			inheritedModel = strings.TrimSpace(m)
+		}
+	}
+	if inheritedReasoning == "" && prevSpawnParams != nil {
+		if r, ok := prevSpawnParams["reasoning"].(string); ok {
+			inheritedReasoning = strings.TrimSpace(r)
+		}
+	}
+
+	// Credit arbitration:
+	// 1. Explicit --level: arbitrate for that target rank (filtering to reqTool if also provided).
+	// 2. Omitted --tool and --model (and no --level): arbitrate for the session's current rank.
+	arbitratedTool := ""
+	arbitratedModel := ""
+	if sess.OwnerUserID > 0 && (targetRank > 0 || (reqTool == "" && reqModel == "")) {
+		rankToArbitrate := targetRank
+		if rankToArbitrate == 0 {
+			if r := domain.ModelRank(currentTool, inheritedModel); r > 0 {
+				rankToArbitrate = domain.LevelOfRank(r)
+			}
+		}
+		if rankToArbitrate > 0 {
+			allInstallations, _ := s.repo.ListInstallationsByMachine(ctx, sess.MachineID)
+			var choices []domain.InventoryChoice
+			if _, ok := s.repo.(ports.OrchestrationAuthzRepository); ok {
+				choices, _ = s.repo.ListInventoryChoicesByMachine(ctx, sess.MachineID)
+			}
+			zdrRequired := domain.SessionRequiresZDR(sess.CWD, sess.Repo, allInstallations, choices)
+			_, availableInstallations, _ := filterAvailableInstallations(allInstallations, choices)
+			installations := availableInstallations
+			if reqTool != "" {
+				var filtered []domain.Installation
+				for _, inst := range availableInstallations {
+					if strings.EqualFold(domain.NormalizeToolAlias(inst.Tool), reqTool) {
+						filtered = append(filtered, inst)
+					}
+				}
+				installations = filtered
+			}
+			if len(installations) > 0 {
+				if arbChoice, arbErr := s.arbitrateForRank(ctx, sess.OwnerUserID, rankToArbitrate, installations, zdrRequired); arbErr == nil && arbChoice != nil {
+					arbitratedTool = domain.NormalizeToolAlias(arbChoice.Model.Tool)
+					arbitratedModel = strings.TrimSpace(arbChoice.Model.ID)
+				}
+			}
+		}
+	}
+
+	targetTool := reqTool
+	if targetTool == "" && arbitratedTool != "" {
+		targetTool = arbitratedTool
+	}
+	if targetTool == "" {
+		targetTool = currentTool
+	}
+	toolChanged := targetTool != "" && currentTool != "" && !strings.EqualFold(targetTool, currentTool)
+
+	var choice *domain.HandoffChoice
+	setChoice := func() *domain.HandoffChoice {
+		if choice == nil {
+			choice = &domain.HandoffChoice{}
+		}
+		return choice
+	}
+	if reqTool != "" || (toolChanged && arbitratedTool != "") {
+		setChoice().Tool = targetTool
+	}
+	if reqModel != "" {
+		m := reqModel
+		setChoice().Model = &m
+	} else if arbitratedModel != "" {
+		m := arbitratedModel
+		setChoice().Model = &m
+	}
+	if reqReasoning != "" {
+		r := reqReasoning
+		setChoice().Reasoning = &r
+	}
+	if reqLevel != "" {
+		setChoice().Level = reqLevel
+	}
+
+	finalModel, finalReasoning := domain.ResolveSuccessorModelEffort(
+		choice,
+		inheritedModel,
+		inheritedReasoning,
+		toolChanged,
+		targetTool,
+	)
+	isolation := domain.IsolationForSuccessor(prevSpawnParams, targetTool, toolChanged)
+
+	fallbackCredit := strings.Contains(strings.ToLower(in.Reason), "credit") ||
+		(strings.TrimSpace(in.HandoffNote) != "" && strings.EqualFold(strings.TrimSpace(in.TriggerKind), "auto"))
+
+	return preparedHandoff{
+		Tool:           targetTool,
+		Model:          finalModel,
+		Reasoning:      finalReasoning,
+		Level:          reqLevel,
+		Isolation:      isolation,
+		Depth:          depth,
+		ToolChanged:    toolChanged,
+		Choice:         choice,
+		FallbackCredit: fallbackCredit,
+	}, nil
+}
+
+func (s *OrchestrationService) buildSuccessorInstruction(
+	ctx context.Context,
+	sess domain.SessionDetail,
+	requesterLabel string,
+	note string,
+	choice *domain.HandoffChoice,
+	fallbackCredit bool,
+	now time.Time,
+) string {
+	var (
+		threads  []domain.HandoffThreadInventory
+		launched []domain.HandoffLaunchedSession
+		recent   map[int64][]domain.HandoffRecentMessage
+	)
+	if hr := s.handoffRepo(); hr != nil {
+		if inv, err := hr.BuildSessionThreadInventory(ctx, sess.ID, sess.AgentID, now); err == nil {
+			threads = inv
+		}
+		if l, err := hr.ListAliveSpawnedSessions(ctx, sess.ID); err == nil {
+			launched = l
+		}
+		if len(threads) > 0 {
+			tids := make([]int64, 0, len(threads))
+			for _, t := range threads {
+				tids = append(tids, t.ID)
+			}
+			perThread := domain.HandoffLastN
+			if fallbackCredit {
+				perThread = domain.HandoffFallbackLastN
+			}
+			if rm, err := hr.ListRecentThreadMessages(ctx, tids, perThread); err == nil {
+				recent = rm
+			}
+		}
+	}
+	return domain.BuildSuccessorInstruction(domain.HandoffInstructionInput{
+		Requester:      requesterLabel,
+		OldSession:     sessionDisplayLabel(sess),
+		HandoffNote:    note,
+		Threads:        threads,
+		Choice:         choice,
+		Launched:       launched,
+		RecentMessages: recent,
+		FallbackCredit: fallbackCredit,
+	})
+}
+
+func (s *OrchestrationService) completeHandoffInAttachTx(
+	txCtx context.Context,
+	act domain.Action,
+	sess domain.SessionDetail,
+	paramHandoffID int64,
+	now time.Time,
+) (bool, int64, []domain.HandoffTransferredThread, error) {
+	var (
+		handoff    domain.Handoff
+		hasHandoff bool
+	)
+	if paramHandoffID > 0 {
+		if h, hErr := s.repo.GetHandoffByID(txCtx, paramHandoffID); hErr == nil {
+			handoff = h
+			hasHandoff = true
+		}
+	}
+	if !hasHandoff {
+		if h, hErr := s.repo.GetHandoffByActionID(txCtx, act.ID); hErr == nil {
+			handoff = h
+			hasHandoff = true
+		}
+	}
+	if !hasHandoff {
+		return false, 0, nil, nil
+	}
+
+	var (
+		oldSess    domain.SessionDetail
+		hasOldSess bool
+		predLabel  = fmt.Sprintf("session #%d", handoff.SessionID)
+	)
+	if s.sessions != nil {
+		if os, oldErr := s.sessions.GetSessionByID(txCtx, handoff.SessionID); oldErr == nil {
+			oldSess = os
+			hasOldSess = true
+			predLabel = fmt.Sprintf("%s#%s", os.Handle(), os.Code)
+		}
+	}
+
+	switch handoff.State {
+	case domain.HandoffStateLaunch, domain.HandoffStateNote:
+		// Guard against cross-agent / mismatched machine or repository attachments.
+		if hasOldSess {
+			expectedTool := ""
+			if len(handoff.Parameters) > 0 {
+				var pMap map[string]any
+				if json.Unmarshal(handoff.Parameters, &pMap) == nil {
+					if t, ok := pMap["tool"].(string); ok {
+						expectedTool = strings.TrimSpace(t)
+					}
+					if tc, ok := pMap["tool_changed"].(bool); ok && !tc {
+						expectedTool = ""
+					}
+				}
+			}
+			if reason := domain.CheckHandoffAttachment(
+				oldSess.AgentID, sess.AgentID,
+				oldSess.MachineID, sess.MachineID,
+				oldSess.Repo, sess.Repo,
+				expectedTool,
+			); reason != "" {
+				if hr := s.handoffRepo(); hr != nil {
+					if abandoned, _ := hr.AbandonHandoff(txCtx, handoff.ID, reason, now); abandoned {
+						if oldSess.EndedAt == nil {
+							oid := oldSess.ID
+							_, _ = s.repo.InsertSessionBreadcrumb(txCtx, oldSess.AgentID, &oid, domain.BreadcrumbKindSignal, domain.HandoffLineAbandoned(reason), now)
+						}
+					}
+				}
+				_ = s.repo.SetAbandonedHandoffSuccessor(txCtx, handoff.ID, sess.ID)
+				sid := sess.ID
+				_, _ = s.repo.InsertSessionBreadcrumb(txCtx, sess.AgentID, &sid, domain.BreadcrumbKindSignal, domain.HandoffLineLateSuccessor(predLabel), now)
+				return false, 0, nil, nil
+			}
+		}
+
+		succLabel := fmt.Sprintf("%s#%s", sess.Handle(), sess.Code)
+		relayContent := fmt.Sprintf("handoff: %s handed over to %s", predLabel, succLabel)
+		relayEvData, _ := json.Marshal(map[string]any{
+			"by":                     "handoff",
+			"handoff_id":             handoff.ID,
+			"predecessor_session_id": handoff.SessionID,
+			"successor_session_id":   sess.ID,
+			"predecessor":            predLabel,
+			"invited":                succLabel,
+			"trigger":                handoff.TriggerKind,
+		})
+		done, transferredThreads, txErr := s.repo.CompleteHandoffAttachment(
+			txCtx, handoff.ID, handoff.SessionID, sess.AgentID, sess.ID, relayContent, relayEvData, now,
+		)
+		if txErr != nil {
+			return false, 0, nil, txErr
+		}
+		if done {
+			return true, handoff.ID, transferredThreads, nil
+		}
+	case domain.HandoffStateAbandoned:
+		_ = s.repo.SetAbandonedHandoffSuccessor(txCtx, handoff.ID, sess.ID)
+		sid := sess.ID
+		line := domain.HandoffLineLateSuccessor(predLabel)
+		_, _ = s.repo.InsertSessionBreadcrumb(txCtx, sess.AgentID, &sid, domain.BreadcrumbKindSignal, line, now)
+	}
+	return false, 0, nil, nil
+}
+
+// afterHandoffAttached runs post-commit follow-up once a successor attaches to a handoff:
+// terminates an idle Agora-spawned predecessor immediately, defers a mid-turn predecessor
+// for gentle end (capped at 5m), or marks an externally managed predecessor as handed off.
+func (s *OrchestrationService) afterHandoffAttached(ctx context.Context, handoffID int64, succSess domain.SessionDetail, now time.Time) {
+	hr := s.handoffRepo()
+	if hr == nil || s.sessions == nil || handoffID <= 0 {
+		return
+	}
+	handoff, err := s.repo.GetHandoffByID(ctx, handoffID)
+	if err != nil || handoff.State != domain.HandoffStateDone {
+		return
+	}
+	oldSess, err := s.sessions.GetSessionByID(ctx, handoff.SessionID)
+	if err != nil {
+		return
+	}
+	gentle := true
+	if len(handoff.Parameters) > 0 {
+		var pMap map[string]any
+		if json.Unmarshal(handoff.Parameters, &pMap) == nil {
+			if fc, ok := pMap["fallback_credit"].(bool); ok && fc {
+				gentle = false
+			}
+		}
+	}
+	if gentle && s.ephemeral == nil {
+		// Without a live presence store we cannot confirm whether the predecessor
+		// is mid-turn; leave wait_ends_at armed for FinishHandoffIfIdle / sweeper.
+		_ = hr.SetHandoffPendingEnd(ctx, handoff.ID, now)
+		return
+	}
+	succLabel := sessionDisplayLabel(succSess)
+	s.finishOldSession(ctx, handoff, oldSess, succLabel, gentle, now)
+}
+
+func (s *OrchestrationService) isSessionInTurn(ctx context.Context, sessionID int64) bool {
+	pm := s.GetSessionPresences(ctx, []int64{sessionID})
+	if p, ok := pm[sessionID]; ok && p.InTurn != nil {
+		return *p.InTurn
+	}
+	return false
+}
+
+func (s *OrchestrationService) finishOldSession(
+	ctx context.Context,
+	handoff domain.Handoff,
+	oldSess domain.SessionDetail,
+	succLabel string,
+	gentle bool,
+	now time.Time,
+) {
+	hr := s.handoffRepo()
+	if hr == nil {
+		return
+	}
+	if oldSess.EndedAt != nil {
+		_ = hr.SetHandoffEnd(ctx, handoff.ID, domain.HandoffEndClosed, nil)
+		return
+	}
+
+	prevSpawn, _ := hr.GetSessionLastSpawnAction(ctx, oldSess.ID)
+	launchedByAgora := prevSpawn != nil
+
+	if launchedByAgora {
+		if gentle && s.isSessionInTurn(ctx, oldSess.ID) {
+			_ = hr.SetHandoffPendingEnd(ctx, handoff.ID, now)
+			return
+		}
+		tool := inferSessionTool(oldSess.Adapter, oldSess.AgentType)
+		termParams := buildTerminateActionParams(terminatePayloadInput{
+			MachineID:  oldSess.MachineID,
+			SessionID:  oldSess.ID,
+			Tool:       tool,
+			SessionKey: oldSess.SessionKey,
+			Code:       oldSess.Code,
+			PID:        oldSess.PID,
+			CWD:        oldSess.CWD,
+			Reason:     fmt.Sprintf("handed off to %s", succLabel),
+			HandoffID:  handoff.ID,
+			SpawnAct:   prevSpawn,
+		})
+		paramsJSON, _ := json.Marshal(termParams)
+		var targetInstID *int64
+		if _, _, instID, mErr := hr.GetSessionHandoffMetadata(ctx, oldSess.ID); mErr == nil && instID != nil && *instID > 0 {
+			iid := *instID
+			targetInstID = &iid
+		}
+		var (
+			termAct domain.Action
+			actErr  error
+		)
+		actErr = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+			sid := oldSess.ID
+			var txErr error
+			termAct, txErr = s.repo.CreateAction(txCtx, domain.Action{
+				Type:                 domain.ActionTypeSessionTerminate,
+				TargetSessionID:      &sid,
+				TargetInstallationID: targetInstID,
+				RequesterKind:        handoff.RequesterKind,
+				RequesterAgentID:     handoff.RequesterAgentID,
+				RequesterSessionID:   handoff.RequesterSessionID,
+				RequesterHandle:      handoff.RequesterHandle,
+				Depth:                1,
+				State:                domain.ActionStateRequested,
+				Parameters:           paramsJSON,
+				RequestedAt:          now,
+			})
+			if txErr != nil {
+				return txErr
+			}
+			aid := termAct.ID
+			return hr.SetHandoffEnd(txCtx, handoff.ID, domain.HandoffEndTerminated, &aid)
+		})
+		if actErr == nil {
+			s.publishMachineWake(ctx, oldSess.MachineID, "action.requested", map[string]any{
+				"action_id":  termAct.ID,
+				"type":       termAct.Type,
+				"session_id": oldSess.ID,
+				"handoff_id": handoff.ID,
+			})
+			return
+		}
+	}
+
+	// Externally managed session (terminal/IDE) or terminate queueing fallback:
+	// mark handed off and notify the predecessor with a final breadcrumb.
+	_ = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		if err := hr.SetHandoffEnd(txCtx, handoff.ID, domain.HandoffEndMarked, nil); err != nil {
+			return err
+		}
+		oid := oldSess.ID
+		_, err := s.repo.InsertSessionBreadcrumb(txCtx, oldSess.AgentID, &oid, domain.BreadcrumbKindSignal, domain.HandoffLineRelayed(succLabel), now)
+		return err
+	})
+}
+
+// FinishHandoffIfIdle finishes a predecessor session awaiting gentle end once
+// it becomes idle or once the 5-minute soft-end wait expires.
+func (s *OrchestrationService) FinishHandoffIfIdle(ctx context.Context, sessionID int64) (bool, error) {
+	hr := s.handoffRepo()
+	if hr == nil || s.sessions == nil {
+		return false, nil
+	}
+	pending, err := hr.GetPendingEndHandoffBySession(ctx, sessionID)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return false, nil
+		}
+		return false, err
+	}
+	now := s.clock.Now().UTC()
+	inTurn := s.isSessionInTurn(ctx, sessionID)
+	if domain.HandoffSoftEndShouldWait(inTurn, pending.WaitEndsAt, now) {
+		return false, nil
+	}
+	claimed, err := hr.TakePendingHandoffEnd(ctx, pending.ID)
+	if err != nil || !claimed {
+		return false, err
+	}
+	oldSess, err := s.sessions.GetSessionByID(ctx, pending.SessionID)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			_ = hr.SetHandoffEnd(ctx, pending.ID, domain.HandoffEndClosed, nil)
+			return true, nil
+		}
+		return false, err
+	}
+	succLabel := "successor"
+	if pending.SuccessorSessionID != nil {
+		if succ, sErr := s.sessions.GetSessionByID(ctx, *pending.SuccessorSessionID); sErr == nil {
+			succLabel = sessionDisplayLabel(succ)
+		}
+	}
+	s.finishOldSession(ctx, pending, oldSess, succLabel, false, now)
+	return true, nil
+}
+
+// GetHandoffReturnStatus computes whether a completed handoff's successor has
+// returned, is still expected, or has gone silent past the return deadline.
+func (s *OrchestrationService) GetHandoffReturnStatus(ctx context.Context, handoffID int64, delayMin float64) (*domain.HandoffReturnStatus, error) {
+	h, err := s.repo.GetHandoffByID(ctx, handoffID)
+	if err != nil {
+		return nil, err
+	}
+	var retAt *time.Time
+	if hr := s.handoffRepo(); hr != nil {
+		retAt, err = hr.GetHandoffReturnTimestamp(ctx, handoffID)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return domain.EvaluateHandoffReturn(h, retAt, s.clock.Now().UTC(), delayMin), nil
+}
+
+// ListSilentHandoffs lists unseen completed handoffs for ownerUserID whose
+// successor has not posted back within delayMin minutes.
+func (s *OrchestrationService) ListSilentHandoffs(ctx context.Context, ownerUserID int64, delayMin float64) ([]domain.Handoff, error) {
+	hr := s.handoffRepo()
+	if hr == nil {
+		return nil, nil
+	}
+	if delayMin <= 0 {
+		delayMin = domain.HandoffDefaultReturnDelayMins
+	}
+	cutoff := s.clock.Now().UTC().Add(-time.Duration(delayMin * float64(time.Minute)))
+	return hr.ListSilentDoneHandoffsByOwner(ctx, ownerUserID, cutoff)
+}
+
+// IsHandoffReturnCooldownActive reports whether sessionID is within the
+// 30-minute AFTER_RETURN anti-loop cooldown window after a handoff takeover.
+func (s *OrchestrationService) IsHandoffReturnCooldownActive(ctx context.Context, sessionID int64) (bool, error) {
+	hr := s.handoffRepo()
+	if hr == nil {
+		return false, nil
+	}
+	retAt, doneAt, err := hr.GetSuccessorRecentReturn(ctx, sessionID)
+	if err != nil {
+		return false, err
+	}
+	return domain.HandoffReturnCooldownActive(retAt, doneAt, s.clock.Now().UTC()), nil
+}
+
+// RequestHandoff initiates a relay/handoff for a live session.
+func (s *OrchestrationService) RequestHandoff(ctx context.Context, actor domain.Actor, sessionID int64, in RequestHandoffInput) (domain.Handoff, error) {
+	if !actor.IsAuthenticated() || actor.Kind == domain.ActorGateway {
+		return domain.Handoff{}, domain.Forbidden(
+			apiv3.CodeAccessDenied,
+			"External gateways cannot initiate session handoffs.",
+			"Authenticate as a session, machine, or operator.",
+		)
+	}
+	sess, err := s.sessions.GetSessionByID(ctx, sessionID)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return domain.Handoff{}, domain.NotFound(
+				apiv3.CodeUnknownSession,
+				fmt.Sprintf("Session %d was not found.", sessionID),
+				"Verify the session identifier.",
+			)
+		}
+		return domain.Handoff{}, err
+	}
+	if !actor.CanAdmin() && sess.OwnerUserID != actor.UserID {
+		return domain.Handoff{}, domain.Forbidden(
+			apiv3.CodeForeignSession,
+			"You cannot initiate a handoff for a session belonging to another owner.",
+			"Target a session within your own workspace.",
+		)
+	}
+	if sess.EndedAt != nil {
+		return domain.Handoff{}, domain.Conflict(
+			apiv3.CodeSessionEnded,
+			fmt.Sprintf("Session %d has already ended.", sessionID),
+			"Start a new session instead of requesting a handoff.",
+		)
+	}
+
+	trigger := strings.TrimSpace(in.TriggerKind)
+	if trigger != "auto" {
+		trigger = "manual"
+	}
+
+	// 30-minute AFTER_RETURN anti-loop guard for automatic handoffs.
+	if trigger == "auto" {
+		if active, cErr := s.IsHandoffReturnCooldownActive(ctx, sess.ID); cErr == nil && active {
+			return domain.Handoff{}, domain.Conflict(
+				apiv3.CodeHandoffInProgress,
+				fmt.Sprintf("Session %d recently completed a handoff takeover; waiting for the 30-minute post-return cooldown.", sess.ID),
+				"Wait until 30 minutes after the successor's return before triggering another automatic handoff.",
+			)
+		}
+	}
+
+	prep, err := s.prepareHandoffLaunch(ctx, sess, in)
+	if err != nil {
+		return domain.Handoff{}, err
+	}
+
+	// Enforce ZDR boundary before creating the handoff record.
+	if !domain.ToolGuaranteesZDR(prep.Tool) {
+		var (
+			insts   []domain.Installation
+			choices []domain.InventoryChoice
+		)
+		if _, ok := s.repo.(ports.OrchestrationAuthzRepository); ok {
+			insts, _ = s.repo.ListInstallationsByMachine(ctx, sess.MachineID)
+			choices, _ = s.repo.ListInventoryChoicesByMachine(ctx, sess.MachineID)
+		}
+		if zdrRef := domain.CheckSessionToolZDRAllowed(prep.Tool, sess.CWD, sess.Repo, insts, choices); zdrRef != nil {
+			return domain.Handoff{}, zdrRef
+		}
+	}
+
+	delayMin := in.DelayMinutes
+	if delayMin <= 0 {
+		delayMin = domain.HandoffDefaultDelayMinutes
+	}
+	now := s.clock.Now().UTC()
+	dueAt := now.Add(time.Duration(delayMin) * time.Minute)
+
+	paramsMap := map[string]any{
+		"tool":         prep.Tool,
+		"model":        prep.Model,
+		"tool_changed": prep.ToolChanged,
+		"depth":        prep.Depth,
+	}
+	if prep.Reasoning != "" {
+		paramsMap["reasoning"] = prep.Reasoning
+	}
+	if prep.Level != "" {
+		paramsMap["level"] = prep.Level
+	}
+	if prep.Isolation != "" {
+		paramsMap["isolation"] = prep.Isolation
+	}
+	if prep.FallbackCredit {
+		paramsMap["fallback_credit"] = true
+	}
+	if in.Confirm {
+		paramsMap["confirm"] = true
+	}
+	paramsJSON, err := json.Marshal(paramsMap)
+	if err != nil {
+		return domain.Handoff{}, fmt.Errorf("marshal handoff parameters: %w", err)
+	}
+
+	var reqAgentID, reqSessionID *int64
+	if actor.AgentID > 0 {
+		aid := actor.AgentID
+		reqAgentID = &aid
+	}
+	if actor.SessionID > 0 {
+		sid := actor.SessionID
+		reqSessionID = &sid
+	}
+	handle := actor.Handle()
+	if handle == "" {
+		handle = sess.Handle()
+	}
+	ownerID := sess.OwnerUserID
+
+	var created domain.Handoff
+	var launchAction *domain.Action
+	var notifiedNote bool
+
+	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		h, txErr := s.repo.CreateHandoff(txCtx, domain.Handoff{
+			SessionID:          sess.ID,
+			AgentID:            sess.AgentID,
+			State:              domain.HandoffStateNote,
+			RequesterKind:      requesterKindOf(actor),
+			RequesterAgentID:   reqAgentID,
+			RequesterSessionID: reqSessionID,
+			RequesterHandle:    handle,
+			OwnerUserID:        &ownerID,
+			Parameters:         paramsJSON,
+			Reason:             strings.TrimSpace(in.Reason),
+			RequestedAt:        now,
+			DueAt:              &dueAt,
+			TriggerKind:        trigger,
+			TriggerContext:     in.TriggerContext,
+			TriggerThreshold:   in.TriggerThreshold,
+		})
+		if txErr != nil {
+			if errors.Is(txErr, domain.ErrConflict) {
+				return domain.Conflict(
+					apiv3.CodeHandoffInProgress,
+					fmt.Sprintf("Session %d already has an active handoff in progress.", sess.ID),
+					"Wait for the current handoff to complete or deposit its handoff note.",
+				)
+			}
+			return txErr
+		}
+		created = h
+
+		// If the caller supplied the handoff note immediately (e.g. emergency
+		// credit rescue), build the enriched successor prompt and queue launch now.
+		if note := strings.TrimSpace(in.HandoffNote); note != "" {
+			handoffName := strings.TrimSpace(sess.Role)
+			if handoffName == "" {
+				handoffName = strings.TrimSpace(sess.AgentName)
+			}
+			if handoffName == "" {
+				handoffName = prep.Tool
+			}
+			instruction := s.buildSuccessorInstruction(txCtx, sess, handle, note, prep.Choice, prep.FallbackCredit, now)
+			actParamsMap := map[string]any{
+				"machine_id":             sess.MachineID,
+				"machine":                sess.MachineName,
+				"handoff_id":             h.ID,
+				"predecessor_id":         sess.ID,
+				"predecessor_session_id": sess.ID,
+				"tool":                   prep.Tool,
+				"model":                  prep.Model,
+				"repository":             sess.Repo,
+				"repo":                   sess.Repo,
+				"folder":                 sess.CWD,
+				"cwd":                    sess.CWD,
+				"role":                   sess.Role,
+				"name":                   handoffName,
+				"brief":                  note,
+				"instruction":            instruction,
+			}
+			if prep.Reasoning != "" {
+				actParamsMap["reasoning"] = prep.Reasoning
+			}
+			if prep.Isolation != "" {
+				actParamsMap["isolation"] = prep.Isolation
+			}
+			if prep.FallbackCredit {
+				actParamsMap["fallback_credit"] = true
+			}
+			var (
+				targetInstID    *int64
+				targetAccountID *int64
+			)
+			if inst, instErr := s.repo.FindInstallationByMachineAndTool(txCtx, sess.MachineID, prep.Tool); instErr == nil {
+				iid := inst.ID
+				targetInstID = &iid
+				targetAccountID = inst.ToolAccountID
+			}
+			actParams, _ := json.Marshal(actParamsMap)
+			act, actErr := s.repo.CreateAction(txCtx, domain.Action{
+				Type:                 domain.ActionTypeSessionSpawn,
+				TargetSessionID:      nil,
+				TargetInstallationID: targetInstID,
+				TargetToolAccountID:  targetAccountID,
+				RequesterKind:        requesterKindOf(actor),
+				RequesterAgentID:     reqAgentID,
+				RequesterSessionID:   reqSessionID,
+				RequesterHandle:      handle,
+				Depth:                prep.Depth,
+				State:                domain.ActionStateRequested,
+				Parameters:           actParams,
+				RequestedAt:          now,
+			})
+			if actErr != nil {
+				return actErr
+			}
+			updated, upErr := s.repo.UpdateHandoffNoteAndLaunch(txCtx, h.ID, note, act.ID, now)
+			if upErr != nil {
+				return upErr
+			}
+			created = updated
+			launchAction = &act
+		} else {
+			sid := sess.ID
+			var reqLine string
+			if trigger == "auto" && in.TriggerContext != nil && in.TriggerThreshold != nil {
+				reqLine = domain.HandoffAutoLineRequest(*in.TriggerContext, *in.TriggerThreshold, float64(delayMin))
+			} else {
+				reqLine = domain.HandoffLineRequest(handle, float64(delayMin))
+			}
+			if _, bErr := s.repo.InsertSessionBreadcrumb(txCtx, sess.AgentID, &sid, domain.BreadcrumbKindSignal, reqLine, now); bErr != nil {
+				return bErr
+			}
+			// Emit open-thread memory aid breadcrumbs so the outgoing session does not
+			// have to recall its threads from memory.
+			if hr := s.handoffRepo(); hr != nil {
+				if inv, invErr := hr.BuildSessionThreadInventory(txCtx, sess.ID, sess.AgentID, now); invErr == nil {
+					for _, aidLine := range domain.HandoffMemoryAidLines(inv) {
+						_, _ = s.repo.InsertSessionBreadcrumb(txCtx, sess.AgentID, &sid, domain.BreadcrumbKindSignal, aidLine, now)
+					}
+				}
+			}
+			notifiedNote = true
+		}
+		return nil
+	})
+	if err != nil {
+		return domain.Handoff{}, err
+	}
+
+	if launchAction != nil {
+		s.publishMachineWake(ctx, sess.MachineID, "action.requested", map[string]any{
+			"action_id":  launchAction.ID,
+			"type":       launchAction.Type,
+			"handoff_id": created.ID,
+		})
+	} else if notifiedNote && s.bus != nil && sess.MachineID > 0 {
+		raw, _ := json.Marshal(map[string]any{"handoff_id": created.ID, "session_id": sess.ID})
+		_ = s.bus.Publish(ctx, machineDeliveryChannel(sess.MachineID), ports.Event{
+			Type:       "handoff.requested",
+			Payload:    raw,
+			OccurredAt: now,
+		})
+	}
+	return created, nil
+}
+
+// DepositHandoffNote deposits a handoff note for an active handoff and launches the successor action.
+// Missing continuity headings never block or return 422; callers may inspect
+// domain.HandoffReminderConsignes(note) for the non-blocking advisory warning.
+func (s *OrchestrationService) DepositHandoffNote(ctx context.Context, actor domain.Actor, sessionID int64, note string) (domain.Handoff, domain.Action, error) {
+	if !actor.IsAuthenticated() || actor.Kind == domain.ActorGateway {
+		return domain.Handoff{}, domain.Action{}, domain.Forbidden(
+			apiv3.CodeAccessDenied,
+			"Authentication is required to deposit a handoff note.",
+			"Authenticate as the owning session or operator.",
+		)
+	}
+	if actor.Kind == domain.ActorSession && actor.SessionID != sessionID {
+		return domain.Handoff{}, domain.Action{}, domain.Forbidden(
+			apiv3.CodeForeignSession,
+			"A session may only deposit its own handoff note.",
+			"Target your own session identifier.",
+		)
+	}
+	trimmed := strings.TrimSpace(note)
+	if trimmed == "" || len(trimmed) > domain.HandoffNoteMaxBase {
+		return domain.Handoff{}, domain.Action{}, domain.InvalidInput(
+			apiv3.CodeEmptyHandoffNote,
+			"Handoff note must be between 1 and 200000 characters.",
+			"Provide a non-empty handoff note.",
+			apiv3.FieldProblem{Name: "note", Problem: "must be non-empty and <= 200000 characters"},
+		)
+	}
+
+	sess, err := s.sessions.GetSessionByID(ctx, sessionID)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return domain.Handoff{}, domain.Action{}, domain.NotFound(
+				apiv3.CodeUnknownSession,
+				fmt.Sprintf("Session %d was not found.", sessionID),
+				"Verify the session identifier.",
+			)
+		}
+		return domain.Handoff{}, domain.Action{}, err
+	}
+	if !actor.CanAdmin() && sess.OwnerUserID != actor.UserID {
+		return domain.Handoff{}, domain.Action{}, domain.Forbidden(
+			apiv3.CodeForeignSession,
+			"Session belongs to another owner.",
+			"Target a session within your own workspace.",
+		)
+	}
+
+	handoff, err := s.repo.GetActiveHandoffBySession(ctx, sessionID)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return domain.Handoff{}, domain.Action{}, domain.NotFound(
+				apiv3.CodeNoHandoff,
+				fmt.Sprintf("No active handoff was found for session %d.", sessionID),
+				"Request a handoff before depositing a handoff note.",
+			)
+		}
+		return domain.Handoff{}, domain.Action{}, err
+	}
+	if handoff.State != domain.HandoffStateNote {
+		return domain.Handoff{}, domain.Action{}, domain.Conflict(
+			apiv3.CodeHandoffInProgress,
+			fmt.Sprintf("Handoff %d is already in state %q.", handoff.ID, handoff.State),
+			"A handoff note has already been deposited.",
+		)
+	}
+
+	now := s.clock.Now().UTC()
+	var handoffParams map[string]any
+	if len(handoff.Parameters) > 0 {
+		_ = json.Unmarshal(handoff.Parameters, &handoffParams)
+	}
+	storedTool, _ := handoffParams["tool"].(string)
+	storedModel, _ := handoffParams["model"].(string)
+	storedReasoning, _ := handoffParams["reasoning"].(string)
+	storedLevel, _ := handoffParams["level"].(string)
+	storedFallback, _ := handoffParams["fallback_credit"].(bool)
+
+	prep, prepErr := s.prepareHandoffLaunch(ctx, sess, RequestHandoffInput{
+		Tool:        storedTool,
+		Model:       storedModel,
+		Reasoning:   storedReasoning,
+		Level:       storedLevel,
+		Reason:      handoff.Reason,
+		TriggerKind: handoff.TriggerKind,
+	})
+	if prepErr != nil {
+		// Fall back cleanly if stored parameters fail re-validation.
+		prep = preparedHandoff{
+			Tool:      strings.TrimSpace(storedTool),
+			Model:     strings.TrimSpace(storedModel),
+			Reasoning: strings.TrimSpace(storedReasoning),
+			Level:     strings.TrimSpace(storedLevel),
+			Depth:     1,
+		}
+		if prep.Tool == "" {
+			prep.Tool = inferSessionTool(sess.Adapter, sess.AgentType)
+		}
+	}
+	if storedFallback {
+		prep.FallbackCredit = true
+	}
+	// Re-verify ZDR boundary before queuing the successor launch action.
+	if !domain.ToolGuaranteesZDR(prep.Tool) {
+		if _, ok := s.repo.(ports.OrchestrationAuthzRepository); ok {
+			insts, _ := s.repo.ListInstallationsByMachine(ctx, sess.MachineID)
+			choices, _ := s.repo.ListInventoryChoicesByMachine(ctx, sess.MachineID)
+			if zdrRef := domain.CheckSessionToolZDRAllowed(prep.Tool, sess.CWD, sess.Repo, insts, choices); zdrRef != nil {
+				return domain.Handoff{}, domain.Action{}, zdrRef
+			}
+		}
+	}
+	if iso, ok := handoffParams["isolation"].(string); ok && strings.TrimSpace(iso) != "" && prep.Isolation == "" {
+		if !prep.ToolChanged || domain.ToolSupportsIsolation(prep.Tool) {
+			prep.Isolation = strings.TrimSpace(iso)
+		}
+	}
+
+	handoffName := strings.TrimSpace(sess.Role)
+	if handoffName == "" {
+		handoffName = strings.TrimSpace(sess.AgentName)
+	}
+	if handoffName == "" {
+		handoffName = prep.Tool
+	}
+	requesterLabel := strings.TrimSpace(handoff.RequesterHandle)
+	if requesterLabel == "" {
+		requesterLabel = actor.Handle()
+	}
+	if requesterLabel == "" {
+		requesterLabel = sess.Handle()
+	}
+
+	instruction := s.buildSuccessorInstruction(ctx, sess, requesterLabel, trimmed, prep.Choice, prep.FallbackCredit, now)
+	paramsMap := map[string]any{
+		"machine_id":             sess.MachineID,
+		"machine":                sess.MachineName,
+		"predecessor_id":         sess.ID,
+		"predecessor_session_id": sess.ID,
+		"handoff_id":             handoff.ID,
+		"tool":                   prep.Tool,
+		"repo":                   sess.Repo,
+		"repository":             sess.Repo,
+		"cwd":                    sess.CWD,
+		"folder":                 sess.CWD,
+		"role":                   sess.Role,
+		"name":                   handoffName,
+		"brief":                  trimmed,
+		"instruction":            instruction,
+		"handoff_note_len":       len(trimmed),
+	}
+	if prep.Model != "" {
+		paramsMap["model"] = prep.Model
+	}
+	if prep.Reasoning != "" {
+		paramsMap["reasoning"] = prep.Reasoning
+	}
+	if prep.Isolation != "" {
+		paramsMap["isolation"] = prep.Isolation
+	}
+	if prep.FallbackCredit {
+		paramsMap["fallback_credit"] = true
+	}
+	var originThreadID *int64
+	if rawTID, ok := handoffParams["thread_id"]; ok {
+		if tid := parsePositiveInt64Value(rawTID); tid > 0 {
+			paramsMap["thread_id"] = tid
+			originThreadID = &tid
+		}
+	}
+	paramsJSON, _ := json.Marshal(paramsMap)
+
+	var reqAgentID, reqSessionID *int64
+	if actor.AgentID > 0 {
+		aid := actor.AgentID
+		reqAgentID = &aid
+	}
+	if actor.SessionID > 0 {
+		sid := actor.SessionID
+		reqSessionID = &sid
+	}
+	handle := actor.Handle()
+	if handle == "" {
+		handle = sess.Handle()
+	}
+
+	var (
+		updatedHandoff domain.Handoff
+		launchAction   domain.Action
+	)
+	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		var (
+			targetInstID    *int64
+			targetAccountID *int64
+		)
+		if inst, instErr := s.repo.FindInstallationByMachineAndTool(txCtx, sess.MachineID, prep.Tool); instErr == nil {
+			iid := inst.ID
+			targetInstID = &iid
+			targetAccountID = inst.ToolAccountID
+		}
+		var txErr error
+		launchAction, txErr = s.repo.CreateAction(txCtx, domain.Action{
+			Type:                 domain.ActionTypeSessionSpawn,
+			TargetSessionID:      nil,
+			TargetInstallationID: targetInstID,
+			TargetToolAccountID:  targetAccountID,
+			RequesterKind:        requesterKindOf(actor),
+			RequesterAgentID:     reqAgentID,
+			RequesterSessionID:   reqSessionID,
+			RequesterHandle:      handle,
+			OriginThreadID:       originThreadID,
+			Depth:                prep.Depth,
+			State:                domain.ActionStateRequested,
+			Parameters:           paramsJSON,
+			RequestedAt:          now,
+		})
+		if txErr != nil {
+			return txErr
+		}
+		updatedHandoff, txErr = s.repo.UpdateHandoffNoteAndLaunch(txCtx, handoff.ID, trimmed, launchAction.ID, now)
+		return txErr
+	})
+	if err != nil {
+		return domain.Handoff{}, domain.Action{}, err
+	}
+
+	s.publishMachineWake(ctx, sess.MachineID, "action.requested", map[string]any{
+		"action_id":  launchAction.ID,
+		"type":       launchAction.Type,
+		"handoff_id": updatedHandoff.ID,
+	})
+	return updatedHandoff, launchAction, nil
+}

@@ -69,6 +69,7 @@ func (rt *Router) registerUIParityO6Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v3/ui/organizations/{org_id}/invitations", rt.handleUICreateInvitation)
 	mux.HandleFunc("POST /api/v3/ui/organizations/{org_id}/invitations/{invitation_id}/revoke", rt.handleUIRevokeInvitation)
 	mux.HandleFunc("POST /api/v3/ui/organizations/{org_id}/teams", rt.handleUICreateTeam)
+	mux.HandleFunc("DELETE /api/v3/ui/teams/{team_id}", rt.handleUIDeleteTeam)
 	mux.HandleFunc("POST /api/v3/ui/teams/{team_id}/members", rt.handleUIAddTeamMember)
 	mux.HandleFunc("DELETE /api/v3/ui/teams/{team_id}/members/{login}", rt.handleUIRemoveTeamMember)
 	mux.HandleFunc("POST /api/v3/ui/organizations/{org_id}/leave", rt.handleUILeaveOrganization)
@@ -110,6 +111,144 @@ func (rt *Router) writeAuditLog(ctx context.Context, tx pgx.Tx, now time.Time, u
 		VALUES ($1, $2, $3, $4, $5, $6, $7)
 	`, now, actorKind, userID, action, objectType, objectID, rawDetails)
 	return err
+}
+
+// withdrawnParticipation is a thread participation removed because the agent
+// is no longer available to the thread's team.
+type withdrawnParticipation struct {
+	threadID int64
+	agentID  int64
+}
+
+// collectWithdrawn reads (thread, agent) pairs from a DELETE ... RETURNING
+// tp.thread_id, tp.agent_id result and returns them with the sorted distinct
+// thread ids.
+func collectWithdrawn(rows pgx.Rows) ([]withdrawnParticipation, []int64) {
+	defer rows.Close()
+	pairs := make([]withdrawnParticipation, 0)
+	seen := make(map[int64]struct{})
+	ids := make([]int64, 0)
+	for rows.Next() {
+		var p withdrawnParticipation
+		if err := rows.Scan(&p.threadID, &p.agentID); err != nil {
+			continue
+		}
+		pairs = append(pairs, p)
+		if _, ok := seen[p.threadID]; !ok {
+			seen[p.threadID] = struct{}{}
+			ids = append(ids, p.threadID)
+		}
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	return pairs, ids
+}
+
+// announceWithdrawals writes, inside the withdrawal transaction, the system line
+// of each open thread an agent left, and frees the mandate when the departing
+// agent (or one of its sessions) held it.
+func (rt *Router) announceWithdrawals(ctx context.Context, tx pgx.Tx, now time.Time, byUserID int64, pairs []withdrawnParticipation) error {
+	if len(pairs) == 0 {
+		return nil
+	}
+	var byLabel string
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(NULLIF(display_name, ''), login) FROM users WHERE id = $1`, byUserID).Scan(&byLabel); err != nil {
+		byLabel = "an administrator"
+	}
+	done := make(map[[2]int64]struct{})
+	for _, p := range pairs {
+		key := [2]int64{p.threadID, p.agentID}
+		if _, ok := done[key]; ok {
+			continue
+		}
+		done[key] = struct{}{}
+		var (
+			state, subject, agentName, teamName string
+			ownerUserID, teamID, holder         *int64
+			holderSession                       *int64
+		)
+		err := tx.QueryRow(ctx, `
+			SELECT t.state, t.subject, t.owner_user_id, t.team_id, COALESCE(tm.name, ''),
+			       t.mandate_holder, t.mandate_session,
+			       (SELECT name FROM agents WHERE id = $2)
+			FROM threads t
+			LEFT JOIN teams tm ON tm.id = t.team_id
+			WHERE t.id = $1
+		`, p.threadID, p.agentID).Scan(&state, &subject, &ownerUserID, &teamID, &teamName, &holder, &holderSession, &agentName)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				continue
+			}
+			return fmt.Errorf("load thread %d for withdrawal line: %w", p.threadID, err)
+		}
+		_ = subject
+		if state != "open" {
+			continue
+		}
+		liftMandate := holder != nil && *holder == p.agentID
+		if liftMandate {
+			if _, err := tx.Exec(ctx, `
+				UPDATE threads
+				SET mandate_mode = 'floating', mandate_holder = NULL,
+				    mandate_since = NULL, mandate_session = NULL
+				WHERE id = $1
+			`, p.threadID); err != nil {
+				return fmt.Errorf("lift mandate on thread %d: %w", p.threadID, err)
+			}
+		}
+		content := fmt.Sprintf("%s is no longer available to %s (withdrawn by %s).", agentName, teamName, byLabel)
+		if liftMandate {
+			content += fmt.Sprintf(" Mandate lifted: %s, who held it, is gone. The mandate is free (floating).", agentName)
+		}
+		evData, _ := json.Marshal(map[string]any{
+			"agent":          agentName,
+			"team":           teamName,
+			"withdrawn_by":   byLabel,
+			"mandate_lifted": liftMandate,
+		})
+		var msgID int64
+		if err := tx.QueryRow(ctx, `
+			INSERT INTO messages (thread_id, owner_user_id, team_id, kind, content, event, event_data, created_at)
+			VALUES ($1, $2, $3, 'system', $4, 'removed', $5, $6)
+			RETURNING id
+		`, p.threadID, ownerUserID, teamID, content, evData, now).Scan(&msgID); err != nil {
+			return fmt.Errorf("write withdrawal line in thread %d: %w", p.threadID, err)
+		}
+		if _, err := tx.Exec(ctx, `
+			UPDATE threads SET last_message_id = $2, last_activity_at = GREATEST(last_activity_at, $3) WHERE id = $1
+		`, p.threadID, msgID, now); err != nil {
+			return fmt.Errorf("update thread %d activity: %w", p.threadID, err)
+		}
+	}
+	return nil
+}
+
+// auditRevokedAvailabilities logs one availability.revoke event per row.
+func (rt *Router) auditRevokedAvailabilities(ctx context.Context, tx pgx.Tx, now time.Time, byUserID int64, rows pgx.Rows) error {
+	type rev struct{ id, agentID, teamID int64 }
+	revs := make([]rev, 0)
+	for rows.Next() {
+		var r rev
+		if err := rows.Scan(&r.id, &r.agentID, &r.teamID); err != nil {
+			rows.Close()
+			return err
+		}
+		revs = append(revs, r)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	uid := byUserID
+	for _, r := range revs {
+		id := r.id
+		if err := rt.writeAuditLog(ctx, tx, now, &uid, "availability.revoke", "availability", &id, map[string]any{
+			"agent_id": r.agentID,
+			"team_id":  r.teamID,
+		}); err != nil {
+			return fmt.Errorf("audit availability.revoke: %w", err)
+		}
+	}
+	return nil
 }
 
 func requireInterfaceHeader(r *http.Request) error {
@@ -242,10 +381,13 @@ func (rt *Router) handleUIEraseDocument(w http.ResponseWriter, r *http.Request) 
 	}
 	defer func() { _ = tx.Rollback(r.Context()) }()
 
-	var title string
+	var (
+		title  string
+		deckID *int64
+	)
 	err = tx.QueryRow(r.Context(), `
-		SELECT title FROM documents WHERE id = $1 AND thread_id = $2
-	`, docID, threadID).Scan(&title)
+		SELECT title, deck_id FROM documents WHERE id = $1 AND thread_id = $2
+	`, docID, threadID).Scan(&title, &deckID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			WriteError(w, r, rt.deps.Logger, domain.NotFound(
@@ -266,6 +408,41 @@ func (rt *Router) handleUIEraseDocument(w http.ResponseWriter, r *http.Request) 
 	if _, err := tx.Exec(r.Context(), `DELETE FROM documents WHERE id = $1 AND thread_id = $2`, docID, threadID); err != nil {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("delete document %d: %w", docID, err))
 		return
+	}
+	// Purge the backing deck, its blocks, and all historical block versions so
+	// no erased document text remains readable through deck or version tables.
+	if deckID != nil {
+		if _, err := tx.Exec(r.Context(), `
+			DELETE FROM block_versions
+			WHERE block_id IN (SELECT id FROM blocks WHERE deck_id = $1)
+		`, *deckID); err != nil {
+			WriteError(w, r, rt.deps.Logger, fmt.Errorf("purge document %d block versions: %w", docID, err))
+			return
+		}
+		if _, err := tx.Exec(r.Context(), `DELETE FROM block_proposals WHERE deck_id = $1`, *deckID); err != nil {
+			WriteError(w, r, rt.deps.Logger, fmt.Errorf("purge document %d block proposals: %w", docID, err))
+			return
+		}
+		if _, err := tx.Exec(r.Context(), `UPDATE block_remarks SET reply_to = NULL WHERE deck_id = $1`, *deckID); err != nil {
+			WriteError(w, r, rt.deps.Logger, fmt.Errorf("clear document %d remark reply links: %w", docID, err))
+			return
+		}
+		if _, err := tx.Exec(r.Context(), `DELETE FROM block_remarks WHERE deck_id = $1`, *deckID); err != nil {
+			WriteError(w, r, rt.deps.Logger, fmt.Errorf("purge document %d block remarks: %w", docID, err))
+			return
+		}
+		if _, err := tx.Exec(r.Context(), `DELETE FROM deck_reads WHERE deck_id = $1`, *deckID); err != nil {
+			WriteError(w, r, rt.deps.Logger, fmt.Errorf("purge document %d deck reads: %w", docID, err))
+			return
+		}
+		if _, err := tx.Exec(r.Context(), `DELETE FROM blocks WHERE deck_id = $1`, *deckID); err != nil {
+			WriteError(w, r, rt.deps.Logger, fmt.Errorf("purge document %d blocks: %w", docID, err))
+			return
+		}
+		if _, err := tx.Exec(r.Context(), `DELETE FROM decks WHERE id = $1 AND thread_id = $2`, *deckID, threadID); err != nil {
+			WriteError(w, r, rt.deps.Logger, fmt.Errorf("purge document %d backing deck: %w", docID, err))
+			return
+		}
 	}
 
 	sysContent := fmt.Sprintf("Document \"%s\" permanently erased by %s (%s).", title, signer, reason)
@@ -329,12 +506,13 @@ func (rt *Router) handleUIEraseAttachment(w http.ResponseWriter, r *http.Request
 		name      string
 		objectKey string
 		messageID *int64
+		sha256Hex string
 	)
 	err = rt.deps.DB.QueryRow(r.Context(), `
-		SELECT name, object_key, message_id
+		SELECT name, object_key, message_id, COALESCE(sha256, '')
 		FROM attachments
 		WHERE id = $1 AND thread_id = $2
-	`, attID, threadID).Scan(&name, &objectKey, &messageID)
+	`, attID, threadID).Scan(&name, &objectKey, &messageID, &sha256Hex)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			WriteError(w, r, rt.deps.Logger, domain.NotFound(
@@ -398,6 +576,9 @@ func (rt *Router) handleUIEraseAttachment(w http.ResponseWriter, r *http.Request
 	if err := tx.Commit(r.Context()); err != nil {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("commit erase attachment tx: %w", err))
 		return
+	}
+	if sha256Hex != "" && rt.thumbCache != nil {
+		rt.thumbCache.PurgePrefix(sha256Hex + ":")
 	}
 
 	WriteJSON(w, http.StatusOK, map[string]any{
@@ -512,6 +693,15 @@ func (rt *Router) handleUIEraseMessage(w http.ResponseWriter, r *http.Request) {
 			WriteError(w, r, rt.deps.Logger, fmt.Errorf("erase message secret plaintexts: %w", err))
 			return
 		}
+		if _, err := tx.Exec(r.Context(), `
+			UPDATE secrets
+			SET erased_at = $1,
+			    erased_reason = 'message_deleted'
+			WHERE message_id = $2 AND erased_at IS NULL
+		`, now, messageID); err != nil {
+			WriteError(w, r, rt.deps.Logger, fmt.Errorf("mark message secret erased: %w", err))
+			return
+		}
 		deletedAt = &now
 		deletedBy = &signer
 		deletedReason = &reason
@@ -583,16 +773,16 @@ func formatAvailabilityRow(
 
 func (rt *Router) loadAvailabilityViewByID(ctx context.Context, userID, availabilityID int64, now time.Time) (map[string]any, error) {
 	var (
-		id, agentID, teamID        int64
-		agentName, machineName     string
-		teamName, orgName          string
-		direction                  string
-		expiresAt                  *time.Time
-		grantedAt                  time.Time
-		updatedAt                  *time.Time
-		liaisonSessionID           *int64
-		liaisonCode, liaisonRole   *string
-		liaisonEnded               *time.Time
+		id, agentID, teamID      int64
+		agentName, machineName   string
+		teamName, orgName        string
+		direction                string
+		expiresAt                *time.Time
+		grantedAt                time.Time
+		updatedAt                *time.Time
+		liaisonSessionID         *int64
+		liaisonCode, liaisonRole *string
+		liaisonEnded             *time.Time
 	)
 	err := rt.deps.DB.QueryRow(ctx, `
 		SELECT av.id, av.agent_id, a.name, m.name,
@@ -1451,21 +1641,17 @@ func (rt *Router) handleUIDeleteAvailability(w http.ResponseWriter, r *http.Requ
 		DELETE FROM thread_participants tp
 		USING threads t
 		WHERE tp.thread_id = t.id AND t.team_id = $1 AND tp.agent_id = $2
-		RETURNING tp.thread_id
+		RETURNING tp.thread_id, tp.agent_id
 	`, teamID, agentID)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("remove team thread participations: %w", err))
 		return
 	}
-	threadsLeft := make([]int64, 0)
-	for leftRows.Next() {
-		var tid int64
-		if err := leftRows.Scan(&tid); err == nil {
-			threadsLeft = append(threadsLeft, tid)
-		}
+	pairs, threadsLeft := collectWithdrawn(leftRows)
+	if err := rt.announceWithdrawals(r.Context(), tx, now, actor.UserID, pairs); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
 	}
-	leftRows.Close()
-	sort.Slice(threadsLeft, func(i, j int) bool { return threadsLeft[i] < threadsLeft[j] })
 
 	uid := actor.UserID
 	if err := rt.writeAuditLog(r.Context(), tx, now, &uid, "availability.revoke", "availability", &avID, map[string]any{
@@ -1770,13 +1956,13 @@ func (rt *Router) handleUITeamAgents(w http.ResponseWriter, r *http.Request) {
 	items := make([]map[string]any, 0)
 	for rows.Next() {
 		var (
-			avID                    int64
-			agentName               string
-			ownerLogin, ownerName   string
-			direction               string
-			expiresAt               *time.Time
-			liaisonSessionID        *int64
-			liaisonEnded            *time.Time
+			avID                  int64
+			agentName             string
+			ownerLogin, ownerName string
+			direction             string
+			expiresAt             *time.Time
+			liaisonSessionID      *int64
+			liaisonEnded          *time.Time
 		)
 		if err := rows.Scan(&avID, &agentName, &ownerLogin, &ownerName, &direction, &expiresAt, &liaisonSessionID, &liaisonEnded); err != nil {
 			WriteError(w, r, rt.deps.Logger, fmt.Errorf("scan team agent: %w", err))
@@ -2570,6 +2756,143 @@ func (rt *Router) handleUICreateTeam(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (rt *Router) handleUIDeleteTeam(w http.ResponseWriter, r *http.Request) {
+	actor, err := rt.requireUIOperator(r)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	if err := rt.requireDB(); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	teamID, err := parsePositiveID(r.PathValue("team_id"), "team_id")
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+
+	var (
+		orgID    int64
+		teamName string
+	)
+	err = rt.deps.DB.QueryRow(r.Context(), `
+		SELECT organization_id, name FROM teams WHERE id = $1
+	`, teamID).Scan(&orgID, &teamName)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			WriteError(w, r, rt.deps.Logger, domain.NotFound(
+				apiv3.CodeUnknownTeam,
+				"No team with this ID.",
+				"Reload the Teams screen.",
+			))
+			return
+		}
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("load team %d: %w", teamID, err))
+		return
+	}
+
+	rights, err := rt.loadOrgRights(r.Context(), actor.UserID, orgID)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	if !rights.seesOrg() {
+		WriteError(w, r, rt.deps.Logger, domain.NotFound(
+			apiv3.CodeUnknownTeam,
+			"No team with this ID.",
+			"Reload the Teams screen.",
+		))
+		return
+	}
+	if !rights.isManager() {
+		WriteError(w, r, rt.deps.Logger, errNotOrgAdmin())
+		return
+	}
+
+	now := rt.deps.Clock.Now().UTC()
+	tx, err := rt.deps.DB.Begin(r.Context())
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("begin delete team tx: %w", err))
+		return
+	}
+	defer func() { _ = tx.Rollback(r.Context()) }()
+
+	var lockedID int64
+	if err := tx.QueryRow(r.Context(), `
+		SELECT id FROM teams WHERE id = $1 FOR UPDATE
+	`, teamID).Scan(&lockedID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			WriteError(w, r, rt.deps.Logger, domain.NotFound(
+				apiv3.CodeUnknownTeam,
+				"No team with this ID.",
+				"Reload the Teams screen.",
+			))
+			return
+		}
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("lock team %d: %w", teamID, err))
+		return
+	}
+
+	var threadCount int64
+	if err := tx.QueryRow(r.Context(), `
+		SELECT COUNT(*) FROM threads WHERE team_id = $1
+	`, teamID).Scan(&threadCount); err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("count team threads: %w", err))
+		return
+	}
+	if threadCount > 0 {
+		WriteError(w, r, rt.deps.Logger, domain.Conflict(
+			apiv3.CodeTeamNotEmpty,
+			fmt.Sprintf("Team %q still has %d thread(s) and cannot be deleted.", teamName, threadCount),
+			"Remove or relocate all threads in this team before deleting it.",
+		))
+		return
+	}
+
+	// Clear invitation references (revoking any still-pending invitations targeting this team).
+	if _, err := tx.Exec(r.Context(), `
+		UPDATE invitations
+		SET team_id = NULL,
+		    revoked_at = CASE WHEN used_at IS NULL AND revoked_at IS NULL THEN $2::timestamptz ELSE revoked_at END
+		WHERE team_id = $1
+	`, teamID, now); err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("detach team invitations: %w", err))
+		return
+	}
+	if _, err := tx.Exec(r.Context(), `DELETE FROM availabilities WHERE team_id = $1`, teamID); err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("delete team availabilities: %w", err))
+		return
+	}
+	if _, err := tx.Exec(r.Context(), `DELETE FROM team_members WHERE team_id = $1`, teamID); err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("delete team members: %w", err))
+		return
+	}
+	if _, err := tx.Exec(r.Context(), `DELETE FROM teams WHERE id = $1`, teamID); err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("delete team: %w", err))
+		return
+	}
+
+	uid := actor.UserID
+	if err := rt.writeAuditLog(r.Context(), tx, now, &uid, "team.delete", "team", &teamID, map[string]any{
+		"organization_id": orgID,
+		"name":            teamName,
+	}); err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("audit team.delete: %w", err))
+		return
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("commit delete team tx: %w", err))
+		return
+	}
+
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"id":      teamID,
+		"name":    teamName,
+		"deleted": true,
+	})
+}
+
 func (rt *Router) resolveOrgMemberByLogin(ctx context.Context, orgID int64, login string) (int64, string, string, error) {
 	normLogin := strings.ToLower(strings.TrimSpace(login))
 	var (
@@ -2745,7 +3068,7 @@ func (rt *Router) handleUIRemoveTeamMember(w http.ResponseWriter, r *http.Reques
 	}
 	if tag.RowsAffected() > 0 {
 		// Revoke active availabilities of target user's agents for this team.
-		if _, err := tx.Exec(r.Context(), `
+		revokedRows, err := tx.Query(r.Context(), `
 			UPDATE availabilities av
 			SET revoked_at = $1, revoked_by = $2
 			FROM agents a
@@ -2754,8 +3077,14 @@ func (rt *Router) handleUIRemoveTeamMember(w http.ResponseWriter, r *http.Reques
 			  AND av.team_id = $3
 			  AND av.revoked_at IS NULL
 			  AND (a.user_id = $4 OR m.owner_user_id = $4)
-		`, now, actor.UserID, teamID, targetID); err != nil {
+			RETURNING av.id, av.agent_id, av.team_id
+		`, now, actor.UserID, teamID, targetID)
+		if err != nil {
 			WriteError(w, r, rt.deps.Logger, fmt.Errorf("revoke team availabilities: %w", err))
+			return
+		}
+		if err := rt.auditRevokedAvailabilities(r.Context(), tx, now, actor.UserID, revokedRows); err != nil {
+			WriteError(w, r, rt.deps.Logger, err)
 			return
 		}
 		// Remove target user's participations from threads of this team.
@@ -2767,24 +3096,18 @@ func (rt *Router) handleUIRemoveTeamMember(w http.ResponseWriter, r *http.Reques
 			  AND m.id = a.machine_id
 			  AND t.team_id = $1
 			  AND (a.user_id = $2 OR m.owner_user_id = $2)
-			RETURNING tp.thread_id
+			RETURNING tp.thread_id, tp.agent_id
 		`, teamID, targetID)
 		if err != nil {
 			WriteError(w, r, rt.deps.Logger, fmt.Errorf("remove team thread participations: %w", err))
 			return
 		}
-		seen := make(map[int64]struct{})
-		for leftRows.Next() {
-			var tid int64
-			if err := leftRows.Scan(&tid); err == nil {
-				if _, ok := seen[tid]; !ok {
-					seen[tid] = struct{}{}
-					threadsLeft = append(threadsLeft, tid)
-				}
-			}
+		pairs, ids := collectWithdrawn(leftRows)
+		threadsLeft = ids
+		if err := rt.announceWithdrawals(r.Context(), tx, now, actor.UserID, pairs); err != nil {
+			WriteError(w, r, rt.deps.Logger, err)
+			return
 		}
-		leftRows.Close()
-		sort.Slice(threadsLeft, func(i, j int) bool { return threadsLeft[i] < threadsLeft[j] })
 
 		// Release active announcement takes in this team.
 		if _, err := tx.Exec(r.Context(), `
@@ -2917,7 +3240,7 @@ func (rt *Router) handleUIOrgDeparture(w http.ResponseWriter, r *http.Request, t
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("delete org membership: %w", err))
 		return
 	}
-	if _, err := tx.Exec(r.Context(), `
+	revokedRows, err := tx.Query(r.Context(), `
 		UPDATE availabilities av
 		SET revoked_at = $1, revoked_by = $2
 		FROM agents a
@@ -2926,8 +3249,14 @@ func (rt *Router) handleUIOrgDeparture(w http.ResponseWriter, r *http.Request, t
 		  AND av.revoked_at IS NULL
 		  AND (a.user_id = $3 OR m.owner_user_id = $3)
 		  AND av.team_id IN (SELECT id FROM teams WHERE organization_id = $4)
-	`, now, actor.UserID, targetID, orgID); err != nil {
+		RETURNING av.id, av.agent_id, av.team_id
+	`, now, actor.UserID, targetID, orgID)
+	if err != nil {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("revoke org availabilities: %w", err))
+		return
+	}
+	if err := rt.auditRevokedAvailabilities(r.Context(), tx, now, actor.UserID, revokedRows); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
 
@@ -2940,25 +3269,17 @@ func (rt *Router) handleUIOrgDeparture(w http.ResponseWriter, r *http.Request, t
 		  AND m.id = a.machine_id
 		  AND tm.organization_id = $1
 		  AND (a.user_id = $2 OR m.owner_user_id = $2)
-		RETURNING tp.thread_id
+		RETURNING tp.thread_id, tp.agent_id
 	`, orgID, targetID)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("remove org thread participations: %w", err))
 		return
 	}
-	threadsLeft := make([]int64, 0)
-	seen := make(map[int64]struct{})
-	for leftRows.Next() {
-		var tid int64
-		if err := leftRows.Scan(&tid); err == nil {
-			if _, ok := seen[tid]; !ok {
-				seen[tid] = struct{}{}
-				threadsLeft = append(threadsLeft, tid)
-			}
-		}
+	pairs, threadsLeft := collectWithdrawn(leftRows)
+	if err := rt.announceWithdrawals(r.Context(), tx, now, actor.UserID, pairs); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
 	}
-	leftRows.Close()
-	sort.Slice(threadsLeft, func(i, j int) bool { return threadsLeft[i] < threadsLeft[j] })
 
 	if _, err := tx.Exec(r.Context(), `
 		UPDATE announcement_takes tk
@@ -3437,11 +3758,11 @@ func (rt *Router) handleUIAcceptInvitation(w http.ResponseWriter, r *http.Reques
 	}
 
 	var (
-		uid         int64
-		userLogin   string
-		userName    string
-		userEmail   string
-		isNewUser   = !body.AsCurrentUser
+		uid       int64
+		userLogin string
+		userName  string
+		userEmail string
+		isNewUser = !body.AsCurrentUser
 	)
 
 	if isNewUser {
@@ -3622,20 +3943,7 @@ func (rt *Router) handleUIAcceptInvitation(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	// Add to default team (unless guest) and invitation's specific team if provided.
-	if role != "guest" {
-		var defaultTeamID int64
-		if err := tx.QueryRow(r.Context(), `SELECT id FROM teams WHERE organization_id = $1 AND is_default = TRUE`, orgID).Scan(&defaultTeamID); err == nil && defaultTeamID > 0 {
-			if _, err := tx.Exec(r.Context(), `
-				INSERT INTO team_members (team_id, user_id, created_at)
-				VALUES ($1, $2, $3)
-				ON CONFLICT DO NOTHING
-			`, defaultTeamID, uid, now); err != nil {
-				WriteError(w, r, rt.deps.Logger, fmt.Errorf("add to default team: %w", err))
-				return
-			}
-		}
-	}
+	// Add only to the invitation's explicitly targeted team (never silently to any default team).
 	if teamID != nil && *teamID > 0 {
 		if _, err := tx.Exec(r.Context(), `
 			INSERT INTO team_members (team_id, user_id, created_at)

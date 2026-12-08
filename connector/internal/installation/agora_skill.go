@@ -28,9 +28,6 @@ type NamedSkill struct {
 	Name   string // claude
 	Label  string // Claude Code
 	Folder string // ~/.claude/skills/agora
-	// Cleaned: the tool's own cleanup already removes on its own a link to
-	// the repository at this place (Claude Code, `sentinel-agora`): no note.
-	Cleaned bool
 }
 
 // MinimalSkillMark: the line of the skill the installer used to set; on
@@ -62,8 +59,8 @@ func identityInBody(contents string) bool {
 
 // V1Skill: does the content of a SKILL.md describe the v1 API? It names one
 // of its routes, or prescribes the identity in the body of the message. A
-// skill that names /v2/ or /api/v3/ routes is not one (the old `sentinel-agora` says "il
-// n'y a plus de /conversations" and can quote "author" to forbid it);
+// skill that names /v2/ or /api/v3/ routes is not one (an old v2 skill may say
+// "il n'y a plus de /conversations" and quote "author" to forbid it);
 // neither is the minimal skill.
 func V1Skill(contents string) bool {
 	if minimalSkillMarkRe.MatchString(contents) || strings.Contains(contents, "/v2/") ||
@@ -158,18 +155,17 @@ func readSkill(folder string) (string, bool) {
 }
 
 // detectSkill: a v1 `agora` skill of the tool, its files listed one by one
-// (WalkDir does not follow links). Read only. Also an `agora` or
-// `sentinel-agora` skill that contains a pattern of the old Agora
-// (stale.Patterns) — the `sentinel-agora` of one laptop quotes `/v2/` next
-// to `agora-hook` and `~/.config/agora/token`, which V1Skill lets pass. A
-// SKILL.md without a pattern or v1 mark is never proposed.
+// (WalkDir does not follow links). Read only. Also an `agora` skill that
+// contains a pattern of the old Agora (stale.Patterns) — an old v2 skill may
+// quote `/v2/` next to `agora-hook` and `~/.config/agora/token`, which V1Skill
+// lets pass. A SKILL.md without a pattern or v1 mark is never proposed.
 func detectSkill(s NamedSkill, a *LegacyInstall) {
 	st, err := os.Lstat(s.Folder)
 	if err != nil {
 		return
 	}
 	if st.Mode()&os.ModeSymlink != 0 {
-		if target, err := os.Readlink(s.Folder); err == nil && !(s.Cleaned && repositoryLink(s.Folder, target)) {
+		if target, err := os.Readlink(s.Folder); err == nil {
 			a.Notes = append(a.Notes, fmt.Sprintf("%s kept: symlink (to %s), never followed; remove manually if it describes the old API", s.Folder, target))
 		}
 		return
@@ -265,37 +261,15 @@ func toolSkills(l []contract.Tool) []NamedSkill {
 	return out
 }
 
-// LegacySkills: where to look for a v1 skill, besides the tools' `agora`
-// folder: the names `agora` and `sentinel-agora` (the old name of the skill
-// served by the v1 onboarding) in the skill folders of the tools whose skill
-// the v1 onboarding wrote, and only those: Claude Code (`~/.claude/skills`,
-// `claude`: "" if it is not there) and Cursor (`~/.cursor/skills`). Codex,
+// LegacySkills: where to look for a v1/v2 `agora` skill, besides the tools
+// implementing contract.AgoraSkill: Cursor (`~/.cursor/skills/agora`). Codex,
 // Gemini…: no path attested in the code or the documentation, so nothing.
 // Detection only.
-func LegacySkills(home, claude, claudeLabel string) []NamedSkill {
-	var out []NamedSkill
-	if claude != "" {
-		out = append(out, NamedSkill{Name: "claude", Label: claudeLabel, Folder: filepath.Join(filepath.Dir(claude), "sentinel-agora"), Cleaned: true})
+func LegacySkills(home string) []NamedSkill {
+	if home == "" {
+		return nil
 	}
-	if home != "" {
-		for _, n := range []string{"agora", "sentinel-agora"} {
-			out = append(out, NamedSkill{Name: "cursor", Label: "Cursor", Folder: filepath.Join(home, ".cursor", "skills", n)})
-		}
-	}
-	return out
-}
-
-// repositoryLink: link `p` is broken or points into the Agora service of the
-// repository: what Claude Code's cleanup removes on its own, without a note.
-func repositoryLink(p, target string) bool {
-	if _, err := os.Stat(p); err != nil {
-		return true
-	}
-	abs := target
-	if !filepath.IsAbs(abs) {
-		abs = filepath.Join(filepath.Dir(p), abs)
-	}
-	return strings.Contains(filepath.ToSlash(filepath.Clean(abs))+"/", "/services/sentinel-agora/")
+	return []NamedSkill{{Name: "cursor", Label: "Cursor", Folder: filepath.Join(home, ".cursor", "skills", "agora")}}
 }
 
 // removeMinimalSkill: the installation step — the minimal skill an earlier

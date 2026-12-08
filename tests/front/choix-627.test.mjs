@@ -9,7 +9,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
-const T = await import(fileURLToPath(new URL('../../sentinel_agora/v2/static/js/decks-pure.js', import.meta.url)));
+const T = await import(fileURLToPath(new URL('../../web/js/decks-pure.js', import.meta.url)));
 
 // The choices as the screen normalizes them, and as the server sends them.
 const OUI_NON = [{ cle: 'oui', libelle: 'Oui', reprise: false }, { cle: 'non', libelle: 'Non', reprise: true },

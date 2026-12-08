@@ -60,6 +60,10 @@ func (r *UIRepo) GetUserProfile(ctx context.Context, userID int64) (ports.UIUser
 		return ports.UIUserProfile{}, fmt.Errorf("get ui user profile %d: %w", userID, err)
 	}
 	profile.Display = derefText(display)
+	if profile.AutoSuccessorThreshold == nil || *profile.AutoSuccessorThreshold <= 0 {
+		def := domain.DefaultAutoSuccessorThreshold
+		profile.AutoSuccessorThreshold = &def
+	}
 
 	rows, err := r.q(ctx).Query(ctx, `
 		SELECT o.id, o.name, m.role, o.state
@@ -87,6 +91,53 @@ func (r *UIRepo) GetUserProfile(ctx context.Context, userID int64) (ports.UIUser
 	return profile, nil
 }
 
+const uiUserSeesThreadSQL = `(
+	(t.scope = 'personal' AND t.owner_user_id = $1)
+	OR (
+		t.scope = 'team'
+		AND t.team_id IS NOT NULL
+		AND (
+			(COALESCE(t.team_visibility, 'team') = 'team' AND EXISTS (
+				SELECT 1
+				FROM team_members tm
+				JOIN teams team ON team.id = tm.team_id
+				LEFT JOIN memberships mb ON mb.organization_id = team.organization_id AND mb.user_id = tm.user_id
+				WHERE tm.team_id = t.team_id
+				  AND tm.user_id = $1
+				  AND COALESCE(mb.role, 'member') <> 'guest'
+			))
+			OR EXISTS (
+				SELECT 1
+				FROM thread_participants tp
+				JOIN agents pa ON pa.id = tp.agent_id
+				JOIN team_members tm ON tm.team_id = t.team_id AND tm.user_id = $1
+				WHERE tp.thread_id = t.id
+				  AND pa.agent_type IN ('human', 'humain')
+				  AND pa.user_id = $1
+			)
+			OR EXISTS (
+				SELECT 1
+				FROM thread_participants tp
+				JOIN agents pa ON pa.id = tp.agent_id
+				JOIN machines pm ON pm.id = pa.machine_id
+				JOIN availabilities av ON av.agent_id = pa.id
+				                       AND av.team_id = t.team_id
+				                       AND av.liaison_session_id = tp.session_id
+				                       AND av.revoked_at IS NULL
+				                       AND (av.expires_at IS NULL OR av.expires_at > now())
+				JOIN team_members tm ON tm.team_id = t.team_id AND tm.user_id = pm.owner_user_id
+				JOIN teams team ON team.id = tm.team_id
+				LEFT JOIN memberships mb ON mb.organization_id = team.organization_id AND mb.user_id = tm.user_id
+				WHERE tp.thread_id = t.id
+				  AND pa.agent_type NOT IN ('human', 'humain')
+				  AND pm.owner_user_id = $1
+				  AND tp.session_id IS NOT NULL
+				  AND COALESCE(mb.role, 'member') <> 'guest'
+			)
+		)
+	)
+)`
+
 func (r *UIRepo) GetForYou(ctx context.Context, userID int64, platformAdmin bool, now time.Time) (ports.UIForYouData, error) {
 	out := ports.UIForYouData{
 		PendingRequests:    make([]ports.UIPendingRequest, 0),
@@ -102,11 +153,16 @@ func (r *UIRepo) GetForYou(ctx context.Context, userID int64, platformAdmin bool
 		       m.id, m.thread_id, t.subject,
 		       CASE
 		         WHEN aa.id IS NULL THEN ''
+		         WHEN gw.id IS NOT NULL THEN gw.name
 		         WHEN aa.agent_type IN ('human', 'humain') THEN aa.name || '@agora'
 		         WHEN am.owner_user_id = $1 OR am.owner_user_id IS NULL THEN COALESCE(aa.name || '@' || am.name, aa.name)
 		         ELSE aa.name
 		       END,
-		       s.code, s.role,
+		       CASE
+		         WHEN am.owner_user_id = $1 OR am.owner_user_id IS NULL THEN s.code
+		         ELSE NULL
+		       END,
+		       s.role,
 		       CASE
 		         WHEN am.owner_user_id = $1 OR am.owner_user_id IS NULL THEN NULLIF(aa.repo, '')
 		         ELSE NULL
@@ -121,6 +177,7 @@ func (r *UIRepo) GetForYou(ctx context.Context, userID int64, platformAdmin bool
 		LEFT JOIN agents aa ON aa.id = m.author_agent
 		LEFT JOIN machines am ON am.id = aa.machine_id
 		LEFT JOIN sessions s ON s.id = m.author_session
+		LEFT JOIN gateways gw ON gw.agent_id = m.author_agent AND gw.thread_id = m.thread_id
 		WHERE m.kind IN ('request', 'demande')
 		  AND m.deleted_at IS NULL
 		  AND m.withdrawn_at IS NULL
@@ -128,7 +185,7 @@ func (r *UIRepo) GetForYou(ctx context.Context, userID int64, platformAdmin bool
 		  AND rs.done_at IS NULL
 		  AND ta.agent_type IN ('human', 'humain')
 		  AND (ta.user_id = $1 OR (t.owner_user_id = $1 AND ta.user_id IS NULL))
-		  AND (t.owner_user_id = $1 OR EXISTS (SELECT 1 FROM team_members tm JOIN teams team ON team.id = tm.team_id LEFT JOIN memberships mb ON mb.organization_id = team.organization_id AND mb.user_id = tm.user_id WHERE tm.team_id = t.team_id AND tm.user_id = $1 AND COALESCE(mb.role, 'member') <> 'guest'))
+		  AND `+uiUserSeesThreadSQL+`
 		ORDER BY m.id ASC, ta.id ASC
 		LIMIT 100
 	`, userID)
@@ -229,16 +286,34 @@ func (r *UIRepo) GetForYou(ctx context.Context, userID int64, platformAdmin bool
 		return ports.UIForYouData{}, fmt.Errorf("iterate project alerts: %w", err)
 	}
 
-	// 4. Unseen handoffs for the user.
+	// 4. Unseen abandoned handoffs and silent completed handoffs for the user.
+	silentCutoff := now.UTC().Add(-time.Duration(domain.HandoffDefaultReturnDelayMins * float64(time.Minute)))
 	handoffRows, err := r.q(ctx).Query(ctx, `
 		SELECT h.id, h.session_id, s.code, h.state, h.trigger_kind,
 		       h.reason, h.requested_at, h.abandoned_at, h.done_at
 		FROM handoffs h
 		JOIN sessions s ON s.id = h.session_id
-		WHERE h.owner_user_id = $1 AND h.seen_at IS NULL
+		WHERE h.owner_user_id = $1
+		  AND h.seen_at IS NULL
+		  AND (
+		      h.state = 'abandoned'
+		      OR (
+		          h.state = 'done'
+		          AND h.done_at IS NOT NULL
+		          AND h.done_at < $2
+		          AND h.successor_session_id IS NOT NULL
+		          AND NOT EXISTS (
+		              SELECT 1 FROM messages m
+		              WHERE m.author_session = h.successor_session_id
+		                AND m.kind IN ('message', 'request')
+		                AND m.deleted_at IS NULL
+		                AND m.created_at >= h.done_at
+		          )
+		      )
+		  )
 		ORDER BY h.requested_at DESC
 		LIMIT 50
-	`, userID)
+	`, userID, silentCutoff)
 	if err != nil {
 		return ports.UIForYouData{}, fmt.Errorf("query unseen handoffs: %w", err)
 	}
@@ -256,6 +331,7 @@ func (r *UIRepo) GetForYou(ctx context.Context, userID int64, platformAdmin bool
 			return ports.UIForYouData{}, fmt.Errorf("scan unseen handoff: %w", err)
 		}
 		item.Reason = derefText(reason)
+		item.Silent = item.State == "done"
 		out.UnseenHandoffs = append(out.UnseenHandoffs, item)
 	}
 	if err := handoffRows.Err(); err != nil {
@@ -299,20 +375,12 @@ func (r *UIRepo) GetForYou(ctx context.Context, userID int64, platformAdmin bool
 func (r *UIRepo) GetOverviewCounts(ctx context.Context, userID int64, onlineSince time.Time) (ports.UIOverviewCounts, error) {
 	var counts ports.UIOverviewCounts
 
-	// Open threads visible to the user (personal or team member).
+	// Open threads visible to the user (personal, visible team, participant, or Rule 12).
 	if err := r.q(ctx).QueryRow(ctx, `
 		SELECT COUNT(*)
 		FROM threads t
 		WHERE t.state = 'open'
-		  AND (
-		      t.owner_user_id = $1
-		      OR EXISTS (
-		          SELECT 1 FROM team_members tm
-		          JOIN teams team ON team.id = tm.team_id
-		          LEFT JOIN memberships mb ON mb.organization_id = team.organization_id AND mb.user_id = tm.user_id
-		          WHERE tm.team_id = t.team_id AND tm.user_id = $1 AND COALESCE(mb.role, 'member') <> 'guest'
-		      )
-		  )
+		  AND `+uiUserSeesThreadSQL+`
 	`, userID).Scan(&counts.OpenThreads); err != nil {
 		return ports.UIOverviewCounts{}, fmt.Errorf("count open threads: %w", err)
 	}
@@ -368,15 +436,7 @@ func (r *UIRepo) GetOverviewCounts(ctx context.Context, userID int64, onlineSinc
 		  AND m.answered_at IS NULL
 		  AND t.state = 'open'
 		  AND rs.done_at IS NULL
-		  AND (
-		      t.owner_user_id = $1
-		      OR EXISTS (
-		          SELECT 1 FROM team_members tm
-		          JOIN teams team ON team.id = tm.team_id
-		          LEFT JOIN memberships mb ON mb.organization_id = team.organization_id AND mb.user_id = tm.user_id
-		          WHERE tm.team_id = t.team_id AND tm.user_id = $1 AND COALESCE(mb.role, 'member') <> 'guest'
-		      )
-		  )
+		  AND `+uiUserSeesThreadSQL+`
 	`, userID).Scan(&counts.OpenRequests); err != nil {
 		return ports.UIOverviewCounts{}, fmt.Errorf("count open requests: %w", err)
 	}
@@ -442,8 +502,18 @@ func (r *UIRepo) GetNetworkGraph(ctx context.Context, userID int64, since time.T
 	}
 
 	// 2. Active sessions on the user's machines.
+	// Resolve repository using the unified priority: repo-scoped agent ->
+	// basename(s.repo_root) -> basename(s.cwd) -> a.repo.
 	sessRows, err := r.q(ctx).Query(ctx, `
-		SELECT s.id, s.code, a.name, a.agent_type, m.id, m.name, a.repo, s.role, s.last_seen_at
+		SELECT s.id, s.code, a.name, a.agent_type, m.id, m.name,
+		       COALESCE(
+		           CASE WHEN a.name <> a.agent_type THEN NULLIF(a.repo, '') END,
+		           NULLIF(regexp_replace(regexp_replace(COALESCE(s.repo_root, ''), '[/\\]+$', ''), '^.*[/\\]', ''), ''),
+		           NULLIF(regexp_replace(regexp_replace(COALESCE(s.cwd, ''), '[/\\]+$', ''), '^.*[/\\]', ''), ''),
+		           NULLIF(a.repo, ''),
+		           ''
+		       ) AS repo,
+		       s.role, s.last_seen_at
 		FROM sessions s
 		JOIN agents a ON a.id = s.agent_id
 		JOIN machines m ON m.id = a.machine_id
@@ -458,7 +528,7 @@ func (r *UIRepo) GetNetworkGraph(ctx context.Context, userID int64, since time.T
 	}
 	defer sessRows.Close()
 
-	sessionIDs := make(map[int64]struct{})
+	sessionIDList := make([]int64, 0)
 	for sessRows.Next() {
 		var (
 			s    ports.UINetworkSession
@@ -472,7 +542,7 @@ func (r *UIRepo) GetNetworkGraph(ctx context.Context, userID int64, since time.T
 		}
 		s.Role = derefText(role)
 		s.Handle = s.AgentName + "@" + s.MachineName
-		sessionIDs[s.ID] = struct{}{}
+		sessionIDList = append(sessionIDList, s.ID)
 		graph.Sessions = append(graph.Sessions, s)
 		graph.Links = append(graph.Links, ports.UINetworkLink{
 			SourceType: "machine",
@@ -498,15 +568,7 @@ func (r *UIRepo) GetNetworkGraph(ctx context.Context, userID int64, since time.T
 		FROM threads t
 		WHERE (t.state = 'open' OR t.last_activity_at >= $2)
 		  AND t.state <> 'archived'
-		  AND (
-		      t.owner_user_id = $1
-		      OR EXISTS (
-		          SELECT 1 FROM team_members tm
-		          JOIN teams team ON team.id = tm.team_id
-		          LEFT JOIN memberships mb ON mb.organization_id = team.organization_id AND mb.user_id = tm.user_id
-		          WHERE tm.team_id = t.team_id AND tm.user_id = $1 AND COALESCE(mb.role, 'member') <> 'guest'
-		      )
-		  )
+		  AND `+uiUserSeesThreadSQL+`
 		ORDER BY t.last_activity_at DESC
 		LIMIT 200
 	`, userID, since.UTC())
@@ -515,38 +577,36 @@ func (r *UIRepo) GetNetworkGraph(ctx context.Context, userID int64, since time.T
 	}
 	defer threadRows.Close()
 
-	threadIDs := make(map[int64]struct{})
+	threadIDList := make([]int64, 0)
 	for threadRows.Next() {
 		var th ports.UINetworkThread
 		if err := threadRows.Scan(&th.ID, &th.Subject, &th.State, &th.LastActivityAt, &th.MessageCount); err != nil {
 			return ports.UINetworkGraph{}, fmt.Errorf("scan network thread: %w", err)
 		}
-		threadIDs[th.ID] = struct{}{}
+		threadIDList = append(threadIDList, th.ID)
 		graph.Threads = append(graph.Threads, th)
 	}
 	if err := threadRows.Err(); err != nil {
 		return ports.UINetworkGraph{}, fmt.Errorf("iterate network threads: %w", err)
 	}
 
-	// 4. Session <-> thread participation links.
-	if len(sessionIDs) > 0 && len(threadIDs) > 0 {
+	// 4. Session <-> thread participation links, filtered to the loaded sessions and threads.
+	if len(sessionIDList) > 0 && len(threadIDList) > 0 {
 		linkRows, err := r.q(ctx).Query(ctx, `
 			SELECT tp.session_id, tp.thread_id,
-			       GREATEST(1, (
-			           SELECT COUNT(*)
-			           FROM messages msg
-			           WHERE msg.thread_id = tp.thread_id
-			             AND msg.author_session = tp.session_id
-			             AND msg.deleted_at IS NULL
-			       )) AS weight
+			       GREATEST(1, COALESCE(mc.cnt, 0)) AS weight
 			FROM thread_participants tp
-			JOIN sessions s ON s.id = tp.session_id
-			JOIN agents a ON a.id = s.agent_id
-			JOIN machines m ON m.id = a.machine_id
-			WHERE tp.session_id IS NOT NULL
-			  AND s.ended_at IS NULL
-			  AND m.owner_user_id = $1
-		`, userID)
+			LEFT JOIN (
+				SELECT thread_id, author_session, COUNT(*) AS cnt
+				FROM messages
+				WHERE thread_id = ANY($2::bigint[])
+				  AND author_session = ANY($1::bigint[])
+				  AND deleted_at IS NULL
+				GROUP BY thread_id, author_session
+			) mc ON mc.thread_id = tp.thread_id AND mc.author_session = tp.session_id
+			WHERE tp.session_id = ANY($1::bigint[])
+			  AND tp.thread_id = ANY($2::bigint[])
+		`, sessionIDList, threadIDList)
 		if err != nil {
 			return ports.UINetworkGraph{}, fmt.Errorf("query network links: %w", err)
 		}
@@ -557,12 +617,6 @@ func (r *UIRepo) GetNetworkGraph(ctx context.Context, userID int64, since time.T
 			var weight int
 			if err := linkRows.Scan(&sid, &tid, &weight); err != nil {
 				return ports.UINetworkGraph{}, fmt.Errorf("scan network link: %w", err)
-			}
-			if _, ok := sessionIDs[sid]; !ok {
-				continue
-			}
-			if _, ok := threadIDs[tid]; !ok {
-				continue
 			}
 			graph.Links = append(graph.Links, ports.UINetworkLink{
 				SourceType: "session",

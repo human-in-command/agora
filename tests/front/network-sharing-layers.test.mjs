@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const sharePath = fileURLToPath(new URL(
-  '../../sentinel_agora/v2/static/js/share-pure.js', import.meta.url));
+  '../../web/js/share-pure.js', import.meta.url));
 const S = await import(sharePath);
 
 test('DEFAULT_NETWORK_LAYERS exposes expected defaults', () => {

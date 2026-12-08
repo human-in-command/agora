@@ -15,7 +15,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -29,62 +28,12 @@ import (
 	"agora/server/internal/app"
 	"agora/server/internal/domain"
 	"agora/server/internal/ports"
+	"agora/server/internal/testpg"
 )
 
 func startParityPG(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	if _, err := exec.LookPath("docker"); err != nil {
-		t.Skip("skipping UI parity integration test: docker not found")
-	}
-	if err := exec.Command("docker", "info").Run(); err != nil {
-		t.Skipf("skipping UI parity integration test: docker unavailable: %v", err)
-	}
-
-	const pgPass = "agora_parity_pass"
-	pgOut, err := exec.Command(
-		"docker", "run", "--rm", "-d", "-P",
-		"-e", "POSTGRES_USER=agora",
-		"-e", "POSTGRES_PASSWORD="+pgPass,
-		"-e", "POSTGRES_DB=agora_parity",
-		"postgres:17-alpine",
-		"-c", "fsync=off", "-c", "synchronous_commit=off",
-	).CombinedOutput()
-	if err != nil {
-		t.Skipf("failed to start postgres container: %v (%s)", err, strings.TrimSpace(string(pgOut)))
-	}
-	containerID := strings.TrimSpace(string(pgOut))
-	t.Cleanup(func() { _ = exec.Command("docker", "rm", "-f", containerID).Run() })
-
-	portOut, err := exec.Command("docker", "port", containerID, "5432/tcp").CombinedOutput()
-	if err != nil {
-		t.Fatalf("docker port postgres: %v (%s)", err, string(portOut))
-	}
-	pgAddr := firstDockerMappedAddr(string(portOut))
-	dsn := fmt.Sprintf("postgres://agora:%s@%s/agora_parity?sslmode=disable", pgPass, pgAddr)
-
-	var pool *pgxpool.Pool
-	deadline := time.Now().Add(30 * time.Second)
-	for time.Now().Before(deadline) {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		p, err := postgres.NewPool(ctx, dsn)
-		cancel()
-		if err == nil {
-			pool = p
-			break
-		}
-		time.Sleep(200 * time.Millisecond)
-	}
-	if pool == nil {
-		t.Fatalf("postgres did not become ready at %s", pgAddr)
-	}
-	t.Cleanup(pool.Close)
-
-	migCtx, migCancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer migCancel()
-	if err := postgres.Migrate(migCtx, pool); err != nil {
-		t.Fatalf("postgres.Migrate: %v", err)
-	}
-	return pool
+	return testpg.NewDatabase(t)
 }
 
 func TestUIParityIntegrationPG17(t *testing.T) {
@@ -309,7 +258,7 @@ func TestUIParityIntegrationPG17(t *testing.T) {
 		t.Fatalf("expected positive last_id in ui recent, got %v", recData)
 	}
 
-	// Insert an open question request into PG and answer it via POST /api/v3/ui/answer.
+	// Insert an open question request into PG addressed to the signed-in human and answer it via POST /api/v3/ui/answer.
 	var reqMsgID int64
 	err = pool.QueryRow(context.Background(), `
 		INSERT INTO messages (thread_id, owner_user_id, kind, author_agent, content, options)
@@ -319,6 +268,16 @@ func TestUIParityIntegrationPG17(t *testing.T) {
 	`, threadID).Scan(&reqMsgID)
 	if err != nil {
 		t.Fatalf("seed question request: %v", err)
+	}
+	if _, err := pool.Exec(context.Background(), `
+		INSERT INTO request_statuses (message_id, agent_id)
+		SELECT $1, a.id
+		FROM agents a
+		JOIN threads t ON t.id = $2
+		WHERE a.agent_type = 'human' AND a.user_id = t.owner_user_id
+		LIMIT 1
+	`, reqMsgID, threadID); err != nil {
+		t.Fatalf("seed question human recipient: %v", err)
 	}
 	resp, ansData := doReq("POST", "/api/v3/ui/answer", map[string]any{
 		"request_id": reqMsgID,
@@ -854,7 +813,7 @@ func TestUIParityIntegrationPG17(t *testing.T) {
 		// Verify POST /api/v3/sessions/spawn populates repository/folder/reasoning/isolation and returns thread_id in action & top-level.
 		resp, spawnResp := doReq("POST", "/api/v3/sessions/spawn", map[string]any{
 			"machine":    "worker-host",
-			"tool":       "codex",
+			"tool":       "claude-code",
 			"role":       "worker-a",
 			"repository": "agora",
 			"folder":     "/srv/agora",

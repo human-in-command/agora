@@ -1,0 +1,49 @@
+/* the "Invite by code" panel of a thread, and the guest in the thread. */
+.pass-panel .pass-form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 8px 0; }
+.pass-panel .pass-form .close-text { flex: 1 1 220px; min-width: 0; }
+.pass-panel .pass-duration { min-height: 36px; }
+.pass-list { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 8px; }
+.pass-card { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+.pass-card.pass-expired, .pass-card.pass-revoked { color: var(--muted); }
+.pass-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.pass-tag, .msg-guest { font-size: 12px; padding: 0 6px; border-radius: 6px;
+  border: 1px solid currentColor; color: var(--warn); }
+.pass-state { font-size: 13px; color: var(--muted); }
+.pass-dates { font-size: 13px; opacity: .8; margin: 2px 0 6px; }
+.pass-k { font-size: 12px; color: var(--muted); }
+.pass-act { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
+.pass-act .pass-revoke {
+  margin-left: auto;
+  color: var(--muted);
+  border-color: var(--line);
+  background: transparent;
+}
+.pass-act .pass-revoke:hover,
+.pass-act .pass-revoke:focus-visible {
+  color: var(--bad);
+  border-color: rgba(var(--bad-rgb), .45);
+  background: rgba(var(--bad-rgb), .08);
+}
+.pass-history { margin-top: 8px; }
+.pass-history > summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--muted);
+  user-select: none;
+  padding: 4px 0;
+}
+.pass-history > summary:hover { color: var(--text); }
+.pass-history-list { margin-top: 6px; }
+.pass-doc pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; max-height: min(320px, 45dvh); overflow: auto; }
+.pass-empty { opacity: .7; font-size: 14px; }
+.pass-panel .pass-histo { min-height: 36px; }
+.pass-histo-tag { font-size: 12px; color: var(--muted); }
+.pass-err { color: var(--warn); font-size: 13px; }
+/* The thread head: the guests, critical information. */
+.th-guests { display: inline-flex; gap: 4px; align-items: center; font-size: 13px; font-weight: 600;
+  padding: 1px 8px; border-radius: 999px; border: 1px solid var(--warn); color: var(--warn);
+  background: transparent; cursor: pointer; font-family: inherit; }
+.th-guests.entered { background: rgba(var(--warn-rgb),.18); }
+.pass-sending { margin: 6px 0; }
+.pass-sending-t { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12.5px; margin: 4px 0; padding: 8px;
+  border: 1px solid var(--line); border-radius: 8px; }

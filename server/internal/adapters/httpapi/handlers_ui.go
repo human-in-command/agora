@@ -123,12 +123,7 @@ func (rt *Router) handleSelfDoc(w http.ResponseWriter, _ *http.Request) {
 }
 
 func extractInterfaceCookie(r *http.Request) string {
-	for _, name := range []string{"__Host-agora_interface", "agora_interface"} {
-		if c, err := r.Cookie(name); err == nil && strings.TrimSpace(c.Value) != "" {
-			return c.Value
-		}
-	}
-	return ""
+	return readInterfaceCookie(r)
 }
 
 func (rt *Router) handleUISession(w http.ResponseWriter, r *http.Request) {
@@ -151,6 +146,7 @@ func (rt *Router) handleUISession(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	lockedForS := rt.deps.Auth.CheckLoginLock(r.Context(), clientIP(r), "")
 	var userPayload any
 	if st.User != nil {
 		userPayload = map[string]any{
@@ -158,7 +154,7 @@ func (rt *Router) handleUISession(w http.ResponseWriter, r *http.Request) {
 			"display_name":   st.User.DisplayName,
 			"email":          st.User.Email,
 			"platform_admin": st.User.PlatformAdmin,
-			"short_code":     false,
+			"short_code":     st.ShortCode,
 		}
 	}
 	hasPasskeys := rt.passkeysAvailable(r)
@@ -174,7 +170,7 @@ func (rt *Router) handleUISession(w http.ResponseWriter, r *http.Request) {
 		"lang":           detectRequestLang(r),
 		"code_defined":   st.CodeDefined,
 		"login_required": st.LoginRequired,
-		"locked_for_s":   0,
+		"locked_for_s":   lockedForS,
 		"passkeys":       hasPasskeys,
 		"user":           userPayload,
 	})
@@ -217,14 +213,24 @@ func (rt *Router) handleGetDisplay(w http.ResponseWriter, r *http.Request) {
 }
 
 func (rt *Router) handleSetDisplay(w http.ResponseWriter, r *http.Request) {
-	actor, _ := ActorFromContext(r.Context())
-	if !actor.IsAuthenticated() {
-		WriteError(w, r, rt.deps.Logger, domain.Unauthorized(
-			apiv3.CodeMissingToken,
-			"Authentication is required.",
-			"Sign in or provide a valid session token.",
-		))
-		return
+	var actor domain.Actor
+	if strings.HasPrefix(r.URL.Path, "/api/v3/ui/") {
+		var err error
+		actor, err = rt.requireUIOperator(r)
+		if err != nil {
+			WriteError(w, r, rt.deps.Logger, err)
+			return
+		}
+	} else {
+		actor, _ = ActorFromContext(r.Context())
+		if !actor.IsAuthenticated() {
+			WriteError(w, r, rt.deps.Logger, domain.Unauthorized(
+				apiv3.CodeMissingToken,
+				"Authentication is required.",
+				"Sign in or provide a valid session token.",
+			))
+			return
+		}
 	}
 	var body struct {
 		Display string `json:"display"`
@@ -484,13 +490,61 @@ func (rt *Router) handleSetSessionAutoHandoff(w http.ResponseWriter, r *http.Req
 }
 
 func (rt *Router) handleAdminListEnrollments(w http.ResponseWriter, r *http.Request) {
-	actor, _ := ActorFromContext(r.Context())
+	actor, err := rt.requireUIOperator(r)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	if !actor.CanAdmin() {
+		WriteError(w, r, rt.deps.Logger, domain.Forbidden(
+			apiv3.CodeNotPlatformAdmin,
+			"Enrollment administration is restricted to the platform administrator.",
+			"Authenticate as a platform administrator and retry.",
+		))
+		return
+	}
 	now := rt.deps.Clock.Now().UTC()
+	stateFilter := strings.TrimSpace(r.URL.Query().Get("state"))
+	if stateFilter == "" {
+		stateFilter = "pending"
+	}
+	limit := queryInt(r, "limit", 50)
+	if limit <= 0 {
+		limit = 50
+	}
+	if limit > 200 {
+		limit = 200
+	}
 	items := make([]map[string]any, 0)
-	if rt.deps.UI != nil {
+	if rt.deps.DB != nil {
+		rows, err := rt.deps.DB.Query(r.Context(), `
+			SELECT id, owner_user_id, user_code, machine_name, COALESCE(account, ''),
+			       kind, state, requested_at, expires_at, COALESCE(requested_ip, ''),
+			       polls_count, decided_at, COALESCE(decided_by, ''), COALESCE(decision_note, '')
+			FROM enrollments
+			WHERE ($1 = 'all' OR state = $1)
+			ORDER BY requested_at DESC, id DESC
+			LIMIT $2
+		`, stateFilter, limit)
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var e domain.Enrollment
+				if rows.Scan(
+					&e.ID, &e.OwnerUserID, &e.UserCode, &e.MachineName, &e.Account,
+					&e.Kind, &e.State, &e.RequestedAt, &e.ExpiresAt, &e.RequestedIP,
+					&e.PollsCount, &e.DecidedAt, &e.DecidedBy, &e.DecisionNote,
+				) == nil {
+					items = append(items, enrollmentToJSON(e, now))
+				}
+			}
+		}
+	} else if rt.deps.UI != nil {
 		if data, err := rt.deps.UI.GetForYou(r.Context(), actor); err == nil {
 			for _, e := range data.PendingEnrollments {
-				items = append(items, enrollmentToJSON(e, now))
+				if stateFilter == "all" || e.State == stateFilter {
+					items = append(items, enrollmentToJSON(e, now))
+				}
 			}
 		}
 	}
@@ -543,7 +597,7 @@ func (rt *Router) handleUIListDocuments(w http.ResponseWriter, r *http.Request) 
 	includeArchived := queryBool(r, "archived")
 
 	clauses := []string{
-		`(t.owner_user_id = $1 OR EXISTS (SELECT 1 FROM team_members tm JOIN teams team ON team.id = tm.team_id LEFT JOIN memberships mb ON mb.organization_id = team.organization_id AND mb.user_id = tm.user_id WHERE tm.team_id = t.team_id AND tm.user_id = $1 AND COALESCE(mb.role, 'member') <> 'guest') OR EXISTS (SELECT 1 FROM thread_participants tp JOIN agents a ON a.id = tp.agent_id WHERE tp.thread_id = t.id AND a.user_id = $1))`,
+		userSeesThreadSQL("t", "$1"),
 	}
 	args := []any{actor.UserID}
 	if !includeArchived {
@@ -569,6 +623,7 @@ func (rt *Router) handleUIListDocuments(w http.ResponseWriter, r *http.Request) 
 	rows, err := rt.deps.DB.Query(r.Context(), fmt.Sprintf(`
 		SELECT d.id, d.thread_id, t.subject, d.deck_id, d.title,
 		       COALESCE(a.name || '@' || m.name, ''), a.name, m.name, a.agent_type,
+		       COALESCE(a.user_id, m.owner_user_id, 0),
 		       d.created_at, d.archived_at, d.archived_by
 		FROM documents d
 		JOIN threads t ON t.id = d.thread_id
@@ -586,7 +641,7 @@ func (rt *Router) handleUIListDocuments(w http.ResponseWriter, r *http.Request) 
 
 	for rows.Next() {
 		var (
-			id, threadID                   int64
+			id, threadID, ownerUserID      int64
 			deckID                         *int64
 			subject, title, handle         string
 			agentName, machineName, agType string
@@ -597,10 +652,27 @@ func (rt *Router) handleUIListDocuments(w http.ResponseWriter, r *http.Request) 
 		if err := rows.Scan(
 			&id, &threadID, &subject, &deckID, &title,
 			&handle, &agentName, &machineName, &agType,
+			&ownerUserID,
 			&createdAt, &archivedAt, &archivedBy,
 		); err != nil {
 			WriteError(w, r, rt.deps.Logger, fmt.Errorf("scan ui document: %w", err))
 			return
+		}
+		var handleVal any = handle
+		var machineVal any = machineName
+		authorMap := map[string]any{
+			"handle":     handleVal,
+			"name":       agentName,
+			"machine":    machineVal,
+			"agent_type": agType,
+		}
+		if isForeignOwner(actor.UserID, ownerUserID) {
+			if !isHumanAgentType(agType) {
+				authorMap["handle"] = nil
+			}
+			authorMap["machine"] = nil
+			authorMap["external"] = true
+			authorMap["externe"] = true
 		}
 		items = append(items, map[string]any{
 			"id":             id,
@@ -608,15 +680,10 @@ func (rt *Router) handleUIListDocuments(w http.ResponseWriter, r *http.Request) 
 			"thread_subject": subject,
 			"deck_id":        deckID,
 			"title":          title,
-			"author": map[string]any{
-				"handle":     handle,
-				"name":       agentName,
-				"machine":    machineName,
-				"agent_type": agType,
-			},
-			"created_at":  createdAt.UTC().Format(time.RFC3339Nano),
-			"archived_at": formatTimePtr(archivedAt),
-			"archived_by": derefStrPtr(archivedBy),
+			"author":         authorMap,
+			"created_at":     createdAt.UTC().Format(time.RFC3339Nano),
+			"archived_at":    formatTimePtr(archivedAt),
+			"archived_by":    derefStrPtr(archivedBy),
 		})
 	}
 	if err := rows.Err(); err != nil {
@@ -656,7 +723,7 @@ func (rt *Router) handleUIGetDocument(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var (
-		id, threadID                   int64
+		id, threadID, ownerUserID      int64
 		deckID                         *int64
 		subject, title, content        string
 		handle, agentName, machineName string
@@ -673,6 +740,7 @@ func (rt *Router) handleUIGetDocument(w http.ResponseWriter, r *http.Request) {
 		SELECT d.id, d.thread_id, t.subject, d.deck_id, d.title,
 		       COALESCE((SELECT b.content FROM blocks b WHERE b.deck_id = d.deck_id ORDER BY b.position ASC LIMIT 1), d.content),
 		       COALESCE(a.name || '@' || m.name, ''), a.name, m.name, a.agent_type,
+		       COALESCE(a.user_id, m.owner_user_id, 0),
 		       d.created_at, d.archived_at, d.archived_by,
 		       dk.audience, dk.pinned_at, dk.pinned_by,
 		       COALESCE((SELECT b.version FROM blocks b WHERE b.deck_id = d.deck_id ORDER BY b.position ASC LIMIT 1), 1)
@@ -682,10 +750,11 @@ func (rt *Router) handleUIGetDocument(w http.ResponseWriter, r *http.Request) {
 		JOIN agents a ON a.id = d.created_by
 		JOIN machines m ON m.id = a.machine_id
 		WHERE d.id = $1
-		  AND (t.owner_user_id = $2 OR EXISTS (SELECT 1 FROM team_members tm JOIN teams team ON team.id = tm.team_id LEFT JOIN memberships mb ON mb.organization_id = team.organization_id AND mb.user_id = tm.user_id WHERE tm.team_id = t.team_id AND tm.user_id = $2 AND COALESCE(mb.role, 'member') <> 'guest'))
+		  AND `+userSeesThreadSQL("t", "$2")+`
 	`, docID, actor.UserID).Scan(
 		&id, &threadID, &subject, &deckID, &title, &content,
 		&handle, &agentName, &machineName, &agentType,
+		&ownerUserID,
 		&createdAt, &archivedAt, &archivedBy,
 		&audience, &pinnedAt, &pinnedBy, &version,
 	)
@@ -705,6 +774,20 @@ func (rt *Router) handleUIGetDocument(w http.ResponseWriter, r *http.Request) {
 	if version != nil && *version > 0 {
 		ver = *version
 	}
+	authorMap := map[string]any{
+		"handle":     handle,
+		"name":       agentName,
+		"machine":    machineName,
+		"agent_type": agentType,
+	}
+	if isForeignOwner(actor.UserID, ownerUserID) {
+		if !isHumanAgentType(agentType) {
+			authorMap["handle"] = nil
+		}
+		authorMap["machine"] = nil
+		authorMap["external"] = true
+		authorMap["externe"] = true
+	}
 	out := map[string]any{
 		"id":             id,
 		"thread_id":      threadID,
@@ -717,16 +800,11 @@ func (rt *Router) handleUIGetDocument(w http.ResponseWriter, r *http.Request) {
 		"pinned":         pinnedAt != nil,
 		"pinned_at":      formatTimePtr(pinnedAt),
 		"pinned_by":      derefStrPtr(pinnedBy),
-		"author": map[string]any{
-			"handle":     handle,
-			"name":       agentName,
-			"machine":    machineName,
-			"agent_type": agentType,
-		},
-		"created_at":  createdAt.UTC().Format(time.RFC3339Nano),
-		"archived_at": formatTimePtr(archivedAt),
-		"archived_by": derefStrPtr(archivedBy),
-		"secret_like": []any{},
+		"author":         authorMap,
+		"created_at":     createdAt.UTC().Format(time.RFC3339Nano),
+		"archived_at":    formatTimePtr(archivedAt),
+		"archived_by":    derefStrPtr(archivedBy),
+		"secret_like":    []any{},
 	}
 	if deckID != nil && rt.deps.Content != nil {
 		if deck, dErr := rt.deps.Content.GetDeck(r.Context(), actor, threadID, *deckID, queryBool(r, "archived")); dErr == nil {
@@ -1054,10 +1132,14 @@ func (rt *Router) handleUIQuotasHistory(w http.ResponseWriter, r *http.Request) 
 	if rt.deps.DB != nil {
 		rows, err := rt.deps.DB.Query(r.Context(), `
 			SELECT tool_account_id, scope, window_name, utilization, resets_at, measured_at
-			FROM quota_history
-			WHERE owner_user_id = $1 AND measured_at >= $2
+			FROM (
+				SELECT id, tool_account_id, scope, window_name, utilization, resets_at, measured_at
+				FROM quota_history
+				WHERE owner_user_id = $1 AND measured_at >= $2
+				ORDER BY measured_at DESC, id DESC
+				LIMIT 20000
+			) recent
 			ORDER BY measured_at ASC, id ASC
-			LIMIT 5000
 		`, actor.UserID, since)
 		if err != nil {
 			WriteError(w, r, rt.deps.Logger, fmt.Errorf("query quota history: %w", err))
@@ -1639,11 +1721,16 @@ func (rt *Router) handleUIRecentLegacyUnused(w http.ResponseWriter, r *http.Requ
 
 		var msgQuery string
 		var msgArgs []any
-		if sinceTime != nil {
-			msgQuery = `
+		recentBase := `
 				SELECT msg.id, msg.thread_id, msg.kind,
+				       COALESCE(a.name, ''),
 				       COALESCE(CASE WHEN a.agent_type IN ('human', 'humain') THEN a.name || '@agora' ELSE a.name || '@' || m.name END, ''),
 				       COALESCE(s.code, ''),
+				       COALESCE(
+				         (a.id IS NOT NULL AND COALESCE(a.user_id, m.owner_user_id) IS NOT NULL AND COALESCE(a.user_id, m.owner_user_id) <> $1)
+				         OR a.agent_type IN ('invite', 'guest'),
+				         false
+				       ),
 				       msg.created_at
 				FROM messages msg
 				JOIN threads t ON t.id = msg.thread_id
@@ -1651,26 +1738,18 @@ func (rt *Router) handleUIRecentLegacyUnused(w http.ResponseWriter, r *http.Requ
 				LEFT JOIN machines m ON m.id = a.machine_id
 				LEFT JOIN sessions s ON s.id = msg.author_session
 				WHERE msg.deleted_at IS NULL
+				  AND ` + userSeesThreadSQL("t", "$1") + `
+		`
+		if sinceTime != nil {
+			msgQuery = recentBase + `
 				  AND msg.created_at >= $2
-				  AND (t.owner_user_id = $1 OR EXISTS (SELECT 1 FROM team_members tm JOIN teams team ON team.id = tm.team_id LEFT JOIN memberships mb ON mb.organization_id = team.organization_id AND mb.user_id = tm.user_id WHERE tm.team_id = t.team_id AND tm.user_id = $1 AND COALESCE(mb.role, 'member') <> 'guest'))
 				ORDER BY msg.id ASC
 				LIMIT 200
 			`
 			msgArgs = []any{actor.UserID, *sinceTime}
 		} else {
-			msgQuery = `
-				SELECT msg.id, msg.thread_id, msg.kind,
-				       COALESCE(CASE WHEN a.agent_type IN ('human', 'humain') THEN a.name || '@agora' ELSE a.name || '@' || m.name END, ''),
-				       COALESCE(s.code, ''),
-				       msg.created_at
-				FROM messages msg
-				JOIN threads t ON t.id = msg.thread_id
-				LEFT JOIN agents a ON a.id = msg.author_agent
-				LEFT JOIN machines m ON m.id = a.machine_id
-				LEFT JOIN sessions s ON s.id = msg.author_session
-				WHERE msg.deleted_at IS NULL
+			msgQuery = recentBase + `
 				  AND msg.id > $2
-				  AND (t.owner_user_id = $1 OR EXISTS (SELECT 1 FROM team_members tm JOIN teams team ON team.id = tm.team_id LEFT JOIN memberships mb ON mb.organization_id = team.organization_id AND mb.user_id = tm.user_id WHERE tm.team_id = t.team_id AND tm.user_id = $1 AND COALESCE(mb.role, 'member') <> 'guest'))
 				ORDER BY msg.id ASC
 				LIMIT 200
 			`
@@ -1685,24 +1764,33 @@ func (rt *Router) handleUIRecentLegacyUnused(w http.ResponseWriter, r *http.Requ
 		defer rows.Close()
 		for rows.Next() {
 			var (
-				id, tid      int64
-				kind, author string
-				sessCode     string
-				createdAt    time.Time
+				id, tid                   int64
+				kind, authorName, author  string
+				sessCode                  string
+				external                  bool
+				createdAt                 time.Time
 			)
-			if err := rows.Scan(&id, &tid, &kind, &author, &sessCode, &createdAt); err != nil {
+			if err := rows.Scan(&id, &tid, &kind, &authorName, &author, &sessCode, &external, &createdAt); err != nil {
 				WriteError(w, r, rt.deps.Logger, fmt.Errorf("scan ui recent message: %w", err))
 				return
+			}
+			var handleVal any = author
+			var sessCodeVal any = sessCode
+			if external {
+				author = authorName
+				handleVal = nil
+				sessCodeVal = nil
 			}
 			messages = append(messages, map[string]any{
 				"id":           id,
 				"thread_id":    tid,
 				"kind":         kind,
 				"author":       author,
-				"session_code": sessCode,
+				"handle":       handleVal,
+				"session_code": sessCodeVal,
 				"created_at":   createdAt.UTC().Format(time.RFC3339Nano),
 				"at":           createdAt.UTC().Format(time.RFC3339Nano),
-				"external":     false,
+				"external":     external,
 			})
 			rev = strconv.FormatInt(id, 10)
 		}
@@ -1733,9 +1821,12 @@ func (rt *Router) handleUIRecentLegacyUnused(w http.ResponseWriter, r *http.Requ
 				SELECT s.code, tr.thread_id, tr.received_upto, tr.received_at
 				FROM thread_receipts tr
 				JOIN sessions s ON s.id = tr.session_id
+				JOIN agents a ON a.id = s.agent_id
+				JOIN machines m ON m.id = a.machine_id
 				JOIN threads t ON t.id = tr.thread_id
 				WHERE tr.received_at >= $2
-				  AND (t.owner_user_id = $1 OR EXISTS (SELECT 1 FROM team_members tm JOIN teams team ON team.id = tm.team_id LEFT JOIN memberships mb ON mb.organization_id = team.organization_id AND mb.user_id = tm.user_id WHERE tm.team_id = t.team_id AND tm.user_id = $1 AND COALESCE(mb.role, 'member') <> 'guest'))
+				  AND m.owner_user_id = $1
+				  AND `+userSeesThreadSQL("t", "$1")+`
 				ORDER BY tr.received_at ASC
 				LIMIT 200
 			`, actor.UserID, *delSince)
@@ -1783,86 +1874,216 @@ func (rt *Router) handleUISilentSessions(w http.ResponseWriter, r *http.Request)
 		thresholdMin = 1440
 	}
 	now := rt.deps.Clock.Now().UTC()
-	cutoff := now.Add(-time.Duration(thresholdMin) * time.Minute)
 	threadsOut := make([]map[string]any, 0)
-	flatSessions := make([]map[string]any, 0)
+	totalSessions := 0
 
 	if rt.deps.DB != nil {
 		rows, err := rt.deps.DB.Query(r.Context(), `
 			SELECT t.id, t.subject, s.id, s.code, a.name || '@' || m.name, s.role,
-			       COALESCE(MAX(msg.created_at), s.started_at) AS last_spoke_at
+			       s.started_at,
+			       MAX(CASE WHEN tp.session_id IS NOT NULL THEN tp.joined_at END) AS joined_at,
+			       (SELECT MAX(msg.created_at)
+			        FROM messages msg
+			        WHERE msg.thread_id = t.id
+			          AND msg.author_session = s.id
+			          AND msg.kind IN ('message', 'request')
+			          AND msg.deleted_at IS NULL) AS last_message_at,
+			       (SELECT MAX(msg.created_at)
+			        FROM messages msg
+			        JOIN agents ha ON ha.id = msg.author_agent
+			        WHERE msg.thread_id = t.id
+			          AND ha.agent_type IN ('human', 'humain')
+			          AND msg.kind IN ('message', 'request')
+			          AND msg.deleted_at IS NULL) AS last_human_at,
+			       EXISTS (
+			           SELECT 1
+			           FROM messages msg
+			           JOIN request_statuses rs ON rs.message_id = msg.id
+			           JOIN agents ha ON ha.id = rs.agent_id AND ha.agent_type IN ('human', 'humain')
+			           WHERE msg.thread_id = t.id
+			             AND msg.author_session = s.id
+			             AND msg.kind = 'request'
+			             AND msg.deleted_at IS NULL
+			             AND msg.withdrawn_at IS NULL
+			             AND rs.done_at IS NULL
+			       ) AS waiting_human
 			FROM thread_participants tp
 			JOIN threads t ON t.id = tp.thread_id
-			JOIN sessions s ON s.id = tp.session_id
-			JOIN agents a ON a.id = s.agent_id
+			JOIN agents a ON a.id = tp.agent_id AND a.agent_type NOT IN ('human', 'humain')
 			JOIN machines m ON m.id = a.machine_id
-			LEFT JOIN messages msg ON msg.thread_id = t.id AND msg.author_session = s.id AND msg.deleted_at IS NULL
-			WHERE t.state = 'open'
+			JOIN sessions s ON s.agent_id = a.id
 			  AND s.ended_at IS NULL
+			  AND s.push_paused_at IS NULL
+			  AND (s.id = tp.session_id OR (tp.session_id IS NULL AND EXISTS (
+			      SELECT 1 FROM messages m2 WHERE m2.thread_id = t.id AND m2.author_session = s.id
+			  )))
+			WHERE t.state = 'open'
+			  AND t.archived_at IS NULL
 			  AND m.owner_user_id = $1
 			GROUP BY t.id, t.subject, s.id, s.code, a.name, m.name, s.role, s.started_at
-			HAVING COALESCE(MAX(msg.created_at), s.started_at) <= $2
-			ORDER BY t.id ASC, last_spoke_at ASC
-			LIMIT 200
-		`, actor.UserID, cutoff)
+			ORDER BY t.id ASC, s.id ASC
+			LIMIT 500
+		`, actor.UserID)
 		if err != nil {
 			WriteError(w, r, rt.deps.Logger, fmt.Errorf("query silent sessions: %w", err))
 			return
 		}
 		defer rows.Close()
 
-		byThread := make(map[int64]map[string]any)
-		order := make([]int64, 0)
+		type silentCandidate struct {
+			threadID      int64
+			subject       string
+			sessionID     int64
+			code          string
+			handle        string
+			role          *string
+			silentMin     int
+			lastMessageAt *time.Time
+		}
+
+		candidates := make([]silentCandidate, 0)
+		sessionIDSet := make(map[int64]struct{})
 		for rows.Next() {
 			var (
 				tid, sid      int64
 				subject, code string
 				handle        string
 				role          *string
-				lastSpoke     time.Time
+				startedAt     time.Time
+				joinedAt      *time.Time
+				lastMsgAt     *time.Time
+				lastHumanAt   *time.Time
+				waitingHuman  bool
 			)
-			if err := rows.Scan(&tid, &subject, &sid, &code, &handle, &role, &lastSpoke); err != nil {
+			if err := rows.Scan(
+				&tid, &subject, &sid, &code, &handle, &role,
+				&startedAt, &joinedAt, &lastMsgAt, &lastHumanAt, &waitingHuman,
+			); err != nil {
 				WriteError(w, r, rt.deps.Logger, fmt.Errorf("scan silent session: %w", err))
 				return
 			}
-			silentMin := int(now.Sub(lastSpoke).Minutes())
-			if silentMin < 0 {
-				silentMin = 0
+			if waitingHuman {
+				continue
 			}
-			sItem := map[string]any{
-				"session_id": sid,
-				"code":       code,
-				"handle":     handle,
-				"address":    handle + "#" + code,
-				"role":       derefStrPtr(role),
-				"silent_min": silentMin,
+			ref := startedAt
+			if joinedAt != nil && joinedAt.After(ref) {
+				ref = *joinedAt
 			}
-			flatSessions = append(flatSessions, sItem)
-			entry, ok := byThread[tid]
-			if !ok {
-				entry = map[string]any{
-					"thread_id": tid,
-					"subject":   subject,
-					"sessions":  make([]map[string]any, 0),
-				}
-				byThread[tid] = entry
-				order = append(order, tid)
+			if lastMsgAt != nil && lastMsgAt.After(ref) {
+				ref = *lastMsgAt
 			}
-			entry["sessions"] = append(entry["sessions"].([]map[string]any), sItem)
+			if lastHumanAt != nil && lastHumanAt.After(ref) {
+				ref = *lastHumanAt
+			}
+			silentMin := int(now.Sub(ref).Minutes())
+			if silentMin < thresholdMin {
+				continue
+			}
+			candidates = append(candidates, silentCandidate{
+				threadID:      tid,
+				subject:       subject,
+				sessionID:     sid,
+				code:          code,
+				handle:        handle,
+				role:          role,
+				silentMin:     silentMin,
+				lastMessageAt: lastMsgAt,
+			})
+			sessionIDSet[sid] = struct{}{}
 		}
 		if err := rows.Err(); err != nil {
 			WriteError(w, r, rt.deps.Logger, fmt.Errorf("iterate silent sessions: %w", err))
 			return
 		}
-		for _, tid := range order {
-			threadsOut = append(threadsOut, byThread[tid])
+
+		presMap := make(map[int64]ports.SessionPresence)
+		if rt.deps.Ephemeral != nil && len(sessionIDSet) > 0 {
+			ids := make([]int64, 0, len(sessionIDSet))
+			for sid := range sessionIDSet {
+				ids = append(ids, sid)
+			}
+			if loaded, pErr := rt.deps.Ephemeral.GetPresences(r.Context(), ids); pErr == nil && loaded != nil {
+				presMap = loaded
+			}
+		}
+
+		type silentThreadGroup struct {
+			threadID int64
+			subject  string
+			sessions []silentCandidate
+		}
+		byThread := make(map[int64]*silentThreadGroup)
+		for _, c := range candidates {
+			g, ok := byThread[c.threadID]
+			if !ok {
+				g = &silentThreadGroup{
+					threadID: c.threadID,
+					subject:  c.subject,
+				}
+				byThread[c.threadID] = g
+			}
+			g.sessions = append(g.sessions, c)
+		}
+
+		groups := make([]*silentThreadGroup, 0, len(byThread))
+		for _, g := range byThread {
+			sort.Slice(g.sessions, func(i, j int) bool {
+				if g.sessions[i].silentMin != g.sessions[j].silentMin {
+					return g.sessions[i].silentMin > g.sessions[j].silentMin
+				}
+				return g.sessions[i].sessionID < g.sessions[j].sessionID
+			})
+			groups = append(groups, g)
+		}
+		sort.Slice(groups, func(i, j int) bool {
+			if groups[i].sessions[0].silentMin != groups[j].sessions[0].silentMin {
+				return groups[i].sessions[0].silentMin > groups[j].sessions[0].silentMin
+			}
+			return groups[i].threadID < groups[j].threadID
+		})
+
+		for _, g := range groups {
+			sessItems := make([]map[string]any, 0, len(g.sessions))
+			for _, c := range g.sessions {
+				var lastMsgStr any
+				if c.lastMessageAt != nil {
+					lastMsgStr = c.lastMessageAt.UTC().Format(time.RFC3339Nano)
+				}
+				var presenceVal any
+				inTurn := false
+				if p, ok := presMap[c.sessionID]; ok {
+					if p.Presence != "" {
+						presenceVal = p.Presence
+					}
+					if p.PulseState == "alive_busy" || (p.InTurn != nil && *p.InTurn) {
+						inTurn = true
+					}
+				}
+				sessItems = append(sessItems, map[string]any{
+					"session_id":      c.sessionID,
+					"code":            c.code,
+					"handle":          c.handle,
+					"address":         c.handle + "#" + c.code,
+					"role":            derefStrPtr(c.role),
+					"silent_min":      c.silentMin,
+					"last_message_at": lastMsgStr,
+					"presence":        presenceVal,
+					"in_turn":         inTurn,
+				})
+				totalSessions++
+			}
+			threadsOut = append(threadsOut, map[string]any{
+				"thread_id": g.threadID,
+				"subject":   g.subject,
+				"sessions":  sessItems,
+			})
 		}
 	}
 
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"threshold_min": thresholdMin,
 		"threads":       threadsOut,
-		"sessions":      len(flatSessions),
+		"sessions":      totalSessions,
 	})
 }
 
@@ -2081,136 +2302,15 @@ func (rt *Router) handleUIPeople(w http.ResponseWriter, r *http.Request) {
 				"display_name": profile.User.DisplayName,
 				"email":        profile.User.Email,
 			}
-			for _, o := range profile.Organizations {
-				members := make([]map[string]any, 0)
-				former := make([]map[string]any, 0)
-				teams := make([]map[string]any, 0)
-				invitations := make([]map[string]any, 0)
-
-				canManage := o.Role == "owner" || o.Role == "admin"
-				if rt.deps.DB != nil {
-					if mRows, err := rt.deps.DB.Query(r.Context(), `
-						SELECT u.id, u.login, u.display_name, u.email, u.state, m.role, m.created_at
-						FROM memberships m
-						JOIN users u ON u.id = m.user_id
-						WHERE m.organization_id = $1
-						ORDER BY u.login ASC
-					`, o.ID); err == nil {
-						for mRows.Next() {
-							var (
-								uid                         int64
-								login, dname, email, st, rl string
-								joinedAt                    time.Time
-							)
-							if err := mRows.Scan(&uid, &login, &dname, &email, &st, &rl, &joinedAt); err == nil {
-								item := map[string]any{
-									"login":        login,
-									"display_name": dname,
-									"email":        email,
-									"state":        st,
-									"role":         rl,
-									"since":        joinedAt.UTC().Format(time.RFC3339Nano),
-									"is_me":        uid == actor.UserID,
-								}
-								if st == "active" {
-									members = append(members, item)
-								} else if canManage {
-									former = append(former, item)
-								}
-							}
-						}
-						mRows.Close()
-					}
-
-					if tRows, err := rt.deps.DB.Query(r.Context(), `
-						SELECT id, name, is_default, created_at
-						FROM teams
-						WHERE organization_id = $1
-						ORDER BY is_default DESC, name ASC
-					`, o.ID); err == nil {
-						for tRows.Next() {
-							var (
-								tid       int64
-								tname     string
-								isDef     bool
-								createdAt time.Time
-							)
-							if err := tRows.Scan(&tid, &tname, &isDef, &createdAt); err == nil {
-								tmLogins := make([]string, 0)
-								if tmRows, err := rt.deps.DB.Query(r.Context(), `
-									SELECT u.login FROM team_members tm
-									JOIN users u ON u.id = tm.user_id
-									WHERE tm.team_id = $1
-									ORDER BY u.login ASC
-								`, tid); err == nil {
-									for tmRows.Next() {
-										var lg string
-										if err := tmRows.Scan(&lg); err == nil {
-											tmLogins = append(tmLogins, lg)
-										}
-									}
-									tmRows.Close()
-								}
-								isDefInt := 0
-								if isDef {
-									isDefInt = 1
-								}
-								teams = append(teams, map[string]any{
-									"id":         tid,
-									"name":       tname,
-									"is_default": isDefInt,
-									"members":    tmLogins,
-									"created_at": createdAt.UTC().Format(time.RFC3339Nano),
-								})
-							}
-						}
-						tRows.Close()
-					}
-
-					if canManage {
-						if iRows, err := rt.deps.DB.Query(r.Context(), `
-							SELECT id, team_id, role, label, email, created_at, expires_at
-							FROM invitations
-							WHERE organization_id = $1 AND used_at IS NULL AND revoked_at IS NULL
-							ORDER BY created_at DESC
-						`, o.ID); err == nil {
-							for iRows.Next() {
-								var (
-									iid                  int64
-									tid                  *int64
-									role                 string
-									label, email         *string
-									createdAt, expiresAt time.Time
-								)
-								if err := iRows.Scan(&iid, &tid, &role, &label, &email, &createdAt, &expiresAt); err == nil {
-									invitations = append(invitations, map[string]any{
-										"id":         iid,
-										"team_id":    tid,
-										"role":       role,
-										"label":      derefStrPtr(label),
-										"email":      derefStrPtr(email),
-										"created_at": createdAt.UTC().Format(time.RFC3339Nano),
-										"expires_at": expiresAt.UTC().Format(time.RFC3339Nano),
-									})
-								}
-							}
-							iRows.Close()
-						}
-					}
-				}
-
-				orgs = append(orgs, map[string]any{
-					"id":          o.ID,
-					"name":        o.Name,
-					"state":       "active",
-					"my_role":     o.Role,
-					"can_manage":  canManage,
-					"members":     members,
-					"teams":       teams,
-					"invitations": invitations,
-					"former":      former,
-				})
-			}
+		}
+	}
+	if rt.deps.DB != nil {
+		now := rt.deps.Clock.Now().UTC()
+		var peopleErr error
+		orgs, peopleErr = rt.loadPeopleOrganizations(r.Context(), actor.UserID, actor.CanAdmin(), now)
+		if peopleErr != nil {
+			WriteError(w, r, rt.deps.Logger, fmt.Errorf("load people organizations: %w", peopleErr))
+			return
 		}
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{
@@ -2219,6 +2319,332 @@ func (rt *Router) handleUIPeople(w http.ResponseWriter, r *http.Request) {
 		"roles":          []string{"owner", "admin", "member", "guest"},
 		"organizations":  orgs,
 	})
+}
+
+// peopleInvitationState names the lifecycle state of an invitation.
+func peopleInvitationState(revokedAt, usedAt *time.Time, expiresAt, now time.Time) string {
+	switch {
+	case revokedAt != nil:
+		return "revoked"
+	case usedAt != nil:
+		return "used"
+	case !expiresAt.After(now):
+		return "expired"
+	default:
+		return "pending"
+	}
+}
+
+// loadPeopleOrganizations builds the People screen: the caller's organizations
+// with members, teams, invitations (managers only) and removed accounts, then,
+// for a platform admin, the other organizations reduced to their counts (a
+// freshly created organization has no member yet, so it appears only here).
+func (rt *Router) loadPeopleOrganizations(ctx context.Context, userID int64, platformAdmin bool, now time.Time) ([]map[string]any, error) {
+	type myOrg struct {
+		id    int64
+		name  string
+		state string
+		role  string
+	}
+	var mine []myOrg
+	rows, err := rt.deps.DB.Query(ctx, `
+		SELECT o.id, o.name, o.state, mb.role
+		FROM memberships mb
+		JOIN organizations o ON o.id = mb.organization_id
+		WHERE mb.user_id = $1
+		ORDER BY o.name ASC
+	`, userID)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var o myOrg
+		if err := rows.Scan(&o.id, &o.name, &o.state, &o.role); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		mine = append(mine, o)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	orgs := make([]map[string]any, 0, len(mine))
+	seen := make(map[int64]struct{}, len(mine))
+	for _, o := range mine {
+		seen[o.id] = struct{}{}
+		manager := o.role == "owner" || o.role == "admin"
+
+		members := make([]map[string]any, 0)
+		logins := make(map[string]struct{})
+		mRows, err := rt.deps.DB.Query(ctx, `
+			SELECT u.id, u.login, u.display_name, u.email, u.state, m.role, m.created_at
+			FROM memberships m
+			JOIN users u ON u.id = m.user_id
+			WHERE m.organization_id = $1
+			ORDER BY u.login ASC
+		`, o.id)
+		if err != nil {
+			return nil, err
+		}
+		for mRows.Next() {
+			var (
+				uid                         int64
+				login, dname, email, st, rl string
+				joinedAt                    time.Time
+			)
+			if err := mRows.Scan(&uid, &login, &dname, &email, &st, &rl, &joinedAt); err != nil {
+				mRows.Close()
+				return nil, err
+			}
+			logins[login] = struct{}{}
+			members = append(members, map[string]any{
+				"login":        login,
+				"display_name": dname,
+				"email":        email,
+				"state":        st,
+				"role":         rl,
+				"since":        joinedAt.UTC().Format(time.RFC3339Nano),
+				"is_me":        uid == userID,
+			})
+		}
+		mRows.Close()
+		if err := mRows.Err(); err != nil {
+			return nil, err
+		}
+
+		teams := make([]map[string]any, 0)
+		teamIdx := make(map[int64]int)
+		tRows, err := rt.deps.DB.Query(ctx, `
+			SELECT t.id, t.name, t.is_default, t.created_at,
+			       (SELECT COUNT(*) FROM threads th WHERE th.team_id = t.id) AS thread_count
+			FROM teams t
+			WHERE t.organization_id = $1
+			ORDER BY t.is_default DESC, t.name ASC
+		`, o.id)
+		if err != nil {
+			return nil, err
+		}
+		for tRows.Next() {
+			var (
+				tid         int64
+				tname       string
+				isDef       bool
+				createdAt   time.Time
+				threadCount int64
+			)
+			if err := tRows.Scan(&tid, &tname, &isDef, &createdAt, &threadCount); err != nil {
+				tRows.Close()
+				return nil, err
+			}
+			isDefInt := 0
+			if isDef {
+				isDefInt = 1
+			}
+			teamIdx[tid] = len(teams)
+			teams = append(teams, map[string]any{
+				"id":           tid,
+				"name":         tname,
+				"is_default":   isDefInt,
+				"thread_count": threadCount,
+				"members":      make([]string, 0),
+				"created_at":   createdAt.UTC().Format(time.RFC3339Nano),
+			})
+		}
+		tRows.Close()
+		if err := tRows.Err(); err != nil {
+			return nil, err
+		}
+		tmRows, err := rt.deps.DB.Query(ctx, `
+			SELECT tm.team_id, u.login
+			FROM team_members tm
+			JOIN users u ON u.id = tm.user_id
+			JOIN teams t ON t.id = tm.team_id
+			WHERE t.organization_id = $1
+			ORDER BY u.login ASC
+		`, o.id)
+		if err != nil {
+			return nil, err
+		}
+		for tmRows.Next() {
+			var tid int64
+			var lg string
+			if err := tmRows.Scan(&tid, &lg); err != nil {
+				tmRows.Close()
+				return nil, err
+			}
+			if i, ok := teamIdx[tid]; ok {
+				teams[i]["members"] = append(teams[i]["members"].([]string), lg)
+			}
+		}
+		tmRows.Close()
+		if err := tmRows.Err(); err != nil {
+			return nil, err
+		}
+
+		invitations := make([]map[string]any, 0)
+		former := make([]map[string]any, 0)
+		suspended := make([]map[string]any, 0)
+		if manager {
+			iRows, err := rt.deps.DB.Query(ctx, `
+				SELECT i.id, i.team_id, t.name, i.role, i.label, i.email, i.created_at, i.expires_at,
+				       i.used_at, i.revoked_at, cu.login, uu.login
+				FROM invitations i
+				JOIN users cu ON cu.id = i.created_by_user_id
+				LEFT JOIN users uu ON uu.id = i.used_by_user_id
+				LEFT JOIN teams t ON t.id = i.team_id
+				WHERE i.organization_id = $1
+				ORDER BY i.created_at DESC, i.id DESC
+			`, o.id)
+			if err != nil {
+				return nil, err
+			}
+			for iRows.Next() {
+				var (
+					iid                  int64
+					tid                  *int64
+					teamName             *string
+					role                 string
+					label, email         *string
+					createdAt, expiresAt time.Time
+					usedAt, revokedAt    *time.Time
+					createdBy, usedBy    string
+					usedByPtr            *string
+				)
+				if err := iRows.Scan(&iid, &tid, &teamName, &role, &label, &email, &createdAt, &expiresAt,
+					&usedAt, &revokedAt, &createdBy, &usedByPtr); err != nil {
+					iRows.Close()
+					return nil, err
+				}
+				if usedByPtr != nil {
+					usedBy = *usedByPtr
+				}
+				// Anonymize whoever is no longer a member: the platform admin who
+				// invited a first owner does not appear by login.
+				var createdByOut, usedByOut any
+				if _, ok := logins[createdBy]; ok {
+					createdByOut = createdBy
+				}
+				if _, ok := logins[usedBy]; ok && usedBy != "" {
+					usedByOut = usedBy
+				}
+				invitations = append(invitations, map[string]any{
+					"id":         iid,
+					"team_id":    tid,
+					"team":       derefStrPtr(teamName),
+					"role":       role,
+					"label":      derefStrPtr(label),
+					"email":      derefStrPtr(email),
+					"created_at": createdAt.UTC().Format(time.RFC3339Nano),
+					"expires_at": expiresAt.UTC().Format(time.RFC3339Nano),
+					"used_at":    formatTimePtr(usedAt),
+					"revoked_at": formatTimePtr(revokedAt),
+					"state":      peopleInvitationState(revokedAt, usedAt, expiresAt, now),
+					"created_by": createdByOut,
+					"used_by":    usedByOut,
+				})
+			}
+			iRows.Close()
+			if err := iRows.Err(); err != nil {
+				return nil, err
+			}
+
+			// Accounts that arrived through an invitation of this organization
+			// and are no longer members. "elsewhere": another organization still
+			// counts them, so this one cannot act on the account.
+			fRows, err := rt.deps.DB.Query(ctx, `
+				SELECT u.login, u.display_name, u.email, u.state,
+				       (SELECT COUNT(*) FROM memberships WHERE user_id = u.id) AS elsewhere
+				FROM users u
+				WHERE u.platform_admin = FALSE
+				  AND u.id IN (SELECT used_by_user_id FROM invitations
+				               WHERE organization_id = $1 AND used_by_user_id IS NOT NULL)
+				  AND u.id NOT IN (SELECT user_id FROM memberships WHERE organization_id = $1)
+				ORDER BY u.login ASC
+			`, o.id)
+			if err != nil {
+				return nil, err
+			}
+			for fRows.Next() {
+				var login, dname, email, st string
+				var others int64
+				if err := fRows.Scan(&login, &dname, &email, &st, &others); err != nil {
+					fRows.Close()
+					return nil, err
+				}
+				item := map[string]any{
+					"login":        login,
+					"display_name": dname,
+					"email":        email,
+					"state":        st,
+					"elsewhere":    others > 0,
+				}
+				former = append(former, item)
+				if st == "suspended" {
+					suspended = append(suspended, item)
+				}
+			}
+			fRows.Close()
+			if err := fRows.Err(); err != nil {
+				return nil, err
+			}
+		}
+
+		orgs = append(orgs, map[string]any{
+			"id":          o.id,
+			"name":        o.name,
+			"state":       o.state,
+			"my_role":     o.role,
+			"can_manage":  manager,
+			"members":     members,
+			"teams":       teams,
+			"invitations": invitations,
+			"former":      former,
+			"suspended":   suspended,
+		})
+	}
+
+	if platformAdmin {
+		oRows, err := rt.deps.DB.Query(ctx, `
+			SELECT o.id, o.name, o.state,
+			       (SELECT COUNT(*) FROM memberships mb WHERE mb.organization_id = o.id),
+			       (SELECT COUNT(*) FROM teams t WHERE t.organization_id = o.id)
+			FROM organizations o
+			ORDER BY o.name ASC
+		`)
+		if err != nil {
+			return nil, err
+		}
+		for oRows.Next() {
+			var (
+				id                       int64
+				name, state              string
+				memberCount, teamCount   int64
+			)
+			if err := oRows.Scan(&id, &name, &state, &memberCount, &teamCount); err != nil {
+				oRows.Close()
+				return nil, err
+			}
+			if _, ok := seen[id]; ok {
+				continue
+			}
+			orgs = append(orgs, map[string]any{
+				"id":           id,
+				"name":         name,
+				"state":        state,
+				"my_role":      nil,
+				"can_manage":   false,
+				"member_count": memberCount,
+				"team_count":   teamCount,
+			})
+		}
+		oRows.Close()
+		if err := oRows.Err(); err != nil {
+			return nil, err
+		}
+	}
+	return orgs, nil
 }
 
 func (rt *Router) handleUILogins(w http.ResponseWriter, r *http.Request) {
@@ -2477,20 +2903,39 @@ func (rt *Router) handleUITelemetry(w http.ResponseWriter, r *http.Request) {
 	}
 	now := rt.deps.Clock.Now().UTC()
 	accepted := rt.telemetry.RecordFront(payload.Events, now)
-	if rt.deps.Logger != nil && accepted > 0 {
+	if accepted > 0 {
 		for i, ev := range payload.Events {
 			if i >= accepted || ev == nil {
 				break
 			}
-			rt.deps.Logger.Info("ui telemetry",
-				"kind", firstStringField(ev, "kind", "genre", "type"),
-				"view", firstStringField(ev, "view", "vue"),
-				"path", firstStringField(ev, "path", "chemin", "route", "cible"),
-				"duration_ms", firstAnyField(ev, "duration_ms", "duree_ms", "dureeMs", "ms"),
-				"details", firstStringField(ev, "details", "detail"),
-				"status", firstAnyField(ev, "status", "statut"),
-				"batch_size", accepted,
-			)
+			kind := firstStringField(ev, "kind", "genre", "type")
+			isJSError := kind == "js_error" || kind == "js_unhandled_rejection"
+			if isJSError {
+				rt.deps.Metrics.IncUIJSError(kind)
+			}
+			if rt.deps.Logger != nil {
+				details := firstStringField(ev, "details", "detail", "message")
+				if isJSError {
+					details = truncateRunes(details, telemetryMaxJSErrorLen)
+				}
+				attrs := []any{
+					"kind", kind,
+					"view", firstStringField(ev, "view", "vue"),
+					"path", firstStringField(ev, "path", "chemin", "route", "cible"),
+					"duration_ms", firstAnyField(ev, "duration_ms", "duree_ms", "dureeMs", "ms"),
+					"details", details,
+					"status", firstAnyField(ev, "status", "statut"),
+					"batch_size", accepted,
+				}
+				if isJSError {
+					attrs = append(attrs,
+						"filename", firstStringField(ev, "filename"),
+						"lineno", firstAnyField(ev, "lineno"),
+						"colno", firstAnyField(ev, "colno"),
+					)
+				}
+				rt.deps.Logger.Info("ui telemetry", attrs...)
+			}
 		}
 	}
 	WriteJSON(w, http.StatusAccepted, map[string]any{"accepted": accepted})
@@ -2523,18 +2968,10 @@ func (rt *Router) handleUILogout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if rt.deps.Auth != nil {
-		seen := make(map[string]struct{}, 2)
-		for _, name := range []string{"__Host-agora_interface", "agora_interface"} {
-			if c, err := r.Cookie(name); err == nil {
-				if val := strings.TrimSpace(c.Value); val != "" {
-					if _, dup := seen[val]; !dup {
-						seen[val] = struct{}{}
-						if err := rt.deps.Auth.Logout(r.Context(), val); err != nil {
-							WriteError(w, r, rt.deps.Logger, err)
-							return
-						}
-					}
-				}
+		if val := strings.TrimSpace(readInterfaceCookie(r)); val != "" {
+			if err := rt.deps.Auth.Logout(r.Context(), val); err != nil {
+				WriteError(w, r, rt.deps.Logger, err)
+				return
 			}
 		}
 	}
@@ -2621,6 +3058,10 @@ func (rt *Router) handleUIMe(w http.ResponseWriter, r *http.Request) {
 		primaryOrg = orgs[0]
 	}
 
+	autoThreshold := autoHandoffDefaultThreshold
+	if profile.AutoSuccessorThreshold != nil && *profile.AutoSuccessorThreshold > 0 {
+		autoThreshold = *profile.AutoSuccessorThreshold
+	}
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"user": map[string]any{
 			"id":             profile.User.ID,
@@ -2637,7 +3078,7 @@ func (rt *Router) handleUIMe(w http.ResponseWriter, r *http.Request) {
 		"preferences": map[string]any{
 			"display":                  profile.Display,
 			"auto_successor":           profile.AutoSuccessor,
-			"auto_successor_threshold": profile.AutoSuccessorThreshold,
+			"auto_successor_threshold": autoThreshold,
 			"auto_switch_on_quota":     profile.AutoSwitchOnQuota,
 		},
 	})
@@ -2654,14 +3095,23 @@ func (rt *Router) handleUIForYou(w http.ResponseWriter, r *http.Request) {
 }
 
 func (rt *Router) handleUIOverview(w http.ResponseWriter, r *http.Request) {
-	actor, _ := ActorFromContext(r.Context())
+	actor, err := rt.requireUIOperator(r)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
 	windowH, err := parseOptionalWindowHours(r.URL.Query().Get("window_h"), 3)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	if _, err := rt.deps.UI.GetOverview(r.Context(), actor, windowH); err != nil {
-		WriteError(w, r, rt.deps.Logger, err)
+	if windowH < 0 || windowH > 720 {
+		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
+			apiv3.CodeInvalidField,
+			"window_h must be between 0 and 720.",
+			"Pass a valid window_h query parameter (e.g. 3, 24, 168, 720, or 0).",
+			apiv3.FieldProblem{Name: "window_h", Problem: "must be between 0 and 720"},
+		))
 		return
 	}
 	WriteJSON(w, http.StatusOK, rt.buildUIOverviewJSON(r.Context(), actor, windowH))

@@ -170,7 +170,7 @@ func (c *Connector) Declare() error {
 	if len(l) == 0 {
 		c.Journal("declare: no tool")
 	} else {
-		c.Journal("declare : " + strings.Join(l, ", "))
+		c.Journal("declare: " + strings.Join(l, ", "))
 	}
 	for _, x := range pyjson.List(ro.Get("ignored")) {
 		c.Journal("declaration: field ignored by Agora: " + pyjson.Str(x))

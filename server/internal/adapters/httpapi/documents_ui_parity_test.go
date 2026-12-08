@@ -20,6 +20,8 @@ func TestComputeDeckState(t *testing.T) {
 	now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
 	opened := now.Add(-2 * time.Hour)
 	filed := now.Add(-1 * time.Hour)
+	readyAfterFiled := now.Add(-30 * time.Minute)
+	readyBeforeFiled := now.Add(-90 * time.Minute)
 	closedOld := now.Add(-5 * 24 * time.Hour)
 	closedRecent := now.Add(-12 * time.Hour)
 	dismissedAfter := closedOld.Add(time.Hour)
@@ -69,6 +71,26 @@ func TestComputeDeckState(t *testing.T) {
 			row:       deckInboxRow{Audience: "human", ThreadState: "open", OpenedAt: &opened, FiledAt: &filed, FiledComment: strPtr("read")},
 			news:      deckNews{Replies: 1},
 			wantState: "modified",
+		},
+		{
+			name:      "filed deck re-delivered as ready after filed_at comes back as modified",
+			row:       deckInboxRow{Audience: "human", ThreadState: "open", DeckState: "ready", ReadyAt: &readyAfterFiled, OpenedAt: &opened, FiledAt: &filed, FiledComment: strPtr("decided")},
+			news:      deckNews{},
+			wantState: "modified",
+		},
+		{
+			name:        "filed deck with ready_at before filed_at stays filed",
+			row:         deckInboxRow{Audience: "human", ThreadState: "open", DeckState: "ready", ReadyAt: &readyBeforeFiled, OpenedAt: &opened, FiledAt: &filed, FiledComment: strPtr("decided")},
+			news:        deckNews{},
+			wantState:   "filed",
+			wantComment: "decided",
+		},
+		{
+			name:        "filed reviewed deck stays filed even if ready_at is after filed_at",
+			row:         deckInboxRow{Audience: "human", ThreadState: "open", DeckState: "reviewed", ReadyAt: &readyAfterFiled, OpenedAt: &opened, FiledAt: &filed, FiledComment: strPtr("decided")},
+			news:        deckNews{},
+			wantState:   "filed",
+			wantComment: "decided",
 		},
 		{
 			name:        "human document in thread closed over 3 days ago is auto-filed",

@@ -19,6 +19,35 @@ import (
 
 type requestIDKey struct{}
 type actorContextKey struct{}
+type shutdownCtxKey struct{}
+
+// WithShutdownContext attaches a server-lifecycle context to ctx so transport
+// error handlers can distinguish server shutdown from client disconnects.
+func WithShutdownContext(ctx, shutdownCtx context.Context) context.Context {
+	if shutdownCtx == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, shutdownCtxKey{}, shutdownCtx)
+}
+
+func isServerShuttingDown(ctx context.Context) bool {
+	if ctx == nil {
+		return false
+	}
+	sctx, _ := ctx.Value(shutdownCtxKey{}).(context.Context)
+	return sctx != nil && sctx.Err() != nil
+}
+
+func shutdownContextMiddleware(shutdownCtx context.Context) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		if shutdownCtx == nil {
+			return next
+		}
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			next.ServeHTTP(w, r.WithContext(WithShutdownContext(r.Context(), shutdownCtx)))
+		})
+	}
+}
 
 // RequestIDFromContext returns the correlation ID attached to ctx, if any.
 func RequestIDFromContext(ctx context.Context) string {
@@ -125,7 +154,7 @@ func observabilityMiddleware(logger *slog.Logger, metrics *Metrics, telemetry *u
 			if route == "" {
 				route = normalizedRouteLabel(r.URL.Path)
 			}
-			metrics.Observe(r.Method, route, tracker.status, dur)
+			metrics.Observe(r.Method, route, r.URL.Path, tracker.status, dur)
 			telemetry.RecordHTTP(r.Method, route, r.URL.Path, tracker.status, dur)
 
 			if logger != nil && r.URL.Path != "/healthz" && r.URL.Path != "/metrics" {
@@ -212,6 +241,22 @@ func authMiddleware(authSvc *app.AuthService, logger *slog.Logger) func(http.Han
 	}
 }
 
+// readInterfaceCookie returns the UI session cookie value for the request.
+// From a public IP, only the Secure "__Host-agora_interface" cookie is accepted;
+// the non-Secure LAN cookie "agora_interface" is ignored to prevent LAN-to-Internet replay.
+func readInterfaceCookie(r *http.Request) string {
+	if c, err := r.Cookie("__Host-agora_interface"); err == nil && strings.TrimSpace(c.Value) != "" {
+		return c.Value
+	}
+	if app.ClassifyOrigin(clientIP(r)) == "public" {
+		return ""
+	}
+	if c, err := r.Cookie("agora_interface"); err == nil && strings.TrimSpace(c.Value) != "" {
+		return c.Value
+	}
+	return ""
+}
+
 func extractCredentials(r *http.Request) app.AuthCredentials {
 	machineToken := r.Header.Get("X-Agora-Token")
 	sessionRef := r.Header.Get("X-Agora-Session")
@@ -223,13 +268,7 @@ func extractCredentials(r *http.Request) app.AuthCredentials {
 		hasInterfaceHdr = true
 	}
 
-	var cookieVal string
-	for _, name := range []string{"__Host-agora_interface", "agora_interface"} {
-		if c, err := r.Cookie(name); err == nil && strings.TrimSpace(c.Value) != "" {
-			cookieVal = c.Value
-			break
-		}
-	}
+	cookieVal := readInterfaceCookie(r)
 
 	return app.NewAuthCredentials(
 		machineToken,
@@ -284,9 +323,6 @@ func isPublicRoute(method, path string) bool {
 	case "/api/v3/enroll", "/api/v3/enroll/token", "/api/v3/enroll/installation", "/api/v3/enroll/installation/verify", "/api/v3/gateway/activate":
 		return method == http.MethodPost
 	}
-	if method == http.MethodGet && strings.HasPrefix(path, "/api/v3/enroll/") && strings.Count(path, "/") == 4 {
-		return true
-	}
 	if (method == http.MethodGet || method == http.MethodHead) &&
 		strings.HasPrefix(path, "/api/v3/onboarding/agora/") &&
 		strings.Count(path, "/") == 6 {
@@ -295,6 +331,8 @@ func isPublicRoute(method, path string) bool {
 	if method == http.MethodGet || method == http.MethodHead {
 		if path == "/guest" || path == "/guest/" ||
 			path == "/passerelle" || path == "/passerelle/" ||
+			path == "/gateway/doc" || path == "/gateway/doc.md" ||
+			path == "/passerelle/doc" || path == "/passerelle/doc.md" ||
 			path == "/favicon.ico" || path == "/sw.js" || strings.HasPrefix(path, "/static/") {
 			return true
 		}
@@ -345,8 +383,14 @@ func clientIP(r *http.Request) string {
 }
 
 func normalizedRouteLabel(path string) string {
-	if strings.HasPrefix(path, "/api/v3/") {
+	switch {
+	case strings.HasPrefix(path, "/api/v3/"):
 		return "/api/v3/*"
+	case strings.HasPrefix(path, "/static/"):
+		return "/static/*"
+	case path == "/" || path == "/healthz" || path == "/metrics":
+		return path
+	default:
+		return "/*"
 	}
-	return path
 }

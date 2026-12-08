@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
 const chemin = fileURLToPath(new URL(
-  '../../sentinel_agora/v2/static/js/decks-pure.js', import.meta.url));
+  '../../web/js/decks-pure.js', import.meta.url));
 const T = await import(chemin);
 
 /** A fake storage, in the image of localStorage. */

@@ -74,14 +74,15 @@ func (rt *Router) handleCreateJoinRequest(w http.ResponseWriter, r *http.Request
 		tAccess        string
 		tScope         string
 		tOwnerID       *int64
+		tTeamID        *int64
 		tCreatedBy     int64
 		tCreatedSessID *int64
 	)
 	if err := rt.deps.DB.QueryRow(ctx, `
-		SELECT state, access, scope, owner_user_id, created_by, created_session
+		SELECT state, access, scope, owner_user_id, team_id, created_by, created_session
 		FROM threads
 		WHERE id = $1
-	`, threadID).Scan(&tState, &tAccess, &tScope, &tOwnerID, &tCreatedBy, &tCreatedSessID); err != nil {
+	`, threadID).Scan(&tState, &tAccess, &tScope, &tOwnerID, &tTeamID, &tCreatedBy, &tCreatedSessID); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			WriteError(w, r, rt.deps.Logger, domain.NotFound(
 				apiv3.CodeNotFound,
@@ -100,6 +101,30 @@ func (rt *Router) handleCreateJoinRequest(w http.ResponseWriter, r *http.Request
 			"Verify the thread ID.",
 		))
 		return
+	}
+	if tScope == "team" && !actor.CanAdmin() {
+		var isMember bool
+		if tTeamID != nil {
+			_ = rt.deps.DB.QueryRow(ctx, `
+				SELECT EXISTS(
+					SELECT 1
+					FROM team_members tm
+					JOIN teams team ON team.id = tm.team_id
+					LEFT JOIN memberships mb ON mb.organization_id = team.organization_id AND mb.user_id = tm.user_id
+					WHERE tm.team_id = $1
+					  AND tm.user_id = $2
+					  AND COALESCE(mb.role, 'member') <> 'guest'
+				)
+			`, *tTeamID, actor.UserID).Scan(&isMember)
+		}
+		if !isMember {
+			WriteError(w, r, rt.deps.Logger, domain.NotFound(
+				apiv3.CodeNotFound,
+				fmt.Sprintf("Thread %d was not found.", threadID),
+				"Verify the thread ID.",
+			))
+			return
+		}
 	}
 	if tState != domain.ThreadStateOpen {
 		WriteError(w, r, rt.deps.Logger, domain.Conflict(
@@ -301,7 +326,7 @@ func (rt *Router) handleRejectJoinRequest(w http.ResponseWriter, r *http.Request
 			WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
 				apiv3.CodeInvalidField,
 				"Multiple join requests are pending; specify which one to reject.",
-				"Pass 'target' with the requester's session code, handle, or request ID.",
+				"Pass 'target' with the requester's #<code>, handle, or request ID.",
 				apiv3.FieldProblem{Name: "target", Problem: "required when multiple join requests are pending"},
 			))
 			return
@@ -309,26 +334,52 @@ func (rt *Router) handleRejectJoinRequest(w http.ResponseWriter, r *http.Request
 		chosen = &pending[0]
 	} else {
 		targetLower := strings.ToLower(target)
+		// "#code" and "agent@machine#code" address one requesting session.
+		codeOnly := ""
+		if strings.HasPrefix(targetLower, "#") {
+			codeOnly = strings.TrimSpace(targetLower[1:])
+		}
 		targetNum, numErr := strconv.ParseInt(target, 10, 64)
+		var matches []*pendingReq
 		for i := range pending {
 			pr := &pending[i]
 			handle := strings.ToLower(pr.agentName + "@" + pr.machName)
 			handleWithCode := handle + "#" + strings.ToLower(pr.sessCode)
 			if (numErr == nil && (pr.id == targetNum || pr.sessionID == targetNum)) ||
 				strings.ToLower(pr.sessCode) == targetLower ||
+				(codeOnly != "" && strings.ToLower(pr.sessCode) == codeOnly) ||
 				(pr.sessRole != "" && strings.ToLower(pr.sessRole) == targetLower) ||
 				handle == targetLower ||
 				handleWithCode == targetLower ||
 				strings.ToLower(pr.agentName) == targetLower {
-				chosen = pr
-				break
+				matches = append(matches, pr)
 			}
+		}
+		if len(matches) > 1 {
+			items := make([]string, 0, len(matches))
+			for _, pr := range matches {
+				item := pr.agentName + "@" + pr.machName + "#" + pr.sessCode
+				if pr.sessRole != "" {
+					item += fmt.Sprintf(" %q", pr.sessRole)
+				}
+				items = append(items, item)
+			}
+			WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
+				apiv3.CodeAmbiguousTarget,
+				fmt.Sprintf("%q matches %d pending join requests.", target, len(matches)),
+				"Pass 'target' as #<code> of one requester: "+strings.Join(items, ", ")+".",
+				apiv3.FieldProblem{Name: "target", Problem: "ambiguous"},
+			))
+			return
+		}
+		if len(matches) == 1 {
+			chosen = matches[0]
 		}
 		if chosen == nil {
 			WriteError(w, r, rt.deps.Logger, domain.NotFound(
 				apiv3.CodeNotFound,
 				fmt.Sprintf("No pending join request matched %q.", target),
-				"Verify the requester's session code, handle, or request ID.",
+				"Verify the requester's #<code>, handle, or request ID.",
 			))
 			return
 		}
@@ -748,10 +799,10 @@ Base path: ` + "`/api/v3`" + `
 ## Threads & Participation
 
 - ` + "`GET /api/v3/threads`" + ` — List threads (sessions see joined threads by default; pass ` + "`?view=owner`" + ` for all owner threads).
-- ` + "`POST /api/v3/threads`" + ` — Open a new thread.
+- ` + "`POST /api/v3/threads`" + ` — Open a new thread (optional ` + "`goal`" + `: the thread's stable compass, not a status log).
 - ` + "`GET /api/v3/threads/{thread_id}`" + ` — Read thread details, participants, mandate, wakeups, and decisions.
 - ` + "`PATCH /api/v3/threads/{thread_id}`" + ` — Rename a thread.
-- ` + "`PUT /api/v3/threads/{thread_id}/goal`" + ` — Set or update the thread goal.
+- ` + "`PUT /api/v3/threads/{thread_id}/goal`" + ` — Set or update the thread goal (also accepts ` + "`POST`" + `/` + "`PATCH`" + `). A goal is the thread's stable compass (why it exists), not a running changelog: for a targeted thread, name the deliverable or problem to solve; for an ongoing thread, describe the durable scope without ticket lists, commit hashes, milestone dates, or "in progress / upcoming" status logs.
 - ` + "`PUT /api/v3/threads/{thread_id}/access`" + ` — Set thread access (` + "`free`" + ` or ` + "`invitation`" + `).
 - ` + "`POST /api/v3/threads/{thread_id}/participants`" + ` — Invite an agent or session.
 - ` + "`POST /api/v3/threads/{thread_id}/participants/removal`" + ` — Remove a participant.

@@ -1,0 +1,168 @@
+/* Unified "New thread / Add to this thread" modal pre-filled from the
+   context, Project → deduced Machine choice, 3 tabs by intent, tool cards
+   with plan gauges, efforts as pills and shortcuts. Strict tokens of
+   agora.css (:root and [data-theme="clair"]). */
+
+.fp-fen { width: min(860px, 100%); gap: 12px; }
+.fp-head-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.fp-close-x { width: 32px; height: 32px; border-radius: 8px; display: inline-grid; place-items: center;
+  color: var(--muted); border: 1px solid transparent; font-size: 16px; flex: none; }
+.fp-close-x:hover { color: var(--text); background: var(--panel-2); border-color: var(--line); }
+
+/* Subject at full width + foldable secondary options (goal, scope) */
+.fp-subject-block { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.fp-subject-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.fp-subject-more { font-size: 12.5px; color: var(--accent); cursor: pointer; }
+.fp-subject-more:hover { text-decoration: underline; }
+.fp-subject-in { min-height: 42px; font-size: 15px; font-weight: 500; }
+.fp-options-thread { display: grid; grid-template-columns: 1.4fr 1fr; gap: 10px; }
+.fp-options-thread.alone { grid-template-columns: 1fr; }
+.fp-team-badge { display: inline-flex; align-items: center; align-self: flex-start; gap: 6px;
+  padding: 4px 10px; border-radius: 8px; font-size: 12.5px; font-weight: 500;
+  color: var(--accent); background: rgba(var(--accent-rgb), .12);
+  border: 1px solid rgba(var(--accent-rgb), .32); }
+.fp-team-badge[hidden] { display: none; }
+
+/* Banner of the inherited / chosen place (Project first → deduced Machine) */
+.fp-place-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 8px 12px; border-radius: 10px; background: var(--panel-2);
+  border: 1px solid rgba(var(--accent-rgb), .35); font-size: 13px; }
+.fp-place-bar.inherited { border-color: rgba(var(--live-rgb), .38); background: rgba(var(--live-rgb), .07); }
+.fp-place-k { font-weight: 600; color: var(--text); }
+.fp-place-inherited { font-weight: 600; color: var(--live); }
+.fp-place-badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px;
+  border-radius: 6px; font-family: var(--mono); font-size: 12px; font-weight: 600;
+  background: var(--bg); color: var(--text); border: 1px solid var(--line); }
+.fp-place-change { margin-left: auto; font-size: 12.5px; font-weight: 550; color: var(--accent); }
+.fp-place-change:hover { text-decoration: underline; }
+
+/* Project selector as pills + deduced machine on the right */
+.fp-projects { display: flex; flex-direction: column; gap: 8px; padding: 11px 13px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+.fp-projects-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.fp-projects-title { font-size: 12.5px; font-weight: 600; color: var(--text); }
+.fp-mach-deduced { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.fp-pills { display: flex; flex-wrap: wrap; gap: 6px; max-height: clamp(96px, 18dvh, 200px); overflow-y: auto; }
+.fp-pill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px;
+  border-radius: 8px; border: 1px solid var(--line); background: var(--panel);
+  color: var(--text); font-size: 13px; cursor: pointer; }
+.fp-pill:hover:not(:disabled) { background: var(--panel-2); border-color: rgba(var(--accent-rgb), .45); }
+.fp-pill.on { background: rgba(var(--accent-rgb), .16); border-color: var(--accent); font-weight: 600; }
+.fp-pill.autre { border-style: dashed; color: var(--muted); }
+.fp-pill:disabled { opacity: .45; cursor: not-allowed; }
+.fp-projects-filter { min-height: 34px; font-size: 13px; }
+
+/* Three tabs by intent: Spawn an agent · Open sessions · People */
+.fp-doors.three { grid-template-columns: 1.15fr 1.15fr 0.85fr; gap: 8px; }
+.fp-door { padding: 9px 12px; border-radius: 10px; }
+.fp-door-t { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 13.5px; }
+.fp-door-n { font-family: var(--mono); font-size: 11px; padding: 1px 6px; border-radius: 999px;
+  background: var(--panel-2); color: var(--muted); border: 1px solid var(--line); }
+.fp-door.on .fp-door-n { background: rgba(var(--accent-rgb), .2); color: var(--text); border-color: rgba(var(--accent-rgb), .45); }
+
+/* "Spawn an agent" door in 3 airy bands instead of 4 narrow columns */
+.fp-launch-stream { display: flex; flex-direction: column; gap: 12px; }
+.fp-tools-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(168px, 1fr)); gap: 8px; }
+.fp-tools-excluded { grid-column: 1 / -1; font-size: 11.5px; color: var(--faint); padding-top: 2px; }
+.fp-tool-card { display: flex; flex-direction: column; gap: 3px; text-align: left;
+  padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line);
+  background: var(--bg); color: var(--text); cursor: pointer; min-width: 0; }
+.fp-tool-card:hover:not(:disabled) { background: var(--panel-2); }
+.fp-tool-card.on { border-color: var(--accent); background: rgba(var(--accent-rgb), .13);
+  box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), .3); }
+.fp-tool-card:disabled { opacity: .5; cursor: not-allowed; }
+.fp-tool-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-weight: 620; font-size: 13.5px; }
+.fp-tool-pt { color: var(--accent); font-size: 12px; }
+.fp-tool-mod { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fp-tool-quota { font-family: var(--mono); font-size: 11px; color: var(--live); margin-top: 1px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fp-tool-quota.moyen, .fp-tool-quota.haut { color: var(--warn); }
+.fp-tool-quota.unavailable { color: var(--faint); }
+
+/* arbitration by level (helper / agent / coordinator / expert) + account
+   pressures and resets at spawn. */
+.fp-arb-block { display: flex; flex-direction: column; gap: 7px; padding: 10px 12px;
+  border-radius: 10px; border: 1px solid var(--line); background: var(--bg); }
+.fp-arb-block[hidden] { display: none; }
+.fp-arb-roles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.fp-arb-role { display: flex; flex-direction: column; gap: 2px; text-align: left;
+  padding: 7px 9px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--panel); color: var(--text); cursor: pointer; min-width: 0; }
+.fp-arb-role:hover:not(:disabled) { border-color: rgba(var(--accent-rgb), .5); background: var(--panel-2); }
+.fp-arb-role.on { border-color: var(--accent); background: rgba(var(--accent-rgb), .14); }
+.fp-arb-role.sature { border-color: rgba(var(--warn-rgb, 217, 119, 6), .45); }
+.fp-arb-role:disabled { opacity: .45; cursor: not-allowed; }
+.fp-arb-role-t { display: flex; align-items: center; justify-content: space-between; gap: 4px;
+  font-size: 12.5px; font-weight: 600; }
+.fp-arb-def { font-family: var(--mono); font-size: 9.5px; font-weight: 500;
+  color: var(--accent); padding: 0 4px; border-radius: 4px; background: rgba(var(--accent-rgb), .12); }
+.fp-arb-role-m { font-family: var(--mono); font-size: 10.5px; color: var(--muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fp-arb-role.sature .fp-arb-role-m { color: var(--warn); }
+.fp-arb-accounts { display: flex; flex-wrap: wrap; gap: 5px 6px; padding-top: 2px;
+  font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.fp-arb-cp { padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line);
+  background: var(--panel); white-space: nowrap; }
+.fp-arb-cp b { font-weight: 600; color: var(--text); }
+.fp-arb-cp.sature b { color: var(--bad, var(--warn)); }
+.fp-arb-cp.fallback { color: var(--faint); }
+.fp-arb-cp.fallback b { color: var(--faint); font-weight: 500; }
+@media (max-width: 720px) { .fp-arb-roles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Model band + effort pills side by side */
+.fp-model-strip { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+  flex-wrap: wrap; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); }
+.fp-model-col { flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.fp-effort-col { flex: 0 1 auto; display: flex; flex-direction: column; gap: 5px; }
+.fp-mini-lbl { font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--faint); }
+.fp-effort-seg { display: inline-flex; flex-wrap: wrap; gap: 3px; padding: 2px;
+  border-radius: 8px; border: 1px solid var(--line); background: var(--panel); }
+.fp-effort-btn { padding: 4px 9px; border-radius: 6px; font-family: var(--mono); font-size: 11.5px;
+  color: var(--muted); cursor: pointer; }
+.fp-effort-btn:hover { color: var(--text); }
+.fp-effort-btn.on { background: rgba(var(--accent-rgb), .2); color: var(--text); font-weight: 600;
+  box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), .45); }
+.fp-model-desc { flex: 1 1 100%; display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
+  padding-top: 4px; border-top: 1px dashed var(--line); font-size: 12px; color: var(--muted); }
+.fp-mod-tag { font-family: var(--mono); font-size: 11px; padding: 1px 6px; border-radius: 5px;
+  background: var(--panel); color: var(--text); border: 1px solid var(--line); white-space: nowrap; }
+.fp-mod-txt { flex: 1 1 260px; min-width: 0; }
+.cp-model-opt { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.fp-opt-top { font-weight: 550; color: var(--text); }
+.fp-opt-under { font-size: 11.5px; color: var(--muted); line-height: 1.3; }
+
+/* Role (optional + 1-click suggestions) and First instructions side by side */
+.fp-input-grid { display: grid; grid-template-columns: 1fr 1.25fr; gap: 10px; align-items: start; }
+.fp-field-block { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.fp-field-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 12.5px; }
+.fp-field-head b { font-weight: 600; color: var(--text); }
+.fp-field-opt { font-size: 11.5px; color: var(--faint); }
+.fp-roles-quick { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 2px; }
+.fp-role-chip { padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line);
+  background: var(--panel-2); color: var(--muted); font-size: 11.5px; cursor: pointer; }
+.fp-role-chip:hover { color: var(--text); border-color: var(--accent); }
+.fp-batch-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.fp-batch-btn { font-size: 12.5px; font-weight: 550; color: var(--accent); padding: 4px 2px; }
+.fp-batch-btn:hover:not(:disabled) { text-decoration: underline; }
+.fp-batch-btn:disabled { opacity: .45; cursor: not-allowed; }
+
+/* Optional first message in "New thread" when inviting without spawning */
+.fp-msg-initial { display: flex; flex-direction: column; gap: 5px; border-top: 1px solid var(--line); padding-top: 10px; }
+
+/* Sessions of the same repository highlighted + card shortcuts */
+.fp-grp.contexte { padding: 10px 12px; border-radius: 12px;
+  border: 1px solid rgba(var(--live-rgb), .32); background: rgba(var(--live-rgb), .05); }
+.gs-choice-badge { font-family: var(--mono); font-size: 10.5px; padding: 1px 6px; border-radius: 999px;
+  background: rgba(var(--live-rgb), .12); color: var(--live); border: 1px solid rgba(var(--live-rgb), .35); }
+.pt-threadshead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.pt-nf-btn { margin-left: auto; }
+.ss-nf-btn { width: auto; }
+.ss-actions-quick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.ss-action-link { font-size: 12px; padding: 2px 8px; border-radius: 6px;
+  border: 1px solid var(--line); background: var(--bg); color: var(--muted); }
+.ss-action-link:hover { color: var(--text); border-color: rgba(var(--accent-rgb), .5); }
+.ppl-launch-live { font-weight: 600; }
+
+@media (max-width: 720px) {
+  .fp-doors.three, .fp-options-thread, .fp-input-grid { grid-template-columns: 1fr; }
+}

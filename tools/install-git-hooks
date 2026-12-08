@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Enable the tracked git hooks (.githooks/, including pre-push -> tools/leak_gate.py) for this clone.
+set -euo pipefail
+ROOT="$(git rev-parse --show-toplevel)"
+cd "$ROOT"
+chmod +x .githooks/* tools/leak_gate.py
+git config core.hooksPath .githooks
+echo "Git hooks enabled: core.hooksPath=.githooks (pre-push runs tools/leak_gate.py)"

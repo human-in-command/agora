@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
-const js = (nom) => fileURLToPath(new URL(`../../sentinel_agora/v2/static/js/${nom}`, import.meta.url));
+const js = (nom) => fileURLToPath(new URL(`../../web/js/${nom}`, import.meta.url));
 let R;
 try { R = await import(js('network-pure.js')); } catch (e) {
   console.error(`ÉCHEC : ${e.message}`); process.exit(1);

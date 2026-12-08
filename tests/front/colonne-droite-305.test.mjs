@@ -1,11 +1,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { briefLabel, modelPill } from '../../sentinel_agora/v2/static/js/model-pure.js';
-import { threadSessionItems } from '../../sentinel_agora/v2/static/js/session-actions-pure.js';
-import { layerPath, refFromPath, validRef } from '../../sentinel_agora/v2/static/js/documents-screen-pure.js';
-import { eventRendering } from '../../sentinel_agora/v2/static/js/events-pure.js';
-import { sortActiveWakeups } from '../../sentinel_agora/v2/static/js/wakeups-display-pure.js';
-import { splitThreadDecisions } from '../../sentinel_agora/v2/static/js/one-to-one-thread-pure.js';
+import { briefLabel, modelPill } from '../../web/js/model-pure.js';
+import { threadSessionItems } from '../../web/js/session-actions-pure.js';
+import { layerPath, refFromPath, validRef } from '../../web/js/documents-screen-pure.js';
+import { eventRendering } from '../../web/js/events-pure.js';
+import { sortActiveWakeups } from '../../web/js/wakeups-display-pure.js';
+import { splitThreadDecisions } from '../../web/js/one-to-one-thread-pure.js';
 
 describe('colonne de droite épurée (2 cartes utiles, 0 ligne grisée)', () => {
   it('formate proprement les identifiants de modèles Gemini sans répéter medium', () => {

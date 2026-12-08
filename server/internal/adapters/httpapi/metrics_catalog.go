@@ -329,8 +329,16 @@ func buildSessionMetricsView(now time.Time, in SessionMetricsInput) any {
 	}
 
 	stale := false
-	if in.EndedAt == nil && in.MeasuredAt != nil && now.Sub(*in.MeasuredAt) > metricStaleReception {
-		stale = true
+	var ageS any
+	if in.MeasuredAt != nil {
+		secs := int(math.Round(now.Sub(*in.MeasuredAt).Seconds()))
+		if secs < 0 {
+			secs = 0
+		}
+		ageS = secs
+		if in.EndedAt == nil && now.Sub(*in.MeasuredAt) > metricStaleReception {
+			stale = true
+		}
 	}
 
 	valueRef := in.MeasuredFor
@@ -354,6 +362,7 @@ func buildSessionMetricsView(now time.Time, in SessionMetricsInput) any {
 		"in_turn":                 freshInTurn,
 		"measured_at":             nullableTime(in.MeasuredAt),
 		"measured_for":            nullableTime(in.MeasuredFor),
+		"age_s":                   ageS,
 		"stale":                   stale,
 		"value_stale":             valueStale,
 	}

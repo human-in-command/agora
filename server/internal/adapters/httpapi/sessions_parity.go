@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"agora/server/internal/app"
 	"agora/server/internal/domain"
@@ -219,23 +220,119 @@ func newestTime(current, candidate *time.Time) *time.Time {
 	return current
 }
 
-func deriveSessionLiveState(now time.Time, endedAt *time.Time, deliverer *string, heartbeatAt *time.Time, pres *ports.SessionPresence) string {
-	if endedAt != nil {
+type sessionLiveStateInput struct {
+	EndedAt          *time.Time
+	Deliverer        *string
+	HeartbeatAt      *time.Time
+	LastSeenAt       *time.Time
+	Presence         *ports.SessionPresence
+	HasDisconnection bool
+	DeliveryBlocked  string
+	InactiveAfterMin int
+}
+
+type toolOutageKey struct {
+	machineID int64
+	tool      string
+}
+
+func loadActiveToolOutages(ctx context.Context, db *pgxpool.Pool, machineIDs []int64, now time.Time) map[toolOutageKey]domain.ToolOutage {
+	out := make(map[toolOutageKey]domain.ToolOutage)
+	if db == nil || len(machineIDs) == 0 {
+		return out
+	}
+	rows, err := db.Query(ctx, `
+		SELECT tc.machine_id, tc.tool, tc.since, tc.updated_at, m.name
+		FROM tool_connections tc
+		JOIN machines m ON m.id = tc.machine_id
+		WHERE tc.machine_id = ANY($1::bigint[])
+		  AND tc.state = 'disconnected'
+	`, machineIDs)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var (
+			mID       int64
+			tool      string
+			since     *time.Time
+			updatedAt time.Time
+			mName     string
+		)
+		if rows.Scan(&mID, &tool, &since, &updatedAt, &mName) == nil {
+			refSince := since
+			if refSince == nil {
+				u := updatedAt
+				refSince = &u
+			}
+			normTool := strings.ToLower(strings.TrimSpace(tool))
+			out[toolOutageKey{machineID: mID, tool: normTool}] = domain.ToolOutage{
+				MachineID: mID,
+				Machine:   mName,
+				Tool:      normTool,
+				Since:     refSince,
+				Text:      domain.FormatToolOutageText(normTool, mName, refSince, now),
+			}
+		}
+	}
+	return out
+}
+
+func deriveSessionLiveStateFull(now time.Time, in sessionLiveStateInput) string {
+	if in.EndedAt != nil {
 		return "ended"
 	}
-	if pres != nil {
-		if (pres.InTurn != nil && *pres.InTurn) || strings.EqualFold(pres.ActivityState, "working") || pres.PulseState == "alive_busy" {
+	if in.HasDisconnection {
+		return "unreachable"
+	}
+	if strings.TrimSpace(in.DeliveryBlocked) != "" {
+		return "unreachable"
+	}
+	if in.Presence != nil {
+		if (in.Presence.InTurn != nil && *in.Presence.InTurn) ||
+			strings.EqualFold(in.Presence.ActivityState, "working") ||
+			in.Presence.PulseState == "alive_busy" {
 			return "busy"
 		}
-		if (pres.LastPulseAt != nil && now.Sub(*pres.LastPulseAt) <= connectorPulseWindow) ||
-			(!pres.LastSeenAt.IsZero() && now.Sub(pres.LastSeenAt) <= connectorPulseWindow) {
+		if (in.Presence.WaitingUntil != nil && in.Presence.WaitingUntil.After(now)) ||
+			(in.Presence.LastPulseAt != nil && now.Sub(*in.Presence.LastPulseAt) <= connectorPulseWindow) {
 			return "listening"
 		}
 	}
-	if deliverer != nil && *deliverer == "connector" && heartbeatAt != nil && now.Sub(*heartbeatAt) <= connectorPulseWindow {
+	if in.Deliverer != nil && *in.Deliverer == "connector" && in.HeartbeatAt != nil && now.Sub(*in.HeartbeatAt) <= connectorPulseWindow {
 		return "listening"
 	}
+	if in.InactiveAfterMin > 0 {
+		threshold := time.Duration(in.InactiveAfterMin) * time.Minute
+		if in.LastSeenAt == nil || now.Sub(*in.LastSeenAt) > threshold {
+			return "inactive"
+		}
+	}
 	return "unreachable"
+}
+
+func deriveSessionLiveState(now time.Time, endedAt *time.Time, deliverer *string, heartbeatAt *time.Time, pres *ports.SessionPresence) string {
+	return deriveSessionLiveStateFull(now, sessionLiveStateInput{
+		EndedAt:     endedAt,
+		Deliverer:   deliverer,
+		HeartbeatAt: heartbeatAt,
+		Presence:    pres,
+	})
+}
+
+func rankPulseAgentState(states []string) string {
+	order := []string{"listening", "busy", "unreachable", "inactive"}
+	present := make(map[string]struct{}, len(states))
+	for _, st := range states {
+		present[st] = struct{}{}
+	}
+	for _, candidate := range order {
+		if _, ok := present[candidate]; ok {
+			return candidate
+		}
+	}
+	return "no_session"
 }
 
 func sessionHasActivePushDeliverer(now time.Time, endedAt *time.Time, deliverer *string, delivererAt, heartbeatAt *time.Time, pres *ports.SessionPresence) bool {
@@ -410,6 +507,42 @@ func buildSessionActivityView(now time.Time, endedAt *time.Time, pres *ports.Ses
 	return actObj, inTurn
 }
 
+// supportsHotEffort reports whether a session's tool family or declared
+// capabilities support live reasoning effort switching.
+func supportsHotEffort(agentType string, capsRaw []byte) bool {
+	family := strings.ToLower(strings.TrimSpace(agentType))
+	if family == "zcode" || strings.HasPrefix(family, "zcode-") {
+		return true
+	}
+	if len(capsRaw) == 0 {
+		return false
+	}
+	var capMap map[string]any
+	if err := json.Unmarshal(capsRaw, &capMap); err == nil {
+		if raw, ok := capMap["agora/session.effort.set"]; ok {
+			switch v := raw.(type) {
+			case bool:
+				return v
+			case map[string]any:
+				if present, hasPresent := v["present"].(bool); hasPresent {
+					return present
+				}
+				return true
+			}
+		}
+		return false
+	}
+	var capList []string
+	if err := json.Unmarshal(capsRaw, &capList); err == nil {
+		for _, c := range capList {
+			if strings.TrimSpace(c) == "agora/session.effort.set" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (rt *Router) handleUIListSessionsParity(w http.ResponseWriter, r *http.Request) {
 	actor, err := rt.requireUIOperator(r)
 	if err != nil {
@@ -425,11 +558,13 @@ func (rt *Router) handleUIListSessionsParity(w http.ResponseWriter, r *http.Requ
 			SELECT s.id, s.agent_id, m.id, s.code, COALESCE(s.role, ''), a.name,
 			       a.name || '@' || m.name, m.name, a.agent_type,
 			       COALESCE(NULLIF(a.repo, ''), 'aucun'),
+			       COALESCE(s.cwd, ''),
 			       s.started_at, s.ended_at, s.end_reason, s.last_seen_at,
 			       s.model, s.reasoning, s.push_paused_at, s.delivery_blocked,
 			       s.auto_successor_excluded, COALESCE(sd.deliverer, s.deliverer), COALESCE(sd.heartbeat_at, s.deliverer_at),
+			       s.capabilities,
 			       sm.context_used, sm.context_max, sm.nature, sm.metric_state, sm.metric_reason, sm.measured_at, sm.measured_for,
-			       h.id, h.state
+			       h.id, h.state, (h.handoff_note IS NOT NULL AND h.handoff_note <> '') AS has_note, h.trigger_kind, h.reason
 			FROM sessions s
 			JOIN agents a ON a.id = s.agent_id
 			JOIN machines m ON m.id = a.machine_id
@@ -440,7 +575,11 @@ func (rt *Router) handleUIListSessionsParity(w http.ResponseWriter, r *http.Requ
 			  AND (s.ended_at IS NULL OR s.ended_at >= now() - interval '7 days')
 			ORDER BY (s.ended_at IS NOT NULL) ASC, s.id ASC
 		`, actor.UserID)
-		if err == nil {
+		if err != nil {
+			WriteError(w, r, rt.deps.Logger, fmt.Errorf("list ui sessions: %w", err))
+			return
+		}
+		{
 			type sRow struct {
 				id           int64
 				agentID      int64
@@ -452,6 +591,7 @@ func (rt *Router) handleUIListSessionsParity(w http.ResponseWriter, r *http.Requ
 				machine      string
 				agentType    string
 				repo         string
+				cwd          string
 				startedAt    time.Time
 				endedAt      *time.Time
 				endReason    *string
@@ -463,6 +603,7 @@ func (rt *Router) handleUIListSessionsParity(w http.ResponseWriter, r *http.Requ
 				autoExcl     bool
 				deliverer    *string
 				heartbeatAt  *time.Time
+				caps         []byte
 				ctxUsed      *int
 				ctxMax       *int
 				mNature      *string
@@ -470,8 +611,11 @@ func (rt *Router) handleUIListSessionsParity(w http.ResponseWriter, r *http.Requ
 				mReason      *string
 				mMeasuredAt  *time.Time
 				mMeasuredFor *time.Time
-				handoffID    *int64
-				handoffState *string
+				handoffID      *int64
+				handoffState   *string
+				handoffHasNote *bool
+				handoffTrigger *string
+				handoffReason  *string
 			}
 			var list []sRow
 			var sids []int64
@@ -480,16 +624,25 @@ func (rt *Router) handleUIListSessionsParity(w http.ResponseWriter, r *http.Requ
 				var sr sRow
 				if err := rows.Scan(
 					&sr.id, &sr.agentID, &sr.machineID, &sr.code, &sr.role, &sr.agent, &sr.handle, &sr.machine, &sr.agentType, &sr.repo,
+					&sr.cwd,
 					&sr.startedAt, &sr.endedAt, &sr.endReason, &sr.lastSeenAt,
 					&sr.model, &sr.reasoning, &sr.pushPausedAt, &sr.delivBlocked,
-					&sr.autoExcl, &sr.deliverer, &sr.heartbeatAt,
+					&sr.autoExcl, &sr.deliverer, &sr.heartbeatAt, &sr.caps,
 					&sr.ctxUsed, &sr.ctxMax, &sr.mNature, &sr.mState, &sr.mReason, &sr.mMeasuredAt, &sr.mMeasuredFor,
-					&sr.handoffID, &sr.handoffState,
-				); err == nil {
-					list = append(list, sr)
-					sids = append(sids, sr.id)
-					machSet[sr.machineID] = struct{}{}
+					&sr.handoffID, &sr.handoffState, &sr.handoffHasNote, &sr.handoffTrigger, &sr.handoffReason,
+				); err != nil {
+					rows.Close()
+					WriteError(w, r, rt.deps.Logger, fmt.Errorf("scan ui session row: %w", err))
+					return
 				}
+				list = append(list, sr)
+				sids = append(sids, sr.id)
+				machSet[sr.machineID] = struct{}{}
+			}
+			if err := rows.Err(); err != nil {
+				rows.Close()
+				WriteError(w, r, rt.deps.Logger, fmt.Errorf("iterate ui sessions: %w", err))
+				return
 			}
 			rows.Close()
 
@@ -540,6 +693,11 @@ func (rt *Router) handleUIListSessionsParity(w http.ResponseWriter, r *http.Requ
 			}
 
 			lastMsgBySession := make(map[int64]time.Time, len(sids))
+			compactionBySess := make(map[int64]map[string]any)
+			requestedEndBySess := make(map[int64]map[string]any)
+			requestedEffortBySess := make(map[int64]map[string]any)
+			takeoverOfBySess := make(map[int64]map[string]any)
+			spawnedByAgora := make(map[int64]bool)
 			if len(sids) > 0 {
 				if mRows, err := rt.deps.DB.Query(r.Context(), `
 					SELECT author_session, MAX(created_at)
@@ -555,6 +713,91 @@ func (rt *Router) handleUIListSessionsParity(w http.ResponseWriter, r *http.Requ
 						}
 					}
 					mRows.Close()
+				}
+				if aRows, err := rt.deps.DB.Query(r.Context(), `
+					SELECT target_session_id, id, type, state, parameters, requested_at
+					FROM actions
+					WHERE target_session_id = ANY($1::bigint[])
+					  AND finished_at IS NULL
+					ORDER BY id DESC
+				`, sids); err == nil {
+					for aRows.Next() {
+						var sid, aid int64
+						var aType, aState string
+						var pRaw []byte
+						var reqAt time.Time
+						if aRows.Scan(&sid, &aid, &aType, &aState, &pRaw, &reqAt) == nil {
+							entry := map[string]any{
+								"id":           aid,
+								"state":        aState,
+								"requested_at": reqAt.UTC().Format(time.RFC3339Nano),
+							}
+							switch aType {
+							case "compact", "compacter":
+								if _, exists := compactionBySess[sid]; !exists {
+									compactionBySess[sid] = entry
+								}
+							case "end", "terminer":
+								if _, exists := requestedEndBySess[sid]; !exists {
+									requestedEndBySess[sid] = entry
+								}
+							case "effort":
+								if _, exists := requestedEffortBySess[sid]; !exists {
+									if len(pRaw) > 0 {
+										var pMap map[string]any
+										if json.Unmarshal(pRaw, &pMap) == nil {
+											if lvl, ok := pMap["level"].(string); ok && lvl != "" {
+												entry["level"] = lvl
+											} else if lvl, ok := pMap["effort"].(string); ok && lvl != "" {
+												entry["level"] = lvl
+											}
+										}
+									}
+									requestedEffortBySess[sid] = entry
+								}
+							}
+						}
+					}
+					aRows.Close()
+				}
+				if hRows, err := rt.deps.DB.Query(r.Context(), `
+					SELECT h.successor_session_id, ps.id, ps.code, COALESCE(NULLIF(ps.role, ''), ps.code)
+					FROM handoffs h
+					JOIN sessions ps ON ps.id = h.session_id
+					WHERE h.successor_session_id = ANY($1::bigint[])
+					ORDER BY h.id DESC
+				`, sids); err == nil {
+					for hRows.Next() {
+						var succID, prevID int64
+						var prevCode, prevName string
+						if hRows.Scan(&succID, &prevID, &prevCode, &prevName) == nil {
+							spawnedByAgora[succID] = true
+							if _, exists := takeoverOfBySess[succID]; !exists {
+								takeoverOfBySess[succID] = map[string]any{
+									"id":   prevID,
+									"code": prevCode,
+									"name": prevName,
+								}
+							}
+						}
+					}
+					hRows.Close()
+				}
+				if spRows, err := rt.deps.DB.Query(r.Context(), `
+					SELECT DISTINCT (result->>'session_id')::bigint
+					FROM actions
+					WHERE type IN ('agora/host.session.spawn', 'launch', 'spawn')
+					  AND result IS NOT NULL
+					  AND (result->>'session_id') ~ '^[0-9]+$'
+					  AND (result->>'session_id')::bigint = ANY($1::bigint[])
+				`, sids); err == nil {
+					for spRows.Next() {
+						var sid int64
+						if spRows.Scan(&sid) == nil {
+							spawnedByAgora[sid] = true
+						}
+					}
+					spRows.Close()
 				}
 			}
 
@@ -610,7 +853,14 @@ func (rt *Router) handleUIListSessionsParity(w http.ResponseWriter, r *http.Requ
 					cp := p
 					presPtr = &cp
 				}
-				liveState := deriveSessionLiveState(now, sr.endedAt, sr.deliverer, sr.heartbeatAt, presPtr)
+				liveState := deriveSessionLiveStateFull(now, sessionLiveStateInput{
+					EndedAt:         sr.endedAt,
+					Deliverer:       sr.deliverer,
+					HeartbeatAt:     sr.heartbeatAt,
+					LastSeenAt:      &sr.lastSeenAt,
+					Presence:        presPtr,
+					DeliveryBlocked: derefStrPtr(sr.delivBlocked),
+				})
 				if liveState == "working" {
 					liveState = "busy"
 				}
@@ -638,11 +888,50 @@ func (rt *Router) handleUIListSessionsParity(w http.ResponseWriter, r *http.Requ
 				}
 				var handoffObj any
 				if sr.handoffID != nil && sr.handoffState != nil {
-					handoffObj = map[string]any{
-						"id":    *sr.handoffID,
-						"state": *sr.handoffState,
+					hMap := map[string]any{
+						"id":       *sr.handoffID,
+						"state":    *sr.handoffState,
+						"has_note": sr.handoffHasNote != nil && *sr.handoffHasNote,
+					}
+					if sr.handoffTrigger != nil && *sr.handoffTrigger != "" {
+						hMap["trigger"] = *sr.handoffTrigger
+					}
+					if sr.handoffReason != nil && *sr.handoffReason != "" {
+						hMap["reason"] = *sr.handoffReason
+					}
+					handoffObj = hMap
+				}
+				isSpawned := spawnedByAgora[sr.id]
+				endObj := map[string]any{
+					"mode":   "agora_only",
+					"reason": "process not wakeable: session closes in Agora only",
+				}
+				if isSpawned {
+					endObj = map[string]any{
+						"mode":   "process",
+						"via":    "launch",
+						"reason": "session spawned by Agora",
+					}
+				} else if sr.deliverer != nil && strings.TrimSpace(*sr.deliverer) != "" {
+					endObj = map[string]any{
+						"mode":   "agora_only",
+						"reason": "process started outside Agora: session closes in Agora only",
 					}
 				}
+				var reqEffortVal, reqEndVal, compReqVal, takeoverVal any
+				if v, ok := requestedEffortBySess[sr.id]; ok {
+					reqEffortVal = v
+				}
+				if v, ok := requestedEndBySess[sr.id]; ok {
+					reqEndVal = v
+				}
+				if v, ok := compactionBySess[sr.id]; ok {
+					compReqVal = v
+				}
+				if v, ok := takeoverOfBySess[sr.id]; ok {
+					takeoverVal = v
+				}
+
 				sessionsOut = append(sessionsOut, map[string]any{
 					"id":               sr.id,
 					"code":             sr.code,
@@ -653,14 +942,14 @@ func (rt *Router) handleUIListSessionsParity(w http.ResponseWriter, r *http.Requ
 					"machine":          sr.machine,
 					"agent_type":       sr.agentType,
 					"repo":             sr.repo,
-					"has_folder":       false,
+					"has_folder":       strings.TrimSpace(sr.cwd) != "",
 					"tool":             sr.agentType,
 					"waiting":          nil,
 					"model":            sr.model,
 					"effort":           effortObj,
-					"hot_effort":       false,
-					"requested_effort": nil,
-					"origin":           map[string]any{"agora": false},
+					"hot_effort":       supportsHotEffort(sr.agentType, sr.caps),
+					"requested_effort": reqEffortVal,
+					"origin":           map[string]any{"agora": isSpawned},
 					"threads": map[string]any{
 						"open":   openThreads,
 						"closed": closedThreads,
@@ -679,12 +968,9 @@ func (rt *Router) handleUIListSessionsParity(w http.ResponseWriter, r *http.Requ
 					"started_at":       sr.startedAt.UTC().Format(time.RFC3339Nano),
 					"ended_at":         nullableTime(sr.endedAt),
 					"end_reason":       sr.endReason,
-					"end": map[string]any{
-						"mode":   "agora_only",
-						"reason": "process not wakeable: session closes in Agora only",
-					},
-					"requested_end":         nil,
-					"resume":                nil,
+					"end":              endObj,
+					"requested_end":    reqEndVal,
+					"resume":           nil,
 					"metrics": buildSessionMetricsView(now, SessionMetricsInput{
 						Model:          sr.model,
 						AgentType:      sr.agentType,
@@ -700,12 +986,12 @@ func (rt *Router) handleUIListSessionsParity(w http.ResponseWriter, r *http.Requ
 						LastSeenAt:     &sr.lastSeenAt,
 						DeclaredModels: lookupDeclaredModelsForSession(declaredModels, sr.machineID, sr.agentType),
 					}),
-					"compaction_requested":  nil,
+					"compaction_requested":  compReqVal,
 					"presence":              presVal,
 					"presence_note":         presNote,
 					"presence_at":           nullableTime(presAt),
 					"handoff":               handoffObj,
-					"takeover_of":           nil,
+					"takeover_of":           takeoverVal,
 					"auto_handoff_excluded": sr.autoExcl,
 				})
 			}
@@ -795,41 +1081,8 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 			rcRows.Close()
 		}
 
-		// Load spawn actions to attribute launcher and origin thread to sessions.
-		launches := make(map[int64]launchInfo)
-		if lRows, err := rt.deps.DB.Query(r.Context(), `
-			SELECT result, requester_handle, origin_thread_id
-			FROM actions
-			WHERE type = 'agora/host.session.spawn' AND result IS NOT NULL
-		`); err == nil {
-			for lRows.Next() {
-				var resRaw []byte
-				var reqHandle string
-				var originTID *int64
-				if lRows.Scan(&resRaw, &reqHandle, &originTID) == nil {
-					var res struct {
-						SessionID int64 `json:"session_id"`
-					}
-					if json.Unmarshal(resRaw, &res) == nil && res.SessionID > 0 {
-						launcher := reqHandle
-						if idx := strings.IndexByte(launcher, '@'); idx > 0 {
-							launcher = launcher[:idx]
-						}
-						if launcher == "" {
-							launcher = "?"
-						}
-						launches[res.SessionID] = launchInfo{
-							launcher: launcher,
-							threadID: originTID,
-						}
-					}
-				}
-			}
-			lRows.Close()
-		}
-
 		var rawList []usageSessRow
-		tidSet := make(map[int64]struct{})
+		sessionIDs := make([]int64, 0)
 		if rows, err := rt.deps.DB.Query(r.Context(), `
 			SELECT s.id, COALESCE(s.role, ''), a.name, m.name,
 			       COALESCE(NULLIF(a.repo, ''), '?'),
@@ -857,12 +1110,53 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 					&r.inTok, &r.outTok, &r.crTok, &r.cwTok, &r.requests,
 				) == nil {
 					rawList = append(rawList, r)
-					if li, ok := launches[r.id]; ok && li.threadID != nil && *li.threadID > 0 {
-						tidSet[*li.threadID] = struct{}{}
-					}
+					sessionIDs = append(sessionIDs, r.id)
 				}
 			}
 			rows.Close()
+		}
+
+		// Load spawn actions scoped strictly to the owner's sessions in the
+		// requested window so historical actions of other users are never scanned.
+		launches := make(map[int64]launchInfo)
+		tidSet := make(map[int64]struct{})
+		if len(sessionIDs) > 0 {
+			if lRows, err := rt.deps.DB.Query(r.Context(), `
+				SELECT result, requester_handle, origin_thread_id
+				FROM actions
+				WHERE type IN ('agora/host.session.spawn', 'spawn')
+				  AND result IS NOT NULL
+				  AND (result->>'session_id') ~ '^[0-9]+$'
+				  AND (result->>'session_id')::bigint = ANY($1::bigint[])
+			`, sessionIDs); err == nil {
+				for lRows.Next() {
+					var resRaw []byte
+					var reqHandle string
+					var originTID *int64
+					if lRows.Scan(&resRaw, &reqHandle, &originTID) == nil {
+						var res struct {
+							SessionID int64 `json:"session_id"`
+						}
+						if json.Unmarshal(resRaw, &res) == nil && res.SessionID > 0 {
+							launcher := reqHandle
+							if idx := strings.IndexByte(launcher, '@'); idx > 0 {
+								launcher = launcher[:idx]
+							}
+							if launcher == "" {
+								launcher = "?"
+							}
+							launches[res.SessionID] = launchInfo{
+								launcher: launcher,
+								threadID: originTID,
+							}
+							if originTID != nil && *originTID > 0 {
+								tidSet[*originTID] = struct{}{}
+							}
+						}
+					}
+				}
+				lRows.Close()
+			}
 		}
 
 		if len(tidSet) > 0 {
@@ -1092,14 +1386,19 @@ func (rt *Router) handleUICandidatesParity(w http.ResponseWriter, r *http.Reques
 	}
 	sessionsOut := make([]map[string]any, 0)
 	agentsOut := make([]map[string]any, 0)
+	now := rt.deps.Clock.Now().UTC()
 	if rt.deps.DB != nil {
 		// Open sessions not already participating in threadID (when specified).
 		sRows, err := rt.deps.DB.Query(r.Context(), `
 			SELECT s.id, s.code, COALESCE(s.role, ''), a.name, m.name, a.agent_type,
-			       COALESCE(NULLIF(a.repo, ''), 'aucun')
+			       COALESCE(NULLIF(a.repo, ''), 'aucun'),
+			       s.model, s.push_paused_at,
+			       COALESCE(sd.deliverer, s.deliverer),
+			       COALESCE(sd.heartbeat_at, s.deliverer_at)
 			FROM sessions s
 			JOIN agents a ON a.id = s.agent_id
 			JOIN machines m ON m.id = a.machine_id
+			LEFT JOIN session_deliverers sd ON sd.session_id = s.id
 			WHERE s.ended_at IS NULL AND m.owner_user_id = $1
 			  AND ($2::bigint = 0 OR NOT EXISTS (
 			    SELECT 1 FROM thread_participants tp WHERE tp.thread_id = $2 AND tp.session_id = s.id
@@ -1111,7 +1410,9 @@ func (rt *Router) handleUICandidatesParity(w http.ResponseWriter, r *http.Reques
 			for sRows.Next() {
 				var sid int64
 				var code, role, name, mach, aType, repo string
-				if err := sRows.Scan(&sid, &code, &role, &name, &mach, &aType, &repo); err == nil {
+				var model, deliverer *string
+				var pushPausedAt, heartbeatAt *time.Time
+				if err := sRows.Scan(&sid, &code, &role, &name, &mach, &aType, &repo, &model, &pushPausedAt, &deliverer, &heartbeatAt); err == nil {
 					handle := name + "@" + mach
 					dName := role
 					if dName == "" {
@@ -1120,6 +1421,12 @@ func (rt *Router) handleUICandidatesParity(w http.ResponseWriter, r *http.Reques
 					addr := handle
 					if role != "" {
 						addr = handle + " « " + role + " »"
+					}
+					var warningVal any
+					if pushPausedAt != nil {
+						warningVal = "Push delivery is paused for this session."
+					} else if deliverer == nil || strings.TrimSpace(*deliverer) == "" || heartbeatAt == nil || now.Sub(*heartbeatAt) > 90*time.Second {
+						warningVal = "Session has no active push deliverer."
 					}
 					sessionsOut = append(sessionsOut, map[string]any{
 						"ref":            handle + "#" + code,
@@ -1133,9 +1440,9 @@ func (rt *Router) handleUICandidatesParity(w http.ResponseWriter, r *http.Reques
 						"session_role":   nullableString(role),
 						"display_name":   dName,
 						"address":        addr,
-						"push_paused_at": nil,
-						"model":          nil,
-						"warning":        "Session has no active push deliverer.",
+						"push_paused_at": nullableTime(pushPausedAt),
+						"model":          model,
+						"warning":        warningVal,
 					})
 				}
 			}
@@ -1143,7 +1450,13 @@ func (rt *Router) handleUICandidatesParity(w http.ResponseWriter, r *http.Reques
 
 		// Non-human agents without open sessions.
 		aRows, err := rt.deps.DB.Query(r.Context(), `
-			SELECT a.name, m.name, a.agent_type, COALESCE(NULLIF(a.repo, ''), 'aucun'), a.last_seen_at
+			SELECT a.name, m.name, a.agent_type, COALESCE(NULLIF(a.repo, ''), 'aucun'), a.last_seen_at,
+			       EXISTS (
+			         SELECT 1 FROM installations inst
+			         WHERE inst.machine_id = m.id
+			           AND inst.tool = a.agent_type
+			           AND inst.spawnable = TRUE
+			       ) AS can_spawn
 			FROM agents a
 			JOIN machines m ON m.id = a.machine_id
 			WHERE m.owner_user_id = $1
@@ -1159,8 +1472,13 @@ func (rt *Router) handleUICandidatesParity(w http.ResponseWriter, r *http.Reques
 			for aRows.Next() {
 				var name, mach, aType, repo string
 				var lastSeen time.Time
-				if err := aRows.Scan(&name, &mach, &aType, &repo, &lastSeen); err == nil {
+				var canSpawn bool
+				if err := aRows.Scan(&name, &mach, &aType, &repo, &lastSeen, &canSpawn); err == nil {
 					handle := name + "@" + mach
+					var unavailableVal any
+					if !canSpawn {
+						unavailableVal = "No open session and cannot be spawned on this host."
+					}
 					agentsOut = append(agentsOut, map[string]any{
 						"ref":          handle,
 						"handle":       handle,
@@ -1172,7 +1490,7 @@ func (rt *Router) handleUICandidatesParity(w http.ResponseWriter, r *http.Reques
 						"address":      handle,
 						"last_seen_at": lastSeen.UTC().Format(time.RFC3339Nano),
 						"warning":      nil,
-						"unavailable":  "No open session and cannot be spawned on this host.",
+						"unavailable":  unavailableVal,
 					})
 				}
 			}
@@ -1377,12 +1695,13 @@ func (rt *Router) handleActivityParity(w http.ResponseWriter, r *http.Request) {
 				if isOwned {
 					if hs, ok := hourMap[ar.sid]; ok {
 						lastHourObj = map[string]any{
-							"working_s":   hs.workSec,
-							"input":       hs.inTok,
-							"output":      hs.outTok,
-							"cache_read":  hs.crTok,
-							"cache_write": hs.cwTok,
-							"requests":    hs.reqs,
+							"working_seconds": hs.workSec,
+							"working_s":       hs.workSec,
+							"input":           hs.inTok,
+							"output":          hs.outTok,
+							"cache_read":      hs.crTok,
+							"cache_write":     hs.cwTok,
+							"requests":        hs.reqs,
 						}
 					}
 				}
@@ -1430,8 +1749,9 @@ func (rt *Router) handleActivityParity(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{
-		"now":      now.Format(time.RFC3339Nano),
-		"machines": machinesOut,
+		"now":             now.Format(time.RFC3339Nano),
+		"machines":        machinesOut,
+		"working_threads": rt.visibleWorkingThreadsJSON(r.Context(), actor),
 	})
 }
 
@@ -2221,6 +2541,7 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 							}
 						}
 						instLevelByTool[tool] = lvl
+						modelDescs := normalizeInstallationDeclarationModels(declMap, tool)
 						instsOut = append(instsOut, map[string]any{
 							"id":                 iid,
 							"tool":               tool,
@@ -2229,6 +2550,8 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 							"tool_account_id":    taID,
 							"capabilities":       instCapsOut,
 							"declaration":        declMap,
+							"agora_model":        nil,
+							"model_descriptions": modelDescs,
 							"measured_at":        nullableTime(measAt),
 							"tested_min_version": tMin,
 							"tested_max_version": tMax,
@@ -2626,9 +2949,74 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func normalizeInstallationDeclarationModels(declMap map[string]any, tool string) map[string]any {
+	descs := make(map[string]any)
+	if declMap == nil {
+		return descs
+	}
+	rawList, _ := declMap["models"].([]any)
+	if rawList == nil {
+		rawList, _ = declMap["modeles"].([]any)
+	}
+	if len(rawList) == 0 {
+		return descs
+	}
+	normalized := make([]any, 0, len(rawList))
+	for _, item := range rawList {
+		m, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		id := strings.TrimSpace(stringFromAnyMap(m, "id"))
+		if id == "" {
+			continue
+		}
+		entry := map[string]any{
+			"id": id,
+		}
+		if def, ok := m["default"].(bool); ok {
+			entry["default"] = def
+		} else if def, ok := m["defaut"].(bool); ok {
+			entry["default"] = def
+		}
+		if w, ok := m["window"]; ok && w != nil {
+			entry["window"] = w
+		} else if w, ok := m["fenetre"]; ok && w != nil {
+			entry["window"] = w
+		}
+		normalized = append(normalized, entry)
+		rank := domain.ModelRank(tool, id)
+		descs[id] = map[string]any{
+			"rank": rank,
+		}
+	}
+	if len(normalized) > 0 {
+		declMap["models"] = normalized
+	}
+	return descs
+}
+
+func deliveryBlockedToJSON(reason *string, since *time.Time) any {
+	if reason == nil || strings.TrimSpace(*reason) == "" {
+		return nil
+	}
+	return map[string]any{
+		"reason": strings.TrimSpace(*reason),
+		"since":  nullableTime(since),
+	}
+}
+
 func (rt *Router) handlePulseParity(w http.ResponseWriter, r *http.Request) {
 	actor, _ := ActorFromContext(r.Context())
 	now := rt.deps.Clock.Now().UTC()
+	machineFilter := strings.TrimSpace(r.URL.Query().Get("machine"))
+	agentFilter := strings.TrimSpace(r.URL.Query().Get("agent"))
+	limit := 0
+	if rawLimit := strings.TrimSpace(r.URL.Query().Get("limit")); rawLimit != "" {
+		if n, err := strconv.Atoi(rawLimit); err == nil && n > 0 {
+			limit = n
+		}
+	}
 	items := make([]map[string]any, 0)
 	byMachine := make(map[string]map[string]any)
 	machOrder := make([]string, 0)
@@ -2716,10 +3104,11 @@ func (rt *Router) handlePulseParity(w http.ResponseWriter, r *http.Request) {
 				pushPaused   *time.Time
 				deliverer    *string
 				heartbeatAt  *time.Time
-				pid          *int
-				cwd          *string
-				delivBlocked *string
-				model        *string
+				pid            *int
+				cwd            *string
+				delivBlocked   *string
+				delivBlockedAt *time.Time
+				model          *string
 				ctxUsed      *int
 				ctxMax       *int
 				mNature      *string
@@ -2783,7 +3172,7 @@ func (rt *Router) handlePulseParity(w http.ResponseWriter, r *http.Request) {
 					SELECT s.agent_id, s.id, s.code, COALESCE(s.role, ''), COALESCE(s.adapter, ''), COALESCE(s.session_key, ''),
 					       s.started_at, s.last_seen_at,
 					       s.wake_mode, s.push_paused_at, COALESCE(sd.deliverer, s.deliverer), COALESCE(sd.heartbeat_at, s.deliverer_at),
-					       s.pid, s.cwd, s.delivery_blocked, s.model,
+					       s.pid, s.cwd, s.delivery_blocked, s.delivery_blocked_at, s.model,
 					       sm.context_used, sm.context_max, sm.nature, sm.metric_state, sm.metric_reason, sm.measured_at, sm.measured_for
 					FROM sessions s
 					JOIN agents a ON a.id = s.agent_id
@@ -2822,7 +3211,7 @@ func (rt *Router) handlePulseParity(w http.ResponseWriter, r *http.Request) {
 						if err := sRows.Scan(
 							&pr.agentID, &pr.sid, &pr.code, &pr.role, &pr.adapter, &pr.sKey, &pr.startedAt, &pr.lastSeen,
 							&pr.wakeMode, &pr.pushPaused, &pr.deliverer, &pr.heartbeatAt,
-							&pr.pid, &pr.cwd, &pr.delivBlocked, &pr.model,
+							&pr.pid, &pr.cwd, &pr.delivBlocked, &pr.delivBlockedAt, &pr.model,
 							&pr.ctxUsed, &pr.ctxMax, &pr.mNature, &pr.mState, &pr.mReason, &pr.mMeasuredAt, &pr.mMeasuredFor,
 						); err == nil {
 							openSessionsByAgent[pr.agentID] = append(openSessionsByAgent[pr.agentID], pr)
@@ -2837,9 +3226,32 @@ func (rt *Router) handlePulseParity(w http.ResponseWriter, r *http.Request) {
 			if rt.deps.Orchestration != nil && len(allOpenIDs) > 0 {
 				presences = rt.deps.Orchestration.GetSessionPresences(r.Context(), allOpenIDs)
 			}
+			pulseMachineIDs := make([]int64, 0, len(aList))
+			seenPulseMach := make(map[int64]struct{}, len(aList))
+			for _, ar := range aList {
+				if ar.machineID > 0 {
+					if _, ok := seenPulseMach[ar.machineID]; !ok {
+						seenPulseMach[ar.machineID] = struct{}{}
+						pulseMachineIDs = append(pulseMachineIDs, ar.machineID)
+					}
+				}
+			}
+			toolOutages := loadActiveToolOutages(r.Context(), rt.deps.DB, pulseMachineIDs, now)
 
 			for _, ar := range aList {
 				isOwned := ar.ownerUserID == actor.UserID
+				if machineFilter != "" {
+					if !isOwned || !strings.EqualFold(ar.mach, machineFilter) {
+						continue
+					}
+				}
+				if agentFilter != "" {
+					matched := strings.EqualFold(ar.name, agentFilter) ||
+						(isOwned && strings.EqualFold(ar.handle, agentFilter))
+					if !matched {
+						continue
+					}
+				}
 				if isOwned {
 					if _, ok := byMachine[ar.mach]; !ok {
 						machOrder = append(machOrder, ar.mach)
@@ -2857,16 +3269,37 @@ func (rt *Router) handlePulseParity(w http.ResponseWriter, r *http.Request) {
 				endedCnt := endedCountByAgent[ar.id]
 				psList := openSessionsByAgent[ar.id]
 				sessList := make([]map[string]any, 0, len(psList))
-				anyListening := false
+				sessStates := make([]string, 0, len(psList))
+				outage, hasOutage := toolOutages[toolOutageKey{
+					machineID: ar.machineID,
+					tool:      strings.ToLower(strings.TrimSpace(ar.agentType)),
+				}]
+				var discoObj any
+				if hasOutage && isOwned {
+					discoObj = map[string]any{
+						"text":    outage.Text,
+						"since":   nullableTime(outage.Since),
+						"tool":    outage.Tool,
+						"machine": outage.Machine,
+					}
+				}
 				for _, pr := range psList {
 					var presPtr *ports.SessionPresence
 					if p, ok := presences[pr.sid]; ok {
 						cp := p
 						presPtr = &cp
 					}
-					liveState := deriveSessionLiveState(now, nil, pr.deliverer, pr.heartbeatAt, presPtr)
+					liveState := deriveSessionLiveStateFull(now, sessionLiveStateInput{
+						EndedAt:          nil,
+						Deliverer:        pr.deliverer,
+						HeartbeatAt:      pr.heartbeatAt,
+						LastSeenAt:       &pr.lastSeen,
+						Presence:         presPtr,
+						HasDisconnection: hasOutage,
+						DeliveryBlocked:  derefStrPtr(pr.delivBlocked),
+					})
+					sessStates = append(sessStates, liveState)
 					if liveState == "listening" || liveState == "busy" {
-						anyListening = true
 						if isOwned {
 							byMachine[ar.mach]["listening"] = byMachine[ar.mach]["listening"].(int) + 1
 						}
@@ -2900,7 +3333,7 @@ func (rt *Router) handlePulseParity(w http.ResponseWriter, r *http.Request) {
 					pidVal := pr.pid
 					cwdVal := pr.cwd
 					var metricsVal any
-					var delivBlockedVal any = pr.delivBlocked
+					var delivBlockedVal any = deliveryBlockedToJSON(pr.delivBlocked, pr.delivBlockedAt)
 					var delivererVal any = pr.deliverer
 					if isOwned {
 						metricsVal = buildSessionMetricsView(now, SessionMetricsInput{
@@ -2955,17 +3388,12 @@ func (rt *Router) handlePulseParity(w http.ResponseWriter, r *http.Request) {
 						"presence_at":      nullableTime(presAt),
 						"metrics":          metricsVal,
 						"end":              nil,
-						"disconnection":    nil,
+						"disconnection":    discoObj,
 						"delivery_blocked": delivBlockedVal,
 					})
 				}
 
-				aState := "no_session"
-				if anyListening {
-					aState = "listening"
-				} else if len(sessList) > 0 {
-					aState = "unreachable"
-				}
+				aState := rankPulseAgentState(sessStates)
 				handleVal := ar.handle
 				machVal := ar.mach
 				repoVal := ar.repo
@@ -2991,14 +3419,20 @@ func (rt *Router) handlePulseParity(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	total := len(items)
+	hasMore := false
+	if limit > 0 && len(items) > limit {
+		items = items[:limit]
+		hasMore = true
+	}
 	machinesOut := make([]map[string]any, 0, len(machOrder))
 	for _, m := range machOrder {
 		machinesOut = append(machinesOut, byMachine[m])
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"items":            items,
-		"total":            len(items),
-		"has_more":         false,
+		"total":            total,
+		"has_more":         hasMore,
 		"next_cursor":      nil,
 		"machines":         machinesOut,
 		"window_s":         45,
@@ -3093,6 +3527,8 @@ func (rt *Router) handleGetSessionCapabilities(w http.ResponseWriter, r *http.Re
 		mReason      *string
 		mMeasuredAt  *time.Time
 		mMeasuredFor *time.Time
+		machineCaps  []byte
+		instCaps     []byte
 	)
 	err = rt.deps.DB.QueryRow(r.Context(), `
 		SELECT s.id, s.code, a.name, a.agent_type,
@@ -3103,10 +3539,12 @@ func (rt *Router) handleGetSessionCapabilities(w http.ResponseWriter, r *http.Re
 		       sm.context_used, sm.context_max,
 		       sm.tokens_input, sm.tokens_output, sm.tokens_cache_read, sm.tokens_cache_write,
 		       sm.tokens_request_count, sm.tokens_at,
-		       sm.nature, sm.metric_state, sm.metric_reason, sm.measured_at, sm.measured_for
+		       sm.nature, sm.metric_state, sm.metric_reason, sm.measured_at, sm.measured_for,
+		       m.capabilities, inst.capabilities
 		FROM sessions s
 		JOIN agents a ON a.id = s.agent_id
 		JOIN machines m ON m.id = a.machine_id
+		LEFT JOIN installations inst ON inst.machine_id = m.id AND LOWER(inst.tool) = LOWER(a.agent_type)
 		LEFT JOIN session_deliverers sd ON sd.session_id = s.id
 		LEFT JOIN session_metrics sm ON sm.session_id = s.id
 		WHERE s.id = $1
@@ -3120,6 +3558,7 @@ func (rt *Router) handleGetSessionCapabilities(w http.ResponseWriter, r *http.Re
 		&tokIn, &tokOut, &tokCacheR, &tokCacheW,
 		&tokReqs, &tokAt,
 		&mNature, &mState, &mReason, &mMeasuredAt, &mMeasuredFor,
+		&machineCaps, &instCaps,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -3134,8 +3573,8 @@ func (rt *Router) handleGetSessionCapabilities(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	// Hide sessions belonging to another user (404, no enumeration).
-	if !actor.CanAdmin() && ownerUserID > 0 && actor.UserID > 0 && ownerUserID != actor.UserID {
+	// Hide sessions belonging to another user (404, no enumeration), even for platform admins.
+	if ownerUserID > 0 && actor.UserID > 0 && ownerUserID != actor.UserID {
 		WriteError(w, r, rt.deps.Logger, domain.NotFound(
 			apiv3.CodeUnknownSession,
 			fmt.Sprintf("Unknown session %d.", sessionID),
@@ -3144,23 +3583,59 @@ func (rt *Router) handleGetSessionCapabilities(w http.ResponseWriter, r *http.Re
 		return
 	}
 
+	var resolvedAccID int64
+	var accProvider, accLabel string
+	var accCaps []byte
+	if toolAccID != nil && *toolAccID > 0 {
+		_ = rt.deps.DB.QueryRow(r.Context(), `
+			SELECT id, provider, label, capabilities FROM tool_accounts WHERE id = $1
+		`, *toolAccID).Scan(&resolvedAccID, &accProvider, &accLabel, &accCaps)
+	} else if prov := domain.ProviderOfTool(agentType); prov != "" && ownerUserID > 0 {
+		_ = rt.deps.DB.QueryRow(r.Context(), `
+			SELECT id, provider, label, capabilities
+			FROM tool_accounts
+			WHERE owner_user_id = $1 AND lower(provider) = lower($2)
+			ORDER BY id ASC
+			LIMIT 1
+		`, ownerUserID, prov).Scan(&resolvedAccID, &accProvider, &accLabel, &accCaps)
+	}
+
 	handle := agentName + "@" + machineName
-	caps, declObj, sourceVal := buildSessionEffectiveCapabilities(capsRaw, endedAt, deliverer)
+	caps, declObj, sourceVal := buildSessionEffectiveCapabilitiesFull(effectiveCapabilitiesInput{
+		SessionCaps:      capsRaw,
+		InstallationCaps: instCaps,
+		MachineCaps:      machineCaps,
+		AccountCaps:      accCaps,
+		HasAccount:       resolvedAccID > 0,
+		EndedAt:          endedAt,
+		Deliverer:        deliverer,
+	})
 
 	hasDeliverer := endedAt == nil && deliverer != nil && *deliverer == "connector"
 	wakeSource := "declaration"
 	wakeReason := "no active push deliverer"
+	wakeYes := hasDeliverer
 	if endedAt != nil {
 		wakeSource = "ended"
-		wakeReason = "session ended"
-	} else if hasDeliverer {
-		wakeSource = "connector"
-		wakeReason = "delivered by connector"
+		wakeReason = "session has ended"
+		wakeYes = false
+	} else if wc, ok := caps["agora/session.wake.push"].(map[string]any); ok {
+		if st, _ := wc["state"].(string); st == "yes" {
+			wakeYes = true
+			wakeSource = "connector"
+			wakeReason = "delivered by connector"
+		} else if st == "no" {
+			if r, _ := wc["reason"].(string); r != "" && r != "not declared: no active connector" {
+				wakeYes = false
+				wakeSource = "connector"
+				wakeReason = r
+			}
+		}
 	}
 	wakeupObj := map[string]any{
 		"mode":   wakeMode,
 		"source": wakeSource,
-		"yes":    hasDeliverer,
+		"yes":    wakeYes,
 		"reason": wakeReason,
 	}
 
@@ -3211,21 +3686,6 @@ func (rt *Router) handleGetSessionCapabilities(w http.ResponseWriter, r *http.Re
 	}
 
 	var quotaObj any
-	var resolvedAccID int64
-	var accProvider, accLabel string
-	if toolAccID != nil && *toolAccID > 0 {
-		_ = rt.deps.DB.QueryRow(r.Context(), `
-			SELECT id, provider, label FROM tool_accounts WHERE id = $1
-		`, *toolAccID).Scan(&resolvedAccID, &accProvider, &accLabel)
-	} else if prov := domain.ProviderOfTool(agentType); prov != "" && ownerUserID > 0 {
-		_ = rt.deps.DB.QueryRow(r.Context(), `
-			SELECT id, provider, label
-			FROM tool_accounts
-			WHERE owner_user_id = $1 AND lower(provider) = lower($2)
-			ORDER BY id ASC
-			LIMIT 1
-		`, ownerUserID, prov).Scan(&resolvedAccID, &accProvider, &accLabel)
-	}
 	if resolvedAccID > 0 {
 		if qRows, qErr := rt.deps.DB.Query(r.Context(), `
 			SELECT scope, window_name, utilization, resets_at, measured_at
@@ -3288,8 +3748,8 @@ func (rt *Router) handleGetSessionCapabilities(w http.ResponseWriter, r *http.Re
 		LEFT JOIN sessions ls ON ls.id = act.target_session_id
 		LEFT JOIN threads t ON t.id = act.origin_thread_id
 		WHERE act.requester_session_id = $1
-		  AND act.type = 'launch'
-		  AND act.state IN ('pending', 'in_progress', 'done')
+		  AND act.type IN ('agora/host.session.spawn', 'launch', 'spawn')
+		  AND act.state IN ('requested', 'pending', 'in_progress', 'done')
 		  AND (ls.id IS NULL OR ls.ended_at IS NULL)
 		ORDER BY act.requested_at ASC
 	`, sid); lErr == nil {
@@ -3351,87 +3811,160 @@ func (rt *Router) handleGetSessionCapabilities(w http.ResponseWriter, r *http.Re
 	})
 }
 
-func buildSessionEffectiveCapabilities(capsRaw []byte, endedAt *time.Time, deliverer *string) (map[string]any, any, any) {
+type effectiveCapabilitiesInput struct {
+	SessionCaps      []byte
+	InstallationCaps []byte
+	MachineCaps      []byte
+	AccountCaps      []byte
+	HasAccount       bool
+	EndedAt          *time.Time
+	Deliverer        *string
+}
+
+func extractDeclarationMaps(raw []byte) (hostMap, presentMap, missingMap map[string]any) {
+	if len(raw) == 0 {
+		return nil, nil, nil
+	}
+	var root map[string]any
+	if json.Unmarshal(raw, &root) != nil || len(root) == 0 {
+		return nil, nil, nil
+	}
+	hostMap = root
+	if nested, ok := root["poste"].(map[string]any); ok {
+		hostMap = nested
+	} else if nested, ok := root["host"].(map[string]any); ok {
+		hostMap = nested
+	}
+	presentMap, _ = hostMap["present"].(map[string]any)
+	if presentMap == nil {
+		presentMap, _ = hostMap["presentes"].(map[string]any)
+	}
+	missingMap, _ = hostMap["missing"].(map[string]any)
+	if missingMap == nil {
+		missingMap, _ = hostMap["absentes"].(map[string]any)
+	}
+	return hostMap, presentMap, missingMap
+}
+
+func applyCapabilityScopeDeclaration(caps map[string]any, scope string, raw []byte, allowAnyScope bool) (declaredKeys map[string]bool) {
+	declaredKeys = make(map[string]bool)
+	_, presentMap, missingMap := extractDeclarationMaps(raw)
+	for k, rawVal := range presentMap {
+		if !allowAnyScope && capabilityLevel(k) != scope {
+			continue
+		}
+		declaredKeys[k] = true
+		entry := map[string]any{
+			"state":  "yes",
+			"reason": nil,
+			"level":  capabilityLevel(k),
+		}
+		if vm, ok := rawVal.(map[string]any); ok {
+			if via := stringFromAnyMap(vm, "via"); via != "" {
+				entry["via"] = via
+			}
+			if rel := normalizeReliability(stringFromAnyMap(vm, "reliability", "fiabilite")); rel != "" {
+				entry["reliability"] = rel
+			}
+			if prec := stringFromAnyMap(vm, "precision"); prec != "" {
+				entry["precision"] = prec
+			}
+			if modes, ok := vm["modes"]; ok && modes != nil {
+				entry["modes"] = modes
+			}
+		}
+		caps[k] = entry
+	}
+	for k, rawVal := range missingMap {
+		if !allowAnyScope && capabilityLevel(k) != scope {
+			continue
+		}
+		declaredKeys[k] = true
+		reason, _ := rawVal.(string)
+		caps[k] = map[string]any{
+			"state":  "no",
+			"reason": reason,
+			"level":  capabilityLevel(k),
+		}
+	}
+	return declaredKeys
+}
+
+func buildSessionEffectiveCapabilitiesFull(in effectiveCapabilitiesInput) (map[string]any, any, any) {
 	caps := defaultSessionCapabilitiesMap()
 	var declObj any
 	var sourceVal any
 
-	if len(capsRaw) > 0 {
-		var root map[string]any
-		if json.Unmarshal(capsRaw, &root) == nil && len(root) > 0 {
-			hostMap := root
-			if nested, ok := root["poste"].(map[string]any); ok {
-				hostMap = nested
-			} else if nested, ok := root["host"].(map[string]any); ok {
-				hostMap = nested
+	if hostMap, presentMap, _ := extractDeclarationMaps(in.SessionCaps); hostMap != nil {
+		toolVal := stringFromAnyMap(hostMap, "tool", "outil")
+		verVal := stringFromAnyMap(hostMap, "version")
+		declAt := stringFromAnyMap(hostMap, "declared_at", "declare_le")
+		contractVal := hostMap["contract"]
+		if contractVal == nil {
+			contractVal = hostMap["contrat"]
+		}
+		if toolVal != "" || verVal != "" || declAt != "" || presentMap != nil || hostMap["missing"] != nil || hostMap["absentes"] != nil {
+			declObj = map[string]any{
+				"tool":        nullableString(toolVal),
+				"version":     nullableString(verVal),
+				"contract":    contractVal,
+				"declared_at": nullableString(declAt),
 			}
-			toolVal := stringFromAnyMap(hostMap, "tool", "outil")
-			verVal := stringFromAnyMap(hostMap, "version")
-			declAt := stringFromAnyMap(hostMap, "declared_at", "declare_le")
-			contractVal := hostMap["contract"]
-			if contractVal == nil {
-				contractVal = hostMap["contrat"]
-			}
-			if toolVal != "" || verVal != "" || declAt != "" || hostMap["present"] != nil || hostMap["presentes"] != nil {
-				declObj = map[string]any{
-					"tool":        nullableString(toolVal),
-					"version":     nullableString(verVal),
-					"contract":    contractVal,
-					"declared_at": nullableString(declAt),
-				}
-				sourceVal = "connector"
-			}
-			presentMap, _ := hostMap["present"].(map[string]any)
-			if presentMap == nil {
-				presentMap, _ = hostMap["presentes"].(map[string]any)
-			}
-			for k, rawVal := range presentMap {
-				entry := map[string]any{
-					"state":  "yes",
-					"reason": nil,
-					"level":  capabilityLevel(k),
-				}
-				if vm, ok := rawVal.(map[string]any); ok {
-					if via := stringFromAnyMap(vm, "via"); via != "" {
-						entry["via"] = via
-					}
-					if rel := normalizeReliability(stringFromAnyMap(vm, "reliability", "fiabilite")); rel != "" {
-						entry["reliability"] = rel
-					}
-					if prec := stringFromAnyMap(vm, "precision"); prec != "" {
-						entry["precision"] = prec
-					}
-					if modes, ok := vm["modes"]; ok && modes != nil {
-						entry["modes"] = modes
-					}
-				}
-				caps[k] = entry
-			}
-			missingMap, _ := hostMap["missing"].(map[string]any)
-			if missingMap == nil {
-				missingMap, _ = hostMap["absentes"].(map[string]any)
-			}
-			for k, rawVal := range missingMap {
-				reason, _ := rawVal.(string)
-				caps[k] = map[string]any{
-					"state":  "no",
-					"reason": reason,
-					"level":  capabilityLevel(k),
-				}
-			}
+			sourceVal = "connector"
 		}
 	}
 
-	if endedAt == nil && deliverer != nil && *deliverer == "connector" {
-		if existing, ok := caps["agora/session.wake.push"].(map[string]any); !ok || existing["state"] != "yes" {
-			caps["agora/session.wake.push"] = map[string]any{
-				"state":  "yes",
-				"reason": nil,
+	// Ended sessions have zero effective capabilities.
+	if in.EndedAt != nil {
+		for k := range caps {
+			caps[k] = map[string]any{
+				"state":  "no",
+				"reason": "session has ended",
 				"level":  "session",
 			}
 		}
+		return caps, declObj, sourceVal
+	}
+
+	// Apply the 3 parent scopes first: installation, machine, tool_account.
+	applyCapabilityScopeDeclaration(caps, "installation", in.InstallationCaps, false)
+	applyCapabilityScopeDeclaration(caps, "machine", in.MachineCaps, false)
+	if !in.HasAccount {
+		for k := range caps {
+			if capabilityLevel(k) == "tool_account" {
+				caps[k] = map[string]any{
+					"state":  "no",
+					"reason": "no account attached to this session",
+					"level":  "tool_account",
+				}
+			}
+		}
+	} else {
+		applyCapabilityScopeDeclaration(caps, "tool_account", in.AccountCaps, false)
+	}
+
+	// Apply session-level declaration (also honors any keys explicitly declared on the session row).
+	sessionDeclared := applyCapabilityScopeDeclaration(caps, "session", in.SessionCaps, true)
+
+	// Only fall back to connector-inferred push wake when the connector's session
+	// declaration did not already settle agora/session.wake.push (preserving
+	// explicit wake refusals such as IDE_TURN "receives on the next IDE turn").
+	if !sessionDeclared["agora/session.wake.push"] && in.Deliverer != nil && *in.Deliverer == "connector" {
+		caps["agora/session.wake.push"] = map[string]any{
+			"state":  "yes",
+			"reason": nil,
+			"level":  "session",
+		}
 	}
 	return caps, declObj, sourceVal
+}
+
+func buildSessionEffectiveCapabilities(capsRaw []byte, endedAt *time.Time, deliverer *string) (map[string]any, any, any) {
+	return buildSessionEffectiveCapabilitiesFull(effectiveCapabilitiesInput{
+		SessionCaps: capsRaw,
+		EndedAt:     endedAt,
+		Deliverer:   deliverer,
+	})
 }
 
 func capabilityLevel(key string) string {

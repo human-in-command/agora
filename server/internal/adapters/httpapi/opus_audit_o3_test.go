@@ -9,19 +9,15 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"net"
 	"net/http"
 	"net/http/httptest"
-	"os/exec"
-	"strings"
 	"testing"
 	"time"
-
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"agora/server/internal/adapters/postgres"
 	"agora/server/internal/app"
 	"agora/server/internal/domain"
+	"agora/server/internal/testpg"
 	"agora/shared/apiv3"
 )
 
@@ -84,57 +80,8 @@ func TestOriginClassificationAndClientIP(t *testing.T) {
 }
 
 func TestSecurityIsolationAndPermissionsIntegration(t *testing.T) {
-	if _, err := exec.LookPath("docker"); err != nil {
-		t.Skip("skipping integration test: docker not found")
-	}
-	if err := exec.Command("docker", "info").Run(); err != nil {
-		t.Skipf("skipping integration test: docker daemon unavailable: %v", err)
-	}
-
-	const pgPass = "agora_o3_pass"
-	pgOut, err := exec.Command(
-		"docker", "run", "--rm", "-d", "-P",
-		"-e", "POSTGRES_USER=agora",
-		"-e", "POSTGRES_PASSWORD="+pgPass,
-		"-e", "POSTGRES_DB=agora_o3",
-		"postgres:17-alpine",
-		"-c", "fsync=off", "-c", "synchronous_commit=off",
-	).CombinedOutput()
-	if err != nil {
-		t.Skipf("failed to start postgres container: %v (%s)", err, strings.TrimSpace(string(pgOut)))
-	}
-	pgContainer := strings.TrimSpace(string(pgOut))
-	t.Cleanup(func() { _ = exec.Command("docker", "rm", "-f", pgContainer).Run() })
-
-	pgPortOut, err := exec.Command("docker", "port", pgContainer, "5432/tcp").CombinedOutput()
-	if err != nil {
-		t.Fatalf("docker port postgres: %v", err)
-	}
-	_, pgPort, err := net.SplitHostPort(strings.TrimSpace(strings.Split(string(pgPortOut), "\n")[0]))
-	if err != nil {
-		t.Fatalf("parse postgres port: %v", err)
-	}
-	dsn := fmt.Sprintf("postgres://agora:%s@127.0.0.1:%s/agora_o3?sslmode=disable", pgPass, pgPort)
-
 	ctx := context.Background()
-	var pool *pgxpool.Pool
-	deadline := time.Now().Add(30 * time.Second)
-	for time.Now().Before(deadline) {
-		p, pErr := postgres.NewPool(ctx, dsn)
-		if pErr == nil {
-			pool = p
-			break
-		}
-		time.Sleep(250 * time.Millisecond)
-	}
-	if pool == nil {
-		t.Fatalf("postgres container did not become ready in time")
-	}
-	t.Cleanup(pool.Close)
-
-	if err := postgres.Migrate(ctx, pool); err != nil {
-		t.Fatalf("postgres.Migrate: %v", err)
-	}
+	pool := testpg.NewDatabase(t)
 
 	clk := &mutableTestClock{now: time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)}
 	txMgr := postgres.NewTxManager(pool)
@@ -336,7 +283,7 @@ func TestSecurityIsolationAndPermissionsIntegration(t *testing.T) {
 		}
 
 		// Insert an unbound installation code for usera.
-		rawCode := "INSTCODE0001"
+		rawCode := "K7QM2XPA"
 		codeSum := sha256.Sum256([]byte(rawCode))
 		if _, err := pool.Exec(ctx, `
 			INSERT INTO installation_codes (code_hash, owner_user_id, created_by, created_at, expires_at)
@@ -512,12 +459,13 @@ func TestSecurityIsolationAndPermissionsIntegration(t *testing.T) {
 	}
 	threadBID := int64(thBBody["id"].(float64))
 
-	// Grant active team availabilities for agent1 and agent2 before opening a team thread.
+	// Grant active team availabilities bound to each agent's liaison session before opening a team thread.
 	if _, err := pool.Exec(ctx, `
-		INSERT INTO availabilities (agent_id, team_id, direction, granted_by, granted_at)
-		SELECT a.id, $1, 'both', $2, $3
+		INSERT INTO availabilities (agent_id, team_id, direction, granted_by, granted_at, liaison_session_id)
+		SELECT a.id, $1, 'both', $2, $3, s.id
 		FROM agents a
 		JOIN machines m ON m.id = a.machine_id
+		JOIN sessions s ON s.agent_id = a.id AND s.ended_at IS NULL
 		WHERE m.owner_user_id = $2 AND a.name IN ('agent1', 'agent2')
 	`, defaultTeamID, userAID, now); err != nil {
 		t.Fatalf("grant team availabilities: %v", err)
@@ -559,10 +507,10 @@ func TestSecurityIsolationAndPermissionsIntegration(t *testing.T) {
 			t.Fatalf("userb launch into usera thread status=%d body=%v, want 403 or 404", launchResp.StatusCode, launchBody)
 		}
 
-		// 3. Platform admin usera must NOT bypass userb's personal thread scope.
+		// 3. Platform admin usera must NOT bypass userb's personal thread scope (404 no enumeration).
 		adminReadBResp, adminReadBBody := doJSON(http.MethodGet, fmt.Sprintf("/api/v3/threads/%d", threadBID), nil, uiHdr, userACookies)
-		if adminReadBResp.StatusCode != http.StatusForbidden {
-			t.Fatalf("platform admin reading userb personal thread status=%d body=%v, want 403", adminReadBResp.StatusCode, adminReadBBody)
+		if adminReadBResp.StatusCode != http.StatusNotFound {
+			t.Fatalf("platform admin reading userb personal thread status=%d body=%v, want 404", adminReadBResp.StatusCode, adminReadBBody)
 		}
 
 		// 4. Guest team member must NOT see team threads they are not explicitly participating in.
@@ -578,8 +526,8 @@ func TestSecurityIsolationAndPermissionsIntegration(t *testing.T) {
 			}
 		}
 		guestGetTeamResp, guestGetTeamBody := doJSON(http.MethodGet, fmt.Sprintf("/api/v3/threads/%d", teamThreadID), nil, uiHdr, guestCookies)
-		if guestGetTeamResp.StatusCode != http.StatusForbidden {
-			t.Fatalf("guest GET team thread status=%d body=%v, want 403", guestGetTeamResp.StatusCode, guestGetTeamBody)
+		if guestGetTeamResp.StatusCode != http.StatusNotFound {
+			t.Fatalf("guest GET team thread status=%d body=%v, want 404", guestGetTeamResp.StatusCode, guestGetTeamBody)
 		}
 
 		// 5. X-Agora-Passerelle header must take precedence over ambient browser agora_interface cookie.

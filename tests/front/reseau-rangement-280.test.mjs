@@ -2,7 +2,7 @@
 // human, to another island) — network-g5-pure.js.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { layoutG5 } from '../../sentinel_agora/v2/static/js/network-g5-pure.js';
+import { layoutG5 } from '../../web/js/network-g5-pure.js';
 
 // an island of four identical sessions ("d" the last of the received order), a
 // neighbor with one session, a third with two

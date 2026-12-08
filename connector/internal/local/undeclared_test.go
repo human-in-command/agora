@@ -17,7 +17,7 @@ func TestUndeclaredRefusalReachableRemedy(t *testing.T) {
 	}
 	l := rl.Line()
 	for _, expected := range []string{"AGORA_REPO=aucun", `$CLAUDE_CODE_SESSION_ID`, "agora shim claude-code demarrer",
-		"agora on", "~/.agora/journal/agora.log", "hook ignored"} {
+		"agora on", "~/.agora/logs/agora.log", "hook ignored"} {
 		if !strings.Contains(l, expected) {
 			t.Errorf("%q manque : %s", expected, l)
 		}

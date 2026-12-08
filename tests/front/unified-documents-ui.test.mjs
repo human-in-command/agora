@@ -17,17 +17,17 @@ import {
   canMergeCarrierIntoText,
   groupHumanCarriers,
   isStandaloneCarrier,
-} from '../../sentinel_agora/v2/static/js/attachments-pure.js';
+} from '../../web/js/attachments-pure.js';
 import {
   classifyEvent,
   eventRendering,
   isDraftFilePill,
-} from '../../sentinel_agora/v2/static/js/events-pure.js';
+} from '../../web/js/events-pure.js';
 import {
   isDefaultChoiceSet,
   viewerChoiceShortcut,
   viewerKeyStroke,
-} from '../../sentinel_agora/v2/static/js/viewer-pure.js';
+} from '../../web/js/viewer-pure.js';
 import {
   DOC_FILTERS,
   CONTENT_TYPES,
@@ -38,11 +38,11 @@ import {
   matchesContentType,
   filterByDocPill,
   filterBy,
-} from '../../sentinel_agora/v2/static/js/all-documents-pure.js';
+} from '../../web/js/all-documents-pure.js';
 import {
   deckRoundTabs,
   isDeckLine,
-} from '../../sentinel_agora/v2/static/js/decks-pure.js';
+} from '../../web/js/decks-pure.js';
 
 const HUMAN = { handle: 'operator@agora', agent_type: 'human' };
 const AGENT = { handle: 'worker-claude@host', agent_type: 'agent' };
@@ -371,4 +371,17 @@ test('document preview helpers extract preview_attachment_ids, excerpt, and filt
   assert.deepEqual(filterBy(all, { contentType: 'images' }).map((i) => i.id), [10, 11]);
   assert.deepEqual(filterBy(all, { contentType: 'text' }).map((i) => i.id), [12, 13]);
   assert.deepEqual(filterBy(all, { contentType: 'files' }).map((i) => i.id), [10, 11, 13]);
+});
+
+test('global and thread Documents views share unified document-card and omit obsolete shape filter', async () => {
+  const { readFileSync } = await import('node:fs');
+  const allDocsPure = await import('../../web/js/all-documents-pure.js');
+  assert.equal('SHAPES' in allDocsPure, false);
+  assert.equal('forme' in allDocsPure.viewState({ forme: 'assemblage' }), false);
+
+  const allDocsSrc = readFileSync(new URL('../../web/js/all-documents.js', import.meta.url), 'utf8');
+  const docsScreenSrc = readFileSync(new URL('../../web/js/documents-screen.js', import.meta.url), 'utf8');
+  assert.match(allDocsSrc, /from '\.\/document-card\.js'/);
+  assert.match(docsScreenSrc, /from '\.\/document-card\.js'/);
+  assert.doesNotMatch(allDocsSrc, /docs-shapes|data-forme|SHAPES/);
 });

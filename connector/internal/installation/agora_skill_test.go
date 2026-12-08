@@ -24,10 +24,10 @@ Règle : lire → acquitter (POST /conversations/<id>/ack) → poster.
 Le jeton est dans ~/.config/agora/token. GET /onboarding/claude fait autorité.
 `
 
-// oldV2Skill: the old `sentinel-agora` skill (v2, Python client): it
+// oldV2Skill: an old v2 `agora` skill (Python client): it
 // names /conversations to say it no longer exists — not a v1 skill.
 const oldV2Skill = `---
-name: sentinel-agora
+name: agora
 ---
 Il n'y a plus de /conversations : toutes les routes sont sous /v2/.
 curl "$AGORA_URL/v2/threads?palier=frais"
@@ -90,7 +90,7 @@ func TestDetectV1Skill(t *testing.T) {
 
 func TestNonV1SkillNotProposed(t *testing.T) {
 	// The old v2 skill (Python client) quotes `/conversations`, a pattern of
-	// the old Agora: it is proposed (TestSentinelV2SkillProposed).
+	// the old Agora: it is proposed (TestLegacyV2SkillProposed).
 	for name, contents := range map[string]string{"minimal": MinimalSkill("http://a:7820"), "autre": "# à moi\n"} {
 		h := t.TempDir()
 		write(t, filepath.Join(skillDir(h), "SKILL.md"), contents)
@@ -348,15 +348,15 @@ func TestRemoveMinimalSkill(t *testing.T) {
 	}
 }
 
-// -- the name sentinel-agora and the other tools --------------------------
+// -- legacy skills across tools -------------------------------------------
 
-// v1SkillIdentity: Cursor's old `sentinel-agora` skill (139 lines on a
+// v1SkillIdentity: Cursor's old v1 `agora` skill (139 lines on a
 // Windows machine): the identity in the body of the message.
 const v1SkillIdentity = `---
-name: sentinel-agora
+name: agora
 description: Inter-agent messaging broker
 ---
-# Sentinel Agora — Inter-Agent Messaging
+# Agora — Inter-Agent Messaging
 
 ## Your identity
 
@@ -377,7 +377,7 @@ Your identity on Agora has **3 levels**.
 // realisticV2Skill: a realistic v2 text (the Cursor skill from after the
 // switch).
 const realisticV2Skill = `---
-name: sentinel-agora
+name: agora
 ---
 # Agora v2 — mode d'emploi
 
@@ -415,13 +415,17 @@ func TestV1SkillIdentityInBody(t *testing.T) {
 
 func skillsEnv(h string, l ...NamedSkill) *LegacyEnv { return &LegacyEnv{Home: h, Skills: l} }
 
+func allSkills(h string) []NamedSkill {
+	return append([]NamedSkill{{Name: "claude", Label: "Claude Code", Folder: skillDir(h)}}, LegacySkills(h)...)
+}
+
 func TestDetectLegacySkillsOtherToolsAndNames(t *testing.T) {
 	h := t.TempDir()
-	cursor := folderOf(h, ".cursor", "sentinel-agora")
-	claude := folderOf(h, ".claude", "sentinel-agora")
+	cursor := folderOf(h, ".cursor", "agora")
+	claude := folderOf(h, ".claude", "agora")
 	write(t, filepath.Join(cursor, "SKILL.md"), v1SkillIdentity)
 	write(t, filepath.Join(claude, "SKILL.md"), v1Skill)
-	a := DetectLegacyInstall(skillsEnv(h, LegacySkills(h, folderOf(h, ".claude", "agora"), "Claude Code")...))
+	a := DetectLegacyInstall(skillsEnv(h, allSkills(h)...))
 	l := skillItems(a)
 	if len(l) != 2 {
 		t.Fatalf("deux skills v1 attendus : %+v", a)
@@ -442,38 +446,43 @@ func TestDetectLegacySkillsOtherToolsAndNames(t *testing.T) {
 	}
 }
 
-// An earlier `sentinel-agora` skill (v2, Python client) is not a v1 skill
+// An earlier v2 `agora` skill (Python client) is not a v1 skill
 // (V1Skill keeps its rule), but it quotes a pattern of the old Agora
-// (`/conversations`): proposed, unticked, labelled "ancien Agora". The
+// (`/conversations`): proposed, unticked, labelled "old Agora". The
 // minimal skill, without a pattern, never is (RemoveMinimalSkill takes care
 // of it).
-func TestSentinelV2SkillProposed(t *testing.T) {
+func TestLegacyV2SkillProposed(t *testing.T) {
 	h := t.TempDir()
-	write(t, filepath.Join(folderOf(h, ".cursor", "sentinel-agora"), "SKILL.md"), realisticV2Skill)
-	write(t, filepath.Join(folderOf(h, ".claude", "sentinel-agora"), "SKILL.md"), oldV2Skill)
-	write(t, filepath.Join(folderOf(h, ".cursor", "agora"), "SKILL.md"), MinimalSkill("http://a:7820"))
-	a := DetectLegacyInstall(skillsEnv(h, LegacySkills(h, folderOf(h, ".claude", "agora"), "Claude Code")...))
+	write(t, filepath.Join(folderOf(h, ".cursor", "agora"), "SKILL.md"), realisticV2Skill)
+	write(t, filepath.Join(folderOf(h, ".claude", "agora"), "SKILL.md"), oldV2Skill)
+	a := DetectLegacyInstall(skillsEnv(h, allSkills(h)...))
 	l := skillItems(a)
 	if len(l) != 2 || len(a.Notes) != 0 {
-		t.Fatalf("les deux sentinel-agora, pas le minimal : %+v", a)
+		t.Fatalf("les deux skills v2 : %+v", a)
 	}
 	for _, x := range l {
-		if x.Checked || !strings.Contains(x.Label, "old Agora (/conversations)") || !strings.HasSuffix(x.Root, "sentinel-agora") {
+		if x.Checked || !strings.Contains(x.Label, "old Agora (/conversations)") || !strings.HasSuffix(x.Root, "agora") {
 			t.Errorf("élément : %+v", x)
 		}
 	}
 	if V1Skill(realisticV2Skill) || V1Skill(oldV2Skill) {
 		t.Error("SkillV1 garde sa règle stricte")
 	}
+	// Minimal skill is never proposed.
+	h2 := t.TempDir()
+	write(t, filepath.Join(folderOf(h2, ".cursor", "agora"), "SKILL.md"), MinimalSkill("http://a:7820"))
+	if a2 := DetectLegacyInstall(skillsEnv(h2, LegacySkills(h2)...)); len(skillItems(a2)) != 0 || len(a2.Notes) != 0 {
+		t.Fatalf("le skill minimal n'est jamais proposé : %+v", a2)
+	}
 }
 
 func TestLegacySkillCleanupGuardsOtherTools(t *testing.T) {
 	h := t.TempDir()
-	d := folderOf(h, ".cursor", "sentinel-agora")
+	d := folderOf(h, ".cursor", "agora")
 	write(t, filepath.Join(d, "SKILL.md"), v1SkillIdentity)
 	write(t, filepath.Join(d, "notes.md"), "x")
 	write(t, filepath.Join(h, ".cursor", "skills", "autre", "SKILL.md"), "# à moi\n")
-	env := skillsEnv(h, LegacySkills(h, folderOf(h, ".claude", "agora"), "Claude Code")...)
+	env := skillsEnv(h, allSkills(h)...)
 	a := DetectLegacyInstall(env)
 	if l := CleanLegacyInstall(env, a, func(int) bool { return false }); len(l) != 0 {
 		t.Fatalf("sans accord, rien : %v", l)
@@ -501,45 +510,28 @@ func TestLegacySkillLinksNeverFollowed(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(h, ".cursor", "skills"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(elsewhere, folderOf(h, ".cursor", "sentinel-agora")); err != nil {
+	if err := os.Symlink(elsewhere, folderOf(h, ".cursor", "agora")); err != nil {
 		t.Fatal(err)
 	}
-	a := DetectLegacyInstall(skillsEnv(h, LegacySkills(h, folderOf(h, ".claude", "agora"), "Claude Code")...))
+	a := DetectLegacyInstall(skillsEnv(h, allSkills(h)...))
 	if len(skillItems(a)) != 0 || !strings.Contains(strings.Join(a.Notes, "\n"), "symlink") {
 		t.Fatalf("lien : gardé et dit, jamais proposé : %+v", a)
-	}
-	// A link to the Agora repository (the one Claude's cleanup removes on
-	// its own) makes no duplicate note.
-	h2 := t.TempDir()
-	repo := filepath.Join(h2, "ops-control", "services", "sentinel-agora", "skills")
-	if err := os.MkdirAll(repo, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(filepath.Join(h2, ".claude", "skills"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(repo, folderOf(h2, ".claude", "sentinel-agora")); err != nil {
-		t.Fatal(err)
-	}
-	if a := DetectLegacyInstall(skillsEnv(h2, LegacySkills(h2, folderOf(h2, ".claude", "agora"), "Claude Code")...)); len(a.Notes) != 0 {
-		t.Errorf("lien du dépôt : retiré par le nettoyage de Claude, pas de note : %v", a.Notes)
 	}
 }
 
 func TestLegacySkillsNoCodexNorGemini(t *testing.T) {
-	// Only the attested tools: Claude Code and Cursor.
-	for _, s := range LegacySkills("/h", "/h/.claude/skills/agora", "Claude Code") {
+	// Only the attested tools: Cursor (Claude is provided via contract.AgoraSkill).
+	for _, s := range LegacySkills("/h") {
 		if strings.Contains(s.Folder, "codex") || strings.Contains(s.Folder, "gemini") {
 			t.Errorf("outil non attesté : %s", s.Folder)
 		}
 	}
 }
 
-// The `~/.claude/skills/sentinel-agora/SKILL.md` of one laptop, an ordinary
-// file that quotes `/v2/` (V1Skill lets it pass), `agora-hook` and
-// `~/.config/agora/token`: proposed for removal, unticked.
+// A `~/.claude/skills/agora/SKILL.md` file that quotes `/v2/` (V1Skill lets it
+// pass), `agora-hook` and `~/.config/agora/token`: proposed for removal, unticked.
 const nomadSkill = `---
-name: sentinel-agora
+name: agora
 ---
 Les hooks agora-hook déclarent la session au démarrage.
 curl -s -H "X-Agora-Token: $(cat ~/.config/agora/token)" "$AGORA_URL/v2/threads?palier=frais"
@@ -547,16 +539,16 @@ curl -s -H "X-Agora-Token: $(cat ~/.config/agora/token)" "$AGORA_URL/v2/threads?
 
 func TestNomadSkillProposed(t *testing.T) {
 	h := t.TempDir()
-	write(t, filepath.Join(folderOf(h, ".claude", "sentinel-agora"), "SKILL.md"), nomadSkill)
+	write(t, filepath.Join(folderOf(h, ".claude", "agora"), "SKILL.md"), nomadSkill)
 	// A user's skill without a pattern, even named `agora`: never proposed.
 	write(t, filepath.Join(folderOf(h, ".cursor", "agora"), "SKILL.md"), "# mon skill agora à moi\nagora aide\n")
-	a := DetectLegacyInstall(skillsEnv(h, LegacySkills(h, folderOf(h, ".claude", "agora"), "Claude Code")...))
+	a := DetectLegacyInstall(skillsEnv(h, allSkills(h)...))
 	l := skillItems(a)
 	if len(l) != 1 {
 		t.Fatalf("le skill de nomade seul : %+v", a)
 	}
 	x := l[0]
-	if x.Checked || x.Root != folderOf(h, ".claude", "sentinel-agora") ||
+	if x.Checked || x.Root != folderOf(h, ".claude", "agora") ||
 		!strings.Contains(x.Label, "old Agora (agora-hook, .config/agora/token)") {
 		t.Errorf("élément : %+v", x)
 	}

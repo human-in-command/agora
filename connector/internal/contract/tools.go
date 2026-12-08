@@ -631,9 +631,8 @@ type Joins interface {
 }
 
 // InstallationCleanup: optional, what the tool itself removes at
-// installation (for example Claude Code's old `sentinel-agora` skill,
-// replaced by the welcome sheet and `agora aide`); one line per removal, "":
-// nothing to do.
+// installation (for example a legacy skill replaced by the welcome sheet and
+// `agora help`); one line per removal, empty slice: nothing to do.
 type InstallationCleanup interface {
 	CleanInstallation() ([]string, error)
 }

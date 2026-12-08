@@ -3,6 +3,8 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -124,6 +126,7 @@ func (rt *Router) handleConnectorConfig(w http.ResponseWriter, r *http.Request) 
 		"folders":         cfg.Folders,
 		"installations":   insts,
 		"publication_key": rt.publishedPublicKey(),
+		"served_version":  rt.servedVersionForMachine(actor.MachineName),
 		"confirmed":       true,
 	})
 }
@@ -202,10 +205,19 @@ func (rt *Router) handleConnectorSessionsMetrics(w http.ResponseWriter, r *http.
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	idleSessionIDs := make(map[int64]bool, len(items))
+	for _, it := range items {
+		if it.InTurn != nil && !*it.InTurn {
+			idleSessionIDs[it.SessionID] = true
+		}
+	}
 	takenIDs := make([]int64, 0, len(acks))
 	for _, a := range acks {
 		if a.Taken {
 			takenIDs = append(takenIDs, a.SessionID)
+			if idleSessionIDs[a.SessionID] {
+				_, _ = rt.deps.Orchestration.FinishHandoffIfIdle(r.Context(), a.SessionID)
+			}
 		}
 	}
 	if len(takenIDs) > 0 {
@@ -223,6 +235,13 @@ func (rt *Router) handleConnectorSessionsMetrics(w http.ResponseWriter, r *http.
 		}
 		if a.AutoHandoffTriggered {
 			entry["auto_handoff_triggered"] = true
+		}
+		if a.Taken {
+			obs := a.ObservedCompactions
+			if obs == nil {
+				obs = []int64{}
+			}
+			entry["observed_compactions"] = obs
 		}
 		out = append(out, entry)
 	}
@@ -243,6 +262,13 @@ func (rt *Router) handleConnectorActivity(w http.ResponseWriter, r *http.Request
 				State  string `json:"state"`
 				Detail string `json:"detail"`
 				Since  string `json:"since"`
+				// Permission names the tool a blocked session waits on. The
+				// English keys are canonical; the legacy `outil` key is accepted.
+				Permission *struct {
+					Tool        string `json:"tool"`
+					ToolLegacy  string `json:"outil"`
+					Description string `json:"description"`
+				} `json:"permission"`
 			} `json:"activity"`
 			Tokens *struct {
 				Input      *int64 `json:"input"`
@@ -263,6 +289,13 @@ func (rt *Router) handleConnectorActivity(w http.ResponseWriter, r *http.Request
 		if s.Activity != nil {
 			it.State = s.Activity.State
 			it.Detail = s.Activity.Detail
+			if p := s.Activity.Permission; p != nil {
+				tool := p.Tool
+				if strings.TrimSpace(tool) == "" {
+					tool = p.ToolLegacy
+				}
+				it.Permission = &app.ConnectorActivityPermission{Tool: tool, Description: p.Description}
+			}
 			if rawSince := strings.TrimSpace(s.Activity.Since); rawSince != "" {
 				if parsed, err := time.Parse(time.RFC3339Nano, rawSince); err == nil {
 					ts := parsed.UTC()
@@ -287,6 +320,12 @@ func (rt *Router) handleConnectorActivity(w http.ResponseWriter, r *http.Request
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	idleSessionIDs := make(map[int64]bool, len(items))
+	for _, it := range items {
+		if strings.EqualFold(strings.TrimSpace(it.State), "idle") {
+			idleSessionIDs[it.SessionID] = true
+		}
+	}
 	takenIDs := make([]int64, 0, len(acks))
 	out := make([]map[string]any, 0, len(acks))
 	for _, a := range acks {
@@ -296,6 +335,9 @@ func (rt *Router) handleConnectorActivity(w http.ResponseWriter, r *http.Request
 		}
 		if a.Taken {
 			takenIDs = append(takenIDs, a.SessionID)
+			if idleSessionIDs[a.SessionID] {
+				_, _ = rt.deps.Orchestration.FinishHandoffIfIdle(r.Context(), a.SessionID)
+			}
 		} else {
 			entry["code"] = a.Code
 			entry["reason"] = a.Reason
@@ -480,7 +522,11 @@ func (rt *Router) handleConnectorRotation(w http.ResponseWriter, r *http.Request
 			return
 		}
 	}
-	res, err := rt.deps.Orchestration.RotateMachineToken(r.Context(), actor, body.Force)
+	callerTokenHash := ""
+	if rawTok := strings.TrimSpace(r.Header.Get("X-Agora-Token")); rawTok != "" {
+		callerTokenHash = app.SHA256Hex(rawTok)
+	}
+	res, err := rt.deps.Orchestration.RotateMachineToken(r.Context(), actor, callerTokenHash, body.Force)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
@@ -703,9 +749,9 @@ func (rt *Router) handleStartReconnect(w http.ResponseWriter, r *http.Request) {
 			WHERE LOWER(name) = LOWER($1)
 			  AND merged_into_machine_id IS NULL
 			  AND retired_at IS NULL
-			  AND ($2::boolean OR owner_user_id = $3)
+			  AND owner_user_id = $2
 			LIMIT 1
-		`, strings.TrimSpace(body.Machine), actor.CanAdmin(), actor.UserID).Scan(&machineID)
+		`, strings.TrimSpace(body.Machine), actor.UserID).Scan(&machineID)
 	}
 	created, err := rt.deps.Orchestration.StartReconnectStream(r.Context(), actor, machineID, body.ID, body.Tool)
 	if err != nil {
@@ -984,9 +1030,23 @@ func (rt *Router) handleRepositoryEndCheck(w http.ResponseWriter, r *http.Reques
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	if !res.Ask {
+		WriteJSON(w, http.StatusOK, map[string]any{
+			"ask":      false,
+			"reason":   res.Reason,
+			"question": nil,
+		})
+		return
+	}
 	WriteJSON(w, http.StatusOK, map[string]any{
-		"ask":      res.Ask,
-		"question": nullableString(res.Question),
+		"ask":             true,
+		"question":        res.Question,
+		"repository_id":   res.RepositoryID,
+		"display_name":    res.DisplayName,
+		"current_version": res.CurrentVersion,
+		"describe":        res.Describe,
+		"edit":            res.Edit,
+		"verify":          res.Verify,
 	})
 }
 
@@ -1015,32 +1075,6 @@ func (rt *Router) handleSetSessionEffort(w http.ResponseWriter, r *http.Request)
 		"state":      act.State,
 		"session_id": sessionID,
 		"reasoning":  body.Reasoning,
-	})
-}
-
-func (rt *Router) handleDepositHandoffNote(w http.ResponseWriter, r *http.Request) {
-	actor, _ := ActorFromContext(r.Context())
-	sessionID, err := parsePositiveID(r.PathValue("session_id"), "session_id")
-	if err != nil {
-		WriteError(w, r, rt.deps.Logger, err)
-		return
-	}
-	var body struct {
-		Note string `json:"note"`
-	}
-	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
-		WriteError(w, r, rt.deps.Logger, err)
-		return
-	}
-	h, act, err := rt.deps.Orchestration.DepositHandoffNote(r.Context(), actor, sessionID, body.Note)
-	if err != nil {
-		WriteError(w, r, rt.deps.Logger, err)
-		return
-	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"handoff": handoffToJSON(h),
-		"action":  actionToJSON(act),
-		"line":    "Handoff note deposited; successor launch queued.",
 	})
 }
 
@@ -1263,13 +1297,17 @@ func (rt *Router) handleConnectorActions(w http.ResponseWriter, r *http.Request)
 	}
 	items := make([]map[string]any, 0, len(actions))
 	for _, a := range actions {
-		items = append(items, actionToJSON(a))
+		items = append(items, rt.connectorActionToJSON(r.Context(), a))
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
+	resp := map[string]any{
 		"actions":     items,
 		"items":       items,
 		"server_time": rt.deps.Clock.Now().UTC().Format(time.RFC3339Nano),
-	})
+	}
+	if sv := rt.servedVersionForMachine(actor.MachineName); sv != "" {
+		resp["served_version"] = sv
+	}
+	WriteJSON(w, http.StatusOK, resp)
 }
 
 func (rt *Router) handleConnectorWait(w http.ResponseWriter, r *http.Request) {
@@ -1347,56 +1385,83 @@ func (rt *Router) handleConnectorWait(w http.ResponseWriter, r *http.Request) {
 	}
 	rejectedJSON := make([]map[string]any, 0, len(res.Rejected))
 	for _, rej := range res.Rejected {
-		rejectedJSON = append(rejectedJSON, map[string]any{
+		entry := map[string]any{
 			"session_id": rej.SessionID,
 			"code":       rej.Code,
 			"cause":      rej.Cause,
-		})
+		}
+		if rej.Successor != nil {
+			entry["successor"] = *rej.Successor
+		}
+		rejectedJSON = append(rejectedJSON, entry)
 	}
 	actionsJSON := make([]map[string]any, 0, len(res.Actions))
 	for _, a := range res.Actions {
-		actionsJSON = append(actionsJSON, actionToJSON(a))
+		actionsJSON = append(actionsJSON, rt.connectorActionToJSON(r.Context(), a))
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
+	resp := map[string]any{
 		"sessions":    sessionPages,
 		"rejected":    rejectedJSON,
 		"actions":     actionsJSON,
 		"woken":       res.Woken,
+		"to_reread":   res.ToReread,
 		"server_time": res.ServerTime.UTC().Format(time.RFC3339Nano),
-	})
+	}
+	if sv := rt.servedVersionForMachine(actor.MachineName); sv != "" {
+		resp["served_version"] = sv
+	}
+	WriteJSON(w, http.StatusOK, resp)
 }
 
 func deliveryItemToJSON(it domain.DeliveryItem) map[string]any {
 	if it.Kind == "breadcrumb" {
 		fromObj := map[string]any{}
-		if it.AuthorHandle != "" {
+		if it.AuthorExternal {
+			fromObj["handle"] = nil
+			fromObj["external"] = true
+		} else if it.AuthorHandle != "" {
 			fromObj["handle"] = it.AuthorHandle
 		}
 		if it.AuthorName != "" {
 			fromObj["name"] = it.AuthorName
 		}
-		return map[string]any{
-			"kind":   "breadcrumb",
-			"cursor": it.Cursor,
-			"breadcrumb": map[string]any{
-				"id":         it.BreadcrumbID,
-				"kind":       it.BreadcrumbKind,
-				"line":       it.Content,
-				"created_at": it.CreatedAt.UTC().Format(time.RFC3339Nano),
-				"thread": map[string]any{
-					"id":      it.ThreadID,
-					"subject": it.ThreadSubject,
-				},
-				"from": fromObj,
+		bcObj := map[string]any{
+			"id":         it.BreadcrumbID,
+			"kind":       it.BreadcrumbKind,
+			"line":       it.Content,
+			"created_at": it.CreatedAt.UTC().Format(time.RFC3339Nano),
+			"thread": map[string]any{
+				"id":      it.ThreadID,
+				"subject": it.ThreadSubject,
 			},
+			"from": fromObj,
+		}
+		if it.AuthorExternal {
+			bcObj["external"] = true
+		}
+		return map[string]any{
+			"kind":       "breadcrumb",
+			"cursor":     it.Cursor,
+			"breadcrumb": bcObj,
 		}
 	}
 	var authorObj any
 	if it.MessageKind != domain.MessageKindSystem && (it.AuthorHandle != "" || it.AuthorName != "") {
 		a := map[string]any{
-			"handle":     it.AuthorHandle,
 			"name":       it.AuthorName,
 			"agent_type": it.AuthorType,
+		}
+		if it.AuthorExternal {
+			a["handle"] = nil
+			a["external"] = true
+		} else {
+			a["handle"] = it.AuthorHandle
+			if it.AuthorRepo != "" {
+				a["repo"] = it.AuthorRepo
+			}
+			if it.AuthorCode != "" {
+				a["session_code"] = it.AuthorCode
+			}
 		}
 		if it.AuthorRole != "" {
 			a["session_role"] = it.AuthorRole
@@ -1413,6 +1478,9 @@ func deliveryItemToJSON(it domain.DeliveryItem) map[string]any {
 			"subject": it.ThreadSubject,
 		},
 		"author": authorObj,
+	}
+	if it.AuthorExternal {
+		msgObj["external"] = true
 	}
 	if it.IsRequest {
 		msgObj["request"] = map[string]any{
@@ -1493,28 +1561,77 @@ func (rt *Router) resolveSessionPathID(ctx context.Context, actor domain.Actor, 
 		return id, nil
 	}
 	if rt.deps.DB != nil {
-		var resolvedID int64
-		err := rt.deps.DB.QueryRow(ctx, `
-			SELECT s.id
+		// Qualified forms: "#code" or "agent@machine#code".
+		handle, code := "", ref
+		if idx := strings.IndexByte(ref, '#'); idx >= 0 {
+			handle = strings.TrimSpace(ref[:idx])
+			code = strings.TrimSpace(ref[idx+1:])
+		}
+		type candidate struct {
+			id     int64
+			handle string
+			code   string
+			role   string
+			byCode bool
+			isLive bool
+		}
+		rows, err := rt.deps.DB.Query(ctx, `
+			SELECT s.id, a.name || '@' || m.name, s.code, COALESCE(s.role, ''),
+			       LOWER(s.code) = LOWER($3), s.ended_at IS NULL
 			FROM sessions s
 			JOIN agents a ON a.id = s.agent_id
 			JOIN machines m ON m.id = a.machine_id
 			WHERE ($1::boolean OR m.owner_user_id = $2)
 			  AND (
 				LOWER(s.code) = LOWER($3)
-				OR (s.ended_at IS NULL AND LOWER(COALESCE(s.role, '')) = LOWER($3))
+				OR ($4::text = '' AND s.ended_at IS NULL AND LOWER(COALESCE(s.role, '')) = LOWER($3))
 			  )
-			ORDER BY (s.ended_at IS NULL) DESC, (LOWER(s.code) = LOWER($3)) DESC, s.started_at DESC, s.id DESC
-			LIMIT 1
-		`, actor.CanAdmin(), actor.UserID, ref).Scan(&resolvedID)
-		if err == nil && resolvedID > 0 {
-			return resolvedID, nil
+			ORDER BY (s.ended_at IS NULL) DESC, s.started_at DESC, s.id DESC
+		`, actor.CanAdmin(), actor.UserID, code, handle)
+		if err != nil {
+			return 0, fmt.Errorf("resolve session %q: %w", ref, err)
+		}
+		defer rows.Close()
+		var byCode, byRole []candidate
+		for rows.Next() {
+			var c candidate
+			if err := rows.Scan(&c.id, &c.handle, &c.code, &c.role, &c.byCode, &c.isLive); err != nil {
+				return 0, fmt.Errorf("scan session candidate: %w", err)
+			}
+			if handle != "" && !strings.EqualFold(c.handle, handle) {
+				continue
+			}
+			if c.byCode {
+				byCode = append(byCode, c)
+			} else {
+				byRole = append(byRole, c)
+			}
+		}
+		if err := rows.Err(); err != nil {
+			return 0, fmt.Errorf("iterate session candidates: %w", err)
+		}
+		if len(byCode) > 0 {
+			return byCode[0].id, nil
+		}
+		if len(byRole) == 1 {
+			return byRole[0].id, nil
+		}
+		if len(byRole) > 1 {
+			items := make([]string, 0, len(byRole))
+			for _, c := range byRole {
+				items = append(items, fmt.Sprintf("%s#%s %q", c.handle, c.code, c.role))
+			}
+			return 0, domain.Conflict(
+				apiv3.CodeSessionAmbiguous,
+				fmt.Sprintf("Role %q matches %d live sessions.", code, len(byRole)),
+				"Address one session with its #<code>: "+strings.Join(items, ", ")+".",
+			)
 		}
 	}
 	return 0, domain.NotFound(
 		apiv3.CodeUnknownSession,
 		"Session was not found.",
-		"Verify the session ID, code, or active role.",
+		"Verify the session ID, #<code> or agent@machine#<code>.",
 	)
 }
 
@@ -1537,51 +1654,20 @@ func (rt *Router) handleTerminateSession(w http.ResponseWriter, r *http.Request)
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	mode := domain.TerminateModeProcess
+	if len(act.Parameters) > 0 {
+		var p struct {
+			Mode string `json:"mode"`
+		}
+		if json.Unmarshal(act.Parameters, &p) == nil && p.Mode == domain.TerminateModeAgoraOnly {
+			mode = domain.TerminateModeAgoraOnly
+		}
+	}
 	WriteJSON(w, http.StatusAccepted, map[string]any{
 		"action":     actionToJSON(act),
 		"action_id":  act.ID,
 		"session_id": sessionID,
-	})
-}
-
-func (rt *Router) handleRequestHandoff(w http.ResponseWriter, r *http.Request) {
-	actor, _ := ActorFromContext(r.Context())
-	sessionID, err := rt.resolveSessionPathID(r.Context(), actor, r.PathValue("session_id"))
-	if err != nil {
-		WriteError(w, r, rt.deps.Logger, err)
-		return
-	}
-	var body struct {
-		Reason       string `json:"reason"`
-		DelayMinutes int    `json:"delay_minutes"`
-		Tool         string `json:"tool"`
-		Model        string `json:"model"`
-		Reasoning    string `json:"reasoning"`
-		Confirm      bool   `json:"confirm"`
-		HandoffNote  string `json:"handoff_note"`
-		TriggerKind  string `json:"trigger_kind"`
-	}
-	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
-		WriteError(w, r, rt.deps.Logger, err)
-		return
-	}
-	h, err := rt.deps.Orchestration.RequestHandoff(r.Context(), actor, sessionID, app.RequestHandoffInput{
-		Reason:       body.Reason,
-		DelayMinutes: body.DelayMinutes,
-		Tool:         body.Tool,
-		Model:        body.Model,
-		Reasoning:    body.Reasoning,
-		Confirm:      body.Confirm,
-		HandoffNote:  body.HandoffNote,
-		TriggerKind:  body.TriggerKind,
-	})
-	if err != nil {
-		WriteError(w, r, rt.deps.Logger, err)
-		return
-	}
-	WriteJSON(w, http.StatusCreated, map[string]any{
-		"handoff": handoffToJSON(h),
-		"id":      h.ID,
+		"mode":       mode,
 	})
 }
 
@@ -1601,7 +1687,13 @@ func (rt *Router) handleListUIHandoffs(w http.ResponseWriter, r *http.Request) {
 	}
 	items := make([]map[string]any, 0, len(list))
 	for _, h := range list {
-		items = append(items, handoffToJSON(h))
+		var retStatus *domain.HandoffReturnStatus
+		if h.State == domain.HandoffStateDone {
+			if st, err := rt.deps.Orchestration.GetHandoffReturnStatus(r.Context(), h.ID, 0); err == nil {
+				retStatus = st
+			}
+		}
+		items = append(items, handoffToJSON(h, retStatus))
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"handoffs": items,
@@ -1621,8 +1713,14 @@ func (rt *Router) handleMarkHandoffSeen(w http.ResponseWriter, r *http.Request) 
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	var retStatus *domain.HandoffReturnStatus
+	if h.State == domain.HandoffStateDone {
+		if st, err := rt.deps.Orchestration.GetHandoffReturnStatus(r.Context(), h.ID, 0); err == nil {
+			retStatus = st
+		}
+	}
 	WriteJSON(w, http.StatusOK, map[string]any{
-		"handoff": handoffToJSON(h),
+		"handoff": handoffToJSON(h, retStatus),
 		"seen":    true,
 	})
 }
@@ -1868,13 +1966,13 @@ func (rt *Router) handlePostConnectorOutOfCredit(w http.ResponseWriter, r *http.
 		return
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{
-		"recorded":            res.Recorded,
-		"provider":            res.Provider,
-		"scope":               res.Scope,
-		"window":              res.Window,
-		"session_id":          res.SessionID,
+		"recorded":             res.Recorded,
+		"provider":             res.Provider,
+		"scope":                res.Scope,
+		"window":               res.Window,
+		"session_id":           res.SessionID,
 		"auto_switch_on_quota": res.AutoSwitchEnabled,
-		"failover_eligible":   res.FailoverEligible,
+		"failover_eligible":    res.FailoverEligible,
 	})
 }
 
@@ -1893,28 +1991,39 @@ func (rt *Router) handleGetUIModelSelection(w http.ResponseWriter, r *http.Reque
 	if len(accounts) > 0 {
 		for _, lv := range view.Levels {
 			entry := map[string]any{
-				"rank": lv.Rank,
-				"role": lv.Role,
+				"rank":        lv.Rank,
+				"role":        lv.Role,
+				"saturated":   lv.Saturated,
+				"explanation": lv.Explanation,
 			}
 			if lv.Choice != nil {
+				p := math.Round(lv.Choice.Pressure*10) / 10
+				entry["model"] = lv.Choice.Model.ID
+				entry["tool"] = lv.Choice.Model.Tool
+				entry["tool_account"] = lv.Choice.Model.Account
+				entry["pressure"] = p
 				entry["choice"] = map[string]any{
 					"model":    lv.Choice.Model.ID,
 					"tool":     lv.Choice.Model.Tool,
 					"provider": lv.Choice.Model.Account,
 					"rank":     lv.Choice.Model.Rank,
-					"pressure": lv.Choice.Pressure,
+					"pressure": p,
 				}
 			}
 			if lv.Fallback != nil {
+				fp := math.Round(lv.Fallback.Pressure*10) / 10
+				fbRole := domain.LevelRoles[domain.LevelOfRank(lv.Fallback.Model.Rank)]
 				entry["fallback"] = map[string]any{
-					"model":    lv.Fallback.Model.ID,
-					"tool":     lv.Fallback.Model.Tool,
-					"provider": lv.Fallback.Model.Account,
-					"rank":     lv.Fallback.Model.Rank,
-					"pressure": lv.Fallback.Pressure,
+					"model":        lv.Fallback.Model.ID,
+					"tool":         lv.Fallback.Model.Tool,
+					"tool_account": lv.Fallback.Model.Account,
+					"provider":     lv.Fallback.Model.Account,
+					"rank":         lv.Fallback.Model.Rank,
+					"role":         fbRole,
+					"pressure":     fp,
 				}
 			}
-			levels[lv.Role] = entry
+			levels[strconv.Itoa(lv.Rank)] = entry
 		}
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{
@@ -1986,6 +2095,9 @@ func launchResultToJSON(res app.LaunchSessionResult) map[string]any {
 	if res.BriefMessageID != nil {
 		actObj["brief_message_id"] = *res.BriefMessageID
 	}
+	if res.ChosenTool != "" {
+		actObj["tool"] = res.ChosenTool
+	}
 	out := map[string]any{
 		"id":        res.Action.ID,
 		"state":     res.Action.State,
@@ -2001,6 +2113,76 @@ func launchResultToJSON(res app.LaunchSessionResult) map[string]any {
 	if res.BriefMessageID != nil {
 		out["brief_message_id"] = *res.BriefMessageID
 	}
+	return out
+}
+
+// connectorActionToJSON formats a claimed action for the host connector wire
+// protocol: resolves repository/folder mutual exclusion, wraps spawn briefs in
+// the standard instruction envelope, and assigns a slugified tool session name.
+func (rt *Router) connectorActionToJSON(ctx context.Context, a domain.Action) map[string]any {
+	out := actionToJSON(a)
+	if a.Type != domain.ActionTypeSessionSpawn && a.Type != "launch" {
+		return out
+	}
+	params, ok := out["parameters"].(map[string]any)
+	if !ok || params == nil {
+		return out
+	}
+
+	// Mutual exclusion: when folder is set, do not also send repository (and vice versa).
+	folderStr, _ := params["folder"].(string)
+	if strings.TrimSpace(folderStr) == "" {
+		folderStr, _ = params["cwd"].(string)
+	}
+	folderStr = strings.TrimSpace(folderStr)
+	repoStr, _ := params["repository"].(string)
+	if strings.TrimSpace(repoStr) == "" {
+		repoStr, _ = params["repo"].(string)
+	}
+	repoStr = strings.TrimSpace(repoStr)
+	if folderStr != "" {
+		params["folder"] = folderStr
+		delete(params, "repository")
+		delete(params, "repo")
+	} else if repoStr != "" {
+		params["repository"] = repoStr
+		delete(params, "folder")
+		delete(params, "cwd")
+	}
+
+	// Slugified session name for the tool ("agora-<action_id>-<short-role>").
+	roleStr, _ := params["role"].(string)
+	if strings.TrimSpace(roleStr) == "" {
+		roleStr, _ = params["name"].(string)
+	}
+	params["name"] = domain.FormatSpawnSessionName(roleStr, a.ID)
+
+	// Wrap standard spawn briefs in the instruction envelope (leave handoff/rescue notes intact).
+	_, hasHandoff := params["handoff_id"]
+	isRescue, _ := params["rescue"].(bool)
+	if !hasHandoff && !isRescue {
+		var threadID int64
+		if a.OriginThreadID != nil && *a.OriginThreadID > 0 {
+			threadID = *a.OriginThreadID
+		} else if tidF, ok := params["thread_id"].(float64); ok && tidF > 0 {
+			threadID = int64(tidF)
+		}
+		subject, _ := params["thread_subject"].(string)
+		if subject == "" && threadID > 0 && rt.deps.DB != nil {
+			_ = rt.deps.DB.QueryRow(ctx, `SELECT subject FROM threads WHERE id = $1`, threadID).Scan(&subject)
+		}
+		brief, _ := params["brief"].(string)
+		if strings.TrimSpace(brief) == "" {
+			brief, _ = params["instruction"].(string)
+		}
+		var briefMsgID int64
+		if bmF, ok := params["brief_message_id"].(float64); ok && bmF > 0 {
+			briefMsgID = int64(bmF)
+		}
+		params["instruction"] = domain.FormatSpawnInstruction(threadID, subject, a.RequesterHandle, brief, briefMsgID)
+	}
+
+	out["parameters"] = params
 	return out
 }
 
@@ -2035,8 +2217,8 @@ func actionToJSON(a domain.Action) map[string]any {
 	return out
 }
 
-func handoffToJSON(h domain.Handoff) map[string]any {
-	return map[string]any{
+func handoffToJSON(h domain.Handoff, ret ...*domain.HandoffReturnStatus) map[string]any {
+	out := map[string]any{
 		"id":                   h.ID,
 		"session_id":           h.SessionID,
 		"agent_id":             h.AgentID,
@@ -2055,6 +2237,19 @@ func handoffToJSON(h domain.Handoff) map[string]any {
 		"abandoned_at":         nullableTime(h.AbandonedAt),
 		"seen_at":              nullableTime(h.SeenAt),
 	}
+	if len(ret) > 0 && ret[0] != nil {
+		fb := map[string]any{
+			"state": ret[0].State,
+		}
+		if ret[0].ReturnedAt != nil {
+			fb["returned_at"] = ret[0].ReturnedAt.UTC().Format(time.RFC3339Nano)
+		}
+		if ret[0].Deadline != nil {
+			fb["deadline"] = ret[0].Deadline.UTC().Format(time.RFC3339Nano)
+		}
+		out["feedback"] = fb
+	}
+	return out
 }
 
 func installationToJSON(inst domain.Installation) map[string]any {
@@ -2082,6 +2277,7 @@ func quotaWindowToJSON(q domain.QuotaWindow) map[string]any {
 		"id":              q.ID,
 		"tool_account_id": q.ToolAccountID,
 		"scope":           q.Scope,
+		"window":          q.WindowName,
 		"window_name":     q.WindowName,
 		"utilization":     q.Utilization,
 		"resets_at":       nullableTime(q.ResetsAt),
@@ -2101,17 +2297,31 @@ func toolAccountViewToJSON(v app.ToolAccountView) map[string]any {
 	for _, inst := range v.Installations {
 		insts = append(insts, installationToJSON(inst))
 	}
+	scopes := make(map[string]any, len(v.Scopes))
+	for sc, sv := range v.Scopes {
+		scopes[sc] = map[string]any{
+			"pressure":        sv.Pressure,
+			"saturated":       sv.Saturated,
+			"active_sessions": sv.ActiveSessions,
+			"idle_sessions":   sv.IdleSessions,
+		}
+	}
 	return map[string]any{
-		"id":            v.Account.ID,
-		"provider":      v.Account.Provider,
-		"label":         v.Account.Label,
-		"type":          v.Account.Type,
-		"key":           v.Account.Key,
-		"manual_only":   v.Account.ManualOnly,
-		"pressure":      v.Pressure,
-		"saturated":     v.Saturated,
-		"state":         v.State,
-		"quotas":        quotas,
-		"installations": insts,
+		"id":              v.Account.ID,
+		"provider":        v.Account.Provider,
+		"label":           v.Account.Label,
+		"type":            v.Account.Type,
+		"key":             v.Account.Key,
+		"manual_only":     v.Account.ManualOnly,
+		"backup":          v.Backup,
+		"pressure":        v.Pressure,
+		"saturated":       v.Saturated,
+		"active_sessions": v.ActiveSessions,
+		"idle_sessions":   v.IdleSessions,
+		"scopes":          scopes,
+		"state":           v.State,
+		"windows":         quotas,
+		"quotas":          quotas,
+		"installations":   insts,
 	}
 }

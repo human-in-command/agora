@@ -18,6 +18,9 @@ import (
 
 func startTestValkey(t *testing.T) vk.Client {
 	t.Helper()
+	if testing.Short() {
+		t.Skip("skipping Valkey integration test in -short mode")
+	}
 
 	if addr := os.Getenv("AGORA_TEST_VALKEY_ADDR"); addr != "" {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

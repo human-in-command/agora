@@ -23,15 +23,24 @@ func optText(v string) any {
 
 func (g *Operations) self(_ A, _ *string) (Output, error) {
 	i := g.ident
-	l := fmt.Sprintf("session #%d", i.SessionID)
-	if i.Code != "" {
-		l += " \"" + i.Code + "\""
-	}
 	at := i.AgentType
 	if at == "" {
 		at = "?"
 	}
-	l += " (" + at + ") — recognized by " + sourceWord(i.Source) + " (" + i.Detail + ")"
+	var l string
+	switch {
+	case i.Handle != "" && i.Code != "":
+		l = fmt.Sprintf("%s#%s (session #%d, %s)", i.Handle, i.Code, i.SessionID, at)
+	case i.Handle != "":
+		l = fmt.Sprintf("%s (session #%d, %s)", i.Handle, i.SessionID, at)
+	default:
+		l = fmt.Sprintf("session #%d", i.SessionID)
+		if i.Code != "" {
+			l += " \"" + i.Code + "\""
+		}
+		l += " (" + at + ")"
+	}
+	l += " — recognized by " + sourceWord(i.Source) + " (" + i.Detail + ")"
 	// the share of context of the calling session, read at Agora's — the
 	// identity never waits for it (timingMeasure bounds the call). The same
 	// response carries its spawned sessions that are still alive.
@@ -109,8 +118,8 @@ func launchedLines(launchedList []any) string {
 		if r := o.Get("role"); r != nil {
 			l += " \"" + OneLine(r, 60) + "\""
 		}
-		if c := o.Get("code"); c != nil {
-			l += " (" + s(c) + ")"
+		if c := o.Get("code"); pyjson.Truthy(c) {
+			l += " (#" + s(c) + ")"
 		}
 		if f := pyjson.Obj(o.Get("thread")); f != nil {
 			l += " · thread " + s(f.Get("id"))

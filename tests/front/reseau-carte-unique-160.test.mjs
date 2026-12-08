@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-const R = await import(fileURLToPath(new URL('../../sentinel_agora/v2/static/js/network-pure.js', import.meta.url)));
+const R = await import(fileURLToPath(new URL('../../web/js/network-pure.js', import.meta.url)));
 const MIN = 60000;
 const T0 = Date.parse('2026-11-05T12:00:00Z');
 

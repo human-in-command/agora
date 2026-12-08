@@ -1,7 +1,7 @@
 // electrons ride the drawn arc of a vaulted link (network-g5-pure.js, pure)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { vaultPoint } from '../../sentinel_agora/v2/static/js/network-g5-pure.js';
+import { vaultPoint } from '../../web/js/network-g5-pure.js';
 
 const A = { x: 0, y: 0, z: 0 }, B = { x: 10, y: 0, z: 0 };
 

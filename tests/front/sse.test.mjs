@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 const { createSseClient, parseChangeScope, DEFAULT_SSE_URL } = await import(
-  new URL('../../sentinel_agora/v2/static/js/sse-pure.js', import.meta.url));
+  new URL('../../web/js/sse-pure.js', import.meta.url));
 
 function makeFakeEventSource() {
   const listeners = new Map();
@@ -45,6 +45,30 @@ test('parseChangeScope maps thread_id, session events, and falls back safely', (
   }));
   assert.deepEqual(sessScope, {
     fils: false,
+    pourtoi: true,
+    sessions: true,
+    reseau: true,
+    fil: '*',
+  });
+
+  const actScope = parseChangeScope(JSON.stringify({
+    type: 'session.activity',
+    payload: {},
+  }));
+  assert.deepEqual(actScope, {
+    fils: true,
+    pourtoi: true,
+    sessions: true,
+    reseau: true,
+    fil: '*',
+  });
+
+  const presScope = parseChangeScope(JSON.stringify({
+    type: 'session.presence',
+    payload: {},
+  }));
+  assert.deepEqual(presScope, {
+    fils: true,
     pourtoi: true,
     sessions: true,
     reseau: true,

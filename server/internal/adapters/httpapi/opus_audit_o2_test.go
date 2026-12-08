@@ -362,8 +362,8 @@ func TestOpusAuditO2Integration(t *testing.T) {
 			t.Fatalf("insert team member: %v", err)
 		}
 		if _, err := pool.Exec(ctx, `
-			INSERT INTO availabilities (agent_id, team_id, direction, granted_by, granted_at)
-			SELECT s.agent_id, $1, 'both', $2, $3
+			INSERT INTO availabilities (agent_id, team_id, direction, granted_by, granted_at, liaison_session_id)
+			SELECT s.agent_id, $1, 'both', $2, $3, s.id
 			FROM sessions s
 			WHERE s.code = $4
 		`, teamID, ownerUserID, now, sessCode); err != nil {
@@ -500,6 +500,9 @@ func TestOpusAuditO2Integration(t *testing.T) {
 		}
 
 		// 3. Secret entrusted.
+		if _, err := pool.Exec(ctx, `UPDATE sessions SET deliverer = 'connector' WHERE ended_at IS NULL`); err != nil {
+			t.Fatalf("mark connector deliverer: %v", err)
+		}
 		bus.Reset()
 		secResp, secBody := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/secrets", threadID), map[string]any{
 			"secret": "top-secret-token",

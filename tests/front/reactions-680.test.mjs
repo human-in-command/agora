@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
 const charger = (f) => import(fileURLToPath(new URL(
-  `../../sentinel_agora/v2/static/js/${f}`, import.meta.url)));
+  `../../web/js/${f}`, import.meta.url)));
 let R;
 try {
   R = await charger('reactions-pure.js');

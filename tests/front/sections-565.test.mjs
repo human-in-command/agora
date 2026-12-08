@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const T = await import(fileURLToPath(new URL('../../sentinel_agora/v2/static/js/decks-pure.js', import.meta.url)));
+const T = await import(fileURLToPath(new URL('../../web/js/decks-pure.js', import.meta.url)));
 
 const texte = (id, content, extra = {}) => ({ id, type: 'text', content, status: 'to_review', version: 1, archived: false,
   remarks: [], section: null, ...extra });
@@ -117,8 +117,8 @@ test('les appels de rangement : chemins /api/v3/ui, corps, refus en clair', () =
 });
 
 test('section blocks support reading passage selection and highlights without decision verdicts', () => {
-  const screenSrc = fs.readFileSync(new URL('../../sentinel_agora/v2/static/js/decks-screen.js', import.meta.url), 'utf8');
-  const marginSrc = fs.readFileSync(new URL('../../sentinel_agora/v2/static/js/decks-margin.js', import.meta.url), 'utf8');
+  const screenSrc = fs.readFileSync(new URL('../../web/js/decks-screen.js', import.meta.url), 'utf8');
+  const marginSrc = fs.readFileSync(new URL('../../web/js/decks-margin.js', import.meta.url), 'utf8');
   // sectionBody adds .doc-body in reading mode so textSelection and paintPassages work on existing sections
   assert.match(screenSrc, /trv-section-d\$\{reading\(\) \? ' doc-body' : ''\}/);
   // textSelection must not reject isSection(b)

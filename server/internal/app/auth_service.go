@@ -280,8 +280,7 @@ func (s *AuthService) ResolveActor(ctx context.Context, creds AuthCredentials) (
 			return domain.Actor{}, fmt.Errorf("resolve machine token: %w", err)
 		}
 		if tok.RevokedAt != nil {
-			inRotationGrace := tok.RevokedReason == "rotated" && !now.After(tok.RevokedAt.Add(rotatedTokenGracePeriod))
-			if !inRotationGrace {
+			if !s.isValidRotationOverlap(ctx, machine.ID, tok, now) {
 				return domain.Actor{}, domain.Unauthorized(
 					apiv3.CodeTokenRevoked,
 					"This machine token has been revoked.",
@@ -354,6 +353,30 @@ func (s *AuthService) ResolveActor(ctx context.Context, creds AuthCredentials) (
 	}
 
 	return domain.Actor{Kind: domain.ActorAnonymous}, nil
+}
+
+func (s *AuthService) isValidRotationOverlap(ctx context.Context, machineID int64, tok domain.MachineToken, now time.Time) bool {
+	if tok.RevokedAt == nil || !now.Before(tok.RevokedAt.Add(rotatedTokenGracePeriod)) {
+		return false
+	}
+	checker, ok := s.machines.(ports.MachineTokenOverlapChecker)
+	if !ok {
+		return false
+	}
+	if tok.RevokedBy == "rotation" && strings.HasPrefix(tok.RevokedReason, "rotation:") {
+		rawID := strings.TrimPrefix(tok.RevokedReason, "rotation:")
+		successorID, err := strconv.ParseInt(rawID, 10, 64)
+		if err != nil || successorID <= 0 {
+			return false
+		}
+		active, err := checker.IsMachineTokenActive(ctx, machineID, successorID)
+		return err == nil && active
+	}
+	if tok.RevokedReason == "rotated" {
+		active, err := checker.HasActiveMachineToken(ctx, machineID)
+		return err == nil && active
+	}
+	return false
 }
 
 func (s *AuthService) shouldTouchSession(sessionID int64, dbLastSeen, now time.Time) bool {
@@ -575,6 +598,12 @@ func (s *AuthService) Login(ctx context.Context, in LoginInput) (LoginResult, er
 	if login == "" {
 		// On single-user instances (login_required: false), the lock screen omits the login field.
 		user, err = s.auth.GetSoleActiveUser(ctx)
+	} else if strings.Contains(login, "@") {
+		if emailRepo, ok := s.auth.(ports.EmailAuthRepository); ok {
+			user, err = emailRepo.GetUserByEmail(ctx, login)
+		} else {
+			err = domain.ErrNotFound
+		}
 	} else {
 		user, err = s.auth.GetUserByLogin(ctx, login)
 	}
@@ -821,12 +850,48 @@ func (s *AuthService) clearLoginFailures(ctx context.Context, keys []loginRateLi
 	}
 }
 
+// CheckLoginLock returns the remaining lockout duration in seconds for remoteIP
+// (and optionally login on public origins), or 0 when not locked.
+func (s *AuthService) CheckLoginLock(ctx context.Context, remoteIP, login string) int {
+	ip := strings.TrimSpace(remoteIP)
+	origin := ClassifyOrigin(ip)
+	keys := loginRateLimitKeys(ip, strings.ToLower(strings.TrimSpace(login)), origin)
+	if len(keys) == 0 {
+		return 0
+	}
+	return s.checkLoginLocked(ctx, keys, s.clock.Now().UTC())
+}
+
+// RecordPasskeyLoginFailure logs a failed passkey sign-in attempt to ui_logins
+// and increments the IP/account login lockout counters. Returns the lockout
+// duration in seconds when a lockout is triggered, or 0 otherwise.
+func (s *AuthService) RecordPasskeyLoginFailure(ctx context.Context, userID *int64, login, remoteIP, userAgent string) int {
+	ip := strings.TrimSpace(remoteIP)
+	origin := ClassifyOrigin(ip)
+	_ = s.auth.RecordUILogin(ctx, userID, false, ip, origin, userAgent, "passkey")
+	keys := loginRateLimitKeys(ip, strings.ToLower(strings.TrimSpace(login)), origin)
+	if len(keys) == 0 {
+		return 0
+	}
+	return s.recordLoginFailure(ctx, keys, s.clock.Now().UTC())
+}
+
+// ClearLoginLock clears active login failure counters for remoteIP (and login on
+// public origins) after a successful sign-in.
+func (s *AuthService) ClearLoginLock(ctx context.Context, remoteIP, login string) {
+	ip := strings.TrimSpace(remoteIP)
+	origin := ClassifyOrigin(ip)
+	keys := loginRateLimitKeys(ip, strings.ToLower(strings.TrimSpace(login)), origin)
+	s.clearLoginFailures(ctx, keys)
+}
+
 // UISessionState describes the current browser interface session lock state.
 type UISessionState struct {
 	Authenticated bool
 	SetupRequired bool
 	CodeDefined   bool
 	LoginRequired bool
+	ShortCode     bool
 	User          *domain.User
 }
 
@@ -853,6 +918,7 @@ func (s *AuthService) SessionState(ctx context.Context, cookieToken string) (UIS
 		return state, nil
 	}
 	state.Authenticated = true
+	state.ShortCode = sess.ShortCode
 	state.User = &user
 	return state, nil
 }
@@ -867,8 +933,30 @@ func (s *AuthService) Logout(ctx context.Context, cookieToken string) error {
 }
 
 // VerifyUserCode re-verifies the personal access code of userID for sensitive
-// account gestures such as registering or withdrawing a passkey.
-func (s *AuthService) VerifyUserCode(ctx context.Context, userID int64, code string) error {
+// account gestures such as registering or withdrawing a passkey. It applies the
+// same off-LAN short-code refusal and IP/account lockout rules as UI sign-in.
+func (s *AuthService) VerifyUserCode(ctx context.Context, userID int64, login, code, remoteIP, userAgent string) error {
+	ip := strings.TrimSpace(remoteIP)
+	origin := ClassifyOrigin(ip)
+	if origin != "lan" && isLegacyShortCode(code) {
+		return domain.Forbidden(
+			apiv3.CodeCodeTooShort,
+			"Code too short for an external verification: set a personal code of at least 8 characters.",
+			"Perform this action from the local network or reset your personal code on the server.",
+		)
+	}
+
+	now := s.clock.Now().UTC()
+	limitKeys := loginRateLimitKeys(ip, strings.ToLower(strings.TrimSpace(login)), origin)
+	if remainingSec := s.checkLoginLocked(ctx, limitKeys, now); remainingSec > 0 {
+		return domain.NewRefusal(
+			http.StatusTooManyRequests,
+			apiv3.CodeLocked,
+			fmt.Sprintf("Too many failed attempts: code verification locked for %d s.", remainingSec),
+			"Wait for the lockout period to expire before trying again.",
+		).WithRetryAfter(remainingSec)
+	}
+
 	factorData, err := s.auth.GetCodeAuthFactor(ctx, userID)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
@@ -881,12 +969,22 @@ func (s *AuthService) VerifyUserCode(ctx context.Context, userID int64, code str
 		return fmt.Errorf("load code factor: %w", err)
 	}
 	if !verifyPersonalCode(code, factorData) {
+		_ = s.auth.RecordUILogin(ctx, &userID, false, ip, origin, userAgent, "code")
+		if lockSec := s.recordLoginFailure(ctx, limitKeys, now); lockSec > 0 {
+			return domain.NewRefusal(
+				http.StatusTooManyRequests,
+				apiv3.CodeLocked,
+				fmt.Sprintf("Wrong personal code. Too many failed attempts: locked for %d s.", lockSec),
+				"Wait for the lockout period to expire before trying again.",
+			).WithRetryAfter(lockSec)
+		}
 		return domain.Forbidden(
 			apiv3.CodeWrongInterfaceCode,
 			"Wrong personal code.",
 			"Re-enter your personal access code and try again.",
 		)
 	}
+	s.clearLoginFailures(ctx, limitKeys)
 	return nil
 }
 
@@ -919,7 +1017,7 @@ func (s *AuthService) IssueUISession(ctx context.Context, user domain.User, remo
 		}); err != nil {
 			return err
 		}
-		_ = s.auth.RecordUILogin(txCtx, &user.ID, true, remoteIP, "lan", userAgent, method)
+		_ = s.auth.RecordUILogin(txCtx, &user.ID, true, remoteIP, ClassifyOrigin(remoteIP), userAgent, method)
 		return nil
 	})
 	if err != nil {

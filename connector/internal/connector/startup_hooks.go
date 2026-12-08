@@ -10,6 +10,7 @@ import (
 	"fmt"
 
 	"agora/connector/internal/contract"
+	"agora/connector/internal/incidents"
 	"agora/connector/internal/state"
 )
 
@@ -42,7 +43,14 @@ func (c *Connector) RepairHooks() []string {
 		}
 		before, err := h.Verify()
 		if err != nil {
-			lines = append(lines, fmt.Sprintf("hooks %s: verification failed (%v)", o.Name(), err))
+			msg := fmt.Sprintf("hooks %s: verification failed (%v)", o.Name(), err)
+			lines = append(lines, msg)
+			incidents.Report(incidents.Incident{
+				Kind:     incidents.KindHookFailure,
+				Severity: incidents.SeverityError,
+				Tool:     o.Name(),
+				Message:  msg,
+			})
 			continue
 		}
 		if before == "in place" {
@@ -50,12 +58,26 @@ func (c *Connector) RepairHooks() []string {
 		}
 		ch, err := state.Here()
 		if err != nil {
-			lines = append(lines, fmt.Sprintf("hooks %s: machine binary not found (%v)", o.Name(), err))
+			msg := fmt.Sprintf("hooks %s: machine binary not found (%v)", o.Name(), err)
+			lines = append(lines, msg)
+			incidents.Report(incidents.Incident{
+				Kind:     incidents.KindHookFailure,
+				Severity: incidents.SeverityError,
+				Tool:     o.Name(),
+				Message:  msg,
+			})
 			continue
 		}
 		l, err := h.Install(ch.Binary)
 		if err != nil {
-			lines = append(lines, fmt.Sprintf("hooks %s: %s, repair failed (%v)", o.Name(), before, err))
+			msg := fmt.Sprintf("hooks %s: %s, repair failed (%v)", o.Name(), before, err)
+			lines = append(lines, msg)
+			incidents.Report(incidents.Incident{
+				Kind:     incidents.KindHookFailure,
+				Severity: incidents.SeverityError,
+				Tool:     o.Name(),
+				Message:  msg,
+			})
 			continue
 		}
 		lines = append(lines, fmt.Sprintf("hooks %s: %s; repaired at startup — %s", o.Name(), before, l))

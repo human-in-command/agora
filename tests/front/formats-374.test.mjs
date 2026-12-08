@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-const JS = fileURLToPath(new URL('../../sentinel_agora/v2/static/js/', import.meta.url));
+const JS = fileURLToPath(new URL('../../web/js/', import.meta.url));
 const I = await import(JS + 'i18n-pure.js');
 const F = await import(JS + 'formats-pure.js');
 

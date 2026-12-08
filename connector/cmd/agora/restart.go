@@ -19,11 +19,11 @@ func serviceRemedy(goos string, held bool) string {
 	switch goos {
 	case "windows":
 		if held {
-			return "schtasks /End /TN Agora, then schtasks /Run /TN Agora; log: ~/.agora/journal/agora.log"
+			return "schtasks /End /TN Agora, then schtasks /Run /TN Agora; log: ~/.agora/logs/agora.log"
 		}
-		return "schtasks /Run /TN Agora; log: ~/.agora/journal/agora.log"
+		return "schtasks /Run /TN Agora; log: ~/.agora/logs/agora.log"
 	case "darwin":
-		return "launchctl kickstart -k gui/$(id -u)/org.agora.poste; log: ~/.agora/journal/agora.log"
+		return "launchctl kickstart -k gui/$(id -u)/org.agora.poste; log: ~/.agora/logs/agora.log"
 	}
 	return "systemctl --user restart agora.service; log: journalctl --user -u agora.service"
 }

@@ -10,7 +10,7 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const STATIC = fileURLToPath(new URL('../../sentinel_agora/v2/static/', import.meta.url));
+const STATIC = fileURLToPath(new URL('../../web/', import.meta.url));
 const SCENE = readFileSync(STATIC + 'js/network-scene.js', 'utf8');
 
 test('Editorial PBR exposes all 5 CSS variable hooks with safe defaults', () => {

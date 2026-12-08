@@ -436,6 +436,7 @@ func TestUIViewsAndSelfDoc(t *testing.T) {
 
 	doReq := func(method, path string, withCookie bool, withMachine bool) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, nil)
+		req.RemoteAddr = "127.0.0.1:1234"
 		if withCookie {
 			req.AddCookie(&http.Cookie{Name: "agora_interface", Value: cookieToken})
 			req.Header.Set("X-Agora-Interface", "1")
@@ -814,6 +815,9 @@ func TestStaticFileServingAndAPI404Preservation(t *testing.T) {
 			"/reseau":           "/network",
 			"/consommation":     "/usage",
 			"/pour-toi":         "/",
+			"/teams":            "/people",
+			"/equipes":          "/people",
+			"/teams/42":         "/people/42",
 		}
 		for from, want := range cases {
 			req := httptest.NewRequest(http.MethodGet, from, nil)
@@ -843,6 +847,7 @@ func TestStaticFileServingAndAPI404Preservation(t *testing.T) {
 
 	t.Run("preserves 404 JSON envelope on unknown /api/v3/* routes", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/api/v3/unknown-endpoint", nil)
+		req.RemoteAddr = "127.0.0.1:1234"
 		req.AddCookie(&http.Cookie{Name: "agora_interface", Value: cookieToken})
 		req.Header.Set("X-Agora-Interface", "1")
 		rec := httptest.NewRecorder()

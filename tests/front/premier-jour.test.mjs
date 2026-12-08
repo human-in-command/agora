@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { noMachine } from '../../sentinel_agora/v2/static/js/first-day-pure.js';
+import { noMachine } from '../../web/js/first-day-pure.js';
 
 test('no machine: returns true when machines array is empty', () => {
   assert.equal(noMachine({ machines: [] }), true);
@@ -17,7 +17,7 @@ test('unreadable response: returns false so nothing is hidden', () => {
 });
 test('without-machine CSS keeps Network tab visible and hides machine-only tabs', () => {
   const css = readFileSync(
-    fileURLToPath(new URL('../../sentinel_agora/v2/static/agora.css', import.meta.url)),
+    fileURLToPath(new URL('../../web/agora.css', import.meta.url)),
     'utf8',
   );
   const blockMatch = css.match(/#app\.without-machine\s+\.top\s+\.nav\s+\.tab:is\(([^)]+)\)/);

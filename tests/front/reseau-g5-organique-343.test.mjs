@@ -1,7 +1,7 @@
 // organic growth and anchoring of islands and sessions (network-g5-pure.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { G5, layoutG5, columnHeight } from '../../sentinel_agora/v2/static/js/network-g5-pure.js';
+import { G5, layoutG5, columnHeight } from '../../web/js/network-g5-pure.js';
 
 function sceneActive() {
   const sessions = [];

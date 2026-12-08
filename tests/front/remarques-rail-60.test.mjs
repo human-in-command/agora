@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const js = (f) => fileURLToPath(new URL(`../../sentinel_agora/v2/static/js/${f}`, import.meta.url));
+const js = (f) => fileURLToPath(new URL(`../../web/js/${f}`, import.meta.url));
 const source = readFileSync(js('documents.js'), 'utf8');
 const P = await import(js('documents-pure.js'));
 

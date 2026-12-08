@@ -496,6 +496,19 @@ func TestSecondUserDisplayNameLiveActivityAndOverviewIsolationPG17(t *testing.T)
 			if pObj["name"] != partnerDisplayName || pObj["display_name"] != partnerDisplayName {
 				t.Fatalf("thread human participant name/display_name = %v / %v, want %q", pObj["name"], pObj["display_name"], partnerDisplayName)
 			}
+			if pObj["user_id"] == nil {
+				t.Fatalf("human participant is missing user_id: %s", thRaw)
+			}
+			pres, _ := pObj["presence"].(map[string]any)
+			if st, _ := pres["state"].(string); st != "online" && st != "recent" {
+				t.Fatalf("human participant presence = %v, want online or recent: %s", pres, thRaw)
+			}
+			if lmAt, _ := pObj["last_message_at"].(string); lmAt == "" {
+				t.Fatalf("human participant missing last_message_at: %v", pObj)
+			}
+			if lmSince, ok := pObj["last_message_since_s"].(float64); !ok || lmSince < 0 {
+				t.Fatalf("human participant invalid last_message_since_s: %v", pObj)
+			}
 		}
 	}
 	if !foundSharedPart {
@@ -535,5 +548,65 @@ func TestSecondUserDisplayNameLiveActivityAndOverviewIsolationPG17(t *testing.T)
 	}
 	if !foundOvThread {
 		t.Fatalf("partner GET /api/v3/ui/overview missing shared thread %d: %s", sharedThreadID, ovRaw)
+	}
+
+	// The owner sees the partner (no agent or machine of their own) as a human participant of
+	// the shared thread, with presence, and as a teammate with presence.
+	ownResp, ownBody, ownRaw := doJSON(http.MethodGet, "/api/v3/ui/overview?window_h=3", nil, ownerHeaders)
+	if ownResp.StatusCode != http.StatusOK {
+		t.Fatalf("owner GET /api/v3/ui/overview status=%d body=%s", ownResp.StatusCode, ownRaw)
+	}
+	ownWin, _ := ownBody["window"].(map[string]any)
+	ownThreads, _ := ownWin["threads"].([]any)
+	var partnerUserID int64
+	if err := pool.QueryRow(ctx, `SELECT id FROM users WHERE login = $1`, partnerLogin).Scan(&partnerUserID); err != nil {
+		t.Fatalf("query partner user id: %v", err)
+	}
+	linked := false
+	for _, rawT := range ownThreads {
+		tObj, _ := rawT.(map[string]any)
+		if int64(tObj["id"].(float64)) != sharedThreadID {
+			continue
+		}
+		hps, _ := tObj["human_participants"].([]any)
+		for _, rawH := range hps {
+			hp, _ := rawH.(map[string]any)
+			if int64(hp["user_id"].(float64)) == partnerUserID {
+				linked = true
+				if hp["agent_type"] != "human" || hp["display_name"] != partnerDisplayName {
+					t.Fatalf("human_participants entry = %v", hp)
+				}
+				if pres, _ := hp["presence"].(map[string]any); pres["state"] == nil {
+					t.Fatalf("human_participants entry has no presence: %v", hp)
+				}
+			}
+		}
+	}
+	if !linked {
+		t.Fatalf("shared thread %d lacks partner in human_participants: %s", sharedThreadID, ownRaw)
+	}
+	ownTeams, _ := ownBody["teams"].([]any)
+	foundMember := false
+	for _, rawTeam := range ownTeams {
+		team, _ := rawTeam.(map[string]any)
+		members, _ := team["members"].([]any)
+		for _, rawM := range members {
+			m, _ := rawM.(map[string]any)
+			if int64(m["user_id"].(float64)) == partnerUserID {
+				foundMember = true
+				if pres, _ := m["presence"].(map[string]any); pres["state"] == nil {
+					t.Fatalf("team member has no presence: %v", m)
+				}
+				if lmAt, _ := m["last_message_at"].(string); lmAt == "" {
+					t.Fatalf("team member missing last_message_at: %v", m)
+				}
+				if lmSince, ok := m["last_message_since_s"].(float64); !ok || lmSince < 0 {
+					t.Fatalf("team member invalid last_message_since_s: %v", m)
+				}
+			}
+		}
+	}
+	if !foundMember {
+		t.Fatalf("partner missing from overview teams members: %s", ownRaw)
 	}
 }

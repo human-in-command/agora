@@ -74,7 +74,7 @@ func requireUIActor(actor domain.Actor) (userID int64, isPlatformAdmin bool, err
 		return actor.UserID, actor.PlatformAdmin, nil
 	}
 	if actor.Kind == domain.ActorMachine && actor.MachineIsOperator && actor.UserID > 0 {
-		return actor.UserID, true, nil
+		return actor.UserID, actor.PlatformAdmin, nil
 	}
 	return 0, false, domain.Forbidden(
 		apiv3.CodeNotOperator,

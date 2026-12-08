@@ -3,10 +3,10 @@
 
 Copies built connector binaries (`agora-linux-amd64`, `agora-darwin-arm64`,
 `agora-windows-amd64.exe`…) into the published binaries directory
-(`poste.publies` in `agora.yaml`, default `~/.local/share/sentinel-agora/poste`),
+(`AGORA_BINARIES_DIR`, default `~/.local/share/agora/poste`),
 recomputes their sha256 on the copy, signs each with Ed25519, verifies the
 signature, and writes the manifest. Agora serves them immediately without
-restarting (`GET /v2/onboarding/agora/versions`).
+restarting (`GET /api/v3/onboarding/agora/versions`).
 
     agora-publier creer-cle                  # once: create the private key (0600)
     agora-publier cle-publique               # public key to embed in the Go binary
@@ -14,6 +14,7 @@ restarting (`GET /v2/onboarding/agora/versions`).
     agora-publier verifier 0.1.0             # re-read and verify sha256 and signatures
     agora-publier courante 0.1.0             # switch back to an already published version
     agora-publier ouvrir 0.1.0               # serve the current version to all machines
+    agora-publier prochaine                  # print next patch version from served manifest
 
 Layout:
     <publies>/manifeste.json                 the current (served) version
@@ -40,9 +41,9 @@ from __future__ import annotations
 import argparse
 import base64
 import hashlib
-import importlib.util
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -50,27 +51,84 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from typing import Any
 
 ICI = Path(__file__).resolve().parent
 SERVICE = ICI.parent
 CLE_DEFAUT = Path("~/.config/agora-publication/ed25519.pem").expanduser()
-PUBLIES_DEFAUT = Path("~/.local/share/sentinel-agora/poste").expanduser()
+PUBLIES_DEFAUT = Path("~/.local/share/agora/poste").expanduser()
 # SubjectPublicKeyInfo DER of an Ed25519 key: this prefix followed by 32 bytes.
 PREFIXE_DER_PUBLIQUE = bytes.fromhex("302a300506032b6570032100")
 
+# -- publication rules (inlined from legacy installation module) --------------------------
 
-def _regles():
-    """Load `domain/installation.py` (manifest format, signed payload) by path:
-    stdlib only, without importing the server package."""
-    chemin = SERVICE / "sentinel_agora" / "v2" / "domain" / "installation.py"
-    spec = importlib.util.spec_from_file_location("agora_installation", chemin)
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules["agora_installation"] = mod
-    spec.loader.exec_module(mod)
-    return mod
+SYSTEMS = ("linux", "darwin", "windows")
+ARCHITECTURES = ("amd64", "arm64")
+TARGETS = tuple(f"{s}-{a}" for s in SYSTEMS for a in ARCHITECTURES)
+# Semantic version, optionally with a prerelease suffix; used as a directory name.
+RE_VERSION = re.compile(r"^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}(-[0-9A-Za-z][0-9A-Za-z.]{0,30})?\Z")
+RE_SHA256 = re.compile(r"^[0-9a-f]{64}\Z")
+RE_MACHINE = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}\Z")
+SIGNED_HEADER = "agora-poste"
+MANIFEST_FORMAT = 1
+MANIFEST = "manifeste.json"
 
 
-R = _regles()
+class InvalidManifest(ValueError):
+    pass
+
+
+def file_of(target: str) -> str:
+    """Return the binary filename for a given os-arch target."""
+    return f"agora-{target}" + (".exe" if target.startswith("windows-") else "")
+
+
+def signed_message(version: str, target: str, sha256: str) -> bytes:
+    """Return the exact UTF-8 payload signed with Ed25519 for a target."""
+    return f"{SIGNED_HEADER}\n{version}\n{target}\n{sha256}\n".encode("utf-8")
+
+
+def key_id(public_key: bytes) -> str:
+    """Return the short identifier (first 16 hex chars of sha256) of a raw Ed25519 public key."""
+    return hashlib.sha256(public_key).hexdigest()[:16]
+
+
+def validate_manifest(m: Any) -> dict:
+    """Validate the shape of a publication manifest and return it, or raise InvalidManifest."""
+    if not isinstance(m, dict) or m.get("format") != MANIFEST_FORMAT:
+        raise InvalidManifest(f"format {MANIFEST_FORMAT} expected")
+    if not isinstance(m.get("version"), str) or not RE_VERSION.match(m["version"]):
+        raise InvalidManifest(f"unreadable version: {m.get('version')!r}")
+    if not isinstance(m.get("publie_le"), str) or not isinstance(m.get("cle"), str):
+        raise InvalidManifest("publie_le and cle are required")
+    public_key_text = m.get("cle_publique")
+    if public_key_text is not None:
+        if not isinstance(public_key_text, str) or not public_key_text.strip():
+            raise InvalidManifest("cle_publique: non-empty base64 expected")
+        try:
+            if len(base64.b64decode(public_key_text.strip(), validate=True)) != 32:
+                raise InvalidManifest("cle_publique: 32 bytes expected")
+        except InvalidManifest:
+            raise
+        except Exception:
+            raise InvalidManifest("cle_publique: invalid base64") from None
+    machines = m.get("machines")
+    if machines is not None and (not isinstance(machines, list) or not machines or not all(
+            isinstance(x, str) and RE_MACHINE.match(x) for x in machines)):
+        raise InvalidManifest("machines: expected a list of machine names, or omitted")
+    cibles = m.get("cibles")
+    if not isinstance(cibles, dict) or not cibles:
+        raise InvalidManifest("cibles: at least one required")
+    for cible, c in cibles.items():
+        if cible not in TARGETS:
+            raise InvalidManifest(f"unknown target: {cible!r}")
+        if not isinstance(c, dict) or c.get("fichier") != file_of(cible) \
+                or not isinstance(c.get("sha256"), str) or not RE_SHA256.match(c["sha256"]) \
+                or isinstance(c.get("taille"), bool) or not isinstance(c.get("taille"), int) \
+                or c["taille"] <= 0 or not isinstance(c.get("signature"), str) \
+                or not c["signature"]:
+            raise InvalidManifest(f"target {cible}: requires fichier, sha256, taille, signature")
+    return m
 
 
 class Refus(Exception):
@@ -178,7 +236,7 @@ def creer_cle(args) -> int:
     brute = publique_brute(cle)
     dire(f"key created: {cle} (0600)")
     dire(f"public key (base64, to embed): {base64.b64encode(brute).decode()}")
-    dire(f"key id: {R.key_id(brute)}")
+    dire(f"key id: {key_id(brute)}")
     return 0
 
 
@@ -187,7 +245,7 @@ def cle_publique(args) -> int:
     verifier_cle_privee(cle)
     brute = publique_brute(cle)
     dire(f"public key (base64, 32 raw bytes): {base64.b64encode(brute).decode()}")
-    dire(f"key id: {R.key_id(brute)}")
+    dire(f"key id: {key_id(brute)}")
     return 0
 
 
@@ -208,9 +266,9 @@ def ldflags(args) -> int:
 
 def construire_binaires(version: str, cle: Path, source: Path, sortie: Path,
                         cibles: list[str] | None = None) -> bytes:
-    """Compile Go targets from `source/poste` with the version and the Ed25519
+    """Compile Go targets from `connector/` with the version and the Ed25519
     public key from `cle` injected via `-ldflags`. Returns the raw key."""
-    if not R.RE_VERSION.match(version):
+    if not RE_VERSION.match(version):
         raise Refus(f"version illisible : {version!r} (ex. 0.1.0, 0.2.0-rc.1)")
     verifier_cle_privee(cle)
     brute = publique_brute(cle)
@@ -219,16 +277,16 @@ def construire_binaires(version: str, cle: Path, source: Path, sortie: Path,
         raise Refus(f"pas de module Go dans {poste_dir}")
     if shutil.which("go") is None:
         raise Refus("go introuvable dans PATH")
-    liste = list(cibles) if cibles else list(R.TARGETS)
+    liste = list(cibles) if cibles else list(TARGETS)
     for c in liste:
-        if c not in R.TARGETS:
+        if c not in TARGETS:
             raise Refus(f"cible inconnue : {c!r}")
     sortie.mkdir(parents=True, exist_ok=True)
     drapeaux = f"-s -w -X agora/connector/internal/version.Version={version} {ldflags_cle(brute)}"
     env = dict(os.environ, CGO_ENABLED="0")
     for cible in liste:
         os_name, arch = cible.split("-", 1)
-        out = sortie / R.file_of(cible)
+        out = sortie / file_of(cible)
         p = subprocess.run(
             ["go", "build", "-trimpath", "-ldflags", drapeaux, "-o", str(out), "./cmd/agora"],
             cwd=str(poste_dir), env={**env, "GOOS": os_name, "GOARCH": arch},
@@ -236,7 +294,7 @@ def construire_binaires(version: str, cle: Path, source: Path, sortie: Path,
         )
         if p.returncode != 0:
             raise Refus(f"go build {cible} a echoue : {(p.stderr or p.stdout).strip()[:400]}")
-        dire(f"  compile {cible:<14} {out.stat().st_size:>10} o  (cle {R.key_id(brute)} injectee)")
+        dire(f"  compile {cible:<14} {out.stat().st_size:>10} o  (cle {key_id(brute)} injectee)")
     return brute
 
 
@@ -254,7 +312,7 @@ def cibles_manquantes(dest: Path, nouvelles) -> list:
     `nouvelles`. No served version (first release): nothing missing. An
     unreadable served manifest raises Refus so we never blindly publish over
     a broken state (e.g. a Linux-only build dropping Windows binaries)."""
-    chemin = dest / R.MANIFEST
+    chemin = dest / MANIFEST
     if not chemin.is_file():
         return []
     try:
@@ -269,7 +327,7 @@ def cibles_manquantes(dest: Path, nouvelles) -> list:
 
 def publier(args) -> int:
     version = args.version
-    if not R.RE_VERSION.match(version):
+    if not RE_VERSION.match(version):
         raise Refus(f"version illisible : {version!r} (ex. 0.1.0, 0.2.0-rc.1)")
     cle = Path(args.cle).expanduser()
     verifier_cle_privee(cle)
@@ -278,7 +336,8 @@ def publier(args) -> int:
     if getattr(args, "construire", False):
         tmp_build = tempfile.TemporaryDirectory(prefix="agora-build-")
         depuis = Path(tmp_build.name)
-        construire_binaires(version, cle, Path(args.source).expanduser(), depuis)
+        cibles = [c.strip() for c in (getattr(args, "cibles", None) or "").split(",") if c.strip()] or None
+        construire_binaires(version, cle, Path(args.source).expanduser(), depuis, cibles)
     elif args.depuis:
         depuis = Path(args.depuis).expanduser()
         if not depuis.is_dir():
@@ -295,12 +354,12 @@ def publier(args) -> int:
 def _publier_depuis(args, version: str, cle: Path, brute: bytes, depuis: Path) -> int:
     machines = [m.strip() for m in (args.machines or "").split(",") if m.strip()]
     for m in machines:
-        if not R.RE_MACHINE.match(m):
+        if not RE_MACHINE.match(m):
             raise Refus(f"nom de machine illisible : {m!r}")
-    trouves = {c: depuis / R.file_of(c) for c in R.TARGETS if (depuis / R.file_of(c)).is_file()}
+    trouves = {c: depuis / file_of(c) for c in TARGETS if (depuis / file_of(c)).is_file()}
     if not trouves:
         raise Refus(f"aucun binaire dans {depuis} (attendus : "
-                    f"{', '.join(R.file_of(c) for c in R.TARGETS)})")
+                    f"{', '.join(file_of(c) for c in TARGETS)})")
     dest = Path(args.dest).expanduser()
     final = dest / version
     if final.exists():
@@ -320,26 +379,26 @@ def _publier_depuis(args, version: str, cle: Path, brute: bytes, depuis: Path) -
             tmp = Path(t)
             cibles = {}
             for cible, source in trouves.items():
-                copie = attente / R.file_of(cible)
+                copie = attente / file_of(cible)
                 shutil.copyfile(source, copie)
                 os.chmod(copie, 0o644)
                 sha = sha256_de(copie)          # on the copy that will be served
-                msg = R.signed_message(version, cible, sha)
+                msg = signed_message(version, cible, sha)
                 sig = signer(cle, msg, tmp)
                 if not verifier_signature(brute, msg, sig, tmp):
                     raise Refus(f"{cible} : la signature ne se verifie pas")
                 cibles[cible] = {"fichier": copie.name, "sha256": sha,
                                  "taille": copie.stat().st_size, "signature": sig}
                 dire(f"  {cible:<14} {cibles[cible]['taille']:>10} B  sha256 {sha[:16]}...  signed")
-        m = {"format": R.MANIFEST_FORMAT, "version": version,
+        m = {"format": MANIFEST_FORMAT, "version": version,
              "publie_le": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-             "cle": R.key_id(brute),
+             "cle": key_id(brute),
              "cle_publique": base64.b64encode(brute).decode(),
              "cibles": cibles}
         if machines:
             m["machines"] = machines
-        R.validate_manifest(m)
-        ecrire_atomique(attente / R.MANIFEST, json_manifeste(m))
+        validate_manifest(m)
+        ecrire_atomique(attente / MANIFEST, json_manifeste(m))
         os.replace(attente, final)
     except BaseException:
         shutil.rmtree(attente, ignore_errors=True)
@@ -349,19 +408,19 @@ def _publier_depuis(args, version: str, cle: Path, brute: bytes, depuis: Path) -
         dire("current version unchanged (--pas-courante): run agora-publier courante "
              f"{version} to serve it")
     else:
-        ecrire_atomique(dest / R.MANIFEST, json_manifeste(m))
+        ecrire_atomique(dest / MANIFEST, json_manifeste(m))
         dire(f"current version: {version}"
              + (f", first for {', '.join(machines)}" if machines else ""))
     return 0
 
 
 def _manifeste_de(dest: Path, version: str) -> dict:
-    if not R.RE_VERSION.match(version):
+    if not RE_VERSION.match(version):
         raise Refus(f"version illisible : {version!r}")
-    chemin = dest / version / R.MANIFEST
+    chemin = dest / version / MANIFEST
     if not chemin.is_file():
         raise Refus(f"version {version} non publiee ({chemin})")
-    return R.validate_manifest(json.loads(chemin.read_text(encoding="utf-8")))
+    return validate_manifest(json.loads(chemin.read_text(encoding="utf-8")))
 
 
 def verifier(args) -> int:
@@ -376,14 +435,14 @@ def verifier(args) -> int:
     if len(brute) != 32:
         raise Refus("cle publique : 32 octets attendus")
     echecs = 0
-    if m["cle"] != R.key_id(brute):
-        dire(f"cle : le manifeste dit {m['cle']}, la cle donnee est {R.key_id(brute)}")
+    if m["cle"] != key_id(brute):
+        dire(f"cle : le manifeste dit {m['cle']}, la cle donnee est {key_id(brute)}")
         echecs += 1
     with tempfile.TemporaryDirectory(prefix="agora-publier-") as t:
         for cible, c in m["cibles"].items():
             f = dest / args.version / c["fichier"]
             ok_sha = f.is_file() and f.stat().st_size == c["taille"] and sha256_de(f) == c["sha256"]
-            ok_sig = verifier_signature(brute, R.signed_message(m["version"], cible, c["sha256"]),
+            ok_sig = verifier_signature(brute, signed_message(m["version"], cible, c["sha256"]),
                                         c["signature"], Path(t))
             dire(f"  {cible:<14} fichier {'ok' if ok_sha else 'DIFFERENT'}, "
                  f"signature {'ok' if ok_sig else 'FAUSSE'}")
@@ -395,7 +454,7 @@ def verifier(args) -> int:
 def courante(args) -> int:
     dest = Path(args.dest).expanduser()
     m = _manifeste_de(dest, args.version)
-    ecrire_atomique(dest / R.MANIFEST, json_manifeste(m))
+    ecrire_atomique(dest / MANIFEST, json_manifeste(m))
     dire(f"current version: {args.version}")
     return 0
 
@@ -408,24 +467,24 @@ def ouvrir_version(dest: Path, version: str) -> str:
     written); refuses an unpublished version or one not currently served
     (use `courante` to switch versions)."""
     publie = _manifeste_de(dest, version)
-    chemin = dest / R.MANIFEST
+    chemin = dest / MANIFEST
     if not chemin.is_file():
         raise Refus(f"aucune version servie ({chemin}) : agora-publier courante {version}")
-    servi = R.validate_manifest(json.loads(chemin.read_text(encoding="utf-8")))
+    servi = validate_manifest(json.loads(chemin.read_text(encoding="utf-8")))
     if servi["version"] != version:
         raise Refus(f"la version servie est {servi['version']}, pas {version} : "
                     f"agora-publier courante {version} d'abord (ouvrir ne change pas de version)")
     if "machines" not in servi:
         return "deja"
     ouvert = {k: v for k, v in servi.items() if k != "machines"}
-    ecrire_atomique(chemin, json_manifeste(R.validate_manifest(ouvert)))
+    ecrire_atomique(chemin, json_manifeste(validate_manifest(ouvert)))
     return "ouverte"
 
 
 def ouvrir(args) -> int:
     dest = Path(args.dest).expanduser()
     avant = None
-    chemin = dest / R.MANIFEST
+    chemin = dest / MANIFEST
     if chemin.is_file():
         try:
             avant = json.loads(chemin.read_text(encoding="utf-8")).get("machines")
@@ -440,13 +499,48 @@ def ouvrir(args) -> int:
     return 0
 
 
+def next_patch_version(version: str) -> str:
+    """Return major.minor.(patch+1) for a valid semantic version string."""
+    v = version.strip()
+    if not RE_VERSION.match(v):
+        raise Refus(f"invalid version: {version!r} (expected e.g. 0.1.0)")
+    core = v.split("-", 1)[0]
+    major, minor, patch = (int(part) for part in core.split("."))
+    return f"{major}.{minor}.{patch + 1}"
+
+
+def prochaine_version(dest: Path, from_version: str | None = None) -> str:
+    """Compute the next patch version from `--from` or from the served manifest
+    (`manifeste.json`, falling back to `manifest.json`) in `dest`."""
+    if from_version is not None:
+        return next_patch_version(from_version)
+    candidates = [dest / MANIFEST, dest / "manifest.json"]
+    manifest_path = next((c for c in candidates if c.is_file()), None)
+    if manifest_path is None:
+        raise Refus(f"no manifest found in {dest} (checked {MANIFEST} and manifest.json)")
+    try:
+        data = json.loads(manifest_path.read_text(encoding="utf-8"))
+        current = data["version"]
+        if not isinstance(current, str):
+            raise ValueError("version must be a string")
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        raise Refus(f"unreadable manifest ({manifest_path}): {e}") from e
+    return next_patch_version(current)
+
+
+def prochaine(args) -> int:
+    dest = Path(args.dest).expanduser()
+    dire(prochaine_version(dest, args.from_version))
+    return 0
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="agora-publier", description=__doc__.split("\n\n")[0],
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--cle", default=str(CLE_DEFAUT), help=f"cle privee (defaut {CLE_DEFAUT})")
     p.add_argument("--dest", default=str(PUBLIES_DEFAUT),
                    help=f"dossier des binaires publies (defaut {PUBLIES_DEFAUT}, "
-                        "poste.publies d'agora.yaml)")
+                        "AGORA_BINARIES_DIR)")
     sp = p.add_subparsers(dest="geste", required=True)
     sp.add_parser("creer-cle", help="cree la cle privee ed25519 (refuse d'en remplacer une)")
     sp.add_parser("cle-publique", help="la cle publique, a embarquer dans le binaire")
@@ -462,6 +556,7 @@ def main(argv=None) -> int:
     pp.add_argument("--construire", action="store_true",
                     help="compile les binaires depuis --source en injectant la cle publique")
     pp.add_argument("--source", default=str(SERVICE), help=f"racine du depot pour --construire (defaut {SERVICE})")
+    pp.add_argument("--cibles", help="comma-separated list of targets for --construire (default: all)")
     pp.add_argument("--machines", help="publier d'abord pour ces machines (a,b)")
     pp.add_argument("--pas-courante", action="store_true",
                     help="ranger sans en faire la version servie")
@@ -476,10 +571,14 @@ def main(argv=None) -> int:
     po = sp.add_parser("ouvrir", help="rend la version servie a toutes les machines "
                                       "(retire la liste `machines` du manifeste servi)")
     po.add_argument("version")
+    pn = sp.add_parser("prochaine", help="print the next patch version from the served manifest")
+    pn.add_argument("--from", dest="from_version",
+                    help="base version to increment instead of reading the manifest")
     args = p.parse_args(argv)
     gestes = {"creer-cle": creer_cle, "cle-publique": cle_publique, "ldflags": ldflags,
               "construire": construire, "publier": publier,
-              "verifier": verifier, "courante": courante, "ouvrir": ouvrir}
+              "verifier": verifier, "courante": courante, "ouvrir": ouvrir,
+              "prochaine": prochaine}
     try:
         return gestes[args.geste](args)
     except Refus as e:

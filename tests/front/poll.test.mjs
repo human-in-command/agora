@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 const { createPollRegistry, effectiveInterval, DEFAULT_SSE_FACTOR } = await import(
-  new URL('../../sentinel_agora/v2/static/js/poll-pure.js', import.meta.url));
+  new URL('../../web/js/poll-pure.js', import.meta.url));
 
 function fakeClock() {
   let nextId = 1;

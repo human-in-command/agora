@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const source = fileURLToPath(new URL('../../sentinel_agora/v2/static/js/', import.meta.url));
+const source = fileURLToPath(new URL('../../web/js/', import.meta.url));
 const dossier = mkdtempSync(join(tmpdir(), 'agora-214-'));
 after(() => rmSync(dossier, { recursive: true, force: true }));
 cpSync(source, dossier, { recursive: true });

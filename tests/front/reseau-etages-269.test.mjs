@@ -1,7 +1,7 @@
 // the threads of the Network view on three floors (network-g5-pure.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { layoutG5, threadFloor, floorHeights } from '../../sentinel_agora/v2/static/js/network-g5-pure.js';
+import { layoutG5, threadFloor, floorHeights } from '../../web/js/network-g5-pure.js';
 
 test('la règle : l’humain en haut, entre dépôts au milieu, un seul dépôt en bas (inversés)', () => {
   assert.equal(threadFloor(true, 2), 'humain');

@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { blockLineDiff, classifyDeckAttachment } from '../../sentinel_agora/v2/static/js/decks-pure.js';
+import { blockLineDiff, classifyDeckAttachment } from '../../web/js/decks-pure.js';
 
 describe('blockLineDiff (in-place block versioning)', () => {
   it('returns empty diff for identical texts', () => {

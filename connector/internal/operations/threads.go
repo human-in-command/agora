@@ -43,6 +43,9 @@ func (g *Operations) open(a A, text *string) (Output, error) {
 	if a.b("without_me") {
 		lines = append(lines, "  opened for others: you are not in it; you keep the right to close it (agora close "+s(t.Get("id"))+" <conclusion>)")
 	}
+	if pyjson.Truthy(t.Get("hint")) {
+		lines = append(lines, "  hint: "+OneLine(t.Get("hint"), 300))
+	}
 	for _, x := range iterable(pyjson.Or(t.Get("reminders"), []any{})) {
 		xo := pyjson.Obj(x)
 		if xo != nil && pyjson.Equal(xo.Get("rule"), "sans_but") {
@@ -99,7 +102,7 @@ func (g *Operations) invite(a A, _ *string) (Output, error) {
 		if a.b("no_history") {
 			line += " (without the history)"
 		}
-		if pyjson.Truthy(r.Get("pending_invitation")) {
+		if pyjson.Truthy(r.Get("pending_invitation")) || pyjson.Truthy(r.Get("pending")) {
 			line += " — invitation waiting for its next session"
 		}
 		lines = append(lines, line)
@@ -274,7 +277,11 @@ func (g *Operations) goal(a A, _ *string) (Output, error) {
 	if err != nil {
 		return Output{}, err
 	}
-	return Output{Text: "ok goal of thread " + a.s("thread") + ": \"" + OneLine(pyjson.Or(r.Get("goal"), a.v("goal")), 200) + "\"", Raw: raw}, nil
+	lines := []string{"ok goal of thread " + a.s("thread") + ": \"" + OneLine(pyjson.Or(r.Get("goal"), a.v("goal")), 200) + "\""}
+	if pyjson.Truthy(r.Get("hint")) {
+		lines = append(lines, "  hint: "+OneLine(r.Get("hint"), 300))
+	}
+	return Output{Text: attached(lines), Raw: raw}, nil
 }
 
 func (g *Operations) decisions(a A, _ *string) (Output, error) {

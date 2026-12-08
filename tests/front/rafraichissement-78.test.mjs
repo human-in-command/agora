@@ -19,7 +19,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
 const N = await import(fileURLToPath(
-  new URL('../../sentinel_agora/v2/static/js/core-pure.js', import.meta.url)));
+  new URL('../../web/js/core-pure.js', import.meta.url)));
 
 test('un champ texte tapé par l\'utilisateur est touché', () => {
   assert.equal(N.touchedField({ type: 'text', value: 'bonjour', defaultValue: '' }), true);

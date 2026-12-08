@@ -239,13 +239,14 @@ type SessionFilter struct {
 
 // Gateway represents an external guest access credential scoped to a thread.
 type Gateway struct {
-	ID        int64
-	ThreadID  int64
-	Name      string
-	AgentID   int64
-	TokenHash string
-	ExpiresAt time.Time
-	RevokedAt *time.Time
+	ID          int64
+	ThreadID    int64
+	Name        string
+	AgentID     int64
+	TokenHash   string
+	Permissions string
+	ExpiresAt   time.Time
+	RevokedAt   *time.Time
 }
 
 // ValidateLogin checks that a user login satisfies schema constraints.

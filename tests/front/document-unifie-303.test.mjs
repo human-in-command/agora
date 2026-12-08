@@ -9,9 +9,9 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
 const T = await import(fileURLToPath(new URL(
-  '../../sentinel_agora/v2/static/js/decks-pure.js', import.meta.url)));
+  '../../web/js/decks-pure.js', import.meta.url)));
 const D = await import(fileURLToPath(new URL(
-  '../../sentinel_agora/v2/static/js/all-documents-pure.js', import.meta.url)));
+  '../../web/js/all-documents-pure.js', import.meta.url)));
 
 const texte = (id, content, extra = {}) => ({
   id, type: 'text', content, status: 'to_review', version: 1, archived: false, remarks: [], ...extra,
@@ -69,14 +69,13 @@ test('corpsRemarque et libellePasse : passe silencieuse et auto_resume', () => {
   assert.equal(T.pastLabel(2, 1), 'Passe : 2 choix · 1 note');
 });
 
-test('all-documents-pure : filtre reprise, signeLigne chez les agents, regroupement sans perte des copies v1..vN', () => {
+test('all-documents-pure : signeLigne chez les agents, regroupement sans perte des copies v1..vN', () => {
   const items = [
     { id: 103, thread_id: 25, title: 'Chapitre 3 — v3', nature: 'read', state: 'filed', resuming: true, version_max: 2 },
     { id: 102, thread_id: 25, title: 'Chapitre 3 — v2', nature: 'read', state: 'filed', resuming: false, version_max: 1 },
     { id: 101, thread_id: 25, title: 'Chapitre 3 — v1', nature: 'read', state: 'filed', resuming: false, version_max: 1 },
     { id: 200, thread_id: 25, title: 'Charte graphique', nature: 'decide', state: 'open', to_review: 3, resuming: false, version_max: 1 },
   ];
-  assert.deepEqual(D.filterBy(items, { forme: 'reprise' }).map((d) => d.id), [103]);
   assert.deepEqual(D.lineSign(items[0]), {
     libelle: 'chez les agents', classe: 'reprise', aide: 'document en reprise chez l’agent',
   });

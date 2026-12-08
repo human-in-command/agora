@@ -4,7 +4,7 @@ package stale
 // that detect or remove the old installation; a pattern that becomes live
 // again (a route, a header, an environment variable served again) would get
 // a guide that tells the truth reported as outdated: it must leave the list.
-// The test walks `connector/` and `sentinel_agora/`, tests excluded, and reads
+// The test walks `connector/`, `server/`, and `web/`, tests excluded, and reads
 // the code and its strings, not the comments ("formerly `agora-hook`" tells
 // history, not an instruction).
 
@@ -99,7 +99,7 @@ func TestNoLivePattern(t *testing.T) {
 		t.Fatal(err)
 	}
 	seenSet := 0
-	for _, d := range []string{"connector", "sentinel_agora"} {
+	for _, d := range []string{"connector", "server", "web"} {
 		err := filepath.WalkDir(filepath.Join(root, d), func(p string, e fs.DirEntry, err error) error {
 			if err != nil {
 				return err

@@ -293,6 +293,39 @@ func (rt *Router) loadOverviewSharingSummary(
 		rows.Close()
 	}
 
+	// Attach human presence and latest message timestamps to every teammate entry.
+	{
+		var memberIDs []int64
+		seenMember := make(map[int64]struct{})
+		for _, list := range membersByTeam {
+			for _, m := range list {
+				if uid, ok := m["user_id"].(int64); ok {
+					if _, dup := seenMember[uid]; !dup {
+						seenMember[uid] = struct{}{}
+						memberIDs = append(memberIDs, uid)
+					}
+				}
+			}
+		}
+		pres := rt.presenceForUsers(ctx, memberIDs)
+		lastMsgs := rt.lastMessageForUsers(ctx, userID, memberIDs, 0)
+		now := rt.deps.Clock.Now().UTC()
+		for _, list := range membersByTeam {
+			for _, m := range list {
+				if uid, ok := m["user_id"].(int64); ok {
+					m["presence"] = pres[uid]
+					var lmPtr *time.Time
+					if at, hasMsg := lastMsgs[uid]; hasMsg {
+						lmPtr = &at
+					}
+					lmAt, lmSince := formatLastMessageFields(lmPtr, now)
+					m["last_message_at"] = lmAt
+					m["last_message_since_s"] = lmSince
+				}
+			}
+		}
+	}
+
 	orgIDs := make([]int64, 0, len(orgIDSet))
 	for oid := range orgIDSet {
 		orgIDs = append(orgIDs, oid)

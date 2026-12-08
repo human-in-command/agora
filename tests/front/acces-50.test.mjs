@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
 const chemin = fileURLToPath(new URL(
-  '../../sentinel_agora/v2/static/js/access-pure.js', import.meta.url));
+  '../../web/js/access-pure.js', import.meta.url));
 let P;
 try { P = await import(chemin); } catch (e) { console.error(`ÉCHEC : ${e.message}`); process.exit(1); }
 
@@ -54,13 +54,13 @@ cas('infoBulleAcces : modifiable, le motif éventuel est ignoré ; absent, rien'
 
 cas('actionAcces : libre propose invitation, sans confirmation', () => {
   assert.deepEqual(P.accessAction(libre),
-    { cible: 'invitation', libelle: 'Passer sur invitation', confirmation: null });
+    { cible: 'invitation', libelle: 'Rendre privé (accès restreint)', confirmation: null });
 });
 
 cas('actionAcces : invitation propose libre, avec confirmation explicite', () => {
   const a = P.accessAction(invit);
   assert.equal(a.cible, 'free');
-  assert.equal(a.libelle, 'Passer en libre');
+  assert.equal(a.libelle, 'Ouvrir à mes agents');
   assert.equal(a.confirmation, 'Tout agent de ton compte pourra rejoindre ce fil sans invitation.');
 });
 

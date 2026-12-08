@@ -1,10 +1,12 @@
 package app
 
 import (
+	"context"
 	"testing"
 	"time"
 
 	"agora/server/internal/domain"
+	"agora/server/internal/ports"
 )
 
 func TestParseLevelHelperAliasAndModelRankReserved(t *testing.T) {
@@ -192,5 +194,145 @@ func TestNormalizeToolAliasAndSpawnFailureFormatting(t *testing.T) {
 	}
 	if len(evData) == 0 {
 		t.Fatal("expected non-empty event_data JSON")
+	}
+}
+
+func TestResolveArbitrableModelsPrefixedGLMAndHydrogenRanks(t *testing.T) {
+	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+	installations := []domain.Installation{
+		{
+			ID:        1,
+			MachineID: 1,
+			Tool:      "zcode",
+			Capabilities: []byte(`{"models":[
+				{"id":"account:zai-individual-coding-plan/GLM-5.3"},
+				{"id":"account:zai-individual-coding-plan/GLM-5.3-Flash"}
+			]}`),
+		},
+		{
+			ID:        2,
+			MachineID: 1,
+			Tool:      "gemini",
+			Capabilities: []byte(`{"models":[
+				{"id":"gemini-4-hydrogen-medium"},
+				{"id":"gemini-4-hydrogen-xhigh"}
+			]}`),
+		},
+	}
+
+	models := resolveArbitrableModels(installations, true)
+	arb := domain.NewDefaultArbiter()
+
+	// Zai has lowest pressure -> SmallHandsRank picks prefixed GLM-5.3 cleanly.
+	accounts := map[string]domain.QuotaAccount{
+		"zai":    {Provider: "zai", Quotas: map[string]float64{"5h": 5}, Now: now},
+		"google": {Provider: "google", Quotas: map[string]float64{"5h": 60}, Now: now},
+	}
+	smallChoice := arb.Choose(models, accounts, domain.SmallHandsRank, nil, nil)
+	if smallChoice == nil || smallChoice.Model.Tool != "zcode" || smallChoice.Model.ID != "account:zai-individual-coding-plan/GLM-5.3" {
+		t.Fatalf("SmallHandsRank choice = %+v, want zcode account:zai-individual-coding-plan/GLM-5.3", smallChoice)
+	}
+
+	// Google has lowest pressure -> SmallHandsRank picks gemini-4-hydrogen-medium,
+	// while AgentRank picks gemini-4-hydrogen-xhigh (never GLM-5.3).
+	accounts["zai"] = domain.QuotaAccount{Provider: "zai", Quotas: map[string]float64{"5h": 5}, Now: now}
+	accounts["google"] = domain.QuotaAccount{Provider: "google", Quotas: map[string]float64{"5h": 1}, Now: now}
+	smallGoogle := arb.Choose(models, accounts, domain.SmallHandsRank, nil, nil)
+	if smallGoogle == nil || smallGoogle.Model.ID != "gemini-4-hydrogen-medium" {
+		t.Fatalf("SmallHandsRank google choice = %+v, want gemini-4-hydrogen-medium", smallGoogle)
+	}
+
+	// Even with zai at 0% pressure and google at 50%, AgentRank must select gemini-4-hydrogen-xhigh
+	// because glm-5.3 is ranked SmallHandsRank (10), not AgentRank (20).
+	accounts["zai"] = domain.QuotaAccount{Provider: "zai", Quotas: map[string]float64{"5h": 0}, Now: now}
+	accounts["google"] = domain.QuotaAccount{Provider: "google", Quotas: map[string]float64{"5h": 50}, Now: now}
+	agentChoice := arb.Choose(models, accounts, domain.AgentRank, nil, nil)
+	if agentChoice == nil || agentChoice.Model.ID != "gemini-4-hydrogen-xhigh" {
+		t.Fatalf("AgentRank choice = %+v, want gemini-4-hydrogen-xhigh", agentChoice)
+	}
+}
+
+type fakeKVEphemeral struct {
+	ports.EphemeralStore
+	kv map[string][]byte
+}
+
+func (f *fakeKVEphemeral) SetKV(_ context.Context, key string, value []byte, _ time.Duration) error {
+	if f.kv == nil {
+		f.kv = make(map[string][]byte)
+	}
+	cp := make([]byte, len(value))
+	copy(cp, value)
+	f.kv[key] = cp
+	return nil
+}
+
+func (f *fakeKVEphemeral) GetKV(_ context.Context, key string) ([]byte, bool, error) {
+	v, ok := f.kv[key]
+	return v, ok, nil
+}
+
+func (f *fakeKVEphemeral) GetAndDeleteKV(_ context.Context, key string) ([]byte, bool, error) {
+	v, ok := f.kv[key]
+	if ok {
+		delete(f.kv, key)
+	}
+	return v, ok, nil
+}
+
+func TestReconnectCodeAndCreditAlertEphemeralBacking(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+	shared := &fakeKVEphemeral{}
+
+	// Two OrchestrationService replicas sharing the same ephemeral store.
+	orchA := &OrchestrationService{ephemeral: shared}
+	orchB := &OrchestrationService{ephemeral: shared}
+
+	orchA.setReconnectCode(ctx, "stream-1", "oauth-secret-123")
+	got, ok := orchB.takeReconnectCode(ctx, "stream-1")
+	if !ok || got != "oauth-secret-123" {
+		t.Fatalf("replica B takeReconnectCode = (%q, %v), want (oauth-secret-123, true)", got, ok)
+	}
+	// Second take must return empty (one-shot).
+	if got2, ok2 := orchA.takeReconnectCode(ctx, "stream-1"); ok2 || got2 != "" {
+		t.Fatalf("second takeReconnectCode = (%q, %v), want (\"\", false)", got2, ok2)
+	}
+
+	// Clear removes pending code across replicas.
+	orchA.setReconnectCode(ctx, "stream-2", "oauth-secret-456")
+	orchB.clearReconnectCode(ctx, "stream-2")
+	if _, ok := orchA.takeReconnectCode(ctx, "stream-2"); ok {
+		t.Fatal("expected stream-2 code to be cleared")
+	}
+
+	// Nil ephemeral fallback still works locally.
+	orchLocal := &OrchestrationService{}
+	orchLocal.setReconnectCode(ctx, "stream-local", "local-code")
+	if got, ok := orchLocal.takeReconnectCode(ctx, "stream-local"); !ok || got != "local-code" {
+		t.Fatalf("local fallback takeReconnectCode = (%q, %v), want (local-code, true)", got, ok)
+	}
+
+	// Two WorkerService instances (simulating restart) sharing the same ephemeral store.
+	workerA := &WorkerService{ephemeral: shared, creditAlertsSent: make(map[creditAlertKey]time.Time)}
+	workerB := &WorkerService{ephemeral: shared, creditAlertsSent: make(map[creditAlertKey]time.Time)}
+
+	if !workerA.claimCreditAlertSlot(ctx, 42, "anthropic", "2026-12-07T18:00:00Z", now) {
+		t.Fatal("first claimCreditAlertSlot must succeed")
+	}
+	if workerB.claimCreditAlertSlot(ctx, 42, "anthropic", "2026-12-07T18:00:00Z", now.Add(time.Minute)) {
+		t.Fatal("second claimCreditAlertSlot after restart must be deduplicated via ephemeral store")
+	}
+	if !workerB.claimCreditAlertSlot(ctx, 42, "anthropic", "2026-12-07T23:00:00Z", now.Add(time.Minute)) {
+		t.Fatal("new reset window must be allowed")
+	}
+
+	// Nil ephemeral fallback for WorkerService.
+	workerLocal := &WorkerService{creditAlertsSent: make(map[creditAlertKey]time.Time)}
+	if !workerLocal.claimCreditAlertSlot(ctx, 99, "google", "2026-12-07", now) {
+		t.Fatal("local fallback first claim must succeed")
+	}
+	if workerLocal.claimCreditAlertSlot(ctx, 99, "google", "2026-12-07", now.Add(time.Minute)) {
+		t.Fatal("local fallback duplicate claim must fail")
 	}
 }

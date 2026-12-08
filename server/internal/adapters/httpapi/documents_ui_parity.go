@@ -67,6 +67,9 @@ type deckInboxRow struct {
 	Title          string
 	Nature         string
 	Audience       string
+	DeckState      string
+	Round          int
+	ReadyAt        *time.Time
 	CreatedAt      time.Time
 	ArchivedAt     *time.Time
 	PinnedAt       *time.Time
@@ -226,7 +229,7 @@ func isDeckFiledAutomatically(audience, threadState string, threadClosedAt, dism
 func computeDeckState(row deckInboxRow, news deckNews, now time.Time) (string, *string) {
 	hasNews := news.hasAny()
 	if row.FiledAt != nil {
-		if hasNews {
+		if hasNews || (row.DeckState == "ready" && row.ReadyAt != nil && row.ReadyAt.After(*row.FiledAt)) {
 			return "modified", nil
 		}
 		return "filed", row.FiledComment
@@ -346,6 +349,8 @@ func (it deckInboxItem) toJSON() map[string]any {
 		"title":          it.row.Title,
 		"nature":         it.row.Nature,
 		"audience":       it.row.Audience,
+		"deck_state":     it.row.DeckState,
+		"round":          it.row.Round,
 		"to_review":      it.toReview,
 		"blocks":         it.row.LiveBlocks,
 		"activity_at":    it.activityAt.UTC().Format(time.RFC3339Nano),
@@ -370,19 +375,44 @@ func (it deckInboxItem) toJSON() map[string]any {
 
 const visibleThreadSQL = `(
 	(t.scope = 'personal' AND t.owner_user_id = $1)
-	OR (t.scope = 'team' AND EXISTS (
-		SELECT 1 FROM team_members tm
-		JOIN teams team ON team.id = tm.team_id
-		LEFT JOIN memberships mb ON mb.organization_id = team.organization_id AND mb.user_id = tm.user_id
-		WHERE tm.team_id = t.team_id AND tm.user_id = $1 AND COALESCE(mb.role, 'member') <> 'guest'
-	) AND (
-		t.team_visibility = 'team'
-		OR EXISTS (
-			SELECT 1 FROM thread_participants tp
-			JOIN agents pa ON pa.id = tp.agent_id
-			WHERE tp.thread_id = t.id AND pa.user_id = $1
+	OR (
+		t.scope = 'team'
+		AND t.team_id IS NOT NULL
+		AND (
+			(COALESCE(t.team_visibility, 'team') = 'team' AND EXISTS (
+				SELECT 1 FROM team_members tm
+				JOIN teams team ON team.id = tm.team_id
+				LEFT JOIN memberships mb ON mb.organization_id = team.organization_id AND mb.user_id = tm.user_id
+				WHERE tm.team_id = t.team_id AND tm.user_id = $1 AND COALESCE(mb.role, 'member') <> 'guest'
+			))
+			OR EXISTS (
+				SELECT 1 FROM thread_participants tp
+				JOIN agents pa ON pa.id = tp.agent_id
+				JOIN team_members tm ON tm.team_id = t.team_id AND tm.user_id = $1
+				WHERE tp.thread_id = t.id
+				  AND pa.agent_type IN ('human', 'humain')
+				  AND pa.user_id = $1
+			)
+			OR EXISTS (
+				SELECT 1 FROM thread_participants tp
+				JOIN agents pa ON pa.id = tp.agent_id
+				JOIN machines pm ON pm.id = pa.machine_id
+				JOIN availabilities av ON av.agent_id = pa.id
+				                       AND av.team_id = t.team_id
+				                       AND av.liaison_session_id = tp.session_id
+				                       AND av.revoked_at IS NULL
+				                       AND (av.expires_at IS NULL OR av.expires_at > now())
+				JOIN team_members tm ON tm.team_id = t.team_id AND tm.user_id = pm.owner_user_id
+				JOIN teams team ON team.id = tm.team_id
+				LEFT JOIN memberships mb ON mb.organization_id = team.organization_id AND mb.user_id = tm.user_id
+				WHERE tp.thread_id = t.id
+				  AND pa.agent_type NOT IN ('human', 'humain')
+				  AND pm.owner_user_id = $1
+				  AND tp.session_id IS NOT NULL
+				  AND COALESCE(mb.role, 'member') <> 'guest'
+			)
 		)
-	))
+	)
 )`
 
 func (rt *Router) loadHumanSelfAgentIDs(ctx context.Context, userID int64) (map[int64]struct{}, error) {
@@ -419,6 +449,7 @@ func (rt *Router) loadDeckInboxItems(
 	args := []any{userID}
 	whereParts := []string{
 		"t.state <> 'archived'",
+		"COALESCE(NULLIF(d.state, ''), 'published') <> 'draft'",
 		visibleThreadSQL,
 	}
 	if threadID != nil {
@@ -432,6 +463,7 @@ func (rt *Router) loadDeckInboxItems(
 
 	query := fmt.Sprintf(`
 		SELECT d.id, d.thread_id, t.subject, d.title, d.nature, d.audience,
+		       COALESCE(NULLIF(d.state, ''), 'published'), COALESCE(d.round, 1), d.ready_at,
 		       d.created_at, d.archived_at, d.pinned_at, d.pinned_by, d.owner_agent,
 		       t.state, t.closed_at,
 		       COALESCE(oa.name, ''), COALESCE(cs.role, ''),
@@ -473,6 +505,7 @@ func (rt *Router) loadDeckInboxItems(
 		var r deckInboxRow
 		if err := rows.Scan(
 			&r.ID, &r.ThreadID, &r.ThreadSubject, &r.Title, &r.Nature, &r.Audience,
+			&r.DeckState, &r.Round, &r.ReadyAt,
 			&r.CreatedAt, &r.ArchivedAt, &r.PinnedAt, &r.PinnedBy, &r.OwnerAgent,
 			&r.ThreadState, &r.ThreadClosedAt,
 			&r.Author, &r.AuthorRole,
@@ -796,7 +829,8 @@ func (rt *Router) loadDeckPreviewsBulk(ctx context.Context, deckIDs []int64) (ma
 		return out, nil
 	}
 	rows, err := rt.deps.DB.Query(ctx, `
-		SELECT b.deck_id, b.type, COALESCE(b.content, ''),
+		SELECT b.deck_id, b.type,
+		       CASE WHEN b.type = 'text' THEN LEFT(COALESCE(b.content, ''), 2048) ELSE '' END,
 		       b.attachment_id, COALESCE(a.name, ''), COALESCE(a.content_type, '')
 		FROM blocks b
 		LEFT JOIN attachments a ON a.id = b.attachment_id
@@ -1356,4 +1390,70 @@ func (rt *Router) handleUIVisitDeck(w http.ResponseWriter, r *http.Request) {
 		"opened_at":   nowISO,
 		"news":        news.toJSON(),
 	})
+}
+
+// forYouDocumentsMax and forYouDecksMax bound the number of deck items surfaced in For You.
+const (
+	forYouDocumentsMax = 20
+	forYouDecksMax     = 50
+)
+
+// loadForYouDocumentsAndDecks routes the For You documents and decks through the
+// deck inbox so read markers, filing, re-entry on ready and draft exclusion
+// behave exactly like the documents inbox.
+func (rt *Router) loadForYouDocumentsAndDecks(ctx context.Context, userID int64, now time.Time) ([]map[string]any, []map[string]any) {
+	documentsOut := make([]map[string]any, 0)
+	decksOut := make([]map[string]any, 0)
+	if rt.deps.DB == nil {
+		return documentsOut, decksOut
+	}
+	items, err := rt.loadDeckInboxItems(ctx, userID, now, nil, nil)
+	if err != nil || len(items) == 0 {
+		return documentsOut, decksOut
+	}
+	sortDeckInboxItems(items)
+
+	var docItems, deckItems []deckInboxItem
+	for _, it := range items {
+		if it.row.ArchivedAt != nil || it.row.Audience != "human" {
+			continue
+		}
+		if it.state == "filed" || it.row.DeckState == "reviewed" {
+			continue
+		}
+		if it.row.Nature == "decide" {
+			if it.toReview > 0 && len(deckItems) < forYouDecksMax {
+				deckItems = append(deckItems, it)
+			}
+			continue
+		}
+		if (it.state == "new" || it.state == "modified") && len(docItems) < forYouDocumentsMax {
+			docItems = append(docItems, it)
+		}
+	}
+
+	ids := make([]int64, 0, len(docItems)+len(deckItems))
+	for _, it := range docItems {
+		ids = append(ids, it.row.ID)
+	}
+	for _, it := range deckItems {
+		ids = append(ids, it.row.ID)
+	}
+	previews := map[int64]deckPreview{}
+	if len(ids) > 0 {
+		if p, perr := rt.loadDeckPreviewsBulk(ctx, ids); perr == nil {
+			previews = p
+		}
+	}
+	for _, it := range docItems {
+		m := it.toJSON()
+		applyDeckPreview(m, previews[it.row.ID])
+		documentsOut = append(documentsOut, m)
+	}
+	for _, it := range deckItems {
+		m := it.toJSON()
+		applyDeckPreview(m, previews[it.row.ID])
+		decksOut = append(decksOut, m)
+	}
+	return documentsOut, decksOut
 }

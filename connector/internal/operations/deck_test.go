@@ -253,6 +253,34 @@ func TestBlockReadVersions(t *testing.T) {
 	}
 }
 
+func TestBlockReadVersionsCanonicalAttachmentAndItemsFallback(t *testing.T) {
+	rep := pyjson.O("block", block(412, 2), "versions", []any{
+		pyjson.O("version", int64(1), "operation", "add", "attachment", int64(77), "caption", "First draft",
+			"by", pyjson.O("handle", "worker@host"), "at", "2026-10-09T18:00:00Z"),
+	})
+	g, _ := fakeOperations(rep, nil)
+	output, err := g.block(A{"operation": "read", "thread": int64(88), "n": int64(412), "versions": true}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(output.Text, "[attachment #77] First draft") {
+		t.Errorf("expected attachment #77 in output:\n%s", output.Text)
+	}
+
+	repItems := pyjson.O("block", block(412, 1), "items", []any{
+		pyjson.O("version", int64(1), "operation", "add", "attachment", int64(88), "caption", "Compat items",
+			"by", pyjson.O("handle", "worker@host"), "at", "2026-10-09T18:00:00Z"),
+	})
+	g2, _ := fakeOperations(repItems, nil)
+	output2, err := g2.block(A{"operation": "read", "thread": int64(88), "n": int64(412), "versions": true}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(output2.Text, "[attachment #88] Compat items") {
+		t.Errorf("expected attachment #88 from items fallback:\n%s", output2.Text)
+	}
+}
+
 func TestBlockServerRefusal(t *testing.T) {
 	g, _ := fakeOperations(nil, errTest("version_perimee"))
 	if _, err := g.block(A{"operation": "archive", "thread": int64(88), "n": int64(412), "version": int64(1)}, nil); err == nil {

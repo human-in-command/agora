@@ -10,7 +10,7 @@
   "qui, written only where one applies: one line stating who may use the command and within what limits, drawn from the server guard (policy.py, domain/, services/); agora aide <commande> shows it below the summary. Without this field: no guard to state beyond thread participation and what the summary says.",
   "principale, written only where one applies: {rang, garder} marks the command as a primary one, listed on the welcome sheet (v2/selfdoc.py) and at the top of agora aide (« Pour commencer : »), ordered by rang (1, 2, … with no gaps); garder: options kept in its short form in addition to required ones (the others: agora aide <commande>). Without this field, the command is not primary.",
   "gestes_lecture, written only where one applies: a command that writes (ecrit) but whose first positional geste also selects read actions (assemblage, bloc) lists them here; the sub-agent guard lets them through like other read commands.",
-  "sujets and voir. sujets: help topics that are not commands, {nom, resume, lignes}; agora aide <nom> shows them, and agora aide lists them (« Sujets : »). The rendu topic is derived from the UI renderer (sentinel_agora/v2/static/js/messages.js renderText, markdown-pur.js, pieces-pur.js, domain/pieces.py): keep it up to date when rendering changes. voir, written only where one applies: a cross-reference line shown by agora aide <commande> after the standard entry.",
+  "sujets and voir. sujets: help topics that are not commands, {nom, resume, lignes}; agora aide <nom> shows them, and agora aide lists them (« Sujets : »). The rendu topic is derived from the UI renderer (web/js/messages.js renderText, markdown-pur.js, pieces-pur.js, domain/pieces.py): keep it up to date when rendering changes. voir, written only where one applies: a cross-reference line shown by agora aide <commande> after the standard entry.",
   "Editing this file changes the help output of the agora binary and the welcome sheet of all sessions."
  ],
  "protocole": 2,
@@ -1160,7 +1160,7 @@
      "type": "texte",
      "choix": [],
      "valeur": "sentence",
-     "aide": "what the thread must achieve, one line of 300 characters at most",
+     "aide": "stable compass of the thread (why it exists), one line of 300 characters at most — targeted thread: deliverable or problem to solve; ongoing thread: durable scope, without ticket lists, commit hashes, or status logs",
      "requis": false,
      "multiple": false,
      "max": 300
@@ -1691,7 +1691,34 @@
      "type": "entier",
      "choix": [],
      "valeur": "hours",
-     "aide": "validity in hours, 1 to 168 (24 by default), with --create, --rearm or --extend",
+     "aide": "validity in hours, 1 to 8760 (24 by default), with --create, --rearm or --extend",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "mode",
+     "en": "mode",
+     "drapeaux": [
+      "--mode"
+     ],
+     "en_drapeaux": [
+      "--mode"
+     ],
+     "type": "choix",
+     "choix": [
+      "read_write",
+      "read_only",
+      "write_only",
+      "read_ask"
+     ],
+     "en_choix": [
+      "read_write",
+      "read_only",
+      "write_only",
+      "read_ask"
+     ],
+     "valeur": "read_write|read_only|write_only|read_ask",
+     "aide": "with --create: permission mode for the guest gateway (read_write by default)",
      "requis": false,
      "multiple": false
     },
@@ -1714,7 +1741,7 @@
       "since"
      ],
      "valeur": "all|since",
-     "aide": "with --create: what the guest reads of the thread — the whole history, or since their entry (the default)",
+     "aide": "with --create or --rearm: what the guest reads of the thread — the whole history, or since their entry (the default)",
      "requis": false,
      "multiple": false
     },
@@ -1831,7 +1858,7 @@
    "nom": "but",
    "en": "goal",
    "famille": "Threads",
-   "resume": "set the goal of the thread",
+   "resume": "set the goal of the thread (its stable compass, not a status log)",
    "cachee": false,
    "args": [
     {
@@ -1849,7 +1876,7 @@
      "en": "goal",
      "type": "texte",
      "choix": [],
-     "aide": "what the thread must achieve, one line of 300 characters at most",
+     "aide": "stable compass of the thread (why it exists), one line of 300 characters at most — targeted thread: deliverable or problem to solve; ongoing thread: durable scope, without ticket lists, commit hashes, or status logs",
      "facultatif": false,
      "multiple": false,
      "reste": true,
@@ -4683,7 +4710,7 @@
      "type": "texte",
      "choix": [],
      "valeur": "sentence",
-     "aide": "the goal of the new thread, one line of 300 characters at most; with --new-thread",
+     "aide": "stable compass of the new thread (deliverable or durable scope, not a status log), one line of 300 characters at most; with --new-thread",
      "requis": false,
      "multiple": false,
      "max": 300
@@ -4982,6 +5009,35 @@
      "choix": [],
      "valeur": "level",
      "aide": "the reasoning level (claude-code: low, medium, high, xhigh, max; zcode: a level of the model); without it, the relay keeps the former session's (or the new tool's default)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "niveau",
+     "en": "level",
+     "drapeaux": [
+      "--niveau"
+     ],
+     "en_drapeaux": [
+      "--level"
+     ],
+     "type": "choix",
+     "choix": [
+      "petite-main",
+      "agent",
+      "coordinateur",
+      "expert",
+      "no-one-else"
+     ],
+     "en_choix": [
+      "helper",
+      "agent",
+      "coordinator",
+      "expert",
+      "no-one-else"
+     ],
+     "valeur": "class",
+     "aide": "target intelligence class for the successor (helper, agent, coordinator, expert, no-one-else) — Agora arbitrates the best (tool, model) pair for that class according to available credits",
      "requis": false,
      "multiple": false
     },
