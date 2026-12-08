@@ -349,15 +349,23 @@ export function tag(text, cls, titleText) { return h('span', { class: `tag ${cls
 export function modelLabel(m) { return briefLabel(m); }
 
 /**
- * THE "model · effort" pill of a session, written the same everywhere (rule: model-pure.js):
- * "Sonnet 5.5 · medium", or the model alone if the effort is unknown; the effort reads as an
- * effort (discreet suffix, `.eff`), the raw identifier and the source of the effort on
- * hover. `effort`: `{niveau, source}` served by the view, or absent. null if the model is
- * unknown: nothing is shown.
+ * THE level / model pill of a session, written the same everywhere (rule: model-pure.js):
+ * when Agora's resolved cognitive level is known, shows the translated tier label
+ * ("Avancé" / "Advanced") with the raw model + reasoning effort on hover; otherwise falls
+ * back to "Sonnet 5.5 · medium" (or the model alone if effort is unknown). Returns null when
+ * neither model nor level is known.
  */
-export function modelBadge(model, effort) {
-  const p = modelPill(model, effort);
+export function modelBadge(model, effort, level = null) {
+  const p = modelPill(model, effort, level);
   if (!p) return null;
+  if (p.niveau) {
+    return h('span', {
+      class: 'tag modele ppl-niveau',
+      text: p.niveau.label,
+      title: p.titre,
+      'aria-label': p.titre,
+    });
+  }
   return h('span', { class: 'tag modele', title: p.titre },
     p.modele, p.effort ? h('span', { class: 'eff', text: ` · ${p.effort}` }) : null);
 }

@@ -122,6 +122,19 @@ test('without a level, the model resolves the tier from the arbitration view', (
   // the fallback of a saturated level serves its rank too
   assert.equal(cognitiveTierForSession({ model: 'gemini-4-carbon' }, SELECTION).rank, 40);
 
+  // a non-winning candidate of a level resolves to that level, and effort-qualified models
+  // distinguish tiers sharing the same base key
+  const withCandidates = {
+    levels: {
+      20: { rank: 20, role: 'standard', model: 'gemini-4-neon-medium', candidates: [{ model_id: 'gemini-4-neon-medium' }] },
+      30: { rank: 30, role: 'advanced', model: 'gemini-4-neon-high', candidates: [{ model_id: 'gemini-4-neon-high' }, { model_id: 'claude-opus-5-5' }] },
+      40: { rank: 40, role: 'expert', model: 'gemini-4-neon-xhigh', candidates: [{ model_id: 'gemini-4-neon-xhigh' }] },
+    },
+  };
+  assert.equal(cognitiveTierForSession({ model: 'claude-opus-5-5', effort: { level: 'medium' } }, withCandidates).rank, 30);
+  assert.equal(cognitiveTierForSession({ model: 'gemini-4-neon', effort: { level: 'high' } }, withCandidates).rank, 30);
+  assert.equal(cognitiveTierForSession({ model: 'gemini-4-neon', effort: { level: 'xhigh' } }, withCandidates).rank, 40);
+
   // unknown model, no view: nothing invented
   assert.equal(cognitiveTierForSession({ model: 'inconnu-9' }, SELECTION), null);
   assert.equal(cognitiveTierForSession({ model: 'glm-5.3' }, null), null);
@@ -185,6 +198,7 @@ test('the new i18n keys hold their EN/FR parity', () => {
     'tier.cand_manual', 'tier.cand_excluded', 'tier.cand_reserved',
     'forfaits.levels_title', 'forfaits.levels_aria', 'forfaits.levels_btn',
     'forfaits.levels_btn_aria', 'forfaits.levels_winner', 'forfaits.levels_no_winner',
+    'modele.tip_level',
   ];
   for (const k of keys) {
     assert.ok(DICT.fr[k], `missing FR key: ${k}`);

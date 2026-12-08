@@ -277,7 +277,7 @@ function threadParticipantsSig(t, codes) {
   return JSON.stringify([
     (t.participants || []).map((p) => [p.handle, p.name, p.machine, p.agent_type,
       p.repo, p.session_id, p.session_code, p.session_role, p.role, p.warning,
-      p.launch, p.model, p.effort, p.push_paused_at, p.takeover_of,
+      p.launch, p.model, p.effort, p.level, p.push_paused_at, p.takeover_of,
       p.metrics ? [p.metrics.state, p.metrics.percent, p.metrics.context_used,
         p.metrics.in_turn, p.metrics.stale, p.metrics.value_stale] : null]),
     (t.pending_invites || []).map((i) => [i.id, i.target_agent_id, i.target_agent_name,

@@ -2,7 +2,8 @@
 //   node --test tests/front/modele-pur-159.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { briefLabel, modelPill } from '../../web/js/model-pure.js';
+import { briefLabel, modelPill, sessionLevelInfo } from '../../web/js/model-pure.js';
+import { setAppLanguage } from '../../web/js/i18n-pure.js';
 
 test('le libellé court : Claude en « Famille x.y », le reste au dernier segment', () => {
   assert.equal(briefLabel('claude-sonnet-5-5'), 'Sonnet 5.5');
@@ -51,4 +52,66 @@ test('libelleModele (puces, camemberts « Par modèle ») dit comme la pastille'
   assert.match(sess, /name: modelLabel\(m\.name\), color: modelSlot\(m\.name\)/);
   // catalog entries keep their declared label
   assert.equal(briefLabel({ id: 'claude-sonnet-5-5', libelle: 'Sonnet maison' }), 'Sonnet maison');
+});
+
+test('resolved Agora level replaces raw model · effort on the pill, keeping details on hover (FR & EN)', () => {
+  try {
+    setAppLanguage('fr');
+    const pFr = modelPill('claude-opus-5-5', { level: 'medium', source: 'metric' }, 'advanced');
+    assert.equal(pFr.texte, 'Avancé');
+    assert.deepEqual(pFr.niveau, { rank: 30, key: 'advanced', label: 'Avancé' });
+    assert.match(pFr.titre, /modèle : claude-opus-5-5/);
+    assert.match(pFr.titre, /effort : medium \(servi, lu par le connecteur\)/);
+    assert.doesNotMatch(pFr.texte, /Opus|medium/i);
+
+    assert.deepEqual(
+      ['fast', 'standard', 'advanced', 'expert', 'max'].map((k) => modelPill('claude-opus-5-5', null, k).texte),
+      ['Rapide', 'Standard', 'Avancé', 'Expert', 'Ultime'],
+    );
+    // Level known without model still renders the tier pill with a localized tooltip.
+    const onlyLvlFr = modelPill(null, null, 'expert');
+    assert.equal(onlyLvlFr.texte, 'Expert');
+    assert.equal(onlyLvlFr.titre, 'niveau : Expert');
+
+    setAppLanguage('en');
+    const pEn = modelPill('claude-opus-5-5', { level: 'medium', source: 'metric' }, 'advanced');
+    assert.equal(pEn.texte, 'Advanced');
+    assert.deepEqual(pEn.niveau, { rank: 30, key: 'advanced', label: 'Advanced' });
+    assert.match(pEn.titre, /model: claude-opus-5-5/);
+    assert.match(pEn.titre, /effort: medium \(served, read by connector\)/);
+    assert.deepEqual(
+      ['fast', 'standard', 'advanced', 'expert', 'max'].map((k) => modelPill('claude-opus-5-5', null, k).texte),
+      ['Fast', 'Standard', 'Advanced', 'Expert', 'Max'],
+    );
+    const onlyLvlEn = modelPill('', null, 50);
+    assert.equal(onlyLvlEn.texte, 'Max');
+    assert.equal(onlyLvlEn.titre, 'level: Max');
+
+    // Unknown level falls back to raw model · effort.
+    const fallback = modelPill('claude-opus-5-5', { level: 'medium', source: 'metric' }, 'unknown-tier');
+    assert.equal(fallback.niveau, null);
+    assert.equal(fallback.texte, 'Opus 5.5 · medium');
+
+    // Object references and numeric ranks resolve too.
+    assert.equal(sessionLevelInfo({ rank: 20 }).key, 'standard');
+    assert.equal(sessionLevelInfo({ key: 'fast' }).rank, 10);
+    assert.equal(sessionLevelInfo(null), null);
+  } finally {
+    setAppLanguage('fr');
+  }
+});
+
+test('all session pill surfaces pass the resolved Agora level to modelBadge / modelPill', async () => {
+  const { readFileSync } = await import('node:fs');
+  const read = (rel) => readFileSync(new URL(`../../web/js/${rel}`, import.meta.url), 'utf8');
+
+  assert.match(read('core.js'), /export function modelBadge\(model, effort, level = null\)/);
+  assert.match(read('core.js'), /class: 'tag modele ppl-niveau'/);
+  assert.match(read('sessions.js'), /modelBadge\(s\.model, s\.effort, s\.level\)/);
+  assert.match(read('sessions.js'), /modelPill\(s\.model, s\.effort, s\.level\)/);
+  assert.match(read('network.js'), /modelBadge\(s\.model, s\.effort, s\.level \|\| \(ui && ui\.level\)\)/);
+  assert.match(read('network-scene.js'), /modelPill\(s\.model \|\| \(m && m\.model\), s\.effort, s\.level\)/);
+  assert.match(read('usage.js'), /modelBadge\(baseModel\(s\.model\), modelEffort\(s\.model\), s\.level\)/);
+  assert.match(read('participants.js'), /tier \|\| modelBadge\(p\.model, p\.effort, p\.level\)/);
+  assert.match(read('thread.js'), /p\.model, p\.effort, p\.level/);
 });

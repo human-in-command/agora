@@ -117,6 +117,7 @@ type OrchestrationAuthzRepository interface {
 // (arbitration_audit_log).
 type OrchestrationLevelRepository interface {
 	ListUserLevelOverrides(ctx context.Context, ownerUserID int64) ([]domain.UserLevelOverride, error)
+	ListUserLevelOverridesByOwners(ctx context.Context, ownerUserIDs []int64) (map[int64][]domain.UserLevelOverride, error)
 	UpsertUserLevelOverrides(ctx context.Context, ownerUserID int64, overrides []domain.UserLevelOverride, resetKeys [][2]string, now time.Time) error
 	RecordArbitrationDecision(ctx context.Context, entry domain.ArbitrationAuditEntry) error
 }

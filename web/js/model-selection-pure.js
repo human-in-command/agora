@@ -100,14 +100,20 @@ export function cognitiveTierForSession(session, modelSelection) {
   }
   if (!model || !modelSelection || !modelSelection.levels) return null;
   const levels = modelSelection.levels;
+  const eff = effortLevel(session.effort);
+  const withEffort = eff && !model.toLowerCase().endsWith(`-${eff.toLowerCase()}`) ? `${model}-${eff}` : '';
+  const targets = withEffort ? [withEffort, model] : [model];
   for (const pass of ['exact', 'base']) {
-    for (const { rank } of COGNITIVE_TIERS) {
-      const entry = levels[rank] || levels[String(rank)];
-      if (!entry) continue;
-      for (const m of [entry.model, entry.choice && entry.choice.model, entry.fallback && entry.fallback.model]) {
-        if (typeof m !== 'string' || !m) continue;
-        if (pass === 'exact' ? m === model : modelBaseKey(m) === modelBaseKey(model)) {
-          return { ...cognitiveTierOfRank(rank), tooltip: cognitiveTierTooltip(model, session.effort) };
+    for (const target of targets) {
+      for (const { rank } of COGNITIVE_TIERS) {
+        const entry = levels[rank] || levels[String(rank)];
+        if (!entry) continue;
+        const candidates = Array.isArray(entry.candidates) ? entry.candidates.map((c) => c && c.model_id) : [];
+        for (const m of [entry.model, entry.choice && entry.choice.model, entry.fallback && entry.fallback.model, ...candidates]) {
+          if (typeof m !== 'string' || !m) continue;
+          if (pass === 'exact' ? m === target : modelBaseKey(m) === modelBaseKey(target)) {
+            return { ...cognitiveTierOfRank(rank), tooltip: cognitiveTierTooltip(model, session.effort) };
+          }
         }
       }
     }

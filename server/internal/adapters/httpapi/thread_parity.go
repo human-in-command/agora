@@ -1244,6 +1244,17 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 		"reads_from":  nil,
 	}
 	partsJSON := make([]map[string]any, 0, len(sortedParts))
+	partOwnerIDs := make([]int64, 0, len(sortedParts))
+	for _, p := range sortedParts {
+		oid := agentsMap[p.AgentID].OwnerUserID
+		if oid == 0 {
+			oid = p.OwnerUserID
+		}
+		if oid > 0 {
+			partOwnerIDs = append(partOwnerIDs, oid)
+		}
+	}
+	levelOverridesByOwner := rt.loadUserLevelOverridesByOwners(ctx, partOwnerIDs)
 	var humanPartIDs []int64
 	for _, p := range sortedParts {
 		if humanAgentID > 0 && p.AgentID == humanAgentID {
@@ -1286,6 +1297,7 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 			metricsObj     any
 			modelVal       any
 			effortVal      any
+			levelVal       any
 			pushPausedVal  any
 			warningVal     any
 			liveStateVal   any
@@ -1304,6 +1316,11 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 				sessEndedAt = nullableTime(si.endedAt)
 				modelVal = si.model
 				effortVal = si.reasoning
+				partOID := ident.OwnerUserID
+				if partOID == 0 {
+					partOID = p.OwnerUserID
+				}
+				levelVal = resolvedSessionLevelVal(p.AgentType, si.model, effortStringFromVal(si.reasoning), levelOverridesByOwner[partOID])
 				pushPausedVal = nullableTime(si.pushPausedAt)
 				var inTurn *bool
 				if si.presence != nil {
@@ -1387,6 +1404,7 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 			metricsObj = nil
 			modelVal = nil
 			effortVal = nil
+			levelVal = nil
 			pushPausedVal = nil
 			warningVal = nil
 			if ab, ok := addedBy.(string); ok {
@@ -1423,6 +1441,7 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 			"model":            modelVal,
 			"launch":           nil,
 			"effort":           effortVal,
+			"level":            levelVal,
 			"takeover_of":      nil,
 			"push_paused_at":   pushPausedVal,
 			"warning":          warningVal,

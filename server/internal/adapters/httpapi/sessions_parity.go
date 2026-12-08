@@ -802,6 +802,7 @@ func (rt *Router) handleUIListSessionsParity(w http.ResponseWriter, r *http.Requ
 				}
 			}
 
+			levelOverrides := rt.loadUserLevelOverridesByOwners(r.Context(), []int64{actor.UserID})[actor.UserID]
 			for _, sr := range list {
 				if sr.endedAt == nil {
 					openCount++
@@ -949,6 +950,7 @@ func (rt *Router) handleUIListSessionsParity(w http.ResponseWriter, r *http.Requ
 					"waiting":          nil,
 					"model":            sr.model,
 					"effort":           effortObj,
+					"level":            resolvedSessionLevelVal(sr.agentType, sr.model, effortStringFromVal(effortObj), levelOverrides),
 					"hot_effort":       supportsHotEffort(sr.agentType, sr.caps),
 					"requested_effort": reqEffortVal,
 					"origin":           map[string]any{"agora": isSpawned},
@@ -1008,6 +1010,43 @@ func (rt *Router) handleUIListSessionsParity(w http.ResponseWriter, r *http.Requ
 		"active":           openCount > 0,
 		"auto_handoff":     autoHandoff,
 	})
+}
+
+func (rt *Router) loadUserLevelOverridesByOwners(ctx context.Context, ownerUserIDs []int64) map[int64][]domain.UserLevelOverride {
+	if rt.deps.Orchestration == nil || len(ownerUserIDs) == 0 {
+		return nil
+	}
+	out, err := rt.deps.Orchestration.ListUserLevelOverridesByOwners(ctx, ownerUserIDs)
+	if err != nil {
+		return nil
+	}
+	return out
+}
+
+func effortStringFromVal(v any) string {
+	switch x := v.(type) {
+	case string:
+		return strings.TrimSpace(x)
+	case *string:
+		if x != nil {
+			return strings.TrimSpace(*x)
+		}
+	case map[string]any:
+		if lvl, ok := x["level"].(string); ok {
+			return strings.TrimSpace(lvl)
+		}
+	}
+	return ""
+}
+
+func resolvedSessionLevelVal(tool string, model *string, effort string, overrides []domain.UserLevelOverride) any {
+	if model == nil || strings.TrimSpace(*model) == "" {
+		return nil
+	}
+	if lvl := domain.ResolveSessionLevel(tool, *model, effort, overrides); lvl != "" {
+		return lvl
+	}
+	return nil
 }
 
 func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
@@ -1181,6 +1220,7 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 		}
 
 		contextTags := rt.loadSessionContextTags(r.Context(), actor.UserID, sessionIDs)
+		levelOverrides := rt.loadUserLevelOverridesByOwners(r.Context(), []int64{actor.UserID})[actor.UserID]
 
 		// Sort open sessions first, then by descending token consumption.
 		sort.Slice(rawList, func(i, j int) bool {
@@ -1263,6 +1303,7 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 				"repository":     r.repo,
 				"context_tags":   sessionContextTagsJSON(contextTags, r.id),
 				"model":          r.model,
+				"level":          resolvedSessionLevelVal(r.adapter, r.model, "", levelOverrides),
 				"engine":         eng,
 				"launcher":       launcherVal,
 				"thread_id":      threadIDVal,

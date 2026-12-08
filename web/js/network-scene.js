@@ -4018,9 +4018,9 @@ function sessionTag(el, s) {
   // says the rest.
   const sinceJob = working ? null : backgroundJob(s);
   const job = sinceJob === null ? null : sinceJob ? duration(Math.max(0, (Date.now() - Date.parse(sinceJob)) / 1000)) : '';
-  // "Opus 5.5 · high": the same writing rule as the pill (model-pure.js); effort missing:
-  // the model alone.
-  const pm = modelPill(s.model || (m && m.model), s.effort);
+  // Resolved Agora tier label ("Avancé" / "Advanced"), with exact model + effort on hover;
+  // falls back to "Opus 5.5 · high" (model-pure.js) when no level is resolved.
+  const pm = modelPill(s.model || (m && m.model), s.effort, s.level);
   const model = pm ? pm.texte : '';
   const machineName = machineOf(s.agent_handle);
   const account = accountOf(s.agent_type, s.model || (m && m.model));
@@ -4043,7 +4043,7 @@ function sessionTag(el, s) {
   } else if (!working && !emptyTime) {
     tokens = tokensPerHourText(act);
   }
-  const sig = `${state}|${doSessionName(s)}|${pct}|${em}|${age}|${working}|${tokens}|${model}|${machineName}|${seriesEntry ? seriesEntry.join(',') : ''}|${job}|${detailSig(s)}`;
+  const sig = `${state}|${doSessionName(s)}|${pct}|${em}|${age}|${working}|${tokens}|${model}|${pm ? pm.titre : ''}|${machineName}|${seriesEntry ? seriesEntry.join(',') : ''}|${job}|${detailSig(s)}`;
   if (el.dataset.sig === sig) return;
   el.dataset.sig = sig;
   const tier = pct == null ? '' : pct >= GAUGE_THRESHOLD.haut ? ' haut'
@@ -4062,7 +4062,7 @@ function sessionTag(el, s) {
       job !== null ? h('span', { class: 'gl-job', text: job ? `⋯ ${job}` : '⋯',
         title: `${tp('act.thread_bg_job_agents', { agents: doSessionName(s) })} — ${tp('net.bg_job_tip')}` }) : null,
       state === 'pause' ? h('span', { class: 'gl-et', text: SESSION_STATE.pause }) : null),
-    h('span', { class: 'gl-l2', text: [machineName, model].filter(Boolean).join(' · ') }),
+    h('span', { class: 'gl-l2', title: pm ? pm.titre : null, text: [machineName, model].filter(Boolean).join(' · ') }),
     h('span', { class: 'gl-l3' },
       h('span', { class: 'gl-tk', text: tokens === '—' ? '' : tokens }),
       pct != null ? h('span', { class: 'gl-gauge' + (m && m.stale ? ' perimee' : tier),
