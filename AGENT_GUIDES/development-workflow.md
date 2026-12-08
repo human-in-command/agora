@@ -6,7 +6,7 @@ Agora is developed trunk-based: every change travels on a short-lived branch and
 
 - GitHub (`human-in-command/agora`) is the single source of truth. Local `main` tracks the GitHub remote's `main`; any other forge is a mirror.
 - Before starting, sync: `git fetch <remote> && git switch main && git merge --ff-only <remote>/main` (the only local merge allowed: syncing a read-only `main`).
-- Before planning or relaunching work, check it is not already done: `git log --oneline -20` and [CHANGELOG.md](../CHANGELOG.md) `Unreleased`.
+- Before planning or relaunching work, check it is not already done: `git log --oneline -20` and open or recently merged pull requests.
 
 ## One Change, One Branch, One Worktree
 
@@ -26,7 +26,7 @@ Agora is developed trunk-based: every change travels on a short-lived branch and
 1. Worktree and short branch from up-to-date `main` (above); commit inside it.
 2. `python3 tools/leak_gate.py check` passes.
 3. Push the branch: `git push -u <remote> <branch>`. Never push to `main`.
-4. Open the pull request: `gh pr create`, filling [the template](../.github/pull_request_template.md) and linking the issue with `Fixes #N` (or `Refs #N` when the issue must stay open). Add the `CHANGELOG.md` line in the same branch when the change is user-visible.
+4. Open the pull request: `gh pr create`, using the PR title convention `<type>[!]: <summary> (#<issue>)` (see [release](release.md#pr-titles-and-release-notes)), filling [the template](../.github/pull_request_template.md) (including `## Breaking` when using `!`), and linking the issue with `Fixes #N` (or `Refs #N` when the issue must stay open).
 5. Watch CI: `gh pr checks <pr> --watch`. On failure, read the failing job with `gh run view <run-id> --log-failed`, fix in the branch, push again, repeat until green.
 6. Stop there. **An agent never merges** a pull request and never enables auto-merge; it reports the PR URL to whoever launched it.
 7. The PO reviews and, once everything is green, squash-merges on GitHub. The branch is deleted.

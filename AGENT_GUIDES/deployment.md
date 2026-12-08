@@ -42,7 +42,7 @@ AGORA_LISTEN_ADDR=127.0.0.1:8080 AGORA_AUTO_MIGRATE=true ./dist/agora-server
 
 ## Upgrading an Instance
 
-1. Read [CHANGELOG.md](../CHANGELOG.md) from your version up, especially `Breaking`.
+1. Read the [GitHub Releases](https://github.com/human-in-command/agora/releases) notes from your version up, especially `Breaking Changes`.
 2. Back up the database and volumes.
 3. Pull the new image or rebuild from the new commit; restart. Migrations are embedded and run in one transaction each at startup (or with `agora-migrate`); a failed migration leaves the schema unchanged.
 4. Check `/healthz`, log in, and confirm connected machines report the expected version (Machines screen). Connectors update themselves, with a canary self-test and rollback.

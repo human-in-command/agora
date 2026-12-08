@@ -43,6 +43,6 @@ Testing rules: a pure function gets a unit test in milliseconds; inject clocks a
 
 - **Read before editing**: the domain package, the port or contract (`server/internal/ports/`, `connector/internal/contract/`) and the nearby tests.
 - **One concern per commit**: no unrelated refactor or formatting churn in the same diff.
-- **Docs move with behavior**: an endpoint, CLI flag, migration or boundary change updates `docs/architecture.md`, [CHANGELOG.md](../CHANGELOG.md) and any affected guide in the same change.
+- **Docs move with behavior**: an endpoint, CLI flag, migration or boundary change updates `docs/architecture.md` and any affected guide in the same change.
 - **Fix gates at the root**: never silence a failing test, `go vet` warning, contrast check or leak-gate finding.
 - **Comments explain why**, not what the code already says.

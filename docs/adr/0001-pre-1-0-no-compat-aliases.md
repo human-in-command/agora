@@ -12,11 +12,11 @@ Agora is still pre-1.0 (`0.x`) and evolving rapidly across its Go server API (`/
 Before `1.0.0`, Agora does **not** add CLI or API compatibility aliases when renaming, reshaping, or removing an interface:
 
 1. **Atomic updates**: Every rename or removal is applied atomically in the same change across the server, connector, web UI, tests, and documentation.
-2. **Explicit changelog notice**: Breaking interface changes are recorded under `### Breaking` in [CHANGELOG.md](../../CHANGELOG.md) with concise migration guidance.
+2. **Explicit breaking notice**: Breaking interface changes are flagged with `!` in the PR title (for example `feat!:`) and documented in a `## Breaking` section of the PR description with concise migration guidance; generated release notes highlight them under `Breaking Changes`.
 3. **Persisted state uses forward migrations only**: Existing PostgreSQL schemas (`server/db/migrations/`) and persisted configuration files use deterministic forward migrations to upgrade cleanly — never dual-read or dual-write compatibility shims in application code.
 
 ## Consequences
 
 - **Positive**: The codebase, CLI grammar, API surface, and agent welcome sheets stay small, single-path, and unambiguous.
 - **Positive**: Upgrades of deployed databases remain safe because persisted state still migrates forward transactionally.
-- **Trade-off**: Pre-1.0 operators upgrading across breaking releases must update server and connector binaries together and follow the migration notes in `CHANGELOG.md`.
+- **Trade-off**: Pre-1.0 operators upgrading across breaking releases must update server and connector binaries together and follow the migration notes in the GitHub release notes.

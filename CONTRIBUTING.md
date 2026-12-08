@@ -77,8 +77,8 @@ To give a coding agent first-class integration (automatic session discovery, pus
 1. Fork the repository and create a short, focused branch from `main`. `main` is protected: nothing is pushed to it directly.
 2. Follow the coding rules and pre-1.0 conventions in **[AGENTS.md](AGENTS.md)** and **[docs/adr/0001-pre-1-0-no-compat-aliases.md](docs/adr/0001-pre-1-0-no-compat-aliases.md)**.
 3. Add or update unit tests covering your changes (and a PostgreSQL migration test for any schema change under `server/db/migrations/`).
-4. Run `python3 tools/leak_gate.py check`, push your branch and open a pull request filling the template, linking the issue with `Fixes #N`.
-5. Keep commits clear and concise, describing *why*, and update **[CHANGELOG.md](CHANGELOG.md)** for user-visible or breaking changes.
+4. Run `python3 tools/leak_gate.py check`, push your branch and open a pull request titled `<type>[!]: <summary> (#<issue>)` (`type` in `feat`, `fix`, `perf`, `refactor`, `docs`, `ci`, `chore`, `test`; issue required for `feat`, `fix`, `perf`), filling the template (including `## Breaking` when using `!`) and linking the issue with `Fixes #N`.
+5. Keep commits clear and concise, describing *why*. Release notes are generated automatically from merged PR titles when a version is tagged.
 6. CI must be green. If a check fails, read its log (`gh pr checks`, `gh run view --log-failed`, or the Checks tab), fix and push again.
 7. A maintainer reviews and squash-merges on GitHub once everything is green, then the branch is deleted. Versions are tagged by a maintainer from a green `main`.
 8. By submitting a contribution, you agree that your work will be licensed under the project's **AGPL-3.0** license.

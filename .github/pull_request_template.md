@@ -6,11 +6,12 @@
 
 <!-- What and why, in a few lines. -->
 
-## CHANGELOG
+## Breaking
 
-<!-- The line added under `[Unreleased]`, or "none: refactor / tests / internal tooling". -->
+<!-- Required when the PR title uses `!` (e.g. `feat!: ...`): state what callers or operators must change. Omit or leave empty otherwise. -->
 
 ## Checklist
 
+- [ ] PR title follows `<type>[!]: <summary> (#<issue>)` (`type` in `feat`, `fix`, `perf`, `refactor`, `docs`, `ci`, `chore`, `test`; issue required for `feat`, `fix`, `perf`)
 - [ ] `python3 tools/leak_gate.py check` passes (nothing private in the diff or this text)
 - [ ] CI is green (read `gh pr checks` and fix from the log; no local test run required)
