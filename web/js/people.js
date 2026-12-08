@@ -31,6 +31,7 @@ import {
   defaultInviteTeamId,
   displayTeamName,
   filterOrgByContext,
+  formatHiddenPeopleNote,
   formatMemberLabel,
   memberLookup,
   needsTeamBeforeInvite,
@@ -152,13 +153,20 @@ function renderPeople(v) {
         }));
       })));
   }
-  if (org) el.appendChild(organisationView(org, v, { hiddenTeams: scoped.hiddenTeams, ctxFilter, rawOrg }));
-  else el.appendChild(h('div', { class: 'empty', text: t('people.no_org') }));
+  if (org) {
+    el.appendChild(organisationView(org, v, {
+      hiddenTeams: scoped.hiddenTeams,
+      hiddenMembers: scoped.hiddenMembers,
+      ctxFilter,
+      rawOrg,
+    }));
+  } else el.appendChild(h('div', { class: 'empty', text: t('people.no_org') }));
   if (v.platform_admin) el.appendChild(platformView(others));
 }
 
 function organisationView(o, v, ctx = {}) {
   const hiddenTeams = ctx.hiddenTeams || 0;
+  const hiddenMembers = ctx.hiddenMembers || 0;
   const ctxFilter = ctx.ctxFilter || currentContextFilter();
   const rawOrg = ctx.rawOrg || o;
   const stats = orgSummaryStats(o);
@@ -173,7 +181,7 @@ function organisationView(o, v, ctx = {}) {
     : teamsTabView(o, v.me, hiddenTeams, ctxFilter);
 
   return h('div', { class: 'pp-org' },
-    organisationHeader(o, stats, hiddenTeams, ctxFilter),
+    organisationHeader(o, stats, hiddenTeams, hiddenMembers, ctxFilter),
     drawer,
     organisationTabs(stats),
     h('div', { class: 'pp-tab-panel', role: 'tabpanel' }, panel));
@@ -183,7 +191,7 @@ function organisationView(o, v, ctx = {}) {
  * Level 1 header: single-line organization banner with title (Fraunces in Editorial),
  * role badge, inline rename toggle, summary counts, and progressive-disclosure CTA buttons.
  */
-function organisationHeader(o, stats, hiddenTeams = 0, ctxFilter = null) {
+function organisationHeader(o, stats, hiddenTeams = 0, hiddenMembers = 0, ctxFilter = null) {
   const msg = state();
   const name = h('input', {
     type: 'text',
@@ -193,9 +201,13 @@ function organisationHeader(o, stats, hiddenTeams = 0, ctxFilter = null) {
   });
   let form = null;
 
-  const hiddenSuffix = hiddenTeams > 0
-    ? ` · ${tn('people.context_hidden', hiddenTeams, { mode: contextLabels()[contextMode(ctxFilter)] })}`
-    : '';
+  const hiddenSuffix = formatHiddenPeopleNote(
+    hiddenTeams,
+    hiddenMembers,
+    contextLabels()[contextMode(ctxFilter)],
+    tn,
+    tp,
+  );
   const statsText = `${tn('people.teams', stats.teamCount)} · ${tn('people.members', stats.memberCount)}${hiddenSuffix}`;
   const titleRow = h('div', { class: 'pp-org-title-row' },
     h('h1', { class: 'pp-org-title', text: o.name }),

@@ -203,3 +203,15 @@ export function filterOrgByContext(org, filter) {
     hiddenMembers,
   };
 }
+
+/**
+ * Formats the header suffix counting teams and members hidden by the active context filter.
+ * Returns '' when nothing is hidden.
+ */
+export function formatHiddenPeopleNote(hiddenTeams, hiddenMembers, modeLabel, tn, tp) {
+  const parts = [];
+  if (hiddenTeams > 0) parts.push(tn('people.context_hidden_teams', hiddenTeams));
+  if (hiddenMembers > 0) parts.push(tn('people.context_hidden_members', hiddenMembers));
+  if (!parts.length) return '';
+  return ` · ${parts.join(', ')} (${tp('people.context_hidden_filter', { mode: modeLabel })})`;
+}

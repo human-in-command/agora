@@ -61,9 +61,9 @@ test('filterForMode keeps the stored {work, personal} format and round-trips', (
 test('modeChoices: three exclusive choices in menu order, current one marked', () => {
   const c = modeChoices({ work: true, personal: false }, 'fr');
   assert.deepEqual(c.map((x) => x.mode), ['both', 'work', 'personal']);
-  assert.deepEqual(c.map((x) => x.label), ['Pro + Perso', 'Pro', 'Perso']);
+  assert.deepEqual(c.map((x) => x.label), ['Tous', 'Pro', 'Perso']);
   assert.deepEqual(c.map((x) => x.on), [false, true, false]);
-  assert.deepEqual(modeChoices(defaultFilter(), 'en').map((x) => x.label), ['Work + Personal', 'Work', 'Personal']);
+  assert.deepEqual(modeChoices(defaultFilter(), 'en').map((x) => x.label), ['All', 'Work', 'Personal']);
 });
 
 test('normalizeFilter repairs invalid state', () => {

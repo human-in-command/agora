@@ -144,11 +144,25 @@ func TestTeamContextTagsIntegration(t *testing.T) {
 		t.Fatalf("stored tags after rejected PUT = %#v (err=%v), want [personal]", stored, err)
 	}
 
-	// Agent session is refused (operator only).
+	// Machine tokens (both regular and operator machines) and agent sessions are refused: human UI operator only.
 	workSessID, workSessCode, workAgentID := h.declareSession(t, "work-agent")
+	resp, raw = rtJSON(t, h.srv, http.MethodPut, putPath, map[string]any{"context_tags": []string{"work"}}, h.machHeaders)
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("regular machine PUT: status=%d body=%s, want 403", resp.StatusCode, raw)
+	}
+	if _, err := h.pool.Exec(ctx, `UPDATE machines SET is_operator = TRUE WHERE id = $1`, h.machineID); err != nil {
+		t.Fatalf("promote machine to operator: %v", err)
+	}
+	resp, raw = rtJSON(t, h.srv, http.MethodPut, putPath, map[string]any{"context_tags": []string{"work"}}, h.machHeaders)
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("operator machine PUT: status=%d body=%s, want 403", resp.StatusCode, raw)
+	}
+	if _, err := h.pool.Exec(ctx, `UPDATE machines SET is_operator = FALSE WHERE id = $1`, h.machineID); err != nil {
+		t.Fatalf("demote machine from operator: %v", err)
+	}
 	resp, raw = rtJSON(t, h.srv, http.MethodPut, putPath, map[string]any{"context_tags": []string{"work"}}, h.sessionHeaders(workSessCode))
-	if resp.StatusCode < 400 || resp.StatusCode >= 500 {
-		t.Fatalf("agent session PUT: status=%d body=%s, want 4xx", resp.StatusCode, raw)
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("agent session PUT: status=%d body=%s, want 403", resp.StatusCode, raw)
 	}
 
 	// Plain non-manager member in the same org gets 403; outsider in another org gets 404.
@@ -223,7 +237,7 @@ func TestTeamContextTagsIntegration(t *testing.T) {
 
 	// 1. Projectless thread in Personal Team -> inherits ["personal"] from team.
 	thPersonalOnly := h.openThread(t, "Personal team discussion", personalTeamID)
-	// 2. Thread in Personal Team with a Work project session -> union ["personal", "work"].
+	// 2. Thread in Personal Team with a Work project session -> team labels take precedence (["personal"]).
 	thMixed := h.openThread(t, "Mixed team thread", personalTeamID)
 	if _, err := h.pool.Exec(ctx, `
 		INSERT INTO thread_participants (thread_id, agent_id, session_id, role, joined_at)
@@ -231,7 +245,7 @@ func TestTeamContextTagsIntegration(t *testing.T) {
 	`, thMixed, workAgentID, workSessID, now); err != nil {
 		t.Fatalf("join work session to mixed team thread: %v", err)
 	}
-	// 3. Thread in Untagged Team with Work project session -> ["work"] (untagged team adds nothing).
+	// 3. Thread in Untagged Team with Work project session -> ["work"] (untagged team lets project rule apply).
 	thUntaggedTeam := h.openThread(t, "Untagged team thread", untaggedTeamID)
 	if _, err := h.pool.Exec(ctx, `
 		INSERT INTO thread_participants (thread_id, agent_id, session_id, role, joined_at)
@@ -264,7 +278,7 @@ func TestTeamContextTagsIntegration(t *testing.T) {
 		}
 	}
 	assertThreadDetail(thPersonalOnly, []string{"personal"}, []string{"personal"})
-	assertThreadDetail(thMixed, []string{"personal", "work"}, []string{"personal"})
+	assertThreadDetail(thMixed, []string{"personal"}, []string{"personal"})
 	assertThreadDetail(thUntaggedTeam, []string{"work"}, []string{})
 
 	// Verify GET /api/v3/threads list matches.
@@ -289,7 +303,7 @@ func TestTeamContextTagsIntegration(t *testing.T) {
 		gotByID[it.ID] = it.ContextTags
 	}
 	if !reflect.DeepEqual(gotByID[thPersonalOnly], []string{"personal"}) ||
-		!reflect.DeepEqual(gotByID[thMixed], []string{"personal", "work"}) ||
+		!reflect.DeepEqual(gotByID[thMixed], []string{"personal"}) ||
 		!reflect.DeepEqual(gotByID[thUntaggedTeam], []string{"work"}) {
 		t.Fatalf("/threads context_tags mismatch: got %#v", gotByID)
 	}

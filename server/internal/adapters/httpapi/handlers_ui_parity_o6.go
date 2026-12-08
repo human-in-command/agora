@@ -2925,8 +2925,9 @@ func (rt *Router) handleUISetTeamContextTags(w http.ResponseWriter, r *http.Requ
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	if err := rt.requireDB(); err != nil {
-		WriteError(w, r, rt.deps.Logger, err)
+	tc := rt.teamContexts()
+	if tc == nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("team context repository not configured"))
 		return
 	}
 	teamID, err := parsePositiveID(r.PathValue("team_id"), "team_id")
@@ -2942,15 +2943,9 @@ func (rt *Router) handleUISetTeamContextTags(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	var (
-		orgID    int64
-		teamName string
-	)
-	err = rt.deps.DB.QueryRow(r.Context(), `
-		SELECT organization_id, name FROM teams WHERE id = $1
-	`, teamID).Scan(&orgID, &teamName)
+	team, err := tc.GetTeamContextSummary(r.Context(), teamID)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, domain.ErrNotFound) {
 			WriteError(w, r, rt.deps.Logger, domain.NotFound(
 				apiv3.CodeUnknownTeam,
 				"No team with this ID.",
@@ -2958,11 +2953,11 @@ func (rt *Router) handleUISetTeamContextTags(w http.ResponseWriter, r *http.Requ
 			))
 			return
 		}
-		WriteError(w, r, rt.deps.Logger, fmt.Errorf("load team %d: %w", teamID, err))
+		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
 
-	rights, err := rt.loadOrgRights(r.Context(), actor.UserID, orgID)
+	rights, err := rt.loadOrgRights(r.Context(), actor.UserID, team.OrganizationID)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
@@ -2979,6 +2974,15 @@ func (rt *Router) handleUISetTeamContextTags(w http.ResponseWriter, r *http.Requ
 		WriteError(w, r, rt.deps.Logger, errNotOrgAdmin())
 		return
 	}
+	if ref := domain.CheckHumanOperatorOnly(
+		actor,
+		apiv3.CodeNotOperator,
+		"Only the human operator can tag a team.",
+		"Use the web interface to set team tags.",
+	); ref != nil {
+		WriteError(w, r, rt.deps.Logger, ref)
+		return
+	}
 
 	clean, ok := domain.NormalizeContextTags(body.ContextTags)
 	if !ok {
@@ -2990,19 +2994,9 @@ func (rt *Router) handleUISetTeamContextTags(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	now := rt.deps.Clock.Now().UTC()
-	tx, err := rt.deps.DB.Begin(r.Context())
+	updated, err := tc.UpdateTeamContextTags(r.Context(), teamID, actor.UserID, clean, rt.deps.Clock.Now().UTC())
 	if err != nil {
-		WriteError(w, r, rt.deps.Logger, fmt.Errorf("begin set team context tags tx: %w", err))
-		return
-	}
-	defer func() { _ = tx.Rollback(r.Context()) }()
-
-	var stored []string
-	if err := tx.QueryRow(r.Context(), `
-		UPDATE teams SET context_tags = $1 WHERE id = $2 RETURNING context_tags
-	`, clean, teamID).Scan(&stored); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, domain.ErrNotFound) {
 			WriteError(w, r, rt.deps.Logger, domain.NotFound(
 				apiv3.CodeUnknownTeam,
 				"No team with this ID.",
@@ -3010,32 +3004,15 @@ func (rt *Router) handleUISetTeamContextTags(w http.ResponseWriter, r *http.Requ
 			))
 			return
 		}
-		WriteError(w, r, rt.deps.Logger, fmt.Errorf("update team %d context_tags: %w", teamID, err))
-		return
-	}
-	if stored == nil {
-		stored = []string{}
-	}
-
-	uid := actor.UserID
-	if err := rt.writeAuditLog(r.Context(), tx, now, &uid, "team.context_tags", "team", &teamID, map[string]any{
-		"organization_id": orgID,
-		"name":            teamName,
-		"context_tags":    stored,
-	}); err != nil {
-		WriteError(w, r, rt.deps.Logger, fmt.Errorf("audit team.context_tags: %w", err))
-		return
-	}
-	if err := tx.Commit(r.Context()); err != nil {
-		WriteError(w, r, rt.deps.Logger, fmt.Errorf("commit set team context tags tx: %w", err))
+		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
 
 	WriteJSON(w, http.StatusOK, map[string]any{
-		"id":              teamID,
-		"name":            teamName,
-		"organization_id": orgID,
-		"context_tags":    stored,
+		"id":              updated.ID,
+		"name":            updated.Name,
+		"organization_id": updated.OrganizationID,
+		"context_tags":    nonNilContextTags(updated.ContextTags),
 	})
 }
 

@@ -685,7 +685,7 @@ func (rt *Router) lookupThreadTeams(ctx context.Context, teamIDs []int64) map[in
 		return teams
 	}
 	rows, err := rt.deps.DB.Query(ctx, `
-		SELECT t.id, t.name, t.organization_id, COALESCE(o.name, ''), t.context_tags
+		SELECT t.id, t.name, t.organization_id, COALESCE(o.name, '')
 		FROM teams t
 		LEFT JOIN organizations o ON o.id = t.organization_id
 		WHERE t.id = ANY($1::bigint[])
@@ -696,12 +696,21 @@ func (rt *Router) lookupThreadTeams(ctx context.Context, teamIDs []int64) map[in
 	defer rows.Close()
 	for rows.Next() {
 		var m threadTeamMeta
-		if err := rows.Scan(&m.ID, &m.Name, &m.OrgID, &m.OrgName, &m.ContextTags); err == nil {
-			if m.ContextTags == nil {
-				m.ContextTags = []string{}
-			}
+		if err := rows.Scan(&m.ID, &m.Name, &m.OrgID, &m.OrgName); err == nil {
+			m.ContextTags = []string{}
 			teams[m.ID] = m
 		}
+	}
+	teamTags, tagErr := rt.loadTeamContextTagsByIDs(ctx, teamIDs)
+	if tagErr != nil {
+		if rt.deps.Logger != nil {
+			rt.deps.Logger.ErrorContext(ctx, "load thread team tags failed", "error", tagErr, "team_count", len(teamIDs))
+		}
+		return teams
+	}
+	for id, m := range teams {
+		m.ContextTags = nonNilContextTags(teamTags[id])
+		teams[id] = m
 	}
 	return teams
 }

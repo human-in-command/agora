@@ -2016,7 +2016,7 @@ export function contextFilterOverviewWindow(w, filter, teamCtx = null) {
 
   const effectiveThreads = teamTagsById.size
     ? rawThreads.map((t) => {
-      if (!t || (Array.isArray(t.context_tags) && t.context_tags.length > 0)) return t;
+      if (!t) return t;
       const sh = t.sharing || t.partage;
       const tid = t.team_id ?? (sh && sh.team && sh.team.id) ?? null;
       const teamTags = tid != null ? teamTagsById.get(tid) : null;

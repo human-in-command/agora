@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 
 const STATIC = fileURLToPath(new URL('../../web/', import.meta.url));
 const P = await import(STATIC + 'js/people-pure.js');
-const { setAppLanguage, tp } = await import(STATIC + 'js/i18n-pure.js');
+const { setAppLanguage, tn, tp } = await import(STATIC + 'js/i18n-pure.js');
 
 test('normalizePeopleTab defaults to teams and accepts members', () => {
   assert.equal(P.normalizePeopleTab('teams'), 'teams');
@@ -136,6 +136,7 @@ test('people.js removes agent-lending UI and wires 2-tab progressive disclosure 
   assert.match(js, /\/api\/v3\/ui\/teams\/\$\{team\.id\}/);
   assert.match(js, /\/api\/v3\/ui\/teams\/\$\{team\.id\}\/context-tags/);
   assert.match(js, /filterOrgByContext/);
+  assert.match(js, /formatHiddenPeopleNote/);
   assert.match(js, /agora:context-filter/);
   assert.match(js, /rp-ctx-tags/);
   assert.doesNotMatch(js, /people\.none_f/);
@@ -191,6 +192,21 @@ test('filterOrgByContext hides teams of the other context with their exclusive m
   assert.deepEqual(personal.org.members.map((m) => m.login), ['me', 'bob', 'guest1', 'shared', 'carol', 'dave', 'unassigned']);
   assert.equal(personal.hiddenMembers, 1);
   assert.deepEqual(personal.org.invitations.map((i) => i.id), [2, 3, 4]);
+});
+
+test('formatHiddenPeopleNote reports both hidden teams and hidden members in FR and EN', () => {
+  setAppLanguage('fr');
+  assert.equal(P.formatHiddenPeopleNote(0, 0, 'Pro', tn, tp), '');
+  assert.equal(P.formatHiddenPeopleNote(1, 0, 'Pro', tn, tp), ' · 1 équipe masquée (filtre Pro)');
+  assert.equal(P.formatHiddenPeopleNote(1, 2, 'Pro', tn, tp), ' · 1 équipe masquée, 2 membres masqués (filtre Pro)');
+  assert.equal(P.formatHiddenPeopleNote(2, 1, 'Perso', tn, tp), ' · 2 équipes masquées, 1 membre masqué (filtre Perso)');
+
+  setAppLanguage('en');
+  assert.equal(P.formatHiddenPeopleNote(0, 0, 'Work', tn, tp), '');
+  assert.equal(P.formatHiddenPeopleNote(1, 0, 'Work', tn, tp), ' · 1 team hidden (Work filter)');
+  assert.equal(P.formatHiddenPeopleNote(1, 2, 'Work', tn, tp), ' · 1 team hidden, 2 members hidden (Work filter)');
+  assert.equal(P.formatHiddenPeopleNote(2, 1, 'Personal', tn, tp), ' · 2 teams hidden, 1 member hidden (Personal filter)');
+  setAppLanguage('fr');
 });
 
 test('needsTeamBeforeInvite detects organizations with 0 teams', () => {
@@ -253,8 +269,11 @@ test('new Teams screen i18n keys exist in both FR and EN', () => {
     'people.team_delete_not_empty',
     'people.revoke',
     'people.close',
-    'people.context_hidden_one',
-    'people.context_hidden_many',
+    'people.context_hidden_teams_one',
+    'people.context_hidden_teams_many',
+    'people.context_hidden_members_one',
+    'people.context_hidden_members_many',
+    'people.context_hidden_filter',
     'people.context_hidden_empty',
   ];
   for (const lang of ['fr', 'en']) {

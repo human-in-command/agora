@@ -144,27 +144,16 @@ func MergeContextTags(targetTags, sourceTags []string) []string {
 	return ThreadContextTags([][]string{targetTags, sourceTags})
 }
 
-// ThreadContextTagsWithTeam combines the context tags derived from a thread's projects
-// with the explicit context tags of its team. An untagged team adds nothing; a tagged
-// team contributes its labels even when the thread has no classified project, yielding
-// the sorted union of valid tags.
+// ThreadContextTagsWithTeam resolves a thread's work/personal tags when it belongs to a
+// team: when the team carries at least one valid tag, the team's labels take precedence
+// so hiding a team hides all of its threads regardless of which projects participated;
+// an untagged team leaves the project-derived rule (`ThreadContextTags`) unchanged.
 func ThreadContextTagsWithTeam(projectTags [][]string, teamTags []string) []string {
-	seen := map[string]bool{}
-	for _, t := range ThreadContextTags(projectTags) {
-		seen[t] = true
+	teamValid := ThreadContextTags([][]string{teamTags})
+	if len(teamValid) > 0 {
+		return teamValid
 	}
-	for _, raw := range teamTags {
-		t := strings.ToLower(strings.TrimSpace(raw))
-		if t == ContextTagWork || t == ContextTagPersonal {
-			seen[t] = true
-		}
-	}
-	out := make([]string, 0, len(seen))
-	for t := range seen {
-		out = append(out, t)
-	}
-	sort.Strings(out)
-	return out
+	return ThreadContextTags(projectTags)
 }
 
 // ForeignSessionContextTags derives work/personal context tags for a foreign (teammate)

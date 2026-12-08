@@ -42,6 +42,7 @@ type Dependencies struct {
 	Incidents        *app.IncidentService
 	Conduct          ports.ConductRepository
 	PublicAgentNames ports.PublicAgentNameResolver
+	TeamContexts     ports.TeamContextRepository
 	EventBus         ports.EventBus
 	Ephemeral        ports.EphemeralStore
 

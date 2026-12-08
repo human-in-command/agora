@@ -480,12 +480,13 @@ func TestThreadContextTagsWithTeam(t *testing.T) {
 		{"work project, untagged team adds nothing", [][]string{{"work"}}, []string{}, []string{"work"}},
 		{"personal project, nil team adds nothing", [][]string{{"personal"}}, nil, []string{"personal"}},
 		{"work project, work team", [][]string{{"work"}}, []string{"work"}, []string{"work"}},
-		{"work project, personal team union", [][]string{{"work"}}, []string{"personal"}, []string{"personal", "work"}},
-		{"personal project, dual team", [][]string{{"personal"}}, []string{"personal", "work"}, []string{"personal", "work"}},
+		{"work project, personal team takes precedence", [][]string{{"work"}}, []string{"personal"}, []string{"personal"}},
+		{"personal project, work team takes precedence", [][]string{{"personal"}}, []string{"work"}, []string{"work"}},
+		{"personal project, dual team takes precedence", [][]string{{"personal"}}, []string{"personal", "work"}, []string{"personal", "work"}},
 		{"untagged project does not erase tagged team", [][]string{{}}, []string{"personal"}, []string{"personal"}},
-		{"work plus untagged project plus personal team", [][]string{{"work"}, {}}, []string{"personal"}, []string{"personal", "work"}},
+		{"work plus untagged project, personal team takes precedence", [][]string{{"work"}, {}}, []string{"personal"}, []string{"personal"}},
 		{"untagged project, untagged team", [][]string{{}}, []string{}, []string{}},
-		{"unknown team tag ignored", [][]string{{"work"}}, []string{"hobby"}, []string{"work"}},
+		{"unknown team tag falls back to project rule", [][]string{{"work"}}, []string{"hobby"}, []string{"work"}},
 		{"team tag case, spaces and dedup", nil, []string{" Personal ", "personal"}, []string{"personal"}},
 	}
 	for _, tc := range cases {

@@ -4,7 +4,29 @@ import (
 	"context"
 
 	"agora/server/internal/domain"
+	"agora/server/internal/ports"
 )
+
+func (rt *Router) teamContexts() ports.TeamContextRepository {
+	if rt.deps.TeamContexts != nil {
+		return rt.deps.TeamContexts
+	}
+	if rt.deps.UI != nil {
+		return rt.deps.UI.TeamContexts()
+	}
+	return nil
+}
+
+func (rt *Router) loadTeamContextTagsByIDs(ctx context.Context, teamIDs []int64) (map[int64][]string, error) {
+	if len(teamIDs) == 0 {
+		return map[int64][]string{}, nil
+	}
+	tc := rt.teamContexts()
+	if tc == nil {
+		return map[int64][]string{}, nil
+	}
+	return tc.TeamContextTagsByIDs(ctx, teamIDs)
+}
 
 // threadContext is what the work/personal context filter needs to know about a thread,
 // derived at read time (nothing is stored): the projects its sessions worked in, the
@@ -82,21 +104,15 @@ func (rt *Router) loadThreadContexts(ctx context.Context, userID int64, threadID
 		}
 	}
 
-	teamTags := make(map[int64][]string)
-	if rows, err := rt.deps.DB.Query(ctx, `
-		SELECT t.id, tm.context_tags
-		FROM threads t
-		JOIN teams tm ON tm.id = t.team_id
-		WHERE t.id = ANY($1::bigint[])
-		  AND t.team_id IS NOT NULL
-	`, threadIDs); err == nil {
-		defer rows.Close()
-		for rows.Next() {
-			var tid int64
-			var tags []string
-			if err := rows.Scan(&tid, &tags); err == nil && len(tags) > 0 {
-				teamTags[tid] = tags
+	var teamTags map[int64][]string
+	if tc := rt.teamContexts(); tc != nil {
+		var err error
+		teamTags, err = tc.ThreadTeamContextTags(ctx, threadIDs)
+		if err != nil {
+			if rt.deps.Logger != nil {
+				rt.deps.Logger.ErrorContext(ctx, "load thread team context tags failed", "error", err, "user_id", userID, "thread_count", len(threadIDs))
 			}
+			teamTags = nil
 		}
 	}
 

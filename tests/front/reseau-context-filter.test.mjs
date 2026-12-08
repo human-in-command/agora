@@ -33,7 +33,7 @@ const threads = [
   THR(5, ['personal'], { my_wakeup: true }),
 ];
 
-test('Pro + Perso: everything stays, nothing counted hidden', () => {
+test('All (both): everything stays, nothing counted hidden', () => {
   const r = R.contextFilterWindow(sessions, threads, C.filterForMode('both'));
   assert.equal(r.sessions, sessions);
   assert.equal(r.threads, threads);
@@ -295,7 +295,7 @@ test('contextFilterOverview hides personal-tagged team completely: perimeter, te
       ],
       threads: [
         THR(1, ['work'], { messages: 1, series: [1, 0] }),
-        THR(20, [], {
+        THR(20, ['work'], {
           messages: 3, series: [1, 2], team_id: 7,
           sharing: { team: { id: 7, name: 'Home Team', context_tags: ['personal'] } },
           sessions: [{ code: 'ext2', messages: 2 }],
@@ -343,7 +343,7 @@ test('contextFilterOverview hides personal-tagged team completely: perimeter, te
   assert.deepEqual(workOv.window.sessions[0].liaisons, [],
     'hidden personal team liaison badge is pruned from kept own session w1');
   assert.deepEqual(workOv.window.threads.map((t) => t.id), [1],
-    'personal team thread 20 vanishes even when thread.context_tags was empty');
+    'personal team thread 20 vanishes because the team label takes precedence over project tags');
   assert.deepEqual(workOv.window.guests, [],
     'gateway contact on hidden team thread vanishes');
   assert.deepEqual(workOv.liaisons, [],
