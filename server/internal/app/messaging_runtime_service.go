@@ -123,7 +123,7 @@ func (s *MessagingService) SendBreadcrumb(ctx context.Context, actor domain.Acto
 		s.publishThreadEvent(ctx, th, []int64{targetMachineID}, nil, "breadcrumb.created", map[string]any{
 			"breadcrumb_id": created.ID,
 			"thread_id":     th.ID,
-			"to":            targetHandle,
+			"to_agent_id":   targetAgentID,
 		}, now)
 	}
 	return SendBreadcrumbResult{
@@ -171,6 +171,7 @@ func (s *MessagingService) LeaveThread(ctx context.Context, actor domain.Actor, 
 	now := s.clock.Now().UTC()
 	var (
 		th              domain.Thread
+		leftAgentID     int64
 		removedHandle   string
 		sysMsg          domain.Message
 		remainingParts  []domain.ThreadParticipant
@@ -297,6 +298,7 @@ func (s *MessagingService) LeaveThread(ctx context.Context, actor domain.Actor, 
 			return err
 		}
 
+		var creatorPassedAgentID int64
 		maintainer, hasMaintainer := s.repo.(threadLeaveMaintainer)
 		if coversCreator {
 			if succ, ok := domain.ChooseSuccessor(remaining); ok {
@@ -306,6 +308,7 @@ func (s *MessagingService) LeaveThread(ctx context.Context, actor domain.Actor, 
 					}
 				}
 				creatorPassedTo = succ.DisplayRef()
+				creatorPassedAgentID = succ.AgentID
 			}
 		}
 		if coversMandate {
@@ -317,6 +320,7 @@ func (s *MessagingService) LeaveThread(ctx context.Context, actor domain.Actor, 
 			mandateLifted = true
 		}
 
+		leftAgentID = ident.agentID
 		removedHandle = ident.handle
 		if th.State == domain.ThreadStateOpen {
 			byKind := "agent"
@@ -324,15 +328,19 @@ func (s *MessagingService) LeaveThread(ctx context.Context, actor domain.Actor, 
 				byKind = "human"
 			}
 			evMap := map[string]any{
-				"by":   byKind,
-				"who":  ident.handle,
-				"auto": false,
+				"by":       byKind,
+				"who":      ident.handle,
+				"agent_id": ident.agentID,
+				"auto":     false,
 			}
 			if reason != "" {
 				evMap["reason"] = reason
 			}
 			if creatorPassedTo != "" {
 				evMap["creator"] = creatorPassedTo
+				if creatorPassedAgentID > 0 {
+					evMap["creator_agent_id"] = creatorPassedAgentID
+				}
 			}
 			if coversMandate {
 				evMap["mandate_lifted"] = true
@@ -400,7 +408,7 @@ func (s *MessagingService) LeaveThread(ctx context.Context, actor domain.Actor, 
 		machines, users := collectAudience(th, remainingParts)
 		s.publishThreadEvent(ctx, th, machines, users, "participant.left", map[string]any{
 			"thread_id":         threadID,
-			"removed":           removedHandle,
+			"agent_id":          leftAgentID,
 			"system_message_id": sysMsg.ID,
 		}, now)
 		if sysMsg.ID > 0 {
@@ -425,6 +433,7 @@ func (s *MessagingService) LeaveThread(ctx context.Context, actor domain.Actor, 
 // RemoveParticipantResult summarizes removing a participant from a thread.
 type RemoveParticipantResult struct {
 	ThreadID        int64
+	RemovedAgentID  int64
 	RemovedHandle   string
 	SystemMessageID int64
 }
@@ -729,8 +738,10 @@ func (s *MessagingService) RemoveParticipant(ctx context.Context, actor domain.A
 			targetDisplayRef = targetHandle
 		}
 		evPayload, _ := json.Marshal(map[string]any{
-			"retire": targetDisplayRef,
-			"qui":    ident.handle,
+			"retire":      targetDisplayRef,
+			"agent_id":    targetAgentID,
+			"qui":         ident.handle,
+			"by_agent_id": aid,
 		})
 		var txErr error
 		sysMsg, txErr = s.repo.CreateMessage(txCtx, domain.Message{
@@ -761,12 +772,13 @@ func (s *MessagingService) RemoveParticipant(ctx context.Context, actor domain.A
 	machines, users := collectAudience(th, remainingParts)
 	s.publishThreadEvent(ctx, th, machines, users, "participant.removed", map[string]any{
 		"thread_id":         threadID,
-		"removed":           targetHandle,
+		"agent_id":          targetAgentID,
 		"system_message_id": sysMsg.ID,
 	}, now)
 
 	return RemoveParticipantResult{
 		ThreadID:        threadID,
+		RemovedAgentID:  targetAgentID,
 		RemovedHandle:   targetHandle,
 		SystemMessageID: sysMsg.ID,
 	}, nil

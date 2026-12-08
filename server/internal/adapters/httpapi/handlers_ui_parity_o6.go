@@ -201,6 +201,7 @@ func (rt *Router) announceWithdrawals(ctx context.Context, tx pgx.Tx, now time.T
 		}
 		evData, _ := json.Marshal(map[string]any{
 			"agent":          agentName,
+			"agent_id":       p.agentID,
 			"team":           teamName,
 			"withdrawn_by":   byLabel,
 			"mandate_lifted": liftMandate,

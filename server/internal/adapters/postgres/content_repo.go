@@ -2370,7 +2370,8 @@ func (r *ContentRepo) ListGatewayMessages(ctx context.Context, threadID int64, s
 				ELSE COALESCE(NULLIF(s.role, ''), a.name)
 			END,
 			COALESCE(msg.event, ''),
-			msg.event_data
+			msg.event_data,
+			COALESCE(msg.caused_by_agent, 0)
 		FROM messages msg
 		LEFT JOIN agents a ON a.id = msg.author_agent
 		LEFT JOIN machines m ON m.id = a.machine_id
@@ -2387,7 +2388,6 @@ func (r *ContentRepo) ListGatewayMessages(ctx context.Context, threadID int64, s
 	if err != nil {
 		return nil, fmt.Errorf("list gateway messages for thread %d: %w", threadID, err)
 	}
-	defer rows.Close()
 
 	type gwRowMeta struct {
 		idx       int
@@ -2396,17 +2396,23 @@ func (r *ContentRepo) ListGatewayMessages(ctx context.Context, threadID int64, s
 		ownerName string
 		sessRole  string
 	}
-	var out []ports.GatewayMessageRow
-	var agentMetas []gwRowMeta
-	var agentIDs []int64
+	var (
+		out         []ports.GatewayMessageRow
+		agentMetas  []gwRowMeta
+		agentIDs    []int64
+		sysIdxs     []int
+		sysAgentIDs []int64
+		sysHandles  []string
+	)
 	for rows.Next() {
 		var (
-			row       ports.GatewayMessageRow
-			agentID   int64
-			agentType string
-			ownerName string
-			sessRole  string
-			evtRaw    []byte
+			row           ports.GatewayMessageRow
+			agentID       int64
+			agentType     string
+			ownerName     string
+			sessRole      string
+			evtRaw        []byte
+			causedByAgent int64
 		)
 		if err := rows.Scan(
 			&row.Message.ID,
@@ -2422,7 +2428,9 @@ func (r *ContentRepo) ListGatewayMessages(ctx context.Context, threadID int64, s
 			&row.Message.AuthorHandle,
 			&row.Event,
 			&evtRaw,
+			&causedByAgent,
 		); err != nil {
+			rows.Close()
 			return nil, fmt.Errorf("scan gateway message: %w", err)
 		}
 		if len(evtRaw) > 0 {
@@ -2443,7 +2451,17 @@ func (r *ContentRepo) ListGatewayMessages(ctx context.Context, threadID int64, s
 			})
 			agentIDs = append(agentIDs, agentID)
 		}
+		if row.Message.Kind == domain.MessageKindSystem || row.Message.Kind == "systeme" {
+			sysIdxs = append(sysIdxs, idx)
+			if causedByAgent > 0 {
+				sysAgentIDs = append(sysAgentIDs, causedByAgent)
+			}
+			eIDs, eHandles := domain.ExtractSystemEventAgentRefs(evtRaw, row.Message.Content)
+			sysAgentIDs = append(sysAgentIDs, eIDs...)
+			sysHandles = append(sysHandles, eHandles...)
+		}
 	}
+	rows.Close()
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
@@ -2461,6 +2479,13 @@ func (r *ContentRepo) ListGatewayMessages(ctx context.Context, threadID int64, s
 			}
 			out[meta.idx].Message.Author = pub
 			out[meta.idx].Message.AuthorHandle = pub
+		}
+	}
+	if len(sysIdxs) > 0 {
+		if masks := resolveForeignAgentMasksForSystemMessages(ctx, q, 0, true, sysAgentIDs, sysHandles); len(masks) > 0 {
+			for _, idx := range sysIdxs {
+				out[idx].Message.Content = domain.SanitizeSystemText(out[idx].Message.Content, masks)
+			}
 		}
 	}
 	return out, nil

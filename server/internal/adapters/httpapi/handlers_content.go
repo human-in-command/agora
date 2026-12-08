@@ -3932,7 +3932,7 @@ func (rt *Router) maskActorIdentitiesForViewer(ctx context.Context, viewerUserID
 	if len(ids) == 0 {
 		return
 	}
-	agentsMap, _ := rt.lookupAgentIdentities(ctx, ids, nil)
+	agentsMap, _ := rt.lookupAgentIdentities(ctx, viewerUserID, ids, nil)
 	for _, a := range targets {
 		if a == nil || a.AgentID <= 0 {
 			continue

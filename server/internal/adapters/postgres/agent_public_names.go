@@ -3,10 +3,24 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"agora/server/internal/domain"
+	"agora/server/internal/ports"
 )
+
+var _ ports.PublicAgentNameResolver = (*MessagingRepo)(nil)
+
+// ResolvePublicAgentNames implements ports.PublicAgentNameResolver as the
+// single PostgreSQL-backed batch resolver shared by repositories and HTTP handlers.
+func (r *MessagingRepo) ResolvePublicAgentNames(
+	ctx context.Context,
+	agentIDs []int64,
+	sessionByAgent map[int64]int64,
+) map[int64]domain.PublicAgentName {
+	return resolvePublicAgentNames(ctx, QuerierFromContext(ctx, r.pool), agentIDs, sessionByAgent)
+}
 
 type publicAgentSeed struct {
 	agentID   int64
@@ -318,4 +332,116 @@ func dedupePositiveIDs(ids []int64) []int64 {
 		out = append(out, id)
 	}
 	return out
+}
+
+func dedupeStrings(vals []string) []string {
+	seen := make(map[string]struct{}, len(vals))
+	out := make([]string, 0, len(vals))
+	for _, v := range vals {
+		v = strings.TrimSpace(v)
+		if v == "" {
+			continue
+		}
+		if _, ok := seen[v]; ok {
+			continue
+		}
+		seen[v] = struct{}{}
+		out = append(out, v)
+	}
+	return out
+}
+
+// resolveForeignAgentMasksForSystemMessages resolves text masks for foreign
+// non-human, non-guest agents referenced by system messages (by agent ID or by
+// legacy handle), resolving public names ONLY for foreign agents.
+// When foreignAll is true (e.g. guest gateway view), every non-human non-guest
+// agent is treated as foreign.
+func resolveForeignAgentMasksForSystemMessages(
+	ctx context.Context,
+	q Querier,
+	viewerUserID int64,
+	foreignAll bool,
+	agentIDs []int64,
+	handles []string,
+) []domain.AgentTextMask {
+	if q == nil || (!foreignAll && viewerUserID <= 0) {
+		return nil
+	}
+	uIDs := dedupePositiveIDs(agentIDs)
+	uHandles := dedupeStrings(handles)
+	if len(uIDs) == 0 && len(uHandles) == 0 {
+		return nil
+	}
+	rows, err := q.Query(ctx, `
+		SELECT a.id, a.name, m.name, COALESCE(a.agent_type, ''),
+		       COALESCE(a.user_id, m.owner_user_id, 0),
+		       COALESCE(NULLIF(ou.display_name, ''), ou.login, '')
+		FROM agents a
+		JOIN machines m ON m.id = a.machine_id
+		LEFT JOIN users ou ON ou.id = COALESCE(a.user_id, m.owner_user_id)
+		WHERE (array_length($1::bigint[], 1) IS NOT NULL AND a.id = ANY($1::bigint[]))
+		   OR (array_length($2::text[], 1) IS NOT NULL AND (a.name || '@' || m.name) = ANY($2::text[]))
+	`, uIDs, uHandles)
+	if err != nil {
+		return nil
+	}
+	type foreignCand struct {
+		agentID   int64
+		name      string
+		handle    string
+		agentType string
+		ownerName string
+	}
+	var cands []foreignCand
+	var foreignIDs []int64
+	for rows.Next() {
+		var (
+			id        int64
+			name      string
+			mach      string
+			agentType string
+			ownerID   int64
+			ownerName string
+		)
+		if rows.Scan(&id, &name, &mach, &agentType, &ownerID, &ownerName) != nil {
+			continue
+		}
+		if domain.IsHumanAgentType(agentType) || domain.IsGuestAgentType(agentType) || strings.EqualFold(mach, "gateway") {
+			continue
+		}
+		if !foreignAll && (ownerID <= 0 || ownerID == viewerUserID) {
+			continue
+		}
+		cands = append(cands, foreignCand{
+			agentID:   id,
+			name:      name,
+			handle:    name + "@" + mach,
+			agentType: agentType,
+			ownerName: ownerName,
+		})
+		foreignIDs = append(foreignIDs, id)
+	}
+	rows.Close()
+	if len(cands) == 0 {
+		return nil
+	}
+	pubNames := resolvePublicAgentNames(ctx, q, foreignIDs, nil)
+	masks := make([]domain.AgentTextMask, 0, len(cands))
+	for _, c := range cands {
+		pub := ""
+		if pn, ok := pubNames[c.agentID]; ok && strings.TrimSpace(pn.Name) != "" {
+			pub = pn.Name
+		} else {
+			pub = domain.ResolvePublicAgentName(domain.PublicAgentNameInput{
+				OwnerDisplayName: c.ownerName,
+				AgentType:        c.agentType,
+			}).Name
+		}
+		masks = append(masks, domain.AgentTextMask{
+			Handle:     c.handle,
+			Name:       c.name,
+			PublicName: pub,
+		})
+	}
+	return masks
 }

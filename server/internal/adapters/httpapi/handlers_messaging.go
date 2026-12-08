@@ -138,9 +138,10 @@ func (rt *Router) handleRemoveParticipant(w http.ResponseWriter, r *http.Request
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	removedVal := rt.maskAgentHandleForViewer(r.Context(), actor.UserID, res.RemovedAgentID, res.RemovedHandle)
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"thread_id":         res.ThreadID,
-		"removed":           res.RemovedHandle,
+		"removed":           removedVal,
 		"system_message_id": res.SystemMessageID,
 	})
 }
@@ -165,12 +166,13 @@ func (rt *Router) handleSendBreadcrumb(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	toVal := rt.maskAgentHandleForViewer(r.Context(), actor.UserID, res.Breadcrumb.ToAgent, res.ToHandle)
 	WriteJSON(w, http.StatusCreated, map[string]any{
 		"id":         res.Breadcrumb.ID,
 		"kind":       res.Breadcrumb.Kind,
 		"line":       res.Breadcrumb.Line,
 		"thread_id":  res.Breadcrumb.ThreadID,
-		"to":         res.ToHandle,
+		"to":         toVal,
 		"created_at": res.Breadcrumb.CreatedAt.UTC().Format(time.RFC3339Nano),
 	})
 }
@@ -455,6 +457,13 @@ func (rt *Router) handleInviteParticipant(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if res.Offline {
+		warning := res.Warning
+		if res.OfflineTargetAgentID > 0 && res.OfflineTargetHandle != "" {
+			maskedTarget := rt.maskAgentHandleForViewer(r.Context(), actor.UserID, res.OfflineTargetAgentID, res.OfflineTargetHandle)
+			if maskedTarget != res.OfflineTargetHandle {
+				warning = strings.ReplaceAll(warning, res.OfflineTargetHandle, maskedTarget)
+			}
+		}
 		WriteJSON(w, http.StatusAccepted, map[string]any{
 			"added":              false,
 			"pending_invitation": true,
@@ -462,7 +471,7 @@ func (rt *Router) handleInviteParticipant(w http.ResponseWriter, r *http.Request
 			"invitation_id":      res.OfflineInvitationID,
 			"thread_id":          threadID,
 			"expires_at":         res.OfflineExpiresAt.UTC().Format(time.RFC3339),
-			"warning":            res.Warning,
+			"warning":            warning,
 			"thread":             rt.threadToJSONForViewer(r.Context(), res.Thread, actor.UserID),
 		})
 		return
@@ -600,7 +609,7 @@ func (rt *Router) singleMessageToJSONForViewer(ctx context.Context, msg domain.M
 	var aMap map[int64]agentIdentityRow
 	var sMap map[int64]sessionRuntimeRow
 	if rt.deps.DB != nil && len(aIDs) > 0 {
-		aMap, sMap = rt.lookupAgentIdentities(ctx, aIDs, sIDs)
+		aMap, sMap = rt.lookupAgentIdentities(ctx, actor.UserID, aIDs, sIDs)
 	}
 	return messageToJSONForViewer(msg, actor, aMap, sMap, "")
 }
@@ -617,7 +626,7 @@ func (rt *Router) recipientsStatusToJSONForViewer(ctx context.Context, list []do
 	}
 	var idents map[int64]agentIdentityRow
 	if rt.deps.DB != nil && len(ids) > 0 {
-		idents, _ = rt.lookupAgentIdentities(ctx, ids, nil)
+		idents, _ = rt.lookupAgentIdentities(ctx, viewerUserID, ids, nil)
 	}
 	out := make([]map[string]any, 0, len(list))
 	for _, r := range list {
@@ -843,7 +852,7 @@ func (rt *Router) handleListThreadRequests(w http.ResponseWriter, r *http.Reques
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	agentsMap, sessMap := rt.lookupMessageIdentities(r.Context(), page.Items)
+	agentsMap, sessMap := rt.lookupMessageIdentities(r.Context(), actor.UserID, page.Items)
 	teamName := rt.lookupThreadTeamNames(r.Context(), []int64{threadID})[threadID]
 	items := make([]map[string]any, 0, len(page.Items))
 	for _, m := range page.Items {
@@ -888,7 +897,7 @@ func (rt *Router) handleListMyRequests(w http.ResponseWriter, r *http.Request) {
 		msgs = append(msgs, entry.Message)
 		tids = append(tids, entry.Message.ThreadID)
 	}
-	agentsMap, sessMap := rt.lookupMessageIdentities(r.Context(), msgs)
+	agentsMap, sessMap := rt.lookupMessageIdentities(r.Context(), actor.UserID, msgs)
 	teamNames := rt.lookupThreadTeamNames(r.Context(), tids)
 
 	items := make([]map[string]any, 0, len(page.Items))
@@ -985,7 +994,7 @@ func (rt *Router) handleUpdateRequestStatus(w http.ResponseWriter, r *http.Reque
 			rsAgentIDs = append(rsAgentIDs, rs.AgentID)
 		}
 	}
-	agentsMap, _ := rt.lookupAgentIdentities(r.Context(), rsAgentIDs, nil)
+	agentsMap, _ := rt.lookupAgentIdentities(r.Context(), actor.UserID, rsAgentIDs, nil)
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"request_id": res.RequestID,
 		"thread_id":  res.ThreadID,
@@ -1356,7 +1365,7 @@ func (rt *Router) threadToJSONForViewer(ctx context.Context, d domain.ThreadDeta
 			agentIDs = append(agentIDs, p.AgentID)
 		}
 	}
-	agentsMap, _ := rt.lookupAgentIdentities(ctx, agentIDs, nil)
+	agentsMap, _ := rt.lookupAgentIdentities(ctx, viewerUserID, agentIDs, nil)
 	var teamAvailRefs map[int64]string
 	if d.TeamID != nil && *d.TeamID > 0 {
 		teamAvailRefs = rt.lookupAgentAvailabilityRefs(ctx, *d.TeamID, agentIDs)
@@ -1434,7 +1443,7 @@ func (rt *Router) participantToJSONForViewer(ctx context.Context, p domain.Threa
 	var agentsMap map[int64]agentIdentityRow
 	var teamAvailRefs map[int64]string
 	if isForeignOwner(viewerUserID, p.OwnerUserID) && !isHumanAgentType(p.AgentType) && p.AgentID > 0 {
-		agentsMap, _ = rt.lookupAgentIdentities(ctx, []int64{p.AgentID}, nil)
+		agentsMap, _ = rt.lookupAgentIdentities(ctx, viewerUserID, []int64{p.AgentID}, nil)
 		if teamID > 0 {
 			teamAvailRefs = rt.lookupAgentAvailabilityRefs(ctx, teamID, []int64{p.AgentID})
 		}
@@ -1451,7 +1460,11 @@ func participantToJSONForViewer(p domain.ThreadParticipant, viewerUserID int64) 
 }
 
 func participantToJSONWithIdentity(p domain.ThreadParticipant, viewerUserID int64, agentsMap map[int64]agentIdentityRow, teamAvailRefs map[int64]string) map[string]any {
-	foreignAgent := isForeignOwner(viewerUserID, p.OwnerUserID) && !isHumanAgentType(p.AgentType) && !domain.IsGuestAgentType(p.AgentType)
+	isForeign := isForeignOwner(viewerUserID, p.OwnerUserID)
+	isHuman := isHumanAgentType(p.AgentType)
+	isGuest := domain.IsGuestAgentType(p.AgentType)
+	foreignMask := isForeign && !isHuman
+	foreignAgent := foreignMask && !isGuest
 	var handleVal any = p.Handle()
 	var refVal any = p.Ref()
 	var machineVal any = p.MachineName
@@ -1459,21 +1472,30 @@ func participantToJSONWithIdentity(p domain.ThreadParticipant, viewerUserID int6
 	nameVal := p.AgentName
 	var pubSrc any
 	var ownerDisp any
-	if foreignAgent {
-		handleVal = nil
+	if isForeign {
 		machineVal = nil
+	}
+	if foreignMask {
+		handleVal = nil
 		sessCodeVal = nil
-		refVal = publicAgentRef(teamAvailRefs, p.AgentID)
-		if ident, ok := agentsMap[p.AgentID]; ok {
-			nameVal = ident.publicNameForForeign()
-			pubSrc = ident.publicNameSourceForForeign()
-			if ident.OwnerDisplayName != "" {
-				ownerDisp = ident.OwnerDisplayName
+		if foreignAgent {
+			refVal = publicAgentRef(teamAvailRefs, p.AgentID)
+			if ident, ok := agentsMap[p.AgentID]; ok {
+				nameVal = ident.publicNameForForeign()
+				pubSrc = ident.publicNameSourceForForeign()
+				if ident.OwnerDisplayName != "" {
+					ownerDisp = ident.OwnerDisplayName
+				}
+			} else {
+				pn := domain.ResolvePublicAgentName(domain.PublicAgentNameInput{AgentType: p.AgentType})
+				nameVal = pn.Name
+				pubSrc = pn.Source
 			}
 		} else {
-			pn := domain.ResolvePublicAgentName(domain.PublicAgentNameInput{AgentType: p.AgentType})
-			nameVal = pn.Name
-			pubSrc = pn.Source
+			if ident, ok := agentsMap[p.AgentID]; ok && ident.DisplayName != "" {
+				nameVal = ident.DisplayName
+			}
+			refVal = nameVal
 		}
 	}
 	out := map[string]any{
@@ -1491,11 +1513,13 @@ func participantToJSONWithIdentity(p domain.ThreadParticipant, viewerUserID int6
 		"joined_at":    p.JoinedAt.UTC().Format(time.RFC3339Nano),
 		"reads_from":   p.ReadsFrom,
 	}
-	if foreignAgent {
-		out["display_name"] = nameVal
-		out["public_name_source"] = pubSrc
-		if ownerDisp != nil {
-			out["owner_display_name"] = ownerDisp
+	if foreignMask {
+		if foreignAgent {
+			out["display_name"] = nameVal
+			out["public_name_source"] = pubSrc
+			if ownerDisp != nil {
+				out["owner_display_name"] = ownerDisp
+			}
 		}
 		out["external"] = true
 		out["externe"] = true
@@ -1503,18 +1527,32 @@ func participantToJSONWithIdentity(p domain.ThreadParticipant, viewerUserID int6
 	return out
 }
 
-func (rt *Router) lookupMessageIdentities(ctx context.Context, msgs []domain.Message) (map[int64]agentIdentityRow, map[int64]sessionRuntimeRow) {
+func (rt *Router) lookupMessageIdentities(ctx context.Context, viewerUserID int64, msgs []domain.Message) (map[int64]agentIdentityRow, map[int64]sessionRuntimeRow) {
 	if len(msgs) == 0 {
 		return nil, nil
 	}
 	agentSet := make(map[int64]struct{})
 	sessSet := make(map[int64]struct{})
+	var sysHandles []string
 	for _, m := range msgs {
 		if m.AuthorAgent != nil && *m.AuthorAgent > 0 {
 			agentSet[*m.AuthorAgent] = struct{}{}
 		}
 		if m.AuthorSession != nil && *m.AuthorSession > 0 {
 			sessSet[*m.AuthorSession] = struct{}{}
+		}
+		if m.CausedByAgent != nil && *m.CausedByAgent > 0 {
+			agentSet[*m.CausedByAgent] = struct{}{}
+		}
+		if m.CausedBySession != nil && *m.CausedBySession > 0 {
+			sessSet[*m.CausedBySession] = struct{}{}
+		}
+		if m.Kind == domain.MessageKindSystem {
+			eIDs, eHandles := domain.ExtractSystemEventAgentRefs(m.EventData, m.Content)
+			for _, id := range eIDs {
+				agentSet[id] = struct{}{}
+			}
+			sysHandles = append(sysHandles, eHandles...)
 		}
 		for _, rs := range m.RequestStatuses {
 			if rs.AgentID > 0 {
@@ -1527,6 +1565,11 @@ func (rt *Router) lookupMessageIdentities(ctx context.Context, msgs []domain.Mes
 			}
 		}
 	}
+	if len(sysHandles) > 0 {
+		for _, id := range rt.lookupAgentIDsByHandles(ctx, sysHandles) {
+			agentSet[id] = struct{}{}
+		}
+	}
 	agentIDs := make([]int64, 0, len(agentSet))
 	for id := range agentSet {
 		agentIDs = append(agentIDs, id)
@@ -1535,7 +1578,7 @@ func (rt *Router) lookupMessageIdentities(ctx context.Context, msgs []domain.Mes
 	for id := range sessSet {
 		sessIDs = append(sessIDs, id)
 	}
-	return rt.lookupAgentIdentities(ctx, agentIDs, sessIDs)
+	return rt.lookupAgentIdentities(ctx, viewerUserID, agentIDs, sessIDs)
 }
 
 func (rt *Router) lookupThreadTeamNames(ctx context.Context, threadIDs []int64) map[int64]string {

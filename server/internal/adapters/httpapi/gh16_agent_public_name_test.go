@@ -69,9 +69,10 @@ func TestGH16_HideFolderNameInPublicAgentNamesPG17(t *testing.T) {
 		Content:       contentSvc,
 		Orchestration: orchSvc,
 		Projects:      projSvc,
-		UI:            uiSvc,
-		EventBus:      bus,
-		Ephemeral:     ephemeral,
+		UI:               uiSvc,
+		PublicAgentNames: msgRepo,
+		EventBus:         bus,
+		Ephemeral:        ephemeral,
 	})
 	srv := httptest.NewServer(router)
 	t.Cleanup(srv.Close)
@@ -613,7 +614,166 @@ func TestGH16_HideFolderNameInPublicAgentNamesPG17(t *testing.T) {
 		}
 	})
 
-	// --- 5. SSE invariant: team/thread event bus payloads never carry raw agent names ---
+	// --- 5. Review regressions: system messages (departed/removed), delivery, gateway, action responses, guest masking ---
+	t.Run("SystemMessagesDeliveryGatewayAndActionResponses", func(t *testing.T) {
+		// 5a. Breadcrumb response to foreign actor masks "to".
+		rBC, bcBody, rawBC := doJSON(http.MethodPost, "/api/v3/breadcrumbs", map[string]any{
+			"to":        fmt.Sprintf("agent:%d", aliceFallbackAgentID),
+			"thread_id": sharedTID,
+			"line":      "Quick ping about Q2 rollout.",
+		}, hdrBob)
+		if rBC.StatusCode != http.StatusCreated {
+			t.Fatalf("bob breadcrumb to foreign agent:<id>: status=%d body=%s", rBC.StatusCode, rawBC)
+		}
+		assertNoAliceLeak(t, "POST /api/v3/breadcrumbs response", rawBC)
+		if bcBody["to"] != wantFallbackPublic {
+			t.Errorf("breadcrumb to = %v, want %q", bcBody["to"], wantFallbackPublic)
+		}
+
+		// 5b. Offline invitation warning via dispo:<n> masks target handle.
+		var aliceOfflineAgentID int64
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO agents (machine_id, name, agent_type, repo, created_at, last_seen_at)
+			VALUES ($1, 'secret-offline-codex', 'codex', 'secret-offline', $2, $2) RETURNING id
+		`, machAlice, now).Scan(&aliceOfflineAgentID); err != nil {
+			t.Fatalf("seed aliceOfflineAgent: %v", err)
+		}
+		var availOfflineID int64
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO availabilities (agent_id, team_id, direction, granted_by, granted_at)
+			VALUES ($1, $2, 'both', $3, $4) RETURNING id
+		`, aliceOfflineAgentID, teamID, aliceID, now).Scan(&availOfflineID); err != nil {
+			t.Fatalf("seed availOffline: %v", err)
+		}
+		rOff, offBody, rawOff := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/participants", otherTID), map[string]any{
+			"agent": fmt.Sprintf("dispo:%d", availOfflineID),
+		}, hdrBob)
+		if rOff.StatusCode != http.StatusAccepted {
+			t.Fatalf("offline invite via dispo:<n>: status=%d body=%s", rOff.StatusCode, rawOff)
+		}
+		assertNoAliceLeak(t, "offline invite response", rawOff)
+		if strings.Contains(rawOff, "secret-offline") {
+			t.Errorf("SECURITY LEAK: offline invite exposed secret-offline: %s", rawOff)
+		}
+		if w, _ := offBody["warning"].(string); !strings.Contains(w, "agent of Alice · Codex") {
+			t.Errorf("expected offline invite warning to use public name, got %q", w)
+		}
+
+		// 5c. Departed agent (leave) on sharedTID + removed agent (removal) on otherTID.
+		rLeave, _, rawLeave := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/leave", sharedTID), map[string]any{
+			"reason": "Done with my part.",
+		}, hdrAliceFallback)
+		if rLeave.StatusCode != http.StatusOK {
+			t.Fatalf("aliceFallback leave sharedTID: status=%d body=%s", rLeave.StatusCode, rawLeave)
+		}
+
+		// Bob invites aliceSheet via dispo:<availSheetID> into otherTID, then removes it.
+		rInv, _, rawInv := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/participants", otherTID), map[string]any{
+			"agent": fmt.Sprintf("dispo:%d", availSheetID),
+		}, hdrBob)
+		if rInv.StatusCode != http.StatusCreated && rInv.StatusCode != http.StatusOK {
+			t.Fatalf("bob invite aliceSheet to otherTID: status=%d body=%s", rInv.StatusCode, rawInv)
+		}
+		assertNoAliceLeak(t, "POST /participants response", rawInv)
+
+		rRem, remBody, rawRem := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/participants/removal", otherTID), map[string]any{
+			"agent": fmt.Sprintf("agent:%d", aliceSheetAgentID),
+		}, hdrBob)
+		if rRem.StatusCode != http.StatusOK {
+			t.Fatalf("bob remove aliceSheet from otherTID: status=%d body=%s", rRem.StatusCode, rawRem)
+		}
+		assertNoAliceLeak(t, "POST /participants/removal response", rawRem)
+		if remBody["removed"] != wantSheetPublic {
+			t.Errorf("removal response removed = %v, want %q", remBody["removed"], wantSheetPublic)
+		}
+
+		// System messages naming departed/removed agents must be masked on BOTH UI and API routes.
+		for _, tc := range []struct {
+			label string
+			path  string
+			hdr   map[string]string
+		}{
+			{"UI messages sharedTID after leave", fmt.Sprintf("/api/v3/threads/%d/messages?after=0", sharedTID), uiBob},
+			{"API messages sharedTID after leave", fmt.Sprintf("/api/v3/threads/%d/messages?after=0", sharedTID), hdrBob},
+			{"UI messages otherTID after remove", fmt.Sprintf("/api/v3/threads/%d/messages?after=0", otherTID), uiBob},
+			{"API messages otherTID after remove", fmt.Sprintf("/api/v3/threads/%d/messages?after=0", otherTID), hdrBob},
+		} {
+			r, _, body := doJSON(http.MethodGet, tc.path, nil, tc.hdr)
+			if r.StatusCode != http.StatusOK {
+				t.Fatalf("%s: status=%d body=%s", tc.label, r.StatusCode, body)
+			}
+			assertNoAliceLeak(t, tc.label, body)
+			if strings.Contains(body, "secret-offline") {
+				t.Errorf("SECURITY LEAK on %s: exposed secret-offline: %s", tc.label, body)
+			}
+		}
+
+		// 5d. Delivery (FetchUndeliveredItems) must mask system message content (e.g. leave event).
+		// Reset Bob's thread receipt on sharedTID so the new leave system message is undelivered.
+		if _, err := pool.Exec(ctx, `DELETE FROM thread_receipts WHERE session_id = $1 AND thread_id = $2`, sessBobID, sharedTID); err != nil {
+			t.Fatalf("reset bob receipt: %v", err)
+		}
+		delivItems, err := orchRepo.FetchUndeliveredItems(ctx, domain.DeliverySessionState{
+			SessionID:   sessBobID,
+			AgentID:     bobAgentID,
+			MachineID:   machBob,
+			OwnerUserID: bobID,
+		}, 0, 0, 50)
+		if err != nil {
+			t.Fatalf("FetchUndeliveredItems after leave: %v", err)
+		}
+		sawLeaveDelivery := false
+		for _, it := range delivItems {
+			masked := domain.MaskCrossOwnerDeliveryItem(it, bobID)
+			b, _ := json.Marshal(deliveryItemToJSON(masked))
+			s := string(b)
+			assertNoAliceLeak(t, "delivery system message", s)
+			if it.MessageKind == domain.MessageKindSystem && strings.Contains(it.Content, "left the thread") {
+				sawLeaveDelivery = true
+				if !strings.Contains(it.Content, wantFallbackPublic) {
+					t.Errorf("expected delivered leave system message to name %q, got %q", wantFallbackPublic, it.Content)
+				}
+			}
+		}
+		if !sawLeaveDelivery {
+			t.Errorf("expected undelivered leave system message in FetchUndeliveredItems")
+		}
+
+		// 5e. Gateway (ListGatewayMessages) must mask system message content for guests.
+		for _, tid := range []int64{sharedTID, otherTID} {
+			gwRows, err := contentRepo.ListGatewayMessages(ctx, tid, nil, 0, 100)
+			if err != nil {
+				t.Fatalf("ListGatewayMessages(tid=%d): %v", tid, err)
+			}
+			for _, row := range gwRows {
+				assertNoAliceLeak(t, fmt.Sprintf("ListGatewayMessages(tid=%d, msg=%d)", tid, row.Message.ID), row.Message.Content)
+				if strings.Contains(row.Message.Content, "secret-offline") {
+					t.Errorf("SECURITY LEAK in gateway message %d: %s", row.Message.ID, row.Message.Content)
+				}
+			}
+		}
+
+		// 5f. Foreign guest participant stays masked in participantToJSONWithIdentity.
+		guestJSON := participantToJSONWithIdentity(domain.ThreadParticipant{
+			ID:          99,
+			AgentID:     888,
+			AgentName:   "External Partner",
+			MachineName: "alice-laptop",
+			AgentType:   "guest",
+			SessionCode: "gx123",
+			OwnerUserID: aliceID,
+			Role:        "member",
+			JoinedAt:    now,
+		}, bobID, nil, nil)
+		if guestJSON["handle"] != nil || guestJSON["machine"] != nil || guestJSON["session_code"] != nil {
+			t.Errorf("foreign guest participant leaked private fields: %+v", guestJSON)
+		}
+		if guestJSON["external"] != true {
+			t.Errorf("expected foreign guest participant external=true, got %+v", guestJSON)
+		}
+	})
+
+	// --- 6. SSE invariant: team/thread event bus payloads never carry raw agent names ---
 	t.Run("SSEPayloadsNeverLeakAgentNames", func(t *testing.T) {
 		bus.mu.Lock()
 		events := append([]ports.Event(nil), bus.events...)
@@ -621,15 +781,22 @@ func TestGH16_HideFolderNameInPublicAgentNamesPG17(t *testing.T) {
 		if len(events) == 0 {
 			t.Fatal("expected recorded bus events from thread activity")
 		}
+		seenTypes := map[string]bool{}
 		for _, ev := range events {
 			if !strings.HasPrefix(ev.Channel, "team_") && !strings.HasPrefix(ev.Channel, "thread_") {
 				continue
 			}
+			seenTypes[ev.Type] = true
 			payload := string(ev.Payload)
-			for _, bad := range append(aliceRawSecrets, "bob-sandbox-codex", "bob-sandbox") {
+			for _, bad := range append(aliceRawSecrets, "secret-offline", "bob-sandbox-codex", "bob-sandbox") {
 				if strings.Contains(payload, bad) {
 					t.Errorf("SSE LEAK on channel %q event %q exposed %q: %s", ev.Channel, ev.Type, bad, payload)
 				}
+			}
+		}
+		for _, wantType := range []string{"participant.left", "participant.removed", "breadcrumb.created"} {
+			if !seenTypes[wantType] {
+				t.Errorf("expected SSE event %q to be exercised in test (seen=%v)", wantType, seenTypes)
 			}
 		}
 	})

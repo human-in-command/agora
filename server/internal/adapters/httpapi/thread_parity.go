@@ -144,25 +144,24 @@ func maskReactionsForViewer(list []domain.Reaction, viewerUserID int64, agentsMa
 }
 
 // sanitizeSystemTextForViewer replaces any foreign non-human agent's raw handle
-// or folder-derived name inside system message text with its public name.
+// (including optional #session_code) or folder-derived name inside system
+// message text with its public name.
 func sanitizeSystemTextForViewer(text string, viewerUserID int64, agentsMap map[int64]agentIdentityRow) string {
 	if text == "" || viewerUserID <= 0 || len(agentsMap) == 0 {
 		return text
 	}
-	out := text
+	masks := make([]domain.AgentTextMask, 0, len(agentsMap))
 	for _, ident := range agentsMap {
 		if !isForeignOwner(viewerUserID, ident.OwnerUserID) || isHumanAgentType(ident.AgentType) || isGatewayParticipant(ident.AgentType, ident.Machine, ident.Handle) {
 			continue
 		}
-		pub := ident.publicNameForForeign()
-		if ident.Handle != "" && strings.Contains(out, ident.Handle) {
-			out = strings.ReplaceAll(out, ident.Handle, pub)
-		}
-		if ident.Name != "" && ident.Name != pub && strings.Contains(out, ident.Name) {
-			out = strings.ReplaceAll(out, ident.Name, pub)
-		}
+		masks = append(masks, domain.AgentTextMask{
+			Handle:     ident.Handle,
+			Name:       ident.Name,
+			PublicName: ident.publicNameForForeign(),
+		})
 	}
-	return out
+	return domain.SanitizeSystemText(text, masks)
 }
 
 func sanitizeSystemEventDataForViewer(data map[string]any, viewerUserID int64, agentsMap map[int64]agentIdentityRow) map[string]any {
@@ -350,7 +349,7 @@ type sessionRuntimeRow struct {
 	hasDisconnection bool
 }
 
-func (rt *Router) lookupAgentIdentities(ctx context.Context, agentIDs []int64, sessionIDs []int64) (map[int64]agentIdentityRow, map[int64]sessionRuntimeRow) {
+func (rt *Router) lookupAgentIdentities(ctx context.Context, viewerUserID int64, agentIDs []int64, sessionIDs []int64) (map[int64]agentIdentityRow, map[int64]sessionRuntimeRow) {
 	agents := make(map[int64]agentIdentityRow)
 	sessInfo := make(map[int64]sessionRuntimeRow)
 	if rt.deps.DB == nil {
@@ -386,8 +385,8 @@ func (rt *Router) lookupAgentIdentities(ctx context.Context, agentIDs []int64, s
 			) gw ON TRUE
 			WHERE a.id = ANY($1::bigint[])
 		`, agentIDs)
+		var foreignIDs []int64
 		if err == nil {
-			defer rows.Close()
 			for rows.Next() {
 				var id int64
 				var row agentIdentityRow
@@ -395,18 +394,24 @@ func (rt *Router) lookupAgentIdentities(ctx context.Context, agentIDs []int64, s
 					row.AgentID = id
 					row.AgentType = formatAgentTypeV3(row.AgentType)
 					agents[id] = row
+					if isForeignOwner(viewerUserID, row.OwnerUserID) && !isHumanAgentType(row.AgentType) && !isGatewayParticipant(row.AgentType, row.Machine, row.Handle) {
+						foreignIDs = append(foreignIDs, id)
+					}
 				}
 			}
+			rows.Close()
 		}
-		pubNames := rt.resolvePublicAgentNames(ctx, agentIDs, nil)
-		for id, pn := range pubNames {
-			if row, ok := agents[id]; ok {
-				row.PublicName = pn.Name
-				row.PublicNameSource = pn.Source
-				if row.OwnerDisplayName == "" {
-					row.OwnerDisplayName = pn.Owner
+		if len(foreignIDs) > 0 {
+			pubNames := rt.resolvePublicAgentNames(ctx, foreignIDs, nil)
+			for id, pn := range pubNames {
+				if row, ok := agents[id]; ok {
+					row.PublicName = pn.Name
+					row.PublicNameSource = pn.Source
+					if row.OwnerDisplayName == "" {
+						row.OwnerDisplayName = pn.Owner
+					}
+					agents[id] = row
 				}
-				agents[id] = row
 			}
 		}
 	}
@@ -480,7 +485,7 @@ func (rt *Router) lookupAgentIdentities(ctx context.Context, agentIDs []int64, s
 // lookupThreadListIdentities fetches only the agent and session fields needed
 // by thread list views (skipping session_deliverers, session_metrics, and
 // installation model windows).
-func (rt *Router) lookupThreadListIdentities(ctx context.Context, agentIDs []int64, sessionIDs []int64) (map[int64]agentIdentityRow, map[int64]sessionRuntimeRow) {
+func (rt *Router) lookupThreadListIdentities(ctx context.Context, viewerUserID int64, agentIDs []int64, sessionIDs []int64) (map[int64]agentIdentityRow, map[int64]sessionRuntimeRow) {
 	agents := make(map[int64]agentIdentityRow, len(agentIDs))
 	sessInfo := make(map[int64]sessionRuntimeRow, len(sessionIDs))
 	if rt.deps.DB == nil {
@@ -516,8 +521,8 @@ func (rt *Router) lookupThreadListIdentities(ctx context.Context, agentIDs []int
 			) gw ON TRUE
 			WHERE a.id = ANY($1::bigint[])
 		`, agentIDs)
+		var foreignIDs []int64
 		if err == nil {
-			defer rows.Close()
 			for rows.Next() {
 				var id int64
 				var row agentIdentityRow
@@ -525,18 +530,24 @@ func (rt *Router) lookupThreadListIdentities(ctx context.Context, agentIDs []int
 					row.AgentID = id
 					row.AgentType = formatAgentTypeV3(row.AgentType)
 					agents[id] = row
+					if isForeignOwner(viewerUserID, row.OwnerUserID) && !isHumanAgentType(row.AgentType) && !isGatewayParticipant(row.AgentType, row.Machine, row.Handle) {
+						foreignIDs = append(foreignIDs, id)
+					}
 				}
 			}
+			rows.Close()
 		}
-		pubNames := rt.resolvePublicAgentNames(ctx, agentIDs, nil)
-		for id, pn := range pubNames {
-			if row, ok := agents[id]; ok {
-				row.PublicName = pn.Name
-				row.PublicNameSource = pn.Source
-				if row.OwnerDisplayName == "" {
-					row.OwnerDisplayName = pn.Owner
+		if len(foreignIDs) > 0 {
+			pubNames := rt.resolvePublicAgentNames(ctx, foreignIDs, nil)
+			for id, pn := range pubNames {
+				if row, ok := agents[id]; ok {
+					row.PublicName = pn.Name
+					row.PublicNameSource = pn.Source
+					if row.OwnerDisplayName == "" {
+						row.OwnerDisplayName = pn.Owner
+					}
+					agents[id] = row
 				}
-				agents[id] = row
 			}
 		}
 	}
@@ -674,7 +685,7 @@ func (rt *Router) buildAnnouncementMap(ctx context.Context, actor domain.Actor, 
 	for id := range sessSet {
 		sessIDs = append(sessIDs, id)
 	}
-	agentsMap, sessMap := rt.lookupAgentIdentities(ctx, agentIDs, sessIDs)
+	agentsMap, sessMap := rt.lookupAgentIdentities(ctx, actor.UserID, agentIDs, sessIDs)
 
 	for _, r := range rawRows {
 		state := "open"
@@ -765,7 +776,7 @@ func (rt *Router) buildThreadListItemsJSON(ctx context.Context, actor domain.Act
 	for id := range teamIDSet {
 		teamIDs = append(teamIDs, id)
 	}
-	agentsMap, sessMap := rt.lookupThreadListIdentities(ctx, agentIDs, sessionIDs)
+	agentsMap, sessMap := rt.lookupThreadListIdentities(ctx, actor.UserID, agentIDs, sessionIDs)
 	teamsMap := rt.lookupThreadTeams(ctx, teamIDs)
 
 	type pinRow struct {
@@ -1222,7 +1233,7 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 	for id := range sessionIDSet {
 		sessionIDs = append(sessionIDs, id)
 	}
-	agentsMap, sessMap := rt.lookupAgentIdentities(ctx, agentIDs, sessionIDs)
+	agentsMap, sessMap := rt.lookupAgentIdentities(ctx, actor.UserID, agentIDs, sessionIDs)
 	var teamsMap map[int64]threadTeamMeta
 	var teamAvailRefs map[int64]string
 	if th.Scope == "team" && th.TeamID != nil && *th.TeamID > 0 {
@@ -2040,14 +2051,29 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 			}
 		}
 	}
+	var sysHandles []string
+	for _, m := range page.Items {
+		if m.Kind == domain.MessageKindSystem {
+			eIDs, eHandles := domain.ExtractSystemEventAgentRefs(m.EventData, m.Content)
+			for _, id := range eIDs {
+				agentIDSet[id] = struct{}{}
+			}
+			sysHandles = append(sysHandles, eHandles...)
+		}
+	}
+	if len(sysHandles) > 0 {
+		for _, id := range rt.lookupAgentIDsByHandles(ctx, sysHandles) {
+			agentIDSet[id] = struct{}{}
+		}
+	}
 	var msgThreadTeamID int64
 	if rt.deps.DB != nil && threadID > 0 {
 		var tidPtr *int64
 		if rt.deps.DB.QueryRow(ctx, `SELECT team_id FROM threads WHERE id = $1`, threadID).Scan(&tidPtr) == nil && tidPtr != nil && *tidPtr > 0 {
 			msgThreadTeamID = *tidPtr
 		}
-		// Include thread participants and pending invite targets so system messages
-		// and reactions always have public names resolved for foreign agents.
+		// Include thread participants, pending invite targets, and reactors so
+		// participants and reactions always have public names resolved for foreign agents.
 		if pRows, pErr := rt.deps.DB.Query(ctx, `
 			SELECT agent_id FROM thread_participants WHERE thread_id = $1
 			UNION
@@ -2072,7 +2098,7 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 	for id := range sessionIDSet {
 		sessionIDs = append(sessionIDs, id)
 	}
-	agentsMap, sessMap := rt.lookupAgentIdentities(ctx, agentIDs, sessionIDs)
+	agentsMap, sessMap := rt.lookupAgentIdentities(ctx, actor.UserID, agentIDs, sessionIDs)
 	if msgThreadTeamID > 0 {
 		availRefs := rt.lookupAgentAvailabilityRefs(ctx, msgThreadTeamID, agentIDs)
 		for id, ref := range availRefs {
@@ -2183,6 +2209,7 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 			defer rows.Close()
 			extraForAgents := make([]int64, 0)
 			extraForSessions := make([]int64, 0)
+			var extraSysHandles []string
 			for rows.Next() {
 				var id int64
 				var ex msgExtra
@@ -2215,6 +2242,15 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 						if json.Unmarshal(evtRaw, &parsed) == nil {
 							ex.eventData = parsed
 						}
+						eIDs, eHandles := domain.ExtractSystemEventAgentRefs(evtRaw, "")
+						for _, aid := range eIDs {
+							if _, ok := agentsMap[aid]; !ok {
+								extraForAgents = append(extraForAgents, aid)
+							}
+						}
+						if len(eHandles) > 0 {
+							extraSysHandles = append(extraSysHandles, eHandles...)
+						}
 					}
 					if ex.forAgent != nil && *ex.forAgent > 0 {
 						if _, ok := agentsMap[*ex.forAgent]; !ok {
@@ -2229,8 +2265,16 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 					extras[id] = ex
 				}
 			}
+			rows.Close()
+			if len(extraSysHandles) > 0 {
+				for _, aid := range rt.lookupAgentIDsByHandles(ctx, extraSysHandles) {
+					if _, ok := agentsMap[aid]; !ok {
+						extraForAgents = append(extraForAgents, aid)
+					}
+				}
+			}
 			if len(extraForAgents) > 0 || len(extraForSessions) > 0 {
-				moreAgents, moreSess := rt.lookupAgentIdentities(ctx, extraForAgents, extraForSessions)
+				moreAgents, moreSess := rt.lookupAgentIdentities(ctx, actor.UserID, extraForAgents, extraForSessions)
 				for k, v := range moreAgents {
 					agentsMap[k] = v
 				}

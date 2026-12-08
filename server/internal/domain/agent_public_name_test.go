@@ -177,3 +177,40 @@ func TestProjectIndexSheetTitleFollowsMergeAndNeverUsesDisplayName(t *testing.T)
 		t.Fatalf("expected neutral fallback when sheet title is empty, got %+v", fallback)
 	}
 }
+
+func TestExtractSystemEventAgentRefsAndSanitizeSystemText(t *testing.T) {
+	ev := []byte(`{"agent_id":42,"by_agent_id":7,"retire":"secret-client-claude@alice-laptop#as001","qui":"bob@agora"}`)
+	content := "bob@agora removed secret-client-claude@alice-laptop#as001 from the thread (see private-lab-gemini@alice-laptop)."
+
+	ids, handles := ExtractSystemEventAgentRefs(ev, content)
+	if len(ids) != 2 {
+		t.Fatalf("expected 2 agent IDs, got %v", ids)
+	}
+	gotHandles := map[string]bool{}
+	for _, h := range handles {
+		gotHandles[h] = true
+	}
+	if !gotHandles["secret-client-claude@alice-laptop"] || !gotHandles["private-lab-gemini@alice-laptop"] {
+		t.Fatalf("expected both non-agora handles extracted, got %v", handles)
+	}
+	if gotHandles["bob@agora"] {
+		t.Fatalf("expected @agora human handle skipped, got %v", handles)
+	}
+
+	sanitized := SanitizeSystemText(content, []AgentTextMask{
+		{
+			Handle:     "secret-client-claude@alice-laptop",
+			Name:       "secret-client-claude",
+			PublicName: "Billing Platform · Claude Code",
+		},
+		{
+			Handle:     "private-lab-gemini@alice-laptop",
+			Name:       "private-lab-gemini",
+			PublicName: "agent of Alice · Gemini",
+		},
+	})
+	want := "bob@agora removed Billing Platform · Claude Code from the thread (see agent of Alice · Gemini)."
+	if sanitized != want {
+		t.Fatalf("SanitizeSystemText =\n  %q\nwant\n  %q", sanitized, want)
+	}
+}

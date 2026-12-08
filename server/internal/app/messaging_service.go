@@ -100,10 +100,12 @@ type InviteParticipantResult struct {
 
 	// Offline is set when the target agent has no live session: the invitation
 	// waits for its next session instead of adding a participant.
-	Offline             bool
-	OfflineInvitationID int64
-	OfflineExpiresAt    time.Time
-	Warning             string
+	Offline              bool
+	OfflineInvitationID  int64
+	OfflineExpiresAt     time.Time
+	OfflineTargetAgentID int64
+	OfflineTargetHandle  string
+	Warning              string
 }
 
 // offlineInvitationTTL is how long an invitation waits for an agent's next session.
@@ -686,8 +688,9 @@ func (s *MessagingService) JoinThread(ctx context.Context, actor domain.Actor, t
 				byKind = "human"
 			}
 			evData, _ := json.Marshal(map[string]any{
-				"by":  byKind,
-				"who": me.handle,
+				"by":       byKind,
+				"who":      me.handle,
+				"agent_id": me.agentID,
 			})
 			sysMsg, err := s.repo.CreateMessage(txCtx, domain.Message{
 				ThreadID:        th.ID,
@@ -776,9 +779,10 @@ func (s *MessagingService) InviteParticipant(ctx context.Context, actor domain.A
 		notifyUsers   []int64
 		pendingInvite *domain.PendingAgentInvite
 		pendingNew    bool
-		offlineInvID  int64
-		offlineExpiry time.Time
-		offlineHandle string
+		offlineInvID         int64
+		offlineExpiry        time.Time
+		offlineHandle        string
+		offlineTargetAgentID int64
 	)
 
 	err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
@@ -965,9 +969,11 @@ func (s *MessagingService) InviteParticipant(ctx context.Context, actor domain.A
 				}
 				if created {
 					evPayload, _ := json.Marshal(map[string]any{
-						"invite": target.handle,
-						"by":     inviter.handle,
-						"state":  "pending",
+						"invite":      target.handle,
+						"agent_id":    target.agentID,
+						"by":          inviter.handle,
+						"by_agent_id": inviter.agentID,
+						"state":       "pending",
 					})
 					sysMsg, msgErr := s.repo.CreateMessage(txCtx, domain.Message{
 						ThreadID:        th.ID,
@@ -1002,6 +1008,7 @@ func (s *MessagingService) InviteParticipant(ctx context.Context, actor domain.A
 				offlineInvID = invID
 				offlineExpiry = expires
 				offlineHandle = target.handle
+				offlineTargetAgentID = target.agentID
 				return nil
 			}
 		}
@@ -1022,8 +1029,10 @@ func (s *MessagingService) InviteParticipant(ctx context.Context, actor domain.A
 		if wasAdded {
 			inviteRef := target.displayRef()
 			evPayload, _ := json.Marshal(map[string]any{
-				"invite": inviteRef,
-				"qui":    inviter.handle,
+				"invite":      inviteRef,
+				"agent_id":    target.agentID,
+				"qui":         inviter.handle,
+				"by_agent_id": inviter.agentID,
 			})
 			sysMsg, err := s.repo.CreateMessage(txCtx, domain.Message{
 				ThreadID:        th.ID,
@@ -1097,10 +1106,12 @@ func (s *MessagingService) InviteParticipant(ctx context.Context, actor domain.A
 			return InviteParticipantResult{}, err
 		}
 		return InviteParticipantResult{
-			Thread:              detail,
-			Offline:             true,
-			OfflineInvitationID: offlineInvID,
-			OfflineExpiresAt:    offlineExpiry,
+			Thread:               detail,
+			Offline:              true,
+			OfflineInvitationID:  offlineInvID,
+			OfflineExpiresAt:     offlineExpiry,
+			OfflineTargetAgentID: offlineTargetAgentID,
+			OfflineTargetHandle:  offlineHandle,
 			Warning: fmt.Sprintf("%s has no open session: the invitation is waiting for its next session, which will join the thread (expires %s).",
 				offlineHandle, offlineExpiry.UTC().Format("2006-01-02 15:04")),
 		}, nil
@@ -3782,6 +3793,22 @@ func (s *MessagingService) PublishThreadWakeup(
 	}
 	notifyMach, notifyUsers := collectAudience(th, parts)
 	s.publishThreadEvent(ctx, th, notifyMach, notifyUsers, eventType, payload, at)
+}
+
+// ResolvePublicAgentNames delegates batch public-name resolution to the
+// repository port so adapters share a single PostgreSQL implementation.
+func (s *MessagingService) ResolvePublicAgentNames(
+	ctx context.Context,
+	agentIDs []int64,
+	sessionByAgent map[int64]int64,
+) map[int64]domain.PublicAgentName {
+	if s == nil || len(agentIDs) == 0 {
+		return nil
+	}
+	if resolver, ok := s.repo.(ports.PublicAgentNameResolver); ok {
+		return resolver.ResolvePublicAgentNames(ctx, agentIDs, sessionByAgent)
+	}
+	return nil
 }
 
 func (s *MessagingService) publishThreadEvent(
