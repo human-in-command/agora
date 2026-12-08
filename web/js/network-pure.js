@@ -1103,6 +1103,25 @@ export function withoutClosedThreads(w, workingOnes = new Set(), slice = null) {
 }
 
 /**
+ * Live (`slice` null) only: drops `threads[].sessions` entries whose session is no longer
+ * a current participant (`member === false`, left via `agora leave` or ended), so the
+ * Network view draws no line between them and the thread. The thread itself always stays
+ * (its warm/cold visibility is unchanged), and in replay (`slice` set) historical speakers
+ * remain intact. `w` is not modified; without departed links, it comes back as is.
+ */
+export function withoutDeparted(w, slice = null) {
+  if (!w || slice) return w;
+  const wires = w.threads || [];
+  if (!wires.some((t) => (t.sessions || []).some((p) => p && p.member === false))) return w;
+  const threads = wires.map((t) => {
+    const raw = t.sessions || [];
+    const ts = raw.filter((p) => !p || p.member !== false);
+    return ts.length === raw.length ? t : { ...t, sessions: ts };
+  });
+  return { ...w, threads };
+}
+
+/**
  * Slice `coupe` of the period in instants (ms): `{debutMs, finMs}`; null live. The period
  * start: the server `since` (30 days and "since forever", anchored at midnight); without it
  * (grids no longer return it), the grid recomputed at `nowStampMs` (the replay of ended ones had

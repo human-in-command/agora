@@ -2457,13 +2457,21 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 					}
 				}
 
+				// Current live session participants (folded to handoff chain heads).
+				currentMembers := make(map[string]struct{}, len(sessMembersByThread[ot.id]))
+				for _, sc := range sessMembersByThread[ot.id] {
+					currentMembers[resolveChainCode(sc)] = struct{}{}
+				}
+
 				thSessions := make([]map[string]any, 0, len(sessOrder))
 				for _, sc := range sessOrder {
+					_, isMember := currentMembers[sc]
 					thSessions = append(thSessions, map[string]any{
 						"code":     sc,
 						"messages": sessMap[sc],
 						"recent":   sessRecentMap[sc],
 						"series":   sessSeries[sc],
+						"member":   isMember,
 					})
 				}
 				thHumans := make([]map[string]any, 0, len(humOrder))
