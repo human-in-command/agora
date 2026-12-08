@@ -1,8 +1,10 @@
 package postgres
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"agora/server/internal/domain"
@@ -62,6 +64,9 @@ func (r *OrchestrationRepo) UpsertSessionMetricsBatch(ctx context.Context, recs 
 		return nil
 	}
 	q := QuerierFromContext(ctx, r.pool)
+	// Fixed lock order, so two overlapping batches cannot deadlock each other.
+	recs = slices.Clone(recs)
+	slices.SortFunc(recs, func(a, b domain.SessionMetricRecord) int { return cmp.Compare(a.SessionID, b.SessionID) })
 	n := len(recs)
 	ids := make([]int64, n)
 	ctxUsed := make([]*int64, n)
@@ -160,6 +165,14 @@ func (r *OrchestrationRepo) UpsertActivityMinutesBatch(ctx context.Context, recs
 		return nil
 	}
 	q := QuerierFromContext(ctx, r.pool)
+	// Fixed lock order, so two overlapping batches cannot deadlock each other.
+	recs = slices.Clone(recs)
+	slices.SortFunc(recs, func(a, b domain.ActivityMinuteRecord) int {
+		if c := cmp.Compare(a.SessionID, b.SessionID); c != 0 {
+			return c
+		}
+		return a.Minute.Compare(b.Minute)
+	})
 	n := len(recs)
 	ids := make([]int64, n)
 	minutes := make([]time.Time, n)
