@@ -1530,6 +1530,76 @@ func fillHandoffNullables(h *domain.Handoff, reqName, note, endMode, reason *str
 	}
 }
 
+// GetLaunchApproval implements ports.LaunchApprovalRepository. Participation
+// uses the same rule as MessagingRepo.FindParticipant: an agent-level row, or
+// a row bound to the launching session.
+func (r *OrchestrationRepo) GetLaunchApproval(ctx context.Context, messageID, launcherAgentID int64, launcherSessionID *int64) (domain.LaunchApproval, error) {
+	out := domain.LaunchApproval{MessageID: messageID}
+	if messageID <= 0 {
+		return out, nil
+	}
+	q := QuerierFromContext(ctx, r.pool)
+	var (
+		agentType    *string
+		authorUserID *int64
+	)
+	err := q.QueryRow(ctx, `
+		WITH launcher AS (
+			SELECT tp.joined_at
+			FROM thread_participants tp
+			JOIN messages m ON m.id = $1 AND tp.thread_id = m.thread_id
+			WHERE tp.agent_id = $2
+			  AND (tp.session_id IS NULL OR ($3::bigint IS NOT NULL AND tp.session_id = $3))
+		)
+		SELECT msg.thread_id, msg.created_at, msg.kind,
+		       msg.author_session IS NOT NULL,
+		       msg.deleted_at IS NOT NULL OR msg.archived_at IS NOT NULL,
+		       msg.withdrawn_at IS NOT NULL,
+		       a.agent_type, a.user_id,
+		       EXISTS (SELECT 1 FROM launcher),
+		       EXISTS (SELECT 1 FROM launcher l WHERE l.joined_at < msg.created_at),
+		       EXISTS (SELECT 1 FROM max_level_approvals mla WHERE mla.message_id = msg.id)
+		FROM messages msg
+		LEFT JOIN agents a ON a.id = msg.author_agent
+		WHERE msg.id = $1
+	`, messageID, launcherAgentID, launcherSessionID).Scan(
+		&out.ThreadID, &out.CreatedAt, &out.Kind, &out.AuthoredBySession,
+		&out.Deleted, &out.Withdrawn,
+		&agentType, &authorUserID,
+		&out.LauncherIsParticipant, &out.LauncherJoinedBefore, &out.AlreadyUsed,
+	)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return out, nil
+		}
+		return out, fmt.Errorf("load launch approval message %d: %w", messageID, err)
+	}
+	out.Found = true
+	out.AuthorIsHuman = agentType != nil && domain.IsHumanAgentType(*agentType)
+	if authorUserID != nil {
+		out.AuthorUserID = *authorUserID
+	}
+	return out, nil
+}
+
+// ConsumeLaunchApproval implements ports.LaunchApprovalRepository: the
+// primary key on max_level_approvals.message_id makes the spend single-use.
+func (r *OrchestrationRepo) ConsumeLaunchApproval(ctx context.Context, messageID int64, purpose string, actionID, handoffID, agentID, sessionID *int64, now time.Time) (bool, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	tag, err := q.Exec(ctx, `
+		INSERT INTO max_level_approvals (
+			message_id, purpose, action_id, handoff_id,
+			consumed_by_agent, consumed_by_session, consumed_at
+		)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		ON CONFLICT (message_id) DO NOTHING
+	`, messageID, purpose, actionID, handoffID, agentID, sessionID, now)
+	if err != nil {
+		return false, fmt.Errorf("consume launch approval message %d: %w", messageID, err)
+	}
+	return tag.RowsAffected() == 1, nil
+}
+
 func (r *OrchestrationRepo) IsLiaisonSession(ctx context.Context, sessionID int64) (bool, error) {
 	if sessionID <= 0 {
 		return false, nil

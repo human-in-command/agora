@@ -26,6 +26,9 @@ type RequestHandoffInput struct {
 	TriggerKind      string
 	TriggerContext   *int
 	TriggerThreshold *int
+	// ApprovedBy is the id of the human message approving a max-tier
+	// successor requested by an agent (--approved-by); 0 when none is cited.
+	ApprovedBy int64
 }
 
 type preparedHandoff struct {
@@ -38,6 +41,10 @@ type preparedHandoff struct {
 	ToolChanged    bool
 	Choice         *domain.HandoffChoice
 	FallbackCredit bool
+	// CurrentTool and CurrentModel describe the outgoing session, to tell a
+	// level rise from a continuation.
+	CurrentTool  string
+	CurrentModel string
 }
 
 func (s *OrchestrationService) handoffRepo() ports.HandoffRepository {
@@ -45,6 +52,34 @@ func (s *OrchestrationService) handoffRepo() ports.HandoffRepository {
 		return hr
 	}
 	return nil
+}
+
+// checkHandoffMaxLevel applies the max-tier guardrail to a handoff and
+// returns the approval to record, 0 when none applies.
+func (s *OrchestrationService) checkHandoffMaxLevel(ctx context.Context, actor domain.Actor, sess domain.SessionDetail, prep preparedHandoff, in RequestHandoffInput) (int64, error) {
+	if !domain.RequiresMaxLevelApproval(actor, domain.MaxRank) {
+		return 0, nil
+	}
+	overrides := s.levelOverridesOf(ctx, sess.OwnerUserID)
+	sameTool := strings.EqualFold(domain.NormalizeToolAlias(prep.Tool), domain.NormalizeToolAlias(prep.CurrentTool))
+	if sameTool && prep.Model != "" && domain.CanonicalModelID(prep.Model) == domain.CanonicalModelID(prep.CurrentModel) {
+		return 0, nil
+	}
+	if r, known := domain.EffectiveModelRank(prep.CurrentTool, prep.CurrentModel, overrides); known && r == domain.MaxRank {
+		return 0, nil
+	}
+	var levelRank int
+	if strings.TrimSpace(in.Level) != "" {
+		levelRank, _ = domain.ParseLevel(in.Level)
+	}
+	var inst *domain.Installation
+	if prep.Model == "" {
+		if found, err := s.repo.FindInstallationByMachineAndTool(ctx, sess.MachineID, prep.Tool); err == nil {
+			inst = &found
+		}
+	}
+	modelRank, unknownModel := guardedModelRank(prep.Tool, prep.Model, inst, overrides)
+	return s.checkMaxLevelApproval(ctx, actor, in.ApprovedBy, unknownModel, levelRank, modelRank)
 }
 
 func sessionDisplayLabel(sess domain.SessionDetail) string {
@@ -198,6 +233,8 @@ func (s *OrchestrationService) prepareHandoffLaunch(
 		Reasoning:      finalReasoning,
 		Level:          reqLevel,
 		Isolation:      isolation,
+		CurrentTool:    currentTool,
+		CurrentModel:   inheritedModel,
 		Depth:          depth,
 		ToolChanged:    toolChanged,
 		Choice:         choice,
@@ -638,6 +675,14 @@ func (s *OrchestrationService) RequestHandoff(ctx context.Context, actor domain.
 		return domain.Handoff{}, err
 	}
 
+	// Max-tier guardrail on a level rise: the successor's final model (or
+	// the target tool's declared default), ranked with the owner's settings.
+	// Keeping the same model, or a session already at max, is no rise.
+	approvedBy, err := s.checkHandoffMaxLevel(ctx, actor, sess, prep, in)
+	if err != nil {
+		return domain.Handoff{}, err
+	}
+
 	// Enforce ZDR boundary before creating the handoff record.
 	if !domain.ToolGuaranteesZDR(prep.Tool) {
 		var (
@@ -680,6 +725,9 @@ func (s *OrchestrationService) RequestHandoff(ctx context.Context, actor domain.
 	}
 	if in.Confirm {
 		paramsMap["confirm"] = true
+	}
+	if approvedBy > 0 {
+		paramsMap["approved_by"] = approvedBy
 	}
 	paramsJSON, err := json.Marshal(paramsMap)
 	if err != nil {
@@ -734,6 +782,10 @@ func (s *OrchestrationService) RequestHandoff(ctx context.Context, actor domain.
 			return txErr
 		}
 		created = h
+		hid := h.ID
+		if txErr = s.consumeMaxLevelApproval(txCtx, actor, approvedBy, "handoff", nil, &hid); txErr != nil {
+			return txErr
+		}
 
 		// If the caller supplied the handoff note immediately (e.g. emergency
 		// credit rescue), build the enriched successor prompt and queue launch now.
@@ -771,6 +823,9 @@ func (s *OrchestrationService) RequestHandoff(ctx context.Context, actor domain.
 			}
 			if prep.FallbackCredit {
 				actParamsMap["fallback_credit"] = true
+			}
+			if approvedBy > 0 {
+				actParamsMap["approved_by"] = approvedBy
 			}
 			var (
 				targetInstID    *int64
@@ -1016,6 +1071,9 @@ func (s *OrchestrationService) DepositHandoffNote(ctx context.Context, actor dom
 	}
 	if prep.FallbackCredit {
 		paramsMap["fallback_credit"] = true
+	}
+	if approvedBy := parsePositiveInt64Value(handoffParams["approved_by"]); approvedBy > 0 {
+		paramsMap["approved_by"] = approvedBy
 	}
 	var originThreadID *int64
 	if rawTID, ok := handoffParams["thread_id"]; ok {

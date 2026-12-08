@@ -26,8 +26,8 @@ func TestParseLevelFastSlugAndModelRankMax(t *testing.T) {
 	}
 
 	agentActor := domain.Actor{Kind: domain.ActorSession, UserID: 1, SessionID: 10}
-	if ref := domain.CheckLevelPermission(agentActor, domain.ModelRank("claude-code", "claude-fable-5-2")); ref == nil || ref.Status != 403 || ref.Code != domain.CodeReservedLevelHumanOnly {
-		t.Fatalf("expected agent requesting claude-fable-5-2 to be refused with 403 %s, got %v", domain.CodeReservedLevelHumanOnly, ref)
+	if ref := domain.CheckLevelPermission(agentActor, domain.ModelRank("claude-code", "claude-fable-5-2"), nil, time.Now()); ref == nil || ref.Status != 409 || ref.Code != domain.CodeHumanApprovalRequired {
+		t.Fatalf("expected agent requesting claude-fable-5-2 without approval to get 409 %s, got %v", domain.CodeHumanApprovalRequired, ref)
 	}
 }
 

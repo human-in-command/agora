@@ -139,6 +139,9 @@ type LaunchSessionInput struct {
 	AvailabilityID *int64
 	DocIDs         []int64
 	DocReadOnly    bool
+	// ApprovedBy is the id of the human message approving a max-tier launch
+	// requested by an agent (--approved-by); 0 when none is cited.
+	ApprovedBy int64
 }
 
 // LaunchSessionResult holds the created launch action and optional newly opened thread.
@@ -288,6 +291,124 @@ func requesterKindOf(actor domain.Actor) string {
 	}
 }
 
+// checkMaxLevelApproval applies the max-tier guardrail to a launch or a
+// handoff whose ranks are given (requested level, final model; 0 when
+// absent). It returns the cited approval message id, to record and consume
+// with the action, when the guardrail applied and passed; 0 when it did not
+// apply. unknownModel names a final model nobody ranks, for the refusal.
+func (s *OrchestrationService) checkMaxLevelApproval(ctx context.Context, actor domain.Actor, approvedBy int64, unknownModel string, ranks ...int) (int64, error) {
+	if !domain.RequiresMaxLevelApproval(actor, ranks...) {
+		return 0, nil
+	}
+	now := s.clock.Now().UTC()
+	if approvedBy <= 0 {
+		ref := domain.CheckLevelPermission(actor, domain.MaxRank, nil, now)
+		if ref != nil && unknownModel != "" {
+			ref.Why = fmt.Sprintf("Model %s has no known level, so Agora treats it as 'max', which is reserved for an explicit request from the human.", unknownModel)
+			ref.WhatToDo = "Launch again with --approved-by <id of the message where the human asks for it>, ask the human to give this model a level in the level settings, or choose a ranked model."
+		}
+		return 0, ref
+	}
+	approval := domain.LaunchApproval{MessageID: approvedBy}
+	if repo, ok := s.repo.(ports.LaunchApprovalRepository); ok && actor.AgentID > 0 {
+		var sid *int64
+		if actor.SessionID > 0 {
+			v := actor.SessionID
+			sid = &v
+		}
+		loaded, err := repo.GetLaunchApproval(ctx, approvedBy, actor.AgentID, sid)
+		if err != nil {
+			return 0, err
+		}
+		approval = loaded
+	}
+	if ref := domain.CheckLevelPermission(actor, domain.MaxRank, &approval, now); ref != nil {
+		return 0, ref
+	}
+	return approvedBy, nil
+}
+
+// consumeMaxLevelApproval spends the approval message inside the transaction
+// that records the launch or the handoff: a second use of the same message
+// is refused with 409 approval_already_used and rolls the write back.
+func (s *OrchestrationService) consumeMaxLevelApproval(ctx context.Context, actor domain.Actor, approvedBy int64, purpose string, actionID, handoffID *int64) error {
+	if approvedBy <= 0 {
+		return nil
+	}
+	repo, ok := s.repo.(ports.LaunchApprovalRepository)
+	if !ok {
+		return nil
+	}
+	var agentID, sessionID *int64
+	if actor.AgentID > 0 {
+		v := actor.AgentID
+		agentID = &v
+	}
+	if actor.SessionID > 0 {
+		v := actor.SessionID
+		sessionID = &v
+	}
+	spent, err := repo.ConsumeLaunchApproval(ctx, approvedBy, purpose, actionID, handoffID, agentID, sessionID, s.clock.Now().UTC())
+	if err != nil {
+		return err
+	}
+	if !spent {
+		return domain.ApprovalAlreadyUsed(approvedBy)
+	}
+	return nil
+}
+
+// levelOverridesOf returns the owner's per-model level settings, empty when
+// unavailable.
+func (s *OrchestrationService) levelOverridesOf(ctx context.Context, ownerUserID int64) []domain.UserLevelOverride {
+	if levelRepo, ok := s.repo.(ports.OrchestrationLevelRepository); ok && ownerUserID > 0 {
+		if ovs, err := levelRepo.ListUserLevelOverrides(ctx, ownerUserID); err == nil {
+			return ovs
+		}
+	}
+	return nil
+}
+
+// guardedModelRank is the rank the max-tier guardrail gives the model that
+// will really run: the explicit or arbitrated model, else the default the
+// installation declares for itself, ranked with the owner's level settings.
+// It also returns that model when nobody ranks it.
+func guardedModelRank(tool, model string, inst *domain.Installation, overrides []domain.UserLevelOverride) (int, string) {
+	final := strings.TrimSpace(model)
+	if final == "" && inst != nil {
+		final = declaredDefaultModel(inst.Capabilities)
+	}
+	rank := domain.GuardModelRank(tool, final, overrides)
+	if _, known := domain.EffectiveModelRank(tool, final, overrides); !known && rank == domain.MaxRank {
+		return rank, final
+	}
+	return rank, ""
+}
+
+// declaredDefaultModel returns the model an installation marks as its own
+// default in its declared catalog ({"id": ..., "default": true}), or "".
+func declaredDefaultModel(rawCaps []byte) string {
+	if len(rawCaps) == 0 {
+		return ""
+	}
+	var capDoc struct {
+		Models []json.RawMessage `json:"models"`
+	}
+	if json.Unmarshal(rawCaps, &capDoc) != nil {
+		return ""
+	}
+	for _, raw := range capDoc.Models {
+		var obj struct {
+			ID      string `json:"id"`
+			Default bool   `json:"default"`
+		}
+		if json.Unmarshal(raw, &obj) == nil && obj.Default {
+			return strings.TrimSpace(obj.ID)
+		}
+	}
+	return ""
+}
+
 func (s *OrchestrationService) publishMachineWake(ctx context.Context, machineID int64, eventType string, payload map[string]any) {
 	if s.bus == nil || machineID <= 0 {
 		return
@@ -431,15 +552,14 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 	if ref != nil {
 		return refuse(ref)
 	}
-	if permRef := domain.CheckLevelPermission(actor, rank); permRef != nil {
-		return refuse(permRef)
-	}
-	if chosenModel != "" {
-		if modelRank := domain.ModelRank(normalizedTool, chosenModel); modelRank > 0 {
-			if permRef := domain.CheckLevelPermission(actor, modelRank); permRef != nil {
-				return refuse(permRef)
-			}
+	// An explicit max level is refused before any arbitration; the model
+	// that will really run is judged once resolved, below.
+	if _, permErr := s.checkMaxLevelApproval(ctx, actor, in.ApprovedBy, "", rank); permErr != nil {
+		var permRef *domain.Refusal
+		if errors.As(permErr, &permRef) {
+			return refuse(permRef)
 		}
+		return LaunchSessionResult{}, permErr
 	}
 
 	if machineName == "" {
@@ -613,6 +733,19 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 				chosenModel = resolvedID
 			}
 		}
+	}
+
+	// Max-tier guardrail on the final model (explicit, arbitrated, or the
+	// installation's declared default), ranked with the owner's settings.
+	finalModelRank, unknownModel := guardedModelRank(chosenTool, chosenModel,
+		findInstallationByIDOrTool(availableInstallations, targetInstID, chosenTool), s.levelOverridesOf(ctx, ownerUserID))
+	approvedBy, permErr := s.checkMaxLevelApproval(ctx, actor, in.ApprovedBy, unknownModel, rank, finalModelRank)
+	if permErr != nil {
+		var permRef *domain.Refusal
+		if errors.As(permErr, &permRef) {
+			return refuse(permRef)
+		}
+		return LaunchSessionResult{}, permErr
 	}
 
 	// Re-resolve repository with the finalized target installation, then
@@ -827,6 +960,9 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		if len(attachedDocs) > 0 {
 			paramsMap["attached_docs"] = attachedDocs
 		}
+		if approvedBy > 0 {
+			paramsMap["approved_by"] = approvedBy
+		}
 		paramsJSON, err := json.Marshal(paramsMap)
 		if err != nil {
 			return fmt.Errorf("marshal launch parameters: %w", err)
@@ -868,7 +1004,11 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 			Parameters:           paramsJSON,
 			RequestedAt:          now,
 		})
-		return err
+		if err != nil {
+			return err
+		}
+		actionID := createdAction.ID
+		return s.consumeMaxLevelApproval(txCtx, actor, approvedBy, "spawn", &actionID, nil)
 	})
 	if err != nil {
 		return LaunchSessionResult{}, err
@@ -1906,6 +2046,7 @@ func (s *OrchestrationService) attachSpawnedSession(ctx context.Context, act dom
 		Role           string `json:"role"`
 		HandoffID      int64  `json:"handoff_id"`
 		BriefMessageID int64  `json:"brief_message_id"`
+		ApprovedBy     int64  `json:"approved_by"`
 	}
 	var availabilityID int64
 	if len(act.Parameters) > 0 {
@@ -1964,13 +2105,19 @@ func (s *OrchestrationService) attachSpawnedSession(ctx context.Context, act dom
 			}
 			sessionLabel := fmt.Sprintf("%s#%s", sess.Handle(), sess.Code)
 			content := fmt.Sprintf("joined: session spawned by %s (%s)", requester, sessionLabel)
-			evData, _ := json.Marshal(map[string]any{
+			joinData := map[string]any{
 				"by":         "launch",
 				"who":        requester,
 				"invited":    sessionLabel,
 				"action":     act.ID,
 				"session_id": sess.ID,
-			})
+			}
+			if params.ApprovedBy > 0 {
+				// Trace of the human approval behind a max-tier launch.
+				content += fmt.Sprintf(", max level approved by the human in msg %d", params.ApprovedBy)
+				joinData["approved_by"] = params.ApprovedBy
+			}
+			evData, _ := json.Marshal(joinData)
 			joined, joinMsgID, txErr = s.repo.AutoJoinSpawnedSession(
 				txCtx, threadID, sess.AgentID, sess.ID, act.RequesterAgentID, params.BriefMessageID, content, evData, now,
 			)

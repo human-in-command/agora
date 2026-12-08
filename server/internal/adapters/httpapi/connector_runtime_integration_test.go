@@ -719,7 +719,7 @@ func TestConnectorRuntimeAndCLIIntegration(t *testing.T) {
 	t.Run("Connector_Wire_And_Security_Regressions", func(t *testing.T) {
 		ctx := context.Background()
 		// 7a. Agent session requesting rank-50 max model claude-fable-5-2 is refused
-		// with 403 reserved_level_human_only; human operator is allowed.
+		// with 409 human_approval_required without a cited approval; human operator is allowed.
 		fableCode, fableBody := client.doJSON(http.MethodPost, "/api/v3/sessions/launch", s1Headers, map[string]any{
 			"machine": "workstation",
 			"tool":    "claude-code",
@@ -727,8 +727,8 @@ func TestConnectorRuntimeAndCLIIntegration(t *testing.T) {
 			"repo":    "agora",
 			"brief":   "top-tier model request",
 		})
-		if fableCode != http.StatusForbidden || fableBody["error"] != "reserved_level_human_only" {
-			t.Fatalf("expected 403 reserved_level_human_only for agent requesting claude-fable-5-2, got %d (%v)", fableCode, fableBody)
+		if fableCode != http.StatusConflict || fableBody["error"] != "human_approval_required" {
+			t.Fatalf("expected 409 human_approval_required for agent requesting claude-fable-5-2, got %d (%v)", fableCode, fableBody)
 		}
 		opFableCode, opFableBody := client.doJSON(http.MethodPost, "/api/v3/sessions/launch", opHeaders, map[string]any{
 			"machine": "workstation",

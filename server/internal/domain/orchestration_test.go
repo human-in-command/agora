@@ -41,17 +41,18 @@ func TestParseLevelAndReservedHumanOnlyPermission(t *testing.T) {
 		}
 	}
 
+	now := time.Date(2026, 12, 8, 18, 0, 0, 0, time.UTC)
 	agentActor := Actor{Kind: ActorSession, SessionID: 10, AgentID: 2}
-	if ref := CheckLevelPermission(agentActor, MaxRank); ref == nil || ref.Status != 403 || ref.Code != CodeReservedLevelHumanOnly {
-		t.Fatalf("agent requesting max level must be refused with 403 %s, got %v", CodeReservedLevelHumanOnly, ref)
+	if ref := CheckLevelPermission(agentActor, MaxRank, nil, now); ref == nil || ref.Status != 409 || ref.Code != CodeHumanApprovalRequired {
+		t.Fatalf("agent requesting max level without approval must get 409 %s, got %v", CodeHumanApprovalRequired, ref)
 	}
 
-	if ref := CheckLevelPermission(agentActor, ExpertRank); ref != nil {
+	if ref := CheckLevelPermission(agentActor, ExpertRank, nil, now); ref != nil {
 		t.Fatalf("agent should be allowed expert level, got %v", ref)
 	}
 
 	humanActor := Actor{Kind: ActorOperator, UserID: 1, PlatformAdmin: true}
-	if ref := CheckLevelPermission(humanActor, MaxRank); ref != nil {
+	if ref := CheckLevelPermission(humanActor, MaxRank, nil, now); ref != nil {
 		t.Fatalf("human operator should be allowed max level, got %v", ref)
 	}
 }
