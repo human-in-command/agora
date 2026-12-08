@@ -90,7 +90,7 @@ func TestConnectorBatchWritesMatchPerSessionWrites(t *testing.T) {
 	}
 	foreignID := newSession(foreignMach, "foreign")
 	endedID := newSession(mach, "ended")
-	if _, err := pool.Exec(ctx, `UPDATE sessions SET ended_at = $2 WHERE id = $1`, endedID, now); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE sessions SET ended_at = $2, end_reason = 'detached' WHERE id = $1`, endedID, now); err != nil {
 		t.Fatalf("end session: %v", err)
 	}
 	const unknownID = int64(9_000_000)
