@@ -18,6 +18,19 @@ func (rt *Router) resolvePublicAgentNames(
 	if len(uniqueIDs) == 0 {
 		return map[int64]domain.PublicAgentName{}
 	}
+	if cache := publicNameCacheFromContext(ctx); cache != nil {
+		return cache.resolveWithCache(uniqueIDs, sessionByAgent, func(ids []int64, sessions map[int64]int64) map[int64]domain.PublicAgentName {
+			return rt.resolvePublicAgentNamesUncached(ctx, ids, sessions)
+		})
+	}
+	return rt.resolvePublicAgentNamesUncached(ctx, uniqueIDs, sessionByAgent)
+}
+
+func (rt *Router) resolvePublicAgentNamesUncached(
+	ctx context.Context,
+	uniqueIDs []int64,
+	sessionByAgent map[int64]int64,
+) map[int64]domain.PublicAgentName {
 	if rt.deps.PublicAgentNames != nil {
 		if res := rt.deps.PublicAgentNames.ResolvePublicAgentNames(ctx, uniqueIDs, sessionByAgent); res != nil {
 			return res

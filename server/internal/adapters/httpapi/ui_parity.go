@@ -1472,6 +1472,7 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 		windowH = 3
 	}
 	const silentDeadMin = 30
+	timer := stageTimerFromContext(ctx)
 	now := rt.deps.Clock.Now().UTC()
 	recentCutoff := now.Add(-10 * time.Minute)
 	presenceCut := now.Add(-time.Duration(silentDeadMin) * time.Minute)
@@ -1567,6 +1568,8 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 			rows.Close()
 		}
 
+		timer.mark("window_series")
+
 		// Load repo color slots and optional custom colors for the current user.
 		repoSlots := make(map[string]int)
 		repoColors := make(map[string]string)
@@ -1584,6 +1587,8 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 			}
 			rows.Close()
 		}
+
+		timer.mark("repo_colors")
 
 		// Load open sessions (alive within silent_dead_min or active in window)
 		// plus ended sessions that had non-system messages in the window.
@@ -2042,6 +2047,8 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 				sessionsOut = append(sessionsOut, sessEntry)
 			}
 		}
+
+		timer.mark("sessions")
 
 		// Load all visible open threads (never evicted by closed threads) plus non-archived
 		// closed threads with activity in the window.
@@ -2648,6 +2655,8 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 			}
 		}
 
+		timer.mark("threads")
+
 		// Load humans.
 		if rows, err := rt.deps.DB.Query(ctx, `
 			SELECT a.id, CASE WHEN a.agent_type IN ('human', 'humain') THEN a.name || '@agora' ELSE a.name || '@' || m.name END, a.name, m.name, COALESCE(NULLIF(a.repo, ''), 'aucun'), a.last_seen_at
@@ -2727,6 +2736,8 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 			}
 		}
 
+		timer.mark("humans")
+
 		// Load active guests.
 		if rows, err := rt.deps.DB.Query(ctx, `
 			SELECT g.agent_id, a.name || '@' || m.name, a.name, m.name, g.name, g.thread_id,
@@ -2771,6 +2782,7 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 
 		sharingSummary, orgsOut, teamsOut = rt.loadOverviewSharingSummary(ctx, actor.UserID, availData, sharedThreadsByTeam)
 		rt.addOverviewContexts(ctx, actor.UserID, sessionsOut, threadsOut)
+		timer.mark("guests_sharing")
 	}
 
 	return map[string]any{

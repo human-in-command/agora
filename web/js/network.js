@@ -29,7 +29,7 @@ import { shortAge, cutBound, heatAt, liveHeat, pulsePath, classifyThreads, cutOf
   lastSlice, live, livelinessState, mainThread, initials, barLevel, heatLevel,
   actorOrder, readingStep, longPeriod, recency, recencyAt, shrinkWindow, replayByStroke, axisMarkers, queryTokens, actorSeries, timelineSeries,
   withoutClosedThreads, withoutTerminated, listedSessions, drawnText, openClosedText, tokensTitle, tokensBySlice, replaySlice, liveliness,
-  contextFilterOverview, contextFilterPulseLines } from './network-pure.js';
+  contextFilterOverview, contextFilterPulseLines, rereadDecision } from './network-pure.js';
 import { contextMode, hiddenContextNote, isFiltering } from './context-filter-pure.js';
 import { currentContextFilter } from './context-filter.js';
 import { knownState, kTokens } from './activity-pure.js';
@@ -237,7 +237,27 @@ function noteOvFresh(err) {
 
 // an action touching sessions or threads (end, rename, spawn, color of a repository…)
 // rereads the view, if displayed.
-afterAction('reseau', () => loadNetwork());
+// The signal also fires for every `ui/events` event: reads are coalesced (one in flight, at
+// least REREAD_MIN_GAP_MS between two starts) so a burst of events does not become a burst
+// of `/ui/overview` calls.
+let rereadLast = null;
+let rereadFlight = false;
+let rereadTimer = null;
+
+async function runReread() {
+  rereadLast = Date.now();
+  rereadFlight = true;
+  try { await loadNetwork(); } finally { rereadFlight = false; }
+}
+
+function requestReread() {
+  const d = rereadDecision({ last: rereadLast, now: Date.now(), inFlight: rereadFlight });
+  if (d.run) { runReread(); return; }
+  if (rereadTimer) return; // a read is already waiting its turn: it will fetch the latest state
+  rereadTimer = setTimeout(() => { rereadTimer = null; requestReread(); }, d.delayMs);
+}
+
+afterAction('reseau', requestReread);
 
 /**
  * `opts`: the options of `api` (`{delaiMs}`, the timeout of a poll), carried by the 20 s
