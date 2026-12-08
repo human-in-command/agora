@@ -366,69 +366,6 @@ func (rt *Router) publishUIEvent(ctx context.Context, eventType string, threadID
 	}
 }
 
-// publishSessionTeamUIEvent notifies team channels of any open team threads where the given
-// sessions participate so collaborators see live working/presence updates without leaking
-// machine internals or private threads.
-func (rt *Router) publishSessionTeamUIEvent(ctx context.Context, sessionIDs []int64, eventType string) {
-	if rt.deps.EventBus == nil || rt.deps.DB == nil || len(sessionIDs) == 0 {
-		return
-	}
-	rows, err := rt.deps.DB.Query(ctx, `
-		WITH RECURSIVE ancestor_sessions(session_id, depth) AS (
-			SELECT UNNEST($1::bigint[]), 0
-			UNION
-			SELECT parent_id, a.depth + 1
-			FROM ancestor_sessions a
-			JOIN LATERAL (
-				SELECT act.requester_session_id AS parent_id
-				FROM actions act
-				WHERE act.type IN ('agora/host.session.spawn', 'launch', 'spawn')
-				  AND act.state IN ('requested', 'in_progress', 'done')
-				  AND act.requester_session_id IS NOT NULL
-				  AND (
-				    act.target_session_id = a.session_id
-				    OR (act.result IS NOT NULL AND (act.result->>'session_id') ~ '^[0-9]+$' AND (act.result->>'session_id')::bigint = a.session_id)
-				  )
-				UNION
-				SELECT s.relaunch_of AS parent_id
-				FROM sessions s
-				WHERE s.id = a.session_id AND s.relaunch_of IS NOT NULL
-			) p ON p.parent_id IS NOT NULL
-			WHERE a.depth < 16
-		)
-		SELECT DISTINCT t.team_id
-		FROM thread_participants tp
-		JOIN threads t ON t.id = tp.thread_id
-		WHERE t.state = 'open'
-		  AND t.team_id IS NOT NULL
-		  AND (
-		    tp.session_id IN (SELECT session_id FROM ancestor_sessions)
-		    OR (
-		      tp.session_id IS NULL
-		      AND tp.agent_id IN (SELECT agent_id FROM sessions WHERE id IN (SELECT session_id FROM ancestor_sessions))
-		    )
-		  )
-	`, sessionIDs)
-	if err != nil {
-		return
-	}
-	defer rows.Close()
-	payload, _ := json.Marshal(map[string]any{})
-	now := rt.deps.Clock.Now().UTC()
-	for rows.Next() {
-		var teamID int64
-		if scanErr := rows.Scan(&teamID); scanErr == nil && teamID > 0 {
-			ch := UITeamEventChannel(teamID)
-			_ = rt.deps.EventBus.Publish(ctx, ch, ports.Event{
-				Channel:    ch,
-				Type:       eventType,
-				Payload:    payload,
-				OccurredAt: now,
-			})
-		}
-	}
-}
-
 func (rt *Router) ensurePermissionTable(ctx context.Context) error {
 	if err := rt.requireDB(); err != nil {
 		return err

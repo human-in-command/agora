@@ -1400,7 +1400,7 @@ func (rt *Router) handlePatchSession(w http.ResponseWriter, r *http.Request) {
 			ev.Channel = ch
 			_ = rt.deps.EventBus.Publish(r.Context(), ch, ev)
 		}
-		rt.publishSessionTeamUIEvent(r.Context(), []int64{updated.ID}, "session.presence")
+		rt.publishSessionTeamUIEventAsync(r.Context(), []int64{updated.ID}, "session.presence")
 	}
 	WriteJSON(w, http.StatusOK, resp)
 }

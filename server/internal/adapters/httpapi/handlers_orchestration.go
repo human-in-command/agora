@@ -229,7 +229,7 @@ func (rt *Router) handleConnectorSessionsMetrics(w http.ResponseWriter, r *http.
 		}
 	}
 	if len(takenIDs) > 0 {
-		rt.publishSessionTeamUIEvent(r.Context(), takenIDs, "session.metrics")
+		rt.publishSessionTeamUIEventAsync(r.Context(), takenIDs, "session.metrics")
 	}
 	out := make([]map[string]any, 0, len(acks))
 	for _, a := range acks {
@@ -360,7 +360,7 @@ func (rt *Router) handleConnectorActivity(w http.ResponseWriter, r *http.Request
 		out = append(out, entry)
 	}
 	if len(takenIDs) > 0 {
-		rt.publishSessionTeamUIEvent(r.Context(), takenIDs, "session.activity")
+		rt.publishSessionTeamUIEventAsync(r.Context(), takenIDs, "session.activity")
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"sessions": out,
