@@ -267,4 +267,37 @@ func TestSessionCodeResolutionAndPayloads(t *testing.T) {
 			t.Fatalf("ended session refusal: status=%d body=%s", status, raw)
 		}
 	})
+
+	t.Run("all-digit 5-character session code resolves by code before numeric id", func(t *testing.T) {
+		numCode, _ := declare("digitworker", "digit-role", "/w/digits")
+		var digitSessID int64
+		if err := pool.QueryRow(ctx, `
+			UPDATE sessions SET code = '23456' WHERE code = $1 RETURNING id
+		`, numCode).Scan(&digitSessID); err != nil {
+			t.Fatalf("assign all-digit code: %v", err)
+		}
+		if digitSessID == 23456 {
+			t.Fatalf("unexpected collision with sequential test id")
+		}
+
+		// 1. Authenticate via X-Agora-Session with the all-digit code.
+		digitHeaders := map[string]string{"X-Agora-Token": tok["token"].(string), "X-Agora-Session": "23456"}
+		me := client.mustJSON(http.MethodGet, "/api/v3/me", digitHeaders, nil, http.StatusOK)
+		if me["code"] != "23456" || int64(me["session_id"].(float64)) != digitSessID {
+			t.Fatalf("GET /me with all-digit X-Agora-Session: got %v, want code=23456 session_id=%d", me, digitSessID)
+		}
+
+		// 2. Fallback to numeric ID still works when no session has that code.
+		idHeaders := map[string]string{"X-Agora-Token": tok["token"].(string), "X-Agora-Session": fmt.Sprintf("%d", digitSessID)}
+		meByID := client.mustJSON(http.MethodGet, "/api/v3/me", idHeaders, nil, http.StatusOK)
+		if meByID["code"] != "23456" || int64(meByID["session_id"].(float64)) != digitSessID {
+			t.Fatalf("GET /me with numeric session id: got %v, want code=23456 session_id=%d", meByID, digitSessID)
+		}
+
+		// 3. Path resolution (/sessions/23456/terminate) resolves by code before numeric ID.
+		status, body := client.doJSON(http.MethodPost, "/api/v3/sessions/23456/terminate", opHeaders, map[string]any{})
+		if status == http.StatusNotFound || strings.Contains(errText(body), "unknown_session") {
+			t.Fatalf("POST /sessions/23456/terminate failed to resolve all-digit code: status=%d body=%s", status, errText(body))
+		}
+	})
 }
