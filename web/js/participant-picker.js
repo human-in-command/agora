@@ -26,6 +26,8 @@
  */
 
 import { localizeServerText, tp } from './i18n-pure.js';
+import { currentContextFilter } from './context-filter.js';
+import { matchesContextFilter } from './context-filter-pure.js';
 import { api, clear, errorBox, h, hasRepo, HUMAN_TYPE, navigate, doSessionName, toolName } from './core.js';
 import { lengthWarning } from './composer.js';
 import { working } from './activity.js';
@@ -1507,9 +1509,12 @@ export function participantsWindow(opts) {
     const me = p.me && p.me.login;
     const teams = [];
     teamNames.clear();
+    const ctxFilter = currentContextFilter();
     for (const o of p.organizations || []) {
       for (const t of o.teams || []) {
         if ((t.members || []).includes(me)) {
+          const explicit = opts.teamId != null && String(t.id) === String(opts.teamId);
+          if (!explicit && !matchesContextFilter(t.context_tags, ctxFilter)) continue;
           const displayName = t.is_default && t.name === 'Général' ? tp('people.team_general') : t.name;
           teams.push({ id: t.id, nom: `${o.name} › ${displayName}`, displayName, general: !!t.is_default });
           teamNames.set(String(t.id), displayName);

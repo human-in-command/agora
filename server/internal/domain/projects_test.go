@@ -464,6 +464,61 @@ func TestMergeContextTags(t *testing.T) {
 	}
 }
 
+func TestThreadContextTagsWithTeam(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name     string
+		projects [][]string
+		team     []string
+		want     []string
+	}{
+		{"no project, no team", nil, nil, []string{}},
+		{"no project, untagged team", nil, []string{}, []string{}},
+		{"no project, work team", nil, []string{"work"}, []string{"work"}},
+		{"no project, personal team", nil, []string{"personal"}, []string{"personal"}},
+		{"no project, dual team", nil, []string{"work", "personal"}, []string{"personal", "work"}},
+		{"work project, untagged team adds nothing", [][]string{{"work"}}, []string{}, []string{"work"}},
+		{"personal project, nil team adds nothing", [][]string{{"personal"}}, nil, []string{"personal"}},
+		{"work project, work team", [][]string{{"work"}}, []string{"work"}, []string{"work"}},
+		{"work project, personal team union", [][]string{{"work"}}, []string{"personal"}, []string{"personal", "work"}},
+		{"personal project, dual team", [][]string{{"personal"}}, []string{"personal", "work"}, []string{"personal", "work"}},
+		{"untagged project does not erase tagged team", [][]string{{}}, []string{"personal"}, []string{"personal"}},
+		{"work plus untagged project plus personal team", [][]string{{"work"}, {}}, []string{"personal"}, []string{"personal", "work"}},
+		{"untagged project, untagged team", [][]string{{}}, []string{}, []string{}},
+		{"unknown team tag ignored", [][]string{{"work"}}, []string{"hobby"}, []string{"work"}},
+		{"team tag case, spaces and dedup", nil, []string{" Personal ", "personal"}, []string{"personal"}},
+	}
+	for _, tc := range cases {
+		got := ThreadContextTagsWithTeam(tc.projects, tc.team)
+		if got == nil || strings.Join(got, ",") != strings.Join(tc.want, ",") {
+			t.Errorf("%s: ThreadContextTagsWithTeam(%v, %v) = %#v, want %#v", tc.name, tc.projects, tc.team, got, tc.want)
+		}
+	}
+}
+
+func TestForeignSessionContextTags(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		in   [][]string
+		want []string
+	}{
+		{"no affiliation", nil, []string{}},
+		{"single personal team", [][]string{{"personal"}}, []string{"personal"}},
+		{"same work team and thread", [][]string{{"work"}, {"work"}}, []string{"work"}},
+		{"personal team and work team", [][]string{{"personal"}, {"work"}}, []string{"personal", "work"}},
+		{"personal team and untagged team stays visible", [][]string{{"personal"}, {}}, []string{}},
+		{"unknown tag counts as untagged", [][]string{{"personal"}, {"other"}}, []string{}},
+		{"case, spaces and dedup", [][]string{{" Work ", "work"}}, []string{"work"}},
+	}
+	for _, tc := range cases {
+		got := ForeignSessionContextTags(tc.in)
+		if got == nil || strings.Join(got, ",") != strings.Join(tc.want, ",") {
+			t.Errorf("%s: ForeignSessionContextTags(%v) = %#v, want %#v", tc.name, tc.in, got, tc.want)
+		}
+	}
+}
+
 func TestBuildPreflightOptionsExcludesMergedProjects(t *testing.T) {
 	t.Parallel()
 

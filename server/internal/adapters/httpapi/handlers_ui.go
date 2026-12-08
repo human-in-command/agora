@@ -2428,7 +2428,7 @@ func (rt *Router) loadPeopleOrganizations(ctx context.Context, userID int64, pla
 		teams := make([]map[string]any, 0)
 		teamIdx := make(map[int64]int)
 		tRows, err := rt.deps.DB.Query(ctx, `
-			SELECT t.id, t.name, t.is_default, t.created_at,
+			SELECT t.id, t.name, t.is_default, t.created_at, t.context_tags,
 			       (SELECT COUNT(*) FROM threads th WHERE th.team_id = t.id) AS thread_count
 			FROM teams t
 			WHERE t.organization_id = $1
@@ -2443,9 +2443,10 @@ func (rt *Router) loadPeopleOrganizations(ctx context.Context, userID int64, pla
 				tname       string
 				isDef       bool
 				createdAt   time.Time
+				tTags       []string
 				threadCount int64
 			)
-			if err := tRows.Scan(&tid, &tname, &isDef, &createdAt, &threadCount); err != nil {
+			if err := tRows.Scan(&tid, &tname, &isDef, &createdAt, &tTags, &threadCount); err != nil {
 				tRows.Close()
 				return nil, err
 			}
@@ -2453,12 +2454,16 @@ func (rt *Router) loadPeopleOrganizations(ctx context.Context, userID int64, pla
 			if isDef {
 				isDefInt = 1
 			}
+			if tTags == nil {
+				tTags = []string{}
+			}
 			teamIdx[tid] = len(teams)
 			teams = append(teams, map[string]any{
 				"id":           tid,
 				"name":         tname,
 				"is_default":   isDefInt,
 				"thread_count": threadCount,
+				"context_tags": tTags,
 				"members":      make([]string, 0),
 				"created_at":   createdAt.UTC().Format(time.RFC3339Nano),
 			})

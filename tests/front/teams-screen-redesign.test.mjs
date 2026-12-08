@@ -134,7 +134,63 @@ test('people.js removes agent-lending UI and wires 2-tab progressive disclosure 
   assert.match(js, /pp-team-delete-btn/);
   assert.match(js, /canDeleteTeam/);
   assert.match(js, /\/api\/v3\/ui\/teams\/\$\{team\.id\}/);
+  assert.match(js, /\/api\/v3\/ui\/teams\/\$\{team\.id\}\/context-tags/);
+  assert.match(js, /filterOrgByContext/);
+  assert.match(js, /agora:context-filter/);
+  assert.match(js, /rp-ctx-tags/);
   assert.doesNotMatch(js, /people\.none_f/);
+});
+
+test('filterOrgByContext hides teams of the other context with their exclusive members, guests and invitations', () => {
+  const org = {
+    id: 1,
+    name: 'Studio',
+    can_manage: true,
+    teams: [
+      { id: 10, name: 'Work Squad', context_tags: ['work'], members: ['me', 'alice', 'shared'] },
+      { id: 20, name: 'Home Team', context_tags: ['personal'], members: ['me', 'bob', 'guest1', 'shared'] },
+      { id: 30, name: 'Hybrid', context_tags: ['personal', 'work'], members: ['me', 'carol'] },
+      { id: 40, name: 'General', context_tags: [], members: ['me', 'dave'] },
+    ],
+    members: [
+      { login: 'me', role: 'owner', is_me: true },
+      { login: 'alice', role: 'member', is_me: false },
+      { login: 'bob', role: 'member', is_me: false },
+      { login: 'guest1', role: 'guest', is_me: false },
+      { login: 'shared', role: 'member', is_me: false },
+      { login: 'carol', role: 'member', is_me: false },
+      { login: 'dave', role: 'member', is_me: false },
+      { login: 'unassigned', role: 'member', is_me: false },
+    ],
+    invitations: [
+      { id: 1, team_id: 10, team: 'Work Squad', label: 'Work hire' },
+      { id: 2, team_id: 20, team: 'Home Team', label: 'Home guest' },
+      { id: 3, team_id: null, team: 'Home Team', label: 'Named home invite' },
+      { id: 4, team_id: null, label: 'Org invite' },
+    ],
+  };
+
+  // Both: untouched reference.
+  const both = P.filterOrgByContext(org, { work: true, personal: true });
+  assert.equal(both.org, org);
+  assert.equal(both.hiddenTeams, 0);
+  assert.equal(both.hiddenMembers, 0);
+
+  // Work mode: Home Team leaves with its exclusive members/guests (bob, guest1) and invitations.
+  const work = P.filterOrgByContext(org, { work: true, personal: false });
+  assert.deepEqual(work.org.teams.map((t) => t.id), [10, 30, 40]);
+  assert.equal(work.hiddenTeams, 1);
+  assert.deepEqual(work.org.members.map((m) => m.login), ['me', 'alice', 'shared', 'carol', 'dave', 'unassigned']);
+  assert.equal(work.hiddenMembers, 2);
+  assert.deepEqual(work.org.invitations.map((i) => i.id), [1, 4]);
+
+  // Personal mode: Work Squad leaves with its exclusive member (alice) and invitation.
+  const personal = P.filterOrgByContext(org, { work: false, personal: true });
+  assert.deepEqual(personal.org.teams.map((t) => t.id), [20, 30, 40]);
+  assert.equal(personal.hiddenTeams, 1);
+  assert.deepEqual(personal.org.members.map((m) => m.login), ['me', 'bob', 'guest1', 'shared', 'carol', 'dave', 'unassigned']);
+  assert.equal(personal.hiddenMembers, 1);
+  assert.deepEqual(personal.org.invitations.map((i) => i.id), [2, 3, 4]);
 });
 
 test('needsTeamBeforeInvite detects organizations with 0 teams', () => {
@@ -197,6 +253,9 @@ test('new Teams screen i18n keys exist in both FR and EN', () => {
     'people.team_delete_not_empty',
     'people.revoke',
     'people.close',
+    'people.context_hidden_one',
+    'people.context_hidden_many',
+    'people.context_hidden_empty',
   ];
   for (const lang of ['fr', 'en']) {
     setAppLanguage(lang);

@@ -672,10 +672,11 @@ func (rt *Router) lookupThreadListIdentities(ctx context.Context, viewerUserID i
 }
 
 type threadTeamMeta struct {
-	ID      int64
-	Name    string
-	OrgID   int64
-	OrgName string
+	ID          int64
+	Name        string
+	OrgID       int64
+	OrgName     string
+	ContextTags []string
 }
 
 func (rt *Router) lookupThreadTeams(ctx context.Context, teamIDs []int64) map[int64]threadTeamMeta {
@@ -684,7 +685,7 @@ func (rt *Router) lookupThreadTeams(ctx context.Context, teamIDs []int64) map[in
 		return teams
 	}
 	rows, err := rt.deps.DB.Query(ctx, `
-		SELECT t.id, t.name, t.organization_id, COALESCE(o.name, '')
+		SELECT t.id, t.name, t.organization_id, COALESCE(o.name, ''), t.context_tags
 		FROM teams t
 		LEFT JOIN organizations o ON o.id = t.organization_id
 		WHERE t.id = ANY($1::bigint[])
@@ -695,7 +696,10 @@ func (rt *Router) lookupThreadTeams(ctx context.Context, teamIDs []int64) map[in
 	defer rows.Close()
 	for rows.Next() {
 		var m threadTeamMeta
-		if err := rows.Scan(&m.ID, &m.Name, &m.OrgID, &m.OrgName); err == nil {
+		if err := rows.Scan(&m.ID, &m.Name, &m.OrgID, &m.OrgName, &m.ContextTags); err == nil {
+			if m.ContextTags == nil {
+				m.ContextTags = []string{}
+			}
 			teams[m.ID] = m
 		}
 	}
@@ -715,7 +719,12 @@ func threadTeamJSON(scope string, teamID *int64, teamsMap map[int64]threadTeamMe
 			"organization": nil,
 			"org_id":       nil,
 			"org_name":     nil,
+			"context_tags": []string{},
 		}
+	}
+	tags := meta.ContextTags
+	if tags == nil {
+		tags = []string{}
 	}
 	return map[string]any{
 		"id":           meta.ID,
@@ -723,6 +732,7 @@ func threadTeamJSON(scope string, teamID *int64, teamsMap map[int64]threadTeamMe
 		"organization": nullableString(meta.OrgName),
 		"org_id":       meta.OrgID,
 		"org_name":     nullableString(meta.OrgName),
+		"context_tags": tags,
 	}
 }
 

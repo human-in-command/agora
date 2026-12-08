@@ -69,6 +69,7 @@ func (rt *Router) registerUIParityO6Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v3/ui/organizations/{org_id}/invitations", rt.handleUICreateInvitation)
 	mux.HandleFunc("POST /api/v3/ui/organizations/{org_id}/invitations/{invitation_id}/revoke", rt.handleUIRevokeInvitation)
 	mux.HandleFunc("POST /api/v3/ui/organizations/{org_id}/teams", rt.handleUICreateTeam)
+	mux.HandleFunc("PUT /api/v3/ui/teams/{team_id}/context-tags", rt.handleUISetTeamContextTags)
 	mux.HandleFunc("DELETE /api/v3/ui/teams/{team_id}", rt.handleUIDeleteTeam)
 	mux.HandleFunc("POST /api/v3/ui/teams/{team_id}/members", rt.handleUIAddTeamMember)
 	mux.HandleFunc("DELETE /api/v3/ui/teams/{team_id}/members/{login}", rt.handleUIRemoveTeamMember)
@@ -2914,6 +2915,127 @@ func (rt *Router) handleUICreateTeam(w http.ResponseWriter, r *http.Request) {
 		"id":              teamID,
 		"name":            name,
 		"organization_id": orgID,
+		"context_tags":    []string{},
+	})
+}
+
+func (rt *Router) handleUISetTeamContextTags(w http.ResponseWriter, r *http.Request) {
+	actor, err := rt.requireUIOperator(r)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	if err := rt.requireDB(); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	teamID, err := parsePositiveID(r.PathValue("team_id"), "team_id")
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	var body struct {
+		ContextTags []string `json:"context_tags"`
+	}
+	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+
+	var (
+		orgID    int64
+		teamName string
+	)
+	err = rt.deps.DB.QueryRow(r.Context(), `
+		SELECT organization_id, name FROM teams WHERE id = $1
+	`, teamID).Scan(&orgID, &teamName)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			WriteError(w, r, rt.deps.Logger, domain.NotFound(
+				apiv3.CodeUnknownTeam,
+				"No team with this ID.",
+				"Reload the Teams screen.",
+			))
+			return
+		}
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("load team %d: %w", teamID, err))
+		return
+	}
+
+	rights, err := rt.loadOrgRights(r.Context(), actor.UserID, orgID)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	if !rights.seesOrg() {
+		WriteError(w, r, rt.deps.Logger, domain.NotFound(
+			apiv3.CodeUnknownTeam,
+			"No team with this ID.",
+			"Reload the Teams screen.",
+		))
+		return
+	}
+	if !rights.isManager() {
+		WriteError(w, r, rt.deps.Logger, errNotOrgAdmin())
+		return
+	}
+
+	clean, ok := domain.NormalizeContextTags(body.ContextTags)
+	if !ok {
+		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
+			apiv3.CodeInvalidField,
+			`context_tags may only contain "work" and "personal".`,
+			`Send a subset of ["work", "personal"].`,
+		))
+		return
+	}
+
+	now := rt.deps.Clock.Now().UTC()
+	tx, err := rt.deps.DB.Begin(r.Context())
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("begin set team context tags tx: %w", err))
+		return
+	}
+	defer func() { _ = tx.Rollback(r.Context()) }()
+
+	var stored []string
+	if err := tx.QueryRow(r.Context(), `
+		UPDATE teams SET context_tags = $1 WHERE id = $2 RETURNING context_tags
+	`, clean, teamID).Scan(&stored); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			WriteError(w, r, rt.deps.Logger, domain.NotFound(
+				apiv3.CodeUnknownTeam,
+				"No team with this ID.",
+				"Reload the Teams screen.",
+			))
+			return
+		}
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("update team %d context_tags: %w", teamID, err))
+		return
+	}
+	if stored == nil {
+		stored = []string{}
+	}
+
+	uid := actor.UserID
+	if err := rt.writeAuditLog(r.Context(), tx, now, &uid, "team.context_tags", "team", &teamID, map[string]any{
+		"organization_id": orgID,
+		"name":            teamName,
+		"context_tags":    stored,
+	}); err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("audit team.context_tags: %w", err))
+		return
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("commit set team context tags tx: %w", err))
+		return
+	}
+
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"id":              teamID,
+		"name":            teamName,
+		"organization_id": orgID,
+		"context_tags":    stored,
 	})
 }
 

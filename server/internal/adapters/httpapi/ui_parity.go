@@ -2047,12 +2047,13 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 		// closed threads with activity in the window.
 		if rows, err := rt.deps.DB.Query(ctx, `
 			SELECT id, subject, state, type, last_activity_at,
-			       scope, team_id, team_visibility, team_name, org_name
+			       scope, team_id, team_visibility, team_name, org_name, team_context_tags
 			FROM (
 				(
 					SELECT t.id, t.subject, t.state, t.type, t.last_activity_at,
 					       t.scope, t.team_id, COALESCE(t.team_visibility, 'team') AS team_visibility,
-					       COALESCE(tm_info.name, '') AS team_name, COALESCE(org_info.name, '') AS org_name
+					       COALESCE(tm_info.name, '') AS team_name, COALESCE(org_info.name, '') AS org_name,
+					       COALESCE(tm_info.context_tags, '{}'::text[]) AS team_context_tags
 					FROM threads t
 					LEFT JOIN teams tm_info ON tm_info.id = t.team_id
 					LEFT JOIN organizations org_info ON org_info.id = tm_info.organization_id
@@ -2065,7 +2066,8 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 				(
 					SELECT t.id, t.subject, t.state, t.type, t.last_activity_at,
 					       t.scope, t.team_id, COALESCE(t.team_visibility, 'team') AS team_visibility,
-					       COALESCE(tm_info.name, '') AS team_name, COALESCE(org_info.name, '') AS org_name
+					       COALESCE(tm_info.name, '') AS team_name, COALESCE(org_info.name, '') AS org_name,
+					       COALESCE(tm_info.context_tags, '{}'::text[]) AS team_context_tags
 					FROM threads t
 					LEFT JOIN teams tm_info ON tm_info.id = t.team_id
 					LEFT JOIN organizations org_info ON org_info.id = tm_info.organization_id
@@ -2079,16 +2081,17 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 			ORDER BY (state = 'open') DESC, last_activity_at DESC, id DESC
 		`, actor.UserID, allTime, windowStart); err == nil {
 			type ovTh struct {
-				id             int64
-				subj           string
-				state          string
-				thType         string
-				lastAct        time.Time
-				scope          string
-				teamID         *int64
-				teamVisibility string
-				teamName       string
-				orgName        string
+				id              int64
+				subj            string
+				state           string
+				thType          string
+				lastAct         time.Time
+				scope           string
+				teamID          *int64
+				teamVisibility  string
+				teamName        string
+				orgName         string
+				teamContextTags []string
 			}
 			var thList []ovTh
 			var thIDs []int64
@@ -2096,7 +2099,7 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 				var ot ovTh
 				if err := rows.Scan(
 					&ot.id, &ot.subj, &ot.state, &ot.thType, &ot.lastAct,
-					&ot.scope, &ot.teamID, &ot.teamVisibility, &ot.teamName, &ot.orgName,
+					&ot.scope, &ot.teamID, &ot.teamVisibility, &ot.teamName, &ot.orgName, &ot.teamContextTags,
 				); err == nil {
 					thList = append(thList, ot)
 					thIDs = append(thIDs, ot.id)
@@ -2567,6 +2570,7 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 							"id":           *ot.teamID,
 							"name":         ot.teamName,
 							"organization": ot.orgName,
+							"context_tags": nonNilContextTags(ot.teamContextTags),
 						},
 						"visibility": ot.teamVisibility,
 					}

@@ -144,6 +144,61 @@ func MergeContextTags(targetTags, sourceTags []string) []string {
 	return ThreadContextTags([][]string{targetTags, sourceTags})
 }
 
+// ThreadContextTagsWithTeam combines the context tags derived from a thread's projects
+// with the explicit context tags of its team. An untagged team adds nothing; a tagged
+// team contributes its labels even when the thread has no classified project, yielding
+// the sorted union of valid tags.
+func ThreadContextTagsWithTeam(projectTags [][]string, teamTags []string) []string {
+	seen := map[string]bool{}
+	for _, t := range ThreadContextTags(projectTags) {
+		seen[t] = true
+	}
+	for _, raw := range teamTags {
+		t := strings.ToLower(strings.TrimSpace(raw))
+		if t == ContextTagWork || t == ContextTagPersonal {
+			seen[t] = true
+		}
+	}
+	out := make([]string, 0, len(seen))
+	for t := range seen {
+		out = append(out, t)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// ForeignSessionContextTags derives work/personal context tags for a foreign (teammate)
+// session from the context tags of the teams it is lent to and the threads it participates
+// in. When a foreign session has no affiliation or at least one untagged affiliation, it
+// stays untagged so it remains visible alongside that untagged team or thread; otherwise
+// it carries the sorted union of valid tags across all its affiliations.
+func ForeignSessionContextTags(affiliationTags [][]string) []string {
+	if len(affiliationTags) == 0 {
+		return []string{}
+	}
+	seen := map[string]bool{}
+	for _, tags := range affiliationTags {
+		known := false
+		for _, raw := range tags {
+			t := strings.ToLower(strings.TrimSpace(raw))
+			if t != ContextTagWork && t != ContextTagPersonal {
+				continue
+			}
+			known = true
+			seen[t] = true
+		}
+		if !known {
+			return []string{}
+		}
+	}
+	out := make([]string, 0, len(seen))
+	for t := range seen {
+		out = append(out, t)
+	}
+	sort.Strings(out)
+	return out
+}
+
 // ReferenceEntry is an internal cross-reference from one sheet to another project.
 type ReferenceEntry struct {
 	Topic              string `json:"topic"`

@@ -20,9 +20,10 @@ export const TAGS = ['work', 'personal'];
 /**
  * The screens (router views) the filter acts on; the header selector shows only there, so
  * it never seems to do nothing.
- * `consommation` is the Usage screen (path /usage), `sessions` the Sessions screen.
+ * `consommation` is the Usage screen (path /usage), `sessions` the Sessions screen,
+ * `personnes` the Teams screen (path /teams).
  */
-export const FILTERED_VIEWS = ['pourtoi', 'threads', 'depots', 'documents', 'reseau', 'sessions', 'consommation'];
+export const FILTERED_VIEWS = ['pourtoi', 'threads', 'depots', 'documents', 'reseau', 'sessions', 'consommation', 'personnes'];
 
 /** Does the filter act on this screen (and so does its selector show)? */
 export function filterAppliesTo(view) {
@@ -34,9 +35,9 @@ export const MODES = ['both', 'work', 'personal'];
 
 const LABELS = {
   en: { work: 'Work', personal: 'Personal', both: 'Work + Personal', group: 'Context filter',
-    tag_group: 'Project context' },
+    tag_group: 'Project context', team_tag_group: 'Team context' },
   fr: { work: 'Pro', personal: 'Perso', both: 'Pro + Perso', group: 'Filtre de contexte',
-    tag_group: 'Contexte du projet' },
+    tag_group: 'Contexte du projet', team_tag_group: 'Contexte de l’équipe' },
 };
 
 /** The labels in the applied language (or the one given). */
