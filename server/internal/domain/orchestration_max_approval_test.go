@@ -93,10 +93,18 @@ func TestGuardModelRank(t *testing.T) {
 	if r := GuardModelRank("claude-code", "claude-opus-5-5", nil); r == MaxRank || r == 0 {
 		t.Fatalf("a known lower model must keep its rank, got %d", r)
 	}
-	if r := GuardModelRank("cursor", "some-unranked-model", nil); r != MaxRank {
-		t.Fatalf("an unknown model must not slip under the threshold, got %d", r)
+	for _, claude := range []string{"claude-mystery-1", "anthropic.mystery-1", "fable"} {
+		if r := GuardModelRank("claude-code", claude, nil); r != MaxRank {
+			t.Fatalf("an unranked Anthropic model must not slip under the threshold, %s got %d", claude, r)
+		}
 	}
-	for _, lower := range []string{"claude-opus-4-6", "claude-sonnet-4-5", "codex-5", "gpt-5.3-codex", "opus"} {
+	// Connectors declare unranked defaults outside the Anthropic family.
+	for tool, model := range map[string]string{"cursor": "auto", "grok": "grok-build", "vibe": "mistral-large-4-0", "opencode": "some-unranked-model"} {
+		if r := GuardModelRank(tool, model, nil); r != 0 {
+			t.Fatalf("an unranked non-Anthropic model must pass, %s/%s got %d", tool, model, r)
+		}
+	}
+	for _, lower := range []string{"claude-opus-4-6", "claude-sonnet-4-5", "anthropic.claude-haiku-9", "opus", "codex-5", "gpt-5.3-codex"} {
 		if r := GuardModelRank("claude-code", lower, nil); r == MaxRank {
 			t.Fatalf("an unlisted version of a family below max must stay below, %s got %d", lower, r)
 		}

@@ -648,19 +648,20 @@ func EffectiveModelRank(tool, modelID string, overrides []UserLevelOverride) (ra
 	return 0, false
 }
 
-// belowMaxFamilies are model families none of whose models is max in the
-// built-in catalog, with Claude Code's aliases for them: an unlisted version
-// of one of them (an older claude-opus-4-x, a new codex-y) is below the max
-// tier. A family that has a max model (claude-fable, alias fable) is not
-// listed, and an owner who raises one of these models to max in their level
-// settings is honored first.
-var belowMaxFamilies = []string{"claude-opus", "claude-sonnet", "claude-haiku", "opus", "sonnet", "haiku", "gpt-", "codex", "gemini-", "glm-"}
+// belowMaxClaudeFamilies are the Anthropic families with no max model, with
+// Claude Code's aliases for them: an unlisted version of one of them (an
+// older claude-opus-4-x) is below the max tier. Fable, the max family, is
+// not listed.
+var belowMaxClaudeFamilies = []string{"claude-opus", "claude-sonnet", "claude-haiku", "opus", "sonnet", "haiku"}
 
 // GuardModelRank is the rank the max-tier guardrail assumes for a launch's
-// final model: its effective rank; 0 for an unlisted version of a family
-// below max; MaxRank for any other model nobody ranks, so an unknown id never
-// slips under the threshold. A blank model (the tool's own default,
-// undeclared) ranks 0.
+// final model: its effective rank when the owner's settings or the catalog
+// rank it. A model nobody ranks counts as MaxRank only in the Anthropic
+// family, the only one with a max model (Fable), so an unknown or prefixed
+// Claude id never slips under the threshold; an unlisted Opus, Sonnet or
+// Haiku stays below. Any other unranked model (cursor "auto", "grok-build",
+// a Mistral or OpenCode model) and a blank model (the tool's own default,
+// undeclared) rank 0.
 func GuardModelRank(tool, modelID string, overrides []UserLevelOverride) int {
 	if strings.TrimSpace(modelID) == "" {
 		return 0
@@ -668,9 +669,17 @@ func GuardModelRank(tool, modelID string, overrides []UserLevelOverride) int {
 	if r, ok := EffectiveModelRank(tool, modelID, overrides); ok {
 		return r
 	}
-	canon := CanonicalModelID(modelID)
-	for _, family := range belowMaxFamilies {
-		if strings.HasPrefix(canon, family) {
+	raw := strings.ToLower(modelID)
+	name := CanonicalModelID(modelID)
+	if i := strings.LastIndex(name, "anthropic."); i >= 0 {
+		name = name[i+len("anthropic."):]
+	}
+	anthropic := strings.HasPrefix(name, "claude-") || strings.HasPrefix(name, "fable") || strings.Contains(raw, "anthropic")
+	if !anthropic {
+		return 0
+	}
+	for _, family := range belowMaxClaudeFamilies {
+		if strings.HasPrefix(name, family) {
 			return 0
 		}
 	}
