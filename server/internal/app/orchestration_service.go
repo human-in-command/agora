@@ -552,6 +552,9 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 	if ref != nil {
 		return refuse(ref)
 	}
+	if ref := domain.CheckLevelWithoutExplicitChoice(in.Level, rawTool, chosenModel); ref != nil {
+		return refuse(ref)
+	}
 	// An explicit max level is refused before any arbitration; the model
 	// that will really run is judged once resolved, below.
 	if _, permErr := s.checkMaxLevelApproval(ctx, actor, in.ApprovedBy, "", rank); permErr != nil {
@@ -778,6 +781,10 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 			return refuse(permRef)
 		}
 		return LaunchSessionResult{}, permErr
+	}
+
+	if isoRef := domain.CheckIsolationSupported(chosenTool, in.Isolation); isoRef != nil {
+		return refuse(isoRef)
 	}
 
 	// Re-resolve repository with the finalized target installation, then

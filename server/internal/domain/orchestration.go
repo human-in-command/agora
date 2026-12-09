@@ -491,6 +491,50 @@ func ParseLevel(raw string) (int, *Refusal) {
 	)
 }
 
+// CheckLevelWithoutExplicitChoice refuses a launch or handoff that names a
+// level together with an explicit tool or model. The level only steers
+// Agora's arbitration, which an explicit tool or model bypasses: accepting
+// both would launch the tool's default (or the named model) while the
+// caller believes it got the requested tier. "auto" is no explicit tool.
+func CheckLevelWithoutExplicitChoice(level, tool, model string) *Refusal {
+	if strings.TrimSpace(level) == "" {
+		return nil
+	}
+	t := strings.TrimSpace(tool)
+	if t != "" && !strings.EqualFold(t, "auto") {
+		return InvalidInput(
+			apiv3.CodeInvalidField,
+			"--level only applies when Agora picks the tool and model: with an explicit --tool, the tool's default model runs and the level is ignored.",
+			"Drop --tool to let Agora pick a model of that level, or keep --tool and name the model with --model instead of --level.",
+			apiv3.FieldProblem{Name: "level", Problem: "not allowed with an explicit tool"},
+		)
+	}
+	if strings.TrimSpace(model) != "" {
+		return InvalidInput(
+			apiv3.CodeInvalidField,
+			"--level only applies when Agora picks the model: with an explicit --model, that model runs and the level is ignored.",
+			"Drop --model to let Agora pick a model of that level, or drop --level to run the named model.",
+			apiv3.FieldProblem{Name: "level", Problem: "not allowed with an explicit model"},
+		)
+	}
+	return nil
+}
+
+// CheckIsolationSupported refuses a worktree isolation for a tool that cannot
+// honor it: only claude-code isolates a spawned session in a worktree, the
+// other tools would start on the project and write in it.
+func CheckIsolationSupported(tool, isolation string) *Refusal {
+	if !strings.EqualFold(strings.TrimSpace(isolation), "worktree") || ToolSupportsIsolation(tool) {
+		return nil
+	}
+	return InvalidInput(
+		apiv3.CodeInvalidField,
+		fmt.Sprintf("--isolation worktree is only supported by claude-code; %s would start on the project and write in it.", strings.TrimSpace(tool)),
+		"Add --tool claude-code to keep the worktree, or drop --isolation.",
+		apiv3.FieldProblem{Name: "isolation", Problem: "not supported by the tool"},
+	)
+}
+
 // MaxLevelApprovalWindow bounds how old the human message approving a max
 // launch may be: an old remark cannot be replayed as a fresh approval.
 const MaxLevelApprovalWindow = 24 * time.Hour

@@ -745,7 +745,6 @@ func TestConnectorRuntimeAndCLIIntegration(t *testing.T) {
 		launchRes := client.mustJSON(http.MethodPost, "/api/v3/sessions/launch", opHeaders, map[string]any{
 			"machine": "workstation",
 			"tool":    "claude-code",
-			"level":   "fast",
 			"repo":    "agora",
 			"cwd":     "/tmp/agora-repo",
 			"brief":   "wire contract check",

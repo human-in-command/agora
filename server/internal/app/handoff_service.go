@@ -696,6 +696,12 @@ func (s *OrchestrationService) RequestHandoff(ctx context.Context, actor domain.
 		}
 	}
 
+	// Checked on the caller's input only: the delayed launch replays the
+	// resolved tool with the stored level through prepareHandoffLaunch.
+	if ref := domain.CheckLevelWithoutExplicitChoice(in.Level, in.Tool, in.Model); ref != nil {
+		return domain.Handoff{}, ref
+	}
+
 	prep, err := s.prepareHandoffLaunch(ctx, sess, in)
 	if err != nil {
 		ownerID := sess.OwnerUserID

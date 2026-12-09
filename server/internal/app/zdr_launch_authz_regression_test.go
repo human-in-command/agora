@@ -371,6 +371,12 @@ func TestZDRLaunchHandoffDepositMetricsAndFailover(t *testing.T) {
 	_, err = svc.RequestHandoff(ctx, op, 301, RequestHandoffInput{Reason: "context full"})
 	assertRefusal(t, err, 422, apiv3.CodeZDRRequired)
 
+	// A level with an explicit tool or model is refused before anything else (#125).
+	_, err = svc.RequestHandoff(ctx, op, 301, RequestHandoffInput{Tool: "claude-code", Level: "advanced", Reason: "relay"})
+	assertRefusal(t, err, 422, apiv3.CodeInvalidField)
+	_, err = svc.RequestHandoff(ctx, op, 301, RequestHandoffInput{Model: "claude-sonnet-5-5", Level: "advanced", Reason: "relay"})
+	assertRefusal(t, err, 422, apiv3.CodeInvalidField)
+
 	// 1c. RequestHandoff: overriding to claude-code on private-app allowed.
 	if _, err := svc.RequestHandoff(ctx, op, 301, RequestHandoffInput{Tool: "claude-code", Reason: "switch to ZDR"}); err != nil {
 		t.Fatalf("RequestHandoff to claude-code failed: %v", err)
