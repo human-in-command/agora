@@ -16,7 +16,7 @@ import { $, $$, sessionAddress, ageS, ago, agoView, all, api, afterAction, appen
   statePill, plural, statePoint, textPresence, THREAD_STATE, toolName, when } from './core.js';
 import { appEl, current, lockVisible, notePulseClock, POLL_MS } from './state.js';
 import { graph, highlight, humLabel, oneProposeForOne, recentMin, resumeScene, relayedText,
-  updateGraph } from './network-scene.js';
+  updateGraph, noteOverviewMode } from './network-scene.js';
 import { measuresText } from './participants.js';
 import { t as tr } from './i18n.js';
 import { networkWakeupPictogram } from './wakeups-display.js';
@@ -31,7 +31,7 @@ import { shortAge, cutBound, heatAt, liveHeat, pulsePath, classifyThreads, cutOf
   withoutClosedThreads, withoutTerminated, listedSessions, drawnText, openClosedText, tokensTitle, tokensBySlice, replaySlice, liveliness,
   } from './network-pure.js';
 import { createRereadGate } from './change-pure.js';
-import { isFiltering } from './context-filter-pure.js';
+import { contextMode, isFiltering } from './context-filter-pure.js';
 import { currentContextFilter } from './context-filter.js';
 import { knownState, kTokens } from './activity-pure.js';
 import { activitySession, workingOnes } from './activity.js';
@@ -244,6 +244,8 @@ afterAction('reseau', (scope) => { if (current === 'reseau') rereadGate.request(
 export async function loadNetwork(opts) {
   const seq = ++seqClean;
   initOvPeriods();
+  // The Work / Personal mode this read is filtered under (`api()` sends it now).
+  const mode = contextMode(currentContextFilter());
   let ov;
   try {
     ov = await api('GET', `/api/v3/ui/overview?window_h=${windowCleanH}`, undefined, opts);
@@ -257,6 +259,7 @@ export async function loadNetwork(opts) {
   notePulseClock(ov); // `window_s`: the age thresholds; the clock itself is read from
                       // responses
   dataClean = { ov };
+  noteOverviewMode(ov, mode);
   noteOvFresh(null);
   if (current === 'reseau') renderNetwork();
   readTokens(ov, opts);

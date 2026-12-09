@@ -106,3 +106,25 @@ func TestFilterOverviewByContext(t *testing.T) {
 		t.Errorf("sharing.active: want true (a liaison stays)")
 	}
 }
+
+// A user alone: no liaison, no team, threads without a team (a typed nil pointer in `any`,
+// as the overview builds it). Under a filter, sharing stays inactive.
+func TestFilterOverviewByContextSharingAloneStaysInactive(t *testing.T) {
+	var noTeam *int64
+	p := map[string]any{
+		"window": map[string]any{
+			"sessions": []map[string]any{},
+			"threads": []map[string]any{
+				{"id": int64(10), "state": "open", "team_id": noTeam, "sharing": nil, "context_tags": []string{"work"}},
+			},
+		},
+		"liaisons":      []map[string]any{},
+		"teams":         []map[string]any{},
+		"organizations": []map[string]any{},
+		"sharing":       map[string]any{"active": false},
+	}
+	filterOverviewByContext(p, domain.ContextModeWork)
+	if p["sharing"].(map[string]any)["active"] != false {
+		t.Errorf("sharing.active: want false for a user alone (team_id is a nil pointer)")
+	}
+}

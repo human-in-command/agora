@@ -48,7 +48,10 @@ test('G5 regression: resetting memory on context filter switch leaves zero ghost
 });
 
 test('scene resets G5 memory and reframes on a context switch; the data come filtered', () => {
-  assert.match(SCENE, /const ctxMode = contextMode\(currentContextFilter\(\)\);/);
+  // The change is taken from the mode each read was filtered under, so a replay of the
+  // previous read before the reread does not consume it.
+  assert.match(SCENE, /const ctxMode = overviewModes\.has\(rawOv\) \? overviewModes\.get\(rawOv\) : graph\.contextMode;/);
+  assert.match(VIEW, /noteOverviewMode\(ov, mode\);/);
   assert.match(SCENE, /const contextChanged = graph\.contextMode !== undefined && graph\.contextMode !== ctxMode;/);
   assert.match(SCENE, /if \(graph\.updating\) return;/);
   assert.match(SCENE, /if \(applyReset\) \{\s*\n\s*graph\.g5Memoire = null;\s*\n\s*graph\.ilesSig = null;\s*\n\s*graph\.ilesStyle = null;\s*\n\s*clearTimeout\(graph\.decayT\);\s*\n\s*\}\s*\n[\s\S]*?if \(rendered\(\)\.g5\) setG5\(\);/);

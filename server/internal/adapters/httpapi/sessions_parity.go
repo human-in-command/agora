@@ -3304,7 +3304,7 @@ func (rt *Router) handlePulseParity(w http.ResponseWriter, r *http.Request) {
 			var allOpenIDs []int64
 			if len(agentIDs) > 0 {
 				if tcRows, tcErr := rt.deps.DB.Query(r.Context(), `
-					SELECT tp.agent_id, COUNT(DISTINCT tp.thread_id)
+					SELECT DISTINCT tp.agent_id, tp.thread_id
 					FROM thread_participants tp
 					JOIN threads t ON t.id = tp.thread_id
 					WHERE tp.agent_id = ANY($1::bigint[])
@@ -3321,35 +3321,57 @@ func (rt *Router) handlePulseParity(w http.ResponseWriter, r *http.Request) {
 					        AND COALESCE(mb.role, 'member') <> 'guest'
 					    )
 					  )
-					GROUP BY tp.agent_id
 				`, agentIDs, actor.PlatformAdmin, actor.UserID); tcErr == nil {
+					pairs := make([][2]int64, 0)
+					tids := make([]int64, 0)
 					for tcRows.Next() {
-						var aid int64
-						var c int
-						if tcRows.Scan(&aid, &c) == nil {
-							thCountByAgent[aid] = c
+						var aid, tid int64
+						if tcRows.Scan(&aid, &tid) == nil {
+							pairs = append(pairs, [2]int64{aid, tid})
+							tids = append(tids, tid)
 						}
 					}
 					tcRows.Close()
+					// The Work / Personal filter: only the threads of the visible context count.
+					var tctx map[int64]threadContext
+					if contextMode != domain.ContextModeAll {
+						tctx = rt.loadThreadContexts(r.Context(), actor.UserID, tids)
+					}
+					for _, pr := range pairs {
+						if tctx == nil || domain.ContextVisible(tctx[pr[1]].tags, contextMode) {
+							thCountByAgent[pr[0]]++
+						}
+					}
 				}
 				if ecRows, ecErr := rt.deps.DB.Query(r.Context(), `
-					SELECT s.agent_id, COUNT(*)
+					SELECT s.agent_id, s.id
 					FROM sessions s
 					JOIN agents a ON a.id = s.agent_id
 					JOIN machines m ON m.id = a.machine_id
 					WHERE s.agent_id = ANY($1::bigint[])
 					  AND s.ended_at IS NOT NULL
 					  AND ($2::boolean OR m.owner_user_id = $3)
-					GROUP BY s.agent_id
 				`, agentIDs, actor.PlatformAdmin, actor.UserID); ecErr == nil {
+					pairs := make([][2]int64, 0)
+					sids := make([]int64, 0)
 					for ecRows.Next() {
-						var aid int64
-						var c int
-						if ecRows.Scan(&aid, &c) == nil {
-							endedCountByAgent[aid] = c
+						var aid, sid int64
+						if ecRows.Scan(&aid, &sid) == nil {
+							pairs = append(pairs, [2]int64{aid, sid})
+							sids = append(sids, sid)
 						}
 					}
 					ecRows.Close()
+					// The Work / Personal filter: only the ended sessions of the visible context count.
+					var stags map[int64][]string
+					if contextMode != domain.ContextModeAll {
+						stags = rt.loadSessionContextTags(r.Context(), actor.UserID, sids)
+					}
+					for _, pr := range pairs {
+						if stags == nil || domain.ContextVisible(stags[pr[1]], contextMode) {
+							endedCountByAgent[pr[0]]++
+						}
+					}
 				}
 				if sRows, sErr := rt.deps.DB.Query(r.Context(), `
 					SELECT s.agent_id, s.id, s.code, COALESCE(s.role, ''), COALESCE(s.adapter, ''), COALESCE(s.session_key, ''),
@@ -3421,6 +3443,13 @@ func (rt *Router) handlePulseParity(w http.ResponseWriter, r *http.Request) {
 			}
 			toolOutages := loadActiveToolOutages(r.Context(), rt.deps.DB, pulseMachineIDs, now)
 			sessContextTags := rt.loadSessionContextTags(r.Context(), actor.UserID, allOpenIDs)
+			// The Work / Personal filter. An own session: its project's tags. Another user's
+			// session: like the Network view, it stays while it takes part in no thread or in
+			// one thread of the visible context.
+			var foreignVisible map[int64]bool
+			if contextMode != domain.ContextModeAll {
+				foreignVisible = rt.pulseForeignSessionsVisible(r.Context(), actor.UserID, allOpenIDs, contextMode)
+			}
 
 			for _, ar := range aList {
 				isOwned := ar.ownerUserID == actor.UserID
@@ -3435,6 +3464,21 @@ func (rt *Router) handlePulseParity(w http.ResponseWriter, r *http.Request) {
 					if !matched {
 						continue
 					}
+				}
+				psList := openSessionsByAgent[ar.id]
+				if contextMode != domain.ContextModeAll && len(psList) > 0 {
+					kept := psList[:0:0]
+					for _, pr := range psList {
+						if isOwned && domain.ContextVisible(sessContextTags[pr.sid], contextMode) ||
+							!isOwned && foreignVisible[pr.sid] {
+							kept = append(kept, pr)
+						}
+					}
+					// An agent left with none of its sessions goes, and counts nowhere.
+					if len(kept) == 0 {
+						continue
+					}
+					psList = kept
 				}
 				if isOwned {
 					if _, ok := byMachine[ar.mach]; !ok {
@@ -3451,7 +3495,6 @@ func (rt *Router) handlePulseParity(w http.ResponseWriter, r *http.Request) {
 
 				thCount := thCountByAgent[ar.id]
 				endedCnt := endedCountByAgent[ar.id]
-				psList := openSessionsByAgent[ar.id]
 				sessList := make([]map[string]any, 0, len(psList))
 				sessStates := make([]string, 0, len(psList))
 				outage, hasOutage := toolOutages[toolOutageKey{
@@ -3578,19 +3621,6 @@ func (rt *Router) handlePulseParity(w http.ResponseWriter, r *http.Request) {
 					})
 				}
 
-				// The Work / Personal filter: the other context's sessions are absent, and an
-				// agent left with none of its sessions goes too.
-				if contextMode != domain.ContextModeAll && len(sessList) > 0 {
-					sessList = keepContextItems(sessList, contextMode)
-					if len(sessList) == 0 {
-						continue
-					}
-					sessStates = sessStates[:0]
-					for _, ks := range sessList {
-						st, _ := ks["state"].(string)
-						sessStates = append(sessStates, st)
-					}
-				}
 				aState := rankPulseAgentState(sessStates)
 				handleVal := ar.handle
 				machVal := ar.mach

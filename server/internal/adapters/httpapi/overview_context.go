@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"reflect"
 
 	"agora/server/internal/domain"
 )
@@ -305,7 +306,7 @@ func filterOverviewByContext(payload map[string]any, mode string) {
 			}
 		}
 		for _, t := range threads {
-			if !active && openThreadState(t["state"]) && (t["sharing"] != nil || t["team_id"] != nil) {
+			if !active && openThreadState(t["state"]) && (!isNilValue(t["sharing"]) || !isNilValue(t["team_id"])) {
 				active = true
 			}
 		}
@@ -449,4 +450,60 @@ func anyInt64(v any) int64 {
 		}
 	}
 	return 0
+}
+
+// isNilValue: nil, or a typed nil (pointer, map, slice) held in an `any`.
+func isNilValue(v any) bool {
+	if v == nil {
+		return true
+	}
+	rv := reflect.ValueOf(v)
+	switch rv.Kind() {
+	case reflect.Pointer, reflect.Map, reflect.Slice, reflect.Interface:
+		return rv.IsNil()
+	}
+	return false
+}
+
+// pulseForeignSessionsVisible: for the open sessions of other users among sessionIDs, whether
+// each stays under mode: it takes part in no thread, or in one thread of the visible context
+// (the rule of the Network view, so the watch drawer and the scene agree).
+func (rt *Router) pulseForeignSessionsVisible(ctx context.Context, userID int64, sessionIDs []int64, mode string) map[int64]bool {
+	out := make(map[int64]bool, len(sessionIDs))
+	for _, sid := range sessionIDs {
+		out[sid] = true
+	}
+	if rt.deps.DB == nil || len(sessionIDs) == 0 {
+		return out
+	}
+	rows, err := rt.deps.DB.Query(ctx, `
+		SELECT DISTINCT tp.session_id, tp.thread_id
+		FROM thread_participants tp
+		WHERE tp.session_id = ANY($1::bigint[])
+	`, sessionIDs)
+	if err != nil {
+		return out
+	}
+	threadsOf := make(map[int64][]int64)
+	tids := make([]int64, 0)
+	for rows.Next() {
+		var sid, tid int64
+		if rows.Scan(&sid, &tid) == nil {
+			threadsOf[sid] = append(threadsOf[sid], tid)
+			tids = append(tids, tid)
+		}
+	}
+	rows.Close()
+	contexts := rt.loadThreadContexts(ctx, userID, tids)
+	for sid, ths := range threadsOf {
+		visible := false
+		for _, tid := range ths {
+			if domain.ContextVisible(contexts[tid].tags, mode) {
+				visible = true
+				break
+			}
+		}
+		out[sid] = visible
+	}
+	return out
 }

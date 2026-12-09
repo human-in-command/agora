@@ -33,8 +33,6 @@ import { ARRIVAL, advance, startBase, createIgnition, createWaiter, createQueue,
   framingBox, FRAMING, framingCorrection, createSceneLoop, zoneMargins,
 
   threadLineKind, g5LinkWidth } from './network-pure.js';
-import { contextMode } from './context-filter-pure.js';
-import { currentContextFilter } from './context-filter.js';
 import { repoBase, freeColor } from './tints-pure.js';
 import { iconShape, iconSign } from './network-icons.js';
 import { paintColumn } from './network-column.js';
@@ -4110,6 +4108,16 @@ function humKey(x) {
   return `h:${x.handle}${inv && !inv.active ? '|clos' : ''}`;
 }
 
+// The Work / Personal mode each overview read was filtered under: the scene resets its
+// layout when a read of another mode arrives, not when the selector moves (a replay of the
+// previous read in between must not consume the change).
+const overviewModes = new WeakMap();
+
+/** Notes the mode `ov` was read under (network.js, at each overview read). */
+export function noteOverviewMode(ov, mode) {
+  if (ov && typeof ov === 'object') overviewModes.set(ov, mode);
+}
+
 export function updateGraph(rawOv) {
   // The WebGL verdict is only set once; the bundle may still be on its way (loaded at the
   // first opening of the tab). During loading, the scene waits: the panels stay, complete.
@@ -4130,7 +4138,7 @@ export function updateGraph(rawOv) {
   // Did the period or the Work / Personal context filter change since the last rendering?
   // On a filter switch, filtered-out islands must vanish at once (no organic ghost decay)
   // and the crown must tighten and reframe around what remains.
-  const ctxMode = contextMode(currentContextFilter());
+  const ctxMode = overviewModes.has(rawOv) ? overviewModes.get(rawOv) : graph.contextMode;
   const periodChanged = graph.periodH !== undefined && graph.periodH !== windowCleanH;
   const contextChanged = graph.contextMode !== undefined && graph.contextMode !== ctxMode;
   graph.periodH = windowCleanH;
