@@ -237,7 +237,7 @@ func TestTeamContextTagsIntegration(t *testing.T) {
 
 	// 1. Projectless thread in Personal Team -> inherits ["personal"] from team.
 	thPersonalOnly := h.openThread(t, "Personal team discussion", personalTeamID)
-	// 2. Thread in Personal Team with a Work project session -> team labels take precedence (["personal"]).
+	// 2. Thread in Personal Team with a Work project session -> team labels add to project ones (["personal", "work"]).
 	thMixed := h.openThread(t, "Mixed team thread", personalTeamID)
 	if _, err := h.pool.Exec(ctx, `
 		INSERT INTO thread_participants (thread_id, agent_id, session_id, role, joined_at)
@@ -278,7 +278,7 @@ func TestTeamContextTagsIntegration(t *testing.T) {
 		}
 	}
 	assertThreadDetail(thPersonalOnly, []string{"personal"}, []string{"personal"})
-	assertThreadDetail(thMixed, []string{"personal"}, []string{"personal"})
+	assertThreadDetail(thMixed, []string{"personal", "work"}, []string{"personal"})
 	assertThreadDetail(thUntaggedTeam, []string{"work"}, []string{})
 
 	// Verify GET /api/v3/threads list matches.
@@ -303,7 +303,7 @@ func TestTeamContextTagsIntegration(t *testing.T) {
 		gotByID[it.ID] = it.ContextTags
 	}
 	if !reflect.DeepEqual(gotByID[thPersonalOnly], []string{"personal"}) ||
-		!reflect.DeepEqual(gotByID[thMixed], []string{"personal"}) ||
+		!reflect.DeepEqual(gotByID[thMixed], []string{"personal", "work"}) ||
 		!reflect.DeepEqual(gotByID[thUntaggedTeam], []string{"work"}) {
 		t.Fatalf("/threads context_tags mismatch: got %#v", gotByID)
 	}

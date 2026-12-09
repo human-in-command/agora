@@ -145,15 +145,11 @@ func MergeContextTags(targetTags, sourceTags []string) []string {
 }
 
 // ThreadContextTagsWithTeam resolves a thread's work/personal tags when it belongs to a
-// team: when the team carries at least one valid tag, the team's labels take precedence
-// so hiding a team hides all of its threads regardless of which projects participated;
-// an untagged team leaves the project-derived rule (`ThreadContextTags`) unchanged.
+// team: the team's valid tags are added to the project-derived ones (`ThreadContextTags`),
+// never substituted for them, so a thread stays visible under a filter whenever one of its
+// projects or its team carries that tag. An untagged team adds nothing.
 func ThreadContextTagsWithTeam(projectTags [][]string, teamTags []string) []string {
-	teamValid := ThreadContextTags([][]string{teamTags})
-	if len(teamValid) > 0 {
-		return teamValid
-	}
-	return ThreadContextTags(projectTags)
+	return ThreadContextTags(append(append([][]string{}, projectTags...), teamTags))
 }
 
 // ForeignSessionContextTags derives work/personal context tags for a foreign (teammate)
