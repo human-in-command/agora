@@ -2382,12 +2382,17 @@ func (rt *Router) handleAddDeckRemark(w http.ResponseWriter, r *http.Request) {
 	}
 
 	now := rt.deps.Clock.Now().UTC()
-	var remarkID int64
+	var (
+		remarkID    int64
+		remarkRound int
+	)
+	// A global remark belongs to the deck's current round, like a block remark: without
+	// it, it fell to round 1 and vanished from every later round (#134).
 	err = rt.deps.DB.QueryRow(r.Context(), `
-		INSERT INTO block_remarks (block_id, deck_id, thread_id, body, by_agent, by_session, at)
-		VALUES (NULL, $1, $2, $3, $4, $5, $6)
-		RETURNING id
-	`, deckID, threadID, text, byAgent, bySession, now).Scan(&remarkID)
+		INSERT INTO block_remarks (block_id, deck_id, thread_id, round, body, by_agent, by_session, at)
+		VALUES (NULL, $1, $2, (SELECT GREATEST(COALESCE(round, 1), 1) FROM decks WHERE id = $1), $3, $4, $5, $6)
+		RETURNING id, round
+	`, deckID, threadID, text, byAgent, bySession, now).Scan(&remarkID, &remarkRound)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("insert deck global remark: %w", err))
 		return
@@ -2405,6 +2410,7 @@ func (rt *Router) handleAddDeckRemark(w http.ResponseWriter, r *http.Request) {
 			"id":             remarkID,
 			"block":          nil,
 			"block_id":       nil,
+			"round":          remarkRound,
 			"body":           text,
 			"by":             actorIdentityToJSON(author),
 			"author":         actorIdentityToJSON(author),

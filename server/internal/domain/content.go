@@ -1044,6 +1044,24 @@ func DeckHiddenAsDraft(state string, round int) bool {
 	return state == "draft" && round <= 1
 }
 
+// GlobalRemarkInRound reports whether a remark on the whole deck, written in round
+// `remarkRound`, shows when reading round `target`: the remarks of that round, and the
+// still open ones of earlier rounds, which concern the whole deck until resolved. Global
+// remarks once recorded in round 1 by mistake come back this way, without a data
+// migration (#134).
+func GlobalRemarkInRound(remarkRound int, resolved bool, target int) bool {
+	if remarkRound <= 0 {
+		remarkRound = 1
+	}
+	if target <= 0 {
+		target = 1
+	}
+	if remarkRound == target {
+		return true
+	}
+	return remarkRound < target && !resolved
+}
+
 // NormalizeDeckState validates and normalizes the initial deck lifecycle state.
 // Empty defaults to "ready" for backward compatibility; agent-audience decks
 // are always created in the "ready" state.

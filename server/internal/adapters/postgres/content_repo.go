@@ -1216,11 +1216,7 @@ func (r *ContentRepo) GetDeckForRound(ctx context.Context, threadID, deckID int6
 
 	globalFiltered := make([]domain.BlockRemark, 0, len(deck.GlobalRemarks))
 	for _, rm := range deck.GlobalRemarks {
-		rRnd := rm.Round
-		if rRnd <= 0 {
-			rRnd = 1
-		}
-		if rRnd == targetRound {
+		if domain.GlobalRemarkInRound(rm.Round, rm.ResolvedAt != nil, targetRound) {
 			globalFiltered = append(globalFiltered, rm)
 		}
 	}
