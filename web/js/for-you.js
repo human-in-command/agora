@@ -1024,8 +1024,8 @@ function resumeLater(zone) {
  * A decision as a card: who, since when and in which thread; the title, the body (whole on
  * desktop, foldable on phones); the options as large buttons in three columns. "Choose, then
  * send": tapping an option selects it (cyan) without sending anything, the text field takes
- * over, the button becomes "Send B"; Enter sends, Escape cancels the choice, tapping another
- * option changes it. Below, always: free text and Send (`ptQuestion`), "several choices"
+ * over, the button becomes "Send B"; Enter sends, Escape or a second tap cancels the choice,
+ * tapping another option changes it. Below, always: free text and Send (`ptQuestion`), "several choices"
  * (tapping checks) and "close the question". The fold, the "several choices" mode and the
  * selection survive a redrawn card, the selection through the draft
  * (`agora.pt.<request_id>`), like the text.
@@ -1078,7 +1078,7 @@ function decisionCard(q, zone) {
       // "Several choices" keeps every letter, its ticks sit on the side.
       const key = $('.pt-k', bt);
       if (key) key.textContent = chosenOne ? '✓' : String.fromCharCode(65 + i);
-      if (multi) bt.setAttribute('aria-pressed', String(b.checked)); else bt.removeAttribute('aria-pressed');
+      bt.setAttribute('aria-pressed', String(b.checked));
       const reco = q.recommended === i;
       bt.title = multi ? tp('pt.opt_tip_multi')
         : reco ? tp('pt.opt_tip_reco')
@@ -1107,7 +1107,10 @@ function decisionCard(q, zone) {
   }
   function touchOption(i) {
     const multi = card.classList.contains('multi');
-    putDown(selectionState({ coches: checkedList(), touchee: i, multi }), !multi);
+    const state = selectionState({ coches: checkedList(), touchee: i, multi });
+    // On phones the field does not take the focus: the on-screen keyboard would cover the
+    // options.
+    putDown(state, !multi && !PHONE.matches && state.o.length > 0);
   }
   function cancelSelection() {
     if (!checkedList().length) return;
@@ -1138,9 +1141,10 @@ function decisionCard(q, zone) {
   // undone with one key.
   // On phones, Enter makes a new line; the button sends.
   field.addEventListener('keydown', (ev) => {
+    // A held Enter (the one that chose the option) neither sends nor adds lines.
     if (enterSends(ev.key, ev.shiftKey, PHONE.matches)) {
       ev.preventDefault();
-      button.click();
+      if (enterSends(ev.key, ev.shiftKey, PHONE.matches, ev.repeat)) button.click();
     }
   });
 
@@ -1165,7 +1169,9 @@ function decisionCard(q, zone) {
     ev.stopPropagation();
     cancelSelection();
   });
-  if (ptMulti.has(rid)) putMulti(true);
+  // A draft may hold several ticks (from the thread): shown as such, never sent under the
+  // label of a single choice.
+  if (ptMulti.has(rid) || checkedList().length > 1) putMulti(true);
   else updateSelection();
   armSwipe(card, zone);
   return card;

@@ -27,8 +27,8 @@ test('for-you.js: a single choice turns the option key into a check, and back in
   // Multi keeps its letters: the swap only happens for the single choice.
   assert.match(forYouSrc, /const chosenOne = !multi && b\.checked;/);
 
-  // The button press state is announced only in "several choices" mode.
-  assert.match(forYouSrc, /if \(multi\) bt\.setAttribute\('aria-pressed', String\(b\.checked\)\); else bt\.removeAttribute\('aria-pressed'\);/);
+  // Every option is a toggle: its press state is announced in both modes.
+  assert.match(forYouSrc, /bt\.setAttribute\('aria-pressed', String\(b\.checked\)\);/);
 });
 
 test('agora.css: the resting recommendation is a hint, not a half-selection', () => {

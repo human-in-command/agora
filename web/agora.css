@@ -4564,6 +4564,12 @@ button.link {
 .pt-multi-b { font-size: 12.5px; color: var(--faint); padding: 4px 2px; }
 .pt-multi-b:hover, .pt-multi-b[aria-pressed="true"] { color: var(--accent); }
 .pt-free .pt-gone { margin-top: 0; }
+/* Once something is chosen, "Send" stays in sight: on a card taller than the
+   screen, the answer zone sticks to the bottom edge, over the options. */
+.pt-card:has(.pt-copt.chosen, .pt-copt.checked) > .pt-free { position: sticky; bottom: 0; z-index: 1;
+  padding-block: 8px; background: var(--panel); }
+.pt-q-thread:has(.pt-opt input:checked) > .pt-reply { position: sticky; bottom: 0; z-index: 1;
+  padding-block: 8px; background: var(--panel); }
 /* "Send B" carries the reminder of the two keys. */
 .pt-reply .btn.primary.with-choice { flex-direction: column; align-items: center; gap: 1px; line-height: 1.25; }
 .pt-env-hint { display: block; font-size: 10.5px; font-weight: 400; letter-spacing: .02em; opacity: .8; }
