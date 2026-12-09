@@ -20,11 +20,8 @@
  *
  * Data: GET /api/v3/ui/quotas, GET /api/v3/ui/quotas/history, GET /api/v3/activity/history
  * and GET /api/v3/ui/model-selection (for authoritative backup flags), fetched in parallel
- * every minute while the tab is visible. The same model-selection view feeds the
- * "Intelligence levels" summary: one button at the right of the ribbon opens a popover
- * with the 5 cognitive tiers (Fast / Standard / Advanced / Expert / Max), the (tool,
- * model) candidate each currently picks and why — pressure, quota wall with its reset,
- * backup or manual-only account — plus the other accounts as candidates not picked.
+ * every minute while the tab is visible. One button at the right of the ribbon opens the
+ * "Levels" panel (levels-panel.js), whose own view is read only while it is open.
  *
  * Native ES module, no build tool; started by app.js on unlock (`showApp`), nothing at
  * module load.
@@ -40,9 +37,9 @@ import { REQUEST_HIST_MIN, SINCE_HIST_MIN, AGG_WEEK, WEEK_MIN, SLICES_WEEK,
          readPlansFolded, writePlansFolded, weeklyTokenTotal, isBackupProvider,
          isManualOnlyProvider, isSuspendedProvider, ribbonKeepsAccount, bareSuspendedEntry, openRouterRequests, longestQuota, mostCriticalQuota,
          levelTier, orderProvidersByImportance } from './plan-metering.js';
-import { shortDueDate, nextDelivery, COGNITIVE_TIERS, formatLevelCandidateReason,
-         TOOL_OF_PROVIDER } from './model-selection-pure.js';
-import { tp, currentAppLanguage } from './i18n-pure.js';
+import { shortDueDate } from './model-selection-pure.js';
+import { renderLevelsPanel, resetLevelsPanel } from './levels-panel.js';
+import { tp } from './i18n-pure.js';
 import { formatDecimal, formatInteger, formatTokensShort, formatPercent } from './formats-pure.js';
 
 const POLL_MS = 60000;
@@ -74,6 +71,8 @@ let timer = null;
 let histLast = null;
 let actLast = null;
 let selLast = null;
+let panelLast = null;     // the last view of the levels panel
+let panelFailed = false;  // its last read failed, and nothing was read before
 let openProvider = null;
 let levelsOpen = false;
 let folded = false;
@@ -689,122 +688,6 @@ function renderSuspended(item, expanded, onToggle) {
   }, ...label);
 }
 
-// -- the intelligence levels of the arbitration ---------------------------------------------
-//
-// The 5 cognitive tiers (Fast / Standard / Advanced / Expert / Max), each with the
-// (tool, model) candidate that currently wins and why — quota pressure, quota wall with
-// its reset, backup or manual-only account — then the other accounts as candidates not
-// picked, each with its own reason. Everything comes from the already-fetched
-// GET /api/v3/ui/model-selection; nothing is invented: without a winner, the tier says so.
-
-/** The account of `accounts` serving `provider`, or null. */
-function accountOf(accounts, provider) {
-  return provider ? (accounts.find((a) => a.provider === provider) || null) : null;
-}
-
-/** The compact "tool · model" of a candidate line, its tool alone without a model. */
-function candidateLabel(tool, model) {
-  return model ? `${tool} · ${model}` : tool;
-}
-
-/**
- * The candidate lines of one tier from the arbitration view: the effective winner first
- * (the fallback when the tier's own model sits at its quota wall), the wall itself as a
- * line when there is one, then the other accounts, each with its reason in words.
- */
-function tierCandidates(entry, accounts) {
-  const lang = currentAppLanguage();
-  const lines = [];
-  // The effective winner: the fallback when the tier's own model sits at its quota wall —
-  // except the reserved rank (50), never replaced: at the wall, it cannot be picked.
-  const reservedWall = !!(entry && entry.saturated && Number(entry.rank) === 50);
-  const winner = reservedWall ? null
-    : entry && entry.saturated && entry.fallback ? entry.fallback
-      : entry && entry.choice;
-  if (winner) {
-    const account = accountOf(accounts, winner.provider || winner.tool_account);
-    const reset = account ? nextDelivery(account.windows || []) : null;
-    lines.push({
-      tool: winner.tool || TOOL_OF_PROVIDER[winner.provider || winner.tool_account] || '',
-      model: winner.model,
-      won: true,
-      reason: formatLevelCandidateReason({ won: true, pressure: winner.pressure,
-        reset_in: reset && reset.dans }, lang),
-    });
-  } else if (entry && !entry.saturated) {
-    lines.push({ tool: '', model: '', won: false, none: true,
-      reason: tp('forfaits.levels_no_winner') });
-  }
-  if (entry && entry.saturated) {
-    const account = accountOf(accounts, entry.tool_account);
-    const reset = account ? nextDelivery(account.windows || []) : null;
-    lines.push({
-      tool: entry.tool || TOOL_OF_PROVIDER[entry.tool_account] || '',
-      model: entry.model,
-      won: false, wall: true,
-      reason: formatLevelCandidateReason({ won: true, saturated: true,
-        reserved: reservedWall, pressure: entry.pressure,
-        reset_in: reset && reset.dans }, lang),
-    });
-  }
-  const winProvider = winner && (winner.provider || winner.tool_account);
-  for (const a of accounts) {
-    if (winProvider && a.provider === winProvider) continue;
-    const reset = nextDelivery(a.windows || []);
-    lines.push({
-      tool: TOOL_OF_PROVIDER[a.provider] || a.provider,
-      model: '',
-      won: false,
-      reason: formatLevelCandidateReason({ saturated: !!a.saturated, backup: !!a.backup,
-        suspended: !!a.suspended, manual_only: !!a.manual_only, pressure: a.pressure, reset_in: reset && reset.dans }, lang),
-    });
-  }
-  return lines;
-}
-
-/** One tier row of the levels popover: its head (rank, label, description), then its lines. */
-function renderLevelTier(tier, entry, accounts) {
-  const lines = tierCandidates(entry, accounts);
-  const row = h('div', { class: 'pl-level' },
-    h('div', { class: 'pl-level-head' },
-      h('span', { class: 'pl-level-rank', text: String(tier.rank) }),
-      h('span', { class: 'pl-level-name', text: tier.label }),
-      h('span', { class: 'pl-level-help', text: ` — ${tier.help}` })));
-  for (const l of lines) {
-    row.appendChild(h('div', { class: `pl-level-line${l.won ? ' is-winner' : l.wall ? ' is-wall' : l.none ? ' is-none' : ''}`,
-      title: l.none ? l.reason : candidateLabel(l.tool, l.model) },
-      h('span', { class: 'pl-level-mark', 'aria-hidden': 'true',
-        text: l.won ? '▸' : l.wall ? '⚠' : l.none ? '—' : '·' }),
-      h('span', { class: 'pl-level-cand', text: l.none ? l.reason : candidateLabel(l.tool, l.model) }),
-      l.none ? null : h('span', { class: 'pl-level-why', text: l.reason })));
-  }
-  return row;
-}
-
-/** The "Intelligence levels" popover of the ribbon, from the arbitration view. */
-function renderLevelsPopover(onClose) {
-  const accounts = (selLast && selLast.tool_accounts) || [];
-  const levels = (selLast && selLast.levels) || {};
-  const pop = h('div', {
-    class: 'pl-pop pl-levels-pop',
-    role: 'dialog',
-    'aria-label': tp('forfaits.levels_aria'),
-  });
-  pop.appendChild(h('div', { class: 'pl-pop-head' },
-    h('div', { class: 'pl-pop-title' },
-      h('b', { text: tp('forfaits.levels_title') })),
-    h('button', {
-      class: 'pl-pop-close', type: 'button',
-      'aria-label': tp('forfaits.close'), text: '✕', onclick: onClose,
-    })));
-  const list = h('div', { class: 'pl-levels' });
-  for (const tier of COGNITIVE_TIERS) {
-    list.appendChild(renderLevelTier(tier, levels[tier.rank] || levels[String(tier.rank)] || null, accounts));
-  }
-  pop.appendChild(list);
-  return pop;
-}
-
 function renderRibbon(el, ordered, nowMs) {
   el.classList.add('pl-host');
   el.classList.toggle('is-folded', folded);
@@ -878,6 +761,7 @@ function renderRibbon(el, ordered, nowMs) {
       ev.stopPropagation();
       openProvider = null;
       levelsOpen = !levelsOpen;
+      if (levelsOpen) { resetLevelsPanel(); readLevelsPanel(); }
       if (lastDraw) lastDraw();
     },
   }, tp('forfaits.levels_btn')) : null;
@@ -893,10 +777,10 @@ function renderRibbon(el, ordered, nowMs) {
     requestAnimationFrame(() => positionPopover(pop, el, activeAnchor));
   }
   if (levelsOpen && levelsBtn) {
-    const pop = renderLevelsPopover(() => {
+    const pop = renderLevelsPanel(panelLast, new Map(ordered.map((i) => [i.provider, i.name])), () => {
       levelsOpen = false;
       if (lastDraw) lastDraw();
-    });
+    }, panelFailed);
     el.appendChild(pop);
     requestAnimationFrame(() => positionPopover(pop, el, levelsBtn));
   }
@@ -932,7 +816,17 @@ function wireInteractions() {
   });
 }
 
+/** Reads the view of the levels panel; a failed read keeps the last one shown. */
+async function readLevelsPanel() {
+  try {
+    panelLast = await api('GET', '/api/v3/ui/model-selection/panel');
+    panelFailed = false;
+  } catch (e) { panelFailed = !panelLast; }
+  if (levelsOpen && lastDraw) lastDraw();
+}
+
 async function refresh() {
+  if (levelsOpen) readLevelsPanel();
   const [qRes, hRes, aRes, sRes] = await Promise.allSettled([
     api('GET', '/api/v3/ui/quotas'),
     api('GET', `/api/v3/ui/quotas/history?since=${WEEK_MIN}`),

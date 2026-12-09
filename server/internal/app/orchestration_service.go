@@ -3165,21 +3165,33 @@ func (s *OrchestrationService) ListUIToolAccounts(ctx context.Context, actor dom
 	return view.Accounts, nil
 }
 
-func (s *OrchestrationService) arbitrateForRank(ctx context.Context, ownerUserID int64, rank int, installations []domain.Installation, zdrRequired bool, kind string) (*domain.ArbitrationChoice, error) {
-	now := s.clock.Now().UTC()
+// arbitrationBoard holds all that decides which model serves a level at one
+// moment: a launch picks from it, and the levels panel shows it.
+type arbitrationBoard struct {
+	now          time.Time
+	zdrRequired  bool
+	toolAccounts []domain.ToolAccount
+	overrides    []domain.UserLevelOverride
+	quotasByProv map[string][]domain.QuotaWindow
+	accounts     map[string]domain.QuotaAccount
+	arb          domain.Arbiter
+	models       []domain.AvailableModel
+}
+
+func (s *OrchestrationService) loadArbitrationBoard(ctx context.Context, ownerUserID int64, installations []domain.Installation, zdrRequired bool) (*arbitrationBoard, error) {
+	b := &arbitrationBoard{now: s.clock.Now().UTC(), zdrRequired: zdrRequired, arb: domain.NewDefaultArbiter()}
 	accounts, err := s.repo.ListToolAccountsByOwner(ctx, ownerUserID)
 	if err != nil {
 		return nil, err
 	}
+	b.toolAccounts = accounts
 	quotas, err := s.repo.ListQuotasByOwner(ctx, ownerUserID)
 	if err != nil {
 		return nil, err
 	}
-
-	var overrides []domain.UserLevelOverride
 	if levelRepo, ok := s.repo.(ports.OrchestrationLevelRepository); ok {
 		if ovs, ovErr := levelRepo.ListUserLevelOverrides(ctx, ownerUserID); ovErr == nil {
-			overrides = ovs
+			b.overrides = ovs
 		}
 	}
 
@@ -3187,45 +3199,60 @@ func (s *OrchestrationService) arbitrateForRank(ctx context.Context, ownerUserID
 	for _, q := range quotas {
 		quotasByAcc[q.ToolAccountID] = append(quotasByAcc[q.ToolAccountID], q)
 	}
-	quotaAccounts := make(map[string]domain.QuotaAccount, len(accounts))
-	quotasByProv := make(map[string][]domain.QuotaWindow)
-	arb := domain.NewDefaultArbiter()
+	b.accounts = make(map[string]domain.QuotaAccount, len(accounts))
+	b.quotasByProv = make(map[string][]domain.QuotaWindow)
 	for _, acc := range accounts {
 		if acc.ManualOnly {
-			arb.ManualOnly[acc.Provider] = true
+			b.arb.ManualOnly[acc.Provider] = true
 		}
-		quotasByProv[acc.Provider] = append(quotasByProv[acc.Provider], quotasByAcc[acc.ID]...)
+		b.quotasByProv[acc.Provider] = append(b.quotasByProv[acc.Provider], quotasByAcc[acc.ID]...)
 	}
-	for prov, wins := range quotasByProv {
-		quotaAccounts[prov] = buildQuotaAccount(prov, wins, now)
+	for prov, wins := range b.quotasByProv {
+		b.accounts[prov] = buildQuotaAccount(prov, wins, b.now)
 	}
-	arb.Suspended = domain.SuspendedProviders(accounts)
+	b.arb.Suspended = domain.SuspendedProviders(accounts)
 	installations = domain.WithoutSuspendedInstallations(installations, accounts)
+	b.models = resolveArbitrableModelsWithOverrides(installations, zdrRequired, b.overrides)
+	return b, nil
+}
 
-	models := resolveArbitrableModelsWithOverrides(installations, zdrRequired, overrides)
-
-	choice := arb.Choose(models, quotaAccounts, rank, nil, nil)
-	selected := choice
-	reason := "best_quota"
+// pick returns the model that serves a level, and why: "best_quota",
+// "fallback" (a model of another level) or "saturated_best_quota".
+func (b *arbitrationBoard) pick(rank int) (*domain.ArbitrationChoice, string) {
+	choice := b.arb.Choose(b.models, b.accounts, rank, nil, nil)
 	saturated := func(m domain.AvailableModel) bool {
-		return quotaAccounts[m.Account].IsSaturatedFor(domain.ScopesForModel(m.Tool, m.ID, m.Account))
+		return b.accounts[m.Account].IsSaturatedFor(domain.ScopesForModel(m.Tool, m.ID, m.Account))
 	}
 	if choice != nil && !saturated(choice.Model) {
-		selected = choice
-		reason = "best_quota"
-	} else if fb := arb.Fallback(models, quotaAccounts, rank, nil, nil); fb != nil && (choice == nil || !saturated(fb.Model)) {
+		return choice, "best_quota"
+	}
+	if fb := b.arb.Fallback(b.models, b.accounts, rank, nil, nil); fb != nil && (choice == nil || !saturated(fb.Model)) {
 		// A saturated model of another level would be no better than the saturated
 		// one of the level asked for.
-		selected = fb
-		reason = "fallback"
-		fb.Unavailable = domain.LevelUnavailableReason(arb.EvaluateLevelCandidates(
-			domain.BuiltinModelCatalog, overrides, quotaAccounts, rank, nil, zdrRequired,
-			func(tool, modelID string) bool { return offersModel(models, tool, modelID) },
-		))
-	} else if choice != nil {
-		selected = choice
-		reason = "saturated_best_quota"
+		fb.Unavailable = domain.LevelUnavailableReason(b.candidates(rank, nil))
+		return fb, "fallback"
 	}
+	if choice != nil {
+		return choice, "saturated_best_quota"
+	}
+	return nil, "best_quota"
+}
+
+// candidates evaluates every model of a level; choice is the one it gives, nil
+// when none of them does.
+func (b *arbitrationBoard) candidates(rank int, choice *domain.ArbitrationChoice) []domain.LevelCandidate {
+	return b.arb.EvaluateLevelCandidates(
+		domain.BuiltinModelCatalog, b.overrides, b.accounts, rank, choice, b.zdrRequired,
+		func(tool, modelID string) bool { return offersModel(b.models, tool, modelID) },
+	)
+}
+
+func (s *OrchestrationService) arbitrateForRank(ctx context.Context, ownerUserID int64, rank int, installations []domain.Installation, zdrRequired bool, kind string) (*domain.ArbitrationChoice, error) {
+	board, err := s.loadArbitrationBoard(ctx, ownerUserID, installations, zdrRequired)
+	if err != nil {
+		return nil, err
+	}
+	selected, reason := board.pick(rank)
 
 	if selected != nil && ownerUserID > 0 {
 		if levelRepo, ok := s.repo.(ports.OrchestrationLevelRepository); ok {

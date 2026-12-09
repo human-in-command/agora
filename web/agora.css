@@ -5901,6 +5901,7 @@ button.fp-chip-b { cursor: pointer; }
   grid-template-columns: 26px minmax(240px, 1.3fr) 124px 80px 84px minmax(140px, .9fr) minmax(200px, 1.4fr) 44px; }
 #view-sessions .ss-l + .ss-l { margin-top: 2px; }
 #view-sessions .ss-l:not(.ss-head):hover { background: rgba(var(--accent-rgb),.04); }
+#view-sessions .ss-linked { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 14px; }
 #view-sessions .ss-l.sel { background: rgba(var(--accent-rgb),.09); box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb),.28); }
 #view-sessions .ss-list.terminees .ss-l { grid-template-columns: 26px minmax(240px, 1.6fr) 150px 120px minmax(140px, 1fr) 44px; }
 #view-sessions .ss-head { padding: 10px 14px; border-radius: 0; border-bottom: 1px solid var(--edging);

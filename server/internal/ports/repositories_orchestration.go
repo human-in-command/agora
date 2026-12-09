@@ -134,3 +134,13 @@ type OrchestrationLevelRepository interface {
 	UpsertUserLevelOverrides(ctx context.Context, ownerUserID int64, overrides []domain.UserLevelOverride, resetKeys [][2]string, now time.Time) error
 	RecordArbitrationDecision(ctx context.Context, entry domain.ArbitrationAuditEntry) error
 }
+
+// LevelsPanelRepository reads what the levels panel of the web interface shows
+// beside the arbitration itself: past quota measures, latest launches and
+// handoffs, open sessions.
+type LevelsPanelRepository interface {
+	ListQuotaHistorySince(ctx context.Context, ownerUserID int64, since time.Time) ([]domain.QuotaWindow, error)
+	ListRecentLaunches(ctx context.Context, ownerUserID int64, limit int) ([]domain.LevelsPanelLaunch, error)
+	ListRecentHandoffs(ctx context.Context, ownerUserID int64, limit int) ([]domain.LevelsPanelHandoff, error)
+	ListOpenSessionModels(ctx context.Context, ownerUserID int64) ([]domain.LevelsPanelSession, error)
+}

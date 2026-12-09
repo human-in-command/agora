@@ -77,6 +77,7 @@ func (rt *Router) registerOrchestrationRoutes() {
 	rt.mux.HandleFunc("PUT /api/v3/connector/quotas", rt.handlePutConnectorQuotas)
 	rt.mux.HandleFunc("POST /api/v3/connector/out-of-credit", rt.handlePostConnectorOutOfCredit)
 	rt.mux.HandleFunc("GET /api/v3/ui/model-selection", rt.handleGetUIModelSelection)
+	rt.mux.HandleFunc("GET /api/v3/ui/model-selection/panel", rt.handleGetUILevelsPanel)
 	rt.mux.HandleFunc("PUT /api/v3/ui/model-selection/levels", rt.handlePutUIModelSelectionLevels)
 	rt.mux.HandleFunc("GET /api/v3/ui/tool-accounts", rt.handleListUIToolAccounts)
 }
