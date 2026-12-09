@@ -46,8 +46,6 @@ import { sessionsSilent } from './for-you.js';
 import { openNewThread } from './participants.js';
 import { sessionInitials } from './machines-pure.js';
 import { blockedText, missedTick } from './core-pure.js';
-import { contextLabels, contextMode, filterSessions } from './context-filter-pure.js';
-import { currentContextFilter } from './context-filter.js';
 import { repoBase, createTints, LIGHT_BACKGROUNDS, DARK_BACKGROUNDS, sessionFold } from './tints-pure.js';
 import { activityOf, knownStates, readActivity, activitySession, workingOnes } from './activity.js';
 import { duration, kTokens, shortTool, timePart, stateText, tokensPerHourText, tokensTitle,
@@ -221,16 +219,11 @@ function render() {
   const everyOne = last.data.sessions || [];
   setTints(everyOne);
   const states = knownStates();
-  // The Work / Personal filter: sessions of the other side's projects are hidden (including
-  // waiting, blocked or unreachable ones); the count line says how many.
-  const ctxFilter = currentContextFilter();
-  const allOnes = filterSessions(everyOne, ctxFilter).shown;
+  // The Work / Personal filter applies on the server: the sessions come filtered.
+  const allOnes = everyOne;
   const inTerminated = tab === 'terminees';
-  const inTabOf = (list) => list.filter((s) => (inTerminated ? !!s.ended_at : !s.ended_at)
-    && (!machineName || s.machine === machineName));
   const inTab = allOnes.filter((s) => (inTerminated ? !!s.ended_at : !s.ended_at));
   const base = inTab.filter((s) => !machineName || s.machine === machineName);
-  const ctxHidden = inTabOf(everyOne).length - base.length;
   const openOnes = allOnes.filter((s) => !s.ended_at && (!machineName || s.machine === machineName));
   const nbTerminated = allOnes.filter((s) => s.ended_at && (!machineName || s.machine === machineName)).length;
   const now = Date.now();
@@ -241,13 +234,11 @@ function render() {
   const threshold = inTerminated ? null : thresholdCtx;
   const lines = sortSessions(searchSessions(filterContext(base, threshold), search),
     inTerminated ? 'activite' : sortBy);
-  const hiddenNote = ctxHidden > 0
-    ? tn('ss.context_hidden', ctxHidden, { mode: contextLabels()[contextMode(ctxFilter)] }) : '';
   const txtFilter = threshold != null || search.trim()
     ? tp('ss.filter_count', { n: lines.length || tp('ss.none_fem'), total: base.length })
       + (threshold != null ? tp('ss.filter_ctx_part', { seuil: threshold }) : '')
       + (search.trim() ? tp('ss.filter_q_part', { q: search.trim() }) : '')
-      + (hiddenNote ? ` · ${hiddenNote}` : '') : (hiddenNote || null);
+    : null;
   if (!silentOnes) silentOnes = sessionsSilent();
   const inColumns = !inTerminated && openView === 'colonnes';
 

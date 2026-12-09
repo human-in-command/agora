@@ -40,7 +40,7 @@ import {
   agentName, toApproveNote, toolOrder, offeredTools, launchSentence, toolQuota,
   missingRefusal, regroupModelsByBase, noSessionFold, modelDescriptionSummary,
   autoLaunchRole, splitSessionsByRepo, listText, footerText, pickerKey,
-  filterOffersByContext, filterCandidatePayloadByContext,
+  filterOffersByContext,
 } from './machines-pure.js';
 import { modelSelectionRoleCards, modelSelectionAccountSummary, modelSelectionRoleName } from './model-selection-pure.js';
 
@@ -247,8 +247,7 @@ export function participantsWindow(opts) {
     if (opts.depotInitial) push(opts.depotInitial);
     if (inheritedPlace && inheritedPlace.depot) push(inheritedPlace.depot);
     for (const p of opts.participantsFil || []) push(p && p.repo);
-    const scoped = filterCandidatePayloadByContext(latest, currentContextFilter());
-    for (const s of (scoped && scoped.sessions) || []) push(s && s.repo);
+    for (const s of (latest && latest.sessions) || []) push(s && s.repo);
     return out;
   }
 
@@ -559,7 +558,7 @@ export function participantsWindow(opts) {
     || c.machine;
 
   function rawCards() {
-    const scoped = filterCandidatePayloadByContext(latest, currentContextFilter());
+    const scoped = latest;
     const out = [];
     for (const c of (scoped && scoped.sessions) || []) {
       out.push({

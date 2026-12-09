@@ -549,6 +549,11 @@ func (rt *Router) handleUIListSessionsParity(w http.ResponseWriter, r *http.Requ
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	contextMode, err := contextModeParam(r)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
 	now := rt.deps.Clock.Now().UTC()
 	sessionsOut := make([]map[string]any, 0)
 	openCount := 0
@@ -804,6 +809,10 @@ func (rt *Router) handleUIListSessionsParity(w http.ResponseWriter, r *http.Requ
 
 			levelOverrides := rt.loadUserLevelOverridesByOwners(r.Context(), []int64{actor.UserID})[actor.UserID]
 			for _, sr := range list {
+				// The Work / Personal filter: the other context's sessions are absent.
+				if !domain.ContextVisible(contextTags[sr.id], contextMode) {
+					continue
+				}
 				if sr.endedAt == nil {
 					openCount++
 				} else {
@@ -1055,6 +1064,11 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	contextMode, err := contextModeParam(r)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
 	now := rt.deps.Clock.Now().UTC()
 	win := strings.TrimSpace(r.URL.Query().Get("window"))
 	hours := 24
@@ -1221,6 +1235,17 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 
 		contextTags := rt.loadSessionContextTags(r.Context(), actor.UserID, sessionIDs)
 		levelOverrides := rt.loadUserLevelOverridesByOwners(r.Context(), []int64{actor.UserID})[actor.UserID]
+		// The Work / Personal filter: the other context's sessions are absent from the rows and
+		// from every figure computed from them.
+		if contextMode != domain.ContextModeAll {
+			kept := rawList[:0]
+			for _, row := range rawList {
+				if domain.ContextVisible(contextTags[row.id], contextMode) {
+					kept = append(kept, row)
+				}
+			}
+			rawList = kept
+		}
 
 		// Sort open sessions first, then by descending token consumption.
 		sort.Slice(rawList, func(i, j int) bool {
@@ -1422,6 +1447,11 @@ func (rt *Router) handleUICandidatesParity(w http.ResponseWriter, r *http.Reques
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	contextMode, err := contextModeParam(r)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
 	var threadID int64
 	if raw := r.PathValue("thread_id"); raw != "" {
 		threadID, err = parsePositiveID(raw, "thread_id")
@@ -1571,8 +1601,8 @@ func (rt *Router) handleUICandidatesParity(w http.ResponseWriter, r *http.Reques
 		}
 	}
 	payload := map[string]any{
-		"sessions": sessionsOut,
-		"agents":   agentsOut,
+		"sessions": keepContextItems(sessionsOut, contextMode),
+		"agents":   keepContextItems(agentsOut, contextMode),
 	}
 	if threadID > 0 {
 		payload["thread_id"] = threadID
@@ -1582,6 +1612,11 @@ func (rt *Router) handleUICandidatesParity(w http.ResponseWriter, r *http.Reques
 
 func (rt *Router) handleActivityParity(w http.ResponseWriter, r *http.Request) {
 	actor, _ := ActorFromContext(r.Context())
+	contextMode, err := contextModeParam(r)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
 	now := rt.deps.Clock.Now().UTC()
 	machineFilter := strings.TrimSpace(r.URL.Query().Get("machine"))
 	byMachine := make(map[string][]map[string]any)
@@ -1735,6 +1770,10 @@ func (rt *Router) handleActivityParity(w http.ResponseWriter, r *http.Request) {
 			sessContextTags := rt.loadSessionContextTags(r.Context(), actor.UserID, sids)
 
 			for _, ar := range list {
+				// The Work / Personal filter: the other context's sessions are absent.
+				if !domain.ContextVisible(sessContextTags[ar.sid], contextMode) {
+					continue
+				}
 				isOwned := ar.ownerUserID == actor.UserID
 				machKey := ar.mach
 				repoVal := ar.repo
@@ -2140,6 +2179,11 @@ func stringFromAnyMap(m map[string]any, keys ...string) string {
 
 func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 	actor, _ := ActorFromContext(r.Context())
+	contextMode, err := contextModeParam(r)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
 	now := rt.deps.Clock.Now().UTC()
 	machinesOut := make([]map[string]any, 0)
 	allToolAccounts := make([]map[string]any, 0)
@@ -2486,6 +2530,7 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 			taRows.Close()
 		}
 
+		var machIdx *domain.ProjectIndex // loaded on first need, under a context filter
 		for _, mr := range mList {
 			var machDecl map[string]any
 			if len(mr.caps) > 0 {
@@ -2677,6 +2722,22 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 			missingRepos := 0
 			for _, key := range repoKeys {
 				acc := reposByKey[key]
+				// The Work / Personal filter: a repository of the other context's project is
+				// absent, and counts nowhere (to check, missing).
+				if contextMode != domain.ContextModeAll {
+					if machIdx == nil {
+						machIdx = rt.loadProjectIndex(r.Context(), actor.UserID)
+					}
+					var tags []string
+					if p, ok := machIdx.Resolve(domain.SessionProjectInput{
+						CWD: acc.path, AgentRepo: acc.name, MachineID: mr.id,
+					}); ok {
+						tags = domain.ThreadContextTags([][]string{p.ContextTags})
+					}
+					if !domain.ContextVisible(tags, contextMode) {
+						continue
+					}
+				}
 				tList := make([]string, 0, len(acc.tools))
 				for tName := range acc.tools {
 					tList = append(tList, tName)
@@ -3048,6 +3109,8 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 					sid, _ := s["session_id"].(int64)
 					s["context_tags"] = sessionContextTagsJSON(sessTags, sid)
 				}
+				// The Work / Personal filter: the other context's sessions are absent.
+				m["sessions"] = keepContextItems(sList, contextMode)
 			}
 		}
 	}

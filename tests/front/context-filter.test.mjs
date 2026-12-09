@@ -6,7 +6,7 @@ import {
   STORAGE_KEY, defaultFilter, normalizeFilter, loadFilter, saveFilter, nextFilterFromStorage, contextMode, otherContextMode, filterForMode, modeChoices, MODES, contextTagLabel,
   matchesContextFilter, filterByContext, nextTags, tagPills, contextLabels, cleanTags, isFiltering,
   threadAwaitsHuman, threadVisible, filterThreads, hiddenContextNote, filterDocuments, filterAppliesTo,
-  filterSessions, withContextParam,
+  withContextParam,
 } from '../../web/js/context-filter-pure.js';
 
 const memory = (init = {}) => {
@@ -226,28 +226,6 @@ test('filterAppliesTo: the selector shows only on the screens it filters', () =>
   for (const v of ['usage', 'abonnements', 'admin', '']) {
     assert.equal(filterAppliesTo(v), false, v);
   }
-});
-
-test('filterSessions: other side hidden including waiting, blocked and unreachable sessions', () => {
-  const live = { state: 'listening' };
-  const list = [
-    { id: 1, ...live, context_tags: ['work'] },
-    { id: 2, ...live, context_tags: ['personal'] },
-    { id: 3, ...live, context_tags: [] },                                  // no project / untagged
-    { id: 4, ...live, context_tags: ['personal', 'work'] },
-    { id: 5, ...live, context_tags: ['personal'] },                        // waits for a permission
-    { id: 6, ...live, context_tags: ['personal'], delivery_blocked: { reason: 'x' } },
-    { id: 7, state: 'unreachable', context_tags: ['personal'] },          // error state
-    { id: 8, state: 'unreachable', context_tags: ['personal'], ended_at: '2026-12-01T00:00:00Z' },
-    { id: 9, state: 'unreachable', paused: true, context_tags: ['personal'] },
-  ];
-  const r = filterSessions(list, filterForMode('work'));
-  assert.deepEqual(r.shown.map((s) => s.id), [1, 3, 4]);
-  assert.equal(r.hidden, 6);
-  const all = filterSessions(list, filterForMode('both'));
-  assert.equal(all.shown, list);
-  assert.equal(all.hidden, 0);
-  assert.deepEqual(filterSessions(null, filterForMode('work')), { shown: [], hidden: 0 });
 });
 
 test('withContextParam: API reads carry the filter, nothing else changes', () => {

@@ -674,6 +674,26 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 		}
 	}
 
+	// Session-scoped reads under the context filter: every item carrying context tags is
+	// visible under the mode, while the unfiltered reads do carry personal-only items.
+	var hiddenUnfiltered int
+	for _, path := range []string{"/api/v3/ui/sessions", "/api/v3/activity", "/api/v3/ui/usage",
+		"/api/v3/ui/candidates", "/api/v3/machines"} {
+		resp, raw = rtJSON(t, h.srv, http.MethodGet, path, nil, h.opHeaders)
+		mustStatus(t, resp, raw, http.StatusOK)
+		hiddenUnfiltered += countContextHidden(t, raw, "work", visibleUnder)
+		resp, raw = rtJSON(t, h.srv, http.MethodGet, path+"?context=work", nil, h.opHeaders)
+		mustStatus(t, resp, raw, http.StatusOK)
+		if n := countContextHidden(t, raw, "work", visibleUnder); n != 0 {
+			t.Errorf("%s?context=work: %d item(s) of the other context", path, n)
+		}
+		resp, raw = rtJSON(t, h.srv, http.MethodGet, path+"?context=hobby", nil, h.opHeaders)
+		mustStatus(t, resp, raw, http.StatusUnprocessableEntity)
+	}
+	if hiddenUnfiltered == 0 {
+		t.Errorf("session-scoped reads: no personal-only item without a filter, the check proves nothing")
+	}
+
 	// Once the active participant ends, thread context falls back to historical authors.
 	exec(`UPDATE sessions SET ended_at = $2, end_reason = 'detached' WHERE id = $1`, sActivePerso, now)
 	resp, raw = rtJSON(t, h.srv, http.MethodGet, fmt.Sprintf("/api/v3/threads/%d", tCurrentBeatsHistory), nil, h.opHeaders)
@@ -852,4 +872,41 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 	if resp.StatusCode != http.StatusForbidden || sheetErr.Error != "not_repository_session" {
 		t.Fatalf("sheet edit from /tmp/work-app: status=%d err=%q body=%s, want 403 not_repository_session", resp.StatusCode, sheetErr.Error, raw)
 	}
+}
+
+// countContextHidden walks a JSON body and counts the objects whose `context_tags` are not
+// visible under mode.
+func countContextHidden(t *testing.T, raw []byte, mode string, visible func([]string, string) bool) int {
+	t.Helper()
+	var body any
+	if err := json.Unmarshal(raw, &body); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	n := 0
+	var walk func(v any)
+	walk = func(v any) {
+		switch x := v.(type) {
+		case map[string]any:
+			if rawTags, ok := x["context_tags"].([]any); ok {
+				tags := make([]string, 0, len(rawTags))
+				for _, tg := range rawTags {
+					if s, ok := tg.(string); ok {
+						tags = append(tags, s)
+					}
+				}
+				if !visible(tags, mode) {
+					n++
+				}
+			}
+			for _, c := range x {
+				walk(c)
+			}
+		case []any:
+			for _, c := range x {
+				walk(c)
+			}
+		}
+	}
+	walk(body)
+	return n
 }

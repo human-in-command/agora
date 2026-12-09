@@ -20,7 +20,6 @@
  */
 
 import { $, $$, api, appendAll, afterAction, clear, h, HUMAN_TYPE, navigate } from './core.js';
-import { currentContextFilter } from './context-filter.js';
 import { registerPoll } from './poll.js';
 import { createRereadGate } from './change-pure.js';
 import { t as tr } from './i18n.js';
@@ -162,7 +161,7 @@ function renderTop() {
   const wrap = $('#activite');
   if (!wrap) return;
   const now = doNow();
-  const r = topSummary(last, now, currentContextFilter());
+  const r = topSummary(last, now);
   // Without a known activity, the pill stays on phones with "0 au travail" (access to
   // "Activité maintenant" no longer disappears); on desktop, the class `inconnue` hides it
   // as before (agora.css).
@@ -186,7 +185,7 @@ function armTop() {
   btn.addEventListener('click', (ev) => {
     ev.stopPropagation();
     if (!pop.hidden) { closePop(); return; }
-    fillPop(pop, topSummary(last, doNow(), currentContextFilter()), doNow());
+    fillPop(pop, topSummary(last, doNow()), doNow());
     pop.hidden = false;
     btn.setAttribute('aria-expanded', 'true');
   });

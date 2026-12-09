@@ -250,15 +250,3 @@ export function hiddenContextNote(hidden, filter, tn, lang, { partial = false } 
   return ' · ' + tn(key, hidden, { mode: contextLabels(lang)[contextMode(filter)] });
 }
 
-/**
- * Splits the Sessions screen's list under the filter. A session carries the `context_tags`
- * of its project (derived by the server; no project or an untagged one: no tag, always
- * shown); sessions of the other context are hidden even when waiting, blocked or
- * unreachable. `hidden` counts the hidden ones.
- */
-export function filterSessions(sessions, filter) {
-  const list = Array.isArray(sessions) ? sessions : [];
-  if (!isFiltering(filter)) return { shown: list, hidden: 0 };
-  const shown = list.filter((s) => s && matchesContextFilter(s.context_tags, filter));
-  return { shown, hidden: list.length - shown.length };
-}
