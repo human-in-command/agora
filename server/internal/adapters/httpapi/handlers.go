@@ -981,6 +981,18 @@ func (rt *Router) handleListUIMachines(w http.ResponseWriter, r *http.Request) {
 func (rt *Router) handleListAdminMachines(w http.ResponseWriter, r *http.Request) {
 	actor, _ := ActorFromContext(r.Context())
 	includeRetired := r.URL.Query().Get("retired") == "true" || r.URL.Query().Get("retired") == "1"
+	// kind narrows the rows: "machine" leaves out the internal entries (the web
+	// interface, the guest gateway), which no connector runs on.
+	kind := r.URL.Query().Get("kind")
+	if kind != "" && kind != "machine" && kind != "application" {
+		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
+			apiv3.CodeInvalidField,
+			"Machine kind must be 'machine' or 'application'.",
+			"Use kind=machine or kind=application, or leave it out.",
+			apiv3.FieldProblem{Name: "kind", Problem: "must be machine or application"},
+		))
+		return
+	}
 	list, err := rt.deps.Machines.ListAdminMachines(r.Context(), actor, includeRetired)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
@@ -1087,6 +1099,9 @@ func (rt *Router) handleListAdminMachines(w http.ResponseWriter, r *http.Request
 					"active_token": tok,
 				}
 			}
+			continue
+		}
+		if kind != "" && m.Kind != kind {
 			continue
 		}
 		obj := machineToJSON(m)

@@ -348,7 +348,7 @@ async function pageMachines(retired, opts) {
   let operator;
   let cursor = null;
   for (let i = 0; i < 10; i++) {
-    const page = await api('GET', `/api/v3/admin/machines?retired=${retired ? 'true' : 'false'}&limit=200`
+    const page = await api('GET', `/api/v3/admin/machines?kind=machine&retired=${retired ? 'true' : 'false'}&limit=200`
       + (cursor ? `&after=${encodeURIComponent(cursor)}` : ''), undefined, opts);
     if (i === 0) operator = page.operator ?? null;
     items.push(...(page.items || []));
