@@ -1062,6 +1062,19 @@ func GlobalRemarkInRound(remarkRound int, resolved bool, target int) bool {
 	return remarkRound < target && !resolved
 }
 
+// ReviewOfRound returns the deck's last review date as the review of a round delivered
+// at `readyAt`, or nil when that review is older than the delivery: it closed an earlier
+// round, not this one (#136).
+func ReviewOfRound(readyAt, reviewedAt *time.Time) *time.Time {
+	if reviewedAt == nil {
+		return nil
+	}
+	if readyAt != nil && reviewedAt.Before(*readyAt) {
+		return nil
+	}
+	return reviewedAt
+}
+
 // NormalizeDeckState validates and normalizes the initial deck lifecycle state.
 // Empty defaults to "ready" for backward compatibility; agent-audience decks
 // are always created in the "ready" state.
