@@ -12,7 +12,7 @@ func TestMachineActionsAndSettingsById(t *testing.T) {
 	h := setupW3Harness(t)
 	ctx := context.Background()
 	var otherUser, mine, theirs, target int64
-	if err := h.pool.QueryRow(ctx, `INSERT INTO users (login, display_name) VALUES ('other-owner', 'Other') RETURNING id`).Scan(&otherUser); err != nil {
+	if err := h.pool.QueryRow(ctx, `INSERT INTO users (login, email, display_name) VALUES ('other-owner', 'other@example.test', 'Other') RETURNING id`).Scan(&otherUser); err != nil {
 		t.Fatal(err)
 	}
 	insert := func(owner int64, name string, id *int64) {

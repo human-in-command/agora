@@ -149,15 +149,15 @@ test('formatPreflightIssue localizes all pre-flight kinds and field labels in FR
 
 test('mergeCandidates and mergeSummary handle machine merges in FR and EN', () => {
   const active = [
-    { name: 'workstation', kind: 'machine', is_operator: false, retired_at: null },
-    { name: 'laptop', kind: 'machine', is_operator: false, retired_at: null },
-    { name: 'bot-app', kind: 'application', is_operator: false, retired_at: null },
-    { name: 'op', kind: 'machine', is_operator: true, retired_at: null },
+    { id: 1, name: 'workstation', kind: 'machine', is_operator: false, retired_at: null },
+    { id: 2, name: 'laptop', kind: 'machine', is_operator: false, retired_at: null },
+    { id: 3, name: 'bot-app', kind: 'application', is_operator: false, retired_at: null },
+    { id: 4, name: 'op', kind: 'machine', is_operator: true, retired_at: null },
   ];
-  const dup = { name: 'old-laptop', kind: 'machine', is_operator: false, retired_at: '2026-11-28T00:00:00Z' };
+  const dup = { id: 5, name: 'old-laptop', kind: 'machine', is_operator: false, retired_at: '2026-11-28T00:00:00Z' };
   assert.deepEqual(M.mergeCandidates(dup, active).map((x) => x.name), ['laptop', 'workstation']);
   assert.deepEqual(M.mergeCandidates({ ...dup, merged_into: 'laptop' }, active), []);
-  assert.deepEqual(M.mergeCandidates({ name: 'op', is_operator: true }, active), []);
+  assert.deepEqual(M.mergeCandidates({ id: 4, name: 'op', is_operator: true }, active), []);
 
   I.setAppLanguage('fr');
   const fr = M.mergeSummary('old-laptop', 'laptop', {
