@@ -246,6 +246,82 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 		}
 	}
 
+	// Thread list under the context filter (`context=`), read in small pages: exactly the
+	// threads untagged or carrying the mode's tag, the cursor walking past hidden ones.
+	visibleUnder := func(tags []string, mode string) bool {
+		if len(tags) == 0 {
+			return true
+		}
+		for _, tag := range tags {
+			if tag == mode {
+				return true
+			}
+		}
+		return false
+	}
+	for _, mode := range []string{"work", "personal"} {
+		got := map[int64]bool{}
+		cursor := ""
+		firstTotal := -1
+		for pages := 0; ; pages++ {
+			if pages > 50 {
+				t.Fatalf("context=%s: cursor never ends", mode)
+			}
+			path := "/api/v3/threads?state=open&limit=2&context=" + mode
+			if cursor != "" {
+				path += "&after=" + cursor
+			}
+			resp, raw := rtJSON(t, h.srv, http.MethodGet, path, nil, h.opHeaders)
+			mustStatus(t, resp, raw, http.StatusOK)
+			var page struct {
+				Items []struct {
+					ID          int64    `json:"id"`
+					ContextTags []string `json:"context_tags"`
+				} `json:"items"`
+				Total      *int    `json:"total"`
+				HasMore    bool    `json:"has_more"`
+				NextCursor *string `json:"next_cursor"`
+			}
+			if err := json.Unmarshal(raw, &page); err != nil {
+				t.Fatalf("decode context=%s page: %v", mode, err)
+			}
+			if pages == 0 {
+				if page.Total == nil {
+					t.Fatalf("context=%s: first page total is null, want the filtered total", mode)
+				}
+				firstTotal = *page.Total
+			} else if page.Total != nil {
+				t.Errorf("context=%s: page %d total = %d, want null (given on the first page only)", mode, pages, *page.Total)
+			}
+			if len(page.Items) > 2 {
+				t.Errorf("context=%s: page of %d items, limit 2", mode, len(page.Items))
+			}
+			for _, it := range page.Items {
+				if got[it.ID] {
+					t.Errorf("context=%s: thread %d listed twice", mode, it.ID)
+				}
+				got[it.ID] = true
+				if !visibleUnder(it.ContextTags, mode) {
+					t.Errorf("context=%s: thread %d listed with tags %v", mode, it.ID, it.ContextTags)
+				}
+			}
+			if !page.HasMore || page.NextCursor == nil {
+				break
+			}
+			cursor = *page.NextCursor
+		}
+		if firstTotal != len(got) {
+			t.Errorf("context=%s: first page total = %d, threads listed = %d", mode, firstTotal, len(got))
+		}
+		for tid, w := range want {
+			if visibleUnder(w.ContextTags, mode) != got[tid] {
+				t.Errorf("context=%s: thread %d (tags %v) listed=%v", mode, tid, w.ContextTags, got[tid])
+			}
+		}
+	}
+	resp, raw = rtJSON(t, h.srv, http.MethodGet, "/api/v3/threads?context=hobby", nil, h.opHeaders)
+	mustStatus(t, resp, raw, http.StatusUnprocessableEntity)
+
 	// Thread detail.
 	for tid, w := range want {
 		resp, raw := rtJSON(t, h.srv, http.MethodGet, fmt.Sprintf("/api/v3/threads/%d", tid), nil, h.opHeaders)
@@ -624,6 +700,59 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 		if !seenDocs[id] {
 			t.Errorf("documents: document %d missing", id)
 		}
+	}
+	// Documents under the context filter: the other context's documents leave the list and
+	// its total.
+	resp, raw = rtJSON(t, h.srv, http.MethodGet, "/api/v3/ui/documents?view=all&limit=200&context=work", nil, h.opHeaders)
+	mustStatus(t, resp, raw, http.StatusOK)
+	var workDocs struct {
+		Items []struct {
+			ID          int64    `json:"id"`
+			ContextTags []string `json:"context_tags"`
+		} `json:"items"`
+		Total int `json:"total"`
+	}
+	if err := json.Unmarshal(raw, &workDocs); err != nil {
+		t.Fatalf("decode work documents: %v", err)
+	}
+	if workDocs.Total != len(workDocs.Items) {
+		t.Errorf("documents context=work: total %d, items %d", workDocs.Total, len(workDocs.Items))
+	}
+	gotWorkDocs := map[int64]bool{}
+	for _, it := range workDocs.Items {
+		gotWorkDocs[it.ID] = true
+		if !visibleUnder(it.ContextTags, "work") {
+			t.Errorf("documents context=work: document %d listed with tags %v", it.ID, it.ContextTags)
+		}
+	}
+	for id, tags := range wantDocs {
+		if visibleUnder(tags, "work") != gotWorkDocs[id] {
+			t.Errorf("documents context=work: document %d (tags %v) listed=%v", id, tags, gotWorkDocs[id])
+		}
+	}
+	// A read limited to one thread (the documents panel of a thread opened by link) is not a
+	// list: the filter does not apply, even when the thread belongs to the other context.
+	resp, raw = rtJSON(t, h.srv, http.MethodGet,
+		fmt.Sprintf("/api/v3/ui/documents?thread_id=%d&view=all&context=work", tLeft), nil, h.opHeaders)
+	mustStatus(t, resp, raw, http.StatusOK)
+	var oneThread struct {
+		Items []struct {
+			ID int64 `json:"id"`
+		} `json:"items"`
+		Total int `json:"total"`
+	}
+	if err := json.Unmarshal(raw, &oneThread); err != nil {
+		t.Fatalf("decode thread documents: %v", err)
+	}
+	foundPersonalDoc := false
+	for _, it := range oneThread.Items {
+		if tags, ok := wantDocs[it.ID]; ok && reflect.DeepEqual(tags, []string{"personal"}) {
+			foundPersonalDoc = true
+		}
+	}
+	if !foundPersonalDoc || oneThread.Total != len(oneThread.Items) {
+		t.Errorf("documents thread_id=%d context=work: personal document missing (items %d, total %d)",
+			tLeft, len(oneThread.Items), oneThread.Total)
 	}
 
 	// Merging repositories unions context_tags onto the surviving target repository.

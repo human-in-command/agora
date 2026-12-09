@@ -1053,6 +1053,12 @@ func (rt *Router) handleUIListDocumentsParity(w http.ResponseWriter, r *http.Req
 		threadFilter = &tid
 	}
 
+	contextMode, err := contextModeParam(r)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+
 	toDecide := queryBool(r, "to_decide")
 	modified := queryBool(r, "modified")
 	yesterday := queryBool(r, "yesterday")
@@ -1073,6 +1079,30 @@ func (rt *Router) handleUIListDocumentsParity(w http.ResponseWriter, r *http.Req
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
+	}
+
+	// The work/personal context filter: a document carries the derived context of its thread
+	// and leaves the list, its counts and its total when that context is the other one. A read
+	// limited to one thread (`thread_id`, the documents panel of an open thread) is not a list:
+	// the filter does not apply to it.
+	var contexts map[int64]threadContext
+	if contextMode != domain.ContextModeAll && threadFilter == nil {
+		threadIDs := make([]int64, 0, len(allItems))
+		seen := make(map[int64]bool, len(allItems))
+		for _, it := range allItems {
+			if !seen[it.row.ThreadID] {
+				seen[it.row.ThreadID] = true
+				threadIDs = append(threadIDs, it.row.ThreadID)
+			}
+		}
+		contexts = rt.loadThreadContexts(r.Context(), actor.UserID, threadIDs)
+		kept := allItems[:0]
+		for _, it := range allItems {
+			if domain.ContextVisible(contexts[it.row.ThreadID].tags, contextMode) {
+				kept = append(kept, it)
+			}
+		}
+		allItems = kept
 	}
 
 	counts := countDeckViews(allItems)
@@ -1111,16 +1141,18 @@ func (rt *Router) handleUIListDocumentsParity(w http.ResponseWriter, r *http.Req
 	}
 
 	// The work/personal context of each document is that of its thread, derived at read
-	// time (thread_context.go): the interface's context filter reads it.
-	pageThreadIDs := make([]int64, 0, len(pageSlice))
-	seenThreads := make(map[int64]bool, len(pageSlice))
-	for _, it := range pageSlice {
-		if !seenThreads[it.row.ThreadID] {
-			seenThreads[it.row.ThreadID] = true
-			pageThreadIDs = append(pageThreadIDs, it.row.ThreadID)
+	// time (thread_context.go); already loaded when the list is filtered.
+	if contexts == nil {
+		pageThreadIDs := make([]int64, 0, len(pageSlice))
+		seenThreads := make(map[int64]bool, len(pageSlice))
+		for _, it := range pageSlice {
+			if !seenThreads[it.row.ThreadID] {
+				seenThreads[it.row.ThreadID] = true
+				pageThreadIDs = append(pageThreadIDs, it.row.ThreadID)
+			}
 		}
+		contexts = rt.loadThreadContexts(r.Context(), actor.UserID, pageThreadIDs)
 	}
-	contexts := rt.loadThreadContexts(r.Context(), actor.UserID, pageThreadIDs)
 
 	outItems := make([]map[string]any, 0, len(pageSlice))
 	for _, it := range pageSlice {

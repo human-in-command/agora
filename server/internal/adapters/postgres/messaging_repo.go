@@ -897,21 +897,11 @@ func (r *MessagingRepo) LockThread(ctx context.Context, threadID int64) error {
 	return nil
 }
 
-func (r *MessagingRepo) ListThreads(ctx context.Context, filter domain.ThreadFilter) ([]domain.Thread, int, error) {
-	q := QuerierFromContext(ctx, r.pool)
-	limit := filter.Limit
-	if limit <= 0 {
-		limit = apiv3.PageLimitDefault
-	}
-	if limit > apiv3.PageLimitMax+1 {
-		limit = apiv3.PageLimitMax + 1
-	}
-	teamIDs := filter.TeamIDs
-	if teamIDs == nil {
-		teamIDs = []int64{}
-	}
-
-	const scopeWhere = `
+// threadListScopeWhere is the WHERE clause of the thread list (ListThreads, ListThreadIDs):
+// the threads the caller may see, by state and, for a session, by participation. Parameters:
+// $1 platform admin, $2 owner user, $3 team IDs, $4 agent, $5 state, $6 participant only,
+// $7 participant session.
+const threadListScopeWhere = `
 		WHERE (
 			(t.scope = 'personal' AND t.owner_user_id = $2)
 			OR (t.scope = 'team' AND t.team_id IS NOT NULL AND (
@@ -991,10 +981,56 @@ func (r *MessagingRepo) ListThreads(ctx context.Context, filter domain.ThreadFil
 				)
 			)
 		)
-	`
+`
+
+// ListThreadIDs returns the IDs of every thread the filter's caller may see (the thread
+// list's scope and state; limit and cursors ignored), in the list's order.
+func (r *MessagingRepo) ListThreadIDs(ctx context.Context, filter domain.ThreadFilter) ([]int64, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	teamIDs := filter.TeamIDs
+	if teamIDs == nil {
+		teamIDs = []int64{}
+	}
+	rows, err := q.Query(ctx, `SELECT t.id FROM threads t `+threadListScopeWhere+`
+		ORDER BY t.last_activity_at DESC, t.id DESC`,
+		filter.PlatformAdmin, filter.OwnerUserID, teamIDs, filter.AgentID, filter.State,
+		filter.ParticipantOnly, filter.ParticipantSessionID,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("list thread ids: %w", err)
+	}
+	defer rows.Close()
+	ids := []int64{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("scan thread id: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate thread ids: %w", err)
+	}
+	return ids, nil
+}
+
+func (r *MessagingRepo) ListThreads(ctx context.Context, filter domain.ThreadFilter) ([]domain.Thread, int, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	limit := filter.Limit
+	if limit <= 0 {
+		limit = apiv3.PageLimitDefault
+	}
+	if limit > apiv3.PageLimitMax+1 {
+		limit = apiv3.PageLimitMax + 1
+	}
+	teamIDs := filter.TeamIDs
+	if teamIDs == nil {
+		teamIDs = []int64{}
+	}
+
 
 	var total int
-	if err := q.QueryRow(ctx, `SELECT COUNT(*) FROM threads t `+scopeWhere,
+	if err := q.QueryRow(ctx, `SELECT COUNT(*) FROM threads t `+threadListScopeWhere,
 		filter.PlatformAdmin, filter.OwnerUserID, teamIDs, filter.AgentID, filter.State,
 		filter.ParticipantOnly, filter.ParticipantSessionID,
 	).Scan(&total); err != nil {
@@ -1021,7 +1057,7 @@ func (r *MessagingRepo) ListThreads(ctx context.Context, filter domain.ThreadFil
 	rows, err := q.Query(ctx, `
 		SELECT `+threadColumnsPrefixed+`
 		FROM threads t
-		`+scopeWhere+`
+		`+threadListScopeWhere+`
 		  AND (
 			$8::bigint = 0
 			OR ($9::timestamptz IS NOT NULL AND (t.last_activity_at, t.id) < ($9, $8))

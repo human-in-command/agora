@@ -2,9 +2,12 @@ package httpapi
 
 import (
 	"context"
+	"fmt"
+	"net/http"
 
 	"agora/server/internal/domain"
 	"agora/server/internal/ports"
+	"agora/shared/apiv3"
 )
 
 func (rt *Router) teamContexts() ports.TeamContextRepository {
@@ -164,6 +167,22 @@ func (rt *Router) loadThreadContexts(ctx context.Context, userID int64, threadID
 		}
 	}
 	return out
+}
+
+// contextModeParam reads the `context` query parameter of a list request (`work`,
+// `personal`; empty or `all`: no filter). An unknown value is a 422 (`invalid_field`).
+func contextModeParam(r *http.Request) (string, error) {
+	raw := r.URL.Query().Get("context")
+	mode, ok := domain.ParseContextMode(raw)
+	if !ok {
+		return "", domain.InvalidInput(
+			apiv3.CodeInvalidField,
+			fmt.Sprintf("Unknown context filter %q.", raw),
+			"Use context=work or context=personal, or omit it to list everything.",
+			apiv3.FieldProblem{Name: "context", Problem: "must be 'work', 'personal' or 'all'"},
+		)
+	}
+	return mode, nil
 }
 
 // threadContextTagsJSON returns a non-nil context_tags slice for a derived threadContext.

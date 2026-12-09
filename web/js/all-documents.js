@@ -20,8 +20,6 @@ import {
   unfiltered, pruneDocumentFilters, lineSignature, nextAfter, batchPath,
 } from './all-documents-pure.js';
 import { missedTick } from './core-pure.js';
-import { filterDocuments, hiddenContextNote } from './context-filter-pure.js';
-import { currentContextFilter } from './context-filter.js';
 import { buildDocumentCard, cardIcon } from './document-card.js';
 import { t } from './i18n.js';
 
@@ -105,24 +103,18 @@ export function mount(root, { lire: read, envoyer: send, surComptes: onAccounts,
   const batch = el('div', { class: 'docs-batch', role: 'toolbar', 'aria-label': tp('dt.aria_batch'), hidden: true });
   const body = el('div', { class: 'docs-corps' });
   const toast = el('div', { class: 'docs-toast', role: 'status', 'aria-live': 'polite', hidden: true });
-  // How many documents the Work / Personal filter hides (never silently).
-  const ctxNote = el('p', { class: 'faint docs-ctx-note', role: 'status', hidden: true });
-  head.append(el('h1', { class: 'pt-h1 docs-all-h', text: t('docs.title') }), chips, filtersEl, ctxNote);
+  head.append(el('h1', { class: 'pt-h1 docs-all-h', text: t('docs.title') }), chips, filtersEl);
   column.append(head, batch, body, toast);
   root.appendChild(column);
 
   let contentType = '';
   const byId = () => new Map(items.map((i) => [i.id, i]));
+  // The Work / Personal filter applies on the server (`context` parameter, sent by `api()`).
   function contextItems() {
-    return filterDocuments(items.filter((i) => !leaving.has(i.id)), currentContextFilter()).shown;
+    return items.filter((i) => !leaving.has(i.id));
   }
   function visible() {
-    const filter = currentContextFilter();
-    const ctx = filterDocuments(filterBy(items.filter((i) => !leaving.has(i.id)), { ...e, contentType }, clock()), filter);
-    const note = hiddenContextNote(ctx.hidden, filter, tn).replace(/^ · /, '');
-    ctxNote.textContent = note;
-    ctxNote.hidden = !note;
-    return ctx.shown;
+    return filterBy(contextItems(), { ...e, contentType }, clock());
   }
 
   // -- drawing ----------------------------------------------------------------------------
@@ -591,6 +583,6 @@ function tradUnderDoc(under) {
   body.addEventListener('touchcancel', release);
 
   load();
-  addEventListener('agora:context-filter', () => draw());
+  addEventListener('agora:context-filter', () => load(undefined, true));
   return { relire: (opts) => load(opts, true) };
 }

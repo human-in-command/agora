@@ -6,7 +6,7 @@ import {
   STORAGE_KEY, defaultFilter, normalizeFilter, loadFilter, saveFilter, nextFilterFromStorage, contextMode, otherContextMode, filterForMode, modeChoices, MODES, contextTagLabel,
   matchesContextFilter, filterByContext, nextTags, tagPills, contextLabels, cleanTags, isFiltering,
   threadAwaitsHuman, threadVisible, filterThreads, hiddenContextNote, filterDocuments, filterAppliesTo,
-  filterSessions,
+  filterSessions, withContextParam,
 } from '../../web/js/context-filter-pure.js';
 
 const memory = (init = {}) => {
@@ -248,4 +248,15 @@ test('filterSessions: other side hidden including waiting, blocked and unreachab
   assert.equal(all.shown, list);
   assert.equal(all.hidden, 0);
   assert.deepEqual(filterSessions(null, filterForMode('work')), { shown: [], hidden: 0 });
+});
+
+test('withContextParam: API reads carry the filter, nothing else changes', () => {
+  const work = filterForMode('work');
+  const personal = filterForMode('personal');
+  assert.equal(withContextParam('/api/v3/threads?state=open', work), '/api/v3/threads?state=open&context=work');
+  assert.equal(withContextParam('/api/v3/ui/documents', personal), '/api/v3/ui/documents?context=personal');
+  assert.equal(withContextParam('/api/v3/threads', defaultFilter()), '/api/v3/threads', 'All: no parameter');
+  assert.equal(withContextParam('/static/js/app.js', work), '/static/js/app.js', 'outside the API');
+  assert.equal(withContextParam('/api/v3/threads?context=personal', work), '/api/v3/threads?context=personal',
+    'an explicit context is kept');
 });

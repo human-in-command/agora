@@ -30,6 +30,19 @@ export function filterAppliesTo(view) {
   return FILTERED_VIEWS.includes(view);
 }
 
+/**
+ * A GET path of the API with the filter's `context` parameter (`work` or `personal`): the
+ * server filters its lists (only those it knows how to filter; other routes ignore it).
+ * Unchanged when nothing is filtered, outside `/api/v3/`, or when the path already says it.
+ */
+export function withContextParam(path, filter) {
+  if (typeof path !== 'string' || !path.startsWith('/api/v3/')) return path;
+  const mode = contextMode(filter);
+  if (mode === 'both') return path;
+  if (/[?&]context=/.test(path)) return path;
+  return path + (path.includes('?') ? '&' : '?') + 'context=' + mode;
+}
+
 /** The selector's modes, in menu order. */
 export const MODES = ['both', 'work', 'personal'];
 

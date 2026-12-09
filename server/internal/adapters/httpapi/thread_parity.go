@@ -844,7 +844,10 @@ func (rt *Router) buildAnnouncementMap(ctx context.Context, actor domain.Actor, 
 	return out
 }
 
-func (rt *Router) buildThreadListItemsJSON(ctx context.Context, actor domain.Actor, items []domain.ThreadDetail) []map[string]any {
+// buildThreadListItemsJSON renders a page of the thread list. `contexts` holds the threads'
+// derived work/personal contexts when the caller already loaded them (context filter); nil
+// loads them here.
+func (rt *Router) buildThreadListItemsJSON(ctx context.Context, actor domain.Actor, items []domain.ThreadDetail, contexts map[int64]threadContext) []map[string]any {
 	timer := stageTimerFromContext(ctx)
 	now := rt.deps.Clock.Now().UTC()
 	out := make([]map[string]any, 0, len(items))
@@ -1344,7 +1347,9 @@ func (rt *Router) buildThreadListItemsJSON(ctx context.Context, actor domain.Act
 		})
 	}
 	timer.mark("per_thread_data")
-	contexts := rt.loadThreadContexts(ctx, actor.UserID, threadIDs)
+	if contexts == nil {
+		contexts = rt.loadThreadContexts(ctx, actor.UserID, threadIDs)
+	}
 	timer.mark("contexts")
 	for i, th := range items {
 		for k, v := range threadContextJSON(contexts[th.ID]) {
