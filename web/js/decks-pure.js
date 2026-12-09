@@ -1658,6 +1658,7 @@ export function gridNeighbor(groups, id, keyStroke, columns) {
 }
 
 export const PREVIEW_MAX = 220;
+const CODE = /^\s{0,3}(```|~~~)/;
 
 /**
  * The preview of a text block on its thumbnail: its Markdown title (null without) and the
