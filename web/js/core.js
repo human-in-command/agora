@@ -19,6 +19,7 @@ import { externalAgentAddress, externalAgentDisplayName, isExternalAgent } from 
 import { briefLabel, modelPill } from './model-pure.js';
 import { OUTILS as TOOLS } from './outils.js';
 import { recordCallFront } from './telemetry.js';
+import { loadFilter, withContextParam } from './context-filter-pure.js';
 
 // The server clock, read from the `Date` headers of `call()`: views that date ("… ago") read
 // it through `maintenant`.
@@ -718,6 +719,8 @@ function localRefusal() {
  */
 export async function api(method, path, body, opts) {
   if (cutSession) throw localRefusal();
+  // The Work / Personal filter travels with every read: the server filters its lists.
+  if (method === 'GET') path = withContextParam(path, loadFilter(globalThis.localStorage));
   let r;
   try {
     r = await call(method, path, body, opts);
@@ -821,20 +824,23 @@ export function afterAction(key, reread) {
 
 /**
  * All pages of a paginated list (10 at most: lists are short). `opts`: the options of `api`
- * (`{delaiMs}`, the timeout of a poll).
+ * (`{delaiMs}`, the timeout of a poll). `total` is the first page's (a filtered list gives
+ * it on its first page only); null when the server gave none.
  */
 export async function all(path, opts) {
   const items = [];
   let cursor = null;
+  let total = null;
   for (let i = 0; i < 10; i++) {
     const separator = path.includes('?') ? '&' : '?';
     const page = await api('GET', path + separator + 'limit=200' +
                            (cursor ? '&after=' + encodeURIComponent(cursor) : ''), undefined, opts);
+    if (i === 0 && typeof page.total === 'number') total = page.total;
     items.push(...page.items);
-    if (!page.has_more || !page.next_cursor) return { items, page, complete: true };
+    if (!page.has_more || !page.next_cursor) return { items, page, total, complete: true };
     cursor = page.next_cursor;
   }
-  return { items, page: null, complete: false };
+  return { items, page: null, total, complete: false };
 }
 
 export function errorBox(e) {

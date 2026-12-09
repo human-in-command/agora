@@ -49,6 +49,9 @@ type MessagingRepository interface {
 	GetThread(ctx context.Context, threadID int64) (domain.Thread, error)
 	LockThread(ctx context.Context, threadID int64) error
 	ListThreads(ctx context.Context, filter domain.ThreadFilter) ([]domain.Thread, int, error)
+	// ListThreadIDs returns the IDs of every thread ListThreads would list (limit and
+	// cursors ignored), in the same order.
+	ListThreadIDs(ctx context.Context, filter domain.ThreadFilter) ([]int64, error)
 	UpdateThreadLastActivity(ctx context.Context, threadID int64, lastMessageID *int64, at time.Time) error
 	CloseThread(ctx context.Context, threadID int64, closedByAgentID int64, reason, conclusion string, at time.Time) (domain.Thread, error)
 	ReopenThread(ctx context.Context, threadID int64, at time.Time) (domain.Thread, error)

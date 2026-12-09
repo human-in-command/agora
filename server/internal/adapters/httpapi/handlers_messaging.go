@@ -353,23 +353,57 @@ func (rt *Router) handleListThreads(w http.ResponseWriter, r *http.Request) {
 	if viewFilter == "" {
 		viewFilter = q.Get("vue")
 	}
-	page, err := rt.deps.Messaging.ListThreads(r.Context(), actor, app.ListThreadsInput{
+	contextMode, err := contextModeParam(r)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	in := app.ListThreadsInput{
 		State:    stateFilter,
 		View:     viewFilter,
 		Limit:    limit,
 		AfterID:  afterID,
 		BeforeID: beforeID,
-	})
+	}
+	var page app.ThreadPage
+	var contexts map[int64]threadContext
+	var total any
+	if contextMode == domain.ContextModeAll {
+		page, err = rt.deps.Messaging.ListThreads(r.Context(), actor, in)
+		total = page.Total
+	} else {
+		// Filtered: the exact total needs the context of every thread the list covers, so it
+		// is computed once per read of the list, on its first page (no cursor); later pages
+		// leave it null and the client keeps the first page's.
+		var known map[int64]threadContext
+		if afterID == 0 && beforeID == 0 {
+			var ids []int64
+			ids, err = rt.deps.Messaging.ListThreadIDs(r.Context(), actor, in)
+			if err == nil {
+				known = rt.loadThreadContexts(r.Context(), actor.UserID, ids)
+				visible := 0
+				for _, id := range ids {
+					if domain.ContextVisible(known[id].tags, contextMode) {
+						visible++
+					}
+				}
+				total = visible
+			}
+		}
+		if err == nil {
+			page, contexts, err = rt.listThreadsInContext(r.Context(), actor, in, contextMode, known)
+		}
+	}
 	timer.mark("list_threads")
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	items := rt.buildThreadListItemsJSON(r.Context(), actor, page.Items)
+	items := rt.buildThreadListItemsJSON(r.Context(), actor, page.Items, contexts)
 	timer.mark("build_items")
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"items":       items,
-		"total":       page.Total,
+		"total":       total,
 		"has_more":    page.HasMore,
 		"next_cursor": nullableString(page.NextCursor),
 		"thresholds": map[string]any{
@@ -377,6 +411,76 @@ func (rt *Router) handleListThreads(w http.ResponseWriter, r *http.Request) {
 			"thread_idle_min":   60,
 		},
 	})
+}
+
+// threadContextScanPagesMax bounds how many pages of the unfiltered list one filtered request
+// reads; past it, the request hands back a cursor and the client reads on.
+const threadContextScanPagesMax = 25
+
+// listThreadsInContext lists the threads visible under the work/personal context filter
+// `mode` (`domain.ContextVisible` on each thread's derived context), with the same cursor
+// pagination as the unfiltered list: it reads pages of the unfiltered list from the
+// request's cursor until `limit` visible threads are found or the list ends, and returns
+// the cursor of the last thread it consumed. It also returns the derived contexts of the
+// threads it keeps, so they are not loaded twice. `known` holds contexts already derived
+// for the list (first page); a thread missing from it is derived here.
+func (rt *Router) listThreadsInContext(ctx context.Context, actor domain.Actor, in app.ListThreadsInput, mode string, known map[int64]threadContext) (app.ThreadPage, map[int64]threadContext, error) {
+	limit := domain.ClampPageLimit(in.Limit)
+	in.Limit = limit
+	out := app.ThreadPage{Items: make([]domain.ThreadDetail, 0, limit)}
+	contexts := make(map[int64]threadContext, limit)
+	for pages := 0; pages < threadContextScanPagesMax; pages++ {
+		page, err := rt.deps.Messaging.ListThreads(ctx, actor, in)
+		if err != nil {
+			return app.ThreadPage{}, nil, err
+		}
+		ids := make([]int64, 0, len(page.Items))
+		for _, th := range page.Items {
+			if _, ok := known[th.ID]; !ok {
+				ids = append(ids, th.ID)
+			}
+		}
+		pageContexts := rt.loadThreadContexts(ctx, actor.UserID, ids)
+		for _, th := range page.Items {
+			c, ok := known[th.ID]
+			if !ok {
+				c = pageContexts[th.ID]
+			}
+			if !domain.ContextVisible(c.tags, mode) {
+				continue
+			}
+			if len(out.Items) == limit {
+				// A visible thread is left on this page: the next request starts after the
+				// last one kept.
+				out.HasMore = true
+				out.NextCursor = fmt.Sprintf("%d", out.Items[limit-1].ID)
+				return out, contexts, nil
+			}
+			out.Items = append(out.Items, th)
+			contexts[th.ID] = c
+		}
+		if !page.HasMore || page.NextCursor == "" {
+			out.HasMore = false
+			out.NextCursor = ""
+			return out, contexts, nil
+		}
+		next, err := strconv.ParseInt(page.NextCursor, 10, 64)
+		if err != nil {
+			return app.ThreadPage{}, nil, fmt.Errorf("thread list cursor %q: %w", page.NextCursor, err)
+		}
+		// Where the next request starts if this one stops here (page full or scan bound).
+		out.HasMore = true
+		out.NextCursor = page.NextCursor
+		if len(out.Items) == limit {
+			return out, contexts, nil
+		}
+		if in.BeforeID > 0 {
+			in.BeforeID = next
+		} else {
+			in.AfterID = next
+		}
+	}
+	return out, contexts, nil
 }
 
 func (rt *Router) handleGetThread(w http.ResponseWriter, r *http.Request) {

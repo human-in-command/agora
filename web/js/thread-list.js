@@ -22,8 +22,6 @@ import { t as tr } from './i18n.js';
 import { listClock } from './wakeups-display.js';
 import { threadHasWorking, threadHasBackgroundJob, threadBackgroundJobState, setKnownThreads } from './activity.js';
 import { backgroundJobLabel, threadBackgroundJobInfo } from './activity-pure.js';
-import { filterThreads, hiddenContextNote } from './context-filter-pure.js';
-import { currentContextFilter } from './context-filter.js';
 // -- threads
 // --------------------------------------------------------------------------------
 //
@@ -185,7 +183,7 @@ export async function loadThreadList(opts) {
     for (const path of threadFilterPaths()) {
       const r = await all(path, opts);
       items.push(...r.items);
-      total += r.page ? r.page.total : r.items.length;
+      total += r.total != null ? r.total : r.items.length;
       complete = complete && r.complete;
       if (r.page && r.page.thresholds) threadThresholds = r.page.thresholds;
     }
@@ -207,14 +205,8 @@ export async function loadThreadList(opts) {
 
 function drawList(list, items, total, complete) {
   clear(list);
-  // The Work / Personal filter: the threads of the other side only are hidden, never a
-  // thread where the human is awaited nor the one open on screen; the count says how many.
-  const filter = currentContextFilter();
-  const ctx = filterThreads(items, filter, threadId);
-  items = ctx.shown;
-  const shownTotal = complete ? Math.max(0, total - ctx.hidden) : total;
-  $('#threads-count').textContent = tn('threads.count', shownTotal)
-    + hiddenContextNote(ctx.hidden, filter, tn, undefined, { partial: !complete });
+  // The Work / Personal filter applies on the server (`context` parameter, sent by `api()`).
+  $('#threads-count').textContent = tn('threads.count', total);
   // The scope filter only exists if there is a shared thread.
   const shares = items.some((t) => t.scope === 'team');
   scopeBar.hidden = !shares;

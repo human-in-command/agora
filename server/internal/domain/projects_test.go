@@ -659,3 +659,49 @@ func TestRestoreReleasedCanonicalKeyAndDisplayName(t *testing.T) {
 		t.Fatalf("mismatched id suffix must not change: n=%q r=%v", n, r)
 	}
 }
+
+func TestParseContextMode(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		raw  string
+		want string
+		ok   bool
+	}{
+		{"", ContextModeAll, true},
+		{"all", ContextModeAll, true},
+		{" Work ", ContextModeWork, true},
+		{"personal", ContextModePersonal, true},
+		{"both", "", false},
+		{"pro", "", false},
+	}
+	for _, tc := range cases {
+		got, ok := ParseContextMode(tc.raw)
+		if got != tc.want || ok != tc.ok {
+			t.Errorf("ParseContextMode(%q) = (%q, %v), want (%q, %v)", tc.raw, got, ok, tc.want, tc.ok)
+		}
+	}
+}
+
+func TestContextVisible(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		tags []string
+		mode string
+		want bool
+	}{
+		{"no filter shows a personal item", []string{"personal"}, ContextModeAll, true},
+		{"untagged item under work", nil, ContextModeWork, true},
+		{"unknown tags count as untagged", []string{"hobby"}, ContextModePersonal, true},
+		{"work item under work", []string{"work"}, ContextModeWork, true},
+		{"personal item under work", []string{"personal"}, ContextModeWork, false},
+		{"work item under personal", []string{"work"}, ContextModePersonal, false},
+		{"dual item under personal", []string{"personal", "work"}, ContextModePersonal, true},
+		{"dual item under work", []string{"work", "personal"}, ContextModeWork, true},
+	}
+	for _, tc := range cases {
+		if got := ContextVisible(tc.tags, tc.mode); got != tc.want {
+			t.Errorf("%s: ContextVisible(%v, %q) = %v, want %v", tc.name, tc.tags, tc.mode, got, tc.want)
+		}
+	}
+}

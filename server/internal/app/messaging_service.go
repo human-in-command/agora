@@ -585,14 +585,14 @@ func (s *MessagingService) CreateThread(ctx context.Context, actor domain.Actor,
 	return s.buildThreadDetail(ctx, created, participants)
 }
 
-// ListThreads lists threads visible to the authenticated actor.
-func (s *MessagingService) ListThreads(ctx context.Context, actor domain.Actor, in ListThreadsInput) (ThreadPage, error) {
+// threadListFilter builds the repository filter of the thread list for the actor.
+func (s *MessagingService) threadListFilter(ctx context.Context, actor domain.Actor, in ListThreadsInput) (domain.ThreadFilter, error) {
 	if !actor.IsAuthenticated() {
-		return ThreadPage{}, domain.ErrUnauthorized
+		return domain.ThreadFilter{}, domain.ErrUnauthorized
 	}
 	state := strings.ToLower(strings.TrimSpace(in.State))
 	if state != "" && state != domain.ThreadStateOpen && state != domain.ThreadStateClosed && state != domain.ThreadStateArchived {
-		return ThreadPage{}, domain.InvalidInput(
+		return domain.ThreadFilter{}, domain.InvalidInput(
 			apiv3.CodeInvalidField,
 			"Invalid thread state filter.",
 			"Use 'open', 'closed', or 'archived'.",
@@ -605,26 +605,45 @@ func (s *MessagingService) ListThreads(ctx context.Context, actor domain.Actor, 
 		var err error
 		teamIDs, err = s.repo.ListUserTeamIDs(ctx, actor.UserID)
 		if err != nil {
-			return ThreadPage{}, err
+			return domain.ThreadFilter{}, err
 		}
 	}
 
-	limit := domain.ClampPageLimit(in.Limit)
 	viewNorm := strings.ToLower(strings.TrimSpace(in.View))
 	ownerView := viewNorm == "owner" || viewNorm == "proprietaire"
 	participantOnly := actor.Kind == domain.ActorSession && !ownerView
-	threads, total, err := s.repo.ListThreads(ctx, domain.ThreadFilter{
+	return domain.ThreadFilter{
 		OwnerUserID:          actor.UserID,
 		TeamIDs:              teamIDs,
 		AgentID:              actor.AgentID,
 		ParticipantSessionID: actor.SessionID,
 		ParticipantOnly:      participantOnly,
 		State:                state,
-		Limit:                limit + 1,
 		AfterID:              in.AfterID,
 		BeforeID:             in.BeforeID,
 		PlatformAdmin:        actor.PlatformAdmin,
-	})
+	}, nil
+}
+
+// ListThreadIDs returns the IDs of every thread ListThreads would list for the same input
+// (limit and cursors ignored), in the list's order.
+func (s *MessagingService) ListThreadIDs(ctx context.Context, actor domain.Actor, in ListThreadsInput) ([]int64, error) {
+	filter, err := s.threadListFilter(ctx, actor, in)
+	if err != nil {
+		return nil, err
+	}
+	return s.repo.ListThreadIDs(ctx, filter)
+}
+
+// ListThreads lists threads visible to the authenticated actor.
+func (s *MessagingService) ListThreads(ctx context.Context, actor domain.Actor, in ListThreadsInput) (ThreadPage, error) {
+	filter, err := s.threadListFilter(ctx, actor, in)
+	if err != nil {
+		return ThreadPage{}, err
+	}
+	limit := domain.ClampPageLimit(in.Limit)
+	filter.Limit = limit + 1
+	threads, total, err := s.repo.ListThreads(ctx, filter)
 	if err != nil {
 		return ThreadPage{}, err
 	}

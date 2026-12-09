@@ -137,6 +137,50 @@ func ThreadContextTags(projectTags [][]string) []string {
 	return out
 }
 
+// ContextModeAll, ContextModeWork and ContextModePersonal are the modes of the work/personal
+// context filter a list request can ask for (`context` query parameter). All shows
+// everything; Work and Personal hide what is tagged for the other context only.
+const (
+	ContextModeAll      = ""
+	ContextModeWork     = ContextTagWork
+	ContextModePersonal = ContextTagPersonal
+)
+
+// ParseContextMode reads the `context` parameter of a list request: empty or "all" for no
+// filter, "work" or "personal" (case and surrounding spaces ignored); ok=false otherwise.
+func ParseContextMode(raw string) (mode string, ok bool) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "", "all":
+		return ContextModeAll, true
+	case ContextTagWork:
+		return ContextModeWork, true
+	case ContextTagPersonal:
+		return ContextModePersonal, true
+	}
+	return "", false
+}
+
+// ContextVisible reports whether an item carrying these derived work/personal tags stays in a
+// list filtered by `mode`: always without a filter; otherwise when the item is untagged (it
+// cannot be classified, so the filter never hides it) or carries the mode's tag.
+func ContextVisible(tags []string, mode string) bool {
+	if mode == ContextModeAll {
+		return true
+	}
+	known := false
+	for _, raw := range tags {
+		t := strings.ToLower(strings.TrimSpace(raw))
+		if t != ContextTagWork && t != ContextTagPersonal {
+			continue
+		}
+		known = true
+		if t == mode {
+			return true
+		}
+	}
+	return !known
+}
+
 // MergeContextTags computes the sorted union of valid work/personal tags when one
 // repository is merged into another, so absorbing a tagged repository never drops its
 // classification and an untagged repository never erases the other's tags.
