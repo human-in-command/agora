@@ -4011,7 +4011,7 @@ export const DICT = {
     'ra.stopped': 'À l’arrêt',
     'ra.threshold': 'Seuil de contexte',
     'ra.quota_title': 'Bascule sur quota',
-    'ra.quota_explain': 'Quand un abonnement approche de sa limite ou l’atteint, ses sessions passent d’elles-mêmes sur un autre outil. Coupée, elles restent où elles sont ; les relais demandés à la main marchent toujours.',
+    'ra.quota_explain': 'Quand un abonnement est épuisé, une session qu’un message attend passe, une seule fois, sur un autre outil du même niveau. Coupée, elles restent où elles sont ; les relais demandés à la main marchent toujours.',
 
     'time.never': 'jamais',
     'time.just_now': 'à l’instant',
@@ -8418,7 +8418,7 @@ export const DICT = {
     'ra.stopped': 'Disabled',
     'ra.threshold': 'Context threshold',
     'ra.quota_title': 'Switch on quota',
-    'ra.quota_explain': 'When a subscription nears or hits its limit, its sessions move to another tool on their own. Off, they stay where they are; handoffs requested by hand still work.',
+    'ra.quota_explain': 'When a subscription is used up, a session with a message waiting moves, only once, to another tool of the same level. Off, they stay where they are; handoffs requested by hand still work.',
 
     'time.never': 'never',
     'time.just_now': 'just now',

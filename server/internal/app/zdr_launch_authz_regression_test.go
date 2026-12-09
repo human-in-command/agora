@@ -420,18 +420,24 @@ func TestZDRLaunchHandoffDepositMetricsAndFailover(t *testing.T) {
 		t.Fatalf("expected metric taken without auto-handoff on ZDR-blocked session, got %+v", acks)
 	}
 
-	// 1f. pickFailoverTargetFromCatalog: excludes non-ZDR when zdrRequired=true, allows when zdrRequired=false.
+	// 1f. pickFailoverTarget: excludes non-ZDR when zdrRequired=true, allows when zdrRequired=false.
 	customCatalog := []domain.AvailableModel{
 		{ID: "gpt-5.3-codex", Rank: domain.StandardRank, Account: "openai", Tool: "codex"},
 	}
 	arb := domain.NewDefaultArbiter()
 	delete(arb.BackupProviders, "openai")
 	insts := []domain.Installation{{ID: 1, MachineID: 10, Tool: "codex"}}
-	if inst, mod := pickFailoverTargetFromCatalog(arb, map[string]domain.QuotaAccount{}, insts, customCatalog, 10, "anthropic", "claude-code", "claude-sonnet-5-5", true); inst != nil || mod != "" {
-		t.Fatalf("expected nil failover target when zdrRequired=true and only non-ZDR tool available, got (%v, %q)", inst, mod)
+	used := 10.0
+	windows := map[string][]domain.QuotaWindow{"openai": {{WindowName: "5h", Utilization: &used, MeasuredAt: now}}}
+	pick := func(zdrRequired bool) *domain.Installation {
+		inst, _ := pickFailoverTarget(arb, customCatalog, nil, windows, insts, 10, "anthropic", "claude-code", domain.StandardRank, now, zdrRequired)
+		return inst
 	}
-	if inst, mod := pickFailoverTargetFromCatalog(arb, map[string]domain.QuotaAccount{}, insts, customCatalog, 10, "anthropic", "claude-code", "claude-sonnet-5-5", false); inst == nil || inst.Tool != "codex" || mod != "gpt-5.3-codex" {
-		t.Fatalf("expected codex failover target when zdrRequired=false, got (%v, %q)", inst, mod)
+	if inst := pick(true); inst != nil {
+		t.Fatalf("expected nil failover target when zdrRequired=true and only non-ZDR tool available, got %v", inst)
+	}
+	if inst := pick(false); inst == nil || inst.Tool != "codex" {
+		t.Fatalf("expected codex failover target when zdrRequired=false, got %v", inst)
 	}
 }
 

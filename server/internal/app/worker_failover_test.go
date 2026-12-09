@@ -32,6 +32,25 @@ func (c *failoverStubClock) Now() time.Time { return c.now }
 type failoverStubEphemeral struct {
 	ports.EphemeralStore
 	presences map[int64]ports.SessionPresence
+	kv        map[string][]byte
+}
+
+func (e *failoverStubEphemeral) GetKV(_ context.Context, key string) ([]byte, bool, error) {
+	v, ok := e.kv[key]
+	return v, ok, nil
+}
+
+func (e *failoverStubEphemeral) SetKV(_ context.Context, key string, value []byte, _ time.Duration) error {
+	if e.kv == nil {
+		e.kv = make(map[string][]byte)
+	}
+	e.kv[key] = value
+	return nil
+}
+
+// failoverPresences reports the turn state of one session.
+func failoverPresences(sessionID int64, inTurn bool) *failoverStubEphemeral {
+	return &failoverStubEphemeral{presences: map[int64]ports.SessionPresence{sessionID: {SessionID: sessionID, InTurn: &inTurn}}}
 }
 
 func (e *failoverStubEphemeral) GetPresences(_ context.Context, ids []int64) (map[int64]ports.SessionPresence, error) {
@@ -52,6 +71,7 @@ type failoverStubWorkerRepo struct {
 	quotas        map[int64][]domain.QuotaWindow
 	installations map[int64][]domain.Installation
 	choices       map[int64][]domain.InventoryChoice
+	overrides     []domain.UserLevelOverride
 	creditSess    map[int64][]ports.WorkerCreditSession
 	threadless    []ports.WorkerThreadlessSession
 	warnedAt      map[int64]*time.Time
@@ -83,6 +103,9 @@ func (r *failoverStubWorkerRepo) ListOwnerInstallations(_ context.Context, owner
 }
 func (r *failoverStubWorkerRepo) ListInventoryChoicesByMachine(_ context.Context, machineID int64) ([]domain.InventoryChoice, error) {
 	return r.choices[machineID], nil
+}
+func (r *failoverStubWorkerRepo) ListUserLevelOverrides(context.Context, int64) ([]domain.UserLevelOverride, error) {
+	return r.overrides, nil
 }
 func (r *failoverStubWorkerRepo) ListOpenCreditSessions(_ context.Context, ownerID int64) ([]ports.WorkerCreditSession, error) {
 	return r.creditSess[ownerID], nil
@@ -152,119 +175,187 @@ func (r *failoverStubWorkerRepo) FindSpawnActionForSession(context.Context, int6
 	return domain.Action{}, domain.ErrNotFound
 }
 
-func TestCreditFailoverAntiLoopGuardsAndTargetSelection(t *testing.T) {
+// failoverScenario is a session on an exhausted Claude subscription, at rest, with
+// a message waiting, while Gemini has room: it must be switched.
+func failoverScenario(now time.Time) (*failoverStubWorkerRepo, *failoverStubEphemeral) {
+	waiting := now.Add(-time.Minute)
+	originTID := int64(42)
+	win := func(account int64, util float64) domain.QuotaWindow {
+		return domain.QuotaWindow{ToolAccountID: account, WindowName: "5h", Utilization: &util, MeasuredAt: now}
+	}
+	repo := &failoverStubWorkerRepo{
+		owners:     []int64{1},
+		autoSwitch: map[int64]bool{1: true},
+		accounts: map[int64][]domain.ToolAccount{1: {
+			{ID: 1, OwnerUserID: 1, Provider: "anthropic", Type: "subscription", Key: "a1"},
+			{ID: 2, OwnerUserID: 1, Provider: "google", Type: "subscription", Key: "g1"},
+			{ID: 3, OwnerUserID: 1, Provider: "zai", Type: "subscription", Key: "z1"},
+		}},
+		quotas: map[int64][]domain.QuotaWindow{1: {win(1, 100), win(2, 20), win(3, 5)}},
+		installations: map[int64][]domain.Installation{1: {
+			{ID: 10, MachineID: 5, Tool: "gemini", Capabilities: json.RawMessage(`{"state":"confirmed"}`)},
+			{ID: 11, MachineID: 5, Tool: "zcode", Capabilities: json.RawMessage(`{"state":"confirmed"}`)},
+		}},
+		creditSess: map[int64][]ports.WorkerCreditSession{1: {{
+			SessionID:            100,
+			AgentID:              10,
+			AgentName:            "worker",
+			AgentType:            "claude-code",
+			MachineID:            5,
+			MachineName:          "host-a",
+			OwnerUserID:          1,
+			Code:                 "w100",
+			Role:                 "coordinator",
+			Adapter:              "claude-code",
+			Model:                "claude-opus-5-5",
+			CWD:                  "/srv/repo",
+			Repo:                 "repo",
+			StartedAt:            now.Add(-20 * time.Minute),
+			WaitingSince:         &waiting,
+			WaitingThreadIDs:     []int64{42, 43},
+			LaunchedByAgora:      true,
+			LaunchOriginThreadID: &originTID,
+		}}},
+	}
+	return repo, failoverPresences(100, false)
+}
+
+func TestCreditFailoverRule(t *testing.T) {
 	ctx := context.Background()
 	now := time.Date(2026, 12, 7, 15, 0, 0, 0, time.UTC)
-	clk := &failoverStubClock{now: now}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	old, recent, longAgo := now.Add(-2*time.Hour), now.Add(-20*time.Minute), now.Add(-3*time.Hour)
+	justNow := now.Add(-30 * time.Second)
+	busy := true
 
-	utilWall := 100.0
-	utilPrev := 92.0
-	utilOK := 20.0
-	recentMsg := now.Add(-1 * time.Minute)
-	recentAbandon := now.Add(-20 * time.Minute)
-	recentGlobal := now.Add(-30 * time.Second)
-	originTID := int64(42)
-
-	makeBaseRepo := func(sess ports.WorkerCreditSession, googleUtil float64) *failoverStubWorkerRepo {
-		return &failoverStubWorkerRepo{
-			owners:     []int64{1},
-			autoSwitch: map[int64]bool{1: true},
-			accounts: map[int64][]domain.ToolAccount{
-				1: {
-					{ID: 1, OwnerUserID: 1, Provider: "anthropic", Type: "subscription", Key: "a1"},
-					{ID: 2, OwnerUserID: 1, Provider: "google", Type: "subscription", Key: "g1"},
-					{ID: 3, OwnerUserID: 1, Provider: "zai", Type: "subscription", Key: "z1"},
-				},
-			},
-			quotas: map[int64][]domain.QuotaWindow{
-				1: {
-					{ToolAccountID: 1, Scope: "", WindowName: "5h", Utilization: &utilWall, MeasuredAt: now},
-					{ToolAccountID: 2, Scope: "", WindowName: "5h", Utilization: &googleUtil, MeasuredAt: now},
-					{ToolAccountID: 3, Scope: "", WindowName: "5h", Utilization: &utilOK, MeasuredAt: now},
-				},
-			},
-			installations: map[int64][]domain.Installation{
-				1: {
-					{ID: 10, MachineID: 5, Tool: "gemini", Capabilities: json.RawMessage(`{"state":"confirmed"}`)},
-					{ID: 11, MachineID: 5, Tool: "zcode", Capabilities: json.RawMessage(`{"state":"confirmed"}`)},
-				},
-			},
-			creditSess: map[int64][]ports.WorkerCreditSession{1: {sess}},
-		}
+	type scenario struct {
+		repo *failoverStubWorkerRepo
+		eph  *failoverStubEphemeral
 	}
+	sess := func(sc scenario) *ports.WorkerCreditSession { return &sc.repo.creditSess[1][0] }
+	setUtil := func(sc scenario, i int, util float64) { sc.repo.quotas[1][i].Utilization = &util }
 
-	baseSess := ports.WorkerCreditSession{
-		SessionID:            100,
-		AgentID:              10,
-		AgentName:            "worker",
-		AgentType:            "claude-code",
-		MachineID:            5,
-		MachineName:          "host-a",
-		OwnerUserID:          1,
-		Code:                 "w100",
-		Role:                 "coordinator",
-		Adapter:              "claude-code",
-		Model:                "claude-opus-5-5",
-		CWD:                  "/srv/repo",
-		Repo:                 "repo",
-		StartedAt:            now.Add(-20 * time.Minute),
-		LastOwnMessageAt:     &recentMsg,
-		LaunchedByAgora:      true,
-		LaunchOriginThreadID: &originTID,
-	}
-
-	guardCases := []struct {
-		name   string
-		mutate func(*ports.WorkerCreditSession)
+	for _, tc := range []struct {
+		name       string
+		mutate     func(scenario)
+		wantTool   string // "": not switched
+		wantAlerts int
 	}{
-		{"already_relayed", func(s *ports.WorkerCreditSession) { s.AlreadyRelayed = true }},
-		{"pending_terminate", func(s *ports.WorkerCreditSession) { s.HasPendingTerminate = true }},
-		{"repeated_abandons", func(s *ports.WorkerCreditSession) { s.AbandonedAutoCount = 2 }},
-		{"recent_abandon_cooldown", func(s *ports.WorkerCreditSession) { s.LastAbandonedAt = &recentAbandon }},
-		{"global_burst_cooldown", func(s *ports.WorkerCreditSession) { s.LastGlobalAutoAt = &recentGlobal }},
-	}
-
-	for _, tc := range guardCases {
-		t.Run("guard_"+tc.name, func(t *testing.T) {
-			sess := baseSess
-			tc.mutate(&sess)
-			repo := makeBaseRepo(sess, utilOK)
-			svc := NewWorkerService(failoverStubTx{}, repo, nil, nil, clk, logger, DefaultWorkerConfig())
+		{"all conditions hold", func(scenario) {}, "gemini", 0},
+		{"switch off: told, not switched", func(sc scenario) { sc.repo.autoSwitch[1] = false }, "", 2},
+		{"nearly exhausted", func(sc scenario) { setUtil(sc, 0, 99) }, "", 0},
+		{"old measure", func(sc scenario) { sc.repo.quotas[1][0].MeasuredAt = old }, "", 0},
+		{"no message waiting", func(sc scenario) { sess(sc).WaitingSince = nil }, "", 0},
+		{"message left for hours", func(sc scenario) { sess(sc).WaitingSince = &old }, "", 0},
+		{"lineage already switched", func(sc scenario) { sess(sc).CreditSwitchedLineage = true }, "", 2},
+		{"already relayed", func(sc scenario) { sess(sc).AlreadyRelayed = true }, "", 2},
+		{"pending terminate", func(sc scenario) { sess(sc).HasPendingTerminate = true }, "", 0},
+		{"repeated abandons", func(sc scenario) {
+			sess(sc).AbandonedAutoCount, sess(sc).LastAbandonedAt = 2, &longAgo
+		}, "", 2},
+		{"recent abandon", func(sc scenario) {
+			sess(sc).AbandonedAutoCount, sess(sc).LastAbandonedAt = 1, &recent
+		}, "", 2},
+		{"another switch just now", func(sc scenario) { sess(sc).LastGlobalAutoAt = &justNow }, "", 0},
+		{"target above the limit", func(sc scenario) { setUtil(sc, 1, 71) }, "", 2},
+		{"target measure too old", func(sc scenario) { sc.repo.quotas[1][1].MeasuredAt = old }, "", 2},
+		{"only a weaker model is free", func(sc scenario) { setUtil(sc, 1, 100) }, "", 2},
+		{"fast session goes to a fast model", func(sc scenario) {
+			sess(sc).Model = "claude-haiku-5-5"
+			setUtil(sc, 1, 71)
+		}, "zcode", 0},
+		{"level disabled by the owner", func(sc scenario) {
+			for _, m := range domain.BuiltinModelCatalog {
+				if m.Tool == "gemini" {
+					sc.repo.overrides = append(sc.repo.overrides, domain.UserLevelOverride{Tool: m.Tool, ModelID: m.ID, Rank: 0})
+				}
+			}
+		}, "", 2},
+		{"in the middle of a turn", func(sc scenario) {
+			sc.eph.presences[100] = ports.SessionPresence{InTurn: &busy}
+		}, "", 0},
+		{"turns unknown", func(sc scenario) { delete(sc.eph.presences, 100) }, "", 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo, eph := failoverScenario(now)
+			tc.mutate(scenario{repo, eph})
+			svc := NewWorkerService(failoverStubTx{}, repo, nil, eph, &failoverStubClock{now: now}, logger, DefaultWorkerConfig())
 			if _, err := svc.RunCreditFailoverTick(ctx); err != nil {
 				t.Fatalf("RunCreditFailoverTick: %v", err)
 			}
-			if len(repo.handoffs) != 0 || len(repo.actions) != 0 {
-				t.Fatalf("expected 0 handoffs and 0 actions when %s guard is active; got handoffs=%d actions=%d",
-					tc.name, len(repo.handoffs), len(repo.actions))
+			got := ""
+			if len(repo.actions) > 0 {
+				var params map[string]any
+				if err := json.Unmarshal(repo.actions[0].Parameters, &params); err != nil {
+					t.Fatalf("unmarshal params: %v", err)
+				}
+				got, _ = params["tool"].(string)
+				if params["folder"] != "/srv/repo" {
+					t.Errorf("folder = %v, want /srv/repo", params["folder"])
+				}
+				if _, has := params["repository"]; has {
+					t.Errorf("repository must be omitted when folder is set, got %v", params)
+				}
+				if params[domain.HandoffParamCreditSwitch] != true {
+					t.Errorf("the launch must be marked as a credit switch, got %v", params)
+				}
+			}
+			if got != tc.wantTool || len(repo.handoffs) != len(repo.actions) {
+				t.Errorf("switched to %q with %d handoffs, want %q", got, len(repo.handoffs), tc.wantTool)
+			}
+			if repo.sysMsgs != tc.wantAlerts {
+				t.Errorf("alerts = %d, want %d", repo.sysMsgs, tc.wantAlerts)
+			}
+			// Told once: the next tick says nothing more.
+			before := repo.sysMsgs
+			if _, err := svc.RunCreditFailoverTick(ctx); err != nil {
+				t.Fatalf("second RunCreditFailoverTick: %v", err)
+			}
+			if tc.wantTool == "" && repo.sysMsgs != before {
+				t.Errorf("alerts after a second tick = %d, want %d", repo.sysMsgs, before)
 			}
 		})
 	}
+}
 
-	t.Run("skips_preventive_target_and_omits_conflicting_repository", func(t *testing.T) {
-		// Google is at 92% (preventive) -> must NOT be chosen; ZAI at 20% (ok) must be chosen instead.
-		repo := makeBaseRepo(baseSess, utilPrev)
-		svc := NewWorkerService(failoverStubTx{}, repo, nil, nil, clk, logger, DefaultWorkerConfig())
+// Two nearly exhausted subscriptions and several sessions: the previous rule moved
+// them back and forth, each move changing the thresholds of both subscriptions.
+func TestCreditFailoverNoBackAndForthNearTheLimit(t *testing.T) {
+	ctx := context.Background()
+	start := time.Date(2026, 12, 7, 15, 0, 0, 0, time.UTC)
+	clk := &failoverStubClock{now: start}
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	repo, eph := failoverScenario(start)
+	inTurn := false
+	base := repo.creditSess[1][0]
+	repo.creditSess[1] = nil
+	for id := int64(101); id <= 106; id++ {
+		s := base
+		s.SessionID, s.AgentType, s.Adapter, s.Model = id, "gemini", "gemini", "gemini-4-neon-medium"
+		repo.creditSess[1] = append(repo.creditSess[1], s)
+		eph.presences[id] = ports.SessionPresence{InTurn: &inTurn}
+	}
+	svc := NewWorkerService(failoverStubTx{}, repo, nil, eph, clk, logger, DefaultWorkerConfig())
+	for minute := 0; minute < 120; minute++ {
+		clk.now = start.Add(time.Duration(minute) * time.Minute)
+		waiting := clk.now.Add(-time.Minute)
+		for i := range repo.creditSess[1] {
+			repo.creditSess[1][i].WaitingSince = &waiting
+		}
+		google, zai := 86.0, 84.0
+		for i, util := range []*float64{nil, &google, &zai} {
+			repo.quotas[1][i].MeasuredAt = clk.now
+			if util != nil {
+				repo.quotas[1][i].Utilization = util
+			}
+		}
 		if _, err := svc.RunCreditFailoverTick(ctx); err != nil {
 			t.Fatalf("RunCreditFailoverTick: %v", err)
 		}
-		if len(repo.actions) != 1 {
-			t.Fatalf("expected 1 rescue spawn action, got %d", len(repo.actions))
-		}
-		var params map[string]any
-		if err := json.Unmarshal(repo.actions[0].Parameters, &params); err != nil {
-			t.Fatalf("unmarshal params: %v", err)
-		}
-		if params["tool"] != "zcode" {
-			t.Fatalf("expected failover to zcode (skipping preventive google), got tool=%v", params["tool"])
-		}
-		if params["folder"] != "/srv/repo" {
-			t.Fatalf("expected folder=/srv/repo, got %v", params["folder"])
-		}
-		if _, hasRepo := params["repository"]; hasRepo {
-			t.Fatalf("expected repository omitted when folder is set, got %v", params)
-		}
-	})
+	}
+	if len(repo.actions) != 0 || len(repo.handoffs) != 0 || repo.sysMsgs != 0 {
+		t.Fatalf("near the limit: %d switches, %d handoffs, %d alerts; want none", len(repo.actions), len(repo.handoffs), repo.sysMsgs)
+	}
 }
 
 func TestEndWithoutThreadNoticeTrailAntiLoop(t *testing.T) {
@@ -428,11 +519,11 @@ func TestCreditFailoverRescueInstructionAndReasoningFilter(t *testing.T) {
 						CWD:                  "/srv/repo",
 						Repo:                 "repo",
 						StartedAt:            now.Add(-20 * time.Minute),
-						LastOwnMessageAt:     &recentMsg,
+						WaitingSince:         &recentMsg,
 						LaunchBrief:          "Implement failover rescue context.",
 						LaunchedByAgora:      true,
 						LaunchOriginThreadID: &originTID,
-						OpenSessionThreadIDs: []int64{originTID},
+						WaitingThreadIDs:     []int64{originTID},
 					},
 				},
 			},
@@ -455,13 +546,13 @@ func TestCreditFailoverRescueInstructionAndReasoningFilter(t *testing.T) {
 		},
 	}
 
-	svc := NewWorkerService(failoverStubTx{}, repo, nil, nil, clk, logger, DefaultWorkerConfig())
+	svc := NewWorkerService(failoverStubTx{}, repo, nil, failoverPresences(401, false), clk, logger, DefaultWorkerConfig())
 	effects, err := svc.RunCreditFailoverTick(ctx)
 	if err != nil {
 		t.Fatalf("RunCreditFailoverTick: %v", err)
 	}
-	if effects < 2 {
-		t.Fatalf("expected wall alert + failover launch effects >= 2, got %d", effects)
+	if effects != 1 {
+		t.Fatalf("expected 1 failover launch effect, got %d", effects)
 	}
 	if repo.lastN != domain.HandoffFallbackLastN {
 		t.Fatalf("ListRecentThreadMessages perThread = %d, want %d", repo.lastN, domain.HandoffFallbackLastN)

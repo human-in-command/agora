@@ -336,34 +336,7 @@ func TestDynamicPreventiveThreshold5h(t *testing.T) {
 	}
 }
 
-func TestSessionIsWarmAndEligibleForFailover(t *testing.T) {
-	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
-	twoMinAgo := now.Add(-2 * time.Minute)
-	tenMinAgo := now.Add(-10 * time.Minute)
-	hourAgo := now.Add(-1 * time.Hour)
-
-	if !SessionIsWarm(false, "", &hourAgo, &twoMinAgo, nil, now, WarmHandoffWindow) {
-		t.Fatalf("session that spoke 2 min ago must be warm")
-	}
-	if SessionIsWarm(false, "idle", &hourAgo, &tenMinAgo, nil, now, WarmHandoffWindow) {
-		t.Fatalf("dormant session (10 min ago) must not be warm")
-	}
-
-	// Preventive mode: dormant session must NOT fail over.
-	if SessionEligibleForFailover(CreditStatePreventive, false, "idle", &hourAgo, &tenMinAgo, nil, now, false, false, WarmHandoffWindow, WallPendingWindow) {
-		t.Fatalf("dormant session must not be eligible in preventive mode")
-	}
-
-	// Wall mode: live 429 makes dormant session eligible.
-	if !SessionEligibleForFailover(CreditStateWall, false, "idle", &hourAgo, &hourAgo, nil, now, true, false, WarmHandoffWindow, WallPendingWindow) {
-		t.Fatalf("live 429 must make session eligible in wall mode")
-	}
-
-	// Wall mode: unanswered incoming message within 15 min makes session eligible.
-	if !SessionEligibleForFailover(CreditStateWall, false, "idle", &hourAgo, &hourAgo, &tenMinAgo, now, false, false, WarmHandoffWindow, WallPendingWindow) {
-		t.Fatalf("unanswered recent incoming message must make session eligible in wall mode")
-	}
-
+func TestAutoSwitchOnQuotaIsOffByDefault(t *testing.T) {
 	// Default auto_switch_on_quota must be off.
 	if DefaultAutoSwitchOnQuota {
 		t.Fatalf("DefaultAutoSwitchOnQuota must be false by default")

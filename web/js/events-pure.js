@@ -35,6 +35,23 @@ import { mentionText as autoHandoffMention } from './auto-handoff-pure.js';
 import { currentAppLanguage, tn, tp } from './i18n-pure.js';
 import { dateTime } from './wakeups-display-pure.js';
 
+// The parts of a "credit exhausted" line: the subscription, the window and when it resets.
+const PROVIDER_NAMES = { anthropic: 'Claude', google: 'Gemini', zai: 'GLM', openai: 'ChatGPT' };
+
+function creditProvider(d) {
+  return d.provider_libelle || PROVIDER_NAMES[d.provider] || d.provider;
+}
+
+function creditWindow(d) {
+  if (d.fenetre === 'week' || d.fenetre === 'semaine') return tp('machines.week');
+  return d.fenetre || tp('ev.quota');
+}
+
+function creditResumption(d) {
+  const when = d.remise_paris || (d.resets_at ? dateTime(d.resets_at) : '');
+  return when ? tp('ev.resumes', { quand: when }) : '';
+}
+
 /**
  * The display name of an `event_data` value, which until then carried technical addresses.
  * See the module header.
@@ -301,10 +318,10 @@ function groupRendering(members) {
       if (d.par === 'credit_epuise') {
         const who = sessionName(d.session);
         const u = Math.round(Number(d.utilisation) || 100);
-        const resumption = d.remise_paris ? tp('ev.resumes', { quand: d.remise_paris }) : '';
+        const resumption = creditResumption(d);
         const next = d.outil_cible ? tp('ev.auto_switch_to', { outil: d.outil_cible }) : tp('ev.waiting_resume');
         return { famille: 'echec', ton: 'warn', qui: who,
-          texte: tp('ev.credit_exhausted', { qui: who, fournisseur: d.provider_libelle || d.provider, fenetre: d.fenetre || tp('ev.quota'), pct: u, reprise: resumption, suite: next }) };
+          texte: tp('ev.credit_exhausted', { qui: who, fournisseur: creditProvider(d), fenetre: creditWindow(d), pct: u, reprise: resumption, suite: next }) };
       }
       if (d.par === 'relais' || d.by === 'handoff') {
         const who = readableName(d.releve || d.invited);
@@ -801,11 +818,11 @@ export function classifyEvent(m, docState = null) {
   if (m.event === 'invited' && d.par === 'credit_epuise') {
     const who = sessionName(d.session);
     const u = Math.round(Number(d.utilisation) || 100);
-    const resumption = d.remise_paris ? tp('ev.resumes', { quand: d.remise_paris }) : '';
+    const resumption = creditResumption(d);
     const next = d.outil_cible ? tp('ev.switch_to', { outil: d.outil_cible }) : tp('ev.waiting_resume');
     return { niveau: 'alerte', qui: who,
-      action: tp('ev.action_blocked', { fournisseur: d.provider_libelle || d.provider }),
-      sousTitre: tp('ev.subtitle_window', { fenetre: d.fenetre || tp('ev.quota'), pct: u, reprise: resumption, suite: next }) };
+      action: tp('ev.action_blocked', { fournisseur: creditProvider(d) }),
+      sousTitre: tp('ev.subtitle_window', { fenetre: creditWindow(d), pct: u, reprise: resumption, suite: next }) };
   }
   if (isStructuredSpawnRefusal(m.event, d)) {
     const reason = String(d.reason || d.raison || '').trim();

@@ -188,6 +188,10 @@ func (r *stubWorkerRepo) ListOwnerInstallations(_ context.Context, ownerID int64
 	return r.installations[ownerID], nil
 }
 
+func (r *stubWorkerRepo) ListUserLevelOverrides(context.Context, int64) ([]domain.UserLevelOverride, error) {
+	return nil, nil
+}
+
 func (r *stubWorkerRepo) ListOpenCreditSessions(_ context.Context, ownerID int64) ([]ports.WorkerCreditSession, error) {
 	return r.creditSess[ownerID], nil
 }
@@ -539,12 +543,12 @@ func TestRunCreditFailoverTick_IncludesNameAndReasoning(t *testing.T) {
 						Code:                 "c301",
 						Role:                 "backend-dev",
 						Adapter:              "claude-code",
-						Model:                "claude-sonnet-4-6",
+						Model:                "claude-sonnet-5-5",
 						Reasoning:            "high",
 						Repo:                 "org/proj",
 						CWD:                  "/srv/proj",
 						StartedAt:            clk.now.Add(-20 * time.Minute),
-						LastOwnMessageAt:     &recentMsg,
+						WaitingSince:         &recentMsg,
 						HasActiveHandoff:     withWaitingHandoff,
 						ActiveHandoffID:      activeHandoffID,
 						ActiveHandoffState:   activeState,
@@ -554,7 +558,7 @@ func TestRunCreditFailoverTick_IncludesNameAndReasoning(t *testing.T) {
 				},
 			},
 		}
-		svc := NewWorkerService(stubTxManager{}, repo, bus, nil, clk, logger, DefaultWorkerConfig())
+		svc := NewWorkerService(stubTxManager{}, repo, bus, failoverPresences(301, false), clk, logger, DefaultWorkerConfig())
 		if _, err := svc.RunCreditFailoverTick(ctx); err != nil {
 			t.Fatalf("RunCreditFailoverTick: %v", err)
 		}

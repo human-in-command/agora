@@ -74,7 +74,7 @@ const (
 	MaxArbitrableRank     = MaxRank
 )
 
-// Credit failover thresholds and warm-cache windows.
+// Credit thresholds: those a subscription shows, and the failover switch (see credit_switch.go).
 const (
 	PreventiveThreshold         = 90.0
 	PreventiveThreshold5hBase   = 90.0
@@ -83,9 +83,6 @@ const (
 	PreventiveThreshold5hFloor  = 68.0
 	EarlyStopLaunchGap5h        = 5.0
 	WallThreshold               = 100.0
-	WarmHandoffWindow           = 5 * time.Minute
-	WallPendingWindow           = 15 * time.Minute
-	Live429Window               = 5 * time.Minute
 
 	// DefaultAutoSwitchOnQuota keeps automatic credit failover disabled until
 	// explicitly enabled by the operator.
@@ -1334,73 +1331,6 @@ func EvaluateAccountState(
 		return CreditStatePreventive, pickCritical(prevs)
 	}
 	return CreditStateOK, nil
-}
-
-// SessionIsWarm reports whether a session is actively working or recently finished
-// a turn (warm prompt cache). Dormant sessions return false and must never be woken
-// for a preventive credit handoff.
-func SessionIsWarm(
-	inTurn bool,
-	activityState string,
-	startedAt *time.Time,
-	lastOwnMessageAt *time.Time,
-	lastIncomingAt *time.Time,
-	now time.Time,
-	warmWindow time.Duration,
-) bool {
-	if warmWindow <= 0 {
-		warmWindow = WarmHandoffWindow
-	}
-	state := strings.ToLower(strings.TrimSpace(activityState))
-	if inTurn || state == "working" || state == "travaille" {
-		return true
-	}
-	for _, ts := range []*time.Time{lastOwnMessageAt, lastIncomingAt, startedAt} {
-		if ts != nil {
-			age := now.Sub(*ts)
-			if age >= 0 && age <= warmWindow {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// SessionEligibleForFailover reports whether a session should be acted upon by
-// credit failover or wall alerting rather than left asleep.
-func SessionEligibleForFailover(
-	state AccountCreditState,
-	inTurn bool,
-	activityState string,
-	startedAt *time.Time,
-	lastOwnMessageAt *time.Time,
-	lastIncomingAt *time.Time,
-	now time.Time,
-	hasLive429 bool,
-	handoffWaiting bool,
-	warmWindow time.Duration,
-	wallPendingWindow time.Duration,
-) bool {
-	if wallPendingWindow <= 0 {
-		wallPendingWindow = WallPendingWindow
-	}
-	if SessionIsWarm(inTurn, activityState, startedAt, lastOwnMessageAt, lastIncomingAt, now, warmWindow) {
-		return true
-	}
-	if state != CreditStateWall {
-		return false
-	}
-	if hasLive429 || handoffWaiting {
-		return true
-	}
-	if lastIncomingAt == nil {
-		return false
-	}
-	ageIn := now.Sub(*lastIncomingAt)
-	if ageIn < 0 || ageIn > wallPendingWindow {
-		return false
-	}
-	return lastOwnMessageAt == nil || lastIncomingAt.After(*lastOwnMessageAt)
 }
 
 func (a Arbiter) scopesOf(m AvailableModel) []string {
