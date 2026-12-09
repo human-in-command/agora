@@ -1792,6 +1792,60 @@ export function situate(text, anchor, tight = null) {
 }
 
 /**
+ * The passages to highlight in a block card of the single view (#127): the open remarks
+ * anchored on a passage still found in the rendered `text`, `[{debut, fin, ids}]` sorted and
+ * without overlap (overlapping passages merge, their remarks together). Resolved remarks and
+ * passages no longer found are left out.
+ */
+export function passageMarks(text, remarks) {
+  const t = String(text || '');
+  const tight = squeeze(t);
+  const found = [];
+  for (const r of remarks || []) {
+    if (!r || r.resolved_at || !r.anchor || !r.anchor.quote) continue;
+    const p = situate(t, r.anchor, tight);
+    if (p && p.fin > p.debut) found.push({ debut: p.debut, fin: p.fin, ids: [r.id] });
+  }
+  found.sort((a, b) => (a.debut - b.debut) || (a.fin - b.fin));
+  const out = [];
+  for (const p of found) {
+    const last = out[out.length - 1];
+    if (last && p.debut < last.fin) {
+      last.fin = Math.max(last.fin, p.fin);
+      last.ids.push(...p.ids);
+    } else out.push({ debut: p.debut, fin: p.fin, ids: [...p.ids] });
+  }
+  return out;
+}
+
+/**
+ * The part of the node `[start, start + length)` of the rendered text a passage
+ * `[debut, fin)` covers, in the node's own offsets; null when it does not touch it.
+ */
+export function nodeSlice(start, length, debut, fin) {
+  const a = Math.max(debut, start);
+  const b = Math.min(fin, start + length);
+  return b > a ? { de: a - start, a: b - start } : null;
+}
+
+/**
+ * The offsets in the rendered text of a selection, from the text nodes it crosses:
+ * `nodes` lists, in order, `{debut, longueur, touche, depart, fin}` (`depart`/`fin`: the
+ * selection's offset in that node when it starts or ends there, else null). `{debut, fin}`, or
+ * null when the selection holds no text.
+ */
+export function selectionOffsets(nodes) {
+  let start = null;
+  let end = null;
+  for (const n of nodes || []) {
+    if (!n || !n.touche) continue;
+    if (start === null) start = n.debut + (n.depart != null ? n.depart : 0);
+    end = n.debut + (n.fin != null ? n.fin : n.longueur);
+  }
+  return start === null || !(end > start) ? null : { debut: start, fin: end };
+}
+
+/**
  * Where a modified passage stood: just after its `before` context if still readable, else at
  * the start of its `after` context; null otherwise (the card goes to the top of the block).
  */

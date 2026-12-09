@@ -129,7 +129,7 @@ import { textPreview, documentFeedbackPath, gridColumns, keptBoardColumns, keepB
 import { anchorOf, quoteTooLong, readOffset, remarkThreads, messagesLabel, readingMarkers,
   tooLongLabel, remarksByTitle, squeeze, agentView,
   threadReopenPath, isReadOnlyKind, readOnlyCause, readOnlyReason, threadBannerState,
-  blockCommentButtonState, verdictButtonTitle, reviewBarLabels } from './decks-pure.js';
+  blockCommentButtonState, verdictButtonTitle, reviewBarLabels, passageMarks, nodeSlice, selectionOffsets, remarkBody } from './decks-pure.js';
 import { mountMargin } from './decks-margin.js';
 
 const REREAD_MS = 8000;
@@ -234,7 +234,9 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
     vue: keptView(localStorage()),
     // the margin cards (threads), the chosen card (passage), the input of a new passage
     // (neuve), the current selection, what the phone sheet shows, replies
-    fils: [], passage: null, neuve: null, selection: null, feuilleVue: 'tout', reponse: null, reponses: new Map(), titres: [], titreLu: null, deplies: new Set(),
+    fils: [], passage: null, neuve: null, selection: null, feuilleVue: 'tout',
+    // the single view (#127): the passage selected in a block card, waiting for its remark
+    passageCarte: null, reponse: null, reponses: new Map(), titres: [], titreLu: null, deplies: new Set(),
     // where the document is in the human's list (`listState`: etat, comment, range_le) and
     // the instant of their last action here; known "For me" (for "Next ›") and the next one;
     // an action in progress; the confirmation of "Archive for everyone…"
@@ -405,6 +407,9 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
   const flow = h('button', { class: 'trv-flow', type: 'button', hidden: true, title: tp('te.comment_passage_tip') },
     ic('commenter'), h('span', { text: tp('tm.comment_btn') }), h('kbd', { text: 'C' }));
   const wasRead = h('div', { class: 'trv-read' }, textCol, margin, flow);
+  // the same "Comment" over a passage selected in a block card of the single view (#127)
+  const cardFlow = h('button', { class: 'trv-flow trv-flow-fixed', type: 'button', hidden: true, title: tp('te.comment_passage_tip') },
+    ic('commenter'), h('span', { text: tp('tm.comment_btn') }), h('kbd', { text: 'C' }));
   // on phones, "Comment" goes in a bottom bar, where the phone menu does not sit
   const selQ = h('div', { class: 'trv-msel-q' });
   const bSel = h('button', { class: 'btn primary trv-msel-b', type: 'button' }, ic('commenter'), h('span', { text: tp('tm.comment_btn') }));
@@ -439,7 +444,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
   const bModal = h('div', { class: 'trv-bmodal-backdrop', role: 'dialog', 'aria-modal': 'true', hidden: true });
   bModal.addEventListener('click', (ev) => { if (ev.target === bModal) closeBlockModal(); });
   const signal = h('div', { class: 'trv-signal', role: 'status', hidden: true });
-  clear(hostName).append(...[top, visitLine, docBanner, roundTabsEl, lineState, signal, backLine, body, reviewBarEl, mobile, sheet, box, win, bModal, entry].filter(Boolean));
+  clear(hostName).append(...[top, visitLine, docBanner, roundTabsEl, lineState, signal, backLine, body, reviewBarEl, mobile, sheet, box, win, bModal, cardFlow, entry].filter(Boolean));
   hostName.classList.add('trv');
 
   /**
@@ -1294,6 +1299,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
     const before = focusKey();
     state.sig = sig;
     renders.rendre(() => { if (state.mode === 'bureau') { drawLeft(); drawCenter(v); } else drawMobile(v); });
+    if (!reading()) paintCardPassages(state.mode === 'bureau' ? center : stack);
     drawRemarks();
     setFocus(wanted || before, !!wanted);
   }
@@ -2026,6 +2032,8 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
   let selTimer = null;
   function showBar(sel) {
     state.selection = sel;
+    // the single view redraws the phone actions: the bar comes back with a selection
+    if (sel && !actionsM.contains(selBar)) actionsM.prepend(selBar);
     if (sel) selQ.textContent = `« ${abbreviate(sel.ancre.quote, 90)} »`;
     selBar.hidden = !sel;
     const d = actionsM.querySelector('.trv-m-disc');
@@ -2047,10 +2055,139 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
     clearTimeout(selTimer);
     showBar(null);
     if (!sel) return;
+    if (!reading()) { commentPassage(sel); return; }
     openInput(sel);
     state.cible = null;
     openView('neuve');
   });
+
+  // -- the single view (#127): a passage selected in a text block card is commented, the
+  // remark leaves with its anchor and the passage stays highlighted in the card
+  /** The rendered text of a block card, where a passage can be selected. */
+  const cardBody = (art) => art.querySelector(':scope > .trv-text > .msg-body');
+  /** The selection, if it fits within the text of one block card that can receive a remark. */
+  function cardSelection(zone) {
+    const s = getSelection();
+    if (!s || s.isCollapsed || !s.rangeCount || !canWrite()) return null;
+    const r = s.getRangeAt(0);
+    const c = r.commonAncestorContainer;
+    const el = c.nodeType === 1 ? c : c.parentElement;
+    const body = el && el.closest('.msg-body');
+    const art = body && body.closest('.trv-card[data-bloc]');
+    if (!art || !zone.contains(art) || cardBody(art) !== body) return null;
+    const b = block(Number(art.dataset.bloc));
+    if (!b || b.archived || b.type === 'attachment' || isSection(b) || readOnlyReasonFor(b)) return null;
+    const m = textModel(body);
+    const off = selectionOffsets(m.noeuds.map((n, i) => ({
+      debut: m.debuts[i], longueur: n.data.length, touche: r.intersectsNode(n),
+      depart: n === r.startContainer ? r.startOffset : null, fin: n === r.endContainer ? r.endOffset : null,
+    })));
+    if (!off) return null;
+    const anchor = anchorOf(m.texte, off.debut, off.fin);
+    return anchor ? { bloc: b.id, ancre: anchor, range: r.cloneRange() } : null;
+  }
+  let cardSel = null;
+  function hideCardFlow() { cardFlow.hidden = true; cardSel = null; }
+  /** Desktop: "Comment" above the first line of the selection. */
+  function updateCardSelection() {
+    if (state.demonte || reading() || state.mode !== 'bureau') return;
+    const sel = cardSelection(center);
+    const ls = sel ? [...sel.range.getClientRects()].filter((x) => x.width > 1) : [];
+    if (!ls.length) { hideCardFlow(); return; }
+    cardSel = sel;
+    cardFlow.hidden = false;
+    const l = ls[0];
+    cardFlow.style.left = `${Math.round(Math.max(8, l.left + l.width / 2 - cardFlow.offsetWidth / 2))}px`;
+    cardFlow.style.top = `${Math.round(Math.max(8, l.top - cardFlow.offsetHeight - 10))}px`;
+  }
+  center.addEventListener('mouseup', () => setTimeout(updateCardSelection, 0));
+  center.addEventListener('keyup', (ev) => { if (ev.shiftKey) updateCardSelection(); });
+  // the button is fixed to the screen: any scroll (the column or the page) puts it away
+  const onCardScroll = () => { if (!cardFlow.hidden) hideCardFlow(); };
+  document.addEventListener('scroll', onCardScroll, { capture: true, passive: true });
+  cardFlow.addEventListener('mousedown', (ev) => ev.preventDefault());
+  cardFlow.addEventListener('click', () => { if (cardSel) commentPassage(cardSel); });
+  const onCardPress = (ev) => { if (!cardFlow.hidden && !(ev.target.closest && ev.target.closest('.trv-flow'))) hideCardFlow(); };
+  document.addEventListener('mousedown', onCardPress);
+  // phones: the selection shows the "Comment" bar
+  const onCardSelection = () => {
+    if (state.demonte || reading() || state.mode !== 'mobile' || state.feuille) return;
+    clearTimeout(selTimer);
+    const sel = cardSelection(stack);
+    if (sel) { showBar(sel); return; }
+    if (!selBar.hidden) selTimer = setTimeout(() => showBar(null), 400);
+  };
+  document.addEventListener('selectionchange', onCardSelection);
+
+  /** Opens the input of the block on the selected passage, which it quotes. */
+  function commentPassage(sel) {
+    if (!sel || !canWrite()) return;
+    hideCardFlow();
+    const s = getSelection();
+    if (s) s.removeAllRanges();
+    state.passageCarte = { bloc: sel.bloc, ancre: sel.ancre };
+    if (state.mode === 'mobile') {
+      state.cible = sel.bloc;
+      state.sigCompo = '';
+      openSheet(true);
+      return;
+    }
+    state.saisieCarte.add(sel.bloc);
+    choose(sel.bloc, false);
+    draw(true);
+    const ta = center.querySelector(`.trv-card[data-bloc="${sel.bloc}"] .trv-inline-ta`);
+    if (ta) ta.focus({ preventScroll: true });
+  }
+  /** A highlighted passage opens the discussion of its block. */
+  function openPassageDiscussion(id) {
+    if (state.mode === 'bureau') { openBlockModal(id); return; }
+    state.passageCarte = null;
+    state.cible = id;
+    state.sigCompo = '';
+    openSheet(true);
+  }
+  /** The quote of a passage, above an input or a remark. */
+  const passageQuote = (anchor, n, cls = 'trv-pc-quoted') => (anchor && anchor.quote
+    ? h('div', { class: cls, text: `« ${abbreviate(anchor.quote, n)} »` }) : null);
+  /** The passage awaiting its remark on block `id`, if any. */
+  const pendingPassage = (id) => (state.passageCarte && state.passageCarte.bloc === id ? state.passageCarte : null);
+
+  /**
+   * Highlights, in each block card of `zone`, the passages its open remarks are anchored on
+   * (decks-pure `passageMarks`); a rendering reuses the bodies, so the old marks go first.
+   */
+  function paintCardPassages(zone) {
+    for (const art of zone.querySelectorAll('.trv-card[data-bloc]')) {
+      const body = cardBody(art);
+      if (!body) continue;
+      const old = body.querySelectorAll('mark.trv-pas');
+      if (old.length) {
+        for (const mk of old) mk.replaceWith(...mk.childNodes);
+        body.normalize();
+      }
+      const b = block(Number(art.dataset.bloc));
+      if (!b || b.type === 'attachment' || isSection(b)) continue;
+      const rs = (b.remarks || []).filter((r) => r && r.anchor && r.anchor.quote);
+      if (!rs.length) continue;
+      const m = textModel(body);
+      const marks = passageMarks(m.texte, rs);
+      // from the last passage to the first, and in each from its last node: a cut node keeps
+      // its beginning, earlier offsets stay right
+      for (let k = marks.length - 1; k >= 0; k--) {
+        const p = marks[k];
+        for (let i = m.noeuds.length - 1; i >= 0; i--) {
+          const n = m.noeuds[i];
+          const cut = nodeSlice(m.debuts[i], n.data.length, p.debut, p.fin);
+          if (!cut || !/\S/.test(n.data.slice(cut.de, cut.a))) continue;
+          if (cut.a < n.data.length) n.splitText(cut.a);
+          const mid = cut.de > 0 ? n.splitText(cut.de) : n;
+          const mk = h('mark', { class: 'trv-pas', title: remarksLabel(p.ids.length) });
+          mid.parentNode.insertBefore(mk, mid);
+          mk.appendChild(mid);
+        }
+      }
+    }
+  }
 
   // -- the grid of a document to decide
   /**
@@ -2294,6 +2431,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
             h('b', { text: authorName(a) }),
             h('span', { class: 'faint', text: when(r.created_at || r.at) }),
             unsent ? h('span', { class: 'trv-draft-tag', text: 'brouillon · partira avec vos retours' }) : null),
+          passageQuote(r.anchor, 300),
           h('div', { class: 'msg-body trv-rs-b' }, renderText(r.body || '')));
       }) : [h('p', { class: 'faint trv-bmodal-empty', text: 'Aucune remarque sur ce bloc.' })]);
 
@@ -3011,6 +3149,10 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
     }
     art.addEventListener('click', (ev) => {
       if (ev.target.closest('button, a, textarea, input, summary, th, .attachment-frame')) return;
+      // a text selection stays: rendering would lose it (#127)
+      const s = getSelection();
+      if (s && !s.isCollapsed) return;
+      if (ev.target.closest('mark.trv-pas')) { openPassageDiscussion(b.id); return; }
       choose(b.id, false);
     });
     // on the keyboard, the card taking focus becomes the current one (shortcuts and remarks
@@ -3051,6 +3193,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
         h('b', { text: authorName(a) }),
         h('span', { class: 'faint', text: when(r.created_at || r.at) }),
         unsent ? h('span', { class: 'trv-draft-tag', text: 'brouillon' }) : null),
+      passageQuote(r.anchor, 80, 'trv-rs-q'),
       h('span', { class: 'trv-rs-c', text: String(r.body || '').replace(/\s+/g, ' ').trim() }));
       x.addEventListener('click', (ev) => {
         if (ev.target.closest('a')) return;
@@ -3086,7 +3229,8 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
    */
   function inputUnderCard(b) {
     if (reading() || state.mode !== 'bureau' || b.archived || !canWrite()) return null;
-    const open = state.saisieCarte.has(b.id) || brs.a(b.id);
+    const passage = pendingPassage(b.id);
+    const open = state.saisieCarte.has(b.id) || brs.a(b.id) || !!passage;
     if (!open) return null;
     const ta = h('textarea', { class: 'trv-inline-ta', rows: '2',
       placeholder: tp('te.inline_ph', { id: b.id }),
@@ -3103,6 +3247,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
     close.addEventListener('click', (ev) => {
       ev.stopPropagation();
       state.saisieCarte.delete(b.id);
+      if (passage) state.passageCarte = null;
       draw(true);
     });
     ok.addEventListener('click', async (ev) => {
@@ -3112,9 +3257,10 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
       ok.disabled = true;
       clear(err);
       try {
-        await sendRemark(b.id, null, text, { auto_resume: !isNatureReading() });
+        await sendRemark(b.id, passage ? passage.ancre : null, text, { auto_resume: !isNatureReading() });
         if (sendClears(text, brs.lire(b.id))) brs.garder(b.id, '');
         state.saisieCarte.delete(b.id);
+        if (passage && state.passageCarte === passage) state.passageCarte = null;
         draw(true);
       } catch (e) {
         ok.disabled = false;
@@ -3125,7 +3271,9 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
       if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); ok.click(); }
       if (ev.key === 'Escape' && !ta.value.trim()) { ev.preventDefault(); ev.stopPropagation(); close.click(); }
     });
-    return h('div', { class: 'trv-inline-box' }, ta,
+    const tooLong = passage && quoteTooLong(passage.ancre)
+      ? h('p', { class: 'trv-pc-too-many', role: 'alert', text: tooLongLabel() }) : null;
+    return h('div', { class: 'trv-inline-box' }, passageQuote(passage && passage.ancre, 300), tooLong, ta,
       h('div', { class: 'trv-inline-act' },
         h('span', { class: 'faint', text: isNatureReading() ? tp('te.inline_quiet_read') : tp('te.inline_quiet_redo') }),
         close, ok),
@@ -3145,6 +3293,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
         openBlockModal(b.id);
         return;
       }
+      if (pendingPassage(b.id)) state.passageCarte = null;
       if (state.mode === 'bureau' && !reading() && !grid()) {
         state.saisieCarte.add(b.id);
         choose(b.id, false);
@@ -3268,6 +3417,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
     const rqB = circle(`rq${brs.a(b.id) ? ' brouillon' : ''}`, ic('bulle'), brs.a(b.id) ? tp('te.draft_cap') : n ? `${tp('docs.remarks_title')} ${n}` : tp('docs.remark_title'),
       () => {
         if (rqState.mode === 'disabled') return;
+        state.passageCarte = null;
         state.cible = b.id;
         state.sigCompo = '';
         openSheet(true);
@@ -3483,6 +3633,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
         h('div', { class: 'trv-r-h' }, h('b', { text: authorName(r.author) }),
           h('span', { class: 'faint', text: when(r.created_at) })),
         r.block != null ? blockLink(r.block) : null,
+        passageQuote(r.anchor, 300),
         h('div', { class: 'msg-body trv-r-b' }, renderText(r.body))));
     }
     // the discussion only follows the bottom if one was there, at first render or for one's
@@ -3510,6 +3661,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
       return;
     }
     const onBlock = !!b;
+    const passage = onBlock ? pendingPassage(b.id) : null;
     const ta = h('textarea', { class: 'cmp-text trv-composition-text', rows: '2',
       placeholder: onBlock ? tp('te.rem_block_ph', { id: b.id }) : tp('te.rem_doc_ph', { ce: words().ce }),
       'aria-label': onBlock ? tp('te.rem_block_aria', { id: b.id }) : tp('te.rem_doc_aria', { le: words().le }) });
@@ -3546,7 +3698,8 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
       showAck('');
       try {
         const r = await api('POST', remarkPath(tid, docId, onBlock ? b.id : null),
-          { body: text, silent: true, ...(onBlock && !isNatureReading() ? { auto_resume: true } : {}) });
+          remarkBody(text, passage ? passage.ancre : null, { silent: true, auto_resume: onBlock && !isNatureReading() }));
+        if (passage && state.passageCarte === passage) state.passageCarte = null;
         if (onBlock) {
           if (sendClears(text, brs.lire(b.id))) {
             brs.garder(b.id, '');
@@ -3581,7 +3734,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
     ta.addEventListener('keydown', (ev) => {
       if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); send.click(); }
     });
-    composition.append(...[onBlock ? blockChip(b) : null,
+    composition.append(...[onBlock ? blockChip(b) : null, passageQuote(passage && passage.ancre, 300),
       h('div', { class: 'trv-composition-c' }, ta, warning,
         h('div', { class: 'trv-composition-b' }, hint, ack, send)), error].filter(Boolean));
   }
@@ -4180,6 +4333,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
     else if (g.remarque) {
       // a selected passage is commented
       if (reading() && state.mode === 'bureau' && state.selection && !flow.hidden) { openInput(state.selection); return true; }
+      if (!reading() && state.mode === 'bureau' && cardSel && !cardFlow.hidden) { commentPassage(cardSel); return true; }
       // a document to read: the chosen block, else the one being read
       const id = state.entete != null ? state.entete : (reading() && state.garde === null && state.lu !== null ? state.lu : state.courant);
       if (!canWrite()) {
@@ -4332,6 +4486,9 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
       document.removeEventListener('click', onClickMenuBlock);
       document.removeEventListener('mousedown', onPress);
       document.removeEventListener('selectionchange', onSelection);
+      document.removeEventListener('mousedown', onCardPress);
+      document.removeEventListener('scroll', onCardScroll, { capture: true });
+      document.removeEventListener('selectionchange', onCardSelection);
       clearTimeout(selTimer);
       stopMargin();
       if (bar) { bar.replaceChildren(); delete bar.dataset.mode; }
