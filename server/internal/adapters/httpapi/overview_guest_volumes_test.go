@@ -38,6 +38,7 @@ func TestOverviewGuestVolumesIntegration(t *testing.T) {
 	tQuiet := h.openThread(t, "Guest quiet thread", 0)
 	busy := newGuest("guest-busy")
 	quiet := newGuest("guest-quiet")
+	// The overview compares the expiry with the database's now(), not with the fake clock.
 	for _, g := range []struct {
 		agent, thread int64
 		name          string
@@ -45,7 +46,7 @@ func TestOverviewGuestVolumesIntegration(t *testing.T) {
 		exec(`
 			INSERT INTO gateways (thread_id, agent_id, name, salt, code_hash, created_by, created_by_user_id, expires_at, activated_at)
 			VALUES ($1, $2, $3, 'salt', $4, 'test', $5, $6, $7)`,
-			g.thread, g.agent, g.name, "hash-"+g.name, h.ownerUserID, now.Add(48*time.Hour), now.Add(-2*time.Hour))
+			g.thread, g.agent, g.name, "hash-"+g.name, h.ownerUserID, time.Now().Add(48*time.Hour), now.Add(-2*time.Hour))
 	}
 	// the busy guest: 3 messages (kind 'message', as the gateway writes them) in the window,
 	// 1 of them in the last 10 minutes, plus one system line and one before the window
