@@ -4752,6 +4752,36 @@ func (rt *Router) upsertDeckReadFiled(ctx context.Context, tx pgx.Tx, userID, de
 	return err
 }
 
+// upsertDeckReadSeen records that the human has read the deck up to now without
+// filing it: sending feedback keeps the deck open in the human's view, and only
+// "I'm done" files it (#123). A deck filed earlier comes back as open.
+func (rt *Router) upsertDeckReadSeen(ctx context.Context, tx pgx.Tx, userID, deckID int64, now time.Time) error {
+	var maxBlk, maxRem, maxVer int64
+	_ = tx.QueryRow(ctx, `SELECT COALESCE(MAX(id), 0) FROM blocks WHERE deck_id = $1`, deckID).Scan(&maxBlk)
+	_ = tx.QueryRow(ctx, `SELECT COALESCE(MAX(id), 0) FROM block_remarks WHERE deck_id = $1`, deckID).Scan(&maxRem)
+	_ = tx.QueryRow(ctx, `
+		SELECT COALESCE(MAX(v.id), 0)
+		FROM block_versions v
+		JOIN blocks b ON b.id = v.block_id
+		WHERE b.deck_id = $1
+	`, deckID).Scan(&maxVer)
+	_, err := tx.Exec(ctx, `
+		INSERT INTO deck_reads (user_id, deck_id, seen_at, max_block_id, max_remark_id, max_version_id, opened_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $3)
+		ON CONFLICT (user_id, deck_id) DO UPDATE
+		SET seen_at        = EXCLUDED.seen_at,
+		    max_block_id   = GREATEST(deck_reads.max_block_id, EXCLUDED.max_block_id),
+		    max_remark_id  = GREATEST(deck_reads.max_remark_id, EXCLUDED.max_remark_id),
+		    max_version_id = GREATEST(deck_reads.max_version_id, EXCLUDED.max_version_id),
+		    opened_at      = COALESCE(deck_reads.opened_at, EXCLUDED.opened_at),
+		    filed_at       = NULL,
+		    filed_comment  = NULL,
+		    signalled_at   = NULL,
+		    dismissed_at   = NULL
+	`, userID, deckID, now, maxBlk, maxRem, maxVer)
+	return err
+}
+
 func truncateText(s string, maxLen int) string {
 	s = strings.TrimSpace(s)
 	runes := []rune(s)
@@ -5077,8 +5107,10 @@ func (rt *Router) handleUIDeckFeedback(w http.ResponseWriter, r *http.Request) {
 		if detail != "" {
 			content = head + "\n" + detail
 		}
-		if err := rt.upsertDeckReadFiled(r.Context(), tx, actor.UserID, deck.ID, comment, true, now); err != nil {
-			WriteError(w, r, rt.deps.Logger, fmt.Errorf("file deck read: %w", err))
+		// Sending feedback keeps the deck open for the human: the agent revises it in a
+		// new round, which shows in place; only "I'm done" files it (#123).
+		if err := rt.upsertDeckReadSeen(r.Context(), tx, actor.UserID, deck.ID, now); err != nil {
+			WriteError(w, r, rt.deps.Logger, fmt.Errorf("mark deck read on send: %w", err))
 			return
 		}
 		if deck.IsOrigin && effectiveMode != domain.DeckAccessModeRead {
@@ -5167,12 +5199,16 @@ func (rt *Router) handleUIDeckFeedback(w http.ResponseWriter, r *http.Request) {
 	if action == "send" && msgIDPtr != nil {
 		respMsgID = *msgIDPtr
 	}
+	respState := "filed"
+	if action == "send" {
+		respState = "open"
+	}
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"action":      action,
 		"document_id": deckID,
 		"thread_id":   threadID,
 		"message_id":  respMsgID,
-		"state":       "filed",
+		"state":       respState,
 		"comment":     comment,
 		"resuming":    action == "send",
 		"woken":       woken,
