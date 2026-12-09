@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -21,6 +22,24 @@ import (
 	"agora/server/internal/domain"
 	"agora/server/internal/ports"
 )
+
+// hookBus runs a hook around each Subscribe, so that a test acts at a known
+// point of a long poll instead of sleeping.
+type hookBus struct {
+	ports.EventBus
+	beforeSubscribe, afterSubscribe atomic.Pointer[func()]
+}
+
+func (b *hookBus) Subscribe(ctx context.Context, channels ...string) (ports.Subscription, error) {
+	if f := b.beforeSubscribe.Swap(nil); f != nil {
+		(*f)()
+	}
+	sub, err := b.EventBus.Subscribe(ctx, channels...)
+	if f := b.afterSubscribe.Swap(nil); f != nil {
+		(*f)()
+	}
+	return sub, err
+}
 
 // w3Harness wires the full stack against PostgreSQL 17 with a controllable
 // clock, an enrolled machine and a signed-in owner.
@@ -35,11 +54,13 @@ type w3Harness struct {
 	orch        *app.OrchestrationService
 	worker      *app.WorkerService
 	eph         ports.EphemeralStore
+	bus         *hookBus
 }
 
 func setupW3Harness(t *testing.T) *w3Harness {
 	t.Helper()
-	pool, bus := startConnectorTestPG(t)
+	pool, pgBus := startConnectorTestPG(t)
+	bus := &hookBus{EventBus: pgBus}
 
 	clk := &mutableClock{now: time.Date(2026, 12, 7, 16, 0, 0, 0, time.UTC)}
 	tx := postgres.NewTxManager(pool)
@@ -148,7 +169,7 @@ func setupW3Harness(t *testing.T) *w3Harness {
 		pool: pool, clk: clk, srv: srv, opHeaders: opHeaders,
 		machHeaders: map[string]string{"X-Agora-Token": tokOut.Token},
 		ownerUserID: ownerUserID, machineID: machineID,
-		orch: orchSvc, worker: workerSvc, eph: eph,
+		orch: orchSvc, worker: workerSvc, eph: eph, bus: bus,
 	}
 }
 

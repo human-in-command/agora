@@ -221,6 +221,22 @@ func TestPostgresIntegration(t *testing.T) {
 			t.Fatalf("terminate listener backend: %v", err)
 		}
 
+		// Wake-ups sent meanwhile are lost: the subscription ends, so that its
+		// holder reads durable state again.
+		select {
+		case _, ok := <-sub2.Events():
+			if ok {
+				t.Fatal("unexpected event while the connection was lost")
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("subscription still open after its connection was lost")
+		}
+		sub3, err := bus.Subscribe(ctx, "thread_42")
+		if err != nil {
+			t.Fatalf("subscribe after the connection was lost: %v", err)
+		}
+		defer func() { _ = sub3.Close() }()
+
 		// Retry publish until reconnected listener delivers it (bounded timeout).
 		deadline := time.Now().Add(5 * time.Second)
 		reconnected := false
@@ -230,7 +246,7 @@ func TestPostgresIntegration(t *testing.T) {
 				Payload: []byte(`{"ok":true}`),
 			})
 			select {
-			case ev := <-sub2.Events():
+			case ev := <-sub3.Events():
 				if ev.Type == "after_reconnect" {
 					reconnected = true
 				}
