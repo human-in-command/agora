@@ -1025,10 +1025,11 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
   /**
    * Unified bottom-bar exits:
    * - `send`: sends general draft (if any) + pending feedback, wakes agent once, closes deck
-   *   and returns where the human came from (NOT filed — stays dimmed as "waiting for agent").
+   *   and returns where the human came from (NOT filed: the agent's next round shows in it).
    * - `validate`: sends general draft (if any) + settled signal, files the deck, and returns.
-   * - `discuss`: sends general draft/feedback if any, files the deck, and opens the thread
+   * - `discuss`: sends general draft/feedback if any (NOT filed either), and opens the thread
    *   with the composer prefilled "À propos de « <title> » : ".
+   * Only `validate` ("I'm done, file it") files the deck (#123).
    */
   async function exitPast(action) {
     if (state.geste) return;
@@ -1046,9 +1047,6 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
         const body = { action: apiAction };
         if (state.remarqueIdInitial !== null) body.since_remark_id = state.remarqueIdInitial;
         await api('POST', documentFeedbackPath(tid, docId), body);
-      }
-      if (action === 'discuss') {
-        await api('POST', listPath('file'), { ids: [docId] }).catch(() => {});
       }
     } catch (e) {
       state.geste = false;
@@ -1072,7 +1070,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
     if (allIds.length) state.remarqueIdInitial = Math.max(...allIds);
 
     if (action === 'discuss') {
-      setHuman({ state: 'filed', comment: cat === 'trancher' ? 'decided' : 'read' });
+      setHuman({ state: 'open' });
       const titleText = (state.doc && state.doc.title) ? state.doc.title : `#${docId}`;
       try { sessionStorage.setItem(`agora.prefill.${tid}`, `À propos de « ${titleText} » : `); } catch (e) {}
       navigate(`/threads/${tid}`);

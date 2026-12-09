@@ -449,6 +449,60 @@ func TestWave4AFeedbackSendPublishesThreadWakeup(t *testing.T) {
 	if body["resuming"] != true {
 		t.Fatalf("send must mark the deck as resuming: %v", body)
 	}
+	if body["state"] != "open" {
+		t.Fatalf("send must keep the deck open: %v", body)
+	}
+}
+
+// deckFiledFor reports whether the operator's read of the deck is filed.
+func (e *wave4aEnv) deckFiledFor(t *testing.T, deckID int64) bool {
+	t.Helper()
+	var filed bool
+	if err := e.pool.QueryRow(context.Background(), `
+		SELECT COALESCE(bool_or(filed_at IS NOT NULL), false) FROM deck_reads WHERE user_id = $1 AND deck_id = $2
+	`, e.userID, deckID).Scan(&filed); err != nil {
+		t.Fatal(err)
+	}
+	return filed
+}
+
+// #123: "Send my feedback" and "Let's discuss in the thread" (both the send action)
+// keep the deck open for the human, even one filed before; only "I'm done" files it.
+func TestWave4AFeedbackSendKeepsDeckOpenValidateFiles(t *testing.T) {
+	e := newWave4aEnv(t)
+	ctx := context.Background()
+	review := "to_review"
+	deckID := e.seedDeck(t, "Revision deck", "read", "ready", "human")
+	e.seedBlock(t, deckID, "Draft", &review)
+	tid, did := strconv.FormatInt(e.threadID, 10), strconv.FormatInt(deckID, 10)
+	path := "/api/v3/ui/threads/" + tid + "/decks/" + did + "/feedback"
+
+	code, body := e.do(t, http.MethodPost, path, map[string]any{"action": "send"})
+	if code != http.StatusOK {
+		t.Fatalf("send status = %d body=%v", code, body)
+	}
+	if e.deckFiledFor(t, deckID) {
+		t.Fatal("send filed the deck")
+	}
+	// A deck filed earlier comes back open when feedback is sent on it.
+	if _, err := e.pool.Exec(ctx, `UPDATE deck_reads SET filed_at = $3, filed_comment = 'read' WHERE user_id = $1 AND deck_id = $2`,
+		e.userID, deckID, e.now); err != nil {
+		t.Fatal(err)
+	}
+	if code, body = e.do(t, http.MethodPost, path, map[string]any{"action": "send"}); code != http.StatusOK {
+		t.Fatalf("second send status = %d body=%v", code, body)
+	}
+	if e.deckFiledFor(t, deckID) {
+		t.Fatal("send left a previously filed deck filed")
+	}
+
+	code, body = e.do(t, http.MethodPost, path, map[string]any{"action": "validate"})
+	if code != http.StatusOK {
+		t.Fatalf("validate status = %d body=%v", code, body)
+	}
+	if body["state"] != "filed" || !e.deckFiledFor(t, deckID) {
+		t.Fatalf("validate must file the deck: %v", body)
+	}
 }
 
 type countingReader struct {
