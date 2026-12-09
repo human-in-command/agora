@@ -3186,6 +3186,11 @@ func deliveryBlockedToJSON(reason *string, since *time.Time) any {
 
 func (rt *Router) handlePulseParity(w http.ResponseWriter, r *http.Request) {
 	actor, _ := ActorFromContext(r.Context())
+	contextMode, err := contextModeParam(r)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
 	now := rt.deps.Clock.Now().UTC()
 	machineFilter := strings.TrimSpace(r.URL.Query().Get("machine"))
 	agentFilter := strings.TrimSpace(r.URL.Query().Get("agent"))
@@ -3573,6 +3578,19 @@ func (rt *Router) handlePulseParity(w http.ResponseWriter, r *http.Request) {
 					})
 				}
 
+				// The Work / Personal filter: the other context's sessions are absent, and an
+				// agent left with none of its sessions goes too.
+				if contextMode != domain.ContextModeAll && len(sessList) > 0 {
+					sessList = keepContextItems(sessList, contextMode)
+					if len(sessList) == 0 {
+						continue
+					}
+					sessStates = sessStates[:0]
+					for _, ks := range sessList {
+						st, _ := ks["state"].(string)
+						sessStates = append(sessStates, st)
+					}
+				}
 				aState := rankPulseAgentState(sessStates)
 				handleVal := ar.handle
 				machVal := ar.mach

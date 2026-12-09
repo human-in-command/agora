@@ -29,9 +29,9 @@ import { shortAge, cutBound, heatAt, liveHeat, pulsePath, classifyThreads, cutOf
   lastSlice, live, livelinessState, mainThread, initials, barLevel, heatLevel,
   actorOrder, readingStep, longPeriod, recency, recencyAt, shrinkWindow, replayByStroke, axisMarkers, queryTokens, actorSeries, timelineSeries,
   withoutClosedThreads, withoutTerminated, listedSessions, drawnText, openClosedText, tokensTitle, tokensBySlice, replaySlice, liveliness,
-  contextFilterOverview, contextFilterPulseLines } from './network-pure.js';
+  } from './network-pure.js';
 import { createRereadGate } from './change-pure.js';
-import { contextMode, hiddenContextNote, isFiltering } from './context-filter-pure.js';
+import { isFiltering } from './context-filter-pure.js';
 import { currentContextFilter } from './context-filter.js';
 import { knownState, kTokens } from './activity-pure.js';
 import { activitySession, workingOnes } from './activity.js';
@@ -48,19 +48,9 @@ import { threadAAddStrip, handoffNoteStrip, handoffStrip, renameStrip, terminate
 
 let seqClean = 0;        // a more recent read cancels the rendering of the old one
 export let dataClean = null;    // last successful read {ov}
-let ctxOvSrc = null;
-let ctxOvMode = '';
-let ctxOvOut = null;
+// The Work / Personal filter applies on the server (`context`, sent by `api()`).
 function filteredOverview() {
-  if (!dataClean) return null;
-  const f = currentContextFilter();
-  const m = contextMode(f);
-  if (dataClean.ov !== ctxOvSrc || m !== ctxOvMode) {
-    ctxOvSrc = dataClean.ov;
-    ctxOvMode = m;
-    ctxOvOut = contextFilterOverview(dataClean.ov, f);
-  }
-  return ctxOvOut;
+  return dataClean ? dataClean.ov : null;
 }
 function filteredWindow() {
   const ov = filteredOverview();
@@ -129,10 +119,10 @@ function setNetworkLayer(key, value) {
   }
 }
 
-// The Work / Personal filter of the header: replay the whole view (3D scene, panels,
-// counters, timeline, sharing dock and phone monitor) from the last read in place.
+// The Work / Personal filter of the header: reread the view, the server filters it (3D
+// scene, panels, counters, timeline, sharing dock and phone monitor follow).
 addEventListener('agora:context-filter', () => {
-  if (dataClean && current === 'reseau') renderNetwork();
+  if (current === 'reseau') loadNetwork();
 });
 
 /** Toggles the filter and replays the lists carrying it. */
@@ -388,14 +378,11 @@ function renderOvCounts(w) {
   const partsAccount = [tr(openList > 1 ? 'net.open_many' : 'net.open_one', { n: openList })];
   if (closedList) partsAccount.push(tr(closedList > 1 ? 'net.closed_many' : 'net.closed_one', { n: closedList }));
   const account = partsAccount.join(' · ');
-  const hiddenThreads = (w.context_hidden && w.context_hidden.threads) || 0;
-  const hiddenNote = hiddenContextNote(hiddenThreads, currentContextFilter(), tn);
   appendAll(clear($('#ov-stats')), [
     h('button', { class: 'ov-stat', type: 'button',
       title: tp('net.threads_spoke_tip', { periode: periodLabel() })
         + (drawn ? tp('net.scene_draws_tip', { n: drawn.split(' ')[0] })
           + (longPeriod(w) ? tp('net.scene_draws_long') : '') : '')
-        + hiddenNote
         + tp('net.click_list'),
       onclick: () => doOpenDrawer('fils') },
       h('b', { text: String(count(c.threads)) }),
@@ -838,12 +825,10 @@ function pulse(seriesEntry, max) {
  */
 function threadsMonitor(w) {
   const threadList = w.threads || [];
-  const hiddenThreads = (w.context_hidden && w.context_hidden.threads) || 0;
-  const hiddenNote = hiddenContextNote(hiddenThreads, currentContextFilter(), tn);
   const footer = threadList.length ? h('button', { class: 'mo-all', type: 'button', onclick: () => doOpenDrawer('fils'),
     text: tp('net.mon_all_threads', { n: threadList.length }) }) : null;
   if (!threadList.length) {
-    return h('section', { class: 'mo-sec' }, h('h2', { class: 'mo-kicker', text: tp('net.mon_active_threads') + hiddenNote }),
+    return h('section', { class: 'mo-sec' }, h('h2', { class: 'mo-kicker', text: tp('net.mon_active_threads') }),
       h('div', { class: 'empty', text: tp('net.no_thread_period', { periode: periodLabel() }) }));
   }
   const ramp = paletteScene().chaleur;
@@ -853,7 +838,7 @@ function threadsMonitor(w) {
   // the scene's notch.
   const hotMore = Math.max(1e-6, ...seenOnes.map(heat));
   return h('section', { class: 'mo-sec' },
-    h('h2', { class: 'mo-kicker', text: tp('net.mon_active_threads') + hiddenNote }),
+    h('h2', { class: 'mo-kicker', text: tp('net.mon_active_threads') }),
     seenOnes.map((t) => {
       const T = heat(t);
       const level = heatLevel(T);
@@ -906,9 +891,7 @@ function liveMonitor(w) {
  * back.
  */
 function renderOvSessions(w) {
-  const hiddenSessions = (w.context_hidden && w.context_hidden.sessions) || 0;
-  const hiddenNote = hiddenContextNote(hiddenSessions, currentContextFilter(), tn);
-  clear($('#ov-sess-sub')).append(tp('net.msgs_period_sub', { periode: periodLabel() }) + hiddenNote);
+  clear($('#ov-sess-sub')).append(tp('net.msgs_period_sub', { periode: periodLabel() }));
   const list = $('#ov-sess-list');
   clear(list);
   const humans = w.humans || [];
@@ -1106,10 +1089,8 @@ function renderOvThreads(w) {
     if (t) { panel.appendChild(sheetThread(t, w)); return; }
     ovThreadSel = null; // the thread did not speak in the new period
   }
-  const hiddenThreads = (w.context_hidden && w.context_hidden.threads) || 0;
-  const hiddenNote = hiddenContextNote(hiddenThreads, currentContextFilter(), tn);
   panel.appendChild(h('div', { class: 'panel-title' }, tp('nav.threads'),
-    h('span', { class: 'sub', text: tp('net.msgs_period_sub', { periode: periodLabel() }) + hiddenNote })));
+    h('span', { class: 'sub', text: tp('net.msgs_period_sub', { periode: periodLabel() }) })));
   const body = h('div', { class: 'panel-body' });
   panel.appendChild(body);
   if (!threadList.length) {
@@ -1638,7 +1619,7 @@ async function loadSessionsPane() {
   notePulseClock(pulse.page);
   const rawLines = [];
   for (const a of pulse.items) for (const s of a.sessions) rawLines.push({ a, s });
-  const lines = contextFilterPulseLines(rawLines, dataClean && dataClean.ov, currentContextFilter());
+  const lines = rawLines;
   clear(body);
   body.appendChild(h('p', { class: 'faint',
     text: tp('net.drawer_intro', { sessions: tn('ss.n_sessions', lines.length) }) }));

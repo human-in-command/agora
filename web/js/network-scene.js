@@ -31,7 +31,7 @@ import { ARRIVAL, advance, startBase, createIgnition, createWaiter, createQueue,
   relativeSize, accountOf, TOKENS_CURVE, DAY_CURVE, lastActivity, layoutIslets, machineOf, tokenSeries, curvePath, toolOf, fogDensity,
   tierAge, livelinessState, threadDressing, strokeTint, LIVELINESS,
   framingBox, FRAMING, framingCorrection, createSceneLoop, zoneMargins,
-  contextFilterOverview, filterRecentByContext,
+
   threadLineKind, g5LinkWidth } from './network-pure.js';
 import { contextMode } from './context-filter-pure.js';
 import { currentContextFilter } from './context-filter.js';
@@ -4130,8 +4130,7 @@ export function updateGraph(rawOv) {
   // Did the period or the Work / Personal context filter change since the last rendering?
   // On a filter switch, filtered-out islands must vanish at once (no organic ghost decay)
   // and the crown must tighten and reframe around what remains.
-  const ctxFilter = currentContextFilter();
-  const ctxMode = contextMode(ctxFilter);
+  const ctxMode = contextMode(currentContextFilter());
   const periodChanged = graph.periodH !== undefined && graph.periodH !== windowCleanH;
   const contextChanged = graph.contextMode !== undefined && graph.contextMode !== ctxMode;
   graph.periodH = windowCleanH;
@@ -4145,10 +4144,9 @@ export function updateGraph(rawOv) {
     graph.epingles.clear(); graph.mobiles.clear();
   }
 
-  // Keep the raw read for live `/ui/recent` filtering and deferred drag replays, then apply
-  // the Work / Personal filter to sessions, threads, guests, humans and sharing metadata.
+  // The read for deferred drag replays (the Work / Personal filter applies on the server).
   graph.rawOv = rawOv;
-  const ov = contextFilterOverview(rawOv, ctxFilter);
+  const ov = rawOv;
   // on 7 days and more, the scene draws the reduced period: a "N ended" ball per repository,
   // limited threads; 3 h and 24 h, the period as is (`network-pure.shrinkWindow`).
   const w = sceneWindow(ov.window);
@@ -5411,7 +5409,7 @@ function resolveLink(e) {
  * seconds, replayed; delivery tracking restarts from there.
  */
 export function networkActivity(rawR, resumption) {
-  const r = filterRecentByContext(rawR, graph.rawOv, currentContextFilter());
+  const r = rawR;
   if (!r) return;
   if (resumption || !tracking.livraisons) tracking.livraisons = createDeliveries(startBase(r));
   const events = [];
