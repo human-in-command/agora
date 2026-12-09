@@ -84,13 +84,6 @@ test('raccourcis : 1 à 6 dans l’ordre des choix, R F E pour ceux par défaut'
   assert.deepEqual(T.DEFAULT_CHOICE.map((c, i) => T.choiceShortcut(c, i)), ['R', 'F', 'E']);
 });
 
-test('glisser à droite ou à gauche ne tranche qu’avec Retenu et Écarté ; vers le haut, toujours plus tard', () => {
-  assert.equal(T.swiped(150, 0, 80, OUI_NON), null);
-  assert.equal(T.swiped(-150, 0, 80, OUI_NON), null);
-  assert.equal(T.swiped(0, -150, 80, OUI_NON), 'plus_tard');
-  assert.equal(T.swiped(150, 0), 'kept');
-});
-
 test('libellés : le choix de l’agent tel quel, couleur neutre ; les trois par défaut gardent la leur', () => {
   assert.equal(T.statusLabel('je_ne_sais_pas', OUI_NON), 'Je ne sais pas');
   assert.equal(T.statusLabel('to_review', OUI_NON), 'À voir');
@@ -125,11 +118,8 @@ test('choice keys that are stored status names take the name blocks carry', () =
   assert.equal(s.par.kept, 1);
   assert.equal(s.par.discarded, 1);
   assert.equal(T.statusLabel('kept', ch), 'Garder');
-  // the swipe sides exist as soon as both kept and discarded are among the choices
   const mixed = T.documentChoices({ choices: [stored[0], { key: 'pas_assez', label: 'Pas assez', resume: true }, stored[2]] });
   assert.deepEqual(mixed.map((c) => c.cle), ['kept', 'pas_assez', 'discarded']);
-  assert.equal(T.swiped(120, 0, 80, mixed), 'kept');
-  assert.equal(T.swiped(-120, 0, 80, mixed), 'discarded');
 });
 
 test('a set mixing default and agent choices keeps digit shortcuts', () => {

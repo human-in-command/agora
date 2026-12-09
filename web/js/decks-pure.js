@@ -505,17 +505,13 @@ export function keyStroke(key, choice = DEFAULT_CHOICE) {
 }
 
 /**
- * The finger gesture on the card (phones): right keep, left discard, up later; null if too
- * short or slanted. Right and left only if the document has these two choices ("Yes / No"
- * has no side); up, always.
+ * The finger gesture on the card (phones): to the left the next card (1), to the right the
+ * previous one (-1); null if too short or slanted. It never decides: the buttons do.
  */
-export function swiped(dx, dy, threshold = 80, choice = DEFAULT_CHOICE) {
+export function swiped(dx, dy, threshold = 80) {
   const ax = Math.abs(dx);
-  const ay = Math.abs(dy);
-  const sides = ['kept', 'discarded'].every((s) => choice.some((c) => c.cle === s));
-  if (ax >= threshold && ax >= 1.5 * ay) return sides ? (dx > 0 ? 'kept' : 'discarded') : null;
-  if (dy <= -threshold && ay >= 1.5 * ax) return 'plus_tard';
-  return null;
+  if (ax < threshold || ax < 1.5 * Math.abs(dy)) return null;
+  return dx < 0 ? 1 : -1;
 }
 
 /**

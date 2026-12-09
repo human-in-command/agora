@@ -7,8 +7,8 @@
  * Desktop: on the left the summary (decided / total, counters) and the contents by section;
  * in the center the blocks, two neighboring attachments side by side; on the right the
  * document discussion and the composer. Shortcuts R, F, E, space (later), J / K, C, told by
- * the "?" button. Phones: one card per screen, to swipe (right keep, left discard, up
- * later), buttons at the thumb.
+ * the "?" button. Phones: one card per screen; a swipe turns to the next or previous one,
+ * the buttons at the thumb decide.
  *
  * A text block starting with a Markdown title is a section heading, without buttons (until
  * sections exist). The status leaves with the version read: a 409 `version_perimee` rereads
@@ -140,7 +140,7 @@ const TRACES = {
   ok: ['M3 8.5l3.2 3L13 4.5'], x: ['M4 4l8 8', 'M12 4l-8 8'],
   refaire: ['M12.5 6.5A5 5 0 1 0 13 9', 'M13 3v3.5H9.5'],
   bulle: ['M3 3.5h10v7H7l-3 2.5v-2.5H3z'], tard: ['M8 14a5 5 0 1 0 0-10a5 5 0 1 0 0 10z', 'M8 6.5V9l1.6 1', 'M6.5 1.8h3'],
-  retour: ['M10 3L5 8l5 5'], points: ['M3.5 8h.01', 'M8 8h.01', 'M12.5 8h.01'],
+  retour: ['M10 3L5 8l5 5'], suivant: ['M6 3l5 5-5 5'], points: ['M3.5 8h.01', 'M8 8h.01', 'M12.5 8h.01'],
   ajout: ['M8 10.5V2.5', 'M4.8 5.7L8 2.5l3.2 3.2', 'M2.5 10.5v3h11v-3'],
   deplacer: ['M8 2.5v11', 'M5.2 5.2L8 2.5l2.8 2.7', 'M5.2 10.8L8 13.5l2.8-2.7'],
   pli: ['M5 6.5l3 3 3-3'], section: ['M3 4h10', 'M3 8h7', 'M3 12h7'],
@@ -3205,7 +3205,6 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
           h('span', {}, `${authorName(b.author)} · ${when(b.modified_at || b.created_at)} · `, versionsButton(b),
             b.archived ? ` · ${tp('core.palier_archive')}` : ''),
           blockActions(b)),
-        h('span', { class: 'trv-stamp', 'aria-hidden': 'true' }),
       ].filter(Boolean));
     } else {
       art.append(...[
@@ -3215,7 +3214,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
         underRemarks(b),
         h('div', { class: 'trv-meta' }, h('span', {}, `${authorName(b.author)} · ${when(b.modified_at || b.created_at)} · `, versionsButton(b),
           b.archived ? ` · ${tp('core.palier_archive')}` : ''), blockActions(b)),
-        note(b), decision(b), inputUnderCard(b), h('span', { class: 'trv-stamp', 'aria-hidden': 'true' }),
+        note(b), decision(b), inputUnderCard(b),
       ].filter(Boolean));
     }
     art.addEventListener('click', (ev) => {
@@ -3500,13 +3499,12 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     const note = canWrite() ? null : h('div', { class: 'faint trv-dec-note', text: readingNote(b) });
     // nothing to decide: a panel without choices, or a heading shown as a card
     if (!decidable(b)) {
-      clear(actionsM).append(...[h('div', { class: 'trv-circles deux' }, bLater, rqB), note].filter(Boolean));
+      const bNext = circle('suivant', ic('suivant'), tp('te.next_cap'), () => turnCard(1));
+      clear(actionsM).append(...[h('div', { class: 'trv-circles deux' }, bNext, rqB), note].filter(Boolean));
       return;
     }
     if (byDefault(ch)) {
       clear(actionsM).append(...[
-        h('div', { class: 'trv-hint', 'aria-hidden': 'true' }, h('span', { text: tp('te.swipe_left') }), h('span', { text: tp('te.swipe_up') }),
-          h('span', { text: tp('te.swipe_right') })),
         h('div', { class: 'trv-circles' }, bLater, MOBILE_BUTTONS.map(status), rqB, status('kept')),
         note].filter(Boolean));
       return;
@@ -3522,12 +3520,8 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
         x.addEventListener('click', () => decide(b.id, c.cle, true));
         return x;
       }));
-    // the swipe hint as soon as the choices hold both sides (kept and discarded); "Later"
-    // and the remark shrink to one low row, leaving the screen to the card
-    const sides = swiped(100, 0, 80, ch) !== null;
-    const hint = sides ? h('div', { class: 'trv-hint', 'aria-hidden': 'true' }, h('span', { text: tp('te.swipe_left') }),
-      h('span', { text: tp('te.swipe_up') }), h('span', { text: tp('te.swipe_right') })) : null;
-    clear(actionsM).append(...[hint, mChoice, h('div', { class: 'trv-circles deux low' }, bLater, rqB), note].filter(Boolean));
+    // "Later" and the remark shrink to one low row, leaving the screen to the card
+    clear(actionsM).append(...[mChoice, h('div', { class: 'trv-circles deux low' }, bLater, rqB), note].filter(Boolean));
   }
 
   /**
@@ -4242,6 +4236,17 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     if (v !== null) { stack.dataset.sens = 'suivant'; setCurrent(v); } else if (state.mode === 'mobile') state.fin = true;
   }
 
+  /** Phones: turn to the next card (the end of the pile after the last) or the previous. */
+  function turnCard(direction) {
+    if (state.fin) { // swiping back from the end returns to the last card
+      if (direction > 0) return;
+      state.fin = false;
+      stack.dataset.sens = 'precedent';
+    } else if (direction < 0) { go(-1); return; } else if (state.courant !== null) nextOrEnd(state.courant);
+    state.sig = '';
+    draw();
+  }
+
   function doLater() {
     if (state.courant === null) return;
     state.plusTard.add(state.courant);
@@ -4427,18 +4432,21 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     return true;
   }
 
-  // -- the finger (phones): the card follows the finger, then decides or comes back
+  // -- the finger (phones): the card follows the finger, then turns or comes back
   let departure = null;
-  const gesture = (dx, dy) => {
-    const b = block(state.courant);
-    return swiped(dx, dy, 80, decidable(b) ? blockChoices(b) : []);
+  // a table or a code block wider than the card keeps the finger to scroll sideways
+  const wide = (el) => {
+    for (let x = el; x && x !== stack; x = x.parentElement) {
+      if (x.scrollWidth > x.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(x).overflowX)) return true;
+    }
+    return false;
   };
   stack.addEventListener('pointerdown', (ev) => {
     if (reading() || grid() || ev.pointerType === 'mouse' || state.mode !== 'mobile') return;
     // the image (viewer button) lets the gesture go: a simple tap enlarges it, a swipe
-    // decides
-    const blocked = ev.target.closest && ev.target.closest('button, a, textarea, input, pre, table');
-    if (blocked && !blocked.classList.contains('attachment-frame')) { departure = null; return; }
+    // turns
+    const blocked = ev.target.closest && ev.target.closest('button, a, textarea, input');
+    if ((blocked && !blocked.classList.contains('attachment-frame')) || wide(ev.target)) { departure = null; return; }
     departure = { x: ev.clientX, y: ev.clientY, id: ev.pointerId, bouge: false };
   });
   stack.addEventListener('pointermove', (ev) => {
@@ -4446,32 +4454,21 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     const c = stack.querySelector('.trv-card');
     const dx = ev.clientX - departure.x;
     if (!isTouch(dx, ev.clientY - departure.y)) departure.bouge = true;
-    const dy = Math.min(0, ev.clientY - departure.y);
-    if (c && Math.abs(dx) > 12) c.style.setProperty('transform', `translate(${dx}px, ${dy / 3}px) rotate(${dx / 30}deg)`);
-    const g = gesture(dx, ev.clientY - departure.y);
-    stack.dataset.vers = g || '';
+    if (c && Math.abs(dx) > 12) c.style.setProperty('transform', `translateX(${dx}px)`);
   });
   const fingerEnd = (ev) => {
     if (!departure || departure.id !== ev.pointerId) return;
-    const g = ev.type === 'pointercancel' ? null : gesture(ev.clientX - departure.x, ev.clientY - departure.y);
+    const g = ev.type === 'pointercancel' ? null : swiped(ev.clientX - departure.x, ev.clientY - departure.y);
     const moves = departure.bouge || !isTouch(ev.clientX - departure.x, ev.clientY - departure.y);
     departure = null;
-    stack.dataset.vers = '';
     const c = stack.querySelector('.trv-card');
     if (c) c.style.removeProperty('transform');
-    if (moves) { // a swipe, even too short to decide, does not open the viewer
+    if (moves) { // a swipe, even too short to turn, does not open the viewer
       const swallowed = (e) => { e.stopPropagation(); e.preventDefault(); };
       stack.addEventListener('click', swallowed, { capture: true, once: true });
       setTimeout(() => stack.removeEventListener('click', swallowed, { capture: true }), 400);
     }
-    if (!g) return;
-    if (g === 'plus_tard') doLater();
-    else if (state.courant !== null && canWrite()) {
-      const b = block(state.courant);
-      // swiping never removes a status: set that of the gesture
-      if (b && b.status !== g) decide(state.courant, g, true);
-      else { nextOrEnd(state.courant); state.sig = ''; draw(); }
-    }
+    if (g) turnCard(g);
   };
   stack.addEventListener('pointerup', fingerEnd);
   stack.addEventListener('pointercancel', fingerEnd);
