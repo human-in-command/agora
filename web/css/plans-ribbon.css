@@ -347,6 +347,52 @@ header.top .plans.pl-host.is-folded {
   border-style: dashed;
 }
 
+/* Suspended account (#121): Agora never uses it; the whole icon is struck through. */
+.pl-chip.is-suspended {
+  position: relative;
+}
+/* No opacity: the theme test measures token colors, not a contrast lowered by opacity. */
+.pl-chip.is-suspended .pl-chip-name,
+.pl-chip.is-suspended .pl-chip-pct,
+.pl-card.is-suspended .pl-name,
+.pl-card.is-suspended .pl-pct {
+  color: var(--muted);
+}
+.pl-chip.pl-bare {
+  height: 30px;
+  cursor: default;
+}
+/* Visually hidden text that still joins the accessible name. */
+.pl-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+.pl-chip.is-suspended::after,
+.pl-card.is-suspended::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(to top right,
+    transparent calc(50% - 1px), var(--bad) calc(50% - 1px),
+    var(--bad) calc(50% + 1px), transparent calc(50% + 1px));
+}
+.pl-chip.is-suspended .pl-chip-name,
+.pl-chip.is-suspended .pl-chip-pct,
+.pl-card.is-suspended .pl-name,
+.pl-card.is-suspended .pl-pct {
+  text-decoration: line-through;
+  text-decoration-color: var(--bad);
+}
+
 .pl-dot {
   width: 7px;
   height: 7px;
@@ -537,6 +583,7 @@ header.top .plans.pl-host.is-folded {
 .pl-badge.is-warm { background: rgba(var(--warn-rgb), .14); color: var(--warn); border: 1px solid rgba(var(--warn-rgb), .38); }
 .pl-badge.is-open { background: rgba(var(--live-rgb), .13); color: var(--live); border: 1px solid rgba(var(--live-rgb), .34); }
 .pl-badge.is-manual { background: var(--veil-nav); color: var(--muted); border: 1px solid var(--line); }
+.pl-badge.is-suspended { background: rgba(var(--bad-rgb), .10); color: var(--bad); border: 1px solid rgba(var(--bad-rgb), .5); }
 .pl-badge.is-stale { background: var(--veil-nav); color: var(--faint); border: 1px dashed var(--line); }
 
 .pl-pop-body {

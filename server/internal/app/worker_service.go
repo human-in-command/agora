@@ -923,6 +923,10 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 	quotaAccounts := buildQuotaAccountsMap(accountByProv, quotasByProv, activeByProv, idleByProv, now)
 	arbiter := domain.NewDefaultArbiter()
 	arbiter.ManualOnly = manualOnly
+	arbiter.Suspended = domain.SuspendedProviders(accounts)
+	// A suspended account is never a failover target; sessions already running on it
+	// are not touched by the suspension itself.
+	targetInstallations := domain.WithoutSuspendedInstallations(installations, accounts)
 
 	var (
 		effects       int
@@ -964,7 +968,7 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 				zdrRequired = domain.SessionRequiresZDR(c.sess.CWD, c.sess.Repo, machInsts, choices)
 			}
 		}
-		targetInst, targetModel := pickFailoverTargetWithQuotasAndZDR(arbiter, quotaAccounts, quotasByProv, activeByProv, idleByProv, installations, c.sess.MachineID, c.provider, c.tool, c.sess.Model, now, zdrRequired)
+		targetInst, targetModel := pickFailoverTargetWithQuotasAndZDR(arbiter, quotaAccounts, quotasByProv, activeByProv, idleByProv, targetInstallations, c.sess.MachineID, c.provider, c.tool, c.sess.Model, now, zdrRequired)
 
 		// 1. Always post wall alert once per episode in open session-level threads.
 		if c.state == domain.CreditStateWall {

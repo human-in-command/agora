@@ -72,6 +72,11 @@ type stubOrchRepo struct {
 	nextActionID int64
 }
 
+// No account is suspended in these scenarios (#121 reads the owner's accounts).
+func (r *stubOrchRepo) ListToolAccountsByOwner(_ context.Context, _ int64) ([]domain.ToolAccount, error) {
+	return nil, nil
+}
+
 func (r *stubOrchRepo) FindInstallationByMachineAndTool(_ context.Context, _ int64, _ string) (domain.Installation, error) {
 	return domain.Installation{}, domain.ErrNotFound
 }

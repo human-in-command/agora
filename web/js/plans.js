@@ -37,7 +37,7 @@ import { REQUEST_HIST_MIN, SINCE_HIST_MIN, AGG_WEEK, WEEK_MIN, SLICES_WEEK,
          usageGap, blockState, shownWindows, shortWindow, tokensByProvider,
          weekMarkers, windowSerie, prevails, mainScope, normalizeScope, scopeLabel,
          readPlansFolded, writePlansFolded, weeklyTokenTotal, isBackupProvider,
-         isManualOnlyProvider, openRouterRequests, longestQuota, mostCriticalQuota,
+         isManualOnlyProvider, isSuspendedProvider, ribbonKeepsAccount, bareSuspendedEntry, openRouterRequests, longestQuota, mostCriticalQuota,
          levelTier, orderProvidersByImportance } from './plan-metering.js';
 import { shortDueDate, nextDelivery, COGNITIVE_TIERS, formatLevelCandidateReason,
          TOOL_OF_PROVIDER } from './model-selection-pure.js';
@@ -385,6 +385,7 @@ function buildProviderModel(cs, hist, usage, backupProviders, manualOnlyProvider
     : null;
   const backup = isBackupProvider(cs, backupProviders);
   const manualOnly = isManualOnlyProvider(cs, manualOnlyProviders);
+  const suspended = isSuspendedProvider(cs);
   const plan = cs.map((c) => c.plan).find(Boolean) || null;
   const fullLabel = cs.map((c) => c.label || c.provider_label || c.provider).join(' + ');
 
@@ -396,6 +397,7 @@ function buildProviderModel(cs, hist, usage, backupProviders, manualOnlyProvider
     fullLabel,
     backup,
     manualOnly,
+    suspended,
     tokens7d,
     cs,
     qs,
@@ -461,7 +463,8 @@ function cardTitle(item) {
         + (q.resets_at ? ` — ${tp('forfaits.resets_at', { quand: when(q.resets_at) })} (${dueDate(q.resets_at)})` : '');
     }),
   ];
-  if (item.manualOnly) lines.push(tp('forfaits.manual_tip'));
+  if (item.suspended) lines.push(tp('forfaits.suspended_tip'));
+  else if (item.manualOnly) lines.push(tp('forfaits.manual_tip'));
   if (item.cause) lines.push(tp('forfaits.measure_failing', { cause: item.cause }));
   return lines.join('\n');
 }
@@ -480,7 +483,8 @@ function renderDetailPopover(item, nowMs, onClose) {
     h('div', { class: 'pl-pop-title' },
       h('b', { text: item.name }),
       sub ? h('span', { class: 'pl-pop-sub', text: sub }) : null),
-    item.manualOnly ? h('span', { class: 'pl-badge is-manual', text: tp('forfaits.manual_tag') }) : null,
+    item.suspended ? h('span', { class: 'pl-badge is-suspended', text: tp('forfaits.suspended_tag') })
+      : item.manualOnly ? h('span', { class: 'pl-badge is-manual', text: tp('forfaits.manual_tag') }) : null,
     h('span', { class: `pl-badge is-${item.state}`, text: tierBadgeLabel(item.state) }),
     h('button', {
       class: 'pl-pop-close', type: 'button',
@@ -600,7 +604,7 @@ function positionPopover(pop, host, anchor) {
 
 function renderCard(item, expanded, onToggle) {
   const card = h('button', {
-    class: `pl-card is-${item.state}${item.isFreeRequests ? ' is-free' : ''}${item.manualOnly ? ' is-manual' : item.backup ? ' is-backup' : ''}`,
+    class: `pl-card is-${item.state}${item.isFreeRequests ? ' is-free' : ''}${item.manualOnly ? ' is-manual' : item.backup ? ' is-backup' : ''}${item.suspended ? ' is-suspended' : ''}`,
     type: 'button',
     dataset: { provider: item.provider },
     title: cardTitle(item),
@@ -631,6 +635,8 @@ function renderCard(item, expanded, onToggle) {
       : null);
 
   card.append(top, bars, meta);
+  const sr = suspendedWord(item);
+  if (sr) card.append(sr);
   return card;
 }
 
@@ -643,7 +649,7 @@ function renderChip(item, expanded, onToggle) {
       : item.isFreeRequests ? tp('forfaits.free_tag') : null;
   const chipVal = item.isFreeRequests ? fmtFreeRequests(item.longest) : fmtPctTight(item.longestPct);
   return h('button', {
-    class: `pl-chip is-${chipState}${item.manualOnly ? ' is-manual' : item.backup ? ' is-backup' : ''}`,
+    class: `pl-chip is-${chipState}${item.manualOnly ? ' is-manual' : item.backup ? ' is-backup' : ''}${item.suspended ? ' is-suspended' : ''}`,
     type: 'button',
     dataset: { provider: item.provider },
     title: cardTitle(item),
@@ -654,7 +660,27 @@ function renderChip(item, expanded, onToggle) {
   h('span', { class: `pl-dot is-${chipState}`, 'aria-hidden': 'true' }),
   h('span', { class: 'pl-chip-name', text: item.name }),
   h('span', { class: 'pl-chip-pct', text: chipVal }),
-  extra ? h('span', { class: 'pl-chip-extra', text: extra }) : null);
+  extra ? h('span', { class: 'pl-chip-extra', text: extra }) : null,
+  suspendedWord(item));
+}
+
+/** Hidden word that puts "suspended" in the accessible name, not only in `title`. */
+function suspendedWord(item) {
+  return item.suspended ? h('span', { class: 'pl-sr', text: ` — ${tp('forfaits.suspended_tag')}` }) : null;
+}
+
+/**
+ * A suspended provider with no quota window: its name alone, struck through, so that it
+ * stays visible in the header on every screen.
+ */
+function renderBareSuspended(item) {
+  return h('span', {
+    class: 'pl-chip pl-bare is-suspended',
+    title: tp('forfaits.suspended_tip'),
+    dataset: { provider: item.provider },
+  },
+  h('span', { class: 'pl-chip-name', text: item.name }),
+  suspendedWord(item));
 }
 
 // -- the intelligence levels of the arbitration ---------------------------------------------
@@ -724,7 +750,7 @@ function tierCandidates(entry, accounts) {
       model: '',
       won: false,
       reason: formatLevelCandidateReason({ saturated: !!a.saturated, backup: !!a.backup,
-        manual_only: !!a.manual_only, pressure: a.pressure, reset_in: reset && reset.dans }, lang),
+        suspended: !!a.suspended, manual_only: !!a.manual_only, pressure: a.pressure, reset_in: reset && reset.dans }, lang),
     });
   }
   return lines;
@@ -791,6 +817,10 @@ function renderRibbon(el, ordered, nowMs) {
   const hasNonManual = ordered.some((i) => !i.manualOnly);
 
   for (const item of ordered) {
+    if (item.bare) {
+      track.appendChild(renderBareSuspended(item));
+      continue;
+    }
     if (!item.manualOnly && item.backup && hasPrimary && !separatedBackup) {
       separatedBackup = true;
       track.appendChild(h('div', { class: 'pl-sep', 'aria-hidden': 'true' }));
@@ -928,14 +958,15 @@ async function refresh() {
 
   const providers = new Map();
   for (const c of data.tool_accounts || []) {
-    if (!(c.quotas || []).length) continue;
+    if (!ribbonKeepsAccount(c)) continue;
     const list = providers.get(c.provider) || [];
     list.push(c);
     providers.set(c.provider, list);
   }
   const nowMs = Date.now();
   const models = [...providers.values()]
-    .map((cs) => buildProviderModel(cs, histLast, usage, backupProviders, manualOnlyProviders, nowMs))
+    .map((cs) => buildProviderModel(cs, histLast, usage, backupProviders, manualOnlyProviders, nowMs)
+      || bareSuspendedEntry(cs, displayName(cs[0])))
     .filter(Boolean);
   const ordered = orderProvidersByImportance(models);
   if (openProvider && !ordered.some((m) => m.provider === openProvider)) openProvider = null;

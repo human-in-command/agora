@@ -529,10 +529,13 @@ func (r *WorkerRepo) ListOwnerToolAccounts(ctx context.Context, ownerUserID int6
 	rows, err := q.Query(ctx, `
 		SELECT ta.id, ta.owner_user_id, ta.provider, ta.label, ta.type,
 		       ta.capabilities, ta.key, ta.created_at,
-		       COALESCE(tac.state = 'confirmed', FALSE) AS manual_only
+		       COALESCE(tac.state = 'confirmed', FALSE) AS manual_only,
+		       COALESCE(tas.state = 'confirmed', FALSE) AS suspended
 		FROM tool_accounts ta
 		LEFT JOIN tool_account_choices tac
 		       ON tac.tool_account_id = ta.id AND tac.kind = 'manual_only'
+		LEFT JOIN tool_account_choices tas
+		       ON tas.tool_account_id = ta.id AND tas.kind = 'suspended'
 		WHERE ta.owner_user_id = $1
 		ORDER BY ta.id ASC
 	`, ownerUserID)
@@ -545,7 +548,7 @@ func (r *WorkerRepo) ListOwnerToolAccounts(ctx context.Context, ownerUserID int6
 		var a domain.ToolAccount
 		if err := rows.Scan(
 			&a.ID, &a.OwnerUserID, &a.Provider, &a.Label, &a.Type,
-			&a.Capabilities, &a.Key, &a.CreatedAt, &a.ManualOnly,
+			&a.Capabilities, &a.Key, &a.CreatedAt, &a.ManualOnly, &a.Suspended,
 		); err != nil {
 			return nil, fmt.Errorf("scan tool account: %w", err)
 		}

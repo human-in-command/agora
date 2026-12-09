@@ -12946,6 +12946,49 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v3/ui/tool-accounts/{account_id}/suspended:
+    post:
+      operationId: post_ui_tool_accounts_account_id_suspended
+      summary: Suspend or resume the provider of a tool account (UI)
+      description: Suspension holds for the account's provider and is written on every
+        account of that provider. A suspended provider is never used by Agora, neither by
+        arbitration nor by an explicit tool or model (launches aimed at it get 409
+        account_suspended). Running sessions are not touched.
+      tags:
+      - interface
+      security:
+      - InterfaceCookie: []
+      - MachineToken: []
+      parameters:
+      - name: account_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Account Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SuspendedIn'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  suspended: {}
+                  account_id: {}
+                  provider: {}
+        4XX:
+          description: Domain or validation refusal
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v3/ui/usage:
     get:
       operationId: get_ui_usage
@@ -17091,6 +17134,16 @@ components:
       required:
       - manual_only
       title: ManualOnlyIn
+    SuspendedIn:
+      properties:
+        suspended:
+          type: boolean
+          title: Suspended
+      additionalProperties: false
+      type: object
+      required:
+      - suspended
+      title: SuspendedIn
     MarkBody:
       properties:
         kind:

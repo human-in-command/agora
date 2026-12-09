@@ -28,6 +28,7 @@ const (
 	CodeLiaisonCannotLaunch    apiv3.RefusalCode = "liaison_cannot_launch"
 	CodeTeamThreadLaunch       apiv3.RefusalCode = "team_thread"
 	CodeNotLauncher            apiv3.RefusalCode = "not_launcher"
+	CodeAccountSuspended       apiv3.RefusalCode = "account_suspended"
 )
 
 // Session termination mode identifiers.
@@ -273,7 +274,10 @@ type ToolAccount struct {
 	Capabilities []byte
 	Key          string
 	ManualOnly   bool
-	CreatedAt    time.Time
+	// Suspended takes the account out of play until the human resumes it: never
+	// chosen by arbitration nor by an explicit tool or model (#121).
+	Suspended bool
+	CreatedAt time.Time
 }
 
 // Installation represents a tool installed on a machine with SemVer compatibility metadata.
@@ -442,7 +446,10 @@ type AvailableModel struct {
 type Arbiter struct {
 	BackupProviders map[string]bool
 	ManualOnly      map[string]bool
-	RankTolerance   int
+	// Suspended lists providers whose every account is suspended: they are
+	// never candidates, whatever the rank.
+	Suspended     map[string]bool
+	RankTolerance int
 }
 
 // ArbitrationChoice is the selected candidate along with its computed pressure.
@@ -460,6 +467,7 @@ func NewDefaultArbiter() Arbiter {
 	return Arbiter{
 		BackupProviders: backup,
 		ManualOnly:      map[string]bool{},
+		Suspended:       map[string]bool{},
 		RankTolerance:   0,
 	}
 }
@@ -1377,14 +1385,14 @@ func modelKey(m AvailableModel) string {
 }
 
 // Category returns the candidate models serving the requested rank.
-// Manual-only accounts are always excluded; backup accounts are excluded outside
+// Suspended and manual-only accounts are always excluded; backup accounts are excluded outside
 // the fast rank.
 func (a Arbiter) Category(models []AvailableModel, rank int, requiredCaps map[string]bool) []AvailableModel {
 	bottom := rank - a.RankTolerance
 	top := rank + a.RankTolerance
 	var out []AvailableModel
 	for _, m := range models {
-		if a.ManualOnly[m.Account] {
+		if a.Suspended[m.Account] || a.ManualOnly[m.Account] {
 			continue
 		}
 		if rank != FastRank && a.BackupProviders[m.Account] {
@@ -1464,7 +1472,7 @@ func (a Arbiter) Fallback(
 	}
 	var neighbors []AvailableModel
 	for _, m := range models {
-		if a.ManualOnly[m.Account] || a.BackupProviders[m.Account] {
+		if a.Suspended[m.Account] || a.ManualOnly[m.Account] || a.BackupProviders[m.Account] {
 			continue
 		}
 		lvl := LevelOfRank(m.Rank)
@@ -2005,7 +2013,7 @@ func ApplyUserLevelOverrides(models []AvailableModel, overrides []UserLevelOverr
 // EvaluateLevelCandidates evaluates all catalog (and overridden) models for a
 // given cognitive tier rank, annotating each candidate with its eligibility,
 // winner status, and structured reason (best_quota, runner_up, saturated,
-// backup_provider, manual_only, disabled, zdr_excluded, out_of_catalog).
+// backup_provider, suspended, manual_only, disabled, zdr_excluded, out_of_catalog).
 func (a Arbiter) EvaluateLevelCandidates(
 	catalog []AvailableModel,
 	overrides []UserLevelOverride,
@@ -2092,6 +2100,8 @@ func (a Arbiter) EvaluateLevelCandidates(
 		switch {
 		case it.disabled:
 			cand.Reason = "disabled"
+		case a.Suspended[m.Account]:
+			cand.Reason = "suspended"
 		case a.ManualOnly[m.Account]:
 			cand.Reason = "manual_only"
 		case rank != FastRank && a.BackupProviders[m.Account]:

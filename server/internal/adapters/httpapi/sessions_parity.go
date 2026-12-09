@@ -2286,19 +2286,25 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 			return "detected"
 		}
 
-		// Load tool_accounts, quotas, manual_only choices, and aliases.
+		// Load tool_accounts, quotas, manual_only and suspended choices, and aliases.
 		manualOnlyIDs := make(map[int64]bool)
+		suspendedIDs := make(map[int64]bool)
 		if moRows, err := rt.deps.DB.Query(r.Context(), `
-			SELECT tac.tool_account_id
+			SELECT tac.tool_account_id, tac.kind
 			FROM tool_account_choices tac
 			JOIN tool_accounts ta ON ta.id = tac.tool_account_id
-			WHERE tac.kind = 'manual_only' AND tac.state = 'confirmed'
+			WHERE tac.kind IN ('manual_only', 'suspended') AND tac.state = 'confirmed'
 			  AND ($1::boolean OR ta.owner_user_id = $2)
 		`, actor.PlatformAdmin, actor.UserID); err == nil {
 			for moRows.Next() {
 				var id int64
-				if moRows.Scan(&id) == nil {
-					manualOnlyIDs[id] = true
+				var kind string
+				if moRows.Scan(&id, &kind) == nil {
+					if kind == "suspended" {
+						suspendedIDs[id] = true
+					} else {
+						manualOnlyIDs[id] = true
+					}
 				}
 			}
 			moRows.Close()
@@ -2517,6 +2523,7 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 						"created_at":        createdAt.UTC().Format(time.RFC3339Nano),
 						"plan":              planVal,
 						"manual_only":       manualOnlyIDs[id],
+						"suspended":         suspendedIDs[id],
 						"stable_identifier": stableID,
 						"local_to":          localTo,
 						"main":              mainVal,

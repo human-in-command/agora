@@ -68,6 +68,7 @@ func (r *OrchestrationRepo) UpsertToolAccount(ctx context.Context, acc domain.To
 		return domain.ToolAccount{}, fmt.Errorf("upsert tool account %q: %w", acc.Key, err)
 	}
 	out.ManualOnly = acc.ManualOnly
+	out.Suspended = acc.Suspended
 	return out, nil
 }
 
@@ -76,10 +77,13 @@ func (r *OrchestrationRepo) ListToolAccountsByOwner(ctx context.Context, ownerUs
 	rows, err := q.Query(ctx, `
 		SELECT ta.id, ta.owner_user_id, ta.provider, ta.label, ta.type,
 		       ta.capabilities, ta.key, ta.created_at,
-		       COALESCE(tac.state = 'confirmed', FALSE) AS manual_only
+		       COALESCE(tac.state = 'confirmed', FALSE) AS manual_only,
+		       COALESCE(tas.state = 'confirmed', FALSE) AS suspended
 		FROM tool_accounts ta
 		LEFT JOIN tool_account_choices tac
 		       ON tac.tool_account_id = ta.id AND tac.kind = 'manual_only'
+		LEFT JOIN tool_account_choices tas
+		       ON tas.tool_account_id = ta.id AND tas.kind = 'suspended'
 		WHERE ta.owner_user_id = $1
 		ORDER BY ta.id ASC
 	`, ownerUserID)
@@ -93,7 +97,7 @@ func (r *OrchestrationRepo) ListToolAccountsByOwner(ctx context.Context, ownerUs
 		var ta domain.ToolAccount
 		if err := rows.Scan(
 			&ta.ID, &ta.OwnerUserID, &ta.Provider, &ta.Label, &ta.Type,
-			&ta.Capabilities, &ta.Key, &ta.CreatedAt, &ta.ManualOnly,
+			&ta.Capabilities, &ta.Key, &ta.CreatedAt, &ta.ManualOnly, &ta.Suspended,
 		); err != nil {
 			return nil, fmt.Errorf("scan tool account: %w", err)
 		}
@@ -111,16 +115,19 @@ func (r *OrchestrationRepo) GetToolAccountByOwnerAndProvider(ctx context.Context
 	err := q.QueryRow(ctx, `
 		SELECT ta.id, ta.owner_user_id, ta.provider, ta.label, ta.type,
 		       ta.capabilities, ta.key, ta.created_at,
-		       COALESCE(tac.state = 'confirmed', FALSE) AS manual_only
+		       COALESCE(tac.state = 'confirmed', FALSE) AS manual_only,
+		       COALESCE(tas.state = 'confirmed', FALSE) AS suspended
 		FROM tool_accounts ta
 		LEFT JOIN tool_account_choices tac
 		       ON tac.tool_account_id = ta.id AND tac.kind = 'manual_only'
+		LEFT JOIN tool_account_choices tas
+		       ON tas.tool_account_id = ta.id AND tas.kind = 'suspended'
 		WHERE ta.owner_user_id = $1 AND lower(ta.provider) = lower($2)
 		ORDER BY ta.id ASC
 		LIMIT 1
 	`, ownerUserID, provider).Scan(
 		&ta.ID, &ta.OwnerUserID, &ta.Provider, &ta.Label, &ta.Type,
-		&ta.Capabilities, &ta.Key, &ta.CreatedAt, &ta.ManualOnly,
+		&ta.Capabilities, &ta.Key, &ta.CreatedAt, &ta.ManualOnly, &ta.Suspended,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

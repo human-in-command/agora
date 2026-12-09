@@ -68,6 +68,7 @@ func (rt *Router) registerUIActionRoutes() {
 	rt.mux.HandleFunc("POST /api/v3/ui/tool-accounts/{account_id}/attach", rt.handleUIAttachToolAccount)
 	rt.mux.HandleFunc("POST /api/v3/ui/tool-accounts/{account_id}/detach", rt.handleUIDetachToolAccount)
 	rt.mux.HandleFunc("POST /api/v3/ui/tool-accounts/{account_id}/manual-only", rt.handleUISetToolAccountManualOnly)
+	rt.mux.HandleFunc("POST /api/v3/ui/tool-accounts/{account_id}/suspended", rt.handleUISetToolAccountSuspended)
 
 	// Permissions & reconnects (UI side; POST /ui/permissions/{id}/answer is registered by orchestration)
 	rt.mux.HandleFunc("GET /api/v3/ui/threads/{thread_id}/permissions", rt.handleUIThreadPermissions)
@@ -2031,10 +2032,36 @@ func (rt *Router) queryLaunchOffers(ctx context.Context, userID int64) ([]map[st
 
 	idx := rt.loadProjectIndex(ctx, userID)
 
+	// Suspended providers (#121) are never offered: the human would only meet a 409.
+	suspendedProviders := make(map[string]bool)
+	sRows, err := rt.deps.DB.Query(ctx, `
+		SELECT DISTINCT lower(ta.provider)
+		FROM tool_accounts ta
+		JOIN tool_account_choices tac
+		  ON tac.tool_account_id = ta.id AND tac.kind = 'suspended' AND tac.state = 'confirmed'
+		WHERE ta.owner_user_id = $1
+	`, userID)
+	if err != nil {
+		return nil, fmt.Errorf("query suspended providers: %w", err)
+	}
+	for sRows.Next() {
+		var prov string
+		if err := sRows.Scan(&prov); err != nil {
+			sRows.Close()
+			return nil, fmt.Errorf("scan suspended provider: %w", err)
+		}
+		suspendedProviders[prov] = true
+	}
+	sRows.Close()
+	if err := sRows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate suspended providers: %w", err)
+	}
+
 	rows, err := rt.deps.DB.Query(ctx, `
-		SELECT m.id, m.name, i.id, i.tool, i.version, i.capabilities
+		SELECT m.id, m.name, i.id, i.tool, i.version, i.capabilities, COALESCE(lower(ta.provider), '')
 		FROM installations i
 		JOIN machines m ON m.id = i.machine_id
+		LEFT JOIN tool_accounts ta ON ta.id = i.tool_account_id
 		WHERE m.owner_user_id = $1 AND m.retired_at IS NULL
 		ORDER BY m.name ASC, i.tool ASC
 	`, userID)
@@ -2049,12 +2076,24 @@ func (rt *Router) queryLaunchOffers(ctx context.Context, userID int64) ([]map[st
 			instID         int64
 			ver            *string
 			capsRaw        []byte
+			accProvider    string
 		)
-		if err := rows.Scan(&machID, &machName, &instID, &tool, &ver, &capsRaw); err != nil {
+		if err := rows.Scan(&machID, &machName, &instID, &tool, &ver, &capsRaw, &accProvider); err != nil {
 			return nil, fmt.Errorf("scan launch offer: %w", err)
 		}
 		if excludedTools[[2]any{machID, strings.ToLower(strings.TrimSpace(tool))}] {
 			continue
+		}
+		if len(suspendedProviders) > 0 {
+			// Same rule as domain.InstallationProvider: the linked account's provider,
+			// else the tool's.
+			prov := accProvider
+			if prov == "" {
+				prov = domain.ToolProvider(tool)
+			}
+			if suspendedProviders[prov] {
+				continue
+			}
 		}
 		var caps map[string]any
 		if len(capsRaw) > 0 {
@@ -3486,6 +3525,69 @@ func (rt *Router) handleUISetToolAccountManualOnly(w http.ResponseWriter, r *htt
 		return
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{"account_id": accountID, "manual_only": *body.ManualOnly})
+}
+
+// handleUISetToolAccountSuspended suspends or resumes the subscription of an account's
+// provider. Suspension holds per provider (installations are linked to their provider's
+// account without an account key), so the choice is written on every account of the
+// owner for that provider. A suspended provider is never chosen, neither by arbitration
+// nor by an explicit tool or model; running sessions are left untouched. No end date.
+func (rt *Router) handleUISetToolAccountSuspended(w http.ResponseWriter, r *http.Request) {
+	actor, err := rt.requireUIOperator(r)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	accountID, err := parsePositiveID(r.PathValue("account_id"), "account_id")
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	var body struct {
+		Suspended *bool `json:"suspended"`
+	}
+	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	if body.Suspended == nil {
+		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(apiv3.CodeInvalidField, "suspended boolean is required.", "Send {\"suspended\": true} or {\"suspended\": false}."))
+		return
+	}
+	if err := rt.requireDB(); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	var provider string
+	if err := rt.deps.DB.QueryRow(r.Context(), `SELECT provider FROM tool_accounts WHERE id = $1 AND owner_user_id = $2`, accountID, actor.UserID).Scan(&provider); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Tool account not found.", "Verify account_id."))
+			return
+		}
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("lookup tool account: %w", err))
+		return
+	}
+	state := "excluded"
+	if *body.Suspended {
+		state = "confirmed"
+	}
+	by := actor.UserLogin
+	if by == "" {
+		by = "operator"
+	}
+	_, err = rt.deps.DB.Exec(r.Context(), `
+		INSERT INTO tool_account_choices (tool_account_id, kind, state, decided_at, decided_by)
+		SELECT ta.id, 'suspended', $3, $4, $5
+		FROM tool_accounts ta
+		WHERE ta.owner_user_id = $1 AND lower(ta.provider) = lower($2)
+		ON CONFLICT (tool_account_id, kind)
+		DO UPDATE SET state = EXCLUDED.state, decided_at = EXCLUDED.decided_at, decided_by = EXCLUDED.decided_by
+	`, actor.UserID, provider, state, rt.deps.Clock.Now().UTC(), by)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("set provider suspended: %w", err))
+		return
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{"account_id": accountID, "provider": provider, "suspended": *body.Suspended})
 }
 
 // --- 4. Permissions & Reconnects (UI side) ---

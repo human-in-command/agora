@@ -581,6 +581,34 @@ export function isManualOnlyProvider(cs, manualOnlyProviders = null) {
 }
 
 /**
+ * Whether a provider is suspended by the owner (#121). Suspension holds per provider (the
+ * server writes it on every account of the provider), so one flagged account is enough:
+ * Agora never uses it, and its header icon is drawn struck through and placed last.
+ */
+export function isSuspendedProvider(cs) {
+  if (!Array.isArray(cs) || !cs.length) return false;
+  return cs.some((c) => c && c.suspended === true);
+}
+
+/**
+ * Whether an account belongs in the header ribbon: it has quota windows to show, or its
+ * provider is suspended — a suspended provider is shown everywhere, measured or not.
+ */
+export function ribbonKeepsAccount(c) {
+  if (!c) return false;
+  return (c.quotas || []).length > 0 || c.suspended === true;
+}
+
+/**
+ * The bare ribbon entry of a suspended provider with no quota window to show: just its
+ * name, struck through, last in the ribbon. Returns null when the provider is not suspended.
+ */
+export function bareSuspendedEntry(cs, name) {
+  if (!isSuspendedProvider(cs)) return null;
+  return { provider: cs[0].provider, name, suspended: true, bare: true, tokens7d: 0, cs };
+}
+
+/**
  * Daily free-request usage for OpenRouter, derived from its `jour` percentage against the
  * daily allowance (1,000 requests). Returns `{ used, limit }` or null.
  */
@@ -680,6 +708,7 @@ export function mostCriticalQuota(shown, nowMs = null, stale = false) {
 }
 
 function importanceGroup(entry) {
+  if (entry && entry.suspended) return 3;
   if (entry && entry.manualOnly) return 2;
   if (entry && entry.backup) return 1;
   return 0;
@@ -687,7 +716,8 @@ function importanceGroup(entry) {
 
 /**
  * Orders providers by importance rather than urgency:
- * 1. Primary subscriptions first, backup/free/trial accounts next, manual-only accounts last;
+ * 1. Primary subscriptions first, backup/free/trial accounts next, manual-only accounts, then
+ *    suspended accounts last;
  * 2. Within each group, highest 7-day token usage first (the plans carrying the work);
  * 3. Tie-breakers: highest utilization when no usage is tracked, then alphabetical name.
  * Returns a new sorted array without mutating `entries`.
