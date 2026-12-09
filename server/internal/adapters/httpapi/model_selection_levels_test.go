@@ -322,8 +322,8 @@ func TestModelSelectionLevelsOverridesAndAuditPG17(t *testing.T) {
 	}
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO handoffs (session_id, agent_id, state, requester_kind, requester_handle, trigger_kind,
-		                      successor_session_id, requested_at, done_at)
-		VALUES ($1, $2, 'done', 'operator', 'operator@agora', 'auto', $3, $4, $4)
+		                      successor_session_id, handoff_note, requested_at, done_at)
+		VALUES ($1, $2, 'done', 'operator', 'operator@agora', 'auto', $3, 'sample note', $4, $4)
 	`, predID, agentID, succID, clk.now); err != nil {
 		t.Fatalf("seed handoff: %v", err)
 	}
