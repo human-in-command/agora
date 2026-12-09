@@ -3,10 +3,10 @@
  * the pure logic of the work / personal context filter (neither DOM nor network).
  *
  * A project (repository) carries explicit context tags: `["work"]`, `["personal"]`, both,
- * or none. One header selector with three modes decides what is shown:
- *  - `both` (All): everything is shown;
- *  - `work` or `personal`: items tagged for the other side only are hidden; items tagged
- *    for both sides, for the active side, or not tagged at all stay visible.
+ * or none, set on its card (`tagPills`, `nextTags`). One header selector with three modes:
+ * `both` (All), `work` or `personal`. The server filters: `api()` sends the mode with every
+ * read (`withContextParam`), and a read giving a state or deciding an action asks for
+ * everything (`unfilteredPath`). Nothing here filters a list.
  * The state lives in `localStorage` under `agora.context_filter` as `{work, personal}`
  * (never both false); `contextMode` / `filterForMode` map it to and from a mode.
  *
@@ -58,9 +58,9 @@ export const MODES = ['both', 'work', 'personal'];
 
 const LABELS = {
   en: { work: 'Work', personal: 'Personal', both: 'All', group: 'Context filter',
-    tag_group: 'Project context', team_tag_group: 'Team context' },
+    tag_group: 'Project context' },
   fr: { work: 'Pro', personal: 'Perso', both: 'Tous', group: 'Filtre de contexte',
-    tag_group: 'Contexte du projet', team_tag_group: 'Contexte de l’équipe' },
+    tag_group: 'Contexte du projet' },
 };
 
 /** The labels in the applied language (or the one given). */
@@ -124,14 +124,6 @@ export function contextMode(filter) {
   return f.work ? 'work' : 'personal';
 }
 
-/** The hidden context mode when filtering (`'personal'` in `'work'` mode, `'work'` in `'personal'` mode, null when `'both'`). */
-export function otherContextMode(filter) {
-  const mode = contextMode(filter);
-  if (mode === 'work') return 'personal';
-  if (mode === 'personal') return 'work';
-  return null;
-}
-
 /** The state of a selector mode; an unknown mode shows everything. */
 export function filterForMode(mode) {
   if (mode === 'work') return { work: true, personal: false };
@@ -159,26 +151,7 @@ export function cleanTags(tags) {
 }
 
 /**
- * Does an item with these tags stay visible? Untagged and dual-tagged items always do;
- * a single-tagged item shows when its own side is on.
- */
-export function matchesContextFilter(tags, filter) {
-  const f = normalizeFilter(filter);
-  if (f.work && f.personal) return true;
-  const t = cleanTags(tags);
-  if (t.length === 0 || t.length === TAGS.length) return true;
-  return f[t[0]] === true;
-}
-
-/** Keeps the items whose tags match; `getTags` reads them (default: `item.context_tags`). */
-export function filterByContext(items, filter, getTags = (item) => item && item.context_tags) {
-  const list = Array.isArray(items) ? items : [];
-  if (!isFiltering(filter)) return list;
-  return list.filter((item) => matchesContextFilter(getTags(item), filter));
-}
-
-/**
- * The read-only context label of a project or team (Projects, Teams and Machines screens):
+ * The read-only context label of a project (Projects and Machines screens):
  * `Pro`, `Perso` or `Tous` (`Work`, `Personal` or `All` in English); null when untagged.
  */
 export function contextTagLabel(tags, lang) {
@@ -200,63 +173,5 @@ export function tagPills(tags, lang) {
   const cur = cleanTags(tags);
   const labels = contextLabels(lang);
   return TAGS.map((tag) => ({ tag, on: cur.includes(tag), label: labels[tag] }));
-}
-
-/**
- * Is the human awaited in this thread? An open request or question addressed to them
- * (`awaits_me`) or a wake-up they set (`my_wakeup`). Used by the For You guardrail to
- * count hidden awaiting threads under an active Work / Personal filter.
- */
-export function threadAwaitsHuman(thread) {
-  return !!(thread && (thread.awaits_me || thread.my_wakeup));
-}
-
-/**
- * Does a thread stay visible under the filter? Its `context_tags` are derived by the server
- * from its team or the projects its sessions worked in (none, or an untagged one: no tag,
- * always shown). Only the thread currently open on screen (`openThreadId`) stays highlighted
- * in the sidebar; threads of the other context are hidden even when awaiting the human.
- */
-export function threadVisible(thread, filter, openThreadId) {
-  if (!thread) return false;
-  if (!isFiltering(filter)) return true;
-  const id = thread.id != null ? thread.id : thread.thread_id;
-  if (openThreadId != null && String(id) === String(openThreadId)) return true;
-  return matchesContextFilter(thread.context_tags, filter);
-}
-
-/**
- * Splits a thread list under the filter: `shown` keeps the order, `hidden` counts the
- * others, so the interface can say how many threads the filter hides (never silently).
- */
-export function filterThreads(threads, filter, openThreadId) {
-  const list = Array.isArray(threads) ? threads : [];
-  if (!isFiltering(filter)) return { shown: list, hidden: 0 };
-  const shown = list.filter((t) => threadVisible(t, filter, openThreadId));
-  return { shown, hidden: list.length - shown.length };
-}
-
-/**
- * Splits the Documents screen's list under the filter. A document carries the
- * `context_tags` of its thread (derived by the server); documents of the other context are
- * hidden even when awaiting review (`to_review > 0`), while untagged and dual-tagged items
- * stay visible. `hidden` counts the hidden ones.
- */
-export function filterDocuments(items, filter) {
-  const list = Array.isArray(items) ? items : [];
-  if (!isFiltering(filter)) return { shown: list, hidden: 0 };
-  const shown = list.filter((d) => d && matchesContextFilter(d.context_tags, filter));
-  return { shown, hidden: list.length - shown.length };
-}
-
-/**
- * The count line suffix for threads or documents the filter hides: "· 3 masqués (filtre
- * Pro)", or "· au moins 3 masqués (filtre Pro)" when the list is paginated (`partial: true`);
- * empty when nothing is hidden. `tn` is the agreeing-count translator (injected, to stay pure).
- */
-export function hiddenContextNote(hidden, filter, tn, lang, { partial = false } = {}) {
-  if (!hidden) return '';
-  const key = partial ? 'threads.context_hidden_at_least' : 'threads.context_hidden';
-  return ' · ' + tn(key, hidden, { mode: contextLabels(lang)[contextMode(filter)] });
 }
 

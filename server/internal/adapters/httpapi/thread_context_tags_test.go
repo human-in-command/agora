@@ -678,7 +678,7 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 	// visible under the mode, while the unfiltered reads do carry personal-only items.
 	var hiddenUnfiltered int
 	for _, path := range []string{"/api/v3/ui/sessions", "/api/v3/activity", "/api/v3/ui/usage",
-		"/api/v3/ui/candidates", "/api/v3/machines", "/api/v3/pulse"} {
+		"/api/v3/ui/candidates", "/api/v3/machines", "/api/v3/pulse", "/api/v3/ui/projects", "/api/v3/ui/launch"} {
 		resp, raw = rtJSON(t, h.srv, http.MethodGet, path, nil, h.opHeaders)
 		mustStatus(t, resp, raw, http.StatusOK)
 		hiddenUnfiltered += countContextHidden(t, raw, "work", visibleUnder)

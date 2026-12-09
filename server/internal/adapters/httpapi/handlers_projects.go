@@ -106,6 +106,11 @@ func (rt *Router) handleListProjects(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	actor, _ := ActorFromContext(r.Context())
+	contextMode, err := contextModeParam(r)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
 	q := r.URL.Query().Get("q")
 	status := r.URL.Query().Get("status")
 	res, err := rt.deps.Projects.ListProjects(r.Context(), actor, q, status)
@@ -121,6 +126,10 @@ func (rt *Router) handleListProjects(w http.ResponseWriter, r *http.Request) {
 	disputed := 0
 	staleCount := 0
 	for _, pv := range res.Items {
+		// The Work / Personal filter: the other context's projects are absent, and count nowhere.
+		if !domain.ContextVisible(pv.Repository.ContextTags, contextMode) {
+			continue
+		}
 		item := rt.enrichProjectItemJSON(r.Context(), pv, false)
 		items = append(items, item)
 		if pv.Repository.Status == "archived" {

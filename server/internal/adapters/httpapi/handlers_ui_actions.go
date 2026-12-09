@@ -2173,11 +2173,17 @@ func (rt *Router) handleUIGetLaunchOffers(w http.ResponseWriter, r *http.Request
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	contextMode, err := contextModeParam(r)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
 	offers, err := rt.queryLaunchOffers(r.Context(), actor.UserID)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	filterLaunchOffersByContext(offers, contextMode, strings.TrimSpace(r.URL.Query().Get("keep_repo")))
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"active":      true,
 		"offers":      offers,

@@ -18,8 +18,7 @@
 
 import { $, api, clear, errorBox, h, when } from './core.js';
 import { tn, tp } from './i18n-pure.js';
-import { filterByContext, nextTags, tagPills, contextLabels, contextTagLabel, cleanTags, isFiltering, hiddenContextNote } from './context-filter-pure.js';
-import { currentContextFilter } from './context-filter.js';
+import { nextTags, tagPills, contextLabels, contextTagLabel, cleanTags } from './context-filter-pure.js';
 import {
   FILTERS,
   activeMandate,
@@ -42,7 +41,6 @@ import {
   projectMachines,
   repoActivityScore,
   repoBadges,
-  repositoriesSummary,
   revokedMandates,
   serviceExposureSummary,
   serviceStateTone,
@@ -260,8 +258,7 @@ function activeWhoHandlesFor(query) {
 }
 
 function visibleRepositories(items, filter, query) {
-  const scoped = filterByContext(items, currentContextFilter());
-  return mergeWhoHandlesResults(scoped, activeWhoHandlesFor(query), filter, query);
+  return mergeWhoHandlesResults(items, activeWhoHandlesFor(query), filter, query);
 }
 
 // One click on a Work / Personal pill saves the new tag list of the project.
@@ -342,12 +339,9 @@ function render() {
   clear(root);
 
   const items = (overview && overview.items) || [];
-  const ctxFilter = currentContextFilter();
-  const scoped = filterByContext(items, ctxFilter);
-  const hiddenCount = items.length - scoped.length;
-  const summary = isFiltering(ctxFilter)
-    ? repositoriesSummary(scoped)
-    : ((overview && overview.summary) || {});
+  // The Work / Personal filter applies on the server: items and summary come filtered.
+  const scoped = items;
+  const summary = (overview && overview.summary) || {};
   const counts = filterCounts(scoped);
   const visible = mergeWhoHandlesResults(scoped, activeWhoHandlesFor(searchQuery), activeFilter, searchQuery);
   const inDetail = mode === 'create' || selectedId !== null || selectedKey !== null;
@@ -359,7 +353,7 @@ function render() {
         total: summary.total || 0,
         review: summary.to_review || 0,
         stale: summary.stale || 0,
-      }) + hiddenContextNote(hiddenCount, ctxFilter, tn) }),
+      }) }),
     ),
     h('div', { class: 'rp-head-actions' },
       h('button', {
@@ -1659,5 +1653,5 @@ function renderCreateForm() {
   );
 }
 
-// The header switches changed: the project list is drawn again with the new filter.
-addEventListener('agora:context-filter', () => { if ($('#view-depots') && overview) render(); });
+// A filter change rereads: the server filters the projects.
+addEventListener('agora:context-filter', () => { if ($('#view-depots') && overview) loadRepositories(); });

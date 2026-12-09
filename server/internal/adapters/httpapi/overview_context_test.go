@@ -45,13 +45,13 @@ func overviewFixture() map[string]any {
 
 func TestFilterOverviewByContext(t *testing.T) {
 	all := overviewFixture()
-	filterOverviewByContext(all, domain.ContextModeAll)
+	filterOverviewByContext(all, domain.ContextModeAll, nil)
 	if !reflect.DeepEqual(all, overviewFixture()) {
 		t.Fatalf("no filter: payload changed")
 	}
 
 	p := overviewFixture()
-	filterOverviewByContext(p, domain.ContextModeWork)
+	filterOverviewByContext(p, domain.ContextModeWork, nil)
 	w := p["window"].(map[string]any)
 	codes := func(list []map[string]any, key string) []any {
 		out := []any{}
@@ -123,8 +123,58 @@ func TestFilterOverviewByContextSharingAloneStaysInactive(t *testing.T) {
 		"organizations": []map[string]any{},
 		"sharing":       map[string]any{"active": false},
 	}
-	filterOverviewByContext(p, domain.ContextModeWork)
+	filterOverviewByContext(p, domain.ContextModeWork, nil)
 	if p["sharing"].(map[string]any)["active"] != false {
 		t.Errorf("sharing.active: want false for a user alone (team_id is a nil pointer)")
+	}
+}
+
+// A team the transitive rule hides leaves with its liaisons, even with visible activity.
+func TestFilterOverviewByContextHiddenTeam(t *testing.T) {
+	p := overviewFixture()
+	filterOverviewByContext(p, domain.ContextModeWork, map[int64]bool{1: true, 2: false, 3: true})
+	ids := []any{}
+	for _, team := range p["teams"].([]map[string]any) {
+		ids = append(ids, team["id"])
+	}
+	if !reflect.DeepEqual(ids, []any{int64(3)}) {
+		t.Errorf("teams = %v, want [3] (1 lost its activity, 2 is hidden)", ids)
+	}
+}
+
+func TestFilterPeopleByContext(t *testing.T) {
+	orgs := []map[string]any{{
+		"teams": []map[string]any{
+			{"id": int64(1), "name": "pro", "members": []string{"me", "ann", "bob"}},
+			{"id": int64(2), "name": "perso", "members": []string{"me", "bob", "cid"}},
+		},
+		"members": []map[string]any{
+			{"login": "me", "is_me": true}, {"login": "ann"}, {"login": "bob"}, {"login": "cid"}, {"login": "dan"},
+		},
+		"invitations": []map[string]any{
+			{"id": int64(7), "team_id": int64(2), "team": "perso"},
+			{"id": int64(8), "team_id": (*int64)(nil), "team": "perso"},
+			{"id": int64(9), "team_id": int64(1), "team": "pro"},
+		},
+	}}
+	filterPeopleByContext(orgs, map[int64]bool{1: true, 2: false})
+	o := orgs[0]
+	if got := len(o["teams"].([]map[string]any)); got != 1 {
+		t.Errorf("teams = %d, want 1", got)
+	}
+	logins := []any{}
+	for _, m := range o["members"].([]map[string]any) {
+		logins = append(logins, m["login"])
+	}
+	// cid is only in the hidden team; dan is in no team and stays.
+	if !reflect.DeepEqual(logins, []any{"me", "ann", "bob", "dan"}) {
+		t.Errorf("members = %v", logins)
+	}
+	invs := []any{}
+	for _, inv := range o["invitations"].([]map[string]any) {
+		invs = append(invs, inv["id"])
+	}
+	if !reflect.DeepEqual(invs, []any{int64(9)}) {
+		t.Errorf("invitations = %v, want [9]", invs)
 	}
 }

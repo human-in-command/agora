@@ -3,15 +3,13 @@
 // COMMAND: node --test tests/front/context-filter-screens.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { filterForMode } from '../../web/js/context-filter-pure.js';
 import { topSummary } from '../../web/js/activity-pure.js';
 import { pruneDocumentFilters } from '../../web/js/all-documents-pure.js';
 import { repositoriesSummary } from '../../web/js/repositories-pure.js';
 import { pruneUsageFilters, regroupModels } from '../../web/js/usage-pure.js';
-import { filterOffersByContext, repoIndex } from '../../web/js/machines-pure.js';
+import { repoIndex } from '../../web/js/machines-pure.js';
 
 const NOW = Date.parse('2026-12-08T12:00:00Z');
-const WORK = filterForMode('work');
 
 test('activity: topSummary splits working and waiting sessions as served', () => {
   const payload = {
@@ -78,7 +76,7 @@ test('usage: pruneUsageFilters drops repo/model chips absent after context filte
   );
 });
 
-test('participant-picker: filterOffersByContext and repoIndex objects', () => {
+test('participant-picker: repoIndex objects', () => {
   const offers = [{
     machine: 'host-a',
     tool: 'claude-code',
@@ -93,11 +91,4 @@ test('participant-picker: filterOffersByContext and repoIndex objects', () => {
   // repoIndex supports object items in `repositories` even without `repository_details`.
   const allIdx = repoIndex(offers);
   assert.deepEqual(allIdx.depots.map((d) => d.nom), ['dual-app', 'perso-app', 'plain-app', 'work-app']);
-
-  const workOffers = filterOffersByContext(offers, WORK);
-  assert.deepEqual(repoIndex(workOffers).depots.map((d) => d.nom), ['dual-app', 'plain-app', 'work-app']);
-
-  // Explicit keepRepo preserves an inherited/prefilled repository even under opposing filter.
-  const withKeep = filterOffersByContext(offers, WORK, 'perso-app');
-  assert.deepEqual(repoIndex(withKeep).depots.map((d) => d.nom), ['dual-app', 'perso-app', 'plain-app', 'work-app']);
 });

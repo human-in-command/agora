@@ -15,8 +15,6 @@
  */
 
 import { $, api, call, clear, errorBox, h, navigate, tag, when } from './core.js';
-import { currentContextFilter } from './context-filter.js';
-import { cleanTags, contextLabels, contextMode, contextTagLabel, nextTags, tagPills } from './context-filter-pure.js';
 import { stamp } from './state.js';
 import { openNewThread } from './participant-picker.js';
 import { defaultOrganization, missedTick } from './core-pure.js';
@@ -30,8 +28,6 @@ import {
   canOpenTeamThread,
   defaultInviteTeamId,
   displayTeamName,
-  filterOrgByContext,
-  formatHiddenPeopleNote,
   formatMemberLabel,
   memberLookup,
   needsTeamBeforeInvite,
@@ -110,7 +106,8 @@ function rerenderLocal() {
 function renderPeople(v) {
   ensureMenuDismissListeners();
   const el = $('#view-personnes');
-  const ctxFilter = currentContextFilter();
+  // The Work / Personal filter applies on the server: teams follow their threads and
+  // availabilities, and the members and invitations of hidden teams leave with them.
   const mine = (v.organizations || []).filter((o) => o.my_role);
   const others = (v.organizations || []).filter((o) => !o.my_role);
   if (!mine.some((o) => o.id === chosen)) {
@@ -118,9 +115,7 @@ function renderPeople(v) {
     openDrawer = null;
     managingTeamId = null;
   }
-  const rawOrg = mine.find((o) => o.id === chosen);
-  const scoped = rawOrg ? filterOrgByContext(rawOrg, ctxFilter) : { org: null, hiddenTeams: 0, hiddenMembers: 0 };
-  const org = scoped.org;
+  const org = mine.find((o) => o.id === chosen) || null;
   if (org && !org.can_manage) {
     openDrawer = null;
     managingTeamId = null;
@@ -135,7 +130,7 @@ function renderPeople(v) {
   if (mine.length > 1) {
     el.appendChild(h('div', { class: 'filters pp-orgs', role: 'group', 'aria-label': tp('people.org_aria') },
       mine.map((o) => {
-        const tabOrg = filterOrgByContext(o, ctxFilter).org;
+        const tabOrg = o;
         return h('button', {
           class: `chip pp-org-tab${o.id === chosen ? ' on' : ''}`,
           type: 'button',
@@ -154,21 +149,12 @@ function renderPeople(v) {
       })));
   }
   if (org) {
-    el.appendChild(organisationView(org, v, {
-      hiddenTeams: scoped.hiddenTeams,
-      hiddenMembers: scoped.hiddenMembers,
-      ctxFilter,
-      rawOrg,
-    }));
+    el.appendChild(organisationView(org, v));
   } else el.appendChild(h('div', { class: 'empty', text: t('people.no_org') }));
   if (v.platform_admin) el.appendChild(platformView(others));
 }
 
-function organisationView(o, v, ctx = {}) {
-  const hiddenTeams = ctx.hiddenTeams || 0;
-  const hiddenMembers = ctx.hiddenMembers || 0;
-  const ctxFilter = ctx.ctxFilter || currentContextFilter();
-  const rawOrg = ctx.rawOrg || o;
+function organisationView(o, v) {
   const stats = orgSummaryStats(o);
   const drawer = o.can_manage && openDrawer === 'new-team'
     ? newTeamDrawer(o)
@@ -177,11 +163,11 @@ function organisationView(o, v, ctx = {}) {
       : null;
 
   const panel = activeTab === 'members'
-    ? membersTabView(o, rawOrg)
-    : teamsTabView(o, v.me, hiddenTeams, ctxFilter);
+    ? membersTabView(o)
+    : teamsTabView(o, v.me);
 
   return h('div', { class: 'pp-org' },
-    organisationHeader(o, stats, hiddenTeams, hiddenMembers, ctxFilter),
+    organisationHeader(o, stats),
     drawer,
     organisationTabs(stats),
     h('div', { class: 'pp-tab-panel', role: 'tabpanel' }, panel));
@@ -191,7 +177,7 @@ function organisationView(o, v, ctx = {}) {
  * Level 1 header: single-line organization banner with title (Fraunces in Editorial),
  * role badge, inline rename toggle, summary counts, and progressive-disclosure CTA buttons.
  */
-function organisationHeader(o, stats, hiddenTeams = 0, hiddenMembers = 0, ctxFilter = null) {
+function organisationHeader(o, stats) {
   const msg = state();
   const name = h('input', {
     type: 'text',
@@ -201,14 +187,7 @@ function organisationHeader(o, stats, hiddenTeams = 0, hiddenMembers = 0, ctxFil
   });
   let form = null;
 
-  const hiddenSuffix = formatHiddenPeopleNote(
-    hiddenTeams,
-    hiddenMembers,
-    contextLabels()[contextMode(ctxFilter)],
-    tn,
-    tp,
-  );
-  const statsText = `${tn('people.teams', stats.teamCount)} · ${tn('people.members', stats.memberCount)}${hiddenSuffix}`;
+  const statsText = `${tn('people.teams', stats.teamCount)} · ${tn('people.members', stats.memberCount)}`;
   const titleRow = h('div', { class: 'pp-org-title-row' },
     h('h1', { class: 'pp-org-title', text: o.name }),
     tag(ROLE[o.my_role] || o.my_role, 'pp-role'),
@@ -485,44 +464,13 @@ function inviteDrawer(o, roles, isOwner) {
 
 // -- Tab 1: Teams grid (Level 1 + Level 2 inline Manage) ---------------------------------
 
-async function setTeamContextTags(team, which, msg) {
-  const tags = nextTags(team.context_tags, which);
-  try {
-    const updated = await api('PUT', `/api/v3/ui/teams/${team.id}/context-tags`, { context_tags: tags });
-    team.context_tags = cleanTags(updated && updated.context_tags);
-    clear(msg);
-    rerenderLocal();
-  } catch (e) {
-    if (e.status !== 401) say(msg, e);
-  }
-}
-
-function renderTeamContextControl(o, team, msg) {
-  if (o.can_manage) {
-    return h('span', { class: 'rp-ctx-tags', role: 'group', 'aria-label': contextLabels().team_tag_group },
-      ...tagPills(team.context_tags).map((p) => h('button', {
-        class: 'rp-ctx-pill' + (p.on ? ' on' : ''),
-        type: 'button',
-        'aria-pressed': p.on ? 'true' : 'false',
-        'data-context-tag': p.tag,
-        onclick: (ev) => { ev.stopPropagation(); setTeamContextTags(team, p.tag, msg); },
-      }, h('span', { class: 'rp-ctx-check', 'aria-hidden': 'true', text: p.on ? '✓' : '+' }), p.label)));
-  }
-  const label = contextTagLabel(team.context_tags);
-  return label ? h('span', { class: 'dp-ctx', title: contextLabels().team_tag_group, text: label }) : null;
-}
-
-function teamsTabView(o, me, hiddenTeams = 0, ctxFilter = null) {
+function teamsTabView(o, me) {
   const guests = new Set((o.members || []).filter((m) => m.role === 'guest').map((m) => m.login));
   const membersMap = memberLookup(o.members);
   const iAmGuest = o.my_role === 'guest';
 
   const cards = (o.teams || []).map((team) => teamCard(o, team, me, membersMap, guests, iAmGuest));
-  const body = cards.length > 0
-    ? h('div', { class: 'pp-teams-grid' }, cards)
-    : (hiddenTeams > 0
-      ? h('div', { class: 'empty', text: tp('people.context_hidden_empty', { mode: contextLabels()[contextMode(ctxFilter)] }) })
-      : h('div', { class: 'pp-teams-grid' }, cards));
+  const body = h('div', { class: 'pp-teams-grid' }, cards);
   return h('div', { class: 'pp-teams-pane' },
     iAmGuest ? h('p', { class: 'hint pp-note-guest', text: tp('people.guest_me') }) : null,
     body);
@@ -659,8 +607,7 @@ function teamCard(o, team, me, membersMap, guests, iAmGuest) {
         h('h2', { class: 'pp-team-name', text: name }),
         h('span', { class: 'pp-team-count', text: tn('people.members', (team.members || []).length) }),
         team.is_default ? h('span', { class: 'faint pp-team-default-tag', text: tp('people.whole_org') }) : null,
-        isMyTeam ? h('span', { class: 'pp-team-mine', text: tp('people.team_member_badge') }) : null),
-      renderTeamContextControl(o, team, msg)),
+        isMyTeam ? h('span', { class: 'pp-team-mine', text: tp('people.team_member_badge') }) : null)),
     h('div', { class: 'pp-members' }, memberChips),
     guestNote,
     manageDrawer,
@@ -670,7 +617,7 @@ function teamCard(o, team, me, membersMap, guests, iAmGuest) {
 
 // -- Tab 2: Members & Access (Level 3) ---------------------------------------------------
 
-function membersTabView(o, rawOrg = o) {
+function membersTabView(o) {
   const { pending, past } = splitInvitations(o.invitations);
   const blocks = [membersCard(o)];
   if (o.can_manage && (pending.length > 0 || past.length > 0)) {
@@ -679,7 +626,7 @@ function membersTabView(o, rawOrg = o) {
   if (o.can_manage && (o.former || []).length > 0) {
     blocks.push(withdrawnCard(o));
   }
-  if (canLeaveOrganization(rawOrg)) {
+  if (canLeaveOrganization(o)) {
     blocks.push(leaveCard(o));
   }
   return h('div', { class: 'pp-members-pane' }, blocks);
@@ -1187,6 +1134,7 @@ export function openInvitation(code, connected, done, cancel) {
   if (code) readPreview();
 }
 
+// A filter change rereads: the server filters the teams.
 addEventListener('agora:context-filter', () => {
-  if (lastPayload && $('#view-personnes')) renderPeople(lastPayload);
+  if (lastPayload && $('#view-personnes')) loadPeople();
 });
