@@ -73,11 +73,16 @@ export function localizeChoiceLabel(key, label) {
 }
 
 /**
- * The choices of the document: its own (`choices`), otherwise the default ones: an
- * older server, or a document without set choices.
+ * The choices of the document: those its panels offer, all together, as the server gives
+ * them; none for a document without any decision to take.
  */
-export function documentChoices(doc) {
-  const raw = doc && Array.isArray(doc.choices) ? doc.choices : [];
+export function documentChoices(doc) { return readChoices(doc); }
+
+/** The choices of one panel: none when it asks no decision. */
+export function blockChoices(b) { return readChoices(b); }
+
+function readChoices(o) {
+  const raw = o && Array.isArray(o.choices) ? o.choices : [];
   const seenOnes = new Set();
   const out = [];
   for (const c of raw) {
@@ -96,7 +101,7 @@ export function documentChoices(doc) {
       out.push({ cle: key, libelle: String(c.label || key), reprise: !!c.resume });
     }
   }
-  return out.length ? out : DEFAULT_CHOICE;
+  return out;
 }
 
 /**
@@ -137,28 +142,15 @@ export function choiceShortcut(c, i, choice = null) {
 
 const HEADING = /^\s{0,3}#{1,6}\s+\S/;
 
-const TABLE_ROW = /^\s*\|/;
-const CODE = /^\s{0,3}(```|~~~)/;
-/** The longest body (after the title) of a section heading, in characters. */
+/** The longest description of a section, in characters. */
 export const HEADER_MAX = 400;
 
 /**
- * A text block that STARTS with a Markdown title is a section heading: it shows as such,
- * without status buttons (the orchestrator's decision, until sections exist). Only if what
- * follows the title is short: 400 characters at most, without table, fenced code block or
- * subtitle (five "## title" blocks followed by tables and paragraphs had all been taken for
- * headings, with nothing to decide or remark on); a list stays accepted. Otherwise it is a
- * card, named by its title (`cardTitle`). A section (type `section`, server v65) is always
- * one; the heuristic stays for texts, as the server keeps it for `a_voir`.
+ * A heading: a section, or a short titled text without choices, which the server marks
+ * (`heading_only`). Any other text is a card, named by its title if it has one (`cardTitle`).
  */
 export function isHeader(b) {
-  if (isSection(b)) return true;
-  if (!b || b.type !== 'text') return false;
-  const l = lines(b);
-  if (!HEADING.test(l[0] || '')) return false;
-  const body = l.slice(1);
-  if (body.some((x) => TABLE_ROW.test(x) || CODE.test(x) || HEADING.test(x))) return false;
-  return body.join('\n').trim().length <= HEADER_MAX;
+  return isSection(b) || !!(b && b.heading_only);
 }
 
 /**
@@ -200,8 +192,14 @@ export function headerTitle(b) {
   return online((lines(b)[0] || '').trim().replace(/^#+\s*/, '').replace(/\s+#+\s*$/, ''));
 }
 
-/** A card to decide: a live block that is not a heading. */
+/** A card: a live block that is not a heading. */
 export function isCard(b) { return !isHeader(b) && !b.archived; }
+
+/**
+ * A card that asks a decision: the server gives a status, set or still "to see", only to a
+ * panel that has choices. The others count nowhere, and can only be commented on.
+ */
+export function asksDecision(b) { return isCard(b) && !!b.status; }
 
 // -- sections and filing (server v65) -------------------------------
 
@@ -353,18 +351,19 @@ export function visitOnOpen(doc) {
 }
 
 /**
- * "n / total decided" and the parts of the bar (one per choice, in order: kept, to redo,
- * discarded by default), in rounded percentages. `classe`: the color of the part; an agent's
+ * "n / total decided", over the panels that ask a decision, and the parts of the bar (one
+ * per choice, in order: kept, to redo, discarded by default), in rounded percentages. `classe`: the color of the part; an agent's
  * choice, neutral, is told apart from its neighbor by its rank (`ch-1` to `ch-6`).
  */
 export function summary(blocks, choice = DEFAULT_CHOICE) {
   const c = accounts(blocks, choice);
-  const commented = (blocks || []).filter((b) => isCard(b) && b.status === 'to_review' && commentedByHuman(b)).length;
-  const pct = (n) => (c.tout ? Math.round((100 * n) / c.tout) : 0);
+  const asking = (blocks || []).filter(asksDecision);
+  const commented = asking.filter((b) => b.status === 'to_review' && commentedByHuman(b)).length;
+  const pct = (n) => (asking.length ? Math.round((100 * n) / asking.length) : 0);
   // a block commented without a decision has its counter, "N commented", and no longer
   // counts as decided; only the label changes: it remains handled for "I'm done" (doneForm)
   return {
-    total: c.tout, tranches: c.tout - c.to_review - commented, par: { ...c, commente: commented },
+    total: asking.length, tranches: asking.length - c.to_review - commented, par: { ...c, commente: commented },
     parts: [
       ...choice.map((x, i) => {
         const k = statusClass(x.cle);
@@ -577,7 +576,7 @@ export function replaceBlock(blocks, block) {
 export function conflict(e, nameIt, choice = DEFAULT_CHOICE) {
   const c = e && e.body;
   if (!e || e.status !== 409 || !c || c.error !== 'stale_version' || !c.block) return null;
-  const s = statusLabel(c.block.status, choice);
+  const s = statusLabel(c.block.status || 'to_review', choice);
   let who = '';
   try { who = c.block.modified_by && nameIt ? String(nameIt(c.block.modified_by) || '').trim() : ''; } catch (x) { who = ''; }
   return { bloc: c.block,
@@ -721,6 +720,7 @@ export function positionLabel(ids, id) {
 export function stackBottom(blocks, later, choice = DEFAULT_CHOICE) {
   const b = summary(blocks, choice);
   const remainder = b.par.to_review;
+  if (!b.total) return { titre: tp('trv.deck_end'), sousTitre: '', plusTard: [] };
   const slice = tn('trv.blocks_decided_of', b.tranches, { total: b.total });
   return {
     titre: remainder ? tp('trv.deck_end') : tp('trv.all_decided'),

@@ -20,11 +20,9 @@ const bloc = (id, status, extra = {}) => ({ id, type: 'text', content: `Bloc ${i
 const BLOCS = [bloc(1, 'oui'), bloc(2, 'non'), bloc(3, 'to_review'), bloc(4, 'oui'), bloc(5, 'je_ne_sais_pas'),
   bloc(6, 'oui', { archived: true })];
 
-test('les choix du document : les siens, sinon ceux par défaut (serveur sans v65, ou document à lire)', () => {
+test('les choix du document : ceux que le serveur donne, aucun pour un document à lire', () => {
   assert.deepEqual(T.documentChoices({ choices: SENT }).map((c) => c.cle), ['oui', 'non', 'je_ne_sais_pas']);
-  assert.deepEqual(T.documentChoices({}).map((c) => c.cle), ['kept', 'to_redo', 'discarded']);
-  assert.deepEqual(T.documentChoices(null).map((c) => c.cle), ['kept', 'to_redo', 'discarded']);
-  assert.deepEqual(T.documentChoices({ choices: [] }).map((c) => c.cle), ['kept', 'to_redo', 'discarded']);
+  for (const none of [{}, null, { choices: [] }]) assert.deepEqual(T.documentChoices(none), []);
   // a_voir is reserved; a duplicate key does not make two buttons
   assert.deepEqual(T.documentChoices({ choices: [{ key: 'to_review', label: 'x' }, ...SENT, SENT[0]] }).map((c) => c.cle),
     ['oui', 'non', 'je_ne_sais_pas']);

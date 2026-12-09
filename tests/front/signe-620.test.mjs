@@ -112,7 +112,7 @@ cas('vue Documents : la ligne d’un item suit a_voir', () => {
 cas('écran du document : le reste se recompte des blocs, en-têtes et remarques humaines comprises', () => {
   const humain = { author: { agent_type: 'human' } };
   const blocs = [
-    { id: 1, type: 'text', content: '## Section\ncourt', status: 'to_review' },
+    { id: 1, type: 'text', content: '## Section\ncourt', heading_only: true, status: null },
     { id: 2, type: 'text', content: 'à voir', status: 'to_review' },
     { id: 3, type: 'text', content: 'commenté', status: 'to_review', remarks: [humain] },
     { id: 4, type: 'text', content: 'kept', status: 'kept' },

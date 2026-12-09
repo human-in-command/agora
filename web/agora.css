@@ -6827,6 +6827,7 @@ html.video-open, html.video-open body { overflow: hidden; overscroll-behavior: n
   padding: 10px 12px max(10px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
 .video-choice { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .video-choice.many { display: flex; align-items: center; flex-wrap: wrap; }
+.video-choice[hidden] { display: none; }
 .video-ch { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 38px;
   padding: 0 8px; border: 1px solid var(--line); border-radius: 8px;
   background: var(--panel); color: var(--muted); cursor: pointer; font-size: 13px; font-weight: 500; }
@@ -7418,6 +7419,8 @@ a.ref-link { color: var(--accent-2); }
 /* the status colour */
 .trv-sd { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--s); }
 .trv-sd.st-to_review, .trv-sd.st-archive { background: none; border: 1.6px solid var(--s); }
+/* a panel without choices: the place of the dot, empty */
+.trv-sd.st-none { background: none; }
 .trv-prog { height: 6px; border-radius: 6px; background: var(--line); overflow: hidden; display: flex; }
 .trv-prog i { display: block; height: 100%; background: var(--s); }
 .trv-num { font: 600 11px var(--mono); color: var(--muted); background: rgba(var(--bg-rgb),.92); border: 1px solid var(--line);

@@ -134,10 +134,11 @@ function button(cssClass, icon, label, onclick, text) {
  * browse (those of a document), `index`: the starting rank in this list; without `liste`,
  * the known images of the thread. `repondre: false` removes "Reply on this image".
  * `telecharger(image)`: a "Download" button for the shown image. `assemblage`: the bar under
- * the image: `choix` (the deck choices: `cle`, `libelle`, `raccourci`, `classe`),
+ * the image: `choix(bloc)` (the choices of the block: `cle`, `libelle`, `raccourci`,
+ * `classe`; none when it asks no decision),
  * `peutEcrire`, `libelleRemarques(n)`, `lire(bloc)` (the set status and the number of
  * remarks of the block), `note(bloc)` (the screen's last refusal), `decider(bloc, cle)` and
- * `remarquer(bloc, texte)` (the card actions), `touche(key)` (the shortcut → `{ statut }`);
+ * `remarquer(bloc, texte)` (the card actions), `touche(key, bloc)` (the shortcut → `{ statut }`);
  * block functions take the block of the shown image.
  */
 export function openImage(tid, attachment, load, opts = {}) {
@@ -214,15 +215,24 @@ export function openImage(tid, attachment, load, opts = {}) {
       input.style.height = `${input.scrollHeight + edge}px`;
     };
     const currentBlock = () => (list[i] || {}).bloc ?? null;
-    const buttons = (A.choix || []).map((c, idx, all) => {
-      const sc = viewerChoiceShortcut(c, idx, all);
-      const b = h('button', { class: `video-ch st-${c.classe || 'neutre'}`, type: 'button', dataset: { cle: c.cle },
-        'aria-pressed': 'false', title: `${c.libelle} (${sc})` },
-      h('span', { text: c.libelle }),
-      h('kbd', { class: 'video-ch-k', 'aria-hidden': 'true', text: sc }));
-      b.addEventListener('click', (ev) => { ev.stopPropagation(); decide(c.cle); });
-      return b;
-    });
+    // the buttons are those of the shown block: from one image to the next, the choices differ
+    const choiceRow = h('div', { class: 'video-choice', role: 'group', 'aria-label': tp('visio.decide_block_aria'), hidden: true });
+    let buttons = [];
+    const drawChoices = (bid) => {
+      buttons = A.choix(bid).map((c, idx, all) => {
+        const sc = viewerChoiceShortcut(c, idx, all);
+        const b = h('button', { class: `video-ch st-${c.classe || 'neutre'}`, type: 'button', dataset: { cle: c.cle },
+          'aria-pressed': 'false', title: `${c.libelle} (${sc})` },
+        h('span', { text: c.libelle }),
+        h('kbd', { class: 'video-ch-k', 'aria-hidden': 'true', text: sc }));
+        b.addEventListener('click', (ev) => { ev.stopPropagation(); decide(c.cle); });
+        return b;
+      });
+      clear(choiceRow).append(...buttons);
+      choiceRow.hidden = !buttons.length;
+      choiceRow.classList.toggle('many', buttons.length > 3);
+    };
+    let choicesOfBlock = null;
     let sendValue = false;
     const say = (m) => { err.textContent = m || ''; err.hidden = !m; };
     // the same send button as Agora's other bars: line icon + label, `btn primary`, inactive
@@ -298,6 +308,7 @@ export function openImage(tid, attachment, load, opts = {}) {
       const bid = currentBlock();
       if (bid === null) return;
       const e = A.lire(bid);
+      if (bid !== choicesOfBlock) { choicesOfBlock = bid; drawChoices(bid); }
       for (const b of buttons) {
         const on = e.statut === b.dataset.cle;
         b.classList.toggle('on', on);
@@ -378,7 +389,7 @@ export function openImage(tid, attachment, load, opts = {}) {
     paneButton.addEventListener('click', (ev) => { ev.stopPropagation(); fold(false); });
 
     const controls = h('div', { class: 'video-vo-controls' },
-      buttons.length ? h('div', { class: `video-choice${buttons.length > 3 ? ' many' : ''}`, role: 'group', 'aria-label': tp('visio.decide_block_aria') }, ...buttons) : null,
+      choiceRow,
       err,
       input,
       h('div', { class: 'video-rem' },
@@ -676,7 +687,8 @@ export function openImage(tid, attachment, load, opts = {}) {
         workshop.saisie.focus();
         return;
       }
-      const g = viewerKeyStroke(ev.key, A.choix) || (A.touche ? A.touche(ev.key) : null);
+      const bid = (list[i] || {}).bloc ?? null;
+      const g = bid === null ? null : viewerKeyStroke(ev.key, A.choix(bid)) || (A.touche ? A.touche(ev.key, bid) : null);
       if (g && g.statut) { ev.preventDefault(); workshop.decider(g.statut); return; }
     }
     if (ev.key === 'Tab') {

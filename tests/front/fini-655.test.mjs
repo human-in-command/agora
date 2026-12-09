@@ -61,7 +61,7 @@ cas('à trancher : les blocs archivés ne retiennent plus le bouton', () => {
 
 cas('à trancher : les en-têtes de section n’ont rien à trancher', () => {
   assert.deepEqual(T.doneForm(trancher,
-    [{ id: 1, type: 'text', content: '## Partie', status: 'to_review' }, texte(2, 'discarded')]),
+    [{ id: 1, type: 'text', content: '## Partie', heading_only: true, status: null }, texte(2, 'discarded')]),
     { forme: 'grand', reste: 0 });
 });
 

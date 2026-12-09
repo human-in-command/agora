@@ -40,13 +40,13 @@ test('les groupes : une section vivante coupe, une archivée reste dans le group
   assert.deepEqual(g.map((s) => s.blocs.map((b) => b.id)), [[1], [2, 3, 20, 4], [5]]);
   assert.equal(g[1].titre, 'Contexte');
   // a document to read: its live sections only; a Markdown heading stays text
-  const lire = [texte(1, '## Un titre\nCourt'), section(10, 'Contexte'), texte(2, 'Un')];
+  const lire = [texte(1, '## Un titre\nCourt', { heading_only: true }), section(10, 'Contexte'), texte(2, 'Un')];
   assert.deepEqual(T.sections(lire, T.isLiveSection).map((s) => s.entete && s.entete.id), [null, 10]);
   assert.deepEqual(T.sections(lire).map((s) => s.entete && s.entete.id), [1, 10]);
 });
 
 test('serveur d’avant v65 : rien à ranger, les en-têtes Markdown font les groupes comme aujourd’hui', () => {
-  const ancien = [{ id: 1, type: 'text', content: '## Titre\nCourt', status: 'to_review', version: 1 },
+  const ancien = [{ id: 1, type: 'text', content: '## Titre\nCourt', heading_only: true, status: null, version: 1 },
     { id: 2, type: 'text', content: 'Corps', status: 'to_review', version: 1 }];
   assert.equal(T.fileable({ blocks: ancien }), false);
   assert.equal(T.fileable(null), false);
@@ -127,6 +127,6 @@ test('section blocks support reading passage selection and highlights without de
   assert.match(selFn, /trv-sect-tx/);
   // paintPassages must inspect section .doc-body too
   assert.match(marginSrc, /:scope > \.trv-section-c > \.trv-sect-tx > \.doc-body/);
-  // section blocks still have no decision verdicts
-  assert.match(screenSrc, /choix:\s*!reading\(\)\s*&&\s*!isNatureReading\(\)\s*&&\s*!isSection\(b\)/);
+  // the viewer offers the choices of the shown block: none for a section
+  assert.match(screenSrc, /choix: \(id\) => blockChoices\(block\(id\)\)/);
 });
