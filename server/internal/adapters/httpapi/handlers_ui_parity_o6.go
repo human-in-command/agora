@@ -69,7 +69,6 @@ func (rt *Router) registerUIParityO6Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v3/ui/organizations/{org_id}/invitations", rt.handleUICreateInvitation)
 	mux.HandleFunc("POST /api/v3/ui/organizations/{org_id}/invitations/{invitation_id}/revoke", rt.handleUIRevokeInvitation)
 	mux.HandleFunc("POST /api/v3/ui/organizations/{org_id}/teams", rt.handleUICreateTeam)
-	mux.HandleFunc("PUT /api/v3/ui/teams/{team_id}/context-tags", rt.handleUISetTeamContextTags)
 	mux.HandleFunc("DELETE /api/v3/ui/teams/{team_id}", rt.handleUIDeleteTeam)
 	mux.HandleFunc("POST /api/v3/ui/teams/{team_id}/members", rt.handleUIAddTeamMember)
 	mux.HandleFunc("DELETE /api/v3/ui/teams/{team_id}/members/{login}", rt.handleUIRemoveTeamMember)
@@ -2918,104 +2917,6 @@ func (rt *Router) handleUICreateTeam(w http.ResponseWriter, r *http.Request) {
 		"context_tags":    []string{},
 	})
 }
-
-func (rt *Router) handleUISetTeamContextTags(w http.ResponseWriter, r *http.Request) {
-	actor, err := rt.requireUIOperator(r)
-	if err != nil {
-		WriteError(w, r, rt.deps.Logger, err)
-		return
-	}
-	tc := rt.teamContexts()
-	if tc == nil {
-		WriteError(w, r, rt.deps.Logger, fmt.Errorf("team context repository not configured"))
-		return
-	}
-	teamID, err := parsePositiveID(r.PathValue("team_id"), "team_id")
-	if err != nil {
-		WriteError(w, r, rt.deps.Logger, err)
-		return
-	}
-	var body struct {
-		ContextTags []string `json:"context_tags"`
-	}
-	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
-		WriteError(w, r, rt.deps.Logger, err)
-		return
-	}
-
-	team, err := tc.GetTeamContextSummary(r.Context(), teamID)
-	if err != nil {
-		if errors.Is(err, domain.ErrNotFound) {
-			WriteError(w, r, rt.deps.Logger, domain.NotFound(
-				apiv3.CodeUnknownTeam,
-				"No team with this ID.",
-				"Reload the Teams screen.",
-			))
-			return
-		}
-		WriteError(w, r, rt.deps.Logger, err)
-		return
-	}
-
-	rights, err := rt.loadOrgRights(r.Context(), actor.UserID, team.OrganizationID)
-	if err != nil {
-		WriteError(w, r, rt.deps.Logger, err)
-		return
-	}
-	if !rights.seesOrg() {
-		WriteError(w, r, rt.deps.Logger, domain.NotFound(
-			apiv3.CodeUnknownTeam,
-			"No team with this ID.",
-			"Reload the Teams screen.",
-		))
-		return
-	}
-	if !rights.isManager() {
-		WriteError(w, r, rt.deps.Logger, errNotOrgAdmin())
-		return
-	}
-	if ref := domain.CheckHumanOperatorOnly(
-		actor,
-		apiv3.CodeNotOperator,
-		"Only the human operator can tag a team.",
-		"Use the web interface to set team tags.",
-	); ref != nil {
-		WriteError(w, r, rt.deps.Logger, ref)
-		return
-	}
-
-	clean, ok := domain.NormalizeContextTags(body.ContextTags)
-	if !ok {
-		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
-			apiv3.CodeInvalidField,
-			`context_tags may only contain "work" and "personal".`,
-			`Send a subset of ["work", "personal"].`,
-		))
-		return
-	}
-
-	updated, err := tc.UpdateTeamContextTags(r.Context(), teamID, actor.UserID, clean, rt.deps.Clock.Now().UTC())
-	if err != nil {
-		if errors.Is(err, domain.ErrNotFound) {
-			WriteError(w, r, rt.deps.Logger, domain.NotFound(
-				apiv3.CodeUnknownTeam,
-				"No team with this ID.",
-				"Reload the Teams screen.",
-			))
-			return
-		}
-		WriteError(w, r, rt.deps.Logger, err)
-		return
-	}
-
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"id":              updated.ID,
-		"name":            updated.Name,
-		"organization_id": updated.OrganizationID,
-		"context_tags":    nonNilContextTags(updated.ContextTags),
-	})
-}
-
 func (rt *Router) handleUIDeleteTeam(w http.ResponseWriter, r *http.Request) {
 	actor, err := rt.requireUIOperator(r)
 	if err != nil {

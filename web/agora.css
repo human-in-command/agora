@@ -9764,7 +9764,7 @@ a.docs-g-t:hover { color: var(--accent-2); }
 /* Points. */
 :root[data-palette="editorial"] .pt-copt.reco .pt-k,
 :root[data-palette="editorial"] .tag.humain,
-:root[data-palette="editorial"] .top .nav .tab .badge:not(.plus-badge):not(.ctx-other),
+:root[data-palette="editorial"] .top .nav .tab .badge:not(.plus-badge),
 :root[data-palette="editorial"] .pl-dot.is-open,
 :root[data-palette="editorial"] .pl-dot.is-warm { background: var(--or-jonc); border-color: transparent; color: var(--on-accent); box-shadow: none; }
 /* One corner radius everywhere in the Editorial theme; circles and pills keep their shape. */
@@ -9904,13 +9904,13 @@ a.docs-g-t:hover { color: var(--accent-2); }
   box-shadow: 0 30px 80px -55px rgba(var(--or-rgb),.25);
 }
 :root[data-theme="sombre"][data-palette="editorial"] #app :is(.pt-card, .pt-pinv-card)::before { display: none; }
-:root[data-theme="sombre"][data-palette="editorial"] #app :is(.top .nav .tab .badge:not(.plus-badge):not(.ctx-other), .pt-copt.reco .pt-k, .tag.qtag, .doc-sign.trancher, .doc-sign.pourtoi, .ppl-you-pill, .tag.humain) {
+:root[data-theme="sombre"][data-palette="editorial"] #app :is(.top .nav .tab .badge:not(.plus-badge), .pt-copt.reco .pt-k, .tag.qtag, .doc-sign.trancher, .doc-sign.pourtoi, .ppl-you-pill, .tag.humain) {
   border: 1.5px solid transparent;
   background: linear-gradient(var(--ed-ring-bg), var(--ed-ring-bg)) padding-box, var(--or-anneau) border-box;
   color: var(--or-1); -webkit-text-fill-color: var(--or-1);
   box-shadow: var(--ed-ring-shadow);
 }
-:root[data-theme="sombre"][data-palette="editorial"] #app .top .nav .tab .badge:not(.plus-badge):not(.ctx-other) {
+:root[data-theme="sombre"][data-palette="editorial"] #app .top .nav .tab .badge:not(.plus-badge) {
   font-size: 10.5px; font-weight: 600; min-width: 19px; height: 19px; line-height: 16px; padding: 0 4px; border-radius: 99px;
 }
 :root[data-theme="sombre"][data-palette="editorial"] #app :is(.msg.request .msg-body, #thread-main .thread-stream .msg.request > .msg-body, .pt-q.pt-q-thread) {

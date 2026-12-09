@@ -26,8 +26,6 @@
  */
 
 import { localizeServerText, tp } from './i18n-pure.js';
-import { currentContextFilter } from './context-filter.js';
-import { matchesContextFilter } from './context-filter-pure.js';
 import { api, clear, errorBox, h, hasRepo, HUMAN_TYPE, navigate, doSessionName, toolName } from './core.js';
 import { lengthWarning } from './composer.js';
 import { working } from './activity.js';
@@ -40,7 +38,6 @@ import {
   agentName, toApproveNote, toolOrder, offeredTools, launchSentence, toolQuota,
   missingRefusal, regroupModelsByBase, noSessionFold, modelDescriptionSummary,
   autoLaunchRole, splitSessionsByRepo, listText, footerText, pickerKey,
-  filterOffersByContext,
 } from './machines-pure.js';
 import { modelSelectionRoleCards, modelSelectionAccountSummary, modelSelectionRoleName } from './model-selection-pure.js';
 
@@ -1472,8 +1469,9 @@ export function participantsWindow(opts) {
       if (!chosenDoor && !rawActive.length) door = 'sessions';
     }
 
-    const keepRepo = opts.depotInitial || (inheritedPlace && inheritedPlace.depot) || '';
-    offers = filterOffersByContext(rawActive, currentContextFilter(), keepRepo);
+    // The Work / Personal filter applies on the server (`/ui/launch` keeps the prefilled
+    // repository; a thread's own launch read is never filtered).
+    offers = rawActive;
     byName = repoIndex(offers);
 
     const prefMach = (inheritedPlace && inheritedPlace.machine) || opts.machineInitiale || '';
@@ -1518,12 +1516,9 @@ export function participantsWindow(opts) {
     const me = p.me && p.me.login;
     const teams = [];
     teamNames.clear();
-    const ctxFilter = currentContextFilter();
     for (const o of p.organizations || []) {
       for (const t of o.teams || []) {
         if ((t.members || []).includes(me)) {
-          const explicit = opts.teamId != null && String(t.id) === String(opts.teamId);
-          if (!explicit && !matchesContextFilter(t.context_tags, ctxFilter)) continue;
           const displayName = t.is_default && t.name === 'Général' ? tp('people.team_general') : t.name;
           teams.push({ id: t.id, nom: `${o.name} › ${displayName}`, displayName, general: !!t.is_default });
           teamNames.set(String(t.id), displayName);
@@ -1845,7 +1840,8 @@ export function openNewThread(extra = {}) {
     teamId: extra.teamId ?? null,
     lignes: extra.lignes || null,
     candidats: () => api('GET', '/api/v3/ui/candidates'),
-    lancement: () => api('GET', '/api/v3/ui/launch').catch(() => null),
+    lancement: () => api('GET', extra.depotInitial
+      ? `/api/v3/ui/launch?keep_repo=${encodeURIComponent(extra.depotInitial)}` : '/api/v3/ui/launch').catch(() => null),
     apresCreation: (view, refused) => {
       if (refused.length) {
         resumeAdd(view.id, refused, refused.every((r) => r.approbation)

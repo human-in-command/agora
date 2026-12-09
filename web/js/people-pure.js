@@ -3,7 +3,6 @@
  * No DOM access: tested directly under Node.
  */
 
-import { isFiltering, matchesContextFilter } from './context-filter-pure.js';
 
 export const PEOPLE_TABS = Object.freeze(['teams', 'members']);
 
@@ -137,81 +136,3 @@ export function canDeleteTeam(org, team) {
   return teamThreadCount(team) === 0;
 }
 
-/**
- * Filters an organization's teams, members (including guests) and invitations under the
- * active Work / Personal context filter:
- * - teams labelled only for the other context are hidden;
- * - members and guests who belong ONLY to hidden teams are hidden (always keeps `is_me`
- *   and members not assigned to any team);
- * - invitations targeting a hidden team are hidden.
- * Returns `{ org, hiddenTeams, hiddenMembers }` without mutating `org`.
- */
-export function filterOrgByContext(org, filter) {
-  if (!org || !isFiltering(filter)) {
-    return { org, hiddenTeams: 0, hiddenMembers: 0 };
-  }
-  const rawTeams = Array.isArray(org.teams) ? org.teams : [];
-  const visibleTeams = [];
-  const hiddenTeamsList = [];
-  const hiddenTeamIds = new Set();
-  const hiddenTeamNames = new Set();
-  const inVisibleTeam = new Set();
-  const inHiddenTeam = new Set();
-
-  for (const team of rawTeams) {
-    if (!team) continue;
-    if (matchesContextFilter(team.context_tags, filter)) {
-      visibleTeams.push(team);
-      for (const login of team.members || []) inVisibleTeam.add(login);
-    } else {
-      hiddenTeamsList.push(team);
-      if (team.id != null) hiddenTeamIds.add(Number(team.id));
-      if (team.name) hiddenTeamNames.add(team.name);
-      for (const login of team.members || []) inHiddenTeam.add(login);
-    }
-  }
-
-  const rawMembers = Array.isArray(org.members) ? org.members : [];
-  const visibleMembers = rawMembers.filter((m) => {
-    if (!m) return false;
-    if (m.is_me) return true;
-    if (inHiddenTeam.has(m.login) && !inVisibleTeam.has(m.login)) return false;
-    return true;
-  });
-
-  const rawInvitations = Array.isArray(org.invitations) ? org.invitations : [];
-  const visibleInvitations = rawInvitations.filter((inv) => {
-    if (!inv) return false;
-    if (inv.team_id != null && hiddenTeamIds.has(Number(inv.team_id))) return false;
-    if (inv.team_id == null && inv.team && hiddenTeamNames.has(inv.team)) return false;
-    return true;
-  });
-
-  const hiddenTeams = hiddenTeamsList.length;
-  const hiddenMembers = rawMembers.length - visibleMembers.length;
-  if (hiddenTeams === 0 && hiddenMembers === 0 && visibleInvitations.length === rawInvitations.length) {
-    return { org, hiddenTeams: 0, hiddenMembers: 0 };
-  }
-  return {
-    org: {
-      ...org,
-      teams: visibleTeams,
-      members: visibleMembers,
-      invitations: visibleInvitations,
-    },
-    hiddenTeams,
-    hiddenMembers,
-  };
-}
-
-/**
- * Formats the header suffix counting teams and members hidden by the active context filter.
- * Returns '' when nothing is hidden.
- */
-export function formatHiddenPeopleNote(hiddenTeams, hiddenMembers, modeLabel, tn, tp) {
-  const parts = [];
-  if (hiddenTeams > 0) parts.push(tn('people.context_hidden_teams', hiddenTeams));
-  if (hiddenMembers > 0) parts.push(tn('people.context_hidden_members', hiddenMembers));
-  if (!parts.length) return '';
-  return ` · ${parts.join(', ')} (${tp('people.context_hidden_filter', { mode: modeLabel })})`;
-}

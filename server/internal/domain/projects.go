@@ -181,6 +181,28 @@ func ContextVisible(tags []string, mode string) bool {
 	return !known
 }
 
+// TeamContextVisible reports whether a team stays under the Work / Personal filter `mode`. A
+// team carries no tag of its own: it is judged on its threads (closed ones included, whose
+// tags then come from their history) and on the availabilities of the user's own agents. It
+// stays while one of them is visible (`ContextVisible`), and disappears when all of them are
+// hidden. A team with neither stays everywhere, like an untagged project.
+func TeamContextVisible(threadTags, availabilityTags [][]string, mode string) bool {
+	if mode == ContextModeAll || len(threadTags)+len(availabilityTags) == 0 {
+		return true
+	}
+	for _, tags := range threadTags {
+		if ContextVisible(tags, mode) {
+			return true
+		}
+	}
+	for _, tags := range availabilityTags {
+		if ContextVisible(tags, mode) {
+			return true
+		}
+	}
+	return false
+}
+
 // MergeContextTags computes the sorted union of valid work/personal tags when one
 // repository is merged into another, so absorbing a tagged repository never drops its
 // classification and an untagged repository never erases the other's tags.

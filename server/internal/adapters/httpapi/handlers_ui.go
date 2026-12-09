@@ -2324,6 +2324,11 @@ func (rt *Router) handleUIPeople(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	contextMode, err := contextModeParam(r)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
 	orgs := make([]map[string]any, 0)
 	var mePayload any
 	if rt.deps.UI != nil {
@@ -2342,6 +2347,10 @@ func (rt *Router) handleUIPeople(w http.ResponseWriter, r *http.Request) {
 		if peopleErr != nil {
 			WriteError(w, r, rt.deps.Logger, fmt.Errorf("load people organizations: %w", peopleErr))
 			return
+		}
+		// The Work / Personal filter: teams follow their threads and availabilities.
+		if contextMode != domain.ContextModeAll {
+			filterPeopleByContext(orgs, rt.teamsVisibleUnder(r.Context(), actor.UserID, peopleTeamIDs(orgs), contextMode))
 		}
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{
@@ -3185,7 +3194,11 @@ func (rt *Router) handleUIOverview(w http.ResponseWriter, r *http.Request) {
 	windowHours := windowH
 	defer func() { timer.logWindowIfSlow(rt.deps.Logger, "GET /api/v3/ui/overview", windowHours) }()
 	payload := rt.buildUIOverviewJSON(r.Context(), actor, windowH)
-	filterOverviewByContext(payload, contextMode)
+	var teamVisible map[int64]bool
+	if contextMode != domain.ContextModeAll {
+		teamVisible = rt.teamsVisibleUnder(r.Context(), actor.UserID, overviewTeamIDs(payload), contextMode)
+	}
+	filterOverviewByContext(payload, contextMode, teamVisible)
 	timer.mark("assemble")
 	WriteJSON(w, http.StatusOK, payload)
 	timer.mark("write_json")

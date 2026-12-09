@@ -705,3 +705,28 @@ func TestContextVisible(t *testing.T) {
 		}
 	}
 }
+
+func TestTeamContextVisible(t *testing.T) {
+	work, personal, both, none := []string{"work"}, []string{"personal"}, []string{"personal", "work"}, []string{}
+	cases := []struct {
+		name           string
+		threads, avail [][]string
+		mode           string
+		want           bool
+	}{
+		{"no filter", [][]string{personal}, nil, ContextModeAll, true},
+		{"empty team stays everywhere", nil, nil, ContextModeWork, true},
+		{"one visible thread among hidden ones", [][]string{personal, work}, nil, ContextModeWork, true},
+		{"every thread hidden, no availability", [][]string{personal, personal}, nil, ContextModeWork, false},
+		{"every thread hidden, a visible availability", [][]string{personal}, [][]string{work}, ContextModeWork, true},
+		{"only availabilities, all hidden", nil, [][]string{personal}, ContextModeWork, false},
+		{"an untagged thread is visible", [][]string{personal, none}, nil, ContextModeWork, true},
+		{"a dual-tagged availability is visible", [][]string{personal}, [][]string{both}, ContextModeWork, true},
+		{"personal mode, work-only team", [][]string{work}, [][]string{work}, ContextModePersonal, false},
+	}
+	for _, c := range cases {
+		if got := TeamContextVisible(c.threads, c.avail, c.mode); got != c.want {
+			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
+		}
+	}
+}

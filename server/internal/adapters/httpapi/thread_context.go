@@ -57,12 +57,20 @@ type threadContext struct {
 // question addressed to them, the same rule as "For you") and whether the human set an
 // active wake-up there: the interface never hides such a thread.
 func (rt *Router) loadThreadContexts(ctx context.Context, userID int64, threadIDs []int64) map[int64]threadContext {
+	if rt.deps.DB == nil || userID <= 0 || len(threadIDs) == 0 {
+		return make(map[int64]threadContext)
+	}
+	return rt.loadThreadContextsWith(ctx, userID, threadIDs, rt.loadProjectIndex(ctx, userID))
+}
+
+// loadThreadContextsWith is loadThreadContexts with a project index the caller already built
+// for this request.
+func (rt *Router) loadThreadContextsWith(ctx context.Context, userID int64, threadIDs []int64, idx *domain.ProjectIndex) map[int64]threadContext {
 	out := make(map[int64]threadContext, len(threadIDs))
 	if rt.deps.DB == nil || userID <= 0 || len(threadIDs) == 0 {
 		return out
 	}
 
-	idx := rt.loadProjectIndex(ctx, userID)
 	currentProjects := make(map[int64][]domain.ProjectIndexRepo)
 	historyProjects := make(map[int64][]domain.ProjectIndexRepo)
 	hasCurrent := make(map[int64]bool)

@@ -27,7 +27,6 @@
 
 import { tn, tp } from './i18n-pure.js';
 import { groupByScope, prevails, scopeLabel } from './plan-metering.js';
-import { isFiltering, matchesContextFilter } from './context-filter-pure.js';
 
 /** Groups an account's quota rows by scope, each with its localized label. */
 export function accountQuotaScopes(quotas) {
@@ -1380,34 +1379,5 @@ export function toolQuota(accounts, tool, machineName = '') {
   const fmt = (n) => Math.round(Number(n) * 10) / 10;
   const text = retainedOnes.map((q) => `${windowName[q.window] || q.window} ${fmt(q.utilization)}\u00a0%`).join(' · ');
   return { texte: text, niveau: tier };
-}
-
-/**
- * Filters launch offers' repository lists under the Work / Personal context filter.
- * `keepRepo` preserves an explicit repository (e.g. inherited from an already-open thread
- * or prefilled from a project card).
- */
-export function filterOffersByContext(offers, filter, keepRepo = '') {
-  const list = Array.isArray(offers) ? offers : [];
-  if (!isFiltering(filter)) return list;
-  const keep = (item) => {
-    if (!item || typeof item !== 'object') return true;
-    if (keepRepo && item.name === keepRepo) return true;
-    return matchesContextFilter(item.context_tags, filter);
-  };
-  return list.map((o) => {
-    if (!o) return o;
-    const hasDetails = Array.isArray(o.repository_details);
-    const details = hasDetails ? o.repository_details.filter(keep) : undefined;
-    const keptNames = hasDetails ? new Set(details.map((d) => d && d.name).filter(Boolean)) : null;
-    const repos = Array.isArray(o.repositories)
-      ? o.repositories.filter((item) => {
-        if (item && typeof item === 'object') return keep(item);
-        if (keptNames) return keptNames.has(item);
-        return true;
-      })
-      : o.repositories;
-    return hasDetails ? { ...o, repository_details: details, repositories: repos } : { ...o, repositories: repos };
-  });
 }
 

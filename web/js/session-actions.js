@@ -19,8 +19,7 @@
  */
 
 import { $, all, api, clear, errorBox, h, navigate, doSessionName, toolName } from './core.js';
-import { filterThreads, unfilteredPath } from './context-filter-pure.js';
-import { currentContextFilter } from './context-filter.js';
+import { unfilteredPath } from './context-filter-pure.js';
 import { openNewThread } from './participant-picker.js';
 import { EFFORT_MAX, sortThreadsByRepo } from './machines-pure.js';
 import { tn, tp } from './i18n-pure.js';
@@ -524,7 +523,8 @@ export function handoffStrip(s, o) {
     fermer: o.fermer, apres: o.apres,
   });
 
-  api('GET', '/api/v3/ui/launch').then((d) => {
+  // A handoff is an action on this session: its offers are never filtered.
+  api('GET', unfilteredPath('/api/v3/ui/launch')).then((d) => {
     offers = sessionHandoffOffers(d && d.offers, s);
     if (offers.length) {
       clear(toolSel);
@@ -681,7 +681,8 @@ export function threadAAddStrip(s, o) {
   });
   const go = $('.gs-strip-act .btn:last-child', b);
   serverOpenThreads().then((threadList) => {
-    const threads = filterThreads(addableThreads(threadList, s), currentContextFilter(), null).shown;
+    // The open threads come filtered by the server (Work / Personal).
+    const threads = addableThreads(threadList, s);
     if (!threads.length) {
       clear(list).appendChild(h('span', { class: 'faint', text: tp('gs.no_other_thread') }));
       return;
