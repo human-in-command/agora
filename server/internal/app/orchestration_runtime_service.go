@@ -1365,11 +1365,9 @@ func (s *OrchestrationService) GetConnectorConfig(ctx context.Context, actor dom
 		Installations: installations,
 	}
 
-	hashLines := make([]string, 0, len(choices))
 	for _, c := range domain.AlignChoiceSpellings(choices) {
 		state := normalizeChoiceState(c.State)
 		kind := normalizeChoiceKind(c.Kind)
-		hashLines = append(hashLines, kind+"|"+c.Key+"|"+state)
 		switch kind {
 		case "tool":
 			view.Tools[c.Key] = state
@@ -1384,10 +1382,23 @@ func (s *OrchestrationService) GetConnectorConfig(ctx context.Context, actor dom
 		}
 	}
 	view.Folders = mergeConfirmedRepositoryFolders(folders, choices)
-	sort.Strings(hashLines)
-	sum := sha256.Sum256([]byte(strings.Join(hashLines, "\n")))
-	view.Version = hex.EncodeToString(sum[:8])
+	view.Version = connectorConfigVersion(choices)
 	return view, nil
+}
+
+// connectorConfigVersion identifies the choices of one machine. It depends on
+// their content alone, so it survives a server restart and a choice written
+// again unchanged; GET /api/v3/connector/config and GET
+// /api/v3/connector/actions must both serve it, or a connector would reread
+// its configuration at every poll.
+func connectorConfigVersion(choices []domain.InventoryChoice) string {
+	lines := make([]string, 0, len(choices))
+	for _, c := range domain.AlignChoiceSpellings(choices) {
+		lines = append(lines, normalizeChoiceKind(c.Kind)+"|"+c.Key+"|"+normalizeChoiceState(c.State))
+	}
+	sort.Strings(lines)
+	sum := sha256.Sum256([]byte(strings.Join(lines, "\n")))
+	return hex.EncodeToString(sum[:8])
 }
 
 // GetConnectorFolders returns recent working directories observed on the machine
@@ -1532,10 +1543,17 @@ func (s *OrchestrationService) PutConnectorChoices(ctx context.Context, actor do
 		return ConnectorConfigView{}, err
 	}
 
-	s.publishMachineWake(ctx, actor.MachineID, "config.updated", map[string]any{
-		"machine_id": actor.MachineID,
-	})
+	s.NotifyMachineConfigChanged(ctx, actor.MachineID)
 	return s.GetConnectorConfig(ctx, actor)
+}
+
+// NotifyMachineConfigChanged wakes the waiting connector of a machine after a
+// write to its inventory choices. Every writer of inventory_choices calls it,
+// once the write is committed.
+func (s *OrchestrationService) NotifyMachineConfigChanged(ctx context.Context, machineID int64) {
+	s.publishMachineWake(ctx, machineID, "config.updated", map[string]any{
+		"machine_id": machineID,
+	})
 }
 
 // ConnectorSessionMetricInput holds one session's metrics from PUT /api/v3/connector/sessions/metrics.

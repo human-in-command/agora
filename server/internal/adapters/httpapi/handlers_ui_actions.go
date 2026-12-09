@@ -3254,6 +3254,9 @@ func (rt *Router) handleUISetMachineChoice(w http.ResponseWriter, r *http.Reques
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("upsert inventory choice: %w", err))
 		return
 	}
+	if rt.deps.Orchestration != nil {
+		rt.deps.Orchestration.NotifyMachineConfigChanged(r.Context(), machineID)
+	}
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"machine":    strings.TrimSpace(body.Machine),
 		"kind":       kind,

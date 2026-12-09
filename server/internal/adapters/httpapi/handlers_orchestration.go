@@ -1329,19 +1329,24 @@ func (rt *Router) handleConnectorActions(w http.ResponseWriter, r *http.Request)
 	// Long-poll endpoint: exempt from the server's default HTTP write deadline.
 	_ = DisableWriteDeadline(w)
 
-	actions, err := rt.deps.Orchestration.WaitConnectorActions(r.Context(), actor, waitDur)
+	res, err := rt.deps.Orchestration.WaitConnectorActions(r.Context(), actor, r.URL.Query().Get("configuration"), waitDur)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	items := make([]map[string]any, 0, len(actions))
-	for _, a := range actions {
+	items := make([]map[string]any, 0, len(res.Actions))
+	for _, a := range res.Actions {
 		items = append(items, rt.connectorActionToJSON(r.Context(), a))
 	}
 	resp := map[string]any{
 		"actions":     items,
 		"items":       items,
 		"server_time": rt.deps.Clock.Now().UTC().Format(time.RFC3339Nano),
+	}
+	// A connector rereads its configuration when this differs from the version
+	// it last read.
+	if res.ConfigVersion != "" {
+		resp["configuration"] = res.ConfigVersion
 	}
 	if sv := rt.servedVersionForMachine(actor.MachineName); sv != "" {
 		resp["served_version"] = sv
