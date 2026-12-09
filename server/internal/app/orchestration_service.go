@@ -1084,10 +1084,21 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 	}, nil
 }
 
-// WaitConnectorActions implements event-driven long-polling for GET /api/v3/connector/actions.
-func (s *OrchestrationService) WaitConnectorActions(ctx context.Context, actor domain.Actor, wait time.Duration) ([]domain.Action, error) {
+// ConnectorActionsResult is the outcome of one GET /api/v3/connector/actions poll.
+type ConnectorActionsResult struct {
+	Actions []domain.Action
+	// ConfigVersion is the version of the polling machine's own configuration
+	// (see ConnectorConfigView.Version); empty when it could not be read.
+	ConfigVersion string
+}
+
+// WaitConnectorActions implements event-driven long-polling for GET
+// /api/v3/connector/actions. knownConfig is the configuration version the
+// connector last read: the poll ends as soon as the machine's version differs
+// from it, without waiting for an action.
+func (s *OrchestrationService) WaitConnectorActions(ctx context.Context, actor domain.Actor, knownConfig string, wait time.Duration) (ConnectorActionsResult, error) {
 	if actor.Kind != domain.ActorMachine || actor.MachineID <= 0 {
-		return nil, domain.Forbidden(
+		return ConnectorActionsResult{}, domain.Forbidden(
 			apiv3.CodeConnectorOnly,
 			"Only enrolled machine connectors may poll connector actions.",
 			"Authenticate with a machine X-Agora-Token.",
@@ -1100,24 +1111,32 @@ func (s *OrchestrationService) WaitConnectorActions(ctx context.Context, actor d
 		wait = 55 * time.Second
 	}
 
-	actions, err := s.claimMachineActions(ctx, actor, 20)
+	res, err := s.pollMachineActions(ctx, actor)
 	if err != nil {
-		return nil, err
+		return ConnectorActionsResult{}, err
 	}
-	if len(actions) > 0 || wait == 0 || s.bus == nil {
-		return actions, nil
+	if knownConfig == "" {
+		// The connector holds no version to compare with: only a change made
+		// during this poll wakes it, otherwise it would never wait.
+		knownConfig = res.ConfigVersion
+	}
+	ready := func(r ConnectorActionsResult) bool {
+		return len(r.Actions) > 0 || (r.ConfigVersion != "" && r.ConfigVersion != knownConfig)
+	}
+	if ready(res) || wait == 0 || s.bus == nil {
+		return res, nil
 	}
 
 	sub, err := s.bus.Subscribe(ctx, actionChannel(actor.MachineID))
 	if err != nil {
-		return nil, fmt.Errorf("subscribe to machine action channel: %w", err)
+		return ConnectorActionsResult{}, fmt.Errorf("subscribe to machine action channel: %w", err)
 	}
 	defer func() { _ = sub.Close() }()
 
 	// Re-check after subscribing to close the race window between initial claim and subscribe.
-	actions, err = s.claimMachineActions(ctx, actor, 20)
-	if err != nil || len(actions) > 0 {
-		return actions, err
+	res, err = s.pollMachineActions(ctx, actor)
+	if err != nil || ready(res) {
+		return res, err
 	}
 
 	timer := time.NewTimer(wait)
@@ -1126,22 +1145,34 @@ func (s *OrchestrationService) WaitConnectorActions(ctx context.Context, actor d
 	for {
 		select {
 		case <-ctx.Done():
-			return []domain.Action{}, nil
+			return res, nil
 		case <-timer.C:
-			return []domain.Action{}, nil
+			return res, nil
 		case _, ok := <-sub.Events():
 			if !ok {
-				return []domain.Action{}, nil
+				return res, nil
 			}
-			actions, err = s.claimMachineActions(ctx, actor, 20)
-			if err != nil {
-				return nil, err
-			}
-			if len(actions) > 0 {
-				return actions, nil
+			res, err = s.pollMachineActions(ctx, actor)
+			if err != nil || ready(res) {
+				return res, err
 			}
 		}
 	}
+}
+
+// pollMachineActions claims the machine's actions and reads its configuration
+// version. Claimed actions are never lost to a failed version read: the version
+// is then left empty and the next poll carries it.
+func (s *OrchestrationService) pollMachineActions(ctx context.Context, actor domain.Actor) (ConnectorActionsResult, error) {
+	actions, err := s.claimMachineActions(ctx, actor, 20)
+	if err != nil {
+		return ConnectorActionsResult{}, err
+	}
+	res := ConnectorActionsResult{Actions: actions}
+	if choices, err := s.repo.ListInventoryChoicesByMachine(ctx, actor.MachineID); err == nil {
+		res.ConfigVersion = connectorConfigVersion(choices)
+	}
+	return res, nil
 }
 
 // WaitConnectorEvents implements event-driven long-polling for POST /api/v3/connector/wait.

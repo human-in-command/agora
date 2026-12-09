@@ -226,12 +226,12 @@ func TestOrchestrationIntegrationEndToEnd(t *testing.T) {
 	waitCh := make(chan []domain.Action, 1)
 	waitErrCh := make(chan error, 1)
 	go func() {
-		acts, wErr := orchSvc.WaitConnectorActions(waitCtx, machineActor, 4*time.Second)
+		res, wErr := orchSvc.WaitConnectorActions(waitCtx, machineActor, "", 4*time.Second)
 		if wErr != nil {
 			waitErrCh <- wErr
 			return
 		}
-		waitCh <- acts
+		waitCh <- res.Actions
 	}()
 
 	// Give subscriber a brief moment to attach before publishing.
