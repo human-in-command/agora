@@ -1090,6 +1090,17 @@ export function resolveCompassSlots(slots, gap = 0, defaultStart = 0) {
 }
 
 /**
+ * The ring of the people of teams around `myCircleR`: `{ satR, rIn, orbitR }`, the radius of
+ * their circles (up to `maxAgents` sessions in one), the inner edge of the team quarters and
+ * the radius of the ring.
+ */
+function teamRing(myCircleR, maxAgents = 0) {
+  const satR = Math.max(82, 72 + Math.min(4, maxAgents) * 10);
+  const rIn = myCircleR + 28;
+  return { satR, rIn, orbitR: Math.max(rIn + satR + 26, myCircleR * 1.55) };
+}
+
+/**
  * Pure perimeter layout for multi-person sharing (Team Quarters & Per-Person Satellite
  * Circles):
  * - My own islands stay inside `myCircleR`;
@@ -1125,9 +1136,7 @@ export function layoutB2Perimeter(myCircleR, sharing, extSessions = [], targets 
     if (k) extCountByOwner.set(k, (extCountByOwner.get(k) || 0) + 1);
   }
   const maxAgents = Math.max(0, ...extCountByOwner.values());
-  const satR = Math.max(82, 72 + Math.min(4, maxAgents) * 10);
-  const rIn = myCircleR + 28;
-  const baseOrbitR = Math.max(rIn + satR + 26, myCircleR * 1.55);
+  const { satR, rIn, orbitR: baseOrbitR } = teamRing(myCircleR, maxAgents);
 
   const sectorGap = 0.24;
   const topGap = 0.30;
@@ -1645,15 +1654,14 @@ export function layoutG5(entry, settings = G5) {
 
   // Compute B2 perimeter (team quarters, satellite circles, outer org ring) when sharing is active.
   let b2 = null;
+  const myExtent = O.length
+    ? Math.max(...O.map((island) => Math.hypot(island.x, island.z) + island.R))
+    : r.coeur + r.rayonMin;
+  const myCircleR = Math.max(myExtent + 28, r.coeur + 72);
   const satByName = new Map();
   const satById = new Map();
   const quarterById = new Map();
   if (b2Active) {
-    const myExtent = O.length
-      ? Math.max(...O.map((island) => Math.hypot(island.x, island.z) + island.R))
-      : r.coeur + r.rayonMin;
-    const myCircleR = Math.max(myExtent + 28, r.coeur + 72);
-
     // Compute circular barycenter target angles for each peer and team from shared threads.
     const teammatePeersByThread = new Map();
     for (const h of entry.humains || []) {
@@ -1820,8 +1828,8 @@ export function layoutG5(entry, settings = G5) {
   // the human, at the center of the crown, under the thread floor (several: side by side)
   const hums = entry.humains || [];
   const posH = new Map();
-  // gateway guests, at the same level (placed lower, once threads are placed: they gravitate
-  // near their threads).
+  // gateway guests, at the same level (placed lower, once threads are placed: on a ring, in
+  // the direction of their threads).
   const truthy = hums.filter((x) => !x.invite && !x.teammate);
   const guests = hums.filter((x) => x.invite && !x.teammate);
   const peers = hums.filter((x) => x.teammate);
@@ -1833,9 +1841,6 @@ export function layoutG5(entry, settings = G5) {
       const sat = satById.get(p.id) || satByName.get(normKey(p.peerName)) || satByName.get(normKey(p.id.replace(/^h:/, '')));
       if (sat) posH.set(p.id, { x: sat.x, y: r.hautHumain, z: sat.z });
     }
-  } else {
-    // Non-B2 fallback: teammates behave like guests.
-    guests.push(...peers);
   }
 
   // the thread floor
@@ -1902,7 +1907,7 @@ export function layoutG5(entry, settings = G5) {
     z: f.z,
     r: f.r,
   }]));
-  if (b2 && guests.length) {
+  if (b2 && (b2.quarters.length || b2.satellites.length)) {
     // External guests sit strictly OUTSIDE the outer organization dotted ring, oriented at
     // the circular barycenter of the repos/threads they participate in, with clean minimum
     // angular separation so multiple guests on the same repo never overlap.
@@ -1934,7 +1939,28 @@ export function layoutG5(entry, settings = G5) {
       posH.set(rg.id, { x: Math.cos(rg.center) * guestR, y: r.hautHumain, z: Math.sin(rg.center) * guestR });
     }
   } else {
-    setGuests(guests, posFrom, posH, truthy.length, r);
+    // No team ring shown: guests take the place of teams, in the direction of their threads.
+    // The direction comes from the sessions, not from the threads: those shift with their
+    // size, so with each message. Sorted: the order of the read does not move anyone.
+    const guestR = teamRing(myCircleR).orbitR;
+    const guestMinSep = Math.max(0.26, 2 * Math.asin(Math.min(0.5, 64 / guestR)));
+    const threadById = new Map(threads.map((f) => [f.id, f]));
+    const guestSlots = [...guests].sort((a, b) => cmp(a.id, b.id)).map((g) => {
+      const angs = [];
+      for (const tid of g.fils || []) {
+        const f = threadById.get(tid);
+        if (!f) continue;
+        // a thread without session is in front of the human
+        const a = f.ps.length ? threadLocalAngle(f) : Math.PI / 2;
+        if (Number.isFinite(a)) angs.push(a);
+      }
+      return { id: g.id, span: 0, target: circularMeanAngle(angs) };
+    });
+    for (const rg of resolveCompassSlots(guestSlots, guestMinSep, 0.58)) {
+      posH.set(rg.id, { x: Math.cos(rg.center) * guestR, y: r.hautHumain, z: Math.sin(rg.center) * guestR });
+    }
+    // Without sharing, teammates gravitate near their threads.
+    if (!b2) setGuests(peers, posFrom, posH, truthy.length, r);
   }
 
   // the ruler, left of the first rank

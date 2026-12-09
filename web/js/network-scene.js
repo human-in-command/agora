@@ -2119,7 +2119,7 @@ function setG5() {
         invite: Boolean(n.invite),
         teammate: Boolean(n.teammate),
         peerName: n.peerName || n.humain.display_name || n.humain.name || null,
-        // guests gravitate near their threads (in B2, placed outside the org ring);
+        // guests sit on a ring in the direction of their threads (beyond the teams when shown);
         // teammates pass their thread links so compass orientation can align human-only peers.
         fils: [...new Set(humThreads)],
       });

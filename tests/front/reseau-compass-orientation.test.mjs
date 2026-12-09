@@ -253,6 +253,78 @@ test('external guests stay strictly outside orgR and orient at the barycenter of
   }
 });
 
+// A view with three islands and guests, with or without teams (`sharing`).
+function guestScene(sharing) {
+  return {
+    sessions: [
+      { id: 's:a', repo: 'alpha-repo', travaille: true, pct: 50 },
+      { id: 's:b', repo: 'beta-repo', travaille: false, pct: 35 },
+      { id: 's:c', repo: 'gamma-repo', travaille: true, pct: 45 },
+    ],
+    fils: [
+      { id: 't:beta', msgs: 4, membres: ['s:b'], humain: true },
+      { id: 't:wide', msgs: 2, membres: ['s:a', 's:c'], humain: true },
+      { id: 't:talk', msgs: 3, membres: [], humain: true },
+    ],
+    humains: [
+      { id: 'h:me', invite: false, teammate: false },
+      { id: 'h:guest-1', invite: true, teammate: false, fils: ['t:beta'] },
+      { id: 'h:guest-2', invite: true, teammate: false, fils: ['t:beta'] },
+      { id: 'h:guest-3', invite: true, teammate: false, fils: ['t:talk'] },
+      { id: 'h:guest-4', invite: true, teammate: false, fils: [] },
+    ],
+    ...(sharing ? { sharing } : {}),
+  };
+}
+const GUEST_IDS = ['h:guest-1', 'h:guest-2', 'h:guest-3', 'h:guest-4'];
+const guestPositions = (d) => GUEST_IDS.map((id) => d.humains.get(id));
+
+test('without a team ring, guests sit where teams would be, whether teams are absent or hidden', () => {
+  const absent = G.layoutG5(guestScene(null));
+  const hidden = G.layoutG5(guestScene({ teams: [], standalonePeers: [], organization: { name: 'Example Org' } }));
+  const shown = G.layoutG5(guestScene({
+    teams: [{ id: 1, name: 'Core', peers: [{ handle: 'p-1', name: 'Core Member' }] }],
+    standalonePeers: [], organization: { name: 'Example Org' },
+  }));
+  assert.equal(absent.b2, undefined);
+  assert.deepEqual(guestPositions(hidden), guestPositions(absent));
+
+  // The ring: where a team member stands when the team is shown.
+  const member = shown.b2.satellites[0];
+  const ringR = Math.hypot(member.x, member.z);
+  const angles = guestPositions(absent).map((p) => {
+    assert.ok(Math.abs(Math.hypot(p.x, p.z) - ringR) < 1e-6, `guest at ${Math.hypot(p.x, p.z)}, ring ${ringR}`);
+    return Math.atan2(p.z, p.x);
+  });
+  for (let i = 0; i < angles.length; i++) {
+    for (let j = i + 1; j < angles.length; j++) assert.ok(angularDistance(angles[i], angles[j]) >= 0.24);
+  }
+  // Towards the island of their thread.
+  const beta = absent.iles.find((i) => i.repo === 'beta-repo');
+  const pair = G.circularMeanAngle(angles.slice(0, 2));
+  assert.ok(angularDistance(pair, Math.atan2(beta.z, beta.x)) < 0.3);
+
+  // Teams shown: the guests stay beyond them, as before.
+  for (const p of guestPositions(shown)) assert.ok(Math.hypot(p.x, p.z) > shown.b2.orgR + 30);
+});
+
+test('without a team ring, guests do not drift from one refresh to the next', () => {
+  const first = G.layoutG5(guestScene(null), { now: 1000 });
+  let memoire = first.memoire;
+  for (let k = 1; k <= 5; k++) {
+    const input = guestScene(null);
+    input.humains.reverse();
+    for (const f of input.fils) f.msgs += k * 7;   // messages resize the threads
+    const d = G.layoutG5(input, { memoire, now: 1000 + k * 20000 });
+    memoire = d.memoire;
+    guestPositions(d).forEach((p, i) => {
+      const q = guestPositions(first)[i];
+      assert.ok(Math.hypot(p.x - q.x, p.z - q.z) < 1e-6, `${GUEST_IDS[i]} drifts at refresh ${k}`);
+      assert.equal(p.y, q.y);
+    });
+  }
+});
+
 test('solo view (no teams, no guests) remains 100% unchanged and omits b2', () => {
   const input = {
     sessions: [
