@@ -1149,8 +1149,10 @@ func (r *ContentRepo) GetDeckForRound(ctx context.Context, threadID, deckID int6
 			if deck.ReadyAt != nil {
 				s.ReadyAt = deck.ReadyAt
 			}
-			if deck.ReviewedAt != nil {
-				s.ReviewedAt = deck.ReviewedAt
+			// the deck's last review dates the current round only if it came after
+			// this round was delivered (#136)
+			if reviewed := domain.ReviewOfRound(s.ReadyAt, deck.ReviewedAt); reviewed != nil {
+				s.ReviewedAt = reviewed
 			}
 		}
 		rounds = append(rounds, s)

@@ -5097,6 +5097,8 @@ func (rt *Router) handleUIDeckFeedback(w http.ResponseWriter, r *http.Request) {
 			"fil":      threadID,
 			"travail":  true,
 			"retours":  true,
+			// the round the feedback closes: the round history dates it there (#136)
+			"round": max(deck.Round, 1),
 		}
 		if shortSummary != "" {
 			eventData["resume"] = shortSummary
@@ -5172,6 +5174,8 @@ func (rt *Router) handleUIDeckFeedback(w http.ResponseWriter, r *http.Request) {
 				"archive_doc": "archiver",
 				"fini":        true,
 				"range":       true,
+				// the round "I'm done" closes: the round history dates it there (#136)
+				"round": max(deck.Round, 1),
 			}
 			content := fmt.Sprintf("%s finished with %q", whoName, deck.Title)
 			mid, err := rt.insertDeckSystemMessage(r.Context(), tx, th, humanAgentID, content, eventData, now)
@@ -7129,6 +7133,8 @@ func (rt *Router) handleArchiveDeck(w http.ResponseWriter, r *http.Request) {
 				"archive_doc": "archiver",
 				"fini":        true,
 				"range":       true,
+				// the round "I'm done" closes: the round history dates it there (#136)
+				"round": max(deck.Round, 1),
 			}
 			mid, err := rt.insertDeckSystemMessage(r.Context(), tx, th, actorAgentID, fmt.Sprintf("%s finished with %q", whoName, deck.Title), eventData, now)
 			if err != nil {
