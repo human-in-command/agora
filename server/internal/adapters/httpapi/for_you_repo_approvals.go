@@ -693,6 +693,7 @@ func (rt *Router) loadForYouUnapprovedRepositories(ctx context.Context, ownerUse
 			ctxTags = domain.ThreadContextTags([][]string{p.ContextTags})
 		}
 		out = append(out, map[string]any{
+			"machine_id":   c.machineID,
 			"machine":      c.machine,
 			"key":          c.key,
 			"path":         c.path,

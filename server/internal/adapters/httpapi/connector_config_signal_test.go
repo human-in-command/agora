@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -113,8 +114,12 @@ func TestConnectorActionsSignalConfigChange(t *testing.T) {
 
 	choose := func(machine, kind, key, state string) {
 		t.Helper()
+		var machineID int64
+		if err := pool.QueryRow(context.Background(), `SELECT id FROM machines WHERE name = $1`, machine).Scan(&machineID); err != nil {
+			t.Fatal(err)
+		}
 		if resp, raw := rtJSON(t, srv, http.MethodPost, "/api/v3/ui/machines/choices", map[string]any{
-			"machine": machine, "kind": kind, "key": key, "state": state,
+			"machine_id": machineID, "kind": kind, "key": key, "state": state,
 		}, opHeaders); resp.StatusCode != http.StatusOK {
 			t.Fatalf("choice %s %s status=%d body=%s", kind, key, resp.StatusCode, raw)
 		}

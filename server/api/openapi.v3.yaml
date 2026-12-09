@@ -468,22 +468,22 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-  /api/v3/admin/machines/{name}/merge:
+  /api/v3/admin/machines/{id}/merge:
     post:
-      operationId: post_admin_machines_name_merge
-      summary: Create or trigger admin/machines/<name>/merge
+      operationId: post_admin_machines_id_merge
+      summary: Create or trigger admin/machines/<id>/merge
       tags:
       - operator
       security:
       - InterfaceCookie: []
       - MachineToken: []
       parameters:
-      - name: name
+      - name: id
         in: path
         required: true
         schema:
-          type: string
-          title: Name
+          type: integer
+          title: Id
       requestBody:
         required: true
         content:
@@ -503,22 +503,22 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-  /api/v3/admin/machines/{name}/revoke:
+  /api/v3/admin/machines/{id}/revoke:
     post:
-      operationId: post_admin_machines_name_revoke
-      summary: Create or trigger admin/machines/<name>/revoke
+      operationId: post_admin_machines_id_revoke
+      summary: Create or trigger admin/machines/<id>/revoke
       tags:
       - operator
       security:
       - InterfaceCookie: []
       - MachineToken: []
       parameters:
-      - name: name
+      - name: id
         in: path
         required: true
         schema:
-          type: string
-          title: Name
+          type: integer
+          title: Id
       requestBody:
         required: true
         content:
@@ -544,22 +544,22 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-  /api/v3/admin/machines/{name}/withdraw:
+  /api/v3/admin/machines/{id}/withdraw:
     post:
-      operationId: post_admin_machines_name_withdraw
-      summary: Create or trigger admin/machines/<name>/withdraw
+      operationId: post_admin_machines_id_withdraw
+      summary: Create or trigger admin/machines/<id>/withdraw
       tags:
       - operator
       security:
       - InterfaceCookie: []
       - MachineToken: []
       parameters:
-      - name: name
+      - name: id
         in: path
         required: true
         schema:
-          type: string
-          title: Name
+          type: integer
+          title: Id
       requestBody:
         required: true
         content:
@@ -14323,11 +14323,10 @@ components:
       title: ChoiceBody
     ChoiceIn:
       properties:
-        machine:
-          type: string
-          maxLength: 63
-          minLength: 1
-          title: Machine
+        machine_id:
+          type: integer
+          minimum: 1
+          title: Machine Id
         kind:
           type: string
           enum:
@@ -14359,7 +14358,7 @@ components:
       additionalProperties: false
       type: object
       required:
-      - machine
+      - machine_id
       - kind
       - state
       title: ChoiceIn
@@ -16462,11 +16461,10 @@ components:
       title: IdsBody
     IgnoreRepositoryIn:
       properties:
-        machine:
-          type: string
-          maxLength: 63
-          minLength: 1
-          title: Machine
+        machine_id:
+          type: integer
+          minimum: 1
+          title: Machine Id
         key:
           type: string
           maxLength: 1024
@@ -16479,7 +16477,7 @@ components:
       additionalProperties: false
       type: object
       required:
-      - machine
+      - machine_id
       - key
       title: IgnoreRepositoryIn
     InboxItemPayload:
@@ -17207,11 +17205,10 @@ components:
       title: MeasuredPresenceIn
     MergeMachineBody:
       properties:
-        into:
-          type: string
-          maxLength: 63
-          minLength: 1
-          title: Into
+        into_id:
+          type: integer
+          minimum: 1
+          title: Into Id
         reason:
           type: string
           maxLength: 300
@@ -17220,7 +17217,7 @@ components:
       additionalProperties: false
       type: object
       required:
-      - into
+      - into_id
       title: MergeMachineBody
     MessageDepositedPayload:
       type: object

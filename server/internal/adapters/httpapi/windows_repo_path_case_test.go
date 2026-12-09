@@ -176,7 +176,7 @@ func TestWindowsRepoPathCaseInsensitiveLaunchPG17(t *testing.T) {
 
 	// Approve from the interface with another spelling than the declaration.
 	resp, raw = rtJSON(t, srv, http.MethodPost, "/api/v3/ui/machines/choices", map[string]any{
-		"machine": "alien", "kind": "repository", "key": `c:\users\dev\alien-control`, "state": "confirmed",
+		"machine_id": machineID, "kind": "repository", "key": `c:\users\dev\alien-control`, "state": "confirmed",
 	}, opHeaders)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("approve status=%d body=%s", resp.StatusCode, string(raw))

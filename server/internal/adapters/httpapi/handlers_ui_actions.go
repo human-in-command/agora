@@ -60,9 +60,9 @@ func (rt *Router) registerUIActionRoutes() {
 	rt.mux.HandleFunc("POST /api/v3/ui/sessions/{session_id}/compact", rt.handleUIRequestCompact)
 	rt.mux.HandleFunc("POST /api/v3/ui/actions/{action_id}/close", rt.handleUICloseAction)
 	rt.mux.HandleFunc("POST /api/v3/ui/installations", rt.handleUICreateInstallationCode)
-	rt.mux.HandleFunc("POST /api/v3/admin/machines/{name}/merge", rt.handleAdminMergeMachine)
-	rt.mux.HandleFunc("POST /api/v3/admin/machines/{name}/revoke", rt.handleAdminRevokeMachine)
-	rt.mux.HandleFunc("POST /api/v3/admin/machines/{name}/withdraw", rt.handleAdminWithdrawMachine)
+	rt.mux.HandleFunc("POST /api/v3/admin/machines/{id}/merge", rt.handleAdminMergeMachine)
+	rt.mux.HandleFunc("POST /api/v3/admin/machines/{id}/revoke", rt.handleAdminRevokeMachine)
+	rt.mux.HandleFunc("POST /api/v3/admin/machines/{id}/withdraw", rt.handleAdminWithdrawMachine)
 	rt.mux.HandleFunc("POST /api/v3/ui/machines/choices", rt.handleUISetMachineChoice)
 	rt.mux.HandleFunc("POST /api/v3/ui/machines/projects/dismiss", rt.handleUIDismissMachineProject)
 	rt.mux.HandleFunc("POST /api/v3/ui/tool-accounts/{account_id}/attach", rt.handleUIAttachToolAccount)
@@ -2878,13 +2878,18 @@ func (rt *Router) handleUICreateInstallationCode(w http.ResponseWriter, r *http.
 	var machineID *int64
 	if mName := strings.TrimSpace(body.Machine); mName != "" {
 		var id int64
-		err := rt.deps.DB.QueryRow(r.Context(), `SELECT id FROM machines WHERE owner_user_id = $1 AND name = $2 AND retired_at IS NULL`, actor.UserID, mName).Scan(&id)
+		var isOperator bool
+		err := rt.deps.DB.QueryRow(r.Context(), `SELECT id, is_operator FROM machines WHERE owner_user_id = $1 AND name = $2 AND retired_at IS NULL`, actor.UserID, mName).Scan(&id, &isOperator)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Machine not found.", "Verify the machine name."))
 				return
 			}
 			WriteError(w, r, rt.deps.Logger, fmt.Errorf("lookup machine %q: %w", mName, err))
+			return
+		}
+		if isOperator {
+			WriteError(w, r, rt.deps.Logger, domain.OperatorEntryNotEnrollable())
 			return
 		}
 		machineID = &id
@@ -2935,13 +2940,47 @@ func (rt *Router) handleUICreateInstallationCode(w http.ResponseWriter, r *http.
 	WriteJSON(w, http.StatusCreated, resp)
 }
 
+// ownedActiveMachine is ownedMachine without the retired ones.
+func (rt *Router) ownedActiveMachine(ctx context.Context, actor domain.Actor, id int64) (domain.Machine, error) {
+	m, err := rt.ownedMachine(ctx, actor, id)
+	if err == nil && m.RetiredAt != nil {
+		return domain.Machine{}, domain.NotFound(apiv3.CodeNotFound, "Machine not found.", "Choose one of your active machines.")
+	}
+	return m, err
+}
+
+// ownedMachineFromPath reads the {id} of the route and returns that machine.
+func (rt *Router) ownedMachineFromPath(r *http.Request, actor domain.Actor) (domain.Machine, error) {
+	id, err := parsePositiveID(r.PathValue("id"), "id")
+	if err != nil {
+		return domain.Machine{}, err
+	}
+	return rt.ownedMachine(r.Context(), actor, id)
+}
+
+// ownedMachine returns the machine of this id when the actor owns it.
+func (rt *Router) ownedMachine(ctx context.Context, actor domain.Actor, id int64) (domain.Machine, error) {
+	var m domain.Machine
+	err := rt.deps.DB.QueryRow(ctx, `
+		SELECT id, owner_user_id, name, is_operator, retired_at
+		FROM machines
+		WHERE id = $1 AND owner_user_id = $2
+	`, id, actor.UserID).Scan(&m.ID, &m.OwnerUserID, &m.Name, &m.IsOperator, &m.RetiredAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.Machine{}, domain.NotFound(apiv3.CodeNotFound, "Machine not found.", "Choose one of your own machines.")
+	}
+	if err != nil {
+		return domain.Machine{}, fmt.Errorf("lookup machine %d: %w", id, err)
+	}
+	return m, nil
+}
+
 func (rt *Router) handleAdminRevokeMachine(w http.ResponseWriter, r *http.Request) {
 	actor, err := rt.requireUIOperator(r)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	name := strings.TrimSpace(r.PathValue("name"))
 	var body struct {
 		Reason string `json:"reason"`
 	}
@@ -2956,16 +2995,12 @@ func (rt *Router) handleAdminRevokeMachine(w http.ResponseWriter, r *http.Reques
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	var machineID int64
-	err = rt.deps.DB.QueryRow(r.Context(), `SELECT id FROM machines WHERE owner_user_id = $1 AND name = $2`, actor.UserID, name).Scan(&machineID)
+	m, err := rt.ownedMachineFromPath(r, actor)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Machine not found.", "Verify the machine name."))
-			return
-		}
-		WriteError(w, r, rt.deps.Logger, fmt.Errorf("lookup machine %q: %w", name, err))
+		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	machineID, name := m.ID, m.Name
 	now := rt.deps.Clock.Now().UTC()
 	revokedBy := actor.UserLogin
 	if revokedBy == "" {
@@ -3013,7 +3048,6 @@ func (rt *Router) handleAdminWithdrawMachine(w http.ResponseWriter, r *http.Requ
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	name := strings.TrimSpace(r.PathValue("name"))
 	var body struct {
 		Reason string `json:"reason"`
 	}
@@ -3028,18 +3062,13 @@ func (rt *Router) handleAdminWithdrawMachine(w http.ResponseWriter, r *http.Requ
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	var machineID int64
-	var isOperator bool
-	err = rt.deps.DB.QueryRow(r.Context(), `SELECT id, is_operator FROM machines WHERE owner_user_id = $1 AND name = $2`, actor.UserID, name).Scan(&machineID, &isOperator)
+	m, err := rt.ownedMachineFromPath(r, actor)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Machine not found.", "Verify the machine name."))
-			return
-		}
-		WriteError(w, r, rt.deps.Logger, fmt.Errorf("lookup machine %q: %w", name, err))
+		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	if isOperator {
+	machineID, name := m.ID, m.Name
+	if m.IsOperator {
 		WriteError(w, r, rt.deps.Logger, domain.Conflict(apiv3.CodeInvalidField, "Operator machine cannot be withdrawn.", "Choose a non-operator machine."))
 		return
 	}
@@ -3093,38 +3122,41 @@ func (rt *Router) handleAdminMergeMachine(w http.ResponseWriter, r *http.Request
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	name := strings.TrimSpace(r.PathValue("name"))
 	var body struct {
-		Into   string `json:"into"`
+		IntoID int64  `json:"into_id"`
 		Reason string `json:"reason"`
 	}
 	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	into := strings.TrimSpace(body.Into)
-	if into == "" || into == name {
-		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(apiv3.CodeInvalidField, "A distinct target machine name is required in 'into'.", "Specify an active target machine."))
-		return
-	}
 	if err := rt.requireDB(); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	var srcID, dstID int64
-	var srcIsOperator bool
-	if err := rt.deps.DB.QueryRow(r.Context(), `SELECT id, is_operator FROM machines WHERE owner_user_id = $1 AND name = $2`, actor.UserID, name).Scan(&srcID, &srcIsOperator); err != nil {
-		WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Source machine not found.", "Verify the source machine name."))
+	src, err := rt.ownedMachineFromPath(r, actor)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	if srcIsOperator {
+	if body.IntoID <= 0 || body.IntoID == src.ID {
+		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(apiv3.CodeInvalidField, "A distinct target machine is required in 'into_id'.", "Specify the id of an active target machine."))
+		return
+	}
+	if src.IsOperator {
 		WriteError(w, r, rt.deps.Logger, domain.Conflict(apiv3.CodeOperatorNotRemovable, "Operator machine cannot be merged.", "Choose a non-operator source machine."))
 		return
 	}
-	if err := rt.deps.DB.QueryRow(r.Context(), `SELECT id FROM machines WHERE owner_user_id = $1 AND name = $2 AND retired_at IS NULL`, actor.UserID, into).Scan(&dstID); err != nil {
-		WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Target machine not found or retired.", "Verify the target machine name."))
+	dst, err := rt.ownedActiveMachine(r.Context(), actor, body.IntoID)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	if dst.IsOperator {
+		WriteError(w, r, rt.deps.Logger, domain.Conflict(apiv3.CodeOperatorNotRemovable, "A machine cannot be merged into the administration entry.", "Choose another target machine."))
+		return
+	}
+	srcID, dstID, name, into := src.ID, dst.ID, src.Name, dst.Name
 	now := rt.deps.Clock.Now().UTC()
 	revokedBy := actor.UserLogin
 	if revokedBy == "" {
@@ -3188,7 +3220,7 @@ func (rt *Router) handleUISetMachineChoice(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	var body struct {
-		Machine       string `json:"machine"`
+		MachineID     int64  `json:"machine_id"`
 		Kind          string `json:"kind"`
 		State         string `json:"state"`
 		Key           string `json:"key"`
@@ -3209,7 +3241,7 @@ func (rt *Router) handleUISetMachineChoice(w http.ResponseWriter, r *http.Reques
 		"repository": true, "trusted_root": true, "repository_zdr": true,
 	}
 	if !validKinds[kind] || (state != "confirmed" && state != "excluded") || key == "" {
-		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(apiv3.CodeInvalidField, "Invalid machine choice parameters.", "Provide valid machine, kind, key, and state ('confirmed' or 'excluded')."))
+		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(apiv3.CodeInvalidField, "Invalid machine choice parameters.", "Provide valid machine_id, kind, key, and state ('confirmed' or 'excluded')."))
 		return
 	}
 	if kind == "repository" || kind == "repository_zdr" || kind == "root" || kind == "trusted_root" {
@@ -3229,16 +3261,12 @@ func (rt *Router) handleUISetMachineChoice(w http.ResponseWriter, r *http.Reques
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	var machineID int64
-	err = rt.deps.DB.QueryRow(r.Context(), `SELECT id FROM machines WHERE owner_user_id = $1 AND name = $2 AND retired_at IS NULL`, actor.UserID, strings.TrimSpace(body.Machine)).Scan(&machineID)
+	m, err := rt.ownedActiveMachine(r.Context(), actor, body.MachineID)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Machine not found.", "Verify the machine name."))
-			return
-		}
-		WriteError(w, r, rt.deps.Logger, fmt.Errorf("lookup machine: %w", err))
+		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	machineID := m.ID
 	now := rt.deps.Clock.Now().UTC()
 	decidedBy := actor.UserLogin
 	if decidedBy == "" {
@@ -3258,7 +3286,7 @@ func (rt *Router) handleUISetMachineChoice(w http.ResponseWriter, r *http.Reques
 		rt.deps.Orchestration.NotifyMachineConfigChanged(r.Context(), machineID)
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{
-		"machine":    strings.TrimSpace(body.Machine),
+		"machine":    m.Name,
 		"kind":       kind,
 		"key":        key,
 		"state":      state,
@@ -3273,9 +3301,9 @@ func (rt *Router) handleUIDismissMachineProject(w http.ResponseWriter, r *http.R
 		return
 	}
 	var body struct {
-		Machine string `json:"machine"`
-		Key     string `json:"key"`
-		Ignored *bool  `json:"ignored"`
+		MachineID int64  `json:"machine_id"`
+		Key       string `json:"key"`
+		Ignored   *bool  `json:"ignored"`
 	}
 	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
@@ -3299,16 +3327,12 @@ func (rt *Router) handleUIDismissMachineProject(w http.ResponseWriter, r *http.R
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	var machineID int64
-	err = rt.deps.DB.QueryRow(r.Context(), `SELECT id FROM machines WHERE owner_user_id = $1 AND name = $2 AND retired_at IS NULL`, actor.UserID, strings.TrimSpace(body.Machine)).Scan(&machineID)
+	m, err := rt.ownedActiveMachine(r.Context(), actor, body.MachineID)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Machine not found.", "Verify the machine name."))
-			return
-		}
-		WriteError(w, r, rt.deps.Logger, fmt.Errorf("lookup machine: %w", err))
+		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	machineID := m.ID
 	if ignored {
 		by := actor.UserLogin
 		if by == "" {
@@ -3328,7 +3352,7 @@ func (rt *Router) handleUIDismissMachineProject(w http.ResponseWriter, r *http.R
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("update ignored repository: %w", err))
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{"machine": strings.TrimSpace(body.Machine), "key": key, "ignored": ignored})
+	WriteJSON(w, http.StatusOK, map[string]any{"machine": m.Name, "key": key, "ignored": ignored})
 }
 
 func (rt *Router) deleteIgnoredRepositorySpellings(ctx context.Context, machineID int64, key string) error {

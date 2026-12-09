@@ -409,16 +409,16 @@ function mergeControl(m, activeMachines, reload) {
   const candidates = mergeCandidates(m, activeMachines);
   if (!candidates.length) return { button: null, form: null };
   const msg = h('div', { role: 'status' });
-  const selId = `mg-to-${m.name}`;
+  const selId = `mg-to-${m.id}`;
   const sel = h('select', { id: selId },
-    candidates.map((t) => h('option', { value: t.name, text: t.name })));
-  const reasonId = `mg-rs-${m.name}`;
+    candidates.map((t) => h('option', { value: t.id, text: t.name })));
+  const reasonId = `mg-rs-${m.id}`;
   const reason = h('input', { id: reasonId, type: 'text', autocomplete: 'off', maxlength: '300',
     placeholder: tp('admin.merge_reason_placeholder') });
   const confirmBtn = h('button', { class: 'btn danger', type: 'button', text: tp('admin.merge_confirm'),
     onclick: submitMerge });
-  const form = h('div', { class: 'confirm mmerge', hidden: true, id: `mgf-${m.name}`,
-    dataset: { key: `merge|${m.name}`, keepHidden: '' } },
+  const form = h('div', { class: 'confirm mmerge', hidden: true, id: `mgf-${m.id}`,
+    dataset: { key: `merge|${m.id}`, keepHidden: '' } },
     h('p', { text: tp('admin.merge_hint') }),
     h('div', { class: 'field' },
       h('label', { for: selId, text: tp('admin.merge_into_label') }),
@@ -443,15 +443,15 @@ function mergeControl(m, activeMachines, reload) {
     } });
 
   async function submitMerge() {
-    const target = sel.value;
+    const target = candidates.find((t) => String(t.id) === sel.value);
     if (!target) return;
     confirmBtn.disabled = true;
     clear(msg);
     try {
-      const r = await api('POST', `/api/v3/admin/machines/${encodeURIComponent(m.name)}/merge`,
-        { into: target, reason: reason.value.trim() });
+      const r = await api('POST', `/api/v3/admin/machines/${m.id}/merge`,
+        { into_id: target.id, reason: reason.value.trim() });
       announcement = {
-        texte: mergeSummary(r.source || m.name, r.target || target, r),
+        texte: mergeSummary(r.source || m.name, r.target || target.name, r),
         jusqua: Date.now() + 12000,
       };
       await reload();
@@ -513,10 +513,10 @@ function identityBlock(m) {
           ? h('span', { class: 'fact ecoute', text: tn('admin.n_listening', i.sessions_listening) })
           : h('span', { class: 'fact', text: i.sessions_open ? tn('admin.n_not_receiving', i.sessions_open) : tp('machines.no_session_short') }) }),
       h('span', { class: 'agent-meta right', text: tp('admin.sign_of_life', { ago: ago(i.last_seen_at) }) }))));
-  return h('details', { class: 'mquiet mc-identites', dataset: { key: `identities|${m.name}` } },
+  return h('details', { class: 'mquiet mc-identites', dataset: { key: `identities|${m.id}` } },
     h('summary', { text: `${tp('admin.identities')} — ${tn('admin.n_repos', groups.length)} · ${tn('admin.n_agents', m.identities.length)}` }),
     vivid.length ? h('div', { class: 'idents' }, vivid.map(blockRepo)) : null,
-    quiet.length ? h('details', { class: 'mquiet', dataset: { key: `identities-idle|${m.name}` } },
+    quiet.length ? h('details', { class: 'mquiet', dataset: { key: `identities-idle|${m.id}` } },
       h('summary', { text: `${tn('admin.n_idle_repos', quiet.length)} — ${quiet.map((g) => hasRepo(g.repo) ? g.repo : tp('machines.no_depot')).join(', ')}` }),
       h('div', { class: 'idents' }, quiet.map(blockRepo))) : null);
 }
@@ -531,14 +531,14 @@ function identityBlock(m) {
 export function machineAdmin(m, activeMachines = [], reload) {
   const tok = m.active_token;
   const msg = h('div', { role: 'status' });
-  const reason = h('input', { id: `rv-${m.name}`, type: 'text', autocomplete: 'off', maxlength: '300',
+  const reason = h('input', { id: `rv-${m.id}`, type: 'text', autocomplete: 'off', maxlength: '300',
     placeholder: tp('admin.why_required') });
   const confirmBtn = h('button', { class: 'btn danger', type: 'button', text: tp('admin.revoke_machine', { machine: m.name }), onclick: revoke });
-  const box = h('div', { class: 'confirm', hidden: true, dataset: { key: `revoke|${m.name}`, keepHidden: '' } },
+  const box = h('div', { class: 'confirm', hidden: true, dataset: { key: `revoke|${m.id}`, keepHidden: '' } },
     m.is_operator ? h('div', { class: 'error-line',
       text: tp('admin.operator_warning') }) : null,
     h('div', { class: 'faint', text: tp('admin.revoke_hint', { installer: tp('admin.install_this') }) }),
-    h('div', { class: 'field' }, h('label', { for: `rv-${m.name}`, text: tp('admin.reason') }), reason),
+    h('div', { class: 'field' }, h('label', { for: `rv-${m.id}`, text: tp('admin.reason') }), reason),
     h('div', { class: 'actions' }, confirmBtn,
       h('button', { class: 'btn', type: 'button', text: tp('common.cancel'), onclick: () => { box.hidden = true; clear(msg); } })));
 
@@ -547,7 +547,7 @@ export function machineAdmin(m, activeMachines = [], reload) {
     confirmBtn.disabled = true;
     clear(msg);
     try {
-      const r = await api('POST', `/api/v3/admin/machines/${encodeURIComponent(m.name)}/revoke`,
+      const r = await api('POST', `/api/v3/admin/machines/${m.id}/revoke`,
         { reason: reason.value.trim() });
       box.hidden = true;
       msg.appendChild(h('div', { class: 'ok-line',
@@ -561,14 +561,14 @@ export function machineAdmin(m, activeMachines = [], reload) {
 
   // "Remove…" stays on the card, apart from the fold of the token. The operator does not have
   // this action (separate screen, and a guard here in case an is_operator row still arrived).
-  const causeId = `rt-${m.name}`;
+  const causeId = `rt-${m.id}`;
   const withdrawalMsg = h('div', { role: 'status' });
   const cause = h('input', { id: causeId, type: 'text', autocomplete: 'off', maxlength: '300',
-    'aria-describedby': `rtc-${m.name}`, placeholder: tp('admin.why_required') });
-  const counter = h('span', { class: 'mcounter', id: `rtc-${m.name}`, text: reasonCounter('') });
+    'aria-describedby': `rtc-${m.id}`, placeholder: tp('admin.why_required') });
+  const counter = h('span', { class: 'mcounter', id: `rtc-${m.id}`, text: reasonCounter('') });
   const withdrawBtn = h('button', { class: 'btn danger', type: 'button', text: tp('admin.retire'), disabled: true, onclick: withdraw });
   const withdrawalForm = h('div', { class: 'confirm mwithdrawal', hidden: true,
-    dataset: { key: `withdraw|${m.name}`, keepHidden: '' } },
+    dataset: { key: `withdraw|${m.id}`, keepHidden: '' } },
     h('p', { text: tp('admin.retire_hint') }),
     h('div', { class: 'field' },
       h('label', { for: causeId, text: tp('admin.reason') }),
@@ -591,13 +591,13 @@ export function machineAdmin(m, activeMachines = [], reload) {
   }
   cause.addEventListener('input', updateCounter);
   const openWithdrawal = h('button', { class: 'btn danger mwithdrawal-btn', type: 'button', text: tp('admin.retire_dots'),
-    'aria-expanded': 'false', 'aria-controls': `rtf-${m.name}`,
+    'aria-expanded': 'false', 'aria-controls': `rtf-${m.id}`,
     onclick: () => {
       withdrawalForm.hidden = false;
       openWithdrawal.setAttribute('aria-expanded', 'true');
       cause.focus();
     } });
-  withdrawalForm.id = `rtf-${m.name}`;
+  withdrawalForm.id = `rtf-${m.id}`;
 
   async function withdraw() {
     const v = withdrawalCause(cause.value);
@@ -605,7 +605,7 @@ export function machineAdmin(m, activeMachines = [], reload) {
     withdrawBtn.disabled = true;
     clear(withdrawalMsg);
     try {
-      const r = await api('POST', `/api/v3/admin/machines/${encodeURIComponent(m.name)}/withdraw`,
+      const r = await api('POST', `/api/v3/admin/machines/${m.id}/withdraw`,
         { reason: v.texte });
       announcement = { texte: withdrawalSummary(r.machine || m.name, r.sessions_ended), jusqua: Date.now() + 12000 };
       await reload();
@@ -615,6 +615,8 @@ export function machineAdmin(m, activeMachines = [], reload) {
     }
   }
 
+  // The actions belong to the owner of the machine.
+  const manageable = !m.is_operator && m.mine !== false;
   const mc = m.is_operator ? { button: null, form: null } : mergeControl(m, activeMachines, reload);
   const groups = byRepo(m.identities);
   const nSess = m.identities.reduce((n, i) => n + (i.sessions_listening || 0), 0);
@@ -630,16 +632,16 @@ export function machineAdmin(m, activeMachines = [], reload) {
           : null,
         tok ? h('span', { class: 'faint', text: tp('admin.sign_of_life', { ago: ago(tok.last_used_at) }) }) : null),
       h('div', { class: 'mc-admin-actions' }, mc.button,
-        m.is_operator ? null : openWithdrawal)),
+        manageable ? openWithdrawal : null)),
     mc.form,
-    m.is_operator ? null : withdrawalForm,
-    tok ? h('details', { class: 'mtoken', dataset: { key: `token|${m.name}` } },
+    manageable ? withdrawalForm : null,
+    tok ? h('details', { class: 'mtoken', dataset: { key: `token|${m.id}` } },
       h('summary', { text: tp('admin.token_and_revoke') }),
       h('div', { class: 'agent-meta' },
         tp('admin.token_detail', { quand: when(tok.issued_at), via: tokenOrigin(tok.issued_via),
           renouvele: tok.rotated_at ? tp('admin.rotated_on', { quand: when(tok.rotated_at) }) : '',
           ago: ago(tok.last_used_at), usages: tn('admin.n_uses', tok.uses_count) })),
-      h('div', { class: 'actions' }, h('button', { class: 'btn small danger', type: 'button', text: tp('admin.revoke_dots'),
+      m.mine === false ? null : h('div', { class: 'actions' }, h('button', { class: 'btn small danger', type: 'button', text: tp('admin.revoke_dots'),
         onclick: () => { box.hidden = false; reason.focus(); } })),
       box)
       : h('div', { class: 'agent-meta', text: tp('admin.no_active_token_hint') }),

@@ -1949,7 +1949,7 @@ function ptUnapprovedRepositories(list) {
       clear(stat);
       try {
         await api('POST', '/api/v3/ui/machines/choices', {
-          machine: v.machine,
+          machine_id: v.machineId,
           kind: 'repository',
           key: v.key,
           state,

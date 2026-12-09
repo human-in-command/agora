@@ -378,9 +378,9 @@ func TestWave1Lot1B_AuthAndSecurityIntegration(t *testing.T) {
 		}
 
 		// 2a. Admin revoke ends open sessions.
-		revTok, _ := enrollMachine("box-revoke", "adminuser", "machine", false)
+		revTok, revMachID := enrollMachine("box-revoke", "adminuser", "machine", false)
 		revSessID := openSession(t, revTok, "agent-rev")
-		resp, body := doJSON(http.MethodPost, "/api/v3/admin/machines/box-revoke/revoke", map[string]any{"reason": "security test"}, map[string]string{"X-Agora-Interface": "1"}, adminCookies)
+		resp, body := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/admin/machines/%d/revoke", revMachID), map[string]any{"reason": "security test"}, map[string]string{"X-Agora-Interface": "1"}, adminCookies)
 		if resp.StatusCode != http.StatusOK {
 			t.Fatalf("admin revoke status=%d body=%v", resp.StatusCode, body)
 		}
@@ -390,9 +390,9 @@ func TestWave1Lot1B_AuthAndSecurityIntegration(t *testing.T) {
 		assertSessionEnded("admin revoke", revSessID)
 
 		// 2b. Admin withdraw ends open sessions.
-		wdTok, _ := enrollMachine("box-withdraw", "adminuser", "machine", false)
+		wdTok, wdMachID := enrollMachine("box-withdraw", "adminuser", "machine", false)
 		wdSessID := openSession(t, wdTok, "agent-wd")
-		resp, body = doJSON(http.MethodPost, "/api/v3/admin/machines/box-withdraw/withdraw", map[string]any{"reason": "decommissioned"}, map[string]string{"X-Agora-Interface": "1"}, adminCookies)
+		resp, body = doJSON(http.MethodPost, fmt.Sprintf("/api/v3/admin/machines/%d/withdraw", wdMachID), map[string]any{"reason": "decommissioned"}, map[string]string{"X-Agora-Interface": "1"}, adminCookies)
 		if resp.StatusCode != http.StatusOK {
 			t.Fatalf("admin withdraw status=%d body=%v", resp.StatusCode, body)
 		}
@@ -402,10 +402,10 @@ func TestWave1Lot1B_AuthAndSecurityIntegration(t *testing.T) {
 		assertSessionEnded("admin withdraw", wdSessID)
 
 		// 2c. Admin merge revokes source token and ends open sessions.
-		srcTok, _ := enrollMachine("box-merge-src", "adminuser", "machine", false)
-		_, _ = enrollMachine("box-merge-dst", "adminuser", "machine", false)
+		srcTok, srcMachID := enrollMachine("box-merge-src", "adminuser", "machine", false)
+		_, dstMachID := enrollMachine("box-merge-dst", "adminuser", "machine", false)
 		srcSessID := openSession(t, srcTok, "agent-merge")
-		resp, body = doJSON(http.MethodPost, "/api/v3/admin/machines/box-merge-src/merge", map[string]any{"into": "box-merge-dst", "reason": "duplicate"}, map[string]string{"X-Agora-Interface": "1"}, adminCookies)
+		resp, body = doJSON(http.MethodPost, fmt.Sprintf("/api/v3/admin/machines/%d/merge", srcMachID), map[string]any{"into_id": dstMachID, "reason": "duplicate"}, map[string]string{"X-Agora-Interface": "1"}, adminCookies)
 		if resp.StatusCode != http.StatusOK {
 			t.Fatalf("admin merge status=%d body=%v", resp.StatusCode, body)
 		}

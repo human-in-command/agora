@@ -1106,6 +1106,8 @@ func (rt *Router) handleListAdminMachines(w http.ResponseWriter, r *http.Request
 		}
 		obj := machineToJSON(m)
 		obj["active_token"] = tok
+		// `mine`: the caller owns the machine.
+		obj["mine"] = m.OwnerUserID == actor.UserID
 		if idents := identitiesByMachine[m.ID]; idents != nil {
 			obj["identities"] = idents
 		}

@@ -338,14 +338,14 @@ export function repoGroups(repos, roots) {
  */
 export function approvalRequested(err) {
   const b = err && err.body;
-  if (!err || err.status !== 409 || !b || b.error !== 'repository_needs_approval' || !b.machine || !b.key) return null;
-  return { machine: b.machine, tool: b.tool || null, repository: b.repository || null, key: b.key,
+  if (!err || err.status !== 409 || !b || b.error !== 'repository_needs_approval' || !b.machine_id || !b.key) return null;
+  return { machine_id: b.machine_id, machine: b.machine, tool: b.tool || null, repository: b.repository || null, key: b.key,
     path: b.path || b.key };
 }
 
 /** What "Trust this repository" posts (POST /v3/ui/machines/choices). */
 export function approvalBody(a) {
-  return { machine: a.machine, kind: 'repository', key: a.key, state: 'confirmed' };
+  return { machine_id: a.machine_id, kind: 'repository', key: a.key, state: 'confirmed' };
 }
 
 /**
@@ -727,7 +727,7 @@ export function machinesSubtitle({ machines: machineList = 0, sessions = 0, aCon
 
 /**
  * The reason of a removal: 1 to 300 characters (the body of `POST
- * /api/v3/admin/machines/{name}/retirer`).
+ * /api/v3/admin/machines/{id}/withdraw`).
  */
 export const WITHDRAW_REASON_MAX = 300;
 
@@ -774,10 +774,10 @@ export function withdrawalSummary(machineName, sessions) {
  * Returns `[]` for operators or already-merged machines.
  */
 export function mergeCandidates(source, activeMachines) {
-  if (!source || source.is_operator || source.merged_into) return [];
+  if (!source || source.is_operator || source.merged_into || source.mine === false) return [];
   const kind = source.kind || 'machine';
   return (activeMachines || [])
-    .filter((m) => m && !m.is_operator && !m.retired_at && m.name !== source.name && (m.kind || 'machine') === kind)
+    .filter((m) => m && !m.is_operator && !m.retired_at && m.mine !== false && m.id !== source.id && (m.kind || 'machine') === kind)
     .sort((a, b) => String(a.name).localeCompare(String(b.name)));
 }
 
@@ -852,22 +852,22 @@ export function machineIsLively(p) {
  */
 export function machinesSheet(directory, actives, withRetired) {
   const tokens = new Map((actives || [])
-    .filter((m) => m && !m.is_operator && !m.retired_at).map((m) => [m.name, m]));
+    .filter((m) => m && !m.is_operator && !m.retired_at).map((m) => [m.id, m]));
   const removed = removedMachines(withRetired);
-  const retiredNames = new Set(removed.map((m) => m.name));
+  const retiredIds = new Set(removed.map((m) => m.id));
   const cards = [];
   const quiet = [];
   const seen = new Set();
   for (const p of directory || []) {
-    if (!p || retiredNames.has(p.machine)) continue;
-    seen.add(p.machine);
-    const token = tokens.get(p.machine) || null;
+    if (!p || retiredIds.has(p.id)) continue;
+    seen.add(p.id);
+    const token = tokens.get(p.id) || null;
     const lively = machineIsLively(p);
     if (lively || token) cards.push({ host: p, token, lively });
     else quiet.push(p.machine);
   }
   for (const token of tokens.values()) {
-    if (!seen.has(token.name)) cards.push({ host: null, token, lively: false });
+    if (!seen.has(token.id)) cards.push({ host: null, token, lively: false });
   }
   return { cards, quiet, removed };
 }
