@@ -90,16 +90,18 @@ func TestValidateEmojiAndResolveReaction(t *testing.T) {
 func TestWakeupScheduleFrenchTimesAndHighTimesCap(t *testing.T) {
 	now := time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC) // 09:00 Europe/Paris
 
-	// French clock time "14h30" on 'to'.
-	res, ref := ParseWakeupScheduleSpec(WakeupScheduleSpec{
-		To: "14h30",
-	}, now)
-	if ref != nil {
-		t.Fatalf("ParseWakeupSchedule(to=14h30) unexpected refusal: %v", ref)
-	}
 	parisLoc, err := time.LoadLocation("Europe/Paris")
 	if err != nil {
 		t.Fatalf("load Europe/Paris: %v", err)
+	}
+
+	// French clock time "14h30" on 'to'.
+	res, ref := ParseWakeupScheduleSpec(WakeupScheduleSpec{
+		To:       "14h30",
+		Location: parisLoc,
+	}, now)
+	if ref != nil {
+		t.Fatalf("ParseWakeupSchedule(to=14h30) unexpected refusal: %v", ref)
 	}
 	gotParis := res.FirstFireAt.In(parisLoc)
 	if gotParis.Hour() != 14 || gotParis.Minute() != 30 {
@@ -108,7 +110,8 @@ func TestWakeupScheduleFrenchTimesAndHighTimesCap(t *testing.T) {
 
 	// French bare hour "9h" on 'to' (already 09:00 Paris -> tomorrow 09:00).
 	res9h, ref := ParseWakeupScheduleSpec(WakeupScheduleSpec{
-		To: "9h",
+		To:       "9h",
+		Location: parisLoc,
 	}, now)
 	if ref != nil {
 		t.Fatalf("ParseWakeupSchedule(to=9h) unexpected refusal: %v", ref)
@@ -120,7 +123,8 @@ func TestWakeupScheduleFrenchTimesAndHighTimesCap(t *testing.T) {
 
 	// French time in 'at' date string.
 	resAt, ref := ParseWakeupScheduleSpec(WakeupScheduleSpec{
-		At: "2026-12-10 14h30",
+		At:       "2026-12-10 14h30",
+		Location: parisLoc,
 	}, now)
 	if ref != nil {
 		t.Fatalf("ParseWakeupSchedule(at=2026-12-10 14h30) unexpected refusal: %v", ref)

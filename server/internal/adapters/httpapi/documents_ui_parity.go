@@ -23,18 +23,6 @@ const (
 	deckPreviewMaxRunes  = 160
 )
 
-var (
-	parisLocation = loadParisLocation()
-)
-
-func loadParisLocation() *time.Location {
-	loc, err := time.LoadLocation("Europe/Paris")
-	if err != nil {
-		return time.UTC
-	}
-	return loc
-}
-
 type deckNews struct {
 	Added    int
 	Modified int
@@ -246,20 +234,21 @@ func keepDeckView(item deckInboxItem, view string) bool {
 	}
 }
 
-func isYesterdayParis(instant, now time.Time) bool {
-	yNow := now.In(parisLocation).AddDate(0, 0, -1)
-	inst := instant.In(parisLocation)
+func isYesterday(instant, now time.Time, loc *time.Location) bool {
+	loc = domain.LocationOrUTC(loc)
+	yNow := now.In(loc).AddDate(0, 0, -1)
+	inst := instant.In(loc)
 	return inst.Year() == yNow.Year() && inst.Month() == yNow.Month() && inst.Day() == yNow.Day()
 }
 
-func keepDeckFilters(item deckInboxItem, now time.Time, toDecide, modified, yesterday bool) bool {
+func keepDeckFilters(item deckInboxItem, now time.Time, toDecide, modified, yesterday bool, loc *time.Location) bool {
 	if toDecide && (item.row.Nature != "decide" || item.toReview <= 0) {
 		return false
 	}
 	if modified && !item.news.hasAny() {
 		return false
 	}
-	if yesterday && !isYesterdayParis(item.activityAt, now) {
+	if yesterday && !isYesterday(item.activityAt, now, loc) {
 		return false
 	}
 	return true
@@ -1086,7 +1075,7 @@ func (rt *Router) handleUIListDocumentsParity(w http.ResponseWriter, r *http.Req
 	counts := countDeckViews(allItems)
 	filtered := make([]deckInboxItem, 0, len(allItems))
 	for _, it := range allItems {
-		if keepDeckView(it, view) && keepDeckFilters(it, now, toDecide, modified, yesterday) {
+		if keepDeckView(it, view) && keepDeckFilters(it, now, toDecide, modified, yesterday, rt.deps.Location) {
 			filtered = append(filtered, it)
 		}
 	}

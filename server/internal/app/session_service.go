@@ -57,6 +57,13 @@ type SessionService struct {
 	clock         ports.Clock
 	version       string
 	spawnAttacher SpawnAttacher
+	location      *time.Location
+}
+
+// SetLocation sets the instance time zone of the times shown in the welcome
+// sheet (default UTC).
+func (s *SessionService) SetLocation(loc *time.Location) {
+	s.location = loc
 }
 
 // SetSpawnAttacher attaches an optional SpawnAttacher invoked after session declaration.

@@ -1382,7 +1382,7 @@ func (rt *Router) handleCreateWakeup(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	wJSON := wakeupToJSON(res.Wakeup, rt.deps.Clock.Now().UTC())
+	wJSON := wakeupToJSON(res.Wakeup, rt.deps.Clock.Now().UTC(), rt.deps.Location)
 	cadenceStr, _ := wJSON["cadence"].(string)
 	line := fmt.Sprintf("wake-up %d set in thread %d: %s", res.Wakeup.Number, res.Wakeup.ThreadID, cadenceStr)
 	WriteJSON(w, http.StatusCreated, map[string]any{
@@ -1408,7 +1408,7 @@ func (rt *Router) handleListWakeups(w http.ResponseWriter, r *http.Request) {
 	now := rt.deps.Clock.Now().UTC()
 	items := make([]map[string]any, 0, len(list))
 	for _, wk := range list {
-		items = append(items, wakeupToJSON(wk, now))
+		items = append(items, wakeupToJSON(wk, now, rt.deps.Location))
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"thread_id": threadID,
@@ -2128,13 +2128,6 @@ func reactionResultToJSON(res app.ReactionResult) map[string]any {
 	}
 }
 
-var wakeupDisplayLoc = func() *time.Location {
-	if loc, err := time.LoadLocation("Europe/Paris"); err == nil {
-		return loc
-	}
-	return time.Local
-}()
-
 type wakeupPresentation struct {
 	NextLabel     any
 	EndLabel      string
@@ -2143,11 +2136,11 @@ type wakeupPresentation struct {
 	Cadence       string
 }
 
-// formatWakeupClockLabel writes a wake-up date in Paris time: the time alone
+// formatWakeupClockLabel writes a wake-up date in the instance time zone: the time alone
 // today, the day otherwise, with the year when it is not the current one.
-func formatWakeupClockLabel(t, now time.Time) string {
-	tl := t.In(wakeupDisplayLoc)
-	nl := now.In(wakeupDisplayLoc)
+func formatWakeupClockLabel(t, now time.Time, loc *time.Location) string {
+	tl := t.In(loc)
+	nl := now.In(loc)
 	if tl.Year() == nl.Year() && tl.YearDay() == nl.YearDay() {
 		return tl.Format("15:04")
 	}
@@ -2245,17 +2238,18 @@ func (o *optionalInt64) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-func buildWakeupPresentation(now, firstAt, endsAt time.Time, intervalSec *int, days string, nextAt, finishedAt *time.Time) wakeupPresentation {
+func buildWakeupPresentation(now, firstAt, endsAt time.Time, intervalSec *int, days string, nextAt, finishedAt *time.Time, loc *time.Location) wakeupPresentation {
+	loc = domain.LocationOrUTC(loc)
 	var nextLabel any
 	if nextAt != nil {
-		nextLabel = formatWakeupClockLabel(*nextAt, now)
+		nextLabel = formatWakeupClockLabel(*nextAt, now, loc)
 	}
-	endLabel := formatWakeupClockLabel(endsAt, now)
+	endLabel := formatWakeupClockLabel(endsAt, now, loc)
 	var finishedLabel any
 	if finishedAt != nil {
-		finishedLabel = formatWakeupClockLabel(*finishedAt, now)
+		finishedLabel = formatWakeupClockLabel(*finishedAt, now, loc)
 	}
-	firstLabel := formatWakeupClockLabel(firstAt, now)
+	firstLabel := formatWakeupClockLabel(firstAt, now, loc)
 	maxTimes := 1
 	var cadence string
 
@@ -2278,8 +2272,8 @@ func buildWakeupPresentation(now, firstAt, endsAt time.Time, intervalSec *int, d
 		wdSet := parseWakeupWeekdaySet(daysTrim)
 		if len(wdSet) > 0 && !endsAt.Before(firstAt) {
 			count := 0
-			cur := firstAt.In(wakeupDisplayLoc)
-			endLoc := endsAt.In(wakeupDisplayLoc)
+			cur := firstAt.In(loc)
+			endLoc := endsAt.In(loc)
 			for !cur.After(endLoc) && count < 10000 {
 				if wdSet[cur.Weekday()] {
 					count++
@@ -2295,10 +2289,10 @@ func buildWakeupPresentation(now, firstAt, endsAt time.Time, intervalSec *int, d
 			occ = "occurrences"
 		}
 		cadence = fmt.Sprintf("every %s at %s, until %s (at most %d %s)",
-			wakeupDaysLabel(wdSet), firstAt.In(wakeupDisplayLoc).Format("15:04"), endLabel, maxTimes, occ)
+			wakeupDaysLabel(wdSet), firstAt.In(loc).Format("15:04"), endLabel, maxTimes, occ)
 	default:
-		fl := firstAt.In(wakeupDisplayLoc)
-		nl := now.In(wakeupDisplayLoc)
+		fl := firstAt.In(loc)
+		nl := now.In(loc)
 		if fl.Year() == nl.Year() && fl.YearDay() == nl.YearDay() {
 			cadence = "once, at " + fl.Format("15:04")
 		} else {
@@ -2326,8 +2320,8 @@ func formatRequestStatusLine(recipient, state string, etaMin *int, result *strin
 	return line
 }
 
-func wakeupToJSON(w domain.Wakeup, now time.Time) map[string]any {
-	pres := buildWakeupPresentation(now, w.FirstFireAt, w.EndsAt, w.IntervalSeconds, w.Days, w.NextFireAt, w.FinishedAt)
+func wakeupToJSON(w domain.Wakeup, now time.Time, loc *time.Location) map[string]any {
+	pres := buildWakeupPresentation(now, w.FirstFireAt, w.EndsAt, w.IntervalSeconds, w.Days, w.NextFireAt, w.FinishedAt, loc)
 	return map[string]any{
 		"id":               w.ID,
 		"thread_id":        w.ThreadID,

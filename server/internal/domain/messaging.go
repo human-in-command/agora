@@ -1182,6 +1182,8 @@ type WakeupScheduleSpec struct {
 	EveryInterval string
 	Until         string
 	Times         *int
+	// Location is the zone of the times of day, dates and weekdays above (nil: UTC).
+	Location *time.Location
 }
 
 // WakeupScheduleResult holds the resolved wakeup schedule ready for storage or preview.
@@ -1218,10 +1220,7 @@ func ParseWakeupScheduleSpec(spec WakeupScheduleSpec, now time.Time) (WakeupSche
 	everyIntervalStr := strings.TrimSpace(spec.EveryInterval)
 	untilStr := strings.TrimSpace(spec.Until)
 
-	loc, err := time.LoadLocation("Europe/Paris")
-	if err != nil {
-		loc = time.UTC
-	}
+	loc := LocationOrUTC(spec.Location)
 	nowUTC := now.UTC()
 	nowLocal := nowUTC.In(loc)
 

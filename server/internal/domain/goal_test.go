@@ -58,7 +58,14 @@ func TestGoalReviewedAtAndShortDate(t *testing.T) {
 	if got := GoalShortDate(&reviewed); got != "05/12" {
 		t.Fatalf("GoalShortDate = %q, want 05/12", got)
 	}
-	if got := WelcomeGoalShortDate(&reviewed); got == nil || *got != "06/12" {
+	paris, err := time.LoadLocation("Europe/Paris")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := WelcomeGoalShortDate(&reviewed, nil); got == nil || *got != "05/12" {
+		t.Fatalf("WelcomeGoalShortDate (UTC) = %v, want 05/12", got)
+	}
+	if got := WelcomeGoalShortDate(&reviewed, paris); got == nil || *got != "06/12" {
 		t.Fatalf("WelcomeGoalShortDate (Paris TZ) = %v, want 06/12", got)
 	}
 	if got := GoalShortDate(nil); got != "" {

@@ -73,6 +73,7 @@ Control planes must never fabricate reassuring status indicators:
 
 ### 2.4 Pure Functional Core & Structural Guards
 - Business logic lives in `server/internal/domain/` (Go), `web/js/*-pure.js` (JS), and clock-injected Go connector helpers.
+- **Instance time zone**: `AGORA_TIMEZONE` (IANA name, default `UTC`) is resolved once at startup and passed to the code that schedules wake-ups or writes local times; stored instants stay in UTC. No server code loads a time zone by name elsewhere. The web UI and the connector still display `Europe/Paris`.
 - **Repository path keys**: every comparison of a host repository, root or folder path (approval, trusted roots, ZDR, ignored repositories, launch check, Machines view) goes through `domain.RepoPathKey` (`server/internal/domain/repo_path_key.go`): a Windows path is lowercase with `\` separators and no trailing separator, the same key as the connector's `machine.RepositoryKey`; a POSIX path keeps its case. Two stored spellings of one folder resolve to the latest decision (`CollapseChoiceSpellings`). `repository` / `repository_zdr` choices and ignored keys are stored canonical (migration `000021`); `root` / `trusted_root` keep the connector's spelling, which installed connectors look up verbatim.
 - Structural checks run automatically in CI:
   - `go vet ./...` across `server/` and `connector/` (including cross-OS `darwin` and `windows` targets).

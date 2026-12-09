@@ -195,7 +195,10 @@ func TestKeepDeckViewAndCountViews(t *testing.T) {
 }
 
 func TestKeepDeckFiltersAndSorting(t *testing.T) {
-	loc := loadParisLocation()
+	loc, err := time.LoadLocation("Europe/Paris")
+	if err != nil {
+		t.Fatal(err)
+	}
 	now := time.Date(2026, 12, 2, 10, 0, 0, 0, loc)
 	yesterday := time.Date(2026, 12, 1, 22, 30, 0, 0, loc)
 	twoDaysAgo := time.Date(2026, 11, 30, 15, 0, 0, 0, loc)
@@ -219,16 +222,16 @@ func TestKeepDeckFiltersAndSorting(t *testing.T) {
 		activityAt: twoDaysAgo,
 	}
 
-	if !keepDeckFilters(a, now, true, true, true) {
+	if !keepDeckFilters(a, now, true, true, true, loc) {
 		t.Fatalf("expected item a to match all filters")
 	}
-	if keepDeckFilters(b, now, true, false, false) {
+	if keepDeckFilters(b, now, true, false, false, loc) {
 		t.Fatalf("expected item b with to_review=0 to fail to_decide filter")
 	}
-	if keepDeckFilters(c, now, true, false, false) {
+	if keepDeckFilters(c, now, true, false, false, loc) {
 		t.Fatalf("expected read item c to fail to_decide filter")
 	}
-	if keepDeckFilters(c, now, false, true, true) {
+	if keepDeckFilters(c, now, false, true, true, loc) {
 		t.Fatalf("expected item from two days ago to fail yesterday filter")
 	}
 
