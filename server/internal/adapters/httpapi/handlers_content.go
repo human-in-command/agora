@@ -1988,8 +1988,33 @@ func (rt *Router) handleGetDeck(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	// A human reads the last round delivered to them: the round its author is still
+	// writing stays out of sight until marked ready; agents read the current round (#138).
+	servedRound := 0
+	if actor.Kind == domain.ActorOperator {
+		if served := domain.DeckRoundForHuman(deck.State, deck.Round, requestedRound); served != requestedRound {
+			deck, rounds, err = rt.deps.Content.GetDeckForRound(r.Context(), actor, threadID, deckID, queryBool(r, "archived"), served)
+			if err != nil {
+				WriteError(w, r, rt.deps.Logger, err)
+				return
+			}
+			servedRound = served
+			kept := rounds[:0]
+			for _, rnd := range rounds {
+				if rnd.N <= served {
+					kept = append(kept, rnd)
+				}
+			}
+			rounds = kept
+		}
+	}
 	rt.maskDeckForViewer(r.Context(), actor.UserID, &deck)
 	out := deckToJSON(deck, true)
+	if servedRound > 0 {
+		// the delivered round, as the human last received it: reviewed, not the draft
+		out["round"] = servedRound
+		out["state"] = "reviewed"
+	}
 	if blks, ok := out["blocks"].([]map[string]any); ok {
 		rt.enrichBlocksWithPreviousVerdicts(r.Context(), blks)
 	}
