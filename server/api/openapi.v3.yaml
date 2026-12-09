@@ -14032,11 +14032,20 @@ components:
         author:
           $ref: '#/components/schemas/IdentityPayload'
         caption: {}
+        choices:
+          type: array
+          items:
+            type: object
+            properties:
+              key: {}
+              label: {}
+              resume: {}
         content: {}
         created_at: {}
         description: {}
         document_id: {}
         heading: {}
+        heading_only: {}
         id: {}
         modified_at: {}
         modified_by:
@@ -14336,6 +14345,9 @@ components:
       title: CeremonyBody
     ChoiceBody:
       properties:
+        key:
+          type: string
+          title: Key
         label:
           type: string
           title: Label
@@ -17831,20 +17843,6 @@ components:
           type: string
           minLength: 1
           title: Title
-        nature:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Nature
-        choices:
-          anyOf:
-          - items:
-              anyOf:
-              - type: string
-              - $ref: '#/components/schemas/ChoiceBody'
-            type: array
-          - type: 'null'
-          title: Choices
         display:
           anyOf:
           - type: string
@@ -21845,6 +21843,13 @@ components:
             minimum: 0.0
           - type: 'null'
           title: After
+        choices:
+          anyOf:
+          - items:
+              $ref: '#/components/schemas/ChoiceBody'
+            type: array
+          - type: 'null'
+          title: Choices
         confirm:
           type: boolean
           title: Confirm
@@ -21873,6 +21878,13 @@ components:
           - type: string
           - type: 'null'
           title: Status
+        choices:
+          anyOf:
+          - items:
+              $ref: '#/components/schemas/ChoiceBody'
+            type: array
+          - type: 'null'
+          title: Choices
       additionalProperties: false
       type: object
       required:

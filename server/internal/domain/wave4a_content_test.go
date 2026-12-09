@@ -115,19 +115,22 @@ func TestDecisionTallyAndHeaders(t *testing.T) {
 	kept, redo := "kept", "to_redo"
 	heading := "## Section title"
 	body := "Real content"
+	choices := DefaultDeckChoices()
+	byHuman := []BlockRemark{{Author: ActorIdentity{AgentType: "human"}}}
 	blocks := []Block{
 		{Type: "section", Content: &heading},
-		{Type: "text", Content: &heading},
-		{Type: "text", Content: &body, Status: &kept},
-		{Type: "text", Content: &body, Status: &redo},
 		{Type: "text", Content: &body},
+		{Type: "text", Content: &body, Choices: choices, Status: &redo},
+		{Type: "text", Content: &body, Choices: choices, Status: &kept},
+		{Type: "text", Content: &body, Choices: choices},
+		{Type: "text", Content: &body, Choices: choices, Remarks: byHuman},
+		{Type: "text", Content: &body, Choices: choices, ArchivedAt: archivedAt()},
 	}
-	got := DecisionTally(blocks, nil)
-	if got != "1 kept, 1 redo, 1 to review" && got != "1 kept, 1 Redo, 1 to review" {
+	if got := DecisionTally(blocks); got != "1 kept, 1 redo, 1 commented, 1 to review" {
 		t.Fatalf("tally = %q", got)
 	}
-	if DecisionTally(blocks[:2], nil) != "no blocks" {
-		t.Fatalf("headers and sections must not count")
+	if DecisionTally(blocks[:2]) != "no decisions" {
+		t.Fatalf("blocks without choices must not count")
 	}
 	if !IsBlockHeader("text", &heading) || IsBlockHeader("text", &body) {
 		t.Fatalf("header detection wrong")

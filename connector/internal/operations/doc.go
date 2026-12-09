@@ -230,7 +230,6 @@ func (g *Operations) docRead(thread, rawTarget string) (Output, error) {
 		return Output{}, err
 	}
 	g.cacheDeckBlocks(thread, deckID, d)
-	labels := documentLabels(d)
 	blocks := iterable(pyjson.Or(d.Get("blocks"), []any{}))
 
 	if blockRef != "" {
@@ -242,7 +241,7 @@ func (g *Operations) docRead(thread, rawTarget string) (Output, error) {
 				WhatToDo: "read the whole document: agora doc " + thread + " " + deckID,
 			}
 		}
-		lines := formatDocBlock(deckID, pos, b, labels)
+		lines := formatDocBlock(deckID, pos, b)
 		return Output{Text: attached(lines), Raw: raw}, nil
 	}
 
@@ -290,9 +289,6 @@ func (g *Operations) docRead(thread, rawTarget string) (Output, error) {
 		lines = append(lines, "archived"+by+" · "+HM(d.Get("archived_at"))+
 			" — read-only; to restore: agora doc restore "+thread+" "+s(d.Get("id")))
 	}
-	if l := choiceLabels(d); len(l) > 0 {
-		lines = append(lines, "choices: "+strings.Join(l, " · "))
-	}
 	if globals := remarkLines(d.Get("global_remarks")); len(globals) > 0 {
 		lines = append(append(lines, "", "document remarks:"), globals...)
 	}
@@ -300,12 +296,12 @@ func (g *Operations) docRead(thread, rawTarget string) (Output, error) {
 		b := pyjson.Obj(x)
 		pos := blockNumber(b, i)
 		lines = append(lines, "")
-		lines = append(lines, formatDocBlock(deckID, pos, b, labels)...)
+		lines = append(lines, formatDocBlock(deckID, pos, b)...)
 	}
 	return Output{Text: attached(lines), Raw: raw}, nil
 }
 
-func formatDocBlock(deckID, pos string, b *pyjson.Object, labels map[string]string) []string {
+func formatDocBlock(deckID, pos string, b *pyjson.Object) []string {
 	label := deckID + "." + pos
 	if s(b.Get("type")) == "section" {
 		head := "══ " + label + " section · " + s(pyjson.Or(b.Get("heading"), "")) + " · v" +
@@ -323,8 +319,8 @@ func formatDocBlock(deckID, pos string, b *pyjson.Object, labels map[string]stri
 		}
 		return append(lines, blockRemarks(b)...)
 	}
-	head := "── " + label + " · v" + s(b.Get("version")) + blockStatus(b, labels) + " · " +
-		Who(b.Get("owner")) + " · " + HM(b.Get("modified_at"))
+	head := "── " + label + " · v" + s(b.Get("version")) + blockStatus(b, choiceLabels(b)) + " · " +
+		Who(b.Get("owner")) + " · " + HM(b.Get("modified_at")) + choicesMark(b)
 	if pyjson.Truthy(b.Get("archived")) {
 		head += " · archived"
 	}
@@ -436,7 +432,7 @@ func parseDocChoices(raw string) ([]any, error) {
 	parts := strings.Split(raw, "|")
 	if len(parts) < 2 || len(parts) > 4 {
 		return nil, usage("--choices requires 2 to 4 entries separated by |",
-			"agora doc new <thread> \"Title\" --decide --choices \"Keep|Redo*|Discard\"")
+			"--choices \"Keep|Redo*|Discard\" (the * marks a choice that sends the panel back to you)")
 	}
 	seen := map[string]bool{}
 	out := make([]any, 0, len(parts))
@@ -449,7 +445,7 @@ func parseDocChoices(raw string) ([]any, error) {
 		}
 		if label == "" || len([]rune(label)) > 40 {
 			return nil, usage("each choice label must be 1 to 40 characters",
-				"agora doc new <thread> \"Title\" --decide --choices \"Keep|Redo*|Discard\"")
+				"--choices \"Keep|Redo*|Discard\"")
 		}
 		key := slugifyChoiceKey(label)
 		if key == "" || key == "to_review" {
@@ -497,208 +493,95 @@ func preReadDocFiles(a A) ([]preReadFile, error) {
 func (g *Operations) docNew(a A, rest []string, text *string) (Output, error) {
 	if len(rest) < 2 || !isPositiveInt(rest[0]) {
 		return Output{}, usage("doc new requires <thread> and \"<title>\"",
-			"agora doc new <thread> \"Title\" [--decide [--choices \"A|B*|C\"]] [--for agents] [--file F]... [--section \"T\"] [--ready]")
+			"agora doc new <thread> \"Title\" [--section \"T\"] [--file F [--caption L]]... [--choices \"A|B*|C\"] [--each] [--for agents] [--ready]")
 	}
 	thread := rest[0]
 	title := strings.TrimSpace(strings.Join(rest[1:], " "))
 	if title == "" {
 		return Output{}, usage("doc new requires a non-empty title", "agora doc new "+thread+" \"Title\"")
 	}
-	nature := "read"
-	if a.b("decide") || a.v("choices") != nil {
-		nature = "decide"
-	}
-	var choices []any
-	if a.v("choices") != nil {
-		var err error
-		choices, err = parseDocChoices(a.s("choices"))
-		if err != nil {
-			return Output{}, err
-		}
-	}
-	audience := a.s("for")
-	state := "draft"
-	if a.b("ready") || audience == "agents" {
-		state = "ready"
-	}
-	readyFiles, err := preReadDocFiles(a)
+	panel, err := readPanelDeposit(a, text, "agora doc new "+thread+" \"Title\"")
 	if err != nil {
 		return Output{}, err
 	}
-	if len(readyFiles) > 0 && g.depositFile == nil {
+	audience := a.s("for")
+	if audience == "agents" && panel.choices != nil {
+		return Output{}, usage("--choices on a document for agents: only the human takes decisions",
+			"drop --choices, or drop --for agents")
+	}
+	deliver := a.b("ready") && audience != "agents"
+	if deliver && panel.empty() {
+		return Output{}, usage("--ready delivers the document: it has no panel yet",
+			"add its panels with agora doc add, then agora doc ready "+thread+" <n>")
+	}
+	if len(panel.files) > 0 && g.depositFile == nil {
 		return Output{}, &OperationError{"DepotIndisponible"}
 	}
-
-	body := pyjson.O("title", title, "nature", nature, "state", state)
+	state := "draft"
+	if audience == "agents" {
+		state = "ready"
+	}
+	body := pyjson.O("title", title, "state", state)
 	if audience != "" {
 		body.Set("audience", audience)
-	}
-	if choices != nil {
-		body.Set("choices", choices)
 	}
 	r, raw, err := g.sending("POST", "/api/v3/threads/"+thread+"/decks", body)
 	if err != nil {
 		return Output{}, err
 	}
 	docID := s(r.Get("id"))
-	addedBlocks := 0
-	var lastSingleBlockID string
-
-	if sec := a.s("section"); sec != "" {
-		if _, _, err := g.sending("POST", "/api/v3/threads/"+thread+"/decks/"+docID+"/blocks",
-			pyjson.O("type", "section", "content", "## "+sec)); err != nil {
+	added, err := g.depositPanels(thread, docID, panel)
+	if err != nil {
+		return Output{}, err
+	}
+	if deliver {
+		// delivered once its panels are there: the thread announces what it really asks.
+		if _, _, err := g.sending("POST", "/api/v3/threads/"+thread+"/decks/"+docID+"/ready",
+			pyjson.O("withdraw", false)); err != nil {
 			return Output{}, err
 		}
-		addedBlocks++
+		state = "ready"
 	}
-	if text != nil && strings.TrimSpace(*text) != "" {
-		br, _, err := g.sending("POST", "/api/v3/threads/"+thread+"/decks/"+docID+"/blocks",
-			pyjson.O("type", "text", "content", *text))
-		if err != nil {
-			return Output{}, err
-		}
-		addedBlocks++
-		if g.blockCache != nil {
-			bid := s(br.Get("id"))
-			ver, _ := pyjson.Int(br.Get("version"))
-			pos := blockNumber(br, addedBlocks-1)
-			g.blockCache.RememberBlock(g.sid, thread, docID, pos, bid, ver, *text)
-			lastSingleBlockID = bid
-		}
-	}
-	for _, f := range readyFiles {
-		var capParam any
-		if f.caption != "" {
-			capParam = f.caption
-		}
-		fr, err := g.depositFile("/api/v3/threads/"+thread+"/decks/"+docID+"/files"+
-			Q(Param{"name", f.name}, Param{"caption", capParam}), f.data)
-		if err != nil {
-			return Output{}, err
-		}
-		addedBlocks++
-		if fo, err := obj(fr); err == nil && g.blockCache != nil {
-			if b := pyjson.Obj(fo.Get("block")); b != nil {
-				bid := s(b.Get("id"))
-				ver, _ := pyjson.Int(b.Get("version"))
-				pos := blockNumber(b, addedBlocks-1)
-				g.blockCache.RememberBlock(g.sid, thread, docID, pos, bid, ver, "")
-				lastSingleBlockID = bid
-			}
-		}
-	}
-	if addedBlocks == 1 && lastSingleBlockID != "" && g.blockCache != nil {
-		g.blockCache.RememberSingleBlock(g.sid, thread, docID, lastSingleBlockID)
-	}
-
-	line := "ok doc #" + docID + " \"" + OneLine(r.Get("title"), 100) + "\" · " +
-		docStateLabel(r) + " · " + docNatureLabel(r) + " · " + docRoundLabel(r)
-	if len(readyFiles) == 1 {
-		line += " · 1 file"
-	} else if len(readyFiles) > 1 {
-		line += fmt.Sprintf(" · %d files", len(readyFiles))
+	line := "ok doc #" + docID + " \"" + OneLine(r.Get("title"), 100) + "\" · " + state
+	if len(added.labels) > 0 {
+		line += " · added " + strings.Join(added.labels, ", ")
 	}
 	line += " · thread " + thread
-	return Output{Text: line, Raw: raw}, nil
+	if panelContents(panel.text, len(panel.files)) == 1 {
+		g.rememberOnlyBlock(thread, docID, added)
+	}
+	return Output{Text: g.seenByHuman(line, thread, docID, false), Raw: raw}, nil
 }
 
 // -- doc add --
 
 func (g *Operations) docAdd(a A, rest []string, text *string) (Output, error) {
-	if len(rest) < 2 || !isPositiveInt(rest[0]) || !isPositiveInt(rest[1]) {
-		return Output{}, usage("doc add requires <thread> <n>",
-			"agora doc add <thread> <n> [--file F [--caption L]]... [--section \"T\"]")
+	if len(rest) != 2 || !isPositiveInt(rest[0]) || !isPositiveInt(rest[1]) {
+		return Output{}, usage("doc add requires <thread> <n>, and the text on standard input",
+			"agora doc add <thread> <n> [--section \"T\"] [--file F [--caption L]]... [--choices \"A|B*|C\"] [--each]")
 	}
 	thread, docID := rest[0], rest[1]
-	hasText := text != nil && strings.TrimSpace(*text) != ""
-	section := a.s("section")
-	readyFiles, err := preReadDocFiles(a)
+	panel, err := readPanelDeposit(a, text, "agora doc add "+thread+" "+docID)
 	if err != nil {
 		return Output{}, err
 	}
-	if !hasText && section == "" && len(readyFiles) == 0 {
+	if panel.empty() {
 		return Output{}, usage("doc add requires text on standard input, --file, or --section",
 			"agora doc add "+thread+" "+docID+" --file a.png --caption \"…\"")
 	}
-	if len(readyFiles) > 0 && g.depositFile == nil {
+	if len(panel.files) > 0 && g.depositFile == nil {
 		return Output{}, &OperationError{"DepotIndisponible"}
 	}
-
-	var raw any
-	var added []string
-	var roundVal int64
-
-	if section != "" {
-		content := "## " + section
-		consumedText := false
-		if hasText && len(readyFiles) == 0 {
-			content += "\n\n" + strings.TrimSpace(*text)
-			consumedText = true
-		}
-		br, braw, err := g.sending("POST", "/api/v3/threads/"+thread+"/decks/"+docID+"/blocks",
-			pyjson.O("type", "section", "content", content))
-		if err != nil {
-			return Output{}, err
-		}
-		raw = braw
-		if rv, ok := pyjson.Int(br.Get("round")); ok && rv > 0 {
-			roundVal = rv
-		}
-		added = append(added, "section "+docID+"."+blockNumber(br, 0))
-		if consumedText {
-			hasText = false
-		}
+	added, err := g.depositPanels(thread, docID, panel)
+	if err != nil {
+		return Output{}, err
 	}
-	if hasText {
-		br, braw, err := g.sending("POST", "/api/v3/threads/"+thread+"/decks/"+docID+"/blocks",
-			pyjson.O("type", "text", "content", *text))
-		if err != nil {
-			return Output{}, err
-		}
-		raw = braw
-		if rv, ok := pyjson.Int(br.Get("round")); ok && rv > 0 {
-			roundVal = rv
-		}
-		pos := blockNumber(br, 0)
-		if g.blockCache != nil {
-			ver, _ := pyjson.Int(br.Get("version"))
-			g.blockCache.RememberBlock(g.sid, thread, docID, pos, s(br.Get("id")), ver, *text)
-		}
-		added = append(added, docID+"."+pos)
-	}
-	for _, f := range readyFiles {
-		var capParam any
-		if f.caption != "" {
-			capParam = f.caption
-		}
-		fr, err := g.depositFile("/api/v3/threads/"+thread+"/decks/"+docID+"/files"+
-			Q(Param{"name", f.name}, Param{"caption", capParam}), f.data)
-		if err != nil {
-			return Output{}, err
-		}
-		raw = fr
-		if fo, err := obj(fr); err == nil {
-			if rv, ok := pyjson.Int(fo.Get("round")); ok && rv > 0 {
-				roundVal = rv
-			}
-			if b := pyjson.Obj(fo.Get("block")); b != nil {
-				pos := blockNumber(b, 0)
-				if g.blockCache != nil {
-					ver, _ := pyjson.Int(b.Get("version"))
-					g.blockCache.RememberBlock(g.sid, thread, docID, pos, s(b.Get("id")), ver, "")
-				}
-				added = append(added, docID+"."+pos+" ("+f.name+")")
-			} else {
-				added = append(added, f.name)
-			}
-		}
-	}
-	line := "ok added " + strings.Join(added, ", ") + " to doc #" + docID
-	if roundVal > 0 {
-		line += fmt.Sprintf(" · round %d", roundVal)
+	line := "ok added " + strings.Join(added.labels, ", ") + " to doc #" + docID
+	if added.round > 0 {
+		line += fmt.Sprintf(" · round %d", added.round)
 	}
 	line += " · thread " + thread
-	return Output{Text: line, Raw: raw}, nil
+	return Output{Text: g.seenByHuman(line, thread, docID, false), Raw: added.raw}, nil
 }
 
 // -- doc edit --
@@ -774,7 +657,7 @@ func firstTwoDiffLines(current, proposed string) []string {
 func (g *Operations) docEdit(a A, rest []string, text *string) (Output, error) {
 	if len(rest) < 2 || !isPositiveInt(rest[0]) {
 		return Output{}, usage("doc edit requires <thread> <n>[.<block>]",
-			"agora doc edit <thread> <n>[.<block>] [--caption L] [--file F] [--force] <<'EOF' … EOF")
+			"agora doc edit <thread> <n>[.<block>] [--caption L] [--file F] [--choices \"A|B*\"|none] [--force] <<'EOF' … EOF")
 	}
 	thread := rest[0]
 	deckID, blockRef, err := parseDocTarget(rest[1])
@@ -786,8 +669,15 @@ func (g *Operations) docEdit(a A, rest []string, text *string) (Output, error) {
 	hasCaption := len(captions) > 0
 	files := pyjson.List(a.v("file"))
 	hasFile := len(files) > 0
-	if !hasText && !hasCaption && !hasFile {
-		return Output{}, usage("doc edit requires new text on standard input, --caption, or --file",
+	choices, hasChoices, err := panelChoices(a)
+	if err != nil {
+		return Output{}, err
+	}
+	if choices == nil {
+		choices = []any{}
+	}
+	if !hasText && !hasCaption && !hasFile && !hasChoices {
+		return Output{}, usage("doc edit requires new text on standard input, --caption, --file, or --choices",
 			"agora doc edit "+thread+" "+rest[1]+" <<'EOF' … EOF")
 	}
 	if len(files) > 1 {
@@ -834,6 +724,9 @@ func (g *Operations) docEdit(a A, rest []string, text *string) (Output, error) {
 		}
 		if uploadedAttachmentID != nil {
 			body.Set("attachment", uploadedAttachmentID)
+		}
+		if hasChoices {
+			body.Set("choices", choices)
 		}
 		return body
 	}
@@ -885,7 +778,7 @@ func (g *Operations) docEdit(a A, rest []string, text *string) (Output, error) {
 	if replaceNotice != "" {
 		out = replaceNotice + "\n" + out
 	}
-	return Output{Text: out, Raw: raw}, nil
+	return Output{Text: g.seenByHuman(out, thread, deckID, false), Raw: raw}, nil
 }
 
 // -- doc reply --
@@ -978,7 +871,7 @@ func (g *Operations) docReady(a A, rest []string) (Output, error) {
 	if rv, ok := pyjson.Int(r.Get("round")); ok && rv > 0 {
 		roundStr = fmt.Sprintf(" (round %d)", rv)
 	}
-	return Output{Text: "ok doc #" + docID + " ready" + roundStr + " · thread " + thread, Raw: raw}, nil
+	return Output{Text: g.seenByHuman("ok doc #"+docID+" ready"+roundStr+" · thread "+thread, thread, docID, true), Raw: raw}, nil
 }
 
 // -- doc attach|detach --

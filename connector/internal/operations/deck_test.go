@@ -38,34 +38,6 @@ func TestDeckOpen(t *testing.T) {
 	}
 }
 
-// --nature leaves in the body; absent, it is not there (the server sets
-// `trancher`).
-func TestDeckOpenReadKind(t *testing.T) {
-	g, seenSet := fakeOperations(pyjson.O("id", int64(8), "title", "Maquettes", "nature", "lire"), nil)
-	output, err := g.work(A{"operation": "open", "thread": int64(88), "title": "Maquettes", "kind": "read"}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if output.Text != "ok deck to read #8 \"Maquettes\" · thread 88" {
-		t.Errorf("sortie : %q", output.Text)
-	}
-	if len(*seenSet) != 1 || jsonBody((*seenSet)[0].body) != `{"title": "Maquettes", "nature": "lire"}` {
-		t.Fatalf("appels : %+v", *seenSet)
-	}
-}
-
-func TestDeckOpenMissingKind(t *testing.T) {
-	g, seenSet := fakeOperations(pyjson.O("id", int64(7), "title", "Plan", "nature", "trancher"), nil)
-	output, err := g.work(A{"operation": "open", "thread": int64(88), "title": "Plan", "kind": nil}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if output.Text != "ok deck #7 \"Plan\" · thread 88" ||
-		jsonBody((*seenSet)[0].body) != `{"title": "Plan"}` {
-		t.Errorf("%q / %s", output.Text, jsonBody((*seenSet)[0].body))
-	}
-}
-
 func TestDeckOpenWithoutTitle(t *testing.T) {
 	g, seenSet := fakeOperations(nil, nil)
 	if _, err := g.work(A{"operation": "open", "thread": int64(88)}, nil); err == nil || len(*seenSet) != 0 {

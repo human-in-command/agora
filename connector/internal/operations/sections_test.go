@@ -9,8 +9,7 @@ import (
 )
 
 // Sections (`bloc ajouter --section`, "══ section" reading), `bloc deplacer
-// --avec-blocs`, `bloc restaurer`, `travail lire --section`. `travail ouvrir
-// --choix --reprise`.
+// --avec-blocs`, `bloc restaurer`, `travail lire --section`.
 
 func section(id int64) *pyjson.Object {
 	return pyjson.O("id", id, "document_id", int64(7), "thread_id", int64(88), "position", int64(1),
@@ -174,11 +173,11 @@ func TestBlockRestore(t *testing.T) {
 func TestDeckReadSections(t *testing.T) {
 	b := block(415, 2)
 	b.Set("statut", "je_ne_sais_pas")
+	b.Set("choices", []any{
+		pyjson.O("key", "oui", "label", "Oui", "resume", false),
+		pyjson.O("key", "je_ne_sais_pas", "label", "Je ne sais pas", "resume", true)})
 	rep := pyjson.O("id", int64(9), "title", "Thème", "proprietaire", pyjson.O("handle", "nexus@sentinel"),
-		"nb_blocs", int64(2), "choix", []any{
-			pyjson.O("cle", "oui", "libelle", "Oui", "reprise", false),
-			pyjson.O("cle", "je_ne_sais_pas", "libelle", "Je ne sais pas", "reprise", false)},
-		"blocs", []any{section(414), b})
+		"nb_blocs", int64(2), "blocs", []any{section(414), b})
 	g, seenSet := fakeOperations(rep, nil)
 	output, err := g.work(A{"operation": "read", "thread": int64(88), "d": int64(9), "section": int64(414)}, nil)
 	if err != nil {
@@ -187,44 +186,11 @@ func TestDeckReadSections(t *testing.T) {
 	if (*seenSet)[0].path != "/v2/threads/88/travail/9?section=414" {
 		t.Errorf("chemin : %s", (*seenSet)[0].path)
 	}
-	for _, expected := range []string{"choices: Oui · Je ne sais pas",
+	for _, expected := range []string{"choices: Oui | Je ne sais pas*",
 		"══ section #414 · Contexte · v1 · nexus@sentinel\nAvant de trancher.",
 		"── block #415 · v2 · je ne sais pas · nexus@sentinel"} {
 		if !strings.Contains(output.Text, expected) {
 			t.Errorf("%q absent de\n%s", expected, output.Text)
 		}
-	}
-}
-
-func TestDeckOpenChoices(t *testing.T) {
-	rep := pyjson.O("id", int64(9), "title", "Thème", "nature", "trancher", "choix", []any{
-		pyjson.O("cle", "oui", "libelle", "Oui"), pyjson.O("cle", "non", "libelle", "Non"),
-		pyjson.O("cle", "je_ne_sais_pas", "libelle", "Je ne sais pas")})
-	g, seenSet := fakeOperations(rep, nil)
-	output, err := g.work(A{"operation": "open", "thread": int64(88), "title": "Thème",
-		"choice": "Oui | Non|Je ne sais pas", "resume": "Non"}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if output.Text != "ok deck #9 \"Thème\" · choices Oui / Non / Je ne sais pas · thread 88" {
-		t.Errorf("sortie : %q", output.Text)
-	}
-	if got := jsonBody((*seenSet)[0].body); got != `{"title": "Thème", "choix": ["Oui", {"libelle": "Non", "reprise": true}, "Je ne sais pas"]}` {
-		t.Errorf("corps : %s", got)
-	}
-}
-
-func TestDeckOpenResumeOnly(t *testing.T) {
-	g, seenSet := fakeOperations(nil, nil)
-	for _, a := range []A{
-		{"operation": "open", "thread": int64(88), "title": "T", "resume": "Non"},
-		{"operation": "open", "thread": int64(88), "title": "T", "choice": "Oui|Non", "resume": "Peut-être"},
-	} {
-		if _, err := g.work(a, nil); err == nil {
-			t.Errorf("%v accepté", a)
-		}
-	}
-	if len(*seenSet) != 0 {
-		t.Errorf("appels : %+v", *seenSet)
 	}
 }

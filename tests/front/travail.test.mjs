@@ -21,23 +21,22 @@ const piece = (id, extra = {}) => ({ id, type: 'attachment', content: null, atta
 
 const BLOCS = [
   texte(1, 'Introduction sans titre'),
-  texte(2, '## 1 · Fils — liste aérée\n\n- Fonctionnel : de l’air'),
+  texte(2, '## 1 · Fils — liste aérée\n\n- Fonctionnel : de l’air', { heading_only: true }),
   piece(3, { status: 'kept' }),
   piece(4),
-  texte(5, '# 2 · Réseau'),
+  texte(5, '# 2 · Réseau', { heading_only: true }),
   piece(6, { status: 'discarded' }),
   texte(7, 'Un avis à trancher', { status: 'to_redo' }),
   piece(8, { archived: true, status: 'kept' }),
 ];
 
-test('estEntete : un bloc texte qui commence par un titre Markdown', () => {
+test('estEntete : une section, ou un texte que le serveur marque comme simple titre', () => {
   assert.equal(T.isHeader(BLOCS[1]), true);
-  assert.equal(T.isHeader(BLOCS[4]), true);
-  assert.equal(T.isHeader(texte(9, '   ### Titre')), true);
+  assert.equal(T.isHeader({ id: 9, type: 'section' }), true);
   assert.equal(T.isHeader(BLOCS[0]), false);
-  assert.equal(T.isHeader(texte(9, '#hashtag')), false);
-  assert.equal(T.isHeader(texte(9, 'Texte\n# titre plus bas')), false);
-  assert.equal(T.isHeader(BLOCS[2]), false);
+  // the screen guesses nothing: a title the server does not mark is a card
+  assert.equal(T.isHeader(texte(9, '## Titre', { heading_only: false })), false);
+  assert.equal(T.isHeader(texte(9, '## Titre')), false);
 });
 
 test('titreEntete : la première ligne sans ses dièses', () => {
@@ -78,12 +77,12 @@ test('filtre : une section sans carte retenue disparaît, son titre aussi', () =
   assert.deepEqual(v.sections.map((s) => s.titre), ['2 · Réseau']);
   assert.deepEqual(v.sections[0].blocs.map((b) => b.id), [6]);
   // without a filter, a section made of its heading alone stays
-  const seul = T.filteredView([texte(1, '# Seul')], 'tout');
+  const seul = T.filteredView([texte(1, '# Seul', { heading_only: true })], 'tout');
   assert.equal(seul.sections.length, 1);
 });
 
 test('phoneView: a heading without cards becomes a card, one with cards stays above them', () => {
-  const alone = T.phoneView(T.filteredView([texte(1, '# One'), texte(2, '# Two')], 'tout'));
+  const alone = T.phoneView(T.filteredView([texte(1, '# One', { heading_only: true }), texte(2, '# Two', { heading_only: true })], 'tout'));
   assert.deepEqual(alone.cartes.map((b) => b.id), [1, 2]);
   assert.ok(alone.sections.every((s) => s.entete === null));
   const full = T.filteredView(BLOCS, 'tout');
@@ -207,7 +206,7 @@ test('libellés : statut, bilan, remarques, position', () => {
 });
 
 test('finDePile : tout tranché, ou ce qui reste et ce qui a été mis à plus tard', () => {
-  const tout = [piece(1, { status: 'kept' }), piece(2, { status: 'discarded' }), texte(3, '# Titre')];
+  const tout = [piece(1, { status: 'kept' }), piece(2, { status: 'discarded' }), texte(3, '# Titre', { heading_only: true })];
   assert.deepEqual(T.stackBottom(tout, new Set()), { titre: 'Tout est tranché.', sousTitre: '2 blocs tranchés sur 2.', plusTard: [] });
   const reste = [piece(1, { status: 'kept' }), piece(2), texte(4, 'avis'), piece(5, { archived: true })];
   const f = T.stackBottom(reste, new Set([2, 1]));
@@ -223,7 +222,7 @@ test('en-têtes réels (un document réel) : ni dans le bilan, ni dans les filtr
   const blocs = [];
   let id = 1;
   for (let s = 0; s < 13; s++) {
-    blocs.push(texte(id++, `## ${s} · Section · taille S\n- **Fonctionnel** : quelque chose.\n- **Technique** : autre chose.`));
+    blocs.push(texte(id++, `## ${s} · Section · taille S\n- **Fonctionnel** : quelque chose.\n- **Technique** : autre chose.`, { heading_only: true }));
     for (let p = 0; p < (s < 4 ? 3 : 2); p++) blocs.push(piece(id++));
   }
   assert.equal(blocs.filter((b) => b.type === 'attachment').length, 30);
@@ -234,17 +233,15 @@ test('en-têtes réels (un document réel) : ni dans le bilan, ni dans les filtr
 });
 
 test('en-tête : lignes vides et espaces en tête tolérés ; « ##collé » n’est pas un titre (le moteur Markdown non plus)', () => {
-  assert.equal(T.isHeader(texte(1, '\n\n## Titre\ntexte')), true);
-  assert.equal(T.isHeader(texte(1, '  \r\n  ## Titre')), true);
+  assert.equal(T.cardTitle(texte(1, '\n\n## Titre\ntexte')), 'Titre');
+  assert.equal(T.cardTitle(texte(1, '  \r\n  ## Titre')), 'Titre');
   assert.equal(T.headerTitle(texte(1, '\n## Titre\ntexte')), 'Titre');
-  assert.equal(T.isHeader(texte(1, '##Titre')), false);
-  assert.equal(T.isHeader(texte(1, '')), false);
+  assert.equal(T.cardTitle(texte(1, '##Titre')), null);
+  assert.equal(T.cardTitle(texte(1, '')), null);
   assert.equal(T.headerBody(texte(1, '\n## Titre\nla suite\nencore')), 'la suite\nencore');
 });
 
-// (observed) five "## title" blocks followed by real content, all taken for headers —
-// nothing to decide nor to remark on.
-test('en-tête ou carte : un titre suivi d’un tableau est une carte, titrée', () => {
+test('carte titrée : un titre suivi d’un tableau', () => {
   const b = texte(79, '## Tableau d’arbitrage\n\n| Dépôt | Décision |\n|---|---|\n| a | garder |');
   assert.equal(T.isHeader(b), false);
   assert.equal(T.isCard(b), true);
@@ -252,26 +249,46 @@ test('en-tête ou carte : un titre suivi d’un tableau est une carte, titrée',
   assert.equal(T.headerBody(b).startsWith('| Dépôt'), true);
 });
 
-test('en-tête ou carte : un corps de 471 caractères en paragraphes est une carte', () => {
+test('carte titrée : un titre suivi de paragraphes', () => {
   const p = 'Ce dossier n’a pas de dépôt git ; il reste à décider de le garder ou non sur le poste. ';
   const corps = (p.repeat(6)).slice(0, 471);
   assert.equal(corps.length, 471);
   const b = texte(81, `## Dossiers sans dépôt git\n\n${corps.slice(0, 200)}\n\n${corps.slice(200)}`);
   assert.equal(T.isHeader(b), false);
   assert.equal(T.cardTitle(b), 'Dossiers sans dépôt git');
-  // a subheading or a fenced code block also make a card
-  assert.equal(T.isHeader(texte(1, '## Contexte\nCourt.\n### Comment commenter\nIci.')), false);
-  assert.equal(T.isHeader(texte(1, '## Commande\n```\nls\n```')), false);
+  // a heading names its group, not a card
+  assert.equal(T.cardTitle(texte(1, '## Contexte', { heading_only: true })), null);
+  assert.equal(T.cardTitle(texte(1, 'Pas de titre')), null);
 });
 
-test('en-tête ou carte : un titre et un corps court, liste comprise, restent un en-tête (400 caractères au plus)', () => {
-  const liste = `## 2 · Réseau 3D · taille M\n${'- **Fonctionnel** : une ligne de la section.\n'.repeat(8)}`;
-  assert.ok(T.headerBody(texte(1, liste)).length <= T.HEADER_MAX);
-  assert.equal(T.isHeader(texte(1, liste)), true);
-  assert.equal(T.cardTitle(texte(1, liste)), null);
-  assert.equal(T.isHeader(texte(1, `## Long\n${'x'.repeat(401)}`)), false);
-  assert.equal(T.isHeader(texte(1, `## Juste\n${'x'.repeat(400)}`)), true);
-  assert.equal(T.cardTitle(texte(1, 'Pas de titre')), null);
+// a panel without choices: the server gives it no status
+const sansChoix = (id, extra = {}) => texte(id, `Pour information ${id}`, { status: null, choices: [], ...extra });
+
+test('un panneau sans choix : affiché, mais ni à voir, ni compté, ni signé', () => {
+  const blocs = [sansChoix(1), texte(2, 'A', { status: 'kept' }), texte(3, 'B'), sansChoix(4, { remarks: [{ id: 10, body: 'vu', author: { agent_type: 'human' } }] })];
+  assert.deepEqual(blocs.map(T.asksDecision), [false, true, true, false]);
+  assert.deepEqual(blocs.filter(T.isCard).map((b) => b.id), [1, 2, 3, 4]);
+  assert.deepEqual(T.filteredView(blocs, 'tout').cartes.map((b) => b.id), [1, 2, 3, 4]);
+  assert.deepEqual(T.filteredView(blocs, 'to_review').cartes.map((b) => b.id), [3]);
+  const b = T.summary(blocs);
+  assert.equal(T.summaryLabel(b), '1 / 2');
+  assert.equal(b.par.commente, 0);
+  assert.equal(b.parts.find((p) => p.statut === 'kept').pct, 50);
+  assert.equal(T.blockSign(blocs[0]), null);
+  assert.equal(T.blockSign(blocs[3]), null);
+  assert.deepEqual(T.doneForm({ nature: 'decide' }, [blocs[0], blocs[1]]), { forme: 'grand', reste: 0 });
+  // nothing to decide at all: the end of the pile does not speak of decisions
+  assert.deepEqual(T.stackBottom([sansChoix(1)], new Set([1])), { titre: 'Fin de la pile.', sousTitre: '', plusTard: [] });
+});
+
+test('les choix d’un panneau : les siens seulement ; aucun raccourci ni geste de décision sans choix', () => {
+  const avec = { choices: [{ key: 'oui', label: 'Oui', resume: false }, { key: 'non', label: 'Non', resume: true }] };
+  assert.deepEqual(T.blockChoices(avec).map((c) => [c.cle, c.libelle, c.reprise]), [['oui', 'Oui', false], ['non', 'Non', true]]);
+  assert.deepEqual(T.blockChoices(sansChoix(1)), []);
+  assert.deepEqual(T.blockChoices(null), []);
+  for (const k of ['1', 'r', 'e']) assert.equal(T.keyStroke(k, []), null);
+  assert.deepEqual(T.keyStroke('c', []), { remarque: true });
+  assert.equal(T.swiped(150, 0, 80, []), null);
 });
 
 const humain = (id, block) => ({ id, block, body: 'vu', author: { agent_type: 'human', handle: 'clara@agora' }, created_at: '2026-10-10T00:00:00Z' });

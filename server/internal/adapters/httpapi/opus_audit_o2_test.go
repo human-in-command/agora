@@ -409,10 +409,9 @@ func TestOpusAuditO2Integration(t *testing.T) {
 		}
 	})
 
-	t.Run("default decide deck accepts both canonical English and legacy French verdicts", func(t *testing.T) {
+	t.Run("a panel accepts both canonical English and legacy French verdicts", func(t *testing.T) {
 		dkResp, dkBody := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/decks", threadID), map[string]any{
-			"title":  "Design options",
-			"nature": "decide",
+			"title": "Design options",
 		}, sessHeaders)
 		if dkResp.StatusCode != http.StatusCreated {
 			t.Fatalf("create deck status=%d body=%v", dkResp.StatusCode, dkBody)
@@ -422,6 +421,7 @@ func TestOpusAuditO2Integration(t *testing.T) {
 		blkResp, blkBody := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/decks/%d/blocks", threadID, deckID), map[string]any{
 			"type":    "text",
 			"content": "Option A proposal",
+			"choices": []string{"Kept", "To redo*", "Discarded"},
 		}, sessHeaders)
 		if blkResp.StatusCode != http.StatusCreated {
 			t.Fatalf("create block status=%d body=%v", blkResp.StatusCode, blkBody)
@@ -444,10 +444,13 @@ func TestOpusAuditO2Integration(t *testing.T) {
 			t.Fatalf("verdict retenu status=%d body=%v", v2Resp.StatusCode, v2Body)
 		}
 
-		// Simulate a legacy deck row in PostgreSQL with French choice keys stored in JSON.
+		// Simulate a deck that predates per-panel choices, with French choice keys stored in JSON.
+		if _, err := pool.Exec(ctx, `UPDATE blocks SET choices = NULL WHERE id = $1`, blockID); err != nil {
+			t.Fatalf("make the block predate per-panel choices: %v", err)
+		}
 		if _, err := pool.Exec(ctx, `
 			UPDATE decks
-			SET choice = '[{"key":"retenu","label":"Retained","resume":false},{"key":"a_refaire","label":"To redo","resume":true},{"key":"ecarte","label":"Discarded","resume":false}]'::jsonb
+			SET nature = 'decide', choice = '[{"key":"retenu","label":"Retained","resume":false},{"key":"a_refaire","label":"To redo","resume":true},{"key":"ecarte","label":"Discarded","resume":false}]'::jsonb
 			WHERE id = $1
 		`, deckID); err != nil {
 			t.Fatalf("update legacy deck choices: %v", err)

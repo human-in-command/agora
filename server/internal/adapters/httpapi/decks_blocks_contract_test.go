@@ -152,27 +152,91 @@ func TestDecksBlocksAndRearmGatewayContractsPostgres(t *testing.T) {
 		return rec
 	}
 
-	// 1. Create deck with bare string choices including trailing '*' for resume.
+	// 1. Choices belong to the panels: an older connector that sends them with the deck is
+	// refused, so that its deck never reaches the human without its buttons.
+	for _, body := range []map[string]any{
+		{"title": "Old", "choices": []any{"Yes", "Redo*"}},
+		{"title": "Old", "nature": "decide"},
+	} {
+		if rec := call(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/decks", threadID), agentActor, body); rec.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("deck-level choices %v: status=%d body=%s, want 422", body, rec.Code, rec.Body.String())
+		}
+	}
 	recDeck := call(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/decks", threadID), agentActor, map[string]any{
-		"title":   "String Choices Deck",
-		"choices": []any{"Yes", "Redo*"},
-		"state":   "ready",
+		"title": "String Choices Deck",
+		"state": "ready",
 	})
 	if recDeck.Code != http.StatusCreated {
-		t.Fatalf("create deck with string choices: status=%d body=%s", recDeck.Code, recDeck.Body.String())
+		t.Fatalf("create deck: status=%d body=%s", recDeck.Code, recDeck.Body.String())
 	}
 	var deckResp map[string]any
 	_ = json.Unmarshal(recDeck.Body.Bytes(), &deckResp)
 	deckID := int64(deckResp["id"].(float64))
-	choicesOut := deckResp["choices"].([]any)
-	if len(choicesOut) != 2 || choicesOut[1].(map[string]any)["resume"] != true {
-		t.Fatalf("expected second choice to have resume=true, got %v", choicesOut)
+	readDeck := func() map[string]any {
+		t.Helper()
+		rec := call(http.MethodGet, fmt.Sprintf("/api/v3/threads/%d/decks/%d", threadID, deckID), opActor, nil)
+		var out map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || rec.Code != http.StatusOK {
+			t.Fatalf("get deck: status=%d body=%s", rec.Code, rec.Body.String())
+		}
+		return out
+	}
+
+	// 1b. A panel without choices asks nothing: no status, no decision, a deck to read.
+	recPlain := call(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/decks/%d/blocks", threadID, deckID), agentActor, map[string]any{
+		"type": "text", "content": "Just to read.",
+	})
+	var plain map[string]any
+	_ = json.Unmarshal(recPlain.Body.Bytes(), &plain)
+	plainBlk, _ := plain["block"].(map[string]any)
+	if recPlain.Code != http.StatusCreated || plainBlk["status"] != nil || len(plainBlk["choices"].([]any)) != 0 {
+		t.Fatalf("panel without choices: status=%d body=%s", recPlain.Code, recPlain.Body.String())
+	}
+	if dk := readDeck(); dk["nature"] != "read" || dk["to_review"] != float64(0) || len(dk["choices"].([]any)) != 0 {
+		t.Fatalf("deck without choices: nature=%v to_review=%v choices=%v", dk["nature"], dk["to_review"], dk["choices"])
+	}
+	plainID := int64(plain["id"].(float64))
+	if rec := call(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/blocks/%d/status", threadID, plainID), opActor, map[string]any{
+		"status": "kept", "version": 1,
+	}); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("verdict on a panel without choices: status=%d, want 422", rec.Code)
+	}
+
+	// 1c. Choices are given to a panel and taken back; the deck follows.
+	patchChoices := func(version int, choices []any) map[string]any {
+		t.Helper()
+		rec := call(http.MethodPatch, fmt.Sprintf("/api/v3/threads/%d/blocks/%d", threadID, plainID), agentActor, map[string]any{
+			"version": version, "choices": choices,
+		})
+		var out map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || rec.Code != http.StatusOK {
+			t.Fatalf("patch choices: status=%d body=%s", rec.Code, rec.Body.String())
+		}
+		return out
+	}
+	withChoices := patchChoices(1, []any{"Yes", "Redo*"})
+	choicesOut := withChoices["choices"].([]any)
+	if len(choicesOut) != 2 || choicesOut[1].(map[string]any)["resume"] != true || withChoices["status"] != "to_review" {
+		t.Fatalf("expected two choices, the second resuming, and to_review: %v", withChoices)
+	}
+	if dk := readDeck(); dk["nature"] != "decide" || dk["to_review"] != float64(1) {
+		t.Fatalf("deck with choices: nature=%v to_review=%v", dk["nature"], dk["to_review"])
+	}
+	if cleared := patchChoices(2, []any{}); len(cleared["choices"].([]any)) != 0 || cleared["status"] != nil {
+		t.Fatalf("cleared choices: %v", cleared)
+	}
+	if dk := readDeck(); dk["nature"] != "read" {
+		t.Fatalf("deck with its choices taken back: nature=%v, want read", dk["nature"])
+	}
+	if rec := call(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/blocks/%d/archive", threadID, plainID), agentActor, nil); rec.Code != http.StatusOK {
+		t.Fatalf("archive panel: status=%d body=%s", rec.Code, rec.Body.String())
 	}
 
 	// 2. Add a text block, decide it, edit it in place, verify previous_verdict appears and clears once re-decided.
 	recAddText := call(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/decks/%d/blocks", threadID, deckID), agentActor, map[string]any{
 		"type":    "text",
 		"content": "Initial paragraph for review.",
+		"choices": []any{"Yes", "Redo*"},
 	})
 	if recAddText.Code != http.StatusCreated {
 		t.Fatalf("add text block: status=%d body=%s", recAddText.Code, recAddText.Body.String())

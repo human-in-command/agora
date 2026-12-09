@@ -16,7 +16,6 @@ const (
 	WakeupState  = "wake-up state"
 	ActionState  = "action state"
 	Display      = "display"
-	DeckKind     = "deck kind"
 	BlockChange  = "block operation"
 	MetricState  = "metric state"
 	MetricNature = "metric nature"
@@ -50,8 +49,7 @@ var domains = map[string]map[string]string{
 	WakeupState:  {"actif": "active", "fini": "done", "retire": "withdrawn", "arrete": "stopped"},
 	ActionState: {"demandee": "requested", "refusee": "rejected", "en_cours": "in_progress",
 		"faite": "done", "echouee": "failed", "annulee": "cancelled"},
-	Display:  {"ligne": "inline", "grand": "large"},
-	DeckKind: {"lire": "read", "trancher": "decide"},
+	Display: {"ligne": "inline", "grand": "large"},
 	BlockChange: {"ajout": "add", "modification": "edit", "deplacement": "move", "archivage": "archive",
 		"statut": "status", "restauration": "restore"},
 	MetricState:  {"echec": "failed"},

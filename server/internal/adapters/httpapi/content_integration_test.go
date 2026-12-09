@@ -473,6 +473,7 @@ func TestContentAndAccessIntegration(t *testing.T) {
 		respBlk, blkJSON, rawBlk := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/decks/%d/blocks", threadAID, deckID), map[string]any{
 			"type":    "texte",
 			"content": "## Proposal A\n\nUse clean hexagonal ports.",
+			"choices": []string{"Kept", "To redo*", "Discarded"},
 		}, aliceHdr)
 		if respBlk.StatusCode != http.StatusCreated {
 			t.Fatalf("add block status = %d, body = %s", respBlk.StatusCode, string(rawBlk))
@@ -530,18 +531,19 @@ func TestContentAndAccessIntegration(t *testing.T) {
 			t.Fatalf("expected status to_redo, got %v", redoJSON["block"])
 		}
 
-		// Custom choices on a decide deck are preserved in JSON output.
-		respCustomDeck, customDeckJSON, rawCustomDeck := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/decks", threadAID), map[string]any{
-			"title": "Custom Choices Deck",
+		// A panel's own choices are preserved in JSON output.
+		respCustom, customJSON, rawCustom := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/decks/%d/blocks", threadAID, deckID), map[string]any{
+			"type":    "text",
+			"content": "Ship this release?",
 			"choices": []map[string]string{
 				{"key": "ship", "label": "Ship it"},
 				{"key": "revise", "label": "Revise"},
 			},
 		}, aliceHdr)
-		if respCustomDeck.StatusCode != http.StatusCreated {
-			t.Fatalf("create custom deck status = %d, body = %s", respCustomDeck.StatusCode, string(rawCustomDeck))
+		if respCustom.StatusCode != http.StatusCreated {
+			t.Fatalf("add panel with choices status = %d, body = %s", respCustom.StatusCode, string(rawCustom))
 		}
-		customChoices := customDeckJSON["choices"].([]any)
+		customChoices := customJSON["block"].(map[string]any)["choices"].([]any)
 		if len(customChoices) != 2 || customChoices[0].(map[string]any)["key"] != "ship" {
 			t.Fatalf("expected custom choice 'ship' to be preserved, got %v", customChoices)
 		}

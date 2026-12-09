@@ -112,10 +112,10 @@ import { recordPinDocument, recordStateDocument, recordVisitDocument, setAfforda
 import { layerPath } from './documents-screen-pure.js';
 import { lengthWarning } from './composer.js';
 import { ACK_MS, afterForSection, filterBanner, summary, currentBlock, readBlock, sectionBlocks, drafts, hiddenDrafts,
-  fileDepositPath, movePath, remarkListPath, remarkPath, sectionsPath, documentChoices, statusClass, attachmentKey,
+  fileDepositPath, movePath, remarkListPath, remarkPath, sectionsPath, documentChoices, blockChoices, asksDecision, statusClass, attachmentKey,
   deckRoundTabs,
   remarkAuthor, textKey, accounts, conflict, sectionContent, moveBody, headerBody, depositMove, SECTION_DESCRIPTION_MAX, targetsList,
-  sendClears, isHeader, isSection, isLiveSection, isTouch, filtersOf, stackBottom, doneForm, focusAfterDecision, mergeConflict,
+  sendClears, isHeader, isSection, isLiveSection, isTouch, filtersOf, usefulFilters, stackBottom, doneForm, focusAfterDecision, mergeConflict,
   keptBeforeFilter, swiped, readingGroups, filterId, documentImages, CAPTION_MAX, addLabel, summaryLabel, accountLabel,
   positionLabel, chipLabel, remarksLabel, statusLabel, onBlockLabel, readingLine, readingMeta, progression, leaveQuestion,
   choiceShortcut, fileable, rows as rowList, imageRank, refusalBeforeDeposit, depositRefusal, filingRefusal, remarkList, replaceBlock, mergeBlockUpdate, mergeBlockRemark, keptRenders,
@@ -581,11 +581,14 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
   const grid = () => false;
   let modeHelp = '';
   function updateHelp() {
-    const mode = reading() ? 'lire' : 'trancher';
-    const sig = `${mode}|${grid() ? 1 : 0}|${choice().map((c) => c.cle).join(',')}`;
+    // those of the panel being read: without choices, nothing to decide from the keyboard
+    const b = block(state.courant);
+    const ch = b ? blockChoices(b) : choice();
+    const mode = reading() || !ch.length ? 'lire' : 'trancher';
+    const sig = `${mode}|${grid() ? 1 : 0}|${ch.map((c) => c.cle).join(',')}`;
     if (sig === modeHelp) return;
     modeHelp = sig;
-    clear(help).append(...SHORTCUTS[mode](choice(), grid()).map(([k, t]) => h('span', { class: k === tp('te.key_space') ? 'tard' : null },
+    clear(help).append(...SHORTCUTS[mode](ch, grid()).map(([k, t]) => h('span', { class: k === tp('te.key_space') ? 'tard' : null },
       ...k.split(' ').map((x) => h('kbd', { text: x })), t)));
   }
   function setReading() {
@@ -1360,6 +1363,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     const sig = fingerprint();
     drawBack();
     drawTop();
+    updateHelp();
     const wanted = state.focus;
     state.focus = null;
     if (!force && sig === state.sig) { setFocus(wanted, true); return; }
@@ -1395,7 +1399,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
 
   /** The buttons of the "Show" selector (header on desktop, menu on phones). */
   function filters(c, before) {
-    return filtersOf(choice()).map(([key, lib]) => {
+    return usefulFilters(filtersOf(choice()), c, state.filtre).map(([key, lib]) => {
       const b = h('button', { class: `trv-filter${state.filtre === key ? ' on' : ''}`, type: 'button',
         'aria-pressed': String(state.filtre === key), dataset: { filtre: key }, title: tp('te.show_filter_tip', { lib: lib.toLowerCase() }) },
       h('span', { text: lib }), h('b', { class: 'trv-chip-n', text: String(c[key]) }));
@@ -1530,7 +1534,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
   }
 
   function pill(status) {
-    return h('span', { class: `trv-sd st-${statusClass(status)}`, 'aria-hidden': 'true' });
+    return h('span', { class: `trv-sd st-${status === 'none' ? 'none' : statusClass(status)}`, 'aria-hidden': 'true' });
   }
 
   function drawLeft() {
@@ -1586,7 +1590,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
       const l = h('button', { class: `trv-som-b${x.id === state.courant && state.entete === null ? ' on' : ''}${x.archived ? ' archive' : ''}`,
         type: 'button', 'aria-current': x.id === state.courant && state.entete === null ? 'true' : null, title: shortName(x),
         dataset: { f: `m${x.id}`, bloc: x.id } },
-      isSection(x) ? ic('section') : pill(x.archived ? 'archive' : ((blockSign(x, ch) || {}).cle || x.status)),
+      isSection(x) ? ic('section') : pill(x.archived ? 'archive' : ((blockSign(x, blockChoices(x)) || {}).cle || x.status || 'none')),
       h('span', { class: 'n', text: `#${x.id} · ${shortName(x)}` }),
       brs.a(x.id) ? draftMark() : null,
       openOnesOf(x).length && !x.archived ? h('span', { class: 'trv-som-p', title: proposalsLabel(openOnesOf(x).length),
@@ -2520,7 +2524,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
         ok.disabled = true;
         clear(err);
         try {
-          await sendRemark(b.id, null, text, { auto_resume: !isNatureReading() });
+          await sendRemark(b.id, null, text, { auto_resume: asksDecision(b) });
           if (sendClears(text, brs.lire(b.id))) brs.garder(b.id, '');
           draw(true);
           renderBlockModal();
@@ -2791,7 +2795,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     if (!pv && !hasDiff) return null;
     const nodes = [];
     if (pv && pv.status) {
-      const ch = choice().find((c) => c.cle === pv.status);
+      const ch = blockChoices(b).find((c) => c.cle === pv.status);
       const stLabel = ch ? ch.libelle : pv.status;
       nodes.push(h('div', { class: 'trv-prev-verdict' },
         h('span', { class: 'trv-prev-verdict-badge', text: tp('te.prev_verdict', { v: pv.version, st: stLabel }) })));
@@ -3000,7 +3004,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
         if (!list.isConnected) return;
         const versionItems = (r && (r.versions || r.items)) || [];
         clear(list).append(...recentVersions(versionItems).map((v) => {
-          const l = versionLine(v, nameIt, choice());
+          const l = versionLine(v, nameIt, blockChoices(b0));
           const hasAttachment = v.attachment != null || v.piece_id != null;
           const text = ['add', 'edit'].includes(v.operation) ? (hasAttachment ? v.caption : v.content) : null;
           return h('li', { class: `trv-hist-l${l.proposition ? ' prop' : ''}` },
@@ -3018,24 +3022,23 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
 
   /**
    * The context the viewer places under the image of a block (a bar under the image): the
-   * choices of this deck with their shortcut and color (none for a section, which is not
-   * decided, nor for a deck to read), the remark on the block, and the card actions: the
+   * choices of the shown block with their shortcut and color (none for a section or a panel
+   * without choices), the remark on the block, and the card actions: the
    * same POST as from the screen, the block state reread after each action. Without writing
    * (closed thread, archived document), no bar at all.
    */
   function videoWorkshop(b) {
     if (!canWrite()) return null;
     return {
-      choix: !reading() && !isNatureReading() && !isSection(b)
-        ? choice().map((c, i, all) => ({ cle: c.cle, libelle: c.libelle, raccourci: choiceShortcut(c, i, all), classe: statusClass(c.cle) }))
-        : [],
+      choix: (id) => blockChoices(block(id)).map((c, i, all) => (
+        { cle: c.cle, libelle: c.libelle, raccourci: choiceShortcut(c, i, all), classe: statusClass(c.cle) })),
       peutEcrire: canWrite(),
       libelleRemarques: remarksLabel,
       lire: (id) => { const x = block(id); return { statut: x ? x.status : null, remarques: x ? (x.remarks || []).length : 0 }; },
       note: (id) => state.notes.get(id) || null,
       decider: (id, key) => decide(id, key, false),
       remarquer: (id, t) => sendRemark(id, null, t),
-      touche: (k) => keyStroke(k, choice()),
+      touche: (k, id) => keyStroke(k, blockChoices(block(id))),
       classeDe: statusClass,
       miniature: (id) => thumbnail(tid, id, 's'),
       contexte: () => ({
@@ -3170,7 +3173,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
   /** The already set status, or "Commented" in place of "to see". */
   function blockTag(b) {
     if (reading() || isNatureReading()) return null;
-    const s = blockSign(b, choice());
+    const s = blockSign(b, blockChoices(b));
     if (!s) return null;
     return h('span', { class: `trv-st st-${s.cle}` }, pill(s.cle), s.libelle);
   }
@@ -3182,7 +3185,8 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
       class: `trv-card st-${statusClass(b.status)}${tileMode ? ' is-tile' : ''}${decided ? ' is-decided' : ''}${b.id === state.courant && state.entete === null ? ' foc' : ''}${b.archived ? ' archive' : ''}`,
       dataset: { bloc: b.id, f: `c${b.id}` },
       tabindex: '-1',
-      'aria-label': `${tp('te.block_n', { id: b.id })}, ${b.archived ? tp('core.palier_archive') : ((blockSign(b, choice()) || {}).libelle || tp('trv.st_to_see')).toLowerCase()}`,
+      'aria-label': [tp('te.block_n', { id: b.id }), b.archived ? tp('core.palier_archive')
+        : ((blockSign(b, blockChoices(b)) || {}).libelle || (asksDecision(b) ? tp('trv.st_to_see') : '')).toLowerCase()].filter(Boolean).join(', '),
     });
     if (tileMode) {
       const capText = (b.caption || (b.attachment && b.attachment.name) || `#${b.id}`).trim();
@@ -3324,7 +3328,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
       ok.disabled = true;
       clear(err);
       try {
-        await sendRemark(b.id, passage ? passage.ancre : null, text, { auto_resume: !isNatureReading() });
+        await sendRemark(b.id, passage ? passage.ancre : null, text, { auto_resume: asksDecision(b) });
         if (sendClears(text, brs.lire(b.id))) brs.garder(b.id, '');
         state.saisieCarte.delete(b.id);
         if (passage && state.passageCarte === passage) state.passageCarte = null;
@@ -3342,7 +3346,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
       ? h('p', { class: 'trv-pc-too-many', role: 'alert', text: tooLongLabel() }) : null;
     return h('div', { class: 'trv-inline-box' }, passageQuote(passage && passage.ancre, 300), tooLong, ta,
       h('div', { class: 'trv-inline-act' },
-        h('span', { class: 'faint', text: isNatureReading() ? tp('te.inline_quiet_read') : tp('te.inline_quiet_redo') }),
+        h('span', { class: 'faint', text: asksDecision(b) ? tp('te.inline_quiet_redo') : tp('te.inline_quiet_read') }),
         close, ok),
       err);
   }
@@ -3374,11 +3378,12 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
       choose(b.id, false);
       if (state.mode === 'mobile') openSheet(true); else focusInput();
     });
-    if (reading() || isNatureReading()) return h('div', { class: 'trv-dec lire' }, rq);
+    // a panel without choices asks no decision: it can still be commented on
+    const ch = blockChoices(b);
+    if (reading() || !ch.length) return h('div', { class: 'trv-dec lire' }, rq);
     if (b.archived) return h('div', { class: 'trv-dec' }, h('span', { class: 'faint trv-dec-note', text: tp('te.archived_no_decide') }), rq);
-    // the buttons are the document choices; an agent's choice, neutral, carries its shortcut
-    // in place of the icon
-    const ch = choice();
+    // the buttons are the choices of the panel; an agent's choice, neutral, carries its
+    // shortcut in place of the icon
     return h('div', { class: `trv-dec${ch.length > 3 ? ' many' : ''}`, style: `--n:${ch.length}` }, ch.map((c, i) => {
       const s = c.cle;
       const k = choiceShortcut(c, i, ch);
@@ -3400,10 +3405,10 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     mSom.hidden = true;
     const list = v.cartes.map((b) => b.id);
     const b = block(state.courant);
-    const ch = choice();
-    const bi = summary(state.blocs, ch);
-    const later = stackBottom(state.blocs, state.plusTard, ch).plusTard.length; // set aside and still to see
-    const toDecide = !isNatureReading() && bi.total > 0;
+    const ch = blockChoices(b);
+    const bi = summary(state.blocs, choice());
+    const later = stackBottom(state.blocs, state.plusTard, choice()).plusTard.length; // set aside and still to see
+    const toDecide = bi.total > 0;
     clear(mProg);
     mProg.hidden = false;
     mProg.append(
@@ -3493,7 +3498,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
       { disabled: rqState.disabled, title: rqState.title,
         'aria-label': tp('te.write_block_aria', { id: b.id, rem: remarksLabel(n) }) + (brs.a(b.id) ? tp('te.a_draft_suffix') : '') });
     const note = canWrite() ? null : h('div', { class: 'faint trv-dec-note', text: readingNote(b) });
-    // nothing to decide: a document to read, or a heading shown as a card
+    // nothing to decide: a panel without choices, or a heading shown as a card
     if (!decidable(b)) {
       clear(actionsM).append(...[h('div', { class: 'trv-circles deux' }, bLater, rqB), note].filter(Boolean));
       return;
@@ -3538,7 +3543,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     stack.appendChild(h('div', { class: 'trv-end' },
       h('span', { class: 'trv-end-ic', 'aria-hidden': 'true' }, ic('ok')),
       h('h3', { text: f.titre }),
-      isNatureReading() ? null : h('p', { class: 'faint', text: f.sousTitre }),
+      f.sousTitre ? h('p', { class: 'faint', text: f.sousTitre }) : null,
       f.plusTard.length ? h('div', { class: 'trv-end-l' },
         h('div', { class: 'trv-kicker', text: `${tp('te.later_cap')} · ${f.plusTard.length}` }),
         f.plusTard.map((x) => {
@@ -3551,7 +3556,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
   }
 
   /** A verdict can be set on this block. */
-  const decidable = (b) => !!b && !isNatureReading() && !isHeader(b);
+  const decidable = (b) => !!b && !isHeader(b) && blockChoices(b).length > 0;
 
   // On phones, the card buttons are at the bottom of the screen: the card keeps the rest.
   function withdrawDecision(c) { const d = c.querySelector('.trv-dec'); if (d) d.remove(); }
@@ -3770,7 +3775,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
       showAck('');
       try {
         const r = await api('POST', remarkPath(tid, docId, onBlock ? b.id : null),
-          remarkBody(text, passage ? passage.ancre : null, { silent: true, auto_resume: onBlock && !isNatureReading() }));
+          remarkBody(text, passage ? passage.ancre : null, { silent: true, auto_resume: onBlock && asksDecision(b) }));
         if (passage && state.passageCarte === passage) state.passageCarte = null;
         if (onBlock) {
           if (sendClears(text, brs.lire(b.id))) {
@@ -4281,7 +4286,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
       if (mouse && state.focus) state.focus.defiler = false;
     } catch (e) {
       state.envoi.delete(id);
-      const c = conflict(e, authorName, choice());
+      const c = conflict(e, authorName, blockChoices(e.body && e.body.block));
       let reread = false;
       if (c) {
         // the refusal brings no remarks: keep the known ones and reread right away
@@ -4394,7 +4399,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
       openInList(state.courant);
       return true;
     }
-    const g = keyStroke(ev.key, choice());
+    const g = keyStroke(ev.key, blockChoices(block(state.courant)));
     if (!g) return false;
     if (ev.key === ' ' && ev.target && ev.target.closest && ev.target.closest('button')) return false;
     ev.preventDefault();
@@ -4425,8 +4430,8 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
   // -- the finger (phones): the card follows the finger, then decides or comes back
   let departure = null;
   const gesture = (dx, dy) => {
-    const g = swiped(dx, dy, 80, choice());
-    return g === 'plus_tard' || decidable(block(state.courant)) ? g : null;
+    const b = block(state.courant);
+    return swiped(dx, dy, 80, decidable(b) ? blockChoices(b) : []);
   };
   stack.addEventListener('pointerdown', (ev) => {
     if (reading() || grid() || ev.pointerType === 'mouse' || state.mode !== 'mobile') return;

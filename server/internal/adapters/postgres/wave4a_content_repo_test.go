@@ -73,6 +73,9 @@ func TestWave4AContentRepoBlockDetailAndBreadcrumbs(t *testing.T) {
 	if blk.Status == nil || *blk.Status != "to_review" {
 		t.Fatalf("block status = %v, want to_review", blk.Status)
 	}
+	if len(blk.Choices) != 0 {
+		t.Fatalf("a block created without choices takes none from its deck: %+v", blk.Choices)
+	}
 
 	if _, err := repo.CreateBlockRemark(ctx, domain.BlockRemark{
 		BlockID: &blk.ID, DeckID: deckID, ThreadID: threadID, Body: "needs work", ByAgent: reviewerID,

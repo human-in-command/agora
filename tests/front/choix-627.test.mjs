@@ -20,11 +20,9 @@ const bloc = (id, status, extra = {}) => ({ id, type: 'text', content: `Bloc ${i
 const BLOCS = [bloc(1, 'oui'), bloc(2, 'non'), bloc(3, 'to_review'), bloc(4, 'oui'), bloc(5, 'je_ne_sais_pas'),
   bloc(6, 'oui', { archived: true })];
 
-test('les choix du document : les siens, sinon ceux par défaut (serveur sans v65, ou document à lire)', () => {
+test('les choix du document : ceux que le serveur donne, aucun pour un document à lire', () => {
   assert.deepEqual(T.documentChoices({ choices: SENT }).map((c) => c.cle), ['oui', 'non', 'je_ne_sais_pas']);
-  assert.deepEqual(T.documentChoices({}).map((c) => c.cle), ['kept', 'to_redo', 'discarded']);
-  assert.deepEqual(T.documentChoices(null).map((c) => c.cle), ['kept', 'to_redo', 'discarded']);
-  assert.deepEqual(T.documentChoices({ choices: [] }).map((c) => c.cle), ['kept', 'to_redo', 'discarded']);
+  for (const none of [{}, null, { choices: [] }]) assert.deepEqual(T.documentChoices(none), []);
   // a_voir is reserved; a duplicate key does not make two buttons
   assert.deepEqual(T.documentChoices({ choices: [{ key: 'to_review', label: 'x' }, ...SENT, SENT[0]] }).map((c) => c.cle),
     ['oui', 'non', 'je_ne_sais_pas']);
@@ -40,6 +38,16 @@ test('les filtres suivent les choix ; les trois par défaut restent au pluriel',
   const tout = [{ cle: 'tout', libelle: 'Tout' }, { cle: 'rien', libelle: 'Rien' }];
   assert.deepEqual(T.filteredView([bloc(1, 'tout'), bloc(2, 'rien')], 'ch_tout', tout).cartes.map((b) => b.id), [1]);
   assert.equal(T.accounts([bloc(1, 'tout'), bloc(2, 'rien')], tout).tout, 2);
+});
+
+test('des panneaux aux choix différents : seuls les filtres qui trouvent quelque chose gardent leur bouton', () => {
+  const f = ['a', 'b', 'c', 'd', 'e'].map((k) => [k, k.toUpperCase()]);
+  const tous = [['tout', 'Tous'], ['to_review', 'À voir'], ...f, ['captures', 'Fichiers']];
+  const shown = (counts, courant) => T.usefulFilters(tous, counts, courant).map(([k]) => k);
+  assert.deepEqual(shown({ a: 0, b: 2 }, 'tout'), ['tout', 'to_review', 'b', 'captures']);
+  assert.deepEqual(shown({ a: 0, b: 2 }, 'd'), ['tout', 'to_review', 'b', 'd', 'captures']);
+  // four choices at most: each keeps its button, even at zero
+  assert.equal(T.usefulFilters(T.filtersOf(OUI_NON), {}, 'tout').length, 6);
 });
 
 test('filtre, comptes et bilan d’un document « Oui / Non / Je ne sais pas »', () => {

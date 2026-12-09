@@ -168,10 +168,8 @@ func (in UploadAttachmentInput) Close() {
 // CreateDeckInput carries parameters for creating a review deck.
 type CreateDeckInput struct {
 	Title    string
-	Nature   string
 	Audience string
 	State    string
-	Choices  []domain.DeckChoice
 	Pinned   bool
 }
 
@@ -190,6 +188,7 @@ type AddBlockInput struct {
 	Content      string
 	AttachmentID *int64
 	Caption      string
+	Choices      []domain.DeckChoice
 	After        *int64
 	Confirm      bool
 }
@@ -683,7 +682,8 @@ func (s *ContentService) DownloadAttachmentByToken(ctx context.Context, threadID
 
 // --- Review Decks, Blocks, Remarks & Proposals ---
 
-// CreateDeck creates a new review deck inside threadID.
+// CreateDeck creates a new review deck inside threadID. It opens to read; it becomes to
+// decide with its first block that offers choices.
 func (s *ContentService) CreateDeck(ctx context.Context, actor domain.Actor, threadID int64, in CreateDeckInput) (domain.Deck, error) {
 	_, agentID, sessionID, err := s.requireThreadWriter(ctx, actor, threadID)
 	if err != nil {
@@ -697,23 +697,7 @@ func (s *ContentService) CreateDeck(ctx context.Context, actor domain.Actor, thr
 	if ref != nil {
 		return domain.Deck{}, ref
 	}
-	nature := strings.ToLower(strings.TrimSpace(in.Nature))
-	if nature == "" {
-		nature = "decide"
-	}
-	if nature != "decide" && nature != "read" {
-		return domain.Deck{}, domain.InvalidInput(
-			apiv3.CodeInvalidField,
-			"Unsupported deck nature.",
-			"Use 'decide' or 'read'.",
-			apiv3.FieldProblem{Name: "nature", Problem: "must be decide or read"},
-		)
-	}
 	state, ref := domain.NormalizeDeckState(in.State, audience)
-	if ref != nil {
-		return domain.Deck{}, ref
-	}
-	choices, ref := domain.ValidateDeckChoices(in.Choices)
 	if ref != nil {
 		return domain.Deck{}, ref
 	}
@@ -726,8 +710,7 @@ func (s *ContentService) CreateDeck(ctx context.Context, actor domain.Actor, thr
 			Title:          title,
 			OwnerAgent:     agentID,
 			CreatedSession: sessionID,
-			Nature:         nature,
-			Choices:        choices,
+			Nature:         "read",
 			Audience:       audience,
 			State:          state,
 			Round:          1,
@@ -1071,6 +1054,11 @@ func (s *ContentService) AddBlock(ctx context.Context, actor domain.Actor, threa
 		}
 	}
 
+	choices, ref := domain.ValidateBlockChoices(blockType, in.Choices)
+	if ref != nil {
+		return domain.Block{}, ref
+	}
+
 	now := s.clock.Now().UTC()
 	var created domain.Block
 	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
@@ -1081,6 +1069,9 @@ func (s *ContentService) AddBlock(ctx context.Context, actor domain.Actor, threa
 		deckID = deck.ID
 		if deck.ArchivedAt != nil {
 			return domain.Conflict(apiv3.CodeDocumentArchived, "Cannot add a block to an archived deck.", "Restore the deck first.")
+		}
+		if ref := domain.CheckChoicesAudience(choices, deck.Audience); ref != nil {
+			return ref
 		}
 		if err := s.checkDeckEditableInThreadTx(txCtx, actor, threadID, deckID, false); err != nil {
 			return err
@@ -1135,13 +1126,9 @@ func (s *ContentService) AddBlock(ctx context.Context, actor domain.Actor, threa
 				targetPos = anchor.Position + 1
 			}
 		}
-		var initialStatus *string
-		if blockType != "section" {
-			st := "to_review"
-			initialStatus = &st
-		}
 		b, err := s.repo.CreateBlock(txCtx, domain.Block{
-			Status:         initialStatus,
+			Status:         domain.UndecidedBlockStatus(choices),
+			Choices:        choices,
 			DeckID:         deckID,
 			ThreadID:       deck.OriginThreadID,
 			Position:       targetPos,
@@ -1157,6 +1144,9 @@ func (s *ContentService) AddBlock(ctx context.Context, actor domain.Actor, threa
 		if err != nil {
 			return err
 		}
+		if err := s.repo.RefreshDeckNature(txCtx, deckID); err != nil {
+			return err
+		}
 		created = b
 		return nil
 	})
@@ -1164,6 +1154,14 @@ func (s *ContentService) AddBlock(ctx context.Context, actor domain.Actor, threa
 		return domain.Block{}, err
 	}
 	return created, nil
+}
+
+// RefreshDeckNature says again whether a deck is to decide or to read, after a change
+// to the choices its blocks offer.
+func (s *ContentService) RefreshDeckNature(ctx context.Context, deckID int64) error {
+	return s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		return s.repo.RefreshDeckNature(txCtx, deckID)
+	})
 }
 
 // SetBlockStatus records a human operator verdict on a review deck block.
@@ -1240,13 +1238,17 @@ func (s *ContentService) SetBlockStatus(ctx context.Context, actor domain.Actor,
 				apiv3.FieldProblem{Name: "block_id", Problem: "section blocks do not have a status"},
 			)
 		}
+		if statusPtr != nil && len(blk.Choices) == 0 {
+			return domain.InvalidInput(
+				apiv3.CodeInvalidField,
+				"This panel asks no decision.",
+				"Leave a remark on it instead.",
+				apiv3.FieldProblem{Name: "status", Problem: "this panel has no choices"},
+			)
+		}
 		if statusPtr != nil && *statusPtr != "to_review" {
-			choices := deck.Choices
-			if len(choices) == 0 && deck.Nature != "read" {
-				choices = domain.DefaultDeckChoices()
-			}
 			allowed := false
-			for _, c := range choices {
+			for _, c := range blk.Choices {
 				if c.Key == *statusPtr || domain.NormalizeDeckChoiceKey(c.Key) == *statusPtr {
 					allowed = true
 					break
@@ -1255,8 +1257,8 @@ func (s *ContentService) SetBlockStatus(ctx context.Context, actor domain.Actor,
 			if !allowed {
 				return domain.InvalidInput(
 					apiv3.CodeInvalidField,
-					fmt.Sprintf("Verdict %q is not among this deck's choices.", *statusPtr),
-					"Pick one of the deck's configured choice keys.",
+					fmt.Sprintf("Verdict %q is not among this panel's choices.", *statusPtr),
+					"Pick one of the panel's choice keys.",
 					apiv3.FieldProblem{Name: "status", Problem: "unknown choice key"},
 				)
 			}
@@ -3610,7 +3612,7 @@ func (s *ContentService) WarnDeckEnd(ctx context.Context, actor domain.Actor, th
 	}
 	var tally *string
 	if deck.Nature != "read" {
-		t := domain.DecisionTally(deck.Blocks, deck.Choices)
+		t := domain.DecisionTally(deck.Blocks)
 		tally = &t
 	}
 	var warned []string
