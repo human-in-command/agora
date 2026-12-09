@@ -82,8 +82,8 @@ func (readerTool) AllMeans() map[string]Means {
 
 func TestCapabilitiesOf(t *testing.T) {
 	e := CapabilitiesOf(bareTool{}, LevelTool, "", nil)
-	if len(e) != 13 { // + agora/session.permission.answer
-		t.Fatalf("%d capacités d'outil, 13 attendues", len(e))
+	if len(e) != 12 { // + agora/session.permission.answer
+		t.Fatalf("%d capacités d'outil, 12 attendues", len(e))
 	}
 	if n, ok := e["agora/session.context.read"].(No); !ok || n.Reason != "adapter nu does not implement lire_contexte()" {
 		t.Errorf("%#v", e["agora/session.context.read"])

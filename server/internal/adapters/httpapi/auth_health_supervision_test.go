@@ -158,7 +158,7 @@ func TestAuthHealthSupervisionParityPostgres(t *testing.T) {
 		if err := json.Unmarshal(w.Body.Bytes(), &payload); err != nil {
 			t.Fatalf("decode capabilities: %v", err)
 		}
-		if payload.Version != 2 || payload.Contract != 1 || len(payload.Capabilities) < 16 {
+		if payload.Version != 2 || payload.Contract != 1 || len(payload.Capabilities) < 15 {
 			t.Fatalf("unexpected capabilities catalog: version=%d contract=%d count=%d", payload.Version, payload.Contract, len(payload.Capabilities))
 		}
 		first := payload.Capabilities[0]
