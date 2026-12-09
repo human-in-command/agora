@@ -80,9 +80,9 @@ func TestBuildQuotaAccountsMapPreservesScopedSaturation(t *testing.T) {
 		{ID: 10, MachineID: 1, Tool: "gemini"},
 		{ID: 11, MachineID: 1, Tool: "claude-code"},
 	}
-	inst, model := pickFailoverTarget(arb, qaMap, installations, 1, "zai", "zcode", "glm-5.3")
-	if inst == nil || inst.Tool != "claude-code" || model == "" {
-		t.Fatalf("expected failover to pick unsaturated claude-code instead of saturated gemini scope, got (%v, %q)", inst, model)
+	inst, model := pickFailoverTarget(arb, domain.BuiltinModelCatalog, qaMap, quotasByProv, installations, 1, "zai", "zcode", domain.FastRank, now, false)
+	if inst == nil || inst.Tool != "claude-code" || model.ID == "" {
+		t.Fatalf("expected failover to pick unsaturated claude-code instead of saturated gemini scope, got (%v, %q)", inst, model.ID)
 	}
 }
 
@@ -320,22 +320,25 @@ func TestReconnectCodeAndCreditAlertEphemeralBacking(t *testing.T) {
 	workerA := &WorkerService{ephemeral: shared, creditAlertsSent: make(map[creditAlertKey]time.Time)}
 	workerB := &WorkerService{ephemeral: shared, creditAlertsSent: make(map[creditAlertKey]time.Time)}
 
-	if !workerA.claimCreditAlertSlot(ctx, 42, "anthropic", "2026-12-07T18:00:00Z", now) {
+	if !workerA.claimCreditAlertSlot(ctx, 42, 7, "anthropic", "2026-12-07T18:00:00Z", now) {
 		t.Fatal("first claimCreditAlertSlot must succeed")
 	}
-	if workerB.claimCreditAlertSlot(ctx, 42, "anthropic", "2026-12-07T18:00:00Z", now.Add(time.Minute)) {
+	if workerB.claimCreditAlertSlot(ctx, 42, 7, "anthropic", "2026-12-07T18:00:00Z", now.Add(time.Minute)) {
 		t.Fatal("second claimCreditAlertSlot after restart must be deduplicated via ephemeral store")
 	}
-	if !workerB.claimCreditAlertSlot(ctx, 42, "anthropic", "2026-12-07T23:00:00Z", now.Add(time.Minute)) {
+	if !workerB.claimCreditAlertSlot(ctx, 42, 8, "anthropic", "2026-12-07T18:00:00Z", now.Add(time.Minute)) {
+		t.Fatal("another thread must be told once too")
+	}
+	if !workerB.claimCreditAlertSlot(ctx, 42, 7, "anthropic", "2026-12-07T23:00:00Z", now.Add(time.Minute)) {
 		t.Fatal("new reset window must be allowed")
 	}
 
 	// Nil ephemeral fallback for WorkerService.
 	workerLocal := &WorkerService{creditAlertsSent: make(map[creditAlertKey]time.Time)}
-	if !workerLocal.claimCreditAlertSlot(ctx, 99, "google", "2026-12-07", now) {
+	if !workerLocal.claimCreditAlertSlot(ctx, 99, 7, "google", "2026-12-07", now) {
 		t.Fatal("local fallback first claim must succeed")
 	}
-	if workerLocal.claimCreditAlertSlot(ctx, 99, "google", "2026-12-07", now.Add(time.Minute)) {
+	if workerLocal.claimCreditAlertSlot(ctx, 99, 7, "google", "2026-12-07", now.Add(time.Minute)) {
 		t.Fatal("local fallback duplicate claim must fail")
 	}
 }

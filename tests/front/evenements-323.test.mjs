@@ -40,6 +40,14 @@ test('Niveau 2 (alerte) — crédit épuisé, échec lancement/fin, fermeture fr
     provider: 'zai', provider_libelle: 'GLM Coding Plan', fenetre: '5h', utilisation: 100,
   })).ton, 'warn');
 
+  const raw = eventRendering(sys('invited', {
+    par: 'credit_epuise', session: 'worker@host#abcde', provider: 'anthropic', fenetre: 'week',
+    utilisation: 100, resets_at: '2026-12-10T05:00:00Z',
+  }));
+  assert.match(raw.texte, /Claude/);
+  assert.match(raw.texte, /semaine/);
+  assert.match(raw.texte, /10\/12.* 06:00/);
+
   assert.equal(classifyEvent(sys('launch_failed', { machine: 'sentinel', raison: 'poste muet' })).niveau, 'alerte');
   assert.equal(classifyEvent(sys('end_failed', { session: 's@m « R »', raison: 'timeout' })).niveau, 'alerte');
   assert.equal(classifyEvent(sys('closed_cold', { jours: 7 })).niveau, 'alerte');

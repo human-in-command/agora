@@ -616,34 +616,35 @@ func (r *WorkerRepo) ListOwnerInstallations(ctx context.Context, ownerUserID int
 	return out, rows.Err()
 }
 
+func (r *WorkerRepo) ListUserLevelOverrides(ctx context.Context, ownerUserID int64) ([]domain.UserLevelOverride, error) {
+	return NewOrchestrationRepo(r.pool).ListUserLevelOverrides(ctx, ownerUserID)
+}
+
 func (r *WorkerRepo) ListOpenCreditSessions(ctx context.Context, ownerUserID int64) ([]ports.WorkerCreditSession, error) {
 	q := QuerierFromContext(ctx, r.pool)
 	rows, err := q.Query(ctx, `
+		WITH RECURSIVE switched AS (
+		    SELECT h.successor_session_id AS id
+		    FROM handoffs h
+		    WHERE h.successor_session_id IS NOT NULL
+		      AND h.parameters->>'credit_switch' = 'true'
+		    UNION
+		    SELECT h.successor_session_id
+		    FROM handoffs h
+		    JOIN switched sw ON sw.id = h.session_id
+		    WHERE h.successor_session_id IS NOT NULL
+		)
 		SELECT s.id, a.id, a.name, a.agent_type, m.id, m.name, m.owner_user_id,
 		       s.code, COALESCE(s.role, ''), s.adapter, COALESCE(s.model, ''), COALESCE(s.reasoning, ''),
 		       COALESCE(a.repo, ''), COALESCE(s.cwd, ''), COALESCE(s.session_key, ''),
 		       s.started_at, s.auto_successor_excluded,
-		       (SELECT MAX(msg.created_at)
-		        FROM messages msg
-		        WHERE msg.author_session = s.id
-		          AND msg.deleted_at IS NULL
-		          AND msg.kind <> 'system'),
-		       (SELECT MAX(msg.created_at)
-		        FROM messages msg
-		        JOIN thread_participants tp ON tp.thread_id = msg.thread_id
-		        JOIN threads t ON t.id = tp.thread_id
-		        WHERE tp.agent_id = a.id
-		          AND (tp.session_id IS NULL OR tp.session_id = s.id)
-		          AND t.state = 'open'
-		          AND msg.deleted_at IS NULL
-		          AND (msg.author_session IS NULL OR msg.author_session <> s.id)
-		          AND (msg.caused_by_session IS NULL OR msg.caused_by_session <> s.id)
-		          AND NOT (msg.kind = 'system' AND COALESCE(msg.event_data->>'by', '') = 'credit_exhausted')),
+		       own.at, waiting.since, waiting.thread_ids,
 		       h.id, COALESCE(h.state, ''),
 		       EXISTS (
 		           SELECT 1 FROM handoffs hd
 		           WHERE hd.session_id = s.id AND hd.state = 'done'
 		       ),
+		       s.id IN (SELECT id FROM switched),
 		       EXISTS (
 		           SELECT 1 FROM actions ta
 		           WHERE ta.target_session_id = s.id
@@ -670,10 +671,6 @@ func (r *WorkerRepo) ListOpenCreditSessions(ctx context.Context, ownerUserID int
 		             AND t.state = 'open'
 		             AND ah.agent_type = 'human'
 		       ),
-		       (SELECT ARRAY_AGG(DISTINCT t.id)
-		        FROM thread_participants tp
-		        JOIN threads t ON t.id = tp.thread_id
-		        WHERE tp.session_id = s.id AND t.state = 'open'),
 		       EXISTS (
 		           SELECT 1 FROM actions la
 		           WHERE la.target_session_id = s.id
@@ -691,6 +688,27 @@ func (r *WorkerRepo) ListOpenCreditSessions(ctx context.Context, ownerUserID int
 		JOIN agents a ON a.id = s.agent_id
 		JOIN machines m ON m.id = a.machine_id
 		LEFT JOIN handoffs h ON h.session_id = s.id AND h.state IN ('handoff_note', 'launch')
+		LEFT JOIN LATERAL (
+		    SELECT MAX(msg.created_at) AS at
+		    FROM messages msg
+		    WHERE msg.author_session = s.id
+		      AND msg.deleted_at IS NULL
+		      AND msg.kind <> 'system'
+		) own ON TRUE
+		LEFT JOIN LATERAL (
+		    SELECT MAX(msg.created_at) AS since,
+		           ARRAY_AGG(DISTINCT msg.thread_id) FILTER (WHERE tp.session_id = s.id) AS thread_ids
+		    FROM thread_participants tp
+		    JOIN threads t ON t.id = tp.thread_id
+		    JOIN messages msg ON msg.thread_id = t.id
+		    WHERE tp.agent_id = a.id
+		      AND (tp.session_id IS NULL OR tp.session_id = s.id)
+		      AND t.state = 'open'
+		      AND msg.created_at > COALESCE(own.at, s.started_at)
+		      AND msg.deleted_at IS NULL
+		      AND (msg.kind <> 'system' OR msg.event = 'wake')
+		      AND (msg.author_session IS NULL OR msg.author_session <> s.id)
+		) waiting ON TRUE
 		WHERE m.owner_user_id = $1
 		  AND m.retired_at IS NULL
 		  AND a.agent_type <> 'human'
@@ -711,11 +729,11 @@ func (r *WorkerRepo) ListOpenCreditSessions(ctx context.Context, ownerUserID int
 			&cs.Code, &cs.Role, &cs.Adapter, &cs.Model, &cs.Reasoning,
 			&cs.Repo, &cs.CWD, &cs.SessionKey,
 			&cs.StartedAt, &cs.AutoSuccessorExcluded,
-			&cs.LastOwnMessageAt, &cs.LastIncomingAt,
+			&cs.LastOwnMessageAt, &cs.WaitingSince, &cs.WaitingThreadIDs,
 			&cs.ActiveHandoffID, &cs.ActiveHandoffState,
-			&cs.AlreadyRelayed, &cs.HasPendingTerminate,
+			&cs.AlreadyRelayed, &cs.CreditSwitchedLineage, &cs.HasPendingTerminate,
 			&cs.AbandonedAutoCount, &cs.LastAbandonedAt, &cs.LastGlobalAutoAt,
-			&cs.HasHumanThread, &cs.OpenSessionThreadIDs,
+			&cs.HasHumanThread,
 			&cs.LaunchedByAgora, &cs.LaunchOriginThreadID, &cs.LaunchBrief,
 		); err != nil {
 			return nil, fmt.Errorf("scan credit session: %w", err)
@@ -806,7 +824,8 @@ func (r *WorkerRepo) UpdateHandoffRescueLaunch(ctx context.Context, handoffID in
 		    handoff_note = $1,
 		    action_id = $2,
 		    deposited_at = $3,
-		    due_at = $4
+		    due_at = $4,
+		    parameters = COALESCE(parameters, '{}'::jsonb) || '{"credit_switch": true}'::jsonb
 		WHERE id = $5 AND state = 'handoff_note'
 	`, note, actionID, now, dueAt, handoffID)
 	if err != nil {

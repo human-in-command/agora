@@ -479,6 +479,10 @@ func (s *OrchestrationService) afterHandoffAttached(ctx context.Context, handoff
 			if fc, ok := pMap["fallback_credit"].(bool); ok && fc {
 				gentle = false
 			}
+			// Its successor starts in the same folder: it ends at once.
+			if sw, ok := pMap[domain.HandoffParamCreditSwitch].(bool); ok && sw {
+				gentle = false
+			}
 		}
 	}
 	if gentle && s.ephemeral == nil {

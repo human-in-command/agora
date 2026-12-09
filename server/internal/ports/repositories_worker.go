@@ -66,35 +66,40 @@ type WorkerSecretCandidate struct {
 
 // WorkerCreditSession holds an open non-human session evaluated by credit failover.
 type WorkerCreditSession struct {
-	SessionID             int64
-	AgentID               int64
-	AgentName             string
-	AgentType             string
-	MachineID             int64
-	MachineName           string
-	OwnerUserID           int64
-	Code                  string
-	Role                  string
-	Adapter               string
-	Model                 string
-	Reasoning             string
-	Repo                  string
-	CWD                   string
-	SessionKey            string
-	StartedAt             time.Time
-	LastOwnMessageAt      *time.Time
-	LastIncomingAt        *time.Time
+	SessionID        int64
+	AgentID          int64
+	AgentName        string
+	AgentType        string
+	MachineID        int64
+	MachineName      string
+	OwnerUserID      int64
+	Code             string
+	Role             string
+	Adapter          string
+	Model            string
+	Reasoning        string
+	Repo             string
+	CWD              string
+	SessionKey       string
+	StartedAt        time.Time
+	LastOwnMessageAt *time.Time
+	// WaitingSince dates the latest message or wake-up the session has not
+	// answered, WaitingThreadIDs the threads it is in where one waits.
+	WaitingSince          *time.Time
+	WaitingThreadIDs      []int64
 	AutoSuccessorExcluded bool
 	HasActiveHandoff      bool
 	ActiveHandoffID       *int64
 	ActiveHandoffState    string
 	AlreadyRelayed        bool
+	// CreditSwitchedLineage: the session, or one it succeeds, was already
+	// switched on exhausted credit.
+	CreditSwitchedLineage bool
 	HasPendingTerminate   bool
 	AbandonedAutoCount    int
 	LastAbandonedAt       *time.Time
 	LastGlobalAutoAt      *time.Time
 	HasHumanThread        bool
-	OpenSessionThreadIDs  []int64
 	LaunchedByAgora       bool
 	LaunchOriginThreadID  *int64
 	LaunchBrief           string
@@ -102,25 +107,25 @@ type WorkerCreditSession struct {
 
 // WorkerThreadlessSession holds an open spawned session with no open threads.
 type WorkerThreadlessSession struct {
-	SessionID            int64
-	AgentID              int64
-	AgentName            string
-	MachineID            int64
-	MachineName          string
-	Code                 string
-	Role                 string
-	Adapter              string
-	AgentType            string
-	SessionKey           string
+	SessionID             int64
+	AgentID               int64
+	AgentName             string
+	MachineID             int64
+	MachineName           string
+	Code                  string
+	Role                  string
+	Adapter               string
+	AgentType             string
+	SessionKey            string
 	PID                   *int
 	CWD                   string
 	WithoutThreadWarnedAt *time.Time
 	LastActivityAt        *time.Time
 	StartedAt             time.Time
-	LaunchOriginThreadID *int64
-	HasOpenTerminate     bool
-	HasActiveHandoff     bool
-	IsLiaison            bool
+	LaunchOriginThreadID  *int64
+	HasOpenTerminate      bool
+	HasActiveHandoff      bool
+	IsLiaison             bool
 }
 
 // WorkerSilentLaunch holds a completed spawn action with no attached session.
@@ -183,15 +188,15 @@ type WorkerOrphanAction struct {
 
 // WorkerActiveHandoff holds an active handoff evaluated for timeout or abort.
 type WorkerActiveHandoff struct {
-	ID              int64
-	SessionID       int64
-	AgentID         int64
-	State           string
-	ActionID        *int64
-	ActionState     string
-	ActionResult    []byte
-	SessionEnded    bool
-	DueAt           *time.Time
+	ID           int64
+	SessionID    int64
+	AgentID      int64
+	State        string
+	ActionID     *int64
+	ActionState  string
+	ActionResult []byte
+	SessionEnded bool
+	DueAt        *time.Time
 }
 
 // WorkerPendingHandoffEnd holds a completed handoff waiting for a gentle end.
@@ -294,6 +299,7 @@ type WorkerRepository interface {
 	ListOwnerToolAccounts(ctx context.Context, ownerUserID int64) ([]domain.ToolAccount, error)
 	ListOwnerQuotas(ctx context.Context, ownerUserID int64) ([]domain.QuotaWindow, error)
 	ListOwnerInstallations(ctx context.Context, ownerUserID int64) ([]domain.Installation, error)
+	ListUserLevelOverrides(ctx context.Context, ownerUserID int64) ([]domain.UserLevelOverride, error)
 	ListOpenCreditSessions(ctx context.Context, ownerUserID int64) ([]WorkerCreditSession, error)
 	CreateAutoHandoff(ctx context.Context, h domain.Handoff) (domain.Handoff, error)
 	UpdateHandoffRescueLaunch(ctx context.Context, handoffID int64, note string, actionID int64, now time.Time) (bool, error)

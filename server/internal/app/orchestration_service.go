@@ -2810,19 +2810,7 @@ func (s *OrchestrationService) ReportOutOfCredit(ctx context.Context, actor doma
 	if in.SessionID != nil && *in.SessionID > 0 {
 		sess, err := s.sessions.GetSessionByID(ctx, *in.SessionID)
 		if err == nil && sess.EndedAt == nil {
-			eligible = domain.SessionEligibleForFailover(
-				domain.CreditStateWall,
-				false,
-				"",
-				&sess.StartedAt,
-				&sess.LastSeenAt,
-				nil,
-				now,
-				true,
-				false,
-				domain.WarmHandoffWindow,
-				domain.WallPendingWindow,
-			)
+			eligible = true
 		}
 	}
 

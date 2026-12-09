@@ -507,7 +507,7 @@ func TestLot2DArbitrationFailoverAndSpawnHygienePG17(t *testing.T) {
 		`, thID, agID, declOut.SessionID); err != nil {
 			t.Fatalf("insert participant: %v", err)
 		}
-		// Post a credit_exhausted system alert caused by this session: must NOT warm LastIncomingAt.
+		// Post a credit_exhausted system alert caused by this session: must NOT count as waiting.
 		if _, err := pool.Exec(ctx, `
 			INSERT INTO messages (thread_id, owner_user_id, kind, caused_by_agent, caused_by_session, content, event, event_data, created_at)
 			VALUES ($1, $2, 'system', $3, $4, 'Credit exhausted', 'invited', '{"by":"credit_exhausted"}'::jsonb, $5)
@@ -538,8 +538,8 @@ func TestLot2DArbitrationFailoverAndSpawnHygienePG17(t *testing.T) {
 				continue
 			}
 			found = true
-			if r.LastIncomingAt != nil {
-				t.Fatalf("expected credit_exhausted system alert not to warm LastIncomingAt, got %v", r.LastIncomingAt)
+			if r.WaitingSince != nil || len(r.WaitingThreadIDs) != 0 || r.CreditSwitchedLineage {
+				t.Fatalf("expected no waiting message and no switch, got %+v", r)
 			}
 			if !r.HasPendingTerminate {
 				t.Fatal("expected HasPendingTerminate=true")
@@ -553,6 +553,94 @@ func TestLot2DArbitrationFailoverAndSpawnHygienePG17(t *testing.T) {
 		}
 		if !found {
 			t.Fatalf("session %d not found in ListOpenCreditSessions", declOut.SessionID)
+		}
+
+		// A message from someone else waits; an earlier session of the lineage was switched.
+		var otherAgentID, rootID, msgID, switchID int64
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO agents (machine_id, agent_type, name, repo)
+			SELECT machine_id, 'gemini', 'waiting-author', 'demo' FROM agents WHERE id = $1
+			RETURNING id
+		`, agID).Scan(&otherAgentID); err != nil {
+			t.Fatalf("insert author: %v", err)
+		}
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO messages (thread_id, owner_user_id, kind, author_agent, content, created_at)
+			SELECT $1, $2, 'message', $3, 'Please go on', s.started_at + interval '1 minute'
+			FROM sessions s WHERE s.id = $4
+			RETURNING id
+		`, thID, ownerUserID, otherAgentID, declOut.SessionID).Scan(&msgID); err != nil {
+			t.Fatalf("insert waiting message: %v", err)
+		}
+		var midID int64
+		for code, dst := range map[string]*int64{"cswr1": &rootID, "cswm1": &midID} {
+			if err := pool.QueryRow(ctx, `
+				INSERT INTO sessions (agent_id, code, adapter, wake_mode, started_at)
+				VALUES ($1, $2, 'gemini', 'poll', $3) RETURNING id
+			`, agID, code, clk.now).Scan(dst); err != nil {
+				t.Fatalf("insert session %s: %v", code, err)
+			}
+		}
+		// The first handoff is marked as a switch when its launch is queued, the second is a plain one.
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO handoffs (session_id, agent_id, state, requester_kind, requester_handle, owner_user_id, requested_at, due_at, trigger_kind)
+			VALUES ($1, $2, 'handoff_note', 'operator', 'Agora', $3, $4, $4, 'auto') RETURNING id
+		`, rootID, agID, ownerUserID, clk.now).Scan(&switchID); err != nil {
+			t.Fatalf("insert switch handoff: %v", err)
+		}
+		act, err := workerRepo.CreateWorkerAction(ctx, domain.Action{
+			Type: domain.ActionTypeSessionSpawn, RequesterKind: "operator", RequesterHandle: "Agora",
+			State: domain.ActionStateRequested, RequestedAt: clk.now,
+		})
+		if err != nil {
+			t.Fatalf("create launch action: %v", err)
+		}
+		orchRepo := postgres.NewOrchestrationRepo(pool)
+		pausedAt := func() bool {
+			st, err := orchRepo.GetDeliverySessionState(ctx, rootID)
+			if err != nil {
+				t.Fatalf("GetDeliverySessionState: %v", err)
+			}
+			return st.PushPausedAt != nil
+		}
+		if pausedAt() {
+			t.Fatal("a session waiting to hand over must still receive its messages")
+		}
+		if ok, err := workerRepo.UpdateHandoffRescueLaunch(ctx, switchID, "note", act.ID, clk.now); err != nil || !ok {
+			t.Fatalf("UpdateHandoffRescueLaunch = (%v, %v)", ok, err)
+		}
+		if !pausedAt() {
+			t.Fatal("a session being switched must not be woken while its successor starts")
+		}
+		if _, err := pool.Exec(ctx, `
+			UPDATE handoffs SET state = 'done', due_at = NULL, done_at = $2, successor_session_id = $3 WHERE id = $1
+		`, switchID, clk.now, midID); err != nil {
+			t.Fatalf("complete switch: %v", err)
+		}
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO handoffs (session_id, agent_id, state, requester_kind, requester_handle, owner_user_id, requested_at, done_at, handoff_note, successor_session_id)
+			VALUES ($1, $2, 'done', 'operator', 'Agora', $3, $4, $4, 'note', $5)
+		`, midID, agID, ownerUserID, clk.now, declOut.SessionID); err != nil {
+			t.Fatalf("insert plain handoff: %v", err)
+		}
+		rows, err = workerRepo.ListOpenCreditSessions(ctx, ownerUserID)
+		if err != nil {
+			t.Fatalf("ListOpenCreditSessions: %v", err)
+		}
+		for _, r := range rows {
+			switch r.SessionID {
+			case declOut.SessionID:
+				if r.WaitingSince == nil || len(r.WaitingThreadIDs) != 1 || r.WaitingThreadIDs[0] != thID {
+					t.Errorf("waiting = %v in %v, want thread %d", r.WaitingSince, r.WaitingThreadIDs, thID)
+				}
+				if !r.CreditSwitchedLineage {
+					t.Error("expected the switch of an earlier session to count for its lineage")
+				}
+			case rootID:
+				if r.CreditSwitchedLineage {
+					t.Error("the first session of the lineage was not a product of a switch")
+				}
+			}
 		}
 	})
 }
