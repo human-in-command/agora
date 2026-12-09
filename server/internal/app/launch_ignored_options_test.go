@@ -42,9 +42,9 @@ func TestLaunchRefusesOptionsItWouldIgnore(t *testing.T) {
 		t.Fatalf("claude-code with worktree isolation: %v", err)
 	}
 	if _, err := svc.LaunchSession(ctx, actor, LaunchSessionInput{
-		Machine: "workstation", Tool: "codex", Isolation: "none", Role: "Worker",
+		Machine: "workstation", Tool: "claude-code", Isolation: "none", Role: "Worker",
 	}); err != nil {
-		t.Fatalf("codex without isolation: %v", err)
+		t.Fatalf("claude-code without isolation: %v", err)
 	}
 }
 
