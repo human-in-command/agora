@@ -31,10 +31,8 @@ import { ARRIVAL, advance, startBase, createIgnition, createWaiter, createQueue,
   relativeSize, accountOf, TOKENS_CURVE, DAY_CURVE, lastActivity, layoutIslets, machineOf, tokenSeries, curvePath, toolOf, fogDensity,
   tierAge, livelinessState, threadDressing, strokeTint, LIVELINESS,
   framingBox, FRAMING, framingCorrection, createSceneLoop, zoneMargins,
-  contextFilterOverview, filterRecentByContext,
+
   threadLineKind, g5LinkWidth } from './network-pure.js';
-import { contextMode } from './context-filter-pure.js';
-import { currentContextFilter } from './context-filter.js';
 import { repoBase, freeColor } from './tints-pure.js';
 import { iconShape, iconSign } from './network-icons.js';
 import { paintColumn } from './network-column.js';
@@ -4110,6 +4108,16 @@ function humKey(x) {
   return `h:${x.handle}${inv && !inv.active ? '|clos' : ''}`;
 }
 
+// The Work / Personal mode each overview read was filtered under: the scene resets its
+// layout when a read of another mode arrives, not when the selector moves (a replay of the
+// previous read in between must not consume the change).
+const overviewModes = new WeakMap();
+
+/** Notes the mode `ov` was read under (network.js, at each overview read). */
+export function noteOverviewMode(ov, mode) {
+  if (ov && typeof ov === 'object') overviewModes.set(ov, mode);
+}
+
 export function updateGraph(rawOv) {
   // The WebGL verdict is only set once; the bundle may still be on its way (loaded at the
   // first opening of the tab). During loading, the scene waits: the panels stay, complete.
@@ -4130,8 +4138,7 @@ export function updateGraph(rawOv) {
   // Did the period or the Work / Personal context filter change since the last rendering?
   // On a filter switch, filtered-out islands must vanish at once (no organic ghost decay)
   // and the crown must tighten and reframe around what remains.
-  const ctxFilter = currentContextFilter();
-  const ctxMode = contextMode(ctxFilter);
+  const ctxMode = overviewModes.has(rawOv) ? overviewModes.get(rawOv) : graph.contextMode;
   const periodChanged = graph.periodH !== undefined && graph.periodH !== windowCleanH;
   const contextChanged = graph.contextMode !== undefined && graph.contextMode !== ctxMode;
   graph.periodH = windowCleanH;
@@ -4145,10 +4152,9 @@ export function updateGraph(rawOv) {
     graph.epingles.clear(); graph.mobiles.clear();
   }
 
-  // Keep the raw read for live `/ui/recent` filtering and deferred drag replays, then apply
-  // the Work / Personal filter to sessions, threads, guests, humans and sharing metadata.
+  // The read for deferred drag replays (the Work / Personal filter applies on the server).
   graph.rawOv = rawOv;
-  const ov = contextFilterOverview(rawOv, ctxFilter);
+  const ov = rawOv;
   // on 7 days and more, the scene draws the reduced period: a "N ended" ball per repository,
   // limited threads; 3 h and 24 h, the period as is (`network-pure.shrinkWindow`).
   const w = sceneWindow(ov.window);
@@ -5411,7 +5417,7 @@ function resolveLink(e) {
  * seconds, replayed; delivery tracking restarts from there.
  */
 export function networkActivity(rawR, resumption) {
-  const r = filterRecentByContext(rawR, graph.rawOv, currentContextFilter());
+  const r = rawR;
   if (!r) return;
   if (resumption || !tracking.livraisons) tracking.livraisons = createDeliveries(startBase(r));
   const events = [];

@@ -678,7 +678,7 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 	// visible under the mode, while the unfiltered reads do carry personal-only items.
 	var hiddenUnfiltered int
 	for _, path := range []string{"/api/v3/ui/sessions", "/api/v3/activity", "/api/v3/ui/usage",
-		"/api/v3/ui/candidates", "/api/v3/machines"} {
+		"/api/v3/ui/candidates", "/api/v3/machines", "/api/v3/pulse"} {
 		resp, raw = rtJSON(t, h.srv, http.MethodGet, path, nil, h.opHeaders)
 		mustStatus(t, resp, raw, http.StatusOK)
 		hiddenUnfiltered += countContextHidden(t, raw, "work", visibleUnder)
@@ -693,6 +693,51 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 	if hiddenUnfiltered == 0 {
 		t.Errorf("session-scoped reads: no personal-only item without a filter, the check proves nothing")
 	}
+
+	// The Network view: the window's sessions and threads of the other context leave, and the
+	// counts follow.
+	type ovItem struct {
+		ContextTags []string `json:"context_tags"`
+	}
+	type ovBody struct {
+		Window struct {
+			Sessions []ovItem       `json:"sessions"`
+			Threads  []ovItem       `json:"threads"`
+			Counts   map[string]int `json:"counts"`
+		} `json:"window"`
+	}
+	var ovAll, ovWork ovBody
+	for _, c := range []struct {
+		path string
+		into *ovBody
+	}{{"/api/v3/ui/overview?window_h=720", &ovAll}, {"/api/v3/ui/overview?window_h=720&context=work", &ovWork}} {
+		resp, raw = rtJSON(t, h.srv, http.MethodGet, c.path, nil, h.opHeaders)
+		mustStatus(t, resp, raw, http.StatusOK)
+		if err := json.Unmarshal(raw, c.into); err != nil {
+			t.Fatalf("decode %s: %v", c.path, err)
+		}
+	}
+	hiddenOv := 0
+	for _, it := range append(append([]ovItem{}, ovAll.Window.Sessions...), ovAll.Window.Threads...) {
+		if !visibleUnder(it.ContextTags, "work") {
+			hiddenOv++
+		}
+	}
+	if hiddenOv == 0 {
+		t.Errorf("ui/overview: no personal-only session or thread without a filter, the check proves nothing")
+	}
+	for _, it := range append(append([]ovItem{}, ovWork.Window.Sessions...), ovWork.Window.Threads...) {
+		if !visibleUnder(it.ContextTags, "work") {
+			t.Errorf("ui/overview?context=work: item with tags %v", it.ContextTags)
+		}
+	}
+	if got := ovWork.Window.Counts["threads"]; got != len(ovWork.Window.Threads) {
+		t.Errorf("ui/overview?context=work: counts.threads %d, want %d", got, len(ovWork.Window.Threads))
+	}
+	resp, raw = rtJSON(t, h.srv, http.MethodGet, "/api/v3/ui/overview?context=hobby", nil, h.opHeaders)
+	mustStatus(t, resp, raw, http.StatusUnprocessableEntity)
+	resp, raw = rtJSON(t, h.srv, http.MethodGet, "/api/v3/ui/recent?context=work", nil, h.opHeaders)
+	mustStatus(t, resp, raw, http.StatusOK)
 
 	// `active` says whether any session is open, whatever the filter: a filter that hides every
 	// open session does not mean the actions are cut.

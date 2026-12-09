@@ -1695,7 +1695,14 @@ func (rt *Router) handleUIRecent(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, rt.buildUIRecentJSON(r.Context(), actor, r))
+	contextMode, err := contextModeParam(r)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	payload := rt.buildUIRecentJSON(r.Context(), actor, r)
+	rt.filterRecentByContext(r.Context(), actor.UserID, payload, contextMode)
+	WriteJSON(w, http.StatusOK, payload)
 }
 
 func (rt *Router) handleUIRecentLegacyUnused(w http.ResponseWriter, r *http.Request) {
@@ -3161,6 +3168,11 @@ func (rt *Router) handleUIOverview(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	contextMode, err := contextModeParam(r)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
 	if windowH < 0 || windowH > 720 {
 		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
 			apiv3.CodeInvalidField,
@@ -3173,6 +3185,7 @@ func (rt *Router) handleUIOverview(w http.ResponseWriter, r *http.Request) {
 	windowHours := windowH
 	defer func() { timer.logWindowIfSlow(rt.deps.Logger, "GET /api/v3/ui/overview", windowHours) }()
 	payload := rt.buildUIOverviewJSON(r.Context(), actor, windowH)
+	filterOverviewByContext(payload, contextMode)
 	timer.mark("assemble")
 	WriteJSON(w, http.StatusOK, payload)
 	timer.mark("write_json")

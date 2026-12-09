@@ -14,6 +14,7 @@ import { $, $$, sessionAddress, ago, all, api, modelBadge, clear, SESSION_STATE,
 import { localizeServerText, tp } from './i18n-pure.js';
 import { decimalMark } from './formats-pure.js';
 import { blockedText, POLL_DELAY_MS } from './core-pure.js';
+import { unfilteredPath } from './context-filter-pure.js';
 import { presenceLine, guestsSig, isGatewayParticipant } from './guest-presence-pure.js';
 import { humanPresenceLine, humanLastMessageText } from './human-presence-pure.js';
 import { GAUGE_THRESHOLD } from './sessions-pure.js';
@@ -884,7 +885,8 @@ export async function readListening() {
   let pulse;
   // the pulse is the heaviest read of the tick (45 KiB); it carries a poll timeout like the
   // others; beyond it, a missed tick.
-  try { pulse = await all('/api/v3/pulse', { delaiMs: POLL_DELAY_MS }); } catch (e) { return; }
+  // A participant's state: never filtered by the Work / Personal selector.
+  try { pulse = await all(unfilteredPath('/api/v3/pulse'), { delaiMs: POLL_DELAY_MS }); } catch (e) { return; }
   // Truncated pagination: missing agents would count as "without a session", which lies;
   // nothing is set.
   if (!pulse.complete) return;
