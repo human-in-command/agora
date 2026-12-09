@@ -56,7 +56,7 @@ func (c *Codex) StartWelcome(a contract.WelcomeContext, sig contract.Signal, pee
 		return contract.RenderedWelcome{Output: "Agora — " + l + " The session continues without Agora."}
 	}
 	repo := machine.EffectiveRepository(sig.Cwd, sig.Repository, a.RootOf)
-	r, err := a.Declare(sig, repo, false)
+	r, err := a.Declare(sig, repo)
 	if err != nil {
 		var rf *api.Refusal
 		if errors.As(err, &rf) {

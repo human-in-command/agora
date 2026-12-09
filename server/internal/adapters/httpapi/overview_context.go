@@ -169,14 +169,12 @@ func filterOverviewByContext(payload map[string]any, mode string, teamVisible ma
 	})
 
 	// Counts and series, from what stays.
-	listening, busy, paused, silent, messages := 0, 0, 0, 0, 0
+	listening, busy, silent, messages := 0, 0, 0, 0
 	for _, s := range sessions {
 		if s["ended_at"] != nil || s["state"] == "ended" {
 			continue
 		}
 		switch {
-		case s["push_paused_at"] != nil || s["state"] == "paused":
-			paused++
 		case s["state"] == "busy" || s["state"] == "working":
 			busy++
 		case s["state"] == "listening":
@@ -198,7 +196,6 @@ func filterOverviewByContext(payload map[string]any, mode string, teamVisible ma
 	counts["threads"] = len(threads)
 	counts["listening"] = listening
 	counts["busy"] = busy
-	counts["paused"] = paused
 	counts["silent"] = silent
 	counts["humans"] = len(humans)
 	counts["guests"] = len(guests)

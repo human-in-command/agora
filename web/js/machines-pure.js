@@ -59,7 +59,7 @@ export function sessionsByRepo(sessions) {
 
 // Each state, in order, and the key of its agreeing count (`_one` / `_many`).
 const STATE_LABELS = [['ecoute', 'machines.state_listening'], ['occupee', 'machines.state_busy'],
-  ['pause', 'machines.state_paused'], ['injoignable', 'machines.state_unreachable']];
+  ['injoignable', 'machines.state_unreachable']];
 
 /**
  * The sessions of a machine counted by state, in the order of the states: `[{etat, n,

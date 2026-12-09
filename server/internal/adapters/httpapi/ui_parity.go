@@ -1557,7 +1557,6 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 	openThreadsCount := 0
 	listeningCount := 0
 	busyCount := 0
-	pausedCount := 0
 	silentCount := 0
 
 	if rt.deps.DB != nil && actor.UserID > 0 {
@@ -1640,7 +1639,6 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 				wakeMode         string
 				model            *string
 				reasoning        *string
-				pushPausedAt     *time.Time
 				delivBlocked     *string
 				deliverer        *string
 				delivererAt      *time.Time
@@ -1663,7 +1661,7 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 					&sr.id, &sr.agentID, &sr.machineID, &sr.ownerUserID, &sr.ownerDisplayName,
 					&sr.code, &sr.role, &sr.handle, &sr.agentName, &sr.repo, &sr.agentType,
 					&sr.startedAt, &sr.endedAt, &sr.lastSeenAt,
-					&sr.wakeMode, &sr.model, &sr.reasoning, &sr.pushPausedAt, &sr.delivBlocked,
+					&sr.wakeMode, &sr.model, &sr.reasoning, &sr.delivBlocked,
 					&sr.deliverer, &sr.delivererAt, &sr.heartbeatAt,
 					&sr.ctxUsed, &sr.ctxMax, &sr.mNature, &sr.mState, &sr.mReason, &sr.mMeasuredAt, &sr.mMeasuredFor,
 					&sr.relaunchOf,
@@ -1851,17 +1849,13 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 					DeliveryBlocked:  derefStrPtr(sr.delivBlocked),
 				})
 				if sr.endedAt == nil {
-					if sr.pushPausedAt != nil {
-						pausedCount++
-					} else {
-						switch liveState {
-						case "busy", "working":
-							busyCount++
-						case "listening":
-							listeningCount++
-						case "unreachable":
-							silentCount++
-						}
+					switch liveState {
+					case "busy", "working":
+						busyCount++
+					case "listening":
+						listeningCount++
+					case "unreachable":
+						silentCount++
 					}
 				}
 				hasDeliverer := sessionHasActivePushDeliverer(now, sr.endedAt, sr.deliverer, sr.delivererAt, sr.heartbeatAt, presPtr)
@@ -1994,7 +1988,6 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 					"last_pulse_at":      nullableTime(lastPulseAt),
 					"waiting_until":      nil,
 					"last_seen_at":       sr.lastSeenAt.UTC().Format(time.RFC3339Nano),
-					"push_paused_at":     nullableTime(sr.pushPausedAt),
 					"messages":           msgCnt,
 					"recent":             recentCnt,
 					"threads":            thCounts,
@@ -2771,7 +2764,6 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 				"listening": listeningCount,
 				"silent":    silentCount,
 				"busy":      busyCount,
-				"paused":    pausedCount,
 				"humans":    len(humansOut),
 				"guests":    len(guestsOut),
 			},

@@ -678,20 +678,6 @@ export function deliveryEl(d) {
     title: title, text: state });
 }
 
-/**
- * The "not deposited" mark of a message: push to a recipient of the thread is suspended
- * (mute, the other former cause, is removed). One sober line, the recipients on hover
- * (doctrine: nothing invisible).
- */
-export function withoutRepoEl(m) {
-  const s = m.no_repository;
-  if (!s) return null;
-  if (!s.pauses || !s.pauses.length) return null;
-  return h('div', { class: 'msg-without-repo', role: 'note',
-    title: tp('msg.no_delivery_ack', { causes: s.pauses.join(', ') }),
-    text: tp('msg.not_delivered', { causes: tn('msg.n_suspended_pushes', s.pauses.length) }) });
-}
-
 // -- Agora events as pills -----------------------------------------------------------------
 //
 // Each event (opening, spawn, session end…) carries its data (`event`, `event_data`): the
@@ -1096,7 +1082,6 @@ export function messageEl(m, byId, group, withdrawal) {
     requestOptionsEl(m, byId),
     // Emoji reactions, as pills under the message.
     reactionsRow(m),
-    withoutRepoEl(m),
     m._local ? localStateEl : (mine ? deliveryEl(m.delivery) : null),
     (m.evidence || []).map(evidenceEl),
     m.secret_like && m.secret_like.length ? h('div', { class: 'msg-secret',

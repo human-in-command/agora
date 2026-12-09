@@ -224,12 +224,7 @@ func TestWelcomeWitnesses(t *testing.T) {
 			a.ToolState = func(string) string { return "exclu" }
 		}
 		sig := toGo(c.Get("signal"))
-		var r *pyjson.Object
-		if c.Get("geste") == "pause" {
-			r = a.Pause(sig, 999, true)
-		} else {
-			r = a.Start(sig, 999, true)
-		}
+		r := a.Start(sig, 999, true)
 		py := pyjson.Dumps(c.Get("reponse"), -1)
 		if rewriting {
 			// the tree of the answer, in the order it is written

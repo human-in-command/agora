@@ -85,9 +85,6 @@ func (g *Operations) pulse(a A, _ *string) (Output, error) {
 				}
 				bits = append(bits, p)
 			}
-			if pyjson.Truthy(se.Get("push_paused")) || pyjson.Truthy(se.Get("push_paused_at")) {
-				bits = append(bits, "paused")
-			}
 			// the requested termination of the session (or its recent
 			// failure, which a termination without thread asks again) reads
 			// in the pulse.

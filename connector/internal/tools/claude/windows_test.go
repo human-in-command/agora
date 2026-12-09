@@ -37,22 +37,22 @@ func TestExecutableWindows(t *testing.T) {
 	}
 }
 
-// The PreCompact hook set on Windows (CiterWindows) is recognized; another hook
+// The PermissionRequest hook set on Windows (CiterWindows) is recognized; another hook
 // is not.
-func TestPrecompactPlacedWindows(t *testing.T) {
+func TestPermissionHookPlacedWindows(t *testing.T) {
 	for cmd, placed := range map[string]bool{
-		`C:/Users/clara/.agora/bin/agora.exe cale claude pause`:         true,
-		`"C:/Users/Clara M/.agora/bin/agora.exe" cale claude pause`:     true,
-		`/home/alice/.agora/bin/agora cale claude pause`:                true,
+		`C:/Users/clara/.agora/bin/agora.exe cale claude permission`:         true,
+		`"C:/Users/Clara M/.agora/bin/agora.exe" cale claude permission`:     true,
+		`/home/alice/.agora/bin/agora cale claude permission`:                true,
 		`C:/Users/clara/.agora/bin/agora.exe cale claude demarrer`:      false,
-		`C:/Users/clara/.agora/bin/autre.exe cale claude pause --essai`: false,
+		`C:/Users/clara/.agora/bin/autre.exe cale claude permission --essai`: false,
 	} {
 		d := t.TempDir()
-		body := `{"hooks":{"PreCompact":[{"hooks":[{"type":"command","command":` + pyjson.Dumps(cmd, -1) + `}]}]}}`
+		body := `{"hooks":{"PermissionRequest":[{"hooks":[{"type":"command","command":` + pyjson.Dumps(cmd, -1) + `}]}]}}`
 		if err := os.WriteFile(filepath.Join(d, "settings.json"), []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if PrecompactPlaced(d) != placed {
+		if placedHook(d, "PermissionRequest", placedPermissionRe) != placed {
 			t.Errorf("%s : posé=%v attendu", cmd, placed)
 		}
 	}

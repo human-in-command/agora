@@ -22,11 +22,6 @@ capacites:
     niveau: outil
     portee: session
     methode: AdaptateurOutil.livrer
-  agora/session.pause_on_compact:
-    libelle: pause push delivery during compaction
-    niveau: outil
-    portee: session
-    methode: AdaptateurOutil.annoncer_compactage
   agora/session.context.read:
     libelle: report context usage
     niveau: outil

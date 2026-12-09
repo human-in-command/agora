@@ -978,16 +978,16 @@ func (r *OrchestrationRepo) ReleaseSessionDelivery(ctx context.Context, sessionI
 	return nil
 }
 
-// effectivePushPauseSQL is when the delivery to session s stopped: at its own
-// request, or because it is being switched to another subscription. Waking it
-// then would put two sessions at work in the same files; what it does not get
-// goes to its successor, or to it again if the switch is abandoned.
-const effectivePushPauseSQL = `COALESCE(s.push_paused_at, (
+// deliveryHeldSQL is when the delivery to session s stopped because it is being
+// switched to another subscription. Waking it then would put two sessions at
+// work in the same files; what it does not get goes to its successor, or to it
+// again if the switch is abandoned.
+const deliveryHeldSQL = `(
 		           SELECT hs.requested_at FROM handoffs hs
 		           WHERE hs.session_id = s.id
 		             AND hs.state = 'launch'
 		             AND hs.parameters->>'credit_switch' = 'true'
-		       ))`
+		       )`
 
 func (r *OrchestrationRepo) GetDeliverySessionState(ctx context.Context, sessionID int64) (domain.DeliverySessionState, error) {
 	q := QuerierFromContext(ctx, r.pool)
@@ -999,7 +999,7 @@ func (r *OrchestrationRepo) GetDeliverySessionState(ctx context.Context, session
 	err := q.QueryRow(ctx, `
 		SELECT s.id, s.agent_id, a.machine_id, m.owner_user_id, s.code, s.wake_mode,
 		       COALESCE(sd.deliverer, s.deliverer),
-		       `+effectivePushPauseSQL+`, s.ended_at, s.inbox_msg_cursor, s.inbox_bc_cursor,
+		       `+deliveryHeldSQL+`, s.ended_at, s.inbox_msg_cursor, s.inbox_bc_cursor,
 		       s.delivery_blocked
 		FROM sessions s
 		JOIN agents a ON a.id = s.agent_id
@@ -1008,7 +1008,7 @@ func (r *OrchestrationRepo) GetDeliverySessionState(ctx context.Context, session
 		WHERE s.id = $1
 	`, sessionID).Scan(
 		&st.SessionID, &st.AgentID, &st.MachineID, &st.OwnerUserID, &st.Code, &st.WakeMode,
-		&deliverer, &st.PushPausedAt, &st.EndedAt, &st.InboxMsgCursor, &st.InboxBCCursor,
+		&deliverer, &st.HeldAt, &st.EndedAt, &st.InboxMsgCursor, &st.InboxBCCursor,
 		&blocked,
 	)
 	if err != nil {
@@ -1035,7 +1035,7 @@ func (r *OrchestrationRepo) GetDeliverySessionStates(ctx context.Context, sessio
 	rows, err := q.Query(ctx, `
 		SELECT s.id, s.agent_id, a.machine_id, m.owner_user_id, s.code, s.wake_mode,
 		       COALESCE(sd.deliverer, s.deliverer),
-		       `+effectivePushPauseSQL+`, s.ended_at, s.inbox_msg_cursor, s.inbox_bc_cursor,
+		       `+deliveryHeldSQL+`, s.ended_at, s.inbox_msg_cursor, s.inbox_bc_cursor,
 		       s.delivery_blocked
 		FROM sessions s
 		JOIN agents a ON a.id = s.agent_id
@@ -1056,7 +1056,7 @@ func (r *OrchestrationRepo) GetDeliverySessionStates(ctx context.Context, sessio
 		)
 		if err := rows.Scan(
 			&st.SessionID, &st.AgentID, &st.MachineID, &st.OwnerUserID, &st.Code, &st.WakeMode,
-			&deliverer, &st.PushPausedAt, &st.EndedAt, &st.InboxMsgCursor, &st.InboxBCCursor,
+			&deliverer, &st.HeldAt, &st.EndedAt, &st.InboxMsgCursor, &st.InboxBCCursor,
 			&blocked,
 		); err != nil {
 			return nil, fmt.Errorf("scan delivery session state: %w", err)

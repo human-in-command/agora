@@ -7,7 +7,7 @@
 //     `procStart`);
 //   - the end of the transcript `~/.claude/projects/*/<sessionId>.jsonl` (model
 //     and context of the last assistant message);
-//   - `~/.claude/settings.json` (is Agora's PreCompact hook set?) and
+//   - `~/.claude/settings.json` (is Agora's PermissionRequest hook set?) and
 //     `~/.claude.json` (`projects`: an approved directory). Modified in a single
 //     case, when spawning a session in a validated directory that is not yet
 //     approved (approval.go).

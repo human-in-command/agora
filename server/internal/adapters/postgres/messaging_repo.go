@@ -2761,7 +2761,6 @@ func (r *MessagingRepo) ComputeRecipientsStatus(ctx context.Context, recipients 
 		wakeMode        string
 		lastSeenAt      time.Time
 		endedAt         *time.Time
-		pushPausedAt    *time.Time
 		deliveryBlocked string
 	}
 	openByAgent := make(map[int64][]sessRow)
@@ -2776,7 +2775,7 @@ func (r *MessagingRepo) ComputeRecipientsStatus(ctx context.Context, recipients 
 
 	sRows, err := q.Query(ctx, `
 		SELECT s.id, s.agent_id, s.code, s.wake_mode, s.last_seen_at,
-		       s.ended_at, s.push_paused_at, COALESCE(s.delivery_blocked, '')
+		       s.ended_at, COALESCE(s.delivery_blocked, '')
 		FROM sessions s
 		WHERE (s.agent_id = ANY($1::bigint[]) AND s.ended_at IS NULL)
 		   OR (array_length($2::bigint[], 1) IS NOT NULL AND s.id = ANY($2::bigint[]))
@@ -2789,7 +2788,7 @@ func (r *MessagingRepo) ComputeRecipientsStatus(ctx context.Context, recipients 
 		var sr sessRow
 		if err := sRows.Scan(
 			&sr.id, &sr.agentID, &sr.code, &sr.wakeMode, &sr.lastSeenAt,
-			&sr.endedAt, &sr.pushPausedAt, &sr.deliveryBlocked,
+			&sr.endedAt, &sr.deliveryBlocked,
 		); err != nil {
 			sRows.Close()
 			return nil, fmt.Errorf("scan recipient session: %w", err)
@@ -2810,9 +2809,6 @@ func (r *MessagingRepo) ComputeRecipientsStatus(ctx context.Context, recipients 
 		}
 		if outageText := outages[outageKey{machineID: meta.machineID, tool: strings.ToLower(strings.TrimSpace(meta.agentType))}]; outageText != "" {
 			return "unreachable", fmt.Sprintf("unreachable: %s; your message will be delivered when the connection returns", outageText)
-		}
-		if sr.pushPausedAt != nil {
-			return "unreachable", "push delivery is paused"
 		}
 		if sr.deliveryBlocked != "" {
 			return "unreachable", "delivery blocked: " + sr.deliveryBlocked

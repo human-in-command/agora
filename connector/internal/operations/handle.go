@@ -30,7 +30,7 @@ const (
 // APICall: Agora's API with the machine's token; `session`: 0 for none.
 type APICall func(method, path string, body any, session int64) (any, error)
 
-// Signal: a hook shim signal (`start`, `pause`…), (signal, peer pid) →
+// Signal: a hook shim signal (`start`, `off`…), (signal, peer pid) →
 // the response.
 type Signal func(signal any, pid int, aPID bool) (*pyjson.Object, error)
 

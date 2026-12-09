@@ -265,7 +265,6 @@ func (*Agent) AllMeans() map[string]contract.Means {
 // WhyNot: contract.WhyNot.
 func (*Agent) WhyNot() map[string]string {
 	return map[string]string{
-		"agora/session.pause_on_compact": "no hook runs in headless grok mode",
 		"agora/session.compact.trigger":  "no on-demand compaction in headless grok mode",
 		"agora/host.sessions.list":       "only conversations spawned by the connector are tracked",
 	}

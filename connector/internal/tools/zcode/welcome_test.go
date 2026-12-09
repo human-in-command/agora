@@ -48,7 +48,7 @@ type trialWelcomeContext struct {
 }
 
 func (a trialWelcomeContext) RootOf(string) string { return a.root }
-func (a trialWelcomeContext) Declare(sig contract.Signal, repo string, pause bool) (any, error) {
+func (a trialWelcomeContext) Declare(sig contract.Signal, repo string) (any, error) {
 	if a.declared != nil {
 		*a.declared = append(*a.declared, sig)
 	}

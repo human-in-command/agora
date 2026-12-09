@@ -59,7 +59,7 @@ func agoraLines(output string) (server, connector int) {
 }
 
 func TestHookSingleIdentityLine(t *testing.T) {
-	output := pyjson.Str(welcomeSheetOf(t, serverSheet, nil).Start(pauseSignal(), 999, true).Get("output"))
+	output := pyjson.Str(welcomeSheetOf(t, serverSheet, nil).Start(startSignal(), 999, true).Get("output"))
 	if s, c := agoraLines(output); s != 1 || c != 0 {
 		t.Fatalf("serveur %d, connecteur %d :\n%s", s, c, output)
 	}
@@ -84,7 +84,7 @@ func TestHookWithoutSheetKeepsConnectorIdentity(t *testing.T) {
 		"refusée":     &api.Refusal{Code: 403, ErrorName: "autre_session"},
 		"injoignable": &api.Unreachable{},
 	} {
-		output := pyjson.Str(welcomeSheetOf(t, "", err).Start(pauseSignal(), 999, true).Get("output"))
+		output := pyjson.Str(welcomeSheetOf(t, "", err).Start(startSignal(), 999, true).Get("output"))
 		if s, c := agoraLines(output); s != 0 || c != 1 {
 			t.Errorf("%s : serveur %d, connecteur %d :\n%s", name, s, c, output)
 		}

@@ -201,7 +201,6 @@ type WelcomeSessionInfo struct {
 	Presence       *string    `json:"presence"`
 	PresenceNote   *string    `json:"presence_note"`
 	PresenceAt     *time.Time `json:"presence_at"`
-	PushPausedAt   *time.Time `json:"push_paused_at"`
 }
 
 // WelcomeBirthThread identifies the origin thread of a spawned session.
@@ -911,21 +910,10 @@ func renderWelcomeSheetBounded(d WelcomeData, now time.Time, bound int) string {
 		}
 	}
 
-	// 7. Push paused notice
-	if d.Session.PushPausedAt != nil {
-		suspended := fmt.Sprintf("Your push delivery is suspended since %s — nothing is dropped off in your session while it holds",
-			welcomeHM(d.Session.PushPausedAt, now))
-		if cmd {
-			lines = append(lines, suspended+": agora resume lifts it.")
-		} else {
-			lines = append(lines, fmt.Sprintf("%s: PATCH /api/v3/sessions/%d {\"push_paused\": false} lifts it (it also lifts at the next start of the conversation).", suspended, sid))
-		}
-	}
-
-	// 8. Repository summary + prioritized question (full sheet only)
+	// 7. Repository summary + prioritized question (full sheet only)
 	lines = append(lines, renderWelcomeRepository(d.Repository, d.Short)...)
 
-	// 9. External-thread confidentiality notice
+	// 8. External-thread confidentiality notice
 	lines = append(lines, renderWelcomeSharedExternal(d.SharedExternalThreads)...)
 
 	// 10. Outdated guides/skills (_stale)

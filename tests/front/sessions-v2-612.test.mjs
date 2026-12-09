@@ -24,7 +24,7 @@ const NOW = Date.parse('2026-10-10T10:00:00Z');
 const ilYa = (min) => new Date(NOW - min * 60000).toISOString();
 const fil = (id, subject = `fil ${id}`) => ({ id, subject, participating: true, by_session: true });
 const S = (id, o = {}) => ({ id, code: `c${id}`, role: `Session ${id}`, repo: 'depot-a', machine: 'sentinel',
-  state: 'listening', paused: false, ended_at: null, no_open_thread: false,
+  state: 'listening', ended_at: null, no_open_thread: false,
   threads: { open: [fil(1)], closed: [] }, last_activity: { at: ilYa(60), source: 'message' },
   metrics: { percent: 20, in_turn: false }, ...o });
 const ids = (l) => l.map((x) => (x.s ? x.s.id : x.id));
@@ -53,12 +53,6 @@ cas('au travail sans fil ouvert : au travail, jamais à nettoyer', () => {
   ], NOW);
   assert.deepEqual(ids(r.travail), [1, 2]);
   assert.equal(r.nettoyer.length, 0);
-});
-
-cas('en pause et sans fil : à nettoyer (sans fil) ; en pause dans un fil : en veille', () => {
-  assert.equal(P.cleanCause(S(1, { paused: true, no_open_thread: true })), 'sans_fil');
-  const r = P.arrangeSessions([S(2, { paused: true })], NOW);
-  assert.deepEqual(ids(r.veille), [2]);
 });
 
 // without the activity response, the single rule read from the line (turn in progress

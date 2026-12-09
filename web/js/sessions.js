@@ -51,7 +51,7 @@ import { activityOf, knownStates, readActivity, activitySession, workingOnes } f
 import { duration, kTokens, shortTool, timePart, stateText, tokensPerHourText, tokensTitle,
   totalTokensPerHour } from './activity-pure.js';
 import { flattenByThread, withFold, toggleSelection, filterButton, cleanButton, repoSlots, repoColors, machineSessionsPath, searchSessions,
-  figuresV2, countMachines, isOpen, shownState, lineState, selectionState, selectionEffect, measureState, endException,
+  figuresV2, countMachines, isOpen, shownState, selectionState, selectionEffect, measureState, endException,
   shortenedThreads, filterContext, CONTEXT_FILTERS, groupOpen, groupByRepo, groupByThread, groupByMachine,
   contextTooLarge, ALERT_THRESHOLD, contextGauge, workGauge, limitTo, machineFromPath, ringLevel, writtenFolds, readFolds, arrangeSessions,
   regroup, openSummary, contextText, maxText, contextTitle, sortSessions } from './sessions-pure.js';
@@ -67,7 +67,6 @@ const LABEL_END = {
 const V2_STATE = {
   get ecoute() { return SESSION_STATE.ecoute; },
   get occupee() { return SESSION_STATE.occupee; },
-  get pause() { return SESSION_STATE.pause; },
   get injoignable() { return SESSION_STATE.injoignable; },
   get tour() { return tp('ss.state_turn'); },
 };
@@ -447,7 +446,7 @@ function workCard(s, thread) {
     const act = s.last_activity || {};
     state = h('div', { class: 'ss-act-e inconnue', title: tp('ss.state_agora_tip') },
       h('i', { class: 'act-p', 'aria-hidden': 'true' }),
-      e === 'tour' || e === 'occupee' || e === 'pause' ? V2_STATE[e] : tp('ss.active_ago', { ago: act.at ? ago(act.at) : '—' }));
+      e === 'tour' || e === 'occupee' ? V2_STATE[e] : tp('ss.active_ago', { ago: act.at ? ago(act.at) : '—' }));
   }
   return h('div', { class: `ss-s ss-act st-${shownState(s)}` + (selected.has(s.id) ? ' sel' : '') + (ok ? '' : ' fige'),
     dataset: { id: String(s.id) } },
@@ -478,7 +477,7 @@ function eveBody(sessions) {
     if (d !== current) { out.push(h('div', { class: 'ss-repo-t', text: d || tp('ss.no_repo') })); current = d; }
     const act = s.last_activity || {};
     const under = [s.machine && countMachines(sessions).length > 1 ? s.machine : null,
-      lineState(s) === 'pause' ? tp('ss.paused') : null, act.at ? ago(act.at) : null].filter(Boolean).join(' · ');
+      act.at ? ago(act.at) : null].filter(Boolean).join(' · ');
     out.push(cardLine(s, under || '—', null));
   }
   return h('div', { class: 'ss-col-l' }, out, othersMore('veille', remainder));

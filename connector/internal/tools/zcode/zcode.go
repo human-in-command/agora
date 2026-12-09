@@ -179,13 +179,11 @@ const (
 	Listening   = false
 	AckOnInput  = true
 	ReplyFooter = true
-	nonEvent    = "ZCode has no PreCompact event; compaction happens mid-turn"
 )
 
 // WhyNot: what ZCode cannot do, and why.
 func (*ZCode) WhyNot() map[string]string {
 	return map[string]string{
-		"agora/session.pause_on_compact": nonEvent,
 		"agora/session.compact.trigger": "session/compact only exists in app-server, for sessions of its " +
 			"own process",
 		"agora/host.sessions.list": "ZCode has no registry of live sessions",

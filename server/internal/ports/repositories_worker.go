@@ -281,7 +281,7 @@ type WorkerRepository interface {
 	// 1. Wakeups loop.
 	ListWakeupsOnClosedThreads(ctx context.Context) ([]WorkerWakeupRow, error)
 	ClaimDueWakeups(ctx context.Context, now time.Time, limit int) ([]WorkerWakeupRow, error)
-	CountWakeupRecipients(ctx context.Context, threadID int64) (total int, listening int, err error)
+	CountWakeupRecipients(ctx context.Context, threadID int64) (int, error)
 	MarkWakeupFired(ctx context.Context, id int64, msgID int64, listeningCount int, nextFireAt *time.Time, state, endReason string, now time.Time) error
 	StopWakeup(ctx context.Context, id int64, state, endReason string, now time.Time) (bool, error)
 

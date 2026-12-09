@@ -309,7 +309,6 @@ func (*Codex) WhyNot() map[string]string {
 		"agora/session.tokens.read":      step + "token usage)",
 		"agora/session.model.read":       step + "model read)",
 		"agora/session.compact.trigger":  step + "thread/compact/start)",
-		"agora/session.pause_on_compact": step + "PreCompact/PostCompact hooks)",
 		"agora/host.sessions.list":       step + "thread/loaded/list)",
 	}
 }

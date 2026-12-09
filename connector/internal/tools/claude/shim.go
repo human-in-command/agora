@@ -27,7 +27,6 @@ import (
 // Hook shim settings.
 const (
 	startTimeout = 45 * time.Second // declaration, welcome sheet and delivery take-up, service side
-	pauseTimeout = 15 * time.Second
 )
 
 // unavailable: the message when the connector does not answer — the log hint
@@ -65,7 +64,7 @@ func (c *Claude) Run(evt string, stdin []byte, environ []string, svc contract.Sh
 	case "start", "demarrer":
 		return shimStart(data, env, svc, output, c.machine)
 	case "pause":
-		return shimPause(data, env, svc, output, c.machine)
+		return 0 // the former PreCompact hook, until the settings are repaired
 	case "pre-tool", "avant-outil":
 		return shimBeforeTool(data, output)
 	case "permission": // (permission_hook.go)
@@ -298,30 +297,6 @@ func shimStart(data map[string]any, env map[string]string, svc contract.ShimServ
 			fh.WriteString(strings.Join(lines, "\n") + "\n")
 			fh.Close()
 		}
-	}
-	return 0
-}
-
-func shimPause(data map[string]any, env map[string]string, svc contract.ShimService, output io.Writer, m contract.Machine) int {
-	if len(data) == 0 || trueJSON(data["agent_id"]) || env["AGORA_OFF"] == "1" {
-		return 0
-	}
-	if nonInteractiveLaunch(env, m) {
-		return 0 // `claude -p`: never declared, nothing to suspend
-	}
-	sig := sessionSignal(data, env, m)
-	key := sig.Key
-	if key == "" || svc.Unsubscribed(key) || !sig.WithPID {
-		return 0
-	}
-	resp := local.Response(svc.Send(contract.SignalPause, sig, pauseTimeout, false))
-	if resp == nil {
-		shim.Say(output, "Agora — pause not set: connector stopped — compaction continues, a message "+
-			"may still be dropped off when the connector returns.")
-		return 0
-	}
-	if s := resp.Output(); s != "" {
-		shim.Say(output, s)
 	}
 	return 0
 }

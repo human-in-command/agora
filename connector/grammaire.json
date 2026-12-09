@@ -4292,33 +4292,6 @@
    "alias": {}
   },
   {
-   "nom": "pause",
-   "famille": "My session",
-   "resume": "suspend push delivery (long work)",
-   "cachee": false,
-   "args": [],
-   "opts": [],
-   "texte": "",
-   "texte_nom": "text",
-   "ecrit": true,
-   "exemple": "",
-   "alias": {}
-  },
-  {
-   "nom": "reprendre",
-   "en": "resume",
-   "famille": "My session",
-   "resume": "lift the push delivery pause",
-   "cachee": false,
-   "args": [],
-   "opts": [],
-   "texte": "",
-   "texte_nom": "text",
-   "ecrit": true,
-   "exemple": "",
-   "alias": {}
-  },
-  {
    "nom": "fiche",
    "en": "welcome",
    "famille": "My session",

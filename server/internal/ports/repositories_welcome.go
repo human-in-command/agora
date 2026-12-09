@@ -13,7 +13,6 @@ type WelcomeSessionExtras struct {
 	RelaunchOf          *int64
 	RelaunchOfCode      *string
 	RelaunchOfRole      *string
-	PushPausedAt        *time.Time
 	Shell               *string
 	SessionCapabilities []byte
 	InstallationID      *int64

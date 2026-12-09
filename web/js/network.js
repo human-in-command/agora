@@ -339,8 +339,7 @@ function renderOvCounts(w) {
   const c = w.counts || {};
   const count = (n) => n ?? 0;
   // appendAll, not append: a missing (null) counter was written "null".
-  // The four states, in order, with their color; "paused" and "busy" only when there are
-  // some.
+  // The three states, in order, with their color; "busy" only when there are some.
   // On phones, the counter of unreachable ones leads to their list in the monitor (each line
   // opens the sheet); elsewhere, the table.
   const counter = (state, n, title, plural) => h('button', { class: `ct link ct-state ct-${state}`, type: 'button',
@@ -352,7 +351,6 @@ function renderOvCounts(w) {
   // time move to its hover.
   const summary = [
     `${count(c.busy)} ${SESSION_STATE.occupee}`,
-    `${count(c.paused)} ${SESSION_STATE.pause}`,
     `${count(c.silent)} ${count(c.silent) > 1 ? PL_SESSION_STATE.injoignable : SESSION_STATE.injoignable}`,
     tn('net.n_humans', count(c.humans)),
   ].join(' · ');
@@ -363,8 +361,6 @@ function renderOvCounts(w) {
     listening,
     count(c.busy) > 0 ? counter('occupee', count(c.busy),
       tp('net.cnt_busy_tip'), true) : null,
-    count(c.paused) > 0 ? counter('pause', count(c.paused),
-      tp('net.cnt_paused_tip')) : null,
     counter('injoignable', count(c.silent), tp('net.cnt_silent_tip'), true),
     count(c.humans) > 0 ? h('span', { class: 'ct ct-state',
       title: tp('net.cnt_humans_tip') },
@@ -467,7 +463,7 @@ function initView() {
 // The histogram of the period's messages, slice by slice (sum of thread `series`: exact).
 // Playing or dragging: the scene shows the chosen slice (network-scene.js): heat and state of
 // threads, heat of lines, sizes by volume until then, and what has not spoken yet dimmed.
-// The session state (listening, paused) stays that of now: the note says so. Without series
+// The session state (listening, busy) stays that of now: the note says so. Without series
 // per line, only threads are replayed.
 // An ended session only appears there if it was alive at the slice.
 

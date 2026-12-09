@@ -17,18 +17,12 @@ func TestDeclarationBodyRemoteAndWorktreeRoot(t *testing.T) {
 		RepoRoot: "/home/dev/alpha",
 		Remote:   "https://alice:secret@forge.example.org:8443/team/alpha.git",
 	}
-	body := DeclarationBody(sig, "alpha", contract.System{}, false, nil)
+	body := DeclarationBody(sig, "alpha", contract.System{}, nil)
 	if got := pyjson.Str(body.Get("remote")); got != "forge.example.org/team/alpha" {
 		t.Fatalf("remote = %q, want normalized without credentials/port", got)
 	}
 	if got := pyjson.Str(body.Get("repo_root")); got != "/home/dev/alpha" {
 		t.Fatalf("repo_root = %q, want /home/dev/alpha", got)
-	}
-
-	// Pause declaration omits remote and repo_root.
-	paused := DeclarationBody(sig, "alpha", contract.System{}, true, nil)
-	if paused.Has("remote") || paused.Has("repo_root") {
-		t.Fatalf("paused body should not carry remote/repo_root: %s", pyjson.Dumps(paused, -1))
 	}
 
 	// Main repository root equals cwd: repo_root is omitted as redundant, remote stays.
@@ -39,7 +33,7 @@ func TestDeclarationBodyRemoteAndWorktreeRoot(t *testing.T) {
 		RepoRoot: "/home/dev/alpha",
 		Remote:   "git@forge.example.org:team/alpha.git",
 	}
-	mainBody := DeclarationBody(mainSig, "alpha", contract.System{}, false, nil)
+	mainBody := DeclarationBody(mainSig, "alpha", contract.System{}, nil)
 	if got := pyjson.Str(mainBody.Get("remote")); got != "forge.example.org/team/alpha" {
 		t.Fatalf("main remote = %q", got)
 	}
@@ -84,11 +78,11 @@ func TestDeclareRecordsBaselineAndEndCheckFiresOnce(t *testing.T) {
 	}
 
 	sig := contract.Signal{Tool: "claude-code", Key: "k-77", Cwd: "/home/dev/alpha/.claude/worktrees/lot2"}
-	if _, err := w.Declare(sig, "alpha", false); err != nil {
+	if _, err := w.Declare(sig, "alpha"); err != nil {
 		t.Fatalf("Declare: %v", err)
 	}
 	// Re-attaching must not overwrite the baseline or re-query Head.
-	if _, err := w.Declare(sig, "alpha", false); err != nil {
+	if _, err := w.Declare(sig, "alpha"); err != nil {
 		t.Fatalf("re-Declare: %v", err)
 	}
 	if headCalls != 1 {

@@ -27,7 +27,6 @@ type DeclareSessionInput struct {
 	Role       string
 	SessionKey string
 	WakeMode   string
-	PushPaused *bool
 	PID        *int
 	CWD        string
 	Remote     string
@@ -44,7 +43,6 @@ type SpawnAttacher interface {
 type DeclareSessionResult struct {
 	Session        domain.SessionDetail
 	Outcome        string // "created", "attached", or "resumed"
-	PushPausedAt   *time.Time
 	RelaunchOf     *int64
 	RelaunchOfCode string
 	RepositoryID   *int64
@@ -200,24 +198,13 @@ func (s *SessionService) DeclareSession(ctx context.Context, actor domain.Actor,
 				if err != nil {
 					return err
 				}
-				if in.PushPaused != nil {
-					attached, err = s.sessions.PatchSession(txCtx, attached.ID, nil, false, in.PushPaused, now)
-					if err != nil {
-						return err
-					}
-				}
 				repoID, err := s.sessions.ResolveAndLinkRepository(txCtx, actor.UserID, attached.ID, actor.MachineName, rawRemote, cleanRoot, cleanCWD)
-				if err != nil {
-					return err
-				}
-				pausedAt, err := s.sessions.GetSessionPushPausedAt(txCtx, attached.ID)
 				if err != nil {
 					return err
 				}
 				res = DeclareSessionResult{
 					Session:      attached,
 					Outcome:      "attached",
-					PushPausedAt: pausedAt,
 					RepositoryID: repoID,
 					Ignored:      ignored,
 				}
@@ -311,17 +298,7 @@ func (s *SessionService) DeclareSession(ctx context.Context, actor domain.Actor,
 			return err
 		}
 
-		if in.PushPaused != nil {
-			if _, err := s.sessions.PatchSession(txCtx, created.ID, nil, false, in.PushPaused, now); err != nil {
-				return err
-			}
-		}
-
 		repoID, err := s.sessions.ResolveAndLinkRepository(txCtx, actor.UserID, created.ID, actor.MachineName, rawRemote, cleanRoot, cleanCWD)
-		if err != nil {
-			return err
-		}
-		pausedAt, err := s.sessions.GetSessionPushPausedAt(txCtx, created.ID)
 		if err != nil {
 			return err
 		}
@@ -337,7 +314,6 @@ func (s *SessionService) DeclareSession(ctx context.Context, actor domain.Actor,
 				OwnerUserID: actor.UserID,
 			},
 			Outcome:        outcome,
-			PushPausedAt:   pausedAt,
 			RelaunchOf:     relaunchOf,
 			RelaunchOfCode: relaunchOfCode,
 			RepositoryID:   repoID,
@@ -455,14 +431,13 @@ func (s *SessionService) ListUISessions(ctx context.Context, actor domain.Actor)
 type PatchSessionInput struct {
 	HasRole         bool
 	Role            string
-	PushPaused      *bool
 	HasPresence     bool
 	Presence        string
 	HasPresenceNote bool
 	PresenceNote    string
 }
 
-// PatchSession updates mutable session fields (role, push_paused, presence, presence_note).
+// PatchSession updates mutable session fields (role, presence, presence_note).
 func (s *SessionService) PatchSession(ctx context.Context, actor domain.Actor, sessionID int64, in PatchSessionInput) (domain.SessionDetail, error) {
 	detail, err := s.GetSession(ctx, actor, sessionID)
 	if err != nil {
@@ -482,11 +457,11 @@ func (s *SessionService) PatchSession(ctx context.Context, actor domain.Actor, s
 			"Ended sessions cannot be modified.",
 		)
 	}
-	if !in.HasRole && in.PushPaused == nil && !in.HasPresence && !in.HasPresenceNote {
+	if !in.HasRole && !in.HasPresence && !in.HasPresenceNote {
 		return domain.SessionDetail{}, domain.InvalidInput(
 			apiv3.CodeInvalidField,
-			"At least one mutable field (role, push_paused, presence, or presence_note) must be provided.",
-			"Provide 'role', 'push_paused', 'presence', and/or 'presence_note'.",
+			"At least one mutable field (role, presence, or presence_note) must be provided.",
+			"Provide 'role', 'presence', and/or 'presence_note'.",
 		)
 	}
 
@@ -547,7 +522,7 @@ func (s *SessionService) PatchSession(ctx context.Context, actor domain.Actor, s
 
 	now := s.clock.Now().UTC()
 	updated := detail
-	if in.HasRole || in.PushPaused != nil {
+	if in.HasRole {
 		err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
 			if rolePtr != nil {
 				holder, hErr := s.sessions.FindRoleHolder(txCtx, detail.AgentID, *rolePtr, sessionID)
@@ -570,7 +545,7 @@ func (s *SessionService) PatchSession(ctx context.Context, actor domain.Actor, s
 				}
 			}
 			var txErr error
-			updated, txErr = s.sessions.PatchSession(txCtx, sessionID, rolePtr, clearRole, in.PushPaused, now)
+			updated, txErr = s.sessions.PatchSession(txCtx, sessionID, rolePtr, clearRole, now)
 			return txErr
 		})
 		if err != nil {
@@ -657,13 +632,6 @@ var capabilityCatalog = []CapabilityDefinition{
 		Level:  "tool",
 		Scope:  "session",
 		Method: "AdaptateurOutil.livrer",
-	},
-	{
-		ID:     "agora/session.pause_on_compact",
-		Label:  "pause push delivery during compaction",
-		Level:  "tool",
-		Scope:  "session",
-		Method: "AdaptateurOutil.annoncer_compactage",
 	},
 	{
 		ID:     "agora/session.context.read",

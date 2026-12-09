@@ -316,7 +316,7 @@ function threadParticipantsSig(t, codes) {
   return JSON.stringify([
     (t.participants || []).map((p) => [p.handle, p.name, p.machine, p.agent_type,
       p.repo, p.session_id, p.session_code, p.session_role, p.role, p.warning,
-      p.launch, p.model, p.effort, p.level, p.push_paused_at, p.takeover_of,
+      p.launch, p.model, p.effort, p.level, p.takeover_of,
       p.metrics ? [p.metrics.state, p.metrics.percent, p.metrics.context_used,
         p.metrics.in_turn, p.metrics.stale, p.metrics.value_stale] : null]),
     (t.pending_invites || []).map((i) => [i.id, i.target_agent_id, i.target_agent_name,
@@ -1483,8 +1483,8 @@ function compose(t) {
     .filter((p) => !p.session_ended_at && !p.ended_at && !p.departed_at);
   forAgents.set(t.id, Promise.resolve(activeTargets()));
   const forWhom = forPicker(t.id);
-  // Before sending, say who will not be woken (a paused session, or one that cannot be woken
-  // (capabilities)); only the target of "To:" when it designates one, otherwise all
+  // Before sending, say who will not be woken (a session that cannot be woken,
+  // by its capabilities); only the target of "To:" when it designates one, otherwise all
   // active participants.
   const warningBox = h('div', { class: 'cmp-warning', role: 'note' });
   const updateWarning = () => {

@@ -33,8 +33,8 @@ func TestAgreementWithCapabilitiesYaml(t *testing.T) {
 		yaml[m[1]] = row{field(m[2], "niveau"), field(m[2], "portee"), field(m[2], "methode")}
 		order = append(order, m[1])
 	}
-	if len(yaml) != 16 {
-		t.Fatalf("%d capacités lues dans capacites.yaml, 16 attendues", len(yaml))
+	if len(yaml) != 15 {
+		t.Fatalf("%d capacités lues dans capacites.yaml, 15 attendues", len(yaml))
 	}
 	if len(Vocabulary) != len(yaml) {
 		t.Errorf("vocabulaire Go : %d, yaml : %d", len(Vocabulary), len(yaml))

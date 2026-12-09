@@ -31,7 +31,6 @@ const shimHelp = `agora shim <tool> <event> — the tools' shim towards the mach
 
 agora shim claude demarrer     SessionStart hook of Claude Code (start, resume,
 /clear, compaction): the session is entrusted to the service
-agora shim claude pause       PreCompact hook: the push suspended during the compact
 agora shim claude avant-outil PreToolUse (Bash) hook: refuses the agora writes
 of a sub-agent
 agora shim zcode demarrer     SessionStart hook of ZCode

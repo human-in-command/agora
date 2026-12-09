@@ -8,7 +8,7 @@
 
 import { localizeServerText, tn, tp } from './i18n-pure.js';
 import { presenceLine } from './guest-presence-pure.js';
-import { $, sessionAddress, ago, all, api, appendAll, clear, errorBox, SESSION_STATE, sessionState,
+import { $, sessionAddress, ago, all, api, appendAll, clear, errorBox, sessionState,
   agoView, h, navigate, HUMAN_TYPE, doSessionName, statePill, plural, textPresence, toolLabel } from './core.js';
 import { current } from './state.js';
 import { unfilteredPath } from './context-filter-pure.js';
@@ -735,11 +735,11 @@ const HOLO = {
     grp.add(faces, edges, heart);
     return { grp, faces, edges, extras: [{ obj: heart, k: 0.5 }] };
   },
-  // four readable states, one shape each: listening: core and scanning ring; busy: core
-  // alone (working, will read at end of turn); paused: colored but hollow structure;
+  // three readable states, one shape each: listening: core and scanning ring; busy: core
+  // alone (working, will read at end of turn);
   // unreachable or ended: grey, hollow structure.
   // Working (activity "travaille"), the ring becomes a spinning arc; listening or busy, full
-  // icon; paused, half; unreachable or ended, greyed and dimmed.
+  // icon; unreachable or ended, greyed and dimmed.
   peindreSession(v, state) {
     const [icon, ring, machineName] = (v.extras || []).map((e) => e.obj);
     v.sph.material.opacity = 0;
@@ -759,7 +759,7 @@ const HOLO = {
       if (ring.material.map !== tex) { ring.material.map = tex; ring.material.needsUpdate = true; }
       if (!working) ring.material.rotation = 0;
     }
-    icon.material.opacity = off ? 0.45 : state === 'pause' ? 0.55 : 1;
+    icon.material.opacity = off ? 0.45 : 1;
     ring.material.opacity = off ? 0.22 : working ? 1 : job ? 0.85 : 0.6;
     machineName.material.opacity = off ? 0.45 : 0.9;
   },
@@ -886,7 +886,7 @@ const PLAIN = {
     paintColumn(v, state);
     // the sparkle (sign and reflections) follows the head state
     const burst = v.extras && v.extras[4] && v.extras[4].obj;
-    if (burst) burst.material.opacity = v.dim ? 0.08 : state === 'injoignable' ? 0.3 : state === 'pause' ? 0.5 : 0.95;
+    if (burst) burst.material.opacity = v.dim ? 0.08 : state === 'injoignable' ? 0.3 : 0.95;
     if (v.colArmature) {
       const off = state === 'injoignable';
       const op = v.dim ? 0.08 : off ? 0.32 : v.travaille ? 0.96 : 0.78;
@@ -3995,8 +3995,7 @@ function sessionTag(el, s) {
       pct != null ? h('span', { class: 'gl-pct', text: `${pct} %`, title: tp('net.ctx_used_tip') }) : null,
       tokensCurve(seriesEntry, curveTitle),
       job !== null ? h('span', { class: 'gl-job', text: job ? `⋯ ${job}` : '⋯',
-        title: `${tp('act.thread_bg_job_agents', { agents: doSessionName(s) })} — ${tp('net.bg_job_tip')}` }) : null,
-      state === 'pause' ? h('span', { class: 'gl-et', text: SESSION_STATE.pause }) : null),
+        title: `${tp('act.thread_bg_job_agents', { agents: doSessionName(s) })} — ${tp('net.bg_job_tip')}` }) : null),
     h('span', { class: 'gl-l2', title: pm ? pm.titre : null, text: [machineName, model].filter(Boolean).join(' · ') }),
     h('span', { class: 'gl-l3' },
       h('span', { class: 'gl-tk', text: tokens === '—' ? '' : tokens }),
@@ -4531,7 +4530,7 @@ export function updateGraph(rawOv) {
   }
   // during a replay, each line carrying its series, session or human, and each thread take
   // their volume up to the chosen slice; what has not spoken over the period dims. Session
-  // states (listening, paused) stay those of now.
+  // states (listening, busy) stay those of now.
   const byNode = new Map();
   for (const l of links) {
     l.__vol = null; l.__absent = false;
@@ -5128,7 +5127,7 @@ export async function oneProposeForOne(s) {
  * (section title, one-line input, actions): no modal window, the front end has none.
  * Proposed subject "<human> ↔ <session name> · <repository>", editable; confirmation posts
  * /api/v3/ui/threads (v3) and navigates to the created thread. An ended session will read nothing:
- * the card says so, the button stays off. What would prevent waking it (pause, no handoff)
+ * the card says so, the button stays off. What would prevent waking it (no handoff)
  * shows before sending. Escape or Cancel close; a double click on another ball replaces the
  * target.
  */

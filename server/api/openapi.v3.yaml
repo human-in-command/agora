@@ -1781,7 +1781,6 @@ paths:
                     enum:
                     - connector
                   deliverer_at: {}
-                  push_paused: {}
                   session_id: {}
                   wake_mode:
                     type: string
@@ -14155,7 +14154,6 @@ components:
         machine: {}
         model: {}
         name: {}
-        push_paused_at: {}
         ref: {}
         repo: {}
         session_code: {}
@@ -14969,11 +14967,6 @@ components:
             maxLength: 500
           - type: 'null'
           title: Role
-        push_paused:
-          anyOf:
-          - type: boolean
-          - type: 'null'
-          title: Push Paused
         pid:
           anyOf:
           - type: integer
@@ -15064,8 +15057,6 @@ components:
           - attached
           - created
           - resumed
-        push_paused: {}
-        push_paused_at: {}
         relaunch_of: {}
         relaunch_of_code: {}
         relaunch_state:
@@ -17741,7 +17732,6 @@ components:
             humans: {}
             listening: {}
             messages: {}
-            paused: {}
             silent: {}
             threads: {}
         guests:
@@ -17964,7 +17954,6 @@ components:
           - busy
         presence_at: {}
         presence_note: {}
-        push_paused_at: {}
         reads_from: {}
         repo: {}
         role:
@@ -19235,8 +19224,6 @@ components:
           - busy
         presence_at: {}
         presence_note: {}
-        push_paused: {}
-        push_paused_at: {}
         reason: {}
         relaunch_of: {}
         relaunch_state:
@@ -19700,11 +19687,6 @@ components:
             maxLength: 500
           - type: 'null'
           title: Role
-        push_paused:
-          anyOf:
-          - type: boolean
-          - type: 'null'
-          title: Push Paused
         presence:
           anyOf:
           - type: string
@@ -19806,8 +19788,6 @@ components:
           - busy
         presence_at: {}
         presence_note: {}
-        push_paused: {}
-        push_paused_at: {}
         reason: {}
         relaunch_of: {}
         relaunch_state:
@@ -21019,7 +20999,6 @@ components:
               type: object
             thread_id:
               type: object
-        paused: {}
         presence:
           type: string
           enum:
@@ -21648,7 +21627,6 @@ components:
               - busy
             presence_at: {}
             presence_note: {}
-            push_paused_at: {}
             relaunch_of: {}
             relaunch_of_code: {}
             relaunch_state:

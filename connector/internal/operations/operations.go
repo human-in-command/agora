@@ -99,7 +99,6 @@ var Table = map[string]action{
 	"deck": (*Operations).work, "travail": (*Operations).work,
 	"block": (*Operations).block, "proposal": (*Operations).proposal,
 	"whoami": (*Operations).self, "role": (*Operations).role, "presence": (*Operations).presence,
-	"pause": (*Operations).pause, "resume": (*Operations).resume,
 	"welcome": (*Operations).sheet, "context": (*Operations).context, "capabilities": (*Operations).capabilities,
 	"effort": (*Operations).effort,
 	"pulse":  (*Operations).pulse, "signal": (*Operations).sign, "breadcrumbs": (*Operations).breadcrumbs,

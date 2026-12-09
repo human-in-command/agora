@@ -1,4 +1,4 @@
-// The operations of the welcome: start, pause, declare, deliver.
+// The operations of the welcome: start, declare, deliver.
 package delivery
 
 import (
@@ -79,7 +79,7 @@ func (a *Welcome) Start(raw any, peerPID int, aPID bool) *pyjson.Object {
 		return o
 	}
 	repo := machine.EffectiveRepository(sig.Cwd, sig.Repository, a.Root)
-	r, err := a.Declare(*sig, repo, false)
+	r, err := a.Declare(*sig, repo)
 	if err != nil {
 		var inj *api.Unreachable
 		var rf *api.Refusal
@@ -105,9 +105,6 @@ func (a *Welcome) Start(raw any, peerPID int, aPID bool) *pyjson.Object {
 		}
 		return pyjson.O("code", 0, "served", false, "output", fmt.Sprintf("Agora — connector error (%T).", err))
 	}
-	// the conversation restarts — the declaration without pause just made
-	// has lifted any compact suspension.
-	a.forgetSuspension(sig.Key)
 	ro := pyjson.Obj(r)
 	if ro == nil {
 		ro = pyjson.New()
@@ -142,39 +139,8 @@ func (a *Welcome) Start(raw any, peerPID int, aPID bool) *pyjson.Object {
 	return pyjson.O("code", 0, "output", output, "env", env, "session_id", sid, "served", served)
 }
 
-// Pause follows `Welcome.pause` (PreCompact).
-func (a *Welcome) Pause(raw any, peerPID int, aPID bool) *pyjson.Object {
-	sig, rep := a.receive(raw, peerPID, aPID)
-	if sig == nil {
-		return rep
-	}
-	repo := machine.EffectiveRepository(sig.Cwd, sig.Repository, a.Root)
-	r, err := a.Declare(*sig, repo, true)
-	if err != nil {
-		var rf *api.Refusal
-		if errors.As(err, &rf) {
-			return pyjson.O("code", 0, "output", "Agora — pause not set: declaration refused ("+RefusalText(rf)+
-				") — compaction continues, a message may still be dropped off.")
-		}
-		return pyjson.O("code", 0, "output", "Agora — pause not set: unreachable ("+err.Error()+
-			") — compaction continues, a message may still be dropped off.")
-	}
-	ro := pyjson.Obj(r)
-	if ro == nil {
-		ro = pyjson.New()
-	}
-	// the set pause goes under monitoring — a conversation that never
-	// restarts (remote control) must listen again from the first turn after
-	// the compact.
-	a.suspend(*sig, repo)
-	sess := pyjson.Str(pyjson.Or(pyjson.Or(ro.Get("code"), ro.Get("session_id")), "?"))
-	return pyjson.O("code", 0, "output", "Agora — push suspended (session \""+sess+"\"): nothing more will be dropped off, "+
-		"compaction can proceed; messages accumulate and the first turn after compaction (or "+
-		"the next conversation start) will resume listening with everything that waited.")
-}
-
 // Declare: `POST /api/v3/sessions` with the machine's token.
-func (a *Welcome) Declare(sig contract.Signal, repo string, pause bool) (any, error) {
+func (a *Welcome) Declare(sig contract.Signal, repo string) (any, error) {
 	var sy contract.System
 	func() {
 		defer func() {
@@ -185,7 +151,7 @@ func (a *Welcome) Declare(sig contract.Signal, repo string, pause bool) (any, er
 		sy = a.Machine.System()
 	}()
 	repoRoot := sig.RepoRoot
-	if !pause && sig.Cwd != "" {
+	if sig.Cwd != "" {
 		if repoRoot == "" && a.Root != nil {
 			repoRoot = a.Root(sig.Cwd)
 		}
@@ -196,12 +162,12 @@ func (a *Welcome) Declare(sig contract.Signal, repo string, pause bool) (any, er
 			}
 		}
 	}
-	r, err := a.Call("POST", "/api/v3/sessions", DeclarationBody(sig, repo, sy, pause, a.tool(sig.Tool)), 10*time.Second, 0)
+	r, err := a.Call("POST", "/api/v3/sessions", DeclarationBody(sig, repo, sy, a.tool(sig.Tool)), 10*time.Second, 0)
 	if err == nil {
 		if r == nil {
 			r = pyjson.New()
 		}
-		if !pause && repoRoot != "" {
+		if repoRoot != "" {
 			if ro := pyjson.Obj(r); ro != nil {
 				if sid, ok := pyjson.Int(ro.Get("session_id")); ok && sid > 0 {
 					a.recordBaseline(sid, sig.Key, repoRoot)
@@ -257,7 +223,7 @@ func (a *Welcome) Deliver(sig contract.Signal, sid int64, name, repo string, wak
 func (a *Welcome) DeclareLaunched(sig contract.Signal) (contract.Declared, error) {
 	var d contract.Declared
 	repo := machine.EffectiveRepository(sig.Cwd, sig.Repository, a.Root)
-	r, err := a.Declare(sig, repo, false)
+	r, err := a.Declare(sig, repo)
 	if err != nil {
 		return d, err
 	}
