@@ -28,7 +28,7 @@ import { cardAction, compareKeys, threadSignature, questionSignature, RESTARTS, 
   enterSends, readableExcerpt, cardHead, enrollmentText, afterWithdrawal, classifyGesture, currentItem, splitOption,
   keepAlive, selectionState, initials, bodyMode, stackOrder, forYouParts, later, progressValue, whoWaits, bringBackLate,
   remainderSummary, CLICK_THRESHOLD, following, reconnectState, disconnectionsTitle, questionTitle,
-  forYouBadgeCount, pendingInviteView, gatewayProposalView, forYouThreadWorking, forYouThreadBackgroundJob,
+  forYouBadgeCount, newQuestionsToNotify, pendingInviteView, gatewayProposalView, forYouThreadWorking, forYouThreadBackgroundJob,
   unapprovedRepositoryView, unapprovedRepositoriesTitle, unapprovedRepositoriesHero } from './for-you-pure.js';
 import { threadHasWorking, threadWorkingState, threadHasBackgroundJob, threadBackgroundJobState } from './activity.js';
 import { workingDiamondLabel, backgroundJobLabel } from './activity-pure.js';
@@ -90,7 +90,7 @@ let ptSeq = 0;                // a more recent read cancels the rendering of the
 export let ptData = null;            // last successful read {questions, fils, badge}
 let ptErr = null;             // last read error (the displayed data stays)
 let ptSeen = new Set();         // request_ids already seen: the notification rings only once
-let ptFirst = true;        // the first read does not notify (returning to the interface)
+let ptFirst = true;        // the next read does not notify (returning to the interface, filter change)
 export let ptDone = new Set();       // request_ids answered or closed here: no longer
                                      // displayed in this session
 let ptSends = new Set();     // thread_ids whose send is in progress
@@ -311,15 +311,9 @@ export async function refreshForYou(navigation, opts, ready) {
   rememberRefs(data && data.refs, fyTexts);
   ptErr = null;
   const questions = (data.questions || []).filter((q) => !ptDone.has(q.request_id));
-  // New questions: request_id never seen, and not the first read (returning to the interface
-  // does not ring for everything waiting). The Work / Personal filter applies on the server.
-  const newEntries = [];
-  for (const q of questions) {
-    if (!ptSeen.has(q.request_id)) {
-      ptSeen.add(q.request_id);
-      if (!ptFirst) newEntries.push(q);
-    }
-  }
+  // New questions: request_id never seen, and not a quiet read (returning to the interface or
+  // switching the Work / Personal filter does not ring for everything waiting).
+  const newEntries = newQuestionsToNotify(questions, ptSeen, ptFirst);
   ptFirst = false;
   let threads = data.threads || [];
   const aFollow = tracked().filter((tid) => !threads.some((f) => f.thread_id === tid));
@@ -2762,4 +2756,5 @@ function ptThread(f, narrow) {
 }
 
 // The Work / Personal switches changed: the project alerts are read and filtered again.
-addEventListener('agora:context-filter', () => { refreshForYou('geste'); });
+// A filter change brings the other context's questions at once: that read stays quiet.
+addEventListener('agora:context-filter', () => { ptFirst = true; refreshForYou('geste'); });

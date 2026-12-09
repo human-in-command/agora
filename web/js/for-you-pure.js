@@ -408,6 +408,22 @@ export function reconnectState(stream, machineName) {
 }
 
 /**
+ * The questions of a read to notify: those whose `request_id` was never seen. Each one is
+ * marked seen (`seen`, a Set, is updated). A quiet read (`quiet`: the first read, or the
+ * first one after a Work / Personal filter change, whose questions arrive all at once) marks
+ * without notifying.
+ */
+export function newQuestionsToNotify(questions, seen, quiet) {
+  const out = [];
+  for (const q of questions || []) {
+    if (!q || seen.has(q.request_id)) continue;
+    seen.add(q.request_id);
+    if (!quiet) out.push(q);
+  }
+  return out;
+}
+
+/**
  * What "For You" displays, in two parts compared from one reread to the next: `haut` (the
  * decisions still open outside `fait`, access, requests, sessions beyond the threshold,
  * documents) and `fils`. Ages move every minute and are updated in place: they do not count.
