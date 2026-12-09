@@ -120,7 +120,7 @@ import { ACK_MS, afterForSection, filterBanner, summary, currentBlock, readBlock
   positionLabel, chipLabel, remarksLabel, statusLabel, onBlockLabel, readingLine, readingMeta, progression, leaveQuestion,
   choiceShortcut, fileable, rows as rowList, imageRank, refusalBeforeDeposit, depositRefusal, filingRefusal, remarkList, replaceBlock, mergeBlockUpdate, mergeBlockRemark, keptRenders,
   leftToReview, visitOnOpen, sections, blockSign, clickStatus, nextAfter, SECTION_TITLE_MAX, cardTitle, headerTitle, readingTitle, keyStroke,
-  onlyNew, filteredView, neighbor, fileOf, classifyDeckAttachment } from './decks-pure.js';
+  onlyNew, filteredView, phoneView, neighbor, fileOf, classifyDeckAttachment } from './decks-pure.js';
 import { tn, tp } from './i18n-pure.js';
 import { staleNotice, diffSummary, blockLineDiff, correctedField, correctPath, decidePath, proposalPath, versionsPath, correctionBody,
   decidableItem, staleState, proposalsLabel, versionLine, diffLines, REASON_MAX, openOnesOf, proposable, proposalRefusal,
@@ -218,7 +218,7 @@ function readDataUrl(f) {
  * `a_voir`. `retour()` leads back to the thread (the unkept drafts question stays asked by
  * `quitter`). Returns { touche(ev) → true if the key is taken, demonter() }.
  */
-export function mountWork(hostName, { tid, docId, fil: thread, retour: back, sansRetour: withoutBack = false, barre: bar = null, surDocument: onDocument = null, surFil: onThread = null }) {
+export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScreen, sansRetour: withoutBack = false, barre: bar = null, surDocument: onDocument = null, surFil: onThread = null }) {
   // courant: the shown block; garde: the last chosen by the person (found again when the
   // filter changes, and stays on the right if hidden).
   const state = { doc: null, blocs: [], filtre: 'tout', archives: false, courant: null, garde: null, plusTard: new Set(),
@@ -444,8 +444,51 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
   const bModal = h('div', { class: 'trv-bmodal-backdrop', role: 'dialog', 'aria-modal': 'true', hidden: true });
   bModal.addEventListener('click', (ev) => { if (ev.target === bModal) closeBlockModal(); });
   const signal = h('div', { class: 'trv-signal', role: 'status', hidden: true });
-  clear(hostName).append(...[top, visitLine, docBanner, roundTabsEl, lineState, signal, backLine, body, reviewBarEl, mobile, sheet, box, win, bModal, cardFlow, entry].filter(Boolean));
+  clear(hostName).append(...[top, visitLine, docBanner, roundTabsEl, lineState, signal, backLine, body, mobile, reviewBarEl, sheet, box, win, bModal, cardFlow, entry].filter(Boolean));
   hostName.classList.add('trv');
+
+  // -- phones: Back closes what is open over the card (the remark sheet, the other exits)
+  // before leaving the deck. A history entry at the same address is set at opening; its
+  // removal is handled here before the router (capture listening), like the viewer's.
+  let backMark = null; // the mark of our entry, while it is in history
+  let backPending = null; // what follows the removal of our entry, while it is under way
+  const onBackGesture = (ev) => {
+    if (backPending) {
+      ev.stopImmediatePropagation();
+      const then = backPending;
+      backPending = null;
+      then();
+      syncBack();
+      return;
+    }
+    // landing on our entry: what closes was opened above it (the viewer)
+    if (!backMark || (ev.state && ev.state.deckOver === backMark)) return;
+    ev.stopImmediatePropagation();
+    backMark = null;
+    if (state.feuille) openSheet(false); else setReviewMore(false);
+    syncBack();
+  };
+  window.addEventListener('popstate', onBackGesture, true);
+  function syncBack() {
+    if (state.demonte || backPending) return;
+    const open = state.mode === 'mobile' && (state.feuille || reviewMore);
+    if (open && !backMark) {
+      backMark = `${Date.now()}-${Math.random()}`;
+      history.pushState({ ...(history.state || {}), deckOver: backMark }, '', location.href);
+    } else if (!open && backMark) {
+      backMark = null;
+      backPending = () => {};
+      history.back();
+    }
+  }
+  /** Leaves the deck, our history entry removed first (leaving is a step back too). */
+  function back() { afterBack(leaveScreen); }
+  function afterBack(then) {
+    state.feuille = false;
+    reviewMore = false;
+    syncBack();
+    if (backPending) backPending = then; else then();
+  }
 
   /**
    * Leave the document. A draft storage does not keep would be lost on page reload: ask on
@@ -480,7 +523,10 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
   // stays a card, rendered in Markdown.
   // The live sections of a document to read make its groups; its Markdown titles stay text.
   const visible = () => {
-    if (!reading()) return filteredView(aShow(), state.filtre, choice());
+    if (!reading()) {
+      const v = filteredView(aShow(), state.filtre, choice());
+      return state.mode === 'mobile' ? phoneView(v) : v;
+    }
     const blocks = state.blocs || [];
     return { filtre: 'tout', sections: sections(blocks, isLiveSection), cartes: blocks };
   };
@@ -613,9 +659,20 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
       }),
       h('span', { class: 'trv-round-hint faint', text: hintText }),
     );
+    // phones: the rounds scroll on one line, the shown one in sight
+    const shownTab = roundTabsEl.querySelector('.trv-round-tab.on');
+    if (state.mode === 'mobile' && shownTab) roundTabsEl.scrollLeft = Math.max(0, shownTab.offsetLeft - 12);
   }
 
   let reviewGenInput = null;
+  let reviewMore = false; // phones: the other exits and the overall remark, unfolded
+  function setReviewMore(open) {
+    reviewMore = open;
+    reviewBarEl.classList.toggle('is-open', open);
+    const b = reviewBarEl.querySelector('.trv-review-more');
+    if (b) b.setAttribute('aria-expanded', String(open));
+    syncBack();
+  }
   function pendingFeedbackCount() {
     const genDraft = (reviewGenInput ? reviewGenInput.value : brs.lireDocument(docId)).trim() ? 1 : 0;
     return (state.passeChoix || 0) + (state.passeNotes || 0) + genDraft;
@@ -772,12 +829,22 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
     });
     discussBtn.addEventListener('click', () => exitPast('discuss'));
 
+    // phones: only this button and "Send" stay on the line
+    const moreBtn = h('button', {
+      class: 'btn trv-review-more',
+      type: 'button',
+      text: tp('te.review_more_btn'),
+      title: tp('te.review_more_tip'),
+      'aria-expanded': String(reviewMore),
+    });
+    moreBtn.addEventListener('click', () => setReviewMore(!reviewMore));
+
     clear(reviewBarEl).append(
       h('div', { class: 'trv-review-meta' },
         h('span', { class: 'trv-review-count', text: countText }),
         progBar),
       genInput,
-      h('div', { class: 'trv-review-actions' }, discussBtn, finishBtn, sendBtn),
+      h('div', { class: 'trv-review-actions' }, discussBtn, finishBtn, moreBtn, sendBtn),
     );
     if (prevFocused) genInput.focus({ preventScroll: true });
   }
@@ -1078,7 +1145,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
       setHuman({ state: 'open' });
       const titleText = (state.doc && state.doc.title) ? state.doc.title : `#${docId}`;
       try { sessionStorage.setItem(`agora.prefill.${tid}`, `À propos de « ${titleText} » : `); } catch (e) {}
-      navigate(`/threads/${tid}`);
+      afterBack(() => navigate(`/threads/${tid}`));
       return;
     }
     if (action === 'send') {
@@ -3336,13 +3403,14 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
     const ch = choice();
     const bi = summary(state.blocs, ch);
     const later = stackBottom(state.blocs, state.plusTard, ch).plusTard.length; // set aside and still to see
+    const toDecide = !isNatureReading() && bi.total > 0;
     clear(mProg);
     mProg.hidden = false;
     mProg.append(
       h('span', { text: b ? tp('te.block_pos', { pos: positionLabel(list, b.id) }) : tn('docs.blocks', list.length) }),
-      h('div', { class: 'trv-prog', role: 'img', 'aria-label': tn('trv.blocks_decided_of', bi.tranches, { total: bi.total }) },
+      ...(toDecide ? [h('div', { class: 'trv-prog', role: 'img', 'aria-label': tn('trv.blocks_decided_of', bi.tranches, { total: bi.total }) },
         bi.parts.map((p) => h('i', { class: p.classe, style: `width:${p.pct}%` }))),
-      h('span', { text: later ? tp('te.n_later', { n: later }) : tp('te.bilan_decided', { b: summaryLabel(bi) }) }), mToggle);
+      h('span', { text: later ? tp('te.n_later', { n: later }) : tp('te.bilan_decided', { b: summaryLabel(bi) }) })] : []), mToggle);
     const ban = banner(v);
     const banBr = draftBanner(v);
     clear(filterM);
@@ -3425,7 +3493,8 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
       { disabled: rqState.disabled, title: rqState.title,
         'aria-label': tp('te.write_block_aria', { id: b.id, rem: remarksLabel(n) }) + (brs.a(b.id) ? tp('te.a_draft_suffix') : '') });
     const note = canWrite() ? null : h('div', { class: 'faint trv-dec-note', text: readingNote(b) });
-    if (isNatureReading()) {
+    // nothing to decide: a document to read, or a heading shown as a card
+    if (!decidable(b)) {
       clear(actionsM).append(...[h('div', { class: 'trv-circles deux' }, bLater, rqB), note].filter(Boolean));
       return;
     }
@@ -3469,7 +3538,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
     stack.appendChild(h('div', { class: 'trv-end' },
       h('span', { class: 'trv-end-ic', 'aria-hidden': 'true' }, ic('ok')),
       h('h3', { text: f.titre }),
-      h('p', { class: 'faint', text: f.sousTitre }),
+      isNatureReading() ? null : h('p', { class: 'faint', text: f.sousTitre }),
       f.plusTard.length ? h('div', { class: 'trv-end-l' },
         h('div', { class: 'trv-kicker', text: `${tp('te.later_cap')} · ${f.plusTard.length}` }),
         f.plusTard.map((x) => {
@@ -3480,6 +3549,9 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
       takeBack));
     clear(actionsM);
   }
+
+  /** A verdict can be set on this block. */
+  const decidable = (b) => !!b && !isNatureReading() && !isHeader(b);
 
   // On phones, the card buttons are at the bottom of the screen: the card keeps the rest.
   function withdrawDecision(c) { const d = c.querySelector('.trv-dec'); if (d) d.remove(); }
@@ -3501,6 +3573,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
       // reading a passage does not open the keyboard; writing does
       if (!reading() || ['tout', 'neuve'].includes(state.feuilleVue)) focusInput();
     }
+    syncBack();
   }
 
   function withdrawChip() {
@@ -3531,12 +3604,11 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
       choose(id, true);
       return;
     }
-    const seen = isHeader(b)
-      ? visible().sections.some((s) => s.entete && s.entete.id === id)
-      : ids().includes(id);
+    const seen = ids().includes(id)
+      || (isHeader(b) && visible().sections.some((s) => s.entete && s.entete.id === id));
     // a block from before the feedback, targeted from the discussion: everything comes back
     if (!seen) { state.filtre = 'tout'; state.depuisRetour = false; }
-    if (isHeader(b)) {
+    if (isHeader(b) && !(state.mode === 'mobile' && ids().includes(id))) {
       state.entete = id;
       draw();
       const el = center.querySelector(`[data-bloc="${id}"]`);
@@ -4218,7 +4290,9 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
         reread = true;
       } else {
         const light = archivedDocumentMessage(e, words());
-        state.notes.set(id, light || (e.body && e.body.why) || e.message || tp('te.status_failed'));
+        // an invalid verdict is explained in English, for agents: say it in the interface's words
+        const invalid = e.body && e.body.error === 'invalid_field';
+        state.notes.set(id, light || (invalid && tp('te.status_failed')) || (e.body && e.body.why) || e.message || tp('te.status_failed'));
         if (light) read();
       }
       state.focus = { ...decisionButton(id, clicked), defiler: !mouse };
@@ -4350,6 +4424,10 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
 
   // -- the finger (phones): the card follows the finger, then decides or comes back
   let departure = null;
+  const gesture = (dx, dy) => {
+    const g = swiped(dx, dy, 80, choice());
+    return g === 'plus_tard' || decidable(block(state.courant)) ? g : null;
+  };
   stack.addEventListener('pointerdown', (ev) => {
     if (reading() || grid() || ev.pointerType === 'mouse' || state.mode !== 'mobile') return;
     // the image (viewer button) lets the gesture go: a simple tap enlarges it, a swipe
@@ -4365,12 +4443,12 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
     if (!isTouch(dx, ev.clientY - departure.y)) departure.bouge = true;
     const dy = Math.min(0, ev.clientY - departure.y);
     if (c && Math.abs(dx) > 12) c.style.setProperty('transform', `translate(${dx}px, ${dy / 3}px) rotate(${dx / 30}deg)`);
-    const g = swiped(dx, ev.clientY - departure.y, 80, choice());
+    const g = gesture(dx, ev.clientY - departure.y);
     stack.dataset.vers = g || '';
   });
   const fingerEnd = (ev) => {
     if (!departure || departure.id !== ev.pointerId) return;
-    const g = ev.type === 'pointercancel' ? null : swiped(ev.clientX - departure.x, ev.clientY - departure.y, 80, choice());
+    const g = ev.type === 'pointercancel' ? null : gesture(ev.clientX - departure.x, ev.clientY - departure.y);
     const moves = departure.bouge || !isTouch(ev.clientX - departure.x, ev.clientY - departure.y);
     departure = null;
     stack.dataset.vers = '';
@@ -4410,6 +4488,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
     showBar(null);
     state.sigRem = '';
     openSheet(false);
+    setReviewMore(false);
     drawMenu();
     draw(true);
   }
@@ -4477,6 +4556,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
     touche: takeKey,
     demonter() {
       state.demonte = true;
+      window.removeEventListener('popstate', onBackGesture, true);
       stopPoll();
       clearTimeout(repo.minuteur);
       cancelAnimationFrame(tracking);
