@@ -3546,7 +3546,10 @@ func (rt *Router) handleWaitGateway(w http.ResponseWriter, r *http.Request) {
 			}
 			WriteJSON(w, http.StatusOK, rt.enrichGuestViewJSON(r.Context(), view))
 			return
-		case <-eventCh:
+		case _, ok := <-eventCh:
+			if !ok {
+				eventCh = nil // bus connection lost: the ticker takes over
+			}
 			view, err = rt.deps.Content.GetGatewayThread(r.Context(), actor, afterID)
 			if err != nil {
 				WriteError(w, r, rt.deps.Logger, err)

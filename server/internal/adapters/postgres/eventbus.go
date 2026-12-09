@@ -55,20 +55,6 @@ func WithReconnectBackoff(initial, maxDelay time.Duration) EventBusOption {
 	}
 }
 
-type listenOp int
-
-const (
-	opListen listenOp = iota
-	opUnlisten
-)
-
-type listenCmd struct {
-	op       listenOp
-	channels []string
-	ctx      context.Context
-	done     chan error
-}
-
 // EventBus implements ports.EventBus for the Solo profile using PostgreSQL
 // LISTEN/NOTIFY. Publishing uses the connection pool; subscribing uses a single
 // dedicated connection outside the pool with automatic exponential-backoff
@@ -89,7 +75,9 @@ type EventBus struct {
 	subsByChan map[string]map[*subscription]struct{}
 	allSubs    map[*subscription]struct{}
 
-	cmdCh chan listenCmd
+	// syncCh asks the listener goroutine to bring the connection in line
+	// with subsByChan and to answer once it is.
+	syncCh chan chan error
 
 	wakeMu     sync.Mutex
 	waitCancel context.CancelFunc
@@ -119,7 +107,7 @@ func NewEventBus(pool *pgxpool.Pool, opts ...EventBusOption) *EventBus {
 		rootCancel:     rootCancel,
 		subsByChan:     make(map[string]map[*subscription]struct{}),
 		allSubs:        make(map[*subscription]struct{}),
-		cmdCh:          make(chan listenCmd, 64),
+		syncCh:         make(chan chan error, 64),
 	}
 	for _, opt := range opts {
 		if opt != nil {
@@ -158,8 +146,8 @@ func (b *EventBus) Publish(ctx context.Context, channel string, event ports.Even
 }
 
 // Subscribe registers a subscription for one or more channels and waits until
-// the dedicated listener connection has issued LISTEN for any newly tracked
-// channels (or until ctx is cancelled).
+// the dedicated listener connection listens to all of them (or until ctx is
+// cancelled).
 func (b *EventBus) Subscribe(ctx context.Context, channels ...string) (ports.Subscription, error) {
 	if b == nil || b.pool == nil || b.connConfig == nil {
 		return nil, fmt.Errorf("postgres eventbus: nil pool or connection config")
@@ -197,36 +185,34 @@ func (b *EventBus) Subscribe(ctx context.Context, channels ...string) (ports.Sub
 		go b.runLoop()
 	}
 
-	var toListen []string
 	for _, ch := range unique {
 		set := b.subsByChan[ch]
 		if set == nil {
 			set = make(map[*subscription]struct{})
 			b.subsByChan[ch] = set
-			toListen = append(toListen, ch)
 		}
 		set[sub] = struct{}{}
 	}
 	b.allSubs[sub] = struct{}{}
 	b.mu.Unlock()
 
-	if len(toListen) > 0 {
-		if err := b.sendCmd(ctx, opListen, toListen); err != nil {
-			_ = sub.Close() // clean up registration on failed subscribe
-			return nil, err
-		}
-	} else {
-		// Even if already listening, ensure the dedicated connection is active
-		// by sending a no-op barrier only if needed, or checking ctx.
-		if err := ctx.Err(); err != nil {
-			_ = sub.Close()
-			return nil, err
-		}
+	// Wait even when the channel already has a subscriber: its own LISTEN may
+	// still be on its way.
+	if err := b.sync(ctx); err != nil {
+		_ = sub.Close() // clean up registration on failed subscribe
+		return nil, err
 	}
 
-	sub.stopCtx = context.AfterFunc(ctx, func() {
+	stop := context.AfterFunc(ctx, func() {
 		_ = sub.Close()
 	})
+	b.mu.Lock()
+	if sub.closed { // connection lost since the sync
+		stop()
+	} else {
+		sub.stopCtx = stop
+	}
+	b.mu.Unlock()
 	return sub, nil
 }
 
@@ -244,15 +230,7 @@ func (b *EventBus) Close() error {
 		return nil
 	}
 	b.closed = true
-	subs := make([]*subscription, 0, len(b.allSubs))
-	for s := range b.allSubs {
-		subs = append(subs, s)
-	}
-	b.subsByChan = make(map[string]map[*subscription]struct{})
-	b.allSubs = make(map[*subscription]struct{})
-	for _, s := range subs {
-		s.closeLocked()
-	}
+	b.closeAllLocked()
 	b.mu.Unlock()
 
 	b.rootCancel()
@@ -261,16 +239,11 @@ func (b *EventBus) Close() error {
 	return nil
 }
 
-func (b *EventBus) sendCmd(ctx context.Context, op listenOp, channels []string) error {
-	cmd := listenCmd{
-		op:       op,
-		channels: channels,
-		ctx:      ctx,
-		done:     make(chan error, 1),
-	}
-
+// sync waits until the dedicated connection listens to every subscribed channel.
+func (b *EventBus) sync(ctx context.Context) error {
+	done := make(chan error, 1)
 	select {
-	case b.cmdCh <- cmd:
+	case b.syncCh <- done:
 		b.wakeWaiter()
 	case <-ctx.Done():
 		return ctx.Err()
@@ -279,7 +252,7 @@ func (b *EventBus) sendCmd(ctx context.Context, op listenOp, channels []string) 
 	}
 
 	select {
-	case err := <-cmd.done:
+	case err := <-done:
 		return err
 	case <-ctx.Done():
 		return ctx.Err()
@@ -297,14 +270,39 @@ func (b *EventBus) wakeWaiter() {
 	}
 }
 
-func (b *EventBus) activeChannels() []string {
+// channelDiff compares the channels the connection listens to with the
+// subscribed ones.
+func (b *EventBus) channelDiff(listening map[string]struct{}) (missing, extra []string) {
 	b.mu.RLock()
 	defer b.mu.RUnlock()
-	out := make([]string, 0, len(b.subsByChan))
 	for ch := range b.subsByChan {
-		out = append(out, ch)
+		if _, ok := listening[ch]; !ok {
+			missing = append(missing, ch)
+		}
 	}
-	return out
+	for ch := range listening {
+		if _, ok := b.subsByChan[ch]; !ok {
+			extra = append(extra, ch)
+		}
+	}
+	return missing, extra
+}
+
+// closeAllLocked closes every subscription. Caller must hold b.mu.
+func (b *EventBus) closeAllLocked() {
+	for s := range b.allSubs {
+		s.closeLocked()
+	}
+	b.subsByChan = make(map[string]map[*subscription]struct{})
+	b.allSubs = make(map[*subscription]struct{})
+}
+
+// connectionLost closes every subscription: events published until the
+// connection is back are lost, so each waiter must read durable state again.
+func (b *EventBus) connectionLost() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.closeAllLocked()
 }
 
 func (b *EventBus) dispatch(channel string, ev ports.Event) {
@@ -333,59 +331,39 @@ func (b *EventBus) runLoop() {
 	attempt := 0
 	for {
 		if b.rootCtx.Err() != nil {
-			b.failPendingCmds(fmt.Errorf("postgres eventbus: closed"))
+			b.failPendingSyncs(fmt.Errorf("postgres eventbus: closed"))
 			return
 		}
 
 		conn, err := pgx.ConnectConfig(b.rootCtx, b.connConfig.Copy())
 		if err != nil {
 			if b.rootCtx.Err() != nil {
-				b.failPendingCmds(fmt.Errorf("postgres eventbus: closed"))
+				b.failPendingSyncs(fmt.Errorf("postgres eventbus: closed"))
 				return
 			}
 			delay := backoffDelay(attempt, b.initialBackoff, b.maxBackoff)
 			attempt++
 			if !sleepContext(b.rootCtx, delay) {
-				b.failPendingCmds(fmt.Errorf("postgres eventbus: closed"))
+				b.failPendingSyncs(fmt.Errorf("postgres eventbus: closed"))
 				return
 			}
 			continue
 		}
 
 		attempt = 0
-		if err := b.listenAll(conn); err != nil {
-			b.closeConn(conn)
-			if b.rootCtx.Err() != nil {
-				b.failPendingCmds(fmt.Errorf("postgres eventbus: closed"))
-				return
-			}
-			delay := backoffDelay(attempt, b.initialBackoff, b.maxBackoff)
-			attempt++
-			if !sleepContext(b.rootCtx, delay) {
-				b.failPendingCmds(fmt.Errorf("postgres eventbus: closed"))
-				return
-			}
-			continue
-		}
-
 		b.serveConn(conn)
 		b.closeConn(conn)
+		b.connectionLost()
 	}
-}
-
-func (b *EventBus) listenAll(conn *pgx.Conn) error {
-	channels := b.activeChannels()
-	for _, ch := range channels {
-		if _, err := conn.Exec(b.rootCtx, "LISTEN "+ch); err != nil {
-			return fmt.Errorf("postgres eventbus: listen %s: %w", ch, err)
-		}
-	}
-	return nil
 }
 
 func (b *EventBus) serveConn(conn *pgx.Conn) {
+	listening := make(map[string]struct{})
+	if err := b.syncChannels(conn, listening); err != nil {
+		return
+	}
 	for {
-		if err := b.drainCommands(conn); err != nil {
+		if err := b.drainSyncs(conn, listening); err != nil {
 			return
 		}
 		if b.rootCtx.Err() != nil {
@@ -395,7 +373,7 @@ func (b *EventBus) serveConn(conn *pgx.Conn) {
 		waitCtx, waitCancel := context.WithCancel(b.rootCtx)
 		b.wakeMu.Lock()
 		b.waitCancel = waitCancel
-		hasPending := len(b.cmdCh) > 0
+		hasPending := len(b.syncCh) > 0
 		b.wakeMu.Unlock()
 
 		if hasPending {
@@ -413,7 +391,7 @@ func (b *EventBus) serveConn(conn *pgx.Conn) {
 				return
 			}
 			// If waitCtx was cancelled intentionally by wakeWaiter and the
-			// connection is still open, loop around to process control commands.
+			// connection is still open, loop around to serve sync requests.
 			if waitCtx.Err() != nil && !conn.IsClosed() {
 				continue
 			}
@@ -435,31 +413,14 @@ func (b *EventBus) clearWaitCancel() {
 	b.wakeMu.Unlock()
 }
 
-func (b *EventBus) drainCommands(conn *pgx.Conn) error {
+func (b *EventBus) drainSyncs(conn *pgx.Conn, listening map[string]struct{}) error {
 	for {
 		select {
-		case cmd := <-b.cmdCh:
-			if cmd.ctx != nil && cmd.ctx.Err() != nil {
-				cmd.done <- cmd.ctx.Err()
-				continue
-			}
-			var execErr error
-			for _, ch := range cmd.channels {
-				var stmt string
-				switch cmd.op {
-				case opListen:
-					stmt = "LISTEN " + ch
-				case opUnlisten:
-					stmt = "UNLISTEN " + ch
-				}
-				if _, err := conn.Exec(b.rootCtx, stmt); err != nil {
-					execErr = fmt.Errorf("postgres eventbus: %s: %w", stmt, err)
-					break
-				}
-			}
-			cmd.done <- execErr
-			if execErr != nil {
-				return execErr
+		case done := <-b.syncCh:
+			err := b.syncChannels(conn, listening)
+			done <- err
+			if err != nil {
+				return err
 			}
 		default:
 			return nil
@@ -467,11 +428,31 @@ func (b *EventBus) drainCommands(conn *pgx.Conn) error {
 	}
 }
 
-func (b *EventBus) failPendingCmds(err error) {
+// syncChannels is the only place that issues LISTEN and UNLISTEN, always from
+// the listener goroutine and from the subscriptions as they are now: the two
+// can never be applied in the wrong order.
+func (b *EventBus) syncChannels(conn *pgx.Conn, listening map[string]struct{}) error {
+	missing, extra := b.channelDiff(listening)
+	for _, ch := range missing {
+		if _, err := conn.Exec(b.rootCtx, "LISTEN "+ch); err != nil {
+			return fmt.Errorf("postgres eventbus: listen %s: %w", ch, err)
+		}
+		listening[ch] = struct{}{}
+	}
+	for _, ch := range extra {
+		if _, err := conn.Exec(b.rootCtx, "UNLISTEN "+ch); err != nil {
+			return fmt.Errorf("postgres eventbus: unlisten %s: %w", ch, err)
+		}
+		delete(listening, ch)
+	}
+	return nil
+}
+
+func (b *EventBus) failPendingSyncs(err error) {
 	for {
 		select {
-		case cmd := <-b.cmdCh:
-			cmd.done <- err
+		case done := <-b.syncCh:
+			done <- err
 		default:
 			return
 		}
@@ -513,29 +494,22 @@ func (s *subscription) Close() error {
 	s.closeLocked()
 	delete(b.allSubs, s)
 
-	var toUnlisten []string
 	for _, ch := range s.channels {
 		if set, ok := b.subsByChan[ch]; ok {
 			delete(set, s)
 			if len(set) == 0 {
 				delete(b.subsByChan, ch)
-				toUnlisten = append(toUnlisten, ch)
 			}
 		}
 	}
 	busClosed := b.closed
 	b.mu.Unlock()
 
-	if len(toUnlisten) > 0 && !busClosed {
-		// Best-effort non-blocking enqueue for UNLISTEN so Close never blocks
-		// indefinitely if the listener is currently reconnecting.
-		cmd := listenCmd{
-			op:       opUnlisten,
-			channels: toUnlisten,
-			done:     make(chan error, 1),
-		}
+	if !busClosed {
+		// Never block: a dropped request is made up for by the next one, which
+		// reads the subscribed channels afresh.
 		select {
-		case b.cmdCh <- cmd:
+		case b.syncCh <- make(chan error, 1):
 			b.wakeWaiter()
 		default:
 		}

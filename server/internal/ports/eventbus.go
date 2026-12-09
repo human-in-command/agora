@@ -17,7 +17,9 @@ type Event struct {
 }
 
 // Subscription delivers events for one or more channels until Close is called
-// or the parent context is cancelled.
+// or the parent context is cancelled. Events is also closed when the bus loses
+// its connection, since events may have been missed: the caller reads durable
+// state again and subscribes anew.
 type Subscription interface {
 	Events() <-chan Event
 	Close() error
