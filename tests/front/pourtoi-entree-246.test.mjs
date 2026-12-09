@@ -23,6 +23,10 @@ cas('au bureau, Entrée envoie ; Maj+Entrée non', () => {
   assert.equal(P.enterSends('Enter', true, false), false);
 });
 
+cas('une touche Entrée maintenue n’envoie pas', () => {
+  assert.equal(P.enterSends('Enter', false, false, true), false);
+});
+
 cas('au téléphone, Entrée n’envoie jamais', () => {
   assert.equal(P.enterSends('Enter', false, true), false);
   assert.equal(P.enterSends('Enter', true, true), false);

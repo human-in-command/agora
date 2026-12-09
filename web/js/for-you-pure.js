@@ -174,8 +174,8 @@ export function questionTitle(content) {
  * checked before (indices); `touchee`: the tapped option; `annuler`: Escape; `multi`: the
  * "several choices" mode. Returns `{ o, libelle }`: the boxes to check afterwards and the
  * label of the send button. Tapping an option selects it alone and renames the button ("Send
- * B"); nothing leaves. In "several choices", tapping checks or unchecks and the button stays
- * "Send". Escape unchecks everything. Nothing to send: "Send".
+ * B"); tapping it again clears it; nothing leaves. In "several choices", tapping checks or
+ * unchecks and the button stays "Send". Escape unchecks everything. Nothing to send: "Send".
  */
 export function selectionState({ coches: checkedList = [], touchee: touched = null, annuler: cancel = false, multi = false } = {}) {
   const letter = (i) => String.fromCharCode(65 + i);
@@ -188,6 +188,7 @@ export function selectionState({ coches: checkedList = [], touchee: touched = nu
     return { o, libelle: tp('pt.send') };
   }
   if (cancel) return { o: [], libelle: tp('pt.send') };
+  if (touched != null && guard.length === 1 && guard[0] === touched) return { o: [], libelle: tp('pt.send') };
   if (touched != null) return { o: [touched], libelle: tp('pt.send_letter', { l: letter(touched) }) };
   return { o: guard, libelle: guard.length ? tp('pt.send_letter', { l: letter(guard[0]) }) : tp('pt.send') };
 }
@@ -353,8 +354,10 @@ export function remainderSummary(c) {
  * Enter typed in the text field of a card: does it send the answer? On desktop yes, without
  * Shift; on phones never: Enter makes a new line and the answer leaves by its button.
  */
-export function enterSends(keyStroke, maj, phone) {
-  return keyStroke === 'Enter' && !maj && !phone;
+export function enterSends(keyStroke, maj, phone, repeat = false) {
+  // A held key never sends: the Enter that chose an option moved the focus to the field, its
+  // repeats land there.
+  return keyStroke === 'Enter' && !maj && !phone && !repeat;
 }
 
 // -- the card no longer closes ------------------------------------------------------

@@ -29,11 +29,11 @@ cas('toucher une option la sélectionne seule et nomme le bouton', () => {
     { o: [0], libelle: 'Envoyer A' });
 });
 
-cas('toucher une autre option change le choix, re-toucher la même le garde', () => {
+cas('toucher une autre option change le choix, re-toucher la même l’efface', () => {
   assert.deepEqual(P.selectionState({ coches: [1], touchee: 2 }),
     { o: [2], libelle: 'Envoyer C' });
   assert.deepEqual(P.selectionState({ coches: [1], touchee: 1 }),
-    { o: [1], libelle: 'Envoyer B' });
+    { o: [], libelle: 'Envoyer' });
 });
 
 cas('Échap décoche tout, le bouton redevient « Envoyer »', () => {
