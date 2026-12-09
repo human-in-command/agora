@@ -380,6 +380,43 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 		t.Errorf("for-you: expected pending question for thread %d", tAwaits)
 	}
 
+	// "For you" under the context filter: the personal question and threads leave, and the
+	// question leaves the badge.
+	var allBadge struct {
+		Badge int `json:"badge"`
+	}
+	_ = json.Unmarshal(raw, &allBadge)
+	resp, raw = rtJSON(t, h.srv, http.MethodGet, "/api/v3/ui/for-you?context=work", nil, h.opHeaders)
+	mustStatus(t, resp, raw, http.StatusOK)
+	var workForYou struct {
+		Threads []struct {
+			ThreadID    int64    `json:"thread_id"`
+			ContextTags []string `json:"context_tags"`
+		} `json:"threads"`
+		Questions []struct {
+			ThreadID    int64    `json:"thread_id"`
+			ContextTags []string `json:"context_tags"`
+		} `json:"questions"`
+		Badge int `json:"badge"`
+	}
+	if err := json.Unmarshal(raw, &workForYou); err != nil {
+		t.Fatalf("decode for-you context=work: %v", err)
+	}
+	for _, q := range workForYou.Questions {
+		if !visibleUnder(q.ContextTags, "work") {
+			t.Errorf("for-you context=work: question on thread %d with tags %v", q.ThreadID, q.ContextTags)
+		}
+	}
+	for _, th := range workForYou.Threads {
+		if !visibleUnder(th.ContextTags, "work") {
+			t.Errorf("for-you context=work: thread %d with tags %v", th.ThreadID, th.ContextTags)
+		}
+	}
+	if workForYou.Badge >= allBadge.Badge {
+		t.Errorf("for-you context=work: badge %d, want below the unfiltered %d (the personal question leaves it)",
+			workForYou.Badge, allBadge.Badge)
+	}
+
 	// Additional endpoints exposing context_tags: /api/v3/activity, /api/v3/pulse,
 	// /api/v3/ui/silent-sessions, /api/v3/projects/summary.
 	resp, raw = rtJSON(t, h.srv, http.MethodGet, "/api/v3/activity", nil, h.opHeaders)
