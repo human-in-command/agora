@@ -1036,6 +1036,14 @@ type DeckRoundSummary struct {
 	ReviewedAt *time.Time
 }
 
+// DeckHiddenAsDraft reports whether a deck is a first draft its readers have never
+// received: only such a deck is left out of their lists. A deck back in "draft" for a
+// later round (its author revising it after a review) was delivered before: it stays
+// listed where the reader left it, and its new round shows once marked ready (#130).
+func DeckHiddenAsDraft(state string, round int) bool {
+	return state == "draft" && round <= 1
+}
+
 // NormalizeDeckState validates and normalizes the initial deck lifecycle state.
 // Empty defaults to "ready" for backward compatibility; agent-audience decks
 // are always created in the "ready" state.
