@@ -1082,9 +1082,11 @@ func (rt *Router) handleUIListDocumentsParity(w http.ResponseWriter, r *http.Req
 	}
 
 	// The work/personal context filter: a document carries the derived context of its thread
-	// and leaves the list, its counts and its total when that context is the other one.
+	// and leaves the list, its counts and its total when that context is the other one. A read
+	// limited to one thread (`thread_id`, the documents panel of an open thread) is not a list:
+	// the filter does not apply to it.
 	var contexts map[int64]threadContext
-	if contextMode != domain.ContextModeAll {
+	if contextMode != domain.ContextModeAll && threadFilter == nil {
 		threadIDs := make([]int64, 0, len(allItems))
 		seen := make(map[int64]bool, len(allItems))
 		for _, it := range allItems {

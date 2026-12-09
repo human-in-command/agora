@@ -170,7 +170,7 @@ func (rt *Router) loadThreadContexts(ctx context.Context, userID int64, threadID
 }
 
 // contextModeParam reads the `context` query parameter of a list request (`work`,
-// `personal`; empty or `all`: no filter). An unknown value is a 400.
+// `personal`; empty or `all`: no filter). An unknown value is a 422 (`invalid_field`).
 func contextModeParam(r *http.Request) (string, error) {
 	raw := r.URL.Query().Get("context")
 	mode, ok := domain.ParseContextMode(raw)

@@ -730,6 +730,30 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 			t.Errorf("documents context=work: document %d (tags %v) listed=%v", id, tags, gotWorkDocs[id])
 		}
 	}
+	// A read limited to one thread (the documents panel of a thread opened by link) is not a
+	// list: the filter does not apply, even when the thread belongs to the other context.
+	resp, raw = rtJSON(t, h.srv, http.MethodGet,
+		fmt.Sprintf("/api/v3/ui/documents?thread_id=%d&view=all&context=work", tLeft), nil, h.opHeaders)
+	mustStatus(t, resp, raw, http.StatusOK)
+	var oneThread struct {
+		Items []struct {
+			ID int64 `json:"id"`
+		} `json:"items"`
+		Total int `json:"total"`
+	}
+	if err := json.Unmarshal(raw, &oneThread); err != nil {
+		t.Fatalf("decode thread documents: %v", err)
+	}
+	foundPersonalDoc := false
+	for _, it := range oneThread.Items {
+		if tags, ok := wantDocs[it.ID]; ok && reflect.DeepEqual(tags, []string{"personal"}) {
+			foundPersonalDoc = true
+		}
+	}
+	if !foundPersonalDoc || oneThread.Total != len(oneThread.Items) {
+		t.Errorf("documents thread_id=%d context=work: personal document missing (items %d, total %d)",
+			tLeft, len(oneThread.Items), oneThread.Total)
+	}
 
 	// Merging repositories unions context_tags onto the surviving target repository.
 	mergeUntagged := newRepo(h.ownerUserID, "merge-untagged", []string{})
