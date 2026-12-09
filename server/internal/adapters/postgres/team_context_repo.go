@@ -132,39 +132,3 @@ func (r *UIRepo) TeamContextTagsByIDs(ctx context.Context, teamIDs []int64) (map
 	return out, nil
 }
 
-// ThreadTeamContextTags batch-loads the team context tags for every thread in threadIDs
-// that belongs to a team.
-func (r *UIRepo) ThreadTeamContextTags(ctx context.Context, threadIDs []int64) (map[int64][]string, error) {
-	uniqueIDs := dedupePositiveIDs(threadIDs)
-	out := make(map[int64][]string, len(uniqueIDs))
-	if len(uniqueIDs) == 0 {
-		return out, nil
-	}
-	rows, err := r.q(ctx).Query(ctx, `
-		SELECT t.id, tm.context_tags
-		FROM threads t
-		JOIN teams tm ON tm.id = t.team_id
-		WHERE t.id = ANY($1::bigint[])
-		  AND t.team_id IS NOT NULL
-	`, uniqueIDs)
-	if err != nil {
-		return nil, fmt.Errorf("load thread team context tags: %w", err)
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var (
-			tid  int64
-			tags []string
-		)
-		if err := rows.Scan(&tid, &tags); err != nil {
-			return nil, fmt.Errorf("scan thread team context tags: %w", err)
-		}
-		if len(tags) > 0 {
-			out[tid] = tags
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate thread team context tags: %w", err)
-	}
-	return out, nil
-}

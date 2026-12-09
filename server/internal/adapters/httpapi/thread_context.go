@@ -43,7 +43,8 @@ type threadContext struct {
 // not ended) decide alone whenever the thread has any, even when none of them resolves to
 // one of the user's projects (the thread then stays untagged); historical sessions (message
 // authors, opening session, ended participants) decide only when the thread has no active
-// agent participant (e.g. closed threads). See `domain.DeriveThreadContext`.
+// agent participant (e.g. closed threads). See `domain.DeriveThreadContext`. A team's own
+// context tags (`teams.context_tags`) play no part: only projects tag a thread.
 // A session's project is resolved like a thread participant's (`loadProjectIndex`: link,
 // remote through host and key aliases, presences, agent repository name); a merged
 // project counts as the project it was merged into. Foreign repositories (team threads)
@@ -109,18 +110,6 @@ func (rt *Router) loadThreadContexts(ctx context.Context, userID int64, threadID
 		}
 	}
 
-	var teamTags map[int64][]string
-	if tc := rt.teamContexts(); tc != nil {
-		var err error
-		teamTags, err = tc.ThreadTeamContextTags(ctx, threadIDs)
-		if err != nil {
-			if rt.deps.Logger != nil {
-				rt.deps.Logger.ErrorContext(ctx, "load thread team context tags failed", "error", err, "user_id", userID, "thread_count", len(threadIDs))
-			}
-			teamTags = nil
-		}
-	}
-
 	awaits := make(map[int64]bool)
 	if rows, err := rt.deps.DB.Query(ctx, `
 		SELECT DISTINCT m.thread_id
@@ -168,7 +157,7 @@ func (rt *Router) loadThreadContexts(ctx context.Context, userID int64, threadID
 	for _, tid := range threadIDs {
 		tags, names := domain.DeriveThreadContext(currentProjects[tid], historyProjects[tid], hasCurrent[tid])
 		out[tid] = threadContext{
-			tags:     domain.ThreadContextTagsWithTeam([][]string{tags}, teamTags[tid]),
+			tags:     tags,
 			projects: names,
 			awaitsMe: awaits[tid],
 			myWakeup: wakeups[tid],
@@ -214,8 +203,8 @@ func nonNilContextTags(tags []string) []string {
 // addOverviewContexts gives the Network view what the work/personal context filter needs:
 // each own session its project's `context_tags` (resolved by `loadProjectIndex`, the user's own
 // projects only, a merged project counting as the one it was merged into; none otherwise), each
-// foreign session its context derived from its visible team liaisons and threads, and each thread
-// its context (`context_tags` including its team's labels, `context_projects`, `awaits_me`,
+// foreign session its context derived from the threads it takes part in (a team's own tags play
+// no part), and each thread its context (`context_tags`, `context_projects`, `awaits_me`,
 // `my_wakeup`).
 func (rt *Router) addOverviewContexts(ctx context.Context, userID int64, sessions, threads []map[string]any) {
 	threadIDs := make([]int64, 0, len(threads))
@@ -282,12 +271,6 @@ func (rt *Router) addOverviewContexts(ctx context.Context, userID int64, session
 		isMine, hasMine := s["is_mine"].(bool)
 		if hasMine && !isMine {
 			var affiliations [][]string
-			if liaisons, ok := s["liaisons"].([]map[string]any); ok {
-				for _, l := range liaisons {
-					lTags, _ := l["context_tags"].([]string)
-					affiliations = append(affiliations, lTags)
-				}
-			}
 			seenTh := make(map[int64]struct{})
 			addThread := func(tid int64) {
 				if tid <= 0 {

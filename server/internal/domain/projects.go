@@ -144,19 +144,11 @@ func MergeContextTags(targetTags, sourceTags []string) []string {
 	return ThreadContextTags([][]string{targetTags, sourceTags})
 }
 
-// ThreadContextTagsWithTeam resolves a thread's work/personal tags when it belongs to a
-// team: the team's valid tags are added to the project-derived ones (`ThreadContextTags`),
-// never substituted for them, so a thread stays visible under a filter whenever one of its
-// projects or its team carries that tag. An untagged team adds nothing.
-func ThreadContextTagsWithTeam(projectTags [][]string, teamTags []string) []string {
-	return ThreadContextTags(append(append([][]string{}, projectTags...), teamTags))
-}
-
 // ForeignSessionContextTags derives work/personal context tags for a foreign (teammate)
-// session from the context tags of the teams it is lent to and the threads it participates
-// in. When a foreign session has no affiliation or at least one untagged affiliation, it
-// stays untagged so it remains visible alongside that untagged team or thread; otherwise
-// it carries the sorted union of valid tags across all its affiliations.
+// session from the derived context tags of the threads it participates in (one entry per
+// thread). When a foreign session has no thread or at least one untagged thread, it stays
+// untagged so it remains visible alongside that thread; otherwise it carries the sorted
+// union of valid tags across its threads.
 func ForeignSessionContextTags(affiliationTags [][]string) []string {
 	if len(affiliationTags) == 0 {
 		return []string{}
