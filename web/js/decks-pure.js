@@ -118,6 +118,16 @@ export function filtersOf(choice = DEFAULT_CHOICE) {
 }
 
 /**
+ * The filters worth a button: a deck whose panels offer different choices has many, so past
+ * one panel's worth of them (four) only those that find something, and the set one, stay.
+ */
+export function usefulFilters(filters, counts, current) {
+  const fixed = ['tout', 'to_review', 'captures'];
+  const many = filters.filter(([key]) => !fixed.includes(key)).length > 4;
+  return filters.filter(([key]) => !many || fixed.includes(key) || key === current || counts[key] > 0);
+}
+
+/**
  * The color class of a status: the three default ones keep theirs, a choice set by the agent
  * is neutral.
  */

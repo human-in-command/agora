@@ -115,7 +115,7 @@ import { ACK_MS, afterForSection, filterBanner, summary, currentBlock, readBlock
   fileDepositPath, movePath, remarkListPath, remarkPath, sectionsPath, documentChoices, blockChoices, asksDecision, statusClass, attachmentKey,
   deckRoundTabs,
   remarkAuthor, textKey, accounts, conflict, sectionContent, moveBody, headerBody, depositMove, SECTION_DESCRIPTION_MAX, targetsList,
-  sendClears, isHeader, isSection, isLiveSection, isTouch, filtersOf, stackBottom, doneForm, focusAfterDecision, mergeConflict,
+  sendClears, isHeader, isSection, isLiveSection, isTouch, filtersOf, usefulFilters, stackBottom, doneForm, focusAfterDecision, mergeConflict,
   keptBeforeFilter, swiped, readingGroups, filterId, documentImages, CAPTION_MAX, addLabel, summaryLabel, accountLabel,
   positionLabel, chipLabel, remarksLabel, statusLabel, onBlockLabel, readingLine, readingMeta, progression, leaveQuestion,
   choiceShortcut, fileable, rows as rowList, imageRank, refusalBeforeDeposit, depositRefusal, filingRefusal, remarkList, replaceBlock, mergeBlockUpdate, mergeBlockRemark, keptRenders,
@@ -1332,7 +1332,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: back, san
 
   /** The buttons of the "Show" selector (header on desktop, menu on phones). */
   function filters(c, before) {
-    return filtersOf(choice()).map(([key, lib]) => {
+    return usefulFilters(filtersOf(choice()), c, state.filtre).map(([key, lib]) => {
       const b = h('button', { class: `trv-filter${state.filtre === key ? ' on' : ''}`, type: 'button',
         'aria-pressed': String(state.filtre === key), dataset: { filtre: key }, title: tp('te.show_filter_tip', { lib: lib.toLowerCase() }) },
       h('span', { text: lib }), h('b', { class: 'trv-chip-n', text: String(c[key]) }));

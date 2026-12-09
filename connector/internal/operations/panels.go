@@ -197,7 +197,7 @@ func panelSummary(d *pyjson.Object, thread string, limit int) []string {
 			continue
 		}
 		if pyjson.Truthy(b.Get("heading_only")) {
-			lines = append(lines, "  "+OneLine(strings.TrimLeft(s(b.Get("content")), "# \t\n"), 80))
+			lines = append(lines, "  "+OneLine(firstLine(s(b.Get("content"))), 80))
 			continue
 		}
 		line := "  " + docID + "." + blockNumber(b, i) + "  " + panelContent(b)
@@ -241,10 +241,17 @@ func panelSummary(d *pyjson.Object, thread string, limit int) []string {
 	return append([]string{head}, lines...)
 }
 
+// firstLine: the first line of a text that says something, without the hashes
+// of a title.
+func firstLine(text string) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
+	return strings.TrimLeft(line, "# ")
+}
+
 // panelContent: `text "first words…"`, `image a.png "caption"`, `file a.pdf`.
 func panelContent(b *pyjson.Object) string {
 	if s(b.Get("type")) != "attachment" {
-		return "text \"" + OneLine(strings.TrimLeft(s(pyjson.Or(b.Get("content"), "")), "# \t\n"), 60) + "\""
+		return "text \"" + OneLine(firstLine(s(pyjson.Or(b.Get("content"), ""))), 60) + "\""
 	}
 	p := pyjson.Obj(orElse(b.Get("attachment")))
 	name, kind := s(pyjson.Or(p.Get("name"), "?")), "file"

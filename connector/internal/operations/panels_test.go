@@ -40,7 +40,7 @@ func TestPanelSummary(t *testing.T) {
 	want := strings.Join([]string{
 		`What the human will see · "Winter theme" · draft, not delivered · 2 decisions`,
 		`  Palettes`,
-		`  1700.2  text "Two palettes same screen" · no choices`,
+		`  1700.2  text "Two palettes" · no choices`,
 		`  1700.3  image a.png "A" · choices: Keep | Redo*`,
 		`  1700.4  file notes.pdf · no choices`,
 		`  1700.5  image c.png · choices: Keep | Redo* · decided: Redo`,

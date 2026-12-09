@@ -40,6 +40,16 @@ test('les filtres suivent les choix ; les trois par défaut restent au pluriel',
   assert.equal(T.accounts([bloc(1, 'tout'), bloc(2, 'rien')], tout).tout, 2);
 });
 
+test('des panneaux aux choix différents : seuls les filtres qui trouvent quelque chose gardent leur bouton', () => {
+  const f = ['a', 'b', 'c', 'd', 'e'].map((k) => [k, k.toUpperCase()]);
+  const tous = [['tout', 'Tous'], ['to_review', 'À voir'], ...f, ['captures', 'Fichiers']];
+  const shown = (counts, courant) => T.usefulFilters(tous, counts, courant).map(([k]) => k);
+  assert.deepEqual(shown({ a: 0, b: 2 }, 'tout'), ['tout', 'to_review', 'b', 'captures']);
+  assert.deepEqual(shown({ a: 0, b: 2 }, 'd'), ['tout', 'to_review', 'b', 'd', 'captures']);
+  // four choices at most: each keeps its button, even at zero
+  assert.equal(T.usefulFilters(T.filtersOf(OUI_NON), {}, 'tout').length, 6);
+});
+
 test('filtre, comptes et bilan d’un document « Oui / Non / Je ne sais pas »', () => {
   const ids = (f) => T.filteredView(BLOCS, f, OUI_NON).cartes.map((b) => b.id);
   assert.deepEqual(ids('oui'), [1, 4]);

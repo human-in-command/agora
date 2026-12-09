@@ -191,9 +191,9 @@ export function openImage(tid, attachment, load, opts = {}) {
 
   // -- the panel of a deck -----------------------------------
   // To the right of the image (below it on phones), foldable: the whole caption, the section
-  // text, the remarks already written on this block, then the choices of this deck (current
+  // text, the remarks already written on this block, then the choices of this block (current
   // one marked, keys 1 to 3) and a multi-line remark. The actions are those of the screen
-  // (same API): the card updates behind. A section and a deck to read have no choices; an
+  // (same API): the card updates behind. A section and a panel without choices have none; an
   // attachment of a thread, no panel.
   const A = opts.assemblage || null;
   let workshop = null;
