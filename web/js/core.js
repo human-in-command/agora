@@ -1,7 +1,7 @@
 /*
  * Agora v2 — the user's interface, core.js:
  * the shared core: DOM tools (`h`, `$`), Paris times, labels, identity and name of a
- * session, its four states, API calls.
+ * session, its three states, API calls.
  *
  * Native ES module, no build tool; entry point and loading rules: app.js.
  */
@@ -410,11 +410,11 @@ function sessionName(code, roleName) {
   return roleName || code || '';
 }
 
-// -- ONE name and FOUR states for a session, everywhere --------------------------------
+// -- ONE name and THREE states for a session, everywhere --------------------------------
 //
 // Decision: everywhere the session name in plain words (its role, otherwise its code), the
-// full address on hover; only four states, one color each, the same words in all views:
-// listening (green), busy (periwinkle), paused (amber), unreachable (grey). The declared
+// full address on hover; only three states, one color each, the same words in all views:
+// listening (green), busy (periwinkle), unreachable (grey). The declared
 // presence (available / busy / away + note) is not a state: it is read apart, without a
 // state color (`textPresence`). All views go through these functions.
 
@@ -479,14 +479,12 @@ export function sessionNameEl(x, cls, titleExtra) {
 }
 
 /**
- * The state of a session, among four. `s` carries `state` (derived by the server:
- * listening, busy, unreachable, ended) and `push_paused_at`. Pause wins
- * over listening: "will it read me if I write?" is the user's question. A terminated or
- * inactive session will receive nothing: unreachable.
+ * The state of a session, among three. `s` carries `state` (derived by the server:
+ * listening, busy, unreachable, ended): "will it read me if I write?" is the user's
+ * question. A terminated or inactive session will receive nothing: unreachable.
  */
 export function sessionState(s) {
   if (!s || s.state === 'ended') return 'injoignable';
-  if (s.push_paused_at) return 'pause';
   if (s.state === 'listening') return 'ecoute';
   if (s.state === 'busy') return 'occupee';
   return 'injoignable';
@@ -494,17 +492,15 @@ export function sessionState(s) {
 export const SESSION_STATE = {
   get ecoute() { return tp('core.st_ecoute'); },
   get occupee() { return tp('core.st_occupee'); },
-  get pause() { return tp('core.st_pause'); },
   get injoignable() { return tp('core.st_injoignable'); },
 };
 // The plural of each state ("4 do not receive"), for counters.
 export const PL_SESSION_STATE = {
   get ecoute() { return tp('core.st_ecoute'); },
   get occupee() { return tp('core.st_occupee'); },
-  get pause() { return tp('core.st_pause'); },
   get injoignable() { return tp('core.st_injoignable_pl'); },
 };
-export const ORDER_STATE = { ecoute: 0, occupee: 1, pause: 2, injoignable: 3 };
+export const ORDER_STATE = { ecoute: 0, occupee: 1, injoignable: 2 };
 
 /** The state pill: color dot and label. */
 export function statePill(state) {

@@ -29,6 +29,9 @@ const settingsSentinel = `{
       {"hooks": [{"type": "command", "command": "/home/l/.agora/bin/agora cale claude demarrer", "async": true}]},
       {"hooks": [{"type": "command", "command": "/home/l/ops-control/services/sentinel-mcp/hook-demarrage"}]}
     ],
+    "PreCompact": [
+      {"hooks": [{"type": "command", "command": "/home/l/.agora/bin/agora shim claude pause"}]}
+    ],
     "PreToolUse": [
       {"matcher": "Edit", "hooks": [{"type": "command", "command": "autre-outil"}]}
     ]
@@ -53,8 +56,12 @@ func TestClaudeMergeRoundTrip(t *testing.T) {
 	if pyjson.Obj(ptu[1]).Get("matcher") != "Bash" || h.Get("command") != bin+" shim claude pre-tool" || pyjson.Str(h.Get("timeout")) != "10" {
 		t.Fatalf("PreToolUse : %s", pyjson.Dumps(ptu, -1))
 	}
-	if r.Keys()[0] != "cleanupPeriodDays" || r.Get("model") != "opus" || len(ptu) != 2 || ev.Get("PreCompact") == nil {
+	if r.Keys()[0] != "cleanupPeriodDays" || r.Get("model") != "opus" || len(ptu) != 2 {
 		t.Fatal("les autres réglages doivent rester tels quels")
+	}
+	// The former PreCompact hook goes away.
+	if ev.Get("PreCompact") != nil {
+		t.Fatalf("PreCompact : %s", pyjson.Dumps(ev, -1))
 	}
 	// Idempotent: a second pass changes nothing.
 	after := pyjson.Dumps(r, 2)

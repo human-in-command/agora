@@ -87,11 +87,10 @@ type SessionRepository interface {
 	ResumeClosedSessionByKey(ctx context.Context, agentID int64, sessionKey string, newSessionID int64, now time.Time) (*domain.SessionDetail, error)
 	AcceptPendingInvitations(ctx context.Context, agentID, sessionID int64, now time.Time) (int, error)
 	ResolveAndLinkRepository(ctx context.Context, ownerUserID, sessionID int64, machineName, repoRemote, repoRoot, cwd string) (*int64, error)
-	GetSessionPushPausedAt(ctx context.Context, sessionID int64) (*time.Time, error)
 	TouchSession(ctx context.Context, id int64, now time.Time) error
 	ListActiveSessions(ctx context.Context, filter domain.SessionFilter) ([]domain.SessionDetail, error)
 	CloseSession(ctx context.Context, sessionID int64, reason string, now time.Time) (domain.SessionDetail, error)
-	PatchSession(ctx context.Context, sessionID int64, role *string, clearRole bool, pushPaused *bool, now time.Time) (domain.SessionDetail, error)
+	PatchSession(ctx context.Context, sessionID int64, role *string, clearRole bool, now time.Time) (domain.SessionDetail, error)
 	UpdateSessionReasoning(ctx context.Context, sessionID int64, reasoning string, now time.Time) error
 }
 

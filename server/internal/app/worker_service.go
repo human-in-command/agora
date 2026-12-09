@@ -392,11 +392,11 @@ func (s *WorkerService) RunWakeupsTick(ctx context.Context) (int, error) {
 					continue
 				}
 
-				eligible, listening, err := s.repo.CountWakeupRecipients(txCtx, w.ThreadID)
+				recipients, err := s.repo.CountWakeupRecipients(txCtx, w.ThreadID)
 				if err != nil {
 					return err
 				}
-				if eligible == 0 {
+				if recipients == 0 {
 					const reason = "missing_recipient"
 					ok, err := s.repo.StopWakeup(txCtx, w.ID, domain.WakeupStateStopped, reason, now)
 					if err != nil {
@@ -440,7 +440,7 @@ func (s *WorkerService) RunWakeupsTick(ctx context.Context) (int, error) {
 					"n":            w.Number,
 					"text":         w.Body,
 					"who":          w.SetByHandle,
-					"delivered_to": listening,
+					"delivered_to": recipients,
 				}
 				if nextFire != nil {
 					evPayload["next_fire_at"] = nextFire.UTC().Format(time.RFC3339)
@@ -455,7 +455,7 @@ func (s *WorkerService) RunWakeupsTick(ctx context.Context) (int, error) {
 				if !inserted {
 					continue
 				}
-				if err := s.repo.MarkWakeupFired(txCtx, w.ID, msgID, listening, nextFire, newState, endReason, now); err != nil {
+				if err := s.repo.MarkWakeupFired(txCtx, w.ID, msgID, recipients, nextFire, newState, endReason, now); err != nil {
 					return err
 				}
 				total++

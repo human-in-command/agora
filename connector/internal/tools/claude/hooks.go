@@ -1,6 +1,6 @@
 package claude
 
-// Claude Code's pointer 2: its three hooks in `<claude>/settings.json`,
+// Claude Code's pointer 2: its hooks in `<claude>/settings.json`,
 // `hooks.<Event>` — moved from `installation/hooks.go`: it is a trait of the
 // tool, not of installation in general (see `internal/hooks` for what is common
 // to the tools, and contrat.Hooks for what `installation` expects from it).
@@ -16,7 +16,7 @@ import (
 // quoteBinary: the agent binary, quoted for a shell line.
 func quoteBinary(bin string) string { return hooks.Quote(bin) }
 
-// ClaudeHooks: Claude Code's five hooks. PermissionRequest waits for Agora's
+// ClaudeHooks: Claude Code's four hooks. PermissionRequest waits for Agora's
 // answer until its deadline (PermissionDeadline); its `timeout` is longer, so
 // that the hook shim hands back control itself. Stop checks whether work was
 // merged into the main branch to ask the at-most-once repository question.
@@ -24,7 +24,6 @@ func ClaudeHooks(bin string) []hooks.Hook {
 	b := quoteBinary(bin)
 	return []hooks.Hook{
 		{Event: "SessionStart", Command: b + " shim claude start"},
-		{Event: "PreCompact", Command: b + " shim claude pause"},
 		{Event: "PreToolUse", Matcher: "Bash", Command: b + " shim claude pre-tool", Timeout: 10},
 		{Event: "PermissionRequest", Command: b + " shim claude permission", Timeout: PermissionHookTimeout},
 		{Event: "Stop", Command: b + " shim claude stop", Timeout: 10},

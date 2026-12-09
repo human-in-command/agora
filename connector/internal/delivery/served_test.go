@@ -56,7 +56,7 @@ func servedWelcome(t *testing.T, complete, short int, put func(path string, body
 
 func TestTooLongSheetShortOneServed(t *testing.T) {
 	a, j := servedWelcome(t, 12000, 3000, nil)
-	r := a.Start(pauseSignal(), 999, true)
+	r := a.Start(startSignal(), 999, true)
 	output := pyjson.Str(r.Get("output"))
 	if !strings.Contains(output, "COURTE") || strings.Contains(output, "COMPLETE") {
 		t.Fatalf("la courte doit être servie : %.120q", output)
@@ -77,7 +77,7 @@ func TestTooLongSheetShortOneServed(t *testing.T) {
 
 func TestEvenShortOneExceedsOneLine(t *testing.T) {
 	a, j := servedWelcome(t, 12000, 11000, nil)
-	output := pyjson.Str(a.Start(pauseSignal(), 999, true).Get("output"))
+	output := pyjson.Str(a.Start(startSignal(), 999, true).Get("output"))
 	if strings.Contains(output, "COURTE") || strings.Contains(output, "COMPLETE") {
 		t.Fatalf("ni l'une ni l'autre : %.120q", output)
 	}
@@ -95,7 +95,7 @@ func TestEvenShortOneExceedsOneLine(t *testing.T) {
 
 func TestUnderCapNothingMoves(t *testing.T) {
 	a, j := servedWelcome(t, 5000, 3000, nil)
-	output := pyjson.Str(a.Start(pauseSignal(), 999, true).Get("output"))
+	output := pyjson.Str(a.Start(startSignal(), 999, true).Get("output"))
 	if !strings.Contains(output, "COMPLETE") || len(*j) != 0 {
 		t.Errorf("sortie %.80q, journal %v", output, *j)
 	}
@@ -112,7 +112,7 @@ func TestUnexpectedPush(t *testing.T) {
 	})
 	a.PushServed = true
 	done := make(chan *pyjson.Object, 1)
-	go func() { done <- a.Start(pauseSignal(), 999, true) }()
+	go func() { done <- a.Start(startSignal(), 999, true) }()
 	var r *pyjson.Object
 	select {
 	case r = <-done:

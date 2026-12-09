@@ -95,20 +95,20 @@ func TestConductRemindersQuestionPreflightsReactionAndRecipientsStatus(t *testin
 	s2 := client.mustJSON(http.MethodPost, "/api/v3/sessions", machHeaders, map[string]any{
 		"name": "reviewer", "agent_type": "claude-code", "repo": "demo", "role": "reviewer",
 	}, http.StatusOK)
-	sPaused := client.mustJSON(http.MethodPost, "/api/v3/sessions", machHeaders, map[string]any{
-		"name": "paused-agent", "agent_type": "claude-code", "repo": "demo", "push_paused": true,
+	sPolling := client.mustJSON(http.MethodPost, "/api/v3/sessions", machHeaders, map[string]any{
+		"name": "polling-agent", "agent_type": "claude-code", "repo": "demo", "wake_mode": "poll",
 	}, http.StatusOK)
 	s1Headers := map[string]string{"X-Agora-Token": tok["token"].(string), "X-Agora-Session": s1["code"].(string)}
 	s2Headers := map[string]string{"X-Agora-Token": tok["token"].(string), "X-Agora-Session": s2["code"].(string)}
 
-	// Operator opens thread with worker, reviewer, and paused-agent (human owner is creator).
+	// Operator opens thread with worker, reviewer, and polling-agent (human owner is creator).
 	th := client.mustJSON(http.MethodPost, "/api/v3/threads", opHeaders, map[string]any{
 		"subject": "Conduct and pre-flight verification",
 		"goal":    "Verify conduct reminders, pre-flights, reactions, and reachability",
 		"participants": []string{
 			"worker@workstation#" + s1["code"].(string),
 			"reviewer@workstation#" + s2["code"].(string),
-			"paused-agent@workstation#" + sPaused["code"].(string),
+			"polling-agent@workstation#" + sPolling["code"].(string),
 		},
 	}, http.StatusCreated)
 	threadID := int64(th["id"].(float64))
@@ -124,7 +124,7 @@ func TestConductRemindersQuestionPreflightsReactionAndRecipientsStatus(t *testin
 			t.Fatalf("expected too_long reminder, got %v", resp1["reminders"])
 		}
 
-		// Verify real reachability in recipients_status (owner@agora=interface, reviewer=listening, paused=unreachable).
+		// Verify real reachability in recipients_status (owner@agora=interface, reviewer=listening, polling=unreachable).
 		recStatus, ok := resp1["recipients_status"].([]any)
 		if !ok || len(recStatus) != 3 {
 			t.Fatalf("expected 3 recipients_status entries, got %v", resp1["recipients_status"])
@@ -140,8 +140,8 @@ func TestConductRemindersQuestionPreflightsReactionAndRecipientsStatus(t *testin
 		if statesByHandle["reviewer@workstation"] != "listening" {
 			t.Fatalf("reviewer@workstation state = %q, want listening", statesByHandle["reviewer@workstation"])
 		}
-		if statesByHandle["paused-agent@workstation"] != "unreachable" {
-			t.Fatalf("paused-agent@workstation state = %q, want unreachable", statesByHandle["paused-agent@workstation"])
+		if statesByHandle["polling-agent@workstation"] != "unreachable" {
+			t.Fatalf("polling-agent@workstation state = %q, want unreachable", statesByHandle["polling-agent@workstation"])
 		}
 
 		// 2nd message 10s later (with summary, so no too_long) -> burst reminder.

@@ -12,7 +12,7 @@ import (
 )
 
 func TestDeclareLaunched(t *testing.T) {
-	a, j := welcomePause(t, &fakeTool{name: "cursor-agent"})
+	a, j := trialWelcome(t, &fakeTool{name: "cursor-agent"})
 	d, err := a.DeclareLaunched(contract.Signal{Tool: "cursor-agent", Key: "3c5d7e9f-aaaa-4bbb-8ccc-0123456789ab",
 		Cwd: "/home/alice/ops-control", Role: "relecteur", Source: "startup"})
 	if err != nil {
@@ -32,7 +32,7 @@ func TestDeclareLaunched(t *testing.T) {
 	}
 	c := pyjson.Obj((*j)[0][2])
 	if c.Get("agent_type") != "cursor-agent" || c.Get("session_key") != "3c5d7e9f-aaaa-4bbb-8ccc-0123456789ab" ||
-		c.Get("repo") != "ops-control" || c.Get("role") != "relecteur" || pyjson.Truthy(c.Get("push_paused")) {
+		c.Get("repo") != "ops-control" || c.Get("role") != "relecteur" || c.Has("push_paused") {
 		t.Fatalf("corps %s", pyjson.Dumps(c, -1))
 	}
 	if c.Has("action") {
@@ -43,7 +43,7 @@ func TestDeclareLaunched(t *testing.T) {
 // The number of the spawn action leaves in the declaration — Agora attaches
 // the session as soon as it is declared.
 func TestDeclareLaunchedAction(t *testing.T) {
-	a, j := welcomePause(t, &fakeTool{name: "cursor-agent"})
+	a, j := trialWelcome(t, &fakeTool{name: "cursor-agent"})
 	if _, err := a.DeclareLaunched(contract.Signal{Tool: "cursor-agent", Key: "3c5d7e9f-aaaa-4bbb-8ccc-0123456789ab",
 		Cwd: "/home/alice/ops-control", Source: "startup", Action: 1050}); err != nil {
 		t.Fatal(err)
@@ -56,7 +56,7 @@ func TestDeclareLaunchedAction(t *testing.T) {
 // The signal of a hook shim carries the spawn and the job; unreadable, they
 // are ignored, never a refusal.
 func TestReadWelcomeAction(t *testing.T) {
-	a, _ := welcomePause(t, &fakeTool{name: "cursor-agent"})
+	a, _ := trialWelcome(t, &fakeTool{name: "cursor-agent"})
 	base := func() map[string]any {
 		return map[string]any{"outil": "cursor-agent", "cle": "3c5d7e9f-aaaa-4bbb-8ccc-0123456789ab", "pid": 42,
 			"cwd": "/d"}
@@ -75,11 +75,7 @@ func TestReadWelcomeAction(t *testing.T) {
 		}
 	}
 	s.Action = 0
-	if DeclarationBody(s, "d", contract.System{}, false, nil).Has("action") {
+	if DeclarationBody(s, "d", contract.System{}, nil).Has("action") {
 		t.Error("action nulle dans la déclaration")
-	}
-	s.Action = 7
-	if DeclarationBody(s, "d", contract.System{}, true, nil).Has("action") {
-		t.Error("action dans une déclaration de pause")
 	}
 }

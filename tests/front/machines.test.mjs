@@ -37,7 +37,6 @@ cas('résumé des sessions : à l’écoute, occupées, injoignables', () => {
   const etats = ['ecoute', 'ecoute', 'injoignable', 'occupee', 'ecoute', 'injoignable'];
   assert.equal(P.machineSessionsSummary(etats), '6 sessions : 3 à l’écoute, 1 en plein tour, 2 ne reçoivent pas');
   assert.equal(P.machineSessionsSummary(['ecoute']), '1 session : 1 à l’écoute');
-  assert.equal(P.machineSessionsSummary(['pause', 'pause']), '2 sessions : 2 en pause');
   assert.equal(P.machineSessionsSummary([]), 'aucune session ouverte');
 });
 

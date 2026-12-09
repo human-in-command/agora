@@ -58,11 +58,9 @@ func TestWelcomeSheetAllBlocksCommandMode(t *testing.T) {
 	now := time.Date(2026, 12, 7, 14, 30, 0, 0, time.UTC)
 	d := baseTestWelcomeData(now)
 	presAt := now.Add(-10 * time.Minute)
-	pauseAt := now.Add(-3 * time.Minute)
 	d.Session.Presence = ptrStr("busy")
 	d.Session.PresenceNote = ptrStr("running tests")
 	d.Session.PresenceAt = &presAt
-	d.Session.PushPausedAt = &pauseAt
 	d.Birth = WelcomeBirth{
 		Kind:        "launched",
 		Action:      ptrInt64(99),
@@ -164,7 +162,6 @@ func TestWelcomeSheetAllBlocksCommandMode(t *testing.T) {
 		`Background Session says push → Never push without explicit approval`,
 		`Your session: agora role "..." renames it, agora whoami shows it.`,
 		`Your presence: busy (running tests), stated at`,
-		`Your push delivery is suspended since`,
 		`Your repository (demo-repo): Handles demo API requests`,
 		`new systemd unit demo.service`,
 		`Internal project directory (#101, #102): you participate in a thread with an external participant.`,

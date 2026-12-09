@@ -2106,10 +2106,6 @@ button.ppl.plus:hover { color: var(--text); }
 .msg-dlv { margin-top: 3px; font-size: 11.5px; line-height: 1.4; color: var(--faint); text-align: right; }
 .msg-dlv.delivered { color: var(--muted); }
 .msg-dlv.lu { color: var(--accent); }
-/* the "not delivered" mark — a sober line under the message, the warning
-   colour; the recipients on hover. */
-.msg-without-repo { margin-top: 3px; font-size: 11.5px; line-height: 1.4;
-  color: var(--warn); text-align: right; }
 .msg-reply { font-size: 12.5px; color: var(--faint); margin-bottom: 4px; overflow: hidden;
   white-space: nowrap; text-overflow: ellipsis; }
 .msg-reply strong { color: var(--muted); font-weight: 600; }
@@ -5250,13 +5246,11 @@ textarea.pt-field { resize: vertical; min-height: 56px; }
 .pt-reco-ok { color: var(--live); font-weight: 600; }
 
 /* the label of a session in the scene — state pill (same code as .lm),
-   name, "pause", context percentage. */
+   name, context percentage. */
 .glabel .gl-st { display: inline-block; width: 7px; height: 7px; border-radius: 50%;
   border: 1.5px solid var(--faint); margin-right: 5px; vertical-align: 0; }
 .glabel .gl-st.ecoute { background: var(--live); border-color: var(--live); }
 .glabel .gl-st.occupee { background: var(--accent); border-color: var(--accent); }
-.glabel .gl-st.pause { border-color: var(--warn); }
-.glabel .gl-et { margin-left: 5px; color: var(--warn); }
 .glabel .gl-jg { margin-left: 6px; padding: 0 4px; border-radius: 3px;
   background: rgba(var(--accent-rgb),.16); color: var(--text); }
 .glabel .gl-jg.moyen { color: var(--warn); }
@@ -5619,7 +5613,7 @@ button.fp-chip-b { cursor: pointer; }
 }
 
 /* == four states of a session, one colour each, everywhere == listening
-   (green), busy (periwinkle), paused (amber), unreachable (grey). `.etat`:
+   (green), busy (periwinkle), unreachable (grey). `.etat`:
    dot and label; `.lm`: the dot alone (lists, participant pills, counters).
    The same classes as `etatSession()` in js/noyau.js. */
 .etat { display: inline-flex; align-items: center; gap: 7px; font-family: var(--mono); font-size: 12px;
@@ -5627,14 +5621,11 @@ button.fp-chip-b { cursor: pointer; }
 .etat::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--faint); flex: none; }
 .etat.ecoute { color: var(--live); } .etat.ecoute::before { background: var(--live); }
 .etat.occupee { color: var(--accent); } .etat.occupee::before { background: var(--accent); }
-.etat.pause { color: var(--warn); } .etat.pause::before { background: var(--warn); }
 .lm.ecoute { background: var(--live); border-color: var(--live); }
 .lm.occupee { background: var(--accent); border-color: var(--accent); }
-.lm.pause { background: var(--warn); border-color: var(--warn); }
 .lm.injoignable { background: var(--faint); border-color: var(--faint); }
 .ppl .lm { width: 8px; height: 8px; }
 .glabel .gl-st.injoignable { background: var(--faint); border-color: var(--faint); }
-.glabel .gl-st.pause { background: var(--warn); }
 .presence td.sess .sess-name { font-weight: 600; }
 .pt-mu-s .etat { margin-left: 6px; font-size: 11px; }
 
@@ -5883,7 +5874,6 @@ button.fp-chip-b { cursor: pointer; }
 #view-sessions .ss-o-e.ecoute { background: var(--live); animation: ss-radiates 2.4s ease-out infinite; }
 #view-sessions .ss-o-e.tour { background: var(--accent-2); box-shadow: 0 0 8px var(--accent-2); }
 #view-sessions .ss-o-e.occupee { background: var(--warn); }
-#view-sessions .ss-o-e.pause { background: var(--panel); border-color: var(--faint); }
 #view-sessions .st-tour .ss-o { box-shadow: 0 0 16px -5px var(--accent-2); }
 #view-sessions .st-injoignable .ss-o-i, #view-sessions .st-terminee .ss-o-i { color: var(--faint); }
 @keyframes ss-radiates { 0% { box-shadow: 0 0 0 0 rgba(var(--live-rgb),.55); } 70% { box-shadow: 0 0 0 6px rgba(var(--live-rgb),0); }
@@ -5923,7 +5913,7 @@ button.fp-chip-b { cursor: pointer; }
 #view-sessions .st-ecoute .ss-c-state b, #view-sessions .st-ecoute .ss-mob-l .e { color: var(--live); }
 #view-sessions .st-tour .ss-c-state b, #view-sessions .st-tour .ss-mob-l .e { color: var(--accent-2); }
 #view-sessions .st-occupee .ss-c-state b, #view-sessions .st-occupee .ss-mob-l .e { color: var(--warn); }
-#view-sessions :is(.st-pause, .st-injoignable, .st-terminee) .ss-c-state b { color: var(--muted); }
+#view-sessions :is(.st-injoignable, .st-terminee) .ss-c-state b { color: var(--muted); }
 #view-sessions .ss-c-ctx { font: 600 15px var(--mono); }
 #view-sessions .ss-c-ctx small { display: block; font: 400 11px var(--mono); color: var(--faint); }
 #view-sessions .ss-c-ctx.moyen { color: var(--warn); }
@@ -6487,7 +6477,6 @@ button.fp-chip-b { cursor: pointer; }
 #view-postes .mc-tabpanel > .mc-col-states { margin-bottom: 6px; }
 #view-postes .mc-col-states .e-ecoute { color: var(--live); }
 #view-postes .mc-col-states .e-occupee { color: var(--accent); }
-#view-postes .mc-col-states .e-pause { color: var(--warn); }
 #view-postes .mc-tabpanel .inventaire { border-top: none; margin-top: 0; padding-top: 0; }
 #view-postes .mc-tabpanel .inv-title { font: 10.5px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--faint); margin: 12px 0 4px; }
 #view-postes .mc-tabpanel .inv-group:first-child > .inv-title:first-child,
@@ -6552,7 +6541,6 @@ button.fp-chip-b { cursor: pointer; }
 #view-postes .mc-sl-pt { width: 8px; height: 8px; flex: none; border-radius: 50%; border: 1.5px solid var(--faint); }
 #view-postes .mc-sl.ecoute .mc-sl-pt { background: var(--live); border-color: var(--live); }
 #view-postes .mc-sl.occupee .mc-sl-pt { background: var(--accent); border-color: var(--accent); }
-#view-postes .mc-sl.pause .mc-sl-pt { border-color: var(--warn); }
 #view-postes .mc-sl-name { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #view-postes .mc-sl.injoignable .mc-sl-name { color: var(--muted); }
 #view-postes .mc-sl-start { display: inline-flex; align-items: center; gap: 5px; max-width: 40%; font: 11.5px var(--mono); color: var(--faint);
@@ -8733,7 +8721,7 @@ a.docs-g-t:hover { color: var(--accent-2); }
 .glabel.carte .gl-pct { flex: none; font-weight: 600; color: var(--muted); white-space: nowrap; }
 .glabel.carte .gl-pct::before { content: '· '; }
 .glabel.carte.alone:not(.hovered) .gl-st, .glabel.carte.alone:not(.hovered) .gl-name, .glabel.carte.alone:not(.hovered) .gl-curve,
-.glabel.carte.alone:not(.hovered) .gl-job, .glabel.carte.alone:not(.hovered) .gl-et { display: none; }
+.glabel.carte.alone:not(.hovered) .gl-job { display: none; }
 .ov-grid .rendered-plain .glabel.carte.alone:not(.hovered) { font-family: var(--mono); font-size: 12px; padding: 0 5px;
   background: none; border-color: transparent; box-shadow: none; }
 .glabel.carte.alone .gl-pct::before { content: ''; }

@@ -134,7 +134,6 @@ func (s *SessionService) GetWelcomeWithOptions(ctx context.Context, actor domain
 	}
 	data.Session.RelaunchOf = extras.RelaunchOf
 	data.Session.RelaunchOfCode = extras.RelaunchOfCode
-	data.Session.PushPausedAt = extras.PushPausedAt
 	data.Session.Shell = extras.Shell
 	if osVal := extractSystemOS(extras.MachineSystem); osVal != "" {
 		data.Session.OS = &osVal

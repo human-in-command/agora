@@ -211,7 +211,6 @@ func (*IDE) WhyNot() map[string]string {
 	return map[string]string{
 		"agora/host.session.spawn":       "the IDE cannot be spawned remotely; cursor-agent can",
 		"agora/session.terminate":        "an IDE conversation has no process of its own",
-		"agora/session.pause_on_compact": "Cursor's preCompact hook is not yet verified",
 		"agora/session.context.read":     "Cursor does not reliably provide context usage to its hooks",
 		"agora/session.model.read":       "model only arrives in hooks, not read back yet",
 		"agora/session.busy.read":        "current turn is not tracked yet",
@@ -292,7 +291,7 @@ func (i *IDE) StartWelcome(a contract.WelcomeContext, sig contract.Signal, peerP
 		return contract.RenderedWelcome{Output: "Agora — " + l + " The conversation continues without Agora."}
 	}
 	repo := machine.EffectiveRepository(sig.Cwd, sig.Repository, a.RootOf)
-	r, err := a.Declare(sig, repo, false)
+	r, err := a.Declare(sig, repo)
 	if err != nil {
 		var rf *api.Refusal
 		if errors.As(err, &rf) {

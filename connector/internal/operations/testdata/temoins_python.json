@@ -3347,76 +3347,6 @@
    }
   },
   {
-   "nom": "pause",
-   "requete": {
-    "v": 2,
-    "command": "pause",
-    "args": {},
-    "body": null,
-    "json": false,
-    "session": null,
-    "hints": {}
-   },
-   "pid": 4242,
-   "script": [
-    {
-     "ok": {}
-    }
-   ],
-   "etat_outil": null,
-   "appels": [
-    [
-     "PATCH",
-     "/v2/sessions/61",
-     {
-      "push_paused": true
-     },
-     61
-    ]
-   ],
-   "reponse": {
-    "v": 2,
-    "code": 0,
-    "output": "ok push suspended (agora resume lifts it; so does the next start of the conversation)",
-    "notes": []
-   }
-  },
-  {
-   "nom": "reprendre",
-   "requete": {
-    "v": 2,
-    "command": "resume",
-    "args": {},
-    "body": null,
-    "json": false,
-    "session": null,
-    "hints": {}
-   },
-   "pid": 4242,
-   "script": [
-    {
-     "ok": {}
-    }
-   ],
-   "etat_outil": null,
-   "appels": [
-    [
-     "PATCH",
-     "/v2/sessions/61",
-     {
-      "push_paused": false
-     },
-     61
-    ]
-   ],
-   "reponse": {
-    "v": 2,
-    "code": 0,
-    "output": "ok push resumed",
-    "notes": []
-   }
-  },
-  {
    "nom": "fiche",
    "requete": {
     "v": 2,
@@ -3718,14 +3648,12 @@
           "role": "relais",
           "state": "actif",
           "presence": "occupe",
-          "presence_note": "build",
-          "push_paused": true
+          "presence_note": "build"
          },
          {
           "id": 53,
           "code": "x",
-          "state": null,
-          "push_paused_at": "2026-10-01T08:01:00.000000Z"
+          "state": null
          }
         ]
        },
@@ -3752,7 +3680,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "lien@sentinel \"relais\" #52 · actif · occupe (build) · paused\nlien@sentinel#x · ? · paused\n+2 agent(s) without an open session",
+    "output": "lien@sentinel \"relais\" #52 · actif · occupe (build)\nlien@sentinel#x · ?\n+2 agent(s) without an open session",
     "notes": []
    }
   },

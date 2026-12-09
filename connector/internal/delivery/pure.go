@@ -22,8 +22,8 @@ func dans(l []string, s string) bool {
 	return false
 }
 
-// ReadWelcome follows `lire_accueil`: the `start` or `pause` signal of a
-// hook shim, validated. The PID is required (then checked against the
+// ReadWelcome follows `lire_accueil`: the `start` signal of a hook
+// shim, validated. The PID is required (then checked against the
 // caller's ancestry); the messaging token is never returned. ZCode: the key
 // is a `sess_…`, and the PID that of the hook shim's ZCode process.
 func (a *Welcome) ReadWelcome(raw any) (contract.Signal, error) {
@@ -120,17 +120,14 @@ func ModeClass(mode string) string {
 // contract.AdapterName and contract.DeclarationFields — ZCode: the
 // `zcode-boite` adapter, and never a pid, one ZCode process carries several
 // sessions: it does not designate its own, as the ZCode hook declared it).
-func DeclarationBody(sig contract.Signal, repo string, system contract.System, pause bool, o contract.Tool) *pyjson.Object {
+func DeclarationBody(sig contract.Signal, repo string, system contract.System, o contract.Tool) *pyjson.Object {
 	tool := sig.Tool
 	adapter := tool
 	if na, ok := o.(contract.AdapterName); ok {
 		adapter = na.Adapter()
 	}
 	body := pyjson.O("agent_type", tool, "repo", repo, "adapter", adapter, "cwd", sig.Cwd,
-		"push_paused", pause, "session_key", sig.Key)
-	if pause {
-		return body
-	}
+		"session_key", sig.Key)
 	if cd, ok := o.(contract.DeclarationFields); ok {
 		ch := cd.AddFields(sig)
 		if ch.PID > 0 {

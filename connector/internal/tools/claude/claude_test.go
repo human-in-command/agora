@@ -117,16 +117,10 @@ func TestLaunchEffort(t *testing.T) {
 
 func TestSettingsRead(t *testing.T) {
 	d := t.TempDir()
-	os.WriteFile(filepath.Join(d, "settings.json"), []byte(`{"hooks": {"PreCompact": [{"hooks": [
-		{"command": "autre"}, {"command": "/x/.agora/bin/agora cale claude pause"}]}]}}`), 0o600)
-	if !PrecompactPlaced(d) || PrecompactPlaced(t.TempDir()) {
-		t.Error("PreCompact")
-	}
-	old := t.TempDir() // the former Python hook is no longer recognized
-	os.WriteFile(filepath.Join(old, "settings.json"), []byte(`{"hooks": {"PreCompact": [{"hooks": [
-		{"command": "/x/agora-hook --pause"}]}]}}`), 0o600)
-	if PrecompactPlaced(old) {
-		t.Error("PreCompact : agora-hook reconnu")
+	os.WriteFile(filepath.Join(d, "settings.json"), []byte(`{"hooks": {"PermissionRequest": [{"hooks": [
+		{"command": "autre"}, {"command": "/x/.agora/bin/agora cale claude permission"}]}]}}`), 0o600)
+	if !placedHook(d, "PermissionRequest", placedPermissionRe) || placedHook(t.TempDir(), "PermissionRequest", placedPermissionRe) {
+		t.Error("PermissionRequest")
 	}
 	p, _ := pyjson.Load([]byte(`{"/home/x": {"hasTrustDialogAccepted": true}, "/home/y": {"hasTrustDialogAccepted": "oui"}}`))
 	if !IsApproved("/home/x", pyjson.Obj(p)) || IsApproved("/home/x/a/b", pyjson.Obj(p)) || IsApproved("/home/y", pyjson.Obj(p)) || IsApproved("/", pyjson.Obj(p)) {

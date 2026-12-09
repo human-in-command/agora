@@ -99,3 +99,15 @@ func TestLaunchedByCursor(t *testing.T) {
 		}
 	}
 }
+
+// The PreCompact hook of an older installation still runs until the settings
+// are repaired: it says nothing, sends nothing and never fails.
+func TestFormerPauseShimDoesNothing(t *testing.T) {
+	svc := &trialService{response: map[string]any{"code": 0, "output": "Agora — fiche"}}
+	var output, errs bytes.Buffer
+	cl := &Claude{machine: machineWithoutAncestry{}}
+	code := cl.Run("pause", []byte(realClaudeJSON), []string{"CLAUDE_PID=4242", "HOME=/home/x"}, svc, &output, &errs)
+	if code != 0 || len(svc.sentOnes) != 0 || output.Len() != 0 || errs.Len() != 0 {
+		t.Fatalf("code %d, envoyés %d, sortie %q, erreurs %q", code, len(svc.sentOnes), output.String(), errs.String())
+	}
+}

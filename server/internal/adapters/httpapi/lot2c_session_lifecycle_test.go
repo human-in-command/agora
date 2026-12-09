@@ -103,11 +103,11 @@ func TestSessionLifecycleDeclarationResumeAndClose(t *testing.T) {
 		t.Fatalf("seed repository: %v", err)
 	}
 
-	t.Run("derived name, credential stripping, repository_id, push_paused, and name_taken_on_machine", func(t *testing.T) {
+	t.Run("derived name, credential stripping, repository_id, ignored push_paused, and name_taken_on_machine", func(t *testing.T) {
 		decl := client.mustJSON(http.MethodPost, "/api/v3/sessions", machHeaders, map[string]any{
 			"agent_type":  "claude-code",
 			"repo":        "My_App",
-			"push_paused": true,
+			"push_paused": true, // still sent by a connector not yet updated
 			"remote":      "https://user:supersecret@forge.example:8443/org/my-app.git",
 			"repo_root":   "/home/dev/my-app",
 			"session_key": "key-resume-1",
@@ -118,8 +118,8 @@ func TestSessionLifecycleDeclarationResumeAndClose(t *testing.T) {
 		if ident["name"] != "my-app-claude" {
 			t.Fatalf("derived name = %v, want my-app-claude", ident["name"])
 		}
-		if decl["push_paused"] != true {
-			t.Fatalf("push_paused = %v, want true", decl["push_paused"])
+		if _, ok := decl["push_paused"]; ok {
+			t.Fatalf("push_paused must no longer be served: %v", decl)
 		}
 		if gotRepoID, ok := decl["repository_id"].(float64); !ok || int64(gotRepoID) != repoID {
 			t.Fatalf("repository_id = %v, want %d", decl["repository_id"], repoID)

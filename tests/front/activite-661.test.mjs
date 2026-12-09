@@ -196,7 +196,7 @@ cas('le nom d\'une session : son rôle, sinon « dépôt · code » ; l\'outil e
 // -- Sessions: known activity arranges the columns --------------------------------------------
 
 const L = (id, o = {}) => ({ id, code: `c${id}`, role: `Session ${id}`, repo: 'depot-a', machine: 'sentinel',
-  state: 'listening', paused: false, ended_at: null, no_open_thread: false,
+  state: 'listening', ended_at: null, no_open_thread: false,
   fils: { ouverts: [{ id: 1, sujet: 'fil 1', participe: true }], fermes: [] },
   last_activity: { at: new Date(NOW - 60 * 60000).toISOString() }, metrics: { pourcentage: 20, in_turn: false }, ...o });
 

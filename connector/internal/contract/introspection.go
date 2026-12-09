@@ -37,14 +37,11 @@ func inst(ctx any) *Installation { i, _ := ctx.(*Installation); return i }
 
 func rules(ctx any) *Rules { r, _ := ctx.(*Rules); return r }
 
-// Vocabulary: the 16 capabilities, in the order of capacites.yaml.
+// Vocabulary: the 15 capabilities, in the order of capacites.yaml.
 var Vocabulary = []Capability{
 	{"agora/session.wake.push", LevelTool, ScopeSession, "AdaptateurOutil.livrer",
 		func(a any) bool { _, ok := a.(Delivers); return ok },
 		func(a, c any) string { return a.(Delivers).DeliverCondition(sess(c)) }},
-	{"agora/session.pause_on_compact", LevelTool, ScopeSession, "AdaptateurOutil.annoncer_compactage",
-		func(a any) bool { _, ok := a.(CompactionAnnouncement); return ok },
-		func(a, c any) string { return a.(CompactionAnnouncement).AnnounceCompactionCondition(sess(c)) }},
 	{"agora/session.context.read", LevelTool, ScopeSession, "AdaptateurOutil.lire_contexte",
 		func(a any) bool { _, ok := a.(ReadsContext); return ok },
 		func(a, c any) string { return a.(ReadsContext).ReadContextCondition(sess(c)) }},

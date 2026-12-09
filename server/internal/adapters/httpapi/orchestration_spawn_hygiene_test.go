@@ -596,20 +596,24 @@ func TestLot2DArbitrationFailoverAndSpawnHygienePG17(t *testing.T) {
 			t.Fatalf("create launch action: %v", err)
 		}
 		orchRepo := postgres.NewOrchestrationRepo(pool)
-		pausedAt := func() bool {
+		held := func() bool {
 			st, err := orchRepo.GetDeliverySessionState(ctx, rootID)
 			if err != nil {
 				t.Fatalf("GetDeliverySessionState: %v", err)
 			}
-			return st.PushPausedAt != nil
+			return st.HeldAt != nil
 		}
-		if pausedAt() {
+		// A session paused by a connector not yet updated is no longer held back.
+		if _, err := pool.Exec(ctx, `UPDATE sessions SET push_paused_at = $2 WHERE id = $1`, rootID, clk.now); err != nil {
+			t.Fatalf("pause session: %v", err)
+		}
+		if held() {
 			t.Fatal("a session waiting to hand over must still receive its messages")
 		}
 		if ok, err := workerRepo.UpdateHandoffRescueLaunch(ctx, switchID, "note", act.ID, clk.now); err != nil || !ok {
 			t.Fatalf("UpdateHandoffRescueLaunch = (%v, %v)", ok, err)
 		}
-		if !pausedAt() {
+		if !held() {
 			t.Fatal("a session being switched must not be woken while its successor starts")
 		}
 		if _, err := pool.Exec(ctx, `

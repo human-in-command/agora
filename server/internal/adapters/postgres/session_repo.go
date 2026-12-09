@@ -996,19 +996,6 @@ func ensurePresenceFromSession(
 	return nil
 }
 
-func (r *SessionRepo) GetSessionPushPausedAt(ctx context.Context, sessionID int64) (*time.Time, error) {
-	q := QuerierFromContext(ctx, r.pool)
-	var pausedAt *time.Time
-	err := q.QueryRow(ctx, `SELECT push_paused_at FROM sessions WHERE id = $1`, sessionID).Scan(&pausedAt)
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, domain.ErrNotFound
-		}
-		return nil, fmt.Errorf("get push_paused_at for session %d: %w", sessionID, err)
-	}
-	return pausedAt, nil
-}
-
 func (r *SessionRepo) TouchSession(ctx context.Context, id int64, now time.Time) error {
 	q := QuerierFromContext(ctx, r.pool)
 	_, err := q.Exec(ctx, `UPDATE sessions SET last_seen_at = $2 WHERE id = $1`, id, now)
@@ -1317,7 +1304,7 @@ func (r *SessionRepo) cleanupEndedSessionThreads(ctx context.Context, sessionID 
 	return nil
 }
 
-func (r *SessionRepo) PatchSession(ctx context.Context, sessionID int64, role *string, clearRole bool, pushPaused *bool, now time.Time) (domain.SessionDetail, error) {
+func (r *SessionRepo) PatchSession(ctx context.Context, sessionID int64, role *string, clearRole bool, now time.Time) (domain.SessionDetail, error) {
 	q := QuerierFromContext(ctx, r.pool)
 	if clearRole {
 		if _, err := q.Exec(ctx, `UPDATE sessions SET role = NULL, last_seen_at = $2 WHERE id = $1`, sessionID, now); err != nil {
@@ -1326,17 +1313,6 @@ func (r *SessionRepo) PatchSession(ctx context.Context, sessionID int64, role *s
 	} else if role != nil {
 		if _, err := q.Exec(ctx, `UPDATE sessions SET role = $2, last_seen_at = $3 WHERE id = $1`, sessionID, *role, now); err != nil {
 			return domain.SessionDetail{}, fmt.Errorf("set role for session %d: %w", sessionID, err)
-		}
-	}
-	if pushPaused != nil {
-		if *pushPaused {
-			if _, err := q.Exec(ctx, `UPDATE sessions SET push_paused_at = COALESCE(push_paused_at, $2), last_seen_at = $2 WHERE id = $1`, sessionID, now); err != nil {
-				return domain.SessionDetail{}, fmt.Errorf("pause push for session %d: %w", sessionID, err)
-			}
-		} else {
-			if _, err := q.Exec(ctx, `UPDATE sessions SET push_paused_at = NULL, last_seen_at = $2 WHERE id = $1`, sessionID, now); err != nil {
-				return domain.SessionDetail{}, fmt.Errorf("resume push for session %d: %w", sessionID, err)
-			}
 		}
 	}
 	return r.GetSessionByID(ctx, sessionID)

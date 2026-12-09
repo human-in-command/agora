@@ -22,7 +22,6 @@ import (
 
 var defaultSessionCapabilityKeys = []string{
 	"agora/session.wake.push",
-	"agora/session.pause_on_compact",
 	"agora/session.context.read",
 	"agora/session.model.read",
 	"agora/session.busy.read",
@@ -566,7 +565,7 @@ func (rt *Router) handleUIListSessionsParity(w http.ResponseWriter, r *http.Requ
 			       COALESCE(NULLIF(a.repo, ''), 'aucun'),
 			       COALESCE(s.cwd, ''),
 			       s.started_at, s.ended_at, s.end_reason, s.last_seen_at,
-			       s.model, s.reasoning, s.push_paused_at, s.delivery_blocked,
+			       s.model, s.reasoning, s.delivery_blocked,
 			       s.auto_successor_excluded, COALESCE(sd.deliverer, s.deliverer), COALESCE(sd.heartbeat_at, s.deliverer_at),
 			       s.capabilities,
 			       sm.context_used, sm.context_max, sm.nature, sm.metric_state, sm.metric_reason, sm.measured_at, sm.measured_for,
@@ -604,7 +603,6 @@ func (rt *Router) handleUIListSessionsParity(w http.ResponseWriter, r *http.Requ
 				lastSeenAt   time.Time
 				model        *string
 				reasoning    *string
-				pushPausedAt *time.Time
 				delivBlocked *string
 				autoExcl     bool
 				deliverer    *string
@@ -632,7 +630,7 @@ func (rt *Router) handleUIListSessionsParity(w http.ResponseWriter, r *http.Requ
 					&sr.id, &sr.agentID, &sr.machineID, &sr.code, &sr.role, &sr.agent, &sr.handle, &sr.machine, &sr.agentType, &sr.repo,
 					&sr.cwd,
 					&sr.startedAt, &sr.endedAt, &sr.endReason, &sr.lastSeenAt,
-					&sr.model, &sr.reasoning, &sr.pushPausedAt, &sr.delivBlocked,
+					&sr.model, &sr.reasoning, &sr.delivBlocked,
 					&sr.autoExcl, &sr.deliverer, &sr.heartbeatAt, &sr.caps,
 					&sr.ctxUsed, &sr.ctxMax, &sr.mNature, &sr.mState, &sr.mReason, &sr.mMeasuredAt, &sr.mMeasuredFor,
 					&sr.handoffID, &sr.handoffState, &sr.handoffHasNote, &sr.handoffTrigger, &sr.handoffReason,
@@ -980,7 +978,6 @@ func (rt *Router) handleUIListSessionsParity(w http.ResponseWriter, r *http.Requ
 					"last_pulse_at":    nullableTime(lastPulseAt),
 					"waiting_until":    nil,
 					"state":            liveState,
-					"paused":           sr.pushPausedAt != nil,
 					"delivery_blocked": sr.delivBlocked,
 					"started_at":       sr.startedAt.UTC().Format(time.RFC3339Nano),
 					"ended_at":         nullableTime(sr.endedAt),
@@ -1474,7 +1471,7 @@ func (rt *Router) handleUICandidatesParity(w http.ResponseWriter, r *http.Reques
 		sRows, err := rt.deps.DB.Query(r.Context(), `
 			SELECT s.id, s.code, COALESCE(s.role, ''), a.name, m.name, a.agent_type,
 			       COALESCE(NULLIF(a.repo, ''), 'aucun'),
-			       s.model, s.push_paused_at,
+			       s.model,
 			       COALESCE(sd.deliverer, s.deliverer),
 			       COALESCE(sd.heartbeat_at, s.deliverer_at)
 			FROM sessions s
@@ -1493,8 +1490,8 @@ func (rt *Router) handleUICandidatesParity(w http.ResponseWriter, r *http.Reques
 				var sid int64
 				var code, role, name, mach, aType, repo string
 				var model, deliverer *string
-				var pushPausedAt, heartbeatAt *time.Time
-				if err := sRows.Scan(&sid, &code, &role, &name, &mach, &aType, &repo, &model, &pushPausedAt, &deliverer, &heartbeatAt); err == nil {
+				var heartbeatAt *time.Time
+				if err := sRows.Scan(&sid, &code, &role, &name, &mach, &aType, &repo, &model, &deliverer, &heartbeatAt); err == nil {
 					handle := name + "@" + mach
 					dName := role
 					if dName == "" {
@@ -1505,9 +1502,7 @@ func (rt *Router) handleUICandidatesParity(w http.ResponseWriter, r *http.Reques
 						addr = handle + " « " + role + " »"
 					}
 					var warningVal any
-					if pushPausedAt != nil {
-						warningVal = "Push delivery is paused for this session."
-					} else if deliverer == nil || strings.TrimSpace(*deliverer) == "" || heartbeatAt == nil || now.Sub(*heartbeatAt) > 90*time.Second {
+					if deliverer == nil || strings.TrimSpace(*deliverer) == "" || heartbeatAt == nil || now.Sub(*heartbeatAt) > 90*time.Second {
 						warningVal = "Session has no active push deliverer."
 					}
 					sessionIDs = append(sessionIDs, sid)
@@ -1523,7 +1518,6 @@ func (rt *Router) handleUICandidatesParity(w http.ResponseWriter, r *http.Reques
 						"session_role":   nullableString(role),
 						"display_name":   dName,
 						"address":        addr,
-						"push_paused_at": nullableTime(pushPausedAt),
 						"model":          model,
 						"warning":        warningVal,
 					})
@@ -2935,7 +2929,7 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 			if sRows, err := rt.deps.DB.Query(r.Context(), `
 				SELECT s.id, s.code, COALESCE(s.role, ''), a.name, a.name || '@' || $2, a.agent_type,
 				       COALESCE(s.adapter, a.agent_type), COALESCE(NULLIF(a.repo, ''), 'aucun'),
-				       s.started_at, s.last_seen_at, s.wake_mode, s.push_paused_at, s.tool_account_id, s.shell, s.model,
+				       s.started_at, s.last_seen_at, s.wake_mode, s.tool_account_id, s.shell, s.model,
 				       COALESCE(sd.deliverer, s.deliverer), sd.heartbeat_at,
 				       sm.context_used, sm.context_max, sm.nature, sm.metric_state, sm.metric_reason, sm.measured_at, sm.measured_for
 				FROM sessions s
@@ -2957,7 +2951,6 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 					startedAt    time.Time
 					lastSeenAt   time.Time
 					wakeMode     string
-					pushPaused   *time.Time
 					toolAccID    *int64
 					shell        *string
 					model        *string
@@ -2977,7 +2970,7 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 					var r msRow
 					if err := sRows.Scan(
 						&r.sid, &r.code, &r.role, &r.name, &r.handle, &r.aType, &r.adapter, &r.repo,
-						&r.startedAt, &r.lastSeenAt, &r.wakeMode, &r.pushPaused, &r.toolAccID, &r.shell, &r.model,
+						&r.startedAt, &r.lastSeenAt, &r.wakeMode, &r.toolAccID, &r.shell, &r.model,
 						&r.deliverer, &r.heartbeatAt,
 						&r.ctxUsed, &r.ctxMax, &r.mNature, &r.mState, &r.mReason, &r.mMeasuredAt, &r.mMeasuredFor,
 					); err == nil {
@@ -3054,7 +3047,6 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 						"presence_note":   presNote,
 						"presence_at":     nullableTime(presAt),
 						"started_at":      sr.startedAt.UTC().Format(time.RFC3339Nano),
-						"push_paused_at":  nullableTime(sr.pushPaused),
 						"last_seen_at":    sr.lastSeenAt.UTC().Format(time.RFC3339Nano),
 						"tool_account_id": sr.toolAccID,
 						"shell":           sr.shell,
@@ -3311,7 +3303,6 @@ func (rt *Router) handlePulseParity(w http.ResponseWriter, r *http.Request) {
 				startedAt    time.Time
 				lastSeen     time.Time
 				wakeMode     string
-				pushPaused   *time.Time
 				deliverer    *string
 				heartbeatAt  *time.Time
 				pid            *int
@@ -3403,7 +3394,7 @@ func (rt *Router) handlePulseParity(w http.ResponseWriter, r *http.Request) {
 				if sRows, sErr := rt.deps.DB.Query(r.Context(), `
 					SELECT s.agent_id, s.id, s.code, COALESCE(s.role, ''), COALESCE(s.adapter, ''), COALESCE(s.session_key, ''),
 					       s.started_at, s.last_seen_at,
-					       s.wake_mode, s.push_paused_at, COALESCE(sd.deliverer, s.deliverer), COALESCE(sd.heartbeat_at, s.deliverer_at),
+					       s.wake_mode, COALESCE(sd.deliverer, s.deliverer), COALESCE(sd.heartbeat_at, s.deliverer_at),
 					       s.pid, s.cwd, s.delivery_blocked, s.delivery_blocked_at, s.model,
 					       sm.context_used, sm.context_max, sm.nature, sm.metric_state, sm.metric_reason, sm.measured_at, sm.measured_for
 					FROM sessions s
@@ -3442,7 +3433,7 @@ func (rt *Router) handlePulseParity(w http.ResponseWriter, r *http.Request) {
 						var pr psRow
 						if err := sRows.Scan(
 							&pr.agentID, &pr.sid, &pr.code, &pr.role, &pr.adapter, &pr.sKey, &pr.startedAt, &pr.lastSeen,
-							&pr.wakeMode, &pr.pushPaused, &pr.deliverer, &pr.heartbeatAt,
+							&pr.wakeMode, &pr.deliverer, &pr.heartbeatAt,
 							&pr.pid, &pr.cwd, &pr.delivBlocked, &pr.delivBlockedAt, &pr.model,
 							&pr.ctxUsed, &pr.ctxMax, &pr.mNature, &pr.mState, &pr.mReason, &pr.mMeasuredAt, &pr.mMeasuredFor,
 						); err == nil {
@@ -3627,8 +3618,6 @@ func (rt *Router) handlePulseParity(w http.ResponseWriter, r *http.Request) {
 						"last_pulse_at":    nullableTime(lastPulseAt),
 						"pulse_state":      pulseState,
 						"waiting_until":    nil,
-						"push_paused":      pr.pushPaused != nil,
-						"push_paused_at":   nullableTime(pr.pushPaused),
 						"deliverer":        delivererVal,
 						"last_read_at":     nil,
 						"threads_listened": thCount,

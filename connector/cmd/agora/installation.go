@@ -127,7 +127,7 @@ repositories), one per line with its lines and its patterns.
 --detect: what the connector would declare, without writing anything.
 `,
 	"connector": "agora connector [--once]\n\n  The service of the machine (started by its unit: systemd, launchd, task).\n",
-	"shim":      "agora shim <tool> <event>\n\n  Called by the hooks of the tools (start, pause, before a tool); not by hand.\n",
+	"shim":      "agora shim <tool> <event>\n\n  Called by the hooks of the tools (start, before a tool); not by hand.\n",
 	"wait":      "agora wait\n\n  The watch of a session: it waits for its messages (started by the shim).\n",
 }
 

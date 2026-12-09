@@ -319,7 +319,6 @@ function pplChip(p, codes, actionsList, team, me, ownersMap) {
   const attrs = { class: 'ppl' + (human ? ' humain' : '') + (team && !human ? ' lent' : ''), title: text,
     dataset: { h: p.handle, titre: text } };
   if (p.session_id != null) attrs.dataset.s = String(p.session_id);
-  if (p.push_paused_at) attrs.dataset.pause = p.push_paused_at;
   if (team && !human) {
     const bare = String(p.name || (p.handle || '').split('@')[0] || '').toLowerCase();
     if (bare) attrs.dataset.lentAgent = bare;
@@ -827,8 +826,7 @@ export function updateGuestsOfThread(card, t) {
 let agentsListening = null; // Map handle -> {state, last_seen_at, sessions: Map(id -> view)}
 
 /**
- * The state of a participant, among the four, with the same word as everywhere. `pause`: the
- * suspended push carried by the thread view (the pulse does not say it for a whole agent).
+ * The state of a participant, among the three, with the same word as everywhere.
  */
 function findAgentListening(handle, sessionId) {
   if (!agentsListening) return null;
@@ -842,14 +840,14 @@ function findAgentListening(handle, sessionId) {
   return null;
 }
 
-function listeningLine(handle, sessionId, pause) {
+function listeningLine(handle, sessionId) {
   const a = findAgentListening(handle, sessionId);
   if (!a) return null;                      // pulse not read yet: nothing set
   const ses = sessionId != null ? a.sessions.get(sessionId) : null;
   // The participant designates a session the pulse no longer lists (there are only open
   // ones): it will receive nothing any more.
   const view = sessionId != null ? (ses || { state: 'ended' }) : { state: a.state };
-  const state = sessionState(Object.assign({}, view, pause ? { push_paused_at: pause } : null));
+  const state = sessionState(view);
   const whenAt = state === 'injoignable' && (ses || sessionId == null) ? agoView(ses || a) : null;
   // blocked delivery (a whole-agent row: that of any of its sessions, if it receives through
   // no other).
@@ -869,8 +867,7 @@ export function updateMarksListening() {
   $$('.ppl[data-h]', card).forEach((chip) => {
     const point = $('.lm', chip);
     if (!point) return;                     // the human: their ring says it
-    const line = listeningLine(chip.dataset.h, chip.dataset.s ? Number(chip.dataset.s) : null,
-      chip.dataset.pause || null);
+    const line = listeningLine(chip.dataset.h, chip.dataset.s ? Number(chip.dataset.s) : null);
     point.className = line ? `lm ${line.etat}` : 'lm';
     chip.title = chip.dataset.titre + (line ? `\n${line.texte}` : '');
     // the reason in plain words, visible under the participant row.

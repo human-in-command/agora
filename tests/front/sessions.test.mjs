@@ -25,7 +25,7 @@ const mes = (pct, extra) => ({ percent: pct, context_used: 1000, ...extra });
 // "For You" still serves the former shape.
 const ctx = (id, pct, extra) => ({ session_id: id, role: `s${id}`, metrics: { percent: pct }, compaction_requested: null, ...extra });
 const ses = (id, extra) => ({ id, role: `s${id}`, code: `c${id}`, machine: 'sentinel', state: 'listening',
-  paused: false, ended_at: null, metrics: null, ...extra });
+  ended_at: null, metrics: null, ...extra });
 const ids = (l) => l.map((x) => x.id ?? x.session_id);
 
 // -- context alert (Pour toi) -----------------------------------------------------
@@ -52,10 +52,10 @@ cas('alerte : rien mesuré, rien à dire', () => {
 
 // -- state of a line of the view --------------------------------------------------------
 
-cas('état : à l’écoute, occupée, en pause, sinon injoignable', () => {
+cas('état : à l’écoute, occupée, sinon injoignable', () => {
   assert.equal(P.lineState(ses(1)), 'ecoute');
   assert.equal(P.lineState(ses(1, { state: 'busy' })), 'occupee');
-  assert.equal(P.lineState(ses(1, { paused: true })), 'pause');
+  assert.equal(P.lineState(ses(1, { paused: true, push_paused_at: '2026-10-08T10:00:00Z' })), 'ecoute');
   assert.equal(P.lineState(ses(1, { state: 'injoignable' })), 'injoignable');
   assert.equal(P.lineState(ses(1, { state: 'terminee' })), 'injoignable');
 });
@@ -83,7 +83,7 @@ cas('tri : la liste reçue n’est pas modifiée', () => {
 
 cas('regroupement : les injoignables à part, l’ordre gardé dans chaque groupe', () => {
   const l = [ses(1), ses(2, { state: 'injoignable' }), ses(3, { state: 'busy' }),
-    ses(4, { state: 'injoignable' }), ses(5, { paused: true })];
+    ses(4, { state: 'injoignable' }), ses(5)];
   const g = P.groupOpen(l);
   assert.deepEqual(ids(g.joignables), [1, 3, 5]);
   assert.deepEqual(ids(g.injoignables), [2, 4]);

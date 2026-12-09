@@ -421,7 +421,6 @@ type sessionRuntimeRow struct {
 	lastSeenAt     time.Time
 	model          *string
 	reasoning      *string
-	pushPausedAt   *time.Time
 	deliverer      *string
 	delivererAt    *time.Time
 	heartbeatAt    *time.Time
@@ -509,7 +508,7 @@ func (rt *Router) lookupAgentIdentities(ctx context.Context, viewerUserID int64,
 		rows, err := rt.deps.DB.Query(ctx, `
 			SELECT s.id, COALESCE(s.code, ''), COALESCE(s.role, ''),
 			       a.machine_id, a.agent_type,
-			       s.ended_at, s.last_seen_at, s.model, s.reasoning, s.push_paused_at,
+			       s.ended_at, s.last_seen_at, s.model, s.reasoning,
 			       COALESCE(sd.deliverer, s.deliverer), s.deliverer_at, COALESCE(sd.heartbeat_at, s.deliverer_at),
 			       s.capabilities,
 			       sm.context_used, sm.context_max, sm.nature, sm.metric_state, sm.metric_reason, sm.measured_at, sm.measured_for,
@@ -529,7 +528,7 @@ func (rt *Router) lookupAgentIdentities(ctx context.Context, viewerUserID int64,
 				if err := rows.Scan(
 					&id, &sr.code, &sr.role,
 					&sr.machineID, &sr.agentType,
-					&sr.endedAt, &sr.lastSeenAt, &sr.model, &sr.reasoning, &sr.pushPausedAt,
+					&sr.endedAt, &sr.lastSeenAt, &sr.model, &sr.reasoning,
 					&sr.deliverer, &sr.delivererAt, &sr.heartbeatAt,
 					&sr.caps,
 					&sr.ctxUsed, &sr.ctxMax, &sr.mNature, &sr.mState, &sr.mReason, &sr.mMeasuredAt, &sr.mMeasuredFor,
@@ -1698,7 +1697,6 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 			modelVal       any
 			effortVal      any
 			levelVal       any
-			pushPausedVal  any
 			warningVal     any
 			liveStateVal   any
 			actObjVal      any
@@ -1721,7 +1719,6 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 					partOID = p.OwnerUserID
 				}
 				levelVal = resolvedSessionLevelVal(p.AgentType, si.model, effortStringFromVal(si.reasoning), levelOverridesByOwner[partOID])
-				pushPausedVal = nullableTime(si.pushPausedAt)
 				var inTurn *bool
 				if si.presence != nil {
 					presVal = nullableString(si.presence.Presence)
@@ -1809,7 +1806,6 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 			modelVal = nil
 			effortVal = nil
 			levelVal = nil
-			pushPausedVal = nil
 			warningVal = nil
 			partName = ident.publicNameForForeign()
 			if ab, ok := addedBy.(string); ok {
@@ -1852,7 +1848,6 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 			"effort":           effortVal,
 			"level":            levelVal,
 			"takeover_of":      nil,
-			"push_paused_at":   pushPausedVal,
 			"warning":          warningVal,
 		}
 		if foreignAgent {

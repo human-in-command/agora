@@ -1,5 +1,5 @@
 // The welcome of a session: what the hook shims send to the service (local
-// socket). Claude Code: `demarrer` (SessionStart) and `pause` (PreCompact),
+// socket). Claude Code: `demarrer` (SessionStart),
 // taken as is from `Welcome` (agora_livraison.py). ZCode: `demarrer`
 // (SessionStart, and UserPromptSubmit when the deliverer is missing): what
 // `agora-hook-zcode` did itself over HTTP with the token, done here with the
@@ -7,7 +7,7 @@
 //
 // Split by responsibility: this file carries the Welcome type and its
 // construction. See pure.go (reading the raw signal, formatting, pure
-// functions), operations.go (demarrer, pause, declarer, livrer) and loop.go
+// functions), operations.go (demarrer, declarer, livrer) and loop.go
 // (retrying, the loop).
 package delivery
 
@@ -49,9 +49,6 @@ type Welcome struct {
 	// PushServed: push to Agora the welcome served to each session
 	// (served.go); the connector sets it, trials do not.
 	PushServed bool
-	// SuspensionsFile: the state of the compact pauses, for resumption
-	// after a restart of the connector.
-	SuspensionsFile string
 	// LaunchPermission: the permission mode with which the connector
 	// spawns the sessions of the tool (`tools.<outil>.permission`); nil:
 	// unknown (the permissions line stays silent).
@@ -63,7 +60,6 @@ type Welcome struct {
 	mu            sync.Mutex
 	Stop          *Event
 	pending       []*waiting
-	suspensions   map[string]*suspension
 	modes         map[int64]saidMode // the mode told to the welcome, per session
 	baselines     map[int64]*sessionBaseline
 	baselineByKey map[string]int64

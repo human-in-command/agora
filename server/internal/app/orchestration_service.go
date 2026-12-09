@@ -2196,7 +2196,7 @@ func (s *OrchestrationService) attachSpawnedSession(ctx context.Context, act dom
 
 		spawnRole := strings.TrimSpace(params.Role)
 		if !handoffCompleted && sess.Role == "" && spawnRole != "" && !strings.ContainsAny(spawnRole, "\r\n") && len([]rune(spawnRole)) <= 60 && s.sessions != nil {
-			_, _ = s.sessions.PatchSession(txCtx, sess.ID, &spawnRole, false, nil, now)
+			_, _ = s.sessions.PatchSession(txCtx, sess.ID, &spawnRole, false, now)
 		}
 
 		if threadID > 0 {

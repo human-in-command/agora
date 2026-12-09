@@ -10,7 +10,7 @@
 // was dropped off and not yet acknowledged is dropped off once more).
 //
 // The welcome (`Welcome`): what the hook shims send to the service
-// (`demarrer`, `pause`); the service declares the session with the machine's
+// (`demarrer`); the service declares the session with the machine's
 // token, reads the welcome sheet and hands it over to the Deliverer. The hook
 // shim reads no token.
 package delivery

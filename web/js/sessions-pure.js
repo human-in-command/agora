@@ -4,7 +4,7 @@
  * chose: alert beyond 85% of context). Session context leaves "For You" for a column of
  * Sessions; "For You" only keeps a line when a session passes the threshold.
  *
- * A row is that of GET /api/v3/ui/sessions (`etat`, `en_pause`, `ended_at`, `machine`,
+ * A row is that of GET /api/v3/ui/sessions (`etat`, `ended_at`, `machine`,
  * `mesures`…); a "For You" row is that of `context_sessions` (`session_id`, `metrics`,
  * `compaction_requested`).
  *
@@ -61,12 +61,11 @@ export function contextAlerts(list, threshold = ALERT_THRESHOLD) {
 }
 
 /**
- * The state of a row, among the four of the interface (the same computation as `etatSession`
+ * The state of a row, among the three of the interface (the same computation as `etatSession`
  * of core.js, on the Sessions view fields).
  */
 export function lineState(s) {
   if (!s || s.ended_at) return 'injoignable';
-  if (s.paused) return 'pause';
   if (s.state === 'listening') return 'ecoute';
   if (s.state === 'busy') return 'occupee';
   return 'injoignable';
@@ -326,7 +325,7 @@ export function arrangeSessions(lines, now, workingOnes = null, states = null) {
 
 /**
  * The displayed state of an open one: `tour` (mid-turn according to the measure) before the
- * four of `lineState`.
+ * three of `lineState`.
  */
 export function shownState(s) {
   const e = lineState(s);

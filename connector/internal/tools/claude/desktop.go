@@ -88,7 +88,6 @@ func (*Desktop) WhyNot() map[string]string {
 	const r = "application detected only: the claude-code CLI handles spawns, and its identifiers are separate"
 	return map[string]string{
 		"agora/session.wake.push":        r,
-		"agora/session.pause_on_compact": r,
 		"agora/session.context.read":     r,
 		"agora/session.model.read":       r,
 		"agora/session.busy.read":        r,

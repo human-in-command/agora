@@ -3828,7 +3828,6 @@
       "repo": "ops-control",
       "adapter": "claude-code",
       "cwd": "/home/alice/ops-control",
-      "push_paused": false,
       "session_key": "8b0c-1",
       "pid": 4242,
       "systeme": {
@@ -3848,41 +3847,6 @@
      "chemin": "/v2/sessions/61/welcome?format=json&acces=commande",
      "corps": null,
      "session": 61
-    }
-   ]
-  },
-  {
-   "scenario": "ok",
-   "geste": "pause",
-   "signal": {
-    "outil": "claude-code",
-    "cle": "8b0c-1",
-    "pid": 4242,
-    "cwd": "/home/alice/ops-control",
-    "mode": "bypassPermissions",
-    "source": "startup",
-    "socket": "/tmp/s.sock",
-    "jeton": "j",
-    "role": "  pilote   de  test ",
-    "shell": "/bin/bash"
-   },
-   "reponse": {
-    "code": 0,
-    "output": "Agora — push suspended (session \"dalor\"): nothing more will be dropped off, compaction can proceed; messages accumulate and the first turn after compaction (or the next conversation start) will resume listening with everything that waited."
-   },
-   "appels": [
-    {
-     "methode": "POST",
-     "chemin": "/v2/sessions",
-     "corps": {
-      "agent_type": "claude-code",
-      "repo": "ops-control",
-      "adapter": "claude-code",
-      "cwd": "/home/alice/ops-control",
-      "push_paused": true,
-      "session_key": "8b0c-1"
-     },
-     "session": null
     }
    ]
   },
@@ -3920,7 +3884,6 @@
       "repo": "ops-control",
       "adapter": "claude-code",
       "cwd": "/home/alice/ops-control",
-      "push_paused": false,
       "session_key": "8b0c-1",
       "pid": 4242,
       "systeme": {
@@ -3940,41 +3903,6 @@
      "chemin": "/v2/sessions/61/welcome?format=json&acces=commande&court=true",
      "corps": null,
      "session": 61
-    }
-   ]
-  },
-  {
-   "scenario": "ok",
-   "geste": "pause",
-   "signal": {
-    "outil": "claude-code",
-    "cle": "8b0c-1",
-    "pid": 4242,
-    "cwd": "/home/alice/ops-control",
-    "mode": "bypassPermissions",
-    "source": "resume",
-    "socket": "/tmp/s.sock",
-    "jeton": "j",
-    "role": "  pilote   de  test ",
-    "shell": "/bin/bash"
-   },
-   "reponse": {
-    "code": 0,
-    "output": "Agora — push suspended (session \"dalor\"): nothing more will be dropped off, compaction can proceed; messages accumulate and the first turn after compaction (or the next conversation start) will resume listening with everything that waited."
-   },
-   "appels": [
-    {
-     "methode": "POST",
-     "chemin": "/v2/sessions",
-     "corps": {
-      "agent_type": "claude-code",
-      "repo": "ops-control",
-      "adapter": "claude-code",
-      "cwd": "/home/alice/ops-control",
-      "push_paused": true,
-      "session_key": "8b0c-1"
-     },
-     "session": null
     }
    ]
   },
@@ -4012,7 +3940,6 @@
       "repo": "ops-control",
       "adapter": "claude-code",
       "cwd": "/home/alice/ops-control",
-      "push_paused": false,
       "session_key": "8b0c-1",
       "pid": 4242,
       "systeme": {
@@ -4032,41 +3959,6 @@
      "chemin": "/v2/sessions/61/welcome?format=json&acces=commande",
      "corps": null,
      "session": 61
-    }
-   ]
-  },
-  {
-   "scenario": "ok",
-   "geste": "pause",
-   "signal": {
-    "outil": "claude-code",
-    "cle": "8b0c-1",
-    "pid": 4242,
-    "cwd": "/home/alice/ops-control",
-    "mode": "inconnu",
-    "source": "bizarre",
-    "socket": "/tmp/s.sock",
-    "jeton": "j",
-    "role": "  pilote   de  test ",
-    "shell": "/bin/bash"
-   },
-   "reponse": {
-    "code": 0,
-    "output": "Agora — push suspended (session \"dalor\"): nothing more will be dropped off, compaction can proceed; messages accumulate and the first turn after compaction (or the next conversation start) will resume listening with everything that waited."
-   },
-   "appels": [
-    {
-     "methode": "POST",
-     "chemin": "/v2/sessions",
-     "corps": {
-      "agent_type": "claude-code",
-      "repo": "ops-control",
-      "adapter": "claude-code",
-      "cwd": "/home/alice/ops-control",
-      "push_paused": true,
-      "session_key": "8b0c-1"
-     },
-     "session": null
     }
    ]
   },
@@ -4103,7 +3995,6 @@
       "repo": "ops-control",
       "adapter": "claude-code",
       "cwd": "/home/alice/ops-control",
-      "push_paused": false,
       "session_key": "8b0c-1",
       "pid": 4242,
       "systeme": {
@@ -4123,41 +4014,6 @@
      "chemin": "/v2/sessions/61/welcome?format=json&acces=commande",
      "corps": null,
      "session": 61
-    }
-   ]
-  },
-  {
-   "scenario": "sans_code",
-   "geste": "pause",
-   "signal": {
-    "outil": "claude-code",
-    "cle": "8b0c-1",
-    "pid": 4242,
-    "cwd": "/home/alice/ops-control",
-    "mode": "bypassPermissions",
-    "source": "startup",
-    "socket": "/tmp/s.sock",
-    "jeton": "j",
-    "role": "  pilote   de  test ",
-    "shell": "/bin/bash"
-   },
-   "reponse": {
-    "code": 0,
-    "output": "Agora — push suspended (session \"61\"): nothing more will be dropped off, compaction can proceed; messages accumulate and the first turn after compaction (or the next conversation start) will resume listening with everything that waited."
-   },
-   "appels": [
-    {
-     "methode": "POST",
-     "chemin": "/v2/sessions",
-     "corps": {
-      "agent_type": "claude-code",
-      "repo": "ops-control",
-      "adapter": "claude-code",
-      "cwd": "/home/alice/ops-control",
-      "push_paused": true,
-      "session_key": "8b0c-1"
-     },
-     "session": null
     }
    ]
   },
@@ -4190,7 +4046,6 @@
       "repo": "ops-control",
       "adapter": "claude-code",
       "cwd": "/home/alice/ops-control",
-      "push_paused": false,
       "session_key": "8b0c-1",
       "pid": 4242,
       "systeme": {
@@ -4202,41 +4057,6 @@
        "shell": "bash"
       },
       "role": "pilote de test"
-     },
-     "session": null
-    }
-   ]
-  },
-  {
-   "scenario": "injoignable",
-   "geste": "pause",
-   "signal": {
-    "outil": "claude-code",
-    "cle": "8b0c-1",
-    "pid": 4242,
-    "cwd": "/home/alice/ops-control",
-    "mode": "bypassPermissions",
-    "source": "startup",
-    "socket": "/tmp/s.sock",
-    "jeton": "j",
-    "role": "  pilote   de  test ",
-    "shell": "/bin/bash"
-   },
-   "reponse": {
-    "code": 0,
-    "output": "Agora — pause not set: unreachable (URLError : connect: connection refused) — compaction continues, a message may still be dropped off."
-   },
-   "appels": [
-    {
-     "methode": "POST",
-     "chemin": "/v2/sessions",
-     "corps": {
-      "agent_type": "claude-code",
-      "repo": "ops-control",
-      "adapter": "claude-code",
-      "cwd": "/home/alice/ops-control",
-      "push_paused": true,
-      "session_key": "8b0c-1"
      },
      "session": null
     }
@@ -4272,7 +4092,6 @@
       "repo": "ops-control",
       "adapter": "claude-code",
       "cwd": "/home/alice/ops-control",
-      "push_paused": false,
       "session_key": "8b0c-1",
       "pid": 4242,
       "systeme": {
@@ -4284,41 +4103,6 @@
        "shell": "bash"
       },
       "role": "pilote de test"
-     },
-     "session": null
-    }
-   ]
-  },
-  {
-   "scenario": "refus",
-   "geste": "pause",
-   "signal": {
-    "outil": "claude-code",
-    "cle": "8b0c-1",
-    "pid": 4242,
-    "cwd": "/home/alice/ops-control",
-    "mode": "bypassPermissions",
-    "source": "startup",
-    "socket": "/tmp/s.sock",
-    "jeton": "j",
-    "role": "  pilote   de  test ",
-    "shell": "/bin/bash"
-   },
-   "reponse": {
-    "code": 0,
-    "output": "Agora — pause not set: declaration refused (repo_inconnu: dépôt inconnu le déclarer) — compaction continues, a message may still be dropped off."
-   },
-   "appels": [
-    {
-     "methode": "POST",
-     "chemin": "/v2/sessions",
-     "corps": {
-      "agent_type": "claude-code",
-      "repo": "ops-control",
-      "adapter": "claude-code",
-      "cwd": "/home/alice/ops-control",
-      "push_paused": true,
-      "session_key": "8b0c-1"
      },
      "session": null
     }
@@ -4358,7 +4142,6 @@
       "repo": "ops-control",
       "adapter": "claude-code",
       "cwd": "/home/alice/ops-control",
-      "push_paused": false,
       "session_key": "8b0c-1",
       "pid": 4242,
       "systeme": {
@@ -4378,41 +4161,6 @@
      "chemin": "/v2/sessions/61/welcome?format=json&acces=commande",
      "corps": null,
      "session": 61
-    }
-   ]
-  },
-  {
-   "scenario": "fiche_refusee",
-   "geste": "pause",
-   "signal": {
-    "outil": "claude-code",
-    "cle": "8b0c-1",
-    "pid": 4242,
-    "cwd": "/home/alice/ops-control",
-    "mode": "bypassPermissions",
-    "source": "startup",
-    "socket": "/tmp/s.sock",
-    "jeton": "j",
-    "role": "  pilote   de  test ",
-    "shell": "/bin/bash"
-   },
-   "reponse": {
-    "code": 0,
-    "output": "Agora — push suspended (session \"dalor\"): nothing more will be dropped off, compaction can proceed; messages accumulate and the first turn after compaction (or the next conversation start) will resume listening with everything that waited."
-   },
-   "appels": [
-    {
-     "methode": "POST",
-     "chemin": "/v2/sessions",
-     "corps": {
-      "agent_type": "claude-code",
-      "repo": "ops-control",
-      "adapter": "claude-code",
-      "cwd": "/home/alice/ops-control",
-      "push_paused": true,
-      "session_key": "8b0c-1"
-     },
-     "session": null
     }
    ]
   },
@@ -4450,7 +4198,6 @@
       "repo": "ops-control",
       "adapter": "claude-code",
       "cwd": "/home/alice/ops-control",
-      "push_paused": false,
       "session_key": "8b0c-1",
       "pid": 4242,
       "systeme": {
@@ -4470,41 +4217,6 @@
      "chemin": "/v2/sessions/61/welcome?format=json&acces=commande",
      "corps": null,
      "session": 61
-    }
-   ]
-  },
-  {
-   "scenario": "fiche_injoignable",
-   "geste": "pause",
-   "signal": {
-    "outil": "claude-code",
-    "cle": "8b0c-1",
-    "pid": 4242,
-    "cwd": "/home/alice/ops-control",
-    "mode": "bypassPermissions",
-    "source": "startup",
-    "socket": "/tmp/s.sock",
-    "jeton": "j",
-    "role": "  pilote   de  test ",
-    "shell": "/bin/bash"
-   },
-   "reponse": {
-    "code": 0,
-    "output": "Agora — push suspended (session \"dalor\"): nothing more will be dropped off, compaction can proceed; messages accumulate and the first turn after compaction (or the next conversation start) will resume listening with everything that waited."
-   },
-   "appels": [
-    {
-     "methode": "POST",
-     "chemin": "/v2/sessions",
-     "corps": {
-      "agent_type": "claude-code",
-      "repo": "ops-control",
-      "adapter": "claude-code",
-      "cwd": "/home/alice/ops-control",
-      "push_paused": true,
-      "session_key": "8b0c-1"
-     },
-     "session": null
     }
    ]
   },
@@ -4543,7 +4255,6 @@
       "repo": "aucun",
       "adapter": "claude-code",
       "cwd": "/home/alice/ops-control",
-      "push_paused": false,
       "session_key": "8b0c-1",
       "pid": 4242,
       "systeme": {
@@ -4563,42 +4274,6 @@
      "chemin": "/v2/sessions/61/welcome?format=json&acces=commande",
      "corps": null,
      "session": 61
-    }
-   ]
-  },
-  {
-   "scenario": "ok",
-   "geste": "pause",
-   "signal": {
-    "outil": "claude-code",
-    "cle": "8b0c-1",
-    "pid": 4242,
-    "cwd": "/home/alice/ops-control",
-    "mode": "bypassPermissions",
-    "source": "startup",
-    "socket": "/tmp/s.sock",
-    "jeton": "j",
-    "role": "  pilote   de  test ",
-    "shell": "/bin/bash",
-    "depot": "aucun"
-   },
-   "reponse": {
-    "code": 0,
-    "output": "Agora — push suspended (session \"dalor\"): nothing more will be dropped off, compaction can proceed; messages accumulate and the first turn after compaction (or the next conversation start) will resume listening with everything that waited."
-   },
-   "appels": [
-    {
-     "methode": "POST",
-     "chemin": "/v2/sessions",
-     "corps": {
-      "agent_type": "claude-code",
-      "repo": "aucun",
-      "adapter": "claude-code",
-      "cwd": "/home/alice/ops-control",
-      "push_paused": true,
-      "session_key": "8b0c-1"
-     },
-     "session": null
     }
    ]
   },
@@ -4636,7 +4311,6 @@
       "repo": "aucun",
       "adapter": "claude-code",
       "cwd": "/tmp/nulle-part",
-      "push_paused": false,
       "session_key": "8b0c-1",
       "pid": 4242,
       "systeme": {
@@ -4656,41 +4330,6 @@
      "chemin": "/v2/sessions/61/welcome?format=json&acces=commande",
      "corps": null,
      "session": 61
-    }
-   ]
-  },
-  {
-   "scenario": "sans_depot",
-   "geste": "pause",
-   "signal": {
-    "outil": "claude-code",
-    "cle": "8b0c-1",
-    "pid": 4242,
-    "cwd": "/tmp/nulle-part",
-    "mode": "bypassPermissions",
-    "source": "startup",
-    "socket": "/tmp/s.sock",
-    "jeton": "j",
-    "role": "  pilote   de  test ",
-    "shell": "/bin/bash"
-   },
-   "reponse": {
-    "code": 0,
-    "output": "Agora — push suspended (session \"dalor\"): nothing more will be dropped off, compaction can proceed; messages accumulate and the first turn after compaction (or the next conversation start) will resume listening with everything that waited."
-   },
-   "appels": [
-    {
-     "methode": "POST",
-     "chemin": "/v2/sessions",
-     "corps": {
-      "agent_type": "claude-code",
-      "repo": "aucun",
-      "adapter": "claude-code",
-      "cwd": "/tmp/nulle-part",
-      "push_paused": true,
-      "session_key": "8b0c-1"
-     },
-     "session": null
     }
    ]
   },

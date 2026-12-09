@@ -1129,7 +1129,6 @@ func (rt *Router) handleDeclareSession(w http.ResponseWriter, r *http.Request) {
 		Role           string `json:"role"`
 		SessionKey     string `json:"session_key"`
 		WakeMode       string `json:"wake_mode"`
-		PushPaused     *bool  `json:"push_paused"`
 		PID            *int   `json:"pid"`
 		CWD            string `json:"cwd"`
 		Remote         string `json:"remote"`
@@ -1158,7 +1157,6 @@ func (rt *Router) handleDeclareSession(w http.ResponseWriter, r *http.Request) {
 		Role:       body.Role,
 		SessionKey: body.SessionKey,
 		WakeMode:   body.WakeMode,
-		PushPaused: body.PushPaused,
 		PID:        body.PID,
 		CWD:        body.CWD,
 		Remote:     body.Remote,
@@ -1176,8 +1174,6 @@ func (rt *Router) handleDeclareSession(w http.ResponseWriter, r *http.Request) {
 		"adapter":          res.Session.Adapter,
 		"wake_mode":        res.Session.WakeMode,
 		"role":             res.Session.Role,
-		"push_paused":      res.PushPausedAt != nil,
-		"push_paused_at":   nullableTime(res.PushPausedAt),
 		"relaunch_state":   res.Session.RelaunchState,
 		"relaunch_of":      res.RelaunchOf,
 		"relaunch_of_code": nullableString(res.RelaunchOfCode),
@@ -1335,19 +1331,6 @@ func (rt *Router) handlePatchSession(w http.ResponseWriter, r *http.Request) {
 			in.Role = s
 		}
 	}
-	if v, ok := raw["push_paused"]; ok && v != nil {
-		b, ok := v.(bool)
-		if !ok {
-			WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
-				apiv3.CodeInvalidField,
-				"push_paused must be a boolean.",
-				"Provide true or false for push_paused.",
-				apiv3.FieldProblem{Name: "push_paused", Problem: "must be boolean"},
-			))
-			return
-		}
-		in.PushPaused = &b
-	}
 	if v, ok := raw["presence"]; ok {
 		in.HasPresence = true
 		if v != nil {
@@ -1394,7 +1377,7 @@ func (rt *Router) handlePatchSession(w http.ResponseWriter, r *http.Request) {
 			resp["presence_at"] = nullableTime(p.PresenceAt)
 		}
 	}
-	if rt.deps.EventBus != nil && (in.HasPresence || in.HasPresenceNote || in.HasRole || in.PushPaused != nil) {
+	if rt.deps.EventBus != nil && (in.HasPresence || in.HasPresenceNote || in.HasRole) {
 		payload, _ := json.Marshal(map[string]any{"session_id": updated.ID})
 		ev := ports.Event{
 			Type:       "session.presence",

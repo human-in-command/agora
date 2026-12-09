@@ -33,8 +33,8 @@ func TestAgreementWithCapabilitiesYaml(t *testing.T) {
 		yaml[m[1]] = row{field(m[2], "niveau"), field(m[2], "portee"), field(m[2], "methode")}
 		order = append(order, m[1])
 	}
-	if len(yaml) != 16 {
-		t.Fatalf("%d capacités lues dans capacites.yaml, 16 attendues", len(yaml))
+	if len(yaml) != 15 {
+		t.Fatalf("%d capacités lues dans capacites.yaml, 15 attendues", len(yaml))
 	}
 	if len(Vocabulary) != len(yaml) {
 		t.Errorf("vocabulaire Go : %d, yaml : %d", len(Vocabulary), len(yaml))
@@ -82,8 +82,8 @@ func (readerTool) AllMeans() map[string]Means {
 
 func TestCapabilitiesOf(t *testing.T) {
 	e := CapabilitiesOf(bareTool{}, LevelTool, "", nil)
-	if len(e) != 13 { // + agora/session.permission.answer
-		t.Fatalf("%d capacités d'outil, 13 attendues", len(e))
+	if len(e) != 12 { // + agora/session.permission.answer
+		t.Fatalf("%d capacités d'outil, 12 attendues", len(e))
 	}
 	if n, ok := e["agora/session.context.read"].(No); !ok || n.Reason != "adapter nu does not implement lire_contexte()" {
 		t.Errorf("%#v", e["agora/session.context.read"])

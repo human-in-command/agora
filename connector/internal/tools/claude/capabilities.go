@@ -44,7 +44,6 @@ func (*Claude) AllMeans() map[string]contract.Means {
 	o := contract.Observed
 	return map[string]contract.Means{
 		"agora/session.wake.push":         {Via: viaMessaging, Reliability: messagingReliability},
-		"agora/session.pause_on_compact":  {Via: "PreCompact hook: agora cale claude pause", Reliability: o},
 		"agora/session.context.read":      {Via: "session transcript: usage of the last assistant message (input + cache)", Reliability: o},
 		"agora/session.model.read":        {Via: "session transcript: model of the last assistant message", Reliability: o},
 		"agora/session.busy.read":         {Via: "registry ~/.claude/sessions/<pid>.json: status busy (in turn), idle/waiting/shell (idle; shell: a background job)", Reliability: o},
@@ -70,17 +69,6 @@ func (c *Claude) Detail(id string, ctx any) string {
 	}
 	if liv := c.deliveries.De(s); liv != nil {
 		return liv.Detail()
-	}
-	return ""
-}
-
-// AnnounceCompaction: push is suspended during a compaction.
-func (c *Claude) AnnounceCompaction(*contract.LocalSession) (bool, error) { return true, nil }
-
-// AnnounceCompactionCondition: the PreCompact hook is set.
-func (c *Claude) AnnounceCompactionCondition(*contract.LocalSession) string {
-	if !PrecompactPlaced(c.root) {
-		return "Agora PreCompact hook missing from ~/.claude/settings.json (re-run agora install)"
 	}
 	return ""
 }

@@ -44,7 +44,7 @@ func (r *OrchestrationRepo) FetchUndeliveredItems(
 	afterMsgID, afterBCID int64,
 	limit int,
 ) ([]domain.DeliveryItem, error) {
-	if st.PushPausedAt != nil {
+	if st.HeldAt != nil {
 		return []domain.DeliveryItem{}, nil
 	}
 	if limit <= 0 || limit > 200 {

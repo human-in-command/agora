@@ -1,5 +1,5 @@
 // Reading the registry and the transcript of a session: context, model, turn
-// state, and whether the PreCompact hook is set.
+// state, and whether a hook is set.
 package claude
 
 import (
@@ -197,14 +197,6 @@ func endOfFile(path string, size int64) (string, error) {
 	}
 	return strings.ToValidUTF8(b.String(), "�"), nil
 }
-
-// placedPauseRe: the Go hook shim of PreCompact, `…/agora cale claude pause`, or
-// on Windows `…/agora.exe cale claude pause` (quotes possible).
-var placedPauseRe = regexp.MustCompile(`agora(\.exe)?["']? (cale|shim) claude pause`)
-
-// PrecompactPlaced follows `precompact_pose`: is Agora's PreCompact hook set in
-// `<root>/settings.json`? Recognized: `agora cale claude pause`.
-func PrecompactPlaced(root string) bool { return placedHook(root, "PreCompact", placedPauseRe) }
 
 // placedHook: is a hook of the event `evt` whose command matches `re` set in
 // `<root>/settings.json`?

@@ -481,8 +481,8 @@ func (s *OrchestrationService) WaitConnectorDelivery(
 		if len(valid) == 0 {
 			return []ConnectorWaitSessionPage{}, false, nil
 		}
-		// Take a fresh pause/end/claim snapshot on every read pass so sessions
-		// paused or ended during the long-poll are skipped immediately.
+		// Take a fresh hold/end/claim snapshot on every read pass so sessions
+		// held or ended during the long-poll are skipped immediately.
 		freshStates, err := s.repo.GetDeliverySessionStates(ctx, validSessionIDList)
 		if err != nil {
 			return nil, false, err
@@ -491,7 +491,7 @@ func (s *OrchestrationService) WaitConnectorDelivery(
 		hasItems := false
 		for _, vs := range valid {
 			fresh, ok := freshStates[vs.state.SessionID]
-			if !ok || fresh.EndedAt != nil || fresh.Deliverer != "connector" || fresh.PushPausedAt != nil {
+			if !ok || fresh.EndedAt != nil || fresh.Deliverer != "connector" || fresh.HeldAt != nil {
 				continue
 			}
 			items, err := s.repo.FetchUndeliveredItems(ctx, fresh, vs.afterMsg, vs.afterBC, limit)

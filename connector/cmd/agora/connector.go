@@ -344,7 +344,7 @@ func startConnectorService(c *connector.Connector, conf *pyjson.Object, locks []
 			return c.DepositWithAlias(alias, ch, bytesList, operations.RepositoryType, 300*time.Second, session)
 		},
 	}
-	// The reception of the hook shims (`demarrer`, `pause`) and the delivery
+	// The reception of the hook shims (`demarrer`) and the delivery
 	// of messages — the sessions resumed at startup from the state (their
 	// cursors are at Agora's). "livraison": false: no push (the sessions are
 	// declared, they read their threads).
@@ -385,7 +385,7 @@ func startConnectorService(c *connector.Connector, conf *pyjson.Object, locks []
 		Sessions:   func() ([]*pyjson.Object, error) { return service.Sessions(operations.SessionsRereadS) },
 		Identifier: service.Identifier}
 	service.Signals = map[string]operations.Signal{
-		contract.SignalStart: signalOf(accueil.Start), contract.SignalPause: signalOf(accueil.Pause),
+		contract.SignalStart:    signalOf(accueil.Start),
 		contract.SignalEndCheck: signalOf(accueil.EndCheck),
 		contract.SignalOff:      unsub.Off,
 		"incident":              incidentSignalHandler(),
@@ -547,7 +547,7 @@ func startConnectorService(c *connector.Connector, conf *pyjson.Object, locks []
 	return grammar.OK
 }
 
-// signalOf: a hook shim signal (`accueil.Start`, `accueil.Pause`), in the
+// signalOf: a hook shim signal (`accueil.Start`), in the
 // format of the operations.
 func signalOf(f func(any, int, bool) *pyjson.Object) operations.Signal {
 	return func(sig any, pid int, aPID bool) (*pyjson.Object, error) { return f(sig, pid, aPID), nil }
@@ -622,12 +622,6 @@ func serviceDelivery(c *connector.Connector, conf *pyjson.Object, log func(strin
 	// The welcome sheet served to each session goes to Agora (`agora fiche
 	// --servie`).
 	a.PushServed = true
-	// The state of the compact pauses, so that a restart of the connector in
-	// the middle of a compact does not lose the lifting of anyone's pause.
-	if ch, err := state.Here(); err == nil {
-		a.SuspensionsFile = filepath.Join(ch.State, "suspensions.json")
-		a.ResumeSuspensions()
-	}
 	if exe, err := os.Executable(); err == nil {
 		a.Binary = exe
 	} else {

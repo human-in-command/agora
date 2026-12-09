@@ -28,12 +28,6 @@ type Delivers interface {
 	DeliverCondition(s *LocalSession) string
 }
 
-// CompactionAnnouncement: agora/session.pause_on_compact.
-type CompactionAnnouncement interface {
-	AnnounceCompaction(s *LocalSession) (bool, error)
-	AnnounceCompactionCondition(s *LocalSession) string
-}
-
 // ReadsContext: agora/session.context.read.
 type ReadsContext interface {
 	ReadContext(s *LocalSession) (*Context, error)
@@ -378,7 +372,7 @@ type WelcomeContext interface {
 	// already done (formerly machine.EffectiveRepository).
 	RootOf(cwd string) string
 	// Declare: POST /api/v3/sessions with the machine's token.
-	Declare(sig Signal, repo string, pause bool) (any, error)
+	Declare(sig Signal, repo string) (any, error)
 	// Do: a direct call to Agora (welcome sheet, status…).
 	Do(method, path string, body any, timeout time.Duration, session int64) (any, error)
 	// WelcomeSheetPath: the path of the welcome sheet, the same for all tools

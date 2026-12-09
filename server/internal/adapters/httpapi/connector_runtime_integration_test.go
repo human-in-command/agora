@@ -602,10 +602,9 @@ func TestConnectorRuntimeAndCLIIntegration(t *testing.T) {
 
 	// 6. Critical agent CLI routes: role, effort, handoff-note, breadcrumbs, leave, remove, withdraw, take/release, action terminate.
 	t.Run("CLI_Routes", func(t *testing.T) {
-		// PATCH session (role + push_paused).
+		// PATCH session (role).
 		patched := client.mustJSON(http.MethodPatch, fmt.Sprintf("/api/v3/sessions/%d", s1ID), s1Headers, map[string]any{
-			"role":        "Lead Builder",
-			"push_paused": false,
+			"role": "Lead Builder",
 		}, http.StatusOK)
 		if patched["role"] != "Lead Builder" {
 			t.Fatalf("expected role Lead Builder, got %v", patched)

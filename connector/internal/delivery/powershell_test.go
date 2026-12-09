@@ -32,7 +32,7 @@ func TestDeclarationShellWithoutPID(t *testing.T) {
 		return contract.ToolFields{Shell: "powershell"}
 	}}
 	body := DeclarationBody(contract.Signal{Tool: "cursor-agent", Key: "cursor-1", Cwd: "C:/d"}, "d",
-		contract.System{OS: "windows"}, false, o)
+		contract.System{OS: "windows"}, o)
 	if body.Has("pid") {
 		t.Errorf("pid envoyé : %v", body.Get("pid"))
 	}

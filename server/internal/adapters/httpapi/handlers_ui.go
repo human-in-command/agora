@@ -1934,7 +1934,6 @@ func (rt *Router) handleUISilentSessions(w http.ResponseWriter, r *http.Request)
 			JOIN machines m ON m.id = a.machine_id
 			JOIN sessions s ON s.agent_id = a.id
 			  AND s.ended_at IS NULL
-			  AND s.push_paused_at IS NULL
 			  AND (s.id = tp.session_id OR (tp.session_id IS NULL AND EXISTS (
 			      SELECT 1 FROM messages m2 WHERE m2.thread_id = t.id AND m2.author_session = s.id
 			  )))

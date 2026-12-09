@@ -120,7 +120,7 @@ func (z *ZCode) StartWelcome(a contract.WelcomeContext, sig contract.Signal, pee
 		sig.Action = lc.Action
 		z.lmu.Unlock()
 	}
-	r, err := a.Declare(sig, repo, false)
+	r, err := a.Declare(sig, repo)
 	if err != nil {
 		var rf *api.Refusal
 		if errors.As(err, &rf) {

@@ -299,13 +299,11 @@ func scanWorkerWakeupRows(rows pgx.Rows) ([]ports.WorkerWakeupRow, error) {
 	return out, rows.Err()
 }
 
-func (r *WorkerRepo) CountWakeupRecipients(ctx context.Context, threadID int64) (int, int, error) {
+func (r *WorkerRepo) CountWakeupRecipients(ctx context.Context, threadID int64) (int, error) {
 	q := QuerierFromContext(ctx, r.pool)
-	var total, listening int
+	var total int
 	err := q.QueryRow(ctx, `
-		SELECT
-			COUNT(DISTINCT s.id),
-			COUNT(DISTINCT s.id) FILTER (WHERE s.push_paused_at IS NULL)
+		SELECT COUNT(DISTINCT s.id)
 		FROM thread_participants tp
 		JOIN agents a ON a.id = tp.agent_id
 		JOIN sessions s ON s.agent_id = a.id
@@ -313,11 +311,11 @@ func (r *WorkerRepo) CountWakeupRecipients(ctx context.Context, threadID int64) 
 		  AND a.agent_type <> 'human'
 		  AND s.ended_at IS NULL
 		  AND (tp.session_id IS NULL OR tp.session_id = s.id)
-	`, threadID).Scan(&total, &listening)
+	`, threadID).Scan(&total)
 	if err != nil {
-		return 0, 0, fmt.Errorf("count wakeup recipients in thread %d: %w", threadID, err)
+		return 0, fmt.Errorf("count wakeup recipients in thread %d: %w", threadID, err)
 	}
-	return total, listening, nil
+	return total, nil
 }
 
 func (r *WorkerRepo) MarkWakeupFired(

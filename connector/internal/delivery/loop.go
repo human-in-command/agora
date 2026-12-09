@@ -32,7 +32,7 @@ func (a *Welcome) Retry() []int64 {
 			}
 			a.journal(fmt.Sprintf("pending declaration abandoned (%s…: %s)", contract.Prefix(x.sig.Key, 8), why))
 		} else {
-			r, err := a.Declare(x.sig, x.repo, false)
+			r, err := a.Declare(x.sig, x.repo)
 			var inj *api.Unreachable
 			var rf *api.Refusal
 			switch {
@@ -43,9 +43,6 @@ func (a *Welcome) Retry() []int64 {
 			case err == nil:
 				ro := pyjson.Obj(r)
 				if sid, ok := pyjson.Int(ro.Get("session_id")); ok {
-					// the delayed declaration counts as a start — it has
-					// lifted any compact suspension of the session.
-					a.forgetSuspension(x.sig.Key)
 					name := pyjson.Str(pyjson.Or(pyjson.Obj(pyjson.Or(ro.Get("identity"), pyjson.New())).Get("name"), ""))
 					_, lines := a.Deliver(x.sig, sid, name, x.repo, ro.Get("wake_mode"), 0, false, true)
 					a.journal(fmt.Sprintf("session %d declared on Agora reconnect; %s", sid, strings.Join(lines, " ")))
@@ -68,8 +65,7 @@ func (a *Welcome) Retry() []int64 {
 	return doneList
 }
 
-// Loop follows `boucle`: the pending declarations, every RetakeS, and the
-// monitoring of the compact pauses.
+// Loop follows `boucle`: the pending declarations, every RetakeS.
 func (a *Welcome) Loop() {
 	for !a.Stop.Wait(time.Duration(RetakeS * float64(time.Second))) {
 		func() {
@@ -84,7 +80,6 @@ func (a *Welcome) Loop() {
 			if n > 0 {
 				a.Retry()
 			}
-			a.Monitor()
 		}()
 	}
 }

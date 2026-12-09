@@ -4,7 +4,6 @@ package contract
 // commands → service of the machine).
 const (
 	SignalStart           = "start"
-	SignalPause           = "pause"
 	SignalOff             = "off"
 	SignalPermission      = "permission"
 	SignalWait            = "wait"

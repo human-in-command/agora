@@ -155,12 +155,12 @@ test('machineCounters: 31 projects of which 3 ignored count 28; sessions by stat
   repos[29].ignored = true; repos[29].checked = false;
   repos[30].ignored = true; repos[30].checked = false;
   repos[10].missing = true;
-  const c = V.machineCounters({ repositories: repos, sessions: [{}, {}, {}] }, ['ecoute', 'ecoute', 'pause']);
+  const c = V.machineCounters({ repositories: repos, sessions: [{}, {}, {}] }, ['ecoute', 'ecoute', 'occupee']);
   assert.equal(c.repos.n, 28);
   assert.equal(c.repos.ignored, 3);
   assert.equal(c.repos.toApprove, 4);
   assert.equal(c.repos.missing, 1);
-  assert.deepEqual(c.sessions, { n: 3, byState: { ecoute: 2, pause: 1 } });
+  assert.deepEqual(c.sessions, { n: 3, byState: { ecoute: 2, occupee: 1 } });
 });
 
 test('repoSections: to approve, active (most sessions first), others, ignored', () => {
@@ -176,13 +176,13 @@ test('repoSections: to approve, active (most sessions first), others, ignored', 
 });
 
 test('sessionGroups: fullest project first, no project last, by state within', () => {
-  const order = { ecoute: 0, occupee: 1, pause: 2, injoignable: 3 };
+  const order = { ecoute: 0, occupee: 1, injoignable: 2 };
   const items = [
-    { s: { code: 'a', repo: 'visum' }, state: 'pause' },
-    { s: { code: 'b', repo: 'agora' }, state: 'pause' },
+    { s: { code: 'a', repo: 'visum' }, state: 'occupee' },
+    { s: { code: 'b', repo: 'agora' }, state: 'occupee' },
     { s: { code: 'c' }, state: 'ecoute' },
     { s: { code: 'd', repo: 'agora' }, state: 'ecoute' },
-    { s: { code: 'e', repo: 'agora' }, state: 'pause' },
+    { s: { code: 'e', repo: 'agora' }, state: 'occupee' },
     { s: { code: 'f', repo: 'visum' }, state: 'ecoute' },
   ];
   const g = V.sessionGroups(items, order);

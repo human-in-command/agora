@@ -20,7 +20,7 @@ func legacyUIOverviewSessionsSQL() string {
 			       CASE WHEN a.agent_type IN ('human', 'humain') THEN a.name || '@agora' ELSE a.name || '@' || m.name END,
 			       a.name,
 			       ` + sessionRepoSQLExpr("'aucun'") + `, a.agent_type, s.started_at, s.ended_at, s.last_seen_at,
-			       s.wake_mode, s.model, s.reasoning, s.push_paused_at, s.delivery_blocked,
+			       s.wake_mode, s.model, s.reasoning, s.delivery_blocked,
 			       COALESCE(sd.deliverer, s.deliverer), s.deliverer_at, COALESCE(sd.heartbeat_at, s.deliverer_at),
 			       sm.context_used, sm.context_max, sm.nature, sm.metric_state, sm.metric_reason, sm.measured_at, sm.measured_for,
 			       s.relaunch_of

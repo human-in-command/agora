@@ -1,4 +1,4 @@
-// The "my session" operations: whoami, role, presence, pause, resume,
+// The "my session" operations: whoami, role, presence,
 // welcome, context, capabilities, effort, handoff note.
 package operations
 
@@ -296,23 +296,6 @@ func (g *Operations) presence(a A, _ *string) (Output, error) {
 		t += " (" + a.s("note") + ")"
 	}
 	return Output{Text: t, Raw: raw}, nil
-}
-
-func (g *Operations) pause(_ A, _ *string) (Output, error) {
-	_, raw, err := g.settle(pyjson.O("push_paused", true))
-	if err != nil {
-		return Output{}, err
-	}
-	return Output{Text: "ok push suspended (agora resume lifts it; so does the next start " +
-		"of the conversation)", Raw: raw}, nil
-}
-
-func (g *Operations) resume(_ A, _ *string) (Output, error) {
-	_, raw, err := g.settle(pyjson.O("push_paused", false))
-	if err != nil {
-		return Output{}, err
-	}
-	return Output{Text: "ok push resumed", Raw: raw}, nil
 }
 
 func (g *Operations) sheet(a A, _ *string) (Output, error) {

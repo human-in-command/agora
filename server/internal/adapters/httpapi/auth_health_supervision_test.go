@@ -158,7 +158,7 @@ func TestAuthHealthSupervisionParityPostgres(t *testing.T) {
 		if err := json.Unmarshal(w.Body.Bytes(), &payload); err != nil {
 			t.Fatalf("decode capabilities: %v", err)
 		}
-		if payload.Version != 2 || payload.Contract != 1 || len(payload.Capabilities) < 16 {
+		if payload.Version != 2 || payload.Contract != 1 || len(payload.Capabilities) < 15 {
 			t.Fatalf("unexpected capabilities catalog: version=%d contract=%d count=%d", payload.Version, payload.Contract, len(payload.Capabilities))
 		}
 		first := payload.Capabilities[0]
@@ -512,18 +512,14 @@ func TestAuthHealthSupervisionParityPostgres(t *testing.T) {
 
 		// sSilentOld: started 90m ago -> silent 90m
 		// sSilentNew: started 50m ago -> silent 50m
-		// sPaused: started 120m ago, push_paused_at set -> excluded
 		// sWaitingHuman: started 120m ago, open request to human -> excluded
 		// sHumanSpoke: started 120m ago, human spoke 5m ago -> NOT silent (5m < 30m)
-		var sSilentOld, sSilentNew, sPaused, sWaitingHuman, sHumanSpoke int64
+		var sSilentOld, sSilentNew, sWaitingHuman, sHumanSpoke int64
 		if err := pool.QueryRow(ctx, `INSERT INTO sessions (agent_id, code, adapter, wake_mode, started_at, last_seen_at) VALUES ($1, 'old01', 'claude', 'push', $2, $3) RETURNING id`, aAgentID, now.Add(-90*time.Minute), now).Scan(&sSilentOld); err != nil {
 			t.Fatalf("seed sSilentOld: %v", err)
 		}
 		if err := pool.QueryRow(ctx, `INSERT INTO sessions (agent_id, code, adapter, wake_mode, started_at, last_seen_at) VALUES ($1, 'new01', 'claude', 'push', $2, $3) RETURNING id`, aAgentID, now.Add(-50*time.Minute), now).Scan(&sSilentNew); err != nil {
 			t.Fatalf("seed sSilentNew: %v", err)
-		}
-		if err := pool.QueryRow(ctx, `INSERT INTO sessions (agent_id, code, adapter, wake_mode, started_at, last_seen_at, push_paused_at) VALUES ($1, 'pau01', 'claude', 'push', $2, $3, $3) RETURNING id`, aAgentID, now.Add(-120*time.Minute), now).Scan(&sPaused); err != nil {
-			t.Fatalf("seed sPaused: %v", err)
 		}
 		if err := pool.QueryRow(ctx, `INSERT INTO sessions (agent_id, code, adapter, wake_mode, started_at, last_seen_at) VALUES ($1, 'wai01', 'claude', 'push', $2, $3) RETURNING id`, aAgentID, now.Add(-120*time.Minute), now).Scan(&sWaitingHuman); err != nil {
 			t.Fatalf("seed sWaitingHuman: %v", err)
@@ -539,7 +535,6 @@ func TestAuthHealthSupervisionParityPostgres(t *testing.T) {
 		}{
 			{tOldID, sSilentOld, now.Add(-90 * time.Minute)},
 			{tNewID, sSilentNew, now.Add(-50 * time.Minute)},
-			{tNewID, sPaused, now.Add(-120 * time.Minute)},
 			{tNewID, sWaitingHuman, now.Add(-120 * time.Minute)},
 			{tHumanSpokeID, sHumanSpoke, now.Add(-120 * time.Minute)},
 		} {

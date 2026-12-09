@@ -11,7 +11,7 @@ func overviewFixture() map[string]any {
 	return map[string]any{
 		"window": map[string]any{
 			"series": []int{3, 4},
-			"counts": map[string]any{"messages": 7, "threads": 3, "listening": 3, "busy": 0, "paused": 0, "silent": 0, "humans": 1, "guests": 2, "keep": 9},
+			"counts": map[string]any{"messages": 7, "threads": 3, "listening": 3, "busy": 0, "silent": 0, "humans": 1, "guests": 2, "keep": 9},
 			"sessions": []map[string]any{
 				{"session_id": int64(1), "code": "w1", "is_mine": true, "state": "listening", "context_tags": []string{"work"},
 					"threads": []map[string]any{{"thread_id": int64(10)}, {"thread_id": int64(20)}}},
@@ -85,7 +85,7 @@ func TestFilterOverviewByContext(t *testing.T) {
 		t.Errorf("guests = %d, want 1", got)
 	}
 	c := w["counts"].(map[string]any)
-	want := map[string]any{"messages": 3, "threads": 2, "listening": 2, "busy": 0, "paused": 0, "silent": 0, "humans": 1, "guests": 1, "keep": 9}
+	want := map[string]any{"messages": 3, "threads": 2, "listening": 2, "busy": 0, "silent": 0, "humans": 1, "guests": 1, "keep": 9}
 	if !reflect.DeepEqual(c, want) {
 		t.Errorf("counts = %v, want %v", c, want)
 	}
