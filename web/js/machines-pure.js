@@ -835,9 +835,6 @@ export function subscriptionsSubtitle({ comptes: accounts = 0, fournisseurs: pro
 // ones). `machinesSheet` puts them together: one card per machine, the removed ones
 // at the foot. Tests: tests/front/ecran-machines.test.mjs.
 
-/** The row of the administration token in the directory: it is not a machine of the user. */
-export const ADMIN_ROW = 'operateur';
-
 /** What the directory says makes a machine active: something declared, or a connector. */
 export function machineIsLively(p) {
   return !!(p && (p.sessions.length || (p.installations || []).length
@@ -850,7 +847,7 @@ export function machineIsLively(p) {
  * order, then the quiet ones that keep a token (they can still call Agora), then the
  * machines only the administration knows (a token, nothing declared: `host` is null).
  * `quiet`: the names of the machines of the directory with neither token nor activity;
- * the removed ones and the administration row stay out. `removed`: the removed machines
+ * the removed ones stay out. `removed`: the removed machines
  * (`removedMachines`), which the screen shows at its foot.
  */
 export function machinesSheet(directory, actives, withRetired) {
@@ -862,7 +859,7 @@ export function machinesSheet(directory, actives, withRetired) {
   const quiet = [];
   const seen = new Set();
   for (const p of directory || []) {
-    if (!p || p.machine === ADMIN_ROW || retiredNames.has(p.machine)) continue;
+    if (!p || retiredNames.has(p.machine)) continue;
     seen.add(p.machine);
     const token = tokens.get(p.machine) || null;
     const lively = machineIsLively(p);

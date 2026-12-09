@@ -46,10 +46,7 @@ test('the removed machines leave the cards and the quiet line for the foot of th
   assert.deepEqual(sheet.removed.map((m) => m.name), ['old']);
 });
 
-test('the administration row is not a machine; the operator token never gives a card', () => {
-  const sheet = P.machinesSheet([directory(P.ADMIN_ROW), directory('box1')], [token('box1')], [token('box1')]);
-  assert.deepEqual(sheet.cards.map((c) => c.host.machine), ['box1']);
-  assert.deepEqual(sheet.quiet, []);
+test('the operator token never gives a card', () => {
   const withOperator = P.machinesSheet([], [token('op', { is_operator: true })], [token('op', { is_operator: true })]);
   assert.deepEqual(withOperator, { cards: [], quiet: [], removed: [] });
 });

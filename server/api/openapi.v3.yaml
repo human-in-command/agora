@@ -414,6 +414,13 @@ paths:
           type: boolean
           default: false
           title: Retired
+      - name: kind
+        in: query
+        required: false
+        schema:
+          type: string
+          enum: [machine, application]
+          title: Kind
       - name: limit
         in: query
         required: false

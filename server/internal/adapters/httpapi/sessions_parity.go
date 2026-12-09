@@ -2227,7 +2227,7 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 			SELECT m.id, m.name, m.kind, m.system, m.capabilities, m.owner_user_id, u.login
 			FROM machines m
 			JOIN users u ON u.id = m.owner_user_id
-			WHERE m.retired_at IS NULL AND m.kind = 'machine'
+			WHERE m.retired_at IS NULL AND m.kind = 'machine' AND NOT m.is_operator
 			  AND ($1::boolean OR m.owner_user_id = $2)
 			ORDER BY m.name ASC
 		`, actor.PlatformAdmin, actor.UserID); err == nil {
