@@ -9,10 +9,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 
 	"agora/server/db/migrations"
-	"agora/server/internal/app"
 )
 
 func TestTeamContextTagsMigrationEmbedded(t *testing.T) {
@@ -70,103 +68,23 @@ func TestTeamContextTagsIntegration(t *testing.T) {
 	personalTeamID := createTeam("Personal Team")
 	untaggedTeamID := createTeam("Untagged Team")
 
-	// Valid PUT transitions + read-back via GET /api/v3/ui/people.
-	putPath := fmt.Sprintf("/api/v3/ui/teams/%d/context-tags", personalTeamID)
-	for _, tc := range []struct {
-		name string
-		in   []string
-		want []string
-	}{
-		{"work", []string{"work"}, []string{"work"}},
-		{"personal", []string{"personal"}, []string{"personal"}},
-		{"both_dedup_sorted", []string{"work", "personal", "work"}, []string{"personal", "work"}},
-		{"empty", []string{}, []string{}},
-	} {
-		resp, raw := rtJSON(t, h.srv, http.MethodPut, putPath, map[string]any{"context_tags": tc.in}, h.opHeaders)
-		if resp.StatusCode != http.StatusOK {
-			t.Fatalf("%s: PUT status=%d body=%s", tc.name, resp.StatusCode, raw)
-		}
-		var put struct {
-			ID          int64    `json:"id"`
-			ContextTags []string `json:"context_tags"`
-		}
-		if err := json.Unmarshal(raw, &put); err != nil {
-			t.Fatalf("%s: decode PUT: %v", tc.name, err)
-		}
-		if put.ID != personalTeamID || !reflect.DeepEqual(put.ContextTags, tc.want) {
-			t.Fatalf("%s: PUT got id=%d tags=%#v, want id=%d tags=%#v", tc.name, put.ID, put.ContextTags, personalTeamID, tc.want)
-		}
-
-		// Read-back through /api/v3/ui/people.
-		resp, raw = rtJSON(t, h.srv, http.MethodGet, "/api/v3/ui/people", nil, h.opHeaders)
-		if resp.StatusCode != http.StatusOK {
-			t.Fatalf("%s: GET /ui/people status=%d body=%s", tc.name, resp.StatusCode, raw)
-		}
-		var ppl struct {
-			Organizations []struct {
-				ID    int64 `json:"id"`
-				Teams []struct {
-					ID          int64    `json:"id"`
-					ContextTags []string `json:"context_tags"`
-				} `json:"teams"`
-			} `json:"organizations"`
-		}
-		if err := json.Unmarshal(raw, &ppl); err != nil {
-			t.Fatalf("%s: decode /ui/people: %v", tc.name, err)
-		}
-		found := false
-		for _, o := range ppl.Organizations {
-			for _, tm := range o.Teams {
-				if tm.ID == personalTeamID {
-					found = true
-					if !reflect.DeepEqual(tm.ContextTags, tc.want) {
-						t.Fatalf("%s: /ui/people context_tags=%#v want %#v", tc.name, tm.ContextTags, tc.want)
-					}
-				}
-			}
-		}
-		if !found {
-			t.Fatalf("%s: team %d missing from /ui/people", tc.name, personalTeamID)
-		}
+	// Nothing sets a team's tags any more: the stored value is seeded directly, and the
+	// route that used to set it is gone.
+	if _, err := h.pool.Exec(ctx, `UPDATE teams SET context_tags = ARRAY['personal'] WHERE id = $1`, personalTeamID); err != nil {
+		t.Fatalf("seed team context tags: %v", err)
 	}
-
-	// Set to ["personal"] and verify invalid tag -> 422 without changing stored value.
-	resp, raw := rtJSON(t, h.srv, http.MethodPut, putPath, map[string]any{"context_tags": []string{"personal"}}, h.opHeaders)
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("set personal: status=%d body=%s", resp.StatusCode, raw)
-	}
-	resp, raw = rtJSON(t, h.srv, http.MethodPut, putPath, map[string]any{"context_tags": []string{"personal", "hobby"}}, h.opHeaders)
-	if resp.StatusCode != http.StatusUnprocessableEntity {
-		t.Fatalf("invalid tag: status=%d body=%s, want 422", resp.StatusCode, raw)
+	resp, raw := rtJSON(t, h.srv, http.MethodPut, fmt.Sprintf("/api/v3/ui/teams/%d/context-tags", personalTeamID),
+		map[string]any{"context_tags": []string{"work"}}, h.opHeaders)
+	if resp.StatusCode == http.StatusOK {
+		t.Fatalf("PUT team context-tags still answers 200: body=%s", raw)
 	}
 	var stored []string
 	if err := h.pool.QueryRow(ctx, `SELECT context_tags FROM teams WHERE id = $1`, personalTeamID).Scan(&stored); err != nil || !reflect.DeepEqual(stored, []string{"personal"}) {
-		t.Fatalf("stored tags after rejected PUT = %#v (err=%v), want [personal]", stored, err)
+		t.Fatalf("stored tags = %#v (err=%v), want [personal]", stored, err)
 	}
 
-	// Machine tokens (both regular and operator machines) and agent sessions are refused: human UI operator only.
-	workSessID, workSessCode, workAgentID := h.declareSession(t, "work-agent")
-	resp, raw = rtJSON(t, h.srv, http.MethodPut, putPath, map[string]any{"context_tags": []string{"work"}}, h.machHeaders)
-	if resp.StatusCode != http.StatusForbidden {
-		t.Fatalf("regular machine PUT: status=%d body=%s, want 403", resp.StatusCode, raw)
-	}
-	if _, err := h.pool.Exec(ctx, `UPDATE machines SET is_operator = TRUE WHERE id = $1`, h.machineID); err != nil {
-		t.Fatalf("promote machine to operator: %v", err)
-	}
-	resp, raw = rtJSON(t, h.srv, http.MethodPut, putPath, map[string]any{"context_tags": []string{"work"}}, h.machHeaders)
-	if resp.StatusCode != http.StatusForbidden {
-		t.Fatalf("operator machine PUT: status=%d body=%s, want 403", resp.StatusCode, raw)
-	}
-	if _, err := h.pool.Exec(ctx, `UPDATE machines SET is_operator = FALSE WHERE id = $1`, h.machineID); err != nil {
-		t.Fatalf("demote machine from operator: %v", err)
-	}
-	resp, raw = rtJSON(t, h.srv, http.MethodPut, putPath, map[string]any{"context_tags": []string{"work"}}, h.sessionHeaders(workSessCode))
-	if resp.StatusCode != http.StatusForbidden {
-		t.Fatalf("agent session PUT: status=%d body=%s, want 403", resp.StatusCode, raw)
-	}
-
-	// Plain non-manager member in the same org gets 403; outsider in another org gets 404.
-	var memberUserID, outsiderUserID int64
+	workSessID, _, workAgentID := h.declareSession(t, "work-agent")
+	var memberUserID int64
 	if err := h.pool.QueryRow(ctx, `
 		INSERT INTO users (login, display_name, email, platform_admin, state, created_at)
 		VALUES ('teammate', 'Teammate One', 'teammate@example.test', FALSE, 'active', $1) RETURNING id
@@ -184,37 +102,6 @@ func TestTeamContextTagsIntegration(t *testing.T) {
 		VALUES ($1, $3, $4), ($2, $3, $4)
 	`, personalTeamID, untaggedTeamID, memberUserID, now); err != nil {
 		t.Fatalf("insert member team memberships: %v", err)
-	}
-	memberTok := "member-ui-token-team-ctx-01"
-	if _, err := h.pool.Exec(ctx, `
-		INSERT INTO ui_sessions (token_hash, user_id, short_code, created_at, expires_at)
-		VALUES ($1, $2, FALSE, $3, $4)
-	`, app.SHA256Hex(memberTok), memberUserID, now, now.Add(24*time.Hour)); err != nil {
-		t.Fatalf("insert member ui_session: %v", err)
-	}
-	memberHeaders := map[string]string{"Cookie": "agora_interface=" + memberTok, "X-Agora-Interface": "1"}
-	resp, raw = rtJSON(t, h.srv, http.MethodPut, putPath, map[string]any{"context_tags": []string{"work"}}, memberHeaders)
-	if resp.StatusCode != http.StatusForbidden {
-		t.Fatalf("non-manager member PUT: status=%d body=%s, want 403", resp.StatusCode, raw)
-	}
-
-	if err := h.pool.QueryRow(ctx, `
-		INSERT INTO users (login, display_name, email, platform_admin, state, created_at)
-		VALUES ('outsider', 'Outsider', 'outsider@example.test', FALSE, 'active', $1) RETURNING id
-	`, now).Scan(&outsiderUserID); err != nil {
-		t.Fatalf("insert outsider user: %v", err)
-	}
-	outsiderTok := "outsider-ui-token-team-ctx-01"
-	if _, err := h.pool.Exec(ctx, `
-		INSERT INTO ui_sessions (token_hash, user_id, short_code, created_at, expires_at)
-		VALUES ($1, $2, FALSE, $3, $4)
-	`, app.SHA256Hex(outsiderTok), outsiderUserID, now, now.Add(24*time.Hour)); err != nil {
-		t.Fatalf("insert outsider ui_session: %v", err)
-	}
-	outsiderHeaders := map[string]string{"Cookie": "agora_interface=" + outsiderTok, "X-Agora-Interface": "1"}
-	resp, raw = rtJSON(t, h.srv, http.MethodPut, putPath, map[string]any{"context_tags": []string{"work"}}, outsiderHeaders)
-	if resp.StatusCode != http.StatusNotFound {
-		t.Fatalf("outsider PUT: status=%d body=%s, want 404", resp.StatusCode, raw)
 	}
 
 	// Create a Work-tagged project and bind workSessID to it.

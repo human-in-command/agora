@@ -18,7 +18,7 @@
 
 import { $, api, clear, errorBox, h, when } from './core.js';
 import { tn, tp } from './i18n-pure.js';
-import { nextTags, tagPills, contextLabels, contextTagLabel, cleanTags } from './context-filter-pure.js';
+import { nextTags, tagPills, contextLabels, contextTagLabel, cleanTags, unfilteredPath } from './context-filter-pure.js';
 import {
   FILTERS,
   activeMandate,
@@ -126,7 +126,8 @@ export async function loadRepositories(opts) {
     target = null;
     targetPending = false;
     mode = 'view';
-    if (wanted && wanted.id !== undefined && items.some((r) => r.id === wanted.id)) {
+    // A project's own sheet is not a list: it opens even when the filter keeps it out of it.
+    if (wanted && wanted.id !== undefined) {
       selectedId = wanted.id;
       selectedKey = null;
     } else if (wanted && wanted.key !== undefined
@@ -142,11 +143,11 @@ export async function loadRepositories(opts) {
   if (selectedKey !== null && !sheetless.some((d) => sheetlessId(d.machine, d.key) === selectedKey)) {
     selectedKey = null;
   }
-  if (selectedId !== null && !items.some((r) => r.id === selectedId)) {
-    selectedId = null;
-  }
+  // The selected project stays even when the filter keeps it out of the list (just created
+  // or retagged for the other context, or opened by its link): its sheet is read unfiltered.
   if (selectedId !== null) {
     await refreshDetail(selectedId, opts);
+    if (!detail) selectedId = null;
   } else {
     detail = null;
   }
@@ -156,8 +157,8 @@ export async function loadRepositories(opts) {
 async function refreshDetail(repoId, opts) {
   try {
     const [repoData, servicesData] = await Promise.all([
-      api('GET', `/api/v3/ui/projects/${repoId}`, undefined, opts),
-      api('GET', `/api/v3/ui/services?repository_id=${repoId}`, undefined, opts)
+      api('GET', unfilteredPath(`/api/v3/ui/projects/${repoId}`), undefined, opts),
+      api('GET', unfilteredPath(`/api/v3/ui/services?repository_id=${repoId}`), undefined, opts)
         .catch(() => ({ items: [] })),
     ]);
     detail = repoData;

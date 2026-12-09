@@ -257,8 +257,10 @@ func filterOverviewByContext(payload map[string]any, mode string, teamVisible ma
 				return c == "" || !hiddenCodes[c]
 			})
 			keptShared := keepWhere(shared, func(th map[string]any) bool { return !hiddenThreadIDs[anyInt64(th["id"])] })
+			// The team rule (`teamVisible`, shared with the Teams tab) decides when it is
+			// known; only without it does a team whose whole activity left go.
 			hadActivity := len(agents) > 0 || len(shared) > 0
-			if hadActivity && len(keptAgents) == 0 && len(keptShared) == 0 {
+			if teamVisible == nil && hadActivity && len(keptAgents) == 0 && len(keptShared) == 0 {
 				continue
 			}
 			if len(keptAgents) == len(agents) && len(keptShared) == len(shared) {

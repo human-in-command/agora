@@ -11,6 +11,7 @@
  */
 
 import { ago, api, clear, errorBox, h, tag, when } from './core.js';
+import { unfilteredPath } from './context-filter-pure.js';
 import { tn, tp } from './i18n-pure.js';
 import { machineAgents, stopByDefault, liaisonStop, liaisonChoice, creationBody, changeBody,
   availableTeams, implications, directionLabel, teamAgentOptions, teamHumanOptions, canMakeAvailable,
@@ -408,6 +409,6 @@ export function machineLentSummaryLine(machineName, availabilities) {
 export async function teamCandidates(teamId, alreadyNames, alreadyAgents) {
   const [r, people] = await Promise.all([
     api('GET', `/api/v3/ui/teams/${teamId}/agents`),
-    api('GET', '/api/v3/ui/people').catch(() => null)]);
+    api('GET', unfilteredPath('/api/v3/ui/people')).catch(() => null)]);
   return [...teamHumanOptions(people, teamId, alreadyNames), ...teamAgentOptions(r.items, alreadyAgents)];
 }

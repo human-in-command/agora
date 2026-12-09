@@ -137,8 +137,9 @@ func TestFilterOverviewByContextHiddenTeam(t *testing.T) {
 	for _, team := range p["teams"].([]map[string]any) {
 		ids = append(ids, team["id"])
 	}
-	if !reflect.DeepEqual(ids, []any{int64(3)}) {
-		t.Errorf("teams = %v, want [3] (1 lost its activity, 2 is hidden)", ids)
+	// The team rule decides: 1 stays although its activity left, 2 is hidden.
+	if !reflect.DeepEqual(ids, []any{int64(1), int64(3)}) {
+		t.Errorf("teams = %v, want [1 3]", ids)
 	}
 }
 
@@ -157,24 +158,23 @@ func TestFilterPeopleByContext(t *testing.T) {
 			{"id": int64(9), "team_id": int64(1), "team": "pro"},
 		},
 	}}
-	filterPeopleByContext(orgs, map[int64]bool{1: true, 2: false})
+	orgs[0]["teams"] = append(orgs[0]["teams"].([]map[string]any),
+		map[string]any{"id": int64(4), "name": "Général", "is_default": true, "members": []string{"me"}})
+	filterPeopleByContext(orgs, map[int64]bool{1: true, 2: false, 4: false})
 	o := orgs[0]
-	if got := len(o["teams"].([]map[string]any)); got != 1 {
-		t.Errorf("teams = %d, want 1", got)
+	teamIDs := []any{}
+	for _, team := range o["teams"].([]map[string]any) {
+		teamIDs = append(teamIDs, team["id"])
 	}
-	logins := []any{}
-	for _, m := range o["members"].([]map[string]any) {
-		logins = append(logins, m["login"])
+	// The hidden team's card leaves; the default team, which holds everyone, never does.
+	if !reflect.DeepEqual(teamIDs, []any{int64(1), int64(4)}) {
+		t.Errorf("teams = %v, want [1 4]", teamIDs)
 	}
-	// cid is only in the hidden team; dan is in no team and stays.
-	if !reflect.DeepEqual(logins, []any{"me", "ann", "bob", "dan"}) {
-		t.Errorf("members = %v", logins)
+	// Members and invitations are access management: never filtered.
+	if got := len(o["members"].([]map[string]any)); got != 5 {
+		t.Errorf("members = %d, want 5", got)
 	}
-	invs := []any{}
-	for _, inv := range o["invitations"].([]map[string]any) {
-		invs = append(invs, inv["id"])
-	}
-	if !reflect.DeepEqual(invs, []any{int64(9)}) {
-		t.Errorf("invitations = %v, want [9]", invs)
+	if got := len(o["invitations"].([]map[string]any)); got != 3 {
+		t.Errorf("invitations = %d, want 3", got)
 	}
 }

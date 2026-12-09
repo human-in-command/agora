@@ -136,6 +136,10 @@ test('people.js removes agent-lending UI and wires 2-tab progressive disclosure 
   assert.match(js, /\/api\/v3\/ui\/teams\/\$\{team\.id\}/);
   // Teams carry no context pill or setting; the server filters them (agora#111).
   assert.doesNotMatch(js, /filterOrgByContext|formatHiddenPeopleNote|context-tags|tagPills|rp-ctx-tags/);
+  // Members, invitations, leaving and inviting read everything; only team cards follow the filter.
+  assert.match(js, /unfilteredPath\('\/api\/v3\/ui\/people'\)/);
+  const layouts = readFileSync(STATIC + 'js/layouts.js', 'utf8');
+  assert.match(layouts, /unfilteredPath\('\/api\/v3\/ui\/people'\)/);
   assert.match(js, /agora:context-filter/);
   assert.doesNotMatch(js, /people\.none_f/);
 });

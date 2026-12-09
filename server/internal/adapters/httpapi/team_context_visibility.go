@@ -38,7 +38,8 @@ func (rt *Router) teamsVisibleUnder(ctx context.Context, userID int64, teamIDs [
 	} else {
 		return out
 	}
-	contexts := rt.loadThreadContexts(ctx, userID, tids)
+	idx := rt.loadProjectIndex(ctx, userID)
+	contexts := rt.loadThreadContextsWith(ctx, userID, tids, idx)
 
 	availOf := make(map[int64][][]string)
 	if rows, err := rt.deps.DB.Query(ctx, `
@@ -48,7 +49,6 @@ func (rt *Router) teamsVisibleUnder(ctx context.Context, userID int64, teamIDs [
 		JOIN machines m ON m.id = a.machine_id
 		WHERE av.team_id = ANY($1::bigint[]) AND m.owner_user_id = $2
 	`, teamIDs, userID); err == nil {
-		idx := rt.loadProjectIndex(ctx, userID)
 		for rows.Next() {
 			var team, machineID int64
 			var repo string
@@ -76,59 +76,28 @@ func (rt *Router) teamsVisibleUnder(ctx context.Context, userID int64, teamIDs [
 	return out
 }
 
-// filterPeopleByContext drops from each organization of a /ui/people payload the teams hidden
-// under the filter, the invitations to them, and the members who belong only to hidden
-// teams (the user always stays). No-op without a filter.
+// filterPeopleByContext drops from each organization of a /ui/people payload the cards of
+// the teams hidden under the filter. The default team, which holds everyone, always stays;
+// members and invitations are access management and are never filtered. No-op without a
+// filter.
 func filterPeopleByContext(orgs []map[string]any, teamVisible map[int64]bool) {
 	if teamVisible == nil {
 		return
 	}
 	for _, o := range orgs {
-		teams, _ := o["teams"].([]map[string]any)
-		inVisible := make(map[string]bool)
-		inHidden := make(map[string]bool)
-		hiddenNames := make(map[string]bool)
-		kept := make([]map[string]any, 0, len(teams))
-		for _, t := range teams {
-			id := anyInt64(t["id"])
-			visible, known := teamVisible[id]
-			members := stringList(t["members"])
-			if !known || visible {
-				kept = append(kept, t)
-				for _, lg := range members {
-					inVisible[lg] = true
-				}
-				continue
-			}
-			if n, _ := t["name"].(string); n != "" {
-				hiddenNames[n] = true
-			}
-			for _, lg := range members {
-				inHidden[lg] = true
-			}
-		}
-		if len(kept) == len(teams) {
+		teams, ok := o["teams"].([]map[string]any)
+		if !ok {
 			continue
 		}
-		o["teams"] = kept
-		if members, ok := o["members"].([]map[string]any); ok {
-			o["members"] = keepWhere(members, func(m map[string]any) bool {
-				if me, _ := m["is_me"].(bool); me {
-					return true
-				}
-				lg, _ := m["login"].(string)
-				return !inHidden[lg] || inVisible[lg]
-			})
-		}
-		if invs, ok := o["invitations"].([]map[string]any); ok {
-			o["invitations"] = keepWhere(invs, func(inv map[string]any) bool {
-				if !isNilValue(inv["team_id"]) {
-					v, known := teamVisible[anyInt64(inv["team_id"])]
-					return !known || v
-				}
-				name, _ := inv["team"].(string)
-				return name == "" || !hiddenNames[name]
-			})
+		kept := keepWhere(teams, func(t map[string]any) bool {
+			if def, _ := t["is_default"].(bool); def {
+				return true
+			}
+			v, known := teamVisible[anyInt64(t["id"])]
+			return !known || v
+		})
+		if len(kept) != len(teams) {
+			o["teams"] = kept
 		}
 	}
 }

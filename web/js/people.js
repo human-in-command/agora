@@ -16,6 +16,8 @@
 
 import { $, api, call, clear, errorBox, h, navigate, tag, when } from './core.js';
 import { stamp } from './state.js';
+import { isFiltering, unfilteredPath } from './context-filter-pure.js';
+import { currentContextFilter } from './context-filter.js';
 import { openNewThread } from './participant-picker.js';
 import { defaultOrganization, missedTick } from './core-pure.js';
 import { CODE_MAX, codeMatches } from './logins-pure.js';
@@ -51,6 +53,7 @@ let openDrawer = null;       // null | 'new-team' | 'invite'
 let managingTeamId = null;   // team id currently expanded for Level 2 management
 let showsCode = null;        // { org, code, lien, role, label, email, expires_at, autoCopied }
 let lastPayload = null;      // last GET /api/v3/ui/people payload for instant local UI toggles
+let shownTeamIds = null;     // org id -> Set of team ids the filtered read kept; null without a filter
 const recentInviteLinks = new Map(); // invitation id -> one-time link created in this session
 
 let menuDismissBound = false;
@@ -88,14 +91,23 @@ function ensureMenuDismissListeners() {
 export async function loadPeople(opts) {
   const el = $('#view-personnes');
   let v;
+  let scoped = null;
   try {
-    v = await api('GET', '/api/v3/ui/people', undefined, opts);
+    // Members, invitations, leaving and inviting are access management: never filtered. Under
+    // a filter, a second read gives the team cards the server keeps (agora#111).
+    [v, scoped] = await Promise.all([
+      api('GET', unfilteredPath('/api/v3/ui/people'), undefined, opts),
+      isFiltering(currentContextFilter()) ? api('GET', '/api/v3/ui/people', undefined, opts) : null,
+    ]);
   } catch (e) {
     if (missedTick(e)) return; // a missed tick: the view stays, the next one starts again
     if (e.status !== 401) clear(el).appendChild(errorBox(e));
     return;
   }
   lastPayload = v;
+  shownTeamIds = scoped
+    ? new Map((scoped.organizations || []).map((o) => [o.id, new Set((o.teams || []).map((team) => team.id))]))
+    : null;
   renderPeople(v);
 }
 
@@ -103,11 +115,18 @@ function rerenderLocal() {
   if (lastPayload) renderPeople(lastPayload);
 }
 
+/** The organization as the Teams tab shows it: only the team cards the filtered read kept. */
+function withShownTeams(o) {
+  const kept = shownTeamIds && shownTeamIds.get(o.id);
+  if (!kept) return o;
+  return { ...o, teams: (o.teams || []).filter((team) => kept.has(team.id)) };
+}
+
 function renderPeople(v) {
   ensureMenuDismissListeners();
   const el = $('#view-personnes');
-  // The Work / Personal filter applies on the server: teams follow their threads and
-  // availabilities, and the members and invitations of hidden teams leave with them.
+  // The Work / Personal filter applies on the server and only to the team cards; members
+  // and invitations are access management and stay whole.
   const mine = (v.organizations || []).filter((o) => o.my_role);
   const others = (v.organizations || []).filter((o) => !o.my_role);
   if (!mine.some((o) => o.id === chosen)) {
@@ -120,7 +139,7 @@ function renderPeople(v) {
     openDrawer = null;
     managingTeamId = null;
   }
-  if (org && managingTeamId != null && !(org.teams || []).some((team) => team.id === managingTeamId)) {
+  if (org && managingTeamId != null && !(withShownTeams(org).teams || []).some((team) => team.id === managingTeamId)) {
     managingTeamId = null;
   }
   activeTab = normalizePeopleTab(activeTab);
@@ -130,7 +149,7 @@ function renderPeople(v) {
   if (mine.length > 1) {
     el.appendChild(h('div', { class: 'filters pp-orgs', role: 'group', 'aria-label': tp('people.org_aria') },
       mine.map((o) => {
-        const tabOrg = o;
+        const tabOrg = withShownTeams(o);
         return h('button', {
           class: `chip pp-org-tab${o.id === chosen ? ' on' : ''}`,
           type: 'button',
@@ -155,7 +174,8 @@ function renderPeople(v) {
 }
 
 function organisationView(o, v) {
-  const stats = orgSummaryStats(o);
+  const shown = withShownTeams(o);
+  const stats = orgSummaryStats(shown);
   const drawer = o.can_manage && openDrawer === 'new-team'
     ? newTeamDrawer(o)
     : o.can_manage && openDrawer === 'invite'
@@ -164,7 +184,7 @@ function organisationView(o, v) {
 
   const panel = activeTab === 'members'
     ? membersTabView(o)
-    : teamsTabView(o, v.me);
+    : teamsTabView(shown, v.me);
 
   return h('div', { class: 'pp-org' },
     organisationHeader(o, stats),
