@@ -1561,10 +1561,21 @@ func parseWakeupWeekdays(raw string) (string, map[int]bool, *Refusal) {
 		"6": 6, "sat": 6, "saturday": 6, "sam": 6, "samedi": 6,
 		"7": 7, "sun": 7, "sunday": 7, "dim": 7, "dimanche": 7,
 	}
+	groups := map[string][]int{
+		"weekdays": {1, 2, 3, 4, 5},
+		"weekend":  {6, 7},
+		"daily":    {1, 2, 3, 4, 5, 6, 7},
+	}
 	allowed := make(map[int]bool)
 	for _, token := range strings.Split(raw, ",") {
 		t := strings.TrimSpace(strings.ToLower(token))
 		if t == "" {
+			continue
+		}
+		if days, ok := groups[t]; ok {
+			for _, d := range days {
+				allowed[d] = true
+			}
 			continue
 		}
 		d, ok := nameToDay[t]
@@ -1572,7 +1583,7 @@ func parseWakeupWeekdays(raw string) (string, map[int]bool, *Refusal) {
 			return "", nil, InvalidInput(
 				apiv3.CodeInvalidField,
 				fmt.Sprintf("Unknown weekday %q in 'every'.", token),
-				"Use comma-separated weekdays such as 'mon,thu' or 'lun,jeu'.",
+				"Use comma-separated weekdays such as 'mon,thu', or 'weekdays', 'weekend', 'daily'.",
 				apiv3.FieldProblem{Name: "every", Problem: "contains an unknown weekday"},
 			)
 		}

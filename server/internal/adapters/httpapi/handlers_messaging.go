@@ -2143,13 +2143,38 @@ type wakeupPresentation struct {
 	Cadence       string
 }
 
+// formatWakeupClockLabel writes a wake-up date in Paris time: the time alone
+// today, the day otherwise, with the year when it is not the current one.
 func formatWakeupClockLabel(t, now time.Time) string {
 	tl := t.In(wakeupDisplayLoc)
 	nl := now.In(wakeupDisplayLoc)
 	if tl.Year() == nl.Year() && tl.YearDay() == nl.YearDay() {
 		return tl.Format("15:04")
 	}
+	if tl.Year() != nl.Year() {
+		return tl.Format("02/01/2006 15:04")
+	}
 	return tl.Format("02/01 15:04")
+}
+
+// wakeupDaysLabel names the days of a recurring wake-up after "every".
+func wakeupDaysLabel(set map[time.Weekday]bool) string {
+	weekend := set[time.Saturday] && set[time.Sunday]
+	switch {
+	case len(set) == 7:
+		return "day"
+	case len(set) == 5 && !set[time.Saturday] && !set[time.Sunday]:
+		return "weekday (Mon-Fri)"
+	case len(set) == 2 && weekend:
+		return "Sat and Sun"
+	}
+	var names []string
+	for i := 1; i <= 7; i++ {
+		if d := time.Weekday(i % 7); set[d] {
+			names = append(names, d.String()[:3])
+		}
+	}
+	return strings.Join(names, ", ")
 }
 
 func formatWakeupInterval(seconds int) string {
@@ -2270,14 +2295,14 @@ func buildWakeupPresentation(now, firstAt, endsAt time.Time, intervalSec *int, d
 			occ = "occurrences"
 		}
 		cadence = fmt.Sprintf("every %s at %s, until %s (at most %d %s)",
-			daysTrim, firstAt.In(wakeupDisplayLoc).Format("15:04"), endLabel, maxTimes, occ)
+			wakeupDaysLabel(wdSet), firstAt.In(wakeupDisplayLoc).Format("15:04"), endLabel, maxTimes, occ)
 	default:
 		fl := firstAt.In(wakeupDisplayLoc)
 		nl := now.In(wakeupDisplayLoc)
 		if fl.Year() == nl.Year() && fl.YearDay() == nl.YearDay() {
 			cadence = "once, at " + fl.Format("15:04")
 		} else {
-			cadence = "once, on " + fl.Format("02/01 15:04")
+			cadence = "once, on " + firstLabel
 		}
 	}
 
