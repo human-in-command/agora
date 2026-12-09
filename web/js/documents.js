@@ -464,13 +464,15 @@ async function fileLines(tid, lines) {
 // The unfolded cards ("+ N others"): a display state per thread, which survives the poll
 // (the card only redraws if its fingerprint changes, and is taken back as is when it does).
 const expanding = new Set();
+// the threads whose "Filed (N)" fold is open (folded by default)
+const filedExpanding = new Set();
 
 /**
  * Places, replaces or removes the documents card of the rail: on top "For you" (the
  * documents for the human that they have not filed: new, opened, modified, to decide), the 5
  * most recent, "+ N others" unfolding, "Nothing is waiting for you" if none; the "N new"
- * pill; a ✓ per line and "File all". At the bottom, folded: "Agent notes (N)" and "Filed
- * (N)" (filed by them or automatically, and archived for everyone). Files are no longer
+ * pill; a ✓ per line and "File all". At the bottom, folded: "Filed (N)" (filed by them or
+ * automatically, and archived for everyone), then "Documents (N)". Files are no longer
  * there: "Attachments (N)" is a separate line under the card (`poserPiecesJointes`), which
  * opens the grid of the layer, even in a thread without a document. Nothing if the thread
  * has neither document nor file. `sig`, the card fingerprint, only makes the DOM change when
@@ -505,9 +507,10 @@ export function setDocuments(rail, tid, docList, attachments, decks) {
   }
   const back = feedback.get(tid) || null;
   const expanded = expanding.has(tid);
+  const filedOpen = filedExpanding.has(tid);
   const sig = [cardSignature(lines), lines.map((l) => (summaries.get(l.cle) || {}).total || 0).join(','),
     lines.map((l) => whatsNewLabel(l.news)).join(','),
-    expanded ? '1' : '0', totalDocs, nbFiles, back ? back.cle : ''].join('|');
+    expanded ? '1' : '0', filedOpen ? 'f1' : 'f0', cl.ranges.length, totalDocs, nbFiles, back ? back.cle : ''].join('|');
   const attachmentOld = $('.thread-attachment', rail);
   if (attachmentOld) attachmentOld.remove();
   const old = $('.thread-docs', rail);
@@ -535,6 +538,17 @@ export function setDocuments(rail, tid, docList, attachments, decks) {
       pinIcon(true, 12),
       h('span', { text: tp('docs.card_pinned', { n: cl.epingles.length }) })),
     cl.epingles.map((l) => line(l, 'epingle'))) : null;
+  // Filing takes a document out of "For you", never out of the thread's card (#132): the
+  // filed ones (and those archived for everyone) stay at the bottom, folded.
+  const filedFold = cl.ranges.length ? h('div', { class: 'doc-sec-filed', role: 'region', 'aria-label': tp('docs.card_filed', { n: cl.ranges.length }) },
+    h('button', { class: 'doc-others doc-filed-toggle', type: 'button', 'aria-expanded': String(filedOpen),
+      title: filedOpen ? tp('docs.collapse_list') : tp('docs.card_filed_tip'),
+      text: `${filedOpen ? '▾' : '▸'} ${tp('docs.card_filed', { n: cl.ranges.length })}`,
+      onclick: () => {
+        if (filedExpanding.has(tid)) filedExpanding.delete(tid); else filedExpanding.add(tid);
+        setDocuments(rail, tid, docList, attachments, decks);
+      } }),
+    filedOpen ? cl.ranges.map((l) => line(l, 'range')) : null) : null;
   const btnDocs = lines.length ? h('button', { class: 'doc-footer-btn', type: 'button',
     title: tp('docs.open_all_tip'),
     onclick: () => openDocumentsScreen(tid, 'docs') },
@@ -563,6 +577,7 @@ export function setDocuments(rail, tid, docList, attachments, decks) {
         if (expanding.has(tid)) expanding.delete(tid); else expanding.add(tid);
         setDocuments(rail, tid, docList, attachments, decks);
       } }) : null,
+    filedFold,
     (btnDocs || attachmentBtn) ? h('div', { class: `doc-footer-duo${!cl.epingles.length && !shown.length && !back ? ' alone' : ''}` }, btnDocs, attachmentBtn) : null);
   if (old) old.replaceWith(block);
   else rail.insertBefore(block, $('.thread-people', rail));
