@@ -1098,6 +1098,27 @@ func (r *OrchestrationRepo) UpdateDeliveryHeartbeat(ctx context.Context, session
 	return nil
 }
 
+// HasOtherDeliveryClaimSince implements ports.ConnectorDeliveryParityRepository.
+// deliverer_at moves at every claim, including one that renews an older claim.
+func (r *OrchestrationRepo) HasOtherDeliveryClaimSince(ctx context.Context, machineID int64, since time.Time, known []int64) (bool, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	var found bool
+	err := q.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1
+			FROM session_deliverers sd
+			JOIN sessions s ON s.id = sd.session_id
+			WHERE sd.machine_id = $1 AND sd.deliverer = 'connector'
+			  AND s.ended_at IS NULL AND s.deliverer_at > $2
+			  AND NOT (s.id = ANY($3::bigint[]))
+		)
+	`, machineID, since, known).Scan(&found)
+	if err != nil {
+		return false, fmt.Errorf("check delivery claims of machine %d: %w", machineID, err)
+	}
+	return found, nil
+}
+
 // UpdateDeliveryBlockageOnly updates delivery_blocked/delivery_blocked_at without
 // refreshing last_seen_at or session_deliverers.heartbeat_at (used when listening=false).
 func (r *OrchestrationRepo) UpdateDeliveryBlockageOnly(ctx context.Context, sessionID int64, blocked string, now time.Time) error {

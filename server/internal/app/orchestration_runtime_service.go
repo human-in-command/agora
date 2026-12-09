@@ -542,7 +542,24 @@ func (s *OrchestrationService) WaitConnectorDelivery(
 	}
 	defer func() { _ = sub.Close() }()
 
-	// Re-check after subscribing to close the race window.
+	// Re-check after subscribing to close the race window: a session claimed
+	// since this request arrived, then the messages of the listed ones.
+	if parityRepo != nil {
+		claimed, err := parityRepo.HasOtherDeliveryClaimSince(ctx, actor.MachineID, now, validSessionIDList)
+		if err != nil {
+			return ConnectorDeliveryWaitResult{}, err
+		}
+		if claimed {
+			return ConnectorDeliveryWaitResult{
+				Sessions:   []ConnectorWaitSessionPage{},
+				Rejected:   rejected,
+				Actions:    []domain.Action{},
+				Woken:      true,
+				ToReread:   true,
+				ServerTime: s.clock.Now().UTC(),
+			}, nil
+		}
+	}
 	pages, hasItems, err = collect()
 	if err != nil {
 		return ConnectorDeliveryWaitResult{}, err

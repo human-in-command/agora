@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -328,46 +329,34 @@ func TestWave3Lot3C_ConnectorWaitAndAcksParity(t *testing.T) {
 		t.Fatalf("listening=false refreshed heartbeat_at: got %v, want %v", gotHB, oldHB)
 	}
 
-	// 2. Early wake with to_reread: true when another session is claimed during long-poll.
-	type waitChRes struct {
-		status int
-		raw    []byte
-	}
-	wCh := make(chan waitChRes, 1)
-	go func() {
-		resp, raw := rtJSON(t, h.srv, http.MethodPost, "/api/v3/connector/wait", map[string]any{
-			"wait": 5,
-			"sessions": []map[string]any{
-				{"session_id": s1, "listening": true},
-			},
-		}, h.machHeaders)
-		wCh <- waitChRes{status: resp.StatusCode, raw: raw}
-	}()
-	time.Sleep(150 * time.Millisecond)
-
-	// Claim s2 on the same machine -> should immediately wake s1's wait with to_reread: true.
-	c2Resp, c2Raw := rtJSON(t, h.srv, http.MethodPost, fmt.Sprintf("/api/v3/connector/sessions/%d/delivery", s2), map[string]any{
-		"deliverer": "connector",
-	}, h.machHeaders)
-	mustStatus(t, c2Resp, c2Raw, http.StatusOK)
-
-	select {
-	case wr := <-wCh:
-		if wr.status != http.StatusOK {
-			t.Fatalf("wait status=%d body=%s", wr.status, string(wr.raw))
+	// 2. Early wake with to_reread: true when another session is claimed, whether
+	// just before the long poll subscribes or once it has.
+	for _, at := range []struct {
+		name string
+		hook *atomic.Pointer[func()]
+	}{{"before the subscription", &h.bus.beforeSubscribe}, {"after the subscription", &h.bus.afterSubscribe}} {
+		claim := func() {
+			h.clk.Advance(time.Second) // the claim follows the request
+			if _, err := h.orch.ClaimSessionDelivery(ctx, h.machineActor(), s2, "connector"); err != nil {
+				t.Errorf("claim s2 %s: %v", at.name, err)
+			}
 		}
+		at.hook.Store(&claim)
+		resp, raw := rtJSON(t, h.srv, http.MethodPost, "/api/v3/connector/wait", map[string]any{
+			"wait":     5,
+			"sessions": []map[string]any{{"session_id": s1, "listening": true}},
+		}, h.machHeaders)
+		mustStatus(t, resp, raw, http.StatusOK)
 		var out struct {
 			ToReread bool `json:"to_reread"`
 			Woken    bool `json:"woken"`
 		}
-		if err := json.Unmarshal(wr.raw, &out); err != nil {
+		if err := json.Unmarshal(raw, &out); err != nil {
 			t.Fatalf("decode early wake: %v", err)
 		}
 		if !out.ToReread || !out.Woken {
-			t.Fatalf("expected to_reread=true and woken=true on delivery.claimed, got %s", string(wr.raw))
+			t.Fatalf("claim %s: expected to_reread=true and woken=true, got %s", at.name, raw)
 		}
-	case <-time.After(3 * time.Second):
-		t.Fatal("connector wait did not wake early on delivery.claimed")
 	}
 
 	// 3. POST /api/v3/connector/acks: reject future_cursor and deduplicate duplicate acks.

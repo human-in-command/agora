@@ -63,20 +63,6 @@ func WithReconnectBackoff(initial, maxDelay time.Duration) EventBusOption {
 	}
 }
 
-type pubsubOp int
-
-const (
-	opSubscribe pubsubOp = iota
-	opUnsubscribe
-)
-
-type pubsubCmd struct {
-	op       pubsubOp
-	channels []string
-	ctx      context.Context
-	done     chan error
-}
-
 // EventBus implements ports.EventBus for the Cluster profile using Valkey
 // Pub/Sub on `<channelPrefix><channel>` (default `chan:*`). Subscriptions are
 // multiplexed over a single dedicated Valkey connection with automatic
@@ -97,8 +83,10 @@ type EventBus struct {
 	subsByChan map[string]map[*subscription]struct{}
 	allSubs    map[*subscription]struct{}
 
-	cmdCh chan pubsubCmd
-	wg    sync.WaitGroup
+	// syncCh asks the listener goroutine to bring the connection in line
+	// with subsByChan and to answer once it is.
+	syncCh chan chan error
+	wg     sync.WaitGroup
 }
 
 // Compile-time check that *EventBus implements ports.EventBus.
@@ -119,7 +107,7 @@ func NewEventBus(client vk.Client, opts ...EventBusOption) *EventBus {
 		rootCancel:     rootCancel,
 		subsByChan:     make(map[string]map[*subscription]struct{}),
 		allSubs:        make(map[*subscription]struct{}),
-		cmdCh:          make(chan pubsubCmd, 64),
+		syncCh:         make(chan chan error, 64),
 	}
 	for _, opt := range opts {
 		if opt != nil {
@@ -159,7 +147,7 @@ func (b *EventBus) Publish(ctx context.Context, channel string, event ports.Even
 }
 
 // Subscribe registers a subscription for one or more channels and waits until
-// Valkey confirms SUBSCRIBE for any newly tracked channels.
+// Valkey confirms SUBSCRIBE for all of them.
 func (b *EventBus) Subscribe(ctx context.Context, channels ...string) (ports.Subscription, error) {
 	if b == nil || b.client == nil {
 		return nil, fmt.Errorf("valkey eventbus: nil client")
@@ -197,32 +185,34 @@ func (b *EventBus) Subscribe(ctx context.Context, channels ...string) (ports.Sub
 		go b.runLoop()
 	}
 
-	var toSub []string
 	for _, ch := range unique {
 		set := b.subsByChan[ch]
 		if set == nil {
 			set = make(map[*subscription]struct{})
 			b.subsByChan[ch] = set
-			toSub = append(toSub, ch)
 		}
 		set[sub] = struct{}{}
 	}
 	b.allSubs[sub] = struct{}{}
 	b.mu.Unlock()
 
-	if len(toSub) > 0 {
-		if err := b.sendCmd(ctx, opSubscribe, toSub); err != nil {
-			_ = sub.Close()
-			return nil, err
-		}
-	} else if err := ctx.Err(); err != nil {
-		_ = sub.Close()
+	// Wait even when the channel already has a subscriber: its own SUBSCRIBE may
+	// still be on its way.
+	if err := b.sync(ctx); err != nil {
+		_ = sub.Close() // clean up registration on failed subscribe
 		return nil, err
 	}
 
-	sub.stopCtx = context.AfterFunc(ctx, func() {
+	stop := context.AfterFunc(ctx, func() {
 		_ = sub.Close()
 	})
+	b.mu.Lock()
+	if sub.closed { // connection lost since the sync
+		stop()
+	} else {
+		sub.stopCtx = stop
+	}
+	b.mu.Unlock()
 	return sub, nil
 }
 
@@ -240,15 +230,7 @@ func (b *EventBus) Close() error {
 		return nil
 	}
 	b.closed = true
-	subs := make([]*subscription, 0, len(b.allSubs))
-	for s := range b.allSubs {
-		subs = append(subs, s)
-	}
-	b.subsByChan = make(map[string]map[*subscription]struct{})
-	b.allSubs = make(map[*subscription]struct{})
-	for _, s := range subs {
-		s.closeLocked()
-	}
+	b.closeAllLocked()
 	b.mu.Unlock()
 
 	b.rootCancel()
@@ -256,16 +238,11 @@ func (b *EventBus) Close() error {
 	return nil
 }
 
-func (b *EventBus) sendCmd(ctx context.Context, op pubsubOp, channels []string) error {
-	cmd := pubsubCmd{
-		op:       op,
-		channels: channels,
-		ctx:      ctx,
-		done:     make(chan error, 1),
-	}
-
+// sync waits until the dedicated connection listens to every subscribed channel.
+func (b *EventBus) sync(ctx context.Context) error {
+	done := make(chan error, 1)
 	select {
-	case b.cmdCh <- cmd:
+	case b.syncCh <- done:
 	case <-ctx.Done():
 		return ctx.Err()
 	case <-b.rootCtx.Done():
@@ -273,7 +250,7 @@ func (b *EventBus) sendCmd(ctx context.Context, op pubsubOp, channels []string) 
 	}
 
 	select {
-	case err := <-cmd.done:
+	case err := <-done:
 		return err
 	case <-ctx.Done():
 		return ctx.Err()
@@ -282,14 +259,39 @@ func (b *EventBus) sendCmd(ctx context.Context, op pubsubOp, channels []string) 
 	}
 }
 
-func (b *EventBus) activeChannels() []string {
+// channelDiff compares the channels the connection listens to with the
+// subscribed ones.
+func (b *EventBus) channelDiff(listening map[string]struct{}) (missing, extra []string) {
 	b.mu.RLock()
 	defer b.mu.RUnlock()
-	out := make([]string, 0, len(b.subsByChan))
 	for ch := range b.subsByChan {
-		out = append(out, ch)
+		if _, ok := listening[ch]; !ok {
+			missing = append(missing, ch)
+		}
 	}
-	return out
+	for ch := range listening {
+		if _, ok := b.subsByChan[ch]; !ok {
+			extra = append(extra, ch)
+		}
+	}
+	return missing, extra
+}
+
+// closeAllLocked closes every subscription. Caller must hold b.mu.
+func (b *EventBus) closeAllLocked() {
+	for s := range b.allSubs {
+		s.closeLocked()
+	}
+	b.subsByChan = make(map[string]map[*subscription]struct{})
+	b.allSubs = make(map[*subscription]struct{})
+}
+
+// connectionLost closes every subscription: events published until the
+// connection is back are lost, so each waiter must read durable state again.
+func (b *EventBus) connectionLost() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.closeAllLocked()
 }
 
 func (b *EventBus) dispatch(vkChannel string, payload []byte) {
@@ -323,7 +325,7 @@ func (b *EventBus) runLoop() {
 	attempt := 0
 	for {
 		if b.rootCtx.Err() != nil {
-			b.failPendingCmds(fmt.Errorf("valkey eventbus: closed"))
+			b.failPendingSyncs(fmt.Errorf("valkey eventbus: closed"))
 			return
 		}
 
@@ -344,72 +346,84 @@ func (b *EventBus) runLoop() {
 			},
 		})
 
-		// Re-subscribe any currently active channels (e.g., after reconnect).
-		active := b.activeChannels()
-		if len(active) > 0 {
-			if err := b.execSubscribe(dc, active, subAckCh, errCh); err != nil {
-				dc.SetPubSubHooks(vk.PubSubHooks{})
-				cancel()
-				if b.rootCtx.Err() != nil {
-					b.failPendingCmds(fmt.Errorf("valkey eventbus: closed"))
-					return
-				}
-				delay := backoffDelay(attempt, b.initialBackoff, b.maxBackoff)
-				attempt++
-				if !sleepContext(b.rootCtx, delay) {
-					b.failPendingCmds(fmt.Errorf("valkey eventbus: closed"))
-					return
-				}
-				continue
+		// Subscribe the channels already waiting before serving.
+		listening := make(map[string]struct{})
+		if err := b.syncChannels(dc, listening, subAckCh, errCh); err != nil {
+			dc.SetPubSubHooks(vk.PubSubHooks{})
+			cancel()
+			if b.rootCtx.Err() != nil {
+				b.failPendingSyncs(fmt.Errorf("valkey eventbus: closed"))
+				return
 			}
+			delay := backoffDelay(attempt, b.initialBackoff, b.maxBackoff)
+			attempt++
+			if !sleepContext(b.rootCtx, delay) {
+				b.failPendingSyncs(fmt.Errorf("valkey eventbus: closed"))
+				return
+			}
+			continue
 		}
 
 		attempt = 0
-		disconnected := b.serveDedicated(dc, subAckCh, errCh)
+		disconnected := b.serveDedicated(dc, listening, subAckCh, errCh)
 
 		dc.SetPubSubHooks(vk.PubSubHooks{})
 		cancel()
 
 		if !disconnected || b.rootCtx.Err() != nil {
-			b.failPendingCmds(fmt.Errorf("valkey eventbus: closed"))
+			b.failPendingSyncs(fmt.Errorf("valkey eventbus: closed"))
 			return
 		}
+		b.connectionLost()
 
 		delay := backoffDelay(attempt, b.initialBackoff, b.maxBackoff)
 		attempt++
 		if !sleepContext(b.rootCtx, delay) {
-			b.failPendingCmds(fmt.Errorf("valkey eventbus: closed"))
+			b.failPendingSyncs(fmt.Errorf("valkey eventbus: closed"))
 			return
 		}
 	}
 }
 
-func (b *EventBus) serveDedicated(dc vk.DedicatedClient, subAckCh <-chan string, errCh <-chan error) (disconnected bool) {
+func (b *EventBus) serveDedicated(dc vk.DedicatedClient, listening map[string]struct{}, subAckCh <-chan string, errCh <-chan error) (disconnected bool) {
 	for {
 		select {
 		case <-b.rootCtx.Done():
 			return false
 		case <-errCh:
 			return true
-		case cmd := <-b.cmdCh:
-			if cmd.ctx != nil && cmd.ctx.Err() != nil {
-				cmd.done <- cmd.ctx.Err()
-				continue
-			}
-			var err error
-			switch cmd.op {
-			case opSubscribe:
-				err = b.execSubscribe(dc, cmd.channels, subAckCh, errCh)
-			case opUnsubscribe:
-				vkChans := b.prefixChannels(cmd.channels)
-				err = dc.Do(b.rootCtx, dc.B().Unsubscribe().Channel(vkChans...).Build()).Error()
-			}
-			cmd.done <- err
+		case done := <-b.syncCh:
+			err := b.syncChannels(dc, listening, subAckCh, errCh)
+			done <- err
 			if err != nil {
 				return true
 			}
 		}
 	}
+}
+
+// syncChannels is the only place that issues SUBSCRIBE and UNSUBSCRIBE, always
+// from the listener goroutine and from the subscriptions as they are now: the
+// two can never be applied in the wrong order.
+func (b *EventBus) syncChannels(dc vk.DedicatedClient, listening map[string]struct{}, subAckCh <-chan string, errCh <-chan error) error {
+	missing, extra := b.channelDiff(listening)
+	if len(missing) > 0 {
+		if err := b.execSubscribe(dc, missing, subAckCh, errCh); err != nil {
+			return err
+		}
+		for _, ch := range missing {
+			listening[ch] = struct{}{}
+		}
+	}
+	if len(extra) > 0 {
+		if err := dc.Do(b.rootCtx, dc.B().Unsubscribe().Channel(b.prefixChannels(extra)...).Build()).Error(); err != nil {
+			return fmt.Errorf("valkey eventbus: unsubscribe: %w", err)
+		}
+		for _, ch := range extra {
+			delete(listening, ch)
+		}
+	}
+	return nil
 }
 
 func (b *EventBus) execSubscribe(dc vk.DedicatedClient, channels []string, subAckCh <-chan string, errCh <-chan error) error {
@@ -451,11 +465,11 @@ func (b *EventBus) prefixChannels(channels []string) []string {
 	return out
 }
 
-func (b *EventBus) failPendingCmds(err error) {
+func (b *EventBus) failPendingSyncs(err error) {
 	for {
 		select {
-		case cmd := <-b.cmdCh:
-			cmd.done <- err
+		case done := <-b.syncCh:
+			done <- err
 		default:
 			return
 		}
@@ -488,27 +502,22 @@ func (s *subscription) Close() error {
 	s.closeLocked()
 	delete(b.allSubs, s)
 
-	var toUnsub []string
 	for _, ch := range s.channels {
 		if set, ok := b.subsByChan[ch]; ok {
 			delete(set, s)
 			if len(set) == 0 {
 				delete(b.subsByChan, ch)
-				toUnsub = append(toUnsub, ch)
 			}
 		}
 	}
 	busClosed := b.closed
 	b.mu.Unlock()
 
-	if len(toUnsub) > 0 && !busClosed {
-		cmd := pubsubCmd{
-			op:       opUnsubscribe,
-			channels: toUnsub,
-			done:     make(chan error, 1),
-		}
+	if !busClosed {
+		// Never block: a dropped request is made up for by the next one, which
+		// reads the subscribed channels afresh.
 		select {
-		case b.cmdCh <- cmd:
+		case b.syncCh <- make(chan error, 1):
 		default:
 		}
 	}

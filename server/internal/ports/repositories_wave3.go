@@ -87,6 +87,9 @@ type ConnectorDeliveryParityRepository interface {
 	UpdateDeliveryBlockageOnly(ctx context.Context, sessionID int64, blocked string, now time.Time) error
 	GetMaxDeliveryIDs(ctx context.Context) (maxMsgID int64, maxBCID int64, err error)
 	GetSessionSuccessorID(ctx context.Context, sessionID int64) (*int64, error)
+	// HasOtherDeliveryClaimSince reports whether the connector of the machine
+	// claimed, after since, an open session that is not in known.
+	HasOtherDeliveryClaimSince(ctx context.Context, machineID int64, since time.Time, known []int64) (bool, error)
 }
 
 // CompactionLifecycleRepository supports auto-observing manual compaction completion
