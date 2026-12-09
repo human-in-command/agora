@@ -135,7 +135,7 @@ function manualOnlyButton(c, msg) {
   return b;
 }
 
-/** Suspend or resume an account ("Suspend" / "Suspended"): Agora then never uses it. */
+/** Suspend or resume the account's provider ("Suspend Claude" / "Claude suspended"). */
 function suspendButton(c, msg) {
   const m = accountSuspendToggle(c);
   const b = h('button', {

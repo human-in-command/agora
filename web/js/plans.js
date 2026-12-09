@@ -37,7 +37,7 @@ import { REQUEST_HIST_MIN, SINCE_HIST_MIN, AGG_WEEK, WEEK_MIN, SLICES_WEEK,
          usageGap, blockState, shownWindows, shortWindow, tokensByProvider,
          weekMarkers, windowSerie, prevails, mainScope, normalizeScope, scopeLabel,
          readPlansFolded, writePlansFolded, weeklyTokenTotal, isBackupProvider,
-         isManualOnlyProvider, isSuspendedProvider, openRouterRequests, longestQuota, mostCriticalQuota,
+         isManualOnlyProvider, isSuspendedProvider, ribbonKeepsAccount, bareSuspendedEntry, openRouterRequests, longestQuota, mostCriticalQuota,
          levelTier, orderProvidersByImportance } from './plan-metering.js';
 import { shortDueDate, nextDelivery, COGNITIVE_TIERS, formatLevelCandidateReason,
          TOOL_OF_PROVIDER } from './model-selection-pure.js';
@@ -635,6 +635,8 @@ function renderCard(item, expanded, onToggle) {
       : null);
 
   card.append(top, bars, meta);
+  const sr = suspendedWord(item);
+  if (sr) card.append(sr);
   return card;
 }
 
@@ -658,7 +660,27 @@ function renderChip(item, expanded, onToggle) {
   h('span', { class: `pl-dot is-${chipState}`, 'aria-hidden': 'true' }),
   h('span', { class: 'pl-chip-name', text: item.name }),
   h('span', { class: 'pl-chip-pct', text: chipVal }),
-  extra ? h('span', { class: 'pl-chip-extra', text: extra }) : null);
+  extra ? h('span', { class: 'pl-chip-extra', text: extra }) : null,
+  suspendedWord(item));
+}
+
+/** Hidden word that puts "suspended" in the accessible name, not only in `title`. */
+function suspendedWord(item) {
+  return item.suspended ? h('span', { class: 'pl-sr', text: ` — ${tp('forfaits.suspended_tag')}` }) : null;
+}
+
+/**
+ * A suspended provider with no quota window: its name alone, struck through, so that it
+ * stays visible in the header on every screen.
+ */
+function renderBareSuspended(item) {
+  return h('span', {
+    class: 'pl-chip pl-bare is-suspended',
+    title: tp('forfaits.suspended_tip'),
+    dataset: { provider: item.provider },
+  },
+  h('span', { class: 'pl-chip-name', text: item.name }),
+  suspendedWord(item));
 }
 
 // -- the intelligence levels of the arbitration ---------------------------------------------
@@ -795,6 +817,10 @@ function renderRibbon(el, ordered, nowMs) {
   const hasNonManual = ordered.some((i) => !i.manualOnly);
 
   for (const item of ordered) {
+    if (item.bare) {
+      track.appendChild(renderBareSuspended(item));
+      continue;
+    }
     if (!item.manualOnly && item.backup && hasPrimary && !separatedBackup) {
       separatedBackup = true;
       track.appendChild(h('div', { class: 'pl-sep', 'aria-hidden': 'true' }));
@@ -932,14 +958,15 @@ async function refresh() {
 
   const providers = new Map();
   for (const c of data.tool_accounts || []) {
-    if (!(c.quotas || []).length) continue;
+    if (!ribbonKeepsAccount(c)) continue;
     const list = providers.get(c.provider) || [];
     list.push(c);
     providers.set(c.provider, list);
   }
   const nowMs = Date.now();
   const models = [...providers.values()]
-    .map((cs) => buildProviderModel(cs, histLast, usage, backupProviders, manualOnlyProviders, nowMs))
+    .map((cs) => buildProviderModel(cs, histLast, usage, backupProviders, manualOnlyProviders, nowMs)
+      || bareSuspendedEntry(cs, displayName(cs[0])))
     .filter(Boolean);
   const ordered = orderProvidersByImportance(models);
   if (openProvider && !ordered.some((m) => m.provider === openProvider)) openProvider = null;

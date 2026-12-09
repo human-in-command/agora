@@ -5,64 +5,55 @@ import (
 	"strings"
 )
 
-// Account suspension (#121): the human takes an account out of play until they
-// resume it. A suspended account is stronger than manual-only: it is never chosen,
-// neither by automatic arbitration (launch, handoff, failover) nor by an explicit
-// tool or model. Running sessions are left untouched.
+// Account suspension (#121): the human takes a provider's subscription out of play
+// until they resume it. Suspension is stronger than manual-only: the provider is never
+// chosen, neither by automatic arbitration (launch, handoff, failover) nor by an
+// explicit tool or model. Running sessions are left untouched.
+//
+// Suspension holds per provider of the owner: an installation is linked to its
+// provider's account without an account key from the connector, so a per-account
+// switch would not be reliable. The flag is stored on every account of the provider;
+// one suspended account is enough to treat the provider as suspended.
 
-// SuspendedAccountIDs indexes the suspended accounts by id.
-func SuspendedAccountIDs(accounts []ToolAccount) map[int64]ToolAccount {
-	out := make(map[int64]ToolAccount)
-	for _, acc := range accounts {
-		if acc.Suspended {
-			out[acc.ID] = acc
-		}
-	}
-	return out
-}
-
-// SuspendedProviders returns the providers whose every account is suspended. The
-// arbiter reasons per provider: a provider that still has one account in play stays
-// a candidate, and its suspended accounts are removed at the installation level by
-// WithoutSuspendedInstallations.
+// SuspendedProviders returns the owner's suspended providers.
 func SuspendedProviders(accounts []ToolAccount) map[string]bool {
-	total := make(map[string]int)
-	suspended := make(map[string]int)
-	for _, acc := range accounts {
-		total[acc.Provider]++
-		if acc.Suspended {
-			suspended[acc.Provider]++
-		}
-	}
 	out := make(map[string]bool)
-	for prov, n := range suspended {
-		if n > 0 && n == total[prov] {
-			out[prov] = true
+	for _, acc := range accounts {
+		if acc.Suspended {
+			out[strings.ToLower(strings.TrimSpace(acc.Provider))] = true
 		}
 	}
 	return out
 }
 
-// InstallationSuspendedAccount returns the suspended account an installation is
-// linked to, if any.
-func InstallationSuspendedAccount(inst Installation, suspended map[int64]ToolAccount) (ToolAccount, bool) {
-	if inst.ToolAccountID == nil {
-		return ToolAccount{}, false
+// InstallationProvider is the provider an installation draws on: its linked
+// account's provider, else the provider of its tool.
+func InstallationProvider(inst Installation, accounts []ToolAccount) string {
+	if inst.ToolAccountID != nil {
+		for _, acc := range accounts {
+			if acc.ID == *inst.ToolAccountID {
+				return strings.ToLower(strings.TrimSpace(acc.Provider))
+			}
+		}
 	}
-	acc, ok := suspended[*inst.ToolAccountID]
-	return acc, ok
+	return ToolProvider(inst.Tool)
 }
 
-// WithoutSuspendedInstallations drops the installations linked to a suspended
-// account, so that automatic selection never sees them.
+// ToolProvider is the provider of a tool name or alias, lower-cased ("" if unknown).
+func ToolProvider(tool string) string {
+	return strings.ToLower(ProviderOfTool(NormalizeToolAlias(strings.TrimSpace(tool))))
+}
+
+// WithoutSuspendedInstallations drops the installations of a suspended provider, so
+// that automatic selection never sees them.
 func WithoutSuspendedInstallations(insts []Installation, accounts []ToolAccount) []Installation {
-	suspended := SuspendedAccountIDs(accounts)
+	suspended := SuspendedProviders(accounts)
 	if len(suspended) == 0 {
 		return insts
 	}
 	out := make([]Installation, 0, len(insts))
 	for _, inst := range insts {
-		if _, ok := InstallationSuspendedAccount(inst, suspended); ok {
+		if suspended[InstallationProvider(inst, accounts)] {
 			continue
 		}
 		out = append(out, inst)
@@ -70,66 +61,61 @@ func WithoutSuspendedInstallations(insts []Installation, accounts []ToolAccount)
 	return out
 }
 
-// CheckAccountNotSuspended refuses, with a deterministic 409, a launch or handoff
-// whose target account is suspended. accountID is the account of the target
-// installation (nil when the installation is linked to none).
-func CheckAccountNotSuspended(accountID *int64, accounts []ToolAccount, tool string) *Refusal {
-	if accountID == nil {
-		return nil
-	}
-	for _, acc := range accounts {
-		if acc.ID != *accountID || !acc.Suspended {
-			continue
-		}
-		name := strings.TrimSpace(acc.Label)
-		if name == "" {
-			name = acc.Provider
-		}
-		return Conflict(
-			CodeAccountSuspended,
-			fmt.Sprintf("Account %q (%s) is suspended: Agora does not use it, even with an explicit tool or model.", name, strings.TrimSpace(tool)),
-			"Resume the account in Subscriptions, or pick another tool or model.",
-		)
+// SuspendedRefusal is the deterministic 409 for a launch or handoff aimed at a
+// suspended provider.
+func SuspendedRefusal(provider, tool string) *Refusal {
+	return Conflict(
+		CodeAccountSuspended,
+		fmt.Sprintf("The %s subscription is suspended: Agora does not use it, even with an explicit tool or model (%s).", provider, strings.TrimSpace(tool)),
+		"Resume it in Subscriptions, or pick another tool or model.",
+	)
+}
+
+// CheckInstallationNotSuspended refuses an installation whose provider is suspended.
+func CheckInstallationNotSuspended(inst Installation, accounts []ToolAccount) *Refusal {
+	prov := InstallationProvider(inst, accounts)
+	if prov != "" && SuspendedProviders(accounts)[prov] {
+		return SuspendedRefusal(prov, inst.Tool)
 	}
 	return nil
 }
 
-// CheckToolNotSuspended refuses a tool whose every installation in insts is linked
-// to a suspended account. A tool still served by an account in play, or by an
-// installation linked to no account, passes.
+// CheckToolNotSuspended refuses a tool whose provider is suspended. The tool's
+// installations in insts decide (same rule as WithoutSuspendedInstallations); with
+// none, the provider of the tool name itself.
 func CheckToolNotSuspended(tool string, insts []Installation, accounts []ToolAccount) *Refusal {
 	norm := NormalizeToolAlias(strings.TrimSpace(tool))
 	if norm == "" {
 		return nil
 	}
-	suspended := SuspendedAccountIDs(accounts)
+	suspended := SuspendedProviders(accounts)
 	if len(suspended) == 0 {
 		return nil
 	}
-	var hit *Installation
-	for i := range insts {
-		if !strings.EqualFold(NormalizeToolAlias(insts[i].Tool), norm) {
+	matched := false
+	for _, inst := range insts {
+		if !strings.EqualFold(NormalizeToolAlias(inst.Tool), norm) {
 			continue
 		}
-		if _, ok := InstallationSuspendedAccount(insts[i], suspended); !ok {
-			return nil
-		}
-		if hit == nil {
-			hit = &insts[i]
+		matched = true
+		if prov := InstallationProvider(inst, accounts); suspended[prov] {
+			return SuspendedRefusal(prov, inst.Tool)
 		}
 	}
-	if hit == nil {
-		return nil
+	if !matched {
+		if prov := ToolProvider(norm); prov != "" && suspended[prov] {
+			return SuspendedRefusal(prov, norm)
+		}
 	}
-	return CheckAccountNotSuspended(hit.ToolAccountID, accounts, hit.Tool)
+	return nil
 }
 
 // AllAccountsSuspendedRefusal is the 409 returned when every tool a machine could
-// launch belongs to a suspended account.
+// launch belongs to a suspended provider.
 func AllAccountsSuspendedRefusal(machine string) *Refusal {
 	return Conflict(
 		CodeAccountSuspended,
-		fmt.Sprintf("Every tool available on machine %q belongs to a suspended account.", machine),
-		"Resume an account in Subscriptions, or launch on another machine.",
+		fmt.Sprintf("Every tool available on machine %q belongs to a suspended subscription.", machine),
+		"Resume a subscription in Subscriptions, or launch on another machine.",
 	)
 }

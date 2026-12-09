@@ -232,18 +232,20 @@ export function accountManualOnlyToggle(c) {
 }
 
 /**
- * Per-account suspension toggle (#121): a suspended account is never used by Agora,
- * neither by arbitration nor by an explicit --tool / --model, until the owner resumes it.
+ * Provider suspension toggle shown on each account card (#121): suspension holds for the
+ * whole provider (every card of that provider shows it), and a suspended provider is never
+ * used by Agora, neither by arbitration nor by an explicit --tool / --model, until the
+ * owner resumes it.
  */
 export function accountSuspendToggle(c) {
   const suspended = c?.suspended === true;
-  const label = c?.label || c?.provider_label || c?.provider || '';
+  const fournisseur = c?.provider_label || c?.provider || c?.label || '';
   return {
     suspended,
     next: !suspended,
-    label: tp(suspended ? 'machines.suspended_on' : 'machines.suspended_off'),
-    ariaLabel: tp(suspended ? 'machines.suspended_resume_aria' : 'machines.suspended_suspend_aria', { compte: label }),
-    tip: tp(suspended ? 'machines.suspended_on_tip' : 'machines.suspended_off_tip'),
+    label: tp(suspended ? 'machines.suspended_on' : 'machines.suspended_off', { fournisseur }),
+    ariaLabel: tp(suspended ? 'machines.suspended_resume_aria' : 'machines.suspended_suspend_aria', { fournisseur }),
+    tip: tp(suspended ? 'machines.suspended_on_tip' : 'machines.suspended_off_tip', { fournisseur }),
     cssClass: suspended ? 'cp-suspend on' : 'cp-suspend',
   };
 }

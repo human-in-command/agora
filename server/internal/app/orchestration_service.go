@@ -614,7 +614,7 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		if matched == nil {
 			// The tool is only served here by a suspended account.
 			if inst := matchInstalledTool(rawTool, normalizedTool, availableInstallations); inst != nil {
-				if ref := domain.CheckAccountNotSuspended(inst.ToolAccountID, ownerAccounts, inst.Tool); ref != nil {
+				if ref := domain.CheckInstallationNotSuspended(*inst, ownerAccounts); ref != nil {
 					return refuse(ref)
 				}
 			}
@@ -669,7 +669,7 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 			// The model is only served by a suspended account: refuse rather than
 			// report it as unknown.
 			if inst, _ := matchInstallationByModel(chosenModel, availableInstallations, zdrRequired); inst != nil {
-				if ref := domain.CheckAccountNotSuspended(inst.ToolAccountID, ownerAccounts, inst.Tool); ref != nil {
+				if ref := domain.CheckInstallationNotSuspended(*inst, ownerAccounts); ref != nil {
 					return refuse(ref)
 				}
 			}
@@ -728,14 +728,12 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		targetAccountID = unsuspendedInstallations[pickIdx].ToolAccountID
 		chosenTool = unsuspendedInstallations[pickIdx].Tool
 	}
-	if targetInstID == nil && chosenTool != "" {
-		// The tool is only served here by a suspended account.
+	// Final word on the resolved tool, whichever path chose it (explicit, by model,
+	// arbitrated or picked): a suspended provider is never launched.
+	if chosenTool != "" {
 		if ref := domain.CheckToolNotSuspended(chosenTool, availableInstallations, ownerAccounts); ref != nil {
 			return refuse(ref)
 		}
-	}
-	if ref := domain.CheckAccountNotSuspended(targetAccountID, ownerAccounts, chosenTool); ref != nil {
-		return refuse(ref)
 	}
 	if chosenTool == "" && len(availableInstallations) > 0 && len(unsuspendedInstallations) == 0 {
 		return refuse(domain.AllAccountsSuspendedRefusal(mach.Name))
@@ -1095,7 +1093,7 @@ func (s *OrchestrationService) WaitConnectorActions(ctx context.Context, actor d
 		wait = 55 * time.Second
 	}
 
-	actions, err := s.repo.ClaimPendingActionsForMachine(ctx, actor.MachineID, 20)
+	actions, err := s.claimMachineActions(ctx, actor, 20)
 	if err != nil {
 		return nil, err
 	}
@@ -1110,7 +1108,7 @@ func (s *OrchestrationService) WaitConnectorActions(ctx context.Context, actor d
 	defer func() { _ = sub.Close() }()
 
 	// Re-check after subscribing to close the race window between initial claim and subscribe.
-	actions, err = s.repo.ClaimPendingActionsForMachine(ctx, actor.MachineID, 20)
+	actions, err = s.claimMachineActions(ctx, actor, 20)
 	if err != nil || len(actions) > 0 {
 		return actions, err
 	}
@@ -1128,7 +1126,7 @@ func (s *OrchestrationService) WaitConnectorActions(ctx context.Context, actor d
 			if !ok {
 				return []domain.Action{}, nil
 			}
-			actions, err = s.repo.ClaimPendingActionsForMachine(ctx, actor.MachineID, 20)
+			actions, err = s.claimMachineActions(ctx, actor, 20)
 			if err != nil {
 				return nil, err
 			}
@@ -1155,7 +1153,7 @@ func (s *OrchestrationService) WaitConnectorEvents(ctx context.Context, actor do
 		wait = 55 * time.Second
 	}
 
-	actions, err := s.repo.ClaimPendingActionsForMachine(ctx, actor.MachineID, 20)
+	actions, err := s.claimMachineActions(ctx, actor, 20)
 	if err != nil {
 		return ConnectorWaitResult{}, err
 	}
@@ -1173,7 +1171,7 @@ func (s *OrchestrationService) WaitConnectorEvents(ctx context.Context, actor do
 	}
 	defer func() { _ = sub.Close() }()
 
-	actions, err = s.repo.ClaimPendingActionsForMachine(ctx, actor.MachineID, 20)
+	actions, err = s.claimMachineActions(ctx, actor, 20)
 	if err != nil {
 		return ConnectorWaitResult{}, err
 	}
@@ -1197,7 +1195,7 @@ func (s *OrchestrationService) WaitConnectorEvents(ctx context.Context, actor do
 		if !ok {
 			return ConnectorWaitResult{Actions: []domain.Action{}, ServerTime: s.clock.Now().UTC()}, nil
 		}
-		actions, err = s.repo.ClaimPendingActionsForMachine(ctx, actor.MachineID, 20)
+		actions, err = s.claimMachineActions(ctx, actor, 20)
 		if err != nil {
 			return ConnectorWaitResult{}, err
 		}

@@ -82,22 +82,28 @@ func (s *OrchestrationService) checkHandoffMaxLevel(ctx context.Context, actor d
 	return s.checkMaxLevelApproval(ctx, actor, in.ApprovedBy, unknownModel, levelRank, modelRank)
 }
 
-// checkHandoffToolNotSuspended refuses a successor whose tool is served on the
-// session's machine only by a suspended account (#121). The outgoing session
-// itself is left running.
-func (s *OrchestrationService) checkHandoffToolNotSuspended(ctx context.Context, sess domain.SessionDetail, tool string) *domain.Refusal {
+// checkHandoffToolNotSuspended refuses a successor whose tool belongs to a
+// suspended provider (#121). The outgoing session itself is left running. A read
+// failure refuses too: suspension must never be skipped silently.
+func (s *OrchestrationService) checkHandoffToolNotSuspended(ctx context.Context, sess domain.SessionDetail, tool string) error {
 	if sess.OwnerUserID <= 0 || strings.TrimSpace(tool) == "" {
 		return nil
 	}
 	accounts, err := s.repo.ListToolAccountsByOwner(ctx, sess.OwnerUserID)
-	if err != nil || len(domain.SuspendedAccountIDs(accounts)) == 0 {
+	if err != nil {
+		return fmt.Errorf("list tool accounts for owner %d: %w", sess.OwnerUserID, err)
+	}
+	if len(domain.SuspendedProviders(accounts)) == 0 {
 		return nil
 	}
 	insts, err := s.repo.ListInstallationsByMachine(ctx, sess.MachineID)
 	if err != nil {
-		return nil
+		return fmt.Errorf("list installations for machine %d: %w", sess.MachineID, err)
 	}
-	return domain.CheckToolNotSuspended(tool, insts, accounts)
+	if ref := domain.CheckToolNotSuspended(tool, insts, accounts); ref != nil {
+		return ref
+	}
+	return nil
 }
 
 func sessionDisplayLabel(sess domain.SessionDetail) string {
@@ -242,8 +248,8 @@ func (s *OrchestrationService) prepareHandoffLaunch(
 	)
 	isolation := domain.IsolationForSuccessor(prevSpawnParams, targetTool, toolChanged)
 
-	if ref := s.checkHandoffToolNotSuspended(ctx, sess, targetTool); ref != nil {
-		return preparedHandoff{}, ref
+	if err := s.checkHandoffToolNotSuspended(ctx, sess, targetTool); err != nil {
+		return preparedHandoff{}, err
 	}
 
 	fallbackCredit := strings.Contains(strings.ToLower(in.Reason), "credit") ||
@@ -1034,8 +1040,8 @@ func (s *OrchestrationService) DepositHandoffNote(ctx context.Context, actor dom
 		prep.FallbackCredit = true
 	}
 	// The account may have been suspended since the handoff was requested.
-	if ref := s.checkHandoffToolNotSuspended(ctx, sess, prep.Tool); ref != nil {
-		return domain.Handoff{}, domain.Action{}, ref
+	if err := s.checkHandoffToolNotSuspended(ctx, sess, prep.Tool); err != nil {
+		return domain.Handoff{}, domain.Action{}, err
 	}
 	// Re-verify ZDR boundary before queuing the successor launch action.
 	if !domain.ToolGuaranteesZDR(prep.Tool) {

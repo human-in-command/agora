@@ -1,5 +1,5 @@
--- Let the human suspend a tool account (#121): a 'suspended' choice next to 'manual_only'.
--- A confirmed 'suspended' row takes the account out of play entirely (arbitration and
+-- Let the human suspend a provider (#121): a 'suspended' choice next to 'manual_only',
+-- written on every account of the provider. A confirmed row takes it out of play (arbitration and
 -- explicit --tool / --model); 'excluded' resumes it. Running sessions are not touched.
 -- Additive migration: single-transaction safe, idempotent, no CONCURRENTLY.
 

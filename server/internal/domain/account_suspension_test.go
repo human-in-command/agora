@@ -5,47 +5,52 @@ import (
 	"testing"
 )
 
+// The flag is stored on every account of the suspended provider (#121).
 func suspensionAccounts() []ToolAccount {
 	return []ToolAccount{
 		{ID: 1, Provider: "anthropic", Label: "Claude Max", Suspended: true},
 		{ID: 2, Provider: "openai", Label: "ChatGPT Pro"},
-		{ID: 3, Provider: "openai", Label: "ChatGPT Plus", Suspended: true},
+		{ID: 3, Provider: "openai", Label: "ChatGPT Plus"},
+		{ID: 4, Provider: "anthropic", Label: "Claude Team", Suspended: true},
 	}
 }
 
-func TestSuspendedProvidersOnlyWhenEveryAccountIsSuspended(t *testing.T) {
+func TestSuspendedProvidersIsPerProvider(t *testing.T) {
 	got := SuspendedProviders(suspensionAccounts())
-	if !got["anthropic"] {
-		t.Fatalf("anthropic has its only account suspended: want suspended, got %v", got)
+	if !got["anthropic"] || got["openai"] || len(got) != 1 {
+		t.Fatalf("want only anthropic suspended, got %v", got)
 	}
-	if got["openai"] {
-		t.Fatalf("openai still has an account in play: want not suspended, got %v", got)
+	// One flagged account is enough: the provider is out of play.
+	partial := []ToolAccount{{ID: 2, Provider: "openai"}, {ID: 3, Provider: "OpenAI", Suspended: true}}
+	if !SuspendedProviders(partial)["openai"] {
+		t.Fatal("a provider with a suspended account must be suspended")
 	}
 }
 
 func TestWithoutSuspendedInstallations(t *testing.T) {
-	one, two, three := int64(1), int64(2), int64(3)
+	one, two, four := int64(1), int64(2), int64(4)
 	insts := []Installation{
 		{ID: 10, Tool: "claude-code", ToolAccountID: &one},
 		{ID: 11, Tool: "codex", ToolAccountID: &two},
-		{ID: 12, Tool: "codex", ToolAccountID: &three},
-		{ID: 13, Tool: "opencode"},
+		{ID: 12, Tool: "claude-code", ToolAccountID: &four},
+		{ID: 13, Tool: "claude-code"}, // no account link: the tool's provider decides
+		{ID: 14, Tool: "codex"},
 	}
 	got := WithoutSuspendedInstallations(insts, suspensionAccounts())
-	if len(got) != 2 || got[0].ID != 11 || got[1].ID != 13 {
-		t.Fatalf("want installations 11 and 13, got %+v", got)
+	if len(got) != 2 || got[0].ID != 11 || got[1].ID != 14 {
+		t.Fatalf("want installations 11 and 14, got %+v", got)
 	}
 	if n := len(WithoutSuspendedInstallations(insts, nil)); n != len(insts) {
-		t.Fatalf("no account suspended: want %d installations, got %d", len(insts), n)
+		t.Fatalf("nothing suspended: want %d installations, got %d", len(insts), n)
 	}
 }
 
-func TestCheckAccountNotSuspended(t *testing.T) {
+func TestCheckInstallationNotSuspended(t *testing.T) {
 	accs := suspensionAccounts()
 	one, two := int64(1), int64(2)
-	ref := CheckAccountNotSuspended(&one, accs, "claude-code")
+	ref := CheckInstallationNotSuspended(Installation{Tool: "claude-code", ToolAccountID: &one}, accs)
 	if ref == nil {
-		t.Fatal("suspended account: want a refusal")
+		t.Fatal("suspended provider: want a refusal")
 	}
 	if ref.Code != CodeAccountSuspended || !errors.Is(ref, ErrConflict) {
 		t.Fatalf("want a 409 account_suspended, got code=%s kind=%v", ref.Code, ref.Kind)
@@ -53,33 +58,28 @@ func TestCheckAccountNotSuspended(t *testing.T) {
 	if ref.Why == "" || ref.WhatToDo == "" {
 		t.Fatalf("refusal must carry why and what_to_do: %+v", ref)
 	}
-	if CheckAccountNotSuspended(&two, accs, "codex") != nil {
-		t.Fatal("account in play: want no refusal")
-	}
-	if CheckAccountNotSuspended(nil, accs, "codex") != nil {
-		t.Fatal("installation without account: want no refusal")
+	if CheckInstallationNotSuspended(Installation{Tool: "codex", ToolAccountID: &two}, accs) != nil {
+		t.Fatal("provider in play: want no refusal")
 	}
 }
 
 func TestCheckToolNotSuspended(t *testing.T) {
 	accs := suspensionAccounts()
-	one, two, three := int64(1), int64(2), int64(3)
-	insts := []Installation{
-		{ID: 10, Tool: "claude-code", ToolAccountID: &one},
-		{ID: 11, Tool: "codex", ToolAccountID: &three},
+	if ref := CheckToolNotSuspended("claude-code", nil, accs); ref == nil || ref.Code != CodeAccountSuspended {
+		t.Fatalf("tool of a suspended provider: want account_suspended, got %+v", ref)
 	}
-	if ref := CheckToolNotSuspended("claude-code", insts, accs); ref == nil || ref.Code != CodeAccountSuspended {
-		t.Fatalf("tool served only by a suspended account: want account_suspended, got %+v", ref)
+	if ref := CheckToolNotSuspended("codex", nil, accs); ref != nil {
+		t.Fatalf("codex: provider in play, got %+v", ref)
 	}
-	if ref := CheckToolNotSuspended("codex", insts, accs); ref == nil {
-		t.Fatal("codex served only by suspended account 3: want a refusal")
+	if ref := CheckToolNotSuspended("", nil, accs); ref != nil {
+		t.Fatalf("no tool: nothing to judge, got %+v", ref)
 	}
-	insts = append(insts, Installation{ID: 12, Tool: "codex", ToolAccountID: &two})
-	if ref := CheckToolNotSuspended("codex", insts, accs); ref != nil {
-		t.Fatalf("codex still served by account 2: want no refusal, got %+v", ref)
-	}
-	if ref := CheckToolNotSuspended("opencode", insts, accs); ref != nil {
-		t.Fatalf("tool not installed: not this rule's concern, got %+v", ref)
+	// An installation linked to a suspended provider's account is refused even when
+	// its tool name alone does not tell the provider.
+	one := int64(1)
+	insts := []Installation{{ID: 20, Tool: "custom-cli", ToolAccountID: &one}}
+	if ref := CheckToolNotSuspended("custom-cli", insts, accs); ref == nil {
+		t.Fatal("installation linked to a suspended account: want a refusal")
 	}
 }
 

@@ -351,9 +351,28 @@ header.top .plans.pl-host.is-folded {
 .pl-chip.is-suspended {
   position: relative;
 }
-.pl-chip.is-suspended,
-.pl-card.is-suspended {
-  opacity: .76;
+/* No opacity: the theme test measures token colors, not a contrast lowered by opacity. */
+.pl-chip.is-suspended .pl-chip-name,
+.pl-chip.is-suspended .pl-chip-pct,
+.pl-card.is-suspended .pl-name,
+.pl-card.is-suspended .pl-pct {
+  color: var(--muted);
+}
+.pl-chip.pl-bare {
+  height: 30px;
+  cursor: default;
+}
+/* Visually hidden text that still joins the accessible name. */
+.pl-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
 }
 .pl-chip.is-suspended::after,
 .pl-card.is-suspended::after {

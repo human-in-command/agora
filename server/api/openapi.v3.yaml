@@ -12949,10 +12949,11 @@ paths:
   /api/v3/ui/tool-accounts/{account_id}/suspended:
     post:
       operationId: post_ui_tool_accounts_account_id_suspended
-      summary: Suspend or resume a tool account (UI)
-      description: A suspended account is never used by Agora, neither by arbitration
-        nor by an explicit tool or model (launches aimed at it get 409 account_suspended).
-        Running sessions are not touched.
+      summary: Suspend or resume the provider of a tool account (UI)
+      description: Suspension holds for the account's provider and is written on every
+        account of that provider. A suspended provider is never used by Agora, neither by
+        arbitration nor by an explicit tool or model (launches aimed at it get 409
+        account_suspended). Running sessions are not touched.
       tags:
       - interface
       security:
@@ -12981,6 +12982,7 @@ paths:
                 properties:
                   suspended: {}
                   account_id: {}
+                  provider: {}
         4XX:
           description: Domain or validation refusal
           content:
