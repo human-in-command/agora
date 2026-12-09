@@ -429,6 +429,7 @@ func (rt *Router) handleAdminFunctionalTelemetry(w http.ResponseWriter, r *http.
 	feedback := rt.queryFeedbackTelemetry(ctx)
 	technical := rt.queryTechnicalTelemetry(ctx, now)
 	conduct := rt.queryConductTelemetry(ctx, actor.UserID, now)
+	commands := rt.queryCommandUsage(ctx, actor.UserID, now)
 
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"server_time": now.Format(time.RFC3339Nano),
@@ -438,6 +439,7 @@ func (rt *Router) handleAdminFunctionalTelemetry(w http.ResponseWriter, r *http.
 		"feedback":    feedback,
 		"technical":   technical,
 		"conduct":     conduct,
+		"commands":    commands,
 	})
 }
 

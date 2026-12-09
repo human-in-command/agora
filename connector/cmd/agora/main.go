@@ -239,7 +239,9 @@ func command(m contract.Machine, argv []string, entry *os.File, output, errs io.
 	}
 	r, err := g.Parse(argv)
 	if err != nil {
-		return usage(err, output)
+		code := usage(err, output)
+		reportUnreadable(m, g, argv)
+		return code
 	}
 	if r.Command == "help" {
 		name, _ := r.Args["command"].(string)
@@ -270,15 +272,12 @@ func command(m contract.Machine, argv []string, entry *os.File, output, errs io.
 		}
 		text, err = readText(g, cmd, entry, r.Args)
 		if err != nil {
-			return usage(err, output)
+			code := usage(err, output)
+			reportUnreadable(m, g, argv)
+			return code
 		}
 	}
-	hints := map[string]string{}
-	for _, k := range g.Hints {
-		if v := os.Getenv(k); v != "" {
-			hints[k] = v
-		}
-	}
+	hints := sessionHints(g)
 	query := map[string]any{"v": g.Protocol, "command": r.Command, "args": r.Args,
 		"body": text, "json": r.JSON, "session": r.Session, "hints": hints, "french": r.French}
 	if current, err := os.Getwd(); err == nil {
@@ -317,6 +316,40 @@ func command(m contract.Machine, argv []string, entry *os.File, output, errs io.
 		deleteThrowaway(throwaway)
 	}
 	return code
+}
+
+// sessionHints: the variables by which the service recognizes the session.
+func sessionHints(g *grammar.Grammar) map[string]string {
+	hints := map[string]string{}
+	for _, k := range g.Hints {
+		if v := os.Getenv(k); v != "" {
+			hints[k] = v
+		}
+	}
+	return hints
+}
+
+// reportUnreadable tells the service, for its usage totals, that a command was
+// refused before reaching it: its canonical name alone, never a typed word.
+// Best effort: the answer is already printed, and a silent service costs at
+// most the timeout.
+func reportUnreadable(m contract.Machine, g *grammar.Grammar, argv []string) {
+	defer func() { _ = recover() }()
+	name := ""
+	for _, a := range argv {
+		if c := g.Command(a); c != nil {
+			name = c.Name
+			break
+		}
+		if !strings.HasPrefix(a, "-") {
+			break
+		}
+	}
+	hints := map[string]any{}
+	for k, v := range sessionHints(g) {
+		hints[k] = v
+	}
+	shim.SendSignal(m, operations.UsageSignal, map[string]any{"command": name, "hints": hints}, 300*time.Millisecond, false)
 }
 
 // countFrench records the French words of a call answered without the service.

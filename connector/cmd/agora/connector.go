@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"agora/connector/internal/api"
+	"agora/connector/internal/cmdusage"
 	"agora/connector/internal/config"
 	"agora/connector/internal/connector"
 	"agora/connector/internal/contract"
@@ -310,7 +311,18 @@ func startConnectorService(c *connector.Connector, conf *pyjson.Object, locks []
 		log(fmt.Sprintf("grammar: %v", err))
 		return grammar.USAGE
 	}
+	commands := &cmdusage.Collector{Send: func(totals []cmdusage.Total) error {
+		list := make([]any, len(totals))
+		for i, t := range totals {
+			list[i] = pyjson.O("session_id", t.Session, "command", t.Command, "outcome", t.Outcome,
+				"error", t.Error, "le_ms", t.LeMS, "uses", t.Uses)
+		}
+		_, err := c.Call("POST", "/api/v3/connector/usage", pyjson.O("totals", list), 10*time.Second, 0)
+		return err
+	}}
+	go commands.Loop()
 	service := &operations.Service{
+		Usage: commands,
 		API: func(m, ch string, body any, session int64) (any, error) {
 			rep, err := c.Call(m, ch, body, operations.CallS, session)
 			if err == nil && m == "POST" && strings.HasSuffix(ch, "/messages") {
@@ -389,6 +401,7 @@ func startConnectorService(c *connector.Connector, conf *pyjson.Object, locks []
 		contract.SignalEndCheck: signalOf(accueil.EndCheck),
 		contract.SignalOff:      unsub.Off,
 		"incident":              incidentSignalHandler(),
+		operations.UsageSignal:  service.CountUnreadable,
 	}
 	hostname, _ := os.Hostname()
 	incidents.SetDefault(incidents.New(c.URL, c.Token, hostname))
