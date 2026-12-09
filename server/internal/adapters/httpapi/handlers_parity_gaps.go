@@ -1427,7 +1427,12 @@ func (rt *Router) handleVerifyEnrollInstallation(w http.ResponseWriter, r *http.
 
 	if machineID != nil {
 		var linkedName string
-		if err := rt.deps.DB.QueryRow(r.Context(), `SELECT name FROM machines WHERE id = $1`, *machineID).Scan(&linkedName); err == nil {
+		var isOperator bool
+		if err := rt.deps.DB.QueryRow(r.Context(), `SELECT name, is_operator FROM machines WHERE id = $1`, *machineID).Scan(&linkedName, &isOperator); err == nil {
+			if isOperator {
+				WriteError(w, r, rt.deps.Logger, domain.OperatorEntryNotEnrollable())
+				return
+			}
 			WriteJSON(w, http.StatusOK, map[string]any{
 				"state":  "linked",
 				"linked": linkedName,
@@ -1461,6 +1466,17 @@ func (rt *Router) handleVerifyEnrollInstallation(w http.ResponseWriter, r *http.
 
 	var activeCount int
 	if ownerUserID != nil {
+		var isOperator bool
+		if err := rt.deps.DB.QueryRow(r.Context(), `
+			SELECT EXISTS(SELECT 1 FROM machines WHERE owner_user_id = $1 AND name = $2 AND is_operator)
+		`, *ownerUserID, machineName).Scan(&isOperator); err != nil {
+			WriteError(w, r, rt.deps.Logger, fmt.Errorf("check administration entry %q: %w", machineName, err))
+			return
+		}
+		if isOperator {
+			WriteError(w, r, rt.deps.Logger, domain.OperatorEntryNotEnrollable())
+			return
+		}
 		_ = rt.deps.DB.QueryRow(r.Context(), `
 			SELECT COUNT(*)
 			FROM machines m
@@ -1561,16 +1577,21 @@ func (rt *Router) handleEnrollInstallation(w http.ResponseWriter, r *http.Reques
 		var (
 			retiredAt   *time.Time
 			isInterface bool
+			isOperator  bool
 		)
 		err = tx.QueryRow(r.Context(), `
-			SELECT id, name, retired_at, is_interface FROM machines WHERE id = $1
-		`, *boundMachID).Scan(&machineID, &machineName, &retiredAt, &isInterface)
+			SELECT id, name, retired_at, is_interface, is_operator FROM machines WHERE id = $1
+		`, *boundMachID).Scan(&machineID, &machineName, &retiredAt, &isInterface, &isOperator)
 		if err != nil {
 			WriteError(w, r, rt.deps.Logger, domain.NotFound(
 				apiv3.CodeNotFound,
 				"Target machine for this installation code no longer exists.",
 				"Generate a new installation code.",
 			))
+			return
+		}
+		if isOperator {
+			WriteError(w, r, rt.deps.Logger, domain.OperatorEntryNotEnrollable())
 			return
 		}
 		if isInterface {
@@ -1634,12 +1655,13 @@ func (rt *Router) handleEnrollInstallation(w http.ResponseWriter, r *http.Reques
 			return
 		}
 		var retiredAt *time.Time
+		var isOperator bool
 		err = tx.QueryRow(r.Context(), `
-			SELECT id, retired_at FROM machines
+			SELECT id, retired_at, is_operator FROM machines
 			WHERE owner_user_id = $1 AND name = $2 AND is_interface = FALSE
 			ORDER BY (retired_at IS NULL) DESC, id ASC
 			LIMIT 1
-		`, ownerUserID, machineName).Scan(&machineID, &retiredAt)
+		`, ownerUserID, machineName).Scan(&machineID, &retiredAt, &isOperator)
 		if errors.Is(err, pgx.ErrNoRows) {
 			err = tx.QueryRow(r.Context(), `
 				INSERT INTO machines (owner_user_id, name, kind, created_at)
@@ -1654,6 +1676,10 @@ func (rt *Router) handleEnrollInstallation(w http.ResponseWriter, r *http.Reques
 			WriteError(w, r, rt.deps.Logger, fmt.Errorf("lookup machine %q: %w", machineName, err))
 			return
 		} else {
+			if isOperator {
+				WriteError(w, r, rt.deps.Logger, domain.OperatorEntryNotEnrollable())
+				return
+			}
 			if retiredAt != nil {
 				WriteError(w, r, rt.deps.Logger, domain.Conflict(
 					apiv3.CodeMachineRetired,

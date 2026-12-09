@@ -3099,6 +3099,7 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 			// administrator also sees other people's machines: `owner` names their owner.
 			mine := mr.owner == actor.UserID
 			machineOut := map[string]any{
+				"id":                    mr.id,
 				"machine":               mr.name,
 				"mine":                  mine,
 				"kind":                  mr.kind,

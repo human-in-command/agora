@@ -795,7 +795,7 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 	if zdrRef := domain.CheckToolZDRAllowed(chosenTool, resolvedRepo, resolvedCWD, installations, choices); zdrRef != nil {
 		return refuse(zdrRef)
 	}
-	if errRef := checkLaunchRepositoryApproval(actor, mach.Name, chosenTool, resolvedRepo, resolvedCWD, installations, targetInstID, choices); errRef != nil {
+	if errRef := checkLaunchRepositoryApproval(actor, mach.ID, mach.Name, chosenTool, resolvedRepo, resolvedCWD, installations, targetInstID, choices); errRef != nil {
 		return refuse(errRef)
 	}
 	if unapproved := domain.RepositoryToApprove(chosenTool, installations, resolvedRepo, resolvedCWD, choices); unapproved != nil {
@@ -1551,6 +1551,7 @@ func CanSpawnToolOnMachine(tool string, available []domain.Installation) bool {
 
 func checkLaunchRepositoryApproval(
 	actor domain.Actor,
+	machineID int64,
 	machineName, tool, repo, cwd string,
 	installations []domain.Installation,
 	targetInstID *int64,
@@ -1604,6 +1605,7 @@ func checkLaunchRepositoryApproval(
 		return nil
 	}
 	ctx := map[string]any{
+		"machine_id": machineID,
 		"machine":    machineName,
 		"tool":       tool,
 		"repository": aimed.Name,

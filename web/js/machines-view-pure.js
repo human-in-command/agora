@@ -154,7 +154,7 @@ export function pendingActions(machines, accountsById, enrollments) {
   for (const p of machines || []) {
     if (!isMine(p)) continue;
     const g = gestureState(p);
-    const base = { machine: p.machine, enabled: g.enabled, reason: g.reason };
+    const base = { machineId: p.id, machine: p.machine, enabled: g.enabled, reason: g.reason };
     const roots = ((p.inventory && p.inventory.roots) || []).filter((r) => r && r.state === 'confirmed').map((r) => r.path);
     for (const d of p.repositories || []) {
       if (!repoWaits(d)) continue;

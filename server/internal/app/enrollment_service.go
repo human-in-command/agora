@@ -274,6 +274,9 @@ func (s *EnrollmentService) ApproveEnrollmentWithOptions(ctx context.Context, ac
 		if actor.UserID > 0 {
 			existing, mErr := s.machines.GetMachineByOwnerAndName(txCtx, actor.UserID, targetMachine)
 			if mErr == nil {
+				if existing.IsOperator {
+					return domain.OperatorEntryNotEnrollable()
+				}
 				if existing.Kind != enr.Kind {
 					return domain.Conflict(
 						apiv3.CodeMachineMismatch,
@@ -458,6 +461,9 @@ func (s *EnrollmentService) ExchangeToken(ctx context.Context, deviceCode string
 				return err
 			}
 		} else {
+			if machine.IsOperator {
+				return domain.OperatorEntryNotEnrollable()
+			}
 			if machine.Kind != enr.Kind {
 				return domain.Conflict(
 					apiv3.CodeMachineMismatch,

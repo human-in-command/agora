@@ -294,6 +294,16 @@ func ValidateMachineName(raw string) (string, *Refusal) {
 	return name, nil
 }
 
+// OperatorEntryNotEnrollable: an administration entry is not a machine, no
+// enrollment.
+func OperatorEntryNotEnrollable() *Refusal {
+	return Conflict(
+		apiv3.CodeInvalidMachine,
+		"An administration entry is not a machine: no enrollment.",
+		"Choose a different machine name.",
+	)
+}
+
 // NormalizeUserCode strips separators and uppercases a 6-character enrollment code.
 func NormalizeUserCode(raw string) string {
 	cleaned := strings.ReplaceAll(strings.TrimSpace(raw), "-", "")

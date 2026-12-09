@@ -193,7 +193,7 @@ func TestForYouRepoApprovals(t *testing.T) {
 
 	// Mark /srv/work/ignored-repo as ignored.
 	resp, raw = rtJSON(t, srv, http.MethodPost, "/api/v3/ui/machines/projects/dismiss", map[string]any{
-		"machine": "workstation-1",
+		"machine_id": machineID,
 		"key":     "/srv/work/ignored-repo",
 		"ignored": true,
 	}, opHeaders)
@@ -289,7 +289,7 @@ func TestForYouRepoApprovals(t *testing.T) {
 
 	// 4. Approve /srv/work/alpha via POST /api/v3/ui/machines/choices -> disappears immediately.
 	resp, raw = rtJSON(t, srv, http.MethodPost, "/api/v3/ui/machines/choices", map[string]any{
-		"machine": "workstation-1",
+		"machine_id": machineID,
 		"kind":    "repository",
 		"key":     "/srv/work/alpha",
 		"state":   "confirmed",
@@ -326,7 +326,7 @@ func TestForYouRepoApprovals(t *testing.T) {
 	}
 
 	resp, raw = rtJSON(t, srv, http.MethodPost, "/api/v3/ui/machines/choices", map[string]any{
-		"machine": "workstation-1",
+		"machine_id": machineID,
 		"kind":    "repository",
 		"key":     "/srv/work/secret",
 		"state":   "excluded",

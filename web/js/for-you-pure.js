@@ -669,6 +669,7 @@ export function unapprovedRepositoryView(repo, lang = currentAppLanguage()) {
     : (machine ? `Approve repository ${name} on ${machine}?` : `Approve repository ${name}?`);
   return {
     id,
+    machineId: (repo && repo.machine_id) || null,
     machine,
     key,
     path,

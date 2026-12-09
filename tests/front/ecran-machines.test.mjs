@@ -10,9 +10,9 @@ const STATIC = fileURLToPath(new URL('../../web/', import.meta.url));
 const P = await import(STATIC + 'js/machines-pure.js');
 
 const directory = (machine, more = {}) => ({
-  machine, sessions: [], installations: [], tool_accounts: [], connector: null, ...more,
+  id: machine, machine, sessions: [], installations: [], tool_accounts: [], connector: null, ...more,
 });
-const token = (name, more = {}) => ({ name, kind: 'machine', is_operator: false, active_token: { uses_count: 3 }, identities: [], ...more });
+const token = (name, more = {}) => ({ id: name, name, kind: 'machine', is_operator: false, active_token: { uses_count: 3 }, identities: [], ...more });
 
 test('an active machine of the directory, with or without token, has a card', () => {
   const alive = directory('box1', { connector: { alive: true } });
@@ -44,6 +44,19 @@ test('the removed machines leave the cards and the quiet line for the foot of th
   assert.deepEqual(sheet.cards.map((c) => c.host.machine), ['box1']);
   assert.deepEqual(sheet.quiet, []);
   assert.deepEqual(sheet.removed.map((m) => m.name), ['old']);
+});
+
+test("machines are matched by id", () => {
+  const mine = token('box1', { id: 1, mine: true });
+  const theirs = token('box1', { id: 2, mine: false });
+  const other = token('box2', { id: 3, mine: true });
+  const hosts = [directory('box1', { id: 1 }), directory('box1', { id: 2, mine: false })];
+  const sheet = P.machinesSheet(hosts, [mine, theirs], [mine, theirs]);
+  assert.deepEqual(sheet.cards.map((c) => [c.host.id, c.token.id]), [[1, 1], [2, 2]]);
+  const removed = P.machinesSheet(hosts, [mine], [mine, { ...theirs, retired_at: '2026-11-01T10:00:00Z' }]);
+  assert.deepEqual(removed.cards.map((c) => c.host.id), [1]);
+  assert.deepEqual(P.mergeCandidates(mine, [mine, theirs, other]).map((m) => m.id), [3]);
+  assert.deepEqual(P.mergeCandidates(theirs, [mine, theirs, other]), []);
 });
 
 test('the operator token never gives a card', () => {

@@ -92,16 +92,16 @@ test('groupes : sous leur racine, déclarés d’abord puis par nom, hors racine
 });
 
 test('409 depot_a_approuver reconnue ; tout autre refus, non', () => {
-  const body = { error: 'repository_needs_approval', why: '…', what_to_do: '…', machine: 'poste-a',
+  const body = { error: 'repository_needs_approval', why: '…', what_to_do: '…', machine_id: 7, machine: 'poste-a',
     tool: 'claude-code', repository: 'a', key: '/home/u/src/a', path: '/home/u/src/a' };
   assert.deepEqual(P.approvalRequested({ status: 409, body }),
-    { machine: 'poste-a', tool: 'claude-code', repository: 'a', key: '/home/u/src/a', path: '/home/u/src/a' });
+    { machine_id: 7, machine: 'poste-a', tool: 'claude-code', repository: 'a', key: '/home/u/src/a', path: '/home/u/src/a' });
   assert.equal(P.approvalRequested({ status: 403, body: { ...body, error: 'depot_non_approuve' } }), null);
   assert.equal(P.approvalRequested({ status: 409, body: { error: 'conflit' } }), null);
   assert.equal(P.approvalRequested({ status: 409, body: { error: 'repository_needs_approval' } }), null);
   assert.equal(P.approvalRequested(null), null);
   assert.deepEqual(P.approvalBody(P.approvalRequested({ status: 409, body })),
-    { machine: 'poste-a', kind: 'repository', key: '/home/u/src/a', state: 'confirmed' });
+    { machine_id: 7, kind: 'repository', key: '/home/u/src/a', state: 'confirmed' });
 });
 
 test('dossier choisi : jugé par le dépôt déclaré qui le contient, sinon par le poste', () => {

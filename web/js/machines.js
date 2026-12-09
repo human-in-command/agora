@@ -227,11 +227,11 @@ function lineInv(p, content, state, body, title) {
   const and = INV_STATE[state];
   const msg = h('div', { class: 'inv-msg', role: 'status' });
   const buttons = [];
-  if (p.connector && body && state !== 'absent') {
+  if (p.connector && isMine(p) && body && state !== 'absent') {
     if (state !== 'confirmed') buttons.push(h('button', { class: 'btn small primary', type: 'button', text: state === 'excluded' ? tp('machines.restore') : tp('machines.confirm'), dataset: { etat: 'confirmed' } }));
     if (state !== 'excluded') buttons.push(h('button', { class: 'btn small', type: 'button', text: tp('machines.exclude'), dataset: { etat: 'excluded' } }));
     buttons.forEach((b) => b.addEventListener('click', () => action(buttons, msg, () =>
-      api('POST', '/api/v3/ui/machines/choices', { machine: p.machine, state: b.dataset.etat, ...body }))));
+      api('POST', '/api/v3/ui/machines/choices', { machine_id: p.id, state: b.dataset.etat, ...body }))));
   }
   return h('div', { class: 'inv-line' + (state === 'detected' ? ' a-confirmer' : '') + (state === 'excluded' || state === 'absent' ? ' exclu' : '')
     + (state === 'confirmed' ? ' discret' : ''), title: title || null },
@@ -287,11 +287,11 @@ function accountsLines(p, accounts) {
  * view rereads, or the box goes back and the error shows in `msg`.
  */
 function choiceSlot(p, checked, body, label, msg, reload) {
-  const input = h('input', { type: 'checkbox', checked: checked, disabled: !p.connector,
+  const input = h('input', { type: 'checkbox', checked: checked, disabled: !p.connector || !isMine(p),
     'aria-label': label });
   input.addEventListener('change', () => action([input], msg, async () => {
     try {
-      await api('POST', '/api/v3/ui/machines/choices', { machine: p.machine, state: input.checked ? 'confirmed' : 'excluded', ...body });
+      await api('POST', '/api/v3/ui/machines/choices', { machine_id: p.id, state: input.checked ? 'confirmed' : 'excluded', ...body });
     } catch (e) { input.checked = !input.checked; throw e; }
   }, reload));
   return input;
@@ -312,7 +312,7 @@ function zdrButton(p, d, msg, reload) {
   const b = h('button', {
     class: z.cssClass,
     type: 'button',
-    disabled: !p.connector,
+    disabled: !p.connector || !isMine(p),
     'aria-pressed': String(z.required),
     'aria-label': z.ariaLabel,
     title: z.tip,
@@ -320,7 +320,7 @@ function zdrButton(p, d, msg, reload) {
   });
   b.addEventListener('click', () => action([b], msg, () =>
     api('POST', '/api/v3/ui/machines/choices', {
-      machine: p.machine,
+      machine_id: p.id,
       kind: 'repository_zdr',
       key: d.key,
       state: z.to,
@@ -357,11 +357,11 @@ export function repoLine(p, d, trust, reload, project = null) {
 
 /** "Ignore" (or "Stop ignoring") a proposed project. */
 function dismissButton(p, d, ignored, msg, reload) {
-  const b = h('button', { class: 'btn small', type: 'button', disabled: !p.connector,
+  const b = h('button', { class: 'btn small', type: 'button', disabled: !p.connector || !isMine(p),
     text: ignored ? tp('machines.ignore') : tp('machines.unignore'),
     title: ignored ? tp('machines.ignore_tip') : tp('machines.unignore_tip') });
   b.addEventListener('click', () => action([b], msg, () =>
-    api('POST', '/api/v3/ui/machines/projects/dismiss', { machine: p.machine, key: d.key, ignored }), reload));
+    api('POST', '/api/v3/ui/machines/projects/dismiss', { machine_id: p.id, key: d.key, ignored }), reload));
   return b;
 }
 
@@ -473,11 +473,11 @@ function pendingLine(x, enrollments, claimed) {
     } else if (x.detail) {
       what.push(h('span', { class: 'mc-v', text: ` ${x.detail}` }));
     }
-    const choose = (state) => () => api('POST', '/api/v3/ui/machines/choices', { machine: x.machine, state, ...x.body });
+    const choose = (state) => () => api('POST', '/api/v3/ui/machines/choices', { machine_id: x.machineId, state, ...x.body });
     actions = x.kind === 'repository'
       ? [pendingButton(x, tp('machines.approve'), true, reasonId, choose('confirmed'), buttons, msg),
         pendingButton(x, tp('machines.ignore'), false, reasonId,
-          () => api('POST', '/api/v3/ui/machines/projects/dismiss', { machine: x.machine, key: x.key, ignored: true }), buttons, msg)]
+          () => api('POST', '/api/v3/ui/machines/projects/dismiss', { machine_id: x.machineId, key: x.key, ignored: true }), buttons, msg)]
       : [pendingButton(x, tp('machines.confirm'), true, reasonId, choose('confirmed'), buttons, msg),
         pendingButton(x, tp('machines.exclude'), false, reasonId, choose('excluded'), buttons, msg)];
   }
