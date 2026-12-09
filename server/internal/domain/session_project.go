@@ -187,13 +187,17 @@ func (x *ProjectIndex) Resolve(in SessionProjectInput) (ProjectIndexRepo, bool) 
 
 // DeriveThreadContext computes a thread's derived context_tags and sorted project display
 // names from the user's projects resolved for its sessions.
-// Active current participants take precedence whenever at least one resolves to a project;
-// historical sessions (message authors, opening session, ended participants) are used only
-// as a fallback when no current participant resolves to a project (e.g. closed or idle
-// threads). Projects are deduplicated by repository ID.
-func DeriveThreadContext(current, historical []ProjectIndexRepo) (tags []string, projects []string) {
+// `current` holds the projects resolved for the thread's active agent participants and
+// `hasCurrent` says whether the thread has any active agent participant at all, resolved or
+// not. Active participants decide alone: when there are some but none resolves to one of the
+// user's projects (a repository that moved to another host, a teammate's session), the thread
+// stays untagged, so the filter never hides it on the strength of departed sessions.
+// Historical sessions (message authors, opening session, ended participants) decide only
+// when the thread has no active agent participant (e.g. closed or idle threads). Projects
+// are deduplicated by repository ID.
+func DeriveThreadContext(current, historical []ProjectIndexRepo, hasCurrent bool) (tags []string, projects []string) {
 	chosen := current
-	if len(chosen) == 0 {
+	if !hasCurrent && len(chosen) == 0 {
 		chosen = historical
 	}
 	if len(chosen) == 0 {

@@ -74,6 +74,7 @@ func TestDeriveThreadContext(t *testing.T) {
 		name         string
 		current      []ProjectIndexRepo
 		historical   []ProjectIndexRepo
+		hasCurrent   bool
 		wantTags     []string
 		wantProjects []string
 	}{
@@ -81,11 +82,12 @@ func TestDeriveThreadContext(t *testing.T) {
 			name:         "active participant overrides departed historical project",
 			current:      []ProjectIndexRepo{perso},
 			historical:   []ProjectIndexRepo{perso, work},
+			hasCurrent:   true,
 			wantTags:     []string{"personal"},
 			wantProjects: []string{"perso/game"},
 		},
 		{
-			name:         "fallback to history when no active participant resolves",
+			name:         "fallback to history when the thread has no active participant",
 			current:      nil,
 			historical:   []ProjectIndexRepo{work, perso, work},
 			wantTags:     []string{"personal", "work"},
@@ -95,6 +97,7 @@ func TestDeriveThreadContext(t *testing.T) {
 			name:         "dual-context project plus single-context active participant",
 			current:      []ProjectIndexRepo{dual, work},
 			historical:   []ProjectIndexRepo{dual, work, perso},
+			hasCurrent:   true,
 			wantTags:     []string{"personal", "work"},
 			wantProjects: []string{"pro/work-app", "shared/platform"},
 		},
@@ -102,6 +105,7 @@ func TestDeriveThreadContext(t *testing.T) {
 			name:         "untagged active project does not erase classified project",
 			current:      []ProjectIndexRepo{perso, untagged},
 			historical:   []ProjectIndexRepo{perso, untagged},
+			hasCurrent:   true,
 			wantTags:     []string{"personal"},
 			wantProjects: []string{"misc/tool", "perso/game"},
 		},
@@ -109,8 +113,17 @@ func TestDeriveThreadContext(t *testing.T) {
 			name:         "only untagged project stays untagged",
 			current:      []ProjectIndexRepo{untagged},
 			historical:   []ProjectIndexRepo{untagged},
+			hasCurrent:   true,
 			wantTags:     []string{},
 			wantProjects: []string{"misc/tool"},
+		},
+		{
+			name:         "active participants without a project: untagged, history ignored",
+			current:      nil,
+			historical:   []ProjectIndexRepo{perso, work},
+			hasCurrent:   true,
+			wantTags:     []string{},
+			wantProjects: []string{},
 		},
 		{
 			name:         "empty current and history",
@@ -121,7 +134,7 @@ func TestDeriveThreadContext(t *testing.T) {
 		},
 	}
 	for _, tc := range cases {
-		gotTags, gotProjects := DeriveThreadContext(tc.current, tc.historical)
+		gotTags, gotProjects := DeriveThreadContext(tc.current, tc.historical, tc.hasCurrent)
 		if !reflect.DeepEqual(gotTags, tc.wantTags) || !reflect.DeepEqual(gotProjects, tc.wantProjects) {
 			t.Errorf("%s: got (%v, %v), want (%v, %v)", tc.name, gotTags, gotProjects, tc.wantTags, tc.wantProjects)
 		}

@@ -235,9 +235,9 @@ func TestTeamContextTagsIntegration(t *testing.T) {
 		t.Fatalf("link work session to work project: %v", err)
 	}
 
-	// 1. Projectless thread in Personal Team -> inherits ["personal"] from team.
+	// 1. Projectless thread in Personal Team -> untagged ([]): a team's own tags play no part.
 	thPersonalOnly := h.openThread(t, "Personal team discussion", personalTeamID)
-	// 2. Thread in Personal Team with a Work project session -> team labels take precedence (["personal"]).
+	// 2. Thread in Personal Team with a Work project session -> its project's tags only (["work"]).
 	thMixed := h.openThread(t, "Mixed team thread", personalTeamID)
 	if _, err := h.pool.Exec(ctx, `
 		INSERT INTO thread_participants (thread_id, agent_id, session_id, role, joined_at)
@@ -245,7 +245,7 @@ func TestTeamContextTagsIntegration(t *testing.T) {
 	`, thMixed, workAgentID, workSessID, now); err != nil {
 		t.Fatalf("join work session to mixed team thread: %v", err)
 	}
-	// 3. Thread in Untagged Team with Work project session -> ["work"] (untagged team lets project rule apply).
+	// 3. Thread in Untagged Team with Work project session -> ["work"].
 	thUntaggedTeam := h.openThread(t, "Untagged team thread", untaggedTeamID)
 	if _, err := h.pool.Exec(ctx, `
 		INSERT INTO thread_participants (thread_id, agent_id, session_id, role, joined_at)
@@ -277,8 +277,8 @@ func TestTeamContextTagsIntegration(t *testing.T) {
 			t.Fatalf("thread %d detail team.context_tags = %#v, want %#v", tid, detail.Team.ContextTags, wantTeamTags)
 		}
 	}
-	assertThreadDetail(thPersonalOnly, []string{"personal"}, []string{"personal"})
-	assertThreadDetail(thMixed, []string{"personal"}, []string{"personal"})
+	assertThreadDetail(thPersonalOnly, []string{}, []string{"personal"})
+	assertThreadDetail(thMixed, []string{"work"}, []string{"personal"})
 	assertThreadDetail(thUntaggedTeam, []string{"work"}, []string{})
 
 	// Verify GET /api/v3/threads list matches.
@@ -302,8 +302,8 @@ func TestTeamContextTagsIntegration(t *testing.T) {
 	for _, it := range listResp.Items {
 		gotByID[it.ID] = it.ContextTags
 	}
-	if !reflect.DeepEqual(gotByID[thPersonalOnly], []string{"personal"}) ||
-		!reflect.DeepEqual(gotByID[thMixed], []string{"personal"}) ||
+	if !reflect.DeepEqual(gotByID[thPersonalOnly], []string{}) ||
+		!reflect.DeepEqual(gotByID[thMixed], []string{"work"}) ||
 		!reflect.DeepEqual(gotByID[thUntaggedTeam], []string{"work"}) {
 		t.Fatalf("/threads context_tags mismatch: got %#v", gotByID)
 	}
@@ -400,8 +400,9 @@ func TestTeamContextTagsIntegration(t *testing.T) {
 			if s.IsMine {
 				t.Fatal("peer session must have is_mine=false")
 			}
-			if !reflect.DeepEqual(s.ContextTags, []string{"personal"}) {
-				t.Fatalf("peer session context_tags = %#v, want [personal]", s.ContextTags)
+			// Lent to a team but in no thread: untagged, a team's own tags play no part.
+			if !reflect.DeepEqual(s.ContextTags, []string{}) {
+				t.Fatalf("peer session context_tags = %#v, want []", s.ContextTags)
 			}
 			if len(s.Liaisons) != 1 || s.Liaisons[0].ID != personalTeamID || !reflect.DeepEqual(s.Liaisons[0].ContextTags, []string{"personal"}) {
 				t.Fatalf("peer session liaisons = %#v, want team %d with [personal]", s.Liaisons, personalTeamID)
@@ -416,8 +417,8 @@ func TestTeamContextTagsIntegration(t *testing.T) {
 	for _, th := range ov.Window.Threads {
 		if th.ID == thPersonalOnly {
 			foundOvPersonalThread = true
-			if !reflect.DeepEqual(th.ContextTags, []string{"personal"}) {
-				t.Fatalf("overview thread %d context_tags = %#v, want [personal]", th.ID, th.ContextTags)
+			if !reflect.DeepEqual(th.ContextTags, []string{}) {
+				t.Fatalf("overview thread %d context_tags = %#v, want []", th.ID, th.ContextTags)
 			}
 			if th.Sharing == nil || th.Sharing.Team.ID != personalTeamID || !reflect.DeepEqual(th.Sharing.Team.ContextTags, []string{"personal"}) {
 				t.Fatalf("overview thread %d sharing.team = %#v, want team %d [personal]", th.ID, th.Sharing, personalTeamID)
@@ -447,7 +448,7 @@ func TestTeamContextTagsIntegration(t *testing.T) {
 		t.Fatalf("overview.sharing.teams context_tags = %#v", sharingTeamTagsSeen)
 	}
 
-	// Also lend the foreign peer session to Untagged Team: having an untagged affiliation keeps it untagged ([]).
+	// Also lend the foreign peer session to Untagged Team: it stays untagged ([]).
 	if _, err := h.pool.Exec(ctx, `
 		INSERT INTO availabilities (agent_id, team_id, direction, granted_by, liaison_session_id)
 		VALUES ($1, $2, 'listen', $3, $4)

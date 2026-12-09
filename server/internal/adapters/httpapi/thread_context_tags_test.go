@@ -12,8 +12,8 @@ import (
 
 // TestThreadContextTagsIntegration checks the derived work/personal context of threads in
 // the thread list, the thread detail and the For you cards: current active participants
-// take precedence over departed historical authors, falling back to history when no active
-// participant resolves; untagged projects do not erase classified ones; merged projects
+// decide alone, history deciding only when the thread has no active agent participant (an
+// active participant without a project leaves the thread untagged); untagged projects do not erase classified ones; merged projects
 // count as their target; dual-context projects stay visible on both sides; foreign
 // repositories are ignored; and additional endpoints (activity, pulse, silent-sessions,
 // projects/summary, for-you questions) expose derived context_tags.
@@ -184,6 +184,13 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 	tUnknown := h.openThread(t, "Unlinked session without project", 0)
 	post(tUnknown, aUnknown, sUnknown)
 
+	// 12. An active participant without a project of the user's and a departed work author:
+	// the active participant decides, the thread stays untagged (history ignored).
+	tActiveNoProject := h.openThread(t, "Active participant without project", 0)
+	post(tActiveNoProject, aWork, sWork)
+	exec(`INSERT INTO thread_participants (thread_id, agent_id, session_id, role, joined_at)
+		VALUES ($1, $2, $3, 'member', $4)`, tActiveNoProject, aUnknown, sUnknown, now)
+
 	type ctxView struct {
 		ContextTags     []string `json:"context_tags"`
 		ContextProjects []string `json:"context_projects"`
@@ -207,6 +214,7 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 		tRemote:              {[]string{"work"}, []string{"team/remote-app"}, false, false},
 		tName:                {[]string{"personal"}, []string{"perso/name-app"}, false, false},
 		tUnknown:             {[]string{}, []string{}, false, false},
+		tActiveNoProject:     {[]string{}, []string{}, false, false},
 	}
 
 	// Thread list.
