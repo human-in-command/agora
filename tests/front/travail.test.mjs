@@ -81,6 +81,15 @@ test('filtre : une section sans carte retenue disparaît, son titre aussi', () =
   assert.equal(seul.sections.length, 1);
 });
 
+test('phoneView: a heading without cards becomes a card, one with cards stays above them', () => {
+  const alone = T.phoneView(T.filteredView([texte(1, '# One', { heading_only: true }), texte(2, '# Two', { heading_only: true })], 'tout'));
+  assert.deepEqual(alone.cartes.map((b) => b.id), [1, 2]);
+  assert.ok(alone.sections.every((s) => s.entete === null));
+  const full = T.filteredView(BLOCS, 'tout');
+  const shown = new Set(T.phoneView(full).sections.flatMap((s) => [s.entete, ...s.blocs].filter(Boolean).map((b) => b.id)));
+  assert.deepEqual([...shown].sort((a, b) => a - b), full.sections.flatMap((s) => [s.entete, ...s.blocs].filter(Boolean).map((b) => b.id)).sort((a, b) => a - b));
+});
+
 test('comptes : par filtre, archivés exclus', () => {
   assert.deepEqual(T.accounts(BLOCS), { tout: 5, to_review: 2, kept: 1, discarded: 1, to_redo: 1, captures: 3 });
 });

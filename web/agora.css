@@ -9498,6 +9498,22 @@ a.docs-g-t:hover { color: var(--accent-2); }
 .trv-review-gen:focus { outline: 2px solid var(--accent-2); outline-offset: 1px; }
 .trv-review-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto; }
 .trv-review-discuss, .trv-review-finish, .trv-review-send { border-radius: 999px; padding: 7px 14px; font-size: 13px; }
+/* phone: one line at the bottom, "Finish…" and "Send"; the other exits and the
+   overall remark unfold above it. The rounds scroll sideways on one line. */
+.trv-review-more { display: none; }
+.trv[data-mode="mobile"] .trv-review-bar { position: static; flex: none; gap: 8px;
+  padding: 8px max(12px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+.trv[data-mode="mobile"] .trv-actions { padding-bottom: 8px; }
+.trv[data-mode="mobile"] .trv-actions:empty { display: none; }
+.trv[data-mode="mobile"] .trv-review-bar:not(.is-readonly) .trv-review-actions { flex: 1 1 100%; display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.trv[data-mode="mobile"] .trv-review-more { display: block; }
+.trv[data-mode="mobile"] .trv-review-meta,
+.trv[data-mode="mobile"] .trv-review-bar:not(.is-open) :is(.trv-review-gen, .trv-review-discuss, .trv-review-finish) { display: none; }
+.trv[data-mode="mobile"] .trv-review-gen { flex: 1 1 100%; min-height: 44px; font-size: 16px; }
+.trv[data-mode="mobile"] .trv-rounds { flex: none; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 6px 12px; }
+.trv[data-mode="mobile"] .trv-round-tab { flex: none; }
+.trv[data-mode="mobile"] .trv-round-hint { display: none; }
 :root[data-theme="sombre"][data-palette="editorial"] .trv-review-send.primary {
   border: 1.5px solid transparent;
   background: linear-gradient(var(--ed-ring-bg), var(--ed-ring-bg)) padding-box, var(--or-anneau) border-box;
