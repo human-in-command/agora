@@ -165,6 +165,23 @@ export async function loadSessions(full, opts) {
     if (!s || !checkable(s)) selected.delete(id);
   }
   render();
+  showLinkedSession();
+}
+
+let linkedShown = '';  // the link already followed: its line is scrolled to only once
+
+/** A link to one session (`/sessions#s<id>`): its line is marked, and shown on arrival. */
+function showLinkedSession() {
+  const m = /^#s(\d+)$/.exec(location.hash);
+  if (!m) { linkedShown = ''; return; }
+  const line = $(`[data-id="${m[1]}"]`, view());
+  if (!line) return;
+  line.classList.add('ss-linked');
+  if (linkedShown === m[0]) return;
+  linkedShown = m[0];
+  const group = line.closest('details');
+  if (group) group.open = true;
+  line.scrollIntoView({ block: 'center' });
 }
 
 /**

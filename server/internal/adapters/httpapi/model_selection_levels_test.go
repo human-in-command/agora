@@ -282,6 +282,111 @@ func TestModelSelectionLevelsOverridesAndAuditPG17(t *testing.T) {
 		t.Fatalf("after reset: overrides=%d model=%q, want 0 and claude-sonnet-5-5", len(ms.Overrides), ms.Levels["20"].Model)
 	}
 
+	// 7. GET /api/v3/ui/model-selection/panel: operators only, the model really picked,
+	// the launches really started and the completed handoffs.
+	if resp, _ := rtJSON(t, srv, http.MethodGet, "/api/v3/ui/model-selection/panel", nil, machHeaders); resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("machine token GET panel status = %d, want 403", resp.StatusCode)
+	}
+	var agentID, predID, succID, threadID int64
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO agents (machine_id, name, agent_type, repo)
+		SELECT id, 'panel-agent', 'claude-code', 'sample' FROM machines WHERE name = 'workstation-levels'
+		RETURNING id
+	`).Scan(&agentID); err != nil {
+		t.Fatalf("seed agent: %v", err)
+	}
+	seedSession := func(code, role, effort string) int64 {
+		var id int64
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO sessions (agent_id, code, adapter, wake_mode, role, model, reasoning, started_at, last_seen_at)
+			VALUES ($1, $2, 'claude', 'push', $3, 'claude-opus-5-5', $4, $5, $5) RETURNING id
+		`, agentID, code, role, effort, clk.now).Scan(&id); err != nil {
+			t.Fatalf("seed session %s: %v", code, err)
+		}
+		return id
+	}
+	predID = seedSession("pan01", "Before", "medium")
+	succID = seedSession("pan02", "After", "high")
+	if err := pool.QueryRow(ctx, `
+		UPDATE actions SET state = 'done', finished_at = $1, result = jsonb_build_object('session_id', $2::bigint),
+		       parameters = parameters || '{"level_fallback": {"requested": "standard", "obtained": "expert"}}'
+		WHERE id = (SELECT max(id) FROM actions WHERE type = 'agora/host.session.spawn')
+		RETURNING origin_thread_id
+	`, clk.now, succID).Scan(&threadID); err != nil {
+		t.Fatalf("complete launch: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO thread_participants (thread_id, agent_id, session_id, role) VALUES ($1, $2, $3, 'member')
+	`, threadID, agentID, succID); err != nil {
+		t.Fatalf("seed participant: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO handoffs (session_id, agent_id, state, requester_kind, requester_handle, trigger_kind,
+		                      successor_session_id, handoff_note, requested_at, done_at)
+		VALUES ($1, $2, 'done', 'operator', 'operator@agora', 'auto', $3, 'sample note', $4, $4)
+	`, predID, agentID, succID, clk.now); err != nil {
+		t.Fatalf("seed handoff: %v", err)
+	}
+
+	type panelModel struct {
+		Model  string `json:"model"`
+		Effort string `json:"effort"`
+	}
+	var panel struct {
+		Levels []struct {
+			Rank   int         `json:"rank"`
+			Reason string      `json:"reason"`
+			Chosen *panelModel `json:"chosen"`
+		} `json:"levels"`
+		Accounts []map[string]any `json:"accounts"`
+		Launches []struct {
+			Name      string `json:"name"`
+			Level     string `json:"level"`
+			Fallback  bool   `json:"fallback"`
+			ThreadID  int64  `json:"thread_id"`
+			SessionID int64  `json:"session_id"`
+		} `json:"launches"`
+		Handoffs []struct {
+			Name     string     `json:"name"`
+			Trigger  string     `json:"trigger"`
+			From     panelModel `json:"from"`
+			To       panelModel `json:"to"`
+			ThreadID int64      `json:"thread_id"`
+		} `json:"handoffs"`
+		Sessions []struct {
+			Code  string `json:"code"`
+			Level string `json:"level"`
+		} `json:"sessions"`
+	}
+	panelResp, panelBody := rtJSON(t, srv, http.MethodGet, "/api/v3/ui/model-selection/panel", nil, opHeaders)
+	if panelResp.StatusCode != http.StatusOK {
+		t.Fatalf("GET panel status=%d body=%s", panelResp.StatusCode, string(panelBody))
+	}
+	if err := json.Unmarshal(panelBody, &panel); err != nil {
+		t.Fatalf("unmarshal panel: %v", err)
+	}
+	if len(panel.Levels) != 5 || panel.Levels[3].Chosen == nil || panel.Levels[3].Chosen.Effort != "high" {
+		t.Fatalf("panel levels = %+v, want 5 with expert at high effort", panel.Levels)
+	}
+	if len(panel.Accounts) != 2 {
+		t.Fatalf("panel accounts = %+v, want the 2 measured ones", panel.Accounts)
+	}
+	if len(panel.Launches) != 1 || panel.Launches[0].Name != "After" || panel.Launches[0].Level != "standard" ||
+		!panel.Launches[0].Fallback || panel.Launches[0].ThreadID != threadID || panel.Launches[0].SessionID != succID {
+		t.Fatalf("panel launches = %+v", panel.Launches)
+	}
+	if len(panel.Handoffs) != 1 || panel.Handoffs[0].Name != "After" || panel.Handoffs[0].Trigger != "auto" ||
+		panel.Handoffs[0].From.Effort != "medium" || panel.Handoffs[0].To.Effort != "high" || panel.Handoffs[0].ThreadID != threadID {
+		t.Fatalf("panel handoffs = %+v", panel.Handoffs)
+	}
+	levels := map[string]string{}
+	for _, s := range panel.Sessions {
+		levels[s.Code] = s.Level
+	}
+	if levels["pan01"] != "advanced" || levels["pan02"] != "expert" {
+		t.Fatalf("panel session levels = %v, want pan01 advanced and pan02 expert", levels)
+	}
+
 	// Ensure unused import guard.
 	_ = domain.StandardRank
 }

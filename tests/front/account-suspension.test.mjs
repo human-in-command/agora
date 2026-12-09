@@ -11,7 +11,6 @@ import assert from 'node:assert/strict';
 import { isSuspendedProvider, orderProvidersByImportance, ribbonKeepsAccount,
          bareSuspendedEntry } from '../../web/js/plan-metering.js';
 import { accountSuspendToggle } from '../../web/js/machines-pure.js';
-import { formatLevelCandidateReason } from '../../web/js/model-selection-pure.js';
 import { setAppLanguage } from '../../web/js/i18n-pure.js';
 
 test('isSuspendedProvider: suspension holds per provider', () => {
@@ -66,9 +65,4 @@ test('accountSuspendToggle names the provider, gives the next state and pressed 
   setAppLanguage('en');
   assert.equal(accountSuspendToggle({ provider: 'openai', suspended: false }).label, 'Suspend openai');
   assert.equal(accountSuspendToggle({ provider_label: 'Codex', suspended: true }).label, 'Codex suspended');
-});
-
-test('formatLevelCandidateReason says suspended before manual only', () => {
-  assert.equal(formatLevelCandidateReason({ suspended: true, manual_only: true }, 'en'), 'suspended');
-  assert.equal(formatLevelCandidateReason({ suspended: true }, 'fr'), 'suspendu');
 });

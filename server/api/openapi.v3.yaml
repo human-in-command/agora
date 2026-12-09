@@ -8694,6 +8694,36 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v3/ui/model-selection/panel:
+    get:
+      operationId: get_ui_model_selection_panel
+      summary: Get the levels panel - what each level gives now, and lately (UI)
+      tags:
+      - interface
+      security:
+      - InterfaceCookie: []
+      - MachineToken: []
+      parameters:
+      - name: context
+        in: query
+        required: false
+        description: Keep only the sessions, launches and handoffs of one context.
+        schema:
+          type: string
+          enum: [work, personal, all]
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LevelsPanelPayload'
+        4XX:
+          description: Domain or validation refusal
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v3/ui/network/color:
     put:
       operationId: put_ui_network_color
@@ -19287,6 +19317,111 @@ components:
       required:
       - content
       title: SectionBody
+    LevelsPanelPayload:
+      type: object
+      required: [levels, accounts, launches, handoffs, sessions, evaluated_at]
+      properties:
+        evaluated_at:
+          type: string
+          format: date-time
+        levels:
+          type: array
+          description: The cognitive levels, ascending, as a launch would be arbitrated now.
+          items:
+            type: object
+            properties:
+              rank:
+                type: integer
+              slug:
+                type: string
+              reason:
+                type: string
+                description: best_quota, fallback, saturated_best_quota, or empty when nothing can serve the level.
+              chosen:
+                type: object
+                nullable: true
+                properties:
+                  tool: {type: string}
+                  model: {type: string}
+                  effort: {type: string}
+                  provider: {type: string}
+                  rank: {type: integer}
+              candidates:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    tool: {type: string}
+                    model: {type: string}
+                    effort: {type: string}
+                    provider: {type: string}
+                    reason: {type: string}
+                    pressure: {type: number}
+        accounts:
+          type: array
+          description: The subscriptions, in the order they are picked.
+          items:
+            type: object
+            properties:
+              provider: {type: string}
+              label: {type: string}
+              order: {type: integer, nullable: true}
+              state: {type: string, enum: [active, suspended, manual_only]}
+              pressure: {type: number}
+              trend_24h: {type: number, nullable: true}
+              history:
+                type: array
+                description: Pressure over the last 7 days, oldest first; null where nothing was measured.
+                items: {type: number, nullable: true}
+              used: {type: number, nullable: true}
+              resets_at: {type: string, format: date-time, nullable: true}
+        launches:
+          type: array
+          items:
+            type: object
+            properties:
+              id: {type: integer}
+              at: {type: string, format: date-time}
+              name: {type: string}
+              level: {type: string, description: Empty when a model was imposed.}
+              model: {type: string}
+              effort: {type: string}
+              fallback: {type: boolean}
+              thread_id: {type: integer, nullable: true}
+              session_id: {type: integer, nullable: true}
+        handoffs:
+          type: array
+          items:
+            type: object
+            properties:
+              id: {type: integer}
+              at: {type: string, format: date-time}
+              name: {type: string}
+              trigger: {type: string, enum: [auto, manual]}
+              from:
+                type: object
+                properties:
+                  model: {type: string}
+                  effort: {type: string}
+              to:
+                type: object
+                properties:
+                  model: {type: string}
+                  effort: {type: string}
+              thread_id: {type: integer, nullable: true}
+              session_id: {type: integer, nullable: true}
+        sessions:
+          type: array
+          description: The open sessions, with the level of the model each runs.
+          items:
+            type: object
+            properties:
+              id: {type: integer}
+              code: {type: string}
+              name: {type: string}
+              model: {type: string}
+              effort: {type: string}
+              level: {type: string, nullable: true}
     SelectionPayload:
       type: object
       properties:

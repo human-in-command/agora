@@ -1,0 +1,344 @@
+package app
+
+import (
+	"context"
+	"math"
+	"sort"
+	"strings"
+	"time"
+
+	"agora/server/internal/domain"
+	"agora/server/internal/ports"
+	"agora/shared/apiv3"
+)
+
+const (
+	levelsPanelSpan = 7 * 24 * time.Hour
+	levelsPanelStep = 2 * time.Hour
+	// levelsPanelRows is read before the context filter; the panel shows fewer.
+	levelsPanelRows = 40
+)
+
+// LevelsPanelChoice is the model a level gives right now.
+type LevelsPanelChoice struct {
+	Tool     string
+	Model    string
+	Effort   string
+	Provider string
+	Rank     int
+}
+
+// LevelsPanelCandidate is one model of a level, and why it is or is not picked.
+type LevelsPanelCandidate struct {
+	domain.LevelCandidate
+	Effort string
+}
+
+// LevelsPanelLevel is one cognitive level. Chosen is nil when nothing can serve
+// it; Reason is that of the arbitration ("best_quota", "fallback",
+// "saturated_best_quota").
+type LevelsPanelLevel struct {
+	Rank       int
+	Chosen     *LevelsPanelChoice
+	Reason     string
+	Candidates []LevelsPanelCandidate
+}
+
+// LevelsPanelAccount is one subscription with its pressure. Order is its place
+// when a model is picked, 0 when it is never picked.
+type LevelsPanelAccount struct {
+	Provider string
+	Label    string
+	Order    int
+	State    string
+	Pressure float64
+	// Trend24h is nil without a measure 24 hours ago.
+	Trend24h *float64
+	// History holds one pressure per step over the span, oldest first; nil where
+	// nothing was measured yet.
+	History  []*float64
+	Used     *float64
+	ResetsAt *time.Time
+}
+
+// LevelsPanelView is the response model of GET /api/v3/ui/model-selection/panel.
+type LevelsPanelView struct {
+	Levels      []LevelsPanelLevel
+	Accounts    []LevelsPanelAccount
+	Launches    []domain.LevelsPanelLaunch
+	Handoffs    []domain.LevelsPanelHandoff
+	Sessions    []domain.LevelsPanelSession
+	Overrides   []domain.UserLevelOverride
+	EvaluatedAt time.Time
+}
+
+// GetLevelsPanel says what each level gives right now, with the very rule that
+// arbitrates a launch (arbitrationBoard), and what it gave lately.
+func (s *OrchestrationService) GetLevelsPanel(ctx context.Context, actor domain.Actor) (LevelsPanelView, error) {
+	if actor.Kind != domain.ActorOperator && !actor.CanAdmin() {
+		return LevelsPanelView{}, domain.Forbidden(
+			apiv3.CodeUIOnly,
+			"The levels panel is reserved for human operators.",
+			"Authenticate through the web interface.",
+		)
+	}
+	byMachine, err := s.SpawnableInstallationsByOwner(ctx, actor.UserID)
+	if err != nil {
+		return LevelsPanelView{}, err
+	}
+	machineIDs := make([]int64, 0, len(byMachine))
+	for id := range byMachine {
+		machineIDs = append(machineIDs, id)
+	}
+	sort.Slice(machineIDs, func(i, j int) bool { return machineIDs[i] < machineIDs[j] })
+	var installations []domain.Installation
+	for _, id := range machineIDs {
+		installations = append(installations, byMachine[id]...)
+	}
+	board, err := s.loadArbitrationBoard(ctx, actor.UserID, installations, false)
+	if err != nil {
+		return LevelsPanelView{}, err
+	}
+	if len(installations) == 0 {
+		// No tool to start: the catalog alone gives nothing.
+		board.models = nil
+	}
+
+	view := LevelsPanelView{EvaluatedAt: board.now, Overrides: board.overrides}
+	for _, rank := range domain.AllLevelRanks {
+		view.Levels = append(view.Levels, board.panelLevel(rank))
+	}
+
+	repo, ok := s.repo.(ports.LevelsPanelRepository)
+	if !ok {
+		view.Accounts = board.panelAccounts(nil)
+		return view, nil
+	}
+	history, err := repo.ListQuotaHistorySince(ctx, actor.UserID, board.now.Add(-levelsPanelSpan))
+	if err != nil {
+		return LevelsPanelView{}, err
+	}
+	view.Accounts = board.panelAccounts(history)
+	if view.Launches, err = repo.ListRecentLaunches(ctx, actor.UserID, levelsPanelRows); err != nil {
+		return LevelsPanelView{}, err
+	}
+	if view.Handoffs, err = repo.ListRecentHandoffs(ctx, actor.UserID, levelsPanelRows); err != nil {
+		return LevelsPanelView{}, err
+	}
+	if view.Sessions, err = repo.ListOpenSessionModels(ctx, actor.UserID); err != nil {
+		return LevelsPanelView{}, err
+	}
+	return view, nil
+}
+
+// panelLevel says what a level gives right now.
+func (b *arbitrationBoard) panelLevel(rank int) LevelsPanelLevel {
+	selected, reason := b.pick(rank)
+	out := LevelsPanelLevel{Rank: rank}
+	// A fallback is a model of another level: none of this one's candidates won.
+	won := selected
+	if selected != nil {
+		out.Reason = reason
+		out.Chosen = &LevelsPanelChoice{
+			Tool:     selected.Model.Tool,
+			Model:    selected.Model.ID,
+			Effort:   selected.Model.Effort,
+			Provider: selected.Model.Account,
+			Rank:     domain.LevelOfRank(selected.Model.Rank),
+		}
+		if reason == "fallback" {
+			won = nil
+		}
+	}
+	for _, c := range b.candidates(rank, won) {
+		out.Candidates = append(out.Candidates, LevelsPanelCandidate{
+			LevelCandidate: c,
+			Effort:         catalogEffort(c.Tool, c.ModelID),
+		})
+	}
+	return out
+}
+
+// catalogEffort is the reasoning effort a level candidate is started with, ""
+// when the catalog sets none.
+func catalogEffort(tool, levelID string) string {
+	for _, m := range domain.BuiltinModelCatalog {
+		if strings.EqualFold(m.Tool, tool) && strings.EqualFold(m.LevelID(), levelID) {
+			return m.Effort
+		}
+	}
+	return ""
+}
+
+// panelAccounts lists the subscriptions arbitration can pick, the next one
+// first, then those the human took out of it. Backup providers, and those
+// without any measure, are left out: there is no pressure to show.
+func (b *arbitrationBoard) panelAccounts(history []domain.QuotaWindow) []LevelsPanelAccount {
+	providerOf := make(map[int64]string, len(b.toolAccounts))
+	for _, acc := range b.toolAccounts {
+		providerOf[acc.ID] = acc.Provider
+	}
+	measures := make(map[string][]domain.QuotaWindow)
+	for _, q := range history {
+		if prov := providerOf[q.ToolAccountID]; prov != "" {
+			measures[prov] = append(measures[prov], q)
+		}
+	}
+	arbitrable := make(map[string]bool)
+	for _, m := range b.models {
+		arbitrable[m.Account] = true
+	}
+
+	type ranked struct {
+		LevelsPanelAccount
+		saturated bool
+	}
+	var rows []ranked
+	seen := make(map[string]bool)
+	for _, acc := range b.toolAccounts {
+		prov := acc.Provider
+		if seen[prov] || b.arb.BackupProviders[prov] || !anyMeasured(b.quotasByProv[prov]) {
+			continue
+		}
+		state := "active"
+		switch {
+		case b.arb.Suspended[prov]:
+			state = "suspended"
+		case b.arb.ManualOnly[prov]:
+			state = "manual_only"
+		case !arbitrable[prov]:
+			continue
+		}
+		seen[prov] = true
+		scopes := b.panelScopes(prov)
+		row := ranked{
+			LevelsPanelAccount: LevelsPanelAccount{
+				Provider: prov,
+				Label:    acc.Label,
+				State:    state,
+				Pressure: round1(b.accounts[prov].PressureFor(scopes)),
+				History:  pressureHistory(prov, scopes, measures[prov], b.now),
+			},
+			saturated: b.accounts[prov].IsSaturatedFor(scopes),
+		}
+		row.Used, row.ResetsAt = longestWindow(b.quotasByProv[prov], scopes, b.now)
+		if n := len(row.History) - 1 - int(24*time.Hour/levelsPanelStep); n >= 0 && row.History[n] != nil {
+			d := round1(row.Pressure - *row.History[n])
+			row.Trend24h = &d
+		}
+		rows = append(rows, row)
+	}
+
+	sort.SliceStable(rows, func(i, j int) bool {
+		ai, aj := rows[i].State == "active", rows[j].State == "active"
+		if ai != aj {
+			return ai
+		}
+		if rows[i].saturated != rows[j].saturated {
+			return !rows[i].saturated
+		}
+		return rows[i].Pressure < rows[j].Pressure
+	})
+	out := make([]LevelsPanelAccount, 0, len(rows))
+	for i, row := range rows {
+		if row.State == "active" {
+			row.Order = i + 1
+		}
+		out = append(out, row.LevelsPanelAccount)
+	}
+	return out
+}
+
+// panelScopes are the quota scopes of the model that places a provider best,
+// outside the reserved max level: those its line shows.
+func (b *arbitrationBoard) panelScopes(provider string) []string {
+	var best []string
+	bestPressure := math.Inf(1)
+	for _, m := range domain.ApplyUserLevelOverrides(domain.BuiltinModelCatalog, b.overrides, true) {
+		lvl := domain.LevelOfRank(m.Rank)
+		if m.Account != provider || lvl == 0 || lvl == domain.MaxRank {
+			continue
+		}
+		scopes := domain.ScopesForModel(m.Tool, m.ID, m.Account)
+		if p := b.accounts[provider].PressureFor(scopes); p < bestPressure {
+			best, bestPressure = scopes, p
+		}
+	}
+	if best == nil {
+		return []string{""}
+	}
+	return best
+}
+
+// pressureHistory replays the pressure of a provider over the panel's span,
+// from its quota measures (oldest first): at each step, the last measure of
+// each window, weighed as arbitration would have then.
+func pressureHistory(provider string, scopes []string, measures []domain.QuotaWindow, now time.Time) []*float64 {
+	steps := int(levelsPanelSpan / levelsPanelStep)
+	out := make([]*float64, steps+1)
+	type key struct{ scope, window string }
+	last := make(map[key]domain.QuotaWindow)
+	next := 0
+	for i := range out {
+		at := now.Add(-levelsPanelSpan + time.Duration(i)*levelsPanelStep)
+		for next < len(measures) && !measures[next].MeasuredAt.After(at) {
+			q := measures[next]
+			last[key{q.Scope, q.WindowName}] = q
+			next++
+		}
+		windows := make([]domain.QuotaWindow, 0, len(last))
+		for _, q := range last {
+			windows = append(windows, q)
+		}
+		if !anyMeasured(windows) {
+			continue
+		}
+		p := round1(buildQuotaAccount(provider, windows, at).PressureFor(scopes))
+		out[i] = &p
+	}
+	return out
+}
+
+func anyMeasured(windows []domain.QuotaWindow) bool {
+	for _, w := range windows {
+		if w.Utilization != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// longestWindow is the usage and reset of the longest quota window in scopes
+// (week, else billing cycle, else any), nil once that window was reset.
+func longestWindow(windows []domain.QuotaWindow, scopes []string, now time.Time) (*float64, *time.Time) {
+	wanted := make(map[string]bool, len(scopes))
+	for _, sc := range scopes {
+		wanted[sc] = true
+	}
+	weight := func(w domain.QuotaWindow) int {
+		switch domain.NormalizeQuotaWindow(w.WindowName) {
+		case "week":
+			return 2
+		case "cycle":
+			return 1
+		}
+		return 0
+	}
+	var best *domain.QuotaWindow
+	for i := range windows {
+		w := &windows[i]
+		if w.Utilization == nil || !wanted[strings.ToLower(strings.TrimSpace(w.Scope))] {
+			continue
+		}
+		if best == nil || weight(*w) > weight(*best) ||
+			(weight(*w) == weight(*best) && *w.Utilization > *best.Utilization) {
+			best = w
+		}
+	}
+	if best == nil || (best.ResetsAt != nil && !best.ResetsAt.After(now)) {
+		return nil, nil
+	}
+	return best.Utilization, best.ResetsAt
+}
+
+func round1(v float64) float64 { return math.Round(v*10) / 10 }

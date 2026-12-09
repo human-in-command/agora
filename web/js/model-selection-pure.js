@@ -6,10 +6,10 @@
  * catalogue identifier, quota reset deadlines and selection of the recommended tool + model.
  *
  * No DOM, no network request: tested directly under node --test; imports the translation
- * (`tp`, `translate`, i18n-pure.js) and the effort level (`effortLevel`, model-pure.js).
+ * (`tp`, i18n-pure.js) and the effort level (`effortLevel`, model-pure.js).
  */
 
-import { tp, translate } from './i18n-pure.js';
+import { tp } from './i18n-pure.js';
 import { effortLevel } from './model-pure.js';
 
 export const MODEL_SELECTION_ROLES = [
@@ -119,33 +119,6 @@ export function cognitiveTierForSession(session, modelSelection) {
     }
   }
   return null;
-}
-
-/**
- * Why a `(tool, model)` candidate won or was skipped for a tier, in words: remaining quota
- * (pressure), quota wall with its reset, zero data retention, backup provider, suspended or
- * manual-only account, or excluded tool. `candidate`: `{tool, model, won?, saturated?, backup?,
- * suspended?, manual_only?,
- * zdr?, excluded?, reserved?, pressure?, resets_at?, reset_in?}` — `zdr` false means the
- * provider does not guarantee zero data retention. `lang`: 'fr' | 'en'.
- */
-export function formatLevelCandidateReason(candidate, lang) {
-  const c = candidate || {};
-  const t = (key, vars) => translate(lang, key, vars);
-  if (c.excluded) return t('tier.cand_excluded');
-  if (c.suspended) return t('tier.cand_suspended');
-  if (c.manual_only) return t('tier.cand_manual');
-  if (c.zdr === false) return t('tier.cand_zdr');
-  if (c.backup && !c.won) return t('tier.cand_backup');
-  if (c.saturated) {
-    if (c.won && c.reserved) return t('tier.cand_reserved');
-    const dans = c.reset_in || (c.resets_at ? shortDueDate(c.resets_at) : null);
-    return dans ? t('tier.cand_wall', { dans }) : t('tier.cand_wall_plain');
-  }
-  if (c.won) {
-    return c.pressure != null ? t('tier.cand_win', { p: c.pressure }) : t('tier.cand_win_plain');
-  }
-  return c.pressure != null ? t('tier.cand_skip', { p: c.pressure }) : t('tier.cand_skip_plain');
 }
 
 export const TOOL_OF_PROVIDER = {
