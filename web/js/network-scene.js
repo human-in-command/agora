@@ -11,6 +11,7 @@ import { presenceLine } from './guest-presence-pure.js';
 import { $, sessionAddress, ago, all, api, appendAll, clear, errorBox, SESSION_STATE, sessionState,
   agoView, h, navigate, HUMAN_TYPE, doSessionName, statePill, plural, textPresence, toolLabel } from './core.js';
 import { current } from './state.js';
+import { unfilteredPath } from './context-filter-pure.js';
 import { agentColor, repoSlot, repoColor, STATE_THREAD, sceneWindow, colorsThread, fmtNum, HALO_K, hlRow, threadLiveliness,
   colorsHuman, openGuest, LINK_OP, loadNetwork, forgetPalette, paletteScene, dataClean, windowCleanH, openOvSheet, openOvSessionSheet,
   doOpenDrawer, getNetworkLayers, periodLabel, REDUCED,
@@ -4038,13 +4039,13 @@ function tokensCurve(seriesEntry, title = tp('net.curve_1h')) {
 /**
  * The card curves: GET /api/v3/activity/history over the last hour, reread at most once a
  * minute (the measure is per minute), only when a card is on screen; cards redraw on
- * arrival.
+ * arrival. Never filtered: a displayed card shows its own session's consumption.
  */
 function readCurves() {
   const c = graph.courbesLecture || (graph.courbesLecture = { lu: 0, enVol: false });
   if (c.enVol || Date.now() - c.lu < 60000) return;
   c.enVol = true;
-  api('GET', `/api/v3/activity/history?since=${TOKENS_CURVE.minutes}&step=${TOKENS_CURVE.pas}`)
+  api('GET', unfilteredPath(`/api/v3/activity/history?since=${TOKENS_CURVE.minutes}&step=${TOKENS_CURVE.pas}`))
     .then((hist) => {
       graph.courbes = tokenSeries(hist);
       c.lu = Date.now();
@@ -4061,7 +4062,7 @@ function readCurvesDay() {
   const c = graph.courbesJourLecture || (graph.courbesJourLecture = { lu: 0, enVol: false });
   if (c.enVol || Date.now() - c.lu < 300000) return;
   c.enVol = true;
-  api('GET', `/api/v3/activity/history?since=${DAY_CURVE.minutes}&step=${DAY_CURVE.pas}`)
+  api('GET', unfilteredPath(`/api/v3/activity/history?since=${DAY_CURVE.minutes}&step=${DAY_CURVE.pas}`))
     .then((hist) => {
       graph.courbesJour = { series: tokenSeries(hist, DAY_CURVE.minutes / DAY_CURVE.pas),
         debutMs: Date.parse(hist.start) };
