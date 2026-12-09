@@ -43,6 +43,16 @@ export function withContextParam(path, filter) {
   return path + (path.includes('?') ? '&' : '?') + 'context=' + mode;
 }
 
+/**
+ * The same read, never filtered: `context=all`, which `withContextParam` leaves alone. For
+ * what gives an item's state or decides an action (a thread's participants, a session's
+ * menu, the Network sheet): the filter only removes items from lists.
+ */
+export function unfilteredPath(path) {
+  if (typeof path !== 'string' || /[?&]context=/.test(path)) return path;
+  return path + (path.includes('?') ? '&' : '?') + 'context=all';
+}
+
 /** The selector's modes, in menu order. */
 export const MODES = ['both', 'work', 'personal'];
 
@@ -250,15 +260,3 @@ export function hiddenContextNote(hidden, filter, tn, lang, { partial = false } 
   return ' · ' + tn(key, hidden, { mode: contextLabels(lang)[contextMode(filter)] });
 }
 
-/**
- * Splits the Sessions screen's list under the filter. A session carries the `context_tags`
- * of its project (derived by the server; no project or an untagged one: no tag, always
- * shown); sessions of the other context are hidden even when waiting, blocked or
- * unreachable. `hidden` counts the hidden ones.
- */
-export function filterSessions(sessions, filter) {
-  const list = Array.isArray(sessions) ? sessions : [];
-  if (!isFiltering(filter)) return { shown: list, hidden: 0 };
-  const shown = list.filter((s) => s && matchesContextFilter(s.context_tags, filter));
-  return { shown, hidden: list.length - shown.length };
-}

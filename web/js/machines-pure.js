@@ -1411,17 +1411,3 @@ export function filterOffersByContext(offers, filter, keepRepo = '') {
   });
 }
 
-/**
- * Filters a GET /api/v3/ui/candidates payload under the Work / Personal context filter:
- * sessions and idle non-human agents whose project belongs only to the hidden context are
- * removed; human candidates and untagged/dual-tagged items stay visible.
- */
-export function filterCandidatePayloadByContext(latest, filter) {
-  if (!latest || !isFiltering(filter)) return latest;
-  const isHuman = (a) => !!a && (a.agent_type === 'human' || a.agent_type === 'humain');
-  return {
-    ...latest,
-    sessions: (latest.sessions || []).filter((s) => matchesContextFilter(s && s.context_tags, filter)),
-    agents: (latest.agents || []).filter((a) => isHuman(a) || matchesContextFilter(a && a.context_tags, filter)),
-  };
-}

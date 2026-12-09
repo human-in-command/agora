@@ -674,6 +674,62 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 		}
 	}
 
+	// Session-scoped reads under the context filter: every item carrying context tags is
+	// visible under the mode, while the unfiltered reads do carry personal-only items.
+	var hiddenUnfiltered int
+	for _, path := range []string{"/api/v3/ui/sessions", "/api/v3/activity", "/api/v3/ui/usage",
+		"/api/v3/ui/candidates", "/api/v3/machines"} {
+		resp, raw = rtJSON(t, h.srv, http.MethodGet, path, nil, h.opHeaders)
+		mustStatus(t, resp, raw, http.StatusOK)
+		hiddenUnfiltered += countContextHidden(t, raw, "work", visibleUnder)
+		resp, raw = rtJSON(t, h.srv, http.MethodGet, path+"?context=work", nil, h.opHeaders)
+		mustStatus(t, resp, raw, http.StatusOK)
+		if n := countContextHidden(t, raw, "work", visibleUnder); n != 0 {
+			t.Errorf("%s?context=work: %d item(s) of the other context", path, n)
+		}
+		resp, raw = rtJSON(t, h.srv, http.MethodGet, path+"?context=hobby", nil, h.opHeaders)
+		mustStatus(t, resp, raw, http.StatusUnprocessableEntity)
+	}
+	if hiddenUnfiltered == 0 {
+		t.Errorf("session-scoped reads: no personal-only item without a filter, the check proves nothing")
+	}
+
+	// `active` says whether any session is open, whatever the filter: a filter that hides every
+	// open session does not mean the actions are cut.
+	var sessAll, sessPerso, sessWork struct {
+		Active bool `json:"active"`
+		Open   int  `json:"open"`
+	}
+	for _, c := range []struct {
+		path string
+		into any
+	}{{"/api/v3/ui/sessions", &sessAll}, {"/api/v3/ui/sessions?context=personal", &sessPerso},
+		{"/api/v3/ui/sessions?context=work", &sessWork}} {
+		resp, raw = rtJSON(t, h.srv, http.MethodGet, c.path, nil, h.opHeaders)
+		mustStatus(t, resp, raw, http.StatusOK)
+		if err := json.Unmarshal(raw, c.into); err != nil {
+			t.Fatalf("decode %s: %v", c.path, err)
+		}
+	}
+	if sessWork.Active != sessAll.Active || sessPerso.Active != sessAll.Active {
+		t.Errorf("ui/sessions active: all=%v work=%v personal=%v, want the same", sessAll.Active, sessWork.Active, sessPerso.Active)
+	}
+	if sessWork.Open+sessPerso.Open < sessAll.Open {
+		t.Errorf("ui/sessions open: work %d + personal %d < all %d", sessWork.Open, sessPerso.Open, sessAll.Open)
+	}
+	var sessExplicitAll struct {
+		Open int `json:"open"`
+	}
+	resp, raw = rtJSON(t, h.srv, http.MethodGet, "/api/v3/ui/sessions?context=all", nil, h.opHeaders)
+	mustStatus(t, resp, raw, http.StatusOK)
+	if err := json.Unmarshal(raw, &sessExplicitAll); err != nil {
+		t.Fatalf("decode ui/sessions?context=all: %v", err)
+	}
+	if sessExplicitAll.Open != sessAll.Open {
+		t.Errorf("ui/sessions?context=all: open %d, want the unfiltered %d (thread cards and menus read it)",
+			sessExplicitAll.Open, sessAll.Open)
+	}
+
 	// Once the active participant ends, thread context falls back to historical authors.
 	exec(`UPDATE sessions SET ended_at = $2, end_reason = 'detached' WHERE id = $1`, sActivePerso, now)
 	resp, raw = rtJSON(t, h.srv, http.MethodGet, fmt.Sprintf("/api/v3/threads/%d", tCurrentBeatsHistory), nil, h.opHeaders)
@@ -852,4 +908,41 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 	if resp.StatusCode != http.StatusForbidden || sheetErr.Error != "not_repository_session" {
 		t.Fatalf("sheet edit from /tmp/work-app: status=%d err=%q body=%s, want 403 not_repository_session", resp.StatusCode, sheetErr.Error, raw)
 	}
+}
+
+// countContextHidden walks a JSON body and counts the objects whose `context_tags` are not
+// visible under mode.
+func countContextHidden(t *testing.T, raw []byte, mode string, visible func([]string, string) bool) int {
+	t.Helper()
+	var body any
+	if err := json.Unmarshal(raw, &body); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	n := 0
+	var walk func(v any)
+	walk = func(v any) {
+		switch x := v.(type) {
+		case map[string]any:
+			if rawTags, ok := x["context_tags"].([]any); ok {
+				tags := make([]string, 0, len(rawTags))
+				for _, tg := range rawTags {
+					if s, ok := tg.(string); ok {
+						tags = append(tags, s)
+					}
+				}
+				if !visible(tags, mode) {
+					n++
+				}
+			}
+			for _, c := range x {
+				walk(c)
+			}
+		case []any:
+			for _, c := range x {
+				walk(c)
+			}
+		}
+	}
+	walk(body)
+	return n
 }

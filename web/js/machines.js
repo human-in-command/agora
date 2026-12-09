@@ -39,8 +39,8 @@ import { machineSessionsPath } from './sessions-pure.js';
 import { placeRepositories, projectPath, sheetlessPath } from './repositories-pure.js';
 import { missedTick } from './core-pure.js';
 import { repoBase } from './tints-pure.js';
-import { capPending, defaultExpanded, defaultTab, filterItems, filterMachinesByContext, filterVisible, focusAfter,
-  formatHiddenMachinesNote, isMine, legendHead, machineCounters, machineHealth, mergeViewState, pendingActions,
+import { capPending, defaultExpanded, defaultTab, filterItems, filterVisible, focusAfter,
+  isMine, legendHead, machineCounters, machineHealth, mergeViewState, pendingActions,
   pendingCounts, pendingFor, repoSections, repoWaits, restorable, sameSkip, sameSnapshot, sessionGroups, snapshotOf,
   typingSkip } from './machines-view-pure.js';
 
@@ -981,16 +981,14 @@ function restoreView(el, { saved, focus }) {
 
 function renderMachineScreen(el, loaded, rendered) {
   const { data, libs, availabilities, directory, tokens, enrollments, announcement } = loaded;
-  const ctxFilter = currentContextFilter();
-  lastSnapshot = snapshotOf(data, libs, availabilities, directory, tokens, enrollments, announcement, contextMode(ctxFilter));
+  lastSnapshot = snapshotOf(data, libs, availabilities, directory, tokens, enrollments, announcement, contextMode(currentContextFilter()));
   renderedAt = Date.now();
   typingSince = null;
   const kept = rendered ? captureView(el) : null;
   focusedKey = kept ? kept.focus : null;
   const accountsById = new Map((data.tool_accounts || []).map((c) => [c.id, c]));
   const { claimed } = placeRepositories((directory && directory.items) || [], data.machines);
-  const ctx = filterMachinesByContext(data.machines, claimed, ctxFilter);
-  const sheet = machinesSheet(ctx.machines, tokens && tokens.actives, tokens && tokens.withRetired);
+  const sheet = machinesSheet(data.machines, tokens && tokens.actives, tokens && tokens.withRetired);
   const tokensList = tokens ? tokens.actives : [];
   const cards = sheet.cards;
   const cardName = (card) => (card.host ? card.host.machine : card.token.name);
@@ -998,16 +996,14 @@ function renderMachineScreen(el, loaded, rendered) {
   const activeOnes = cards.filter((card) => card.lively);
   const ofHosts = (pick) => cards.reduce((n, card) => n + (card.host ? pick(card.host) : 0), 0);
   const nSessions = ofHosts((p) => p.sessions.length);
-  // One list for the banner, the badge of each machine and the line under the title:
-  // computed from `ctx.machines` so pending approvals of the hidden context disappear,
-  // while enrollments, tools, accounts, roots and untagged repositories stay visible.
-  const pending = pendingActions(ctx.machines, accountsById, enrollments);
+  // One list for the banner, the badge of each machine and the line under the title (the
+  // Work / Personal filter applies on the server: sessions and repositories come filtered).
+  const pending = pendingActions(data.machines, accountsById, enrollments);
   const counts = pendingCounts(pending);
   pendingDrawn = pending;
   const expanded = defaultExpanded(cards,
     Object.fromEntries(cards.map((card) => [cardName(card), pendingFor(pending, cardName(card))])), view.open);
-  const subtitle = machinesSubtitle({ machines: activeOnes.length, sessions: nSessions, aConfirmer: counts.toConfirm, depots: counts.repos })
-    + formatHiddenMachinesNote(ctx.hiddenSessions, ctx.hiddenRepos, ctxFilter);
+  const subtitle = machinesSubtitle({ machines: activeOnes.length, sessions: nSessions, aConfirmer: counts.toConfirm, depots: counts.repos });
   el.replaceChildren(h('div', { class: 'machines-page' },
     h('div', { class: 'machines-title' },
       h('div', null, h('h1', { text: tp('nav.postes') }),
@@ -1037,9 +1033,8 @@ function renderMachineScreen(el, loaded, rendered) {
 globalThis.addEventListener('agora:context-filter', () => {
   lastSnapshot = null;
   const el = $('#view-postes');
-  if (el && lastLoaded && el.classList.contains('on')) {
-    renderMachineScreen(el, lastLoaded, !!el.querySelector('.machines-page'));
-  }
+  // A filter change rereads: the server filters sessions and repositories.
+  if (el && lastLoaded && el.classList.contains('on')) loadMachineScreen();
 });
 
 export async function loadMachineScreen(opts) {

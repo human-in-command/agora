@@ -93,3 +93,18 @@ func filterSilentThreadsByContext(threads []map[string]any, mode string) ([]map[
 	}
 	return kept, total
 }
+
+// keepContextItems returns the items visible under the Work / Personal filter
+// (`domain.ContextVisible` on each item's `context_tags`); the list itself without a filter.
+func keepContextItems(items []map[string]any, mode string) []map[string]any {
+	if mode == domain.ContextModeAll {
+		return items
+	}
+	kept := make([]map[string]any, 0, len(items))
+	for _, it := range items {
+		if domain.ContextVisible(contextTagsOf(it), mode) {
+			kept = append(kept, it)
+		}
+	}
+	return kept
+}

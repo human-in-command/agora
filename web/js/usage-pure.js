@@ -14,7 +14,6 @@
 import { tp } from './i18n-pure.js';
 import { formatUsage, formatShare, formatUsd } from './formats-pure.js';
 import { API_PRICES } from './api-prices.js';
-import { filterByContext, isFiltering } from './context-filter-pure.js';
 
 /** The windows served (the banner toggle). */
 export const USAGE_WINDOWS = [['24h', '24 h'], ['7d', '7 jours']];
@@ -238,75 +237,6 @@ export function priceByRepo(sessions, prices = API_PRICES) {
 /** Dollars, short: "6 012 $" / "$6,012", null → "sans prix" / "unpriced". */
 export function fmtUsd(v) {
   return formatUsd(v);
-}
-
-// -- the Work / Personal context filter
-// -------------------------------------------------------
-//
-// Each row carries the `context_tags` of its session's project (derived by the server; no
-// project or an untagged one: no tag, always visible). Under a filter the table, the figures
-// and the rings are all recomputed from the visible rows only; `all` keeps the whole window's
-// figures so the screen can say "Pro filter: X shown out of Y in total".
-
-/** The server caps each ring's groups to this many (the same here). */
-const MAX_GROUPS = 12;
-
-function group(map, key, s, extra) {
-  const g = map.get(key) || { name: key, sessions: 0, tokens: 0, requests: 0, ...extra };
-  g.sessions += 1;
-  g.tokens += s.tokens || 0;
-  g.requests += s.requests || 0;
-  map.set(key, g);
-}
-
-function topGroups(map) {
-  return [...map.values()]
-    .sort((a, b) => (b.tokens - a.tokens) || String(a.name).localeCompare(String(b.name)))
-    .slice(0, MAX_GROUPS);
-}
-
-/**
- * The totals and groupings of a set of rows, in the shape the route serves them:
- * `{totals, repositories, threads, models, launchers}`. `colorOf`: the palette slot of a
- * repository (the one the route served), null otherwise.
- */
-export function usageAggregates(sessions, colorOf = () => null) {
-  const totals = { sessions: 0, open: 0, tokens: 0, requests: 0, engines: {},
-    input: 0, output: 0, cache_read: 0, cache_write: 0 };
-  const repos = new Map(), threads = new Map(), models = new Map(), launchers = new Map();
-  for (const s of sessions || []) {
-    totals.sessions += 1;
-    if (s.open) totals.open += 1;
-    for (const k of ['tokens', 'requests', 'input', 'output', 'cache_read', 'cache_write']) totals[k] += s[k] || 0;
-    if (s.engine) totals.engines[s.engine] = (totals.engines[s.engine] || 0) + (s.tokens || 0);
-    const repo = s.repository || '?';
-    group(repos, repo, s, { color: colorOf(repo) });
-    if (s.thread_id) group(threads, s.thread_id, s, { id: s.thread_id, color: null,
-      subject: s.thread_subject || `thread ${s.thread_id}` });
-    group(models, (s.model && String(s.model).trim()) || '?', s, { color: null });
-    if (s.launcher) group(launchers, s.launcher, s, { color: null });
-  }
-  return { totals, repositories: topGroups(repos),
-    threads: topGroups(threads).map(({ name, ...t }) => t),
-    models: topGroups(models), launchers: topGroups(launchers) };
-}
-
-/**
- * The usage read under the context filter. Without a filter, the read as it is
- * (`filtered: false`). Under a filter, the same shape with the visible rows only and
- * everything recomputed from them, plus `filtered: true`, `hidden` (rows hidden) and `all`
- * (`{sessions, tokens, usd}` of the whole window, so the real figure stays in sight).
- */
-export function usageUnderContext(usage, filter, prices = API_PRICES) {
-  if (!usage) return usage;
-  if (!isFiltering(filter)) return { ...usage, filtered: false, hidden: 0 };
-  const all = usage.sessions || [];
-  const shown = filterByContext(all, filter);
-  const colors = new Map((usage.repositories || []).map((r) => [r.name, r.color]));
-  const agg = usageAggregates(shown, (name) => (colors.has(name) ? colors.get(name) : null));
-  return { ...usage, ...agg, sessions: shown, filtered: true, hidden: all.length - shown.length,
-    all: { sessions: all.length, tokens: (usage.totals && usage.totals.tokens) || 0,
-      usd: priceSummary(all, prices).usd } };
 }
 
 /**

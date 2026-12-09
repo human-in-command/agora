@@ -19,8 +19,9 @@
  * module load.
  */
 
-import { $, $$, api, appendAll, afterAction, clear, h, HUMAN_TYPE, navigate } from './core.js';
 import { currentContextFilter } from './context-filter.js';
+import { isFiltering, unfilteredPath } from './context-filter-pure.js';
+import { $, $$, api, appendAll, afterAction, clear, h, HUMAN_TYPE, navigate } from './core.js';
 import { registerPoll } from './poll.js';
 import { createRereadGate } from './change-pure.js';
 import { t as tr } from './i18n.js';
@@ -38,6 +39,7 @@ let revLast = null;       // Last activite_rev fingerprint received through
                               // /api/v3/ui/recent
 let last = null;          // the last response read
 let index = { parId: new Map(), parHandle: new Map() };
+let lastTop = null;          // the top bar's read (filtered under a filter)
 let inProgress = null;           // the read in flight (Sessions and the bar share it)
 let offset = 0;             // server clock minus browser clock (ms)
 
@@ -56,8 +58,15 @@ function doNow() { return Date.now() + offset; }
  */
 export function readActivity(opts) {
   if (inProgress) return inProgress;
-  inProgress = api('GET', '/api/v3/activity', undefined, opts).then((data) => {
+  // The states of sessions and threads are never filtered; the top bar is, by its own read
+  // under a filter.
+  const filtering = isFiltering(currentContextFilter());
+  inProgress = Promise.all([
+    api('GET', unfilteredPath('/api/v3/activity'), undefined, opts),
+    filtering ? api('GET', '/api/v3/activity', undefined, opts).catch(() => null) : null,
+  ]).then(([data, top]) => {
     last = data;
+    lastTop = filtering ? (top || lastTop) : data;
     index = indexItems(data);
     const parsedServerWorking = parseServerWorkingThreads(data);
     if (parsedServerWorking !== null) {
@@ -162,7 +171,7 @@ function renderTop() {
   const wrap = $('#activite');
   if (!wrap) return;
   const now = doNow();
-  const r = topSummary(last, now, currentContextFilter());
+  const r = topSummary(lastTop, now);
   // Without a known activity, the pill stays on phones with "0 au travail" (access to
   // "Activité maintenant" no longer disappears); on desktop, the class `inconnue` hides it
   // as before (agora.css).
@@ -186,7 +195,7 @@ function armTop() {
   btn.addEventListener('click', (ev) => {
     ev.stopPropagation();
     if (!pop.hidden) { closePop(); return; }
-    fillPop(pop, topSummary(last, doNow(), currentContextFilter()), doNow());
+    fillPop(pop, topSummary(lastTop, doNow()), doNow());
     pop.hidden = false;
     btn.setAttribute('aria-expanded', 'true');
   });
@@ -493,9 +502,7 @@ export function startActivity() {
       activityGate.request(d);
       if (!d.stream) setTimeout(() => { if (!document.hidden) readActivity(); }, 1500);
     });
-    window.addEventListener('agora:context-filter', () => {
-      if (last) renderTop();
-    });
+    window.addEventListener('agora:context-filter', () => { lastTop = null; readActivity(); });
   }
   if (timer) return;
   readActivity();

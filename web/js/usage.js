@@ -19,8 +19,7 @@ import { threadAAddStrip, handoffNoteStrip, handoffStrip, renameStrip, terminate
 import { SLOT_COLORS } from './tints-pure.js';
 import { USAGE_WINDOWS, USAGE_NOTE, pieArcs, priceSummary, modelSlot, filterUsage, fmtUsage, fmtUsd, modelEffort,
   fmtPart, baseModel, cachedShares, pieShares, apiPrice, priceByRepo,
-  regroupModels, usageUnderContext, pruneUsageFilters } from './usage-pure.js';
-import { currentContextFilter } from './context-filter.js';
+  regroupModels, pruneUsageFilters } from './usage-pure.js';
 import { DATE_PRICES } from './api-prices.js';
 import { t as tr } from './i18n.js';
 
@@ -60,7 +59,8 @@ export async function loadUsage(full, opts) {
 
 afterAction('consommation', () => { forgetSessions(); loadUsage(true); });
 globalThis.addEventListener('agora:theme', () => { if (usage && view()?.classList.contains('on')) render(); });
-globalThis.addEventListener('agora:context-filter', () => { if (usage && view()) render(); });
+// A filter change rereads: the server filters the rows and the figures.
+globalThis.addEventListener('agora:context-filter', () => { if (usage && view()) loadUsage(true); });
 
 /** Reads a repository tone from the active palette's `--scene-depot-*` tokens, with SLOT_COLORS fallback. */
 function slotTone(index) {
@@ -109,11 +109,8 @@ function render() {
   const el = view();
   if (!el) return;
   if (!usage) { clear(el).appendChild(h('div', { class: 'empty' }, tr('usage.loading'))); return; }
-  // The Work / Personal filter: rows of the other side's projects are hidden, and the
-  // figures and rings below are recomputed from the visible rows (`u`); `u.all` keeps the
-  // window's real total, said in the line under the figures.
-  const ctxFilter = currentContextFilter();
-  const u = usageUnderContext(usage, ctxFilter);
+  // The Work / Personal filter applies on the server: rows and figures come filtered.
+  const u = usage;
   const t = u.totals;
   const models = regroupModels(u.models);
   filters = pruneUsageFilters(filters, u, models);
