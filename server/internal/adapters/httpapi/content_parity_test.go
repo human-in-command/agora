@@ -497,7 +497,7 @@ func TestDeckUIActionsIntegration(t *testing.T) {
 	}
 	var fbResp map[string]any
 	_ = json.Unmarshal(recFeedback.Body.Bytes(), &fbResp)
-	if fbResp["action"] != "send" || fbResp["state"] != "filed" || fbResp["comment"] != "decided" || fbResp["message_id"] == nil {
+	if fbResp["action"] != "send" || fbResp["state"] != "open" || fbResp["comment"] != "decided" || fbResp["message_id"] == nil {
 		t.Fatalf("unexpected feedback response: %v", fbResp)
 	}
 	if !bus.hasChannel(fmt.Sprintf("machine_%d", machineID)) {

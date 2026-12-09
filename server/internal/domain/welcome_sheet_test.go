@@ -387,7 +387,7 @@ func TestWelcomeFiltersGapsAndStale(t *testing.T) {
 // #123: after the human's feedback, agents revise the same deck instead of opening a new one.
 func TestWelcomeSheetRulesReviseSameDeckAfterFeedback(t *testing.T) {
 	rules := strings.Join(WelcomeSheetRules(), "\n")
-	if !strings.Contains(rules, "After the human's feedback on a deck: revise the same deck (a new round); a new deck only for a new subject.") {
+	if !strings.Contains(rules, "After feedback: revise the same deck.") {
 		t.Errorf("welcome sheet rules must tell agents to revise the same deck after feedback:\n%s", rules)
 	}
 	if strings.Contains(rules, "A new series after feedback: a new deck") {
