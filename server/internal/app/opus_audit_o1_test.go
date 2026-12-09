@@ -91,7 +91,7 @@ func TestWakeupISOWeekdaysAndEuropeParisDST(t *testing.T) {
 		Days:        "1,2,3,4,5",
 		EndsAt:      endsAt,
 	}
-	next := computeNextWakeupFire(row, firstFri)
+	next := computeNextWakeupFire(row, firstFri, paris)
 	if next == nil {
 		t.Fatalf("expected next fire after Friday, got nil")
 	}
@@ -116,7 +116,7 @@ func TestWakeupISOWeekdaysAndEuropeParisDST(t *testing.T) {
 		Days:        "7",
 		EndsAt:      endsAt,
 	}
-	nextSun := computeNextWakeupFire(sunRow, firstFri)
+	nextSun := computeNextWakeupFire(sunRow, firstFri, paris)
 	if nextSun == nil {
 		t.Fatalf("expected Sunday wakeup to fire, got nil")
 	}
@@ -133,7 +133,7 @@ func TestWakeupISOWeekdaysAndEuropeParisDST(t *testing.T) {
 		Days:        "1,2,3,4,5",
 		EndsAt:      time.Date(2026, 11, 5, 23, 59, 0, 0, paris).UTC(),
 	}
-	nextFall := computeNextWakeupFire(fallRow, fallFri)
+	nextFall := computeNextWakeupFire(fallRow, fallFri, paris)
 	if nextFall == nil {
 		t.Fatalf("expected next fire after fall-back Friday, got nil")
 	}

@@ -20,6 +20,7 @@ curl -fsS http://127.0.0.1:7820/healthz                     # health (port depen
 ```
 
 - Expose it only over HTTPS through a reverse proxy forwarding `X-Forwarded-Proto: https`, and set `AGORA_PUBLIC_URL` and `AGORA_PASSKEY_RP_ID` (see [SECURITY.md](../SECURITY.md#security-architecture)).
+- Set `AGORA_TIMEZONE` to the IANA name of your time zone (such as `America/Montreal`; default `UTC`): the server reads wake-up times and weekdays, and writes local times, in that zone. Every server of a cluster must share it. An unknown name stops the startup.
 - Keep `AGORA_SECRET_KEY` stable (64 hex chars) across restarts: it encrypts stored secrets and signs download tokens. Losing it invalidates them.
 - Volumes hold everything that matters: PostgreSQL data, MinIO objects, secrets, the instance signing key and the published connector binaries. Back them up before any upgrade, outside the repository.
 

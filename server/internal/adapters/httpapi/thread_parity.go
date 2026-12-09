@@ -1583,7 +1583,7 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 					}
 					setBySess = ""
 				}
-				pres := buildWakeupPresentation(nowWake, rw.firstAt, rw.endsAt, rw.intervalSec, rw.days, rw.nextAt, rw.finishedAt)
+				pres := buildWakeupPresentation(nowWake, rw.firstAt, rw.endsAt, rw.intervalSec, rw.days, rw.nextAt, rw.finishedAt, rt.deps.Location)
 				var lastDeliveredAt any
 				if rw.lastAt != nil && rw.lastDeliveredCount != nil && *rw.lastDeliveredCount > 0 {
 					lastDeliveredAt = rw.lastAt.UTC().Format(time.RFC3339Nano)

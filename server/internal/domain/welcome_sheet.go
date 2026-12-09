@@ -51,16 +51,7 @@ var WelcomeBounds = []int{-1, 3, 1, 0}
 var (
 	welcomePersonalHomeRe = regexp.MustCompile(`^(/home/[^/]+|/Users/[^/]+|/root|[A-Za-z]:\\Users\\[^\\]+)([/\\])`)
 	welcomeClaudeModelRe  = regexp.MustCompile(`(?i)^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-([a-z]\w*))?(?:-\d{8})?$`)
-	welcomeParisLoc       *time.Location
 )
-
-func init() {
-	loc, err := time.LoadLocation("Europe/Paris")
-	if err != nil {
-		loc = time.FixedZone("CET", 3600)
-	}
-	welcomeParisLoc = loc
-}
 
 // WelcomeBaseRules returns the ordered authority hierarchy ([socle] bullets).
 func WelcomeBaseRules() []string {
@@ -381,6 +372,9 @@ type WelcomeAskHuman struct {
 // WelcomeData is the full structured welcome sheet payload passed to RenderWelcomeSheet
 // and returned by `?format=json`.
 type WelcomeData struct {
+	// Location is the instance time zone of the displayed times (nil: UTC).
+	Location *time.Location `json:"-"`
+
 	Lang                  string             `json:"lang"`
 	Identity              WelcomeIdentity    `json:"identity"`
 	Session               WelcomeSessionInfo `json:"session"`
@@ -774,12 +768,12 @@ func welcomeReviewDetail(issues []string, title, markReason string) string {
 	return ""
 }
 
-// WelcomeGoalShortDate formats a goal review timestamp as DD/MM in Paris time.
-func WelcomeGoalShortDate(reviewedAt *time.Time) *string {
+// WelcomeGoalShortDate formats a goal review timestamp as DD/MM in the instance time zone.
+func WelcomeGoalShortDate(reviewedAt *time.Time, loc *time.Location) *string {
 	if reviewedAt == nil || reviewedAt.IsZero() {
 		return nil
 	}
-	s := reviewedAt.In(welcomeParisLoc).Format("02/01")
+	s := reviewedAt.In(LocationOrUTC(loc)).Format("02/01")
 	return &s
 }
 
@@ -902,7 +896,7 @@ func renderWelcomeSheetBounded(d WelcomeData, now time.Time, bound int) string {
 		if d.Session.PresenceNote != nil && *d.Session.PresenceNote != "" {
 			note = fmt.Sprintf(" (%s)", *d.Session.PresenceNote)
 		}
-		pres := fmt.Sprintf("%s%s, stated at %s", presLabel, note, welcomeHM(d.Session.PresenceAt, now))
+		pres := fmt.Sprintf("%s%s, stated at %s", presLabel, note, welcomeHM(d.Session.PresenceAt, now, d.Location))
 		if cmd {
 			lines = append(lines, fmt.Sprintf("Your presence: %s — agora presence available|busy|away [--note \"...\"].", pres))
 		} else {
@@ -976,7 +970,7 @@ func renderWelcomeSheetBounded(d WelcomeData, now time.Time, bound int) string {
 		lines = append(lines, fmt.Sprintf(
 			"Thread #%d %q has been waiting for you since %s (invited by %s): your session joined it — %s.",
 			inv.ThreadID, welcomeCompactSubject(inv.Subject, WelcomeSubjectRoom),
-			inv.Since.In(welcomeParisLoc).Format("02/01 15:04"),
+			inv.Since.In(LocationOrUTC(d.Location)).Format("02/01 15:04"),
 			inv.InvitedBy, readCmd))
 	}
 	if len(d.Invitations) > len(shownInvs) {
@@ -1252,12 +1246,13 @@ func welcomeRequestStateLabel(st string) string {
 	}
 }
 
-func welcomeHM(t *time.Time, now time.Time) string {
+func welcomeHM(t *time.Time, now time.Time, loc *time.Location) string {
 	if t == nil {
 		return "?"
 	}
-	pt := t.In(welcomeParisLoc)
-	pn := now.In(welcomeParisLoc)
+	loc = LocationOrUTC(loc)
+	pt := t.In(loc)
+	pn := now.In(loc)
 	if pt.Year() == pn.Year() && pt.Month() == pn.Month() && pt.Day() == pn.Day() {
 		return pt.Format("15:04")
 	}

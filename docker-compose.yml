@@ -96,6 +96,7 @@ services:
       - "${AGORA_BIND_ADDR:-127.0.0.1}:${AGORA_PORT:-7820}:7820"
     environment:
       AGORA_MODE: ${AGORA_MODE:-all}
+      AGORA_TIMEZONE: ${AGORA_TIMEZONE:-UTC}
       AGORA_PROFILE: ${AGORA_PROFILE:-solo}
       AGORA_LISTEN_ADDR: 0.0.0.0:7820
       AGORA_POSTGRES_HOST: postgres

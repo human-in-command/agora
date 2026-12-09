@@ -24,6 +24,7 @@ type Dependencies struct {
 	Version     string
 	Commit      string
 	Clock       ports.Clock
+	Location    *time.Location // instance time zone (nil: UTC)
 	Logger      *slog.Logger
 	Metrics     *Metrics
 	ReadyCheck  func(ctx context.Context) error

@@ -1275,6 +1275,7 @@ func (rt *Router) handleUIWakeupPreview(w http.ResponseWriter, r *http.Request) 
 		EveryInterval: everyIntervalVal,
 		Until:         untilVal,
 		Times:         body.Times,
+		Location:      rt.deps.Location,
 	}, now)
 	if ref != nil {
 		WriteError(w, r, rt.deps.Logger, ref)

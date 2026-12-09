@@ -66,6 +66,26 @@ func TestParseConfig(t *testing.T) {
 		}
 	})
 
+	t.Run("instance time zone", func(t *testing.T) {
+		t.Parallel()
+		for raw, want := range map[string]string{"": "UTC", " Asia/Tokyo ": "Asia/Tokyo"} {
+			cfg, err := parseConfig(nil, func(k string) string {
+				if k == "AGORA_TIMEZONE" {
+					return raw
+				}
+				return ""
+			})
+			if err != nil || cfg.Location.String() != want {
+				t.Errorf("AGORA_TIMEZONE=%q: got %v, %v, want %s", raw, cfg.Location, err, want)
+			}
+		}
+		for _, bad := range []string{"Europe/Nowhere", "Local"} {
+			if _, err := parseConfig([]string{"-timezone=" + bad}, func(string) string { return "" }); err == nil {
+				t.Errorf("time zone %q must be refused", bad)
+			}
+		}
+	})
+
 	t.Run("rejects invalid mode", func(t *testing.T) {
 		t.Parallel()
 		if _, err := parseConfig([]string{"-mode=invalid"}, func(string) string { return "" }); err == nil {

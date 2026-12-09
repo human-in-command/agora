@@ -28,6 +28,12 @@ type MessagingService struct {
 	content     *ContentService
 	conductRepo ports.ConductRepository
 	logger      *slog.Logger
+	location    *time.Location
+}
+
+// SetLocation sets the instance time zone of wake-up times and days (default UTC).
+func (s *MessagingService) SetLocation(loc *time.Location) {
+	s.location = loc
 }
 
 // SetLogger attaches an optional structured logger for best-effort telemetry warnings.
@@ -2903,6 +2909,7 @@ func (s *MessagingService) CreateWakeup(ctx context.Context, actor domain.Actor,
 		EveryInterval: in.EveryInterval,
 		Until:         in.Until,
 		Times:         in.Times,
+		Location:      s.location,
 	}, now)
 	if ref != nil {
 		return CreateWakeupResult{}, ref

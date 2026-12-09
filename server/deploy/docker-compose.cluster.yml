@@ -16,6 +16,7 @@ x-agora-common: &agora-common
   environment: &agora-env
     AGORA_DATABASE_URL: postgres://${POSTGRES_USER:-agora}:${POSTGRES_PASSWORD:-agora_dev_password}@postgres:5432/${POSTGRES_DB:-agora}?sslmode=disable
     AGORA_PROFILE: cluster
+    AGORA_TIMEZONE: ${AGORA_TIMEZONE:-UTC}
     AGORA_VALKEY_ADDR: valkey:6379
     AGORA_LISTEN_ADDR: 0.0.0.0:8080
     AGORA_S3_ENDPOINT: minio:9000
