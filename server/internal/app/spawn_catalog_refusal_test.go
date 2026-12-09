@@ -194,7 +194,6 @@ func TestLaunchExplicitModelWithoutToolPicksMatchingCatalogTool(t *testing.T) {
 	res, err := svc.LaunchSession(context.Background(), actor, LaunchSessionInput{
 		Machine: "workstation",
 		Model:   "claude-sonnet-5-5",
-		Level:   "standard",
 		Role:    "Worker",
 	})
 	if err != nil {
