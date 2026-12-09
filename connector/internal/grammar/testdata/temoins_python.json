@@ -1389,7 +1389,8 @@
      "section": null,
      "version": 3,
      "versions": false,
-     "choices": null
+     "choices": null,
+     "beside": false
     },
     "commande": "block",
     "json": false,
@@ -1427,7 +1428,8 @@
      "section": null,
      "version": 4,
      "versions": false,
-     "choices": null
+     "choices": null,
+     "beside": false
     },
     "commande": "block",
     "json": false,
@@ -1473,7 +1475,8 @@
      "section": null,
      "version": 6,
      "versions": false,
-     "choices": null
+     "choices": null,
+     "beside": false
     },
     "commande": "block",
     "json": false,
@@ -1639,7 +1642,8 @@
      "section": null,
      "version": 3,
      "versions": false,
-     "choices": null
+     "choices": null,
+     "beside": false
     },
     "commande": "block",
     "json": false,
