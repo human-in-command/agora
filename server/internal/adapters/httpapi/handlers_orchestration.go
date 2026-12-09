@@ -2477,6 +2477,7 @@ func toolAccountViewToJSON(v app.ToolAccountView) map[string]any {
 		"type":            v.Account.Type,
 		"key":             v.Account.Key,
 		"manual_only":     v.Account.ManualOnly,
+		"suspended":       v.Account.Suspended,
 		"backup":          v.Backup,
 		"pressure":        v.Pressure,
 		"saturated":       v.Saturated,

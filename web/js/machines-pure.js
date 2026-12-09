@@ -231,6 +231,23 @@ export function accountManualOnlyToggle(c) {
   };
 }
 
+/**
+ * Per-account suspension toggle (#121): a suspended account is never used by Agora,
+ * neither by arbitration nor by an explicit --tool / --model, until the owner resumes it.
+ */
+export function accountSuspendToggle(c) {
+  const suspended = c?.suspended === true;
+  const label = c?.label || c?.provider_label || c?.provider || '';
+  return {
+    suspended,
+    next: !suspended,
+    label: tp(suspended ? 'machines.suspended_on' : 'machines.suspended_off'),
+    ariaLabel: tp(suspended ? 'machines.suspended_resume_aria' : 'machines.suspended_suspend_aria', { compte: label }),
+    tip: tp(suspended ? 'machines.suspended_on_tip' : 'machines.suspended_off_tip'),
+    cssClass: suspended ? 'cp-suspend on' : 'cp-suspend',
+  };
+}
+
 // -- a checked repository missing from disk
 // --------------------------------------------------
 //

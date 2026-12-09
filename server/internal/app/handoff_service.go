@@ -82,6 +82,24 @@ func (s *OrchestrationService) checkHandoffMaxLevel(ctx context.Context, actor d
 	return s.checkMaxLevelApproval(ctx, actor, in.ApprovedBy, unknownModel, levelRank, modelRank)
 }
 
+// checkHandoffToolNotSuspended refuses a successor whose tool is served on the
+// session's machine only by a suspended account (#121). The outgoing session
+// itself is left running.
+func (s *OrchestrationService) checkHandoffToolNotSuspended(ctx context.Context, sess domain.SessionDetail, tool string) *domain.Refusal {
+	if sess.OwnerUserID <= 0 || strings.TrimSpace(tool) == "" {
+		return nil
+	}
+	accounts, err := s.repo.ListToolAccountsByOwner(ctx, sess.OwnerUserID)
+	if err != nil || len(domain.SuspendedAccountIDs(accounts)) == 0 {
+		return nil
+	}
+	insts, err := s.repo.ListInstallationsByMachine(ctx, sess.MachineID)
+	if err != nil {
+		return nil
+	}
+	return domain.CheckToolNotSuspended(tool, insts, accounts)
+}
+
 func sessionDisplayLabel(sess domain.SessionDetail) string {
 	base := fmt.Sprintf("%s#%s", sess.Handle(), sess.Code)
 	if role := strings.TrimSpace(sess.Role); role != "" {
@@ -223,6 +241,10 @@ func (s *OrchestrationService) prepareHandoffLaunch(
 		targetTool,
 	)
 	isolation := domain.IsolationForSuccessor(prevSpawnParams, targetTool, toolChanged)
+
+	if ref := s.checkHandoffToolNotSuspended(ctx, sess, targetTool); ref != nil {
+		return preparedHandoff{}, ref
+	}
 
 	fallbackCredit := strings.Contains(strings.ToLower(in.Reason), "credit") ||
 		(strings.TrimSpace(in.HandoffNote) != "" && strings.EqualFold(strings.TrimSpace(in.TriggerKind), "auto"))
@@ -1010,6 +1032,10 @@ func (s *OrchestrationService) DepositHandoffNote(ctx context.Context, actor dom
 	}
 	if storedFallback {
 		prep.FallbackCredit = true
+	}
+	// The account may have been suspended since the handoff was requested.
+	if ref := s.checkHandoffToolNotSuspended(ctx, sess, prep.Tool); ref != nil {
+		return domain.Handoff{}, domain.Action{}, ref
 	}
 	// Re-verify ZDR boundary before queuing the successor launch action.
 	if !domain.ToolGuaranteesZDR(prep.Tool) {

@@ -123,8 +123,9 @@ export function cognitiveTierForSession(session, modelSelection) {
 
 /**
  * Why a `(tool, model)` candidate won or was skipped for a tier, in words: remaining quota
- * (pressure), quota wall with its reset, zero data retention, backup provider, manual-only
- * or excluded tool. `candidate`: `{tool, model, won?, saturated?, backup?, manual_only?,
+ * (pressure), quota wall with its reset, zero data retention, backup provider, suspended or
+ * manual-only account, or excluded tool. `candidate`: `{tool, model, won?, saturated?, backup?,
+ * suspended?, manual_only?,
  * zdr?, excluded?, reserved?, pressure?, resets_at?, reset_in?}` — `zdr` false means the
  * provider does not guarantee zero data retention. `lang`: 'fr' | 'en'.
  */
@@ -132,6 +133,7 @@ export function formatLevelCandidateReason(candidate, lang) {
   const c = candidate || {};
   const t = (key, vars) => translate(lang, key, vars);
   if (c.excluded) return t('tier.cand_excluded');
+  if (c.suspended) return t('tier.cand_suspended');
   if (c.manual_only) return t('tier.cand_manual');
   if (c.zdr === false) return t('tier.cand_zdr');
   if (c.backup && !c.won) return t('tier.cand_backup');

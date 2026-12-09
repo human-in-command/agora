@@ -581,6 +581,16 @@ export function isManualOnlyProvider(cs, manualOnlyProviders = null) {
 }
 
 /**
+ * Whether a provider is suspended by the owner (#121): every one of its accounts is
+ * suspended, so Agora never uses it. Its header icon is drawn struck through and placed
+ * last. A provider with one account still in play is not suspended.
+ */
+export function isSuspendedProvider(cs) {
+  if (!Array.isArray(cs) || !cs.length) return false;
+  return cs.every((c) => c && c.suspended === true);
+}
+
+/**
  * Daily free-request usage for OpenRouter, derived from its `jour` percentage against the
  * daily allowance (1,000 requests). Returns `{ used, limit }` or null.
  */
@@ -680,6 +690,7 @@ export function mostCriticalQuota(shown, nowMs = null, stale = false) {
 }
 
 function importanceGroup(entry) {
+  if (entry && entry.suspended) return 3;
   if (entry && entry.manualOnly) return 2;
   if (entry && entry.backup) return 1;
   return 0;
@@ -687,7 +698,8 @@ function importanceGroup(entry) {
 
 /**
  * Orders providers by importance rather than urgency:
- * 1. Primary subscriptions first, backup/free/trial accounts next, manual-only accounts last;
+ * 1. Primary subscriptions first, backup/free/trial accounts next, manual-only accounts, then
+ *    suspended accounts last;
  * 2. Within each group, highest 7-day token usage first (the plans carrying the work);
  * 3. Tie-breakers: highest utilization when no usage is tracked, then alphabetical name.
  * Returns a new sorted array without mutating `entries`.

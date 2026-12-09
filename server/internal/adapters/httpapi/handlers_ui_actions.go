@@ -68,6 +68,7 @@ func (rt *Router) registerUIActionRoutes() {
 	rt.mux.HandleFunc("POST /api/v3/ui/tool-accounts/{account_id}/attach", rt.handleUIAttachToolAccount)
 	rt.mux.HandleFunc("POST /api/v3/ui/tool-accounts/{account_id}/detach", rt.handleUIDetachToolAccount)
 	rt.mux.HandleFunc("POST /api/v3/ui/tool-accounts/{account_id}/manual-only", rt.handleUISetToolAccountManualOnly)
+	rt.mux.HandleFunc("POST /api/v3/ui/tool-accounts/{account_id}/suspended", rt.handleUISetToolAccountSuspended)
 
 	// Permissions & reconnects (UI side; POST /ui/permissions/{id}/answer is registered by orchestration)
 	rt.mux.HandleFunc("GET /api/v3/ui/threads/{thread_id}/permissions", rt.handleUIThreadPermissions)
@@ -3486,6 +3487,65 @@ func (rt *Router) handleUISetToolAccountManualOnly(w http.ResponseWriter, r *htt
 		return
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{"account_id": accountID, "manual_only": *body.ManualOnly})
+}
+
+// handleUISetToolAccountSuspended suspends or resumes an account. A suspended account
+// is never chosen, neither by arbitration nor by an explicit tool or model; running
+// sessions are left untouched. The choice has no end date: the human resumes it.
+func (rt *Router) handleUISetToolAccountSuspended(w http.ResponseWriter, r *http.Request) {
+	actor, err := rt.requireUIOperator(r)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	accountID, err := parsePositiveID(r.PathValue("account_id"), "account_id")
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	var body struct {
+		Suspended *bool `json:"suspended"`
+	}
+	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	if body.Suspended == nil {
+		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(apiv3.CodeInvalidField, "suspended boolean is required.", "Send {\"suspended\": true} or {\"suspended\": false}."))
+		return
+	}
+	if err := rt.requireDB(); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	var exists bool
+	if err := rt.deps.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM tool_accounts WHERE id = $1 AND owner_user_id = $2)`, accountID, actor.UserID).Scan(&exists); err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("lookup tool account: %w", err))
+		return
+	}
+	if !exists {
+		WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Tool account not found.", "Verify account_id."))
+		return
+	}
+	state := "excluded"
+	if *body.Suspended {
+		state = "confirmed"
+	}
+	by := actor.UserLogin
+	if by == "" {
+		by = "operator"
+	}
+	_, err = rt.deps.DB.Exec(r.Context(), `
+		INSERT INTO tool_account_choices (tool_account_id, kind, state, decided_at, decided_by)
+		VALUES ($1, 'suspended', $2, $3, $4)
+		ON CONFLICT (tool_account_id, kind)
+		DO UPDATE SET state = EXCLUDED.state, decided_at = EXCLUDED.decided_at, decided_by = EXCLUDED.decided_by
+	`, accountID, state, rt.deps.Clock.Now().UTC(), by)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("set tool account suspended: %w", err))
+		return
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{"account_id": accountID, "suspended": *body.Suspended})
 }
 
 // --- 4. Permissions & Reconnects (UI side) ---

@@ -598,13 +598,26 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 	}
 	choices, _ := s.repo.ListInventoryChoicesByMachine(ctx, mach.ID)
 	declaredInstallations, availableInstallations, availableTools := filterAvailableInstallations(installations, choices)
+	ownerAccounts, err := s.repo.ListToolAccountsByOwner(ctx, ownerUserID)
+	if err != nil {
+		return LaunchSessionResult{}, fmt.Errorf("list tool accounts for owner %d: %w", ownerUserID, err)
+	}
+	// Automatic picks never see an installation of a suspended account; an explicit
+	// tool or model aimed at one is refused below with a 409.
+	unsuspendedInstallations := domain.WithoutSuspendedInstallations(availableInstallations, ownerAccounts)
 
 	var targetInstID *int64
 	var targetAccountID *int64
 
 	if rawTool != "" && len(declaredInstallations) > 0 {
-		matched := matchInstalledTool(rawTool, normalizedTool, availableInstallations)
+		matched := matchInstalledTool(rawTool, normalizedTool, unsuspendedInstallations)
 		if matched == nil {
+			// The tool is only served here by a suspended account.
+			if inst := matchInstalledTool(rawTool, normalizedTool, availableInstallations); inst != nil {
+				if ref := domain.CheckAccountNotSuspended(inst.ToolAccountID, ownerAccounts, inst.Tool); ref != nil {
+					return refuse(ref)
+				}
+			}
 			why := fmt.Sprintf("Tool %q is not served by machine %q (no available tools).", chosenTool, mach.Name)
 			whatToDo := fmt.Sprintf("Verify tool installations and exclusions on machine %q.", mach.Name)
 			if len(availableTools) > 0 {
@@ -651,7 +664,16 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 	// installation catalogs first (and then builtin catalog families) so we
 	// never pair a model with an unrelated tool.
 	if chosenTool == "" && chosenModel != "" && len(availableInstallations) > 0 {
-		matchedInst, resolvedID := matchInstallationByModel(chosenModel, availableInstallations, zdrRequired)
+		matchedInst, resolvedID := matchInstallationByModel(chosenModel, unsuspendedInstallations, zdrRequired)
+		if matchedInst == nil {
+			// The model is only served by a suspended account: refuse rather than
+			// report it as unknown.
+			if inst, _ := matchInstallationByModel(chosenModel, availableInstallations, zdrRequired); inst != nil {
+				if ref := domain.CheckAccountNotSuspended(inst.ToolAccountID, ownerAccounts, inst.Tool); ref != nil {
+					return refuse(ref)
+				}
+			}
+		}
 		if matchedInst != nil {
 			chosenTool = matchedInst.Tool
 			id := matchedInst.ID
@@ -671,7 +693,7 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 	}
 
 	if chosenTool == "" && chosenModel == "" && rank > 0 && len(availableInstallations) > 0 {
-		choice, err := s.arbitrateForRank(ctx, ownerUserID, rank, availableInstallations, zdrRequired, "spawn")
+		choice, err := s.arbitrateForRank(ctx, ownerUserID, rank, unsuspendedInstallations, zdrRequired, "spawn")
 		if err != nil {
 			return LaunchSessionResult{}, err
 		}
@@ -682,7 +704,7 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 	}
 
 	if targetInstID == nil {
-		for _, inst := range availableInstallations {
+		for _, inst := range unsuspendedInstallations {
 			if chosenTool != "" && strings.EqualFold(inst.Tool, chosenTool) {
 				id := inst.ID
 				targetInstID = &id
@@ -691,20 +713,32 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 			}
 		}
 	}
-	if targetInstID == nil && len(availableInstallations) > 0 && chosenTool == "" {
+	if targetInstID == nil && len(unsuspendedInstallations) > 0 && chosenTool == "" {
 		pickIdx := 0
 		if zdrRequired {
-			for i, inst := range availableInstallations {
+			for i, inst := range unsuspendedInstallations {
 				if domain.ToolGuaranteesZDR(inst.Tool) {
 					pickIdx = i
 					break
 				}
 			}
 		}
-		id := availableInstallations[pickIdx].ID
+		id := unsuspendedInstallations[pickIdx].ID
 		targetInstID = &id
-		targetAccountID = availableInstallations[pickIdx].ToolAccountID
-		chosenTool = availableInstallations[pickIdx].Tool
+		targetAccountID = unsuspendedInstallations[pickIdx].ToolAccountID
+		chosenTool = unsuspendedInstallations[pickIdx].Tool
+	}
+	if targetInstID == nil && chosenTool != "" {
+		// The tool is only served here by a suspended account.
+		if ref := domain.CheckToolNotSuspended(chosenTool, availableInstallations, ownerAccounts); ref != nil {
+			return refuse(ref)
+		}
+	}
+	if ref := domain.CheckAccountNotSuspended(targetAccountID, ownerAccounts, chosenTool); ref != nil {
+		return refuse(ref)
+	}
+	if chosenTool == "" && len(availableInstallations) > 0 && len(unsuspendedInstallations) == 0 {
+		return refuse(domain.AllAccountsSuspendedRefusal(mach.Name))
 	}
 	if chosenTool == "" {
 		return refuse(domain.InvalidInput(
@@ -2884,6 +2918,7 @@ func (s *OrchestrationService) GetUIModelSelection(ctx context.Context, actor do
 			State:          state,
 		})
 	}
+	arb.Suspended = domain.SuspendedProviders(accounts)
 	for prov, wins := range quotasByProv {
 		quotaAccounts[prov] = buildScopedAccount(prov, wins)
 	}
@@ -3097,6 +3132,8 @@ func (s *OrchestrationService) arbitrateForRank(ctx context.Context, ownerUserID
 	for prov, wins := range quotasByProv {
 		quotaAccounts[prov] = buildQuotaAccount(prov, wins, now)
 	}
+	arb.Suspended = domain.SuspendedProviders(accounts)
+	installations = domain.WithoutSuspendedInstallations(installations, accounts)
 
 	models := resolveArbitrableModelsWithOverrides(installations, zdrRequired, overrides)
 

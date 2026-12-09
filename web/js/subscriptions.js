@@ -18,7 +18,7 @@ import { tp } from './i18n-pure.js';
 import { formatDecimal, formatPercent } from './formats-pure.js';
 import { GAUGE_THRESHOLD } from './participants.js';
 import { action } from './machines.js';
-import { accountManualOnlyToggle, accountQuotaScopes, gaugeLevel, machineState, reliability,
+import { accountManualOnlyToggle, accountQuotaScopes, accountSuspendToggle, gaugeLevel, machineState, reliability,
   subscriptionsSubtitle } from './machines-pure.js';
 import { refreshPlans } from './plans.js';
 import { missedTick } from './core-pure.js';
@@ -135,8 +135,26 @@ function manualOnlyButton(c, msg) {
   return b;
 }
 
+/** Suspend or resume an account ("Suspend" / "Suspended"): Agora then never uses it. */
+function suspendButton(c, msg) {
+  const m = accountSuspendToggle(c);
+  const b = h('button', {
+    class: m.cssClass,
+    type: 'button',
+    'aria-pressed': String(m.suspended),
+    'aria-label': m.ariaLabel,
+    title: m.tip,
+    text: m.label,
+  });
+  b.addEventListener('click', () => action([b], msg, async () => {
+    await api('POST', `/api/v3/ui/tool-accounts/${c.id}/suspended`, { suspended: m.next });
+    refreshPlans();
+  }, loadSubscriptions));
+  return b;
+}
+
 /**
- * The card of an account: provider, label, plan, identity, manual-only toggle, windows as
+ * The card of an account: provider, label, plan, identity, manual-only and suspend toggles, windows as
  * large gauges, machines consuming it, attachments.
  */
 function cardAccount(c, all) {
@@ -165,7 +183,7 @@ function cardAccount(c, all) {
       : h('div', { class: 'cp-scopes' }, scopeGroups.map((g) => h('div', { class: 'cp-scope-group' },
         h('div', { class: 'cp-scope-h', text: g.label }),
         h('div', { class: 'cp-fens' }, g.quotas.map(tileQuota)))));
-  return h('article', { class: 'card cp' },
+  return h('article', { class: `card cp${c.suspended === true ? ' is-suspended' : ''}` },
     h('div', { class: 'cp-t' },
       h('span', { class: 'cp-logo', 'aria-hidden': 'true', text: (c.provider_label || '?').slice(0, 1).toLocaleUpperCase('fr') }),
       h('b', { class: 'cp-name', text: `${c.provider_label} · ${c.label}` }),
@@ -175,7 +193,8 @@ function cardAccount(c, all) {
         // The label itself says what it is (readable without hover, so also on mobile); the
         // detail stays in a tooltip.
         nonOff ? tag(tp('machines.unofficial_measure'), 'nonoff', tp('machines.unofficial_measure_tip')) : null,
-        manualOnlyButton(c, manualMsg)),
+        manualOnlyButton(c, manualMsg),
+        suspendButton(c, manualMsg)),
       marker ? h('span', { class: 'cp-age',
         title: tp('machines.quota_reliability_at', { fiabilite: reliability(marker.reliability), quand: when(marker.measured_at) }),
         text: `${marker.machine ? `${marker.machine} · ` : ''}${tp('machines.measured', { ago: ago(marker.measured_at) })}` }) : null),

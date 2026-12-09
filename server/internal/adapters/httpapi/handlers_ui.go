@@ -848,10 +848,13 @@ func (rt *Router) handleUIQuotas(w http.ResponseWriter, r *http.Request) {
 
 	accRows, err := rt.deps.DB.Query(r.Context(), `
 		SELECT ta.id, ta.provider, ta.label, ta.type, ta.key, ta.capabilities,
-		       COALESCE(tac.state = 'confirmed', FALSE) AS manual_only
+		       COALESCE(tac.state = 'confirmed', FALSE) AS manual_only,
+		       COALESCE(tas.state = 'confirmed', FALSE) AS suspended
 		FROM tool_accounts ta
 		LEFT JOIN tool_account_choices tac
 		       ON tac.tool_account_id = ta.id AND tac.kind = 'manual_only'
+		LEFT JOIN tool_account_choices tas
+		       ON tas.tool_account_id = ta.id AND tas.kind = 'suspended'
 		WHERE ta.owner_user_id = $1
 		ORDER BY ta.provider ASC, ta.label ASC, ta.id ASC
 	`, actor.UserID)
@@ -869,9 +872,9 @@ func (rt *Router) handleUIQuotas(w http.ResponseWriter, r *http.Request) {
 			id                       int64
 			provider, label, typ, ky string
 			capsRaw                  []byte
-			manualOnly               bool
+			manualOnly, suspended    bool
 		)
-		if err := accRows.Scan(&id, &provider, &label, &typ, &ky, &capsRaw, &manualOnly); err != nil {
+		if err := accRows.Scan(&id, &provider, &label, &typ, &ky, &capsRaw, &manualOnly, &suspended); err != nil {
 			WriteError(w, r, rt.deps.Logger, fmt.Errorf("scan tool account: %w", err))
 			return
 		}
@@ -899,6 +902,7 @@ func (rt *Router) handleUIQuotas(w http.ResponseWriter, r *http.Request) {
 			"key":            ky,
 			"plan":           planVal,
 			"manual_only":    manualOnly,
+			"suspended":      suspended,
 			"machines":       extractAccountMachinesJSON(caps),
 			"quotas":         make([]map[string]any, 0),
 			"windows":        make([]map[string]any, 0),
