@@ -320,7 +320,7 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 		}
 	}
 	resp, raw = rtJSON(t, h.srv, http.MethodGet, "/api/v3/threads?context=hobby", nil, h.opHeaders)
-	mustStatus(t, resp, raw, http.StatusBadRequest)
+	mustStatus(t, resp, raw, http.StatusUnprocessableEntity)
 
 	// Thread detail.
 	for tid, w := range want {
