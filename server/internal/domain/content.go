@@ -1075,6 +1075,20 @@ func ReviewOfRound(readyAt, reviewedAt *time.Time) *time.Time {
 	return reviewedAt
 }
 
+// DeckRoundForHuman returns the round a human reads when asking for `requested` (0: the
+// current one) in a deck at `round` in `state`. While a later round is still a draft, the
+// human reads the last delivered round (round-1), and a request for the draft round falls
+// back to it; otherwise the request stands (#138).
+func DeckRoundForHuman(state string, round, requested int) int {
+	if state != "draft" || round <= 1 {
+		return requested
+	}
+	if requested <= 0 || requested >= round {
+		return round - 1
+	}
+	return requested
+}
+
 // NormalizeDeckState validates and normalizes the initial deck lifecycle state.
 // Empty defaults to "ready" for backward compatibility; agent-audience decks
 // are always created in the "ready" state.
