@@ -1731,7 +1731,7 @@ func (s *ProjectsService) WriteMeasuredPresence(ctx context.Context, actor domai
 	if err != nil {
 		return ProjectView{}, err
 	}
-	if !actor.MachineIsOperator && !strings.EqualFold(actor.MachineName, machineName) {
+	if !strings.EqualFold(actor.MachineName, machineName) {
 		return ProjectView{}, domain.Forbidden(
 			apiv3.CodeOtherMachine,
 			fmt.Sprintf("Machine `%s` cannot write measured presence for `%s`.", actor.MachineName, machineName),
@@ -1782,7 +1782,7 @@ func (s *ProjectsService) PushDrifts(ctx context.Context, actor domain.Actor, in
 	if targetMachine == "" {
 		targetMachine = actor.MachineName
 	}
-	if !actor.MachineIsOperator && !strings.EqualFold(actor.MachineName, targetMachine) {
+	if !strings.EqualFold(actor.MachineName, targetMachine) {
 		return PushDriftsResult{}, domain.Forbidden(
 			apiv3.CodeOtherMachine,
 			fmt.Sprintf("Machine `%s` cannot push drifts for `%s`.", actor.MachineName, targetMachine),

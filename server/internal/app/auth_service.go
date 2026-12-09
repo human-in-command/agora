@@ -313,7 +313,6 @@ func (s *AuthService) ResolveActor(ctx context.Context, creds AuthCredentials) (
 			PlatformAdmin:      false,
 			MachineID:          machine.ID,
 			MachineName:        machine.Name,
-			MachineIsOperator:  machine.IsOperator,
 			MachineIsInterface: machine.IsInterface,
 		}
 

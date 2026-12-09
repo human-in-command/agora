@@ -3368,7 +3368,7 @@ func (s *ContentService) requireThreadReadable(ctx context.Context, actor domain
 		}
 		return domain.ThreadSummary{}, err
 	}
-	if actor.Kind == domain.ActorOperator || (actor.Kind == domain.ActorMachine && actor.MachineIsOperator) {
+	if actor.Kind == domain.ActorOperator {
 		if actor.UserID <= 0 {
 			return domain.ThreadSummary{}, domain.NotFound(apiv3.CodeNotFound, "Thread not found.", "Verify the thread ID.")
 		}
@@ -4368,7 +4368,7 @@ func (s *ContentService) isThreadVisibleToActor(ctx context.Context, actor domai
 	if s.threadReadChecker != nil {
 		return s.threadReadChecker(ctx, actor, targetThreadID)
 	}
-	if actor.Kind == domain.ActorOperator || (actor.Kind == domain.ActorMachine && actor.MachineIsOperator) {
+	if actor.Kind == domain.ActorOperator {
 		if actor.UserID <= 0 {
 			return false, nil
 		}

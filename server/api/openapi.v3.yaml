@@ -459,8 +459,6 @@ paths:
                     items:
                       $ref: '#/components/schemas/AdminMachinePayload'
                   next_cursor: {}
-                  operator:
-                    $ref: '#/components/schemas/AdminMachinePayload'
                   total: {}
         4XX:
           description: Domain or validation refusal
@@ -13607,7 +13605,6 @@ components:
       properties:
         active_token:
           $ref: '#/components/schemas/MachineTokenPayload'
-        allows: {}
         created_at: {}
         identities:
           type: array
@@ -13630,11 +13627,9 @@ components:
                 type: object
         is_operator: {}
         kind: {}
-        lan_only: {}
         merged_into: {}
         name: {}
         retired_at: {}
-        token_file: {}
     AdminThreadViewPayload:
       type: object
       properties:

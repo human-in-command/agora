@@ -1389,14 +1389,12 @@ main { padding: 0; }
 .ident.compact .ident-machine { font-size: 12px; }
 .machine-label { display: inline-flex; align-items: baseline; gap: 6px; min-width: 0; }
 .repo-group { border-top: 1px solid var(--line); padding-top: 6px; margin-top: 4px; }
-.machine-head + .repo-group, .idents > .repo-group:first-child { border-top: none; margin-top: 0; }
+.idents > .repo-group:first-child { border-top: none; margin-top: 0; }
 .repo-head { display: flex; align-items: baseline; gap: 6px; padding: 2px 0 2px; }
 .repo-head .count { margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--faint); }
 .agent-row { display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; }
 .agent-meta { font-size: 12.5px; color: var(--faint); }
-.machine-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 6px; }
 .machine-name { font-family: var(--mono); font-size: 14px; font-weight: 600; }
-.machine-head .count { margin-left: auto; font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
 
 /* Closed by someone other than its creator: notice banner in amber — a
    notice, not an emergency. */
@@ -5129,29 +5127,12 @@ textarea.pt-field { resize: vertical; min-height: 56px; }
 .pt-reply .pt-text { margin-top: 0; flex: 1; }
 .pt-reply .btn.primary { flex: none; min-width: 104px; min-height: 38px; align-self: stretch;
   display: inline-flex; align-items: center; justify-content: center; }
-/* Machines: the folds of a machine (its identities, its token and revocation),
-   the token screen included. */
+/* Machines: the folds of a machine (its identities, its token and revocation). */
 .mquiet, .mtoken { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
 .mquiet > summary, .mtoken > summary { cursor: pointer; font-size: 12.5px; color: var(--faint);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mquiet > summary:hover, .mtoken > summary:hover { color: var(--text); }
-/* the administration token (not a machine), the "Remove…" action on the
-   card, the folded list of removed machines. */
-.mop { border-color: rgba(var(--accent-rgb), .45); }
-.mop-k { font-size: 15px; font-weight: 650; }
-.mop-what { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
-.mop-file { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin-top: 8px; font-size: 13px; }
-.mop-tag { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: .04em; text-transform: uppercase; }
-.mop-file code { font-family: var(--mono); font-size: 12.5px; overflow-wrap: anywhere; }
-.mop-lan { margin-top: 6px; font-family: var(--mono); font-size: 12px; color: var(--accent); }
-.mop-allows { margin: 8px 0 0; font-size: 13.5px; line-height: 1.45; overflow-wrap: anywhere; }
-.mop-token { overflow-wrap: anywhere; }
-/* the administration token has its own screen (Options menu) */
-#view-jeton .machines-page { max-width: 1340px; margin: 0 auto; padding: 10px 0 40px;
-  display: flex; flex-direction: column; gap: 22px; }
-#view-jeton .machines-title { display: flex; align-items: flex-end; gap: 22px; flex-wrap: wrap; }
-#view-jeton .machines-title h1 { margin: 0; font-size: 34px; font-weight: 650; letter-spacing: -.035em; line-height: 1; }
-#view-jeton .machines-update { margin-left: auto; font: 11.5px var(--mono); color: var(--faint); white-space: nowrap; }
+/* the "Remove…" action on the card, the folded list of removed machines. */
 .mwithdrawal p { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.45; }
 .mwithdrawal .mcounter { align-self: flex-end; font-family: var(--mono); font-size: 11px; color: var(--faint); }
 .mwithdrawal .mcounter.full { color: var(--warn); }
@@ -5164,7 +5145,6 @@ textarea.pt-field { resize: vertical; min-height: 56px; }
 .mwithdrawn .when { margin-left: auto; color: var(--muted); font-size: 12.5px; }
 @media (max-width: 640px) {
   .mwithdrawn .when { margin-left: 0; flex-basis: 100%; }
-  .mop-file { flex-direction: column; align-items: flex-start; gap: 2px; }
 }
 /* Enrolling a machine from the interface. */
 .enr-guide > summary { cursor: pointer; font-weight: 600; font-size: 14.5px; }
@@ -5618,8 +5598,6 @@ button.fp-chip-b { cursor: pointer; }
      below and wrap (Rename and Close were off screen). */
   .thread-head { flex-wrap: wrap; gap: 10px; }
   .thread-head > :first-child { flex: 1 1 100%; min-width: 0; }
-  /* The administration token: its card head wraps instead of overlapping. */
-  .machine-head { flex-wrap: wrap; row-gap: 4px; }
   .machine-label { flex-wrap: wrap; }
   .machine-name { overflow-wrap: anywhere; }
 }
@@ -9153,7 +9131,7 @@ a.docs-g-t:hover { color: var(--accent-2); }
 :root[data-palette="editorial"] .pt-h1,
 :root[data-palette="editorial"] #view-sessions .ss-title h1,
 :root[data-palette="editorial"] #view-consommation .co-title h1,
-:root[data-palette="editorial"] :is(#view-postes, #view-abonnements, #view-jeton) .machines-title h1,
+:root[data-palette="editorial"] :is(#view-postes, #view-abonnements) .machines-title h1,
 :root[data-palette="editorial"] .rp-title,
 :root[data-palette="editorial"] .mo-head h1 {
   font-family: var(--serif); font-variation-settings: "opsz" 144, "SOFT" 0, "WONK" 0;
@@ -9742,7 +9720,7 @@ a.docs-g-t:hover { color: var(--accent-2); }
 :root[data-palette="editorial"] .pt-h1,
 :root[data-palette="editorial"] #view-sessions .ss-title h1,
 :root[data-palette="editorial"] #view-consommation .co-title h1,
-:root[data-palette="editorial"] :is(#view-postes, #view-abonnements, #view-jeton) .machines-title h1,
+:root[data-palette="editorial"] :is(#view-postes, #view-abonnements) .machines-title h1,
 :root[data-palette="editorial"] .rp-title,
 :root[data-palette="editorial"] .mo-head h1 {
   background: var(--or-texte); -webkit-background-clip: text; background-clip: text;
@@ -9922,7 +9900,7 @@ a.docs-g-t:hover { color: var(--accent-2); }
 :root[data-theme="sombre"][data-palette="editorial"] .thread-col .composer { background: var(--bg); }
 :root[data-theme="sombre"][data-palette="editorial"] .top .wordmark .mot,
 :root[data-theme="sombre"][data-palette="editorial"] :is(.pt-h1, #view-sessions .ss-title h1, #view-consommation .co-title h1,
-  #view-postes .machines-title h1, #view-abonnements .machines-title h1, #view-jeton .machines-title h1, .rp-title, .mo-head h1, #view-personnes .pp-org-title) {
+  #view-postes .machines-title h1, #view-abonnements .machines-title h1, .rp-title, .mo-head h1, #view-personnes .pp-org-title) {
   background: var(--ed-ivory-grad); -webkit-background-clip: text; background-clip: text;
   color: transparent; -webkit-text-fill-color: transparent; filter: none;
 }

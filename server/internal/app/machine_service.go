@@ -46,21 +46,14 @@ func (s *MachineService) ListAdminMachines(ctx context.Context, actor domain.Act
 	return s.machines.ListMachines(ctx, 0, includeRetired)
 }
 
-// ValidateSelfRevoke verifies that the caller is an enrolled non-operator,
+// ValidateSelfRevoke verifies that the caller is an enrolled,
 // non-interface machine of kind "machine" allowed to revoke its own token.
-func ValidateSelfRevoke(actor domain.Actor, kind string, isOperator, isInterface bool) error {
+func ValidateSelfRevoke(actor domain.Actor, kind string, isInterface bool) error {
 	if actor.Kind != domain.ActorMachine || actor.MachineID <= 0 {
 		return domain.Forbidden(
 			apiv3.CodeAccessDenied,
 			"Only a machine token can revoke itself.",
 			"Authenticate with a machine X-Agora-Token or revoke from the web interface.",
-		)
-	}
-	if actor.MachineIsOperator || isOperator {
-		return domain.Forbidden(
-			apiv3.CodeAccessDenied,
-			"An operator token cannot revoke itself.",
-			"Revoke operator credentials from the administration interface.",
 		)
 	}
 	if actor.MachineIsInterface || isInterface {

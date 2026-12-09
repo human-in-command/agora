@@ -45,7 +45,6 @@ const LABELS = {
     'adm.machine_online': 'online',
     'adm.machine_offline': 'offline',
     'adm.machine_retired': 'retired',
-    'adm.machine_operator': 'administration token',
     'adm.machine_seen': 'seen {quand}',
     'adm.machine_never': 'never seen',
     'adm.machines_all': 'all',
@@ -90,7 +89,6 @@ const LABELS = {
     'adm.machine_online': 'en ligne',
     'adm.machine_offline': 'hors ligne',
     'adm.machine_retired': 'retirée',
-    'adm.machine_operator': 'jeton d’administration',
     'adm.machine_seen': 'vue {quand}',
     'adm.machine_never': 'jamais vue',
     'adm.machines_all': 'toutes',
@@ -266,7 +264,7 @@ const USER_FIELDS = ['id', 'login', 'display_name', 'platform_admin', 'state',
   'machine_count', 'session_count', 'created_at'];
 const ORG_FIELDS = ['id', 'name', 'member_count', 'team_count'];
 const MACHINE_FIELDS = ['name', 'owner_login', 'owner_name', 'online', 'retired',
-  'last_seen_at', 'is_operator'];
+  'last_seen_at'];
 
 function pick(src, fields) {
   const out = {};

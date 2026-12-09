@@ -2585,11 +2585,11 @@ func (s *OrchestrationService) RotateMachineToken(ctx context.Context, actor dom
 			"Authenticate with a machine X-Agora-Token.",
 		)
 	}
-	if actor.MachineIsOperator || actor.MachineIsInterface {
+	if actor.MachineIsInterface {
 		return TokenRotationResult{}, domain.Forbidden(
 			apiv3.CodeAccessDenied,
-			"Operator or interface tokens cannot be rotated through the connector endpoint.",
-			"Rotate operator credentials from the administration console.",
+			"Interface tokens cannot be rotated through the connector endpoint.",
+			"Sign in to the interface instead.",
 		)
 	}
 

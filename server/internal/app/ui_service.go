@@ -77,19 +77,16 @@ func requireUIActor(actor domain.Actor) (userID int64, isPlatformAdmin bool, err
 		return 0, false, domain.Unauthorized(
 			apiv3.CodeMissingToken,
 			"Authentication is required for UI endpoints.",
-			"Sign in via POST /api/v3/ui/login or provide an operator token.",
+			"Sign in via POST /api/v3/ui/login.",
 		)
 	}
 	if actor.Kind == domain.ActorOperator && actor.UserID > 0 {
 		return actor.UserID, actor.PlatformAdmin, nil
 	}
-	if actor.Kind == domain.ActorMachine && actor.MachineIsOperator && actor.UserID > 0 {
-		return actor.UserID, actor.PlatformAdmin, nil
-	}
 	return 0, false, domain.Forbidden(
 		apiv3.CodeNotOperator,
-		"Operator or human interface authentication is required for this UI endpoint.",
-		"Authenticate with an interface session cookie or an operator machine token.",
+		"Human interface authentication is required for this UI endpoint.",
+		"Authenticate with an interface session cookie.",
 	)
 }
 

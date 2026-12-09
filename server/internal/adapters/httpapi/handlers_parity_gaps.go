@@ -1761,14 +1761,13 @@ func (rt *Router) handleConnectorRevoke(w http.ResponseWriter, r *http.Request) 
 	}
 	var (
 		kind        string
-		isOperator  bool
 		isInterface bool
 	)
 	if err := rt.deps.DB.QueryRow(r.Context(), `
-		SELECT kind, is_operator, is_interface
+		SELECT kind, is_interface
 		FROM machines
 		WHERE id = $1
-	`, actor.MachineID).Scan(&kind, &isOperator, &isInterface); err != nil {
+	`, actor.MachineID).Scan(&kind, &isInterface); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Machine not found.", "Verify the machine token."))
 			return
@@ -1776,7 +1775,7 @@ func (rt *Router) handleConnectorRevoke(w http.ResponseWriter, r *http.Request) 
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("lookup connector machine %d: %w", actor.MachineID, err))
 		return
 	}
-	if err := app.ValidateSelfRevoke(actor, kind, isOperator, isInterface); err != nil {
+	if err := app.ValidateSelfRevoke(actor, kind, isInterface); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}

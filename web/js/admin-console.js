@@ -255,7 +255,6 @@ function orgLine(o) {
 function machineLine(m) {
   return h('div', { class: 'adm-row' },
     machineLabel(m.name),
-    m.is_operator ? tag(admT('adm.machine_operator'), 'faint') : null,
     m.retired ? tag(admT('adm.machine_retired'), 'warn')
       : tag(admT(m.online ? 'adm.machine_online' : 'adm.machine_offline'),
         m.online ? 'frais' : 'faint'),
