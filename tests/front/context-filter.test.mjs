@@ -6,7 +6,7 @@ import {
   STORAGE_KEY, defaultFilter, normalizeFilter, loadFilter, saveFilter, nextFilterFromStorage, contextMode, otherContextMode, filterForMode, modeChoices, MODES, contextTagLabel,
   matchesContextFilter, filterByContext, nextTags, tagPills, contextLabels, cleanTags, isFiltering,
   threadAwaitsHuman, threadVisible, filterThreads, hiddenContextNote, filterDocuments, filterAppliesTo,
-  withContextParam,
+  unfilteredPath, withContextParam,
 } from '../../web/js/context-filter-pure.js';
 
 const memory = (init = {}) => {
@@ -237,4 +237,13 @@ test('withContextParam: API reads carry the filter, nothing else changes', () =>
   assert.equal(withContextParam('/static/js/app.js', work), '/static/js/app.js', 'outside the API');
   assert.equal(withContextParam('/api/v3/threads?context=personal', work), '/api/v3/threads?context=personal',
     'an explicit context is kept');
+});
+
+test('unfilteredPath: a state or action read is never filtered, whatever the selector says', () => {
+  const work = filterForMode('work');
+  assert.equal(unfilteredPath('/api/v3/ui/sessions'), '/api/v3/ui/sessions?context=all');
+  assert.equal(unfilteredPath('/api/v3/activity?machine=a'), '/api/v3/activity?machine=a&context=all');
+  assert.equal(unfilteredPath('/api/v3/activity?context=work'), '/api/v3/activity?context=work');
+  // `api()` then leaves it alone under a filter.
+  assert.equal(withContextParam(unfilteredPath('/api/v3/ui/sessions'), work), '/api/v3/ui/sessions?context=all');
 });

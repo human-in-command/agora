@@ -39,7 +39,7 @@ import { modelPill } from './model-pure.js';
 import { $, ago, api, afterAction, modelBadge, clear, editorialSlotColors, errorBox, SESSION_STATE, h, hasRepo,
   navigate, doSessionName, plural, textPresence, svgIcon, tag, viewText, toolName, when } from './core.js';
 import { threadAAddStrip, handoffNoteStrip, handoffStrip, batchHandoffStrip, renameStrip, terminateStrip, menuButton, endEffect,
-  openThreads, sessionItems, readSessions, menuIsOpen, forgetSessions, openThreadWith, endText } from './session-actions.js';
+  openThreads, sessionItems, readSessions, readScreenSessions, menuIsOpen, forgetSessions, openThreadWith, endText } from './session-actions.js';
 import { handoffTag, noHandoffCause, handoffBatch, successorOf } from './handoff-pure.js';
 import { counter as autoCounter, tags as autoTags, k as kAuto } from './auto-handoff-pure.js';
 import { sessionsSilent } from './for-you.js';
@@ -123,7 +123,8 @@ field.addEventListener('input', () => { search = field.value; render(); });
 try { window.matchMedia('(max-width: 640px)').addEventListener('change', () => render()); } catch (e) { /* old browser */ }
 
 function view() { return $('#view-sessions'); }
-addEventListener('agora:context-filter', () => { if (last && view()) render(); });
+// A filter change rereads the list: the server filters it.
+addEventListener('agora:context-filter', () => { if (last && view()) loadSessions(true); });
 
 /**
  * Loads and renders the screen. `full`: navigation (rereads everything); otherwise the 20 s
@@ -137,7 +138,7 @@ export async function loadSessions(full, opts) {
   const el = view();
   if (!el) return;
   if (!full && menuIsOpen()) return;
-  const [rs, ov] = await Promise.allSettled([readSessions(true, opts),
+  const [rs, ov] = await Promise.allSettled([readScreenSessions(opts),
     api('GET', '/api/v3/ui/overview?window_h=3', undefined, opts), readActivity(opts)]);
   if (ov.status === 'fulfilled') {
     setView = ov.value;

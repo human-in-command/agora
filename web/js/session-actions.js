@@ -19,7 +19,7 @@
  */
 
 import { $, all, api, clear, errorBox, h, navigate, doSessionName, toolName } from './core.js';
-import { filterThreads } from './context-filter-pure.js';
+import { filterThreads, unfilteredPath } from './context-filter-pure.js';
 import { currentContextFilter } from './context-filter.js';
 import { openNewThread } from './participant-picker.js';
 import { EFFORT_MAX, sortThreadsByRepo } from './machines-pure.js';
@@ -51,7 +51,8 @@ export async function readSessions(force, opts) {
   if (inFlight) return inFlight;
   inFlight = (async () => {
     try {
-      const data = await api('GET', '/api/v3/ui/sessions', undefined, opts);
+      // Never filtered: it gives the state and the actions of a session wherever it shows.
+      const data = await api('GET', unfilteredPath('/api/v3/ui/sessions'), undefined, opts);
       cache = { at: Date.now(), data, parId: new Map((data.sessions || []).map((s) => [s.id, s])) };
       return cache;
     } catch (e) {
@@ -64,6 +65,18 @@ export async function readSessions(force, opts) {
 
 /** After an action: the next read goes back to the server. */
 export function forgetSessions() { cache = null; }
+
+/**
+ * GET /api/v3/ui/sessions under the Work / Personal filter, never cached: the list of the
+ * Sessions screen. Returns `{data, parId}` like `readSessions`.
+ */
+export async function readScreenSessions(opts) {
+  const data = await api('GET', '/api/v3/ui/sessions', undefined, opts);
+  return { at: Date.now(), data, parId: new Map((data.sessions || []).map((s) => [s.id, s])) };
+}
+
+// A filter change: the next read goes back to the server.
+globalThis.addEventListener('agora:context-filter', () => { cache = null; });
 
 // -- the "⋯" menu
 // -------------------------------------------------------------------------------

@@ -43,6 +43,16 @@ export function withContextParam(path, filter) {
   return path + (path.includes('?') ? '&' : '?') + 'context=' + mode;
 }
 
+/**
+ * The same read, never filtered: `context=all`, which `withContextParam` leaves alone. For
+ * what gives an item's state or decides an action (a thread's participants, a session's
+ * menu, the Network sheet): the filter only removes items from lists.
+ */
+export function unfilteredPath(path) {
+  if (typeof path !== 'string' || /[?&]context=/.test(path)) return path;
+  return path + (path.includes('?') ? '&' : '?') + 'context=all';
+}
+
 /** The selector's modes, in menu order. */
 export const MODES = ['both', 'work', 'personal'];
 

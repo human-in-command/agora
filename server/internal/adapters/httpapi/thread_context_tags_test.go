@@ -694,6 +694,42 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 		t.Errorf("session-scoped reads: no personal-only item without a filter, the check proves nothing")
 	}
 
+	// `active` says whether any session is open, whatever the filter: a filter that hides every
+	// open session does not mean the actions are cut.
+	var sessAll, sessPerso, sessWork struct {
+		Active bool `json:"active"`
+		Open   int  `json:"open"`
+	}
+	for _, c := range []struct {
+		path string
+		into any
+	}{{"/api/v3/ui/sessions", &sessAll}, {"/api/v3/ui/sessions?context=personal", &sessPerso},
+		{"/api/v3/ui/sessions?context=work", &sessWork}} {
+		resp, raw = rtJSON(t, h.srv, http.MethodGet, c.path, nil, h.opHeaders)
+		mustStatus(t, resp, raw, http.StatusOK)
+		if err := json.Unmarshal(raw, c.into); err != nil {
+			t.Fatalf("decode %s: %v", c.path, err)
+		}
+	}
+	if sessWork.Active != sessAll.Active || sessPerso.Active != sessAll.Active {
+		t.Errorf("ui/sessions active: all=%v work=%v personal=%v, want the same", sessAll.Active, sessWork.Active, sessPerso.Active)
+	}
+	if sessWork.Open+sessPerso.Open < sessAll.Open {
+		t.Errorf("ui/sessions open: work %d + personal %d < all %d", sessWork.Open, sessPerso.Open, sessAll.Open)
+	}
+	var sessExplicitAll struct {
+		Open int `json:"open"`
+	}
+	resp, raw = rtJSON(t, h.srv, http.MethodGet, "/api/v3/ui/sessions?context=all", nil, h.opHeaders)
+	mustStatus(t, resp, raw, http.StatusOK)
+	if err := json.Unmarshal(raw, &sessExplicitAll); err != nil {
+		t.Fatalf("decode ui/sessions?context=all: %v", err)
+	}
+	if sessExplicitAll.Open != sessAll.Open {
+		t.Errorf("ui/sessions?context=all: open %d, want the unfiltered %d (thread cards and menus read it)",
+			sessExplicitAll.Open, sessAll.Open)
+	}
+
 	// Once the active participant ends, thread context falls back to historical authors.
 	exec(`UPDATE sessions SET ended_at = $2, end_reason = 'detached' WHERE id = $1`, sActivePerso, now)
 	resp, raw = rtJSON(t, h.srv, http.MethodGet, fmt.Sprintf("/api/v3/threads/%d", tCurrentBeatsHistory), nil, h.opHeaders)

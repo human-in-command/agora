@@ -1033,9 +1033,8 @@ function renderMachineScreen(el, loaded, rendered) {
 globalThis.addEventListener('agora:context-filter', () => {
   lastSnapshot = null;
   const el = $('#view-postes');
-  if (el && lastLoaded && el.classList.contains('on')) {
-    renderMachineScreen(el, lastLoaded, !!el.querySelector('.machines-page'));
-  }
+  // A filter change rereads: the server filters sessions and repositories.
+  if (el && lastLoaded && el.classList.contains('on')) loadMachineScreen();
 });
 
 export async function loadMachineScreen(opts) {

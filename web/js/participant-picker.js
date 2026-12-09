@@ -1546,7 +1546,9 @@ export function participantsWindow(opts) {
   // -- closing and sending
   // -------------------------------------------------------------------
 
-  const onContextFilter = () => {
+  const onContextFilter = async () => {
+    // The candidates come filtered by the server: reread them.
+    try { latest = (await opts.candidats()) || latest; } catch (e) { /* keep the last read */ }
     if (lastOffersData) updateOffers(lastOffersData);
     else paintAll();
     if (created) loadTeams();

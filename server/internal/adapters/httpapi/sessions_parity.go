@@ -558,6 +558,7 @@ func (rt *Router) handleUIListSessionsParity(w http.ResponseWriter, r *http.Requ
 	sessionsOut := make([]map[string]any, 0)
 	openCount := 0
 	endedCount := 0
+	anyOpen := false
 	if rt.deps.DB != nil {
 		rows, err := rt.deps.DB.Query(r.Context(), `
 			SELECT s.id, s.agent_id, m.id, s.code, COALESCE(s.role, ''), a.name,
@@ -809,6 +810,9 @@ func (rt *Router) handleUIListSessionsParity(w http.ResponseWriter, r *http.Requ
 
 			levelOverrides := rt.loadUserLevelOverridesByOwners(r.Context(), []int64{actor.UserID})[actor.UserID]
 			for _, sr := range list {
+				if sr.endedAt == nil {
+					anyOpen = true
+				}
 				// The Work / Personal filter: the other context's sessions are absent.
 				if !domain.ContextVisible(contextTags[sr.id], contextMode) {
 					continue
@@ -1016,7 +1020,7 @@ func (rt *Router) handleUIListSessionsParity(w http.ResponseWriter, r *http.Requ
 		"open":             openCount,
 		"ended":            endedCount,
 		"ended_since_days": 7,
-		"active":           openCount > 0,
+		"active":           anyOpen, // any open session, whatever the filter
 		"auto_handoff":     autoHandoff,
 	})
 }

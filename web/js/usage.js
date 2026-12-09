@@ -59,7 +59,8 @@ export async function loadUsage(full, opts) {
 
 afterAction('consommation', () => { forgetSessions(); loadUsage(true); });
 globalThis.addEventListener('agora:theme', () => { if (usage && view()?.classList.contains('on')) render(); });
-globalThis.addEventListener('agora:context-filter', () => { if (usage && view()) render(); });
+// A filter change rereads: the server filters the rows and the figures.
+globalThis.addEventListener('agora:context-filter', () => { if (usage && view()) loadUsage(true); });
 
 /** Reads a repository tone from the active palette's `--scene-depot-*` tokens, with SLOT_COLORS fallback. */
 function slotTone(index) {
