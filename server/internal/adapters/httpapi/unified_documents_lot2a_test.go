@@ -347,6 +347,7 @@ func TestUnifiedDocumentsLot2AIntegration(t *testing.T) {
 		code, blkBody := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/decks/%d/blocks", threadID, deckID), map[string]any{
 			"type":    "text",
 			"content": "Round 1 content",
+			"choices": []string{"Kept", "To redo*", "Discarded"},
 		}, hdrA1)
 		if code != http.StatusCreated {
 			t.Fatalf("add block: status=%d body=%v", code, blkBody)
@@ -640,9 +641,17 @@ func TestUnifiedDocumentsLot2AIntegration(t *testing.T) {
 				{"key": "done", "label": "Done"},
 			}},
 		}
+		code, body := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/decks", threadID), map[string]any{
+			"title": "Bad choices",
+		}, hdrA1)
+		if code != http.StatusCreated {
+			t.Fatalf("create deck: status=%d body=%v", code, body)
+		}
+		badDeckID := int64(body["id"].(float64))
 		for _, tc := range badCases {
-			code, errBody := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/decks", threadID), map[string]any{
-				"title":   "Bad choices: " + tc.name,
+			code, errBody := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/decks/%d/blocks", threadID, badDeckID), map[string]any{
+				"type":    "text",
+				"content": tc.name,
 				"choices": tc.choices,
 			}, hdrA1)
 			if code != http.StatusUnprocessableEntity || errBody["error"] != string(apiv3.CodeInvalidChoices) {
@@ -651,13 +660,19 @@ func TestUnifiedDocumentsLot2AIntegration(t *testing.T) {
 		}
 
 		// audience=agents with state=draft must be forced to state=ready.
-		code, body := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/decks", threadID), map[string]any{
+		code, body = doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/decks", threadID), map[string]any{
 			"title":    "Agent Note",
 			"audience": "agents",
 			"state":    "draft",
 		}, hdrA1)
 		if code != http.StatusCreated || body["state"] != "ready" {
 			t.Fatalf("agents audience deck: status=%d state=%v, want 201 ready", code, body["state"])
+		}
+		code, body = doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/decks/%d/blocks", threadID, int64(body["id"].(float64))), map[string]any{
+			"type": "text", "content": "Agents take no decision", "choices": []string{"Yes", "No"},
+		}, hdrA1)
+		if code != http.StatusUnprocessableEntity || body["error"] != string(apiv3.CodeInvalidChoices) {
+			t.Fatalf("choices on an agents deck: status=%d body=%v, want 422 %s", code, body, apiv3.CodeInvalidChoices)
 		}
 	})
 

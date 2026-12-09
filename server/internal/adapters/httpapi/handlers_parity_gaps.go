@@ -612,20 +612,21 @@ func (rt *Router) handlePatchBlock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Version    int     `json:"version"`
-		Content    *string `json:"content"`
-		Caption    *string `json:"caption"`
-		Attachment *int64  `json:"attachment"`
+		Version    int                `json:"version"`
+		Content    *string            `json:"content"`
+		Caption    *string            `json:"caption"`
+		Attachment *int64             `json:"attachment"`
+		Choices    *[]json.RawMessage `json:"choices"` // an empty array removes them
 	}
 	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	if body.Content == nil && body.Caption == nil && body.Attachment == nil {
+	if body.Content == nil && body.Caption == nil && body.Attachment == nil && body.Choices == nil {
 		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
 			apiv3.CodeInvalidField,
-			"Provide 'content', 'caption', or 'attachment' to edit a block.",
-			"Supply the updated text content, caption, or attachment ID.",
+			"Provide 'content', 'caption', 'attachment' or 'choices' to edit a block.",
+			"Supply the updated text content, caption, attachment ID or choices.",
 		))
 		return
 	}
@@ -669,6 +670,8 @@ func (rt *Router) handlePatchBlock(w http.ResponseWriter, r *http.Request) {
 		updAgentName    string
 		updMachineName  string
 		deckChoiceRaw   []byte
+		deckAudience    string
+		blkChoicesRaw   []byte
 	)
 	// Lock deck_threads first (canonical lock order: deck_threads -> decks/blocks)
 	// before locking blocks/decks for update.
@@ -718,7 +721,7 @@ func (rt *Router) handlePatchBlock(w http.ResponseWriter, r *http.Request) {
 		       b.type, b.version, b.position, b.archived_at, d.archived_at,
 		       b.content, b.attachment_id, b.caption, b.status,
 		       b.updated_at, COALESCE(ua.name, ''), COALESCE(um.name, ''),
-		       d.choice
+		       d.choice, d.audience, b.choices
 		FROM blocks b
 		JOIN decks d ON d.id = b.deck_id
 		LEFT JOIN agents ua ON ua.id = b.updated_by
@@ -730,7 +733,7 @@ func (rt *Router) handlePatchBlock(w http.ResponseWriter, r *http.Request) {
 		&blkType, &blkVer, &blkPos, &blkArchived, &deckArchived,
 		&blkContent, &blkAttID, &blkCaption, &blkStatus,
 		&blkUpdatedAt, &updAgentName, &updMachineName,
-		&deckChoiceRaw,
+		&deckChoiceRaw, &deckAudience, &blkChoicesRaw,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -885,10 +888,27 @@ func (rt *Router) handlePatchBlock(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	choices := domain.BlockChoices(blkType, blkContent, blkChoicesRaw, deckNature, domain.ParseDeckChoices(deckChoiceRaw))
+	if body.Choices != nil {
+		choices, err = checkedBlockChoices(*body.Choices, blkType, deckAudience)
+		if err != nil {
+			WriteError(w, r, rt.deps.Logger, err)
+			return
+		}
+		if blkChoicesRaw, err = domain.EncodeBlockChoices(choices); err != nil {
+			WriteError(w, r, rt.deps.Logger, fmt.Errorf("encode block choices: %w", err))
+			return
+		}
+	}
+
 	if deckRound <= 0 {
 		deckRound = 1
 	}
 	newStatus := blkStatus
+	if body.Choices != nil {
+		// other choices ask another question: the former verdict stays in block_versions
+		newStatus = domain.UndecidedBlockStatus(choices)
+	}
 	if deckState == "reviewed" {
 		deckRound++
 		if _, err := tx.Exec(r.Context(), `
@@ -897,28 +917,23 @@ func (rt *Router) handlePatchBlock(w http.ResponseWriter, r *http.Request) {
 			WriteError(w, r, rt.deps.Logger, fmt.Errorf("advance deck round on block edit: %w", err))
 			return
 		}
-		if deckNature == "decide" || deckNature == "trancher" {
-			review := "to_review"
-			newStatus = &review
-		}
+		newStatus = domain.UndecidedBlockStatus(choices)
 	} else if deckState == "ready" && domain.IsBlockDecided(blkStatus) {
 		// In-place versioning: keep the old verdict in block_versions at blkVer
 		// and reset the current block status to to_review so the reviewer sees
 		// the updated version with its previous verdict and diff.
-		review := "to_review"
-		newStatus = &review
-	} else if blkStatus != nil && shouldResetStatusOnBlockEdit(*blkStatus, deckChoiceRaw) {
-		review := "to_review"
-		newStatus = &review
+		newStatus = domain.UndecidedBlockStatus(choices)
+	} else if blkStatus != nil && domain.ChoiceResumes(*blkStatus, choices) {
+		newStatus = domain.UndecidedBlockStatus(choices)
 	}
 
 	newVer := blkVer + 1
 	if _, err := tx.Exec(r.Context(), `
 		UPDATE blocks
 		SET content = $1, attachment_id = $2, caption = $3, version = $4, status = $5,
-		    updated_by = $6, updated_session = $7, updated_at = $8
+		    updated_by = $6, updated_session = $7, updated_at = $8, choices = $10
 		WHERE id = $9
-	`, newContent, newAttID, newCaption, newVer, newStatus, actorAgentID, actorSessionID, now, blockID); err != nil {
+	`, newContent, newAttID, newCaption, newVer, newStatus, actorAgentID, actorSessionID, now, blockID, blkChoicesRaw); err != nil {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("update block %d: %w", blockID, err))
 		return
 	}
@@ -934,6 +949,10 @@ func (rt *Router) handlePatchBlock(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := tx.Commit(r.Context()); err != nil {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("commit block edit tx: %w", err))
+		return
+	}
+	if err := rt.deps.Content.RefreshDeckNature(r.Context(), deckID); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
 
@@ -2744,25 +2763,3 @@ func requestIdentityJSON(name, machine, agentType, code, role *string) any {
 	return out
 }
 
-func shouldResetStatusOnBlockEdit(status string, deckChoiceRaw []byte) bool {
-	if status == "to_redo" || status == "a_refaire" {
-		return true
-	}
-	if len(deckChoiceRaw) == 0 {
-		return false
-	}
-	var choices []domain.DeckChoice
-	if err := json.Unmarshal(deckChoiceRaw, &choices); err != nil {
-		return false
-	}
-	normStatus := domain.NormalizeDeckChoiceKey(status)
-	for _, c := range choices {
-		if !c.Resume {
-			continue
-		}
-		if c.Key == status || domain.NormalizeDeckChoiceKey(c.Key) == normStatus {
-			return true
-		}
-	}
-	return false
-}

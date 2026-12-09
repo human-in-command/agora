@@ -520,8 +520,8 @@ func (r *ContentRepo) CreateDocument(ctx context.Context, doc domain.Document, p
 		INSERT INTO blocks (
 			deck_id, thread_id, position, round, type, content, version,
 			created_by, created_session, created_at,
-			owner_agent, updated_by, updated_session, updated_at
-		) VALUES ($1, $2, 1, 1, 'text', $3, 1, $4, $5, $6, $4, $4, $5, $6)
+			owner_agent, updated_by, updated_session, updated_at, choices
+		) VALUES ($1, $2, 1, 1, 'text', $3, 1, $4, $5, $6, $4, $4, $5, $6, '[]')
 		RETURNING id
 	`, deckID, doc.ThreadID, doc.Content, doc.CreatedBy, doc.CreatedSession, now).Scan(&blockID)
 	if err != nil {
@@ -936,7 +936,7 @@ func (r *ContentRepo) CreateDeck(ctx context.Context, deck domain.Deck, pinned b
 	q := QuerierFromContext(ctx, r.pool)
 	nature := deck.Nature
 	if nature == "" {
-		nature = "decide"
+		nature = "read"
 	}
 	audience := deck.Audience
 	if audience == "" {
@@ -1580,8 +1580,10 @@ func (r *ContentRepo) listDeckBlocks(ctx context.Context, threadID, deckID int64
 			oa.name, om.name, oa.agent_type, oa.repo,
 			ua.name, um.name, ua.agent_type, ua.repo,
 			us.code, us.role,
-			att.id, att.name, att.content_type, att.size_bytes
+			att.id, att.name, att.content_type, att.size_bytes,
+			b.choices, dk.nature, dk.choice
 		FROM blocks b
+		JOIN decks dk ON dk.id = b.deck_id
 		JOIN agents a ON a.id = b.created_by
 		JOIN machines m ON m.id = a.machine_id
 		LEFT JOIN sessions s ON s.id = b.created_session
@@ -1623,6 +1625,7 @@ func (r *ContentRepo) listDeckBlocks(ctx context.Context, threadID, deckID int64
 			attName        *string
 			attCT          *string
 			attSize        *int64
+			own            blockChoiceColumns
 		)
 		if err := rows.Scan(
 			&b.ID, &b.DeckID, &b.ThreadID, &b.Position, &b.Round, &b.Type,
@@ -1635,9 +1638,11 @@ func (r *ContentRepo) listDeckBlocks(ctx context.Context, threadID, deckID int64
 			&updName, &updMachine, &updType, &updRepo,
 			&updSessionCode, &updSessionRole,
 			&attID, &attName, &attCT, &attSize,
+			&own.choices, &own.deckNature, &own.deckChoices,
 		); err != nil {
 			return nil, fmt.Errorf("scan block: %w", err)
 		}
+		b.Choices = own.resolve(b)
 		b.Author.AgentID = b.CreatedBy
 		b.Author.SessionID = b.CreatedSession
 		if sessionCode != nil {
@@ -1856,6 +1861,50 @@ func (r *ContentRepo) listBlockRemarks(ctx context.Context, blockID int64) ([]do
 	return out, rows.Err()
 }
 
+// blockChoiceColumns carries the columns domain.BlockChoices needs: the block's own
+// choices, and the deck's, which still rule the blocks that predate per-panel choices.
+type blockChoiceColumns struct {
+	choices     []byte
+	deckNature  string
+	deckChoices []byte
+}
+
+func (c blockChoiceColumns) resolve(b domain.Block) []domain.DeckChoice {
+	return domain.BlockChoices(b.Type, b.Content, c.choices, c.deckNature, domain.ParseDeckChoices(c.deckChoices))
+}
+
+// RefreshDeckNature sets a deck to decide when a live block offers choices of its own,
+// keeps it so while it holds blocks that predate per-panel choices, and to read
+// otherwise. The older blocks of a deck to read keep asking nothing when it turns to
+// decide: that is written on them first.
+func (r *ContentRepo) RefreshDeckNature(ctx context.Context, deckID int64) error {
+	q := QuerierFromContext(ctx, r.pool)
+	if _, err := q.Exec(ctx, `
+		UPDATE blocks b SET choices = '[]'
+		FROM decks d
+		WHERE d.id = b.deck_id AND d.id = $1 AND d.nature = 'read' AND b.choices IS NULL
+	`, deckID); err != nil {
+		return fmt.Errorf("settle older blocks of deck %d: %w", deckID, err)
+	}
+	if _, err := q.Exec(ctx, `
+		UPDATE decks d SET nature = CASE
+			WHEN EXISTS (
+				SELECT 1 FROM blocks b
+				WHERE b.deck_id = d.id AND b.archived_at IS NULL AND jsonb_array_length(b.choices) > 0
+			) THEN 'decide'
+			WHEN d.nature = 'decide' AND EXISTS (
+				SELECT 1 FROM blocks b
+				WHERE b.deck_id = d.id AND b.type <> 'section' AND b.choices IS NULL
+			) THEN 'decide'
+			ELSE 'read'
+		END
+		WHERE d.id = $1
+	`, deckID); err != nil {
+		return fmt.Errorf("refresh nature of deck %d: %w", deckID, err)
+	}
+	return nil
+}
+
 func (r *ContentRepo) CreateBlock(ctx context.Context, block domain.Block, now time.Time) (domain.Block, error) {
 	q := QuerierFromContext(ctx, r.pool)
 	pos := block.Position
@@ -1877,16 +1926,20 @@ func (r *ContentRepo) CreateBlock(ctx context.Context, block domain.Block, now t
 	if round <= 0 {
 		round = 1
 	}
+	choices, err := domain.EncodeBlockChoices(block.Choices)
+	if err != nil {
+		return domain.Block{}, fmt.Errorf("encode block choices: %w", err)
+	}
 	var id int64
-	err := q.QueryRow(ctx, `
+	err = q.QueryRow(ctx, `
 		INSERT INTO blocks (
 			deck_id, thread_id, position, round, type, content, attachment_id, caption, status,
 			version, created_by, created_session, created_at,
-			owner_agent, updated_by, updated_session, updated_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 1, $10, $11, $12, $13, $10, $11, $12)
+			owner_agent, updated_by, updated_session, updated_at, choices
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 1, $10, $11, $12, $13, $10, $11, $12, $14)
 		RETURNING id
 	`, block.DeckID, block.ThreadID, pos, round, block.Type, block.Content, block.AttachmentID, block.Caption, block.Status,
-		block.CreatedBy, block.CreatedSession, now, block.OwnerAgent,
+		block.CreatedBy, block.CreatedSession, now, block.OwnerAgent, choices,
 	).Scan(&id)
 	if err != nil {
 		return domain.Block{}, fmt.Errorf("insert block: %w", err)
@@ -1964,6 +2017,7 @@ func (r *ContentRepo) GetBlock(ctx context.Context, threadID, blockID int64) (do
 		attName        *string
 		attCT          *string
 		attSize        *int64
+		own            blockChoiceColumns
 	)
 	err := q.QueryRow(ctx, `
 		SELECT
@@ -1976,8 +2030,10 @@ func (r *ContentRepo) GetBlock(ctx context.Context, threadID, blockID int64) (do
 			oa.name, om.name, oa.agent_type, oa.repo,
 			ua.name, um.name, ua.agent_type, ua.repo,
 			us.code, us.role,
-			att.id, att.name, att.content_type, att.size_bytes
+			att.id, att.name, att.content_type, att.size_bytes,
+			b.choices, dk.nature, dk.choice
 		FROM blocks b
+		JOIN decks dk ON dk.id = b.deck_id
 		JOIN deck_threads dt ON dt.deck_id = b.deck_id AND dt.thread_id = $1
 		JOIN agents a ON a.id = b.created_by
 		JOIN machines m ON m.id = a.machine_id
@@ -2000,6 +2056,7 @@ func (r *ContentRepo) GetBlock(ctx context.Context, threadID, blockID int64) (do
 		&updName, &updMachine, &updType, &updRepo,
 		&updSessionCode, &updSessionRole,
 		&attID, &attName, &attCT, &attSize,
+		&own.choices, &own.deckNature, &own.deckChoices,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -2007,6 +2064,7 @@ func (r *ContentRepo) GetBlock(ctx context.Context, threadID, blockID int64) (do
 		}
 		return domain.Block{}, fmt.Errorf("get block (%d, %d): %w", threadID, blockID, err)
 	}
+	b.Choices = own.resolve(b)
 	b.Author.AgentID = b.CreatedBy
 	b.Author.SessionID = b.CreatedSession
 	if sessionCode != nil {

@@ -176,12 +176,14 @@ func idsOf(list any) map[int64]bool {
 	return out
 }
 
-func TestWave4AAddBlockDefaultsToReviewAndAppearsForYou(t *testing.T) {
+func TestWave4AAddBlockWithChoicesAppearsForYou(t *testing.T) {
 	e := newWave4aEnv(t)
 	ctx := context.Background()
-	deckID := e.seedDeck(t, "Text decide deck", "decide", "ready", "human")
+	deckID := e.seedDeck(t, "Text deck", "read", "ready", "human")
 
-	text, err := e.content.AddBlock(ctx, e.operator, e.threadID, deckID, app.AddBlockInput{Type: "text", Content: "Please decide on this."})
+	text, err := e.content.AddBlock(ctx, e.operator, e.threadID, deckID, app.AddBlockInput{
+		Type: "text", Content: "Please decide on this.", Choices: domain.DefaultDeckChoices(),
+	})
 	if err != nil {
 		t.Fatalf("AddBlock text: %v", err)
 	}

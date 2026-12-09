@@ -410,7 +410,7 @@ func TestArchiveDocument(t *testing.T) {
 // hidden, with the same operations and the same options.
 func TestDeckAndItsOldName(t *testing.T) {
 	g := testGrammar(t)
-	argv := []string{"ouvrir", "88", "--titre", "Plan", "--nature", "lire", "--affichage", "grand"}
+	argv := []string{"ouvrir", "88", "--titre", "Plan", "--epingler", "--affichage", "grand"}
 	fresh, err := g.Parse(append([]string{"assemblage"}, argv...))
 	if err != nil || fresh.Command != "deck" {
 		t.Fatalf("assemblage : %+v / %v", fresh, err)

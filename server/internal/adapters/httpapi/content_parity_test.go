@@ -58,9 +58,9 @@ func TestDeckChoiceUnmarshalLegacyAndCanonical(t *testing.T) {
 		ThreadID:  2,
 		Title:     "Review",
 		Nature:    "decide",
-		Choices:   legacy,
+		Blocks:    []domain.Block{{ID: 3, Type: "text", Choices: legacy}},
 		CreatedAt: time.Unix(1700000000, 0).UTC(),
-	}, false)
+	}, true)
 	choicesOut := deckJSON["choices"].([]map[string]any)
 	if choicesOut[1]["key"] != "a_reprendre" || choicesOut[1]["resume"] != true {
 		t.Fatalf("expected deckToJSON to preserve resume flag, got %+v", choicesOut[1])
@@ -205,11 +205,11 @@ func TestBuildFeedbackSummariesAndUnifiedDiff(t *testing.T) {
 		ThreadID: 4,
 		Title:    "Architecture Review",
 		Nature:   "decide",
-		Choices:  domain.DefaultDeckChoices(),
 	}
+	choices := domain.DefaultDeckChoices()
 	blocks := []domain.Block{
-		{ID: b1ID, Type: "text", Content: &c1, Status: &kept},
-		{ID: 102, Type: "text", Content: &c2, Status: &redo},
+		{ID: b1ID, Type: "text", Content: &c1, Choices: choices, Status: &kept},
+		{ID: 102, Type: "text", Content: &c2, Choices: choices, Status: &redo},
 	}
 	remarks := []domain.BlockRemark{
 		{ID: 55, BlockID: &b1ID, Body: "Clarify timeout handling", Anchor: []byte(`{"quote":"Details"}`)},
@@ -415,7 +415,7 @@ func TestDeckUIActionsIntegration(t *testing.T) {
 	deckID := int64(deckResp["id"].(float64))
 
 	recB1 := call(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/decks/%d/blocks", threadID, deckID), agentActor, map[string]any{
-		"type": "text", "content": "Block one original",
+		"type": "text", "content": "Block one original", "choices": []string{"Kept", "To redo*", "Discarded"},
 	})
 	if recB1.Code != http.StatusCreated {
 		t.Fatalf("add block 1: status=%d body=%s", recB1.Code, recB1.Body.String())

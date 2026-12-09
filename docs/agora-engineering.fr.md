@@ -43,7 +43,7 @@ systématique et déterministe au moment exact de l'appel API / CLI** :
 ### Applications en production dans Agora
 | Geste | Pre-flight (`409`) | Drapeaux explicites | Effet obtenu |
 |---|---|---|---|
-| **`agora question`** (autoportance) | `confirmation_autoportante_requise` | `--confirmer` | Force l'agent à vérifier que l'humain — qui lit la carte seule dans « Pour toi » sans le fil — dispose de tout le contexte dans la carte (ou dans un `assemblage --nature trancher`). |
+| **`agora question`** (autoportance) | `confirmation_autoportante_requise` | `--confirmer` | Force l'agent à vérifier que l'humain — qui lit la carte seule dans « Pour toi » sans le fil — dispose de tout le contexte dans la carte (ou dans un assemblage). |
 | **`agora question`** (questions déjà ouvertes) | `question_deja_ouverte` | `--remplace <id>` ou `--en-plus` | Élimine l'empilement de versions caduques d'une même question tout en autorisant plusieurs sujets indépendants (`1 question = 1 sujet`). |
 | **`agora lancer` / `agora relais`** (brief surchargé) | `brief_trop_long` (> 2 500 car.) | `--confirmer` | Empêche le copier-coller massif de contexte statique déjà présent dans le dépôt ou les documents épinglés. |
 | **`agora fermer`** (demandes ouvertes) | `demandes_en_attente` | `--confirmer` | Empêche de clore un fil par inadvertance tant qu'un destinataire nommé n'a pas rendu son résultat. |
@@ -60,7 +60,7 @@ cognitive de l'humain**.
 - **Toute sollicitation de l'humain passe par un objet structuré et autoportant** :
   - **Carte de question (`agora question`)** : 1 sujet = 1 carte dans « Pour toi »,
     options courtes avec impact d'une ligne et recommandation motivée ;
-  - **Assemblage à trancher (`agora assemblage ouvrir --nature trancher`)** : dès
+  - **Assemblage à trancher (`agora doc`, `--choices` sur chaque panneau à trancher)** : dès
     qu'il y a plusieurs éléments ou brouillons à valider/annoter bloc par bloc,
     avec surlignage automatique des phrases modifiées entre deux versions ;
   - **Demande de permission déportée** : approbation ou refus

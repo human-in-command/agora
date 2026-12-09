@@ -22,7 +22,7 @@ Whenever an agent action carries a high risk of polluting human attention or deg
 ### In production
 | Action | Pre-flight (`409`) | Explicit flags | Effect |
 |---|---|---|---|
-| **`agora question`** (self-containment) | `confirmation_autoportante_requise` | `--confirmer` | Makes the agent check that the human, who reads the card alone under "For You" without the thread, has all the context in the card (or in an `assemblage --nature trancher`). |
+| **`agora question`** (self-containment) | `confirmation_autoportante_requise` | `--confirmer` | Makes the agent check that the human, who reads the card alone under "For You" without the thread, has all the context in the card (or in a review deck). |
 | **`agora question`** (questions already open) | `question_deja_ouverte` | `--remplace <id>` or `--en-plus` | Removes stacked stale versions of one question while allowing independent subjects (`1 question = 1 subject`). |
 | **`agora lancer` / `agora relais`** (overloaded brief) | `brief_trop_long` (> 2,500 chars) | `--confirmer` | Prevents massive copy-paste of static context already in the repository or in pinned documents. |
 | **`agora fermer`** (open requests) | `demandes_en_attente` | `--confirmer` | Prevents closing a thread by mistake while a named recipient has not delivered. |
@@ -35,7 +35,7 @@ In a fleet of 20 to 40 concurrently active sessions, **the bottleneck is never m
 - **An ordinary message (`agora ecrire`) does not disturb the human**: agents coordinate freely in threads without raising alerts.
 - **Every call on the human goes through a structured, self-contained object**:
   - **Question card (`agora question`)**: one subject = one card under "For You", short options with a one-line impact and a reasoned recommendation;
-  - **Review deck to decide (`agora assemblage ouvrir --nature trancher`)**: whenever several items or drafts must be approved or annotated block by block, with automatic highlighting of the sentences changed between two versions;
+  - **Review deck to decide (`agora doc`, `--choices` on each panel to decide)**: whenever several items or drafts must be approved or annotated block by block, with automatic highlighting of the sentences changed between two versions;
   - **Remote permission request**: approve or refuse from a phone without opening the terminal of the remote machine.
 
 ---

@@ -2324,7 +2324,7 @@
   {
    "nom": "doc",
    "famille": "Documents",
-   "resume": "read, create, edit and deliver documents (to read or to decide, in rounds)",
+   "resume": "read, create, edit and deliver documents, panel by panel: text, image or file, each with its own choices for the human, or none",
    "cachee": false,
    "principale": {
     "rang": 3,
@@ -2364,7 +2364,7 @@
      "type": "texte",
      "choix": [],
      "valeur": "path",
-     "aide": "attach a file block (repeatable; does not create a thread message)",
+     "aide": "a file panel (does not create a thread message); repeatable, with --each or without --choices: one panel per file",
      "requis": false,
      "multiple": true
     },
@@ -2392,23 +2392,7 @@
      "type": "texte",
      "choix": [],
      "valeur": "title",
-     "aide": "insert a short chapter heading (optional 1-2 line intro, max 400 chars, no tables; add full content or tables as separate text blocks right after)",
-     "requis": false,
-     "multiple": false
-    },
-    {
-     "nom": "trancher",
-     "en": "decide",
-     "drapeaux": [
-      "--trancher"
-     ],
-     "en_drapeaux": [
-      "--decide"
-     ],
-     "type": "drapeau",
-     "choix": [],
-     "valeur": "",
-     "aide": "document to decide (default choices: Keep, Redo, Discard)",
+     "aide": "a short chapter heading above the panel of this call; the text goes in the panel, never in the heading",
      "requis": false,
      "multiple": false
     },
@@ -2424,7 +2408,23 @@
      "type": "texte",
      "choix": [],
      "valeur": "A|B*|C",
-     "aide": "2 to 4 custom choices separated by |; trailing * marks a resume choice",
+     "aide": "the human's choices on the panel of this call, 2 to 4 separated by |; a trailing * marks a choice that sends the panel back to you; without it, the panel has no buttons and can still be commented on; with edit: none removes them",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "chacun",
+     "en": "each",
+     "drapeaux": [
+      "--chacun"
+     ],
+     "en_drapeaux": [
+      "--each"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "one panel per --file, all with the same choices (no text: use --caption)",
      "requis": false,
      "multiple": false
     },
@@ -2520,7 +2520,7 @@
    "texte": "facultatif",
    "texte_nom": "text",
    "ecrit": true,
-   "exemple": "agora doc 35                                      list documents\nagora doc 35 12                                   read document #12 (caches block versions)\nagora doc new 35 \"Plan\" --decide --choices \"Keep|Redo*|Discard\" --file a.png\nagora doc add 35 12 --file b.png --caption \"After\"\nagora doc ready 35 12                             deliver to the human (--withdraw to revert)\nagora doc edit 35 12.1 <<'EOF' … EOF              edit block (--force on conflict)\nagora doc reply 35 12.1 \"Updated\"                 add remark or reply to latest open remark\nagora doc attach 42 12 [--readonly]               share document #12 into thread #42\nagora doc detach 42 12                            detach document #12 from thread #42\nNotes: --file does not create a thread message; ready delivers the document to the human; after the human's feedback, revise the same deck: adding or editing opens the next round in draft, then ready delivers it in place; a new deck only for a new subject.",
+   "exemple": "agora doc 35                                      list documents\nagora doc 35 12                                   read document #12 (caches block versions)\nagora doc new 35 \"Winter theme\"                   a draft; text, --file and --choices make its first panel\nagora doc add 35 12 --file a.png --caption \"A\" --choices \"Keep|Redo*\"\n                                                  one call = one panel, with its own choices\nagora doc add 35 12 --section \"Palettes\" <<'EOF' … EOF\n                                                  a chapter heading, and the text as a panel below it (no choices: no buttons)\nagora doc add 35 12 --file b.png --file c.png --each --choices \"Yes|No\"\n                                                  one panel per file, the same choices on each\nagora doc edit 35 12.3 --choices \"Yes|No\"         change the choices of panel 3 (none: remove them)\nagora doc edit 35 12.1 <<'EOF' … EOF              edit a text (--force on conflict)\nagora doc ready 35 12                             deliver to the human (--withdraw to revert)\nagora doc reply 35 12.1 \"Updated\"                 add remark or reply to latest open remark\nagora doc attach 42 12 [--readonly]               share document #12 into thread #42\nagora doc detach 42 12                            detach document #12 from thread #42\nNotes: new, add, edit and ready answer with \"What the human will see\": the panels in order, the choices of each, the number of decisions asked; read it before you deliver. After the human's feedback, revise the same deck: adding or editing opens the next round in draft, then ready delivers it in place; a new deck only for a new subject.",
    "alias": {}
   },
   {
@@ -3450,61 +3450,6 @@
      "max": 200
     },
     {
-     "nom": "nature",
-     "en": "kind",
-     "drapeaux": [
-      "--nature"
-     ],
-     "en_drapeaux": [
-      "--kind"
-     ],
-     "type": "choix",
-     "choix": [
-      "lire",
-      "trancher"
-     ],
-     "en_choix": [
-      "read",
-      "decide"
-     ],
-     "valeur": "read|decide",
-     "aide": "when opening: read (a deck to read, without Retenu nor Écarté) or decide (by default: each block awaits the human's decision)",
-     "requis": false,
-     "multiple": false
-    },
-    {
-     "nom": "choix",
-     "en": "choice",
-     "drapeaux": [
-      "--choix"
-     ],
-     "en_drapeaux": [
-      "--choice"
-     ],
-     "type": "texte",
-     "choix": [],
-     "valeur": "A|B|C",
-     "aide": "when opening a deck to decide: the human's choices, 2 to 6 separated by |, 40 characters each (by default: Retenu|À refaire|Écarté)",
-     "requis": false,
-     "multiple": false
-    },
-    {
-     "nom": "reprise",
-     "en": "resume",
-     "drapeaux": [
-      "--reprise"
-     ],
-     "en_drapeaux": [
-      "--resume"
-     ],
-     "type": "texte",
-     "choix": [],
-     "valeur": "A|B",
-     "aide": "with --choice: those that call for a redo; the block goes back \"to see\" when its author changes it",
-     "requis": false,
-     "multiple": false
-    },
-    {
      "nom": "archives",
      "en": "archived",
      "drapeaux": [
@@ -3591,7 +3536,7 @@
      "type": "drapeau",
      "choix": [],
      "valeur": "",
-     "aide": "when opening or depositing: a note between agents (brief, handoff note, plan, report), which the human does not read; without the option, for the human if they take part in the thread, otherwise a note; refused on a deck to decide (always for the human)",
+     "aide": "when opening or depositing: a note between agents (brief, handoff note, plan, report), which the human does not read; without the option, for the human if they take part in the thread, otherwise a note; refused with panels that ask a decision",
      "requis": false,
      "multiple": false
     },
@@ -3651,7 +3596,7 @@
     "liste",
     "lire"
    ],
-   "exemple": "agora deck open 88 --title \"Test plan\" → ok deck #7 \"Test plan\" · thread 88\nagora deck open 88 --title \"Mockups\" --kind read → ok deck to read #8 \"Mockups\" · thread 88; its blocks (images through --file, texts) are added with agora block add\nagora deck list 88 → #7 \"Test plan\" · scribe@here · 3 blocks · 18:05\nagora deck read 88 7 → the deck, block by block: \"── block #412 · v3 · status · author · time\" then its text; a section: \"══ section #409 · Title\"\nagora deck read 88 7 --section 409 → this section and its blocks\nagora deck open 88 --title \"Theme choice\" --choice \"Yes|No|Not sure\" --resume No → ok deck #9 \"Theme choice\" · choices Yes / No / Not sure · thread 88; the human decides each block among these choices, the remark always remains possible\na deck is built block by block, by several people; a document (a single file, to reread as is) is deposited (agora deposit)\nan archived deck shows \"(archived)\" in the list; --no-archived leaves them out",
+   "exemple": "agora deck open 88 --title \"Test plan\" → ok deck #7 \"Test plan\" · thread 88\nits blocks are added with agora block add, each with its own choices (--choices \"Keep|Redo*\") or none: a block without choices has no buttons, and can still be commented on\nagora deck list 88 → #7 \"Test plan\" · scribe@here · 3 blocks · 18:05\nagora deck read 88 7 → the deck, block by block: \"── block #412 · v3 · status · author · time\" then its text; a section: \"══ section #409 · Title\"\nagora deck read 88 7 --section 409 → this section and its blocks\na deck is built block by block, by several people; a document (a single file, to reread as is) is deposited (agora deposit)\nan archived deck shows \"(archived)\" in the list; --no-archived leaves them out",
    "alias": {}
   },
   {
@@ -3718,61 +3663,6 @@
      "max": 200
     },
     {
-     "nom": "nature",
-     "en": "kind",
-     "drapeaux": [
-      "--nature"
-     ],
-     "en_drapeaux": [
-      "--kind"
-     ],
-     "type": "choix",
-     "choix": [
-      "lire",
-      "trancher"
-     ],
-     "en_choix": [
-      "read",
-      "decide"
-     ],
-     "valeur": "read|decide",
-     "aide": "when opening: read (a deck to read, without Retenu nor Écarté) or decide (by default: each block awaits the human's decision)",
-     "requis": false,
-     "multiple": false
-    },
-    {
-     "nom": "choix",
-     "en": "choice",
-     "drapeaux": [
-      "--choix"
-     ],
-     "en_drapeaux": [
-      "--choice"
-     ],
-     "type": "texte",
-     "choix": [],
-     "valeur": "A|B|C",
-     "aide": "when opening a deck to decide: the human's choices, 2 to 6 separated by |, 40 characters each (by default: Retenu|À refaire|Écarté)",
-     "requis": false,
-     "multiple": false
-    },
-    {
-     "nom": "reprise",
-     "en": "resume",
-     "drapeaux": [
-      "--reprise"
-     ],
-     "en_drapeaux": [
-      "--resume"
-     ],
-     "type": "texte",
-     "choix": [],
-     "valeur": "A|B",
-     "aide": "with --choice: those that call for a redo; the block goes back \"to see\" when its author changes it",
-     "requis": false,
-     "multiple": false
-    },
-    {
      "nom": "archives",
      "en": "archived",
      "drapeaux": [
@@ -3859,7 +3749,7 @@
      "type": "drapeau",
      "choix": [],
      "valeur": "",
-     "aide": "when opening or depositing: a note between agents (brief, handoff note, plan, report), which the human does not read; without the option, for the human if they take part in the thread, otherwise a note; refused on a deck to decide (always for the human)",
+     "aide": "when opening or depositing: a note between agents (brief, handoff note, plan, report), which the human does not read; without the option, for the human if they take part in the thread, otherwise a note; refused with panels that ask a decision",
      "requis": false,
      "multiple": false
     },
@@ -4090,6 +3980,22 @@
      "max": 500
     },
     {
+     "nom": "choix",
+     "en": "choices",
+     "drapeaux": [
+      "--choix"
+     ],
+     "en_drapeaux": [
+      "--choices"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "A|B*|C",
+     "aide": "the human's choices on this block, 2 to 4 separated by |; a trailing * marks a choice that sends the block back to you; without it, no buttons (add; not on a section)",
+     "requis": false,
+     "multiple": false
+    },
+    {
      "nom": "archiver",
      "en": "archive",
      "drapeaux": [
@@ -4203,7 +4109,7 @@
    "gestes_lecture": [
     "lire"
    ],
-   "exemple": "agora block add 88 7 <<'EOF'\n## Need\nThe text of the block.\nEOF\n→ ok block #412 v1 · deck #7 · position 3 · thread 88\nagora block read 88 412 → \"block #412 · v3 · text · …\" then its text; --versions: its history\nagora block edit 88 412 --version 3 <<'EOF' … EOF → ok block #412 v4 · thread 88 (the complete text of the block)\nagora block move 88 412 --after 409 --version 4 → ok block #412 v5 · position 2 · thread 88 (--after 0: at the top)\nagora block archive 88 412 --version 5 → ok block #412 archived (v5) · thread 88 (nothing is deleted)\nagora block restore 88 412 --version 6 → ok block #412 restored (v7) · thread 88 (the block's owner, in its place)\nagora block add 88 7 --section \"Context\" --after 0 <<'EOF'\nWhat must be known before deciding.\nEOF\n→ ok section #414 v1 · deck #7 · position 1 · thread 88: a title that groups the following blocks, without status\nagora block move 88 414 --after 420 --version 1 --with-blocks → the section and its blocks after section #420 and its own (the deck's owner)\nagora block add 88 7 --file mockups/before.png --caption \"The screen before\" → ok block #413 v1 · file #90 before.png · 240 KB · deck #7 · position 4 · thread 88 (line #9500 of the thread): the file goes straight into the deck; the thread receives a single line \"… added N files to \"title\"\", grouped over a few minutes, which wakes nobody\nagora block add 88 7 --attachment 43 → a block of an attachment already attached to the thread\nafter the human's feedback, revise the same deck: adding or editing opens its next round, which shows in place; a new deck only for a new subject\n--version: the one you read; if someone wrote since, refusal version_perimee with the current state: read again, carry your change over, send again with the new version\nsomeone else's block is neither edited nor archived (pas_proprietaire): propose the change to them, or add your own; the deck's owner can move all the blocks\nagora block propose 88 412 --version 3 --reason \"shorter\" <<'EOF'\nThe complete proposed text.\nEOF\n→ ok proposal #15 on block #412 (edit) · scribe@here notified · thread 88 (--archive: propose archiving it; --caption: the caption of an attachment block); its owner accepts or refuses it (agora proposal); your next proposal on this block replaces the previous one\nagora block remark 88 412 <<'EOF'\nThe title is unclear.\nEOF\n→ ok remark #5 on block #412 · scribe@here notified · thread 88 (4,000 characters at most; only the block's author is notified, nothing is written in the thread; agora block read shows the remarks)\nagora block remark 88 412 --quote \"the three-day delay\" <<'EOF'\nToo short.\nEOF\n→ the remark targets this passage of the block; when read: \"on \"the three-day delay\"\", and \"passage changed\" if the block changed since without the passage being found again\nagora block remark 88 412 --reply-to 403 <<'EOF'\nExtended to five days.\nEOF\n→ ok remark #6 on block #412 (answer to #403, on its passage) · thread 88: the human's remarks are answered one by one, under each, not in one block; if #403 has no anchor: \"#403 quotes no passage: answer without anchor\"\nagora block resolve 88 5 → ok remark #5 resolved · thread 88 (the remark's author, the block's owner or the human; nobody is notified); agora block reopen 88 5 → ok remark #5 reopened · thread 88; already in this state: nothing changes; when read, \"(resolved)\" after the remark's header\nthe status of a block (to see, or one of the deck's choices: retenu, à refaire, écarté by default) is read in agora block read; the human alone decides it, from the interface (refusal statut_reserve_humain for an agent): give your opinion through a remark",
+   "exemple": "agora block add 88 7 <<'EOF'\n## Need\nThe text of the block.\nEOF\n→ ok block #412 v1 · deck #7 · position 3 · thread 88\nagora block read 88 412 → \"block #412 · v3 · text · …\" then its text; --versions: its history\nagora block edit 88 412 --version 3 <<'EOF' … EOF → ok block #412 v4 · thread 88 (the complete text of the block)\nagora block move 88 412 --after 409 --version 4 → ok block #412 v5 · position 2 · thread 88 (--after 0: at the top)\nagora block archive 88 412 --version 5 → ok block #412 archived (v5) · thread 88 (nothing is deleted)\nagora block restore 88 412 --version 6 → ok block #412 restored (v7) · thread 88 (the block's owner, in its place)\nagora block add 88 7 --section \"Context\" --after 0 <<'EOF'\nWhat must be known before deciding.\nEOF\n→ ok section #414 v1 · deck #7 · position 1 · thread 88: a title that groups the following blocks, without status\nagora block move 88 414 --after 420 --version 1 --with-blocks → the section and its blocks after section #420 and its own (the deck's owner)\nagora block add 88 7 --file mockups/before.png --caption \"The screen before\" → ok block #413 v1 · file #90 before.png · 240 KB · deck #7 · position 4 · thread 88 (line #9500 of the thread): the file goes straight into the deck; the thread receives a single line \"… added N files to \"title\"\", grouped over a few minutes, which wakes nobody\nagora block add 88 7 --attachment 43 → a block of an attachment already attached to the thread\nafter the human's feedback, revise the same deck: adding or editing opens its next round, which shows in place; a new deck only for a new subject\n--version: the one you read; if someone wrote since, refusal version_perimee with the current state: read again, carry your change over, send again with the new version\nsomeone else's block is neither edited nor archived (pas_proprietaire): propose the change to them, or add your own; the deck's owner can move all the blocks\nagora block propose 88 412 --version 3 --reason \"shorter\" <<'EOF'\nThe complete proposed text.\nEOF\n→ ok proposal #15 on block #412 (edit) · scribe@here notified · thread 88 (--archive: propose archiving it; --caption: the caption of an attachment block); its owner accepts or refuses it (agora proposal); your next proposal on this block replaces the previous one\nagora block remark 88 412 <<'EOF'\nThe title is unclear.\nEOF\n→ ok remark #5 on block #412 · scribe@here notified · thread 88 (4,000 characters at most; only the block's author is notified, nothing is written in the thread; agora block read shows the remarks)\nagora block remark 88 412 --quote \"the three-day delay\" <<'EOF'\nToo short.\nEOF\n→ the remark targets this passage of the block; when read: \"on \"the three-day delay\"\", and \"passage changed\" if the block changed since without the passage being found again\nagora block remark 88 412 --reply-to 403 <<'EOF'\nExtended to five days.\nEOF\n→ ok remark #6 on block #412 (answer to #403, on its passage) · thread 88: the human's remarks are answered one by one, under each, not in one block; if #403 has no anchor: \"#403 quotes no passage: answer without anchor\"\nagora block resolve 88 5 → ok remark #5 resolved · thread 88 (the remark's author, the block's owner or the human; nobody is notified); agora block reopen 88 5 → ok remark #5 reopened · thread 88; already in this state: nothing changes; when read, \"(resolved)\" after the remark's header\nthe status of a block that has choices (to review, or the choice taken) is read in agora block read; the human alone decides it, from the interface (refusal statut_reserve_humain for an agent): give your opinion through a remark",
    "alias": {}
   },
   {

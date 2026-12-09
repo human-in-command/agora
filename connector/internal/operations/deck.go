@@ -4,11 +4,10 @@
 // version read (--version), mandatory. Remarks on a block (`bloc remarque`,
 // text on standard input), and reading shows the block's status (decided by
 // the human) and its remarks. `bloc ajouter --fichier <chemin>` drops a file
-// directly in the document, without a message in the thread. `travail ouvrir
-// --nature lire|trancher` (trancher by default, server side). Sections
+// directly in the document, without a message in the thread. Sections
 // (`bloc ajouter --section`, "══ section #n · Title" at reading, `travail
 // lire --section`), `bloc deplacer --avec-blocs` and `bloc restaurer`.
-// `travail ouvrir --choix "Oui|Non" [--reprise Non]`. `bloc proposer` (the
+// `bloc ajouter --choix "Oui|Non*"`: the choices of this block. `bloc proposer` (the
 // change of another's block); the `proposition` command is in
 // proposals.go. `travail lire` shows at the top the document's global
 // remarks. `bloc remarque --citation "…"` targets a passage of the block;
@@ -45,22 +44,12 @@ func (g *Operations) work(a A, _ *string) (Output, error) {
 			return Output{}, usage("open requires a title", "agora deck open "+thread+" --title \"Test plan\"")
 		}
 		body := pyjson.O("title", a.v("title"))
-		if a.v("kind") != nil {
-			body.Set("nature", words.Wire(words.DeckKind, a.v("kind")))
-		}
 		dest, err := askedAudience(a, "agora deck open")
 		if err != nil {
 			return Output{}, err
 		}
 		if dest != nil {
 			body.Set("audience", dest)
-		}
-		choices, err := openingChoices(a, thread)
-		if err != nil {
-			return Output{}, err
-		}
-		if choices != nil {
-			body.Set("choices", choices)
 		}
 		if a.v("display") != nil {
 			body.Set("display", words.Wire(words.Display, a.v("display")))
@@ -104,14 +93,7 @@ func (g *Operations) work(a A, _ *string) (Output, error) {
 				return Output{}, err
 			}
 		}
-		what := "deck"
-		if s(r.Get("nature")) == "read" {
-			what = "deck to read"
-		}
-		t := "ok " + what + " #" + docID + " \"" + OneLine(r.Get("title"), 100) + "\""
-		if choices != nil {
-			t += " · choices " + strings.Join(choiceLabels(r), " / ")
-		}
+		t := "ok deck #" + docID + " \"" + OneLine(r.Get("title"), 100) + "\""
 		if len(readyOnes) == 1 {
 			t += " · 1 file deposited"
 		} else if len(readyOnes) > 1 {
@@ -164,13 +146,9 @@ func (g *Operations) work(a A, _ *string) (Output, error) {
 		lines = append(lines, "archived"+by+" · "+HM(d.Get("archived_at"))+
 			" — read-only; to reopen: agora restore-file "+thread+" deck "+s(d.Get("id")))
 	}
-	if l := choiceLabels(d); len(l) > 0 {
-		lines = append(lines, "choices: "+strings.Join(l, " · "))
-	}
 	if globals := remarkLines(d.Get("global_remarks")); len(globals) > 0 {
 		lines = append(append(lines, "", "deck remarks:"), globals...)
 	}
-	labels := documentLabels(d)
 	for _, x := range iterable(pyjson.Or(d.Get("blocks"), []any{})) {
 		b := pyjson.Obj(x)
 		if s(b.Get("type")) == "section" {
@@ -185,63 +163,9 @@ func (g *Operations) work(a A, _ *string) (Output, error) {
 			lines = append(lines, blockRemarks(b)...)
 			continue
 		}
-		lines = append(append(lines, "", blockHeader(b, labels), blockBody(b)), blockRemarks(b)...)
+		lines = append(append(lines, "", blockHeader(b), blockBody(b)), blockRemarks(b)...)
 	}
 	return Output{Text: attached(lines), Raw: raw}, nil
-}
-
-// openingChoices: --choix "Oui|Non|Je ne sais pas" as a list of labels;
-// those of --reprise become {libelle, reprise}. The server bounds the rest
-// (number, length, distinct keys).
-func openingChoices(a A, thread string) ([]any, error) {
-	if a.v("choice") == nil {
-		if a.v("resume") != nil {
-			return nil, usage("--resume requires --choice",
-				"agora deck open "+thread+" --title \"…\" --choice \"Yes|No|Unsure\" --resume No")
-		}
-		return nil, nil
-	}
-	resumedList := map[string]bool{}
-	for _, r := range strings.Split(a.s("resume"), "|") {
-		if r = strings.TrimSpace(r); r != "" {
-			resumedList[r] = true
-		}
-	}
-	var choices []any
-	for _, c := range strings.Split(a.s("choice"), "|") {
-		c = strings.TrimSpace(c)
-		if resumedList[c] {
-			choices = append(choices, pyjson.O("label", c, "resume", true))
-			delete(resumedList, c)
-		} else {
-			choices = append(choices, c)
-		}
-	}
-	for r := range resumedList {
-		return nil, usage("--resume "+r+" is not in --choice",
-			"--resume names one or more of the choices, separated by |")
-	}
-	return choices, nil
-}
-
-// choiceLabels: the labels of the document's choices, in order.
-func choiceLabels(d *pyjson.Object) []string {
-	var l []string
-	for _, x := range iterable(pyjson.Or(d.Get("choices"), []any{})) {
-		l = append(l, s(pyjson.Obj(x).Get("label")))
-	}
-	return l
-}
-
-// documentLabels: the key of a choice to its label, in lowercase like
-// the earlier statuses ("retenu").
-func documentLabels(d *pyjson.Object) map[string]string {
-	m := map[string]string{}
-	for _, x := range iterable(pyjson.Or(d.Get("choices"), []any{})) {
-		c := pyjson.Obj(x)
-		m[s(c.Get("key"))] = strings.ToLower(s(c.Get("label")))
-	}
-	return m
 }
 
 // sectionHeader: "══ section #409 · Title · v2 · owner", marked if it is
@@ -272,10 +196,9 @@ func secretOk(a A) string {
 
 // blockHeader: "── block #412 · v3 · to review · owner · HH:MM", marked if it
 // is archived, with the number of its remarks (read by agora block read).
-// `labels`: those of the document's choices.
-func blockHeader(b *pyjson.Object, labels map[string]string) string {
-	t := "── block #" + s(b.Get("id")) + " · v" + s(b.Get("version")) + blockStatus(b, labels) + " · " +
-		Who(b.Get("owner")) + " · " + HM(b.Get("modified_at"))
+func blockHeader(b *pyjson.Object) string {
+	t := "── block #" + s(b.Get("id")) + " · v" + s(b.Get("version")) + blockStatus(b, choiceLabels(b)) + " · " +
+		Who(b.Get("owner")) + " · " + HM(b.Get("modified_at")) + choicesMark(b)
 	if pyjson.Truthy(b.Get("archived")) {
 		t += " · archived"
 	}
@@ -488,12 +411,20 @@ func (g *Operations) blockAdd(a A, text *string) (Output, error) {
 	thread, doc := a.s("thread"), a.s("n")
 	hasText := text != nil && *text != ""
 	section := a.s("section") != ""
+	choices, _, err := panelChoices(a)
+	if err != nil {
+		return Output{}, err
+	}
+	if section && choices != nil {
+		return Output{}, usage("a section asks no decision: --choices goes on a block below it",
+			"agora block add "+thread+" "+doc+" --file screenshot.png --choices \"Keep|Redo*\"")
+	}
 	if a.s("file") != "" && !section {
 		if hasText || a.v("attachment") != nil {
 			return Output{}, usage("add takes a single content: --file, --attachment, --section or text (standard input)",
 				"agora block add "+thread+" "+doc+" --file screenshot.png --caption \"…\"; text goes in its own block")
 		}
-		return g.blockFile(a)
+		return g.blockFile(a, choices)
 	}
 	var body *pyjson.Object
 	switch {
@@ -529,6 +460,9 @@ func (g *Operations) blockAdd(a A, text *string) (Output, error) {
 	default:
 		return Output{}, usage("add requires text (standard input), --file or --attachment, one of the three",
 			"agora block add "+thread+" "+doc+" <<'EOF' … EOF; or --file screenshot.png --caption \"…\" (deposited in the deck); or --attachment 43 (already attached to the thread)")
+	}
+	if choices != nil {
+		body.Set("choices", choices)
 	}
 	if a.v("after") != nil {
 		body.Set("after", a.v("after"))
@@ -608,7 +542,7 @@ func (g *Operations) fileSection(a A, thread, doc string, body *pyjson.Object) (
 // blockFile: the file read by the connector, dropped directly in the
 // document (an attachment without a carrier message, and its block); the
 // thread receives a grouped line that wakes nobody.
-func (g *Operations) blockFile(a A) (Output, error) {
+func (g *Operations) blockFile(a A, choices []any) (Output, error) {
 	if g.depositFile == nil {
 		return Output{}, &OperationError{"DepotIndisponible"}
 	}
@@ -617,7 +551,10 @@ func (g *Operations) blockFile(a A) (Output, error) {
 	if err != nil {
 		return Output{}, err
 	}
-	var secret, confirm any
+	var secret, confirm, wireChoices any
+	if choices != nil {
+		wireChoices = pyjson.Dumps(choices, -1)
+	}
 	if a.b("secret_ok") {
 		secret = "true"
 	}
@@ -625,8 +562,8 @@ func (g *Operations) blockFile(a A) (Output, error) {
 		confirm = "true"
 	}
 	r, err := g.depositFile("/api/v3/threads/"+thread+"/decks/"+doc+"/files"+Q(Param{"name", filepath.Base(path)},
-		Param{"caption", a.v("caption")}, Param{"after", a.v("after")}, Param{"allow_secret_like", secret},
-		Param{"confirm", confirm}), bytesList)
+		Param{"caption", a.v("caption")}, Param{"after", a.v("after")}, Param{"choices", wireChoices},
+		Param{"allow_secret_like", secret}, Param{"confirm", confirm}), bytesList)
 	if err != nil {
 		return Output{}, err
 	}
@@ -759,7 +696,7 @@ func (g *Operations) blockRead(a A) (Output, error) {
 // blockHead: "block #412 · v3 · text · to review · deck #7 · owner · modified
 // HH:MM by …".
 func blockHead(b *pyjson.Object) string {
-	t := "block #" + s(b.Get("id")) + " · v" + s(b.Get("version")) + " · " + s(words.Wire(words.BlockType, b.Get("type"))) + blockStatus(b, nil) + " · deck #" +
+	t := "block #" + s(b.Get("id")) + " · v" + s(b.Get("version")) + " · " + s(words.Wire(words.BlockType, b.Get("type"))) + blockStatus(b, choiceLabels(b)) + choicesMark(b) + " · deck #" +
 		s(b.Get("document_id")) + " · " + Who(b.Get("owner")) + " · modified " + HM(b.Get("modified_at")) +
 		" by " + Who(b.Get("modified_by"))
 	if pyjson.Truthy(b.Get("archived")) {

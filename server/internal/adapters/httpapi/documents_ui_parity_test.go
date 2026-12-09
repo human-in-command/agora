@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
 
@@ -238,27 +237,6 @@ func TestKeepDeckFiltersAndSorting(t *testing.T) {
 	if list[0].row.ID != 20 || list[1].row.ID != 10 || list[2].row.ID != 30 {
 		t.Fatalf("unexpected sort order: got [%d, %d, %d], want [20, 10, 30]",
 			list[0].row.ID, list[1].row.ID, list[2].row.ID)
-	}
-}
-
-func TestIsDeckBlockHeader(t *testing.T) {
-	if !isDeckBlockHeader("text", "\n# Section Title\nShort intro line.") {
-		t.Fatalf("expected heading with short intro to be treated as header")
-	}
-	if isDeckBlockHeader("attachment", "# Section Title") {
-		t.Fatalf("expected attachment block not to be treated as header")
-	}
-	if isDeckBlockHeader("text", "# Title\n| col1 | col2 |") {
-		t.Fatalf("expected heading with table not to be treated as header")
-	}
-	if isDeckBlockHeader("text", "# Title\n```\ncode\n```") {
-		t.Fatalf("expected heading with code block not to be treated as header")
-	}
-	if isDeckBlockHeader("text", "# Title\n## Subheading") {
-		t.Fatalf("expected heading with subheading not to be treated as header")
-	}
-	if isDeckBlockHeader("text", "# Title\n"+strings.Repeat("a", 401)) {
-		t.Fatalf("expected heading with body > 400 UTF-16 units not to be treated as header")
 	}
 }
 

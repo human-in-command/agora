@@ -12,6 +12,7 @@ import (
 	"io"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -165,7 +166,7 @@ type DeckChoice struct {
 
 // UnmarshalJSON accepts canonical English objects ({key, label, resume}),
 // legacy migrated objects ({cle, libelle, reprise}), and bare label strings
-// sent by `agora deck open --choice "Yes|No"`.
+// (`"Yes"`).
 func (c *DeckChoice) UnmarshalJSON(data []byte) error {
 	trimmed := strings.TrimSpace(string(data))
 	if len(trimmed) > 0 && trimmed[0] == '"' {
@@ -327,6 +328,7 @@ type Block struct {
 	SectionID      *int64
 	Caption        *string
 	Status         *string
+	Choices        []DeckChoice // offered to the human, resolved by BlockChoices; empty: no decision
 	Version        int
 	CreatedBy      int64
 	CreatedSession *int64
@@ -1115,7 +1117,7 @@ var choiceKeyPattern = regexp.MustCompile(`^[a-z0-9_]{1,40}$`)
 
 // ValidateDeckChoices enforces the canonical choice format (2..4 distinct entries,
 // valid snake_case keys, 1..40 character labels, no reserved "to_review" key).
-// An empty slice returns nil, meaning the deck uses the default choice set.
+// An empty slice returns nil: no decision is asked.
 func ValidateDeckChoices(raw []DeckChoice) ([]DeckChoice, *Refusal) {
 	if len(raw) == 0 {
 		return nil, nil
@@ -1123,8 +1125,8 @@ func ValidateDeckChoices(raw []DeckChoice) ([]DeckChoice, *Refusal) {
 	if len(raw) < 2 || len(raw) > 4 {
 		return nil, InvalidInput(
 			apiv3.CodeInvalidChoices,
-			"A deck must define between 2 and 4 choices.",
-			"Provide between 2 and 4 distinct choices, or omit choices to use the default set.",
+			"A panel offers between 2 and 4 choices.",
+			"Provide between 2 and 4 distinct choices, or none to ask no decision.",
 			apiv3.FieldProblem{Name: "choices", Problem: "must contain between 2 and 4 entries"},
 		)
 	}
@@ -1597,50 +1599,41 @@ func lowercaseFirstIfWord(label string) string {
 	return label
 }
 
-// DecisionTally summarises a deck's verdicts, e.g. "1 kept, 6 to review".
-// Sections and headers do not count. Choices keep their order, other statuses
-// follow, "to review" comes last.
-func DecisionTally(blocks []Block, choices []DeckChoice) string {
-	if len(choices) == 0 {
-		choices = DefaultDeckChoices()
+// DecisionTally summarises a deck's verdicts, e.g. "1 kept, 6 to review". Only the
+// blocks that offer choices count. Choices keep their order, other statuses follow, then
+// the blocks answered by a remark alone; "to review" comes last.
+func DecisionTally(blocks []Block) string {
+	const commented, toReview = "commented", "to_review"
+	choices := DeckChoicesOf(blocks)
+	var order []string
+	for _, c := range choices {
+		order = append(order, c.Key)
 	}
 	counts := map[string]int{}
-	var extra []string
 	for _, b := range blocks {
-		if b.ArchivedAt != nil || b.Type == "section" || IsBlockHeader(b.Type, b.Content) {
+		if !BlockAsksDecision(b) {
 			continue
 		}
-		st := "to_review"
-		if b.Status != nil && *b.Status != "" && *b.Status != "a_voir" {
+		st := toReview
+		switch {
+		case IsBlockDecided(b.Status):
 			st = *b.Status
-		}
-		if _, seen := counts[st]; !seen {
-			extra = append(extra, st)
+			if !slices.Contains(order, st) {
+				order = append(order, st)
+			}
+		case BlockCommentedByHuman(b):
+			st = commented
 		}
 		counts[st]++
 	}
 	if len(counts) == 0 {
-		return "no blocks"
+		return "no decisions"
 	}
-	var order []string
-	inOrder := map[string]bool{}
-	for _, c := range choices {
-		if counts[c.Key] > 0 {
-			order = append(order, c.Key)
-			inOrder[c.Key] = true
+	var parts []string
+	for _, st := range append(order, commented, toReview) {
+		if counts[st] > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", counts[st], lowercaseFirstIfWord(BlockStatusLabel(st, choices))))
 		}
-	}
-	for _, st := range extra {
-		if !inOrder[st] && st != "to_review" {
-			order = append(order, st)
-		}
-	}
-	if counts["to_review"] > 0 {
-		order = append(order, "to_review")
-	}
-	parts := make([]string, 0, len(order))
-	for _, st := range order {
-		parts = append(parts, fmt.Sprintf("%d %s", counts[st], lowercaseFirstIfWord(BlockStatusLabel(st, choices))))
 	}
 	return strings.Join(parts, ", ")
 }

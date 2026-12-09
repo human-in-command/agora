@@ -1654,17 +1654,19 @@ func (rt *Router) handleCreateDeck(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	choices, err := decodeDeckChoices(body.Choices)
-	if err != nil {
-		WriteError(w, r, rt.deps.Logger, err)
+	if (body.Nature != "" && body.Nature != "read") || len(body.Choices) > 0 {
+		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
+			apiv3.CodeInvalidChoices,
+			"Choices belong to each panel, no longer to the whole deck.",
+			fmt.Sprintf("Update the connector, then put the choices on the panels: agora doc add %d <n> --file a.png --choices \"Keep|Redo*\".", threadID),
+			apiv3.FieldProblem{Name: "choices", Problem: "set them on each panel"},
+		))
 		return
 	}
 	deck, err := rt.deps.Content.CreateDeck(r.Context(), actor, threadID, app.CreateDeckInput{
 		Title:    body.Title,
-		Nature:   body.Nature,
 		Audience: body.Audience,
 		State:    body.State,
-		Choices:  choices,
 		Pinned:   body.Pinned,
 	})
 	if err != nil {
@@ -1767,11 +1769,14 @@ func (rt *Router) loadDeckBlockStatsBulk(ctx context.Context, deckIDs []int64) (
 	if rt.deps.DB == nil || len(deckIDs) == 0 {
 		return out, nil
 	}
+	toReview, err := rt.loadDeckToReviewCounts(ctx, deckIDs)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := rt.deps.DB.Query(ctx, `
 		SELECT
 			deck_id,
 			COUNT(*),
-			COUNT(*) FILTER (WHERE type <> 'section' AND status IN ('to_review', 'a_voir')),
 			COALESCE(MAX(version), 1),
 			MAX(updated_at)
 		FROM blocks
@@ -1787,9 +1792,10 @@ func (rt *Router) loadDeckBlockStatsBulk(ctx context.Context, deckIDs []int64) (
 			deckID int64
 			st     deckBlockStats
 		)
-		if err := rows.Scan(&deckID, &st.blockCount, &st.toReview, &st.versionMax, &st.maxUpdated); err != nil {
+		if err := rows.Scan(&deckID, &st.blockCount, &st.versionMax, &st.maxUpdated); err != nil {
 			return nil, fmt.Errorf("scan deck block stats: %w", err)
 		}
+		st.toReview = toReview[deckID]
 		out[deckID] = st
 	}
 	if err := rows.Err(); err != nil {
@@ -2037,17 +2043,8 @@ func (rt *Router) handleGetDeck(w http.ResponseWriter, r *http.Request) {
 			modAt = b.UpdatedAt
 		}
 		openPropsTotal += len(b.OpenProposals)
-		if b.ArchivedAt == nil && b.Type != "section" && b.Status != nil && (*b.Status == "to_review" || *b.Status == "a_voir") {
-			humanCommented := false
-			for _, rm := range b.Remarks {
-				if strings.EqualFold(rm.Author.AgentType, "human") {
-					humanCommented = true
-					break
-				}
-			}
-			if !humanCommented {
-				toReview++
-			}
+		if domain.BlockAwaitsDecision(b) {
+			toReview++
 		}
 	}
 	globalRemarks := make([]map[string]any, 0, len(deck.GlobalRemarks))
@@ -2639,14 +2636,20 @@ func (rt *Router) handleAddBlock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Type       string `json:"type"`
-		Content    string `json:"content"`
-		Attachment *int64 `json:"attachment"`
-		Caption    string `json:"caption"`
-		After      *int64 `json:"after"`
-		Confirm    bool   `json:"confirm"`
+		Type       string            `json:"type"`
+		Content    string            `json:"content"`
+		Attachment *int64            `json:"attachment"`
+		Caption    string            `json:"caption"`
+		Choices    []json.RawMessage `json:"choices"`
+		After      *int64            `json:"after"`
+		Confirm    bool              `json:"confirm"`
 	}
 	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	choices, err := decodeDeckChoices(body.Choices)
+	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
@@ -2655,6 +2658,7 @@ func (rt *Router) handleAddBlock(w http.ResponseWriter, r *http.Request) {
 		Content:      body.Content,
 		AttachmentID: body.Attachment,
 		Caption:      body.Caption,
+		Choices:      choices,
 		After:        body.After,
 		Confirm:      body.Confirm,
 	})
@@ -2705,7 +2709,7 @@ func (rt *Router) handleSetBlockStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	statusLabel := ""
 	if blk.Status != nil {
-		statusLabel = domain.BlockStatusLabel(*blk.Status, nil)
+		statusLabel = domain.BlockStatusLabel(*blk.Status, blk.Choices)
 	}
 	woken := []string{}
 	if !rt.isHumanReviewingHumanDeck(r.Context(), actor, threadID, blockID) {
@@ -4201,19 +4205,19 @@ func attachmentToJSON(a domain.Attachment) map[string]any {
 	}
 }
 
-func deckToJSON(d domain.Deck, includeBlocks bool) map[string]any {
-	choices := d.Choices
-	if len(choices) == 0 && (d.Nature == "decide" || d.Nature == "trancher") {
-		choices = domain.DefaultDeckChoices()
-	}
-	choicesOut := make([]map[string]any, 0, len(choices))
+func deckChoicesToJSON(choices []domain.DeckChoice) []map[string]any {
+	out := make([]map[string]any, 0, len(choices))
 	for _, c := range choices {
-		choicesOut = append(choicesOut, map[string]any{
+		out = append(out, map[string]any{
 			"key":    c.Key,
 			"label":  c.Label,
 			"resume": c.Resume || c.Key == "a_refaire" || c.Key == "to_redo",
 		})
 	}
+	return out
+}
+
+func deckToJSON(d domain.Deck, includeBlocks bool) map[string]any {
 	state := d.State
 	if state == "" {
 		state = "ready"
@@ -4245,7 +4249,7 @@ func deckToJSON(d domain.Deck, includeBlocks bool) map[string]any {
 		"attached_count":            attachedCount,
 		"title":                     d.Title,
 		"nature":                    d.Nature,
-		"choices":                   choicesOut,
+		"choices":                   deckChoicesToJSON(domain.DeckChoicesOf(d.Blocks)),
 		"audience":                  d.Audience,
 		"state":                     state,
 		"round":                     round,
@@ -4358,6 +4362,10 @@ func blockToJSON(b domain.Block) map[string]any {
 	if updatedBy.Name == "" {
 		updatedBy = b.Author
 	}
+	status := b.Status
+	if !domain.IsBlockDecided(status) {
+		status = domain.UndecidedBlockStatus(b.Choices)
+	}
 	return map[string]any{
 		"id":             b.ID,
 		"document_id":    b.DeckID,
@@ -4373,7 +4381,9 @@ func blockToJSON(b domain.Block) map[string]any {
 		"attachment":     attObj,
 		"caption":        b.Caption,
 		"section":        b.SectionID,
-		"status":         b.Status,
+		"status":         status,
+		"choices":        deckChoicesToJSON(b.Choices),
+		"heading_only":   len(b.Choices) == 0 && domain.IsBlockHeader(b.Type, b.Content),
 		"version":        b.Version,
 		"author":         actorIdentityToJSON(b.Author),
 		"owner":          actorIdentityToJSON(owner),
@@ -4869,10 +4879,7 @@ func buildFeedbackSummaries(deck domain.Deck, blocks []domain.Block, remarks []d
 		liveBlocks = append(liveBlocks, b)
 		byID[b.ID] = b
 	}
-	choices := deck.Choices
-	if len(choices) == 0 && deck.Nature == "decide" {
-		choices = domain.DefaultDeckChoices()
-	}
+	choices := domain.DeckChoicesOf(liveBlocks)
 
 	shortParts := make([]string, 0, 2)
 	detailLines := make([]string, 0, 16)
@@ -5464,6 +5471,7 @@ func (rt *Router) loadBlockJSON(ctx context.Context, actor domain.Actor, threadI
 			return nil, derr
 		}
 		b.Author = detail.Author
+		b.Choices = detail.Choices
 		b.SectionID = detail.SectionID
 		b.Remarks = detail.Remarks
 		b.OpenProposals = detail.OpenProposals
@@ -5928,6 +5936,10 @@ func (rt *Router) handleBlockArchiveToggle(w http.ResponseWriter, r *http.Reques
 	}
 	if err := tx.Commit(r.Context()); err != nil {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("commit block archive tx: %w", err))
+		return
+	}
+	if err := rt.deps.Content.RefreshDeckNature(r.Context(), deckID); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
 	blk, err := rt.loadBlockJSON(r.Context(), actor, threadID, blockID)
@@ -6770,6 +6782,18 @@ func (rt *Router) handleDepositDeckFile(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	// Settled before the upload: a refused panel leaves no orphan file behind.
+	choices, err := queryBlockChoices(r, deck.Audience)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	storedChoices, err := domain.EncodeBlockChoices(choices)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("encode block choices: %w", err))
+		return
+	}
+
 	uploadIn, err := extractAttachmentUpload(w, r)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
@@ -6870,16 +6894,16 @@ func (rt *Router) handleDepositDeckFile(w http.ResponseWriter, r *http.Request) 
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("shift blocks for file: %w", err))
 		return
 	}
-	status := "to_review"
+	status := domain.UndecidedBlockStatus(choices)
 	var blockID int64
 	if err := tx.QueryRow(r.Context(), `
 		INSERT INTO blocks (
 			deck_id, thread_id, position, round, type, attachment_id, caption, status, version,
-			created_by, created_session, created_at, owner_agent, updated_by, updated_session, updated_at
+			created_by, created_session, created_at, owner_agent, updated_by, updated_session, updated_at, choices
 		)
-		VALUES ($1, $2, $3, $4, 'attachment', $5, $6, $7, 1, $8, $9, $10, $8, $8, $9, $10)
+		VALUES ($1, $2, $3, $4, 'attachment', $5, $6, $7, 1, $8, $9, $10, $8, $8, $9, $10, $11)
 		RETURNING id
-	`, deckID, originThreadID, pos, deckRound, att.ID, captionPtr, status, actorAgentID, actorSessionID, now).Scan(&blockID); err != nil {
+	`, deckID, originThreadID, pos, deckRound, att.ID, captionPtr, status, actorAgentID, actorSessionID, now, storedChoices).Scan(&blockID); err != nil {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("insert attachment block: %w", err))
 		return
 	}
@@ -6911,6 +6935,10 @@ func (rt *Router) handleDepositDeckFile(w http.ResponseWriter, r *http.Request) 
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("commit deck file tx: %w", err))
 		return
 	}
+	if err := rt.deps.Content.RefreshDeckNature(r.Context(), deckID); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
 	if msgID > 0 {
 		rt.publishThreadMessageWakeup(r.Context(), threadID, msgID, domain.MessageKindSystem)
 	}
@@ -6931,6 +6959,41 @@ func (rt *Router) handleDepositDeckFile(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 	WriteJSON(w, http.StatusCreated, resp)
+}
+
+// queryBlockChoices reads the `choices` query parameter of a file deposit: the same
+// JSON array as in the body of the other block routes.
+func queryBlockChoices(r *http.Request, audience string) ([]domain.DeckChoice, error) {
+	raw := strings.TrimSpace(r.URL.Query().Get("choices"))
+	if raw == "" {
+		return nil, nil
+	}
+	var items []json.RawMessage
+	if err := json.Unmarshal([]byte(raw), &items); err != nil {
+		return nil, domain.InvalidInput(
+			apiv3.CodeInvalidChoices,
+			"The 'choices' parameter is not a JSON array.",
+			`Pass an array of labels, e.g. ["Keep","Redo*"].`,
+			apiv3.FieldProblem{Name: "choices", Problem: "must be a JSON array"},
+		)
+	}
+	return checkedBlockChoices(items, "attachment", audience)
+}
+
+// checkedBlockChoices decodes and validates the choices given to a block.
+func checkedBlockChoices(raw []json.RawMessage, blockType, audience string) ([]domain.DeckChoice, error) {
+	choices, err := decodeDeckChoices(raw)
+	if err != nil {
+		return nil, err
+	}
+	choices, ref := domain.ValidateBlockChoices(blockType, choices)
+	if ref == nil {
+		ref = domain.CheckChoicesAudience(choices, audience)
+	}
+	if ref != nil {
+		return nil, ref
+	}
+	return choices, nil
 }
 
 const deckFileGroupingWindow = 5 * time.Minute

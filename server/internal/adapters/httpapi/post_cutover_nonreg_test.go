@@ -541,21 +541,27 @@ func TestPostCutoverNonRegIntegration(t *testing.T) {
 	})
 
 	t.Run("deck_display_large_and_bare_string_choices", func(t *testing.T) {
-		rawBody := `{"title":"Release Sign-off","nature":"decide","display":"large","choices":["Yes",{"label":"No","resume":true}]}`
+		code, deck := doJSON(agentActor, http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/decks", threadID), map[string]any{
+			"title": "Release Sign-off", "display": "large",
+		})
+		if code != http.StatusCreated {
+			t.Fatalf("POST /decks with display=large: status=%d body=%v", code, deck)
+		}
 		rec := doReq(
 			agentActor,
 			http.MethodPost,
-			fmt.Sprintf("/api/v3/threads/%d/decks", threadID),
-			strings.NewReader(rawBody),
+			fmt.Sprintf("/api/v3/threads/%d/decks/%d/blocks", threadID, int64(deck["id"].(float64))),
+			strings.NewReader(`{"type":"text","content":"Sign off?","choices":["Yes",{"label":"No","resume":true}]}`),
 			"application/json",
 		)
 		if rec.Code != http.StatusCreated {
-			t.Fatalf("POST /decks with display=large and bare string choice: status=%d body=%s", rec.Code, rec.Body.String())
+			t.Fatalf("POST /blocks with a bare string choice: status=%d body=%s", rec.Code, rec.Body.String())
 		}
-		var out map[string]any
-		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
-			t.Fatalf("decode deck response: %v", err)
+		var created map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+			t.Fatalf("decode block response: %v", err)
 		}
+		out := created["block"].(map[string]any)
 		choices, ok := out["choices"].([]any)
 		if !ok || len(choices) != 2 {
 			t.Fatalf("expected 2 choices, got %#v", out["choices"])

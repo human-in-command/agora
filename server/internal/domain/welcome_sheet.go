@@ -95,7 +95,7 @@ func WelcomeMainCommands() string {
 	return strings.Join([]string{
 		"  agora threads — my open threads",
 		"  agora read <thread> — the last 10 messages of a thread",
-		"  agora doc <target> [<args>…] [+ text] — read, create, edit and deliver documents (to read or to decide, in rounds)",
+		"  agora doc <target> [<args>…] [+ text] — read, create, edit and deliver documents, panel by panel: text, image or file, each with its own choices for the human, or none",
 		"  agora file <target> [<args>…] — download, archive or restore a thread file",
 		"  agora open <subject>… [--with <address>…] [--goal <sentence>] [+ message] — open a thread (free, or --access invitation)",
 		"  agora invite <thread> <addresses>… — bring someone into a thread",

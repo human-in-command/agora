@@ -95,6 +95,8 @@ type ContentRepository interface {
 	MarkDeckReady(ctx context.Context, threadID, deckID int64, byAgent int64, bySession *int64, now time.Time) (domain.Deck, int, int, error)
 	WithdrawDeckReady(ctx context.Context, threadID, deckID int64) (domain.Deck, int, int, error)
 	CreateBlock(ctx context.Context, block domain.Block, now time.Time) (domain.Block, error)
+	// RefreshDeckNature sets a deck to decide or to read after the choices its blocks offer.
+	RefreshDeckNature(ctx context.Context, deckID int64) error
 	GetBlock(ctx context.Context, threadID, blockID int64) (domain.Block, error)
 	// GetBlockDetail returns a block with author, enclosing section, remarks and open proposals.
 	GetBlockDetail(ctx context.Context, threadID, blockID int64) (domain.Block, error)

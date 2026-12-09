@@ -97,14 +97,14 @@ func TestDeckOpenAudience(t *testing.T) {
 	g, seenSet := responses(pyjson.O("id", int64(8), "title", "Plan", "nature", "lire",
 		"destinataire", "agents", "destinataire_raison", "demande"))
 	output, err := g.work(A{"operation": "open", "thread": int64(88), "title": "Plan",
-		"kind": "read", "note": true}, nil)
+		"note": true}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if d := sentBody(t, seenSet).Get("destinataire"); d != "agents" {
 		t.Errorf("destinataire %v", d)
 	}
-	if output.Text != "ok deck to read #8 \"Plan\" · thread 88 · note (as requested)" {
+	if output.Text != "ok deck #8 \"Plan\" · thread 88 · note (as requested)" {
 		t.Errorf("sortie : %q", output.Text)
 	}
 }

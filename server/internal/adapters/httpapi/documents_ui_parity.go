@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf16"
 
 	"agora/server/internal/domain"
 	"agora/shared/apiv3"
@@ -19,17 +18,13 @@ import (
 
 const (
 	deckAutoFileDays     = 3
-	deckHeaderMaxUTF16   = 400
 	deckBatchIDsMax      = 200
 	deckPreviewMaxImages = 6
 	deckPreviewMaxRunes  = 160
 )
 
 var (
-	deckHeadingPattern  = regexp.MustCompile(`^\s{0,3}#{1,6}\s+\S`)
-	deckTableRowPattern = regexp.MustCompile(`^\s*\|`)
-	deckCodePattern     = regexp.MustCompile(`^\s{0,3}(` + "```" + `|~~~)`)
-	parisLocation       = loadParisLocation()
+	parisLocation = loadParisLocation()
 )
 
 func loadParisLocation() *time.Location {
@@ -171,36 +166,6 @@ func normalizeDeckAudience(raw string) string {
 		return "agents"
 	}
 	return "human"
-}
-
-func isDeckBlockHeader(blockType, content string) bool {
-	if blockType != "text" {
-		return false
-	}
-	normalized := strings.ReplaceAll(strings.ReplaceAll(content, "\r\n", "\n"), "\r", "\n")
-	rawLines := strings.Split(normalized, "\n")
-	start := -1
-	for i, line := range rawLines {
-		if strings.TrimSpace(line) != "" {
-			start = i
-			break
-		}
-	}
-	if start < 0 {
-		return false
-	}
-	lines := rawLines[start:]
-	if !deckHeadingPattern.MatchString(lines[0]) {
-		return false
-	}
-	body := lines[1:]
-	for _, line := range body {
-		if deckTableRowPattern.MatchString(line) || deckCodePattern.MatchString(line) || deckHeadingPattern.MatchString(line) {
-			return false
-		}
-	}
-	trimmed := strings.TrimSpace(strings.Join(body, "\n"))
-	return len(utf16.Encode([]rune(trimmed))) <= deckHeaderMaxUTF16
 }
 
 func computeDeckActivityAt(createdAt time.Time, blockUpdatedAt, remarkAt *time.Time) time.Time {
@@ -646,19 +611,23 @@ func (rt *Router) loadDeckAttachedThreadsBulk(ctx context.Context, userID int64,
 	return rt.deps.Content.ListVisibleDeckThreadsBulk(ctx, userID, deckIDs)
 }
 
+// loadDeckToReviewCounts counts, per deck, the blocks that still wait for the human.
 func (rt *Router) loadDeckToReviewCounts(ctx context.Context, deckIDs []int64) (map[int64]int, error) {
+	// `content` is only read to recognise a heading of a block that predates per-panel
+	// choices: a long or plain text is not carried over.
 	rows, err := rt.deps.DB.Query(ctx, `
-		SELECT b.deck_id, b.type,
+		SELECT b.deck_id, b.type, b.status, b.choices, d.nature, d.choice,
 		       CASE
 		         WHEN b.type = 'text' AND octet_length(b.content) <= 4096
 		              AND ltrim(b.content, E' \t\n\v\f\r\u00a0') LIKE '#%'
 		         THEN b.content
-		         ELSE ''
-		       END AS content
+		       END
 		FROM blocks b
+		JOIN decks d ON d.id = b.deck_id
 		WHERE b.deck_id = ANY($1::bigint[])
 		  AND b.archived_at IS NULL
-		  AND b.status = 'to_review'
+		  AND (jsonb_array_length(b.choices) > 0 OR (b.choices IS NULL AND d.nature = 'decide'))
+		  AND COALESCE(b.status, '') IN ('', 'to_review', 'a_voir')
 		  AND NOT EXISTS (
 		    SELECT 1 FROM block_remarks r
 		    JOIN agents a ON a.id = r.by_agent
@@ -672,13 +641,17 @@ func (rt *Router) loadDeckToReviewCounts(ctx context.Context, deckIDs []int64) (
 
 	out := make(map[int64]int)
 	for rows.Next() {
-		var deckID int64
-		var blockType, content string
-		if err := rows.Scan(&deckID, &blockType, &content); err != nil {
+		var (
+			b                    domain.Block
+			nature               string
+			choices, deckChoices []byte
+		)
+		if err := rows.Scan(&b.DeckID, &b.Type, &b.Status, &choices, &nature, &deckChoices, &b.Content); err != nil {
 			return nil, fmt.Errorf("scan block to review: %w", err)
 		}
-		if !isDeckBlockHeader(blockType, content) {
-			out[deckID]++
+		b.Choices = domain.BlockChoices(b.Type, b.Content, choices, nature, domain.ParseDeckChoices(deckChoices))
+		if domain.BlockAwaitsDecision(b) {
+			out[b.DeckID]++
 		}
 	}
 	return out, rows.Err()

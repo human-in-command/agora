@@ -579,6 +579,7 @@ func TestSecurityIsolationAndPermissionsIntegration(t *testing.T) {
 		blkResp, blkBody := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/decks/%d/blocks", threadAID, deckID), map[string]any{
 			"type":    "text",
 			"content": "Initial draft",
+			"choices": []string{"Kept", "To redo*", "Discarded"},
 		}, agent1Hdr, nil)
 		if blkResp.StatusCode != http.StatusCreated {
 			t.Fatalf("create block status=%d body=%v", blkResp.StatusCode, blkBody)

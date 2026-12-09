@@ -158,10 +158,12 @@ func TestDocLifecycleDraftAddFileReady(t *testing.T) {
 			return jsonResp(201, map[string]any{
 				"id":     7,
 				"title":  rec.Body["title"],
-				"nature": rec.Body["nature"],
+				"nature": "read",
 				"state":  rec.Body["state"],
 				"round":  1,
 			})
+		case rec.Method == "GET" && rec.Path == "/api/v3/threads/42/decks/7":
+			return jsonResp(200, map[string]any{"id": 7, "title": "Design review", "state": "draft", "blocks": []any{}})
 		case rec.Method == "POST" && rec.Path == "/api/v3/threads/42/decks/7/files":
 			return jsonResp(201, map[string]any{
 				"round": 1,
@@ -185,14 +187,14 @@ func TestDocLifecycleDraftAddFileReady(t *testing.T) {
 	})
 
 	// 1. doc new (defaults to draft)
-	r1 := runCLI(t, sv, []string{"doc", "new", "42", "Design review", "--decide"}, nil)
+	r1 := runCLI(t, sv, []string{"doc", "new", "42", "Design review"}, nil)
 	if code, _ := pyjson.Int(r1.Get("code")); code != grammar.OK {
 		t.Fatalf("doc new failed: %s", r1.Get("output"))
 	}
 	if !strings.Contains(s(r1.Get("output")), "draft") {
 		t.Errorf("expected draft in output: %s", r1.Get("output"))
 	}
-	if (*seen)[0].Body["state"] != "draft" || (*seen)[0].Body["nature"] != "decide" {
+	if _, sent := (*seen)[0].Body["nature"]; sent || (*seen)[0].Body["state"] != "draft" {
 		t.Errorf("unexpected POST /decks body: %+v", (*seen)[0].Body)
 	}
 
@@ -201,8 +203,9 @@ func TestDocLifecycleDraftAddFileReady(t *testing.T) {
 	if code, _ := pyjson.Int(r2.Get("code")); code != grammar.OK {
 		t.Fatalf("doc add failed: %s", r2.Get("output"))
 	}
-	if (*seen)[1].Path != "/api/v3/threads/42/decks/7/files" || !strings.Contains((*seen)[1].Query, "caption=Before") {
-		t.Errorf("unexpected file upload call: %+v", (*seen)[1])
+	// every write is followed by the reading that says what the human will see
+	if (*seen)[2].Path != "/api/v3/threads/42/decks/7/files" || !strings.Contains((*seen)[2].Query, "caption=Before") {
+		t.Errorf("unexpected file upload call: %+v", (*seen)[2])
 	}
 
 	// 3. doc ready
@@ -213,8 +216,8 @@ func TestDocLifecycleDraftAddFileReady(t *testing.T) {
 	if !strings.Contains(s(r3.Get("output")), "ready (round 1)") {
 		t.Errorf("unexpected ready output: %s", r3.Get("output"))
 	}
-	if (*seen)[2].Path != "/api/v3/threads/42/decks/7/ready" || (*seen)[2].Body["withdraw"] != false {
-		t.Errorf("unexpected ready call: %+v", (*seen)[2])
+	if (*seen)[4].Path != "/api/v3/threads/42/decks/7/ready" || (*seen)[4].Body["withdraw"] != false {
+		t.Errorf("unexpected ready call: %+v", (*seen)[4])
 	}
 }
 
@@ -293,7 +296,7 @@ func TestDocEditCachedVersionAndForceOnStale(t *testing.T) {
 	if code, _ := pyjson.Int(rEdit.Get("code")); code != grammar.OK {
 		t.Fatalf("doc edit failed: %s", rEdit.Get("output"))
 	}
-	if len(*seen) != beforeCount+1 || (*seen)[beforeCount].Method != "PATCH" {
+	if len(*seen) != beforeCount+2 || (*seen)[beforeCount].Method != "PATCH" {
 		t.Fatalf("expected direct PATCH using cached version, got %+v", (*seen)[beforeCount:])
 	}
 	if int((*seen)[beforeCount].Body["version"].(float64)) != 2 {

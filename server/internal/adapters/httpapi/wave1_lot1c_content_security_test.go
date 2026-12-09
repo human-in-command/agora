@@ -375,8 +375,7 @@ func TestWave1Lot1CContentSecurityIntegration(t *testing.T) {
 	// 1. SetBlockStatus AuthZ & Guards
 	t.Run("SetBlockStatus_AuthZ_And_Guards", func(t *testing.T) {
 		resp, deckA := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/decks", threadAID), map[string]any{
-			"title":  "Alpha Deck",
-			"nature": "decide",
+			"title": "Alpha Deck",
 		}, sessAHeaders)
 		if resp.StatusCode != http.StatusCreated {
 			t.Fatalf("create deckA: status=%d body=%v", resp.StatusCode, deckA)
@@ -386,6 +385,7 @@ func TestWave1Lot1CContentSecurityIntegration(t *testing.T) {
 		resp, blkText := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/decks/%d/blocks", threadAID, deckAID), map[string]any{
 			"type":    "text",
 			"content": "Review item one",
+			"choices": []string{"Kept", "To redo*", "Discarded"},
 		}, sessAHeaders)
 		if resp.StatusCode != http.StatusCreated {
 			t.Fatalf("add text block: status=%d body=%v", resp.StatusCode, blkText)
@@ -403,8 +403,7 @@ func TestWave1Lot1CContentSecurityIntegration(t *testing.T) {
 
 		// Create a deck + block in threadB for cross-thread block IDOR check.
 		resp, deckB := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/decks", threadBID), map[string]any{
-			"title":  "Beta Deck",
-			"nature": "decide",
+			"title": "Beta Deck",
 		}, sessBHeaders)
 		if resp.StatusCode != http.StatusCreated {
 			t.Fatalf("create deckB: status=%d body=%v", resp.StatusCode, deckB)
@@ -455,7 +454,7 @@ func TestWave1Lot1CContentSecurityIntegration(t *testing.T) {
 			t.Fatalf("section SetBlockStatus: got %d (%v), want 422", resp.StatusCode, body)
 		}
 
-		// Unknown verdict key on default-choice deck -> 422.
+		// A verdict that is not among the panel's choices -> 422.
 		resp, body = doJSON(http.MethodPost, fmt.Sprintf("/api/v3/ui/threads/%d/blocks/%d/status", threadAID, textBlkID), map[string]any{
 			"status":  "invented_verdict",
 			"version": 1,
@@ -510,8 +509,7 @@ func TestWave1Lot1CContentSecurityIntegration(t *testing.T) {
 	// 2. handleMoveBlock AuthZ (CanEditDeck) & with_blocks:true Section Move
 	t.Run("MoveBlock_AuthZ_And_WithBlocks", func(t *testing.T) {
 		resp, dk := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/decks", threadAID), map[string]any{
-			"title":  "Section Move Deck",
-			"nature": "decide",
+			"title": "Section Move Deck",
 		}, sessAHeaders)
 		if resp.StatusCode != http.StatusCreated {
 			t.Fatalf("create deck: status=%d body=%v", resp.StatusCode, dk)
