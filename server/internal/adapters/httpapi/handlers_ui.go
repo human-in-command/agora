@@ -1874,6 +1874,11 @@ func (rt *Router) handleUISilentSessions(w http.ResponseWriter, r *http.Request)
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	contextMode, err := contextModeParam(r)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
 	thresholdMin := queryInt(r, "threshold_min", 30)
 	if thresholdMin < 5 {
 		thresholdMin = 5
@@ -2097,6 +2102,8 @@ func (rt *Router) handleUISilentSessions(w http.ResponseWriter, r *http.Request)
 		}
 	}
 
+	// The work/personal context filter: the other context's threads and sessions leave.
+	threadsOut, totalSessions = filterSilentThreadsByContext(threadsOut, contextMode)
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"threshold_min": thresholdMin,
 		"threads":       threadsOut,
@@ -3116,6 +3123,11 @@ func (rt *Router) handleUIForYou(w http.ResponseWriter, r *http.Request) {
 	r = r.WithContext(ctx)
 	defer func() { timer.logRouteIfSlow(rt.deps.Logger, "GET /api/v3/ui/for-you", forYouSlowThreshold) }()
 	actor, _ := ActorFromContext(r.Context())
+	contextMode, err := contextModeParam(r)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
 	data, err := rt.deps.UI.GetForYou(r.Context(), actor)
 	timer.mark("get_for_you")
 	if err != nil {
@@ -3130,6 +3142,8 @@ func (rt *Router) handleUIForYou(w http.ResponseWriter, r *http.Request) {
 	if badge, ok := payload["badge"].(int); ok {
 		payload["badge"] = badge + len(unapprovedRepos)
 	}
+	// The work/personal context filter: the other context's items leave the lists and the badge.
+	filterForYouByContext(payload, contextMode)
 	WriteJSON(w, http.StatusOK, payload)
 	timer.mark("write_json")
 }
