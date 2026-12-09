@@ -44,25 +44,25 @@ func TestLogRouteIfSlowReportsStagesAndQueries(t *testing.T) {
 	}
 }
 
-// The temporary per-route thresholds (agora#94) are 150 ms for for-you and /threads; a
-// 200 ms request is logged, a 100 ms one is not.
-func TestTemporaryRouteThresholdsForYouAndThreads(t *testing.T) {
+// The per-route thresholds (agora#94) are 500 ms for for-you and /threads; a 600 ms
+// request is logged, a 300 ms one is not.
+func TestRouteThresholdsForYouAndThreads(t *testing.T) {
 	for name, threshold := range map[string]time.Duration{"for-you": forYouSlowThreshold, "threads": threadsSlowThreshold} {
-		if threshold != 150*time.Millisecond {
-			t.Fatalf("%s threshold = %v, want 150ms", name, threshold)
+		if threshold != 500*time.Millisecond {
+			t.Fatalf("%s threshold = %v, want 500ms", name, threshold)
 		}
 		var buf bytes.Buffer
 		logger := slog.New(slog.NewTextHandler(&buf, nil))
 		_, timer := newStageTimer(context.Background())
-		timer.start = time.Now().Add(-100 * time.Millisecond)
+		timer.start = time.Now().Add(-300 * time.Millisecond)
 		timer.logRouteIfSlow(logger, name, threshold)
 		if buf.Len() != 0 {
-			t.Fatalf("%s: a 100 ms request was logged", name)
+			t.Fatalf("%s: a 300 ms request was logged", name)
 		}
-		timer.start = time.Now().Add(-200 * time.Millisecond)
+		timer.start = time.Now().Add(-600 * time.Millisecond)
 		timer.logRouteIfSlow(logger, name, threshold)
 		if !strings.Contains(buf.String(), "slow route") {
-			t.Fatalf("%s: a 200 ms request was not logged", name)
+			t.Fatalf("%s: a 600 ms request was not logged", name)
 		}
 	}
 }

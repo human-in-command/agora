@@ -5,13 +5,11 @@ import (
 	"time"
 )
 
-// Per-route thresholds for logRouteIfSlow.
+// Per-route thresholds for logRouteIfSlow (agora#94): for-you and /threads log their
+// stage breakdown only past 500 ms, so the log keeps the calls worth a look.
 const (
-	// TEMPORARY (agora#94): for-you and /threads have medians of ~190-285 ms, so the default
-	// 500 ms threshold would hide the breakdown of a typical call. Back to
-	// slowStageThreshold once the diagnosis is done.
-	forYouSlowThreshold  = 150 * time.Millisecond
-	threadsSlowThreshold = 150 * time.Millisecond
+	forYouSlowThreshold  = 500 * time.Millisecond
+	threadsSlowThreshold = 500 * time.Millisecond
 )
 
 // logRouteIfSlow is logIfSlow for routes that are not keyed by a thread, a batch or a
