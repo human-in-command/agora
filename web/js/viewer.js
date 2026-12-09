@@ -365,12 +365,12 @@ export function openImage(tid, attachment, load, opts = {}) {
     foldValue.appendChild(h('span', { class: 'video-b-t', text: tp('visio.collapse') }));
     paneButton.appendChild(ICONS.prec());
     paneButton.appendChild(h('span', { class: 'video-b-t', text: tp('visio.panel') }));
-    const fold = (folded) => {
+    const fold = (folded, keep = true) => {
       root.classList.toggle('pane-folded', folded);
       paneButton.hidden = !folded;
       foldValue.setAttribute('aria-expanded', String(!folded));
       paneButton.setAttribute('aria-expanded', String(!folded));
-      recordPane(folded);
+      if (keep) recordPane(folded);
       measure();
       if (!folded) inputHeight();
     };
@@ -744,7 +744,9 @@ export function openImage(tid, attachment, load, opts = {}) {
   document.addEventListener('keydown', keyStroke, true);
   window.addEventListener('resize', resize);
   window.addEventListener('orientationchange', resize);
-  if (workshop && foldedPane()) workshop.plier(true);
+  // on a phone the panel opens folded: the image takes the screen
+  if (workshop && matchMedia('(max-width: 899px)').matches) workshop.plier(true, false);
+  else if (workshop && foldedPane()) workshop.plier(true);
   view = { w: scene.clientWidth || 1, h: scene.clientHeight || 1 };
   show();
   const x = root.querySelector('.video-x');

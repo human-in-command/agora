@@ -304,6 +304,16 @@ export function filteredView(blocks, filter, choice = DEFAULT_CHOICE) {
 }
 
 /**
+ * The same view for the phone, one card per screen: a heading shows above the cards of its
+ * section, so one without cards becomes a card itself (it would never be seen).
+ */
+export function phoneView(view) {
+  const s = view.sections.map((x) => (x.entete && !x.blocs.length
+    ? { ...x, entete: null, blocs: [x.entete] } : x));
+  return { ...view, sections: s, cartes: s.flatMap((x) => x.blocs) };
+}
+
+/**
  * The number of live cards behind each filter (a counter per choice, under `filterId`). A
  * status outside the choices counts as decided.
  */
