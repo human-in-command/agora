@@ -20,6 +20,7 @@ type AgentNews struct {
 // connector. A fix that changes nothing for agents adds none.
 var agentNews = []AgentNews{
 	{1, "agora spawn and agora handoff: --level is now refused with --tool or --model. Give --level alone and Agora picks the tool and model, or name --tool / --model without --level."},
+	{2, "agora spawn and agora handoff: --level expert can now start Claude Opus at high effort, and --level advanced starts it at medium. When no model of the level you asked for is available, the output (spawn: newer connector) and the welcome sheet say the level obtained and why."},
 }
 
 // AgentNewsCatalog returns a copy of every announcement, oldest first.

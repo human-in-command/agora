@@ -63,6 +63,21 @@ func TestCLIContractOperationsParsing(t *testing.T) {
 		}
 	})
 
+	t.Run("spawn states the level fallback", func(t *testing.T) {
+		g, _ := fakeOperations(pyjson.O(
+			"id", int64(89),
+			"tool", "claude-code",
+			"level_fallback", pyjson.O("line", "Level expert requested, advanced obtained: x (subscription saturated)."),
+		), nil)
+		out, err := g.launch(A{"thread": int64(42), "machine": "host-a", "role": "Worker", "repo": "demo", "level": "expert"}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(out.Text, "\nLevel expert requested, advanced obtained: x (subscription saturated).\n") {
+			t.Fatalf("missing level fallback: %s", out.Text)
+		}
+	})
+
 	t.Run("pulse delivery_blocked object and query filters", func(t *testing.T) {
 		g, seen := fakeOperations(pyjson.O(
 			"items", []any{

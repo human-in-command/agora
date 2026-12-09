@@ -220,6 +220,7 @@ type WelcomeBirth struct {
 	BriefMessageID *int64              `json:"brief_message_id,omitempty"`
 	Model          *string             `json:"model,omitempty"`
 	ModelSource    *string             `json:"model_source,omitempty"`
+	LevelFallback  *LevelFallback      `json:"level_fallback,omitempty"`
 	Previous       *string             `json:"previous,omitempty"`
 	FirstThread    *int64              `json:"first_thread,omitempty"`
 	RelaunchOf     *int64              `json:"relaunch_of,omitempty"`
@@ -1331,13 +1332,20 @@ func renderWelcomeBirth(b WelcomeBirth, role string, cmd bool, sid int64) string
 		} else {
 			txt += fmt.Sprintf(`; your role could not be set: PATCH /api/v3/sessions/%d {"role": "..."}.`, sid)
 		}
+		if line := b.LevelFallback.Line(); line != "" {
+			txt = strings.TrimSuffix(txt, ".") + ". " + line
+		}
 		return txt + " Your brief follows this sheet."
 	case "successor":
 		oldOne := "a session"
 		if b.Previous != nil && *b.Previous != "" {
 			oldOne = *b.Previous
 		}
-		return fmt.Sprintf("Origin: handoff from %s; its threads and requests are now yours. Your handoff instructions follow this sheet.", oldOne)
+		txt := fmt.Sprintf("Origin: handoff from %s; its threads and requests are now yours. ", oldOne)
+		if line := b.LevelFallback.Line(); line != "" {
+			txt += line + " "
+		}
+		return txt + "Your handoff instructions follow this sheet."
 	case "resumed":
 		name := "?"
 		if b.Name != nil && *b.Name != "" {

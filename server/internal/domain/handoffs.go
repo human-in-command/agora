@@ -148,6 +148,8 @@ type HandoffChoice struct {
 	Model     *string
 	Reasoning *string
 	Level     string
+	// Fallback states that Level could not be served; nil when it was.
+	Fallback *LevelFallback
 }
 
 // HandoffInstructionInput holds all inputs needed to render the successor's initial prompt.
@@ -894,7 +896,9 @@ func MentionHandoffChoice(choice *HandoffChoice) string {
 		}
 		parts = append(parts, "effort "+r)
 	}
-	if lvl := strings.TrimSpace(choice.Level); lvl != "" {
+	if f := choice.Fallback; f != nil {
+		parts = append(parts, strings.ToLower(f.Line()[:1])+strings.TrimSuffix(f.Line()[1:], "."))
+	} else if lvl := strings.TrimSpace(choice.Level); lvl != "" {
 		parts = append(parts, "level "+lvl)
 	}
 	return strings.Join(parts, ", ")

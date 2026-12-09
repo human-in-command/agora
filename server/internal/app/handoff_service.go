@@ -43,8 +43,11 @@ type preparedHandoff struct {
 	FallbackCredit bool
 	// CurrentTool and CurrentModel describe the outgoing session, to tell a
 	// level rise from a continuation.
-	CurrentTool  string
-	CurrentModel string
+	CurrentTool   string
+	CurrentModel  string
+	CurrentEffort string
+	// LevelFallback is set when the requested level could not be served.
+	LevelFallback *domain.LevelFallback
 }
 
 func (s *OrchestrationService) handoffRepo() ports.HandoffRepository {
@@ -63,9 +66,16 @@ func (s *OrchestrationService) checkHandoffMaxLevel(ctx context.Context, actor d
 	overrides := s.levelOverridesOf(ctx, sess.OwnerUserID)
 	sameTool := strings.EqualFold(domain.NormalizeToolAlias(prep.Tool), domain.NormalizeToolAlias(prep.CurrentTool))
 	if sameTool && prep.Model != "" && domain.CanonicalModelID(prep.Model) == domain.CanonicalModelID(prep.CurrentModel) {
-		return 0, nil
+		// Same model: a rise only when its effort is ranked max by the owner.
+		if r, ok := domain.EffortVariantRank(prep.Tool, prep.Model, prep.Reasoning, overrides); !ok || r != domain.MaxRank {
+			return 0, nil
+		}
 	}
-	if r, known := domain.EffectiveModelRank(prep.CurrentTool, prep.CurrentModel, overrides); known && r == domain.MaxRank {
+	if r, ok := domain.EffortVariantRank(prep.CurrentTool, prep.CurrentModel, prep.CurrentEffort, overrides); ok {
+		if r == domain.MaxRank {
+			return 0, nil
+		}
+	} else if r, known := domain.EffectiveModelRank(prep.CurrentTool, prep.CurrentModel, overrides); known && r == domain.MaxRank {
 		return 0, nil
 	}
 	var levelRank int
@@ -78,7 +88,7 @@ func (s *OrchestrationService) checkHandoffMaxLevel(ctx context.Context, actor d
 			inst = &found
 		}
 	}
-	modelRank, unknownModel := guardedModelRank(prep.Tool, prep.Model, inst, overrides)
+	modelRank, unknownModel := guardedModelRank(prep.Tool, prep.Model, prep.Reasoning, inst, overrides)
 	return s.checkMaxLevelApproval(ctx, actor, in.ApprovedBy, unknownModel, levelRank, modelRank)
 }
 
@@ -171,12 +181,14 @@ func (s *OrchestrationService) prepareHandoffLaunch(
 	// 2. Omitted --tool and --model (and no --level): arbitrate for the session's current rank.
 	arbitratedTool := ""
 	arbitratedModel := ""
-	if sess.OwnerUserID > 0 && (targetRank > 0 || (reqTool == "" && reqModel == "")) {
+	arbitratedEffort := ""
+	levelReason := ""
+	levelOverrides := s.levelOverridesOf(ctx, sess.OwnerUserID)
+	// A model already resolved (the delayed launch of a handoff) is not arbitrated again.
+	if sess.OwnerUserID > 0 && ((targetRank > 0 && reqModel == "") || (reqTool == "" && reqModel == "")) {
 		rankToArbitrate := targetRank
 		if rankToArbitrate == 0 {
-			if r := domain.ModelRank(currentTool, inheritedModel); r > 0 {
-				rankToArbitrate = domain.LevelOfRank(r)
-			}
+			rankToArbitrate = domain.ContinuationRank(currentTool, inheritedModel, inheritedReasoning, levelOverrides)
 		}
 		if rankToArbitrate > 0 {
 			allInstallations, _ := s.repo.ListInstallationsByMachine(ctx, sess.MachineID)
@@ -200,6 +212,14 @@ func (s *OrchestrationService) prepareHandoffLaunch(
 				if arbChoice, arbErr := s.arbitrateForRank(ctx, sess.OwnerUserID, rankToArbitrate, installations, zdrRequired, "handoff"); arbErr == nil && arbChoice != nil {
 					arbitratedTool = domain.NormalizeToolAlias(arbChoice.Model.Tool)
 					arbitratedModel = strings.TrimSpace(arbChoice.Model.ID)
+					arbitratedEffort = arbChoice.Model.Effort
+					levelReason = arbChoice.Unavailable
+					// A plain continuation on the same model keeps the effort of the
+					// session, when it already gives that level.
+					if targetRank == 0 && arbChoice.Unavailable == "" && strings.EqualFold(arbitratedTool, currentTool) &&
+						domain.CanonicalModelID(arbitratedModel) == domain.CanonicalModelID(inheritedModel) {
+						arbitratedEffort = ""
+					}
 				}
 			}
 		}
@@ -234,6 +254,9 @@ func (s *OrchestrationService) prepareHandoffLaunch(
 	if reqReasoning != "" {
 		r := reqReasoning
 		setChoice().Reasoning = &r
+	} else if arbitratedEffort != "" && reqModel == "" {
+		r := arbitratedEffort
+		setChoice().Reasoning = &r
 	}
 	if reqLevel != "" {
 		setChoice().Level = reqLevel
@@ -246,6 +269,14 @@ func (s *OrchestrationService) prepareHandoffLaunch(
 		toolChanged,
 		targetTool,
 	)
+	var levelFallback *domain.LevelFallback
+	if targetRank > 0 {
+		if levelReason == "" && reqReasoning != "" {
+			levelReason = "effort " + reqReasoning + " was asked"
+		}
+		levelFallback = domain.NewLevelFallback(targetRank, targetTool, finalModel, finalReasoning, levelOverrides, levelReason)
+		setChoice().Fallback = levelFallback
+	}
 	isolation := domain.IsolationForSuccessor(prevSpawnParams, targetTool, toolChanged)
 
 	if err := s.checkHandoffToolNotSuspended(ctx, sess, targetTool); err != nil {
@@ -263,6 +294,8 @@ func (s *OrchestrationService) prepareHandoffLaunch(
 		Isolation:      isolation,
 		CurrentTool:    currentTool,
 		CurrentModel:   inheritedModel,
+		CurrentEffort:  inheritedReasoning,
+		LevelFallback:  levelFallback,
 		Depth:          depth,
 		ToolChanged:    toolChanged,
 		Choice:         choice,
@@ -751,6 +784,9 @@ func (s *OrchestrationService) RequestHandoff(ctx context.Context, actor domain.
 	if prep.Level != "" {
 		paramsMap["level"] = prep.Level
 	}
+	if prep.LevelFallback != nil {
+		paramsMap["level_fallback"] = prep.LevelFallback
+	}
 	if prep.Isolation != "" {
 		paramsMap["isolation"] = prep.Isolation
 	}
@@ -851,6 +887,9 @@ func (s *OrchestrationService) RequestHandoff(ctx context.Context, actor domain.
 			}
 			if prep.Reasoning != "" {
 				actParamsMap["reasoning"] = prep.Reasoning
+			}
+			if prep.LevelFallback != nil {
+				actParamsMap["level_fallback"] = prep.LevelFallback
 			}
 			if prep.Isolation != "" {
 				actParamsMap["isolation"] = prep.Isolation
@@ -1045,6 +1084,11 @@ func (s *OrchestrationService) DepositHandoffNote(ctx context.Context, actor dom
 	if storedFallback {
 		prep.FallbackCredit = true
 	}
+	// The level was arbitrated at the request: what it said then still holds.
+	prep.LevelFallback = levelFallbackOf(handoffParams)
+	if prep.Choice != nil {
+		prep.Choice.Fallback = prep.LevelFallback
+	}
 	// The account may have been suspended since the handoff was requested.
 	if err := s.checkHandoffToolNotSuspended(ctx, sess, prep.Tool); err != nil {
 		return domain.Handoff{}, domain.Action{}, err
@@ -1103,6 +1147,9 @@ func (s *OrchestrationService) DepositHandoffNote(ctx context.Context, actor dom
 	}
 	if prep.Reasoning != "" {
 		paramsMap["reasoning"] = prep.Reasoning
+	}
+	if prep.LevelFallback != nil {
+		paramsMap["level_fallback"] = prep.LevelFallback
 	}
 	if prep.Isolation != "" {
 		paramsMap["isolation"] = prep.Isolation

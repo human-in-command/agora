@@ -1097,6 +1097,7 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 		repo       string
 		adapter    string
 		model      *string
+		reasoning  *string
 		startedAt  time.Time
 		endedAt    *time.Time
 		inTok      int64
@@ -1146,7 +1147,7 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 			SELECT s.id, COALESCE(s.role, ''), a.name, m.name,
 			       COALESCE(NULLIF(a.repo, ''), '?'),
 			       COALESCE(NULLIF(s.adapter, ''), a.agent_type),
-			       s.model, s.started_at, s.ended_at,
+			       s.model, s.reasoning, s.started_at, s.ended_at,
 			       COALESCE(SUM(am.input_tokens), 0),
 			       COALESCE(SUM(am.output_tokens), 0),
 			       COALESCE(SUM(am.cache_read_tokens), 0),
@@ -1165,7 +1166,7 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 				var r usageSessRow
 				if rows.Scan(
 					&r.id, &r.role, &r.agent, &r.machine, &r.repo, &r.adapter,
-					&r.model, &r.startedAt, &r.endedAt,
+					&r.model, &r.reasoning, &r.startedAt, &r.endedAt,
 					&r.inTok, &r.outTok, &r.crTok, &r.cwTok, &r.requests,
 				) == nil {
 					rawList = append(rawList, r)
@@ -1332,7 +1333,7 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 				"repository":     r.repo,
 				"context_tags":   sessionContextTagsJSON(contextTags, r.id),
 				"model":          r.model,
-				"level":          resolvedSessionLevelVal(r.adapter, r.model, "", levelOverrides),
+				"level":          resolvedSessionLevelVal(r.adapter, r.model, effortStringFromVal(r.reasoning), levelOverrides),
 				"engine":         eng,
 				"launcher":       launcherVal,
 				"thread_id":      threadIDVal,
