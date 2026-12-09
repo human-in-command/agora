@@ -31,7 +31,7 @@ import { shortAge, cutBound, heatAt, liveHeat, pulsePath, classifyThreads, cutOf
   withoutClosedThreads, withoutTerminated, listedSessions, drawnText, openClosedText, tokensTitle, tokensBySlice, replaySlice, liveliness,
   } from './network-pure.js';
 import { createRereadGate } from './change-pure.js';
-import { contextMode, isFiltering } from './context-filter-pure.js';
+import { contextMode } from './context-filter-pure.js';
 import { currentContextFilter } from './context-filter.js';
 import { knownState, kTokens } from './activity-pure.js';
 import { activitySession, workingOnes } from './activity.js';
@@ -271,8 +271,11 @@ const REREAD_TOKENS_MS = 60000;
 let readTokensValue = null;     // {cle, lu, hist, tronquee}
 let flightInTokens = false;
 
+/** What a token read is valid for: the period, and the Work / Personal mode it is filtered under. */
+function tokensKey() { return `${windowCleanH}|${contextMode(currentContextFilter())}`; }
+
 async function readTokens(ov, opts) {
-  const key = String(windowCleanH);
+  const key = tokensKey();
   if (flightInTokens || (readTokensValue && readTokensValue.cle === key && Date.now() - readTokensValue.lu < REREAD_TOKENS_MS)) return;
   // The server time comes from the corrected clock (`maintenant`), the overview `now` is no
   // longer sent.
@@ -288,7 +291,9 @@ async function readTokens(ov, opts) {
   } finally {
     flightInTokens = false;
   }
-  if (current === 'reseau' && dataClean && filteredWindow() && String(windowCleanH) === key) renderTimeline(filteredWindow());
+  if (current !== 'reseau' || !dataClean || !filteredWindow()) return;
+  if (tokensKey() === key) renderTimeline(filteredWindow());
+  else readTokens(dataClean.ov, opts); // the period or the filter changed during the read
 }
 
 export function renderNetwork() {
@@ -557,7 +562,7 @@ function renderTimeline(w) {
   appendAll(clear(timeline.barres), seriesEntry.map((n) => h('u', {
     class: `n${barLevel(n, max)}`,
     style: `height:${n && max ? Math.max(12, Math.round((n / max) * 100)) : 0}%` })));
-  const read = !isFiltering(currentContextFilter()) && readTokensValue && readTokensValue.cle === String(windowCleanH) ? readTokensValue : null;
+  const read = readTokensValue && readTokensValue.cle === tokensKey() ? readTokensValue : null;
   const tokens = read ? tokensBySlice(read.hist, w, now()) : [];
   const tmax = Math.max(0, ...tokens);
   timeline.tokens.hidden = !tmax;

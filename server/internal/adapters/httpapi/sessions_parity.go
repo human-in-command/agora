@@ -1877,6 +1877,11 @@ func (rt *Router) handleActivityParity(w http.ResponseWriter, r *http.Request) {
 
 func (rt *Router) handleActivityHistoryParity(w http.ResponseWriter, r *http.Request) {
 	actor, _ := ActorFromContext(r.Context())
+	contextMode, err := contextModeParam(r)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
 	now := rt.deps.Clock.Now().UTC()
 
 	sinceMin := 480
@@ -2020,6 +2025,19 @@ func (rt *Router) handleActivityHistoryParity(w http.ResponseWriter, r *http.Req
 			sl.crTok += crTok
 			sl.cwTok += cwTok
 			sl.requests += reqs
+		}
+
+		// The Work / Personal filter: the other context's sessions are absent, so what is
+		// summed from this read counts the chosen context only.
+		if contextMode != domain.ContextModeAll {
+			contextTags := rt.loadSessionContextTags(r.Context(), actor.UserID, sessOrder)
+			kept := make([]int64, 0, len(sessOrder))
+			for _, sid := range sessOrder {
+				if domain.ContextVisible(contextTags[sid], contextMode) {
+					kept = append(kept, sid)
+				}
+			}
+			sessOrder = kept
 		}
 
 		for _, sid := range sessOrder {

@@ -694,6 +694,48 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 		t.Errorf("session-scoped reads: no personal-only item without a filter, the check proves nothing")
 	}
 
+	// The consumption per session (the Network strip sums it): the other context's sessions
+	// leave, untagged and dual-tagged ones stay.
+	consumedAt := h.clk.Now().UTC().Add(-10 * time.Minute).Truncate(time.Minute)
+	for _, sid := range []int64{sWork, sPerso, sDual, sUntagged} {
+		if _, err := h.pool.Exec(ctx, `
+			INSERT INTO activity_minutes (session_id, minute, output_tokens) VALUES ($1, $2, 100)
+			ON CONFLICT (session_id, minute) DO UPDATE SET output_tokens = EXCLUDED.output_tokens
+		`, sid, consumedAt); err != nil {
+			t.Fatalf("seed activity minutes: %v", err)
+		}
+	}
+	for _, c := range []struct {
+		mode string
+		want map[int64]bool
+	}{
+		{"all", map[int64]bool{sWork: true, sPerso: true, sDual: true, sUntagged: true}},
+		{"work", map[int64]bool{sWork: true, sPerso: false, sDual: true, sUntagged: true}},
+		{"personal", map[int64]bool{sWork: false, sPerso: true, sDual: true, sUntagged: true}},
+	} {
+		resp, raw = rtJSON(t, h.srv, http.MethodGet, "/api/v3/activity/history?since=60&step=5&context="+c.mode, nil, h.opHeaders)
+		mustStatus(t, resp, raw, http.StatusOK)
+		var hist struct {
+			Sessions []struct {
+				ID int64 `json:"id"`
+			} `json:"sessions"`
+		}
+		if err := json.Unmarshal(raw, &hist); err != nil {
+			t.Fatalf("decode activity/history: %v", err)
+		}
+		got := map[int64]bool{}
+		for _, s := range hist.Sessions {
+			got[s.ID] = true
+		}
+		for sid, want := range c.want {
+			if got[sid] != want {
+				t.Errorf("activity/history context=%s: session %d present=%v, want %v", c.mode, sid, got[sid], want)
+			}
+		}
+	}
+	resp, raw = rtJSON(t, h.srv, http.MethodGet, "/api/v3/activity/history?context=hobby", nil, h.opHeaders)
+	mustStatus(t, resp, raw, http.StatusUnprocessableEntity)
+
 	// The Network view: the window's sessions and threads of the other context leave, and the
 	// counts follow.
 	type ovItem struct {

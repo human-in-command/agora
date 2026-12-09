@@ -32,6 +32,7 @@
 
 import { $, ago, api, clear, h, parse, span, when } from './core.js';
 import { registerPoll } from './poll.js';
+import { unfilteredPath } from './context-filter-pure.js';
 import { REQUEST_HIST_MIN, SINCE_HIST_MIN, AGG_WEEK, WEEK_MIN, SLICES_WEEK,
          weekCreditBurn, creditCurveSummary, scopeCreditCurves, lastDayBurn, burnForecast,
          usageGap, blockState, shownWindows, shortWindow, tokensByProvider,
@@ -933,7 +934,8 @@ async function refresh() {
   const [qRes, hRes, aRes, sRes] = await Promise.allSettled([
     api('GET', '/api/v3/ui/quotas'),
     api('GET', `/api/v3/ui/quotas/history?since=${WEEK_MIN}`),
-    api('GET', `/api/v3/activity/history?since=${WEEK_MIN}&step=60`),
+    // Plan metering covers the whole account: never filtered.
+    api('GET', unfilteredPath(`/api/v3/activity/history?since=${WEEK_MIN}&step=60`)),
     api('GET', '/api/v3/ui/model-selection'),
   ]);
   if (qRes.status !== 'fulfilled') return;
