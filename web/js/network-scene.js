@@ -2681,6 +2681,10 @@ function ruleFooter(cam) {
   let m = 0;
   for (const island of (graph.g5 && graph.g5.iles) || []) m = Math.max(m, island.R - (island.x * right.x + island.z * right.z));
   if (graph.g5 && graph.g5.b2) m = Math.max(m, graph.g5.b2.orgR + 24);
+  else {
+    // left of the guests too: at the edge of the islands, their label would run into it
+    for (const n of graph.nodes.values()) if (n.invite && n.__g5) m = Math.max(m, 70 - (n.__g5.x * right.x + n.__g5.z * right.z));
+  }
   return { x: -right.x * (m + 14), z: -right.z * (m + 14), dx: right.x, dz: right.z };
 }
 

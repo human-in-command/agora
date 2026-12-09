@@ -279,7 +279,7 @@ function guestScene(sharing) {
 const GUEST_IDS = ['h:guest-1', 'h:guest-2', 'h:guest-3', 'h:guest-4'];
 const guestPositions = (d) => GUEST_IDS.map((id) => d.humains.get(id));
 
-test('without a team ring, guests sit where teams would be, whether teams are absent or hidden', () => {
+test('without a team ring, guests sit at the edge of the islands, whether teams are absent or hidden', () => {
   const absent = G.layoutG5(guestScene(null));
   const hidden = G.layoutG5(guestScene({ teams: [], standalonePeers: [], organization: { name: 'Example Org' } }));
   const shown = G.layoutG5(guestScene({
@@ -289,9 +289,9 @@ test('without a team ring, guests sit where teams would be, whether teams are ab
   assert.equal(absent.b2, undefined);
   assert.deepEqual(guestPositions(hidden), guestPositions(absent));
 
-  // The ring: where a team member stands when the team is shown.
-  const member = shown.b2.satellites[0];
-  const ringR = Math.hypot(member.x, member.z);
+  // The ring: where the team quarters begin when a team is shown, outside every island.
+  const ringR = shown.b2.rIn;
+  for (const i of absent.iles) assert.ok(Math.hypot(i.x, i.z) + i.R < ringR);
   const angles = guestPositions(absent).map((p) => {
     assert.ok(Math.abs(Math.hypot(p.x, p.z) - ringR) < 1e-6, `guest at ${Math.hypot(p.x, p.z)}, ring ${ringR}`);
     return Math.atan2(p.z, p.x);

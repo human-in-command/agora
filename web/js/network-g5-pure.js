@@ -1090,17 +1090,6 @@ export function resolveCompassSlots(slots, gap = 0, defaultStart = 0) {
 }
 
 /**
- * The ring of the people of teams around `myCircleR`: `{ satR, rIn, orbitR }`, the radius of
- * their circles (up to `maxAgents` sessions in one), the inner edge of the team quarters and
- * the radius of the ring.
- */
-function teamRing(myCircleR, maxAgents = 0) {
-  const satR = Math.max(82, 72 + Math.min(4, maxAgents) * 10);
-  const rIn = myCircleR + 28;
-  return { satR, rIn, orbitR: Math.max(rIn + satR + 26, myCircleR * 1.55) };
-}
-
-/**
  * Pure perimeter layout for multi-person sharing (Team Quarters & Per-Person Satellite
  * Circles):
  * - My own islands stay inside `myCircleR`;
@@ -1136,7 +1125,9 @@ export function layoutB2Perimeter(myCircleR, sharing, extSessions = [], targets 
     if (k) extCountByOwner.set(k, (extCountByOwner.get(k) || 0) + 1);
   }
   const maxAgents = Math.max(0, ...extCountByOwner.values());
-  const { satR, rIn, orbitR: baseOrbitR } = teamRing(myCircleR, maxAgents);
+  const satR = Math.max(82, 72 + Math.min(4, maxAgents) * 10);
+  const rIn = myCircleR + 28;
+  const baseOrbitR = Math.max(rIn + satR + 26, myCircleR * 1.55);
 
   const sectorGap = 0.24;
   const topGap = 0.30;
@@ -1939,10 +1930,12 @@ export function layoutG5(entry, settings = G5) {
       posH.set(rg.id, { x: Math.cos(rg.center) * guestR, y: r.hautHumain, z: Math.sin(rg.center) * guestR });
     }
   } else {
-    // No team ring shown: guests take the place of teams, in the direction of their threads.
+    // No team ring shown: guests sit at the edge of the islands, where the team quarters would
+    // begin, in the direction of their threads. No further: the camera frames them, and the
+    // view must stay readable from afar.
     // The direction comes from the sessions, not from the threads: those shift with their
     // size, so with each message. Sorted: the order of the read does not move anyone.
-    const guestR = teamRing(myCircleR).orbitR;
+    const guestR = myCircleR + 28;
     const guestMinSep = Math.max(0.26, 2 * Math.asin(Math.min(0.5, 64 / guestR)));
     const threadById = new Map(threads.map((f) => [f.id, f]));
     const guestSlots = [...guests].sort((a, b) => cmp(a.id, b.id)).map((g) => {
