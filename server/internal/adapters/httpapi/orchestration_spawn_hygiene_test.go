@@ -589,7 +589,7 @@ func TestLot2DArbitrationFailoverAndSpawnHygienePG17(t *testing.T) {
 			t.Fatalf("insert switch handoff: %v", err)
 		}
 		act, err := workerRepo.CreateWorkerAction(ctx, domain.Action{
-			Type: domain.ActionTypeSessionSpawn, RequesterKind: "operator", RequesterHandle: "Agora",
+			Type: domain.ActionTypeSessionSpawn, TargetSessionID: &rootID, RequesterKind: "operator", RequesterHandle: "Agora",
 			State: domain.ActionStateRequested, RequestedAt: clk.now,
 		})
 		if err != nil {
