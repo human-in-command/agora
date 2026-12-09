@@ -604,7 +604,7 @@ function positionPopover(pop, host, anchor) {
 
 function renderCard(item, expanded, onToggle) {
   const card = h('button', {
-    class: `pl-card is-${item.state}${item.isFreeRequests ? ' is-free' : ''}${item.manualOnly ? ' is-manual' : item.backup ? ' is-backup' : ''}${item.suspended ? ' is-suspended' : ''}`,
+    class: `pl-card is-${item.state}${item.isFreeRequests ? ' is-free' : ''}${item.manualOnly ? ' is-manual' : item.backup ? ' is-backup' : ''}`,
     type: 'button',
     dataset: { provider: item.provider },
     title: cardTitle(item),
@@ -635,8 +635,6 @@ function renderCard(item, expanded, onToggle) {
       : null);
 
   card.append(top, bars, meta);
-  const sr = suspendedWord(item);
-  if (sr) card.append(sr);
   return card;
 }
 
@@ -649,7 +647,7 @@ function renderChip(item, expanded, onToggle) {
       : item.isFreeRequests ? tp('forfaits.free_tag') : null;
   const chipVal = item.isFreeRequests ? fmtFreeRequests(item.longest) : fmtPctTight(item.longestPct);
   return h('button', {
-    class: `pl-chip is-${chipState}${item.manualOnly ? ' is-manual' : item.backup ? ' is-backup' : ''}${item.suspended ? ' is-suspended' : ''}`,
+    class: `pl-chip is-${chipState}${item.manualOnly ? ' is-manual' : item.backup ? ' is-backup' : ''}`,
     type: 'button',
     dataset: { provider: item.provider },
     title: cardTitle(item),
@@ -660,27 +658,35 @@ function renderChip(item, expanded, onToggle) {
   h('span', { class: `pl-dot is-${chipState}`, 'aria-hidden': 'true' }),
   h('span', { class: 'pl-chip-name', text: item.name }),
   h('span', { class: 'pl-chip-pct', text: chipVal }),
-  extra ? h('span', { class: 'pl-chip-extra', text: extra }) : null,
-  suspendedWord(item));
-}
-
-/** Hidden word that puts "suspended" in the accessible name, not only in `title`. */
-function suspendedWord(item) {
-  return item.suspended ? h('span', { class: 'pl-sr', text: ` — ${tp('forfaits.suspended_tag')}` }) : null;
+  extra ? h('span', { class: 'pl-chip-extra', text: extra }) : null);
 }
 
 /**
- * A suspended provider with no quota window: its name alone, struck through, so that it
- * stays visible in the header on every screen.
+ * A suspended provider, folded (chip) or unfolded (card): greyed out, its name alone under a
+ * single neutral line, with no state color, percentage nor reset — the tooltip and the detail
+ * popover keep them. A hidden word puts "suspended" in the accessible name. With no quota
+ * window there is no detail to open: a plain label instead of a button.
  */
-function renderBareSuspended(item) {
-  return h('span', {
-    class: 'pl-chip pl-bare is-suspended',
-    title: tp('forfaits.suspended_tip'),
+function renderSuspended(item, expanded, onToggle) {
+  const label = [
+    folded ? h('span', { class: 'pl-dot is-suspended', 'aria-hidden': 'true' }) : null,
+    h('span', { class: folded ? 'pl-chip-name' : 'pl-name', text: item.name }),
+    h('span', { class: 'pl-sr', text: ` — ${tp('forfaits.suspended_tag')}` }),
+  ];
+  const cls = `${folded ? 'pl-chip' : 'pl-card'} is-suspended`;
+  if (item.bare) {
+    return h('span', { class: `${cls} pl-bare`, title: tp('forfaits.suspended_tip'),
+      dataset: { provider: item.provider } }, ...label);
+  }
+  return h('button', {
+    class: cls,
+    type: 'button',
     dataset: { provider: item.provider },
-  },
-  h('span', { class: 'pl-chip-name', text: item.name }),
-  suspendedWord(item));
+    title: cardTitle(item),
+    'aria-haspopup': 'dialog',
+    'aria-expanded': expanded ? 'true' : 'false',
+    onclick: onToggle,
+  }, ...label);
 }
 
 // -- the intelligence levels of the arbitration ---------------------------------------------
@@ -817,16 +823,12 @@ function renderRibbon(el, ordered, nowMs) {
   const hasNonManual = ordered.some((i) => !i.manualOnly);
 
   for (const item of ordered) {
-    if (item.bare) {
-      track.appendChild(renderBareSuspended(item));
-      continue;
-    }
-    if (!item.manualOnly && item.backup && hasPrimary && !separatedBackup) {
+    if (!item.suspended && !item.manualOnly && item.backup && hasPrimary && !separatedBackup) {
       separatedBackup = true;
       track.appendChild(h('div', { class: 'pl-sep', 'aria-hidden': 'true' }));
       track.appendChild(h('span', { class: 'pl-group-tag', text: tp('forfaits.backup_tag') }));
     }
-    if (item.manualOnly && hasNonManual && !separatedManual) {
+    if (!item.suspended && item.manualOnly && hasNonManual && !separatedManual) {
       separatedManual = true;
       track.appendChild(h('div', { class: 'pl-sep', 'aria-hidden': 'true' }));
       track.appendChild(h('span', { class: 'pl-group-tag', text: tp('forfaits.manual_tag') }));
@@ -838,7 +840,8 @@ function renderRibbon(el, ordered, nowMs) {
       levelsOpen = false;
       if (lastDraw) lastDraw();
     };
-    const node = folded ? renderChip(item, expanded, onToggle) : renderCard(item, expanded, onToggle);
+    const node = item.suspended ? renderSuspended(item, expanded, onToggle)
+      : folded ? renderChip(item, expanded, onToggle) : renderCard(item, expanded, onToggle);
     if (expanded) {
       activeAnchor = node;
       activeItem = item;
