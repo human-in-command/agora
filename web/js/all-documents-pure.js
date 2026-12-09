@@ -119,7 +119,9 @@ export function matchesContentType(item, contentType) {
 }
 
 export function isDraftDocument(item) {
-  return !!(item && (item.deck_state === 'draft' || item.doc_state === 'draft' || item.state === 'draft'));
+  if (!item || !(item.deck_state === 'draft' || item.doc_state === 'draft' || item.state === 'draft')) return false;
+  // a deck back in draft for a later round was delivered before: it stays listed (#130)
+  return !(Number(item.round) > 1);
 }
 
 export function isAgentNote(item) {

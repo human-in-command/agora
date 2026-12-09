@@ -473,7 +473,8 @@ func (rt *Router) loadDeckInboxItems(
 	args := []any{userID}
 	whereParts := []string{
 		"t.state <> 'archived'",
-		"COALESCE(NULLIF(d.state, ''), 'published') <> 'draft'",
+		// only a first draft is left out: a deck revised in a later round stays listed (#130)
+		"NOT (COALESCE(NULLIF(d.state, ''), 'published') = 'draft' AND COALESCE(d.round, 1) <= 1)",
 		visibleThreadSQL,
 	}
 	selectPrefix := "SELECT DISTINCT ON (d.id)"
@@ -618,6 +619,10 @@ func (rt *Router) loadDeckInboxItems(
 	items := make([]deckInboxItem, 0, len(deckRows))
 	for _, r := range deckRows {
 		news := newsByDeck[r.ID]
+		if r.DeckState == "draft" {
+			// the round being revised is not news until its author marks it ready (#130)
+			news = deckNews{}
+		}
 		state, comment := computeDeckState(r, news, now)
 		resuming := state == "filed" && r.WaitingAgent && r.ArchivedAt == nil && r.ThreadState == "open"
 		items = append(items, deckInboxItem{

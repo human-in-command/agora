@@ -1898,7 +1898,7 @@ func (rt *Router) handleListDecks(w http.ResponseWriter, r *http.Request) {
 	if !includeDrafts {
 		filtered := make([]domain.Deck, 0, len(list))
 		for _, dk := range list {
-			if dk.State == "draft" {
+			if domain.DeckHiddenAsDraft(dk.State, dk.Round) {
 				continue
 			}
 			filtered = append(filtered, dk)
