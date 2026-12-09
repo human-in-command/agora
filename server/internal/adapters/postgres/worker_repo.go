@@ -2057,6 +2057,12 @@ func (r *WorkerRepo) PurgeOldRecords(
 		counts.WriteRefusals += tag.RowsAffected()
 	}
 
+	tag, err = q.Exec(ctx, `DELETE FROM command_usage WHERE day < $1::date`, authCutoff.UTC())
+	if err != nil {
+		return counts, fmt.Errorf("purge command_usage by age: %w", err)
+	}
+	counts.CommandUsage = tag.RowsAffected()
+
 	return counts, nil
 }
 
