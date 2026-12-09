@@ -274,6 +274,8 @@ func (s *SessionService) DeclareSession(ctx context.Context, actor domain.Actor,
 				CWD:        cleanCWD,
 				RepoRemote: cleanRemote,
 				RepoRoot:   cleanRoot,
+				// Its welcome sheet is current: nothing to announce.
+				NewsThrough: domain.LatestAgentNewsID(),
 			})
 			if err == nil {
 				break

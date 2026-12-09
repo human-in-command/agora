@@ -87,5 +87,6 @@ func (rt *Router) handleSessionWelcome(w http.ResponseWriter, r *http.Request) {
 		"inbox_pending":           sheet.Data.InboxPending,
 		"waiting":                 sheet.Data.Waiting,
 		"question_human":          sheet.Data.QuestionHuman,
+		"news":                    sheet.Data.News,
 	})
 }

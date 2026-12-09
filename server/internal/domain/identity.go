@@ -212,6 +212,8 @@ type Session struct {
 	CWD           string
 	RepoRemote    string
 	RepoRoot      string
+	// NewsThrough is the last announcement a new session is born with (AgentNews).
+	NewsThrough int
 }
 
 // SessionDetail joins a Session with its parent Agent and Machine metadata.

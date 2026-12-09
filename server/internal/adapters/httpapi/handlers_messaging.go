@@ -749,7 +749,7 @@ func (rt *Router) handlePostMessage(w http.ResponseWriter, r *http.Request) {
 	resp := map[string]any{
 		"message":           msgJSON,
 		"recipients_status": rt.recipientsStatusToJSONForViewer(r.Context(), msg.RecipientsStatus, actor.UserID),
-		"reminders":         conductRemindersToJSON(msg.Reminders),
+		"reminders":         conductRemindersToJSON(rt.withAgentNews(r, actor, msg.Reminders)),
 		"pending_delivery":  pendingDelivery,
 	}
 	if msg.PendingDeliveryTotal > 0 {
@@ -823,6 +823,19 @@ func (rt *Router) recipientsStatusToJSONForViewer(ctx context.Context, list []do
 		})
 	}
 	return out
+}
+
+// withAgentNews adds the announcements the writing session has not received yet to
+// its reminders. The message is already posted: a failure here is only logged.
+func (rt *Router) withAgentNews(r *http.Request, actor domain.Actor, reminders []domain.ConductReminder) []domain.ConductReminder {
+	if rt.deps.Sessions == nil {
+		return reminders
+	}
+	news, err := rt.deps.Sessions.ClaimAgentNews(r.Context(), actor)
+	if err != nil && rt.deps.Logger != nil {
+		rt.deps.Logger.Warn("agent news not delivered", slog.Any("error", err))
+	}
+	return domain.WithAgentNews(reminders, news)
 }
 
 func conductRemindersToJSON(list []domain.ConductReminder) []map[string]any {
@@ -931,7 +944,7 @@ func (rt *Router) handleCreateRequest(w http.ResponseWriter, r *http.Request) {
 	WriteJSON(w, http.StatusCreated, map[string]any{
 		"message":           rt.singleMessageToJSONForViewer(r.Context(), msg, actor),
 		"recipients_status": rt.recipientsStatusToJSONForViewer(r.Context(), msg.RecipientsStatus, actor.UserID),
-		"reminders":         conductRemindersToJSON(msg.Reminders),
+		"reminders":         conductRemindersToJSON(rt.withAgentNews(r, actor, msg.Reminders)),
 	})
 }
 

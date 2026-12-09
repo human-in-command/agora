@@ -402,6 +402,7 @@ type WelcomeData struct {
 	InboxPending          int                `json:"inbox_pending"`
 	Waiting               WelcomeWaiting     `json:"waiting"`
 	QuestionHuman         WelcomeAskHuman    `json:"question_human"`
+	News                  []string           `json:"news"`
 }
 
 // FilterWelcomeGaps normalizes and filters installation gaps for a session's birth kind.
@@ -868,6 +869,9 @@ func renderWelcomeSheetBounded(d WelcomeData, now time.Time, bound int) string {
 	if len(d.BaseRules) > 0 {
 		lines = append(lines, WelcomeBaseLine(d.BaseRules))
 	}
+
+	// Announcements this session has not received yet (#44)
+	lines = append(lines, renderWelcomeNews(d.News)...)
 
 	// 4. Tool capability gaps (_gaps)
 	lines = append(lines, renderWelcomeGaps(d.Gaps)...)
