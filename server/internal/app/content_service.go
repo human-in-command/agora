@@ -189,6 +189,7 @@ type AddBlockInput struct {
 	AttachmentID *int64
 	Caption      string
 	Choices      []domain.DeckChoice
+	Beside       bool // beside the panel before it, below otherwise
 	After        *int64
 	Confirm      bool
 }
@@ -1058,6 +1059,11 @@ func (s *ContentService) AddBlock(ctx context.Context, actor domain.Actor, threa
 	if ref != nil {
 		return domain.Block{}, ref
 	}
+	if in.Beside {
+		if ref := domain.CheckBesideType(blockType); ref != nil {
+			return domain.Block{}, ref
+		}
+	}
 
 	now := s.clock.Now().UTC()
 	var created domain.Block
@@ -1075,6 +1081,11 @@ func (s *ContentService) AddBlock(ctx context.Context, actor domain.Actor, threa
 		}
 		if err := s.checkDeckEditableInThreadTx(txCtx, actor, threadID, deckID, false); err != nil {
 			return err
+		}
+		if in.Beside {
+			if ref := domain.CheckBeside(domain.BlocksBeforeInsertion(deck.Blocks, in.After)); ref != nil {
+				return ref
+			}
 		}
 		blockRound := deck.Round
 		if blockRound <= 0 {
@@ -1129,6 +1140,7 @@ func (s *ContentService) AddBlock(ctx context.Context, actor domain.Actor, threa
 		b, err := s.repo.CreateBlock(txCtx, domain.Block{
 			Status:         domain.UndecidedBlockStatus(choices),
 			Choices:        choices,
+			Beside:         &in.Beside,
 			DeckID:         deckID,
 			ThreadID:       deck.OriginThreadID,
 			Position:       targetPos,

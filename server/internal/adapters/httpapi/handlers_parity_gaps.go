@@ -617,16 +617,18 @@ func (rt *Router) handlePatchBlock(w http.ResponseWriter, r *http.Request) {
 		Caption    *string            `json:"caption"`
 		Attachment *int64             `json:"attachment"`
 		Choices    *[]json.RawMessage `json:"choices"` // an empty array removes them
+		Beside     *bool              `json:"beside"`
 	}
 	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	if body.Content == nil && body.Caption == nil && body.Attachment == nil && body.Choices == nil {
+	sameBlock := body.Content == nil && body.Caption == nil && body.Attachment == nil && body.Choices == nil
+	if sameBlock && body.Beside == nil {
 		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
 			apiv3.CodeInvalidField,
-			"Provide 'content', 'caption', 'attachment' or 'choices' to edit a block.",
-			"Supply the updated text content, caption, attachment ID or choices.",
+			"Provide 'content', 'caption', 'attachment', 'choices' or 'beside' to edit a block.",
+			"Supply the updated text content, caption, attachment ID, choices or place.",
 		))
 		return
 	}
@@ -786,6 +788,26 @@ func (rt *Router) handlePatchBlock(w http.ResponseWriter, r *http.Request) {
 			"current_by":      currentBy,
 			"current_at":      blkUpdatedAt.UTC().Format(time.RFC3339Nano),
 		}))
+		return
+	}
+	if body.Beside != nil {
+		if err := rt.placeBlock(r.Context(), tx, actor, threadID, deckID, blockID, blkType, *body.Beside); err != nil {
+			WriteError(w, r, rt.deps.Logger, err)
+			return
+		}
+	}
+	if sameBlock {
+		// Only its place changes: neither its version, nor the verdict it received.
+		if err := tx.Commit(r.Context()); err != nil {
+			WriteError(w, r, rt.deps.Logger, fmt.Errorf("commit block place tx: %w", err))
+			return
+		}
+		blk, err := rt.loadBlockJSON(r.Context(), actor, threadID, blockID)
+		if err != nil {
+			WriteError(w, r, rt.deps.Logger, err)
+			return
+		}
+		WriteJSON(w, http.StatusOK, blk)
 		return
 	}
 	newContent := blkContent
@@ -962,6 +984,26 @@ func (rt *Router) handlePatchBlock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	WriteJSON(w, http.StatusOK, blk)
+}
+
+// placeBlock puts a block beside the panel before it, or below it.
+func (rt *Router) placeBlock(ctx context.Context, tx pgx.Tx, actor domain.Actor, threadID, deckID, blockID int64, blockType string, beside bool) error {
+	if beside {
+		if ref := domain.CheckBesideType(blockType); ref != nil {
+			return ref
+		}
+		deck, err := rt.deps.Content.GetDeck(ctx, actor, threadID, deckID, false)
+		if err != nil {
+			return err
+		}
+		if ref := domain.CheckBeside(domain.BlocksBefore(deck.Blocks, blockID)); ref != nil {
+			return ref
+		}
+	}
+	if _, err := tx.Exec(ctx, `UPDATE blocks SET beside = $1 WHERE id = $2`, beside, blockID); err != nil {
+		return fmt.Errorf("place block %d: %w", blockID, err)
+	}
+	return nil
 }
 
 // --- 4. Attachment archive & restore ---

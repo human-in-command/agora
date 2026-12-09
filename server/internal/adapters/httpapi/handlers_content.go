@@ -2641,6 +2641,7 @@ func (rt *Router) handleAddBlock(w http.ResponseWriter, r *http.Request) {
 		Attachment *int64            `json:"attachment"`
 		Caption    string            `json:"caption"`
 		Choices    []json.RawMessage `json:"choices"`
+		Beside     bool              `json:"beside"`
 		After      *int64            `json:"after"`
 		Confirm    bool              `json:"confirm"`
 	}
@@ -2659,6 +2660,7 @@ func (rt *Router) handleAddBlock(w http.ResponseWriter, r *http.Request) {
 		AttachmentID: body.Attachment,
 		Caption:      body.Caption,
 		Choices:      choices,
+		Beside:       body.Beside,
 		After:        body.After,
 		Confirm:      body.Confirm,
 	})
@@ -4250,6 +4252,7 @@ func deckToJSON(d domain.Deck, includeBlocks bool) map[string]any {
 		"title":                     d.Title,
 		"nature":                    d.Nature,
 		"choices":                   deckChoicesToJSON(domain.DeckChoicesOf(d.Blocks)),
+		"laid_out":                  domain.DeckLaidOut(d.Blocks),
 		"audience":                  d.Audience,
 		"state":                     state,
 		"round":                     round,
@@ -4383,7 +4386,8 @@ func blockToJSON(b domain.Block) map[string]any {
 		"section":        b.SectionID,
 		"status":         status,
 		"choices":        deckChoicesToJSON(b.Choices),
-		"heading_only":   len(b.Choices) == 0 && domain.IsBlockHeader(b.Type, b.Content),
+		"heading_only":   domain.HeadingOnly(b),
+		"beside":         b.Beside,
 		"version":        b.Version,
 		"author":         actorIdentityToJSON(b.Author),
 		"owner":          actorIdentityToJSON(owner),
@@ -5472,6 +5476,7 @@ func (rt *Router) loadBlockJSON(ctx context.Context, actor domain.Actor, threadI
 		}
 		b.Author = detail.Author
 		b.Choices = detail.Choices
+		b.Beside = detail.Beside
 		b.SectionID = detail.SectionID
 		b.Remarks = detail.Remarks
 		b.OpenProposals = detail.OpenProposals
@@ -6793,6 +6798,18 @@ func (rt *Router) handleDepositDeckFile(w http.ResponseWriter, r *http.Request) 
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("encode block choices: %w", err))
 		return
 	}
+	afterPtr, err := queryInsertAfter(r)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	beside := r.URL.Query().Get("beside") == "true"
+	if beside {
+		if ref := domain.CheckBeside(domain.BlocksBeforeInsertion(deck.Blocks, afterPtr)); ref != nil {
+			WriteError(w, r, rt.deps.Logger, ref)
+			return
+		}
+	}
 
 	uploadIn, err := extractAttachmentUpload(w, r)
 	if err != nil {
@@ -6814,15 +6831,6 @@ func (rt *Router) handleDepositDeckFile(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 		captionPtr = &rawCap
-	}
-	var afterPtr *int64
-	if rawAfter := strings.TrimSpace(r.URL.Query().Get("after")); rawAfter != "" {
-		v, pErr := strconv.ParseInt(rawAfter, 10, 64)
-		if pErr != nil || v < 0 {
-			WriteError(w, r, rt.deps.Logger, domain.InvalidInput(apiv3.CodeInvalidField, "Invalid 'after' block ID.", "Provide a non-negative integer."))
-			return
-		}
-		afterPtr = &v
 	}
 
 	now := rt.deps.Clock.Now().UTC()
@@ -6899,11 +6907,11 @@ func (rt *Router) handleDepositDeckFile(w http.ResponseWriter, r *http.Request) 
 	if err := tx.QueryRow(r.Context(), `
 		INSERT INTO blocks (
 			deck_id, thread_id, position, round, type, attachment_id, caption, status, version,
-			created_by, created_session, created_at, owner_agent, updated_by, updated_session, updated_at, choices
+			created_by, created_session, created_at, owner_agent, updated_by, updated_session, updated_at, choices, beside
 		)
-		VALUES ($1, $2, $3, $4, 'attachment', $5, $6, $7, 1, $8, $9, $10, $8, $8, $9, $10, $11)
+		VALUES ($1, $2, $3, $4, 'attachment', $5, $6, $7, 1, $8, $9, $10, $8, $8, $9, $10, $11, $12)
 		RETURNING id
-	`, deckID, originThreadID, pos, deckRound, att.ID, captionPtr, status, actorAgentID, actorSessionID, now, storedChoices).Scan(&blockID); err != nil {
+	`, deckID, originThreadID, pos, deckRound, att.ID, captionPtr, status, actorAgentID, actorSessionID, now, storedChoices, beside).Scan(&blockID); err != nil {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("insert attachment block: %w", err))
 		return
 	}
@@ -6959,6 +6967,20 @@ func (rt *Router) handleDepositDeckFile(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 	WriteJSON(w, http.StatusCreated, resp)
+}
+
+// queryInsertAfter reads the `after` query parameter of a file deposit: the block the new
+// one follows, 0 for the top, nil for the end.
+func queryInsertAfter(r *http.Request) (*int64, error) {
+	raw := strings.TrimSpace(r.URL.Query().Get("after"))
+	if raw == "" {
+		return nil, nil
+	}
+	v, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || v < 0 {
+		return nil, domain.InvalidInput(apiv3.CodeInvalidField, "Invalid 'after' block ID.", "Provide a non-negative integer.")
+	}
+	return &v, nil
 }
 
 // queryBlockChoices reads the `choices` query parameter of a file deposit: the same

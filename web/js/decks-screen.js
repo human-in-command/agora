@@ -118,7 +118,7 @@ import { ACK_MS, afterForSection, filterBanner, summary, currentBlock, readBlock
   sendClears, isHeader, isSection, isLiveSection, isTouch, filtersOf, usefulFilters, stackBottom, doneForm, focusAfterDecision, mergeConflict,
   keptBeforeFilter, swiped, readingGroups, filterId, documentImages, CAPTION_MAX, addLabel, summaryLabel, accountLabel,
   positionLabel, chipLabel, remarksLabel, statusLabel, onBlockLabel, readingLine, readingMeta, progression, leaveQuestion,
-  choiceShortcut, fileable, rows as rowList, imageRank, refusalBeforeDeposit, depositRefusal, filingRefusal, remarkList, replaceBlock, mergeBlockUpdate, mergeBlockRemark, keptRenders,
+  choiceShortcut, fileable, rows as rowList, laidOutRows, imageRank, refusalBeforeDeposit, depositRefusal, filingRefusal, remarkList, replaceBlock, mergeBlockUpdate, mergeBlockRemark, keptRenders,
   leftToReview, visitOnOpen, sections, blockSign, clickStatus, nextAfter, SECTION_TITLE_MAX, cardTitle, headerTitle, readingTitle, keyStroke,
   onlyNew, filteredView, phoneView, neighbor, fileOf, classifyDeckAttachment } from './decks-pure.js';
 import { tn, tp } from './i18n-pure.js';
@@ -564,7 +564,9 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
   // Single unified view: no Page / Board / Grid switch on desktop.
   const modeDoc = () => 'planche';
   const reading = () => false;
-  const boardCols = () => (state.imgSize === 's' ? 3 : state.imgSize === 'l' ? 1 : 2);
+  /** The agent placed the panels itself: nothing is arranged, no size to pick. */
+  const laidOut = () => !!(state.doc && state.doc.laid_out);
+  const boardCols = () => laidOut() ? 1 : (state.imgSize === 's' ? 3 : state.imgSize === 'l' ? 1 : 2);
   // "assemblage" or "document", and their articles
   const words = () => wordsOf(state.doc);
   /** The names set at mount, before the document is read. */
@@ -1276,9 +1278,9 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
   }
 
   function fingerprint() {
-    return [threadState || '', isPastRound() ? 1 : 0, state.filtre, state.depuisRetour ? 1 : 0, modeDoc(), boardCols(), state.masquerDiff ? 1 : 0, [...state.saisieCarte].join('.'), choice().map((c) => c.cle).join(','), state.archives, state.doc && state.doc.archived_at ? 1 : 0, state.courant, state.garde, state.entete, state.cible, state.mode, state.fin, state.plusTard.size, state.menuBloc, [...state.remOuvertes].join('.'),
+    return [threadState || '', isPastRound() ? 1 : 0, state.filtre, state.depuisRetour ? 1 : 0, modeDoc(), boardCols(), laidOut() ? 1 : 0, state.masquerDiff ? 1 : 0, [...state.saisieCarte].join('.'), choice().map((c) => c.cle).join(','), state.archives, state.doc && state.doc.archived_at ? 1 : 0, state.courant, state.garde, state.entete, state.cible, state.mode, state.fin, state.plusTard.size, state.menuBloc, [...state.remOuvertes].join('.'),
       (state.remarques || []).map((r) => `${r.id}${r.resolved_at ? 'r' : ''}`).join(','), state.remErreur ? 1 : 0, ...state.blocs.map((b) =>
-      `${b.id}:${b.version}:${b.status}:${b.previous_verdict ? b.previous_verdict.version : ''}:${b.archived ? 1 : 0}:${(b.remarks || []).length}:${state.notes.get(b.id) || ''}:${state.envoi.has(b.id) ? 1 : 0}:${brs.a(b.id) ? 1 : 0}:${openOnesOf(b).join('.')}`)].join('|');
+      `${b.id}:${b.version}:${b.beside ? 1 : 0}:${b.status}:${b.previous_verdict ? b.previous_verdict.version : ''}:${b.archived ? 1 : 0}:${(b.remarks || []).length}:${state.notes.get(b.id) || ''}:${state.envoi.has(b.id) ? 1 : 0}:${brs.a(b.id) ? 1 : 0}:${openOnesOf(b).join('.')}`)].join('|');
   }
 
   // -- focus: each element a rendering recreates carries a key (`data-f`); the element that
@@ -1385,7 +1387,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
       .filter(Boolean).join(' · ');
     for (const x of [toggle, mToggle, colsBar]) x.hidden = true;
     const hasImages = (state.blocs || []).some((b) => b && b.type === 'attachment');
-    sizeBar.hidden = !hasImages || state.mode !== 'bureau';
+    sizeBar.hidden = laidOut() || !hasImages || state.mode !== 'bureau';
     bDiff.hidden = !(vmax > 1);
     bDiff.classList.toggle('on', !state.masquerDiff);
     if (isNatureReading()) { seg.hidden = true; return; }
@@ -2584,8 +2586,12 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
       center.appendChild(h('div', { class: 'trv-filters-bar' }, seg));
     }
     for (const ban of [banner(v), draftBanner(v)]) if (ban) center.appendChild(ban);
+    // a row of panels anywhere widens every chapter: their edges stay in line
+    const rowsOf = new Map(laidOut() ? v.sections.map((s) => [s, laidOutRows(s.blocs, state.blocs)]) : []);
+    const wide = [...rowsOf.values()].flat().some((r) => r.length > 1) ? 2 : cols;
     for (const s of v.sections) {
-      const sec = h('section', { class: `trv-section${s.entete && isSection(s.entete) ? ' section' : ''}${cols > 1 ? ` cols-${cols}` : ''}` });
+      const placed = rowsOf.get(s);
+      const sec = h('section', { class: `trv-section${s.entete && isSection(s.entete) ? ' section' : ''}${wide > 1 ? ` cols-${wide}` : ''}` });
       if (s.entete) sec.appendChild(header(s.entete, s));
       const isImageBlock = (b) => !!(b && b.type === 'attachment' && b.attachment && classifyDeckAttachment(b.attachment) === 'image');
       const hasImages = (s.blocs || []).some(isImageBlock);
@@ -2604,8 +2610,9 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
           }));
         sec.appendChild(tiles);
       } else {
-        for (const r of rowList(s.blocs, 1)) {
-          sec.appendChild(h('div', { class: 'trv-row' }, r.map((b) => (isSection(b) ? header(b) : card(b, false)))));
+        for (const r of placed || rowList(s.blocs, 1)) {
+          sec.appendChild(h('div', { class: `trv-row${r.length > 1 ? ` side n${Math.min(r.length, 3)}` : ''}` },
+            r.map((b) => (isSection(b) ? header(b) : card(b, r.length > 1)))));
         }
       }
       center.appendChild(sec);

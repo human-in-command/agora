@@ -417,6 +417,32 @@ export function rows(blocks, columns = 1) {
 }
 
 /**
+ * The rows of a deck its agent laid out: a panel goes below the one before it, or beside
+ * it (`beside`). `blocks`, the shown ones of a section; `all`, every block of the deck: a
+ * panel a filter hides still separates its neighbors.
+ */
+export function laidOutRows(blocks, all) {
+  const row = new Map();
+  let n = 0;
+  let open = false; // a panel above, in this chapter, to stand beside
+  for (const b of all || []) {
+    if (b.archived) continue;
+    if (!b.beside || !open || isHeader(b)) n += 1;
+    open = !isHeader(b);
+    row.set(b.id, n);
+  }
+  const out = [];
+  let last = null;
+  for (const b of blocks || []) {
+    const r = row.get(b.id);
+    if (out.length && r !== undefined && r === last) out[out.length - 1].push(b);
+    else out.push([b]);
+    last = r;
+  }
+  return out;
+}
+
+/**
  * The greatest current version among the live blocks of the document (at least 1).
  */
 export function maxDocumentVersion(blocks) {
