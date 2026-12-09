@@ -504,7 +504,8 @@ func TestDeckUIActionsIntegration(t *testing.T) {
 		t.Fatalf("expected EventBus wakeup on machine_%d, got channels=%v", machineID, bus.channels)
 	}
 
-	// Subsequent GET /decks/{id} must return doc.feedback and filed human_state.
+	// Subsequent GET /decks/{id} must return doc.feedback and an open human_state:
+	// sending feedback no longer files the deck (#123).
 	recGetDeck := call(http.MethodGet, fmt.Sprintf("/api/v3/threads/%d/decks/%d", threadID, deckID), opActor, nil)
 	if recGetDeck.Code != http.StatusOK {
 		t.Fatalf("GET deck after feedback: status=%d body=%s", recGetDeck.Code, recGetDeck.Body.String())
@@ -516,8 +517,8 @@ func TestDeckUIActionsIntegration(t *testing.T) {
 		t.Fatalf("expected doc.feedback metadata after feedback send, got %v", getDeckResp["feedback"])
 	}
 	hs := getDeckResp["human_state"].(map[string]any)
-	if hs["state"] != "filed" || hs["comment"] != "decided" {
-		t.Fatalf("expected filed/decided human_state, got %v", hs)
+	if hs["state"] != "open" || hs["filed_at"] != nil {
+		t.Fatalf("expected open human_state after send, got %v", hs)
 	}
 
 	// 4. Validate action resolves open human remarks.
