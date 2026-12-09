@@ -663,13 +663,12 @@ function renderChip(item, expanded, onToggle) {
 
 /**
  * A suspended provider, folded (chip) or unfolded (card): greyed out, its name alone under a
- * single neutral line, with no state color, percentage nor reset — the tooltip and the detail
+ * single neutral line, with no status dot, percentage nor reset — the tooltip and the detail
  * popover keep them. A hidden word puts "suspended" in the accessible name. With no quota
  * window there is no detail to open: a plain label instead of a button.
  */
 function renderSuspended(item, expanded, onToggle) {
   const label = [
-    folded ? h('span', { class: 'pl-dot is-suspended', 'aria-hidden': 'true' }) : null,
     h('span', { class: folded ? 'pl-chip-name' : 'pl-name', text: item.name }),
     h('span', { class: 'pl-sr', text: ` — ${tp('forfaits.suspended_tag')}` }),
   ];

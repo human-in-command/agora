@@ -369,7 +369,7 @@ header.top .plans.pl-host.is-folded {
 .pl-card.is-suspended::after {
   content: '';
   position: absolute;
-  inset: 50% 0 auto;
+  inset: calc(50% - 1px) 5px auto; /* clear of the edges, through the middle of the letters */
   border-top: 1px solid var(--faint);
   pointer-events: none;
 }
@@ -398,8 +398,7 @@ header.top .plans.pl-host.is-folded {
 .pl-dot.is-warn { background: var(--warn-strong); }
 .pl-dot.is-crit,
 .pl-dot.is-blocked { background: var(--bad); }
-.pl-dot.is-stale,
-.pl-dot.is-suspended { background: var(--faint); }
+.pl-dot.is-stale { background: var(--faint); }
 
 .pl-chip-name {
   font-size: 12.5px;
