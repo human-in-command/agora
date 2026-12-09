@@ -120,19 +120,19 @@ func (r *SessionRepo) CreateSession(ctx context.Context, s domain.Session) (doma
 		INSERT INTO sessions (
 			agent_id, code, role, session_key, adapter, wake_mode,
 			started_at, last_seen_at, inbox_msg_cursor, inbox_bc_cursor,
-			pid, cwd, repo_remote, repo_root
+			pid, cwd, repo_remote, repo_root, news_through
 		)
 		VALUES (
 			$1, $2, $3, $4, $5, $6, $7, $7,
 			COALESCE((SELECT max(id) FROM messages), 0),
 			COALESCE((SELECT max(id) FROM breadcrumbs), 0),
-			$8, $9, $10, $11
+			$8, $9, $10, $11, $12
 		)
 		RETURNING id, agent_id, code, role, session_key, adapter, wake_mode,
 		          started_at, last_seen_at, ended_at, end_reason, relaunch_state,
 		          pid, cwd, repo_remote, repo_root
 	`, s.AgentID, s.Code, roleParam, keyParam, s.Adapter, wakeMode,
-		s.StartedAt, s.PID, cwdParam, remoteParam, rootParam).Scan(
+		s.StartedAt, s.PID, cwdParam, remoteParam, rootParam, s.NewsThrough).Scan(
 		&out.ID, &out.AgentID, &out.Code, &role, &sessKey, &out.Adapter, &out.WakeMode,
 		&out.StartedAt, &out.LastSeenAt, &out.EndedAt, &endRsn, &out.RelaunchState,
 		&out.PID, &cwd, &remote, &repoRoot,

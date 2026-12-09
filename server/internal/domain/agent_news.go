@@ -1,0 +1,69 @@
+package domain
+
+// ConductRuleNews tags an announcement carried by the reminders of a write.
+// It is not a conduct rule: it never competes with one nor gets recorded.
+const ConductRuleNews = "news"
+
+// AgentNewsLineMax bounds one announcement, in characters.
+const AgentNewsLineMax = 300
+
+// AgentNews is one change an agent must know to keep using Agora correctly.
+type AgentNews struct {
+	ID   int
+	Line string
+}
+
+// agentNews is append-only, IDs 1, 2, 3…: sessions.news_through stores the last
+// ID a session received, so an entry is never removed, reordered nor renumbered.
+// Add one only when agents must act differently (a command, an option, a rule, a
+// refusal), worded for an agent; say so in the line when it needs a newer
+// connector. A fix that changes nothing for agents adds none.
+var agentNews = []AgentNews{
+	{1, "agora spawn and agora handoff: --level is now refused with --tool or --model. Give --level alone and Agora picks the tool and model, or name --tool / --model without --level."},
+}
+
+// AgentNewsCatalog returns a copy of every announcement, oldest first.
+func AgentNewsCatalog() []AgentNews {
+	return append([]AgentNews(nil), agentNews...)
+}
+
+// LatestAgentNewsID returns the ID of the newest announcement (0 when none).
+func LatestAgentNewsID() int {
+	if len(agentNews) == 0 {
+		return 0
+	}
+	return agentNews[len(agentNews)-1].ID
+}
+
+// AgentNewsAfter returns the announcements of catalog newer than through, the
+// last ID already received, oldest first.
+func AgentNewsAfter(catalog []AgentNews, through int) []AgentNews {
+	var out []AgentNews
+	for _, n := range catalog {
+		if n.ID > through {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// WithAgentNews appends the announcements to the reminders of a write, after the
+// conduct reminder selected for it.
+func WithAgentNews(reminders []ConductReminder, news []AgentNews) []ConductReminder {
+	out := append([]ConductReminder{}, reminders...)
+	for _, n := range news {
+		out = append(out, ConductReminder{Rule: ConductRuleNews, Line: n.Line})
+	}
+	return out
+}
+
+func renderWelcomeNews(news []string) []string {
+	if len(news) == 0 {
+		return nil
+	}
+	lines := []string{"What's new since your session started:"}
+	for _, n := range news {
+		lines = append(lines, "  - "+n)
+	}
+	return lines
+}

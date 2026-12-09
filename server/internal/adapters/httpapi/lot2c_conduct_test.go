@@ -308,4 +308,73 @@ func TestConductRemindersQuestionPreflightsReactionAndRecipientsStatus(t *testin
 			t.Fatalf("reaction breadcrumb missing excerpt: %q", bcLine)
 		}
 	})
+
+	t.Run("agent news reach an open session once, after its conduct reminder", func(t *testing.T) {
+		th := client.mustJSON(http.MethodPost, "/api/v3/threads", opHeaders, map[string]any{
+			"subject":      "News delivery",
+			"goal":         "Verify that announcements reach each session once",
+			"participants": []string{"worker@workstation#" + s1["code"].(string)},
+		}, http.StatusCreated)
+		post := func(headers map[string]string, content string) []string {
+			t.Helper()
+			clk.Advance(time.Hour)
+			resp := client.mustJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/messages", int64(th["id"].(float64))), headers,
+				map[string]any{"content": content}, http.StatusCreated)
+			var rules []string
+			for _, raw := range resp["reminders"].([]any) {
+				rules = append(rules, raw.(map[string]any)["rule"].(string))
+			}
+			return rules
+		}
+		countNews := func(rules []string) (n int) {
+			for _, r := range rules {
+				if r == domain.ConductRuleNews {
+					n++
+				}
+			}
+			return n
+		}
+		markUnread := func() {
+			t.Helper()
+			if _, err := pool.Exec(ctx, `UPDATE sessions SET news_through = 0 WHERE code = $1`, s1["code"].(string)); err != nil {
+				t.Fatalf("reset news_through: %v", err)
+			}
+		}
+		welcome := func() string {
+			t.Helper()
+			sheet := client.mustJSON(http.MethodGet, fmt.Sprintf("/api/v3/sessions/%d/welcome?access=command", int64(s1["session_id"].(float64))), s1Headers, nil, http.StatusOK)
+			return sheet["text"].(string)
+		}
+		all := len(domain.AgentNewsCatalog())
+
+		// Declared after the announcements shipped: nothing to announce.
+		if n := countNews(post(s1Headers, "Born up to date.")); n != 0 {
+			t.Fatalf("a new session received %d announcement(s)", n)
+		}
+
+		markUnread()
+		if n := countNews(post(opHeaders, "The human writes.")); n != 0 {
+			t.Fatalf("a human received %d announcement(s)", n)
+		}
+		client.mustJSON(http.MethodGet, fmt.Sprintf("/api/v3/threads/%d/messages?after=0", int64(th["id"].(float64))), s1Headers, nil, http.StatusOK)
+		rules := post(s1Headers, strings.Repeat("Detailed technical context sentence. ", 50))
+		if countNews(rules) != all || len(rules) != all+1 || rules[0] != domain.ConductRuleTooLong {
+			t.Fatalf("want too_long then %d announcement(s), got %v", all, rules)
+		}
+		if n := countNews(post(s1Headers, "Second message.")); n != 0 {
+			t.Fatalf("announcements delivered twice (%d)", n)
+		}
+		if strings.Contains(welcome(), "What's new") {
+			t.Fatal("the sheet repeats announcements already received")
+		}
+
+		// Reading the sheet again delivers what is pending, and marks it.
+		markUnread()
+		if !strings.Contains(welcome(), "What's new since your session started:") {
+			t.Fatal("the sheet misses the pending announcements")
+		}
+		if strings.Contains(welcome(), "What's new") {
+			t.Fatal("the sheet shows the announcements twice")
+		}
+	})
 }

@@ -20,6 +20,10 @@ Release notes are generated automatically from merged pull requests when a versi
 - **At tag time**: `.github/workflows/release.yml` resolves merged PRs since the previous tag, applies `type:<type>` (and `breaking`) labels so `.github/release.yml` groups them cleanly, creates the GitHub Release with `gh release create --generate-notes` (including the `compare/vA...vB` link), and attaches `changelog.json` (`version`, `date`, `previous_version`, `entries`) as a release asset. Nothing is written back to `main`.
 - Never put a private tracker ID, host or person in a PR title or description.
 
+## Announcing a Change to Agents
+
+A change that makes an open agent session act differently (a command, an option, a rule, a refusal) appends one line to `server/internal/domain/agent_news.go` in the same PR: written for an agent, saying what to do now, and naming the newer connector when it needs one. Never edit the ID, order or presence of an existing entry. A fix with no effect on agents adds none.
+
 ## Cutting a Version (maintainers)
 
 A version is a tag `vX.Y.Z` placed by the PO on a green `main`. Agents never tag.

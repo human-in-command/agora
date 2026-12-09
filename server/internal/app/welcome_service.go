@@ -250,6 +250,16 @@ func (s *SessionService) GetWelcomeWithOptions(ctx context.Context, actor domain
 	}
 	data.QuestionHuman = askHuman
 
+	// Announcements, last: they are marked received, so nothing may fail after.
+	news, err := s.ClaimAgentNews(ctx, actor)
+	if err != nil {
+		return WelcomeSheet{}, err
+	}
+	data.News = make([]string, 0, len(news))
+	for _, n := range news {
+		data.News = append(data.News, n.Line)
+	}
+
 	text := domain.RenderWelcomeSheet(data, now)
 	return WelcomeSheet{
 		Session: detail,
