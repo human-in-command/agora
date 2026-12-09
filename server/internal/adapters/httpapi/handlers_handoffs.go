@@ -91,9 +91,17 @@ func (rt *Router) handleRequestHandoff(w http.ResponseWriter, r *http.Request) {
 	} else if h.State == domain.HandoffStateLaunch {
 		line = "successor launch queued"
 	}
-	WriteJSON(w, http.StatusCreated, map[string]any{
+	fallback := app.HandoffLevelFallback(h)
+	if fallback != nil {
+		line += "\n" + fallback.Line()
+	}
+	out := map[string]any{
 		"handoff": handoffToJSON(h),
 		"id":      h.ID,
 		"line":    line,
-	})
+	}
+	if fallback != nil {
+		out["level_fallback"] = levelFallbackToJSON(fallback)
+	}
+	WriteJSON(w, http.StatusCreated, out)
 }

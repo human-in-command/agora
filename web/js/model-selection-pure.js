@@ -298,6 +298,8 @@ export function modelSelectionRoleCards(view, offers = [], machineName = '') {
       cible: target,
       outil: tool,
       modeleId: modelId,
+      // The reasoning effort the target serves the level with ('' = the tool's default).
+      effort: target.effort || '',
       // The reserved level is never replaced: at the wall, it cannot be picked.
       disponible: !!offer && !(r.rang === 50 && saturated),
       explication: entry.explanation || '',

@@ -631,3 +631,69 @@ func (e *handoffTestEphemeral) GetKV(_ context.Context, _ string) ([]byte, bool,
 func (e *handoffTestEphemeral) DeleteKV(_ context.Context, _ string) error {
 	return nil
 }
+
+func TestHandoffLevelEffortAndStatedFallbackPostgres(t *testing.T) {
+	for _, tc := range []struct {
+		name, models, wantModel, wantEffort, wantObtained string
+	}{
+		{"the effort of the chosen model wins over the old session's",
+			`{"models":["claude-sonnet-5-5","claude-opus-5-5"]}`, "claude-opus-5-5", "high", ""},
+		{"no expert on the machine: the fallback is stated",
+			`{"models":["claude-sonnet-5-5"]}`, "claude-sonnet-5-5", "", "standard"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pool := startAuditTestPostgres(t)
+			ctx := context.Background()
+			suffix := randomAuditSuffix(t)
+			now := time.Now().UTC().Truncate(time.Second)
+			userID, machineID, _, _, sessAID, _, _ := seedO4UserAndAgents(t, ctx, pool, suffix)
+			orchRepo := postgres.NewOrchestrationRepo(pool)
+			svc := NewOrchestrationService(postgres.NewTxManager(pool), orchRepo, postgres.NewMachineRepo(pool),
+				postgres.NewSessionRepo(pool), nil, nil, &p2aFakeClock{now: now})
+			if _, err := pool.Exec(ctx, `UPDATE sessions SET model = 'claude-opus-5-5', reasoning = 'medium' WHERE id = $1`, sessAID); err != nil {
+				t.Fatal(err)
+			}
+			acc, err := orchRepo.UpsertToolAccount(ctx, domain.ToolAccount{OwnerUserID: userID, Provider: "anthropic", Label: "A", Type: "subscription", Key: "a-" + suffix, CreatedAt: now})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := orchRepo.UpsertInstallation(ctx, domain.Installation{MachineID: machineID, Tool: "claude-code", Version: "2.0.0", ToolAccountID: &acc.ID, Capabilities: []byte(tc.models)}); err != nil {
+				t.Fatal(err)
+			}
+			actor := domain.Actor{Kind: domain.ActorOperator, UserID: userID, UserLogin: "owner", PlatformAdmin: true}
+			h, err := svc.RequestHandoff(ctx, actor, sessAID, RequestHandoffInput{Level: "expert"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			check := func(raw []byte) {
+				t.Helper()
+				var params map[string]any
+				if err := json.Unmarshal(raw, &params); err != nil {
+					t.Fatal(err)
+				}
+				if params["model"] != tc.wantModel {
+					t.Fatalf("model = %v, want %s (%v)", params["model"], tc.wantModel, params)
+				}
+				if tc.wantEffort != "" && params["reasoning"] != tc.wantEffort {
+					t.Fatalf("effort = %v, want %s", params["reasoning"], tc.wantEffort)
+				}
+				f := levelFallbackOf(params)
+				if tc.wantObtained == "" {
+					if f != nil {
+						t.Fatalf("unexpected fallback %+v", f)
+					}
+				} else if f == nil || f.Requested != "expert" || f.Obtained != tc.wantObtained ||
+					!strings.Contains(f.Reason, "claude-opus-5-5-high (not offered on this machine)") {
+					t.Fatalf("fallback = %+v", f)
+				}
+			}
+			check(h.Parameters)
+			// The delayed launch replays the same choice and the same statement.
+			_, act, err := svc.DepositHandoffNote(ctx, actor, sessAID, "Goal: test")
+			if err != nil {
+				t.Fatal(err)
+			}
+			check(act.Parameters)
+		})
+	}
+}

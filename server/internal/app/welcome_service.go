@@ -321,6 +321,7 @@ func buildWelcomeBirth(act *ports.WelcomeLaunchAction, extras ports.WelcomeSessi
 			src := "tool"
 			out.ModelSource = &src
 		}
+		out.LevelFallback = levelFallbackOf(params)
 		if params != nil && (params["relais"] != nil || params["handoff"] != nil) {
 			out.Kind = "successor"
 			if prev := jsonString(params, "ancienne", "previous"); prev != "" {

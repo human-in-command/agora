@@ -448,6 +448,10 @@ func (g *Operations) launch(a A, text *string) (Output, error) {
 			displayedTool = "auto"
 		}
 	}
+	// the level asked for could not be served: Agora says which one was and why.
+	if f := pyjson.Obj(r.Get("level_fallback")); f != nil && pyjson.Truthy(f.Get("line")) {
+		tail += "\n" + s(f.Get("line"))
+	}
 	return Output{Text: "ok spawn requested (action " + s(id) + ", " + s(words.Wire(words.ActionState, pyjson.Or(act.Get("state"), "requested"))) + "): " +
 		displayedTool + " on " + a.s("machine") + ", role \"" + a.s("role") + "\"; " + tail + "\n" + end,
 		Raw: raw}, nil

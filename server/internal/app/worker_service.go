@@ -968,7 +968,8 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 				zdrRequired = domain.SessionRequiresZDR(c.sess.CWD, c.sess.Repo, machInsts, choices)
 			}
 		}
-		targetInst, targetModel := pickFailoverTargetWithQuotasAndZDR(arbiter, quotaAccounts, quotasByProv, activeByProv, idleByProv, targetInstallations, c.sess.MachineID, c.provider, c.tool, c.sess.Model, now, zdrRequired)
+		targetInst, target := pickFailoverTargetCore(arbiter, quotaAccounts, quotasByProv, activeByProv, idleByProv, targetInstallations, domain.BuiltinModelCatalog, c.sess.MachineID, c.provider, c.tool, c.sess.Model, c.sess.Reasoning, now, zdrRequired)
+		targetModel := target.ID
 
 		// 1. Always post wall alert once per episode in open session-level threads.
 		if c.state == domain.CreditStateWall {
@@ -1041,6 +1042,10 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 		acceptedReasoning := ""
 		if r := strings.TrimSpace(c.sess.Reasoning); r != "" && domain.ToolAcceptsReasoning(targetInst.Tool, r) {
 			acceptedReasoning = r
+		}
+		// The effort the target model serves its level with wins over the old one.
+		if target.Effort != "" {
+			acceptedReasoning = target.Effort
 		}
 
 		// At the wall with an existing handoff waiting for a note: inject rescue note and launch.
@@ -1419,10 +1424,11 @@ func pickFailoverTargetFromCatalog(
 	excludedProvider, currentTool, currentModel string,
 	zdrRequired bool,
 ) (*domain.Installation, string) {
-	return pickFailoverTargetCore(
+	inst, m := pickFailoverTargetCore(
 		arbiter, quotaAccounts, nil, nil, nil, installations, catalog,
-		machineID, excludedProvider, currentTool, currentModel, time.Time{}, zdrRequired,
+		machineID, excludedProvider, currentTool, currentModel, "", time.Time{}, zdrRequired,
 	)
+	return inst, m.ID
 }
 
 func pickFailoverTargetWithQuotas(
@@ -1452,11 +1458,12 @@ func pickFailoverTargetWithQuotasAndZDR(
 	now time.Time,
 	zdrRequired bool,
 ) (*domain.Installation, string) {
-	return pickFailoverTargetCore(
+	inst, m := pickFailoverTargetCore(
 		arbiter, quotaAccounts, quotasByProv, activeByProv, idleByProv,
 		installations, domain.BuiltinModelCatalog,
-		machineID, excludedProvider, currentTool, currentModel, now, zdrRequired,
+		machineID, excludedProvider, currentTool, currentModel, "", now, zdrRequired,
 	)
+	return inst, m.ID
 }
 
 func pickFailoverTargetCore(
@@ -1467,10 +1474,10 @@ func pickFailoverTargetCore(
 	installations []domain.Installation,
 	catalog []domain.AvailableModel,
 	machineID int64,
-	excludedProvider, currentTool, currentModel string,
+	excludedProvider, currentTool, currentModel, currentEffort string,
 	now time.Time,
 	zdrRequired bool,
-) (*domain.Installation, string) {
+) (*domain.Installation, domain.AvailableModel) {
 	instByTool := make(map[string]*domain.Installation)
 	for i := range installations {
 		inst := installations[i]
@@ -1486,7 +1493,7 @@ func pickFailoverTargetCore(
 		instByTool[inst.Tool] = &installations[i]
 	}
 	if len(instByTool) == 0 {
-		return nil, ""
+		return nil, domain.AvailableModel{}
 	}
 
 	// Build available models installed on this machine excluding the saturated provider,
@@ -1523,7 +1530,7 @@ func pickFailoverTargetCore(
 		available = append(available, m)
 	}
 	if len(available) == 0 {
-		return nil, ""
+		return nil, domain.AvailableModel{}
 	}
 
 	targetRank := domain.StandardRank
@@ -1532,6 +1539,9 @@ func pickFailoverTargetCore(
 			if lvl := domain.LevelOfRank(r); lvl > 0 {
 				targetRank = lvl
 			}
+		}
+		if r, ok := domain.EffortVariantRank(currentTool, currentModel, currentEffort, nil); ok {
+			targetRank = r
 		}
 	}
 	if targetRank == domain.StandardRank {
@@ -1550,13 +1560,13 @@ func pickFailoverTargetCore(
 		choice = arbiter.Fallback(available, quotaAccounts, targetRank, nil, nil)
 	}
 	if choice == nil {
-		return nil, ""
+		return nil, domain.AvailableModel{}
 	}
 	inst := instByTool[choice.Model.Tool]
 	if inst == nil {
-		return nil, ""
+		return nil, domain.AvailableModel{}
 	}
-	return inst, choice.Model.ID
+	return inst, choice.Model
 }
 
 type creditRescueContextProvider interface {

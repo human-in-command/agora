@@ -252,12 +252,13 @@ var BuiltinModelCatalog = []AvailableModel{
 	// Advanced (rank 30)
 	{ID: "gemini-4-neon-high", Rank: AdvancedRank, Account: "google", Tool: "gemini"},
 	{ID: "gemini-4-carbon-high", Rank: AdvancedRank, Account: "google", Tool: "gemini"},
-	{ID: "claude-opus-5-5", Rank: AdvancedRank, Account: "anthropic", Tool: "claude-code"},
+	{ID: "claude-opus-5-5", Rank: AdvancedRank, Account: "anthropic", Tool: "claude-code", Effort: "medium"},
 	{ID: "claude-opus-5-5", Rank: AdvancedRank, Account: "google", Tool: "gemini", Scopes: []string{"", "claude-gpt"}},
 	{ID: "gpt-6.2-sol", Rank: AdvancedRank, Account: "openai", Tool: "codex"},
 
 	// Expert (rank 40)
 	{ID: "gemini-4-neon-xhigh", Rank: ExpertRank, Account: "google", Tool: "gemini"},
+	{ID: "claude-opus-5-5", Rank: ExpertRank, Account: "anthropic", Tool: "claude-code", Effort: "high", SettingsID: "claude-opus-5-5-high"},
 	{ID: "gpt-6.2-astra", Rank: ExpertRank, Account: "openai", Tool: "codex"},
 
 	// Max (rank 50)
@@ -440,6 +441,12 @@ type AvailableModel struct {
 	Capabilities map[string]bool
 	Tool         string
 	Scopes       []string
+	// Effort is the reasoning effort the model is started with to serve Rank;
+	// "" leaves the tool's default.
+	Effort string
+	// SettingsID names the entry in the level settings when one model serves
+	// several levels by effort (see LevelID); "" when ID is enough.
+	SettingsID string
 }
 
 // Arbiter holds configurable model arbitration policies.
@@ -456,6 +463,9 @@ type Arbiter struct {
 type ArbitrationChoice struct {
 	Model    AvailableModel
 	Pressure float64
+	// Unavailable says why no model of the requested level was taken, when
+	// Model is a fallback.
+	Unavailable string
 }
 
 // NewDefaultArbiter returns an Arbiter configured with the standard backup providers.
@@ -776,6 +786,9 @@ func matchCatalogRank(norm, wantTool string) int {
 	bestPrefixLen := -1
 	bestPrefixRank := 0
 	for _, entry := range BuiltinModelCatalog {
+		if entry.SettingsID != "" {
+			continue // ranked by effort, see effortVariant
+		}
 		if wantTool != "" && !strings.EqualFold(entry.Tool, wantTool) {
 			continue
 		}
@@ -810,41 +823,43 @@ func LevelOfRank(rank int) int {
 // overrides first and falling back to BuiltinModelCatalog. Returns "" when
 // the model is unknown or explicitly disabled by a user override.
 func ResolveSessionLevel(tool, modelID, effort string, overrides []UserLevelOverride) string {
+	rank, _ := sessionRank(NormalizeToolAlias(tool), modelID, effort, overrides)
+	return LevelRoles[LevelOfRank(rank)]
+}
+
+// sessionRank is the rank behind ResolveSessionLevel, 0 when unknown or disabled.
+// A model served at several levels by effort follows the entry of its effort,
+// with the settings of that entry only.
+func sessionRank(normTool, modelID, effort string, overrides []UserLevelOverride) (rank int, disabled bool) {
 	m := strings.TrimSpace(modelID)
 	if m == "" {
-		return ""
+		return 0, false
 	}
-	normTool := NormalizeToolAlias(tool)
 	eff := strings.ToLower(strings.TrimSpace(effort))
 	withEffort := ""
 	if eff != "" && !strings.HasSuffix(strings.ToLower(m), "-"+eff) {
 		withEffort = m + "-" + eff
 	}
-	if len(overrides) > 0 {
-		if withEffort != "" {
-			if ov, ok := LookupUserLevelOverride(overrides, normTool, withEffort); ok {
-				if ov.Rank == 0 {
-					return ""
-				}
-				return LevelRoles[LevelOfRank(ov.Rank)]
-			}
+	if withEffort != "" {
+		if ov, ok := LookupUserLevelOverride(overrides, normTool, withEffort); ok {
+			return ov.Rank, ov.Rank == 0
 		}
-		if ov, ok := LookupUserLevelOverride(overrides, normTool, m); ok {
-			if ov.Rank == 0 {
-				return ""
-			}
-			return LevelRoles[LevelOfRank(ov.Rank)]
+	}
+	if entry, ok := effortVariant(normTool, m, eff); ok {
+		if ov, has := LookupUserLevelOverride(overrides, entry.Tool, entry.LevelID()); has {
+			return ov.Rank, ov.Rank == 0
 		}
+		return entry.Rank, false
+	}
+	if ov, ok := LookupUserLevelOverride(overrides, normTool, m); ok {
+		return ov.Rank, ov.Rank == 0
 	}
 	if withEffort != "" {
 		if rank := ModelRank(normTool, withEffort); rank > 0 {
-			return LevelRoles[LevelOfRank(rank)]
+			return rank, false
 		}
 	}
-	if rank := ModelRank(normTool, m); rank > 0 {
-		return LevelRoles[LevelOfRank(rank)]
-	}
-	return ""
+	return ModelRank(normTool, m), false
 }
 
 // NormalizeToolAlias maps common CLI tool aliases to their canonical Agora tool name.
@@ -2019,7 +2034,7 @@ func ApplyUserLevelOverrides(models []AvailableModel, overrides []UserLevelOverr
 	for _, m := range models {
 		var matched *UserLevelOverride
 		for i := range overrides {
-			if overrideMatchesModel(overrides[i], m.Tool, m.ID) {
+			if overrideMatchesModel(overrides[i], m.Tool, m.LevelID()) {
 				matched = &overrides[i]
 				matchedOverride[i] = true
 				break
@@ -2082,7 +2097,7 @@ func (a Arbiter) EvaluateLevelCandidates(
 		overridden := false
 		disabled := false
 		for i := range overrides {
-			if overrideMatchesModel(overrides[i], m.Tool, m.ID) {
+			if overrideMatchesModel(overrides[i], m.Tool, m.LevelID()) {
 				matchedOverride[i] = true
 				overridden = true
 				if overrides[i].Rank == 0 {
@@ -2133,7 +2148,7 @@ func (a Arbiter) EvaluateLevelCandidates(
 		sat := a.isSaturatedModel(m, accounts)
 		cand := LevelCandidate{
 			Tool:        m.Tool,
-			ModelID:     m.ID,
+			ModelID:     m.LevelID(),
 			Provider:    m.Account,
 			Rank:        m.Rank,
 			DefaultRank: it.defaultRank,
@@ -2159,7 +2174,7 @@ func (a Arbiter) EvaluateLevelCandidates(
 			if choice != nil &&
 				strings.EqualFold(choice.Model.Tool, m.Tool) &&
 				strings.EqualFold(choice.Model.Account, m.Account) &&
-				(strings.EqualFold(choice.Model.ID, m.ID) || BareModelID(choice.Model.ID) == BareModelID(m.ID)) {
+				BareModelID(choice.Model.LevelID()) == BareModelID(m.LevelID()) {
 				cand.Selected = true
 				cand.Reason = "best_quota"
 			} else if sat {

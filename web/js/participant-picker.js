@@ -1040,7 +1040,8 @@ export function participantsWindow(opts) {
     for (const c of cards) {
       if (!c.entree) continue;
       const isActive = c.disponible && c.outil === draft.outil
-        && (!c.modeleId || draft.modele === c.modeleId);
+        && (!c.modeleId || draft.modele === c.modeleId)
+        && (!c.effort || draft.effort === c.effort);
       const under = c.sature && c.entree.fallback
         ? tp('cp.saturated_fallback', { role: modelSelectionRoleName(c.entree.fallback) })
         : `${c.cible.model} · p.${Math.round(c.cible.pressure)}${c.sature ? tp('cp.saturated_suffix') : ''}`;
@@ -1057,6 +1058,11 @@ export function participantsWindow(opts) {
             draft.touche = true;
             bModelSel.maj();
             updateEffortUi();
+            // The effort this model serves the level with (after the tool's default).
+            if (c.effort) {
+              draft.effort = c.effort;
+              updateEffortUi();
+            }
             updateDescriptionModel();
             updatePlaceholderRole();
             updateToolsGrid();

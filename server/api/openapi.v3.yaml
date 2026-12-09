@@ -13421,6 +13421,8 @@ components:
         finished_at: {}
         folder: {}
         id: {}
+        level_fallback:
+          $ref: '#/components/schemas/LevelFallbackPayload'
         machine: {}
         repository: {}
         requested_on: {}
@@ -16047,7 +16049,21 @@ components:
           - terminate
         handoff:
           $ref: '#/components/schemas/HandoffPayload'
+        level_fallback:
+          $ref: '#/components/schemas/LevelFallbackPayload'
         line: {}
+    LevelFallbackPayload:
+      type: object
+      description: Present when the requested level could not be served.
+      properties:
+        requested:
+          type: string
+        obtained:
+          type: string
+        reason:
+          type: string
+        line:
+          type: string
     HandoffBatchPayload:
       type: object
       properties:

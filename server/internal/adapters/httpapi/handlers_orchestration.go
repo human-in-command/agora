@@ -2080,12 +2080,14 @@ func renderModelSelectionLevelEntry(lv app.ModelSelectionLevelView) map[string]a
 	}
 	if lv.Choice != nil {
 		p := math.Round(lv.Choice.Pressure*10) / 10
-		entry["model"] = lv.Choice.Model.ID
+		entry["model"] = lv.Choice.Model.LevelID()
+		entry["effort"] = lv.Choice.Model.Effort
 		entry["tool"] = lv.Choice.Model.Tool
 		entry["tool_account"] = lv.Choice.Model.Account
 		entry["pressure"] = p
 		entry["choice"] = map[string]any{
-			"model":    lv.Choice.Model.ID,
+			"model":    lv.Choice.Model.LevelID(),
+			"effort":   lv.Choice.Model.Effort,
 			"tool":     lv.Choice.Model.Tool,
 			"provider": lv.Choice.Model.Account,
 			"rank":     lv.Choice.Model.Rank,
@@ -2096,7 +2098,8 @@ func renderModelSelectionLevelEntry(lv app.ModelSelectionLevelView) map[string]a
 		fp := math.Round(lv.Fallback.Pressure*10) / 10
 		fbRole := domain.LevelRoles[domain.LevelOfRank(lv.Fallback.Model.Rank)]
 		entry["fallback"] = map[string]any{
-			"model":        lv.Fallback.Model.ID,
+			"model":        lv.Fallback.Model.LevelID(),
+			"effort":       lv.Fallback.Model.Effort,
 			"tool":         lv.Fallback.Model.Tool,
 			"tool_account": lv.Fallback.Model.Account,
 			"provider":     lv.Fallback.Model.Account,
@@ -2264,7 +2267,22 @@ func launchResultToJSON(res app.LaunchSessionResult) map[string]any {
 		out["attached_docs"] = res.AttachedDocs
 		actObj["attached_docs"] = res.AttachedDocs
 	}
+	if res.ChosenEffort != "" {
+		out["effort"] = res.ChosenEffort
+	}
+	if res.LevelFallback != nil {
+		out["level_fallback"] = levelFallbackToJSON(res.LevelFallback)
+	}
 	return out
+}
+
+func levelFallbackToJSON(f *domain.LevelFallback) map[string]any {
+	return map[string]any{
+		"requested": f.Requested,
+		"obtained":  f.Obtained,
+		"reason":    f.Reason,
+		"line":      f.Line(),
+	}
 }
 
 // connectorActionToJSON formats a claimed action for the host connector wire

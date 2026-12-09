@@ -1764,6 +1764,7 @@ func (s *OrchestrationService) PutConnectorSessionMetrics(
 					thresh := autoCfg.Threshold
 					handoffTool := ""
 					handoffModel := ""
+					handoffEffort := ""
 					sessTool := strings.TrimSpace(it.Tool)
 					if sessTool == "" {
 						sessTool = inferSessionTool(sess.Adapter, sess.AgentType)
@@ -1786,6 +1787,7 @@ func (s *OrchestrationService) PutConnectorSessionMetrics(
 								} else if choice, arbErr := s.arbitrateForRank(ctx, sess.OwnerUserID, domain.StandardRank, arbInsts, true, "handoff"); arbErr == nil && choice != nil && domain.ToolGuaranteesZDR(choice.Model.Tool) {
 									handoffTool = choice.Model.Tool
 									handoffModel = choice.Model.ID
+									handoffEffort = choice.Model.Effort
 								} else {
 									zdrBlocked = true
 								}
@@ -1798,6 +1800,7 @@ func (s *OrchestrationService) PutConnectorSessionMetrics(
 						_, hErr := s.RequestHandoff(ctx, actor, it.SessionID, RequestHandoffInput{
 							Tool:             handoffTool,
 							Model:            handoffModel,
+							Reasoning:        handoffEffort,
 							Reason:           fmt.Sprintf("Automatic handoff: context reached %d tokens (threshold %d).", ctxUsed, thresh),
 							TriggerKind:      "auto",
 							TriggerContext:   &ctxUsed,

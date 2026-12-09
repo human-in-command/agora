@@ -151,7 +151,10 @@ type LaunchSessionResult struct {
 	BriefMessageID *int64
 	ChosenTool     string
 	ChosenModel    string
+	ChosenEffort   string
 	Rank           int
+	// LevelFallback is set when the requested level could not be served.
+	LevelFallback *domain.LevelFallback
 	AttachedDocs   []domain.AttachedDocSummary
 }
 
@@ -372,11 +375,15 @@ func (s *OrchestrationService) levelOverridesOf(ctx context.Context, ownerUserID
 // guardedModelRank is the rank the max-tier guardrail gives the model that
 // will really run: the explicit or arbitrated model, else the default the
 // installation declares for itself, ranked with the owner's level settings.
-// It also returns that model when nobody ranks it.
-func guardedModelRank(tool, model string, inst *domain.Installation, overrides []domain.UserLevelOverride) (int, string) {
+// It also returns that model when nobody ranks it. An effort with its own level
+// settings is ranked by them.
+func guardedModelRank(tool, model, effort string, inst *domain.Installation, overrides []domain.UserLevelOverride) (int, string) {
 	final := strings.TrimSpace(model)
 	if final == "" && inst != nil {
 		final = declaredDefaultModel(inst.Capabilities)
+	}
+	if r, ok := domain.EffortVariantRank(tool, final, effort, overrides); ok {
+		return r, ""
 	}
 	rank := domain.GuardModelRank(tool, final, overrides)
 	if _, known := domain.EffectiveModelRank(tool, final, overrides); !known && rank == domain.MaxRank {
@@ -695,6 +702,12 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		}
 	}
 
+	// An explicit effort wins over the one the arbitrated model asks for.
+	chosenEffort := strings.TrimSpace(in.Reasoning)
+	levelReason := ""
+	if chosenEffort != "" {
+		levelReason = "effort " + chosenEffort + " was asked"
+	}
 	if chosenTool == "" && chosenModel == "" && rank > 0 && len(availableInstallations) > 0 {
 		choice, err := s.arbitrateForRank(ctx, ownerUserID, rank, unsuspendedInstallations, zdrRequired, "spawn")
 		if err != nil {
@@ -703,6 +716,12 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		if choice != nil {
 			chosenTool = choice.Model.Tool
 			chosenModel = choice.Model.ID
+			if chosenEffort == "" {
+				chosenEffort = choice.Model.Effort
+			}
+			if choice.Unavailable != "" {
+				levelReason = choice.Unavailable
+			}
 		}
 	}
 
@@ -772,8 +791,13 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 
 	// Max-tier guardrail on the final model (explicit, arbitrated, or the
 	// installation's declared default), ranked with the owner's settings.
-	finalModelRank, unknownModel := guardedModelRank(chosenTool, chosenModel,
-		findInstallationByIDOrTool(availableInstallations, targetInstID, chosenTool), s.levelOverridesOf(ctx, ownerUserID))
+	levelOverrides := s.levelOverridesOf(ctx, ownerUserID)
+	var levelFallback *domain.LevelFallback
+	if strings.TrimSpace(in.Level) != "" {
+		levelFallback = domain.NewLevelFallback(rank, chosenTool, chosenModel, chosenEffort, levelOverrides, levelReason)
+	}
+	finalModelRank, unknownModel := guardedModelRank(chosenTool, chosenModel, chosenEffort,
+		findInstallationByIDOrTool(availableInstallations, targetInstID, chosenTool), levelOverrides)
 	approvedBy, permErr := s.checkMaxLevelApproval(ctx, actor, in.ApprovedBy, unknownModel, rank, finalModelRank)
 	if permErr != nil {
 		var permRef *domain.Refusal
@@ -981,8 +1005,11 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		if briefMsgIDPtr != nil {
 			paramsMap["brief_message_id"] = *briefMsgIDPtr
 		}
-		if r := strings.TrimSpace(in.Reasoning); r != "" {
-			paramsMap["reasoning"] = r
+		if chosenEffort != "" {
+			paramsMap["reasoning"] = chosenEffort
+		}
+		if levelFallback != nil {
+			paramsMap["level_fallback"] = levelFallback
 		}
 		if iso := strings.TrimSpace(in.Isolation); iso != "" {
 			paramsMap["isolation"] = iso
@@ -1079,7 +1106,9 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		BriefMessageID: briefMsgIDPtr,
 		ChosenTool:     chosenTool,
 		ChosenModel:    chosenModel,
+		ChosenEffort:   chosenEffort,
 		Rank:           rank,
+		LevelFallback:  levelFallback,
 		AttachedDocs:   attachedDocs,
 	}, nil
 }
@@ -3014,7 +3043,7 @@ func (s *OrchestrationService) GetUIModelSelection(ctx context.Context, actor do
 		saturated := choice != nil && arb.IsSaturatedModel(choice.Model, quotaAccounts)
 		explanation := ""
 		if choice != nil {
-			explanation = fmt.Sprintf("%s on %s (pressure %.1f)", choice.Model.ID, choice.Model.Account, math.Round(choice.Pressure*10)/10)
+			explanation = fmt.Sprintf("%s on %s (pressure %.1f)", choice.Model.LevelID(), choice.Model.Account, math.Round(choice.Pressure*10)/10)
 			if saturated {
 				explanation += " — saturated"
 			}
@@ -3178,12 +3207,21 @@ func (s *OrchestrationService) arbitrateForRank(ctx context.Context, ownerUserID
 	choice := arb.Choose(models, quotaAccounts, rank, nil, nil)
 	selected := choice
 	reason := "best_quota"
-	if choice != nil && !quotaAccounts[choice.Model.Account].IsSaturatedFor(domain.ScopesForModel(choice.Model.Tool, choice.Model.ID, choice.Model.Account)) {
+	saturated := func(m domain.AvailableModel) bool {
+		return quotaAccounts[m.Account].IsSaturatedFor(domain.ScopesForModel(m.Tool, m.ID, m.Account))
+	}
+	if choice != nil && !saturated(choice.Model) {
 		selected = choice
 		reason = "best_quota"
-	} else if fb := arb.Fallback(models, quotaAccounts, rank, nil, nil); fb != nil {
+	} else if fb := arb.Fallback(models, quotaAccounts, rank, nil, nil); fb != nil && (choice == nil || !saturated(fb.Model)) {
+		// A saturated model of another level would be no better than the saturated
+		// one of the level asked for.
 		selected = fb
 		reason = "fallback"
+		fb.Unavailable = domain.LevelUnavailableReason(arb.EvaluateLevelCandidates(
+			domain.BuiltinModelCatalog, overrides, quotaAccounts, rank, nil, zdrRequired,
+			func(tool, modelID string) bool { return offersModel(models, tool, modelID) },
+		))
 	} else if choice != nil {
 		selected = choice
 		reason = "saturated_best_quota"
@@ -3201,6 +3239,7 @@ func (s *OrchestrationService) arbitrateForRank(ctx context.Context, ownerUserID
 				"rank":         rank,
 				"chosen_rank":  selected.Model.Rank,
 				"zdr_required": zdrRequired,
+				"effort":       selected.Model.Effort,
 			})
 			_ = levelRepo.RecordArbitrationDecision(ctx, domain.ArbitrationAuditEntry{
 				OwnerUserID:     ownerUserID,
@@ -3216,6 +3255,47 @@ func (s *OrchestrationService) arbitrateForRank(ctx context.Context, ownerUserID
 	}
 
 	return selected, nil
+}
+
+// offersModel reports whether models holds modelID for tool, whatever the
+// effort suffix the machine declares it with.
+func offersModel(models []domain.AvailableModel, tool, modelID string) bool {
+	want := strings.ReplaceAll(domain.BareModelID(modelID), ".", "-")
+	for _, m := range models {
+		have := strings.ReplaceAll(domain.BareModelID(m.ID), ".", "-")
+		if strings.EqualFold(m.Tool, tool) && (have == want || strings.HasPrefix(have, want+"-")) {
+			return true
+		}
+	}
+	return false
+}
+
+// levelFallbackOf reads the level fallback recorded in launch or handoff
+// parameters, nil when there is none.
+func levelFallbackOf(params map[string]any) *domain.LevelFallback {
+	raw, ok := params["level_fallback"].(map[string]any)
+	if !ok {
+		return nil
+	}
+	f := &domain.LevelFallback{
+		Requested: jsonString(raw, "requested"),
+		Obtained:  jsonString(raw, "obtained"),
+		Reason:    jsonString(raw, "reason"),
+	}
+	if f.Requested == "" {
+		return nil
+	}
+	return f
+}
+
+// HandoffLevelFallback returns the level fallback of a handoff, nil when its
+// successor gets the level asked for.
+func HandoffLevelFallback(h domain.Handoff) *domain.LevelFallback {
+	var params map[string]any
+	if len(h.Parameters) == 0 || json.Unmarshal(h.Parameters, &params) != nil {
+		return nil
+	}
+	return levelFallbackOf(params)
 }
 
 // extractDeclaredModelIDs parses declared model identifiers from an
