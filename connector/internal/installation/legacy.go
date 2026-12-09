@@ -7,7 +7,7 @@ package installation
 //
 // Safeguards:
 //   - only what is recognized ONE BY ONE as belonging to Agora is proposed: the hook entries whose command contains "agora" (outside the Go binary's hook shim), the relay (processes and unit whose command names `agora-relay`), the listed files of `~/.local/share/agora/` and `~/.cache/agora-relay/`, and in `~/.config/agora/` only the `token` and `token.v1-*` tokens;
-//   - never `~/.config/agora` as a whole (on one server: `operateur.token`, `nexus.token`…), never the `identity*.txt` keys — removed from machines, nothing reads them any more; the cleanup does not propose them, it only reports them;
+//   - never `~/.config/agora` as a whole (it may hold the files of other tools), never the `identity*.txt` keys — removed from machines, nothing reads them any more; the cleanup does not propose them, it only reports them;
 //   - nothing is ticked by default: the list is shown, the human ticks; `--oui` cleans nothing;
 //   - a still valid token is revoked by itself on the server side BEFORE being erased; if it cannot be, it is kept. The token of the current installation, and that of this same machine, are never proposed; a token Agora cannot judge (unreachable) neither;
 //   - outright deletion (the owner's decision), never silent: each operation has its line; a file that appeared after the list is not touched; a symbolic link is removed, never followed.

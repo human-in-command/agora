@@ -1,7 +1,6 @@
 /*
  * Agora v2 — the user's interface, admin.js:
- * administration: the administration token (its own screen, opened from the Options menu),
- * the connection log, and what the Machines screen shows to administer a machine
+ * administration: the connection log, and what the Machines screen shows to administer a machine
  * (machines.js draws the screen): the enrollment desk of the platform admin (the codes
  * waiting for a decision), the installation of a machine (a single-use code and the lines
  * to paste), and on the card of each machine its token, its identities, "Revoke…",
@@ -334,75 +333,29 @@ export function freshAnnouncement() {
 
 /**
  * All the pages of `GET /api/v3/admin/machines`: `actives` (the machines of the user and
- * their token), `withRetired` (the same, with the removed ones, which carry `retired_at`),
- * and `operator` (the administration token, read on the first page: `all()` does not keep
- * it).
+ * their token) and `withRetired` (the same, with the removed ones, which carry `retired_at`).
  */
 export async function readAdminMachines(opts) {
   const [actives, withRetired] = await Promise.all([pageMachines(false, opts), pageMachines(true, opts)]);
-  return { actives: actives.items, withRetired: withRetired.items, operator: actives.operator ?? null };
+  return { actives, withRetired };
 }
 
 async function pageMachines(retired, opts) {
   const items = [];
-  let operator;
   let cursor = null;
   for (let i = 0; i < 10; i++) {
     const page = await api('GET', `/api/v3/admin/machines?kind=machine&retired=${retired ? 'true' : 'false'}&limit=200`
       + (cursor ? `&after=${encodeURIComponent(cursor)}` : ''), undefined, opts);
-    if (i === 0) operator = page.operator ?? null;
     items.push(...(page.items || []));
-    if (!page.has_more || !page.next_cursor) return { items, operator };
+    if (!page.has_more || !page.next_cursor) return items;
     cursor = page.next_cursor;
   }
-  return { items, operator };
+  return items;
 }
 
 /** How a token was issued, in words; an unknown value is shown as served. */
 function tokenOrigin(v) {
   return v === 'enrollment' || v === 'bootstrap' ? tp(`admin.via_${v}`) : v;
-}
-
-/** The administration token, at the top: not a machine, no "Retirer". */
-function operatorCard(op) {
-  const tok = op.active_token;
-  return h('div', { class: 'card mop', dataset: { operateur: '1' } },
-    h('div', { class: 'machine-head' },
-      h('span', { class: 'mop-k', text: tp('admin.admin_token') }),
-      h('span', { class: 'count', text: tok ? tp('admin.token_active') : tp('admin.no_active_token') })),
-    h('p', { class: 'mop-what', text: tp('admin.not_a_machine') }),
-    h('div', { class: 'mop-file' },
-      h('span', { class: 'mop-tag', text: tp('admin.file') }),
-      h('code', { text: op.token_file || '' })),
-    op.lan_only ? h('div', { class: 'mop-lan', text: tp('admin.lan_only') }) : null,
-    h('p', { class: 'mop-allows', text: op.allows || '' }),
-    tok ? h('div', { class: 'agent-meta mop-token' },
-      tp('admin.token_meta', { quand: when(tok.issued_at), via: tokenOrigin(tok.issued_via), ago: ago(tok.last_used_at),
-        usages: tn('admin.n_uses', tok.uses_count), ip: tok.last_ip || '—' }))
-      : h('div', { class: 'agent-meta', text: tp('admin.no_active_token') }));
-}
-
-/**
- * The screen of the administration token (Options menu): what it allows, its file, when it
- * was issued and last used. `opts`: the options of `api` (`{delaiMs}`), carried by the
- * 20 s tick only.
- */
-export async function loadAdminToken(opts) {
-  const el = $('#view-jeton');
-  let page;
-  try {
-    page = await pageMachines(false, opts);
-  } catch (e) {
-    if (missedTick(e)) return; // a missed tick: the view stays, the next one starts again
-    if (e.status !== 401) clear(el).appendChild(errorBox(e));
-    return;
-  }
-  const operator = page.operator;
-  clear(el).appendChild(h('div', { class: 'machines-page' },
-    h('div', { class: 'machines-title' },
-      h('div', null, h('h1', { text: tp('menu.jeton') })),
-      h('span', { class: 'machines-update', text: stamp() })),
-    operator ? operatorCard(operator) : h('div', { class: 'empty', text: tp('admin.no_active_token') })));
 }
 
 function mergeControl(m, activeMachines, reload) {
@@ -535,8 +488,6 @@ export function machineAdmin(m, activeMachines = [], reload) {
     placeholder: tp('admin.why_required') });
   const confirmBtn = h('button', { class: 'btn danger', type: 'button', text: tp('admin.revoke_machine', { machine: m.name }), onclick: revoke });
   const box = h('div', { class: 'confirm', hidden: true, dataset: { key: `revoke|${m.id}`, keepHidden: '' } },
-    m.is_operator ? h('div', { class: 'error-line',
-      text: tp('admin.operator_warning') }) : null,
     h('div', { class: 'faint', text: tp('admin.revoke_hint', { installer: tp('admin.install_this') }) }),
     h('div', { class: 'field' }, h('label', { for: `rv-${m.id}`, text: tp('admin.reason') }), reason),
     h('div', { class: 'actions' }, confirmBtn,
@@ -559,8 +510,7 @@ export function machineAdmin(m, activeMachines = [], reload) {
     }
   }
 
-  // "Remove…" stays on the card, apart from the fold of the token. The operator does not have
-  // this action (separate screen, and a guard here in case an is_operator row still arrived).
+  // "Remove…" stays on the card, apart from the fold of the token.
   const causeId = `rt-${m.id}`;
   const withdrawalMsg = h('div', { role: 'status' });
   const cause = h('input', { id: causeId, type: 'text', autocomplete: 'off', maxlength: '300',

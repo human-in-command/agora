@@ -30,7 +30,6 @@ func TestMachinesViewLeavesOutInternalEntries(t *testing.T) {
 		mustStatus(t, resp, raw, http.StatusOK)
 		var out struct {
 			Machines []map[string]any `json:"machines"`
-			Operator map[string]any   `json:"operator"`
 		}
 		if err := json.Unmarshal(raw, &out); err != nil {
 			t.Fatal(err)
@@ -40,9 +39,6 @@ func TestMachinesViewLeavesOutInternalEntries(t *testing.T) {
 			got = append(got, m[field].(string))
 		}
 		slices.Sort(got)
-		if field == "name" && out.Operator == nil {
-			t.Errorf("%s: the administration token is no longer served", path)
-		}
 		return got
 	}
 
@@ -56,7 +52,7 @@ func TestMachinesViewLeavesOutInternalEntries(t *testing.T) {
 		t.Errorf("with the removed ones: %v, want the two machines", got)
 	}
 	all := names("/api/v3/admin/machines?retired=true", "name")
-	for _, name := range internal[1:] { // the administration token has its own field
+	for _, name := range internal[1:] { // the administration entry is never listed
 		if !slices.Contains(all, name) {
 			t.Errorf("unfiltered administration list lost %q: %v", name, all)
 		}

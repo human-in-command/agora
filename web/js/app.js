@@ -95,7 +95,6 @@
  *                    installation at the top, and the codes waiting for the platform
  *                    admin; the removed machines at the foot of the screen. Former
  *                    addresses: /postes, /enrollments, /machine-tokens, /enrolements
- *   /admin-token     the administration token: what it allows, its file, its last uses
  *   /connexions      log of sign-ins to the interface
  *   /consommation    who burned what (separate menu): 24 h / 7 days window,
  *                    sessions, rings by repository, thread, model, spawner
@@ -178,7 +177,7 @@ import { startPlans } from './plans.js';
 import { startActivity, followRevisionActivity } from './activity.js';
 import { startSuccessorAuto } from './auto-handoff.js';
 import { startContextFilter, syncContextFilterView } from './context-filter.js';
-import { loadAdminToken, loadLogins } from './admin.js';
+import { loadLogins } from './admin.js';
 import { loadAdminConsole, syncAdminChrome } from './admin-console.js';
 import { startTelemetrie, measureRenderedView } from './telemetry.js';
 import { loadMachineScreen } from './machines.js';
@@ -550,9 +549,9 @@ if (menuBtn && menuPop) {
     nav.insertBefore(h('button', { class: 'tab', type: 'button', dataset: { view: 'postes' } },
       'Machines', h('span', { class: 'badge', 'data-badge': '', hidden: true })), $('#plus-btn', nav));
   }
-  const anchor = $('#view-jeton');
-  if (anchor && !$('#view-postes')) {
-    anchor.parentNode.insertBefore(h('section', { class: 'view', id: 'view-postes', 'aria-label': 'Machines' }), anchor);
+  const main = $('main');
+  if (main && !$('#view-postes')) {
+    main.append(h('section', { class: 'view', id: 'view-postes', 'aria-label': 'Machines' }));
   }
 })();
 
@@ -619,15 +618,12 @@ const MENU_ICONS = {
     ['path', { d: 'M3 19c.9-3 3.2-4.5 6-4.5s5.1 1.5 6 4.5M16 6.5a3 3 0 0 1 0 5.6M18 14.8c1.4.6 2.4 2 3 4.2' }]],
   enroll: [['path', { d: 'M12 3 4 7v5c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V7z' }],
     ['path', { d: 'm9 12 2 2 4-4' }]],
-  jeton: [['rect', { x: '4', y: '10', width: '16', height: '10', rx: '2' }],
-    ['path', { d: 'M8 10V7a4 4 0 0 1 8 0v3' }], ['circle', { cx: '12', cy: '15', r: '1.4' }]],
   connexions: [['path', { d: 'M4 6h16M4 12h16M4 18h10' }]],
   verrou: [['rect', { x: '5', y: '11', width: '14', height: '9', rx: '2' }],
     ['path', { d: 'M8 11V8a4 4 0 0 1 8 0v3' }]],
 };
 const MENU_HELPS = {
   personnes: ['menu.personnes', 'menu.personnes_aide'],
-  jeton: ['menu.jeton', 'menu.jeton_aide'],
   connexions: ['menu.connexions', 'menu.connexions_aide'],
   verrou: ['menu.lock', 'menu.lock_aide'],
 };
@@ -677,9 +673,9 @@ function createEntry(key, attrs) {
     if (after && after.nextSibling) nav.insertBefore(btn, after.nextSibling);
     else nav.insertBefore(btn, $('#plus-btn', nav));
   }
-  const anchor = $('#view-jeton');
-  if (anchor && !$('#view-personnes')) {
-    anchor.parentNode.insertBefore(h('section', { class: 'view', id: 'view-personnes', 'aria-label': tp('nav.personnes') }), anchor);
+  const main = $('main');
+  if (main && !$('#view-personnes')) {
+    main.append(h('section', { class: 'view', id: 'view-personnes', 'aria-label': tp('nav.personnes') }));
   }
   // A guest's arrival, from the code screen.
   const box = $('.lock-box', lock);
@@ -696,9 +692,9 @@ function createEntry(key, attrs) {
   if (menu && lock && !$('.menu-item[data-view="connexions"]', menu)) {
     menu.insertBefore(createEntry('connexions', { dataset: { view: 'connexions' } }), lock);
   }
-  const anchor = $('#view-jeton');
-  if (anchor && !$('#view-connexions')) {
-    anchor.parentNode.insertBefore(h('section', { class: 'view', id: 'view-connexions', 'aria-label': tp('menu.connexions') }), anchor.nextSibling);
+  const main = $('main');
+  if (main && !$('#view-connexions')) {
+    main.append(h('section', { class: 'view', id: 'view-connexions', 'aria-label': tp('menu.connexions') }));
   }
 })();
 
@@ -715,7 +711,6 @@ function createEntry(key, attrs) {
   const menu = $('#menu-pop');
   if (!menu) return;
   dressEntry($('.menu-item[data-view="personnes"]', menu), 'personnes');
-  dressEntry($('.menu-item[data-view="jeton"]', menu), 'jeton');
   dressEntry($('.menu-item[data-view="connexions"]', menu), 'connexions');
   dressEntry($('#lock-btn'), 'verrou');
   const theme = $('.menu-theme', menu);
@@ -742,8 +737,8 @@ applyLanguageDom();
 // "For You" is the home: empty or unknown path, it is this one. Screens are real paths
 // (`/threads/118`), no longer fragments; former French addresses are rewritten by
 // `canonicalPath` (paths-pure.js) before the table is read.
-const VIEWS = { '': 'pourtoi', network: 'reseau', usage: 'consommation', threads: 'threads', documents: 'documents', document: 'document', machines: 'postes', sessions: 'sessions', projects: 'depots', subscriptions: 'abonnements', admin: 'admin', 'admin-token': 'jeton', people: 'personnes', logins: 'connexions' };
-const PATH_OF = { pourtoi: '', reseau: 'network', consommation: 'usage', threads: 'threads', documents: 'documents', postes: 'machines', sessions: 'sessions', depots: 'projects', abonnements: 'subscriptions', admin: 'admin', jeton: 'admin-token', personnes: 'people', connexions: 'logins' };
+const VIEWS = { '': 'pourtoi', network: 'reseau', usage: 'consommation', threads: 'threads', documents: 'documents', document: 'document', machines: 'postes', sessions: 'sessions', projects: 'depots', subscriptions: 'abonnements', admin: 'admin', people: 'personnes', logins: 'connexions' };
+const PATH_OF = { pourtoi: '', reseau: 'network', consommation: 'usage', threads: 'threads', documents: 'documents', postes: 'machines', sessions: 'sessions', depots: 'projects', abonnements: 'subscriptions', admin: 'admin', personnes: 'people', connexions: 'logins' };
 
 // `[data-view]` on tabs too: "Plus" has no screen.
 $$('.tab[data-view], .menu-item[data-view]').forEach((t) => t.addEventListener('click', () => {
@@ -894,7 +889,6 @@ function loadInternal(view, full, opts, ready) {
   if (view === 'threads') return full ? loadThreads() : refreshThreads(opts);
   // A document no longer moves: only its address now counts, the layer of its thread, which
   // only navigation mounts; its remarks reread themselves (documents-screen.js).
-  if (view === 'jeton') return loadAdminToken(opts);
   // The cloisonned /admin console: strictly the platform administrator (the
   // server seals it too; a non-admin is sent back home).
   if (view === 'admin') return loadAdminConsole(opts);

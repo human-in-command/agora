@@ -21,10 +21,9 @@ import (
 const adminMachinePulseWindow = 90 * time.Second
 
 // requireAdminConsoleOperator resolves the caller as a UI operator, then
-// requires the platform administrator flag. Operator machines (the
-// administration token) stay valid platform principals, exactly like the other
-// /api/v3/admin desks (handlers_admin_telemetry.go keeps its own identical
-// guard under requirePlatformAdmin).
+// requires the platform administrator flag, like the other /api/v3/admin desks
+// (handlers_admin_telemetry.go keeps its own identical guard under
+// requirePlatformAdmin).
 func (rt *Router) requireAdminConsoleOperator(r *http.Request) (domain.Actor, error) {
 	actor, err := rt.requireUIOperator(r)
 	if err != nil {
@@ -205,8 +204,7 @@ func (rt *Router) buildAdminMachineRows(r *http.Request, pulseCutoff time.Time) 
 		       (SELECT MAX(s.last_seen_at)
 		        FROM sessions s
 		        JOIN agents a ON a.id = s.agent_id
-		        WHERE a.machine_id = m.id) AS last_seen_at,
-		       m.is_operator
+		        WHERE a.machine_id = m.id) AS last_seen_at
 		FROM machines m
 		JOIN users u ON u.id = m.owner_user_id
 		ORDER BY m.retired_at IS NOT NULL ASC, u.login ASC, m.name ASC
@@ -218,10 +216,10 @@ func (rt *Router) buildAdminMachineRows(r *http.Request, pulseCutoff time.Time) 
 	defer rows.Close()
 	for rows.Next() {
 		var name, ownerLogin, ownerDisplayName string
-		var retired, online, isOperator bool
+		var retired, online bool
 		var lastSeen *time.Time
 		if err := rows.Scan(&name, &ownerLogin, &ownerDisplayName, &retired, &online,
-			&lastSeen, &isOperator); err != nil {
+			&lastSeen); err != nil {
 			return machines
 		}
 		machines = append(machines, map[string]any{
@@ -231,7 +229,6 @@ func (rt *Router) buildAdminMachineRows(r *http.Request, pulseCutoff time.Time) 
 			"online":       online,
 			"retired":      retired,
 			"last_seen_at": formatTimePtr(lastSeen),
-			"is_operator":  isOperator,
 		})
 	}
 	_ = rows.Err()

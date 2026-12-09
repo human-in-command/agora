@@ -107,7 +107,6 @@ export function applyLanguageDom() {
   if (nameBtnMenu) nameBtnMenu.textContent = t('nav.options');
   const entryList = [
     ['.menu-item[data-view="personnes"]', 'menu.personnes', 'menu.personnes_aide'],
-    ['.menu-item[data-view="jeton"]', 'menu.jeton', 'menu.jeton_aide'],
     ['.menu-item[data-view="connexions"]', 'menu.connexions', 'menu.connexions_aide'],
     ['.menu-item[data-view="telemetrie"]', 'menu.telemetrie', 'menu.telemetrie_aide'],
     ['#lock-btn', 'menu.lock', 'menu.lock_aide'],
@@ -167,7 +166,7 @@ export function applyLanguageDom() {
     ['#view-reseau', 'shell.overview'], ['#ov-periods', 'shell.period_shown'],
     ['#view-threads', 'nav.threads'], ['#forfaits-conso', 'shell.quotas'],
     ['#view-consommation', 'nav.consommation'], ['#view-sessions', 'nav.sessions'],
-    ['#view-abonnements', 'nav.abonnements'], ['#view-postes', 'nav.postes'], ['#view-jeton', 'menu.jeton'],
+    ['#view-abonnements', 'nav.abonnements'], ['#view-postes', 'nav.postes'],
   ];
   for (const [sel, key] of arias) {
     const el = $(sel);

@@ -93,6 +93,37 @@ func TestAdministrationEntryIsNotAMachine(t *testing.T) {
 	approve("approve with replace")
 	tokens(1)
 
+	// A retired entry stays locked: no way back through an enrollment.
+	if _, err := env.pool.Exec(ctx, `
+		UPDATE machine_tokens SET revoked_at = now(), revoked_reason = 'test' WHERE machine_id = $1
+	`, opID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.pool.Exec(ctx, `UPDATE machines SET retired_at = now() WHERE id = $1`, opID); err != nil {
+		t.Fatal(err)
+	}
+	refused("retired: exchange an installation code", "/api/v3/enroll/installation", map[string]any{"code": "K7QM-2XPA", "machine": name})
+	refused("retired: exchange a linked code", "/api/v3/enroll/installation", map[string]any{"code": "K7QM-2XPB"})
+	approve("retired: approve a request")
+	enr = request()
+	if _, err := env.pool.Exec(ctx, `
+		UPDATE enrollments SET state = 'approved', decided_at = now(), decided_by = 'owner', replace_active = TRUE WHERE user_code = $1
+	`, enr["user_code"]); err != nil {
+		t.Fatal(err)
+	}
+	refused("retired: exchange an approved request", "/api/v3/enroll/token", map[string]any{"device_code": enr["device_code"]})
+	if status, out := env.client.doJSON(http.MethodPost, "/api/v3/ui/installations", env.opHeaders, map[string]any{"machine": name}); status != http.StatusNotFound {
+		t.Errorf("retired: create a linked code: status=%d body=%v, want 404", status, out)
+	}
+	if status, out := env.client.doJSON(http.MethodPost, pathMerge(plainID), env.opHeaders, map[string]any{"into_id": opID}); status != http.StatusNotFound {
+		t.Errorf("retired: merge into the entry: status=%d body=%v, want 404", status, out)
+	}
+	tokens(0)
+	var retired bool
+	if err := env.pool.QueryRow(ctx, `SELECT retired_at IS NOT NULL FROM machines WHERE id = $1`, opID).Scan(&retired); err != nil || !retired {
+		t.Errorf("the administration entry came back (%v)", err)
+	}
+
 	// Any other name still enrolls.
 	if resp, out := env.rawRequest(http.MethodPost, "/api/v3/enroll/installation", map[string]any{"code": "K7QM-2XPA", "machine": "plain"}); resp.StatusCode != http.StatusOK {
 		t.Errorf("ordinary enrollment: status=%d body=%v", resp.StatusCode, out)

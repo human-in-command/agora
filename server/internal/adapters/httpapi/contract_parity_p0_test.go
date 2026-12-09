@@ -493,7 +493,7 @@ func TestContractParityP0Batch2(t *testing.T) {
 		}
 	})
 
-	// 5. P0-9: GET /api/v3/admin/machines includes items, machines, operator, identities[], active_token, retired_at, merged_into.
+	// 5. P0-9: GET /api/v3/admin/machines includes items, machines, identities[], active_token, retired_at, merged_into.
 	t.Run("P0-9 admin machines response shape", func(t *testing.T) {
 		resp, out := doReq(http.MethodGet, "/api/v3/admin/machines?retired=true", nil, opCookie, nil)
 		if resp.StatusCode != http.StatusOK {
@@ -507,12 +507,8 @@ func TestContractParityP0Batch2(t *testing.T) {
 		if !ok || len(machines) != len(items) {
 			t.Fatalf("expected machines array matching items, got items=%d machines=%v", len(items), out["machines"])
 		}
-		opObj, ok := out["operator"].(map[string]any)
-		if !ok || opObj == nil {
-			t.Fatalf("expected operator object in admin/machines response, got %v", out["operator"])
-		}
-		if opObj["active_token"] == nil {
-			t.Fatalf("expected operator.active_token to be populated, got %v", opObj)
+		if op, ok := out["operator"]; ok {
+			t.Fatalf("admin/machines still carries an operator object: %v", op)
 		}
 
 		var foundWorker, foundRetired bool

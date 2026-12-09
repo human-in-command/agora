@@ -171,7 +171,7 @@ cas('allowlist: unknown fields never survive the sanitize step', () => {
   assert.deepEqual(Object.keys(out.organizations[0]).sort(),
     ['id', 'member_count', 'name', 'team_count']);
   assert.deepEqual(Object.keys(out.machines[0]).sort(),
-    ['is_operator', 'last_seen_at', 'name', 'online', 'owner_login', 'owner_name', 'retired']);
+    ['last_seen_at', 'name', 'online', 'owner_login', 'owner_name', 'retired']);
   const flat = JSON.stringify(out);
   for (const leaked of ['hunter2', 'secret subject', 'private message body', 'private thread subject',
     'deadbeef', 'root@example.test', 'invite_code', 'identities']) {

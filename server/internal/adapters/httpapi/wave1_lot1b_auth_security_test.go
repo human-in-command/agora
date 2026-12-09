@@ -60,29 +60,21 @@ func TestWave1Lot1B_ValidateSelfRevokeGuards(t *testing.T) {
 		MachineName: "workstation-1",
 	}
 
-	if err := app.ValidateSelfRevoke(machineActor, "machine", false, false); err != nil {
+	if err := app.ValidateSelfRevoke(machineActor, "machine", false); err != nil {
 		t.Fatalf("expected standard machine token to be allowed, got: %v", err)
 	}
-	if err := app.ValidateSelfRevoke(machineActor, "application", false, false); err == nil {
+	if err := app.ValidateSelfRevoke(machineActor, "application", false); err == nil {
 		t.Fatalf("expected application token to be rejected")
 	}
-	if err := app.ValidateSelfRevoke(machineActor, "machine", true, false); err == nil {
-		t.Fatalf("expected operator machine flag to be rejected")
-	}
-	if err := app.ValidateSelfRevoke(machineActor, "machine", false, true); err == nil {
+	if err := app.ValidateSelfRevoke(machineActor, "machine", true); err == nil {
 		t.Fatalf("expected interface machine flag to be rejected")
-	}
-	opActor := machineActor
-	opActor.MachineIsOperator = true
-	if err := app.ValidateSelfRevoke(opActor, "machine", false, false); err == nil {
-		t.Fatalf("expected actor.MachineIsOperator to be rejected")
 	}
 	uiActor := domain.Actor{
 		Kind:          domain.ActorOperator,
 		UserID:        1,
 		PlatformAdmin: true,
 	}
-	if err := app.ValidateSelfRevoke(uiActor, "machine", false, false); err == nil {
+	if err := app.ValidateSelfRevoke(uiActor, "machine", false); err == nil {
 		t.Fatalf("expected UI operator actor to be rejected")
 	}
 }
@@ -419,34 +411,11 @@ func TestWave1Lot1B_AuthAndSecurityIntegration(t *testing.T) {
 			t.Fatalf("expected merged source token to return 401, got %d", afterMergeResp.StatusCode)
 		}
 
-		// 2d. Self-revoke forbids application tokens and operator tokens, allows machine tokens and ends sessions.
+		// 2d. Self-revoke forbids application tokens, allows machine tokens and ends sessions.
 		appTok, _ := enrollMachine("app-client", "adminuser", "application", false)
 		appRevResp, _ := doJSON(http.MethodPost, "/api/v3/connector/revoke", map[string]any{"reason": "self"}, map[string]string{"X-Agora-Token": appTok}, nil)
 		if appRevResp.StatusCode != http.StatusForbidden {
 			t.Fatalf("application token self-revoke status=%d, want 403", appRevResp.StatusCode)
-		}
-
-		opMach, err := machRepo.CreateMachine(ctx, domain.Machine{
-			OwnerUserID: adminUserID,
-			Name:        "op-host",
-			Kind:        "machine",
-			IsOperator:  true,
-		})
-		if err != nil {
-			t.Fatalf("create operator machine: %v", err)
-		}
-		rawOpTok := "agora2-operatortoken00000000000000000000000000000000"
-		if _, err := machRepo.CreateMachineToken(ctx, domain.MachineToken{
-			MachineID: opMach.ID,
-			TokenHash: app.SHA256Hex(rawOpTok),
-			IssuedAt:  clk.Now().UTC(),
-			IssuedVia: "bootstrap",
-		}); err != nil {
-			t.Fatalf("create operator token: %v", err)
-		}
-		opRevResp, _ := doJSON(http.MethodPost, "/api/v3/connector/revoke", map[string]any{"reason": "self"}, map[string]string{"X-Agora-Token": rawOpTok}, nil)
-		if opRevResp.StatusCode != http.StatusForbidden {
-			t.Fatalf("operator token self-revoke status=%d, want 403", opRevResp.StatusCode)
 		}
 
 		selfTok, _ := enrollMachine("box-self-revoke", "adminuser", "machine", false)

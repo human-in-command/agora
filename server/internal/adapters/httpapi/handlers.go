@@ -392,7 +392,7 @@ func (rt *Router) handleAPIHealth(w http.ResponseWriter, r *http.Request) {
 			WriteError(w, r, rt.deps.Logger, domain.Unauthorized(
 				apiv3.CodeMissingToken,
 				"Operator authentication is required for deep health probes.",
-				"Provide an operator token or platform admin session cookie.",
+				"Sign in as the platform administrator.",
 			))
 			return
 		}
@@ -1082,7 +1082,6 @@ func (rt *Router) handleListAdminMachines(w http.ResponseWriter, r *http.Request
 		}
 	}
 
-	var operatorObj any
 	items := make([]map[string]any, 0, len(list))
 	for _, m := range list {
 		var tok any
@@ -1090,16 +1089,7 @@ func (rt *Router) handleListAdminMachines(w http.ResponseWriter, r *http.Request
 			tok = t
 		}
 		if m.IsOperator {
-			if operatorObj == nil {
-				operatorObj = map[string]any{
-					"name":         m.Name,
-					"token_file":   "~/.config/agora/operateur.token",
-					"lan_only":     true,
-					"allows":       "Approves enrollments and reads, without a session, what its owner reads. No agent carries it. Accepted only from the local network.",
-					"active_token": tok,
-				}
-			}
-			continue
+			continue // not a machine
 		}
 		if kind != "" && m.Kind != kind {
 			continue
@@ -1119,7 +1109,6 @@ func (rt *Router) handleListAdminMachines(w http.ResponseWriter, r *http.Request
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"items":       items,
 		"machines":    items,
-		"operator":    operatorObj,
 		"total":       len(items),
 		"has_more":    false,
 		"next_cursor": nil,

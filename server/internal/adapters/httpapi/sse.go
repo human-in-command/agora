@@ -30,16 +30,15 @@ func (rt *Router) handleUIEvents(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, domain.Unauthorized(
 			apiv3.CodeMissingToken,
 			"Authentication is required for /api/v3/ui/events.",
-			"Sign in via POST /api/v3/ui/login or provide an operator token.",
+			"Sign in via POST /api/v3/ui/login.",
 		))
 		return
 	}
-	isOperator := actor.Kind == domain.ActorOperator || (actor.Kind == domain.ActorMachine && actor.MachineIsOperator)
-	if !isOperator {
+	if actor.Kind != domain.ActorOperator {
 		WriteError(w, r, rt.deps.Logger, domain.Forbidden(
 			apiv3.CodeNotOperator,
-			"Human interface or operator authentication is required for /api/v3/ui/events.",
-			"Authenticate with an interface session cookie or an operator machine token.",
+			"Human interface authentication is required for /api/v3/ui/events.",
+			"Authenticate with an interface session cookie.",
 		))
 		return
 	}

@@ -42,7 +42,6 @@ type Actor struct {
 
 	MachineID          int64
 	MachineName        string
-	MachineIsOperator  bool
 	MachineIsInterface bool
 
 	SessionID   int64
@@ -61,15 +60,10 @@ func (a Actor) IsAuthenticated() bool {
 	return a.Kind != "" && a.Kind != ActorAnonymous
 }
 
-// CanAdmin reports whether the actor has operator/administrative privileges.
+// CanAdmin reports whether the actor is the platform administrator, signed in to
+// the interface. No machine token carries this right.
 func (a Actor) CanAdmin() bool {
-	if a.Kind == ActorOperator {
-		return a.PlatformAdmin
-	}
-	if a.Kind == ActorMachine && a.MachineIsOperator {
-		return true
-	}
-	return false
+	return a.Kind == ActorOperator && a.PlatformAdmin
 }
 
 // Handle returns the canonical address of the actor when applicable.
@@ -134,7 +128,7 @@ type Machine struct {
 	OwnerUserID   int64
 	Name          string
 	Kind          string
-	IsOperator    bool
+	IsOperator    bool // a legacy administration entry or an interface entry: never enrollable
 	IsInterface   bool
 	System        []byte
 	Capabilities  []byte

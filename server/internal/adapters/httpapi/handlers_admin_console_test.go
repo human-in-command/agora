@@ -13,8 +13,7 @@ import (
 
 // Sealing of the cloisonned /admin console overview, without a database: the
 // endpoint must answer 403 not_platform_admin to every authenticated
-// non-admin, and only the platform administrator principals (admin operator
-// session or administration token machine) may read the overview shape.
+// non-admin, and only the platform administrator's interface session may read the overview shape.
 
 func adminConsoleRouter() *Router {
 	return &Router{deps: Dependencies{
@@ -73,9 +72,6 @@ func TestAdminConsoleOverviewAnswersPlatformAdmins(t *testing.T) {
 	}{
 		{"platform admin operator session", domain.Actor{
 			Kind: domain.ActorOperator, UserID: 1, UserLogin: "owner", PlatformAdmin: true,
-		}},
-		{"administration token machine", domain.Actor{
-			Kind: domain.ActorMachine, MachineID: 2, UserID: 1, MachineIsOperator: true,
 		}},
 	}
 	for _, tc := range admins {

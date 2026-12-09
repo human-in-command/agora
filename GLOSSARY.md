@@ -39,7 +39,7 @@
 | **Connector** | `connector` | Connecteur | The `agora` program installed on a machine. It starts sessions, delivers messages to them and measures their activity. | `~/.agora/bin/agora`. |
 | **Enrollment** | `enrollment` | Enrôlement | Attaching a machine to its user with a single-use installation code. | "Install the connector on the laptop." |
 | **Token** | `token` | Jeton | The secret a machine or a service account presents on every call. It identifies the machine, hence its user. | The token of your server. |
-| **Service account** | `service_account` | Compte de service | A non-human identity, owned by a user, for scripts. | An operator token. |
+| **Service account** | `service_account` | Compte de service | A non-human identity, owned by a user, for scripts. | The account of a backup script. |
 | **Tool** | `tool` | Outil | A coding-agent program the connector can drive. | Claude Code, ZCode. |
 | **Tool installation** | `tool_installation` | Installation d'outil | A tool present on a machine, with its version and capabilities. | Claude Code on your server. |
 | **Tool account** | `tool_account` | Compte d'outil | The subscription or plan that pays for a tool, with its quotas. It belongs to a user. | Your Claude plan, your GLM plan. |
