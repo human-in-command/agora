@@ -61,18 +61,6 @@ const kTok = (n) => (n >= 1e6 ? `${decimalMark((n / 1e6).toFixed(n % 1e6 ? 2 : 0
   : n >= 1000 ? `${Math.round(n / 1000)} k` : String(n));
 const thousands = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '\u202f');
 
-/** An account without any thread does not stay in front of an empty screen. */
-export function startupCard() {
-  return h('div', { class: 'card pt-startup' },
-    h('div', { class: 'pp-title', text: tp('start.title') }),
-    h('div', { class: 'pt-startup-l' }, h('span', { text: tp('start.thread') }),
-      h('button', { class: 'btn small primary', type: 'button', text: tp('threads.new_btn'),
-        onclick: () => openNewThread() })),
-    h('div', { class: 'pt-startup-l' }, h('span', { text: tp('start.machine') }),
-      h('button', { class: 'btn small', type: 'button', text: tp('start.machine_btn'),
-        onclick: () => navigate('/machines') })));
-}
-
 /**
  * The age of the measure, sober: "3 min ago", "2 h ago", and the date beyond a day.
  * `measured_for`: when the value was taken, said by the machine; without it (old connector),

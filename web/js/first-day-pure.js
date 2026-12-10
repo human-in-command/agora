@@ -1,8 +1,8 @@
 /*
  * Agora v2 — the user's interface, first-day-pure.js:
  * a newcomer without a machine does not see the machine-only screens (Consumption,
- * Sessions, Machines, Subscriptions) nor "Auto handoff", while keeping Network visible
- * for shared team threads. Pure logic, tested by node tests/front/premier-jour.test.mjs;
+ * Sessions, Subscriptions) nor "Auto handoff", while keeping Machines (where to connect one)
+ * and Network (shared team threads) visible. Pure logic, tested by node tests/front/premier-jour.test.mjs;
  * the drawing lives in app.js (class `without-machine` on #app) and agora.css.
  */
 

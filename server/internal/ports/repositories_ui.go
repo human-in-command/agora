@@ -100,6 +100,8 @@ type UIForYouData struct {
 	ProjectAlerts      []UIProjectAlert
 	UnseenHandoffs     []UIUnseenHandoff
 	Drifts             []UIProjectDrift
+	// Welcome: the user has neither connected a machine nor written in a thread yet.
+	Welcome bool
 }
 
 // UIOverviewCounts holds aggregate counters for the UI overview view.

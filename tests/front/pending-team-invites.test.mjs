@@ -60,6 +60,10 @@ test('forYouBadgeCount includes pending_agent_invites when badge is absent or be
   assert.equal(FY.forYouBadgeCount({ badge: 0, pending_agent_invites: [] }, 0), 0);
 });
 
+test('forYouParts detects the welcome leaving', () => {
+  assert.notEqual(FY.forYouParts({ welcome: true }, new Set()).haut, FY.forYouParts({ welcome: false }, new Set()).haut);
+});
+
 test('forYouParts detects changes in pending_agent_invites', () => {
   const base = { questions: [], threads: [], pending_agent_invites: [] };
   const withInvite = {
