@@ -155,7 +155,7 @@ func TestWave1Lot2CGatewayIsolationIntegration(t *testing.T) {
 	}
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO agents (machine_id, agent_type, name, repo, created_at, last_seen_at)
-		VALUES ($1, 'claude', 'builder', 'agora', $2, $2)
+		VALUES ($1, 'claude', 'secret-project', 'agora', $2, $2)
 		RETURNING id
 	`, machineAID, now).Scan(&agentAID); err != nil {
 		t.Fatalf("insert agent A: %v", err)
@@ -199,6 +199,29 @@ func TestWave1Lot2CGatewayIsolationIntegration(t *testing.T) {
 		RETURNING id
 	`, gwThreadID, userAID, agentAID, sessionAID, now).Scan(&agentMsgID); err != nil {
 		t.Fatalf("insert agent message: %v", err)
+	}
+
+	// A message and a document of a session that lost its role in a handoff.
+	var oldSessionID, docID int64
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO sessions (agent_id, code, adapter, wake_mode, started_at, last_seen_at, ended_at)
+		VALUES ($1, 'x8271', 'claude', 'push', $2, $2, $2)
+		RETURNING id
+	`, agentAID, now).Scan(&oldSessionID); err != nil {
+		t.Fatalf("insert earlier session: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO messages (thread_id, owner_user_id, kind, author_agent, author_session, content, created_at)
+		VALUES ($1, $2, 'message', $3, $4, 'Hello from an earlier session', $5)
+	`, gwThreadID, userAID, agentAID, oldSessionID, now); err != nil {
+		t.Fatalf("insert earlier message: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO documents (thread_id, title, content, created_by, created_session, created_at)
+		VALUES ($1, 'Shared notes', 'Notes', $2, $3, $4)
+		RETURNING id
+	`, gwThreadID, agentAID, oldSessionID, now).Scan(&docID); err != nil {
+		t.Fatalf("insert document: %v", err)
 	}
 
 	// Create two gateways in the same thread: AlphaGuest and BetaGuest.
@@ -248,7 +271,8 @@ func TestWave1Lot2CGatewayIsolationIntegration(t *testing.T) {
 	// 3. BetaGuest's English lifecycle event (by: gateway, gateway_id: gwBID) -> hidden from A.
 	// 4. Legacy name-only lifecycle event for BetaGuest (par: passerelle, qui: BetaGuest) -> hidden from A.
 	// 5. Internal gateway_proposal system line -> hidden from both guests.
-	// 6. Regular non-gateway system line -> visible to both guests.
+	// 6. Internal lines (rename, handoff) -> hidden from both guests.
+	// 7. An arrival -> a neutral line for both guests.
 	insertSysMsg := func(content, event string, eventData map[string]any) int64 {
 		t.Helper()
 		rawED, _ := json.Marshal(eventData)
@@ -269,6 +293,9 @@ func TestWave1Lot2CGatewayIsolationIntegration(t *testing.T) {
 	ownAlphaSysID := insertSysMsg("AlphaGuest joined via gateway", "joined", map[string]any{
 		"par": "passerelle", "etape": "entree", "qui": "AlphaGuest", "passerelle": gwAID,
 	})
+	arrivalSysID := insertSysMsg("joined: session spawned by builder@secret-workstation#x9182", "joined", map[string]any{
+		"by": "launch", "who": "builder@secret-workstation#x9182",
+	})
 	regularSysID := insertSysMsg("Topic updated", "renamed", map[string]any{
 		"by": "human", "who": "owner_a",
 	})
@@ -280,6 +307,9 @@ func TestWave1Lot2CGatewayIsolationIntegration(t *testing.T) {
 	})
 	otherBetaLegacyID := insertSysMsg("BetaGuest legacy notice", "invited", map[string]any{
 		"par": "passerelle", "qui": "BetaGuest",
+	})
+	handoffSysID := insertSysMsg("handoff: builder@secret-workstation#x9182 handed over to builder@secret-workstation#y1234", "invited", map[string]any{
+		"by": "handoff", "handoff_id": 12, "invited": "builder@secret-workstation#y1234",
 	})
 	proposalSysID := insertSysMsg("builder@secret-workstation#x9182 proposed a guest gateway", "gateway_proposal", map[string]any{
 		"proposal_id": 999, "action": "create", "name": "SecretGuest", "requester": "builder@secret-workstation#x9182",
@@ -340,17 +370,30 @@ func TestWave1Lot2CGatewayIsolationIntegration(t *testing.T) {
 			if !seenIDs[ownAlphaSysID] {
 				t.Fatalf("GET %s missing AlphaGuest's own system line %d", path, ownAlphaSysID)
 			}
-			if !seenIDs[regularSysID] {
-				t.Fatalf("GET %s missing regular system line %d", path, regularSysID)
+			if !seenIDs[arrivalSysID] || !strings.Contains(string(raw), domain.GuestLineJoined) {
+				t.Fatalf("GET %s missing the neutral arrival line %d: %s", path, arrivalSysID, string(raw))
 			}
-			for _, forbiddenID := range []int64{otherBetaSysID1, otherBetaSysID2, otherBetaLegacyID, proposalSysID} {
+			for _, internal := range []string{"secret-workstation", "secret-project", "x9182", "x8271"} {
+				if strings.Contains(string(raw), internal) {
+					t.Fatalf("GET %s shows the internal name %q: %s", path, internal, string(raw))
+				}
+			}
+			if !strings.Contains(string(raw), "Shared notes") {
+				t.Fatalf("GET %s misses the shared document: %s", path, string(raw))
+			}
+			for _, forbiddenID := range []int64{regularSysID, handoffSysID, otherBetaSysID1, otherBetaSysID2, otherBetaLegacyID, proposalSysID} {
 				if seenIDs[forbiddenID] {
 					t.Fatalf("GET %s leaked forbidden system line %d to AlphaGuest", path, forbiddenID)
 				}
 			}
 		}
 
-		// Long-poll wait starting right before BetaGuest's hidden lines with wait_s=0:
+		docPath := fmt.Sprintf("/api/v3/gateway/documents/%d", docID)
+		if resp, _, raw := doReq(router, http.MethodGet, docPath, nil, gwHdrA, "198.51.100.1:40014"); resp.StatusCode != http.StatusOK || strings.Contains(string(raw), "secret-project") {
+			t.Fatalf("GET %s status=%d raw=%s", docPath, resp.StatusCode, string(raw))
+		}
+
+		// Long-poll wait starting right before hidden lines with wait_s=0:
 		// MUST return empty messages AND advance `last` past all hidden lines.
 		waitPath := fmt.Sprintf("/api/v3/gateway/wait?after=%d&wait_s=0", regularSysID)
 		respWait, waitBody, rawWait := doReq(router, http.MethodGet, waitPath, nil, gwHdrA, "198.51.100.1:40011")
@@ -363,6 +406,22 @@ func TestWave1Lot2CGatewayIsolationIntegration(t *testing.T) {
 		}
 		if gotLast := int64(waitBody["last"].(float64)); gotLast != proposalSysID {
 			t.Fatalf("GET %s last=%d, want %d (cursor must advance past hidden lines)", waitPath, gotLast, proposalSysID)
+		}
+
+		// A run of hidden lines longer than a page never hides what follows it.
+		var lastHiddenID int64
+		for range 130 {
+			lastHiddenID = insertSysMsg("Wake-up #1", "wake", map[string]any{"number": 1})
+		}
+		departureID := insertSysMsg("builder@secret-workstation#x9182 left", "left", nil)
+		longPath := fmt.Sprintf("/api/v3/gateway/wait?after=%d&wait_s=0", proposalSysID)
+		respLong, longBody, rawLong := doReq(router, http.MethodGet, longPath, nil, gwHdrA, "198.51.100.1:40013")
+		if respLong.StatusCode != http.StatusOK {
+			t.Fatalf("GET %s status=%d raw=%s", longPath, respLong.StatusCode, string(rawLong))
+		}
+		longMsgs := longBody["messages"].([]any)
+		if len(longMsgs) != 1 || int64(longMsgs[0].(map[string]any)["id"].(float64)) != departureID || departureID <= lastHiddenID {
+			t.Fatalf("GET %s must reach the departure %d past the hidden lines: %s", longPath, departureID, string(rawLong))
 		}
 
 		// Cross-check: BetaGuest sees BetaGuest's system line and NOT AlphaGuest's.

@@ -2429,6 +2429,7 @@ func (s *ContentService) GetGatewayDocument(ctx context.Context, actor domain.Ac
 			if !isGatewayDocumentVisible(gw, projected, deck.State) {
 				return domain.Document{}, domain.NotFound(apiv3.CodeNotFound, "Document not found in this thread.", "Verify the document ID.")
 			}
+			projected.Author.Name = domain.GuestAuthorName(projected.Author, gw)
 			return projected, nil
 		}
 		return domain.Document{}, err
@@ -2450,6 +2451,7 @@ func (s *ContentService) GetGatewayDocument(ctx context.Context, actor domain.Ac
 	if !isGatewayDocumentVisible(gw, doc, deckState) {
 		return domain.Document{}, domain.NotFound(apiv3.CodeNotFound, "Document not found in this thread.", "Verify the document ID.")
 	}
+	doc.Author.Name = domain.GuestAuthorName(doc.Author, gw)
 	return doc, nil
 }
 
@@ -2537,47 +2539,12 @@ func (s *ContentService) buildGuestView(ctx context.Context, gw domain.GatewayRe
 			Thread:  thread,
 		}, nil
 	}
-	pageLimit := apiv3.PageLimitDefault
-	rawRows, err := s.repo.ListGatewayMessages(ctx, gw.ThreadID, gw.SinceMessageID, afterID, pageLimit+1)
+	msgs, lastID, moreRemaining, err := s.readGuestLines(ctx, gw, afterID)
 	if err != nil {
 		return GuestView{}, err
 	}
-	moreRemaining := len(rawRows) > pageLimit
-	if moreRemaining {
-		rawRows = rawRows[:pageLimit]
-	}
-
-	// Advance lastID before filtering out other guests' system lines so long-poll
-	// cursors move past hidden entries instead of tight-looping.
-	var lastID int64
-	if len(rawRows) > 0 {
-		lastID = rawRows[len(rawRows)-1].Message.ID
-	} else if thread.LastMessageID != nil {
+	if lastID == 0 && thread.LastMessageID != nil {
 		lastID = *thread.LastMessageID
-	}
-
-	var otherNames map[string]struct{}
-	otherNamesLoaded := false
-	msgs := make([]domain.GatewayMessage, 0, len(rawRows))
-	for _, row := range rawRows {
-		if (row.Message.Kind == "system" || row.Message.Kind == "systeme") && !otherNamesLoaded && len(row.EventData) > 0 {
-			otherNames = make(map[string]struct{})
-			if allGateways, listErr := s.repo.ListGateways(ctx, gw.ThreadID); listErr == nil {
-				for _, other := range allGateways {
-					if other.ID != gw.ID && other.Name != "" {
-						otherNames[other.Name] = struct{}{}
-					}
-				}
-			}
-			otherNamesLoaded = true
-		}
-		if !isGatewaySystemLineReadable(row.Message.Kind, row.Event, row.EventData, gw, otherNames) {
-			continue
-		}
-		msg := row.Message
-		msg.Author = sanitizeGuestAuthorDisplay(msg.AuthorKind, msg.Author)
-		msg.AuthorHandle = sanitizeGuestAuthorHandle(msg.AuthorKind, msg.AuthorHandle, msg.Author)
-		msgs = append(msgs, msg)
 	}
 
 	docs, err := s.repo.ListDocuments(ctx, gw.ThreadID, false, apiv3.PageLimitDefault)
@@ -2616,6 +2583,7 @@ func (s *ContentService) buildGuestView(ctx context.Context, gw domain.GatewayRe
 			deckState = st
 		}
 		if isGatewayDocumentVisible(gw, doc, deckState) {
+			doc.Author.Name = domain.GuestAuthorName(doc.Author, gw)
 			visibleDocs = append(visibleDocs, doc)
 		}
 	}
@@ -2630,6 +2598,7 @@ func (s *ContentService) buildGuestView(ctx context.Context, gw domain.GatewayRe
 		}
 		projected := projectAttachedDeckForGateway(dk, gw.ThreadID)
 		if isGatewayDocumentVisible(gw, projected, dk.State) {
+			projected.Author.Name = domain.GuestAuthorName(projected.Author, gw)
 			visibleDocs = append(visibleDocs, projected)
 		}
 	}
@@ -2641,6 +2610,57 @@ func (s *ContentService) buildGuestView(ctx context.Context, gw domain.GatewayRe
 		LastID:        lastID,
 		MoreRemaining: moreRemaining,
 	}, nil
+}
+
+// readGuestLines returns the next page of what a guest reads in the thread, and
+// the last message the page covers, hidden lines included: the guest's cursor
+// moves past them. A page entirely hidden is skipped.
+func (s *ContentService) readGuestLines(ctx context.Context, gw domain.GatewayRecord, afterID int64) (msgs []domain.GatewayMessage, lastID int64, more bool, err error) {
+	const pageLimit, pagesMax = apiv3.PageLimitDefault, 20
+	var otherNames map[string]struct{}
+	msgs = make([]domain.GatewayMessage, 0, pageLimit)
+	for range pagesMax {
+		rows, err := s.repo.ListGatewayMessages(ctx, gw.ThreadID, gw.SinceMessageID, afterID, pageLimit+1)
+		if err != nil {
+			return nil, 0, false, err
+		}
+		if more = len(rows) > pageLimit; more {
+			rows = rows[:pageLimit]
+		}
+		for _, row := range rows {
+			msg := row.Message
+			lastID = msg.ID
+			if msg.Kind == domain.MessageKindSystem && otherNames == nil {
+				otherNames = s.otherGuestNames(ctx, gw)
+			}
+			content, ok := domain.GuestThreadLine(msg.Kind, row.Event, msg.Content, row.EventData, gw, otherNames)
+			if !ok {
+				continue
+			}
+			msg.Content = content
+			msg.Author = sanitizeGuestAuthorDisplay(msg.AuthorKind, msg.Author)
+			msg.AuthorHandle = sanitizeGuestAuthorHandle(msg.AuthorKind, msg.AuthorHandle, msg.Author)
+			msgs = append(msgs, msg)
+		}
+		if len(msgs) > 0 || !more {
+			break
+		}
+		afterID = lastID
+	}
+	return msgs, lastID, more, nil
+}
+
+// otherGuestNames lists the names of the thread's other guests.
+func (s *ContentService) otherGuestNames(ctx context.Context, gw domain.GatewayRecord) map[string]struct{} {
+	names := make(map[string]struct{})
+	if all, err := s.repo.ListGateways(ctx, gw.ThreadID); err == nil {
+		for _, other := range all {
+			if other.ID != gw.ID && other.Name != "" {
+				names[other.Name] = struct{}{}
+			}
+		}
+	}
+	return names
 }
 
 // projectAttachedDeckForGateway builds a sanitized document view of a deck
@@ -2676,8 +2696,6 @@ func projectAttachedDeckForGateway(deck domain.Deck, gatewayThreadID int64) doma
 		}
 	}
 	deckID := deck.ID
-	author := deck.Owner
-	author.Name = sanitizeGuestAuthorDisplay(author.AgentType, author.Name)
 	return domain.Document{
 		ID:         deck.ID,
 		ThreadID:   gatewayThreadID,
@@ -2689,74 +2707,8 @@ func projectAttachedDeckForGateway(deck domain.Deck, gatewayThreadID int64) doma
 		CreatedBy:  deck.OwnerAgent,
 		CreatedAt:  deck.CreatedAt,
 		AttachedAt: attachedAt,
-		Author:     author,
+		Author:     deck.Owner,
 	}
-}
-
-// isGatewaySystemLineReadable reports whether a guest gateway may see a thread
-// message. System lines describing another guest's lifecycle or internal
-// gateway proposals are hidden from external guests.
-func isGatewaySystemLineReadable(kind, event string, eventData map[string]any, gw domain.GatewayRecord, otherNames map[string]struct{}) bool {
-	if kind != "system" && kind != "systeme" {
-		return true
-	}
-	if event == "gateway_proposal" || event == "gateway_proposal_decided" ||
-		event == "deck_attached" || event == "deck_detached" {
-		return false
-	}
-	if len(eventData) == 0 {
-		return true
-	}
-	if event == "document" {
-		if act, _ := eventData["action"].(string); act == "attach" || act == "detach" || act == "access_mode" {
-			return false
-		}
-	}
-	par, _ := eventData["par"].(string)
-	by, _ := eventData["by"].(string)
-	isGatewayEvent := par == "passerelle" || by == "gateway"
-
-	gwID, hasGWID := extractEventInt64(eventData, "passerelle", "gateway", "gateway_id", "target_gateway_id")
-	if !isGatewayEvent && !hasGWID {
-		return true
-	}
-	if hasGWID {
-		return gwID == gw.ID
-	}
-	who, _ := eventData["qui"].(string)
-	if who == "" {
-		who, _ = eventData["who"].(string)
-	}
-	if who == "" {
-		who, _ = eventData["name"].(string)
-	}
-	if who == "" || who != gw.Name {
-		return false
-	}
-	_, collision := otherNames[gw.Name]
-	return !collision
-}
-
-func extractEventInt64(m map[string]any, keys ...string) (int64, bool) {
-	for _, k := range keys {
-		raw, ok := m[k]
-		if !ok || raw == nil {
-			continue
-		}
-		switch v := raw.(type) {
-		case float64:
-			return int64(v), true
-		case int64:
-			return v, true
-		case int:
-			return int64(v), true
-		case json.Number:
-			if n, err := v.Int64(); err == nil {
-				return n, true
-			}
-		}
-	}
-	return 0, false
 }
 
 // sanitizeGuestAuthorDisplay strips internal machine/session suffixes from

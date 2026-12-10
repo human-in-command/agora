@@ -689,6 +689,28 @@ func (r *OrchestrationRepo) ListAliveSpawnedSessions(ctx context.Context, sessio
 	return out, rows.Err()
 }
 
+// threadReadOutsideSQL is true when someone else than the owner may read the
+// thread: a team, a guest (an access not revoked can be extended), or another
+// human, themselves or through an agent.
+func threadReadOutsideSQL(thread, owner string) string {
+	return `(
+		           ` + thread + `.scope = 'team'
+		           OR ` + thread + `.owner_user_id IS DISTINCT FROM ` + owner + `
+		           OR EXISTS (
+		               SELECT 1 FROM gateways gw
+		               WHERE gw.thread_id = ` + thread + `.id AND gw.revoked_at IS NULL
+		           )
+		           OR EXISTS (
+		               SELECT 1 FROM thread_participants op
+		               JOIN agents oa ON oa.id = op.agent_id
+		               JOIN machines om ON om.id = oa.machine_id
+		               WHERE op.thread_id = ` + thread + `.id
+		                 AND (oa.agent_type IN ('invite', 'guest')
+		                      OR COALESCE(oa.user_id, om.owner_user_id) IS DISTINCT FROM ` + owner + `)
+		           )
+		       )`
+}
+
 // BuildSessionThreadInventory builds the structured open-thread inventory for
 // sessionID (goals, participants, open requests, active wake-ups, pinned docs,
 // and active docs), sorted from most recently active to oldest.
@@ -703,9 +725,12 @@ func (r *OrchestrationRepo) BuildSessionThreadInventory(
 	tRows, err := q.Query(ctx, `
 		SELECT DISTINCT ON (t.id)
 		       t.id, t.subject, COALESCE(t.goal, ''), t.goal_reviewed_at, t.created_at, t.last_activity_at,
-		       COALESCE(tp.reads_from, 0)
+		       COALESCE(tp.reads_from, 0),
+		       `+threadReadOutsideSQL("t", "me.owner_user_id")+`
 		FROM thread_participants tp
 		JOIN threads t ON t.id = tp.thread_id
+		JOIN agents ag ON ag.id = tp.agent_id
+		JOIN machines me ON me.id = ag.machine_id
 		WHERE tp.session_id = $1
 		  AND t.state = 'open'
 		  AND t.archived_at IS NULL
@@ -722,11 +747,12 @@ func (r *OrchestrationRepo) BuildSessionThreadInventory(
 		createdAt      time.Time
 		lastActivityAt time.Time
 		readsFrom      int64
+		outside        bool
 	}
 	var seeds []threadSeed
 	for tRows.Next() {
 		var s threadSeed
-		if err := tRows.Scan(&s.id, &s.subject, &s.goal, &s.goalReviewedAt, &s.createdAt, &s.lastActivityAt, &s.readsFrom); err != nil {
+		if err := tRows.Scan(&s.id, &s.subject, &s.goal, &s.goalReviewedAt, &s.createdAt, &s.lastActivityAt, &s.readsFrom, &s.outside); err != nil {
 			tRows.Close()
 			return nil, fmt.Errorf("scan inventory thread seed: %w", err)
 		}
@@ -773,6 +799,7 @@ func (r *OrchestrationRepo) BuildSessionThreadInventory(
 			LastActivityAt: &la,
 			ActivityLabel:  la.Format("02/01 15:04 UTC"),
 			Goal:           strings.TrimSpace(s.goal),
+			Outside:        s.outside,
 		}
 
 		// Participants & alone check.
