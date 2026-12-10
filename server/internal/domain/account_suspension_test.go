@@ -96,10 +96,10 @@ func TestArbiterNeverPicksSuspendedProvider(t *testing.T) {
 		}
 	}
 	a.Suspended = map[string]bool{"anthropic": true, "openai": true}
-	if c := a.Choose(models, nil, StandardRank, nil, nil); c != nil {
+	if c := a.Choose(models, nil, StandardRank, nil); c != nil {
 		t.Fatalf("every provider suspended: want no choice, got %+v", c)
 	}
-	if fb := a.Fallback(models, nil, FastRank, nil, nil); fb != nil {
+	if fb := a.Fallback(models, nil, FastRank, nil); fb != nil {
 		t.Fatalf("every provider suspended: want no fallback, got %+v", fb)
 	}
 }

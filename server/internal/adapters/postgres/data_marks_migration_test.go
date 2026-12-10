@@ -49,6 +49,10 @@ func TestDataMarksMigration000038(t *testing.T) {
 	if err := postgres.MigrateFromFS(ctx, pool, migrations.FS); err != nil {
 		t.Fatalf("migrate 000038: %v", err)
 	}
+	// Migration 000041 closes the project, which is another matter.
+	if _, err := pool.Exec(ctx, `UPDATE repositories SET no_supervised = FALSE`); err != nil {
+		t.Fatalf("open the project: %v", err)
+	}
 	body, err := fs.ReadFile(migrations.FS, "000038_data_marks.sql")
 	if err != nil {
 		t.Fatalf("read 000038: %v", err)

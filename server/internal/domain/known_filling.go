@@ -87,11 +87,12 @@ func UnknownFillings(accounts []ToolAccount, quotas []QuotaWindow, now time.Time
 }
 
 // FirstPickable is the installation taken when no model of the level can be: the first one
-// Agora may pick by itself, a ZDR tool first when one is required; -1 for none.
-func FirstPickable(insts []Installation, accounts []ToolAccount, unknown map[string]bool, zdrRequired bool) int {
+// Agora may pick by itself, a ZDR tool first when one is required; -1 for none. keptOut
+// lists the providers only a named tool takes.
+func FirstPickable(insts []Installation, accounts []ToolAccount, keptOut map[string]bool, zdrRequired bool) int {
 	first := -1
 	for i, inst := range insts {
-		if unknown[InstallationProvider(inst, accounts)] {
+		if keptOut[InstallationProvider(inst, accounts)] {
 			continue
 		}
 		if !zdrRequired || ToolGuaranteesZDR(inst.Tool) {
@@ -104,11 +105,11 @@ func FirstPickable(insts []Installation, accounts []ToolAccount, unknown map[str
 	return first
 }
 
-// NoKnownFilling refuses a launch that names no tool, where Agora may pick none.
-func NoKnownFilling(machine string) *Refusal {
+// NothingPickable refuses a launch that names no tool, where Agora may pick none.
+func NothingPickable(machine string) *Refusal {
 	return InvalidInput(
 		apiv3.CodeInvalidField,
-		fmt.Sprintf("Agora cannot read how full any subscription usable on machine %q is, so it picks none by itself.", machine),
+		fmt.Sprintf("Agora picks none of the subscriptions usable on machine %q by itself: it cannot read how full they are, or a company supervises them and the launch is for no known project.", machine),
 		"Name the tool to use ('tool').",
 		apiv3.FieldProblem{Name: "tool", Problem: "required"},
 	)

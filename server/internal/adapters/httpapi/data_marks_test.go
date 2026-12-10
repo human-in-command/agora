@@ -65,8 +65,8 @@ func TestDataMarksIntegration(t *testing.T) {
 		ClientZDR    bool  `json:"client_zdr"`
 		NoSupervised bool  `json:"no_supervised"`
 	}
-	if err := json.Unmarshal(raw, &project); err != nil || project.ClientZDR || project.NoSupervised {
-		t.Fatalf("new project = %s (err=%v), want no mark", raw, err)
+	if err := json.Unmarshal(raw, &project); err != nil || project.ClientZDR || !project.NoSupervised {
+		t.Fatalf("new project = %s (err=%v), want it closed to supervised subscriptions only", raw, err)
 	}
 	projectPath := fmt.Sprintf("/api/v3/ui/projects/%d/client-zdr", project.ID)
 	for _, want := range []bool{true, false} {

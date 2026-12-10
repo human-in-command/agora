@@ -850,26 +850,6 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 		quotasByProv[acc.Provider] = append(quotasByProv[acc.Provider], qw)
 	}
 
-	// Count active and warm-idle sessions per provider: their load weighs in arbitration.
-	// Dormant sessions contribute 0.
-	activeByProv := make(map[string]int)
-	idleByProv := make(map[string]int)
-	for _, sess := range sessions {
-		tool := inferSessionTool(sess.Adapter, sess.AgentType)
-		prov := domain.ProviderOfTool(tool)
-		if prov == "" {
-			continue
-		}
-		p := presences[sess.SessionID]
-		inTurn := p.InTurn != nil && *p.InTurn
-		switch domain.ClassifyInFlightSession(inTurn, p.ActivityState, &sess.StartedAt, sess.LastOwnMessageAt, now) {
-		case "active":
-			activeByProv[prov]++
-		case "idle":
-			idleByProv[prov]++
-		}
-	}
-
 	// Sessions stopped by an exhausted or suspended subscription while something
 	// awaits them: a message, or the handoff note they can no longer write.
 	type blockedSession struct {
@@ -919,9 +899,9 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 				slog.String("error", c.projectErr.Error()),
 			)
 		}
-		// A subscription kept for manual use or for backup says nothing when it runs out,
-		// unless a client project has no other one.
-		if c.suspendedAt == nil && !c.project.ClientZDR && (manualOnly[prov] || domain.DefaultBackupProviders[prov]) {
+		// A subscription kept for manual use says nothing when it runs out, unless a client
+		// project has no other one.
+		if c.suspendedAt == nil && !c.project.ClientZDR && manualOnly[prov] {
 			continue
 		}
 		blocked = append(blocked, c)
@@ -949,11 +929,15 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 		return blocked[i].sess.SessionID > blocked[j].sess.SessionID
 	})
 
-	quotaAccounts := buildQuotaAccountsMap(accountByProv, quotasByProv, activeByProv, idleByProv, now)
+	quotaAccounts := make(map[string]domain.QuotaAccount, len(quotasByProv))
+	for prov, windows := range quotasByProv {
+		quotaAccounts[prov] = buildQuotaAccount(prov, windows, now)
+	}
 	arbiter := domain.NewDefaultArbiter()
 	arbiter.ManualOnly = manualOnly
 	arbiter.Suspended = domain.SuspendedProviders(accounts)
 	arbiter.Unknown = domain.UnknownFillings(accounts, quotas, now)
+	arbiter.Weights = domain.LaunchWeights(accounts)
 	// A suspended account is never a failover target.
 	targetInstallations := domain.WithoutSuspendedInstallations(installations, accounts)
 
@@ -998,7 +982,6 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 				}
 			}
 			rank := domain.ContinuationRank(c.tool, c.sess.Model, c.sess.Reasoning, overrides)
-			sessArbiter := arbiter
 			sessInstallations := domain.InstallationsForProject(targetInstallations, accounts, c.project)
 			var onMachine []domain.Installation
 			for _, inst := range sessInstallations {
@@ -1010,11 +993,10 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 			if c.project.ClientZDR {
 				// The owner's marks replace the ZDR requirement of the repository.
 				zdrRequired = false
-				sessArbiter = arbiter.ForClientProject()
 				sessCatalog = domain.ModelsOffered(sessCatalog, onMachine, true)
 			}
 			targetInst, target = pickFailoverTarget(
-				sessArbiter, sessCatalog, quotaAccounts, quotasByProv, sessInstallations,
+				arbiter.ForProject(c.project, accounts), sessCatalog, quotaAccounts, quotasByProv, sessInstallations,
 				c.sess.MachineID, c.provider, c.tool, rank, now, zdrRequired,
 			)
 		}
@@ -1159,7 +1141,7 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 func (s *WorkerService) sessionProjectMarks(ctx context.Context, ownerID, sessionID int64) (domain.ProjectMarks, error) {
 	repository, ok := s.repo.(ports.ProjectMarksRepository)
 	if !ok {
-		return domain.ProjectMarks{}, nil
+		return domain.ProjectMarks{NoProject: true}, nil
 	}
 	return sessionProjectMarks(ctx, repository, ownerID, sessionID)
 }
@@ -1299,76 +1281,6 @@ func (s *WorkerService) claimCreditAlertSlot(ctx context.Context, sessionID, thr
 
 func inferSessionTool(adapter, agentType string) string {
 	return domain.SessionTool(adapter, agentType)
-}
-
-func buildQuotaAccountsMap(
-	accountsByProv map[string]domain.ToolAccount,
-	quotasByProv map[string][]domain.QuotaWindow,
-	activeByProv, idleByProv map[string]int,
-	now time.Time,
-) map[string]domain.QuotaAccount {
-	out := make(map[string]domain.QuotaAccount, len(accountsByProv))
-	for prov := range accountsByProv {
-		windows := quotasByProv[prov]
-		byScope := make(map[string][]domain.QuotaWindow)
-		for _, qw := range windows {
-			sc := strings.ToLower(strings.TrimSpace(qw.Scope))
-			byScope[sc] = append(byScope[sc], qw)
-		}
-		if len(byScope) <= 1 {
-			qa := domain.QuotaAccount{
-				Provider:       prov,
-				Quotas:         make(map[string]float64, len(windows)),
-				Resets:         make(map[string]*time.Time, len(windows)),
-				ActiveSessions: activeByProv[prov],
-				IdleSessions:   idleByProv[prov],
-				Now:            now,
-			}
-			for _, qw := range windows {
-				if qw.Utilization == nil {
-					continue
-				}
-				qa.Quotas[qw.WindowName] = *qw.Utilization
-				if qw.ResetsAt != nil {
-					t := *qw.ResetsAt
-					qa.Resets[qw.WindowName] = &t
-				}
-			}
-			out[prov] = qa
-			continue
-		}
-
-		scopes := make(map[string]domain.QuotaAccount, len(byScope))
-		for sc, list := range byScope {
-			sub := domain.QuotaAccount{
-				Provider:       prov,
-				Quotas:         make(map[string]float64, len(list)),
-				Resets:         make(map[string]*time.Time, len(list)),
-				ActiveSessions: activeByProv[prov],
-				IdleSessions:   idleByProv[prov],
-				Now:            now,
-			}
-			for _, qw := range list {
-				if qw.Utilization == nil {
-					continue
-				}
-				sub.Quotas[qw.WindowName] = *qw.Utilization
-				if qw.ResetsAt != nil {
-					t := *qw.ResetsAt
-					sub.Resets[qw.WindowName] = &t
-				}
-			}
-			scopes[sc] = sub
-		}
-		out[prov] = domain.QuotaAccount{
-			Provider:       prov,
-			ActiveSessions: activeByProv[prov],
-			IdleSessions:   idleByProv[prov],
-			Now:            now,
-			Scopes:         scopes,
-		}
-	}
-	return out
 }
 
 // pickFailoverTarget returns the installation and model a session of this level

@@ -1788,7 +1788,7 @@ func (s *OrchestrationService) PutConnectorSessionMetrics(
 								}
 								if len(declared) > 0 && len(available) == 0 {
 									zdrBlocked = true
-								} else if choice, arbErr := s.arbitrateForRank(ctx, sess.OwnerUserID, domain.StandardRank, arbInsts, true, "handoff"); arbErr == nil && choice != nil && domain.ToolGuaranteesZDR(choice.Model.Tool) {
+								} else if choice, arbErr := s.arbitrateForRank(ctx, sess.OwnerUserID, domain.StandardRank, arbInsts, marks, true, "handoff"); arbErr == nil && choice != nil && domain.ToolGuaranteesZDR(choice.Model.Tool) {
 									handoffTool = choice.Model.Tool
 									handoffModel = choice.Model.ID
 									handoffEffort = choice.Model.Effort

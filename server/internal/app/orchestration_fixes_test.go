@@ -49,16 +49,12 @@ func TestNormalizeReconnectKnownFrenchAliases(t *testing.T) {
 	}
 }
 
-func TestBuildQuotaAccountsMapPreservesScopedSaturation(t *testing.T) {
+func TestBuildQuotaAccountPreservesScopedSaturation(t *testing.T) {
 	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
 	reset := now.Add(2 * time.Hour)
 	wall := 100.0
 	low := 20.0
 
-	accountsByProv := map[string]domain.ToolAccount{
-		"google":    {ID: 1, Provider: "google"},
-		"anthropic": {ID: 2, Provider: "anthropic"},
-	}
 	quotasByProv := map[string][]domain.QuotaWindow{
 		"google": {
 			{ToolAccountID: 1, Scope: "", WindowName: "5h", Utilization: &low, ResetsAt: &reset, MeasuredAt: now},
@@ -69,10 +65,23 @@ func TestBuildQuotaAccountsMapPreservesScopedSaturation(t *testing.T) {
 		},
 	}
 
-	qaMap := buildQuotaAccountsMap(accountsByProv, quotasByProv, map[string]int{}, map[string]int{}, now)
+	qaMap := make(map[string]domain.QuotaAccount)
+	for prov, windows := range quotasByProv {
+		qaMap[prov] = buildQuotaAccount(prov, windows, now)
+	}
 	googleQA := qaMap["google"]
 	if !googleQA.IsSaturatedFor(domain.ScopesForModel("gemini", "gemini-4-neon", "google")) {
 		t.Fatal("expected google/gemini scope to be saturated when scoped 5h window is at 100%")
+	}
+
+	// A scope whose windows were all reset is not read through another one.
+	past := now.Add(-time.Hour)
+	apart := buildQuotaAccount("google", []domain.QuotaWindow{
+		{ToolAccountID: 1, Scope: "gemini", WindowName: "5h", Utilization: &low, ResetsAt: &past, MeasuredAt: now},
+		{ToolAccountID: 1, Scope: "claude-gpt", WindowName: "5h", Utilization: &wall, ResetsAt: &reset, MeasuredAt: now},
+	}, now)
+	if f, known := apart.FillingFor(domain.ScopesForModel("gemini", "gemini-4-neon", "google")); known {
+		t.Fatalf("gemini filling = %v, want no reading", f)
 	}
 
 	arb := domain.NewDefaultArbiter()
@@ -226,30 +235,30 @@ func TestResolveArbitrableModelsPrefixedGLMAndHydrogenRanks(t *testing.T) {
 	models := resolveArbitrableModels(installations, true)
 	arb := domain.NewDefaultArbiter()
 
-	// Zai has lowest pressure -> FastRank picks prefixed GLM-5.3 cleanly.
+	// Zai is the least full -> FastRank picks prefixed GLM-5.3 cleanly.
 	accounts := map[string]domain.QuotaAccount{
 		"zai":    {Provider: "zai", Quotas: map[string]float64{"5h": 5}, Now: now},
 		"google": {Provider: "google", Quotas: map[string]float64{"5h": 60}, Now: now},
 	}
-	smallChoice := arb.Choose(models, accounts, domain.FastRank, nil, nil)
+	smallChoice := arb.Choose(models, accounts, domain.FastRank, nil)
 	if smallChoice == nil || smallChoice.Model.Tool != "zcode" || smallChoice.Model.ID != "account:zai-individual-coding-plan/GLM-5.3" {
 		t.Fatalf("FastRank choice = %+v, want zcode account:zai-individual-coding-plan/GLM-5.3", smallChoice)
 	}
 
-	// Google has lowest pressure -> FastRank picks gemini-4-hydrogen-medium,
+	// Google is the least full -> FastRank picks gemini-4-hydrogen-medium,
 	// while StandardRank picks gemini-4-hydrogen-xhigh (never GLM-5.3).
 	accounts["zai"] = domain.QuotaAccount{Provider: "zai", Quotas: map[string]float64{"5h": 5}, Now: now}
 	accounts["google"] = domain.QuotaAccount{Provider: "google", Quotas: map[string]float64{"5h": 1}, Now: now}
-	smallGoogle := arb.Choose(models, accounts, domain.FastRank, nil, nil)
+	smallGoogle := arb.Choose(models, accounts, domain.FastRank, nil)
 	if smallGoogle == nil || smallGoogle.Model.ID != "gemini-4-hydrogen-medium" {
 		t.Fatalf("FastRank google choice = %+v, want gemini-4-hydrogen-medium", smallGoogle)
 	}
 
-	// Even with zai at 0% pressure and google at 50%, StandardRank must select gemini-4-hydrogen-xhigh
+	// Even with zai 0% full and google at 50%, StandardRank must select gemini-4-hydrogen-xhigh
 	// because glm-5.3 is ranked FastRank (10), not StandardRank (20).
 	accounts["zai"] = domain.QuotaAccount{Provider: "zai", Quotas: map[string]float64{"5h": 0}, Now: now}
 	accounts["google"] = domain.QuotaAccount{Provider: "google", Quotas: map[string]float64{"5h": 50}, Now: now}
-	agentChoice := arb.Choose(models, accounts, domain.StandardRank, nil, nil)
+	agentChoice := arb.Choose(models, accounts, domain.StandardRank, nil)
 	if agentChoice == nil || agentChoice.Model.ID != "gemini-4-hydrogen-xhigh" {
 		t.Fatalf("StandardRank choice = %+v, want gemini-4-hydrogen-xhigh", agentChoice)
 	}

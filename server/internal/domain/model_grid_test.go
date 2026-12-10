@@ -117,18 +117,13 @@ func TestNewVersionInheritsTheLevelOfItsFamily(t *testing.T) {
 	}
 }
 
-// Backup providers are allowed at the fast level: a fast line for Cursor would open it.
-func TestCursorIsNotPickedByItself(t *testing.T) {
+// Cursor is picked like any other subscription.
+func TestCursorIsPickedByItself(t *testing.T) {
 	list := ModelsFor([]Installation{declaring("cursor-agent",
 		"claude-haiku-5-5-medium", "claude-sonnet-5-5-medium", "claude-opus-5-5-medium", "claude-opus-5-5-high", "claude-fable-5-2-high")})
-	arb := NewDefaultArbiter()
-	for _, rank := range AllLevelRanks {
-		if c := arb.Choose(list, nil, rank, nil, nil); c != nil && c.Model.Tool == "cursor-agent" {
-			t.Errorf("rank %d picked %s", rank, c.Model.ID)
-		}
-	}
-	if c := arb.ForClientProject().Choose(ModelsOffered(list, []Installation{{Tool: "cursor-agent"}}, true), nil, StandardRank, nil, nil); c == nil || c.Model.ID != "claude-sonnet-5-5-medium" {
-		t.Errorf("a client project must still get its model, got %+v", c)
+	accounts := map[string]QuotaAccount{"cursor": filled(10), "anthropic": filled(50), "google": filled(50)}
+	if c := NewDefaultArbiter().Choose(list, accounts, StandardRank, nil); c == nil || c.Model.ID != "claude-sonnet-5-5-medium" {
+		t.Errorf("standard picked %+v, want the Cursor model of that level", c)
 	}
 }
 

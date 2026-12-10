@@ -134,13 +134,13 @@ func TestClientProjectLevelsComeFromDeclaredModels(t *testing.T) {
 			t.Fatalf("unexpected model %+v", m)
 		}
 	}
-	arb := NewDefaultArbiter().ForClientProject()
+	arb := NewDefaultArbiter()
 	for rank, want := range map[int]string{
 		StandardRank: "claude-sonnet-5-5-medium",
 		AdvancedRank: "claude-opus-5-5-medium",
 		ExpertRank:   "claude-opus-5-5-high",
 	} {
-		choice := arb.Choose(models, nil, rank, nil, nil)
+		choice := arb.Choose(models, nil, rank, nil)
 		if choice == nil || choice.Model.ID != want {
 			t.Fatalf("rank %d: got %+v, want %s", rank, choice, want)
 		}
@@ -149,7 +149,7 @@ func TestClientProjectLevelsComeFromDeclaredModels(t *testing.T) {
 		}
 	}
 	// The only model of the max level is declared as not ZDR.
-	if choice := arb.Choose(models, nil, MaxRank, nil, nil); choice != nil {
+	if choice := arb.Choose(models, nil, MaxRank, nil); choice != nil {
 		t.Fatalf("max level picked %+v, want none", choice)
 	}
 	if got := ModelsOffered(ModelsFor(nil), nil, true); len(got) != 0 {

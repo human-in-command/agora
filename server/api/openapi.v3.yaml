@@ -13127,6 +13127,50 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v3/ui/tool-accounts/{account_id}/weight:
+    post:
+      operationId: post_ui_tool_accounts_account_id_weight
+      summary: Set how often a subscription is picked against the others (UI)
+      description: Launches go to the least full subscription, each filling being divided
+        by the weight its owner gave it (half, 1 or 2). The weight holds for the
+        account's provider. Only the owner sets it.
+      tags:
+      - interface
+      security:
+      - InterfaceCookie: []
+      - MachineToken: []
+      parameters:
+      - name: account_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Account Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LaunchWeightIn'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  account_id: {}
+                  provider: {}
+                  weight:
+                    type: string
+                    enum: [less, normal, more]
+        4XX:
+          description: Domain or validation refusal
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v3/ui/projects/{repo_id}/client-zdr:
     put:
       operationId: put_ui_projects_repo_id_client_zdr
@@ -17413,6 +17457,17 @@ components:
       additionalProperties: false
       type: object
       title: AccountMarksIn
+    LaunchWeightIn:
+      properties:
+        weight:
+          type: string
+          enum: [less, normal, more]
+          title: Weight
+      additionalProperties: false
+      type: object
+      required:
+      - weight
+      title: LaunchWeightIn
     ClientZDRIn:
       properties:
         client_zdr:
@@ -19605,7 +19660,7 @@ components:
       title: SectionBody
     LevelsPanelPayload:
       type: object
-      required: [levels, models, accounts, launches, handoffs, sessions, evaluated_at]
+      required: [levels, models, accounts, next_launch, launches, handoffs, sessions, evaluated_at]
       properties:
         evaluated_at:
           type: string
@@ -19642,7 +19697,7 @@ components:
                     effort: {type: string}
                     provider: {type: string}
                     reason: {type: string}
-                    pressure: {type: number}
+                    filling: {type: number, nullable: true}
         models:
           type: array
           description: The models the machines offer, with the level each serves.
@@ -19662,18 +19717,27 @@ components:
           items:
             type: object
             properties:
+              id: {type: integer, description: One of the accounts of the provider; what is set on it holds for all.}
               provider: {type: string}
               label: {type: string}
               order: {type: integer, nullable: true}
               state: {type: string, enum: [active, suspended, manual_only]}
-              pressure: {type: number}
+              weight: {type: string, enum: [less, normal, more], description: How often the owner wants it picked against the others.}
+              filling: {type: number, nullable: true, description: "How full its fullest window is, 0 to 100; null without a reading."}
               trend_24h: {type: number, nullable: true}
               history:
                 type: array
-                description: Pressure over the last 7 days, oldest first; null where nothing was measured.
+                description: Filling over the last 7 days, oldest first; null where nothing was measured.
                 items: {type: number, nullable: true}
               used: {type: number, nullable: true}
               resets_at: {type: string, format: date-time, nullable: true}
+        next_launch:
+          type: object
+          nullable: true
+          description: The subscription the next launch goes to when it names no tool, no model and no level and is tied to no project; null when nothing can be started.
+          properties:
+            level: {type: string}
+            provider: {type: string}
         launches:
           type: array
           items:
@@ -19734,7 +19798,7 @@ components:
                 type: object
                 properties:
                   model: {}
-                  pressure: {}
+                  filling: {}
                   rank: {}
                   role:
                     type: string
@@ -19747,7 +19811,7 @@ components:
                   tool: {}
                   tool_account: {}
               model: {}
-              pressure: {}
+              filling: {}
               role:
                 type: string
                 enum:
@@ -19765,11 +19829,10 @@ components:
             type: object
             properties:
               active_sessions: {}
-              backup: {}
               idle_sessions: {}
               label: {}
               manual_only: {}
-              pressure: {}
+              filling: {}
               provider: {}
               saturated: {}
               scopes:

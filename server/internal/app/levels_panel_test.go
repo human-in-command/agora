@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -113,8 +114,8 @@ func TestLevelsPanelAccountsOrder(t *testing.T) {
 		if a.Order != i+1 || a.State != "active" {
 			t.Fatalf("line %d = %+v, want order %d and active", i, a, i+1)
 		}
-		if i > 0 && got[i-1].Pressure > a.Pressure {
-			t.Fatalf("accounts not by rising pressure: %+v", got)
+		if i > 0 && *got[i-1].Filling > *a.Filling {
+			t.Fatalf("accounts not by rising filling: %+v", got)
 		}
 	}
 	if last := got[2]; last.Provider != "anthropic" || last.Used == nil || *last.Used != 90 {
@@ -132,7 +133,64 @@ func TestLevelsPanelAccountsOrder(t *testing.T) {
 	}
 }
 
-func TestLevelsPanelPressureHistory(t *testing.T) {
+// The panel follows the weights, and a subscription without a reading keeps its line.
+func TestLevelsPanelAccountsFollowWeights(t *testing.T) {
+	now := time.Date(2026, 1, 8, 12, 0, 0, 0, time.UTC)
+	b := levelsPanelBoard(now, map[string]float64{"anthropic": 40, "google": 30, "zai": 50})
+	b.toolAccounts = append(b.toolAccounts, domain.ToolAccount{ID: 7, Provider: "cursor", Label: "cursor"})
+	b.models = append(b.models, domain.AvailableModel{ID: "claude-sonnet-5-5-medium", Rank: domain.StandardRank, Account: "cursor", Tool: "cursor-agent"})
+	b.catalog = b.models
+	b.toolAccounts[0].Weight = domain.WeightMore
+	b.arb.Weights = domain.LaunchWeights(b.toolAccounts)
+
+	got := b.panelAccounts(nil)
+	var order []string
+	for _, a := range got {
+		order = append(order, a.Provider)
+	}
+	if want := []string{"anthropic", "google", "zai", "cursor"}; !slices.Equal(order, want) {
+		t.Fatalf("order = %v, want %v", order, want)
+	}
+	if a := got[0]; a.ID != 1 || a.Weight != domain.WeightMore || a.Filling == nil || *a.Filling != 40 {
+		t.Fatalf("anthropic = %+v, want its own filling and its weight", a)
+	}
+	if got[3].Filling != nil {
+		t.Fatalf("cursor filling = %v, want none without a reading", *got[3].Filling)
+	}
+	if next, _ := b.pick(domain.StandardRank); next == nil || next.Model.Account != "anthropic" {
+		t.Fatalf("next launch = %+v, want anthropic", next)
+	}
+}
+
+// The panel does not announce a supervised subscription, which most projects refuse, unless
+// nothing else serves the level.
+func TestLevelsPanelLeavesSupervisedSubscriptionsOut(t *testing.T) {
+	now := time.Date(2026, 1, 8, 12, 0, 0, 0, time.UTC)
+	b := levelsPanelBoard(now, map[string]float64{"anthropic": 60, "google": 50, "zai": 50})
+	supervised := domain.AvailableModel{ID: "claude-sonnet-5-5-medium", Rank: domain.StandardRank, Account: "cursor", Tool: "cursor-agent"}
+	b.toolAccounts = append(b.toolAccounts, domain.ToolAccount{ID: 7, Provider: "cursor", Label: "cursor", Supervised: true})
+	b.models = append(b.models, supervised)
+	b.catalog = b.models
+	b.quotasByProv["cursor"] = []domain.QuotaWindow{levelsPanelWindow(7, "", "month", 5, now, 9*24*time.Hour)}
+	b.accounts["cursor"] = buildQuotaAccount("cursor", b.quotasByProv["cursor"], now)
+
+	if next, _ := b.pick(domain.StandardRank); next == nil || next.Model.Account != "cursor" {
+		t.Fatalf("a project without restriction gets %+v, want cursor", next)
+	}
+	if lv := b.usualBoard(domain.StandardRank).panelLevel(domain.StandardRank); lv.Chosen == nil || lv.Chosen.Provider != "google" {
+		t.Fatalf("the panel shows %+v, want google", lv.Chosen)
+	}
+	if a := levelsPanelAccountByProvider(t, b.panelAccounts(nil), "cursor"); a.State != "active" {
+		t.Fatalf("cursor = %+v, want its card kept", a)
+	}
+
+	b.models = []domain.AvailableModel{supervised}
+	if lv := b.usualBoard(domain.StandardRank).panelLevel(domain.StandardRank); lv.Chosen == nil || lv.Chosen.Provider != "cursor" {
+		t.Fatalf("alone, the panel shows %+v, want cursor", lv.Chosen)
+	}
+}
+
+func TestLevelsPanelFillingHistory(t *testing.T) {
 	now := time.Date(2026, 1, 8, 12, 0, 0, 0, time.UTC)
 	b := levelsPanelBoard(now, map[string]float64{"anthropic": 40, "google": 5, "zai": 30})
 	old := levelsPanelWindow(1, "", "week", 10, now.Add(-30*time.Hour), 4*24*time.Hour)
@@ -146,8 +204,8 @@ func TestLevelsPanelPressureHistory(t *testing.T) {
 		t.Fatalf("first point = %v, want none before the first measure", *a.History[0])
 	}
 	last := a.History[len(a.History)-1]
-	if last == nil || *last != a.Pressure {
-		t.Fatalf("last point = %v, want the pressure shown now (%v)", last, a.Pressure)
+	if last == nil || a.Filling == nil || *last != *a.Filling {
+		t.Fatalf("last point = %v, want the filling shown now (%v)", last, a.Filling)
 	}
 	if a.Trend24h == nil {
 		t.Fatal("a measure older than 24 hours gives a trend")

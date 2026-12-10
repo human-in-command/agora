@@ -1044,7 +1044,7 @@ export function participantsWindow(opts) {
         && (!c.effort || draft.effort === c.effort);
       const under = c.sature && c.entree.fallback
         ? tp('cp.saturated_fallback', { role: modelSelectionRoleName(c.entree.fallback) })
-        : `${c.cible.model} · p.${Math.round(c.cible.pressure)}${c.sature ? tp('cp.saturated_suffix') : ''}`;
+        : `${c.cible.model}${c.cible.filling == null ? '' : ` · ${Math.round(c.cible.filling)}\u00a0%`}${c.sature ? tp('cp.saturated_suffix') : ''}`;
       rolesGrid.appendChild(h('button', {
         type: 'button',
         class: 'fp-arb-role' + (isActive ? ' on' : '') + (c.sature ? ' sature' : ''),
@@ -1080,13 +1080,13 @@ export function participantsWindow(opts) {
     };
     const accountsLine = arbAccounts.length ? h('div', { class: 'fp-arb-accounts' },
       ...arbAccounts.map((cp) => h('span', {
-        class: 'fp-arb-cp' + (cp.sature ? ' sature' : '') + (cp.secours || cp.manuel_seulement ? ' fallback' : ''),
+        class: 'fp-arb-cp' + (cp.sature ? ' sature' : '') + (cp.manuel_seulement ? ' fallback' : ''),
         title: cp.manuel_seulement ? tp('cp.manual_only_plan', { compte: cp.libelle })
-          : cp.secours ? tp('cp.backup_plan', { compte: cp.libelle })
-            : tp('cp.pressure', { compte: cp.libelle, n: Math.round(cp.pression) }) + (cp.remise ? tp('cp.reset_in', { fenetre: cp.remise.window === 'week' ? tp('machines.week') : cp.remise.window, dans: cp.remise.dans }) : ''),
+          : (cp.remplissage == null ? tp('cp.no_reading', { compte: cp.libelle })
+            : tp('cp.filling', { compte: cp.libelle, n: Math.round(cp.remplissage) })) + (cp.remise ? tp('cp.reset_in', { fenetre: cp.remise.window === 'week' ? tp('machines.week') : cp.remise.window, dans: cp.remise.dans }) : ''),
       },
       `${accountShortName(cp)} `,
-      h('b', { text: cp.manuel_seulement ? tp('cp.manual_only') : cp.secours ? tp('cp.backup') : cp.sature ? tp('cp.saturated') : `p.${Math.round(cp.pression)}` }),
+      h('b', { text: cp.manuel_seulement ? tp('cp.manual_only') : cp.sature ? tp('cp.saturated') : cp.remplissage == null ? '—' : `${Math.round(cp.remplissage)}\u00a0%` }),
       cp.remise ? ` ↻\u00a0${cp.remise.dans}` : null))) : null;
     appendAll(arbitrationBlock, [
       h('div', { class: 'fp-field-head' },

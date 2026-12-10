@@ -20,7 +20,7 @@
  *
  * Data: GET /api/v3/ui/quotas, GET /api/v3/ui/quotas/history, GET /api/v3/ui/quotas/forecast,
  * GET /api/v3/activity/history
- * and GET /api/v3/ui/model-selection (for authoritative backup flags), fetched in parallel
+ * and GET /api/v3/ui/model-selection (for the manual-only flags), fetched in parallel
  * every minute while the tab is visible. One button at the right of the ribbon opens the
  * "Levels" panel (levels-panel.js), whose own view is read only while it is open.
  *
@@ -317,7 +317,7 @@ function chevronSvg(up) {
 }
 
 /** Builds the display model of one provider from its accounts, quota history and 7-day usage. */
-function buildProviderModel(cs, hist, usage, backupProviders, manualOnlyProviders, nowMs) {
+function buildProviderModel(cs, hist, usage, manualOnlyProviders, nowMs) {
   const { qs, montrees: shown, groupes: groups, fraiche: fresh } = shownWindows(cs);
   if (!qs.length) return null;
   const prov = cs[0].provider;
@@ -383,7 +383,7 @@ function buildProviderModel(cs, hist, usage, backupProviders, manualOnlyProvider
     : null;
   // Where each scope is heading before its reset (the server's forecast).
   const forecasts = degrade ? [] : scopeForecasts(groups, cs, nowMs);
-  const backup = isBackupProvider(cs, backupProviders);
+  const backup = isBackupProvider(cs);
   const manualOnly = isManualOnlyProvider(cs, manualOnlyProviders);
   const suspended = isSuspendedProvider(cs);
   const plan = cs.map((c) => c.plan).find(Boolean) || null;
@@ -873,11 +873,6 @@ async function refresh() {
 /** Draws the ribbon from the last reads. */
 function drawRibbon() {
   const usage = tokensByProvider(actLast, SLICES_WEEK);
-  const backupProviders = new Set(
-    ((selLast && selLast.tool_accounts) || [])
-      .filter((a) => a && a.backup === true)
-      .map((a) => a.provider),
-  );
   const manualOnlyProviders = new Set(
     ((selLast && selLast.tool_accounts) || [])
       .filter((a) => a && a.manual_only === true)
@@ -895,7 +890,7 @@ function drawRibbon() {
   }
   const nowMs = Date.now();
   const models = [...providers.values()]
-    .map((cs) => buildProviderModel(cs, histLast, usage, backupProviders, manualOnlyProviders, nowMs)
+    .map((cs) => buildProviderModel(cs, histLast, usage, manualOnlyProviders, nowMs)
       || bareSuspendedEntry(cs, displayName(cs[0])))
     .filter(Boolean);
   const ordered = orderProvidersByImportance(models);

@@ -108,10 +108,9 @@ sont traités comme des moteurs interchangeables sous un plan de contrôle commu
   la relève reçoit automatiquement ses fils, ses **documents épinglés à lire** et
   l'état consultatif des **réveils configurés**, et reprend la même place dans le
   graphe `Réseau`.
-- **Arbitre de modèles par pression d'abonnement** :
-  sélection automatique du meilleur couple `(outil, modèle)` de la classe de rôle
-  demandée selon la pression réelle des fenêtres 5 h / hebdomadaires et la charge
-  en vol.
+- **Arbitre de modèles par remplissage d'abonnement** :
+  sélection automatique du couple `(outil, modèle)` de la classe de rôle demandée,
+  sur l'abonnement le moins rempli ; le propriétaire pondère chacun.
 
 ---
 

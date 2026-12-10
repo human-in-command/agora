@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -2098,7 +2097,7 @@ func renderModelSelectionLevelEntry(lv app.ModelSelectionLevelView) map[string]a
 			"provider":     c.Provider,
 			"rank":         c.Rank,
 			"default_rank": c.DefaultRank,
-			"pressure":     c.Pressure,
+			"filling":      c.Filling,
 			"saturated":    c.Saturated,
 			"selected":     c.Selected,
 			"eligible":     c.Eligible,
@@ -2115,23 +2114,21 @@ func renderModelSelectionLevelEntry(lv app.ModelSelectionLevelView) map[string]a
 		"candidates":  candidates,
 	}
 	if lv.Choice != nil {
-		p := math.Round(lv.Choice.Pressure*10) / 10
 		entry["model"] = lv.Choice.Model.LevelID()
 		entry["effort"] = lv.Choice.Model.Effort
 		entry["tool"] = lv.Choice.Model.Tool
 		entry["tool_account"] = lv.Choice.Model.Account
-		entry["pressure"] = p
+		entry["filling"] = lv.Choice.Filling
 		entry["choice"] = map[string]any{
 			"model":    lv.Choice.Model.LevelID(),
 			"effort":   lv.Choice.Model.Effort,
 			"tool":     lv.Choice.Model.Tool,
 			"provider": lv.Choice.Model.Account,
 			"rank":     lv.Choice.Model.Rank,
-			"pressure": p,
+			"filling":  lv.Choice.Filling,
 		}
 	}
 	if lv.Fallback != nil {
-		fp := math.Round(lv.Fallback.Pressure*10) / 10
 		fbRole := domain.LevelRoles[domain.LevelOfRank(lv.Fallback.Model.Rank)]
 		entry["fallback"] = map[string]any{
 			"model":        lv.Fallback.Model.LevelID(),
@@ -2142,7 +2139,7 @@ func renderModelSelectionLevelEntry(lv app.ModelSelectionLevelView) map[string]a
 			"rank":         lv.Fallback.Model.Rank,
 			"slug":         fbRole,
 			"role":         fbRole,
-			"pressure":     fp,
+			"filling":      lv.Fallback.Filling,
 		}
 	}
 	return entry
@@ -2526,10 +2523,8 @@ func toolAccountViewToJSON(v app.ToolAccountView) map[string]any {
 	scopes := make(map[string]any, len(v.Scopes))
 	for sc, sv := range v.Scopes {
 		scopes[sc] = map[string]any{
-			"pressure":        sv.Pressure,
-			"saturated":       sv.Saturated,
-			"active_sessions": sv.ActiveSessions,
-			"idle_sessions":   sv.IdleSessions,
+			"filling":   sv.Filling,
+			"saturated": sv.Saturated,
 		}
 	}
 	return map[string]any{
@@ -2540,8 +2535,7 @@ func toolAccountViewToJSON(v app.ToolAccountView) map[string]any {
 		"key":             v.Account.Key,
 		"manual_only":     v.Account.ManualOnly,
 		"suspended":       v.Account.Suspended,
-		"backup":          v.Backup,
-		"pressure":        v.Pressure,
+		"filling":         v.Filling,
 		"saturated":       v.Saturated,
 		"active_sessions": v.ActiveSessions,
 		"idle_sessions":   v.IdleSessions,

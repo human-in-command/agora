@@ -57,7 +57,7 @@ func TestParseLevelAndReservedHumanOnlyPermission(t *testing.T) {
 	}
 }
 
-func TestScopesForModelAndPerScopePressure(t *testing.T) {
+func TestScopesForModelAndPerScopeFilling(t *testing.T) {
 	if got := ScopesForModel("gemini", "gemini-4-neon", "google"); len(got) != 2 || got[1] != "gemini" {
 		t.Fatalf("google gemini scopes = %v, want ['', 'gemini']", got)
 	}
@@ -92,60 +92,11 @@ func TestScopesForModelAndPerScopePressure(t *testing.T) {
 	if !google.IsSaturatedFor([]string{"", "claude-gpt"}) {
 		t.Fatalf("claude-gpt scope should be saturated")
 	}
-	if p := google.PressureFor([]string{"", "gemini"}); p != 20 {
-		t.Fatalf("gemini pressure = %v, want 20", p)
+	if f, known := google.FillingFor([]string{"", "gemini"}); !known || f != 20 {
+		t.Fatalf("gemini filling = %v (%v), want 20", f, known)
 	}
-	if p := google.PressureFor([]string{"", "claude-gpt"}); p != 100 {
-		t.Fatalf("claude-gpt pressure = %v, want 100", p)
-	}
-}
-
-func TestPressureCalculationAndWeeklyBrake(t *testing.T) {
-	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
-	midWeekReset := now.Add(3*24*time.Hour + 12*time.Hour) // 50% elapsed
-
-	// 5h=30%, week=45% (behind 50% linear pace -> 0 ahead penalty).
-	accBehind := QuotaAccount{
-		Provider: "google",
-		Quotas:   map[string]float64{"5h": 30, "semaine": 45},
-		Resets:   map[string]*time.Time{"semaine": &midWeekReset},
-		Now:      now,
-	}
-	if got := accBehind.Pressure(); math.Abs(got-30.0) > 1e-6 {
-		t.Fatalf("behind-pace pressure = %v, want 30", got)
-	}
-
-	// 5h=20%, week=80% -> weekly brake = 70 + (80-70)*1.5 = 85.
-	accBrake := QuotaAccount{
-		Provider: "google",
-		Quotas:   map[string]float64{"5h": 20, "semaine": 80},
-		Resets:   map[string]*time.Time{"semaine": &midWeekReset},
-		Now:      now,
-	}
-	if got := accBrake.Pressure(); math.Abs(got-85.0) > 1e-6 {
-		t.Fatalf("weekly brake pressure = %v, want 85", got)
-	}
-
-	// Anthropic caution factor (1.3) and 30pt cap on in-flight load.
-	anth := QuotaAccount{
-		Provider:       "anthropic",
-		Quotas:         map[string]float64{"semaine": 50}, // week-only = 50 * 0.85 = 42.5
-		ActiveSessions: 2,                                 // 1.3 * (2*6 + 1*2) = 18.2
-		IdleSessions:   1,
-		Now:            now,
-	}
-	if got := anth.Pressure(); math.Abs(got-(42.5+18.2)) > 1e-6 {
-		t.Fatalf("anthropic pressure = %v, want %v", got, 42.5+18.2)
-	}
-
-	anthCapped := QuotaAccount{
-		Provider:       "anthropic",
-		ActiveSessions: 10,
-		IdleSessions:   10,
-		Now:            now,
-	}
-	if got := anthCapped.InFlightLoad(); got != InFlightLoadMaxPts {
-		t.Fatalf("capped in-flight load = %v, want %v", got, InFlightLoadMaxPts)
+	if f, known := google.FillingFor([]string{"", "claude-gpt"}); !known || f != 100 {
+		t.Fatalf("claude-gpt filling = %v (%v), want 100", f, known)
 	}
 }
 
@@ -167,20 +118,20 @@ func TestArbiterReservedLevelNeverFallbackAndNotchOrdering(t *testing.T) {
 		"zai":       {Provider: "zai", Quotas: map[string]float64{"5h": 5}, Now: now},
 	}
 
-	// Exact rank 30 member (google, pressure 40) beats notch rank 29 (zai, pressure 5).
-	choice := arb.Choose(models, accounts, AdvancedRank, nil, nil)
+	// Exact rank 30 member (google, 40% full) beats notch rank 29 (zai, 5% full).
+	choice := arb.Choose(models, accounts, AdvancedRank, nil)
 	if choice == nil || choice.Model.ID != "gemini-4-neon-high" {
 		t.Fatalf("expected gemini-4-neon-high, got %+v", choice)
 	}
 
 	// Max level never falls back.
-	if fb := arb.Fallback(models, accounts, MaxRank, nil, nil); fb != nil {
+	if fb := arb.Fallback(models, accounts, MaxRank, nil); fb != nil {
 		t.Fatalf("max level must never fall back, got %+v", fb)
 	}
 
 	// Expert level (40) saturated -> falls back to Advanced (30), NEVER to Max (50).
 	accounts["google"] = QuotaAccount{Provider: "google", Quotas: map[string]float64{"5h": 100}, Now: now}
-	fb := arb.Fallback(models, accounts, ExpertRank, nil, nil)
+	fb := arb.Fallback(models, accounts, ExpertRank, nil)
 	if fb == nil {
 		t.Fatalf("expected fallback for expert level")
 	}
@@ -235,7 +186,7 @@ func TestApplyUserLevelOverridesAndEvaluateCandidates(t *testing.T) {
 		"zai":       {Provider: "zai", Quotas: map[string]float64{"5h": 5}, Now: now},
 	}
 
-	choice := arb.Choose(effective, accounts, StandardRank, nil, nil)
+	choice := arb.Choose(effective, accounts, StandardRank, nil)
 	if choice == nil || choice.Model.Tool != "gemini" {
 		t.Fatalf("expected gemini winner at standard rank after disabling claude-sonnet-5-5, got %+v", choice)
 	}
@@ -263,7 +214,7 @@ func TestApplyUserLevelOverridesAndEvaluateCandidates(t *testing.T) {
 	}
 
 	// Fast rank: zai is manual_only.
-	fastChoice := arb.Choose(effective, accounts, FastRank, nil, nil)
+	fastChoice := arb.Choose(effective, accounts, FastRank, nil)
 	fastCands := arb.EvaluateLevelCandidates(ShippedModels(), overrides, accounts, FastRank, fastChoice, false, nil)
 	foundManual := false
 	for _, c := range fastCands {

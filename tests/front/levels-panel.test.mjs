@@ -23,15 +23,15 @@ const VIEW = {
     { rank: 30, reason: 'best_quota', chosen: { model: 'claude-opus-5-5', effort: 'medium', provider: 'anthropic', rank: 30 }, candidates: [] },
     { rank: 40, reason: 'fallback', chosen: { model: 'claude-opus-5-5', effort: 'medium', provider: 'anthropic', rank: 30 },
       candidates: [
-        { model: 'gemini-4-neon-xhigh', effort: '', provider: 'google', reason: 'suspended', pressure: 12 },
-        { model: 'claude-opus-5-5', effort: 'high', provider: 'anthropic', reason: 'out_of_catalog', pressure: 3 },
+        { model: 'gemini-4-neon-xhigh', effort: '', provider: 'google', reason: 'suspended', filling: 12 },
+        { model: 'claude-opus-5-5', effort: 'high', provider: 'anthropic', reason: 'out_of_catalog', filling: 3 },
       ] },
     { rank: 50, reason: 'best_quota', chosen: { model: 'claude-fable-5-2', effort: '', provider: 'anthropic', rank: 50 }, candidates: [] },
   ],
   accounts: [
-    { provider: 'zai', label: 'GLM Coding Plan', order: 1, state: 'active', pressure: 0, trend_24h: 0, used: 21.6, resets_at: '2026-01-04T00:00:00Z', history: [0, 1, 0] },
-    { provider: 'anthropic', label: 'Claude Max', order: 2, state: 'active', pressure: 22.4, trend_24h: 3.8, used: 88, resets_at: '2026-01-01T07:00:00Z', history: [23, null, 18, 22] },
-    { provider: 'google', label: 'Google (x)', order: null, state: 'suspended', pressure: 78, trend_24h: -32, used: 75, resets_at: null, history: [] },
+    { provider: 'zai', label: 'GLM Coding Plan', order: 1, state: 'active', filling: 0, trend_24h: 0, used: 21.6, resets_at: '2026-01-04T00:00:00Z', history: [0, 1, 0] },
+    { provider: 'anthropic', label: 'Claude Max', order: 2, state: 'active', filling: 22.4, trend_24h: 3.8, used: 88, resets_at: '2026-01-01T07:00:00Z', history: [23, null, 18, 22] },
+    { provider: 'google', label: 'Google (x)', order: null, state: 'suspended', filling: 78, trend_24h: -32, used: 75, resets_at: null, history: [] },
   ],
   sessions: [
     { id: 1, code: 'aaaaa', name: 'Builder', model: 'claude-opus-5-5', effort: 'medium', level: 'advanced' },

@@ -293,16 +293,15 @@ egal('weeklyTokenTotal somme les tranches positives et ignore vide/null',
   [weeklyTokenTotal(null), weeklyTokenTotal([]), weeklyTokenTotal([10, 0, 25, -3])],
   [0, 0, 35]);
 
-const backups = new Set(['cursor', 'openrouter']);
-egal('isBackupProvider : secours serveur, drapeau compte et plan free/trial',
+egal('isBackupProvider : drapeau compte et plan free/trial',
   [
-    isBackupProvider([{ provider: 'anthropic', plan: 'max' }], backups),
-    isBackupProvider([{ provider: 'cursor', plan: 'Enterprise' }], backups),
-    isBackupProvider([{ provider: 'openai', plan: 'free' }], backups),
-    isBackupProvider([{ provider: 'mistral', plan: 'trial' }], null),
-    isBackupProvider([{ provider: 'custom', backup: true }], null),
+    isBackupProvider([{ provider: 'anthropic', plan: 'max' }]),
+    isBackupProvider([{ provider: 'cursor', plan: 'Enterprise' }]),
+    isBackupProvider([{ provider: 'openai', plan: 'free' }]),
+    isBackupProvider([{ provider: 'mistral', plan: 'trial' }]),
+    isBackupProvider([{ provider: 'custom', backup: true }]),
   ],
-  [false, true, true, true, true]);
+  [false, false, true, true, true]);
 
 const ordered = orderProvidersByImportance([
   { provider: 'openrouter', name: 'OpenRouter', backup: true, tokens7d: 500_000, bindingPct: 95 },

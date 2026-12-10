@@ -64,7 +64,7 @@ To keep velocity high without a debt of brittle tests:
 
 Individual agent harnesses (Claude Code, Codex, Gemini ACP, Cursor, ZCode) are treated as interchangeable engines under one control plane:
 - **Handoff with structured memory**: at the context or quota threshold, the outgoing session deposits its handoff; the successor automatically receives its threads, its **pinned documents to read** and the advisory state of its **configured wake-ups**, and takes the same place in the `Network` graph.
-- **Model arbitration by subscription pressure**: automatic selection of the best `(tool, model)` pair for the requested role tier, according to the real pressure of the 5-hour and weekly windows and the load in flight.
+- **Model arbitration by subscription filling**: automatic selection of the `(tool, model)` pair for the requested role tier, on the least full subscription; the owner weighs each one.
 
 ---
 

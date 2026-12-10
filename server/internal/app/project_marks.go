@@ -19,23 +19,23 @@ import (
 func (s *OrchestrationService) launchProjectMarks(ctx context.Context, ownerUserID, machineID int64, repo, cwd string, installations []domain.Installation) (domain.ProjectMarks, error) {
 	repository, ok := s.repo.(ports.ProjectMarksRepository)
 	if !ok || ownerUserID <= 0 || (strings.TrimSpace(repo) == "" && strings.TrimSpace(cwd) == "") {
-		return domain.ProjectMarks{}, nil
+		return domain.ProjectMarks{NoProject: true}, nil
 	}
 	index, err := repository.LoadMarkedProjects(ctx, ownerUserID)
 	if err != nil || index == nil {
-		return domain.ProjectMarks{}, err
+		return domain.ProjectMarks{NoProject: true}, err
 	}
 	folders := []string{cwd}
 	if strings.TrimSpace(cwd) == "" {
 		folders = append(domain.DeclaredRepositoryPaths(installations, repo), "")
 	}
-	var found domain.ProjectMarks
+	found := domain.ProjectMarks{NoProject: true}
 	for _, folder := range folders {
 		marks := projectMarksOf(index, domain.SessionProjectInput{CWD: folder, AgentRepo: repo, MachineID: machineID})
 		if marks.ClientZDR {
 			return marks, nil
 		}
-		if found.Name == "" {
+		if found.NoProject {
 			found = marks
 		}
 	}
@@ -46,7 +46,7 @@ func (s *OrchestrationService) launchProjectMarks(ctx context.Context, ownerUser
 func sessionProjectMarks(ctx context.Context, repository ports.ProjectMarksRepository, ownerUserID, sessionID int64) (domain.ProjectMarks, error) {
 	index, err := repository.LoadMarkedProjects(ctx, ownerUserID)
 	if err != nil || index == nil {
-		return domain.ProjectMarks{}, err
+		return domain.ProjectMarks{NoProject: true}, err
 	}
 	in, err := repository.LoadSessionProjectInput(ctx, sessionID)
 	if err != nil {
@@ -58,7 +58,7 @@ func sessionProjectMarks(ctx context.Context, repository ports.ProjectMarksRepos
 func (s *OrchestrationService) sessionProjectMarks(ctx context.Context, sess domain.SessionDetail) (domain.ProjectMarks, error) {
 	repository, ok := s.repo.(ports.ProjectMarksRepository)
 	if !ok || sess.OwnerUserID <= 0 {
-		return domain.ProjectMarks{}, nil
+		return domain.ProjectMarks{NoProject: true}, nil
 	}
 	return sessionProjectMarks(ctx, repository, sess.OwnerUserID, sess.ID)
 }
@@ -66,7 +66,7 @@ func (s *OrchestrationService) sessionProjectMarks(ctx context.Context, sess dom
 func projectMarksOf(index *domain.ProjectIndex, in domain.SessionProjectInput) domain.ProjectMarks {
 	project, ok := index.Resolve(in)
 	if !ok {
-		return domain.ProjectMarks{}
+		return domain.ProjectMarks{NoProject: true}
 	}
 	return project.Marks()
 }
@@ -91,7 +91,6 @@ func (s *OrchestrationService) pickForClient(ctx context.Context, p clientPick) 
 	}
 	usable := domain.WithoutSuspendedInstallations(p.Installations, board.toolAccounts)
 	board.models = domain.ModelsOffered(board.models, usable, true)
-	board.arb = board.arb.ForClientProject()
 	if p.ToolNamed {
 		board.arb = board.arb.ToolNamed()
 	}

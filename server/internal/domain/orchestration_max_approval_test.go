@@ -153,10 +153,10 @@ func TestMaxLevelNeverChosenAutomatically(t *testing.T) {
 	saturated["anthropic"] = QuotaAccount{Provider: "anthropic", Quotas: map[string]float64{"5h": 0}, Now: now}
 	for _, rank := range []int{FastRank, StandardRank, AdvancedRank, ExpertRank} {
 		for _, accounts := range []map[string]QuotaAccount{{}, saturated} {
-			if c := arb.Choose(models, accounts, rank, nil, nil); c != nil && c.Model.Rank == MaxRank {
+			if c := arb.Choose(models, accounts, rank, nil); c != nil && c.Model.Rank == MaxRank {
 				t.Fatalf("Choose(rank %d) picked max model %s", rank, c.Model.ID)
 			}
-			if c := arb.Fallback(models, accounts, rank, nil, nil); c != nil && c.Model.Rank == MaxRank {
+			if c := arb.Fallback(models, accounts, rank, nil); c != nil && c.Model.Rank == MaxRank {
 				t.Fatalf("Fallback(rank %d) picked max model %s", rank, c.Model.ID)
 			}
 		}

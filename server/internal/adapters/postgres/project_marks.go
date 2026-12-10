@@ -37,7 +37,7 @@ func (r *WorkerRepo) LoadSessionProjectInput(ctx context.Context, sessionID int6
 }
 
 // loadMarkedProjects loads the owner's projects to find the one a launch is for; nil when
-// none of them carries a mark. A read error is returned: a mark must never be skipped
+// none of them carries a mark and no subscription is supervised. A read error is returned: a mark must never be skipped
 // silently.
 func loadMarkedProjects(ctx context.Context, q Querier, ownerUserID int64) (*domain.ProjectIndex, error) {
 	var marked bool
@@ -45,6 +45,10 @@ func loadMarkedProjects(ctx context.Context, q Querier, ownerUserID int64) (*dom
 		SELECT EXISTS (
 		    SELECT 1 FROM repositories
 		    WHERE owner_user_id = $1 AND (client_zdr OR no_supervised))
+		OR EXISTS (
+		    SELECT 1 FROM tool_account_choices c
+		    JOIN tool_accounts ta ON ta.id = c.tool_account_id
+		    WHERE ta.owner_user_id = $1 AND c.kind = 'supervised' AND c.state = 'confirmed')
 	`, ownerUserID).Scan(&marked); err != nil {
 		return nil, fmt.Errorf("look for marked projects of owner %d: %w", ownerUserID, err)
 	}

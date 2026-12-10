@@ -115,5 +115,5 @@ func (a Arbiter) ChooseCreditSwitchTarget(
 			withRoom = append(withRoom, m)
 		}
 	}
-	return a.Choose(withRoom, accounts, level, nil, nil)
+	return a.Choose(withRoom, accounts, level, nil)
 }

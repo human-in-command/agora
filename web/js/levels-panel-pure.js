@@ -1,7 +1,7 @@
 /*
  * Agora v2 — the user's interface, levels-panel-pure.js:
  * pure logic of the "Levels" panel (levels-panel.js) and of the Subscriptions screen: what
- * each cognitive level gives right now and why, the pressure of a subscription over time, the
+ * each cognitive level gives right now and why, how full a subscription was over time, the
  * latest handoffs and launches.
  *
  * Everything comes from GET /api/v3/ui/model-selection/panel, computed by the server with
@@ -100,12 +100,12 @@ export function trendText(delta) {
   return n > 0 ? `↗ +${n}` : `↘ −${-n}`;
 }
 
-/** The pressure of a provider's subscription, `{pressure, trend, history}`; null when unknown. */
+/** How full a provider's subscription is, `{pressure, trend, history}`; null when unknown. */
 export function accountPressure(view, provider) {
   const a = ((view && view.accounts) || []).find((x) => x.provider === provider);
   const history = (a && a.history) || [];
   if (history.filter((v) => v != null).length < 2) return null;
-  return { pressure: String(Math.round(a.pressure)), trend: trendText(a.trend_24h), history };
+  return { pressure: a.filling == null ? '' : String(Math.round(a.filling)), trend: trendText(a.trend_24h), history };
 }
 
 /**
