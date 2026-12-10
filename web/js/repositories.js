@@ -312,8 +312,11 @@ async function setClientZdr(repo) {
   render();
 }
 
+// Not offered on a project that is only personal: it has no client.
 function renderClientZdrSwitch(repo) {
   const on = repo.client_zdr === true;
+  const tags = cleanTags(repo.context_tags);
+  if (!on && tags.length === 1 && tags[0] === 'personal') return null;
   return h('button', {
     class: 'rp-ctx-pill' + (on ? ' on' : ''), type: 'button', 'aria-pressed': on ? 'true' : 'false',
     title: tp('repos.client_zdr_tip'),
