@@ -24,68 +24,94 @@ function cas(nom, f) {
   catch (e) { console.error(`✗ ${nom}\n  ${e.message}`); process.exitCode = 1; }
 }
 
-// -- filtrerConso: the server order is the contract, filters reduce -----------------------
-cas('filtrer : sans filtres, les ouvertes (le défaut est le regard de Clara)', () => {
-  const s = [{ repository: 'agora', model: 'GLM-5.3', open: true },
-    { repository: 'lien', model: null, open: false }];
-  assert.equal(P.filterUsage(s, {}).length, 1);
-  assert.equal(P.filterUsage(s, null).length, 1);
-  assert.equal(P.filterUsage(s, { ouvertes: false }).length, 2);
+// -- grouping, colors, pie slices --
+const PARTS = (groupes) => P.pieShares(groupes,
+  P.assignSlots(null, groupes.map((g) => g.key)), (k) => `nom ${k}`);
+
+cas('groupes : les jetons s’ajoutent, le plus gros d’abord, l’inconnu ne fait pas un groupe', () => {
+  const g = P.groupRows([{ d: 'a', tokens: 1 }, { d: 'b', tokens: 5 }, { d: 'a', tokens: 2 }, { d: '', tokens: 9 }],
+    (r) => r.d);
+  assert.deepEqual(g.map((x) => [x.key, x.tokens, x.sessions]), [['b', 5, 1], ['a', 3, 2]]);
 });
 
-cas('filtrer : ouvertes par défaut — le regard de Clara d’abord', () => {
-  const s = [{ repository: 'a', open: true }, { repository: 'a', open: false }];
-  assert.equal(P.filterUsage(s, { ouvertes: true }).length, 1);
-  assert.equal(P.filterUsage(s, {}).length, 1);
-  assert.equal(P.filterUsage(s, { ouvertes: false }).length, 2);
+cas('couleurs : une courbe garde la sienne quand le classement bouge', () => {
+  const un = P.assignSlots(null, ['a', 'b', 'c']);
+  assert.deepEqual([...un], [['a', 1], ['b', 2], ['c', 3]]);
+  const deux = P.assignSlots(un, ['c', 'd', 'a']);
+  assert.equal(deux.get('a'), 1);
+  assert.equal(deux.get('c'), 3);
+  assert.equal(deux.get('d'), 2);            // the one b let go of
 });
 
-cas('filtrer : dépôt et modèle, ensemble', () => {
-  const s = [{ repository: 'agora', model: 'claude-opus-5-5', open: true },
-    { repository: 'agora', model: 'GLM-5.3', open: true },
-    { repository: 'lien', model: 'claude-opus-5-5', open: true }];
-  assert.equal(P.filterUsage(s, { depot: 'agora' }).length, 2);
-  assert.equal(P.filterUsage(s, { depot: 'agora', modele: 'GLM-5.3' }).length, 1);
-  assert.equal(P.filterUsage(s, { modele: 'claude-opus-5-5' }).length, 2);
+cas('couleurs : jamais plus que ce qui se distingue, jamais deux fois la même', () => {
+  const m = P.assignSlots(null, Array.from({ length: 9 }, (_, i) => `k${i}`));
+  assert.equal(m.size, P.CHART_SLOTS);
+  assert.equal(new Set(m.values()).size, P.CHART_SLOTS);
 });
 
-// -- partsCamembert: top N, "autres", the repository color wins --
-cas('parts : somme à 1, la plus grosse d’abord', () => {
-  const parts = P.pieShares([{ name: 'a', tokens: 600 }, { name: 'b', tokens: 300 },
-    { name: 'c', tokens: 100 }]);
-  assert.equal(parts.length, 3);
-  assert.equal(parts[0].nom, 'a');
-  assert.ok(Math.abs(parts.reduce((a, p) => a + p.part, 0) - 1) < 1e-9);
-});
-
-cas('parts : au-delà de n, le reste en « autres »', () => {
-  const g = Array.from({ length: 9 }, (_, i) => ({ name: `d${i}`, tokens: 10 }));
-  const parts = P.pieShares(g, 6);
-  assert.equal(parts.length, 7);
+cas('parts : somme à 1, le reste en « autres »', () => {
+  const parts = PARTS(Array.from({ length: 9 }, (_, i) => ({ key: `d${i}`, tokens: 10, sessions: 1 })));
+  assert.equal(parts.length, P.CHART_SLOTS + 1);
   assert.equal(parts.at(-1).nom, 'autres');
-  assert.equal(parts.at(-1).valeur, 30);
+  assert.equal(parts.at(-1).slot, 0);
   assert.equal(parts.at(-1).n, null);
-});
-
-cas('parts : la case du serveur garde la couleur du dépôt, sinon le rang', () => {
-  const parts = P.pieShares([{ name: 'a', tokens: 1, color: 9 }, { name: 'b', tokens: 1 }]);
-  assert.equal(parts[0].couleur, 9);
-  assert.equal(parts[1].couleur, 4);      // rank 1 → (1+3) % 14
+  assert.ok(Math.abs(parts.reduce((x, p) => x + p.part, 0) - 1) < 1e-9);
 });
 
 cas('parts : sans jeton, rien — jamais un camembert vide inventé', () => {
-  assert.deepEqual(P.pieShares([]), []);
-  assert.deepEqual(P.pieShares([{ name: 'a', tokens: 0 }, { name: 'b' }]), []);
+  assert.deepEqual(PARTS([]), []);
+  assert.deepEqual(PARTS([{ key: 'a', tokens: 0 }]), []);
 });
 
-cas('parts : le sujet d’un fil le nomme (pas sa clé)', () => {
-  const parts = P.pieShares([{ id: 7, subject: 'Cycle 10', tokens: 5 }]);
-  assert.equal(parts[0].nom, 'Cycle 10');
+// -- the bars of the chart --
+const CONSO = { since: '2026-12-08T10:00:00Z', step_s: 60, bar_count: 4 };
+const LIGNES = [
+  { id: 1, provider: 'google', bars: [[0, 10, 0, 0, 0], [2, 5, 5, 80, 0]] },
+  { id: 2, provider: 'anthropic', bars: [[2, 1, 2, 3, 4]] },
+  { id: 3, provider: 'zai', bars: [[9, 1, 1, 1, 1]] },          // outside the window: ignored
+];
+
+cas('barres : une par tranche, empilées, les vides restent vides', () => {
+  const b = P.usageBars(CONSO, LIGNES, (s) => s.provider, new Map([['anthropic', 1]]));
+  assert.deepEqual(b.map((x) => x.total), [10, 0, 100, 0]);
+  assert.deepEqual(b[2].parts, [{ key: 'anthropic', value: 10 }, { key: null, value: 90 }]);
+  assert.deepEqual(b[2].sessions, [{ id: 1, value: 90 }, { id: 2, value: 10 }]);
+  assert.equal(b[1].from, Date.parse('2026-12-08T10:01:00Z'));
+  assert.equal(b[1].to - b[1].from, 60_000);
+});
+
+cas('pics : ceux qui dépassent, et la session qui pèse le plus', () => {
+  const barre = (total, id = 1) => ({ total, sessions: total ? [{ id, value: total * 0.8 }, { id: 99, value: total * 0.2 }] : [] });
+  const bars = [10, 12, 60, 11, 0, 10, 13, 40, 12].map((v, i) => barre(v, i));
+  assert.deepEqual(P.spikes(bars).map((x) => [x.index, x.id, x.part]), [[2, 2, 0.8], [7, 7, 0.8]]);
+  assert.deepEqual(P.spikes([10, 12, 60].map((v) => barre(v))), [], 'trop peu de barres pour parler de pic');
+});
+
+cas('lissage : il suit le rythme, et se tait quand presque tout est vide', () => {
+  assert.deepEqual(P.smooth([5, 5, 5, 5]), [5, 5, 5, 5]);
+  assert.deepEqual(P.smooth([0, 0, 9, 0, 0]), []);
+});
+
+cas('axe : un sommet rond juste au-dessus', () => {
+  assert.equal(P.axisTop(197), 200);
+  assert.equal(P.axisTop(213e6), 240e6);
+  assert.equal(P.axisTop(0), 1);
+});
+
+cas('axe : les heures rondes de Paris', () => {
+  const t = P.axisTimes('24h', Date.parse('2026-12-08T09:10:00Z'), Date.parse('2026-12-09T09:10:00Z'));
+  assert.equal(new Date(t[0]).toISOString(), '2026-12-08T11:00:00.000Z');     // noon in Paris
+  assert.equal(t[1] - t[0], 4 * 3600e3);
+});
+
+cas('découpe : par fournisseur, sauf s’il n’en reste qu’un', () => {
+  assert.equal(P.defaultSplit([{ provider: 'google' }, { provider: 'zai' }]), 'provider');
+  assert.equal(P.defaultSplit([{ provider: 'google' }, { provider: 'google' }]), 'session');
 });
 
 // -- arcsCamembert: one path per slice, noon at the top --
 cas('arcs : autant de chemins que de parts, départ à midi', () => {
-  const parts = P.pieShares([{ name: 'a', tokens: 75 }, { name: 'b', tokens: 25 }]);
+  const parts = PARTS([{ key: 'a', tokens: 75 }, { key: 'b', tokens: 25 }]);
   const arcs = P.pieArcs(parts);
   assert.equal(arcs.length, 2);
   assert.ok(arcs[0].d.startsWith('M 21 5.08'), arcs[0].d);   // noon, on the circle
@@ -93,7 +119,7 @@ cas('arcs : autant de chemins que de parts, départ à midi', () => {
 });
 
 cas('arcs : une part seule fait son tour entier (deux demi-cercles)', () => {
-  const arcs = P.pieArcs(P.pieShares([{ name: 'a', tokens: 10 }]));
+  const arcs = P.pieArcs(PARTS([{ key: 'a', tokens: 10 }]));
   assert.equal(arcs.length, 1);
   assert.equal(arcs[0].d.match(/A /g).length, 2);
 });
@@ -108,24 +134,9 @@ cas('formats : 12, 352 k, 355 M, 2,48 Md', () => {
   assert.equal(P.fmtUsage(null), '—');
 });
 
-// -- caseModele: known, unknown --
-cas('modèles : opus 1, sonnet 0, glm 2, inconnu 8', () => {
-  assert.equal(P.modelSlot('claude-opus-5-5'), 1);
-  assert.equal(P.modelSlot('claude-sonnet-5-5'), 0);
-  assert.equal(P.modelSlot('GLM-5.3'), 2);
-  assert.equal(P.modelSlot(null), 8);
-});
-
-// -- the method note: when said, it carries the cache and the blind spots --
-cas('note : le cache lu et les hors connecteurs y sont', () => {
-  assert.ok(P.USAGE_NOTE.includes('cache'));
-  assert.ok(P.USAGE_NOTE.includes('hors connecteurs'));
-  assert.ok(P.USAGE_NOTE.includes('pas une facture'));
-});
-
 // -- the true geometry, models without effort, distinct colors --
 cas('arcs : les parts sont des % du tour — 75 % finit à 9 h, pas à 27°', () => {
-  const arcs = P.pieArcs(P.pieShares([{ name: 'a', tokens: 75 }, { name: 'b', tokens: 25 }]));
+  const arcs = P.pieArcs(PARTS([{ key: 'a', tokens: 75 }, { key: 'b', tokens: 25 }]));
   // first slice: from noon (21 5.08) to 9 o'clock (5.08 21), by the large arc
   assert.match(arcs[0].d, /^M 21 5\.08\d* A 15\.9155 15\.9155 0 1 1 5\.08\d* 21(\.0+)?$/, arcs[0].d);
   // second: from 9 o'clock to noon, small arc
@@ -133,7 +144,7 @@ cas('arcs : les parts sont des % du tour — 75 % finit à 9 h, pas à 27°', ()
 });
 
 cas('arcs : le tour entier passe par 6 h (deux demi-cercles)', () => {
-  const [a] = P.pieArcs(P.pieShares([{ name: 'a', tokens: 10 }]));
+  const [a] = P.pieArcs(PARTS([{ key: 'a', tokens: 10 }]));
   assert.ok(a.d.includes('21 36.91'), a.d);
 });
 
@@ -142,24 +153,6 @@ cas('modèles : l’effort n’est pas un autre modèle', () => {
   assert.equal(P.baseModel('claude-opus-5-5-xhigh'), 'claude-opus-5-5');
   assert.equal(P.baseModel('claude-opus-5-5-fast'), 'claude-opus-5-5-fast');   // a real model
   assert.equal(P.baseModel('GLM-5.3'), 'GLM-5.3');
-  const g = P.regroupModels([{ name: 'claude-sonnet-5-5', tokens: 10, sessions: 2 },
-    { name: 'claude-opus-5-5', tokens: 30, sessions: 1 }, { name: 'claude-sonnet-5-5-medium', tokens: 25, sessions: 3 }]);
-  assert.deepEqual(g.map((x) => [x.name, x.tokens, x.sessions]),
-    [['claude-sonnet-5-5', 35, 5], ['claude-opus-5-5', 30, 1]]);
-});
-
-cas('modèles : filtrer par « Sonnet 5.5 » garde aussi les sessions « medium »', () => {
-  const ss = [{ model: 'claude-sonnet-5-5', open: true }, { model: 'claude-sonnet-5-5-medium', open: true },
-    { model: 'claude-opus-5-5', open: true }];
-  assert.equal(P.filterUsage(ss, { modele: 'claude-sonnet-5-5', ouvertes: true }).length, 2);
-});
-
-cas('parts : jamais deux fois la même couleur dans un anneau', () => {
-  const parts = P.pieShares([{ name: 'a', tokens: 9, color: 1 }, { name: 'b', tokens: 8, color: 1 },
-    { name: 'c', tokens: 7, color: 1 }, { name: 'd', tokens: 6 }]);
-  const cs = parts.map((p) => p.couleur);
-  assert.equal(new Set(cs).size, cs.length, cs.join());
-  assert.ok(!cs.includes(12), 'le gris des autres reste aux autres');
 });
 
 cas('parts : « < 1 % » pour une miette, jamais « 0 % » à côté d’une valeur', () => {

@@ -50,14 +50,6 @@ test('bilan : le sans-prix est dit, jamais compté à zéro en silence', () => {
   assert.equal(P.priceSummary([{ model: 'modele-inconnu-9', input: 5 }]).moyenParM, null);
 });
 
-test('par dépôt : un bilan par dépôt', () => {
-  const m = P.priceByRepo([{ repository: 'a', model: 'claude-sonnet-5-5', output: M },
-    { repository: 'a', model: 'claude-sonnet-5-5', output: M }, { repository: 'b', model: 'modele-inconnu-9', output: M }]);
-  assert.equal(m.get('a').usd, 20);
-  assert.equal(m.get('b').usd, 0);
-  assert.equal(m.get('b').sansPrix.jetons, M);
-});
-
 test('format des dollars', () => {
   assert.equal(P.fmtUsd(null), 'sans prix');
   assert.equal(P.fmtUsd(0), '0 $');

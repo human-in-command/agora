@@ -22,7 +22,7 @@ import { REQUEST_HIST_MIN, abbreviateName, aggregateBy, shortCause, accountCause
          PLANS_FOLDED_KEY, readPlansFolded, writePlansFolded, weeklyTokenTotal,
          isBackupProvider, isManualOnlyProvider, openRouterRequests, levelTier,
          longestQuota, mostCriticalQuota, bindingQuota, quotaTier,
-         weekCreditBurn, creditCurveSummary, scopeCreditCurves, lastDayBurn, burnForecast,
+         weekCreditBurn, creditCurveSummary, scopeCreditCurves,
          orderProvidersByImportance } from
   '../../web/js/plan-metering.js';
 import { accountManualOnlyToggle, accountQuotaScopes } from '../../web/js/machines-pure.js';
@@ -520,20 +520,6 @@ egal('scopeCreditCurves: fewer than two readable scopes is not a multi-scope she
   [null, null, null,
    [{ scope: 'gemini', points: [null, null, null, 0, 1, 3], total: 4, peak: 3 },
     { scope: 'claude-gpt', points: [null, null, null, 0, 5, 1], total: 6, peak: 5 }]]);
-
-egal('lastDayBurn sums the last six 4 h buckets',
-  [lastDayBurn([9, 1, 1, null, 1, 1, 1]), lastDayBurn([null, null]), lastDayBurn(null)],
-  [5, null, null]);
-
-egal('burnForecast: pace of the last 24 h, as text only',
-  [
-    burnForecast({ window: 'week', utilization: 60, resets_at: inDays(5) }, 20, NOW),
-    burnForecast({ window: 'week', utilization: 60, resets_at: inDays(1) }, 20, NOW),
-    burnForecast({ window: 'week', utilization: 60, resets_at: inDays(5) }, 0, NOW),
-    burnForecast({ window: 'week', utilization: 100, resets_at: inDays(5) }, 3, NOW),
-    burnForecast({ window: 'week', utilization: 60, resets_at: inDays(5) }, null, NOW),
-  ],
-  [{ kind: 'exhausts', inS: 2 * 86400 }, { kind: 'holds' }, { kind: 'idle' }, { kind: 'full' }, null]);
 
 console.log(echecs ? `ROUGE — ${echecs} échec(s) sur ${cas}` : `VERT — ${cas} cas`);
 process.exit(echecs ? 1 : 0);

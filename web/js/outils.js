@@ -44,3 +44,19 @@ export const COMPTES = {
   "xai": "xAI",
   "autre": "autre compte"
 };
+
+const PROVIDERS = {
+  "anthropic": "Claude",
+  "google": "Google",
+  "zai": "GLM",
+  "openai": "OpenAI",
+  "cursor": "Cursor",
+  "openrouter": "OpenRouter",
+  "mistral": "Mistral",
+  "xai": "xAI"
+};
+
+/** The name of a provider, as the filters and the charts write it. */
+export function providerName(provider) {
+  return PROVIDERS[provider] || String(provider || '');
+}
