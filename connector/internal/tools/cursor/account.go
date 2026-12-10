@@ -171,6 +171,21 @@ func output(bin, sub string) ([]byte, error) {
 	return out, err
 }
 
+// outputPlain: like output, without `--format json` (`models` does not take it).
+func outputPlain(bin, sub string) ([]byte, error) {
+	cmd, end := machine.CommandWithTimeout(probeTimeout, bin, sub)
+	defer end()
+	hideWindow(cmd)
+	out, err := cmd.Output()
+	if err != nil {
+		var e *exec.ExitError
+		if errors.As(err, &e) {
+			out = append(out, e.Stderr...)
+		}
+	}
+	return out, err
+}
+
 // AccountBinary: the CLI resolved like that of the `cursor-agent` adapter
 // (`binaire` configuration, its known locations, the PATH); "" if absent.
 func AccountBinary(conf *pyjson.Object) string {

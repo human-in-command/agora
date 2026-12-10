@@ -3,7 +3,9 @@
 // (its login is separate).
 //
 // The proof: `cursor-agent status --format json` says `isAuthenticated: false`,
-// or "Authentication required". A failure, a timeout, an unreadable output:
+// or "Authentication required"; authenticated WITH `userInfo` is connected; authenticated
+// without it (expired tokens look like that) asks `models`, which fails with "Authentication
+// required" when the login is dead; anything else proves nothing. A failure, a timeout, an unreadable output:
 // "unknown", never "logged out". The command starts Node (up to 15 s): never in
 // the heartbeat, but in the background, every loggedInStatus while all is well,
 // and during an outage at a pace that lengthens (cutStatus).
@@ -49,6 +51,33 @@ func StatusState(output []byte) string {
 		return contract.Connected
 	}
 	return contract.Disconnected
+}
+
+// statusNeedsProof: `status` says authenticated but without `userInfo`. cursor-agent answers so
+// as soon as tokens exist, expired ones included (it then prints "Logged in (unable to fetch
+// user details)"), so this is no proof: `models` is asked. Pure.
+func statusNeedsProof(output []byte) bool {
+	v, err := pyjson.Load(output)
+	s := pyjson.Obj(v)
+	if err != nil || s == nil {
+		return false
+	}
+	if co, _ := s.Get("isAuthenticated").(bool); !co {
+		return false
+	}
+	u := pyjson.Obj(s.Get("userInfo"))
+	return u == nil || len(u.Keys()) == 0
+}
+
+// ModelsState: what `cursor-agent models` adds when `status` could not tell. "Authentication
+// required" (standard output or error) is a logout; anything else (a list, a network cut, a
+// timeout) proves nothing: unknown, never "logged out". (`about --format json` cannot be
+// used: it answers a null e-mail, exit 0, offline as well.) Pure.
+func ModelsState(output []byte) string {
+	if bytes.Contains(output, []byte("Authentication required")) {
+		return contract.Disconnected
+	}
+	return contract.Unknown
 }
 
 // cxState: what the connector knows about the login (cxmu).
@@ -101,10 +130,33 @@ func (a *Agent) readStatus() ([]byte, error) {
 	return output(bin, "status")
 }
 
-// reread: one read of `status`, in the background.
-func (a *Agent) reread() {
+// readProof: the output of `models` (replaceable by tests), without `--format json`.
+func (a *Agent) readProof() ([]byte, error) {
+	if a.proof != nil {
+		return a.proof()
+	}
+	bin := a.binary("")
+	if bin == "" {
+		return nil, ErrMissing
+	}
+	return outputPlain(bin, "models")
+}
+
+// readState: the state told by `status`, checked with `models` when `status` says
+// authenticated without the account (expired tokens look like that).
+func (a *Agent) readState() string {
 	out, _ := a.readStatus()
-	currentState := StatusState(out)
+	state := StatusState(out)
+	if state == contract.Connected && statusNeedsProof(out) {
+		proof, _ := a.readProof()
+		state = ModelsState(proof)
+	}
+	return state
+}
+
+// reread: one read of the state, in the background.
+func (a *Agent) reread() {
+	currentState := a.readState()
 	a.cxmu.Lock()
 	a.cx.noteDown(currentState, time.Now())
 	a.cx.inProgress = false
@@ -155,8 +207,7 @@ func (a *Agent) Reconnect() (contract.Login, error) {
 
 // concludeLogin: `status` states the outcome (never the login output).
 func (a *Agent) concludeLogin() contract.LoginOutcome {
-	out, _ := a.readStatus()
-	currentState := StatusState(out)
+	currentState := a.readState()
 	a.cxmu.Lock()
 	a.cx.noteDown(currentState, time.Now())
 	a.cxmu.Unlock()
