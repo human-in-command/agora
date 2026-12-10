@@ -73,7 +73,7 @@ func TestRetiredMachineComesBack(t *testing.T) {
 		VALUES ($1, 'root', '/srv/work', 'confirmed', now(), 'owner')`, id)
 	e.withdraw(id)
 	if status, _ := e.client.doJSON(http.MethodPost, "/api/v3/sessions", e.machHeaders, map[string]any{
-		"name": "a", "agent_type": "claude-code", "repo": "demo",
+		"name": "starter", "agent_type": "claude-code", "repo": "demo",
 	}); status != http.StatusUnauthorized {
 		t.Fatalf("retired machine: status=%d, want 401", status)
 	}
@@ -96,7 +96,7 @@ func TestRetiredMachineComesBack(t *testing.T) {
 	if active != 1 || machines != 1 || choices != 1 {
 		t.Fatalf("tokens=%d machines=%d choices=%d, want 1 of each", active, machines, choices)
 	}
-	declare := map[string]any{"name": "a", "agent_type": "claude-code", "repo": "demo"}
+	declare := map[string]any{"name": "starter", "agent_type": "claude-code", "repo": "demo"}
 	if status, _ := e.client.doJSON(http.MethodPost, "/api/v3/sessions", e.machHeaders, declare); status != http.StatusUnauthorized {
 		t.Errorf("former token: status=%d, want 401", status)
 	}
