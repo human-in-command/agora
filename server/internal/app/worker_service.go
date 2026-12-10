@@ -1755,8 +1755,9 @@ func (s *WorkerService) RunSilentLaunchTick(ctx context.Context) (int, error) {
 
 // --- 7. Deck Reading Filings Loop ---
 
-// RunDeckReadingTick sends grouped breadcrumbs to deck authors after the filing
-// undo grace period has elapsed, and marks those filings as signalled.
+// RunDeckReadingTick tells the session that deposited a deck, or the one that took over
+// from it, that the human filed it, once the undo grace period has elapsed. When neither
+// is alive, nobody is told. The filings are marked as signalled either way.
 func (s *WorkerService) RunDeckReadingTick(ctx context.Context) (int, error) {
 	var (
 		count  int
@@ -1775,14 +1776,27 @@ func (s *WorkerService) RunDeckReadingTick(ctx context.Context) (int, error) {
 		}
 
 		type groupKey struct {
-			UserID       int64
-			OwnerAgentID int64
-			ThreadID     int64
+			UserID, AgentID, SessionID, ThreadID int64 // no session: nobody to tell
 		}
+		targets := make(map[int64]domain.WakeTarget)
 		groups := make(map[groupKey][]ports.WorkerPendingFiling)
 		var order []groupKey
 		for _, f := range filings {
-			k := groupKey{UserID: f.UserID, OwnerAgentID: f.OwnerAgentID, ThreadID: f.ThreadID}
+			k := groupKey{UserID: f.UserID, ThreadID: f.ThreadID}
+			if f.CreatedSession != nil {
+				target, known := targets[*f.CreatedSession]
+				if !known {
+					chain, err := s.repo.DoneSessionChain(lockCtx, *f.CreatedSession)
+					if err != nil {
+						return err
+					}
+					target, _ = domain.SessionToTell(chain)
+					targets[*f.CreatedSession] = target
+				}
+				if target.SessionID != nil {
+					k.AgentID, k.SessionID = target.AgentID, *target.SessionID
+				}
+			}
 			if _, ok := groups[k]; !ok {
 				order = append(order, k)
 			}
@@ -1802,10 +1816,10 @@ func (s *WorkerService) RunDeckReadingTick(ctx context.Context) (int, error) {
 			first := rows[0]
 			var sentBreadcrumb bool
 			err := s.tx.WithinTx(lockCtx, func(txCtx context.Context) error {
-				if humanCount > 0 && first.ThreadState == domain.ThreadStateOpen {
+				if k.SessionID > 0 && humanCount > 0 && first.ThreadState == domain.ThreadStateOpen {
 					line := fmt.Sprintf("%s filed %d document(s) in thread #%d (%s).", first.UserName, humanCount, first.ThreadID, first.ThreadSubject)
 					tid := first.ThreadID
-					if _, err := s.repo.InsertBreadcrumb(txCtx, first.OwnerAgentID, nil, &tid, domain.BreadcrumbKindSignal, line, nil, now); err != nil {
+					if _, err := s.repo.InsertBreadcrumb(txCtx, k.AgentID, &k.SessionID, &tid, domain.BreadcrumbKindSignal, line, nil, now); err != nil {
 						return err
 					}
 					sentBreadcrumb = true

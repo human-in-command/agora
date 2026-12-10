@@ -3156,7 +3156,10 @@ const doneSessionChainMax = 32
 // Each link tells whether the session is still open. A cycle or more than
 // doneSessionChainMax links stops the walk.
 func (r *ContentRepo) DoneSessionChain(ctx context.Context, sessionID int64) ([]domain.SessionChainLink, error) {
-	q := QuerierFromContext(ctx, r.pool)
+	return doneSessionChain(ctx, QuerierFromContext(ctx, r.pool), sessionID)
+}
+
+func doneSessionChain(ctx context.Context, q Querier, sessionID int64) ([]domain.SessionChainLink, error) {
 	var out []domain.SessionChainLink
 	seen := map[int64]struct{}{}
 	cur := sessionID
@@ -3166,13 +3169,14 @@ func (r *ContentRepo) DoneSessionChain(ctx context.Context, sessionID int64) ([]
 		}
 		seen[cur] = struct{}{}
 		var endedAt *time.Time
-		if err := q.QueryRow(ctx, `SELECT ended_at FROM sessions WHERE id = $1`, cur).Scan(&endedAt); err != nil {
+		var agentID int64
+		if err := q.QueryRow(ctx, `SELECT agent_id, ended_at FROM sessions WHERE id = $1`, cur).Scan(&agentID, &endedAt); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				break
 			}
 			return nil, fmt.Errorf("load session %d for chain: %w", cur, err)
 		}
-		out = append(out, domain.SessionChainLink{SessionID: cur, Alive: endedAt == nil})
+		out = append(out, domain.SessionChainLink{SessionID: cur, AgentID: agentID, Alive: endedAt == nil})
 		var next *int64
 		err := q.QueryRow(ctx, `
 			SELECT successor_session_id FROM handoffs

@@ -523,13 +523,57 @@ func TestWorkerServiceIntegration(t *testing.T) {
 			t.Fatalf("RunSilentLaunchTick: n=%d err=%v, want 1", nSilent, err)
 		}
 
-		// Deck reading filed 5 min ago -> grouped breadcrumb emitted and marked signalled.
+		// Decks filed 5 min ago: the session that deposited one is told, the live successor
+		// of an ended one too, even another agent's; nobody is for one without a live session.
+		seedSession := func(agentID int64, code string, ended bool) (id int64) {
+			t.Helper()
+			var endedAt *time.Time
+			if at := baseNow.Add(-time.Hour); ended {
+				endedAt = &at
+			}
+			if err := pool.QueryRow(ctx, `
+				INSERT INTO sessions (agent_id, code, adapter, wake_mode, started_at, last_seen_at, ended_at, end_reason)
+				VALUES ($1, $2, 'claude-code', 'push', $3, $3, $4, CASE WHEN $4::timestamptz IS NULL THEN NULL ELSE 'detached' END)
+				RETURNING id
+			`, agentID, code, baseNow.Add(-2*time.Hour), endedAt).Scan(&id); err != nil {
+				t.Fatalf("seed session %s: %v", code, err)
+			}
+			return id
+		}
+		var otherAgentID int64
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO agents (machine_id, agent_type, name, repo)
+			VALUES ($1, 'codex', 'agent-two', 'example/repo')
+			RETURNING id
+		`, fx.machineID).Scan(&otherAgentID); err != nil {
+			t.Fatalf("seed agent: %v", err)
+		}
+		relieved, over := seedSession(fx.agentID, "wk002", true), seedSession(fx.agentID, "wk003", true)
+		successor := seedSession(otherAgentID, "wk004", false)
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO handoffs (session_id, agent_id, state, requester_kind, requester_handle, successor_session_id, handoff_note, done_at)
+			VALUES ($1, $2, 'done', 'operator', 'Agora', $3, 'Work to carry on.', $4)
+		`, relieved, fx.agentID, successor, baseNow.Add(-time.Hour)); err != nil {
+			t.Fatalf("seed handoff: %v", err)
+		}
+		for _, sessionID := range []int64{relieved, over} {
+			if _, err := pool.Exec(ctx, `
+				WITH d AS (
+					INSERT INTO decks (thread_id, title, owner_agent, created_session, audience)
+					VALUES ($1, 'Earlier Spec', $2, $3, 'human')
+					RETURNING id
+				)
+				INSERT INTO deck_reads (user_id, deck_id, filed_at) SELECT $4, d.id, $5 FROM d
+			`, fx.threadID, fx.agentID, sessionID, fx.userID, baseNow.Add(-5*time.Minute)); err != nil {
+				t.Fatalf("seed filed deck: %v", err)
+			}
+		}
 		var deckID int64
 		if err := pool.QueryRow(ctx, `
-			INSERT INTO decks (thread_id, title, owner_agent, audience)
-			VALUES ($1, 'Design Spec', $2, 'human')
+			INSERT INTO decks (thread_id, title, owner_agent, created_session, audience)
+			VALUES ($1, 'Design Spec', $2, $3, 'human')
 			RETURNING id
-		`, fx.threadID, fx.agentID).Scan(&deckID); err != nil {
+		`, fx.threadID, fx.agentID, fx.sessionID).Scan(&deckID); err != nil {
 			t.Fatalf("seed deck: %v", err)
 		}
 		if _, err := pool.Exec(ctx, `
@@ -539,8 +583,22 @@ func TestWorkerServiceIntegration(t *testing.T) {
 			t.Fatalf("seed deck_read: %v", err)
 		}
 		nDeck, err := svc.RunDeckReadingTick(ctx)
-		if err != nil || nDeck != 1 {
-			t.Fatalf("RunDeckReadingTick: n=%d err=%v, want 1", nDeck, err)
+		if err != nil || nDeck != 2 {
+			t.Fatalf("RunDeckReadingTick: n=%d err=%v, want 2", nDeck, err)
+		}
+		var told, wanted int
+		if err := pool.QueryRow(ctx, `
+			SELECT count(*), count(*) FILTER (WHERE (to_agent, to_session) IN (($1, $2), ($3, $4)))
+			FROM breadcrumbs WHERE line LIKE '% filed 1 document(s) %'
+		`, fx.agentID, fx.sessionID, otherAgentID, successor).Scan(&told, &wanted); err != nil {
+			t.Fatalf("read breadcrumbs: %v", err)
+		}
+		if told != 2 || wanted != 2 {
+			t.Fatalf("told %d session(s), %d of the right ones, want 2", told, wanted)
+		}
+		var pending int
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM deck_reads WHERE filed_at IS NOT NULL AND signalled_at IS NULL`).Scan(&pending); err != nil || pending != 0 {
+			t.Fatalf("pending filings: %d err=%v, want 0", pending, err)
 		}
 
 		// Stale open thread (> 14d), old closed thread (> 30d), expired pending invitation, and retention purge rows.

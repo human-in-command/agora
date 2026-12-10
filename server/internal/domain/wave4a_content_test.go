@@ -16,11 +16,11 @@ func TestLastLiveSuccessor(t *testing.T) {
 	if got := LastLiveSuccessor(dead); got != nil {
 		t.Fatalf("dead chain = %v, want nil", *got)
 	}
-	chain := []SessionChainLink{{1, false}, {2, true}, {3, false}}
+	chain := []SessionChainLink{{SessionID: 1, Alive: false}, {SessionID: 2, Alive: true}, {SessionID: 3, Alive: false}}
 	if got := LastLiveSuccessor(chain); got == nil || *got != 2 {
 		t.Fatalf("chain with closed tail = %v, want 2", got)
 	}
-	chain = []SessionChainLink{{1, true}, {2, true}}
+	chain = []SessionChainLink{{SessionID: 1, Alive: true}, {SessionID: 2, Alive: true}}
 	if got := LastLiveSuccessor(chain); got == nil || *got != 2 {
 		t.Fatalf("latest live = %v, want 2", got)
 	}
@@ -40,13 +40,13 @@ func TestWhomToWake(t *testing.T) {
 		{name: "author acts", author: 7, caller: 7, lines: []*int64{nil}},
 		{name: "left thread", author: 7, caller: 1, lines: nil},
 		{name: "last live successor participates", author: 7, session: i64(10), caller: 1,
-			lines: []*int64{i64(10), i64(11)}, chain: []SessionChainLink{{10, false}, {11, true}}, wantOK: true, want: i64(11)},
+			lines: []*int64{i64(10), i64(11)}, chain: []SessionChainLink{{SessionID: 10, Alive: false}, {SessionID: 11, Alive: true}}, wantOK: true, want: i64(11)},
 		{name: "whole agent follows live successor", author: 7, session: i64(10), caller: 1,
-			lines: []*int64{nil}, chain: []SessionChainLink{{10, false}, {11, true}}, wantOK: true, want: i64(11)},
+			lines: []*int64{nil}, chain: []SessionChainLink{{SessionID: 10, Alive: false}, {SessionID: 11, Alive: true}}, wantOK: true, want: i64(11)},
 		{name: "whole agent, dead chain", author: 7, session: i64(10), caller: 1,
-			lines: []*int64{nil}, chain: []SessionChainLink{{10, false}}, wantOK: true, want: nil},
+			lines: []*int64{nil}, chain: []SessionChainLink{{SessionID: 10, Alive: false}}, wantOK: true, want: nil},
 		{name: "authoring session still participates", author: 7, session: i64(10), caller: 1,
-			lines: []*int64{i64(10)}, chain: []SessionChainLink{{10, false}}, wantOK: true, want: i64(10)},
+			lines: []*int64{i64(10)}, chain: []SessionChainLink{{SessionID: 10, Alive: false}}, wantOK: true, want: i64(10)},
 		{name: "another session of the agent", author: 7, session: i64(10), caller: 1,
 			lines: []*int64{i64(30), i64(20)}, wantOK: true, want: i64(20)},
 	}
