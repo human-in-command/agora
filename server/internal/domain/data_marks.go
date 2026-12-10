@@ -345,6 +345,13 @@ func modelNotZDR(capabilities []byte, modelID string) bool {
 // tools the built-in catalog does not list, the models they declare themselves. A model
 // declared as not ZDR is left out.
 func ProjectModels(base []AvailableModel, insts []Installation, accounts []ToolAccount, overrides []UserLevelOverride) []AvailableModel {
+	return ModelsWithDeclared(base, insts, accounts, overrides, true)
+}
+
+// ModelsWithDeclared is ProjectModels for any project: `zdrOnly` leaves out the models
+// declared as not ZDR (a client project, or a folder that requires ZDR); without it they stay.
+// A tool the built-in catalog does not list (Cursor) is only reachable this way.
+func ModelsWithDeclared(base []AvailableModel, insts []Installation, accounts []ToolAccount, overrides []UserLevelOverride, zdrOnly bool) []AvailableModel {
 	byTool := make(map[string][]Installation)
 	for _, inst := range insts {
 		key := strings.ToLower(NormalizeToolAlias(inst.Tool))
@@ -363,7 +370,7 @@ func ProjectModels(base []AvailableModel, insts []Installation, accounts []ToolA
 	seen := make(map[string]bool)
 	for _, m := range base {
 		tool := strings.ToLower(NormalizeToolAlias(m.Tool))
-		if len(byTool[tool]) == 0 || notZDR(tool, m.ID) || isToolOwnPick(m.ID) {
+		if len(byTool[tool]) == 0 || (zdrOnly && notZDR(tool, m.ID)) || isToolOwnPick(m.ID) {
 			continue
 		}
 		seen[tool+"|"+strings.ToLower(m.ID)] = true
@@ -382,7 +389,7 @@ func ProjectModels(base []AvailableModel, insts []Installation, accounts []ToolA
 		}
 		for _, d := range declaredModels(inst.Capabilities) {
 			key := tool + "|" + strings.ToLower(d.id)
-			if seen[key] || isToolOwnPick(d.id) || d.notZDR() || strings.HasSuffix(strings.ToLower(d.id), "-fast") {
+			if seen[key] || isToolOwnPick(d.id) || (zdrOnly && d.notZDR()) || strings.HasSuffix(strings.ToLower(d.id), "-fast") {
 				continue
 			}
 			seen[key] = true

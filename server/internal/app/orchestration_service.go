@@ -840,7 +840,7 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		if pickRank == 0 {
 			pickRank = domain.StandardRank
 		}
-		choice, err := s.arbitrateForRank(ctx, ownerUserID, pickRank, toolInsts, zdrRequired, "spawn")
+		choice, err := s.arbitrateForTool(ctx, ownerUserID, pickRank, toolInsts, zdrRequired, "spawn")
 		if err != nil {
 			return LaunchSessionResult{}, err
 		}
@@ -3348,6 +3348,35 @@ func (s *OrchestrationService) arbitrateForRank(ctx context.Context, ownerUserID
 	board, err := s.loadArbitrationBoard(ctx, ownerUserID, installations, zdrRequired)
 	if err != nil {
 		return nil, err
+	}
+	selected, reason := board.pick(rank)
+	s.recordArbitration(ctx, ownerUserID, rank, selected, reason, zdrRequired, kind)
+	return selected, nil
+}
+
+// arbitrateForTool picks the model of a tool that was named without one: among the models of
+// that tool the machine declares as well as the built-in catalog (a tool such as Cursor is only
+// in the declaration), at the level asked, by the usual rule (nearest effort, never `auto`
+// nor `-fast`, fallback stated). A max model is never taken unless max was asked.
+func (s *OrchestrationService) arbitrateForTool(ctx context.Context, ownerUserID int64, rank int, toolInsts []domain.Installation, zdrRequired bool, kind string) (*domain.ArbitrationChoice, error) {
+	board, err := s.loadArbitrationBoard(ctx, ownerUserID, toolInsts, zdrRequired)
+	if err != nil {
+		return nil, err
+	}
+	usable := domain.WithoutSuspendedInstallations(toolInsts, board.toolAccounts)
+	// The tool was named: a backup provider (Cursor) and a subscription kept for manual use
+	// count, as for a client project.
+	board.arb = board.arb.ForClientProject()
+	board.arb.ManualOnly = map[string]bool{}
+	board.models = domain.ModelsWithDeclared(board.models, usable, board.toolAccounts, board.overrides, zdrRequired)
+	if rank < domain.MaxRank {
+		kept := board.models[:0:0]
+		for _, m := range board.models {
+			if m.Rank < domain.MaxRank {
+				kept = append(kept, m)
+			}
+		}
+		board.models = kept
 	}
 	selected, reason := board.pick(rank)
 	s.recordArbitration(ctx, ownerUserID, rank, selected, reason, zdrRequired, kind)
