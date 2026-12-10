@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -132,7 +131,7 @@ type handoffProject struct {
 
 func (s *OrchestrationService) loadHandoffProject(ctx context.Context, sess domain.SessionDetail) (handoffProject, error) {
 	marks, err := s.sessionProjectMarks(ctx, sess)
-	if err != nil || (!marks.ClientZDR && len(marks.ContextTags) == 0) {
+	if err != nil || (!marks.ClientZDR && !marks.NoSupervised) {
 		return handoffProject{marks: marks}, err
 	}
 	p := handoffProject{marks: marks}
@@ -153,19 +152,6 @@ func (p handoffProject) check(tool, model string) error {
 		return ref
 	}
 	return nil
-}
-
-func (p handoffProject) warning(tool string) string {
-	return domain.ProjectWarning(p.marks, tool, p.machine, p.accounts)
-}
-
-// HandoffWarning returns what the data marks warn about in a handoff, "" for nothing.
-func HandoffWarning(h domain.Handoff) string {
-	var params map[string]any
-	if len(h.Parameters) == 0 || json.Unmarshal(h.Parameters, &params) != nil {
-		return ""
-	}
-	return jsonString(params, "warning")
 }
 
 func asRefusal(err error) *domain.Refusal {

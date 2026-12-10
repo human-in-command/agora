@@ -49,6 +49,7 @@ func (rt *Router) registerProjectRoutes() {
 	rt.mux.HandleFunc("PUT /api/v3/ui/projects/{repo_id}/keys", rt.handleUpdateKeys)
 	rt.mux.HandleFunc("PUT /api/v3/ui/projects/{repo_id}/context-tags", rt.handleSetContextTags)
 	rt.mux.HandleFunc("PUT /api/v3/ui/projects/{repo_id}/client-zdr", rt.handleSetClientZDR)
+	rt.mux.HandleFunc("PUT /api/v3/ui/projects/{repo_id}/no-supervised", rt.handleSetNoSupervised)
 	rt.mux.HandleFunc("POST /api/v3/ui/projects/{repo_id}/mandate", rt.handleSetMandate)
 	rt.mux.HandleFunc("DELETE /api/v3/ui/projects/{repo_id}/mandate", rt.handleRevokeMandate)
 
@@ -1157,6 +1158,7 @@ func projectViewToJSON(pv app.ProjectView) map[string]any {
 		"key_aliases":      nonNilStrings(pv.KeyAliases),
 		"context_tags":     nonNilStrings(r.ContextTags),
 		"client_zdr":       r.ClientZDR,
+		"no_supervised":    r.NoSupervised,
 		"display_name":     r.DisplayName,
 		"status":           r.Status,
 		"current_version":  r.CurrentVersion,

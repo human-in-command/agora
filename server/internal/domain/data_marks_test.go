@@ -25,11 +25,11 @@ var (
 		{ID: 1, Provider: "anthropic"},
 		{ID: 2, Provider: "cursor", ZDR: ZDRMarkYes, Supervised: true},
 	}
-	clientProject = ProjectMarks{Name: "Client site", ClientZDR: true, ContextTags: []string{ContextTagWork}}
+	clientProject = ProjectMarks{Name: "Client site", ClientZDR: true}
 )
 
 func TestProjectWithoutMarkAcceptsEverything(t *testing.T) {
-	for _, p := range []ProjectMarks{{}, {Name: "Site", ContextTags: []string{ContextTagWork}}} {
+	for _, p := range []ProjectMarks{{}, {Name: "Site"}} {
 		if got := InstallationsForProject(markInsts, markAccounts, p); len(got) != len(markInsts) {
 			t.Fatalf("%+v: kept %d installations, want all", p, len(got))
 		}
@@ -71,29 +71,38 @@ func TestClientProjectOnlyAcceptsSubscriptionsMarkedZDR(t *testing.T) {
 	}
 }
 
-func TestPersonalProjectAvoidsSupervisedSubscriptions(t *testing.T) {
-	personal := ProjectMarks{Name: "Home", ContextTags: []string{ContextTagPersonal}}
-	ref := CheckProjectTool(personal, "cursor-agent", markInsts, markAccounts)
-	if ref == nil || ref.Code != CodeSupervisedPersonal || ref.HTTPStatus() != 409 {
-		t.Fatalf("got %+v, want 409 supervised_personal", ref)
+func TestProjectWithoutSupervisedSubscriptions(t *testing.T) {
+	// The context of a project plays no part.
+	for _, tags := range [][]string{nil, {ContextTagPersonal}, {ContextTagWork}} {
+		p := ProjectIndexRepo{DisplayName: "Home", ContextTags: tags}.Marks()
+		if ref := CheckProjectTool(p, "cursor-agent", markInsts, markAccounts); ref != nil {
+			t.Fatalf("tags %v refused: %s", tags, ref.Why)
+		}
 	}
-	kept := InstallationsForProject(markInsts, markAccounts, personal)
+
+	closed := ProjectIndexRepo{DisplayName: "Home", NoSupervised: true}.Marks()
+	ref := CheckProjectTool(closed, "cursor-agent", markInsts, markAccounts)
+	if ref == nil || ref.Code != CodeSupervisedRefused || ref.HTTPStatus() != 409 || !strings.Contains(ref.Why, "No supervised subscription") {
+		t.Fatalf("got %+v, want 409 supervised_refused naming the setting", ref)
+	}
+	if ref := CheckProjectTool(closed, "claude-code", markInsts, markAccounts); ref != nil {
+		t.Fatalf("claude-code refused: %s", ref.Why)
+	}
+	kept := InstallationsForProject(markInsts, markAccounts, closed)
 	if len(kept) != 1 || kept[0].Tool != "claude-code" {
 		t.Fatalf("kept %+v, want claude-code only", kept)
 	}
-	if w := ProjectWarning(personal, "claude-code", markInsts, markAccounts); w != "" {
-		t.Fatalf("unexpected warning %q", w)
+	if ref := NoToolForProject(closed, "devbox"); ref.Code != CodeSupervisedRefused {
+		t.Fatalf("got %+v, want supervised_refused", ref)
 	}
 
-	both := ProjectMarks{Name: "Shared", ContextTags: []string{ContextTagPersonal, ContextTagWork}}
-	if ref := CheckProjectTool(both, "cursor-agent", markInsts, markAccounts); ref != nil {
-		t.Fatalf("work and personal refused: %s", ref.Why)
+	// Both marks at once: the only ZDR subscription is supervised.
+	both := ProjectMarks{Name: "Both", ClientZDR: true, NoSupervised: true}
+	if kept := InstallationsForProject(markInsts, markAccounts, both); len(kept) != 0 {
+		t.Fatalf("kept %+v, want none", kept)
 	}
-	if w := ProjectWarning(both, "cursor-agent", markInsts, markAccounts); !strings.Contains(w, "supervised") {
-		t.Fatalf("warning = %q, want it to say supervised", w)
-	}
-	if w := ProjectWarning(both, "claude-code", markInsts, markAccounts); w != "" {
-		t.Fatalf("unexpected warning %q", w)
+	if ref := NoToolForProject(both, "devbox"); !strings.Contains(ref.Why, "ZDR and not supervised") {
+		t.Fatalf("refusal %q does not say both", ref.Why)
 	}
 }
 

@@ -11,8 +11,8 @@ import (
 
 // Data marks (#211): what the owner alone declares about their subscriptions (whether
 // each keeps the data it is given, whether a company supervises it) and about their
-// projects (done for a client who requires zero data retention). Launches and handoffs
-// follow them. Without any mark, nothing changes.
+// projects (done for a client who requires zero data retention, closed to supervised
+// subscriptions). Launches and handoffs follow them. Without any mark, nothing changes.
 //
 // The older "ZDR required" setting of a repository (zdr.go) is untouched: it refuses the
 // providers known to keep data, and never reads these marks. On a project marked
@@ -25,8 +25,8 @@ import (
 
 // Refusal codes of the data marks.
 const (
-	CodeClientZDRRequired  apiv3.RefusalCode = "client_zdr_required"
-	CodeSupervisedPersonal apiv3.RefusalCode = "supervised_personal"
+	CodeClientZDRRequired apiv3.RefusalCode = "client_zdr_required"
+	CodeSupervisedRefused apiv3.RefusalCode = "supervised_refused"
 )
 
 // ZDRMark says whether a subscription guarantees zero data retention, according to its
@@ -64,9 +64,9 @@ func (m ZDRMark) Wire() string {
 // ProjectMarks is what a project requires of the subscriptions it runs on. The zero
 // value (no project, or no mark) requires nothing.
 type ProjectMarks struct {
-	Name        string
-	ClientZDR   bool
-	ContextTags []string
+	Name         string
+	ClientZDR    bool
+	NoSupervised bool
 }
 
 // Marks returns what the project requires of subscriptions.
@@ -75,25 +75,7 @@ func (r ProjectIndexRepo) Marks() ProjectMarks {
 	if name == "" {
 		name = strings.TrimSpace(r.SheetTitle)
 	}
-	return ProjectMarks{Name: name, ClientZDR: r.ClientZDR, ContextTags: r.ContextTags}
-}
-
-func (p ProjectMarks) tagged(tag string) bool {
-	for _, t := range p.ContextTags {
-		if t == tag {
-			return true
-		}
-	}
-	return false
-}
-
-// PersonalOnly reports a project tagged personal and not work.
-func (p ProjectMarks) PersonalOnly() bool {
-	return p.tagged(ContextTagPersonal) && !p.tagged(ContextTagWork)
-}
-
-func (p ProjectMarks) mixed() bool {
-	return p.tagged(ContextTagPersonal) && p.tagged(ContextTagWork)
+	return ProjectMarks{Name: name, ClientZDR: r.ClientZDR, NoSupervised: r.NoSupervised}
 }
 
 func providerZDR(provider string, accounts []ToolAccount) bool {
@@ -124,13 +106,13 @@ func (p ProjectMarks) accepts(provider string, accounts []ToolAccount) bool {
 	if p.ClientZDR && !providerZDR(provider, accounts) {
 		return false
 	}
-	return !p.PersonalOnly() || !providerSupervised(provider, accounts)
+	return !p.NoSupervised || !providerSupervised(provider, accounts)
 }
 
 // InstallationsForProject drops the installations the project may not run on, so that
 // automatic selection never sees them.
 func InstallationsForProject(insts []Installation, accounts []ToolAccount, p ProjectMarks) []Installation {
-	if !p.ClientZDR && !p.PersonalOnly() {
+	if !p.ClientZDR && !p.NoSupervised {
 		return insts
 	}
 	out := make([]Installation, 0, len(insts))
@@ -169,7 +151,7 @@ const markZDRAdvice = "Use a subscription the owner marked as ZDR in Subscriptio
 
 // CheckProjectTool refuses a tool whose subscription the project may not run on.
 func CheckProjectTool(p ProjectMarks, tool string, insts []Installation, accounts []ToolAccount) *Refusal {
-	if strings.TrimSpace(tool) == "" || (!p.ClientZDR && !p.PersonalOnly()) {
+	if strings.TrimSpace(tool) == "" || (!p.ClientZDR && !p.NoSupervised) {
 		return nil
 	}
 	for _, prov := range toolProviders(tool, insts, accounts) {
@@ -180,11 +162,11 @@ func CheckProjectTool(p ProjectMarks, tool string, insts []Installation, account
 				markZDRAdvice,
 			)
 		}
-		if p.PersonalOnly() && providerSupervised(prov, accounts) {
+		if p.NoSupervised && providerSupervised(prov, accounts) {
 			return Conflict(
-				CodeSupervisedPersonal,
-				fmt.Sprintf("%s is personal only, and the subscription behind %s is supervised by a company, which can read what it is given.", p.label(), tool),
-				"Use a subscription that is not supervised.",
+				CodeSupervisedRefused,
+				fmt.Sprintf("%s is set to \"No supervised subscription\", and the subscription behind %s is supervised by a company.", p.label(), tool),
+				"Use a subscription that is not supervised. Only the owner changes the setting, in Projects.",
 			)
 		}
 	}
@@ -194,16 +176,20 @@ func CheckProjectTool(p ProjectMarks, tool string, insts []Installation, account
 // NoToolForProject is the refusal given when no tool of a machine suits the project.
 func NoToolForProject(p ProjectMarks, machine string) *Refusal {
 	if p.ClientZDR {
+		wanted := "marked as ZDR"
+		if p.NoSupervised {
+			wanted += " and not supervised"
+		}
 		return Conflict(
 			CodeClientZDRRequired,
-			fmt.Sprintf("%s works for a client under zero data retention, and no tool available on machine %q runs on a subscription marked as ZDR.", p.label(), machine),
+			fmt.Sprintf("%s works for a client under zero data retention, and no tool available on machine %q runs on a subscription %s.", p.label(), machine, wanted),
 			"Launch on another machine, or ask the owner to mark a ZDR subscription in Subscriptions. Agora falls back to no other one.",
 		)
 	}
 	return Conflict(
-		CodeSupervisedPersonal,
-		fmt.Sprintf("%s is personal only, and every tool available on machine %q runs on a subscription supervised by a company.", p.label(), machine),
-		"Launch on another machine, with a subscription that is not supervised.",
+		CodeSupervisedRefused,
+		fmt.Sprintf("%s is set to \"No supervised subscription\", and every tool available on machine %q runs on one supervised by a company.", p.label(), machine),
+		"Launch on another machine, with a subscription that is not supervised. Only the owner changes the setting, in Projects.",
 	)
 }
 
@@ -233,20 +219,6 @@ func NoCreditForProject(p ProjectMarks, provider string, w QuotaWindow) *Refusal
 
 // ClientZDRWaits completes the alert of a session out of credit on a client project.
 const ClientZDRWaits = "Its project works for a client under zero data retention: Agora moves it to no subscription that is not marked as ZDR. Wait for the credit, or mark another subscription as ZDR in Subscriptions."
-
-// ProjectWarning says what a launch accepted on this tool should still know, "" when
-// nothing.
-func ProjectWarning(p ProjectMarks, tool string, insts []Installation, accounts []ToolAccount) string {
-	if !p.mixed() || strings.TrimSpace(tool) == "" {
-		return ""
-	}
-	for _, prov := range toolProviders(tool, insts, accounts) {
-		if providerSupervised(prov, accounts) {
-			return fmt.Sprintf("%s is both work and personal, and the subscription behind %s is supervised by a company: keep anything personal out of this session.", p.label(), tool)
-		}
-	}
-	return ""
-}
 
 // -- models a tool declares as not ZDR ---------------------------------------
 

@@ -284,7 +284,8 @@ async function setContextTags(repo, which) {
 
 // The small Work / Personal and "Client ZDR" switches of a card, in its body: a dashed "+ Pro" adds the
 // tag, a plain "✓ Pro" removes it. The header shows the result (renderContextLabel).
-function renderContextTags(repo) {
+// The sheet of the project (onSheet) adds "No supervised subscription".
+function renderContextTags(repo, onSheet = false) {
   return h('span', { class: 'rp-ctx-tags', role: 'group', 'aria-label': contextLabels().tag_group },
     ...tagPills(repo.context_tags).map((p) => h('button', {
       class: 'rp-ctx-pill' + (p.on ? ' on' : ''), type: 'button', 'aria-pressed': p.on ? 'true' : 'false',
@@ -292,19 +293,22 @@ function renderContextTags(repo) {
       onclick: (ev) => { ev.stopPropagation(); setContextTags(repo, p.tag); },
       onkeydown: (ev) => ev.stopPropagation(),
     }, h('span', { class: 'rp-ctx-check', 'aria-hidden': 'true', text: p.on ? '✓' : '+' }), p.label)),
-    renderClientZdrSwitch(repo));
+    renderClientZdrSwitch(repo),
+    // Too long for a card.
+    onSheet ? renderMarkSwitch(repo, 'no_supervised') : null);
 }
 
-// One click on "Client ZDR" says whether the project works for a client who requires zero
-// data retention.
-async function setClientZdr(repo) {
+// One click on "Client ZDR" or "No supervised subscription" turns that mark of the project
+// on or off.
+async function setProjectMark(repo, field) {
+  const path = field.replace('_', '-');
   try {
-    const updated = await api('PUT', `/api/v3/ui/projects/${repo.id}/client-zdr`, { client_zdr: repo.client_zdr !== true });
-    const next = updated && updated.client_zdr === true;
-    repo.client_zdr = next;
-    if (detail && detail.id === repo.id) detail.client_zdr = next;
+    const updated = await api('PUT', `/api/v3/ui/projects/${repo.id}/${path}`, { [field]: repo[field] !== true });
+    const next = updated && updated[field] === true;
+    repo[field] = next;
+    if (detail && detail.id === repo.id) detail[field] = next;
     const inList = overview && Array.isArray(overview.items) && overview.items.find((x) => x.id === repo.id);
-    if (inList) inList.client_zdr = next;
+    if (inList) inList[field] = next;
     setFeedback('');
   } catch (e) {
     setFeedback((e.body && e.body.why) || e.message, 'bad');
@@ -312,17 +316,21 @@ async function setClientZdr(repo) {
   render();
 }
 
-// Not offered on a project that is only personal: it has no client.
-function renderClientZdrSwitch(repo) {
-  const on = repo.client_zdr === true;
-  const tags = cleanTags(repo.context_tags);
-  if (!on && tags.length === 1 && tags[0] === 'personal') return null;
+function renderMarkSwitch(repo, field) {
+  const on = repo[field] === true;
   return h('button', {
     class: 'rp-ctx-pill' + (on ? ' on' : ''), type: 'button', 'aria-pressed': on ? 'true' : 'false',
-    title: tp('repos.client_zdr_tip'),
-    onclick: (ev) => { ev.stopPropagation(); setClientZdr(repo); },
+    title: tp(`repos.${field}_tip`),
+    onclick: (ev) => { ev.stopPropagation(); setProjectMark(repo, field); },
     onkeydown: (ev) => ev.stopPropagation(),
-  }, h('span', { class: 'rp-ctx-check', 'aria-hidden': 'true', text: on ? '✓' : '+' }), tp('repos.client_zdr'));
+  }, h('span', { class: 'rp-ctx-check', 'aria-hidden': 'true', text: on ? '✓' : '+' }), tp(`repos.${field}`));
+}
+
+// Not offered on a project that is only personal: it has no client.
+function renderClientZdrSwitch(repo) {
+  const tags = cleanTags(repo.context_tags);
+  if (repo.client_zdr !== true && tags.length === 1 && tags[0] === 'personal') return null;
+  return renderMarkSwitch(repo, 'client_zdr');
 }
 
 // The read-only context label of a card header (Pro, Perso, Tous / Work, Personal, All), styled like ZDR;
@@ -703,7 +711,7 @@ function renderDetailHeader(repo) {
       h('div', { class: 'rp-detail-sub' },
         h('code', { text: repo.display_name }),
         ...hosts.map((host) => renderHostChip(host.machine, host.online, host.path)),
-        renderContextTags(repo),
+        renderContextTags(repo, true),
         renderMandatePill(repo),
         renderZdrPill(repo),
         actText ? pill(actText, (repo.activity && repo.activity.live_sessions > 0) ? 'live' : 'muted') : null,

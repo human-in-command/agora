@@ -54,7 +54,7 @@ func scanRepository(row pgx.Row) (domain.Repository, error) {
 		&mark, &markReason, &repo.MarkAt, &markBy,
 		&repo.ResponderAgentID, &repo.ResponderConfirmed, &responderSuggested,
 		&repo.MergedIntoID, &repo.MergedAt, &mergedBy,
-		&repo.ContextTags, &repo.ClientZDR, &repo.CreatedAt, &repo.UpdatedAt,
+		&repo.ContextTags, &repo.ClientZDR, &repo.NoSupervised, &repo.CreatedAt, &repo.UpdatedAt,
 	)
 	if err != nil {
 		return domain.Repository{}, err
@@ -75,7 +75,7 @@ const repoSelectCols = `
 	id, owner_user_id, canonical_key, display_name, status, current_version,
 	verified_at, verified_by, mark, mark_reason, mark_at, mark_by,
 	responder_agent_id, responder_confirmed, responder_suggested,
-	merged_into_id, merged_at, merged_by, context_tags, client_zdr, created_at, updated_at`
+	merged_into_id, merged_at, merged_by, context_tags, client_zdr, no_supervised, created_at, updated_at`
 
 func (r *ProjectsRepo) CreateRepository(ctx context.Context, in domain.Repository) (domain.Repository, error) {
 	status := in.Status
@@ -401,6 +401,17 @@ func (r *ProjectsRepo) UpdateRepositoryClientZDR(ctx context.Context, ownerUserI
 		clientZDR, now.UTC(), repoID, ownerUserID,
 	); err != nil {
 		return fmt.Errorf("update client zdr mark: %w", err)
+	}
+	return nil
+}
+
+// UpdateRepositoryNoSupervised turns the "no supervised subscription" setting on or off.
+func (r *ProjectsRepo) UpdateRepositoryNoSupervised(ctx context.Context, ownerUserID, repoID int64, noSupervised bool, now time.Time) error {
+	if _, err := r.q(ctx).Exec(ctx, `
+		UPDATE repositories SET no_supervised = $1, updated_at = $2 WHERE id = $3 AND owner_user_id = $4`,
+		noSupervised, now.UTC(), repoID, ownerUserID,
+	); err != nil {
+		return fmt.Errorf("update no supervised setting: %w", err)
 	}
 	return nil
 }
@@ -1084,13 +1095,15 @@ func (r *ProjectsRepo) MergeRepositories(ctx context.Context, ownerUserID, targe
 		}
 	}
 
-	// Absorbing a project done for a client under zero data retention keeps the mark.
-	if src.ClientZDR && !target.ClientZDR {
+	// The target keeps the marks of both projects.
+	if (src.ClientZDR && !target.ClientZDR) || (src.NoSupervised && !target.NoSupervised) {
 		if _, err := r.q(ctx).Exec(ctx, `
-			UPDATE repositories SET client_zdr = TRUE, updated_at = $1 WHERE id = $2`,
-			now.UTC(), targetID,
+			UPDATE repositories
+			SET client_zdr = client_zdr OR $1, no_supervised = no_supervised OR $2, updated_at = $3
+			WHERE id = $4`,
+			src.ClientZDR, src.NoSupervised, now.UTC(), targetID,
 		); err != nil {
-			return domain.RepositoryMerge{}, fmt.Errorf("merge client zdr mark: %w", err)
+			return domain.RepositoryMerge{}, fmt.Errorf("merge project marks: %w", err)
 		}
 	}
 

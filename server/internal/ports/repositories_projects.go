@@ -61,6 +61,7 @@ type ProjectsRepository interface {
 	UpdateRepositoryDisplayNameIfAvailable(ctx context.Context, ownerUserID, repoID int64, candidates []string, now time.Time) (string, bool, error)
 	UpdateRepositoryContextTags(ctx context.Context, ownerUserID, repoID int64, tags []string, now time.Time) error
 	UpdateRepositoryClientZDR(ctx context.Context, ownerUserID, repoID int64, clientZDR bool, now time.Time) error
+	UpdateRepositoryNoSupervised(ctx context.Context, ownerUserID, repoID int64, noSupervised bool, now time.Time) error
 	UpdateRepositorySheetMeta(ctx context.Context, repoID int64, version int, status string, clearMark bool, now time.Time) error
 	VerifyRepository(ctx context.Context, repoID int64, verifiedBy string, now time.Time) error
 	MarkRepository(ctx context.Context, repoID int64, mark, reason, by string, now time.Time) error
