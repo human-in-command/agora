@@ -157,9 +157,10 @@
 .pt-threadshead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .pt-nf-btn { margin-left: auto; }
 .ss-nf-btn { width: auto; }
-.ss-actions-quick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.ss-actions-quick { display: flex; flex-wrap: wrap; gap: 6px; }
 .ss-action-link { font-size: 12px; padding: 2px 8px; border-radius: 6px;
   border: 1px solid var(--line); background: var(--bg); color: var(--muted); }
+@media (pointer: coarse) { .ss-action-link { min-height: 44px; padding: 0 12px; } }
 .ss-action-link:hover { color: var(--text); border-color: rgba(var(--accent-rgb), .5); }
 .ppl-launch-live { font-weight: 600; }
 
