@@ -532,8 +532,8 @@ func TestWorkerServiceIntegration(t *testing.T) {
 				endedAt = &at
 			}
 			if err := pool.QueryRow(ctx, `
-				INSERT INTO sessions (agent_id, code, adapter, wake_mode, started_at, last_seen_at, ended_at)
-				VALUES ($1, $2, 'claude-code', 'push', $3, $3, $4)
+				INSERT INTO sessions (agent_id, code, adapter, wake_mode, started_at, last_seen_at, ended_at, end_reason)
+				VALUES ($1, $2, 'claude-code', 'push', $3, $3, $4, CASE WHEN $4::timestamptz IS NULL THEN NULL ELSE 'detached' END)
 				RETURNING id
 			`, agentID, code, baseNow.Add(-2*time.Hour), endedAt).Scan(&id); err != nil {
 				t.Fatalf("seed session %s: %v", code, err)
