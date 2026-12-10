@@ -23,6 +23,7 @@ test('une session prend le côté de son île qui regarde l’autre île de son 
   // whichever session is linked, it goes to the edge facing the neighbor
   for (const s of ['a', 'b', 'c', 'd']) {
     const D = donnees();
+    D.sessions = D.sessions.filter((x) => x.repo !== 'autre');   // two islands: side by side
     D.fils.push({ id: 'pont', msgs: 4, membres: [s, 'x'] });
     const d = layoutG5(D);
     const { il, gauche, droite } = cote(d, 'gros', s), voisin = d.iles.find((i) => i.repo === 'voisin');

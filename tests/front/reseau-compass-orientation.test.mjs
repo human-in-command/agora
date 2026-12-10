@@ -289,8 +289,8 @@ test('without a team ring, guests sit at the edge of the islands, whether teams 
   assert.equal(absent.b2, undefined);
   assert.deepEqual(guestPositions(hidden), guestPositions(absent));
 
-  // The ring: where the team quarters begin when a team is shown, outside every island.
-  const ringR = shown.b2.rIn;
+  // The ring: just outside the circle of my islands.
+  const ringR = shown.b2.myCircleR + G.G5.margeInvites;
   for (const i of absent.iles) assert.ok(Math.hypot(i.x, i.z) + i.R < ringR);
   const angles = guestPositions(absent).map((p) => {
     assert.ok(Math.abs(Math.hypot(p.x, p.z) - ringR) < 1e-6, `guest at ${Math.hypot(p.x, p.z)}, ring ${ringR}`);

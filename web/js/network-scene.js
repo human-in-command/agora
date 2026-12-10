@@ -42,7 +42,7 @@ import { waveCount, wavePhase, waveStrength } from './network-waves-pure.js';
 import { DA, drawRing, drawRingHuman, drawFramePlate, drawSky, drawCrystal, drawDisk, drawBurst,
   drawCrown, drawFut, drawEngraving, drawHaloSlot, drawMachine, drawHead,
   drawSlice, drawGlass, makeIsland, makeUnite, vaultRotation, vault } from './network-style.js';
-import { G5, DECAY, NO_REPOSITORY, withSomeoneElse, layoutG5, columnHead, vaultPoint } from './network-g5-pure.js';
+import { G5, GLIDE, NO_REPOSITORY, withSomeoneElse, layoutG5, columnHead, vaultPoint } from './network-g5-pure.js';
 import { humanPresenceLine, humanLastMessageText, presenceHaloOpacity, humanThreadIdsByUser } from './human-presence-pure.js';
 import { clockIcon } from './wakeups-display.js';
 import { dateOrTime, wakeupTip } from './wakeups-display-pure.js';
@@ -2092,7 +2092,13 @@ function setG5() {
   for (const x of graph.humains || []) for (const p of x.threads || []) written.add(p.thread_id);
   const entry = { sessions: [], fils: [], humains: [] };
   const b2Model = graph.b2Model || null;
-  if (b2Model) entry.sharing = b2Model;
+  if (b2Model) {
+    // what a layer hides takes no room either: the scene tightens, and the view with it
+    const layers = activeLayers(graph.dernierOv);
+    entry.sharing = { ...b2Model,
+      teams: !layers || layers.teams ? b2Model.teams : [],
+      organization: !layers || layers.organization ? b2Model.organization : null };
+  }
   for (const n of nodes) {
     if (n.fil) {
       n.__humainEcrit = written.has(n.fil.id);
@@ -2151,11 +2157,15 @@ function setG5() {
   const inReplay = replayCut() !== null;
   const memory = !inReplay && graph.g5Memoire
     && Math.abs((graph.g5Memoire.format || format) - format) / format < 0.25 ? graph.g5Memoire : null;
-  // the clock drives the decay of emptied places; a replayed slice is always drawn afresh
-  const d = layoutG5(entry, { format, elevation: G5_CAMERA.elevation, memoire: memory,
-    now: inReplay ? undefined : Date.now(), glideMs: REDUCED ? 0 : DECAY.glideMs });
+  // the clock drives the glides; a replayed slice is always drawn afresh
+  const now = Date.now(), glideMs = REDUCED ? 0 : GLIDE.ms;
+  const lay = (from, at, tighten = false) => layoutG5(entry, { format, elevation: G5_CAMERA.elevation, memoire: from, now: at, glideMs, tighten });
+  const d = lay(memory, inReplay ? undefined : now, !!graph.layersChanged);
   if (!inReplay) graph.g5Memoire = d.memoire;
-  scheduleDecay(d.decay);
+  scheduleGlide(d.gliding);
+  // sessions left, or a layer changed: the view goes, in the same time, where the scene goes
+  const follow = d.tightens;
+  graph.layersChanged = false;
   let moves = false;
   for (const n of nodes) {
     const p = d.sessions.get(n.id) || d.fils.get(n.id) || d.humains.get(n.id);
@@ -2177,21 +2187,36 @@ function setG5() {
     graph.g5T = setTimeout(() => { if (graph.G) graph.G.d3ReheatSimulation(); }, 30);
   }
   graph.donneesNeuves = false;
+  if (follow && graph.framed && !graph.userMoved) {
+    if (!d.gliding) frameOn(d, REDUCED ? 0 : 400);
+    else frameOn(lay(d.memoire, now + GLIDE.ms), GLIDE.ms);
+  }
 }
 
-/**
- * Lays out again on its own while a decay glides, or when the next one is due. The camera
- * is not touched.
- */
-function scheduleDecay(decay) {
+/** Lays out again on its own while something glides. */
+function scheduleGlide(gliding) {
   clearTimeout(graph.decayT);
-  if (!decay || (!decay.gliding && decay.next === null)) return;
-  const wait = decay.gliding ? GLIDE_STEP_MS : Math.max(GLIDE_STEP_MS, decay.next - Date.now());
+  if (!gliding) return;
   graph.decayT = setTimeout(() => {
     if (!graph.G || !rendered().g5 || current !== 'reseau') return;   // the next view read resumes
-    if (graph.dragging) { scheduleDecay(decay); return; }
+    if (graph.dragging) { scheduleGlide(gliding); return; }
     setG5();
-  }, wait);
+  }, GLIDE_STEP_MS);
+}
+
+/** Frames the layout `d` in `ms`, where its nodes will be rather than where they are. */
+function frameOn(d, ms) {
+  const was = graph.g5, places = [];
+  for (const n of graph.nodes.values()) {
+    const p = d.sessions.get(n.id) || d.fils.get(n.id) || d.humains.get(n.id);
+    if (!p) continue;
+    places.push([n, n.x, n.y, n.z, n.__g5]);
+    n.x = p.x; n.y = p.y; n.z = p.z; n.__g5 = { x: p.x, y: p.y, z: p.z };
+  }
+  graph.g5 = d;
+  frameView(false, ms);
+  graph.g5 = was;
+  for (const [n, x, y, z, g5] of places) { n.x = x; n.y = y; n.z = z; n.__g5 = g5; }
 }
 
 /**
@@ -2317,7 +2342,196 @@ function fadeIsland(opacities, fade = 1) {
   for (const [material, opacity] of opacities) material.opacity = opacity * fade;
 }
 
-/** One step of a decay on islands already built: ground moved and scaled, ghost faded. */
+/** The plate of a team quarter, kept: the circles are redrawn at each step of a glide. */
+function quarterPlate(name, col) {
+  const key = [name, col, paletteScene().version].join('|');
+  if (!graph.quarterPlates) graph.quarterPlates = new Map();
+  if (!graph.quarterPlates.has(key)) {
+    const plate = plateTexture(name, col, 0);
+    plate.t.userData = { partage: true };
+    graph.quarterPlates.set(key, plate);
+  }
+  return graph.quarterPlates.get(key);
+}
+
+/**
+ * The perimeter on the ground: my golden dashed circle, the team quarters, the circle of each
+ * person, and the dotted circle of the organization.
+ */
+function drawPerimeter(b2, showTeams, showOrg) {
+  const V = graph.V, scene = graph.G.scene(), P = paletteScene();
+  const basic = (o) => new V.THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, ...o });
+  const neutral = (o) => { o.raycast = () => {}; return o; };
+  const b2Grp = new V.THREE.Group();
+  const goldCol = P.humain.de;
+  const alaCol = P.vif;
+  const orgCol = P.fil.actif;
+
+  // 1. Subtle golden dashed circle around my own repositories.
+  {
+    const pts = [];
+    for (let i = 0; i < 160; i++) {
+      const a = (i / 160) * Math.PI * 2;
+      pts.push(new V.THREE.Vector3(Math.cos(a) * b2.myCircleR, 0.36, Math.sin(a) * b2.myCircleR));
+    }
+    const myRing = neutral(new V.THREE.LineLoop(
+      new V.THREE.BufferGeometry().setFromPoints(pts),
+      new V.THREE.LineDashedMaterial({
+        color: goldCol, transparent: true, opacity: P.clair ? 0.56 : 0.50,
+        dashSize: 3.5, gapSize: 5.5, depthWrite: false,
+      }),
+    ));
+    myRing.computeLineDistances();
+    myRing.renderOrder = -1;
+    b2Grp.add(myRing);
+  }
+
+  // 2. Annular sector quarters for each team I belong to.
+  if (showTeams) {
+    for (const q of b2.quarters) {
+      const segs = Math.max(24, Math.ceil((q.aEnd - q.aStart) * 32));
+      const verts = [];
+      for (let i = 0; i < segs; i++) {
+        const a0 = q.aStart + (i / segs) * (q.aEnd - q.aStart);
+        const a1 = q.aStart + ((i + 1) / segs) * (q.aEnd - q.aStart);
+        const c0 = Math.cos(a0), s0 = Math.sin(a0);
+        const c1 = Math.cos(a1), s1 = Math.sin(a1);
+        verts.push(
+          c0 * q.rIn, 0.24, s0 * q.rIn,
+          c0 * q.rOut, 0.24, s0 * q.rOut,
+          c1 * q.rOut, 0.24, s1 * q.rOut,
+          c0 * q.rIn, 0.24, s0 * q.rIn,
+          c1 * q.rOut, 0.24, s1 * q.rOut,
+          c1 * q.rIn, 0.24, s1 * q.rIn,
+        );
+      }
+      const wGeo = new V.THREE.BufferGeometry();
+      wGeo.setAttribute('position', new V.THREE.Float32BufferAttribute(verts, 3));
+      const wedge = neutral(new V.THREE.Mesh(
+        wGeo,
+        basic({ color: alaCol, opacity: P.clair ? 0.06 : 0.015, side: V.THREE.DoubleSide }),
+      ));
+      wedge.renderOrder = -3;
+      b2Grp.add(wedge);
+
+      // Subtle radial & arc hairline borders.
+      const borderPts = [];
+      for (let i = 0; i <= segs; i++) {
+        const a = q.aStart + (i / segs) * (q.aEnd - q.aStart);
+        borderPts.push(new V.THREE.Vector3(Math.cos(a) * q.rOut, 0.34, Math.sin(a) * q.rOut));
+      }
+      for (let i = segs; i >= 0; i--) {
+        const a = q.aStart + (i / segs) * (q.aEnd - q.aStart);
+        borderPts.push(new V.THREE.Vector3(Math.cos(a) * q.rIn, 0.34, Math.sin(a) * q.rIn));
+      }
+      const border = neutral(new V.THREE.LineLoop(
+        new V.THREE.BufferGeometry().setFromPoints(borderPts),
+        new V.THREE.LineBasicMaterial({
+          color: alaCol, transparent: true, opacity: P.clair ? 0.38 : 0.30, depthWrite: false,
+        }),
+      ));
+      border.renderOrder = -2;
+      b2Grp.add(border);
+
+      // Team name badge cleanly outside the outer arc edge of the quarter.
+      if (q.name) {
+        const badgeCol = P.vif;
+        const { t, W, H, px } = quarterPlate(q.name, badgeCol);
+        const kp = (G5.plaque * 0.92) / px;
+        const badge = neutral(new V.THREE.Sprite(new V.THREE.SpriteMaterial({
+          map: t, transparent: true, depthTest: false, depthWrite: false,
+        })));
+        // the name runs outward from the quarter, never over the islands
+        badge.center.set(0.5 - 0.5 * Math.cos(q.aMid), 0.5);
+        const rBadge = q.rOut + 14;
+        badge.position.set(Math.cos(q.aMid) * rBadge, 2.0, Math.sin(q.aMid) * rBadge);
+        badge.scale.set(W * kp, H * kp, 1);
+        badge.renderOrder = 10;
+        b2Grp.add(badge);
+        graph.b2Badges.push({ sprite: badge, w: W * kp, h: H * kp });
+      }
+    }
+  }
+
+  // 3. Per-person satellite circles on the perimeter.
+  for (const sat of b2.satellites) {
+    if (!showTeams && !sat.standalone) continue;
+    const satDisc = neutral(new V.THREE.Mesh(
+      new V.THREE.CircleGeometry(sat.r, 64),
+      basic({ color: alaCol, opacity: P.clair ? 0.045 : 0.014 }),
+    ));
+    satDisc.rotation.x = -Math.PI / 2;
+    satDisc.position.set(sat.x, 0.28, sat.z);
+    satDisc.renderOrder = -2;
+    b2Grp.add(satDisc);
+
+    const satPts = [];
+    for (let i = 0; i < 96; i++) {
+      const a = (i / 96) * Math.PI * 2;
+      satPts.push(new V.THREE.Vector3(sat.x + Math.cos(a) * sat.r, 0.38, sat.z + Math.sin(a) * sat.r));
+    }
+    const satRing = neutral(new V.THREE.LineLoop(
+      new V.THREE.BufferGeometry().setFromPoints(satPts),
+      new V.THREE.LineDashedMaterial({
+        color: goldCol, transparent: true, opacity: P.clair ? 0.52 : 0.45,
+        dashSize: 2.2, gapSize: 4.2, depthWrite: false,
+      }),
+    ));
+    satRing.computeLineDistances();
+    satRing.renderOrder = -1;
+    b2Grp.add(satRing);
+  }
+
+  // 4. Outer organization dotted ring + top badge (no counters).
+  if (showOrg && b2.organization) {
+    const orgPts = [];
+    for (let i = 0; i < 200; i++) {
+      const a = (i / 200) * Math.PI * 2;
+      orgPts.push(new V.THREE.Vector3(Math.cos(a) * b2.orgR, 0.32, Math.sin(a) * b2.orgR));
+    }
+    const orgRing = neutral(new V.THREE.LineLoop(
+      new V.THREE.BufferGeometry().setFromPoints(orgPts),
+      new V.THREE.LineDashedMaterial({
+        color: orgCol, transparent: true, opacity: P.clair ? 0.62 : 0.55,
+        dashSize: 3.5, gapSize: 7.5, depthWrite: false,
+      }),
+    ));
+    orgRing.computeLineDistances();
+    orgRing.renderOrder = -2;
+    b2Grp.add(orgRing);
+
+    if (graph.labelLayer && !graph.b2OrgEl) {
+      const el = h('span', {
+        class: 'glabel depot organisation',
+        text: tp('net.org_halo_title', { name: b2.organization.name }),
+      });
+      el.style.color = orgCol;
+      el.style.setProperty('--teinte', orgCol);
+      graph.labelLayer.appendChild(el);
+      graph.b2OrgEl = el;
+    }
+  }
+
+  scene.add(b2Grp);
+  graph.iles.push({ il: null, grp: b2Grp, perimeter: { showTeams, showOrg } });
+}
+
+/** Takes an island (or the circles) off the scene, with what only it used. */
+function discardGround(grp) {
+  graph.G.scene().remove(grp);
+  grp.traverse((x) => {
+    if (x.geometry) x.geometry.dispose();
+    if (x.material) {
+      if (x.material.map && !(x.material.map.userData && x.material.map.userData.partage)) x.material.map.dispose();
+      x.material.dispose();
+    }
+  });
+}
+
+/**
+ * One step of a glide on islands already built: ground moved and scaled, ghost faded, the
+ * circles around them redrawn.
+ */
 function glideIslands(d) {
   const byRepo = new Map(d.iles.map((island) => [island.repo, island]));
   for (const o of graph.iles || []) {
@@ -2329,6 +2543,12 @@ function glideIslands(d) {
     o.il = island;   // the plate follows at the next frame
     fadeIsland(o.opacities, island.fade);
   }
+  const circles = (graph.iles || []).find((o) => o.perimeter);
+  if (!circles || !d.b2) return;
+  discardGround(circles.grp);
+  graph.iles.splice(graph.iles.indexOf(circles), 1);
+  graph.b2Badges = [];
+  drawPerimeter(d.b2, circles.perimeter.showTeams, circles.perimeter.showOrg);
 }
 
 /**
@@ -2352,36 +2572,27 @@ function updateIslands() {
   const b2 = d && d.b2 ? d.b2 : null;
   const b2Sig = b2 ? [
     showTeams ? 1 : 0, showOrg ? 1 : 0,
-    b2.myCircleR.toFixed(1), b2.rIn.toFixed(1), b2.rOut.toFixed(1), b2.orgR.toFixed(1),
     b2.organization ? b2.organization.name : '',
-    ...b2.quarters.map((q) => `${q.id}:${q.name}:${q.aStart.toFixed(2)}:${q.aEnd.toFixed(2)}`),
-    ...b2.satellites.map((s) => `${s.id}:${s.x.toFixed(1)}:${s.z.toFixed(1)}:${s.r.toFixed(1)}`),
+    ...b2.quarters.map((q) => `${q.id}:${q.name}`),
+    ...b2.satellites.map((s) => s.id),
   ].join(',') : '';
+  const b2Places = b2 ? [b2.myCircleR, b2.rIn, b2.rOut, b2.orgR, ...b2.quarters.flatMap((q) => [q.aStart * 100, q.aEnd * 100]),
+    ...b2.satellites.flatMap((s) => [s.x, s.z, s.r])].map((x) => x.toFixed(1)).join(',') : '';
   const style = d ? [P.version, DA.piste, DA.sol, d.etage, showProjects ? 1 : 0, b2Sig, ...d.iles.map((island) => [island.repo, island.travail,
     tints.get(island.repo)].join(':'))].join('|') : '';
-  const sig = d ? [style, ...d.iles.map((island) => [island.x.toFixed(1), island.z.toFixed(1), island.R.toFixed(1),
+  const sig = d ? [style, b2Places, ...d.iles.map((island) => [island.x.toFixed(1), island.z.toFixed(1), island.R.toFixed(1),
     island.fade ?? 1].join(':')), d.regle.x.toFixed(1), d.regle.z.toFixed(1)].join('|') : '';
   if (graph.ilesSig === sig) return;
   graph.ilesSig = sig;
   // during a glide the same islands are moved and scaled, not rebuilt at each step
-  if (d && d.decay.gliding && graph.ilesStyle === style) { glideIslands(d); return; }
+  if (d && d.gliding && graph.ilesStyle === style) { glideIslands(d); return; }
   graph.ilesStyle = style;
-  const discard = (grp) => {
-    scene.remove(grp);
-    grp.traverse((x) => {
-      if (x.geometry) x.geometry.dispose();
-      if (x.material) {
-        if (x.material.map && !(x.material.map.userData && x.material.map.userData.partage)) x.material.map.dispose();
-        x.material.dispose();
-      }
-    });
-  };
-  for (const o of graph.iles || []) discard(o.grp);
+  for (const o of graph.iles || []) discardGround(o.grp);
   graph.iles = [];
   if (graph.b2OrgEl) { graph.b2OrgEl.remove(); graph.b2OrgEl = null; }
   graph.b2Badges = [];
   if (graph.regleG5) {
-    discard(graph.regleG5.grp);
+    discardGround(graph.regleG5.grp);
     for (const el of graph.regleG5.els) el.remove();
     graph.regleG5 = null;
   }
@@ -2430,161 +2641,7 @@ function updateIslands() {
     scene.add(grp);
     graph.iles.push({ il: island, grp, ground, built: island, opacities, plaque: plate, w: W * kp, h: H * kp });
   }
-  // B2 sharing perimeter: my golden dashed circle, annular team quarters, per-person
-  // satellite circles, and outer organization dotted ring on the ground plane.
-  if (b2) {
-    const b2Grp = new V.THREE.Group();
-    const goldCol = P.humain.de;
-    const alaCol = P.vif;
-    const orgCol = P.fil.actif;
-
-    // 1. Subtle golden dashed circle around my own repositories.
-    {
-      const pts = [];
-      for (let i = 0; i < 160; i++) {
-        const a = (i / 160) * Math.PI * 2;
-        pts.push(new V.THREE.Vector3(Math.cos(a) * b2.myCircleR, 0.36, Math.sin(a) * b2.myCircleR));
-      }
-      const myRing = neutral(new V.THREE.LineLoop(
-        new V.THREE.BufferGeometry().setFromPoints(pts),
-        new V.THREE.LineDashedMaterial({
-          color: goldCol, transparent: true, opacity: P.clair ? 0.56 : 0.50,
-          dashSize: 3.5, gapSize: 5.5, depthWrite: false,
-        }),
-      ));
-      myRing.computeLineDistances();
-      myRing.renderOrder = -1;
-      b2Grp.add(myRing);
-    }
-
-    // 2. Annular sector quarters for each team I belong to.
-    if (showTeams) {
-      for (const q of b2.quarters) {
-        const segs = Math.max(24, Math.ceil((q.aEnd - q.aStart) * 32));
-        const verts = [];
-        for (let i = 0; i < segs; i++) {
-          const a0 = q.aStart + (i / segs) * (q.aEnd - q.aStart);
-          const a1 = q.aStart + ((i + 1) / segs) * (q.aEnd - q.aStart);
-          const c0 = Math.cos(a0), s0 = Math.sin(a0);
-          const c1 = Math.cos(a1), s1 = Math.sin(a1);
-          verts.push(
-            c0 * q.rIn, 0.24, s0 * q.rIn,
-            c0 * q.rOut, 0.24, s0 * q.rOut,
-            c1 * q.rOut, 0.24, s1 * q.rOut,
-            c0 * q.rIn, 0.24, s0 * q.rIn,
-            c1 * q.rOut, 0.24, s1 * q.rOut,
-            c1 * q.rIn, 0.24, s1 * q.rIn,
-          );
-        }
-        const wGeo = new V.THREE.BufferGeometry();
-        wGeo.setAttribute('position', new V.THREE.Float32BufferAttribute(verts, 3));
-        const wedge = neutral(new V.THREE.Mesh(
-          wGeo,
-          basic({ color: alaCol, opacity: P.clair ? 0.06 : 0.015, side: V.THREE.DoubleSide }),
-        ));
-        wedge.renderOrder = -3;
-        b2Grp.add(wedge);
-
-        // Subtle radial & arc hairline borders.
-        const borderPts = [];
-        for (let i = 0; i <= segs; i++) {
-          const a = q.aStart + (i / segs) * (q.aEnd - q.aStart);
-          borderPts.push(new V.THREE.Vector3(Math.cos(a) * q.rOut, 0.34, Math.sin(a) * q.rOut));
-        }
-        for (let i = segs; i >= 0; i--) {
-          const a = q.aStart + (i / segs) * (q.aEnd - q.aStart);
-          borderPts.push(new V.THREE.Vector3(Math.cos(a) * q.rIn, 0.34, Math.sin(a) * q.rIn));
-        }
-        const border = neutral(new V.THREE.LineLoop(
-          new V.THREE.BufferGeometry().setFromPoints(borderPts),
-          new V.THREE.LineBasicMaterial({
-            color: alaCol, transparent: true, opacity: P.clair ? 0.38 : 0.30, depthWrite: false,
-          }),
-        ));
-        border.renderOrder = -2;
-        b2Grp.add(border);
-
-        // Team name badge cleanly outside the outer arc edge of the quarter.
-        if (q.name) {
-          const badgeCol = P.vif;
-          const { t, W, H, px } = plateTexture(q.name, badgeCol, 0);
-          const kp = (G5.plaque * 0.92) / px;
-          const badge = neutral(new V.THREE.Sprite(new V.THREE.SpriteMaterial({
-            map: t, transparent: true, depthTest: false, depthWrite: false,
-          })));
-          badge.center.set(0.5, 0.5);
-          const rBadge = q.rOut + 24;
-          badge.position.set(Math.cos(q.aMid) * rBadge, 2.0, Math.sin(q.aMid) * rBadge);
-          badge.scale.set(W * kp, H * kp, 1);
-          badge.renderOrder = 10;
-          b2Grp.add(badge);
-          graph.b2Badges.push({ sprite: badge, w: W * kp, h: H * kp });
-        }
-      }
-    }
-
-    // 3. Per-person satellite circles on the perimeter.
-    for (const sat of b2.satellites) {
-      if (!showTeams && !sat.standalone) continue;
-      const satDisc = neutral(new V.THREE.Mesh(
-        new V.THREE.CircleGeometry(sat.r, 64),
-        basic({ color: alaCol, opacity: P.clair ? 0.045 : 0.014 }),
-      ));
-      satDisc.rotation.x = -Math.PI / 2;
-      satDisc.position.set(sat.x, 0.28, sat.z);
-      satDisc.renderOrder = -2;
-      b2Grp.add(satDisc);
-
-      const satPts = [];
-      for (let i = 0; i < 96; i++) {
-        const a = (i / 96) * Math.PI * 2;
-        satPts.push(new V.THREE.Vector3(sat.x + Math.cos(a) * sat.r, 0.38, sat.z + Math.sin(a) * sat.r));
-      }
-      const satRing = neutral(new V.THREE.LineLoop(
-        new V.THREE.BufferGeometry().setFromPoints(satPts),
-        new V.THREE.LineDashedMaterial({
-          color: goldCol, transparent: true, opacity: P.clair ? 0.52 : 0.45,
-          dashSize: 2.2, gapSize: 4.2, depthWrite: false,
-        }),
-      ));
-      satRing.computeLineDistances();
-      satRing.renderOrder = -1;
-      b2Grp.add(satRing);
-    }
-
-    // 4. Outer organization dotted ring + top badge (no counters).
-    if (showOrg && b2.organization) {
-      const orgPts = [];
-      for (let i = 0; i < 200; i++) {
-        const a = (i / 200) * Math.PI * 2;
-        orgPts.push(new V.THREE.Vector3(Math.cos(a) * b2.orgR, 0.32, Math.sin(a) * b2.orgR));
-      }
-      const orgRing = neutral(new V.THREE.LineLoop(
-        new V.THREE.BufferGeometry().setFromPoints(orgPts),
-        new V.THREE.LineDashedMaterial({
-          color: orgCol, transparent: true, opacity: P.clair ? 0.62 : 0.55,
-          dashSize: 3.5, gapSize: 7.5, depthWrite: false,
-        }),
-      ));
-      orgRing.computeLineDistances();
-      orgRing.renderOrder = -2;
-      b2Grp.add(orgRing);
-
-      if (graph.labelLayer) {
-        const el = h('span', {
-          class: 'glabel depot organisation',
-          text: tp('net.org_halo_title', { name: b2.organization.name }),
-        });
-        el.style.color = orgCol;
-        el.style.setProperty('--teinte', orgCol);
-        graph.labelLayer.appendChild(el);
-        graph.b2OrgEl = el;
-      }
-    }
-
-    scene.add(b2Grp);
-    graph.iles.push({ il: null, grp: b2Grp });
-  }
+  if (b2) drawPerimeter(b2, showTeams, showOrg);
   // the ground marker (from user feedback: no more "target" effect of central rays: 4
   // discreet markers switchable live: micro-dots, spaced circles without rays, very wide
   // grid or none).
@@ -2691,8 +2748,15 @@ function ruleFooter(cam) {
   right.normalize();
   let m = 0;
   for (const island of (graph.g5 && graph.g5.iles) || []) m = Math.max(m, island.R - (island.x * right.x + island.z * right.z));
-  if (graph.g5 && graph.g5.b2) m = Math.max(m, graph.g5.b2.orgR + 24);
-  else {
+  const b2 = graph.g5 && graph.g5.b2;
+  if (b2) {
+    m = Math.max(m, b2.orgR + 24);
+    // left of the name of a quarter that runs that way
+    for (const q of b2.quarters) {
+      if (Math.cos(q.aMid) * right.x + Math.sin(q.aMid) * right.z < -0.6) m = Math.max(m, b2.rOut + (b2.orgR + 150) / 530 * (q.name || '').length * 14);
+    }
+  }
+  {
     // left of the guests too: at the edge of the islands, their label would run into it
     for (const n of graph.nodes.values()) if (n.invite && n.__g5) m = Math.max(m, 70 - (n.__g5.x * right.x + n.__g5.z * right.z));
   }
@@ -2742,7 +2806,7 @@ function followIslands(cam, hPx, wL) {
     b.sprite.scale.set(b.w * k, b.h * k, 1);
     if (pb.z <= 1) {
       const hp = h0 * k, wp = hp * b.w / b.h;
-      out.obstacles.push({ g: pb.x - wp / 2, d: pb.x + wp / 2, h2: pb.y - hp / 2, b: pb.y + hp / 2 });
+      out.obstacles.push({ g: pb.x - wp * b.sprite.center.x, d: pb.x + wp * (1 - b.sprite.center.x), h2: pb.y - hp / 2, b: pb.y + hp / 2 });
     }
   }
   // Position B2 organization title at the back/top of the outer org dotted ring.
@@ -4158,13 +4222,16 @@ export function updateGraph(rawOv) {
   if (!graph.G) { initGraph(); if (!graph.G) return; }
 
   // Did the period or the Work / Personal context filter change since the last rendering?
-  // On a filter switch, filtered-out islands must vanish at once (no organic ghost decay)
+  // On a filter switch, filtered-out islands must vanish at once (no fading ghost)
   // and the crown must tighten and reframe around what remains.
   const ctxMode = overviewModes.has(rawOv) ? overviewModes.get(rawOv) : graph.contextMode;
   const periodChanged = graph.periodH !== undefined && graph.periodH !== windowCleanH;
   const contextChanged = graph.contextMode !== undefined && graph.contextMode !== ctxMode;
   graph.periodH = windowCleanH;
   if (!graph.dragging) graph.contextMode = ctxMode;
+  const shownLayers = JSON.stringify(activeLayers(rawOv));
+  if (graph.shownLayers !== undefined && graph.shownLayers !== shownLayers) graph.layersChanged = true;
+  graph.shownLayers = shownLayers;
   const resetLayout = periodChanged || contextChanged;
   const applyReset = resetLayout && !graph.dragging;
   if (applyReset) {
