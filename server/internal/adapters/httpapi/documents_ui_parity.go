@@ -1108,7 +1108,7 @@ func (rt *Router) handleUIListDocumentsParity(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	// The work/personal context of each document is that of its thread, derived at read
+	// The work/personal context and the projects of each document are those of its thread, derived at read
 	// time (thread_context.go); already loaded when the list is filtered.
 	if contexts == nil {
 		pageThreadIDs := make([]int64, 0, len(pageSlice))
@@ -1126,11 +1126,12 @@ func (rt *Router) handleUIListDocumentsParity(w http.ResponseWriter, r *http.Req
 	for _, it := range pageSlice {
 		m := it.toJSON()
 		applyDeckPreview(m, previewsByDeck[it.row.ID])
-		tags := contexts[it.row.ThreadID].tags
-		if tags == nil {
-			tags = []string{}
+		projects := contexts[it.row.ThreadID].projects
+		if projects == nil {
+			projects = []string{}
 		}
-		m["context_tags"] = tags
+		m["context_tags"] = threadContextTagsJSON(contexts[it.row.ThreadID])
+		m["context_projects"] = projects
 		outItems = append(outItems, m)
 	}
 

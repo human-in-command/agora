@@ -282,24 +282,15 @@ export function betweenUsage(seriesEntry, of, a) {
 }
 
 /**
- * Difference of plan burned over the last `min` minutes compared to the previous `min`
- * minutes: negative when consuming less than over the previous period (e.g. +13 pts against
- * +53 pts the day before → −40). Without a reference measure at −2·min AND at −min: null,
- * nothing invented.
+ * The points of a plan burned over the last `min` minutes. Null without a reading inside
+ * the period and one near its start: nothing invented.
  */
-export function usageGap(seriesEntry, now, min) {
-  if (seriesEntry.length < 3) return null;
-  const b0 = now - 2 * min * 60 * 1000;
-  const b1 = now - min * 60 * 1000;
-  let i0 = -1, i1 = -1;
-  for (let i = 0; i < seriesEntry.length; i++) {
-    if (seriesEntry[i].t <= b0) i0 = i;
-    if (seriesEntry[i].t <= b1) i1 = i;
-  }
-  if (i0 < 0 || i1 <= i0 || i1 >= seriesEntry.length - 1) return null;
-  const previous = betweenUsage(seriesEntry, i0, i1);
-  const current = betweenUsage(seriesEntry, i1, seriesEntry.length - 1);
-  return { v: current - previous, actuel: current, precedent: previous };
+export function windowBurn(seriesEntry, now, min) {
+  const start = now - min * 60e3;
+  let i = -1;
+  while (i + 1 < seriesEntry.length && seriesEntry[i + 1].t <= start) i++;
+  if (i < 0 || i === seriesEntry.length - 1 || start - seriesEntry[i].t > min * 30e3) return null;
+  return betweenUsage(seriesEntry, i, seriesEntry.length - 1);
 }
 
 // -- the week's consumption ----------------------------------------------------------

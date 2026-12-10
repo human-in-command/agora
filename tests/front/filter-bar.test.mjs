@@ -2,7 +2,7 @@
 // COMMAND: node --test tests/front/filter-bar.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyFilters, facetOptions, hasFilters, pillText, searchOptions, toggleValue,
+import { applyFilters, canNarrow, facetOptions, hasFilters, holdsWords, pillText, pruneFilters, searchOptions, toggleValue,
   withValues } from '../../web/js/filter-bar-pure.js';
 
 const DIMS = [
@@ -53,4 +53,26 @@ test('the search ignores case and accents', () => {
   const options = [{ label: 'Écran réseau' }, { label: 'Documents' }];
   assert.deepEqual(searchOptions(options, 'reseau ECR'), [options[0]]);
   assert.equal(searchOptions(options, '  ').length, 2);
+});
+
+test('a row can hold several values of a dimension', () => {
+  const dims = [{ key: 'kind', label: 'Kind', of: (r) => r.k, name: String }];
+  const rows = [{ n: 1, k: ['image', 'text'] }, { n: 2, k: ['text'] }, { n: 3, k: [] }];
+  assert.deepEqual(ids(applyFilters(rows, dims, { kind: ['image'] })), [1]);
+  assert.deepEqual(ids(applyFilters(rows, dims, { kind: ['image', 'text'] })), [1, 2]);
+  assert.deepEqual(facetOptions(rows, dims, {}, 'kind').map((o) => [o.value, o.count]), [['text', 2], ['image', 1]]);
+  assert.deepEqual(pruneFilters(rows, dims, { kind: ['image', 'file'] }), { kind: ['image'] });
+});
+
+test('a dimension that takes no row away is not worth showing', () => {
+  assert.equal(canNarrow([{ count: 3, on: false }], 3), false);
+  assert.equal(canNarrow([{ count: 2, on: false }], 3), true);
+  assert.equal(canNarrow([{ count: 3, on: true }], 3), true);
+  assert.equal(canNarrow([], 3), false);
+});
+
+test('words are found in any order, all of them, and nothing typed holds everywhere', () => {
+  assert.ok(holdsWords('Écran réseau', 'RESEAU écr'));
+  assert.ok(!holdsWords('Écran réseau', 'réseau usage'));
+  assert.ok(holdsWords('', '  '));
 });

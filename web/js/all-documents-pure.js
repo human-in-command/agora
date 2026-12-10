@@ -3,16 +3,16 @@
  * filters, grouping, signs, selection and keyboard. Neither DOM nor network: testable by
  * node alone (tests/front/documents-tous.test.mjs).
  *
- * The user asked for much more order, more filters, review decks included, dates, sorting by
- * author: five exclusive chips, each with its count (`comptes` of GET
- * /api/v3/ui/documents?vue=); within a chip, filters (content type, author, thread, period) and a
- * grouping (by thread, by date, by author), computed here on the whole list of the chip. The
- * server already sorts by activity. The label of news is that of documents-pure.js, shared
+ * Five exclusive chips, each with its count (`counts` of GET /api/v3/ui/documents?view=);
+ * within a chip, a search, a period, the filters of the shared bar (content type, project,
+ * author, thread: filter-bar-pure.js) and a grouping (by thread, by date, by author), computed
+ * here on the whole list of the chip. The server already sorts by activity. The label of news is that of documents-pure.js, shared
  * with the thread card and "For You".
  */
 
 import { tn, tp } from './i18n-pure.js';
 import { parisDayKey, formatDayMonth, formatHourMinute, formatWeekday } from './formats-pure.js';
+import { applyFilters, hasFilters, holdsWords, pruneFilters } from './filter-bar-pure.js';
 import { readKind, whatsNewLabel, documentSign, attachedThreadsBadge, attachedThreadsCount, attachedThreadsList } from './documents-pure.js';
 
 export { whatsNewLabel };
@@ -30,15 +30,12 @@ export const DEFAULT_VIEW = 'pour_moi';
 // own names for the views and their counts.
 export const API_VIEWS = { pour_moi: 'for_me', a_trancher: 'to_decide', notes: 'notes', ranges: 'filed', archives: 'archived' };
 
-/**
- * The filters of a chip: period; author and thread are chosen from the list received.
- * Empty value: all.
- */
+/** The periods; empty: any date. */
 export const PERIODS = [
   { cle: '', libelle: 'Toute date' },
   { cle: 'jour', libelle: 'Aujourd’hui' },
-  { cle: '7j', libelle: '7 derniers jours' },
-  { cle: '30j', libelle: '30 derniers jours' },
+  { cle: '7j', libelle: '7 jours' },
+  { cle: '30j', libelle: '30 jours' },
 ];
 export const GROUPS = [
   { cle: 'fil', libelle: 'Par fil' },
@@ -51,8 +48,6 @@ export const LOADING_LABEL = 'Chargement…';
 export const ERROR_LABEL = 'La liste n’a pas pu être lue.';
 export const FILE_AWAY_LABEL = 'Ranger';
 export const HELP_FILE_AWAY = 'Ranger : hors de ta liste, l’auteur saura « rangé sans ouvrir » (« lu » si tu l’as ouvert)';
-export const ALL_AUTHORS = 'Tous les auteurs';
-export const ALL_THREADS = 'Tous les fils';
 export const NO_AUTHOR = 'Auteur inconnu';
 export const UNDO_MS = 6000;
 // Beyond this, the list is read in pages of LIMITE (the server's ceiling).
@@ -205,53 +200,55 @@ function itemSign(natureKind, toReview, seen, kind) {
 // --------------------------------------------------------------------
 
 /**
- * The chip, filters and grouping, never anything else: an unknown key takes back its default
- * value. `fil`: a thread number or ''.
+ * The chip, what narrows it (period, search, filters of the bar) and the grouping, never
+ * anything else: an unknown key takes back its default value.
  */
 export function viewState(e) {
   const x = e || {};
-  const thread = integer(x.fil);
   return {
     vue: VIEW_KEYS.has(x.vue) ? x.vue : DEFAULT_VIEW,
     periode: PERIOD_KEYS.has(x.periode) ? x.periode : '',
-    auteur: typeof x.auteur === 'string' ? x.auteur : '',
-    fil: thread ? String(thread) : '',
+    query: typeof x.query === 'string' ? x.query : '',
+    filters: x.filters && typeof x.filters === 'object' ? x.filters : {},
     groupe: GROUP_KEYS.has(x.groupe) ? x.groupe : 'fil',
   };
 }
 
-/**
- * Switching chips: filters stay, except author and thread (those of another chip may not be
- * there).
- */
-export function chooseView(e, view) {
-  const x = viewState(e);
-  if (!VIEW_KEYS.has(view) || view === x.vue) return x;
-  return { ...x, vue: view, auteur: '', fil: '' };
-}
-
-/** Is a filter set? (grouping is not one) */
+/** Is anything narrowing the chip? (grouping does not) */
 export function activeFilter(e) {
   const x = viewState(e);
-  return !!(x.periode || x.auteur || x.fil);
+  return !!(x.periode || x.query.trim() || hasFilters(x.filters));
 }
 
-/** Filters reset, chip and grouping kept. */
+/** Nothing narrows any more; chip and grouping kept. */
 export function unfiltered(e) {
-  const x = viewState(e);
-  return { ...x, periode: '', auteur: '', fil: '' };
+  return { ...viewState(e), periode: '', query: '', filters: {} };
+}
+
+/** The kinds of content of a document: images, text, files (several at once). */
+export function contentKinds(item) {
+  return CONTENT_TYPES.map((c) => c.cle).filter((k) => k && matchesContentType(item, k));
+}
+
+/** What the filter bar filters on, for a list of documents. */
+export function documentDims(items) {
+  const subjects = new Map((items || []).map((i) => [integer(i && i.thread_id), (i && i.thread_subject) || '']));
+  return [
+    { key: 'kind', label: tp('docs.ct_aria'), inline: true, of: contentKinds, name: (k) => tp(`docs.ct_${k}`) },
+    { key: 'project', label: tp('usage.repo'), of: (i) => (i && i.context_projects) || [], name: String },
+    { key: 'author', label: tp('dt.flt_author'), of: authorOf, name: String },
+    { key: 'thread', label: tp('dt.flt_thread'), of: (i) => integer(i && i.thread_id),
+      name: (id) => `#${id} ${subjects.get(id) || ''}`.trim() },
+  ];
 }
 
 /**
- * Drops author/thread filters whose selected value is absent from `items` (e.g. after the
- * Work / Personal context filter hides every document of that author or thread).
+ * Drops the choices no document carries any more (another chip, or the Work / Personal
+ * filter).
  */
 export function pruneDocumentFilters(e, items) {
   const x = viewState(e);
-  const keepAuthor = !x.auteur || authorOptions(items).some((o) => o.cle === x.auteur);
-  const keepThread = !x.fil || threadOptions(items).some((o) => o.cle === x.fil);
-  if (keepAuthor && keepThread) return x;
-  return { ...x, auteur: keepAuthor ? x.auteur : '', fil: keepThread ? x.fil : '' };
+  return { ...x, filters: pruneFilters(items, documentDims(items), x.filters) };
 }
 
 /** GET /api/v3/ui/documents of a chip, page by page (`after`). */
@@ -452,28 +449,17 @@ export function lineHelp(l) {
 // -- filtering and grouping
 // --------------------------------------------------------------------
 
-/** The items that pass the filters (content type, author, thread, period, and default draft/note exclusion). */
+/**
+ * The items that pass what is set (period, search, filters of the bar), drafts left out, and
+ * the notes of agents too outside their chip.
+ */
 export function filterBy(items, e, now = new Date()) {
   const x = viewState(e);
-  const pill = e && typeof e.docFilter === 'string' ? e.docFilter : '';
-  const contentType = e && typeof e.contentType === 'string' ? e.contentType : '';
-  return (items || []).filter((i) => {
-    if (pill) {
-      if (pill === 'to_decide' && (isDraftDocument(i) || isAgentNote(i) || isReading(i && i.nature))) return false;
-      if (pill === 'to_read' && (isDraftDocument(i) || isAgentNote(i) || !isReading(i && i.nature))) return false;
-      if (pill === 'files' && (isDraftDocument(i) || !matchesContentType(i, 'files'))) return false;
-      if (pill === 'agent_notes' && !isAgentNote(i)) return false;
-      if (pill === 'drafts' && !isDraftDocument(i)) return false;
-      if (pill === 'archived' && !(i && i.archived_at)) return false;
-    } else {
-      if (isDraftDocument(i)) return false;
-      if (x.vue !== 'notes' && isAgentNote(i)) return false;
-    }
-    if (contentType && !matchesContentType(i, contentType)) return false;
-    if (x.auteur && (authorOf(i) || NO_AUTHOR) !== x.auteur) return false;
-    if (x.fil && String(integer(i && i.thread_id)) !== x.fil) return false;
-    return inPeriod(i && i.activity_at, x.periode, now);
-  });
+  const shown = (items || []).filter((i) => !isDraftDocument(i)
+    && (x.vue === 'notes' || !isAgentNote(i))
+    && inPeriod(i && i.activity_at, x.periode, now)
+    && holdsWords([i.title, i.thread_subject, i.author, docExcerpt(i)].join(' '), x.query));
+  return applyFilters(shown, documentDims(shown), x.filters);
 }
 
 // Grouping without losing historical copies ("Mail X, v1" .. "Mail X, v15") under the most
@@ -513,32 +499,6 @@ export function regroupCopiedVersions(items) {
     }
   }
   return out;
-}
-
-/**
- * The choices of the Author filter: the authors of the chip, in alphabetical order, each
- * with its count.
- */
-export function authorOptions(items) {
-  const n = new Map();
-  for (const i of items || []) {
-    const a = authorOf(i) || NO_AUTHOR;
-    n.set(a, (n.get(a) || 0) + 1);
-  }
-  return [...n].sort((a, b) => a[0].localeCompare(b[0], 'fr')).map(([key, account]) => ({ cle: key, libelle: key, compte: account }));
-}
-
-/** The choices of the Thread filter: the threads of the chip, the most active first. */
-export function threadOptions(items) {
-  const n = new Map();
-  for (const i of items || []) {
-    const id = integer(i && i.thread_id);
-    if (!id) continue;
-    const o = n.get(id) || { cle: String(id), libelle: `#${id} ${(i.thread_subject || '').trim()}`.trim(), compte: 0 };
-    o.compte += 1;
-    n.set(id, o);
-  }
-  return [...n.values()];
 }
 
 /** The state of a thread on the group line. */
@@ -581,8 +541,8 @@ export function groupUp(items, group = 'fil', now = new Date()) {
   return out;
 }
 
-/** "Tout ranger (3)": the fileable lines of a group; nothing at 0. */
-export function fileAllLabel(n) { return n > 0 ? tp('docs.file_all', { n }) : ''; }
+/** "Tout ranger (3)": the fileable lines of a group; nothing for one alone, which has its own button. */
+export function fileAllLabel(n) { return n > 1 ? tp('docs.file_all', { n }) : ''; }
 
 // -- batch actions
 // -----------------------------------------------------------------------------

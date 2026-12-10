@@ -1,7 +1,8 @@
 /*
  * Agora — filter-bar.js: the filter bar shared by the Usage, Documents and Sessions screens.
- * On one line, right above what it filters: the screen's own leading control (a period, a
- * view), the chips of an inline dimension, then one pill per other dimension. A pill opens a
+ * On one line, right above what it filters: a search field if the screen wants one, its own
+ * leading control (a period), the chips of an inline dimension, then one pill per other
+ * dimension. A control that could not narrow anything does not show. A pill opens a
  * list where several values can be ticked; it stays open while ticking, and the screen
  * redraws underneath. On a phone the list is a sheet at the bottom of the screen.
  *
@@ -12,7 +13,7 @@
 
 import { appendAll, clear, h } from './core.js';
 import { tp } from './i18n-pure.js';
-import { facetOptions, hasFilters, pillText, searchOptions, toggleValue,
+import { canNarrow, facetOptions, hasFilters, pillText, searchOptions, toggleValue,
   withValues } from './filter-bar-pure.js';
 
 const SEARCH_FROM = 8;   // a list this long gets a search field
@@ -26,22 +27,32 @@ document.addEventListener('keydown', (ev) => {
   if (ev.key === 'Escape' && openBar) openBar.close(true);
 });
 
-/** The chips of one exclusive choice (a period, a view): `list` is `[[id, label], …]`. */
+/** The chips of one exclusive choice (a period, a view): `list` is `[[id, label, count?], …]`. */
 export function choiceChips(list, current, choose, label) {
   return h('div', { class: 'fb-seg', role: 'group', 'aria-label': label },
-    list.map(([id, text]) => h('button', { class: `fb-chip${id === current ? ' on' : ''}`, type: 'button',
-      dataset: { fb: `choice:${id}` }, 'aria-pressed': id === current ? 'true' : 'false', text,
-      onclick: () => choose(id) })));
+    list.map(([id, text, count]) => h('button', { class: `fb-chip${id === current ? ' on' : ''}`, type: 'button',
+      dataset: { fb: `choice:${id}` }, 'aria-pressed': id === current ? 'true' : 'false',
+      onclick: () => choose(id) }, text, count ? h('span', { class: 'fb-n', text: count }) : null)));
 }
 
 /**
- * A filter bar. `onChange(state)` is called at each choice.
- * `update({ lead, dims, rows, state, weight, figure })`: `lead` a node or null, `weight(row)`
- * what orders the options, `figure(option)` the number shown beside each.
+ * A filter bar. `onChange(state)` is called at each choice, `onFind(query)` as one types in
+ * the search field (no `onFind`: no field), `onClear()` by the link that lifts everything
+ * (`onChange({})` by default).
+ * `update({ find, lead, dims, rows, every, state, narrowed, weight, figure })`: `find` the words typed,
+ * `lead` a node or null, `rows` what the options count, `every` the rows before anything
+ * narrowed them (they decide which controls show; `rows` by default), `narrowed` whether there is
+ * something to lift, beyond the filters, `weight(row)` what
+ * orders the options, `figure(option)` the number shown beside each.
  */
-export function createFilterBar({ onChange }) {
-  const el = h('div', { class: 'fb', role: 'search', 'aria-label': tp('filters.aria') });
-  let view = { lead: null, dims: [], rows: [], state: {}, weight: () => 1, figure: (o) => String(o.count) };
+export function createFilterBar({ onChange, onFind = null, onClear = null }) {
+  // The field is never redrawn: a redraw would cut an accent being composed.
+  const find = onFind ? h('input', { class: 'fb-find', type: 'search', spellcheck: 'false', dataset: { pollFree: '' },
+    placeholder: tp('filters.search'), 'aria-label': tp('filters.search'), oninput: () => onFind(find.value) }) : null;
+  const rest = h('div', { class: 'fb-rest' });
+  const el = h('div', { class: 'fb', role: 'search', 'aria-label': tp('filters.aria') }, find, rest);
+  let view = { find: '', lead: null, dims: [], rows: [], every: null, state: {}, narrowed: false, weight: () => 1,
+    figure: (o) => String(o.count) };
   let openKey = null;
   let query = '';
 
@@ -70,12 +81,12 @@ export function createFilterBar({ onChange }) {
 
   // Which controls show does not depend on the other filters: they do not move under the hand.
   function everyOption(dim) {
-    return facetOptions(view.rows, view.dims, { [dim.key]: view.state[dim.key] || [] }, dim.key, view.weight);
+    return facetOptions(view.every || view.rows, view.dims, { [dim.key]: view.state[dim.key] || [] }, dim.key, view.weight);
   }
 
   function inlineChips(dim) {
     const options = everyOption(dim);
-    if (options.length < 2 && !options.some((o) => o.on)) return null;
+    if (!canNarrow(options, (view.every || view.rows).length)) return null;
     return h('div', { class: 'fb-inline', role: 'group', 'aria-label': dim.label },
       options.map((o) => h('button', { class: `fb-chip${o.on ? ' on' : ''}`, type: 'button',
         dataset: { fb: `${dim.key}:${o.value}` }, 'aria-pressed': o.on ? 'true' : 'false',
@@ -85,7 +96,7 @@ export function createFilterBar({ onChange }) {
   function pill(dim) {
     const { label, choice } = pillText(dim, view.state);
     const isOpen = openKey === dim.key;
-    if (!choice && !isOpen && everyOption(dim).length < 2) return null;
+    if (!isOpen && !canNarrow(everyOption(dim), (view.every || view.rows).length)) return null;
     return h('span', { class: 'fb-wrap' },
       h('button', { class: `fb-pill${choice ? ' on' : ''}`, type: 'button', dataset: { fb: `pill:${dim.key}` },
         'aria-haspopup': 'dialog', 'aria-expanded': isOpen ? 'true' : 'false', onclick: () => open(dim.key) },
@@ -129,23 +140,27 @@ export function createFilterBar({ onChange }) {
 
   function draw() {
     // What the reader holds survives the redraw: the focus, the caret and the scroll.
-    const focused = el.contains(document.activeElement) ? document.activeElement : null;
+    const focused = rest.contains(document.activeElement) ? document.activeElement : null;
     const mark = focused && focused.dataset.fb;
     const caret = focused && focused.tagName === 'INPUT' ? focused.selectionStart : null;
     const scroll = el.querySelector('.fb-list')?.scrollTop || 0;
-    const scrollX = el.querySelector('.fb-dims')?.scrollLeft || 0;
-    const on = hasFilters(view.state);
+    const scrollX = [rest.scrollLeft, el.querySelector('.fb-dims')?.scrollLeft || 0];
+    const on = hasFilters(view.state) || view.narrowed;
     el.classList.toggle('is-open', openKey != null);
-    appendAll(clear(el), [
+    if (find && find.value !== view.find) find.value = view.find;
+    appendAll(clear(rest), [
       view.lead,
       h('div', { class: 'fb-dims' },
         view.dims.filter((d) => d.inline).map(inlineChips),
         view.dims.filter((d) => !d.inline).map(pill),
         on ? h('button', { class: 'fb-link fb-clear', type: 'button', dataset: { fb: 'clear' },
-          text: tp('filters.clear'), onclick: () => { openKey = null; change({}); } }) : null),
+          text: tp('filters.clear'), onclick: () => { openKey = null; if (onClear) onClear(); else change({}); } }) : null),
     ]);
     const dims = el.querySelector('.fb-dims');
-    if (dims) dims.scrollLeft = scrollX;
+    if (dims) [rest.scrollLeft, dims.scrollLeft] = scrollX;
+    // A list that would leave the screen hangs from the right edge of its pill.
+    const pop = el.querySelector('.fb-pop');
+    if (pop && pop.getBoundingClientRect().right > innerWidth - 8) pop.classList.add('is-end');
     const list = el.querySelector('.fb-list');
     if (list) list.scrollTop = scroll;
     if (mark) {

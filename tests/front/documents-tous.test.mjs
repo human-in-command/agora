@@ -107,50 +107,38 @@ const doc = (sur) => item({
   created_at: '2026-10-09T08:00:00Z', archived_at: null, ...sur,
 });
 
-test('état de la vue : valeurs connues seulement, changer de puce oublie auteur et fil', () => {
-  assert.deepEqual(D.viewState(null),
-    { vue: 'pour_moi', periode: '', auteur: '', fil: '', groupe: 'fil' });
-  assert.deepEqual(D.viewState({ vue: 'x', periode: 'z', groupe: 'w', fil: '../', auteur: 3 }),
-    D.viewState(null));
-  const e = D.viewState({ vue: 'notes', auteur: 'a', fil: 98, periode: '7j', groupe: 'auteur' });
-  assert.equal(e.fil, '98');
-  assert.equal(D.activeFilter(e), true);
-  assert.deepEqual(D.chooseView(e, 'ranges'),
-    { vue: 'ranges', periode: '7j', auteur: '', fil: '', groupe: 'auteur' });
-  assert.deepEqual(D.chooseView(e, 'inconnue'), e);
-  assert.deepEqual(D.unfiltered(e), { ...e, periode: '', auteur: '', fil: '' });
-  assert.equal(D.activeFilter({ groupe: 'date' }), false);
+test('état de la vue : valeurs connues seulement', () => {
+  const repos = { vue: 'pour_moi', periode: '', query: '', filters: {}, groupe: 'fil' };
+  assert.deepEqual(D.viewState(null), repos);
+  assert.deepEqual(D.viewState({ vue: 'x', periode: 'z', groupe: 'w', query: 3, filters: 'x' }), repos);
+  const e = D.viewState({ vue: 'notes', query: 'a', filters: { author: ['b'] }, periode: '7j', groupe: 'auteur' });
+  assert.deepEqual(D.unfiltered(e), { ...e, periode: '', query: '', filters: {} });
+  assert.equal(D.activeFilter(D.unfiltered(e)), false);
+  for (const un of [{ periode: 'jour' }, { query: 'a' }, { filters: { author: ['b'] } }]) assert.equal(D.activeFilter(un), true);
 });
 
-test('filtres : auteur, fil, période (Paris), cumulés', () => {
+test('filtres : auteur, fil, projet, recherche, période (Paris), cumulés', () => {
   const xs = [
-    doc({ id: 1, thread_id: 98, activity_at: '2026-10-10T07:00:00Z' }),
+    doc({ id: 1, thread_id: 98, activity_at: '2026-10-10T07:00:00Z', context_projects: ['agora', 'visum'] }),
     doc({ id: 2, thread_id: 98, blocks: 6, author: 'agora-claude', activity_at: '2026-10-05T07:00:00Z' }),
-    doc({ id: 3, thread_id: 637, nature: 'decide', author: null, activity_at: '2026-09-01T07:00:00Z' }),
+    doc({ id: 3, thread_id: 637, nature: 'decide', author: null, title: 'Écran réseau', activity_at: '2026-09-01T07:00:00Z' }),
   ];
   const ids = (e) => D.filterBy(xs, e, MAINTENANT).map((i) => i.id);
   assert.deepEqual(ids({}), [1, 2, 3]);
-  assert.deepEqual(ids({ auteur: 'agora-claude' }), [2]);
-  assert.deepEqual(ids({ auteur: D.NO_AUTHOR }), [3]);
-  assert.deepEqual(ids({ fil: '98' }), [1, 2]);
+  assert.deepEqual(ids({ filters: { author: ['agora-claude'] } }), [2]);
+  assert.deepEqual(ids({ filters: { thread: [98] } }), [1, 2]);
+  assert.deepEqual(ids({ filters: { thread: [98, 637] } }), [1, 2, 3]);
+  assert.deepEqual(ids({ filters: { project: ['visum'] } }), [1]);
+  assert.deepEqual(ids({ query: 'RESEAU' }), [3]);
+  assert.deepEqual(ids({ query: 'agora-claude' }), [2]);
   assert.deepEqual(ids({ periode: 'jour' }), [1]);
   assert.deepEqual(ids({ periode: '7j' }), [1, 2]);
-  assert.deepEqual(ids({ periode: '30j', fil: 98, auteur: 'agora-claude' }), [2]);
+  assert.deepEqual(ids({ periode: '30j', filters: { thread: [98], author: ['agora-claude'] } }), [2]);
   // midnight in Paris: 22:30 UTC on the 9th is already the 10th
   assert.equal(D.inPeriod('2026-10-09T22:30:00Z', 'jour', MAINTENANT), true);
   assert.equal(D.inPeriod('2026-10-09T21:30:00Z', 'jour', MAINTENANT), false);
   assert.equal(D.inPeriod(null, '7j', MAINTENANT), false);
   assert.equal(D.inPeriod(null, '', MAINTENANT), true);
-});
-
-test('choix des filtres : auteurs alphabétiques comptés, fils dans l’ordre d’activité', () => {
-  const xs = [doc({ id: 1, thread_id: 98, thread_subject: 'Web Portal' }),
-    doc({ id: 2, thread_id: 637, thread_subject: 'Secrets', author: 'agora-claude' }),
-    doc({ id: 3, thread_id: 98, thread_subject: 'Web Portal', author: '' })];
-  assert.deepEqual(D.authorOptions(xs).map((o) => [o.cle, o.compte]),
-    [['agora-claude', 1], [D.NO_AUTHOR, 1], ['web-portal-claude', 1]]);
-  assert.deepEqual(D.threadOptions(xs).map((o) => [o.cle, o.libelle, o.compte]),
-    [['98', '#98 Web Portal', 2], ['637', '#637 Secrets', 1]]);
 });
 
 test('grouper : par fil (ordre reçu, état du fil), par date (intercalaires), par auteur', () => {
@@ -168,6 +156,7 @@ test('grouper : par fil (ordre reçu, état du fil), par date (intercalaires), p
   const a = D.groupUp(xs, 'auteur', MAINTENANT);
   assert.deepEqual(a.map((g) => [g.titre, g.items.length]), [['agora-claude', 1], ['web-portal-claude', 2]]);
   assert.equal(D.fileAllLabel(3), 'Tout ranger (3)');
+  assert.equal(D.fileAllLabel(1), '');
   assert.equal(D.fileAllLabel(0), '');
 });
 

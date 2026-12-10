@@ -32,18 +32,17 @@ test('activity: topSummary splits working and waiting sessions as served', () =>
 
 });
 
-test('all-documents: pruneDocumentFilters resets author/thread selection absent from scoped items', () => {
+test('all-documents: pruneDocumentFilters drops the choices absent from scoped items', () => {
   const items = [
-    { id: 1, author: 'alice', thread_id: 10, thread_subject: 'Work thread' },
+    { id: 1, author: 'alice', thread_id: 10, thread_subject: 'Work thread', context_projects: ['work-app'] },
   ];
+  const e = { vue: 'pour_moi', periode: '7j', query: 'x', groupe: 'fil' };
   assert.deepEqual(
-    pruneDocumentFilters({ vue: 'pour_moi', auteur: 'bob', fil: '20', periode: '7j', groupe: 'fil' }, items),
-    { vue: 'pour_moi', auteur: '', fil: '', periode: '7j', groupe: 'fil' },
+    pruneDocumentFilters({ ...e, filters: { author: ['bob'], thread: [20], project: ['home', 'work-app'] } }, items),
+    { ...e, filters: { project: ['work-app'] } },
   );
-  assert.deepEqual(
-    pruneDocumentFilters({ vue: 'pour_moi', auteur: 'alice', fil: '10', periode: '', groupe: 'fil' }, items),
-    { vue: 'pour_moi', auteur: 'alice', fil: '10', periode: '', groupe: 'fil' },
-  );
+  const kept = { ...e, filters: { author: ['alice'], thread: [10] } };
+  assert.deepEqual(pruneDocumentFilters(kept, items), kept);
 });
 
 test('repositories: repositoriesSummary matches server summary counts on scoped items', () => {

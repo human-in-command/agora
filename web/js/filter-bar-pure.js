@@ -3,10 +3,16 @@
  * Sessions screens (filter-bar.js draws it). Pure, tested by
  * tests/front/filter-bar.test.mjs.
  *
- * A dimension: `{ key, label, of(row) → value | null, name(value) → text, inline }`.
+ * A dimension: `{ key, label, of(row) → value | values | null, name(value) → text, inline }`.
  * The state: `{ [key]: [value, …] }`. Within a dimension the values add up (OR); across
  * dimensions they narrow (AND).
  */
+
+/** The values a row holds in a dimension: none, one, or several. */
+function valuesOf(dim, row) {
+  const v = dim.of(row);
+  return (Array.isArray(v) ? v : [v]).filter((x) => x != null && x !== '');
+}
 
 /** The state with one value added or removed. */
 export function toggleValue(state, key, value) {
@@ -32,7 +38,7 @@ export function hasFilters(state) {
 export function applyFilters(rows, dims, state, except = null) {
   const on = (dims || []).filter((d) => d.key !== except && state && (state[d.key] || []).length);
   if (!on.length) return [...(rows || [])];
-  return (rows || []).filter((row) => on.every((d) => state[d.key].includes(d.of(row))));
+  return (rows || []).filter((row) => on.every((d) => valuesOf(d, row).some((v) => state[d.key].includes(v))));
 }
 
 /**
@@ -46,16 +52,21 @@ export function facetOptions(rows, dims, state, key, weightOf = () => 1) {
   const held = (state && state[key]) || [];
   const byValue = new Map(held.map((v) => [v, { count: 0, weight: 0 }]));
   for (const row of applyFilters(rows, dims, state, key)) {
-    const value = dim.of(row);
-    if (value == null || value === '') continue;
-    const entry = byValue.get(value) || { count: 0, weight: 0 };
-    entry.count += 1;
-    entry.weight += weightOf(row) || 0;
-    byValue.set(value, entry);
+    for (const value of valuesOf(dim, row)) {
+      const entry = byValue.get(value) || { count: 0, weight: 0 };
+      entry.count += 1;
+      entry.weight += weightOf(row) || 0;
+      byValue.set(value, entry);
+    }
   }
   return [...byValue.entries()]
     .map(([value, e]) => ({ value, label: dim.name(value), ...e, on: held.includes(value) }))
     .sort((a, b) => b.weight - a.weight || b.count - a.count || String(a.label).localeCompare(String(b.label)));
+}
+
+/** Is a dimension worth showing: can one of its options take some of the `total` rows away? */
+export function canNarrow(options, total) {
+  return options.some((o) => o.on || o.count < total);
 }
 
 /** What a closed pill says: its name alone, or its name and its choice ("2" beyond one). */
@@ -65,11 +76,19 @@ export function pillText(dim, state) {
   return { label: dim.label, choice: held.length === 1 ? dim.name(held[0]) : String(held.length) };
 }
 
-/** The options whose label holds every word typed, without case nor accents. */
-export function searchOptions(options, query) {
-  const flat = (s) => String(s || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+const flat = (s) => String(s || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+/** Does a text hold every word typed, without case nor accents? Nothing typed: yes. */
+export function holdsWords(text, query) {
   const words = flat(query).split(/\s+/).filter(Boolean);
-  return words.length ? options.filter((o) => words.every((w) => flat(o.label).includes(w))) : options;
+  if (!words.length) return true;
+  const where = flat(text);
+  return words.every((w) => where.includes(w));
+}
+
+/** The options whose label holds every word typed. */
+export function searchOptions(options, query) {
+  return options.filter((o) => holdsWords(o.label, query));
 }
 
 /** Drops the choices no row carries any more (after a Work / Personal switch). */
@@ -78,7 +97,7 @@ export function pruneFilters(rows, dims, state) {
   for (const d of dims || []) {
     const held = out[d.key] || [];
     if (!held.length) continue;
-    const present = new Set((rows || []).map((row) => d.of(row)));
+    const present = new Set((rows || []).flatMap((row) => valuesOf(d, row)));
     const kept = held.filter((v) => present.has(v));
     if (kept.length !== held.length) out = withValues(out, d.key, kept);
   }

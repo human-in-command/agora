@@ -1,7 +1,7 @@
 /*
  * Agora v2 — all-documents.js: the rendering of the Documents view of all threads. Five
- * exclusive chips with their count, filters (content type, author, thread, period), three
- * groupings (by thread, by date, by author); file in one click, per group or in batch, with
+ * exclusive chips with their count, the shared filter bar (search, period, content type,
+ * project, author, thread: filter-bar.js), three groupings (by thread, by date, by author); file in one click, per group or in batch, with
  * "Annuler" for a few seconds; keyboard j/k/x/e/Enter; on a phone, swiping left files, a
  * long press checks. The logic is in all-documents-pure.js.
  *
@@ -13,14 +13,15 @@
 
 import { tn, tp } from './i18n-pure.js';
 import {
-  UNDO_MS, GROUPS, PERIODS, VIEWS, CONTENT_TYPES, lineHelp, cancellation, chooseView, actionTargets,
-  viewPath, viewCount, nextCursor, moveItem, viewState, filterBy, activeFilter, batchActions, swiped,
+  UNDO_MS, GROUPS, PERIODS, VIEWS, lineHelp, cancellation, actionTargets, documentDims,
+  viewPath, viewCount, nextCursor, moveItem, viewState, filterBy, fileAllLabel, activeFilter, batchActions, swiped,
   groupUp, checkedLabel, doneItemLabel, emptyLabel, line, lineMeta,
-  authorOptions, threadOptions, range as filed, archiveQuestion, shortcut, fileable, regroupCopiedVersions, actionRequests,
+  range as filed, archiveQuestion, shortcut, fileable, regroupCopiedVersions, actionRequests,
   unfiltered, pruneDocumentFilters, lineSignature, nextAfter, batchPath,
 } from './all-documents-pure.js';
 import { missedTick } from './core-pure.js';
 import { buildDocumentCard, cardIcon } from './document-card.js';
+import { choiceChips, createFilterBar } from './filter-bar.js';
 import { t } from './i18n.js';
 
 const MEMORY_KEY = 'agora.documents.vue';
@@ -48,28 +49,16 @@ function fill(node, ...children) {
   node.replaceChildren(...children.filter((c) => c != null && c !== false));
 }
 
-// Chip and grouping are found again from one visit to the next (this browser only); filters
-// are not: a forgotten filtered list would hide what is waiting.
+// Chip and grouping are found again from one visit to the next (this browser only); what
+// narrows the list is not: a forgotten filtered list would hide what is waiting.
 function readMemory() {
-  try { return JSON.parse(localStorage.getItem(MEMORY_KEY) || 'null') || {}; } catch (e) { return {}; }
+  try {
+    const { vue, groupe } = JSON.parse(localStorage.getItem(MEMORY_KEY) || 'null') || {};
+    return { vue, groupe };
+  } catch (e) { return {}; }
 }
 function writeMemory(e) {
   try { localStorage.setItem(MEMORY_KEY, JSON.stringify({ vue: e.vue, groupe: e.groupe })); } catch (err) { /* no memory */ }
-}
-
-function choice(key, label, options, value, all) {
-  const s = el('select', { class: 'docs-sel', 'data-filtre': key, 'aria-label': label });
-  if (all != null) s.appendChild(el('option', { value: '', text: all }));
-  for (const o of options) {
-    const opt = el('option', { value: o.cle, text: o.compte != null ? `${o.libelle} (${o.compte})` : o.libelle });
-    s.appendChild(opt);
-  }
-  s.value = value;
-  // A value absent from the choices (an author gone from the chip): all.
-  if (s.value !== value) s.value = '';
-  // The view's poll does not stop for a select: `busy` (app.js) only judges fields; the
-  // value set here is its reference.
-  return s;
 }
 
 /**
@@ -98,55 +87,68 @@ export function mount(root, { lire: read, envoyer: send, surComptes: onAccounts,
 
   const column = el('div', { class: 'docs-all' });
   const head = el('div', { class: 'docs-tete' });
-  const chips = el('div', { class: 'filters docs-chips', role: 'tablist', 'aria-label': tp('dt.aria_tabs') });
-  const filtersEl = el('div', { class: 'docs-filters', role: 'group', 'aria-label': tp('dt.aria_filters') });
+  const chips = el('div', { class: 'docs-views' });
+  const bar = createFilterBar({
+    onChange: (filters) => choose({ ...e, filters }),
+    onFind: (query) => choose({ ...e, query }),
+    onClear: () => choose(unfiltered(e)),
+  });
+  const sortEl = el('div', { class: 'docs-sort' });
   const batch = el('div', { class: 'docs-batch', role: 'toolbar', 'aria-label': tp('dt.aria_batch'), hidden: true });
   const body = el('div', { class: 'docs-corps' });
   const toast = el('div', { class: 'docs-toast', role: 'status', 'aria-live': 'polite', hidden: true });
-  head.append(el('h1', { class: 'pt-h1 docs-all-h', text: t('docs.title') }), chips, filtersEl);
+  head.append(el('h1', { class: 'pt-h1 docs-all-h', text: t('docs.title') }), chips, bar.el, sortEl);
   column.append(head, batch, body, toast);
   root.appendChild(column);
 
-  let contentType = '';
   const byId = () => new Map(items.map((i) => [i.id, i]));
   // The Work / Personal filter applies on the server (`context` parameter, sent by `api()`).
   function contextItems() {
     return items.filter((i) => !leaving.has(i.id));
   }
   function visible() {
-    return filterBy(contextItems(), { ...e, contentType }, clock());
+    return filterBy(contextItems(), e, clock());
   }
 
   // -- drawing ----------------------------------------------------------------------------
 
+  /** Redraws a zone only when what it shows changed: a poll leaves the focus where it is. */
+  function redraw(zone, sig, build) {
+    if (zone.dataset.sig === sig) return;
+    zone.dataset.sig = sig;
+    fill(zone, ...build());
+  }
+
   function drawChips() {
-    fill(chips, ...VIEWS.map((v) => {
-      const n = viewCount(accounts, v.cle);
-      const on = v.cle === e.vue;
-      return el('button', {
-        class: `chip docs-chip${on ? ' on' : ''}`, type: 'button', role: 'tab',
-        'aria-selected': on ? 'true' : 'false', 'data-vue': v.cle,
-      }, t('docs.vue_' + v.cle) || v.libelle, n ? el('span', { class: 'docs-chip-n', text: n }) : null);
-    }));
+    const list = VIEWS.map((v) => [v.cle, t('docs.vue_' + v.cle) || v.libelle, viewCount(accounts, v.cle)]);
+    redraw(chips, JSON.stringify([e.vue, list]), () => [
+      choiceChips(list, e.vue, (vue) => choose({ ...e, vue }), tp('dt.aria_tabs'))]);
+    // On a phone the chips scroll: the chosen one stays in sight.
+    const seg = chips.firstChild;
+    const on = seg && seg.querySelector('.on');
+    if (on && on.offsetLeft + on.offsetWidth > seg.clientWidth) seg.scrollLeft = on.offsetLeft;
   }
 
   function drawFilters() {
-    const ctGroup = el('div', { class: 'docs-ct-group', role: 'group', 'aria-label': tp('docs.ct_aria') },
-      ...CONTENT_TYPES.map((ct) => el('button', {
-        class: `chip docs-ct-btn${contentType === ct.cle ? ' on' : ''}`, type: 'button',
-        'aria-pressed': contentType === ct.cle ? 'true' : 'false', 'data-content-type': ct.cle, text: tp(ct.key),
-      })));
-    const scoped = contextItems();
-    const locPeriods = PERIODS.map((p) => ({ ...p, libelle: t('docs.periode_' + p.cle) || p.libelle }));
-    const locGroups = GROUPS.map((g) => ({ ...g, libelle: t('docs.groupe_' + g.cle) || g.libelle }));
-    fill(filtersEl,
-      ctGroup,
-      choice('auteur', tp('dt.flt_author'), authorOptions(scoped), e.auteur, t('docs.all_authors')),
-      choice('fil', tp('dt.flt_thread'), threadOptions(scoped), e.fil, t('docs.all_threads')),
-      choice('periode', tp('dt.flt_period'), locPeriods, e.periode, null),
-      (activeFilter(e) || contentType) ? el('button', { class: 'chip ghost docs-clear', type: 'button', title: t('docs.clear_filters_title'), text: t('docs.clear_filters') }) : null,
-      choice('groupe', tp('dt.flt_group'), locGroups, e.groupe, null),
-    );
+    // Which controls show depends on the chip, not on what is typed: they do not move.
+    const every = filterBy(contextItems(), { vue: e.vue }, clock());
+    bar.update({
+      find: e.query,
+      lead: every.length ? choiceChips(PERIODS.map((p) => [p.cle, t('docs.periode_' + p.cle)]), e.periode,
+        (periode) => choose({ ...e, periode }), tp('dt.flt_period')) : null,
+      dims: documentDims(every), every, rows: filterBy(contextItems(), { ...e, filters: {} }, clock()), state: e.filters,
+      narrowed: activeFilter(e),
+    });
+    bar.el.hidden = loadValue && !every.length && !activeFilter(e);
+  }
+
+  function drawSort(n) {
+    sortEl.hidden = !n;
+    if (!n) return;
+    redraw(sortEl, JSON.stringify([n, e.groupe, tp('dt.flt_group')]), () => [
+      el('span', { class: 'docs-sort-n', text: tn('docs.n_documents', n) }),
+      choiceChips(GROUPS.map((g) => [g.cle, t('docs.groupe_' + g.cle)]), e.groupe,
+        (groupe) => choose({ ...e, groupe }), tp('dt.flt_group'))]);
   }
 
   function drawBatch() {
@@ -200,8 +202,7 @@ function tradUnderDoc(under) {
       tooltip: lineHelp(l),
       href: l.chemin,
       isNew: l.nouveau,
-      showDot: true,
-      newAriaLabel: t('docs.state_nouveau'),
+      showDot: false,          // the NEW badge and the bold title say it
       isSingleDoc: l.genre === 'document',
       checked,
       cursor: cursor === item.id,
@@ -225,11 +226,13 @@ function tradUnderDoc(under) {
   function drawList() {
     const moment = clock();
     if (!loadValue && !error) {
+      drawSort(0);
       fill(body, el('p', { class: 'docs-all-empty', text: t('docs.loading') }));
       lines.clear();
       return;
     }
     const xs = visible();
+    drawSort(xs.length);
     if (!xs.length) {
       fill(body,
         error ? el('p', { class: 'docs-all-err', role: 'alert', text: t('docs.error') })
@@ -247,7 +250,7 @@ function tradUnderDoc(under) {
       const title = g.filId
         ? el('a', { class: 'docs-g-t', href: `/threads/${g.filId}`, text: g.titre })
         : el('span', { class: 'docs-g-t', text: g.titre });
-      const everyOne = fileableValue.length > 0 ? t('docs.file_all', { n: fileableValue.length }) : '';
+      const everyOne = fileAllLabel(fileableValue.length);
       const section = el('section', { class: 'docs-g', 'data-groupe': g.cle },
         el('div', { class: 'docs-g-h' },
           el('label', { class: 'docs-r-cc' }, gSlot),
@@ -442,19 +445,10 @@ function tradUnderDoc(under) {
     const of = (s) => t.closest && t.closest(s);
     const m = byId();
     let b;
-    if ((b = of('[data-vue]'))) return choose(chooseView(e, b.getAttribute('data-vue')));
     if ((b = of('[data-serie]'))) {
       const k = b.getAttribute('data-serie');
       if (expandedSeries.has(k)) expandedSeries.delete(k); else expandedSeries.add(k);
       return drawList();
-    }
-    if ((b = of('[data-content-type]'))) {
-      contentType = b.getAttribute('data-content-type') || '';
-      return draw();
-    }
-    if (of('.docs-clear')) {
-      contentType = '';
-      return choose(unfiltered(e));
     }
     if ((b = of('[data-ranger]'))) {
       const it = m.get(Number(b.getAttribute('data-ranger')));
@@ -499,11 +493,6 @@ function tradUnderDoc(under) {
       return toggleChecked(Number(r.getAttribute('data-id')), true);
     }
     if (r) cursor = Number(r.getAttribute('data-id'));
-  });
-
-  column.addEventListener('change', (ev) => {
-    const s = ev.target.closest && ev.target.closest('select[data-filtre]');
-    if (s) choose({ ...e, [s.getAttribute('data-filtre')]: s.value });
   });
 
   function active() {
