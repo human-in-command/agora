@@ -160,10 +160,7 @@ var (
 
 	// DefaultBackupProviders are excluded from everyday arbitration outside the fast rank.
 	DefaultBackupProviders = map[string]bool{
-		"cursor":     true,
-		"openrouter": true,
-		"mistral":    true,
-		"openai":     true,
+		"cursor": true,
 	}
 
 	// NonZDRProviders do not guarantee Zero Data Retention.
@@ -425,7 +422,10 @@ type Arbiter struct {
 	ManualOnly      map[string]bool
 	// Suspended lists providers whose every account is suspended: they are
 	// never candidates, whatever the rank.
-	Suspended     map[string]bool
+	Suspended map[string]bool
+	// Unknown lists providers whose filling is unknown (UnknownFillings): only a
+	// named tool or model takes them.
+	Unknown       map[string]bool
 	RankTolerance int
 }
 
@@ -448,6 +448,7 @@ func NewDefaultArbiter() Arbiter {
 		BackupProviders: backup,
 		ManualOnly:      map[string]bool{},
 		Suspended:       map[string]bool{},
+		Unknown:         map[string]bool{},
 		RankTolerance:   0,
 	}
 }
@@ -1331,14 +1332,14 @@ func modelKey(m AvailableModel) string {
 }
 
 // Category returns the candidate models serving the requested rank.
-// Suspended and manual-only accounts are always excluded; backup accounts are excluded outside
+// Suspended, manual-only and unknown-filling accounts are always excluded; backup accounts are excluded outside
 // the fast rank.
 func (a Arbiter) Category(models []AvailableModel, rank int, requiredCaps map[string]bool) []AvailableModel {
 	bottom := rank - a.RankTolerance
 	top := rank + a.RankTolerance
 	var out []AvailableModel
 	for _, m := range models {
-		if a.Suspended[m.Account] || a.ManualOnly[m.Account] {
+		if a.Suspended[m.Account] || a.ManualOnly[m.Account] || a.Unknown[m.Account] {
 			continue
 		}
 		if rank != FastRank && a.BackupProviders[m.Account] {
@@ -1418,7 +1419,7 @@ func (a Arbiter) Fallback(
 	}
 	var neighbors []AvailableModel
 	for _, m := range models {
-		if a.Suspended[m.Account] || a.ManualOnly[m.Account] || a.BackupProviders[m.Account] {
+		if a.Suspended[m.Account] || a.ManualOnly[m.Account] || a.Unknown[m.Account] || a.BackupProviders[m.Account] {
 			continue
 		}
 		lvl := LevelOfRank(m.Rank)
@@ -1959,7 +1960,7 @@ func ApplyUserLevelOverrides(models []AvailableModel, overrides []UserLevelOverr
 // EvaluateLevelCandidates evaluates all catalog (and overridden) models for a
 // given cognitive tier rank, annotating each candidate with its eligibility,
 // winner status, and structured reason (best_quota, runner_up, saturated,
-// backup_provider, suspended, manual_only, disabled, zdr_excluded, out_of_catalog).
+// backup_provider, suspended, manual_only, unknown_filling, disabled, zdr_excluded, out_of_catalog).
 func (a Arbiter) EvaluateLevelCandidates(
 	catalog []AvailableModel,
 	overrides []UserLevelOverride,
@@ -2050,6 +2051,8 @@ func (a Arbiter) EvaluateLevelCandidates(
 			cand.Reason = "suspended"
 		case a.ManualOnly[m.Account]:
 			cand.Reason = "manual_only"
+		case a.Unknown[m.Account]:
+			cand.Reason = "unknown_filling"
 		case rank != FastRank && a.BackupProviders[m.Account]:
 			cand.Reason = "backup_provider"
 		case zdrRequired && (!ProviderGuaranteesZDR(m.Account) || !ToolGuaranteesZDR(m.Tool)):

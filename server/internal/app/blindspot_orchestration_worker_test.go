@@ -73,6 +73,10 @@ type stubOrchRepo struct {
 }
 
 // No account is suspended in these scenarios (#121 reads the owner's accounts).
+func (r *stubOrchRepo) ListQuotasByOwner(_ context.Context, _ int64) ([]domain.QuotaWindow, error) {
+	return nil, nil
+}
+
 func (r *stubOrchRepo) ListToolAccountsByOwner(_ context.Context, _ int64) ([]domain.ToolAccount, error) {
 	return nil, nil
 }

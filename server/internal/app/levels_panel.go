@@ -151,6 +151,9 @@ func (b *arbitrationBoard) panelLevel(rank int) LevelsPanelLevel {
 		}
 	}
 	for _, c := range b.candidates(rank, won) {
+		if b.arb.Unknown[c.Provider] {
+			continue // never picked by itself: it has no place here
+		}
 		out.Candidates = append(out.Candidates, LevelsPanelCandidate{
 			LevelCandidate: c,
 			Effort:         b.catalogEffort(c.Tool, c.ModelID),
@@ -197,7 +200,7 @@ func (b *arbitrationBoard) panelAccounts(history []domain.QuotaWindow) []LevelsP
 	seen := make(map[string]bool)
 	for _, acc := range b.toolAccounts {
 		prov := acc.Provider
-		if seen[prov] || b.arb.BackupProviders[prov] || !anyMeasured(b.quotasByProv[prov]) {
+		if seen[prov] || b.arb.BackupProviders[prov] || b.arb.Unknown[prov] || !anyMeasured(b.quotasByProv[prov]) {
 			continue
 		}
 		state := "active"

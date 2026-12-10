@@ -101,6 +101,7 @@ var unavailableReasonWords = map[string]string{
 	"backup_provider": "backup provider",
 	"suspended":       "subscription suspended",
 	"manual_only":     "subscription reserved for manual use",
+	"unknown_filling": "subscription whose usage is unknown",
 	"disabled":        "disabled in the level settings",
 	"zdr_excluded":    "no zero data retention",
 	"out_of_catalog":  "not offered on this machine",

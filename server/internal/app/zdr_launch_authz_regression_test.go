@@ -423,7 +423,6 @@ func TestZDRLaunchHandoffDepositMetricsAndFailover(t *testing.T) {
 		{ID: "gpt-5.3-codex", Rank: domain.StandardRank, Account: "openai", Tool: "codex"},
 	}
 	arb := domain.NewDefaultArbiter()
-	delete(arb.BackupProviders, "openai")
 	insts := []domain.Installation{{ID: 1, MachineID: 10, Tool: "codex"}}
 	used := 10.0
 	windows := map[string][]domain.QuotaWindow{"openai": {{WindowName: "5h", Utilization: &used, MeasuredAt: now}}}

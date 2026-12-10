@@ -37,6 +37,24 @@ export function accountQuotaScopes(quotas) {
   }));
 }
 
+/** Whether the readings of an account say how full it is (a full window says nothing once reset). */
+function fillingKnown(quotas, nowMs) {
+  return (quotas || []).some((q) => q && q.utilization != null
+    && (q.utilization < 100 || !q.resets_at || Date.parse(q.resets_at) > nowMs));
+}
+
+/**
+ * The accounts of the Subscriptions screen: those of a provider whose filling is known. Agora
+ * never picks the others by itself, and has nothing to show of them; they keep running when
+ * named. The only subscription of its owner always shows.
+ */
+export function shownAccounts(accounts, nowMs) {
+  const all = accounts || [];
+  if (new Set(all.map((c) => c.provider)).size <= 1) return all;
+  const known = new Set(all.filter((c) => fillingKnown(c.quotas, nowMs)).map((c) => c.provider));
+  return all.filter((c) => known.has(c.provider));
+}
+
 /** "3 sessions": the agreeing count (`tn`), in the interface language. */
 const s = (base, n) => tn(base, n);
 const hasRepo = (r) => !!r && r !== '-';

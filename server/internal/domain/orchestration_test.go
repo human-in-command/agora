@@ -209,6 +209,7 @@ func TestApplyUserLevelOverridesAndEvaluateCandidates(t *testing.T) {
 	now := time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC)
 	arb := NewDefaultArbiter()
 	arb.ManualOnly["zai"] = true
+	arb.Unknown = map[string]bool{"openai": true}
 
 	overrides := []UserLevelOverride{
 		// Disable claude-sonnet-5-5 on claude-code (rank 0).
@@ -254,8 +255,8 @@ func TestApplyUserLevelOverridesAndEvaluateCandidates(t *testing.T) {
 	if reasons["claude-code/claude-sonnet-5-5"] != "disabled" {
 		t.Fatalf("claude-sonnet-5-5 reason = %q, want disabled", reasons["claude-code/claude-sonnet-5-5"])
 	}
-	if reasons["codex/gpt-6.1-terra"] != "backup_provider" {
-		t.Fatalf("codex/gpt-6.1-terra reason = %q, want backup_provider", reasons["codex/gpt-6.1-terra"])
+	if reasons["codex/gpt-6.1-terra"] != "unknown_filling" {
+		t.Fatalf("codex/gpt-6.1-terra reason = %q, want unknown_filling", reasons["codex/gpt-6.1-terra"])
 	}
 	if _, ok := reasons["gemini/gemini-4-hydrogen-medium"]; !ok {
 		t.Fatalf("promoted gemini-4-hydrogen-medium missing from standard candidates: %+v", reasons)

@@ -92,6 +92,7 @@ func TestChooseCreditSwitchTargetKeepsTheLevel(t *testing.T) {
 		return []QuotaWindow{{WindowName: "5h", Utilization: &util, MeasuredAt: now}}
 	}
 	arb := NewDefaultArbiter()
+	arb.Unknown = map[string]bool{"openai": true}
 	others := func(overrides []UserLevelOverride) []AvailableModel {
 		var out []AvailableModel
 		for _, m := range ApplyUserLevelOverrides(ShippedModels(), overrides, true) {
