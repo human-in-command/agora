@@ -268,7 +268,7 @@ func TestResumeFailsVisiblyWhenHelperFails(t *testing.T) {
 	jmu.Lock()
 	allLogs := strings.Join(*logs, "\n")
 	jmu.Unlock()
-	if !strings.Contains(allLogs, "tracker") || !strings.Contains(allLogs, "exit code 7") {
+	if !strings.Contains(allLogs, "MCP server failure, code 7") {
 		t.Fatalf("expected clear failure message in journal, got: %s", allLogs)
 	}
 }

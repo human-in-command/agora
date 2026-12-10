@@ -16,6 +16,7 @@ var knownCauses = []struct {
 	name string
 	re   *regexp.Regexp
 }{
+	{"MCP server failure", regexp.MustCompile(`(?i)project mcp in|headershelper|\bmcp (?:server|config)`)},
 	{"quota or rate limit", regexp.MustCompile(`(?i)rate[-_ ]?limit|quota|usage limit|hit your limit|weekly limit|` +
 		`out of credits|insufficient credits|credit balance|too many requests|free-models-per-day|` +
 		`\b(?:http|status|code|error) 429\b`)},
@@ -29,8 +30,9 @@ var knownCauses = []struct {
 	{"file or program not found", regexp.MustCompile(`(?i)no such file|file not found|executable file not found|filenotfounderror`)},
 	{"permission denied", regexp.MustCompile(`(?i)permission denied|permissionerror|access is denied`)},
 	{"process ended early", regexp.MustCompile(`(?i)engine exited|relay \S* ?exited|signal: \w+|session closed by agora`)},
+	{"empty turn", regexp.MustCompile(`(?i)empty turn`)},
 	{"no result from the tool", regexp.MustCompile(`(?i)no json result|no finished step|no turn-end event|` +
-		`no assistant reply|empty turn|empty output`)},
+		`no assistant reply|empty output`)},
 }
 
 var (
