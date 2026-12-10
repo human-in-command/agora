@@ -24,6 +24,7 @@ function stretched(cls, ...children) {
 /** The small curve of a quota: what was measured, then where it is heading (quotaCurve). */
 export function quotaChart(curve) {
   return h('span', { class: 'ch-quota', 'aria-hidden': 'true' },
+    (curve.holes || []).map(([x, width]) => h('i', { class: 'ch-hole', style: `left:${x}%;width:${width}%` })),
     stretched('ch-quota-svg',
       curve.fan ? svg('path', { class: 'ch-fan', d: curve.fan }) : null,
       curve.mid ? svg('path', { class: 'ch-mid', d: curve.mid }) : null,

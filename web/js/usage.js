@@ -251,7 +251,7 @@ const percent = (pct) => formatPercent(pct > 0 && pct < 10 ? pct : Math.round(pc
 /** A subscription in the list: how full, and when it will be. */
 function subscription({ key, cards, tokens }, alone) {
   const [card] = cards;
-  const verdict = card && !card.stale ? forecastSentence(card.forecast, card.resetsAt, Date.now()) : null;
+  const verdict = card && !card.stale ? forecastSentence(card.forecast, card.resetsAt, Date.now(), card.startsAt) : null;
   const says = !card ? fmtUsage(tokens) : verdict ? verdict.text : card.stale ? tr('usage.quota_stale') : nextReset(card, Date.now());
   const content = [
     h('span', { class: 'co-plan-head' }, h('b', { text: providerName(key) }),
@@ -269,7 +269,7 @@ function subscription({ key, cards, tokens }, alone) {
 /** Where a subscription is heading: the verdict, the measured curve and what follows. */
 function projection(card, ofAll) {
   const nowMs = Date.now();
-  const verdict = forecastSentence(card.forecast, card.resetsAt, nowMs);
+  const verdict = forecastSentence(card.forecast, card.resetsAt, nowMs, card.startsAt);
   const curve = quotaCurve(card, nowMs);
   // The room of the curve is kept until the forecast comes.
   if (!curve && quotas.forecasts !== undefined) return null;
@@ -291,7 +291,7 @@ function nextReset(card, nowMs) {
 }
 
 const WINDOW_KEY = { '5h': 'machines.window_5h', week: 'machines.week', semaine: 'machines.week',
-  cycle: 'machines.window_cycle', day: 'machines.window_day', jour: 'machines.window_day' };
+  cycle: 'machines.month', month: 'machines.month', day: 'machines.window_day', jour: 'machines.window_day' };
 const windowName = (w) => (WINDOW_KEY[w] ? tp(WINDOW_KEY[w]) : w);
 
 // -- the figures

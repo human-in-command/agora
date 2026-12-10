@@ -476,7 +476,7 @@ export function abbreviateName(name) {
 
 export const PLANS_FOLDED_KEY = 'agora.plans.folded';
 export const OPENROUTER_DAILY_LIMIT = 1000;
-const WINDOW_LENGTH_RANK = { '5h': 1, jour: 2, day: 2, week: 3, semaine: 3, cycle: 4 };
+const WINDOW_LENGTH_RANK = { '5h': 1, jour: 2, day: 2, week: 3, semaine: 3, cycle: 4, month: 4 };
 const TIER_SEVERITY = { stale: 0, open: 1, warm: 2, warn: 3, crit: 4, blocked: 5 };
 const BACKUP_PLAN_RE = /^(?:free|trial|gratuit|essai)$/i;
 

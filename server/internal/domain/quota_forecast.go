@@ -51,6 +51,9 @@ type QuotaForecast struct {
 	Points     []QuotaForecastPoint
 }
 
+// QuotaStaleAfter: past this delay without a measure, nothing is known of a quota.
+const QuotaStaleAfter = 3 * time.Hour
+
 const (
 	quotaRecentSpan    = 2 * time.Hour
 	quotaUsualSpan     = 7 * 24 * time.Hour
@@ -59,7 +62,6 @@ const (
 	quotaMinOrigins    = 24
 	quotaSpansPerGoal  = 3
 	quotaForecastSteps = 48
-	quotaStaleAfter    = 3 * time.Hour
 	quotaMarginLow     = 0.1
 	quotaMarginHigh    = 0.9
 )
@@ -137,16 +139,9 @@ func burnScale(burn float64) float64 { return math.Sqrt(1 + burn) }
 // enough to conclude, the verdict is unknown rather than invented. Nil without a fresh
 // reading of a window that resets. `readings` are sorted from oldest to newest.
 func ForecastQuota(readings []QuotaReading, now time.Time) *QuotaForecast {
-	if len(readings) == 0 {
-		return nil
-	}
-	last := readings[len(readings)-1]
-	if last.ResetsAt == nil || !last.ResetsAt.After(now) || now.Sub(last.At) > quotaStaleAfter {
-		return nil
-	}
-	if last.Utilization >= 100 {
-		at := last.At
-		return &QuotaForecast{Verdict: QuotaFull, FullAt: &at}
+	last, done := lastReading(readings, now)
+	if done || last == nil {
+		return fullForecast(last)
 	}
 	b := newQuotaBurn(readings)
 	known := last.At.Sub(b.at[0]) - quotaWarmUp
@@ -162,14 +157,7 @@ func ForecastQuota(readings []QuotaReading, now time.Time) *QuotaForecast {
 	}
 	f.Points = append(f.Points, QuotaForecastPoint{At: last.At, Low: last.Utilization, Mid: last.Utilization, High: last.Utilization})
 
-	// A quota read in whole points may already stand half a point higher.
-	rounding := 0.5
-	for _, r := range readings {
-		if r.Utilization != math.Trunc(r.Utilization) {
-			rounding = 0
-			break
-		}
-	}
+	rounding := readingRounding(readings)
 	step := reach / quotaForecastSteps
 	if step < time.Minute {
 		step = time.Minute
@@ -202,6 +190,44 @@ func ForecastQuota(readings []QuotaReading, now time.Time) *QuotaForecast {
 			break
 		}
 	}
+	f.conclude(covered)
+	return f
+}
+
+// lastReading returns the reading a forecast starts from, nil when it is too old or its
+// window never resets; `full` when it already says 100 %.
+func lastReading(readings []QuotaReading, now time.Time) (last *QuotaReading, full bool) {
+	if len(readings) == 0 {
+		return nil, false
+	}
+	last = &readings[len(readings)-1]
+	if last.ResetsAt == nil || !last.ResetsAt.After(now) || now.Sub(last.At) > QuotaStaleAfter {
+		return nil, false
+	}
+	return last, last.Utilization >= 100
+}
+
+// fullForecast is the forecast of a quota already full, nil without a reading.
+func fullForecast(last *QuotaReading) *QuotaForecast {
+	if last == nil {
+		return nil
+	}
+	at := last.At
+	return &QuotaForecast{Verdict: QuotaFull, FullAt: &at}
+}
+
+// readingRounding: a quota read in whole points may already stand half a point higher.
+func readingRounding(readings []QuotaReading) float64 {
+	for _, r := range readings {
+		if r.Utilization != math.Trunc(r.Utilization) {
+			return 0
+		}
+	}
+	return 0.5
+}
+
+// conclude draws the verdict from the courses; `covered` when they go up to the reset.
+func (f *QuotaForecast) conclude(covered bool) {
 	f.FullAt = crossing(f.Points, func(p QuotaForecastPoint) float64 { return p.Mid })
 	f.FullEarliest = crossing(f.Points, func(p QuotaForecastPoint) float64 { return p.High })
 	f.FullLatest = crossing(f.Points, func(p QuotaForecastPoint) float64 { return p.Low })
@@ -218,7 +244,6 @@ func ForecastQuota(readings []QuotaReading, now time.Time) *QuotaForecast {
 	default:
 		f.Verdict = QuotaHolds
 	}
-	return f
 }
 
 // pastMisses replays the method from every past hour whose outcome `ahead` is known, and

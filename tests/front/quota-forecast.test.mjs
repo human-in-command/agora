@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setAppLanguage } from '../../web/js/i18n-pure.js';
-import { forecastOf, forecastSentence, moment, quotaCards, quotaCurve } from '../../web/js/quota-forecast-pure.js';
+import { forecastOf, forecastSentence, moment, monthDays, quotaCards, quotaCurve } from '../../web/js/quota-forecast-pure.js';
 
 setAppLanguage('fr');
 const NOW = Date.parse('2026-12-08T12:00:00Z');            // 13:00 in Paris
@@ -67,4 +67,59 @@ test('the curve runs from the readings to the reset, and stops at 100 %', () => 
   assert.ok(c.mid.endsWith('100 0'));
   assert.ok(c.nowX > 40 && c.nowX < 70);
   assert.equal(quotaCurve({ readings: [], forecast: null, pct: 5, resetsAt: RESET }, NOW), null);
+});
+
+// -- a limit longer than a week ----------------------------------------------------
+
+const sec = (iso) => Date.parse(`2026-12-${iso}:00Z`) / 1000;
+const MONTH_START = '2026-12-01T00:00:00Z', MONTH_END = '2027-01-01T00:00:00Z';
+// One point burned every morning from the 1st to the 5th and on the 8th; three more while
+// nothing was measured, from the 5th at noon to the 8th at eight.
+const MONTH = {
+  starts_at: MONTH_START, gaps: [[sec('05T12:00'), sec('08T08:00')]],
+  readings: [1, 2, 3, 4, 5].flatMap((d) => [[sec(`0${d}T08:00`), d - 1], [sec(`0${d}T12:00`), d]])
+    .concat([[sec('08T08:00'), 8], [sec('08T11:00'), 9]]),
+  forecast: { verdict: 'holds', points: [[sec('08T11:00'), 9, 9, 9], [Date.parse(MONTH_END) / 1000, 25.4, 33, 41.2]] },
+};
+const MONTH_QUOTA = { utilization: 9, measured_at: '2026-12-08T11:00:00Z', resets_at: MONTH_END };
+
+test('a month is drawn day by day, from its start to its reset', () => {
+  const days = monthDays(MONTH, MONTH_QUOTA, NOW);
+  assert.equal(days.length, 31);
+  assert.deepEqual(days.slice(0, 9).map((d) => d.state),
+    ['past', 'past', 'past', 'past', 'past', 'unknown', 'unknown', 'today', 'ahead']);
+  assert.ok(days.slice(8).every((d) => Math.abs(d.used - 24 / 23.54) < 0.01), 'the days to come follow the expected pace');
+});
+
+test('what was used while nothing was measured is not put on the day it comes back', () => {
+  const days = monthDays(MONTH, MONTH_QUOTA, NOW);
+  assert.deepEqual(days.slice(0, 8).map((d) => d.used), [1, 1, 1, 1, 1, null, null, 1]);
+});
+
+test('the days since the last measure are unknown too, and those before the first', () => {
+  const late = monthDays(MONTH, MONTH_QUOTA, Date.parse('2026-12-10T12:00:00Z'));
+  assert.deepEqual(late.slice(7, 10).map((d) => d.state), ['past', 'unknown', 'unknown']);
+  const joined = monthDays({ starts_at: MONTH_START, readings: [[sec('04T08:00'), 30], [sec('04T12:00'), 31]] },
+    { ...MONTH_QUOTA, utilization: 31, measured_at: '2026-12-04T12:00:00Z' }, Date.parse('2026-12-04T13:00:00Z'));
+  assert.deepEqual(joined.slice(0, 4).map((d) => d.used), [null, null, null, 1]);
+});
+
+test('a window of a week or less has no month', () => {
+  assert.equal(monthDays({ ...MONTH, starts_at: null }, MONTH_QUOTA, NOW), null);
+  assert.equal(monthDays(null, MONTH_QUOTA, NOW), null);
+});
+
+test('the end of a month is told as a range', () => {
+  const say = (points, start = MONTH_START) => forecastSentence({ verdict: 'holds', points: [points] }, MONTH_END, NOW, start);
+  const plain = (s) => s.replace(/\s/g, ' ');
+  assert.equal(plain(say([0, 25.4, 33, 41.2]).text), 'Entre 25 et 42 % le 31/12');
+  assert.equal(plain(say([0, 33, 33, 33]).text), '33 % le 31/12');
+  assert.match(say([0, 25.4, 33, 41.2], null).text, /^Tient/);
+});
+
+test('the curve of a month starts with it, and a stretch without measure stays empty', () => {
+  const c = quotaCurve({ ...MONTH, startsAt: MONTH_START, pct: 9, measuredAt: MONTH_QUOTA.measured_at, resetsAt: MONTH_END }, NOW);
+  assert.ok(c.nowX > 20 && c.nowX < 30);
+  assert.equal(c.holes.length, 2, 'before the first measure, and the gap');
+  assert.equal(c.past.split('M').length - 1, 2, 'the line is broken there');
 });

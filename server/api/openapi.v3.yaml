@@ -18592,8 +18592,18 @@ components:
               tool_account_id: {}
               scope: {}
               window: {}
+              starts_at:
+                description: start of the running period of a window longer than a week, null for the others
+                type: string
+                format: date-time
+                nullable: true
               readings:
                 description: '[unix seconds, percent used], oldest first'
+                type: array
+                items:
+                  type: array
+              gaps:
+                description: 'stretches without any measure, [unix seconds, unix seconds]'
                 type: array
                 items:
                   type: array

@@ -655,6 +655,14 @@ header.top .plans.pl-host.is-folded {
 }
 .pl-pop-curve .f-curve-frame { flex: 1; display: block; }
 .pl-pop-curve .fc-rep { display: block; font-size: 8.5px; }
+/* A limit longer than a week: one bar per day, from the start of its period to its reset. */
+.pl-month-days { display: flex; gap: 2px; height: 56px; border-bottom: 1px solid var(--line); }
+.pl-month-days span { flex: 1 1 0; min-width: 0; display: flex; align-items: flex-end; }
+.pl-month-days i { width: 100%; min-height: 1px; border-radius: 2px 2px 0 0; background: var(--accent); opacity: .6; }
+.pl-month-days .is-today i { background: var(--accent-2); opacity: 1; }
+.pl-month-days .is-ahead i { background: var(--faint); opacity: .3; }
+.pl-month-days .is-unknown { background: repeating-linear-gradient(135deg, var(--faint) 0 1px, transparent 1px 4px); opacity: .6; }
+.pl-month-ends { display: flex; justify-content: space-between; margin-top: 4px; font: 10px var(--mono); color: var(--faint); }
 .pl-pop-pace {
   margin-top: 7px;
   font-size: 12px;
