@@ -32,6 +32,7 @@ func levelsPanelBoard(now time.Time, usedWeek map[string]float64) *arbitrationBo
 		}
 		b.accounts[prov] = buildQuotaAccount(prov, b.quotasByProv[prov], now)
 	}
+	b.arb.Unknown = map[string]bool{"openai": true}
 	b.catalog = domain.ShippedModels()
 	b.models = domain.ShippedModels()
 	return b
@@ -99,10 +100,10 @@ func TestLevelsPanelFallbackHasNoWinningCandidate(t *testing.T) {
 func TestLevelsPanelAccountsOrder(t *testing.T) {
 	now := time.Date(2026, 1, 8, 12, 0, 0, 0, time.UTC)
 	b := levelsPanelBoard(now, map[string]float64{"anthropic": 90, "google": 5, "zai": 30})
-	// A backup provider is never shown, nor an account without any measure.
+	// An account whose filling is unknown is never shown.
 	b.toolAccounts = append(b.toolAccounts,
 		domain.ToolAccount{ID: 8, Provider: "openai"}, domain.ToolAccount{ID: 9, Provider: "unmeasured"})
-	b.quotasByProv["openai"] = []domain.QuotaWindow{levelsPanelWindow(8, "", "week", 1, now, time.Hour)}
+	b.quotasByProv["openai"] = []domain.QuotaWindow{levelsPanelWindow(8, "", "week", 100, now, -time.Hour)}
 
 	got := b.panelAccounts(nil)
 	if len(got) != 3 {

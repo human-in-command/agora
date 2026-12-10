@@ -373,6 +373,15 @@ func ModelsOffered(base []AvailableModel, insts []Installation, zdrOnly bool) []
 	return out
 }
 
+// ToolNamed lifts what keeps subscriptions out of the automatic choice: someone named the
+// tool. A suspended one stays out.
+func (a Arbiter) ToolNamed() Arbiter {
+	a.BackupProviders = map[string]bool{}
+	a.ManualOnly = map[string]bool{}
+	a.Unknown = map[string]bool{}
+	return a
+}
+
 // ForClientProject lifts the rule that keeps backup providers for the fast level: on a
 // client project the owner's ZDR mark is what selects a subscription.
 func (a Arbiter) ForClientProject() Arbiter {

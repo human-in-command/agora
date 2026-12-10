@@ -2381,6 +2381,7 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 		}
 
 		quotasByAccount := make(map[int64][]map[string]any)
+		var quotaWindows []domain.QuotaWindow
 		if qRows, err := rt.deps.DB.Query(r.Context(), `
 			SELECT q.tool_account_id, q.scope, q.window_name, q.utilization,
 			       q.resets_at, q.measured_at, q.source, q.reliability, q.machine
@@ -2397,6 +2398,7 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 				var measuredAt time.Time
 				var mach *string
 				if qRows.Scan(&accID, &scope, &winName, &util, &resetsAt, &measuredAt, &source, &rel, &mach) == nil {
+					quotaWindows = append(quotaWindows, domain.QuotaWindow{ToolAccountID: accID, Utilization: util, ResetsAt: resetsAt})
 					normRel := normalizeQuotaReliability(rel)
 					unit := "percent"
 					if strings.HasPrefix(strings.ToLower(winName), "solde") || strings.HasPrefix(strings.ToLower(winName), "balance") {
@@ -2594,6 +2596,8 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 						"plan":              planVal,
 						"manual_only":       manualOnlyIDs[id],
 						"suspended":         suspendedIDs[id],
+						"filling_known": domain.FillingKnown(domain.ToolAccount{ID: id, Provider: prov, Type: typ, Capabilities: capsRaw},
+							quotaWindows, rt.deps.Clock.Now().UTC()),
 						"zdr":               marksByAccount[id].ZDR.Wire(),
 						"supervised":        marksByAccount[id].Supervised,
 						"stable_identifier": stableID,

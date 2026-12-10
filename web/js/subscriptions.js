@@ -19,7 +19,7 @@ import { formatDecimal, formatPercent } from './formats-pure.js';
 import { GAUGE_THRESHOLD } from './participants.js';
 import { action } from './machines.js';
 import { accountManualOnlyToggle, accountMarkToggles, accountQuotaScopes, accountSuspendToggle, gaugeLevel, machineState, reliability,
-  subscriptionsSubtitle } from './machines-pure.js';
+  shownAccounts, subscriptionsSubtitle } from './machines-pure.js';
 import { refreshPlans } from './plans.js';
 import { missedTick } from './core-pure.js';
 
@@ -245,7 +245,7 @@ export async function loadSubscriptions(opts) {
     if (e.status !== 401) clear(el).appendChild(errorBox(e));
     return;
   }
-  const accounts = data.tool_accounts || [];
+  const accounts = shownAccounts(data.tool_accounts);
   el.replaceChildren(h('div', { class: 'machines-page' },
     h('div', { class: 'machines-title' },
       h('div', null, h('h1', { text: tp('nav.abonnements') }),

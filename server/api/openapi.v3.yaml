@@ -20821,6 +20821,7 @@ components:
         created_at: {}
         declaration:
           $ref: '#/components/schemas/DeclarationPayload'
+        filling_known: {type: boolean}
         id: {}
         label: {}
         local_to: {}

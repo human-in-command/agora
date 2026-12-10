@@ -953,6 +953,7 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 	arbiter := domain.NewDefaultArbiter()
 	arbiter.ManualOnly = manualOnly
 	arbiter.Suspended = domain.SuspendedProviders(accounts)
+	arbiter.Unknown = domain.UnknownFillings(accounts, quotas, now)
 	// A suspended account is never a failover target.
 	targetInstallations := domain.WithoutSuspendedInstallations(installations, accounts)
 

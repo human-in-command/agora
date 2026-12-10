@@ -37,6 +37,18 @@ export function accountQuotaScopes(quotas) {
   }));
 }
 
+/**
+ * The accounts of the Subscriptions screen: those of a provider whose filling the server knows
+ * how to read (`filling_known`). Agora never picks the others by itself, and has nothing to
+ * show of them; they run when named. The only subscription of its owner always shows.
+ */
+export function shownAccounts(accounts) {
+  const all = accounts || [];
+  if (new Set(all.map((c) => c.provider)).size <= 1) return all;
+  const known = new Set(all.filter((c) => c.filling_known !== false).map((c) => c.provider));
+  return all.filter((c) => known.has(c.provider));
+}
+
 /** "3 sessions": the agreeing count (`tn`), in the interface language. */
 const s = (base, n) => tn(base, n);
 const hasRepo = (r) => !!r && r !== '-';

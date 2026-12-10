@@ -20,6 +20,17 @@ function cas(nom, f) {
   try { f(); } catch (e) { echecs += 1; console.error(`ÉCHEC : ${nom}\n  ${e.message}`); }
 }
 
+// -- the accounts of the Subscriptions screen ---------------------------------------------
+
+cas('abonnements : un remplissage inconnu n’est pas montré, sauf s’il est seul', () => {
+  const compte = (provider, filling_known) => ({ provider, filling_known });
+  const vus = (...c) => P.shownAccounts(c).map((x) => x.provider);
+  assert.deepEqual(vus(compte('anthropic', true), compte('openai', false)), ['anthropic']);
+  assert.deepEqual(vus(compte('openai', false)), ['openai']);
+  // A local account of a known provider stays: it is the one to attach.
+  assert.deepEqual(vus(compte('anthropic', true), compte('anthropic', false), compte('xai', false)), ['anthropic', 'anthropic']);
+});
+
 // -- sessions per repository ------------------------------------------------------------
 
 cas('sessions par dépôt : le plus fourni d’abord, puis par nom ; sans dépôt en dernier', () => {

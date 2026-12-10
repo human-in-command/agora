@@ -773,14 +773,13 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		}
 	}
 	if targetInstID == nil && len(usableInstallations) > 0 && chosenTool == "" {
-		pickIdx := 0
-		if zdrRequired {
-			for i, inst := range usableInstallations {
-				if domain.ToolGuaranteesZDR(inst.Tool) {
-					pickIdx = i
-					break
-				}
-			}
+		quotas, err := s.repo.ListQuotasByOwner(ctx, ownerUserID)
+		if err != nil {
+			return LaunchSessionResult{}, err
+		}
+		pickIdx := domain.FirstPickable(usableInstallations, ownerAccounts, domain.UnknownFillings(ownerAccounts, quotas, s.clock.Now().UTC()), zdrRequired)
+		if pickIdx < 0 {
+			return refuse(domain.NoKnownFilling(mach.Name))
 		}
 		id := usableInstallations[pickIdx].ID
 		targetInstID = &id
@@ -3083,6 +3082,7 @@ func (s *OrchestrationService) GetUIModelSelection(ctx context.Context, actor do
 		})
 	}
 	arb.Suspended = domain.SuspendedProviders(accounts)
+	arb.Unknown = domain.UnknownFillings(accounts, quotas, now)
 	for prov, wins := range quotasByProv {
 		quotaAccounts[prov] = buildScopedAccount(prov, wins)
 	}
@@ -3311,6 +3311,7 @@ func (s *OrchestrationService) loadArbitrationBoard(ctx context.Context, ownerUs
 		b.accounts[prov] = buildQuotaAccount(prov, wins, b.now)
 	}
 	b.arb.Suspended = domain.SuspendedProviders(accounts)
+	b.arb.Unknown = domain.UnknownFillings(accounts, quotas, b.now)
 	b.catalog = domain.ModelsFor(installations)
 	installations = domain.WithoutSuspendedInstallations(installations, accounts)
 	b.models = resolveArbitrableModelsWithOverrides(installations, zdrRequired, b.overrides)
@@ -3366,10 +3367,9 @@ func (s *OrchestrationService) arbitrateForTool(ctx context.Context, ownerUserID
 		return nil, err
 	}
 	usable := domain.WithoutSuspendedInstallations(toolInsts, board.toolAccounts)
-	// The tool was named: a backup provider (Cursor) and a subscription kept for manual use
-	// count, as for a client project.
-	board.arb = board.arb.ForClientProject()
-	board.arb.ManualOnly = map[string]bool{}
+	// The tool was named: whatever keeps its subscription out of the automatic choice no
+	// longer counts.
+	board.arb = board.arb.ToolNamed()
 	board.models = domain.ModelsOffered(board.models, usable, zdrRequired)
 	if rank < domain.MaxRank {
 		kept := board.models[:0:0]
