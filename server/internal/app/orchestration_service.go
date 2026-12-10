@@ -3506,7 +3506,7 @@ func buildDeclaredModelMap(rawCaps []byte) map[string]string {
 	if len(ids) == 0 {
 		return nil
 	}
-	declared := make(map[string]string, len(ids)*2)
+	declared := make(map[string]string, len(ids))
 	for _, id := range ids {
 		low := strings.ToLower(id)
 		if _, exists := declared[low]; !exists {
