@@ -227,10 +227,11 @@ func (s *OrchestrationService) prepareHandoffLaunch(
 						return preparedHandoff{}, arbErr
 					}
 				} else {
-					arbChoice, arbErr = s.arbitrateForRank(ctx, sess.OwnerUserID, rankToArbitrate, installations, zdrRequired, "handoff")
-				}
-				if arbChoice != nil && reqTool != "" && arbChoice.Model.Rank >= domain.MaxRank && rankToArbitrate < domain.MaxRank {
-					arbChoice = nil // a max model nobody asked for: the tool keeps its own choice
+					if reqTool != "" {
+						arbChoice, arbErr = s.arbitrateForTool(ctx, sess.OwnerUserID, rankToArbitrate, installations, zdrRequired, "handoff")
+					} else {
+						arbChoice, arbErr = s.arbitrateForRank(ctx, sess.OwnerUserID, rankToArbitrate, installations, zdrRequired, "handoff")
+					}
 				}
 				if arbErr == nil && arbChoice != nil {
 					arbitratedTool = domain.NormalizeToolAlias(arbChoice.Model.Tool)
