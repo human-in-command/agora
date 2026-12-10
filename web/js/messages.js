@@ -666,12 +666,13 @@ function pillDoc(m) {
 
 /**
  * The discreet acknowledgement of a user message: "pending", "delivered" (at least one
- * recipient has taken it: it waits in its box), "delivered · read" (it entered a recipient's
+ * recipient has taken it: it waits in its box), "delivered · agent busy" (that recipient is
+ * at work and reads it later), "delivered · read" (it entered a recipient's
  * context). Nothing without data: an older message, a mute API.
  */
 export function deliveryEl(d) {
   if (!d) return null;
-  const key = d.lu ? 'read' : d.remis ? 'done' : 'wait';
+  const key = d.lu ? 'read' : !d.remis ? 'wait' : d.busy ? 'busy' : 'done';
   const state = tp(`msg.dlv_${key}`);
   const title = tp(`msg.dlv_${key}_tip`);
   return h('div', { class: 'msg-dlv' + (d.lu ? ' lu' : d.remis ? ' delivered' : ''),

@@ -237,6 +237,9 @@ func TestReceiptsAndTabsParityIntegration(t *testing.T) {
 	if entryBefore == nil || entryBefore["remis"] != true || entryBefore["lu"] != false {
 		t.Fatalf("expected remis=true lu=false before read, got %v", entryBefore)
 	}
+	if entryBefore["busy"] != true {
+		t.Fatalf("expected busy=true while the recipient is working, got %v", entryBefore)
+	}
 
 	// Agent reads the thread -> updates thread_receipts (mode=poll) and publishes receipt.updated SSE.
 	resp, agentRead := doReq(http.MethodGet, fmt.Sprintf("/api/v3/threads/%d/messages", threadID), nil, nil, sessHeaders)
@@ -253,6 +256,9 @@ func TestReceiptsAndTabsParityIntegration(t *testing.T) {
 	entryAfter, _ := dlvAfter[msgIDKey].(map[string]any)
 	if entryAfter == nil || entryAfter["remis"] != true || entryAfter["lu"] != true {
 		t.Fatalf("expected remis=true lu=true after agent read, got %v", entryAfter)
+	}
+	if entryAfter["busy"] != false {
+		t.Fatalf("expected busy=false once read, got %v", entryAfter)
 	}
 
 	// Bonus: reactions on message must appear both on item["reactions"] AND in top-level reactions

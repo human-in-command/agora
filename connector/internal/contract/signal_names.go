@@ -14,6 +14,7 @@ const (
 	SignalTools           = "tools"
 	SignalZCodeRepository = "zcode_repository"
 	SignalGeminiShim      = "gemini_shim"
+	SignalCursorShim      = "cursor_shim"
 	SignalEndCheck        = "end_check"
 )
 

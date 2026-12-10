@@ -2643,12 +2643,14 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 						rRows.Close()
 					}
 					type boxRow struct {
+						sessionID int64
 						boxUpto   int64
 						readsFrom int64
+						busy      bool
 					}
 					var boxes []boxRow
 					if bRows, err := rt.deps.DB.Query(ctx, `
-						SELECT s.inbox_msg_cursor, MIN(p.reads_from)
+						SELECT s.id, s.inbox_msg_cursor, MIN(p.reads_from)
 						FROM sessions s
 						JOIN agents a ON a.id = s.agent_id AND a.agent_type NOT IN ('human', 'humain')
 						JOIN thread_participants p ON p.thread_id = $1 AND p.agent_id = s.agent_id
@@ -2658,11 +2660,24 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 					`, threadID, authorID); err == nil {
 						for bRows.Next() {
 							var br boxRow
-							if bRows.Scan(&br.boxUpto, &br.readsFrom) == nil {
+							if bRows.Scan(&br.sessionID, &br.boxUpto, &br.readsFrom) == nil {
 								boxes = append(boxes, br)
 							}
 						}
 						bRows.Close()
+					}
+					// A recipient at work reads the message later: said next to "delivered".
+					if rt.deps.Orchestration != nil && len(boxes) > 0 {
+						sids := make([]int64, len(boxes))
+						for i, br := range boxes {
+							sids[i] = br.sessionID
+						}
+						presences := rt.deps.Orchestration.GetSessionPresences(ctx, sids)
+						for i := range boxes {
+							if p, ok := presences[boxes[i].sessionID]; ok {
+								_, boxes[i].busy = buildSessionActivityView(time.Now().UTC(), nil, &p, nil)
+							}
+						}
 					}
 					for _, mid := range mids {
 						isRead := false
@@ -2672,18 +2687,19 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 								break
 							}
 						}
-						isDelivered := isRead
+						isDelivered, isBusy := isRead, false
 						if !isDelivered {
 							for _, br := range boxes {
 								if mid >= br.readsFrom && mid > br.boxUpto {
 									isDelivered = true
-									break
+									isBusy = isBusy || br.busy
 								}
 							}
 						}
 						delivery[strconv.FormatInt(mid, 10)] = map[string]any{
 							"remis": isDelivered,
 							"lu":    isRead,
+							"busy":  isBusy,
 						}
 					}
 				}
