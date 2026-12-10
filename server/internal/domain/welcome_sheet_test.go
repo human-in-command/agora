@@ -204,8 +204,8 @@ func TestWelcomeSheetProvisionalNameAndPowerShell(t *testing.T) {
 	if !strings.Contains(out, `Set-Content -Encoding UTF8 -Path $env:TEMP\agora-abc23.txt`) {
 		t.Fatalf("expected PowerShell Set-Content example, got:\n%s", out)
 	}
-	if !strings.Contains(out, `--file $env:TEMP\agora-abc23.txt`) {
-		t.Fatalf("expected PowerShell --file flag, got:\n%s", out)
+	if !strings.Contains(out, `agora write <id> --text-file $env:TEMP\agora-abc23.txt`) {
+		t.Fatalf("expected PowerShell --text-file flag, got:\n%s", out)
 	}
 }
 

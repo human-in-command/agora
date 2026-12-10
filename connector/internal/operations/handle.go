@@ -132,7 +132,7 @@ func legacyAliasInfo(name string, args map[string]any) (aliasName, hint string) 
 			return "block", "→ new name: agora doc"
 		}
 	case "attach":
-		return "attach", "→ new name: agora write <thread> --file <path>"
+		return "attach", "→ new name: agora write <thread> --file <path> + text"
 	case "attachment":
 		return "attachment", "→ new name: agora file <thread> <n>"
 	case "archive-file", "delete-file":

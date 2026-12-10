@@ -81,10 +81,13 @@ func TestWindowsHelpAddendum(t *testing.T) {
 		!strings.Contains(c, "\n'@\nagora request … --file $env:TEMP\\agora-<code>.txt\n") {
 		t.Errorf("request: %q", c)
 	}
+	if c := helpAddendum("windows", g.Command("write")); !strings.Contains(c, "\nagora write … --text-file $env:TEMP\\agora-<code>.txt\n") {
+		t.Errorf("write: %q", c)
+	}
 	if !strings.Contains(helpAddendum("windows", nil), "--file <path>") {
 		t.Error("the list of commands: no reminder")
 	}
-	for _, x := range []struct{ goos, name string }{{"linux", "request"}, {"darwin", "request"}, {"windows", "block"}, {"windows", "write"}, {"windows", "doc"}, {"windows", "read"}} {
+	for _, x := range []struct{ goos, name string }{{"linux", "request"}, {"darwin", "request"}, {"windows", "block"}, {"windows", "doc"}, {"windows", "read"}} {
 		if c := helpAddendum(x.goos, g.Command(x.name)); c != "" {
 			t.Errorf("%s %s: %q", x.goos, x.name, c)
 		}

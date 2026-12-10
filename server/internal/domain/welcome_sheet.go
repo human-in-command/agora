@@ -38,7 +38,7 @@ const (
 	WelcomeDirectoryLine  = "  agora threads --visibles - the threads; to enter: join <thread> (free) or request-join <thread> <reason>"
 	WelcomeDirectoryWhen  = "For a topic that is not yours: read `agora projects`, open one or two project sheets (`agora projects show <name>`), then choose; \"nobody\" is a valid answer."
 	WelcomeProjectsLine   = "  agora projects [q] / who-handles <topic> — project directory. " + WelcomeDirectoryWhen
-	WelcomePSReminder     = "PowerShell: never text through a pipe to agora (PowerShell 5.1 turns accents into \"?\" before agora); the text in a UTF-8 file, then --file <path> - write, request, ask, deposit, attach, handoff-note, spawn."
+	WelcomePSReminder     = "PowerShell: never text through a pipe to agora (PowerShell 5.1 turns accents into \"?\" before agora); the text in a UTF-8 file, then --file <path> - request, ask, deposit, attach, handoff-note, spawn; with write: --text-file <path>."
 	WelcomeCommandsPtr    = "Commands: agora help. " + WelcomeDoubtLine
 	WelcomeAPIPointer     = "API: the condensed spec at GET /api/v3/capabilities.md, the schemas at GET /api/v3/openapi.json."
 	WelcomeWatchLine      = "A session without a deliverer listening (the machine's connector, or the watch of a ZCode session) receives nothing while idle; delivered by the watch, a message arrives in ~10-15 s."
@@ -1166,7 +1166,7 @@ func renderWelcomeSheetBounded(d WelcomeData, now time.Time, bound int) string {
 		if ps {
 			lines = append(lines, "Write (PowerShell: the text in a UTF-8 file, never through a pipe):")
 			lines = append(lines, welcomeTextToPSFile(psPath, "your text, accents and line breaks included")+
-				fmt.Sprintf("\nagora write <id> --file %s", psPath))
+				fmt.Sprintf("\nagora write <id> --text-file %s", psPath))
 		} else {
 			lines = append(lines, "Write (text as is):")
 			lines = append(lines, "agora write <id> <<'EOF'\nyour text, accents and line breaks included\nEOF")

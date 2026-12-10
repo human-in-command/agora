@@ -156,7 +156,7 @@ func TestFileInGrammar(t *testing.T) {
 	}
 	for _, name := range []string{"request", "ask", "deposit", "attach", "handoff-note", "spawn", "open"} {
 		if !commandHasTextFileFlag(g, name) {
-			t.Errorf("%s: no %s", name, textFileFlag())
+			t.Errorf("%s: no option for the text's file", name)
 		}
 	}
 	if r, err := g.Parse([]string{"write", "35", "--file", "m.txt"}); err != nil {
@@ -192,17 +192,28 @@ func TestBlockKeepsItsFile(t *testing.T) {
 			t.Errorf("%q: file %v, text %v, err %v (the attachment must stay the file, never the text)", argv, r.Args["file"], text, err)
 		}
 	}
-	// `write` and `doc` also keep --file as attachments, never read as text.
+	// `write` keeps --file as attachments too: without a text, it is refused, and
+	// says so; its text comes from --text-file, not sent to the connector.
 	rWrite, err := g.Parse([]string{"write", "88", "--file", p})
 	if err != nil {
 		t.Fatal(err)
 	}
 	text, err := readText(g, g.Command("write"), nil, rWrite.Args)
-	if err != nil || text != nil {
-		t.Errorf("write --file: text %v, err %v", text, err)
+	if err == nil || text != nil || !strings.Contains(err.Error(), "agora write 88 --text-file "+p) {
+		t.Errorf("write --file without text: text %v, err %v", text, err)
 	}
 	if files, ok := rWrite.Args["file"].([]any); !ok || len(files) != 1 || files[0] != p {
 		t.Errorf("write: --file lost from sent arguments: %v", rWrite.Args)
+	}
+	if rWrite, err = g.Parse([]string{"write", "88", "--text-file", p}); err != nil {
+		t.Fatal(err)
+	}
+	text, err = readText(g, g.Command("write"), nil, rWrite.Args)
+	if err != nil || text == nil || *text != "the attachment's content" {
+		t.Errorf("write --text-file: text %v, err %v", text, err)
+	}
+	if _, sent := rWrite.Args["text_file"]; sent {
+		t.Errorf("write: --text-file stays in the sent arguments: %v", rWrite.Args)
 	}
 	// A command that reads its text from a file (`request`): there the file is
 	// the text, and the option is not sent.

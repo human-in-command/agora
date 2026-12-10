@@ -20,6 +20,7 @@ import (
 	"runtime"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"agora/connector/internal/connector"
@@ -267,7 +268,7 @@ func command(m contract.Machine, argv []string, entry *os.File, output, errs io.
 	// to be deleted after a successful send if it is throwaway.
 	throwaway := ""
 	if cmd.Text != "" {
-		if ch, ok := r.Args["file"].(string); ok && !keepsFileAsAttachment(cmd.Name) {
+		if ch, ok := r.Args[textFileOption(cmd)].(string); ok {
 			throwaway = ch
 		}
 		text, err = readText(g, cmd, entry, r.Args)
@@ -361,8 +362,7 @@ func countFrench(words []string) {
 
 // On Windows, the PowerShell form of a text — PowerShell 5.1 turns accents
 // into "?" in a pipe to agora. `cmd` nil: the list of commands. `block` has
-// none: its --file is the deposited attachment. The text file's flag follows
-// (textFileFlag).
+// none: its --file is the deposited attachment.
 const powerShellPipe = "Windows, PowerShell: never a text through a pipe to agora (PowerShell 5.1 turns accents into \"?\"); " +
 	"the text in a UTF-8 file, then "
 
@@ -371,45 +371,43 @@ func helpAddendum(goos string, cmd *grammar.Command) string {
 		return ""
 	}
 	if cmd == nil {
-		return powerShellPipe + textFileFlag() + " <path> (agora help write).\n"
+		return powerShellPipe + "--file <path>, or --text-file <path> for agora write (agora help write).\n"
 	}
-	if keepsFileAsAttachment(cmd.Name) || cmd.Text == "" {
+	flag := textFileFlag(cmd)
+	if cmd.Text == "" || flag == "" {
 		return ""
 	}
+	// Without indentation: the closing '@ of a PowerShell here-string must open
+	// its line.
+	return "  " + powerShellPipe + flag + " <path> (<code>: your session's):\n" +
+		"Set-Content -Encoding UTF8 -Path $env:TEMP\\agora-<code>.txt -Value @'\n" +
+		"your text, accents and line breaks included\n" +
+		"'@\n" +
+		"agora " + cmd.Name + " … " + flag + " $env:TEMP\\agora-<code>.txt\n"
+}
+
+// textFileOption: the option that reads the text from a file, "" without one.
+// The --file of `block`, `doc` and `write` is an attachment, never the text.
+func textFileOption(cmd *grammar.Command) string {
+	switch cmd.Name {
+	case "block", "doc":
+		return ""
+	case "write":
+		return "text_file"
+	}
+	return "file"
+}
+
+// textFileFlag: that option's flag, as the grammar names it; "" if the command
+// has none.
+func textFileFlag(cmd *grammar.Command) string {
+	name := textFileOption(cmd)
 	for i := range cmd.Opts {
-		if cmd.Opts[i].Name == "file" {
-			// Without indentation: the closing '@ of a PowerShell
-			// here-string must open its line.
-			flag := textFileFlag()
-			return "  " + powerShellPipe + flag + " <path> (<code>: your session's):\n" +
-				"Set-Content -Encoding UTF8 -Path $env:TEMP\\agora-<code>.txt -Value @'\n" +
-				"your text, accents and line breaks included\n" +
-				"'@\n" +
-				"agora " + cmd.Name + " … " + flag + " $env:TEMP\\agora-<code>.txt\n"
+		if name != "" && cmd.Opts[i].Name == name {
+			return cmd.Opts[i].Flags[len(cmd.Opts[i].Flags)-1]
 		}
 	}
 	return ""
-}
-
-// textFileFlag: the flag of the option that reads the text from a file
-// (`--file`), as the grammar names it.
-func textFileFlag() string {
-	if g, err := grammar.Embedded(); err == nil {
-		if c := g.Command("write"); c != nil {
-			for i := range c.Opts {
-				if c.Opts[i].Name == "file" {
-					return c.Opts[i].Flags[len(c.Opts[i].Flags)-1]
-				}
-			}
-		}
-	}
-	return "--file"
-}
-
-// keepsFileAsAttachment: commands whose --file option uploads attachments
-// rather than reading text input.
-func keepsFileAsAttachment(name string) bool {
-	return name == "block" || name == "doc" || name == "write"
 }
 
 // commandPaths: the connector runs elsewhere (its current folder, its
@@ -470,28 +468,31 @@ func textWait(required bool) time.Duration {
 // readText: the text of standard input, never read from a terminal, nothing
 // if the input is empty (`lire_texte` in Python).
 //
-// `--fichier <path>` (args["file"]) reads the text from a file instead,
-// the safe way with PowerShell 5.1; the option is not sent to the connector.
+// textFileOption reads the text from a file instead, the safe way with
+// PowerShell 5.1; the option is not sent to the connector.
 func readText(g *grammar.Grammar, cmd *grammar.Command, entry *os.File, args map[string]any) (*string, error) {
 	required := cmd.Text == "requis"
-	if cmd.Name == "write" {
-		if files, ok := args["file"].([]any); !ok || len(files) == 0 {
-			required = true
-		}
+	reason := fmt.Sprintf("%s expected on standard input (agora %s … <<'EOF' … EOF)", cmd.NameText, cmd.Name)
+	if flag := textFileFlag(cmd); flag != "" {
+		reason += " or in " + flag + " <path>"
 	}
-	missingOne := &grammar.UsageError{
-		Reason:  fmt.Sprintf("%s expected on standard input (agora %s … <<'EOF' … EOF) or in %s <path>", cmd.NameText, cmd.Name, textFileFlag()),
-		Command: cmd.Name,
+	if files, _ := args["file"].([]any); cmd.Name == "write" && len(files) > 0 {
+		reason = "nothing was sent: --file only attaches. To send the file's text: " + writeFromFile(args, files[0])
 	}
+	missingOne := &grammar.UsageError{Reason: reason, Command: cmd.Name}
 	nothing := func() (*string, error) {
 		if required {
 			return nil, missingOne
 		}
 		return nil, nil
 	}
-	// Commands whose --file option uploads attachments never read --file as text.
-	if path, ok := args["file"].(string); ok && path != "" && !keepsFileAsAttachment(cmd.Name) {
-		delete(args, "file")
+	option := textFileOption(cmd)
+	path, _ := args[option].(string)
+	if cmd.Name == "write" {
+		delete(args, option) // an option of this program only, even unset
+	}
+	if path != "" {
+		delete(args, option)
 		text, err := readTextFile(path, g.Limits.MaxText, entryPages())
 		if err != nil {
 			return nil, &grammar.UsageError{Reason: err.Error(), Command: cmd.Name}
@@ -520,6 +521,31 @@ func readText(g *grammar.Grammar, cmd *grammar.Command, entry *os.File, args map
 		return nothing()
 	}
 	return &text, nil
+}
+
+// writeFromFile: the command to copy, which sends the text of the file that
+// `agora write --file` was given.
+func writeFromFile(args map[string]any, file any) string {
+	quoted := func(v any) string {
+		t, apostrophe, safe := fmt.Sprint(v), `'\''`, "/._-"
+		if runtime.GOOS == "windows" { // PowerShell
+			apostrophe, safe = "''", `\/._-:`
+		}
+		if strings.IndexFunc(t, func(r rune) bool {
+			return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune(safe, r)
+		}) < 0 {
+			return t
+		}
+		return "'" + strings.ReplaceAll(t, "'", apostrophe) + "'"
+	}
+	line := fmt.Sprintf("agora write %v --text-file %s", args["thread"], quoted(file))
+	if v := args["reply_to"]; v != nil {
+		line += fmt.Sprintf(" --reply-to %v", v)
+	}
+	if v, ok := args["summary"].(string); ok && v != "" {
+		line += " --summary " + quoted(v)
+	}
+	return line
 }
 
 // readWithTimeout: like `select` then `read` in Python. If nothing arrives

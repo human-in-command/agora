@@ -6,7 +6,6 @@ import (
 	"net/url"
 	"path/filepath"
 
-	"agora/connector/internal/local"
 	"agora/connector/internal/pyjson"
 )
 
@@ -23,11 +22,6 @@ func (g *Operations) post(thread string, body *pyjson.Object, secretOK bool) (*p
 func (g *Operations) write(a A, text *string) (Output, error) {
 	thread := a.s("thread")
 	files := pyjson.List(a.v("file"))
-	hasText := text != nil && local.StripPy(*text) != ""
-	if !hasText && len(files) == 0 {
-		return Output{}, usage("text expected on standard input or --file <path>",
-			"agora write "+thread+" <<'EOF' … EOF or agora write "+thread+" --file a.png")
-	}
 
 	var fileIDs []any
 	if len(files) > 0 {
@@ -71,11 +65,7 @@ func (g *Operations) write(a A, text *string) (Output, error) {
 		}
 	}
 
-	content := textOf(text)
-	if content == nil {
-		content = ""
-	}
-	body := pyjson.O("content", content)
+	body := pyjson.O("content", textOf(text))
 	if len(fileIDs) > 0 {
 		body.Set("files", fileIDs)
 	}
