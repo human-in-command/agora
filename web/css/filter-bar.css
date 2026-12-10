@@ -54,6 +54,13 @@
 .fb-tick { display: grid; place-items: center; width: 16px; height: 16px; border: 1px solid var(--faint); border-radius: 4px; font-size: 11px; color: var(--text); }
 .fb-opt-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fb-opt-n { font: 11.5px var(--mono); color: var(--faint); font-variant-numeric: tabular-nums; }
+/* A gathered bar: every dimension in one list. */
+.fb-pop-all { width: min(720px, calc(100vw - 32px)); }
+.fb-pop-all .fb-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); align-items: start; gap: 10px 14px; max-height: min(480px, 60dvh); }
+.fb-pop-all section { display: flex; flex-direction: column; min-width: 0; }
+.fb-pop-all h4 { margin: 0; padding: 4px 8px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.fb-pop-all section .fb-none { padding: 2px 8px 2px 34px; font-size: 12px; }
+.fb-x { font-style: normal; color: var(--muted); }
 .fb-none { margin: 0; padding: 12px 8px; color: var(--faint); font-size: 13px; }
 
 /* Phone: the leading choice over the whole width, the pills on one line that scrolls, the

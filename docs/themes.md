@@ -73,6 +73,10 @@ The waves at the foot of a session in the Network view (its level) are drawn by 
 | `--scene-wave-dashes` | texture: number of dashes around, then the share drawn (`0 1`: continuous) | `6 0.84` |
 | `--scene-wave-fill` | fill under each line, fading towards the column (0 to 0.6) | `0.38` |
 
+### The series of the charts
+
+Every palette, dark and light, also sets `--chart-1` … `--chart-6` and `--chart-other` (what adds up as "others"), in hues close to its own accents. `theme.test.mjs` holds them to 3:1 on `--bg` and `--panel`, to being told apart two by two, by color-blind readers included, and to leaving gold to the human.
+
 ## Wire the palette into the `⋯` menu
 
 1. **`js/theme-pure.js`**: add the identifier to `PALETTES` and its label to `LIBELLES_PALETTE`.

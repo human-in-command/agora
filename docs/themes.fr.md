@@ -73,6 +73,10 @@ Les ondes au pied d'une session, dans la vue Réseau (son niveau), sont dessiné
 | `--scene-wave-dashes` | texture : nombre de tirets sur le tour, puis la part tracée (`0 1` : continu) | `6 0.84` |
 | `--scene-wave-fill` | plein sous chaque trait, qui s'efface vers la colonne (0 à 0,6) | `0.38` |
 
+### Les séries des graphiques
+
+Chaque palette, sombre comme claire, définit aussi `--chart-1` … `--chart-6` et `--chart-other` (ce qui se cumule en « autres »), dans des teintes proches de ses accents. `theme.test.mjs` exige 3:1 sur `--bg` et `--panel`, des couleurs distinctes deux à deux, y compris pour un daltonien, et l'or laissé à l'humain.
+
 ## Brancher la palette dans le menu `⋯`
 
 1. **`js/theme-pure.js`** : ajouter l'identifiant dans `PALETTES` et son libellé dans `LIBELLES_PALETTE`.
