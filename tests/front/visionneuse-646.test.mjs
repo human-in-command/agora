@@ -130,9 +130,6 @@ cas('basculerZoom : depuis l’ajusté agrandit, depuis n’importe quel autre z
   assert.equal(V.toggleZoom(0.3), 1);
 });
 
-console.log(`\n${n - echecs}/${n} cas OK`);
-process.exit(echecs ? 1 : 0);
-
 cas('le titre est la légende, sinon le titre de la section, jamais le nom du fichier ; le compteur ne compte que le document', () => {
   const blocs = [image(1, { caption: '' }), section(2, { attachment: piece(200), caption: '' }), image(3)];
   const l = T.documentImages(blocs);
@@ -142,3 +139,6 @@ cas('le titre est la légende, sinon le titre de la section, jamais le nom du fi
   assert.equal(l[2].titre, 'légende 3');
   assert.equal(T.imageRank(l, 3), 2);
 });
+
+console.log(`\n${n - echecs}/${n} cas OK`);
+process.exit(echecs ? 1 : 0);
