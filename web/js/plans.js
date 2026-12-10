@@ -74,6 +74,7 @@ let histLast = null;
 let actLast = null;
 let selLast = null;
 let forecastLast = null;
+let accountsLast = null;
 let panelLast = null;     // the last view of the levels panel
 let panelFailed = false;  // its last read failed, and nothing was read before
 let openProvider = null;
@@ -834,21 +835,29 @@ async function readLevelsPanel() {
 
 async function refresh() {
   if (levelsOpen) readLevelsPanel();
-  const [qRes, hRes, aRes, sRes, fRes] = await Promise.allSettled([
+  // The forecasts take longer and only show in the details: the ribbon does not wait for them.
+  const awaited = api('GET', '/api/v3/ui/quotas/forecast').catch(() => null);
+  const [qRes, hRes, aRes, sRes] = await Promise.allSettled([
     api('GET', '/api/v3/ui/quotas'),
     api('GET', `/api/v3/ui/quotas/history?since=${WEEK_MIN}`),
     // Plan metering covers the whole account: never filtered.
     api('GET', unfilteredPath(`/api/v3/activity/history?since=${WEEK_MIN}&step=60`)),
     api('GET', '/api/v3/ui/model-selection'),
-    api('GET', '/api/v3/ui/quotas/forecast'),
   ]);
   if (qRes.status !== 'fulfilled') return;
-  const data = qRes.value;
+  accountsLast = qRes.value.tool_accounts || [];
   if (hRes.status === 'fulfilled') histLast = hRes.value;
   if (aRes.status === 'fulfilled') actLast = aRes.value;
   if (sRes.status === 'fulfilled') selLast = sRes.value;
-  if (fRes.status === 'fulfilled') forecastLast = fRes.value;
+  drawRibbon();
+  const forecasts = await awaited;
+  if (!forecasts) return;
+  forecastLast = forecasts;
+  drawRibbon();
+}
 
+/** Draws the ribbon from the last reads. */
+function drawRibbon() {
   const usage = tokensByProvider(actLast, SLICES_WEEK);
   const backupProviders = new Set(
     ((selLast && selLast.tool_accounts) || [])
@@ -864,7 +873,7 @@ async function refresh() {
   if (!el) return;
 
   const providers = new Map();
-  for (const c of data.tool_accounts || []) {
+  for (const c of accountsLast) {
     if (!ribbonKeepsAccount(c)) continue;
     const list = providers.get(c.provider) || [];
     list.push(c);
