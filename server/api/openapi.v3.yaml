@@ -1418,8 +1418,12 @@ paths:
                   said:
                     type: boolean
                     description: Whether a line was written in a thread
+                  wait:
+                    type: boolean
+                    description: The session had worked, report again if its wake-ups fail too
                 required:
                 - said
+                - wait
         4XX:
           description: Domain or validation refusal
           content:
@@ -14818,6 +14822,10 @@ components:
         first_turn:
           type: boolean
           title: First Turn
+          default: false
+        gave_up:
+          type: boolean
+          title: Gave Up
           default: false
       type: object
       required:

@@ -26,6 +26,11 @@ type turnFailureRepo struct {
 	*spawnCatalogTestOrchRepo
 	spawn      domain.Action
 	wakeThread int64
+	written    bool
+}
+
+func (r *turnFailureRepo) SessionHasWritten(context.Context, int64) (bool, error) {
+	return r.written, nil
 }
 
 func (r *turnFailureRepo) FindSpawnActionForSession(context.Context, int64, int64, string) (domain.Action, error) {
@@ -78,9 +83,9 @@ func TestReportTurnFailure(t *testing.T) {
 		t.Run("a failed first turn fails the spawn, "+name, func(t *testing.T) {
 			svc, repo := newEnv(declared)
 			in := TurnFailureInput{SessionKey: "key", Cause: "Authentication required.\n", SignIn: true, FirstTurn: true}
-			said, err := svc.ReportTurnFailure(ctx, conn, in)
-			if err != nil || !said {
-				t.Fatalf("said=%v err=%v", said, err)
+			res, err := svc.ReportTurnFailure(ctx, conn, in)
+			if err != nil || !res.Said {
+				t.Fatalf("res=%+v err=%v", res, err)
 			}
 			if repo.spawn.State != domain.ActionStateFailed {
 				t.Fatalf("the spawn must count as failed, got %q", repo.spawn.State)
@@ -96,8 +101,8 @@ func TestReportTurnFailure(t *testing.T) {
 			if m.eventData["reason"] != "Authentication required" || m.eventData["sign_in"] != true {
 				t.Fatalf("unexpected event data: %v", m.eventData)
 			}
-			if said, err := svc.ReportTurnFailure(ctx, conn, in); err != nil || said || len(repo.sysMsgs) != 1 {
-				t.Fatalf("the same failure must be said once: said=%v err=%v lines=%d", said, err, len(repo.sysMsgs))
+			if res, err := svc.ReportTurnFailure(ctx, conn, in); err != nil || res.Said || len(repo.sysMsgs) != 1 {
+				t.Fatalf("the same failure must be said once: res=%+v err=%v lines=%d", res, err, len(repo.sysMsgs))
 			}
 		})
 	}
@@ -119,6 +124,24 @@ func TestReportTurnFailure(t *testing.T) {
 		}
 	})
 
+	t.Run("a first turn that fails after its session wrote fails no spawn", func(t *testing.T) {
+		svc, repo := newEnv(true)
+		repo.written = true
+		in := TurnFailureInput{SessionKey: "key", Cause: "connection lost", FirstTurn: true}
+		res, err := svc.ReportTurnFailure(ctx, conn, in)
+		if err != nil || res.Said || !res.Wait || len(repo.sysMsgs) != 0 {
+			t.Fatalf("a first failure must wait for the next ones: res=%+v err=%v lines=%+v", res, err, repo.sysMsgs)
+		}
+		in.GaveUp = true
+		res, err = svc.ReportTurnFailure(ctx, conn, in)
+		if err != nil || !res.Said || len(repo.sysMsgs) != 1 || repo.sysMsgs[0].eventData["par"] != "wake_failed" {
+			t.Fatalf("no attempt left, it must be said: res=%+v err=%v lines=%+v", res, err, repo.sysMsgs)
+		}
+		if repo.spawn.State != domain.ActionStateDone {
+			t.Fatalf("the spawn must be left alone, got %q", repo.spawn.State)
+		}
+	})
+
 	t.Run("another machine, or someone else than a connector, says nothing", func(t *testing.T) {
 		svc, repo := newEnv(true)
 		in := TurnFailureInput{SessionKey: "key", Cause: "exit status 1"}
@@ -126,7 +149,7 @@ func TestReportTurnFailure(t *testing.T) {
 			{Kind: domain.ActorMachine, UserID: 2, MachineID: 11},
 			{Kind: domain.ActorSession, UserID: 1, SessionID: 5},
 		} {
-			if said, err := svc.ReportTurnFailure(ctx, a, in); err == nil || said {
+			if res, err := svc.ReportTurnFailure(ctx, a, in); err == nil || res.Said {
 				t.Fatalf("actor %+v must be refused", a)
 			}
 		}

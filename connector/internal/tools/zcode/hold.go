@@ -733,7 +733,7 @@ func (z *ZCode) abandonHold(r *launchedConversation, pattern string) {
 	first := r.Turns == 0
 	z.lmu.Unlock()
 	// Before the polling sees the end: the session still is in its threads.
-	z.TurnFailed(key, first, pattern)
+	z.TurnGaveUp(key, first, pattern)
 	z.holding.mu.Lock()
 	mt := z.holding.byFolder[folder]
 	z.holding.mu.Unlock()

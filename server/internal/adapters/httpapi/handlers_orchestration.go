@@ -2062,19 +2062,20 @@ func (rt *Router) handlePostConnectorTurnFailure(w http.ResponseWriter, r *http.
 		Cause      string `json:"cause"`
 		SignIn     bool   `json:"sign_in"`
 		FirstTurn  bool   `json:"first_turn"`
+		GaveUp     bool   `json:"gave_up"`
 	}
 	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	said, err := rt.deps.Orchestration.ReportTurnFailure(r.Context(), actor, app.TurnFailureInput{
-		SessionKey: body.SessionKey, Cause: body.Cause, SignIn: body.SignIn, FirstTurn: body.FirstTurn,
+	res, err := rt.deps.Orchestration.ReportTurnFailure(r.Context(), actor, app.TurnFailureInput{
+		SessionKey: body.SessionKey, Cause: body.Cause, SignIn: body.SignIn, FirstTurn: body.FirstTurn, GaveUp: body.GaveUp,
 	})
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{"said": said})
+	WriteJSON(w, http.StatusOK, map[string]any{"said": res.Said, "wait": res.Wait})
 }
 
 func renderModelSelectionLevelEntry(lv app.ModelSelectionLevelView) map[string]any {

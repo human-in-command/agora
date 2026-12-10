@@ -7,7 +7,9 @@ import (
 	"time"
 
 	"agora/server/internal/adapters/postgres"
+	"agora/server/internal/app"
 	"agora/server/internal/domain"
+	"agora/server/internal/ports"
 )
 
 // TestTurnFailureWrites checks that a spawn already reported done can be failed
@@ -96,5 +98,96 @@ func TestTurnFailureWrites(t *testing.T) {
 	act, err = repo.GetActionByID(ctx, act.ID)
 	if err != nil || act.State != domain.ActionStateFailed {
 		t.Fatalf("spawn state %q (%v), want failed", act.State, err)
+	}
+}
+
+// TestFirstTurnFailureFailsOnlyASpawnThatWroteNothing checks both cases: the
+// session of a spawn reported done wrote nothing, or had already written.
+func TestFirstTurnFailureFailsOnlyASpawnThatWroteNothing(t *testing.T) {
+	pool, _ := startTestPostgres(t)
+	ctx := context.Background()
+	if err := postgres.Migrate(ctx, pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	now := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
+	authRepo, machines, sessions := postgres.NewAuthRepo(pool), postgres.NewMachineRepo(pool), postgres.NewSessionRepo(pool)
+	orch := postgres.NewOrchestrationRepo(pool)
+	bus := postgres.NewEventBus(pool)
+	t.Cleanup(func() { _ = bus.Close() })
+	tx, clk := postgres.NewTxManager(pool), ports.NewFakeClock(now)
+	msgSvc := app.NewMessagingService(tx, postgres.NewMessagingRepo(pool), authRepo, bus, clk)
+	svc := app.NewOrchestrationService(tx, orch, machines, sessions, msgSvc, bus, clk)
+
+	owner, err := authRepo.CreateUser(ctx, domain.User{Login: "first_owner", DisplayName: "Owner", Email: "owner@example.test", State: "active"})
+	if err != nil {
+		t.Fatalf("create user: %v", err)
+	}
+	mach, err := machines.CreateMachine(ctx, domain.Machine{OwnerUserID: owner.ID, Name: "first-1", Kind: "machine", CreatedAt: now})
+	if err != nil {
+		t.Fatalf("create machine: %v", err)
+	}
+	agent, err := sessions.GetOrCreateAgent(ctx, mach.ID, "gemini", "builder", "agora", now)
+	if err != nil {
+		t.Fatalf("create agent: %v", err)
+	}
+	conn := domain.Actor{Kind: domain.ActorMachine, UserID: owner.ID, MachineID: mach.ID, MachineName: mach.Name}
+
+	for _, tc := range []struct {
+		name, code string
+		wrote      bool
+		state      string
+		lines      int
+	}{
+		{"wrote nothing", "abcde", false, domain.ActionStateFailed, 1},
+		{"had written", "fghjk", true, domain.ActionStateDone, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			key := "key-" + tc.code
+			sess, err := sessions.CreateSession(ctx, domain.Session{AgentID: agent.ID, Code: tc.code, SessionKey: key, Adapter: "gemini", WakeMode: "poll", StartedAt: now})
+			if err != nil {
+				t.Fatalf("create session: %v", err)
+			}
+			var threadID int64
+			if err := pool.QueryRow(ctx, `
+				INSERT INTO threads (subject, owner_user_id, created_by, state, scope)
+				VALUES ('Thread', $1, $2, 'open', 'personal') RETURNING id
+			`, owner.ID, agent.ID).Scan(&threadID); err != nil {
+				t.Fatalf("create thread: %v", err)
+			}
+			if _, err := pool.Exec(ctx, `
+				INSERT INTO thread_participants (thread_id, agent_id, session_id, role) VALUES ($1, $2, $3, 'member')
+			`, threadID, agent.ID, sess.ID); err != nil {
+				t.Fatalf("join thread: %v", err)
+			}
+			if tc.wrote {
+				if _, err := pool.Exec(ctx, `
+					INSERT INTO messages (thread_id, owner_user_id, kind, author_agent, author_session, content)
+					VALUES ($1, $2, 'message', $3, $4, 'at work')
+				`, threadID, owner.ID, agent.ID, sess.ID); err != nil {
+					t.Fatalf("write message: %v", err)
+				}
+			}
+			act, err := orch.CreateAction(ctx, domain.Action{
+				Type: domain.ActionTypeSessionSpawn, TargetSessionID: &sess.ID, RequesterKind: "agent",
+				RequesterAgentID: &agent.ID, RequesterHandle: "builder@first-1", OriginThreadID: &threadID,
+				State: domain.ActionStateDone, Parameters: []byte(`{"tool":"gemini"}`),
+				Result: fmt.Appendf(nil, `{"session_id": %d}`, sess.ID), RequestedAt: now, FinishedAt: &now,
+			})
+			if err != nil {
+				t.Fatalf("create action: %v", err)
+			}
+
+			res, err := svc.ReportTurnFailure(ctx, conn, app.TurnFailureInput{SessionKey: key, Cause: "connection lost", FirstTurn: true})
+			if err != nil || res.Wait != tc.wrote || res.Said == tc.wrote {
+				t.Fatalf("report: %+v (%v)", res, err)
+			}
+			if act, err = orch.GetActionByID(ctx, act.ID); err != nil || act.State != tc.state {
+				t.Fatalf("spawn state %q (%v), want %q", act.State, err, tc.state)
+			}
+			var lines int
+			if err := pool.QueryRow(ctx, `SELECT count(*) FROM messages WHERE thread_id = $1 AND event = 'launch_failed'`, threadID).Scan(&lines); err != nil || lines != tc.lines {
+				t.Fatalf("%d launch_failed lines (%v), want %d", lines, err, tc.lines)
+			}
+		})
 	}
 }

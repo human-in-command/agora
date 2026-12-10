@@ -11,6 +11,8 @@ type TurnResult struct {
 	Key   string // the session key
 	First bool   // the first turn of a spawn
 	Cause string // why it failed, as the tool said it; "": the turn succeeded
+	// GaveUp: the connector will not start another turn for this session.
+	GaveUp bool
 }
 
 // ReportsTurns: a tool that starts turns itself says how they end.
@@ -30,11 +32,21 @@ func (t *TurnReporter) OnTurn(fn func(TurnResult)) { t.onTurn = fn }
 // TurnFailed: for a first turn, returns once Agora has been told — the session
 // is about to leave its threads.
 func (t *TurnReporter) TurnFailed(key string, first bool, cause string) {
-	if strings.TrimSpace(cause) == "" {
-		cause = "unknown error"
+	t.failed(TurnResult{Key: key, First: first, Cause: cause})
+}
+
+// TurnGaveUp: TurnFailed, without another attempt to come. Returns once Agora
+// has been told.
+func (t *TurnReporter) TurnGaveUp(key string, first bool, cause string) {
+	t.failed(TurnResult{Key: key, First: first, Cause: cause, GaveUp: true})
+}
+
+func (t *TurnReporter) failed(r TurnResult) {
+	if strings.TrimSpace(r.Cause) == "" {
+		r.Cause = "unknown error"
 	}
-	if t.onTurn != nil && key != "" {
-		t.onTurn(TurnResult{Key: key, First: first, Cause: cause})
+	if t.onTurn != nil && r.Key != "" {
+		t.onTurn(r)
 	}
 }
 

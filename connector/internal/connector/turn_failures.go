@@ -53,7 +53,7 @@ func (t *turnTroubles) due(id string, r contract.TurnResult, now time.Time) bool
 	if x.reported || now.Sub(x.triedAt) < turnReportRetry {
 		return false
 	}
-	if !r.First && x.failures < wakeFailures && !contract.SignInNeeded(r.Cause) {
+	if !r.First && !r.GaveUp && x.failures < wakeFailures && !contract.SignInNeeded(r.Cause) {
 		return false
 	}
 	x.reported, x.triedAt = true, now
@@ -69,6 +69,16 @@ func (t *turnTroubles) unsent(id string) {
 	}
 }
 
+// wait: the spawn did work before its first turn failed; that failure counts
+// as one of the wake-ups in a row.
+func (t *turnTroubles) wait(id string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if x := t.bySession[id]; x != nil {
+		x.reported, x.triedAt = false, time.Time{}
+	}
+}
+
 // NoteTurn: contract.ReportsTurns, for the tool `tool`.
 func (c *Connector) NoteTurn(tool string, r contract.TurnResult) {
 	id := tool + "|" + r.Key
@@ -77,13 +87,18 @@ func (c *Connector) NoteTurn(tool string, r contract.TurnResult) {
 	}
 	send := func() {
 		body := pyjson.O("session_key", r.Key, "cause", contract.PublicCause(r.Cause),
-			"sign_in", contract.SignInNeeded(r.Cause), "first_turn", r.First)
-		if _, err := c.Call("POST", "/api/v3/connector/turn-failures", body, 5*time.Second, 0); err != nil {
+			"sign_in", contract.SignInNeeded(r.Cause), "first_turn", r.First, "gave_up", r.GaveUp)
+		answer, err := c.Call("POST", "/api/v3/connector/turn-failures", body, 5*time.Second, 0)
+		if err != nil {
 			c.turns.unsent(id)
 			c.Journal(fmt.Sprintf("%s: failed turn not reported to Agora (%v)", tool, err))
+			return
+		}
+		if pyjson.Truthy(pyjson.Obj(answer).Get("wait")) {
+			c.turns.wait(id)
 		}
 	}
-	if r.First {
+	if r.First || r.GaveUp {
 		send()
 		return
 	}

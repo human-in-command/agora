@@ -36,6 +36,7 @@ type OrchestrationRepository interface {
 	ClaimPendingActionsForMachine(ctx context.Context, machineID int64, limit int) ([]domain.Action, error)
 	CompleteAction(ctx context.Context, actionID int64, state string, result []byte, finishedAt time.Time) (domain.Action, error)
 	FailSpawnAction(ctx context.Context, actionID int64, result []byte, now time.Time) (bool, error)
+	SessionHasWritten(ctx context.Context, sessionID int64) (bool, error)
 	ThreadForWakeFailure(ctx context.Context, sessionID int64) (int64, error)
 	FindUnattachedSpawnActionBySessionKey(ctx context.Context, machineID int64, sessionKey string) (domain.Action, error)
 	FindSpawnActionForSession(ctx context.Context, sessionID, machineID int64, sessionKey string) (domain.Action, error)

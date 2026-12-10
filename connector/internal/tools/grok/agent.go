@@ -577,11 +577,12 @@ func (a *Agent) renderFirstTurn(c *conversation, output string, errTurn error, e
 	if err := r.Err(); err != nil {
 		a.reportRateLimit(r, errs)
 		err = withErrors(fmt.Errorf("%v (%s)", err, code), errs)
-		a.TurnFailed(c.Key, true, err.Error())
 		if a.conversationOf(c) != "" {
 			a.journal("spawn %s: first turn failed, conversation resumable: %v", c.Job, err)
+			a.TurnFailed(c.Key, true, err.Error())
 		} else {
 			a.journal("spawn %s: first turn failed, no conversation to resume: %v", c.Job, err)
+			a.TurnGaveUp(c.Key, true, err.Error())
 		}
 		return
 	}

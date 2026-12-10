@@ -18,15 +18,22 @@ type TurnFailureInput struct {
 	Cause      string
 	SignIn     bool // the tool must be signed in again
 	FirstTurn  bool // the first turn of a spawn
+	GaveUp     bool // the connector will not try again
+}
+
+// TurnFailureResult says what Agora did with the report.
+type TurnFailureResult struct {
+	Said bool // a line was written in a thread
+	Wait bool // the session had worked: report again if its wake-ups fail too
 }
 
 // ReportTurnFailure says why a session does not answer. A failed first turn
-// fails the spawn: its threads get the same line as a spawn that never started.
-// A session that can no longer be woken is said once, in the open thread where
-// it was last needed, until it writes again. Returns whether a line was written.
-func (s *OrchestrationService) ReportTurnFailure(ctx context.Context, actor domain.Actor, in TurnFailureInput) (bool, error) {
+// fails the spawn, unless its session has already written in Agora: its threads
+// get the same line as a spawn that never started. A session that can no longer be woken is said once, in the open thread where
+// it was last needed, until it writes again.
+func (s *OrchestrationService) ReportTurnFailure(ctx context.Context, actor domain.Actor, in TurnFailureInput) (TurnFailureResult, error) {
 	if actor.Kind != domain.ActorMachine || actor.MachineID <= 0 {
-		return false, domain.Forbidden(
+		return TurnFailureResult{}, domain.Forbidden(
 			apiv3.CodeConnectorOnly,
 			"Only enrolled machine connectors may report failed turns.",
 			"Authenticate with a machine X-Agora-Token.",
@@ -34,7 +41,7 @@ func (s *OrchestrationService) ReportTurnFailure(ctx context.Context, actor doma
 	}
 	key := strings.TrimSpace(in.SessionKey)
 	if key == "" {
-		return false, domain.InvalidInput(
+		return TurnFailureResult{}, domain.InvalidInput(
 			apiv3.CodeInvalidField,
 			"A session key is required to report a failed turn.",
 			"Provide 'session_key' in the request body.",
@@ -46,12 +53,24 @@ func (s *OrchestrationService) ReportTurnFailure(ctx context.Context, actor doma
 	sess, err := s.sessions.FindActiveSessionByKey(ctx, actor.MachineID, key)
 	known := err == nil
 	if err != nil && !errors.Is(err, domain.ErrNotFound) {
-		return false, err
+		return TurnFailureResult{}, err
+	}
+
+	firstTurn := in.FirstTurn
+	if firstTurn && known {
+		written, err := s.repo.SessionHasWritten(ctx, sess.ID)
+		if err != nil {
+			return TurnFailureResult{}, err
+		}
+		if written && !in.SignIn && !in.GaveUp {
+			return TurnFailureResult{Wait: true}, nil
+		}
+		firstTurn = !written
 	}
 
 	var act domain.Action
 	spawned := false
-	if in.FirstTurn {
+	if firstTurn {
 		if known {
 			act, err = s.repo.FindSpawnActionForSession(ctx, sess.ID, actor.MachineID, key)
 		} else {
@@ -59,12 +78,12 @@ func (s *OrchestrationService) ReportTurnFailure(ctx context.Context, actor doma
 			act, err = s.repo.FindUnattachedSpawnActionBySessionKey(ctx, actor.MachineID, key)
 		}
 		if err != nil && !errors.Is(err, domain.ErrNotFound) {
-			return false, err
+			return TurnFailureResult{}, err
 		}
 		spawned = err == nil
 	}
 	if !known && !spawned {
-		return false, domain.NotFound(
+		return TurnFailureResult{}, domain.NotFound(
 			apiv3.CodeUnknownSession,
 			"No active session of this machine has this key.",
 			"Nothing to do: the session has ended.",
@@ -129,12 +148,12 @@ func (s *OrchestrationService) ReportTurnFailure(ctx context.Context, actor doma
 		return nil
 	})
 	if err != nil {
-		return false, err
+		return TurnFailureResult{}, err
 	}
 	for tid, mid := range posted {
 		s.messaging.PublishThreadWakeup(ctx, tid, "message_created", map[string]any{
 			"thread_id": tid, "message_id": mid, "event": event,
 		}, now)
 	}
-	return len(posted) > 0, nil
+	return TurnFailureResult{Said: len(posted) > 0}, nil
 }

@@ -1856,6 +1856,18 @@ func (r *OrchestrationRepo) FailSpawnAction(ctx context.Context, actionID int64,
 	return tag.RowsAffected() > 0, nil
 }
 
+// SessionHasWritten reports whether a session has written a message.
+func (r *OrchestrationRepo) SessionHasWritten(ctx context.Context, sessionID int64) (bool, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	var written bool
+	if err := q.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM messages WHERE author_session = $1 AND kind <> 'system')
+	`, sessionID).Scan(&written); err != nil {
+		return false, fmt.Errorf("messages of session %d: %w", sessionID, err)
+	}
+	return written, nil
+}
+
 // ThreadForWakeFailure returns the open thread that last moved among those of
 // a session, or 0 when it has none or when one of them already says that the
 // session cannot be woken and it has not written anywhere since.

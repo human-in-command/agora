@@ -37,7 +37,22 @@ func TestFailedTurnsAreReportedOncePerSeries(t *testing.T) {
 		}
 	}
 
+	var worked turnTroubles
+	if !worked.due("k", first, now) {
+		t.Fatal("a failed first turn must be reported at once")
+	}
+	worked.wait("k")
+	for i, want := range []bool{false, true, false} {
+		if got := worked.due("k", crash, now.Add(time.Second)); got != want {
+			t.Fatalf("wake-up %d after a first turn that had worked: reported %v, want %v", i+1, got, want)
+		}
+	}
+
 	var w turnTroubles
+	if !w.due("k", contract.TurnResult{Key: "k", Cause: "exit status 1", GaveUp: true}, now) {
+		t.Fatal("no attempt will follow: it must be reported at once")
+	}
+	w = turnTroubles{}
 	if !w.due("k", signIn, now) {
 		t.Fatal("a sign-in failure must be reported at once")
 	}
