@@ -121,6 +121,15 @@ func TestUINetworkAndForYouIntegrationPG17(t *testing.T) {
 		}
 	}
 
+	// --- welcome: until a machine is connected or something is written ---
+	welcome := func(when string, want bool) {
+		t.Helper()
+		if got := get(cookie, "/api/v3/ui/for-you")["welcome"]; got != want {
+			t.Fatalf("%s: welcome = %v, want %v", when, got, want)
+		}
+	}
+	welcome("first sign-in", true)
+
 	machineID := one(`INSERT INTO machines (owner_user_id, name, kind) SELECT id, 'host-a', 'machine' FROM users WHERE login = 'operator' RETURNING id`)
 	creatorAgent := one(`INSERT INTO agents (machine_id, agent_type, name, repo) VALUES ($1, 'claude', 'creator', 'demo') RETURNING id`, machineID)
 	joinerAgent := one(`INSERT INTO agents (machine_id, agent_type, name, repo) VALUES ($1, 'gemini', 'joiner', 'demo') RETURNING id`, machineID)
@@ -200,4 +209,12 @@ func TestUINetworkAndForYouIntegrationPG17(t *testing.T) {
 			t.Fatalf("server must not send a hardcoded-language body: %v", d)
 		}
 	}
+
+	welcome("machine connected", false)
+	exec(`UPDATE machines SET retired_at = now() WHERE id = $1`, machineID)
+	welcome("machine removed, nothing written", true)
+	webID := one(`INSERT INTO machines (owner_user_id, name, kind, is_interface) SELECT id, 'web-a', 'application', true FROM users WHERE login = 'operator' RETURNING id`)
+	humanAgent := one(`INSERT INTO agents (machine_id, agent_type, name, repo, user_id) SELECT $1, 'human', 'operator-a', '', id FROM users WHERE login = 'operator' RETURNING id`, webID)
+	exec(`INSERT INTO messages (thread_id, owner_user_id, kind, author_agent, content) SELECT $1, owner_user_id, 'message', $2, 'hello' FROM threads WHERE id = $1`, threadID, humanAgent)
+	welcome("first message written", false)
 }

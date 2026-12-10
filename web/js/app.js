@@ -1093,8 +1093,8 @@ function showApp(user, ready) {
 
 // A newcomer without a machine (hence without a session: a session lives on one's own
 // A newcomer without a machine sees neither the machine-only tabs (Consumption, Sessions,
-// Machines, Subscriptions) nor "Auto handoff", while keeping Network visible for shared
-// team threads; machine tabs appear at their first machine (reread every minute).
+// Subscriptions) nor "Auto handoff", while keeping Machines (where to connect one) and
+// Network (shared team threads) visible; machine tabs appear at their first machine (reread every minute).
 // `/api/v3/machines` only returns the user's machines. By default everything is shown: a read
 // failure removes nothing (the existing user's view does not change).
 function followMachines() {

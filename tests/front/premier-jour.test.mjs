@@ -1,4 +1,4 @@
-// without a machine, the machine-only tabs hide while Network remains visible.
+// without a machine, the machine-only tabs hide while Machines and Network remain visible.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -15,7 +15,7 @@ test('unreadable response: returns false so nothing is hidden', () => {
   assert.equal(noMachine(null), false);
   assert.equal(noMachine({}), false);
 });
-test('without-machine CSS keeps Network tab visible and hides machine-only tabs', () => {
+test('without-machine CSS keeps the Network and Machines tabs visible and hides machine-only tabs', () => {
   const css = readFileSync(
     fileURLToPath(new URL('../../web/agora.css', import.meta.url)),
     'utf8',
@@ -25,6 +25,7 @@ test('without-machine CSS keeps Network tab visible and hides machine-only tabs'
   assert.doesNotMatch(blockMatch[1], /data-view="reseau"/);
   assert.match(blockMatch[1], /data-view="consommation"/);
   assert.match(blockMatch[1], /data-view="sessions"/);
-  assert.match(blockMatch[1], /data-view="postes"/);
+  assert.doesNotMatch(blockMatch[1], /data-view="postes"/);
+  assert.doesNotMatch(css, /#app\.without-machine[^{,]*data-view="postes"/, 'nor the phone menu');
   assert.match(blockMatch[1], /data-view="abonnements"/);
 });

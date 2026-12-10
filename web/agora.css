@@ -1501,10 +1501,6 @@ table.presence { width: 100%; border-collapse: collapse; font-size: 13.5px; }
   border: 1px solid rgba(var(--accent-rgb),.45); border-radius: 8px; padding: 0 5px;
   max-width: 18ch; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .pp-note-guest { margin: 4px 0; font-size: 12.5px; }
-.pt-startup { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 640px; margin: 0 auto;
-  flex: none; height: max-content; align-self: center; }
-.pt-startup-l { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
-.pt-startup-l span { flex: 1 1 16em; }
 /* the 1-1 thread between liaisons, filed under the thread of its
    announcement. */
 .thread-item.under { margin-left: 14px; }
@@ -4462,6 +4458,12 @@ button.link {
    narrower phone screen sees no change. */
 .pt-main { width: 100%; max-width: 880px; margin-inline: auto; }
 .pt-bottom { margin-top: 22px; }
+/* the welcome of someone who arrives (for-you.js, `welcomeCard`). */
+.pt-welcome { padding: 18px 20px; margin: 0 0 22px; }
+.pt-welcome h2 { font-size: 15px; font-weight: 600; margin: 0 0 8px; }
+.pt-welcome p { font-size: 14.5px; margin: 0; }
+.pt-welcome p + p { margin-top: 6px; }
+.pt-welcome a { color: var(--text); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 /* Consistent executive header: stacked title + subtitle on the left, live timestamp
    on the right, bottom hairline — identical geometry whether empty or carrying cards. */
 .pt-hero {
@@ -4762,6 +4764,8 @@ button.link {
   .pt-sides .card { border-left: 3px solid var(--warn); border-radius: 8px; }
   .pt-hero { flex-direction: column-reverse; align-items: flex-start; }
   .pt-hero-t { flex-direction: column; align-items: flex-start; gap: 4px; }
+  /* the welcome right under the title, in place of the empty zone. */
+  .pt-main.welcomed .pt-hero-t { flex: none; }
   .pt-copts, .pt-copts:has(> :only-child), .pt-copts:has(> :nth-child(2):last-child) { grid-template-columns: minmax(0, 1fr); }
   .pt-ctitle { font-size: 20px; }
   .pt-actions { justify-content: space-between; padding: 2px 4px; gap: 10px; }
@@ -8826,11 +8830,11 @@ a.docs-g-t:hover { color: var(--accent-2); }
 #thread-main .thread-col.without-agent .msg-dlv:not(.delivered):not(.lu) { display: none; }
 
 /* Without a machine (app.js, `readMachines`), hide the machine-only tabs
-   (Consumption, Sessions, Machines, Subscriptions), "Auto handoff", and an empty
-   activity pill; keep Network visible so collaborators in shared team threads can
+   (Consumption, Sessions, Subscriptions), "Auto handoff", and an empty
+   activity pill; keep Machines visible, where to connect one, and Network so collaborators in shared team threads can
    use the 3D Network view and see live agent activity. */
-#app.without-machine .top .nav .tab:is([data-view="consommation"], [data-view="sessions"], [data-view="postes"], [data-view="abonnements"]),
-#app.without-machine .more-pop .more-item:is([data-view="consommation"], [data-view="postes"], [data-view="abonnements"]),
+#app.without-machine .top .nav .tab:is([data-view="consommation"], [data-view="sessions"], [data-view="abonnements"]),
+#app.without-machine .more-pop .more-item:is([data-view="consommation"], [data-view="abonnements"]),
 #app.without-machine #releve-auto,
 #app.without-machine #activite.inconnue,
 #app.without-machine .act-all { display: none; }

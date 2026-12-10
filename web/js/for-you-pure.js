@@ -452,7 +452,7 @@ export function forYouParts(d, done) {
   return {
     haut: JSON.stringify([openOnes, x.compactions || [], alerts, x.join_requests || [],
       x.new_logins || [], !!x.short_code, x.enrollments || [], x.abandoned_handoffs || [],
-      x.factor_changes || [],
+      x.factor_changes || [], !!x.welcome,
       (x.decks || []).map((d) => [d.id, d.to_review]),
       (x.permissions || []).map(permissionSignature),
       (x.disconnections || []).map((d) => [d.id, d.body, d.reason]),

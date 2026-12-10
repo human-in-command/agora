@@ -147,6 +147,23 @@ func (r *UIRepo) GetForYou(ctx context.Context, userID int64, platformAdmin bool
 		Drifts:             make([]ports.UIProjectDrift, 0),
 	}
 
+	// The welcome stays until the user has connected a machine, or written in a thread
+	// (a message, or the answer to a question).
+	if err := r.q(ctx).QueryRow(ctx, `
+		SELECT NOT EXISTS (
+		         SELECT 1 FROM machines
+		         WHERE owner_user_id = $1 AND kind = 'machine' AND retired_at IS NULL
+		           AND NOT is_operator AND NOT is_interface)
+		   AND NOT EXISTS (
+		         SELECT 1 FROM agents a JOIN messages m ON m.author_agent = a.id
+		         WHERE a.user_id = $1)
+		   AND NOT EXISTS (
+		         SELECT 1 FROM agents a JOIN request_statuses rs ON rs.agent_id = a.id
+		         WHERE a.user_id = $1 AND rs.done_at IS NOT NULL)
+	`, userID).Scan(&out.Welcome); err != nil {
+		return ports.UIForYouData{}, fmt.Errorf("query welcome: %w", err)
+	}
+
 	// 1. Open requests targeting the user's human agents in visible open threads.
 	reqRows, err := r.q(ctx).Query(ctx, `
 		SELECT DISTINCT ON (m.id)

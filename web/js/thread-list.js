@@ -13,7 +13,7 @@ import { threadDiamond } from './network.js';
 import { sectionHeader, unreadThread, iTakePart, waitingLine, loadThread, jumpToMessage, scopePill, pin,
   foldedSection } from './thread.js';
 import { anchorFromHash } from './anchor-pure.js';
-import { startupCard, openNewThread } from './participants.js';
+import { openNewThread } from './participants.js';
 import { accessLabel, accessTooltip } from './access-pure.js';
 import { isHidden, fileUnderAnnouncement } from './one-to-one-thread-pure.js';
 import { classifyThreads, brandOf } from './thread-sections-pure.js';
@@ -139,9 +139,8 @@ export function openThread(inLaView = false) {
   const main = $('#thread-main');
   delete main.dataset.tid;
   main.classList.remove('chargement');
-  // Without any thread to choose, something to get started.
-  clear(main).appendChild(!first && threadFilter === 'ouverts' && scopeFilter === 'tous' ? startupCard()
-    : h('div', { class: 'empty threads-guest', text: tp('threads.choose') }));
+  clear(main).appendChild(h('div', { class: 'empty threads-guest',
+    text: tp(!first && threadFilter === 'ouverts' && scopeFilter === 'tous' ? 'pt.no_thread' : 'threads.choose') }));
 }
 
 /**

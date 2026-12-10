@@ -16,7 +16,7 @@ import { PROGRESS_CHECK, placePresets } from './shortcuts-pure.js';
 import { threadDraft, sectionHeader, unreadThread, keepThread, waitingLine, markRead, newPill, pin,
   foldedSection, tracked } from './thread.js';
 import { classifyThreads } from './thread-sections-pure.js';
-import { startupCard, gauge, openNewThread } from './participants.js';
+import { gauge, openNewThread } from './participants.js';
 import { contextAlerts, displayName, ALERT_THRESHOLD } from './sessions-pure.js';
 import { previewDepartureEl, refNodes, refPlainText, rememberRefs, renderText } from './messages.js';
 import { departureOf } from './departure-pure.js';
@@ -386,6 +386,8 @@ export async function refreshForYou(navigation, opts, ready) {
     gateway_proposals: data.gateway_proposals || [],
     // Unapproved repositories detected on owned machines or refused on spawn.
     unapproved_repositories: data.unapproved_repositories || [],
+    // The welcome of someone who has neither connected a machine nor written yet.
+    welcome: !!data.welcome,
     code_to_set: data.code_to_set || '' };
   ptReadAt = new Date();
   ptStale = false;
@@ -713,7 +715,7 @@ function renderForYou(navigation) {
   const nur = unapprovedRepos.length;
   const alerts = contextAlerts(data.context_sessions);
 
-  const main = h('div', { class: 'pt-main' });
+  const main = h('div', { class: 'pt-main' + (data.welcome ? ' welcomed' : '') });
   const bottom = h('div', { class: 'pt-bottom' });
   el.appendChild(h('div', { class: 'pt-layout' + (nq ? ' with-q' : '') }, main, bottom));
 
@@ -727,6 +729,7 @@ function renderForYou(navigation) {
       ptErr ? null : h('span', { class: 'pt-empty-point', 'aria-hidden': 'true' }),
       ptErr ? t('pt.refresh_failed')
         : t('pt.up_to_date', { heure: fmtHM.format(ptReadAt || new Date()) }))));
+  if (data.welcome) main.appendChild(welcomeCard());
   main.appendChild(h('div', { class: 'pt-erreur' }, ptErr ? errorBox(ptErr) : null));
 
   // The pill row: "Next up" and "Later" drawn with the pile (drawStack), alerts after
@@ -835,6 +838,20 @@ function writeLater(ids) {
 }
 
 /**
+ * The welcome of someone who arrives: where their threads show up, where to connect their
+ * agents. The server decides (`welcome`): it stays until they have written in a thread or
+ * connected a machine.
+ */
+function welcomeCard() {
+  const [before, after] = tp('welcome.machines', { machines: '\n' }).split('\n');
+  return h('section', { class: 'card pt-welcome', 'aria-labelledby': 'pt-welcome-t' },
+    h('h2', { id: 'pt-welcome-t', text: tp('welcome.title') }),
+    h('p', { text: tp('welcome.threads') }),
+    h('p', null, before, h('a', { href: '/machines', text: tp('nav.postes'),
+      onclick: (e) => { e.preventDefault(); navigate('/machines'); } }), after));
+}
+
+/**
  * Threads under the decisions; "Your threads" is only a section title now, with its count:
  * the former header folded the whole list in one click and left an empty screen. Groups
  * (Pinned, My threads, Waiting, Background, Quiet) keep their own folding; the former
@@ -855,7 +872,6 @@ function ptThreadsReplies(bottom, data) {
   const cards = threadsCards(data.threads);
   if (!data.threads.length) {
     bottom.appendChild(h('div', { class: 'empty', text: tp('pt.no_thread') }));
-    bottom.appendChild(startupCard());
     return;
   }
   // the same arrangement as the thread column (classerFils): a thread followed without
