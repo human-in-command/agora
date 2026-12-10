@@ -41,13 +41,19 @@ export const G5 = {
                        // size
   ecartFils: 12,       // air between two floor threads
   plaque: 8,           // font size of the name on the repository plate (scene units)
-  coeur: 70,           // radius left free at the center of the crown, around the human
+  margeCercle: 16,     // from the islands to the circle around them
+  margeQuartier: 14,   // from that circle to the team quarters
+  margePersonne: 14,   // around the circle of a person, in their quarter
+  rayonPersonne: 44,   // circle of a person without agents
+  rayonAgent: 9,       // and more for each of their agents
+  margeOrganisation: 22, // from the quarters to the circle of the organization
+  margeInvites: 46,    // from the last circle to the guests
   hautHumain: 164,     // height of the human, in the center, at the guests' level: the floor
                        // of their threads (130) + dessusInvite
   dessusInvite: 34,    // a guest floats this far above their thread
   rayonHumain: 22,     // the human and their halo, not to be hidden
   masque: 0.8,         // share of the tallest column of an island that must not hide the
-                       // island behind
+                       // human
   budgetEchanges: 1e7, // at most this many line pairs compared by place swaps
                        // (`refineIslands`)
 };
@@ -187,7 +193,7 @@ function organicIslandRadius(island, islandMemory, r, hasAdded = false) {
   let rReq = Math.max(r.rayonMin, Math.hypot(rsHw, 8), edge + 6, maxDist + edge + 4);
   rReq = Math.ceil(rReq / 3) * 3;
   if (islandMemory && islandMemory.R) {
-    if (rReq > islandMemory.R) return rReq;
+    if (rReq > islandMemory.R) return hasAdded ? rReq : islandMemory.R;   // nobody came: nothing to make room for
     if (islandMemory.R - rReq <= 36) return islandMemory.R;
   }
   return rReq;
@@ -197,81 +203,50 @@ function organicIslandRadius(island, islandMemory, r, hasAdded = false) {
  * places a new island in the existing crown without moving the anchored ones, as close as
  * possible to its partner repositories if any.
  */
-function insertOrganicIsland(island, placed, sharing, r) {
+function insertOrganicIsland(island, placed, sharing, r, lent = new Map()) {
   if (!placed.length) {
-    island.x = 0; island.z = -(r.coeur + island.R);
+    island.x = 0; island.z = 0;
     return;
   }
-  const el = r.elevation * Math.PI / 180, sE = Math.sin(el), cEnd = Math.cos(el);
-  const hRef = columnHead(65, r).y + columnHead(65, r).ts * 0.6;
   const fmt = r.format || 16 / 9;
   const kEll = Math.min(2.4, Math.max(1, fmt * 0.75));
-  const rAvg = placed.reduce((a, p) => a + Math.hypot(p.x, p.z), 0) / placed.length;
+  const unit = unitOf(extentOf(placed));
+  island.H = islandHeight(island, r);
   const partners = placed
     .map((p) => ({ p, w: (sharing.get(`${island.repo}|${p.repo}`) || 0) + (sharing.get(`${p.repo}|${island.repo}`) || 0) }))
     .filter((x) => x.w > 0);
 
-  const free = (xa, za) => {
-    if (Math.hypot(xa, za) - island.R < r.coeur) return false;
-    if (za > 0 && Math.abs(xa) < island.R + r.rayonHumain
-      && (za - island.R) * sE - hRef * r.masque * cEnd < -r.hautHumain * cEnd + r.rayonHumain) return false;
-    for (const b of placed) {
-      if (Math.hypot(xa - b.x, za - b.z) < island.R + b.R + r.ecartIles) return false;
-      if (Math.abs(xa - b.x) >= (island.R + b.R) * 0.85) continue;
-      const zav = za > b.z ? za : b.z, rBefore = za > b.z ? island.R : b.R;
-      const zfo = za > b.z ? b.z : za, rFo = za > b.z ? b.R : island.R;
-      if ((zav - rBefore) * sE - hRef * r.masque * cEnd < (zfo + rFo) * sE) return false;
-    }
-    return true;
+  const free = (x, z) => {
+    const a = { repo: island.repo, m: island.m, x, z, R: island.R };
+    return !hidesHuman(x, z, island.R, island.H, r) && placed.every((b) => clearOf(a, b, unit, r));
   };
 
+  // one that straddles the circle stands across it, where `lentPlan` will put it
+  const standing = placed.filter((p) => !p.ghost && !lent.has(p.repo));
+  const from = lent.has(island.repo) ? straddle(extentOf(standing), island.R, lent.get(island.repo), r) : 0;
   let best = null, bestScore = Infinity;
   const N = 144;
   for (let i = 0; i < N; i++) {
     const a = -Math.PI / 2 - (i / N) * Math.PI * 2;
     let ux = kEll * Math.cos(a), uz = Math.sin(a);
     const ul = Math.hypot(ux, uz) || 1; ux /= ul; uz /= ul;
-    let rho = Math.max(r.coeur + island.R, rAvg * 0.7);
+    let rho = from;
     while (rho < 6000 && !free(ux * rho, uz * rho)) rho += 8;
     const cx = ux * rho, cz = uz * rho;
-    let score;
+    let score = rho;
     if (partners.length) {
       const distFrom = partners.reduce((s, { p, w }) => s + w * Math.hypot(cx - p.x, cz - p.z), 0)
         / partners.reduce((s, { w }) => s + w, 0);
-      score = distFrom + rho * 0.35;
-    } else {
-      const nearest = Math.min(...placed.map((p) => Math.hypot(cx - p.x, cz - p.z) - p.R - island.R));
-      score = rho - Math.min(nearest, 80) * 0.25;
+      score = distFrom * 0.35 + rho * (from ? 10 : 1);   // near its partners, but never at the price of a wide crown
     }
     if (score < bestScore) { bestScore = score; best = { x: cx, z: cz }; }
   }
   island.x = best.x; island.z = best.z;
 }
-
-/**
- * only pushes apart the island pairs that really collide after the radius `R` of an existing
- * island grew (no drift at rest).
- */
 function separateIslandCollisions(O, r) {
-  const keyStroke = () => {
-    for (let i = 0; i < O.length; i++) {
-      if (Math.hypot(O[i].x, O[i].z) - O[i].R < r.coeur - 1e-6) return true;
-      for (let j = i + 1; j < O.length; j++) {
-        if (Math.hypot(O[i].x - O[j].x, O[i].z - O[j].z) < O[i].R + O[j].R + r.ecartIles - 1e-6) return true;
-      }
-    }
-    return false;
-  };
-  if (!keyStroke()) return;
-  for (let k = 0; k < 120 && keyStroke(); k++) {
-    for (const island of O) {
-      const d = Math.hypot(island.x, island.z);
-      const min = r.coeur + island.R;
-      if (d < min) {
-        const ux = d > 1e-6 ? island.x / d : 0, uz = d > 1e-6 ? island.z / d : -1;
-        island.x = ux * min; island.z = uz * min;
-      }
-    }
+  const collide = (a, b) => Math.hypot(a.x - b.x, a.z - b.z) < a.R + b.R + r.ecartIles - 1e-6;
+  const any = () => O.some((a, i) => O.some((b, j) => j > i && collide(a, b)));
+  for (let k = 0; k < 120 && any(); k++) {
     for (let i = 0; i < O.length; i++) for (let j = i + 1; j < O.length; j++) {
       const a = O[i], b = O[j];
       let dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz);
@@ -597,79 +572,125 @@ function hidesHuman(x, z, R, height, r) {
     && (z - R) * Math.sin(el) - height * r.masque * Math.cos(el) < -r.hautHumain * Math.cos(el) + r.rayonHumain;
 }
 
-/** Seen from the camera, does one of the islands `{x, z, R, H}` hide the other's foot? */
-function hidesIsland(a, b, r) {
-  if (Math.abs(a.x - b.x) >= (a.R + b.R) * 0.85) return false;   // side by side on screen
-  const el = r.elevation * Math.PI / 180;
+/** Half the width of the name of an island, as much as its columns keep clear of it. */
+function nameHalf(island, r) { return Math.min(30, plateWidth(island.repo, r) / 2); }
+
+/** Seen from the camera, does a column of the front island stand before the name of the other? */
+function coversName(a, b, r) {
   const [front, back] = a.z > b.z ? [a, b] : [b, a];
-  return (front.z - front.R) * Math.sin(el) - front.H * r.masque * Math.cos(el) < (back.z + back.R) * Math.sin(el);
+  const el = r.elevation * Math.PI / 180, reach = Math.cos(el) / Math.sin(el);
+  const z = back.z + back.R, half = nameHalf(back, r) + r.rayonColonne;   // the name is on the edge facing the camera
+  return front.m.some((n) => {
+    const zc = front.z + n.lz;
+    return zc > z && Math.abs(front.x + n.lx - back.x) < half
+      && zc - reach * columnHeight(Math.max(35, n.pct || 0), r) < z;
+  });
 }
 
+/** Would the names of two islands touch on screen? `unit`: scene units per pixel. */
+function namesTouch(a, b, unit, r) {
+  const sE = Math.sin(r.elevation * Math.PI / 180), h = Math.max(r.plaque * 1.3, 26 * unit);   // far away, a name keeps a size in pixels
+  const half = (i) => (String(i.repo).length * 0.6 + 2.2) * h / 1.3 / 2;
+  return Math.abs(a.z + a.R - b.z - b.R) * sE < h && Math.abs(a.x - b.x) < half(a) + half(b);
+}
+
+/** Scene units per pixel once the view frames a crown of radius `C` and the circles around it. */
+const unitOf = (C) => (C + 150) / 530;
+
+/** The radius of the crown: from the human to the far edge of the islands. */
+function extentOf(O) { return Math.max(0, ...O.map((i) => Math.hypot(i.x, i.z) + i.R)); }
+
 /**
- * The crown: islands around the human, on a ground ellipse, in the order of `islandOrder`
- * (neighbors if they share threads), the first at the back, in the middle. Each island takes
- * an arc proportional to its width. For each ellipse proportion, the smallest size where
- * everything fits:
- * - two islands do not touch, none encroaches on the center (`coeur`);
- * - seen from the camera, a front island does not hide the foot of a back island (its
- *   tallest column, shortened by elevation, stops before the other's edge), nor the human;
- * then the proportion whose scene, on screen, best fills the panel (`format`). Sets `x`,
- * `z`.
+ * Do two islands keep their distance, and does each leave the name of the other readable?
  */
-export function arrangeRing(O, r = G5) {
+function clearOf(a, b, unit, r) {
+  const dx = a.x - b.x, dz = a.z - b.z, min = a.R + b.R + r.ecartIles;
+  return dx * dx + dz * dz >= min * min && !namesTouch(a, b, unit, r) && !coversName(a, b, r);
+}
+
+/** The distance from the human to an island that straddles a crown of radius `C` (`lentPlan`). */
+function straddle(C, R, share, r) { return C + r.margeCercle + r.margeQuartier + (2 * share - 1) * R; }
+
+/**
+ * The crown: the smallest circle around the human that holds every island, also under them.
+ * Alone, an island lies under the human. Two islands keep `ecartIles` between them, none
+ * hides the human nor the name of another. `lent`: repository -> share of its agents lent to
+ * a team; such an island straddles the circle, where `lentPlan` puts it. Sets `x`, `z`.
+ *
+ * The radius grows by coarse steps until everything fits, then is refined: each radius that
+ * is too small costs a whole search.
+ */
+export function packCrown(O, r = G5, lent = new Map()) {
   if (!O.length) return;
-  const el = r.elevation * Math.PI / 180, sE = Math.sin(el), cEnd = Math.cos(el);
   for (const island of O) island.H = islandHeight(island, r);
-  if (O.length === 1) { O[0].x = 0; O[0].z = -(r.coeur + O[0].R); return; }
-  const fmt = r.format || 16 / 9;
-  const w = O.map((island) => 2 * island.R + r.ecartIles), sw = w.reduce((x, y) => x + y, 0);
-  // the middle of each island's arc, as a share of the turn (the first centered on 0)
-  const shares = [];
-  let acc = -w[0] / 2;
-  for (const wi of w) { shares.push(((acc + wi / 2) / sw + 1) % 1); acc += wi; }
-  // the ellipse of half-axes k and 1, walked from the back (0, -1)
-  const unit = (k) => {
-    const N = 720, pts = [], L = [0];
-    for (let i = 0; i <= N; i++) {
-      const t = -Math.PI / 2 - i / N * 2 * Math.PI;
-      pts.push([k * Math.cos(t), Math.sin(t)]);
-      if (i) L.push(L[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  const home = O.filter((i) => !lent.has(i.repo)), away = O.filter((i) => lent.has(i.repo));
+  const TURN = 64, RING = 8;
+  const cos = [], sin = [];
+  for (let i = 0; i < TURN; i++) { cos.push(Math.cos(i / TURN * Math.PI * 2)); sin.push(Math.sin(i / TURN * Math.PI * 2)); }
+  let unit = 1;
+  // the distances first, all of them: cheap, they refuse most places
+  const fits = (a, set) => {
+    for (let i = set.length - 1; i >= 0; i--) {
+      const b = set[i], dx = a.x - b.x, dz = a.z - b.z, min = a.R + b.R + r.ecartIles;
+      if (dx * dx + dz * dz < min * min) return false;
     }
-    return shares.map((q) => {
-      const target = q * L[N];
-      let j = 0;
-      while (j < N && L[j + 1] < target) j++;
-      return pts[j];
-    });
+    if (hidesHuman(a.x, a.z, a.R, a.H, r)) return false;
+    for (const b of set) if (!clearOf(a, b, unit, r)) return false;
+    return true;
   };
-  const holds = (P, s) => {
-    for (let i = 0; i < O.length; i++) {
-      const a = O[i], xa = P[i][0] * s, za = P[i][1] * s;
-      if (Math.hypot(xa, za) - a.R < r.coeur) return false;
-      // the human, in the center: a front island does not hide them
-      if (hidesHuman(xa, za, a.R, a.H, r)) return false;
-      for (let j = i + 1; j < O.length; j++) {
-        const b = O[j], xb = P[j][0] * s, zb = P[j][1] * s;
-        if (Math.hypot(xa - xb, za - zb) < a.R + b.R + r.ecartIles) return false;
-        if (hidesIsland({ x: xa, z: za, R: a.R, H: a.H }, { x: xb, z: zb, R: b.R, H: b.H }, r)) return false;
+  const attempt = (C, order, wall, turn) => {
+    const set = [];
+    for (const [k, island] of away.entries()) {
+      const D = straddle(C, island.R, lent.get(island.repo), r);
+      let done = false;
+      for (let i = 0; i < TURN && !done; i++) {
+        const t = (turn + (k + i) * 7) % TURN;
+        island.x = cos[t] * D; island.z = sin[t] * D;
+        done = fits(island, set);
       }
+      if (!done) return false;
+      set.push(island);
+    }
+    for (const island of order) {
+      const max = C - island.R;
+      if (max < 0) return false;
+      const n = Math.max(1, Math.ceil(max / RING));
+      let done = false;
+      for (let k = 0; k <= n && !done; k++) {
+        const ring = wall ? n - k : k, rho = ring / n * max;
+        // near the center, 64 places would be a few units apart
+        const step = ring === 0 ? TURN : ring < 3 ? 4 : ring < 6 ? 2 : 1;
+        for (let i = 0; i < TURN && !done; i += step) {
+          island.x = cos[i] * rho; island.z = sin[i] * rho;
+          done = fits(island, set);
+        }
+      }
+      if (!done) return false;
+      set.push(island);
     }
     return true;
   };
-  let better = null;
-  for (let k = 1; k <= 3.001; k += 0.1) {
-    const P = unit(k);
-    let s = 20;
-    while (s < 6000 && !holds(P, s)) s *= 1.015;
-    // the on-screen footprint, in scene units: in width the islands; in height, from the
-    // foot of front islands to the threads above back islands
-    const larg = Math.max(...O.map((island, i) => P[i][0] * s + island.R)) - Math.min(...O.map((island, i) => P[i][0] * s - island.R));
-    const bottom = Math.max(...O.map((island, i) => (P[i][1] * s + island.R) * sE));
-    const top = Math.min(...O.map((island, i) => P[i][1] * s * sE - Math.max(island.H, r.etage) * cEnd));
-    const size = Math.max(larg / fmt, bottom - top);
-    if (!better || size < better.taille - 1e-9) better = { taille: size, P, s };
+  const bySize = [...home].sort((a, b) => b.R - a.R || cmp(a.repo, b.repo));
+  const orders = home.length > 1 ? [bySize, home] : [bySize];
+  const turns = away.length ? [0, 32, 16, 48] : [0];
+  const holds = (C) => {
+    unit = unitOf(C);
+    for (const turn of turns) for (const order of orders) for (const wall of [false, true]) {
+      if (attempt(C, order, wall, turn)) return O.map((i) => ({ x: i.x, z: i.z }));
+    }
+    return null;
+  };
+  const all = home.length ? home : O;
+  // no packing of discs fills more than nine tenths of a circle
+  let low = Math.max(...all.map((i) => i.R), home.length > 1 ? Math.sqrt(home.reduce((x, i) => x + i.R * i.R, 0) / 0.9) : 0);
+  let high = low, places = holds(high);
+  while (!places && high < 6000) { low = high; high *= 1.08; places = holds(high); }
+  if (!places) return;
+  for (let k = 0; k < 3 && high > low; k++) {
+    const mid = (low + high) / 2, better = holds(mid);
+    if (better) { high = mid; places = better; } else low = mid;
   }
-  O.forEach((island, i) => { island.x = better.P[i][0] * better.s; island.z = better.P[i][1] * better.s; });
+  O.forEach((island, i) => { island.x = places[i].x; island.z = places[i].z; });
 }
 
 /**
@@ -709,19 +730,15 @@ export function setGuests(guests, posFrom, posH, nHumans, r = G5) {
 }
 
 /**
- * Organic decay, the counterpart of the growth: nothing moves until an island has kept the
- * same sessions for `calmMs`; it then shrinks over `glideMs` only if its disc exceeds what it
- * needs by the ratio `slack` and by more than `minGain` (a handoff or a lone departure does
- * not stir the scene). An emptied island stays, pale (`ghostFade`), then fades out.
+ * The glide: an island that gains or loses sessions, a repository that arrives or leaves, and
+ * the circles around them reach their new place together in `ms`. A lost session shrinks its
+ * island at once if that gains `minGain`; an emptied island fades where it was.
  */
-export const DECAY = {
-  calmMs: 120000,
-  glideMs: 20000,
-  slack: 1.3,
-  minGain: 36,
-  ghostFade: 0.35,
+export const GLIDE = {
+  ms: 2000,
+  minGain: 6,
   step: 1.5,           // scene units per pass when pulling places inwards
-  ringStep: 0.004,     // share of its distance to the center an island gives up per pass
+  ringStep: 0.01,      // share of its distance to the center an island gives up per pass
 };
 
 function membership(island) { return island.m.map((n) => n.id).sort().join(' '); }
@@ -740,8 +757,8 @@ function regroup(island, r) {
     moved = false;
     for (const p of [...pts].sort((a, b) => Math.hypot(b.lx, b.lz) - Math.hypot(a.lx, a.lz) || cmp(a.id, b.id))) {
       const d = Math.hypot(p.lx, p.lz);
-      if (d < DECAY.step) continue;
-      const x = p.lx * (1 - DECAY.step / d), z = p.lz * (1 - DECAY.step / d);
+      if (d < GLIDE.step) continue;
+      const x = p.lx * (1 - GLIDE.step / d), z = p.lz * (1 - GLIDE.step / d);
       const crowds = pts.some((q) => {
         if (q === p) return false;
         const next = Math.hypot(x - q.lx, z - q.lz);
@@ -757,122 +774,106 @@ function regroup(island, r) {
 }
 
 /**
- * Slides every island of the crown towards the center, as far as it can without touching
- * another, entering the center, or newly hiding the human or an island behind. All give up
- * the same share of their distance, so the oval of the crown keeps its shape until something
- * blocks. Sets `x`, `z` on the `{x, z, R, H}` given.
+ * Pulls the islands of a crown that stands towards the human, each along its own direction,
+ * until it would come too close to another, hide the human or cover a name that reads. Those
+ * of `lent` (repository -> share lent to a team) follow the circle they straddle.
  */
-function tightenRing(ring, r) {
-  for (let pass = 0, moved = true; moved && pass < 2000; pass++) {
+function tightenRing(ring, r, lent = new Map()) {
+  const home = ring.filter((a) => !lent.has(a.repo)), away = ring.filter((a) => lent.has(a.repo));
+  const may = (a, next, unit) => (hidesHuman(a.x, a.z, a.R, a.H, r) || !hidesHuman(next.x, next.z, a.R, a.H, r))
+    && ring.every((b) => {
+      if (b === a) return true;
+      const gap = Math.hypot(next.x - b.x, next.z - b.z);
+      if (gap < a.R + b.R + r.ecartIles && gap < Math.hypot(a.x - b.x, a.z - b.z)) return false;
+      return (coversName(a, b, r) || !coversName(next, b, r)) && (namesTouch(a, b, unit, r) || !namesTouch(next, b, unit, r));
+    });
+  const places = () => ring.map((a) => ({ x: a.x, z: a.z }));
+  let best = places(), bestC = Infinity, since = 0;
+  for (let pass = 0, moved = true; moved && pass < 800 && since < 30; pass++) {
     moved = false;
-    for (const a of ring) {
+    const C = extentOf(home.length ? home : ring), unit = unitOf(C);
+    if (C < bestC - 0.5) { bestC = C; best = places(); since = 0; } else since++;
+    const pull = (a, to) => {
       const d = Math.hypot(a.x, a.z);
-      if (d <= r.coeur + a.R + 0.5) continue;
-      const k = Math.max((r.coeur + a.R) / d, 1 - DECAY.ringStep);
-      const next = { x: a.x * k, z: a.z * k, R: a.R, H: a.H };
-      if (!hidesHuman(a.x, a.z, a.R, a.H, r) && hidesHuman(next.x, next.z, a.R, a.H, r)) continue;
-      const blocked = ring.some((b) => {
-        if (b === a) return false;
-        const gap = Math.hypot(next.x - b.x, next.z - b.z);
-        if (gap < a.R + b.R + r.ecartIles && gap < Math.hypot(a.x - b.x, a.z - b.z)) return true;
-        return !hidesIsland(a, b, r) && hidesIsland(next, b, r);
-      });
-      if (blocked) continue;
-      a.x = next.x; a.z = next.z; moved = true;
-    }
-  }
-}
-
-/** The islands whose disc is due to shrink (or to leave), calm or not yet. */
-function decayCandidates(O, r) {
-  const out = [];
-  for (const island of O) {
-    if (island.ghost) { out.push({ island, target: null }); continue; }
-    const target = regroup(island, r);
-    // what these sessions need: the disc of a fresh island, or the regrouped one if wider
-    const fresh = { repo: island.repo, m: island.m.map((n) => ({ ...n })) };
-    arrange(fresh, r);
-    const need = Math.max(fresh.R, target.R);
-    if (island.R >= need * DECAY.slack && island.R - target.R > DECAY.minGain) out.push({ island, target });
-  }
-  return out;
-}
-
-/** Where each island and session glides from and to, once the `due` islands have calmed. */
-function planDecay(O, due, now, r) {
-  const from = { islands: new Map(), sessions: new Map() };
-  const to = { islands: new Map(), sessions: new Map() };
-  const dueByRepo = new Map(due.map((c) => [c.island.repo, c.target]));
-  const ring = [];
-  for (const island of O) {
-    const isDue = dueByRepo.has(island.repo), target = dueByRepo.get(island.repo);
-    const fade = island.ghost ? DECAY.ghostFade : 1;
-    from.islands.set(island.repo, { x: island.x, z: island.z, R: island.R, fade });
-    if (island.ghost && isDue) {   // leaves: fades where it is, and frees its arc at once
-      to.islands.set(island.repo, { x: island.x, z: island.z, R: island.R, fade: 0 });
-      continue;
-    }
-    const R = target ? target.R : island.R;
-    if (target) {
-      for (const n of island.m) {
-        from.sessions.set(n.id, { lx: n.lx, lz: n.lz });
-        to.sessions.set(n.id, target.places.get(n.id));
+      if (d - to < 0.5) return;
+      // straight to the human, or around the island in the way, while that comes closer
+      const step = Math.min(d - to, Math.max(1, d * GLIDE.ringStep)), ux = -a.x / d, uz = -a.z / d;
+      for (const turn of to ? [0] : [0, 0.8, -0.8, 1.3, -1.3]) {
+        const c = Math.cos(turn), n = Math.sin(turn);
+        const next = { ...a, x: a.x + (ux * c - uz * n) * step, z: a.z + (ux * n + uz * c) * step };
+        if (Math.hypot(next.x, next.z) > d - step * 0.1 || !may(a, next, unit)) continue;
+        a.x = next.x; a.z = next.z; moved = true;
+        return;
       }
-    }
-    const end = { repo: island.repo, x: island.x, z: island.z, R, H: islandHeight(island, r), fade };
-    to.islands.set(island.repo, end);
-    ring.push(end);
+    };
+    // those that make the crown first; the others only to let them in
+    const reach = (a) => Math.hypot(a.x, a.z) + a.R;
+    for (const a of home) if (reach(a) > C - 4) pull(a, 0);
+    if (!moved) for (const a of home) pull(a, 0);
+    for (const a of away) pull(a, Math.max(0, straddle(C, a.R, lent.get(a.repo), r)));
   }
-  tightenRing(ring, r);
-  return { start: now, from, to };
+  // no island travels for nothing
+  ring.forEach((a, i) => Object.assign(a, best[i]));
 }
 
-/** Moves islands and sessions to their point of the glide at `now`; true once arrived. */
-function applyGlide(O, glide, now, glideMs) {
-  const t = glideMs > 0 ? Math.min(1, Math.max(0, (now - glide.start) / glideMs)) : 1;
+/**
+ * Shrinks an island that lost sessions to the disc of a fresh one, if that gains enough: its
+ * sessions close up just as much as that takes.
+ */
+function shrinkIsland(island, r) {
+  const fresh = { repo: island.repo, m: island.m.map((n) => ({ ...n })) };
+  arrange(fresh, r);
+  if (island.R - fresh.R < GLIDE.minGain) return;
+  const from = island.m.map((n) => ({ lx: n.lx, lz: n.lz })), { places } = regroup(island, r);
+  for (let t = 0.1; t < 1.05; t += 0.1) {
+    island.m.forEach((n, i) => {
+      const q = places.get(n.id);
+      n.lx = from[i].lx + (q.lx - from[i].lx) * t; n.lz = from[i].lz + (q.lz - from[i].lz) * t;
+    });
+    if (organicIslandRadius(island, null, r) <= fresh.R) break;
+  }
+  const R = Math.max(fresh.R, organicIslandRadius(island, null, r));
+  if (island.R - R >= GLIDE.minGain) island.R = R;
+  else island.m.forEach((n, i) => Object.assign(n, from[i]));
+}
+
+/** The places of a layout: what a glide leaves from, and where it goes. */
+function placesOf(O) {
+  return {
+    islands: new Map(O.map((i) => [i.repo, { x: i.x, z: i.z, R: i.R, fade: i.fade ?? 1 }])),
+    sessions: new Map(O.flatMap((i) => i.m.map((n) => [n.id, { lx: n.lx, lz: n.lz }]))),
+  };
+}
+
+/**
+ * The glide from `from` to `to`, or null if nothing moves (unless `always`). What is new is
+ * simply there.
+ */
+function planGlide(from, to, now, always) {
+  const moves = (a, b) => a && Object.keys(b).some((k) => Math.abs(a[k] - b[k]) > 0.01);
+  const any = [...to.islands].some(([repo, b]) => moves(from.islands.get(repo), b))
+    || [...to.sessions].some(([id, b]) => moves(from.sessions.get(id), b))
+    || Math.abs((from.circle ?? to.circle) - to.circle) > 0.01;
+  return any || always ? { start: now, from, to } : null;
+}
+
+/** Moves islands and sessions to their point of the glide; returns its progress, 0 to 1. */
+function applyGlide(O, glide, now, ms) {
+  const t = ms > 0 ? Math.min(1, Math.max(0, (now - glide.start) / ms)) : 1;
   const k = t * t * (3 - 2 * t);
   const mix = (a, b) => a + (b - a) * k;
   for (const island of O) {
     const a = glide.from.islands.get(island.repo), b = glide.to.islands.get(island.repo);
-    if (!a || !b) continue;
-    island.x = mix(a.x, b.x); island.z = mix(a.z, b.z); island.R = mix(a.R, b.R);
-    if (island.ghost) island.fade = mix(a.fade, b.fade);
     for (const n of island.m) {
-      const p = glide.from.sessions.get(n.id), q = glide.to.sessions.get(n.id);
-      if (p && q) { n.lx = mix(p.lx, q.lx); n.lz = mix(p.lz, q.lz); }
+      const q = glide.to.sessions.get(n.id), p = glide.from.sessions.get(n.id) || q;
+      if (q) { n.lx = mix(p.lx, q.lx); n.lz = mix(p.lz, q.lz); }
     }
+    if (!b) continue;
+    const c = a || b;
+    island.x = mix(c.x, b.x); island.z = mix(c.z, b.z); island.R = mix(c.R, b.R);
+    if (island.ghost) island.fade = mix(c.fade, b.fade);
   }
-  return t >= 1;
-}
-
-/**
- * The decay step of an organic layout, on islands already placed: starts, advances or ends
- * the glide. Returns the islands to keep and the state to remember.
- */
-function decayIslands(O, mem, now, glide, ringPending, changedAt, r) {
-  const glideMs = r.glideMs ?? DECAY.glideMs;
-  const calm = (island) => now - island.since >= DECAY.calmMs;
-  let next = null;
-  const wake = (at) => { if (at > now && (next === null || at < next)) next = at; };
-  if (!glide) {
-    const candidates = decayCandidates(O, r);
-    const due = candidates.filter((c) => calm(c.island));
-    for (const c of candidates) if (!calm(c.island)) wake(c.island.since + DECAY.calmMs);
-    const resume = ringPending && now - changedAt >= DECAY.calmMs;
-    if (due.length || resume) { glide = planDecay(O, due, now, r); ringPending = false; }
-    else if (ringPending) wake(changedAt + DECAY.calmMs);
-  }
-  let kept = O;
-  if (glide && applyGlide(O, glide, now, glideMs)) {
-    kept = O.filter((island) => !(island.ghost && island.fade <= 0));
-    for (const island of kept) {
-      if (glide.to.sessions.has(island.m[0] && island.m[0].id)) {
-        island.pas = footprint(50) * 2.2 + islandAir(island.m.length, r);
-      }
-    }
-    glide = null;
-  }
-  return { kept, glide, ringPending, next };
+  return k;
 }
 
 function normKey(raw) {
@@ -1125,9 +1126,10 @@ export function layoutB2Perimeter(myCircleR, sharing, extSessions = [], targets 
     if (k) extCountByOwner.set(k, (extCountByOwner.get(k) || 0) + 1);
   }
   const maxAgents = Math.max(0, ...extCountByOwner.values());
-  const satR = Math.max(82, 72 + Math.min(4, maxAgents) * 10);
-  const rIn = myCircleR + 28;
-  const baseOrbitR = Math.max(rIn + satR + 26, myCircleR * 1.55);
+  const r = { ...G5, ...((targets && targets.r) || {}) };
+  const satR = r.rayonPersonne + Math.min(6, maxAgents) * r.rayonAgent;
+  const rIn = myCircleR + r.margeQuartier;
+  const baseOrbitR = rIn + satR + r.margePersonne;
 
   const sectorGap = 0.24;
   const topGap = 0.30;
@@ -1233,10 +1235,12 @@ export function layoutB2Perimeter(myCircleR, sharing, extSessions = [], targets 
     }
   }
 
-  const rTier1 = needsTwoTiers ? rIn + satR + 26 : baseOrbitR;
+  const rTier1 = baseOrbitR;
   const rTier2 = needsTwoTiers ? rTier1 + satR * 2 + 20 : baseOrbitR;
-  const rOut = (needsTwoTiers ? rTier2 : baseOrbitR) + satR + 26;
-  const orgR = rOut + 46;
+  // nobody around: the last circle is mine
+  const alone = !teams.length && !standalonePeers.length && !(extSessions || []).length;
+  const rOut = alone ? myCircleR : (needsTwoTiers ? rTier2 : baseOrbitR) + satR + r.margePersonne;
+  const orgR = sharing && sharing.organization ? rOut + r.margeOrganisation : rOut;
 
   const placeArc = (peers, aStart, aEnd, teamId, standalone) => {
     const out = [];
@@ -1470,9 +1474,9 @@ export function makeRoomForBite(bite, others, gap = 24, passes = 10) {
  *  etage, etages: {humain, depot, entre}, b2?: { myCircleR, rIn, rOut, orgR, satR, quarters,
  *  satellites, organization } }
  *  (`etage`: the bottom floor)
- *  With a `memoire` and a clock (`settings.now`, in ms) islands also decay (see `DECAY`):
- *  the result then carries `decay: { gliding, next }` (`next`: when to lay out again), and an
- *  emptied island is listed with `n: 0` and its `fade`.
+ *  With a `memoire` and a clock (`settings.now`, in ms) what changes glides (see `GLIDE`): the
+ *  result then says `gliding` (lay out again soon) and `tightens` (sessions just left, the
+ *  scene closes up), and an emptied island is listed with `n: 0` and its `fade`.
  */
 export function layoutG5(entry, settings = G5) {
   const r = { ...G5, ...settings };
@@ -1517,9 +1521,24 @@ export function layoutG5(entry, settings = G5) {
     if (!byRepository.has(n.repo)) byRepository.set(n.repo, []);
     byRepository.get(n.repo).push(n);
   }
+  // repositories whose agents are lent to ONE team: their island straddles the circle
+  const lentShares = new Map(), lentTeams = new Map();
+  for (const ls of lentSessions) {
+    if (!lentTeams.has(ls.repo)) lentTeams.set(ls.repo, []);
+    lentTeams.get(ls.repo).push(ls.lentTeam);
+  }
+  for (const [repo, list] of lentTeams) {
+    const n = (byRepository.get(repo) || []).length;
+    if (n && new Set(list).size === 1) lentShares.set(repo, Math.min(0.5, Math.max(0.25, list.length / (n + list.length))));
+  }
+  // the circle around my islands; one that straddles it, or that fades away, does not push it
+  const circleOf = (islands) => {
+    const there = islands.filter((island) => !island.ghost), home = there.filter((island) => !lentShares.has(island.repo));
+    return Math.max(60, extentOf(home.length ? home : there)) + r.margeCercle;
+  };
   const ownOnes = ownThreads(b2Active ? threads.filter((f) => !f.shared) : threads);
   const now = Number.isFinite(r.now) ? r.now : null;
-  let O, glide = null, ringPending = false, changedAt = now, nextWake = null;
+  let O, glide = null, glided = 1, tightens = false;   // tightens: sessions just left
   if (mem && mem.iles.size > 0) {
     // organic mode: existing islands and sessions stay anchored
     const knownIslands = [], newIslands = [];
@@ -1536,38 +1555,47 @@ export function layoutG5(entry, settings = G5) {
       }
     }
     if (now !== null) {
-      // an emptied island holds its place, pale, until it has been calm long enough
+      // an emptied island fades where it was
       for (const [repo, islandMemory] of mem.iles) {
         if (byRepository.has(repo)) continue;
         knownIslands.push({ repo, m: [], x: islandMemory.x, z: islandMemory.z, R: islandMemory.R,
-          pas: islandMemory.pas, travail: 0, ghost: true, fade: DECAY.ghostFade });
+          pas: islandMemory.pas, travail: 0, ghost: true, fade: islandMemory.fade ?? 1 });
       }
     }
+    // who lost a session: a handoff, whose heir takes the place, loses none
+    const lost = new Set();
     let changed = newIslands.length > 0;
     for (const island of knownIslands) {
-      const previous = mem.iles.get(island.repo);
-      const same = previous.ids === membership(island);
-      island.since = same ? previous.since : now;
-      if (!same) changed = true;
+      const was = mem.iles.get(island.repo).ids;
+      if (was === membership(island)) continue;
+      changed = true;
+      const here = new Set(island.m.map((n) => n.id));
+      const heirs = island.m.filter((n) => !mem.sessions.has(n.id)
+        && (n.relais || []).some((code) => (mem.parCode && mem.parCode.get(code) || {}).repo === island.repo)).length;
+      if (was.split(' ').filter((id) => id && !here.has(id)).length > heirs) lost.add(island.repo);
     }
-    changedAt = changed ? now : (mem.changedAt ?? now);
-    ringPending = !!mem.ringPending;
     glide = now !== null ? mem.glide || null : null;
-    // someone arrives or leaves during a glide: it stops where it is, to resume once calm
-    if (glide && changed) { glide = null; ringPending = true; }
+    if (r.tighten && now !== null) changed = true;   // a layer changed: the crown may close up
+    if (glide && changed) {
+      // someone arrives or leaves meanwhile: a new glide, from where things are
+      for (const repo of glide.lost || []) lost.add(repo);
+      glide = null;
+    }
+    const closing = now !== null && (lost.size > 0 || !!r.tighten);
     const placed = [...knownIslands];
     newIslands.sort((a, b) => b.m.length - a.m.length || cmp(a.repo, b.repo));
     for (const island of newIslands) {
-      insertOrganicIsland(island, placed, sharing, r);
+      insertOrganicIsland(island, placed, sharing, r, lentShares);
       placed.push(island);
     }
     O = placed;
+    const standing = O.filter((island) => !island.ghost);
     const islandOf = new Map(O.map((island) => [island.repo, island]));
     for (const island of knownIslands) {
       if (glide || island.ghost) continue;
       const islandMemory = mem.iles.get(island.repo);
       arrangeSessionsOrganic(island, islandMemory, mem, threads, islandOf, r);
-      // with a clock, a disc only shrinks through the decay below
+      // with a clock, a disc only shrinks by losing a session
       if (now !== null) island.R = Math.max(island.R, islandMemory.R);
     }
     if (glide) {
@@ -1584,13 +1612,28 @@ export function layoutG5(entry, settings = G5) {
       });
     }
     if (newIslands.some((island) => island.m.length >= 2)) {
-      refineIslands(O, threads, (entry.humains || []).filter((x) => !x.invite && !x.teammate), r, new Set(newIslands));
+      refineIslands(standing, threads, (entry.humains || []).filter((x) => !x.invite && !x.teammate), r, new Set(newIslands));
     }
-    if (!glide) separateIslandCollisions(O, r);
-    if (now !== null) {
-      const step = decayIslands(O, mem, now, glide, ringPending, changedAt, r);
-      O = step.kept; glide = step.glide; ringPending = step.ringPending; nextWake = step.next;
+    if (!glide) {
+      if (now !== null) for (const island of standing) if (lost.has(island.repo)) shrinkIsland(island, r);
+      separateIslandCollisions(standing, r);
+      if (closing) {
+        for (const island of standing) island.H = islandHeight(island, r);
+        tightenRing(standing, r, lentShares);
+      }
+      tightens = closing;
+      if (now !== null && changed) {
+        for (const island of O) if (island.ghost) island.fade = 0;
+        const to = { ...placesOf(O), circle: circleOf(O) };
+        glide = planGlide({ islands: mem.iles, sessions: mem.sessions, circle: mem.circle, shown: mem.shown }, to, now,
+          lentShares.size > 0);   // what a straddling island pushes aside is only known once shown
+        if (glide) glide.lost = lost;
+      }
     }
+    if (glide) {
+      glided = applyGlide(O, glide, now, r.glideMs ?? GLIDE.ms);
+      if (glided >= 1) { O = standing; glide = null; }
+    } else if (now !== null) O = standing;
   } else {
     const islands = [];
     for (const [repo, m] of byRepository) {
@@ -1604,7 +1647,7 @@ export function layoutG5(entry, settings = G5) {
     // the crown around the human; it does not depend on which session takes which place:
     // once islands are placed, each arranges itself, its threads towards the human and other
     // islands drawn on their side
-    arrangeRing(O, r);
+    packCrown(O, r, lentShares);
     const islandOf = new Map(O.map((island) => [island.repo, island]));
     const xHumain = 0;   // the humans, side by side around x = 0
     for (const island of O) {
@@ -1645,10 +1688,9 @@ export function layoutG5(entry, settings = G5) {
 
   // Compute B2 perimeter (team quarters, satellite circles, outer org ring) when sharing is active.
   let b2 = null;
-  const myExtent = O.length
-    ? Math.max(...O.map((island) => Math.hypot(island.x, island.z) + island.R))
-    : r.coeur + r.rayonMin;
-  const myCircleR = Math.max(myExtent + 28, r.coeur + 72);
+  const circleEnd = glide ? glide.to.circle : circleOf(O);
+  const myCircleR = glide && Number.isFinite(glide.from.circle)
+    ? glide.from.circle + (circleEnd - glide.from.circle) * glided : circleEnd;
   const satByName = new Map();
   const satById = new Map();
   const quarterById = new Map();
@@ -1720,12 +1762,17 @@ export function layoutG5(entry, settings = G5) {
       if (Number.isFinite(mean)) peerAngles.set(pk, mean);
     }
     const teamAngles = new Map();
+    // the quarter of a team faces the island that straddles it
+    for (const [repo] of lentShares) {
+      const il = islandByRepo.get(repo), ang = il && localPointAngle({ x: il.x, z: il.z, repo });
+      if (Number.isFinite(ang)) teamRawAngles.set(lentTeams.get(repo)[0], [ang]);
+    }
     for (const [tid, list] of teamRawAngles) {
       const mean = circularMeanAngle(list);
       if (Number.isFinite(mean)) teamAngles.set(tid, mean);
     }
 
-    b2 = layoutB2Perimeter(myCircleR, entry.sharing, extSessions, { teamAngles, peerAngles });
+    b2 = layoutB2Perimeter(myCircleR, entry.sharing, extSessions, { teamAngles, peerAngles, r });
     for (const q of b2.quarters) quarterById.set(q.id, q);
     for (const sat of b2.satellites) {
       satByName.set(normKey(sat.name), sat);
@@ -1801,8 +1848,18 @@ export function layoutG5(entry, settings = G5) {
         place(n, plan.lent.x + plan.t.x * off, plan.lent.z + plan.t.z * off);
       });
       const others = displayIslands.filter((d) => d !== target && !d.ghost);
-      for (const d of makeRoomForBite({ x: target.x, z: target.z, R: target.R }, others)) {
+      for (const d of makeRoomForBite({ x: target.x, z: target.z, R: target.R }, others, r.ecartIles)) {
         for (const n of d.island.m) place(n, d.x + n.lx, d.z + n.lz);
+      }
+    }
+    // what a straddling island pushes aside glides too
+    if (glide && glide.from.shown) {
+      for (const d of displayIslands) {
+        const was = glide.from.shown.get(d.island.repo);
+        if (!was) continue;
+        const dx = (was.x - d.x) * (1 - glided), dz = (was.z - d.z) * (1 - glided);
+        d.x += dx; d.z += dz;
+        for (const n of [...d.island.m, ...(lentByRepo.get(d.island.repo) || [])]) place(n, n.x + dx, n.z + dz);
       }
     }
     unmatchedExt.forEach((s, i) => {
@@ -1902,7 +1959,7 @@ export function layoutG5(entry, settings = G5) {
     // External guests sit strictly OUTSIDE the outer organization dotted ring, oriented at
     // the circular barycenter of the repos/threads they participate in, with clean minimum
     // angular separation so multiple guests on the same repo never overlap.
-    const guestR = b2.orgR + 72;
+    const guestR = b2.orgR + r.margeInvites;
     const guestMinSep = Math.max(0.26, 2 * Math.asin(Math.min(0.5, 64 / guestR)));
     const threadById = new Map(threads.map((f) => [f.id, f]));
     const guestSlots = guests.map((g) => {
@@ -1935,7 +1992,7 @@ export function layoutG5(entry, settings = G5) {
     // view must stay readable from afar.
     // The direction comes from the sessions, not from the threads: those shift with their
     // size, so with each message. Sorted: the order of the read does not move anyone.
-    const guestR = myCircleR + 28;
+    const guestR = myCircleR + r.margeInvites;
     const guestMinSep = Math.max(0.26, 2 * Math.asin(Math.min(0.5, 64 / guestR)));
     const threadById = new Map(threads.map((f) => [f.id, f]));
     const guestSlots = [...guests].sort((a, b) => cmp(a.id, b.id)).map((g) => {
@@ -1971,8 +2028,8 @@ export function layoutG5(entry, settings = G5) {
   const memory = {
     format: r.format || 16 / 9,
     iles: new Map(O.map((island) => [island.repo, { x: island.x, z: island.z, R: island.R, pas: island.pas,
-      ids: membership(island), since: island.since ?? now }])),
-    glide, ringPending, changedAt,
+      ids: membership(island), fade: island.fade ?? 1 }])),
+    glide, circle: myCircleR, shown: new Map(displayIslands.map((d) => [d.island.repo, { x: d.x, z: d.z }])),
     sessions: new Map(sessions.map((n) => [n.id, { repo: n.repo, lx: n.lx, lz: n.lz }])),
     parCode: byCode,
   };
@@ -1980,7 +2037,7 @@ export function layoutG5(entry, settings = G5) {
     sessions: posS, fils: posFrom, humains: posH, regle: rule, etage: r.etage, etages: floors, memoire: memory,
     iles: displayIslands.map(({ island, x, z }) => ({ repo: island.repo, x, z, R: island.R, n: island.m.length, travail: island.travail,
       membres: island.m.map((n) => n.id), ...(island.ghost ? { fade: island.fade } : {}) })),
-    decay: { gliding: !!glide, next: nextWake },
+    gliding: !!glide, tightens,
     ...(b2 ? { b2 } : {}),
   };
 }

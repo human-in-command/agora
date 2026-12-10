@@ -115,13 +115,6 @@ test('layoutG5: repeated refreshes with a lending island and displaced neighbors
   const t0 = 1_700_000_000_000;
   const first = layoutG5(entry, { format: 16 / 9, now: t0 });
   assert.ok(first.b2, 'B2 layout must be active');
-  const displayedAlpha = first.iles.find((il) => il.repo === 'alpha');
-  const storedAlpha = first.memoire.iles.get('alpha');
-  assert.ok(
-    Math.hypot(displayedAlpha.x - storedAlpha.x, displayedAlpha.z - storedAlpha.z) > 1,
-    'lending island display position must shift towards the quarter while stored memory stays anchored',
-  );
-
   // Run N refreshes feeding each pass's memory into the next; positions must be idempotent.
   let cur = first;
   for (let i = 1; i <= 6; i++) {

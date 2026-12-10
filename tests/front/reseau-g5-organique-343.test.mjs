@@ -173,7 +173,6 @@ test('un nouveau dépôt s’insère dans la couronne près de son partenaire sa
   }
   // No overlap with the new island
   for (let i = 0; i < d1.iles.length; i++) {
-    assert.ok(Math.hypot(d1.iles[i].x, d1.iles[i].z) - d1.iles[i].R >= G5.coeur - 1e-6);
     for (let j = i + 1; j < d1.iles.length; j++) {
       const a = d1.iles[i], b = d1.iles[j];
       assert.ok(Math.hypot(a.x - b.x, a.z - b.z) >= a.R + b.R + G5.ecartIles - 1e-6, `${a.repo} / ${b.repo}`);
