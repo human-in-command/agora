@@ -112,6 +112,41 @@ func TestProjectsListShowCheckAndWhoHandles(t *testing.T) {
 	}
 }
 
+func TestProjectsEditRenames(t *testing.T) {
+	var sent *pyjson.Object
+	ops := testOps(t, func(method, path string, body any) (any, error) {
+		switch method + " " + path {
+		case "GET /api/v3/projects/by-name?name=tools%2Falpha":
+			return pyjson.O("id", int64(7), "display_name", "tools/alpha", "current_version", int64(2),
+				"sheet", pyjson.O("title", "Alpha", "mission", "Does things.")), nil
+		case "PUT /api/v3/projects/7/sheet":
+			sent = pyjson.Obj(body)
+			return pyjson.O("id", int64(7), "display_name", "tools/beta", "current_version", int64(3)), nil
+		}
+		t.Fatalf("unexpected call: %s %s", method, path)
+		return nil, nil
+	})
+	out, err := ops.projects(A{"operation": "edit", "target": "tools/alpha", "name": " tools/beta "}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sent == nil || sent.Get("display_name") != "tools/beta" || sent.Get("mission") != "Does things." {
+		t.Fatalf("unexpected body: %+v", sent)
+	}
+	if out.Text != "ok project #7 tools/beta · v3" {
+		t.Fatalf("unexpected output: %s", out.Text)
+	}
+	sent = nil
+	for _, a := range []A{
+		{"operation": "show", "target": "tools/alpha", "name": "x"},
+		{"operation": "edit", "target": "tools/alpha", "name": " "},
+	} {
+		if _, err := ops.projects(a, nil); err == nil || sent != nil {
+			t.Fatalf("%v must be refused before any call", a)
+		}
+	}
+}
+
 func TestProjectsGrammarReadWriteClassification(t *testing.T) {
 	g, err := grammar.Embedded()
 	if err != nil {

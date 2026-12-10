@@ -36,6 +36,18 @@ func TestOutcomeSeparatesRefusalsFromErrors(t *testing.T) {
 	}
 }
 
+func TestProjectsUsageTellsReadingFromEditing(t *testing.T) {
+	for op, want := range map[string]string{
+		"": "projects", "list": "projects", "a typed search": "projects",
+		"show": "projects-show", "voir": "projects-show", "Show": "projects-show",
+		"edit": "projects-edit", "describe": "projects-edit", "verify": "projects-edit",
+	} {
+		if got := projectsUsage(op); got != want {
+			t.Errorf("%q: %s, want %s", op, got, want)
+		}
+	}
+}
+
 func TestHandleCountsCommandsAndNothingTyped(t *testing.T) {
 	g, err := grammar.Embedded()
 	if err != nil {
@@ -48,19 +60,24 @@ func TestHandleCountsCommandsAndNothingTyped(t *testing.T) {
 			sent = append(sent, l...)
 			return nil
 		}}}
-	ask := func(command string) {
-		sv.Handle(map[string]any{"v": int64(g.Protocol), "command": command, "args": map[string]any{}}, 4242, true)
+	ask := func(command string, operation ...any) {
+		args := map[string]any{}
+		if len(operation) > 0 {
+			args["operation"] = operation[0]
+		}
+		sv.Handle(map[string]any{"v": int64(g.Protocol), "command": command, "args": args}, 4242, true)
 	}
 	ask("ping")
 	ask("help")
 	ask("my secret word")
 	ask("whoami")
+	ask("projects", "show")
 	sv.Usage.Flush()
 	got := map[string]string{}
 	for _, x := range sent {
 		got[x.Command] = x.Outcome + "/" + x.Error
 	}
-	if len(got) != 2 || got[cmdusage.Unknown] != "error/usage" || got["whoami"] != "error/unknown_session" {
+	if len(got) != 3 || got["projects-show"] != "error/unknown_session" || got[cmdusage.Unknown] != "error/usage" || got["whoami"] != "error/unknown_session" {
 		t.Fatalf("got %+v", got)
 	}
 }

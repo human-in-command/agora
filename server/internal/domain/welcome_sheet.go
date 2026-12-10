@@ -36,7 +36,8 @@ const (
 	WelcomeCommandsHeader = "Main commands (all of them: agora help):"
 	WelcomeDoubtLine      = "A command you are in doubt about: agora help <command> says what it does and who can use it; your brief may restrict it."
 	WelcomeDirectoryLine  = "  agora threads --visibles - the threads; to enter: join <thread> (free) or request-join <thread> <reason>"
-	WelcomeProjectsLine   = "  agora projects [q] / who-handles <topic> — project directory (details: show <name>)"
+	WelcomeDirectoryWhen  = "For a topic that is not yours: read `agora projects`, open one or two project sheets (`agora projects show <name>`), then choose; \"nobody\" is a valid answer."
+	WelcomeProjectsLine   = "  agora projects [q] / who-handles <topic> — project directory. " + WelcomeDirectoryWhen
 	WelcomePSReminder     = "PowerShell: never text through a pipe to agora (PowerShell 5.1 turns accents into \"?\" before agora); the text in a UTF-8 file, then --file <path> - write, request, ask, deposit, attach, handoff-note, spawn."
 	WelcomeCommandsPtr    = "Commands: agora help. " + WelcomeDoubtLine
 	WelcomeAPIPointer     = "API: the condensed spec at GET /api/v3/capabilities.md, the schemas at GET /api/v3/openapi.json."
@@ -1135,6 +1136,9 @@ func renderWelcomeSheetBounded(d WelcomeData, now time.Time, bound int) string {
 	if cmd {
 		if d.Short {
 			lines = append(lines, WelcomeCommandsPtr)
+			if len(d.Invitations) == 0 {
+				lines = append(lines, WelcomeDirectoryWhen)
+			}
 		} else {
 			lines = append(lines, WelcomeCommandsHeader)
 			lines = append(lines, strings.TrimRight(d.Commands, "\n"))

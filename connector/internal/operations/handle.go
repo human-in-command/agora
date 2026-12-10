@@ -302,6 +302,10 @@ func (sv *Service) handle(req any, pid int, aPID bool, u *use) (out *pyjson.Obje
 	if err != nil {
 		return sv.rep(grammar.USAGE, usageLine(err), nil)
 	}
+	if u.command == "projects" {
+		op, _ := args["operation"].(string)
+		u.command = projectsUsage(op)
+	}
 	cmd := g.Command(name)
 	if sv.FrenchUse != "" {
 		var words []string

@@ -60,6 +60,7 @@ type SheetWriteInput struct {
 	ProjectKey       *string
 	Reason           string
 	Remote           string
+	DisplayName      string // the project's new name; "": unchanged
 }
 
 // MeasuredPresenceInput carries fields for PUT .../presences/{machine}/measured.
@@ -1127,6 +1128,13 @@ func (s *ProjectsService) WriteSheet(ctx context.Context, actor domain.Actor, re
 			nextDisplayCandidates = domain.NextDisplayNameCandidatesForRemoteChange(repo.DisplayName, repo.CanonicalKey, newCanonicalKey)
 		}
 	}
+	newName := strings.TrimSpace(in.DisplayName)
+	if newName != "" {
+		nextDisplayCandidates = nil // a chosen name wins over one derived from the remote
+		if ref := domain.CheckNewDisplayName(newName); ref != nil {
+			return ProjectView{}, ref
+		}
+	}
 	opts, err := s.preflightOptions(ctx, repo.OwnerUserID, repo)
 	if err != nil {
 		return ProjectView{}, err
@@ -1174,6 +1182,19 @@ func (s *ProjectsService) WriteSheet(ctx context.Context, actor domain.Actor, re
 				if _, _, err := s.repo.UpdateRepositoryDisplayNameIfAvailable(txCtx, repo.OwnerUserID, repo.ID, nextDisplayCandidates, now); err != nil {
 					return err
 				}
+			}
+		}
+		if newName != "" && newName != repo.DisplayName {
+			_, renamed, err := s.repo.UpdateRepositoryDisplayNameIfAvailable(txCtx, repo.OwnerUserID, repo.ID, []string{newName}, now)
+			if err != nil && !errors.Is(err, domain.ErrConflict) {
+				return err
+			}
+			if !renamed {
+				return domain.Conflict(
+					apiv3.CodeDisplayNameTaken,
+					fmt.Sprintf("A project named `%s` already exists.", newName),
+					"Choose a different display_name.",
+				)
 			}
 		}
 		var prev *domain.RepositorySheetVersion
