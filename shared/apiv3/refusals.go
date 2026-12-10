@@ -28,6 +28,9 @@ const (
 	CodeInputChanged    RefusalCode = "input_changed"
 	CodeInputTruncated  RefusalCode = "input_truncated"
 	CodeReasonRequired  RefusalCode = "reason_required"
+	// An agent's spawn names no level, tool, model nor effort / imposes a tool, model or effort.
+	CodeLevelRequired        RefusalCode = "level_required"
+	CodeChoiceReasonRequired RefusalCode = "choice_reason_required"
 	CodeResultRequired  RefusalCode = "result_required"
 	CodeTargetRequired  RefusalCode = "target_required"
 	CodeAmbiguousTarget RefusalCode = "ambiguous_target"

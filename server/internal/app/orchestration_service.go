@@ -142,6 +142,9 @@ type LaunchSessionInput struct {
 	// ApprovedBy is the id of the human message approving a max-tier launch
 	// requested by an agent (--approved-by); 0 when none is cited.
 	ApprovedBy int64
+	// Because is the agent's sentence saying why it imposes a tool, a model or an effort
+	// (--because); not verified, shown on the line announcing the session.
+	Because string
 }
 
 // LaunchSessionResult holds the created launch action and optional newly opened thread.
@@ -563,6 +566,11 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 	}
 	if ref := domain.CheckLevelWithoutExplicitChoice(in.Level, rawTool, chosenModel); ref != nil {
 		return refuse(ref)
+	}
+	// An agent's pre-flight: a plain 409 before anything is created or posted.
+	if ref := domain.CheckSpawnChoice(actor, in.AvailabilityID != nil && *in.AvailabilityID > 0,
+		in.Level, rawTool, chosenModel, in.Reasoning, in.Because, in.ApprovedBy); ref != nil {
+		return LaunchSessionResult{}, ref
 	}
 	// An explicit max level is refused before any arbitration; the model
 	// that will really run is judged once resolved, below.
@@ -1123,6 +1131,9 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		}
 		if approvedBy > 0 {
 			paramsMap["approved_by"] = approvedBy
+		}
+		if because := strings.TrimSpace(in.Because); because != "" && actor.Kind == domain.ActorSession {
+			paramsMap["because"] = because
 		}
 		paramsJSON, err := json.Marshal(paramsMap)
 		if err != nil {
@@ -2244,6 +2255,7 @@ func (s *OrchestrationService) attachSpawnedSession(ctx context.Context, act dom
 		HandoffID      int64  `json:"handoff_id"`
 		BriefMessageID int64  `json:"brief_message_id"`
 		ApprovedBy     int64  `json:"approved_by"`
+		Because        string `json:"because"`
 	}
 	var availabilityID int64
 	if len(act.Parameters) > 0 {
@@ -2313,6 +2325,11 @@ func (s *OrchestrationService) attachSpawnedSession(ctx context.Context, act dom
 				// Trace of the human approval behind a max-tier launch.
 				content += fmt.Sprintf(", max level approved by the human in msg %d", params.ApprovedBy)
 				joinData["approved_by"] = params.ApprovedBy
+			}
+			if because := strings.TrimSpace(params.Because); because != "" {
+				// Not verified: the agent's own words on why it imposed its choice.
+				content += ", choice imposed because: " + because
+				joinData["because"] = because
 			}
 			evData, _ := json.Marshal(joinData)
 			joined, joinMsgID, txErr = s.repo.AutoJoinSpawnedSession(
@@ -3441,8 +3458,6 @@ func extractDeclaredModelIDs(rawCaps []byte) []string {
 	return out
 }
 
-// buildDeclaredModelMap indexes an installation's declared model IDs by
-// lowercase full ID and BareModelID -> canonical declared ID.
 // toolDeclaresModels reports whether one of the installations declares a model catalog.
 func toolDeclaresModels(insts []domain.Installation) bool {
 	for _, inst := range insts {
@@ -3453,6 +3468,8 @@ func toolDeclaresModels(insts []domain.Installation) bool {
 	return false
 }
 
+// buildDeclaredModelMap indexes an installation's declared model IDs by
+// lowercase full ID and BareModelID -> canonical declared ID.
 func buildDeclaredModelMap(rawCaps []byte) map[string]string {
 	ids := extractDeclaredModelIDs(rawCaps)
 	if len(ids) == 0 {

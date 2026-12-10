@@ -211,6 +211,7 @@ func TestSpawnAutoJoinBriefDeliveryAndSilentLaunchIntegration(t *testing.T) {
 	spawnAResp, spawnABody := rtJSON(t, srv, http.MethodPost, "/api/v3/sessions/spawn", map[string]any{
 		"machine": "workstation-1",
 		"tool":    "gemini",
+		"because": "test",
 		"role":    "worker-a",
 		"brief":   "Please run the Order A verification task.",
 		"new_thread": map[string]any{
@@ -339,6 +340,7 @@ func TestSpawnAutoJoinBriefDeliveryAndSilentLaunchIntegration(t *testing.T) {
 	spawnBResp, spawnBBody := rtJSON(t, srv, http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/launch", spawnAOut.ThreadID), map[string]any{
 		"machine":     "workstation-1",
 		"tool":        "gemini",
+		"because":     "test",
 		"role":        "worker-b1",
 		"instruction": "Order B1 brief via instruction field.",
 	}, parentHeaders)
@@ -406,6 +408,7 @@ func TestSpawnAutoJoinBriefDeliveryAndSilentLaunchIntegration(t *testing.T) {
 	spawnB2Resp, spawnB2Body := rtJSON(t, srv, http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/sessions", spawnAOut.ThreadID), map[string]any{
 		"machine": "workstation-1",
 		"tool":    "gemini",
+		"because": "test",
 		"role":    "worker-b2",
 		"brief":   "Order B2 brief.",
 	}, parentHeaders)

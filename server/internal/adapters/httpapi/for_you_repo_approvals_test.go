@@ -268,6 +268,7 @@ func TestForYouRepoApprovals(t *testing.T) {
 		"tool":       "claude-code",
 		"repository": "alpha",
 		"role":       "Agent Worker",
+		"because":    "test",
 	}, agentHeaders)
 	if resp.StatusCode != http.StatusForbidden || !strings.Contains(string(raw), "repository_not_approved") {
 		t.Fatalf("agent spawn refusal status=%d body=%s, want 403 repository_not_approved", resp.StatusCode, string(raw))
@@ -340,6 +341,7 @@ func TestForYouRepoApprovals(t *testing.T) {
 		"tool":       "claude-code",
 		"repository": "secret",
 		"role":       "Agent Worker",
+		"because":    "test",
 	}, agentHeaders)
 	if resp.StatusCode != http.StatusForbidden || !strings.Contains(string(raw), "repository_not_approved") {
 		t.Fatalf("excluded repo spawn refusal status=%d body=%s, want 403 repository_not_approved", resp.StatusCode, string(raw))

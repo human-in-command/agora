@@ -272,6 +272,7 @@ func TestLot2DArbitrationFailoverAndSpawnHygienePG17(t *testing.T) {
 			"tool":       "claude-code",
 			"repository": "demo",
 			"role":       "Agent Worker",
+			"because":    "test",
 		}, agentHeaders)
 		if resp.StatusCode != http.StatusForbidden || !strings.Contains(string(raw), "repository_not_approved") {
 			t.Fatalf("agent unapproved repo status=%d body=%s, want 403 repository_not_approved", resp.StatusCode, string(raw))
