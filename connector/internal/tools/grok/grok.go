@@ -24,7 +24,6 @@ import (
 	"crypto/rand"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -205,13 +204,4 @@ func versionOf(binary string) string {
 		return ""
 	}
 	return ParseVersion(string(out))
-}
-
-// search: `name` in PATH, "" otherwise.
-func search(name string) string {
-	p, err := exec.LookPath(name)
-	if err != nil {
-		return ""
-	}
-	return p
 }

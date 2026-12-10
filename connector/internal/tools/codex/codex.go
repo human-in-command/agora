@@ -27,7 +27,6 @@ package codex
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -164,8 +163,8 @@ func IsCodex(argv []string) bool {
 // IsProcess: contract.ChecksProcess.
 func (*Codex) IsProcess(argv []string) bool { return IsCodex(argv) }
 
-// Binary: `binaire` from the configuration, otherwise `codex` in the PATH,
-// otherwise the usual locations of an npm installation.
+// Binary: `binaire` from the configuration, otherwise `codex` in the PATH
+// or at the known locations.
 func (c *Codex) Binary() string {
 	if b := c.conf.Get("binaire"); pyjson.Truthy(b) {
 		p := machine.Expand(pyjson.Str(b))
@@ -174,17 +173,7 @@ func (c *Codex) Binary() string {
 		}
 		return ""
 	}
-	if p, err := exec.LookPath("codex"); err == nil {
-		return p
-	}
-	home := machine.PersonalFolder()
-	for _, p := range []string{filepath.Join(home, ".local", "bin", "codex"),
-		filepath.Join(home, ".npm-global", "bin", "codex"), "/usr/local/bin/codex", "/opt/homebrew/bin/codex"} {
-		if machine.IsRegularFile(p) {
-			return p
-		}
-	}
-	return ""
+	return machine.FindExecutable("codex")
 }
 
 // DetectInstallation: contract.Tool — the binary and its version

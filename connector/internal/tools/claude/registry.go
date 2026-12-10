@@ -5,7 +5,6 @@ package claude
 import (
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -17,7 +16,7 @@ import (
 )
 
 // Binary: the configuration (`binaire`, executable), otherwise `claude` in the
-// PATH.
+// PATH or at the known locations.
 func (c *Claude) Binary() string {
 	if b := c.conf.Get("binaire"); pyjson.Truthy(b) {
 		p := machine.Expand(pyjson.Str(b))
@@ -26,11 +25,7 @@ func (c *Claude) Binary() string {
 		}
 		return ""
 	}
-	p, err := exec.LookPath("claude")
-	if err != nil {
-		return ""
-	}
-	return p
+	return machine.FindExecutable("claude")
 }
 
 func executable(p, goos string) bool {

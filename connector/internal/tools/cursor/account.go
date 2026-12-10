@@ -180,7 +180,7 @@ func AccountBinary(conf *pyjson.Object) string {
 	}
 	a.candidates = func() []string {
 		c := agentCandidates(a.goos, os.Getenv("LOCALAPPDATA"), a.home)
-		if p := search("cursor-agent"); p != "" {
+		if p := machine.FindExecutable("cursor-agent"); p != "" {
 			c = append(c, p)
 		}
 		return c

@@ -114,7 +114,7 @@ func New(m contract.Machine, conf *pyjson.Object, journal func(string)) *Agent {
 	}
 	a.candidates = func() []string {
 		c := agentCandidates(a.goos, a.home)
-		if p := search("vibe"); p != "" {
+		if p := machine.FindExecutable("vibe"); p != "" {
 			c = append(c, p)
 		}
 		return c
