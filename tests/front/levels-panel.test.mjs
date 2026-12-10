@@ -1,5 +1,5 @@
 // Unit tests for the pure logic of the "Levels" panel (web/js/levels-panel-pure.js): the name
-// of a model with its effort, the line of each level, the pressure of a subscription, the trend
+// of a model with its effort, the line of each level, how full a subscription is, the trend
 // line, the handoffs and launches.
 //
 // COMMAND (from the repository root): node --test tests/front/levels-panel.test.mjs
@@ -9,7 +9,7 @@ import { beforeEach, test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { modelName, levelLines, accountPressure, trendText, trendPaths, handoffLines, launchLines,
+import { modelName, levelLines, accountFilling, trendText, trendPaths, handoffLines, launchLines,
          LIST_MAX } from '../../web/js/levels-panel-pure.js';
 import { setAppLanguage } from '../../web/js/i18n-pure.js';
 
@@ -78,12 +78,14 @@ test('each level says its model, its subscription, and why that one', () => {
   assert.deepEqual(levelLines(null, null).map((x) => x.model), ['—', '—', '—', '—', '—']);
 });
 
-test('the pressure of a subscription', () => {
-  assert.deepEqual(accountPressure(VIEW, 'anthropic'), { pressure: '22', trend: '↗ +4', history: [23, null, 18, 22] });
+test('how full a subscription is', () => {
+  assert.deepEqual(accountFilling(VIEW, 'anthropic'), { filling: 22, trend: '↗ +4', history: [23, null, 18, 22] });
+  // no reading now: the curve stays, without a figure
+  assert.equal(accountFilling({ accounts: [{ provider: 'zai', filling: null, history: [1, 2] }] }, 'zai').filling, null);
   // not measured, or not enough to draw
-  assert.equal(accountPressure(VIEW, 'google'), null);
-  assert.equal(accountPressure(VIEW, 'cursor'), null);
-  assert.equal(accountPressure(null, 'zai'), null);
+  assert.equal(accountFilling(VIEW, 'google'), null);
+  assert.equal(accountFilling(VIEW, 'cursor'), null);
+  assert.equal(accountFilling(null, 'zai'), null);
 });
 
 test('the trend says nothing without a reference point', () => {
