@@ -549,6 +549,22 @@ func TestBuildPreflightOptionsExcludesMergedProjects(t *testing.T) {
 	}
 }
 
+func TestCheckNewDisplayName(t *testing.T) {
+	for name, ok := range map[string]bool{
+		"tools/alpha":              true,
+		"42-alpha":                 true,
+		strings.Repeat("é", 200):   true,
+		strings.Repeat("é", 201):   false,
+		"":                         false,
+		"42":                       false,
+		"tools/alpha\nsecond line": false,
+	} {
+		if got := CheckNewDisplayName(name) == nil; got != ok {
+			t.Errorf("CheckNewDisplayName(%q): accepted=%v, want %v", name, got, ok)
+		}
+	}
+}
+
 func TestNextDisplayNameCandidatesForRemoteChange(t *testing.T) {
 	t.Parallel()
 

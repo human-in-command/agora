@@ -237,6 +237,23 @@ func TestWelcomeSheetShortAndAPIMode(t *testing.T) {
 	}
 }
 
+func TestWelcomeSheetSaysWhenToReadTheDirectory(t *testing.T) {
+	now := time.Date(2026, 12, 7, 14, 30, 0, 0, time.UTC)
+	for _, short := range []bool{false, true} {
+		d := baseTestWelcomeData(now)
+		d.Access = "command"
+		d.Short = short
+		d.Invitations = nil
+		if out := RenderWelcomeSheet(d, now); strings.Count(out, WelcomeDirectoryWhen) != 1 {
+			t.Errorf("short=%v: the sheet must say once when to read the directory, got:\n%s", short, out)
+		}
+		d.Invitations = []WelcomeInvitation{{ThreadID: 9, Subject: "A thread", Since: now, InvitedBy: "lead@workstation"}}
+		if out := RenderWelcomeSheet(d, now); strings.Contains(out, WelcomeDirectoryWhen) {
+			t.Errorf("short=%v: a session with invitations must not read it, got:\n%s", short, out)
+		}
+	}
+}
+
 func TestWelcomeSheetBudgetProgressiveTightening(t *testing.T) {
 	now := time.Date(2026, 12, 7, 14, 30, 0, 0, time.UTC)
 	d := baseTestWelcomeData(now)

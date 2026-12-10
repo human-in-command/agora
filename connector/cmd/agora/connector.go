@@ -320,6 +320,8 @@ func startConnectorService(c *connector.Connector, conf *pyjson.Object, locks []
 		_, err := c.Call("POST", "/api/v3/connector/usage", pyjson.O("totals", list), 10*time.Second, 0)
 		return err
 	}}
+	usageFile := filepath.Join(ch.State, "command_usage.json")
+	commands.Load(usageFile)
 	go commands.Loop()
 	service := &operations.Service{
 		Usage: commands,
@@ -514,6 +516,9 @@ func startConnectorService(c *connector.Connector, conf *pyjson.Object, locks []
 			deliverer.Shutdown() // the locks are released; the state remains, for resumption
 		}
 		srv.Stop()
+		if err := commands.Save(usageFile); err != nil {
+			log(fmt.Sprintf("command usage not kept: %v", err))
+		}
 		for _, v := range locks {
 			_ = v.Release()
 		}

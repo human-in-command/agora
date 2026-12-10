@@ -5213,6 +5213,23 @@
    ],
    "opts": [
     {
+     "nom": "nom",
+     "en": "name",
+     "drapeaux": [
+      "--nom"
+     ],
+     "en_drapeaux": [
+      "--name"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "name",
+     "aide": "new name of the project (edit; 200 characters at most)",
+     "requis": false,
+     "multiple": false,
+     "max": 200
+    },
+    {
      "nom": "titre",
      "en": "title",
      "drapeaux": [

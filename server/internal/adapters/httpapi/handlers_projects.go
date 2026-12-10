@@ -333,6 +333,7 @@ type sheetWriteBody struct {
 	ProjectKey       *string                 `json:"project_key"`
 	Reason           string                  `json:"reason"`
 	Remote           string                  `json:"remote"`
+	DisplayName      string                  `json:"display_name"`
 }
 
 func (b sheetWriteBody) toInput() app.SheetWriteInput {
@@ -349,6 +350,7 @@ func (b sheetWriteBody) toInput() app.SheetWriteInput {
 		ProjectKey:       b.ProjectKey,
 		Reason:           b.Reason,
 		Remote:           b.Remote,
+		DisplayName:      b.DisplayName,
 	}
 }
 

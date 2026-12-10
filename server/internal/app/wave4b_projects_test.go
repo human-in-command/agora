@@ -656,6 +656,67 @@ func TestWave4BMergedNamePreflightAndRemoteDisplayNamePostgres(t *testing.T) {
 	}
 }
 
+func TestWave4BRenameProjectPostgres(t *testing.T) {
+	e := newWave4bEnv(t)
+	ctx := context.Background()
+	alpha := e.createProject("tools/alpha", "https://forge.example/org/alpha.git", "/srv/alpha")
+	beta := e.createProject("tools/beta", "https://forge.example/org/beta.git", "/srv/beta")
+	inAlpha := e.sessionActor(e.insertSession(e.agentID, "ren-"+e.suf, "/srv/alpha", "/srv/alpha"))
+	rename := func(actor domain.Actor, p ProjectView, name string, base int) (ProjectView, error) {
+		return e.projects.WriteSheet(ctx, actor, p.Repository.ID, SheetWriteInput{
+			BaseVersion: &base, Title: "Alpha", Mission: "Does things", DisplayName: name,
+		})
+	}
+	refused := func(err error, code string) {
+		t.Helper()
+		var ref *domain.Refusal
+		if !errors.As(err, &ref) || string(ref.Code) != code {
+			t.Fatalf("expected %s, got %v", code, err)
+		}
+	}
+	base := 0
+	if _, err := e.projects.WriteSheet(ctx, e.operator(e.userID), beta.Repository.ID, SheetWriteInput{
+		BaseVersion: &base, Title: "Beta", Mission: "Does other things",
+		References: []domain.ReferenceEntry{
+			{Topic: "first", TargetDisplayName: "Tools/Alpha", Note: "kept"},
+			{Topic: "second", TargetDisplayName: "tools/other"},
+		},
+	}); err != nil {
+		t.Fatalf("WriteSheet beta: %v", err)
+	}
+
+	_, err := rename(inAlpha, alpha, "Tools/Beta", 0)
+	refused(err, "display_name_taken")
+	_, err = rename(inAlpha, beta, "tools/gamma", 1)
+	refused(err, "not_repository_session")
+	if v, err := e.projects.GetProjectByName(ctx, e.operator(e.userID), "tools/alpha"); err != nil || v.Repository.CurrentVersion != 0 {
+		t.Fatalf("a refused rename must write nothing: %+v, %v", v.Repository, err)
+	}
+
+	renamed, err := rename(inAlpha, alpha, "tools/gamma", 0)
+	if err != nil {
+		t.Fatalf("rename: %v", err)
+	}
+	if renamed.Repository.ID != alpha.Repository.ID || renamed.Repository.DisplayName != "tools/gamma" {
+		t.Fatalf("expected the same project under its new name, got %+v", renamed.Repository)
+	}
+	b, err := e.projects.GetProjectByName(ctx, e.operator(e.userID), "tools/beta")
+	if err != nil {
+		t.Fatal(err)
+	}
+	refs := b.Sheet.References
+	if len(refs) != 2 || refs[0].Topic != "first" || refs[0].TargetDisplayName != "tools/gamma" ||
+		refs[0].Note != "kept" || refs[1].TargetDisplayName != "tools/other" || b.Repository.CurrentVersion != 1 {
+		t.Fatalf("the references to a renamed project must follow, got %+v", refs)
+	}
+
+	// The session is still in its project, and the name left is free again.
+	if _, err := rename(inAlpha, alpha, "Tools/Gamma", 1); err != nil {
+		t.Fatalf("a change of case must be accepted: %v", err)
+	}
+	e.createProject("tools/alpha", "https://forge.example/org/new-alpha.git", "/srv/new-alpha")
+}
+
 func TestWave4BUnmergeAfterReleasedKeyAndNamePostgres(t *testing.T) {
 	e := newWave4bEnv(t)
 	ctx := context.Background()

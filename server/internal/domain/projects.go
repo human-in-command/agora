@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"agora/shared/apiv3"
 )
@@ -676,6 +677,30 @@ func NormalizeRepoSlug(text string) string {
 		base = base[idx+1:]
 	}
 	return strings.Trim(slugSepRe.ReplaceAllString(strings.ToLower(base), "-"), "-")
+}
+
+// CheckNewDisplayName validates the name a project is renamed to. Digits alone are
+// refused: the commands would read them as the id of another project.
+func CheckNewDisplayName(name string) *Refusal {
+	problem := ""
+	switch {
+	case name == "":
+		problem = "must not be empty"
+	case utf8.RuneCountInString(name) > ProjectDisplayNameMax:
+		problem = fmt.Sprintf("at most %d characters", ProjectDisplayNameMax)
+	case strings.ContainsFunc(name, unicode.IsControl):
+		problem = "must be a single line"
+	case strings.Trim(name, "0123456789") == "":
+		problem = "must not be a number, which reads as a project id"
+	default:
+		return nil
+	}
+	return InvalidInput(
+		apiv3.CodeInvalidField,
+		"This name cannot be given to a project: "+problem+".",
+		"Provide another display_name.",
+		apiv3.FieldProblem{Name: "display_name", Problem: problem},
+	)
 }
 
 // DeriveDisplayNameCandidates returns the directory display names naturally derived from a

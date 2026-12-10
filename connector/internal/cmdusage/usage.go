@@ -1,11 +1,14 @@
 // Package cmdusage counts the commands agents run, for the administration
 // screen: which command, how it ended, how long it took. Never an argument
 // nor a content. Totals stay in memory and leave in batches: no network call
-// per command, and a failure here never reaches a command.
+// per command, and a failure here never reaches a command. A connector that
+// stops leaves the totals not sent yet to the next one (Save, Load).
 package cmdusage
 
 import (
+	"encoding/json"
 	"errors"
+	"os"
 	"regexp"
 	"sync"
 	"time"
@@ -122,6 +125,52 @@ func (c *Collector) Flush() {
 			return
 		}
 		list = list[n:]
+	}
+}
+
+// Save writes the totals not sent yet to a file, for the next connector: an
+// update restarts the connector between two batches.
+func (c *Collector) Save(path string) error {
+	if c == nil {
+		return nil
+	}
+	c.Load(path) // a file nobody took back yet is not lost
+	c.mu.Lock()
+	taken := c.totals
+	c.totals = nil
+	c.mu.Unlock()
+	if len(taken) == 0 {
+		return nil
+	}
+	list := make([]Total, 0, len(taken))
+	for k, n := range taken {
+		list = append(list, Total{k, n})
+	}
+	b, err := json.Marshal(list)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, b, 0o600)
+}
+
+// Load takes back what Save wrote, and removes the file. Nothing to read, or
+// nothing readable: nothing to take back.
+func (c *Collector) Load(path string) {
+	if c == nil {
+		return
+	}
+	b, err := os.ReadFile(path)
+	if err != nil || os.Remove(path) != nil { // left in place, it would be counted twice
+		return
+	}
+	var list []Total
+	if json.Unmarshal(b, &list) != nil {
+		return
+	}
+	for _, t := range list {
+		if t.Command != "" && t.Uses > 0 {
+			c.add(t.Key, t.Uses)
+		}
 	}
 }
 

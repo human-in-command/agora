@@ -20099,6 +20099,12 @@ components:
           maxLength: 300
           title: Reason
           default: ''
+        display_name:
+          type: string
+          maxLength: 200
+          title: Display Name
+          description: New name of the project; refused when another project has it.
+          default: ''
       additionalProperties: false
       type: object
       title: SheetWriteIn

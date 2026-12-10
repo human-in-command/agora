@@ -25,6 +25,7 @@ var agentNews = []AgentNews{
 	{4, "Decks: you place the panels (newer connector). A panel goes below the previous one, or beside it with agora doc add … --beside; --each --beside puts the files of one call side by side, 3 at most. Images are no longer arranged on their own. agora doc edit --beside / --below moves one."},
 	{5, "Decks: one panel can hold a title, text and several files, with a single decision (newer connector): agora doc add … --title \"C\" --file c.png --file d.png --choices \"Yes|No\". Several files in one call now make one panel; one panel per file takes --each."},
 	{6, "agora handoff now takes --reason \"why, in a few words\" and is refused without it (newer connector): the line of the thread shows it. A successor speaks in one thread only, the last active one."},
+	{7, "For a topic that is not yours: read agora projects, open one or two project sheets (agora projects show <name>), then choose; \"nobody\" is a valid answer. agora projects edit <name> --name \"new name\" renames your project (newer connector)."},
 }
 
 // AgentNewsCatalog returns a copy of every announcement, oldest first.

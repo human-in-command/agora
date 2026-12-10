@@ -300,7 +300,19 @@ func (r *ProjectsRepo) PromoteRepositoryCanonicalKey(ctx context.Context, ownerU
 	return nil
 }
 
+// UpdateRepositoryDisplayNameIfAvailable gives the project the first free name among the
+// candidates. The sheets of the owner's other projects that refer to it by name follow.
 func (r *ProjectsRepo) UpdateRepositoryDisplayNameIfAvailable(ctx context.Context, ownerUserID, repoID int64, candidates []string, now time.Time) (string, bool, error) {
+	var oldName string
+	if err := r.q(ctx).QueryRow(ctx, `
+		SELECT display_name FROM repositories WHERE id = $1 AND owner_user_id = $2 FOR UPDATE`,
+		repoID, ownerUserID,
+	).Scan(&oldName); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", false, nil
+		}
+		return "", false, fmt.Errorf("read repository display name: %w", err)
+	}
 	for _, raw := range candidates {
 		cand := strings.TrimSpace(raw)
 		if cand == "" {
@@ -322,13 +334,51 @@ func (r *ProjectsRepo) UpdateRepositoryDisplayNameIfAvailable(ctx context.Contex
 			cand, now.UTC(), repoID, ownerUserID,
 		)
 		if err != nil {
+			if isUniqueViolation(err) {
+				return "", false, fmt.Errorf("update repository display name: %w", domain.ErrConflict)
+			}
 			return "", false, fmt.Errorf("update repository display name: %w", err)
 		}
 		if tag.RowsAffected() == 1 {
+			if err := r.followRenamedReferences(ctx, ownerUserID, repoID, oldName, cand); err != nil {
+				return "", false, err
+			}
 			return cand, true, nil
 		}
 	}
 	return "", false, nil
+}
+
+// followRenamedReferences replaces a project's old name by its new one in the current
+// sheets that refer to it. Past versions keep what they said.
+func (r *ProjectsRepo) followRenamedReferences(ctx context.Context, ownerUserID, repoID int64, oldName, newName string) error {
+	if oldName == newName {
+		return nil
+	}
+	if _, err := r.q(ctx).Exec(ctx, `
+		UPDATE repository_sheet_versions v
+		SET references_data = f.refs
+		FROM (
+			SELECT sv.id, jsonb_agg(
+				CASE WHEN lower(e.ref->>'target_display_name') = lower($2)
+				      AND COALESCE((e.ref->>'target_repository_id')::bigint, $3) = $3
+				     THEN jsonb_set(e.ref, '{target_display_name}', to_jsonb($4::text))
+				     ELSE e.ref END
+				ORDER BY e.ord) AS refs
+			FROM repository_sheet_versions sv
+			JOIN repositories o ON o.id = sv.repository_id AND o.current_version = sv.version
+			CROSS JOIN LATERAL jsonb_array_elements(
+				CASE WHEN jsonb_typeof(sv.references_data) = 'array' THEN sv.references_data ELSE '[]'::jsonb END
+			) WITH ORDINALITY AS e(ref, ord)
+			WHERE o.owner_user_id = $1
+			GROUP BY sv.id
+		) f
+		WHERE v.id = f.id AND v.references_data IS DISTINCT FROM f.refs`,
+		ownerUserID, oldName, repoID, newName,
+	); err != nil {
+		return fmt.Errorf("follow renamed references: %w", err)
+	}
+	return nil
 }
 
 func (r *ProjectsRepo) UpdateRepositoryContextTags(ctx context.Context, ownerUserID, repoID int64, tags []string, now time.Time) error {

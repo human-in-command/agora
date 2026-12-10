@@ -13,6 +13,17 @@ import (
 func (g *Operations) projects(a A, text *string) (Output, error) {
 	op := strings.TrimSpace(a.s("operation"))
 	target := strings.TrimSpace(a.s("target"))
+	if a.v("name") != nil {
+		switch strings.ToLower(op) {
+		case "edit", "corriger":
+			if strings.TrimSpace(a.s("name")) == "" {
+				return Output{}, usage("the new name is empty", "agora projects edit <display_name|id> --name <new name>")
+			}
+		default:
+			return Output{}, usage("--name renames a project, with edit only",
+				"agora projects edit <display_name|id> --name <new name>")
+		}
+	}
 	switch strings.ToLower(op) {
 	case "", "list", "liste":
 		return g.reposList(target, a.s("status"))
@@ -74,6 +85,20 @@ func (g *Operations) projects(a A, text *string) (Output, error) {
 		}
 		return g.reposList(query, a.s("status"))
 	}
+}
+
+// projectsUsage names a use of `agora projects` in the usage totals: reading a
+// sheet and changing one are counted apart from the list, which keeps the
+// command's name. Never the word typed.
+func projectsUsage(operation string) string {
+	switch strings.ToLower(strings.TrimSpace(operation)) {
+	case "show", "voir":
+		return "projects-show"
+	case "describe", "decrire", "edit", "corriger", "check", "essayer", "verify", "verifier",
+		"dispute", "contester", "same", "meme", "unmerge", "defusionner", "separer", "presence":
+		return "projects-edit"
+	}
+	return "projects"
 }
 
 func normalizeStatusFlag(raw string) string {
@@ -439,6 +464,9 @@ func (g *Operations) reposEdit(target string, a A, text *string) (Output, error)
 	body, err := buildSheetBody(a, text, repo)
 	if err != nil {
 		return Output{}, err
+	}
+	if v := strings.TrimSpace(a.s("name")); v != "" {
+		body.Set("display_name", v)
 	}
 	r, raw, err := g.sending("PUT", "/api/v3/projects/"+s(repo.Get("id"))+"/sheet", body)
 	if err != nil {
