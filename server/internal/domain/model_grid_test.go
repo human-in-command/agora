@@ -121,7 +121,8 @@ func TestNewVersionInheritsTheLevelOfItsFamily(t *testing.T) {
 func TestCursorIsPickedByItself(t *testing.T) {
 	list := ModelsFor([]Installation{declaring("cursor-agent",
 		"claude-haiku-5-5-medium", "claude-sonnet-5-5-medium", "claude-opus-5-5-medium", "claude-opus-5-5-high", "claude-fable-5-2-high")})
-	if c := NewDefaultArbiter().Choose(list, nil, StandardRank, nil); c == nil || c.Model.ID != "claude-sonnet-5-5-medium" {
+	accounts := map[string]QuotaAccount{"cursor": filled(10), "anthropic": filled(50), "google": filled(50)}
+	if c := NewDefaultArbiter().Choose(list, accounts, StandardRank, nil); c == nil || c.Model.ID != "claude-sonnet-5-5-medium" {
 		t.Errorf("standard picked %+v, want the Cursor model of that level", c)
 	}
 }
