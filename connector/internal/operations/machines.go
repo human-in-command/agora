@@ -506,15 +506,18 @@ func HandoffLine(r *pyjson.Object) string {
 	return "ok handoff #" + s(rl.Get("id")) + " · " + s(pyjson.Or(r.Get("line"), "requested"))
 }
 
-// HandoffBody builds the request body of `agora handoff`: tool, model,
+// HandoffBody builds the request body of `agora handoff`: reason, tool, model,
 // reasoning effort, target intelligence level, confirm flag and the human
 // approval of a max successor (approved_by), only when
 // provided (`--model ""` selects the tool default); returns nil when none are set.
 func HandoffBody(a A) *pyjson.Object {
-	if !a.b("tool") && a.v("model") == nil && !a.b("effort") && !a.b("level") && !a.b("confirm") && !a.b("approved_by") {
+	if !a.b("reason") && !a.b("tool") && a.v("model") == nil && !a.b("effort") && !a.b("level") && !a.b("confirm") && !a.b("approved_by") {
 		return nil
 	}
 	body := pyjson.O()
+	if a.b("reason") {
+		body.Set("reason", a.v("reason"))
+	}
 	if a.b("tool") {
 		body.Set("tool", a.v("tool"))
 	}

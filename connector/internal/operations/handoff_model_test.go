@@ -43,6 +43,20 @@ func TestHandoffModelEffort(t *testing.T) {
 	}
 }
 
+func TestHandoffReasonOption(t *testing.T) {
+	g, err := grammar.Embedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := g.Parse([]string{"handoff", "2643", "--reason", "context full"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := HandoffBody(A(r.Args)); c == nil || c.Get("reason") != "context full" {
+		t.Fatalf("body for --reason: %+v", c)
+	}
+}
+
 func TestHandoffSendsBody(t *testing.T) {
 	g, seenSet := responses(pyjson.O("relais", pyjson.O("id", int64(5)), "ligne", "x"))
 	if _, err := g.handoff(A{"session": "2643", "effort": "max"}, nil); err != nil {

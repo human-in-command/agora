@@ -5020,6 +5020,23 @@
    ],
    "opts": [
     {
+     "nom": "motif",
+     "en": "reason",
+     "drapeaux": [
+      "--motif"
+     ],
+     "en_drapeaux": [
+      "--reason"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "text",
+     "aide": "why, in a few words (120 characters at most): the line of the thread shows it; an agent must give it, without it Agora refuses",
+     "requis": false,
+     "multiple": false,
+     "max": 120
+    },
+    {
      "nom": "outil",
      "en": "tool",
      "drapeaux": [

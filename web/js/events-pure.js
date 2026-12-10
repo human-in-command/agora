@@ -328,21 +328,30 @@ function groupRendering(members) {
           texte: tp('ev.credit_exhausted', { qui: who, fournisseur: creditProvider(d), fenetre: creditWindow(d), pct: u, reprise: resumption, suite: next }) };
       }
       if (d.par === 'relais' || d.by === 'handoff') {
-        const who = readableName(d.releve || d.invited);
-        const prev = readableName(d.ancienne || d.predecessor);
-        // An automatic handoff says so, with its measure and threshold.
-        const auto = autoHandoffMention(d);
-        // The tool, model and effort chosen at the handoff.
-        const choice = [
+        // The session keeps its name across a handoff: it is said once. Without a name, its
+        // agent says more than its code (the codes stay in the detail).
+        const next = String(d.releve || d.invited || '');
+        const prev = String(d.ancienne || d.predecessor || '');
+        const same = readableName(next) === readableName(prev);
+        const who = same ? readableName(next) : readableName(prev.includes('«') ? prev : next.split('#')[0]);
+        // Asked by hand: by whom, and the reason when one was given.
+        const asked = d.requested_by === 'agent' && !d.requester ? tp('ev.asked_by_itself')
+          : d.requested_by ? tp('ev.asked_by', { qui: readableName(d.requester) }) : '';
+        const why = d.reason ? (asked ? tp('ev.colon') : tp('ev.sep')) + d.reason : '';
+        const extra = [
+          // An automatic handoff says so, with its measure and threshold.
+          d.account_switch ? tp('ev.account_switch') : autoHandoffMention(d),
+          ...Object.entries(d.changes || {})
+            .map(([what, [from, to]]) => tp('ev.changed_' + what, { avant: from, apres: to })),
+          // The tool, model and effort chosen at the handoff (older lines).
           'outil' in d && d.outil ? tp('ev.tool_of', { outil: d.outil }) : null,
           'modele' in d ? tp('ev.model_of', { modele: d.modele || tp('ev.tool_default_short') }) : null,
           'raisonnement' in d ? tp('ev.effort_of', { effort: d.raisonnement || tp('ev.tool_default_short') }) : null,
-        ].filter(Boolean).join(', ');
-        // Arbitration trace (model chosen, pressure, discarded ones).
-        const arb = d.arbitrage ? tp('ev.arbitration', { trace: d.arbitrage }) : null;
-        const between = [auto, choice, arb].filter(Boolean).join(tp('ev.sep'));
+          // Arbitration trace (model chosen, pressure, discarded ones).
+          d.arbitrage ? tp('ev.arbitration', { trace: d.arbitrage }) : null,
+        ].filter(Boolean).map((x) => tp('ev.sep') + x).join('');
         return { famille: 'arrivee', ton: 'live', qui: who,
-          texte: tp('ev.took_over', { qui: who, ancienne: prev }) + (between ? ` (${between})` : '') };
+          texte: tp('ev.fresh_session', { qui: who }) + asked + why + extra };
       }
       if (d.attente === 'expiree') {
         return { famille: 'arrivee', ton: null, qui: null,

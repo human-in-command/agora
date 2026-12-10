@@ -97,7 +97,7 @@ cas('invitation : lancée, relais, en attente, expirée, acceptée, simple', () 
   assert.equal(phrase('invited',
     { ancienne: 'web-portal-claude@sentinel « Conducteur du cycle »', auto: true, cause: 'relais',
       par: 'relais', releve: 'web-portal-claude@sentinel#volak' }),
-    'volak a pris la suite de Conducteur du cycle');
+    'Conducteur du cycle repart dans une session neuve');
   assert.equal(phrase('invited',
     { attente: 'posee', expire_le: '10/13 09:00', invite: 'cursor-ws-cursor-agent@alien « Scribe »', qui: 'Clara' }),
     'Scribe invité par Clara — en attente');

@@ -24,6 +24,7 @@ var agentNews = []AgentNews{
 	{3, "Decks: choices now belong to each panel (newer connector). agora doc add … --choices \"Keep|Redo*\" gives them to that panel; without --choices it has no buttons. --decide and agora deck open --choice are gone. Every deposit answers with what the human will see: read it."},
 	{4, "Decks: you place the panels (newer connector). A panel goes below the previous one, or beside it with agora doc add … --beside; --each --beside puts the files of one call side by side, 3 at most. Images are no longer arranged on their own. agora doc edit --beside / --below moves one."},
 	{5, "Decks: one panel can hold a title, text and several files, with a single decision (newer connector): agora doc add … --title \"C\" --file c.png --file d.png --choices \"Yes|No\". Several files in one call now make one panel; one panel per file takes --each."},
+	{6, "agora handoff now takes --reason \"why, in a few words\" and is refused without it (newer connector): the line of the thread shows it. A successor speaks in one thread only, the last active one."},
 }
 
 // AgentNewsCatalog returns a copy of every announcement, oldest first.

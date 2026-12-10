@@ -193,22 +193,24 @@ func (r *OrchestrationRepo) CompleteHandoffAttachment(
 		}
 
 		var msgID int64
+		// The line is only useful to another participant, and a handoff is no
+		// activity of the thread: last_activity_at stays as it is.
 		if insTag.RowsAffected() > 0 && strings.TrimSpace(relayContent) != "" {
-			if err := q.QueryRow(ctx, `
+			err := q.QueryRow(ctx, `
 				INSERT INTO messages (
 					thread_id, owner_user_id, team_id, kind,
 					content, event, event_data, created_at
 				)
-				VALUES ($1, $2, $3, 'system', $4, 'invited', $5, $6)
+				SELECT $1, $2, $3, 'system', $4, 'invited', $5, $6
+				WHERE EXISTS (
+					SELECT 1 FROM thread_participants tp
+					WHERE tp.thread_id = $1 AND tp.session_id IS DISTINCT FROM $7
+				)
 				RETURNING id
-			`, ot.threadID, ot.ownerID, ot.teamID, relayContent, nullableJSON(relayEventData), now).Scan(&msgID); err != nil {
+			`, ot.threadID, ot.ownerID, ot.teamID, relayContent, nullableJSON(relayEventData), now, successorSessionID).Scan(&msgID)
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				return false, nil, fmt.Errorf("insert handoff relay message for thread %d: %w", ot.threadID, err)
 			}
-			_, _ = q.Exec(ctx, `
-				UPDATE threads
-				SET last_activity_at = GREATEST(last_activity_at, $2)
-				WHERE id = $1
-			`, ot.threadID, now)
 		}
 		transferred = append(transferred, domain.HandoffTransferredThread{
 			ThreadID:  ot.threadID,

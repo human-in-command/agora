@@ -283,8 +283,7 @@ func (s *OrchestrationService) prepareHandoffLaunch(
 		return preparedHandoff{}, err
 	}
 
-	fallbackCredit := strings.Contains(strings.ToLower(in.Reason), "credit") ||
-		(strings.TrimSpace(in.HandoffNote) != "" && strings.EqualFold(strings.TrimSpace(in.TriggerKind), "auto"))
+	fallbackCredit := strings.TrimSpace(in.HandoffNote) != "" && strings.EqualFold(strings.TrimSpace(in.TriggerKind), "auto")
 
 	return preparedHandoff{
 		Tool:           targetTool,
@@ -429,15 +428,11 @@ func (s *OrchestrationService) completeHandoffInAttachTx(
 
 		succLabel := fmt.Sprintf("%s#%s", sess.Handle(), sess.Code)
 		relayContent := fmt.Sprintf("handoff: %s handed over to %s", predLabel, succLabel)
-		relayEvData, _ := json.Marshal(map[string]any{
-			"by":                     "handoff",
-			"handoff_id":             handoff.ID,
-			"predecessor_session_id": handoff.SessionID,
-			"successor_session_id":   sess.ID,
-			"predecessor":            predLabel,
-			"invited":                succLabel,
-			"trigger":                handoff.TriggerKind,
-		})
+		evData := s.handoffEventData(txCtx, handoff, oldSess)
+		evData["successor_session_id"] = sess.ID
+		evData["predecessor"] = predLabel
+		evData["invited"] = succLabel
+		relayEvData, _ := json.Marshal(evData)
 		done, transferredThreads, txErr := s.repo.CompleteHandoffAttachment(
 			txCtx, handoff.ID, handoff.SessionID, sess.AgentID, sess.ID, relayContent, relayEvData, now,
 		)
@@ -454,6 +449,32 @@ func (s *OrchestrationService) completeHandoffInAttachTx(
 		_, _ = s.repo.InsertSessionBreadcrumb(txCtx, sess.AgentID, &sid, domain.BreadcrumbKindSignal, line, now)
 	}
 	return false, 0, nil, nil
+}
+
+// handoffEventData gathers what the handoff line of a thread says: who asked,
+// and what the successor runs on compared with the predecessor.
+func (s *OrchestrationService) handoffEventData(ctx context.Context, h domain.Handoff, old domain.SessionDetail) map[string]any {
+	requester := h.RequesterHandle
+	if h.RequesterSessionID != nil && *h.RequesterSessionID != h.SessionID && s.sessions != nil {
+		if rs, err := s.sessions.GetSessionByID(ctx, *h.RequesterSessionID); err == nil {
+			requester = fmt.Sprintf("%s#%s", rs.Handle(), rs.Code)
+		}
+	}
+	var before domain.HandoffSetup
+	if old.ID > 0 {
+		before.Tool = inferSessionTool(old.Adapter, old.AgentType)
+	}
+	if hr := s.handoffRepo(); hr != nil {
+		if m, r, _, err := hr.GetSessionHandoffMetadata(ctx, h.SessionID); err == nil {
+			before.Model, before.Effort = m, r
+		}
+	}
+	var params map[string]any
+	_ = json.Unmarshal(h.Parameters, &params)
+	text := func(key string) string { v, _ := params[key].(string); return strings.TrimSpace(v) }
+	after := domain.HandoffSetup{Tool: text("tool"), Model: text("model"), Effort: text("reasoning")}
+	creditSwitch, _ := params[domain.HandoffParamCreditSwitch].(bool)
+	return domain.HandoffEventData(h, requester, before, after, creditSwitch)
 }
 
 // afterHandoffAttached runs post-commit follow-up once a successor attaches to a handoff:
@@ -715,6 +736,14 @@ func (s *OrchestrationService) RequestHandoff(ctx context.Context, actor domain.
 			fmt.Sprintf("Session %d has already ended.", sessionID),
 			"Start a new session instead of requesting a handoff.",
 		)
+	}
+
+	ref := sess.Code
+	if ref == "" {
+		ref = fmt.Sprint(sess.ID)
+	}
+	if err := domain.CheckHandoffReason(actor, ref, in.Tool, in.Model, in.Reasoning, in.Level, in.ApprovedBy, in.Reason); err != nil {
+		return domain.Handoff{}, err
 	}
 
 	trigger := strings.TrimSpace(in.TriggerKind)
