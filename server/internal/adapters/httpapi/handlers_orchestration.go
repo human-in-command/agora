@@ -1821,6 +1821,7 @@ func (rt *Router) handlePutConnectorInstallations(w http.ResponseWriter, r *http
 		Present          map[string]any `json:"present"`
 		Missing          map[string]any `json:"missing"`
 		Models           []any          `json:"models"`
+		Subscription     string         `json:"subscription"`
 		Repositories     []any          `json:"repositories"`
 		Permission       string         `json:"permission"`
 		Stale            []any          `json:"stale"`
@@ -1860,6 +1861,9 @@ func (rt *Router) handlePutConnectorInstallations(w http.ResponseWriter, r *http
 			}
 			if len(it.Models) > 0 {
 				caps["models"] = it.Models
+			}
+			if it.Subscription != "" {
+				caps["subscription"] = it.Subscription
 			}
 			if len(it.Repositories) > 0 {
 				caps["repositories"] = it.Repositories

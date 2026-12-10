@@ -1,5 +1,5 @@
 // Package models ships the level of each model, one JSON file per tool. The files are
-// read by domain.ParseModelFile, which says what a line may hold.
+// read by domain.parseModelFile, which says what a line may hold.
 package models
 
 import "embed"

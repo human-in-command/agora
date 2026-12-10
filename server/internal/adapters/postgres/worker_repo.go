@@ -619,7 +619,10 @@ func (r *WorkerRepo) ListOwnerInstallations(ctx context.Context, ownerUserID int
 		}
 		out = append(out, inst)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate installations: %w", err)
+	}
+	return domain.ShareSubscriptionModels(out), nil
 }
 
 func (r *WorkerRepo) ListUserLevelOverrides(ctx context.Context, ownerUserID int64) ([]domain.UserLevelOverride, error) {

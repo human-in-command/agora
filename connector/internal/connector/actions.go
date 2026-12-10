@@ -315,8 +315,19 @@ func (c *Connector) Run(a *pyjson.Object) (out *pyjson.Object, err error) {
 		// have changed since (like the roots: at both ends).
 		model := strings.TrimSpace(strOr(p.Get("model")))
 		if model != "" {
-			if !catalogModel(o, model) {
+			if _, ok := o.(contract.ModelCatalog); !ok {
 				return result("rejected", "model "+model+" not in "+name+" catalog on this machine"), nil
+			}
+			if !catalogModel(o, model) {
+				// Agora knows it from another machine of the same subscription, or this
+				// list is old: it is read again, then the tool has the last word.
+				if r, ok := o.(contract.ModelsRefresher); ok {
+					r.RefreshModels()
+				}
+				if !catalogModel(o, model) {
+					c.Journal(fmt.Sprintf("action %s: model %s not in the %s list read on this machine, the tool decides",
+						pyjson.Str(a.Get("id")), model, name))
+				}
 			}
 		}
 		// no more spawn mode; that of an old server is ignored (the session
@@ -482,7 +493,9 @@ func strOr(v any) string { return pyjson.Str(pyjson.Or(v, "")) }
 
 // catalogModel: is the model in the catalogue the tool declares now? A
 // tool without a catalogue accepts no choice — Agora already knows it (it
-// refuses at the request), the connector holds the same edge.
+// refuses at the request), the connector holds the same edge. A model absent
+// from the list is not refused: the list of one machine is not the whole
+// subscription's.
 func catalogModel(o contract.Tool, model string) bool {
 	cat, ok := o.(contract.ModelCatalog)
 	if !ok {

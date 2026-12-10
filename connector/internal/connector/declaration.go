@@ -79,6 +79,36 @@ func modelsView(l []contract.CatalogModel) []any {
 	return out
 }
 
+// toolSubscriptions: tool -> a fingerprint of the account it runs on, for the tools whose
+// account is known for sure (one account, not excluded). Agora shares the models of a tool
+// between the machines of one subscription; the account's identifier itself stays here. A
+// tool whose models the user set in this machine's configuration is left out by the caller:
+// that list is a choice.
+func (c *Connector) toolSubscriptions() map[string]string {
+	keys := map[string]string{}
+	several := map[string]bool{}
+	for _, x := range c.accounts() {
+		key := c.AccountKey(x.f, x.c)
+		if key == "" || c.accountState(x.f, x.c) == "exclu" {
+			continue
+		}
+		for _, tool := range x.c.Tools {
+			if k, ok := keys[tool]; ok && k != key {
+				several[tool] = true
+			}
+			keys[tool] = key
+		}
+	}
+	out := map[string]string{}
+	for tool, key := range keys {
+		if !several[tool] {
+			sum := sha256.Sum256([]byte(key))
+			out[tool] = hex.EncodeToString(sum[:8])
+		}
+	}
+	return out
+}
+
 // DeclarationBody follows `corps_declaration`.
 func (c *Connector) DeclarationBody() *pyjson.Object {
 	inst := []any{}
@@ -91,6 +121,7 @@ func (c *Connector) DeclarationBody() *pyjson.Object {
 	}
 	names := append(c.servedLocked(), excludedList...)
 	c.mu.Unlock()
+	subscriptions := c.toolSubscriptions()
 	for _, name := range names {
 		c.mu.Lock()
 		i := c.installations[name]
@@ -128,9 +159,15 @@ func (c *Connector) DeclarationBody() *pyjson.Object {
 			gapList = gapsView(c.tool(name))
 		}
 		perm := pyjson.Or(oc.Get("permission"), "bypassPermissions")
-		inst = append(inst, pyjson.O("tool", name, "version", v, "state", words.Wire(words.Inventory, textOrNone(currentState)),
+		entry := pyjson.O("tool", name, "version", v, "state", words.Wire(words.Inventory, textOrNone(currentState)),
 			"present", p, "missing", a, "repositories", depL, "permission", perm, "models", modelList,
-			"stale", staleList, "gaps", gapList))
+			"stale", staleList, "gaps", gapList)
+		if len(modelList) > 0 && len(contract.ConfModels(oc)) == 0 {
+			if s := subscriptions[name]; s != "" {
+				entry.Set("subscription", s)
+			}
+		}
+		inst = append(inst, entry)
 	}
 	mp, ma := c.machineDeclaration()
 	roots := []any{}

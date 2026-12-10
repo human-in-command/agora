@@ -365,14 +365,26 @@ func (r *OrchestrationRepo) ListInstallationsByMachine(ctx context.Context, mach
 		       i.tested_max_version, i.compat_status
 		FROM installations i
 		JOIN machines m ON m.id = i.machine_id
-		WHERE i.machine_id = $1
-		ORDER BY i.tool ASC
+		WHERE m.owner_user_id = (SELECT owner_user_id FROM machines WHERE id = $1)
+		  AND (m.retired_at IS NULL OR m.id = $1)
+		ORDER BY i.tool ASC, i.id ASC
 	`, machineID)
 	if err != nil {
 		return nil, fmt.Errorf("list installations for machine %d: %w", machineID, err)
 	}
 	defer rows.Close()
-	return scanInstallations(rows)
+	all, err := scanInstallations(rows)
+	if err != nil {
+		return nil, err
+	}
+	// The owner's other machines are read for the models of the subscriptions they share.
+	out := make([]domain.Installation, 0, len(all))
+	for _, inst := range domain.ShareSubscriptionModels(all) {
+		if inst.MachineID == machineID {
+			out = append(out, inst)
+		}
+	}
+	return out, nil
 }
 
 func (r *OrchestrationRepo) ListInstallationsByOwner(ctx context.Context, ownerUserID int64) ([]domain.Installation, error) {
@@ -390,7 +402,11 @@ func (r *OrchestrationRepo) ListInstallationsByOwner(ctx context.Context, ownerU
 		return nil, fmt.Errorf("list installations for owner %d: %w", ownerUserID, err)
 	}
 	defer rows.Close()
-	return scanInstallations(rows)
+	all, err := scanInstallations(rows)
+	if err != nil {
+		return nil, err
+	}
+	return domain.ShareSubscriptionModels(all), nil
 }
 
 func (r *OrchestrationRepo) FindInstallationByMachineAndTool(ctx context.Context, machineID int64, tool string) (domain.Installation, error) {

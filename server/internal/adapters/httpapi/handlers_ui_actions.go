@@ -2060,7 +2060,7 @@ func (rt *Router) queryLaunchOffers(ctx context.Context, userID int64) ([]map[st
 	}
 
 	rows, err := rt.deps.DB.Query(ctx, `
-		SELECT m.id, m.name, i.id, i.tool, i.version, i.capabilities, COALESCE(lower(ta.provider), '')
+		SELECT m.id, m.name, i.id, i.tool, i.version, i.capabilities, i.measured_at, COALESCE(lower(ta.provider), '')
 		FROM installations i
 		JOIN machines m ON m.id = i.machine_id
 		LEFT JOIN tool_accounts ta ON ta.id = i.tool_account_id
@@ -2071,18 +2071,30 @@ func (rt *Router) queryLaunchOffers(ctx context.Context, userID int64) ([]map[st
 		return nil, fmt.Errorf("query launch offers: %w", err)
 	}
 	defer rows.Close()
+	var (
+		insts        []domain.Installation
+		versions     []*string
+		accProviders []string
+	)
 	for rows.Next() {
 		var (
-			machID         int64
-			machName, tool string
-			instID         int64
-			ver            *string
-			capsRaw        []byte
-			accProvider    string
+			inst        domain.Installation
+			ver         *string
+			accProvider string
 		)
-		if err := rows.Scan(&machID, &machName, &instID, &tool, &ver, &capsRaw, &accProvider); err != nil {
+		if err := rows.Scan(&inst.MachineID, &inst.MachineName, &inst.ID, &inst.Tool, &ver, &inst.Capabilities, &inst.MeasuredAt, &accProvider); err != nil {
 			return nil, fmt.Errorf("scan launch offer: %w", err)
 		}
+		insts = append(insts, inst)
+		versions = append(versions, ver)
+		accProviders = append(accProviders, accProvider)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate launch offers: %w", err)
+	}
+	for i, inst := range domain.ShareSubscriptionModels(insts) {
+		machID, machName, tool, instID := inst.MachineID, inst.MachineName, inst.Tool, inst.ID
+		ver, capsRaw, accProvider := versions[i], inst.Capabilities, accProviders[i]
 		if excludedTools[[2]any{machID, strings.ToLower(strings.TrimSpace(tool))}] {
 			continue
 		}
@@ -2131,7 +2143,7 @@ func (rt *Router) queryLaunchOffers(ctx context.Context, userID int64) ([]map[st
 			"repository_details": repos,
 		})
 	}
-	return offers, rows.Err()
+	return offers, nil
 }
 
 func extractLaunchOfferModels(caps map[string]any) []any {
