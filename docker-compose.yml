@@ -114,6 +114,7 @@ services:
       AGORA_PASSKEY_RP_ID: ${AGORA_PASSKEY_RP_ID:-}
       AGORA_STATIC_DIR: /app/static
       AGORA_BINARIES_DIR: /data/poste
+      AGORA_MODELS_DIR: ${AGORA_MODELS_DIR:-}
       AGORA_SHUTDOWN_TIMEOUT: ${AGORA_SHUTDOWN_TIMEOUT:-10s}
     volumes:
       - agora-secrets:/secrets:ro

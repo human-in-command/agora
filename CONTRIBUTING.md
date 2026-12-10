@@ -67,6 +67,7 @@ To give a coding agent first-class integration (automatic session discovery, pus
    - `contract.ReadsContext` / `contract.ReadsModel` — live context window & active model
    - `contract.ReportsExhaustedPlan` — real-time 429 / quota exhaustion reporting
 3. **Register the adapter** in `connector/internal/tools/tools.go` and add unit tests with injected clocks/fixtures.
+4. **Give its models a level**, so that Agora can pick the tool by itself: [docs/models.md](docs/models.md).
 
 > **A word of honesty on connector quality**: scaffolding a new `contract.Tool` adapter is quick, but making it rock-solid takes real daily iterations on tricky edge cases (session resume, nested sub-shells, hooks, process trees, quota parsing). The ideal contributor is someone who uses that tool (or **macOS**, which is compiled and `go vet`-checked in CI but untested on real Apple hardware) in their daily workflow. If there is strong demand for a specific Linux/Windows coding tool (Kilo Code, Roo, Cline, Aider, OpenCode, Windsurf, Copilot CLI, etc.), open an issue — we are glad to collaborate and test it together.
 

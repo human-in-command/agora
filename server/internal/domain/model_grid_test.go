@@ -2,8 +2,10 @@ package domain
 
 import (
 	"io/fs"
+	"os"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"agora/server/models"
 )
@@ -127,5 +129,71 @@ func TestCursorIsNotPickedByItself(t *testing.T) {
 	}
 	if c := arb.ForClientProject().Choose(ModelsOffered(list, []Installation{{Tool: "cursor-agent"}}, true), nil, StandardRank, nil, nil); c == nil || c.Model.ID != "claude-sonnet-5-5-medium" {
 		t.Errorf("a client project must still get its model, got %+v", c)
+	}
+}
+
+// instanceModels loads instance files for the time of a test.
+func instanceModels(t *testing.T, files map[string]string) ([]string, []error) {
+	t.Helper()
+	dir := fstest.MapFS{}
+	for name, body := range files {
+		dir[name] = &fstest.MapFile{Data: []byte(body)}
+	}
+	t.Cleanup(func() { modelGrid = gridOf(shippedFiles, nil) })
+	return LoadInstanceModels(dir)
+}
+
+func TestInstanceModelsWinLineByLine(t *testing.T) {
+	tools, problems := instanceModels(t, map[string]string{
+		"claude-code.json": `{"provider":"anthropic","models":[
+			{"model":"claude-opus-5-5","effort":"high","level":"advanced"},
+			{"model":"claude-sonnet-9","level":"advanced"}]}`,
+		"README.md": "not a file of models",
+	})
+	if len(problems) != 0 || strings.Join(tools, " ") != "claude-code" {
+		t.Fatalf("tools %v, problems %v", tools, problems)
+	}
+	for _, c := range []struct{ model, effort, level string }{
+		{"claude-opus-5-5", "high", "advanced"},   // replaced
+		{"claude-opus-5-5", "medium", "advanced"}, // shipped
+		{"claude-sonnet-9", "", "advanced"},       // added, over the shipped {version} line
+		{"claude-sonnet-5-5", "", "standard"},     // shipped
+	} {
+		if got := ResolveSessionLevel("claude-code", c.model, c.effort, nil); got != c.level {
+			t.Errorf("%s at %q = %q, want %q", c.model, c.effort, got, c.level)
+		}
+	}
+	// What the instance adds is picked first; the settings ids do not move.
+	if ids := modelsAt(ShippedModels(), "claude-code", AdvancedRank); ids != "claude-sonnet-9 claude-opus-5-5 claude-opus-5-5" {
+		t.Errorf("advanced = %q", ids)
+	}
+	for _, m := range ShippedModels() {
+		if m.ID == "claude-opus-5-5" && m.Effort == "high" && m.LevelID() != "claude-opus-5-5-high" {
+			t.Errorf("settings id = %q", m.LevelID())
+		}
+	}
+	if got := ResolveSessionLevel("codex", "gpt-6-luna", "", nil); got != "fast" {
+		t.Errorf("another tool changed: %q", got)
+	}
+}
+
+// A file that cannot be used is said, changes nothing, and does not prevent the others.
+func TestUnreadableInstanceModels(t *testing.T) {
+	tools, problems := instanceModels(t, map[string]string{
+		"claude-code.json":  `{"provider":"anthropic","models":[{"model":"claude-sonnet-5-5","level":"huge"}]}`,
+		"cursor-agent.json": `{"provider":"cursor","models":[{"model":"claude-sonnet-5-5-medium","level":"advanced"}]}`,
+		"nobody.json":       `{"provider":"nobody","models":[]}`,
+	})
+	if strings.Join(tools, " ") != "cursor-agent" || len(problems) != 2 {
+		t.Fatalf("tools %v, problems %v", tools, problems)
+	}
+	if got := ResolveSessionLevel("claude-code", "claude-sonnet-5-5", "", nil); got != "standard" {
+		t.Errorf("sonnet = %q, want the shipped level", got)
+	}
+	if got := ResolveSessionLevel("cursor-agent", "claude-sonnet-5-5-medium", "", nil); got != "advanced" {
+		t.Errorf("cursor's sonnet = %q, want the instance's level", got)
+	}
+	if _, problems := LoadInstanceModels(os.DirFS(t.TempDir() + "/absent")); len(problems) != 1 {
+		t.Errorf("a missing directory must be said: %v", problems)
 	}
 }
