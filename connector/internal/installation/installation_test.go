@@ -34,11 +34,11 @@ func testDetection() *Detection {
 func TestTextPrompt(t *testing.T) {
 	d := testDetection()
 	dc := DefaultDecisions(d)
-	dc, done, err := Prompt(d, dc, "2, 5")
-	if err != nil || done || dc.IsChecked("outil:zcode") || dc.IsChecked("compte:1") || !dc.IsChecked("compte:0") {
-		t.Fatalf("décocher 2 et 5 : %v %v %v", err, done, dc.Checked)
+	dc, done, err := Prompt(d, dc, "2, 3")
+	if err != nil || done || dc.IsChecked("outil:zcode") || dc.IsChecked("racine:0") || !dc.IsChecked("compte:0") {
+		t.Fatalf("décocher 2 et 3 : %v %v %v", err, done, dc.Checked)
 	}
-	if _, _, err := Prompt(d, dc, "8"); err == nil {
+	if _, _, err := Prompt(d, dc, "4"); err == nil {
 		t.Fatal("numéro hors liste accepté")
 	}
 	if _, _, err := Prompt(d, dc, "rm -rf"); err == nil {
@@ -55,7 +55,7 @@ func TestTextPrompt(t *testing.T) {
 		t.Fatal("Entrée valide")
 	}
 	body := ChoicesBody(d, dc)
-	if body["outils"]["zcode"] != "exclu" || body["comptes"]["zai:machine:poste"] != "exclu" ||
+	if body["outils"]["zcode"] != "exclu" || body["racines"]["/home/l"] != "exclu" || body["comptes"]["zai:machine:poste"] != "confirme" ||
 		body["outils"]["claude-code"] != "confirme" || body["racines"]["/home/l/.local/share/docker"] != "exclu" {
 		t.Fatalf("corps : %v", body)
 	}

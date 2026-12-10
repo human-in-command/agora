@@ -31,7 +31,7 @@ import (
 	"agora/connector/internal/machine"
 )
 
-//go:embed page/index.html page/style.css page/app.js
+//go:embed page/index.html page/style.css page/texts.js page/app.js
 var pageFiles embed.FS
 
 // PageDuration: the page stays open as long as an installation code lives
@@ -216,7 +216,7 @@ func (p *Page) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p.activity = time.Now()
 	p.mu.Unlock()
 	switch {
-	case r.Method == http.MethodGet && (r.URL.Path == "/" || r.URL.Path == "/style.css" || r.URL.Path == "/app.js"):
+	case r.Method == http.MethodGet && (r.URL.Path == "/" || r.URL.Path == "/style.css" || r.URL.Path == "/texts.js" || r.URL.Path == "/app.js"):
 		p.static(w, r.URL.Path)
 	case r.Method == http.MethodGet && r.URL.Path == "/api/detection":
 		p.json(w, http.StatusOK, map[string]any{"detection": p.Detection,
@@ -244,6 +244,8 @@ func (p *Page) static(w http.ResponseWriter, path string) {
 	switch path {
 	case "/style.css":
 		name, kindName = "page/style.css", "text/css; charset=utf-8"
+	case "/texts.js":
+		name, kindName = "page/texts.js", "text/javascript; charset=utf-8"
 	case "/app.js":
 		name, kindName = "page/app.js", "text/javascript; charset=utf-8"
 	}

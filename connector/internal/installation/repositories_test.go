@@ -43,8 +43,17 @@ func TestRepositoryChoicesBody(t *testing.T) {
 	if !reflect.DeepEqual(body["depots"], map[string]string{"/h/a": "confirme"}) {
 		t.Fatalf("%v", body)
 	}
-	if !strings.Contains(List(d, DefaultDecisions(d)), titles[KindRepository]) {
-		t.Fatal("le texte (--revoir --texte) montre les dépôts")
+	// Not asked, but said: what Claude Code's trust approves.
+	if d.Approved = newlyApproved(d.Items); !reflect.DeepEqual(d.Approved, []string{"/h/a"}) {
+		t.Fatalf("%v", d.Approved)
+	}
+	l := List(d, DefaultDecisions(d))
+	if !strings.Contains(l, "1 project(s) already approved in Claude Code") || strings.Contains(l, "/h/b") || strings.Contains(l, "[x]") {
+		t.Fatalf("list:\n%s", l)
+	}
+	already := connector.Choices{"depots": {"/h/a": "confirme"}}
+	if n := newlyApproved(RepositoryItems([]string{"/h/a"}, already, func(string) bool { return true })); n != nil {
+		t.Fatalf("already approved in Agora, nothing new: %v", n)
 	}
 }
 

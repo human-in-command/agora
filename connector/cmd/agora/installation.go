@@ -32,15 +32,16 @@ Installs Agora on this machine. The simplest way: in Agora, menu, Machines
 view, "Connect a machine", then paste the line it gives:
 curl -fsS https://agora.example.com/api/v3/installer | sh -s -- K7QM-2XPA
 
-1. Detection: tools (Claude Code, ZCode), repository folders, accounts,
-environments to exclude, and the former Agora installation if any is
-left (agora-hook hooks, agora-relay relay, ~/.local/share/agora,
+1. Detection: tools (Claude Code, ZCode), repository folders, and the former
+Agora installation if any is left (agora-hook hooks, agora-relay relay, ~/.local/share/agora,
 ~/.config/agora/token* tokens, the ~/.claude/skills/agora skill that
 describes the v1 API) — everything pre-ticked, except the former
 installation: tick what must be removed (a token still valid is
 revoked before being erased; the identity*.txt keys, removed from the
 machines, are no longer kept: nothing reads them any more, the cleanup
-does not offer them).
+does not offer them). The rest is not asked and is set later in the
+Machines view: accounts are read, Docker environments are left out, a
+project is approved only if Claude Code already trusts it.
 2. Confirmation on a local page (or in text: without a display, over SSH,
 --text). The machine's name is checked before the validation; if it
 already exists: "Reconnect" on that machine's card, Machines view, or
