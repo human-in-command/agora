@@ -783,9 +783,25 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 	if err != nil {
 		return 0, nil, nil, err
 	}
+	suspensions := domain.SwitchingSuspensions(accounts)
+	if len(quotas) == 0 && len(suspensions) == 0 {
+		return 0, nil, nil, nil
+	}
 	sessions, err := s.repo.ListOpenCreditSessions(ctx, ownerID)
 	if err != nil || len(sessions) == 0 {
 		return 0, nil, nil, err
+	}
+	var heldMessages map[int64]ports.WorkerHeldMessages
+	if len(suspensions) > 0 {
+		since := now
+		for _, at := range suspensions {
+			if at.Before(since) {
+				since = at
+			}
+		}
+		if heldMessages, err = s.repo.ListHeldMessages(ctx, ownerID, since); err != nil {
+			return 0, nil, nil, err
+		}
 	}
 	autoSwitch, err := s.repo.GetOwnerAutoSwitchOnQuota(ctx, ownerID)
 	if err != nil {
@@ -863,7 +879,6 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 		handoffWaiting bool
 	}
 	var blocked []blockedSession
-	suspensions := domain.SwitchingSuspensions(accounts)
 	for _, sess := range sessions {
 		tool := inferSessionTool(sess.Adapter, sess.AgentType)
 		prov := domain.ProviderOfTool(tool)
@@ -889,7 +904,7 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 		}
 		awaited := domain.MessageAwaitsSession(sess.WaitingSince, now)
 		if c.suspendedAt != nil {
-			awaited = domain.MessageHeldBySuspension(sess.HeldSince, *c.suspendedAt)
+			awaited = domain.MessageHeldBySuspension(heldMessages[sess.SessionID].Since, *c.suspendedAt)
 		}
 		if !c.handoffWaiting && !awaited {
 			continue
@@ -943,7 +958,9 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 		)
 		// Suspending is the human's own act: it does not depend on the quota setting.
 		if (autoSwitch || c.suspendedAt != nil) && domain.CreditSwitchAllowed(domain.CreditSwitchHistory{
-			LineageSwitched: c.sess.CreditSwitchedLineage,
+			// Once per lineage prevents back and forth on quota. A suspension is a
+			// human act and never targets a suspended subscription.
+			LineageSwitched: c.sess.CreditSwitchedLineage && c.suspendedAt == nil,
 			LaunchedByAgora: c.sess.LaunchedByAgora,
 			Excluded:        c.sess.AutoSuccessorExcluded,
 			AlreadyRelayed:  c.sess.AlreadyRelayed,
@@ -975,7 +992,7 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 		// Two sessions never work in the same files at once: without proof that this
 		// one is between two turns, it is not switched.
 		if targetInst == nil || !idleKnown {
-			n, events := s.postCreditAlert(ctx, c.sess, c.provider, c.window, c.suspendedAt, now)
+			n, events := s.postCreditAlert(ctx, c.sess, c.provider, c.window, c.suspendedAt, heldMessages[c.sess.SessionID].ThreadIDs, now)
 			effects += n
 			threadEvents = append(threadEvents, events...)
 			continue
@@ -1127,6 +1144,7 @@ func (s *WorkerService) postCreditAlert(
 	provider string,
 	window domain.QuotaWindow,
 	suspendedAt *time.Time,
+	heldThreadIDs []int64,
 	now time.Time,
 ) (int, []pendingThreadEvent) {
 	label := fmt.Sprintf("%s@%s#%s", sess.AgentName, sess.MachineName, sess.Code)
@@ -1141,7 +1159,7 @@ func (s *WorkerService) postCreditAlert(
 		resetKey = "suspended:" + suspendedAt.UTC().Format(time.RFC3339)
 		content = fmt.Sprintf("Subscription suspended: messages for %s wait (%s).", label, provider)
 		evMap["suspended"] = true
-		threadIDs = sess.HeldThreadIDs
+		threadIDs = heldThreadIDs
 	} else {
 		resetKey = now.Format("2006-01-02")
 		if window.ResetsAt != nil {

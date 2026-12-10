@@ -718,14 +718,12 @@ func TestLot2DArbitrationFailoverAndSpawnHygienePG17(t *testing.T) {
 			if (len(items) == 0) != want {
 				t.Errorf("%s: %d items delivered, held = %v", step, len(items), want)
 			}
-			rows, err := workerRepo.ListOpenCreditSessions(ctx, ownerUserID)
+			held, err := workerRepo.ListHeldMessages(ctx, ownerUserID, clk.now)
 			if err != nil {
-				t.Fatalf("ListOpenCreditSessions: %v", err)
+				t.Fatalf("ListHeldMessages: %v", err)
 			}
-			for _, r := range rows {
-				if r.SessionID == sessID && ((r.HeldSince != nil) != want || (len(r.HeldThreadIDs) == 1) != want) {
-					t.Errorf("%s: held since %v in %v, want held = %v", step, r.HeldSince, r.HeldThreadIDs, want)
-				}
+			if h := held[sessID]; h.Since.IsZero() || len(h.ThreadIDs) != 1 || h.ThreadIDs[0] != thID {
+				t.Errorf("%s: held messages = %+v, want one in thread %d", step, h, thID)
 			}
 		}
 

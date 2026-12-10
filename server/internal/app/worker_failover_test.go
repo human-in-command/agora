@@ -73,6 +73,7 @@ type failoverStubWorkerRepo struct {
 	choices       map[int64][]domain.InventoryChoice
 	overrides     []domain.UserLevelOverride
 	creditSess    map[int64][]ports.WorkerCreditSession
+	held          map[int64]ports.WorkerHeldMessages
 	threadless    []ports.WorkerThreadlessSession
 	warnedAt      map[int64]*time.Time
 
@@ -106,6 +107,9 @@ func (r *failoverStubWorkerRepo) ListInventoryChoicesByMachine(_ context.Context
 }
 func (r *failoverStubWorkerRepo) ListUserLevelOverrides(context.Context, int64) ([]domain.UserLevelOverride, error) {
 	return r.overrides, nil
+}
+func (r *failoverStubWorkerRepo) ListHeldMessages(context.Context, int64, time.Time) (map[int64]ports.WorkerHeldMessages, error) {
+	return r.held, nil
 }
 func (r *failoverStubWorkerRepo) ListOpenCreditSessions(_ context.Context, ownerID int64) ([]ports.WorkerCreditSession, error) {
 	return r.creditSess[ownerID], nil
@@ -605,12 +609,13 @@ func TestSuspendedSubscriptionSwitchesSessions(t *testing.T) {
 		wantAlerts int
 	}{
 		{"message held", func(*failoverStubWorkerRepo) {}, true, 0},
+		{"lineage already switched", func(r *failoverStubWorkerRepo) { r.creditSess[1][0].CreditSwitchedLineage = true }, true, 0},
 		{"suspended before the rule", func(r *failoverStubWorkerRepo) { r.accounts[1][0].SwitchesSessionsSince = nil }, false, 0},
 		{"resumed", func(r *failoverStubWorkerRepo) {
 			r.accounts[1][0].Suspended, r.accounts[1][0].SwitchesSessionsSince = false, nil
 		}, false, 0},
-		{"nothing received", func(r *failoverStubWorkerRepo) { r.creditSess[1][0].HeldSince = nil }, false, 0},
-		{"message older than the suspension", func(r *failoverStubWorkerRepo) { r.creditSess[1][0].HeldSince = &before }, false, 0},
+		{"nothing received", func(r *failoverStubWorkerRepo) { r.held = nil }, false, 0},
+		{"message older than the suspension", func(r *failoverStubWorkerRepo) { r.held[100] = ports.WorkerHeldMessages{Since: before} }, false, 0},
 		{"nowhere to go", func(r *failoverStubWorkerRepo) {
 			full := 100.0
 			r.quotas[1][1].Utilization = &full
@@ -624,8 +629,7 @@ func TestSuspendedSubscriptionSwitchesSessions(t *testing.T) {
 			repo.accounts[1][0].SwitchesSessionsSince = &suspendedAt
 			used, heldSince := 10.0, now.Add(-2*time.Hour)
 			repo.quotas[1][0].Utilization = &used
-			repo.creditSess[1][0].HeldSince = &heldSince
-			repo.creditSess[1][0].HeldThreadIDs = []int64{42}
+			repo.held = map[int64]ports.WorkerHeldMessages{100: {Since: heldSince, ThreadIDs: []int64{42}}}
 			tc.mutate(repo)
 			svc := NewWorkerService(failoverStubTx{}, repo, nil, eph, &failoverStubClock{now: now}, logger, DefaultWorkerConfig())
 			if _, err := svc.RunCreditFailoverTick(ctx); err != nil {

@@ -638,7 +638,7 @@ func (r *WorkerRepo) ListOpenCreditSessions(ctx context.Context, ownerUserID int
 		       s.code, COALESCE(s.role, ''), s.adapter, COALESCE(s.model, ''), COALESCE(s.reasoning, ''),
 		       COALESCE(a.repo, ''), COALESCE(s.cwd, ''), COALESCE(s.session_key, ''),
 		       s.started_at, s.auto_successor_excluded,
-		       own.at, waiting.since, waiting.thread_ids, held.since, held.thread_ids,
+		       own.at, waiting.since, waiting.thread_ids,
 		       h.id, COALESCE(h.state, ''),
 		       EXISTS (
 		           SELECT 1 FROM handoffs hd
@@ -709,35 +709,6 @@ func (r *WorkerRepo) ListOpenCreditSessions(ctx context.Context, ownerUserID int
 		      AND (msg.kind <> 'system' OR msg.event = 'wake')
 		      AND (msg.author_session IS NULL OR msg.author_session <> s.id)
 		) waiting ON TRUE
-		LEFT JOIN LATERAL (
-		    SELECT MAX(msg.created_at) AS since,
-		           ARRAY_AGG(DISTINCT msg.thread_id) FILTER (WHERE tp.session_id = s.id) AS thread_ids
-		    FROM thread_participants tp
-		    JOIN messages msg ON msg.thread_id = tp.thread_id
-		    WHERE tp.agent_id = a.id
-		      AND (tp.session_id IS NULL OR tp.session_id = s.id)
-		      AND msg.id > tp.reads_from
-		      AND msg.created_at > (
-		          SELECT MIN(tac.decided_at)
-		          FROM tool_account_choices tac
-		          JOIN tool_accounts ta ON ta.id = tac.tool_account_id
-		          WHERE ta.owner_user_id = $1
-		            AND tac.kind = 'suspended'
-		            AND tac.state = 'confirmed'
-		            AND tac.switches_sessions
-		      )
-		      AND msg.created_at > s.started_at
-		      AND msg.deleted_at IS NULL
-		      AND msg.archived_at IS NULL
-		      AND (msg.kind <> 'system' OR msg.event = 'wake')
-		      AND COALESCE(msg.author_session, 0) <> s.id
-		      AND NOT EXISTS (
-		          SELECT 1 FROM thread_receipts tr
-		          WHERE tr.session_id = s.id
-		            AND tr.thread_id = msg.thread_id
-		            AND tr.received_upto >= msg.id
-		      )
-		) held ON TRUE
 		WHERE m.owner_user_id = $1
 		  AND m.retired_at IS NULL
 		  AND a.agent_type <> 'human'
@@ -758,7 +729,7 @@ func (r *WorkerRepo) ListOpenCreditSessions(ctx context.Context, ownerUserID int
 			&cs.Code, &cs.Role, &cs.Adapter, &cs.Model, &cs.Reasoning,
 			&cs.Repo, &cs.CWD, &cs.SessionKey,
 			&cs.StartedAt, &cs.AutoSuccessorExcluded,
-			&cs.LastOwnMessageAt, &cs.WaitingSince, &cs.WaitingThreadIDs, &cs.HeldSince, &cs.HeldThreadIDs,
+			&cs.LastOwnMessageAt, &cs.WaitingSince, &cs.WaitingThreadIDs,
 			&cs.ActiveHandoffID, &cs.ActiveHandoffState,
 			&cs.AlreadyRelayed, &cs.CreditSwitchedLineage, &cs.HasPendingTerminate,
 			&cs.AbandonedAutoCount, &cs.LastAbandonedAt, &cs.LastGlobalAutoAt,
@@ -769,6 +740,55 @@ func (r *WorkerRepo) ListOpenCreditSessions(ctx context.Context, ownerUserID int
 		}
 		cs.HasActiveHandoff = cs.ActiveHandoffID != nil
 		out = append(out, cs)
+	}
+	return out, rows.Err()
+}
+
+// ListHeldMessages dates, per open session of an owner, the latest message or wake-up
+// since a date that was not delivered to it, with the threads it is in where one is held.
+func (r *WorkerRepo) ListHeldMessages(ctx context.Context, ownerUserID int64, since time.Time) (map[int64]ports.WorkerHeldMessages, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	rows, err := q.Query(ctx, `
+		SELECT s.id, MAX(msg.created_at),
+		       ARRAY_AGG(DISTINCT msg.thread_id) FILTER (WHERE tp.session_id = s.id)
+		FROM messages msg
+		JOIN thread_participants tp ON tp.thread_id = msg.thread_id AND msg.id > tp.reads_from
+		JOIN sessions s ON s.agent_id = tp.agent_id
+		               AND (tp.session_id IS NULL OR tp.session_id = s.id)
+		JOIN agents a ON a.id = s.agent_id
+		JOIN machines m ON m.id = a.machine_id
+		WHERE m.owner_user_id = $1
+		  AND m.retired_at IS NULL
+		  AND a.agent_type <> 'human'
+		  AND s.ended_at IS NULL
+		  AND msg.created_at > $2
+		  AND msg.created_at > s.started_at
+		  AND msg.deleted_at IS NULL
+		  AND msg.archived_at IS NULL
+		  AND (msg.kind <> 'system' OR msg.event = 'wake')
+		  AND COALESCE(msg.author_session, 0) <> s.id
+		  AND NOT EXISTS (
+		      SELECT 1 FROM thread_receipts tr
+		      WHERE tr.session_id = s.id
+		        AND tr.thread_id = msg.thread_id
+		        AND tr.received_upto >= msg.id
+		  )
+		GROUP BY s.id
+	`, ownerUserID, since)
+	if err != nil {
+		return nil, fmt.Errorf("list held messages: %w", err)
+	}
+	defer rows.Close()
+	out := make(map[int64]ports.WorkerHeldMessages)
+	for rows.Next() {
+		var (
+			id   int64
+			held ports.WorkerHeldMessages
+		)
+		if err := rows.Scan(&id, &held.Since, &held.ThreadIDs); err != nil {
+			return nil, fmt.Errorf("scan held messages: %w", err)
+		}
+		out[id] = held
 	}
 	return out, rows.Err()
 }

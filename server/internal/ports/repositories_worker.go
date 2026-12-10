@@ -64,6 +64,13 @@ type WorkerSecretCandidate struct {
 	OpenPending    int
 }
 
+// WorkerHeldMessages is what a session did not receive: the date of the latest message
+// or wake-up, and the threads it is in where one is held.
+type WorkerHeldMessages struct {
+	Since     time.Time
+	ThreadIDs []int64
+}
+
 // WorkerCreditSession holds an open non-human session evaluated by credit failover.
 type WorkerCreditSession struct {
 	SessionID        int64
@@ -85,13 +92,8 @@ type WorkerCreditSession struct {
 	LastOwnMessageAt *time.Time
 	// WaitingSince dates the latest message or wake-up the session has not
 	// answered, WaitingThreadIDs the threads it is in where one waits.
-	WaitingSince     *time.Time
-	WaitingThreadIDs []int64
-	// HeldSince dates the latest message or wake-up not delivered to the session
-	// since a subscription of its owner was suspended, HeldThreadIDs the threads
-	// it is in where one is held.
-	HeldSince             *time.Time
-	HeldThreadIDs         []int64
+	WaitingSince          *time.Time
+	WaitingThreadIDs      []int64
 	AutoSuccessorExcluded bool
 	HasActiveHandoff      bool
 	ActiveHandoffID       *int64
@@ -306,6 +308,7 @@ type WorkerRepository interface {
 	ListOwnerQuotas(ctx context.Context, ownerUserID int64) ([]domain.QuotaWindow, error)
 	ListOwnerInstallations(ctx context.Context, ownerUserID int64) ([]domain.Installation, error)
 	ListUserLevelOverrides(ctx context.Context, ownerUserID int64) ([]domain.UserLevelOverride, error)
+	ListHeldMessages(ctx context.Context, ownerUserID int64, since time.Time) (map[int64]WorkerHeldMessages, error)
 	ListOpenCreditSessions(ctx context.Context, ownerUserID int64) ([]WorkerCreditSession, error)
 	CreateAutoHandoff(ctx context.Context, h domain.Handoff) (domain.Handoff, error)
 	UpdateHandoffRescueLaunch(ctx context.Context, handoffID int64, note string, actionID int64, now time.Time) (bool, error)
