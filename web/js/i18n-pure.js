@@ -4186,6 +4186,10 @@ export const DICT = {
     'docs.state_a_trancher': '{n} à trancher',
 
     'net.reframe': 'Recadrer',
+    'net.filter_aria': 'Sessions affichées',
+    'net.filter_all': 'Tout',
+    'net.filter_working': 'Au travail',
+    'net.filter_job': 'Tâche de fond',
     'net.ctx_l1': 'contexte',
     'net.ctx_l2': 'utilisé',
     'net.now': 'maintenant',
@@ -8633,6 +8637,10 @@ export const DICT = {
     'docs.state_a_trancher': '{n} to decide',
 
     'net.reframe': 'Reframe',
+    'net.filter_aria': 'Sessions shown',
+    'net.filter_all': 'All',
+    'net.filter_working': 'Working',
+    'net.filter_job': 'Background job',
     'net.ctx_l1': 'context',
     'net.ctx_l2': 'used',
     'net.now': 'now',
