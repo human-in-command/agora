@@ -44,7 +44,7 @@ func loadMarkedProjects(ctx context.Context, q Querier, ownerUserID int64) (*dom
 	if err := q.QueryRow(ctx, `
 		SELECT EXISTS (
 		    SELECT 1 FROM repositories
-		    WHERE owner_user_id = $1 AND (client_zdr OR 'personal' = ANY(context_tags)))
+		    WHERE owner_user_id = $1 AND (client_zdr OR no_supervised))
 	`, ownerUserID).Scan(&marked); err != nil {
 		return nil, fmt.Errorf("look for marked projects of owner %d: %w", ownerUserID, err)
 	}
@@ -55,13 +55,13 @@ func loadMarkedProjects(ctx context.Context, q Querier, ownerUserID int64) (*dom
 	var repos []domain.ProjectIndexRepo
 	if err := eachRow(ctx, q, func(rows pgx.Rows) error {
 		var p domain.ProjectIndexRepo
-		if err := rows.Scan(&p.ID, &p.CanonicalKey, &p.DisplayName, &p.MergedIntoID, &p.ContextTags, &p.ClientZDR); err != nil {
+		if err := rows.Scan(&p.ID, &p.CanonicalKey, &p.DisplayName, &p.MergedIntoID, &p.ContextTags, &p.ClientZDR, &p.NoSupervised); err != nil {
 			return err
 		}
 		repos = append(repos, p)
 		return nil
 	}, `
-		SELECT id, canonical_key, display_name, merged_into_id, context_tags, client_zdr
+		SELECT id, canonical_key, display_name, merged_into_id, context_tags, client_zdr, no_supervised
 		FROM repositories WHERE owner_user_id = $1 ORDER BY id`, ownerUserID); err != nil {
 		return nil, fmt.Errorf("list projects of owner %d: %w", ownerUserID, err)
 	}

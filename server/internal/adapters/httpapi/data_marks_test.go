@@ -61,10 +61,11 @@ func TestDataMarksIntegration(t *testing.T) {
 		t.Fatalf("create project: status=%d body=%s", resp.StatusCode, raw)
 	}
 	var project struct {
-		ID        int64 `json:"id"`
-		ClientZDR bool  `json:"client_zdr"`
+		ID           int64 `json:"id"`
+		ClientZDR    bool  `json:"client_zdr"`
+		NoSupervised bool  `json:"no_supervised"`
 	}
-	if err := json.Unmarshal(raw, &project); err != nil || project.ClientZDR {
+	if err := json.Unmarshal(raw, &project); err != nil || project.ClientZDR || project.NoSupervised {
 		t.Fatalf("new project = %s (err=%v), want no mark", raw, err)
 	}
 	projectPath := fmt.Sprintf("/api/v3/ui/projects/%d/client-zdr", project.ID)
@@ -76,6 +77,21 @@ func TestDataMarksIntegration(t *testing.T) {
 		}
 	}
 	if resp, raw := rtJSON(t, h.srv, http.MethodPut, projectPath, map[string]any{"client_zdr": true}, h.sessionHeaders(sessCode)); resp.StatusCode < 400 || resp.StatusCode >= 500 {
+		t.Fatalf("agent session: status=%d body=%s, want 4xx", resp.StatusCode, raw)
+	}
+
+	closedPath := fmt.Sprintf("/api/v3/ui/projects/%d/no-supervised", project.ID)
+	for _, want := range []bool{true, false} {
+		resp, raw := rtJSON(t, h.srv, http.MethodPut, closedPath, map[string]any{"no_supervised": want}, h.opHeaders)
+		_ = json.Unmarshal(raw, &project)
+		if resp.StatusCode != http.StatusOK || project.NoSupervised != want {
+			t.Fatalf("no_supervised=%v: status=%d body=%s", want, resp.StatusCode, raw)
+		}
+	}
+	if resp, raw := rtJSON(t, h.srv, http.MethodPut, closedPath, map[string]any{}, h.opHeaders); resp.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("no value: status=%d body=%s, want 422", resp.StatusCode, raw)
+	}
+	if resp, raw := rtJSON(t, h.srv, http.MethodPut, closedPath, map[string]any{"no_supervised": true}, h.sessionHeaders(sessCode)); resp.StatusCode < 400 || resp.StatusCode >= 500 {
 		t.Fatalf("agent session: status=%d body=%s, want 4xx", resp.StatusCode, raw)
 	}
 }

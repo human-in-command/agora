@@ -182,3 +182,32 @@ func (rt *Router) handleSetClientZDR(w http.ResponseWriter, r *http.Request) {
 	}
 	WriteJSON(w, http.StatusOK, rt.enrichProjectItemJSON(r.Context(), view, true))
 }
+
+func (rt *Router) handleSetNoSupervised(w http.ResponseWriter, r *http.Request) {
+	if !rt.requireProjectsService(w, r) {
+		return
+	}
+	actor, _ := ActorFromContext(r.Context())
+	repoID, err := parsePositiveID(r.PathValue("repo_id"), "repo_id")
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	var body struct {
+		NoSupervised *bool `json:"no_supervised"`
+	}
+	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	if body.NoSupervised == nil {
+		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(apiv3.CodeInvalidField, "no_supervised boolean is required.", "Send {\"no_supervised\": true} or {\"no_supervised\": false}."))
+		return
+	}
+	view, err := rt.deps.Projects.SetNoSupervised(r.Context(), actor, repoID, *body.NoSupervised)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, rt.enrichProjectItemJSON(r.Context(), view, true))
+}

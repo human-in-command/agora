@@ -13169,6 +13169,48 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v3/ui/projects/{repo_id}/no-supervised:
+    put:
+      operationId: put_ui_projects_repo_id_no_supervised
+      summary: Say whether a project refuses supervised subscriptions (UI)
+      description: A project set so never runs on a subscription a company supervises
+        (launches and handoffs aimed at one get 409 supervised_refused). Only the owner
+        changes the setting.
+      tags:
+      - interface
+      security:
+      - InterfaceCookie: []
+      - MachineToken: []
+      parameters:
+      - name: repo_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Repo Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NoSupervisedIn'
+      responses:
+        '200':
+          description: The project, with its mark
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: {}
+                  no_supervised:
+                    type: boolean
+        4XX:
+          description: Domain or validation refusal
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v3/ui/usage:
     get:
       operationId: get_ui_usage
@@ -13598,7 +13640,7 @@ components:
           $ref: '#/components/schemas/LevelFallbackPayload'
         warning:
           type: string
-          description: What the data marks of the project say of the subscription.
+          description: What the data marks say of the thread the session joins.
         machine: {}
         repository: {}
         requested_on: {}
@@ -16259,9 +16301,6 @@ components:
           $ref: '#/components/schemas/HandoffPayload'
         level_fallback:
           $ref: '#/components/schemas/LevelFallbackPayload'
-        warning:
-          type: string
-          description: What the data marks of the project say of the subscription.
         line: {}
     LevelFallbackPayload:
       type: object
@@ -17384,6 +17423,16 @@ components:
       required:
       - client_zdr
       title: ClientZDRIn
+    NoSupervisedIn:
+      properties:
+        no_supervised:
+          type: boolean
+          title: No Supervised
+      additionalProperties: false
+      type: object
+      required:
+      - no_supervised
+      title: NoSupervisedIn
     SuspendedIn:
       properties:
         suspended:

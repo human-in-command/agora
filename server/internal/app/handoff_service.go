@@ -862,9 +862,6 @@ func (s *OrchestrationService) RequestHandoff(ctx context.Context, actor domain.
 	if prep.LevelFallback != nil {
 		paramsMap["level_fallback"] = prep.LevelFallback
 	}
-	if warning := prep.Project.warning(prep.Tool); warning != "" {
-		paramsMap["warning"] = warning
-	}
 	if prep.Isolation != "" {
 		paramsMap["isolation"] = prep.Isolation
 	}

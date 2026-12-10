@@ -56,8 +56,8 @@ func TestLaunchesAndHandoffsFollowDataMarks(t *testing.T) {
 	}
 	repo := &markedOrchRepo{lot1aOrchRepo: base, projects: []domain.ProjectIndexRepo{
 		{ID: 1, CanonicalKey: "k1", DisplayName: "Client site", ClientZDR: true},
-		{ID: 2, CanonicalKey: "k2", DisplayName: "home-site", ContextTags: []string{"personal"}},
-		{ID: 3, CanonicalKey: "k3", DisplayName: "plain-site", ContextTags: []string{"personal", "work"}},
+		{ID: 2, CanonicalKey: "k2", DisplayName: "home-site", NoSupervised: true},
+		{ID: 3, CanonicalKey: "k3", DisplayName: "plain-site", ContextTags: []string{"personal"}},
 	}}
 	machines := &lot1aMachineRepo{machines: map[string]domain.Machine{"devbox": {ID: 10, OwnerUserID: 1, Name: "devbox"}}}
 	sessions := &lot1aSessionRepo{sessions: map[int64]domain.SessionDetail{
@@ -99,11 +99,11 @@ func TestLaunchesAndHandoffsFollowDataMarks(t *testing.T) {
 		}
 	}
 
-	// Personal project: never on the supervised subscription; both tags: a warning.
+	// A project closed to supervised subscriptions; its tags play no part.
 	_, err := launch(LaunchSessionInput{Repo: "home-site", Tool: "cursor-agent"})
-	assertRefusal(t, err, 409, domain.CodeSupervisedPersonal)
+	assertRefusal(t, err, 409, domain.CodeSupervisedRefused)
 	res, err := launch(LaunchSessionInput{Repo: "plain-site", Tool: "cursor-agent"})
-	if err != nil || !strings.Contains(res.Warning, "supervised") {
+	if err != nil || res.Warning != "" {
 		t.Fatalf("plain-site: warning=%q err=%v", res.Warning, err)
 	}
 	if res, err = launch(LaunchSessionInput{Repo: "home-site", Tool: "claude-code"}); err != nil || res.Warning != "" {
