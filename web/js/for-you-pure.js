@@ -411,6 +411,17 @@ export function reconnectState(stream, machineName) {
 }
 
 /**
+ * What the card of a cut-off tool draws, as one string: the card is redrawn only when it
+ * changes. A redraw under the mouse swallows a click and wipes a field being typed in, and
+ * the flow is reread every 2 s while it is followed.
+ */
+export function reconnectPaintKey(stream, sending, error) {
+  const f = stream || {};
+  return JSON.stringify([f.id || '', f.step || '', f.url || '', f.user_code || '',
+    !!f.awaiting_code, f.message || '', !!sending, error ? (error.status || 1) : 0]);
+}
+
+/**
  * The questions of a read to notify: those whose `request_id` was never seen. Each one is
  * marked seen (`seen`, a Set, is updated). A quiet read (`quiet`: the first read, or the
  * first one after a Work / Personal filter change, whose questions arrive all at once) marks

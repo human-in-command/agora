@@ -27,7 +27,7 @@ import { handoffDate, abandonLine, handoffTitle } from './handoff-pure.js';
 import { cardAction, compareKeys, threadSignature, questionSignature, RESTARTS, requestAuthor, questionAuthor as questionCardAuthor, ageMinute, smallLine, enrollmentReminder,
   enterSends, readableExcerpt, cardHead, enrollmentText, afterWithdrawal, classifyGesture, currentItem, splitOption,
   keepAlive, selectionState, initials, bodyMode, stackOrder, forYouParts, later, progressValue, whoWaits, bringBackLate,
-  remainderSummary, CLICK_THRESHOLD, following, reconnectState, disconnectionsTitle, questionTitle,
+  remainderSummary, CLICK_THRESHOLD, following, reconnectState, reconnectPaintKey, disconnectionsTitle, questionTitle,
   forYouBadgeCount, newQuestionsToNotify, pendingInviteView, gatewayProposalView, forYouThreadWorking, forYouThreadBackgroundJob,
   unapprovedRepositoryView, unapprovedRepositoriesTitle, unapprovedRepositoriesHero } from './for-you-pure.js';
 import { threadHasWorking, threadWorkingState, threadHasBackgroundJob, threadBackgroundJobState } from './activity.js';
@@ -1597,7 +1597,11 @@ function stateReco(d) {
 
 function paintReco(s) {
   const z = document.querySelector(`.pt-deconnexion[data-aid="${s.d.id}"] .pt-reco`);
-  if (z) clear(z).appendChild(contentReco(s));
+  if (!z) return;
+  const key = reconnectPaintKey(s.flux, s.enVol, s.erreur);
+  if (z.dataset.paint === key) return;
+  z.dataset.paint = key;
+  clear(z).appendChild(contentReco(s));
 }
 
 function followReco(s) {
@@ -1677,7 +1681,7 @@ function contentReco(s) {
       field.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') send(); });
       z.appendChild(h('div', { class: 'pt-compact-actions pt-reco-saisie' },
         h('span', { text: tp('pt.reco_step2') }), field,
-        h('button', { class: 'btn primary', type: 'button', text: tp('pt.reco_submit'), disabled: s.enVol,
+        h('button', { class: 'btn primary', type: 'button', text: s.enVol ? tp('pt.reco_sending') : tp('pt.reco_submit'), disabled: s.enVol,
           onclick: send })));
     } else if (e.ligne) {
       z.appendChild(h('p', { class: 'pt-compact-line', text: e.ligne }));
@@ -1709,7 +1713,8 @@ function ptDisconnections(list) {
       h('div', { class: 'pt-compact-head' },
         h('span', { class: 'pt-compact-name', text: tp('pt.tool_on_machine', { outil: d.tool_name, machine: d.machine }) })),
       h('p', { class: 'pt-compact-line', text: tp('pt.deco_one', { outil: d.tool_name, machine: d.machine }) }),
-      s ? h('div', { class: 'pt-reco' }, contentReco(s))
+      s ? h('div', { class: 'pt-reco', dataset: { paint: reconnectPaintKey(s.flux, s.enVol, s.erreur) } },
+        contentReco(s))
         : h('p', { class: 'pt-compact-line', text: d.instruction || '' }),
       h('div', { class: 'pt-qmeta', text: [d.since ? tp('pt.disconnected_ago', { ago: ago(d.since) }) : '', d.reason || '']
         .filter(Boolean).join(' · ') })));

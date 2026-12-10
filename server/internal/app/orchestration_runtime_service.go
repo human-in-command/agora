@@ -3469,6 +3469,20 @@ func (s *OrchestrationService) ReportConnectorReconnectStep(
 			step, trimmedURL, strings.TrimSpace(in.UserCode),
 			in.AwaitingCode, strings.TrimSpace(in.Message), now,
 		)
+		if txErr != nil || step != "done" {
+			return txErr
+		}
+		// The connector verified the login: the tool is connected now, not at its next
+		// heartbeat, so the "cut-off tool" card does not come back after a success. A real
+		// later disconnection is still pushed by the connector and overrides this row.
+		_, txErr = s.repo.UpsertToolConnection(txCtx, domain.ToolConnection{
+			MachineID: actor.MachineID,
+			Tool:      existing.Tool,
+			State:     "connected",
+			Since:     &now,
+			Source:    "reconnect",
+			UpdatedAt: now,
+		})
 		return txErr
 	})
 	if err != nil {
