@@ -122,6 +122,7 @@ type Agent struct {
 	cxmu   sync.Mutex
 	cx     cxState
 	status func() ([]byte, error)
+	about  func() ([]byte, error) // `about`, asked when `status` cannot say (nil: the CLI)
 	guard  loginpilot.Guard
 
 	mu         sync.Mutex
