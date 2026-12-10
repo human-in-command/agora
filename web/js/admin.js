@@ -2,8 +2,7 @@
  * Agora v2 — the user's interface, admin.js:
  * administration: the connection log, and what the Machines screen shows to administer a machine
  * (machines.js draws the screen): the enrollment desk of the platform admin (the codes
- * waiting for a decision), the installation of a machine (a single-use code and the lines
- * to paste), and on the card of each machine its token, its identities, "Revoke…",
+ * waiting for a decision), and on the card of each machine its token, its identities, "Revoke…",
  * "Remove…" and "Merge…".
  *
  * Native ES module, no build tool; entry point and loading rules: app.js.
@@ -186,135 +185,6 @@ export function enrollCard(e, reload) {
     replaceBox, denyBox, msg);
 }
 
-// -- installing a machine ------------------------------------------------------------------
-
-/*
- * The button only prepares the command: a web page installs nothing. `POST
- * /api/v3/ui/installations` creates a single-use code (10 min) and returns the two lines to
- * paste; the code is passed as an argument of the script, never in the URL. The state lives
- * at module level: the view refresh (20 s) redraws the screen without losing the code or the
- * countdown.
- */
-let inst = null;        // { data, fin }: the response and the deadline (local clock)
-let instTimer = null;
-let instBusy = false;
-let instExpired = false; // a code existed and ran out: said once, beside the button
-
-function restS() { return inst ? Math.max(0, Math.round((inst.fin - Date.now()) / 1000)) : 0; }
-
-export function mmss(s) { return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
-
-function instTick() {
-  const s = restS();
-  const el = $('#inst-reste');
-  if (el) el.textContent = s ? tp('admin.valid_for', { duree: mmss(s) }) : tp('admin.expired');
-  if (!s) {
-    clearInterval(instTimer); instTimer = null;
-    inst = null;
-    instExpired = true;
-    // The panel of the expired code leaves the screen; a new one is asked from the button.
-    const panel = $('#inst-card');
-    if (panel) panel.remove();
-  }
-}
-
-/** Asks a single-use code to the server (and starts its countdown); throws if it refuses. */
-async function createCode() {
-  if (instBusy) return;
-  instBusy = true;
-  try {
-    const data = await api('POST', '/api/v3/ui/installations', {});
-    inst = { data, fin: Date.now() + data.expires_in * 1000 };
-    instExpired = false;
-    clearInterval(instTimer);
-    instTimer = setInterval(instTick, 1000);
-  } finally {
-    instBusy = false;
-  }
-}
-
-function closeCode() { inst = null; clearInterval(instTimer); instTimer = null; }
-
-/**
- * Copying a line: clipboard if the context is secure, else selection + execCommand (http on
- * the LAN), and failing that the selection alone.
- */
-async function copy(pre, status) {
-  const text = pre.textContent;
-  try {
-    await navigator.clipboard.writeText(text);
-    status.textContent = tp('admin.copied');
-    return;
-  } catch (e) { /* not a secure context: fallback below */ }
-  const r = document.createRange(); r.selectNodeContents(pre);
-  const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
-  let ok = false;
-  try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
-  status.textContent = ok ? tp('admin.copied') : tp('admin.selected_copy_manually');
-}
-
-/** A line to paste: its title, the line, "Copy". */
-export function commandLine(title, text) {
-  const pre = h('pre', { class: 'inst-cmd', text: text });
-  const status = h('span', { class: 'faint inst-copie', role: 'status' });
-  return h('div', { class: 'inst-line' },
-    h('div', { class: 'inst-os', text: title }),
-    pre,
-    h('div', { class: 'actions' },
-      h('button', { class: 'btn small', type: 'button', text: tp('common.copy'),
-        onclick: () => copy(pre, status) }),
-      status));
-}
-
-/**
- * The button "Install this machine", at the top of the Machines screen, and what it has
- * to say: the refusal of the server, or that the previous code ran out. `reload`: what
- * rereads the screen once the code arrived (its panel shows it).
- */
-export function installControl(reload) {
-  const note = h('div', { class: 'inv-msg', role: 'status' });
-  if (instExpired && !inst) note.appendChild(h('div', { class: 'faint', text: tp('admin.code_expired_new') }));
-  const b = h('button', { class: 'btn primary', type: 'button', text: tp('admin.install_this') });
-  b.addEventListener('click', async () => {
-    b.disabled = true;
-    clear(note);
-    try { await createCode(); } catch (err) { if (err.status !== 401) note.appendChild(errorBox(err)); }
-    await reload();
-  });
-  return h('div', { class: 'machines-install' }, b, note);
-}
-
-/**
- * The single-use code and the two lines to paste, once asked; null before, and once it
- * ran out or was closed. `reload`: what rereads the screen after a new code, or the closing.
- */
-export function installPanel(reload) {
-  if (!inst || !restS()) return null;
-  const d = inst.data;
-  const again = async (button) => {
-    button.disabled = true;
-    try { await createCode(); } catch (err) { if (err.status !== 401) note.appendChild(errorBox(err)); }
-    await reload();
-  };
-  const note = h('div', { class: 'inst-msg' });
-  return h('div', { class: 'card inst-card', id: 'inst-card' },
-    h('div', { class: 'inst-title' },
-      h('span', { class: 'inst-name', text: tp('admin.install_this') }),
-      h('span', { class: 'inst-rest', id: 'inst-reste', text: tp('admin.valid_for', { duree: mmss(restS()) }) })),
-    h('div', { class: 'row inst-code' },
-      h('span', { class: 'code-big', text: d.code }),
-      d.machine ? tag(tp('admin.reinstalls', { machine: d.machine }), 'warn') : null),
-    h('p', { class: 'faint hint', text: tp('admin.paste_hint') }),
-    commandLine('Linux, macOS', d.commands.unix),
-    commandLine('Windows (PowerShell)', d.commands.windows),
-    h('div', { class: 'actions inst-actions' },
-      h('button', { class: 'btn small', type: 'button', text: tp('admin.new_code'), onclick: (ev) => again(ev.currentTarget) }),
-      h('button', { class: 'btn small', type: 'button', text: tp('common.close'),
-        onclick: () => { closeCode(); reload(); } })),
-    h('div', { class: 'faint inst-note', text: tp('admin.new_code_note') }),
-    note);
-}
-
 // -- administering each machine
 // -------------------------------------------------------------------------------
 //
@@ -489,7 +359,7 @@ export function machineAdmin(m, activeMachines = [], reload) {
     placeholder: tp('admin.why_required') });
   const confirmBtn = h('button', { class: 'btn danger', type: 'button', text: tp('admin.revoke_machine', { machine: m.name }), onclick: revoke });
   const box = h('div', { class: 'confirm', hidden: true, dataset: { key: `revoke|${m.id}`, keepHidden: '' } },
-    h('div', { class: 'faint', text: tp('admin.revoke_hint', { installer: tp('admin.install_this') }) }),
+    h('div', { class: 'faint', text: tp('admin.revoke_hint', { button: tp('reconnect.button') }) }),
     h('div', { class: 'field' }, h('label', { for: `rv-${m.id}`, text: tp('admin.reason') }), reason),
     h('div', { class: 'actions' }, confirmBtn,
       h('button', { class: 'btn', type: 'button', text: tp('common.cancel'), onclick: () => { box.hidden = true; clear(msg); } })));

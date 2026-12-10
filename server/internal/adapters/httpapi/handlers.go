@@ -472,7 +472,7 @@ delivers messages, measures usage, launches sessions), tool integration,
 agent commands (agora help), installation, updates, and uninstallation.
 
 Install a machine:
-  1. In the Agora UI, Machines view: "Install this machine".
+  1. In the Agora UI, Machines view: "Connect a machine".
      You get a single-use code (10 min) and a command line to paste.
   2. On the machine, paste the command for your system:
        Linux, macOS : curl -fsS %s/api/v3/installer | sh -s -- <code>

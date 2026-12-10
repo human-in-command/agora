@@ -5219,15 +5219,10 @@ textarea.pt-field { resize: vertical; min-height: 56px; }
 /* Enrolling a machine from the interface. */
 .enr-guide > summary { cursor: pointer; font-weight: 600; font-size: 14.5px; }
 .enr-steps { margin: 10px 0 2px 20px; font-size: 14px; color: var(--muted); display: flex; flex-direction: column; gap: 8px; }
-/* Installing a machine: a single-use code and two lines to paste. The lines
+/* Connecting a machine: a line to paste. The lines
    wrap instead of scrolling: on the phone, one sees the whole command
    before copying it. */
-.inst-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.inst-intro { font-size: 13px; }
-.inst-title { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-.inst-name { font-weight: 600; font-size: 14.5px; }
 .inst-rest { font-family: var(--mono); font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.inst-code { margin-top: 6px; }
 .inst-line { margin-top: 12px; }
 .inst-os { font-family: var(--mono); font-size: 11px; color: var(--faint); margin-bottom: 4px; }
 .inst-cmd { font-family: var(--mono); font-size: 12.5px; background: var(--bg); border: 1px solid var(--line);
@@ -5235,7 +5230,6 @@ textarea.pt-field { resize: vertical; min-height: 56px; }
   white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
 .inst-line .actions { margin-top: 6px; align-items: center; }
 .inst-actions { border-top: 1px solid var(--line); padding-top: 10px; }
-.inst-note { font-size: 12px; margin-top: 6px; }
 /* Hover in the scene: the neighbourhood keeps its names, in front; the rest
    fades away. */
 .glabel.far { opacity: .12; }
@@ -6478,7 +6472,11 @@ button.fp-chip-b { cursor: pointer; }
   border: 0; border-radius: 10px; padding: 2px 9px; cursor: pointer; }
 #view-postes .mc-decide:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #view-postes .mc-owner { flex: none; }
-/* "Reconnect", under the compact line of a machine that no longer answers */
+/* connecting a machine: its card at the top, or "Reconnect" under the compact line of a
+   machine that no longer answers */
+#view-postes .mc-reconnect.mc-connect { border-top: 1px solid var(--line); padding: 14px 18px; }
+#view-postes .mc-connect-systems { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+#view-postes .mc-connect-systems .btn[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--bg); }
 #view-postes .mc-reconnect-b { flex: none; }
 #view-postes .mc-reconnect { border-top: 1px solid var(--edging); padding-top: 12px; font-size: 14px; }
 #view-postes .mc-reconnect p { margin: 0 0 8px; }
@@ -6551,8 +6549,6 @@ button.fp-chip-b { cursor: pointer; }
 #view-postes .mc-admin .idents { border-top: none; padding-top: 2px; }
 /* the installation, at the top right of the screen; the enrollment desk under the title */
 #view-postes .machines-head { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; margin-left: auto; }
-#view-postes .machines-install { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
-#view-postes .machines-install .inv-msg:not(:empty) { max-width: 420px; }
 #view-postes .machines-enroll { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); gap: 14px; }
 #view-postes .machines-enroll > .section-title, #view-postes .machines-enroll > .enr-guide { grid-column: 1 / -1; }
 #view-postes .enr-card { margin: 0; }

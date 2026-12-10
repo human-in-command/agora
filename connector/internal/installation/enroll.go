@@ -1,6 +1,6 @@
 package installation
 
-// Enrollment: by the installation code (button "Installer cette machine",
+// Enrollment: by the installation code (button "Connect a machine",
 // `POST /api/v3/enroll/installation`), or by the old short code (`/api/v3/enroll`
 // then `/api/v3/enroll/token`, approved by the user), like `agora-enroll`. The
 // token is never displayed: it goes straight into ~/.agora/jeton (0600).

@@ -29,7 +29,7 @@ import (
 const installHelp = `agora install [--code C] [--account ID] [--url U] [--machine NAME] [--text] [--yes] [--review]
 
 Installs Agora on this machine. The simplest way: in Agora, menu, Machines
-view, "Install this machine", then paste the line it gives:
+view, "Connect a machine", then paste the line it gives:
 curl -fsS https://agora.example.com/api/v3/installer | sh -s -- K7QM-2XPA
 
 1. Detection: tools (Claude Code, ZCode), repository folders, accounts,
@@ -61,7 +61,7 @@ a paste such as "~" is removed)
 to this account, the only one to approve the short code
 (default: the account of the token present). Only the admin of
 the platform approves a short code: any other account takes
---code ("Install this machine", Machines view)
+--code ("Connect a machine", Machines view)
 --url U      address of Agora (default: config.json, otherwise AGORA_URL, e.g. https://agora.example.com)
 --machine N  name to enroll (default: hostname -s; lowercase letters, digits,
 hyphens, 63 characters at most)
@@ -90,7 +90,7 @@ approve in Agora (Enrollments view). The token goes to ~/.agora/token
 (0600), never displayed.
 
 The short code is approved only by the admin of the platform: any other
-account takes an installation code, "Install this machine" button of its
+account takes an installation code, "Connect a machine" button of its
 Machines view, and passes it to --code.
 
 --code C     installation code (e.g. K7QM-2XPA), created in YOUR interface:

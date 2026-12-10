@@ -1,12 +1,12 @@
-// Pure unit tests: "Reconnect" on the card of a machine that no longer answers
-// (machine-reconnect-pure.js — neither DOM nor network).
+// Pure unit tests: "Connect a machine", and "Reconnect" on the card of one that no longer answers
+// (machine-connect-pure.js — neither DOM nor network).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const STATIC = fileURLToPath(new URL('../../web/', import.meta.url));
-const R = await import(STATIC + 'js/machine-reconnect-pure.js');
+const R = await import(STATIC + 'js/machine-connect-pure.js');
 
 test('canReconnect: a machine of mine that does not answer', () => {
   const p = (over) => ({ machine: 'box', kind: 'machine', mine: true, sessions: [], connector: { alive: false }, ...over });
@@ -46,7 +46,31 @@ test('windowsFile: refuses what a batch file would read otherwise', () => {
   assert.equal(R.windowsFile('box', ''), null);
 });
 
+test('browserSystem: the computer this browser runs on, or a phone', () => {
+  const on = (userAgent, maxTouchPoints = 0) => R.browserSystem({ userAgent, maxTouchPoints });
+  assert.equal(on('Mozilla/5.0 (Windows NT 10.0; Win64; x64)'), 'windows');
+  assert.equal(on('Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 10), 'windows', 'a touch screen on a PC');
+  assert.equal(on('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)'), 'macos');
+  assert.equal(on('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 5), 'phone', 'an iPad says it is a Mac');
+  assert.equal(on('Mozilla/5.0 (X11; Linux x86_64)'), 'linux');
+  assert.equal(on('Mozilla/5.0 (Linux; Android 15; Pixel 9) Mobile'), 'phone');
+  assert.equal(on('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)'), 'phone');
+  assert.equal(on('curl/8'), null);
+  assert.equal(R.browserSystem(null), null);
+});
+
+test('newcomer: a machine of mine that did not answer when the panel opened', () => {
+  const p = (machine, alive, over) => ({ machine, kind: 'machine', mine: true, sessions: [], connector: { alive }, ...over });
+  const before = R.answering([p('desk', true), p('old', false)]);
+  assert.deepEqual(before, ['desk']);
+  assert.equal(R.newcomer([p('desk', true), p('old', false)], before), null);
+  assert.equal(R.newcomer([p('desk', true), p('box', true)], before).machine, 'box');
+  assert.equal(R.newcomer([p('old', true)], before).machine, 'old', 'one that came back counts too');
+  assert.equal(R.newcomer([p('box', true, { mine: false })], before), null);
+  assert.equal(R.newcomer([p('box', false)], before), null, 'enrolled, not there yet');
+});
+
 test('sw.js registers both modules', () => {
   const sw = readFileSync(STATIC + 'pwa/sw.js', 'utf8');
-  for (const m of ['machine-reconnect.js', 'machine-reconnect-pure.js']) assert.ok(sw.includes(`'${m}'`), m);
+  for (const m of ['machine-connect.js', 'machine-connect-pure.js']) assert.ok(sw.includes(`'${m}'`), m);
 });
