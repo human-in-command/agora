@@ -27,11 +27,11 @@ func TestExpertArbitrationPicksOpusAtHighEffort(t *testing.T) {
 	a := NewDefaultArbiter()
 	a.Unknown = map[string]bool{"openai": true}
 	a.Suspended = map[string]bool{"google": true}
-	expert := a.Choose(ShippedModels(), nil, ExpertRank, nil, nil)
+	expert := a.Choose(ShippedModels(), nil, ExpertRank, nil)
 	if expert == nil || expert.Model.ID != "claude-opus-5-5" || expert.Model.Effort != "high" {
 		t.Fatalf("expert = %+v, want opus at high", expert)
 	}
-	advanced := a.Choose(ShippedModels(), nil, AdvancedRank, nil, nil)
+	advanced := a.Choose(ShippedModels(), nil, AdvancedRank, nil)
 	if advanced == nil || advanced.Model.ID != "claude-opus-5-5" || advanced.Model.Effort != "medium" {
 		t.Fatalf("advanced = %+v, want opus at medium", advanced)
 	}
@@ -72,7 +72,7 @@ func TestOpusEffortsHaveSeparateSettings(t *testing.T) {
 	a := NewDefaultArbiter()
 	a.Unknown = map[string]bool{"openai": true}
 	a.Suspended = map[string]bool{"google": true}
-	choice := a.Choose(ShippedModels(), nil, ExpertRank, nil, nil)
+	choice := a.Choose(ShippedModels(), nil, ExpertRank, nil)
 	found := false
 	for _, c := range a.EvaluateLevelCandidates(ShippedModels(), nil, nil, ExpertRank, choice, false, nil) {
 		found = found || (c.ModelID == "claude-opus-5-5-high" && c.Selected)

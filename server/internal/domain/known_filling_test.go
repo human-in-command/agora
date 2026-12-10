@@ -58,17 +58,17 @@ func TestUnknownFillingIsNeverPickedByItself(t *testing.T) {
 	arb := NewDefaultArbiter()
 	arb.Unknown = map[string]bool{"openai": true}
 	for _, rank := range AllLevelRanks {
-		if c := arb.Choose(models, nil, rank, nil, nil); c != nil {
+		if c := arb.Choose(models, nil, rank, nil); c != nil {
 			t.Errorf("rank %d picked %s", rank, c.Model.ID)
 		}
-		if c := arb.Fallback(models, nil, rank, nil, nil); c != nil {
+		if c := arb.Fallback(models, nil, rank, nil); c != nil {
 			t.Errorf("rank %d fell back on %s", rank, c.Model.ID)
 		}
 	}
 	if got := arb.EvaluateLevelCandidates(models, nil, nil, FastRank, nil, false, nil); len(got) != 1 || got[0].Reason != "unknown_filling" || got[0].Eligible {
 		t.Errorf("candidates = %+v", got)
 	}
-	if c := arb.ToolNamed().Choose(models, nil, StandardRank, nil, nil); c == nil || c.Model.ID != "gpt-y" {
+	if c := arb.ToolNamed().Choose(models, nil, StandardRank, nil); c == nil || c.Model.ID != "gpt-y" {
 		t.Errorf("a named tool must get its model, got %+v", c)
 	}
 }

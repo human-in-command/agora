@@ -45,21 +45,7 @@ const (
 
 // Arbitration engine tuning constants.
 const (
-	Weight5h              = 1.0
-	WeekDuration          = 7 * 24 * time.Hour
-	WeekAheadWeight       = 1.0
-	WeekWeightNoReset     = 0.25
-	WeekOnlyWeight        = 0.85
-	WeekOnlyPaceFloor     = 0.25
-	WeekBrakeThreshold    = 70.0
-	WeekBrakeRampPts      = 10.0
-	WeekExhaustionStart   = 94.0
-	WeekExhaustionFull    = 97.0
-	WeekOverheatWeight    = 1.5
 	SaturationThreshold   = 100.0
-	ActiveSessionLoadPts  = 6.0
-	IdleSessionLoadPts    = 2.0
-	InFlightLoadMaxPts    = 30.0
 	ActiveBirthWindow     = 3 * time.Minute
 	WarmSessionWindow     = 15 * time.Minute
 	AccountRestMax        = 5
@@ -158,11 +144,6 @@ var (
 		MaxRank:      "max",
 	}
 
-	// DefaultBackupProviders are excluded from everyday arbitration outside the fast rank.
-	DefaultBackupProviders = map[string]bool{
-		"cursor": true,
-	}
-
 	// NonZDRProviders do not guarantee Zero Data Retention.
 	NonZDRProviders = map[string]bool{
 		"openrouter": true,
@@ -245,7 +226,9 @@ type ToolAccount struct {
 	// ZDR and Supervised are the owner's marks on the account (data_marks.go).
 	ZDR        ZDRMark
 	Supervised bool
-	CreatedAt  time.Time
+	// Weight holds for the whole provider; "" is WeightNormal.
+	Weight    LaunchWeight
+	CreatedAt time.Time
 }
 
 // Installation represents a tool installed on a machine with SemVer compatibility metadata.
@@ -380,17 +363,15 @@ type AutoHandoffGuard struct {
 
 // QuotaAccount is the pure view of a provider subscription consumed by the arbiter.
 type QuotaAccount struct {
-	Provider       string
-	Quotas         map[string]float64
-	Resets         map[string]*time.Time
-	ActiveSessions int
-	IdleSessions   int
-	Now            time.Time
-	Scopes         map[string]QuotaAccount
+	Provider string
+	Quotas   map[string]float64
+	Resets   map[string]*time.Time
+	Now      time.Time
+	Scopes   map[string]QuotaAccount
 }
 
-// ArbitrationSession holds minimal open-session state used to compute in-flight
-// provider and scope load for model selection arbitration.
+// ArbitrationSession holds the open-session state used to count the sessions at work on
+// each subscription.
 type ArbitrationSession struct {
 	SessionID        int64
 	Adapter          string
@@ -418,38 +399,38 @@ type AvailableModel struct {
 
 // Arbiter holds configurable model arbitration policies.
 type Arbiter struct {
-	BackupProviders map[string]bool
-	ManualOnly      map[string]bool
+	ManualOnly map[string]bool
 	// Suspended lists providers whose every account is suspended: they are
 	// never candidates, whatever the rank.
 	Suspended map[string]bool
 	// Unknown lists providers whose filling is unknown (UnknownFillings): only a
 	// named tool or model takes them.
-	Unknown       map[string]bool
+	Unknown map[string]bool
+	// Supervised lists providers a company supervises, when the work is for no known
+	// project (ForProject): only a named tool or model takes them.
+	Supervised map[string]bool
+	// Weights is how often the owner wants each provider picked (LaunchWeights).
+	Weights       map[string]LaunchWeight
 	RankTolerance int
 }
 
-// ArbitrationChoice is the selected candidate along with its computed pressure.
+// ArbitrationChoice is the selected candidate, and how full its subscription is (nil
+// without a reading).
 type ArbitrationChoice struct {
-	Model    AvailableModel
-	Pressure float64
+	Model   AvailableModel
+	Filling *float64
 	// Unavailable says why no model of the requested level was taken, when
 	// Model is a fallback.
 	Unavailable string
 }
 
-// NewDefaultArbiter returns an Arbiter configured with the standard backup providers.
+// NewDefaultArbiter returns an Arbiter that keeps nothing out of the choice.
 func NewDefaultArbiter() Arbiter {
-	backup := make(map[string]bool, len(DefaultBackupProviders))
-	for k, v := range DefaultBackupProviders {
-		backup[k] = v
-	}
 	return Arbiter{
-		BackupProviders: backup,
-		ManualOnly:      map[string]bool{},
-		Suspended:       map[string]bool{},
-		Unknown:         map[string]bool{},
-		RankTolerance:   0,
+		ManualOnly: map[string]bool{},
+		Suspended:  map[string]bool{},
+		Unknown:    map[string]bool{},
+		Weights:    map[string]LaunchWeight{},
 	}
 }
 
@@ -930,42 +911,6 @@ func ClassifyInFlightSession(inTurn bool, activityState string, startedAt, lastM
 	return "dormant"
 }
 
-// weeklyPenalty returns the weekly window's additive contribution and its
-// brake candidate. When the reset date is known, both follow the linear pace
-// up to that date: an account behind its pace close to its reset still has
-// quota to spend, so it must not look busier than one far ahead of its pace
-// with days left. The brake ramps in over WeekBrakeRampPts of lead instead of
-// jumping, so crossing the pace line never flips all routing at once. A
-// nearly exhausted window keeps its full brake whatever its pace: between
-// WeekExhaustionStart and WeekExhaustionFull the pace relief fades out, so an
-// account about to be cut off before its reset is still avoided.
-func weeklyPenalty(weekUsage float64, weekReset *time.Time, now time.Time, with5h bool) (float64, float64) {
-	brake := 0.0
-	if weekUsage > WeekBrakeThreshold {
-		brake = WeekBrakeThreshold + (weekUsage-WeekBrakeThreshold)*WeekOverheatWeight
-	}
-	if !now.IsZero() && weekReset != nil {
-		remaining := weekReset.Sub(now)
-		if remaining > 0 && remaining <= WeekDuration {
-			elapsedPct := 100.0 * (WeekDuration.Seconds() - remaining.Seconds()) / WeekDuration.Seconds()
-			ahead := math.Max(0.0, weekUsage-elapsedPct)
-			paceFactor := math.Min(1.0, ahead/WeekBrakeRampPts)
-			exhaustFactor := math.Min(1.0, math.Max(0.0, (weekUsage-WeekExhaustionStart)/(WeekExhaustionFull-WeekExhaustionStart)))
-			brake *= math.Max(paceFactor, exhaustFactor)
-			if with5h {
-				return ahead * WeekAheadWeight, brake
-			}
-			// Without a 5-hour window the usage floor keeps accounts that are
-			// all behind their pace ordered by how much they have used.
-			return ahead*WeekAheadWeight + weekUsage*WeekOnlyPaceFloor, brake
-		}
-	}
-	if !with5h {
-		return weekUsage * WeekOnlyWeight, brake
-	}
-	return weekUsage * WeekWeightNoReset, brake
-}
-
 // ValidQuotas filters out negative or expired quota windows.
 func (a QuotaAccount) ValidQuotas() map[string]float64 {
 	out := make(map[string]float64, len(a.Quotas))
@@ -981,30 +926,6 @@ func (a QuotaAccount) ValidQuotas() map[string]float64 {
 		out[win] = util
 	}
 	return out
-}
-
-// InFlightLoad returns the extra pressure from active and warm resting sessions,
-// weighted by provider caution and capped at InFlightLoadMaxPts.
-func (a QuotaAccount) InFlightLoad() float64 {
-	act := a.ActiveSessions
-	if act < 0 {
-		act = 0
-	}
-	idle := a.IdleSessions
-	if idle < 0 {
-		idle = 0
-	}
-	if idle > AccountRestMax {
-		idle = AccountRestMax
-	}
-	if act == 0 && idle == 0 {
-		return 0.0
-	}
-	raw := CautionFactor(a.Provider) * (float64(act)*ActiveSessionLoadPts + float64(idle)*IdleSessionLoadPts)
-	if raw > InFlightLoadMaxPts {
-		return InFlightLoadMaxPts
-	}
-	return raw
 }
 
 func (a QuotaAccount) matchedScopes(applicable []string) []QuotaAccount {
@@ -1028,85 +949,6 @@ func (a QuotaAccount) matchedScopes(applicable []string) []QuotaAccount {
 		out = append(out, sub)
 	}
 	return out
-}
-
-// Pressure computes the overall pressure of the account (quota windows + in-flight load).
-func (a QuotaAccount) Pressure() float64 {
-	if len(a.Scopes) > 0 && len(a.Quotas) == 0 {
-		maxP := 0.0
-		for _, sub := range a.Scopes {
-			if p := sub.Pressure(); p > maxP {
-				maxP = p
-			}
-		}
-		return maxP
-	}
-	valid := a.ValidQuotas()
-	if len(valid) == 0 {
-		return a.InFlightLoad()
-	}
-
-	fiveH, has5h := valid["5h"]
-	week, hasWeek := valid["semaine"]
-	if !hasWeek {
-		week, hasWeek = valid["week"]
-	}
-
-	var candidates []float64
-	if has5h {
-		cur := fiveH * Weight5h
-		if hasWeek {
-			reset := a.Resets["semaine"]
-			if reset == nil {
-				reset = a.Resets["week"]
-			}
-			contrib, brake := weeklyPenalty(week, reset, a.Now, true)
-			cur += contrib
-			candidates = append(candidates, brake)
-		}
-		candidates = append(candidates, cur)
-	} else if hasWeek {
-		reset := a.Resets["semaine"]
-		if reset == nil {
-			reset = a.Resets["week"]
-		}
-		contrib, brake := weeklyPenalty(week, reset, a.Now, false)
-		candidates = append(candidates, contrib, brake)
-	}
-
-	otherMax := -1.0
-	for win, util := range valid {
-		if win != "5h" && win != "semaine" && win != "week" && util > otherMax {
-			otherMax = util
-		}
-	}
-	if otherMax >= 0 {
-		candidates = append(candidates, otherMax)
-	}
-
-	base := 0.0
-	for _, c := range candidates {
-		if c > base {
-			base = c
-		}
-	}
-	return base + a.InFlightLoad()
-}
-
-// PressureFor returns the maximum pressure across all applicable quota scopes.
-func (a QuotaAccount) PressureFor(applicable []string) float64 {
-	matched := a.matchedScopes(applicable)
-	if len(matched) == 0 {
-		return a.Pressure()
-	}
-	maxP := 0.0
-	for i, sub := range matched {
-		p := sub.Pressure()
-		if i == 0 || p > maxP {
-			maxP = p
-		}
-	}
-	return maxP
 }
 
 // IsSaturated reports whether any active window has reached the 100% ceiling.
@@ -1298,14 +1140,6 @@ func (a Arbiter) scopesOf(m AvailableModel) []string {
 	return ScopesForModel(m.Tool, m.ID, m.Account)
 }
 
-func (a Arbiter) pressureOfModel(m AvailableModel, accounts map[string]QuotaAccount) float64 {
-	acc, ok := accounts[m.Account]
-	if !ok {
-		return 0.0
-	}
-	return acc.PressureFor(a.scopesOf(m))
-}
-
 func (a Arbiter) isSaturatedModel(m AvailableModel, accounts map[string]QuotaAccount) bool {
 	acc, ok := accounts[m.Account]
 	if !ok {
@@ -1327,22 +1161,19 @@ func hasAllCapabilities(have, req map[string]bool) bool {
 	return true
 }
 
-func modelKey(m AvailableModel) string {
-	return m.Account + "|" + m.Tool + "|" + m.ID
+// keepsOut reports whether a provider is out of the automatic choice.
+func (a Arbiter) keepsOut(provider string) bool {
+	return a.Suspended[provider] || a.ManualOnly[provider] || a.Unknown[provider] || a.Supervised[provider]
 }
 
-// Category returns the candidate models serving the requested rank.
-// Suspended, manual-only and unknown-filling accounts are always excluded; backup accounts are excluded outside
-// the fast rank.
+// Category returns the candidate models serving the requested rank, but those of the
+// providers kept out.
 func (a Arbiter) Category(models []AvailableModel, rank int, requiredCaps map[string]bool) []AvailableModel {
 	bottom := rank - a.RankTolerance
 	top := rank + a.RankTolerance
 	var out []AvailableModel
 	for _, m := range models {
-		if a.Suspended[m.Account] || a.ManualOnly[m.Account] || a.Unknown[m.Account] {
-			continue
-		}
-		if rank != FastRank && a.BackupProviders[m.Account] {
+		if a.keepsOut(m.Account) {
 			continue
 		}
 		if m.Rank <= 0 {
@@ -1355,23 +1186,19 @@ func (a Arbiter) Category(models []AvailableModel, rank int, requiredCaps map[st
 		if !hasAllCapabilities(m.Capabilities, requiredCaps) {
 			continue
 		}
-		if a.BackupProviders[m.Account] && m.Rank != FastRank {
-			continue
-		}
 		out = append(out, m)
 	}
 	return out
 }
 
-// Choose selects the best candidate model for the requested rank, ordering by:
-// unsaturated first, away from preventive threshold first, exact rank before
-// sub-level notch, lowest pressure, closest rank.
+// Choose selects the best candidate model for the requested rank, ordering by: room left
+// in the subscription, exact rank before sub-level notch, least full subscription for its
+// weight, closest rank.
 func (a Arbiter) Choose(
 	models []AvailableModel,
 	accounts map[string]QuotaAccount,
 	rank int,
 	requiredCaps map[string]bool,
-	preventiveKeys map[string]bool,
 ) *ArbitrationChoice {
 	cat := a.Category(models, rank, requiredCaps)
 	if len(cat) == 0 {
@@ -1379,28 +1206,23 @@ func (a Arbiter) Choose(
 	}
 	sort.SliceStable(cat, func(i, j int) bool {
 		mi, mj := cat[i], cat[j]
-		si, sj := boolToInt(a.isSaturatedModel(mi, accounts)), boolToInt(a.isSaturatedModel(mj, accounts))
-		if si != sj {
-			return si < sj
-		}
-		pi, pj := boolToInt(preventiveKeys[modelKey(mi)]), boolToInt(preventiveKeys[modelKey(mj)])
-		if pi != pj {
-			return pi < pj
+		pi, pj := a.placeOfModel(mi, accounts), a.placeOfModel(mj, accounts)
+		if pi.tier != pj.tier {
+			return pi.tier < pj.tier
 		}
 		ni, nj := boolToInt(isNotchOf(mi, rank)), boolToInt(isNotchOf(mj, rank))
 		if ni != nj {
 			return ni < nj
 		}
-		pri, prj := a.pressureOfModel(mi, accounts), a.pressureOfModel(mj, accounts)
-		if pri != prj {
-			return pri < prj
+		if c := pi.Compare(pj); c != 0 {
+			return c < 0
 		}
 		return absInt(mi.Rank-rank) < absInt(mj.Rank-rank)
 	})
 	best := cat[0]
 	return &ArbitrationChoice{
-		Model:    best,
-		Pressure: a.pressureOfModel(best, accounts),
+		Model:   best,
+		Filling: a.fillingOfModel(best, accounts),
 	}
 }
 
@@ -1412,14 +1234,13 @@ func (a Arbiter) Fallback(
 	accounts map[string]QuotaAccount,
 	rank int,
 	requiredCaps map[string]bool,
-	preventiveKeys map[string]bool,
 ) *ArbitrationChoice {
 	if rank == MaxRank {
 		return nil
 	}
 	var neighbors []AvailableModel
 	for _, m := range models {
-		if a.Suspended[m.Account] || a.ManualOnly[m.Account] || a.Unknown[m.Account] || a.BackupProviders[m.Account] {
+		if a.keepsOut(m.Account) {
 			continue
 		}
 		lvl := LevelOfRank(m.Rank)
@@ -1436,24 +1257,20 @@ func (a Arbiter) Fallback(
 	}
 	sort.SliceStable(neighbors, func(i, j int) bool {
 		mi, mj := neighbors[i], neighbors[j]
-		si, sj := boolToInt(a.isSaturatedModel(mi, accounts)), boolToInt(a.isSaturatedModel(mj, accounts))
-		if si != sj {
-			return si < sj
-		}
-		pi, pj := boolToInt(preventiveKeys[modelKey(mi)]), boolToInt(preventiveKeys[modelKey(mj)])
-		if pi != pj {
-			return pi < pj
+		pi, pj := a.placeOfModel(mi, accounts), a.placeOfModel(mj, accounts)
+		if pi.tier != pj.tier {
+			return pi.tier < pj.tier
 		}
 		di, dj := absInt(mi.Rank-rank), absInt(mj.Rank-rank)
 		if di != dj {
 			return di < dj
 		}
-		return a.pressureOfModel(mi, accounts) < a.pressureOfModel(mj, accounts)
+		return pi.Compare(pj) < 0
 	})
 	best := neighbors[0]
 	return &ArbitrationChoice{
-		Model:    best,
-		Pressure: a.pressureOfModel(best, accounts),
+		Model:   best,
+		Filling: a.fillingOfModel(best, accounts),
 	}
 }
 
@@ -1865,12 +1682,13 @@ type LevelCandidate struct {
 	Provider    string
 	Rank        int
 	DefaultRank int
-	Pressure    float64
-	Saturated   bool
-	Selected    bool
-	Eligible    bool
-	Overridden  bool
-	Reason      string
+	// Filling is how full its subscription is, nil without a reading.
+	Filling    *float64
+	Saturated  bool
+	Selected   bool
+	Eligible   bool
+	Overridden bool
+	Reason     string
 }
 
 // IsValidOverrideRank reports whether rank is allowed in user_level_overrides
@@ -2029,10 +1847,13 @@ func (a Arbiter) EvaluateLevelCandidates(
 		})
 	}
 
-	out := make([]LevelCandidate, 0, len(items))
+	type placed struct {
+		LevelCandidate
+		place LaunchPlace
+	}
+	out := make([]placed, 0, len(items))
 	for _, it := range items {
 		m := it.model
-		p := math.Round(a.pressureOfModel(m, accounts)*10) / 10
 		sat := a.isSaturatedModel(m, accounts)
 		cand := LevelCandidate{
 			Tool:        m.Tool,
@@ -2040,7 +1861,7 @@ func (a Arbiter) EvaluateLevelCandidates(
 			Provider:    m.Account,
 			Rank:        m.Rank,
 			DefaultRank: it.defaultRank,
-			Pressure:    p,
+			Filling:     a.fillingOfModel(m, accounts),
 			Saturated:   sat,
 			Overridden:  it.overridden,
 		}
@@ -2053,8 +1874,8 @@ func (a Arbiter) EvaluateLevelCandidates(
 			cand.Reason = "manual_only"
 		case a.Unknown[m.Account]:
 			cand.Reason = "unknown_filling"
-		case rank != FastRank && a.BackupProviders[m.Account]:
-			cand.Reason = "backup_provider"
+		case a.Supervised[m.Account]:
+			cand.Reason = "supervised"
 		case zdrRequired && (!ProviderGuaranteesZDR(m.Account) || !ToolGuaranteesZDR(m.Tool)):
 			cand.Reason = "zdr_excluded"
 		case inCatalog != nil && !inCatalog(m.Tool, m.ID):
@@ -2073,7 +1894,7 @@ func (a Arbiter) EvaluateLevelCandidates(
 				cand.Reason = "runner_up"
 			}
 		}
-		out = append(out, cand)
+		out = append(out, placed{cand, a.placeOfModel(m, accounts)})
 	}
 
 	sort.SliceStable(out, func(i, j int) bool {
@@ -2084,14 +1905,15 @@ func (a Arbiter) EvaluateLevelCandidates(
 			return out[i].Eligible
 		}
 		if out[i].Eligible && out[j].Eligible {
-			if out[i].Saturated != out[j].Saturated {
-				return !out[i].Saturated
-			}
-			if out[i].Pressure != out[j].Pressure {
-				return out[i].Pressure < out[j].Pressure
+			if c := out[i].place.Compare(out[j].place); c != 0 {
+				return c < 0
 			}
 		}
 		return out[i].ModelID < out[j].ModelID
 	})
-	return out
+	list := make([]LevelCandidate, 0, len(out))
+	for _, c := range out {
+		list = append(list, c.LevelCandidate)
+	}
+	return list
 }

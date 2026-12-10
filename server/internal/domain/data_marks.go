@@ -61,11 +61,14 @@ func (m ZDRMark) Wire() string {
 }
 
 // ProjectMarks is what a project requires of the subscriptions it runs on. The zero
-// value (no project, or no mark) requires nothing.
+// value (a project without mark) requires nothing.
 type ProjectMarks struct {
 	Name         string
 	ClientZDR    bool
 	NoSupervised bool
+	// NoProject: no project of the owner was found. It refuses nothing that is named, but
+	// keeps the automatic choice off supervised subscriptions (Arbiter.ForProject).
+	NoProject bool
 }
 
 // Marks returns what the project requires of subscriptions.
@@ -98,6 +101,26 @@ func providerSupervised(provider string, accounts []ToolAccount) bool {
 		}
 	}
 	return false
+}
+
+// SupervisedProviders are the providers a company supervises.
+func SupervisedProviders(accounts []ToolAccount) map[string]bool {
+	out := make(map[string]bool)
+	for _, acc := range accounts {
+		if acc.Supervised {
+			out[strings.ToLower(strings.TrimSpace(acc.Provider))] = true
+		}
+	}
+	return out
+}
+
+// ForProject keeps supervised subscriptions out of the automatic choice when the work is
+// for no known project: nothing says the company may see it.
+func (a Arbiter) ForProject(p ProjectMarks, accounts []ToolAccount) Arbiter {
+	if p.NoProject {
+		a.Supervised = SupervisedProviders(accounts)
+	}
+	return a
 }
 
 // accepts reports whether the project may run on a provider of the owner.
@@ -376,15 +399,8 @@ func ModelsOffered(base []AvailableModel, insts []Installation, zdrOnly bool) []
 // ToolNamed lifts what keeps subscriptions out of the automatic choice: someone named the
 // tool. A suspended one stays out.
 func (a Arbiter) ToolNamed() Arbiter {
-	a.BackupProviders = map[string]bool{}
 	a.ManualOnly = map[string]bool{}
 	a.Unknown = map[string]bool{}
-	return a
-}
-
-// ForClientProject lifts the rule that keeps backup providers for the fast level: on a
-// client project the owner's ZDR mark is what selects a subscription.
-func (a Arbiter) ForClientProject() Arbiter {
-	a.BackupProviders = map[string]bool{}
+	a.Supervised = map[string]bool{}
 	return a
 }

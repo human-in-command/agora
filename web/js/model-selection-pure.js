@@ -281,8 +281,8 @@ export function modelSelectionRoleCards(view, offers = [], machineName = '') {
 }
 
 /**
- * Sorted summary of the accounts (pressure + next reset) for the arbitration banner: active
- * accounts by increasing pressure, backups last.
+ * Sorted summary of the accounts (filling + next reset) for the arbitration banner: the
+ * least full first, those without a reading next, manual-only ones last.
  */
 export function modelSelectionAccountSummary(view, nowMs = Date.now()) {
   const accounts = (view && Array.isArray(view.tool_accounts)) ? view.tool_accounts : [];
@@ -290,12 +290,11 @@ export function modelSelectionAccountSummary(view, nowMs = Date.now()) {
     .map((c) => ({
       provider: c.provider,
       libelle: c.label || c.provider,
-      pression: Number(c.pressure || 0),
+      remplissage: c.filling == null ? null : Number(c.filling),
       sature: !!c.saturated,
-      secours: !!c.backup,
       manuel_seulement: !!c.manual_only,
       remise: nextDelivery(c.windows || [], nowMs),
     }))
-    .sort((a, b) => (a.manuel_seulement ? 2 : a.secours ? 1 : 0) - (b.manuel_seulement ? 2 : b.secours ? 1 : 0)
-      || a.pression - b.pression);
+    .sort((a, b) => a.manuel_seulement - b.manuel_seulement
+      || (a.remplissage ?? 101) - (b.remplissage ?? 101));
 }

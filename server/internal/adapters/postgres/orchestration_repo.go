@@ -80,8 +80,11 @@ func (r *OrchestrationRepo) ListToolAccountsByOwner(ctx context.Context, ownerUs
 		       COALESCE(tac.state = 'confirmed', FALSE) AS manual_only,
 		       COALESCE(tas.state = 'confirmed', FALSE) AS suspended,
 		       CASE tazdr.state WHEN 'confirmed' THEN 'yes' WHEN 'excluded' THEN 'no' ELSE '' END,
-		       COALESCE(tasup.state = 'confirmed', FALSE) AS supervised
+		       COALESCE(tasup.state = 'confirmed', FALSE) AS supervised,
+		       COALESCE(lw.weight, 'normal')
 		FROM tool_accounts ta
+		LEFT JOIN launch_weights lw
+		       ON lw.owner_user_id = ta.owner_user_id AND lw.provider = lower(ta.provider)
 		LEFT JOIN tool_account_choices tac
 		       ON tac.tool_account_id = ta.id AND tac.kind = 'manual_only'
 		LEFT JOIN tool_account_choices tas
@@ -103,7 +106,7 @@ func (r *OrchestrationRepo) ListToolAccountsByOwner(ctx context.Context, ownerUs
 		var ta domain.ToolAccount
 		if err := rows.Scan(
 			&ta.ID, &ta.OwnerUserID, &ta.Provider, &ta.Label, &ta.Type,
-			&ta.Capabilities, &ta.Key, &ta.CreatedAt, &ta.ManualOnly, &ta.Suspended, &ta.ZDR, &ta.Supervised,
+			&ta.Capabilities, &ta.Key, &ta.CreatedAt, &ta.ManualOnly, &ta.Suspended, &ta.ZDR, &ta.Supervised, &ta.Weight,
 		); err != nil {
 			return nil, fmt.Errorf("scan tool account: %w", err)
 		}
@@ -124,8 +127,11 @@ func (r *OrchestrationRepo) GetToolAccountByOwnerAndProvider(ctx context.Context
 		       COALESCE(tac.state = 'confirmed', FALSE) AS manual_only,
 		       COALESCE(tas.state = 'confirmed', FALSE) AS suspended,
 		       CASE tazdr.state WHEN 'confirmed' THEN 'yes' WHEN 'excluded' THEN 'no' ELSE '' END,
-		       COALESCE(tasup.state = 'confirmed', FALSE) AS supervised
+		       COALESCE(tasup.state = 'confirmed', FALSE) AS supervised,
+		       COALESCE(lw.weight, 'normal')
 		FROM tool_accounts ta
+		LEFT JOIN launch_weights lw
+		       ON lw.owner_user_id = ta.owner_user_id AND lw.provider = lower(ta.provider)
 		LEFT JOIN tool_account_choices tac
 		       ON tac.tool_account_id = ta.id AND tac.kind = 'manual_only'
 		LEFT JOIN tool_account_choices tas
@@ -139,7 +145,7 @@ func (r *OrchestrationRepo) GetToolAccountByOwnerAndProvider(ctx context.Context
 		LIMIT 1
 	`, ownerUserID, provider).Scan(
 		&ta.ID, &ta.OwnerUserID, &ta.Provider, &ta.Label, &ta.Type,
-		&ta.Capabilities, &ta.Key, &ta.CreatedAt, &ta.ManualOnly, &ta.Suspended, &ta.ZDR, &ta.Supervised,
+		&ta.Capabilities, &ta.Key, &ta.CreatedAt, &ta.ManualOnly, &ta.Suspended, &ta.ZDR, &ta.Supervised, &ta.Weight,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

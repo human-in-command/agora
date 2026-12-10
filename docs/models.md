@@ -27,7 +27,7 @@ Its name is the tool's: `claude-code.json`, `codex.json`, `cursor-agent.json`, `
 | `effort` | Optional: the reasoning effort it is started with, `low`, `medium`, `high`, `xhigh` or `max` |
 
 - `{version}` stands for a version number only, and takes the newest one your machines offer. It never matches `-fast`, `-thinking` or an effort.
-- At equal pressure, the first line is picked first.
+- Between subscriptions equally full, the first line is picked first.
 - A model no line matches is never picked automatically; it runs when someone names it.
 
 ## On your instance

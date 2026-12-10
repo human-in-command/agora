@@ -378,8 +378,8 @@ func TestLot2DArbitrationFailoverAndSpawnHygienePG17(t *testing.T) {
 		}
 		foundAnthropic := false
 		for _, acc := range ms.ToolAccounts {
-			if _, ok := acc["backup"]; !ok {
-				t.Fatalf("tool_account missing backup field: %v", acc)
+			if _, ok := acc["filling"]; !ok {
+				t.Fatalf("tool_account missing filling field: %v", acc)
 			}
 			if _, ok := acc["active_sessions"]; !ok {
 				t.Fatalf("tool_account missing active_sessions field: %v", acc)

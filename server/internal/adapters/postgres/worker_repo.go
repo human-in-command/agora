@@ -531,8 +531,11 @@ func (r *WorkerRepo) ListOwnerToolAccounts(ctx context.Context, ownerUserID int6
 		       COALESCE(tas.state = 'confirmed', FALSE) AS suspended,
 		       CASE WHEN tas.state = 'confirmed' AND tas.switches_sessions THEN tas.decided_at END,
 		       CASE tazdr.state WHEN 'confirmed' THEN 'yes' WHEN 'excluded' THEN 'no' ELSE '' END,
-		       COALESCE(tasup.state = 'confirmed', FALSE) AS supervised
+		       COALESCE(tasup.state = 'confirmed', FALSE) AS supervised,
+		       COALESCE(lw.weight, 'normal')
 		FROM tool_accounts ta
+		LEFT JOIN launch_weights lw
+		       ON lw.owner_user_id = ta.owner_user_id AND lw.provider = lower(ta.provider)
 		LEFT JOIN tool_account_choices tac
 		       ON tac.tool_account_id = ta.id AND tac.kind = 'manual_only'
 		LEFT JOIN tool_account_choices tas
@@ -554,7 +557,7 @@ func (r *WorkerRepo) ListOwnerToolAccounts(ctx context.Context, ownerUserID int6
 		if err := rows.Scan(
 			&a.ID, &a.OwnerUserID, &a.Provider, &a.Label, &a.Type,
 			&a.Capabilities, &a.Key, &a.CreatedAt, &a.ManualOnly, &a.Suspended,
-			&a.SwitchesSessionsSince, &a.ZDR, &a.Supervised,
+			&a.SwitchesSessionsSince, &a.ZDR, &a.Supervised, &a.Weight,
 		); err != nil {
 			return nil, fmt.Errorf("scan tool account: %w", err)
 		}

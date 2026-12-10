@@ -110,6 +110,28 @@ func TestLaunchesAndHandoffsFollowDataMarks(t *testing.T) {
 		t.Fatalf("home-site on claude-code: warning=%q err=%v", res.Warning, err)
 	}
 
+	// Agora picks the least full subscription, a supervised one included, but not for a
+	// launch tied to no project; naming it is enough.
+	almostFull, low := 95.0, 10.0
+	base.quotas = []domain.QuotaWindow{
+		{ToolAccountID: 1, WindowName: "week", Utilization: &almostFull, MeasuredAt: now},
+		{ToolAccountID: 2, WindowName: "month", Utilization: &low, MeasuredAt: now},
+	}
+	for name, tc := range map[string]struct {
+		in   LaunchSessionInput
+		tool string
+	}{
+		"known project":     {LaunchSessionInput{Repo: "plain-site"}, "cursor-agent"},
+		"closed project":    {LaunchSessionInput{Repo: "home-site"}, "claude-code"},
+		"no project":        {LaunchSessionInput{}, "claude-code"},
+		"no project, named": {LaunchSessionInput{Tool: "cursor-agent"}, "cursor-agent"},
+	} {
+		if res, err := launch(tc.in); err != nil || res.ChosenTool != tc.tool {
+			t.Fatalf("%s: tool=%q err=%v, want %s", name, res.ChosenTool, err, tc.tool)
+		}
+	}
+	base.quotas = nil
+
 	// Handoff of a session running on a subscription the project refuses.
 	_, err = svc.RequestHandoff(ctx, op, 501, RequestHandoffInput{Tool: "claude-code", Reason: "relay"})
 	assertRefusal(t, err, 409, domain.CodeClientZDRRequired)

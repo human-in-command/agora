@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"log/slog"
-	"math"
 	"path"
 	"sort"
 	"strings"
@@ -228,12 +228,10 @@ type OutOfCreditResult struct {
 	FailoverEligible  bool
 }
 
-// ScopePressureView summarizes in-flight load and saturation for a single quota scope.
-type ScopePressureView struct {
-	Pressure       float64
-	Saturated      bool
-	ActiveSessions int
-	IdleSessions   int
+// ScopeFillingView says how full a single quota scope is (nil without a reading).
+type ScopeFillingView struct {
+	Filling   *float64
+	Saturated bool
 }
 
 // ModelSelectionLevelView summarizes the arbiter's choice for one level.
@@ -257,17 +255,17 @@ type LevelOverrideInput struct {
 	Rank    *int
 }
 
-// ToolAccountView pairs a tool account with its quotas, installations, and pressure.
+// ToolAccountView pairs a tool account with its quotas, installations, and how full it is
+// (nil without a reading).
 type ToolAccountView struct {
 	Account        domain.ToolAccount
 	Quotas         []domain.QuotaWindow
 	Installations  []domain.Installation
-	Pressure       float64
+	Filling        *float64
 	Saturated      bool
-	Backup         bool
 	ActiveSessions int
 	IdleSessions   int
-	Scopes         map[string]ScopePressureView
+	Scopes         map[string]ScopeFillingView
 	State          domain.AccountCreditState
 }
 
@@ -742,7 +740,7 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 				OwnerUserID: ownerUserID, Rank: rank, Installations: usableInstallations, Kind: "spawn", Project: project,
 			})
 		} else {
-			choice, err = s.arbitrateForRank(ctx, ownerUserID, rank, usableInstallations, zdrRequired, "spawn")
+			choice, err = s.arbitrateForRank(ctx, ownerUserID, rank, usableInstallations, project, zdrRequired, "spawn")
 		}
 		if ref := asRefusal(err); ref != nil {
 			return refuse(ref)
@@ -777,9 +775,13 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		if err != nil {
 			return LaunchSessionResult{}, err
 		}
-		pickIdx := domain.FirstPickable(usableInstallations, ownerAccounts, domain.UnknownFillings(ownerAccounts, quotas, s.clock.Now().UTC()), zdrRequired)
+		keptOut := domain.UnknownFillings(ownerAccounts, quotas, s.clock.Now().UTC())
+		if project.NoProject {
+			maps.Copy(keptOut, domain.SupervisedProviders(ownerAccounts))
+		}
+		pickIdx := domain.FirstPickable(usableInstallations, ownerAccounts, keptOut, zdrRequired)
 		if pickIdx < 0 {
-			return refuse(domain.NoKnownFilling(mach.Name))
+			return refuse(domain.NothingPickable(mach.Name))
 		}
 		id := usableInstallations[pickIdx].ID
 		targetInstID = &id
@@ -2960,16 +2962,9 @@ func (s *OrchestrationService) GetUIModelSelection(ctx context.Context, actor do
 		return ModelSelectionView{}, err
 	}
 
-	// Compute in-flight active and warm-idle session counts per provider and per (provider, scope).
-	// Dormant sessions contribute 0.
-	type scopeKey struct {
-		provider string
-		scope    string
-	}
+	// Active and warm-idle sessions per provider.
 	activeByProv := make(map[string]int)
 	idleByProv := make(map[string]int)
-	activeByScope := make(map[scopeKey]int)
-	idleByScope := make(map[scopeKey]int)
 	if openSessions, sessErr := s.repo.ListOpenSessionsForArbitration(ctx, actor.UserID); sessErr == nil && len(openSessions) > 0 {
 		ids := make([]int64, 0, len(openSessions))
 		for _, os := range openSessions {
@@ -2989,14 +2984,8 @@ func (s *OrchestrationService) GetUIModelSelection(ctx context.Context, actor do
 			switch cls {
 			case "active":
 				activeByProv[prov]++
-				for _, sc := range domain.ScopesForModel(tool, os.Model, prov) {
-					activeByScope[scopeKey{provider: prov, scope: sc}]++
-				}
 			case "idle":
 				idleByProv[prov]++
-				for _, sc := range domain.ScopesForModel(tool, os.Model, prov) {
-					idleByScope[scopeKey{provider: prov, scope: sc}]++
-				}
 			}
 		}
 	}
@@ -3012,40 +3001,6 @@ func (s *OrchestrationService) GetUIModelSelection(ctx context.Context, actor do
 		}
 	}
 
-	buildScopedAccount := func(prov string, wins []domain.QuotaWindow) domain.QuotaAccount {
-		byScope := make(map[string][]domain.QuotaWindow)
-		for _, w := range wins {
-			sc := strings.ToLower(strings.TrimSpace(w.Scope))
-			byScope[sc] = append(byScope[sc], w)
-		}
-		scopes := make(map[string]domain.QuotaAccount, len(byScope))
-		for sc, list := range byScope {
-			qMap := make(map[string]float64, len(list))
-			rMap := make(map[string]*time.Time, len(list))
-			for _, w := range list {
-				if w.Utilization != nil {
-					qMap[w.WindowName] = *w.Utilization
-					rMap[w.WindowName] = w.ResetsAt
-				}
-			}
-			scopes[sc] = domain.QuotaAccount{
-				Provider:       prov,
-				Quotas:         qMap,
-				Resets:         rMap,
-				ActiveSessions: activeByScope[scopeKey{provider: prov, scope: sc}],
-				IdleSessions:   idleByScope[scopeKey{provider: prov, scope: sc}],
-				Now:            now,
-			}
-		}
-		return domain.QuotaAccount{
-			Provider:       prov,
-			ActiveSessions: activeByProv[prov],
-			IdleSessions:   idleByProv[prov],
-			Now:            now,
-			Scopes:         scopes,
-		}
-	}
-
 	quotaAccounts := make(map[string]domain.QuotaAccount, len(accounts))
 	quotasByProv := make(map[string][]domain.QuotaWindow)
 	arb := domain.NewDefaultArbiter()
@@ -3056,15 +3011,10 @@ func (s *OrchestrationService) GetUIModelSelection(ctx context.Context, actor do
 			arb.ManualOnly[acc.Provider] = true
 		}
 		quotasByProv[acc.Provider] = append(quotasByProv[acc.Provider], quotasByAcc[acc.ID]...)
-		qa := buildScopedAccount(acc.Provider, quotasByAcc[acc.ID])
-		scopesView := make(map[string]ScopePressureView, len(qa.Scopes))
+		qa := buildQuotaAccount(acc.Provider, quotasByAcc[acc.ID], now)
+		scopesView := make(map[string]ScopeFillingView, len(qa.Scopes))
 		for sc, sub := range qa.Scopes {
-			scopesView[sc] = ScopePressureView{
-				Pressure:       math.Round(sub.Pressure()*10) / 10,
-				Saturated:      sub.IsSaturated(),
-				ActiveSessions: sub.ActiveSessions,
-				IdleSessions:   sub.IdleSessions,
-			}
+			scopesView[sc] = ScopeFillingView{Filling: shownFilling(sub.Filling()), Saturated: sub.IsSaturated()}
 		}
 		thresh5h := domain.PreventiveThreshold5h(acc.Provider, activeByProv[acc.Provider], idleByProv[acc.Provider], domain.PreventiveThreshold5hBase, domain.PreventiveThreshold5hFloor)
 		state, _ := domain.EvaluateAccountState(quotasByAcc[acc.ID], now, domain.PreventiveThreshold, thresh5h, domain.WallThreshold, nil)
@@ -3072,9 +3022,8 @@ func (s *OrchestrationService) GetUIModelSelection(ctx context.Context, actor do
 			Account:        acc,
 			Quotas:         quotasByAcc[acc.ID],
 			Installations:  instByAcc[acc.ID],
-			Pressure:       math.Round(qa.Pressure()*10) / 10,
+			Filling:        shownFilling(qa.Filling()),
 			Saturated:      qa.IsSaturated(),
-			Backup:         arb.BackupProviders[acc.Provider],
 			ActiveSessions: activeByProv[acc.Provider],
 			IdleSessions:   idleByProv[acc.Provider],
 			Scopes:         scopesView,
@@ -3083,8 +3032,9 @@ func (s *OrchestrationService) GetUIModelSelection(ctx context.Context, actor do
 	}
 	arb.Suspended = domain.SuspendedProviders(accounts)
 	arb.Unknown = domain.UnknownFillings(accounts, quotas, now)
+	arb.Weights = domain.LaunchWeights(accounts)
 	for prov, wins := range quotasByProv {
-		quotaAccounts[prov] = buildScopedAccount(prov, wins)
+		quotaAccounts[prov] = buildQuotaAccount(prov, wins, now)
 	}
 
 	var overrides []domain.UserLevelOverride
@@ -3136,12 +3086,15 @@ func (s *OrchestrationService) GetUIModelSelection(ctx context.Context, actor do
 	ranks := domain.AllLevelRanks
 	levels := make([]ModelSelectionLevelView, 0, len(ranks))
 	for _, r := range ranks {
-		choice := arb.Choose(effectiveCatalog, quotaAccounts, r, nil, nil)
-		fb := arb.Fallback(effectiveCatalog, quotaAccounts, r, nil, nil)
+		choice := arb.Choose(effectiveCatalog, quotaAccounts, r, nil)
+		fb := arb.Fallback(effectiveCatalog, quotaAccounts, r, nil)
 		saturated := choice != nil && arb.IsSaturatedModel(choice.Model, quotaAccounts)
 		explanation := ""
 		if choice != nil {
-			explanation = fmt.Sprintf("%s on %s (pressure %.1f)", choice.Model.LevelID(), choice.Model.Account, math.Round(choice.Pressure*10)/10)
+			explanation = fmt.Sprintf("%s on %s", choice.Model.LevelID(), choice.Model.Account)
+			if choice.Filling != nil {
+				explanation += fmt.Sprintf(" (%.0f%% full)", *choice.Filling)
+			}
 			if saturated {
 				explanation += " — saturated"
 			}
@@ -3312,6 +3265,7 @@ func (s *OrchestrationService) loadArbitrationBoard(ctx context.Context, ownerUs
 	}
 	b.arb.Suspended = domain.SuspendedProviders(accounts)
 	b.arb.Unknown = domain.UnknownFillings(accounts, quotas, b.now)
+	b.arb.Weights = domain.LaunchWeights(accounts)
 	b.catalog = domain.ModelsFor(installations)
 	installations = domain.WithoutSuspendedInstallations(installations, accounts)
 	b.models = resolveArbitrableModelsWithOverrides(installations, zdrRequired, b.overrides)
@@ -3321,14 +3275,14 @@ func (s *OrchestrationService) loadArbitrationBoard(ctx context.Context, ownerUs
 // pick returns the model that serves a level, and why: "best_quota",
 // "fallback" (a model of another level) or "saturated_best_quota".
 func (b *arbitrationBoard) pick(rank int) (*domain.ArbitrationChoice, string) {
-	choice := b.arb.Choose(b.models, b.accounts, rank, nil, nil)
+	choice := b.arb.Choose(b.models, b.accounts, rank, nil)
 	saturated := func(m domain.AvailableModel) bool {
 		return b.accounts[m.Account].IsSaturatedFor(domain.ScopesForModel(m.Tool, m.ID, m.Account))
 	}
 	if choice != nil && !saturated(choice.Model) {
 		return choice, "best_quota"
 	}
-	if fb := b.arb.Fallback(b.models, b.accounts, rank, nil, nil); fb != nil && (choice == nil || !saturated(fb.Model)) {
+	if fb := b.arb.Fallback(b.models, b.accounts, rank, nil); fb != nil && (choice == nil || !saturated(fb.Model)) {
 		// A saturated model of another level would be no better than the saturated
 		// one of the level asked for.
 		fb.Unavailable = domain.LevelUnavailableReason(b.candidates(rank, nil))
@@ -3349,11 +3303,12 @@ func (b *arbitrationBoard) candidates(rank int, choice *domain.ArbitrationChoice
 	)
 }
 
-func (s *OrchestrationService) arbitrateForRank(ctx context.Context, ownerUserID int64, rank int, installations []domain.Installation, zdrRequired bool, kind string) (*domain.ArbitrationChoice, error) {
+func (s *OrchestrationService) arbitrateForRank(ctx context.Context, ownerUserID int64, rank int, installations []domain.Installation, project domain.ProjectMarks, zdrRequired bool, kind string) (*domain.ArbitrationChoice, error) {
 	board, err := s.loadArbitrationBoard(ctx, ownerUserID, installations, zdrRequired)
 	if err != nil {
 		return nil, err
 	}
+	board.arb = board.arb.ForProject(project, board.toolAccounts)
 	selected, reason := board.pick(rank)
 	s.recordArbitration(ctx, ownerUserID, rank, selected, reason, zdrRequired, kind)
 	return selected, nil
@@ -3393,7 +3348,7 @@ func (s *OrchestrationService) recordArbitration(ctx context.Context, ownerUserI
 				auditKind = "spawn"
 			}
 			snapBytes, _ := json.Marshal(map[string]any{
-				"pressure":     math.Round(selected.Pressure*10) / 10,
+				"filling":      roundedFilling(selected.Filling),
 				"provider":     selected.Model.Account,
 				"rank":         rank,
 				"chosen_rank":  selected.Model.Rank,
@@ -3696,51 +3651,45 @@ func resolveArbitrableModelsWithOverrides(installations []domain.Installation, z
 	return models
 }
 
+// buildQuotaAccount gathers the quota windows of a provider by scope, leaving out those
+// reset since they were read.
 func buildQuotaAccount(provider string, windows []domain.QuotaWindow, now time.Time) domain.QuotaAccount {
-	byScope := make(map[string][]domain.QuotaWindow)
+	scopes := make(map[string]domain.QuotaAccount)
 	for _, w := range windows {
-		sc := strings.ToLower(strings.TrimSpace(w.Scope))
-		byScope[sc] = append(byScope[sc], w)
-	}
-	if len(byScope) <= 1 {
-		qMap := make(map[string]float64, len(windows))
-		rMap := make(map[string]*time.Time, len(windows))
-		for _, w := range windows {
-			if w.Utilization != nil {
-				qMap[w.WindowName] = *w.Utilization
-				rMap[w.WindowName] = w.ResetsAt
+		name := strings.ToLower(strings.TrimSpace(w.Scope))
+		scope, ok := scopes[name]
+		if !ok {
+			scope = domain.QuotaAccount{
+				Provider: provider,
+				Quotas:   make(map[string]float64),
+				Resets:   make(map[string]*time.Time),
+				Now:      now,
 			}
+			scopes[name] = scope
 		}
-		return domain.QuotaAccount{
-			Provider: provider,
-			Quotas:   qMap,
-			Resets:   rMap,
-			Now:      now,
+		if !domain.WindowEnabled(w, now) {
+			continue
 		}
+		scope.Quotas[w.WindowName] = *w.Utilization
+		scope.Resets[w.WindowName] = w.ResetsAt
 	}
+	return domain.QuotaAccount{Provider: provider, Now: now, Scopes: scopes}
+}
 
-	scopes := make(map[string]domain.QuotaAccount, len(byScope))
-	for sc, list := range byScope {
-		qMap := make(map[string]float64, len(list))
-		rMap := make(map[string]*time.Time, len(list))
-		for _, w := range list {
-			if w.Utilization != nil {
-				qMap[w.WindowName] = *w.Utilization
-				rMap[w.WindowName] = w.ResetsAt
-			}
-		}
-		scopes[sc] = domain.QuotaAccount{
-			Provider: provider,
-			Quotas:   qMap,
-			Resets:   rMap,
-			Now:      now,
-		}
+// shownFilling is a filling as the interface shows it, nil without a reading.
+func shownFilling(filling float64, known bool) *float64 {
+	if !known {
+		return nil
 	}
-	return domain.QuotaAccount{
-		Provider: provider,
-		Now:      now,
-		Scopes:   scopes,
+	return roundedFilling(&filling)
+}
+
+func roundedFilling(filling *float64) *float64 {
+	if filling == nil {
+		return nil
 	}
+	rounded := round1(*filling)
+	return &rounded
 }
 
 func isValidCompatStatus(s string) bool {

@@ -62,17 +62,17 @@ test('échéances courtes de remise à zéro', () => {
 test('cartes de rôles, saturation rang 40 et repli', () => {
   const vue = {
     tool_accounts: [
-      { provider: 'anthropic', label: 'Claude', pressure: 100, saturated: true, backup: false, windows: [] },
-      { provider: 'google', label: 'Google', pressure: 87, saturated: false, backup: false, windows: [{ window: 'week', utilization: 87, resets_at: '2026-11-30T21:10:00Z' }] },
-      { provider: 'zai', label: 'GLM', pressure: 29.6, saturated: false, backup: false, windows: [] },
-      { provider: 'cursor', label: 'Acme', pressure: 38.2, saturated: false, backup: true, windows: [] },
+      { provider: 'anthropic', label: 'Claude', filling: 100, saturated: true, windows: [] },
+      { provider: 'google', label: 'Google', filling: 87, saturated: false, windows: [{ window: 'week', utilization: 87, resets_at: '2026-11-30T21:10:00Z' }] },
+      { provider: 'zai', label: 'GLM', filling: 29.6, saturated: false, windows: [] },
+      { provider: 'cursor', label: 'Acme', filling: null, saturated: false, manual_only: true, windows: [] },
     ],
     levels: {
-      20: { role: 'agent', model: 'glm-5.3', tool_account: 'zai', pressure: 29.6, saturated: false, explanation: 'glm-5.3 (zai, pression 30)' },
+      20: { role: 'agent', model: 'glm-5.3', tool_account: 'zai', filling: 29.6, saturated: false, explanation: 'glm-5.3 (zai, pression 30)' },
       40: {
-        role: 'expert', model: 'claude-fable-5-2', tool_account: 'anthropic', pressure: 100, saturated: true,
+        role: 'expert', model: 'claude-fable-5-2', tool_account: 'anthropic', filling: 100, saturated: true,
         explanation: 'claude-fable-5-2 (anthropic, pression 100 — saturé) ; repli coordinateur : gemini-4-carbon (google, pression 87)',
-        fallback: { model: 'gemini-4-carbon', tool_account: 'google', rank: 30, role: 'coordinator', pressure: 87 },
+        fallback: { model: 'gemini-4-carbon', tool_account: 'google', rank: 30, role: 'coordinator', filling: 87 },
       },
     },
   };
@@ -124,7 +124,7 @@ test('modelSelectionRoleCards prefers explicit target.tool over provider fallbac
         model: 'claude-opus-5-5',
         tool_account: 'google',
         tool: 'gemini',
-        pressure: 0,
+        filling: 0,
         saturated: false,
       },
     },

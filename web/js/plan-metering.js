@@ -517,15 +517,10 @@ export function weeklyTokenTotal(tokens) {
 
 /**
  * Whether a provider's accounts are backup, free or trial tiers (placed after primary
- * subscriptions in the header ribbon). Uses the server's authoritative backup set when
- * available, falling back to account-level flags or free/trial plan names.
+ * subscriptions in the header ribbon), by account-level flags or free/trial plan names.
  */
-export function isBackupProvider(cs, backupProviders = null) {
+export function isBackupProvider(cs) {
   if (!Array.isArray(cs) || !cs.length) return false;
-  const prov = cs[0].provider;
-  if (backupProviders && typeof backupProviders.has === 'function' && backupProviders.has(prov)) {
-    return true;
-  }
   if (cs.some((c) => c && c.backup === true)) return true;
   return cs.every((c) => c && BACKUP_PLAN_RE.test(String(c.plan || '').trim()));
 }

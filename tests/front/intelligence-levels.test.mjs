@@ -19,18 +19,18 @@ const STATIC = fileURLToPath(new URL('../../web/', import.meta.url));
 // A model-selection view as served by GET /api/v3/ui/model-selection.
 const SELECTION = {
   tool_accounts: [
-    { provider: 'anthropic', label: 'Claude', pressure: 100, saturated: true, backup: false,
+    { provider: 'anthropic', label: 'Claude', filling: 100, saturated: true,
       manual_only: false, windows: [{ window: 'week', utilization: 100, resets_at: '2099-01-08T21:00:00Z' }] },
-    { provider: 'google', label: 'Google', pressure: 29.6, saturated: false, backup: false,
+    { provider: 'google', label: 'Google', filling: 29.6, saturated: false,
       manual_only: false, windows: [] },
-    { provider: 'zai', label: 'GLM', pressure: 30, saturated: false, backup: false, manual_only: false },
-    { provider: 'cursor', label: 'Acme', pressure: 38.2, saturated: false, backup: true, manual_only: false },
+    { provider: 'zai', label: 'GLM', filling: 30, saturated: false, manual_only: false },
+    { provider: 'cursor', label: 'Acme', filling: 38.2, saturated: false, manual_only: false },
   ],
   levels: {
-    10: { rank: 10, role: 'small-hands', model: 'gemini-4-hydrogen-low', tool: 'gemini', tool_account: 'google', pressure: 12, saturated: false },
-    20: { rank: 20, role: 'agent', model: 'glm-5.3', tool: 'zcode', tool_account: 'zai', pressure: 30, saturated: false },
-    40: { rank: 40, role: 'expert', model: 'claude-fable-5-2', tool: 'claude-code', tool_account: 'anthropic', pressure: 100, saturated: true,
-      fallback: { model: 'gemini-4-carbon', tool: 'gemini', tool_account: 'google', provider: 'google', rank: 40, role: 'expert', pressure: 29.6 } },
+    10: { rank: 10, role: 'small-hands', model: 'gemini-4-hydrogen-low', tool: 'gemini', tool_account: 'google', filling: 12, saturated: false },
+    20: { rank: 20, role: 'agent', model: 'glm-5.3', tool: 'zcode', tool_account: 'zai', filling: 30, saturated: false },
+    40: { rank: 40, role: 'expert', model: 'claude-fable-5-2', tool: 'claude-code', tool_account: 'anthropic', filling: 100, saturated: true,
+      fallback: { model: 'gemini-4-carbon', tool: 'gemini', tool_account: 'google', provider: 'google', rank: 40, role: 'expert', filling: 29.6 } },
   },
 };
 

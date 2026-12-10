@@ -230,7 +230,7 @@ func (s *OrchestrationService) prepareHandoffLaunch(
 					if reqTool != "" {
 						arbChoice, arbErr = s.arbitrateForTool(ctx, sess.OwnerUserID, rankToArbitrate, installations, zdrRequired, "handoff")
 					} else {
-						arbChoice, arbErr = s.arbitrateForRank(ctx, sess.OwnerUserID, rankToArbitrate, installations, zdrRequired, "handoff")
+						arbChoice, arbErr = s.arbitrateForRank(ctx, sess.OwnerUserID, rankToArbitrate, installations, project.marks, zdrRequired, "handoff")
 					}
 				}
 				if arbErr == nil && arbChoice != nil {

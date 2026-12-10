@@ -44,32 +44,45 @@ type LevelsPanelLevel struct {
 	Candidates []LevelsPanelCandidate
 }
 
-// LevelsPanelAccount is one subscription with its pressure. Order is its place
+// LevelsPanelAccount is one subscription and how full it is. Order is its place
 // when a model is picked, 0 when it is never picked.
 type LevelsPanelAccount struct {
+	// ID is one of the accounts of the provider: what is set on it holds for all.
+	ID       int64
 	Provider string
 	Label    string
 	Order    int
 	State    string
-	Pressure float64
+	Weight   domain.LaunchWeight
+	// Filling is nil without a reading.
+	Filling *float64
 	// Trend24h is nil without a measure 24 hours ago.
 	Trend24h *float64
-	// History holds one pressure per step over the span, oldest first; nil where
+	// History holds one filling per step over the span, oldest first; nil where
 	// nothing was measured yet.
 	History  []*float64
 	Used     *float64
 	ResetsAt *time.Time
 }
 
+// LevelsPanelNextLaunch is the subscription the next launch goes to, at the level of a
+// launch that names none.
+type LevelsPanelNextLaunch struct {
+	Level    string
+	Provider string
+}
+
 // LevelsPanelView is the response model of GET /api/v3/ui/model-selection/panel.
 type LevelsPanelView struct {
-	Levels      []LevelsPanelLevel
-	Accounts    []LevelsPanelAccount
-	Launches    []domain.LevelsPanelLaunch
-	Handoffs    []domain.LevelsPanelHandoff
-	Sessions    []domain.LevelsPanelSession
-	Overrides   []domain.UserLevelOverride
-	Models      []LevelsPanelModel
+	Levels    []LevelsPanelLevel
+	Accounts  []LevelsPanelAccount
+	Launches  []domain.LevelsPanelLaunch
+	Handoffs  []domain.LevelsPanelHandoff
+	Sessions  []domain.LevelsPanelSession
+	Overrides []domain.UserLevelOverride
+	Models    []LevelsPanelModel
+	// NextLaunch is nil when nothing can be started.
+	NextLaunch  *LevelsPanelNextLaunch
 	EvaluatedAt time.Time
 }
 
@@ -111,6 +124,12 @@ func (s *OrchestrationService) GetLevelsPanel(ctx context.Context, actor domain.
 	}
 
 	view.Models = board.panelModels(installations)
+	if next, _ := board.pick(domain.StandardRank); next != nil {
+		view.NextLaunch = &LevelsPanelNextLaunch{
+			Level:    domain.LevelRoles[domain.StandardRank],
+			Provider: next.Model.Account,
+		}
+	}
 
 	repo, ok := s.repo.(ports.LevelsPanelRepository)
 	if !ok {
@@ -177,8 +196,7 @@ func (b *arbitrationBoard) catalogEffort(tool, levelID string) string {
 }
 
 // panelAccounts lists the subscriptions arbitration can pick, the next one
-// first, then those the human took out of it. Backup providers, and those
-// without any measure, are left out: there is no pressure to show.
+// first, then those the human took out of it.
 func (b *arbitrationBoard) panelAccounts(history []domain.QuotaWindow) []LevelsPanelAccount {
 	providerOf := make(map[int64]string, len(b.toolAccounts))
 	for _, acc := range b.toolAccounts {
@@ -197,13 +215,13 @@ func (b *arbitrationBoard) panelAccounts(history []domain.QuotaWindow) []LevelsP
 
 	type ranked struct {
 		LevelsPanelAccount
-		saturated bool
+		place domain.LaunchPlace
 	}
 	var rows []ranked
 	seen := make(map[string]bool)
 	for _, acc := range b.toolAccounts {
 		prov := acc.Provider
-		if seen[prov] || b.arb.BackupProviders[prov] || b.arb.Unknown[prov] || !anyMeasured(b.quotasByProv[prov]) {
+		if seen[prov] || b.arb.Unknown[prov] {
 			continue
 		}
 		state := "active"
@@ -219,17 +237,19 @@ func (b *arbitrationBoard) panelAccounts(history []domain.QuotaWindow) []LevelsP
 		scopes := b.panelScopes(prov)
 		row := ranked{
 			LevelsPanelAccount: LevelsPanelAccount{
+				ID:       acc.ID,
 				Provider: prov,
 				Label:    acc.Label,
 				State:    state,
-				Pressure: round1(b.accounts[prov].PressureFor(scopes)),
-				History:  pressureHistory(prov, scopes, measures[prov], b.now),
+				Weight:   acc.Weight,
+				Filling:  shownFilling(b.accounts[prov].FillingFor(scopes)),
+				History:  fillingHistory(prov, scopes, measures[prov], b.now),
 			},
-			saturated: b.accounts[prov].IsSaturatedFor(scopes),
+			place: b.arb.PlaceOf(prov, scopes, b.accounts),
 		}
 		row.Used, row.ResetsAt = longestWindow(b.quotasByProv[prov], scopes, b.now)
-		if n := len(row.History) - 1 - int(24*time.Hour/levelsPanelStep); n >= 0 && row.History[n] != nil {
-			d := round1(row.Pressure - *row.History[n])
+		if n := len(row.History) - 1 - int(24*time.Hour/levelsPanelStep); n >= 0 && row.History[n] != nil && row.Filling != nil {
+			d := round1(*row.Filling - *row.History[n])
 			row.Trend24h = &d
 		}
 		rows = append(rows, row)
@@ -240,10 +260,7 @@ func (b *arbitrationBoard) panelAccounts(history []domain.QuotaWindow) []LevelsP
 		if ai != aj {
 			return ai
 		}
-		if rows[i].saturated != rows[j].saturated {
-			return !rows[i].saturated
-		}
-		return rows[i].Pressure < rows[j].Pressure
+		return rows[i].place.Compare(rows[j].place) < 0
 	})
 	out := make([]LevelsPanelAccount, 0, len(rows))
 	for i, row := range rows {
@@ -259,15 +276,15 @@ func (b *arbitrationBoard) panelAccounts(history []domain.QuotaWindow) []LevelsP
 // outside the reserved max level: those its line shows.
 func (b *arbitrationBoard) panelScopes(provider string) []string {
 	var best []string
-	bestPressure := math.Inf(1)
+	var bestPlace domain.LaunchPlace
 	for _, m := range domain.ApplyUserLevelOverrides(b.catalog, b.overrides, true) {
 		lvl := domain.LevelOfRank(m.Rank)
 		if m.Account != provider || lvl == 0 || lvl == domain.MaxRank {
 			continue
 		}
 		scopes := domain.ScopesForModel(m.Tool, m.ID, m.Account)
-		if p := b.accounts[provider].PressureFor(scopes); p < bestPressure {
-			best, bestPressure = scopes, p
+		if p := b.arb.PlaceOf(provider, scopes, b.accounts); best == nil || p.Compare(bestPlace) < 0 {
+			best, bestPlace = scopes, p
 		}
 	}
 	if best == nil {
@@ -276,10 +293,10 @@ func (b *arbitrationBoard) panelScopes(provider string) []string {
 	return best
 }
 
-// pressureHistory replays the pressure of a provider over the panel's span,
-// from its quota measures (oldest first): at each step, the last measure of
-// each window, weighed as arbitration would have then.
-func pressureHistory(provider string, scopes []string, measures []domain.QuotaWindow, now time.Time) []*float64 {
+// fillingHistory replays how full a provider was over the panel's span, from its
+// quota measures (oldest first): at each step, the last measure of each window, unless
+// it was reset since.
+func fillingHistory(provider string, scopes []string, measures []domain.QuotaWindow, now time.Time) []*float64 {
 	steps := int(levelsPanelSpan / levelsPanelStep)
 	out := make([]*float64, steps+1)
 	type key struct{ scope, window string }
@@ -296,22 +313,9 @@ func pressureHistory(provider string, scopes []string, measures []domain.QuotaWi
 		for _, q := range last {
 			windows = append(windows, q)
 		}
-		if !anyMeasured(windows) {
-			continue
-		}
-		p := round1(buildQuotaAccount(provider, windows, at).PressureFor(scopes))
-		out[i] = &p
+		out[i] = shownFilling(buildQuotaAccount(provider, windows, at).FillingFor(scopes))
 	}
 	return out
-}
-
-func anyMeasured(windows []domain.QuotaWindow) bool {
-	for _, w := range windows {
-		if w.Utilization != nil {
-			return true
-		}
-	}
-	return false
 }
 
 // longestWindow is the usage and reset of the longest quota window in scopes

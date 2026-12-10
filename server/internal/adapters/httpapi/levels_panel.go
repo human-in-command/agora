@@ -71,7 +71,7 @@ func levelsPanelToJSON(view app.LevelsPanelView, visible func(sessionID *int64) 
 				"effort":   c.Effort,
 				"provider": c.Provider,
 				"reason":   c.Reason,
-				"pressure": c.Pressure,
+				"filling":  c.Filling,
 			})
 		}
 		levels = append(levels, map[string]any{
@@ -90,11 +90,13 @@ func levelsPanelToJSON(view app.LevelsPanelView, visible func(sessionID *int64) 
 			order = a.Order
 		}
 		accounts = append(accounts, map[string]any{
+			"id":        a.ID,
 			"provider":  a.Provider,
 			"label":     a.Label,
 			"order":     order,
 			"state":     a.State,
-			"pressure":  a.Pressure,
+			"weight":    a.Weight,
+			"filling":   a.Filling,
 			"trend_24h": a.Trend24h,
 			"history":   a.History,
 			"used":      a.Used,
@@ -165,10 +167,16 @@ func levelsPanelToJSON(view app.LevelsPanelView, visible func(sessionID *int64) 
 		})
 	}
 
+	var nextLaunch any
+	if n := view.NextLaunch; n != nil {
+		nextLaunch = map[string]any{"level": n.Level, "provider": n.Provider}
+	}
+
 	return map[string]any{
 		"levels":       levels,
 		"models":       models,
 		"accounts":     accounts,
+		"next_launch":  nextLaunch,
 		"launches":     launches,
 		"handoffs":     handoffs,
 		"sessions":     sessions,

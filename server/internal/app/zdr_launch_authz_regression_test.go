@@ -362,7 +362,7 @@ func TestZDRLaunchHandoffDepositMetricsAndFailover(t *testing.T) {
 	}
 
 	// 1b. arbitrateForRank: when ZDR is required, picks claude-code, never codex.
-	choice, err := svc.arbitrateForRank(ctx, 1, domain.StandardRank, orchRepo.installations, true, "spawn")
+	choice, err := svc.arbitrateForRank(ctx, 1, domain.StandardRank, orchRepo.installations, domain.ProjectMarks{}, true, "spawn")
 	if err != nil || choice == nil || !domain.ProviderGuaranteesZDR(choice.Model.Account) {
 		t.Fatalf("arbitrateForRank(zdrRequired=true) = (%+v, %v), want ZDR model", choice, err)
 	}

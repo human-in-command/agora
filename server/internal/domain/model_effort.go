@@ -98,10 +98,10 @@ func (f *LevelFallback) Line() string {
 
 var unavailableReasonWords = map[string]string{
 	"saturated":       "subscription saturated",
-	"backup_provider": "backup provider",
 	"suspended":       "subscription suspended",
 	"manual_only":     "subscription reserved for manual use",
 	"unknown_filling": "subscription whose usage is unknown",
+	"supervised":      "supervised subscription, for no known project",
 	"disabled":        "disabled in the level settings",
 	"zdr_excluded":    "no zero data retention",
 	"out_of_catalog":  "not offered on this machine",

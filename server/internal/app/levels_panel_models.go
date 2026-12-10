@@ -41,7 +41,7 @@ func (b *arbitrationBoard) panelModels(installations []domain.Installation) []Le
 	current := make(map[string]bool)
 	for _, models := range byProvider {
 		for _, rank := range domain.AllLevelRanks {
-			c := arb.Choose(models, b.accounts, rank, nil, nil)
+			c := arb.Choose(models, b.accounts, rank, nil)
 			if c != nil && domain.LevelOfRank(c.Model.Rank) == rank {
 				current[key(c.Model.Tool, c.Model.ID, c.Model.SettingsID)] = true
 			}
