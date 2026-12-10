@@ -69,6 +69,7 @@ type LevelsPanelView struct {
 	Handoffs    []domain.LevelsPanelHandoff
 	Sessions    []domain.LevelsPanelSession
 	Overrides   []domain.UserLevelOverride
+	Models      []LevelsPanelModel
 	EvaluatedAt time.Time
 }
 
@@ -108,6 +109,8 @@ func (s *OrchestrationService) GetLevelsPanel(ctx context.Context, actor domain.
 	for _, rank := range domain.AllLevelRanks {
 		view.Levels = append(view.Levels, board.panelLevel(rank))
 	}
+
+	view.Models = board.panelModels(installations)
 
 	repo, ok := s.repo.(ports.LevelsPanelRepository)
 	if !ok {

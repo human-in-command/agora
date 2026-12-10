@@ -2,10 +2,11 @@
  * Agora v2 — the user's interface, subscriptions.js:
  * the "Subscriptions" screen: the tool accounts of the owner — a provider, a plan, an
  * identity (the same account on every machine, or local to one) — their plans as large
- * gauges (each window, its reset), the machines that consume them, the switch "Manual
- * only" (an account the automatic arbitration never picks) and the attachment of a local
- * account to another one of the same provider. The quotas are read here, once; the
- * Machines screen only names the accounts of each machine.
+ * gauges (each window, its reset), their pressure over 7 days, the model each gives at each
+ * level (to choose here), the machines that consume them, the switch "Manual only" (an
+ * account the automatic arbitration never picks) and the attachment of a local account to
+ * another one of the same provider; then what was launched lately. The quotas are read here,
+ * once; the Machines screen only names the accounts of each machine.
  *
  * The credits ribbon of the header (plans.js) leads here from its detail sheet.
  *
@@ -14,13 +15,15 @@
 
 import { $, ago, api, clear, errorBox, h, parse, span, tag, toolName, when } from './core.js';
 import { stamp } from './state.js';
-import { tp } from './i18n-pure.js';
+import { tn, tp } from './i18n-pure.js';
 import { formatDecimal, formatPercent } from './formats-pure.js';
 import { GAUGE_THRESHOLD } from './participants.js';
 import { action } from './machines.js';
 import { accountManualOnlyToggle, accountMarkToggles, accountQuotaScopes, accountSuspendToggle, gaugeLevel, machineState, reliability,
   shownAccounts, subscriptionsSubtitle } from './machines-pure.js';
 import { refreshPlans } from './plans.js';
+import { accountPressure, handoffLines, launchLines, trendPaths } from './levels-panel-pure.js';
+import { chooseModel, levelRows, restoreLevel } from './subscription-models-pure.js';
 import { missedTick } from './core-pure.js';
 
 // -- the accounts (the tool accounts of the owner; their quotas)
@@ -35,7 +38,7 @@ import { missedTick } from './core-pure.js';
 // The tables below carry keys, translated at use (`tp`): the interface language can change
 // after module load.
 const WINDOW = { '5h': 'machines.window_5h', week: 'machines.week' };
-const TILE_WINDOW = { '5h': 'machines.window_5h_cap', week: 'machines.week_cap' };
+const TILE_WINDOW = { '5h': 'machines.window_5h_cap', week: 'machines.week_cap', cycle: 'machines.cycle_cap' };
 
 /** "in 2 h 10" / "5 min ago": the deadline of a reset. */
 function dueDate(iso) {
@@ -78,16 +81,11 @@ function accountName(c) {
     : tp('machines.account_identified', { lu: who ? tp('machines.account_read_by_who', { qui: who }) : '' })}`;
 }
 
-/**
- * The identity tag of an account: identified by its provider (the same account on all
- * machines), or local to a machine.
- */
-function accountIdentity(c) {
-  if (c.stable_identifier) {
-    return tag(tp('machines.account_identified_tag'), 'op', tp('machines.account_identified_tip'));
-  }
-  return tag(c.local_to ? tp('machines.account_local_to', { machine: c.local_to }) : 'local', 'faint',
-    tp('machines.account_local_tip'));
+/** The short name of a subscription, with its label when its provider has several. */
+const SHORT_NAME = { anthropic: 'Claude', zai: 'GLM' };
+function cardName(c, all) {
+  const name = SHORT_NAME[c.provider] || c.provider_label;
+  return all.filter((x) => x.provider === c.provider).length > 1 ? `${name} · ${c.label}` : name;
 }
 
 /**
@@ -137,7 +135,7 @@ function manualOnlyButton(c, msg) {
 
 /** Suspend or resume the account's provider ("Suspend Claude" / "Claude suspended"). */
 function suspendButton(c, msg) {
-  const m = accountSuspendToggle(c);
+  const m = accountSuspendToggle({ ...c, provider_label: SHORT_NAME[c.provider] || c.provider_label });
   const b = h('button', {
     class: m.cssClass,
     type: 'button',
@@ -172,18 +170,106 @@ function accountMarks(c, msg) {
   return h('div', { class: 'cp-marks' },
     h('span', { class: 'cp-mark-group', role: 'group', 'aria-label': marks.zdrTip, title: marks.zdrTip },
       h('span', { class: 'cp-mark-name', text: 'ZDR' }), marks.zdr.map(button)),
-    button(marks.supervised));
+    button(marks.supervised), manualOnlyButton(c, msg));
+}
+
+// The levels a card is asked to add a model to, by provider: kept across the redraws.
+const adding = new Set();
+
+/** The model a subscription gives at each level, each to choose in a list. */
+function levelModels(c, view, msg) {
+  if (!view) return h('div', { class: 'sp-levels faint', text: tp('abonnements.models_failed') });
+  const { rows, missing, options, more, others } = levelRows(view.models, c.provider);
+  if (!options.length && !more.length) return null;
+  const send = (control, overrides) => action([control], msg, async () => {
+    await api('PUT', '/api/v3/ui/model-selection/levels', { overrides });
+    refreshPlans();
+  }, loadSubscriptions);
+  const option = (o) => h('option', { value: o.key, text: o.name });
+  const line = (r, current) => {
+    const id = `sp-${c.id}-${r.rank}`;
+    const sel = h('select', { id, class: `sp-model${current ? '' : ' none'}`, 'aria-label': tp('abonnements.level_model', { niveau: r.label }) },
+      h('option', { value: '', text: tp('abonnements.no_model') }), options.map(option),
+      more.length ? h('optgroup', { label: tp('abonnements.other_models') }, more.map(option)) : null);
+    sel.value = current;
+    sel.addEventListener('change', () => {
+      adding.delete(c.provider);
+      sel.blur();
+      send(sel, chooseModel(view.models, c.provider, r.rank, sel.value));
+    });
+    const restore = r.own ? h('button', { class: 'sp-link', type: 'button', text: tp('abonnements.restore') }) : null;
+    if (restore) restore.addEventListener('click', () => send(restore, restoreLevel(view.models, c.provider, r.rank)));
+    return h('div', { class: 'sp-l' }, h('label', { for: id, class: 'sp-lv', text: r.label }), sel,
+      restore ? h('span', { class: 'sp-own' }, `${tp('abonnements.own')} · `, restore) : null);
+  };
+  // A level the owner emptied keeps its line, to be given back.
+  const shown = [...rows.map((r) => ({ ...r, value: r.current })),
+    ...missing.filter((r) => r.own || adding.has(c.provider)).map((r) => ({ ...r, value: '' }))]
+    .sort((a, b) => a.rank - b.rank);
+  const addable = adding.has(c.provider) ? [] : missing.filter((r) => !r.own);
+  const add = addable.length ? h('button', { class: 'sp-link', type: 'button',
+    text: tp('abonnements.add_model', { niveaux: addable.map((r) => r.label.toLocaleLowerCase()).join(', ') }) }) : null;
+  const box = h('div', { class: 'sp-levels' },
+    h('span', { class: 'sp-h', text: tp('abonnements.levels_title') }),
+    shown.map((r) => line(r, r.value)),
+    add,
+    others ? h('span', { class: 'sp-o', text: tn('abonnements.others', others) }) : null);
+  if (add) add.addEventListener('click', () => {
+    adding.add(c.provider);
+    const next = levelModels(c, view, msg);
+    box.replaceWith(next);
+    const first = next.querySelector('.sp-model.none');
+    if (first) first.focus();
+  });
+  return box;
+}
+
+const SPARK_W = 400;
+const SPARK_H = 34;
+
+/** The pressure of a subscription over 7 days. */
+function pressureLine(c, view) {
+  const p = accountPressure(view, c.provider);
+  if (!p) return null;
+  const { line, area } = trendPaths(p.history, SPARK_W, SPARK_H);
+  const el = (name, attrs) => {
+    const n = document.createElementNS('http://www.w3.org/2000/svg', name);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    return n;
+  };
+  const svg = el('svg', { viewBox: `0 0 ${SPARK_W} ${SPARK_H}`, preserveAspectRatio: 'none', class: 'lv-spark', 'aria-hidden': 'true' });
+  const rule = (y, cls) => el('line', { x1: '0', x2: String(SPARK_W), y1: y, y2: y, class: cls });
+  svg.append(rule('1.5', 'lv-spark-top'), rule(String(SPARK_H - 1), 'lv-spark-base'),
+    el('path', { d: area, class: 'lv-spark-area' }), el('path', { d: line, class: 'lv-spark-line' }));
+  return h('div', { class: 'sp-pressure' },
+    h('div', { class: 'sp-pressure-h' }, h('span', { class: 'sp-h', text: tp('abonnements.pressure') }),
+      h('b', { text: p.pressure }), p.trend ? h('i', { title: tp('levels.trend_tip'), text: p.trend }) : null),
+    svg);
+}
+
+/** What was launched and handed over lately, folded at the bottom of the screen. */
+function recent(view, open) {
+  if (!view) return null;
+  const row = (l) => h(l.href ? 'a' : 'div', { class: 'lv-row', href: l.href },
+    h('time', { datetime: l.at, text: when(l.at) }),
+    h('span', { class: 'lv-who', text: l.name }),
+    h('span', { class: 'lv-what' }, h('span', { class: l.warn ? 'warn' : null, text: l.how }), ' · ',
+      l.from ? `${l.from} → ` : null, h('b', { text: l.model })));
+  const list = (title, lines) => h('section', { class: 'lv-list' }, h('h3', { class: 'lv-title', text: title }),
+    lines.length ? lines.map(row) : h('p', { class: 'lv-empty', text: tp('levels.list_empty') }));
+  return h('details', { class: 'card sp-recent', open }, h('summary', { text: tp('abonnements.recent') }),
+    h('div', { class: 'lv-two' }, list(tp('levels.launches'), launchLines(view)), list(tp('levels.handoffs'), handoffLines(view))));
 }
 
 /**
- * The card of an account: provider, label, plan, identity, manual-only and suspend toggles, data marks,
- * windows as large gauges, machines consuming it, attachments.
+ * The card of an account: its name, its plan, suspended or not; its windows as large gauges
+ * and their pressure; the model of each level (once per provider); its marks, the machines
+ * consuming it, its attachments.
  */
-function cardAccount(c, all) {
+function cardAccount(c, all, view) {
   const manualMsg = h('div', { class: 'inv-msg', role: 'status' });
-  const nonOff = c.quotas.some((q) => !q.official);
   // A single "measured … ago" line per account (not one per quota window): the oldest
-  // measure, and the machine that took it.
+  // measure.
   const marker = c.quotas.reduce((m, q) => (!m || q.measured_at < m.measured_at ? q : m), null);
   const readable = c.quota_readable && c.quota_readable.state === 'yes';
   const machineEntry = (p, i) => [i ? ', ' : '', h('b', { text: p.machine }),
@@ -207,26 +293,24 @@ function cardAccount(c, all) {
         h('div', { class: 'cp-fens' }, g.quotas.map(tileQuota)))));
   return h('article', { class: `card cp${c.suspended === true ? ' is-suspended' : ''}` },
     h('div', { class: 'cp-t' },
-      h('span', { class: 'cp-logo', 'aria-hidden': 'true', text: (c.provider_label || '?').slice(0, 1).toLocaleUpperCase('fr') }),
-      h('b', { class: 'cp-name', text: `${c.provider_label} · ${c.label}` }),
+      h('span', { class: 'cp-logo', 'aria-hidden': 'true', text: (cardName(c, all) || '?').slice(0, 1).toLocaleUpperCase('fr') }),
+      h('b', { class: 'cp-name', title: `${c.provider_label} · ${c.label}`, text: cardName(c, all) }),
       h('span', { class: 'cp-tags' },
         tag(`${c.plan ? `${c.plan} · ` : ''}${c.type === 'api' ? 'API' : tp('machines.subscription')}`),
-        accountIdentity(c),
-        // The label itself says what it is (readable without hover, so also on mobile); the
-        // detail stays in a tooltip.
-        nonOff ? tag(tp('machines.unofficial_measure'), 'nonoff', tp('machines.unofficial_measure_tip')) : null,
-        manualOnlyButton(c, manualMsg),
-        suspendButton(c, manualMsg)),
-      marker ? h('span', { class: 'cp-age',
-        title: tp('machines.quota_reliability_at', { fiabilite: reliability(marker.reliability), quand: when(marker.measured_at) }),
-        text: `${marker.machine ? `${marker.machine} · ` : ''}${tp('machines.measured', { ago: ago(marker.measured_at) })}` }) : null),
-    accountMarks(c, manualMsg),
+        c.stable_identifier ? null : tag(c.local_to ? tp('machines.account_local_to', { machine: c.local_to }) : 'local', 'faint',
+          tp('machines.account_local_tip')),
+        suspendButton(c, manualMsg))),
     manualMsg,
     quotasView,
+    pressureLine(c, view),
     !readable ? h('div', { class: 'agent-meta warn-line', text: tp('machines.quota_unreadable', {
       raison: (c.quota_readable && c.quota_readable.reason) || tp('machines.reason_unknown'),
       suite: marker ? tp('machines.quota_last_real', { quand: when(marker.measured_at) }) : '' }) }) : null,
-    c.machines.length ? h('div', { class: 'cp-by' }, ...consumers)
+    all.find((x) => x.provider === c.provider) === c ? levelModels(c, view, manualMsg) : null,
+    accountMarks(c, manualMsg),
+    c.machines.length ? h('div', { class: 'cp-by' }, ...consumers, marker ? h('span', { class: 'faint',
+      title: tp('machines.quota_reliability_at', { fiabilite: reliability(marker.reliability), quand: when(marker.measured_at) }),
+      text: ` · ${tp('machines.measured', { ago: ago(marker.measured_at) })}` }) : null)
       : h('div', { class: 'cp-by faint', text: tp('machines.account_unused') }),
     attachment(c, all));
 }
@@ -238,20 +322,30 @@ function cardAccount(c, all) {
 export async function loadSubscriptions(opts) {
   const el = $('#view-abonnements');
   let data;
+  let view;
   try {
-    data = await api('GET', '/api/v3/machines', undefined, opts);
+    [data, view] = await Promise.all([
+      api('GET', '/api/v3/machines', undefined, opts),
+      // Without it, the cards only lack the models and the pressure.
+      api('GET', '/api/v3/ui/model-selection/panel', undefined, opts).catch((e) => { if (missedTick(e)) throw e; return null; }),
+    ]);
   } catch (e) {
     if (missedTick(e)) return; // a missed tick: the view stays, the next one starts again
     if (e.status !== 401) clear(el).appendChild(errorBox(e));
     return;
   }
+  // A list being used, or a level waiting for its model: the tick must not close it.
+  const busy = el.contains(document.activeElement) && document.activeElement.matches('select');
+  if (opts && busy) return;
   const accounts = shownAccounts(data.tool_accounts);
+  const unfolded = !!$('.sp-recent[open]', el);
   el.replaceChildren(h('div', { class: 'machines-page' },
     h('div', { class: 'machines-title' },
       h('div', null, h('h1', { text: tp('nav.abonnements') }),
         h('p', { text: subscriptionsSubtitle({ comptes: accounts.length,
           fournisseurs: new Set(accounts.map((c) => c.provider)).size }) })),
       h('span', { class: 'machines-update', text: stamp() })),
-    accounts.length ? h('div', { class: 'accounts-cards' }, accounts.map((c) => cardAccount(c, accounts)))
-      : h('div', { class: 'empty', text: tp('abonnements.none') })));
+    accounts.length ? h('div', { class: 'accounts-cards' }, accounts.map((c) => cardAccount(c, accounts, view)))
+      : h('div', { class: 'empty', text: tp('abonnements.none') }),
+    recent(view, unfolded)));
 }

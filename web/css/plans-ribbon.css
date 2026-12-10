@@ -835,113 +835,42 @@ header.top .plans.pl-host.is-folded {
   border-radius: 7px;
 }
 
-/* The panel: wide, and short enough never to scroll on a usual screen (the overflow is only
-   a safety net on a very small one). */
+/* The panel: one line per level (the overflow is only a safety net on a very small screen). */
 .pl-pop.pl-levels-pop {
-  width: min(960px, calc(100vw - 32px));
+  width: min(600px, calc(100vw - 32px));
   max-height: calc(100dvh - 110px);
   overflow-y: auto;
   padding: 15px 18px 16px;
 }
-.lv-back {
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  border: 1px solid var(--edging);
-  background: var(--panel-2);
-  color: var(--text);
-  font-size: 16px;
-  line-height: 1;
-  cursor: pointer;
-}
 .lv-empty { margin: 8px 0; font-size: 12.5px; color: var(--muted); }
 
-.lv-tiles {
+.lv-lines { margin: 10px 0 12px; }
+.lv-line {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 8px;
-  margin-top: 13px;
+  grid-template-columns: 90px minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+  padding: 9px 0;
+  border-top: 1px solid var(--edging);
 }
-.lv-tile {
-  appearance: none;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  padding: 10px 12px 9px;
-  border-radius: 11px;
-  border: 1px solid var(--edging);
-  background: var(--panel-2);
-  color: var(--text);
-  font-family: var(--sans);
-  text-align: left;
-  cursor: pointer;
-}
-.lv-tile:hover { border-color: var(--faint); }
-.lv-tile[aria-pressed="true"] { border-color: var(--text-strong); }
-.lv-tile:focus-visible,
-.lv-row:focus-visible,
-.lv-cand:focus-visible,
-.lv-back:focus-visible,
-.lv-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.lv-level,
+.lv-line:first-child { border-top: 0; }
+.lv-line dt { font-size: 13px; color: var(--muted); }
+.lv-line dd { margin: 0; display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: baseline; }
+.lv-line b { font-weight: 650; color: var(--text-strong); }
+.lv-line span { font-size: 13px; color: var(--muted); }
+.lv-line .warn,
+.lv-what .warn { color: var(--warn-strong); }
+.lv-set { display: inline-block; font-size: 13px; color: var(--text); text-decoration: underline; }
+.lv-set:focus-visible,
+.lv-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .lv-title {
   font: 600 10.5px var(--mono);
   letter-spacing: .07em;
   text-transform: uppercase;
   color: var(--muted);
 }
-.lv-model {
-  margin-top: 2px;
-  font-size: 15.5px;
-  font-weight: 650;
-  letter-spacing: -.01em;
-  color: var(--text-strong);
-  overflow-wrap: anywhere;
-}
-.lv-note { font-size: 12px; line-height: 1.35; color: var(--muted); }
-.lv-note.warn,
-.lv-what .warn { color: var(--warn-strong); }
-.lv-working {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: auto;
-  padding-top: 7px;
-  font-size: 11.5px;
-  color: var(--muted);
-  white-space: nowrap;
-}
-.lv-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; border: 1px solid var(--faint); }
-.lv-dot.on { background: var(--live); border-color: var(--live); }
 
-.lv-accounts { margin-top: 14px; }
-.lv-acc {
-  display: grid;
-  grid-template-columns: 52px 100px minmax(120px, 1fr) 110px 90px 130px;
-  align-items: center;
-  gap: 14px;
-  min-height: 38px;
-  border-top: 1px solid var(--edging);
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-  color: var(--text);
-}
-.lv-acc.lv-head {
-  min-height: 26px;
-  border-top: none;
-  font: 600 10.5px var(--mono);
-  letter-spacing: .05em;
-  color: var(--muted);
-}
-.lv-order { font: 600 12px var(--mono); color: var(--muted); }
-.lv-acc-name { font-weight: 650; color: var(--text-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lv-pressure b { font-size: 15px; color: var(--text-strong); }
-.lv-pressure i { margin-left: 7px; font-style: normal; font-size: 12px; color: var(--muted); }
-.lv-acc.off,
-.lv-acc.off b { color: var(--faint); }
-.lv-acc.off .lv-acc-name { font-weight: 500; text-decoration: line-through; }
-.lv-acc.off .lv-spark { opacity: .45; }
+/* The pressure line and the lists of the Subscriptions screen. */
 .lv-spark { display: block; width: 100%; height: 28px; overflow: visible; }
 .lv-spark line,
 .lv-spark path { vector-effect: non-scaling-stroke; }
@@ -957,8 +886,7 @@ header.top .plans.pl-host.is-folded {
   margin-top: 16px;
 }
 .lv-title { margin: 0 0 5px; }
-.lv-row,
-.lv-cand {
+.lv-row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
@@ -973,69 +901,16 @@ header.top .plans.pl-host.is-folded {
 .lv-who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lv-what { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
 .lv-what b { font-weight: 600; color: var(--text-strong); }
-a.lv-row:hover,
-a.lv-cand:hover { background: var(--panel-2); }
-.lv-cand { grid-template-columns: minmax(0, 1.2fr) minmax(0, .7fr) minmax(0, 1.2fr); color: var(--muted); }
-.lv-cand.lv-at-work { grid-template-columns: minmax(0, 1fr) auto; }
-.lv-cand b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lv-cand.won b,
-.lv-cand.lv-at-work b { font-weight: 650; color: var(--text-strong); }
-.lv-cand.won .lv-why { color: var(--text); }
-.lv-why { font-size: 12.5px; text-align: right; }
-.lv-more { display: inline-block; margin-top: 6px; font-size: 12.5px; color: var(--accent); }
-.lv-tabs { display: none; }
+a.lv-row:hover { background: var(--panel-2); }
 
 @media (max-width: 900px) and (min-width: 641px) {
-  .lv-acc { grid-template-columns: 46px 80px minmax(80px, 1fr) 90px 70px 110px; gap: 10px; }
   .lv-two { gap: 18px; }
 }
 
-/* Phones: one line per level, the pressures below, the two lists behind a button. A level or
-   a list takes the place of the rest, and "‹" comes back. */
 @media (max-width: 640px) {
   .pl-pop.pl-levels-pop { width: auto; padding: 12px 14px; max-height: calc(100dvh - 200px - env(safe-area-inset-top)); }
-  .lv-tiles { grid-template-columns: 1fr; gap: 0; margin-top: 4px; }
-  .lv-tile {
-    display: grid;
-    grid-template-columns: 78px minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 0 8px;
-    min-height: 46px;
-    padding: 4px 0;
-    border: none;
-    border-top: 1px solid var(--edging);
-    border-radius: 0;
-    background: none;
-  }
-  .lv-tile:first-child { border-top: none; }
-  .lv-model { margin: 0; font-size: 15px; }
-  .lv-note { display: none; }
-  .lv-note.warn { display: block; grid-row: 2; grid-column: 2 / 4; font-size: 11.5px; }
-  .lv-working { margin: 0; padding: 0; grid-row: 1; grid-column: 3; }
-  .lv-accounts { margin-top: 6px; }
-  .lv-acc { grid-template-columns: 40px minmax(64px, 1fr) minmax(40px, 64px) 74px 62px; gap: 8px; min-height: 36px; font-size: 12.5px; }
-  .lv-acc.lv-head { font-size: 9px; letter-spacing: 0; }
-  .lv-head .lv-c-spark { visibility: hidden; }
-  .lv-c-reset { display: none; }
+  .lv-set { min-height: 44px; line-height: 44px; }
   .lv-two { grid-template-columns: 1fr; gap: 12px; margin-top: 8px; }
-  .lv-row,
-  .lv-cand { min-height: 44px; }
-  .lv-row { grid-template-columns: auto minmax(0, 1fr); }
+  .lv-row { min-height: 44px; grid-template-columns: auto minmax(0, 1fr); }
   .lv-row .lv-what { grid-column: 1 / 3; margin: -8px 0 6px; overflow: hidden; text-overflow: ellipsis; }
-  .pl-levels-pop .lv-lists { display: none; }
-  .pl-levels-pop .lv-tabs { display: flex; gap: 8px; margin-top: 10px; }
-  .lv-tabs button {
-    flex: 1;
-    min-height: 44px;
-    border: 1px solid var(--edging);
-    border-radius: 9px;
-    background: var(--panel-2);
-    color: var(--text);
-    font: 500 13px var(--sans);
-  }
-  .pl-levels-pop:is([data-shown="handoffs"], [data-shown="launches"]) :is(.lv-tiles, .lv-accounts, .lv-tabs) { display: none; }
-  .pl-levels-pop:is([data-shown="handoffs"], [data-shown="launches"]) .lv-lists { display: grid; }
-  .pl-levels-pop[data-shown="handoffs"] [data-list="launches"],
-  .pl-levels-pop[data-shown="launches"] [data-list="handoffs"],
-  .pl-levels-pop[data-shown="level"] .lv-tile[aria-pressed="false"] { display: none; }
 }

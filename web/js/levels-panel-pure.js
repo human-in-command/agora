@@ -1,8 +1,8 @@
 /*
  * Agora v2 — the user's interface, levels-panel-pure.js:
- * pure logic of the "Levels" panel (levels-panel.js): what each cognitive level gives right
- * now, the subscriptions in the order they are picked with the trend of their pressure, the
- * latest handoffs and launches, and the candidates of one level.
+ * pure logic of the "Levels" panel (levels-panel.js) and of the Subscriptions screen: what
+ * each cognitive level gives right now and why, the pressure of a subscription over time, the
+ * latest handoffs and launches.
  *
  * Everything comes from GET /api/v3/ui/model-selection/panel, computed by the server with
  * the rule that really picks a model; nothing is recomputed here. No DOM, no network: tested
@@ -11,14 +11,13 @@
 
 import { tp } from './i18n-pure.js';
 import { briefLabel, sessionLevelInfo } from './model-pure.js';
-import { COGNITIVE_TIERS, shortDueDate } from './model-selection-pure.js';
+import { COGNITIVE_TIERS } from './model-selection-pure.js';
 import { COMPTES } from './outils.js';
 
 const RE_EFFORT_SUFFIX = /-(low|medium|high|xhigh|max)$/i;
 
-/** The lines of a list, and the working sessions of a level, shown at most. */
-export const LIST_MAX = 4;
-export const WORKING_MAX = 6;
+/** The lines of a list shown at most. */
+export const LIST_MAX = 8;
 
 /**
  * "Opus 5.5 · high": the short name of a model, then its reasoning effort when it is known
@@ -51,38 +50,18 @@ function levelLabel(level) {
   return l ? l.label : '';
 }
 
-const FALLBACK_WHY = {
+const WHY = {
   suspended: 'levels.why_suspended',
   saturated: 'levels.why_saturated',
   manual_only: 'levels.why_manual',
 };
 
-/** "fallback: Google suspended": why a level gives a model of another one. */
-function fallbackText(level, nameOf) {
-  const blocked = (level.candidates || []).find((c) => FALLBACK_WHY[c.reason]);
-  return blocked
-    ? tp('levels.fallback_why', { why: tp(FALLBACK_WHY[blocked.reason], { nom: nameOf(blocked.provider) }) })
-    : tp('levels.fallback');
-}
-
-/** The second line of a tile: `{text, warn}`. */
-function tileNote(tier, level, nameOf) {
-  const chosen = level && level.chosen;
-  if (!chosen) return { text: tp('levels.none'), warn: true };
-  if (level.reason === 'fallback') return { text: fallbackText(level, nameOf), warn: true };
-  if (level.reason === 'saturated_best_quota') return { text: tp('levels.at_wall'), warn: true };
-  if (tier.rank === 50) return { text: tp('levels.on_approval'), warn: false };
-  return { text: nameOf(chosen.provider), warn: false };
-}
-
-/** A working session of a level: its name and where it opens. */
-function workingLine(s) {
-  return {
-    id: s.id,
-    name: s.name || s.code || `#${s.id}`,
-    model: modelName(s.model, s.effort),
-    href: `/sessions#s${s.id}`,
-  };
+/** "Claude, because Google is almost full": the subscription of a level, and why that one. */
+function levelNote(level, nameOf) {
+  const account = nameOf(level.chosen.provider);
+  if (level.reason === 'saturated_best_quota') return tp('levels.at_wall', { nom: account });
+  const blocked = (level.candidates || []).find((c) => WHY[c.reason] && c.provider !== level.chosen.provider);
+  return blocked ? tp(WHY[blocked.reason], { nom: account, autre: nameOf(blocked.provider) }) : account;
 }
 
 /** The name of each account served by the view: `provider → name`. */
@@ -91,30 +70,24 @@ function nameResolver(view, names) {
   return (provider) => accountName(provider, labels.get(provider), names);
 }
 
-/** The working sessions at `rank` (`working`: ids known from the activity, or null). */
-function workingAt(view, rank, working) {
-  if (!working) return [];
-  return ((view && view.sessions) || [])
-    .filter((s) => working.has(s.id) && (sessionLevelInfo(s.level) || {}).rank === rank);
-}
-
 /**
- * The five tiles: `{rank, label, model, note, warn, working}`. `working`: the ids of the
- * working sessions, null when the activity is unknown (the count is then null: not said).
+ * The line of each level: `{rank, label, model, note, warn}`. `warn`: no model, or not one of
+ * this level.
  */
-export function levelTiles(view, working, names) {
+export function levelLines(view, names) {
   const nameOf = nameResolver(view, names);
   const byRank = new Map(((view && view.levels) || []).map((l) => [l.rank, l]));
   return COGNITIVE_TIERS.map((tier) => {
-    const level = byRank.get(tier.rank) || null;
-    const note = tileNote(tier, level, nameOf);
+    const level = byRank.get(tier.rank);
+    const line = { rank: tier.rank, label: tier.label };
+    if (!level || !level.chosen) return { ...line, model: '—', note: tp('levels.none'), warn: true };
     return {
-      rank: tier.rank,
-      label: tier.label,
-      model: level && level.chosen ? modelName(level.chosen.model, level.chosen.effort) : '—',
-      note: note.text,
-      warn: note.warn,
-      working: working ? workingAt(view, tier.rank, working).length : null,
+      ...line,
+      model: modelName(level.chosen.model, level.chosen.effort),
+      note: [levelNote(level, nameOf),
+        level.reason === 'fallback' ? tp('levels.fallback', { niveau: levelLabel(level.chosen.rank) }) : '',
+        tier.rank === 50 ? tp('levels.on_approval') : ''].filter(Boolean).join(', '),
+      warn: level.reason === 'fallback' || level.reason === 'saturated_best_quota',
     };
   });
 }
@@ -127,22 +100,12 @@ export function trendText(delta) {
   return n > 0 ? `↗ +${n}` : `↘ −${-n}`;
 }
 
-/** The subscriptions, in the order they are picked: what each line of the panel says. */
-export function accountLines(view, names, nowMs) {
-  const nameOf = nameResolver(view, names);
-  return ((view && view.accounts) || []).map((a) => ({
-    provider: a.provider,
-    name: nameOf(a.provider),
-    order: a.order == null ? '–' : String(a.order),
-    off: a.state !== 'active',
-    state: a.state === 'suspended' ? tp('levels.suspended')
-      : a.state === 'manual_only' ? tp('levels.manual') : '',
-    pressure: a.pressure == null ? '—' : String(Math.round(a.pressure)),
-    trend: trendText(a.trend_24h),
-    used: a.used == null ? '—' : `${Math.round(a.used)} %`,
-    reset: shortDueDate(a.resets_at, nowMs) || '—',
-    history: Array.isArray(a.history) ? a.history : [],
-  }));
+/** The pressure of a provider's subscription, `{pressure, trend, history}`; null when unknown. */
+export function accountPressure(view, provider) {
+  const a = ((view && view.accounts) || []).find((x) => x.provider === provider);
+  const history = (a && a.history) || [];
+  if (history.filter((v) => v != null).length < 2) return null;
+  return { pressure: String(Math.round(a.pressure)), trend: trendText(a.trend_24h), history };
 }
 
 /**
@@ -210,46 +173,4 @@ export function launchLines(view) {
       href: lineHref(l),
     };
   });
-}
-
-const REASON_KEY = {
-  best_quota: 'levels.r_chosen',
-  runner_up: 'levels.r_next',
-  saturated: 'levels.r_saturated',
-  backup_provider: 'levels.r_backup',
-  suspended: 'levels.r_suspended',
-  manual_only: 'levels.r_manual',
-  disabled: 'levels.r_disabled',
-  zdr_excluded: 'levels.r_zdr',
-  out_of_catalog: 'levels.r_absent',
-};
-
-/**
- * One level in detail: its candidates (`{model, account, why, won}`), the one really picked
- * first, then the sessions working at that level (`working`, plus `more` not shown).
- */
-export function levelDetail(view, rank, working, names) {
-  const nameOf = nameResolver(view, names);
-  const level = ((view && view.levels) || []).find((l) => l.rank === rank) || null;
-  const candidates = ((level && level.candidates) || []).map((c) => ({
-    model: modelName(c.model, c.effort),
-    account: nameOf(c.provider),
-    why: REASON_KEY[c.reason] ? tp(REASON_KEY[c.reason], { p: Math.round(c.pressure || 0) }) : '',
-    won: c.reason === 'best_quota',
-  }));
-  if (level && level.chosen && level.reason === 'fallback') {
-    candidates.unshift({
-      model: modelName(level.chosen.model, level.chosen.effort),
-      account: nameOf(level.chosen.provider),
-      why: tp('levels.r_fallback', { niveau: levelLabel(level.chosen.rank) }),
-      won: true,
-    });
-  }
-  const at = workingAt(view, rank, working).map(workingLine);
-  return {
-    label: (COGNITIVE_TIERS.find((t) => t.rank === rank) || {}).label || '',
-    candidates,
-    working: at.slice(0, WORKING_MAX),
-    more: Math.max(0, at.length - WORKING_MAX),
-  };
 }
