@@ -100,7 +100,7 @@
  * bottom bar. A single-block document has its text titles as contents.
  */
 
-import { api, clear, sendFile, errorBox, h, navigate, sessionStyle, when } from './core.js';
+import { api, appendAll, clear, sendFile, errorBox, h, navigate, sessionStyle, when } from './core.js';
 import { registerPoll } from './poll.js';
 import { authorName, rememberRefs, renderText, renderInline, renderMermaid } from './messages.js';
 import { initials } from './one-to-one-thread-pure.js';
@@ -772,10 +772,10 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
         dismissBtn.addEventListener('click', () => listAction('file'));
         roActions.push(dismissBtn);
       }
-      clear(reviewBarEl).append(
+      appendAll(clear(reviewBarEl), [
         h('div', { class: 'trv-review-ro-reason', role: 'status', text: reason }),
         roActions.length ? h('div', { class: 'trv-review-actions' }, ...roActions) : null,
-      );
+      ]);
       return;
     }
     reviewBarEl.hidden = false;

@@ -18,7 +18,7 @@
  */
 
 import { tn, tp } from './i18n-pure.js';
-import { clear, errorBox, h, readFile, doSessionName, when } from './core.js';
+import { appendAll, clear, errorBox, h, readFile, doSessionName, when } from './core.js';
 import { attachmentPath, readableSize } from './attachments-pure.js';
 import {
   parseDiff, parsePptxPresentation, detectAttachmentReader, nameExtension,
@@ -1041,7 +1041,7 @@ async function mountMarkdownRich(text, { outils: tools, corps: body }) {
     }
   };
   rawBtn.addEventListener('click', () => { raw = !raw; paint(); });
-  clear(tools).append(renderMarkdownFn ? rawBtn : null, textCopyButton(text));
+  appendAll(clear(tools), [renderMarkdownFn ? rawBtn : null, textCopyButton(text)]);
   await paint();
   return null;
 }

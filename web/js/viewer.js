@@ -38,7 +38,7 @@
  */
 
 import { tp } from './i18n-pure.js';
-import { clear, h, doSessionName, when } from './core.js';
+import { appendAll, clear, h, doSessionName, when } from './core.js';
 import { toggleZoom, counter, deckCounter, blockContext, decision, distance, doubleTap, isInImage,
   mergeImages, indexById, caption, limitTo, margins, middle, pinch, answerPossible, sizeWithMargins,
   imageTitle, neighbor, wheelZoom, zoomAround, viewerChoiceShortcut, viewerKeyStroke } from './viewer-pure.js';
@@ -267,9 +267,9 @@ export function openImage(tid, attachment, load, opts = {}) {
       clear(voSection);
       voSection.hidden = !c.section;
       if (c.section) {
-        voSection.append(h('div', { class: 'video-vo-k', text: tp('visio.section') }),
+        appendAll(voSection, [h('div', { class: 'video-vo-k', text: tp('visio.section') }),
           c.section.titre ? h('p', { class: 'video-vo-st', text: c.section.titre }) : null,
-          c.section.texte ? h('p', { class: 'video-vo-sx', text: c.section.texte }) : null);
+          c.section.texte ? h('p', { class: 'video-vo-sx', text: c.section.texte }) : null]);
       }
       clear(voHist);
       const blk = bid !== null && Array.isArray(rawCtx.blocs)

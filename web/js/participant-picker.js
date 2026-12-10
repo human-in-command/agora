@@ -26,7 +26,7 @@
  */
 
 import { localizeServerText, tp } from './i18n-pure.js';
-import { api, clear, errorBox, h, hasRepo, HUMAN_TYPE, navigate, doSessionName, toolName } from './core.js';
+import { api, appendAll, clear, errorBox, h, hasRepo, HUMAN_TYPE, navigate, doSessionName, toolName } from './core.js';
 import { lengthWarning } from './composer.js';
 import { working } from './activity.js';
 import {
@@ -801,7 +801,7 @@ export function participantsWindow(opts) {
       barPlace.hidden = false;
       barPlace.classList.toggle('inherited', isInherited);
       const placeLib = draft.dossier ? draft.dossier.chemin : draft.depot;
-      barPlace.append(
+      appendAll(barPlace, [
         h('span', { class: isInherited ? 'fp-place-inherited' : 'fp-place-k', text: isInherited ? tp('cp.thread_project') : tp('cp.chosen_project') }),
         h('span', { class: 'fp-place-badge', text: placeLib }),
         draft.machine ? h('span', { class: 'muted', text: tp('cp.on_machine') }) : null,
@@ -811,7 +811,7 @@ export function participantsWindow(opts) {
           text: tp('cp.change_project'),
           onclick: () => { choosePlaceOpen = true; updatePlaceUi(); },
         }),
-      );
+      ]);
       projectsBlock.hidden = true;
       return;
     }
@@ -1088,13 +1088,13 @@ export function participantsWindow(opts) {
       `${accountShortName(cp)} `,
       h('b', { text: cp.manuel_seulement ? tp('cp.manual_only') : cp.secours ? tp('cp.backup') : cp.sature ? tp('cp.saturated') : `p.${Math.round(cp.pression)}` }),
       cp.remise ? ` ↻\u00a0${cp.remise.dans}` : null))) : null;
-    arbitrationBlock.append(
+    appendAll(arbitrationBlock, [
       h('div', { class: 'fp-field-head' },
         h('b', { text: tp('cp.arbitrage') }),
         h('span', { class: 'fp-field-opt', text: tp('cp.arbitrage_hint') })),
       rolesGrid,
       accountsLine,
-    );
+    ]);
   }
 
   function updateSteps() {
