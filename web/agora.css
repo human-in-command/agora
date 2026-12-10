@@ -6476,7 +6476,7 @@ button.fp-chip-b { cursor: pointer; }
    machine that no longer answers */
 #view-postes .mc-reconnect.mc-connect { border-top: 1px solid var(--line); padding: 14px 18px; }
 #view-postes .mc-connect-systems { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
-#view-postes .mc-connect-systems .btn[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--bg); }
+#view-postes .mc-connect-systems .btn[aria-pressed="true"]:not(:focus-visible) { outline: 2px solid var(--text); outline-offset: -2px; }
 #view-postes .mc-reconnect-b { flex: none; }
 #view-postes .mc-reconnect { border-top: 1px solid var(--edging); padding-top: 12px; font-size: 14px; }
 #view-postes .mc-reconnect p { margin: 0 0 8px; }
