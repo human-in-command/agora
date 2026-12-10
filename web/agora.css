@@ -6483,6 +6483,8 @@ button.fp-chip-b { cursor: pointer; }
 #view-postes .mc-reconnect { border-top: 1px solid var(--edging); padding-top: 12px; font-size: 14px; }
 #view-postes .mc-reconnect p { margin: 0 0 8px; }
 #view-postes .mc-reconnect .ok-line { margin: 0 0 8px; }
+#view-postes .mc-reconnect .actions { align-items: center; }
+#view-postes .mc-reconnect .actions + .hint { margin-top: 10px; }
 #view-postes .mc-reconnect-line > summary { cursor: pointer; font-size: 13px; color: var(--muted); }
 @media (pointer: coarse) {
   #view-postes .mc-pending .inv-actions .btn.small, #view-postes .mc-pending-more, #view-postes .mc-decide,
