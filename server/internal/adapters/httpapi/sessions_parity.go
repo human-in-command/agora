@@ -2641,11 +2641,15 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 			absentTools := make(map[string]bool)
 			var maxMeasuredAt *time.Time
 			var tokenLastUsed *time.Time
+			// Access cut: the machine had a token and has none left, so it cannot call
+			// Agora until someone reconnects it.
+			var accessCut bool
 			if err := rt.deps.DB.QueryRow(r.Context(), `
-				SELECT MAX(last_used_at)
+				SELECT MAX(last_used_at) FILTER (WHERE revoked_at IS NULL),
+				       COUNT(*) > 0 AND COUNT(*) FILTER (WHERE revoked_at IS NULL) = 0
 				FROM machine_tokens
-				WHERE machine_id = $1 AND revoked_at IS NULL
-			`, mr.id).Scan(&tokenLastUsed); err == nil {
+				WHERE machine_id = $1
+			`, mr.id).Scan(&tokenLastUsed, &accessCut); err == nil {
 				maxMeasuredAt = newestTime(maxMeasuredAt, tokenLastUsed)
 			}
 
@@ -2872,7 +2876,7 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 				if co == nil {
 					co, _ = machDecl["connector"].(map[string]any)
 				}
-				alive := connectorAlive(maxMeasuredAt, now)
+				alive := !accessCut && connectorAlive(maxMeasuredAt, now)
 				contractVal := machDecl["contract"]
 				if contractVal == nil {
 					contractVal = machDecl["contrat"]
@@ -3157,6 +3161,7 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 				"kind":                  mr.kind,
 				"system":                sysObj,
 				"connector":             connectorObj,
+				"access_cut":            accessCut,
 				"capabilities":          capsObj,
 				"roots":                 roots,
 				"inventory":             inventoryObj,

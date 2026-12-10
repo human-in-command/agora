@@ -142,9 +142,11 @@ test('toolStates: the owner\'s choice overrides the installation unless it is go
 
 // -- compact line, accordion, tabs, filter (lot 4)
 
-test('machineHealth: the four states of a connector', () => {
+test('machineHealth: the five states of a connector', () => {
   assert.equal(V.machineHealth({ connector: { alive: true }, sessions: [] }), 'live');
-  assert.equal(V.machineHealth({ connector: { alive: false }, sessions: [] }), 'unresponsive');
+  assert.equal(V.machineHealth({ connector: { alive: false }, sessions: [] }), 'away');
+  assert.equal(V.machineHealth({ access_cut: true, connector: { alive: false }, sessions: [] }), 'cut');
+  assert.equal(V.machineHealth({ access_cut: true, connector: null, sessions: [] }), 'cut', 'before it ever declared anything');
   assert.equal(V.machineHealth({ connector: null, sessions: [{}] }), 'no_service');
   assert.equal(V.machineHealth({ connector: null, sessions: [] }), 'declared_only');
 });

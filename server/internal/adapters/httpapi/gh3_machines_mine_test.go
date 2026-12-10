@@ -202,4 +202,38 @@ func TestMachinesMineAndOwnerPG17(t *testing.T) {
 	if _, ok := memberView["member-box"]["owner"]; ok {
 		t.Fatalf("member-box: own machine must not carry owner: %v", memberView["member-box"])
 	}
+
+	// GH #230: `access_cut` once every token a machine had is revoked, and it stops being
+	// alive at once, whatever its last signal. A machine that never had one is not cut.
+	if memberView["member-box"]["access_cut"] != false {
+		t.Fatalf("member-box without a token: expected access_cut=false, got %v", memberView["member-box"]["access_cut"])
+	}
+	var boxID int64
+	if err := pool.QueryRow(ctx, `UPDATE machines SET capabilities = '{"connector": {"version": "0.1.0"}}'
+		WHERE name = 'member-box' RETURNING id`).Scan(&boxID); err != nil {
+		t.Fatalf("declare member-box: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO installations (machine_id, tool, measured_at)
+		VALUES ($1, 'claude-code', $2)`, boxID, clk.Now()); err != nil {
+		t.Fatalf("insert installation: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO machine_tokens (machine_id, token_hash, issued_via, revoked_at, revoked_reason)
+		VALUES ($1, 'gh230-old', 'enrollment', $2, 'reissued'), ($1, 'gh230-new', 'enrollment', NULL, NULL)`,
+		boxID, clk.Now()); err != nil {
+		t.Fatalf("insert tokens: %v", err)
+	}
+	check := func(when string, cut bool) {
+		t.Helper()
+		box := machines(memberHeaders)["member-box"]
+		connector, _ := box["connector"].(map[string]any)
+		if box["access_cut"] != cut || connector["alive"] != !cut {
+			t.Fatalf("%s: expected access_cut=%v alive=%v, got %v and %v", when, cut, !cut, box["access_cut"], connector["alive"])
+		}
+	}
+	check("one token left", false)
+	if _, err := pool.Exec(ctx, `UPDATE machine_tokens SET revoked_at = $1, revoked_reason = 'test'
+		WHERE token_hash = 'gh230-new'`, clk.Now()); err != nil {
+		t.Fatalf("revoke: %v", err)
+	}
+	check("no token left", true)
 }

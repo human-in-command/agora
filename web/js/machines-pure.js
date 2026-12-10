@@ -875,7 +875,8 @@ export function machineIsLively(p) {
 /**
  * The machines of the screen, from the directory and the administration pages.
  * `cards`: `{host, token, lively}` — the active machines of the directory first, in its
- * order, then the quiet ones that keep a token (they can still call Agora), then the
+ * order, then the quiet ones that keep a token (they can still call Agora) or whose access
+ * was cut (the card reconnects them), then the
  * machines only the administration knows (a token, nothing declared: `host` is null).
  * `quiet`: the names of the machines of the directory with neither token nor activity;
  * the removed ones stay out. `removed`: the removed machines
@@ -894,7 +895,7 @@ export function machinesSheet(directory, actives, withRetired) {
     seen.add(p.id);
     const token = tokens.get(p.id) || null;
     const lively = machineIsLively(p);
-    if (lively || token) cards.push({ host: p, token, lively });
+    if (lively || token || p.access_cut) cards.push({ host: p, token, lively });
     else quiet.push(p.machine);
   }
   for (const token of tokens.values()) {

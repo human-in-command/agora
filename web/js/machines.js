@@ -151,14 +151,15 @@ export function tagConnector(p) {
   const c = p.connector;
   const health = machineHealth(p);
   if (health === 'declared_only') return null;
+  if (health === 'cut') return tag(tp('machines.access_cut'), 'warn mc-conn', tp('machines.access_cut_tip'));
   if (health === 'no_service') return tag(tp('machines.no_service'), 'faint mc-conn', tp('machines.no_service_tip'));
   const detail = [c.version ? tp('machines.connector_version', { version: c.version }) : tp('machines.connector'),
     c.fingerprint ? tp('machines.connector_package', { empreinte: c.fingerprint }) : null,
     c.declared_at ? tp('machines.connector_declared', { ago: ago(c.declared_at) }) : null,
     c.seen_at ? tp('machines.connector_last_seen', { ago: ago(c.seen_at) }) : null]
     .filter(Boolean).join(' · ');
-  return health === 'live' ? tag(tp('machines.connected'), 'op mc-conn vivant', detail)
-    : tag(tp('machines.service_unresponsive', { depuis: c.seen_at ? tp('machines.since', { quand: when(c.seen_at) }) : '' }), 'warn mc-conn', detail);
+  if (health === 'live') return tag(tp('machines.connected'), 'op mc-conn vivant', detail);
+  return tag(c.seen_at ? tp('machines.away_since', { when: when(c.seen_at) }) : tp('machines.away'), 'faint mc-conn', detail);
 }
 
 /**

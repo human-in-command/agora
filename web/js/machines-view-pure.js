@@ -250,12 +250,14 @@ export const FILTER_FROM = 8;
 export const MANY_MACHINES = 3;
 
 /**
- * The state of a machine's connector: 'live', 'unresponsive' (it no longer answers),
- * 'no_service' (sessions but no connector), 'declared_only' (neither).
+ * The state of a machine's connector: 'cut' (no token left: it can no longer call Agora),
+ * 'live', 'away' (it no longer answers: switched off, most often), 'no_service' (sessions
+ * but no connector), 'declared_only' (neither).
  */
 export function machineHealth(p) {
   const c = p && p.connector;
-  if (c) return c.alive ? 'live' : 'unresponsive';
+  if (p && p.access_cut) return 'cut';
+  if (c) return c.alive ? 'live' : 'away';
   return p && (p.sessions || []).length ? 'no_service' : 'declared_only';
 }
 
