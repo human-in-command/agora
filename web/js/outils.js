@@ -18,6 +18,11 @@ export const OUTILS = {
   "zcode": {"famille": "zcode", "nom": "ZCode", "icone": "zcode", "fournisseur": "zai", "releve_auto": true}
 };
 
+/** The tools Agora connects, by the name people know (those a provider runs), each once. */
+export function connectableTools() {
+  return [...new Set(Object.values(OUTILS).filter((f) => f.fournisseur).map((f) => f.nom.replace(/ \(.*\)$/, '')))];
+}
+
 export const FAMILLES = {
   "claude": {"outil_effort": "claude-code"},
   "codex": {"outil_effort": "codex"},

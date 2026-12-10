@@ -227,9 +227,11 @@ test('defaultExpanded: one machine open; few: busy or to decide; many: to decide
   assert.deepEqual(V.defaultExpanded([card('a'), token]), { a: false, lone: false });
 });
 
-test('defaultTab: the saved one, else Sessions if any, else Projects', () => {
+test('defaultTab: the saved one, else Sessions if any, else Tools without a tool, else Projects', () => {
   assert.equal(V.defaultTab({ sessions: [{}] }), 'sessions');
   assert.equal(V.defaultTab({ sessions: [] }), 'repos');
+  assert.equal(V.defaultTab({ sessions: [], noTool: true }), 'tools', 'no tool: the tab that says what to do');
+  assert.equal(V.defaultTab({ sessions: [{}], noTool: true }), 'sessions');
   assert.equal(V.defaultTab({ sessions: [{}] }, 'settings'), 'settings');
   assert.equal(V.defaultTab({ sessions: [] }, 'nope'), 'repos');
 });

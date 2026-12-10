@@ -27,6 +27,7 @@ import { isPlatformAdmin, setBadge, stamp } from './state.js';
 import { enrollCard, enrollDesk, freshAnnouncement, machineAdmin, readAdminMachines,
   readEnrollments, removedBlock } from './admin.js';
 import { connectButton, connectPanel, reconnectButton, reconnectPanel } from './machine-connect.js';
+import { connectableTools } from './outils.js';
 import { tn, tp } from './i18n-pure.js';
 import { formatDecimal, formatPercent } from './formats-pure.js';
 import { contextLabels, contextMode, contextTagLabel } from './context-filter-pure.js';
@@ -219,6 +220,11 @@ function toolMark(o) {
   return o.deprecie ? h('span', { class: 'tool-start', text: ` — ${deprecatedMark()}` }) : null;
 }
 
+/** The two choices on a line: a tool is connected or ignored, the rest confirmed or excluded. */
+function choiceWords(kind) {
+  return kind === 'tool' ? [tp('machines.connect'), tp('machines.ignore')] : [tp('machines.confirm'), tp('machines.exclude')];
+}
+
 /**
  * A line of the inventory: what it shows, its state (the user's choice), and the actions
  * "Confirm" / "Exclude" when the machine has a connector (`corps`: what the route receives,
@@ -230,8 +236,9 @@ function lineInv(p, content, state, body, title) {
   const msg = h('div', { class: 'inv-msg', role: 'status' });
   const buttons = [];
   if (p.connector && isMine(p) && body && state !== 'absent') {
-    if (state !== 'confirmed') buttons.push(h('button', { class: 'btn small primary', type: 'button', text: state === 'excluded' ? tp('machines.restore') : tp('machines.confirm'), dataset: { etat: 'confirmed' } }));
-    if (state !== 'excluded') buttons.push(h('button', { class: 'btn small', type: 'button', text: tp('machines.exclude'), dataset: { etat: 'excluded' } }));
+    const [yes, no] = choiceWords(body.kind);
+    if (state !== 'confirmed') buttons.push(h('button', { class: 'btn small primary', type: 'button', text: state === 'excluded' ? tp('machines.restore') : yes, dataset: { etat: 'confirmed' } }));
+    if (state !== 'excluded') buttons.push(h('button', { class: 'btn small', type: 'button', text: no, dataset: { etat: 'excluded' } }));
     buttons.forEach((b) => b.addEventListener('click', () => action(buttons, msg, () =>
       api('POST', '/api/v3/ui/machines/choices', { machine_id: p.id, state: b.dataset.etat, ...body }))));
   }
@@ -480,8 +487,8 @@ function pendingLine(x, enrollments, claimed) {
       ? [pendingButton(x, tp('machines.approve'), true, reasonId, choose('confirmed'), buttons, msg),
         pendingButton(x, tp('machines.ignore'), false, reasonId,
           () => api('POST', '/api/v3/ui/machines/projects/dismiss', { machine_id: x.machineId, key: x.key, ignored: true }), buttons, msg)]
-      : [pendingButton(x, tp('machines.confirm'), true, reasonId, choose('confirmed'), buttons, msg),
-        pendingButton(x, tp('machines.exclude'), false, reasonId, choose('excluded'), buttons, msg)];
+      : [pendingButton(x, choiceWords(x.kind)[0], true, reasonId, choose('confirmed'), buttons, msg),
+        pendingButton(x, choiceWords(x.kind)[1], false, reasonId, choose('excluded'), buttons, msg)];
   }
   return h('div', { class: 'inv-line mc-pending-line', dataset: { key: `pending|${x.id}` } },
     h('span', { class: 'mc-pending-kind', text: tp(`machines.pending_kind_${x.kind}`) }),
@@ -754,9 +761,12 @@ function toolsTab(p, toolsAll, accounts) {
     groupInv(null, toolsLines(p, l.filter((x) => x.o).map((x) => x.o))),
     groupInv(tp('machines.accounts'), accountsLines(p, l.filter((x) => x.c).map((x) => x.c))),
   ];
-  if (!items.length) return [h('div', { class: 'faint mc-empty', text: tp('machines.no_tool') })];
-  return filteredList(`${p.machine}|tools`, items,
+  const none = tools.length ? null : h('p', { class: 'mc-empty',
+    text: tp('machines.no_tool', { tools: connectableTools().join(', ') }) });
+  if (!items.length) return [none];
+  const list = filteredList(`${p.machine}|tools`, items,
     (x) => (x.o ? [x.o.outil, toolName(x.o.outil), x.o.version] : [x.c.provider_label, x.c.label]), render, tp('machines.filter_tools'));
+  return none ? [none, ...[].concat(list)] : list;
 }
 
 /** The connector and the system, said in plain lines (they were tooltips of the head). */
@@ -795,7 +805,8 @@ function settingsTab(p, libs, deprecated, availabilities, token, tokens) {
  * `[{key, label, n, body}]`.
  */
 function machineTabs(machine, tabs) {
-  const active = defaultTab({ sessions: tabs[0].n ? [1] : [] }, view.tab[machine]);
+  const active = defaultTab({ sessions: tabs[0].n ? [1] : [], noTool: tabs.some((x) => x.key === 'tools' && !x.n) },
+    view.tab[machine]);
   const sid = safeId(machine);
   const buttons = [];
   const panels = [];
@@ -1037,7 +1048,7 @@ function renderMachineScreen(el, loaded, rendered) {
       ? cardMachine(card.host, accountsById, libs, availabilities, claimed, card.token, tokensList,
         pendingFor(pending, card.host.machine), expanded[card.host.machine])
       : cardTokenOnly(card.token, tokensList, expanded[card.token.name]))))
-      : h('div', { class: 'empty', text: tp('machines.none_active_sentence') }),
+      : h('div', { class: 'empty', text: tp('machines.none_yet') }),
     sheet.quiet.length ? h('div', { class: 'machines-quiet' }, icon('chevron'),
       tn('machines.idle', sheet.quiet.length),
       h('span', { class: 'mono', text: sheet.quiet.join(' · ') })) : null,

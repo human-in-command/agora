@@ -363,10 +363,14 @@ export function defaultExpanded(cards, pendingBy = {}, saved = {}) {
   return out;
 }
 
-/** The tab shown on a machine: the user's last one, else Sessions if it has any, else Projects. */
+/**
+ * The tab shown on a machine: the user's last one, else Sessions if it has any, else Tools
+ * when it has none (`noTool`: the tab says what to do), else Projects.
+ */
 export function defaultTab(p, saved) {
   if (TABS.includes(saved)) return saved;
-  return p && (p.sessions || []).length ? 'sessions' : 'repos';
+  if (p && (p.sessions || []).length) return 'sessions';
+  return p && p.noTool ? 'tools' : 'repos';
 }
 
 /**
