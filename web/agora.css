@@ -6478,8 +6478,17 @@ button.fp-chip-b { cursor: pointer; }
   border: 0; border-radius: 10px; padding: 2px 9px; cursor: pointer; }
 #view-postes .mc-decide:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #view-postes .mc-owner { flex: none; }
+/* "Reconnect", under the compact line of a machine that no longer answers */
+#view-postes .mc-reconnect-b { flex: none; }
+#view-postes .mc-reconnect { border-top: 1px solid var(--edging); padding-top: 12px; font-size: 14px; }
+#view-postes .mc-reconnect p { margin: 0 0 8px; }
+#view-postes .mc-reconnect .ok-line { margin: 0 0 8px; }
+#view-postes .mc-reconnect .actions { align-items: center; }
+#view-postes .mc-reconnect .actions + .hint { margin-top: 10px; }
+#view-postes .mc-reconnect-line > summary { cursor: pointer; font-size: 13px; color: var(--muted); }
 @media (pointer: coarse) {
-  #view-postes .mc-pending .inv-actions .btn.small, #view-postes .mc-pending-more, #view-postes .mc-decide { min-height: 44px; }
+  #view-postes .mc-pending .inv-actions .btn.small, #view-postes .mc-pending-more, #view-postes .mc-decide,
+  #view-postes .mc-reconnect-b, #view-postes .mc-reconnect .btn { min-height: 44px; }
 }
 @media (max-width: 640px) {
   #view-postes .mc-pending { padding: 10px 12px 8px 14px; }

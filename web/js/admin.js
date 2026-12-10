@@ -202,7 +202,7 @@ let instExpired = false; // a code existed and ran out: said once, beside the bu
 
 function restS() { return inst ? Math.max(0, Math.round((inst.fin - Date.now()) / 1000)) : 0; }
 
-function mmss(s) { return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
+export function mmss(s) { return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
 
 function instTick() {
   const s = restS();
@@ -253,7 +253,8 @@ async function copy(pre, status) {
   status.textContent = ok ? tp('admin.copied') : tp('admin.selected_copy_manually');
 }
 
-function commandLine(title, text) {
+/** A line to paste: its title, the line, "Copy". */
+export function commandLine(title, text) {
   const pre = h('pre', { class: 'inst-cmd', text: text });
   const status = h('span', { class: 'faint inst-copie', role: 'status' });
   return h('div', { class: 'inst-line' },
