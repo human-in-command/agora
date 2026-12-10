@@ -1132,7 +1132,7 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		if approvedBy > 0 {
 			paramsMap["approved_by"] = approvedBy
 		}
-		if because := strings.TrimSpace(in.Because); because != "" && actor.Kind == domain.ActorSession {
+		if because := domain.OneLine(in.Because, domain.BecauseMaxRunes); because != "" && actor.Kind == domain.ActorSession {
 			paramsMap["because"] = because
 		}
 		paramsJSON, err := json.Marshal(paramsMap)

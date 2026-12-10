@@ -526,6 +526,18 @@ func CheckLevelWithoutExplicitChoice(level, tool, model string) *Refusal {
 	return nil
 }
 
+// BecauseMaxRunes bounds the sentence an agent gives with `--because`.
+const BecauseMaxRunes = 200
+
+// OneLine folds every run of white space into one space and cuts the text to max runes.
+func OneLine(text string, max int) string {
+	t := strings.Join(strings.Fields(text), " ")
+	if r := []rune(t); len(r) > max {
+		return strings.TrimSpace(string(r[:max]))
+	}
+	return t
+}
+
 // CheckSpawnChoice is the pre-flight of a spawn asked by an agent (a 409, nothing starts): it
 // must say the level it wants, or why it imposes a tool, a model or an effort. A human
 // launching from the interface, a liaison and any session Agora opens itself are never asked.

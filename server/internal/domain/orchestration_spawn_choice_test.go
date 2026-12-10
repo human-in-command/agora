@@ -50,3 +50,12 @@ func TestCheckSpawnChoice(t *testing.T) {
 		}
 	}
 }
+
+func TestOneLineFoldsAndBounds(t *testing.T) {
+	if got := OneLine("  a \n\t b  ", 200); got != "a b" {
+		t.Errorf("OneLine = %q", got)
+	}
+	if got := OneLine(strings.Repeat("é", 300), BecauseMaxRunes); len([]rune(got)) != BecauseMaxRunes {
+		t.Errorf("OneLine kept %d runes", len([]rune(got)))
+	}
+}
