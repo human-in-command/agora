@@ -12,13 +12,26 @@ import { sessionLevelInfo } from './model-pure.js';
  */
 export const WAVES = {
   max: 4, first: 15.5, step: 4.6, height: 0.8,
-  sway: 0.5,          // how far a wave moves out and back
-  beat: 520,          // one radian of the undulation
-  lag: 1.15,          // radians between a wave and the next: the swell runs outward
-  rest: 0.7,          // strength at rest
-  low: 0.6,           // lowest strength of a wave at work: it stays countable
-  dimmed: 0.15, unreachable: 0.5,
+  rest: 0.5,          // strength at rest
+  low: 0.65,          // at work, between two crests: countable, and already brighter than at rest
+  dimmed: 0.15, unreachable: 0.38,
+  // At work, a crest of light leaves the foot and runs outward; each wave it passes lights
+  // up, thickens, moves out, then settles. One crest per beat: a swell, never a blink.
+  beat: 1800,         // from one crest to the next
+  foot: 7.5,          // where the crest leaves from: the edge of the column
+  speed: 0.0135,      // units per millisecond
+  rise: 3, fall: 8,   // the crest reaches a wave over `rise` units and leaves it over `fall`
+  push: 1.2,          // how far it pushes a wave out
+  swell: 0.8,         // how much thicker it makes it
+  glow: 0.5, trail: 5,    // the light on the ground behind it, and how far it lingers
 };
+
+/** Where a session stands in its beat, from 0 to 1, so that the waves of a scene do not all beat as one. */
+export function wavePhase(id) {
+  let h = 0;
+  for (const c of String(id)) h = (h * 31 + c.codePointAt(0)) >>> 0;
+  return (h % 997) / 997;
+}
 
 /** The number of waves of a level: none for the first one, four for the last; none unknown. */
 export function waveCount(level) {
@@ -27,8 +40,8 @@ export function waveCount(level) {
 }
 
 /**
- * The strength of the waves of a session, from 0 to 1: full at work (the undulation then
- * lowers each in turn), paler at rest, almost off when unreachable or when another session
+ * The strength of the waves of a session, from 0 to 1: full at work (under its passing
+ * crest, `low` between two), paler at rest, almost off when unreachable or when another session
  * is hovered. `birth`: the share of its arrival fade already elapsed.
  */
 export function waveStrength({ working = false, unreachable = false, dimmed = false, birth = 1 } = {}) {
@@ -38,7 +51,7 @@ export function waveStrength({ working = false, unreachable = false, dimmed = fa
 
 /** How far from the foot the waves can reach, stroke included (a polygon stays inside its circle). */
 export function waveReach(stroke) {
-  return WAVES.first + WAVES.step * (WAVES.max - 1) + WAVES.sway + stroke / 2;
+  return WAVES.first + WAVES.step * (WAVES.max - 1) + WAVES.push + (stroke / 2) * (1 + WAVES.swell);
 }
 
 /**

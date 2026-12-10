@@ -36,7 +36,7 @@ test('the waves appear with their session', () => {
 });
 
 test('the waves clear the foot of their column and stop short of the next one', () => {
-  assert.ok(W.WAVES.first - W.WAVES.sway > G5.rayonColonne * 1.28 + W.WAVES.step, 'the collar is not one more wave');
+  assert.ok(W.WAVES.first > G5.rayonColonne * 1.28 + W.WAVES.step, 'the collar is not one more wave');
   assert.ok(W.waveReach(1.5) < G5.airSession + G5.rayonColonne, 'the neighbouring column');
 });
 
@@ -53,7 +53,23 @@ test('a missing or absurd drawing falls back to a plain thin circle', () => {
 });
 
 test('the waves undulate only at work, and never under reduced motion', () => {
-  assert.match(read('js/network-scene.js'), /graph\.waves\.add\([\s\S]{0,400}working && !REDUCED\)/);
+  assert.match(read('js/network-scene.js'), /graph\.waves\.add\([\s\S]{0,400}working && !REDUCED, /);
+});
+
+test('at work the crests never blink, and the waves stay countable (agora#202)', () => {
+  const { beat, speed, foot, first, step, max, push, low, rest } = W.WAVES;
+  assert.ok(beat > 1000, 'under three flashes a second, by far');
+  assert.ok(foot + beat * speed > first + step * (max - 1), 'a crest crosses the last wave before the next one leaves');
+  assert.ok(push < step / 3, 'a wave pushed out keeps clear of the next one');
+  assert.ok(low > rest, 'even between two crests, working is brighter than resting');
+});
+
+test('each session has its own place in the beat, the same from one frame to the next', () => {
+  const ids = ['s:a#1', 's:a#2', 's:b#1'];
+  const phases = ids.map(W.wavePhase);
+  assert.equal(new Set(phases).size, 3);
+  assert.ok(phases.every((p) => p >= 0 && p < 1));
+  assert.deepEqual(ids.map(W.wavePhase), phases);
 });
 
 test('the legend names the waves, in both languages', () => {

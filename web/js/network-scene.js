@@ -38,7 +38,7 @@ import { repoBase, freeColor } from './tints-pure.js';
 import { iconShape, iconSign } from './network-icons.js';
 import { paintColumn } from './network-column.js';
 import { createWaves } from './network-waves.js';
-import { waveCount, waveStrength } from './network-waves-pure.js';
+import { waveCount, wavePhase, waveStrength } from './network-waves-pure.js';
 import { DA, drawRing, drawRingHuman, drawFramePlate, drawSky, drawCrystal, drawDisk, drawBurst,
   drawCrown, drawFut, drawEngraving, drawHaloSlot, drawMachine, drawHead,
   drawSlice, drawGlass, makeIsland, makeUnite, vaultRotation, vault } from './network-style.js';
@@ -1296,7 +1296,7 @@ function setWaves(v, t) {
   graph.waves.add(v.n.x, v.n.z, waveCount(v.n.sess && v.n.sess.level), waveStrength({
     working, dimmed: !!v.dim, unreachable: sessionSceneState(v.n) === 'injoignable',
     birth: v.ne === undefined ? 1 : (t - v.ne) / FADE_MS,   // `melt` has just run
-  }), working && !REDUCED);
+  }), working && !REDUCED, wavePhase(v.n.id));
 }
 
 /**
