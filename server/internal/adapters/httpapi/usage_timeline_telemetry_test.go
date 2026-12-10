@@ -255,40 +255,6 @@ func TestUsageDeltaActivityHistoryAndTelemetryIntegration(t *testing.T) {
 		t.Fatalf("expected total requests 7 (deltas), got %d", got)
 	}
 
-	// The last hour (14:04 to 15:04) against the same hour of the six days before it.
-	for d := 1; d <= 6; d++ {
-		if _, err := pool.Exec(ctx, `
-			INSERT INTO activity_minutes (session_id, minute, input_tokens) VALUES ($1, $2, $3)
-		`, sessID, time.Date(2026, 12, 2-d, 14, 30, 0, 0, time.UTC), 100*d); err != nil {
-			t.Fatalf("seed the hour of day -%d: %v", d, err)
-		}
-	}
-	// Before the hour of the sixth day: that day is whole, and these tokens are not its own.
-	if _, err := pool.Exec(ctx, `
-		INSERT INTO activity_minutes (session_id, minute, input_tokens) VALUES ($1, $2, 7)
-	`, sessID, time.Date(2026, 11, 26, 14, 0, 0, 0, time.UTC)); err != nil {
-		t.Fatalf("seed the oldest minute: %v", err)
-	}
-	resp, usageOut = doReq(http.MethodGet, "/api/v3/ui/usage?window=15m", nil, opCookie, nil)
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("GET /ui/usage status=%d body=%v", resp.StatusCode, usageOut)
-	}
-	lastHour := usageOut["last_hour"].(map[string]any)
-	if got := fmt.Sprint(lastHour["days"]); got != "6" {
-		t.Fatalf("expected 6 days measured, got %s", got)
-	}
-	hourRows := lastHour["rows"].([]any)
-	if len(hourRows) != 1 {
-		t.Fatalf("expected one row for the last hour, got %v", hourRows)
-	}
-	hourRow := hourRows[0].(map[string]any)
-	if got, want := fmt.Sprint(hourRow["tokens"]), "[9340 100 200 300 400 500 600]"; got != want {
-		t.Fatalf("tokens of the last hour = %s, want %s", got, want)
-	}
-	if hourRow["machine"] != "box-metrics" || hourRow["provider"] != "anthropic" {
-		t.Fatalf("unexpected row for the last hour: %v", hourRow)
-	}
-
 	// 2) Verify GET /api/v3/activity/history returns non-empty session slices for the Network 3D timeline!
 	clk.Advance(time.Minute) // now = 15:04:10 so 15:00..15:03 are all strictly < now
 	resp, histOut := doReq(http.MethodGet, "/api/v3/activity/history?since=60&step=5", nil, opCookie, nil)

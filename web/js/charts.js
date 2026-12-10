@@ -1,7 +1,7 @@
 /*
  * Agora — charts.js: the drawing of the charts (HTML and SVG, no library). The calculations
  * come from the `*-pure.js` modules; the colors are the `--chart-*` tokens, through the
- * classes `cs-0` (others) to `cs-5` (css/usage.css).
+ * classes `cs-0` (others) to `cs-6` (css/usage.css).
  */
 
 import { h } from './core.js';
@@ -39,11 +39,10 @@ export function quotaChart(curve) {
  *   line    the smoothed totals
  *   ticks   [{ at (0..1), label }] under the chart
  *   gap     { width (0..1), label } at the left: the part nothing is known about, or null
- *   marks   [{ index, label }] above the spikes
  *   picked  the index of the bar held open, or null
  *   onPick(index), tip(index) → node
  */
-export function barsChart({ bars, top, format, line, ticks, gap, marks, picked, label, onPick, tip }) {
+export function barsChart({ bars, top, format, line, ticks, gap, picked, label, onPick, tip }) {
   const n = bars.length;
   const tooltip = h('div', { class: 'ch-tip', hidden: true });
   const show = (i) => {
@@ -77,11 +76,8 @@ export function barsChart({ bars, top, format, line, ticks, gap, marks, picked, 
       } },
     h('div', { class: 'ch-grid', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')),
     gap ? h('div', { class: 'ch-gap', style: `width:${gap.width * 100}%` }, h('span', { text: gap.label })) : null,
-    h('div', { class: 'ch-cols' }, buttons),
+    h('div', { class: `ch-cols${picked == null ? '' : ' is-picked'}` }, buttons),
     points ? stretched('ch-line', svg('path', { d: points })) : null,
-    marks.map((m) => h('span', { class: `ch-mark${m.index / n > 0.82 ? ' to-left' : m.index / n < 0.1 ? ' to-right' : ''}`,
-      style: `left:${(m.index + 0.5) / n * 100}%;bottom:${Math.min(100, bars[m.index].total / top * 100)}%`,
-      'aria-hidden': 'true', text: m.label })),
     tooltip),
     h('div', { class: 'ch-x', 'aria-hidden': 'true' },
       ticks.map((t) => h('span', { style: `left:${t.at * 100}%`, class: t.at < 0.04 ? 'to-right' : t.at > 0.96 ? 'to-left' : null, text: t.label }))));

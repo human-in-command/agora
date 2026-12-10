@@ -69,14 +69,9 @@
      Pills: graphical objects, 3:1 threshold; the text beside stays AA. */
   --heat-0: #ffc24b;
   --heat-3: #7cc8ff;
-  /* The colors of the charts, told apart by color-blind readers too, in this order; `other`
-     for what adds up as "others". Graphical objects: 3:1 on the panels. */
-  --chart-1: #338ced;
-  --chart-2: #00a888;
-  --chart-3: #e76624;
-  --chart-4: #9887ef;
-  --chart-5: #e24d8b;
-  --chart-other: #7d8190;
+  /* The series of the charts, one set per palette, told apart by color-blind readers too;
+     `other` for what adds up as "others". 3:1 on the surfaces, and no gold: it is the human's. */
+  --chart-1: #797de2; --chart-2: #49e0ff; --chart-3: #449d66; --chart-4: #c794c2; --chart-5: #0062bb; --chart-6: #bad289; --chart-other: #686c72;
   --mono: 'Geist Mono', 'IBM Plex Mono', ui-monospace, monospace;
   --sans: 'Geist', 'IBM Plex Sans', system-ui, sans-serif;
   --serif: 'Fraunces', Georgia, 'Times New Roman', serif;
@@ -156,12 +151,7 @@
 /* Light Halo: pearl background, white cards, deep violet accent. The tokens
    of the Network scene (veil, legend…) are in the view's section. */
 [data-theme="clair"] {
-  --chart-1: #257de0;
-  --chart-2: #00937a;
-  --chart-3: #d9571a;
-  --chart-4: #6a4ce2;
-  --chart-5: #d0457c;
-  --chart-other: #81848f;
+  --chart-1: #907de4; --chart-2: #126b7c; --chart-3: #00572b; --chart-4: #5b2c82; --chart-5: #3a61c3; --chart-6: #667815; --chart-other: #83868c;
   /* Gold ramp names used by the gilded Editorial theme; bronze on light grounds. */
   --or-1: #5f4517;
   --or-2: #74561f;
@@ -276,6 +266,7 @@
   --da-radius: 3px;
   --da-filet: 1px;
   --da-halo: .5;
+  --chart-1: #3eb792; --chart-2: #6eb8f9; --chart-3: #838932; --chart-4: #5d5aa7; --chart-5: #65e1e1; --chart-6: #a27bc2; --chart-other: #686c72;
 }
 
 :root[data-theme="sombre"][data-palette="forge"] {
@@ -317,6 +308,7 @@
   --da-radius: 2px;
   --da-filet: 1px;
   --da-halo: .45;
+  --chart-1: #d27f3e; --chart-2: #93d5f4; --chart-3: #cbd284; --chart-4: #9c8acd; --chart-5: #a14624; --chart-6: #64b297; --chart-other: #686c72;
 }
 
 :root[data-theme="sombre"][data-palette="obsidienne"] {
@@ -358,6 +350,7 @@
   --da-radius: 6px;
   --da-filet: 1px;
   --da-halo: .45;
+  --chart-1: #7e46a3; --chart-2: #6fb3ff; --chart-3: #69e1da; --chart-4: #b287b3; --chart-5: #5979e0; --chart-6: #81b479; --chart-other: #686c72;
 }
 
 :root[data-theme="sombre"][data-palette="nocturne"] {
@@ -401,6 +394,7 @@
   --da-radius: 10px;
   --da-filet: 1px;
   --da-halo: .25;
+  --chart-1: #bcd68e; --chart-2: #83d9f2; --chart-3: #bb7b4e; --chart-4: #9a7ab3; --chart-5: #64b8a0; --chart-6: #93a8f2; --chart-other: #686c72;
 }
 
 /* Editorial ("Human in Command") palette — dark obsidian & vivid champagne gold
@@ -505,6 +499,7 @@
   --da-filet: 1px;
   --da-halo: 0;
   --or-rgb: 201,168,104;
+  --chart-1: #93acee; --chart-2: #89c5a1; --chart-3: #ac78b0; --chart-4: #9adcfc; --chart-5: #575ca9; --chart-6: #819459; --chart-other: #686c72;
 }
 
 /* Editorial ("Human in Command") palette — light alabaster & paper surfaces,
@@ -586,6 +581,7 @@
   --da-filet: 1px;
   --da-halo: 0;
   --or-rgb: 143,111,51;
+  --chart-1: #4f64a1; --chart-2: #003e24; --chart-3: #3b235d; --chart-4: #0e5663; --chart-5: #7c82d2; --chart-6: #5d6e34; --chart-other: #83868c;
 }
 
 /* Emerald light palette: emerald green-teal accents on soft mint-ivory paper. */
@@ -648,6 +644,7 @@
   --da-radius: 3px;
   --da-filet: 1px;
   --da-halo: .22;
+  --chart-1: #007851; --chart-2: #4891d0; --chart-3: #8b923c; --chart-4: #413b85; --chart-5: #155252; --chart-6: #815698; --chart-other: #83868c;
 }
 
 /* Forge light palette: warm copper and terracotta accents on warm parchment. */
@@ -710,6 +707,7 @@
   --da-radius: 2px;
   --da-filet: 1px;
   --da-halo: .2;
+  --chart-1: #7c2700; --chart-2: #2b6e8a; --chart-3: #676917; --chart-4: #4d3a77; --chart-5: #cf6f4d; --chart-6: #005447; --chart-other: #83868c;
 }
 
 /* Obsidian light palette: monochrome graphite and slate on crisp cool white. */
@@ -772,6 +770,7 @@
   --da-radius: 6px;
   --da-filet: 1px;
   --da-halo: .18;
+  --chart-1: #8f7ce3; --chart-2: #1d438c; --chart-3: #17524e; --chart-4: #835887; --chart-5: #3e62c5; --chart-6: #497941; --chart-other: #83868c;
 }
 
 /* Nocturne light palette: indigo and violet accents on cool lavender-white. */
@@ -834,6 +833,7 @@
   --da-radius: 10px;
   --da-filet: 1px;
   --da-halo: .2;
+  --chart-1: #69813b; --chart-2: #376e99; --chart-3: #6f3600; --chart-4: #533a6e; --chart-5: #016b56; --chart-6: #7b85ce; --chart-other: #83868c;
 }
 
 * { margin: 0; padding: 0; box-sizing: border-box; }

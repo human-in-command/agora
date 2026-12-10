@@ -305,6 +305,63 @@ for (const [nom, j] of TOUTES_PALETTES) {
   });
 }
 
+// -- the series of the charts -----------------------------------------------------
+
+// Machado, Oliveira & Fernandes (2009), full severity, on linear RGB.
+const DICHROMACY = {
+  protan: [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]],
+  deutan: [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.011820, 0.042940, 0.968881]],
+};
+const SERIES = ['chart-1', 'chart-2', 'chart-3', 'chart-4', 'chart-5', 'chart-6', 'chart-other'];
+
+/** The color as a color-blind reader sees it. */
+function seenBy(kind, hex) {
+  const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return '#' + DICHROMACY[kind].map((row) => Math.max(0, Math.min(1, row.reduce((a, k, i) => a + k * rgb[i], 0))))
+    .map((c) => Math.round(255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055)).toString(16).padStart(2, '0')).join('');
+}
+
+/** How far apart two colors look (OKLab, x 100). */
+function apart(a, b) {
+  const [x, y] = [T.oklab(a), T.oklab(b)];
+  return 100 * Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]);
+}
+
+cas('charts: every palette has its own series, told apart by color-blind readers too', () => {
+  for (const pal of ['emeraude', 'forge', 'obsidienne', 'nocturne', 'editorial']) {
+    for (const theme of ['sombre', 'clair']) {
+      const own = jetonsDe(new RegExp(`^:root\\[data-theme="${theme}"\\]\\[data-palette="${pal}"\\]$`));
+      assert.deepEqual(SERIES.filter((k) => !(k in own)), [], `${pal} ${theme}`);
+    }
+  }
+  for (const [nom, j] of TOUTES_PALETTES) {
+    for (const k of SERIES) {
+      for (const f of ['bg', 'panel']) {
+        const r = T.contrast(hex6(j[k]), hex6(j[f]));
+        assert.ok(r >= 3, `${nom}: --${k} on --${f} ${r.toFixed(2)} < 3`);
+      }
+    }
+    SERIES.forEach((a, i) => SERIES.slice(i + 1).forEach((b) => {
+      const [x, y] = [hex6(j[a]), hex6(j[b])];
+      assert.ok(apart(x, y) >= 10, `${nom}: --${a} and --${b} look alike`);
+      for (const kind of ['protan', 'deutan']) {
+        assert.ok(apart(seenBy(kind, x), seenBy(kind, y)) >= 8, `${nom}: --${a} and --${b} look alike (${kind})`);
+      }
+    }));
+  }
+});
+
+cas('charts: no series wears gold, it is the human\'s', () => {
+  for (const [nom, j] of TOUTES_PALETTES) {
+    for (const k of SERIES) {
+      const [, a, b] = T.oklab(hex6(j[k]));
+      const hue = (Math.atan2(b, a) * 180 / Math.PI + 360) % 360;
+      assert.ok(Math.hypot(a, b) < 0.04 || hue < 65 || hue > 105, `${nom}: --${k} is a gold (${Math.round(hue)}°)`);
+    }
+  }
+});
+
 cas('les palettes sombres surchargent chacune leurs jetons de fond, texte et accent', () => {
   const requis = ['bg', 'panel', 'panel-2', 'line', 'text', 'muted', 'faint', 'accent', 'accent-rgb', 'accent-2', 'accent-2-rgb', 'on-accent', 'scene-fond'];
   for (const pal of ['emeraude', 'forge', 'obsidienne', 'nocturne', 'editorial']) {
