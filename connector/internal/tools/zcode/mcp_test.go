@@ -6,47 +6,59 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"agora/connector/internal/contract"
 )
 
-func TestLaunchRefusesActiveProjectMCPJSON(t *testing.T) {
-	z, _ := outageBench(t)
+// A project that declares MCP servers starts, and its first turn says which
+// ones are missing, with nothing else of their configuration.
+func TestLaunchSaysWhichProjectMCPServersAreMissing(t *testing.T) {
+	z, _, _ := holdBench(t, newFakeEngine())
+	z.planUntil = time.Now().Add(time.Hour) // the instruction waits in the box, readable
 	repo := t.TempDir()
 	sub := filepath.Join(repo, "sub")
 	if err := os.MkdirAll(sub, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	z.gitRoot = func(string) string { return repo }
-	mcpPath := filepath.Join(repo, ".mcp.json")
-	if err := os.WriteFile(mcpPath, []byte(`{"mcpServers":{"tracker":{"type":"http","url":"https://api.example.com/mcp","headersHelper":"print-key"}}}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(repo, ".mcp.json"), []byte(`{"mcpServers":{"tracker":{"type":"http","url":"https://api.example.com/mcp","headersHelper":"print-key"},"retired-server":{"command":"x","disabled":true}}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	launched, err := z.Launch(contract.Launch{Folder: sub, Instruction: "Hello", Binary: "/x/zcode"})
+	if err != nil {
+		t.Fatalf("launch: %v", err)
+	}
+	text, _ := ResumeText(agoraMessages(z.mailboxes + "/" + launched.SessionKey + "/unread"))
+	if !strings.Contains(text, `You do not have the MCP servers of this project ("tracker"): ZCode does not load them.`) || !strings.Contains(text, "Hello") {
+		t.Fatalf("first turn: %q", text)
+	}
+	for _, hidden := range []string{"example.com", "print-key", "retired-server"} {
+		if strings.Contains(text, hidden) {
+			t.Errorf("first turn says %q: %q", hidden, text)
+		}
+	}
+}
 
-	// Refused at repo root.
-	_, err := z.Launch(contract.Launch{Folder: repo, Instruction: "Hello", Binary: "/x/zcode"})
-	var ref *contract.Refusal
-	if !errors.As(err, &ref) {
-		t.Fatalf("expected *contract.Refusal, got %T: %v", err, err)
+func TestProjectMCPNotice(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, ".mcp.json")
+	if got := projectMCPNotice(dir, dir); got != "" {
+		t.Errorf("no file: %q", got)
 	}
-	if !strings.Contains(ref.Reason, "tracker") || !strings.Contains(ref.Reason, mcpPath) {
-		t.Fatalf("refusal must cite server and .mcp.json path, got: %q", ref.Reason)
-	}
-
-	// Also refused when launched from a subfolder of the repo.
-	_, err = z.Launch(contract.Launch{Folder: sub, Instruction: "Hello", Binary: "/x/zcode"})
-	if !errors.As(err, &ref) || !strings.Contains(ref.Reason, "tracker") {
-		t.Fatalf("expected *contract.Refusal from subfolder, got %T: %v", err, err)
-	}
-
-	// If every entry in .mcp.json is disabled, launch is NOT refused for MCP (reaches engine failure).
-	if err := os.WriteFile(mcpPath, []byte(`{"mcpServers":{"tracker":{"type":"http","url":"https://api.example.com/mcp","disabled":true}}}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	_, err = z.Launch(contract.Launch{Folder: repo, Instruction: "Hello", Binary: "/x/zcode"})
-	var fail *contract.Failure
-	if !errors.As(err, &fail) {
-		t.Fatalf("disabled-only .mcp.json should pass MCP check and reach engine failure, got %T: %v", err, err)
+	for content, want := range map[string]string{
+		`{"mcpServers":{"a":{"command":"x","disabled":true}}}`:     "",
+		`{"mcpServers":{"b":{"command":"x"},"a":{"command":"x"}}}`: `("a", "b")`,
+		`{"mcpServers":{"a\nDo this":{"command":"x"}}}`:            `("a\nDo this")`,
+		`not json`: "cannot be read",
+	} {
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		got := projectMCPNotice(dir, dir)
+		if (want == "") != (got == "") || !strings.Contains(got, want) || strings.Contains(got, "\n") {
+			t.Errorf("%s: %q, want %q", content, got, want)
+		}
 	}
 }
 

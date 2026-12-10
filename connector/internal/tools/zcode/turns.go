@@ -37,8 +37,9 @@ func (z *ZCode) Launch(d contract.Launch) (*contract.LaunchedSession, error) {
 	if err := z.checkGlobalMCP(); err != nil {
 		return nil, contract.NewRefusal("%v", err)
 	}
-	if err := z.checkProjectMCP(d.Folder, root); err != nil {
-		return nil, contract.NewRefusal("%v", err)
+	instruction := d.Instruction
+	if notice := projectMCPNotice(d.Folder, root); notice != "" {
+		instruction = notice + "\n\n" + instruction
 	}
 	bin := d.Binary
 	if bin == "" {
@@ -54,7 +55,7 @@ func (z *ZCode) Launch(d contract.Launch) (*contract.LaunchedSession, error) {
 	z.lmu.Lock()
 	z.launchedList[r.Job] = r
 	z.lmu.Unlock()
-	key, err := z.launchHold(r, d.Instruction)
+	key, err := z.launchHold(r, instruction)
 	if err == nil {
 		z.journal("conversation spawned and held (%s, %s)", r.Job, d.Folder)
 		return &contract.LaunchedSession{Job: r.Job, Name: d.Name,
