@@ -18,10 +18,11 @@ import { getCurrentUser, stamp } from './state.js';
 import { admT, adminViewState, filterMachines, filterUsers, healthCards,
   readViewMode, sanitizeOverview, writeViewMode } from './admin-console-pure.js';
 import { buildConductCardModel, conductT, sanitizeConductTelemetry } from './admin-conduct-pure.js';
+import { MIN_USES_FOR_RATE, buildCommandsCardModel, commandsT, sanitizeCommandUsage } from './admin-commands-pure.js';
 
 // The console filters, kept between the 20 s rereads: a query in progress is
 // not lost when the view refreshes.
-const admState = { query: '', sort: 'created', machines: 'all', conductWindow: '7d' };
+const admState = { query: '', sort: 'created', machines: 'all', conductWindow: '7d', commandsWindow: '7d' };
 
 function storage() {
   try { return window.localStorage; } catch (e) { return null; }
@@ -96,6 +97,7 @@ function currentUserSession() {
 // redraw in place, without a new request, between two ticks.
 let lastOverview = null;
 let lastConduct = null;
+let lastCommands = null;
 
 /**
  * The /admin screen: reads the platform overview (and the optional functional
@@ -140,12 +142,14 @@ export async function loadAdminConsole(opts) {
   }
   lastOverview = sanitizeOverview(raw);
   lastConduct = sanitizeConductTelemetry(telemetry);
+  lastCommands = sanitizeCommandUsage(telemetry);
   const stampEl = $('[data-adm-stamp]', page);
   if (stampEl) stampEl.textContent = admT('adm.updated', { quand: stamp() });
 
   drawHealth(zones.health, lastOverview.system);
   redrawLists(page, lastOverview);
   drawConduct(zones.conduct, lastConduct);
+  drawCommands(zones.commands, lastCommands);
   drawTelemetry(zones.telemetry, telemetry);
 }
 
@@ -187,6 +191,19 @@ function mountConsole(el) {
         if (zone) drawConduct(zone, lastConduct);
       } },
     conductT('cond.win_' + w))));
+  const commandsSeg = () => h('div', { class: 'seg adm-conduct-seg', role: 'group', 'aria-label': commandsT('cmd.title') },
+    ['7d', '30d'].map((w) => h('button', {
+      type: 'button', class: admState.commandsWindow === w ? 'on' : '',
+      'aria-pressed': admState.commandsWindow === w ? 'true' : 'false',
+      onclick: (ev) => {
+        admState.commandsWindow = w;
+        for (const b of ev.currentTarget.parentNode.children) {
+          b.classList.toggle('on', b === ev.currentTarget);
+          b.setAttribute('aria-pressed', b === ev.currentTarget ? 'true' : 'false');
+        }
+        drawCommands($('[data-adm-zone="commands"]', el), lastCommands);
+      } },
+    commandsT('cmd.win_' + w))));
   return el.appendChild(h('div', { class: 'adm-page' },
     h('div', { class: 'adm-title' },
       h('div', null, h('h1', { text: admT('adm.title') }),
@@ -202,6 +219,11 @@ function mountConsole(el) {
           h('div', { class: 'section-title' }, h('span', { text: conductT('cond.title') })),
           conductSeg()),
         h('div', { 'data-adm-zone': 'conduct' })),
+      h('section', { class: 'panel adm-section adm-wide', 'aria-label': commandsT('cmd.title') },
+        h('div', { class: 'adm-conduct-head' },
+          h('div', { class: 'section-title' }, h('span', { text: commandsT('cmd.title') })),
+          commandsSeg()),
+        h('div', { 'data-adm-zone': 'commands' })),
       h('section', { class: 'panel adm-section', 'aria-label': admT('adm.users_orgs') },
         h('div', { class: 'section-title' }, h('span', { text: admT('adm.users_orgs') })),
         h('div', { class: 'adm-controls' }, queryInput, sort),
@@ -323,6 +345,50 @@ function drawConduct(zone, sanitized) {
     if (model.extraAgentCount > 0) {
       zone.appendChild(h('div', { class: 'adm-conduct-more faint', text: conductT('cond.more_agents', { n: model.extraAgentCount }) }));
     }
+  }
+}
+
+// -- agent commands --------------------------------------------------------------------------
+
+/** A table of the card: `cols` `[{label, tip, num}]`, then rows of cells. */
+function commandsTable(cols, rows) {
+  return h('div', { class: 'adm-scroll' }, h('table', { class: 'adm-conduct-table' },
+    h('thead', null, h('tr', null, cols.map((c) => h('th', { class: c.num ? 'num' : '', title: c.tip || null, text: c.label })))),
+    h('tbody', null, rows.map((cells) => h('tr', null, cells)))));
+}
+
+function drawCommands(zone, sanitized) {
+  if (!zone) return;
+  const model = buildCommandsCardModel(sanitized, admState.commandsWindow);
+  clear(zone);
+  if (!model.available || model.empty) {
+    zone.appendChild(h('div', { class: 'empty adm-conduct-empty',
+      text: model.available ? commandsT('cmd.empty', { days: model.days }) : commandsT('cmd.unavailable') }));
+    return;
+  }
+  const col = (key, tip) => ({ label: commandsT('cmd.col_' + key), tip: tip ? commandsT('cmd.tip_' + key) : null, num: true });
+  const name = (text) => h('td', { class: 'adm-conduct-name mono', text });
+  const num = (v, tone) => h('td', { class: `num mono${tone ? ' ' + tone : ''}`, text: String(v) });
+  const counts = [col('uses'), col('failures', true), col('refused', true)];
+  const countCells = (x) => [num(x.uses), num(x.failures, x.tone), num(x.refused)];
+
+  zone.appendChild(commandsTable(
+    [{ label: commandsT('cmd.col_command') }, ...counts, { label: commandsT('cmd.col_error') }, col('p50', true), col('p95', true)],
+    model.commands.map((c) => [name(c.command), ...countCells(c),
+      h('td', { class: 'mono faint', text: c.error }), num(c.p50), num(c.p95)])));
+  if (model.extraCommands) {
+    zone.appendChild(h('div', { class: 'adm-conduct-more faint', text: commandsT('cmd.more', { n: model.extraCommands }) }));
+  }
+
+  const agents = (title, tip, rows) => h('div', null,
+    h('div', { class: 'adm-conduct-sub faint', title: tip, text: title }),
+    rows.length
+      ? commandsTable([{ label: commandsT('cmd.col_agent') }, ...counts], rows.map((a) => [name(a.handle), ...countCells(a)]))
+      : h('div', { class: 'faint', text: commandsT('cmd.no_failing') }));
+  if (model.active.length) {
+    zone.appendChild(h('div', { class: 'adm-commands-agents' },
+      agents(commandsT('cmd.most_active'), null, model.active),
+      agents(commandsT('cmd.most_failing'), commandsT('cmd.most_failing_tip', { n: MIN_USES_FOR_RATE }), model.failing)));
   }
 }
 

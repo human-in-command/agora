@@ -62,6 +62,7 @@ func (s *SessionService) GetWelcomeWithOptions(ctx context.Context, actor domain
 	}
 
 	data := domain.WelcomeData{
+		Location: s.location,
 		Lang: "en",
 		Identity: domain.WelcomeIdentity{
 			Handle:      detail.Handle(),
@@ -189,7 +190,7 @@ func (s *SessionService) GetWelcomeWithOptions(ctx context.Context, actor domain
 	if err != nil {
 		return WelcomeSheet{}, err
 	}
-	data.Threads = buildWelcomeThreads(threadRows, detail, now)
+	data.Threads = buildWelcomeThreads(threadRows, detail, now, s.location)
 
 	// Waiting requests + mark-received side effect.
 	reqItems, reqTotal, err := wrepo.ListAndMarkWelcomeRequests(ctx, detail.AgentID, detail.ID, domain.WelcomeShownMarks, effectiveMode, now)
@@ -506,7 +507,7 @@ func parseInstallationCapabilities(raw []byte) ([]domain.WelcomeGapItem, []domai
 	return gaps, stale, repoPaths
 }
 
-func buildWelcomeThreads(rows []ports.WelcomeOpenThreadRow, detail domain.SessionDetail, now time.Time) domain.WelcomeThreads {
+func buildWelcomeThreads(rows []ports.WelcomeOpenThreadRow, detail domain.SessionDetail, now time.Time, loc *time.Location) domain.WelcomeThreads {
 	var freshRows, otherRows []ports.WelcomeOpenThreadRow
 	for _, r := range rows {
 		ageH := now.Sub(r.LastActivityAt).Hours()
@@ -548,7 +549,7 @@ func buildWelcomeThreads(rows []ports.WelcomeOpenThreadRow, detail domain.Sessio
 		}
 		var goalDate *string
 		if goalStr != "" {
-			goalDate = domain.WelcomeGoalShortDate(r.GoalAt)
+			goalDate = domain.WelcomeGoalShortDate(r.GoalAt, loc)
 		}
 		items = append(items, domain.WelcomeFreshThread{
 			ID:             r.ID,

@@ -21,6 +21,7 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	_ "time/tzdata" // zone data for hosts and images that ship none
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -104,6 +105,8 @@ type config struct {
 	WorkerFastInterval    time.Duration
 	SessionExpireAfter    time.Duration
 	StuckSessionThreshold time.Duration
+	// Location is the instance time zone (AGORA_TIMEZONE, default UTC).
+	Location *time.Location
 }
 
 type healthPayload struct {
@@ -208,6 +211,8 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 		defaultStuckThreshold = parsed
 	}
 
+	defaultTimezone := getenv("AGORA_TIMEZONE")
+
 	fs := flag.NewFlagSet("agora-server", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 
@@ -225,6 +230,8 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 	workerFastFlag := fs.Duration("worker-fast-interval", defaultWorkerFastInterval, "optional fast worker loop interval override")
 	sessionExpiryFlag := fs.Duration("session-expiry", defaultSessionExpiry, "optional idle session expiry duration override (default 720h)")
 	stuckThresholdFlag := fs.Duration("stuck-session-threshold", defaultStuckThreshold, "optional stuck-session detection threshold override (default 15m)")
+
+	timezoneFlag := fs.String("timezone", defaultTimezone, "IANA time zone of the instance, such as America/Montreal (default UTC)")
 
 	if err := fs.Parse(args); err != nil {
 		return config{}, err
@@ -257,6 +264,11 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 		return config{}, fmt.Errorf("stuck-session-threshold must not be negative, got %s", *stuckThresholdFlag)
 	}
 
+	location, err := loadLocation(*timezoneFlag)
+	if err != nil {
+		return config{}, err
+	}
+
 	return config{
 		Mode:               mode,
 		Profile:            profile,
@@ -280,7 +292,26 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 		WorkerFastInterval:    *workerFastFlag,
 		SessionExpireAfter:    *sessionExpiryFlag,
 		StuckSessionThreshold: *stuckThresholdFlag,
+		Location:              location,
 	}, nil
+}
+
+// loadLocation resolves the instance time zone. An unknown name stops the
+// startup: a silent fallback would fire wake-ups at the wrong hour.
+func loadLocation(raw string) (*time.Location, error) {
+	name := strings.TrimSpace(raw)
+	if name == "" {
+		return time.UTC, nil
+	}
+	// time.LoadLocation takes "Local" for the host's zone, which is not an IANA name.
+	if strings.EqualFold(name, "local") {
+		return nil, fmt.Errorf("unknown AGORA_TIMEZONE %q: expected an IANA name such as Europe/London", name)
+	}
+	loc, err := time.LoadLocation(name)
+	if err != nil {
+		return nil, fmt.Errorf("unknown AGORA_TIMEZONE %q: expected an IANA name such as Europe/London: %w", name, err)
+	}
+	return loc, nil
 }
 
 func parseBoolEnv(v string) bool {
@@ -316,6 +347,7 @@ func run(ctx context.Context, cfg config, clk ports.Clock, logger *slog.Logger, 
 		slog.String("profile", string(cfg.Profile)),
 		slog.String("version", buildVersion),
 		slog.String("commit", buildCommit),
+		slog.String("timezone", domain.LocationOrUTC(cfg.Location).String()),
 	)
 
 	runCtx, cancelFn := context.WithCancel(ctx)
@@ -429,6 +461,8 @@ func run(ctx context.Context, cfg config, clk ports.Clock, logger *slog.Logger, 
 		messagingSvc := app.NewMessagingService(txMgr, messagingRepo, authRepo, eventBus, clk)
 		messagingSvc.SetConductRepository(conductRepo)
 		messagingSvc.SetLogger(logger)
+		messagingSvc.SetLocation(cfg.Location)
+		sessionSvc.SetLocation(cfg.Location)
 		contentSvc := app.NewContentService(txMgr, contentRepo, objStore, clk, secretKeys)
 		contentSvc.SetEventBus(eventBus)
 		messagingSvc.SetContentService(contentSvc)
@@ -443,6 +477,7 @@ func run(ctx context.Context, cfg config, clk ports.Clock, logger *slog.Logger, 
 		projectsSvc := app.NewProjectsService(txMgr, projectsRepo, clk)
 		uiSvc := app.NewUIService(uiRepo, clk, ServerVersion)
 		workerCfg := app.DefaultWorkerConfig()
+		workerCfg.Location = cfg.Location
 		if cfg.WorkerFastInterval > 0 {
 			workerCfg.FastInterval = cfg.WorkerFastInterval
 			if cfg.WorkerFastInterval < 10*time.Second {
@@ -484,6 +519,7 @@ func run(ctx context.Context, cfg config, clk ports.Clock, logger *slog.Logger, 
 			Version:     buildVersion,
 			Commit:      buildCommit,
 			Clock:       clk,
+			Location:    cfg.Location,
 			Logger:      logger,
 			Metrics:     metrics,
 			ShutdownCtx: runCtx,
@@ -502,6 +538,7 @@ func run(ctx context.Context, cfg config, clk ports.Clock, logger *slog.Logger, 
 			UI:               uiSvc,
 			Incidents:        incidentSvc,
 			Conduct:          conductRepo,
+			CommandUsage:     postgres.NewCommandUsageRepo(pool),
 			PublicAgentNames: messagingRepo,
 			TeamContexts:     uiRepo,
 			EventBus:         eventBus,

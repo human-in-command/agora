@@ -57,7 +57,7 @@ func TestCLIContractWakeupPresentationAndFields(t *testing.T) {
 		State:           "active",
 	}
 
-	got := wakeupToJSON(wk, now)
+	got := wakeupToJSON(wk, now, nil)
 	if got["next_label"] == nil || got["next_label"] == "" {
 		t.Fatalf("expected non-empty next_label, got %v", got["next_label"])
 	}
@@ -86,7 +86,7 @@ func TestCLIContractWakeupPresentationAndFields(t *testing.T) {
 		SetAt:       now,
 		State:       "active",
 	}
-	oneGot := wakeupToJSON(oneShot, now)
+	oneGot := wakeupToJSON(oneShot, now, nil)
 	if oneGot["max_times"] != 1 {
 		t.Fatalf("one-shot max_times=%v, want 1", oneGot["max_times"])
 	}

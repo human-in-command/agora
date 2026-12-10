@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"agora/connector/internal/api"
+	"agora/connector/internal/cmdusage"
 	"agora/connector/internal/contract"
 	"agora/connector/internal/grammar"
 	"agora/connector/internal/local"
@@ -70,6 +71,8 @@ type Service struct {
 	// BlockVersionsFile: path to persist per-session block version cache
 	// ("": in-memory only).
 	BlockVersionsFile string
+	// Usage: the totals of the commands served (nil: not counted).
+	Usage *cmdusage.Collector
 
 	mu         sync.Mutex
 	sessions   []*pyjson.Object
@@ -240,6 +243,13 @@ func typeLabel(err error) string {
 // Handle follows `ServeurLocal.traiter`: a request of the command → `{v,
 // code, output, notes}`. Does not panic.
 func (sv *Service) Handle(req any, pid int, aPID bool) (out *pyjson.Object) {
+	u, start := &use{}, time.Now()
+	out = sv.handle(req, pid, aPID, u)
+	sv.count(u, out, time.Since(start))
+	return out
+}
+
+func (sv *Service) handle(req any, pid int, aPID bool, u *use) (out *pyjson.Object) {
 	g := sv.Grammar
 	m, ok := req.(map[string]any)
 	if !ok {
@@ -287,6 +297,7 @@ func (sv *Service) Handle(req any, pid int, aPID bool) (out *pyjson.Object) {
 	if _, ok := m["command"].(string); !ok {
 		shownName = pyjson.Str(m["command"])
 	}
+	u.command = commandName(g, name)
 	args, err := g.Validate(shownName, m["args"])
 	if err != nil {
 		return sv.rep(grammar.USAGE, usageLine(err), nil)
@@ -340,6 +351,7 @@ func (sv *Service) Handle(req any, pid int, aPID bool) (out *pyjson.Object) {
 	explicit, _ := m["session"].(string)
 	ident, err := sv.Identifier(pid, aPID, hints, explicit)
 	if err != nil {
+		u.err = err
 		var rl *local.LocalRefusal
 		var ra *api.Refusal
 		var inj *api.Unreachable
@@ -359,7 +371,9 @@ func (sv *Service) Handle(req any, pid int, aPID bool) (out *pyjson.Object) {
 		}
 		return sv.rep(grammar.REFUSAL, "refusal connector_error: "+typeLabel(err)+" in \""+name+"\" → retry; if it comes back, tell the machine's owner", nil)
 	}
+	u.session = ident.SessionID
 	if sv.ToolState != nil && ident.AgentType != "" && sv.ToolState(ident.AgentType) == "exclu" {
+		u.slug = "excluded_tool"
 		sv.journal(fmt.Sprintf("command %s refused: tool %s excluded", name, ident.AgentType))
 		return sv.rep(grammar.REFUSAL, "refusal excluded_tool: "+ident.AgentType+" is excluded by the owner on this "+
 			"machine (Machines view of Agora): its sessions are not served → "+
@@ -418,11 +432,13 @@ func (sv *Service) Handle(req any, pid int, aPID bool) (out *pyjson.Object) {
 	}
 	f := Table[name]
 	if f == nil {
+		u.slug = "connector_error"
 		return sv.rep(grammar.REFUSAL, "refusal connector_error: AttributeError in \""+name+"\" → "+
 			"retry; if it comes back, tell the machine's owner", notes)
 	}
 	s, err := call(f, gs, A(args), text)
 	if err != nil {
+		u.err = err
 		var rl *local.LocalRefusal
 		var ra *api.Refusal
 		var inj *api.Unreachable

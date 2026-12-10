@@ -55,6 +55,8 @@ type WorkerConfig struct {
 	AuthRetentionDays       int
 	PurgeMaxRows            int
 	StuckSessionThreshold   time.Duration
+	// Location is the instance time zone of recurring wake-ups (nil: UTC).
+	Location *time.Location
 }
 
 // DefaultWorkerConfig returns production defaults aligned with the background sweeper specification.
@@ -427,7 +429,7 @@ func (s *WorkerService) RunWakeupsTick(ctx context.Context) (int, error) {
 					continue
 				}
 
-				nextFire := computeNextWakeupFire(w, now)
+				nextFire := computeNextWakeupFire(w, now, s.cfg.Location)
 				newState := domain.WakeupStateActive
 				endReason := ""
 				if nextFire == nil {
@@ -484,7 +486,7 @@ func (s *WorkerService) RunWakeupsTick(ctx context.Context) (int, error) {
 	return total, nil
 }
 
-func computeNextWakeupFire(w ports.WorkerWakeupRow, now time.Time) *time.Time {
+func computeNextWakeupFire(w ports.WorkerWakeupRow, now time.Time, loc *time.Location) *time.Time {
 	if w.IntervalSeconds != nil && *w.IntervalSeconds > 0 {
 		step := time.Duration(*w.IntervalSeconds) * time.Second
 		next := w.FirstFireAt.UTC()
@@ -503,10 +505,7 @@ func computeNextWakeupFire(w ports.WorkerWakeupRow, now time.Time) *time.Time {
 		if len(allowed) == 0 {
 			return nil
 		}
-		loc, err := time.LoadLocation("Europe/Paris")
-		if err != nil {
-			loc = time.UTC
-		}
+		loc = domain.LocationOrUTC(loc)
 		nowUTC := now.UTC()
 		nowLocal := nowUTC.In(loc)
 		refLocal := w.FirstFireAt.UTC().In(loc)
@@ -1858,13 +1857,14 @@ func (s *WorkerService) RunSweeperTick(ctx context.Context) (int, error) {
 			return err
 		}
 		if purged.ActivityMinutes > 0 || purged.AuthRefusals > 0 || purged.UILogins > 0 ||
-			purged.ConductEvents > 0 || purged.WriteRefusals > 0 {
+			purged.ConductEvents > 0 || purged.WriteRefusals > 0 || purged.CommandUsage > 0 {
 			s.logger.Info("sweeper purged expired records",
 				slog.Int64("activity_minutes", purged.ActivityMinutes),
 				slog.Int64("auth_refusals", purged.AuthRefusals),
 				slog.Int64("ui_logins", purged.UILogins),
 				slog.Int64("conduct_events", purged.ConductEvents),
 				slog.Int64("write_refusals", purged.WriteRefusals),
+				slog.Int64("command_usage", purged.CommandUsage),
 			)
 		}
 

@@ -24,6 +24,7 @@ type Dependencies struct {
 	Version     string
 	Commit      string
 	Clock       ports.Clock
+	Location    *time.Location // instance time zone (nil: UTC)
 	Logger      *slog.Logger
 	Metrics     *Metrics
 	ReadyCheck  func(ctx context.Context) error
@@ -41,6 +42,7 @@ type Dependencies struct {
 	UI               *app.UIService
 	Incidents        *app.IncidentService
 	Conduct          ports.ConductRepository
+	CommandUsage     ports.CommandUsageRepository
 	PublicAgentNames ports.PublicAgentNameResolver
 	TeamContexts     ports.TeamContextRepository
 	EventBus         ports.EventBus
@@ -227,6 +229,7 @@ func (rt *Router) registerRoutes() {
 	rt.registerUIParityO6Routes(rt.mux)
 	rt.registerGatewayDocRoutes()
 	rt.registerIncidentRoutes()
+	rt.registerCommandUsageRoutes()
 	rt.registerAdminTelemetryRoutes()
 	rt.registerStaticRoutes()
 }
