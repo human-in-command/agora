@@ -717,11 +717,16 @@ func TestMultiThreadDocumentsIntegration(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("GET /gateway/thread after feedback: status=%d body=%s", code, gwAfterFeedbackRaw)
 	}
-	if !strings.Contains(gwAfterFeedbackRaw, humanGuestRemark) {
-		t.Fatalf("expected guest thread feedback to include guest-thread remark: %s", gwAfterFeedbackRaw)
+	// The guest reads none of it: the human writes these remarks for their agents.
+	if strings.Contains(gwAfterFeedbackRaw, humanGuestRemark) || strings.Contains(gwAfterFeedbackRaw, humanInternalRemark) {
+		t.Fatalf("the guest reads the human's remarks: %s", gwAfterFeedbackRaw)
 	}
-	if strings.Contains(gwAfterFeedbackRaw, humanInternalRemark) {
-		t.Fatalf("guest thread feedback included remark from another thread: %s", gwAfterFeedbackRaw)
+	var feedback string
+	if err := pool.QueryRow(ctx, `SELECT string_agg(content, E'\n') FROM messages WHERE thread_id = $1`, guestThreadID).Scan(&feedback); err != nil {
+		t.Fatalf("query guest thread lines: %v", err)
+	}
+	if !strings.Contains(feedback, humanGuestRemark) || strings.Contains(feedback, humanInternalRemark) {
+		t.Fatalf("the feedback must hold the remark of its own thread only: %s", feedback)
 	}
 	var deckAState string
 	if err := pool.QueryRow(ctx, `SELECT state FROM decks WHERE id = $1`, deckAID).Scan(&deckAState); err != nil {

@@ -227,6 +227,68 @@ func TestHandoffRequestAndDepositEnrichedPromptPostgres(t *testing.T) {
 	}
 }
 
+func TestHandoffInventoryMarksThreadsReadOutsidePostgres(t *testing.T) {
+	pool := startAuditTestPostgres(t)
+	ctx := context.Background()
+	suffix := randomAuditSuffix(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	userID, _, humanID, agentID, sessID, _, _ := seedO4UserAndAgents(t, ctx, pool, suffix)
+	otherID, _, otherHumanID, otherAgentID, _, _, _ := seedO4UserAndAgents(t, ctx, pool, randomAuditSuffix(t))
+
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	want := map[int64]bool{}
+	open := func(subject string, outside bool, others ...int64) int64 {
+		t.Helper()
+		var id int64
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO threads (subject, owner_user_id, scope, created_by, created_session)
+			VALUES ($1, $2, 'personal', $3, $4) RETURNING id
+		`, subject, userID, agentID, sessID).Scan(&id); err != nil {
+			t.Fatalf("insert thread: %v", err)
+		}
+		exec(`INSERT INTO thread_participants (thread_id, agent_id, session_id, role) VALUES ($1, $2, $3, 'creator')`, id, agentID, sessID)
+		for _, a := range others {
+			exec(`INSERT INTO thread_participants (thread_id, agent_id, role) VALUES ($1, $2, 'member')`, id, a)
+		}
+		want[id] = outside
+		return id
+	}
+	gateway := func(threadID int64, expires time.Time, revoked *time.Time) {
+		t.Helper()
+		exec(`
+			INSERT INTO gateways (thread_id, name, agent_id, salt, code_hash, created_by, expires_at, revoked_at)
+			VALUES ($1, 'Guest', $2, 'salt', $3, 'owner', $4, $5)
+		`, threadID, agentID, fmt.Sprintf("code-%d-%s", threadID, suffix), expires, revoked)
+	}
+
+	open("only the owner", false, humanID)
+	open("another human", true, otherHumanID)
+	open("another human's agent", true, otherAgentID)
+	gateway(open("a guest", true), now.Add(time.Hour), nil)
+	gateway(open("an expired guest", true), now.Add(-time.Hour), nil)
+	gateway(open("a revoked guest", false), now.Add(time.Hour), &now)
+	foreign := open("someone else's thread", true)
+	exec(`UPDATE threads SET owner_user_id = $2 WHERE id = $1`, foreign, otherID)
+
+	inv, err := postgres.NewOrchestrationRepo(pool).BuildSessionThreadInventory(ctx, sessID, agentID, now)
+	if err != nil {
+		t.Fatalf("BuildSessionThreadInventory: %v", err)
+	}
+	if len(inv) != len(want) {
+		t.Fatalf("inventory has %d threads, want %d", len(inv), len(want))
+	}
+	for _, th := range inv {
+		if th.Outside != want[th.ID] {
+			t.Errorf("thread %q: outside = %v, want %v", th.Subject, th.Outside, want[th.ID])
+		}
+	}
+}
+
 func TestHandoffLevelArbitrationAndCrossToolPurgePostgres(t *testing.T) {
 	pool := startAuditTestPostgres(t)
 	ctx := context.Background()

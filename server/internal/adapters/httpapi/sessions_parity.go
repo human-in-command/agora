@@ -79,22 +79,21 @@ func (rt *Router) enrichGuestViewJSON(ctx context.Context, v app.GuestView) map[
 	rows, err := rt.deps.DB.Query(ctx, `
 		SELECT m.id, m.kind, m.reply_to, m.event, m.event_data,
 		       COALESCE(a.agent_type, ''), COALESCE(a.name, ''),
-		       COALESCE(u.display_name, ''), COALESCE(s.role, '')
+		       COALESCE(u.display_name, '')
 		FROM messages m
 		LEFT JOIN agents a ON a.id = m.author_agent
 		LEFT JOIN users u ON u.id = a.user_id
-		LEFT JOIN sessions s ON s.id = m.author_session
 		WHERE m.id = ANY($1::bigint[])
 	`, mids)
 	if err == nil {
 		defer rows.Close()
 		for rows.Next() {
 			var id int64
-			var mKind, aType, aName, uName, sRole string
+			var mKind, aType, aName, uName string
 			var replyTo *int64
 			var evt *string
 			var evtRaw []byte
-			if err := rows.Scan(&id, &mKind, &replyTo, &evt, &evtRaw, &aType, &aName, &uName, &sRole); err == nil {
+			if err := rows.Scan(&id, &mKind, &replyTo, &evt, &evtRaw, &aType, &aName, &uName); err == nil {
 				gm := gMeta{replyTo: replyTo, event: evt}
 				if len(evtRaw) > 0 {
 					_ = json.Unmarshal(evtRaw, &gm.evtData)
@@ -115,12 +114,8 @@ func (rt *Router) enrichGuestViewJSON(ctx context.Context, v app.GuestView) map[
 						gm.author = aName
 					}
 				} else {
+					// The view already carries the name the guest may read.
 					gm.kind = "agent"
-					if sRole != "" {
-						gm.author = sRole
-					} else {
-						gm.author = aName
-					}
 				}
 				metaMap[id] = gm
 			}

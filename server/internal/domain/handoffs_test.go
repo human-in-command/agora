@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -229,6 +230,41 @@ func TestBuildSuccessorInstructionNormalAndEmergency(t *testing.T) {
 	} {
 		if !strings.Contains(emergency, want) {
 			t.Errorf("emergency instruction missing %q\n--- full ---\n%s", want, emergency)
+		}
+	}
+}
+
+func TestSuccessorFirstSentenceStaysInside(t *testing.T) {
+	now := time.Date(2026, 12, 7, 19, 0, 0, 0, time.UTC)
+	thread := func(id int64, age time.Duration, outside, alone bool) HandoffThreadInventory {
+		at := now.Add(-age)
+		return HandoffThreadInventory{ID: id, Subject: fmt.Sprintf("thread %d", id), LastActivityAt: &at, Outside: outside, Alone: alone}
+	}
+	for _, tc := range []struct {
+		name    string
+		threads []HandoffThreadInventory
+		where   string
+		neutral bool
+	}{
+		{"most recent", []HandoffThreadInventory{thread(1, time.Hour, false, false), thread(2, 2*time.Hour, false, false)}, "#1", false},
+		{"most recent read outside", []HandoffThreadInventory{thread(1, time.Hour, true, false), thread(2, 2*time.Hour, false, false)}, "#2", false},
+		{"only alone is inside", []HandoffThreadInventory{thread(1, time.Hour, true, false), thread(2, 2*time.Hour, false, true)}, "#2", false},
+		{"all read outside", []HandoffThreadInventory{thread(1, time.Hour, true, false), thread(2, 2*time.Hour, true, false)}, "#1", true},
+		{"unknown threads", nil, "the last active of your threads (agora threads)", true},
+	} {
+		for _, emergency := range []bool{false, true} {
+			got := BuildSuccessorInstruction(HandoffInstructionInput{HandoffNote: "Note.", Threads: tc.threads, FallbackCredit: emergency})
+			if !strings.Contains(got, "sentence in "+tc.where+", and only there") {
+				t.Errorf("%s (emergency %v): want the sentence in %s\n%s", tc.name, emergency, tc.where, got)
+			}
+			if neutral := strings.Contains(got, "one short neutral sentence"); neutral != tc.neutral {
+				t.Errorf("%s (emergency %v): neutral = %v, want %v", tc.name, emergency, neutral, tc.neutral)
+			}
+			for _, want := range []string{"Agora waits for this message", "what it says of one must not reach another"} {
+				if !strings.Contains(got, want) {
+					t.Errorf("%s (emergency %v): missing %q", tc.name, emergency, want)
+				}
+			}
 		}
 	}
 }

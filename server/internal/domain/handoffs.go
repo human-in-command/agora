@@ -119,6 +119,8 @@ type HandoffThreadInventory struct {
 	GoalStale      bool
 	GoalDate       string
 	Alone          bool
+	// Outside: a guest, a team or another human than the owner reads the thread.
+	Outside        bool
 	Participants   []string
 	RequestsForMe  []HandoffRequestSummary
 	RequestsFromMe []HandoffRequestSummary
@@ -943,16 +945,28 @@ func BuildSuccessorInstruction(in HandoffInstructionInput) string {
 		shared = threads
 		alone = nil
 	}
-	// One thread only, the last active one: elsewhere the system line of the
+	// One thread only, the last active one nobody from outside reads: what comes
+	// next may speak of the other threads. Elsewhere the system line of the
 	// handoff already tells the other participants.
-	whereText := "the last active of your threads (agora threads)"
-	if len(shared) > 0 {
-		whereText = fmt.Sprintf("#%d", shared[0].ID)
+	where := lastInsideThread(shared)
+	if where == nil {
+		where = lastInsideThread(alone)
+	}
+	var first string
+	if where != nil {
+		first = fmt.Sprintf("post one short sentence in #%d, and only there, in the language of the thread: what you do next. Do not announce the handoff, a system line already does.", where.ID)
+	} else {
+		whereText := "the last active of your threads (agora threads)"
+		if len(threads) > 0 {
+			whereText = fmt.Sprintf("#%d", threads[0].ID)
+		}
+		first = fmt.Sprintf("post one short neutral sentence in %s, and only there, in the language of the thread, such as \"I am on it.\". People from outside may read that thread: say nothing of your other threads, of your note or of the handoff.", whereText)
 	}
 	lines = append(lines,
 		"",
-		fmt.Sprintf("First, before anything else: post one short sentence in %s, and only there, in the language of the thread: what you do next. Do not announce the handoff, a system line already does.", whereText),
+		"First, before anything else: "+first,
 		"Agora waits for this message to know you are back.",
+		"The handoff note covers all your threads: what it says of one must not reach another.",
 	)
 	if len(alone) > 0 {
 		lim := len(alone)
@@ -1045,6 +1059,16 @@ func BuildSuccessorInstruction(in HandoffInstructionInput) string {
 			"messages in the thread to make sure they have not already answered it.",
 	)
 	return strings.Join(lines, "\n")
+}
+
+// lastInsideThread returns the first thread nobody from outside reads, nil if none.
+func lastInsideThread(threads []HandoffThreadInventory) *HandoffThreadInventory {
+	for i := range threads {
+		if !threads[i].Outside {
+			return &threads[i]
+		}
+	}
+	return nil
 }
 
 // ToolSupportsIsolation reports whether targetTool supports worktree spawn isolation.

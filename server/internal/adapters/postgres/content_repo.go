@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -2519,9 +2518,7 @@ func (r *ContentRepo) ListGatewayMessages(ctx context.Context, threadID int64, s
 	rows, err := q.Query(ctx, `
 		SELECT
 			msg.id, msg.kind, msg.content, msg.created_at,
-			COALESCE(a.id, 0),
 			COALESCE(a.agent_type, ''),
-			COALESCE(NULLIF(au.display_name, ''), au.login, ''),
 			COALESCE(s.role, ''),
 			COALESCE(
 				gw.name,
@@ -2549,7 +2546,6 @@ func (r *ContentRepo) ListGatewayMessages(ctx context.Context, threadID int64, s
 		FROM messages msg
 		LEFT JOIN agents a ON a.id = msg.author_agent
 		LEFT JOIN machines m ON m.id = a.machine_id
-		LEFT JOIN users au ON au.id = COALESCE(a.user_id, m.owner_user_id)
 		LEFT JOIN sessions s ON s.id = msg.author_session
 		LEFT JOIN gateways gw ON gw.agent_id = msg.author_agent AND gw.thread_id = msg.thread_id
 		WHERE msg.thread_id = $1
@@ -2563,26 +2559,15 @@ func (r *ContentRepo) ListGatewayMessages(ctx context.Context, threadID int64, s
 		return nil, fmt.Errorf("list gateway messages for thread %d: %w", threadID, err)
 	}
 
-	type gwRowMeta struct {
-		idx       int
-		agentID   int64
-		agentType string
-		ownerName string
-		sessRole  string
-	}
 	var (
-		out        []ports.GatewayMessageRow
-		agentMetas []gwRowMeta
-		agentIDs   []int64
-		sysIdxs    []int
-		sysBatch   []systemMessageToSanitize
+		out      []ports.GatewayMessageRow
+		sysIdxs  []int
+		sysBatch []systemMessageToSanitize
 	)
 	for rows.Next() {
 		var (
 			row           ports.GatewayMessageRow
-			agentID       int64
 			agentType     string
-			ownerName     string
 			sessRole      string
 			evtRaw        []byte
 			causedByAgent int64
@@ -2592,9 +2577,7 @@ func (r *ContentRepo) ListGatewayMessages(ctx context.Context, threadID int64, s
 			&row.Message.Kind,
 			&row.Message.Content,
 			&row.Message.CreatedAt,
-			&agentID,
 			&agentType,
-			&ownerName,
 			&sessRole,
 			&row.Message.Author,
 			&row.Message.AuthorKind,
@@ -2612,18 +2595,12 @@ func (r *ContentRepo) ListGatewayMessages(ctx context.Context, threadID int64, s
 				row.EventData = parsed
 			}
 		}
+		if row.Message.AuthorKind == "agent" {
+			name := domain.GuestAgentName(sessRole, agentType)
+			row.Message.Author, row.Message.AuthorHandle = name, name
+		}
 		idx := len(out)
 		out = append(out, row)
-		if row.Message.AuthorKind == "agent" && agentID > 0 && strings.TrimSpace(sessRole) == "" {
-			agentMetas = append(agentMetas, gwRowMeta{
-				idx:       idx,
-				agentID:   agentID,
-				agentType: agentType,
-				ownerName: ownerName,
-				sessRole:  sessRole,
-			})
-			agentIDs = append(agentIDs, agentID)
-		}
 		if row.Message.Kind == domain.MessageKindSystem || row.Message.Kind == "systeme" {
 			sysIdxs = append(sysIdxs, idx)
 			sysBatch = append(sysBatch, systemMessageToSanitize{
@@ -2637,22 +2614,6 @@ func (r *ContentRepo) ListGatewayMessages(ctx context.Context, threadID int64, s
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return nil, err
-	}
-	if len(agentMetas) > 0 {
-		pubNames := resolvePublicAgentNames(ctx, q, agentIDs, nil)
-		for _, meta := range agentMetas {
-			var pub string
-			if pn, ok := pubNames[meta.agentID]; ok {
-				pub = pn.Name
-			} else {
-				pub = domain.ResolvePublicAgentName(domain.PublicAgentNameInput{
-					OwnerDisplayName: meta.ownerName,
-					AgentType:        meta.agentType,
-				}).Name
-			}
-			out[meta.idx].Message.Author = pub
-			out[meta.idx].Message.AuthorHandle = pub
-		}
 	}
 	if len(sysBatch) > 0 {
 		sanitized := sanitizeSystemMessagesBatch(ctx, q, 0, true, sysBatch)
