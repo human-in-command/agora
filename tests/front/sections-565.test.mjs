@@ -127,6 +127,6 @@ test('section blocks support reading passage selection and highlights without de
   assert.match(selFn, /trv-sect-tx/);
   // paintPassages must inspect section .doc-body too
   assert.match(marginSrc, /:scope > \.trv-section-c > \.trv-sect-tx > \.doc-body/);
-  // the viewer offers the choices of the shown block: none for a section
-  assert.match(screenSrc, /choix: \(id\) => blockChoices\(block\(id\)\)/);
+  // the viewer offers the choices of the shown block's panel: none for a section
+  assert.match(screenSrc, /choix: \(id\) => blockChoices\(block\(panelOf\(id\)\)\)/);
 });
