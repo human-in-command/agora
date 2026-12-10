@@ -292,10 +292,10 @@ export function modelSelectionAccountSummary(view, nowMs = Date.now()) {
       libelle: c.label || c.provider,
       pression: Number(c.pressure || 0),
       sature: !!c.saturated,
-      secours: !!c.backup,
-      manuel_seulement: !!c.manual_only,
+      secours: c.position === 'after',
+      sur_demande: c.position === 'named',
       remise: nextDelivery(c.windows || [], nowMs),
     }))
-    .sort((a, b) => (a.manuel_seulement ? 2 : a.secours ? 1 : 0) - (b.manuel_seulement ? 2 : b.secours ? 1 : 0)
+    .sort((a, b) => (a.sur_demande ? 2 : a.secours ? 1 : 0) - (b.sur_demande ? 2 : b.secours ? 1 : 0)
       || a.pression - b.pression);
 }

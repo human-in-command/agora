@@ -13001,10 +13001,13 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-  /api/v3/ui/tool-accounts/{account_id}/manual-only:
+  /api/v3/ui/tool-accounts/{account_id}/position:
     post:
-      operationId: post_ui_tool_accounts_account_id_manual_only
-      summary: Create or trigger tool-accounts/<account_id>/manual-only (UI)
+      operationId: post_ui_tool_accounts_account_id_position
+      summary: Say when Agora takes a subscription on its own (UI)
+      description: "first: before the others; after: once the first ones are exhausted;
+        named: only when its tool or model is named. Written on every account of the
+        provider."
       tags:
       - interface
       security:
@@ -13022,7 +13025,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ManualOnlyIn'
+              $ref: '#/components/schemas/AccountPositionIn'
       responses:
         '200':
           description: Successful response
@@ -13031,8 +13034,8 @@ paths:
               schema:
                 type: object
                 properties:
-                  manual_only: {}
-                  tool_account_id: {}
+                  account_id: {}
+                  position: {}
         4XX:
           description: Domain or validation refusal
           content:
@@ -17391,16 +17394,20 @@ components:
               size: {}
               url: {}
         version: {}
-    ManualOnlyIn:
+    AccountPositionIn:
       properties:
-        manual_only:
-          type: boolean
-          title: Manual Only
+        position:
+          type: string
+          enum:
+          - first
+          - after
+          - named
+          title: Position
       additionalProperties: false
       type: object
       required:
-      - manual_only
-      title: ManualOnlyIn
+      - position
+      title: AccountPositionIn
     AccountMarksIn:
       properties:
         zdr:
@@ -19652,7 +19659,7 @@ components:
               provider: {type: string}
               label: {type: string}
               order: {type: integer, nullable: true}
-              state: {type: string, enum: [active, suspended, manual_only]}
+              state: {type: string, enum: [active, suspended, named]}
               pressure: {type: number}
               trend_24h: {type: number, nullable: true}
               history:
@@ -19752,10 +19759,9 @@ components:
             type: object
             properties:
               active_sessions: {}
-              backup: {}
               idle_sessions: {}
               label: {}
-              manual_only: {}
+              position: {}
               pressure: {}
               provider: {}
               saturated: {}
@@ -20829,8 +20835,8 @@ components:
           items:
             type: object
         main: {}
-        manual_only: {}
         plan: {}
+        position: {}
         provider: {}
         provider_label: {}
         quota_readable:

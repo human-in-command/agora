@@ -36,7 +36,7 @@ import { REQUEST_HIST_MIN, SINCE_HIST_MIN, AGG_WEEK, DAYS_WEEK, WEEK_MIN, SLICES
          windowBurn, blockState, shownWindows, shortWindow, tokensByProvider,
          weekMarkers, windowSerie, prevails, mainScope, normalizeScope, scopeLabel,
          readPlansFolded, writePlansFolded, weeklyTokenTotal, isBackupProvider,
-         isManualOnlyProvider, isSuspendedProvider, ribbonKeepsAccount, bareSuspendedEntry, openRouterRequests, longestQuota, mostCriticalQuota,
+         isNamedProvider, isSuspendedProvider, ribbonKeepsAccount, bareSuspendedEntry, openRouterRequests, longestQuota, mostCriticalQuota,
          levelTier, orderProvidersByImportance } from './plan-metering.js';
 import { forecastOf, forecastSentence, periodBurn, pressure } from './quota-forecast-pure.js';
 import { shortDueDate } from './model-selection-pure.js';
@@ -317,7 +317,7 @@ function chevronSvg(up) {
 }
 
 /** Builds the display model of one provider from its accounts, quota history and 7-day usage. */
-function buildProviderModel(cs, hist, usage, backupProviders, manualOnlyProviders, nowMs) {
+function buildProviderModel(cs, hist, usage, backupProviders, namedProviders, nowMs) {
   const { qs, montrees: shown, groupes: groups, fraiche: fresh } = shownWindows(cs);
   if (!qs.length) return null;
   const prov = cs[0].provider;
@@ -384,7 +384,7 @@ function buildProviderModel(cs, hist, usage, backupProviders, manualOnlyProvider
   // Where each scope is heading before its reset (the server's forecast).
   const forecasts = degrade ? [] : scopeForecasts(groups, cs, nowMs);
   const backup = isBackupProvider(cs, backupProviders);
-  const manualOnly = isManualOnlyProvider(cs, manualOnlyProviders);
+  const named = isNamedProvider(cs, namedProviders);
   const suspended = isSuspendedProvider(cs);
   const plan = cs.map((c) => c.plan).find(Boolean) || null;
   const fullLabel = cs.map((c) => c.label || c.provider_label || c.provider).join(' + ');
@@ -396,7 +396,7 @@ function buildProviderModel(cs, hist, usage, backupProviders, manualOnlyProvider
     plan,
     fullLabel,
     backup,
-    manualOnly,
+    named,
     suspended,
     tokens7d,
     cs,
@@ -482,7 +482,7 @@ function cardTitle(item) {
     }),
   ];
   if (item.suspended) lines.push(tp('forfaits.suspended_tip'));
-  else if (item.manualOnly) lines.push(tp('forfaits.manual_tip'));
+  else if (item.named) lines.push(tp('forfaits.named_tip'));
   if (item.cause) lines.push(tp('forfaits.measure_failing', { cause: item.cause }));
   return lines.join('\n');
 }
@@ -502,7 +502,7 @@ function renderDetailPopover(item, nowMs, onClose) {
       h('b', { text: item.name }),
       sub ? h('span', { class: 'pl-pop-sub', text: sub }) : null),
     item.suspended ? h('span', { class: 'pl-badge is-suspended', text: tp('forfaits.suspended_tag') })
-      : item.manualOnly ? h('span', { class: 'pl-badge is-manual', text: tp('forfaits.manual_tag') }) : null,
+      : item.named ? h('span', { class: 'pl-badge is-named', text: tp('forfaits.named_tag') }) : null,
     h('span', { class: `pl-badge is-${item.state}`, text: tierBadgeLabel(item.state) }),
     h('button', {
       class: 'pl-pop-close', type: 'button',
@@ -626,7 +626,7 @@ function positionPopover(pop, host, anchor) {
 
 function renderCard(item, expanded, onToggle) {
   const card = h('button', {
-    class: `pl-card is-${item.state}${item.isFreeRequests ? ' is-free' : ''}${item.manualOnly ? ' is-manual' : item.backup ? ' is-backup' : ''}`,
+    class: `pl-card is-${item.state}${item.isFreeRequests ? ' is-free' : ''}${item.named ? ' is-named' : item.backup ? ' is-backup' : ''}`,
     type: 'button',
     dataset: { provider: item.provider },
     title: cardTitle(item),
@@ -669,7 +669,7 @@ function renderChip(item, expanded, onToggle) {
       : item.isFreeRequests ? tp('forfaits.free_tag') : null;
   const chipVal = item.isFreeRequests ? fmtFreeRequests(item.longest) : fmtPctTight(item.longestPct);
   return h('button', {
-    class: `pl-chip is-${chipState}${item.manualOnly ? ' is-manual' : item.backup ? ' is-backup' : ''}`,
+    class: `pl-chip is-${chipState}${item.named ? ' is-named' : item.backup ? ' is-backup' : ''}`,
     type: 'button',
     dataset: { provider: item.provider },
     title: cardTitle(item),
@@ -723,20 +723,20 @@ function renderRibbon(el, ordered, nowMs) {
   let activeAnchor = null;
   let activeItem = null;
   let separatedBackup = false;
-  let separatedManual = false;
-  const hasPrimary = ordered.some((i) => !i.backup && !i.manualOnly);
-  const hasNonManual = ordered.some((i) => !i.manualOnly);
+  let separatedNamed = false;
+  const hasPrimary = ordered.some((i) => !i.backup && !i.named);
+  const hasUnnamed = ordered.some((i) => !i.named);
 
   for (const item of ordered) {
-    if (!item.suspended && !item.manualOnly && item.backup && hasPrimary && !separatedBackup) {
+    if (!item.suspended && !item.named && item.backup && hasPrimary && !separatedBackup) {
       separatedBackup = true;
       track.appendChild(h('div', { class: 'pl-sep', 'aria-hidden': 'true' }));
       track.appendChild(h('span', { class: 'pl-group-tag', text: tp('forfaits.backup_tag') }));
     }
-    if (!item.suspended && item.manualOnly && hasNonManual && !separatedManual) {
-      separatedManual = true;
+    if (!item.suspended && item.named && hasUnnamed && !separatedNamed) {
+      separatedNamed = true;
       track.appendChild(h('div', { class: 'pl-sep', 'aria-hidden': 'true' }));
-      track.appendChild(h('span', { class: 'pl-group-tag', text: tp('forfaits.manual_tag') }));
+      track.appendChild(h('span', { class: 'pl-group-tag', text: tp('forfaits.named_tag') }));
     }
     const expanded = openProvider === item.provider;
     const onToggle = (ev) => {
@@ -875,12 +875,12 @@ function drawRibbon() {
   const usage = tokensByProvider(actLast, SLICES_WEEK);
   const backupProviders = new Set(
     ((selLast && selLast.tool_accounts) || [])
-      .filter((a) => a && a.backup === true)
+      .filter((a) => a && a.position === 'after')
       .map((a) => a.provider),
   );
-  const manualOnlyProviders = new Set(
+  const namedProviders = new Set(
     ((selLast && selLast.tool_accounts) || [])
-      .filter((a) => a && a.manual_only === true)
+      .filter((a) => a && a.position === 'named')
       .map((a) => a.provider),
   );
   const el = $('#forfaits');
@@ -895,7 +895,7 @@ function drawRibbon() {
   }
   const nowMs = Date.now();
   const models = [...providers.values()]
-    .map((cs) => buildProviderModel(cs, histLast, usage, backupProviders, manualOnlyProviders, nowMs)
+    .map((cs) => buildProviderModel(cs, histLast, usage, backupProviders, namedProviders, nowMs)
       || bareSuspendedEntry(cs, displayName(cs[0])))
     .filter(Boolean);
   const ordered = orderProvidersByImportance(models);
@@ -911,7 +911,7 @@ function drawRibbon() {
   }
 }
 
-/** Triggers an immediate refresh of the header quota ribbon (e.g. after toggling manual-only). */
+/** Triggers an immediate refresh of the header quota ribbon (e.g. after a change of position). */
 export function refreshPlans() {
   return refresh();
 }

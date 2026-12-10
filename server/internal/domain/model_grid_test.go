@@ -115,17 +115,18 @@ func TestNewVersionInheritsTheLevelOfItsFamily(t *testing.T) {
 	}
 }
 
-// Backup providers are allowed at the fast level: a fast line for Cursor would open it.
+// A subscription used only when named is never picked by itself, at any level.
 func TestCursorIsNotPickedByItself(t *testing.T) {
 	list := ModelsFor([]Installation{declaring("cursor-agent",
 		"claude-haiku-5-5-medium", "claude-sonnet-5-5-medium", "claude-opus-5-5-medium", "claude-opus-5-5-high", "claude-fable-5-2-high")})
 	arb := NewDefaultArbiter()
+	arb.Positions = map[string]AccountPosition{"cursor": PositionNamed}
 	for _, rank := range AllLevelRanks {
 		if c := arb.Choose(list, nil, rank, nil, nil); c != nil && c.Model.Tool == "cursor-agent" {
 			t.Errorf("rank %d picked %s", rank, c.Model.ID)
 		}
 	}
-	if c := arb.ForClientProject().Choose(ModelsOffered(list, []Installation{{Tool: "cursor-agent"}}, true), nil, StandardRank, nil, nil); c == nil || c.Model.ID != "claude-sonnet-5-5-medium" {
+	if c := arb.AnyPosition().Choose(ModelsOffered(list, []Installation{{Tool: "cursor-agent"}}, true), nil, StandardRank, nil, nil); c == nil || c.Model.ID != "claude-sonnet-5-5-medium" {
 		t.Errorf("a client project must still get its model, got %+v", c)
 	}
 }

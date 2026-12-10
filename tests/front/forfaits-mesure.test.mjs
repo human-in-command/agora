@@ -20,12 +20,12 @@ import { REQUEST_HIST_MIN, abbreviateName, aggregateBy, shortCause, accountCause
          measureLast, shownWindows, mainScope, scopeLabel, windowBurn, blockState, shortWindow,
          tokensByProvider, weekMarkers, windowSerie,
          PLANS_FOLDED_KEY, readPlansFolded, writePlansFolded, weeklyTokenTotal,
-         isBackupProvider, isManualOnlyProvider, openRouterRequests, levelTier,
+         isBackupProvider, isNamedProvider, openRouterRequests, levelTier,
          longestQuota, mostCriticalQuota, bindingQuota, quotaTier,
          weekCreditBurn, creditCurveSummary, scopeCreditCurves,
          orderProvidersByImportance } from
   '../../web/js/plan-metering.js';
-import { accountManualOnlyToggle, accountQuotaScopes } from '../../web/js/machines-pure.js';
+import { accountPositions, accountQuotaScopes } from '../../web/js/machines-pure.js';
 import { setAppLanguage } from '../../web/js/i18n-pure.js';
 
 let echecs = 0;
@@ -300,7 +300,7 @@ egal('isBackupProvider : secours serveur, drapeau compte et plan free/trial',
     isBackupProvider([{ provider: 'cursor', plan: 'Enterprise' }], backups),
     isBackupProvider([{ provider: 'openai', plan: 'free' }], backups),
     isBackupProvider([{ provider: 'mistral', plan: 'trial' }], null),
-    isBackupProvider([{ provider: 'custom', backup: true }], null),
+    isBackupProvider([{ provider: 'custom', position: 'after' }], null),
   ],
   [false, true, true, true, true]);
 
@@ -350,7 +350,7 @@ egal('writePlansFolded/readPlansFolded persiste la préférence',
    writePlansFolded(fakeStorage, false), readPlansFolded(fakeStorage)],
   [true, true, '1', true, false]);
 
-// -- pace severity, longest window, OpenRouter free requests & manual-only ordering ---
+// -- pace severity, longest window, OpenRouter free requests & position ordering ---
 const inDays = (days) => new Date(NOW + days * 86400 * 1000).toISOString();
 const inHours = (hours) => new Date(NOW + hours * 3600 * 1000).toISOString();
 
@@ -406,41 +406,34 @@ egal('openRouterRequests converts daily percentage to requests over 1000',
   ],
   [{ used: 0, limit: 1000 }, { used: 124, limit: 1000 }, { used: 1000, limit: 1000 }]);
 
-egal('isManualOnlyProvider detects server set and account flag',
+egal('isNamedProvider detects server set and account flag',
   [
-    isManualOnlyProvider([{ provider: 'cursor', manual_only: false }], new Set(['cursor'])),
-    isManualOnlyProvider([{ provider: 'cursor', manual_only: true }], null),
-    isManualOnlyProvider([{ provider: 'anthropic', manual_only: false }], new Set(['cursor'])),
+    isNamedProvider([{ provider: 'cursor', position: 'first' }], new Set(['cursor'])),
+    isNamedProvider([{ provider: 'cursor', position: 'named' }], null),
+    isNamedProvider([{ provider: 'anthropic', position: 'first' }], new Set(['cursor'])),
   ],
   [true, true, false]);
 
 const orderedThreeGroups = orderProvidersByImportance([
-  { provider: 'cursor', name: 'Cursor', backup: true, manualOnly: true, tokens7d: 900_000, bindingPct: 40 },
-  { provider: 'openrouter', name: 'OpenRouter Free', backup: true, manualOnly: false, tokens7d: 50_000, bindingPct: 12 },
-  { provider: 'zai', name: 'GLM', backup: false, manualOnly: false, tokens7d: 20_000, bindingPct: 61 },
-  { provider: 'anthropic', name: 'Claude', backup: false, manualOnly: false, tokens7d: 180_000, bindingPct: 78 },
-  { provider: 'custom', name: 'Custom', backup: false, manualOnly: true, tokens7d: 500_000, bindingPct: 10 },
+  { provider: 'cursor', name: 'Cursor', backup: true, named: true, tokens7d: 900_000, bindingPct: 40 },
+  { provider: 'openrouter', name: 'OpenRouter Free', backup: true, named: false, tokens7d: 50_000, bindingPct: 12 },
+  { provider: 'zai', name: 'GLM', backup: false, named: false, tokens7d: 20_000, bindingPct: 61 },
+  { provider: 'anthropic', name: 'Claude', backup: false, named: false, tokens7d: 180_000, bindingPct: 78 },
+  { provider: 'custom', name: 'Custom', backup: false, named: true, tokens7d: 500_000, bindingPct: 10 },
 ]);
-egal('orderProvidersByImportance places manual-only accounts at the far right after backup',
+egal('orderProvidersByImportance places accounts used only when named at the far right after backup',
   orderedThreeGroups.map((x) => x.provider),
   ['anthropic', 'zai', 'openrouter', 'cursor', 'custom']);
 
+const positions = (c) => accountPositions(c).map((p) => [p.label, p.on, p.body.position]);
 setAppLanguage('fr');
-egal('accountManualOnlyToggle returns FR labels and next state',
-  [
-    accountManualOnlyToggle({ label: 'Cursor', manual_only: false }).label,
-    accountManualOnlyToggle({ label: 'Cursor', manual_only: false }).next,
-    accountManualOnlyToggle({ label: 'Cursor', manual_only: true }).label,
-    accountManualOnlyToggle({ label: 'Cursor', manual_only: true }).next,
-  ],
-  ['Arbitrage auto', true, 'Manuel seulement', false]);
+egal('accountPositions: the three positions, the one in place pressed',
+  positions({ provider: 'cursor', position: 'named' }),
+  [['En premier', false, 'first'], ['En secours', false, 'after'], ['Sur demande', true, 'named']]);
 setAppLanguage('en');
-egal('accountManualOnlyToggle returns EN labels',
-  [
-    accountManualOnlyToggle({ label: 'Cursor', manual_only: false }).label,
-    accountManualOnlyToggle({ label: 'Cursor', manual_only: true }).label,
-  ],
-  ['Auto arbitration', 'Manual only']);
+egal('accountPositions returns EN labels, first when nothing is said',
+  positions({ provider: 'cursor' }),
+  [['First', true, 'first'], ['As backup', false, 'after'], ['On request', false, 'named']]);
 setAppLanguage('fr');
 
 // -- 7-day credit curve: percentage points burned per 4 h bucket ---------------------

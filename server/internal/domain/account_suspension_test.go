@@ -104,11 +104,11 @@ func TestArbiterNeverPicksSuspendedProvider(t *testing.T) {
 	}
 }
 
-func TestEvaluateLevelCandidatesReportsSuspendedBeforeManualOnly(t *testing.T) {
+func TestEvaluateLevelCandidatesReportsSuspendedBeforeItsPosition(t *testing.T) {
 	catalog := []AvailableModel{{ID: "gpt-x", Rank: StandardRank, Account: "openai", Tool: "codex"}}
 	a := NewDefaultArbiter()
 	a.Suspended = map[string]bool{"openai": true}
-	a.ManualOnly = map[string]bool{"openai": true}
+	a.Positions = map[string]AccountPosition{"openai": PositionNamed}
 	got := a.EvaluateLevelCandidates(catalog, nil, nil, StandardRank, nil, false, nil)
 	if len(got) != 1 || got[0].Reason != "suspended" || got[0].Eligible {
 		t.Fatalf("want one ineligible candidate with reason suspended, got %+v", got)

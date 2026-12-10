@@ -52,22 +52,25 @@ func (r *OrchestrationRepo) UpsertToolAccount(ctx context.Context, acc domain.To
 	}
 	var out domain.ToolAccount
 	err := q.QueryRow(ctx, `
-		INSERT INTO tool_accounts (owner_user_id, provider, label, type, capabilities, key)
-		VALUES ($1, $2, $3, $4, $5, $6)
+		INSERT INTO tool_accounts (owner_user_id, provider, label, type, capabilities, key, position)
+		VALUES ($1, $2, $3, $4, $5, $6, COALESCE((
+			SELECT position FROM tool_accounts
+			WHERE owner_user_id = $1 AND lower(provider) = lower($2)
+			ORDER BY id LIMIT 1
+		), 'first'))
 		ON CONFLICT (owner_user_id, key) DO UPDATE
 		SET provider = EXCLUDED.provider,
 		    label = EXCLUDED.label,
 		    type = EXCLUDED.type,
 		    capabilities = COALESCE(EXCLUDED.capabilities, tool_accounts.capabilities)
-		RETURNING id, owner_user_id, provider, label, type, capabilities, key, created_at
+		RETURNING id, owner_user_id, provider, label, type, capabilities, key, created_at, position
 	`, acc.OwnerUserID, acc.Provider, acc.Label, accType, nullableJSON(acc.Capabilities), acc.Key).Scan(
 		&out.ID, &out.OwnerUserID, &out.Provider, &out.Label, &out.Type,
-		&out.Capabilities, &out.Key, &out.CreatedAt,
+		&out.Capabilities, &out.Key, &out.CreatedAt, &out.Position,
 	)
 	if err != nil {
 		return domain.ToolAccount{}, fmt.Errorf("upsert tool account %q: %w", acc.Key, err)
 	}
-	out.ManualOnly = acc.ManualOnly
 	out.Suspended = acc.Suspended
 	return out, nil
 }
@@ -77,13 +80,11 @@ func (r *OrchestrationRepo) ListToolAccountsByOwner(ctx context.Context, ownerUs
 	rows, err := q.Query(ctx, `
 		SELECT ta.id, ta.owner_user_id, ta.provider, ta.label, ta.type,
 		       ta.capabilities, ta.key, ta.created_at,
-		       COALESCE(tac.state = 'confirmed', FALSE) AS manual_only,
+		       ta.position,
 		       COALESCE(tas.state = 'confirmed', FALSE) AS suspended,
 		       CASE tazdr.state WHEN 'confirmed' THEN 'yes' WHEN 'excluded' THEN 'no' ELSE '' END,
 		       COALESCE(tasup.state = 'confirmed', FALSE) AS supervised
 		FROM tool_accounts ta
-		LEFT JOIN tool_account_choices tac
-		       ON tac.tool_account_id = ta.id AND tac.kind = 'manual_only'
 		LEFT JOIN tool_account_choices tas
 		       ON tas.tool_account_id = ta.id AND tas.kind = 'suspended'
 		LEFT JOIN tool_account_choices tazdr
@@ -103,7 +104,7 @@ func (r *OrchestrationRepo) ListToolAccountsByOwner(ctx context.Context, ownerUs
 		var ta domain.ToolAccount
 		if err := rows.Scan(
 			&ta.ID, &ta.OwnerUserID, &ta.Provider, &ta.Label, &ta.Type,
-			&ta.Capabilities, &ta.Key, &ta.CreatedAt, &ta.ManualOnly, &ta.Suspended, &ta.ZDR, &ta.Supervised,
+			&ta.Capabilities, &ta.Key, &ta.CreatedAt, &ta.Position, &ta.Suspended, &ta.ZDR, &ta.Supervised,
 		); err != nil {
 			return nil, fmt.Errorf("scan tool account: %w", err)
 		}
@@ -121,13 +122,11 @@ func (r *OrchestrationRepo) GetToolAccountByOwnerAndProvider(ctx context.Context
 	err := q.QueryRow(ctx, `
 		SELECT ta.id, ta.owner_user_id, ta.provider, ta.label, ta.type,
 		       ta.capabilities, ta.key, ta.created_at,
-		       COALESCE(tac.state = 'confirmed', FALSE) AS manual_only,
+		       ta.position,
 		       COALESCE(tas.state = 'confirmed', FALSE) AS suspended,
 		       CASE tazdr.state WHEN 'confirmed' THEN 'yes' WHEN 'excluded' THEN 'no' ELSE '' END,
 		       COALESCE(tasup.state = 'confirmed', FALSE) AS supervised
 		FROM tool_accounts ta
-		LEFT JOIN tool_account_choices tac
-		       ON tac.tool_account_id = ta.id AND tac.kind = 'manual_only'
 		LEFT JOIN tool_account_choices tas
 		       ON tas.tool_account_id = ta.id AND tas.kind = 'suspended'
 		LEFT JOIN tool_account_choices tazdr
@@ -139,7 +138,7 @@ func (r *OrchestrationRepo) GetToolAccountByOwnerAndProvider(ctx context.Context
 		LIMIT 1
 	`, ownerUserID, provider).Scan(
 		&ta.ID, &ta.OwnerUserID, &ta.Provider, &ta.Label, &ta.Type,
-		&ta.Capabilities, &ta.Key, &ta.CreatedAt, &ta.ManualOnly, &ta.Suspended, &ta.ZDR, &ta.Supervised,
+		&ta.Capabilities, &ta.Key, &ta.CreatedAt, &ta.Position, &ta.Suspended, &ta.ZDR, &ta.Supervised,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

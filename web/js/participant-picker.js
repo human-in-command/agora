@@ -1080,13 +1080,13 @@ export function participantsWindow(opts) {
     };
     const accountsLine = arbAccounts.length ? h('div', { class: 'fp-arb-accounts' },
       ...arbAccounts.map((cp) => h('span', {
-        class: 'fp-arb-cp' + (cp.sature ? ' sature' : '') + (cp.secours || cp.manuel_seulement ? ' fallback' : ''),
-        title: cp.manuel_seulement ? tp('cp.manual_only_plan', { compte: cp.libelle })
+        class: 'fp-arb-cp' + (cp.sature ? ' sature' : '') + (cp.secours || cp.sur_demande ? ' fallback' : ''),
+        title: cp.sur_demande ? tp('cp.named_plan', { compte: cp.libelle })
           : cp.secours ? tp('cp.backup_plan', { compte: cp.libelle })
             : tp('cp.pressure', { compte: cp.libelle, n: Math.round(cp.pression) }) + (cp.remise ? tp('cp.reset_in', { fenetre: cp.remise.window === 'week' ? tp('machines.week') : cp.remise.window, dans: cp.remise.dans }) : ''),
       },
       `${accountShortName(cp)} `,
-      h('b', { text: cp.manuel_seulement ? tp('cp.manual_only') : cp.secours ? tp('cp.backup') : cp.sature ? tp('cp.saturated') : `p.${Math.round(cp.pression)}` }),
+      h('b', { text: cp.sur_demande ? tp('cp.named') : cp.secours ? tp('cp.backup') : cp.sature ? tp('cp.saturated') : `p.${Math.round(cp.pression)}` }),
       cp.remise ? ` ↻\u00a0${cp.remise.dans}` : null))) : null;
     appendAll(arbitrationBlock, [
       h('div', { class: 'fp-field-head' },

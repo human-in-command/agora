@@ -527,14 +527,12 @@ func (r *WorkerRepo) ListOwnerToolAccounts(ctx context.Context, ownerUserID int6
 	rows, err := q.Query(ctx, `
 		SELECT ta.id, ta.owner_user_id, ta.provider, ta.label, ta.type,
 		       ta.capabilities, ta.key, ta.created_at,
-		       COALESCE(tac.state = 'confirmed', FALSE) AS manual_only,
+		       ta.position,
 		       COALESCE(tas.state = 'confirmed', FALSE) AS suspended,
 		       CASE WHEN tas.state = 'confirmed' AND tas.switches_sessions THEN tas.decided_at END,
 		       CASE tazdr.state WHEN 'confirmed' THEN 'yes' WHEN 'excluded' THEN 'no' ELSE '' END,
 		       COALESCE(tasup.state = 'confirmed', FALSE) AS supervised
 		FROM tool_accounts ta
-		LEFT JOIN tool_account_choices tac
-		       ON tac.tool_account_id = ta.id AND tac.kind = 'manual_only'
 		LEFT JOIN tool_account_choices tas
 		       ON tas.tool_account_id = ta.id AND tas.kind = 'suspended'
 		LEFT JOIN tool_account_choices tazdr
@@ -553,7 +551,7 @@ func (r *WorkerRepo) ListOwnerToolAccounts(ctx context.Context, ownerUserID int6
 		var a domain.ToolAccount
 		if err := rows.Scan(
 			&a.ID, &a.OwnerUserID, &a.Provider, &a.Label, &a.Type,
-			&a.Capabilities, &a.Key, &a.CreatedAt, &a.ManualOnly, &a.Suspended,
+			&a.Capabilities, &a.Key, &a.CreatedAt, &a.Position, &a.Suspended,
 			&a.SwitchesSessionsSince, &a.ZDR, &a.Supervised,
 		); err != nil {
 			return nil, fmt.Errorf("scan tool account: %w", err)

@@ -134,7 +134,7 @@ func TestClientProjectLevelsComeFromDeclaredModels(t *testing.T) {
 			t.Fatalf("unexpected model %+v", m)
 		}
 	}
-	arb := NewDefaultArbiter().ForClientProject()
+	arb := NewDefaultArbiter().AnyPosition()
 	for rank, want := range map[int]string{
 		StandardRank: "claude-sonnet-5-5-medium",
 		AdvancedRank: "claude-opus-5-5-medium",

@@ -2349,25 +2349,23 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 			return "detected"
 		}
 
-		// Load tool_accounts, quotas, manual_only and suspended choices, and aliases.
-		manualOnlyIDs := make(map[int64]bool)
+		// Load tool_accounts, quotas, positions and suspended choices, and aliases.
+		positions := make(map[int64]string)
 		suspendedIDs := make(map[int64]bool)
 		if moRows, err := rt.deps.DB.Query(r.Context(), `
-			SELECT tac.tool_account_id, tac.kind
-			FROM tool_account_choices tac
-			JOIN tool_accounts ta ON ta.id = tac.tool_account_id
-			WHERE tac.kind IN ('manual_only', 'suspended') AND tac.state = 'confirmed'
-			  AND ($1::boolean OR ta.owner_user_id = $2)
+			SELECT ta.id, ta.position, EXISTS (
+			           SELECT 1 FROM tool_account_choices tac
+			           WHERE tac.tool_account_id = ta.id AND tac.kind = 'suspended' AND tac.state = 'confirmed')
+			FROM tool_accounts ta
+			WHERE $1::boolean OR ta.owner_user_id = $2
 		`, actor.PlatformAdmin, actor.UserID); err == nil {
 			for moRows.Next() {
 				var id int64
-				var kind string
-				if moRows.Scan(&id, &kind) == nil {
-					if kind == "suspended" {
-						suspendedIDs[id] = true
-					} else {
-						manualOnlyIDs[id] = true
-					}
+				var position string
+				var suspended bool
+				if moRows.Scan(&id, &position, &suspended) == nil {
+					positions[id] = position
+					suspendedIDs[id] = suspended
 				}
 			}
 			moRows.Close()
@@ -2592,7 +2590,7 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 						"type":              typ,
 						"created_at":        createdAt.UTC().Format(time.RFC3339Nano),
 						"plan":              planVal,
-						"manual_only":       manualOnlyIDs[id],
+						"position":          positions[id],
 						"suspended":         suspendedIDs[id],
 						"zdr":               marksByAccount[id].ZDR.Wire(),
 						"supervised":        marksByAccount[id].Supervised,

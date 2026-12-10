@@ -208,7 +208,7 @@ func TestArbiterReservedLevelNeverFallbackAndNotchOrdering(t *testing.T) {
 func TestApplyUserLevelOverridesAndEvaluateCandidates(t *testing.T) {
 	now := time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC)
 	arb := NewDefaultArbiter()
-	arb.ManualOnly["zai"] = true
+	arb.Positions = map[string]AccountPosition{"zai": PositionNamed, "openai": PositionNamed}
 
 	overrides := []UserLevelOverride{
 		// Disable claude-sonnet-5-5 on claude-code (rank 0).
@@ -254,24 +254,24 @@ func TestApplyUserLevelOverridesAndEvaluateCandidates(t *testing.T) {
 	if reasons["claude-code/claude-sonnet-5-5"] != "disabled" {
 		t.Fatalf("claude-sonnet-5-5 reason = %q, want disabled", reasons["claude-code/claude-sonnet-5-5"])
 	}
-	if reasons["codex/gpt-6.1-terra"] != "backup_provider" {
-		t.Fatalf("codex/gpt-6.1-terra reason = %q, want backup_provider", reasons["codex/gpt-6.1-terra"])
+	if reasons["codex/gpt-6.1-terra"] != "named" {
+		t.Fatalf("codex/gpt-6.1-terra reason = %q, want named", reasons["codex/gpt-6.1-terra"])
 	}
 	if _, ok := reasons["gemini/gemini-4-hydrogen-medium"]; !ok {
 		t.Fatalf("promoted gemini-4-hydrogen-medium missing from standard candidates: %+v", reasons)
 	}
 
-	// Fast rank: zai is manual_only.
+	// Fast rank: zai is used only when named.
 	fastChoice := arb.Choose(effective, accounts, FastRank, nil, nil)
 	fastCands := arb.EvaluateLevelCandidates(ShippedModels(), overrides, accounts, FastRank, fastChoice, false, nil)
 	foundManual := false
 	for _, c := range fastCands {
-		if c.Tool == "zcode" && c.ModelID == "glm-5.3" && c.Reason == "manual_only" {
+		if c.Tool == "zcode" && c.ModelID == "glm-5.3" && c.Reason == "named" {
 			foundManual = true
 		}
 	}
 	if !foundManual {
-		t.Fatalf("expected zcode/glm-5.3 to report manual_only in fast candidates: %+v", fastCands)
+		t.Fatalf("expected zcode/glm-5.3 to report named in fast candidates: %+v", fastCands)
 	}
 }
 

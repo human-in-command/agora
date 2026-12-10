@@ -25,6 +25,7 @@ func TestOpusLevelFollowsItsEffort(t *testing.T) {
 
 func TestExpertArbitrationPicksOpusAtHighEffort(t *testing.T) {
 	a := NewDefaultArbiter()
+	a.Positions = map[string]AccountPosition{"openai": PositionNamed, "cursor": PositionNamed}
 	a.Suspended = map[string]bool{"google": true}
 	expert := a.Choose(ShippedModels(), nil, ExpertRank, nil, nil)
 	if expert == nil || expert.Model.ID != "claude-opus-5-5" || expert.Model.Effort != "high" {
@@ -69,6 +70,7 @@ func TestOpusEffortsHaveSeparateSettings(t *testing.T) {
 
 	// The level views name the entry by its settings id, and only one wins.
 	a := NewDefaultArbiter()
+	a.Positions = map[string]AccountPosition{"openai": PositionNamed, "cursor": PositionNamed}
 	a.Suspended = map[string]bool{"google": true}
 	choice := a.Choose(ShippedModels(), nil, ExpertRank, nil, nil)
 	found := false
@@ -122,13 +124,14 @@ func TestLevelFallbackIsStated(t *testing.T) {
 	}
 
 	a := NewDefaultArbiter()
+	a.Positions = map[string]AccountPosition{"openai": PositionNamed, "cursor": PositionNamed}
 	a.Suspended = map[string]bool{"anthropic": true}
 	cands := a.EvaluateLevelCandidates(ShippedModels(), nil, nil, ExpertRank, nil, false, func(string, string) bool { return false })
 	why := LevelUnavailableReason(cands)
 	for _, part := range []string{
 		"claude-opus-5-5-high (subscription suspended)",
 		"gemini-4-neon-xhigh (not offered on this machine)",
-		"gpt-6.2-astra (backup provider)",
+		"gpt-6.2-astra (subscription used only when named)",
 	} {
 		if !strings.Contains(why, part) {
 			t.Errorf("reason %q lacks %q", why, part)

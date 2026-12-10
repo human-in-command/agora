@@ -171,8 +171,8 @@ func (b *arbitrationBoard) catalogEffort(tool, levelID string) string {
 }
 
 // panelAccounts lists the subscriptions arbitration can pick, the next one
-// first, then those the human took out of it. Backup providers, and those
-// without any measure, are left out: there is no pressure to show.
+// first, then those it never picks on its own. Those
+// without any measure are left out: there is no pressure to show.
 func (b *arbitrationBoard) panelAccounts(history []domain.QuotaWindow) []LevelsPanelAccount {
 	providerOf := make(map[int64]string, len(b.toolAccounts))
 	for _, acc := range b.toolAccounts {
@@ -197,15 +197,15 @@ func (b *arbitrationBoard) panelAccounts(history []domain.QuotaWindow) []LevelsP
 	seen := make(map[string]bool)
 	for _, acc := range b.toolAccounts {
 		prov := acc.Provider
-		if seen[prov] || b.arb.BackupProviders[prov] || !anyMeasured(b.quotasByProv[prov]) {
+		if seen[prov] || !anyMeasured(b.quotasByProv[prov]) {
 			continue
 		}
 		state := "active"
 		switch {
 		case b.arb.Suspended[prov]:
 			state = "suspended"
-		case b.arb.ManualOnly[prov]:
-			state = "manual_only"
+		case b.arb.Positions[prov] == domain.PositionNamed:
+			state = "named"
 		case !arbitrable[prov]:
 			continue
 		}
@@ -236,6 +236,9 @@ func (b *arbitrationBoard) panelAccounts(history []domain.QuotaWindow) []LevelsP
 		}
 		if rows[i].saturated != rows[j].saturated {
 			return !rows[i].saturated
+		}
+		if c := b.arb.ComparePositions(rows[i].Provider, rows[j].Provider); c != 0 {
+			return c < 0
 		}
 		return rows[i].Pressure < rows[j].Pressure
 	})

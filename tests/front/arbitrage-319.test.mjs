@@ -62,10 +62,10 @@ test('échéances courtes de remise à zéro', () => {
 test('cartes de rôles, saturation rang 40 et repli', () => {
   const vue = {
     tool_accounts: [
-      { provider: 'anthropic', label: 'Claude', pressure: 100, saturated: true, backup: false, windows: [] },
-      { provider: 'google', label: 'Google', pressure: 87, saturated: false, backup: false, windows: [{ window: 'week', utilization: 87, resets_at: '2026-11-30T21:10:00Z' }] },
-      { provider: 'zai', label: 'GLM', pressure: 29.6, saturated: false, backup: false, windows: [] },
-      { provider: 'cursor', label: 'Acme', pressure: 38.2, saturated: false, backup: true, windows: [] },
+      { provider: 'anthropic', label: 'Claude', pressure: 100, saturated: true, position: 'first', windows: [] },
+      { provider: 'google', label: 'Google', pressure: 87, saturated: false, position: 'first', windows: [{ window: 'week', utilization: 87, resets_at: '2026-11-30T21:10:00Z' }] },
+      { provider: 'zai', label: 'GLM', pressure: 29.6, saturated: false, position: 'first', windows: [] },
+      { provider: 'cursor', label: 'Acme', pressure: 38.2, saturated: false, position: 'after', windows: [] },
     ],
     levels: {
       20: { role: 'agent', model: 'glm-5.3', tool_account: 'zai', pressure: 29.6, saturated: false, explanation: 'glm-5.3 (zai, pression 30)' },

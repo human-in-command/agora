@@ -215,20 +215,24 @@ export function repoZdrToggle(d) {
 }
 
 /**
- * Per-account manual-only toggle: accounts are eligible for automatic arbitration by
- * default unless the owner explicitly sets `manual_only: true`.
+ * When Agora takes a subscription on its own: first, after the first ones are exhausted, or
+ * only when named. Like a suspension, the choice holds for every card of the provider. Each
+ * button carries the body it posts to `/ui/tool-accounts/{id}/position`.
  */
-export function accountManualOnlyToggle(c) {
-  const manualOnly = c?.manual_only === true;
-  const label = c?.label || c?.provider_label || c?.provider || '';
-  return {
-    manualOnly,
-    next: !manualOnly,
-    label: tp(manualOnly ? 'machines.manual_only_on' : 'machines.manual_only_off'),
-    ariaLabel: tp(manualOnly ? 'machines.manual_only_disable_aria' : 'machines.manual_only_enable_aria', { compte: label }),
-    tip: tp(manualOnly ? 'machines.manual_only_on_tip' : 'machines.manual_only_off_tip'),
-    cssClass: manualOnly ? 'cp-manual on' : 'cp-manual',
-  };
+export function accountPositions(c) {
+  const compte = c?.provider_label || c?.provider || c?.label || '';
+  return ['first', 'after', 'named'].map((position) => {
+    const on = (c?.position || 'first') === position;
+    const label = tp(`machines.position_${position}`);
+    return {
+      on,
+      label,
+      ariaLabel: tp('machines.position_aria', { compte, position: label }),
+      tip: tp(`machines.position_${position}_tip`),
+      cssClass: on ? 'cp-mark on' : 'cp-mark',
+      body: { position },
+    };
+  });
 }
 
 /**

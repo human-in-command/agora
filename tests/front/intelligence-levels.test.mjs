@@ -19,12 +19,10 @@ const STATIC = fileURLToPath(new URL('../../web/', import.meta.url));
 // A model-selection view as served by GET /api/v3/ui/model-selection.
 const SELECTION = {
   tool_accounts: [
-    { provider: 'anthropic', label: 'Claude', pressure: 100, saturated: true, backup: false,
-      manual_only: false, windows: [{ window: 'week', utilization: 100, resets_at: '2099-01-08T21:00:00Z' }] },
-    { provider: 'google', label: 'Google', pressure: 29.6, saturated: false, backup: false,
-      manual_only: false, windows: [] },
-    { provider: 'zai', label: 'GLM', pressure: 30, saturated: false, backup: false, manual_only: false },
-    { provider: 'cursor', label: 'Acme', pressure: 38.2, saturated: false, backup: true, manual_only: false },
+    { provider: 'anthropic', label: 'Claude', pressure: 100, saturated: true, position: 'first', windows: [{ window: 'week', utilization: 100, resets_at: '2099-01-08T21:00:00Z' }] },
+    { provider: 'google', label: 'Google', pressure: 29.6, saturated: false, position: 'first', windows: [] },
+    { provider: 'zai', label: 'GLM', pressure: 30, saturated: false, position: 'first' },
+    { provider: 'cursor', label: 'Acme', pressure: 38.2, saturated: false, position: 'after' },
   ],
   levels: {
     10: { rank: 10, role: 'small-hands', model: 'gemini-4-hydrogen-low', tool: 'gemini', tool_account: 'google', pressure: 12, saturated: false },

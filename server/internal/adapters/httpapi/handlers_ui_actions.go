@@ -67,7 +67,7 @@ func (rt *Router) registerUIActionRoutes() {
 	rt.mux.HandleFunc("POST /api/v3/ui/machines/projects/dismiss", rt.handleUIDismissMachineProject)
 	rt.mux.HandleFunc("POST /api/v3/ui/tool-accounts/{account_id}/attach", rt.handleUIAttachToolAccount)
 	rt.mux.HandleFunc("POST /api/v3/ui/tool-accounts/{account_id}/detach", rt.handleUIDetachToolAccount)
-	rt.mux.HandleFunc("POST /api/v3/ui/tool-accounts/{account_id}/manual-only", rt.handleUISetToolAccountManualOnly)
+	rt.mux.HandleFunc("POST /api/v3/ui/tool-accounts/{account_id}/position", rt.handleUISetToolAccountPosition)
 	rt.mux.HandleFunc("POST /api/v3/ui/tool-accounts/{account_id}/suspended", rt.handleUISetToolAccountSuspended)
 	rt.mux.HandleFunc("POST /api/v3/ui/tool-accounts/{account_id}/marks", rt.handleUISetToolAccountMarks)
 
@@ -3473,7 +3473,9 @@ func (rt *Router) handleUIDetachToolAccount(w http.ResponseWriter, r *http.Reque
 	WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "account_id": accountID, "machine": mach, "detached": true})
 }
 
-func (rt *Router) handleUISetToolAccountManualOnly(w http.ResponseWriter, r *http.Request) {
+// handleUISetToolAccountPosition says when Agora takes the subscription of an account's
+// provider on its own. Like a suspension, it is written on every account of the provider.
+func (rt *Router) handleUISetToolAccountPosition(w http.ResponseWriter, r *http.Request) {
 	actor, err := rt.requireUIOperator(r)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
@@ -3485,45 +3487,36 @@ func (rt *Router) handleUISetToolAccountManualOnly(w http.ResponseWriter, r *htt
 		return
 	}
 	var body struct {
-		ManualOnly *bool `json:"manual_only"`
+		Position string `json:"position"`
 	}
 	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	if body.ManualOnly == nil {
-		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(apiv3.CodeInvalidField, "manual_only boolean is required.", "Send {\"manual_only\": true} or {\"manual_only\": false}."))
+	position, ok := domain.ParseAccountPosition(body.Position)
+	if !ok {
+		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(apiv3.CodeInvalidField, "position must be first, after or named.", "Send {\"position\": \"first\"}, {\"position\": \"after\"} or {\"position\": \"named\"}."))
 		return
 	}
 	if err := rt.requireDB(); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	var exists bool
-	_ = rt.deps.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM tool_accounts WHERE id = $1 AND owner_user_id = $2)`, accountID, actor.UserID).Scan(&exists)
-	if !exists {
+	done, err := rt.deps.DB.Exec(r.Context(), `
+		UPDATE tool_accounts
+		SET position = $3
+		WHERE owner_user_id = $2
+		  AND lower(provider) = (SELECT lower(provider) FROM tool_accounts WHERE id = $1 AND owner_user_id = $2)
+	`, accountID, actor.UserID, string(position))
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("set provider position: %w", err))
+		return
+	}
+	if done.RowsAffected() == 0 {
 		WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Tool account not found.", "Verify account_id."))
 		return
 	}
-	state := "excluded"
-	if *body.ManualOnly {
-		state = "confirmed"
-	}
-	by := actor.UserLogin
-	if by == "" {
-		by = "operator"
-	}
-	_, err = rt.deps.DB.Exec(r.Context(), `
-		INSERT INTO tool_account_choices (tool_account_id, kind, state, decided_at, decided_by)
-		VALUES ($1, 'manual_only', $2, $3, $4)
-		ON CONFLICT (tool_account_id, kind)
-		DO UPDATE SET state = EXCLUDED.state, decided_at = EXCLUDED.decided_at, decided_by = EXCLUDED.decided_by
-	`, accountID, state, rt.deps.Clock.Now().UTC(), by)
-	if err != nil {
-		WriteError(w, r, rt.deps.Logger, fmt.Errorf("set tool account manual_only: %w", err))
-		return
-	}
-	WriteJSON(w, http.StatusOK, map[string]any{"account_id": accountID, "manual_only": *body.ManualOnly})
+	WriteJSON(w, http.StatusOK, map[string]any{"account_id": accountID, "position": position})
 }
 
 // handleUISetToolAccountSuspended suspends or resumes the subscription of an account's

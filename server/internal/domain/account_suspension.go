@@ -7,7 +7,7 @@ import (
 )
 
 // Account suspension (#121): the human takes a provider's subscription out of play
-// until they resume it. Suspension is stronger than manual-only: the provider is never
+// until they resume it. Suspension is stronger than a position: the provider is never
 // chosen, neither by automatic arbitration (launch, handoff, failover) nor by an
 // explicit tool or model. Its open sessions are switched to another subscription as
 // messages reach them (#176), unless the suspension predates that rule.

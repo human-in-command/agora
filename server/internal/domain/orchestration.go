@@ -158,14 +158,6 @@ var (
 		MaxRank:      "max",
 	}
 
-	// DefaultBackupProviders are excluded from everyday arbitration outside the fast rank.
-	DefaultBackupProviders = map[string]bool{
-		"cursor":     true,
-		"openrouter": true,
-		"mistral":    true,
-		"openai":     true,
-	}
-
 	// NonZDRProviders do not guarantee Zero Data Retention.
 	NonZDRProviders = map[string]bool{
 		"openrouter": true,
@@ -237,7 +229,8 @@ type ToolAccount struct {
 	Type         string
 	Capabilities []byte
 	Key          string
-	ManualOnly   bool
+	// Position says when Agora takes the account on its own (account_position.go).
+	Position AccountPosition
 	// Suspended takes the account out of play until the human resumes it: never
 	// chosen by arbitration nor by an explicit tool or model (#121).
 	Suspended bool
@@ -421,8 +414,9 @@ type AvailableModel struct {
 
 // Arbiter holds configurable model arbitration policies.
 type Arbiter struct {
-	BackupProviders map[string]bool
-	ManualOnly      map[string]bool
+	// Positions says when each provider is taken (see ProviderPositions); one that is not
+	// there is taken first.
+	Positions map[string]AccountPosition
 	// Suspended lists providers whose every account is suspended: they are
 	// never candidates, whatever the rank.
 	Suspended     map[string]bool
@@ -438,18 +432,17 @@ type ArbitrationChoice struct {
 	Unavailable string
 }
 
-// NewDefaultArbiter returns an Arbiter configured with the standard backup providers.
+// NewDefaultArbiter returns an Arbiter that takes every provider first.
 func NewDefaultArbiter() Arbiter {
-	backup := make(map[string]bool, len(DefaultBackupProviders))
-	for k, v := range DefaultBackupProviders {
-		backup[k] = v
-	}
 	return Arbiter{
-		BackupProviders: backup,
-		ManualOnly:      map[string]bool{},
-		Suspended:       map[string]bool{},
-		RankTolerance:   0,
+		Positions: map[string]AccountPosition{},
+		Suspended: map[string]bool{},
 	}
+}
+
+// closed reports whether Agora never takes a provider on its own.
+func (a Arbiter) closed(provider string) bool {
+	return a.Suspended[provider] || a.Positions[provider] == PositionNamed
 }
 
 // ParseLevel converts a cognitive tier slug (fast, standard, advanced, expert,
@@ -1331,20 +1324,13 @@ func modelKey(m AvailableModel) string {
 }
 
 // Category returns the candidate models serving the requested rank.
-// Suspended and manual-only accounts are always excluded; backup accounts are excluded outside
-// the fast rank.
+// Suspended accounts, and those taken only when named, are excluded.
 func (a Arbiter) Category(models []AvailableModel, rank int, requiredCaps map[string]bool) []AvailableModel {
 	bottom := rank - a.RankTolerance
 	top := rank + a.RankTolerance
 	var out []AvailableModel
 	for _, m := range models {
-		if a.Suspended[m.Account] || a.ManualOnly[m.Account] {
-			continue
-		}
-		if rank != FastRank && a.BackupProviders[m.Account] {
-			continue
-		}
-		if m.Rank <= 0 {
+		if a.closed(m.Account) || m.Rank <= 0 {
 			continue
 		}
 		inRange := (m.Rank >= bottom && m.Rank <= top) || LevelOfRank(m.Rank) == rank
@@ -1354,17 +1340,16 @@ func (a Arbiter) Category(models []AvailableModel, rank int, requiredCaps map[st
 		if !hasAllCapabilities(m.Capabilities, requiredCaps) {
 			continue
 		}
-		if a.BackupProviders[m.Account] && m.Rank != FastRank {
-			continue
-		}
 		out = append(out, m)
 	}
 	return out
 }
 
 // Choose selects the best candidate model for the requested rank, ordering by:
-// unsaturated first, away from preventive threshold first, exact rank before
-// sub-level notch, lowest pressure, closest rank.
+// unsaturated first, position of the account, away from preventive threshold
+// first, exact rank before sub-level notch, lowest pressure, closest rank. An
+// account placed "after" so serves a level once the first ones are exhausted,
+// except at the max level, which never goes to another subscription on its own.
 func (a Arbiter) Choose(
 	models []AvailableModel,
 	accounts map[string]QuotaAccount,
@@ -1378,9 +1363,16 @@ func (a Arbiter) Choose(
 	}
 	sort.SliceStable(cat, func(i, j int) bool {
 		mi, mj := cat[i], cat[j]
+		position := a.ComparePositions(mi.Account, mj.Account)
+		if rank == MaxRank && position != 0 {
+			return position < 0
+		}
 		si, sj := boolToInt(a.isSaturatedModel(mi, accounts)), boolToInt(a.isSaturatedModel(mj, accounts))
 		if si != sj {
 			return si < sj
+		}
+		if position != 0 {
+			return position < 0
 		}
 		pi, pj := boolToInt(preventiveKeys[modelKey(mi)]), boolToInt(preventiveKeys[modelKey(mj)])
 		if pi != pj {
@@ -1418,7 +1410,7 @@ func (a Arbiter) Fallback(
 	}
 	var neighbors []AvailableModel
 	for _, m := range models {
-		if a.Suspended[m.Account] || a.ManualOnly[m.Account] || a.BackupProviders[m.Account] {
+		if a.closed(m.Account) {
 			continue
 		}
 		lvl := LevelOfRank(m.Rank)
@@ -1438,6 +1430,9 @@ func (a Arbiter) Fallback(
 		si, sj := boolToInt(a.isSaturatedModel(mi, accounts)), boolToInt(a.isSaturatedModel(mj, accounts))
 		if si != sj {
 			return si < sj
+		}
+		if position := a.ComparePositions(mi.Account, mj.Account); position != 0 {
+			return position < 0
 		}
 		pi, pj := boolToInt(preventiveKeys[modelKey(mi)]), boolToInt(preventiveKeys[modelKey(mj)])
 		if pi != pj {
@@ -1959,7 +1954,7 @@ func ApplyUserLevelOverrides(models []AvailableModel, overrides []UserLevelOverr
 // EvaluateLevelCandidates evaluates all catalog (and overridden) models for a
 // given cognitive tier rank, annotating each candidate with its eligibility,
 // winner status, and structured reason (best_quota, runner_up, saturated,
-// backup_provider, suspended, manual_only, disabled, zdr_excluded, out_of_catalog).
+// suspended, named, disabled, zdr_excluded, out_of_catalog).
 func (a Arbiter) EvaluateLevelCandidates(
 	catalog []AvailableModel,
 	overrides []UserLevelOverride,
@@ -2048,10 +2043,8 @@ func (a Arbiter) EvaluateLevelCandidates(
 			cand.Reason = "disabled"
 		case a.Suspended[m.Account]:
 			cand.Reason = "suspended"
-		case a.ManualOnly[m.Account]:
-			cand.Reason = "manual_only"
-		case rank != FastRank && a.BackupProviders[m.Account]:
-			cand.Reason = "backup_provider"
+		case a.Positions[m.Account] == PositionNamed:
+			cand.Reason = "named"
 		case zdrRequired && (!ProviderGuaranteesZDR(m.Account) || !ToolGuaranteesZDR(m.Tool)):
 			cand.Reason = "zdr_excluded"
 		case inCatalog != nil && !inCatalog(m.Tool, m.ID):

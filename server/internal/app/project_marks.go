@@ -72,7 +72,7 @@ func projectMarksOf(index *domain.ProjectIndex, in domain.SessionProjectInput) d
 }
 
 // clientPick asks for a model on a client project. ToolNamed says the tool was named, so
-// that a subscription reserved for manual use counts, and so does one out of credit.
+// that a subscription out of credit counts.
 type clientPick struct {
 	OwnerUserID   int64
 	Rank          int
@@ -91,10 +91,7 @@ func (s *OrchestrationService) pickForClient(ctx context.Context, p clientPick) 
 	}
 	usable := domain.WithoutSuspendedInstallations(p.Installations, board.toolAccounts)
 	board.models = domain.ModelsOffered(board.models, usable, true)
-	board.arb = board.arb.ForClientProject()
-	if p.ToolNamed {
-		board.arb.ManualOnly = map[string]bool{}
-	}
+	board.arb = board.arb.AnyPosition()
 	choice, reason := board.pick(p.Rank)
 	if choice == nil {
 		return nil, domain.NoModelForProject(p.Project, domain.LevelRoles[p.Rank])

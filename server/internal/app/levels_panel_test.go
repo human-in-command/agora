@@ -99,10 +99,8 @@ func TestLevelsPanelFallbackHasNoWinningCandidate(t *testing.T) {
 func TestLevelsPanelAccountsOrder(t *testing.T) {
 	now := time.Date(2026, 1, 8, 12, 0, 0, 0, time.UTC)
 	b := levelsPanelBoard(now, map[string]float64{"anthropic": 90, "google": 5, "zai": 30})
-	// A backup provider is never shown, nor an account without any measure.
-	b.toolAccounts = append(b.toolAccounts,
-		domain.ToolAccount{ID: 8, Provider: "openai"}, domain.ToolAccount{ID: 9, Provider: "unmeasured"})
-	b.quotasByProv["openai"] = []domain.QuotaWindow{levelsPanelWindow(8, "", "week", 1, now, time.Hour)}
+	// An account without any measure is never shown.
+	b.toolAccounts = append(b.toolAccounts, domain.ToolAccount{ID: 9, Provider: "unmeasured"})
 
 	got := b.panelAccounts(nil)
 	if len(got) != 3 {
@@ -118,6 +116,17 @@ func TestLevelsPanelAccountsOrder(t *testing.T) {
 	}
 	if last := got[2]; last.Provider != "anthropic" || last.Used == nil || *last.Used != 90 {
 		t.Fatalf("last account = %+v, want anthropic at 90", last)
+	}
+
+	// Used after the first ones: behind them, whatever its pressure.
+	b.arb.Positions = map[string]domain.AccountPosition{"google": domain.PositionAfter}
+	if last := b.panelAccounts(nil)[2]; last.Provider != "google" || last.Order != 3 {
+		t.Fatalf("last account = %+v, want google third", last)
+	}
+	// Used only when named: last, without a place.
+	b.arb.Positions = map[string]domain.AccountPosition{"google": domain.PositionNamed}
+	if last := b.panelAccounts(nil)[2]; last.Provider != "google" || last.State != "named" || last.Order != 0 {
+		t.Fatalf("named account = %+v, want google last without a place", last)
 	}
 
 	// Taken out of arbitration: last, without a place.

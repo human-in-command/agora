@@ -2,8 +2,8 @@
  * Agora v2 — the user's interface, subscriptions.js:
  * the "Subscriptions" screen: the tool accounts of the owner — a provider, a plan, an
  * identity (the same account on every machine, or local to one) — their plans as large
- * gauges (each window, its reset), the machines that consume them, the switch "Manual
- * only" (an account the automatic arbitration never picks) and the attachment of a local
+ * gauges (each window, its reset), the machines that consume them, their position
+ * (when the automatic arbitration picks them) and the attachment of a local
  * account to another one of the same provider. The quotas are read here, once; the
  * Machines screen only names the accounts of each machine.
  *
@@ -18,7 +18,7 @@ import { tp } from './i18n-pure.js';
 import { formatDecimal, formatPercent } from './formats-pure.js';
 import { GAUGE_THRESHOLD } from './participants.js';
 import { action } from './machines.js';
-import { accountManualOnlyToggle, accountMarkToggles, accountQuotaScopes, accountSuspendToggle, gaugeLevel, machineState, reliability,
+import { accountMarkToggles, accountPositions, accountQuotaScopes, accountSuspendToggle, gaugeLevel, machineState, reliability,
   subscriptionsSubtitle } from './machines-pure.js';
 import { refreshPlans } from './plans.js';
 import { missedTick } from './core-pure.js';
@@ -117,22 +117,25 @@ function attachment(c, all) {
   return blocks.length ? h('div', { class: 'cpt-attaches' }, blocks, msg) : null;
 }
 
-/** Toggle manual-only mode on an account card ("Manual only" / "Auto arbitration"). */
-function manualOnlyButton(c, msg) {
-  const m = accountManualOnlyToggle(c);
-  const b = h('button', {
-    class: m.cssClass,
-    type: 'button',
-    'aria-pressed': String(m.manualOnly),
-    'aria-label': m.ariaLabel,
-    title: m.tip,
-    text: m.label,
-  });
-  b.addEventListener('click', () => action([b], msg, async () => {
-    await api('POST', `/api/v3/ui/tool-accounts/${c.id}/manual-only`, { manual_only: m.next });
-    refreshPlans();
-  }, loadSubscriptions));
-  return b;
+/** When Agora takes the subscription on its own: first, after the others, when named. */
+function accountPosition(c, msg) {
+  return h('span', { class: 'cp-mark-group', role: 'group', 'aria-label': tp('machines.position_title') },
+    h('span', { class: 'cp-mark-name', text: tp('machines.position_title') }),
+    accountPositions(c).map((p) => {
+      const b = h('button', {
+        class: p.cssClass,
+        type: 'button',
+        'aria-pressed': String(p.on),
+        'aria-label': p.ariaLabel,
+        title: p.tip,
+        text: p.label,
+      });
+      b.addEventListener('click', () => action([b], msg, async () => {
+        await api('POST', `/api/v3/ui/tool-accounts/${c.id}/position`, p.body);
+        refreshPlans();
+      }, loadSubscriptions));
+      return b;
+    }));
 }
 
 /** Suspend or resume the account's provider ("Suspend Claude" / "Claude suspended"). */
@@ -153,7 +156,7 @@ function suspendButton(c, msg) {
   return b;
 }
 
-/** The owner's marks on an account: "ZDR yes / no", "supervised". */
+/** The owner's choices on an account: its position, "ZDR yes / no", "supervised". */
 function accountMarks(c, msg) {
   const marks = accountMarkToggles(c);
   const button = (m) => {
@@ -170,17 +173,18 @@ function accountMarks(c, msg) {
     return b;
   };
   return h('div', { class: 'cp-marks' },
+    accountPosition(c, msg),
     h('span', { class: 'cp-mark-group', role: 'group', 'aria-label': marks.zdrTip, title: marks.zdrTip },
       h('span', { class: 'cp-mark-name', text: 'ZDR' }), marks.zdr.map(button)),
     button(marks.supervised));
 }
 
 /**
- * The card of an account: provider, label, plan, identity, manual-only and suspend toggles, data marks,
+ * The card of an account: provider, label, plan, identity, suspend toggle, position, data marks,
  * windows as large gauges, machines consuming it, attachments.
  */
 function cardAccount(c, all) {
-  const manualMsg = h('div', { class: 'inv-msg', role: 'status' });
+  const choiceMsg = h('div', { class: 'inv-msg', role: 'status' });
   const nonOff = c.quotas.some((q) => !q.official);
   // A single "measured … ago" line per account (not one per quota window): the oldest
   // measure, and the machine that took it.
@@ -215,13 +219,12 @@ function cardAccount(c, all) {
         // The label itself says what it is (readable without hover, so also on mobile); the
         // detail stays in a tooltip.
         nonOff ? tag(tp('machines.unofficial_measure'), 'nonoff', tp('machines.unofficial_measure_tip')) : null,
-        manualOnlyButton(c, manualMsg),
-        suspendButton(c, manualMsg)),
+        suspendButton(c, choiceMsg)),
       marker ? h('span', { class: 'cp-age',
         title: tp('machines.quota_reliability_at', { fiabilite: reliability(marker.reliability), quand: when(marker.measured_at) }),
         text: `${marker.machine ? `${marker.machine} · ` : ''}${tp('machines.measured', { ago: ago(marker.measured_at) })}` }) : null),
-    accountMarks(c, manualMsg),
-    manualMsg,
+    accountMarks(c, choiceMsg),
+    choiceMsg,
     quotasView,
     !readable ? h('div', { class: 'agent-meta warn-line', text: tp('machines.quota_unreadable', {
       raison: (c.quota_readable && c.quota_readable.reason) || tp('machines.reason_unknown'),

@@ -62,7 +62,7 @@ func TestDataMarksMigration000038(t *testing.T) {
 	if err != nil || len(accounts) != 1 {
 		t.Fatalf("ListOwnerToolAccounts = (%v, %v), want one account", accounts, err)
 	}
-	if a := accounts[0]; !a.ManualOnly || a.ZDR != domain.ZDRMarkUnknown || a.Supervised {
+	if a := accounts[0]; a.Position != domain.PositionNamed || a.ZDR != domain.ZDRMarkUnknown || a.Supervised {
 		t.Fatalf("an account must keep its choices and get no mark, got %+v", a)
 	}
 	if index, err := repo.LoadMarkedProjects(ctx, userID); err != nil || index != nil {
@@ -80,7 +80,7 @@ func TestDataMarksMigration000038(t *testing.T) {
 	}
 	orch := postgres.NewOrchestrationRepo(pool)
 	if accounts, err = orch.ListToolAccountsByOwner(ctx, userID); err != nil || len(accounts) != 1 ||
-		accounts[0].ZDR != domain.ZDRMarkNo || !accounts[0].Supervised || !accounts[0].ManualOnly {
+		accounts[0].ZDR != domain.ZDRMarkNo || !accounts[0].Supervised || accounts[0].Position != domain.PositionNamed {
 		t.Fatalf("ListToolAccountsByOwner = (%+v, %v), want the marks", accounts, err)
 	}
 	index, err := orch.LoadMarkedProjects(ctx, userID)

@@ -41,10 +41,10 @@ test('bareSuspendedEntry: name only, suspended, for a suspended provider', () =>
   assert.equal(bareSuspendedEntry([{ provider: 'openai', quotas: [] }], 'Codex'), null);
 });
 
-test('orderProvidersByImportance places suspended providers last, after manual-only', () => {
+test('orderProvidersByImportance places suspended providers last, after those used only when named', () => {
   const ordered = orderProvidersByImportance([
     { provider: 'anthropic', name: 'Claude', suspended: true, tokens7d: 900_000 },
-    { provider: 'custom', name: 'Custom', manualOnly: true, tokens7d: 10 },
+    { provider: 'custom', name: 'Custom', named: true, tokens7d: 10 },
     { provider: 'openrouter', name: 'OpenRouter', backup: true, tokens7d: 50 },
     { provider: 'zai', name: 'GLM', tokens7d: 20 },
   ]);

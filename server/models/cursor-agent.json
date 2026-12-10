@@ -1,6 +1,7 @@
 {
   "provider": "cursor",
   "models": [
+    {"model": "claude-haiku-{version}-medium", "level": "fast"},
     {"model": "claude-sonnet-{version}-medium", "level": "standard"},
     {"model": "claude-opus-{version}-medium", "level": "advanced"},
     {"model": "claude-opus-{version}-high", "level": "expert"},

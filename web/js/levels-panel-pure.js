@@ -54,7 +54,7 @@ function levelLabel(level) {
 const FALLBACK_WHY = {
   suspended: 'levels.why_suspended',
   saturated: 'levels.why_saturated',
-  manual_only: 'levels.why_manual',
+  named: 'levels.why_named',
 };
 
 /** "fallback: Google suspended": why a level gives a model of another one. */
@@ -136,7 +136,7 @@ export function accountLines(view, names, nowMs) {
     order: a.order == null ? '–' : String(a.order),
     off: a.state !== 'active',
     state: a.state === 'suspended' ? tp('levels.suspended')
-      : a.state === 'manual_only' ? tp('levels.manual') : '',
+      : a.state === 'named' ? tp('levels.named') : '',
     pressure: a.pressure == null ? '—' : String(Math.round(a.pressure)),
     trend: trendText(a.trend_24h),
     used: a.used == null ? '—' : `${Math.round(a.used)} %`,
@@ -216,9 +216,8 @@ const REASON_KEY = {
   best_quota: 'levels.r_chosen',
   runner_up: 'levels.r_next',
   saturated: 'levels.r_saturated',
-  backup_provider: 'levels.r_backup',
   suspended: 'levels.r_suspended',
-  manual_only: 'levels.r_manual',
+  named: 'levels.r_named',
   disabled: 'levels.r_disabled',
   zdr_excluded: 'levels.r_zdr',
   out_of_catalog: 'levels.r_absent',

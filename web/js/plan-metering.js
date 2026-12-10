@@ -517,8 +517,8 @@ export function weeklyTokenTotal(tokens) {
 
 /**
  * Whether a provider's accounts are backup, free or trial tiers (placed after primary
- * subscriptions in the header ribbon). Uses the server's authoritative backup set when
- * available, falling back to account-level flags or free/trial plan names.
+ * subscriptions in the header ribbon): those the owner placed after the others, else by
+ * their free/trial plan names.
  */
 export function isBackupProvider(cs, backupProviders = null) {
   if (!Array.isArray(cs) || !cs.length) return false;
@@ -526,22 +526,21 @@ export function isBackupProvider(cs, backupProviders = null) {
   if (backupProviders && typeof backupProviders.has === 'function' && backupProviders.has(prov)) {
     return true;
   }
-  if (cs.some((c) => c && c.backup === true)) return true;
+  if (cs.some((c) => c && c.position === 'after')) return true;
   return cs.every((c) => c && BACKUP_PLAN_RE.test(String(c.plan || '').trim()));
 }
 
 /**
- * Whether a provider's accounts are marked manual-only by the owner (placed at the far
- * right of the header ribbon, after backup accounts, and excluded from automatic
- * arbitration).
+ * Whether the owner keeps a provider for when it is named (placed at the far right of the
+ * header ribbon, after backup accounts; never picked by automatic arbitration).
  */
-export function isManualOnlyProvider(cs, manualOnlyProviders = null) {
+export function isNamedProvider(cs, namedProviders = null) {
   if (!Array.isArray(cs) || !cs.length) return false;
   const prov = cs[0].provider;
-  if (manualOnlyProviders && typeof manualOnlyProviders.has === 'function' && manualOnlyProviders.has(prov)) {
+  if (namedProviders && typeof namedProviders.has === 'function' && namedProviders.has(prov)) {
     return true;
   }
-  return cs.some((c) => c && c.manual_only === true);
+  return cs.some((c) => c && c.position === 'named');
 }
 
 /**
@@ -673,14 +672,14 @@ export function mostCriticalQuota(shown, nowMs = null, stale = false) {
 
 function importanceGroup(entry) {
   if (entry && entry.suspended) return 3;
-  if (entry && entry.manualOnly) return 2;
+  if (entry && entry.named) return 2;
   if (entry && entry.backup) return 1;
   return 0;
 }
 
 /**
  * Orders providers by importance rather than urgency:
- * 1. Primary subscriptions first, backup/free/trial accounts next, manual-only accounts, then
+ * 1. Primary subscriptions first, backup/free/trial accounts next, accounts used only when named, then
  *    suspended accounts last;
  * 2. Within each group, highest 7-day token usage first (the plans carrying the work);
  * 3. Tie-breakers: highest utilization when no usage is tracked, then alphabetical name.

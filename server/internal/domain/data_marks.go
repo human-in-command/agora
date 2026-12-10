@@ -373,9 +373,9 @@ func ModelsOffered(base []AvailableModel, insts []Installation, zdrOnly bool) []
 	return out
 }
 
-// ForClientProject lifts the rule that keeps backup providers for the fast level: on a
-// client project the owner's ZDR mark is what selects a subscription.
-func (a Arbiter) ForClientProject() Arbiter {
-	a.BackupProviders = map[string]bool{}
+// AnyPosition lifts the positions: for a client project, where the owner's ZDR mark is what
+// selects a subscription, and for a tool that was named.
+func (a Arbiter) AnyPosition() Arbiter {
+	a.Positions = map[string]AccountPosition{}
 	return a
 }

@@ -97,13 +97,12 @@ func (f *LevelFallback) Line() string {
 }
 
 var unavailableReasonWords = map[string]string{
-	"saturated":       "subscription saturated",
-	"backup_provider": "backup provider",
-	"suspended":       "subscription suspended",
-	"manual_only":     "subscription reserved for manual use",
-	"disabled":        "disabled in the level settings",
-	"zdr_excluded":    "no zero data retention",
-	"out_of_catalog":  "not offered on this machine",
+	"saturated":      "subscription saturated",
+	"suspended":      "subscription suspended",
+	"named":          "subscription used only when named",
+	"disabled":       "disabled in the level settings",
+	"zdr_excluded":   "no zero data retention",
+	"out_of_catalog": "not offered on this machine",
 }
 
 // LevelUnavailableReason says why none of the candidates of a level was taken.

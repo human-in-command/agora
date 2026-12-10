@@ -264,7 +264,6 @@ type ToolAccountView struct {
 	Installations  []domain.Installation
 	Pressure       float64
 	Saturated      bool
-	Backup         bool
 	ActiveSessions int
 	IdleSessions   int
 	Scopes         map[string]ScopePressureView
@@ -3050,12 +3049,10 @@ func (s *OrchestrationService) GetUIModelSelection(ctx context.Context, actor do
 	quotaAccounts := make(map[string]domain.QuotaAccount, len(accounts))
 	quotasByProv := make(map[string][]domain.QuotaWindow)
 	arb := domain.NewDefaultArbiter()
+	arb.Positions = domain.ProviderPositions(accounts)
 	accViews := make([]ToolAccountView, 0, len(accounts))
 
 	for _, acc := range accounts {
-		if acc.ManualOnly {
-			arb.ManualOnly[acc.Provider] = true
-		}
 		quotasByProv[acc.Provider] = append(quotasByProv[acc.Provider], quotasByAcc[acc.ID]...)
 		qa := buildScopedAccount(acc.Provider, quotasByAcc[acc.ID])
 		scopesView := make(map[string]ScopePressureView, len(qa.Scopes))
@@ -3075,7 +3072,6 @@ func (s *OrchestrationService) GetUIModelSelection(ctx context.Context, actor do
 			Installations:  instByAcc[acc.ID],
 			Pressure:       math.Round(qa.Pressure()*10) / 10,
 			Saturated:      qa.IsSaturated(),
-			Backup:         arb.BackupProviders[acc.Provider],
 			ActiveSessions: activeByProv[acc.Provider],
 			IdleSessions:   idleByProv[acc.Provider],
 			Scopes:         scopesView,
@@ -3302,14 +3298,12 @@ func (s *OrchestrationService) loadArbitrationBoard(ctx context.Context, ownerUs
 	b.accounts = make(map[string]domain.QuotaAccount, len(accounts))
 	b.quotasByProv = make(map[string][]domain.QuotaWindow)
 	for _, acc := range accounts {
-		if acc.ManualOnly {
-			b.arb.ManualOnly[acc.Provider] = true
-		}
 		b.quotasByProv[acc.Provider] = append(b.quotasByProv[acc.Provider], quotasByAcc[acc.ID]...)
 	}
 	for prov, wins := range b.quotasByProv {
 		b.accounts[prov] = buildQuotaAccount(prov, wins, b.now)
 	}
+	b.arb.Positions = domain.ProviderPositions(accounts)
 	b.arb.Suspended = domain.SuspendedProviders(accounts)
 	b.catalog = domain.ModelsFor(installations)
 	installations = domain.WithoutSuspendedInstallations(installations, accounts)
@@ -3366,10 +3360,8 @@ func (s *OrchestrationService) arbitrateForTool(ctx context.Context, ownerUserID
 		return nil, err
 	}
 	usable := domain.WithoutSuspendedInstallations(toolInsts, board.toolAccounts)
-	// The tool was named: a backup provider (Cursor) and a subscription kept for manual use
-	// count, as for a client project.
-	board.arb = board.arb.ForClientProject()
-	board.arb.ManualOnly = map[string]bool{}
+	// The tool was named: its subscription counts whatever its position.
+	board.arb = board.arb.AnyPosition()
 	board.models = domain.ModelsOffered(board.models, usable, zdrRequired)
 	if rank < domain.MaxRank {
 		kept := board.models[:0:0]

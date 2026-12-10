@@ -833,13 +833,10 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 	// Map quotas by provider.
 	accountByID := make(map[int64]domain.ToolAccount, len(accounts))
 	accountByProv := make(map[string]domain.ToolAccount, len(accounts))
-	manualOnly := make(map[string]bool)
+	positions := domain.ProviderPositions(accounts)
 	for _, acc := range accounts {
 		accountByID[acc.ID] = acc
 		accountByProv[acc.Provider] = acc
-		if acc.ManualOnly {
-			manualOnly[acc.Provider] = true
-		}
 	}
 	quotasByProv := make(map[string][]domain.QuotaWindow)
 	for _, qw := range quotas {
@@ -919,9 +916,9 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 				slog.String("error", c.projectErr.Error()),
 			)
 		}
-		// A subscription kept for manual use or for backup says nothing when it runs out,
-		// unless a client project has no other one.
-		if c.suspendedAt == nil && !c.project.ClientZDR && (manualOnly[prov] || domain.DefaultBackupProviders[prov]) {
+		// A subscription used only when named says nothing when it runs out, unless a
+		// client project has no other one.
+		if c.suspendedAt == nil && !c.project.ClientZDR && positions[prov] == domain.PositionNamed {
 			continue
 		}
 		blocked = append(blocked, c)
@@ -951,7 +948,7 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 
 	quotaAccounts := buildQuotaAccountsMap(accountByProv, quotasByProv, activeByProv, idleByProv, now)
 	arbiter := domain.NewDefaultArbiter()
-	arbiter.ManualOnly = manualOnly
+	arbiter.Positions = positions
 	arbiter.Suspended = domain.SuspendedProviders(accounts)
 	// A suspended account is never a failover target.
 	targetInstallations := domain.WithoutSuspendedInstallations(installations, accounts)
@@ -1009,7 +1006,7 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 			if c.project.ClientZDR {
 				// The owner's marks replace the ZDR requirement of the repository.
 				zdrRequired = false
-				sessArbiter = arbiter.ForClientProject()
+				sessArbiter = arbiter.AnyPosition()
 				sessCatalog = domain.ModelsOffered(sessCatalog, onMachine, true)
 			}
 			targetInst, target = pickFailoverTarget(
