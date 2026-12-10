@@ -4,12 +4,12 @@
  * At the top, the "To decide on my machines" banner: what awaits the user's decision on the
  * machines they own, one click per line (an enrollment is examined in place). Then one
  * compact line per machine (system, connector, "N to decide", counts; "Reconnect" on one
- * that no longer answers: machine-reconnect.js) that unfolds into
+ * that no longer answers: machine-connect.js) that unfolds into
  * four tabs: Sessions (grouped per project; a link to Sessions, filtered on the machine),
  * Projects (to approve, active, others, ignored), Tools (and the accounts it consumes), and
  * Settings (roots and "Trust new projects", technical capabilities, team, and the
  * administration drawn by admin.js: token, identities, "Revoke…", "Remove…", "Merge…"). At
- * the top of the screen, "Install this machine", and for the platform admin the enrollment
+ * the top of the screen, "Connect a machine", and for the platform admin the enrollment
  * guide and last decisions; at the foot, the machines at rest and the removed ones.
  *
  * The user confirms or excludes in one click each detected tool, root and account. A
@@ -24,9 +24,9 @@
 import { $, ago, api, clear, errorBox, ORDER_STATE, SESSION_STATE, sessionState, h,
   svgIcon, tag, toolName, when } from './core.js';
 import { isPlatformAdmin, setBadge, stamp } from './state.js';
-import { enrollCard, enrollDesk, freshAnnouncement, installControl, installPanel, machineAdmin, readAdminMachines,
+import { enrollCard, enrollDesk, freshAnnouncement, machineAdmin, readAdminMachines,
   readEnrollments, removedBlock } from './admin.js';
-import { reconnectButton, reconnectPanel } from './machine-reconnect.js';
+import { connectButton, connectPanel, reconnectButton, reconnectPanel } from './machine-connect.js';
 import { tn, tp } from './i18n-pure.js';
 import { formatDecimal, formatPercent } from './formats-pure.js';
 import { contextLabels, contextMode, contextTagLabel } from './context-filter-pure.js';
@@ -863,11 +863,16 @@ function machineCard(machine, osIcon, system, extra, counts, open, body, panel =
     bodyEl);
 }
 
-// What "Reconnect" needs of the screen: drawing it again as read, and rereading it.
-const RECONNECT_VIEW = {
+// What connecting a machine needs of the screen: drawing it again as read, rereading it, and
+// the machines it read.
+const CONNECT_VIEW = {
   redraw: () => { if (lastLoaded) renderMachineScreen($('#view-postes'), lastLoaded, true); },
   reload: () => loadMachineScreen(),
+  machines: () => (lastLoaded && lastLoaded.data.machines) || [],
 };
+
+// The tools a machine has, those set aside or missing left out (`machineTools`).
+const toolCount = (tools) => tools.filter((o) => o.etat !== 'excluded' && o.etat !== 'absent').length;
 
 function cardMachine(p, accountsById, libs, availabilities, claimed, token, tokens, pendingN, open) {
   const accounts = (p.tool_accounts || []).map((id) => accountsById.get(id)).filter(Boolean);
@@ -875,7 +880,7 @@ function cardMachine(p, accountsById, libs, availabilities, claimed, token, toke
   const deprecated = new Set(toolsAll.filter((o) => o.deprecie).map((o) => o.outil));
   const states = p.sessions.map(sessionState);
   const n = machineCounters(p, states);
-  const nTools = toolsAll.filter((o) => o.etat !== 'excluded' && o.etat !== 'absent').length;
+  const nTools = toolCount(toolsAll);
   const counts = h('div', { class: 'mc-counts' },
     h('span', null, tp('machines.tools'), ' ', h('b', { text: String(nTools) })),
     h('span', null, tp('machines.repos'), ' ', h('b', { text: String(n.repos.n) })),
@@ -892,7 +897,7 @@ function cardMachine(p, accountsById, libs, availabilities, claimed, token, toke
     pendingN ? h('button', { class: 'mc-decide', type: 'button', text: tp('machines.n_to_decide', { n: pendingN }),
       'aria-label': tp('machines.n_to_decide_aria', { n: pendingN, machine: p.machine }), onclick: goToBanner }) : null,
     tagConnector(p),
-    reconnectButton(p, RECONNECT_VIEW),
+    reconnectButton(p, CONNECT_VIEW),
   ];
   return machineCard(p.machine, p.system && p.system.os === 'linux' ? 'terminal' : 'ecran', lineSystem(p.system),
     extra, counts, open, () => machineTabs(p.machine, [
@@ -901,7 +906,7 @@ function cardMachine(p, accountsById, libs, availabilities, claimed, token, toke
       { key: 'tools', label: tp('machines.tools'), n: nTools, body: toolsTab(p, toolsAll, accounts) },
       { key: 'settings', label: tp('machines.settings'), n: null,
         body: settingsTab(p, libs, deprecated, availabilities, token, tokens) },
-    ]), reconnectPanel(p, RECONNECT_VIEW));
+    ]), reconnectPanel(p, CONNECT_VIEW));
 }
 
 /**
@@ -1021,12 +1026,12 @@ function renderMachineScreen(el, loaded, rendered) {
         h('p', { text: subtitle })),
       h('div', { class: 'machines-head' },
         h('span', { class: 'machines-update', text: stamp() }),
-        installControl(loadMachineScreen))),
+        connectButton(CONNECT_VIEW))),
+    connectPanel(CONNECT_VIEW, (p) => toolCount(machineTools(p))),
     pendingBanner(pending, enrollments, claimed),
     // The pending codes are examined from the banner; the desk keeps its guide and the last
     // decisions.
     enrollments ? enrollDesk({ pending: { items: [] }, recent: enrollments.recent }, loadMachineScreen) : null,
-    installPanel(loadMachineScreen),
     announcement ? h('div', { class: 'ok-line mannouncement', role: 'status', text: announcement }) : null,
     cards.length ? h('div', { class: 'machines-cards' }, cards.map((card) => (card.host
       ? cardMachine(card.host, accountsById, libs, availabilities, claimed, card.token, tokensList,

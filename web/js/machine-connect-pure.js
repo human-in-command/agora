@@ -1,9 +1,10 @@
 /*
- * Agora v2 — the user's interface, machine-reconnect-pure.js:
- * what "Reconnect" needs to know on the card of a machine that no longer answers: whether
- * the card offers it, which system the gesture is for, the file a Windows machine opens.
+ * Agora v2 — the user's interface, machine-connect-pure.js:
+ * what the gesture that connects a machine needs to know: whether a card offers
+ * "Reconnect", which system the gesture is for, the file a Windows machine opens, which
+ * machine just arrived.
  *
- * Pure logic (neither DOM nor network): unit tests in tests/front/machine-reconnect.test.mjs.
+ * Pure logic (neither DOM nor network): unit tests in tests/front/machine-connect.test.mjs.
  */
 
 import { isMine, machineHealth } from './machines-view-pure.js';
@@ -45,4 +46,29 @@ export function windowsFile(machine, line) {
       `powershell -NoProfile -ExecutionPolicy Bypass -Command "${l}"`,
       'if errorlevel 1 pause', ''].join('\r\n'),
   };
+}
+
+/**
+ * The system this browser runs on: 'windows', 'macos', 'linux', 'phone' (a tablet too: no
+ * agent runs there), or null when it does not say. `nav`: the browser's `navigator`.
+ */
+export function browserSystem(nav) {
+  const ua = String((nav && nav.userAgent) || '');
+  if (/Android|iPhone|iPad|Mobile/i.test(ua)) return 'phone';
+  // An iPad says it is a Mac; a Mac has no touch screen.
+  if (/Macintosh/i.test(ua)) return nav.maxTouchPoints > 1 ? 'phone' : 'macos';
+  if (/Windows/i.test(ua)) return 'windows';
+  return /Linux|X11/i.test(ua) ? 'linux' : null;
+}
+
+const answers = (p) => isMine(p) && (p.kind || 'machine') === 'machine' && machineHealth(p) === 'live';
+
+/** The names of the machines of the caller that answer. */
+export function answering(machines) {
+  return (machines || []).filter(answers).map((p) => p.machine);
+}
+
+/** The machine that answers and did not in `before` (`answering`); null: none yet. */
+export function newcomer(machines, before) {
+  return (machines || []).find((p) => answers(p) && !before.includes(p.machine)) || null;
 }
