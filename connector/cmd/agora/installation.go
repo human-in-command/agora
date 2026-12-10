@@ -32,8 +32,8 @@ Installs Agora on this machine. The simplest way: in Agora, menu, Machines
 view, "Connect a machine", then paste the line it gives:
 curl -fsS https://agora.example.com/api/v3/installer | sh -s -- K7QM-2XPA
 
-1. Detection: tools (Claude Code, ZCode), repository folders, and the former
-Agora installation if any is left (agora-hook hooks, agora-relay relay, ~/.local/share/agora,
+1. Detection: tools (Claude Code, ZCode), repository folders, and
+the former Agora installation if any is left (agora-hook hooks, agora-relay relay, ~/.local/share/agora,
 ~/.config/agora/token* tokens, the ~/.claude/skills/agora skill that
 describes the v1 API) — everything pre-ticked, except the former
 installation: tick what must be removed (a token still valid is
