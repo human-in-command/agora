@@ -551,8 +551,8 @@ func TestWorkerServiceIntegration(t *testing.T) {
 		relieved, over := seedSession(fx.agentID, "wk002", true), seedSession(fx.agentID, "wk003", true)
 		successor := seedSession(otherAgentID, "wk004", false)
 		if _, err := pool.Exec(ctx, `
-			INSERT INTO handoffs (session_id, agent_id, state, requester_kind, requester_handle, successor_session_id, done_at)
-			VALUES ($1, $2, 'done', 'operator', 'Agora', $3, $4)
+			INSERT INTO handoffs (session_id, agent_id, state, requester_kind, requester_handle, successor_session_id, handoff_note, done_at)
+			VALUES ($1, $2, 'done', 'operator', 'Agora', $3, 'Work to carry on.', $4)
 		`, relieved, fx.agentID, successor, baseNow.Add(-time.Hour)); err != nil {
 			t.Fatalf("seed handoff: %v", err)
 		}
