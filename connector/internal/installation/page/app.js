@@ -14,7 +14,7 @@
   // The naming rule, said at the field (the server's RE_MACHINE).
   const RE_MACHINE = /^(?!agora$)[a-z0-9][a-z0-9-]{0,62}$/;  // "agora" is reserved
   const REGLE_NOM = 'Lowercase letters, digits and hyphens, at most 63 characters, no leading hyphen, other than "agora".';
-  let detection = null, fin = 0, envoye = false, dernierSigne = 0;
+  let detection = null, fin = 0, envoye = false, ensuite = '';
   let verif = null, verifTimer = null, verifSeq = 0;
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, texte) => { const e = document.createElement(tag); if (cls) e.className = cls; if (texte !== undefined) e.textContent = texte; return e; };
@@ -71,9 +71,7 @@
   }
 
   /** The name checked while typing: the rule first (local), then Agora
-   *  (free, already enrolled, reinstalled by this code). Already enrolled:
-   *  the choice "Remplacer la machine X", then validated in Agora by the
-   *  administrator. */
+   *  (free, already enrolled, reinstalled by this code). */
   function nomChange(initial) {
     const nom = $('nom').value.trim();
     const st = $('nom-etat');
@@ -103,30 +101,13 @@
   function montrerVerif(v) {
     const st = $('nom-etat'); st.textContent = '';
     st.className = 'nom-etat ' + ({ libre: 'ok', existe: 'warn', liee: 'warn' }[v.etat] || 'faint');
-    if (v.etat === 'existe') {
-      st.appendChild(el('div', '', v.message + '.'));
-      const l = el('label', 'ligne remplacer');
-      const c = el('input'); c.type = 'checkbox'; c.id = 'remplacer';
-      const t = el('span');
-      t.appendChild(el('span', 'lib', 'Replace machine ' + v.machine + ' (its token will be revoked)'));
-      t.appendChild(el('span', 'det', 'Replacement is confirmed in Agora: a short code will appear here to approve in the Enrollments view. Otherwise, pick another name.'));
-      l.appendChild(c); l.appendChild(t);
-      st.appendChild(l);
-      return;
-    }
     if (v.message) st.appendChild(el('div', '', v.message));
   }
 
   function compte() {
     const r = Math.max(0, Math.round((fin - Date.now()) / 1000));
+    if (!r && !envoye) { $('valider').disabled = true; msg('This page has closed: ' + ensuite + '.', true); }
     $('reste').textContent = envoye ? '' : Math.floor(r / 60) + ' min ' + String(r % 60).padStart(2, '0') + ' left';
-  }
-
-  function signe() {
-    const t = Date.now();
-    if (envoye || t - dernierSigne < 20000) return;
-    dernierSigne = t;
-    fetch('/api/signe', { method: 'POST' }).then((r) => r.text()).catch(() => {});
   }
 
   async function suivre() {
@@ -167,15 +148,14 @@
     const decoches = boites.filter((c) => !c.checked && c.dataset.defaut === '1').map((c) => c.dataset.id);
     const coches = boites.filter((c) => c.checked && c.dataset.defaut === '0').map((c) => c.dataset.id);
     const nom = $('nom') ? $('nom').value.trim() : '';
-    const remplacer = !!($('remplacer') && $('remplacer').checked && verif && verif.etat === 'existe' && verif.machine === nom);
     if ($('nom') && !RE_MACHINE.test(nom)) { msg('Invalid name: ' + REGLE_NOM, true); return; }
     $('valider').disabled = true;
     msg('Confirming…');
     let r;
     try {
-      r = await fetch('/api/valider', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ machine: nom, decoches, coches, remplacer }) });
+      r = await fetch('/api/valider', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ machine: nom, decoches, coches }) });
     } catch (e) {
-      msg('The local page is no longer responding: re-run agora install.', true);
+      msg('This page has closed: ' + ensuite + '.', true);
       return;
     }
     if (r.status !== 202) {
@@ -200,11 +180,11 @@
     const j = await r.json();
     detection = j.detection;
     fin = Date.now() + j.reste_s * 1000;
+    ensuite = j.ensuite;
     afficher();
     compte();
     setInterval(compte, 1000);
     $('valider').addEventListener('click', valider);
-    for (const ev of ['click', 'keydown', 'scroll', 'pointermove', 'change']) document.addEventListener(ev, signe, { passive: true });
   }
   demarrer();
 })();

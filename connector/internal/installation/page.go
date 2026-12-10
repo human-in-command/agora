@@ -6,7 +6,7 @@ package installation
 // Security:
 //   - the code in the URL (128 bits, crypto/rand) is used ONCE: it is exchanged for an HttpOnly, SameSite=Strict cookie, whose name carries the port; any request without this cookie returns 403;
 //   - the Host header must be exactly 127.0.0.1:<port> (DNS rebinding), and Origin identical on each POST (CSRF);
-//   - 15 min at most, 2 min without user activity; stops as soon as the application of the choices is finished and its summary served;
+//   - open as long as an installation code lives, no longer; stops as soon as the application of the choices is finished and its summary served;
 //   - no secret in the page: neither token, nor Agora installation code, nor account key (accounts: label and masked identifier).
 
 import (
@@ -34,11 +34,9 @@ import (
 //go:embed page/index.html page/style.css page/app.js
 var pageFiles embed.FS
 
-// Durations of the page.
-const (
-	PageDuration   = 15 * time.Minute
-	PageInactivity = 2 * time.Minute
-)
+// PageDuration: the page stays open as long as an installation code lives
+// (10 min on the server), whatever the user does in the meantime.
+const PageDuration = 10 * time.Minute
 
 // envDuration: a duration shortened by the environment (trials; `brut` comes
 // from `config.Read()`, with no `os.Getenv` here), never lengthened beyond
@@ -57,8 +55,7 @@ type Outcome int
 
 const (
 	OutcomeValidated Outcome = iota // validated, choices applied (see the progress)
-	OutcomeExpired                  // 15 min passed without validation
-	OutcomeInactive                 // 2 min without activity
+	OutcomeExpired                  // PageDuration passed without validation
 	OutcomeError                    // the local server could not run
 )
 
@@ -67,10 +64,11 @@ type Page struct {
 	Detection *Detection
 	// Apply: called once, at validation, in its goroutine; it fills the
 	// progress and finishes it.
-	Apply      func(Decisions, *Progress)
-	Progress   *Progress
-	Duration   time.Duration
-	Inactivity time.Duration
+	Apply    func(Decisions, *Progress)
+	Progress *Progress
+	Duration time.Duration
+	// Again: what to do once the page is closed.
+	Again string
 
 	mu         sync.Mutex
 	code       string
@@ -114,9 +112,6 @@ func (p *Page) Listen() (net.Listener, string, error) {
 	if p.Duration == 0 {
 		p.Duration = envDuration(config.Read().PageDurationS, PageDuration)
 	}
-	if p.Inactivity == 0 {
-		p.Inactivity = envDuration(config.Read().PageIdleS, PageInactivity)
-	}
 	if p.Progress == nil {
 		p.Progress = &Progress{}
 	}
@@ -124,8 +119,7 @@ func (p *Page) Listen() (net.Listener, string, error) {
 	return l, p.origin + "/?c=" + p.code, nil
 }
 
-// Serve: serves until the end (validated and summary served, expired,
-// inactive).
+// Serve: serves until the end (validated and summary served, or expired).
 func (p *Page) Serve(l net.Listener) Outcome {
 	p.mu.Lock()
 	p.start, p.activity = time.Now(), time.Now()
@@ -171,9 +165,6 @@ func (p *Page) watchOver() {
 		case time.Since(start) > p.Duration:
 			p.finish(OutcomeExpired)
 			return
-		case time.Since(act) > p.Inactivity:
-			p.finish(OutcomeInactive)
-			return
 		}
 	}
 }
@@ -208,7 +199,7 @@ func (p *Page) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		p.mu.Unlock()
 		if !ok {
-			refuse(w, http.StatusForbidden, "code refused (single-use): rerun agora install")
+			refuse(w, http.StatusForbidden, "this page only opens once: "+p.Again)
 			return
 		}
 		http.SetCookie(w, &http.Cookie{Name: p.cookie, Value: p.token, Path: "/", HttpOnly: true,
@@ -229,7 +220,7 @@ func (p *Page) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		p.static(w, r.URL.Path)
 	case r.Method == http.MethodGet && r.URL.Path == "/api/detection":
 		p.json(w, http.StatusOK, map[string]any{"detection": p.Detection,
-			"reste_s": int(time.Until(p.start.Add(p.Duration)).Seconds()), "inactivite_s": int(p.Inactivity.Seconds())})
+			"reste_s": int(time.Until(p.start.Add(p.Duration)).Seconds()), "ensuite": p.Again})
 	case r.Method == http.MethodGet && r.URL.Path == "/api/avancement":
 		v := p.Progress.View()
 		if v.Finished {
@@ -239,11 +230,8 @@ func (p *Page) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		p.json(w, http.StatusOK, v)
 	case r.Method == http.MethodGet && r.URL.Path == "/api/verifier-nom":
-		// The name said free, existing ("Remplacer la machine X") or linked,
-		// before validation.
+		// The name said free, existing or linked, before validation.
 		p.checkName(w, r.URL.Query().Get("machine"))
-	case r.Method == http.MethodPost && r.URL.Path == "/api/signe":
-		p.json(w, http.StatusOK, map[string]bool{"ok": true})
 	case r.Method == http.MethodPost && r.URL.Path == "/api/valider":
 		p.validate(w, r)
 	default:
@@ -280,7 +268,6 @@ type validation struct {
 	// Checked: the elements unticked by default that the user ticks (the old
 	// installation).
 	Checked []string `json:"coches"`
-	Replace bool     `json:"remplacer"`
 }
 
 func (p *Page) checkName(w http.ResponseWriter, name string) {
@@ -318,7 +305,11 @@ func (p *Page) validate(w http.ResponseWriter, r *http.Request) {
 		p.json(w, http.StatusUnprocessableEntity, map[string]string{"erreur": err.Error()})
 		return
 	}
-	dc.Replace = v.Replace && !p.Detection.Enrolled
+	// Asked again now: the page stays open, so another name can be typed.
+	if p.Detection.nameTaken(name) {
+		p.json(w, http.StatusConflict, map[string]string{"erreur": NameTaken(name)})
+		return
+	}
 	p.mu.Lock()
 	already := p.validated
 	p.validated = true

@@ -62,16 +62,15 @@ func (in *installation) applySteps(d *Detection, dc Decisions, av *Progress) int
 		var tok, name, pubKey string
 		var err error
 		switch {
-		case dc.Replace:
-			// Replacing an existing machine is validated in Agora, by the
-			// administrator: a short code, approved with "Replace machine X"
-			// (its token is then revoked).
-			av.Row(fmt.Sprintf("Replace machine %s: confirm in Agora (Enrollments view, \"Replace machine %s\"). Its current token will be revoked when the new one is issued.", dc.MachineName, dc.MachineName))
-			tok, name, pubKey, err = EnrollShortCode(in.url, dc.MachineName, in.account(), av.Row)
 		case in.o.Code != "":
 			tok, name, pubKey, err = ExchangeCode(in.url, in.o.Code, dc.MachineName)
-			if r := (enrollmentRefusal{}); errors.As(err, &r) && r.ErrorName == "machine_exists" {
-				err = fmt.Errorf("%v\n%s already exists: re-run agora install and choose \"Replace machine %s\" (confirmed in Agora), or another name", err, dc.MachineName, dc.MachineName)
+			if r := (enrollmentRefusal{}); errors.As(err, &r) {
+				switch r.ErrorName {
+				case "machine_exists":
+					err = errors.New(NameTaken(dc.MachineName))
+				case "code_expired":
+					err = errors.New("the installation code has expired: " + in.startAgain())
+				}
 			}
 		default:
 			tok, name, pubKey, err = EnrollShortCode(in.url, dc.MachineName, in.account(), av.Row)

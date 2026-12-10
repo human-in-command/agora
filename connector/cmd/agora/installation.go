@@ -43,8 +43,8 @@ machines, are no longer kept: nothing reads them any more, the cleanup
 does not offer them).
 2. Confirmation on a local page (or in text: without a display, over SSH,
 --text). The machine's name is checked before the validation; if it
-already exists: another name, or "Replace machine X (its token will be
-revoked)", approved afterwards in Agora (Enrollments view).
+already exists: "Reconnect" on that machine's card, Machines view, or
+another name.
 3. Enrollment, choices sent up to Agora, hooks, link, service; no skill is
 set (the welcome sheet of each session refers to agora help), and the
 minimal agora skill of a previous installation is removed if it was not

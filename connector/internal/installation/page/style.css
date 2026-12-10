@@ -65,8 +65,6 @@ button.valider:disabled { opacity: .45; cursor: default; }
 .nom-etat.ok { color: var(--live); }
 .nom-etat.warn { color: var(--warn); }
 .nom-etat.err { color: var(--bad); }
-.nom-etat .remplacer { color: var(--text); margin-top: 6px; border: 1px solid var(--line); background: var(--panel-2); }
-.nom-etat .remplacer .det { font-family: var(--sans); word-break: normal; }
 @media (max-width: 480px) {
   #etapes pre { margin-left: 0; overflow-wrap: anywhere; }
 }

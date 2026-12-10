@@ -1,6 +1,8 @@
 package installation
 
 import (
+	"io"
+	"net/http"
 	"strings"
 	"testing"
 )
@@ -15,7 +17,7 @@ func TestReadVerification(t *testing.T) {
 		pattern      string
 	}{
 		{200, map[string]any{"machine": "nomade", "etat": "libre"}, NameFree, "available"},
-		{200, map[string]any{"machine": "p52", "etat": "existe"}, NameExists, "p52 is already enrolled"},
+		{200, map[string]any{"machine": "p52", "etat": "existe"}, NameExists, "p52 already exists"},
 		{200, map[string]any{"machine": "p52", "etat": "liee", "liee": "p52"}, NameBound, "reinstalls p52"},
 		{400, map[string]any{"error": "code_expire", "why": "Ce code d'installation a expiré (10 min)."}, NameUnverifiable, "expiré"},
 		{400, map[string]any{"error": "code_mal_forme", "why": "Code mal formé : caractère « ~ »."}, NameUnverifiable, "« ~ »"},
@@ -30,29 +32,35 @@ func TestReadVerification(t *testing.T) {
 	}
 }
 
+// A name taken: the list says the two ways out, and no other.
 func TestListWithExistingMachine(t *testing.T) {
-	d := &Detection{MachineName: "p52", Verification: &NameCheck{Machine: "p52", State: NameExists,
-		Message: "p52 est déjà enrôlée sur Agora, avec un jeton actif"}}
-	dc := DefaultDecisions(d)
-	l := List(d, dc)
-	if !strings.Contains(l, "\"replace\"") || !strings.Contains(l, "Replace machine p52 (its token will be revoked") {
-		t.Fatalf("le choix de remplacer est offert :\n%s", l)
+	d := &Detection{MachineName: "p52", Verification: &NameCheck{Machine: "p52", State: NameExists, Message: NameTaken("p52")}}
+	l := List(d, DefaultDecisions(d))
+	if !strings.Contains(l, "\"Reconnect\"") || !strings.Contains(l, "name <other>") {
+		t.Fatalf("the two ways out:\n%s", l)
 	}
-	dc2, done, err := Prompt(d, dc, "remplacer")
-	if err != nil || done || !dc2.Replace {
-		t.Fatalf("remplacer : %+v %v %v", dc2, done, err)
+	if _, _, err := Prompt(d, DefaultDecisions(d), "replace"); err == nil {
+		t.Fatal("replacing is no longer a choice")
 	}
-	if !strings.Contains(List(d, dc2), "[x] Replace machine p52") {
-		t.Fatal("le remplacement choisi se voit")
+}
+
+// Confirming a name taken changes nothing and leaves the page open.
+func TestPageNameTaken(t *testing.T) {
+	state := NameExists
+	d := &Detection{MachineName: "p52", verify: func(name string) *NameCheck { return &NameCheck{Machine: name, State: state} }}
+	applied := make(chan string, 1)
+	p := &Page{Detection: d, Progress: &Progress{}, Apply: func(dc Decisions, _ *Progress) { applied <- dc.MachineName }}
+	confirm := func(name string) *response {
+		r := &response{h: http.Header{}, status: http.StatusOK}
+		p.validate(r, &http.Request{Method: http.MethodPost, Body: io.NopCloser(strings.NewReader(`{"machine":"` + name + `"}`))})
+		return r
 	}
-	dc3, _, _ := Prompt(d, dc2, "nom nomade")
-	if dc3.Replace {
-		t.Fatal("un autre nom annule le remplacement")
+	if r := confirm("p52"); r.status != http.StatusConflict || !strings.Contains(r.body.String(), "Reconnect") {
+		t.Fatalf("name taken: %d %s", r.status, r.body.String())
 	}
-	// Machine already enrolled: no replacement.
-	d.Enrolled = true
-	if _, _, err := Prompt(d, dc, "remplacer"); err == nil {
-		t.Fatal("refusé sur une machine enrôlée")
+	state = NameFree
+	if r := confirm("other"); r.status != http.StatusAccepted || <-applied != "other" {
+		t.Fatalf("another name: %d %s", r.status, r.body.String())
 	}
 }
 

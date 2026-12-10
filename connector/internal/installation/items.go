@@ -97,15 +97,15 @@ func (d *Detection) Item(id string) *Item {
 	return nil
 }
 
+// nameTaken: does this name, asked again to Agora, already have a machine?
+func (d *Detection) nameTaken(name string) bool {
+	return !d.Enrolled && d.verify != nil && d.verify(name).State == NameExists
+}
+
 // Decisions: what the user validated.
 type Decisions struct {
 	MachineName string
 	Checked     map[string]bool // id → ticked
-	// Replace: the machine of this name already exists; the user asks to
-	// replace it. Enrollment then goes through a short code that the
-	// administrator validates in Agora (Enrollments view, "Replace la
-	// machine X"): no installation code alone revokes a machine.
-	Replace bool
 }
 
 // DefaultDecisions: everything as detected (`--oui`).
@@ -256,11 +256,7 @@ func List(d *Detection, dc Decisions) string {
 	} else {
 		fmt.Fprintf(&b, "Machine: %s (name to enroll; \"name <other>\" to change; %s)\n", dc.MachineName, NameRule)
 		if v := d.Verification; v != nil && v.Machine == dc.MachineName && v.State == NameExists {
-			if dc.Replace {
-				fmt.Fprintf(&b, "  [x] Replace machine %s (its token will be revoked) — approve in Agora, Enrollments view; \"replace\" to cancel\n", v.Machine)
-			} else {
-				fmt.Fprintf(&b, "  ! %s; \"name <other>\", or \"replace\": Replace machine %s (its token will be revoked, approve in Agora)\n", v.Message, v.Machine)
-			}
+			fmt.Fprintf(&b, "  ! %s; \"name <other>\" to change\n", v.Message)
 		} else if v != nil && v.Machine == dc.MachineName && v.Message != "" {
 			fmt.Fprintf(&b, "  %s\n", v.Message)
 		}
@@ -328,14 +324,6 @@ func Prompt(d *Detection, dc Decisions, line string) (Decisions, bool, error) {
 	if line == "" {
 		return dc, true, nil
 	}
-	if line == "replace" || line == "remplacer" {
-		if d.Enrolled {
-			return dc, false, fmt.Errorf("machine is already enrolled as %s", d.MachineName)
-		}
-		out := copyFile(dc)
-		out.Replace = !dc.Replace
-		return out, false, nil
-	}
 	if strings.HasPrefix(line, "name ") || strings.HasPrefix(line, "nom ") {
 		if d.Enrolled {
 			return dc, false, fmt.Errorf("machine is already enrolled as %s", d.MachineName)
@@ -346,11 +334,10 @@ func Prompt(d *Detection, dc Decisions, line string) (Decisions, bool, error) {
 		}
 		out := copyFile(dc)
 		out.MachineName = name
-		out.Replace = false // another name: nothing left to replace
 		return out, false, nil
 	}
 	if !reNumbers.MatchString(line) {
-		return dc, false, fmt.Errorf("unreadable input: numbers, \"name <x>\", \"replace\", or Enter to confirm")
+		return dc, false, fmt.Errorf("unreadable input: numbers, \"name <x>\", or Enter to confirm")
 	}
 	order := Order(d)
 	out := copyFile(dc)
@@ -371,7 +358,7 @@ func Prompt(d *Detection, dc Decisions, line string) (Decisions, bool, error) {
 }
 
 func copyFile(dc Decisions) Decisions {
-	out := Decisions{MachineName: dc.MachineName, Checked: map[string]bool{}, Replace: dc.Replace}
+	out := Decisions{MachineName: dc.MachineName, Checked: map[string]bool{}}
 	for k, v := range dc.Checked {
 		out.Checked[k] = v
 	}
