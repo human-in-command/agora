@@ -23,16 +23,16 @@ const TRACKS = {
   // halo vaults.
   g: { nom: 'Sidéral Fendu & Voûtes', base: 'a', unite: 'fendu', gardeFut: true, voute: 0.22, aura: { k: 3.4, op: 0.22 },
     sol: 'polaire', solY: 0, trait: 1, bordIle: [1.4, 0.8], disqueIle: [0.15, 0.085], gravureIle: [0.85, 0.5],
-    fut: [0.5, 0.1], futRepos: 0.1, socle: 2.5, grille: [12, 8, 0.11], etoiles: 0, vignette: 0.42 },
+    fut: [0.5, 0.1], futRepos: 0.2, socle: 2.5, grille: [12, 8, 0.11], etoiles: 0, vignette: 0.42 },
   // I: "Holographic Tactical Table": stacked leaves, luminous perimeter, double arcs.
   i: { nom: 'Table Tactique Holographique', base: 'b', unite: 'feuillets', ile: 'barriere', voute: 0.26, aura: { jumeau: 0.13, op: 0.6 },
     sol: 'polaire', solY: 0, trait: 0.8, bordIle: [1.2, 0.7], disqueIle: [0.22, 0.12], gravureIle: [0.9, 0.55],
-    fut: [1, 0.3], futRepos: 0.1, socle: 2.6, grille: [24, 10, 0.17], etoiles: 0, vignette: 0.6 },
+    fut: [1, 0.3], futRepos: 0.2, socle: 2.6, grille: [24, 10, 0.17], etoiles: 0, vignette: 0.6 },
   // J: "Prism & Rays": chiselled crystal prism, thin translucent islands and straight taut
   // beams (no vault).
   j: { nom: 'Prisme & Rayons', base: 'a', unite: 'prisme', gardeFut: true, voute: 0, aura: { k: 2.8, op: 0.2 },
     sol: 'points', solY: 0, trait: 0.9, bordIle: [1.5, 0.85], disqueIle: [0.12, 0.065], gravureIle: [0.85, 0.45],
-    fut: [0.45, 0.08], futRepos: 0.08, socle: 2.4, grille: [12, 6, 0.08], etoiles: 0, vignette: 0.42 },
+    fut: [0.45, 0.08], futRepos: 0.18, socle: 2.4, grille: [12, 6, 0.08], etoiles: 0, vignette: 0.42 },
 };
 
 /** The active 3D style (`g`, `i`, `j`), read live on `<html data-style3d>`. */
@@ -640,7 +640,7 @@ export function makeUnite(T, r, col, tex, additive = true) {
       peindre(c, working, dim, off) {
         tint(c);
         const isActive = !!(working && !off);
-        rings.material.opacity = dim ? 0.06 : off ? 0.18 : working ? 1 : 0.32;
+        rings.material.opacity = dim ? 0.06 : off ? 0.18 : working ? 1 : 0.5;
         veil.material.opacity = dim ? 0.01 : off ? 0.02 : working ? 0.26 : 0.05;
         axis.visible = isActive; axis.material.opacity = dim ? 0.08 : 1;
         spotlight.visible = isActive && !dim; spotlight.material.opacity = 0.85;
