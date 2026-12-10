@@ -2,6 +2,7 @@
  * The quick filters of the Network view, without DOM: which sessions match, and what stays
  * drawn around them. Tested in tests/front/network-filter.test.mjs.
  */
+import { armedWakeup, drawnThreadSessions } from './network-pure.js';
 
 /** A session that stops matching stays this long, so that nothing vanishes under the eye. */
 export const HOLD_MS = 5000;
@@ -16,11 +17,31 @@ export function pressFilter(chosen, key) {
   return out;
 }
 
-/** How many sessions each button would show; `kinds`: the kind of each session, or null. */
+/** How many sessions each button would show; `kinds`: the kinds of each session (a list). */
 export function filterCounts(kinds) {
-  const out = { all: kinds.length, working: 0, job: 0 };
-  for (const k of kinds) if (k === 'working' || k === 'job') out[k] += 1;
+  const out = { all: kinds.length, working: 0, job: 0, scheduled: 0 };
+  for (const list of kinds) for (const k of list) out[k] += 1;
   return out;
+}
+
+/** The open threads that have a wake-up set. */
+export function scheduledThreads(threads) {
+  return (threads || []).filter((t) => t.state === 'open' && armedWakeup(t));
+}
+
+/** The codes of the sessions that sit in `threads`, silent members included. */
+export function seatedCodes(threads) {
+  const out = new Set();
+  for (const t of threads) {
+    for (const p of drawnThreadSessions(t)) out.add(p.code);
+    for (const c of t.members || []) out.add(c);
+  }
+  return out;
+}
+
+/** Among the `kinds` of a session, does a chosen filter keep it for what it does now? */
+export function keptForState(kinds, chosen) {
+  return kinds.some((k) => k !== 'scheduled' && chosen.has(k));
 }
 
 /**
@@ -38,12 +59,15 @@ export function heldSessions(memory, matching, nowMs, hovered = null) {
 /**
  * What stays drawn: the sessions shown, their threads, the people of those threads, and the
  * `anchors` (the user, always there). `links`: `[{from, to, session}]`, from a session or a
- * person (`session` false) to a thread.
+ * person (`session` false) to a thread. The `seated` sessions, shown for a wake-up only, bring
+ * nothing but their `armed` threads.
  */
-export function keptNodes(sessions, links, anchors = []) {
+export function keptNodes(sessions, links, anchors = [], seated = new Set(), armed = new Set()) {
   const threads = new Set();
-  for (const l of links) if (l.session && sessions.has(l.from)) threads.add(l.to);
-  const out = new Set([...sessions, ...threads, ...anchors]);
+  for (const l of links) {
+    if (l.session && (sessions.has(l.from) || (seated.has(l.from) && armed.has(l.to)))) threads.add(l.to);
+  }
+  const out = new Set([...sessions, ...seated, ...threads, ...anchors]);
   for (const l of links) if (!l.session && threads.has(l.to)) out.add(l.from);
   return out;
 }

@@ -3963,8 +3963,11 @@ button.link {
   /* the quick filters on top of the monitor, in its flow */
   .mo-filter { display: flex; gap: 2px; padding: 3px; border: 1px solid var(--edging); border-radius: 14px;
     background: var(--panel); }
-  .mo-filter .gtool { flex: 1 1 auto; min-height: 44px; padding: 4px 6px; border: 0; border-radius: 10px;
+  /* the number under the word: four buttons hold on a narrow phone */
+  .mo-filter .gtool { flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    min-height: 44px; padding: 4px 6px; border: 0; border-radius: 10px;
     background: transparent; font: 500 13px var(--sans); }
+  .mo-filter .gtool b { margin-left: 0; }
   .mo-filter .gtool:not(.on) { color: var(--muted); }   /* a touch leaves :hover behind */
   .mo-filter .gtool.on { background: var(--panel-2); box-shadow: 0 0 0 1px rgba(var(--accent-rgb),.45); }
   .mo-head h1 { margin: 0; font-size: 28px; font-weight: 650; letter-spacing: -.03em; line-height: 1.2; }
