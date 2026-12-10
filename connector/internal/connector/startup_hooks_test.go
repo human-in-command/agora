@@ -130,3 +130,42 @@ func TestRepairHooksJoin(t *testing.T) {
 		t.Fatalf("ordre : %v", order)
 	}
 }
+
+// A tool the owner confirms while the connector runs gets its hooks at once,
+// once; a tool still to be confirmed does not.
+func TestHookConfirmedTools(t *testing.T) {
+	a := &hooksTool{name: "a", currentState: "in place"}
+	b := &hooksTool{name: "b", currentState: "/h/c.json absent"}
+	c := hooksConnector(map[*hooksTool]string{a: "confirme", b: "detecte"}, "a", "b")
+	c.hookedTools = c.confirmedTools() // as RepairHooks leaves it at startup
+	c.states["b"] = "confirme"
+	if l := c.HookConfirmedTools(); len(l) != 0 || b.placements != 0 {
+		t.Fatalf("without HooksOnConfirm: %q, %d set", l, b.placements)
+	}
+	c.HooksOnConfirm = true
+	c.states["b"] = "detecte"
+	if l := c.HookConfirmedTools(); len(l) != 0 || b.placements != 0 {
+		t.Fatalf("still to confirm: %q, %d set", l, b.placements)
+	}
+	c.states["b"] = "confirme"
+	if l := c.HookConfirmedTools(); len(l) != 1 || !strings.Contains(l[0], "set on confirmation") || b.placements != 1 || a.placements != 0 {
+		t.Fatalf("confirmed: %q, %d set", l, b.placements)
+	}
+	if l := c.HookConfirmedTools(); len(l) != 0 || b.placements != 1 {
+		t.Fatalf("second pass: %q, %d set", l, b.placements)
+	}
+}
+
+// A tool confirmed before it is installed gets its hooks when it arrives.
+func TestHookConfirmedToolsInstalledLater(t *testing.T) {
+	a := &hooksTool{name: "a", currentState: "/h/c.json absent"}
+	c := hooksConnector(map[*hooksTool]string{a: "confirme"})
+	c.HooksOnConfirm = true
+	if l := c.HookConfirmedTools(); len(l) != 0 || a.placements != 0 {
+		t.Fatalf("not installed: %q, %d set", l, a.placements)
+	}
+	c.installations["a"] = &contract.Installation{Binary: "/x/a"}
+	if l := c.HookConfirmedTools(); len(l) != 1 || a.placements != 1 {
+		t.Fatalf("installed: %q, %d set", l, a.placements)
+	}
+}

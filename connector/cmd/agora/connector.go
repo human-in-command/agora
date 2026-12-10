@@ -226,6 +226,7 @@ func primeConnector(m contract.Machine, o connectorOptions) (c *connector.Connec
 	c.TokenPath = tokenPath(conf)
 	c.ConfigFile = path
 	ch, _ = state.Here()
+	c.HooksOnConfirm = installedBinary(ch)
 	// The single-instance lock: ~/.agora/etat/connecteur.lock. Held by an
 	// older connector: the takeover (Windows).
 	for _, path := range lockPaths() {
@@ -948,12 +949,18 @@ func updateLoop(c *connector.Connector, ch state.Paths, shut func(), log func(st
 // trial or compilation binary does not write in the settings of the
 // machine's tools.
 func reparerHooks(c *connector.Connector, ch state.Paths, log func(string)) {
-	if exe, err := os.Executable(); err != nil || filepath.Dir(exe) != ch.Bin {
+	if !installedBinary(ch) {
 		return
 	}
 	for _, l := range c.RepairHooks() {
 		log(l)
 	}
+}
+
+// installedBinary: whether the running binary is the one of ~/.agora/bin.
+func installedBinary(ch state.Paths) bool {
+	exe, err := os.Executable()
+	return err == nil && filepath.Dir(exe) == ch.Bin
 }
 
 // reparerBinaires: connector.RepairBinaries on the configuration read,
