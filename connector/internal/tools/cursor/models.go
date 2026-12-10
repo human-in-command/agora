@@ -56,7 +56,7 @@ func outputModels(output string) []contract.CatalogModel {
 	seenSet := map[string]bool{}
 	fallback := false
 	lines := strings.Split(reAnsi.ReplaceAllString(output, ""), "\n")
-	skipFast := countFastModels(lines, 0) > 0 && countModels(lines) > contract.MaxModels
+	skipFast := countModels(lines) > contract.MaxModels
 	for _, l := range lines {
 		id, label, ok := strings.Cut(strings.TrimSpace(invisibles.Replace(l)), " - ")
 		id = strings.TrimSpace(id)
@@ -96,22 +96,13 @@ func outputModels(output string) []contract.CatalogModel {
 }
 
 // countModels: the distinct readable models of the lines.
-func countModels(lines []string) int { return countFastModels(lines, -1) }
-
-// countFastModels: the distinct readable models of the lines; mode 0 counts only the `-fast`
-// ones, -1 all of them.
-func countFastModels(lines []string, mode int) int {
+func countModels(lines []string) int {
 	seen := map[string]bool{}
 	for _, l := range lines {
 		id, _, ok := strings.Cut(strings.TrimSpace(invisibles.Replace(l)), " - ")
-		id = strings.TrimSpace(id)
-		if !ok || !modelRe.MatchString(id) || seen[id] {
-			continue
+		if id = strings.TrimSpace(id); ok && modelRe.MatchString(id) {
+			seen[id] = true
 		}
-		if mode == 0 && !strings.HasSuffix(strings.ToLower(id), "-fast") {
-			continue
-		}
-		seen[id] = true
 	}
 	return len(seen)
 }
