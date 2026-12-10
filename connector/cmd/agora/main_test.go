@@ -104,7 +104,7 @@ func TestSystemHelp(t *testing.T) {
 	}
 	var output strings.Builder
 	launch(nil, []string{"help", "install"}, nil, &output, &output)
-	for _, pattern := range []string{"https://agora.example.com", "tools.<tool>.binary", "former Agora installation", "Replace machine X"} {
+	for _, pattern := range []string{"https://agora.example.com", "tools.<tool>.binary", "former Agora installation", "\"Reconnect\" on that machine's card"} {
 		if !strings.Contains(output.String(), pattern) {
 			t.Errorf("help install: %q missing", pattern)
 		}

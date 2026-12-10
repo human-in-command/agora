@@ -26,11 +26,9 @@ type Config struct {
 	NoDocker      bool   // AGORA_SANS_DOCKER=1: detection does not look for Docker mounts
 	NoStartup     bool   // AGORA_SANS_DEMARRAGE=1: trials, the hook shim never starts the service
 	NoUpdate      bool   // AGORA_NO_UPDATE=1: autonomous update is turned off
-	// PageDurationS and PageIdleS: AGORA_PAGE_DUREE_S and
-	// AGORA_PAGE_INACTIVITE_S (trials) — raw, the page parses them (they are
-	// read here, not by `installation.envDuration`).
+	// PageDurationS: AGORA_PAGE_DUREE_S (trials) — raw, the page parses it (it
+	// is read here, not by `installation.envDuration`).
 	PageDurationS string
-	PageIdleS     string
 }
 
 // Read: the current environment configuration.
@@ -48,6 +46,5 @@ func Read() Config {
 		NoStartup:     os.Getenv("AGORA_SANS_DEMARRAGE") == "1",
 		NoUpdate:      os.Getenv("AGORA_NO_UPDATE") == "1",
 		PageDurationS: os.Getenv("AGORA_PAGE_DUREE_S"),
-		PageIdleS:     os.Getenv("AGORA_PAGE_INACTIVITE_S"),
 	}
 }

@@ -32,6 +32,13 @@ type NameCheck struct {
 	Message string `json:"message"`
 }
 
+// NameTaken: what to do when a machine of the same account already has this
+// name. Only a code created from that machine's card connects it again.
+func NameTaken(name string) string {
+	return fmt.Sprintf("%s already exists in Agora: if it is this machine, take the line of \"Reconnect\" on its card, "+
+		"Machines screen; otherwise, choose another name", name)
+}
+
 // readVerification: the route's response, in words (pure).
 func readVerification(name string, status int, rep map[string]any) *NameCheck {
 	v := &NameCheck{Machine: name, State: NameUnverifiable}
@@ -45,7 +52,7 @@ func readVerification(name string, status int, rep map[string]any) *NameCheck {
 			return v
 		case NameExists:
 			v.State = NameExists
-			v.Message = fmt.Sprintf("%s is already enrolled on Agora, with an active token", v.Machine)
+			v.Message = NameTaken(v.Machine)
 			return v
 		case NameBound:
 			v.State, v.Bound = NameBound, field(rep, "linked")

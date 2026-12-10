@@ -65,22 +65,34 @@ func (in *installation) text(d *Detection, keyboard io.Reader) (Decisions, bool)
 			d.Verification = d.verify(fresh.MachineName) // the name checked again
 		}
 		dc = fresh
+		if done && d.nameTaken(dc.MachineName) {
+			in.say("  %s", NameTaken(dc.MachineName))
+			continue
+		}
 		if done {
 			return dc, true
 		}
 	}
 }
 
+// startAgain: what to do once the time is over. The installation code went
+// with it: the same command would no longer work.
+func (in *installation) startAgain() string {
+	if in.token == "" && in.o.Code != "" {
+		return "take a new line from Agora, Machines screen"
+	}
+	return "run the command again"
+}
+
 func (in *installation) page(d *Detection, av *Progress) int {
-	p := &Page{Detection: d, Progress: av, Apply: func(dc Decisions, a *Progress) { in.apply(d, dc, a) }}
+	p := &Page{Again: in.startAgain(), Detection: d, Progress: av, Apply: func(dc Decisions, a *Progress) { in.apply(d, dc, a) }}
 	l, address, err := p.Listen()
 	if err != nil {
 		in.say("local page unavailable (%v): rerun with --text", err)
 		return Refusal
 	}
-	in.say("Page d'installation : %s", address)
-	in.say("(single-use, valid for at most %s or %s idle; if the browser does not open, paste this URL on this machine)",
-		p.Duration, p.Inactivity)
+	in.say("Installation page: %s", address)
+	in.say("(opens once, within %d min; if the browser does not open, paste this URL on this machine)", int(p.Duration.Minutes()))
 	if err := OpenBrowser(address); err != nil {
 		in.say("  %v", err)
 	}
@@ -88,9 +100,7 @@ func (in *installation) page(d *Detection, av *Progress) int {
 	case OutcomeValidated:
 		return av.View().Code
 	case OutcomeExpired:
-		in.say("Page expired (%s) without confirmation: nothing was changed. Rerun agora install.", p.Duration)
-	case OutcomeInactive:
-		in.say("Page closed after %s of inactivity: nothing was changed. Rerun agora install.", p.Inactivity)
+		in.say("The page closed without confirmation, nothing was changed: %s.", in.startAgain())
 	default:
 		in.say("Local page stopped with an error: nothing was changed. Rerun with --text.")
 	}
