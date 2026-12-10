@@ -18,6 +18,17 @@ test('canReconnect: a machine of mine that does not answer', () => {
   assert.ok(!R.canReconnect(null));
 });
 
+test('canReturn: a retired machine of mine, merged into none', () => {
+  const m = (over) => ({ name: 'box', kind: 'machine', mine: true, retired_at: '2026-01-02T03:04:05Z', merged_into: null, ...over });
+  assert.ok(R.canReturn(m()));
+  assert.ok(!R.canReturn(m({ mine: false })));
+  assert.ok(!R.canReturn(m({ mine: undefined })));
+  assert.ok(!R.canReturn(m({ merged_into: 'desk' })));
+  assert.ok(!R.canReturn(m({ retired_at: null })));
+  assert.ok(!R.canReturn(m({ kind: 'application' })));
+  assert.ok(!R.canReturn(null));
+});
+
 test('reconnectSystem: one gesture per system, all of them when unknown', () => {
   const on = (system) => R.reconnectSystem({ system });
   assert.equal(on({ os: 'windows' }), 'windows');

@@ -16,6 +16,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"agora/server/internal/adapters/machinereturn"
 	"agora/server/internal/app"
 	"agora/server/internal/domain"
 	"agora/server/internal/ports"
@@ -2848,11 +2849,19 @@ func (rt *Router) handleUICreateInstallationCode(w http.ResponseWriter, r *http.
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	now := rt.deps.Clock.Now().UTC()
 	var machineID *int64
 	if mName := strings.TrimSpace(body.Machine); mName != "" {
 		var id int64
 		var isOperator bool
-		err := rt.deps.DB.QueryRow(r.Context(), `SELECT id, is_operator FROM machines WHERE owner_user_id = $1 AND name = $2 AND retired_at IS NULL`, actor.UserID, mName).Scan(&id, &isOperator)
+		back := domain.MachineReturn{Name: mName}
+		// A retired machine too: its code brings it back.
+		err := rt.deps.DB.QueryRow(r.Context(), `
+			SELECT m.id, m.is_operator, m.retired_at, COALESCE(target.name, '')
+			FROM machines m
+			LEFT JOIN machines target ON target.id = m.merged_into_machine_id
+			WHERE m.owner_user_id = $1 AND m.name = $2 AND (m.retired_at IS NULL OR NOT m.is_operator)
+		`, actor.UserID, mName).Scan(&id, &isOperator, &back.RetiredAt, &back.MergedInto)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Machine not found.", "Verify the machine name."))
@@ -2863,6 +2872,10 @@ func (rt *Router) handleUICreateInstallationCode(w http.ResponseWriter, r *http.
 		}
 		if isOperator {
 			WriteError(w, r, rt.deps.Logger, domain.OperatorEntryNotEnrollable())
+			return
+		}
+		if refusal := back.Check(now); refusal != nil {
+			WriteError(w, r, rt.deps.Logger, refusal)
 			return
 		}
 		machineID = &id
@@ -2876,7 +2889,6 @@ func (rt *Router) handleUICreateInstallationCode(w http.ResponseWriter, r *http.
 	sum := sha256.Sum256([]byte(normalizedCode))
 	codeHash := hex.EncodeToString(sum[:])
 
-	now := rt.deps.Clock.Now().UTC()
 	expiresAt := now.Add(10 * time.Minute)
 	createdBy := actor.UserLogin
 	if createdBy == "" {
@@ -3015,6 +3027,14 @@ func (rt *Router) handleAdminRevokeMachine(w http.ResponseWriter, r *http.Reques
 	})
 }
 
+// closeMachine locks a machine that leaves and ends what still awaits it.
+func closeMachine(ctx context.Context, tx pgx.Tx, machineID int64, now time.Time) error {
+	if _, err := machinereturn.Lock(ctx, tx, machineID); err != nil {
+		return err
+	}
+	return machinereturn.ClosePending(ctx, tx, machineID, now)
+}
+
 func (rt *Router) handleAdminWithdrawMachine(w http.ResponseWriter, r *http.Request) {
 	actor, err := rt.requireUIOperator(r)
 	if err != nil {
@@ -3056,6 +3076,10 @@ func (rt *Router) handleAdminWithdrawMachine(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	defer func() { _ = tx.Rollback(r.Context()) }()
+	if err := closeMachine(r.Context(), tx, machineID, now); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
 	if _, err := tx.Exec(r.Context(), `
 		UPDATE machine_tokens SET revoked_at = $1, revoked_by = $2, revoked_reason = $3
 		WHERE machine_id = $4 AND revoked_at IS NULL
@@ -3148,6 +3172,10 @@ func (rt *Router) handleAdminMergeMachine(w http.ResponseWriter, r *http.Request
 		return
 	}
 	defer func() { _ = tx.Rollback(r.Context()) }()
+	if err := closeMachine(r.Context(), tx, srcID, now); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
 	if _, err := tx.Exec(r.Context(), `
 		UPDATE machine_tokens
 		SET revoked_at = $1, revoked_by = $2, revoked_reason = $3

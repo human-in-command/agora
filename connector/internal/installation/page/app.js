@@ -109,9 +109,10 @@
 
   function montrerVerif(v) {
     const st = $('nom-etat'); st.textContent = '';
-    st.className = 'nom-etat ' + ({ libre: 'ok', existe: 'warn', liee: 'warn' }[v.etat] || 'faint');
-    const cle = { libre: 'name_free', existe: 'name_taken', liee: 'name_bound' }[v.etat];
-    const t = cle ? T(cle, { machine: v.machine }) : dit(v.message || '');
+    st.className = 'nom-etat ' + ({ libre: 'ok', existe: 'warn', retiree: 'warn', liee: 'warn' }[v.etat] || 'faint');
+    const cle = { libre: 'name_free', existe: 'name_taken',
+      retiree: v.fusionnee ? 'name_merged' : 'name_retired', liee: 'name_bound' }[v.etat];
+    const t = cle ? T(cle, { machine: v.machine, into: v.fusionnee }) : dit(v.message || '');
     if (t) st.appendChild(el('div', '', t));
   }
 

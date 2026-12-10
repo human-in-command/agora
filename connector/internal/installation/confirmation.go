@@ -65,11 +65,11 @@ func (in *installation) text(d *Detection, keyboard io.Reader) (Decisions, bool)
 			d.Verification = d.verify(fresh.MachineName) // the name checked again
 		}
 		dc = fresh
-		if done && d.nameTaken(dc.MachineName) {
-			in.say("  %s", NameTaken(dc.MachineName))
-			continue
-		}
 		if done {
+			if why := d.nameTaken(dc.MachineName); why != "" {
+				in.say("  %s", why)
+				continue
+			}
 			return dc, true
 		}
 	}

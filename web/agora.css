@@ -6498,6 +6498,7 @@ button.fp-chip-b { cursor: pointer; }
 #view-postes .mc-connect-systems .btn[aria-pressed="true"]:not(:focus-visible) { outline: 2px solid var(--text); outline-offset: -2px; }
 #view-postes .mc-reconnect-b { flex: none; }
 #view-postes .mc-reconnect { border-top: 1px solid var(--edging); padding-top: 12px; font-size: 14px; }
+#view-postes .mwithdrawn .mc-reconnect { flex: 1 1 100%; }
 #view-postes .mc-reconnect p { margin: 0 0 8px; }
 #view-postes .mc-reconnect .ok-line { margin: 0 0 8px; }
 #view-postes .mc-reconnect .actions { align-items: center; }

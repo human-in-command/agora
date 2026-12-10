@@ -17,6 +17,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"agora/server/internal/adapters/machinereturn"
 	"agora/server/internal/app"
 	"agora/server/internal/domain"
 	"agora/server/internal/ports"
@@ -1466,14 +1467,15 @@ func (rt *Router) handleVerifyEnrollInstallation(w http.ResponseWriter, r *http.
 	var (
 		ownerUserID *int64
 		machineID   *int64
+		createdAt   time.Time
 		expiresAt   time.Time
 		usedAt      *time.Time
 	)
 	err := rt.deps.DB.QueryRow(r.Context(), `
-		SELECT owner_user_id, machine_id, expires_at, used_at
+		SELECT owner_user_id, machine_id, created_at, expires_at, used_at
 		FROM installation_codes
 		WHERE code_hash = $1
-	`, codeHash).Scan(&ownerUserID, &machineID, &expiresAt, &usedAt)
+	`, codeHash).Scan(&ownerUserID, &machineID, &createdAt, &expiresAt, &usedAt)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			WriteError(w, r, rt.deps.Logger, unknownInstallationCodeRefusal())
@@ -1501,16 +1503,25 @@ func (rt *Router) handleVerifyEnrollInstallation(w http.ResponseWriter, r *http.
 	}
 
 	if machineID != nil {
-		var linkedName string
+		var back domain.MachineReturn
 		var isOperator bool
-		if err := rt.deps.DB.QueryRow(r.Context(), `SELECT name, is_operator FROM machines WHERE id = $1`, *machineID).Scan(&linkedName, &isOperator); err == nil {
+		if err := rt.deps.DB.QueryRow(r.Context(), `
+			SELECT m.name, m.is_operator, m.retired_at, COALESCE(target.name, '')
+			FROM machines m
+			LEFT JOIN machines target ON target.id = m.merged_into_machine_id
+			WHERE m.id = $1
+		`, *machineID).Scan(&back.Name, &isOperator, &back.RetiredAt, &back.MergedInto); err == nil {
 			if isOperator {
 				WriteError(w, r, rt.deps.Logger, domain.OperatorEntryNotEnrollable())
 				return
 			}
+			if refusal := back.Check(createdAt); refusal != nil {
+				WriteError(w, r, rt.deps.Logger, refusal)
+				return
+			}
 			WriteJSON(w, http.StatusOK, map[string]any{
 				"state":  "linked",
-				"linked": linkedName,
+				"linked": back.Name,
 			})
 			return
 		}
@@ -1550,6 +1561,25 @@ func (rt *Router) handleVerifyEnrollInstallation(w http.ResponseWriter, r *http.
 		}
 		if isOperator {
 			WriteError(w, r, rt.deps.Logger, domain.OperatorEntryNotEnrollable())
+			return
+		}
+		// The account is the one of the code: another one's machine stays unsaid.
+		var mergedInto string
+		err := rt.deps.DB.QueryRow(r.Context(), `
+			SELECT COALESCE(target.name, '')
+			FROM machines m
+			LEFT JOIN machines target ON target.id = m.merged_into_machine_id
+			WHERE m.owner_user_id = $1 AND m.name = $2 AND m.retired_at IS NOT NULL AND NOT m.is_interface
+		`, *ownerUserID, machineName).Scan(&mergedInto)
+		if err == nil {
+			WriteJSON(w, http.StatusOK, map[string]any{
+				"state":       "retired",
+				"merged_into": nullableString(mergedInto),
+			})
+			return
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			WriteError(w, r, rt.deps.Logger, fmt.Errorf("check retired machine %q: %w", machineName, err))
 			return
 		}
 		_ = rt.deps.DB.QueryRow(r.Context(), `
@@ -1608,15 +1638,16 @@ func (rt *Router) handleEnrollInstallation(w http.ResponseWriter, r *http.Reques
 		codeID      int64
 		ownerUserID *int64
 		boundMachID *int64
+		createdAt   time.Time
 		expiresAt   time.Time
 		usedAt      *time.Time
 	)
 	err = tx.QueryRow(r.Context(), `
-		SELECT id, owner_user_id, machine_id, expires_at, used_at
+		SELECT id, owner_user_id, machine_id, created_at, expires_at, used_at
 		FROM installation_codes
 		WHERE code_hash = $1
 		FOR UPDATE
-	`, codeHash).Scan(&codeID, &ownerUserID, &boundMachID, &expiresAt, &usedAt)
+	`, codeHash).Scan(&codeID, &ownerUserID, &boundMachID, &createdAt, &expiresAt, &usedAt)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			WriteError(w, r, rt.deps.Logger, unknownInstallationCodeRefusal())
@@ -1650,13 +1681,12 @@ func (rt *Router) handleEnrollInstallation(w http.ResponseWriter, r *http.Reques
 	)
 	if boundMachID != nil {
 		var (
-			retiredAt   *time.Time
 			isInterface bool
 			isOperator  bool
 		)
 		err = tx.QueryRow(r.Context(), `
-			SELECT id, name, retired_at, is_interface, is_operator FROM machines WHERE id = $1
-		`, *boundMachID).Scan(&machineID, &machineName, &retiredAt, &isInterface, &isOperator)
+			SELECT id, name, is_interface, is_operator FROM machines WHERE id = $1
+		`, *boundMachID).Scan(&machineID, &machineName, &isInterface, &isOperator)
 		if err != nil {
 			WriteError(w, r, rt.deps.Logger, domain.NotFound(
 				apiv3.CodeNotFound,
@@ -1677,13 +1707,20 @@ func (rt *Router) handleEnrollInstallation(w http.ResponseWriter, r *http.Reques
 			))
 			return
 		}
-		if retiredAt != nil {
-			WriteError(w, r, rt.deps.Logger, domain.Conflict(
-				apiv3.CodeMachineRetired,
-				fmt.Sprintf("Machine %q is retired and cannot be reinstalled with this code.", machineName),
-				"Reactivate the machine via an operator or enroll under a new name.",
-			))
+		back, err := machinereturn.Lock(r.Context(), tx, machineID)
+		if err != nil {
+			WriteError(w, r, rt.deps.Logger, err)
 			return
+		}
+		if refusal := back.Check(createdAt); refusal != nil {
+			WriteError(w, r, rt.deps.Logger, refusal)
+			return
+		}
+		if back.RetiredAt != nil {
+			if err := machinereturn.BringBack(r.Context(), tx, machineID, now); err != nil {
+				WriteError(w, r, rt.deps.Logger, err)
+				return
+			}
 		}
 		revTag, err := tx.Exec(r.Context(), `
 			UPDATE machine_tokens
@@ -1756,11 +1793,7 @@ func (rt *Router) handleEnrollInstallation(w http.ResponseWriter, r *http.Reques
 				return
 			}
 			if retiredAt != nil {
-				WriteError(w, r, rt.deps.Logger, domain.Conflict(
-					apiv3.CodeMachineRetired,
-					fmt.Sprintf("Machine %q is retired and cannot be reactivated by an installation code.", machineName),
-					"Choose a different machine name or reactivate it via an operator.",
-				))
+				WriteError(w, r, rt.deps.Logger, domain.MachineRetiredRefusal(machineName))
 				return
 			}
 			var activeTokens int

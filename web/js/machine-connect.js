@@ -5,7 +5,7 @@
  *    (the others one click away), then the machine that arrived;
  *  - "Reconnect", on the card of a machine that no longer answers: switch it on (it comes
  *    back by itself), then the gesture of its system if it does not, or at once if its
- *    access was cut.
+ *    access was cut; next to a retired one, which its code brings back.
  * The gesture is a file to open on Windows, a line to paste elsewhere; a web page installs
  * nothing. It carries a single-use code (`POST /api/v3/ui/installations`, 10 min), passed
  * as an argument of the script, never in the URL, and bound to the machine of "Reconnect"
@@ -16,7 +16,7 @@
  */
 
 import { api, errorBox, h } from './core.js';
-import { answering, browserSystem, canReconnect, newcomer, reconnectSystem, windowsFile } from './machine-connect-pure.js';
+import { answering, browserSystem, canReconnect, canReturn, newcomer, reconnectSystem, windowsFile } from './machine-connect-pure.js';
 import { tn, tp } from './i18n-pure.js';
 
 // How often the open panel looks for the machine, and how long an answer may take. It stops
@@ -242,6 +242,16 @@ export function reconnectButton(p, view) {
     } });
 }
 
+/**
+ * "Reconnect" next to a retired machine: `{button, panel}`, each null without one. `m`: the
+ * machine as the administration serves it.
+ */
+export function returnControl(m, view) {
+  if (!canReturn(m)) return { button: null, panel: null };
+  const p = { machine: m.name, kind: m.kind, mine: true, retired: true };
+  return { button: reconnectButton(p, view), panel: reconnectPanel(p, view) };
+}
+
 /** The panel of the card whose "Reconnect" is open; null on the others. */
 export function reconnectPanel(p, view) {
   const state = current;
@@ -252,6 +262,15 @@ export function reconnectPanel(p, view) {
     'aria-label': tp('reconnect.button_aria', { machine: p.machine }) }, content);
   if (back) {
     return box(h('div', { class: 'ok-line', role: 'status', text: tp('reconnect.back', { machine: p.machine }) }), closeButton(view));
+  }
+  if (p.retired) {
+    return box(
+      h('p', { class: 'mc-reconnect-lead' }, h('b', { text: tp('reconnect.returns', { machine: p.machine }) }),
+        state.code ? [' ', h('span', { class: 'faint', role: 'status', text: tp('reconnect.waiting') })] : null),
+      h('p', { class: 'mc-reconnect-else', text: tp('reconnect.on_machine', { machine: p.machine }) }),
+      state.code ? gesture(reconnectSystem(p), p.machine, state.code.data) : null,
+      state.error ? errorBox(state.error) : null,
+      panelActions(state, view));
   }
   const cut = !!p.access_cut;   // switching it on is not enough
   return box(

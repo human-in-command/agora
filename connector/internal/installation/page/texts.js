@@ -17,6 +17,8 @@ globalThis.AgoraTexts = (function () {
       name_checking: 'Checking the name with Agora…',
       name_free: '{machine}: this name is free.',
       name_taken: '{machine} already exists in Agora. If it is this machine, take the line of "Reconnect" on its card, Machines screen; otherwise, choose another name.',
+      name_retired: '{machine} was retired from Agora. To bring it back, take the line of "Reconnect" next to it, Machines screen, "Retired"; otherwise, choose another name.',
+      name_merged: '{machine} was merged into {into}. Choose another name.',
       name_bound: 'This code reconnects {machine}.',
       tools: 'Tools to connect',
       tools_hint: 'Agora only works with the checked tools.',
@@ -63,6 +65,8 @@ globalThis.AgoraTexts = (function () {
       name_checking: 'Vérification du nom auprès d’Agora…',
       name_free: '{machine} : ce nom est libre.',
       name_taken: '{machine} existe déjà dans Agora. Si c’est cette machine, prends la ligne de « Rebrancher » sur sa carte, onglet Machines ; sinon, choisis un autre nom.',
+      name_retired: '{machine} a été retirée d’Agora. Pour la faire revenir, prends la ligne de « Rebrancher » à côté d’elle, onglet Machines, « Retirées » ; sinon, choisis un autre nom.',
+      name_merged: '{machine} a été fusionnée dans {into}. Choisis un autre nom.',
       name_bound: 'Ce code rebranche {machine}.',
       tools: 'Outils à brancher',
       tools_hint: 'Agora ne travaille qu’avec les outils cochés.',
@@ -123,6 +127,8 @@ globalThis.AgoraTexts = (function () {
     [/^already enrolled: (.*)$/, (m) => `déjà branchée : ${m[1]}`],
     [/^the installation code has expired: (.*)$/, (m) => `le code a expiré : ${sentences[m[1]] || m[1]}`],
     [/^(\S+) already exists in Agora: /, (m) => words.fr.name_taken.replace('{machine}', m[1])],
+    [/^(\S+) was retired from Agora: /, (m) => words.fr.name_retired.replace('{machine}', m[1])],
+    [/^(\S+) was merged into (\S+) in Agora: /, (m) => words.fr.name_merged.replace('{machine}', m[1]).replace('{into}', m[2])],
   ];
 
   /** 'fr' if the browser's first language is French, otherwise 'en'. */

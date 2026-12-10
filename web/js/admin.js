@@ -14,6 +14,7 @@ import { stamp } from './state.js';
 import { loginLine } from './logins-pure.js';
 import { credentialJson, factorLine, browserMessage, creationOptions } from './passkeys-pure.js';
 import { missedTick } from './core-pure.js';
+import { returnControl } from './machine-connect.js';
 import { mergeCandidates, mergeSummary, reasonCounter, refusalLabel,
   withdrawalCause, withdrawalSummary } from './machines-pure.js';
 import { enrollmentReminder } from './for-you-pure.js';
@@ -291,18 +292,21 @@ function mergeControl(m, activeMachines, reload) {
  * The removed machines, folded at the foot of the Machines screen: when each one was
  * removed, and "Merge…" for the ones that are another machine (`activeMachines`).
  */
-export function removedBlock(items, activeMachines, reload) {
+export function removedBlock(items, activeMachines, reload, connectView) {
   if (!items.length) return null;
   const body = h('div', { class: 'mretirees-corps' });
   items.forEach((m) => {
     const mc = mergeControl(m, activeMachines, reload);
+    const back = returnControl(m, connectView);
     body.appendChild(h('div', { class: 'mwithdrawn' },
       machineLabel(m.name),
       m.kind && m.kind !== 'machine' ? tag(m.kind) : null,
       m.merged_into ? tag(tp('admin.merged_into', { target: m.merged_into }), 'faint') : null,
       h('span', { class: 'when', text: tp('admin.retired_on', { quand: when(m.retired_at) }) }),
+      back.button,
       mc.button,
-      mc.form));
+      mc.form,
+      back.panel));
   });
   return h('details', { class: 'mwithdrawn-list', dataset: { key: 'removed-list' } },
     h('summary', { text: tp('admin.retired_n', { n: items.length }) }),
