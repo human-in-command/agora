@@ -83,6 +83,56 @@ func readConnection(cx contract.Connection) (e contract.ConnectionState) {
 	return cx.Connection()
 }
 
+// reconnectedTools (pure): the tools whose state went from "disconnected" to "connected"
+// between two readings.
+func reconnectedTools(before map[string]string, view []any) []string {
+	var out []string
+	for _, x := range view {
+		o := pyjson.Obj(x)
+		if o == nil {
+			continue
+		}
+		tool, _ := o.Get("tool").(string)
+		state, _ := o.Get("state").(string)
+		if tool != "" && state == contract.Connected && before[tool] == contract.Disconnected {
+			out = append(out, tool)
+		}
+	}
+	return out
+}
+
+// connectionStates: tool -> state of a view.
+func connectionStates(view []any) map[string]string {
+	out := map[string]string{}
+	for _, x := range view {
+		if o := pyjson.Obj(x); o != nil {
+			tool, _ := o.Get("tool").(string)
+			state, _ := o.Get("state").(string)
+			out[tool] = state
+		}
+	}
+	return out
+}
+
+// refreshModelsOf: the tools that came back forget their model list read while they were
+// cut, and Agora is told the new one at once (the declaration otherwise comes every hour).
+func (c *Connector) refreshModelsOf(tools []string) {
+	refreshed := false
+	for _, o := range c.Tools {
+		for _, name := range tools {
+			if r, ok := o.(contract.ModelsRefresher); ok && o.Name() == name {
+				r.RefreshModels()
+				refreshed = true
+			}
+		}
+	}
+	if refreshed {
+		if err := c.Declare(); err != nil {
+			c.Journal("models: declaration after a reconnection: " + err.Error())
+		}
+	}
+}
+
 // connectionsSignature: what, when changed, makes the push leave.
 func connectionsSignature(view []any) string {
 	b, _ := json.Marshal(view)
@@ -100,8 +150,11 @@ func (c *Connector) ConnectionsLoop() {
 	var said string
 	var saidAt, agedAt time.Time
 	inError := false
+	before := map[string]string{}
 	for {
 		view := c.ConnectionsView()
+		c.refreshModelsOf(reconnectedTools(before, view))
+		before = connectionStates(view)
 		sig := connectionsSignature(view)
 		now := time.Now()
 		ready := agedAt.IsZero() || now.Sub(agedAt) >= ConnectionsAgeS

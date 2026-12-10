@@ -38,6 +38,13 @@ type Connection interface {
 	Connection() ConnectionState
 }
 
+// ModelsRefresher: optional, the tool forgets its cached model list so that the next
+// declaration reads it again (called when its connection comes back: the list read while it was
+// cut is only the fallback).
+type ModelsRefresher interface {
+	RefreshModels()
+}
+
 // Reconnect the tool from the "For You" card (a single "Reconnect" action).
 // The connector runs the tool's login on the machine, returns the link to
 // open (Agora shows it to the human, owner of the machine), passes on the

@@ -55,10 +55,17 @@ func outputModels(output string) []contract.CatalogModel {
 	var out []contract.CatalogModel
 	seenSet := map[string]bool{}
 	fallback := false
-	for _, l := range strings.Split(reAnsi.ReplaceAllString(output, ""), "\n") {
+	lines := strings.Split(reAnsi.ReplaceAllString(output, ""), "\n")
+	skipFast := countModels(lines) > contract.MaxModels
+	for _, l := range lines {
 		id, label, ok := strings.Cut(strings.TrimSpace(invisibles.Replace(l)), " - ")
 		id = strings.TrimSpace(id)
 		if !ok || !modelRe.MatchString(id) || seenSet[id] {
+			continue
+		}
+		// A list that would be cut at MaxModels loses its `-fast` variants first: Agora never
+		// picks them by itself (they stay when there is room: a launch can still name one).
+		if skipFast && strings.HasSuffix(strings.ToLower(id), "-fast") {
 			continue
 		}
 		if len(out) >= contract.MaxModels {
@@ -86,6 +93,18 @@ func outputModels(output string) []contract.CatalogModel {
 		}
 	}
 	return out
+}
+
+// countModels: the distinct readable models of the lines.
+func countModels(lines []string) int {
+	seen := map[string]bool{}
+	for _, l := range lines {
+		id, _, ok := strings.Cut(strings.TrimSpace(invisibles.Replace(l)), " - ")
+		if id = strings.TrimSpace(id); ok && modelRe.MatchString(id) {
+			seen[id] = true
+		}
+	}
+	return len(seen)
 }
 
 // windowRe: the window the CLI writes in the label ("1M", "300K").
@@ -145,6 +164,13 @@ func (a *Agent) CatalogModels() []contract.CatalogModel {
 		return fallbackModels()
 	}
 	return append([]contract.CatalogModel(nil), a.modelsRead...)
+}
+
+// RefreshModels: contract.ModelsRefresher. The list is read again at the next declaration.
+func (a *Agent) RefreshModels() {
+	a.mmu.Lock()
+	defer a.mmu.Unlock()
+	a.modelsRead, a.modelsTriedAt = nil, time.Time{}
 }
 
 // routeRe: the routing line of the `auto` model at the head of the result.
