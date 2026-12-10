@@ -204,8 +204,8 @@ func TestWave1Lot2CGatewayIsolationIntegration(t *testing.T) {
 	// A message and a document of a session that lost its role in a handoff.
 	var oldSessionID, docID int64
 	if err := pool.QueryRow(ctx, `
-		INSERT INTO sessions (agent_id, code, adapter, wake_mode, started_at, last_seen_at, ended_at)
-		VALUES ($1, 'x8271', 'claude', 'push', $2, $2, $2)
+		INSERT INTO sessions (agent_id, code, adapter, wake_mode, started_at, last_seen_at, ended_at, end_reason)
+		VALUES ($1, 'x8271', 'claude', 'push', $2, $2, $2, 'detached')
 		RETURNING id
 	`, agentAID, now).Scan(&oldSessionID); err != nil {
 		t.Fatalf("insert earlier session: %v", err)
