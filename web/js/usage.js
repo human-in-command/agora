@@ -43,7 +43,9 @@ function writeStore(key, v) {
 }
 
 let usage = null;               // the last read {window, sessions, …}
-let quotas = null;              // the last read of the subscriptions {accounts, forecasts, at}
+let quotas = null;              // the last read of the subscriptions {accounts, forecasts, at}; forecasts: undefined
+                                // while they are awaited, null when they could not be read
+let quotasRead = null;          // the read of the subscriptions under way
 const storedWindow = readStore(WINDOW_STORE);
 let window = USAGE_WINDOWS.includes(storedWindow) ? storedWindow : '24h';
 let filters = {};               // filter-bar-pure.js
@@ -69,10 +71,8 @@ export async function loadUsage(full, opts) {
   if (!full && (stripEl || pointing())) return;
   const wanted = window;
   try {
-    const [u] = await Promise.all([
-      api('GET', `/api/v3/ui/usage?window=${wanted}`, undefined, opts),
-      readQuotas(opts),
-    ]);
+    if (!quotasRead) quotasRead = readQuotas(opts).finally(() => { quotasRead = null; });
+    const u = await api('GET', `/api/v3/ui/usage?window=${wanted}`, undefined, opts);
     if (wanted !== window) return;     // another window was chosen meanwhile
     usage = u;
   } catch (e) {
@@ -87,16 +87,27 @@ function pointing() {
   return !!(frame && matchMedia('(hover: hover)').matches && frame.body.querySelector('.ch-plot:hover'));
 }
 
-/** The subscriptions; a missed read keeps the last one, and never holds the screen back. */
+/**
+ * The subscriptions, then their forecasts, which take longer: each is drawn as it comes and
+ * nothing waits for it. A missed read keeps the last one, and is tried again at the next beat.
+ */
 async function readQuotas(opts) {
   if (quotas && Date.now() - quotas.at < QUOTAS_EVERY_MS) return;
+  const awaited = api('GET', '/api/v3/ui/quotas/forecast', undefined, opts).catch(() => null);
   try {
-    const [q, forecasts] = await Promise.all([
-      api('GET', '/api/v3/ui/quotas', undefined, opts),
-      api('GET', '/api/v3/ui/quotas/forecast', undefined, opts),
-    ]);
-    quotas = { accounts: q.tool_accounts || [], forecasts, at: Date.now() };
-  } catch (e) { /* the next read */ }
+    const q = await api('GET', '/api/v3/ui/quotas', undefined, opts);
+    quotas = { accounts: q.tool_accounts || [], forecasts: quotas ? quotas.forecasts : undefined, at: 0 };
+  } catch (e) { return; }
+  drawQuotas();
+  const forecasts = await awaited;
+  if (forecasts) Object.assign(quotas, { forecasts, at: Date.now() });
+  else quotas.forecasts = quotas.forecasts || null;
+  drawQuotas();
+}
+
+/** Redraws the subscriptions alone, when the screen is there. */
+function drawQuotas() {
+  if (usage && frame && view() && view().contains(frame.body)) renderQuotas();
 }
 
 afterAction('consommation', () => { forgetSessions(); loadUsage(true); });
@@ -195,6 +206,8 @@ function quotaCard(card, consumed) {
   const nowMs = Date.now();
   const provider = card.account.provider;
   const { stale } = card;
+  // The room of the curve is kept until the forecast comes.
+  const awaited = !stale && quotas.forecasts === undefined;
   const verdict = stale ? null : forecastSentence(card.forecast, card.resetsAt, nowMs);
   const curve = stale ? null : quotaCurve(card, nowMs);
   const scope = card.scope ? ` · ${scopeLabel(card.scope)}` : '';
@@ -207,7 +220,7 @@ function quotaCard(card, consumed) {
       h('span', { class: 'co-q-win', text: windowName(card.window) })),
     h('strong', { class: 'co-q-say', text: verdict ? verdict.text : stale ? tr('usage.quota_stale') : nextReset(card, nowMs) }),
     h('span', { class: 'co-q-sub', text: verdict ? verdict.sub : '' }),
-    curve ? quotaChart(curve) : h('span', { class: 'co-q-bar' }, h('i', { style: `width:${Math.min(100, card.pct)}%` })),
+    awaited ? h('span', { class: 'ch-quota' }) : curve ? quotaChart(curve) : h('span', { class: 'co-q-bar' }, h('i', { style: `width:${Math.min(100, card.pct)}%` })),
     h('span', { class: 'co-q-foot' },
       h('b', { class: `is-${levelTier({ utilization: card.pct }, stale)}`, text: pct }),
       h('span', { text: card.measuredAt ? tp('quota.read_ago', { ago: ago(card.measuredAt) }) : '' })),
