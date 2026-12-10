@@ -6,7 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	"agora/connector/internal/machine"
 	"agora/connector/internal/pyjson"
+	"agora/connector/internal/tools"
 )
 
 func load(t *testing.T, s string) *pyjson.Object {
@@ -135,5 +137,26 @@ func TestPageSecurity(t *testing.T) {
 	}
 	if r := call(p, "POST", "/api/valider", "127.0.0.1:4242", "", ck); r.status != 403 {
 		t.Fatalf("POST sans origine : %d", r.status)
+	}
+}
+
+// No tool on the machine: the list names those Agora connects, each once.
+func TestListNoTool(t *testing.T) {
+	names := knownTools(tools.All(machine.LocalePath(), pyjson.New(), func(string) {}))
+	all := strings.Join(names, ", ")
+	for _, n := range []string{"Claude Code", "Codex", "Cursor", "Gemini"} {
+		if strings.Count(all+",", n+",") != 1 {
+			t.Errorf("%s once in %q", n, all)
+		}
+	}
+	if strings.Contains(all, "(") {
+		t.Errorf("the names alone: %q", all)
+	}
+	d := &Detection{MachineName: "poste", KnownTools: names}
+	if l := List(d, DefaultDecisions(d)); !strings.Contains(l, "no tool found") || !strings.Contains(l, "Codex") {
+		t.Fatalf("list:\n%s", l)
+	}
+	if d = testDetection(); strings.Contains(List(d, DefaultDecisions(d)), "no tool found") {
+		t.Fatal("a tool is there")
 	}
 }

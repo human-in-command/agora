@@ -60,6 +60,8 @@ type Detection struct {
 	Enrolled    bool     `json:"enrolee"`
 	Items       []Item   `json:"elements"`
 	Notes       []string `json:"notes,omitempty"`
+	// KnownTools: when no tool was found, the names of those Agora connects.
+	KnownTools []string `json:"outils_connus,omitempty"`
 	// legacy: the recognized old installation; element `ancien:<i>` is its
 	// i-th element.
 	legacy *LegacyInstall
@@ -260,6 +262,9 @@ func List(d *Detection, dc Decisions) string {
 		} else if v != nil && v.Machine == dc.MachineName && v.Message != "" {
 			fmt.Fprintf(&b, "  %s\n", v.Message)
 		}
+	}
+	if len(d.KnownTools) > 0 {
+		fmt.Fprintf(&b, "  ! no tool found; Agora connects %s: install one, it shows up in Agora within a minute\n", strings.Join(d.KnownTools, ", "))
 	}
 	for _, n := range d.Notes {
 		fmt.Fprintf(&b, "  note : %s\n", n)

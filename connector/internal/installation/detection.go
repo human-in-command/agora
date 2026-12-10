@@ -19,6 +19,7 @@ import (
 	"agora/connector/internal/contract"
 	"agora/connector/internal/machine"
 	"agora/connector/internal/pyjson"
+	"agora/connector/internal/tools/claude"
 )
 
 var reNonMachineChars = regexp.MustCompile(`[^a-z0-9-]`)
@@ -84,6 +85,9 @@ func Detect(ctx Context, m contract.Machine) *Detection {
 		}
 		d.binaries[o.Name()] = i.Binary
 	}
+	if !foundTool(d) {
+		d.KnownTools = knownTools(c.Tools)
+	}
 	rules := c.RawRules()
 	var roots, allRepos []string
 	if rules != nil {
@@ -131,6 +135,34 @@ func Detect(ctx Context, m contract.Machine) *Detection {
 		AddOldInstall(d, DetectLegacyInstall(ctx.LegacyInstall))
 	}
 	return d
+}
+
+func foundTool(d *Detection) bool {
+	for _, e := range d.Items {
+		if e.Kind == KindTool {
+			return true
+		}
+	}
+	return false
+}
+
+// knownTools: the names of the tools Agora connects, without what tells two
+// forms of a same tool apart ("Cursor (IDE)"), each once. Claude's application
+// is left out: Agora sees it, but no session of it.
+func knownTools(tools []contract.Tool) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, o := range tools {
+		if o.Name() == claude.DesktopTool {
+			continue
+		}
+		name, _, _ := strings.Cut(toolLabel(o), " (")
+		if !seen[name] {
+			seen[name] = true
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 // AddOldInstall: the elements of the old installation, never ticked

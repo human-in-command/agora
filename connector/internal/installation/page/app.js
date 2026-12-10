@@ -66,6 +66,13 @@
       for (const e of items) c.appendChild(ligne(e));
       s.appendChild(c);
     }
+    if (d.outils_connus) {
+      const c = el('section', 'carte');
+      c.appendChild(el('h2', '', titres.outil[0]));
+      c.appendChild(el('p', 'aide', 'No tool found on this machine. Install one that Agora knows (' + d.outils_connus.join(', ')
+        + '): it shows up in Agora within a minute.'));
+      s.prepend(c);
+    }
     const n = $('notes'); n.textContent = '';
     for (const t of d.notes || []) n.appendChild(el('p', 'note', t));
   }
