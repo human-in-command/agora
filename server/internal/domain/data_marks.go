@@ -3,7 +3,6 @@ package domain
 import (
 	"encoding/json"
 	"fmt"
-	"sort"
 	"strings"
 
 	"agora/shared/apiv3"
@@ -340,18 +339,10 @@ func modelNotZDR(capabilities []byte, modelID string) bool {
 	return prefixNotZDR
 }
 
-// ProjectModels is the list of models Agora may pick for a client project: those of base
-// whose tool is among insts (already reduced by InstallationsForProject), plus, for the
-// tools the built-in catalog does not list, the models they declare themselves. A model
-// declared as not ZDR is left out.
-func ProjectModels(base []AvailableModel, insts []Installation, accounts []ToolAccount, overrides []UserLevelOverride) []AvailableModel {
-	return ModelsWithDeclared(base, insts, accounts, overrides, true)
-}
-
-// ModelsWithDeclared is ProjectModels for any project: `zdrOnly` leaves out the models
-// declared as not ZDR (a client project, or a folder that requires ZDR); without it they stay.
-// A tool the built-in catalog does not list (Cursor) is only reachable this way.
-func ModelsWithDeclared(base []AvailableModel, insts []Installation, accounts []ToolAccount, overrides []UserLevelOverride, zdrOnly bool) []AvailableModel {
+// ModelsOffered keeps the models of base whose tool is among insts (already reduced by
+// InstallationsForProject). zdrOnly also leaves out those their tool declares as not ZDR:
+// a client project, or a folder that requires ZDR.
+func ModelsOffered(base []AvailableModel, insts []Installation, zdrOnly bool) []AvailableModel {
 	byTool := make(map[string][]Installation)
 	for _, inst := range insts {
 		key := strings.ToLower(NormalizeToolAlias(inst.Tool))
@@ -365,79 +356,15 @@ func ModelsWithDeclared(base []AvailableModel, insts []Installation, accounts []
 		}
 		return false
 	}
-
 	var out []AvailableModel
-	seen := make(map[string]bool)
 	for _, m := range base {
 		tool := strings.ToLower(NormalizeToolAlias(m.Tool))
 		if len(byTool[tool]) == 0 || (zdrOnly && notZDR(tool, m.ID)) || isToolOwnPick(m.ID) {
 			continue
 		}
-		seen[tool+"|"+strings.ToLower(m.ID)] = true
 		out = append(out, m)
 	}
-
-	type extra struct {
-		model    AvailableModel
-		distance int
-	}
-	var extras []extra
-	for _, inst := range insts {
-		tool := strings.ToLower(NormalizeToolAlias(inst.Tool))
-		if hasBuiltinModels(tool) {
-			continue
-		}
-		for _, d := range declaredModels(inst.Capabilities) {
-			key := tool + "|" + strings.ToLower(d.id)
-			if seen[key] || isToolOwnPick(d.id) || (zdrOnly && d.notZDR()) || strings.HasSuffix(strings.ToLower(d.id), "-fast") {
-				continue
-			}
-			seen[key] = true
-			rank, _ := sessionRank(tool, d.id, "", overrides)
-			if rank <= 0 {
-				continue
-			}
-			distance := effortDistance(d.id)
-			if _, chosen := LookupUserLevelOverride(overrides, tool, d.id); chosen {
-				distance = -1 // the owner ranked this very one
-			}
-			extras = append(extras, extra{
-				model:    AvailableModel{ID: d.id, Rank: rank, Account: InstallationProvider(inst, accounts), Tool: inst.Tool},
-				distance: distance,
-			})
-		}
-	}
-	// Several variants of one model serve a level: the one at the effort the catalog
-	// gives that level comes first.
-	sort.SliceStable(extras, func(i, j int) bool { return extras[i].distance < extras[j].distance })
-	for _, e := range extras {
-		out = append(out, e.model)
-	}
 	return out
-}
-
-func hasBuiltinModels(tool string) bool {
-	for _, entry := range BuiltinModelCatalog {
-		if strings.EqualFold(entry.Tool, tool) {
-			return true
-		}
-	}
-	return false
-}
-
-// effortDistance is how far the effort suffix of a model ID is from the one its level
-// asks for (medium when the level asks for none).
-func effortDistance(modelID string) int {
-	id := strings.ToLower(strings.TrimSpace(modelID))
-	i := strings.LastIndexByte(id, '-')
-	if i < 0 || effortOrder[id[i+1:]] == 0 {
-		return 0
-	}
-	want := effortOrder["medium"]
-	if entry, ok := effortVariant("", modelID, ""); ok {
-		want = effortOrder[entry.Effort]
-	}
-	return absInt(effortOrder[id[i+1:]] - want)
 }
 
 // ForClientProject lifts the rule that keeps backup providers for the fast level: on a

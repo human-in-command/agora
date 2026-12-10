@@ -7,7 +7,7 @@ import (
 	"agora/server/internal/domain"
 )
 
-// A tool the built-in catalog does not list (Cursor) is only known by what the machine declares:
+// A tool listed by version only (Cursor) is known by what the machine declares:
 // a level asked with it picks among those models, never `auto`, never a max model unasked.
 func TestLaunchWithDeclaredOnlyToolFollowsTheLevel(t *testing.T) {
 	installations := []domain.Installation{

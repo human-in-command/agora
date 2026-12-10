@@ -80,7 +80,7 @@ func TestBuildQuotaAccountsMapPreservesScopedSaturation(t *testing.T) {
 		{ID: 10, MachineID: 1, Tool: "gemini"},
 		{ID: 11, MachineID: 1, Tool: "claude-code"},
 	}
-	inst, model := pickFailoverTarget(arb, domain.BuiltinModelCatalog, qaMap, quotasByProv, installations, 1, "zai", "zcode", domain.FastRank, now, false)
+	inst, model := pickFailoverTarget(arb, domain.ShippedModels(), qaMap, quotasByProv, installations, 1, "zai", "zcode", domain.FastRank, now, false)
 	if inst == nil || inst.Tool != "claude-code" || model.ID == "" {
 		t.Fatalf("expected failover to pick unsaturated claude-code instead of saturated gemini scope, got (%v, %q)", inst, model.ID)
 	}

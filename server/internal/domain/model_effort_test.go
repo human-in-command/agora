@@ -26,11 +26,11 @@ func TestOpusLevelFollowsItsEffort(t *testing.T) {
 func TestExpertArbitrationPicksOpusAtHighEffort(t *testing.T) {
 	a := NewDefaultArbiter()
 	a.Suspended = map[string]bool{"google": true}
-	expert := a.Choose(BuiltinModelCatalog, nil, ExpertRank, nil, nil)
+	expert := a.Choose(ShippedModels(), nil, ExpertRank, nil, nil)
 	if expert == nil || expert.Model.ID != "claude-opus-5-5" || expert.Model.Effort != "high" {
 		t.Fatalf("expert = %+v, want opus at high", expert)
 	}
-	advanced := a.Choose(BuiltinModelCatalog, nil, AdvancedRank, nil, nil)
+	advanced := a.Choose(ShippedModels(), nil, AdvancedRank, nil, nil)
 	if advanced == nil || advanced.Model.ID != "claude-opus-5-5" || advanced.Model.Effort != "medium" {
 		t.Fatalf("advanced = %+v, want opus at medium", advanced)
 	}
@@ -50,12 +50,12 @@ func TestOpusEffortsHaveSeparateSettings(t *testing.T) {
 		return []UserLevelOverride{{Tool: "claude-code", ModelID: "claude-opus-5-5-high", Rank: rank}}
 	}
 	// Disabled, then moved: medium stays where it is.
-	off := ApplyUserLevelOverrides(BuiltinModelCatalog, high(0), true)
+	off := ApplyUserLevelOverrides(ShippedModels(), high(0), true)
 	if count(off, ExpertRank) != 0 || count(off, AdvancedRank) != 1 {
 		t.Fatal("disabling opus high must leave only opus medium, at advanced")
 	}
-	moved := ApplyUserLevelOverrides(BuiltinModelCatalog, high(StandardRank), true)
-	if count(moved, StandardRank) != 1 || count(moved, AdvancedRank) != 1 || len(moved) != len(BuiltinModelCatalog) {
+	moved := ApplyUserLevelOverrides(ShippedModels(), high(StandardRank), true)
+	if count(moved, StandardRank) != 1 || count(moved, AdvancedRank) != 1 || len(moved) != len(ShippedModels()) {
 		t.Fatal("moving opus high must not move opus medium nor add a model")
 	}
 	if got := ResolveSessionLevel("claude-code", "claude-opus-5-5", "xhigh", high(StandardRank)); got != "standard" {
@@ -70,9 +70,9 @@ func TestOpusEffortsHaveSeparateSettings(t *testing.T) {
 	// The level views name the entry by its settings id, and only one wins.
 	a := NewDefaultArbiter()
 	a.Suspended = map[string]bool{"google": true}
-	choice := a.Choose(BuiltinModelCatalog, nil, ExpertRank, nil, nil)
+	choice := a.Choose(ShippedModels(), nil, ExpertRank, nil, nil)
 	found := false
-	for _, c := range a.EvaluateLevelCandidates(BuiltinModelCatalog, nil, nil, ExpertRank, choice, false, nil) {
+	for _, c := range a.EvaluateLevelCandidates(ShippedModels(), nil, nil, ExpertRank, choice, false, nil) {
 		found = found || (c.ModelID == "claude-opus-5-5-high" && c.Selected)
 	}
 	if !found {
@@ -123,7 +123,7 @@ func TestLevelFallbackIsStated(t *testing.T) {
 
 	a := NewDefaultArbiter()
 	a.Suspended = map[string]bool{"anthropic": true}
-	cands := a.EvaluateLevelCandidates(BuiltinModelCatalog, nil, nil, ExpertRank, nil, false, func(string, string) bool { return false })
+	cands := a.EvaluateLevelCandidates(ShippedModels(), nil, nil, ExpertRank, nil, false, func(string, string) bool { return false })
 	why := LevelUnavailableReason(cands)
 	for _, part := range []string{
 		"claude-opus-5-5-high (subscription suspended)",

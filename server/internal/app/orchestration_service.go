@@ -688,7 +688,7 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 	}
 
 	// When a model is specified without a tool, match it against declared
-	// installation catalogs first (and then builtin catalog families) so we
+	// installation catalogs first (and then the tool the grid lists it under) so we
 	// never pair a model with an unrelated tool.
 	if chosenTool == "" && chosenModel != "" && len(availableInstallations) > 0 {
 		matchedInst, resolvedID := matchInstallationByModel(chosenModel, usableInstallations, zdrRequired)
@@ -3094,7 +3094,8 @@ func (s *OrchestrationService) GetUIModelSelection(ctx context.Context, actor do
 		}
 	}
 
-	effectiveCatalog := domain.ApplyUserLevelOverrides(domain.BuiltinModelCatalog, overrides, true)
+	catalog := domain.ModelsFor(installations)
+	effectiveCatalog := domain.ApplyUserLevelOverrides(catalog, overrides, true)
 
 	// Build declared catalog lookup from owner installations for out_of_catalog reason reporting.
 	declaredByTool := make(map[string]map[string]string)
@@ -3146,7 +3147,7 @@ func (s *OrchestrationService) GetUIModelSelection(ctx context.Context, actor do
 			}
 		}
 		slug := domain.LevelRoles[r]
-		candidates := arb.EvaluateLevelCandidates(domain.BuiltinModelCatalog, overrides, quotaAccounts, r, choice, false, inCatalog)
+		candidates := arb.EvaluateLevelCandidates(catalog, overrides, quotaAccounts, r, choice, false, inCatalog)
 		levels = append(levels, ModelSelectionLevelView{
 			Rank:        r,
 			Slug:        slug,
@@ -3272,7 +3273,9 @@ type arbitrationBoard struct {
 	quotasByProv map[string][]domain.QuotaWindow
 	accounts     map[string]domain.QuotaAccount
 	arb          domain.Arbiter
-	models       []domain.AvailableModel
+	// catalog is every model the grid ranks here, models those a launch may take.
+	catalog []domain.AvailableModel
+	models  []domain.AvailableModel
 }
 
 func (s *OrchestrationService) loadArbitrationBoard(ctx context.Context, ownerUserID int64, installations []domain.Installation, zdrRequired bool) (*arbitrationBoard, error) {
@@ -3308,6 +3311,7 @@ func (s *OrchestrationService) loadArbitrationBoard(ctx context.Context, ownerUs
 		b.accounts[prov] = buildQuotaAccount(prov, wins, b.now)
 	}
 	b.arb.Suspended = domain.SuspendedProviders(accounts)
+	b.catalog = domain.ModelsFor(installations)
 	installations = domain.WithoutSuspendedInstallations(installations, accounts)
 	b.models = resolveArbitrableModelsWithOverrides(installations, zdrRequired, b.overrides)
 	return b, nil
@@ -3339,7 +3343,7 @@ func (b *arbitrationBoard) pick(rank int) (*domain.ArbitrationChoice, string) {
 // when none of them does.
 func (b *arbitrationBoard) candidates(rank int, choice *domain.ArbitrationChoice) []domain.LevelCandidate {
 	return b.arb.EvaluateLevelCandidates(
-		domain.BuiltinModelCatalog, b.overrides, b.accounts, rank, choice, b.zdrRequired,
+		b.catalog, b.overrides, b.accounts, rank, choice, b.zdrRequired,
 		func(tool, modelID string) bool { return offersModel(b.models, tool, modelID) },
 	)
 }
@@ -3355,9 +3359,7 @@ func (s *OrchestrationService) arbitrateForRank(ctx context.Context, ownerUserID
 }
 
 // arbitrateForTool picks the model of a tool that was named without one: among the models of
-// that tool the machine declares as well as the built-in catalog (a tool such as Cursor is only
-// in the declaration), at the level asked, by the usual rule (nearest effort, never `auto`
-// nor `-fast`, fallback stated). A max model is never taken unless max was asked.
+// that tool the machine offers, at the level asked, by the usual rule (fallback stated). A max model is never taken unless max was asked.
 func (s *OrchestrationService) arbitrateForTool(ctx context.Context, ownerUserID int64, rank int, toolInsts []domain.Installation, zdrRequired bool, kind string) (*domain.ArbitrationChoice, error) {
 	board, err := s.loadArbitrationBoard(ctx, ownerUserID, toolInsts, zdrRequired)
 	if err != nil {
@@ -3368,7 +3370,7 @@ func (s *OrchestrationService) arbitrateForTool(ctx context.Context, ownerUserID
 	// count, as for a client project.
 	board.arb = board.arb.ForClientProject()
 	board.arb.ManualOnly = map[string]bool{}
-	board.models = domain.ModelsWithDeclared(board.models, usable, board.toolAccounts, board.overrides, zdrRequired)
+	board.models = domain.ModelsOffered(board.models, usable, zdrRequired)
 	if rank < domain.MaxRank {
 		kept := board.models[:0:0]
 		for _, m := range board.models {
@@ -3583,7 +3585,7 @@ func findInstallationByIDOrTool(installations []domain.Installation, targetInstI
 
 // matchInstallationByModel finds the installation in available that offers
 // modelID, checking declared installation catalogs first and falling back to
-// BuiltinModelCatalog tool families when no declared catalog matched.
+// the grid when no declared catalog matched.
 func matchInstallationByModel(modelID string, available []domain.Installation, zdrRequired bool) (*domain.Installation, string) {
 	if strings.TrimSpace(modelID) == "" || len(available) == 0 {
 		return nil, ""
@@ -3605,26 +3607,9 @@ func matchInstallationByModel(modelID string, available []domain.Installation, z
 		}
 	}
 
-	// 2. Fallback to BuiltinModelCatalog family mapping when no declared catalog matched.
-	normModel := strings.ReplaceAll(domain.BareModelID(modelID), ".", "-")
-	if normModel == "" {
-		return nil, ""
-	}
-	bestPrefixLen := -1
-	bestTool := ""
-	for _, entry := range domain.BuiltinModelCatalog {
-		entryNorm := strings.ReplaceAll(domain.BareModelID(entry.ID), ".", "-")
-		if entryNorm == normModel {
-			bestTool = entry.Tool
-			break
-		}
-		if strings.HasPrefix(normModel, entryNorm+"-") && len(entryNorm) > bestPrefixLen {
-			bestPrefixLen = len(entryNorm)
-			bestTool = entry.Tool
-		}
-	}
-	if bestTool != "" {
-		if matched := matchInstalledTool(bestTool, domain.NormalizeToolAlias(bestTool), available); matched != nil {
+	// 2. The tool the grid lists the model under, when no declared catalog matched.
+	if tool := domain.ToolOfModel(modelID); tool != "" {
+		if matched := matchInstalledTool(tool, tool, available); matched != nil {
 			return matched, modelID
 		}
 	}
@@ -3668,7 +3653,7 @@ func resolveArbitrableModelsWithOverrides(installations []domain.Installation, z
 
 	// Once at least one installation on the machine declares a model catalog,
 	// installations without a declared catalog must not be eligible for
-	// speculative BuiltinModelCatalog IDs that the host connector will reject.
+	// speculative IDs of the grid that the host connector will reject.
 	hasAnyDeclaredCatalog := len(declaredByTool) > 0
 
 	resolveDeclaredModel := func(toolLower, modelID string) (string, bool) {
@@ -3682,7 +3667,7 @@ func resolveArbitrableModelsWithOverrides(installations []domain.Installation, z
 		return matchDeclaredModel(declared, modelID)
 	}
 
-	catalog := domain.ApplyUserLevelOverrides(domain.BuiltinModelCatalog, overrides, true)
+	catalog := domain.ApplyUserLevelOverrides(domain.ModelsFor(installations), overrides, true)
 
 	models := make([]domain.AvailableModel, 0, len(catalog))
 	for _, m := range catalog {

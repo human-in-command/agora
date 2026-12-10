@@ -269,7 +269,7 @@ func TestCreditFailoverRule(t *testing.T) {
 			setUtil(sc, 1, 71)
 		}, "zcode", 0},
 		{"level disabled by the owner", func(sc scenario) {
-			for _, m := range domain.BuiltinModelCatalog {
+			for _, m := range domain.ShippedModels() {
 				if m.Tool == "gemini" {
 					sc.repo.overrides = append(sc.repo.overrides, domain.UserLevelOverride{Tool: m.Tool, ModelID: m.ID, Rank: 0})
 				}

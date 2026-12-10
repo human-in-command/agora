@@ -1,0 +1,13 @@
+{
+  "provider": "openai",
+  "models": [
+    {"model": "gpt-6-luna", "level": "fast"},
+    {"model": "gpt-6.1-terra", "level": "standard"},
+    {"model": "gpt-6.2-sol", "level": "advanced"},
+    {"model": "gpt-6.2-astra", "level": "expert"},
+    {"model": "gpt-{version}-luna", "level": "fast"},
+    {"model": "gpt-{version}-terra", "level": "standard"},
+    {"model": "gpt-{version}-sol", "level": "advanced"},
+    {"model": "gpt-{version}-astra", "level": "expert"}
+  ]
+}

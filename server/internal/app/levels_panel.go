@@ -153,7 +153,7 @@ func (b *arbitrationBoard) panelLevel(rank int) LevelsPanelLevel {
 	for _, c := range b.candidates(rank, won) {
 		out.Candidates = append(out.Candidates, LevelsPanelCandidate{
 			LevelCandidate: c,
-			Effort:         catalogEffort(c.Tool, c.ModelID),
+			Effort:         b.catalogEffort(c.Tool, c.ModelID),
 		})
 	}
 	return out
@@ -161,8 +161,8 @@ func (b *arbitrationBoard) panelLevel(rank int) LevelsPanelLevel {
 
 // catalogEffort is the reasoning effort a level candidate is started with, ""
 // when the catalog sets none.
-func catalogEffort(tool, levelID string) string {
-	for _, m := range domain.BuiltinModelCatalog {
+func (b *arbitrationBoard) catalogEffort(tool, levelID string) string {
+	for _, m := range b.catalog {
 		if strings.EqualFold(m.Tool, tool) && strings.EqualFold(m.LevelID(), levelID) {
 			return m.Effort
 		}
@@ -254,7 +254,7 @@ func (b *arbitrationBoard) panelAccounts(history []domain.QuotaWindow) []LevelsP
 func (b *arbitrationBoard) panelScopes(provider string) []string {
 	var best []string
 	bestPressure := math.Inf(1)
-	for _, m := range domain.ApplyUserLevelOverrides(domain.BuiltinModelCatalog, b.overrides, true) {
+	for _, m := range domain.ApplyUserLevelOverrides(b.catalog, b.overrides, true) {
 		lvl := domain.LevelOfRank(m.Rank)
 		if m.Account != provider || lvl == 0 || lvl == domain.MaxRank {
 			continue

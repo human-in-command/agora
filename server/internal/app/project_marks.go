@@ -90,7 +90,7 @@ func (s *OrchestrationService) pickForClient(ctx context.Context, p clientPick) 
 		return nil, err
 	}
 	usable := domain.WithoutSuspendedInstallations(p.Installations, board.toolAccounts)
-	board.models = domain.ProjectModels(board.models, usable, board.toolAccounts, board.overrides)
+	board.models = domain.ModelsOffered(board.models, usable, true)
 	board.arb = board.arb.ForClientProject()
 	if p.ToolNamed {
 		board.arb.ManualOnly = map[string]bool{}
