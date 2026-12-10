@@ -1,4 +1,4 @@
--- 000033_block_beside.sql — review decks: the agent places each panel.
+-- 000034_block_beside.sql — review decks: the agent places each panel.
 --
 -- `blocks.beside` says where a panel goes:
 --   NULL    a block deposited before this migration: the interface still arranges

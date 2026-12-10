@@ -11,16 +11,16 @@ import (
 	"agora/server/internal/domain"
 )
 
-// TestBlockBesideMigration000033 upgrades a populated database: a deck deposited
+// TestBlockBesideMigration000034 upgrades a populated database: a deck deposited
 // before agent-made layouts keeps the arrangement of the interface, also when a panel
 // joins it, until the agent places one beside another.
-func TestBlockBesideMigration000033(t *testing.T) {
+func TestBlockBesideMigration000034(t *testing.T) {
 	pool, _ := startTestPostgres(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
 
-	if err := postgres.MigrateFromFS(ctx, pool, migrationsBefore(t, "000033_")); err != nil {
-		t.Fatalf("migrate pre-000033: %v", err)
+	if err := postgres.MigrateFromFS(ctx, pool, migrationsBefore(t, "000034_")); err != nil {
+		t.Fatalf("migrate pre-000034: %v", err)
 	}
 	var userID, machineID, agentID, threadID, olderID, freshID, olderBlock int64
 	seed := func(dest *int64, query string, args ...any) {
@@ -40,14 +40,14 @@ func TestBlockBesideMigration000033(t *testing.T) {
 		VALUES ($1, $2, 1, 1, 'text', 'Body', 1, $3, $3, $3, now(), now(), '[]') RETURNING id`, olderID, threadID, agentID)
 
 	if err := postgres.MigrateFromFS(ctx, pool, migrations.FS); err != nil {
-		t.Fatalf("migrate 000033: %v", err)
+		t.Fatalf("migrate 000034: %v", err)
 	}
-	body, err := fs.ReadFile(migrations.FS, "000033_block_beside.sql")
+	body, err := fs.ReadFile(migrations.FS, "000034_block_beside.sql")
 	if err != nil {
-		t.Fatalf("read 000033: %v", err)
+		t.Fatalf("read 000034: %v", err)
 	}
 	if _, err := pool.Exec(ctx, string(body)); err != nil {
-		t.Fatalf("re-run 000033: %v", err)
+		t.Fatalf("re-run 000034: %v", err)
 	}
 
 	repo := postgres.NewContentRepo(pool)
