@@ -275,7 +275,11 @@ type ToolAccount struct {
 	// Suspended takes the account out of play until the human resumes it: never
 	// chosen by arbitration nor by an explicit tool or model (#121).
 	Suspended bool
-	CreatedAt time.Time
+	// SwitchesSessionsSince dates a suspension that switches open sessions to
+	// another subscription (#176); nil when the account is not suspended, or was
+	// before that rule.
+	SwitchesSessionsSince *time.Time
+	CreatedAt             time.Time
 }
 
 // Installation represents a tool installed on a machine with SemVer compatibility metadata.

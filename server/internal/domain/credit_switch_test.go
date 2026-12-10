@@ -133,3 +133,19 @@ func TestChooseCreditSwitchTargetKeepsTheLevel(t *testing.T) {
 		t.Errorf("expert target ranked by the owner = %q, want glm-5.4", got)
 	}
 }
+
+func TestSwitchingSuspensions(t *testing.T) {
+	at := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	later := at.Add(time.Hour)
+	got := SwitchingSuspensions([]ToolAccount{
+		{Provider: "Anthropic", Suspended: true, SwitchesSessionsSince: &later},
+		{Provider: "anthropic", Suspended: true, SwitchesSessionsSince: &at},
+		{Provider: "google", Suspended: true},
+		{Provider: "zai", Suspended: true, SwitchesSessionsSince: &at},
+		{Provider: "zai", Suspended: true},
+		{Provider: "openai"},
+	})
+	if len(got) != 1 || !got["anthropic"].Equal(at) {
+		t.Fatalf("switching suspensions = %v, want anthropic since %v only", got, at)
+	}
+}

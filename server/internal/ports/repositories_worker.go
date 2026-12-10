@@ -85,8 +85,13 @@ type WorkerCreditSession struct {
 	LastOwnMessageAt *time.Time
 	// WaitingSince dates the latest message or wake-up the session has not
 	// answered, WaitingThreadIDs the threads it is in where one waits.
-	WaitingSince          *time.Time
-	WaitingThreadIDs      []int64
+	WaitingSince     *time.Time
+	WaitingThreadIDs []int64
+	// HeldSince dates the latest message or wake-up not delivered to the session
+	// since a subscription of its owner was suspended, HeldThreadIDs the threads
+	// it is in where one is held.
+	HeldSince             *time.Time
+	HeldThreadIDs         []int64
 	AutoSuccessorExcluded bool
 	HasActiveHandoff      bool
 	ActiveHandoffID       *int64

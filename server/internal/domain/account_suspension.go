@@ -3,12 +3,14 @@ package domain
 import (
 	"fmt"
 	"strings"
+	"time"
 )
 
 // Account suspension (#121): the human takes a provider's subscription out of play
 // until they resume it. Suspension is stronger than manual-only: the provider is never
 // chosen, neither by automatic arbitration (launch, handoff, failover) nor by an
-// explicit tool or model. Running sessions are left untouched.
+// explicit tool or model. Its open sessions are switched to another subscription as
+// messages reach them (#176), unless the suspension predates that rule.
 //
 // Suspension holds per provider of the owner: an installation is linked to its
 // provider's account without an account key from the connector, so a per-account
@@ -22,6 +24,31 @@ func SuspendedProviders(accounts []ToolAccount) map[string]bool {
 		if acc.Suspended {
 			out[strings.ToLower(strings.TrimSpace(acc.Provider))] = true
 		}
+	}
+	return out
+}
+
+// SwitchingSuspensions returns the suspended providers whose open sessions must be
+// switched elsewhere, with the date of their suspension. A suspension made before
+// switching existed carries no such mark and leaves sessions where they are.
+func SwitchingSuspensions(accounts []ToolAccount) map[string]time.Time {
+	out := make(map[string]time.Time)
+	unmarked := make(map[string]bool)
+	for _, acc := range accounts {
+		if !acc.Suspended {
+			continue
+		}
+		prov := strings.ToLower(strings.TrimSpace(acc.Provider))
+		if acc.SwitchesSessionsSince == nil {
+			unmarked[prov] = true
+			continue
+		}
+		if at, ok := out[prov]; !ok || acc.SwitchesSessionsSince.Before(at) {
+			out[prov] = *acc.SwitchesSessionsSince
+		}
+	}
+	for prov := range unmarked {
+		delete(out, prov)
 	}
 	return out
 }
@@ -118,4 +145,33 @@ func AllAccountsSuspendedRefusal(machine string) *Refusal {
 		fmt.Sprintf("Every tool available on machine %q belongs to a suspended subscription.", machine),
 		"Resume a subscription in Subscriptions, or launch on another machine.",
 	)
+}
+
+// SessionTool is the tool a session runs, from its adapter or agent type ("" if unknown).
+func SessionTool(adapter, agentType string) string {
+	for _, raw := range []string{adapter, agentType} {
+		v := strings.ToLower(strings.TrimSpace(raw))
+		if v == "" {
+			continue
+		}
+		if ProviderOfTool(v) != "" {
+			return v
+		}
+		if strings.Contains(v, "claude") {
+			return "claude-code"
+		}
+		if strings.Contains(v, "gemini") {
+			return "gemini"
+		}
+		if strings.Contains(v, "zcode") || strings.Contains(v, "glm") {
+			return "zcode"
+		}
+		if strings.Contains(v, "codex") {
+			return "codex"
+		}
+		if strings.Contains(v, "cursor") {
+			return "cursor-agent"
+		}
+	}
+	return ""
 }

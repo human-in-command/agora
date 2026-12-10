@@ -69,6 +69,12 @@ func MessageAwaitsSession(waitingSince *time.Time, now time.Time) bool {
 	return waitingSince != nil && !waitingSince.After(now) && now.Sub(*waitingSince) <= CreditWaitingWindow
 }
 
+// MessageHeldBySuspension reports whether a message not delivered since heldSince came
+// after the subscription was suspended. However long it waits, it still awaits its session.
+func MessageHeldBySuspension(heldSince *time.Time, suspendedAt time.Time) bool {
+	return heldSince != nil && heldSince.After(suspendedAt)
+}
+
 // CreditSwitchHistory is what already happened to a session on exhausted credit.
 type CreditSwitchHistory struct {
 	// LineageSwitched: the session, or one it succeeds, was already switched.

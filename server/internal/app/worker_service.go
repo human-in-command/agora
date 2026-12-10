@@ -29,7 +29,7 @@ const (
 	lockKeySweeper          int64 = 0x61676f7261000008
 	lockKeyStuckSessions    int64 = 0x61676f7261000009
 
-	creditAlertTTL = 8 * 24 * time.Hour
+	creditAlertTTL = 90 * 24 * time.Hour
 	creditAlertCap = 4096
 )
 
@@ -780,7 +780,7 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 		return 0, nil, nil, err
 	}
 	quotas, err := s.repo.ListOwnerQuotas(ctx, ownerID)
-	if err != nil || len(quotas) == 0 {
+	if err != nil {
 		return 0, nil, nil, err
 	}
 	sessions, err := s.repo.ListOpenCreditSessions(ctx, ownerID)
@@ -852,36 +852,49 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 		}
 	}
 
-	// Sessions stopped by an exhausted subscription while something awaits them:
-	// a message, or the handoff note they can no longer write.
+	// Sessions stopped by an exhausted or suspended subscription while something
+	// awaits them: a message, or the handoff note they can no longer write.
 	type blockedSession struct {
 		sess           ports.WorkerCreditSession
 		tool           string
 		provider       string
-		window         domain.QuotaWindow
+		window         domain.QuotaWindow // exhausted, unless suspended
+		suspendedAt    *time.Time
 		handoffWaiting bool
 	}
 	var blocked []blockedSession
+	suspensions := domain.SwitchingSuspensions(accounts)
 	for _, sess := range sessions {
 		tool := inferSessionTool(sess.Adapter, sess.AgentType)
 		prov := domain.ProviderOfTool(tool)
-		if prov == "" || manualOnly[prov] || domain.DefaultBackupProviders[prov] {
+		if prov == "" {
 			continue
 		}
-		window := domain.CreditExhausted(quotasByProv[prov], domain.ScopesForModel(tool, sess.Model, prov), now)
-		if window == nil {
-			continue
+		c := blockedSession{sess: sess, tool: tool, provider: prov}
+		if at, ok := suspensions[domain.ToolProvider(tool)]; ok {
+			c.suspendedAt = &at
+		} else {
+			if manualOnly[prov] || domain.DefaultBackupProviders[prov] {
+				continue
+			}
+			window := domain.CreditExhausted(quotasByProv[prov], domain.ScopesForModel(tool, sess.Model, prov), now)
+			if window == nil {
+				continue
+			}
+			c.window = *window
 		}
-		handoffWaiting := sess.HasActiveHandoff && sess.ActiveHandoffID != nil && sess.ActiveHandoffState == domain.HandoffStateNote
-		if sess.HasPendingTerminate || (sess.HasActiveHandoff && !handoffWaiting) {
+		c.handoffWaiting = sess.HasActiveHandoff && sess.ActiveHandoffID != nil && sess.ActiveHandoffState == domain.HandoffStateNote
+		if sess.HasPendingTerminate || (sess.HasActiveHandoff && !c.handoffWaiting) {
 			continue // already leaving
 		}
-		if !handoffWaiting && !domain.MessageAwaitsSession(sess.WaitingSince, now) {
+		awaited := domain.MessageAwaitsSession(sess.WaitingSince, now)
+		if c.suspendedAt != nil {
+			awaited = domain.MessageHeldBySuspension(sess.HeldSince, *c.suspendedAt)
+		}
+		if !c.handoffWaiting && !awaited {
 			continue
 		}
-		blocked = append(blocked, blockedSession{
-			sess: sess, tool: tool, provider: prov, window: *window, handoffWaiting: handoffWaiting,
-		})
+		blocked = append(blocked, c)
 	}
 	if len(blocked) == 0 {
 		return 0, nil, nil, nil
@@ -910,8 +923,7 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 	arbiter := domain.NewDefaultArbiter()
 	arbiter.ManualOnly = manualOnly
 	arbiter.Suspended = domain.SuspendedProviders(accounts)
-	// A suspended account is never a failover target; sessions already running on it
-	// are not touched by the suspension itself.
+	// A suspended account is never a failover target.
 	targetInstallations := domain.WithoutSuspendedInstallations(installations, accounts)
 	catalog := domain.ApplyUserLevelOverrides(domain.BuiltinModelCatalog, overrides, true)
 
@@ -929,7 +941,8 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 			targetInst *domain.Installation
 			target     domain.AvailableModel
 		)
-		if autoSwitch && domain.CreditSwitchAllowed(domain.CreditSwitchHistory{
+		// Suspending is the human's own act: it does not depend on the quota setting.
+		if (autoSwitch || c.suspendedAt != nil) && domain.CreditSwitchAllowed(domain.CreditSwitchHistory{
 			LineageSwitched: c.sess.CreditSwitchedLineage,
 			LaunchedByAgora: c.sess.LaunchedByAgora,
 			Excluded:        c.sess.AutoSuccessorExcluded,
@@ -962,7 +975,7 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 		// Two sessions never work in the same files at once: without proof that this
 		// one is between two turns, it is not switched.
 		if targetInst == nil || !idleKnown {
-			n, events := s.postCreditAlert(ctx, c.sess, c.provider, c.window, now)
+			n, events := s.postCreditAlert(ctx, c.sess, c.provider, c.window, c.suspendedAt, now)
 			effects += n
 			threadEvents = append(threadEvents, events...)
 			continue
@@ -989,7 +1002,11 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 			acceptedReasoning = target.Effort
 		}
 
-		note := s.buildRescueHandoffInstruction(ctx, c.sess, c.provider, targetInst.Tool, target.ID, acceptedReasoning, now)
+		cause := "exhausted"
+		if c.suspendedAt != nil {
+			cause = "suspended"
+		}
+		note := s.buildRescueHandoffInstruction(ctx, c.sess, c.provider, cause, targetInst.Tool, target.ID, acceptedReasoning, now)
 		paramsMap := map[string]any{
 			"machine_id":                    c.sess.MachineID,
 			"predecessor_id":                c.sess.SessionID,
@@ -1032,7 +1049,7 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 					OwnerUserID:     &ownerID,
 					Parameters:      params,
 					HandoffNote:     note,
-					Reason:          fmt.Sprintf("Automatic credit rescue switch from %s to %s/%s.", c.provider, targetInst.Tool, target.ID),
+					Reason:          fmt.Sprintf("Automatic credit rescue switch from %s (%s) to %s/%s.", c.provider, cause, targetInst.Tool, target.ID),
 					RequestedAt:     now,
 					DueAt:           &dueAt,
 					DepositedAt:     &now,
@@ -1103,34 +1120,42 @@ func creditSessionIdle(p ports.SessionPresence) (idle, known bool) {
 }
 
 // postCreditAlert tells the threads where a message awaits the session that its
-// subscription is exhausted, once per exhaustion in each thread.
+// subscription is exhausted or suspended, once each time in each thread.
 func (s *WorkerService) postCreditAlert(
 	ctx context.Context,
 	sess ports.WorkerCreditSession,
 	provider string,
 	window domain.QuotaWindow,
+	suspendedAt *time.Time,
 	now time.Time,
 ) (int, []pendingThreadEvent) {
-	resetKey := now.Format("2006-01-02")
-	if window.ResetsAt != nil {
-		// Providers report the same reset a few instants apart from one measure to the next.
-		resetKey = window.ResetsAt.UTC().Round(time.Hour).Format(time.RFC3339)
-	}
-	util := domain.WallThreshold
-	if window.Utilization != nil {
-		util = *window.Utilization
-	}
 	label := fmt.Sprintf("%s@%s#%s", sess.AgentName, sess.MachineName, sess.Code)
-	content := fmt.Sprintf("Credit exhausted for %s (%s %s at %.0f%%).", label, provider, window.WindowName, util)
 	evMap := map[string]any{
-		"by":          "credit_exhausted",
-		"session":     label,
-		"provider":    provider,
-		"window":      window.WindowName,
-		"utilization": util,
+		"by":       "credit_exhausted",
+		"session":  label,
+		"provider": provider,
 	}
-	if window.ResetsAt != nil {
-		evMap["resets_at"] = window.ResetsAt.UTC().Format(time.RFC3339)
+	var resetKey, content string
+	threadIDs := sess.WaitingThreadIDs
+	if suspendedAt != nil {
+		resetKey = "suspended:" + suspendedAt.UTC().Format(time.RFC3339)
+		content = fmt.Sprintf("Subscription suspended: messages for %s wait (%s).", label, provider)
+		evMap["suspended"] = true
+		threadIDs = sess.HeldThreadIDs
+	} else {
+		resetKey = now.Format("2006-01-02")
+		if window.ResetsAt != nil {
+			// Providers report the same reset a few instants apart from one measure to the next.
+			resetKey = window.ResetsAt.UTC().Round(time.Hour).Format(time.RFC3339)
+			evMap["resets_at"] = window.ResetsAt.UTC().Format(time.RFC3339)
+		}
+		util := domain.WallThreshold
+		if window.Utilization != nil {
+			util = *window.Utilization
+		}
+		content = fmt.Sprintf("Credit exhausted for %s (%s %s at %.0f%%).", label, provider, window.WindowName, util)
+		evMap["window"] = window.WindowName
+		evMap["utilization"] = util
 	}
 	evData, _ := json.Marshal(evMap)
 
@@ -1138,7 +1163,7 @@ func (s *WorkerService) postCreditAlert(
 		posted int
 		events []pendingThreadEvent
 	)
-	for _, tid := range sess.WaitingThreadIDs {
+	for _, tid := range threadIDs {
 		if !s.claimCreditAlertSlot(ctx, sess.SessionID, tid, provider, resetKey, now) {
 			continue
 		}
@@ -1212,31 +1237,7 @@ func (s *WorkerService) claimCreditAlertSlot(ctx context.Context, sessionID, thr
 }
 
 func inferSessionTool(adapter, agentType string) string {
-	for _, raw := range []string{adapter, agentType} {
-		v := strings.ToLower(strings.TrimSpace(raw))
-		if v == "" {
-			continue
-		}
-		if domain.ProviderOfTool(v) != "" {
-			return v
-		}
-		if strings.Contains(v, "claude") {
-			return "claude-code"
-		}
-		if strings.Contains(v, "gemini") {
-			return "gemini"
-		}
-		if strings.Contains(v, "zcode") || strings.Contains(v, "glm") {
-			return "zcode"
-		}
-		if strings.Contains(v, "codex") {
-			return "codex"
-		}
-		if strings.Contains(v, "cursor") {
-			return "cursor-agent"
-		}
-	}
-	return ""
+	return domain.SessionTool(adapter, agentType)
 }
 
 func buildQuotaAccountsMap(
@@ -1368,7 +1369,7 @@ type creditRescueContextProvider interface {
 func (s *WorkerService) buildRescueHandoffInstruction(
 	ctx context.Context,
 	sess ports.WorkerCreditSession,
-	provider, targetTool, targetModel, reasoning string,
+	provider, cause, targetTool, targetModel, reasoning string,
 	now time.Time,
 ) string {
 	var (
@@ -1395,8 +1396,8 @@ func (s *WorkerService) buildRescueHandoffInstruction(
 	}
 
 	var fallbackSheet strings.Builder
-	fmt.Fprintf(&fallbackSheet, "Automatic credit rescue handoff for %s@%s#%s (%s exhausted -> %s / %s).",
-		sess.AgentName, sess.MachineName, sess.Code, provider, targetTool, targetModel)
+	fmt.Fprintf(&fallbackSheet, "Automatic credit rescue handoff for %s@%s#%s (%s %s -> %s / %s).",
+		sess.AgentName, sess.MachineName, sess.Code, provider, cause, targetTool, targetModel)
 	if strings.TrimSpace(sess.LaunchBrief) != "" {
 		fmt.Fprintf(&fallbackSheet, "\n\nInitial brief:\n%s", strings.TrimSpace(sess.LaunchBrief))
 	}

@@ -528,7 +528,8 @@ func (r *WorkerRepo) ListOwnerToolAccounts(ctx context.Context, ownerUserID int6
 		SELECT ta.id, ta.owner_user_id, ta.provider, ta.label, ta.type,
 		       ta.capabilities, ta.key, ta.created_at,
 		       COALESCE(tac.state = 'confirmed', FALSE) AS manual_only,
-		       COALESCE(tas.state = 'confirmed', FALSE) AS suspended
+		       COALESCE(tas.state = 'confirmed', FALSE) AS suspended,
+		       CASE WHEN tas.state = 'confirmed' AND tas.switches_sessions THEN tas.decided_at END
 		FROM tool_accounts ta
 		LEFT JOIN tool_account_choices tac
 		       ON tac.tool_account_id = ta.id AND tac.kind = 'manual_only'
@@ -547,6 +548,7 @@ func (r *WorkerRepo) ListOwnerToolAccounts(ctx context.Context, ownerUserID int6
 		if err := rows.Scan(
 			&a.ID, &a.OwnerUserID, &a.Provider, &a.Label, &a.Type,
 			&a.Capabilities, &a.Key, &a.CreatedAt, &a.ManualOnly, &a.Suspended,
+			&a.SwitchesSessionsSince,
 		); err != nil {
 			return nil, fmt.Errorf("scan tool account: %w", err)
 		}
@@ -636,7 +638,7 @@ func (r *WorkerRepo) ListOpenCreditSessions(ctx context.Context, ownerUserID int
 		       s.code, COALESCE(s.role, ''), s.adapter, COALESCE(s.model, ''), COALESCE(s.reasoning, ''),
 		       COALESCE(a.repo, ''), COALESCE(s.cwd, ''), COALESCE(s.session_key, ''),
 		       s.started_at, s.auto_successor_excluded,
-		       own.at, waiting.since, waiting.thread_ids,
+		       own.at, waiting.since, waiting.thread_ids, held.since, held.thread_ids,
 		       h.id, COALESCE(h.state, ''),
 		       EXISTS (
 		           SELECT 1 FROM handoffs hd
@@ -707,6 +709,35 @@ func (r *WorkerRepo) ListOpenCreditSessions(ctx context.Context, ownerUserID int
 		      AND (msg.kind <> 'system' OR msg.event = 'wake')
 		      AND (msg.author_session IS NULL OR msg.author_session <> s.id)
 		) waiting ON TRUE
+		LEFT JOIN LATERAL (
+		    SELECT MAX(msg.created_at) AS since,
+		           ARRAY_AGG(DISTINCT msg.thread_id) FILTER (WHERE tp.session_id = s.id) AS thread_ids
+		    FROM thread_participants tp
+		    JOIN messages msg ON msg.thread_id = tp.thread_id
+		    WHERE tp.agent_id = a.id
+		      AND (tp.session_id IS NULL OR tp.session_id = s.id)
+		      AND msg.id > tp.reads_from
+		      AND msg.created_at > (
+		          SELECT MIN(tac.decided_at)
+		          FROM tool_account_choices tac
+		          JOIN tool_accounts ta ON ta.id = tac.tool_account_id
+		          WHERE ta.owner_user_id = $1
+		            AND tac.kind = 'suspended'
+		            AND tac.state = 'confirmed'
+		            AND tac.switches_sessions
+		      )
+		      AND msg.created_at > s.started_at
+		      AND msg.deleted_at IS NULL
+		      AND msg.archived_at IS NULL
+		      AND (msg.kind <> 'system' OR msg.event = 'wake')
+		      AND COALESCE(msg.author_session, 0) <> s.id
+		      AND NOT EXISTS (
+		          SELECT 1 FROM thread_receipts tr
+		          WHERE tr.session_id = s.id
+		            AND tr.thread_id = msg.thread_id
+		            AND tr.received_upto >= msg.id
+		      )
+		) held ON TRUE
 		WHERE m.owner_user_id = $1
 		  AND m.retired_at IS NULL
 		  AND a.agent_type <> 'human'
@@ -727,7 +758,7 @@ func (r *WorkerRepo) ListOpenCreditSessions(ctx context.Context, ownerUserID int
 			&cs.Code, &cs.Role, &cs.Adapter, &cs.Model, &cs.Reasoning,
 			&cs.Repo, &cs.CWD, &cs.SessionKey,
 			&cs.StartedAt, &cs.AutoSuccessorExcluded,
-			&cs.LastOwnMessageAt, &cs.WaitingSince, &cs.WaitingThreadIDs,
+			&cs.LastOwnMessageAt, &cs.WaitingSince, &cs.WaitingThreadIDs, &cs.HeldSince, &cs.HeldThreadIDs,
 			&cs.ActiveHandoffID, &cs.ActiveHandoffState,
 			&cs.AlreadyRelayed, &cs.CreditSwitchedLineage, &cs.HasPendingTerminate,
 			&cs.AbandonedAutoCount, &cs.LastAbandonedAt, &cs.LastGlobalAutoAt,
