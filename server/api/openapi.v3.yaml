@@ -9912,6 +9912,28 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v3/ui/quotas/forecast:
+    get:
+      operationId: get_ui_quotas_forecast
+      summary: Get the recent readings and the forecast of each quota window (UI)
+      tags:
+      - interface
+      security:
+      - InterfaceCookie: []
+      - MachineToken: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuotaForecastPayload'
+        4XX:
+          description: Domain or validation refusal
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v3/ui/recent:
     get:
       operationId: get_ui_recent
@@ -13038,7 +13060,7 @@ paths:
         required: false
         schema:
           type: string
-          pattern: ^(24h|7d)$
+          pattern: ^(15m|1h|6h|24h|7d)$
           default: 24h
           title: Window
       responses:
@@ -18496,6 +18518,47 @@ components:
         window_s: {}
     PulseSessionPayload:
       type: object
+    QuotaForecastPayload:
+      type: object
+      properties:
+        now: {}
+        quotas:
+          type: array
+          items:
+            type: object
+            properties:
+              tool_account_id: {}
+              scope: {}
+              window: {}
+              readings:
+                description: '[unix seconds, percent used], oldest first'
+                type: array
+                items:
+                  type: array
+              forecast:
+                description: null without a recent reading of a window that resets
+                type: object
+                nullable: true
+                properties:
+                  verdict:
+                    type: string
+                    enum:
+                    - full
+                    - runs_out
+                    - likely_runs_out
+                    - likely_holds
+                    - holds
+                    - unknown
+                  full_at: {}
+                  full_earliest: {}
+                  full_latest: {}
+                  recent_pace: {}
+                  usual_pace: {}
+                  points:
+                    description: '[unix seconds, low, expected, high]'
+                    type: array
+                    items:
+                      type: array
     QuotaHistoryPayload:
       type: object
       properties:
@@ -21282,11 +21345,12 @@ components:
     UsagePayload:
       type: object
       properties:
-        hours: {}
+        bar_count: {}
         launchers:
           type: array
           items:
             $ref: '#/components/schemas/UsageGroupPayload'
+        measured_since: {}
         models:
           type: array
           items:
@@ -21302,6 +21366,11 @@ components:
             type: object
             properties:
               agent: {}
+              bars:
+                description: '[bar, input, output, cache read, cache write], the empty bars left out'
+                type: array
+                items:
+                  type: array
               cache_read: {}
               cache_write: {}
               ended_at: {}
@@ -21313,6 +21382,7 @@ components:
               model: {}
               open: {}
               output: {}
+              provider: {}
               repository: {}
               requests: {}
               role: {}
@@ -21321,6 +21391,7 @@ components:
               thread_subject: {}
               tokens: {}
         since: {}
+        step_s: {}
         threads:
           type: array
           items:
@@ -21340,6 +21411,9 @@ components:
         window:
           type: string
           enum:
+          - 15m
+          - 1h
+          - 6h
           - 24h
           - 7d
     VersionBody:

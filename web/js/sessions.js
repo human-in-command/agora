@@ -174,7 +174,13 @@ function showLinkedSession() {
   const m = /^#s(\d+)$/.exec(location.hash);
   if (!m) { linkedShown = ''; return; }
   const line = $(`[data-id="${m[1]}"]`, view());
-  if (!line) return;
+  if (!line) {
+    // It may be on the other tab (open or ended): the first arrival goes there.
+    const s = last && last.parId.get(Number(m[1]));
+    const wanted = s && s.ended_at ? 'terminees' : 'ouvertes';
+    if (s && tab !== wanted && linkedShown !== m[0]) { tab = wanted; render(); showLinkedSession(); }
+    return;
+  }
   line.classList.add('ss-linked');
   if (linkedShown === m[0]) return;
   linkedShown = m[0];

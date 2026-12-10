@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { topSummary } from '../../web/js/activity-pure.js';
 import { pruneDocumentFilters } from '../../web/js/all-documents-pure.js';
 import { repositoriesSummary } from '../../web/js/repositories-pure.js';
-import { pruneUsageFilters, regroupModels } from '../../web/js/usage-pure.js';
+import { pruneFilters } from '../../web/js/filter-bar-pure.js';
 import { repoIndex } from '../../web/js/machines-pure.js';
 
 const NOW = Date.parse('2026-12-08T12:00:00Z');
@@ -55,25 +55,17 @@ test('repositories: repositoriesSummary matches server summary counts on scoped 
   assert.deepEqual(repositoriesSummary(items), { total: 3, to_review: 1, stale: 1 });
 });
 
-test('usage: pruneUsageFilters drops repo/model chips absent after context filter switch', () => {
+test('usage: pruneFilters drops the choices absent after context filter switch', () => {
+  const dims = [
+    { key: 'project', label: 'Project', of: (s) => s.repository, name: String },
+    { key: 'model', label: 'Model', of: (s) => s.model, name: String },
+  ];
   // The Work read, as the server serves it (the personal row is absent).
-  const u = {
-    totals: { sessions: 1, open: 1, tokens: 200, requests: 1, input: 100, output: 100, cache_read: 0, cache_write: 0, engines: {} },
-    repositories: [{ name: 'work-app', color: 1, sessions: 1, tokens: 200, requests: 1 }],
-    models: [{ name: 'claude-sonnet-4-6', color: null, sessions: 1, tokens: 200, requests: 1 }],
-    sessions: [
-      { id: 1, open: true, repository: 'work-app', model: 'claude-sonnet-4-6', tokens: 200, requests: 1, context_tags: ['work'] },
-    ],
-  };
-  const models = regroupModels(u.models);
-  assert.deepEqual(
-    pruneUsageFilters({ depot: 'perso-app', modele: 'gemini-2.5-pro', ouvertes: true }, u, models),
-    { depot: null, modele: null, ouvertes: true },
-  );
-  assert.deepEqual(
-    pruneUsageFilters({ depot: 'work-app', modele: 'claude-sonnet-4-6', ouvertes: true }, u, models),
-    { depot: 'work-app', modele: 'claude-sonnet-4-6', ouvertes: true },
-  );
+  const rows = [{ id: 1, repository: 'work-app', model: 'claude-sonnet-4-6' }];
+  assert.deepEqual(pruneFilters(rows, dims, { project: ['perso-app', 'work-app'], model: ['gemini-2.5-pro'] }),
+    { project: ['work-app'] });
+  const kept = { project: ['work-app'] };
+  assert.equal(pruneFilters(rows, dims, kept), kept);
 });
 
 test('participant-picker: repoIndex objects', () => {

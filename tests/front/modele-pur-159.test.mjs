@@ -49,7 +49,7 @@ test('libelleModele (puces, camemberts « Par modèle ») dit comme la pastille'
   const src = readFileSync(new URL('../../web/js/core.js', import.meta.url), 'utf8');
   assert.match(src, /export function modelLabel\(m\) \{ return briefLabel\(m\); \}/);
   const sess = readFileSync(new URL('../../web/js/usage.js', import.meta.url), 'utf8');
-  assert.match(sess, /name: modelLabel\(m\.name\), color: modelSlot\(m\.name\)/);
+  assert.match(sess, /of: \(s\) => baseModel\(s\.model\), name: modelLabel \}/);
   // catalog entries keep their declared label
   assert.equal(briefLabel({ id: 'claude-sonnet-5-5', libelle: 'Sonnet maison' }), 'Sonnet maison');
 });

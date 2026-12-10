@@ -803,7 +803,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     const pendingN = pendingFeedbackCount();
     const sendLabel = (n) => (n > 0 ? `${tp('te.send_feedback_btn')} · ${n}` : tp('te.send_feedback_btn'));
     const sendBtn = h('button', {
-      class: 'btn primary trv-review-send',
+      class: 'btn primary sends-agent trv-review-send',
       type: 'button',
       text: sendLabel(pendingN),
       title: barLabels.sendTip,
@@ -821,7 +821,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     sendBtn.addEventListener('click', () => exitPast('send'));
 
     const finishBtn = h('button', {
-      class: 'btn trv-review-finish',
+      class: 'btn primary sends-agent trv-review-finish',
       type: 'button',
       text: barLabels.finishLabel,
       title: barLabels.finishTip,
@@ -829,7 +829,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     finishBtn.addEventListener('click', () => exitPast('validate'));
 
     const discussBtn = h('button', {
-      class: 'btn trv-review-discuss',
+      class: 'btn primary sends-agent trv-review-discuss',
       type: 'button',
       text: barLabels.discussLabel,
       title: barLabels.discussTip,
