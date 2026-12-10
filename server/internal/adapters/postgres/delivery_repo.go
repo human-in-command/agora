@@ -160,6 +160,9 @@ func (r *OrchestrationRepo) FetchUndeliveredItems(
 	if err := r.attachDeliverySecrets(ctx, q, st.SessionID, msgItems); err != nil {
 		return nil, err
 	}
+	if err := r.attachDeliveryFiles(ctx, msgItems); err != nil {
+		return nil, err
+	}
 
 	bcRows, err := q.Query(ctx, `
 		SELECT b.id, COALESCE(b.thread_id, 0), COALESCE(th.subject, ''),
@@ -294,6 +297,28 @@ func (r *OrchestrationRepo) FetchUndeliveredItems(
 		}
 	}
 	return items, nil
+}
+
+// attachDeliveryFiles sets the files of each message: a message may hold nothing else.
+func (r *OrchestrationRepo) attachDeliveryFiles(ctx context.Context, items []domain.DeliveryItem) error {
+	ids := make([]int64, 0, len(items))
+	for _, it := range items {
+		if it.MessageKind != domain.MessageKindSystem {
+			ids = append(ids, it.MessageID)
+		}
+	}
+	files, err := NewMessagingRepo(r.pool).ListMessageFiles(ctx, ids)
+	if err != nil {
+		return err
+	}
+	for i := range items {
+		for _, f := range files[items[i].MessageID] {
+			if !f.Archived {
+				items[i].Files = append(items[i].Files, f)
+			}
+		}
+	}
+	return nil
 }
 
 // attachDeliverySecrets marks messages that are secrets entrusted to the

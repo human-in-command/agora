@@ -29,19 +29,21 @@ import (
 // Message: a normalized mailbox element (`normaliser`). Missing fields are ""
 // (and nil for Request, Pour).
 type Message struct {
-	Kind           string
-	Cursor         string
-	ID             string
-	Thread         string
-	Subject        string
-	Author         string
-	Code           string
-	Role           string
-	Content        string
-	CreatedAt      string
-	Request        any
-	For            any
-	External       any
+	Kind      string
+	Cursor    string
+	ID        string
+	Thread    string
+	Subject   string
+	Author    string
+	Code      string
+	Role      string
+	Content   string
+	CreatedAt string
+	Request   any
+	For       any
+	External  any
+	// Files: the files of the message, as Agora serves them.
+	Files          any
 	System         bool
 	BreadcrumbKind string
 	// AuthorType: the author's `agent_type` ("humain", "invite"…); empty
@@ -202,7 +204,30 @@ func FormatFor(m Message, topic, footer bool, access string, powershell bool) st
 		}
 	}
 	return "[Agora thread " + m.Thread + title + " · msg " + m.ID + "] " + sender +
-		ExternalLine(m.External) + LineFor(m.For) + requested + "\n" + m.Content + response
+		ExternalLine(m.External) + LineFor(m.For) + requested + withFiles(m, access) + response
+}
+
+// withFiles: the text of a message, then one line per file, with how to read
+// it. A message may hold nothing but files.
+func withFiles(m Message, access string) string {
+	text := ""
+	files := pyjson.List(m.Files)
+	if m.Content != "" || len(files) == 0 {
+		text = "\n" + m.Content
+	}
+	for _, v := range files {
+		f := pyjson.Obj(v)
+		if f == nil {
+			continue
+		}
+		n := pyjson.Str(f.Get("id"))
+		read := "GET /api/v3/threads/" + m.Thread + "/attachments/" + n
+		if access == "commande" {
+			read = "agora file " + m.Thread + " " + n
+		}
+		text += "\nFile #" + n + ": " + strings.Join(strings.Fields(pyjson.Str(f.Get("name"))), " ") + " — to read it: " + read
+	}
+	return text
 }
 
 // GuestType: the `agent_type` of the guest of a code gateway
@@ -358,7 +383,7 @@ func Normalize(item *pyjson.Object) (m Message, err error) {
 		Code:    pyjson.Str(pyjson.Or(author.Get("session_code"), "")),
 		Role:    pyjson.Str(pyjson.Or(author.Get("session_role"), "")),
 		Content: c, CreatedAt: pyjson.Str(created),
-		Request: mo.Get("request"), For: mo.Get("for"), External: mo.Get("external"),
+		Request: mo.Get("request"), For: mo.Get("for"), External: mo.Get("external"), Files: mo.Get("files"),
 		System:     pyjson.Equal(mo.Get("kind"), "system") || !pyjson.Truthy(mo.Get("author")),
 		AuthorType: pyjson.Str(pyjson.Or(author.Get("agent_type"), "")),
 	}
