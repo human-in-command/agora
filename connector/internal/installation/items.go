@@ -3,9 +3,10 @@
 // sending back the choices, setting up the three pointers (service, tool
 // hooks, link on the PATH) and removing them.
 //
-// Everything detected is pre-ticked; the user unticks, then validates.
-// Except repositories: only one that Claude Code already trusts starts
-// ticked. Agora's Machines view remains the place for later changes.
+// The machine's name, its tools and its folders are asked, pre-ticked; the user
+// unticks, then validates. The rest keeps its default and is set later on
+// Agora's Machines screen: accounts are read, Docker environments left out, and
+// a repository is approved only if Claude Code already trusts it.
 package installation
 
 import (
@@ -50,6 +51,8 @@ type Item struct {
 	// implicit: a repository ticked by default because a trusted root
 	// approves it (B); left ticked, nothing is sent for it.
 	implicit bool
+	// trusted: a repository ticked only because Claude Code already trusts it.
+	trusted bool
 }
 
 // Detection: what the installation found on the machine (read only).
@@ -62,6 +65,9 @@ type Detection struct {
 	Notes       []string `json:"notes,omitempty"`
 	// KnownTools: when no tool was found, the names of those Agora connects.
 	KnownTools []string `json:"outils_connus,omitempty"`
+	// Approved: the repositories Agora will approve because Claude Code already
+	// trusts them. They are not asked, so the page and the text say them.
+	Approved []string `json:"approuves,omitempty"`
 	// legacy: the recognized old installation; element `ancien:<i>` is its
 	// i-th element.
 	legacy *LegacyInstall
@@ -238,16 +244,14 @@ func choicesRequest(body map[string]map[string]string) map[string]map[string]str
 // -- text mode ------------------------------------------------------------
 
 var titles = map[string]string{
-	KindTool:        "Tools to wire",
-	KindRoot:        "Folders to scan for projects",
-	KindTrustedRoot: "Trust new projects by folder (every project underneath is approved unless unchecked)",
-	KindRepository:  "Approved projects for Claude Code and cursor-agent (launch and trust)",
-	KindAccount:     "Accounts",
-	KindEnvironment: "Environments to exclude",
-	KindLegacy:      "Legacy Agora installation (check to remove)",
+	KindTool:   "Tools to connect",
+	KindRoot:   "Folders where Agora looks for your projects",
+	KindLegacy: "Legacy Agora installation (check to remove)",
 }
 
-var kindOrder = []string{KindTool, KindRoot, KindTrustedRoot, KindRepository, KindAccount, KindEnvironment, KindLegacy}
+// kindOrder: the kinds asked, on the page (its `ordre`) as in text. The others
+// keep what detection proposed: they are set on the Machines screen.
+var kindOrder = []string{KindTool, KindRoot, KindLegacy}
 
 // List: the confirmation as text, numbered (1…n in the order of the
 // elements), ticked according to `dc`.
@@ -292,6 +296,13 @@ func List(d *Detection, dc Decisions) string {
 			b.WriteString("\n")
 		}
 	}
+	if n := len(d.Approved); n > 0 {
+		fmt.Fprintf(&b, "\n%d project(s) already approved in Claude Code will be approved in Agora too; you can remove them on the Machines screen:\n", n)
+		for _, p := range d.Approved {
+			fmt.Fprintf(&b, "  %s\n", p)
+		}
+	}
+	b.WriteString("\nEverything else is set later in Agora, on the Machines screen.\n")
 	return b.String()
 }
 

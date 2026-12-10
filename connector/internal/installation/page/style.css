@@ -52,8 +52,13 @@ button.valider:disabled { opacity: .45; cursor: default; }
 #etapes .echec { color: var(--bad); }
 #etapes .saute { color: var(--faint); }
 #etapes pre { white-space: pre-wrap; color: var(--faint); font-family: var(--mono); font-size: 12.5px; margin: 4px 0 0 90px; }
-#bilan { margin-top: 12px; font-family: var(--mono); font-size: 13px; color: var(--muted); white-space: pre-wrap; }
-#bilan .fin { color: var(--text); font-family: var(--sans); font-size: 15px; margin-top: 10px; }
+.approuves { color: var(--muted); font-size: 14px; margin: 4px 0 14px; }
+.approuves summary { cursor: pointer; }
+.approuves .mono { color: var(--faint); font-size: 13px; margin: 4px 0 0 16px; overflow-wrap: anywhere; }
+#bilan .fin { margin-top: 12px; }
+#details { margin-top: 12px; color: var(--faint); font-size: 13px; }
+#details summary { cursor: pointer; }
+#technique { margin-top: 6px; font-family: var(--mono); font-size: 12.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .pied { font-size: 12px; margin-top: 24px; }
 .ligne .det.multi { white-space: pre-line; word-break: break-word; }
 /* The old installation (ticking = deleting) and the state of the name. */

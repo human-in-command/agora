@@ -74,7 +74,7 @@ func Detect(ctx Context, m contract.Machine) *Detection {
 		if i == nil {
 			continue
 		}
-		lib := "Connect " + toolLabel(o)
+		lib := toolLabel(o)
 		if i.Version != "" {
 			lib += " " + i.Version
 		}
@@ -117,7 +117,9 @@ func Detect(ctx Context, m contract.Machine) *Detection {
 	}
 	if approval {
 		d.Items = append(d.Items, RootTrustItems(roots, ctx.Choices)...)
-		d.Items = append(d.Items, RepositoryItems(allRepos, ctx.Choices, claudeTrust)...)
+		repos := RepositoryItems(allRepos, ctx.Choices, claudeTrust)
+		d.Items = append(d.Items, repos...)
+		d.Approved = newlyApproved(repos)
 	}
 	for n, cpt := range c.DetectedAccounts(ctx.MachineName) {
 		lib := cpt.ProviderLabel + " — " + cpt.Label
@@ -126,7 +128,9 @@ func Detect(ctx Context, m contract.Machine) *Detection {
 	}
 	for n, e := range dockerEnvironments(roots) {
 		d.Items = append(d.Items, Item{ID: fmt.Sprintf("env:%d", n), Kind: KindEnvironment, Key: e[0],
-			Label: e[0], Detail: e[1], Checked: true})
+			Label: e[0], Detail: e[1],
+			// put back by its owner (--revoir): not left out again
+			Checked: connector.ChosenState(ctx.Choices, "racines", e[0]) != "confirme"})
 	}
 	if machine.Exists("/.dockerenv") {
 		d.Notes = append(d.Notes, "this machine is running inside a Docker container (/.dockerenv)")
@@ -207,6 +211,7 @@ func RepositoryItems(repos []string, choices connector.Choices, claudeTrust func
 			checked = e == "confirme"
 		}
 		detail, implicit := "", false
+		trusted := claude && connector.ChosenState(choices, "depots", key) == "detecte"
 		if claude {
 			detail = "already trusted by Claude Code"
 		}
@@ -217,7 +222,18 @@ func RepositoryItems(repos []string, choices connector.Choices, claudeTrust func
 			}
 		}
 		out = append(out, Item{ID: fmt.Sprintf("depot:%d", len(out)), Kind: KindRepository, Key: key,
-			Label: p, Detail: detail, Checked: checked, implicit: implicit})
+			Label: p, Detail: detail, Checked: checked, implicit: implicit, trusted: trusted})
+	}
+	return out
+}
+
+// newlyApproved: the repositories that only Claude Code's trust approves, by path.
+func newlyApproved(items []Item) []string {
+	var out []string
+	for _, e := range items {
+		if e.trusted {
+			out = append(out, e.Label)
+		}
 	}
 	return out
 }
