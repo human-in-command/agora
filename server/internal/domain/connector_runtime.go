@@ -197,6 +197,9 @@ type DeliveryItem struct {
 	// Quiet items wait for another one before they are delivered (IsQuietSystemEvent).
 	Quiet bool
 
+	// Files are the files of a message, archived ones left out.
+	Files []MessageFile
+
 	// Secret is set when the message is a secret the viewing session was
 	// entrusted with. It is consumed by the application layer and never
 	// serialized.

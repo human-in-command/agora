@@ -1438,6 +1438,8 @@ export function paletteScene() {
     aurore: [v('aurore-1'), v('aurore-2'), v('aurore-3')],
     depots: SLOT_COLORS.map((_, i) => v(`depot-${i}`)),
     gris: v('gris'), sessionEteinte: v('session-eteinte'),
+    // what is open and silent: the muted text of the page, legible on its ground in every theme
+    repos: (cs && cs.getPropertyValue('--muted').trim()) || SCENE_FOLD['compte-autre'],
     vif: v('vif'), vifPart: Number(v('vif-part')) || 0,
     chaleur: [0, 1, 2, 3, 4].map((i) => v(`chaleur-${i}`)),
     fil: { actif: v('fil-actif'), coeur: v('fil-actif-coeur'), pause: v('fil-pause'), eteint: v('fil-eteint') },
@@ -1522,9 +1524,10 @@ export const STATE_THREAD = {
   eteint: { rCible: 160 },
 };
 
-/** Edges and heart of a thread according to its state. */
-export function colorsThread(state) {
+/** Edges and heart of a thread according to its state; an open one stays legible when silent. */
+export function colorsThread(state, closed = false) {
   const f = paletteScene().fil;
+  if (state === 'eteint' && !closed) return { aretes: paletteScene().repos, coeur: paletteScene().repos };
   if (state === 'actif') return { aretes: f.actif, coeur: f.coeur };
   if (state === 'pause') return { aretes: f.pause, coeur: f.pause };
   return { aretes: f.eteint, coeur: f.eteint };
