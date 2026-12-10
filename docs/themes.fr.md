@@ -63,6 +63,10 @@ Compléments recommandés :
 - **Ascenseurs & scène 3D** : `--barre`, `--bar-hover`, `--neighbor-rgb`, et un second bloc `:root[data-theme="sombre"][data-palette="mon-theme"]` pour `--scene-fond`, `--scene-aurore-1..3`, `--scene-chaleur-0..4`, `--scene-fil-*`, `--scene-humain-*`, `--scene-electron-*`, `--scene-gris`, `--scene-session-eteinte`, `--scene-hors`, `--scene-voisin`, `--scene-equipe`.
 - **Habillage HUD optionnel** (fin d'`agora.css`) : toutes les couleurs doivent passer par `var(--...)` ou `rgba(var(--*-rgb), …)`. Éviter `backdrop-filter` (lisibilité du texte) et `clip-path` sur les cartes (rogne les ombres, halos et menus déroulants).
 
+### Les séries des graphiques
+
+Chaque palette, sombre comme claire, définit aussi `--chart-1` … `--chart-6` et `--chart-other` (ce qui se cumule en « autres »), dans des teintes proches de ses accents. `theme.test.mjs` exige 3:1 sur `--bg` et `--panel`, des couleurs distinctes deux à deux, y compris pour un daltonien, et l'or laissé à l'humain.
+
 ## Brancher la palette dans le menu `⋯`
 
 1. **`js/theme-pure.js`** : ajouter l'identifiant dans `PALETTES` et son libellé dans `LIBELLES_PALETTE`.

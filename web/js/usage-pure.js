@@ -21,7 +21,7 @@ import { API_PRICES } from './api-prices.js';
 export const USAGE_WINDOWS = ['15m', '1h', '6h', '24h', '7d'];
 
 /** The colors a chart can tell apart; what does not fit goes to "others" (0, a grey). */
-export const CHART_SLOTS = 5;
+export const CHART_SLOTS = 6;
 
 // A provider keeps its color whatever is on the screen.
 const PROVIDER_SLOTS = { google: 1, openai: 2, anthropic: 3, zai: 4, cursor: 5 };
@@ -63,34 +63,49 @@ export function groupRows(rows, keyOf) {
 
 /**
  * The colors of the biggest groups: `Map key → slot` (1 to CHART_SLOTS). A key keeps the
- * slot it had (`held`, the previous map) as long as it stays among the biggest, so that a
- * curve does not change color at the next read.
+ * color it had (`held`, every color given so far) unless a bigger one now wears it, so that
+ * a series does not change color at the next read nor under a filter.
  */
 export function assignSlots(held, keys) {
   const top = keys.slice(0, CHART_SLOTS);
   const out = new Map();
-  for (const key of top) if (held && held.has(key)) out.set(key, held.get(key));
+  const taken = new Set();
+  for (const key of top) {
+    const slot = held && held.get(key);
+    if (!slot || taken.has(slot)) continue;
+    out.set(key, slot); taken.add(slot);
+  }
   const free = [];
-  for (let slot = 1; slot <= CHART_SLOTS; slot++) if (![...out.values()].includes(slot)) free.push(slot);
+  for (let slot = 1; slot <= CHART_SLOTS; slot++) if (!taken.has(slot)) free.push(slot);
   for (const key of top) if (!out.has(key)) out.set(key, free.shift());
   return out;
 }
 
-/** The fixed colors of the providers. */
+/** The colors of the providers: the known ones keep theirs, the others share what is left. */
 export function providerSlots(keys) {
-  return new Map(keys.filter((k) => PROVIDER_SLOTS[k]).map((k) => [k, PROVIDER_SLOTS[k]]));
+  const out = new Map(keys.filter((k) => PROVIDER_SLOTS[k]).map((k) => [k, PROVIDER_SLOTS[k]]));
+  const taken = new Set(out.values());
+  const free = [];
+  for (let slot = CHART_SLOTS; slot >= 1; slot--) if (!taken.has(slot)) free.push(slot);
+  for (const key of keys) if (!out.has(key) && free.length) out.set(key, free.shift());
+  return out;
 }
 
-/** The dimension a chart splits by when the reader has not chosen: the one that still tells
-   something once the filters are set. */
-export function defaultSplit(rows) {
-  if (groupRows(rows, (r) => r.provider).length > 1) return 'provider';
-  return 'session';
+/** The dimensions that tell the rows apart: one with a single value would split nothing. */
+export function splittingDims(rows, dims) {
+  return dims.filter((d) => groupRows(rows, d.of).length > 1);
+}
+
+/** The rows that consumed something in the bar `index`, with what they consumed in it. */
+export function rowsInBar(rows, index) {
+  return (rows || []).map((row) => {
+    const bar = (row.bars || []).find(([i]) => i === index);
+    return { ...row, tokens: bar ? bar.slice(1).reduce((a, b) => a + b, 0) : 0 };
+  }).filter((row) => row.tokens > 0);
 }
 
 /**
- * The bars of the chart: `[{ from, to, total, parts: [{ key, value }], sessions: [{ id,
- * value }] }]`, in ms and tokens. `slots`: the groups with a color of their own, in the
+ * The bars of the chart: `[{ from, to, total, parts: [{ key, value }] }]`, in ms and tokens. `slots`: the groups with a color of their own, in the
  * stacking order; the others add up under the key null.
  */
 export function usageBars(usage, rows, keyOf, slots) {
@@ -98,7 +113,7 @@ export function usageBars(usage, rows, keyOf, slots) {
   const step = (usage.step_s || 60) * 1000;
   const order = [...slots.keys(), null];
   const bars = Array.from({ length: usage.bar_count || 0 }, (_, i) => ({
-    from: start + i * step, to: start + (i + 1) * step, total: 0, byKey: new Map(), sessions: [] }));
+    from: start + i * step, to: start + (i + 1) * step, total: 0, byKey: new Map() }));
   for (const row of rows || []) {
     const own = keyOf(row);
     const key = slots.has(own) ? own : null;
@@ -108,12 +123,10 @@ export function usageBars(usage, rows, keyOf, slots) {
       const value = counts.reduce((a, b) => a + b, 0);
       bar.total += value;
       bar.byKey.set(key, (bar.byKey.get(key) || 0) + value);
-      bar.sessions.push({ id: row.id, value });
     }
   }
   return bars.map(({ byKey, ...bar }) => ({ ...bar,
-    parts: order.filter((k) => byKey.get(k)).map((k) => ({ key: k, value: byKey.get(k) })),
-    sessions: bar.sessions.sort((a, b) => b.value - a.value) }));
+    parts: order.filter((k) => byKey.get(k)).map((k) => ({ key: k, value: byKey.get(k) })) }));
 }
 
 /**
@@ -132,46 +145,6 @@ export function smooth(values, radius = 3) {
     }
     return weight ? sum / weight : 0;
   });
-}
-
-// With fewer earlier days than that, nothing can be called usual.
-const HABIT_DAYS = 3;
-
-/**
- * The last hour against the same hour of the days before, over the `rows` of `last_hour` that
- * pass the filters: `{ tokens, days, kind }`, or null when there is nothing to compare. It is
- * out of the ordinary (`more`, `less`) only beyond what all those days showed, `same` in
- * between: one hour varies too much from day to day for a ratio to mean anything.
- */
-export function lastHourPace(rows, days) {
-  if (!(days >= HABIT_DAYS)) return null;
-  const sum = (day) => (rows || []).reduce((a, r) => a + (r.tokens[day] || 0), 0);
-  const tokens = sum(0);
-  const before = Array.from({ length: days }, (_, i) => sum(i + 1));
-  const most = Math.max(...before), least = Math.min(...before);
-  if (!tokens && !most) return null;
-  return { tokens, days, kind: tokens > most ? 'more' : tokens < least ? 'less' : 'same' };
-}
-
-/**
- * The spikes: the bars that stand out (over twice the typical bar that consumed anything,
- * and above their neighbours), the `n` highest, in time order. Each says who caused it:
- * `{ index, total, id, part, sessions }`, the session that took the largest share, and how
- * many took one.
- */
-export function spikes(bars, n = 3) {
-  const totals = bars.map((b) => b.total);
-  const busy = totals.filter((v) => v > 0).sort((a, b) => a - b);
-  if (busy.length < 6) return [];
-  const typical = busy[Math.floor((busy.length - 1) / 2)];
-  return bars
-    .map((bar, index) => ({ bar, index }))
-    .filter(({ bar, index }) => bar.total > 2 * typical
-      && bar.total >= (totals[index - 1] ?? 0) && bar.total > (totals[index + 1] ?? 0))
-    .sort((a, b) => b.bar.total - a.bar.total).slice(0, n)
-    .sort((a, b) => a.index - b.index)
-    .map(({ bar, index }) => ({ index, total: bar.total, id: bar.sessions[0].id,
-      part: bar.sessions[0].value / bar.total, sessions: bar.sessions.length }));
 }
 
 /** The round number just above `v`, for the top of an axis. */

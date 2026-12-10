@@ -63,6 +63,10 @@ Recommended additions:
 - **Scrollbars and 3D scene**: `--barre`, `--bar-hover`, `--neighbor-rgb`, and a second `:root[data-theme="sombre"][data-palette="my-theme"]` block for `--scene-fond`, `--scene-aurore-1..3`, `--scene-chaleur-0..4`, `--scene-fil-*`, `--scene-humain-*`, `--scene-electron-*`, `--scene-gris`, `--scene-session-eteinte`, `--scene-hors`, `--scene-voisin`, `--scene-equipe`.
 - **Optional HUD styling** (end of `agora.css`): every colour must go through `var(--...)` or `rgba(var(--*-rgb), …)`. Avoid `backdrop-filter` (text legibility) and `clip-path` on cards (it clips shadows, halos and dropdown menus).
 
+### The series of the charts
+
+Every palette, dark and light, also sets `--chart-1` … `--chart-6` and `--chart-other` (what adds up as "others"), in hues close to its own accents. `theme.test.mjs` holds them to 3:1 on `--bg` and `--panel`, to being told apart two by two, by color-blind readers included, and to leaving gold to the human.
+
 ## Wire the palette into the `⋯` menu
 
 1. **`js/theme-pure.js`**: add the identifier to `PALETTES` and its label to `LIBELLES_PALETTE`.

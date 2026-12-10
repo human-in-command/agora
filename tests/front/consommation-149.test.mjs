@@ -43,6 +43,19 @@ cas('couleurs : une courbe garde la sienne quand le classement bouge', () => {
   assert.equal(deux.get('d'), 2);            // the one b let go of
 });
 
+cas('colors: one that left comes back with its own, unless a bigger one wears it', () => {
+  const held = new Map([['a', 1], ['b', 2], ['c', 2]]);
+  assert.deepEqual([...P.assignSlots(held, ['b', 'a'])], [['b', 2], ['a', 1]]);
+  assert.deepEqual([...P.assignSlots(held, ['c', 'b'])], [['c', 2], ['b', 1]]);
+});
+
+cas('colors: a known provider keeps its own, an unknown one gets one too', () => {
+  const m = P.providerSlots(['acme', 'zai', 'google']);
+  assert.deepEqual([m.get('google'), m.get('zai')], [1, 4]);
+  assert.ok(m.get('acme') && ![1, 4].includes(m.get('acme')));
+  assert.equal(P.providerSlots(['google']).get('google'), P.providerSlots(['google', 'acme']).get('google'));
+});
+
 cas('couleurs : jamais plus que ce qui se distingue, jamais deux fois la même', () => {
   const m = P.assignSlots(null, Array.from({ length: 9 }, (_, i) => `k${i}`));
   assert.equal(m.size, P.CHART_SLOTS);
@@ -64,23 +77,6 @@ cas('parts : sans jeton, rien — jamais un camembert vide inventé', () => {
 });
 
 // -- the bars of the chart --
-// -- the last hour against the same hour of the days before --
-const HEURE = [{ provider: 'anthropic', tokens: [90, 40, 60, 50, 0] }, { provider: 'google', tokens: [10, 0, 0, 0, 0] }];
-cas('the last hour is unusual only beyond what every day showed', () => {
-  assert.deepEqual(P.lastHourPace(HEURE, 4), { tokens: 100, days: 4, kind: 'more' });
-  assert.equal(P.lastHourPace([{ tokens: [60, 50, 60, 40] }], 3).kind, 'same');
-  assert.equal(P.lastHourPace([{ tokens: [40, 50, 60, 40] }], 3).kind, 'same');
-  assert.equal(P.lastHourPace([{ tokens: [39, 50, 60, 40] }], 3).kind, 'less');
-});
-cas('an hour that is usually empty is unusual as soon as it is not', () => {
-  assert.equal(P.lastHourPace([HEURE[1]], 4).kind, 'more');
-});
-cas('too few days, or nothing at all: nothing is said', () => {
-  assert.equal(P.lastHourPace(HEURE, 2), null);
-  assert.equal(P.lastHourPace([], 6), null);
-  assert.equal(P.lastHourPace(HEURE, undefined), null);
-});
-
 const CONSO = { since: '2026-12-08T10:00:00Z', step_s: 60, bar_count: 4 };
 const LIGNES = [
   { id: 1, provider: 'google', bars: [[0, 10, 0, 0, 0], [2, 5, 5, 80, 0]] },
@@ -92,16 +88,8 @@ cas('barres : une par tranche, empilées, les vides restent vides', () => {
   const b = P.usageBars(CONSO, LIGNES, (s) => s.provider, new Map([['anthropic', 1]]));
   assert.deepEqual(b.map((x) => x.total), [10, 0, 100, 0]);
   assert.deepEqual(b[2].parts, [{ key: 'anthropic', value: 10 }, { key: null, value: 90 }]);
-  assert.deepEqual(b[2].sessions, [{ id: 1, value: 90 }, { id: 2, value: 10 }]);
   assert.equal(b[1].from, Date.parse('2026-12-08T10:01:00Z'));
   assert.equal(b[1].to - b[1].from, 60_000);
-});
-
-cas('pics : ceux qui dépassent, et la session qui pèse le plus', () => {
-  const barre = (total, id = 1) => ({ total, sessions: total ? [{ id, value: total * 0.8 }, { id: 99, value: total * 0.2 }] : [] });
-  const bars = [10, 12, 60, 11, 0, 10, 13, 40, 12].map((v, i) => barre(v, i));
-  assert.deepEqual(P.spikes(bars).map((x) => [x.index, x.id, x.part]), [[2, 2, 0.8], [7, 7, 0.8]]);
-  assert.deepEqual(P.spikes([10, 12, 60].map((v) => barre(v))), [], 'trop peu de barres pour parler de pic');
 });
 
 cas('lissage : il suit le rythme, et se tait quand presque tout est vide', () => {
@@ -121,9 +109,17 @@ cas('axe : les heures rondes de Paris', () => {
   assert.equal(t[1] - t[0], 4 * 3600e3);
 });
 
-cas('découpe : par fournisseur, sauf s’il n’en reste qu’un', () => {
-  assert.equal(P.defaultSplit([{ provider: 'google' }, { provider: 'zai' }]), 'provider');
-  assert.equal(P.defaultSplit([{ provider: 'google' }, { provider: 'google' }]), 'session');
+cas('splits: only what tells the rows apart', () => {
+  const dims = [{ key: 'provider', of: (r) => r.provider }, { key: 'model', of: (r) => r.model }];
+  const keys = (rows) => P.splittingDims(rows, dims).map((d) => d.key);
+  assert.deepEqual(keys([{ provider: 'google', model: 'a' }, { provider: 'zai', model: 'b' }]), ['provider', 'model']);
+  assert.deepEqual(keys([{ provider: 'google', model: 'a' }, { provider: 'google', model: 'b' }]), ['model']);
+  assert.deepEqual(keys([]), []);
+});
+
+cas('one bar: who consumed in it, and how much', () => {
+  assert.deepEqual(P.rowsInBar(LIGNES, 2).map((r) => [r.id, r.tokens]), [[1, 90], [2, 10]]);
+  assert.deepEqual(P.rowsInBar(LIGNES, 1), []);
 });
 
 // -- arcsCamembert: one path per slice, noon at the top --
