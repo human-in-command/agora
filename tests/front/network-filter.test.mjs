@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HOLD_MS, fadeStep, filterCounts, heldSessions, inDisc, inWedge, keptNodes, pressFilter } from '../../web/js/network-filter-pure.js';
+import { HOLD_MS, fadeStep, filterCounts, heldSessions, inDisc, inWedge, keptForState, keptNodes, pressFilter,
+  scheduledThreads, seatedCodes } from '../../web/js/network-filter-pure.js';
 
 test('two filters add up, pressing again removes one, All empties the choice', () => {
   let on = pressFilter(new Set(), 'working');
@@ -11,7 +12,8 @@ test('two filters add up, pressing again removes one, All empties the choice', (
 });
 
 test('each button carries its number', () => {
-  assert.deepEqual(filterCounts(['working', null, 'job', 'working']), { all: 4, working: 2, job: 1 });
+  assert.deepEqual(filterCounts([['working', 'scheduled'], [], ['job'], ['working']]),
+    { all: 4, working: 2, job: 1, scheduled: 1 });
 });
 
 test('a session that stops matching stays a while, and as long as it is hovered', () => {
@@ -31,6 +33,35 @@ test('threads without a shown session leave, with the people seen only there', (
   ];
   assert.deepEqual([...keptNodes(new Set(['s1']), links, ['me'])].sort(), ['guest', 'me', 's1', 't1']);
   assert.deepEqual([...keptNodes(new Set(), links, ['me'])], ['me']);
+});
+
+test('a session is scheduled when it sits in an open thread with a wake-up set', () => {
+  const next_wakeup = { at: '2030-01-01T09:00:00Z' };
+  const threads = scheduledThreads([
+    { id: 1, state: 'open', next_wakeup, sessions: [{ code: 'a' }, { code: 'left', member: false }], members: ['mute'] },
+    { id: 2, state: 'open', next_wakeup: null, sessions: [{ code: 'b' }] },
+    { id: 3, state: 'closed', next_wakeup, sessions: [{ code: 'c' }] },
+  ]);
+  assert.deepEqual(threads.map((t) => t.id), [1]);
+  assert.deepEqual([...seatedCodes(threads)], ['a', 'mute']);
+  assert.deepEqual(scheduledThreads(undefined), []);
+});
+
+test('a session shown for a wake-up only brings the threads that have one', () => {
+  const links = [
+    { from: 's1', to: 'armed', session: true }, { from: 's1', to: 'plain', session: true },
+    { from: 's2', to: 'armed', session: true }, { from: 's2', to: 'work', session: true },
+    { from: 'guest', to: 'plain', session: false },
+  ];
+  const armed = new Set(['armed']);
+  assert.deepEqual([...keptNodes(new Set(), links, [], new Set(['s1']), armed)].sort(), ['armed', 's1']);
+  // two filters: the union of what each shows
+  assert.deepEqual([...keptNodes(new Set(['s2']), links, [], new Set(['s1']), armed)].sort(), ['armed', 's1', 's2', 'work']);
+});
+
+test('working and scheduled: kept for its work only when Working is chosen', () => {
+  assert.ok(!keptForState(['working', 'scheduled'], new Set(['scheduled'])));
+  assert.ok(keptForState(['working', 'scheduled'], new Set(['working', 'scheduled'])));
 });
 
 test('a fade never overshoots, and is instant without duration', () => {

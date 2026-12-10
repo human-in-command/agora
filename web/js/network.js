@@ -36,8 +36,8 @@ import { contextMode } from './context-filter-pure.js';
 import { currentContextFilter } from './context-filter.js';
 import { knownState, kTokens } from './activity-pure.js';
 import { activitySession, workingOnes } from './activity.js';
-import { createFilterBar, filterKind, networkFilter } from './network-filter.js';
-import { filterCounts } from './network-filter-pure.js';
+import { createFilterBar, filterKinds, networkFilter } from './network-filter.js';
+import { filterCounts, keptForState, scheduledThreads, seatedCodes } from './network-filter-pure.js';
 import { threadAAddStrip, handoffNoteStrip, handoffStrip, renameStrip, terminateStrip, menuButton, endEffect,
   openThreads, sessionItems, readSessions, forgetSessions, endText } from './session-actions.js';
 
@@ -665,21 +665,33 @@ PHONE.addEventListener('change', () => {
 let monitorBar = null;   // the quick filters, on top of the monitor
 let wMonitor = null;   // the monitor window, for "Working" at each activity read
 
+/** The sessions of the scene and the filters each answers to, for the bar of the monitor. */
+function monitorKinds(w) {
+  const scene = sceneWindow(w), seated = seatedCodes(scheduledThreads(scene.threads));
+  const drawn = scene.sessions || [];
+  return { drawn, kinds: drawn.map((s) => filterKinds(s, seated)) };
+}
+
 function renderMonitor(w) {
   const el = $('#ov-moniteur');
   if (!el) return;
   wMonitor = w;
   if (!monitorBar) monitorBar = createFilterBar('mo-filter');
-  const drawn = sceneWindow(w).sessions || [];   // those of the scene, like its numbers
-  const kinds = drawn.map((s) => filterKind(s));
+  const { drawn, kinds } = monitorKinds(w);   // those of the scene, like its numbers
   monitorBar.update(filterCounts(kinds), false);
   const chosen = networkFilter();
   if (chosen.size) {
-    const shown = drawn.filter((s, i) => chosen.has(kinds[i]));
-    const codes = new Set(shown.map((s) => s.code));
+    const shown = [];
+    drawn.forEach((s, i) => {
+      const on = kinds[i].filter((k) => chosen.has(k));
+      if (on.length) shown.push({ s, on, whole: keptForState(on, chosen) });
+    });
+    const codes = new Set(shown.filter((x) => x.whole).map((x) => x.s.code));
+    const armed = chosen.has('scheduled') ? scheduledThreads(w.threads) : [];
     const threads = (w.threads || []).filter((t) => t.state === 'open'
-      && ((t.sessions || []).some((p) => codes.has(p.code)) || (t.members || []).some((c) => codes.has(c))));
-    appendAll(clear(el), [monitorBar.el, filteredMonitor(w, shown),
+      && ((t.sessions || []).some((p) => codes.has(p.code)) || (t.members || []).some((c) => codes.has(c))
+        || (armed.includes(t) && shown.some(({ s }) => seatedCodes([t]).has(s.code)))));
+    appendAll(clear(el), [monitorBar.el, filteredMonitor(w, shown, armed),
       threads.length ? threadsMonitor({ ...w, threads }) : null]);
     return;
   }
@@ -704,19 +716,23 @@ function renderMonitor(w) {
     threadsMonitor(w), liveMonitor(w)]);
 }
 
-/** The sessions the quick filter keeps, the latest to speak first; each line opens its sheet. */
-function filteredMonitor(w, sessions) {
+/**
+ * The sessions the quick filter keeps, the latest to speak first; each line opens its sheet.
+ * One kept for a wake-up only names a thread that has one (`armed`).
+ */
+function filteredMonitor(w, sessions, armed) {
   if (!sessions.length) return null;
-  const list = [...sessions].sort((a, b) => (b.recent || 0) - (a.recent || 0) || (b.messages || 0) - (a.messages || 0));
-  return h('section', { class: 'mo-sec' }, list.map((s) => {
-    const thread = mainThread(w.threads || [], { code: s.code });
+  const list = [...sessions].sort(({ s: a }, { s: b }) => (b.recent || 0) - (a.recent || 0) || (b.messages || 0) - (a.messages || 0));
+  return h('section', { class: 'mo-sec' }, list.map(({ s, on, whole }) => {
+    const thread = whole ? mainThread(w.threads || [], { code: s.code })
+      : mainThread(armed, { code: s.code }) || armed.find((t) => seatedCodes([t]).has(s.code));
     return h('button', { class: 'mo-who', type: 'button', onclick: () => openOvSessionSheet(s.session_id),
       title: sessionAddress(s), style: `--sess:${agentColor(s)};--part:0` },
     h('span', { class: 'mo-ring', 'aria-hidden': 'true' }, h('span', { text: initials(doSessionName(s)) })),
     h('span', { class: 'mo-t' }, h('b', { text: doSessionName(s) }),
       h('small', { text: thread ? thread.subject : s.machine || '' })),
     networkFilter().size < 2 ? null
-      : h('span', { class: 'mo-state', text: tp(filterKind(s) === 'job' ? 'net.filter_job' : 'net.filter_working') }));
+      : h('span', { class: 'mo-state', text: on.map((k) => tp(`net.filter_${k}`)).join(' · ') }));
   }));
 }
 
@@ -842,7 +858,7 @@ addEventListener('agora:network-filter', () => {
 addEventListener('agora:activite', () => {
   if (networkFilter().size && PHONE.matches && current === 'reseau' && wMonitor) { renderMonitor(wMonitor); return; }
   if (monitorBar && wMonitor) {
-    monitorBar.update(filterCounts((sceneWindow(wMonitor).sessions || []).map((s) => filterKind(s))), false);
+    monitorBar.update(filterCounts(monitorKinds(wMonitor).kinds), false);
   }
   const el = wMonitor && $('#ov-moniteur .mo-travaillent');
   if (el) el.replaceWith(whoMonitor(wMonitor));

@@ -19,8 +19,9 @@ import { agentColor, repoSlot, repoColor, STATE_THREAD, sceneWindow, colorsThrea
 import { measureAge, GAUGE_THRESHOLD } from './participants.js';
 import { measureState, contextText } from './sessions-pure.js';
 import { readActivity, markGraph, activitySession } from './activity.js';
-import { createFilterBar, filterKind, networkFilter } from './network-filter.js';
-import { fadeStep, filterCounts, heldSessions, inDisc, inWedge, keptNodes } from './network-filter-pure.js';
+import { createFilterBar, filterKinds, networkFilter } from './network-filter.js';
+import { fadeStep, filterCounts, heldSessions, inDisc, inWedge, keptForState, keptNodes, scheduledThreads,
+  seatedCodes } from './network-filter-pure.js';
 import { t as tr } from './i18n.js';
 import { duration, knownState, sessionActivityState, isBackgroundJobDetail, kTokens, tokensPerHourText } from './activity-pure.js';
 import { collectB2SharingModel, hasActiveSharing, isLiaison, nodeVisibleUnderLayers, organizationSummary, teamGroups, outsideRepo, teamLabel, threadLinks, who } from './share-pure.js';
@@ -1358,10 +1359,12 @@ function melt(v, t) {
 
 // -- the quick filters -------------------------------------------------
 //
-// "Working", "Background job" (network-filter.js): what does not match fades out in place.
+// "Working", "Background job", "Scheduled" (network-filter.js): what does not match fades out in place.
 // The layout and the camera do not know about it: nothing moves.
 const sieve = {
   memory: new Map(),   // session shown -> its last match (`heldSessions`)
+  seated: new Map(),   // the same, for the sessions shown for a wake-up
+  armed: new Map(),    // and for the threads with a wake-up
   kept: null,          // ids drawn; null: everything
   shown: new Map(),    // id -> 0..1, what is hidden or fading
   repos: new Map(),    // repository -> 0..1, its most visible session
@@ -1394,25 +1397,31 @@ function applySieve(t) {
   sieve.t = t;
   const replaying = replayCut() !== null;
   const chosen = networkFilter(), active = chosen.size > 0 && !replaying;
+  const scheduled = scheduledThreads(graph.sceneThreads), seated = seatedCodes(scheduled);
   const kinds = new Map();
-  for (const n of graph.nodes.values()) if (n.sess) kinds.set(n, filterKind(n.sess));
+  for (const n of graph.nodes.values()) if (n.sess) kinds.set(n, filterKinds(n.sess, seated));
   graph.filterBar.update(filterCounts([...kinds.values()]), replaying);
-  if (chosen !== sieve.chosen || !active) { sieve.chosen = chosen; sieve.memory.clear(); }
+  if (chosen !== sieve.chosen || !active) {
+    sieve.chosen = chosen;
+    for (const m of [sieve.memory, sieve.seated, sieve.armed]) m.clear();
+  }
   sieve.kept = null;
   let decks = null;
   if (active) {
-    const matching = new Set();
+    const matching = new Set(), waiting = new Set();
     decks = new Map();
-    for (const [n, kind] of kinds) {
-      if (!chosen.has(kind)) continue;
-      matching.add(n.id);
+    for (const [n, list] of kinds) {
+      if (!list.some((k) => chosen.has(k))) continue;
+      (keptForState(list, chosen) ? matching : waiting).add(n.id);
       decks.set(repoG5(n), (decks.get(repoG5(n)) || 0) + 1);
     }
-    const held = heldSessions(sieve.memory, matching, Date.now(), graph.hoverNode ? graph.hoverNode.id : null);
+    const armed = chosen.has('scheduled') ? scheduled.map((x) => 't:' + x.id) : [];
+    const [held, heldSeated, heldArmed] = [[sieve.memory, matching], [sieve.seated, waiting], [sieve.armed, armed]]
+      .map(([memory, ids]) => heldSessions(memory, ids, Date.now(), graph.hoverNode ? graph.hoverNode.id : null));
     const links = [], anchors = [];
     for (const l of graph.links.values()) links.push({ from: l.source.id, to: l.target.id, session: !!l.source.sess });
     for (const n of graph.nodes.values()) if (n.humain && !n.invite && !n.teammate) anchors.push(n.id);
-    sieve.kept = keptNodes(held, links, anchors);
+    sieve.kept = keptNodes(held, links, anchors, heldSeated, heldArmed);
   }
   const decksSig = decks ? [...decks].sort().join('|') : 'all';
   if (decksSig !== sieve.decksSig) { sieve.decksSig = decksSig; sieve.decks = decks; updateIslands(); }

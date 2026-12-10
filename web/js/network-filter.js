@@ -10,11 +10,20 @@ import { pressFilter } from './network-filter-pure.js';
 
 let chosen = new Set();
 
-/** The chosen filters (`working`, `job`); empty: everything. */
+/** The chosen filters (`working`, `job`, `scheduled`); empty: everything. */
 export function networkFilter() { return chosen; }
 
-/** What a session does: `working`, `job` (its turn is over, a job runs in the background), or null. */
-export function filterKind(s) {
+/**
+ * The filters a session answers to: `working` or `job` (its turn is over, a job runs in the
+ * background), and `scheduled` when it is among the codes `seated` in a thread with a wake-up.
+ */
+export function filterKinds(s, seated) {
+  const out = [stateKind(s)].filter(Boolean);
+  if (seated.has(s.code) && s.state !== 'ended') out.push('scheduled');
+  return out;
+}
+
+function stateKind(s) {
   const a = s && s.session_id != null ? activitySession(s.session_id) : null;
   if (!a) return null;
   if (sessionActivityState(a) === 'working') return 'working';
@@ -28,7 +37,7 @@ export function filterKind(s) {
  */
 export function createFilterBar(cls) {
   const buttons = [[null, 'all', 'net.filter_all'], ['working', 'working', 'net.filter_working'],
-    ['job', 'job', 'net.filter_job']].map(([key, count, label]) => {
+    ['job', 'job', 'net.filter_job'], ['scheduled', 'scheduled', 'net.filter_scheduled']].map(([key, count, label]) => {
     const number = h('b');
     const el = h('button', { class: 'gtool', type: 'button', onclick: () => {
       chosen = pressFilter(chosen, key);
