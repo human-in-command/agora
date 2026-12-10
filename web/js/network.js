@@ -30,6 +30,7 @@ import { shortAge, cutBound, heatAt, liveHeat, pulsePath, classifyThreads, cutOf
   actorOrder, readingStep, longPeriod, recency, recencyAt, shrinkWindow, replayByStroke, axisMarkers, queryTokens, actorSeries, timelineSeries,
   withoutClosedThreads, withoutTerminated, listedSessions, drawnText, openClosedText, tokensTitle, tokensBySlice, replaySlice, liveliness,
   } from './network-pure.js';
+import { waveDrawing } from './network-waves-pure.js';
 import { createRereadGate } from './change-pure.js';
 import { contextMode } from './context-filter-pure.js';
 import { currentContextFilter } from './context-filter.js';
@@ -1414,6 +1415,7 @@ const SCENE_FOLD = {
   voisin: '#b1b8ff', hors: '#141a30', equipe: '#8f9bff',
   lueur: '0.6 0.35 0.45', melange: 'additif', 'trait-vif': '0.6', 'trait-eteint': '0.28',
   'trait-chaud': '0.35',
+  wave: '#cfe0ff', 'wave-sides': '0', 'wave-stroke': '1.2', 'wave-dashes': '0 1', 'wave-fill': '0.38',
   'compte-claude': '#f0936a', 'compte-glm': '#6f9bff', 'compte-groupe': '#c9d36a', 'compte-autre': '#9aa0c4',
   'compte-openai': '#e07ad8', 'compte-google': '#4fd1a5',
 };
@@ -1453,6 +1455,9 @@ export function paletteScene() {
     lueur: gleam.length === 3 && gleam[0] > 0 ? gleam : null,
     additif: v('melange') === 'additif',
     trait: { vif: Number(v('trait-vif')), eteint: Number(v('trait-eteint')), chaud: Number(v('trait-chaud')) },
+    // the waves at the foot of a session (its level): their color and their drawing.
+    wave: waveDrawing({ color: v('wave'), sides: Number(v('wave-sides')), stroke: Number(v('wave-stroke')),
+      dashes: numbers('wave-dashes'), fill: Number(v('wave-fill')) }),
     // the color of a session's ring, that of its account.
     comptes: { claude: v('compte-claude'), glm: v('compte-glm'), groupe: v('compte-groupe'),
       openai: v('compte-openai'), google: v('compte-google'), autre: v('compte-autre') },

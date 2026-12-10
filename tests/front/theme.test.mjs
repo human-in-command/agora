@@ -563,6 +563,18 @@ for (const [nom, j] of TOUTES_PALETTES) {
   });
 }
 
+cas('waves of the Network view (3D scene): >= 4.5:1 on the scene ground, and never gold', () => {
+  for (const [nom, j] of TOUTES_PALETTES) {
+    const wave = hex6(j['scene-wave']);
+    const r = T.contrast(wave, hex6(j['scene-fond']));
+    assert.ok(r >= 4.5, `${nom} --scene-wave : ${r.toFixed(2)}`);
+    // gold is the human's: yellow to orange hues, unless almost grey
+    const [, a, b] = T.oklab(wave);
+    const hue = (Math.atan2(b, a) * 180 / Math.PI + 360) % 360;
+    assert.ok(Math.hypot(a, b) < 0.03 || hue < 40 || hue > 115, `${nom} --scene-wave ${wave} is gold (hue ${hue.toFixed(0)})`);
+  }
+});
+
 cas('repository names (3D scene): >= 4.5:1 on all three grounds across all dark and light palettes', () => {
   for (const [nom, j] of TOUTES_PALETTES) {
     const fonds = FONDS.map((f) => hex6(j[f]));
