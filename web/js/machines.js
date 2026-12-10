@@ -3,7 +3,8 @@
  * the "Machines" screen (the glossary withdrew "post"), in progressive disclosure (GH #3).
  * At the top, the "To decide on my machines" banner: what awaits the user's decision on the
  * machines they own, one click per line (an enrollment is examined in place). Then one
- * compact line per machine (system, connector, "N to decide", counts) that unfolds into
+ * compact line per machine (system, connector, "N to decide", counts; "Reconnect" on one
+ * that no longer answers: machine-reconnect.js) that unfolds into
  * four tabs: Sessions (grouped per project; a link to Sessions, filtered on the machine),
  * Projects (to approve, active, others, ignored), Tools (and the accounts it consumes), and
  * Settings (roots and "Trust new projects", technical capabilities, team, and the
@@ -25,6 +26,7 @@ import { $, ago, api, clear, errorBox, ORDER_STATE, SESSION_STATE, sessionState,
 import { isPlatformAdmin, setBadge, stamp } from './state.js';
 import { enrollCard, enrollDesk, freshAnnouncement, installControl, installPanel, machineAdmin, readAdminMachines,
   readEnrollments, removedBlock } from './admin.js';
+import { reconnectButton, reconnectPanel } from './machine-reconnect.js';
 import { tn, tp } from './i18n-pure.js';
 import { formatDecimal, formatPercent } from './formats-pure.js';
 import { contextLabels, contextMode, contextTagLabel } from './context-filter-pure.js';
@@ -835,9 +837,10 @@ function machineTabs(machine, tabs) {
 /**
  * The compact line of a machine (its toggle, tags, counts) and its unfolding body.
  * `extra`: what stands after the name (tags, "N to decide", the connector); `counts`: the
- * line of counts or null; `body()`: the content, drawn only when unfolded.
+ * line of counts or null; `body()`: the content, drawn only when unfolded; `panel`: what
+ * shows under the compact line whether unfolded or not, or null.
  */
-function machineCard(machine, osIcon, system, extra, counts, open, body) {
+function machineCard(machine, osIcon, system, extra, counts, open, body, panel = null) {
   const sid = safeId(machine);
   const bodyEl = h('div', { class: 'mc-body', id: `mc-body-${sid}`, hidden: !open }, open ? body() : null);
   // The accordion pattern: the heading holds the button (a heading cannot sit in a button).
@@ -856,8 +859,15 @@ function machineCard(machine, osIcon, system, extra, counts, open, body) {
   return h('article', { class: `card mc${open ? ' open' : ''}`, dataset: { machine } },
     h('div', { class: 'mc-t' }, h('h3', { class: 'mc-h' }, toggle), extra),
     counts,
+    panel,
     bodyEl);
 }
+
+// What "Reconnect" needs of the screen: drawing it again as read, and rereading it.
+const RECONNECT_VIEW = {
+  redraw: () => { if (lastLoaded) renderMachineScreen($('#view-postes'), lastLoaded, true); },
+  reload: () => loadMachineScreen(),
+};
 
 function cardMachine(p, accountsById, libs, availabilities, claimed, token, tokens, pendingN, open) {
   const accounts = (p.tool_accounts || []).map((id) => accountsById.get(id)).filter(Boolean);
@@ -882,6 +892,7 @@ function cardMachine(p, accountsById, libs, availabilities, claimed, token, toke
     pendingN ? h('button', { class: 'mc-decide', type: 'button', text: tp('machines.n_to_decide', { n: pendingN }),
       'aria-label': tp('machines.n_to_decide_aria', { n: pendingN, machine: p.machine }), onclick: goToBanner }) : null,
     tagConnector(p),
+    reconnectButton(p, RECONNECT_VIEW),
   ];
   return machineCard(p.machine, p.system && p.system.os === 'linux' ? 'terminal' : 'ecran', lineSystem(p.system),
     extra, counts, open, () => machineTabs(p.machine, [
@@ -890,7 +901,7 @@ function cardMachine(p, accountsById, libs, availabilities, claimed, token, toke
       { key: 'tools', label: tp('machines.tools'), n: nTools, body: toolsTab(p, toolsAll, accounts) },
       { key: 'settings', label: tp('machines.settings'), n: null,
         body: settingsTab(p, libs, deprecated, availabilities, token, tokens) },
-    ]));
+    ]), reconnectPanel(p, RECONNECT_VIEW));
 }
 
 /**
