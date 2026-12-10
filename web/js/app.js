@@ -163,7 +163,7 @@ import { createGuard, pollZone, set, POLL_DELAY_MS } from './core-pure.js';
 import { startUp } from './startup-pure.js';
 import { pathFromHash, innerPath, pathParts, canonicalPath } from './paths-pure.js';
 import { parseGoPath, resolvePath, resolvedPath } from './refs-pure.js';
-import { armNotification, refreshForYou } from './for-you.js';
+import { armNotification, forgetForYou, refreshForYou } from './for-you.js';
 import { loadNetwork } from './network.js';
 import { createReading, recordReading, prepareReading } from './network-pure.js';
 import { networkActivity, loadBundle3d, closeDialogOneForOne, graph, pauseScene, resumeScene } from './network-scene.js';
@@ -274,6 +274,7 @@ function showLock(message) {
   stopPolling();
   stopSse();
   setCurrent(null); // on unlock, the view reloads entirely
+  forgetForYou();
   document.title = 'Agora'; // the title badge disappears with the session
   appEl.hidden = true;
   lock.hidden = false;
