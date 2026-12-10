@@ -100,6 +100,7 @@ type config struct {
 	PasskeyOrigin         string
 	StaticDir             string
 	BinariesDir        string
+	ModelsDir          string
 	AutoMigrate        bool
 	ShutdownTimeout       time.Duration
 	WorkerFastInterval    time.Duration
@@ -173,6 +174,7 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 	defaultPublicURL := getenv("AGORA_PUBLIC_URL")
 	defaultStaticDir := getenv("AGORA_STATIC_DIR")
 	defaultBinariesDir := getenv("AGORA_BINARIES_DIR")
+	defaultModelsDir := getenv("AGORA_MODELS_DIR")
 	defaultMigrate := parseBoolEnv(getenv("AGORA_AUTO_MIGRATE"))
 
 	defaultShutdown := 10 * time.Second
@@ -225,6 +227,7 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 	publicURLFlag := fs.String("public-url", defaultPublicURL, "optional public base URL (used as WebAuthn passkey origin)")
 	staticDirFlag := fs.String("static-dir", defaultStaticDir, "optional directory of web UI static files")
 	binariesDirFlag := fs.String("binaries-dir", defaultBinariesDir, "optional directory of published connector binaries and manifests")
+	modelsDirFlag := fs.String("models-dir", defaultModelsDir, "optional directory of the instance's own model files (docs/models.md)")
 	migrateFlag := fs.Bool("auto-migrate", defaultMigrate, "apply SQL migrations on startup")
 	shutdownFlag := fs.Duration("shutdown-timeout", defaultShutdown, "graceful shutdown timeout")
 	workerFastFlag := fs.Duration("worker-fast-interval", defaultWorkerFastInterval, "optional fast worker loop interval override")
@@ -287,6 +290,7 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 		PasskeyOrigin:      strings.TrimRight(strings.TrimSpace(*publicURLFlag), "/"),
 		StaticDir:          strings.TrimSpace(*staticDirFlag),
 		BinariesDir:        strings.TrimSpace(*binariesDirFlag),
+		ModelsDir:          strings.TrimSpace(*modelsDirFlag),
 		AutoMigrate:        *migrateFlag,
 		ShutdownTimeout:       *shutdownFlag,
 		WorkerFastInterval:    *workerFastFlag,
@@ -349,6 +353,15 @@ func run(ctx context.Context, cfg config, clk ports.Clock, logger *slog.Logger, 
 		slog.String("commit", buildCommit),
 		slog.String("timezone", domain.LocationOrUTC(cfg.Location).String()),
 	)
+
+	if cfg.ModelsDir != "" {
+		// A file that cannot be used must not keep the server from starting.
+		tools, problems := domain.LoadInstanceModels(os.DirFS(cfg.ModelsDir))
+		logger.Info("instance model files loaded", slog.Any("tools", tools))
+		for _, problem := range problems {
+			logger.Warn("instance model file ignored", slog.String("error", problem.Error()))
+		}
+	}
 
 	runCtx, cancelFn := context.WithCancel(ctx)
 	defer cancelFn()

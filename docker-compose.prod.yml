@@ -83,6 +83,7 @@ services:
       AGORA_SECRET_KEY_ID: ${AGORA_SECRET_KEY_ID:-v1}
       AGORA_STATIC_DIR: /app/static
       AGORA_BINARIES_DIR: /data/poste
+      AGORA_MODELS_DIR: ${AGORA_MODELS_DIR:-}
       AGORA_SHUTDOWN_TIMEOUT: ${AGORA_SHUTDOWN_TIMEOUT:-10s}
     volumes:
       - agora-data:/data

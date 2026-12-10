@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"path"
 	"regexp"
 	"strconv"
 	"strings"
@@ -29,8 +28,12 @@ type modelLine struct {
 	full, prefix *regexp.Regexp
 }
 
-// modelGrid holds the shipped lines, in the order of the files.
-var modelGrid = mustLoadModelGrid(models.FS)
+// shippedFiles are the files of the binary; modelGrid holds the lines in force, in the
+// order of the files: the shipped ones, until LoadInstanceModels adds the instance's.
+var (
+	shippedFiles = mustReadModelFiles(models.FS)
+	modelGrid    = gridOf(shippedFiles, nil)
+)
 
 // ModelFile is the grid of one tool (server/models/<tool>.json).
 type ModelFile struct {
@@ -45,67 +48,108 @@ type ModelFileLine struct {
 	Level  string `json:"level"`
 }
 
-func mustLoadModelGrid(fsys fs.FS) []modelLine {
-	names, err := fs.Glob(fsys, "*.json")
-	if err != nil || len(names) == 0 {
-		panic(fmt.Sprintf("model grid: no file: %v", err))
+// toolModels is the file of a tool.
+type toolModels struct {
+	tool string
+	file ModelFile
+}
+
+func mustReadModelFiles(fsys fs.FS) []toolModels {
+	files, problems := readModelFiles(fsys)
+	if len(files) == 0 || len(problems) > 0 {
+		panic(fmt.Sprintf("model grid: %d file(s), %v", len(files), problems))
+	}
+	return files
+}
+
+// readModelFiles reads the files of a directory; one that cannot be used is left out and
+// said in the problems.
+func readModelFiles(fsys fs.FS) (files []toolModels, problems []error) {
+	entries, err := fs.ReadDir(fsys, ".")
+	if err != nil {
+		return nil, []error{err}
+	}
+	for _, e := range entries {
+		tool, isModels := strings.CutSuffix(e.Name(), ".json")
+		if !isModels {
+			continue
+		}
+		raw, err := fs.ReadFile(fsys, e.Name())
+		if err == nil {
+			var file ModelFile
+			if file, err = parseModelFile(tool, raw); err == nil {
+				files = append(files, toolModels{tool: tool, file: file})
+				continue
+			}
+		}
+		problems = append(problems, fmt.Errorf("%s: %w", e.Name(), err))
+	}
+	return files, problems
+}
+
+// LoadInstanceModels puts the instance's own files over the shipped ones, line by line: a
+// line for the same model and effort replaces the shipped one, any other comes before
+// them. It returns the tools read and what was left out; a file that cannot be used changes
+// nothing. Called at start-up, before anything reads the grid.
+func LoadInstanceModels(fsys fs.FS) (tools []string, problems []error) {
+	files, problems := readModelFiles(fsys)
+	for _, f := range files {
+		tools = append(tools, f.tool)
+	}
+	modelGrid = gridOf(shippedFiles, files)
+	return tools, problems
+}
+
+func gridOf(shipped, instance []toolModels) []modelLine {
+	own := make(map[string][]ModelFileLine)
+	for _, f := range instance {
+		own[f.tool] = f.file.Models
 	}
 	var out []modelLine
-	for _, name := range names {
-		raw, err := fs.ReadFile(fsys, name)
-		if err != nil {
-			panic(fmt.Sprintf("model grid: %v", err))
+	done := make(map[string]bool)
+	for _, f := range append(append([]toolModels(nil), shipped...), instance...) {
+		if done[f.tool] {
+			continue
 		}
-		lines, err := parseModelFile(strings.TrimSuffix(path.Base(name), ".json"), raw)
-		if err != nil {
-			panic(fmt.Sprintf("model grid: %s: %v", name, err))
+		done[f.tool] = true
+		if lines := own[f.tool]; len(lines) > 0 {
+			f.file.Models = append([]ModelFileLine(nil), f.file.Models...)
+			merged := len(f.file.Models)
+			at := make(map[string]int)
+			for i, l := range f.file.Models {
+				at[l.key()] = i
+			}
+			for _, l := range lines {
+				if i, ok := at[l.key()]; ok {
+					f.file.Models[i] = l
+				} else {
+					f.file.Models = append(f.file.Models, l)
+				}
+			}
+			// The instance's lines come after while the settings ids are given, so that
+			// those of the shipped lines do not change; then they go first.
+			all := f.lines()
+			out = append(append(out, all[merged:]...), all[:merged]...)
+			continue
 		}
-		out = append(out, lines...)
+		out = append(out, f.lines()...)
 	}
 	return out
 }
 
-// parseModelFile reads the grid of one tool, and refuses what it does not understand.
-func parseModelFile(tool string, raw []byte) ([]modelLine, error) {
-	var file ModelFile
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&file); err != nil {
-		return nil, err
-	}
-	if _, err := dec.Token(); err != io.EOF {
-		return nil, fmt.Errorf("something follows the file's object")
-	}
-	if prov := ProviderOfTool(tool); prov == "" || NormalizeToolAlias(tool) != tool {
-		return nil, fmt.Errorf("unknown tool %q", tool)
-	} else if file.Provider != prov {
-		return nil, fmt.Errorf("provider %q, want %q", file.Provider, prov)
-	}
-	seen := make(map[string]bool)
+// key says what a line is about: two lines of a tool with the same one are the same line.
+func (l ModelFileLine) key() string { return normalizeModelID(l.Model) + "|" + l.Effort }
+
+// lines turns a file already checked into lines of the grid.
+func (f toolModels) lines() []modelLine {
 	first := make(map[string]bool)
-	out := make([]modelLine, 0, len(file.Models))
-	for i, l := range file.Models {
-		rank, known := 0, false
-		for r, level := range LevelRoles {
-			if level == l.Level {
-				rank, known = r, true
-			}
-		}
+	out := make([]modelLine, 0, len(f.file.Models))
+	for _, l := range f.file.Models {
 		id := normalizeModelID(l.Model)
-		switch {
-		case id == "" || id != strings.ReplaceAll(l.Model, ".", "-") || strings.Count(id, versionMark) > 1:
-			return nil, fmt.Errorf("line %d: invalid model %q (lowercase, without a path)", i+1, l.Model)
-		case !known:
-			return nil, fmt.Errorf("line %d: unknown level %q", i+1, l.Level)
-		case l.Effort != "" && effortOrder[l.Effort] == 0:
-			return nil, fmt.Errorf("line %d: unknown effort %q", i+1, l.Effort)
-		case seen[id+"|"+l.Effort]:
-			return nil, fmt.Errorf("line %d: %s is listed twice", i+1, l.Model)
-		}
-		seen[id+"|"+l.Effort] = true
 		expr := strings.Replace(regexp.QuoteMeta(id), regexp.QuoteMeta(versionMark), versionPattern, 1)
+		rank, _ := rankOfLevel(l.Level)
 		line := modelLine{
-			model:     AvailableModel{ID: l.Model, Rank: rank, Account: file.Provider, Tool: tool, Effort: l.Effort},
+			model:     AvailableModel{ID: l.Model, Rank: rank, Account: f.file.Provider, Tool: f.tool, Effort: l.Effort},
 			versioned: strings.Contains(id, versionMark),
 			full:      regexp.MustCompile(`^` + expr + `$`),
 			prefix:    regexp.MustCompile(`^(` + expr + `)(?:-.*)?$`),
@@ -117,7 +161,51 @@ func parseModelFile(tool string, raw []byte) ([]modelLine, error) {
 		first[id] = true
 		out = append(out, line)
 	}
-	return out, nil
+	return out
+}
+
+func rankOfLevel(level string) (int, bool) {
+	for rank, name := range LevelRoles {
+		if name == level {
+			return rank, true
+		}
+	}
+	return 0, false
+}
+
+// parseModelFile reads the grid of one tool, and refuses what it does not understand.
+func parseModelFile(tool string, raw []byte) (ModelFile, error) {
+	var file ModelFile
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&file); err != nil {
+		return ModelFile{}, err
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return ModelFile{}, fmt.Errorf("something follows the file's object")
+	}
+	if prov := ProviderOfTool(tool); prov == "" || NormalizeToolAlias(tool) != tool {
+		return ModelFile{}, fmt.Errorf("unknown tool %q", tool)
+	} else if file.Provider != prov {
+		return ModelFile{}, fmt.Errorf("provider %q, want %q", file.Provider, prov)
+	}
+	seen := make(map[string]bool)
+	for i, l := range file.Models {
+		id := normalizeModelID(l.Model)
+		_, known := rankOfLevel(l.Level)
+		switch {
+		case id == "" || id != strings.ReplaceAll(l.Model, ".", "-") || strings.Count(id, versionMark) > 1:
+			return ModelFile{}, fmt.Errorf("line %d: invalid model %q (lowercase, without a path)", i+1, l.Model)
+		case !known:
+			return ModelFile{}, fmt.Errorf("line %d: unknown level %q", i+1, l.Level)
+		case l.Effort != "" && effortOrder[l.Effort] == 0:
+			return ModelFile{}, fmt.Errorf("line %d: unknown effort %q", i+1, l.Effort)
+		case seen[l.key()]:
+			return ModelFile{}, fmt.Errorf("line %d: %s is listed twice", i+1, l.Model)
+		}
+		seen[l.key()] = true
+	}
+	return file, nil
 }
 
 // normalizeModelID is how models are compared: without path, vendor prefix nor case, and
