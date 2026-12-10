@@ -48,6 +48,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"agora/connector/internal/contract"
 	"agora/connector/internal/state"
 )
 
@@ -1315,7 +1316,7 @@ func (a *Agent) followFirstACPTurn(c *conversation, bin, prompt string, args []s
 			a.journal("spawn %s: ended during acp startup", c.Job)
 			return
 		}
-		a.journal("spawn %s: failed to start first acp turn: %v", c.Job, err)
+		a.journal("spawn %s: failed to start first acp turn: %v", c.Job, contract.JournalCause(err.Error()))
 		a.TurnFailed(c.Key, true, err.Error())
 		return
 	}
@@ -1342,7 +1343,7 @@ func (a *Agent) followFirstACPTurn(c *conversation, bin, prompt string, args []s
 	if err != nil {
 		m.Close()
 		a.forgetACPEngine(c, m)
-		a.journal("spawn %s: failed to send first acp prompt (conversation %s): %v", c.Job, sessionID, err)
+		a.journal("spawn %s: failed to send first acp prompt (conversation %s): %v", c.Job, sessionID, contract.JournalCause(err.Error()))
 		a.TurnFailed(c.Key, true, err.Error())
 		return
 	}
@@ -1359,7 +1360,7 @@ func (a *Agent) followFirstACPTurn(c *conversation, bin, prompt string, args []s
 			evicted = a.liveACPRelay(c)
 			a.forgetACPEngineIfDead(c, m)
 		}
-		a.journal("spawn %s: first acp turn failed (conversation %s): %v", c.Job, sessionID, resp.Err)
+		a.journal("spawn %s: first acp turn failed (conversation %s): %v", c.Job, sessionID, contract.JournalCause(resp.Err.Error()))
 		if !evicted {
 			a.TurnFailed(c.Key, true, resp.Err.Error())
 		}
@@ -1367,7 +1368,7 @@ func (a *Agent) followFirstACPTurn(c *conversation, bin, prompt string, args []s
 	}
 	a.noteACPTokens(c, resp.Usage)
 	a.noteModel(c)
-	a.journal("launch %s: first turn completed (acp, conversation %s, %s)", c.Job, sessionID, summary(resp.Text, "no text"))
+	a.journal("launch %s: first turn completed (acp, conversation %s, %s)", c.Job, sessionID, a.saidReply(c, resp.Text))
 }
 
 // acpTurn: delivers a batch of messages through `session/prompt` on the
@@ -1391,7 +1392,7 @@ func (l *agentDelivery) acpTurn(c *conversation, bin, folder, role, text string,
 		if finished {
 			return turnAbandon
 		}
-		a.journal("conversation %s: acp resume failed (%v)", l.key, err)
+		a.journal("conversation %s: acp resume failed (%v)", l.key, contract.JournalCause(err.Error()))
 		a.TurnFailed(l.key, false, err.Error())
 		return turnFailed
 	}
@@ -1411,7 +1412,7 @@ func (l *agentDelivery) acpTurn(c *conversation, bin, folder, role, text string,
 		a.finishACPTurn(c, promptID)
 		m.Close()
 		a.forgetACPEngine(c, m)
-		a.journal("conversation %s: acp prompt send failed (%v), %d message(s) requeued", l.key, err, len(ids))
+		a.journal("conversation %s: acp prompt send failed (%v), %d message(s) requeued", l.key, contract.JournalCause(err.Error()), len(ids))
 		a.TurnFailed(l.key, false, err.Error())
 		return turnFailed
 	}
@@ -1473,7 +1474,7 @@ func (l *agentDelivery) acpTurn(c *conversation, bin, folder, role, text string,
 				}
 			}
 			a.journal("conversation %s: acp turn failed (conversation %s), %d message(s): %v",
-				l.key, sessionID, len(ids), resp.Err)
+				l.key, sessionID, len(ids), contract.JournalCause(resp.Err.Error()))
 			l.failInFlightACP(batch, seenEntry.Load())
 			return
 		}
@@ -1482,7 +1483,7 @@ func (l *agentDelivery) acpTurn(c *conversation, bin, folder, role, text string,
 		l.releaseInFlight(batch)
 		a.noteACPTokens(c, resp.Usage)
 		a.noteModel(c)
-		a.journal("conversation %s: acp turn completed (conversation %s, %s)", l.key, sessionID, summary(resp.Text, "no text"))
+		a.journal("conversation %s: acp turn completed (conversation %s, %s)", l.key, sessionID, a.saidReply(c, resp.Text))
 	})
 	return turnInFlight
 }
@@ -1626,12 +1627,12 @@ func (a *Agent) adoptACPRelay(c *conversation) {
 				if !first && len(msgs) > 0 {
 					a.acknowledgeMessages(c, msgs)
 				}
-				a.journal("conversation %s: readopted acp turn completed (%s)", c.Key, summary(resp.Text, "no text"))
+				a.journal("conversation %s: readopted acp turn completed (%s)", c.Key, a.saidReply(c, resp.Text))
 			} else {
 				if !cli.Alive() {
 					a.forgetACPEngineIfDead(c, cli)
 				}
-				a.journal("conversation %s: readopted acp turn failed: %v", c.Key, resp.Err)
+				a.journal("conversation %s: readopted acp turn failed: %v", c.Key, contract.JournalCause(resp.Err.Error()))
 				if first || !OutOfCreditSign(resp.Err.Error()) {
 					a.TurnFailed(c.Key, first, resp.Err.Error())
 				}

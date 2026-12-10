@@ -28,6 +28,14 @@ type geminiTokens struct {
 
 func nowISO() string { return time.Now().UTC().Format("2006-01-02T15:04:05.000000Z") }
 
+// saidReply: what the log says of a turn's reply.
+func (a *Agent) saidReply(c *conversation, text string) string {
+	a.mu.Lock()
+	since := c.TurnSince
+	a.mu.Unlock()
+	return contract.JournalReply(text, since, time.Now())
+}
+
 // TranscriptActivityAndStep (pure): reads the tail of Antigravity CLI's
 // `transcript.jsonl`
 // (`brain/<conv>/.system_generated/logs/transcript.jsonl`) to detect a turn in

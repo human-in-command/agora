@@ -39,6 +39,7 @@ import (
 	"sync"
 	"time"
 
+	"agora/connector/internal/contract"
 	"agora/connector/internal/incidents"
 	"agora/connector/internal/machine"
 	"agora/connector/internal/state"
@@ -649,7 +650,7 @@ func (z *ZCode) holdFailure(r *launchedConversation, orElse string, why error) {
 	finished := r.Terminated
 	z.lmu.Unlock()
 	if finished {
-		z.journal("conversation %s: terminal failure (%s: %v) — ended", r.Key, orElse, why)
+		z.journal("conversation %s: terminal failure (%s: %s) — ended", r.Key, orElse, contract.JournalCause(why.Error()))
 		return
 	}
 	if turnAlreadyRunning(why) {
@@ -660,7 +661,7 @@ func (z *ZCode) holdFailure(r *launchedConversation, orElse string, why error) {
 	r.busySince = time.Time{} // another failure: the wait for a turn is over
 	z.lmu.Unlock()
 	if !resumePossible(why) {
-		z.abandonHold(r, fmt.Sprintf("resume not attempted, non-retryable failure (%s): %v", orElse, why))
+		z.abandonHold(r, fmt.Sprintf("resume not attempted, non-retryable failure (%s)", orElse), why)
 		return
 	}
 	z.lmu.Lock()
@@ -675,12 +676,11 @@ func (z *ZCode) holdFailure(r *launchedConversation, orElse string, why error) {
 	z.persist()
 	z.lmu.Unlock()
 	if abandon {
-		z.abandonHold(r, fmt.Sprintf("resume abandoned after %d attempts (%s): %v",
-			maxResumeAttempts, orElse, why))
+		z.abandonHold(r, fmt.Sprintf("resume abandoned after %d attempts (%s)", maxResumeAttempts, orElse), why)
 		return
 	}
-	z.journal("conversation %s: hold failure (%s): %v — messages kept in mailbox, resuming in %s (attempt %d/%d)",
-		r.Key, orElse, why, pause, r.resumeAttempts, maxResumeAttempts)
+	z.journal("conversation %s: hold failure (%s): %s — messages kept in mailbox, resuming in %s (attempt %d/%d)",
+		r.Key, orElse, contract.JournalCause(why.Error()), pause, r.resumeAttempts, maxResumeAttempts)
 }
 
 // turnAlreadyRunning: the engine refuses a prompt because a turn of this session is
@@ -711,12 +711,12 @@ func (z *ZCode) waitTurnEnd(r *launchedConversation, orElse string, why error) {
 	z.persist()
 	z.lmu.Unlock()
 	if abandon {
-		z.abandonHold(r, fmt.Sprintf("resume abandoned: engine still reports a turn in progress after waiting %s (%s): %v",
-			since.Round(time.Second), orElse, why))
+		z.abandonHold(r, fmt.Sprintf("resume abandoned: engine still reports a turn in progress after waiting %s (%s)",
+			since.Round(time.Second), orElse), why)
 		return
 	}
-	z.journal("conversation %s: a turn is still running in the engine (%s: %v) — waiting without penalty, retrying in %s (waiting %s, max %s)",
-		r.Key, orElse, why, busyPause, since.Round(time.Second), maxBusyWait)
+	z.journal("conversation %s: a turn is still running in the engine (%s) — waiting without penalty, retrying in %s (waiting %s, max %s)",
+		r.Key, orElse, busyPause, since.Round(time.Second), maxBusyWait)
 }
 
 // abandonHold: no more automatic resume — the conversation is left to the
@@ -727,13 +727,15 @@ func (z *ZCode) waitTurnEnd(r *launchedConversation, orElse string, why error) {
 // flight is REUSED — the engine says nothing about a session closed in mid-flight,
 // and the silent wait counted the conversation dead "in flight" forever (the
 // observed zombie).
-func (z *ZCode) abandonHold(r *launchedConversation, pattern string) {
+func (z *ZCode) abandonHold(r *launchedConversation, what string, why error) {
+	// Summed up here, whole in the failed turn sent to Agora.
+	pattern := what + ": " + contract.JournalCause(why.Error())
 	key, folder := r.Key, r.Folder
 	z.lmu.Lock()
 	first := r.Turns == 0
 	z.lmu.Unlock()
 	// Before the polling sees the end: the session still is in its threads.
-	z.TurnGaveUp(key, first, pattern)
+	z.TurnGaveUp(key, first, fmt.Sprintf("%s: %v", what, why))
 	z.holding.mu.Lock()
 	mt := z.holding.byFolder[folder]
 	z.holding.mu.Unlock()
@@ -1014,7 +1016,7 @@ func (z *ZCode) firstTurnEnd(r *launchedConversation, instruction string, err er
 		z.journal("held conversation %s: first turn completed", r.Key)
 	case finished:
 		// ended by Agora during its first turn: nothing to take up.
-		z.journal("held conversation %s: first turn interrupted by shutdown (%v)", r.Key, err)
+		z.journal("held conversation %s: first turn interrupted by shutdown (%v)", r.Key, contract.JournalCause(err.Error()))
 	case z.observePlan(err.Error()):
 		z.pendingInstruction(r, instruction, "GLM plan exhausted")
 	default:

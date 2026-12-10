@@ -458,3 +458,23 @@ func countJournal(b *bench, s string) int {
 	}
 	return n
 }
+
+// The log sums up the cause of a failed wake-up.
+func TestFailedWakeIsSummedUpInTheLog(t *testing.T) {
+	const words = "the blue notebook"
+	b, cli, _ := bgBench(t)
+	cli.response = func(cmd []string) (int, string) {
+		if c := withoutScope(cmd); c[1] == "--bg" {
+			return 1, "rate limit exceeded: " + words
+		}
+		return 0, ""
+	}
+	l := b.delivery(bgKey, filepath.Join(t.TempDir(), "gone.sock"))
+	if err := l.Deliver("a message", map[string]any{"id": 41}); err != nil {
+		t.Fatal(err)
+	}
+	b.c.drive(l)
+	if !journalContains(b, "quota or rate limit") || journalContains(b, words) {
+		t.Errorf("journal %q", b.journaled)
+	}
+}

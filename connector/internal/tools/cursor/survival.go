@@ -344,12 +344,12 @@ func (a *Agent) renderPersistedResume(c *conversation, ev *persistedTurn, output
 	if err != nil {
 		err = withErrors(fmt.Errorf("%v (readopted)", err), errs)
 		a.journal("conversation %s: readopted resume turn failed, %d message(s) to retry: %v",
-			name, len(ev.Messages), err)
+			name, len(ev.Messages), contract.JournalCause(err.Error()))
 		a.TurnFailed(c.Key, false, err.Error())
 		return
 	}
 	a.noteModel(c, text)
-	a.journal("conversation %s: readopted resume turn completed (%s)", name, summary(text, "no text"))
+	a.journal("conversation %s: readopted resume turn completed (%s)", name, a.saidReply(c, text))
 	a.acknowledgeMessages(c, ev.Messages)
 }
 

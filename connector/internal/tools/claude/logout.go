@@ -26,6 +26,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"agora/connector/internal/contract"
 )
 
 // logoutProbe: the interval of trial wake-ups during a logout;
@@ -175,14 +177,14 @@ func (c *Claude) wakeBlockedOnLogin(r *launchedConversation, detail string) {
 		}
 	}
 	c.noteFailedLogin()
-	reason := LoggedOutReason + " (" + detail + ")"
-	c.holdForLogout(r, reason, time.Now())
-	c.TurnFailed(r.Key, false, reason)
+	cause := contract.JournalCause(detail)
+	c.holdForLogout(r, LoggedOutReason+" ("+cause+")", time.Now())
+	c.TurnFailed(r.Key, false, LoggedOutReason+" ("+detail+")")
 	c.lmu.Lock()
 	r.nextTry = time.Now().Add(failurePause)
 	c.lmu.Unlock()
 	c.journal("conversation %s: wake-up blocked on login (%s); messages requeued until connection returns",
-		r.Key, detail)
+		r.Key, cause)
 }
 
 // watchFirstLogin: the first turn of a spawn stops on the login — the machine

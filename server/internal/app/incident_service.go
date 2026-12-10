@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"strings"
+	"unicode/utf8"
 
 	"agora/server/internal/domain"
 	"agora/server/internal/ports"
@@ -101,7 +102,7 @@ func (s *IncidentService) Ingest(ctx context.Context, actor domain.Actor, inputs
 			slog.String("agent", inc.Agent),
 			slog.String("session_code", inc.SessionCode),
 			slog.String("tool", inc.Tool),
-			slog.String("message", inc.Message),
+			slog.Int("message_length", utf8.RuneCountInString(inc.Message)),
 		}
 		if inc.Severity == domain.IncidentSeverityError || inc.Severity == domain.IncidentSeverityCritical {
 			s.logger.Error("connector incident recorded", attrs...)

@@ -544,10 +544,19 @@ func (c *Connector) handleAction(a *pyjson.Object) {
 	}()
 	c.Journal(fmt.Sprintf("action %s %s", id, pyjson.Str(a.Get("type"))))
 	res := runOn(c, a)
-	c.Journal(fmt.Sprintf("action %s : %s %s", id, pyjson.Str(res.Get("status")),
-		pyjson.Str(pyjson.Or(res.Get("detail"), ""))))
+	c.Journal(fmt.Sprintf("action %s : %s %s", id, pyjson.Str(res.Get("status")), journalDetail(res)))
 	c.reportAction(id, res)
 	c.WakeSessions(true)
+}
+
+// journalDetail: the detail of a result, for the log; a failure in a few
+// words.
+func journalDetail(res *pyjson.Object) string {
+	detail := pyjson.Str(pyjson.Or(res.Get("detail"), ""))
+	if pyjson.Str(res.Get("status")) == "failed" && detail != "" {
+		return contract.JournalCause(detail)
+	}
+	return detail
 }
 
 // reportAction: POST /api/v3/connector/actions/{id}/result, replayed with an
