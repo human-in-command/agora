@@ -10,8 +10,8 @@
  * device in localStorage (`agora.plans.folded`). Clicking any card or collapsed chip opens
  * a floating detail popover showing every scope and window, reset deadlines, the 7-day credit
  * curve (percentage points of the longest window burned per 4 h, one scale for every
- * subscription, last 24 h highlighted), the server's forecast in words, 30 min / 1 h /
- * 24 h trend deltas, measurement age, source and reliability. Colors follow the consumed
+ * subscription, last 24 h highlighted; a limit longer than a week shows one bar per day of
+ * its period instead), the server's forecast in words, 30 min / 1 h / 24 h trend deltas, measurement age, source and reliability. Colors follow the consumed
  * level alone (green, orange from 70 %, dark orange from 85 %, red when blocked).
  *
  * Stale or failing measure: the last real value stays visible, muted and hatched, with age
@@ -38,17 +38,18 @@ import { REQUEST_HIST_MIN, SINCE_HIST_MIN, AGG_WEEK, WEEK_MIN, SLICES_WEEK,
          readPlansFolded, writePlansFolded, weeklyTokenTotal, isBackupProvider,
          isManualOnlyProvider, isSuspendedProvider, ribbonKeepsAccount, bareSuspendedEntry, openRouterRequests, longestQuota, mostCriticalQuota,
          levelTier, orderProvidersByImportance } from './plan-metering.js';
-import { forecastOf, forecastSentence, pressure } from './quota-forecast-pure.js';
+import { forecastOf, forecastSentence, monthDays, pressure } from './quota-forecast-pure.js';
 import { shortDueDate } from './model-selection-pure.js';
 import { renderLevelsPanel, resetLevelsPanel } from './levels-panel.js';
 import { tn, tp } from './i18n-pure.js';
-import { formatDecimal, formatInteger, formatTokensShort, formatPercent } from './formats-pure.js';
+import { formatDayMonth, formatDecimal, formatInteger, formatShortDay, formatTokensShort, formatPercent } from './formats-pure.js';
 
 const POLL_MS = 60000;
 const WINDOW_KEY = {
   '5h': 'machines.window_5h',
   week: 'machines.week',
-  cycle: 'machines.window_cycle',
+  cycle: 'machines.month',
+  month: 'machines.month',
   jour: 'machines.window_day',
   day: 'machines.window_day',
 };
@@ -58,12 +59,15 @@ const RELIABILITY_KEY = {
   assumed: 'machines.reliability_assumed',
 };
 const TAG = { '5h': '5 h' };
+// The windows longer than a week, until the server tells the start of their period.
+const MONTH_WINDOWS = new Set(['cycle', 'month']);
 const windowName = (f) => (WINDOW_KEY[f] ? tp(WINDOW_KEY[f]) : f);
 const reliabilityLabel = (f) => (RELIABILITY_KEY[f] ? tp(RELIABILITY_KEY[f]) : f);
 const tagLabel = (f) => (
   f === 'week' ? tp('machines.week_short')
     : (f === 'jour' || f === 'day') ? tp('machines.day_short')
-      : TAG[f] || f
+      : (f === 'cycle' || f === 'month') ? tp('machines.month')
+        : TAG[f] || f
 );
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const HISTO_H = 28;
@@ -299,6 +303,27 @@ function weekCurveScopes(curves) {
   return { svg, legend };
 }
 
+/**
+ * The days of a limit longer than a week, one bar each from the start of its period to its
+ * reset: those gone by, the ones nothing was measured on (hatched), then the ones to come at
+ * the expected pace. The highest bar is the top of the frame.
+ */
+function monthChart(days) {
+  const gone = days.filter((d) => d.state !== 'ahead');
+  const peak = Math.max(0, ...gone.map((d) => d.used || 0));
+  const top = Math.max(peak, ...days.map((d) => d.used || 0)) || 1;
+  const [first, last] = [days[0], days[days.length - 1]].map((d) => formatDayMonth(new Date(d.ms)));
+  const el = h('div', { class: 'pl-month' },
+    h('div', { class: 'pl-month-days', role: 'img',
+      'aria-label': tp('forfaits.month_aria', { jour: first, pic: formatPercent(peak, 1) }) },
+    days.map((d) => h('span', { class: `is-${d.state}`,
+      title: `${formatShortDay(new Date(d.ms))} : ${d.state === 'unknown' ? tp('forfaits.day_unknown')
+        : d.used == null ? '—' : formatPercent(d.used, 1)}` },
+    d.used == null ? null : h('i', { style: `height:${d.used / top * 100}%` })))),
+    h('div', { class: 'pl-month-ends', 'aria-hidden': 'true' }, h('span', { text: first }), h('span', { text: last })));
+  return { el, first, peak };
+}
+
 function chevronSvg(up) {
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', '0 0 16 16');
@@ -360,7 +385,12 @@ function buildProviderModel(cs, hist, usage, backupProviders, manualOnlyProvider
   // The 7-day curve reads the credit burned on the longest window (no percentage for the free
   // OpenRouter requests: no curve there).
   const accountIds = cs.map((c) => c.id);
-  const credit = !isFreeRequests && longest && longest.unit !== 'amount'
+  // A limit longer than a week has no week to show: its days, once the forecasts are read.
+  const longestAccount = longest && cs.find((c) => (c.quotas || []).includes(longest));
+  const longestEntry = longestAccount && forecastOf(forecastLast, longestAccount.id, longest.scope, longest.window);
+  const monthly = longestEntry ? longestEntry.starts_at != null : !!longest && MONTH_WINDOWS.has(longest.window);
+  const month = monthly && longest.unit !== 'amount' ? monthDays(longestEntry, longest, nowMs) : null;
+  const credit = !isFreeRequests && !monthly && longest && longest.unit !== 'amount'
     ? weekCreditBurn(accountIds, hist, longest.window, nowMs)
     : null;
   // The detail sheet of a multi-scope subscription draws one curve per scope, each on its
@@ -407,6 +437,7 @@ function buildProviderModel(cs, hist, usage, backupProviders, manualOnlyProvider
     degrade,
     credit,
     creditScopes,
+    month,
     forecasts,
     deltas,
   };
@@ -420,10 +451,10 @@ function scopeForecasts(groups, cs, nowMs) {
     for (const q of g.quotas) {
       const account = cs.find((c) => (c.quotas || []).includes(q));
       const entry = account && forecastOf(forecastLast, account.id, q.scope, q.window);
-      const seen = { q, forecast: entry && entry.forecast, pct: Number(q.utilization) };
+      const seen = { q, forecast: entry && entry.forecast, startsAt: entry && entry.starts_at, pct: Number(q.utilization) };
       if (!worst || pressure(seen) > pressure(worst)) worst = seen;
     }
-    const said = worst && forecastSentence(worst.forecast, worst.q.resets_at, nowMs);
+    const said = worst && forecastSentence(worst.forecast, worst.q.resets_at, nowMs, worst.startsAt);
     if (said) out.push({ scope: g.scope, ...said });
   }
   return out;
@@ -528,15 +559,17 @@ function renderDetailPopover(item, nowMs, onClose) {
   // A multi-scope sheet draws one curve per scope, superposed, on one shared scale; the
   // header keeps the merged peak (the most loaded reading).
   const scopesDraw = curve && item.creditScopes ? weekCurveScopes(item.creditScopes) : null;
-  if (curve || item.deltas.length || item.forecasts.length) {
+  const month = item.month ? monthChart(item.month) : null;
+  if (curve || month || item.deltas.length || item.forecasts.length) {
     const trend = h('div', { class: 'pl-pop-trend' });
-    const headRight = curve
-      ? tp('forfaits.credit_peak', { pic: formatPercent(curve.pic, 1) })
-      : tp('forfaits.recent_deltas');
+    const headRight = curve ? tp('forfaits.credit_peak', { pic: formatPercent(curve.pic, 1) })
+      : month ? tp('forfaits.month_peak', { pic: formatPercent(month.peak, 1) }) : null;
     const tokensTip = item.tokens7d > 0 ? tp('forfaits.tokens_7d_tip', { total: formatTokensShort(item.tokens7d) }) : null;
     trend.appendChild(h('div', { class: 'pl-pop-trend-head' },
-      h('strong', { text: curve ? tp('forfaits.activity_7d') : tp('forfaits.recent_deltas') }),
-      curve ? h('span', { text: headRight, title: tokensTip }) : null));
+      h('strong', { text: curve ? tp('forfaits.activity_7d')
+        : month ? tp('forfaits.month_since', { jour: month.first }) : tp('forfaits.recent_deltas') }),
+      headRight ? h('span', { text: headRight, title: tokensTip }) : null));
+    if (month) trend.appendChild(month.el);
     if (scopesDraw) {
       trend.appendChild(h('div', { class: 'pl-pop-curve' },
         h('span', { class: 'f-curve-frame', 'aria-hidden': 'true' },
