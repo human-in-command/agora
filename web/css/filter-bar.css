@@ -2,6 +2,11 @@
    Colors come from the theme tokens defined in agora.css. */
 
 .fb { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; min-width: 0; }
+/* The search field, then everything that is redrawn (in the flow of the bar). */
+.fb-rest { display: contents; }
+.fb-find { width: 190px; min-height: 36px; padding: 0 12px; border: 1px solid var(--line);
+  border-radius: min(10px, var(--da-radius)); background: var(--panel); color: var(--text); font: 13px var(--sans); }
+.fb-find::placeholder { color: var(--muted); opacity: 1; }
 .fb-dims { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
 .fb-inline { display: flex; flex-wrap: wrap; gap: 6px; margin-right: 14px; }
 
@@ -12,11 +17,13 @@
 .fb-chip, .fb-pill { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 13px;
   border: 1px solid var(--line); border-radius: min(10px, var(--da-radius)); background: var(--panel); color: var(--muted);
   font: 500 13px var(--sans); white-space: nowrap; cursor: pointer; }
+.fb-n { font: 11px var(--mono); color: var(--faint); font-variant-numeric: tabular-nums; }
+.fb-chip.on .fb-n { color: var(--muted); }
 .fb-chip:hover, .fb-pill:hover { color: var(--text); border-color: var(--muted); }
 .fb-seg .fb-chip:hover { border-color: transparent; }
 .fb-chip.on, .fb-seg .fb-chip.on, .fb-pill.on { color: var(--text); background: var(--panel-2); border-color: var(--muted); font-weight: 650; }
 .fb-pill[aria-expanded="true"] { color: var(--text); border-color: var(--text); }
-.fb-pill b { font-weight: 650; max-width: 22ch; overflow: hidden; text-overflow: ellipsis; }
+.fb-pill b { font-weight: 650; max-width: 18ch; overflow: hidden; text-overflow: ellipsis; }
 .fb-pill.on span { color: var(--muted); font-weight: 500; }
 .fb-caret { width: 6px; height: 6px; margin: -3px 1px 0 1px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); opacity: .7; }
 .fb :is(button, input):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -30,6 +37,7 @@
 .fb-pop { position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; width: 320px; max-width: calc(100vw - 32px);
   padding: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel);
   box-shadow: 0 18px 44px -16px rgba(var(--shadow-rgb), .7); }
+.fb-pop.is-end { left: auto; right: 0; }
 .fb-pop-head { display: flex; align-items: center; gap: 10px; padding: 2px 8px 6px; font-size: 13px; }
 .fb-pop-head b { flex: 1; font-weight: 650; }
 .fb-done { display: none; }
@@ -52,15 +60,16 @@
    list as a sheet at the bottom. */
 @media (max-width: 700px) {
   .fb { flex-flow: column nowrap; align-items: stretch; gap: 8px; }
-  .fb > .fb-seg { display: flex; }
-  .fb > .fb-seg .fb-chip { flex: 1; justify-content: center; padding: 0 4px; }
+  .fb-find { width: 100%; min-height: 44px; font-size: 16px; }
+  .fb-rest > .fb-seg { display: flex; }
+  .fb-rest > .fb-seg .fb-chip { flex: 1; justify-content: center; padding: 0 4px; }
   .fb-dims, .fb-inline { flex-wrap: nowrap; }
   .fb-dims { margin: 0 -16px; padding: 0 16px; overflow-x: auto; scrollbar-width: none; }
   .fb-dims::-webkit-scrollbar { display: none; }
   .fb-inline { margin-right: 6px; }
   .fb-dims > * { flex: none; }
   .fb-chip, .fb-pill, .fb-seg .fb-chip, .fb-opt, .fb-link { min-height: 44px; }
-  .fb-pop { position: fixed; z-index: 60; inset: auto 0 0 0; width: auto; max-width: none; padding: 12px 12px calc(12px + env(safe-area-inset-bottom));
+  .fb-pop, .fb-pop.is-end { position: fixed; z-index: 60; inset: auto 0 0 0; width: auto; max-width: none; padding: 12px 12px calc(12px + env(safe-area-inset-bottom));
     border-radius: 16px 16px 0 0; border-width: 1px 0 0; }
   .fb-done { display: inline-block; }
   .fb-list { max-height: 56dvh; }

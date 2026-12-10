@@ -368,9 +368,9 @@ test('document preview helpers extract preview_attachment_ids, excerpt, and filt
   assert.equal(matchesContentType(mdDoc, 'files'), false);
 
   const all = [imgDeck, singleImgDeck, mdDoc, fileDoc];
-  assert.deepEqual(filterBy(all, { contentType: 'images' }).map((i) => i.id), [10, 11]);
-  assert.deepEqual(filterBy(all, { contentType: 'text' }).map((i) => i.id), [12, 13]);
-  assert.deepEqual(filterBy(all, { contentType: 'files' }).map((i) => i.id), [10, 11, 13]);
+  assert.deepEqual(filterBy(all, { filters: { kind: ['images'] } }).map((i) => i.id), [10, 11]);
+  assert.deepEqual(filterBy(all, { filters: { kind: ['text'] } }).map((i) => i.id), [12, 13]);
+  assert.deepEqual(filterBy(all, { filters: { kind: ['files'] } }).map((i) => i.id), [10, 11, 13]);
 });
 
 test('global and thread Documents views share unified document-card and omit obsolete shape filter', async () => {

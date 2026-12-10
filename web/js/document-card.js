@@ -87,9 +87,10 @@ function buildThumbStrip(threadId, previewIds) {
 function buildProgress(progress) {
   if (!progress) return null;
   const label = tp('docs.progress_decided', { n: progress.decided, m: progress.total });
+  const fill = el('span', { class: 'docs-r-prog-fill' });
+  fill.style.width = `${progress.pct}%`;   // the CSP refuses a style attribute
   return el('span', { class: 'docs-r-prog', title: label },
-    el('span', { class: 'docs-r-prog-track' },
-      el('span', { class: 'docs-r-prog-fill', style: `width:${progress.pct}%` })),
+    el('span', { class: 'docs-r-prog-track' }, fill),
     el('span', { class: 'docs-r-prog-label', text: label }));
 }
 

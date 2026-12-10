@@ -8460,28 +8460,42 @@ code mark.trv-pas, td mark.trv-pas, th mark.trv-pas { padding: 0; }
 .gs-counter { align-self: flex-end; font-family: var(--mono); font-size: 11px; color: var(--faint); }
 
 /* ===== Documents view, all threads =====
-   A centred column, of the width of the main column of "For You" on desktop
-   (about 1040 px at 1500), full width on the phone. At the top: the five
-   chips with their count, then the filters (form, author, thread, period)
-   and the grouping. Below, groups (thread, day or author): a group line
+   A centred column, full width on the phone. At the top: the five chips with
+   their count, the filter bar (css/filter-bar.css), then the number of
+   documents and their grouping. Below, groups (thread, day or author): a group line
    (box, title, thread state, count, File all) and lines (box, cyan pill if
    new, icon, title, sign, meta, ✓ File). The batch bar sticks to the top as
    soon as a box is ticked; the "6 filed — Undo" banner floats at the
    bottom. Theme tokens only. */
-.docs-all { width: 100%; max-width: 1040px; margin-inline: auto; }
+.docs-all { width: 100%; max-width: 1340px; margin-inline: auto; }
 .docs-all-h { margin: 6px 2px 14px; }
-.docs-chips { margin-bottom: 10px; }
-.docs-chip { gap: 8px; }
-.docs-chip-n { font-size: 11px; color: var(--faint); font-variant-numeric: tabular-nums; }
-.docs-chip.on .docs-chip-n { color: var(--accent); }
-.docs-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0 0 16px;
-  padding-bottom: 14px; border-bottom: 1px solid var(--line); }
-.docs-sel { min-height: 34px; max-width: 190px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px;
-  background: var(--panel); color: var(--muted); font-family: var(--mono); font-size: 11.5px; cursor: pointer; }
-.docs-sel:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.docs-sel[data-filtre="groupe"] { margin-left: auto; }
-.docs-clear + .docs-sel[data-filtre="groupe"] { margin-left: 0; }
-.docs-clear { min-height: 30px; padding: 0 8px; font-size: 11.5px; margin-left: auto; }
+.docs-views { margin-bottom: 14px; }
+.docs-views .fb-seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.docs-views .fb-seg::-webkit-scrollbar { display: none; }
+.docs-views .fb-chip { flex: none; }
+.docs-sort { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 18px 0 14px; }
+.docs-sort[hidden] { display: none; }
+.docs-sort-n { font: 500 13px var(--sans); color: var(--muted); font-variant-numeric: tabular-nums; }
+/* On the phone, the pills and the period share one line that scrolls: the list comes sooner. */
+@media (max-width: 700px) {
+  .docs-all .fb-rest { display: flex; gap: 8px; margin: 0 -16px; padding: 0 16px; overflow-x: auto; scrollbar-width: none; }
+  .docs-all .fb-rest::-webkit-scrollbar { display: none; }
+  .docs-all .fb-dims { order: -1; flex: none; margin: 0; padding: 0; overflow: visible; }
+  .docs-all .fb-dims:empty { display: none; }
+  .docs-all .fb-rest > .fb-seg { flex: none; padding: 0; }
+  .docs-all .fb-rest > .fb-seg .fb-chip { flex: none; padding: 0 12px; }
+  .docs-views { margin-bottom: 8px; }
+  .docs-sort { margin: 12px 0 8px; }
+}
+/* The boxes stay quiet until one is ticked. */
+.docs-all input[type="checkbox"] { appearance: none; display: grid; place-items: center; width: 17px; height: 17px; margin: 0;
+  border: 1px solid var(--faint); border-radius: 4px; background: none; cursor: pointer; }
+.docs-all input[type="checkbox"]:hover { border-color: var(--text); }
+.docs-all input[type="checkbox"]:checked, .docs-all input[type="checkbox"]:indeterminate { background: var(--text); border-color: var(--text); }
+.docs-all input[type="checkbox"]:checked::after { content: ''; width: 4px; height: 8px; margin-top: -2px;
+  border: solid var(--bg); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.docs-all input[type="checkbox"]:indeterminate::after { content: ''; width: 9px; height: 2px; background: var(--bg); }
+.docs-all input[type="checkbox"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .docs-batch { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
   margin: 0 0 12px; padding: 8px 10px; border: 1px solid rgba(var(--accent-rgb),.5); border-radius: 12px;
@@ -8497,7 +8511,7 @@ code mark.trv-pas, td mark.trv-pas, th mark.trv-pas { padding: 0; }
   border: 0; font-size: 13px; color: var(--text); }
 
 .docs-g { margin: 0 0 18px; }
-.docs-g-h { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 2px 6px;
+.docs-g-h { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 2px 6px 7px;
   border-bottom: 1px solid var(--line); margin-bottom: 4px; }
 .docs-g-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: 13.5px; font-weight: 600; color: var(--text); text-decoration: none; }
@@ -8560,7 +8574,7 @@ a.docs-g-t:hover { color: var(--accent-2); }
 .docs-r-file:hover, .docs-r-file:focus-visible { color: var(--text); border-color: var(--accent-2);
   background: rgba(var(--accent-2-rgb),.10); outline: none; }
 .docs-r-file-empty { flex: none; width: 0; }
-.docs-all-empty { margin: 8px 2px; font-size: 14.5px; color: var(--muted); }
+.docs-all-empty { margin: 22px 2px; font-size: 14.5px; color: var(--muted); }
 .docs-all-err { margin: 8px 2px; font-size: 14.5px; color: var(--bad); }
 
 .docs-toast { position: fixed; left: 50%; bottom: 24px; z-index: 40; transform: translateX(-50%);
@@ -8580,19 +8594,11 @@ a.docs-g-t:hover { color: var(--accent-2); }
   .docs-r .docs-r-file { opacity: .45; }
   .docs-r:hover .docs-r-file, .docs-r.curseur .docs-r-file, .docs-r-file:focus-visible { opacity: 1; }
 }
-/* On the phone: full width; the chips on one scrolling row; the filters two
-   per line (the thread alone: its subjects are long); the group line goes
+/* On the phone: full width; the group line goes
    to the next line under its title; the meta wraps, the ✓ alone, and the
    banner above the bottom tab bar. */
 @media (max-width: 899px) {
   .docs-all { max-width: none; }
-  .docs-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -2px; padding: 0 2px 2px; }
-  .docs-chips::-webkit-scrollbar { display: none; }
-  .docs-chip { flex: none; min-height: 36px; padding: 0 12px; }
-  .docs-filters { gap: 6px; }
-  .docs-sel { flex: 1 1 40%; min-width: 0; max-width: none; min-height: 38px; }
-  .docs-sel[data-filtre="fil"] { flex-basis: 100%; }
-  .docs-sel[data-filtre="groupe"] { margin-left: 0; }
   .docs-g-h { flex-wrap: wrap; row-gap: 2px; }
   .docs-g-t { flex: 1 1 calc(100% - 40px); white-space: normal; }
   .docs-g-s { margin-left: 36px; }
@@ -9088,7 +9094,6 @@ a.docs-g-t:hover { color: var(--accent-2); }
 /* Gold strictly reserved for human decisions: neutralize non-decision active
    filters, round badges, document icons, and team badges. */
 :root[data-palette="editorial"] .chip.on,
-:root[data-palette="editorial"] .docs-chip.on,
 :root[data-palette="editorial"] .docs-ct-btn.on {
   background: var(--panel-2); border-color: var(--ligne-forte); color: var(--text-strong);
 }
@@ -9616,7 +9621,6 @@ a.docs-g-t:hover { color: var(--accent-2); }
 /* The line under what is selected or primary. */
 :root[data-palette="editorial"] .tab.on,
 :root[data-palette="editorial"] .chip.on,
-:root[data-palette="editorial"] .docs-chip.on,
 :root[data-palette="editorial"] .pt-pill.on,
 :root[data-palette="editorial"] .btn.primary:not(.nf-button),
 :root[data-palette="editorial"] .trv-review-send {
@@ -9809,7 +9813,7 @@ a.docs-g-t:hover { color: var(--accent-2); }
 :root[data-theme="sombre"][data-palette="editorial"] #app :is(.btn, .chip, .pt-pill, .seg):not(.on):not(.primary):hover {
   border-color: var(--ed-btn-border-h);
 }
-:root[data-theme="sombre"][data-palette="editorial"] #app :is(.chip.on, .docs-chip.on, .pt-pill.on, .btn.primary:not(.nf-button), .trv-review-send) {
+:root[data-theme="sombre"][data-palette="editorial"] #app :is(.chip.on, .pt-pill.on, .btn.primary:not(.nf-button), .trv-review-send) {
   border-color: var(--ed-btn-border-on);
   background: var(--metal-filet) bottom / 100% 1px no-repeat, var(--ed-btn-bg-on);
   box-shadow: var(--ed-btn-shadow-on);

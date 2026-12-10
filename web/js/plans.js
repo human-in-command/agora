@@ -33,7 +33,7 @@ import { registerPoll } from './poll.js';
 import { unfilteredPath } from './context-filter-pure.js';
 import { REQUEST_HIST_MIN, SINCE_HIST_MIN, AGG_WEEK, WEEK_MIN, SLICES_WEEK,
          weekCreditBurn, creditCurveSummary, scopeCreditCurves,
-         usageGap, blockState, shownWindows, shortWindow, tokensByProvider,
+         windowBurn, blockState, shownWindows, shortWindow, tokensByProvider,
          weekMarkers, windowSerie, prevails, mainScope, normalizeScope, scopeLabel,
          readPlansFolded, writePlansFolded, weeklyTokenTotal, isBackupProvider,
          isManualOnlyProvider, isSuspendedProvider, ribbonKeepsAccount, bareSuspendedEntry, openRouterRequests, longestQuota, mostCriticalQuota,
@@ -41,7 +41,7 @@ import { REQUEST_HIST_MIN, SINCE_HIST_MIN, AGG_WEEK, WEEK_MIN, SLICES_WEEK,
 import { forecastOf, forecastSentence, pressure } from './quota-forecast-pure.js';
 import { shortDueDate } from './model-selection-pure.js';
 import { renderLevelsPanel, resetLevelsPanel } from './levels-panel.js';
-import { tp } from './i18n-pure.js';
+import { tn, tp } from './i18n-pure.js';
 import { formatDecimal, formatInteger, formatTokensShort, formatPercent } from './formats-pure.js';
 
 const POLL_MS = 60000;
@@ -120,16 +120,10 @@ function windowAccount(cs, win, scope = null) {
   return best;
 }
 
-/** "+4 %" / "-15 %": signed trend delta text. */
-function deltaText(v) {
-  const n = Math.abs(v) < 10 ? Math.round(v * 10) / 10 : Math.round(v);
-  const s = n > 0 ? '+' : n < 0 ? '−' : '';
-  return `${s}${formatPercent(Math.abs(n), 1)}`;
-}
-
-/** A derivative pill ("+4 % / 30 min"), omitted when no reference point exists. */
-function deltaPill(d, tag) {
-  return d ? h('span', { class: 'f-delta' }, deltaText(d.v), h('i', { text: ` / ${tag}` })) : null;
+/** What was burned over a period ("3 points en 30 min"). */
+function burnPill(v, period) {
+  const n = v >= 1 ? Math.round(v) : Math.round(v * 10) / 10;
+  return h('span', { class: 'f-delta', text: tn('forfaits.burned', n, { n: formatDecimal(n, 1), periode: period }) });
 }
 
 function fmtPctCompact(v) {
@@ -355,9 +349,9 @@ function buildProviderModel(cs, hist, usage, backupProviders, manualOnlyProvider
   const ctend = win && windowAccount(cs, win, trendScope);
   const seriesEntry = windowSerie(ctend && ctend.compte, hist, win, nowMs, REQUEST_HIST_MIN, trendScope);
   const deltas = degrade ? [] : [
-    [usageGap(seriesEntry, nowMs, 30), '30 min'],
-    [usageGap(seriesEntry, nowMs, 60), '1 h'],
-    [usageGap(seriesEntry, nowMs, SINCE_HIST_MIN), '24 h'],
+    [windowBurn(seriesEntry, nowMs, 30), '30 min'],
+    [windowBurn(seriesEntry, nowMs, 60), '1 h'],
+    [windowBurn(seriesEntry, nowMs, SINCE_HIST_MIN), '24 h'],
   ].filter(([d]) => d != null);
 
   const tokens = usage && usage.get(prov);
@@ -561,7 +555,7 @@ function renderDetailPopover(item, nowMs, onClose) {
     }
     if (item.deltas.length) {
       trend.appendChild(h('div', { class: 'pl-pop-deltas' },
-        ...item.deltas.map(([d, tag]) => deltaPill(d, tag))));
+        ...item.deltas.map(([d, tag]) => burnPill(d, tag))));
     }
     for (const f of item.forecasts) {
       const scope = item.forecasts.length > 1

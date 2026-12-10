@@ -17,7 +17,7 @@
 // own.
 
 import { REQUEST_HIST_MIN, abbreviateName, aggregateBy, shortCause, accountCause,
-         measureLast, shownWindows, mainScope, scopeLabel, usageGap, blockState, shortWindow,
+         measureLast, shownWindows, mainScope, scopeLabel, windowBurn, blockState, shortWindow,
          tokensByProvider, weekMarkers, windowSerie,
          PLANS_FOLDED_KEY, readPlansFolded, writePlansFolded, weeklyTokenTotal,
          isBackupProvider, isManualOnlyProvider, openRouterRequests, levelTier,
@@ -224,8 +224,7 @@ const claude48h = windowSerie({ id: 1 }, { measurements: [
   { tool_account_id: 1, window: 'week', utilization: 88, measured_at: il_y_a(600) },
   { tool_account_id: 1, window: 'week', utilization: 94, measured_at: il_y_a(5) },
 ] }, 'week', NOW, REQUEST_HIST_MIN);
-egal('Claude 24 h : +13 pts contre +53 pts la veille → −40',
-  usageGap(claude48h, NOW, 1440), { v: -40, actuel: 13, precedent: 53 });
+egal('Claude 24 h : 13 points', windowBurn(claude48h, NOW, 1440), 13);
 // Reset of a 5 h window in the middle of the current period (30 → 0.5 → 6)
 const glmReset = windowSerie({ id: 3 }, { measurements: [
   { tool_account_id: 3, window: '5h', utilization: 10, measured_at: il_y_a(125) },
@@ -234,8 +233,7 @@ const glmReset = windowSerie({ id: 3 }, { measurements: [
   { tool_account_id: 3, window: '5h', utilization: 1, measured_at: il_y_a(25) },
   { tool_account_id: 3, window: '5h', utilization: 4, measured_at: il_y_a(5) },
 ] }, '5h', NOW, REQUEST_HIST_MIN);
-egal('GLM 1 h avec remise à zéro : act = (30−20) + 1 + (4−1) = 14 contre prec = 10 → +4',
-  usageGap(glmReset, NOW, 60), { v: 4, actuel: 14, precedent: 10 });
+egal('GLM 1 h avec remise à zéro : (30−20) + 1 + (4−1) = 14', windowBurn(glmReset, NOW, 60), 14);
 // Gentle sliding decay (12.0 → 11.5): not confused with a reset
 const glissant = [
   { t: Date.parse(il_y_a(65)), v: 10 },
@@ -243,10 +241,11 @@ const glissant = [
   { t: Date.parse(il_y_a(15)), v: 11.5 },
   { t: Date.parse(il_y_a(2)), v: 11.5 },
 ];
-egal('décroissance douce : 0 brûlé sur la 2e demi-heure contre +2 avant → −2',
-  usageGap(glissant, NOW, 30), { v: -2, actuel: 0, precedent: 2 });
-// Not enough hindsight (no point at −2·min): null, nothing made up
-egal('historique < 2 périodes : null', usageGap(glissant.slice(1), NOW, 30), null);
+egal('décroissance douce : 0 brûlé', windowBurn(glissant, NOW, 30), 0);
+// Nothing made up: no reading near the start of the period, or none inside it
+egal('aucune lecture avant la période : null', windowBurn(glissant.slice(2), NOW, 30), null);
+egal('lecture trop loin du début : null', windowBurn([glissant[0], glissant[3]], NOW, 30), null);
+egal('aucune lecture dans la période : null', windowBurn(glissant.slice(0, 2), NOW, 30), null);
 
 // -- scoped limits (Anthropic week + Fable, Google Gemini + Claude/GPT) ----------
 const qs = (scope, window, utilization, min) => ({ scope, window, utilization, measured_at: il_y_a(min) });
