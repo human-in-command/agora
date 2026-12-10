@@ -152,7 +152,12 @@ func Message(m *pyjson.Object) string {
 	if len(extra) > 0 {
 		firstOne += " · " + strings.Join(extra, " · ")
 	}
-	lines := []string{firstOne, pyjson.Str(pyjson.Or(m.Get("content"), ""))}
+	lines := []string{firstOne}
+	files := fileLines(m)
+	if content := pyjson.Str(pyjson.Or(m.Get("content"), "")); content != "" || len(files) == 0 {
+		lines = append(lines, content)
+	}
+	lines = append(lines, files...)
 	lines = append(lines, Options(m)...)
 	if req := pyjson.Obj(m.Get("request")); req != nil && pyjson.Truthy(req.Get("text")) {
 		for _, l := range SplitLines(pyjson.Str(req.Get("text"))) {
@@ -160,6 +165,20 @@ func Message(m *pyjson.Object) string {
 		}
 	}
 	return strings.Join(lines, "\n")
+}
+
+// fileLines: one line per file of a message, with the command that reads it.
+func fileLines(m *pyjson.Object) []string {
+	var out []string
+	for _, v := range pyjson.List(m.Get("files")) {
+		f := pyjson.Obj(v)
+		if f == nil || pyjson.Truthy(f.Get("archived")) {
+			continue
+		}
+		n := pyjson.Str(f.Get("id"))
+		out = append(out, "File #"+n+": "+OneLine(f.Get("name"), 120)+" — to read it: agora file "+pyjson.Str(m.Get("thread_id"))+" "+n)
+	}
+	return out
 }
 
 // SplitLines follows `str.splitlines()`.

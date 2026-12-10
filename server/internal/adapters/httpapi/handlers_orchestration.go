@@ -1554,6 +1554,9 @@ func deliveryItemToJSON(it domain.DeliveryItem) map[string]any {
 	if it.AuthorExternal {
 		msgObj["external"] = true
 	}
+	if len(it.Files) > 0 {
+		msgObj["files"] = messageFilesToJSON(it.Files)
+	}
 	if it.IsRequest {
 		msgObj["request"] = map[string]any{
 			"for_me": it.RequestForMe,

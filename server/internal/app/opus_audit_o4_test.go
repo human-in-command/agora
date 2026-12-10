@@ -132,6 +132,27 @@ func TestFetchUndeliveredItemsOutOfOrderCommitSafety(t *testing.T) {
 		t.Fatalf("expected msgAID (%d) < msgBID (%d)", msgAID, msgBID)
 	}
 
+	// Message A holds two files, one of them archived.
+	var fileID int64
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO attachments (thread_id, name, content_type, size_bytes, sha256, object_key, created_by, created_at)
+		VALUES ($1, 'plan.txt', 'text/plain', 4, repeat('a', 64), $2, $3, $4)
+		RETURNING id
+	`, thread1ID, "files/plan-"+suffix, agentAID, now).Scan(&fileID); err != nil {
+		t.Fatalf("insert file: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		WITH old AS (
+			INSERT INTO attachments (thread_id, name, content_type, size_bytes, sha256, object_key, created_by, created_at, archived_at)
+			VALUES ($1, 'old.txt', 'text/plain', 4, repeat('b', 64), $2, $3, $4, $4)
+			RETURNING id
+		)
+		INSERT INTO message_files (message_id, attachment_id, position)
+		SELECT $5::bigint, id, 1 FROM old UNION ALL SELECT $5::bigint, $6::bigint, 2
+	`, thread1ID, "files/old-"+suffix, agentAID, now, msgAID, fileID); err != nil {
+		t.Fatalf("link files: %v", err)
+	}
+
 	// Insert two breadcrumbs so bcA < bcB; mark bcB received and leave bcA unreceived.
 	var bcAID, bcBID int64
 	if err := pool.QueryRow(ctx, `
@@ -184,6 +205,9 @@ func TestFetchUndeliveredItemsOutOfOrderCommitSafety(t *testing.T) {
 		case "message":
 			if it.MessageID == msgAID {
 				gotMsgA = true
+				if len(it.Files) != 1 || it.Files[0].ID != fileID || it.Files[0].Name != "plan.txt" {
+					t.Errorf("files of message A: %+v", it.Files)
+				}
 			}
 			if it.MessageID == msgBID {
 				gotMsgB = true
