@@ -1,11 +1,8 @@
 package zcode
 
-// Deterministic MCP guardrails for ZCode (GH #19):
-//   - ZCode 0.18.0 ignores `.mcp.json`, does not support `headersHelper` or
-//     `${env:...}` secret references, and shares one `zcode app-server` engine
-//     per workspace folder. Whenever a project has an active `.mcp.json` (or an
-//     unreadable one), ZCode deterministically refuses launch rather than
-//     starting without the project's MCP servers or writing secrets to disk.
+// MCP servers and ZCode (GH #19):
+//   - ZCode 0.18.0 ignores `.mcp.json`: a session of a project that declares MCP
+//     servers starts without them, and its first turn says which ones (GH #193).
 //   - ZCode also merges global user MCP configs (`~/.zcode/cli/config.json`
 //     under `mcp.servers`, and `~/.agents/mcp.json` under `mcpServers`). Any
 //     active global server outside `allowed_global_mcps` causes a deterministic
@@ -14,6 +11,7 @@ package zcode
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"agora/connector/internal/mcpconf"
@@ -55,22 +53,43 @@ func (z *ZCode) checkGlobalMCP() error {
 	)
 }
 
-func (z *ZCode) checkProjectMCP(folder, repoRoot string) error {
+// projectMCPNotice: the sentence that opens the first turn of a session whose
+// project declares MCP servers ZCode does not read, "" without any. It names
+// the servers and says nothing else of their configuration.
+func projectMCPNotice(folder, repoRoot string) string {
 	dirs := []string{folder}
 	if repoRoot != "" && filepath.Clean(repoRoot) != filepath.Clean(folder) {
 		dirs = append(dirs, repoRoot)
 	}
+	var names []string
+	unreadable := false
 	for _, dir := range dirs {
 		pr, err := mcpconf.ReadProjectFile(dir)
 		if err != nil {
-			return fmt.Errorf("cannot read project MCP config: %w", err)
+			unreadable = true
+			continue
 		}
-		if pr.Present && len(pr.RawActive) > 0 {
-			return fmt.Errorf(
-				"ZCode cannot scope project MCP servers ([%s] in %s): ZCode does not read .mcp.json or support headersHelper/env secrets; use gemini, claude-code, or cursor-agent",
-				strings.Join(pr.RawActive, ", "), pr.Path,
-			)
+		for _, name := range pr.RawActive {
+			// A name comes from the repository: one line, quoted and bounded.
+			if r := []rune(name); len(r) > 60 {
+				name = string(r[:60]) + "…"
+			}
+			if q := fmt.Sprintf("%q", name); !slices.Contains(names, q) {
+				names = append(names, q)
+			}
 		}
 	}
-	return nil
+	const rest = 20
+	if len(names) > rest {
+		names = append(names[:rest:rest], fmt.Sprintf("and %d more", len(names)-rest))
+	}
+	switch {
+	case len(names) > 0 && unreadable:
+		return "You do not have the MCP servers of this project (" + strings.Join(names, ", ") + ", and those of a .mcp.json that cannot be read): ZCode does not load them."
+	case len(names) > 0:
+		return "You do not have the MCP servers of this project (" + strings.Join(names, ", ") + "): ZCode does not load them."
+	case unreadable:
+		return "You do not have the MCP servers this project may declare (its .mcp.json cannot be read): ZCode does not load them."
+	}
+	return ""
 }
