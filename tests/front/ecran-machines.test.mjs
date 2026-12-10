@@ -29,6 +29,8 @@ test("a quiet machine with a token keeps a card; without one, its name only", ()
   assert.deepEqual(sheet.cards.map((c) => c.host.machine), ['box2']);
   assert.equal(sheet.cards[0].lively, false);
   assert.deepEqual(sheet.quiet, ['box1', 'box3']);
+  const cut = P.machinesSheet([directory('box1', { access_cut: true }), directory('box2')], null, undefined);
+  assert.deepEqual([cut.cards.map((c) => c.host.machine), cut.quiet], [['box1'], ['box2']], 'access cut: a card, to reconnect it');
 });
 
 test('a machine only the administration knows has a card, without directory', () => {

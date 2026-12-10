@@ -4,7 +4,8 @@
  *  - "Connect a machine", at the top: the one gesture of the system this browser runs on
  *    (the others one click away), then the machine that arrived;
  *  - "Reconnect", on the card of a machine that no longer answers: switch it on (it comes
- *    back by itself), then the gesture of its system if it does not.
+ *    back by itself), then the gesture of its system if it does not, or at once if its
+ *    access was cut.
  * The gesture is a file to open on Windows, a line to paste elsewhere; a web page installs
  * nothing. It carries a single-use code (`POST /api/v3/ui/installations`, 10 min), passed
  * as an argument of the script, never in the URL, and bound to the machine of "Reconnect"
@@ -252,10 +253,11 @@ export function reconnectPanel(p, view) {
   if (back) {
     return box(h('div', { class: 'ok-line', role: 'status', text: tp('reconnect.back', { machine: p.machine }) }), closeButton(view));
   }
+  const cut = !!p.access_cut;   // switching it on is not enough
   return box(
-    h('p', { class: 'mc-reconnect-lead' }, h('b', { text: tp('reconnect.turn_on', { machine: p.machine }) }),
+    h('p', { class: 'mc-reconnect-lead' }, h('b', { text: tp(cut ? 'reconnect.access_cut' : 'reconnect.turn_on', { machine: p.machine }) }),
       state.code ? [' ', h('span', { class: 'faint', role: 'status', text: tp('reconnect.waiting') })] : null),
-    h('p', { class: 'mc-reconnect-else', text: tp('reconnect.still_absent', { machine: p.machine }) }),
+    h('p', { class: 'mc-reconnect-else', text: tp(cut ? 'reconnect.give_back' : 'reconnect.still_absent', { machine: p.machine }) }),
     state.code ? gesture(reconnectSystem(p), p.machine, state.code.data) : null,
     state.error ? errorBox(state.error) : null,
     panelActions(state, view));
