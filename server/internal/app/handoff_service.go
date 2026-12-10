@@ -332,7 +332,7 @@ func (s *OrchestrationService) buildSuccessorInstruction(
 			if fallbackCredit {
 				perThread = domain.HandoffFallbackLastN
 			}
-			if rm, err := hr.ListRecentThreadMessages(ctx, tids, perThread); err == nil {
+			if rm, err := hr.ListRecentThreadMessages(ctx, sess.ID, tids, perThread); err == nil {
 				recent = rm
 			}
 		}
@@ -427,7 +427,7 @@ func (s *OrchestrationService) completeHandoffInAttachTx(
 		}
 
 		succLabel := fmt.Sprintf("%s#%s", sess.Handle(), sess.Code)
-		relayContent := fmt.Sprintf("handoff: %s handed over to %s", predLabel, succLabel)
+		relayContent := domain.HandoffLineContent(predLabel, succLabel)
 		evData := s.handoffEventData(txCtx, handoff, oldSess)
 		evData["successor_session_id"] = sess.ID
 		evData["predecessor"] = predLabel
@@ -723,7 +723,7 @@ func (s *OrchestrationService) RequestHandoff(ctx context.Context, actor domain.
 		}
 		return domain.Handoff{}, err
 	}
-	if !actor.CanAdmin() && sess.OwnerUserID != actor.UserID {
+	if sess.OwnerUserID != actor.UserID {
 		return domain.Handoff{}, domain.Forbidden(
 			apiv3.CodeForeignSession,
 			"You cannot initiate a handoff for a session belonging to another owner.",
@@ -1055,7 +1055,7 @@ func (s *OrchestrationService) DepositHandoffNote(ctx context.Context, actor dom
 		}
 		return domain.Handoff{}, domain.Action{}, err
 	}
-	if !actor.CanAdmin() && sess.OwnerUserID != actor.UserID {
+	if sess.OwnerUserID != actor.UserID {
 		return domain.Handoff{}, domain.Action{}, domain.Forbidden(
 			apiv3.CodeForeignSession,
 			"Session belongs to another owner.",

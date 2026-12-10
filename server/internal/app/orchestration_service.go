@@ -2528,7 +2528,7 @@ func (s *OrchestrationService) TerminateSession(ctx context.Context, actor domai
 	return created, nil
 }
 
-// ListUIHandoffs returns handoffs visible to an operator/UI actor.
+// ListUIHandoffs returns the handoffs of the actor, platform administrator included.
 func (s *OrchestrationService) ListUIHandoffs(ctx context.Context, actor domain.Actor, includeSeen bool, limit int) ([]domain.Handoff, error) {
 	if actor.Kind != domain.ActorOperator && !actor.CanAdmin() {
 		return nil, domain.Forbidden(
@@ -2537,11 +2537,7 @@ func (s *OrchestrationService) ListUIHandoffs(ctx context.Context, actor domain.
 			"Authenticate through the web interface.",
 		)
 	}
-	ownerID := actor.UserID
-	if actor.PlatformAdmin {
-		ownerID = 0
-	}
-	return s.repo.ListHandoffsByOwner(ctx, ownerID, includeSeen, limit)
+	return s.repo.ListHandoffsByOwner(ctx, actor.UserID, includeSeen, limit)
 }
 
 // MarkHandoffSeen marks a handoff as acknowledged in the UI.
@@ -2553,7 +2549,7 @@ func (s *OrchestrationService) MarkHandoffSeen(ctx context.Context, actor domain
 			"Authenticate through the web interface.",
 		)
 	}
-	h, err := s.repo.MarkHandoffSeen(ctx, handoffID, actor.UserID, actor.PlatformAdmin, s.clock.Now().UTC())
+	h, err := s.repo.MarkHandoffSeen(ctx, handoffID, actor.UserID, s.clock.Now().UTC())
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
 			return domain.Handoff{}, domain.NotFound(

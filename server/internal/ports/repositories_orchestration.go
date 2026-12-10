@@ -50,7 +50,7 @@ type OrchestrationRepository interface {
 	GetHandoffByActionID(ctx context.Context, actionID int64) (domain.Handoff, error)
 	GetActiveHandoffBySession(ctx context.Context, sessionID int64) (domain.Handoff, error)
 	ListHandoffsByOwner(ctx context.Context, ownerUserID int64, includeSeen bool, limit int) ([]domain.Handoff, error)
-	MarkHandoffSeen(ctx context.Context, handoffID int64, ownerUserID int64, platformAdmin bool, seenAt time.Time) (domain.Handoff, error)
+	MarkHandoffSeen(ctx context.Context, handoffID int64, ownerUserID int64, seenAt time.Time) (domain.Handoff, error)
 	UpdateHandoffNoteAndLaunch(ctx context.Context, handoffID int64, note string, actionID int64, depositedAt time.Time) (domain.Handoff, error)
 	CompleteHandoffAttachment(ctx context.Context, handoffID, predecessorSessionID, successorAgentID, successorSessionID int64, relayContent string, relayEventData []byte, now time.Time) (bool, []domain.HandoffTransferredThread, error)
 	SetAbandonedHandoffSuccessor(ctx context.Context, handoffID, successorSessionID int64) error

@@ -2251,52 +2251,10 @@ func (rt *Router) handleUIGetThreadLaunch(w http.ResponseWriter, r *http.Request
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	actions := make([]map[string]any, 0)
-	if rt.deps.DB != nil {
-		rows, err := rt.deps.DB.Query(r.Context(), `
-			SELECT id, type, state, requester_handle, parameters, result, requested_at, finished_at
-			FROM actions
-			WHERE origin_thread_id = $1
-			ORDER BY requested_at DESC, id DESC
-			LIMIT 50
-		`, threadID)
-		if err == nil {
-			defer rows.Close()
-			for rows.Next() {
-				var (
-					id                    int64
-					typ, state, reqHandle string
-					paramsRaw, resultRaw  []byte
-					requestedAt           time.Time
-					finishedAt            *time.Time
-				)
-				if err := rows.Scan(&id, &typ, &state, &reqHandle, &paramsRaw, &resultRaw, &requestedAt, &finishedAt); err == nil {
-					var params, res any
-					if len(paramsRaw) > 0 {
-						_ = json.Unmarshal(paramsRaw, &params)
-					}
-					if len(resultRaw) > 0 {
-						_ = json.Unmarshal(resultRaw, &res)
-					}
-					actions = append(actions, map[string]any{
-						"id":               id,
-						"type":             typ,
-						"state":            state,
-						"requester_handle": reqHandle,
-						"parameters":       params,
-						"result":           res,
-						"requested_at":     requestedAt.UTC().Format(time.RFC3339Nano),
-						"finished_at":      formatTimePtr(finishedAt),
-					})
-				}
-			}
-		}
-	}
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"active":      true,
 		"offers":      offers,
 		"unavailable": []any{},
-		"actions":     actions,
 	})
 }
 

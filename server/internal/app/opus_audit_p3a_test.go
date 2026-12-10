@@ -63,6 +63,20 @@ func TestReadsFromPreservesHistoryWhileReceiptsPreventReplayPostgres(t *testing.
 		t.Fatalf("insert predecessor receipt: %v", err)
 	}
 
+	// The messages a successor's instruction quotes start where its predecessor reads from.
+	for floor, want := range map[int64]int{0: 2, msg2ID: 1} {
+		if _, err := pool.Exec(ctx, `UPDATE thread_participants SET reads_from = $1 WHERE thread_id = $2 AND session_id = $3`, floor, threadID, sessAID); err != nil {
+			t.Fatalf("set reads_from: %v", err)
+		}
+		recent, err := orchRepo.ListRecentThreadMessages(ctx, sessAID, []int64{threadID}, 10)
+		if err != nil || len(recent[threadID]) != want {
+			t.Fatalf("reads_from %d: %d recent messages (%v), want %d", floor, len(recent[threadID]), err, want)
+		}
+	}
+	if _, err := pool.Exec(ctx, `UPDATE thread_participants SET reads_from = 0 WHERE thread_id = $1 AND session_id = $2`, threadID, sessAID); err != nil {
+		t.Fatalf("reset reads_from: %v", err)
+	}
+
 	// 1. Handoff successor keeps reads_from = 0, can read full history via ListMessages,
 	//    and receives 0 historical messages from FetchUndeliveredItems.
 	succSess, err := sessRepo.CreateSession(ctx, domain.Session{

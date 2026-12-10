@@ -83,12 +83,12 @@ func isGatewayLine(data map[string]any) bool {
 	if data["par"] == "passerelle" || data["by"] == "gateway" {
 		return true
 	}
-	_, ok := lineGatewayID(data)
+	_, ok := lineID(data, gatewayIDKeys...)
 	return ok
 }
 
 func isOwnGatewayLine(data map[string]any, gw GatewayRecord, otherNames map[string]struct{}) bool {
-	if id, ok := lineGatewayID(data); ok {
+	if id, ok := lineID(data, gatewayIDKeys...); ok {
 		return id == gw.ID
 	}
 	// Older lines only name the guest.
@@ -113,8 +113,11 @@ func isHandoffLine(data map[string]any) bool {
 	return false
 }
 
-func lineGatewayID(data map[string]any) (int64, bool) {
-	for _, key := range []string{"passerelle", "gateway", "gateway_id", "target_gateway_id"} {
+var gatewayIDKeys = []string{"passerelle", "gateway", "gateway_id", "target_gateway_id"}
+
+// lineID reads the first identifier a system line holds under one of the keys.
+func lineID(data map[string]any, keys ...string) (int64, bool) {
+	for _, key := range keys {
 		switch v := data[key].(type) {
 		case float64:
 			return int64(v), true
