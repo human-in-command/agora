@@ -149,3 +149,10 @@ test('re-registering the same name replaces the previous timer cleanly', () => {
   stopB();
   assert.equal(clock.active.size, 0);
 });
+
+test('viewNeedsFastBeat: only the Machines screen keeps the base beat under SSE', async () => {
+  const { viewNeedsFastBeat } = await import(new URL('../../web/js/poll-pure.js', import.meta.url));
+  assert.equal(viewNeedsFastBeat('postes'), true);
+  assert.equal(viewNeedsFastBeat('threads'), false);
+  assert.equal(viewNeedsFastBeat(null), false);
+});
