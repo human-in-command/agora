@@ -21346,6 +21346,28 @@ components:
       type: object
       properties:
         bar_count: {}
+        last_hour:
+          description: The consumption of the last hour, and of the same hour on the days before
+          type: object
+          properties:
+            days:
+              description: How many earlier days are measured at that hour
+              type: integer
+            rows:
+              type: array
+              items:
+                type: object
+                properties:
+                  agent: {}
+                  machine: {}
+                  model: {}
+                  provider: {}
+                  repository: {}
+                  tokens:
+                    description: The last hour, then the same hour one day before, two days before, and so on
+                    type: array
+                    items:
+                      type: integer
         launchers:
           type: array
           items:

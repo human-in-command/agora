@@ -1119,6 +1119,7 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 	)
 	bars := make(map[int64][][5]int64)
 	var measuredSince *time.Time
+	lastHour := usageLastHour{Rows: []usageLastHourRow{}}
 
 	if rt.deps.DB != nil {
 		// Load repository color slots for this owner (read-only).
@@ -1233,6 +1234,7 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 		}
 
 		bars, measuredSince = rt.loadUsageBars(r.Context(), sessionIDs, since, win)
+		lastHour = rt.loadUsageLastHour(r.Context(), actor.UserID, contextMode, now, measuredSince)
 		contextTags := rt.loadSessionContextTags(r.Context(), actor.UserID, sessionIDs)
 		levelOverrides := rt.loadUserLevelOverridesByOwners(r.Context(), []int64{actor.UserID})[actor.UserID]
 		// The Work / Personal filter: the other context's sessions are absent from the rows and
@@ -1444,7 +1446,99 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 		"step_s":         int(win.Step.Seconds()),
 		"bar_count":      win.Bars(),
 		"measured_since": formatTimePtr(measuredSince),
+		"last_hour":      lastHour,
 	})
+}
+
+// usageLastHour is the consumption of the last hour and, at the same hour, of the `Days` days
+// before it: what tells a busy hour from a usual one.
+type usageLastHour struct {
+	Days int                `json:"days"`
+	Rows []usageLastHourRow `json:"rows"`
+}
+
+// usageLastHourRow sums the sessions the screen's filters cannot tell apart. `Tokens` holds
+// the last hour, then the same hour one day before, two days before, and so on.
+type usageLastHourRow struct {
+	Provider   string  `json:"provider"`
+	Model      *string `json:"model"`
+	Repository string  `json:"repository"`
+	Machine    string  `json:"machine"`
+	Agent      string  `json:"agent"`
+	Tokens     []int64 `json:"tokens"`
+}
+
+func (rt *Router) loadUsageLastHour(ctx context.Context, userID int64, mode string, now time.Time, oldest *time.Time) usageLastHour {
+	start := domain.LastHourStart(now)
+	out := usageLastHour{Days: domain.HabitDaysMeasured(start, oldest), Rows: []usageLastHourRow{}}
+	rows, err := rt.deps.DB.Query(ctx, `
+		SELECT s.id, d.day, a.name, a.agent_type, m.name,
+		       COALESCE(NULLIF(a.repo, ''), '?'),
+		       COALESCE(NULLIF(s.adapter, ''), a.agent_type), s.model,
+		       SUM(am.input_tokens + am.output_tokens + am.cache_read_tokens + am.cache_write_tokens)::bigint AS tokens
+		FROM generate_series(0, $3::int) AS d(day)
+		JOIN activity_minutes am
+		  ON am.minute >= $2::timestamptz - d.day * interval '24 hours'
+		 AND am.minute < $2::timestamptz - d.day * interval '24 hours' + interval '1 hour'
+		JOIN sessions s ON s.id = am.session_id
+		JOIN agents a ON a.id = s.agent_id
+		JOIN machines m ON m.id = a.machine_id
+		WHERE m.owner_user_id = $1
+		  AND a.agent_type NOT IN ('human', 'humain')
+		GROUP BY s.id, d.day, a.id, m.id
+		HAVING SUM(am.input_tokens + am.output_tokens + am.cache_read_tokens + am.cache_write_tokens) > 0
+		ORDER BY d.day, tokens DESC, s.id
+	`, userID, start, out.Days)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+
+	type sessionHour struct {
+		id  int64
+		day int
+		row usageLastHourRow
+	}
+	var hours []sessionHour
+	var ids []int64
+	for rows.Next() {
+		var h sessionHour
+		var agentType, adapter string
+		var tokens int64
+		if rows.Scan(&h.id, &h.day, &h.row.Agent, &agentType, &h.row.Machine, &h.row.Repository, &adapter, &h.row.Model, &tokens) != nil {
+			continue
+		}
+		h.row.Provider = usageProvider(agentType, adapter)
+		h.row.Tokens = []int64{tokens}
+		hours = append(hours, h)
+		ids = append(ids, h.id)
+	}
+	if rows.Err() != nil {
+		return usageLastHour{Rows: []usageLastHourRow{}}
+	}
+
+	var tags map[int64][]string
+	if mode != domain.ContextModeAll {
+		tags = rt.loadSessionContextTags(ctx, userID, ids)
+	}
+	type rowKey struct{ provider, model, repository, machine, agent string }
+	at := make(map[rowKey]int)
+	for _, h := range hours {
+		if mode != domain.ContextModeAll && !domain.ContextVisible(tags[h.id], mode) {
+			continue
+		}
+		key := rowKey{h.row.Provider, derefStr(h.row.Model), h.row.Repository, h.row.Machine, h.row.Agent}
+		i, ok := at[key]
+		if !ok {
+			i = len(out.Rows)
+			at[key] = i
+			row := h.row
+			row.Tokens = make([]int64, out.Days+1)
+			out.Rows = append(out.Rows, row)
+		}
+		out.Rows[i].Tokens[h.day] += h.row.Tokens[0]
+	}
+	return out
 }
 
 // usageProvider names whose plan a session draws on ("" when unknown).
