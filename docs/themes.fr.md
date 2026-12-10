@@ -60,8 +60,18 @@ Un bloc `:root[data-theme="sombre"][data-palette="<id>"]` hérite des jetons de 
 ```
 
 Compléments recommandés :
-- **Ascenseurs & scène 3D** : `--barre`, `--bar-hover`, `--neighbor-rgb`, et un second bloc `:root[data-theme="sombre"][data-palette="mon-theme"]` pour `--scene-fond`, `--scene-aurore-1..3`, `--scene-chaleur-0..4`, `--scene-fil-*`, `--scene-humain-*`, `--scene-electron-*`, `--scene-gris`, `--scene-session-eteinte`, `--scene-hors`, `--scene-voisin`, `--scene-equipe`.
+- **Ascenseurs & scène 3D** : `--barre`, `--bar-hover`, `--neighbor-rgb`, et un second bloc `:root[data-theme="sombre"][data-palette="mon-theme"]` pour `--scene-fond`, `--scene-aurore-1..3`, `--scene-chaleur-0..4`, `--scene-fil-*`, `--scene-humain-*`, `--scene-electron-*`, `--scene-gris`, `--scene-session-eteinte`, `--scene-hors`, `--scene-voisin`, `--scene-equipe`, `--scene-wave*`.
 - **Habillage HUD optionnel** (fin d'`agora.css`) : toutes les couleurs doivent passer par `var(--...)` ou `rgba(var(--*-rgb), …)`. Éviter `backdrop-filter` (lisibilité du texte) et `clip-path` sur les cartes (rogne les ombres, halos et menus déroulants).
+
+Les ondes au pied d'une session, dans la vue Réseau (son niveau), sont dessinées par cinq jetons de la scène : un thème change leur aspect sans toucher au code.
+
+| Jeton | Valeur | Exemple |
+|---|---|---|
+| `--scene-wave` | couleur : jamais d'or, réservé à l'humain, et `>= 4,5:1` sur `--scene-fond` | `#cfe0ff` |
+| `--scene-wave-sides` | forme : `0` pour un cercle, sinon le nombre de côtés (3 à 12) | `6` |
+| `--scene-wave-stroke` | épaisseur du trait, en unités de la scène (0,4 à 2,4 ; deux ondes sont à 4,6 l'une de l'autre) | `1.2` |
+| `--scene-wave-dashes` | texture : nombre de tirets sur le tour, puis la part tracée (`0 1` : continu) | `6 0.84` |
+| `--scene-wave-fill` | plein sous chaque trait, qui s'efface vers la colonne (0 à 0,6) | `0.38` |
 
 ## Brancher la palette dans le menu `⋯`
 

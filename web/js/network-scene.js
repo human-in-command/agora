@@ -37,6 +37,8 @@ import { ARRIVAL, advance, startBase, createIgnition, createWaiter, createQueue,
 import { repoBase, freeColor } from './tints-pure.js';
 import { iconShape, iconSign } from './network-icons.js';
 import { paintColumn } from './network-column.js';
+import { createWaves } from './network-waves.js';
+import { waveCount, waveStrength } from './network-waves-pure.js';
 import { DA, drawRing, drawRingHuman, drawFramePlate, drawSky, drawCrystal, drawDisk, drawBurst,
   drawCrown, drawFut, drawEngraving, drawHaloSlot, drawMachine, drawHead,
   drawSlice, drawGlass, makeIsland, makeUnite, vaultRotation, vault } from './network-style.js';
@@ -1286,6 +1288,15 @@ function agentViz(n) {
     colonne: o.colonne || null, aretes: o.aretes || null, socle: o.socle || null, unite: o.unite || null,
     colArmature: o.colArmature || null, apparence: agentLook(n) }, o.grp));
   return o.grp;
+}
+
+/** The waves at the foot of a session, 0 to 4: its level. They undulate while it works. */
+function setWaves(v, t) {
+  const working = !!v.travaille;
+  graph.waves.add(v.n.x, v.n.z, waveCount(v.n.sess && v.n.sess.level), waveStrength({
+    working, dimmed: !!v.dim, unreachable: sessionSceneState(v.n) === 'injoignable',
+    birth: v.ne === undefined ? 1 : (t - v.ne) / FADE_MS,   // `melt` has just run
+  }), working && !REDUCED);
 }
 
 /**
@@ -3233,6 +3244,8 @@ function initGraph() {
       h('span', { class: 'lg p', text: '◆' }), h('span', null, `${tp('ss.paused')} `, graph.legendPause), '  ',
       h('span', { class: 'lg e', text: '◆' }), h('span', { text: tp('net.th_idle') })),
     h('div', { class: 'lg-l' },
+      h('span', { text: tp('net.lg_waves') })),
+    h('div', { class: 'lg-l' },
       h('span', { text: tp('net.lg_liveliness') })),
     h('div', { class: 'lg-l' },
       h('span', { text: tp('net.lg_dashed') })),
@@ -3338,6 +3351,8 @@ function initGraph() {
     // single label does not know whether it overlaps another before all are placed.
     const pending = [];
 
+    if (!graph.waves) graph.waves = createWaves(graph.V.THREE, graph.G.scene());
+    graph.waves.begin();
     for (const v of graph.aviz.values()) {
       pv.set(v.n.x, v.n.y, v.n.z);
       const dN = Math.max(1, pv.distanceTo(cam.position));
@@ -3353,10 +3368,13 @@ function initGraph() {
       setColumn(v);   // the shaft follows the head
       if (R.anime && !REDUCED) R.anime(v, 'agent', t, dt);
       melt(v, t);
+      if (R.g5) setWaves(v, t);
       // names always visible (role and repository, readable); on a long period, the main
       // ones only.
       labelSet(v.n.id, pv, cam, camDir, v.base * kS * pxByUnite, hPx, wL, viewTag(v.n.id, hover), dN, pending);
     }
+
+    graph.waves.end(t);
 
     // Humans: same minimum scale, ring included; their label "name · human" is permanent
     // (not only on hover): they are few, and it is the answer to "I do not see myself".

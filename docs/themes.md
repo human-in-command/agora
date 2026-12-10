@@ -60,8 +60,18 @@ A `:root[data-theme="sombre"][data-palette="<id>"]` block inherits the `:root` t
 ```
 
 Recommended additions:
-- **Scrollbars and 3D scene**: `--barre`, `--bar-hover`, `--neighbor-rgb`, and a second `:root[data-theme="sombre"][data-palette="my-theme"]` block for `--scene-fond`, `--scene-aurore-1..3`, `--scene-chaleur-0..4`, `--scene-fil-*`, `--scene-humain-*`, `--scene-electron-*`, `--scene-gris`, `--scene-session-eteinte`, `--scene-hors`, `--scene-voisin`, `--scene-equipe`.
+- **Scrollbars and 3D scene**: `--barre`, `--bar-hover`, `--neighbor-rgb`, and a second `:root[data-theme="sombre"][data-palette="my-theme"]` block for `--scene-fond`, `--scene-aurore-1..3`, `--scene-chaleur-0..4`, `--scene-fil-*`, `--scene-humain-*`, `--scene-electron-*`, `--scene-gris`, `--scene-session-eteinte`, `--scene-hors`, `--scene-voisin`, `--scene-equipe`, `--scene-wave*`.
 - **Optional HUD styling** (end of `agora.css`): every colour must go through `var(--...)` or `rgba(var(--*-rgb), …)`. Avoid `backdrop-filter` (text legibility) and `clip-path` on cards (it clips shadows, halos and dropdown menus).
+
+The waves at the foot of a session in the Network view (its level) are drawn by five scene tokens, so a theme changes their look without touching the code:
+
+| Token | Value | Example |
+|---|---|---|
+| `--scene-wave` | colour: never gold, which is the human's, and `>= 4.5:1` on `--scene-fond` | `#cfe0ff` |
+| `--scene-wave-sides` | shape: `0` for a circle, else the number of sides (3 to 12) | `6` |
+| `--scene-wave-stroke` | thickness of the line, in scene units (0.4 to 2.4; two waves are 4.6 apart) | `1.2` |
+| `--scene-wave-dashes` | texture: number of dashes around, then the share drawn (`0 1`: continuous) | `6 0.84` |
+| `--scene-wave-fill` | fill under each line, fading towards the column (0 to 0.6) | `0.38` |
 
 ## Wire the palette into the `⋯` menu
 
