@@ -674,6 +674,7 @@ func (rt *Router) handlePatchBlock(w http.ResponseWriter, r *http.Request) {
 		deckChoiceRaw   []byte
 		deckAudience    string
 		blkChoicesRaw   []byte
+		blkPanelID      *int64
 	)
 	// Lock deck_threads first (canonical lock order: deck_threads -> decks/blocks)
 	// before locking blocks/decks for update.
@@ -723,7 +724,7 @@ func (rt *Router) handlePatchBlock(w http.ResponseWriter, r *http.Request) {
 		       b.type, b.version, b.position, b.archived_at, d.archived_at,
 		       b.content, b.attachment_id, b.caption, b.status,
 		       b.updated_at, COALESCE(ua.name, ''), COALESCE(um.name, ''),
-		       d.choice, d.audience, b.choices
+		       d.choice, d.audience, b.choices, b.panel_id
 		FROM blocks b
 		JOIN decks d ON d.id = b.deck_id
 		LEFT JOIN agents ua ON ua.id = b.updated_by
@@ -735,7 +736,7 @@ func (rt *Router) handlePatchBlock(w http.ResponseWriter, r *http.Request) {
 		&blkType, &blkVer, &blkPos, &blkArchived, &deckArchived,
 		&blkContent, &blkAttID, &blkCaption, &blkStatus,
 		&blkUpdatedAt, &updAgentName, &updMachineName,
-		&deckChoiceRaw, &deckAudience, &blkChoicesRaw,
+		&deckChoiceRaw, &deckAudience, &blkChoicesRaw, &blkPanelID,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -789,6 +790,12 @@ func (rt *Router) handlePatchBlock(w http.ResponseWriter, r *http.Request) {
 			"current_at":      blkUpdatedAt.UTC().Format(time.RFC3339Nano),
 		}))
 		return
+	}
+	if blkPanelID != nil {
+		if ref := domain.CheckPanelContent(blkType, body.Choices != nil, body.Beside != nil, false); ref != nil {
+			WriteError(w, r, rt.deps.Logger, ref)
+			return
+		}
 	}
 	if body.Beside != nil {
 		if err := rt.placeBlock(r.Context(), tx, actor, threadID, deckID, blockID, blkType, *body.Beside); err != nil {
@@ -967,6 +974,13 @@ func (rt *Router) handlePatchBlock(w http.ResponseWriter, r *http.Request) {
 		VALUES ($1, $2, $3, 'edit', $4, $5, $6, $7, $8, $9, $10, $11, $12)
 	`, blockID, newVer, deckRound, newContent, newAttID, newCaption, blkPos, blkArchived != nil, newStatus, actorAgentID, actorSessionID, now); err != nil {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("insert block edit version: %w", err))
+		return
+	}
+	// an edited content asks the decision of its panel again, as an edited panel does
+	delivered := deckState == "reviewed" || deckState == "ready"
+	if err := askPanelAgain(r.Context(), tx, blockID, actorAgentID, actorSessionID, now,
+		func(status string, choices []domain.DeckChoice) bool { return delivered || sentBack(status, choices) }); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
 	if err := tx.Commit(r.Context()); err != nil {

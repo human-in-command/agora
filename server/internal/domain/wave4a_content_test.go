@@ -118,13 +118,13 @@ func TestDecisionTallyAndHeaders(t *testing.T) {
 	choices := DefaultDeckChoices()
 	byHuman := []BlockRemark{{Author: ActorIdentity{AgentType: "human"}}}
 	blocks := []Block{
-		{Type: "section", Content: &heading},
-		{Type: "text", Content: &body},
-		{Type: "text", Content: &body, Choices: choices, Status: &redo},
-		{Type: "text", Content: &body, Choices: choices, Status: &kept},
-		{Type: "text", Content: &body, Choices: choices},
-		{Type: "text", Content: &body, Choices: choices, Remarks: byHuman},
-		{Type: "text", Content: &body, Choices: choices, ArchivedAt: archivedAt()},
+		{ID: 1, Type: "section", Content: &heading},
+		{ID: 2, Type: "text", Content: &body},
+		{ID: 3, Type: "text", Content: &body, Choices: choices, Status: &redo},
+		{ID: 4, Type: "text", Content: &body, Choices: choices, Status: &kept},
+		{ID: 5, Type: "text", Content: &body, Choices: choices},
+		{ID: 6, Type: "text", Content: &body, Choices: choices, Remarks: byHuman},
+		{ID: 7, Type: "text", Content: &body, Choices: choices, ArchivedAt: archivedAt()},
 	}
 	if got := DecisionTally(blocks); got != "1 kept, 1 redo, 1 commented, 1 to review" {
 		t.Fatalf("tally = %q", got)

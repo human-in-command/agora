@@ -198,7 +198,7 @@ func secretOk(a A) string {
 // is archived, with the number of its remarks (read by agora block read).
 func blockHeader(b *pyjson.Object) string {
 	t := "── block #" + s(b.Get("id")) + " · v" + s(b.Get("version")) + blockStatus(b, choiceLabels(b)) + " · " +
-		Who(b.Get("owner")) + " · " + HM(b.Get("modified_at")) + choicesMark(b) + besideMark(b)
+		Who(b.Get("owner")) + " · " + HM(b.Get("modified_at")) + choicesMark(b) + placeMark(b)
 	if pyjson.Truthy(b.Get("archived")) {
 		t += " · archived"
 	}

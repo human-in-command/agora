@@ -7471,6 +7471,13 @@ a.ref-link { color: var(--accent-2); }
   font: 500 12.5px var(--sans); cursor: pointer; }
 .trv-header .trv-rq:hover, .trv-m-sec-rq:hover { color: var(--text); border-color: var(--ligne-forte); }
 .trv-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+/* the further contents of a panel, each with its own remarks */
+.trv-part { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.trv-part.archive { opacity: .6; }
+.trv-part-f { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.trv-part-f > .trv-leg { flex: 1; min-width: 0; }
+.trv[data-mode="bureau"] .trv-part-f .trv-dec button { min-height: 32px; }
+.trv[data-mode="bureau"] .trv-row .trv-card:has(> .trv-part) .trv-img .piece-img { max-height: min(48dvh, 480px); }
 /* panels the agent placed side by side; they stack when too narrow to read */
 .trv-row.side { align-items: stretch; grid-template-columns: repeat(auto-fit, minmax(max(240px, calc((100% - 16px) / 2)), 1fr)); }
 /* a short panel keeps its buttons level with those of its neighbor */

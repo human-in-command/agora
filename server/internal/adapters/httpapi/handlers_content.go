@@ -1776,7 +1776,7 @@ func (rt *Router) loadDeckBlockStatsBulk(ctx context.Context, deckIDs []int64) (
 	rows, err := rt.deps.DB.Query(ctx, `
 		SELECT
 			deck_id,
-			COUNT(*),
+			COUNT(*) FILTER (WHERE panel_id IS NULL),
 			COALESCE(MAX(version), 1),
 			MAX(updated_at)
 		FROM blocks
@@ -2037,15 +2037,11 @@ func (rt *Router) handleGetDeck(w http.ResponseWriter, r *http.Request) {
 
 	modAt := deck.CreatedAt
 	openPropsTotal := 0
-	toReview := 0
 	for _, b := range deck.Blocks {
 		if b.UpdatedAt.After(modAt) {
 			modAt = b.UpdatedAt
 		}
 		openPropsTotal += len(b.OpenProposals)
-		if domain.BlockAwaitsDecision(b) {
-			toReview++
-		}
 	}
 	globalRemarks := make([]map[string]any, 0, len(deck.GlobalRemarks))
 	for _, rm := range deck.GlobalRemarks {
@@ -2055,7 +2051,7 @@ func (rt *Router) handleGetDeck(w http.ResponseWriter, r *http.Request) {
 	out["modified_at"] = modAt.UTC().Format(time.RFC3339Nano)
 	out["global_remarks"] = globalRemarks
 	out["open_proposals"] = openPropsTotal
-	out["to_review"] = toReview
+	out["to_review"] = domain.AwaitedDecisions(deck.Blocks)
 	out["human_state"] = rt.lookupDeckHumanState(r.Context(), actor.UserID, deck.ID, humanName)
 	if fb := rt.lookupDeckFeedback(r.Context(), actor, threadID, deck.ID, deck.Nature); fb != nil {
 		out["feedback"] = fb
@@ -2642,6 +2638,7 @@ func (rt *Router) handleAddBlock(w http.ResponseWriter, r *http.Request) {
 		Caption    string            `json:"caption"`
 		Choices    []json.RawMessage `json:"choices"`
 		Beside     bool              `json:"beside"`
+		Panel      *int64            `json:"panel"` // the block that opens the panel this one joins
 		After      *int64            `json:"after"`
 		Confirm    bool              `json:"confirm"`
 	}
@@ -2661,6 +2658,7 @@ func (rt *Router) handleAddBlock(w http.ResponseWriter, r *http.Request) {
 		Caption:      body.Caption,
 		Choices:      choices,
 		Beside:       body.Beside,
+		Panel:        body.Panel,
 		After:        body.After,
 		Confirm:      body.Confirm,
 	})
@@ -4238,6 +4236,12 @@ func deckToJSON(d domain.Deck, includeBlocks bool) map[string]any {
 	}
 	effectiveMode := domain.EffectiveDeckAccessMode(d.IsOrigin, accessMode, d.OriginHasActiveGateway)
 	attachedJSON, attachedCount := deckThreadLinksToJSON(d.AttachedThreads)
+	panelCount := 0 // a panel counts once, whatever it holds
+	for _, b := range d.Blocks {
+		if b.PanelID == nil {
+			panelCount++
+		}
+	}
 	out := map[string]any{
 		"id":                        d.ID,
 		"thread_id":                 d.ThreadID,
@@ -4267,7 +4271,7 @@ func deckToJSON(d domain.Deck, includeBlocks bool) map[string]any {
 		"pinned":                    d.PinnedAt != nil,
 		"pinned_at":                 formatTimePtr(d.PinnedAt),
 		"pinned_by":                 emptyToNil(d.PinnedBy),
-		"block_count":               len(d.Blocks),
+		"block_count":               panelCount,
 	}
 	if includeBlocks {
 		blocks := make([]map[string]any, 0, len(d.Blocks))
@@ -4388,6 +4392,7 @@ func blockToJSON(b domain.Block) map[string]any {
 		"choices":        deckChoicesToJSON(b.Choices),
 		"heading_only":   domain.HeadingOnly(b),
 		"beside":         b.Beside,
+		"panel":          b.PanelID,
 		"version":        b.Version,
 		"author":         actorIdentityToJSON(b.Author),
 		"owner":          actorIdentityToJSON(owner),
@@ -5412,7 +5417,12 @@ func computeInsertPosition(ctx context.Context, tx pgx.Tx, deckID int64, after *
 		return 1, nil
 	}
 	var afterPos int
-	err := tx.QueryRow(ctx, `SELECT position FROM blocks WHERE id = $1 AND deck_id = $2`, *after, deckID).Scan(&afterPos)
+	// after the whole panel that holds this block
+	err := tx.QueryRow(ctx, `
+		SELECT (SELECT MAX(p.position) FROM blocks p
+			WHERE p.deck_id = b.deck_id AND COALESCE(p.panel_id, p.id) = COALESCE(b.panel_id, b.id))
+		FROM blocks b WHERE b.id = $1 AND b.deck_id = $2
+	`, *after, deckID).Scan(&afterPos)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return 0, domain.NotFound(apiv3.CodeNotFound, "Reference block not found in this deck.", "Verify the 'after' block ID.")
@@ -5477,6 +5487,8 @@ func (rt *Router) loadBlockJSON(ctx context.Context, actor domain.Actor, threadI
 		b.Author = detail.Author
 		b.Choices = detail.Choices
 		b.Beside = detail.Beside
+		b.PanelID = detail.PanelID
+		b.HasContents = detail.HasContents
 		b.SectionID = detail.SectionID
 		b.Remarks = detail.Remarks
 		b.OpenProposals = detail.OpenProposals
@@ -5629,6 +5641,7 @@ func (rt *Router) handleMoveBlock(w http.ResponseWriter, r *http.Request) {
 
 	type blockOrderRow struct {
 		id       int64
+		panelID  int64 // the block that opens its panel: itself, unless filed in another
 		blkType  string
 		archived bool
 	}
@@ -5636,7 +5649,7 @@ func (rt *Router) handleMoveBlock(w http.ResponseWriter, r *http.Request) {
 		return row.blkType == "section" && !row.archived
 	}
 	rows, err := tx.Query(r.Context(), `
-		SELECT id, type, archived_at IS NOT NULL
+		SELECT id, COALESCE(panel_id, id), type, archived_at IS NOT NULL
 		FROM blocks
 		WHERE deck_id = $1
 		ORDER BY position ASC, id ASC
@@ -5648,14 +5661,14 @@ func (rt *Router) handleMoveBlock(w http.ResponseWriter, r *http.Request) {
 	ordered := make([]blockOrderRow, 0)
 	for rows.Next() {
 		var row blockOrderRow
-		if rows.Scan(&row.id, &row.blkType, &row.archived) == nil {
+		if rows.Scan(&row.id, &row.panelID, &row.blkType, &row.archived) == nil {
 			ordered = append(ordered, row)
 		}
 	}
 	rows.Close()
 
-	// Find the moving slice: either just blockID, or the live section plus all
-	// blocks belonging to it until the next live section.
+	// Find the moving blocks: blockID with the contents of the panel it opens, or the
+	// live section plus all blocks belonging to it until the next live section.
 	startIdx := -1
 	for i, row := range ordered {
 		if row.id == blockID {
@@ -5675,6 +5688,24 @@ func (rt *Router) handleMoveBlock(w http.ResponseWriter, r *http.Request) {
 	}
 	moving := make([]blockOrderRow, endIdx-startIdx)
 	copy(moving, ordered[startIdx:endIdx])
+	if panelID := ordered[startIdx].panelID; panelID != blockID {
+		var target int64
+		for _, row := range ordered {
+			if body.After != nil && row.id == *body.After {
+				target = row.panelID
+			}
+		}
+		if ref := domain.CheckMoveInPanel(panelID, target); ref != nil {
+			WriteError(w, r, rt.deps.Logger, ref)
+			return
+		}
+	} else if !body.WithBlocks {
+		for _, row := range ordered {
+			if row.panelID == blockID && row.id != blockID {
+				moving = append(moving, row)
+			}
+		}
+	}
 	movingSet := make(map[int64]bool, len(moving))
 	for _, m := range moving {
 		movingSet[m.id] = true
@@ -5739,11 +5770,14 @@ func (rt *Router) handleMoveBlock(w http.ResponseWriter, r *http.Request) {
 			insertAt = 0
 		} else {
 			found := false
+			var target blockOrderRow
 			for i, row := range remaining {
 				if row.id == *body.After {
 					insertAt = i + 1
+					target = row
 					found = true
-					break
+				} else if found && ordered[startIdx].panelID == blockID && row.panelID == target.panelID {
+					insertAt = i + 1 // a panel goes after the whole panel that holds the target
 				}
 			}
 			if !found {
@@ -5851,6 +5885,7 @@ func (rt *Router) handleBlockArchiveToggle(w http.ResponseWriter, r *http.Reques
 		blkVer         int
 		blkPos         int
 		blkArchived    *time.Time
+		panelArchived  bool
 		deckArchived   *time.Time
 		deckOwnerAgent int64
 		deckRound      int
@@ -5887,13 +5922,14 @@ func (rt *Router) handleBlockArchiveToggle(w http.ResponseWriter, r *http.Reques
 	}
 	err = tx.QueryRow(r.Context(), `
 		SELECT b.version, b.position, b.archived_at, d.archived_at,
+		       EXISTS (SELECT 1 FROM blocks p WHERE p.id = b.panel_id AND p.archived_at IS NOT NULL),
 		       d.round,
 		       b.content, b.attachment_id, b.caption, b.status
 		FROM blocks b
 		JOIN decks d ON d.id = b.deck_id
 		WHERE b.id = $1
 		FOR UPDATE OF b
-	`, blockID).Scan(&blkVer, &blkPos, &blkArchived, &deckArchived, &deckRound, &blkContent, &blkAttID, &blkCaption, &blkStatus)
+	`, blockID).Scan(&blkVer, &blkPos, &blkArchived, &deckArchived, &panelArchived, &deckRound, &blkContent, &blkAttID, &blkCaption, &blkStatus)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Block not found.", "Verify the block ID."))
@@ -5911,6 +5947,10 @@ func (rt *Router) handleBlockArchiveToggle(w http.ResponseWriter, r *http.Reques
 	}
 	if body.Version > 0 && body.Version != blkVer {
 		WriteError(w, r, rt.deps.Logger, domain.Conflict(apiv3.CodeStaleVersion, "Block version mismatch.", "Reload the deck and retry."))
+		return
+	}
+	if !archive && panelArchived {
+		WriteError(w, r, rt.deps.Logger, domain.Conflict(apiv3.CodeBlockArchived, "The panel of this block is archived.", "Restore the block that opens the panel: its contents come back with it."))
 		return
 	}
 
@@ -5937,6 +5977,16 @@ func (rt *Router) handleBlockArchiveToggle(w http.ResponseWriter, r *http.Reques
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 	`, blockID, newVer, deckRound, op, blkContent, blkAttID, blkCaption, blkPos, archive, blkStatus, actorAgentID, actorSessionID, now); err != nil {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("insert block archive version: %w", err))
+		return
+	}
+	// the contents of a panel leave and come back with the block that opens it
+	if archive {
+		err = archivePanelContents(r.Context(), tx, blockID, actorAgentID, actorSessionID, now)
+	} else if blkArchived != nil {
+		err = restorePanelContents(r.Context(), tx, blockID, actorAgentID, actorSessionID, *blkArchived, now)
+	}
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
 	if err := tx.Commit(r.Context()); err != nil {
@@ -6271,6 +6321,15 @@ func (rt *Router) handleUICorrectBlock(
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("insert correction block version: %w", err))
 		return
 	}
+	if operation == "archive" {
+		err = archivePanelContents(r.Context(), tx, blockID, humanAgentID, nil, now)
+	} else {
+		err = askPanelAgain(r.Context(), tx, blockID, humanAgentID, nil, now, sentBack)
+	}
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
 	if err := tx.Commit(r.Context()); err != nil {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("commit correction tx: %w", err))
 		return
@@ -6546,6 +6605,15 @@ func (rt *Router) handleAcceptProposal(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("insert accepted proposal version: %w", err))
 		return
 	}
+	if propOp == "archive" {
+		err = archivePanelContents(r.Context(), tx, blockID, actorAgentID, actorSessionID, now)
+	} else {
+		err = askPanelAgain(r.Context(), tx, blockID, actorAgentID, actorSessionID, now, sentBack)
+	}
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
 	if _, err := tx.Exec(r.Context(), `
 		UPDATE block_proposals
 		SET state = 'accepted', decided_by = $1, decided_session = $2, decided_at = $3, result_version = $4
@@ -6804,6 +6872,22 @@ func (rt *Router) handleDepositDeckFile(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	beside := r.URL.Query().Get("beside") == "true"
+	panelID, err := queryPanel(r)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	if panelID != nil {
+		ref := domain.CheckPanelContent("attachment", len(choices) > 0, beside, afterPtr != nil)
+		if ref == nil {
+			ref = domain.CheckPanelOpen(deck.Blocks, *panelID)
+		}
+		if ref != nil {
+			WriteError(w, r, rt.deps.Logger, ref)
+			return
+		}
+		afterPtr = panelID
+	}
 	if beside {
 		if ref := domain.CheckBeside(domain.BlocksBeforeInsertion(deck.Blocks, afterPtr)); ref != nil {
 			WriteError(w, r, rt.deps.Logger, ref)
@@ -6907,11 +6991,11 @@ func (rt *Router) handleDepositDeckFile(w http.ResponseWriter, r *http.Request) 
 	if err := tx.QueryRow(r.Context(), `
 		INSERT INTO blocks (
 			deck_id, thread_id, position, round, type, attachment_id, caption, status, version,
-			created_by, created_session, created_at, owner_agent, updated_by, updated_session, updated_at, choices, beside
+			created_by, created_session, created_at, owner_agent, updated_by, updated_session, updated_at, choices, beside, panel_id
 		)
-		VALUES ($1, $2, $3, $4, 'attachment', $5, $6, $7, 1, $8, $9, $10, $8, $8, $9, $10, $11, $12)
+		VALUES ($1, $2, $3, $4, 'attachment', $5, $6, $7, 1, $8, $9, $10, $8, $8, $9, $10, $11, $12, $13)
 		RETURNING id
-	`, deckID, originThreadID, pos, deckRound, att.ID, captionPtr, status, actorAgentID, actorSessionID, now, storedChoices, beside).Scan(&blockID); err != nil {
+	`, deckID, originThreadID, pos, deckRound, att.ID, captionPtr, status, actorAgentID, actorSessionID, now, storedChoices, beside, panelID).Scan(&blockID); err != nil {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("insert attachment block: %w", err))
 		return
 	}
@@ -6981,6 +7065,20 @@ func queryInsertAfter(r *http.Request) (*int64, error) {
 		return nil, domain.InvalidInput(apiv3.CodeInvalidField, "Invalid 'after' block ID.", "Provide a non-negative integer.")
 	}
 	return &v, nil
+}
+
+// queryPanel reads the `panel` query parameter of a file deposit: the block that opens the
+// panel the file joins, nil for a panel of its own.
+func queryPanel(r *http.Request) (*int64, error) {
+	raw := strings.TrimSpace(r.URL.Query().Get("panel"))
+	if raw == "" {
+		return nil, nil
+	}
+	id, err := parsePositiveID(raw, "panel")
+	if err != nil {
+		return nil, err
+	}
+	return &id, nil
 }
 
 // queryBlockChoices reads the `choices` query parameter of a file deposit: the same

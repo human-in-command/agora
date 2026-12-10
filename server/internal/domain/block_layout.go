@@ -50,7 +50,7 @@ func CheckBeside(before []Block) *Refusal {
 	row := 0
 	for i := len(before) - 1; i >= 0; i-- {
 		b := before[i]
-		if b.ArchivedAt != nil {
+		if b.ArchivedAt != nil || b.PanelID != nil {
 			continue
 		}
 		if !isPanel(b) {
@@ -104,17 +104,18 @@ func BlocksBefore(blocks []Block, blockID int64) []Block {
 	return nil
 }
 
-// isPanel: a live block the human sees as a panel, not as a chapter title.
+// isPanel: a live block the human sees as a panel, not as a chapter title nor as a
+// content of another panel.
 func isPanel(b Block) bool {
-	return b.ArchivedAt == nil && b.Type != "section" &&
+	return b.ArchivedAt == nil && b.Type != "section" && b.PanelID == nil &&
 		!HeadingOnly(b)
 }
 
 // HeadingOnly reports whether a text block shows as the title of the blocks below it
 // instead of a panel. A block whose agent placed it is a panel as soon as it says
-// anything below its title; an older one when IsBlockHeader does not take it for a title.
+// anything below its title, in its text or in its panel; an older one when IsBlockHeader does not take it for a title.
 func HeadingOnly(b Block) bool {
-	if len(b.Choices) > 0 || !IsBlockHeader(b.Type, b.Content) {
+	if len(b.Choices) > 0 || b.PanelID != nil || b.HasContents || !IsBlockHeader(b.Type, b.Content) {
 		return false
 	}
 	return b.Beside == nil || !strings.Contains(strings.TrimSpace(*b.Content), "\n")

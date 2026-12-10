@@ -202,8 +202,29 @@ export function headerTitle(b) {
   return online((lines(b)[0] || '').trim().replace(/^#+\s*/, '').replace(/\s+#+\s*$/, ''));
 }
 
-/** A card: a live block that is not a heading. */
-export function isCard(b) { return !isHeader(b) && !b.archived; }
+/** A content of a panel that another block opens: that block's card shows it. */
+export function isContent(b) { return !!b && b.panel != null; }
+
+/**
+ * The blocks, each one that opens a panel carrying the other contents of that panel, in
+ * order (`contents`). A content whose opening block is missing is a panel of its own.
+ */
+export function withPanels(blocks) {
+  const list = blocks || [];
+  if (!list.some(isContent)) return list;
+  const ids = new Set(list.map((b) => b.id));
+  const alone = list.map((b) => (isContent(b) && !ids.has(b.panel) ? { ...b, panel: null } : b));
+  return alone.map((b) => {
+    const contents = alone.filter((x) => x.panel === b.id);
+    return contents.length ? { ...b, contents } : b;
+  });
+}
+
+/** Everything a panel holds: the block that opens it, then its other contents. */
+export function panelContents(b) { return b ? [b, ...(b.contents || [])] : []; }
+
+/** A card: a live block that is neither a heading nor a content of another card. */
+export function isCard(b) { return !isHeader(b) && !isContent(b) && !b.archived; }
 
 /**
  * A card that asks a decision: the server gives a status, set or still "to see", only to a
@@ -243,6 +264,7 @@ export function sections(blocks, opens = opensGroup) {
   const out = [];
   let cur = null;
   for (const b of blocks || []) {
+    if (isContent(b)) continue; // in the card of the block that opens its panel
     if (opens(b)) {
       cur = { entete: b, titre: headerTitle(b), blocs: [] };
       out.push(cur);
@@ -260,10 +282,12 @@ export function sections(blocks, opens = opensGroup) {
  */
 export function onlyNew(blocks, ids) {
   const guard = new Set(ids || []);
+  // something new in a panel: the whole panel is
+  for (const b of blocks || []) if (isContent(b) && guard.has(b.id)) guard.add(b.panel);
   return sections(blocks).flatMap((s) => {
     const fresh = s.blocs.filter((b) => guard.has(b.id));
     const head = s.entete && (fresh.length || guard.has(s.entete.id)) ? [s.entete] : [];
-    return [...head, ...fresh];
+    return [...head, ...fresh.flatMap(panelContents)];
   });
 }
 
@@ -276,14 +300,14 @@ export function remarkAuthor(r) {
 }
 
 /**
- * A human left a remark on this block: the block counts as handled, even if it is still "to
- * see".
+ * A human left a remark on this block, or on a content of the panel it opens: it counts as
+ * handled, even if it is still "to see".
  */
 export function commentedByHuman(b) {
-  return ((b && b.remarks) || []).some((r) => {
+  return panelContents(b).some((x) => (x.remarks || []).some((r) => {
     const a = remarkAuthor(r);
     return !!(a && a.agent_type === 'human');
-  });
+  }));
 }
 
 /** A card still to decide: live, "to see", and without a human remark. */
@@ -291,8 +315,10 @@ export function isToReview(b) {
   return isCard(b) && b.status === 'to_review' && !commentedByHuman(b);
 }
 
+const holdsFile = (b) => panelContents(b).some((x) => x.type === 'attachment' && (x === b || !x.archived));
+
 function guard(b, filter, choice) {
-  if (filter === 'captures') return b.type === 'attachment';
+  if (filter === 'captures') return holdsFile(b);
   if (filter === 'to_review') return isToReview(b);
   const c = choice.find((x) => filterId(x.cle) === filter);
   if (c) return !b.archived && b.status === c.cle;
@@ -335,7 +361,7 @@ export function accounts(blocks, choice = DEFAULT_CHOICE) {
     // a human remark handles the block: it leaves "to see"
     if (b.status === 'to_review') { if (!commentedByHuman(b)) c.to_review++; }
     else if (keys.has(b.status)) c[filterId(b.status)]++;
-    if (b.type === 'attachment') c.captures++;
+    if (holdsFile(b)) c.captures++;
   }
   return c;
 }
@@ -426,7 +452,7 @@ export function laidOutRows(blocks, all) {
   let n = 0;
   let open = false; // a panel above, in this chapter, to stand beside
   for (const b of all || []) {
-    if (b.archived) continue;
+    if (b.archived || isContent(b)) continue;
     if (!b.beside || !open || isHeader(b)) n += 1;
     open = !isHeader(b);
     row.set(b.id, n);
@@ -606,7 +632,7 @@ export function mergeBlockRemark(known, incomingBlock, remark) {
 /** The list with this block updated in place, preserving known remarks when omitted. */
 export function replaceBlock(blocks, block) {
   if (!block) return blocks;
-  return blocks.map((b) => (b.id === block.id ? mergeBlockUpdate(b, block) : b));
+  return withPanels(blocks.map((b) => (b.id === block.id ? mergeBlockUpdate(b, block) : b)));
 }
 
 /**
@@ -1347,15 +1373,15 @@ export function sectionBlocks(blocks, id) {
   const i = l.findIndex((b) => b.id === id);
   if (i < 0 || !isLiveSection(l[i])) return [];
   const out = [];
-  for (let k = i + 1; k < l.length && !isLiveSection(l[k]); k++) out.push(l[k]);
+  for (let k = i + 1; k < l.length && !isLiveSection(l[k]); k++) if (!isContent(l[k])) out.push(l[k]);
   return out;
 }
 
 /**
  * Where to move block `id`: `[{ after, libelle, actuelle }]`, `actuelle` for today's place
  * (nothing would move). `withBlocks`: a section leaves with its blocks, after another section
- * and its own, or at the top (0: before the first section). `nommer(b)`: the short name of a
- * block.
+ * and its own, or at the top (0: before the first section). A content of a panel moves inside
+ * it; a panel, after a whole panel. `nommer(b)`: the short name of a block.
  */
 export function targetsList(blocks, id, withBlocks, nameIt = (b) => `#${b.id}`) {
   const aliveList = (blocks || []).filter((b) => !b.archived);
@@ -1368,9 +1394,11 @@ export function targetsList(blocks, id, withBlocks, nameIt = (b) => `#${b.id}`) 
     });
     return out;
   }
-  const i = aliveList.findIndex((b) => b.id === id);
-  const out = [{ after: 0, libelle: tp('trv.move_top_deck'), actuelle: i === 0 }];
-  aliveList.forEach((b, k) => {
+  const { panel } = aliveList.find((b) => b.id === id) || {};
+  const places = aliveList.filter((b) => (panel != null ? b.id === panel || b.panel === panel : !isContent(b)));
+  const i = places.findIndex((b) => b.id === id);
+  const out = panel != null ? [] : [{ after: 0, libelle: tp('trv.move_top_deck'), actuelle: i === 0 }];
+  places.forEach((b, k) => {
     if (b.id === id) return;
     const name = isSection(b) ? tp('trv.the_section', { nom: nameIt(b) }) : `#${b.id} · ${nameIt(b)}`;
     out.push({ after: b.id, libelle: tp('trv.move_after', { nom: name }), actuelle: k === i - 1 });
