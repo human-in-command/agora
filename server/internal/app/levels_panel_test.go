@@ -162,6 +162,34 @@ func TestLevelsPanelAccountsFollowWeights(t *testing.T) {
 	}
 }
 
+// The panel does not announce a supervised subscription, which most projects refuse, unless
+// nothing else serves the level.
+func TestLevelsPanelLeavesSupervisedSubscriptionsOut(t *testing.T) {
+	now := time.Date(2026, 1, 8, 12, 0, 0, 0, time.UTC)
+	b := levelsPanelBoard(now, map[string]float64{"anthropic": 60, "google": 50, "zai": 50})
+	supervised := domain.AvailableModel{ID: "claude-sonnet-5-5-medium", Rank: domain.StandardRank, Account: "cursor", Tool: "cursor-agent"}
+	b.toolAccounts = append(b.toolAccounts, domain.ToolAccount{ID: 7, Provider: "cursor", Label: "cursor", Supervised: true})
+	b.models = append(b.models, supervised)
+	b.catalog = b.models
+	b.quotasByProv["cursor"] = []domain.QuotaWindow{levelsPanelWindow(7, "", "month", 5, now, 9*24*time.Hour)}
+	b.accounts["cursor"] = buildQuotaAccount("cursor", b.quotasByProv["cursor"], now)
+
+	if next, _ := b.pick(domain.StandardRank); next == nil || next.Model.Account != "cursor" {
+		t.Fatalf("a project without restriction gets %+v, want cursor", next)
+	}
+	if lv := b.usualBoard(domain.StandardRank).panelLevel(domain.StandardRank); lv.Chosen == nil || lv.Chosen.Provider != "google" {
+		t.Fatalf("the panel shows %+v, want google", lv.Chosen)
+	}
+	if a := levelsPanelAccountByProvider(t, b.panelAccounts(nil), "cursor"); a.State != "active" {
+		t.Fatalf("cursor = %+v, want its card kept", a)
+	}
+
+	b.models = []domain.AvailableModel{supervised}
+	if lv := b.usualBoard(domain.StandardRank).panelLevel(domain.StandardRank); lv.Chosen == nil || lv.Chosen.Provider != "cursor" {
+		t.Fatalf("alone, the panel shows %+v, want cursor", lv.Chosen)
+	}
+}
+
 func TestLevelsPanelFillingHistory(t *testing.T) {
 	now := time.Date(2026, 1, 8, 12, 0, 0, 0, time.UTC)
 	b := levelsPanelBoard(now, map[string]float64{"anthropic": 40, "google": 5, "zai": 30})

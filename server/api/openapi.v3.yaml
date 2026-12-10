@@ -19734,7 +19734,7 @@ components:
         next_launch:
           type: object
           nullable: true
-          description: The subscription the next launch goes to when it names no tool, no model and no level; null when nothing can be started.
+          description: The subscription the next launch goes to when it names no tool, no model and no level and is tied to no project; null when nothing can be started.
           properties:
             level: {type: string}
             provider: {type: string}

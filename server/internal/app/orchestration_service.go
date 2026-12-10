@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"log/slog"
+	"maps"
 	"path"
 	"sort"
 	"strings"
@@ -3085,8 +3085,15 @@ func (s *OrchestrationService) GetUIModelSelection(ctx context.Context, actor do
 
 	ranks := domain.AllLevelRanks
 	levels := make([]ModelSelectionLevelView, 0, len(ranks))
+	// As a launch tied to no project would get, unless that gives nothing.
+	anyProject, noProject := arb, arb.ForProject(domain.ProjectMarks{NoProject: true}, accounts)
 	for _, r := range ranks {
+		arb := noProject
 		choice := arb.Choose(effectiveCatalog, quotaAccounts, r, nil)
+		if choice == nil {
+			arb = anyProject
+			choice = arb.Choose(effectiveCatalog, quotaAccounts, r, nil)
+		}
 		fb := arb.Fallback(effectiveCatalog, quotaAccounts, r, nil)
 		saturated := choice != nil && arb.IsSaturatedModel(choice.Model, quotaAccounts)
 		explanation := ""

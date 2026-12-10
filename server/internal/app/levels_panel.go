@@ -120,11 +120,11 @@ func (s *OrchestrationService) GetLevelsPanel(ctx context.Context, actor domain.
 
 	view := LevelsPanelView{EvaluatedAt: board.now, Overrides: board.overrides}
 	for _, rank := range domain.AllLevelRanks {
-		view.Levels = append(view.Levels, board.panelLevel(rank))
+		view.Levels = append(view.Levels, board.usualBoard(rank).panelLevel(rank))
 	}
 
 	view.Models = board.panelModels(installations)
-	if next, _ := board.pick(domain.StandardRank); next != nil {
+	if next, _ := board.usualBoard(domain.StandardRank).pick(domain.StandardRank); next != nil {
 		view.NextLaunch = &LevelsPanelNextLaunch{
 			Level:    domain.LevelRoles[domain.StandardRank],
 			Provider: next.Model.Account,
@@ -151,6 +151,18 @@ func (s *OrchestrationService) GetLevelsPanel(ctx context.Context, actor domain.
 		return LevelsPanelView{}, err
 	}
 	return view, nil
+}
+
+// usualBoard is the board the panel reads a level on: that of a launch tied to no project,
+// which no supervised subscription serves by itself, unless it gives nothing. Most
+// projects are closed to them: naming one would announce what rarely happens.
+func (b *arbitrationBoard) usualBoard(rank int) *arbitrationBoard {
+	noProject := *b
+	noProject.arb = b.arb.ForProject(domain.ProjectMarks{NoProject: true}, b.toolAccounts)
+	if selected, _ := noProject.pick(rank); selected == nil {
+		return b
+	}
+	return &noProject
 }
 
 // panelLevel says what a level gives right now.
