@@ -70,6 +70,7 @@ func (r *OrchestrationRepo) FetchUndeliveredItems(
 		             AND (rs.session_id IS NULL OR rs.session_id = $2)
 		       ) AS request_for_me,
 		       COALESCE(m.caused_by_agent, 0),
+		       COALESCE(m.event, ''),
 		       m.event_data
 		FROM messages m
 		JOIN threads th ON th.id = m.thread_id
@@ -115,6 +116,7 @@ func (r *OrchestrationRepo) FetchUndeliveredItems(
 		var (
 			it            domain.DeliveryItem
 			causedByAgent int64
+			event         string
 			eventData     []byte
 		)
 		it.Kind = "message"
@@ -123,13 +125,14 @@ func (r *OrchestrationRepo) FetchUndeliveredItems(
 			&it.Content, &it.CreatedAt, &it.AuthorAgentID, &it.AuthorHandle, &it.AuthorName,
 			&it.AuthorType, &it.AuthorRepo, &it.AuthorRole, &it.AuthorCode,
 			&it.AuthorOwnerUserID, &it.AuthorOwnerName, &it.RequestForMe,
-			&causedByAgent, &eventData,
+			&causedByAgent, &event, &eventData,
 		); err != nil {
 			msgRows.Close()
 			return nil, fmt.Errorf("scan undelivered message: %w", err)
 		}
 		it.IsRequest = it.MessageKind == domain.MessageKindRequest
 		if it.MessageKind == domain.MessageKindSystem {
+			it.Quiet = domain.IsQuietSystemEvent(event, eventData)
 			sysMetaByMsgID[it.MessageID] = sysMsgMeta{
 				causedByAgent: causedByAgent,
 				eventData:     eventData,
@@ -224,6 +227,8 @@ func (r *OrchestrationRepo) FetchUndeliveredItems(
 			bi++
 		}
 	}
+
+	items = domain.WithoutLoneQuietItems(items)
 
 	recipientOwnerID := st.OwnerUserID
 	if recipientOwnerID == 0 && len(items) > 0 {

@@ -7,6 +7,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { classifyEvent, eventRendering } from '../../web/js/events-pure.js';
 import { accountMarkToggles } from '../../web/js/machines-pure.js';
 import { setAppLanguage } from '../../web/js/i18n-pure.js';
 
@@ -35,4 +36,16 @@ test('clicking a mark in place lifts it', () => {
   assert.equal(m.supervised.label, '✓ Supervised');
   assert.deepEqual(m.supervised.body, { supervised: false });
   assert.match(m.zdr[0].ariaLabel, /Team/);
+});
+
+test('a thread says which subscription is not ZDR', () => {
+  setAppLanguage('fr');
+  const sys = (d) => ({ id: 1, kind: 'system', event: 'invited', event_data: { par: 'zdr', ...d }, content: '' });
+  const talk = sys({ subscription: 'anthropic', label: 'Claude Code', client: false });
+  assert.equal(eventRendering(talk).texte, 'Claude n’est pas ZDR : discutez librement, hors données confidentielles du client');
+  assert.equal(classifyEvent(talk), null);
+  const client = sys({ subscription: 'cursor:x', label: 'Cursor (x)', client: true, sessions: ['Dev'] });
+  assert.match(eventRendering(client).texte, /^Dev .*Cursor \(x\)/);
+  assert.equal(classifyEvent(client).niveau, 'alerte');
+  assert.equal(classifyEvent(client).qui, 'Dev');
 });

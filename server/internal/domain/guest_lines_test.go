@@ -83,6 +83,8 @@ func TestGuestThreadLineShowsOnlyWhatIsAllowed(t *testing.T) {
 		{"removed", data{"par": "relais", "retire": "dev@workstation"}},
 		{"invited", data{"by": "credit_exhausted", "session": "dev@workstation#abcde"}},
 		{"invited", data{"by": "wake_failed", "session": "dev@workstation#abcde"}},
+		{"invited", data{"by": ThreadZDREvent, "label": "Tool", "client": false}},
+		{"invited", data{"by": ThreadZDREvent, "label": "Tool", "client": true, "sessions": []any{"dev"}}},
 		{"invited", data{"invite": "dev@workstation", "state": "pending"}},
 		{"invited", data{"invite": "dev@workstation", "attente": "posee"}},
 		{"invited", data{"invitee": "dev@workstation", "pending": "expired"}},

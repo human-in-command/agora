@@ -100,6 +100,7 @@ func (s *SessionService) GetWelcomeWithOptions(ctx context.Context, actor domain
 		Stale:                 []domain.WelcomeStaleItem{},
 		Gaps:                  domain.WelcomeGaps{Tool: detail.AgentType, Items: []domain.WelcomeGapItem{}},
 		SharedExternalThreads: []int64{},
+		ClientZDRThreads:      []int64{},
 		Rules:                 domain.WelcomeSheetRules(),
 		BaseRules:             domain.WelcomeBaseRules(),
 		Short:                 opts.Short,
@@ -229,6 +230,11 @@ func (s *SessionService) GetWelcomeWithOptions(ctx context.Context, actor domain
 		return WelcomeSheet{}, err
 	}
 	data.SharedExternalThreads = sharedIDs
+
+	// Threads where a client's project meets a subscription that is not ZDR.
+	if data.ClientZDRThreads, err = clientZDRThreads(ctx, s.sessions, detail.OwnerUserID, detail.ID); err != nil {
+		return WelcomeSheet{}, err
+	}
 
 	// Inbox pending count (read AFTER breadcrumb cursor advance).
 	inboxPending, err := wrepo.CountInboxPending(ctx, detail.AgentID, detail.ID, detail.StartedAt)

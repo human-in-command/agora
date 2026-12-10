@@ -1231,6 +1231,10 @@ func (s *MessagingService) InviteParticipant(ctx context.Context, actor domain.A
 			"agent_id":  participant.AgentID,
 		}, now)
 	}
+	warning := ""
+	if added {
+		warning = s.inviteThreadWarning(ctx, actor, thread, participant, in.History)
+	}
 
 	detail, err := s.buildThreadDetail(ctx, thread, parts)
 	if err != nil {
@@ -1240,6 +1244,7 @@ func (s *MessagingService) InviteParticipant(ctx context.Context, actor domain.A
 		Participant: participant,
 		Added:       added,
 		Thread:      detail,
+		Warning:     warning,
 	}, nil
 }
 

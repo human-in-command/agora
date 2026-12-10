@@ -53,6 +53,14 @@ func TestNormalizeSystemEvent_GoContractPreserved(t *testing.T) {
 		}
 	})
 
+	t.Run("zdr line keeps its fields for the interface", func(t *testing.T) {
+		raw := map[string]any{"by": "zdr", "subscription": "anthropic", "label": "Claude Code", "client": false}
+		ev, norm := normalizeSystemEvent("invited", raw, "Claude Code is not ZDR", "")
+		if ev != "invited" || norm["par"] != "zdr" || norm["label"] != "Claude Code" {
+			t.Fatalf("zdr line was stripped: ev=%q norm=%v", ev, norm)
+		}
+	})
+
 	t.Run("launch joined event attributes join to spawned session, not requester", func(t *testing.T) {
 		raw := map[string]any{
 			"by":         "launch",
