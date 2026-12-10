@@ -28,6 +28,7 @@ const (
 	lockKeyDeckReading      int64 = 0x61676f7261000007
 	lockKeySweeper          int64 = 0x61676f7261000008
 	lockKeyStuckSessions    int64 = 0x61676f7261000009
+	lockKeyThreadZDR        int64 = 0x61676f726100000a
 
 	creditAlertTTL = 90 * 24 * time.Hour
 	creditAlertCap = 4096
@@ -232,6 +233,7 @@ func (s *WorkerService) Run(ctx context.Context) {
 		{name: "gateways", interval: s.cfg.FastInterval, fn: s.RunGatewaysTick},
 		{name: "credit_failover", interval: s.cfg.FastInterval, fn: s.RunCreditFailoverTick},
 		{name: "stuck_sessions", interval: s.cfg.FastInterval, fn: s.RunStuckSessionsTick},
+		{name: "thread_zdr", interval: s.cfg.FastInterval, fn: s.RunThreadZDRTick},
 	}
 
 	if s.cfg.StaggerLoops && len(fastLoops) > 1 {

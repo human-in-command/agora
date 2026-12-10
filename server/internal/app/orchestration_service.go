@@ -879,6 +879,13 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		}
 	}
 	warning := domain.ProjectWarning(project, chosenTool, availableInstallations, ownerAccounts)
+	threadWarning, err := s.launchThreadWarning(ctx, ownerUserID, domain.ThreadSession{
+		ThreadID: in.ThreadID, MachineID: mach.ID, Tool: chosenTool, Model: chosenModel, ClientZDR: project.ClientZDR,
+	})
+	if err != nil {
+		return LaunchSessionResult{}, err
+	}
+	warning = strings.TrimSpace(warning + " " + threadWarning)
 	if errRef := checkLaunchRepositoryApproval(actor, mach.ID, mach.Name, chosenTool, resolvedRepo, resolvedCWD, installations, targetInstID, choices); errRef != nil {
 		return refuse(errRef)
 	}

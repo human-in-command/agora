@@ -52,6 +52,10 @@ function creditWait(d) {
   return tp(d.client_zdr ? 'ev.client_zdr_waits' : 'ev.waiting_resume');
 }
 
+/** The subscription of a "not ZDR" line, and the sessions of the client's project on it. */
+const zdrSubscription = (d) => PROVIDER_NAMES[d.subscription] || d.label;
+const zdrSessions = (d) => (d.sessions || []).join(', ') || tp('ev.a_session');
+
 function creditResumption(d) {
   const when = d.remise_paris || (d.resets_at ? dateTime(d.resets_at) : '');
   return when ? tp('ev.resumes', { quand: when }) : '';
@@ -340,6 +344,14 @@ function groupRendering(members) {
         const next = d.outil_cible ? tp('ev.auto_switch_to', { outil: d.outil_cible }) : creditWait(d);
         return { famille: 'echec', ton: 'warn', qui: who,
           texte: tp('ev.credit_exhausted', { qui: who, fournisseur: creditProvider(d), fenetre: creditWindow(d), pct: u, reprise: resumption, suite: next }) };
+      }
+      if (d.par === 'zdr') {
+        // A client's project meets a subscription that is not ZDR (domain/thread_zdr.go).
+        return d.client
+          ? { famille: 'echec', ton: 'warn', qui: null,
+            texte: tp('ev.zdr_client', { qui: zdrSessions(d), abonnement: zdrSubscription(d) }) }
+          : { famille: 'zdr', ton: 'warn', qui: null,
+            texte: tp('ev.zdr_talk', { abonnement: zdrSubscription(d) }) };
       }
       if (d.par === 'wake_failed') {
         return { famille: 'echec', ton: 'warn', qui: sessionName(d.session),
@@ -873,6 +885,11 @@ export function classifyEvent(m, docState = null) {
     return { niveau: 'alerte', qui: null,
       action: tp('ev.action_launch_failed', { suite: d.machine ? tp('ev.on_machine', { machine: d.machine }) : '' }),
       sousTitre: d.raison || null };
+  }
+  if (m.event === 'invited' && d.par === 'zdr' && d.client) {
+    return { niveau: 'alerte', qui: zdrSessions(d),
+      action: tp('ev.action_zdr_client', { abonnement: zdrSubscription(d) }),
+      sousTitre: tp('ev.zdr_client_hint') };
   }
   if (m.event === 'invited' && d.par === 'wake_failed') {
     return { niveau: 'alerte', qui: sessionName(d.session),

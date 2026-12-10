@@ -2495,6 +2495,8 @@ button.msg-sys-pill { cursor: pointer; }
 .msg-sys-t { flex: none; white-space: nowrap; font-family: var(--mono); font-size: 11px; color: var(--faint); opacity: .8; }
 /* wake-up lines (scheduled, delivered, stopped): routine, so quieter than other
    events — no pill, smaller, faint; only the clock keeps the cold cyan of wake-ups. */
+/* Read to the end, even on a phone. */
+.msg-sys.fam-zdr .msg-sys-x { white-space: normal; }
 .msg-sys.fam-reveil { margin: 4px 0; font-size: 11.5px; color: var(--faint); }
 .msg-sys.fam-reveil .msg-sys-rang::before, .msg-sys.fam-reveil .msg-sys-rang::after { opacity: .5; }
 .msg-sys.fam-reveil .msg-sys-pill { border-color: transparent; background: none; padding: 1px 6px; }

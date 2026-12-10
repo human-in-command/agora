@@ -5,6 +5,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"agora/server/internal/domain"
 )
 
 var legacyEventNames = map[string]string{
@@ -614,6 +616,10 @@ func normalizeInvitedEvent(d map[string]any, content, causedBy string) {
 	if byStr, _ := d["by"].(string); byStr == "handoff" && !nonEmptyString(d, "par") {
 		d["par"] = "relais"
 	}
+	if byStr, _ := d["by"].(string); byStr == domain.ThreadZDREvent {
+		d["par"] = domain.ThreadZDREvent
+		return
+	}
 	if par, _ := d["par"].(string); par == "wake_failed" {
 		return
 	}
@@ -1141,6 +1147,8 @@ func hasRequiredEventFields(ev string, d map[string]any) bool {
 		switch d["par"] {
 		case "credit_epuise":
 			return nonEmptyString(d, "session") && (nonEmptyString(d, "provider_libelle") || nonEmptyString(d, "provider"))
+		case domain.ThreadZDREvent:
+			return nonEmptyString(d, "label")
 		case "wake_failed":
 			return nonEmptyString(d, "session") && nonEmptyString(d, "reason")
 		case "relais":

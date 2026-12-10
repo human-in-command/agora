@@ -78,6 +78,7 @@ func (rt *Router) handleSessionWelcome(w http.ResponseWriter, r *http.Request) {
 		"gaps":                    sheet.Data.Gaps,
 		"repository":              sheet.Data.Repository,
 		"shared_external_threads": sheet.Data.SharedExternalThreads,
+		"client_zdr_threads":      sheet.Data.ClientZDRThreads,
 		"rules":                   sheet.Data.Rules,
 		"base_rules":              sheet.Data.BaseRules,
 		"commands":                sheet.Data.Commands,

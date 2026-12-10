@@ -599,12 +599,16 @@ func (rt *Router) handleInviteParticipant(w http.ResponseWriter, r *http.Request
 	if res.Thread.TeamID != nil {
 		teamID = *res.Thread.TeamID
 	}
-	WriteJSON(w, status, map[string]any{
+	out := map[string]any{
 		"added":       res.Added,
 		"thread_id":   threadID,
 		"participant": rt.participantToJSONForViewer(r.Context(), res.Participant, actor.UserID, teamID),
 		"thread":      rt.threadToJSONForViewer(r.Context(), res.Thread, actor.UserID),
-	})
+	}
+	if res.Warning != "" {
+		out["warning"] = res.Warning
+	}
+	WriteJSON(w, status, out)
 }
 
 func (rt *Router) recordWriteRefusal(ctx context.Context, r *http.Request, actor domain.Actor, threadID int64, err error) {

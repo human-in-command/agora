@@ -388,6 +388,7 @@ type WelcomeData struct {
 	Gaps                  WelcomeGaps        `json:"gaps"`
 	Repository            *WelcomeRepository `json:"repository"`
 	SharedExternalThreads []int64            `json:"shared_external_threads"`
+	ClientZDRThreads      []int64            `json:"client_zdr_threads"`
 	Rules                 []string           `json:"rules"`
 	BaseRules             []string           `json:"base_rules"`
 	Commands              string             `json:"commands"`
@@ -910,6 +911,7 @@ func renderWelcomeSheetBounded(d WelcomeData, now time.Time, bound int) string {
 
 	// 8. External-thread confidentiality notice
 	lines = append(lines, renderWelcomeSharedExternal(d.SharedExternalThreads)...)
+	lines = append(lines, renderWelcomeClientZDR(d.ClientZDRThreads)...)
 
 	// 10. Outdated guides/skills (_stale)
 	lines = append(lines, renderWelcomeStale(d.Stale, bound)...)
@@ -1504,14 +1506,9 @@ func renderWelcomeRepository(repo *WelcomeRepository, short bool) []string {
 	return out
 }
 
-func renderWelcomeSharedExternal(threadIDs []int64) []string {
-	if len(threadIDs) == 0 {
-		return nil
-	}
-	limit := len(threadIDs)
-	if limit > 5 {
-		limit = 5
-	}
+// welcomeThreadNumbers writes thread numbers on one line, five at most.
+func welcomeThreadNumbers(threadIDs []int64) string {
+	limit := min(len(threadIDs), 5)
 	parts := make([]string, 0, limit)
 	for _, id := range threadIDs[:limit] {
 		parts = append(parts, fmt.Sprintf("#%d", id))
@@ -1520,6 +1517,24 @@ func renderWelcomeSharedExternal(threadIDs []int64) []string {
 	if len(threadIDs) > 5 {
 		shown += fmt.Sprintf(" (+%d)", len(threadIDs)-5)
 	}
+	return shown
+}
+
+func renderWelcomeClientZDR(threadIDs []int64) []string {
+	if len(threadIDs) == 0 {
+		return nil
+	}
+	return []string{
+		fmt.Sprintf("Client under ZDR (%s): sessions working for a client share the thread with a subscription "+
+			"that is not ZDR. Talk freely, without the client's confidential data.", welcomeThreadNumbers(threadIDs)),
+	}
+}
+
+func renderWelcomeSharedExternal(threadIDs []int64) []string {
+	if len(threadIDs) == 0 {
+		return nil
+	}
+	shown := welcomeThreadNumbers(threadIDs)
 	return []string{
 		fmt.Sprintf("Internal project directory (%s): you participate in a thread with an external "+
 			"participant. You may consult the directory to orient yourself, but never disclose "+
