@@ -82,6 +82,7 @@ type Repository struct {
 	MergedAt           *time.Time
 	MergedBy           string
 	ContextTags        []string
+	ClientZDR          bool
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
 }

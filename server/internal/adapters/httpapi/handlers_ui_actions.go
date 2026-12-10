@@ -69,6 +69,7 @@ func (rt *Router) registerUIActionRoutes() {
 	rt.mux.HandleFunc("POST /api/v3/ui/tool-accounts/{account_id}/detach", rt.handleUIDetachToolAccount)
 	rt.mux.HandleFunc("POST /api/v3/ui/tool-accounts/{account_id}/manual-only", rt.handleUISetToolAccountManualOnly)
 	rt.mux.HandleFunc("POST /api/v3/ui/tool-accounts/{account_id}/suspended", rt.handleUISetToolAccountSuspended)
+	rt.mux.HandleFunc("POST /api/v3/ui/tool-accounts/{account_id}/marks", rt.handleUISetToolAccountMarks)
 
 	// Permissions & reconnects (UI side; POST /ui/permissions/{id}/answer is registered by orchestration)
 	rt.mux.HandleFunc("GET /api/v3/ui/threads/{thread_id}/permissions", rt.handleUIThreadPermissions)

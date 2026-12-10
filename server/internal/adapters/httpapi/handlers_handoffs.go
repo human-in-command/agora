@@ -95,6 +95,10 @@ func (rt *Router) handleRequestHandoff(w http.ResponseWriter, r *http.Request) {
 	if fallback != nil {
 		line += "\n" + fallback.Line()
 	}
+	warning := app.HandoffWarning(h)
+	if warning != "" {
+		line += "\n" + warning
+	}
 	out := map[string]any{
 		"handoff": handoffToJSON(h),
 		"id":      h.ID,
@@ -102,6 +106,9 @@ func (rt *Router) handleRequestHandoff(w http.ResponseWriter, r *http.Request) {
 	}
 	if fallback != nil {
 		out["level_fallback"] = levelFallbackToJSON(fallback)
+	}
+	if warning != "" {
+		out["warning"] = warning
 	}
 	WriteJSON(w, http.StatusCreated, out)
 }

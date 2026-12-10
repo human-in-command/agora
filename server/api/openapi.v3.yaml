@@ -13082,6 +13082,93 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v3/ui/tool-accounts/{account_id}/marks:
+    post:
+      operationId: post_ui_tool_accounts_account_id_marks
+      summary: Set or lift the owner's data marks on a tool account (UI)
+      description: Says whether the subscription guarantees zero data retention and
+        whether a company supervises it. A field left out keeps its mark. Only the owner
+        sets or lifts one; launches and handoffs of marked projects follow them.
+      tags:
+      - interface
+      security:
+      - InterfaceCookie: []
+      - MachineToken: []
+      parameters:
+      - name: account_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Account Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountMarksIn'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  account_id: {}
+                  zdr:
+                    type: string
+                    enum: ['yes', 'no', unknown]
+                  supervised:
+                    type: boolean
+        4XX:
+          description: Domain or validation refusal
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v3/ui/projects/{repo_id}/client-zdr:
+    put:
+      operationId: put_ui_projects_repo_id_client_zdr
+      summary: Say whether a project works for a client under zero data retention (UI)
+      description: A project marked so only runs on subscriptions its owner marked as ZDR
+        (launches and handoffs aimed at another get 409 client_zdr_required). Only the
+        owner sets or lifts the mark.
+      tags:
+      - interface
+      security:
+      - InterfaceCookie: []
+      - MachineToken: []
+      parameters:
+      - name: repo_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Repo Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClientZDRIn'
+      responses:
+        '200':
+          description: The project, with its mark
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: {}
+                  client_zdr:
+                    type: boolean
+        4XX:
+          description: Domain or validation refusal
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v3/ui/usage:
     get:
       operationId: get_ui_usage
@@ -13509,6 +13596,9 @@ components:
         id: {}
         level_fallback:
           $ref: '#/components/schemas/LevelFallbackPayload'
+        warning:
+          type: string
+          description: What the data marks of the project say of the subscription.
         machine: {}
         repository: {}
         requested_on: {}
@@ -16169,6 +16259,9 @@ components:
           $ref: '#/components/schemas/HandoffPayload'
         level_fallback:
           $ref: '#/components/schemas/LevelFallbackPayload'
+        warning:
+          type: string
+          description: What the data marks of the project say of the subscription.
         line: {}
     LevelFallbackPayload:
       type: object
@@ -17273,6 +17366,28 @@ components:
       required:
       - manual_only
       title: ManualOnlyIn
+    AccountMarksIn:
+      properties:
+        zdr:
+          type: string
+          enum: ['yes', 'no', unknown]
+          title: Zdr
+        supervised:
+          type: boolean
+          title: Supervised
+      additionalProperties: false
+      type: object
+      title: AccountMarksIn
+    ClientZDRIn:
+      properties:
+        client_zdr:
+          type: boolean
+          title: Client Zdr
+      additionalProperties: false
+      type: object
+      required:
+      - client_zdr
+      title: ClientZDRIn
     SuspendedIn:
       properties:
         suspended:

@@ -1770,7 +1770,11 @@ func (s *OrchestrationService) PutConnectorSessionMetrics(
 						sessTool = inferSessionTool(sess.Adapter, sess.AgentType)
 					}
 					zdrBlocked := false
-					if !domain.ToolGuaranteesZDR(sessTool) {
+					// On a client project the data marks choose the successor, in RequestHandoff.
+					marks, marksErr := s.sessionProjectMarks(ctx, sess)
+					if marksErr != nil {
+						zdrBlocked = true
+					} else if !marks.ClientZDR && !domain.ToolGuaranteesZDR(sessTool) {
 						if _, ok := s.repo.(ports.OrchestrationAuthzRepository); ok {
 							insts, _ := s.repo.ListInstallationsByMachine(ctx, sess.MachineID)
 							choices, _ := s.repo.ListInventoryChoicesByMachine(ctx, sess.MachineID)

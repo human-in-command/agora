@@ -26,6 +26,7 @@ var agentNews = []AgentNews{
 	{5, "Decks: one panel can hold a title, text and several files, with a single decision (newer connector): agora doc add … --title \"C\" --file c.png --file d.png --choices \"Yes|No\". Several files in one call now make one panel; one panel per file takes --each."},
 	{6, "agora handoff now takes --reason \"why, in a few words\" and is refused without it (newer connector): the line of the thread shows it. A successor speaks in one thread only, the last active one."},
 	{7, "For a topic that is not yours: read agora projects, open one or two project sheets (agora projects show <name>), then choose; \"nobody\" is a valid answer. agora projects edit <name> --name \"new name\" renames your project (newer connector)."},
+	{8, "The owner can mark a project as working for a client under zero data retention, and subscriptions as ZDR: spawn and handoff then only use those, and refuse the others with 409 client_zdr_required. --level still works there; never work around the refusal: tell your parent session."},
 }
 
 // AgentNewsCatalog returns a copy of every announcement, oldest first.
