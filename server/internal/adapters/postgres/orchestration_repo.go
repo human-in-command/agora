@@ -1836,3 +1836,58 @@ func (r *OrchestrationRepo) RecordArbitrationDecision(ctx context.Context, entry
 	}
 	return nil
 }
+
+// FailSpawnAction marks a spawn failed even after it was reported done: its
+// first turn failed. False when it had already failed.
+func (r *OrchestrationRepo) FailSpawnAction(ctx context.Context, actionID int64, result []byte, now time.Time) (bool, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	tag, err := q.Exec(ctx, `
+		UPDATE actions
+		SET state = 'failed',
+		    result = COALESCE(result, '{}'::jsonb) || $2::jsonb,
+		    finished_at = $3
+		WHERE id = $1
+		  AND type IN ('agora/host.session.spawn', 'launch')
+		  AND state IN ('requested', 'in_progress', 'done')
+	`, actionID, result, now)
+	if err != nil {
+		return false, fmt.Errorf("fail spawn action %d: %w", actionID, err)
+	}
+	return tag.RowsAffected() > 0, nil
+}
+
+// ThreadForWakeFailure returns the open thread that last moved among those of
+// a session, or 0 when it has none or when one of them already says that the
+// session cannot be woken and it has not written anywhere since.
+func (r *OrchestrationRepo) ThreadForWakeFailure(ctx context.Context, sessionID int64) (int64, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	var threadID int64
+	err := q.QueryRow(ctx, `
+		SELECT t.id
+		FROM threads t
+		JOIN thread_participants tp ON tp.thread_id = t.id AND tp.session_id = $1
+		WHERE t.state = 'open' AND t.archived_at IS NULL
+		  AND NOT EXISTS (
+		      SELECT 1
+		      FROM thread_participants mine
+		      JOIN messages f ON f.thread_id = mine.thread_id
+		      WHERE mine.session_id = $1
+		        AND f.event = 'invited'
+		        AND f.event_data->>'by' = 'wake_failed'
+		        AND f.event_data->>'session_id' = ($1::bigint)::text
+		        AND NOT EXISTS (
+		            SELECT 1 FROM messages m
+		            WHERE m.author_session = $1 AND m.created_at > f.created_at
+		        )
+		  )
+		ORDER BY t.last_activity_at DESC NULLS LAST, t.id DESC
+		LIMIT 1
+	`, sessionID).Scan(&threadID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, fmt.Errorf("thread for wake failure of session %d: %w", sessionID, err)
+	}
+	return threadID, nil
+}

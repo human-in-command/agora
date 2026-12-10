@@ -83,6 +83,8 @@ type conversation struct {
 
 // Agent: the adapter.
 type Agent struct {
+	contract.TurnReporter
+
 	machine contract.Machine
 	conf    *pyjson.Object
 	goos    string
@@ -648,6 +650,7 @@ func (a *Agent) renderFirstTurn(c *conversation, output string, errTurn error, e
 		return
 	}
 	err = withErrors(fmt.Errorf("%v (%s)", err, code), errs)
+	a.TurnFailed(c.Key, true, err.Error())
 	if a.conversationOf(c) != "" {
 		a.journal("spawn %s: first turn failed, conversation resumable: %v", c.Job, err)
 	} else {
@@ -936,6 +939,7 @@ func (l *agentDelivery) turn(batch []entry) int {
 	resumed := a.conversationOf(c)
 	if resumed == "" {
 		a.journal("conversation %s: cannot resume, no Cursor conversation attached", l.key)
+		a.TurnFailed(l.key, false, "cannot resume, no Cursor conversation attached")
 		return turnFailed
 	}
 	a.mu.Lock()
@@ -947,15 +951,18 @@ func (l *agentDelivery) turn(batch []entry) int {
 	bin := a.binary("")
 	if bin == "" {
 		a.journal("conversation %s: cursor-agent not found, delivery deferred", l.key)
+		a.TurnFailed(l.key, false, "cursor-agent not found, delivery deferred")
 		return turnFailed
 	}
 	mainTree, _, err := a.chosenRepo(folder)
 	if err != nil {
 		a.journal("conversation %s : %v", l.key, err)
+		a.TurnFailed(l.key, false, err.Error())
 		return turnFailed
 	}
 	if err := a.approved(mainTree); err != nil {
 		a.journal("conversation %s: resume deferred, %v", l.key, err)
+		a.TurnFailed(l.key, false, err.Error())
 		return turnFailed
 	}
 	name := id.Code
@@ -970,15 +977,18 @@ func (l *agentDelivery) turn(batch []entry) int {
 		Resumption: resumed, Args: a.confArgs(), Trust: true, Model: id.Model})
 	if err != nil {
 		a.journal("conversation %s : %v", l.key, err)
+		a.TurnFailed(l.key, false, err.Error())
 		return turnFailed
 	}
 	if err := a.checkGlobalMCP(); err != nil {
 		a.journal("conversation %s: %v", l.key, err)
+		a.TurnFailed(l.key, false, err.Error())
 		return turnFailed
 	}
 	mcpEnv, err := a.prepareMCP(folder)
 	if err != nil {
 		a.journal("conversation %s: project MCP failed (%v)", l.key, err)
+		a.TurnFailed(l.key, false, err.Error())
 		return turnFailed
 	}
 	sup = append(sup, identity(&id)...)
@@ -986,6 +996,7 @@ func (l *agentDelivery) turn(batch []entry) int {
 	t, detached, err := a.launchProcess(argv, folder, a.environment(a.confEnv(), role, sup), turnUnitName(c))
 	if err != nil {
 		a.journal("conversation %s: resume failed (%v)", l.key, err)
+		a.TurnFailed(l.key, false, err.Error())
 		return turnFailed
 	}
 	defer a.tightenCursor() // end of the resume turn
@@ -1025,10 +1036,12 @@ func (l *agentDelivery) turn(batch []entry) int {
 		err = withErrors(fmt.Errorf("%v (%s)", err, code), t.Errors())
 		a.journal("conversation %s: resume turn failed (%s, conversation %s), %d message(s) requeued: %v",
 			l.key, code, resumed, len(batch), err)
+		a.TurnFailed(l.key, false, err.Error())
 		return turnFailed
 	}
 	a.noteModel(c, text)
 	a.journal("conversation %s: resume turn completed (%s, conversation %s, %s)", l.key, code, resumed, summary(text, "no text"))
+	a.TurnSucceeded(l.key)
 	return turnEntered
 }
 

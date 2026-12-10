@@ -1,0 +1,91 @@
+package connector
+
+// What Agora hears of the turns that fail: the cause of a spawn whose first
+// turn fails, and, once per series, that a session can no longer be woken.
+
+import (
+	"fmt"
+	"sync"
+	"time"
+
+	"agora/connector/internal/contract"
+	"agora/connector/internal/pyjson"
+)
+
+const (
+	// wakeFailures: a wake-up may fail once or twice and then pass; a missing
+	// sign-in is said at once.
+	wakeFailures = 3
+	// turnReportRetry: between two attempts of a report Agora did not take.
+	turnReportRetry = time.Minute
+)
+
+// turnTroubles: the failures in a row of each session. Its lock is taken under
+// no other.
+type turnTroubles struct {
+	mu        sync.Mutex
+	bySession map[string]*turnTrouble
+}
+
+type turnTrouble struct {
+	failures int
+	reported bool
+	triedAt  time.Time
+}
+
+// due: records how a turn ended; true when Agora must hear of it now.
+func (t *turnTroubles) due(id string, r contract.TurnResult, now time.Time) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if r.Cause == "" {
+		delete(t.bySession, id)
+		return false
+	}
+	x := t.bySession[id]
+	if x == nil {
+		if t.bySession == nil {
+			t.bySession = map[string]*turnTrouble{}
+		}
+		x = &turnTrouble{}
+		t.bySession[id] = x
+	}
+	x.failures++
+	if x.reported || now.Sub(x.triedAt) < turnReportRetry {
+		return false
+	}
+	if !r.First && x.failures < wakeFailures && !contract.SignInNeeded(r.Cause) {
+		return false
+	}
+	x.reported, x.triedAt = true, now
+	return true
+}
+
+// unsent: the report did not reach Agora, the next failure tries again.
+func (t *turnTroubles) unsent(id string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if x := t.bySession[id]; x != nil {
+		x.reported = false
+	}
+}
+
+// NoteTurn: contract.ReportsTurns, for the tool `tool`.
+func (c *Connector) NoteTurn(tool string, r contract.TurnResult) {
+	id := tool + "|" + r.Key
+	if !c.turns.due(id, r, time.Now()) {
+		return
+	}
+	send := func() {
+		body := pyjson.O("session_key", r.Key, "cause", contract.PublicCause(r.Cause),
+			"sign_in", contract.SignInNeeded(r.Cause), "first_turn", r.First)
+		if _, err := c.Call("POST", "/api/v3/connector/turn-failures", body, 5*time.Second, 0); err != nil {
+			c.turns.unsent(id)
+			c.Journal(fmt.Sprintf("%s: failed turn not reported to Agora (%v)", tool, err))
+		}
+	}
+	if r.First {
+		send()
+		return
+	}
+	go send()
+}

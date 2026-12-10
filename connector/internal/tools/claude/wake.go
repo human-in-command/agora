@@ -177,6 +177,7 @@ func (c *Claude) drive(l *claudeDelivery) {
 		c.lmu.Lock()
 		r.succeed()
 		c.lmu.Unlock()
+		c.TurnSucceeded(l.key)
 		return
 	}
 	c.lmu.Lock()
@@ -201,6 +202,7 @@ func (c *Claude) drive(l *claudeDelivery) {
 		// A removed worktree — without this check, the failure read "fork/exec
 		// …systemd-run: no such file or directory".
 		c.noteWake(r, "working directory for conversation not found: "+folder)
+		c.TurnFailed(l.key, false, "working directory of the conversation not found")
 		return
 	}
 	// (C): Claude is logged out on the machine — any wake-up would hit the login
@@ -210,6 +212,7 @@ func (c *Claude) drive(l *claudeDelivery) {
 	if reason := c.logout(); reason != "" {
 		if !c.probeAnyway(time.Now()) {
 			c.holdForLogout(r, reason, time.Now())
+			c.TurnFailed(l.key, false, reason)
 			return
 		}
 		c.journal("conversation %s: %s, trial wake-up", l.key, reason)
@@ -249,6 +252,7 @@ func (c *Claude) drive(l *claudeDelivery) {
 		c.lmu.Unlock()
 		c.turnEnd(r) // the messages go back to waiting
 		c.noteWake(r, fmt.Sprintf("claude --resume failed (%v)", err))
+		c.TurnFailed(l.key, false, fmt.Sprintf("claude --resume failed (%v)", err))
 		c.journal("conversation %s: claude --resume failed (%v)", l.key, err)
 		return
 	}
@@ -337,6 +341,14 @@ func (c *Claude) turnEnd(r *launchedConversation) {
 	if !ok {
 		c.journal("resume turn %s for conversation %s failed: messages requeued, retrying in %s",
 			output, r.Key, failurePause)
+		switch {
+		case login:
+			c.TurnFailed(r.Key, false, LoggedOutReason+errs)
+		case output != "" && !OutOfCreditSign(errs):
+			c.TurnFailed(r.Key, false, "claude --resume -p turn failed"+errs)
+		}
+	} else {
+		c.TurnSucceeded(r.Key)
 	}
 }
 

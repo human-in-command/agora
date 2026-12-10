@@ -614,6 +614,9 @@ func normalizeInvitedEvent(d map[string]any, content, causedBy string) {
 	if byStr, _ := d["by"].(string); byStr == "handoff" && !nonEmptyString(d, "par") {
 		d["par"] = "relais"
 	}
+	if par, _ := d["par"].(string); par == "wake_failed" {
+		return
+	}
 	if par, _ := d["par"].(string); par == "credit_epuise" {
 		copyAliasString(d, "fenetre", "window")
 		if _, ok := d["utilisation"]; !ok {
@@ -1138,6 +1141,8 @@ func hasRequiredEventFields(ev string, d map[string]any) bool {
 		switch d["par"] {
 		case "credit_epuise":
 			return nonEmptyString(d, "session") && (nonEmptyString(d, "provider_libelle") || nonEmptyString(d, "provider"))
+		case "wake_failed":
+			return nonEmptyString(d, "session") && nonEmptyString(d, "reason")
 		case "relais":
 			return nonEmptyString(d, "releve") && nonEmptyString(d, "ancienne")
 		default:

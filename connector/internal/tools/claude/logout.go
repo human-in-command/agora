@@ -177,9 +177,21 @@ func (c *Claude) wakeBlockedOnLogin(r *launchedConversation, detail string) {
 	c.noteFailedLogin()
 	reason := LoggedOutReason + " (" + detail + ")"
 	c.holdForLogout(r, reason, time.Now())
+	c.TurnFailed(r.Key, false, reason)
 	c.lmu.Lock()
 	r.nextTry = time.Now().Add(failurePause)
 	c.lmu.Unlock()
 	c.journal("conversation %s: wake-up blocked on login (%s); messages requeued until connection returns",
 		r.Key, detail)
+}
+
+// watchFirstLogin: the first turn of a spawn stops on the login — the machine
+// is noted as logged out, and Agora hears that the spawn failed.
+func (c *Claude) watchFirstLogin(key, job string, since time.Time) {
+	detail := c.jobBlockedOnLogin(job, since)
+	if detail == "" {
+		return
+	}
+	c.noteFailedLogin()
+	c.TurnFailed(key, true, LoggedOutReason+" ("+detail+")")
 }

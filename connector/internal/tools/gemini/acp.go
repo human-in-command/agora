@@ -1316,6 +1316,7 @@ func (a *Agent) followFirstACPTurn(c *conversation, bin, prompt string, args []s
 			return
 		}
 		a.journal("spawn %s: failed to start first acp turn: %v", c.Job, err)
+		a.TurnFailed(c.Key, true, err.Error())
 		return
 	}
 	// As soon as `session/new` succeeds, `c.Conversation` is attached: lifting
@@ -1342,6 +1343,7 @@ func (a *Agent) followFirstACPTurn(c *conversation, bin, prompt string, args []s
 		m.Close()
 		a.forgetACPEngine(c, m)
 		a.journal("spawn %s: failed to send first acp prompt (conversation %s): %v", c.Job, sessionID, err)
+		a.TurnFailed(c.Key, true, err.Error())
 		return
 	}
 	resp := <-ch
@@ -1358,6 +1360,9 @@ func (a *Agent) followFirstACPTurn(c *conversation, bin, prompt string, args []s
 			a.forgetACPEngineIfDead(c, m)
 		}
 		a.journal("spawn %s: first acp turn failed (conversation %s): %v", c.Job, sessionID, resp.Err)
+		if !evicted {
+			a.TurnFailed(c.Key, true, resp.Err.Error())
+		}
 		return
 	}
 	a.noteACPTokens(c, resp.Usage)
@@ -1387,6 +1392,7 @@ func (l *agentDelivery) acpTurn(c *conversation, bin, folder, role, text string,
 			return turnAbandon
 		}
 		a.journal("conversation %s: acp resume failed (%v)", l.key, err)
+		a.TurnFailed(l.key, false, err.Error())
 		return turnFailed
 	}
 
@@ -1406,6 +1412,7 @@ func (l *agentDelivery) acpTurn(c *conversation, bin, folder, role, text string,
 		m.Close()
 		a.forgetACPEngine(c, m)
 		a.journal("conversation %s: acp prompt send failed (%v), %d message(s) requeued", l.key, err, len(ids))
+		a.TurnFailed(l.key, false, err.Error())
 		return turnFailed
 	}
 	a.journal("conversation %s: acp turn started (conversation %s)", l.key, sessionID)
@@ -1451,7 +1458,9 @@ func (l *agentDelivery) acpTurn(c *conversation, bin, folder, role, text string,
 				l.releaseInFlight(batch)
 				return
 			}
-			if OutOfCreditSign(resp.Err.Error()) {
+			if !OutOfCreditSign(resp.Err.Error()) {
+				a.TurnFailed(l.key, false, resp.Err.Error())
+			} else {
 				a.mu.Lock()
 				cb := a.onPlan
 				a.mu.Unlock()
@@ -1469,6 +1478,7 @@ func (l *agentDelivery) acpTurn(c *conversation, bin, folder, role, text string,
 			return
 		}
 		confirm()
+		a.TurnSucceeded(l.key)
 		l.releaseInFlight(batch)
 		a.noteACPTokens(c, resp.Usage)
 		a.noteModel(c)
@@ -1622,6 +1632,9 @@ func (a *Agent) adoptACPRelay(c *conversation) {
 					a.forgetACPEngineIfDead(c, cli)
 				}
 				a.journal("conversation %s: readopted acp turn failed: %v", c.Key, resp.Err)
+				if first || !OutOfCreditSign(resp.Err.Error()) {
+					a.TurnFailed(c.Key, first, resp.Err.Error())
+				}
 			}
 			a.mu.Lock()
 			stillActive := c.inACPTurn

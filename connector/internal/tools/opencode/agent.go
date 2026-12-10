@@ -55,6 +55,8 @@ type conversation struct {
 
 // Agent: the adapter.
 type Agent struct {
+	contract.TurnReporter
+
 	machine contract.Machine
 	conf    *pyjson.Object
 	goos    string
@@ -555,6 +557,7 @@ func (a *Agent) renderFirstTurn(c *conversation, output string, errTurn error, e
 	if err := r.Err(); err != nil {
 		a.reportRateLimit(r)
 		err = withErrors(fmt.Errorf("%v (%s)", err, code), errs)
+		a.TurnFailed(c.Key, true, err.Error())
 		if a.conversationOf(c) != "" {
 			a.journal("spawn %s: first turn failed, conversation resumable: %v", c.Job, err)
 		} else {
@@ -860,6 +863,7 @@ func (l *agentDelivery) turn(batch []entry) int {
 	resumed := a.conversationOf(c)
 	if resumed == "" {
 		a.journal("conversation %s: cannot resume, no OpenCode session attached", l.key)
+		a.TurnFailed(l.key, false, "cannot resume, no OpenCode session attached")
 		return turnFailed
 	}
 	a.mu.Lock()
@@ -871,15 +875,18 @@ func (l *agentDelivery) turn(batch []entry) int {
 	bin := a.binary("")
 	if bin == "" {
 		a.journal("conversation %s: opencode not found, delivery deferred", l.key)
+		a.TurnFailed(l.key, false, "opencode not found, delivery deferred")
 		return turnFailed
 	}
 	mainTree, _, err := a.chosenRepo(folder)
 	if err != nil {
 		a.journal("conversation %s : %v", l.key, err)
+		a.TurnFailed(l.key, false, err.Error())
 		return turnFailed
 	}
 	if err := a.approved(mainTree); err != nil {
 		a.journal("conversation %s: resume deferred, %v", l.key, err)
+		a.TurnFailed(l.key, false, err.Error())
 		return turnFailed
 	}
 	name := id.Code
@@ -894,11 +901,13 @@ func (l *agentDelivery) turn(batch []entry) int {
 		Resumption: resumed, Args: a.confArgs(), Model: id.Model, Variant: id.Variant})
 	if err != nil {
 		a.journal("conversation %s : %v", l.key, err)
+		a.TurnFailed(l.key, false, err.Error())
 		return turnFailed
 	}
 	t, detached, err := a.launchProcess(argv, folder, a.turnEnv(a.confEnv(), role, identity(&id)), turnUnitName(c))
 	if err != nil {
 		a.journal("conversation %s: resume failed (%v)", l.key, err)
+		a.TurnFailed(l.key, false, err.Error())
 		return turnFailed
 	}
 	a.mu.Lock()
@@ -938,9 +947,13 @@ func (l *agentDelivery) turn(batch []entry) int {
 		err = withErrors(fmt.Errorf("%v (%s)", err, code), t.Errors())
 		a.journal("conversation %s: resume turn failed (%s, session %s), %d message(s) requeued: %v",
 			l.key, code, resumed, len(batch), err)
+		if !r.RateLimited() {
+			a.TurnFailed(l.key, false, err.Error())
+		}
 		return turnFailed
 	}
 	a.journal("conversation %s: resume turn completed (%s, session %s, %s)", l.key, code, resumed, summary(r.Text, "no text"))
+	a.TurnSucceeded(l.key)
 	return turnEntered
 }
 

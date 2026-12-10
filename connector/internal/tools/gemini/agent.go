@@ -94,6 +94,8 @@ type conversation struct {
 
 // Agent: the adapter.
 type Agent struct {
+	contract.TurnReporter
+
 	machine contract.Machine
 	conf    *pyjson.Object
 	goos    string
@@ -1110,6 +1112,7 @@ func (l *agentDelivery) turn(batch []entry) int {
 	resumed := a.conversationOf(c)
 	if resumed == "" {
 		a.journal("conversation %s: cannot resume, no agy conversation attached", l.key)
+		a.TurnFailed(l.key, false, "cannot resume, no agy conversation attached")
 		return turnFailed
 	}
 	a.mu.Lock()
@@ -1121,6 +1124,7 @@ func (l *agentDelivery) turn(batch []entry) int {
 	bin := a.binary("")
 	if bin == "" {
 		a.journal("conversation %s: agy not found, delivery deferred", l.key)
+		a.TurnFailed(l.key, false, "agy not found, delivery deferred")
 		return turnFailed
 	}
 	mainTree, _, err := a.chosenRepo(folder)
@@ -1128,17 +1132,21 @@ func (l *agentDelivery) turn(batch []entry) int {
 		if finalRefusal(err) {
 			// guard rail — said once, not on every attempt.
 			a.noteBlockage(c, err)
+			a.TurnFailed(l.key, false, err.Error())
 			return turnFailed
 		}
 		a.journal("conversation %s : %v", l.key, err)
+		a.TurnFailed(l.key, false, err.Error())
 		return turnFailed
 	}
 	if err := a.approved(mainTree); err != nil {
 		if finalRefusal(err) {
 			a.noteBlockage(c, err)
+			a.TurnFailed(l.key, false, err.Error())
 			return turnFailed
 		}
 		a.journal("conversation %s: resume deferred, %v", l.key, err)
+		a.TurnFailed(l.key, false, err.Error())
 		return turnFailed
 	}
 	a.clearBlockage(c)
@@ -1159,6 +1167,7 @@ func (l *agentDelivery) turn(batch []entry) int {
 	promptText := strings.Join(parts, "\n\n")
 	if _, err := ACPCommand(bin, a.confArgs()); err != nil {
 		a.journal("conversation %s : %v", l.key, err)
+		a.TurnFailed(l.key, false, err.Error())
 		return turnFailed
 	}
 	return l.acpTurn(c, bin, folder, role, promptText, ids, batch)

@@ -72,6 +72,8 @@ var (
 
 // Claude: the adapter.
 type Claude struct {
+	contract.TurnReporter
+
 	machine contract.Machine
 	// gitRoot: the git root of a directory ("": none); nil: machine.GitRoot.
 	// Replaceable by tests.
