@@ -3559,7 +3559,9 @@ func (rt *Router) handleUISetToolAccountManualOnly(w http.ResponseWriter, r *htt
 // provider. Suspension holds per provider (installations are linked to their provider's
 // account without an account key), so the choice is written on every account of the
 // owner for that provider. A suspended provider is never chosen, neither by arbitration
-// nor by an explicit tool or model; running sessions are left untouched. No end date.
+// nor by an explicit tool or model, and its open sessions move elsewhere as messages
+// reach them. Suspending again a provider already suspended changes nothing: a
+// suspension made before sessions were switched keeps leaving them alone. No end date.
 func (rt *Router) handleUISetToolAccountSuspended(w http.ResponseWriter, r *http.Request) {
 	actor, err := rt.requireUIOperator(r)
 	if err != nil {
@@ -3604,18 +3606,54 @@ func (rt *Router) handleUISetToolAccountSuspended(w http.ResponseWriter, r *http
 		by = "operator"
 	}
 	_, err = rt.deps.DB.Exec(r.Context(), `
-		INSERT INTO tool_account_choices (tool_account_id, kind, state, decided_at, decided_by)
-		SELECT ta.id, 'suspended', $3, $4, $5
+		INSERT INTO tool_account_choices (tool_account_id, kind, state, decided_at, decided_by, switches_sessions)
+		SELECT ta.id, 'suspended', $3::text, $4, $5,
+		       $3::text = 'confirmed' AND NOT EXISTS (
+		           SELECT 1
+		           FROM tool_account_choices old
+		           JOIN tool_accounts oa ON oa.id = old.tool_account_id
+		           WHERE oa.owner_user_id = $1 AND lower(oa.provider) = lower($2)
+		             AND old.kind = 'suspended' AND old.state = 'confirmed'
+		             AND NOT old.switches_sessions
+		       )
 		FROM tool_accounts ta
 		WHERE ta.owner_user_id = $1 AND lower(ta.provider) = lower($2)
 		ON CONFLICT (tool_account_id, kind)
-		DO UPDATE SET state = EXCLUDED.state, decided_at = EXCLUDED.decided_at, decided_by = EXCLUDED.decided_by
+		DO UPDATE SET state = EXCLUDED.state, decided_at = EXCLUDED.decided_at, decided_by = EXCLUDED.decided_by,
+		              switches_sessions = EXCLUDED.switches_sessions
+		WHERE tool_account_choices.state <> EXCLUDED.state
 	`, actor.UserID, provider, state, rt.deps.Clock.Now().UTC(), by)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("set provider suspended: %w", err))
 		return
 	}
+	rt.wakeOwnerDeliveries(r.Context(), actor.UserID)
 	WriteJSON(w, http.StatusOK, map[string]any{"account_id": accountID, "provider": provider, "suspended": *body.Suspended})
+}
+
+// wakeOwnerDeliveries makes the owner's machines read their deliveries again, so that
+// messages held for a suspended subscription go out as soon as it is resumed.
+func (rt *Router) wakeOwnerDeliveries(ctx context.Context, ownerUserID int64) {
+	if rt.deps.EventBus == nil {
+		return
+	}
+	rows, err := rt.deps.DB.Query(ctx, `SELECT id FROM machines WHERE owner_user_id = $1 AND retired_at IS NULL`, ownerUserID)
+	if err != nil {
+		return
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
+		return
+	}
+	for _, id := range ids {
+		ch := fmt.Sprintf("machine_%d", id)
+		_ = rt.deps.EventBus.Publish(ctx, ch, ports.Event{
+			Channel:    ch,
+			Type:       "delivery.resumed",
+			Payload:    json.RawMessage(`{}`),
+			OccurredAt: rt.deps.Clock.Now().UTC(),
+		})
+	}
 }
 
 // --- 4. Permissions & Reconnects (UI side) ---

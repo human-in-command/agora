@@ -73,6 +73,7 @@ type failoverStubWorkerRepo struct {
 	choices       map[int64][]domain.InventoryChoice
 	overrides     []domain.UserLevelOverride
 	creditSess    map[int64][]ports.WorkerCreditSession
+	held          map[int64]ports.WorkerHeldMessages
 	threadless    []ports.WorkerThreadlessSession
 	warnedAt      map[int64]*time.Time
 
@@ -106,6 +107,9 @@ func (r *failoverStubWorkerRepo) ListInventoryChoicesByMachine(_ context.Context
 }
 func (r *failoverStubWorkerRepo) ListUserLevelOverrides(context.Context, int64) ([]domain.UserLevelOverride, error) {
 	return r.overrides, nil
+}
+func (r *failoverStubWorkerRepo) ListHeldMessages(context.Context, int64, time.Time) (map[int64]ports.WorkerHeldMessages, error) {
+	return r.held, nil
 }
 func (r *failoverStubWorkerRepo) ListOpenCreditSessions(_ context.Context, ownerID int64) ([]ports.WorkerCreditSession, error) {
 	return r.creditSess[ownerID], nil
@@ -587,5 +591,63 @@ func TestCreditFailoverRescueInstructionAndReasoningFilter(t *testing.T) {
 		if !strings.Contains(instr, want) {
 			t.Errorf("rescue instruction missing %q\nfull instruction:\n%s", want, instr)
 		}
+	}
+}
+
+// A suspension switches a session when a message reaches it, whatever the quota
+// setting; one made before that rule switches nothing.
+func TestSuspendedSubscriptionSwitchesSessions(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 12, 7, 15, 0, 0, 0, time.UTC)
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	suspendedAt, before := now.Add(-3*time.Hour), now.Add(-4*time.Hour)
+
+	for _, tc := range []struct {
+		name       string
+		mutate     func(*failoverStubWorkerRepo)
+		wantSwitch bool
+		wantAlerts int
+	}{
+		{"message held", func(*failoverStubWorkerRepo) {}, true, 0},
+		{"lineage already switched", func(r *failoverStubWorkerRepo) { r.creditSess[1][0].CreditSwitchedLineage = true }, true, 0},
+		{"suspended before the rule", func(r *failoverStubWorkerRepo) { r.accounts[1][0].SwitchesSessionsSince = nil }, false, 0},
+		{"resumed", func(r *failoverStubWorkerRepo) {
+			r.accounts[1][0].Suspended, r.accounts[1][0].SwitchesSessionsSince = false, nil
+		}, false, 0},
+		{"nothing received", func(r *failoverStubWorkerRepo) { r.held = nil }, false, 0},
+		{"message older than the suspension", func(r *failoverStubWorkerRepo) { r.held[100] = ports.WorkerHeldMessages{Since: before} }, false, 0},
+		{"nowhere to go", func(r *failoverStubWorkerRepo) {
+			full := 100.0
+			r.quotas[1][1].Utilization = &full
+		}, false, 1},
+		{"no measure at all", func(r *failoverStubWorkerRepo) { r.quotas[1] = nil }, false, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo, eph := failoverScenario(now)
+			repo.autoSwitch[1] = false
+			repo.accounts[1][0].Suspended = true
+			repo.accounts[1][0].SwitchesSessionsSince = &suspendedAt
+			used, heldSince := 10.0, now.Add(-2*time.Hour)
+			repo.quotas[1][0].Utilization = &used
+			repo.held = map[int64]ports.WorkerHeldMessages{100: {Since: heldSince, ThreadIDs: []int64{42}}}
+			tc.mutate(repo)
+			svc := NewWorkerService(failoverStubTx{}, repo, nil, eph, &failoverStubClock{now: now}, logger, DefaultWorkerConfig())
+			if _, err := svc.RunCreditFailoverTick(ctx); err != nil {
+				t.Fatalf("RunCreditFailoverTick: %v", err)
+			}
+			if got := len(repo.actions) == 1 && len(repo.handoffs) == 1; got != tc.wantSwitch {
+				t.Errorf("switched = %v (%d actions), want %v", got, len(repo.actions), tc.wantSwitch)
+			}
+			if tc.wantSwitch {
+				return
+			}
+			// The thread says it once.
+			if _, err := svc.RunCreditFailoverTick(ctx); err != nil {
+				t.Fatalf("second RunCreditFailoverTick: %v", err)
+			}
+			if repo.sysMsgs != tc.wantAlerts {
+				t.Errorf("alerts = %d, want %d", repo.sysMsgs, tc.wantAlerts)
+			}
+		})
 	}
 }

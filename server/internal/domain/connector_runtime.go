@@ -161,6 +161,7 @@ type DeliverySessionState struct {
 	WakeMode        string
 	Deliverer       string
 	HeldAt          *time.Time // delivery stopped: the session is being switched to another subscription
+	Suspended       bool       // delivery stopped: the session draws on a suspended subscription
 	EndedAt         *time.Time
 	InboxMsgCursor  int64
 	InboxBCCursor   int64

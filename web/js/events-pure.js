@@ -317,6 +317,10 @@ function groupRendering(members) {
       // Alert in the thread of a session blocked on exhausted credit.
       if (d.par === 'credit_epuise') {
         const who = sessionName(d.session);
+        if (d.suspended) {
+          return { famille: 'echec', ton: 'warn', qui: who,
+            texte: tp('ev.waits_suspended', { qui: who, fournisseur: creditProvider(d) }) };
+        }
         const u = Math.round(Number(d.utilisation) || 100);
         const resumption = creditResumption(d);
         const next = d.outil_cible ? tp('ev.auto_switch_to', { outil: d.outil_cible }) : tp('ev.waiting_resume');
@@ -817,6 +821,11 @@ export function classifyEvent(m, docState = null) {
   }
   if (m.event === 'invited' && d.par === 'credit_epuise') {
     const who = sessionName(d.session);
+    if (d.suspended) {
+      return { niveau: 'alerte', qui: who,
+        action: tp('ev.action_waits_suspended', { fournisseur: creditProvider(d) }),
+        sousTitre: tp('ev.suspended_resume_hint') };
+    }
     const u = Math.round(Number(d.utilisation) || 100);
     const resumption = creditResumption(d);
     const next = d.outil_cible ? tp('ev.switch_to', { outil: d.outil_cible }) : tp('ev.waiting_resume');
