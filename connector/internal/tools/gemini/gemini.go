@@ -111,14 +111,6 @@ func versionOf(binary string) string {
 	return ""
 }
 
-// search: `nom` in the PATH, "" otherwise.
-func search(name string) string {
-	p, err := exec.LookPath(name)
-	if err != nil {
-		return ""
-	}
-	return p
-}
 
 // summary: a short line, for a log or an action detail.
 func summary(s, fallback string) string {

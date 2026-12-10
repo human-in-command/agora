@@ -19,7 +19,6 @@ package providers
 import (
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -69,7 +68,7 @@ func (*Google) AllMeans() map[string]contract.Means {
 func (g *Google) folder() string { return filepath.Join(g.home, ".gemini", "antigravity-cli") }
 
 // binary: the section's `binaire`, otherwise `~/.local/bin/agy`, otherwise
-// the PATH.
+// the PATH or the known locations.
 func (g *Google) binary() string {
 	if v := g.conf.Get("binaire"); pyjson.Truthy(v) {
 		if p := machine.Expand(pyjson.Str(v)); machine.IsRegularFile(p) {
@@ -80,10 +79,7 @@ func (g *Google) binary() string {
 	if p := filepath.Join(g.home, ".local", "bin", "agy"); machine.IsRegularFile(p) {
 		return p
 	}
-	if p, err := exec.LookPath("agy"); err == nil {
-		return p
-	}
-	return ""
+	return machine.FindExecutable("agy")
 }
 
 // installation: the installation identifier of agy ("": unreadable).

@@ -201,7 +201,7 @@ func New(m contract.Machine, conf *pyjson.Object, journal func(string)) *Agent {
 		readModels: readCLIModels}
 	a.candidates = func() []string {
 		c := agentCandidates(a.goos, a.home)
-		if p := search("agy"); p != "" && a.goos != "windows" {
+		if p := machine.FindExecutable("agy"); p != "" && a.goos != "windows" {
 			c = append(c, p)
 		}
 		return c

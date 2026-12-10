@@ -42,7 +42,6 @@ package cursor
 import (
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -250,13 +249,4 @@ func versionOf(binary string, args ...string) string {
 		return l[0]
 	}
 	return ""
-}
-
-// search: `nom` in the PATH, "" otherwise.
-func search(name string) string {
-	p, err := exec.LookPath(name)
-	if err != nil {
-		return ""
-	}
-	return p
 }

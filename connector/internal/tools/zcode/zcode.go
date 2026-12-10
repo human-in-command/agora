@@ -18,7 +18,6 @@ package zcode
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -225,7 +224,7 @@ func (z *ZCode) Detail(id string, ctx any) string {
 
 // -- detection ---------------------------------------------------------------------
 
-// Binary: the configuration, otherwise `zcode` in the PATH, otherwise the ZCode app
+// Binary: the configuration, otherwise `zcode` in the PATH or at the known locations, otherwise the ZCode app
 // at its known locations (on Windows, the desktop installation puts no CLI in the
 // PATH — the CLI lives in the app, the connector starts it directly).
 func (z *ZCode) Binary() string {
@@ -236,8 +235,7 @@ func (z *ZCode) Binary() string {
 		}
 		return ""
 	}
-	p, err := exec.LookPath("zcode")
-	if err == nil {
+	if p := machine.FindExecutable("zcode"); p != "" {
 		return p
 	}
 	return firstPresent(appCandidates(z.machine.Name(), os.Getenv("LOCALAPPDATA")))

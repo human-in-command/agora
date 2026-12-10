@@ -22,7 +22,6 @@ package opencode
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -155,13 +154,4 @@ func versionOf(binary string) string {
 		return l[0]
 	}
 	return ""
-}
-
-// search: `name` in the PATH, "" otherwise.
-func search(name string) string {
-	p, err := exec.LookPath(name)
-	if err != nil {
-		return ""
-	}
-	return p
 }

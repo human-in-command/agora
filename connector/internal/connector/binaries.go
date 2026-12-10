@@ -13,12 +13,10 @@ package connector
 
 import (
 	"fmt"
-	"os"
 	"path"
 	"path/filepath"
 	"runtime"
 	"sort"
-	"strconv"
 	"strings"
 
 	"agora/connector/internal/contract"
@@ -43,18 +41,6 @@ func Executables(tools []contract.Tool) []ExecutableTool {
 	return out
 }
 
-// On Windows, os.Stat sets no execution bit — each startup said the
-// configured binary "disparu" and "found it again" at the same path. A
-// regular file is enough there.
-func executableFor(mode os.FileMode, goos string) bool {
-	return mode.IsRegular() && (goos == "windows" || mode&0o111 != 0)
-}
-
-func isExecutable(p, goos string) bool {
-	st, err := os.Stat(p)
-	return err == nil && executableFor(st.Mode(), goos)
-}
-
 // samePath: two spellings of a same path (filepath.Clean; on Windows,
 // case-insensitive and `/` like `\`).
 func samePath(a, b, goos string) bool {
@@ -66,57 +52,6 @@ func samePath(a, b, goos string) bool {
 		return strings.EqualFold(n(a), n(b))
 	}
 	return filepath.Clean(a) == filepath.Clean(b)
-}
-
-// nodeVersion: `v22.14.0` → [22 14 0] (unreadable: empty).
-func nodeVersion(name string) []int {
-	var out []int
-	for _, x := range strings.Split(strings.TrimPrefix(name, "v"), ".") {
-		n, err := strconv.Atoi(x)
-		if err != nil {
-			return nil
-		}
-		out = append(out, n)
-	}
-	return out
-}
-
-func newer(a, b []int) bool {
-	for i := 0; i < len(a) && i < len(b); i++ {
-		if a[i] != b[i] {
-			return a[i] > b[i]
-		}
-	}
-	return len(a) > len(b)
-}
-
-// KnownPaths: where a tool gets installed outside the service's PATH, in
-// order of preference (nvm: the most recent node version first).
-func KnownPaths(home, exe string) []string {
-	out := []string{
-		filepath.Join(home, ".local", "bin", exe),
-		filepath.Join(home, ".claude", "local", exe),
-	}
-	nvm, _ := filepath.Glob(filepath.Join(home, ".nvm", "versions", "node", "*", "bin", exe))
-	sort.SliceStable(nvm, func(i, j int) bool {
-		vi := nodeVersion(filepath.Base(filepath.Dir(filepath.Dir(nvm[i]))))
-		vj := nodeVersion(filepath.Base(filepath.Dir(filepath.Dir(nvm[j]))))
-		return newer(vi, vj)
-	})
-	out = append(out, nvm...)
-	for _, d := range []string{".npm-global/bin", ".bun/bin", ".volta/bin", ".yarn/bin"} {
-		out = append(out, filepath.Join(home, d, exe))
-	}
-	return append(out, "/usr/local/bin/"+exe, "/opt/homebrew/bin/"+exe)
-}
-
-func findKnown(home, exe, goos string) string {
-	for _, p := range KnownPaths(home, exe) {
-		if isExecutable(p, goos) {
-			return p
-		}
-	}
-	return ""
 }
 
 func toolSection(conf *pyjson.Object, tool string, create bool) *pyjson.Object {
@@ -161,7 +96,7 @@ func SetBinaries(conf *pyjson.Object, paths map[string]string) bool {
 		if p == "" || !filepath.IsAbs(p) {
 			continue
 		}
-		if c := ConfiguredBinary(conf, n); c != "" && (samePath(c, p, runtime.GOOS) || isExecutable(machine.Expand(c), runtime.GOOS)) {
+		if c := ConfiguredBinary(conf, n); c != "" && (samePath(c, p, runtime.GOOS) || machine.IsExecutable(machine.Expand(c), runtime.GOOS)) {
 			continue
 		}
 		toolSection(conf, n, true).Set("binaire", p)
@@ -183,10 +118,10 @@ func reparerBinaires(conf *pyjson.Object, tools []ExecutableTool, home string, p
 	for _, o := range tools {
 		configured := ConfiguredBinary(conf, o.Tool)
 		if configured != "" {
-			if isExecutable(machine.Expand(configured), goos) || samePath(path(o.Executable), machine.Expand(configured), goos) {
+			if machine.IsExecutable(machine.Expand(configured), goos) || samePath(path(o.Executable), machine.Expand(configured), goos) {
 				continue // present, or the PATH finds it where it is configured
 			}
-			if p := findKnown(home, o.Executable, goos); p != "" {
+			if p := machine.KnownExecutable(home, o.Executable, goos); p != "" {
 				toolSection(conf, o.Tool, true).Set("binaire", p)
 				change = true
 				lines = append(lines, fmt.Sprintf("%s: configured binary %s missing, found at %s (config.json updated)", o.Tool, configured, p))
@@ -202,7 +137,7 @@ func reparerBinaires(conf *pyjson.Object, tools []ExecutableTool, home string, p
 		if path(o.Executable) != "" {
 			continue
 		}
-		if p := findKnown(home, o.Executable, goos); p != "" {
+		if p := machine.KnownExecutable(home, o.Executable, goos); p != "" {
 			toolSection(conf, o.Tool, true).Set("binaire", p)
 			change = true
 			lines = append(lines, fmt.Sprintf("%s: outside service PATH, found at %s (written to config.json, tools.%s.binary)", o.Tool, p, o.Tool))

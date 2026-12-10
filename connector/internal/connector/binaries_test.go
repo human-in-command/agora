@@ -26,21 +26,8 @@ func TestRepairBinaryNotFound(t *testing.T) {
 }
 
 // At each startup, "binaire configuré …\claude.exe disparu, retrouvé dans le
-// PATH en …\claude.exe", the same path. On Windows, os.Stat sets no
-// execution bit: a regular file is enough; and two spellings of a same path
-// (case, separators) are the same path.
-func TestExecutableBySystem(t *testing.T) {
-	if !executableFor(0o666, "windows") || !executableFor(0o444, "windows") {
-		t.Error("Windows : un fichier régulier est exécutable")
-	}
-	if executableFor(0o644, "linux") || executableFor(0o644, "darwin") || !executableFor(0o755, "linux") {
-		t.Error("Unix : bit d'exécution exigé")
-	}
-	if executableFor(os.ModeDir|0o777, "windows") || executableFor(os.ModeDir|0o755, "linux") {
-		t.Error("un dossier n'est jamais exécutable")
-	}
-}
-
+// PATH en …\claude.exe", the same path: two spellings of a same path (case,
+// separators) are the same path.
 func TestSamePath(t *testing.T) {
 	for _, c := range []struct {
 		a, b, goos string

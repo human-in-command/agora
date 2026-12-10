@@ -21,7 +21,6 @@ package vibe
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -199,13 +198,4 @@ func helpCapsOf(binary string) cliCaps {
 		return cliCaps{}
 	}
 	return parseHelpCaps(string(out))
-}
-
-// search: `name` in PATH, "" otherwise.
-func search(name string) string {
-	p, err := exec.LookPath(name)
-	if err != nil {
-		return ""
-	}
-	return p
 }
