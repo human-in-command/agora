@@ -11,13 +11,13 @@ import { WAVES, waveReach } from './network-waves-pure.js';
 
 const VERTEX = `
 attribute vec4 place;   // x, y, z of the foot, number of waves
-attribute vec2 state;    // strength, undulating (1) or still (0)
+attribute vec3 state;   // strength, undulating (1) or still (0), place in its beat
 uniform float uReach;
 varying vec2 vSpot;
-varying vec3 vWave;
+varying vec4 vWave;
 void main() {
   vSpot = position.xz * uReach;
-  vWave = vec3(place.w, state);
+  vWave = vec4(place.w, state);
   gl_Position = projectionMatrix * viewMatrix * vec4(place.xyz + vec3(vSpot.x, 0.0, vSpot.y), 1.0);
 }`;
 
@@ -25,7 +25,7 @@ const FRAGMENT = `
 uniform vec3 uColor;
 uniform float uTime, uSides, uStroke, uDashes, uShare, uFill, uInk;
 varying vec2 vSpot;
-varying vec3 vWave;
+varying vec4 vWave;
 const float TURN = 6.28318530718;
 void main() {
   float dist = length(vSpot);
@@ -36,14 +36,19 @@ void main() {
     float slice = TURN / uSides;
     r = dist * cos(mod(angle, slice) - slice * 0.5) / cos(slice * 0.5);   // corners on the circle
   }
-  // never thinner than a pixel, never thick enough to touch the next wave
-  float halfw = min(max(uStroke * 0.5, px * 0.6), STEP * 0.3);
-  float alpha = 0.0;
+  float stride = SPEED * BEAT;   // from one crest to the next
+  float crest = FOOT + stride * fract(uTime + vWave.w);
+  float alpha = 0.0, shine = 0.0;
   for (int i = 0; i < MAX_WAVES; i++) {
     float k = float(i);
     if (k > vWave.x - 0.5) break;
-    float swell = sin(uTime - k * LAG);
-    float radius = FIRST + STEP * k + SWAY * swell * vWave.z;
+    float radius = FIRST + STEP * k;
+    float past = crest - radius;
+    float swell = vWave.z * (past < 0.0
+      ? max(smoothstep(-RISE, 0.0, past), exp(-(past + stride) / FALL)) : exp(-past / FALL));
+    radius += PUSH * swell;
+    // never thinner than a pixel, never thick enough to touch the next wave
+    float halfw = min(max(uStroke * 0.5 * (1.0 + SWELL * swell), px * (0.6 + 0.4 * swell)), STEP * 0.3);
     float line = 1.0 - smoothstep(halfw - px * 0.5, halfw + px * 0.5, abs(r - radius));
     if (uDashes > 0.5) {
       float u = abs(fract(angle / TURN * uDashes + k * 0.5) - 0.5) * 2.0;
@@ -51,14 +56,22 @@ void main() {
       line *= 1.0 - smoothstep(uShare - blur, uShare + blur, u);
     }
     float fill = uFill * step(r, radius) * smoothstep(radius - STEP, radius, r);
-    alpha = max(alpha, max(line, fill) * mix(1.0, LOW + (1.0 - LOW) * (0.5 + 0.5 * swell), vWave.z));
+    float lit = max(line, fill) * mix(1.0, LOW + (1.0 - LOW) * swell, vWave.z);
+    if (lit > alpha) { alpha = lit; shine = line * swell; }
   }
+  // the light the crest leaves on the ground, from the foot to the last wave
+  float last = FIRST + STEP * (vWave.x - 1.0);
+  float behind = crest - r;
+  alpha = max(alpha, vWave.z * GLOW * max(exp(-(behind + stride) / TRAIL),
+    smoothstep(-px, px, behind) * exp(-max(behind, 0.0) / TRAIL))
+    * smoothstep(FOOT, FIRST, r) * (1.0 - smoothstep(last, last + STEP * 0.5, r)));
   alpha *= vWave.y;
   // The scene blends in linear light: without this, a half-strength line would look almost
   // full on a dark ground and almost gone on a light one.
   alpha = uInk > 0.5 ? 1.0 - pow(1.0 - alpha, 2.2) : pow(alpha, 2.2);
   if (alpha < 0.004) discard;
-  gl_FragColor = vec4(uColor, alpha);
+  // on a dark ground the crest goes past white: the bloom makes it glow
+  gl_FragColor = vec4(uColor * (uInk > 0.5 ? 1.0 : 1.0 + shine), alpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
@@ -76,7 +89,9 @@ export function createWaves(THREE, scene) {
       uSides: { value: 0 }, uStroke: { value: 1 }, uDashes: { value: 0 }, uShare: { value: 1 }, uFill: { value: 0 },
       uInk: { value: 0 } },
     defines: { MAX_WAVES: WAVES.max, FIRST: real(WAVES.first), STEP: real(WAVES.step),
-      SWAY: real(WAVES.sway), LAG: real(WAVES.lag), LOW: real(WAVES.low) },
+      LOW: real(WAVES.low), BEAT: real(WAVES.beat), FOOT: real(WAVES.foot), SPEED: real(WAVES.speed),
+      RISE: real(WAVES.rise), FALL: real(WAVES.fall), PUSH: real(WAVES.push), SWELL: real(WAVES.swell),
+      GLOW: real(WAVES.glow), TRAIL: real(WAVES.trail) },
     vertexShader: VERTEX, fragmentShader: FRAGMENT,
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
   });
@@ -92,7 +107,7 @@ export function createWaves(THREE, scene) {
       if (old) a.array.set(old.array);
       return a;
     };
-    place = attribute(place, 4); state = attribute(state, 2);
+    place = attribute(place, 4); state = attribute(state, 3);
     const geo = new THREE.InstancedBufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(
       new Float32Array([-1, 0, -1, -1, 0, 1, 1, 0, 1, 1, 0, -1]), 3));
@@ -116,11 +131,11 @@ export function createWaves(THREE, scene) {
 
   return {
     begin() { count = 0; },
-    add(x, z, waves, strength, undulates) {
+    add(x, z, waves, strength, undulates, phase) {
       if (!waves || strength <= 0) return;
       if (count >= room) grow(count + 1);
       place.array.set([x, WAVES.height, z, waves], count * 4);
-      state.array.set([strength, undulates ? 1 : 0], count * 2);
+      state.array.set([strength, undulates ? 1 : 0, phase], count * 3);
       count += 1;
     },
     end(t) {
@@ -129,7 +144,7 @@ export function createWaves(THREE, scene) {
       if (!count) return;
       const P = paletteScene();
       if (version !== P.version) dress(P);
-      mat.uniforms.uTime.value = (t / WAVES.beat) % (Math.PI * 2);
+      mat.uniforms.uTime.value = (t / WAVES.beat) % 1;
       place.needsUpdate = true; state.needsUpdate = true;
     },
   };
