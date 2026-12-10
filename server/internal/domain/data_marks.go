@@ -232,18 +232,24 @@ func declaredModels(capabilities []byte) []declaredModel {
 	}
 	out := make([]declaredModel, 0, len(doc.Models))
 	for _, raw := range doc.Models {
-		var obj struct {
-			ID    string `json:"id"`
-			Label string `json:"label"`
-		}
-		if json.Unmarshal(raw, &obj) != nil && json.Unmarshal(raw, &obj.ID) != nil {
-			continue
-		}
-		if id := strings.TrimSpace(obj.ID); id != "" {
-			out = append(out, declaredModel{id: id, label: obj.Label})
+		if m, ok := parseDeclaredModel(raw); ok {
+			out = append(out, m)
 		}
 	}
 	return out
+}
+
+// parseDeclaredModel reads one declared model: a bare name, or {"id", "label"}.
+func parseDeclaredModel(raw json.RawMessage) (declaredModel, bool) {
+	var obj struct {
+		ID    string `json:"id"`
+		Label string `json:"label"`
+	}
+	if json.Unmarshal(raw, &obj) != nil && json.Unmarshal(raw, &obj.ID) != nil {
+		return declaredModel{}, false
+	}
+	id := strings.TrimSpace(obj.ID)
+	return declaredModel{id: id, label: obj.Label}, id != ""
 }
 
 func (m declaredModel) notZDR() bool {
