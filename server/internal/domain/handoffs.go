@@ -273,18 +273,6 @@ func HandoffLineLateSuccessor(oldSession string) string {
 	return truncateRunes(start+handoffName(oldSession, budget)+end, HandoffBreadcrumbMax)
 }
 
-// HandoffLineFeedback builds the arrival line the successor is asked to post
-// in each shared thread so Agora detects its return.
-func HandoffLineFeedback(oldSession string) string {
-	start := "Successor of "
-	end := " ready: handoff received, taking over."
-	budget := HandoffBreadcrumbMax - utf8.RuneCountInString(start) - utf8.RuneCountInString(end)
-	if budget < 1 {
-		budget = 1
-	}
-	return truncateRunes(start+handoffName(oldSession, budget)+end, HandoffBreadcrumbMax)
-}
-
 // HandoffLineLaunched formats the predecessor's still-alive spawned sessions
 // for the successor's prompt header. Returns "" when none are active.
 func HandoffLineLaunched(launched []HandoffLaunchedSession) string {
@@ -943,7 +931,6 @@ func BuildSuccessorInstruction(in HandoffInstructionInput) string {
 		lines = append(lines, "Chosen for you at handoff: "+mention+".")
 	}
 
-	feedback := HandoffLineFeedback(in.OldSession)
 	var alone, shared []HandoffThreadInventory
 	for _, f := range threads {
 		if f.Alone {
@@ -956,33 +943,15 @@ func BuildSuccessorInstruction(in HandoffInstructionInput) string {
 		shared = threads
 		alone = nil
 	}
-	exampleThread := "<thread>"
+	// One thread only, the last active one: elsewhere the system line of the
+	// handoff already tells the other participants.
+	whereText := "the last active of your threads (agora threads)"
 	if len(shared) > 0 {
-		exampleThread = fmt.Sprintf("%d", shared[0].ID)
-	}
-	var whereText string
-	switch {
-	case len(threads) == 0:
-		whereText = "each of your threads (agora threads)"
-	case len(alone) > 0:
-		lim := len(shared)
-		if lim > HandoffThreadsMax {
-			lim = HandoffThreadsMax
-		}
-		ids := make([]string, 0, lim)
-		for _, f := range shared[:lim] {
-			ids = append(ids, fmt.Sprintf("#%d", f.ID))
-		}
-		whereText = "each of these threads (" + strings.Join(ids, ", ") + ")"
-	default:
-		whereText = "each of these threads"
+		whereText = fmt.Sprintf("#%d", shared[0].ID)
 	}
 	lines = append(lines,
 		"",
-		fmt.Sprintf("First, before anything else: post once in %s this line (agora write %s <<'EOF' … EOF):", whereText, exampleThread),
-		"",
-		feedback,
-		"",
+		fmt.Sprintf("First, before anything else: post one short sentence in %s, and only there, in the language of the thread: what you do next. Do not announce the handoff, a system line already does.", whereText),
 		"Agora waits for this message to know you are back.",
 	)
 	if len(alone) > 0 {
@@ -1001,7 +970,7 @@ func BuildSuccessorInstruction(in HandoffInstructionInput) string {
 		lines = append(lines,
 			"",
 			fmt.Sprintf(
-				"In threads where it was alone (%s%s), do not post this line: nobody would read it there. "+
+				"It was alone in some threads (%s%s). "+
 					"Close those that are no longer needed (agora close <thread> <conclusion>), keep those you still need.",
 				strings.Join(ids, ", "), suffix,
 			),

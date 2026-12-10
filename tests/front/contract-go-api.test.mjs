@@ -27,7 +27,7 @@ test('Go handoff invited event renders cleanly without undefined', () => {
   const r = eventRendering(m);
   assert.ok(r && r.texte, 'expected rendered text');
   assert.ok(!r.texte.includes('undefined'), `unexpected undefined in ${r.texte}`);
-  assert.ok(r.qui && r.qui.includes('new34'), `expected successor in qui, got ${r.qui}`);
+  assert.equal(r.qui, 'claude-code', 'an unnamed session goes by its agent, not its code');
 });
 
 test('threadLineSign recognizes canonical English read/decide natures', () => {
