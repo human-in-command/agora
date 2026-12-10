@@ -305,18 +305,16 @@ export const DAYS_WEEK = 7;
 export const AGG_WEEK = 4;
 
 /**
- * The discreet marks of the 7-day curve, at zero height: the band of the last 24 h
+ * The discreet marks of a curve of `nbSlices` hours, at zero height: the band of the last 24 h
  * (`bande24h`) and the thin daily ticks on the baseline (`coches`, with `recent` at −24 h
  * and `bord` at the ends).
  */
 export function weekMarkers(nbSlices = SLICES_WEEK) {
   const strip24h = nbSlices > 24 ? { x: nbSlices - 24, largeur: 24 } : null;
   const checkedList = [];
-  for (let j = 0; j <= DAYS_WEEK; j++) {
+  for (let j = 0; j * 24 <= nbSlices; j++) {
     const x = nbSlices - j * 24;
-    if (x >= 0 && x <= nbSlices) {
-      checkedList.push({ x, recent: j === 1, bord: j === 0 || x === 0 });
-    }
+    checkedList.push({ x, recent: j === 1, bord: j === 0 || x === 0 });
   }
   return { bande24h: strip24h, coches: checkedList };
 }

@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setAppLanguage } from '../../web/js/i18n-pure.js';
-import { forecastOf, forecastSentence, moment, monthDays, quotaCards, quotaCurve } from '../../web/js/quota-forecast-pure.js';
+import { forecastOf, forecastSentence, moment, periodBurn, quotaCards, quotaCurve } from '../../web/js/quota-forecast-pure.js';
 
 setAppLanguage('fr');
 const NOW = Date.parse('2026-12-08T12:00:00Z');            // 13:00 in Paris
@@ -83,30 +83,30 @@ const MONTH = {
 };
 const MONTH_QUOTA = { utilization: 9, measured_at: '2026-12-08T11:00:00Z', resets_at: MONTH_END };
 
-test('a month is drawn day by day, from its start to its reset', () => {
-  const days = monthDays(MONTH, MONTH_QUOTA, NOW);
-  assert.equal(days.length, 31);
-  assert.deepEqual(days.slice(0, 9).map((d) => d.state),
-    ['past', 'past', 'past', 'past', 'past', 'unknown', 'unknown', 'today', 'ahead']);
-  assert.ok(days.slice(8).every((d) => Math.abs(d.used - 24 / 23.54) < 0.01), 'the days to come follow the expected pace');
+test('a month is drawn from its start to now, in no more points than a week', () => {
+  const { points, step, days } = periodBurn(MONTH, MONTH_QUOTA, NOW);
+  assert.deepEqual([points.length, step, days], [23, 8, 8]);
+  const end = periodBurn(MONTH, MONTH_QUOTA, Date.parse('2026-12-31T12:00:00Z'));
+  assert.deepEqual([end.points.length, end.step, end.days], [31, 24, 31]);
+  assert.equal(periodBurn(MONTH, MONTH_QUOTA, Date.parse('2026-12-04T12:00:00Z')).step, 4);
 });
 
-test('what was used while nothing was measured is not put on the day it comes back', () => {
-  const days = monthDays(MONTH, MONTH_QUOTA, NOW);
-  assert.deepEqual(days.slice(0, 8).map((d) => d.used), [1, 1, 1, 1, 1, null, null, 1]);
+test('a stretch without measure is empty, and what was used meanwhile is not put on its end', () => {
+  const { points } = periodBurn(MONTH, MONTH_QUOTA, NOW);
+  assert.deepEqual(points, [null, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, ...new Array(7).fill(null), 1]);
 });
 
-test('the days since the last measure are unknown too, and those before the first', () => {
-  const late = monthDays(MONTH, MONTH_QUOTA, Date.parse('2026-12-10T12:00:00Z'));
-  assert.deepEqual(late.slice(7, 10).map((d) => d.state), ['past', 'unknown', 'unknown']);
-  const joined = monthDays({ starts_at: MONTH_START, readings: [[sec('04T08:00'), 30], [sec('04T12:00'), 31]] },
+test('empty too: since the last measure, and before the first', () => {
+  const late = periodBurn(MONTH, MONTH_QUOTA, Date.parse('2026-12-10T12:00:00Z'));
+  assert.deepEqual(late.points.slice(22), [1, null, null, null, null, null, null]);
+  const joined = periodBurn({ starts_at: MONTH_START, readings: [[sec('04T08:00'), 30], [sec('04T12:00'), 31]] },
     { ...MONTH_QUOTA, utilization: 31, measured_at: '2026-12-04T12:00:00Z' }, Date.parse('2026-12-04T13:00:00Z'));
-  assert.deepEqual(joined.slice(0, 4).map((d) => d.used), [null, null, null, 1]);
+  assert.deepEqual(joined.points, [...new Array(20).fill(null), 0, 1]);
 });
 
-test('a window of a week or less has no month', () => {
-  assert.equal(monthDays({ ...MONTH, starts_at: null }, MONTH_QUOTA, NOW), null);
-  assert.equal(monthDays(null, MONTH_QUOTA, NOW), null);
+test('a window of a week or less has no period to draw', () => {
+  assert.equal(periodBurn({ ...MONTH, starts_at: null }, MONTH_QUOTA, NOW), null);
+  assert.equal(periodBurn(null, MONTH_QUOTA, NOW), null);
 });
 
 test('the end of a month is told as a range', () => {

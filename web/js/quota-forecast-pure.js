@@ -2,14 +2,14 @@
  * Agora — quota-forecast-pure.js: what the forecasts of `GET /api/v3/ui/quotas/forecast` say
  * in words, for the Usage screen and the credits ribbon alike. The calculation is the
  * server's (server/internal/domain/quota_forecast.go); here only its wording, the choice of
- * the window to show, the geometry of the curve and the days of a month. Pure, tested by
+ * the window to show, and the geometry of the curves. Pure, tested by
  * tests/front/quota-forecast.test.mjs.
  */
 
 import { tp } from './i18n-pure.js';
 import { formatDateTime, formatDayMonth, formatDecimal, formatHourMinute, formatPercent, formatShortDayTime,
   parisDayKey } from './formats-pure.js';
-import { normalizeScope } from './plan-metering.js';
+import { BUCKETS_WEEK, normalizeScope } from './plan-metering.js';
 
 const HOUR = 3600e3;
 const RANK = { full: 4, runs_out: 3, likely_runs_out: 2, likely_holds: 1, holds: 0, unknown: 0 };
@@ -117,58 +117,42 @@ function range([, low, , high], reset) {
     : tp('quota.month_range', { de: formatDecimal(de, 0), a: formatPercent(a, 0), jour });
 }
 
+// The steps a curve may take, in hours: the finest that keeps it as light as a week's.
+const STEPS = [4, 8, 12, 24];
+
 /**
- * The days of a period longer than a week, from its start to its reset, or null when the
- * window is not one: `[{ ms, state, used }]`. `state`: past | today | unknown (not a single
- * measure that day) | ahead. `used`: the points used that day; ahead, those of the expected
- * pace; null when unknown. What was used across unknown days is on none of them.
- * `entry`: the window in the forecasts; `quota`: its last reading, in /ui/quotas.
+ * What a limit longer than a week burned since the start of its period, for the curve of
+ * its sheet: `{ points, step, days }`, the points used per `step` hours up to now; null when
+ * the window is not one. A step without any measure is null, and what was used across it is
+ * on none. `entry`: the window in the forecasts; `quota`: its last reading, in /ui/quotas.
  */
-export function monthDays(entry, quota, nowMs) {
+export function periodBurn(entry, quota, nowMs) {
   const start = entry && entry.starts_at ? Date.parse(entry.starts_at) : null;
-  const reset = quota && quota.resets_at ? Date.parse(quota.resets_at) : null;
-  if (start == null || !(reset > start)) return null;
-  const days = [];
-  const index = new Map();
-  for (let t = start + 2 * HOUR; t < reset - 2 * HOUR; t += 6 * HOUR) {
-    const key = parisDayKey(new Date(t));
-    if (!index.has(key)) index.set(key, days.push({ ms: t, key, used: 0 }) - 1);
-  }
-  if (!days.length) return null;
-  const at = (ms) => {
-    const key = parisDayKey(new Date(ms));
-    return index.get(key) ?? (key < days[0].key ? 0 : days.length - 1);
-  };
-  const today = at(nowMs);
+  if (start == null || !(start < nowMs)) return null;
+  const hours = (nowMs - start) / HOUR;
+  const step = STEPS.find((s) => hours / s <= BUCKETS_WEEK) || STEPS[STEPS.length - 1];
+  const n = Math.max(2, Math.ceil(hours / step));
+  const origin = nowMs - n * step * HOUR;
+  const at = (ms) => Math.max(0, Math.min(n - 1, Math.floor((ms - origin) / (step * HOUR))));
+  const points = new Array(n).fill(0);
 
   const read = [[start, 0], ...(entry.readings || []).map(([s, p]) => [s * 1000, p])];
-  const measured = Date.parse(quota.measured_at), level = Number(quota.utilization);
+  const measured = Date.parse(quota && quota.measured_at), level = Number(quota && quota.utilization);
   if (measured > read[read.length - 1][0] && Number.isFinite(level)) read.push([measured, level]);
 
-  // The days strictly inside a stretch without any measure; at both ends of the period,
-  // the first and the last too.
-  for (const [f, t] of (entry.gaps || []).map(([a, b]) => [a * 1000, b * 1000])
-    .concat([[start, (read[1] || [nowMs])[0]], [read[read.length - 1][0], nowMs]])) {
-    if (t - f <= 3 * HOUR) continue;
-    for (let i = f <= start ? 0 : at(f) + 1; i < (t >= nowMs ? today + 1 : at(t)); i++) days[i].used = null;
+  // The stretches without any measure, those at both ends of the period included.
+  const gaps = (entry.gaps || []).map(([a, b]) => [a * 1000, b * 1000])
+    .concat([[origin - 1, read.length > 1 ? read[1][0] : nowMs], [read[read.length - 1][0], nowMs]]);
+  for (let i = 0; i < n; i++) {
+    const from = origin + i * step * HOUR;
+    if (gaps.some(([a, b]) => from > a && from + step * HOUR <= b)) points[i] = null;
   }
   for (let k = 1; k < read.length; k++) {
     const [from, before] = read[k - 1], [to, after] = read[k];
     const rise = after >= before ? after - before : before - after > 1 && after < before / 2 ? after : 0;
-    if (!rise) continue;
-    // Across a night without measure, each day takes the part of its hours.
-    const parts = at(from) === at(to) ? [at(to)] : Array.from({ length: 24 }, (_, i) => at(from + (to - from) * (i + 0.5) / 24));
-    if (parts.some((i) => days[i].used == null)) continue;
-    for (const i of parts) days[i].used += rise / parts.length;
+    if (rise && !points.slice(at(from), at(to) + 1).includes(null)) points[at(to)] += rise;
   }
-
-  const points = (entry.forecast && entry.forecast.points) || [];
-  const [first, end] = [points[0], points[points.length - 1]];
-  const pace = points.length > 1 ? (end[2] - first[2]) / (end[0] - first[0]) * 86400 : null;
-  return days.map(({ ms, used }, i) => {
-    const state = i > today ? 'ahead' : used == null ? 'unknown' : i === today ? 'today' : 'past';
-    return { ms, state, used: state === 'ahead' ? pace : state === 'unknown' ? null : used };
-  });
+  return { points, step, days: Math.ceil(hours / 24) };
 }
 
 /**

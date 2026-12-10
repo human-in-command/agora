@@ -10,8 +10,8 @@
  * device in localStorage (`agora.plans.folded`). Clicking any card or collapsed chip opens
  * a floating detail popover showing every scope and window, reset deadlines, the 7-day credit
  * curve (percentage points of the longest window burned per 4 h, one scale for every
- * subscription, last 24 h highlighted; a limit longer than a week shows one bar per day of
- * its period instead), the server's forecast in words, 30 min / 1 h / 24 h trend deltas, measurement age, source and reliability. Colors follow the consumed
+ * subscription, last 24 h highlighted; since the start of the period for a limit longer than
+ * a week), the server's forecast in words, 30 min / 1 h / 24 h trend deltas, measurement age, source and reliability. Colors follow the consumed
  * level alone (green, orange from 70 %, dark orange from 85 %, red when blocked).
  *
  * Stale or failing measure: the last real value stays visible, muted and hatched, with age
@@ -31,18 +31,18 @@
 import { $, ago, api, clear, h, parse, span, when } from './core.js';
 import { registerPoll } from './poll.js';
 import { unfilteredPath } from './context-filter-pure.js';
-import { REQUEST_HIST_MIN, SINCE_HIST_MIN, AGG_WEEK, WEEK_MIN, SLICES_WEEK,
+import { REQUEST_HIST_MIN, SINCE_HIST_MIN, AGG_WEEK, DAYS_WEEK, WEEK_MIN, SLICES_WEEK,
          weekCreditBurn, creditCurveSummary, scopeCreditCurves,
          windowBurn, blockState, shownWindows, shortWindow, tokensByProvider,
          weekMarkers, windowSerie, prevails, mainScope, normalizeScope, scopeLabel,
          readPlansFolded, writePlansFolded, weeklyTokenTotal, isBackupProvider,
          isManualOnlyProvider, isSuspendedProvider, ribbonKeepsAccount, bareSuspendedEntry, openRouterRequests, longestQuota, mostCriticalQuota,
          levelTier, orderProvidersByImportance } from './plan-metering.js';
-import { forecastOf, forecastSentence, monthDays, pressure } from './quota-forecast-pure.js';
+import { forecastOf, forecastSentence, periodBurn, pressure } from './quota-forecast-pure.js';
 import { shortDueDate } from './model-selection-pure.js';
 import { renderLevelsPanel, resetLevelsPanel } from './levels-panel.js';
 import { tn, tp } from './i18n-pure.js';
-import { formatDayMonth, formatDecimal, formatInteger, formatShortDay, formatTokensShort, formatPercent } from './formats-pure.js';
+import { formatDecimal, formatInteger, formatTokensShort, formatPercent } from './formats-pure.js';
 
 const POLL_MS = 60000;
 const WINDOW_KEY = {
@@ -170,14 +170,15 @@ function runsOf(points, from, to) {
   return out;
 }
 
-/** The shared frame of a week curve: the veil over the last 24 h, the baseline, day ticks. */
-function curveFrame(svg, width) {
-  const { bande24h: strip24h, coches: ticks } = weekMarkers(width);
+/** The shared frame of a curve over `hours`: the veil over the last 24 h, the baseline, day ticks. */
+function curveFrame(svg, width, hours) {
+  const scale = width / hours;
+  const { bande24h: strip24h, coches: ticks } = weekMarkers(hours);
   if (strip24h) {
     const r = document.createElementNS(SVG_NS, 'rect');
-    r.setAttribute('x', String(strip24h.x));
+    r.setAttribute('x', String(strip24h.x * scale));
     r.setAttribute('y', '2');
-    r.setAttribute('width', String(strip24h.largeur));
+    r.setAttribute('width', String(strip24h.largeur * scale));
     r.setAttribute('height', String(HISTO_H - 3));
     r.setAttribute('class', 'fc-strip-24h');
     svg.appendChild(r);
@@ -191,8 +192,8 @@ function curveFrame(svg, width) {
   svg.appendChild(base);
   for (const { x, recent, bord: edge } of ticks) {
     const t = document.createElementNS(SVG_NS, 'line');
-    t.setAttribute('x1', String(x));
-    t.setAttribute('x2', String(x));
+    t.setAttribute('x1', String(x * scale));
+    t.setAttribute('x2', String(x * scale));
     t.setAttribute('y1', recent ? '5' : String(HISTO_H - 1 - (edge ? 5.5 : 3.2)));
     t.setAttribute('y2', String(HISTO_H - 1));
     t.setAttribute('class', `fc-day${recent ? ' fc-day-24h' : edge ? ' fc-day-bord' : ''}`);
@@ -200,8 +201,8 @@ function curveFrame(svg, width) {
   }
 }
 
-/** An empty week-curve canvas: viewBox, size, class, role and the shared frame. */
-function curveSvg(extraClass, aria) {
+/** An empty curve canvas: viewBox, size, class, role and the shared frame. */
+function curveSvg(extraClass, aria, hours = SLICES_WEEK) {
   const width = SLICES_WEEK;
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', `0 0 ${width} ${HISTO_H}`);
@@ -210,24 +211,26 @@ function curveSvg(extraClass, aria) {
   svg.setAttribute('class', `f-curve${extraClass ? ` ${extraClass}` : ''}`);
   svg.setAttribute('role', 'img');
   if (aria) svg.setAttribute('aria-label', aria);
-  curveFrame(svg, width);
+  curveFrame(svg, width, hours);
   return svg;
 }
 
 /**
- * 7-day credit sparkline: 42 four-hour points of percentage points burned on the longest
- * window, last 24 h highlighted, daily ticks along the baseline, dot at now. The top of the
+ * Credit sparkline: the percentage points burned on the longest window, 42 four-hour points
+ * over 7 days, or every `step` hours since the start of the period of a limit longer than a
+ * week; last 24 h highlighted, daily ticks along the baseline, dot at now. The top of the
  * frame is this curve's own peak (a stand-in of 1 only when nothing burned at all): each
  * subscription reads on its own scale, its peak written beside it.
  * A bucket without any reading (null) breaks the line: a gap stays a gap.
  */
-function weekCurve(points) {
+function weekCurve(points, { step = AGG_WEEK, days = DAYS_WEEK } = {}) {
   const summary = creditCurveSummary(points);
   if (!summary) return null;
   const n = points.length;
   const width = SLICES_WEEK;
   const pic = summary.peak || 1;
-  const svg = curveSvg(null, tp('forfaits.week_aria', { pic: formatPercent(summary.peak, 1) }));
+  const svg = curveSvg(null, tp('forfaits.curve_aria',
+    { pas: step, n: days, pic: formatPercent(summary.peak, 1) }), points.length * step);
   const X = (k) => (n > 1 ? width * k / (n - 1) : width);
   const Y = (v) => (HISTO_H - 3) * (1 - v / pic) + 1.5;
   const runs = (from, to) => runsOf(points, from, to);
@@ -241,7 +244,7 @@ function weekCurve(points) {
     area.setAttribute('class', 'fc-area');
     svg.appendChild(area);
   }
-  const nbDay = Math.max(1, Math.round(24 / AGG_WEEK));
+  const nbDay = Math.max(1, Math.round(24 / step));
   for (const [from, to, cls] of [[0, n - nbDay + 1, 'fc-line'], [n - nbDay, n, 'fc-line fc-line-day']]) {
     for (const run of runs(Math.max(0, from), to)) {
       if (run.length < 2) continue;
@@ -260,7 +263,7 @@ function weekCurve(points) {
     c.setAttribute('class', `fc-point${k >= n - nbDay ? ' fc-point-day' : ''}${k === n - 1 ? ' fc-point-end' : ''}`);
     svg.appendChild(c);
   }
-  return { svg, total: summary.total, pic: summary.peak };
+  return { svg, total: summary.total, pic: summary.peak, step, days };
 }
 
 /**
@@ -301,27 +304,6 @@ function weekCurveScopes(curves) {
     legend.push({ cls, scope: c.scope, peak: c.peak });
   });
   return { svg, legend };
-}
-
-/**
- * The days of a limit longer than a week, one bar each from the start of its period to its
- * reset: those gone by, the ones nothing was measured on (hatched), then the ones to come at
- * the expected pace. The highest bar is the top of the frame.
- */
-function monthChart(days) {
-  const gone = days.filter((d) => d.state !== 'ahead');
-  const peak = Math.max(0, ...gone.map((d) => d.used || 0));
-  const top = Math.max(peak, ...days.map((d) => d.used || 0)) || 1;
-  const [first, last] = [days[0], days[days.length - 1]].map((d) => formatDayMonth(new Date(d.ms)));
-  const el = h('div', { class: 'pl-month' },
-    h('div', { class: 'pl-month-days', role: 'img',
-      'aria-label': tp('forfaits.month_aria', { jour: first, pic: formatPercent(peak, 1) }) },
-    days.map((d) => h('span', { class: `is-${d.state}`,
-      title: `${formatShortDay(new Date(d.ms))} : ${d.state === 'unknown' ? tp('forfaits.day_unknown')
-        : d.used == null ? '—' : formatPercent(d.used, 1)}` },
-    d.used == null ? null : h('i', { style: `height:${d.used / top * 100}%` })))),
-    h('div', { class: 'pl-month-ends', 'aria-hidden': 'true' }, h('span', { text: first }), h('span', { text: last })));
-  return { el, first, peak };
 }
 
 function chevronSvg(up) {
@@ -385,17 +367,18 @@ function buildProviderModel(cs, hist, usage, backupProviders, manualOnlyProvider
   // The 7-day curve reads the credit burned on the longest window (no percentage for the free
   // OpenRouter requests: no curve there).
   const accountIds = cs.map((c) => c.id);
-  // A limit longer than a week has no week to show: its days, once the forecasts are read.
+  // That of a limit longer than a week goes from the start of its period, once the forecasts
+  // are read.
   const longestAccount = longest && cs.find((c) => (c.quotas || []).includes(longest));
   const longestEntry = longestAccount && forecastOf(forecastLast, longestAccount.id, longest.scope, longest.window);
   const monthly = longestEntry ? longestEntry.starts_at != null : !!longest && MONTH_WINDOWS.has(longest.window);
-  const month = monthly && longest.unit !== 'amount' ? monthDays(longestEntry, longest, nowMs) : null;
-  const credit = !isFreeRequests && !monthly && longest && longest.unit !== 'amount'
-    ? weekCreditBurn(accountIds, hist, longest.window, nowMs)
-    : null;
+  const curved = !isFreeRequests && longest && longest.unit !== 'amount';
+  const period = curved && monthly ? periodBurn(longestEntry, longest, nowMs) : null;
+  const credit = !curved ? null
+    : monthly ? period && period.points : weekCreditBurn(accountIds, hist, longest.window, nowMs);
   // The detail sheet of a multi-scope subscription draws one curve per scope, each on its
   // own scale; the banner keeps the single merged curve (the most loaded bucket).
-  const creditScopes = credit && groups.length > 1
+  const creditScopes = credit && !monthly && groups.length > 1
     ? scopeCreditCurves(groups.map((g) => g.scope ?? ''), accountIds, hist, longest.window, nowMs)
     : null;
   // Where each scope is heading before its reset (the server's forecast).
@@ -437,7 +420,7 @@ function buildProviderModel(cs, hist, usage, backupProviders, manualOnlyProvider
     degrade,
     credit,
     creditScopes,
-    month,
+    period,
     forecasts,
     deltas,
   };
@@ -555,26 +538,24 @@ function renderDetailPopover(item, nowMs, onClose) {
     body.appendChild(grp);
   }
 
-  const curve = item.credit ? weekCurve(item.credit) : null;
+  const curve = item.credit ? weekCurve(item.credit, item.period || {}) : null;
   // A multi-scope sheet draws one curve per scope, superposed, on one shared scale; the
   // header keeps the merged peak (the most loaded reading).
   const scopesDraw = curve && item.creditScopes ? weekCurveScopes(item.creditScopes) : null;
-  const month = item.month ? monthChart(item.month) : null;
-  if (curve || month || item.deltas.length || item.forecasts.length) {
+  if (curve || item.deltas.length || item.forecasts.length) {
     const trend = h('div', { class: 'pl-pop-trend' });
-    const headRight = curve ? tp('forfaits.credit_peak', { pic: formatPercent(curve.pic, 1) })
-      : month ? tp('forfaits.month_peak', { pic: formatPercent(month.peak, 1) }) : null;
+    const headRight = curve
+      ? tp('forfaits.credit_peak', { pic: formatPercent(curve.pic, 1), pas: curve.step })
+      : tp('forfaits.recent_deltas');
     const tokensTip = item.tokens7d > 0 ? tp('forfaits.tokens_7d_tip', { total: formatTokensShort(item.tokens7d) }) : null;
     trend.appendChild(h('div', { class: 'pl-pop-trend-head' },
-      h('strong', { text: curve ? tp('forfaits.activity_7d')
-        : month ? tp('forfaits.month_since', { jour: month.first }) : tp('forfaits.recent_deltas') }),
-      headRight ? h('span', { text: headRight, title: tokensTip }) : null));
-    if (month) trend.appendChild(month.el);
+      h('strong', { text: curve ? tp('forfaits.activity_days', { n: curve.days }) : tp('forfaits.recent_deltas') }),
+      curve ? h('span', { text: headRight, title: tokensTip }) : null));
     if (scopesDraw) {
       trend.appendChild(h('div', { class: 'pl-pop-curve' },
         h('span', { class: 'f-curve-frame', 'aria-hidden': 'true' },
           scopesDraw.svg,
-          h('span', { class: 'fc-rep fc-rep-7j', text: tp('forfaits.seven_days') }),
+          h('span', { class: 'fc-rep fc-rep-7j', text: tp('forfaits.days_short', { n: curve.days }) }),
           h('span', { class: 'fc-rep fc-rep-24h', text: '24h' })),
         h('span', { class: 'pl-pop-curve-leg', role: 'img', 'aria-label': tp('forfaits.week_scopes_aria', { n: scopesDraw.legend.length }) },
           ...scopesDraw.legend.map((l) => h('span', { class: 'fc-leg' },
@@ -584,7 +565,7 @@ function renderDetailPopover(item, nowMs, onClose) {
       trend.appendChild(h('div', { class: 'pl-pop-curve' },
         h('span', { class: 'f-curve-frame', 'aria-hidden': 'true' },
           curve.svg,
-          h('span', { class: 'fc-rep fc-rep-7j', text: tp('forfaits.seven_days') }),
+          h('span', { class: 'fc-rep fc-rep-7j', text: tp('forfaits.days_short', { n: curve.days }) }),
           h('span', { class: 'fc-rep fc-rep-24h', text: '24h' }))));
     }
     if (item.deltas.length) {
