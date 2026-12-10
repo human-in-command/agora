@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -8,14 +9,32 @@ import (
 	"agora/shared/apiv3"
 )
 
-// Agora spreads launches by how full each subscription is: one whose filling it cannot
-// read is never picked by itself. It runs when someone names its tool or its model.
+// Agora spreads launches by how full each subscription is: one whose filling it does not
+// know how to read is never picked by itself. It runs when someone names its tool or its
+// model. A reading that is only missing for now (new installation, connector restarted,
+// expired login) takes nothing out: a read failure must not stop the launches.
 
-// FillingKnown reports whether the readings of a subscription say how full it is. A
-// window read as full says nothing once it was reset: some tools only report the wall.
-func FillingKnown(windows []QuotaWindow, now time.Time) bool {
+// readProviders are those whose filling a connector knows how to read.
+var readProviders = map[string]bool{
+	"anthropic":  true,
+	"google":     true,
+	"zai":        true,
+	"cursor":     true,
+	"openrouter": true,
+}
+
+// FillingKnown reports whether Agora knows how to read how full an account is: its
+// provider is read, its connector declares that it reads it, or a reading came. A window
+// read as full says nothing once it was reset: some tools only report the wall.
+func FillingKnown(acc ToolAccount, windows []QuotaWindow, now time.Time) bool {
+	if acc.Type != "api" && readProviders[strings.ToLower(strings.TrimSpace(acc.Provider))] {
+		return true
+	}
+	if declaresQuotaReading(acc.Capabilities) {
+		return true
+	}
 	for _, w := range windows {
-		if w.Utilization == nil {
+		if w.ToolAccountID != acc.ID || w.Utilization == nil {
 			continue
 		}
 		if *w.Utilization < 100 || w.ResetsAt == nil || now.Before(*w.ResetsAt) {
@@ -25,7 +44,21 @@ func FillingKnown(windows []QuotaWindow, now time.Time) bool {
 	return false
 }
 
-// UnknownFillings lists the providers whose filling is unknown. The only subscription of
+func declaresQuotaReading(capabilities []byte) bool {
+	const reading = "agora/account.quota.read"
+	var doc struct {
+		Present   map[string]json.RawMessage `json:"present"`
+		Presentes map[string]json.RawMessage `json:"presentes"`
+	}
+	if len(capabilities) == 0 || json.Unmarshal(capabilities, &doc) != nil {
+		return false
+	}
+	_, present := doc.Present[reading]
+	_, presentes := doc.Presentes[reading]
+	return present || presentes
+}
+
+// UnknownFillings marks the providers whose filling is unknown. The only subscription of
 // its owner is left out, since there is nothing to choose; not a pay-per-use account,
 // which is never spent by surprise. So is everything before any account is declared.
 func UnknownFillings(accounts []ToolAccount, quotas []QuotaWindow, now time.Time) map[string]bool {
@@ -34,11 +67,7 @@ func UnknownFillings(accounts []ToolAccount, quotas []QuotaWindow, now time.Time
 		return out
 	}
 	for _, prov := range providerOfTool {
-		out[prov] = true
-	}
-	byAccount := make(map[int64][]QuotaWindow)
-	for _, w := range quotas {
-		byAccount[w.ToolAccountID] = append(byAccount[w.ToolAccountID], w)
+		out[prov] = !readProviders[prov]
 	}
 	perUse := false
 	owned := make(map[string]bool)
@@ -50,7 +79,7 @@ func UnknownFillings(accounts []ToolAccount, quotas []QuotaWindow, now time.Time
 	}
 	for _, acc := range accounts {
 		prov := strings.ToLower(strings.TrimSpace(acc.Provider))
-		if FillingKnown(byAccount[acc.ID], now) || (len(owned) == 1 && !perUse) {
+		if FillingKnown(acc, quotas, now) || (len(owned) == 1 && !perUse) {
 			delete(out, prov)
 		}
 	}

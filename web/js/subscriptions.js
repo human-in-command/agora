@@ -245,7 +245,7 @@ export async function loadSubscriptions(opts) {
     if (e.status !== 401) clear(el).appendChild(errorBox(e));
     return;
   }
-  const accounts = shownAccounts(data.tool_accounts, Date.now());
+  const accounts = shownAccounts(data.tool_accounts);
   el.replaceChildren(h('div', { class: 'machines-page' },
     h('div', { class: 'machines-title' },
       h('div', null, h('h1', { text: tp('nav.abonnements') }),
