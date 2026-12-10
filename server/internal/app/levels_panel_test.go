@@ -176,3 +176,35 @@ func TestLevelsPanelLongestWindow(t *testing.T) {
 		t.Fatalf("used = %v after the reset, want none", *used)
 	}
 }
+
+func TestLevelsPanelModels(t *testing.T) {
+	now := time.Date(2026, 1, 8, 12, 0, 0, 0, time.UTC)
+	b := levelsPanelBoard(now, map[string]float64{"anthropic": 10, "google": 10, "zai": 10})
+	b.arb.Suspended = map[string]bool{"anthropic": true}
+	b.overrides = []domain.UserLevelOverride{
+		{Tool: "claude-code", ModelID: "claude-sonnet-5-5", Rank: 0},
+		{Tool: "claude-code", ModelID: "claude-opus-5-5", Rank: domain.StandardRank},
+	}
+	got := map[string]LevelsPanelModel{}
+	for _, m := range b.panelModels([]domain.Installation{{
+		Tool: "claude-code", Capabilities: []byte(`{"models":["claude-haiku-5-5","claude-sonnet-5-5","claude-opus-5-5","claude-extra-1","default"]}`),
+	}}) {
+		got[m.Model] = m
+	}
+	// Suspended or not, the list says what the subscription gives.
+	for id, want := range map[string][3]int{
+		"claude-haiku-5-5":     {domain.FastRank, domain.FastRank, 1},
+		"claude-sonnet-5-5":    {0, domain.StandardRank, 0},
+		"claude-opus-5-5":      {domain.StandardRank, domain.AdvancedRank, 1},
+		"claude-opus-5-5-high": {domain.ExpertRank, domain.ExpertRank, 1},
+		"claude-extra-1":       {0, 0, 0},
+	} {
+		m, ok := got[id]
+		if !ok || m.Rank != want[0] || m.DefaultRank != want[1] || m.Current != (want[2] == 1) || m.Provider != "anthropic" {
+			t.Errorf("%s = %+v (listed: %v), want rank %d, default %d, current %d", id, m, ok, want[0], want[1], want[2])
+		}
+	}
+	if len(got) != 5 {
+		t.Errorf("models = %+v, want 5", got)
+	}
+}

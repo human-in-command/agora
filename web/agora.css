@@ -6634,7 +6634,6 @@ button.fp-chip-b { cursor: pointer; }
 :is(#view-postes, #view-abonnements) .cp-name { font-size: 16px; font-weight: 650; }
 :is(#view-postes, #view-abonnements) .cp-tags { display: contents; }
 :is(#view-postes, #view-abonnements) .cp-tags .tag { font-size: 11px; }
-:is(#view-postes, #view-abonnements) .cp-age { margin-left: auto; font: 11.5px var(--mono); color: var(--faint); }
 :is(#view-postes, #view-abonnements) .cp-scopes { display: flex; flex-direction: column; gap: 14px; }
 :is(#view-postes, #view-abonnements) .cp-scope-group { display: flex; flex-direction: column; gap: 8px; }
 :is(#view-postes, #view-abonnements) .cp-scope-h { font: 600 11.5px var(--mono); letter-spacing: .04em;
@@ -6651,6 +6650,27 @@ button.fp-chip-b { cursor: pointer; }
 :is(#view-postes, #view-abonnements) .cp-fen.haut .cp-fen-bar i { background: var(--bad); box-shadow: 0 0 10px rgba(var(--bad-rgb),.6); }
 [data-theme="clair"] :is(#view-postes, #view-abonnements) .cp-fen.haut .cp-fen-bar i { box-shadow: none; }
 :is(#view-postes, #view-abonnements) .cp-fen-remise { display: block; font: 11.5px var(--mono); color: var(--faint); }
+#view-abonnements .accounts-cards { align-items: start; }
+#view-abonnements .cp-tags .cp-suspend { margin-left: auto; }
+#view-abonnements .sp-h { font: 500 12px var(--sans); color: var(--muted); }
+#view-abonnements .sp-pressure-h { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; font-size: 13px; }
+#view-abonnements .sp-pressure-h b { margin-left: auto; color: var(--text-strong); }
+#view-abonnements .sp-pressure-h i { font-style: normal; color: var(--muted); }
+#view-abonnements .sp-levels { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; }
+#view-abonnements .sp-l { display: grid; grid-template-columns: 84px minmax(0, 220px) 1fr; align-items: center; gap: 4px 10px; width: 100%; }
+#view-abonnements .sp-lv { font-size: 13px; color: var(--muted); }
+#view-abonnements .sp-model { min-height: 32px; width: 100%; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--panel-2); color: var(--text); font: 500 13px var(--sans); }
+#view-abonnements .sp-model.none { background: transparent; border-style: dashed; color: var(--muted); }
+#view-abonnements .sp-model option, #view-abonnements .sp-model optgroup { background: var(--panel); color: var(--text); }
+#view-abonnements :is(.sp-model, .sp-link):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+#view-abonnements .sp-own, #view-abonnements .sp-o { font-size: 12.5px; color: var(--muted); }
+#view-abonnements .sp-link { padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
+#view-abonnements .sp-own .sp-link { text-decoration: underline; }
+#view-abonnements .sp-link:hover { color: var(--text); }
+#view-abonnements .cp.is-suspended .sp-levels { opacity: .55; }
+#view-abonnements .sp-recent { padding: 14px 20px; }
+#view-abonnements .sp-recent summary { cursor: pointer; font-size: 13.5px; color: var(--muted); }
 :is(#view-postes, #view-abonnements) .cp-by { font-size: 12.5px; color: var(--muted); }
 :is(#view-postes, #view-abonnements) .cp-by b { color: var(--text); font-weight: 550; }
 :is(#view-postes, #view-abonnements) .cp .warn-line { font-size: 12.5px; }
@@ -6673,10 +6693,12 @@ button.fp-chip-b { cursor: pointer; }
   #view-postes .mc { padding: 12px 14px; gap: 8px; }
   :is(#view-postes, #view-abonnements) .cp { padding: 16px; gap: 14px; }
   :is(#view-postes, #view-abonnements) .cp-fens { gap: 10px; }
+  #view-abonnements :is(.sp-model, .sp-link) { min-height: 44px; }
+  #view-abonnements .sp-l { grid-template-columns: 76px minmax(0, 1fr); }
+  #view-abonnements .sp-own { grid-column: 2; }
   :is(#view-postes, #view-abonnements) .cp-fen { padding: 12px; }
   :is(#view-postes, #view-abonnements) .cp-fen-h { flex-wrap: wrap; }
   :is(#view-postes, #view-abonnements) .cp-fen-h b { font-size: 18px; }
-  :is(#view-postes, #view-abonnements) .cp-age { margin-left: 0; flex-basis: 100%; }
   /* the head: the name keeps its line, the state and "To a team…" go below */
   #view-postes .mc-t { row-gap: 8px; }
   #view-postes .mc-h { flex-basis: 100%; }

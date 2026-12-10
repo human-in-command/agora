@@ -40,7 +40,7 @@ import { REQUEST_HIST_MIN, SINCE_HIST_MIN, AGG_WEEK, DAYS_WEEK, WEEK_MIN, SLICES
          levelTier, orderProvidersByImportance } from './plan-metering.js';
 import { forecastOf, forecastSentence, periodBurn, pressure } from './quota-forecast-pure.js';
 import { shortDueDate } from './model-selection-pure.js';
-import { renderLevelsPanel, resetLevelsPanel } from './levels-panel.js';
+import { renderLevelsPanel } from './levels-panel.js';
 import { tn, tp } from './i18n-pure.js';
 import { formatDecimal, formatInteger, formatTokensShort, formatPercent } from './formats-pure.js';
 
@@ -783,7 +783,7 @@ function renderRibbon(el, ordered, nowMs) {
       ev.stopPropagation();
       openProvider = null;
       levelsOpen = !levelsOpen;
-      if (levelsOpen) { resetLevelsPanel(); readLevelsPanel(); }
+      if (levelsOpen) readLevelsPanel();
       if (lastDraw) lastDraw();
     },
   }, tp('forfaits.levels_btn')) : null;

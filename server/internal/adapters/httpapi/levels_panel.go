@@ -152,8 +152,22 @@ func levelsPanelToJSON(view app.LevelsPanelView, visible func(sessionID *int64) 
 		})
 	}
 
+	models := make([]map[string]any, 0, len(view.Models))
+	for _, m := range view.Models {
+		models = append(models, map[string]any{
+			"provider":     m.Provider,
+			"tool":         m.Tool,
+			"model":        m.Model,
+			"effort":       m.Effort,
+			"rank":         m.Rank,
+			"default_rank": m.DefaultRank,
+			"current":      m.Current,
+		})
+	}
+
 	return map[string]any{
 		"levels":       levels,
+		"models":       models,
 		"accounts":     accounts,
 		"launches":     launches,
 		"handoffs":     handoffs,

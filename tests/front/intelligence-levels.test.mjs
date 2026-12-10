@@ -172,7 +172,7 @@ test('the participant card wires the tier badge and its hover tooltip', () => {
 
 test('the plans ribbon opens the levels panel', () => {
   const src = readFileSync(STATIC + 'js/plans.js', 'utf8');
-  assert.match(src, /import \{ renderLevelsPanel, resetLevelsPanel \} from '\.\/levels-panel\.js'/);
+  assert.match(src, /import \{ renderLevelsPanel \} from '\.\/levels-panel\.js'/);
   assert.match(src, /api\('GET', '\/api\/v3\/ui\/model-selection\/panel'\)/);
   // the button opens a labelled dialog
   assert.match(src, /class: 'pl-levels-btn'/);

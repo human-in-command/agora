@@ -1,6 +1,6 @@
 // Unit tests for the pure logic of the "Levels" panel (web/js/levels-panel-pure.js): the name
-// of a model with its effort, the five tiles, the subscriptions in order, the trend line, the
-// handoffs and launches, and the candidates of one level.
+// of a model with its effort, the line of each level, the pressure of a subscription, the trend
+// line, the handoffs and launches.
 //
 // COMMAND (from the repository root): node --test tests/front/levels-panel.test.mjs
 
@@ -9,8 +9,8 @@ import { beforeEach, test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { modelName, levelTiles, accountLines, trendText, trendPaths, handoffLines, launchLines,
-         levelDetail, LIST_MAX, WORKING_MAX } from '../../web/js/levels-panel-pure.js';
+import { modelName, levelLines, accountPressure, trendText, trendPaths, handoffLines, launchLines,
+         LIST_MAX } from '../../web/js/levels-panel-pure.js';
 import { setAppLanguage } from '../../web/js/i18n-pure.js';
 
 const STATIC = fileURLToPath(new URL('../../web/', import.meta.url));
@@ -64,33 +64,26 @@ test('a model is named with its effort, given apart or in its identifier', () =>
   assert.equal(modelName('', 'high'), '');
 });
 
-test('the five tiles say the model, the fallback and the working sessions', () => {
-  const t = levelTiles(VIEW, new Set([1, 2, 99]), NAMES);
-  assert.deepEqual(t.map((x) => x.rank), [10, 20, 30, 40, 50]);
-  assert.deepEqual(t.map((x) => x.model), ['GLM 5.3', '—', 'Opus 5.5 · medium', 'Opus 5.5 · medium', 'Fable 5.2']);
+test('each level says its model, its subscription, and why that one', () => {
+  const l = levelLines(VIEW, NAMES);
+  assert.deepEqual(l.map((x) => x.rank), [10, 20, 30, 40, 50]);
+  assert.deepEqual(l.map((x) => x.model), ['GLM 5.3', '—', 'Opus 5.5 · medium', 'Opus 5.5 · medium', 'Fable 5.2']);
   // the account name of the ribbon, else the first word of its label
-  assert.equal(t[0].note, 'GLM');
-  assert.equal(t[2].note, 'Claude');
-  assert.deepEqual([t[1].note, t[1].warn], ['no model available', true]);
-  assert.deepEqual([t[3].note, t[3].warn], ['fallback: Google suspended', true]);
-  assert.deepEqual([t[4].note, t[4].warn], ['on your approval', false]);
-  // a session that is not working does not count
-  assert.deepEqual(t.map((x) => x.working), [0, 0, 1, 1, 0]);
-  // activity unknown: no figure is invented
-  assert.deepEqual(levelTiles(VIEW, null, NAMES).map((x) => x.working), [null, null, null, null, null]);
-  // no view at all
-  assert.deepEqual(levelTiles(null, null, null).map((x) => x.model), ['—', '—', '—', '—', '—']);
+  assert.deepEqual(l.map((x) => x.note), ['GLM', 'no model available', 'Claude',
+    'Claude, because Google is suspended, Advanced model', 'Claude, on your approval']);
+  assert.deepEqual(l.map((x) => x.warn), [false, true, false, true, false]);
+  const full = { levels: [{ rank: 20, reason: 'best_quota', chosen: { model: 'claude-sonnet-5-5', provider: 'anthropic', rank: 20 },
+    candidates: [{ provider: 'anthropic', reason: 'saturated' }, { provider: 'google', reason: 'saturated' }] }] };
+  assert.equal(levelLines(full, NAMES)[1].note, 'Claude, because Google is almost full');
+  assert.deepEqual(levelLines(null, null).map((x) => x.model), ['—', '—', '—', '—', '—']);
 });
 
-test('the subscriptions, in the order they are picked', () => {
-  const l = accountLines(VIEW, NAMES, Date.parse('2026-01-01T00:00:00Z'));
-  assert.deepEqual(l.map((x) => x.order), ['1', '2', '–']);
-  assert.deepEqual(l.map((x) => x.pressure), ['0', '22', '78']);
-  assert.deepEqual(l.map((x) => x.trend), ['=', '↗ +4', '↘ −32']);
-  assert.equal(l[1].used, '88\u00a0%');
-  assert.match(l[1].reset, /^7/);
-  assert.deepEqual([l[2].off, l[2].state, l[2].reset], [true, 'suspended', '—']);
-  assert.deepEqual(accountLines(null, null, 0), []);
+test('the pressure of a subscription', () => {
+  assert.deepEqual(accountPressure(VIEW, 'anthropic'), { pressure: '22', trend: '↗ +4', history: [23, null, 18, 22] });
+  // not measured, or not enough to draw
+  assert.equal(accountPressure(VIEW, 'google'), null);
+  assert.equal(accountPressure(VIEW, 'cursor'), null);
+  assert.equal(accountPressure(null, 'zai'), null);
 });
 
 test('the trend says nothing without a reference point', () => {
@@ -129,22 +122,6 @@ test('a handoff and a launch open their thread, else their session', () => {
   // never more than fits without scrolling
   assert.equal(launchLines({ launches: Array(20).fill(VIEW.launches[0]) }).length, LIST_MAX);
   assert.deepEqual(handoffLines(null), []);
-});
-
-test('the detail of a level: the model really picked first, then why not the others', () => {
-  const d = levelDetail(VIEW, 40, new Set([1, 2]), NAMES);
-  assert.equal(d.label, 'Expert');
-  assert.deepEqual(d.candidates.map((c) => c.model), ['Opus 5.5 · medium', 'Neon 4 · xhigh', 'Opus 5.5 · high']);
-  assert.deepEqual(d.candidates.map((c) => c.won), [true, false, false]);
-  assert.deepEqual(d.candidates.map((c) => c.why), ['picked as fallback, Advanced level', 'suspended', 'not installed']);
-  // a session without a name shows its code
-  assert.deepEqual(d.working.map((s) => [s.name, s.href]), [['bbbbb', '/sessions#s2']]);
-  assert.equal(d.more, 0);
-
-  const many = { levels: [], sessions: Array.from({ length: 9 }, (_, i) => ({ id: i + 1, name: `S${i}`, level: 'expert' })) };
-  const full = levelDetail(many, 40, new Set(many.sessions.map((s) => s.id)), NAMES);
-  assert.equal(full.working.length, WORKING_MAX);
-  assert.equal(full.more, 9 - WORKING_MAX);
 });
 
 test('the panel modules are in the offline shell', () => {

@@ -19605,7 +19605,7 @@ components:
       title: SectionBody
     LevelsPanelPayload:
       type: object
-      required: [levels, accounts, launches, handoffs, sessions, evaluated_at]
+      required: [levels, models, accounts, launches, handoffs, sessions, evaluated_at]
       properties:
         evaluated_at:
           type: string
@@ -19643,6 +19643,19 @@ components:
                     provider: {type: string}
                     reason: {type: string}
                     pressure: {type: number}
+        models:
+          type: array
+          description: The models the machines offer, with the level each serves.
+          items:
+            type: object
+            properties:
+              provider: {type: string}
+              tool: {type: string}
+              model: {type: string, description: The identifier of PUT /ui/model-selection/levels.}
+              effort: {type: string}
+              rank: {type: integer, description: "0: it only runs when named."}
+              default_rank: {type: integer, description: The level the grid gives it; 0 when it gives none.}
+              current: {type: boolean, description: "At its level, the one its subscription gives now."}
         accounts:
           type: array
           description: The subscriptions, in the order they are picked.
