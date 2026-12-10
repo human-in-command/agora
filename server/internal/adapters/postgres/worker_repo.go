@@ -1195,11 +1195,16 @@ func (r *WorkerRepo) MarkSilentLaunchReported(ctx context.Context, actionID int6
 
 // --- 7. Deck Reading Filings ---
 
+// DoneSessionChain follows completed handoffs from a session to its successors.
+func (r *WorkerRepo) DoneSessionChain(ctx context.Context, sessionID int64) ([]domain.SessionChainLink, error) {
+	return doneSessionChain(ctx, QuerierFromContext(ctx, r.pool), sessionID)
+}
+
 func (r *WorkerRepo) ListPendingFilings(ctx context.Context, olderThan time.Time) ([]ports.WorkerPendingFiling, error) {
 	q := QuerierFromContext(ctx, r.pool)
 	rows, err := q.Query(ctx, `
 		SELECT dr.user_id, u.display_name, d.id, d.title, d.audience,
-		       d.owner_agent, d.thread_id, t.subject, t.state,
+		       d.created_session, d.thread_id, t.subject, t.state,
 		       dr.filed_at, COALESCE(dr.filed_comment, '')
 		FROM deck_reads dr
 		JOIN users u ON u.id = dr.user_id
@@ -1208,7 +1213,7 @@ func (r *WorkerRepo) ListPendingFilings(ctx context.Context, olderThan time.Time
 		WHERE dr.filed_at IS NOT NULL
 		  AND dr.signalled_at IS NULL
 		  AND dr.filed_at <= $1
-		ORDER BY dr.user_id ASC, d.owner_agent ASC, d.thread_id ASC, dr.filed_at ASC
+		ORDER BY dr.user_id ASC, d.created_session ASC, d.thread_id ASC, dr.filed_at ASC
 	`, olderThan)
 	if err != nil {
 		return nil, fmt.Errorf("list pending filings: %w", err)
@@ -1220,7 +1225,7 @@ func (r *WorkerRepo) ListPendingFilings(ctx context.Context, olderThan time.Time
 		var f ports.WorkerPendingFiling
 		if err := rows.Scan(
 			&f.UserID, &f.UserName, &f.DeckID, &f.DeckTitle, &f.DeckAudience,
-			&f.OwnerAgentID, &f.ThreadID, &f.ThreadSubject, &f.ThreadState,
+			&f.CreatedSession, &f.ThreadID, &f.ThreadSubject, &f.ThreadState,
 			&f.FiledAt, &f.FiledComment,
 		); err != nil {
 			return nil, fmt.Errorf("scan pending filing: %w", err)

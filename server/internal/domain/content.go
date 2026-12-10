@@ -1295,6 +1295,7 @@ const BreadcrumbLineMax = 200
 // whether it is still open.
 type SessionChainLink struct {
 	SessionID int64
+	AgentID   int64
 	Alive     bool
 }
 
@@ -1317,6 +1318,17 @@ func LastLiveSuccessor(chain []SessionChainLink) *int64 {
 		}
 	}
 	return last
+}
+
+// SessionToTell names the session that carries on the work of the chain's first one: its
+// last live link, of whatever agent. Nobody when they are all over.
+func SessionToTell(chain []SessionChainLink) (WakeTarget, bool) {
+	for i := len(chain) - 1; i >= 0; i-- {
+		if link := chain[i]; link.Alive {
+			return WakeTarget{AgentID: link.AgentID, SessionID: &link.SessionID}, true
+		}
+	}
+	return WakeTarget{}, false
 }
 
 // WhomToWake decides who is notified of a remark, verdict or end-of-review:
