@@ -191,7 +191,7 @@ func (s *OrchestrationService) prepareHandoffLaunch(
 	levelReason := ""
 	levelOverrides := s.levelOverridesOf(ctx, sess.OwnerUserID)
 	// A model already resolved (the delayed launch of a handoff) is not arbitrated again.
-	if sess.OwnerUserID > 0 && ((targetRank > 0 && reqModel == "") || (reqTool == "" && reqModel == "")) {
+	if sess.OwnerUserID > 0 && reqModel == "" {
 		rankToArbitrate := targetRank
 		if rankToArbitrate == 0 {
 			rankToArbitrate = domain.ContinuationRank(currentTool, inheritedModel, inheritedReasoning, levelOverrides)
@@ -228,6 +228,9 @@ func (s *OrchestrationService) prepareHandoffLaunch(
 					}
 				} else {
 					arbChoice, arbErr = s.arbitrateForRank(ctx, sess.OwnerUserID, rankToArbitrate, installations, zdrRequired, "handoff")
+				}
+				if arbChoice != nil && reqTool != "" && arbChoice.Model.Rank >= domain.MaxRank && rankToArbitrate < domain.MaxRank {
+					arbChoice = nil // a max model nobody asked for: the tool keeps its own choice
 				}
 				if arbErr == nil && arbChoice != nil {
 					arbitratedTool = domain.NormalizeToolAlias(arbChoice.Model.Tool)

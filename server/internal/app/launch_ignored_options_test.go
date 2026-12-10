@@ -20,10 +20,22 @@ func TestLaunchRefusesOptionsItWouldIgnore(t *testing.T) {
 	actor := domain.Actor{Kind: domain.ActorOperator, UserID: 1}
 	ctx := context.Background()
 
-	_, err := svc.LaunchSession(ctx, actor, LaunchSessionInput{
-		Machine: "workstation", Tool: "claude-code", Level: "advanced", Role: "Worker",
+	// A tool with a level is allowed: Agora picks the model among the tool's own.
+	res, err := svc.LaunchSession(ctx, actor, LaunchSessionInput{
+		Machine: "workstation", Tool: "claude-code", Level: "standard", Role: "Worker",
 	})
-	assertRefusal(t, err, 422, apiv3.CodeInvalidField)
+	if err != nil || res.ChosenModel != "claude-sonnet-5-5" {
+		t.Fatalf("tool with a level: model %q, err %v; want claude-sonnet-5-5", res.ChosenModel, err)
+	}
+	// A tool alone, or with "default", never runs on its own pick either.
+	for _, m := range []string{"", "default", "auto"} {
+		res, err = svc.LaunchSession(ctx, actor, LaunchSessionInput{
+			Machine: "workstation", Tool: "claude-code", Model: m, Role: "Worker",
+		})
+		if err != nil || res.ChosenModel != "claude-sonnet-5-5" {
+			t.Fatalf("tool with model %q: model %q, err %v; want claude-sonnet-5-5", m, res.ChosenModel, err)
+		}
+	}
 
 	_, err = svc.LaunchSession(ctx, actor, LaunchSessionInput{
 		Machine: "workstation", Model: "claude-sonnet-5-5", Level: "standard", Role: "Worker",
@@ -56,7 +68,8 @@ func TestCheckLevelWithoutExplicitChoice(t *testing.T) {
 		{"", "codex", "gpt-6", false},
 		{"advanced", "", "", false},
 		{"advanced", "auto", "", false},
-		{"advanced", "codex", "", true},
+		{"advanced", "codex", "", false},
+		{"advanced", "codex", "default", false},
 		{"advanced", "", "gpt-6", true},
 		{"advanced", "codex", "gpt-6", true},
 	}

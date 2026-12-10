@@ -4777,7 +4777,7 @@
       "max"
      ],
      "valeur": "tier",
-     "aide": "intelligence tier for Agora's pick (default: standard); refused with --tool or --model, which bypass the pick: name the model instead — fast: monitoring, triage, simple checks; standard: well-scoped work, writing or execution from clear instructions; advanced: steering, design, UX/UI, demanding creation, complex problems; expert: critical decisions, very hard problems; max: out-of-category, never chosen by Agora: only on the human's explicit request (an agent cites that message with --approved-by)",
+     "aide": "intelligence tier for Agora's pick (default: standard); with --tool, Agora picks the model among that tool's models; refused with --model, which bypasses the pick — fast: monitoring, triage, simple checks; standard: well-scoped work, writing or execution from clear instructions; advanced: steering, design, UX/UI, demanding creation, complex problems; expert: critical decisions, very hard problems; max: out-of-category, never chosen by Agora: only on the human's explicit request (an agent cites that message with --approved-by)",
      "requis": false,
      "multiple": false
     },
@@ -4854,7 +4854,7 @@
      "type": "texte",
      "choix": [],
      "valeur": "id",
-     "aide": "a model from the tool's catalog on this machine (agora machines); without --tool nor --model, Agora arbitrates automatically according to the credits; --model \"\": the tool's default",
+     "aide": "a model from the tool's catalog on this machine (agora machines); without --tool nor --model, Agora arbitrates automatically according to the credits; --model \"\" or default: Agora picks the model (with --tool: among that tool's models)",
      "requis": false,
      "multiple": false
     },
@@ -5105,7 +5105,7 @@
       "max"
      ],
      "valeur": "tier",
-     "aide": "target intelligence tier for the successor (fast, standard, advanced, expert, max); refused with --tool or --model, which bypass the pick: name the model instead — fast: monitoring, triage, simple checks; standard: well-scoped work, writing or execution from clear instructions; advanced: steering, design, UX/UI, demanding creation, complex problems; expert: critical decisions, very hard problems; max: out-of-category, never chosen by Agora: only on the human's explicit request (an agent cites that message with --approved-by)",
+     "aide": "target intelligence tier for the successor (fast, standard, advanced, expert, max); with --tool, Agora picks the model among that tool's models; refused with --model, which bypasses the pick — fast: monitoring, triage, simple checks; standard: well-scoped work, writing or execution from clear instructions; advanced: steering, design, UX/UI, demanding creation, complex problems; expert: critical decisions, very hard problems; max: out-of-category, never chosen by Agora: only on the human's explicit request (an agent cites that message with --approved-by)",
      "requis": false,
      "multiple": false
     },

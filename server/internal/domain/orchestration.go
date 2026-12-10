@@ -506,24 +506,16 @@ func ParseLevel(raw string) (int, *Refusal) {
 }
 
 // CheckLevelWithoutExplicitChoice refuses a launch or handoff that names a
-// level together with an explicit tool or model. The level only steers
-// Agora's arbitration, which an explicit tool or model bypasses: accepting
-// both would launch the tool's default (or the named model) while the
-// caller believes it got the requested tier. "auto" is no explicit tool.
+// level together with an explicit model. The level only steers Agora's
+// arbitration, which an explicit model bypasses: accepting both would run the
+// named model while the caller believes it got the requested tier. A tool may
+// come with a level: Agora then picks the model among those of that tool. A
+// model that is the tool's own pick ("auto", "default") is no explicit model.
 func CheckLevelWithoutExplicitChoice(level, tool, model string) *Refusal {
 	if strings.TrimSpace(level) == "" {
 		return nil
 	}
-	t := strings.TrimSpace(tool)
-	if t != "" && !strings.EqualFold(t, "auto") {
-		return InvalidInput(
-			apiv3.CodeInvalidField,
-			"--level only applies when Agora picks the tool and model: with an explicit --tool, the tool's default model runs and the level is ignored.",
-			"Drop --tool to let Agora pick a model of that level, or keep --tool and name the model with --model instead of --level.",
-			apiv3.FieldProblem{Name: "level", Problem: "not allowed with an explicit tool"},
-		)
-	}
-	if strings.TrimSpace(model) != "" {
+	if !IsToolOwnPick(model) {
 		return InvalidInput(
 			apiv3.CodeInvalidField,
 			"--level only applies when Agora picks the model: with an explicit --model, that model runs and the level is ignored.",
