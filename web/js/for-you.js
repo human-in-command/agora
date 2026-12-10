@@ -320,10 +320,6 @@ export async function refreshForYou(navigation, opts, ready) {
   rememberRefs(data && data.refs, fyTexts);
   ptErr = null;
   const questions = (data.questions || []).filter((q) => !ptDone.has(q.request_id));
-  // New questions: request_id never seen, and not a quiet read (returning to the interface or
-  // switching the Work / Personal filter does not ring for everything waiting).
-  const newEntries = newQuestionsToNotify(questions, ptSeen, ptFirst);
-  ptFirst = false;
   let threads = data.threads || [];
   const aFollow = tracked().filter((tid) => !threads.some((f) => f.thread_id === tid));
   if (aFollow.length) {
@@ -354,6 +350,11 @@ export async function refreshForYou(navigation, opts, ready) {
       }));
     } catch (e) { /* followed threads will wait for the next read */ }
   }
+  if (seq !== ptSeq) return; // superseded, or locked, while the followed threads were read
+  // New questions: request_id never seen, and not a quiet read (returning to the interface or
+  // switching the Work / Personal filter does not ring for everything waiting).
+  const newEntries = newQuestionsToNotify(questions, ptSeen, ptFirst);
+  ptFirst = false;
   // The Work / Personal filter applies on the server (`context` parameter, sent by `api()`).
   // Open compaction requests, session gauges (only for the alert line beyond the threshold).
   ptData = { questions, all_questions: questions, threads, badge: data.badge, compactions: data.compactions || [],
@@ -404,6 +405,19 @@ export async function refreshForYou(navigation, opts, ready) {
     return;
   }
   if (!ptBusy(navigation)) renderForYou(navigation === true);
+}
+
+/**
+ * The lock screen does not reload the page: nothing read or drawn here outlives the session.
+ * A read still in flight is dropped too.
+ */
+export function forgetForYou() {
+  ptSeq++;
+  ptData = null;
+  ptReadAt = null;
+  ptSigRendered = null;
+  ptThreadsEls.clear();
+  clear($('#view-pourtoi'));
 }
 
 /**
