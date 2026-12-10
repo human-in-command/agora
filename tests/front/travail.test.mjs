@@ -127,13 +127,13 @@ test('touche : R, F, E, espace, J, K, C', () => {
   assert.equal(T.keyStroke('x'), null);
 });
 
-test('glisse : à droite retenu, à gauche écarté, vers le haut plus tard', () => {
-  assert.equal(T.swiped(120, 10), 'kept');
-  assert.equal(T.swiped(-120, 10), 'discarded');
-  assert.equal(T.swiped(5, -140), 'plus_tard');
+test('swipe: left to the next card, right to the previous, never a decision', () => {
+  assert.equal(T.swiped(-120, 10), 1);
+  assert.equal(T.swiped(120, 10), -1);
   assert.equal(T.swiped(30, 5), null); // too short
-  assert.equal(T.swiped(90, 80), null); // neither one nor the other
-  assert.equal(T.swiped(5, 140), null); // downwards: nothing
+  assert.equal(T.swiped(90, 80), null); // slanted
+  assert.equal(T.swiped(5, -140), null); // up and down: the card scrolls
+  assert.equal(T.swiped(5, 140), null);
 });
 
 test('voisin : sans boucler', () => {
@@ -281,14 +281,13 @@ test('un panneau sans choix : affiché, mais ni à voir, ni compté, ni signé',
   assert.deepEqual(T.stackBottom([sansChoix(1)], new Set([1])), { titre: 'Fin de la pile.', sousTitre: '', plusTard: [] });
 });
 
-test('les choix d’un panneau : les siens seulement ; aucun raccourci ni geste de décision sans choix', () => {
+test('les choix d’un panneau : les siens seulement ; aucun raccourci de décision sans choix', () => {
   const avec = { choices: [{ key: 'oui', label: 'Oui', resume: false }, { key: 'non', label: 'Non', resume: true }] };
   assert.deepEqual(T.blockChoices(avec).map((c) => [c.cle, c.libelle, c.reprise]), [['oui', 'Oui', false], ['non', 'Non', true]]);
   assert.deepEqual(T.blockChoices(sansChoix(1)), []);
   assert.deepEqual(T.blockChoices(null), []);
   for (const k of ['1', 'r', 'e']) assert.equal(T.keyStroke(k, []), null);
   assert.deepEqual(T.keyStroke('c', []), { remarque: true });
-  assert.equal(T.swiped(150, 0, 80, []), null);
 });
 
 const humain = (id, block) => ({ id, block, body: 'vu', author: { agent_type: 'human', handle: 'clara@agora' }, created_at: '2026-10-10T00:00:00Z' });

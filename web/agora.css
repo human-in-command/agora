@@ -7583,26 +7583,12 @@ a.ref-link { color: var(--accent-2); }
 .trv-stack { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 12px 8px; touch-action: pan-y; }
 .trv-stack .trv-card { transition: transform .15s ease-out; }
 .trv-stack .trv-card { position: relative; }
-/* the stamp of the current gesture (like "LATER" of "For You" as cards) */
-.trv-stamp { position: absolute; top: 30%; left: 50%; transform: translateX(-50%) rotate(-6deg); display: none; z-index: 2;
-  padding: 4px 14px; border: 2px solid currentColor; border-radius: 10px; background: rgba(var(--bg-rgb),.92);
-  font: 700 15px var(--mono); letter-spacing: .14em; text-transform: uppercase; pointer-events: none; }
-.trv-stack[data-vers="kept"] .trv-card { border-color: var(--accent); }
-.trv-stack[data-vers="kept"] .trv-stamp { display: block; color: var(--tool); }
-.trv-stack[data-vers="kept"] .trv-stamp::before { content: 'Retenu'; }
-.trv-stack[data-vers="discarded"] .trv-card { border-color: var(--ligne-forte); }
-.trv-stack[data-vers="discarded"] .trv-stamp { display: block; color: var(--muted); }
-.trv-stack[data-vers="discarded"] .trv-stamp::before { content: 'Écarté'; }
-.trv-stack[data-vers="plus_tard"] .trv-card { border-color: rgba(var(--warn-rgb),.7); }
-.trv-stack[data-vers="plus_tard"] .trv-stamp { display: block; color: var(--warn); }
-.trv-stack[data-vers="plus_tard"] .trv-stamp::before { content: 'Plus tard'; }
 .trv-stack[data-sens="suivant"] .trv-card { animation: docv-entry-next .18s ease-out; }
 .trv-stack[data-sens="precedent"] .trv-card { animation: docv-entry-prec .18s ease-out; }
 @media (prefers-reduced-motion: reduce) { .trv-stack[data-sens] .trv-card { animation: none; } }
 .trv-one .trv-img .piece-img { max-height: 48dvh; }
 .trv-actions { flex: none; display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); background: var(--panel);
   padding: 8px max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
-.trv-hint { display: flex; justify-content: space-between; font: 500 11px var(--mono); color: var(--faint); }
 .trv-circles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; align-items: start; }
 .trv-circle { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 2px 0; border: 0; background: none;
   color: var(--muted); font-size: 12.5px; cursor: pointer; }

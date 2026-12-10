@@ -221,12 +221,12 @@ test('focus après une décision : la carte suivante, sinon le bouton, sinon la 
   assert.equal(T.focusAfterDecision([3], 3, [], 'kept'), null);
 });
 
-test('le doigt sur l’image : un toucher l’agrandit, un glissé tranche', () => {
+test('le doigt sur l’image : un toucher l’agrandit, un glissé change de carte', () => {
   assert.equal(T.isTouch(0, 0), true);
   assert.equal(T.isTouch(4, -5), true);
   assert.equal(T.isTouch(12, 0), false);
   assert.equal(T.isTouch(-3, 15), false);
   assert.equal(T.isTouch(8, 0, 6), false, 'seuil donné');
   // a clear swipe stays a gesture, wherever it starts from
-  assert.equal(T.swiped(150, 0), 'kept');
+  assert.equal(T.swiped(150, 0), -1);
 });
