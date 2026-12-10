@@ -15,6 +15,8 @@ Before `1.0.0`, Agora does **not** add CLI or API compatibility aliases when ren
 2. **Explicit breaking notice**: Breaking interface changes are flagged with `!` in the PR title (for example `feat!:`) and documented in a `## Breaking` section of the PR description with concise migration guidance; generated release notes highlight them under `Breaking Changes`.
 3. **Persisted state uses forward migrations only**: Existing PostgreSQL schemas (`server/db/migrations/`) and persisted configuration files use deterministic forward migrations to upgrade cleanly — never dual-read or dual-write compatibility shims in application code.
 
+**One exception**: a connector's self-update is the only interface that never breaks (manifest address and fields, signature format, trial command), because a machine switched off for months has no other way back.
+
 ## Consequences
 
 - **Positive**: The codebase, CLI grammar, API surface, and agent welcome sheets stay small, single-path, and unambiguous.

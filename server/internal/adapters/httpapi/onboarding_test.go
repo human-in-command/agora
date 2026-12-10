@@ -236,3 +236,78 @@ func TestOnboardingVersionsAndDownloads(t *testing.T) {
 		}
 	})
 }
+
+// A connector's self-update is the only interface that never breaks (ADR
+// 0001): these addresses and field names are read by binaries already
+// installed. Extend this test, never edit an existing line.
+func TestSelfUpdateInterfaceNeverBreaks(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	versionDir := filepath.Join(dir, "1.4.2")
+	if err := os.MkdirAll(versionDir, 0o755); err != nil {
+		t.Fatalf("mkdir version dir: %v", err)
+	}
+	bin := []byte("agora-linux-amd64")
+	sum := sha256.Sum256(bin)
+	sha := hex.EncodeToString(sum[:])
+	if err := os.WriteFile(filepath.Join(versionDir, "agora-linux-amd64"), bin, 0o755); err != nil {
+		t.Fatalf("write binary: %v", err)
+	}
+	raw, err := json.Marshal(map[string]any{
+		"format": 1, "version": "1.4.2", "published_at": "2026-12-01T10:00:00Z", "key_id": "0123456789abcdef",
+		"machines": []string{"workstation"},
+		"targets": map[string]any{"linux-amd64": map[string]any{
+			"file": "agora-linux-amd64", "sha256": sha, "size": len(bin), "signature": "c2lnbmF0dXJl"}},
+	})
+	if err != nil {
+		t.Fatalf("marshal manifest: %v", err)
+	}
+	for _, d := range []string{dir, versionDir} {
+		if err := os.WriteFile(filepath.Join(d, "manifest.json"), raw, 0o600); err != nil {
+			t.Fatalf("write manifest: %v", err)
+		}
+	}
+	handler := httpapi.NewRouter(httpapi.Dependencies{BinariesDir: dir})
+	get := func(url string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, url, nil))
+		return rec
+	}
+
+	for _, c := range []struct{ path, publishedAt, key, targets, size string }{
+		{"/v2/onboarding/agora/versions", "publie_le", "cle", "cibles", "taille"},
+		{"/api/v3/onboarding/agora/versions", "published_at", "key_id", "targets", "size"},
+	} {
+		rec := get("https://agora.example.com" + c.path)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s = %d, want 200 (%s)", c.path, rec.Code, rec.Body.String())
+		}
+		var m map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &m); err != nil {
+			t.Fatalf("%s: %v", c.path, err)
+		}
+		if m["format"] != float64(1) || m["version"] != "1.4.2" || m[c.key] != "0123456789abcdef" ||
+			m[c.publishedAt] != "2026-12-01T10:00:00Z" {
+			t.Fatalf("%s: unexpected manifest %v", c.path, m)
+		}
+		if machines, _ := m["machines"].([]any); len(machines) != 1 || machines[0] != "workstation" {
+			t.Fatalf("%s: machines = %v", c.path, m["machines"])
+		}
+		targets, _ := m[c.targets].(map[string]any)
+		target, _ := targets["linux-amd64"].(map[string]any)
+		if target["sha256"] != sha || target["signature"] != "c2lnbmF0dXJl" || target[c.size] != float64(len(bin)) {
+			t.Fatalf("%s: unexpected target %v", c.path, target)
+		}
+		url, _ := target["url"].(string)
+		if dl := get(url); dl.Code != http.StatusOK || dl.Body.String() != string(bin) {
+			t.Fatalf("%s: download %q = %d", c.path, url, dl.Code)
+		}
+	}
+
+	// Only the update of /v2 is served.
+	for _, path := range []string{"/v2/poste/configuration", "/v2/poste/sessions", "/v2/onboarding", "/v2/health"} {
+		if rec := get("https://agora.example.com" + path); rec.Code != http.StatusNotFound {
+			t.Errorf("GET %s = %d, want 404", path, rec.Code)
+		}
+	}
+}
