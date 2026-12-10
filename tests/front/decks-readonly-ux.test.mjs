@@ -213,3 +213,10 @@ test('decks-screen.js and documents-screen.js wire reopen banner, read-only foot
   assert.match(docsSrc, /threadBannerState\(/);
   assert.match(docsSrc, /threadReopenPath\(tid\)/);
 });
+
+test('only the three exits that send to the agent carry its sign', () => {
+  const src = fs.readFileSync(STATIC_ROOT + 'decks-screen.js', 'utf8');
+  const signed = [...src.matchAll(/class: 'btn primary sends-agent (trv-review-\w+)'/g)].map((m) => m[1]).sort();
+  assert.deepEqual(signed, ['trv-review-discuss', 'trv-review-finish', 'trv-review-send']);
+  assert.equal(src.match(/sends-agent/g).length, 3);
+});

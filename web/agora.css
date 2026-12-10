@@ -9954,6 +9954,15 @@ a.docs-g-t:hover { color: var(--accent-2); }
 :root[data-theme="sombre"][data-palette="editorial"] #app .dz.actif { background: var(--ed-dz-actif); }
 :root[data-theme="sombre"][data-palette="editorial"] #app :is(.hm-glyph, .ppl-you-chevron) { color: var(--humain); }
 
+/* Decks: the sign of a primary button (the gold hairline in Editorial, the accent fill
+   elsewhere) means one thing there, "this click sends to the agent" (.sends-agent). The
+   other primary buttons, and the selected round in Editorial, take a neutral sign. */
+:root[data-palette] #app :is(.trv, .breadcrumb-tools[data-mode]) .btn.primary:not(.sends-agent),
+:root[data-palette="editorial"] #app .trv .chip.trv-round-tab.on,
+:root[data-palette] .video-view.workshop .btn.primary {
+  background: var(--panel-2); border: 1px solid var(--ligne-forte); color: var(--text); box-shadow: none;
+}
+
 /* The selection of a question option stays solid in every palette. Some palettes
    re-edge the options (Forge and Obsidian left bars) or gild the recommended key
    (Editorial): the choice recolors them without touching their geometry, and wins
