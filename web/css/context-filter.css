@@ -21,8 +21,8 @@
 
 /* The card's switches stay discreet (the header carries the label): off is a dashed
    "+ Pro", on a plain "✓ Pro"; never a filled pill. */
-.rp-ctx-tags { display: inline-flex; gap: 4px; margin-left: auto; }
-.rp-ctx-pill { display: inline-flex; align-items: center; padding: 1px 7px; border: 1px dashed var(--line);
+.rp-ctx-tags { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: auto; }
+.rp-ctx-pill { display: inline-flex; align-items: center; white-space: nowrap; padding: 1px 7px; border: 1px dashed var(--line);
   border-radius: 99px; background: none; font: 11px var(--sans); color: var(--muted); cursor: pointer; }
 .rp-ctx-pill:hover { border-color: var(--muted); color: var(--text); }
 .rp-ctx-pill:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
