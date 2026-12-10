@@ -22,7 +22,7 @@ import { $, ago, api, afterAction, appendAll, modelBadge, clear, errorBox, h, mo
 import { threadAAddStrip, handoffNoteStrip, handoffStrip, renameStrip, terminateStrip, menuButton,
   sessionItems, readSessions, forgetSessions, openThreadWith } from './session-actions.js';
 import { USAGE_WINDOWS, apiPrice, assignSlots, axisTimes, axisTop, baseModel, cachedShares, defaultSplit,
-  fmtPart, fmtUsage, fmtUsd, groupRows, modelEffort, pieArcs, pieShares, priceSummary, providerSlots, smooth,
+  fmtPart, fmtUsage, fmtUsd, groupRows, lastHourPace, modelEffort, pieArcs, pieShares, priceSummary, providerSlots, smooth,
   spikes, sumRows, usageBars } from './usage-pure.js';
 import { applyFilters, hasFilters, pruneFilters, toggleValue, withValues } from './filter-bar-pure.js';
 import { choiceChips, createFilterBar } from './filter-bar.js';
@@ -317,10 +317,18 @@ function rhythm(rows) {
 
   return h('section', { class: 'panel co-rhythm' },
     h('div', { class: 'co-rh-head' },
-      h('h2', { text: tr('usage.rhythm') }),
+      h('h2', null, tr('usage.rhythm'), pace()),
       choiceChips(SPLITS.map((k) => [k, dims().find((d) => d.key === k).label]), dim.key,
         (k) => { split = k; render(); }, tr('usage.split'))),
     chart, legend, who(bars, tops, pickedIndex));
+}
+
+/** Is the last hour a usual one? Said under the filters, whatever the period shown. */
+function pace() {
+  const { days, rows } = usage.last_hour || {};
+  const found = lastHourPace(applyFilters(rows || [], dims(), filters), days);
+  if (!found) return null;
+  return h('span', { class: 'co-pace', title: fmtUsage(found.tokens), text: tp(`usage.pace_${found.kind}`, { n: found.days }) });
 }
 
 /** A legend entry: a click keeps only it, a second one lets go. */

@@ -11,6 +11,7 @@
 .co-note { font-size: 12px; color: var(--faint); line-height: 1.5; max-width: 110ch; margin: 0; }
 .co-page h2 { margin: 0; font-size: 15px; font-weight: 650; display: flex; align-items: baseline; gap: 8px; }
 .co-page h2 .sub { font: 500 12px var(--mono); color: var(--faint); }
+.co-page h2 .co-pace { font: 400 13px var(--sans); color: var(--muted); }
 .co-page h3 { margin: 0 0 6px; font-size: 13px; font-weight: 650; color: var(--muted); }
 
 /* The color of a series (0: "others"). */

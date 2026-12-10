@@ -64,6 +64,23 @@ cas('parts : sans jeton, rien — jamais un camembert vide inventé', () => {
 });
 
 // -- the bars of the chart --
+// -- the last hour against the same hour of the days before --
+const HEURE = [{ provider: 'anthropic', tokens: [90, 40, 60, 50, 0] }, { provider: 'google', tokens: [10, 0, 0, 0, 0] }];
+cas('the last hour is unusual only beyond what every day showed', () => {
+  assert.deepEqual(P.lastHourPace(HEURE, 4), { tokens: 100, days: 4, kind: 'more' });
+  assert.equal(P.lastHourPace([{ tokens: [60, 50, 60, 40] }], 3).kind, 'same');
+  assert.equal(P.lastHourPace([{ tokens: [40, 50, 60, 40] }], 3).kind, 'same');
+  assert.equal(P.lastHourPace([{ tokens: [39, 50, 60, 40] }], 3).kind, 'less');
+});
+cas('an hour that is usually empty is unusual as soon as it is not', () => {
+  assert.equal(P.lastHourPace([HEURE[1]], 4).kind, 'more');
+});
+cas('too few days, or nothing at all: nothing is said', () => {
+  assert.equal(P.lastHourPace(HEURE, 2), null);
+  assert.equal(P.lastHourPace([], 6), null);
+  assert.equal(P.lastHourPace(HEURE, undefined), null);
+});
+
 const CONSO = { since: '2026-12-08T10:00:00Z', step_s: 60, bar_count: 4 };
 const LIGNES = [
   { id: 1, provider: 'google', bars: [[0, 10, 0, 0, 0], [2, 5, 5, 80, 0]] },

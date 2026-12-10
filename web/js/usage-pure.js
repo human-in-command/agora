@@ -134,6 +134,25 @@ export function smooth(values, radius = 3) {
   });
 }
 
+// With fewer earlier days than that, nothing can be called usual.
+const HABIT_DAYS = 3;
+
+/**
+ * The last hour against the same hour of the days before, over the `rows` of `last_hour` that
+ * pass the filters: `{ tokens, days, kind }`, or null when there is nothing to compare. It is
+ * out of the ordinary (`more`, `less`) only beyond what all those days showed, `same` in
+ * between: one hour varies too much from day to day for a ratio to mean anything.
+ */
+export function lastHourPace(rows, days) {
+  if (!(days >= HABIT_DAYS)) return null;
+  const sum = (day) => (rows || []).reduce((a, r) => a + (r.tokens[day] || 0), 0);
+  const tokens = sum(0);
+  const before = Array.from({ length: days }, (_, i) => sum(i + 1));
+  const most = Math.max(...before), least = Math.min(...before);
+  if (!tokens && !most) return null;
+  return { tokens, days, kind: tokens > most ? 'more' : tokens < least ? 'less' : 'same' };
+}
+
 /**
  * The spikes: the bars that stand out (over twice the typical bar that consumed anything,
  * and above their neighbours), the `n` highest, in time order. Each says who caused it:
