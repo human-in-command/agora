@@ -36,6 +36,8 @@ import { contextMode } from './context-filter-pure.js';
 import { currentContextFilter } from './context-filter.js';
 import { knownState, kTokens } from './activity-pure.js';
 import { activitySession, workingOnes } from './activity.js';
+import { createFilterBar, filterKind, networkFilter } from './network-filter.js';
+import { filterCounts } from './network-filter-pure.js';
 import { threadAAddStrip, handoffNoteStrip, handoffStrip, renameStrip, terminateStrip, menuButton, endEffect,
   openThreads, sessionItems, readSessions, forgetSessions, endText } from './session-actions.js';
 
@@ -660,12 +662,27 @@ PHONE.addEventListener('change', () => {
   if (current === 'reseau' && dataClean) renderNetwork();
 });
 
+let monitorBar = null;   // the quick filters, on top of the monitor
 let wMonitor = null;   // the monitor window, for "Working" at each activity read
 
 function renderMonitor(w) {
   const el = $('#ov-moniteur');
   if (!el) return;
   wMonitor = w;
+  if (!monitorBar) monitorBar = createFilterBar('mo-filter');
+  const drawn = sceneWindow(w).sessions || [];   // those of the scene, like its numbers
+  const kinds = drawn.map((s) => filterKind(s));
+  monitorBar.update(filterCounts(kinds), false);
+  const chosen = networkFilter();
+  if (chosen.size) {
+    const shown = drawn.filter((s, i) => chosen.has(kinds[i]));
+    const codes = new Set(shown.map((s) => s.code));
+    const threads = (w.threads || []).filter((t) => t.state === 'open'
+      && ((t.sessions || []).some((p) => codes.has(p.code)) || (t.members || []).some((c) => codes.has(c))));
+    appendAll(clear(el), [monitorBar.el, filteredMonitor(w, shown),
+      threads.length ? threadsMonitor({ ...w, threads }) : null]);
+    return;
+  }
   const threadList = w.threads || [];
   const sessions = w.sessions || [];
   const humans = w.humans || [];
@@ -683,8 +700,24 @@ function renderMonitor(w) {
         tp('net.mon_writing'), tp('net.mon_writing_tip', { min }))));
   // act first: "Who is working" and the unreachable on top, each line opens the session
   // sheet; "Right now" and the histogram move below.
-  appendAll(clear(el), [whoMonitor(w), unreachableMonitor(w), head, graphMonitor(w),
+  appendAll(clear(el), [monitorBar.el, whoMonitor(w), unreachableMonitor(w), head, graphMonitor(w),
     threadsMonitor(w), liveMonitor(w)]);
+}
+
+/** The sessions the quick filter keeps, the latest to speak first; each line opens its sheet. */
+function filteredMonitor(w, sessions) {
+  if (!sessions.length) return null;
+  const list = [...sessions].sort((a, b) => (b.recent || 0) - (a.recent || 0) || (b.messages || 0) - (a.messages || 0));
+  return h('section', { class: 'mo-sec' }, list.map((s) => {
+    const thread = mainThread(w.threads || [], { code: s.code });
+    return h('button', { class: 'mo-who', type: 'button', onclick: () => openOvSessionSheet(s.session_id),
+      title: sessionAddress(s), style: `--sess:${agentColor(s)};--part:0` },
+    h('span', { class: 'mo-ring', 'aria-hidden': 'true' }, h('span', { text: initials(doSessionName(s)) })),
+    h('span', { class: 'mo-t' }, h('b', { text: doSessionName(s) }),
+      h('small', { text: thread ? thread.subject : s.machine || '' })),
+    networkFilter().size < 2 ? null
+      : h('span', { class: 'mo-state', text: tp(filterKind(s) === 'job' ? 'net.filter_job' : 'net.filter_working') }));
+  }));
 }
 
 /**
@@ -803,7 +836,14 @@ function whoMonitor(w) {
 }
 
 // activity reread (every 20 s), "Working" follows, like the header.
+addEventListener('agora:network-filter', () => {
+  if (PHONE.matches && current === 'reseau' && wMonitor) renderMonitor(wMonitor);
+});
 addEventListener('agora:activite', () => {
+  if (networkFilter().size && PHONE.matches && current === 'reseau' && wMonitor) { renderMonitor(wMonitor); return; }
+  if (monitorBar && wMonitor) {
+    monitorBar.update(filterCounts((sceneWindow(wMonitor).sessions || []).map((s) => filterKind(s))), false);
+  }
   const el = wMonitor && $('#ov-moniteur .mo-travaillent');
   if (el) el.replaceWith(whoMonitor(wMonitor));
 });

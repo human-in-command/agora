@@ -19,6 +19,8 @@ import { agentColor, repoSlot, repoColor, STATE_THREAD, sceneWindow, colorsThrea
 import { measureAge, GAUGE_THRESHOLD } from './participants.js';
 import { measureState, contextText } from './sessions-pure.js';
 import { readActivity, markGraph, activitySession } from './activity.js';
+import { createFilterBar, filterKind, networkFilter } from './network-filter.js';
+import { fadeStep, filterCounts, heldSessions, inDisc, inWedge, keptNodes } from './network-filter-pure.js';
 import { t as tr } from './i18n.js';
 import { duration, knownState, sessionActivityState, isBackgroundJobDetail, kTokens, tokensPerHourText } from './activity-pure.js';
 import { collectB2SharingModel, hasActiveSharing, isLiaison, nodeVisibleUnderLayers, organizationSummary, teamGroups, outsideRepo, teamLabel, threadLinks, who } from './share-pure.js';
@@ -1296,10 +1298,12 @@ function agentViz(n) {
 
 /** The waves at the foot of a session, 0 to 4: its level. They undulate while it works. */
 function setWaves(v, t) {
+  const shown = shownOf(v.n.id);
+  if (shown <= 0) return;
   const working = !!v.travaille;
   graph.waves.add(v.n.x, v.n.z, waveCount(v.n.sess && v.n.sess.level), waveStrength({
     working, dimmed: !!v.dim, unreachable: sessionSceneState(v.n) === 'injoignable',
-    birth: v.ne === undefined ? 1 : (t - v.ne) / FADE_MS,   // `melt` has just run
+    birth: shown * (v.ne === undefined ? 1 : (t - v.ne) / FADE_MS),   // `melt` has just run
   }), working && !REDUCED, wavePhase(v.n.id));
 }
 
@@ -1331,9 +1335,15 @@ function born(v, grp) {
  * (otherwise the factor would accumulate).
  */
 function melt(v, t) {
-  if (v.ne === undefined) return;
+  const shown = shownOf(v.n.id);   // the quick filter fades a node out, and back
+  if (v.ne === undefined && shown === 1 && !v.faded) return;
   if (v.ne === null) { v.ne = t; v.grp.visible = true; }
-  const f = Math.min(1, (t - v.ne) / FADE_MS);
+  const birth = v.ne === undefined ? 1 : Math.min(1, (t - v.ne) / FADE_MS);
+  if (birth >= 1) v.ne = undefined;
+  if (!!v.veiled !== shown <= 0) { v.veiled = shown <= 0; veil(v.grp, v.veiled); }
+  v.faded = shown < 1;
+  if (v.veiled) return;
+  const f = birth * shown;
   v.grp.traverse((o) => {
     const m = o.material;
     if (!m) return;
@@ -1344,8 +1354,114 @@ function melt(v, t) {
     m.opacity *= f;
     u.fonduPose = m.opacity;
   });
-  if (f >= 1) v.ne = undefined;
 }
+
+// -- the quick filters -------------------------------------------------
+//
+// "Working", "Background job" (network-filter.js): what does not match fades out in place.
+// The layout and the camera do not know about it: nothing moves.
+const sieve = {
+  memory: new Map(),   // session shown -> its last match (`heldSessions`)
+  kept: null,          // ids drawn; null: everything
+  shown: new Map(),    // id -> 0..1, what is hidden or fading
+  repos: new Map(),    // repository -> 0..1, its most visible session
+  decks: null,         // repository -> sessions matching, the number of its plate
+  decksSig: 'all',
+  chosen: null,
+  t: 0,
+};
+
+/** How visible a node is under the filter, 0 to 1. */
+function shownOf(id) { return sieve.shown.size ? sieve.shown.get(id) ?? 1 : 1; }
+
+/** False for what the filter hides: no label, no hover, no click. */
+function passes(id) { return !sieve.kept || sieve.kept.has(id); }
+
+function linkShown(l) { return sieve.shown.size ? Math.min(shownOf(l.source.id), shownOf(l.target.id)) : 1; }
+
+/**
+ * Takes an object out of what the camera and the pointer see. Not `visible`: the rays of the
+ * pointer ignore it, and a hidden ball would still catch the hover of what is behind.
+ */
+function veil(obj, hidden) {
+  obj.traverse((o) => { o.layers.mask = hidden ? 0 : 1; });
+}
+
+/** At each frame: who is shown, the numbers of the bar, the fades. */
+function applySieve(t) {
+  // the clock, not the frames: a slow machine fades as long as a fast one
+  const dt = t - sieve.t;
+  sieve.t = t;
+  const replaying = replayCut() !== null;
+  const chosen = networkFilter(), active = chosen.size > 0 && !replaying;
+  const kinds = new Map();
+  for (const n of graph.nodes.values()) if (n.sess) kinds.set(n, filterKind(n.sess));
+  graph.filterBar.update(filterCounts([...kinds.values()]), replaying);
+  if (chosen !== sieve.chosen || !active) { sieve.chosen = chosen; sieve.memory.clear(); }
+  sieve.kept = null;
+  let decks = null;
+  if (active) {
+    const matching = new Set();
+    decks = new Map();
+    for (const [n, kind] of kinds) {
+      if (!chosen.has(kind)) continue;
+      matching.add(n.id);
+      decks.set(repoG5(n), (decks.get(repoG5(n)) || 0) + 1);
+    }
+    const held = heldSessions(sieve.memory, matching, Date.now(), graph.hoverNode ? graph.hoverNode.id : null);
+    const links = [], anchors = [];
+    for (const l of graph.links.values()) links.push({ from: l.source.id, to: l.target.id, session: !!l.source.sess });
+    for (const n of graph.nodes.values()) if (n.humain && !n.invite && !n.teammate) anchors.push(n.id);
+    sieve.kept = keptNodes(held, links, anchors);
+  }
+  const decksSig = decks ? [...decks].sort().join('|') : 'all';
+  if (decksSig !== sieve.decksSig) { sieve.decksSig = decksSig; sieve.decks = decks; updateIslands(); }
+  if (!sieve.kept && !sieve.shown.size && !sieve.veiling) return;
+
+  const fade = REDUCED ? 0 : FADE_MS;
+  for (const id of sieve.shown.keys()) if (!graph.nodes.has(id)) sieve.shown.delete(id);
+  sieve.repos.clear();
+  for (const n of graph.nodes.values()) {
+    const target = passes(n.id) ? 1 : 0;
+    const v = graph.aviz.get(n.id) || graph.hviz.get(n.id) || graph.tviz.get(n.id);
+    // a node born hidden does not show at all
+    const from = sieve.shown.get(n.id) ?? (!target && (!v || v.ne !== undefined) ? 0 : 1);
+    const next = fadeStep(from, target, dt, fade);
+    if (next === 1) sieve.shown.delete(n.id); else sieve.shown.set(n.id, next);
+    if (n.sess) sieve.repos.set(repoG5(n), Math.max(sieve.repos.get(repoG5(n)) || 0, next));
+  }
+  for (const l of graph.links.values()) {
+    const s = linkShown(l);
+    const o = l.__lineObj;
+    const step = s >= 1 ? undefined : Math.round(s * 8) / 8;
+    if (step !== l.__shown) { l.__shown = step; if (o) o.material = linkMaterial(l); }
+    // the library may have redone the line since
+    if (o && !!o.userData.veiled !== s <= 0) { o.userData.veiled = s <= 0; veil(o, s <= 0); }
+  }
+  for (const o of graph.iles || []) {
+    if (o.il) {
+      const f = sieve.repos.get(o.il.repo) ?? (sieve.kept ? 0 : 1);
+      o.grp.visible = f > 0;
+      fadeIsland(o.opacities, (o.il.fade ?? 1) * f);
+    } else if (o.perimeter) {
+      const places = sieve.kept ? [...sieve.kept].map((id) => graph.nodes.get(id)).filter((n) => n && n.__g5).map((n) => n.__g5) : null;
+      for (const x of o.grp.children) {
+        const { quarter, disc } = x.userData;
+        if (quarter) x.visible = !places || places.some((p) => inWedge(p, quarter));
+        else if (disc) x.visible = !places || places.some((p) => inDisc(p, disc));
+      }
+    }
+  }
+  // one more pass once everything is back, to lift the last veils
+  sieve.veiling = !!sieve.kept || sieve.shown.size > 0;
+}
+
+// A click on a filter: what was highlighted or explained may no longer be there.
+addEventListener('agora:network-filter', () => {
+  if (!graph.G) return;
+  highlight(null);
+  hideTip();
+});
 
 /**
  * Updating the scene without `G.refresh()`: it threw away and remade all objects (nodes and
@@ -1615,7 +1731,9 @@ function updateGlows() {
       scene.add(o.grp);
       graph.auras.set(key, o);
     }
-    o.peindre(st.col, st.op);
+    const shown = linkShown(l);
+    o.grp.visible = shown > 0;
+    o.peindre(st.col, st.op * shown);
   }
   for (const [key, o] of graph.auras) {
     if (!graph.links.has(key)) { discardGlow(o); graph.auras.delete(key); }
@@ -1650,6 +1768,7 @@ function linkMaterial(l) {
     else { op = Math.min(1, op * 1.6); col = paletteScene().voisin; }
   }
   if (l.__fondu !== undefined) op *= l.__fondu;   // a new line fades in
+  if (l.__shown !== undefined) op *= l.__shown;   // the quick filter
   // the color and opacity of the line, for its halo or second arc; in dark, the soul of the
   // line may whiten (Forge style J)
   l.__mat = { col, op };
@@ -2415,6 +2534,7 @@ function drawPerimeter(b2, showTeams, showOrg) {
         basic({ color: alaCol, opacity: P.clair ? 0.06 : 0.015, side: V.THREE.DoubleSide }),
       ));
       wedge.renderOrder = -3;
+      wedge.userData.quarter = q;
       b2Grp.add(wedge);
 
       // Subtle radial & arc hairline borders.
@@ -2434,6 +2554,7 @@ function drawPerimeter(b2, showTeams, showOrg) {
         }),
       ));
       border.renderOrder = -2;
+      border.userData.quarter = q;
       b2Grp.add(border);
 
       // Team name badge cleanly outside the outer arc edge of the quarter.
@@ -2450,6 +2571,7 @@ function drawPerimeter(b2, showTeams, showOrg) {
         badge.position.set(Math.cos(q.aMid) * rBadge, 2.0, Math.sin(q.aMid) * rBadge);
         badge.scale.set(W * kp, H * kp, 1);
         badge.renderOrder = 10;
+        badge.userData.quarter = q;
         b2Grp.add(badge);
         graph.b2Badges.push({ sprite: badge, w: W * kp, h: H * kp });
       }
@@ -2466,6 +2588,7 @@ function drawPerimeter(b2, showTeams, showOrg) {
     satDisc.rotation.x = -Math.PI / 2;
     satDisc.position.set(sat.x, 0.28, sat.z);
     satDisc.renderOrder = -2;
+    satDisc.userData.disc = sat;
     b2Grp.add(satDisc);
 
     const satPts = [];
@@ -2482,6 +2605,7 @@ function drawPerimeter(b2, showTeams, showOrg) {
     ));
     satRing.computeLineDistances();
     satRing.renderOrder = -1;
+    satRing.userData.disc = sat;
     b2Grp.add(satRing);
   }
 
@@ -2581,7 +2705,7 @@ function updateIslands() {
   ].join(',') : '';
   const b2Places = b2 ? [b2.myCircleR, b2.rIn, b2.rOut, b2.orgR, ...b2.quarters.flatMap((q) => [q.aStart * 100, q.aEnd * 100]),
     ...b2.satellites.flatMap((s) => [s.x, s.z, s.r])].map((x) => x.toFixed(1)).join(',') : '';
-  const style = d ? [P.version, DA.piste, DA.sol, d.etage, showProjects ? 1 : 0, b2Sig, ...d.iles.map((island) => [island.repo, island.travail,
+  const style = d ? [P.version, DA.piste, DA.sol, d.etage, showProjects ? 1 : 0, sieve.decksSig, b2Sig, ...d.iles.map((island) => [island.repo, island.travail,
     tints.get(island.repo)].join(':'))].join('|') : '';
   const sig = d ? [style, b2Places, ...d.iles.map((island) => [island.x.toFixed(1), island.z.toFixed(1), island.R.toFixed(1),
     island.fade ?? 1].join(':')), d.regle.x.toFixed(1), d.regle.z.toFixed(1)].join('|') : '';
@@ -2627,7 +2751,8 @@ function updateIslands() {
       metalRim.position.set(island.x, 0.55, island.z);
     }
     const plateLabel = island.repo === NO_REPOSITORY ? tp('core.no_repo') : island.repo;
-    const { t, W, H, px } = plateTexture(plateLabel, col, island.travail);
+    const deck = sieve.decks ? sieve.decks.get(island.repo) || 0 : island.travail;
+    const { t, W, H, px } = plateTexture(plateLabel, col, deck);
     const kp = G5.plaque / px;
     const plate = neutral(new V.THREE.Sprite(new V.THREE.SpriteMaterial({ map: t, transparent: true,
       depthTest: false, depthWrite: false })));
@@ -2782,7 +2907,7 @@ function followIslands(cam, hPx, wL) {
   if (before.lengthSq() < 1e-6) before.set(0, 0, -1);
   before.normalize();
   for (const o of graph.iles) {
-    if (!o.il) continue;
+    if (!o.il || !o.grp.visible) continue;
     const { il: island } = o;
     // the plate, on the island edge closest to the camera
     let dx = cam.position.x - island.x, dz = cam.position.z - island.z;
@@ -2803,6 +2928,7 @@ function followIslands(cam, hPx, wL) {
   }
   // Scale B2 team quarter badges so they stay readable from afar.
   for (const b of graph.b2Badges || []) {
+    if (!b.sprite.visible) continue;
     const pb = screen(p.copy(b.sprite.position));
     const ph = screen(q.copy(b.sprite.position).addScaledVector(screenTop, b.h));
     const h0 = Math.abs(pb.y - ph.y), k = h0 > 0 && h0 < PLATE_MIN_PX ? PLATE_MIN_PX / h0 : 1;
@@ -3279,8 +3405,10 @@ function initGraph() {
     captionB.classList.toggle('on', open);
     captionB.setAttribute('aria-pressed', open ? 'true' : 'false');
   });
+  graph.filterBar = createFilterBar('graph-tools graph-filter');
   appendAll(tools, [OFFERED_RENDERS.length > 1 ? renderedSel : null, frameViewB, bStyle, captionB].filter(Boolean));
   $('#graph-wrap').appendChild(tools);
+  $('#graph-wrap').appendChild(graph.filterBar.el);
   $('#graph-wrap').appendChild(graph.styleEl);
 
   // The legend: sober, short lines, opened by the "Legend" button. Two encodings say
@@ -3417,6 +3545,7 @@ function initGraph() {
     // labels are first all projected (one pass), then reframed and untangled together: a
     // single label does not know whether it overlaps another before all are placed.
     const pending = [];
+    applySieve(t);
 
     if (!graph.waves) graph.waves = createWaves(graph.V.THREE, graph.G.scene());
     graph.waves.begin();
@@ -3873,7 +4002,7 @@ function labelSet(key, pv, cam, camDir, pxRadius, hPx, wL, seen, dCam, pending, 
   const el = graph.labels.get(key);
   if (!el) return;
   const front = pv.clone().sub(cam.position).dot(camDir) > 0;
-  if (!front || !seen) { el.classList.add('off'); return; }
+  if (!front || !seen || !passes(key)) { el.classList.add('off'); return; }
   pv.project(cam);
   const x = ((pv.x + 1) / 2) * wL;
   const y = ((1 - pv.y) / 2) * (hPx * 2) - pxRadius - 6;
@@ -5121,7 +5250,7 @@ function screenTarget(cx, cy, finger) {
   const margin = finger ? 22 : 8;
   let within = null, inside = Infinity, closest = null, close = Infinity;
   for (const n of graph.nodes.values()) {
-    if (!Number.isFinite(n.x)) continue;
+    if (!Number.isFinite(n.x) || !passes(n.id)) continue;
     const v = graph.aviz.get(n.id) || graph.hviz.get(n.id) || graph.tviz.get(n.id);
     const seenR = v ? (v.sph || v.faces).scale.x : radiusOf(n);
     const rHalo = v && v.halo ? v.halo.scale.x : seenR;
@@ -5663,7 +5792,7 @@ function drawElectrons(cam, hPx, tanH) {
   for (const x of activeOnes) {
     const l = graph.links.get(x.lien);
     const A = l && l.source, B = l && l.target;
-    if (!A || !B || !Number.isFinite(A.x) || !Number.isFinite(B.x)) continue;
+    if (!A || !B || !Number.isFinite(A.x) || !Number.isFinite(B.x) || linkShown(l) < 1) continue;
     const points = [x.p, ...x.trainee];
     points.forEach((p, k) => {
       // same arc as `makeGlow` draws (the library's own curve is straight and may be stale)
