@@ -5,11 +5,13 @@ package cursor
 // result. No spawn mode any more, never `--mode`.
 
 import (
+	"fmt"
 	"reflect"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"agora/connector/internal/contract"
 )
@@ -132,4 +134,38 @@ func noMode(argv []string) string {
 		}
 	}
 	return ""
+}
+
+func TestOutputModelsDropsFastVariantsOnlyWhenTheListWouldBeCut(t *testing.T) {
+	var small, big strings.Builder
+	small.WriteString("auto - Auto (default)\nmodel-a - Model A\nmodel-a-fast - Model A Fast\n")
+	if got := outputModels(small.String()); len(got) != 3 {
+		t.Fatalf("room left: %d models, want 3 (the fast one stays, a launch can name it)", len(got))
+	}
+	big.WriteString("auto - Auto (default)\n")
+	for i := 0; i < contract.MaxModels; i++ {
+		fmt.Fprintf(&big, "model-%d - Model %d\nmodel-%d-fast - Model %d Fast\n", i, i, i, i)
+	}
+	got := outputModels(big.String())
+	if len(got) != contract.MaxModels {
+		t.Fatalf("%d models, want %d", len(got), contract.MaxModels)
+	}
+	for _, m := range got {
+		if strings.HasSuffix(m.ID, "-fast") {
+			t.Fatalf("a fast variant survived the cut: %s", m.ID)
+		}
+	}
+	if got[0].ID != "auto" || got[len(got)-1].ID != fmt.Sprintf("model-%d", contract.MaxModels-2) {
+		t.Fatalf("order lost: first %s last %s", got[0].ID, got[len(got)-1].ID)
+	}
+}
+
+func TestRefreshModelsForgetsTheCache(t *testing.T) {
+	a := &Agent{}
+	a.modelsRead = []contract.CatalogModel{{ID: "auto"}}
+	a.modelsTriedAt = time.Now()
+	a.RefreshModels()
+	if len(a.modelsRead) != 0 || !a.modelsTriedAt.IsZero() {
+		t.Fatalf("cache kept: %+v %v", a.modelsRead, a.modelsTriedAt)
+	}
 }
