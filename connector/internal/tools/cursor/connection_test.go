@@ -13,58 +13,57 @@ const (
 )
 
 func TestStatusStateWithAndWithoutAccount(t *testing.T) {
-	if StatusState([]byte(teamStatus)) != contract.Connected || statusNeedsAbout([]byte(teamStatus)) {
+	if StatusState([]byte(teamStatus)) != contract.Connected || statusNeedsProof([]byte(teamStatus)) {
 		t.Fatal("authenticated with its account: connected, nothing more to ask")
 	}
 	for _, out := range []string{noUserStatus, emptyUser} {
-		if StatusState([]byte(out)) != contract.Connected || !statusNeedsAbout([]byte(out)) {
-			t.Fatalf("authenticated without an account must ask `about`: %s", out)
+		if StatusState([]byte(out)) != contract.Connected || !statusNeedsProof([]byte(out)) {
+			t.Fatalf("authenticated without an account must ask `models`: %s", out)
 		}
 	}
 	for _, out := range []string{notLoggedInStatus, notLoggedInStatusJSON, "", "not json"} {
-		if statusNeedsAbout([]byte(out)) {
+		if statusNeedsProof([]byte(out)) {
 			t.Fatalf("nothing to verify for %q", out)
 		}
 	}
 }
 
-func TestAboutState(t *testing.T) {
+func TestModelsState(t *testing.T) {
 	cases := map[string]string{
-		"Not logged in":                    contract.Disconnected,
-		`{"userEmail":"Not logged in"}`:    contract.Disconnected,
-		"error: NOT LOGGED IN":             contract.Disconnected,
-		aboutPro:                           contract.Unknown,
+		"Error: Authentication required. Run 'agent login' first.": contract.Disconnected,
+		"auto - Auto\nsome-model - Some model (default)":           contract.Unknown,
 		"":                                 contract.Unknown,
 		"dial tcp: network is unreachable": contract.Unknown,
+		`{"userEmail":null,"subscriptionTier":null}`: contract.Unknown,
 	}
 	for out, want := range cases {
-		if got := AboutState([]byte(out)); got != want {
-			t.Errorf("AboutState(%q) = %s, want %s", out, got, want)
+		if got := ModelsState([]byte(out)); got != want {
+			t.Errorf("ModelsState(%q) = %s, want %s", out, got, want)
 		}
 	}
 }
 
-func fakeAgent(status, about string) *Agent {
+func fakeAgent(status, proof string) *Agent {
 	return &Agent{
 		status: func() ([]byte, error) { return []byte(status), nil },
-		about:  func() ([]byte, error) { return []byte(about), nil },
+		proof:  func() ([]byte, error) { return []byte(proof), nil },
 	}
 }
 
-func TestReadStateChecksAboutOnlyWhenStatusCannotSay(t *testing.T) {
-	if got := fakeAgent(teamStatus, "Not logged in").readState(); got != contract.Connected {
+func TestReadStateChecksModelsOnlyWhenStatusCannotSay(t *testing.T) {
+	if got := fakeAgent(teamStatus, "Error: Authentication required. Run 'agent login'").readState(); got != contract.Connected {
 		t.Fatalf("status with its account is enough: %s", got)
 	}
-	if got := fakeAgent(noUserStatus, "Not logged in").readState(); got != contract.Disconnected {
+	if got := fakeAgent(noUserStatus, "Error: Authentication required. Run 'agent login'").readState(); got != contract.Disconnected {
 		t.Fatalf("expired tokens: %s, want disconnected", got)
 	}
 	if got := fakeAgent(noUserStatus, "dial tcp: timeout").readState(); got != contract.Unknown {
-		t.Fatalf("`about` unreadable: %s, want unknown, never disconnected", got)
+		t.Fatalf("`models` unreadable: %s, want unknown, never disconnected", got)
 	}
 }
 
 func TestConcludeLoginFollowsTheSameCheck(t *testing.T) {
-	a := fakeAgent(noUserStatus, "Not logged in")
+	a := fakeAgent(noUserStatus, "Error: Authentication required. Run 'agent login'")
 	if out := a.concludeLogin(); out.Connected {
 		t.Fatalf("a login that left expired tokens is not a success: %+v", out)
 	}

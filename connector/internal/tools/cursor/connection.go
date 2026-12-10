@@ -4,8 +4,8 @@
 //
 // The proof: `cursor-agent status --format json` says `isAuthenticated: false`,
 // or "Authentication required"; authenticated WITH `userInfo` is connected; authenticated
-// without it (expired tokens look like that) asks `about`, where "Not logged in" is a
-// logout and anything else proves nothing. A failure, a timeout, an unreadable output:
+// without it (expired tokens look like that) asks `models`, which fails with "Authentication
+// required" when the login is dead; anything else proves nothing. A failure, a timeout, an unreadable output:
 // "unknown", never "logged out". The command starts Node (up to 15 s): never in
 // the heartbeat, but in the background, every loggedInStatus while all is well,
 // and during an outage at a pace that lengthens (cutStatus).
@@ -53,10 +53,10 @@ func StatusState(output []byte) string {
 	return contract.Disconnected
 }
 
-// statusNeedsAbout: `status` says authenticated but without `userInfo`. cursor-agent answers so
+// statusNeedsProof: `status` says authenticated but without `userInfo`. cursor-agent answers so
 // as soon as tokens exist, expired ones included (it then prints "Logged in (unable to fetch
-// user details)"), so this is no proof: `about` is asked. Pure.
-func statusNeedsAbout(output []byte) bool {
+// user details)"), so this is no proof: `models` is asked. Pure.
+func statusNeedsProof(output []byte) bool {
 	v, err := pyjson.Load(output)
 	s := pyjson.Obj(v)
 	if err != nil || s == nil {
@@ -69,11 +69,12 @@ func statusNeedsAbout(output []byte) bool {
 	return u == nil || len(u.Keys()) == 0
 }
 
-// AboutState: what `about` adds when `status` could not tell. "Not logged in" is a logout;
-// anything else (an answer, a network cut, a timeout) proves nothing: unknown, never
-// "logged out". Pure.
-func AboutState(output []byte) string {
-	if bytes.Contains(bytes.ToLower(output), []byte("not logged in")) {
+// ModelsState: what `cursor-agent models` adds when `status` could not tell. "Authentication
+// required" (standard output or error) is a logout; anything else (a list, a network cut, a
+// timeout) proves nothing: unknown, never "logged out". (`about --format json` cannot be
+// used: it answers a null e-mail, exit 0, offline as well.) Pure.
+func ModelsState(output []byte) string {
+	if bytes.Contains(output, []byte("Authentication required")) {
 		return contract.Disconnected
 	}
 	return contract.Unknown
@@ -129,26 +130,26 @@ func (a *Agent) readStatus() ([]byte, error) {
 	return output(bin, "status")
 }
 
-// readAbout: the output of `about` (replaceable by tests).
-func (a *Agent) readAbout() ([]byte, error) {
-	if a.about != nil {
-		return a.about()
+// readProof: the output of `models` (replaceable by tests), without `--format json`.
+func (a *Agent) readProof() ([]byte, error) {
+	if a.proof != nil {
+		return a.proof()
 	}
 	bin := a.binary("")
 	if bin == "" {
 		return nil, ErrMissing
 	}
-	return output(bin, "about")
+	return outputPlain(bin, "models")
 }
 
-// readState: the state told by `status`, checked with `about` when `status` says
+// readState: the state told by `status`, checked with `models` when `status` says
 // authenticated without the account (expired tokens look like that).
 func (a *Agent) readState() string {
 	out, _ := a.readStatus()
 	state := StatusState(out)
-	if state == contract.Connected && statusNeedsAbout(out) {
-		about, _ := a.readAbout()
-		state = AboutState(about)
+	if state == contract.Connected && statusNeedsProof(out) {
+		proof, _ := a.readProof()
+		state = ModelsState(proof)
 	}
 	return state
 }
