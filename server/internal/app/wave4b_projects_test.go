@@ -661,7 +661,7 @@ func TestWave4BRenameProjectPostgres(t *testing.T) {
 	ctx := context.Background()
 	alpha := e.createProject("tools/alpha", "https://forge.example/org/alpha.git", "/srv/alpha")
 	beta := e.createProject("tools/beta", "https://forge.example/org/beta.git", "/srv/beta")
-	inAlpha := e.sessionActor(e.insertSession(e.agentID, "ren-"+e.suf, "/srv/alpha", "/srv/alpha"))
+	inAlpha := e.sessionActor(e.insertSession(e.agentID, "r1"+e.suf[:3], "/srv/alpha", "/srv/alpha"))
 	rename := func(actor domain.Actor, p ProjectView, name string, base int) (ProjectView, error) {
 		return e.projects.WriteSheet(ctx, actor, p.Repository.ID, SheetWriteInput{
 			BaseVersion: &base, Title: "Alpha", Mission: "Does things", DisplayName: name,
