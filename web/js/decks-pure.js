@@ -1044,7 +1044,8 @@ export function documentImages(blocks) {
   for (const b of blocks || []) {
     const p = b && (b.type === 'attachment' || isSection(b)) && !b.archived ? b.attachment : null;
     if (!p || p.deleted || !/^image\//.test(p.type || '')) continue;
-    out.push({ ...fileOf(p), titre: b.caption || null,
+    // the title shown is the caption, else the heading of a section, never the file name
+    out.push({ ...fileOf(p), titre: b.caption || (isSection(b) ? headerTitle(b) || null : null),
       auteur: b.author, created_at: b.modified_at || b.created_at, bloc: b.id });
   }
   return out;

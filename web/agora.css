@@ -9414,7 +9414,6 @@ a.docs-g-t:hover { color: var(--accent-2); }
 .trv-tile-cap { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 6px 2px 0; font-size: 13px; color: var(--muted); }
 .trv-tile-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .trv-tile-ver { font-size: 11.5px; color: var(--faint); flex: none; }
-.trv-img-modal-trigger { cursor: zoom-in; }
 .trv-rs-r.draft-unsent { border-left: 3px solid var(--humain); }
 .trv-draft-tag { font-size: 11px; color: var(--humain); font-weight: 500; margin-left: auto; }
 .trv-rs-more {
