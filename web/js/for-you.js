@@ -88,6 +88,8 @@ let ptCurrent = null;        // request_id of the top card
 let ptOrder = [];             // request_ids to decide, in the order of the displayed pile
 let ptSeq = 0;                // a more recent read cancels the rendering of the old one
 export let ptData = null;            // last successful read {questions, fils, badge}
+let ptReadAt = null;          // when `ptData` was read
+let ptStale = false;          // the Work / Personal filter changed since that read
 let ptErr = null;             // last read error (the displayed data stays)
 let ptSeen = new Set();         // request_ids already seen: the notification rings only once
 let ptFirst = true;        // the next read does not notify (returning to the interface, filter change)
@@ -213,7 +215,7 @@ function ptUpdateOnPlace() {
   const fr = $('.pt-fresh', el);
   if (fr) {
     fr.classList.toggle('err', !!ptErr);
-    fr.textContent = ptErr ? t('pt.refresh_failed') : t('pt.up_to_date', { heure: fmtHM.format(new Date()) });
+    fr.textContent = ptErr ? t('pt.refresh_failed') : t('pt.up_to_date', { heure: fmtHM.format(ptReadAt || new Date()) });
   }
   const zoneErr = $('.pt-erreur', el);
   if (zoneErr) {
@@ -284,6 +286,13 @@ function ptUpdateOnPlace() {
 export async function refreshForYou(navigation, opts, ready) {
   if (document.hidden || appEl.hidden) return;
   const seq = ++ptSeq;
+  // Arriving on the view: the last read is drawn at once. The badge already counts it, read
+  // from another screen, while the view still held its former drawing. The read that follows
+  // is then an ordinary one: it redraws only what changed, never under the user's fingers.
+  if (navigation === true && ptData && !ptStale && !ptBusy(true)) {
+    renderForYou(true);
+    navigation = undefined;
+  }
   let data;
   try {
     data = await (ready || api('GET', '/api/v3/ui/for-you', undefined, opts));
@@ -377,6 +386,8 @@ export async function refreshForYou(navigation, opts, ready) {
     // Unapproved repositories detected on owned machines or refused on spawn.
     unapproved_repositories: data.unapproved_repositories || [],
     code_to_set: data.code_to_set || '' };
+  ptReadAt = new Date();
+  ptStale = false;
   updateForYouBadge(forYouBadgeCount(ptData, ptData.questions.length));
   if (newEntries.length) notifyQuestions(newEntries);
   ptCollect(questions);
@@ -701,7 +712,7 @@ function renderForYou(navigation) {
     h('span', { class: 'pt-fresh' + (ptErr ? ' err' : '') },
       ptErr ? null : h('span', { class: 'pt-empty-point', 'aria-hidden': 'true' }),
       ptErr ? t('pt.refresh_failed')
-        : t('pt.up_to_date', { heure: fmtHM.format(new Date()) }))));
+        : t('pt.up_to_date', { heure: fmtHM.format(ptReadAt || new Date()) }))));
   main.appendChild(h('div', { class: 'pt-erreur' }, ptErr ? errorBox(ptErr) : null));
 
   // The pill row: "Next up" and "Later" drawn with the pile (drawStack), alerts after
@@ -2763,4 +2774,4 @@ function ptThread(f, narrow) {
 
 // The Work / Personal switches changed: the project alerts are read and filtered again.
 // A filter change brings the other context's questions at once: that read stays quiet.
-addEventListener('agora:context-filter', () => { ptFirst = true; refreshForYou('geste'); });
+addEventListener('agora:context-filter', () => { ptFirst = true; ptStale = true; refreshForYou('geste'); });
