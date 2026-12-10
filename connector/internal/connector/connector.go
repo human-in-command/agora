@@ -142,6 +142,15 @@ type Connector struct {
 	activities     map[string]activitySend
 	silentActivity time.Time
 
+	// HooksOnConfirm: whether Loop sets the hooks of a tool as soon as the owner
+	// confirms it; set by cmd/agora for the installed binary only (a trial binary
+	// does not write in the settings of the tools).
+	HooksOnConfirm bool
+	// hookedTools: the confirmed tools whose hooks were looked at. hooksMu also
+	// keeps two repairs from writing the same settings file at once.
+	hooksMu     sync.Mutex
+	hookedTools map[string]bool
+
 	mu             sync.Mutex
 	choices        Choices
 	machineName    string
