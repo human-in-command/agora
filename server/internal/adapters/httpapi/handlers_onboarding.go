@@ -60,6 +60,9 @@ func (e errInvalidManifest) Error() string { return e.reason }
 
 func (rt *Router) registerOnboardingRoutes() {
 	rt.mux.HandleFunc("GET /api/v3/onboarding/agora/versions", rt.handleOnboardingVersions)
+	// A connector's self-update never breaks (ADR 0001): the address and the
+	// field names of connectors older than /api/v3. Nothing else of /v2 is served.
+	rt.mux.HandleFunc("GET /v2/onboarding/agora/versions", rt.handleFormerOnboardingVersions)
 	rt.mux.HandleFunc("GET /api/v3/onboarding/agora/downloads/{filename}", rt.handleOnboardingDownloadByFilename)
 	rt.mux.HandleFunc("GET /api/v3/onboarding/agora/{version}/{target}", rt.handleOnboardingBinary)
 	rt.mux.HandleFunc("GET /api/v3/installer", rt.handleInstallerScript)
@@ -279,11 +282,13 @@ func (rt *Router) currentOnboardingManifest() (*onboardingManifest, error) {
 	return m, nil
 }
 
-func (rt *Router) handleOnboardingVersions(w http.ResponseWriter, r *http.Request) {
+// publishedManifest returns the published manifest and the base address of the
+// request, or writes the refusal and returns false.
+func (rt *Router) publishedManifest(w http.ResponseWriter, r *http.Request) (*onboardingManifest, string, bool) {
 	m, err := rt.currentOnboardingManifest()
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
-		return
+		return nil, "", false
 	}
 	if m == nil {
 		WriteError(w, r, rt.deps.Logger, domain.NotFound(
@@ -291,18 +296,29 @@ func (rt *Router) handleOnboardingVersions(w http.ResponseWriter, r *http.Reques
 			"No host client version is published.",
 			"Publish connector binaries and configure AGORA_BINARIES_DIR.",
 		))
-		return
+		return nil, "", false
 	}
 	base, err := onboardingBaseURL(r)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
+		return nil, "", false
+	}
+	return m, base, true
+}
+
+func onboardingBinaryURL(base, version, target string) string {
+	return fmt.Sprintf("%s/api/v3/onboarding/agora/%s/%s", base, version, target)
+}
+
+func (rt *Router) handleOnboardingVersions(w http.ResponseWriter, r *http.Request) {
+	m, base, ok := rt.publishedManifest(w, r)
+	if !ok {
 		return
 	}
-
 	targets := make(map[string]any, len(m.Targets))
 	for targetName, t := range m.Targets {
 		targets[targetName] = map[string]any{
-			"url":       fmt.Sprintf("%s/api/v3/onboarding/agora/%s/%s", base, m.Version, targetName),
+			"url":       onboardingBinaryURL(base, m.Version, targetName),
 			"sha256":    t.SHA256,
 			"size":      t.Size,
 			"signature": t.Signature,
@@ -318,6 +334,36 @@ func (rt *Router) handleOnboardingVersions(w http.ResponseWriter, r *http.Reques
 	}
 	if m.PublicKey != "" {
 		resp["public_key"] = m.PublicKey
+	}
+	if len(m.Machines) > 0 {
+		resp["machines"] = m.Machines
+	}
+	WriteJSON(w, http.StatusOK, resp)
+}
+
+// handleFormerOnboardingVersions serves the same manifest to a connector older
+// than /api/v3, under the field names it reads. The signature, the digest and
+// the binary are the same: the connector checks them as for any update.
+func (rt *Router) handleFormerOnboardingVersions(w http.ResponseWriter, r *http.Request) {
+	m, base, ok := rt.publishedManifest(w, r)
+	if !ok {
+		return
+	}
+	targets := make(map[string]any, len(m.Targets))
+	for targetName, t := range m.Targets {
+		targets[targetName] = map[string]any{
+			"url":       onboardingBinaryURL(base, m.Version, targetName),
+			"sha256":    t.SHA256,
+			"taille":    t.Size,
+			"signature": t.Signature,
+		}
+	}
+	resp := map[string]any{
+		"format":    m.Format,
+		"version":   m.Version,
+		"publie_le": m.PublishedAt,
+		"cle":       m.KeyID,
+		"cibles":    targets,
 	}
 	if len(m.Machines) > 0 {
 		resp["machines"] = m.Machines
