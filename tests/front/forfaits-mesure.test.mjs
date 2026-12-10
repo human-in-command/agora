@@ -433,14 +433,14 @@ egal('accountManualOnlyToggle returns FR labels and next state',
     accountManualOnlyToggle({ label: 'Cursor', manual_only: true }).label,
     accountManualOnlyToggle({ label: 'Cursor', manual_only: true }).next,
   ],
-  ['Arbitrage auto', true, 'Manuel seulement', false]);
+  ['Choisi d’office', true, 'Seulement si on le nomme', false]);
 setAppLanguage('en');
 egal('accountManualOnlyToggle returns EN labels',
   [
     accountManualOnlyToggle({ label: 'Cursor', manual_only: false }).label,
     accountManualOnlyToggle({ label: 'Cursor', manual_only: true }).label,
   ],
-  ['Auto arbitration', 'Manual only']);
+  ['Picked by default', 'Only when named']);
 setAppLanguage('fr');
 
 // -- 7-day credit curve: percentage points burned per 4 h bucket ---------------------

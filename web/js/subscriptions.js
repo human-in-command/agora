@@ -115,7 +115,7 @@ function attachment(c, all) {
   return blocks.length ? h('div', { class: 'cpt-attaches' }, blocks, msg) : null;
 }
 
-/** Toggle manual-only mode on an account card ("Manual only" / "Auto arbitration"). */
+/** Toggle manual-only mode on an account card ("Only when named" / "Picked by default"). */
 function manualOnlyButton(c, msg) {
   const m = accountManualOnlyToggle(c);
   const b = h('button', {
