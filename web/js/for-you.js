@@ -6,7 +6,7 @@
  * Native ES module, no build tool; entry point and loading rules: app.js.
  */
 
-import { $, $$, sessionAddress, ago, all, api, afterAction, clear, errorBox, fmtHM, h, navigate, humanAgent, doSessionName,
+import { $, $$, sessionAddress, ago, all, api, appendAll, afterAction, clear, errorBox, fmtHM, h, navigate, humanAgent, doSessionName,
   statePill, plural, sessionStyle, span, now, copyText } from './core.js';
 import { appEl, current } from './state.js';
 import { createRereadGate } from './change-pure.js';
@@ -1519,7 +1519,7 @@ function ptRequestPermission(p) {
     onToggle: (open) => el.classList.toggle('is-expanded', open),
   });
   if (g.details.open) el.classList.add('is-expanded');
-  el.append(
+  appendAll(el, [
     h('div', { class: 'pt-permission-head' },
       h('span', { class: 'pt-permission-who' },
         h('span', { class: 'pt-compact-name', text: doSessionName(p), title: sessionAddress(p) }),
@@ -1531,7 +1531,7 @@ function ptRequestPermission(p) {
     g.gestes,
     g.avis,
     instruction ? h('p', { class: 'pt-compact-line faint', text: instruction }) : null,
-    g.stat);
+    g.stat]);
   return el;
 }
 
@@ -2104,7 +2104,7 @@ function ptPendingInvites(list) {
         h('strong', { text: v.threadSubject || `#${v.threadId}` })),
       v.teamMeta ? h('span', { class: 'pt-pinv-team-pill', text: v.teamMeta }) : null);
 
-    card.append(
+    appendAll(card, [
       h('div', { class: 'pt-pinv-head' },
         h('span', { class: 'pt-pinv-eyebrow', text: tp('pt.pending_invite_eyebrow') }),
         h('span', { class: 'pt-pinv-age', text: inv.created_at ? ago(inv.created_at) : '' })),
@@ -2116,7 +2116,7 @@ function ptPendingInvites(list) {
         h('span', { text: tp('pt.pending_invite_hint_ext') }),
         h('span', { text: tp('pt.pending_invite_hint_bill') }),
         h('span', { text: tp('pt.pending_invite_hint_revoke') })),
-      stat);
+      stat]);
     wrap.appendChild(card);
   }
   return wrap;
