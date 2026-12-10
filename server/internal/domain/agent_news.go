@@ -27,6 +27,7 @@ var agentNews = []AgentNews{
 	{6, "agora handoff now takes --reason \"why, in a few words\" and is refused without it (newer connector): the line of the thread shows it. A successor speaks in one thread only, the last active one."},
 	{7, "For a topic that is not yours: read agora projects, open one or two project sheets (agora projects show <name>), then choose; \"nobody\" is a valid answer. agora projects edit <name> --name \"new name\" renames your project (newer connector)."},
 	{8, "The owner can mark a project as working for a client under zero data retention, and subscriptions as ZDR: spawn and handoff then only use those, and refuse the others with 409 client_zdr_required. --level still works there; never work around the refusal: tell your parent session."},
+	{9, "agora spawn and agora handoff: --tool without --model no longer starts the tool's own default model: Agora picks a model of that tool, at the --level you ask (now allowed with --tool) or standard. --model \"\" and --model default mean the same. --level is still refused with a named --model."},
 }
 
 // AgentNewsCatalog returns a copy of every announcement, oldest first.

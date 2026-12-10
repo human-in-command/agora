@@ -801,6 +801,11 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 	if ref := domain.CheckProjectTool(project, chosenTool, availableInstallations, ownerAccounts); ref != nil {
 		return refuse(ref)
 	}
+	if !project.ClientZDR && domain.IsToolOwnPick(chosenModel) {
+		// "auto" and "default" leave the pick to the tool: Agora picks instead (a client
+		// project refuses them below, as it always did).
+		chosenModel = ""
+	}
 	if chosenModel == "" && domain.NeedsZDRModel(project, chosenTool, chosenModel, availableInstallations) {
 		pickRank := rank
 		if pickRank == 0 {
@@ -819,6 +824,28 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		chosenModel = choice.Model.ID
 		if choice.Unavailable != "" {
 			levelReason = choice.Unavailable
+		}
+	} else if toolInsts := installationsOfTool(usableInstallations, chosenTool); chosenModel == "" && toolDeclaresModels(toolInsts) {
+		// A tool named without a model never runs on its own default, which may be a max
+		// model: Agora picks among the models of that tool, at the level asked or standard.
+		pickRank := rank
+		if pickRank == 0 {
+			pickRank = domain.StandardRank
+		}
+		choice, err := s.arbitrateForRank(ctx, ownerUserID, pickRank, toolInsts, zdrRequired, "spawn")
+		if err != nil {
+			return LaunchSessionResult{}, err
+		}
+		// No model Agora may pick (none, or only a max one nobody asked for): the tool keeps
+		// its own choice, and the max-tier guardrail below judges it as before.
+		if choice != nil && (choice.Model.Rank < domain.MaxRank || pickRank >= domain.MaxRank) {
+			chosenModel = choice.Model.ID
+			if chosenEffort == "" {
+				chosenEffort = choice.Model.Effort
+			}
+			if choice.Unavailable != "" {
+				levelReason = choice.Unavailable
+			}
 		}
 	}
 
@@ -3416,6 +3443,16 @@ func extractDeclaredModelIDs(rawCaps []byte) []string {
 
 // buildDeclaredModelMap indexes an installation's declared model IDs by
 // lowercase full ID and BareModelID -> canonical declared ID.
+// toolDeclaresModels reports whether one of the installations declares a model catalog.
+func toolDeclaresModels(insts []domain.Installation) bool {
+	for _, inst := range insts {
+		if len(extractDeclaredModelIDs(inst.Capabilities)) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 func buildDeclaredModelMap(rawCaps []byte) map[string]string {
 	ids := extractDeclaredModelIDs(rawCaps)
 	if len(ids) == 0 {

@@ -264,6 +264,10 @@ func declaresNonZDRModels(capabilities []byte) bool {
 	return false
 }
 
+// IsToolOwnPick reports whether a model argument leaves the choice to the tool: none, "auto"
+// or "default". Agora never lets such a choice through; it picks the model itself.
+func IsToolOwnPick(modelID string) bool { return isToolOwnPick(modelID) }
+
 func isToolOwnPick(modelID string) bool {
 	m := strings.ToLower(strings.TrimSpace(modelID))
 	return m == "" || m == "auto" || m == "default"
