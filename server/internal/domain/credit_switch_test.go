@@ -94,7 +94,7 @@ func TestChooseCreditSwitchTargetKeepsTheLevel(t *testing.T) {
 	arb := NewDefaultArbiter()
 	others := func(overrides []UserLevelOverride) []AvailableModel {
 		var out []AvailableModel
-		for _, m := range ApplyUserLevelOverrides(BuiltinModelCatalog, overrides, true) {
+		for _, m := range ApplyUserLevelOverrides(ShippedModels(), overrides, true) {
 			if m.Account != "anthropic" {
 				out = append(out, m)
 			}

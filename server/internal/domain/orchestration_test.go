@@ -187,11 +187,11 @@ func TestArbiterReservedLevelNeverFallbackAndNotchOrdering(t *testing.T) {
 	if fb.Model.Rank == MaxRank {
 		t.Fatalf("max level must never be used as fallback, got %+v", fb)
 	}
-	// Verify BuiltinModelCatalog recalibration invariants:
+	// Verify grid recalibration invariants:
 	// no glm-5.3-high notch at rank 29, hydrogen-xhigh at StandardRank, hydrogen-medium at FastRank.
-	for _, m := range BuiltinModelCatalog {
+	for _, m := range ShippedModels() {
 		if strings.EqualFold(m.ID, "glm-5.3-high") {
-			t.Fatalf("glm-5.3-high must be removed from BuiltinModelCatalog")
+			t.Fatalf("glm-5.3-high must stay out of the grid")
 		}
 		if strings.EqualFold(m.ID, "glm-5.3") && m.Rank != FastRank {
 			t.Fatalf("glm-5.3 rank = %d, want FastRank (%d)", m.Rank, FastRank)
@@ -217,7 +217,7 @@ func TestApplyUserLevelOverridesAndEvaluateCandidates(t *testing.T) {
 		{Tool: "gemini", ModelID: "gemini-4-hydrogen-medium", Rank: StandardRank},
 	}
 
-	effective := ApplyUserLevelOverrides(BuiltinModelCatalog, overrides, true)
+	effective := ApplyUserLevelOverrides(ShippedModels(), overrides, true)
 	for _, m := range effective {
 		if m.Tool == "claude-code" && m.ID == "claude-sonnet-5-5" {
 			t.Fatalf("disabled model claude-sonnet-5-5 should be excluded from effective models")
@@ -239,7 +239,7 @@ func TestApplyUserLevelOverridesAndEvaluateCandidates(t *testing.T) {
 		t.Fatalf("expected gemini winner at standard rank after disabling claude-sonnet-5-5, got %+v", choice)
 	}
 
-	cands := arb.EvaluateLevelCandidates(BuiltinModelCatalog, overrides, accounts, StandardRank, choice, false, nil)
+	cands := arb.EvaluateLevelCandidates(ShippedModels(), overrides, accounts, StandardRank, choice, false, nil)
 	reasons := map[string]string{}
 	selectedCount := 0
 	for _, c := range cands {
@@ -263,7 +263,7 @@ func TestApplyUserLevelOverridesAndEvaluateCandidates(t *testing.T) {
 
 	// Fast rank: zai is manual_only.
 	fastChoice := arb.Choose(effective, accounts, FastRank, nil, nil)
-	fastCands := arb.EvaluateLevelCandidates(BuiltinModelCatalog, overrides, accounts, FastRank, fastChoice, false, nil)
+	fastCands := arb.EvaluateLevelCandidates(ShippedModels(), overrides, accounts, FastRank, fastChoice, false, nil)
 	foundManual := false
 	for _, c := range fastCands {
 		if c.Tool == "zcode" && c.ModelID == "glm-5.3" && c.Reason == "manual_only" {

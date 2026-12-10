@@ -142,7 +142,7 @@ func TestMaxLevelNeverChosenAutomatically(t *testing.T) {
 	now := time.Date(2026, 12, 8, 18, 0, 0, 0, time.UTC)
 	arb := NewDefaultArbiter()
 	var models []AvailableModel
-	for _, m := range BuiltinModelCatalog {
+	for _, m := range ShippedModels() {
 		models = append(models, m)
 	}
 	saturated := map[string]QuotaAccount{}

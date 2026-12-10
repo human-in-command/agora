@@ -126,9 +126,9 @@ func TestClientProjectRefusesModelsDeclaredNotZDR(t *testing.T) {
 	}
 }
 
-func TestProjectModelsServesLevelsFromDeclaredModels(t *testing.T) {
+func TestClientProjectLevelsComeFromDeclaredModels(t *testing.T) {
 	insts := InstallationsForProject(markInsts, markAccounts, clientProject)
-	models := ProjectModels(BuiltinModelCatalog, insts, markAccounts, nil)
+	models := ModelsOffered(ModelsFor(insts), insts, true)
 	for _, m := range models {
 		if m.Tool != "cursor-agent" || m.Account != "cursor" {
 			t.Fatalf("unexpected model %+v", m)
@@ -152,7 +152,7 @@ func TestProjectModelsServesLevelsFromDeclaredModels(t *testing.T) {
 	if choice := arb.Choose(models, nil, MaxRank, nil, nil); choice != nil {
 		t.Fatalf("max level picked %+v, want none", choice)
 	}
-	if got := ProjectModels(BuiltinModelCatalog, nil, markAccounts, nil); len(got) != 0 {
+	if got := ModelsOffered(ModelsFor(nil), nil, true); len(got) != 0 {
 		t.Fatalf("no installation, yet %d models", len(got))
 	}
 }

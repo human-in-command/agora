@@ -1,0 +1,15 @@
+{
+  "provider": "anthropic",
+  "models": [
+    {"model": "claude-haiku-5-5", "level": "fast"},
+    {"model": "claude-sonnet-5-5", "level": "standard"},
+    {"model": "claude-opus-5-5", "effort": "medium", "level": "advanced"},
+    {"model": "claude-opus-5-5", "effort": "high", "level": "expert"},
+    {"model": "claude-fable-5-2", "level": "max"},
+    {"model": "claude-haiku-{version}", "level": "fast"},
+    {"model": "claude-sonnet-{version}", "level": "standard"},
+    {"model": "claude-opus-{version}", "effort": "medium", "level": "advanced"},
+    {"model": "claude-opus-{version}", "effort": "high", "level": "expert"},
+    {"model": "claude-fable-{version}", "level": "max"}
+  ]
+}

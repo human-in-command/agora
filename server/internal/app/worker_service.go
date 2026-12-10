@@ -955,7 +955,6 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 	arbiter.Suspended = domain.SuspendedProviders(accounts)
 	// A suspended account is never a failover target.
 	targetInstallations := domain.WithoutSuspendedInstallations(installations, accounts)
-	catalog := domain.ApplyUserLevelOverrides(domain.BuiltinModelCatalog, overrides, true)
 
 	var (
 		effects       int
@@ -998,19 +997,20 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 				}
 			}
 			rank := domain.ContinuationRank(c.tool, c.sess.Model, c.sess.Reasoning, overrides)
-			sessArbiter, sessCatalog := arbiter, catalog
+			sessArbiter := arbiter
 			sessInstallations := domain.InstallationsForProject(targetInstallations, accounts, c.project)
+			var onMachine []domain.Installation
+			for _, inst := range sessInstallations {
+				if inst.MachineID == c.sess.MachineID {
+					onMachine = append(onMachine, inst)
+				}
+			}
+			sessCatalog := domain.ApplyUserLevelOverrides(domain.ModelsFor(onMachine), overrides, true)
 			if c.project.ClientZDR {
 				// The owner's marks replace the ZDR requirement of the repository.
 				zdrRequired = false
 				sessArbiter = arbiter.ForClientProject()
-				var onMachine []domain.Installation
-				for _, inst := range sessInstallations {
-					if inst.MachineID == c.sess.MachineID {
-						onMachine = append(onMachine, inst)
-					}
-				}
-				sessCatalog = domain.ProjectModels(catalog, onMachine, accounts, overrides)
+				sessCatalog = domain.ModelsOffered(sessCatalog, onMachine, true)
 			}
 			targetInst, target = pickFailoverTarget(
 				sessArbiter, sessCatalog, quotaAccounts, quotasByProv, sessInstallations,

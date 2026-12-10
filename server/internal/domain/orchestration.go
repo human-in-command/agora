@@ -228,40 +228,6 @@ var (
 	descendingEfforts = []string{"xhigh", "high", "medium", "low"}
 )
 
-// BuiltinModelCatalog lists known arbitrable models and their canonical ranks.
-var BuiltinModelCatalog = []AvailableModel{
-	// Fast (rank 10)
-	{ID: "claude-haiku-5-5", Rank: FastRank, Account: "anthropic", Tool: "claude-code"},
-	{ID: "gemini-4-hydrogen-medium", Rank: FastRank, Account: "google", Tool: "gemini"},
-	{ID: "gemini-4-hydrogen-low", Rank: FastRank, Account: "google", Tool: "gemini"},
-	{ID: "gemini-4-hydrogen", Rank: FastRank, Account: "google", Tool: "gemini"},
-	{ID: "glm-5.3", Rank: FastRank, Account: "zai", Tool: "zcode"},
-	{ID: "glm-5.3-flash", Rank: FastRank, Account: "zai", Tool: "zcode"},
-	{ID: "gpt-6-luna", Rank: FastRank, Account: "openai", Tool: "codex"},
-
-	// Standard (rank 20)
-	{ID: "gemini-4-neon-medium", Rank: StandardRank, Account: "google", Tool: "gemini"},
-	{ID: "claude-sonnet-5-5", Rank: StandardRank, Account: "anthropic", Tool: "claude-code"},
-	{ID: "claude-sonnet-5-5", Rank: StandardRank, Account: "google", Tool: "gemini", Scopes: []string{"", "claude-gpt"}},
-	{ID: "gemini-4-hydrogen-xhigh", Rank: StandardRank, Account: "google", Tool: "gemini"},
-	{ID: "gpt-6.1-terra", Rank: StandardRank, Account: "openai", Tool: "codex"},
-
-	// Advanced (rank 30)
-	{ID: "gemini-4-neon-high", Rank: AdvancedRank, Account: "google", Tool: "gemini"},
-	{ID: "gemini-4-carbon-high", Rank: AdvancedRank, Account: "google", Tool: "gemini"},
-	{ID: "claude-opus-5-5", Rank: AdvancedRank, Account: "anthropic", Tool: "claude-code", Effort: "medium"},
-	{ID: "claude-opus-5-5", Rank: AdvancedRank, Account: "google", Tool: "gemini", Scopes: []string{"", "claude-gpt"}},
-	{ID: "gpt-6.2-sol", Rank: AdvancedRank, Account: "openai", Tool: "codex"},
-
-	// Expert (rank 40)
-	{ID: "gemini-4-neon-xhigh", Rank: ExpertRank, Account: "google", Tool: "gemini"},
-	{ID: "claude-opus-5-5", Rank: ExpertRank, Account: "anthropic", Tool: "claude-code", Effort: "high", SettingsID: "claude-opus-5-5-high"},
-	{ID: "gpt-6.2-astra", Rank: ExpertRank, Account: "openai", Tool: "codex"},
-
-	// Max (rank 50)
-	{ID: "claude-fable-5-2", Rank: MaxRank, Account: "anthropic", Tool: "claude-code"},
-}
-
 // ToolAccount represents a durable subscription or API account owned by a user.
 type ToolAccount struct {
 	ID           int64
@@ -731,7 +697,7 @@ func CanonicalModelID(modelID string) string {
 
 // EffectiveModelRank returns the rank of (tool, modelID) for its owner: the
 // owner's level override when it gives a positive rank (an added model
-// included, as ApplyUserLevelOverrides does), else the built-in catalog. A
+// included, as ApplyUserLevelOverrides does), else the grid. A
 // disabled override (rank 0) does not lower the model. known is false when
 // neither ranks it.
 func EffectiveModelRank(tool, modelID string, overrides []UserLevelOverride) (rank int, known bool) {
@@ -790,56 +756,10 @@ func GuardModelRank(tool, modelID string, overrides []UserLevelOverride) int {
 	return MaxRank
 }
 
-// ModelRank returns the canonical arbitration rank for a concrete model ID from
-// the built-in catalog, or 0 when the model is not listed. Exact matches win
-// over prefix matches, and longer prefixes win over shorter prefixes.
+// ModelRank returns the rank the grid gives a model, 0 when no line matches it.
 func ModelRank(tool, modelID string) int {
-	m := bareModelID(modelID)
-	if m == "" {
-		return 0
-	}
-	norm := strings.ReplaceAll(m, ".", "-")
-	wantTool := strings.ToLower(strings.TrimSpace(tool))
-	if wantTool != "" {
-		if rank := matchCatalogRank(norm, wantTool); rank > 0 {
-			return rank
-		}
-	}
-	if rank := matchCatalogRank(norm, ""); rank > 0 {
-		return rank
-	}
-	if rank := matchCatalogRank(norm+"-medium", wantTool); rank > 0 {
-		return rank
-	}
-	if rank := matchCatalogRank(norm+"-medium", ""); rank > 0 {
-		return rank
-	}
-	if strings.HasPrefix(norm, "claude-fable") {
-		return MaxRank
-	}
-	return 0
-}
-
-func matchCatalogRank(norm, wantTool string) int {
-	bestPrefixLen := -1
-	bestPrefixRank := 0
-	for _, entry := range BuiltinModelCatalog {
-		if entry.SettingsID != "" {
-			continue // ranked by effort, see effortVariant
-		}
-		if wantTool != "" && !strings.EqualFold(entry.Tool, wantTool) {
-			continue
-		}
-		entryN := strings.ReplaceAll(strings.ToLower(entry.ID), ".", "-")
-		if entryN == norm {
-			return entry.Rank
-		}
-		if strings.HasPrefix(norm, entryN+"-") && len(entryN) > bestPrefixLen {
-			bestPrefixLen = len(entryN)
-			bestPrefixRank = entry.Rank
-		}
-	}
-	return bestPrefixRank
+	line, _ := gridLine(tool, modelID, "")
+	return line.Rank
 }
 
 // LevelOfRank returns the arbitration level a catalog rank serves: itself for
@@ -858,7 +778,7 @@ func LevelOfRank(rank int) int {
 // ResolveSessionLevel returns the canonical Agora cognitive tier slug
 // ("fast", "standard", "advanced", "expert", "max") for a session's tool,
 // concrete model ID, and optional reasoning effort, honoring per-user level
-// overrides first and falling back to BuiltinModelCatalog. Returns "" when
+// overrides first and falling back to the grid. Returns "" when
 // the model is unknown or explicitly disabled by a user override.
 func ResolveSessionLevel(tool, modelID, effort string, overrides []UserLevelOverride) string {
 	rank, _ := sessionRank(NormalizeToolAlias(tool), modelID, effort, overrides)
@@ -892,18 +812,8 @@ func sessionRank(normTool, modelID, effort string, overrides []UserLevelOverride
 	if ov, ok := LookupUserLevelOverride(overrides, normTool, m); ok {
 		return ov.Rank, ov.Rank == 0
 	}
-	// A tool the catalog does not list serves the models of others, at the same levels.
-	if !hasBuiltinModels(normTool) {
-		if entry, ok := effortVariant("", m, eff); ok {
-			return entry.Rank, false
-		}
-	}
-	if withEffort != "" {
-		if rank := ModelRank(normTool, withEffort); rank > 0 {
-			return rank, false
-		}
-	}
-	return ModelRank(normTool, m), false
+	line, _ := gridLine(normTool, m, eff)
+	return line.Rank, false
 }
 
 // NormalizeToolAlias maps common CLI tool aliases to their canonical Agora tool name.

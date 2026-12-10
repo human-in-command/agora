@@ -1,0 +1,9 @@
+{
+  "provider": "cursor",
+  "models": [
+    {"model": "claude-sonnet-{version}-medium", "level": "standard"},
+    {"model": "claude-opus-{version}-medium", "level": "advanced"},
+    {"model": "claude-opus-{version}-high", "level": "expert"},
+    {"model": "claude-fable-{version}-high", "level": "max"}
+  ]
+}

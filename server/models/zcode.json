@@ -1,0 +1,9 @@
+{
+  "provider": "zai",
+  "models": [
+    {"model": "glm-5.3", "level": "fast"},
+    {"model": "glm-5.3-flash", "level": "fast"},
+    {"model": "glm-{version}", "level": "fast"},
+    {"model": "glm-{version}-flash", "level": "fast"}
+  ]
+}

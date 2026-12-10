@@ -32,7 +32,8 @@ func levelsPanelBoard(now time.Time, usedWeek map[string]float64) *arbitrationBo
 		}
 		b.accounts[prov] = buildQuotaAccount(prov, b.quotasByProv[prov], now)
 	}
-	b.models = append(b.models, domain.BuiltinModelCatalog...)
+	b.catalog = domain.ShippedModels()
+	b.models = domain.ShippedModels()
 	return b
 }
 

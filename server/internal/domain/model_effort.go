@@ -18,38 +18,17 @@ func (m AvailableModel) LevelID() string {
 	return m.ID
 }
 
-// effortVariant returns the catalog entry that serves (tool, modelID) from a
-// given reasoning effort up: the heaviest one the effort reaches. The effort may
-// be the suffix of the model ID. A blank tool matches any.
+// effortVariant returns the grid line of (tool, modelID) at a given reasoning effort when
+// that effort has a line of its own, with its own settings.
 func effortVariant(tool, modelID, effort string) (AvailableModel, bool) {
-	m := strings.ReplaceAll(CanonicalModelID(modelID), ".", "-")
-	eff := strings.ToLower(strings.TrimSpace(effort))
-	if i := strings.LastIndexByte(m, '-'); i > 0 && effortOrder[m[i+1:]] > 0 {
-		if eff == "" {
-			eff = m[i+1:]
-		}
-		m = m[:i]
-	}
-	if m == "" || effortOrder[eff] == 0 {
+	line, ok := gridLine(tool, modelID, effort)
+	if !ok || line.SettingsID == "" {
 		return AvailableModel{}, false
 	}
-	wantTool := NormalizeToolAlias(tool)
-	var best AvailableModel
-	found := false
-	for _, entry := range BuiltinModelCatalog {
-		if entry.SettingsID == "" || (wantTool != "" && !strings.EqualFold(entry.Tool, wantTool)) {
-			continue
-		}
-		id := strings.ReplaceAll(strings.ToLower(entry.ID), ".", "-")
-		if m != id && !strings.HasPrefix(m, id+"-") {
-			continue
-		}
-		need := effortOrder[entry.Effort]
-		if effortOrder[eff] >= need && (!found || need > effortOrder[best.Effort]) {
-			best, found = entry, true
-		}
+	if want := NormalizeToolAlias(tool); want != "" && !strings.EqualFold(line.Tool, want) {
+		return AvailableModel{}, false
 	}
-	return best, found
+	return line, true
 }
 
 // EffortVariantRank returns the rank of a model at an effort that has its own
