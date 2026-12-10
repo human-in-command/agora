@@ -1,5 +1,4 @@
-// Pure unit tests: the Sessions screen — filter by context size (sessions-pure.js) and
-// batch handoff on the selection (handoff-pure.js): who leaves, who is excluded and why,
+// Pure unit tests: the Sessions screen — batch handoff on the selection (handoff-pure.js): who leaves, who is excluded and why,
 // the limit of 10, the effect said before sending, the report per session. No import
 // in the tested modules, neither DOM nor network.
 //
@@ -10,9 +9,8 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
 const dossier = '../../web/js/';
-let S; let R;
+let R;
 try {
-  S = await import(fileURLToPath(new URL(dossier + 'sessions-pure.js', import.meta.url)));
   R = await import(fileURLToPath(new URL(dossier + 'handoff-pure.js', import.meta.url)));
 } catch (e) { console.error(`ÉCHEC : ${e.message}`); process.exit(1); }
 
@@ -26,26 +24,6 @@ const ses = (id, pct, extra) => ({ id, role: `s${id}`, code: `c${id}`, machine: 
   ended_at: null, handoff: null, end: { mode: 'process', via: 'launch' },
   metrics: pct == null ? null : { percent: pct, context_used: 1000 }, ...extra });
 const ids = (l) => l.map((x) => x.id);
-
-// -- filter by context ---------------------------------------------------------------
-
-cas('filtre : trois choix lisibles, « tout » d’abord, puis ≥ 50 % et ≥ 75 %', () => {
-  assert.deepEqual(S.CONTEXT_FILTERS.map(([v]) => v), [null, 50, 75]);
-  assert.deepEqual(S.CONTEXT_FILTERS.map(([, l]) => l), ['tout', '≥ 50 %', '≥ 75 %']);
-});
-
-cas('filtre : sans seuil, tout passe (copie, ordre gardé)', () => {
-  const l = [ses(1, 10), ses(2, null), ses(3, 90)];
-  const r = S.filterContext(l, null);
-  assert.deepEqual(ids(r), [1, 2, 3]);
-  assert.notEqual(r, l);
-});
-
-cas('filtre : au seuil pile compris, les sessions sans mesure exclues, ordre gardé', () => {
-  const l = [ses(1, 49.9), ses(2, 50), ses(3, null), ses(4, 88), ses(5, 75)];
-  assert.deepEqual(ids(S.filterContext(l, 50)), [2, 4, 5]);
-  assert.deepEqual(ids(S.filterContext(l, 75)), [4, 5]);
-});
 
 // -- batch handoff ----------------------------------------------------------------------
 

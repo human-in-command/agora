@@ -1,6 +1,6 @@
 // Pure unit tests: Sessions v2, arranged by what there is to do — À nettoyer
 // (unreachable, without thread, mute), Au travail (by thread, the hottest at the
-// top), En veille (by repository); search, machine pills, real effect of the
+// top), En veille (by repository); search, real effect of the
 // selection (sessions-pure.js — no import, neither DOM nor network).
 //
 // COMMAND (from the repository root):
@@ -74,7 +74,7 @@ cas('les terminées ne sont rangées nulle part ; chaque ouverte dans une seule 
   const l = [S(1, { ended_at: ilYa(5) }), S(2), S(3, { state: 'injoignable' }), S(4, { state: 'busy' })];
   const r = P.arrangeSessions(l, NOW);
   assert.equal(r.nettoyer.length + r.travail.length + r.veille.length, 3);
-  assert.deepEqual(P.figuresV2(l, r), { ouvertes: 3, ecoute: 1, travail: 1, nettoyer: 1 });
+  assert.deepEqual(P.filedCounts(r), { '': 3, nettoyer: 1, travail: 1, veille: 1 });
 });
 
 cas('etatAffiche : « tour » prime sur l’écoute, jamais sur l’injoignable', () => {

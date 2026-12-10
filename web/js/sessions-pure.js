@@ -9,9 +9,9 @@
  * `compaction_requested`).
  *
  * The displayed name of a session without a role (`displayName`).
- * The filter by context size (`filterContext`).
+ * The dimensions of the filter bar (`sessionDims`).
  * Sessions v2, arranged by what there is to do (To clean up, At work per thread, On standby
- * per repository), search, machine pills, real effect of the selection. Known activity
+ * per repository), search, real effect of the selection. Known activity
  * arranges At work / On standby, one card per session.
  *
  * Pure logic, neither DOM nor network (the "working" rule comes from activity-pure.js, itself
@@ -48,6 +48,9 @@ export function displayName(roleName, code, repo) {
   if (!code) return null;
   return repo && repo !== 'aucun' ? `${repo} · ${code}` : code;
 }
+
+const NO_MACHINE = 'sans poste';
+const NO_REPO = 'aucun';
 
 const pct = (x) => (x && x.metrics && x.metrics.percent != null ? x.metrics.percent : null);
 
@@ -143,25 +146,6 @@ export function machineFromPath(filePath) {
 }
 
 /**
- * On phones, filters are behind a button; this button says what filters the list, so that a
- * filtered list never passes for the whole list. `etat`: {terminees, machine, seuil,
- * recherche}. Returns {n, libelle, noms}: one filter, its name; several, their number. The
- * sort and the columns / list toggle filter nothing.
- */
-export function filterButton(state) {
-  const e = state || {};
-  const q = String(e.recherche || '').trim();
-  const names = [
-    e.terminees ? tp('ss.filter_ended') : null,
-    e.machine || null,
-    e.seuil != null ? `≥ ${e.seuil} %` : null,
-    q ? `« ${q.length > 14 ? q.slice(0, 13) + '…' : q} »` : null,
-  ].filter(Boolean);
-  const n = names.length;
-  return { n, noms: names, libelle: n === 0 ? tp('ss.filter_btn') : n === 1 ? tp('ss.filter_one', { nom: names[0] }) : tp('ss.filter_many', { n }) };
-}
-
-/**
  * The "End" column is gone: only the exception remains, as a tag: a session that "end" would
  * close in Agora without stopping a process.
  */
@@ -171,7 +155,6 @@ export function endException(mode) {
 
 // -- grouping per machine, "Select all", folds ---------------------------------------------
 
-const NO_MACHINE = 'sans poste';
 
 /**
  * The sessions filed by machine (`machine`), machines in alphabetical order, "no machine"
@@ -248,17 +231,38 @@ export function isOpen(folded, key) { return !folded.has(key); }
 
 // -- filter by context size --------------------------------------------
 
-/** The choices of the filter: `[threshold, label]`, "all" first. */
-export const CONTEXT_FILTERS = [[null, 'tout'], [50, '≥ 50 %'], [75, '≥ 75 %']];
+/** The thresholds one can filter on, in percent of the context window. */
+export const CONTEXT_THRESHOLDS = [50, 75];
 
 /**
- * The sessions whose measured context reaches `seuil` (exactly included); without a measure,
- * excluded; without a threshold, all. A copy, order kept.
+ * The dimensions of the filter bar (filter-bar-pure.js), for the open sessions or the ended
+ * ones. `names`: `{ tool, model, baseModel, end }`, the words of the interface. The context is
+ * a set of thresholds: a session at 80 % holds both, so the lowest one chosen wins.
  */
-export function filterContext(lines, threshold) {
-  const l = [...(lines || [])];
-  if (threshold == null) return l;
-  return l.filter((s) => pct(s) != null && pct(s) >= threshold);
+export function sessionDims(ended, names) {
+  return [
+    { key: 'machine', label: tp('ss.machine'), of: (s) => s.machine || NO_MACHINE,
+      name: (m) => (m === NO_MACHINE ? tp('ss.no_host') : m) },
+    { key: 'project', label: tp('usage.repo'), of: (s) => s.repo || NO_REPO,
+      name: (r) => (r === NO_REPO ? tp('ss.no_repo') : r) },
+    { key: 'tool', label: tp('ss.tool'), of: (s) => s.tool || s.agent_type, name: names.tool },
+    { key: 'model', label: tp('usage.model'), of: (s) => names.baseModel(s.model), name: names.model },
+    ended
+      ? { key: 'end', label: tp('ss.col_end_reason'), of: (s) => s.end_reason, name: names.end }
+      : { key: 'context', label: tp('ss.gauge_ctx'), name: (n) => `≥ ${n} %`,
+        of: (s) => CONTEXT_THRESHOLDS.filter((n) => pct(s) != null && pct(s) >= n).map(String) },
+  ];
+}
+
+/**
+ * The machine filter, as the address moves from machine `before` to `now` (names or null):
+ * arriving on a machine chooses it alone; leaving its address lifts the choice it had set,
+ * and no other.
+ */
+export function machineFilter(held, before, now) {
+  if (before === now) return held || [];
+  if (now) return [now];
+  return held && held.length === 1 && held[0] === before ? [] : held || [];
 }
 
 // -- Sessions v2, arranged by what there is to do -----------------------------
@@ -396,14 +400,13 @@ export function groupByRepo(sessions) {
     .map(([repo, l]) => ({ depot: repo, sessions: l }));
 }
 
-/** The header figures: open, listening, at work, to clean up. */
-export function figuresV2(lines, filing) {
-  const openOnes = (lines || []).filter((s) => !s.ended_at);
-  return { ouvertes: openOnes.length, ecoute: openOnes.filter((s) => lineState(s) === 'ecoute').length,
-    travail: filing.travail.length, nettoyer: filing.nettoyer.length };
+/** How many sessions are in each column, and in all. */
+export function filedCounts(filing) {
+  const n = { nettoyer: filing.nettoyer.length, travail: filing.travail.length, veille: filing.veille.length };
+  return { '': n.nettoyer + n.travail + n.veille, ...n };
 }
 
-/** The machine pills: `[{machine, n}]`, the most populated first. */
+/** How many sessions per machine: `[{machine, n}]`, the most populated first. */
 export function countMachines(lines) {
   const g = new Map();
   for (const s of lines || []) {

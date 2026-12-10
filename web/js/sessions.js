@@ -2,24 +2,26 @@
  * Agora v2 — the user's interface, sessions.js:
  * the "Sessions" screen: all sessions, whatever their threads, to end them by hand: nothing
  * closes by itself. Session context and "Follow up silent ones" come from "For You"; only
- * the end exception stays as a tag (server `fin`); sort activity / context; filter by
- * machine (`/sessions/machine/<name>`). Multiple selection, "End the selection…": the
- * confirmation strip says the real effect per session before sending, then the result per
+ * the end exception stays as a tag (server `fin`). Multiple selection, "End the selection…":
+ * the confirmation strip says the real effect per session before sending, then the result per
  * session. The actions ("⋯" menu, strips) are those of session-actions.js, the same as the
  * card of a thread and the Network sheet. "Select all" (indeterminate state if partial); the
  * list is filed by machine into foldable sections (`<details>`, folded state kept in the
  * browser).
- * The full ⋯ menu; the requested end comes from the server (`fin_demandee`). Filter by
- * context size (all / ≥ 50% / ≥ 75%); "Hand off the selection…" (10 at most): a session can
- * be checked if it can be ended OR handed off.
+ * The full ⋯ menu; the requested end comes from the server (`fin_demandee`). "Hand off the
+ * selection…" (10 at most): a session can be checked if it can be ended OR handed off.
+ *
+ * The filters are the bar shared with Usage and Documents (filter-bar.js): search, what there
+ * is to do, then machine, project, tool, model and context. Nothing above the bar depends on
+ * it. A link of the Machines screen (`/sessions/machine/<name>`) arrives with its machine
+ * chosen.
  *
  * "Sessions v2": the open ones filed by what there is to do, in three columns: To clean up
  * (unreachable, without open thread, silent), At work (by the thread they write in, hottest
  * on top), On standby (by repository); rule in sessions-pure.js. Each session carries a
  * context ring (color of its repository, that of Network) and its state as a dot. A "List"
- * toggle gives the 6-column table, filed by machine; ended ones are read there too. Machine
- * pills are the filter links; search filters in the browser. The strip of an action and the
- * selection bar (the real effect: processes stopped, closed in Agora only, impossible) hold
+ * toggle gives the 6-column table, filed by machine; ended ones are read there too. The strip
+ * of an action and the selection bar (the real effect: processes stopped, closed in Agora only, impossible) hold
  * at the bottom of the screen.
  *
  * The activity known from the machine arranges At work / On standby; At work, one card per
@@ -36,12 +38,15 @@
 
 import { tn, tp } from './i18n-pure.js';
 import { modelPill } from './model-pure.js';
-import { $, ago, api, afterAction, modelBadge, clear, editorialSlotColors, errorBox, SESSION_STATE, h, hasRepo,
-  navigate, doSessionName, plural, textPresence, svgIcon, tag, viewText, toolName, when } from './core.js';
+import { $, ago, api, afterAction, appendAll, modelBadge, modelLabel, clear, editorialSlotColors, errorBox, SESSION_STATE, h, hasRepo,
+  navigate, doSessionName, textPresence, svgIcon, tag, viewText, toolName, when } from './core.js';
+import { choiceChips, createFilterBar } from './filter-bar.js';
+import { applyFilters, hasFilters, pruneFilters, withValues } from './filter-bar-pure.js';
+import { baseModel } from './usage-pure.js';
 import { threadAAddStrip, handoffNoteStrip, handoffStrip, batchHandoffStrip, renameStrip, terminateStrip, menuButton, endEffect,
   openThreads, sessionItems, readSessions, readScreenSessions, menuIsOpen, forgetSessions, openThreadWith, endText } from './session-actions.js';
 import { handoffTag, noHandoffCause, handoffBatch, successorOf } from './handoff-pure.js';
-import { counter as autoCounter, tags as autoTags, k as kAuto } from './auto-handoff-pure.js';
+import { counter as autoCounter, tags as autoTags } from './auto-handoff-pure.js';
 import { sessionsSilent } from './for-you.js';
 import { openNewThread } from './participants.js';
 import { sessionInitials } from './machines-pure.js';
@@ -50,20 +55,15 @@ import { repoBase, createTints, LIGHT_BACKGROUNDS, DARK_BACKGROUNDS, sessionFold
 import { activityOf, knownStates, readActivity, activitySession, workingOnes } from './activity.js';
 import { duration, kTokens, shortTool, timePart, stateText, tokensPerHourText, tokensTitle,
   totalTokensPerHour } from './activity-pure.js';
-import { flattenByThread, withFold, toggleSelection, filterButton, cleanButton, repoSlots, repoColors, machineSessionsPath, searchSessions,
-  figuresV2, countMachines, isOpen, shownState, selectionState, selectionEffect, measureState, endException,
-  shortenedThreads, filterContext, CONTEXT_FILTERS, groupOpen, groupByRepo, groupByThread, groupByMachine,
+import { flattenByThread, withFold, toggleSelection, cleanButton, repoSlots, repoColors, searchSessions,
+  filedCounts, countMachines, isOpen, shownState, selectionState, selectionEffect, measureState, endException,
+  shortenedThreads, groupOpen, groupByRepo, groupByThread, groupByMachine, sessionDims, machineFilter,
   contextTooLarge, ALERT_THRESHOLD, contextGauge, workGauge, limitTo, machineFromPath, ringLevel, writtenFolds, readFolds, arrangeSessions,
   regroup, openSummary, contextText, maxText, contextTitle, sortSessions } from './sessions-pure.js';
 
-const LABEL_END = {
-  get expiree() { return tp('ss.fin_expired'); },
-  get detachee() { return tp('ss.fin_manual'); },
-  get terminee() { return tp('ss.fin_ended'); },
-  get fermee() { return tp('ss.fin_closed'); },
-  get remplacee() { return tp('ss.fin_replaced'); },
-  get relancee() { return tp('ss.fin_relaunched'); },
-};
+const END_KEYS = { detached: 'ss.fin_ended', expired: 'ss.fin_expired', restarted: 'ss.fin_relaunched',
+  token_revoked: 'ss.fin_revoked' };
+const endLabel = (reason) => (END_KEYS[reason] ? tp(END_KEYS[reason]) : reason || tp('ss.fin_ended'));
 const V2_STATE = {
   get ecoute() { return SESSION_STATE.ecoute; },
   get occupee() { return SESSION_STATE.occupee; },
@@ -76,6 +76,8 @@ const CAUSE = {
 };
 const SORTS = [['activite', 'ss.sort_activity'], ['contexte', 'ss.sort_ctx']];
 const VIEWS = [['colonnes', 'ss.view_cols'], ['liste', 'ss.view_list']];
+// What there is to do with an open session, in the order of the columns ('': all of them).
+const STATES = [['', 'ss.all'], ['nettoyer', 'ss.col_end'], ['travail', 'ss.col_work'], ['veille', 'ss.col_idle']];
 const FOLDS_STORE = 'agora.sessions.plies';   // the folded groups, per browser
 const SORT_STORE = 'agora.sessions.tri';      // the sort, per browser
 const VIEW_STORE = 'agora.sessions.vue';      // columns or list, per browser
@@ -86,9 +88,11 @@ const columnMax = () => (window.matchMedia('(max-width: 640px)').matches ? 5 : 8
 let tab = 'ouvertes';         // ouvertes | terminees
 let openView = readStore(VIEW_STORE) === 'liste' ? 'liste' : 'colonnes';
 let sortBy = readStore(SORT_STORE) === 'contexte' ? 'contexte' : 'activite';   // activity (server order) or context; remembered
-let thresholdCtx = null;             // filter by context (null, 50, 75)
-let search = '';              // search, in the browser
-let filtersPanel = false;      // on phones, the "Filter" panel open
+let filters = {};              // the choices of the filter bar (filter-bar-pure.js)
+let search = '';              // the words typed in it
+let oneColumn = '';             // the only column shown ('': the three of them)
+let pathMachine = null;       // the machine the address last asked for
+let manyMachines = false;      // a card only says its machine when there are several
 const selected = new Set();     // checked ids (open ones only)
 const expanded = new Set();       // columns unfolded beyond columnMax()
 // End requested from the machine by this browser, until the server says it (`fin_demandee`)
@@ -114,16 +118,17 @@ function writeStore(key, v) {
   try { localStorage.setItem(key, v); } catch (e) { /* storage refused: in memory */ }
 }
 
-// The search field survives rereads (input and cursor).
-const field = h('input', { type: 'search', class: 'ss-search-i', placeholder: tp('ss.search_ph'),
-  'aria-label': tp('ss.search_aria'), autocomplete: 'off', spellcheck: 'false' });
-field.addEventListener('input', () => { search = field.value; render(); });
 // phones and desktop do not lay the screen out the same; switching redraws it.
 try { window.matchMedia('(max-width: 640px)').addEventListener('change', () => render()); } catch (e) { /* old browser */ }
 
 function view() { return $('#view-sessions'); }
 // A filter change rereads the list: the server filters it.
-addEventListener('agora:context-filter', () => { if (last && view()) loadSessions(true); });
+addEventListener('agora:context-filter', async () => {
+  if (!last || !view()) return;
+  await loadSessions(true);
+  const kept = pruneFilters(last.data.sessions || [], dims(), filters);
+  if (kept !== filters) { filters = kept; render(); }
+});
 
 /**
  * Loads and renders the screen. `full`: navigation (rereads everything); otherwise the 20 s
@@ -173,13 +178,17 @@ let linkedShown = '';  // the link already followed: its line is scrolled to onl
 function showLinkedSession() {
   const m = /^#s(\d+)$/.exec(location.hash);
   if (!m) { linkedShown = ''; return; }
-  const line = $(`[data-id="${m[1]}"]`, view());
+  let line = $(`[data-id="${m[1]}"]`, view());
   if (!line) {
-    // It may be on the other tab (open or ended): the first arrival goes there.
+    // It may be on the other tab, filtered out or under "+ N others": the first arrival
+    // brings it out.
     const s = last && last.parId.get(Number(m[1]));
-    const wanted = s && s.ended_at ? 'terminees' : 'ouvertes';
-    if (s && tab !== wanted && linkedShown !== m[0]) { tab = wanted; render(); showLinkedSession(); }
-    return;
+    if (!s || linkedShown === m[0]) return;
+    tab = s.ended_at ? 'terminees' : 'ouvertes';
+    for (const id of ['nettoyer', 'veille']) expanded.add(id);
+    eraseFilters();
+    line = $(`[data-id="${m[1]}"]`, view());
+    if (!line) return;
   }
   line.classList.add('ss-linked');
   if (linkedShown === m[0]) return;
@@ -203,168 +212,133 @@ function checkable(s) {
  */
 function endRequested(s) { return !!s.requested_end || requested.has(s.id); }
 
-/** The filter by machine (link from the Machines screen), read from the address. */
-function filterMachine() { return machineFromPath(location.pathname); }
-
-function chips(list, isActive, choose, label) {
-  return h('div', { class: 'ss-seg', role: 'group', 'aria-label': label },
-    list.map(([id, lib]) => h('button', { class: 'chip' + (id === isActive ? ' on' : ''), type: 'button',
-      'aria-pressed': id === isActive ? 'true' : 'false', text: lib, onclick: () => choose(id) })));
+/** The dimensions of the filter bar, for the tab shown. */
+function dims() {
+  return sessionDims(tab === 'terminees', { tool: toolName, model: modelLabel, baseModel: (m) => baseModel(m), end: endLabel });
 }
 
-function filterGroup(k, ...children) {
-  return h('div', { class: 'ss-fgr' }, h('span', { class: 'ss-k', text: k }), ...children);
+/** The machine in the address (a link of the Machines screen) becomes a choice of the bar. */
+function followPath() {
+  const now = machineFromPath(location.pathname);
+  if (now === pathMachine) return;
+  filters = withValues(filters, 'machine', machineFilter(filters.machine, pathMachine, now));
+  pathMachine = now;
 }
 
-/** The machine pills: links (the filter is in the address). */
-function machinesPills(lines, machineName) {
-  const l = countMachines(lines);
-  if (l.length < 2 && !machineName) return null;
-  const link = (href, text, n, on) => h('a', { class: 'chip' + (on ? ' on' : ''), href,
-    'aria-current': on ? 'true' : null }, text, h('span', { class: 'ss-n', text: String(n) }));
-  return filterGroup(tp('ss.machine'), h('div', { class: 'ss-seg' },
-    link('/sessions', tp('ss.all_hosts'), lines.length, !machineName),
-    l.map((x) => link(machineSessionsPath(x.machine), x.machine || tp('ss.no_host'), x.n, x.machine === machineName)),
-    machineName && !l.some((x) => x.machine === machineName) ? link(machineSessionsPath(machineName), machineName, 0, true) : null));
+/** The choices change: an address that named a machine no longer says what is shown. */
+function choose(next) {
+  filters = next;
+  if (pathMachine && String(filters.machine || '') !== pathMachine) {
+    pathMachine = null;
+    navigate('/sessions', true);
+  }
+  render();
 }
 
-function figure(v, txt, cls, title) {
-  return h('div', { class: 'ss-ch' + (cls ? ' ' + cls : ''), title: title || null },
-    h('b', { text: String(v) }), h('span', { text: txt }));
+function eraseFilters() {
+  search = '';
+  oneColumn = '';
+  choose({});
+}
+
+// The page is mounted once: the filter bar keeps its node, so that what is typed or opened
+// there survives the rereads.
+let zones = null;
+
+function mountPage() {
+  const zone = (cls) => h('div', { class: cls });
+  const bar = createFilterBar({ onChange: choose, onFind: (q) => { search = q; render(); }, onClear: eraseFilters });
+  if (!silentOnes) silentOnes = sessionsSilent();
+  zones = { bar, head: zone('ss-top'), sort: zone('ss-sort'), alert: zone('ss-off'), body: zone('ss-body'), dock: zone('') };
+  zones.page = h('div', { class: 'ss-page' }, zones.head, silentOnes.panneau, bar.el, zones.sort, zones.alert, zones.body,
+    zones.dock);
+  return zones;
 }
 
 function render() {
   const el = view();
-  if (!el) return;
-  if (!last) return;
-  const focus = document.activeElement === field;
-  const machineName = filterMachine();
+  if (!el || !last) return;
+  if (!zones) mountPage();
+  if (!zones.page.isConnected) clear(el).appendChild(zones.page);
+  const focus = zones.page.contains(document.activeElement) ? document.activeElement.dataset.fb : null;
+  followPath();
+  // The Work / Personal filter applies on the server: the sessions come filtered.
   const everyOne = last.data.sessions || [];
   setTints(everyOne);
-  const states = knownStates();
-  // The Work / Personal filter applies on the server: the sessions come filtered.
-  const allOnes = everyOne;
+  const openOnes = everyOne.filter((s) => !s.ended_at);
   const inTerminated = tab === 'terminees';
-  const inTab = allOnes.filter((s) => (inTerminated ? !!s.ended_at : !s.ended_at));
-  const base = inTab.filter((s) => !machineName || s.machine === machineName);
-  const openOnes = allOnes.filter((s) => !s.ended_at && (!machineName || s.machine === machineName));
-  const nbTerminated = allOnes.filter((s) => s.ended_at && (!machineName || s.machine === machineName)).length;
-  const now = Date.now();
+  const inTab = inTerminated ? everyOne.filter((s) => s.ended_at) : openOnes;
+  manyMachines = countMachines(openOnes).length > 1;
   // the single "working" rule, that of the header.
-  const ids = workingOnes();
-  const ch = figuresV2(openOnes, arrangeSessions(openOnes, now, ids, states));
-  const top = openSummary(openOnes).plusHaut;
-  const threshold = inTerminated ? null : thresholdCtx;
-  const lines = sortSessions(searchSessions(filterContext(base, threshold), search),
-    inTerminated ? 'activite' : sortBy);
-  const txtFilter = threshold != null || search.trim()
-    ? tp('ss.filter_count', { n: lines.length || tp('ss.none_fem'), total: base.length })
-      + (threshold != null ? tp('ss.filter_ctx_part', { seuil: threshold }) : '')
-      + (search.trim() ? tp('ss.filter_q_part', { q: search.trim() }) : '')
-    : null;
-  if (!silentOnes) silentOnes = sessionsSilent();
-  const inColumns = !inTerminated && openView === 'colonnes';
+  const now = Date.now();
+  const file = (l) => arrangeSessions(l, now, workingOnes(), knownStates());
+  const only = (l) => {
+    if (inTerminated || !oneColumn) return l;
+    const ids = new Set(file(l)[oneColumn].map((x) => (x.s || x).id));
+    return l.filter((s) => ids.has(s.id));
+  };
+  const found = searchSessions(inTab, search);
+  const filtered = applyFilters(found, dims(), filters);
+  const lines = inTerminated ? filtered.sort((a, b) => Date.parse(b.ended_at) - Date.parse(a.ended_at))
+    : only(sortSessions(filtered, sortBy));
 
-  // what depends on no filter (title, views, silent panel) is on top; the Machine pill comes
-  // next, and everything it changes (figures, ended counter) sits below. Sort, Context and
-  // search do not touch the figures.
-  const title = h('div', { class: 'ss-title' },
-    h('div', { class: 'ss-title-t' }, h('h1', { text: tp('nav.sessions') }),
-      h('p', { text: inTerminated ? tp('ss.sub_ended')
-        : tp('ss.sub_open') }),
-      autoSuccessorLine(last.data.auto_handoff)),
-    h('span', { class: 'pt-fill' }),
-    inTerminated ? null : h('div', { class: 'ss-views' }, chips(VIEWS.map(([id, k]) => [id, tp(k)]), openView,
-      (v) => { openView = v; writeStore(VIEW_STORE, v); render(); }, tp('ss.view_aria'))),
-    h('button', {
-      class: 'btn primary small nf-button ss-nf-btn', type: 'button',
-      text: tp('ss.new_thread_btn'),
-      title: tp('ss.new_thread_tip'),
-      onclick: () => openNewThread({ machineInitiale: machineName || '' }),
-    }));
+  // nothing above the bar depends on it.
+  appendAll(clear(zones.head), [
+    h('div', { class: 'ss-title' }, h('h1', { text: tp('nav.sessions') }), h('span', { class: 'pt-fill' }),
+      h('button', {
+        class: 'btn primary small nf-button ss-nf-btn', type: 'button',
+        text: tp('ss.new_thread_btn'),
+        title: tp('ss.new_thread_tip'),
+        onclick: () => openNewThread({ machineInitiale: (filters.machine || []).length === 1 ? filters.machine[0] : '' }),
+      })),
+    choiceChips([['ouvertes', tp('ss.tab_open'), String(openOnes.length)],
+      ['terminees', tp('ss.tab_ended'), String(everyOne.length - openOnes.length)]], tab,
+    (v) => { tab = v; render(); }, tp('ss.tab_aria')),
+  ]);
 
-  const summary = h('div', { class: 'ss-summary' },
-    h('div', { class: 'ss-figures' },
-      figure(ch.ouvertes, tp(ch.ouvertes > 1 ? 'usage.open_many' : 'usage.open_one')),
-      figure(ch.ecoute, tp('ss.stat_listening'), 'v'),
-      figure(ch.travail, tp('ss.stat_working'), 't', tp('ss.stat_working_tip')),
-      figure(ch.nettoyer, tp('ss.stat_to_end'), 'r', tp('ss.stat_to_end_tip')),
-      top ? h('div', { class: 'ss-ch haut' }, h('b', { text: `${top.pourcentage} %` }),
-        h('span', { text: tp('ss.highest_ctx', { nom: top.nom }) })) : null),
-    h('span', { class: 'pt-fill' }),
-    h('div', { class: 'ss-views' },
-      h('button', { class: 'chip ss-term' + (inTerminated ? ' on' : ''), type: 'button', 'aria-pressed': inTerminated ? 'true' : 'false',
-        onclick: () => { tab = inTerminated ? 'ouvertes' : 'terminees'; render(); } },
-      inTerminated ? tp('ss.tab_open') : tp('ss.tab_ended'),
-      h('b', { text: String(inTerminated ? openOnes.length : nbTerminated) }))));
+  const counts = inTerminated ? null : filedCounts(file(filtered));
+  zones.bar.update({
+    find: search,
+    lead: counts ? choiceChips(STATES.map(([id, k]) => [id, tp(k), String(counts[id])]), oneColumn,
+      (id) => { oneColumn = id; render(); }, tp('ss.states_aria')) : null,
+    dims: dims(), every: inTab, rows: only(found), state: filters,
+    narrowed: !!search.trim() || (!inTerminated && !!oneColumn),
+  });
 
-  const pills = machinesPills(inTab, machineName);
-  const filters = h('div', { class: 'ss-tools' },
-    h('div', { class: 'ss-filters' },
-      inTerminated ? null : filterGroup(tp('ss.sort_label'), chips(SORTS.map(([id, k]) => [id, tp(k)]), sortBy, (id) => { sortBy = id; writeStore(SORT_STORE, id); render(); }, tp('ss.sort_aria'))),
-      inTerminated ? null : filterGroup(tp('ss.gauge_ctx'), chips(CONTEXT_FILTERS.map(([v, lib]) => [v, v == null ? tp('ss.ctx_all') : lib]), thresholdCtx,
-        (v) => { thresholdCtx = v; render(); }, tp('ss.ctx_filter_aria')))),
-    h('label', { class: 'ss-search' }, h('span', { class: 'ss-magnifier', 'aria-hidden': 'true' }), field));
-
-  let body;
-  if (inTerminated) body = terminatedTable(lines);
-  else if (inColumns) body = columns(arrangeSessions(lines, now, ids, states), now);
-  else body = openList(lines);
-
+  drawSort(lines, inTerminated);
+  appendAll(clear(zones.alert), last.data.active === false ? [tp('ss.actions_off')] : []);
+  appendAll(clear(zones.body), [inTerminated ? terminatedTable(lines)
+    : !lines.length ? nothing(tp(narrowed() ? 'ss.empty_open_filtered' : 'ss.empty_open'))
+      : openView === 'colonnes' ? columns(file(lines)) : openList(lines)]);
   const d = dock();
-  const alert = last.data.active === false ? h('div', { class: 'ss-alert',
-    text: tp('ss.actions_off') }) : null;
-  if (phone()) {
-    // on phones, the counters, then "Filter", then the sessions; the rest (explanation,
-    // columns / list, ended, machines, search, sort, context) in the panel.
-    const bf = filterButton({ terminees: inTerminated, machine: machineName, seuil: threshold, recherche: search });
-    const terminated = summary.querySelector('.ss-views');
-    summary.querySelector('.pt-fill')?.remove();
-    terminated?.remove();
-    const views = title.querySelector('.ss-views');
-    title.querySelector('h1')?.remove();
-    title.querySelector('.pt-fill')?.remove();
-    views?.remove();
-    const bar = h('div', { class: 'ss-filter-l' + (bf.n ? ' actif' : '') },
-      h('button', { class: 'chip ss-filter' + (filtersPanel ? ' on' : ''), type: 'button',
-        'aria-expanded': filtersPanel ? 'true' : 'false', 'aria-controls': 'ss-panneau-f',
-        title: bf.n ? bf.noms.join(' · ') : null,
-        onclick: () => { filtersPanel = !filtersPanel; render(); } },
-      h('span', { class: 'ss-filter-i', 'aria-hidden': 'true' }), h('span', { class: 'ss-filter-t', text: bf.libelle })),
-      bf.n ? h('button', { class: 'chip ss-effacer', type: 'button', text: tp('ss.clear_all'),
-        'aria-label': tp('ss.clear_filters_aria', { filtres: bf.noms.join(', ') }), onclick: eraseFilters }) : null);
-    const panel = filtersPanel ? h('div', { class: 'ss-panel-f surface', id: 'ss-panneau-f' },
-      title, h('div', { class: 'ss-views' }, views ? views.firstChild : null, terminated ? terminated.firstChild : null),
-      pills ? h('div', { class: 'ss-tools ss-machine' }, h('div', { class: 'ss-filters' }, pills)) : null,
-      filters) : null;
-    clear(el).appendChild(h('div', { class: 'ss-page' + (d ? ' with-dock' : '') },
-      silentOnes.panneau, summary, bar, panel,
-      txtFilter ? h('div', { class: 'ss-filter-n', role: 'status', text: txtFilter }) : null,
-      alert, body, d));
-    if (focus) field.focus();
-    return;
+  zones.page.classList.toggle('with-dock', !!d);
+  appendAll(clear(zones.dock), [d]);
+  if (focus && !zones.page.contains(document.activeElement)) {
+    [...zones.page.querySelectorAll('[data-fb]')].find((n) => n.dataset.fb === focus)?.focus({ preventScroll: true });
   }
-  const page = h('div', { class: 'ss-page' + (d ? ' with-dock' : '') },
-    title, silentOnes.panneau,
-    pills ? h('div', { class: 'ss-tools ss-machine' }, h('div', { class: 'ss-filters' }, pills)) : null,
-    summary, filters,
-    txtFilter ? h('div', { class: 'ss-filter-n', role: 'status', text: txtFilter }) : null,
-    alert, body, d);
-  clear(el).appendChild(page);
-  if (focus) field.focus();
 }
 
-/**
- * "Clear all" (phones): ended, machine, context and search; the sort and the columns / list
- * toggle filter nothing, they stay.
- */
-function eraseFilters() {
-  tab = 'ouvertes';
-  thresholdCtx = null;
-  search = '';
-  field.value = '';
-  if (filterMachine()) navigate('/sessions');
-  render();
+/** Is the list narrowed by anything? */
+function narrowed() {
+  return hasFilters(filters) || !!search.trim() || (tab === 'ouvertes' && !!oneColumn);
+}
+
+function nothing(text) { return h('div', { class: 'ss-nothing', text }); }
+
+/** How many sessions, the fullest of them and the handoffs of the day; how to lay them out. */
+function drawSort(lines, inTerminated) {
+  const top = inTerminated ? null : openSummary(lines).plusHaut;
+  const auto = !inTerminated && last.data.auto_handoff ? autoCounter(last.data.auto_handoff.today) : null;
+  appendAll(clear(zones.sort), [
+    h('p', { class: `ss-count${narrowed() ? ' is-narrowed' : ''}` }, h('b', { text: tn('ss.n_sessions', lines.length) }),
+      top ? h('span', { text: tp('ss.highest_ctx', { n: top.pourcentage, nom: top.nom }) }) : null,
+      auto ? h('span', { text: auto }) : null),
+    inTerminated ? null : h('div', { class: 'ss-layout' },
+      choiceChips(SORTS.map(([id, k]) => [id, tp(k)]), sortBy,
+        (id) => { sortBy = id; writeStore(SORT_STORE, id); render(); }, tp('ss.sort_aria')),
+      choiceChips(VIEWS.map(([id, k]) => [id, tp(k)]), openView,
+        (v) => { openView = v; writeStore(VIEW_STORE, v); render(); }, tp('ss.view_aria'))),
+  ]);
 }
 
 // -- the three columns ----------------------------------------------------------
@@ -378,34 +352,36 @@ function icon(name) {
   return svgIcon(ICONS[name], { viewBox: '0 0 24 24', className: 'ss-ic-svg' });
 }
 
-function columns(rank, now) {
-  const threadList = setView && setView.window ? setView.window.threads : null;
-  const threads = groupByThread(rank.travail, threadList);
+function columns(rank) {
   const total = kTokens(totalTokensPerHour(rank.travail.map((s) => activitySession(s.id)).filter(Boolean)));
-  return h('div', { class: 'ss-cols' },
-    column('nettoyer', tp('ss.col_end'), String(rank.nettoyer.length), tp('ss.col_end_sub'),
-      rank.nettoyer.map((x) => x.s), cleanBody(rank.nettoyer), batchEnd(rank.nettoyer.map((x) => x.s))),
-    column('travail', tp('ss.col_work'), [tn('ss.n_sessions', rank.travail.length), total ? `${total} tokens / h` : null]
-      .filter(Boolean).join(' · '),
-      threadList ? tp('ss.col_work_sub')
-        : tp('ss.col_work_sub_no_heat'),
-      rank.travail, workBody(threads)),
-    column('veille', tp('ss.col_idle'), String(rank.veille.length), tp('ss.col_idle_sub'),
-      rank.veille, eveBody(rank.veille), h('div', { class: 'ss-col-actions' }, silentOnes.bouton)));
+  const of = {
+    nettoyer: () => column('nettoyer', tp('ss.col_end'), String(rank.nettoyer.length), tp('ss.col_end_sub'),
+      rank.nettoyer.map((x) => x.s), () => cleanBody(rank.nettoyer), batchEnd(rank.nettoyer.map((x) => x.s))),
+    travail: () => column('travail', tp('ss.col_work'), [String(rank.travail.length), total ? `${total} tokens / h` : null]
+      .filter(Boolean).join(' · '), tp('ss.stat_working_tip'), rank.travail, () => workBody(rank.travail)),
+    veille: () => column('veille', tp('ss.col_idle'), String(rank.veille.length), tp('ss.col_idle_sub'),
+      rank.veille, () => eveBody(rank.veille), h('div', { class: 'ss-col-actions' }, silentOnes.bouton)),
+  };
+  if (oneColumn) return h('div', { class: 'ss-cols is-one' }, of[oneColumn]());
+  return h('div', { class: 'ss-cols' }, Object.values(of).map((f) => f()));
 }
 
-function column(id, title, n, under, sessions, body, actionsList) {
+function column(id, title, n, tip, sessions, body, actionsList) {
   const { box } = allSlot(sessions, tp('ss.select_group', { titre: title }));
   return h('section', { class: `ss-col surface ${id}${sessions.length === 0 ? ' is-empty' : ''}`, 'aria-label': title },
-    h('div', { class: 'ss-col-h' }, box, h('span', { class: 'ss-ic' }, icon(id)), h('h2', { text: title }),
-      h('span', { class: 'ss-col-n', text: n })),
-    h('div', { class: 'ss-col-d', text: under }),
-    actionsList || null,
-    sessions.length ? body : h('div', { class: 'ss-empty', text: id === 'nettoyer' ? tp('ss.empty_end')
+    h('div', { class: 'ss-col-h', title: tip }, box, h('span', { class: 'ss-ic' }, icon(id)), h('h2', { text: title }),
+      h('span', { class: 'ss-col-n', text: n }), sessions.length ? actionsList || null : null),
+    sessions.length ? body() : h('div', { class: 'ss-empty', text: id === 'nettoyer' ? tp('ss.empty_end')
       : id === 'travail' ? tp('ss.empty_work') : tp('ss.empty_idle') }));
 }
 
+/** The first sessions of a column; all of them when it is the only one shown. */
+function limited(items, id) {
+  return limitTo(items, columnMax(), !!oneColumn || expanded.has(id));
+}
+
 function othersMore(id, remainder) {
+  if (oneColumn) return null;
   if (expanded.has(id)) {
     return h('button', { class: 'ss-more', type: 'button', text: tp('ss.collapse'), onclick: () => { expanded.delete(id); render(); } });
   }
@@ -413,93 +389,96 @@ function othersMore(id, remainder) {
     onclick: () => { expanded.add(id); render(); } }) : null;
 }
 
+/** The items of a line, the missing ones left out, a dot between them. */
+function dotted(items) {
+  return items.filter(Boolean).flatMap((x, i) => (i ? [' · ', x] : [x]));
+}
+
 function cleanBody(items) {
-  const { visibles: visible, reste: remainder } = limitTo(items, columnMax(), expanded.has('nettoyer'));
+  const { visibles: visible, reste: remainder } = limited(items, 'nettoyer');
   return h('div', { class: 'ss-col-l' },
-    visible.map(({ s, raison: cause }) => {
-      // "seen" = the last sign of life, as in Network.
-      const under = [s.machine || tp('ss.no_host'), cause === 'injoignable' ? blockedText(s) || viewText(s)
-        : tp('ss.no_open_thread')].join(' · ');
-      return cardLine(s, under, h('span', { class: 'ss-cause-c' + (cause === 'injoignable' ? ' w' : ''), text: CAUSE[cause] }),
-        oneEnd(s));
-    }),
+    visible.map(({ s, raison: cause }) => card(s, {
+      under: [h('b', { class: cause === 'injoignable' ? 'ss-cause w' : 'ss-cause', text: CAUSE[cause] }),
+        manyMachines ? s.machine || tp('ss.no_host') : null,
+        // "seen" = the last sign of life, as in Network.
+        cause === 'injoignable' ? blockedText(s) || viewText(s) : null],
+      end: oneEnd(s),
+    })),
     othersMore('nettoyer', remainder));
 }
 
 /**
- * one card per session, in the order of the thread it writes in: name and tokens of the
- * hour; repository · thread · tool; the machine's state, its detail and since when; the
- * share of the hour worked. Without measured activity, Agora's state (mid-turn, busy, or the
- * age of the last activity).
+ * one card per session, in the order of the thread it writes in (or by context, if the sort
+ * says so): name and tokens of the hour; repository · thread · tool; the machine's state, its
+ * detail and since when; the share of the hour worked. Without measured activity, Agora's
+ * state (mid-turn, busy, or the age of the last activity).
  */
-function workBody(groups) {
-  return h('div', { class: 'ss-col-l' }, flattenByThread(groups).map(({ s, fil: thread }) => workCard(s, thread)));
+function workBody(sessions) {
+  const flat = flattenByThread(groupByThread(sessions, setView && setView.window ? setView.window.threads : null));
+  if (sortBy === 'contexte') flat.sort((a, b) => sessions.indexOf(a.s) - sessions.indexOf(b.s));
+  return h('div', { class: 'ss-col-l' }, flat.map(({ s, fil: thread }) => {
+    const a = activitySession(s.id);
+    const tokens = a ? tokensPerHourText(a) : null;
+    return card(s, {
+      figure: tokens && tokens !== '—' ? h('span', { class: 'ss-tokens', title: tokensTitle(a), text: tokens }) : null,
+      under: [repo(s),
+        thread ? h('a', { href: `/threads/${thread.id}`, title: `#${thread.id} ${thread.subject}`, text: thread.subject || tp('ss.thread_n', { id: thread.id }) }) : null,
+        shortTool(s.tool || s.agent_type || (a && a.tool))],
+      state: workState(s),
+    });
+  }));
 }
 
-function workCard(s, thread) {
-  const ok = checkable(s);
-  const a = activitySession(s.id);
+function workState(s) {
   const l = activityOf(s.id);
-  const part = a ? timePart(a) : null;
-  let state;
   if (l) {
     const next = [l.detail, l.depuisS != null ? tp('ss.for_dur', { d: duration(l.depuisS) }) : null].filter(Boolean);
-    state = h('div', { class: 'ss-act-e', title: stateText(l) },
+    return h('div', { class: 'ss-act-e', title: stateText(l) },
       h('i', { class: `act-p ${l.etat}`, 'aria-hidden': 'true' }), h('b', { text: l.libelle }),
       next.length ? ` · ${next.join(' · ')}` : null);
-  } else {
-    const e = shownState(s);
-    const act = s.last_activity || {};
-    state = h('div', { class: 'ss-act-e inconnue', title: tp('ss.state_agora_tip') },
-      h('i', { class: 'act-p', 'aria-hidden': 'true' }),
-      e === 'tour' || e === 'occupee' ? V2_STATE[e] : tp('ss.active_ago', { ago: act.at ? ago(act.at) : '—' }));
   }
-  return h('div', { class: `ss-s ss-act st-${shownState(s)}` + (selected.has(s.id) ? ' sel' : '') + (ok ? '' : ' fige'),
-    dataset: { id: String(s.id) } },
-  sessionSlot(s),
-  h('div', { class: 'ss-act-c' },
-    h('div', { class: 'ss-act-h' },
-      h('b', { class: 'ss-name', title: nameTitle(s) }, doSessionName(s), contextMarker(s)),
-      h('span', { class: 'ss-act-k', title: a ? tokensTitle(a) : tp('ss.tokens_unmeasured'),
-        text: a ? tokensPerHourText(a) : '—' })),
-    h('small', { class: 'ss-act-q' }, [repo(s),
-      thread ? h('a', { href: `/threads/${thread.id}`, title: `#${thread.id} ${thread.subject}`, text: thread.subject || tp('ss.thread_n', { id: thread.id }) }) : null,
-      shortTool(s.tool || s.agent_type || (a && a.tool))].filter(Boolean).flatMap((x, i) => (i ? [' · ', x] : [x]))),
-    modelLine(s),
-    waitingLine(s),
-    state,
-    gauges(s, part),
-    tags(s, true),
-    quickActions(s)),
-  menuButton(doSessionName(s), () => actionsList(s)));
+  const e = shownState(s);
+  const act = s.last_activity || {};
+  return h('div', { class: 'ss-act-e inconnue', title: tp('ss.state_agora_tip') },
+    h('i', { class: 'act-p', 'aria-hidden': 'true' }),
+    e === 'tour' || e === 'occupee' ? V2_STATE[e] : tp('ss.active_ago', { ago: act.at ? ago(act.at) : '—' }));
 }
 
 function eveBody(sessions) {
-  const flat = groupByRepo(sessions).flatMap((g) => g.sessions.map((s) => ({ depot: g.depot, s })));
-  const { visibles: visible, reste: remainder } = limitTo(flat, columnMax(), expanded.has('veille'));
+  // by repository, unless the sort says by context.
+  const byContext = sortBy === 'contexte';
+  const flat = byContext ? sessions.map((s) => ({ depot: null, s }))
+    : groupByRepo(sessions).flatMap((g) => g.sessions.map((s) => ({ depot: g.depot, s })));
+  const { visibles: visible, reste: remainder } = limited(flat, 'veille');
   const out = [];
   let current;
   for (const { depot: d, s } of visible) {
-    if (d !== current) { out.push(h('div', { class: 'ss-repo-t', text: d || tp('ss.no_repo') })); current = d; }
+    if (!byContext && d !== current) { out.push(h('div', { class: 'ss-repo-t', text: d || tp('ss.no_repo') })); current = d; }
     const act = s.last_activity || {};
-    const under = [s.machine && countMachines(sessions).length > 1 ? s.machine : null,
-      act.at ? ago(act.at) : null].filter(Boolean).join(' · ');
-    out.push(cardLine(s, under || '—', null));
+    out.push(card(s, { under: [byContext ? repo(s) : null, manyMachines ? s.machine : null, act.at ? ago(act.at) : '—'] }));
   }
   return h('div', { class: 'ss-col-l' }, out, othersMore('veille', remainder));
 }
 
 /**
- * A session as a compact card: box, ring, name and grey line, what it has to say on the
- * right, ⋯ menu; exceptions as tags.
+ * A session as a card: box, ring, name and grey line, ⋯ menu; below, its state, its
+ * exceptions as tags, its model and gauges, its actions. What is not measured is not shown.
  */
-/**
- * the "model · effort" pill of a card, on its own line: the grey line above truncates
- * (ellipsis) and would hide it; null if the model is unknown.
- */
-function modelLine(s) {
-  const p = modelBadge(s.model, s.effort, s.level);
-  return p ? h('div', { class: 'ss-pm' }, p) : null;
+function card(s, { under, figure = null, state = null, end = null }) {
+  return h('div', { class: `ss-s st-${shownState(s)}` + (selected.has(s.id) ? ' sel' : '') + (checkable(s) ? '' : ' fige'),
+    dataset: { id: String(s.id) } },
+  sessionSlot(s),
+  ring(s),
+  h('div', { class: 'ss-s-t' },
+    h('div', { class: 'ss-s-h' }, h('b', { class: 'ss-name', title: nameTitle(s) }, doSessionName(s), contextMarker(s)), figure),
+    h('small', {}, dotted(under))),
+  menuButton(doSessionName(s), () => actionsList(s)),
+  h('div', { class: 'ss-s-b' },
+    state,
+    waitingLine(s),
+    tags(s, true),
+    h('div', { class: 'ss-meta' }, gauges(s)),
+    h('div', { class: 'ss-foot' }, quickActions(s), modelBadge(s.model, s.effort, s.level), end)));
 }
 
 /** the red mark next to the name: context beyond the threshold. */
@@ -519,20 +498,21 @@ function namedGauge(kind, j) {
 }
 
 /**
- * the line of the two gauges: "Work" (minutes of the last hour) and "Context" (window fill),
- * at the same place on each card. `part`: if already known (At work card).
+ * the two gauges, at the same place on each card: "Work" (minutes of the last hour) and
+ * "Context" (window fill); a gauge without a measure is left out, and all of them on a session
+ * nothing reaches any more.
  */
-function gauges(s, part) {
+function gauges(s) {
+  if (shownState(s) === 'injoignable') return null;
   const a = activitySession(s.id);
-  const p = part !== undefined ? part : (a ? timePart(a) : null);
-  const jt = workGauge(p);
-  if (a && jt.niveau !== 'inconnu' && a.last_hour && Number.isFinite(a.last_hour.working_seconds)) {
+  const jt = workGauge(a ? timePart(a) : null);
+  if (a && a.last_hour && Number.isFinite(a.last_hour.working_seconds)) {
     jt.titre = tp('ss.worked_dur', { d: duration(a.last_hour.working_seconds) });
   }
-  const jc = contextGauge(s.metrics, shownState(s) === 'injoignable');
   const m = s.metrics;
-  if (m && m.contexte_max && jc.part) jc.titre += `\n${tp('ss.window_of', { max: maxText(m.context_max) })}`;
-  return h('div', { class: 'ss-jgs' }, namedGauge('travail', jt), namedGauge('contexte', jc));
+  const jc = contextGauge(m);
+  if (m && m.context_max && jc.part) jc.titre += `\n${tp('ss.window_of', { max: maxText(m.context_max) })}`;
+  return [jc.niveau !== 'inconnu' ? namedGauge('contexte', jc) : null, jt.niveau !== 'inconnu' ? namedGauge('travail', jt) : null];
 }
 
 function quickActions(s) {
@@ -552,27 +532,7 @@ function quickActions(s) {
     }));
 }
 
-function cardLine(s, under, right, end) {
-  const ok = checkable(s);
-  return h('div', { class: `ss-s st-${shownState(s)}` + (selected.has(s.id) ? ' sel' : '') + (ok ? '' : ' fige')
-    + (end ? ' with-end' : ''),
-    dataset: { id: String(s.id) } },
-  sessionSlot(s),
-  ring(s),
-  h('div', { class: 'ss-s-t' },
-    h('b', { class: 'ss-name', title: nameTitle(s) }, doSessionName(s), contextMarker(s)),
-    h('small', { text: under }),
-    modelLine(s),
-    waitingLine(s),
-    tags(s, true),
-    quickActions(s)),
-  right,
-  menuButton(doSessionName(s), () => actionsList(s)),
-  end || null,
-  gauges(s));
-}
-
-// -- end from To clean up, on phones (CSS hides these buttons on desktop) --
+// -- end from To clean up ("End" on one card: phones only, CSS) --
 
 /**
  * "End the N" of the group: the strip of all sessions of the group (the effect of each),
@@ -595,18 +555,6 @@ function oneEnd(s) {
   return h('button', { class: 'btn danger ss-end-one', type: 'button', text: tp('ss.end_btn'),
     'aria-label': tp('ss.end_aria', { nom: doSessionName(s) }), disabled: !!stripEl,
     onclick: () => openStrip(terminateStrip([s], { fermer: closeStrip, apres: afterEnd })) });
-}
-
-/**
- * the state of automatic handoff and the day's counter, under the title (all machines:
- * nothing here depends on filters); the setting is changed in the header. Null when off with
- * no handoff of the day.
- */
-function autoSuccessorLine(r) {
-  if (!r || (!r.active && !r.today)) return null;
-  const state = r.active ? tp('ss.auto_on', { seuil: kAuto(r.threshold) }) : tp('ss.auto_off');
-  return h('p', { class: 'ss-auto', title: tp('ss.auto_tip'),
-    text: [state, autoCounter(r.today)].filter(Boolean).join(' · ') });
 }
 
 /**
@@ -691,7 +639,7 @@ function waitingLine(s) {
  */
 function allSlot(lines, label) {
   const e = selectionState(lines, selected, checkable);
-  const box = h('input', { type: 'checkbox', class: 'ss-slot', checked: e.etat === tp('ss.all_hosts'),
+  const box = h('input', { type: 'checkbox', class: 'ss-slot', checked: e.etat === 'toutes',
     disabled: !e.cochables, 'aria-label': label,
     title: e.cochables ? `${label} (${tp('ss.n_of_m', { n: e.cochees, m: e.cochables })})`
       : tp('ss.none_selectable') });
@@ -707,11 +655,6 @@ function allSlot(lines, label) {
 }
 
 function openList(lines) {
-  if (!lines.length) {
-    return h('div', { class: 'ss-list surface' }, h('div', { class: 'ss-list-h' }, h('span', { class: 'pt-fill' }), silentOnes.bouton),
-      h('div', { class: 'empty', text: thresholdCtx != null || search.trim()
-        ? tp('ss.empty_open_filtered') : tp('ss.empty_open') }));
-  }
   const { box, e } = allSlot(lines, tp('ss.select_all'));
   return h('div', { class: 'ss-list surface', role: 'table', 'aria-label': tp('ss.open_table_aria') },
     h('div', { class: 'ss-list-h' },
@@ -753,7 +696,7 @@ function machineGroup(g) {
 
 function header(terminated) {
   const cols = terminated
-    ? ['', tp('ss.col_session'), tp('ss.col_end_reason'), tp('ss.col_ended_at'), tp('ss.col_repo_model'), '']
+    ? ['', tp('ss.col_session'), tp('ss.col_ended_at'), tp('ss.col_repo_model'), '']
     : ['', tp('ss.col_session'), tp('ss.col_state'), tp('ss.gauge_ctx'), tp('ss.gauge_work'), tp('ss.col_repo_model'), tp('ss.col_open_threads'), ''];
   return h('div', { class: 'ss-l ss-head', role: 'row' }, cols.map((c) => h('span', { role: 'columnheader', text: c })));
 }
@@ -865,16 +808,13 @@ function openLine(s) {
 }
 
 function terminatedTable(lines) {
-  if (!lines.length) {
-    return h('div', { class: 'ss-list surface' }, h('div', { class: 'empty', text: search.trim()
-      ? tp('ss.empty_ended_search') : tp('ss.empty_ended') }));
-  }
+  if (!lines.length) return nothing(tp(narrowed() ? 'ss.empty_ended_search' : 'ss.empty_ended'));
   return h('div', { class: 'ss-list surface terminees', role: 'table', 'aria-label': tp('ss.ended_table_aria') },
     header(true), lines.map(terminatedLine));
 }
 
 function terminatedLine(s) {
-  const txtEnd = LABEL_END[s.end_reason] || s.end_reason || tp('ss.fin_ended');
+  const txtEnd = endLabel(s.end_reason);
   return h('div', { class: 'ss-l terminee st-terminee', role: 'row', dataset: { id: String(s.id) } },
     h('span', { class: 'ss-c-slot' }),
     h('div', { class: 'ss-who' }, ring(s),
@@ -882,8 +822,7 @@ function terminatedLine(s) {
         h('b', { class: 'ss-name', title: `${s.handle}#${s.code} · ${tp('ss.session_n', { id: s.id })}`, text: doSessionName(s) }),
         h('small', { class: 'ss-neutral', title: originTitle(s), text: greyedMeta(s, null) }),
         h('small', { class: 'ss-neutral-m', text: [repo(s), `${txtEnd} ${when(s.ended_at)}`].join(' · ') }))),
-    h('div', { class: 'ss-c-state' }, h('b', { text: txtEnd })),
-    h('div', { class: 'ss-c-act', text: when(s.ended_at) }),
+    h('div', { class: 'ss-c-act' }, when(s.ended_at), s.end_reason === 'detached' ? null : h('small', { text: txtEnd })),
     h('div', { class: 'ss-c-repo' }, h('b', { text: repo(s) }), modelBadge(s.model, s.effort, s.level)),
     h('span', { class: 'ss-c-menu' }, menuButton(doSessionName(s), () => actionsList(s))));
 }
