@@ -45,6 +45,8 @@ as additional_context
 agora shim cursor-ide apres-outil  postToolUse hook: the same, in the middle of a turn
 agora shim cursor-ide stop         stop hook: the pending messages, as
 followup_message (one more turn)
+agora shim cursor-agent after-tool postToolUse hook of the CLI: the pending messages of a
+session spawned by Agora, between two tools of its turn
 agora shim gemini avant-outil      PreToolUse (run_command) hook of agy: refuses the agora
 writes of a sub-agent
 agora shim gemini apres-invocation PostInvocation hook of agy: delivers the pending messages

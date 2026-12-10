@@ -8,8 +8,9 @@ package cursor
 // session's Agora identity (AGORA_SESSION_ID, AGORA_SESSION_CODE): `agora` works
 // from the first turn. Cursor's `session_id`, which is used for resumes, is
 // attached afterwards (attachment.go). A conversation only has a process for
-// the duration of a turn: delivering to it means resuming it (`--resume`) with
-// the messages as the prompt; ending it means killing the process tree of its
+// the duration of a turn: delivering to it means slipping the messages between two
+// tools of its turn (agent_shim.go), or resuming it (`--resume`) with the messages
+// as the prompt; ending it means killing the process tree of its
 // turn if there is one, and never resuming it again. Nothing waits for the end of
 // a turn in the machine's loop.
 //
@@ -331,7 +332,8 @@ func (*Agent) AllMeans() map[string]contract.Means {
 	return map[string]contract.Means{
 		"agora/host.session.spawn": {Via: "cursor-agent -p --output-format json --workspace <repo>, declared by the " +
 			"connector before its first turn (key: the spawn job)", Reliability: contract.Observed},
-		"agora/session.wake.push": {Via: "one cursor-agent -p --resume <session_id> turn per batch of messages",
+		"agora/session.wake.push": {Via: "one cursor-agent -p --resume <session_id> turn per batch of messages; during a " +
+			"turn, between two tools (postToolUse hook → additional_context)",
 			Reliability: contract.Assumed},
 		"agora/session.terminate": {Via: "current turn process tree killed, no more resumes", Reliability: contract.Assumed},
 		"agora/session.model.read": {Via: "\"Auto routed to …\" from a turn result, otherwise the spawn model",
@@ -545,7 +547,7 @@ func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	turn.Invite = prompt
 	argv, sup, _ := AgentCommand(a.goos, bin, turn)
 	sup = append(sup, identity(c)...)
-	sup = append(sup, [2]string{"AGORA_CURSOR_JOB", job})
+	sup = append(sup, [2]string{"AGORA_CURSOR_JOB", job}, [2]string{turnKeyVar, job})
 	sup = append(sup, mcpEnv...)
 	a.tightenCursor() // at spawn, before the turn
 	t, detached, err := a.launchProcess(argv, root, a.environment(l.Env, l.Role, sup), turnUnitName(c))
@@ -994,6 +996,7 @@ func (l *agentDelivery) turn(batch []entry) int {
 		return turnFailed
 	}
 	sup = append(sup, identity(&id)...)
+	sup = append(sup, [2]string{turnKeyVar, l.key})
 	sup = append(sup, mcpEnv...)
 	t, detached, err := a.launchProcess(argv, folder, a.environment(a.confEnv(), role, sup), turnUnitName(c))
 	if err != nil {
@@ -1099,8 +1102,8 @@ func (l *agentDelivery) Refresh(sig contract.Signal) {
 }
 
 func (l *agentDelivery) Detail() string {
-	return "by the machine connector: each message batch resumes the conversation " +
-		"(cursor-agent -p --resume)"
+	return "by the machine connector: during a turn, between two tools (postToolUse hook); " +
+		"otherwise each message batch resumes the conversation (cursor-agent -p --resume)"
 }
 
 func (l *agentDelivery) SessionID() int64 {

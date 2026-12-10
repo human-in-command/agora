@@ -12,9 +12,10 @@
 //     hook shim (shim.go) collects a mailbox the connector fills (mailbox.go);
 //   - `cursor-agent` (agent.go): the CLI, spawned by the connector
 //     (`-p … --output-format json --workspace <repository> --force --approve-mcps`),
-//     which declares it itself (no hook fires in `-p`) with the returned
-//     `session_id`, serves it by resuming it (`--resume <session_id>`) and stops
-//     it by killing the process tree of its turn (turn.go).
+//     which declares it itself, before its first turn, with the returned
+//     `session_id`, serves it between two tools of its turn (its `postToolUse`
+//     hook, agent_shim.go), otherwise by resuming it (`--resume <session_id>`),
+//     and stops it by killing the process tree of its turn (turn.go).
 //
 // Guard rails (spec §5): identity comes from `conversation_id` or the returned
 // `session_id`, never from an inherited AGORA_SESSION_*; never cursor-agent
