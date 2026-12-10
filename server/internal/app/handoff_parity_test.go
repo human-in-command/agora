@@ -282,6 +282,7 @@ func TestHandoffLevelArbitrationAndCrossToolPurgePostgres(t *testing.T) {
 		Level:       "fast",
 		HandoffNote: "Emergency credit rescue fallback.",
 		Reason:      "credit exhausted",
+		TriggerKind: "auto",
 	})
 	if err != nil {
 		t.Fatalf("RequestHandoff with --level fast: %v", err)
