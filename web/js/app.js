@@ -1015,6 +1015,7 @@ registerPoll('network-recent', () => { recentsGuard.passer(followMessages); }, {
 });
 
 function stopPolling() {
+  unregisterPoll('views-fast');
   unregisterPoll('views');
   unregisterPoll('for-you');
 }
