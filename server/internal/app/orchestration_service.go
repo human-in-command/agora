@@ -155,7 +155,9 @@ type LaunchSessionResult struct {
 	Rank           int
 	// LevelFallback is set when the requested level could not be served.
 	LevelFallback *domain.LevelFallback
-	AttachedDocs   []domain.AttachedDocSummary
+	// Warning is what the data marks of the project say of the subscription, "" for nothing.
+	Warning      string
+	AttachedDocs []domain.AttachedDocSummary
 }
 
 // ActionResultInput holds a connector's execution result for an action.
@@ -655,7 +657,14 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 	if resolvedCWD == "" && resolvedRepo != "" {
 		resolvedRepo, resolvedCWD = resolveLaunchRepository(resolvedRepo, installations, targetInstID, choices)
 	}
-	zdrRequired := domain.LaunchRequiresZDR(resolvedRepo, resolvedCWD, installations, choices)
+	// The owner's data marks (#211): on a client project they decide alone, in place of
+	// the ZDR requirement of the repository.
+	project, err := s.launchProjectMarks(ctx, ownerUserID, mach.ID, resolvedRepo, resolvedCWD, installations)
+	if err != nil {
+		return LaunchSessionResult{}, err
+	}
+	zdrRequired := !project.ClientZDR && domain.LaunchRequiresZDR(resolvedRepo, resolvedCWD, installations, choices)
+	usableInstallations := domain.InstallationsForProject(unsuspendedInstallations, ownerAccounts, project)
 
 	if rank == 0 && chosenTool == "" && chosenModel == "" {
 		rank = domain.StandardRank
@@ -674,8 +683,14 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 	// installation catalogs first (and then builtin catalog families) so we
 	// never pair a model with an unrelated tool.
 	if chosenTool == "" && chosenModel != "" && len(availableInstallations) > 0 {
-		matchedInst, resolvedID := matchInstallationByModel(chosenModel, unsuspendedInstallations, zdrRequired)
+		matchedInst, resolvedID := matchInstallationByModel(chosenModel, usableInstallations, zdrRequired)
 		if matchedInst == nil {
+			// The model is only served by a subscription this project may not run on.
+			if inst, _ := matchInstallationByModel(chosenModel, unsuspendedInstallations, zdrRequired); inst != nil {
+				if ref := domain.CheckProjectTool(project, inst.Tool, unsuspendedInstallations, ownerAccounts); ref != nil {
+					return refuse(ref)
+				}
+			}
 			// The model is only served by a suspended account: refuse rather than
 			// report it as unknown.
 			if inst, _ := matchInstallationByModel(chosenModel, availableInstallations, zdrRequired); inst != nil {
@@ -708,8 +723,22 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 	if chosenEffort != "" {
 		levelReason = "effort " + chosenEffort + " was asked"
 	}
+	if chosenTool == "" && len(unsuspendedInstallations) > 0 && len(usableInstallations) == 0 {
+		return refuse(domain.NoToolForProject(project, mach.Name))
+	}
 	if chosenTool == "" && chosenModel == "" && rank > 0 && len(availableInstallations) > 0 {
-		choice, err := s.arbitrateForRank(ctx, ownerUserID, rank, unsuspendedInstallations, zdrRequired, "spawn")
+		var choice *domain.ArbitrationChoice
+		var err error
+		if project.ClientZDR {
+			choice, err = s.pickForClient(ctx, clientPick{
+				OwnerUserID: ownerUserID, Rank: rank, Installations: usableInstallations, Kind: "spawn", Project: project,
+			})
+		} else {
+			choice, err = s.arbitrateForRank(ctx, ownerUserID, rank, usableInstallations, zdrRequired, "spawn")
+		}
+		if ref := asRefusal(err); ref != nil {
+			return refuse(ref)
+		}
 		if err != nil {
 			return LaunchSessionResult{}, err
 		}
@@ -726,7 +755,7 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 	}
 
 	if targetInstID == nil {
-		for _, inst := range unsuspendedInstallations {
+		for _, inst := range usableInstallations {
 			if chosenTool != "" && strings.EqualFold(inst.Tool, chosenTool) {
 				id := inst.ID
 				targetInstID = &id
@@ -735,20 +764,20 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 			}
 		}
 	}
-	if targetInstID == nil && len(unsuspendedInstallations) > 0 && chosenTool == "" {
+	if targetInstID == nil && len(usableInstallations) > 0 && chosenTool == "" {
 		pickIdx := 0
 		if zdrRequired {
-			for i, inst := range unsuspendedInstallations {
+			for i, inst := range usableInstallations {
 				if domain.ToolGuaranteesZDR(inst.Tool) {
 					pickIdx = i
 					break
 				}
 			}
 		}
-		id := unsuspendedInstallations[pickIdx].ID
+		id := usableInstallations[pickIdx].ID
 		targetInstID = &id
-		targetAccountID = unsuspendedInstallations[pickIdx].ToolAccountID
-		chosenTool = unsuspendedInstallations[pickIdx].Tool
+		targetAccountID = usableInstallations[pickIdx].ToolAccountID
+		chosenTool = usableInstallations[pickIdx].Tool
 	}
 	// Final word on the resolved tool, whichever path chose it (explicit, by model,
 	// arbitrated or picked): a suspended provider is never launched.
@@ -769,6 +798,30 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		))
 	}
 
+	if ref := domain.CheckProjectTool(project, chosenTool, availableInstallations, ownerAccounts); ref != nil {
+		return refuse(ref)
+	}
+	if chosenModel == "" && domain.NeedsZDRModel(project, chosenTool, chosenModel, availableInstallations) {
+		pickRank := rank
+		if pickRank == 0 {
+			pickRank = domain.StandardRank
+		}
+		choice, err := s.pickForClient(ctx, clientPick{
+			OwnerUserID: ownerUserID, Rank: pickRank, Installations: installationsOfTool(availableInstallations, chosenTool),
+			Kind: "spawn", Project: project, ToolNamed: true,
+		})
+		if ref := asRefusal(err); ref != nil {
+			return refuse(ref)
+		}
+		if err != nil {
+			return LaunchSessionResult{}, err
+		}
+		chosenModel = choice.Model.ID
+		if choice.Unavailable != "" {
+			levelReason = choice.Unavailable
+		}
+	}
+
 	// Deterministic pre-flight catalog check: when the target installation
 	// declared a non-empty model catalog, refuse any model outside it before
 	// queuing the spawn action.
@@ -787,6 +840,10 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 				chosenModel = resolvedID
 			}
 		}
+	}
+
+	if ref := domain.CheckProjectModel(project, chosenTool, chosenModel, availableInstallations); ref != nil {
+		return refuse(ref)
 	}
 
 	// Max-tier guardrail on the final model (explicit, arbitrated, or the
@@ -816,9 +873,12 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 	if strings.TrimSpace(in.CWD) == "" && strings.TrimSpace(in.Repo) != "" {
 		resolvedRepo, resolvedCWD = resolveLaunchRepository(strings.TrimSpace(in.Repo), installations, targetInstID, choices)
 	}
-	if zdrRef := domain.CheckToolZDRAllowed(chosenTool, resolvedRepo, resolvedCWD, installations, choices); zdrRef != nil {
-		return refuse(zdrRef)
+	if !project.ClientZDR {
+		if zdrRef := domain.CheckToolZDRAllowed(chosenTool, resolvedRepo, resolvedCWD, installations, choices); zdrRef != nil {
+			return refuse(zdrRef)
+		}
 	}
+	warning := domain.ProjectWarning(project, chosenTool, availableInstallations, ownerAccounts)
 	if errRef := checkLaunchRepositoryApproval(actor, mach.ID, mach.Name, chosenTool, resolvedRepo, resolvedCWD, installations, targetInstID, choices); errRef != nil {
 		return refuse(errRef)
 	}
@@ -1011,6 +1071,9 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		if levelFallback != nil {
 			paramsMap["level_fallback"] = levelFallback
 		}
+		if warning != "" {
+			paramsMap["warning"] = warning
+		}
 		if iso := strings.TrimSpace(in.Isolation); iso != "" {
 			paramsMap["isolation"] = iso
 		}
@@ -1109,6 +1172,7 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		ChosenEffort:   chosenEffort,
 		Rank:           rank,
 		LevelFallback:  levelFallback,
+		Warning:        warning,
 		AttachedDocs:   attachedDocs,
 	}, nil
 }
@@ -3237,7 +3301,11 @@ func (s *OrchestrationService) arbitrateForRank(ctx context.Context, ownerUserID
 		return nil, err
 	}
 	selected, reason := board.pick(rank)
+	s.recordArbitration(ctx, ownerUserID, rank, selected, reason, zdrRequired, kind)
+	return selected, nil
+}
 
+func (s *OrchestrationService) recordArbitration(ctx context.Context, ownerUserID int64, rank int, selected *domain.ArbitrationChoice, reason string, zdrRequired bool, kind string) {
 	if selected != nil && ownerUserID > 0 {
 		if levelRepo, ok := s.repo.(ports.OrchestrationLevelRepository); ok {
 			auditKind := strings.TrimSpace(kind)
@@ -3264,8 +3332,6 @@ func (s *OrchestrationService) arbitrateForRank(ctx context.Context, ownerUserID
 			})
 		}
 	}
-
-	return selected, nil
 }
 
 // offersModel reports whether models holds modelID for tool, whatever the

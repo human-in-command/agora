@@ -78,12 +78,18 @@ func (r *OrchestrationRepo) ListToolAccountsByOwner(ctx context.Context, ownerUs
 		SELECT ta.id, ta.owner_user_id, ta.provider, ta.label, ta.type,
 		       ta.capabilities, ta.key, ta.created_at,
 		       COALESCE(tac.state = 'confirmed', FALSE) AS manual_only,
-		       COALESCE(tas.state = 'confirmed', FALSE) AS suspended
+		       COALESCE(tas.state = 'confirmed', FALSE) AS suspended,
+		       CASE tazdr.state WHEN 'confirmed' THEN 'yes' WHEN 'excluded' THEN 'no' ELSE '' END,
+		       COALESCE(tasup.state = 'confirmed', FALSE) AS supervised
 		FROM tool_accounts ta
 		LEFT JOIN tool_account_choices tac
 		       ON tac.tool_account_id = ta.id AND tac.kind = 'manual_only'
 		LEFT JOIN tool_account_choices tas
 		       ON tas.tool_account_id = ta.id AND tas.kind = 'suspended'
+		LEFT JOIN tool_account_choices tazdr
+		       ON tazdr.tool_account_id = ta.id AND tazdr.kind = 'zdr'
+		LEFT JOIN tool_account_choices tasup
+		       ON tasup.tool_account_id = ta.id AND tasup.kind = 'supervised'
 		WHERE ta.owner_user_id = $1
 		ORDER BY ta.id ASC
 	`, ownerUserID)
@@ -97,7 +103,7 @@ func (r *OrchestrationRepo) ListToolAccountsByOwner(ctx context.Context, ownerUs
 		var ta domain.ToolAccount
 		if err := rows.Scan(
 			&ta.ID, &ta.OwnerUserID, &ta.Provider, &ta.Label, &ta.Type,
-			&ta.Capabilities, &ta.Key, &ta.CreatedAt, &ta.ManualOnly, &ta.Suspended,
+			&ta.Capabilities, &ta.Key, &ta.CreatedAt, &ta.ManualOnly, &ta.Suspended, &ta.ZDR, &ta.Supervised,
 		); err != nil {
 			return nil, fmt.Errorf("scan tool account: %w", err)
 		}
@@ -116,18 +122,24 @@ func (r *OrchestrationRepo) GetToolAccountByOwnerAndProvider(ctx context.Context
 		SELECT ta.id, ta.owner_user_id, ta.provider, ta.label, ta.type,
 		       ta.capabilities, ta.key, ta.created_at,
 		       COALESCE(tac.state = 'confirmed', FALSE) AS manual_only,
-		       COALESCE(tas.state = 'confirmed', FALSE) AS suspended
+		       COALESCE(tas.state = 'confirmed', FALSE) AS suspended,
+		       CASE tazdr.state WHEN 'confirmed' THEN 'yes' WHEN 'excluded' THEN 'no' ELSE '' END,
+		       COALESCE(tasup.state = 'confirmed', FALSE) AS supervised
 		FROM tool_accounts ta
 		LEFT JOIN tool_account_choices tac
 		       ON tac.tool_account_id = ta.id AND tac.kind = 'manual_only'
 		LEFT JOIN tool_account_choices tas
 		       ON tas.tool_account_id = ta.id AND tas.kind = 'suspended'
+		LEFT JOIN tool_account_choices tazdr
+		       ON tazdr.tool_account_id = ta.id AND tazdr.kind = 'zdr'
+		LEFT JOIN tool_account_choices tasup
+		       ON tasup.tool_account_id = ta.id AND tasup.kind = 'supervised'
 		WHERE ta.owner_user_id = $1 AND lower(ta.provider) = lower($2)
 		ORDER BY ta.id ASC
 		LIMIT 1
 	`, ownerUserID, provider).Scan(
 		&ta.ID, &ta.OwnerUserID, &ta.Provider, &ta.Label, &ta.Type,
-		&ta.Capabilities, &ta.Key, &ta.CreatedAt, &ta.ManualOnly, &ta.Suspended,
+		&ta.Capabilities, &ta.Key, &ta.CreatedAt, &ta.ManualOnly, &ta.Suspended, &ta.ZDR, &ta.Supervised,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

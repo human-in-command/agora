@@ -54,7 +54,7 @@ func scanRepository(row pgx.Row) (domain.Repository, error) {
 		&mark, &markReason, &repo.MarkAt, &markBy,
 		&repo.ResponderAgentID, &repo.ResponderConfirmed, &responderSuggested,
 		&repo.MergedIntoID, &repo.MergedAt, &mergedBy,
-		&repo.ContextTags, &repo.CreatedAt, &repo.UpdatedAt,
+		&repo.ContextTags, &repo.ClientZDR, &repo.CreatedAt, &repo.UpdatedAt,
 	)
 	if err != nil {
 		return domain.Repository{}, err
@@ -75,7 +75,7 @@ const repoSelectCols = `
 	id, owner_user_id, canonical_key, display_name, status, current_version,
 	verified_at, verified_by, mark, mark_reason, mark_at, mark_by,
 	responder_agent_id, responder_confirmed, responder_suggested,
-	merged_into_id, merged_at, merged_by, context_tags, created_at, updated_at`
+	merged_into_id, merged_at, merged_by, context_tags, client_zdr, created_at, updated_at`
 
 func (r *ProjectsRepo) CreateRepository(ctx context.Context, in domain.Repository) (domain.Repository, error) {
 	status := in.Status
@@ -390,6 +390,17 @@ func (r *ProjectsRepo) UpdateRepositoryContextTags(ctx context.Context, ownerUse
 		tags, now.UTC(), repoID, ownerUserID,
 	); err != nil {
 		return fmt.Errorf("update context tags: %w", err)
+	}
+	return nil
+}
+
+// UpdateRepositoryClientZDR sets or lifts the "client under zero data retention" mark.
+func (r *ProjectsRepo) UpdateRepositoryClientZDR(ctx context.Context, ownerUserID, repoID int64, clientZDR bool, now time.Time) error {
+	if _, err := r.q(ctx).Exec(ctx, `
+		UPDATE repositories SET client_zdr = $1, updated_at = $2 WHERE id = $3 AND owner_user_id = $4`,
+		clientZDR, now.UTC(), repoID, ownerUserID,
+	); err != nil {
+		return fmt.Errorf("update client zdr mark: %w", err)
 	}
 	return nil
 }
@@ -1070,6 +1081,16 @@ func (r *ProjectsRepo) MergeRepositories(ctx context.Context, ownerUserID, targe
 			mergedTags, now.UTC(), targetID,
 		); err != nil {
 			return domain.RepositoryMerge{}, fmt.Errorf("merge context tags: %w", err)
+		}
+	}
+
+	// Absorbing a project done for a client under zero data retention keeps the mark.
+	if src.ClientZDR && !target.ClientZDR {
+		if _, err := r.q(ctx).Exec(ctx, `
+			UPDATE repositories SET client_zdr = TRUE, updated_at = $1 WHERE id = $2`,
+			now.UTC(), targetID,
+		); err != nil {
+			return domain.RepositoryMerge{}, fmt.Errorf("merge client zdr mark: %w", err)
 		}
 	}
 

@@ -279,7 +279,10 @@ type ToolAccount struct {
 	// another subscription (#176); nil when the account is not suspended, or was
 	// before that rule.
 	SwitchesSessionsSince *time.Time
-	CreatedAt             time.Time
+	// ZDR and Supervised are the owner's marks on the account (data_marks.go).
+	ZDR        ZDRMark
+	Supervised bool
+	CreatedAt  time.Time
 }
 
 // Installation represents a tool installed on a machine with SemVer compatibility metadata.
@@ -854,6 +857,12 @@ func sessionRank(normTool, modelID, effort string, overrides []UserLevelOverride
 	}
 	if ov, ok := LookupUserLevelOverride(overrides, normTool, m); ok {
 		return ov.Rank, ov.Rank == 0
+	}
+	// A tool the catalog does not list serves the models of others, at the same levels.
+	if !hasBuiltinModels(normTool) {
+		if entry, ok := effortVariant("", m, eff); ok {
+			return entry.Rank, false
+		}
 	}
 	if withEffort != "" {
 		if rank := ModelRank(normTool, withEffort); rank > 0 {

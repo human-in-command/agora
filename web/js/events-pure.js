@@ -47,6 +47,11 @@ function creditWindow(d) {
   return d.fenetre || tp('ev.quota');
 }
 
+/** What a session out of credit waits for: on a client project, no other subscription. */
+function creditWait(d) {
+  return tp(d.client_zdr ? 'ev.client_zdr_waits' : 'ev.waiting_resume');
+}
+
 function creditResumption(d) {
   const when = d.remise_paris || (d.resets_at ? dateTime(d.resets_at) : '');
   return when ? tp('ev.resumes', { quand: when }) : '';
@@ -332,7 +337,7 @@ function groupRendering(members) {
         }
         const u = Math.round(Number(d.utilisation) || 100);
         const resumption = creditResumption(d);
-        const next = d.outil_cible ? tp('ev.auto_switch_to', { outil: d.outil_cible }) : tp('ev.waiting_resume');
+        const next = d.outil_cible ? tp('ev.auto_switch_to', { outil: d.outil_cible }) : creditWait(d);
         return { famille: 'echec', ton: 'warn', qui: who,
           texte: tp('ev.credit_exhausted', { qui: who, fournisseur: creditProvider(d), fenetre: creditWindow(d), pct: u, reprise: resumption, suite: next }) };
       }
@@ -850,7 +855,7 @@ export function classifyEvent(m, docState = null) {
     }
     const u = Math.round(Number(d.utilisation) || 100);
     const resumption = creditResumption(d);
-    const next = d.outil_cible ? tp('ev.switch_to', { outil: d.outil_cible }) : tp('ev.waiting_resume');
+    const next = d.outil_cible ? tp('ev.switch_to', { outil: d.outil_cible }) : creditWait(d);
     return { niveau: 'alerte', qui: who,
       action: tp('ev.action_blocked', { fournisseur: creditProvider(d) }),
       sousTitre: tp('ev.subtitle_window', { fenetre: creditWindow(d), pct: u, reprise: resumption, suite: next }) };

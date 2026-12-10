@@ -14,6 +14,7 @@ type ProjectIndexRepo struct {
 	SheetTitle   string
 	MergedIntoID *int64
 	ContextTags  []string
+	ClientZDR    bool
 }
 
 // ProjectIndexPresence is a declared, non-archived folder of a repository on a machine.

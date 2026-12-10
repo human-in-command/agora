@@ -18,7 +18,7 @@ import { tp } from './i18n-pure.js';
 import { formatDecimal, formatPercent } from './formats-pure.js';
 import { GAUGE_THRESHOLD } from './participants.js';
 import { action } from './machines.js';
-import { accountManualOnlyToggle, accountQuotaScopes, accountSuspendToggle, gaugeLevel, machineState, reliability,
+import { accountManualOnlyToggle, accountMarkToggles, accountQuotaScopes, accountSuspendToggle, gaugeLevel, machineState, reliability,
   subscriptionsSubtitle } from './machines-pure.js';
 import { refreshPlans } from './plans.js';
 import { missedTick } from './core-pure.js';
@@ -153,9 +153,31 @@ function suspendButton(c, msg) {
   return b;
 }
 
+/** The owner's marks on an account: "ZDR yes / no", "supervised". */
+function accountMarks(c, msg) {
+  const marks = accountMarkToggles(c);
+  const button = (m) => {
+    const b = h('button', {
+      class: m.cssClass,
+      type: 'button',
+      'aria-pressed': String(m.on),
+      'aria-label': m.ariaLabel,
+      title: m.tip || marks.zdrTip,
+      text: m.label,
+    });
+    b.addEventListener('click', () => action([b], msg, () =>
+      api('POST', `/api/v3/ui/tool-accounts/${c.id}/marks`, m.body), loadSubscriptions));
+    return b;
+  };
+  return h('div', { class: 'cp-marks' },
+    h('span', { class: 'cp-mark-group', role: 'group', 'aria-label': marks.zdrTip, title: marks.zdrTip },
+      h('span', { class: 'cp-mark-name', text: 'ZDR' }), marks.zdr.map(button)),
+    button(marks.supervised));
+}
+
 /**
- * The card of an account: provider, label, plan, identity, manual-only and suspend toggles, windows as
- * large gauges, machines consuming it, attachments.
+ * The card of an account: provider, label, plan, identity, manual-only and suspend toggles, data marks,
+ * windows as large gauges, machines consuming it, attachments.
  */
 function cardAccount(c, all) {
   const manualMsg = h('div', { class: 'inv-msg', role: 'status' });
@@ -198,6 +220,7 @@ function cardAccount(c, all) {
       marker ? h('span', { class: 'cp-age',
         title: tp('machines.quota_reliability_at', { fiabilite: reliability(marker.reliability), quand: when(marker.measured_at) }),
         text: `${marker.machine ? `${marker.machine} · ` : ''}${tp('machines.measured', { ago: ago(marker.measured_at) })}` }) : null),
+    accountMarks(c, manualMsg),
     manualMsg,
     quotasView,
     !readable ? h('div', { class: 'agent-meta warn-line', text: tp('machines.quota_unreadable', {

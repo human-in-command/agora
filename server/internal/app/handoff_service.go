@@ -48,6 +48,8 @@ type preparedHandoff struct {
 	CurrentEffort string
 	// LevelFallback is set when the requested level could not be served.
 	LevelFallback *domain.LevelFallback
+	// Project carries the data marks of the session's project (#211).
+	Project handoffProject
 }
 
 func (s *OrchestrationService) handoffRepo() ports.HandoffRepository {
@@ -149,6 +151,10 @@ func (s *OrchestrationService) prepareHandoffLaunch(
 		inheritedModel     string
 		inheritedReasoning string
 	)
+	project, err := s.loadHandoffProject(ctx, sess)
+	if err != nil {
+		return preparedHandoff{}, err
+	}
 	depth := 1
 	if hr := s.handoffRepo(); hr != nil {
 		if m, rsn, _, mErr := hr.GetSessionHandoffMetadata(ctx, sess.ID); mErr == nil {
@@ -196,7 +202,7 @@ func (s *OrchestrationService) prepareHandoffLaunch(
 			if _, ok := s.repo.(ports.OrchestrationAuthzRepository); ok {
 				choices, _ = s.repo.ListInventoryChoicesByMachine(ctx, sess.MachineID)
 			}
-			zdrRequired := domain.SessionRequiresZDR(sess.CWD, sess.Repo, allInstallations, choices)
+			zdrRequired := !project.marks.ClientZDR && domain.SessionRequiresZDR(sess.CWD, sess.Repo, allInstallations, choices)
 			_, availableInstallations, _ := filterAvailableInstallations(allInstallations, choices)
 			installations := availableInstallations
 			if reqTool != "" {
@@ -208,8 +214,22 @@ func (s *OrchestrationService) prepareHandoffLaunch(
 				}
 				installations = filtered
 			}
+			installations = domain.InstallationsForProject(installations, project.accounts, project.marks)
 			if len(installations) > 0 {
-				if arbChoice, arbErr := s.arbitrateForRank(ctx, sess.OwnerUserID, rankToArbitrate, installations, zdrRequired, "handoff"); arbErr == nil && arbChoice != nil {
+				var arbChoice *domain.ArbitrationChoice
+				var arbErr error
+				if project.marks.ClientZDR {
+					arbChoice, arbErr = s.pickForClient(ctx, clientPick{
+						OwnerUserID: sess.OwnerUserID, Rank: rankToArbitrate, Installations: installations,
+						Kind: "handoff", Project: project.marks, ToolNamed: reqTool != "",
+					})
+					if arbErr != nil {
+						return preparedHandoff{}, arbErr
+					}
+				} else {
+					arbChoice, arbErr = s.arbitrateForRank(ctx, sess.OwnerUserID, rankToArbitrate, installations, zdrRequired, "handoff")
+				}
+				if arbErr == nil && arbChoice != nil {
 					arbitratedTool = domain.NormalizeToolAlias(arbChoice.Model.Tool)
 					arbitratedModel = strings.TrimSpace(arbChoice.Model.ID)
 					arbitratedEffort = arbChoice.Model.Effort
@@ -269,6 +289,24 @@ func (s *OrchestrationService) prepareHandoffLaunch(
 		toolChanged,
 		targetTool,
 	)
+	if reqModel == "" && domain.NeedsZDRModel(project.marks, targetTool, finalModel, project.machine) {
+		pickRank := targetRank
+		if pickRank == 0 {
+			pickRank = domain.StandardRank
+		}
+		zdrChoice, pickErr := s.pickForClient(ctx, clientPick{
+			OwnerUserID: sess.OwnerUserID, Rank: pickRank, Installations: installationsOfTool(project.machine, targetTool),
+			Kind: "handoff", Project: project.marks, ToolNamed: true,
+		})
+		// A tool the project refuses is refused as such below.
+		if pickErr != nil && domain.CheckProjectTool(project.marks, targetTool, project.machine, project.accounts) == nil {
+			return preparedHandoff{}, pickErr
+		}
+		if zdrChoice != nil {
+			finalModel = zdrChoice.Model.ID
+			setChoice().Model = &finalModel
+		}
+	}
 	var levelFallback *domain.LevelFallback
 	if targetRank > 0 {
 		if levelReason == "" && reqReasoning != "" {
@@ -280,6 +318,9 @@ func (s *OrchestrationService) prepareHandoffLaunch(
 	isolation := domain.IsolationForSuccessor(prevSpawnParams, targetTool, toolChanged)
 
 	if err := s.checkHandoffToolNotSuspended(ctx, sess, targetTool); err != nil {
+		return preparedHandoff{}, err
+	}
+	if err := project.check(targetTool, finalModel); err != nil {
 		return preparedHandoff{}, err
 	}
 
@@ -295,6 +336,7 @@ func (s *OrchestrationService) prepareHandoffLaunch(
 		CurrentModel:   inheritedModel,
 		CurrentEffort:  inheritedReasoning,
 		LevelFallback:  levelFallback,
+		Project:        project,
 		Depth:          depth,
 		ToolChanged:    toolChanged,
 		Choice:         choice,
@@ -784,7 +826,7 @@ func (s *OrchestrationService) RequestHandoff(ctx context.Context, actor domain.
 	}
 
 	// Enforce ZDR boundary before creating the handoff record.
-	if !domain.ToolGuaranteesZDR(prep.Tool) {
+	if !prep.Project.marks.ClientZDR && !domain.ToolGuaranteesZDR(prep.Tool) {
 		var (
 			insts   []domain.Installation
 			choices []domain.InventoryChoice
@@ -819,6 +861,9 @@ func (s *OrchestrationService) RequestHandoff(ctx context.Context, actor domain.
 	}
 	if prep.LevelFallback != nil {
 		paramsMap["level_fallback"] = prep.LevelFallback
+	}
+	if warning := prep.Project.warning(prep.Tool); warning != "" {
+		paramsMap["warning"] = warning
 	}
 	if prep.Isolation != "" {
 		paramsMap["isolation"] = prep.Isolation
@@ -1113,6 +1158,15 @@ func (s *OrchestrationService) DepositHandoffNote(ctx context.Context, actor dom
 		if prep.Tool == "" {
 			prep.Tool = inferSessionTool(sess.Adapter, sess.AgentType)
 		}
+		// The data marks hold whatever made the preparation fail.
+		project, err := s.loadHandoffProject(ctx, sess)
+		if err != nil {
+			return domain.Handoff{}, domain.Action{}, err
+		}
+		if err := project.check(prep.Tool, prep.Model); err != nil {
+			return domain.Handoff{}, domain.Action{}, err
+		}
+		prep.Project = project
 	}
 	if storedFallback {
 		prep.FallbackCredit = true
@@ -1127,7 +1181,7 @@ func (s *OrchestrationService) DepositHandoffNote(ctx context.Context, actor dom
 		return domain.Handoff{}, domain.Action{}, err
 	}
 	// Re-verify ZDR boundary before queuing the successor launch action.
-	if !domain.ToolGuaranteesZDR(prep.Tool) {
+	if !prep.Project.marks.ClientZDR && !domain.ToolGuaranteesZDR(prep.Tool) {
 		if _, ok := s.repo.(ports.OrchestrationAuthzRepository); ok {
 			insts, _ := s.repo.ListInstallationsByMachine(ctx, sess.MachineID)
 			choices, _ := s.repo.ListInventoryChoicesByMachine(ctx, sess.MachineID)

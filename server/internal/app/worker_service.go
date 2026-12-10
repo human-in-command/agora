@@ -877,6 +877,10 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 		window         domain.QuotaWindow // exhausted, unless suspended
 		suspendedAt    *time.Time
 		handoffWaiting bool
+		// project holds the data marks of the session's project; unread, the session
+		// is not switched.
+		project    domain.ProjectMarks
+		projectErr error
 	}
 	var blocked []blockedSession
 	for _, sess := range sessions {
@@ -889,9 +893,6 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 		if at, ok := suspensions[domain.ToolProvider(tool)]; ok {
 			c.suspendedAt = &at
 		} else {
-			if manualOnly[prov] || domain.DefaultBackupProviders[prov] {
-				continue
-			}
 			window := domain.CreditExhausted(quotasByProv[prov], domain.ScopesForModel(tool, sess.Model, prov), now)
 			if window == nil {
 				continue
@@ -907,6 +908,18 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 			awaited = domain.MessageHeldBySuspension(heldMessages[sess.SessionID].Since, *c.suspendedAt)
 		}
 		if !c.handoffWaiting && !awaited {
+			continue
+		}
+		c.project, c.projectErr = s.sessionProjectMarks(ctx, ownerID, sess.SessionID)
+		if c.projectErr != nil {
+			s.logger.Warn("credit switch: project marks unreadable, the session is not switched",
+				slog.Int64("session_id", sess.SessionID),
+				slog.String("error", c.projectErr.Error()),
+			)
+		}
+		// A subscription kept for manual use or for backup says nothing when it runs out,
+		// unless a client project has no other one.
+		if c.suspendedAt == nil && !c.project.ClientZDR && (manualOnly[prov] || domain.DefaultBackupProviders[prov]) {
 			continue
 		}
 		blocked = append(blocked, c)
@@ -957,7 +970,7 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 			target     domain.AvailableModel
 		)
 		// Suspending is the human's own act: it does not depend on the quota setting.
-		if (autoSwitch || c.suspendedAt != nil) && domain.CreditSwitchAllowed(domain.CreditSwitchHistory{
+		if c.projectErr == nil && (autoSwitch || c.suspendedAt != nil) && domain.CreditSwitchAllowed(domain.CreditSwitchHistory{
 			// Once per lineage prevents back and forth on quota. A suspension is a
 			// human act and never targets a suspended subscription.
 			LineageSwitched: c.sess.CreditSwitchedLineage && c.suspendedAt == nil,
@@ -983,8 +996,22 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 				}
 			}
 			rank := domain.ContinuationRank(c.tool, c.sess.Model, c.sess.Reasoning, overrides)
+			sessArbiter, sessCatalog := arbiter, catalog
+			sessInstallations := domain.InstallationsForProject(targetInstallations, accounts, c.project)
+			if c.project.ClientZDR {
+				// The owner's marks replace the ZDR requirement of the repository.
+				zdrRequired = false
+				sessArbiter = arbiter.ForClientProject()
+				var onMachine []domain.Installation
+				for _, inst := range sessInstallations {
+					if inst.MachineID == c.sess.MachineID {
+						onMachine = append(onMachine, inst)
+					}
+				}
+				sessCatalog = domain.ProjectModels(catalog, onMachine, accounts, overrides)
+			}
 			targetInst, target = pickFailoverTarget(
-				arbiter, catalog, quotaAccounts, quotasByProv, targetInstallations,
+				sessArbiter, sessCatalog, quotaAccounts, quotasByProv, sessInstallations,
 				c.sess.MachineID, c.provider, c.tool, rank, now, zdrRequired,
 			)
 		}
@@ -992,7 +1019,7 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 		// Two sessions never work in the same files at once: without proof that this
 		// one is between two turns, it is not switched.
 		if targetInst == nil || !idleKnown {
-			n, events := s.postCreditAlert(ctx, c.sess, c.provider, c.window, c.suspendedAt, heldMessages[c.sess.SessionID].ThreadIDs, now)
+			n, events := s.postCreditAlert(ctx, c.sess, c.provider, c.window, c.suspendedAt, heldMessages[c.sess.SessionID].ThreadIDs, c.project, now)
 			effects += n
 			threadEvents = append(threadEvents, events...)
 			continue
@@ -1126,6 +1153,14 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 	return effects, threadEvents, machineEvents, nil
 }
 
+func (s *WorkerService) sessionProjectMarks(ctx context.Context, ownerID, sessionID int64) (domain.ProjectMarks, error) {
+	repository, ok := s.repo.(ports.ProjectMarksRepository)
+	if !ok {
+		return domain.ProjectMarks{}, nil
+	}
+	return sessionProjectMarks(ctx, repository, ownerID, sessionID)
+}
+
 // creditSessionIdle reports whether a session is between two turns; known is
 // false when its machine says nothing about its turns.
 func creditSessionIdle(p ports.SessionPresence) (idle, known bool) {
@@ -1145,6 +1180,7 @@ func (s *WorkerService) postCreditAlert(
 	window domain.QuotaWindow,
 	suspendedAt *time.Time,
 	heldThreadIDs []int64,
+	project domain.ProjectMarks,
 	now time.Time,
 ) (int, []pendingThreadEvent) {
 	label := fmt.Sprintf("%s@%s#%s", sess.AgentName, sess.MachineName, sess.Code)
@@ -1174,6 +1210,10 @@ func (s *WorkerService) postCreditAlert(
 		content = fmt.Sprintf("Credit exhausted for %s (%s %s at %.0f%%).", label, provider, window.WindowName, util)
 		evMap["window"] = window.WindowName
 		evMap["utilization"] = util
+	}
+	if project.ClientZDR {
+		content += " " + domain.ClientZDRWaits
+		evMap["client_zdr"] = true
 	}
 	evData, _ := json.Marshal(evMap)
 

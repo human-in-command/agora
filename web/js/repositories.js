@@ -223,6 +223,9 @@ function renderHostChip(machine, online, path = '') {
 }
 
 function renderZdrPill(repo) {
+  if (repo && repo.client_zdr === true) {
+    return h('span', { class: 'rp-pill rp-zdr-pill', title: tp('repos.client_zdr_tip'), text: tp('repos.client_zdr') });
+  }
   if (!repo || repo.zdr_required !== true) return null;
   return h('span', {
     class: 'rp-pill rp-zdr-pill',
@@ -279,7 +282,7 @@ async function setContextTags(repo, which) {
   render();
 }
 
-// The two small Work / Personal switches of a card, in its body: a dashed "+ Pro" adds the
+// The small Work / Personal and "Client ZDR" switches of a card, in its body: a dashed "+ Pro" adds the
 // tag, a plain "✓ Pro" removes it. The header shows the result (renderContextLabel).
 function renderContextTags(repo) {
   return h('span', { class: 'rp-ctx-tags', role: 'group', 'aria-label': contextLabels().tag_group },
@@ -288,7 +291,38 @@ function renderContextTags(repo) {
       'data-context-tag': p.tag,
       onclick: (ev) => { ev.stopPropagation(); setContextTags(repo, p.tag); },
       onkeydown: (ev) => ev.stopPropagation(),
-    }, h('span', { class: 'rp-ctx-check', 'aria-hidden': 'true', text: p.on ? '✓' : '+' }), p.label)));
+    }, h('span', { class: 'rp-ctx-check', 'aria-hidden': 'true', text: p.on ? '✓' : '+' }), p.label)),
+    renderClientZdrSwitch(repo));
+}
+
+// One click on "Client ZDR" says whether the project works for a client who requires zero
+// data retention.
+async function setClientZdr(repo) {
+  try {
+    const updated = await api('PUT', `/api/v3/ui/projects/${repo.id}/client-zdr`, { client_zdr: repo.client_zdr !== true });
+    const next = updated && updated.client_zdr === true;
+    repo.client_zdr = next;
+    if (detail && detail.id === repo.id) detail.client_zdr = next;
+    const inList = overview && Array.isArray(overview.items) && overview.items.find((x) => x.id === repo.id);
+    if (inList) inList.client_zdr = next;
+    setFeedback('');
+  } catch (e) {
+    setFeedback((e.body && e.body.why) || e.message, 'bad');
+  }
+  render();
+}
+
+// Not offered on a project that is only personal: it has no client.
+function renderClientZdrSwitch(repo) {
+  const on = repo.client_zdr === true;
+  const tags = cleanTags(repo.context_tags);
+  if (!on && tags.length === 1 && tags[0] === 'personal') return null;
+  return h('button', {
+    class: 'rp-ctx-pill' + (on ? ' on' : ''), type: 'button', 'aria-pressed': on ? 'true' : 'false',
+    title: tp('repos.client_zdr_tip'),
+    onclick: (ev) => { ev.stopPropagation(); setClientZdr(repo); },
+    onkeydown: (ev) => ev.stopPropagation(),
+  }, h('span', { class: 'rp-ctx-check', 'aria-hidden': 'true', text: on ? '✓' : '+' }), tp('repos.client_zdr'));
 }
 
 // The read-only context label of a card header (Pro, Perso, Tous / Work, Personal, All), styled like ZDR;

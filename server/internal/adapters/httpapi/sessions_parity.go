@@ -2373,6 +2373,13 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 			moRows.Close()
 		}
 
+		// A mark that cannot be read is said so, never shown as absent.
+		marksByAccount, err := rt.loadAccountMarks(r.Context(), actor.UserID, actor.PlatformAdmin)
+		if err != nil {
+			WriteError(w, r, rt.deps.Logger, err)
+			return
+		}
+
 		quotasByAccount := make(map[int64][]map[string]any)
 		if qRows, err := rt.deps.DB.Query(r.Context(), `
 			SELECT q.tool_account_id, q.scope, q.window_name, q.utilization,
@@ -2587,6 +2594,8 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 						"plan":              planVal,
 						"manual_only":       manualOnlyIDs[id],
 						"suspended":         suspendedIDs[id],
+						"zdr":               marksByAccount[id].ZDR.Wire(),
+						"supervised":        marksByAccount[id].Supervised,
 						"stable_identifier": stableID,
 						"local_to":          localTo,
 						"main":              mainVal,

@@ -1519,6 +1519,28 @@ func (s *ProjectsService) SetContextTags(ctx context.Context, actor domain.Actor
 	return s.hydrateSingle(ctx, updated, true)
 }
 
+// SetClientZDR says whether a project works for a client who requires zero data
+// retention (operator only).
+func (s *ProjectsService) SetClientZDR(ctx context.Context, actor domain.Actor, repoID int64, clientZDR bool) (ProjectView, error) {
+	if ref := domain.CheckHumanOperatorOnly(actor, apiv3.CodeNotOperator, "Only the human operator can mark a project as working for a client under zero data retention.", "Ask the owner of the project to set the mark in the web interface."); ref != nil {
+		return ProjectView{}, ref
+	}
+	repo, _, err := s.loadOwnerRepo(ctx, actor, repoID)
+	if err != nil {
+		return ProjectView{}, err
+	}
+	if err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		return s.repo.UpdateRepositoryClientZDR(txCtx, repo.OwnerUserID, repo.ID, clientZDR, s.clock.Now().UTC())
+	}); err != nil {
+		return ProjectView{}, err
+	}
+	updated, err := s.repo.GetRepository(ctx, repo.ID)
+	if err != nil {
+		return ProjectView{}, err
+	}
+	return s.hydrateSingle(ctx, updated, true)
+}
+
 // ResolveAlert resolves an open owner review alert (operator only).
 func (s *ProjectsService) ResolveAlert(ctx context.Context, actor domain.Actor, alertID int64, action, reason string) (domain.RepositoryAlert, error) {
 	if ref := domain.CheckHumanOperatorOnly(actor, apiv3.CodeNotOperator, "Only the human operator can resolve sheet alerts.", "Use the web interface to resolve alerts."); ref != nil {

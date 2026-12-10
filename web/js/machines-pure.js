@@ -250,6 +250,37 @@ export function accountSuspendToggle(c) {
   };
 }
 
+/**
+ * The owner's marks on a subscription (#211): ZDR yes or no (clicking the mark in place
+ * lifts it: not said), supervised by a company or not. Each button carries the body it
+ * posts to `/ui/tool-accounts/{id}/marks`.
+ */
+export function accountMarkToggles(c) {
+  const compte = c?.label || c?.provider_label || c?.provider || '';
+  const zdr = c?.zdr === 'yes' || c?.zdr === 'no' ? c.zdr : 'unknown';
+  const supervised = c?.supervised === true;
+  const state = tp(`machines.zdr_mark_${zdr}`);
+  const cssClass = (on) => (on ? 'cp-mark on' : 'cp-mark');
+  return {
+    zdrTip: tp('machines.zdr_mark_tip', { etat: state }),
+    zdr: ['yes', 'no'].map((value) => ({
+      on: zdr === value,
+      label: tp(`machines.${value}_word`),
+      ariaLabel: tp('machines.zdr_mark_aria', { compte, valeur: tp(`machines.${value}_word`) }),
+      cssClass: cssClass(zdr === value),
+      body: { zdr: zdr === value ? 'unknown' : value },
+    })),
+    supervised: {
+      on: supervised,
+      label: `${supervised ? '✓' : '+'} ${tp('machines.supervised')}`,
+      ariaLabel: tp('machines.supervised_aria', { compte }),
+      tip: tp('machines.supervised_tip'),
+      cssClass: cssClass(supervised),
+      body: { supervised: !supervised },
+    },
+  };
+}
+
 // -- a checked repository missing from disk
 // --------------------------------------------------
 //

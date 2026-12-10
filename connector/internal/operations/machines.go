@@ -452,6 +452,10 @@ func (g *Operations) launch(a A, text *string) (Output, error) {
 	if f := pyjson.Obj(r.Get("level_fallback")); f != nil && pyjson.Truthy(f.Get("line")) {
 		tail += "\n" + s(f.Get("line"))
 	}
+	// what the owner's marks say of the subscription this session runs on.
+	if pyjson.Truthy(r.Get("warning")) {
+		tail += "\n" + s(r.Get("warning"))
+	}
 	return Output{Text: "ok spawn requested (action " + s(id) + ", " + s(words.Wire(words.ActionState, pyjson.Or(act.Get("state"), "requested"))) + "): " +
 		displayedTool + " on " + a.s("machine") + ", role \"" + a.s("role") + "\"; " + tail + "\n" + end,
 		Raw: raw}, nil

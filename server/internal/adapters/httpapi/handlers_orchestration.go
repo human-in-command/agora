@@ -2298,6 +2298,9 @@ func launchResultToJSON(res app.LaunchSessionResult) map[string]any {
 	if res.LevelFallback != nil {
 		out["level_fallback"] = levelFallbackToJSON(res.LevelFallback)
 	}
+	if res.Warning != "" {
+		out["warning"] = res.Warning
+	}
 	return out
 }
 
