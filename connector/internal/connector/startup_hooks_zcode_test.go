@@ -19,7 +19,7 @@ func TestRepairHooksZCodeCreatesAndCompletesFile(t *testing.T) {
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 	z := zcode.New(machine.LocalePath(), nil, nil)
-	c := &Connector{Tools: []contract.Tool{z}, states: map[string]string{"zcode": "detecte"},
+	c := &Connector{Tools: []contract.Tool{z}, states: map[string]string{"zcode": "confirme"},
 		installations: map[string]*contract.Installation{"zcode": {Binary: "/x/zcode"}}}
 	file := filepath.Join(home, ".zcode", "cli", "config.json")
 

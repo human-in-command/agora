@@ -15,20 +15,21 @@ import (
 	"agora/connector/internal/state"
 )
 
-// RepairHooks sets the hooks of the selected tools where they are missing
-// or incomplete (or quoted differently from today), the way a rerun of
+// RepairHooks sets the hooks of the tools the owner confirmed where they are
+// missing or incomplete (or quoted differently from today), the way a rerun of
 // `agora installer` does (bilan.go, reparer): backup of the file before any
-// write, foreign hooks untouched (hooks.Merge). Selected: the tool is
-// detected on the machine and not excluded in Agora's choices — an unticked
-// tool is neither set again nor removed here (removal stays with
-// installation). To be called once the choices are read (ReadConfig)
-// and the tool detected. Returns one log line per repaired or failed tool;
-// nothing if everything is in place.
+// write, foreign hooks untouched (hooks.Merge). A tool still to be confirmed
+// is left alone: nothing is written in its settings without the owner's
+// choice. An excluded tool is neither set again nor removed here (removal
+// stays with installation). To be called once the choices are read
+// (ReadConfig) and the tool detected. Returns one log line per repaired or
+// failed tool; nothing if everything is in place.
 func (c *Connector) RepairHooks() []string {
 	c.hooksMu.Lock()
 	defer c.hooksMu.Unlock()
-	c.hookedTools = c.confirmedTools()
-	return c.repairHooks("repaired at startup", func(name string) bool { return c.ToolState(name) != "exclu" })
+	confirmed := c.confirmedTools()
+	c.hookedTools = confirmed
+	return c.repairHooks("repaired at startup", func(name string) bool { return confirmed[name] })
 }
 
 // HookConfirmedTools sets the hooks of the tools the owner confirmed since the
@@ -64,8 +65,8 @@ func (c *Connector) confirmedTools() map[string]bool {
 	return out
 }
 
-// repairHooks: RepairHooks on the installed tools that `selected` keeps; `done`:
-// what the log says of a tool whose hooks were written. hooksMu is held.
+// repairHooks: the work of RepairHooks on the tools that `selected` keeps; `done`: what
+// the log says of a tool whose hooks were written. hooksMu is held.
 func (c *Connector) repairHooks(done string, selected func(name string) bool) []string {
 	var lines []string
 	var join []contract.Joins
@@ -75,10 +76,9 @@ func (c *Connector) repairHooks(done string, selected func(name string) bool) []
 			r.Join()
 		}
 	}()
-	installations := c.Installations()
 	for _, o := range c.Tools {
 		h, ok := o.(contract.Hooks)
-		if !ok || installations[o.Name()] == nil || !selected(o.Name()) {
+		if !ok || !selected(o.Name()) {
 			continue
 		}
 		if r, ok := o.(contract.Joins); ok {
