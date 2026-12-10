@@ -33,7 +33,7 @@ import { ARRIVAL, advance, startBase, createIgnition, createWaiter, createQueue,
   tierAge, livelinessState, threadDressing, strokeTint, LIVELINESS,
   framingBox, FRAMING, framingCorrection, createSceneLoop, zoneMargins,
 
-  threadLineKind, g5LinkWidth } from './network-pure.js';
+  threadLineKind, g5LinkOpacity, g5LinkWidth } from './network-pure.js';
 import { repoBase, freeColor } from './tints-pure.js';
 import { iconShape, iconSign } from './network-icons.js';
 import { paintColumn } from './network-column.js';
@@ -739,7 +739,6 @@ const HOLO = {
   },
   // three readable states, one shape each: listening: core and scanning ring; busy: core
   // alone (working, will read at end of turn);
-  // unreachable or ended: grey, hollow structure.
   // Working (activity "travaille"), the ring becomes a spinning arc; listening or busy, full
   // icon; unreachable or ended, greyed and dimmed.
   peindreSession(v, state) {
@@ -752,18 +751,18 @@ const HOLO = {
       icon.material.opacity = 0.08; ring.material.opacity = 0.04; machineName.material.opacity = 0.06;
       return;
     }
-    const off = state === 'injoignable';
-    const painted = `${state}|${working}|${job}|${v.sph.userData.col}`;
+    const off = state === 'injoignable', ended = sessionEnded(v);
+    const painted = `${state}|${ended}|${working}|${job}|${v.sph.userData.col}`;
     if (v.etatPeint !== painted) {
       v.etatPeint = painted;
-      icon.material.color.set(off ? paletteScene().sessionEteinte : v.sph.userData.col);
+      icon.material.color.set(off ? (ended ? paletteScene().sessionEteinte : paletteScene().repos) : v.sph.userData.col);
       const tex = ringTexture(working || (job ? 'points' : false));
       if (ring.material.map !== tex) { ring.material.map = tex; ring.material.needsUpdate = true; }
       if (!working) ring.material.rotation = 0;
     }
-    icon.material.opacity = off ? 0.45 : 1;
-    ring.material.opacity = off ? 0.22 : working ? 1 : job ? 0.85 : 0.6;
-    machineName.material.opacity = off ? 0.45 : 0.9;
+    icon.material.opacity = ended ? 0.45 : off ? 0.85 : 1;
+    ring.material.opacity = ended ? 0.22 : off ? 0.5 : working ? 1 : job ? 0.85 : 0.6;
+    machineName.material.opacity = ended ? 0.45 : off ? 0.8 : 0.9;
   },
   peindreHumain(v) {
     v.sph.material.opacity = v.dim ? 0.08 : 0.55;
@@ -888,10 +887,10 @@ const PLAIN = {
     paintColumn(v, state);
     // the sparkle (sign and reflections) follows the head state
     const burst = v.extras && v.extras[4] && v.extras[4].obj;
-    if (burst) burst.material.opacity = v.dim ? 0.08 : state === 'injoignable' ? 0.3 : 0.95;
+    if (burst) burst.material.opacity = v.dim ? 0.08 : sessionEnded(v) ? 0.3 : state === 'injoignable' ? 0.8 : 0.95;
     if (v.colArmature) {
       const off = state === 'injoignable';
-      const op = v.dim ? 0.08 : off ? 0.32 : v.travaille ? 0.96 : 0.78;
+      const op = v.dim ? 0.08 : sessionEnded(v) ? 0.32 : off ? 0.6 : v.travaille ? 0.96 : 0.78;
       v.colArmature.base.material.opacity = op;
       v.colArmature.cap.material.opacity = op;
     }
@@ -1269,6 +1268,11 @@ function sessionSceneState(n) {
   return st;
 }
 
+/** Only an ended session pales; an open one its machine does not reach still reads. */
+function sessionEnded(v) {
+  return !!(v.n && v.n.sess && v.n.sess.state === 'ended');
+}
+
 function sessionSceneWorks(n, nowMs) {
   if (n && n.sess && n.sess.is_mine === false && graph.b2Model && n.sess.state !== 'ended' && n.__inOpenSharedThread) {
     return true;
@@ -1418,7 +1422,7 @@ function dressThread(v) {
   const conf = STATE_THREAD[state];
   const b2Shared = isB2SharedThread(v.n) && !closed;
   const P = paletteScene();
-  const cols = b2Shared ? { aretes: P.fil.actif, coeur: P.fil.coeur } : colorsThread(state);
+  const cols = b2Shared ? { aretes: P.fil.actif, coeur: P.fil.coeur } : colorsThread(state, closed);
   v.base = threadRadius(v.n);
   v.etat = state; v.clos = closed; v.coeurCol = cols.coeur;
   v.opE = b2Shared ? Math.max(dressing.opE, 0.96) : dressing.opE;
@@ -1497,7 +1501,7 @@ function makeGlow(l, w, isActive) {
     const c = new V.THREE.QuadraticBezierCurve3(v0, v1, v2);
     // one rule for every participant line, guests included (agora#18): a tube by activity.
     const matAme = new V.THREE.MeshBasicMaterial({ transparent: true, depthWrite: false });
-    tubes.push([new V.THREE.Mesh(new V.THREE.TubeGeometry(c, 18, Math.max(0.18, w * 0.48), 5, false), matAme), 1, true]);
+    tubes.push([new V.THREE.Mesh(new V.THREE.TubeGeometry(c, 18, Math.max(0.24, w * 0.48), 5, false), matAme), 1, true]);
     if (isActive && DA.aura && DA.aura.k) {
       const matHalo = new V.THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: mel });
       tubes.push([new V.THREE.Mesh(new V.THREE.TubeGeometry(c, 12, Math.max(0.4, (w * 0.5) * DA.aura.k), 4, false), matHalo), DA.aura.op, false]);
@@ -1543,6 +1547,11 @@ function usesVaultArc(l) {
   return Boolean(l && rendered().g5 && vault() > 0);
 }
 
+/** The color of an agent line: the heat of its thread, or at rest that of the thread itself. */
+function restedColor(l, state) {
+  return state === 'actif' ? colorTemp(linkTemp(l)) : colorsThread(state).aretes;
+}
+
 function gLinkStyle5(l) {
   const state = livelinessState(livelinessOf(l.target && l.target.fil));
   let op, col;
@@ -1550,16 +1559,11 @@ function gLinkStyle5(l) {
   if (humanThread(l)) {
     const H = l.source && l.source.humain ? l.source : l.target;
     col = colorsHuman(H).a;
-    op = state === 'actif' ? 0.55 : 0.28;
   } else {
-    const P = paletteScene();
-    const edDark = !!P.editorial && !P.clair;
-    const baseOp = edDark
-      ? (state === 'actif' ? 0.52 : state === 'pause' ? 0.24 : 0.11)
-      : (state === 'actif' ? 0.9 : state === 'pause' ? 0.32 : 0.14);
-    op = baseOp * (l.membre ? 0.7 : 1);
-    col = colorTemp(linkTemp(l));
+    col = restedColor(l, state);
   }
+  const P = paletteScene();
+  op = g5LinkOpacity({ kind: threadLineKind(l.source, l.target), state, member: !!l.membre, dark: !!P.editorial && !P.clair });
   if (l.__absent) { op *= 0.15; col = paletteScene().hors; isActive = false; }
   else if (graph.hlNode) {
     const linked = graph.hlLinks ? graph.hlLinks.has(l) : false;
@@ -1635,9 +1639,9 @@ function linkMaterial(l) {
     const state = livelinessState(livelinessOf(l.target && l.target.fil));
     if (humanThread(l)) {
       const H = l.source && l.source.humain ? l.source : l.target;
-      col = colorsHuman(H).a; op = state === 'actif' ? 0.55 : 0.28;
-    }
-    else op = (state === 'actif' ? 0.9 : state === 'pause' ? 0.32 : 0.14) * (l.membre ? 0.7 : 1);
+      col = colorsHuman(H).a;
+    } else col = restedColor(l, state);
+    op = g5LinkOpacity({ kind: threadLineKind(l.source, l.target), state, member: !!l.membre });
   }
   if (l.__absent) { op *= 0.15; col = paletteScene().hors; }  // not spoken yet
   else if (graph.hlNode) {
@@ -1710,7 +1714,6 @@ function linkWidth(l) {
       kind: threadLineKind(l.source, l.target),
       active: livelinessState(livelinessOf(l.target && l.target.fil)) === 'actif',
       working: !!(l.source && l.source.sess && sessionWorks(l.source.sess)),
-      heat: linkTemp(l),
       hovered: l === graph.hoverLink,
     }) * DA.trait;   // width of the 3D style, same ratios
   }

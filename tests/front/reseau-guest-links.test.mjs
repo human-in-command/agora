@@ -31,14 +31,21 @@ test('threadLineKind: a guest line is an agent line; only a human keeps the huma
 });
 
 test('g5LinkWidth: the agents rule, by the liveliness of the thread', () => {
-  const W = (o) => R.g5LinkWidth({ kind: 'agent', active: false, working: false, heat: 0, hovered: false, ...o });
+  const W = (o) => R.g5LinkWidth({ kind: 'agent', active: false, working: false, hovered: false, ...o });
   assert.equal(W({ active: true }), 1.0);
   assert.equal(W({ active: true, working: true }), 1.5);
-  assert.equal(W({ heat: 0.3 }), 0.5, 'warm');
-  assert.equal(W({ heat: 0.1 }), 0.3, 'cold');
+  assert.equal(W({}), 0.9, 'at rest');
   assert.equal(W({ active: true, hovered: true }), 1.5, 'hovered: +0.5');
-  assert.equal(R.g5LinkWidth({ kind: 'human', active: true, heat: 1, hovered: true }), 0,
+  assert.equal(R.g5LinkWidth({ kind: 'human', active: true, hovered: true }), 0,
     'the human line stays the thin one');
+});
+
+test('g5LinkOpacity: at rest a line steps back, it never vanishes', () => {
+  for (const kind of ['human', 'agent']) for (const dark of [true, false]) for (const member of [true, false]) {
+    const [on, pause, off] = ['actif', 'pause', 'eteint'].map((state) => R.g5LinkOpacity({ kind, state, member, dark }));
+    assert.ok(off >= 0.3, `${kind} ${dark} ${member}: ${off}`);
+    assert.ok(on > pause && pause >= off, `${kind} ${dark} ${member}: ${on} ${pause} ${off}`);
+  }
 });
 
 test('the scene reads both helpers; no guest-specific weaker line is left', () => {
