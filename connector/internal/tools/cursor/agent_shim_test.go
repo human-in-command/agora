@@ -38,17 +38,62 @@ func TestMessagesEnterBetweenTwoTools(t *testing.T) {
 	if e := l.Entered(); len(e) != 0 {
 		t.Fatalf("read before any tool: %q", e)
 	}
-	text := a.betweenTools("cursor-1-1", agentKey)
+	text, hand := a.betweenTools("cursor-1-1", agentKey)
 	if strings.Index(text, "msg 41") < 0 || strings.Index(text, "msg 41") > strings.Index(text, "msg 42") ||
 		!strings.HasPrefix(text, batchHeader("ab2cd")) {
 		t.Fatalf("slipped text %q", text)
 	}
-	// the message that started the turn, then the two slipped ones
-	if e := strings.Join(l.Entered(), ","); e != "40,41,42" {
+	// The message that started the turn is read; the two slipped ones only once
+	// the hook confirms them.
+	if e := strings.Join(l.Entered(), ","); e != "40" {
 		t.Fatalf("entered %q", e)
 	}
-	if text := a.betweenTools("cursor-1-1", agentKey); text != "" || len(l.Entered()) != 0 {
+	a.shimSignal(map[string]any{"key": "cursor-1-1", "source": agentKey, "name": hand}, 0, false)
+	if e := strings.Join(l.Entered(), ","); e != "41,42" {
+		t.Fatalf("confirmed %q", e)
+	}
+	if text, _ := a.betweenTools("cursor-1-1", agentKey); text != "" {
 		t.Fatalf("delivered twice: %q", text)
+	}
+}
+
+// The hook gave up before handing the messages to Cursor: not read, and
+// delivered again.
+func TestUnconfirmedMessagesDeliveredAgain(t *testing.T) {
+	a, _, l := agentInTurn(t)
+	l.Deliver("[msg 41] clara", map[string]any{"id": "41"})
+	if text, _ := a.betweenTools("cursor-1-1", agentKey); !strings.Contains(text, "msg 41") {
+		t.Fatalf("slipped text %q", text)
+	}
+	l.Deliver("[msg 42] clara", map[string]any{"id": "42"})
+	if e := strings.Join(l.Entered(), ","); e != "40" {
+		t.Fatalf("entered %q", e)
+	}
+	l.mu.Lock()
+	l.reclaimLocked(time.Now()) // too early: the hook may still confirm
+	early := len(l.file)
+	l.reclaimLocked(time.Now().Add(confirmWait))
+	n, first := len(l.file), l.file[0].id
+	l.mu.Unlock()
+	if early != 1 || n != 2 || first != "41" {
+		t.Fatalf("queue %d then %d, head %q", early, n, first)
+	}
+}
+
+// Before the conversation is known, the first to call may be a cursor-agent
+// started by the turn: nothing is delivered nor attached.
+func TestUnknownConversationAttachesNothing(t *testing.T) {
+	a, c, l := agentInTurn(t)
+	c.Conversation = ""
+	l.Deliver("x", map[string]any{"id": "41"})
+	if text, _ := a.betweenTools("cursor-1-1", agentKey); text != "" || c.Conversation != "" || len(l.Entered()) != 0 {
+		t.Fatalf("text %q, conversation %q", text, c.Conversation)
+	}
+	// Its own sessionStart makes it known.
+	var output, errs strings.Builder
+	a.Run("start", []byte(cliSessionStart), []string{"AGORA_CURSOR_JOB=cursor-1-1"}, &fakeService{}, &output, &errs)
+	if text, _ := a.betweenTools("cursor-1-1", agentKey); !strings.Contains(text, "x") || strings.TrimSpace(output.String()) != "{}" {
+		t.Fatalf("text %q, output %q", text, output.String())
 	}
 }
 
@@ -61,12 +106,12 @@ func TestNothingSlippedOutsideTheTurn(t *testing.T) {
 		"unknown session":                   {"cursor-9-9", agentKey},
 		"unreadable conversation":           {"cursor-1-1", "../x"},
 	} {
-		if text := a.betweenTools(x[0], x[1]); text != "" {
+		if text, _ := a.betweenTools(x[0], x[1]); text != "" {
 			t.Errorf("%s: %q", name, text)
 		}
 	}
 	c.awaitsFirst = false // the turn is over: a late hook
-	if text := a.betweenTools("cursor-1-1", agentKey); text != "" || len(l.Entered()) != 0 {
+	if text, _ := a.betweenTools("cursor-1-1", agentKey); text != "" || len(l.Entered()) != 0 {
 		t.Fatalf("late hook: %q", text)
 	}
 }
@@ -81,11 +126,11 @@ func TestAgentShim(t *testing.T) {
 		}
 		return strings.TrimSpace(output.String())
 	}
-	svc := &fakeService{response: map[string]any{"messages": "hello"}}
+	svc := &fakeService{response: map[string]any{"messages": "hello", "hand": "h1"}}
 	if out := run(svc, turnKeyVar+"=cursor-1-1"); pyjson.Str(mustObject(t, out).Get("additional_context")) != "hello" {
 		t.Fatalf("output %q", out)
 	}
-	if len(svc.sentOnes) != 1 || svc.commands[0] != contract.SignalCursorShim || svc.sentOnes[0].Key != "cursor-1-1" ||
+	if len(svc.sentOnes) != 2 || svc.sentOnes[0].Name != "" || svc.sentOnes[1].Name != "h1" || svc.commands[0] != contract.SignalCursorShim || svc.sentOnes[0].Key != "cursor-1-1" ||
 		svc.sentOnes[0].Source != agentKey {
 		t.Fatalf("signal %q %+v", svc.commands, svc.sentOnes)
 	}

@@ -1,6 +1,6 @@
 package cursor
 
-// Cursor's pointer 2: the IDE's four hooks, and the CLI's one, in `~/.cursor/hooks.json` (the
+// Cursor's pointer 2: the IDE's four hooks, and the CLI's two, in `~/.cursor/hooks.json` (the
 // user's file, absent by default), in the form measured on a Windows machine:
 //
 // 	{"version": 1, "hooks": {"sessionStart": [{"command": "…"}], …}}
@@ -45,11 +45,15 @@ func CursorHooks(bin, goos string) []hooks.Hook {
 	}
 }
 
-// AgentHooks: the CLI's only hook — the messages waiting for a conversation the
-// connector spawned, between two tools of its turn. An entry of its own, beside
-// the IDE's: the owner confirms the two tools apart.
+// AgentHooks: the CLI's hooks, for the conversations the connector spawned —
+// which conversation the turn is, then its waiting messages between two tools.
+// Entries of their own, beside the IDE's: the owner confirms the two tools apart.
 func AgentHooks(bin, goos string) []hooks.Hook {
-	return []hooks.Hook{{Event: "postToolUse", Command: quote(bin, goos) + " shim " + AgentTool + " after-tool"}}
+	b := quote(bin, goos) + " shim " + AgentTool + " "
+	return []hooks.Hook{
+		{Event: "sessionStart", Command: b + "start"},
+		{Event: "postToolUse", Command: b + "after-tool"},
+	}
 }
 
 // isAgentHook, isIDEHook: our entry, and that of this tool.
@@ -128,7 +132,7 @@ func flatMerge(ev *pyjson.Object, wanted []hooks.Hook, build func(hooks.Hook) *p
 // file is created), the IDE's entries.
 func CursorFile(folder string) hooks.ToolFile { return cursorHooksFile("cursor", folder, isIDEHook) }
 
-// AgentFile: the same file, the CLI's entry.
+// AgentFile: the same file, the CLI's entries.
 func AgentFile(folder string) hooks.ToolFile { return cursorHooksFile(AgentTool, folder, isAgentHook) }
 
 func cursorHooksFile(name, folder string, ours func(string) bool) hooks.ToolFile {
@@ -186,7 +190,7 @@ func (a *Agent) Verify() (string, error) {
 	return hooks.State(AgentFile(a.cursorFolder), AgentHooks(ch.Binary, a.goos)), nil
 }
 
-// Remove: contrat.Hooks — the CLI's entry only.
+// Remove: contrat.Hooks — the CLI's entries only.
 func (a *Agent) Remove() (string, error) { return removeHooks(AgentFile(a.cursorFolder)) }
 
 func removeHooks(f hooks.ToolFile) (string, error) {

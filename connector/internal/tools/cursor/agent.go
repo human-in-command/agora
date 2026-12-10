@@ -796,6 +796,8 @@ type agentDelivery struct {
 	mu             sync.Mutex
 	sid            int64
 	file           []entry
+	handed         []handedBatch // given to the turn's hook, not confirmed yet (agent_shim.go)
+	hands          int
 	entered        []string
 	inProgress     bool
 	restartPending bool // a wake-up arrived during a delivery turn: it is not lost
@@ -867,6 +869,7 @@ func (l *agentDelivery) push() {
 		l.mu.Unlock()
 		return
 	}
+	l.reclaimLocked(time.Now())
 	if l.closed || len(l.file) == 0 || time.Now().Before(l.next) {
 		l.mu.Unlock()
 		return
@@ -907,6 +910,7 @@ func (l *agentDelivery) push() {
 			}
 		}
 	}
+	l.reclaimLocked(time.Now())
 	rest := len(l.file) > 0 && ok
 	l.mu.Unlock()
 	if rest {
