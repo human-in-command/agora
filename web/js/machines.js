@@ -1053,7 +1053,7 @@ function renderMachineScreen(el, loaded, rendered) {
     sheet.quiet.length ? h('div', { class: 'machines-quiet' }, icon('chevron'),
       tn('machines.idle', sheet.quiet.length),
       h('span', { class: 'mono', text: sheet.quiet.join(' · ') })) : null,
-    tokens ? removedBlock(sheet.removed, tokensList, loadMachineScreen) : null));
+    tokens ? removedBlock(sheet.removed, tokensList, loadMachineScreen, CONNECT_VIEW) : null));
   if (kept) restoreView(el, kept);
   placeFocusAfterAction(el);
 }

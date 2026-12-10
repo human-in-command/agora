@@ -285,6 +285,13 @@ func (s *EnrollmentService) ApproveEnrollmentWithOptions(ctx context.Context, ac
 					)
 				}
 				if approvalRepo, ok := s.machines.(ports.EnrollmentApprovalRepository); ok {
+					back, lErr := approvalRepo.LockMachineReturn(txCtx, existing.ID)
+					if lErr != nil {
+						return lErr
+					}
+					if refusal := back.Check(now); refusal != nil {
+						return refusal
+					}
 					hasActive, aErr := approvalRepo.HasActiveMachineToken(txCtx, existing.ID)
 					if aErr != nil {
 						return aErr
@@ -474,6 +481,22 @@ func (s *EnrollmentService) ExchangeToken(ctx context.Context, deviceCode string
 			approvalRepo, hasApprovalRepo := s.machines.(ports.EnrollmentApprovalRepository)
 			hasActive := true
 			if hasApprovalRepo {
+				back, err := approvalRepo.LockMachineReturn(txCtx, machine.ID)
+				if err != nil {
+					return err
+				}
+				var granted time.Time
+				if enr.DecidedAt != nil {
+					granted = *enr.DecidedAt
+				}
+				if refusal := back.Check(granted); refusal != nil {
+					return refusal
+				}
+				if back.RetiredAt != nil {
+					if err := approvalRepo.BringMachineBack(txCtx, machine.ID, now); err != nil {
+						return err
+					}
+				}
 				hasActive, err = approvalRepo.HasActiveMachineToken(txCtx, machine.ID)
 				if err != nil {
 					return err
@@ -495,11 +518,6 @@ func (s *EnrollmentService) ExchangeToken(ctx context.Context, deviceCode string
 					if _, err := approvalRepo.EndMachineSessions(txCtx, machine.ID, "token_revoked", now); err != nil {
 						return err
 					}
-				}
-			}
-			if hasApprovalRepo && machine.RetiredAt != nil {
-				if err := approvalRepo.ClearMachineRetiredAt(txCtx, machine.ID); err != nil {
-					return err
 				}
 			}
 		}

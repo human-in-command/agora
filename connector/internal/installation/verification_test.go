@@ -44,10 +44,30 @@ func TestListWithExistingMachine(t *testing.T) {
 	}
 }
 
+// The name of a retired machine: refused, with the way to bring it back; one merged
+// into another has none.
+func TestRetiredName(t *testing.T) {
+	v := readVerification("box", 200, map[string]any{"state": "retired", "merged_into": nil})
+	if v.State != NameRetired || !v.refused() || !strings.Contains(v.Message, "Reconnect") {
+		t.Fatalf("retired: %+v", v)
+	}
+	d := &Detection{MachineName: "box", Verification: v, verify: func(string) *NameCheck { return v }}
+	if l := List(d, DefaultDecisions(d)); !strings.Contains(l, "! box was retired") {
+		t.Fatalf("list:\n%s", l)
+	}
+	if why := d.nameTaken("box"); why != v.Message {
+		t.Fatalf("confirmation: %q", why)
+	}
+	m := readVerification("box", 200, map[string]any{"state": "retired", "merged_into": "desk"})
+	if m.State != NameRetired || m.Merged != "desk" || strings.Contains(m.Message, "Reconnect") {
+		t.Fatalf("merged: %+v", m)
+	}
+}
+
 // Confirming a name taken changes nothing and leaves the page open.
 func TestPageNameTaken(t *testing.T) {
 	state := NameExists
-	d := &Detection{MachineName: "p52", verify: func(name string) *NameCheck { return &NameCheck{Machine: name, State: state} }}
+	d := &Detection{MachineName: "p52", verify: func(name string) *NameCheck { return &NameCheck{Machine: name, State: state, Message: NameTaken(name)} }}
 	applied := make(chan string, 1)
 	p := &Page{Detection: d, Progress: &Progress{}, Apply: func(dc Decisions, _ *Progress) { applied <- dc.MachineName }}
 	confirm := func(name string) *response {

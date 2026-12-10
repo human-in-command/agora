@@ -105,9 +105,16 @@ func (d *Detection) Item(id string) *Item {
 	return nil
 }
 
-// nameTaken: does this name, asked again to Agora, already have a machine?
-func (d *Detection) nameTaken(name string) bool {
-	return !d.Enrolled && d.verify != nil && d.verify(name).State == NameExists
+// nameTaken: why this name, asked again to Agora, cannot be enrolled; empty when
+// it can.
+func (d *Detection) nameTaken(name string) string {
+	if d.Enrolled || d.verify == nil {
+		return ""
+	}
+	if v := d.verify(name); v.refused() {
+		return v.Message
+	}
+	return ""
 }
 
 // Decisions: what the user validated.
@@ -261,7 +268,7 @@ func List(d *Detection, dc Decisions) string {
 		fmt.Fprintf(&b, "Machine: %s (already enrolled)\n", d.MachineName)
 	} else {
 		fmt.Fprintf(&b, "Machine: %s (name to enroll; \"name <other>\" to change; %s)\n", dc.MachineName, NameRule)
-		if v := d.Verification; v != nil && v.Machine == dc.MachineName && v.State == NameExists {
+		if v := d.Verification; v != nil && v.Machine == dc.MachineName && v.refused() {
 			fmt.Fprintf(&b, "  ! %s; \"name <other>\" to change\n", v.Message)
 		} else if v != nil && v.Machine == dc.MachineName && v.Message != "" {
 			fmt.Fprintf(&b, "  %s\n", v.Message)

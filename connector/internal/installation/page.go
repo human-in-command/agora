@@ -308,8 +308,8 @@ func (p *Page) validate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Asked again now: the page stays open, so another name can be typed.
-	if p.Detection.nameTaken(name) {
-		p.json(w, http.StatusConflict, map[string]string{"erreur": NameTaken(name)})
+	if why := p.Detection.nameTaken(name); why != "" {
+		p.json(w, http.StatusConflict, map[string]string{"erreur": why})
 		return
 	}
 	p.mu.Lock()

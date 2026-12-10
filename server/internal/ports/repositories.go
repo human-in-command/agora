@@ -45,7 +45,8 @@ type EnrollmentApprovalRepository interface {
 	ApproveEnrollmentWithOptions(ctx context.Context, id, ownerUserID int64, machineName string, replaceActive bool, decidedBy string, now time.Time) (domain.Enrollment, error)
 	HasActiveMachineToken(ctx context.Context, machineID int64) (bool, error)
 	EndMachineSessions(ctx context.Context, machineID int64, reason string, now time.Time) (int64, error)
-	ClearMachineRetiredAt(ctx context.Context, machineID int64) error
+	LockMachineReturn(ctx context.Context, machineID int64) (domain.MachineReturn, error)
+	BringMachineBack(ctx context.Context, machineID int64, now time.Time) error
 }
 
 // MachineLifecycleRepository extends MachineRepository with machine lookup and

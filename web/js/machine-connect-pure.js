@@ -14,6 +14,11 @@ export function canReconnect(p) {
   return isMine(p) && (p.kind || 'machine') === 'machine' && machineHealth(p) !== 'live';
 }
 
+/** Whether "Reconnect" brings back a retired machine: the caller's own, merged into none. */
+export function canReturn(m) {
+  return !!m && m.mine === true && (m.kind || 'machine') === 'machine' && !!m.retired_at && !m.merged_into;
+}
+
 /**
  * The system the gesture is for: 'windows', 'macos', 'linux', 'wsl' (a Linux inside
  * Windows), or null when the machine never said: every gesture is then shown.

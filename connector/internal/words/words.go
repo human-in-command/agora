@@ -73,7 +73,7 @@ var domains = map[string]map[string]string{
 	WakeMode:       {"poussee": "push", "sondage": "poll"},
 	EndReason: {"detachee": "detached", "expiree": "expired", "jeton_revoque": "token_revoked",
 		"relancee": "restarted"},
-	NameState: {"libre": "free", "existe": "exists", "liee": "linked"},
+	NameState: {"libre": "free", "existe": "exists", "liee": "linked", "retiree": "retired"},
 }
 
 // Wire returns the value to send for a word typed or kept here. Anything that

@@ -20,6 +20,7 @@ import (
 const (
 	NameFree         = "libre"        // nobody bears this name: new enrollment
 	NameExists       = "existe"       // a machine of this name has an active token
+	NameRetired      = "retiree"      // a retired machine of the same account bears this name
 	NameBound        = "liee"         // the code reinstalls this machine ("Réinstaller" of the interface)
 	NameUnverifiable = "inverifiable" // Agora unreachable, or the code refused (said)
 )
@@ -29,6 +30,7 @@ type NameCheck struct {
 	Machine string `json:"machine"`
 	State   string `json:"etat"`
 	Bound   string `json:"liee,omitempty"`
+	Merged  string `json:"fusionnee,omitempty"` // the machine a retired one was merged into
 	Message string `json:"message"`
 }
 
@@ -38,6 +40,20 @@ func NameTaken(name string) string {
 	return fmt.Sprintf("%s already exists in Agora: if it is this machine, take the line of \"Reconnect\" on its card, "+
 		"Machines screen; otherwise, choose another name", name)
 }
+
+// NameOfRetired: what to do when the name is the one of a retired machine of the
+// same account. Only a code created next to that machine brings it back; one
+// merged into another does not come back.
+func NameOfRetired(name, merged string) string {
+	if merged != "" {
+		return fmt.Sprintf("%s was merged into %s in Agora: choose another name", name, merged)
+	}
+	return fmt.Sprintf("%s was retired from Agora: to bring it back, take the line of \"Reconnect\" next to it, "+
+		"Machines screen, \"Retired\"; otherwise, choose another name", name)
+}
+
+// refused: whether this name cannot be enrolled with this code.
+func (v *NameCheck) refused() bool { return v.State == NameExists || v.State == NameRetired }
 
 // readVerification: the route's response, in words (pure).
 func readVerification(name string, status int, rep map[string]any) *NameCheck {
@@ -53,6 +69,10 @@ func readVerification(name string, status int, rep map[string]any) *NameCheck {
 		case NameExists:
 			v.State = NameExists
 			v.Message = NameTaken(v.Machine)
+			return v
+		case NameRetired:
+			v.State, v.Merged = NameRetired, field(rep, "merged_into")
+			v.Message = NameOfRetired(v.Machine, v.Merged)
 			return v
 		case NameBound:
 			v.State, v.Bound = NameBound, field(rep, "linked")
