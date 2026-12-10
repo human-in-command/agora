@@ -1071,15 +1071,9 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := rt.deps.Clock.Now().UTC()
-	win := strings.TrimSpace(r.URL.Query().Get("window"))
-	hours := 24
-	if win == "7d" || win == "7j" {
-		hours = 168
-		win = "7d"
-	} else {
-		win = "24h"
-	}
-	since := now.Add(-time.Duration(hours) * time.Hour).Truncate(time.Minute)
+	win := domain.ParseUsageWindow(strings.TrimSpace(r.URL.Query().Get("window")))
+	// Whole minutes, the current one included: the window's bars end now.
+	since := now.Truncate(time.Minute).Add(time.Minute - win.Span)
 
 	type usageAgg struct {
 		sessions int
@@ -1090,6 +1084,7 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 		id         int64
 		role       string
 		agent      string
+		agentType  string
 		machine    string
 		repo       string
 		adapter    string
@@ -1122,6 +1117,8 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 		sumTokens, sumIn, sumOut          int64
 		sumCR, sumCW, sumReq              int64
 	)
+	bars := make(map[int64][][5]int64)
+	var measuredSince *time.Time
 
 	if rt.deps.DB != nil {
 		// Load repository color slots for this owner (read-only).
@@ -1141,7 +1138,7 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 		var rawList []usageSessRow
 		sessionIDs := make([]int64, 0)
 		if rows, err := rt.deps.DB.Query(r.Context(), `
-			SELECT s.id, COALESCE(s.role, ''), a.name, m.name,
+			SELECT s.id, COALESCE(s.role, ''), a.name, a.agent_type, m.name,
 			       COALESCE(NULLIF(a.repo, ''), '?'),
 			       COALESCE(NULLIF(s.adapter, ''), a.agent_type),
 			       s.model, s.reasoning, s.started_at, s.ended_at,
@@ -1162,7 +1159,7 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 			for rows.Next() {
 				var r usageSessRow
 				if rows.Scan(
-					&r.id, &r.role, &r.agent, &r.machine, &r.repo, &r.adapter,
+					&r.id, &r.role, &r.agent, &r.agentType, &r.machine, &r.repo, &r.adapter,
 					&r.model, &r.reasoning, &r.startedAt, &r.endedAt,
 					&r.inTok, &r.outTok, &r.crTok, &r.cwTok, &r.requests,
 				) == nil {
@@ -1235,6 +1232,7 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 
+		bars, measuredSince = rt.loadUsageBars(r.Context(), sessionIDs, since, win)
 		contextTags := rt.loadSessionContextTags(r.Context(), actor.UserID, sessionIDs)
 		levelOverrides := rt.loadUserLevelOverridesByOwners(r.Context(), []int64{actor.UserID})[actor.UserID]
 		// The Work / Personal filter: the other context's sessions are absent from the rows and
@@ -1332,6 +1330,7 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 				"model":          r.model,
 				"level":          resolvedSessionLevelVal(r.adapter, r.model, effortStringFromVal(r.reasoning), levelOverrides),
 				"engine":         eng,
+				"provider":       usageProvider(r.agentType, r.adapter),
 				"launcher":       launcherVal,
 				"thread_id":      threadIDVal,
 				"thread_subject": threadSubjVal,
@@ -1344,6 +1343,7 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 				"open":           isOpen,
 				"started_at":     r.startedAt.UTC().Format(time.RFC3339Nano),
 				"ended_at":       nullableTime(r.endedAt),
+				"bars":           nonNilBars(bars[r.id]),
 			})
 		}
 	}
@@ -1437,10 +1437,65 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 		"models":       buildNamedGroups(modelAgg, false),
 		"launchers":    buildNamedGroups(launcherAgg, false),
 		"now":          now.Format(time.RFC3339Nano),
-		"window":       win,
-		"hours":        hours,
+		"window":       win.Name,
 		"since":        since.Format(time.RFC3339Nano),
+		// The grid of every session's `bars`, and the oldest minute still kept: before it
+		// nothing is known, which is not the same as nothing used.
+		"step_s":         int(win.Step.Seconds()),
+		"bar_count":      win.Bars(),
+		"measured_since": formatTimePtr(measuredSince),
 	})
+}
+
+// usageProvider names whose plan a session draws on ("" when unknown).
+func usageProvider(agentType, adapter string) string {
+	if p := domain.ProviderOfTool(agentType); p != "" {
+		return p
+	}
+	return domain.ProviderOfTool(adapter)
+}
+
+func nonNilBars(b [][5]int64) [][5]int64 {
+	if b == nil {
+		return [][5]int64{}
+	}
+	return b
+}
+
+// loadUsageBars sums each session's tokens per bar of the window's chart:
+// [bar, input, output, cache read, cache write], the empty bars left out. It also returns
+// the oldest minute still kept, for any session.
+func (rt *Router) loadUsageBars(ctx context.Context, sessionIDs []int64, since time.Time, win domain.UsageWindow) (map[int64][][5]int64, *time.Time) {
+	bars := make(map[int64][][5]int64)
+	var oldest *time.Time
+	if err := rt.deps.DB.QueryRow(ctx, `SELECT min(minute) FROM activity_minutes`).Scan(&oldest); err != nil {
+		oldest = nil
+	}
+	if len(sessionIDs) == 0 {
+		return bars, oldest
+	}
+	rows, err := rt.deps.DB.Query(ctx, `
+		SELECT session_id, LEAST(FLOOR(EXTRACT(EPOCH FROM minute - $2) / $3)::bigint, $4) AS bar,
+		       SUM(input_tokens)::bigint, SUM(output_tokens)::bigint,
+		       SUM(cache_read_tokens)::bigint, SUM(cache_write_tokens)::bigint
+		FROM activity_minutes
+		WHERE minute >= $2 AND session_id = ANY($1::bigint[])
+		GROUP BY session_id, bar
+		HAVING SUM(input_tokens + output_tokens + cache_read_tokens + cache_write_tokens) > 0
+		ORDER BY session_id, bar
+	`, sessionIDs, since, win.Step.Seconds(), int64(win.Bars()-1))
+	if err != nil {
+		return bars, oldest
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var b [5]int64
+		if rows.Scan(&id, &b[0], &b[1], &b[2], &b[3], &b[4]) == nil {
+			bars[id] = append(bars[id], b)
+		}
+	}
+	return bars, oldest
 }
 
 func (rt *Router) handleUICandidatesParity(w http.ResponseWriter, r *http.Request) {

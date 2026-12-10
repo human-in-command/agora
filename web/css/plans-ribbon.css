@@ -657,9 +657,11 @@ header.top .plans.pl-host.is-folded {
 .pl-pop-curve .fc-rep { display: block; font-size: 8.5px; }
 .pl-pop-pace {
   margin-top: 7px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--muted);
 }
+.pl-pop-pace b { color: var(--text); font-weight: 600; }
+.pl-pop-age { margin-left: 7px; font: 400 10.5px var(--mono); color: var(--faint); }
 .pl-pop-deltas {
   display: flex;
   flex-wrap: wrap;

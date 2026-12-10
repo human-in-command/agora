@@ -472,31 +472,6 @@ export function scopeCreditCurves(scopes, accountIds, hist, window, nowMs,
 }
 
 /**
- * Where the window is heading at the pace of the last 24 h (`burn24h`, percentage points
- * burned): `{ kind: 'exhausts', inS }` when it runs out before its reset, `holds` when it
- * lasts until the reset, `idle` when nothing was burned, `full` when already at 100 %.
- * null without a percentage reading or a recent burn. Text only: it never colors anything.
- */
-export function burnForecast(q, burn24h, nowMs) {
-  if (!q || q.unit === 'amount' || nowMs == null) return null;
-  const pct = Number(q.utilization);
-  if (!Number.isFinite(pct)) return null;
-  if (pct >= 100) return { kind: 'full' };
-  if (burn24h == null || !Number.isFinite(burn24h)) return null;
-  if (!(burn24h > 0)) return { kind: 'idle' };
-  const inS = ((100 - pct) / burn24h) * 86400;
-  const resetMs = time(q.resets_at);
-  if (resetMs != null && nowMs + inS * 1000 >= resetMs) return { kind: 'holds' };
-  return { kind: 'exhausts', inS };
-}
-
-/** Burn of the last 24 h of a credit curve (its last 6 buckets); null without any reading. */
-export function lastDayBurn(points, perDay = Math.round(24 / AGG_WEEK)) {
-  if (!Array.isArray(points)) return null;
-  return creditCurveSummary(points.slice(-perDay))?.total ?? null;
-}
-
-/**
  * The abbreviation of a provider name for the phone header: the initial alone mixed up
  * "Claude", "GLM" and "Groupe". An acronym (capitals, 4 characters at most: "GLM") stays
  * whole; otherwise the first two letters ("Cl", "Gr").

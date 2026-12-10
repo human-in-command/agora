@@ -10,7 +10,7 @@
  * device in localStorage (`agora.plans.folded`). Clicking any card or collapsed chip opens
  * a floating detail popover showing every scope and window, reset deadlines, the 7-day credit
  * curve (percentage points of the longest window burned per 4 h, one scale for every
- * subscription, last 24 h highlighted), the pace of the last 24 h in words, 30 min / 1 h /
+ * subscription, last 24 h highlighted), the server's forecast in words, 30 min / 1 h /
  * 24 h trend deltas, measurement age, source and reliability. Colors follow the consumed
  * level alone (green, orange from 70 %, dark orange from 85 %, red when blocked).
  *
@@ -18,7 +18,8 @@
  * and short failure cause ("429"). Never invents figures: no derivative without its reference
  * points, no curve without quota readings; a failed poll preserves the last successful display.
  *
- * Data: GET /api/v3/ui/quotas, GET /api/v3/ui/quotas/history, GET /api/v3/activity/history
+ * Data: GET /api/v3/ui/quotas, GET /api/v3/ui/quotas/history, GET /api/v3/ui/quotas/forecast,
+ * GET /api/v3/activity/history
  * and GET /api/v3/ui/model-selection (for authoritative backup flags), fetched in parallel
  * every minute while the tab is visible. One button at the right of the ribbon opens the
  * "Levels" panel (levels-panel.js), whose own view is read only while it is open.
@@ -31,12 +32,13 @@ import { $, ago, api, clear, h, parse, span, when } from './core.js';
 import { registerPoll } from './poll.js';
 import { unfilteredPath } from './context-filter-pure.js';
 import { REQUEST_HIST_MIN, SINCE_HIST_MIN, AGG_WEEK, WEEK_MIN, SLICES_WEEK,
-         weekCreditBurn, creditCurveSummary, scopeCreditCurves, lastDayBurn, burnForecast,
+         weekCreditBurn, creditCurveSummary, scopeCreditCurves,
          usageGap, blockState, shownWindows, shortWindow, tokensByProvider,
          weekMarkers, windowSerie, prevails, mainScope, normalizeScope, scopeLabel,
          readPlansFolded, writePlansFolded, weeklyTokenTotal, isBackupProvider,
          isManualOnlyProvider, isSuspendedProvider, ribbonKeepsAccount, bareSuspendedEntry, openRouterRequests, longestQuota, mostCriticalQuota,
          levelTier, orderProvidersByImportance } from './plan-metering.js';
+import { forecastOf, forecastSentence, pressure } from './quota-forecast-pure.js';
 import { shortDueDate } from './model-selection-pure.js';
 import { renderLevelsPanel, resetLevelsPanel } from './levels-panel.js';
 import { tp } from './i18n-pure.js';
@@ -71,6 +73,7 @@ let timer = null;
 let histLast = null;
 let actLast = null;
 let selLast = null;
+let forecastLast = null;
 let panelLast = null;     // the last view of the levels panel
 let panelFailed = false;  // its last read failed, and nothing was read before
 let openProvider = null;
@@ -225,7 +228,7 @@ function weekCurve(points) {
   const n = points.length;
   const width = SLICES_WEEK;
   const pic = summary.peak || 1;
-  const svg = curveSvg(null, tp('forfaits.week_aria', { total: formatPercent(summary.total, 1) }));
+  const svg = curveSvg(null, tp('forfaits.week_aria', { pic: formatPercent(summary.peak, 1) }));
   const X = (k) => (n > 1 ? width * k / (n - 1) : width);
   const Y = (v) => (HISTO_H - 3) * (1 - v / pic) + 1.5;
   const runs = (from, to) => runsOf(points, from, to);
@@ -301,15 +304,6 @@ function weekCurveScopes(curves) {
   return { svg, legend };
 }
 
-/** The pace line of the detail popover, from the last 24 h burn of the longest window. */
-function forecastText(f) {
-  if (!f) return '';
-  if (f.kind === 'full') return '';
-  if (f.kind === 'idle') return tp('forfaits.pace_idle');
-  if (f.kind === 'holds') return tp('forfaits.pace_holds');
-  return tp('forfaits.pace_exhausts', { dans: span(f.inS) });
-}
-
 function chevronSvg(up) {
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', '0 0 16 16');
@@ -379,10 +373,8 @@ function buildProviderModel(cs, hist, usage, backupProviders, manualOnlyProvider
   const creditScopes = credit && groups.length > 1
     ? scopeCreditCurves(groups.map((g) => g.scope ?? ''), accountIds, hist, longest.window, nowMs)
     : null;
-  const forecast = credit && !degrade
-    ? burnForecast(longest, lastDayBurn(weekCreditBurn(accountIds, hist, longest.window, nowMs,
-      { scope: longest.scope ?? '' })), nowMs)
-    : null;
+  // Where each scope is heading before its reset (the server's forecast).
+  const forecasts = degrade ? [] : scopeForecasts(groups, cs, nowMs);
   const backup = isBackupProvider(cs, backupProviders);
   const manualOnly = isManualOnlyProvider(cs, manualOnlyProviders);
   const suspended = isSuspendedProvider(cs);
@@ -420,9 +412,26 @@ function buildProviderModel(cs, hist, usage, backupProviders, manualOnlyProvider
     degrade,
     credit,
     creditScopes,
-    forecast,
+    forecasts,
     deltas,
   };
+}
+
+/** The forecast of each scope, on its most pressing window: `[{ scope, text, sub }]`. */
+function scopeForecasts(groups, cs, nowMs) {
+  const out = [];
+  for (const g of groups) {
+    let worst = null;
+    for (const q of g.quotas) {
+      const account = cs.find((c) => (c.quotas || []).includes(q));
+      const entry = account && forecastOf(forecastLast, account.id, q.scope, q.window);
+      const seen = { q, forecast: entry && entry.forecast, pct: Number(q.utilization) };
+      if (!worst || pressure(seen) > pressure(worst)) worst = seen;
+    }
+    const said = worst && forecastSentence(worst.forecast, worst.q.resets_at, nowMs);
+    if (said) out.push({ scope: g.scope, ...said });
+  }
+  return out;
 }
 
 /** Concise window subtitle shown on the expanded card, making 5 h vs week limits explicit. */
@@ -509,7 +518,8 @@ function renderDetailPopover(item, nowMs, onClose) {
         h('span', { class: 'pl-pop-tag', text: tagLabel(q.window) }),
         amount ? h('span') : h('span', { class: 'pl-gauge-bar', 'aria-hidden': 'true' },
           h('span', { class: `pl-gauge-fill is-${tier}`, style: `width:${Math.max(0, Math.min(100, pct ?? 0))}%` })),
-        h('span', { class: `pl-pop-pct is-${tier}`, text: valText }),
+        h('span', { class: `pl-pop-pct is-${tier}` }, valText,
+          q.measured_at ? h('small', { class: 'pl-pop-age', text: ago(q.measured_at) }) : null),
         reset ? h('span', {
           class: `pl-pop-reset${tier === 'blocked' ? ' is-blocked' : tier === 'crit' ? ' is-crit' : tier === 'warn' ? ' is-warn' : ''}`,
           title: resetTitle,
@@ -523,11 +533,10 @@ function renderDetailPopover(item, nowMs, onClose) {
   // A multi-scope sheet draws one curve per scope, superposed, on one shared scale; the
   // header keeps the merged peak (the most loaded reading).
   const scopesDraw = curve && item.creditScopes ? weekCurveScopes(item.creditScopes) : null;
-  const pace = forecastText(item.forecast);
-  if (curve || item.deltas.length || pace) {
+  if (curve || item.deltas.length || item.forecasts.length) {
     const trend = h('div', { class: 'pl-pop-trend' });
     const headRight = curve
-      ? tp('forfaits.credit_peak', { total: formatPercent(curve.total, 1), pic: formatPercent(curve.pic, 1) })
+      ? tp('forfaits.credit_peak', { pic: formatPercent(curve.pic, 1) })
       : tp('forfaits.recent_deltas');
     const tokensTip = item.tokens7d > 0 ? tp('forfaits.tokens_7d_tip', { total: formatTokensShort(item.tokens7d) }) : null;
     trend.appendChild(h('div', { class: 'pl-pop-trend-head' },
@@ -554,7 +563,11 @@ function renderDetailPopover(item, nowMs, onClose) {
       trend.appendChild(h('div', { class: 'pl-pop-deltas' },
         ...item.deltas.map(([d, tag]) => deltaPill(d, tag))));
     }
-    if (pace) trend.appendChild(h('div', { class: 'pl-pop-pace', text: pace }));
+    for (const f of item.forecasts) {
+      const scope = item.forecasts.length > 1
+        ? `${f.scope ? scopeLabel(f.scope, { short: true }) : tp('forfaits.scope_general_short')} : ` : '';
+      trend.appendChild(h('div', { class: 'pl-pop-pace' }, scope, h('b', { text: f.text }), f.sub ? ` · ${f.sub}` : ''));
+    }
     body.appendChild(trend);
   }
 
@@ -827,18 +840,20 @@ async function readLevelsPanel() {
 
 async function refresh() {
   if (levelsOpen) readLevelsPanel();
-  const [qRes, hRes, aRes, sRes] = await Promise.allSettled([
+  const [qRes, hRes, aRes, sRes, fRes] = await Promise.allSettled([
     api('GET', '/api/v3/ui/quotas'),
     api('GET', `/api/v3/ui/quotas/history?since=${WEEK_MIN}`),
     // Plan metering covers the whole account: never filtered.
     api('GET', unfilteredPath(`/api/v3/activity/history?since=${WEEK_MIN}&step=60`)),
     api('GET', '/api/v3/ui/model-selection'),
+    api('GET', '/api/v3/ui/quotas/forecast'),
   ]);
   if (qRes.status !== 'fulfilled') return;
   const data = qRes.value;
   if (hRes.status === 'fulfilled') histLast = hRes.value;
   if (aRes.status === 'fulfilled') actLast = aRes.value;
   if (sRes.status === 'fulfilled') selLast = sRes.value;
+  if (fRes.status === 'fulfilled') forecastLast = fRes.value;
 
   const usage = tokensByProvider(actLast, SLICES_WEEK);
   const backupProviders = new Set(

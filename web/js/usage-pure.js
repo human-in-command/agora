@@ -7,30 +7,24 @@
 // -- consumption
 // -----------------------------------------------------------------------------
 //
-// The route `GET /api/v3/ui/usage?window=24h|7d` returns the table (open ones first,
-// tokens decreasing) and the groupings; what follows is the pure part of the view: filters,
-// pie slices (the geometry, not the drawing) and formats. Pie charts are the user's choice;
+// The route `GET /api/v3/ui/usage?window=15m|1h|6h|24h|7d` returns one row per session, with
+// its tokens over the window and their split over the chart's bars (`bars`: `[bar, input,
+// output, cache read, cache write]`, empty bars left out). What follows is the pure part of
+// the screen: the dimensions filters and charts read, the bars, the pie slices (the
+// geometry, not the drawing) and the formats. Pie charts are the user's choice.
 
 import { tp } from './i18n-pure.js';
-import { formatUsage, formatShare, formatUsd } from './formats-pure.js';
+import { formatUsage, formatShare, formatUsd, parisParts } from './formats-pure.js';
 import { API_PRICES } from './api-prices.js';
 
-/** The windows served (the banner toggle). */
-export const USAGE_WINDOWS = [['24h', '24 h'], ['7d', '7 jours']];
+/** The windows served. */
+export const USAGE_WINDOWS = ['15m', '1h', '6h', '24h', '7d'];
 
-/**
- * The known models and their palette slot (unknown ones take the next free one, never the
- * same one twice).
- */
-export const MODEL_SLOTS = { 'claude-opus': 1, 'claude-sonnet': 0, 'glm': 2, 'claude-haiku': 11,
-  'claude-opus-4': 9, 'gpt': 4, 'gemini': 5, 'qwen': 10 };
+/** The colors a chart can tell apart; what does not fit goes to "others" (0, a grey). */
+export const CHART_SLOTS = 5;
 
-/** The palette slot of a served model (`claude-opus-5-5` → Opus's slot). */
-export function modelSlot(model) {
-  const id = String(model || '').toLowerCase();
-  for (const [key, c] of Object.entries(MODEL_SLOTS)) if (id.startsWith(key)) return c;
-  return 8;
-}
+// A provider keeps its color whatever is on the screen.
+const PROVIDER_SLOTS = { google: 1, openai: 2, anthropic: 3, zai: 4, cursor: 5 };
 
 /**
  * The identifier of a model without its effort level: the connector sometimes returns
@@ -52,60 +46,157 @@ export function modelEffort(model) {
   return m ? { level: m[1].toLowerCase(), source: 'metric' } : null;
 }
 
-/**
- * The server's models grouped by base model: tokens and sessions added up, the biggest
- * first.
- */
-export function regroupModels(models) {
-  const byName = new Map();
-  for (const m of models || []) {
-    const name = baseModel(m.name);
-    const g = byName.get(name) || { name, tokens: 0, sessions: 0 };
-    g.tokens += m.tokens || 0;
-    g.sessions += m.sessions || 0;
-    byName.set(name, g);
+/** The rows added up by `keyOf(row)`: `{ key, tokens, sessions, rows }`, the biggest first. */
+export function groupRows(rows, keyOf) {
+  const by = new Map();
+  for (const row of rows || []) {
+    const key = keyOf(row);
+    if (key == null || key === '') continue;
+    const g = by.get(key) || { key, tokens: 0, sessions: 0, rows: [] };
+    g.tokens += row.tokens || 0;
+    g.sessions += 1;
+    g.rows.push(row);
+    by.set(key, g);
   }
-  return [...byName.values()].sort((a, b) => b.tokens - a.tokens);
+  return [...by.values()].sort((a, b) => b.tokens - a.tokens);
 }
 
 /**
- * The table rows after filters. The server's order is the contract (open ones first, tokens
- * decreasing), it is not sorted again here. `f`: `{depot, modele}` (the exact name, null =
- * all) and `ouvertes` (true: open ones only, as the user looks at those first).
+ * The colors of the biggest groups: `Map key → slot` (1 to CHART_SLOTS). A key keeps the
+ * slot it had (`held`, the previous map) as long as it stays among the biggest, so that a
+ * curve does not change color at the next read.
  */
-export function filterUsage(sessions, f) {
-  const dep = f && f.depot || null, mod = f && f.modele || null;
-  const openOnes = !f || f.ouvertes !== false;
-  return (sessions || []).filter((s) => (!dep || s.repository === dep)
-    && (!mod || baseModel(s.model) === mod)
-    && (!openOnes || s.open));
+export function assignSlots(held, keys) {
+  const top = keys.slice(0, CHART_SLOTS);
+  const out = new Map();
+  for (const key of top) if (held && held.has(key)) out.set(key, held.get(key));
+  const free = [];
+  for (let slot = 1; slot <= CHART_SLOTS; slot++) if (![...out.values()].includes(slot)) free.push(slot);
+  for (const key of top) if (!out.has(key)) out.set(key, free.shift());
+  return out;
+}
+
+/** The fixed colors of the providers. */
+export function providerSlots(keys) {
+  return new Map(keys.filter((k) => PROVIDER_SLOTS[k]).map((k) => [k, PROVIDER_SLOTS[k]]));
+}
+
+/** The dimension a chart splits by when the reader has not chosen: the one that still tells
+   something once the filters are set. */
+export function defaultSplit(rows) {
+  if (groupRows(rows, (r) => r.provider).length > 1) return 'provider';
+  return 'session';
 }
 
 /**
- * The slices of a pie: the first `n` groups, the rest as "others". Each slice carries its
- * palette slot (the repository's one returned by the route, or attribution by rank). Returns
- * `[]` without a total.
+ * The bars of the chart: `[{ from, to, total, parts: [{ key, value }], sessions: [{ id,
+ * value }] }]`, in ms and tokens. `slots`: the groups with a color of their own, in the
+ * stacking order; the others add up under the key null.
  */
-export function pieShares(groups, n = 6) {
-  const g = (groups || []).filter((x) => (x.tokens || 0) > 0);
-  const total = g.reduce((a, x) => a + (x.tokens || 0), 0);
+export function usageBars(usage, rows, keyOf, slots) {
+  const start = Date.parse(usage.since);
+  const step = (usage.step_s || 60) * 1000;
+  const order = [...slots.keys(), null];
+  const bars = Array.from({ length: usage.bar_count || 0 }, (_, i) => ({
+    from: start + i * step, to: start + (i + 1) * step, total: 0, byKey: new Map(), sessions: [] }));
+  for (const row of rows || []) {
+    const own = keyOf(row);
+    const key = slots.has(own) ? own : null;
+    for (const [i, ...counts] of row.bars || []) {
+      const bar = bars[i];
+      if (!bar) continue;
+      const value = counts.reduce((a, b) => a + b, 0);
+      bar.total += value;
+      bar.byKey.set(key, (bar.byKey.get(key) || 0) + value);
+      bar.sessions.push({ id: row.id, value });
+    }
+  }
+  return bars.map(({ byKey, ...bar }) => ({ ...bar,
+    parts: order.filter((k) => byKey.get(k)).map((k) => ({ key: k, value: byKey.get(k) })),
+    sessions: bar.sessions.sort((a, b) => b.value - a.value) }));
+}
+
+/**
+ * The rhythm under the noise: each total averaged with its neighbours, the nearest most.
+ * `[]` when most bars are empty: a line would draw use where there was none.
+ */
+export function smooth(values, radius = 3) {
+  if (values.filter((v) => v > 0).length < values.length * 0.4) return [];
+  return values.map((_, i) => {
+    let sum = 0, weight = 0;
+    for (let k = -radius; k <= radius; k++) {
+      const v = values[i + k];
+      if (v == null) continue;
+      const w = radius + 1 - Math.abs(k);
+      sum += v * w; weight += w;
+    }
+    return weight ? sum / weight : 0;
+  });
+}
+
+/**
+ * The spikes: the bars that stand out (over twice the typical bar that consumed anything,
+ * and above their neighbours), the `n` highest, in time order. Each says who caused it:
+ * `{ index, total, id, part, sessions }`, the session that took the largest share, and how
+ * many took one.
+ */
+export function spikes(bars, n = 3) {
+  const totals = bars.map((b) => b.total);
+  const busy = totals.filter((v) => v > 0).sort((a, b) => a - b);
+  if (busy.length < 6) return [];
+  const typical = busy[Math.floor((busy.length - 1) / 2)];
+  return bars
+    .map((bar, index) => ({ bar, index }))
+    .filter(({ bar, index }) => bar.total > 2 * typical
+      && bar.total >= (totals[index - 1] ?? 0) && bar.total > (totals[index + 1] ?? 0))
+    .sort((a, b) => b.bar.total - a.bar.total).slice(0, n)
+    .sort((a, b) => a.index - b.index)
+    .map(({ bar, index }) => ({ index, total: bar.total, id: bar.sessions[0].id,
+      part: bar.sessions[0].value / bar.total, sessions: bar.sessions.length }));
+}
+
+/** The round number just above `v`, for the top of an axis. */
+export function axisTop(v) {
+  if (!(v > 0)) return 1;
+  const unit = 10 ** Math.floor(Math.log10(v));
+  return [1, 1.2, 1.6, 2, 2.4, 3, 4, 5, 6, 8, 10].map((k) => k * unit).find((k) => k >= v * 0.999);
+}
+
+const TICK_MIN = { '15m': 5, '1h': 15, '6h': 60, '24h': 240, '7d': 1440 };
+
+/** The times marked under the chart, on round local hours: `[ms, …]`. */
+export function axisTimes(window, fromMs, toMs) {
+  const step = (TICK_MIN[window] || 240) * 60e3;
+  const p = parisParts(new Date(fromMs));
+  const local = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+  const shift = local - Math.floor(fromMs / 1000) * 1000;
+  const out = [];
+  for (let t = Math.ceil((fromMs + shift) / step) * step - shift; t <= toMs; t += step) out.push(t);
+  return out;
+}
+
+/**
+ * The slices of a pie: the groups that have a color (`slots`, `Map key → slot`), the rest as
+ * "others". `groups` come from groupRows, `nameOf(key)` names a slice. Returns `[]` without
+ * a total.
+ */
+export function pieShares(groups, slots, nameOf) {
+  const g = (groups || []).filter((x) => x.tokens > 0);
+  const total = g.reduce((a, x) => a + x.tokens, 0);
   if (!total) return [];
-  const shares = [];
-  const takenOnes = new Set();
-  const free = (wantedOne) => {            // never two slices of the same color in a ring
-    for (let k = 0; k < 14; k++) { const c = (wantedOne + k) % 14; if (!takenOnes.has(c)) { takenOnes.add(c); return c; } }
-    return wantedOne % 14;
-  };
-  for (let i = 0; i < g.length && i < n; i++) {
-    const x = g[i];
-    shares.push({ nom: x.subject || x.name, valeur: x.tokens, n: x.sessions,
-      part: (x.tokens || 0) / total, couleur: free(x.color != null ? x.color : (i + 3) % 14) });
-  }
-  const remainder = g.slice(n).reduce((a, x) => a + (x.tokens || 0), 0);
-  if (remainder > 0) shares.push({ nom: tp('usage.others'), valeur: remainder, n: null,
-    part: remainder / total, couleur: null });   // null: the neutral grey of "others", never a slice
-                                             // color
+  const shares = g.filter((x) => slots.has(x.key)).map((x) => ({ key: x.key, nom: nameOf(x.key),
+    valeur: x.tokens, n: x.sessions, part: x.tokens / total, slot: slots.get(x.key) }));
+  const remainder = total - shares.reduce((a, x) => a + x.valeur, 0);
+  if (remainder > 0) shares.push({ key: null, nom: tp('usage.others'), valeur: remainder, n: null,
+    part: remainder / total, slot: 0 });
   return shares;
+}
+
+/** The tokens of a set of rows, counter by counter, as the server's totals. */
+export function sumRows(rows) {
+  const t = { tokens: 0, input: 0, output: 0, cache_read: 0, cache_write: 0 };
+  for (const row of rows || []) for (const k of Object.keys(t)) t[k] += row[k] || 0;
+  return t;
 }
 
 /**
@@ -154,14 +245,6 @@ export function fmtPart(part) {
 export function fmtUsage(n) {
   return formatUsage(n);
 }
-
-/**
- * The method note, said once and for all under the figures: what the tokens count, and what
- * cannot be measured (the truthfulness of the display matters to the user).
- */
-export const USAGE_NOTE = 'Jetons consommés pendant la fenêtre, mesure à la minute. Le cache relu est le contexte '
-  + 'que chaque appel relit ; hors cache = entrée + sortie + cache écrit. Le prix API est ce que coûteraient '
-  + 'ces jetons au tarif public, pas une facture. Les sessions hors connecteurs ne comptent pas.';
 
 // -- cache reads apart, API price equivalent
 // -------------------------------------------------
@@ -222,31 +305,7 @@ export function priceSummary(sessions, prices = API_PRICES) {
       modeles: [...modelsWithout.entries()].sort((a, b) => b[1] - a[1]).map(([name]) => name) } };
 }
 
-/** The price summary per repository (the name served by the route): `Map repository →
-   summary`. */
-export function priceByRepo(sessions, prices = API_PRICES) {
-  const par = new Map();
-  for (const s of sessions || []) {
-    const d = s.repository || '?';
-    if (!par.has(d)) par.set(d, []);
-    par.get(d).push(s);
-  }
-  return new Map([...par.entries()].map(([d, l]) => [d, priceSummary(l, prices)]));
-}
-
 /** Dollars, short: "6 012 $" / "$6,012", null → "sans prix" / "unpriced". */
 export function fmtUsd(v) {
   return formatUsd(v);
-}
-
-/**
- * Drops repository/model chip selections that no longer appear in the context-scoped usage
- * view (e.g. after switching between Work and Personal filters).
- */
-export function pruneUsageFilters(filters, u, models) {
-  const f = filters || { depot: null, modele: null, ouvertes: true };
-  const hasRepo = !f.depot || ((u && u.repositories) || []).some((r) => r && r.name === f.depot);
-  const hasModel = !f.modele || (models || []).some((m) => m && m.name === f.modele);
-  if (hasRepo && hasModel) return f;
-  return { ...f, depot: hasRepo ? f.depot : null, modele: hasModel ? f.modele : null };
 }
