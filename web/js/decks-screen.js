@@ -3095,19 +3095,14 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
         : h('div', { class: 'trv-att-card' }, attHeader('')));
       const buildAttachmentNode = () => {
         if (kind === 'image') {
-          const wrap = h('div', { class: 'trv-img trv-img-modal-trigger', title: 'Cliquer pour ouvrir en grand avec la discussion' },
-            imageFrame(tid, attachment, { taille: state.mode === 'bureau' ? 'l' : 'm', visio: state.mode === 'bureau' ? null : () => {
+          // One click opens one thing: the image full screen, over the images of this document
+          // only (with the remarks and the choices of the block beside it, `videoWorkshop`).
+          const wrap = h('div', { class: 'trv-img' },
+            imageFrame(tid, attachment, { taille: state.mode === 'bureau' ? 'l' : 'm', visio: () => {
               const images = documentImages(state.blocs);
               return { liste: images, index: imageRank(images, b.id), repondre: false, assemblage: videoWorkshop(b) };
             } }),
             h('span', { class: 'trv-num', text: `#${b.id}` }));
-          if (state.mode === 'bureau') {
-            wrap.addEventListener('click', (ev) => {
-              ev.preventDefault();
-              ev.stopPropagation();
-              openBlockModal(b.id);
-            });
-          }
           return wrap;
         }
         if (kind === 'markdown' || kind === 'text' || kind === 'html') {
