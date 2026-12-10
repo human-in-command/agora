@@ -296,13 +296,13 @@ func (a *Agent) renderPersistedResume(c *conversation, ev *persistedTurn, output
 		a.reportRateLimit(r)
 		err = withErrors(fmt.Errorf("%v (readopted)", err), errs)
 		a.journal("conversation %s: readopted resume turn failed, %d message(s) to retry: %v",
-			name, len(ev.Messages), err)
+			name, len(ev.Messages), contract.JournalCause(err.Error()))
 		if !r.RateLimited() {
 			a.TurnFailed(c.Key, false, err.Error())
 		}
 		return
 	}
-	a.journal("conversation %s: readopted resume turn completed (%s)", name, summary(r.Text, "no text"))
+	a.journal("conversation %s: readopted resume turn completed (%s)", name, a.saidReply(c, r.Text))
 	a.acknowledgeMessages(c, ev.Messages)
 }
 

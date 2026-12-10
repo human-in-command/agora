@@ -24,6 +24,7 @@ import (
 	"strings"
 	"time"
 
+	"agora/connector/internal/contract"
 	"agora/connector/internal/pyjson"
 	"agora/connector/internal/state"
 )
@@ -328,9 +329,9 @@ func (c *Claude) turnEnd(r *launchedConversation) {
 		r.nextTry = time.Now().Add(failurePause)
 		switch {
 		case login:
-			r.wakeReason, r.failingSince, r.seenSince = LoggedOutReason+errs, time.Time{}, time.Now()
+			r.wakeReason, r.failingSince, r.seenSince = LoggedOutReason, time.Time{}, time.Now()
 		case output != "":
-			r.fail("claude --resume -p turn failed" + errs)
+			r.fail("claude --resume -p turn failed: " + contract.JournalCause(errs))
 		}
 	} else {
 		r.succeed()
@@ -339,8 +340,8 @@ func (c *Claude) turnEnd(r *launchedConversation) {
 	c.persist()
 	c.lmu.Unlock()
 	if !ok {
-		c.journal("resume turn %s for conversation %s failed: messages requeued, retrying in %s",
-			output, r.Key, failurePause)
+		c.journal("resume turn %s for conversation %s failed: %s; messages requeued, retrying in %s",
+			output, r.Key, contract.JournalCause(errs), failurePause)
 		switch {
 		case login:
 			c.TurnFailed(r.Key, false, LoggedOutReason+errs)

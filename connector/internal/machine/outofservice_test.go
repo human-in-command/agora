@@ -8,7 +8,7 @@ import (
 // The line that takes a process out of the connector's group.
 func TestOutOfServiceCommand(t *testing.T) {
 	c := OutOfServiceCommand("/usr/bin/systemd-run", []string{"/x/claude", "--bg", "-n", "a b"}, "agora-claude-0402dac4-17")
-	if got := strings.Join(c, "|"); got != "/usr/bin/systemd-run|--user|--scope|--collect|--quiet|--unit=agora-claude-0402dac4-17|--|/x/claude|--bg|-n|a b" {
+	if got := strings.Join(c, "|"); got != "/usr/bin/systemd-run|--user|--scope|--collect|--quiet|--unit=agora-claude-0402dac4-17|--description=agora-claude-0402dac4-17|--|/x/claude|--bg|-n|a b" {
 		t.Errorf("commande : %s", got)
 	}
 	if n := UnitName("agora-claude-cse_01/é x"); n != "agora-claude-cse_01---x" {

@@ -1,10 +1,12 @@
 package connector
 
 import (
+	"strings"
 	"testing"
 	"time"
 
 	"agora/connector/internal/contract"
+	"agora/connector/internal/pyjson"
 )
 
 func TestFailedTurnsAreReportedOncePerSeries(t *testing.T) {
@@ -62,5 +64,16 @@ func TestFailedTurnsAreReportedOncePerSeries(t *testing.T) {
 	}
 	if !w.due("k", signIn, now.Add(2*time.Minute)) {
 		t.Fatal("a report Agora did not take must be sent again")
+	}
+}
+
+func TestActionDetailInTheLog(t *testing.T) {
+	failed := pyjson.O("status", "failed", "detail", "claude --bg (code 1) : the blue notebook")
+	if got := journalDetail(failed); strings.Contains(got, "notebook") || !strings.Contains(got, "code 1") {
+		t.Errorf("failed: %q", got)
+	}
+	refused := pyjson.O("status", "rejected", "detail", "missing session_key")
+	if got := journalDetail(refused); got != "missing session_key" {
+		t.Errorf("rejected: %q", got)
 	}
 }

@@ -67,6 +67,14 @@ func (a *Agent) noteResult(c *conversation, r Result) {
 
 func nowISO() string { return time.Now().UTC().Format("2006-01-02T15:04:05.000000Z") }
 
+// saidReply: what the log says of a turn's reply.
+func (a *Agent) saidReply(c *conversation, text string) string {
+	a.mu.Lock()
+	since := c.TurnSince
+	a.mu.Unlock()
+	return contract.JournalReply(text, since, time.Now())
+}
+
 // ReadTurnState: contract.ReadsTurnState — a turn started by the connector is
 // still running. Each reading first reconciles a re-adopted turn whose end would
 // have been lost.

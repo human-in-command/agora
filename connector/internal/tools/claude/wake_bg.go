@@ -145,8 +145,8 @@ func (c *Claude) wakeInBackground(l *claudeDelivery, r *launchedConversation, ms
 	// refused `rm` stays refused durably (measured on a Windows machine: three
 	// refusals in a row, at night then on retry). The wake-up goes straight to the -p
 	// turn, which resumes the conversation by its key without `rm`.
-	if why := c.removeStoppedJob(bin, l.key, job); why != "" {
-		c.failedWake(r, why)
+	if why, said := c.removeStoppedJob(bin, l.key, job); why != "" {
+		c.failedWake(r, why, said)
 		c.lmu.Lock()
 		r.printFallback, r.nextTry = true, time.Time{}
 		c.lmu.Unlock()
@@ -176,12 +176,14 @@ func (c *Claude) wakeInBackground(l *claudeDelivery, r *launchedConversation, ms
 		c.finishedBeforeWake(r, "during claude --bg --resume")
 		return
 	}
-	reason := ""
+	// reason: what failed; said: the CLI's own words.
+	reason, said := "", ""
 	switch {
 	case err != nil:
 		reason = "claude --bg --resume : " + ErrorName(err)
 	case code != 0 || fresh == "":
-		reason = fmt.Sprintf("claude --bg --resume (code %d) : %s", code, contract.Prefix(output, 300))
+		reason = fmt.Sprintf("claude --bg --resume (code %d)", code)
+		said = contract.Prefix(output, 300)
 	case fresh != job:
 		c.removeCopy(bin, fresh)
 		reason = fmt.Sprintf("CLI spawned a copy (job %s, not %s): copy stopped and removed", fresh, job)
@@ -231,7 +233,7 @@ func (c *Claude) wakeInBackground(l *claudeDelivery, r *launchedConversation, ms
 			return
 		}
 	}
-	c.failedWake(r, reason)
+	c.failedWake(r, reason, said)
 }
 
 // removeStoppedJob: a stopped job (`claude stop`) stays listed
@@ -251,26 +253,25 @@ func (c *Claude) wakeInBackground(l *claudeDelivery, r *launchedConversation, ms
 // it would start as a copy (measured on a Windows machine, CLI 2.1.316); the -p
 // turn takes over (`--resume <key> -p` keeps the conversation: measured). Never
 // rewrite `state.json` by hand: it is an internal file of the CLI.
-func (c *Claude) removeStoppedJob(bin, key, job string) string {
+func (c *Claude) removeStoppedJob(bin, key, job string) (why, said string) {
 	if !jobRe.MatchString(job) || !c.hasPrimitive() || c.aliveInRegistry(key) {
-		return ""
+		return "", ""
 	}
 	if _, err := os.Stat(filepath.Join(c.root, "jobs", job)); err != nil {
-		return ""
+		return "", ""
 	}
-	var why string
 	for trial := 0; ; trial++ {
 		c.ensureService(bin, key)
 		code, out, errs, err := c.runCLI([]string{bin, "rm", job}, "", nil, 60*time.Second)
 		if err == nil && code == 0 {
 			c.journal("conversation %s: stopped job %s removed (claude rm) before wake-up", key, job)
-			return ""
+			return "", ""
 		}
-		why = fmt.Sprintf("claude rm %s failed (code %d, %v): %s", job, code, err,
-			contract.Prefix(strings.TrimSpace(out+errs), 200))
-		c.journal("conversation %s : %s", key, why)
+		why = fmt.Sprintf("claude rm %s failed (code %d, %v)", job, code, err)
+		said = contract.Prefix(strings.TrimSpace(out+errs), 200)
+		c.journal("conversation %s : %s: %s", key, why, contract.JournalCause(said))
 		if !retryRm(trial) {
-			return why
+			return why, said
 		}
 	}
 }
@@ -400,7 +401,13 @@ func OutOfCreditSign(output string) bool {
 
 // failedWake: the carried messages go back to waiting, the next attempt waits
 // for the pause; on the second failure in a row, the -p fallback.
-func (c *Claude) failedWake(r *launchedConversation, reason string) {
+// `said`: the CLI's own words, sent to Agora; the log sums them up.
+func (c *Claude) failedWake(r *launchedConversation, reason, said string) {
+	logged := reason
+	if said != "" {
+		logged += ": " + contract.JournalCause(said)
+		reason += " : " + said
+	}
 	e, a := c.inProgressFolder(r.Key), c.pendingFolder(r.Key)
 	for _, f := range files(e) {
 		if identFromName(filepath.Base(f)) != "" {
@@ -410,7 +417,7 @@ func (c *Claude) failedWake(r *launchedConversation, reason string) {
 	c.lmu.Lock()
 	r.bgFailures++
 	r.nextTry = time.Now().Add(failurePause)
-	r.fail(reason)
+	r.fail(logged)
 	fallbackValue := r.bgFailures >= bgWakeMaxFailures
 	if fallbackValue {
 		r.printFallback = true
@@ -424,7 +431,7 @@ func (c *Claude) failedWake(r *launchedConversation, reason string) {
 		c.TurnFailed(r.Key, false, reason)
 	}
 	c.journal("conversation %s: background wake-up failed (%s); messages requeued, retrying in %s",
-		r.Key, reason, failurePause)
+		r.Key, logged, failurePause)
 	if fallbackValue {
 		c.journal("conversation %s: background wake-up impossible, falling back to -p turn", r.Key)
 	}
@@ -445,7 +452,7 @@ func (c *Claude) stopFinishedWake(bin, job, fresh string) {
 	code, out, errs, err := c.runCLI([]string{bin, "stop", job}, "", nil, 60*time.Second)
 	if err != nil || code != 0 {
 		c.journal("job %s woken after termination: claude stop failed (code %d, %v): %s", job, code, err,
-			contract.Prefix(strings.TrimSpace(out+errs), 200))
+			contract.JournalCause(strings.TrimSpace(out+errs)))
 		return
 	}
 	c.journal("job %s woken after termination: stopped (claude stop)", job)
@@ -461,7 +468,7 @@ func (c *Claude) removeCopy(bin, job string) {
 		code, out, errs, err := c.runCLI([]string{bin, action, job}, "", nil, 60*time.Second)
 		if err != nil || code != 0 {
 			c.journal("copy %s: claude %s failed (code %d, %v): %s", job, action, code, err,
-				contract.Prefix(strings.TrimSpace(out+errs), 200))
+				contract.JournalCause(strings.TrimSpace(out+errs)))
 		}
 	}
 }

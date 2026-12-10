@@ -63,7 +63,7 @@ func (z *ZCode) Launch(d contract.Launch) (*contract.LaunchedSession, error) {
 	}
 	// The holding did not start and the conversation does not exist: the action says so
 	// (the instruction is not silently lost), the conversation is forgotten.
-	z.journal("spawn %s failed: hold did not start (%v)", r.Job, err)
+	z.journal("spawn %s failed: hold did not start (%v)", r.Job, contract.JournalCause(err.Error()))
 	z.lmu.Lock()
 	delete(z.launchedList, r.Job)
 	z.persist()
@@ -126,7 +126,7 @@ func (z *ZCode) Terminate(launched map[string]any) (string, error) {
 		name = r.Job
 	}
 	if err := z.endHold(name, folder); err != nil {
-		z.journal("conversation %s ended (engine: %v)", name, err)
+		z.journal("conversation %s ended (engine: %v)", name, contract.JournalCause(err.Error()))
 	} else {
 		z.journal("conversation %s ended (session closed in engine)", name)
 	}

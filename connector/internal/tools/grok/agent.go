@@ -578,10 +578,10 @@ func (a *Agent) renderFirstTurn(c *conversation, output string, errTurn error, e
 		a.reportRateLimit(r, errs)
 		err = withErrors(fmt.Errorf("%v (%s)", err, code), errs)
 		if a.conversationOf(c) != "" {
-			a.journal("spawn %s: first turn failed, conversation resumable: %v", c.Job, err)
+			a.journal("spawn %s: first turn failed, conversation resumable: %v", c.Job, contract.JournalCause(err.Error()))
 			a.TurnFailed(c.Key, true, err.Error())
 		} else {
-			a.journal("spawn %s: first turn failed, no conversation to resume: %v", c.Job, err)
+			a.journal("spawn %s: first turn failed, no conversation to resume: %v", c.Job, contract.JournalCause(err.Error()))
 			a.TurnGaveUp(c.Key, true, err.Error())
 		}
 		return
@@ -590,7 +590,7 @@ func (a *Agent) renderFirstTurn(c *conversation, output string, errTurn error, e
 		a.reportRateLimit(r, errs)
 	}
 	a.journal("launch %s: first turn completed (%s, conversation %s, %s)",
-		c.Job, code, a.conversationOf(c), summary(r.Text, "no text"))
+		c.Job, code, a.conversationOf(c), a.saidReply(c, r.Text))
 }
 
 func (a *Agent) attach(c *conversation, conv, source string) {
@@ -985,14 +985,14 @@ func (l *agentDelivery) turn(batch []entry) int {
 		a.reportRateLimit(r, errs)
 		err = withErrors(fmt.Errorf("%v (%s)", err, code), errs)
 		a.journal("conversation %s: resume turn failed (%s, session %s), %d message(s) requeued: %v",
-			l.key, code, resumed, len(batch), err)
+			l.key, code, resumed, len(batch), contract.JournalCause(err.Error()))
 		if !r.RateLimited() {
 			a.TurnFailed(l.key, false, err.Error())
 		}
 		return turnFailed
 	}
 	a.journal("conversation %s: resume turn completed (%s, session %s, %s)",
-		l.key, code, resumed, summary(r.Text, "no text"))
+		l.key, code, resumed, a.saidReply(c, r.Text))
 	a.TurnSucceeded(l.key)
 	return turnEntered
 }

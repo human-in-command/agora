@@ -17,10 +17,11 @@ import (
 )
 
 // OutOfServiceCommand (pure): `cmd` prefixed by `systemd-run` (its path) for
-// a transient scope unit named after `unite` (sanitized), collected at its
-// end (`--collect`), without chatter (`--quiet`).
+// a transient scope unit named after `unit` (sanitized), described by that
+// name, collected at its end (`--collect`), without chatter (`--quiet`).
 func OutOfServiceCommand(systemdRun string, cmd []string, unit string) []string {
-	out := []string{systemdRun, "--user", "--scope", "--collect", "--quiet", "--unit=" + UnitName(unit), "--"}
+	name := UnitName(unit)
+	out := []string{systemdRun, "--user", "--scope", "--collect", "--quiet", "--unit=" + name, "--description=" + name, "--"}
 	return append(out, cmd...)
 }
 
