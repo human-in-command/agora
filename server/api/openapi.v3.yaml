@@ -16842,10 +16842,6 @@ components:
     LaunchOffersPayload:
       type: object
       properties:
-        actions:
-          type: array
-          items:
-            $ref: '#/components/schemas/ActionViewPayload'
         active: {}
         offers:
           type: array

@@ -64,3 +64,27 @@ func TestHandoffEventData(t *testing.T) {
 		}
 	}
 }
+
+func TestSharedHandoffLineKeepsOnlyTheSessions(t *testing.T) {
+	content, got := SharedHandoffLine(map[string]any{
+		"by": "handoff", "handoff_id": float64(3), "predecessor": "a@m#abcde", "invited": "a@m#fghij",
+		"predecessor_session_id": float64(7), "successor_session_id": float64(8),
+		"trigger": "manual", "requested_by": "human", "requester": "someone", "reason": "private",
+		"changes": map[string]any{"model": []string{"x", "y"}}, "context": 1, "threshold": 2, "anything_new": "x",
+	})
+	want := map[string]any{
+		"by": "handoff", "predecessor": "a@m#abcde", "invited": "a@m#fghij",
+		"predecessor_session_id": float64(7), "successor_session_id": float64(8),
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+	if content != "handoff: a@m#abcde handed over to a@m#fghij" {
+		t.Errorf("content = %q", content)
+	}
+
+	_, old := SharedHandoffLine(map[string]any{"par": "relais", "relais_id": float64(3), "ancienne": "a", "releve": "b", "raison": "private", "modele": "x"})
+	if want := map[string]any{"par": "relais", "ancienne": "a", "releve": "b"}; !reflect.DeepEqual(old, want) {
+		t.Errorf("older line: got %v, want %v", old, want)
+	}
+}

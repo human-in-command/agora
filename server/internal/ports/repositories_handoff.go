@@ -13,7 +13,7 @@ import (
 type HandoffRepository interface {
 	// Inventory and instruction enrichment.
 	BuildSessionThreadInventory(ctx context.Context, sessionID, agentID int64, now time.Time) ([]domain.HandoffThreadInventory, error)
-	ListRecentThreadMessages(ctx context.Context, threadIDs []int64, perThread int) (map[int64][]domain.HandoffRecentMessage, error)
+	ListRecentThreadMessages(ctx context.Context, sessionID int64, threadIDs []int64, perThread int) (map[int64][]domain.HandoffRecentMessage, error)
 	ListAliveSpawnedSessions(ctx context.Context, sessionID int64) ([]domain.HandoffLaunchedSession, error)
 	GetSessionLastSpawnAction(ctx context.Context, sessionID int64) (*domain.Action, error)
 	GetSessionHandoffMetadata(ctx context.Context, sessionID int64) (model, reasoning string, installationID *int64, err error)

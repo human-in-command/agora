@@ -1381,7 +1381,7 @@ func pickFailoverTarget(
 type creditRescueContextProvider interface {
 	BuildSessionThreadInventory(ctx context.Context, sessionID, agentID int64, now time.Time) ([]domain.HandoffThreadInventory, error)
 	ListAliveSpawnedSessions(ctx context.Context, sessionID int64) ([]domain.HandoffLaunchedSession, error)
-	ListRecentThreadMessages(ctx context.Context, threadIDs []int64, perThread int) (map[int64][]domain.HandoffRecentMessage, error)
+	ListRecentThreadMessages(ctx context.Context, sessionID int64, threadIDs []int64, perThread int) (map[int64][]domain.HandoffRecentMessage, error)
 }
 
 func (s *WorkerService) buildRescueHandoffInstruction(
@@ -1407,7 +1407,7 @@ func (s *WorkerService) buildRescueHandoffInstruction(
 			for _, t := range threads {
 				tids = append(tids, t.ID)
 			}
-			if rm, err := prov.ListRecentThreadMessages(ctx, tids, domain.HandoffFallbackLastN); err == nil {
+			if rm, err := prov.ListRecentThreadMessages(ctx, sess.SessionID, tids, domain.HandoffFallbackLastN); err == nil {
 				recent = rm
 			}
 		}

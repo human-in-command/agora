@@ -1099,6 +1099,7 @@ func (r *OrchestrationRepo) BuildSessionThreadInventory(
 // oldest-to-newest within each thread.
 func (r *OrchestrationRepo) ListRecentThreadMessages(
 	ctx context.Context,
+	sessionID int64,
 	threadIDs []int64,
 	perThread int,
 ) (map[int64][]domain.HandoffRecentMessage, error) {
@@ -1120,9 +1121,15 @@ func (r *OrchestrationRepo) ListRecentThreadMessages(
 			WHERE m.thread_id = $1
 			  AND m.kind IN ('message', 'request')
 			  AND m.deleted_at IS NULL
+			  AND m.id >= COALESCE((
+			      SELECT tp.reads_from FROM thread_participants tp
+			      WHERE tp.thread_id = $1 AND tp.session_id = $3
+			      ORDER BY tp.id DESC
+			      LIMIT 1
+			  ), 0)
 			ORDER BY m.id DESC
 			LIMIT $2
-		`, tid, perThread)
+		`, tid, perThread, sessionID)
 		if err != nil {
 			return nil, fmt.Errorf("list recent messages for thread %d: %w", tid, err)
 		}

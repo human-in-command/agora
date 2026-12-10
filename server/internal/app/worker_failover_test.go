@@ -459,7 +459,7 @@ func (r *failoverStubRescueRepo) BuildSessionThreadInventory(_ context.Context, 
 func (r *failoverStubRescueRepo) ListAliveSpawnedSessions(_ context.Context, _ int64) ([]domain.HandoffLaunchedSession, error) {
 	return r.launched, nil
 }
-func (r *failoverStubRescueRepo) ListRecentThreadMessages(_ context.Context, _ []int64, perThread int) (map[int64][]domain.HandoffRecentMessage, error) {
+func (r *failoverStubRescueRepo) ListRecentThreadMessages(_ context.Context, _ int64, _ []int64, perThread int) (map[int64][]domain.HandoffRecentMessage, error) {
 	r.lastN = perThread
 	return r.recent, nil
 }

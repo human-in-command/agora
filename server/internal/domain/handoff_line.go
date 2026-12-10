@@ -84,3 +84,45 @@ func HandoffEventData(h Handoff, requester string, before, after HandoffSetup, c
 	}
 	return out
 }
+
+// handoffLineShared are the fields of a handoff line anyone in the thread reads:
+// which session took over from which. The second half names older lines.
+var handoffLineShared = []string{
+	"by", "predecessor", "predecessor_session_id", "invited", "successor_session_id",
+	"par", "ancienne", "releve",
+}
+
+// IsHandoffLine reports whether the data of a system line is a handoff's.
+func IsHandoffLine(data map[string]any) bool {
+	return data["by"] == "handoff" || data["par"] == "relais"
+}
+
+// HandoffLineID is the handoff a line is about, 0 when the line does not say.
+func HandoffLineID(data map[string]any) int64 {
+	id, _ := lineID(data, "handoff_id", "relais_id")
+	return id
+}
+
+// SharedHandoffLine keeps of a handoff line what anyone in the thread reads.
+func SharedHandoffLine(data map[string]any) (content string, shared map[string]any) {
+	shared = make(map[string]any, len(handoffLineShared))
+	for _, k := range handoffLineShared {
+		if v, ok := data[k]; ok {
+			shared[k] = v
+		}
+	}
+	text := func(keys ...string) string {
+		for _, k := range keys {
+			if v, _ := shared[k].(string); v != "" {
+				return v
+			}
+		}
+		return "a session"
+	}
+	return HandoffLineContent(text("predecessor", "ancienne"), text("invited", "releve")), shared
+}
+
+// HandoffLineContent is the text of a handoff line.
+func HandoffLineContent(predecessor, successor string) string {
+	return fmt.Sprintf("handoff: %s handed over to %s", predecessor, successor)
+}

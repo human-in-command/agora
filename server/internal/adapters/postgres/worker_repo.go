@@ -2255,6 +2255,6 @@ func (r *WorkerRepo) ListAliveSpawnedSessions(ctx context.Context, sessionID int
 
 // ListRecentThreadMessages delegates to OrchestrationRepo for emergency
 // credit-rescue handoff instruction generation.
-func (r *WorkerRepo) ListRecentThreadMessages(ctx context.Context, threadIDs []int64, perThread int) (map[int64][]domain.HandoffRecentMessage, error) {
-	return (&OrchestrationRepo{pool: r.pool}).ListRecentThreadMessages(ctx, threadIDs, perThread)
+func (r *WorkerRepo) ListRecentThreadMessages(ctx context.Context, sessionID int64, threadIDs []int64, perThread int) (map[int64][]domain.HandoffRecentMessage, error) {
+	return (&OrchestrationRepo{pool: r.pool}).ListRecentThreadMessages(ctx, sessionID, threadIDs, perThread)
 }

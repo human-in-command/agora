@@ -1247,7 +1247,7 @@ func (r *OrchestrationRepo) ListHandoffsByOwner(ctx context.Context, ownerUserID
 		FROM handoffs h
 		JOIN agents a ON a.id = h.agent_id
 		JOIN machines m ON m.id = a.machine_id
-		WHERE ($1::bigint = 0 OR h.owner_user_id = $1 OR m.owner_user_id = $1)
+		WHERE (h.owner_user_id = $1 OR m.owner_user_id = $1)
 		  AND ($2::boolean OR h.seen_at IS NULL)
 		ORDER BY h.requested_at DESC, h.id DESC
 		LIMIT $3
@@ -1285,7 +1285,7 @@ func (r *OrchestrationRepo) ListHandoffsByOwner(ctx context.Context, ownerUserID
 	return out, nil
 }
 
-func (r *OrchestrationRepo) MarkHandoffSeen(ctx context.Context, handoffID int64, ownerUserID int64, platformAdmin bool, seenAt time.Time) (domain.Handoff, error) {
+func (r *OrchestrationRepo) MarkHandoffSeen(ctx context.Context, handoffID int64, ownerUserID int64, seenAt time.Time) (domain.Handoff, error) {
 	q := QuerierFromContext(ctx, r.pool)
 	var (
 		out     domain.Handoff
@@ -1296,19 +1296,19 @@ func (r *OrchestrationRepo) MarkHandoffSeen(ctx context.Context, handoffID int64
 	)
 	err := q.QueryRow(ctx, `
 		UPDATE handoffs h
-		SET seen_at = COALESCE(h.seen_at, $4)
+		SET seen_at = COALESCE(h.seen_at, $3)
 		FROM agents a
 		JOIN machines m ON m.id = a.machine_id
 		WHERE h.id = $1
 		  AND a.id = h.agent_id
-		  AND ($3::boolean OR h.owner_user_id = $2 OR m.owner_user_id = $2)
+		  AND (h.owner_user_id = $2 OR m.owner_user_id = $2)
 		RETURNING h.id, h.session_id, h.agent_id, h.state, h.requester_kind, h.requester_agent_id,
 		          h.requester_session_id, h.requester_handle, h.requester_name, h.owner_user_id,
 		          h.parameters, h.handoff_note, h.action_id, h.successor_session_id, h.end_mode,
 		          h.end_action_id, h.reason, h.requested_at, h.due_at, h.deposited_at, h.done_at,
 		          h.abandoned_at, h.seen_at, h.trigger_kind, h.trigger_context, h.trigger_threshold,
 		          h.wait_ends_at
-	`, handoffID, ownerUserID, platformAdmin, seenAt).Scan(
+	`, handoffID, ownerUserID, seenAt).Scan(
 		&out.ID, &out.SessionID, &out.AgentID, &out.State, &out.RequesterKind, &out.RequesterAgentID,
 		&out.RequesterSessionID, &out.RequesterHandle, &reqName, &out.OwnerUserID,
 		&out.Parameters, &note, &out.ActionID, &out.SuccessorSessionID, &endMode,

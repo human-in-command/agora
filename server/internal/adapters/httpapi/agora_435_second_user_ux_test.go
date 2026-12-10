@@ -615,4 +615,87 @@ func TestSecondUserDisplayNameLiveActivityAndOverviewIsolationPG17(t *testing.T)
 	if !foundMember {
 		t.Fatalf("partner missing from overview teams members: %s", ownRaw)
 	}
+
+	// --- A handoff of the owner's session: the partner learns who took over, no more ---
+	insertHandoff := func(sessionID, agentID, ownerID int64, reason string) int64 {
+		t.Helper()
+		var id int64
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO handoffs (session_id, agent_id, state, requester_kind, requester_handle, owner_user_id, handoff_note, reason, requested_at, done_at)
+			VALUES ($1, $2, 'done', 'human', 'owner', $3, 'PRIVATE-NOTE', $4, $5, $5) RETURNING id
+		`, sessionID, agentID, ownerID, reason, clk.Now().UTC()).Scan(&id); err != nil {
+			t.Fatalf("insert handoff: %v", err)
+		}
+		return id
+	}
+	ownerHandoffID := insertHandoff(sharedSessID, sharedAgentID, ownerUserID, "PRIVATE-REASON")
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO messages (thread_id, team_id, kind, content, event, event_data, created_at)
+		VALUES ($1, $2, 'system', 'handoff: PRIVATE-TEXT', 'invited', $3, $4)
+	`, sharedThreadID, sharedTeamID, fmt.Sprintf(`{"by":"handoff","handoff_id":%d,"reason":"PRIVATE-REASON","requested_by":"human","changes":{"model":["PRIVATE-MODEL","y"]},"predecessor":"x","invited":"y"}`, ownerHandoffID), clk.Now().UTC()); err != nil {
+		t.Fatalf("insert handoff line: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO actions (type, target_session_id, requester_kind, requester_handle, origin_thread_id, depth, parameters)
+		VALUES ('agora/host.session.spawn', $1, 'operator', 'owner', $2, 1, '{"instruction":"PRIVATE-INSTRUCTION"}')
+	`, sharedSessID, sharedThreadID); err != nil {
+		t.Fatalf("insert launch: %v", err)
+	}
+	messagesPath := fmt.Sprintf("/api/v3/threads/%d/messages", sharedThreadID)
+	for _, path := range []string{messagesPath, fmt.Sprintf("/api/v3/ui/threads/%d/launch", sharedThreadID)} {
+		resp, _, raw := doJSON(http.MethodGet, path, nil, partnerHeaders)
+		if resp.StatusCode != http.StatusOK || strings.Contains(raw, "PRIVATE-") {
+			t.Fatalf("partner GET %s: status=%d body=%s", path, resp.StatusCode, raw)
+		}
+	}
+	if _, _, raw := doJSON(http.MethodGet, messagesPath, nil, partnerHeaders); !strings.Contains(raw, "handed over to") {
+		t.Fatalf("the partner does not learn of the handoff: %s", raw)
+	}
+	if _, _, raw := doJSON(http.MethodGet, messagesPath, nil, ownerHeaders); !strings.Contains(raw, "PRIVATE-REASON") {
+		t.Fatalf("the owner no longer reads why their session handed over: %s", raw)
+	}
+
+	// --- The platform administrator only gets their own handoffs ---
+	var partnerMachineID, partnerAgentID, partnerSessID int64
+	if err := pool.QueryRow(ctx, `UPDATE users SET platform_admin = TRUE WHERE id = $1 RETURNING id`, ownerUserID).Scan(&ownerUserID); err != nil {
+		t.Fatalf("make the owner a platform administrator: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO machines (owner_user_id, name, kind) VALUES ($1, 'partner-workstation', 'machine') RETURNING id
+	`, partnerUserID).Scan(&partnerMachineID); err != nil {
+		t.Fatalf("insert partner machine: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO agents (machine_id, agent_type, name, repo) VALUES ($1, 'claude', 'partner-worker', 'repo') RETURNING id
+	`, partnerMachineID).Scan(&partnerAgentID); err != nil {
+		t.Fatalf("insert partner agent: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO sessions (agent_id, code, adapter, wake_mode, started_at, last_seen_at)
+		VALUES ($1, 'ptr77', 'claude', 'push', $2, $2) RETURNING id
+	`, partnerAgentID, clk.Now().UTC()).Scan(&partnerSessID); err != nil {
+		t.Fatalf("insert partner session: %v", err)
+	}
+	partnerHandoffID := insertHandoff(partnerSessID, partnerAgentID, partnerUserID, "PARTNER-REASON")
+	for _, path := range []string{"/api/v3/ui/handoffs?all=true", "/api/v3/ui/sessions/handoffs?all=true"} {
+		resp, _, raw := doJSON(http.MethodGet, path, nil, ownerHeaders)
+		if resp.StatusCode != http.StatusOK || strings.Contains(raw, "PARTNER-REASON") || !strings.Contains(raw, "PRIVATE-REASON") {
+			t.Fatalf("administrator GET %s: status=%d body=%s", path, resp.StatusCode, raw)
+		}
+	}
+	for path, body := range map[string]map[string]any{
+		fmt.Sprintf("/api/v3/ui/sessions/%d/handoffs", partnerSessID):  {"reason": "x"},
+		fmt.Sprintf("/api/v3/sessions/%d/handoff-note", partnerSessID): {"note": "x"},
+	} {
+		if resp, _, raw := doJSON(http.MethodPost, path, body, ownerHeaders); (resp.StatusCode != http.StatusForbidden && resp.StatusCode != http.StatusNotFound) || strings.Contains(raw, "no_handoff") {
+			t.Fatalf("administrator POST %s: status=%d body=%s, want a refusal", path, resp.StatusCode, raw)
+		}
+	}
+	seenPath := fmt.Sprintf("/api/v3/ui/handoffs/%d/seen", partnerHandoffID)
+	if resp, _, raw := doJSON(http.MethodPost, seenPath, map[string]any{}, ownerHeaders); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("administrator POST %s: status=%d body=%s, want 404", seenPath, resp.StatusCode, raw)
+	}
+	if resp, _, raw := doJSON(http.MethodPost, seenPath, map[string]any{}, partnerHeaders); resp.StatusCode != http.StatusOK {
+		t.Fatalf("partner POST %s: status=%d body=%s, want 200", seenPath, resp.StatusCode, raw)
+	}
 }
