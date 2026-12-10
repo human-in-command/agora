@@ -350,7 +350,7 @@ function groupRendering(members) {
         return d.client
           ? { famille: 'echec', ton: 'warn', qui: null,
             texte: tp('ev.zdr_client', { qui: zdrSessions(d), abonnement: zdrSubscription(d) }) }
-          : { famille: 'neutre', ton: 'warn', qui: null,
+          : { famille: 'zdr', ton: 'warn', qui: null,
             texte: tp('ev.zdr_talk', { abonnement: zdrSubscription(d) }) };
       }
       if (d.par === 'wake_failed') {
