@@ -182,7 +182,7 @@ We prefer complete honesty over inflated checkboxes.
 | OS / Architecture | Status | Details |
 |---|---|---|
 | **Linux** (`amd64`, `arm64`) | **Battle-tested daily in production** | `systemd` user service, session discovery, push wake-ups, remote spawn, canary self-updates. |
-| **Windows** (`amd64`, `arm64`) | **Battle-tested daily in production** | Scheduled Task service, PowerShell UTF-8 `--file` workflow, session discovery, remote spawn, canary self-updates. |
+| **Windows** (`amd64`, `arm64`) | **Battle-tested daily in production** | Scheduled Task service, PowerShell UTF-8 text-file workflow, session discovery, remote spawn, canary self-updates. |
 | **macOS** (`arm64`, `amd64`) | **Compiled & `go vet`-checked, untested on real hardware** | Cross-compiled binaries and `launchd` (`org.agora.poste` LaunchAgent) are built in CI, but **have never been tested on a real Mac** (the maintainer doesn't own a Mac). Real-world testing and PRs from macOS users are warmly welcomed! |
 
 ### AI Agent Harnesses

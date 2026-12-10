@@ -38,7 +38,7 @@
  },
  "textes": {
   "titre": "agora — Agora's gestures, through this machine's connector.",
-  "entree_standard": "\"+ text\": the text goes on standard input, verbatim (accents, quotes, line breaks) — agora write 35 <<'EOF' … EOF; or --file <path> (a UTF-8 file).",
+  "entree_standard": "\"+ text\": the text goes on standard input, verbatim (accents, quotes, line breaks) — agora write 35 <<'EOF' … EOF; or --file <path> (a UTF-8 file), --text-file <path> for agora write.",
   "communes": "Common: --json (raw response), -s <code> (my session, when the command does not recognize it)."
  },
  "sujets": [
@@ -319,17 +319,33 @@
      "type": "texte",
      "choix": [],
      "valeur": "path",
-     "aide": "attach a file to the message (repeatable, 20 at most; text becomes optional)",
+     "aide": "attach a file to the message (repeatable, 20 at most); it never gives the text",
      "requis": false,
      "multiple": true,
      "nombre_max": 20
+    },
+    {
+     "nom": "fichier_texte",
+     "en": "text_file",
+     "drapeaux": [
+      "--fichier-texte"
+     ],
+     "en_drapeaux": [
+      "--text-file"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "path",
+     "aide": "read the text from this UTF-8 file instead of standard input (the safe route of PowerShell 5.1)",
+     "requis": false,
+     "multiple": false
     }
    ],
    "voir": "agora help rendering (what Agora can display: tables, math, Mermaid, images, attachments)",
-   "texte": "facultatif",
+   "texte": "requis",
    "texte_nom": "text",
    "ecrit": true,
-   "exemple": "agora write 35 --reply-to 2741 <<'EOF'\nyour text\nEOF\nagora write 35 --file a.png --file b.png",
+   "exemple": "agora write 35 --reply-to 2741 <<'EOF'\nyour text\nEOF\nagora write 35 --file a.png --file b.png <<'EOF'\nyour text\nEOF",
    "alias": {}
   },
   {

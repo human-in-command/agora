@@ -45,7 +45,7 @@ func TestReplyUnderPowerShell(t *testing.T) {
 	m := Message{Kind: "message", ID: "12", Thread: "230", Author: "clara@agora", Content: "Bonjour"}
 	ps := FormatFor(m, false, true, "commande", true)
 	if !strings.HasSuffix(ps, "\nAnswer in the thread, without a pipe (PowerShell): the text in a UTF-8 file, then "+
-		"agora write 230 --file <path> — one line is enough, before any work; end your turn with \"Done.\"\nA question or a choice for them: agora question.") || strings.Contains(ps, "<<'EOF'") {
+		"agora write 230 --text-file <path> — one line is enough, before any work; end your turn with \"Done.\"\nA question or a choice for them: agora question.") || strings.Contains(ps, "<<'EOF'") {
 		t.Errorf("PowerShell : %q", ps)
 	}
 	if Format(m, false, true, "commande") != FormatFor(m, false, true, "commande", false) ||

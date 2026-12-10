@@ -354,8 +354,12 @@ func TestWriteMultipleFilesCarrierFalse(t *testing.T) {
 		}
 	})
 
-	// Text optional when --file is provided
-	r := runCLI(t, sv, []string{"write", "42", "--file", f1, "--file", f2}, nil)
+	// --file attaches: without a text, nothing is sent.
+	if code, _ := pyjson.Int(runCLI(t, sv, []string{"write", "42", "--file", f1}, nil).Get("code")); code != grammar.USAGE || len(*seen) != 0 {
+		t.Fatalf("write --file without text: code %d, %d calls", code, len(*seen))
+	}
+	text := "two files"
+	r := runCLI(t, sv, []string{"write", "42", "--file", f1, "--file", f2}, &text)
 	if code, _ := pyjson.Int(r.Get("code")); code != grammar.OK {
 		t.Fatalf("write --file failed: %s", r.Get("output"))
 	}

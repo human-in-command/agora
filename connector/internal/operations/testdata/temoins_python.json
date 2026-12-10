@@ -182,7 +182,7 @@
    "reponse": {
     "v": 2,
     "code": 2,
-    "output": "usage: text expected on standard input or --file <path> → agora write 35 <<'EOF' … EOF or agora write 35 --file a.png",
+    "output": "usage: text expected on standard input or in --text-file <path> (--file only attaches) → agora write 35 <<'EOF' … EOF or agora write 35 --text-file message.txt",
     "notes": []
    }
   },

@@ -127,7 +127,7 @@ func Format(m Message, topic, footer bool, access string) string {
 	return FormatFor(m, topic, footer, access, false)
 }
 
-// FormatFor: Format, and under PowerShell the reply through `--file`
+// FormatFor: Format, and under PowerShell the reply through `--text-file`
 // — PowerShell 5.1 turns accents into "?" in a pipe.
 func FormatFor(m Message, topic, footer bool, access string, powershell bool) string {
 	if m.Kind == "ariane" {
@@ -185,7 +185,7 @@ func FormatFor(m Message, topic, footer bool, access string, powershell bool) st
 			"not answer in the thread and end your turn with \"Done.\""
 	case access == "commande" && powershell:
 		response = "\nAnswer in the thread, without a pipe (PowerShell): the text in a UTF-8 file, then agora write " +
-			m.Thread + " --file <path> — one line is enough, before any work; end your turn with \"Done.\""
+			m.Thread + " --text-file <path> — one line is enough, before any work; end your turn with \"Done.\""
 	case access == "commande":
 		response = "\nAnswer in the thread: agora write " + m.Thread + " <<'EOF' … EOF " +
 			"— one line is enough, before any work; end your turn with \"Done.\""
