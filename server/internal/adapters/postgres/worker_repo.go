@@ -528,7 +528,8 @@ func (r *WorkerRepo) ListOwnerToolAccounts(ctx context.Context, ownerUserID int6
 		SELECT ta.id, ta.owner_user_id, ta.provider, ta.label, ta.type,
 		       ta.capabilities, ta.key, ta.created_at,
 		       COALESCE(tac.state = 'confirmed', FALSE) AS manual_only,
-		       COALESCE(tas.state = 'confirmed', FALSE) AS suspended
+		       COALESCE(tas.state = 'confirmed', FALSE) AS suspended,
+		       CASE WHEN tas.state = 'confirmed' AND tas.switches_sessions THEN tas.decided_at END
 		FROM tool_accounts ta
 		LEFT JOIN tool_account_choices tac
 		       ON tac.tool_account_id = ta.id AND tac.kind = 'manual_only'
@@ -547,6 +548,7 @@ func (r *WorkerRepo) ListOwnerToolAccounts(ctx context.Context, ownerUserID int6
 		if err := rows.Scan(
 			&a.ID, &a.OwnerUserID, &a.Provider, &a.Label, &a.Type,
 			&a.Capabilities, &a.Key, &a.CreatedAt, &a.ManualOnly, &a.Suspended,
+			&a.SwitchesSessionsSince,
 		); err != nil {
 			return nil, fmt.Errorf("scan tool account: %w", err)
 		}
@@ -738,6 +740,55 @@ func (r *WorkerRepo) ListOpenCreditSessions(ctx context.Context, ownerUserID int
 		}
 		cs.HasActiveHandoff = cs.ActiveHandoffID != nil
 		out = append(out, cs)
+	}
+	return out, rows.Err()
+}
+
+// ListHeldMessages dates, per open session of an owner, the latest message or wake-up
+// since a date that was not delivered to it, with the threads it is in where one is held.
+func (r *WorkerRepo) ListHeldMessages(ctx context.Context, ownerUserID int64, since time.Time) (map[int64]ports.WorkerHeldMessages, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	rows, err := q.Query(ctx, `
+		SELECT s.id, MAX(msg.created_at),
+		       ARRAY_AGG(DISTINCT msg.thread_id) FILTER (WHERE tp.session_id = s.id)
+		FROM messages msg
+		JOIN thread_participants tp ON tp.thread_id = msg.thread_id AND msg.id > tp.reads_from
+		JOIN sessions s ON s.agent_id = tp.agent_id
+		               AND (tp.session_id IS NULL OR tp.session_id = s.id)
+		JOIN agents a ON a.id = s.agent_id
+		JOIN machines m ON m.id = a.machine_id
+		WHERE m.owner_user_id = $1
+		  AND m.retired_at IS NULL
+		  AND a.agent_type <> 'human'
+		  AND s.ended_at IS NULL
+		  AND msg.created_at > $2
+		  AND msg.created_at > s.started_at
+		  AND msg.deleted_at IS NULL
+		  AND msg.archived_at IS NULL
+		  AND (msg.kind <> 'system' OR msg.event = 'wake')
+		  AND COALESCE(msg.author_session, 0) <> s.id
+		  AND NOT EXISTS (
+		      SELECT 1 FROM thread_receipts tr
+		      WHERE tr.session_id = s.id
+		        AND tr.thread_id = msg.thread_id
+		        AND tr.received_upto >= msg.id
+		  )
+		GROUP BY s.id
+	`, ownerUserID, since)
+	if err != nil {
+		return nil, fmt.Errorf("list held messages: %w", err)
+	}
+	defer rows.Close()
+	out := make(map[int64]ports.WorkerHeldMessages)
+	for rows.Next() {
+		var (
+			id   int64
+			held ports.WorkerHeldMessages
+		)
+		if err := rows.Scan(&id, &held.Since, &held.ThreadIDs); err != nil {
+			return nil, fmt.Errorf("scan held messages: %w", err)
+		}
+		out[id] = held
 	}
 	return out, rows.Err()
 }

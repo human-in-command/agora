@@ -40,6 +40,10 @@ test('Niveau 2 (alerte) — crédit épuisé, échec lancement/fin, fermeture fr
     provider: 'zai', provider_libelle: 'GLM Coding Plan', fenetre: '5h', utilisation: 100,
   })).ton, 'warn');
 
+  const suspended = sys('invited', { par: 'credit_epuise', session: 'worker@host#abcde', provider: 'google', suspended: true });
+  assert.match(eventRendering(suspended).texte, /Gemini suspendu/);
+  assert.match(classifyEvent(suspended).action, /Gemini suspendu/);
+
   const raw = eventRendering(sys('invited', {
     par: 'credit_epuise', session: 'worker@host#abcde', provider: 'anthropic', fenetre: 'week',
     utilisation: 100, resets_at: '2026-12-10T05:00:00Z',

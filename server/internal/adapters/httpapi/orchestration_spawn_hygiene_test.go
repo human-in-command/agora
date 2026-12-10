@@ -647,4 +647,101 @@ func TestLot2DArbitrationFailoverAndSpawnHygienePG17(t *testing.T) {
 			}
 		}
 	})
+
+	// --- Suspending a provider holds messages for its open sessions (#176) ---
+	t.Run("SuspensionHoldsDelivery", func(t *testing.T) {
+		var agID, authorID, thID, accountID, sessID int64
+		scan := func(dst *int64, query string, args ...any) {
+			t.Helper()
+			if err := pool.QueryRow(ctx, query, args...).Scan(dst); err != nil {
+				t.Fatalf("%s: %v", query, err)
+			}
+		}
+		exec := func(query string, args ...any) {
+			t.Helper()
+			if _, err := pool.Exec(ctx, query, args...); err != nil {
+				t.Fatalf("%s: %v", query, err)
+			}
+		}
+		scan(&agID, `SELECT agent_id FROM sessions WHERE id = $1`, declOut.SessionID)
+		scan(&authorID, `
+			INSERT INTO agents (machine_id, agent_type, name, repo)
+			SELECT machine_id, 'zcode', 'suspension-author', 'demo' FROM agents WHERE id = $1 RETURNING id
+		`, agID)
+		scan(&sessID, `
+			INSERT INTO sessions (agent_id, code, adapter, wake_mode, started_at)
+			VALUES ($1, 'susp1', 'gemini', 'push', $2) RETURNING id
+		`, agID, clk.now.Add(-time.Hour))
+		scan(&thID, `
+			INSERT INTO threads (subject, created_by, state, scope, owner_user_id)
+			VALUES ('Suspension check', $1, 'open', 'personal', $2) RETURNING id
+		`, agID, ownerUserID)
+		exec(`
+			INSERT INTO thread_participants (thread_id, agent_id, session_id, role) VALUES ($1, $2, $3, 'member')
+		`, thID, agID, sessID)
+		scan(&accountID, `
+			INSERT INTO tool_accounts (owner_user_id, provider, label, type, key)
+			VALUES ($1, 'google', 'Google', 'subscription', 'google:susp')
+			ON CONFLICT DO NOTHING RETURNING id
+		`, ownerUserID)
+		exec(`
+			INSERT INTO messages (thread_id, owner_user_id, kind, author_agent, content, created_at)
+			VALUES ($1, $2, 'message', $3, 'Please go on', $4)
+		`, thID, ownerUserID, authorID, clk.now.Add(time.Minute))
+
+		orchRepo := postgres.NewOrchestrationRepo(pool)
+		suspend := func(on bool) {
+			t.Helper()
+			resp, raw := rtJSON(t, srv, http.MethodPost, fmt.Sprintf("/api/v3/ui/tool-accounts/%d/suspended", accountID),
+				map[string]any{"suspended": on}, opHeaders)
+			if resp.StatusCode != http.StatusOK {
+				t.Fatalf("suspended=%v status=%d: %s", on, resp.StatusCode, string(raw))
+			}
+		}
+		check := func(step string, want bool) {
+			t.Helper()
+			one, err := orchRepo.GetDeliverySessionState(ctx, sessID)
+			if err != nil {
+				t.Fatalf("GetDeliverySessionState: %v", err)
+			}
+			many, err := orchRepo.GetDeliverySessionStates(ctx, []int64{sessID})
+			if err != nil {
+				t.Fatalf("GetDeliverySessionStates: %v", err)
+			}
+			if one.Suspended != want || many[sessID].Suspended != want {
+				t.Errorf("%s: held = %v and %v, want %v", step, one.Suspended, many[sessID].Suspended, want)
+			}
+			items, err := orchRepo.FetchUndeliveredItems(ctx, one, 0, 0, 50)
+			if err != nil {
+				t.Fatalf("FetchUndeliveredItems: %v", err)
+			}
+			if (len(items) == 0) != want {
+				t.Errorf("%s: %d items delivered, held = %v", step, len(items), want)
+			}
+			held, err := workerRepo.ListHeldMessages(ctx, ownerUserID, clk.now)
+			if err != nil {
+				t.Fatalf("ListHeldMessages: %v", err)
+			}
+			if h := held[sessID]; h.Since.IsZero() || len(h.ThreadIDs) != 1 || h.ThreadIDs[0] != thID {
+				t.Errorf("%s: held messages = %+v, want one in thread %d", step, h, thID)
+			}
+		}
+
+		check("active", false)
+		// A suspension made before the rule, and suspending again on top of it.
+		exec(`
+			INSERT INTO tool_account_choices (tool_account_id, kind, state, decided_by) VALUES ($1, 'suspended', 'confirmed', 'owner')
+		`, accountID)
+		check("suspended before the rule", false)
+		suspend(true)
+		check("suspended again", false)
+		suspend(false)
+		check("resumed", false)
+		suspend(true)
+		check("suspended", true)
+		suspend(true)
+		check("suspended twice", true)
+		suspend(false)
+		check("resumed at last", false)
+	})
 }

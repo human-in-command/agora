@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -989,18 +990,46 @@ const deliveryHeldSQL = `(
 		             AND hs.parameters->>'credit_switch' = 'true'
 		       )`
 
+// switchingSuspensionsSQL lists the providers machine m's owner suspended whose open
+// sessions must move elsewhere (domain.SwitchingSuspensions).
+const switchingSuspensionsSQL = `ARRAY(
+		           SELECT lower(ta.provider)
+		           FROM tool_account_choices tac
+		           JOIN tool_accounts ta ON ta.id = tac.tool_account_id
+		           WHERE ta.owner_user_id = m.owner_user_id
+		             AND tac.kind = 'suspended'
+		             AND tac.state = 'confirmed'
+		           GROUP BY lower(ta.provider)
+		           HAVING bool_and(tac.switches_sessions)
+		       )`
+
+// deliverySuspended reports whether a session draws on one of these suspended
+// providers: what it does not get is delivered to its successor, or to it when the
+// provider is resumed.
+func deliverySuspended(adapter, agentType string, suspended []string) bool {
+	if len(suspended) == 0 {
+		return false
+	}
+	prov := domain.ToolProvider(domain.SessionTool(adapter, agentType))
+	return prov != "" && slices.Contains(suspended, prov)
+}
+
 func (r *OrchestrationRepo) GetDeliverySessionState(ctx context.Context, sessionID int64) (domain.DeliverySessionState, error) {
 	q := QuerierFromContext(ctx, r.pool)
 	var (
 		st        domain.DeliverySessionState
 		deliverer *string
 		blocked   *string
+		adapter   string
+		agentType string
+		suspended []string
 	)
 	err := q.QueryRow(ctx, `
 		SELECT s.id, s.agent_id, a.machine_id, m.owner_user_id, s.code, s.wake_mode,
 		       COALESCE(sd.deliverer, s.deliverer),
 		       `+deliveryHeldSQL+`, s.ended_at, s.inbox_msg_cursor, s.inbox_bc_cursor,
-		       s.delivery_blocked
+		       s.delivery_blocked, s.adapter, a.agent_type,
+		       `+switchingSuspensionsSQL+`
 		FROM sessions s
 		JOIN agents a ON a.id = s.agent_id
 		JOIN machines m ON m.id = a.machine_id
@@ -1009,7 +1038,7 @@ func (r *OrchestrationRepo) GetDeliverySessionState(ctx context.Context, session
 	`, sessionID).Scan(
 		&st.SessionID, &st.AgentID, &st.MachineID, &st.OwnerUserID, &st.Code, &st.WakeMode,
 		&deliverer, &st.HeldAt, &st.EndedAt, &st.InboxMsgCursor, &st.InboxBCCursor,
-		&blocked,
+		&blocked, &adapter, &agentType, &suspended,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -1023,6 +1052,7 @@ func (r *OrchestrationRepo) GetDeliverySessionState(ctx context.Context, session
 	if blocked != nil {
 		st.DeliveryBlocked = *blocked
 	}
+	st.Suspended = deliverySuspended(adapter, agentType, suspended)
 	return st, nil
 }
 
@@ -1036,7 +1066,8 @@ func (r *OrchestrationRepo) GetDeliverySessionStates(ctx context.Context, sessio
 		SELECT s.id, s.agent_id, a.machine_id, m.owner_user_id, s.code, s.wake_mode,
 		       COALESCE(sd.deliverer, s.deliverer),
 		       `+deliveryHeldSQL+`, s.ended_at, s.inbox_msg_cursor, s.inbox_bc_cursor,
-		       s.delivery_blocked
+		       s.delivery_blocked, s.adapter, a.agent_type,
+		       `+switchingSuspensionsSQL+`
 		FROM sessions s
 		JOIN agents a ON a.id = s.agent_id
 		JOIN machines m ON m.id = a.machine_id
@@ -1053,11 +1084,14 @@ func (r *OrchestrationRepo) GetDeliverySessionStates(ctx context.Context, sessio
 			st        domain.DeliverySessionState
 			deliverer *string
 			blocked   *string
+			adapter   string
+			agentType string
+			suspended []string
 		)
 		if err := rows.Scan(
 			&st.SessionID, &st.AgentID, &st.MachineID, &st.OwnerUserID, &st.Code, &st.WakeMode,
 			&deliverer, &st.HeldAt, &st.EndedAt, &st.InboxMsgCursor, &st.InboxBCCursor,
-			&blocked,
+			&blocked, &adapter, &agentType, &suspended,
 		); err != nil {
 			return nil, fmt.Errorf("scan delivery session state: %w", err)
 		}
@@ -1067,6 +1101,7 @@ func (r *OrchestrationRepo) GetDeliverySessionStates(ctx context.Context, sessio
 		if blocked != nil {
 			st.DeliveryBlocked = *blocked
 		}
+		st.Suspended = deliverySuspended(adapter, agentType, suspended)
 		out[st.SessionID] = st
 	}
 	if err := rows.Err(); err != nil {
