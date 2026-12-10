@@ -320,7 +320,7 @@ func formatDocBlock(deckID, pos string, b *pyjson.Object) []string {
 		return append(lines, blockRemarks(b)...)
 	}
 	head := "── " + label + " · v" + s(b.Get("version")) + blockStatus(b, choiceLabels(b)) + " · " +
-		Who(b.Get("owner")) + " · " + HM(b.Get("modified_at")) + choicesMark(b) + besideMark(b)
+		Who(b.Get("owner")) + " · " + HM(b.Get("modified_at")) + choicesMark(b) + placeMark(b)
 	if pyjson.Truthy(b.Get("archived")) {
 		head += " · archived"
 	}
@@ -493,7 +493,7 @@ func preReadDocFiles(a A) ([]preReadFile, error) {
 func (g *Operations) docNew(a A, rest []string, text *string) (Output, error) {
 	if len(rest) < 2 || !isPositiveInt(rest[0]) {
 		return Output{}, usage("doc new requires <thread> and \"<title>\"",
-			"agora doc new <thread> \"Title\" [--section \"T\"] [--file F [--caption L]]... [--choices \"A|B*|C\"] [--each [--beside]] [--for agents] [--ready]")
+			"agora doc new <thread> \"Title\" [--section \"T\"] [--title \"C\"] [--file F [--caption L]]... [--choices \"A|B*|C\"] [--each [--beside]] [--for agents] [--ready]")
 	}
 	thread := rest[0]
 	title := strings.TrimSpace(strings.Join(rest[1:], " "))
@@ -504,7 +504,7 @@ func (g *Operations) docNew(a A, rest []string, text *string) (Output, error) {
 	if err != nil {
 		return Output{}, err
 	}
-	if panel.beside && len(panel.files) < 2 {
+	if panel.beside && (!panel.each || len(panel.files) < 2) {
 		return Output{}, usage("--beside: the first panel of a document has no panel to stand beside",
 			"drop --beside, then place the next panel beside this one")
 	}
@@ -551,7 +551,7 @@ func (g *Operations) docNew(a A, rest []string, text *string) (Output, error) {
 		line += " · added " + strings.Join(added.labels, ", ")
 	}
 	line += " · thread " + thread
-	if panelContents(panel.text, len(panel.files)) == 1 {
+	if panel.contents() == 1 {
 		g.rememberOnlyBlock(thread, docID, added)
 	}
 	return Output{Text: g.seenByHuman(line, thread, docID, false), Raw: raw}, nil
@@ -562,7 +562,7 @@ func (g *Operations) docNew(a A, rest []string, text *string) (Output, error) {
 func (g *Operations) docAdd(a A, rest []string, text *string) (Output, error) {
 	if len(rest) != 2 || !isPositiveInt(rest[0]) || !isPositiveInt(rest[1]) {
 		return Output{}, usage("doc add requires <thread> <n>, and the text on standard input",
-			"agora doc add <thread> <n> [--section \"T\"] [--file F [--caption L]]... [--choices \"A|B*|C\"] [--each] [--beside]")
+			"agora doc add <thread> <n> [--section \"T\"] [--title \"C\"] [--file F [--caption L]]... [--choices \"A|B*|C\"] [--each] [--beside]")
 	}
 	thread, docID := rest[0], rest[1]
 	panel, err := readPanelDeposit(a, text, "agora doc add "+thread+" "+docID)
@@ -681,6 +681,10 @@ func (g *Operations) docEdit(a A, rest []string, text *string) (Output, error) {
 		choices = []any{}
 	}
 	beside, below := a.b("beside"), a.b("below")
+	if a.s("title") != "" {
+		return Output{}, usage("--title goes with doc add: once there, the title is the first line of the panel's text",
+			"agora doc edit "+thread+" "+rest[1]+" <<'EOF' … EOF, the text starting with ## <title>")
+	}
 	if beside && below {
 		return Output{}, usage("--beside and --below are opposites", "keep the one you want")
 	}

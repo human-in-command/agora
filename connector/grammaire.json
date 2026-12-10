@@ -2364,7 +2364,7 @@
      "type": "texte",
      "choix": [],
      "valeur": "path",
-     "aide": "a file panel (does not create a thread message); repeatable, with --each or without --choices: one panel per file",
+     "aide": "a file of the panel (does not create a thread message); repeatable: all in the same panel, or one panel per file with --each",
      "requis": false,
      "multiple": true
     },
@@ -2393,6 +2393,22 @@
      "choix": [],
      "valeur": "title",
      "aide": "a short chapter heading above the panel of this call; the text goes in the panel, never in the heading",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "titre",
+     "en": "title",
+     "drapeaux": [
+      "--titre"
+     ],
+     "en_drapeaux": [
+      "--title"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "title",
+     "aide": "the title of the panel of this call, above its text and files (new, add)",
      "requis": false,
      "multiple": false
     },
@@ -2552,7 +2568,7 @@
    "texte": "facultatif",
    "texte_nom": "text",
    "ecrit": true,
-   "exemple": "agora doc 35                                      list documents\nagora doc 35 12                                   read document #12 (caches block versions)\nagora doc new 35 \"Winter theme\"                   a draft; text, --file and --choices make its first panel\nagora doc add 35 12 --file a.png --caption \"A\" --choices \"Keep|Redo*\"\n                                                  one call = one panel, with its own choices\nagora doc add 35 12 --section \"Palettes\" <<'EOF' … EOF\n                                                  a chapter heading, and the text as a panel below it (no choices: no buttons)\nagora doc add 35 12 --file b.png --file c.png --each --choices \"Yes|No\"\n                                                  one panel per file, the same choices on each\nagora doc add 35 12 --file d.png --choices \"Yes|No\" --beside\n                                                  beside the previous panel; without --beside, below it\nagora doc edit 35 12.4 --below                    move panel 4 back below (--beside: beside the previous one)\nagora doc edit 35 12.3 --choices \"Yes|No\"         change the choices of panel 3 (none: remove them)\nagora doc edit 35 12.1 <<'EOF' … EOF              edit a text (--force on conflict)\nagora doc ready 35 12                             deliver to the human (--withdraw to revert)\nagora doc reply 35 12.1 \"Updated\"                 add remark or reply to latest open remark\nagora doc attach 42 12 [--readonly]               share document #12 into thread #42\nagora doc detach 42 12                            detach document #12 from thread #42\nNotes: new, add, edit and ready answer with \"What the human will see\": the panels in order, the choices and the place of each, the number of decisions asked; read it before you deliver. After the human's feedback, revise the same deck: adding or editing opens the next round in draft, then ready delivers it in place; a new deck only for a new subject.",
+   "exemple": "agora doc 35                                      list documents\nagora doc 35 12                                   read document #12 (caches block versions)\nagora doc new 35 \"Winter theme\"                   a draft; text, --file and --choices make its first panel\nagora doc add 35 12 --file a.png --caption \"A\" --choices \"Keep|Redo*\"\n                                                  one call = one panel, with its own choices\nagora doc add 35 12 --title \"Option C\" --file c.png --file d.png --choices \"Yes|No\" <<'EOF' … EOF\n                                                  the title, the text and both images in one panel, one decision\nagora doc add 35 12 --section \"Palettes\" <<'EOF' … EOF\n                                                  a chapter heading, and the text as a panel below it (no choices: no buttons)\nagora doc add 35 12 --file b.png --file c.png --each --choices \"Yes|No\"\n                                                  one panel per file, the same choices on each\nagora doc add 35 12 --file d.png --choices \"Yes|No\" --beside\n                                                  beside the previous panel; without --beside, below it\nagora doc edit 35 12.4 --below                    move panel 4 back below (--beside: beside the previous one)\nagora doc edit 35 12.3 --choices \"Yes|No\"         change the choices of panel 3 (none: remove them)\nagora doc edit 35 12.1 <<'EOF' … EOF              edit a text (--force on conflict)\nagora doc ready 35 12                             deliver to the human (--withdraw to revert)\nagora doc reply 35 12.1 \"Updated\"                 add remark or reply to latest open remark\nagora doc attach 42 12 [--readonly]               share document #12 into thread #42\nagora doc detach 42 12                            detach document #12 from thread #42\nNotes: new, add, edit and ready answer with \"What the human will see\": the panels in order, what each holds, its choices and its place, the number of decisions asked; read it before you deliver. After the human's feedback, revise the same deck: adding or editing opens the next round in draft, then ready delivers it in place; a new deck only for a new subject.",
    "alias": {}
   },
   {

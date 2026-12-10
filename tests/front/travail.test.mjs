@@ -276,6 +276,34 @@ test('laidOutRows: a panel stands beside the one before it, only where the agent
   assert.deepEqual(rows([p(1, false), p(3, true)], [p(1, false), p(2, false, { archived: true }), p(3, true)]), [[1, 3]]);
 });
 
+test('a panel holds several contents: one card, one decision, remarks on each content', () => {
+  const human = [{ id: 10, body: 'plus clair', author: { agent_type: 'human' } }];
+  const content = (id, extra = {}) => piece(id, { panel: 1, status: null, choices: [], ...extra });
+  const blocks = (extra) => T.withPanels([texte(1, '## C'), content(2), content(3, extra), texte(4, 'Suivant')]);
+  const b = blocks();
+  assert.deepEqual(T.panelContents(b[0]).map((x) => x.id), [1, 2, 3]);
+  assert.deepEqual(T.filteredView(b, 'tout').cartes.map((x) => x.id), [1, 4]);
+  // a filter on images finds the panel that holds some
+  assert.deepEqual(T.filteredView(b, 'captures').cartes.map((x) => x.id), [1]);
+  assert.equal(T.accounts(b).tout, 2);
+  assert.equal(T.accounts(b).to_review, 2);
+  // a remark on one content answers the whole panel
+  assert.deepEqual(T.filteredView(blocks({ remarks: human }), 'to_review').cartes.map((x) => x.id), [4]);
+  // a change in one content brings the whole panel back as new
+  assert.deepEqual(T.onlyNew(b, [3]).map((x) => x.id), [1, 2, 3]);
+  // a content reread replaces the one its panel shows
+  const reread = T.replaceBlock(b, { ...b[2], caption: 'nouvelle' });
+  assert.equal(reread[0].contents[1].caption, 'nouvelle');
+  // a content moves inside its panel, a panel after a whole panel
+  assert.deepEqual(T.targetsList(b, 3, false).map((x) => x.after), [1, 2]);
+  assert.deepEqual(T.targetsList(b, 4, false).map((x) => [x.after, x.actuelle]), [[0, false], [1, true]]);
+  // side by side: a whole panel counts for one
+  const side = T.withPanels([texte(1, 'A', { beside: false }), content(2), texte(4, 'B', { beside: true })]);
+  assert.deepEqual(T.laidOutRows([side[0], side[2]], side).map((r) => r.map((x) => x.id)), [[1, 4]]);
+  // without the block that opens its panel, a content shows on its own
+  assert.deepEqual(T.filteredView(T.withPanels([content(2)]), 'tout').cartes.map((x) => x.id), [2]);
+});
+
 // a panel without choices: the server gives it no status
 const sansChoix = (id, extra = {}) => texte(id, `Pour information ${id}`, { status: null, choices: [], ...extra });
 

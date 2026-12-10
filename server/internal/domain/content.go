@@ -330,6 +330,8 @@ type Block struct {
 	Status         *string
 	Choices        []DeckChoice // offered to the human, resolved by BlockChoices; empty: no decision
 	Beside         *bool        // beside the panel before it, or below; nil: deposited before agent-made layouts
+	PanelID        *int64       // the block that opens the panel this one is a content of; nil: a panel of its own
+	HasContents    bool         // opens a panel that holds other live blocks
 	Version        int
 	CreatedBy      int64
 	CreatedSession *int64
@@ -1610,6 +1612,7 @@ func DecisionTally(blocks []Block) string {
 	for _, c := range choices {
 		order = append(order, c.Key)
 	}
+	answered := panelsCommentedByHuman(blocks)
 	counts := map[string]int{}
 	for _, b := range blocks {
 		if !BlockAsksDecision(b) {
@@ -1622,7 +1625,7 @@ func DecisionTally(blocks []Block) string {
 			if !slices.Contains(order, st) {
 				order = append(order, st)
 			}
-		case BlockCommentedByHuman(b):
+		case answered[b.ID]:
 			st = commented
 		}
 		counts[st]++

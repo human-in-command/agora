@@ -14056,6 +14056,7 @@ components:
             $ref: '#/components/schemas/ProposalPayload'
         owner:
           $ref: '#/components/schemas/IdentityPayload'
+        panel: {}
         position: {}
         rank: {}
         remarks:
@@ -21837,6 +21838,12 @@ components:
           type: boolean
           title: Beside
           default: false
+        panel:
+          anyOf:
+          - type: integer
+            minimum: 1.0
+          - type: 'null'
+          title: Panel
         confirm:
           type: boolean
           title: Confirm

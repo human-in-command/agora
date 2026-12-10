@@ -620,7 +620,8 @@ func (rt *Router) loadDeckToReviewCounts(ctx context.Context, deckIDs []int64) (
 		  AND NOT EXISTS (
 		    SELECT 1 FROM block_remarks r
 		    JOIN agents a ON a.id = r.by_agent
-		    WHERE r.block_id = b.id AND a.agent_type = 'human'
+		    WHERE a.agent_type = 'human'
+		      AND (r.block_id = b.id OR r.block_id IN (SELECT c.id FROM blocks c WHERE c.panel_id = b.id))
 		  )
 	`, deckIDs)
 	if err != nil {

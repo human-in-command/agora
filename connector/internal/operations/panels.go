@@ -1,6 +1,6 @@
 // Panels of a deck: one `agora doc new` or `agora doc add` call writes one
-// panel, with its own choices or without any, and every write answers with what
-// the human will see.
+// panel, a title, text and files together, with one set of choices or without
+// any, and every write answers with what the human will see.
 package operations
 
 import (
@@ -20,14 +20,20 @@ const maxPanelsPerRow = 3
 // panelDeposit is what one call writes in a deck.
 type panelDeposit struct {
 	section string
-	text    string // "" without text
+	text    string // its title included; "" without text
 	files   []preReadFile
 	choices []any // nil without choices
+	each    bool  // one panel per file, instead of one panel for all
 	beside  bool  // one panel: beside the previous one; several: side by side
 }
 
 func (p panelDeposit) empty() bool {
-	return p.section == "" && p.text == "" && len(p.files) == 0
+	return p.section == "" && p.contents() == 0
+}
+
+// contents: how many blocks the panel is made of.
+func (p panelDeposit) contents() int {
+	return panelContents(p.text, len(p.files))
 }
 
 // panelChoices reads --choices: given tells whether the option is there, and a
@@ -53,7 +59,9 @@ func readPanelDeposit(a A, text *string, again string) (panelDeposit, error) {
 		p.text = *text
 	}
 	files := len(pyjson.List(a.v("file")))
+	title := OneLine(a.s("title"), 200)
 	each := a.b("each")
+	p.each = each
 	choices, _, err := panelChoices(a)
 	if err != nil {
 		return panelDeposit{}, err
@@ -68,15 +76,18 @@ func readPanelDeposit(a A, text *string, again string) (panelDeposit, error) {
 	case p.beside && contents == 0:
 		return panelDeposit{}, usage("--beside places a panel: it needs text or --file",
 			again+" --file b.png --choices \"Keep|Redo*\" --beside")
-	case p.beside && contents == 1 && p.section != "":
+	case p.beside && !each && p.section != "":
 		return panelDeposit{}, usage("--beside with --section: the first panel of a chapter has no panel to stand beside",
 			"drop --beside, then place the next panel beside this one")
 	case p.beside && each && contents > maxPanelsPerRow:
 		return panelDeposit{}, usage("--beside: a row holds "+strconv.Itoa(maxPanelsPerRow)+" panels at most",
 			"one call per row")
-	case p.beside && !each && contents > 1:
-		return panelDeposit{}, usage("--beside with several contents: which one goes beside?",
-			"one call per panel; or --each, with files only, for one panel per file, side by side")
+	case title != "" && contents == 0:
+		return panelDeposit{}, usage("--title names a panel: it needs text or --file",
+			again+" --title \"Option C\" --file c.png; for a chapter heading: --section")
+	case each && title != "":
+		return panelDeposit{}, usage("--each makes one panel per file: the title would belong to none of them",
+			"use --caption for each file, or drop --each for one panel with all the files")
 	case each && files == 0:
 		return panelDeposit{}, usage("--each needs files: it makes one panel per --file",
 			again+" --file a.png --file b.png --each --choices \"Keep|Redo*\"")
@@ -86,9 +97,9 @@ func readPanelDeposit(a A, text *string, again string) (panelDeposit, error) {
 	case choices != nil && p.text == "" && files == 0:
 		return panelDeposit{}, usage("--choices needs something to decide on: text or --file",
 			"choices belong to a panel, not to the deck: "+again+" --file a.png --choices \"Keep|Redo*\"")
-	case choices != nil && !each && contents > 1:
-		return panelDeposit{}, usage("--choices with several contents: which one is decided?",
-			"one call per panel; or --each, with files only, for one panel per file with the same choices")
+	}
+	if title != "" {
+		p.text = strings.TrimRight("## "+title+"\n\n"+p.text, "\n")
 	}
 	p.files, err = preReadDocFiles(a)
 	return p, err
@@ -109,8 +120,9 @@ type depositedPanels struct {
 	raw    any
 }
 
-// depositPanels writes the section, the text then the files, each with the
-// choices of the call (a section has none).
+// depositPanels writes the section, then the panel of the call: its text and
+// title, then its files. The first of these blocks opens the panel and carries its
+// choices and its place; the others join it. With --each, each file is a panel.
 func (g *Operations) depositPanels(thread, docID string, p panelDeposit) (depositedPanels, error) {
 	var d depositedPanels
 	base := "/api/v3/threads/" + thread + "/decks/" + docID
@@ -137,6 +149,7 @@ func (g *Operations) depositPanels(thread, docID string, p panelDeposit) (deposi
 		note(br.Get("round"))
 		d.labels = append(d.labels, "section \""+OneLine(p.section, 60)+"\"")
 	}
+	opening := "" // the block that opens the panel, once there
 	if p.text != "" {
 		body := pyjson.O("type", "text", "content", p.text)
 		if p.choices != nil {
@@ -152,22 +165,27 @@ func (g *Operations) depositPanels(thread, docID string, p panelDeposit) (deposi
 		d.raw = raw
 		note(br.Get("round"))
 		d.labels = append(d.labels, remember(br, p.text))
+		opening = d.lastID
 	}
 	var choices any
 	if p.choices != nil {
 		choices = pyjson.Dumps(p.choices, -1)
 	}
 	for i, f := range p.files {
-		var caption, beside any
-		// several files: the first opens the row
-		if p.beside && (i > 0 || len(p.files) == 1) {
+		var caption, beside, panel any
+		// --each: the first file opens the row
+		if p.beside && (i > 0 || !p.each || len(p.files) == 1) {
 			beside = "true"
 		}
 		if f.caption != "" {
 			caption = f.caption
 		}
+		fileChoices := choices
+		if opening != "" {
+			panel, fileChoices, beside = opening, nil, nil
+		}
 		raw, err := g.depositFile(base+"/files"+
-			Q(Param{"name", f.name}, Param{"caption", caption}, Param{"choices", choices}, Param{"beside", beside}), f.data)
+			Q(Param{"name", f.name}, Param{"caption", caption}, Param{"choices", fileChoices}, Param{"beside", beside}, Param{"panel", panel}), f.data)
 		if err != nil {
 			return d, err
 		}
@@ -179,6 +197,9 @@ func (g *Operations) depositPanels(thread, docID string, p panelDeposit) (deposi
 		note(o.Get("round"))
 		if b := pyjson.Obj(o.Get("block")); b != nil {
 			d.labels = append(d.labels, remember(b, "")+" ("+f.name+")")
+			if !p.each && opening == "" {
+				opening = d.lastID
+			}
 		} else {
 			d.labels = append(d.labels, f.name)
 		}
@@ -209,8 +230,8 @@ func (g *Operations) seenByHuman(line, thread, docID string, full bool) string {
 }
 
 // panelSummary: what the human will see of a deck, panel by panel: what each
-// one contains, its choices and its place, and how many decisions the deck asks. Beyond
-// `limit` lines (0: no limit), the last ones.
+// one holds (a "+" line for each content beyond the first), its choices and its place,
+// and how many decisions the deck asks. Beyond `limit` lines (0: no limit), the last ones.
 func panelSummary(d *pyjson.Object, thread string, limit int) []string {
 	docID := s(d.Get("id"))
 	var lines []string
@@ -232,6 +253,10 @@ func panelSummary(d *pyjson.Object, thread string, limit int) []string {
 			continue
 		}
 		label := docID + "." + blockNumber(b, i)
+		if b.Get("panel") != nil {
+			lines = append(lines, "    + "+label+"  "+panelContent(b))
+			continue
+		}
 		line := "  " + label + "  " + panelContent(b)
 		choices := iterable(pyjson.Or(b.Get("choices"), []any{}))
 		if len(choices) == 0 {
@@ -333,8 +358,11 @@ func choicesMark(b *pyjson.Object) string {
 	return ""
 }
 
-// besideMark: " · beside" on the line of a block that stands beside the one before it.
-func besideMark(b *pyjson.Object) string {
+// placeMark: where a block stands: in the panel above it, or beside it.
+func placeMark(b *pyjson.Object) string {
+	if b.Get("panel") != nil {
+		return " · in the panel above"
+	}
 	if pyjson.Truthy(b.Get("beside")) {
 		return " · beside"
 	}

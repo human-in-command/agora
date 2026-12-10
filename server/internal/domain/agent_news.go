@@ -23,6 +23,7 @@ var agentNews = []AgentNews{
 	{2, "agora spawn and agora handoff: --level expert can now start Claude Opus at high effort, and --level advanced starts it at medium. When no model of the level you asked for is available, the output (spawn: newer connector) and the welcome sheet say the level obtained and why."},
 	{3, "Decks: choices now belong to each panel (newer connector). agora doc add … --choices \"Keep|Redo*\" gives them to that panel; without --choices it has no buttons. --decide and agora deck open --choice are gone. Every deposit answers with what the human will see: read it."},
 	{4, "Decks: you place the panels (newer connector). A panel goes below the previous one, or beside it with agora doc add … --beside; --each --beside puts the files of one call side by side, 3 at most. Images are no longer arranged on their own. agora doc edit --beside / --below moves one."},
+	{5, "Decks: one panel can hold a title, text and several files, with a single decision (newer connector): agora doc add … --title \"C\" --file c.png --file d.png --choices \"Yes|No\". Several files in one call now make one panel; one panel per file takes --each."},
 }
 
 // AgentNewsCatalog returns a copy of every announcement, oldest first.

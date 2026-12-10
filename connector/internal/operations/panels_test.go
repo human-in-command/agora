@@ -36,14 +36,23 @@ func TestPanelSummary(t *testing.T) {
 			"attachment", pyjson.O("id", int64(9), "name", "notes.pdf", "type", "application/pdf")),
 		decided,
 		pyjson.O("id", int64(15), "position", int64(6), "type", "text", "content", "gone", "archived", true, "choices", keepRedo()),
+		pyjson.O("id", int64(16), "position", int64(7), "type", "text", "content", "## C", "choices", keepRedo()),
+		imagePanel(17, 8, "c1.png", "", []any{}),
+		imagePanel(18, 9, "c2.png", "", []any{}),
 	})
+	for _, x := range iterable(d.Get("blocks"))[7:] {
+		pyjson.Obj(x).Set("panel", int64(16))
+	}
 	want := strings.Join([]string{
-		`What the human will see · "Winter theme" · draft, not delivered · 2 decisions`,
+		`What the human will see · "Winter theme" · draft, not delivered · 3 decisions`,
 		`  Palettes`,
 		`  1700.2  text "Two palettes" · no choices`,
 		`  1700.3  image a.png "A" · choices: Keep | Redo*`,
 		`  1700.4  file notes.pdf · no choices`,
 		`  1700.5  image c.png · choices: Keep | Redo* · decided: Redo`,
+		`  1700.7  text "C" · choices: Keep | Redo*`,
+		`    + 1700.8  image c1.png`,
+		`    + 1700.9  image c2.png`,
 	}, "\n")
 	if got := attached(panelSummary(d, "88", panelSummaryMax)); got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
@@ -88,12 +97,11 @@ func TestPanelDepositRefusals(t *testing.T) {
 		"text with --each":          {A{"file": []any{"a.png"}, "each": true, "choices": "Yes|No"}, &text, "the text would belong to none"},
 		"--each without a file":     {A{"each": true, "choices": "Yes|No"}, nil, "--each needs files"},
 		"choices without a content": {A{"choices": "Yes|No", "section": "S"}, nil, "needs something to decide on"},
-		"choices, text and a file":  {A{"file": []any{"a.png"}, "choices": "Yes|No"}, &text, "which one is decided"},
-		"choices and two files":     {A{"file": []any{"a.png", "b.png"}, "choices": "Yes|No"}, nil, "which one is decided"},
+		"title without a content":   {A{"title": "C", "choices": "Yes|No"}, nil, "--title names a panel"},
+		"title with --each":         {A{"title": "C", "file": []any{"a.png"}, "each": true}, nil, "the title would belong to none"},
 		"beside nothing":            {A{"section": "S", "beside": true}, nil, "it needs text or --file"},
 		"beside a chapter":          {A{"section": "S", "beside": true}, &text, "the first panel of a chapter"},
 		"four files side by side":   {A{"file": []any{"a", "b", "c", "d"}, "each": true, "beside": true}, nil, "3 panels at most"},
-		"beside, text and a file":   {A{"file": []any{"a.png"}, "beside": true}, &text, "which one goes beside"},
 		"--below on a new panel":    {A{"below": true}, &text, "goes with doc edit"},
 		"a single choice":           {A{"file": []any{"a.png"}, "choices": "Yes"}, nil, "2 to 4 entries"},
 	} {
@@ -101,7 +109,7 @@ func TestPanelDepositRefusals(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	// without choices, several contents are several panels: never refused.
+	// several contents make one panel, with choices or without.
 	path := filepath.Join(t.TempDir(), "a.png")
 	if err := os.WriteFile(path, []byte("A"), 0o600); err != nil {
 		t.Fatal(err)
@@ -110,6 +118,18 @@ func TestPanelDepositRefusals(t *testing.T) {
 		p, err := readPanelDeposit(A{"file": []any{path, path}, "choices": choices}, &text, "agora doc add 88 7")
 		if err != nil || len(p.files) != 2 || p.text != text || p.choices != nil {
 			t.Errorf("choices %v: %+v / %v", choices, p, err)
+		}
+	}
+	for name, c := range map[string]struct {
+		text *string
+		want string
+	}{
+		"title and text": {&text, "## Option C\n\nsome text"},
+		"title alone":    {nil, "## Option C"},
+	} {
+		p, err := readPanelDeposit(A{"file": []any{path}, "title": "Option C", "choices": "Yes|No"}, c.text, "agora doc add 88 7")
+		if err != nil || p.text != c.want || len(p.choices) != 2 {
+			t.Errorf("%s: %+v / %v", name, p, err)
 		}
 	}
 }
@@ -206,6 +226,22 @@ func TestDocPanelsCarryTheirChoices(t *testing.T) {
 	if besideOf((*seen)[0]) != "" || besideOf((*seen)[1]) != "true" {
 		t.Errorf("--each --beside: %q / %q", (*seen)[0].Query, (*seen)[1].Query)
 	}
+	// a title, text and two files: one panel, whose first block carries the choices and the place
+	run(&text, "doc", "add", "42", "7", "--title", "Option C", "--file", a, "--file", b, "--choices", "Keep|Redo*", "--beside")
+	if l, _ := (*seen)[0].Body["choices"].([]any); (*seen)[0].Body["content"] != "## Option C\n\n"+text || len(l) != 2 || (*seen)[0].Body["beside"] != true {
+		t.Errorf("opening block: %+v", (*seen)[0].Body)
+	}
+	for _, rec := range (*seen)[1:3] {
+		if q, _ := url.ParseQuery(rec.Query); q.Get("panel") != strconv.Itoa(70+position-2) || q.Get("choices") != "" || q.Get("beside") != "" {
+			t.Errorf("content of the panel: %q", rec.Query)
+		}
+	}
+	// two files without text: the first one opens the panel
+	run(nil, "doc", "add", "42", "7", "--file", a, "--file", b, "--choices", "Keep|Redo*")
+	if q, _ := url.ParseQuery((*seen)[1].Query); choicesOf((*seen)[0]) != wire || q.Get("panel") != strconv.Itoa(70+position-1) || q.Get("choices") != "" {
+		t.Errorf("two files: %q / %q", (*seen)[0].Query, (*seen)[1].Query)
+	}
+
 	run(&text, "doc", "add", "42", "7", "--beside")
 	if (*seen)[0].Body["beside"] != true {
 		t.Errorf("text --beside: %+v", (*seen)[0].Body)

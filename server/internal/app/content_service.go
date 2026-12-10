@@ -189,7 +189,8 @@ type AddBlockInput struct {
 	AttachmentID *int64
 	Caption      string
 	Choices      []domain.DeckChoice
-	Beside       bool // beside the panel before it, below otherwise
+	Beside       bool   // beside the panel before it, below otherwise
+	Panel        *int64 // the block that opens the panel this one joins; nil: a panel of its own
 	After        *int64
 	Confirm      bool
 }
@@ -1059,6 +1060,11 @@ func (s *ContentService) AddBlock(ctx context.Context, actor domain.Actor, threa
 	if ref != nil {
 		return domain.Block{}, ref
 	}
+	if in.Panel != nil {
+		if ref := domain.CheckPanelContent(blockType, len(choices) > 0, in.Beside, in.After != nil); ref != nil {
+			return domain.Block{}, ref
+		}
+	}
 	if in.Beside {
 		if ref := domain.CheckBesideType(blockType); ref != nil {
 			return domain.Block{}, ref
@@ -1087,6 +1093,13 @@ func (s *ContentService) AddBlock(ctx context.Context, actor domain.Actor, threa
 				return ref
 			}
 		}
+		after := in.After
+		if in.Panel != nil {
+			if ref := domain.CheckPanelOpen(deck.Blocks, *in.Panel); ref != nil {
+				return ref
+			}
+			after = in.Panel
+		}
 		blockRound := deck.Round
 		if blockRound <= 0 {
 			blockRound = 1
@@ -1107,8 +1120,8 @@ func (s *ContentService) AddBlock(ctx context.Context, actor domain.Actor, threa
 			}
 		}
 		targetPos := 0
-		if in.After != nil {
-			if *in.After < 0 {
+		if after != nil {
+			if *after < 0 {
 				return domain.InvalidInput(
 					apiv3.CodeInvalidField,
 					"Block 'after' reference must be 0 or a positive block ID.",
@@ -1116,10 +1129,10 @@ func (s *ContentService) AddBlock(ctx context.Context, actor domain.Actor, threa
 					apiv3.FieldProblem{Name: "after", Problem: "must be >= 0"},
 				)
 			}
-			if *in.After == 0 {
+			if *after == 0 {
 				targetPos = 1
 			} else {
-				anchor, err := s.repo.GetBlock(txCtx, threadID, *in.After)
+				anchor, err := s.repo.GetBlock(txCtx, threadID, *after)
 				if err != nil {
 					if errors.Is(err, domain.ErrNotFound) {
 						return domain.NotFound(apiv3.CodeNotFound, "Anchor block for 'after' was not found in this thread.", "Verify the block ID.")
@@ -1134,13 +1147,14 @@ func (s *ContentService) AddBlock(ctx context.Context, actor domain.Actor, threa
 						apiv3.FieldProblem{Name: "after", Problem: "must belong to the target deck"},
 					)
 				}
-				targetPos = anchor.Position + 1
+				targetPos = domain.PanelEnd(deck.Blocks, anchor) + 1
 			}
 		}
 		b, err := s.repo.CreateBlock(txCtx, domain.Block{
 			Status:         domain.UndecidedBlockStatus(choices),
 			Choices:        choices,
 			Beside:         &in.Beside,
+			PanelID:        in.Panel,
 			DeckID:         deckID,
 			ThreadID:       deck.OriginThreadID,
 			Position:       targetPos,

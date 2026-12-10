@@ -1581,6 +1581,7 @@ func (r *ContentRepo) listDeckBlocks(ctx context.Context, threadID, deckID int64
 			ua.name, um.name, ua.agent_type, ua.repo,
 			us.code, us.role,
 			att.id, att.name, att.content_type, att.size_bytes,
+			b.panel_id, EXISTS (SELECT 1 FROM blocks c WHERE c.panel_id = b.id AND c.archived_at IS NULL),
 			b.beside, b.choices, dk.nature, dk.choice
 		FROM blocks b
 		JOIN decks dk ON dk.id = b.deck_id
@@ -1638,6 +1639,7 @@ func (r *ContentRepo) listDeckBlocks(ctx context.Context, threadID, deckID int64
 			&updName, &updMachine, &updType, &updRepo,
 			&updSessionCode, &updSessionRole,
 			&attID, &attName, &attCT, &attSize,
+			&b.PanelID, &b.HasContents,
 			&b.Beside, &own.choices, &own.deckNature, &own.deckChoices,
 		); err != nil {
 			return nil, fmt.Errorf("scan block: %w", err)
@@ -1935,11 +1937,11 @@ func (r *ContentRepo) CreateBlock(ctx context.Context, block domain.Block, now t
 		INSERT INTO blocks (
 			deck_id, thread_id, position, round, type, content, attachment_id, caption, status,
 			version, created_by, created_session, created_at,
-			owner_agent, updated_by, updated_session, updated_at, choices, beside
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 1, $10, $11, $12, $13, $10, $11, $12, $14, $15)
+			owner_agent, updated_by, updated_session, updated_at, choices, beside, panel_id
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 1, $10, $11, $12, $13, $10, $11, $12, $14, $15, $16)
 		RETURNING id
 	`, block.DeckID, block.ThreadID, pos, round, block.Type, block.Content, block.AttachmentID, block.Caption, block.Status,
-		block.CreatedBy, block.CreatedSession, now, block.OwnerAgent, choices, block.Beside,
+		block.CreatedBy, block.CreatedSession, now, block.OwnerAgent, choices, block.Beside, block.PanelID,
 	).Scan(&id)
 	if err != nil {
 		return domain.Block{}, fmt.Errorf("insert block: %w", err)
@@ -2031,6 +2033,7 @@ func (r *ContentRepo) GetBlock(ctx context.Context, threadID, blockID int64) (do
 			ua.name, um.name, ua.agent_type, ua.repo,
 			us.code, us.role,
 			att.id, att.name, att.content_type, att.size_bytes,
+			b.panel_id, EXISTS (SELECT 1 FROM blocks c WHERE c.panel_id = b.id AND c.archived_at IS NULL),
 			b.beside, b.choices, dk.nature, dk.choice
 		FROM blocks b
 		JOIN decks dk ON dk.id = b.deck_id
@@ -2056,6 +2059,7 @@ func (r *ContentRepo) GetBlock(ctx context.Context, threadID, blockID int64) (do
 		&updName, &updMachine, &updType, &updRepo,
 		&updSessionCode, &updSessionRole,
 		&attID, &attName, &attCT, &attSize,
+		&b.PanelID, &b.HasContents,
 		&b.Beside, &own.choices, &own.deckNature, &own.deckChoices,
 	)
 	if err != nil {
