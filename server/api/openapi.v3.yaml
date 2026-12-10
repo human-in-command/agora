@@ -14030,6 +14030,7 @@ components:
             type: {}
         author:
           $ref: '#/components/schemas/IdentityPayload'
+        beside: {}
         caption: {}
         choices:
           type: array
@@ -14850,6 +14851,8 @@ components:
         human_state:
           $ref: '#/components/schemas/HumanStatePayload'
         id: {}
+        laid_out:
+          type: boolean
         modified_at: {}
         nature:
           type: string
@@ -14912,6 +14915,8 @@ components:
         human_state:
           $ref: '#/components/schemas/HumanStatePayload'
         id: {}
+        laid_out:
+          type: boolean
         modified_at: {}
         nature:
           type: string
@@ -21828,6 +21833,10 @@ components:
             type: array
           - type: 'null'
           title: Choices
+        beside:
+          type: boolean
+          title: Beside
+          default: false
         confirm:
           type: boolean
           title: Confirm
@@ -21863,6 +21872,11 @@ components:
             type: array
           - type: 'null'
           title: Choices
+        beside:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Beside
       additionalProperties: false
       type: object
       required:

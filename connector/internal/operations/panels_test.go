@@ -90,6 +90,11 @@ func TestPanelDepositRefusals(t *testing.T) {
 		"choices without a content": {A{"choices": "Yes|No", "section": "S"}, nil, "needs something to decide on"},
 		"choices, text and a file":  {A{"file": []any{"a.png"}, "choices": "Yes|No"}, &text, "which one is decided"},
 		"choices and two files":     {A{"file": []any{"a.png", "b.png"}, "choices": "Yes|No"}, nil, "which one is decided"},
+		"beside nothing":            {A{"section": "S", "beside": true}, nil, "it needs text or --file"},
+		"beside a chapter":          {A{"section": "S", "beside": true}, &text, "the first panel of a chapter"},
+		"four files side by side":   {A{"file": []any{"a", "b", "c", "d"}, "each": true, "beside": true}, nil, "3 panels at most"},
+		"beside, text and a file":   {A{"file": []any{"a.png"}, "beside": true}, &text, "which one goes beside"},
+		"--below on a new panel":    {A{"below": true}, &text, "goes with doc edit"},
 		"a single choice":           {A{"file": []any{"a.png"}, "choices": "Yes"}, nil, "2 to 4 entries"},
 	} {
 		if _, err := readPanelDeposit(c.a, c.text, "agora doc add 88 7"); err == nil || !strings.Contains(err.Error(), c.why) {
@@ -186,6 +191,33 @@ func TestDocPanelsCarryTheirChoices(t *testing.T) {
 	run(nil, "doc", "add", "42", "7", "--file", a, "--file", b, "--each", "--choices", "Keep|Redo*")
 	if choicesOf((*seen)[0]) != wire || choicesOf((*seen)[1]) != wire {
 		t.Errorf("--each: %q / %q", (*seen)[0].Query, (*seen)[1].Query)
+	}
+
+	// --beside: one panel beside the previous one; with --each, the files side by side
+	besideOf := func(rec recordedHTTP) string {
+		q, _ := url.ParseQuery(rec.Query)
+		return q.Get("beside")
+	}
+	run(nil, "doc", "add", "42", "7", "--file", a, "--beside")
+	if besideOf((*seen)[0]) != "true" {
+		t.Errorf("--beside: %q", (*seen)[0].Query)
+	}
+	run(nil, "doc", "add", "42", "7", "--file", a, "--file", b, "--each", "--beside")
+	if besideOf((*seen)[0]) != "" || besideOf((*seen)[1]) != "true" {
+		t.Errorf("--each --beside: %q / %q", (*seen)[0].Query, (*seen)[1].Query)
+	}
+	run(&text, "doc", "add", "42", "7", "--beside")
+	if (*seen)[0].Body["beside"] != true {
+		t.Errorf("text --beside: %+v", (*seen)[0].Body)
+	}
+	for flag, want := range map[string]bool{"--beside": true, "--below": false} {
+		run(nil, "doc", "edit", "42", "7.1", flag)
+		if (*seen)[0].Body["beside"] != want {
+			t.Errorf("edit %s: %+v", flag, (*seen)[0].Body)
+		}
+	}
+	if r := runCLI(t, sv, []string{"doc", "new", "42", "Winter", "--file", a, "--beside"}, nil); !strings.Contains(s(r.Get("output")), "has no panel to stand beside") {
+		t.Errorf("first panel beside: %s", r.Get("output"))
 	}
 
 	// edit: new choices, or none

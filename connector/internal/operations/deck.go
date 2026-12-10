@@ -198,7 +198,7 @@ func secretOk(a A) string {
 // is archived, with the number of its remarks (read by agora block read).
 func blockHeader(b *pyjson.Object) string {
 	t := "── block #" + s(b.Get("id")) + " · v" + s(b.Get("version")) + blockStatus(b, choiceLabels(b)) + " · " +
-		Who(b.Get("owner")) + " · " + HM(b.Get("modified_at")) + choicesMark(b)
+		Who(b.Get("owner")) + " · " + HM(b.Get("modified_at")) + choicesMark(b) + besideMark(b)
 	if pyjson.Truthy(b.Get("archived")) {
 		t += " · archived"
 	}
@@ -419,6 +419,10 @@ func (g *Operations) blockAdd(a A, text *string) (Output, error) {
 		return Output{}, usage("a section asks no decision: --choices goes on a block below it",
 			"agora block add "+thread+" "+doc+" --file screenshot.png --choices \"Keep|Redo*\"")
 	}
+	if section && a.b("beside") {
+		return Output{}, usage("a section spans the width of the deck: --beside goes on a block below it",
+			"agora block add "+thread+" "+doc+" --file screenshot.png --beside")
+	}
 	if a.s("file") != "" && !section {
 		if hasText || a.v("attachment") != nil {
 			return Output{}, usage("add takes a single content: --file, --attachment, --section or text (standard input)",
@@ -463,6 +467,9 @@ func (g *Operations) blockAdd(a A, text *string) (Output, error) {
 	}
 	if choices != nil {
 		body.Set("choices", choices)
+	}
+	if a.b("beside") {
+		body.Set("beside", true)
 	}
 	if a.v("after") != nil {
 		body.Set("after", a.v("after"))
@@ -551,7 +558,10 @@ func (g *Operations) blockFile(a A, choices []any) (Output, error) {
 	if err != nil {
 		return Output{}, err
 	}
-	var secret, confirm, wireChoices any
+	var secret, confirm, wireChoices, beside any
+	if a.b("beside") {
+		beside = "true"
+	}
 	if choices != nil {
 		wireChoices = pyjson.Dumps(choices, -1)
 	}
@@ -562,7 +572,7 @@ func (g *Operations) blockFile(a A, choices []any) (Output, error) {
 		confirm = "true"
 	}
 	r, err := g.depositFile("/api/v3/threads/"+thread+"/decks/"+doc+"/files"+Q(Param{"name", filepath.Base(path)},
-		Param{"caption", a.v("caption")}, Param{"after", a.v("after")}, Param{"choices", wireChoices},
+		Param{"caption", a.v("caption")}, Param{"after", a.v("after")}, Param{"choices", wireChoices}, Param{"beside", beside},
 		Param{"allow_secret_like", secret}, Param{"confirm", confirm}), bytesList)
 	if err != nil {
 		return Output{}, err

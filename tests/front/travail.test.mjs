@@ -261,6 +261,21 @@ test('carte titrée : un titre suivi de paragraphes', () => {
   assert.equal(T.cardTitle(texte(1, 'Pas de titre')), null);
 });
 
+test('laidOutRows: a panel stands beside the one before it, only where the agent said so', () => {
+  const rows = (blocks, all = blocks) => T.laidOutRows(blocks, all).map((r) => r.map((b) => b.id));
+  const p = (id, beside, extra = {}) => texte(id, `P${id}`, { beside, ...extra });
+  assert.deepEqual(rows([p(1, false), p(2, true), p(3, true), p(4, false)]), [[1, 2, 3], [4]]);
+  // nothing above to stand beside: the top of a deck, or of a chapter
+  const heading = texte(2, '## Chapter', { heading_only: true });
+  assert.deepEqual(rows([p(1, true), heading, p(3, true)]), [[1], [2], [3]]);
+  // a panel older than agent-made layouts opens its own row, and can have a neighbor
+  assert.deepEqual(rows([p(1, null), p(2, null), p(3, true)]), [[1], [2, 3]]);
+  // a panel the filter hides still separates its neighbors; an archived one is gone
+  const all = [p(1, false), p(2, false), p(3, true)];
+  assert.deepEqual(rows([all[0], all[2]], all), [[1], [3]]);
+  assert.deepEqual(rows([p(1, false), p(3, true)], [p(1, false), p(2, false, { archived: true }), p(3, true)]), [[1, 3]]);
+});
+
 // a panel without choices: the server gives it no status
 const sansChoix = (id, extra = {}) => texte(id, `Pour information ${id}`, { status: null, choices: [], ...extra });
 

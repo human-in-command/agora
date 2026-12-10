@@ -329,6 +329,7 @@ type Block struct {
 	Caption        *string
 	Status         *string
 	Choices        []DeckChoice // offered to the human, resolved by BlockChoices; empty: no decision
+	Beside         *bool        // beside the panel before it, or below; nil: deposited before agent-made layouts
 	Version        int
 	CreatedBy      int64
 	CreatedSession *int64
