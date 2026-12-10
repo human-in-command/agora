@@ -100,16 +100,19 @@ export function trendText(delta) {
   return n > 0 ? `↗ +${n}` : `↘ −${-n}`;
 }
 
-/** How full a provider's subscription is, `{pressure, trend, history}`; null when unknown. */
-export function accountPressure(view, provider) {
+/**
+ * How full a provider's subscription is, `{filling, trend, history}`, `filling` null without a
+ * reading now; null without a curve to draw.
+ */
+export function accountFilling(view, provider) {
   const a = ((view && view.accounts) || []).find((x) => x.provider === provider);
   const history = (a && a.history) || [];
   if (history.filter((v) => v != null).length < 2) return null;
-  return { pressure: a.filling == null ? '' : String(Math.round(a.filling)), trend: trendText(a.trend_24h), history };
+  return { filling: a.filling == null ? null : Math.round(a.filling), trend: trendText(a.trend_24h), history };
 }
 
 /**
- * The trend line of a pressure history as SVG paths, `{line, area}`: 0 at the bottom, 100
+ * The trend line of a history as SVG paths, `{line, area}`: 0 at the bottom, 100
  * (or the highest value) at the top. A null point breaks the line: a gap stays a gap.
  */
 export function trendPaths(history, width, height) {

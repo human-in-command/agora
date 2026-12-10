@@ -6653,9 +6653,9 @@ button.fp-chip-b { cursor: pointer; }
 #view-abonnements .accounts-cards { align-items: start; }
 #view-abonnements .cp-tags .cp-suspend { margin-left: auto; }
 #view-abonnements .sp-h { font: 500 12px var(--sans); color: var(--muted); }
-#view-abonnements .sp-pressure-h { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; font-size: 13px; }
-#view-abonnements .sp-pressure-h b { margin-left: auto; color: var(--text-strong); }
-#view-abonnements .sp-pressure-h i { font-style: normal; color: var(--muted); }
+#view-abonnements .sp-filling-h { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; font-size: 13px; }
+#view-abonnements .sp-filling-h b { margin-left: auto; color: var(--text-strong); }
+#view-abonnements .sp-filling-h i { font-style: normal; color: var(--muted); }
 #view-abonnements .sp-levels { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; }
 #view-abonnements .sp-l { display: grid; grid-template-columns: 84px minmax(0, 220px) 1fr; align-items: center; gap: 4px 10px; width: 100%; }
 #view-abonnements .sp-lv { font-size: 13px; color: var(--muted); }
@@ -6669,6 +6669,15 @@ button.fp-chip-b { cursor: pointer; }
 #view-abonnements .sp-own .sp-link { text-decoration: underline; }
 #view-abonnements .sp-link:hover { color: var(--text); }
 #view-abonnements .cp.is-suspended .sp-levels { opacity: .55; }
+#view-abonnements .sp-weight { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+#view-abonnements .sp-seg { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+#view-abonnements .sp-seg button { min-height: 32px; padding: 0 16px; border: 0; border-right: 1px solid var(--line); background: transparent;
+  color: var(--muted); font: 500 13px var(--sans); cursor: pointer; }
+#view-abonnements .sp-seg button:last-child { border-right: 0; }
+#view-abonnements .sp-seg button.on { background: var(--panel-2); color: var(--text-strong); font-weight: 650; box-shadow: inset 0 -2px 0 var(--text); }
+#view-abonnements .sp-seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+#view-abonnements .machines-title .sp-next { color: var(--muted); }
+#view-abonnements .sp-next b { color: var(--text-strong); }
 #view-abonnements .sp-recent { padding: 14px 20px; }
 #view-abonnements .sp-recent summary { cursor: pointer; font-size: 13.5px; color: var(--muted); }
 :is(#view-postes, #view-abonnements) .cp-by { font-size: 12.5px; color: var(--muted); }
@@ -6693,7 +6702,7 @@ button.fp-chip-b { cursor: pointer; }
   #view-postes .mc { padding: 12px 14px; gap: 8px; }
   :is(#view-postes, #view-abonnements) .cp { padding: 16px; gap: 14px; }
   :is(#view-postes, #view-abonnements) .cp-fens { gap: 10px; }
-  #view-abonnements :is(.sp-model, .sp-link) { min-height: 44px; }
+  #view-abonnements :is(.sp-model, .sp-link, .sp-seg button) { min-height: 44px; }
   #view-abonnements .sp-l { grid-template-columns: 76px minmax(0, 1fr); }
   #view-abonnements .sp-own { grid-column: 2; }
   :is(#view-postes, #view-abonnements) .cp-fen { padding: 12px; }
