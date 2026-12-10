@@ -213,6 +213,7 @@ func (c *Claude) wakeInBackground(l *claudeDelivery, r *launchedConversation, ms
 		r.bgFailures = 0
 		r.succeed()
 		c.lmu.Unlock()
+		c.TurnSucceeded(r.Key)
 		c.journal("conversation %s woken in background: claude --bg --resume, job %s, %q, %d message(s)",
 			l.key, job, name, len(taken))
 		return
@@ -418,6 +419,9 @@ func (c *Claude) failedWake(r *launchedConversation, reason string) {
 	c.lmu.Unlock()
 	if cb != nil && OutOfCreditSign(reason) {
 		cb("anthropic", "5h", time.Time{}, contract.Prefix(reason, 120))
+	}
+	if !OutOfCreditSign(reason) {
+		c.TurnFailed(r.Key, false, reason)
 	}
 	c.journal("conversation %s: background wake-up failed (%s); messages requeued, retrying in %s",
 		r.Key, reason, failurePause)

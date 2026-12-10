@@ -78,4 +78,26 @@ describe('spawn_refused and enriched launch_failed rendering', () => {
     const renderedFr = eventRendering(msg);
     assert.equal(renderedFr.texte, 'Lancement refusé sur worker-1 (claude-code) : quota exhausted');
   });
+
+  it('says that a spawn whose first turn failed has failed, and what to do', () => {
+    const msg = { kind: 'system', event: 'launch_failed',
+      event_data: { ...sampleData, model: '', state: 'failed', reason: 'Authentication required', sign_in: true } };
+    setAppLanguage('en');
+    assert.equal(eventRendering(msg).texte,
+      'Spawn failed for "Reviewer" on workstation (codex): Authentication required. Sign in to codex on workstation again.');
+    setAppLanguage('fr');
+    assert.equal(eventRendering(msg).texte,
+      'Lancement échoué pour « Reviewer » sur workstation (codex) : Authentication required. Reconnectez codex sur workstation.');
+    assert.equal(classifyEvent(msg).sousTitre, 'Authentication required. Reconnectez codex sur workstation.');
+  });
+
+  it('says once that a session can no longer be woken, and why', () => {
+    setAppLanguage('en');
+    const msg = { kind: 'system', event: 'invited',
+      event_data: { by: 'wake_failed', par: 'wake_failed', session: 'a@m#abcde', reason: 'exit status 1', tool: 'codex', machine: 'm', sign_in: false } };
+    assert.match(eventRendering(msg).texte, /can no longer be woken, its messages wait: exit status 1$/);
+    const classified = classifyEvent(msg);
+    assert.equal(classified.niveau, 'alerte');
+    assert.equal(classified.sousTitre, 'exit status 1');
+  });
 });

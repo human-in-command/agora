@@ -279,14 +279,15 @@ func (z *ZCode) followAdoptedTurn(r *launchedConversation, mt *heldEngine, ch ch
 			key, liveEngine, len(ongoing))
 		return
 	}
+	payload := map[string]any{}
+	_ = json.Unmarshal([]byte(strings.TrimPrefix(verdict, "echec ")), &payload)
 	if first {
 		// its welcome instruction lived in the memory of the vanished connector: it is no
 		// longer anywhere to drop again — the conversation waits for a message, logged.
 		z.journal("held conversation %s: readopted first turn failed — welcome instruction lost with previous connector", key)
+		z.TurnFailed(key, true, (&errTurn{payload: payload}).Error())
 		return
 	}
-	payload := map[string]any{}
-	_ = json.Unmarshal([]byte(strings.TrimPrefix(verdict, "echec ")), &payload)
 	z.holdFailure(r, "readopted turn", &errTurn{payload: payload})
 }
 

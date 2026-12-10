@@ -150,23 +150,32 @@ function gatewayRendering(event, d) {
 
 function formatSpawnRefusalHeadline(d) {
   const isEn = currentAppLanguage() === 'en';
+  const failed = d.state === 'failed';
   const role = String(d.role || '').trim();
   const machine = String(d.machine || '').trim();
   const tool = String(d.tool || '').trim();
   const model = String(d.model || '').trim();
   const toolModel = tool && model ? `${tool}/${model}` : (tool || model);
   let headline = isEn
-    ? (role ? `Spawn refused for "${role}"` : 'Spawn refused')
-    : (role ? `Lancement refusé pour « ${role} »` : 'Lancement refusé');
+    ? (role ? `Spawn ${failed ? 'failed' : 'refused'} for "${role}"` : `Spawn ${failed ? 'failed' : 'refused'}`)
+    : `Lancement ${failed ? 'échoué' : 'refusé'}${role ? ` pour « ${role} »` : ''}`;
   if (machine) headline += isEn ? ` on ${machine}` : ` sur ${machine}`;
   if (toolModel) headline += ` (${toolModel})`;
   return headline;
 }
 
+/** The cause of a failure, then what to do when Agora knows it. */
+function failureReason(d) {
+  const reason = String(d.reason || d.raison || '').trim();
+  if (!d.sign_in) return reason;
+  const what = tp('ev.sign_in_again', { outil: d.tool || '', suite: d.machine ? tp('ev.on_machine', { machine: d.machine }) : '' });
+  return reason ? `${reason}. ${what}` : what;
+}
+
 function renderSpawnRefusal(d) {
   const isEn = currentAppLanguage() === 'en';
   const headline = formatSpawnRefusalHeadline(d);
-  const reason = String(d.reason || d.raison || '').trim();
+  const reason = failureReason(d);
   const texte = reason ? (isEn ? `${headline}: ${reason}` : `${headline} : ${reason}`) : headline;
   return { famille: 'echec', ton: 'warn', qui: null, texte };
 }
@@ -326,6 +335,10 @@ function groupRendering(members) {
         const next = d.outil_cible ? tp('ev.auto_switch_to', { outil: d.outil_cible }) : tp('ev.waiting_resume');
         return { famille: 'echec', ton: 'warn', qui: who,
           texte: tp('ev.credit_exhausted', { qui: who, fournisseur: creditProvider(d), fenetre: creditWindow(d), pct: u, reprise: resumption, suite: next }) };
+      }
+      if (d.par === 'wake_failed') {
+        return { famille: 'echec', ton: 'warn', qui: sessionName(d.session),
+          texte: tp('ev.wake_failed', { qui: sessionName(d.session), raison: failureReason(d) }) };
       }
       if (d.par === 'relais' || d.by === 'handoff') {
         // The session keeps its name across a handoff: it is said once. Without a name, its
@@ -843,7 +856,7 @@ export function classifyEvent(m, docState = null) {
       sousTitre: tp('ev.subtitle_window', { fenetre: creditWindow(d), pct: u, reprise: resumption, suite: next }) };
   }
   if (isStructuredSpawnRefusal(m.event, d)) {
-    const reason = String(d.reason || d.raison || '').trim();
+    const reason = failureReason(d);
     return {
       niveau: 'alerte',
       qui: null,
@@ -855,6 +868,10 @@ export function classifyEvent(m, docState = null) {
     return { niveau: 'alerte', qui: null,
       action: tp('ev.action_launch_failed', { suite: d.machine ? tp('ev.on_machine', { machine: d.machine }) : '' }),
       sousTitre: d.raison || null };
+  }
+  if (m.event === 'invited' && d.par === 'wake_failed') {
+    return { niveau: 'alerte', qui: sessionName(d.session),
+      action: tp('ev.action_wake_failed'), sousTitre: failureReason(d) || null };
   }
   if (m.event === 'end_failed') {
     return { niveau: 'alerte', qui: null,

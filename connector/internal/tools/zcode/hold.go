@@ -729,6 +729,11 @@ func (z *ZCode) waitTurnEnd(r *launchedConversation, orElse string, why error) {
 // observed zombie).
 func (z *ZCode) abandonHold(r *launchedConversation, pattern string) {
 	key, folder := r.Key, r.Folder
+	z.lmu.Lock()
+	first := r.Turns == 0
+	z.lmu.Unlock()
+	// Before the polling sees the end: the session still is in its threads.
+	z.TurnGaveUp(key, first, pattern)
 	z.holding.mu.Lock()
 	mt := z.holding.byFolder[folder]
 	z.holding.mu.Unlock()
@@ -901,6 +906,7 @@ func (z *ZCode) handleHold(r *launchedConversation, l *zcodeDelivery) {
 	r.resumeAttempts, r.busySince = 0, time.Time{} // a returned turn, the failure episode is over
 	z.persist()
 	z.lmu.Unlock()
+	z.TurnSucceeded(r.Key)
 	z.journal("held conversation %s: turn returned (%d message(s))", r.Key, len(names))
 }
 

@@ -75,6 +75,8 @@ type datedMetric struct {
 
 // ZCode: the adapter.
 type ZCode struct {
+	contract.TurnReporter
+
 	// followedSet: the monitors of re-adopted turns (resume.go) — they write the state until
 	// their last line; tests wait for them.
 	followedSet sync.WaitGroup

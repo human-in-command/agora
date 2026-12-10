@@ -1,0 +1,159 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+
+	"agora/server/internal/domain"
+	"agora/shared/apiv3"
+)
+
+// TurnFailureInput is a connector's report of a turn it could not run for one
+// of its sessions.
+type TurnFailureInput struct {
+	SessionKey string
+	Cause      string
+	SignIn     bool // the tool must be signed in again
+	FirstTurn  bool // the first turn of a spawn
+	GaveUp     bool // the connector will not try again
+}
+
+// TurnFailureResult says what Agora did with the report.
+type TurnFailureResult struct {
+	Said bool // a line was written in a thread
+	Wait bool // the session had worked: report again if its wake-ups fail too
+}
+
+// ReportTurnFailure says why a session does not answer. A failed first turn
+// fails the spawn, unless its session has already written in Agora: its threads
+// get the same line as a spawn that never started. A session that can no longer be woken is said once, in the open thread where
+// it was last needed, until it writes again.
+func (s *OrchestrationService) ReportTurnFailure(ctx context.Context, actor domain.Actor, in TurnFailureInput) (TurnFailureResult, error) {
+	if actor.Kind != domain.ActorMachine || actor.MachineID <= 0 {
+		return TurnFailureResult{}, domain.Forbidden(
+			apiv3.CodeConnectorOnly,
+			"Only enrolled machine connectors may report failed turns.",
+			"Authenticate with a machine X-Agora-Token.",
+		)
+	}
+	key := strings.TrimSpace(in.SessionKey)
+	if key == "" {
+		return TurnFailureResult{}, domain.InvalidInput(
+			apiv3.CodeInvalidField,
+			"A session key is required to report a failed turn.",
+			"Provide 'session_key' in the request body.",
+			apiv3.FieldProblem{Name: "session_key", Problem: "required"},
+		)
+	}
+	cause := domain.TurnFailureCause(in.Cause)
+
+	sess, err := s.sessions.FindActiveSessionByKey(ctx, actor.MachineID, key)
+	known := err == nil
+	if err != nil && !errors.Is(err, domain.ErrNotFound) {
+		return TurnFailureResult{}, err
+	}
+
+	firstTurn := in.FirstTurn
+	if firstTurn && known {
+		written, err := s.repo.SessionHasWritten(ctx, sess.ID)
+		if err != nil {
+			return TurnFailureResult{}, err
+		}
+		if written && !in.SignIn && !in.GaveUp {
+			return TurnFailureResult{Wait: true}, nil
+		}
+		firstTurn = !written
+	}
+
+	var act domain.Action
+	spawned := false
+	if firstTurn {
+		if known {
+			act, err = s.repo.FindSpawnActionForSession(ctx, sess.ID, actor.MachineID, key)
+		} else {
+			// The tool died before it declared its session.
+			act, err = s.repo.FindUnattachedSpawnActionBySessionKey(ctx, actor.MachineID, key)
+		}
+		if err != nil && !errors.Is(err, domain.ErrNotFound) {
+			return TurnFailureResult{}, err
+		}
+		spawned = err == nil
+	}
+	if !known && !spawned {
+		return TurnFailureResult{}, domain.NotFound(
+			apiv3.CodeUnknownSession,
+			"No active session of this machine has this key.",
+			"Nothing to do: the session has ended.",
+		)
+	}
+
+	now := s.clock.Now().UTC()
+	var (
+		content, event string
+		evData         []byte
+		posted         = map[int64]int64{}
+	)
+	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		clear(posted)
+		var threadIDs []int64
+		if spawned {
+			result, _ := json.Marshal(map[string]any{"detail": cause, "first_turn_failed": true})
+			failed, txErr := s.repo.FailSpawnAction(txCtx, act.ID, result, now)
+			if txErr != nil || !failed {
+				return txErr
+			}
+			act.State = domain.ActionStateFailed
+			event = "launch_failed"
+			content, evData = formatSpawnFailureMessage(act, cause)
+			var ev map[string]any
+			_ = json.Unmarshal(evData, &ev)
+			ev["sign_in"] = in.SignIn
+			evData, _ = json.Marshal(ev)
+			tool, _ := ev["tool"].(string)
+			machine, _ := ev["machine"].(string)
+			content, _ = formatSpawnFailureMessage(act, domain.TurnFailureLine(cause, tool, machine, in.SignIn))
+			target, origin := extractSpawnActionThreads(act)
+			threadIDs = uniquePositiveThreadIDs(target, origin)
+		} else {
+			threadID, txErr := s.repo.ThreadForWakeFailure(txCtx, sess.ID)
+			if txErr != nil || threadID == 0 {
+				return txErr
+			}
+			label := sess.Handle() + "#" + sess.Code
+			if role := strings.TrimSpace(sess.Role); role != "" {
+				label = sess.Handle() + "#" + role
+			}
+			// An alert about a participant, like the one on exhausted credit.
+			event = "invited"
+			content = fmt.Sprintf("%s can no longer be woken, its messages wait: %s", label,
+				domain.TurnFailureLine(cause, sess.Adapter, sess.MachineName, in.SignIn))
+			evData, _ = json.Marshal(map[string]any{
+				"by": "wake_failed", "par": "wake_failed", "session": label, "session_id": sess.ID, "tool": sess.Adapter, "machine": sess.MachineName,
+				"reason": cause, "sign_in": in.SignIn,
+			})
+			threadIDs = []int64{threadID}
+		}
+		for _, tid := range threadIDs {
+			mid, txErr := s.repo.PostThreadSystemMessage(txCtx, tid, content, event, evData, now)
+			if txErr != nil {
+				return txErr
+			}
+			if mid > 0 {
+				posted[tid] = mid
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return TurnFailureResult{}, err
+	}
+	for tid, mid := range posted {
+		s.messaging.PublishThreadWakeup(ctx, tid, "message_created", map[string]any{
+			"thread_id": tid, "message_id": mid, "event": event,
+		}, now)
+	}
+	return TurnFailureResult{Said: len(posted) > 0}, nil
+}

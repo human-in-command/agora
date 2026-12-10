@@ -76,6 +76,7 @@ func (rt *Router) registerOrchestrationRoutes() {
 	rt.mux.HandleFunc("PUT /api/v3/connector/installations", rt.handlePutConnectorInstallations)
 	rt.mux.HandleFunc("PUT /api/v3/connector/quotas", rt.handlePutConnectorQuotas)
 	rt.mux.HandleFunc("POST /api/v3/connector/out-of-credit", rt.handlePostConnectorOutOfCredit)
+	rt.mux.HandleFunc("POST /api/v3/connector/turn-failures", rt.handlePostConnectorTurnFailure)
 	rt.mux.HandleFunc("GET /api/v3/ui/model-selection", rt.handleGetUIModelSelection)
 	rt.mux.HandleFunc("GET /api/v3/ui/model-selection/panel", rt.handleGetUILevelsPanel)
 	rt.mux.HandleFunc("PUT /api/v3/ui/model-selection/levels", rt.handlePutUIModelSelectionLevels)
@@ -2052,6 +2053,29 @@ func (rt *Router) handlePostConnectorOutOfCredit(w http.ResponseWriter, r *http.
 		"auto_switch_on_quota": res.AutoSwitchEnabled,
 		"failover_eligible":    res.FailoverEligible,
 	})
+}
+
+func (rt *Router) handlePostConnectorTurnFailure(w http.ResponseWriter, r *http.Request) {
+	actor, _ := ActorFromContext(r.Context())
+	var body struct {
+		SessionKey string `json:"session_key"`
+		Cause      string `json:"cause"`
+		SignIn     bool   `json:"sign_in"`
+		FirstTurn  bool   `json:"first_turn"`
+		GaveUp     bool   `json:"gave_up"`
+	}
+	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	res, err := rt.deps.Orchestration.ReportTurnFailure(r.Context(), actor, app.TurnFailureInput{
+		SessionKey: body.SessionKey, Cause: body.Cause, SignIn: body.SignIn, FirstTurn: body.FirstTurn, GaveUp: body.GaveUp,
+	})
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{"said": res.Said, "wait": res.Wait})
 }
 
 func renderModelSelectionLevelEntry(lv app.ModelSelectionLevelView) map[string]any {

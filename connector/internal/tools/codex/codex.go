@@ -58,6 +58,8 @@ var versionRe = regexp.MustCompile(`^[0-9]+\.[0-9]+(\.[0-9A-Za-z.+~-]+)?$`)
 
 // Codex: the adapter.
 type Codex struct {
+	contract.TurnReporter
+
 	machine   contract.Machine
 	conf      *pyjson.Object
 	journal   func(string)
@@ -67,6 +69,8 @@ type Codex struct {
 	dmu    sync.Mutex
 	daemon *Daemon
 
+	// firstTurns: the threads just spawned, whose first turn is not over.
+	firstTurns sync.Map
 	usage *usageTracker // context fill and plan limits, from the daemon's notifications
 
 	// startDaemon: starts the machine's daemon when its socket is missing
@@ -252,6 +256,7 @@ func (c *Codex) Daemon() *Daemon {
 		c.daemon = NewDaemon(DaemonSocket(c.home), c.journal)
 		c.daemon.OnJunction(c.approveOnJunction)
 		c.daemon.Listen(c.usage.Handle)
+		c.daemon.Listen(c.noteTurn)
 		c.daemon.Start()
 	}
 	return c.daemon

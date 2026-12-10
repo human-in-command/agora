@@ -221,6 +221,7 @@ func (c *Claude) Launch(d contract.Launch) (*contract.LaunchedSession, error) {
 	// Outside the connector's group — the `claude daemon run` daemon that this first
 	// `--bg` creates, and the sessions it hosts, then survive its restart.
 	unit := fmt.Sprintf("agora-claude-lancement-%d-%d", time.Now().UnixMilli(), resumeNumber.Add(1))
+	started := time.Now()
 	code, out, errs, err := c.runCLI(c.outsideService(cmd, unit), d.Folder, env, 90*time.Second)
 	if err != nil {
 		return nil, contract.NewFailure("launch: %s", ErrorName(err))
@@ -278,6 +279,9 @@ func (c *Claude) Launch(d contract.Launch) (*contract.LaunchedSession, error) {
 	// The conversation enters the connector's table: dead, it will be woken
 	// (claude --resume).
 	c.recordLaunched(job, key, d, binary)
+	if key != "" {
+		go c.watchFirstLogin(key, job, started)
+	}
 	return &contract.LaunchedSession{Job: job, Name: d.Name, Via: via, SessionKey: key, PID: pid, URL: url, Approval: approval}, nil
 }
 

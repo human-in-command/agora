@@ -194,6 +194,7 @@ func (c *Codex) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	if e := strings.ToLower(strings.TrimSpace(l.Reasoning)); e != "" && effortRe.MatchString(e) {
 		turn["effort"] = e
 	}
+	c.firstTurns.Store(thread, true)
 	if _, err := d.Do(TurnStartMethod, turn, launchTimeout); err != nil {
 		c.archiveQuietly(d, thread)
 		return nil, launchError(TurnStartMethod, err)

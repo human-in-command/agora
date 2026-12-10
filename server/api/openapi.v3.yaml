@@ -1393,6 +1393,43 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v3/connector/turn-failures:
+    post:
+      operationId: post_connector_turn_failures
+      summary: Report a turn the connector could not run for one of its sessions
+      tags:
+      - machines
+      security:
+      - MachineToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TurnFailureIn'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  said:
+                    type: boolean
+                    description: Whether a line was written in a thread
+                  wait:
+                    type: boolean
+                    description: The session had worked, report again if its wake-ups fail too
+                required:
+                - said
+                - wait
+        4XX:
+          description: Domain or validation refusal
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v3/connector/permissions:
     put:
       operationId: put_connector_permissions
@@ -14769,6 +14806,31 @@ components:
       required:
       - provider
       title: CreditEpuiseIn
+    TurnFailureIn:
+      properties:
+        session_key:
+          type: string
+          minLength: 1
+          title: Session Key
+        cause:
+          type: string
+          title: Cause
+        sign_in:
+          type: boolean
+          title: Sign In
+          default: false
+        first_turn:
+          type: boolean
+          title: First Turn
+          default: false
+        gave_up:
+          type: boolean
+          title: Gave Up
+          default: false
+      type: object
+      required:
+      - session_key
+      title: TurnFailureIn
     DecisionBody:
       properties:
         text:

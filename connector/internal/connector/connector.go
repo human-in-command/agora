@@ -164,6 +164,8 @@ type Connector struct {
 	// of the last direct 429 report (2 min anti-burst).
 	reportedPlans map[string]time.Time
 	nextOnes      map[string]time.Time
+	// turns: see turn_failures.go.
+	turns turnTroubles
 	// saidUpdate / updateWake: see said_update.go.
 	saidUpdate string
 	updateWake chan struct{}
@@ -225,6 +227,9 @@ func New(conf *pyjson.Object, token string, m contract.Machine, journal func(str
 		c.states[o.Name()] = ChosenState(c.choices, "outils", o.Name())
 		if s, ok := o.(contract.ReportsExhaustedPlan); ok {
 			s.OnPlanExhausted(c.ReportOutOfCredit)
+		}
+		if t, ok := o.(contract.ReportsTurns); ok {
+			t.OnTurn(func(r contract.TurnResult) { c.NoteTurn(o.Name(), r) })
 		}
 		if p, ok := o.(contract.GlobalMCPPolicy); ok {
 			p.WireAllowedGlobalMCPs(allowedGlobalMCPs)
