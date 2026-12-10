@@ -504,14 +504,14 @@ func TestLaunchAuthZGuards(t *testing.T) {
 	assertRefusal(t, err, 409, apiv3.CodeRepositoryNeedsApproval)
 
 	participant := domain.Actor{Kind: domain.ActorSession, UserID: 1, AgentID: 5, SessionID: 50, MachineName: "devbox"}
-	_, err = svc.LaunchSession(ctx, participant, LaunchSessionInput{ThreadID: 10, Machine: "devbox", Tool: "claude-code", Repo: "unapproved-repo"})
+	_, err = svc.LaunchSession(ctx, participant, LaunchSessionInput{ThreadID: 10, Machine: "devbox", Tool: "claude-code", Repo: "unapproved-repo", Because: "test"})
 	assertRefusal(t, err, 403, apiv3.CodeRepositoryNotApproved)
 
 	// Confirm repository -> participant session launch succeeds.
 	orchRepo.choices = []domain.InventoryChoice{
 		{MachineID: 10, Kind: "repository", Key: "/home/dev/unapproved-repo", State: "confirmed"},
 	}
-	if _, err := svc.LaunchSession(ctx, participant, LaunchSessionInput{ThreadID: 10, Machine: "devbox", Tool: "claude-code", Repo: "unapproved-repo"}); err != nil {
+	if _, err := svc.LaunchSession(ctx, participant, LaunchSessionInput{ThreadID: 10, Machine: "devbox", Tool: "claude-code", Repo: "unapproved-repo", Because: "test"}); err != nil {
 		t.Fatalf("LaunchSession after repo approval failed: %v", err)
 	}
 }

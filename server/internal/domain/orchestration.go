@@ -526,6 +526,48 @@ func CheckLevelWithoutExplicitChoice(level, tool, model string) *Refusal {
 	return nil
 }
 
+// BecauseMaxRunes bounds the sentence an agent gives with `--because`.
+const BecauseMaxRunes = 200
+
+// OneLine folds every run of white space into one space and cuts the text to max runes.
+func OneLine(text string, max int) string {
+	t := strings.Join(strings.Fields(text), " ")
+	if r := []rune(t); len(r) > max {
+		return strings.TrimSpace(string(r[:max]))
+	}
+	return t
+}
+
+// CheckSpawnChoice is the pre-flight of a spawn asked by an agent (a 409, nothing starts): it
+// must say the level it wants, or why it imposes a tool, a model or an effort. A human
+// launching from the interface, a liaison and any session Agora opens itself are never asked.
+// `--approved-by` (max level) answers the second question.
+func CheckSpawnChoice(actor Actor, liaison bool, level, tool, model, effort, because string, approvedBy int64) *Refusal {
+	if actor.Kind != ActorSession || liaison {
+		return nil
+	}
+	t := strings.TrimSpace(tool)
+	imposed := (t != "" && !strings.EqualFold(t, "auto")) || !IsToolOwnPick(model) || strings.TrimSpace(effort) != ""
+	if imposed {
+		if strings.TrimSpace(because) != "" || approvedBy > 0 {
+			return nil
+		}
+		return Conflict(
+			apiv3.CodeChoiceReasonRequired,
+			"You impose a tool, a model or an effort. Did your human explicitly ask for it? If not, give only a level: Agora chooses.",
+			"Run the spawn again with --because \"<one sentence, or the number of the message>\" if they asked, or drop --tool / --model / --effort and give --level <level>.",
+		)
+	}
+	if strings.TrimSpace(level) != "" {
+		return nil
+	}
+	return Conflict(
+		apiv3.CodeLevelRequired,
+		"No level given; by default it would be standard.",
+		"Run the spawn again with --level <level>, standard included: that is the confirmation. Levels — "+apiv3.LevelGuide+".",
+	)
+}
+
 // CheckIsolationSupported refuses a worktree isolation for a tool that cannot
 // honor it: only claude-code isolates a spawned session in a worktree, the
 // other tools would start on the project and write in it.

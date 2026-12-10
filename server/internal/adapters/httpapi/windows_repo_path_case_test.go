@@ -168,7 +168,7 @@ func TestWindowsRepoPathCaseInsensitiveLaunchPG17(t *testing.T) {
 		t.Fatalf("confirm tool status=%d body=%s", resp.StatusCode, string(raw))
 	}
 
-	launch := map[string]any{"machine": "alien", "tool": "claude-code", "repository": "alien-control", "role": "Agent Worker"}
+	launch := map[string]any{"machine": "alien", "tool": "claude-code", "repository": "alien-control", "role": "Agent Worker", "because": "test"}
 	resp, raw = rtJSON(t, srv, http.MethodPost, "/api/v3/sessions/launch", launch, agentHeaders)
 	if resp.StatusCode != http.StatusForbidden || !strings.Contains(string(raw), "repository_not_approved") {
 		t.Fatalf("before approval status=%d body=%s, want 403 repository_not_approved", resp.StatusCode, string(raw))

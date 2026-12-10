@@ -640,6 +640,7 @@ func TestMultiThreadDocumentsIntegration(t *testing.T) {
 	code, launchBody, raw := doJSON(http.MethodPost, "/api/v3/sessions/launch", map[string]any{
 		"machine":      "owner-host",
 		"tool":         "claude-code",
+		"because":      "test",
 		"role":         "reviewer",
 		"repo":         "agora",
 		"cwd":          "/tmp/agora",

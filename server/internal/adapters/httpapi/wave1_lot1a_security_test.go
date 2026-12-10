@@ -448,7 +448,7 @@ func TestWave1Lot1A_LaunchAuthZGuards(t *testing.T) {
 	assertHTTPCode(t, resp, raw, http.StatusConflict, apiv3.CodeRepositoryNeedsApproval)
 
 	resp, raw = rtJSON(t, h.srv, http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/sessions", personalTID), map[string]any{
-		"machine": "workstation", "tool": "claude-code", "repo": "locked-repo", "role": "sub",
+		"machine": "workstation", "tool": "claude-code", "repo": "locked-repo", "role": "sub", "because": "test",
 	}, h.sessionHeaders(memberCode))
 	assertHTTPCode(t, resp, raw, http.StatusForbidden, apiv3.CodeRepositoryNotApproved)
 
@@ -459,7 +459,7 @@ func TestWave1Lot1A_LaunchAuthZGuards(t *testing.T) {
 	assertHTTPCode(t, resp, raw, http.StatusOK, "")
 
 	resp, raw = rtJSON(t, h.srv, http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/sessions", personalTID), map[string]any{
-		"machine": "workstation", "tool": "claude-code", "repo": "locked-repo", "role": "sub",
+		"machine": "workstation", "tool": "claude-code", "repo": "locked-repo", "role": "sub", "because": "test",
 	}, h.sessionHeaders(memberCode))
 	assertHTTPCode(t, resp, raw, http.StatusCreated, "")
 	_ = memberSID

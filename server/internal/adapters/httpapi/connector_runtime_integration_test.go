@@ -694,6 +694,7 @@ func TestConnectorRuntimeAndCLIIntegration(t *testing.T) {
 		launchResp := client.mustJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/sessions", threadID), s1Headers, map[string]any{
 			"machine": "workstation",
 			"tool":    "gemini",
+			"because": "test",
 			"role":    "helper",
 		}, http.StatusCreated)
 		launchActionID := int64(launchResp["action"].(map[string]any)["id"].(float64))
@@ -723,6 +724,7 @@ func TestConnectorRuntimeAndCLIIntegration(t *testing.T) {
 			"machine": "workstation",
 			"tool":    "claude-code",
 			"model":   "claude-fable-5-2",
+			"because": "test",
 			"repo":    "agora",
 			"brief":   "top-tier model request",
 		})

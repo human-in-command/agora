@@ -433,6 +433,7 @@ func TestSpawnRefusalAndConnectorFailurePostVisibleMessagesInTargetAndOriginThre
 		Machine: "workstation",
 		Tool:    "codex",
 		Model:   "gpt-6-luna",
+		Because: "test",
 		Role:    "Helper",
 	})
 	if err == nil {

@@ -1205,6 +1205,7 @@ func (rt *Router) handleLaunchThreadSession(w http.ResponseWriter, r *http.Reque
 		DocReadOnly    bool    `json:"doc_readonly"`
 		ReadOnly       bool    `json:"readonly"`
 		ApprovedBy     int64   `json:"approved_by"`
+		Because        string  `json:"because"`
 	}
 	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
@@ -1229,6 +1230,7 @@ func (rt *Router) handleLaunchThreadSession(w http.ResponseWriter, r *http.Reque
 		DocIDs:         body.DocIDs,
 		DocReadOnly:    body.DocReadOnly || body.ReadOnly,
 		ApprovedBy:     body.ApprovedBy,
+		Because:        body.Because,
 	})
 	if err != nil {
 		rt.recordRepositoryApprovalRefusal(r.Context(), actor, body.Machine, body.Tool, reqRepo, reqCWD, err)
@@ -1264,6 +1266,7 @@ func (rt *Router) handleLaunchNewThreadSession(w http.ResponseWriter, r *http.Re
 		DocReadOnly    bool    `json:"doc_readonly"`
 		ReadOnly       bool    `json:"readonly"`
 		ApprovedBy     int64   `json:"approved_by"`
+		Because        string  `json:"because"`
 		NewThread      *struct {
 			Subject      string   `json:"subject"`
 			Goal         string   `json:"goal"`
@@ -1312,6 +1315,7 @@ func (rt *Router) handleLaunchNewThreadSession(w http.ResponseWriter, r *http.Re
 		DocIDs:         body.DocIDs,
 		DocReadOnly:    body.DocReadOnly || body.ReadOnly,
 		ApprovedBy:     body.ApprovedBy,
+		Because:        body.Because,
 	})
 	if err != nil {
 		rt.recordRepositoryApprovalRefusal(r.Context(), actor, body.Machine, body.Tool, reqRepo, reqCWD, err)

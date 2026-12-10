@@ -363,6 +363,10 @@ func (g *Operations) launch(a A, text *string) (Output, error) {
 	if a.b("approved_by") {
 		body.Set("approved_by", a.v("approved_by"))
 	}
+	// why an agent imposes its tool, model or effort: Agora shows it in the thread.
+	if a.b("because") {
+		body.Set("because", a.v("because"))
+	}
 	docIDs, err := parseDocIDList(a.v("doc"))
 	if err != nil {
 		return Output{}, err

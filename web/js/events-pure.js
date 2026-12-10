@@ -100,6 +100,16 @@ const sessionName = (s) => readableName(s);
  */
 const payload = (m) => (m && typeof m.event_data === 'object' && m.event_data) || {};
 
+/**
+ * What an agent said when it imposed the tool, model or effort of a session it launched
+ * (`because`, written by the server on the arrival line): ` : « … »`, or nothing. The text is
+ * the agent's own, never verified: it goes through `textContent` like the rest of the line.
+ */
+function becauseNote(d) {
+  const reason = d && typeof d.because === 'string' ? d.because.replace(/\s+/g, ' ').trim() : '';
+  return reason ? tp('ev.because_note', { raison: reason }) : '';
+}
+
 const invitationByLaunch = (m) =>
   m && m.event === 'invited' && payload(m).par === 'lancement';
 const withdrawalBySystem = (m) =>
@@ -238,7 +248,7 @@ function groupRendering(members) {
     const launchedBy = launch ? tp('ev.launched_by', { qui: readableName(payload(launch).qui) }) : '';
     const who = sessionName(payload(invitationData).invite);
     return { famille: 'arrivee', ton: 'live', qui: who,
-      texte: tp('ev.joined_thread', { qui: who }) + launchedBy };
+      texte: tp('ev.joined_thread', { qui: who }) + launchedBy + becauseNote(payload(invitationData)) };
   }
   // The end of a session: "X terminée par Y et sortie du fil".
   const endDone = members.find((m) => m.event === 'end_done');
@@ -399,7 +409,11 @@ function groupRendering(members) {
     }
     case 'joined': {
       const who = readableName(d.qui);
-      return { famille: 'arrivee', ton: 'live', qui: who, texte: tp('ev.joined_thread', { qui: who }) };
+      // A launched session whose launcher imposed a choice: by whom, and why.
+      const note = d.by === 'launch' ? becauseNote(d) : '';
+      const launcher = note && d.who ? tp('ev.launched_by', { qui: readableName(d.who) }) : '';
+      return { famille: 'arrivee', ton: 'live', qui: who,
+        texte: tp('ev.joined_thread', { qui: who }) + launcher + note };
     }
     case 'removed': {
       const who = readableName(d.retire);

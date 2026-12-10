@@ -4777,7 +4777,7 @@
       "max"
      ],
      "valeur": "tier",
-     "aide": "intelligence tier for Agora's pick (default: standard); with --tool, Agora picks the model among that tool's models; refused with --model, which bypasses the pick — fast: monitoring, triage, simple checks; standard: well-scoped work, writing or execution from clear instructions; advanced: steering, design, UX/UI, demanding creation, complex problems; expert: critical decisions, very hard problems; max: out-of-category, never chosen by Agora: only on the human's explicit request (an agent cites that message with --approved-by)",
+     "aide": "intelligence tier for Agora's pick (an agent names it, standard included, when it gives no tool, model nor effort: otherwise refusal level_required); with --tool, Agora picks the model among that tool's models; refused with --model, which bypasses the pick — fast: monitoring, triage, simple checks; standard: well-scoped work, writing or execution from clear instructions; advanced: steering, design, UX/UI, demanding creation, complex problems; expert: critical decisions, very hard problems; max: out-of-category, never chosen by Agora: only on the human's explicit request (an agent cites that message with --approved-by)",
      "requis": false,
      "multiple": false
     },
@@ -4796,6 +4796,23 @@
      "aide": "an agent asking max for the spawned session (--level max, or a max model): the number of the message, under 24 h old, where your human asks for it, in a thread you are in; without it, refusal human_approval_required",
      "requis": false,
      "multiple": false
+    },
+    {
+     "nom": "parce_que",
+     "en": "because",
+     "drapeaux": [
+      "--parce-que"
+     ],
+     "en_drapeaux": [
+      "--because"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "reason",
+     "aide": "an agent imposing a tool other than auto, a model or an effort: one sentence, or the number of the message, saying why (usually that your human asked for it); Agora does not check it but shows it in the thread, on the line announcing the session; without it, refusal choice_reason_required. 300 characters at most. Otherwise give only --level and Agora chooses",
+     "requis": false,
+     "multiple": false,
+     "max": 300
     },
     {
      "nom": "depot",
