@@ -136,6 +136,24 @@ test('l’envoi qui échoue (409 ou autre) ne touche pas au brouillon ; celui qu
   assert.equal(T.sendClears('à reprendre', 'à reprendre, et la marge'), false);
 });
 
+test('a remark just sent does not come back as a draft when its input leaves the page', () => {
+  const b = T.drafts(stockage());
+  const ta = Object.assign(new EventTarget(), { value: b.lire(72) });
+  const type = (v) => { ta.value = v; ta.dispatchEvent(new Event('input')); };
+  T.followDraft(ta, (text) => b.garder(72, text));
+  type('à reprendre');
+  assert.equal(b.lire(72), 'à reprendre');
+  // sent: the draft is erased, then the rendering removes the focused input, and the
+  // browser fires `change` with the text already kept
+  b.garder(72, '');
+  ta.dispatchEvent(new Event('change'));
+  assert.equal(b.lire(72), '');
+  // a text only `change` tells about (autofill) is still kept
+  ta.value = 'la suite';
+  ta.dispatchEvent(new Event('change'));
+  assert.equal(b.lire(72), 'la suite');
+});
+
 /* -- Continued (defects found by the end-to-end test). */
 
 test('409 : le bloc du refus garde les remarques connues s’il n’en porte pas', () => {

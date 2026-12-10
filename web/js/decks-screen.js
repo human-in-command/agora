@@ -115,7 +115,7 @@ import { ACK_MS, afterForSection, filterBanner, summary, currentBlock, readBlock
   fileDepositPath, movePath, remarkListPath, remarkPath, sectionsPath, documentChoices, blockChoices, asksDecision, statusClass, attachmentKey,
   deckRoundTabs,
   remarkAuthor, textKey, accounts, conflict, sectionContent, moveBody, headerBody, depositMove, SECTION_DESCRIPTION_MAX, targetsList,
-  sendClears, isHeader, isCard, isContent, panelContents, withPanels, isSection, isLiveSection, isTouch, filtersOf, usefulFilters, stackBottom, doneForm, focusAfterDecision, mergeConflict,
+  sendClears, followDraft, isHeader, isCard, isContent, panelContents, withPanels, isSection, isLiveSection, isTouch, filtersOf, usefulFilters, stackBottom, doneForm, focusAfterDecision, mergeConflict,
   keptBeforeFilter, swiped, readingGroups, filterId, documentImages, CAPTION_MAX, addLabel, summaryLabel, accountLabel,
   positionLabel, chipLabel, remarksLabel, statusLabel, onBlockLabel, readingLine, readingMeta, progression, leaveQuestion,
   choiceShortcut, fileable, rows as rowList, laidOutRows, imageRank, refusalBeforeDeposit, depositRefusal, filingRefusal, remarkList, replaceBlock, mergeBlockUpdate, mergeBlockRemark, keptRenders,
@@ -2516,10 +2516,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
       const ta = h('textarea', { class: 'trv-inline-ta', rows: '2', placeholder: tp('te.inline_ph', { id: b.id }),
         dataset: { bloc: String(b.id), f: `mta${b.id}` } });
       ta.value = brs.lire(b.id);
-      ta._lastVal = ta.value;
-      const syncModalTa = () => { ta._lastVal = ta.value; brs.garder(b.id, ta.value); };
-      ta.addEventListener('input', syncModalTa);
-      ta.addEventListener('change', syncModalTa);
+      followDraft(ta, (text) => brs.garder(b.id, text));
       const err = h('div', { class: 'cmp-stat', role: 'alert' });
       const ok = h('button', { class: 'btn small primary', type: 'button', text: tp('te.note_on_n', { id: b.id }) });
       ok.addEventListener('click', async () => {
@@ -3332,10 +3329,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
       'aria-label': tp('te.inline_aria', { id: b.id }),
       dataset: { bloc: String(b.id), f: `ta${b.id}` } });
     ta.value = brs.lire(b.id);
-    ta._lastVal = ta.value;
-    const syncInlineTa = () => { ta._lastVal = ta.value; brs.garder(b.id, ta.value); };
-    ta.addEventListener('input', syncInlineTa);
-    ta.addEventListener('change', syncInlineTa);
+    followDraft(ta, (text) => brs.garder(b.id, text));
     const err = h('div', { class: 'cmp-stat', role: 'alert' });
     const close = h('button', { class: 'btn small', type: 'button', text: tp('common.close') });
     const ok = h('button', { class: 'btn small primary', type: 'button', text: tp('te.note_on_n', { id: b.id }) });
@@ -3762,17 +3756,13 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
       placeholder: onBlock ? tp('te.rem_block_ph', { id: b.id }) : tp('te.rem_doc_ph', { ce: words().ce }),
       'aria-label': onBlock ? tp('te.rem_block_aria', { id: b.id }) : tp('te.rem_doc_aria', { le: words().le }) });
     ta.value = onBlock ? brs.lire(b.id) : brs.lireDocument(docId);
-    ta._lastVal = ta.value;
-    const syncCompTa = () => {
-      ta._lastVal = ta.value;
+    followDraft(ta, (text) => {
       if (onBlock) {
         const before = brs.a(b.id);
-        brs.garder(b.id, ta.value);
+        brs.garder(b.id, text);
         if (before !== brs.a(b.id)) draw();
-      } else brs.garderDocument(docId, ta.value);
-    };
-    ta.addEventListener('input', syncCompTa);
-    ta.addEventListener('change', syncCompTa);
+      } else brs.garderDocument(docId, text);
+    });
     const warning = lengthWarning(ta);
     const error = h('div', { class: 'cmp-stat', role: 'alert' });
     const hint = h('span', { class: 'faint', text: tp('te.quiet_zero') });

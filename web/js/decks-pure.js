@@ -928,6 +928,23 @@ export function sendClears(sent, draft) {
   return String(draft || '').trim() === String(sent || '').trim();
 }
 
+/**
+ * Keeps as a draft what is typed in `ta`: `keep(text)`, only when the text differs from the
+ * last one kept. A rendering that removes the focused input makes the browser fire `change`
+ * with a text already kept: keeping it again would bring back the draft of a remark just
+ * sent.
+ */
+export function followDraft(ta, keep) {
+  ta._lastVal = ta.value;
+  const sync = () => {
+    if (ta.value === ta._lastVal) return;
+    ta._lastVal = ta.value;
+    keep(ta.value);
+  };
+  ta.addEventListener('input', sync);
+  ta.addEventListener('change', sync);
+}
+
 
 /* -- Continuation (defects found by the end-to-end test). */
 
