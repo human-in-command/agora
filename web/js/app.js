@@ -158,6 +158,7 @@ import { $, $$, api, call, clear, inResumption, h, navigate, reopenApi } from '.
 import { appEl, busy, current, docRef, isPlatformAdmin, POLL_MS, registerLockHandler, setBadge,
   setCurrent, setCurrentUser, setDocRef, setPlatformAdmin, setThreadId, threadId } from './state.js';
 import { registerPoll, unregisterPoll } from './poll.js';
+import { viewNeedsFastBeat } from './poll-pure.js';
 import { startSse, stopSse } from './sse.js';
 import { createGuard, pollZone, set, POLL_DELAY_MS } from './core-pure.js';
 import { startUp } from './startup-pure.js';
@@ -926,20 +927,32 @@ function startPolling() {
   stopPolling();
   // During an Agora restart, reruns stay quiet: the view keeps its content, "agora:reprise"
   // rereads it on return.
-  registerPoll('views', () => {
-    refreshBadge();
-    if (current !== 'documents') refreshBadgeDocuments(); // the view sets it at each read
+  const beatView = () => {
     if (current === 'pourtoi') return; // its own cadence is 5 s (below)
     const el = $('#view-' + current);
     const zone = pollZone(current);
     if (busy(zone ? $(zone, el) || el : el)) return;
     viewsGuard.passer(() => load(current, false, POLL_DELAY));
+  };
+  registerPoll('views', () => {
+    refreshBadge();
+    if (current !== 'documents') refreshBadgeDocuments(); // the view sets it at each read
+    beatView();
   }, {
     intervalMs: POLL_MS,
     sse: 'slow',
     respectHidden: true,
     respectResuming: true,
     when: () => !appEl.hidden,
+  });
+  // Machines: no SSE event carries a machine's state, so while the screen is shown it keeps
+  // the 20 s beat instead of the slowed one.
+  registerPoll('views-fast', beatView, {
+    intervalMs: POLL_MS,
+    sse: 'keep',
+    respectHidden: true,
+    respectResuming: true,
+    when: () => !appEl.hidden && viewNeedsFastBeat(current),
   });
   // "For You": its own cadence, queried even from another tab of the interface (badge, title
   // and notifications live everywhere), but only when the browser tab is visible. Both reads

@@ -13,6 +13,16 @@
 export const DEFAULT_SSE_FACTOR = 6;
 
 /**
+ * Views whose state reaches the page by no SSE event (a machine coming back): they keep the
+ * base beat even while the event stream is connected, instead of the slowed safety net.
+ */
+export const FAST_BEAT_VIEWS = ['postes'];
+
+export function viewNeedsFastBeat(view) {
+  return FAST_BEAT_VIEWS.includes(view);
+}
+
+/**
  * Computes the effective interval (in ms) for a poller entry, or `null` when paused.
  * - `sseConnected === false`: always returns `entry.intervalMs`.
  * - `sseConnected === true`:
