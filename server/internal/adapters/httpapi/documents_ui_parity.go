@@ -604,6 +604,7 @@ func (rt *Router) loadDeckAttachedThreadsBulk(ctx context.Context, userID int64,
 func (rt *Router) loadDeckToReviewCounts(ctx context.Context, deckIDs []int64) (map[int64]int, error) {
 	// `content` is only read to recognise a heading of a block that predates per-panel
 	// choices: a long or plain text is not carried over.
+	// Two NOT EXISTS rather than one with an OR, which would rule out the indexes.
 	rows, err := rt.deps.DB.Query(ctx, `
 		SELECT b.deck_id, b.type, b.status, b.choices, d.nature, d.choice,
 		       CASE
@@ -620,8 +621,13 @@ func (rt *Router) loadDeckToReviewCounts(ctx context.Context, deckIDs []int64) (
 		  AND NOT EXISTS (
 		    SELECT 1 FROM block_remarks r
 		    JOIN agents a ON a.id = r.by_agent
-		    WHERE a.agent_type = 'human'
-		      AND (r.block_id = b.id OR r.block_id IN (SELECT c.id FROM blocks c WHERE c.panel_id = b.id))
+		    WHERE a.agent_type = 'human' AND r.block_id = b.id
+		  )
+		  AND NOT EXISTS (
+		    SELECT 1 FROM blocks c
+		    JOIN block_remarks r ON r.block_id = c.id
+		    JOIN agents a ON a.id = r.by_agent
+		    WHERE a.agent_type = 'human' AND c.panel_id = b.id
 		  )
 	`, deckIDs)
 	if err != nil {
