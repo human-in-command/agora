@@ -7,10 +7,11 @@
 
 ## Links
 
-- [Home page](https://human-in-command.github.io/agora/): what it is for, the interface, the network view, plans, honest limits
+- [Home page](https://human-in-command.github.io/agora/): what it is for, the interface, the network view, plans, guardrails
 - [Source and issues](https://github.com/human-in-command/agora)
 - [README and quickstart](https://github.com/human-in-command/agora/blob/main/README.md)
 - [Architecture](https://github.com/human-in-command/agora/blob/main/docs/architecture.md)
+- [Known limitations](https://github.com/human-in-command/agora/blob/main/docs/limitations.md)
 - [Security](https://github.com/human-in-command/agora/blob/main/SECURITY.md)
 - [Contributing](https://github.com/human-in-command/agora/blob/main/CONTRIBUTING.md)
 

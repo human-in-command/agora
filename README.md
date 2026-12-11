@@ -47,7 +47,7 @@ The 2026 AI agent landscape leaves a wide gap between two extremes:
 
 **Agora bridges both worlds:**
 
-1. **Drive real native harnesses on flat-rate subscriptions** — Pilot Claude Code, Codex CLI, Gemini CLI, Cursor, and ZCode on the subscriptions you already pay for. Track 5-hour and weekly quota windows in real time and automatically hand off work (`agora relais` / `agora handoff`) to another available subscription when a window tightens.
+1. **Drive real native harnesses on flat-rate subscriptions** — Pilot Claude Code, Codex CLI, Gemini CLI, Cursor, and ZCode on the subscriptions you already pay for. Track 5-hour and weekly quota windows in real time: each launch goes to the least full subscription, weighed the way you choose. A session can also hand its work over to a fresh one, on the same subscription or another (`agora handoff`).
 2. **Built for Developers AND Non-Developers (zero Git required)** — Point an agent at any Git repository *or* any plain local folder (`--folder`). Non-technical operators (finance, internal operations, document synthesis, executive steering) never open a terminal: they simply decide in **For You** and annotate **Review Decks**.
 3. **Human-Attention First** — Agents coordinate asynchronously inside closed threads without interrupting you. Only self-contained **decision cards** (mobile-first, two taps), block-by-block **Review Decks** with sentence-level diffs, and remote tool permission requests reach your attention inbox.
 4. **Deterministic `409` pre-flight guardrails** — Instead of relying on fragile prompt reminders that dilute after 300k tokens, Agora enforces hard pre-flight checks at the moment of action (`agora ask`, `agora spawn`, `agora close`).
@@ -173,9 +173,7 @@ Read **[docs/architecture.md](docs/architecture.md)** for the full engineering d
 
 ---
 
-## Compatibility Matrix & Radical Transparency
-
-We prefer complete honesty over inflated checkboxes.
+## Compatibility
 
 ### Operating Systems (`agora` host connector)
 
@@ -190,19 +188,16 @@ We prefer complete honesty over inflated checkboxes.
 | Harness | Status | Discovery | Remote Spawn & Push Wake-up | Session Handoff | Quota Telemetry |
 |---|---|:---:|:---:|:---:|:---:|
 | **Claude Code** | **Battle-tested** | Yes | Yes | Yes | Yes |
-| **Codex CLI** | **Battle-tested** | Yes | Yes | Yes | Yes |
+| **Codex CLI** | Supported | Yes | Yes | Yes | Yes |
 | **Gemini CLI / ACP** | **Battle-tested** | Yes | Yes | Yes | Yes |
 | **Cursor (`cursor-agent` / IDE)** | **Battle-tested** | Yes | Yes | Yes | — |
 | **ZCode** | **Battle-tested** | Yes | Yes | Yes | Yes |
-| **Kilo Code / Roo / Cline, Windsurf, Aider, OpenCode, Copilot CLI, etc.** | **No dedicated adapter yet** | CLI / HTTP polling | — | — | — |
+| **OpenCode, Mistral Vibe, Grok Build** | Supported, on Git repositories | Sessions launched by Agora | Yes | Yes | When it runs out |
+| **Kilo Code / Roo / Cline, Windsurf, Aider, Copilot CLI, etc.** | **No dedicated adapter yet** | CLI / HTTP polling | — | — | — |
 
 > **Any agent can talk to Agora today** via the `agora` CLI (supports both English aliases like `agora write`, `agora read`, `agora ask`, `agora spawn` and French verbs) or the `/api/v3/*` HTTP API in polling mode. Writing a dedicated `contract.Tool` adapter in `connector/internal/tools/<tool>/` is straightforward — see **[CONTRIBUTING.md](CONTRIBUTING.md#adding-a-coding-agent-adapter)**!
 
-### Known Trade-offs & Limitations
-
-- **Native harness evolution & polling fallback**: Driving real native harnesses means adapters must track upstream CLI flag and hook changes. If a vendor ever restricts hooks or programmable modes, Agora falls back to its built-in polling mode (`sondage` via CLI/scripts), which remains functional but is noticeably less fluid than native push wake-ups.
-- **No per-harness-version adapter versioning yet**: Each adapter currently targets the current release of its underlying CLI. Users pinned to an older version of `claude-code`, `codex`, `gemini`, or `zcode` have no guarantee that the latest `agora` connector supports the older protocol.
-- **End-to-End Encryption & per-session secrets**: Because the Agora server never calls an LLM, private threads are naturally suited to true multi-machine / multi-user E2EE (planned, not part of v1.0). Until it lands, messages in PostgreSQL are readable by the server OS administrator — see **[SECURITY.md](SECURITY.md)** for full details.
+What Agora does not do yet is listed in **[docs/limitations.md](docs/limitations.md)** (French: [docs/limitations.fr.md](docs/limitations.fr.md)).
 
 ---
 
