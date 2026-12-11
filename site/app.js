@@ -1,12 +1,9 @@
-// Language, reveals, and the two drawn sections. No dependency.
+// Language, reveals, motion. No dependency.
 const root=document.documentElement;root.classList.add('js');
 const $=i=>document.getElementById(i),PQ=new URLSearchParams(location.search);
 const nodes=[...document.querySelectorAll('[data-fr]')],alts=[...document.querySelectorAll('[data-alt-fr]')];alts.forEach(i=>i.dataset.altEn=i.alt);nodes.forEach(n=>n.dataset.en=n.innerHTML);
 const L={
  title:['Agora — where your AIs become a team','Agora — là où vos IA deviennent une équipe'],
- q:['“Set up a team for the quarter close: a finance lead, a bookkeeper, an auditor. And invite our accountant.”','«&nbsp;Monte-moi une équipe pour la clôture&nbsp;: un directeur financier, un comptable, un contrôleur. Et invite notre expert-comptable.&nbsp;»'],
- roles:[[['Finance Lead','sums up for you'],['Bookkeeper','matches the accounts'],['Auditor','checks every line'],['Your accountant','comes in through a link']],[['Directeur financier','résume pour vous'],['Comptable','rapproche les comptes'],['Contrôleur','vérifie chaque ligne'],['Votre expert-comptable','entre par un lien']]],
- weeks:[['Day 1','Week 4','Week 8','Week 12'],['Jour 1','Semaine 4','Semaine 8','Semaine 12']],
  mach:[['You','Your Agora',['At the office','bookkeeper, auditor'],['The laptop','illustrator, copy editor'],['A server','project lead, night watch']],['Vous','Votre Agora',['Au bureau','comptable, contrôleur'],['Le portable','illustrateur, correcteur'],['Un serveur','chef de projet, veilleur']]],
  caps:[['Each disc is a project, each column an agent: the taller it is, the more of its context is used. You are the gold point.','Your teammates arrive, each with their own agents. You see those they brought into a thread you share.','Each team keeps its own space. You see what is shared with you, and other people’s machines stay private.'],['Chaque disque est un projet, chaque colonne un agent : plus elle est haute, plus son contexte est rempli. Le point d’or, c’est vous.','Vos collègues arrivent, chacun avec ses agents. Vous voyez ceux qu’ils ont mis dans un fil commun avec vous.','Chaque équipe garde son espace. Vous voyez ce qui est partagé avec vous ; les machines des autres restent privées.']],
  th:['With thanks to','Avec l’aide de'],ho:['From the same house','De la même maison']};
@@ -14,17 +11,10 @@ const L={
 const THANKS=[['The memory: every thread, every decision','La mémoire : chaque fil, chaque décision','PostgreSQL','https://www.postgresql.org/'],['The server and the connector','Le serveur et le connecteur','Go','https://go.dev/'],['Your files, kept at home','Vos fichiers, rangés chez vous','MinIO','https://github.com/minio/minio'],['The depth of the Network view','Le relief de la vue Réseau','Three.js','https://threejs.org/'],['The links between agents, in space','Les liens entre agents, dans l’espace','3D Force Graph','https://github.com/vasturiano/3d-force-graph'],['PDFs, opened in place','Les PDF, ouverts sur place','PDF.js','https://mozilla.github.io/pdf.js/'],['The diagrams agents draw','Les schémas que dessinent les agents','Mermaid','https://mermaid.js.org/'],['Formulas, crisp','Les formules, nettes','KaTeX','https://katex.org/'],['The letter of the large titles','La lettre des grands titres','Fraunces','https://github.com/undercasetype/Fraunces'],['An open-source agent Agora can launch','Un agent libre, qu’Agora sait lancer','OpenCode','https://opencode.ai/']];
 const HOUSE=[['Your AI assistant writes; nothing leaves without your approval','Votre assistant IA écrit ; rien ne part sans votre visa','Visum','https://human-in-command.github.io/visum/'],['AIs that cooperate, people who decide','Des IA qui coopèrent, des humains qui décident','Human in Command','https://human-in-command.github.io/']];
 let lang=0,tab=0;const NS='http://www.w3.org/2000/svg';
-function team(){const st=$('stage'),W=st.clientWidth,ph=innerWidth<=900,f=lang;st.innerHTML='';const q=document.createElement('div');q.className='q';q.innerHTML=`<img src=assets/gold.webp alt="">${L.q[f]}`;st.append(q);const top0=ph?q.offsetHeight+30:0,H=st.clientHeight;
- const mk=c=>{const s=document.createElementNS(NS,'svg');s.setAttribute('class',c);s.setAttribute('viewBox',`0 0 ${W} ${H}`);st.append(s);return s},cn=mk('cn'),g=mk('tl'),el=(n,a,to=g)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);to.append(e);return e},dv=(c,x,y,h)=>{const e=document.createElement('div');e.className=c;e.style.left=x+'px';e.style.top=y+'px';e.innerHTML=h;st.append(e)};
- g.innerHTML='<defs><linearGradient id=pl><stop offset=0 stop-color="#2b2940"/><stop offset=.35 stop-color="#5f58dc"/><stop offset=.75 stop-color="#aaa4ff"/><stop offset=1 stop-color="#eeecff"/></linearGradient><linearGradient id=au x1=0 y1=0 x2=1 y2=1><stop offset=0 stop-color="#fff4d8"/><stop offset=.3 stop-color="#d4a95c"/><stop offset=.55 stop-color="#7c5522"/><stop offset=.8 stop-color="#e3c080"/><stop offset=1 stop-color="#8a6229"/></linearGradient></defs>';
- const x0=ph?0:W*.435,x1=W,yt=top0+(ph?34:40),ro=(H-yt)/4,hh=ph?28:Math.min(60,ro*.5),o=ph?10:0,X=v=>x0+v*(x1-x0),Y=i=>yt+ro*(i+.5),nx=W*.268;st.style.setProperty('--x0',x0+'px');
- L.weeks[f].forEach((t,i)=>dv('t',X([0,.33,.66,1][i])+(i==0?22:i==3?-40:0),yt-(ph?32:34),t));
- [[.36,.71,1],[.22,.47,.77,1],[.29,.58,.86,1]].forEach((c,i)=>{let p=0;c.forEach(v=>{el('rect',{x:X(p)+2,y:Y(i)-hh/2+o,width:X(v)-X(p)-4,height:hh,rx:hh/2,fill:'url(#pl)'});p=v})});
- L.roles[f].forEach(([b,s],i)=>dv('r',ph?0:nx,Y(i)-(ph?16:0),`<b>${b}</b><small>${s}</small>`));
- if(!ph)for(let i=0;i<4;i++)el('path',{d:`M${W*.212} ${Y(1.4)} C${W*.243} ${Y(1.4)} ${W*.228} ${Y(i)} ${nx-16} ${Y(i)}`,fill:'none',stroke:i==3?'#c99c50':'#f3f0e9','stroke-width':1.4,opacity:i==3?1:.6,pathLength:1},cn);
- [[0,1,.08],[0,1,.40],[0,1,.60],[0,1,.83],[1,2,.16],[1,2,.41],[1,2,.69],[1,2,.93]].filter(a=>!ph||a[2]>.5).forEach(([a,b,v])=>{const x=X(v),ya=Y(a)+hh/2+o,yb=Y(b)-hh/2+o;el('path',{d:`M${x} ${ya} C${x+14} ${ya+12} ${x+14} ${yb-12} ${x} ${yb}`,fill:'none',stroke:'#f3f0e9','stroke-width':1.5});for(const y of[ya,yb])el('circle',{cx:x,cy:y,r:ph?2.4:4,fill:'#f3f0e9'})});
- const yg=Y(3)+o,xa=X(.645);el('rect',{x:X(.5),y:yg-hh/2,width:X(.84)-X(.5),height:hh,rx:hh/2,fill:'none',stroke:'url(#au)','stroke-width':2.5});const d=hh-(ph?6:10);el('image',{href:'assets/gold.webp',x:X(.5)+hh/2-d/2,y:yg-d/2,width:d,height:d});const ya=Y(2)+hh/2+o;el('path',{d:`M${xa} ${ya} C${xa+14} ${ya+12} ${xa+14} ${yg-hh/2-12} ${xa} ${yg-hh/2}`,fill:'none',stroke:'url(#au)','stroke-width':2});el('circle',{cx:xa,cy:ya,r:ph?2.4:4,fill:'#d4a95c'});
- const n=document.createElement('div');n.className='now';st.append(n)}
+// Three short passages of the film; they play only while on screen.
+const clips=[...document.querySelectorAll('[data-clip]')];
+function clip(v){const f=`assets/film/${v.dataset.clip}-${lang?'fr':'en'}${v.dataset.on&&!frozen?'-move':''}.webp`;if(v.getAttribute('src')!==f)v.src=f}
+const seeClips=new IntersectionObserver(es=>es.forEach(e=>{const v=e.target;if(e.isIntersecting)v.dataset.on=1;else delete v.dataset.on;clip(v)}),{threshold:.2});
 // Where the cables run in the rendered picture, in its own 1920 × 1080 pixels.
 const PTS={"pb":[960,353],"mon":[412,1009],"lap":[960,1056],"srv":[1441,1028],"wires":[[[264,601],[262,404],[384,339],[750,339]],[[525,598],[525,476],[580,435],[766,435]],[[1453,733],[1454,510],[1379,435],[1154,435]],[[1513,724],[1514,437],[1433,340],[1170,339]],[[877,798],[877,602],[875,538],[873,539]],[[1043,798],[1043,602],[1045,538],[1047,539]]]};
 function machines(){const st=$('st'),p=PTS,ph=innerWidth<=900,m=L.mach[lang];[...st.children].slice(1).forEach(e=>e.remove());const add=(x,y,h,c='')=>{const e=document.createElement('div');e.className='l '+c;e.style.left=x/19.2+'%';e.style.top=y/10.8+'%';e.innerHTML=h;st.append(e)};
@@ -33,14 +23,14 @@ function machines(){const st=$('st'),p=PTS,ph=innerWidth<=900,m=L.mach[lang];[..
 function net(){[...$('net').children].forEach((e,i)=>e.classList.toggle('on',i===tab));[...$('tabs').children].forEach((e,i)=>e.classList.toggle('on',i===tab));$('cp').textContent=L.caps[lang][tab]}
 [...$('tabs').children].forEach((e,i)=>e.onclick=()=>{tab=i;net()});
 function setLang(l){lang=l;document.documentElement.lang=l?'fr':'en';document.title=L.title[l];nodes.forEach(n=>n.innerHTML=l?n.dataset.fr:n.dataset.en);document.querySelectorAll('[data-img]').forEach(i=>i.src=`assets/img/${i.dataset.img}-${l?'fr':'en'}.jpg`);document.querySelectorAll('[data-webp]').forEach(i=>i.src=`assets/${i.dataset.webp}-${l?'fr':'en'}.webp`);alts.forEach(i=>i.alt=l?i.dataset.altFr:i.dataset.altEn);still();$('lang').textContent=l?'EN':'FR';
- const row=r=>`<i>${r[l]}</i><a href="${r[3]}">${r[2]}</a>`;$('cr').innerHTML=`<div class=ti>${L.th[l]}</div>${THANKS.map(row).join('')}<div class=sep></div><div class=ti>${L.ho[l]}</div>${HOUSE.map(row).join('')}`;team();machines();net();label();dispatchEvent(new CustomEvent('lang',{detail:l}))}
+ const row=r=>`<i>${r[l]}</i><a href="${r[3]}">${r[2]}</a>`;$('cr').innerHTML=`<div class=ti>${L.th[l]}</div>${THANKS.map(row).join('')}<div class=sep></div><div class=ti>${L.ho[l]}</div>${HOUSE.map(row).join('')}`;clips.forEach(clip);machines();net();label();dispatchEvent(new CustomEvent('lang',{detail:l}))}
 // Motion. The opening scene is 3D and loads on demand; small machines, data savers and people who
 // prefer calm get a still picture instead, and the same button brings the motion back or stops it.
 let scene=null,frozen=false;
 function weak(){if(matchMedia('(prefers-reduced-motion:reduce)').matches||navigator.connection?.saveData||navigator.deviceMemory<4||navigator.hardwareConcurrency<=2)return true;const g=document.createElement('canvas').getContext('webgl2');if(!g)return true;const x=g.getExtension('WEBGL_debug_renderer_info'),n=String(g.getParameter(x?x.UNMASKED_RENDERER_WEBGL:g.RENDERER));g.getExtension('WEBGL_lose_context')?.loseContext();return/swiftshader|llvmpipe|software|basic render/i.test(n)}
 function still(){const i=$('still');if(!i||!root.classList.contains('still'))return;i.src=`assets/hero-${lang?'fr':'en'}${innerWidth<=560?'-phone':innerWidth<=900?'-tablet':''}.webp`}
-function freeze(asPicture){frozen=true;scene?.hold();root.classList.add('pause');if(asPicture){root.classList.add('still');still()}document.querySelectorAll('#st svg').forEach(s=>s.pauseAnimations());label()}
-async function play(byHand){frozen=false;root.classList.remove('pause','still');document.querySelectorAll('#st svg').forEach(s=>s.unpauseAnimations());label();try{scene??=await import('./scene.js');frozen?scene.hold():scene.play(byHand)}catch{freeze(true)}}
+function freeze(asPicture){frozen=true;scene?.hold();root.classList.add('pause');if(asPicture){root.classList.add('still');$('hero').classList.remove('city','fin');still()}document.querySelectorAll('#st svg').forEach(s=>s.pauseAnimations());clips.forEach(clip);label()}
+async function play(byHand){frozen=false;root.classList.remove('pause','still');document.querySelectorAll('#st svg').forEach(s=>s.unpauseAnimations());clips.forEach(clip);label();try{scene??=await import('./scene.js');frozen?scene.hold():scene.play(byHand)}catch{freeze(true)}}
 function label(){const b=$('mv');b.setAttribute('aria-label',[['Pause the animation','Play the animation'],['Mettre l’animation en pause','Lancer l’animation']][lang][+frozen]);b.title=b.getAttribute('aria-label')}
 $('mv').onclick=()=>frozen?play(true):freeze(false);
 addEventListener('slow',()=>freeze(true));
@@ -48,9 +38,9 @@ let saved=null;try{saved=localStorage.getItem('agora.site.lang')}catch{}
 const first=PQ.get('lang')||saved||(navigator.language.startsWith('fr')?'fr':'en');
 $('lang').onclick=()=>{const l=lang?0:1;try{localStorage.setItem('agora.site.lang',l?'fr':'en')}catch{}setLang(l)};
 if(PQ.has('still')||(!PQ.has('3d')&&!PQ.has('t')&&weak()))root.classList.add('still','pause'),frozen=true;
-setLang(first==='fr'?1:0);if(!frozen)play();document.fonts.ready.then(team);let rt;addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(()=>{team();machines();still()},150)});
-const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('seen','go');if(e.target.id!=='cols')io.unobserve(e.target)}}),{threshold:.14});document.querySelectorAll('.rv,#stage,#cols').forEach(e=>io.observe(e));
-if(PQ.has('all'))document.querySelectorAll('.rv,#stage,#cols').forEach(e=>e.classList.add('seen','go'));
+setLang(first==='fr'?1:0);if(!frozen)play();clips.forEach(v=>seeClips.observe(v));let rt;addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(()=>{machines();still()},150)});
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('seen','go');if(e.target.id!=='cols')io.unobserve(e.target)}}),{threshold:.14});document.querySelectorAll('.rv,#cols').forEach(e=>io.observe(e));
+if(PQ.has('all'))document.querySelectorAll('.rv,#cols').forEach(e=>e.classList.add('seen','go'));
 // The new session lands on the least full plan.
 const mo=$('least');setInterval(()=>{const b=mo.querySelector('.ball'),a=b.getAnimations()[0];if(a){const t=a.currentTime%5200;mo.classList.toggle('f',t>1150&&t<4900)}},120);
 addEventListener('scroll',()=>$('top').classList.toggle('on',scrollY>40),{passive:true});
