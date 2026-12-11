@@ -325,6 +325,57 @@ func TestResumePendingStaysWakeable(t *testing.T) {
 	}
 }
 
+// TestExcludedToolSessionsComeBack: excluding a tool stops serving its open sessions
+// without detaching them; allowing it again serves them, a restart in between included.
+func TestExcludedToolSessionsComeBack(t *testing.T) {
+	var calls []string
+	call := v3fake.TimedCall(t, func(m, ch string, _ any, _ time.Duration, _ int64) (any, error) {
+		calls = append(calls, m+" "+ch)
+		return pyjson.New(), nil
+	})
+	file := filepath.Join(t.TempDir(), "state.json")
+	excluded := false
+	start := func() *Deliverer {
+		l := NewDeliverer(call, []contract.Tool{&fakeTool{name: "zcode", multi: true}}, fakeMachine{parents: map[int]int{999: 4242}})
+		l.File = file
+		l.ToolState = func(string) string {
+			if excluded {
+				return "exclu"
+			}
+			return "confirme"
+		}
+		return l
+	}
+	l := start()
+	if _, err := l.serve(contract.Signal{Tool: "zcode", SessionID: 80, WithSessionID: true, Key: "sess_a", PID: 4242, WithPID: true}, 999, true, false); err != nil {
+		t.Fatalf("serve: %v", err)
+	}
+	calls = nil
+	excluded = true
+	l.OnePulse()
+	l.ResumePending()
+	if l.ServedOf(80) != nil || len(l.toResume) != 1 {
+		t.Fatalf("excluded: served=%v pending=%v", l.ServedOf(80), l.toResume)
+	}
+	restarted := start()
+	restarted.Resume()
+	if restarted.ServedOf(80) != nil || len(restarted.toResume) != 1 {
+		t.Fatalf("restarted while excluded: pending=%v", restarted.toResume)
+	}
+	for _, c := range calls {
+		if strings.HasPrefix(c, "DELETE") {
+			t.Errorf("detached: %s", c)
+		}
+	}
+	excluded = false
+	for name, d := range map[string]*Deliverer{"same run": l, "after a restart": restarted} {
+		d.ResumePending()
+		if d.ServedOf(80) == nil || len(d.toResume) != 0 {
+			t.Errorf("%s: not served again, pending=%v", name, d.toResume)
+		}
+	}
+}
+
 // Serve (trial): hands a session over to the deliverer as the welcome of a
 // hook shim does. Returns `{code, sortie, servie}` and, when refused,
 // `refus`.

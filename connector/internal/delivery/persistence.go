@@ -34,6 +34,35 @@ func stateLine(sig contract.Signal, keep bool) *pyjson.Object {
 	return o
 }
 
+// resumeLater keeps a session whose tool the owner has just excluded among
+// those to resume: it is served again once the tool is allowed again.
+func (l *Deliverer) resumeLater(s *Served) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if s.closed {
+		return
+	}
+	sig := s.Signal
+	sig.SessionID, sig.WithSessionID = s.SessionID, true
+	if sl, ok := s.Delivery.(contract.SignalledAt); ok {
+		sig.SignalledAt, sig.WithSignalledAt = sl.SignalledAt(), true
+	}
+	// Through JSON, like a line read back from the state file.
+	d := json.NewDecoder(strings.NewReader(pyjson.DumpsAscii(stateLine(sig, true))))
+	d.UseNumber()
+	var line map[string]any
+	if d.Decode(&line) != nil {
+		return
+	}
+	var rest []map[string]any
+	for _, x := range l.toResume {
+		if n, _ := pyjson.Int(x["session_id"]); n != s.SessionID {
+			rest = append(rest, x)
+		}
+	}
+	l.toResume = append(rest, line)
+}
+
 // Persist follows `persister`: the state (0600, atomic).
 func (l *Deliverer) Persist() {
 	if l.File == "" {
@@ -103,6 +132,9 @@ func (l *Deliverer) ResumePending() []int64 {
 	l.mu.Unlock()
 	var resumedList []int64
 	for _, raw := range todo {
+		if l.toolState(pyjson.Str(raw["tool"])) == "exclu" {
+			continue // the owner may allow the tool again
+		}
 		sig, err := ReadSignal(raw)
 		if err == nil {
 			_, err = l.serve(sig, 0, false, true)

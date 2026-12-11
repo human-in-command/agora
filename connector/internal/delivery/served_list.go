@@ -467,6 +467,7 @@ func (l *Deliverer) OnePulse() {
 	l.mu.Unlock()
 	for _, s := range servedList {
 		if l.toolState(s.Tool) == "exclu" {
+			l.resumeLater(s)
 			l.shut(s, "tool excluded by owner (Machines view)", false)
 			continue
 		}
