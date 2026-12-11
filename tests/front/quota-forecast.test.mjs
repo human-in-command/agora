@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setAppLanguage } from '../../web/js/i18n-pure.js';
-import { forecastOf, forecastSentence, moment, periodBurn, quotaCards, quotaCurve, resetMoment } from '../../web/js/quota-forecast-pure.js';
+import { byPressure, forecastOf, forecastSentence, moment, periodBurn, quotaCards, quotaCurve, resetMoment } from '../../web/js/quota-forecast-pure.js';
 
 setAppLanguage('fr');
 const NOW = Date.parse('2026-12-08T12:00:00Z');            // 13:00 in Paris
@@ -66,6 +66,13 @@ test('one card per subscription, on its most pressing window, the most pressing 
   assert.deepEqual(cards.map((c) => [c.account.id, c.window]), [[2, 'week'], [1, 'week']]);
   const stale = quotaCards(ACCOUNTS, DATA, (iso) => iso && cards[0].measuredAt === iso);
   assert.ok(stale.every((c) => c.stale));
+});
+
+test('of two quotas under the same verdict, the first to be full comes first', () => {
+  const card = (pct, verdict, full) => ({ pct, forecast: verdict ? { verdict, full_at: full ? at(full) : null } : null });
+  const late = card(85, 'likely_runs_out', '22:00'), soon = card(81, 'likely_runs_out', '17:00');
+  const sure = card(40, 'runs_out', '23:00'), holds = card(90, 'holds'), calm = card(10, 'holds'), none = card(95);
+  assert.deepEqual([calm, late, none, holds, soon, sure].sort(byPressure), [sure, soon, late, none, holds, calm]);
 });
 
 test('a window is found under its former spelling', () => {

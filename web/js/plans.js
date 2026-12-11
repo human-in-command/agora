@@ -38,7 +38,7 @@ import { REQUEST_HIST_MIN, SINCE_HIST_MIN, AGG_WEEK, DAYS_WEEK, WEEK_MIN, SLICES
          readPlansFolded, writePlansFolded, weeklyTokenTotal, isBackupProvider,
          isManualOnlyProvider, isSuspendedProvider, ribbonKeepsAccount, bareSuspendedEntry, openRouterRequests, longestQuota, mostCriticalQuota,
          levelTier, orderProvidersByImportance } from './plan-metering.js';
-import { forecastOf, forecastSentence, periodBurn, pressure } from './quota-forecast-pure.js';
+import { byPressure, forecastOf, forecastSentence, periodBurn } from './quota-forecast-pure.js';
 import { shortDueDate } from './model-selection-pure.js';
 import { renderLevelsPanel } from './levels-panel.js';
 import { tn, tp } from './i18n-pure.js';
@@ -435,7 +435,7 @@ function scopeForecasts(groups, cs, nowMs) {
       const account = cs.find((c) => (c.quotas || []).includes(q));
       const entry = account && forecastOf(forecastLast, account.id, q.scope, q.window);
       const seen = { q, forecast: entry && entry.forecast, startsAt: entry && entry.starts_at, pct: Number(q.utilization) };
-      if (!worst || pressure(seen) > pressure(worst)) worst = seen;
+      if (!worst || byPressure(seen, worst) < 0) worst = seen;
     }
     const said = worst && forecastSentence(worst.forecast, worst.q.resets_at, nowMs, worst.startsAt);
     if (said) out.push({ scope: g.scope, ...said });

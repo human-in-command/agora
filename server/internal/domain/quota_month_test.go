@@ -88,3 +88,22 @@ func TestForecastMonthAfterAGap(t *testing.T) {
 		t.Errorf("one point a day ends at 31, gap or not, got %+v", f)
 	}
 }
+
+// Half of the month burned in one day: full before its reset perhaps, but when is not known.
+func TestForecastMonthAfterOneBusyDay(t *testing.T) {
+	now := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
+	burst := now.Add(-24 * time.Hour)
+	readings := monthReadings(now, 0.1)
+	for i := range readings {
+		if at := readings[i].At; at.After(burst) {
+			readings[i].Utilization += 2 * at.Sub(burst).Hours()
+		}
+	}
+	f := ForecastMonth(readings, now)
+	if f == nil || f.Verdict != QuotaLikelyRunsOut {
+		t.Fatalf("one busy day does not make it sure, got %+v", f)
+	}
+	if f.FullAt == nil || f.FullEarliest == nil || f.FullAt.Sub(*f.FullEarliest) < 72*time.Hour {
+		t.Errorf("at that day's pace it would be full days earlier, got %v and %v", f.FullEarliest, f.FullAt)
+	}
+}
