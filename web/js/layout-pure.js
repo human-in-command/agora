@@ -180,7 +180,7 @@ export function teamAgentOptions(items, alreadyAgents) {
 /**
  * The humans of team `teamId` that "ajouter…" of a team thread offers, from the People
  * screen (`GET /api/v3/ui/people`): neither oneself nor anyone already in the thread
- * (`alreadyNames`: the names of the participating human rows). The reference is the identifier:
+ * (`alreadyNames`: the names of the participating human rows). The reference is the address:
  * the server resolves it within the team's scope.
  */
 export function teamHumanOptions(people, teamId, alreadyNames) {
@@ -193,7 +193,7 @@ export function teamHumanOptions(people, teamId, alreadyNames) {
       .filter((login) => !(byLogin.get(login) || {}).is_me && !already.has(String(login).toLowerCase()))
       .map((login) => {
         const m = byLogin.get(login) || {};
-        return { ref: login, actif: true, humain: true,
+        return { ref: `${login}@agora`, actif: true, humain: true,
           libelle: m.display_name && m.display_name.toLowerCase() !== login ? `${m.display_name} (${login})` : login };
       });
   }

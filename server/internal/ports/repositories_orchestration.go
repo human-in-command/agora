@@ -109,7 +109,7 @@ type OrchestrationRepository interface {
 // queries used by launch, termination, handoff ZDR checks, and dead-session
 // closure.
 type OrchestrationAuthzRepository interface {
-	IsLiaisonSession(ctx context.Context, sessionID int64) (bool, error)
+	GetTeamStanding(ctx context.Context, sessionID int64) (domain.TeamStanding, error)
 	GetSessionLineage(ctx context.Context, sessionID int64) ([]int64, error)
 	GetSessionTerminationState(ctx context.Context, sessionID int64) (domain.SessionTerminationState, error)
 	RemoveSessionFromOpenThreads(ctx context.Context, sessionID int64) error

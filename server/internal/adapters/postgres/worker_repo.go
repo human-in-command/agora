@@ -115,6 +115,12 @@ func (r *WorkerRepo) InsertSystemMessage(
 	if state != domain.ThreadStateOpen && !(state == domain.ThreadStateClosed && event == "closed_cold") {
 		return 0, false, nil
 	}
+	if teamID != nil {
+		var show bool
+		if content, eventData, show = domain.TeamThreadSystemLine(event, content, eventData); !show {
+			return 0, false, nil
+		}
+	}
 
 	var evPtr *string
 	if event != "" {

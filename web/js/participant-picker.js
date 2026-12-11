@@ -82,7 +82,9 @@ export function participantsWindow(opts) {
   const created = !opts.ajout && opts.mode !== 'ajout';
   if (open) open.fermer();
   const lines = [];
-  let latest = null;         // {sessions, agents}
+  let latest = null;         // {sessions, agents, equipe}
+  // A team thread: the people and lent agents of its team, next to one's own sessions.
+  const inTeam = !created && !!opts.equipe;
   let lastOffersData = null; // raw payload from /ui/launch or /ui/threads/{id}/launch
   let offers = [];
   let unavailableOnes = [];
@@ -574,6 +576,14 @@ export function participantsWindow(opts) {
         indisponible: localizeServerText(c.unavailable) || null, avertissement: localizeServerText(c.warning),
       });
     }
+    for (const o of (scoped && scoped.equipe) || []) {
+      out.push({
+        c: { agent_type: o.humain ? 'human' : null }, ref: o.ref, titre: o.libelle,
+        sous: o.humain ? tp('cp.human') : tp('cp.lent_agent'),
+        machine: '', humain: !!o.humain, prete: !o.humain, session_id: null,
+        indisponible: o.actif ? null : tp('cp.lent_silent'), avertissement: null,
+      });
+    }
     return out;
   }
 
@@ -591,7 +601,7 @@ export function participantsWindow(opts) {
     return h('button', {
       type: 'button', class: 'fp-card' + (taken ? ' taken' : '') + (off ? ' off' : ''),
       'aria-pressed': taken ? 'true' : 'false', disabled: off,
-      title: off ? `${x.ref} — ${x.indisponible}` : [x.ref, x.avertissement].filter(Boolean).join('\n'),
+      title: off ? x.prete ? x.indisponible : `${x.ref} — ${x.indisponible}` : [x.ref, x.avertissement].filter(Boolean).join('\n'),
       onclick: () => toggleCard(x),
     },
     avatar(x, true),
@@ -632,7 +642,8 @@ export function participantsWindow(opts) {
     const i = lines.findIndex((l) => l.ref === x.ref);
     if (i >= 0) { lines.splice(i, 1); paintAll(); return; }
     setLine({
-      etat: x.session_id == null && !x.humain ? 'poste' : 'existante',
+      etat: x.session_id == null && !x.humain && !x.prete ? 'poste' : 'existante',
+      titre: x.prete || (inTeam && x.humain) ? x.titre : '',
       ref: x.ref, c: x.c, machine: x.machine,
       outil: x.c ? x.c.agent_type : '', role: '',
     });
@@ -664,15 +675,18 @@ export function participantsWindow(opts) {
       ].filter(Boolean));
     }
 
-    if (!allOnes.humains.length) {
+    if (!allOnes.humains.length && !allOnes.pretes.length) {
       peopleZone.appendChild(h('div', {
         class: 'fp-empty',
         text: created
           ? tp('cp.no_human')
-          : tp('cp.all_humans'),
+          : inTeam ? tp('cp.all_team') : tp('cp.all_humans'),
       }));
     } else {
-      peopleZone.appendChild(cardsGroup(tp('cp.people'), tp('cp.humans_hint'), allOnes.humains));
+      peopleZone.append(...[
+        cardsGroup(inTeam ? tp('ppl.team_people') : tp('cp.people'), tp('cp.humans_hint'), allOnes.humains),
+        cardsGroup(tp('ppl.agents_available'), null, allOnes.pretes),
+      ].filter(Boolean));
     }
   }
 
@@ -1214,7 +1228,7 @@ export function participantsWindow(opts) {
 
   function chip(l) {
     const c = l.c || {};
-    const name = l.etat === 'existante' ? (doSessionName(c) || l.ref)
+    const name = l.titre ? l.titre : l.etat === 'existante' ? (doSessionName(c) || l.ref)
       : l.etat === 'poste' ? (agentName(c) || l.ref) : (l.role.trim() || draftAutoRole(l));
     const chipTitle = {
       existante: tp('cp.chip_in'),
@@ -1366,8 +1380,8 @@ export function participantsWindow(opts) {
     clear(doorP).append(
       h('span', { class: 'fp-door-t' },
         h('span', { text: tp('cp.people') }),
-        h('span', { class: 'fp-door-n', text: String(g.humains.length) })),
-      h('span', { class: 'fp-door-d', text: g.humains.length ? tp('cp.human_accounts') : tp('cp.team_guest') }),
+        h('span', { class: 'fp-door-n', text: String(g.humains.length + g.pretes.length) })),
+      h('span', { class: 'fp-door-d', text: inTeam ? tp('cp.team_and_lent') : g.humains.length ? tp('cp.human_accounts') : tp('cp.team_guest') }),
     );
 
     doorL.disabled = !inLoading && !launched;
@@ -1755,7 +1769,9 @@ export function participantsWindow(opts) {
   // -- assembly of the 3 panels
   // --------------------------------------------------------------
 
-  const panelSessions = h('div', { class: 'fp-porte-corp' }, cardsQ, zoneSessions);
+  const panelSessions = h('div', { class: 'fp-porte-corp' },
+    inTeam ? h('div', { class: 'fp-note', role: 'note', text: tp('cp.team_session_note') }) : null,
+    cardsQ, zoneSessions);
   const panelPeople = h('div', { class: 'fp-porte-corp' }, peopleZone);
   const launchPanel = h('div', { class: 'fp-porte-corp fp-launch-stream' },
     barPlace,
@@ -1781,7 +1797,7 @@ export function participantsWindow(opts) {
       h('div', { class: 'fp-field-block' },
         h('div', { class: 'fp-field-head' },
           h('b', { text: created ? tp('cp.first_msg_brief') : tp('cp.brief') }),
-          h('span', { class: 'fp-field-opt', text: tp('cp.optional') })),
+          h('span', { class: 'fp-field-opt', text: inTeam ? tp('cp.brief_private') : tp('cp.optional') })),
         brief,
         briefWarning)),
     h('div', { class: 'fp-batch-bar' }, note, addOther));

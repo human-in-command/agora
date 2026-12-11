@@ -403,8 +403,8 @@ export function machineLentSummaryLine(machineName, availabilities) {
 
 /**
  * The "Add a participant" selector of a team thread: the team's humans first (by their
- * identifier), then its agents (`dispo:<n>`), never a machine. `alreadyNames`: the humans
- * already in the thread. Without the People screen (refused), agents only.
+ * address `login@agora`), then its agents (`dispo:<n>`), never a machine. `alreadyNames`:
+ * the humans already in the thread. Without the People screen (refused), agents only.
  */
 export async function teamCandidates(teamId, alreadyNames, alreadyAgents) {
   const [r, people] = await Promise.all([

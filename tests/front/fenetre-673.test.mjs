@@ -161,3 +161,11 @@ test('repliSansSession : le filtre, s’il a du texte, déplie et y cherche', ()
   assert.equal(P.noSessionFold(false, '  alien-control  '), false);
   assert.equal(P.noSessionFold(true, 'alien'), false);
 });
+
+test('an agent lent to the team is in its own group, neither a person nor an idle agent', () => {
+  const g = P.inviteCards([{ ref: 'dispo:4', titre: 'Atlas', prete: true, humain: false, session_id: null },
+    { ref: 'clara', titre: 'Clara', humain: true, session_id: null }]);
+  assert.deepEqual(g.pretes.map((x) => x.ref), ['dispo:4']);
+  assert.deepEqual(g.humains.map((x) => x.ref), ['clara']);
+  assert.equal(g.sans.length, 0);
+});

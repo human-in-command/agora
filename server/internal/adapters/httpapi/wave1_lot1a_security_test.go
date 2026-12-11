@@ -427,11 +427,101 @@ func TestWave1Lot1A_LaunchAuthZGuards(t *testing.T) {
 	}, h.opHeaders)
 	assertHTTPCode(t, resp, raw, http.StatusConflict, apiv3.CodeThreadArchived)
 
-	// 3. Team thread -> 409 team_thread.
+	// 3. Team thread: an agent is refused, its owner launches from the interface.
+	resp, raw = rtJSON(t, h.srv, http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/sessions", teamTID), map[string]any{
+		"machine": "workstation", "tool": "claude-code", "role": "sub", "because": "test",
+	}, h.sessionHeaders(liaisonCode))
+	assertHTTPCode(t, resp, raw, http.StatusForbidden, domain.CodeLiaisonCannotLaunch)
+
+	resp, raw = rtJSON(t, h.srv, http.MethodPost, fmt.Sprintf("/api/v3/ui/threads/%d/launch", teamTID), map[string]any{
+		"machine": "workstation", "tool": "claude-code", "role": "sub", "brief": "words for the agent alone",
+	}, h.opHeaders)
+	assertHTTPCode(t, resp, raw, http.StatusCreated, "")
+	var launched struct {
+		ActionID int64 `json:"action_id"`
+	}
+	_ = json.Unmarshal(raw, &launched)
+	resp, raw = rtJSON(t, h.srv, http.MethodPost, "/api/v3/sessions", map[string]any{
+		"agent_type": "claude-code", "name": "team-worker", "repo": "locked-repo", "adapter": "claude-code", "wake_mode": "push",
+		"action_id": launched.ActionID,
+	}, h.machHeaders)
+	assertHTTPCode(t, resp, raw, http.StatusOK, "")
+	var declared struct {
+		SessionID int64  `json:"session_id"`
+		Code      string `json:"code"`
+	}
+	_ = json.Unmarshal(raw, &declared)
+
+	// It reads the thread, where the team does not see its brief.
+	resp, raw = rtJSON(t, h.srv, http.MethodGet, fmt.Sprintf("/api/v3/threads/%d", teamTID), nil, h.sessionHeaders(declared.Code))
+	assertHTTPCode(t, resp, raw, http.StatusOK, "")
+	var briefs int
+	if err := h.pool.QueryRow(ctx, `
+		SELECT count(*) FROM messages WHERE thread_id = $1 AND content LIKE '%words for the agent alone%'
+	`, teamTID).Scan(&briefs); err != nil || briefs != 0 {
+		t.Fatalf("brief in the team thread: %d (%v)", briefs, err)
+	}
+
+	// It launches nothing, hands off nobody else, and stays so out of the thread, as does
+	// the session that takes over from it.
+	refusedTo := func(code string) {
+		t.Helper()
+		resp, raw := rtJSON(t, h.srv, http.MethodPost, "/api/v3/sessions/launch", map[string]any{
+			"machine": "workstation", "tool": "claude-code", "role": "sub", "because": "test",
+		}, h.sessionHeaders(code))
+		assertHTTPCode(t, resp, raw, http.StatusForbidden, domain.CodeTeamSessionRestricted)
+		resp, raw = rtJSON(t, h.srv, http.MethodPost, fmt.Sprintf("/api/v3/sessions/%d/handoff", memberSID), map[string]any{
+			"reason": "test", "handoff_note": "do this instead",
+		}, h.sessionHeaders(code))
+		assertHTTPCode(t, resp, raw, http.StatusForbidden, domain.CodeTeamSessionRestricted)
+	}
+	refusedTo(declared.Code)
+	if _, err := h.pool.Exec(ctx, `DELETE FROM thread_participants WHERE session_id = $1`, declared.SessionID); err != nil {
+		t.Fatalf("leave the team thread: %v", err)
+	}
+	refusedTo(declared.Code)
+	successorSID, successorCode := h.declareSession(t, "claude-code", "team-successor", "locked-repo", "/home/dev/locked-repo", "successor")
+	if _, err := h.pool.Exec(ctx, `UPDATE sessions SET relaunch_of = $2 WHERE id = $1`, successorSID, declared.SessionID); err != nil {
+		t.Fatalf("link successor: %v", err)
+	}
+	refusedTo(successorCode)
+
+	// A session added to the thread gets its launches back once out of it.
+	standing := func(sid int64) domain.TeamStanding {
+		t.Helper()
+		st, err := postgres.NewOrchestrationRepo(h.pool).GetTeamStanding(ctx, sid)
+		if err != nil {
+			t.Fatalf("team standing: %v", err)
+		}
+		return st
+	}
+	resp, raw = rtJSON(t, h.srv, http.MethodPost, fmt.Sprintf("/api/v3/ui/threads/%d/participants", teamTID), map[string]any{
+		"participant": "member-a@workstation#" + memberCode, "history": true,
+	}, h.opHeaders)
+	if resp.StatusCode >= 300 {
+		t.Fatalf("add own session to the team thread: %d %s", resp.StatusCode, raw)
+	}
+	added := standing(memberSID)
+	if !added.Restricted() || added.Launched {
+		t.Fatalf("session added to a team thread: %+v", added)
+	}
+	if _, err := h.pool.Exec(ctx, `DELETE FROM thread_participants WHERE thread_id = $1 AND session_id = $2`, teamTID, memberSID); err != nil {
+		t.Fatalf("leave the team thread: %v", err)
+	}
+	if st := standing(memberSID); st.Restricted() {
+		t.Fatalf("session out of the team thread: %+v", st)
+	}
+
+	// The owner is out of the team: refused too.
+	if _, err := h.pool.Exec(ctx, `DELETE FROM team_members WHERE team_id = $1 AND user_id = $2`, teamID, h.ownerUserID); err != nil {
+		t.Fatalf("leave team: %v", err)
+	}
 	resp, raw = rtJSON(t, h.srv, http.MethodPost, fmt.Sprintf("/api/v3/ui/threads/%d/sessions", teamTID), map[string]any{
 		"machine": "workstation", "tool": "claude-code", "role": "sub",
 	}, h.opHeaders)
-	assertHTTPCode(t, resp, raw, http.StatusConflict, domain.CodeTeamThreadLaunch)
+	if resp.StatusCode != http.StatusForbidden && resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("launch by someone out of the team: %d %s", resp.StatusCode, raw)
+	}
 
 	// 4. Non-participant agent session -> 403 not_participant.
 	resp, raw = rtJSON(t, h.srv, http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/sessions", personalTID), map[string]any{

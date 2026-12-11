@@ -140,7 +140,7 @@ cas('optionsHumainsEquipe — les membres de l’équipe, ni moi ni qui est déj
     { login: 'autre', display_name: 'Autre', is_me: false }],
   teams: [{ id: 7, members: ['invite-essai', 'clara', 'membre-essai'] }, { id: 8, members: ['autre'] }] }] };
   assert.deepEqual(P.teamHumanOptions(people, 7, ['Membre-Essai']),
-    [{ ref: 'invite-essai', actif: true, humain: true, libelle: 'invite-essai' }]);
+    [{ ref: 'invite-essai@agora', actif: true, humain: true, libelle: 'invite-essai' }]);
   assert.deepEqual(P.teamHumanOptions(people, 7, []).map((o) => o.libelle),
     ['invite-essai', 'Membre Essai (membre-essai)']);
   assert.deepEqual(P.teamHumanOptions(null, 7, []), []);
