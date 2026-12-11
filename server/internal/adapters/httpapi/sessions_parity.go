@@ -2454,6 +2454,7 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 		// Map machine name -> account IDs shown under that machine, and detected account counts.
 		accountIDsByMachine := make(map[string][]int64)
 		detectedAccountsByMachine := make(map[string]int)
+		accountCaps := make(map[int64][]byte)
 
 		if taRows, err := rt.deps.DB.Query(r.Context(), `
 			SELECT id, provider, label, type, key, capabilities, created_at
@@ -2467,6 +2468,7 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 				var capsRaw []byte
 				var createdAt time.Time
 				if taRows.Scan(&id, &prov, &label, &typ, &key, &capsRaw, &createdAt) == nil {
+					accountCaps[id] = capsRaw
 					decl := make(map[string]any)
 					if len(capsRaw) > 0 {
 						_ = json.Unmarshal(capsRaw, &decl)
@@ -2644,6 +2646,8 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 			instsOut := make([]map[string]any, 0)
 			instModels := make(map[machineToolKey][]DeclaredModelWindow)
 			instLevelByTool := make(map[string]int)
+			instCapsByTool := make(map[string][]byte)
+			instAccountByTool := make(map[string]int64)
 			absentTools := make(map[string]bool)
 			var maxMeasuredAt *time.Time
 			var tokenLastUsed *time.Time
@@ -2683,6 +2687,10 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 					var measAt *time.Time
 					if iRows.Scan(&iid, &tool, &ver, &taID, &capsRaw, &measAt, &tMin, &tMax, &compat) == nil {
 						maxMeasuredAt = newestTime(maxMeasuredAt, measAt)
+						instCapsByTool[strings.ToLower(tool)] = capsRaw
+						if taID != nil {
+							instAccountByTool[strings.ToLower(tool)] = *taID
+						}
 						var declMap map[string]any
 						if len(capsRaw) > 0 {
 							_ = json.Unmarshal(capsRaw, &declMap)
@@ -2999,7 +3007,7 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 				SELECT s.id, s.code, COALESCE(s.role, ''), a.name, a.name || '@' || $2, a.agent_type,
 				       COALESCE(s.adapter, a.agent_type), COALESCE(NULLIF(a.repo, ''), 'aucun'),
 				       s.started_at, s.last_seen_at, s.wake_mode, s.tool_account_id, s.shell, s.model,
-				       COALESCE(sd.deliverer, s.deliverer), sd.heartbeat_at,
+				       s.capabilities, COALESCE(sd.deliverer, s.deliverer), sd.heartbeat_at,
 				       sm.context_used, sm.context_max, sm.nature, sm.metric_state, sm.metric_reason, sm.measured_at, sm.measured_for
 				FROM sessions s
 				JOIN agents a ON a.id = s.agent_id
@@ -3023,6 +3031,7 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 					toolAccID    *int64
 					shell        *string
 					model        *string
+					caps         []byte
 					deliverer    *string
 					heartbeatAt  *time.Time
 					ctxUsed      *int
@@ -3040,7 +3049,7 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 					if err := sRows.Scan(
 						&r.sid, &r.code, &r.role, &r.name, &r.handle, &r.aType, &r.adapter, &r.repo,
 						&r.startedAt, &r.lastSeenAt, &r.wakeMode, &r.toolAccID, &r.shell, &r.model,
-						&r.deliverer, &r.heartbeatAt,
+						&r.caps, &r.deliverer, &r.heartbeatAt,
 						&r.ctxUsed, &r.ctxMax, &r.mNature, &r.mState, &r.mReason, &r.mMeasuredAt, &r.mMeasuredFor,
 					); err == nil {
 						msList = append(msList, r)
@@ -3078,6 +3087,30 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 					if hasDeliverer {
 						wakeupReason = "delivered by connector"
 					}
+					// What the session can do, from the declarations of its connector: its own,
+					// its tool's on this machine, the machine's and its account's.
+					toolKey := strings.ToLower(sr.aType)
+					accID := derefInt64Ptr(sr.toolAccID)
+					if accID == 0 {
+						accID = instAccountByTool[toolKey]
+					}
+					accCaps, hasAccount := accountCaps[accID]
+					caps, declObj, sourceVal := buildSessionEffectiveCapabilitiesFull(effectiveCapabilitiesInput{
+						SessionCaps:      sr.caps,
+						InstallationCaps: instCapsByTool[toolKey],
+						MachineCaps:      mr.caps,
+						AccountCaps:      accCaps,
+						HasAccount:       hasAccount,
+						Deliverer:        sr.deliverer,
+					})
+					if declObj != nil {
+						// Its connector did speak: what is left unsaid is not its absence.
+						for _, v := range caps {
+							if c, ok := v.(map[string]any); ok && c["reason"] == "not declared: no active connector" {
+								c["reason"] = "not declared"
+							}
+						}
+					}
 					sOut = append(sOut, map[string]any{
 						"session_id":         sr.sid,
 						"code":               sr.code,
@@ -3087,9 +3120,9 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 						"wakeup":             map[string]any{"mode": sr.wakeMode, "source": "declaration", "yes": hasDeliverer, "reason": wakeupReason},
 						"waiting":            nil,
 						"vocabulary_version": 2,
-						"declaration":        nil,
-						"source":             nil,
-						"capabilities":       defaultSessionCapabilitiesMap(),
+						"declaration":        declObj,
+						"source":             sourceVal,
+						"capabilities":       caps,
 						"metrics": buildSessionMetricsView(now, SessionMetricsInput{
 							Model:          sr.model,
 							AgentType:      sr.aType,

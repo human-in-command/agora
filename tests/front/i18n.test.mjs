@@ -163,6 +163,11 @@ test('localizeServerText translates known server strings in FR and EN and preser
     assert.equal(I.localizeServerText('Session has no active push deliverer.'), 'Cette session n’a pas de livreur actif.');
     assert.equal(I.localizeServerText('No open session and cannot be spawned on this host.'), 'Aucune session ouverte et impossible à lancer sur cette machine.');
     assert.equal(I.localizeServerText('Custom server message'), 'Custom server message');
+    for (const reason of ['adapter gemini does not implement compacter() : no on-demand compaction known',
+      'l\'adaptateur google n\'implémente pas lister_modeles()']) {
+      assert.equal(I.localizeServerText(reason), 'Agora ne sait pas le faire avec cet outil');
+    }
+    assert.equal(I.localizeServerText('not declared'), 'non déclaré par le connecteur');
 
     I.setAppLanguage('en');
     assert.equal(I.localizeServerText('Session has no active push deliverer.'), 'Session has no active push deliverer.');

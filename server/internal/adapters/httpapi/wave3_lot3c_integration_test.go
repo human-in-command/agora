@@ -472,6 +472,56 @@ func TestWave3Lot3C_EffectiveCapabilitiesAll4ScopesAndIDETurn(t *testing.T) {
 		t.Fatalf("expected wakeup object to preserve IDE_TURN, got %+v", out.Wakeup)
 	}
 
+	// The Machines screen shows the same declarations, not a fixed "no" everywhere.
+	respM, rawM := rtJSON(t, h.srv, http.MethodGet, "/api/v3/machines", nil, h.opHeaders)
+	mustStatus(t, respM, rawM, http.StatusOK)
+	var machinesOut struct {
+		Machines []struct {
+			Sessions []struct {
+				SessionID    int64 `json:"session_id"`
+				Capabilities map[string]struct {
+					State  string  `json:"state"`
+					Reason *string `json:"reason"`
+				} `json:"capabilities"`
+			} `json:"sessions"`
+		} `json:"machines"`
+	}
+	if err := json.Unmarshal(rawM, &machinesOut); err != nil {
+		t.Fatalf("decode machines: %v", err)
+	}
+	seen := false
+	for _, m := range machinesOut.Machines {
+		for _, s := range m.Sessions {
+			if s.SessionID != sid {
+				continue
+			}
+			seen = true
+			for key, want := range map[string]string{
+				"agora/session.metrics.read": "yes",
+				"agora/host.session.spawn":   "yes",
+				"agora/host.fs.browse":       "yes",
+				"agora/account.quota.read":   "yes",
+				"agora/session.wake.push":    "no",
+				"agora/session.effort.set":   "no",
+			} {
+				if got := s.Capabilities[key].State; got != want {
+					t.Errorf("machines capability %s = %q, want %q", key, got, want)
+				}
+			}
+			for key, want := range map[string]string{
+				"agora/session.wake.push":  "receives on the next IDE turn",
+				"agora/session.effort.set": "not declared",
+			} {
+				if got := s.Capabilities[key].Reason; got == nil || *got != want {
+					t.Errorf("machines capability %s reason = %v, want %q", key, got, want)
+				}
+			}
+		}
+	}
+	if !seen {
+		t.Fatalf("session %d missing from /api/v3/machines", sid)
+	}
+
 	// End the session: ALL capabilities must become "no" with "session has ended".
 	if _, err := h.pool.Exec(ctx, `UPDATE sessions SET ended_at = $2, end_reason = 'detached' WHERE id = $1`, sid, h.clk.Now()); err != nil {
 		t.Fatalf("end session: %v", err)
