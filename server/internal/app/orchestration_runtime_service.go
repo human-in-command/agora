@@ -3768,7 +3768,7 @@ func (s *OrchestrationService) TerminateLaunchAction(ctx context.Context, actor 
 	}
 
 	// Enforce termination hierarchy even before the launched session declares itself:
-	// operators and owning machines may always cancel; agent sessions may only cancel
+	// operators and the target machine may always cancel; agent sessions may only cancel
 	// launches initiated by themselves (or by a session in their handoff lineage).
 	var lineage []int64
 	if actor.Kind == domain.ActorSession && actor.SessionID > 0 {
@@ -3778,7 +3778,7 @@ func (s *OrchestrationService) TerminateLaunchAction(ctx context.Context, actor 
 			}
 		}
 	}
-	if !domain.CanTerminateSession(actor, 0, lineage, act.RequesterSessionID) {
+	if !domain.CanTerminateSession(actor, 0, ownerMachID, lineage, act.RequesterSessionID) {
 		return domain.Action{}, nil, domain.Forbidden(
 			domain.CodeNotLauncher,
 			fmt.Sprintf("Launch action %d can only be terminated by its owner/operator or by the session that initiated it.", act.ID),
@@ -3917,6 +3917,9 @@ func (s *OrchestrationService) SetSessionEffort(ctx context.Context, actor domai
 			"Session belongs to another owner.",
 			"Target a session within your own workspace.",
 		)
+	}
+	if ref := domain.CheckSessionScope(actor, sess.MachineID); ref != nil {
+		return domain.Action{}, ref
 	}
 	if sess.EndedAt != nil {
 		return domain.Action{}, domain.Conflict(

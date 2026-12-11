@@ -8578,6 +8578,50 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v3/ui/machines/{id}/launches-elsewhere:
+    put:
+      operationId: put_ui_machines_id_launches_elsewhere
+      summary: Say whether a machine's agents may launch on its owner's other machines (UI)
+      description: An agent session launches on its own machine, and on its owner's other
+        machines when its own has this setting (403 launch_elsewhere otherwise). Only the
+        owner changes it, in the interface.
+      tags:
+      - interface
+      security:
+      - InterfaceCookie: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LaunchesElsewhereIn'
+      responses:
+        '200':
+          description: The machine, with its setting
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: integer
+                  machine:
+                    type: string
+                  launches_elsewhere:
+                    type: boolean
+        4XX:
+          description: Domain or validation refusal
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v3/ui/machines/projects/dismiss:
     post:
       operationId: post_ui_machines_projects_dismiss
@@ -17478,6 +17522,16 @@ components:
       required:
       - client_zdr
       title: ClientZDRIn
+    LaunchesElsewhereIn:
+      properties:
+        launches_elsewhere:
+          type: boolean
+          title: Launches Elsewhere
+      additionalProperties: false
+      type: object
+      required:
+      - launches_elsewhere
+      title: LaunchesElsewhereIn
     NoSupervisedIn:
       properties:
         no_supervised:

@@ -257,3 +257,14 @@ test('a list filter is poll-free: busy() ignores it, the Machines view bounds it
   assert.match(busyFn, /data-poll-free/, 'busy() skips poll-free fields');
   assert.match(machines, /class: 'mc-filter'[\s\S]{0,300}pollFree: ''/, 'the filter of a list is poll-free');
 });
+
+test('launchesElsewhere: a box on my machines as soon as I have two', () => {
+  const a = { id: 1, launches_elsewhere: true };
+  const b = { id: 2, launches_elsewhere: false };
+  const theirs = { id: 3, mine: false };
+  assert.equal(V.launchesElsewhere(a, [a, b]), true);
+  assert.equal(V.launchesElsewhere(b, [a, b, theirs]), false);
+  assert.equal(V.launchesElsewhere(a, [a]), null, 'nowhere else to launch');
+  assert.equal(V.launchesElsewhere(a, [a, theirs]), null, 'not on the machine of someone else');
+  assert.equal(V.launchesElsewhere(theirs, [a, theirs]), null, 'the setting of someone else is not mine');
+});

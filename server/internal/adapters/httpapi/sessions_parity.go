@@ -2265,11 +2265,13 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 			caps  []byte
 			owner int64
 			login string
+			// launchesElsewhere is told to the machine's owner in the interface, to no one else.
+			launchesElsewhere bool
 		}
 		var mList []mRow
 		machineIDByName := make(map[string]int64)
 		if rows, err := rt.deps.DB.Query(r.Context(), `
-			SELECT m.id, m.name, m.kind, m.system, m.capabilities, m.owner_user_id, u.login
+			SELECT m.id, m.name, m.kind, m.system, m.capabilities, m.owner_user_id, u.login, m.launches_elsewhere
 			FROM machines m
 			JOIN users u ON u.id = m.owner_user_id
 			WHERE m.retired_at IS NULL AND m.kind = 'machine' AND NOT m.is_operator
@@ -2278,7 +2280,7 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 		`, actor.PlatformAdmin, actor.UserID); err == nil {
 			for rows.Next() {
 				var mr mRow
-				if rows.Scan(&mr.id, &mr.name, &mr.kind, &mr.sys, &mr.caps, &mr.owner, &mr.login) == nil {
+				if rows.Scan(&mr.id, &mr.name, &mr.kind, &mr.sys, &mr.caps, &mr.owner, &mr.login, &mr.launchesElsewhere) == nil {
 					mList = append(mList, mr)
 					machineIDByName[mr.name] = mr.id
 				}
@@ -3179,6 +3181,8 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 			}
 			if !mine {
 				machineOut["owner"] = mr.login
+			} else if actor.Kind == domain.ActorOperator {
+				machineOut["launches_elsewhere"] = mr.launchesElsewhere
 			}
 			machinesOut = append(machinesOut, machineOut)
 		}

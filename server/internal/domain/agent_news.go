@@ -30,6 +30,7 @@ var agentNews = []AgentNews{
 	{9, "agora spawn and agora handoff: --tool without --model no longer starts the tool's own default model: Agora picks a model of that tool, at the --level you ask (now allowed with --tool) or standard. --model \"\" and --model default mean the same. --level is still refused with a named --model."},
 	{10, "agora spawn: no --level, --tool, --model nor --effort gets 409 level_required: rerun with --level <level>, standard included. Imposing --tool, --model or --effort gets 409 choice_reason_required: add --because \"<sentence>\" if your human asked, else only --level."},
 	{11, "agora write: --file only attaches, and a message needs its text (newer connector). To send the text of a file, as under PowerShell: agora write <id> --text-file <path>. Elsewhere (ask, request, spawn, deposit), --file still reads the text."},
+	{12, "agora spawn and agora handoff: your session launches on its own machine. Another machine gets 403 launch_elsewhere, unless the owner allowed it on the card of yours: ask a session of that machine, in a thread, to launch it."},
 }
 
 // AgentNewsCatalog returns a copy of every announcement, oldest first.

@@ -428,7 +428,7 @@ func TestSpawnRefusalAndConnectorFailurePostVisibleMessagesInTargetAndOriginThre
 		threads,
 		[]domain.Thread{threads[303]},
 	)
-	sessActor := domain.Actor{Kind: domain.ActorSession, UserID: 1, AgentID: 5, SessionID: 55}
+	sessActor := domain.Actor{Kind: domain.ActorSession, UserID: 1, AgentID: 5, SessionID: 55, MachineName: "workstation"}
 	_, err = svcDerived.LaunchSession(context.Background(), sessActor, LaunchSessionInput{
 		Machine: "workstation",
 		Tool:    "codex",

@@ -42,7 +42,7 @@ func (r *MachineRepo) GetMachineByTokenHash(ctx context.Context, tokenHash strin
 		lIP  *string
 	)
 	err := q.QueryRow(ctx, `
-		SELECT m.id, m.owner_user_id, m.name, m.kind, m.is_operator, m.is_interface,
+		SELECT m.id, m.owner_user_id, m.name, m.kind, m.is_operator, m.is_interface, m.launches_elsewhere,
 		       m.system, m.capabilities, m.created_at, m.retired_at,
 		       t.id, t.machine_id, t.token_hash, t.issued_at, t.issued_via, t.enrollment_id,
 		       t.revoked_at, t.revoked_by, t.revoked_reason, t.last_ip, t.last_used_at, t.uses_count,
@@ -52,7 +52,7 @@ func (r *MachineRepo) GetMachineByTokenHash(ctx context.Context, tokenHash strin
 		JOIN users u ON u.id = m.owner_user_id
 		WHERE t.token_hash = $1
 	`, tokenHash).Scan(
-		&m.ID, &m.OwnerUserID, &m.Name, &m.Kind, &m.IsOperator, &m.IsInterface,
+		&m.ID, &m.OwnerUserID, &m.Name, &m.Kind, &m.IsOperator, &m.IsInterface, &m.LaunchesElsewhere,
 		&m.System, &m.Capabilities, &m.CreatedAt, &m.RetiredAt,
 		&tok.ID, &tok.MachineID, &tok.TokenHash, &tok.IssuedAt, &tok.IssuedVia, &tok.EnrollmentID,
 		&tok.RevokedAt, &rBy, &rRsn, &lIP, &tok.LastUsedAt, &tok.UsesCount,
@@ -93,12 +93,12 @@ func (r *MachineRepo) GetMachineByID(ctx context.Context, id int64) (domain.Mach
 	q := QuerierFromContext(ctx, r.pool)
 	var m domain.Machine
 	err := q.QueryRow(ctx, `
-		SELECT id, owner_user_id, name, kind, is_operator, is_interface,
+		SELECT id, owner_user_id, name, kind, is_operator, is_interface, launches_elsewhere,
 		       system, capabilities, created_at, retired_at
 		FROM machines
 		WHERE id = $1
 	`, id).Scan(
-		&m.ID, &m.OwnerUserID, &m.Name, &m.Kind, &m.IsOperator, &m.IsInterface,
+		&m.ID, &m.OwnerUserID, &m.Name, &m.Kind, &m.IsOperator, &m.IsInterface, &m.LaunchesElsewhere,
 		&m.System, &m.Capabilities, &m.CreatedAt, &m.RetiredAt,
 	)
 	if err != nil {
@@ -114,12 +114,12 @@ func (r *MachineRepo) GetMachineByOwnerAndName(ctx context.Context, ownerUserID 
 	q := QuerierFromContext(ctx, r.pool)
 	var m domain.Machine
 	err := q.QueryRow(ctx, `
-		SELECT id, owner_user_id, name, kind, is_operator, is_interface,
+		SELECT id, owner_user_id, name, kind, is_operator, is_interface, launches_elsewhere,
 		       system, capabilities, created_at, retired_at
 		FROM machines
 		WHERE owner_user_id = $1 AND name = $2
 	`, ownerUserID, name).Scan(
-		&m.ID, &m.OwnerUserID, &m.Name, &m.Kind, &m.IsOperator, &m.IsInterface,
+		&m.ID, &m.OwnerUserID, &m.Name, &m.Kind, &m.IsOperator, &m.IsInterface, &m.LaunchesElsewhere,
 		&m.System, &m.Capabilities, &m.CreatedAt, &m.RetiredAt,
 	)
 	if err != nil {
@@ -131,6 +131,8 @@ func (r *MachineRepo) GetMachineByOwnerAndName(ctx context.Context, ownerUserID 
 	return m, nil
 }
 
+// CreateMachine adds a machine. The first one of its owner may launch elsewhere; the owner
+// decides for the next ones.
 func (r *MachineRepo) CreateMachine(ctx context.Context, m domain.Machine) (domain.Machine, error) {
 	q := QuerierFromContext(ctx, r.pool)
 	kind := m.Kind
@@ -139,12 +141,16 @@ func (r *MachineRepo) CreateMachine(ctx context.Context, m domain.Machine) (doma
 	}
 	var out domain.Machine
 	err := q.QueryRow(ctx, `
-		INSERT INTO machines (owner_user_id, name, kind, is_operator, is_interface)
-		VALUES ($1, $2, $3, $4, $5)
-		RETURNING id, owner_user_id, name, kind, is_operator, is_interface,
+		INSERT INTO machines (owner_user_id, name, kind, is_operator, is_interface, launches_elsewhere)
+		VALUES ($1, $2, $3, $4, $5, $3 = 'machine' AND NOT $4 AND NOT $5 AND NOT EXISTS (
+			SELECT 1 FROM machines
+			WHERE owner_user_id = $1 AND kind = 'machine'
+			  AND NOT is_operator AND NOT is_interface AND retired_at IS NULL
+		))
+		RETURNING id, owner_user_id, name, kind, is_operator, is_interface, launches_elsewhere,
 		          system, capabilities, created_at, retired_at
 	`, m.OwnerUserID, m.Name, kind, m.IsOperator, m.IsInterface).Scan(
-		&out.ID, &out.OwnerUserID, &out.Name, &out.Kind, &out.IsOperator, &out.IsInterface,
+		&out.ID, &out.OwnerUserID, &out.Name, &out.Kind, &out.IsOperator, &out.IsInterface, &out.LaunchesElsewhere,
 		&out.System, &out.Capabilities, &out.CreatedAt, &out.RetiredAt,
 	)
 	if err != nil {
@@ -159,7 +165,7 @@ func (r *MachineRepo) CreateMachine(ctx context.Context, m domain.Machine) (doma
 func (r *MachineRepo) ListMachines(ctx context.Context, ownerUserID int64, includeRetired bool) ([]domain.Machine, error) {
 	q := QuerierFromContext(ctx, r.pool)
 	rows, err := q.Query(ctx, `
-		SELECT m.id, m.owner_user_id, m.name, m.kind, m.is_operator, m.is_interface,
+		SELECT m.id, m.owner_user_id, m.name, m.kind, m.is_operator, m.is_interface, m.launches_elsewhere,
 		       m.system, m.capabilities, m.created_at, m.retired_at,
 		       (SELECT COUNT(*)
 		        FROM sessions s
@@ -179,7 +185,7 @@ func (r *MachineRepo) ListMachines(ctx context.Context, ownerUserID int64, inclu
 	for rows.Next() {
 		var m domain.Machine
 		if err := rows.Scan(
-			&m.ID, &m.OwnerUserID, &m.Name, &m.Kind, &m.IsOperator, &m.IsInterface,
+			&m.ID, &m.OwnerUserID, &m.Name, &m.Kind, &m.IsOperator, &m.IsInterface, &m.LaunchesElsewhere,
 			&m.System, &m.Capabilities, &m.CreatedAt, &m.RetiredAt, &m.ActiveSession,
 		); err != nil {
 			return nil, fmt.Errorf("scan machine: %w", err)
