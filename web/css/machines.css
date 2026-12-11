@@ -131,29 +131,17 @@ span.mb-disc.off { box-shadow: inset 0 0 0 1px var(--mb-28); }
 .mb-switch.partial { background: color-mix(in srgb, var(--text) 50%, var(--bg)); }
 .mb-switch:disabled { opacity: .5; cursor: default; }
 
-/* -- a tool: its mark, its name, what it can do -- */
+/* -- a tool: its mark, its name, the way to its sheet -- */
 .mb-tool { display: inline-flex; align-items: center; gap: 13px; min-height: 40px; padding: 0; border: 0; background: none; color: inherit;
-  font: inherit; text-align: left; cursor: pointer; }
+  text-decoration: none; }
 .mb-tool-ic { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 8px; background: var(--mb-5);
   box-shadow: inset 0 0 0 1px var(--mb-8); }
-#view-postes .mb-tool .mc-ic-chevron { width: 13px; height: 13px; margin-left: -5px; color: var(--faint); transition: transform .15s ease; }
-.mb-tool[aria-expanded="true"] { font-weight: 600; }
-.mb-tool[aria-expanded="true"] .mc-ic-chevron { transform: rotate(90deg); }
+#view-postes .mb-tool .mc-ic-chevron { width: 13px; height: 13px; margin-left: -5px; color: var(--faint); }
 #view-postes .mb-tool:hover .mc-ic-chevron { color: var(--text); }
 .tool-icon { width: 20px; height: 20px; }
 .tool-icon .f { fill: var(--text); }
 .tool-icon :is(.l, .c) { fill: none; stroke: var(--text); stroke-linecap: round; stroke-linejoin: round; }
 .tool-icon .c { stroke: var(--bg); }
-.mb-know { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px 40px; margin: 2px 9px 14px; padding: 16px 24px 18px;
-  border: 1px solid var(--mb-14); border-radius: 10px; background: var(--panel); box-shadow: 0 18px 40px -26px rgba(var(--shadow-rgb),.8); }
-.mb-know p { display: flex; align-items: center; gap: 12px; margin: 0; min-height: 34px; font-size: 14.5px; }
-.mb-know :is(.mb-know-no, .mb-know-unseen), .mb-know small { color: var(--muted); }
-.mb-know small { font-size: 12.5px; }
-.mb-know i { width: 15px; flex: none; }
-.mb-know i::before { content: ''; display: block; width: 4px; height: 4px; margin: auto; border-radius: 50%; background: var(--faint); }
-#view-postes .mb-know .mc-ic { width: 15px; height: 15px; }
-.mb-know-versions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 26px; margin-top: 10px; padding-top: 12px;
-  border-top: 1px solid var(--mb-8); font-size: 13px; color: var(--muted); }
 
 /* -- what awaits a decision, in gold: the human decides -- */
 .mb-go { min-height: 66px; }
@@ -220,7 +208,6 @@ span.mb-disc.off { box-shadow: inset 0 0 0 1px var(--mb-28); }
   background: linear-gradient(var(--panel), var(--panel)) padding-box, var(--mb-gold) border-box; }
 .mb-line .mb-act { border: 0; background: none; margin: 0; padding: 0; width: auto; }
 .mb-sheet .mb-act .btn { padding: 0 10px; }
-.mb-sheet .mb-know { grid-template-columns: 1fr; margin: 0 0 10px; padding: 10px 14px 12px; }
 .mb-sheet .mb-ask, .mb-phone .mb-more-rows { margin: 8px 0; }
 @media (pointer: coarse) {
   .mb-menu { width: 44px; height: 44px; }
@@ -228,9 +215,6 @@ span.mb-disc.off { box-shadow: inset 0 0 0 1px var(--mb-28); }
   .mb-tool { min-height: 44px; }
   .mb-filter { min-height: 44px; }
 }
-@media (max-width: 1100px) {
-  .mb-know { grid-template-columns: repeat(2, 1fr); }
-}
 @media (prefers-reduced-motion: reduce) {
-  .mb-disc, .mb-switch, .mb-switch::after, #view-postes .mb-tool .mc-ic-chevron { transition: none; }
+  .mb-disc, .mb-switch, .mb-switch::after { transition: none; }
 }

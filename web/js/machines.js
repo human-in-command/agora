@@ -3,13 +3,14 @@
  * the "Machines" screen, as one board (GH #3): a column per machine, and in rows what the
  * user decides. At the top, each machine: its sphere (a dot per session, machine-sphere.js),
  * its name, its state, "···"; below, what awaits a decision; then the rights of the machine (launch on the others, accept new projects), its
- * tools (a click on the name unfolds what the tool can do) and its projects, under their
+ * tools (a click on the name opens its sheet) and its projects, under their
  * filter. On a phone, one machine at a time: a rail of the machines, and the sheet of the
  * one in the middle. What is rare stands behind "···": its sessions (the Sessions screen),
  * its folders, its details (connector, accounts, administration drawn by admin.js), and
  * "Reconnect" on one that is off. "Connect a machine" stands in the corner of the board
  * (machine-connect.js); at the foot, the ignored projects, the machines at rest and the
- * removed ones.
+ * removed ones. Two more views, drawn by tool-sheet.js: /machines/tools/<tool>, the sheet of
+ * a tool, and /machines/tools, all of them side by side.
  *
  * What a cell says is computed in machines-board-pure.js. The lines of a project on a
  * machine (`repoLine`, `sectionIgnores`) are also drawn by the Projects screen, with the
@@ -43,8 +44,10 @@ import { missedTick } from './core-pure.js';
 import { capPending, filterItems, filterVisible, focusAfter, isMine, launchesElsewhere, machineHealth,
   mergeViewState, pendingActions, pendingFor, restorable, sameSkip, sameSnapshot, snapshotOf,
   typingSkip } from './machines-view-pure.js';
-import { anyLaunchRight, boardColumns, folderName, ignoredRepos, knowHow, pendingRows, projectRows, projectSessions,
+import { anyLaunchRight, boardColumns, folderName, ignoredRepos, pendingRows, projectRows, projectSessions,
   toolRows, toolSessions, trustOf, withoutPending } from './machines-board-pure.js';
+import { compareLink, placeToolStrip, toolComparison, toolSheet } from './tool-sheet.js';
+import { toolPath, toolsTarget } from './tool-sheet-pure.js';
 
 // -- machines (the directory)
 // ------------------------------------------------------------
@@ -376,7 +379,7 @@ function rootBlocks(p, roots) {
 // -- the view state
 // ---------------------------------------------------------------------------------
 //
-// What is unfolded (a tool's know-how, a machine's panel), the machine chosen on a phone and
+// What is unfolded (a machine's panel), the machine chosen on a phone and
 // the project filter are the user's: kept across rereads and for the browser session.
 
 const VIEW_KEY = 'agora.machines.view';
@@ -395,6 +398,33 @@ function readView() {
 function saveView() {
   try { sessionStorage.setItem(VIEW_KEY, JSON.stringify(view)); } catch (e) { /* private mode: kept in memory */ }
 }
+let target = null;          // the view the address asks: a tool, the comparison; null: the board
+let lit = null;             // the tool whose sheet leads to the comparison
+let boardScroll = 0;        // where the board was when a tool was opened
+
+/**
+ * The address asks the Machines screen for a tool or the comparison (`segments`: after
+ * `machines`); the screen is drawn at once from what was read, if it was. `shown`: the
+ * Machines screen was already the one displayed.
+ */
+export function askMachines(segments, shown) {
+  const next = toolsTarget(segments);
+  const from = target;
+  if (JSON.stringify(next) === JSON.stringify(from)) return;
+  const page = $('main');
+  if (!from && shown) boardScroll = page.scrollTop;
+  if (!next) lit = null;
+  else if (next.compare) lit = (shown && from && from.tool) || null;
+  target = next;
+  asking = null;
+  if (!lastLoaded || !$('#view-postes .machines-page')) return;
+  redraw();
+  if (!shown) return;
+  page.scrollTop = next ? 0 : boardScroll;
+  if (next) $('#view-postes h1').focus({ preventScroll: true });
+  else if (from && from.tool) focusOn(`sheet|${from.tool}`);
+}
+
 const safeId = (s) => String(s).replace(/[^A-Za-z0-9_-]/g, '_');
 
 /** Draws the screen again as last read. */
@@ -405,7 +435,7 @@ function redraw() {
 /** Puts the focus on the control of that key. */
 function focusOn(key) {
   const el = $(`#view-postes [data-key="${CSS.escape(key)}"]`);
-  if (el) el.focus();
+  if (el) el.focus({ preventScroll: true });
 }
 
 /** Changes what is unfolded, then draws it. */
@@ -457,13 +487,18 @@ function disc(state, what, key, msg, call, { title = null, gone = false, cost = 
   const on = state === 'on';
   const b = h('button', { class: `mb-disc ${state}${gone ? ' gone' : ''}`, type: 'button', 'aria-pressed': String(on),
     'aria-label': what, title: title || `${what} · ${tp(SAID[state])}`, dataset: { key } }, on ? icon('check') : null);
+  return wired(b, on, what, msg, call, cost);
+}
+
+/** Wires a disc or a switch: a click saves; with a `cost`, turning it off is asked first. */
+function wired(b, on, what, msg, call, cost) {
+  const key = b.dataset.key;
   if (!on || !cost) {
     b.addEventListener('click', () => save(b, msg, () => call(!on)));
     return b;
   }
-  const ask = () => unuseQuestion(what, cost, msg, b, () => call(false));
   b.addEventListener('click', () => { asking = key; redraw(); focusOn('ask|no'); });
-  if (asking === key) ask();
+  if (asking === key) unuseQuestion(what, cost, msg, b, () => call(false));
   return b;
 }
 
@@ -542,8 +577,20 @@ function toolCell(c, row, msg) {
   if (!cell) return stillDisc('none', `${what} · ${tp('machines.not_there')}`);
   const state = cell.state === 'new' ? 'off' : cell.state;
   if (cell.fixed || !changeable(c)) return stillDisc(state, `${what} · ${tp(SAID[state])}`);
-  return disc(state, what, `tool|${c.id}|${row.tool}`, msg, (on) => api('POST', CHOICES,
-    { machine_id: c.id, kind: 'tool', key: row.tool, state: on ? 'confirmed' : 'excluded' }), { cost: toolCost(c, row.tool) });
+  return disc(state, what, `tool|${c.id}|${row.tool}`, msg, useTool(c, row.tool), { cost: toolCost(c, row.tool) });
+}
+
+const useTool = (c, tool) => (on) => api('POST', CHOICES,
+  { machine_id: c.id, kind: 'tool', key: tool, state: on ? 'confirmed' : 'excluded' });
+
+/** The same as a switch, on the sheet of the tool; null where there is nothing to choose. */
+function toolSwitch(c, row, msg) {
+  const cell = row.cells.get(c.id);
+  if (!cell || cell.fixed || !changeable(c)) return null;
+  const on = cell.state === 'on';
+  const what = onMachine(toolName(row.tool), c);
+  const b = toggle(on, what, `tool|${c.id}|${row.tool}`, msg, () => {}, { title: `${what} · ${tp(SAID[on ? 'on' : 'off'])}` });
+  return wired(b, on, what, msg, useTool(c, row.tool), toolCost(c, row.tool));
 }
 
 /** A project on a machine; several folders of one name there: the disc leads to the project. */
@@ -577,31 +624,11 @@ function projectName(row, columns, claimed) {
   return h('a', { class: 'mb-name', href: projectHref(first.name, row.cells.get(first.id).repos[0], claimed), text: row.name });
 }
 
-// -- what a tool can do
-// ---------------------------------------------------------------------------------
-
-/** The name of a tool, with its mark: a click unfolds what it can do. */
+/** The name of a tool, with its mark: a click opens its sheet. */
 function toolTitle(tool, deprecated) {
-  const open = view.tool === tool;
-  return h('button', { class: 'mb-tool', type: 'button', 'aria-expanded': String(open), 'aria-controls': `mb-know-${safeId(tool)}`,
-    dataset: { key: `know|${tool}` }, onclick: () => show({ tool: open ? null : tool }) },
-  h('span', { class: 'mb-tool-ic', 'aria-hidden': 'true' }, toolIcon(tool)),
-  h('span', null, toolName(tool), deprecated ? h('small', { text: ` ${deprecatedMark()}` }) : null), icon('chevron'));
-}
-
-/** The panel of a tool: what it can do in plain phrases, then its version on each machine. */
-function knowPanel(tool, columns, row) {
-  const hosts = columns.map((c) => c.host).filter(Boolean);
-  const lines = knowHow(tool, hosts, (s) => sessionState(s) !== 'injoignable');
-  const versions = columns.map((c) => [c.name, row && row.cells.get(c.id) && row.cells.get(c.id).version]).filter(([, v]) => v);
-  return h('div', { class: 'mb-know', id: `mb-know-${safeId(tool)}`, role: 'group', 'aria-label': tp('machines.know_of', { outil: toolName(tool) }) },
-    lines.map((l) => h('p', { class: `mb-know-${l.answer}` }, l.answer === 'unseen' ? h('i', { 'aria-hidden': 'true' }) : icon(l.answer === 'yes' ? 'check' : 'dash'),
-      h('span', null, tp(`machines.know_${l.id}`),
-        l.answer === 'yes' ? h('span', { class: 'mb-sr', text: ` · ${tp('machines.yes_word')}` })
-          : l.answer === 'no' ? h('span', { class: 'mb-sr', text: ` · ${tp('machines.no_word')}` })
-            : h('small', { text: ` ${tp('machines.know_unseen')}` }),
-        l.except.length ? h('small', { text: ` ${tp('machines.know_except', { machines: l.except.join(', ') })}` }) : null))),
-    versions.length ? h('div', { class: 'mb-know-versions' }, versions.map(([machine, v]) => h('span', { text: `${machine} ${v}` }))) : null);
+  return h('a', { class: 'mb-tool', href: toolPath(tool), dataset: { key: `sheet|${tool}` } },
+    h('span', { class: 'mb-tool-ic', 'aria-hidden': 'true' }, toolIcon(tool)),
+    h('span', null, toolName(tool), deprecated ? h('small', { text: ` ${deprecatedMark()}` }) : null), icon('chevron'));
 }
 
 // -- what awaits a decision
@@ -859,17 +886,16 @@ function pendingRow(row, columns, m) {
   if (row.kind === 'enrollment') return enrollmentRow(row, m);
   const tool = row.kind === 'tool' ? m.tools.find((r) => r.tool === row.key) : null;
   const project = row.kind === 'repository' ? m.projects.find((r) => r.key === row.key) : null;
-  return [boardRow(pendingLabel(row, m), columns, (c, msg) => {
+  return boardRow(pendingLabel(row, m), columns, (c, msg) => {
     const x = row.items.get(c.id);
     if (x) return pendingChoice(x, msg);
     return tool ? toolCell(c, tool, msg) : project ? projectCell(c, project, msg, m.claimed) : null;
-  }, 'mb-go'), tool && view.tool === tool.tool ? knowPanel(tool.tool, columns, tool) : null];
+  }, 'mb-go');
 }
 
 /** The board: a column per machine. */
 function boardView(columns, m) {
-  const toolLine = (r) => [boardRow(toolTitle(r.tool, r.deprecated), columns, (c, msg) => toolCell(c, r, msg), view.tool === r.tool ? 'open' : ''),
-    view.tool === r.tool ? knowPanel(r.tool, columns, r) : null];
+  const toolLine = (r) => boardRow(toolTitle(r.tool, r.deprecated), columns, (c, msg) => toolCell(c, r, msg));
   const { visible, rest } = capPending(m.pending);
   const tools = withoutPending(m.tools, m.pending, 'tool');
   const rights = [
@@ -885,7 +911,7 @@ function boardView(columns, m) {
     openPanels(columns, m),
     (pendingMore ? m.pending : visible).map((r) => pendingRow(r, columns, m)), pendingMoreButton(rest),
     rights.length ? [boardSection(tp('machines.rights')), rights] : null,
-    tools.length || !m.tools.length ? [boardSection(tp('machines.tools')), tools.length ? tools.map(toolLine) : noTool()] : null,
+    tools.length || !m.tools.length ? [boardSection(tp('machines.tools'), m.tools.length ? compareLink() : null), tools.length ? tools.map(toolLine) : noTool()] : null,
     projectList(withoutPending(m.projects, m.pending, 'repository'), (r) => boardRow(projectName(r, columns, m.claimed), columns,
       (c, msg) => projectCell(c, r, msg, m.claimed)), tp('machines.repos'), m.projects.length)));
 }
@@ -907,17 +933,15 @@ function machineSheet(c, m) {
   const rights = [line(tp('machines.right_launch'), (msg) => launchCell(c, msg, m.machines), 'mb-right'),
     line(tp('machines.right_trust'), (msg) => trustCell(c, msg), 'mb-right')].filter(Boolean);
   const tools = withoutPending(m.tools, pending, 'tool').filter(here);
-  const know = (tool, row) => (view.tool === tool ? knowPanel(tool, m.columns, row) : null);
   return h('div', { class: 'mb-sheet' },
     openPanels(m.columns, m),
     c.health === 'cut' && c.host ? reconnectButton(c.host, CONNECT_VIEW) : null,
     (pendingMore ? pending : visible).map((r) => (r.kind === 'enrollment' ? enrollmentRow(r, m)
-      : [line(pendingLabel(r, m), (msg) => pendingChoice(r.items.get(c.id), msg), 'mb-go'),
-        r.kind === 'tool' ? know(r.key, m.tools.find((x) => x.tool === r.key)) : null])),
+      : line(pendingLabel(r, m), (msg) => pendingChoice(r.items.get(c.id), msg), 'mb-go'))),
     pendingMoreButton(rest),
     rights.length ? [boardSection(tp('machines.its_rights')), rights] : null,
-    tools.length || !m.tools.some(here) ? [boardSection(tp('machines.its_tools')), tools.length
-      ? tools.map((r) => [line(toolTitle(r.tool, r.deprecated), (msg) => toolCell(c, r, msg)), know(r.tool, r)]) : noTool()] : null,
+    tools.length || !m.tools.some(here) ? [boardSection(tp('machines.its_tools'), m.tools.length ? compareLink() : null), tools.length
+      ? tools.map((r) => line(toolTitle(r.tool, r.deprecated), (msg) => toolCell(c, r, msg))) : noTool()] : null,
     projectList(withoutPending(m.projects, pending, 'repository').filter(here),
       (r) => line(projectName(r, [c], m.claimed), (msg) => projectCell(c, r, msg, m.claimed)), tp('machines.its_projects'), m.projects.filter(here).length));
 }
@@ -1057,6 +1081,15 @@ function renderMachineScreen(el, loaded, rendered) {
     codes: new Map(((enrollments && enrollments.pending && enrollments.pending.items) || []).map((e) => [e.user_code, e])),
     pending: pendingRows(pendingDrawn), tools: toolRows(columns, machineTools, toolName), projects: projectRows(columns),
   };
+  if (target && columns.length) {
+    const options = { phone: PHONE.matches, toolSwitch, toolCell, message, redraw, lit, msg: message() };
+    el.replaceChildren(h('div', { class: 'machines-page mb-page tool-page' },
+      target.tool ? toolSheet(target.tool, m, options) : toolComparison(m, options)));
+    if (kept) restoreView(el, kept);
+    placeToolStrip(el);
+    placeFocusAfterAction(el);
+    return;
+  }
   const body = !columns.length
     ? [pageTitle(), openPanels(columns, m), m.pending.map((r) => pendingRow(r, columns, m)), h('div', { class: 'empty', text: tp('machines.none_yet') })]
     : PHONE.matches ? phoneView(columns, m) : boardView(columns, m);

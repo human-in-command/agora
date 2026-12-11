@@ -1,8 +1,8 @@
 /*
  * Agora v2 — the user's interface, machines-board-pure.js:
  * what the board of the Machines screen says (GH #3): one column per machine, one row per
- * tool, right or project, and in each cell what the machine answers. Also what a tool can do
- * ("know-how"), in plain answers: yes, no, not seen yet.
+ * tool, right or project, and in each cell what the machine answers. What a tool can do:
+ * tool-sheet-pure.js.
  *
  * Pure logic (neither DOM nor network): unit tests in tests/front/machines-board.test.mjs.
  */
@@ -161,35 +161,8 @@ export function withoutPending(rows, pending, kind) {
   return (rows || []).filter((r) => !shown.has(kind === 'tool' ? r.tool : r.key));
 }
 
-// -- what a tool can do
+// -- the sessions of a tool
 // ---------------------------------------------------------------------------------
-
-/** The plain phrases of the know-how, in order, and the capabilities each one reads. */
-export const KNOW_HOW = [
-  ['wake', ['agora/session.wake.push']],
-  ['state', ['agora/session.busy.read', 'agora/session.activity.read']],
-  ['memory', ['agora/session.context.read']],
-  ['usage', ['agora/session.tokens.read']],
-  ['model', ['agora/session.model.read']],
-  ['permission', ['agora/session.permission.answer']],
-  ['launch', ['agora/host.session.spawn']],
-  ['close', ['agora/session.terminate']],
-  ['compact', ['agora/session.compact.trigger']],
-  ['effort', ['agora/session.effort.set']],
-  ['find', ['agora/host.sessions.list']],
-  ['quota', ['agora/account.quota.read']],
-  ['models', ['agora/account.models.list']],
-];
-
-// "not declared" is what the server says when nothing spoke yet: it is not a refusal.
-function answerOf(e) {
-  if (!e) return 'unseen';
-  if (e.state === 'yes') return 'yes';
-  return /^not declared\b/.test(String(e.reason || '')) ? 'unseen' : 'no';
-}
-
-/** The strongest of several answers: one yes is a yes, a no beats what was never seen. */
-const strongest = (l) => (l.includes('yes') ? 'yes' : l.includes('no') ? 'no' : 'unseen');
 
 /** The tool of a session: what it declared, else the type of its agent. */
 export const sessionTool = (s) => (s.declaration && s.declaration.tool) || s.agent_type;
@@ -215,30 +188,4 @@ export function projectSessions(p, name) {
   const key = sameName(name);
   const tools = ((p && p.sessions) || []).filter((s) => sameName(s.repo) === key).map(sessionTool);
   return { n: tools.length, stopped: tools.filter((t) => STOPPED_WITH_PROJECT.has(t)).length };
-}
-
-/**
- * What a tool can do, all machines together: one `{id, answer, except}` per phrase of
- * KNOW_HOW, the yes first, then the no, then what was not seen yet. A machine answers by its
- * reachable sessions of that tool (`reachable(session)`) and by what its installation
- * declares. `except`: the machines that answer otherwise ("except laptop").
- */
-export function knowHow(tool, machines, reachable = () => true) {
-  const heard = (machines || []).map((p) => {
-    const voices = [
-      ...(p.sessions || []).filter((s) => sessionTool(s) === tool && reachable(s)).map((s) => s.capabilities || {}),
-      ...(p.installations || []).filter((i) => i.tool === tool && i.state !== 'absent').map((i) => i.capabilities || {}),
-    ];
-    return { machine: p.machine, voices };
-  }).filter((x) => x.voices.length);
-  const rank = { yes: 0, no: 1, unseen: 2 };
-  return KNOW_HOW.map(([id, caps]) => {
-    const said = heard.map((x) => ({ machine: x.machine,
-      answer: strongest(x.voices.flatMap((v) => caps.map((c) => answerOf(v[c])))) }))
-      .filter((x) => x.answer !== 'unseen');
-    if (!said.length) return { id, answer: 'unseen', except: [] };
-    const yes = said.filter((x) => x.answer === 'yes').length;
-    const answer = yes * 2 >= said.length ? 'yes' : 'no';
-    return { id, answer, except: said.filter((x) => x.answer !== answer).map((x) => x.machine) };
-  }).sort((a, b) => rank[a.answer] - rank[b.answer]);
 }

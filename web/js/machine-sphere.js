@@ -16,7 +16,11 @@ const R = 70;
 
 function draw(name, attrs, ...children) {
   const el = document.createElementNS(NS, name);
-  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+  for (const [k, v] of Object.entries(attrs)) {
+    // The CSP ignores a style attribute; what goes through the CSSOM gets through.
+    if (k === 'style') for (const [name, value] of Object.entries(v)) el.style.setProperty(name, value);
+    else el.setAttribute(k, String(v));
+  }
   el.append(...children);
   return el;
 }
@@ -46,7 +50,7 @@ export function machineSphere(id, health, sessions, busy) {
   const size = dotSize(n);
   const now = Date.now();
   const turning = rings.some((r) => r.dots.some((d) => d.busy));
-  const dots = rings.map((r) => draw('g', { class: 'mb-orb-turn', style: `--turn:${r.turn}s;--steps:${r.turn * 4};--phase:${turnPhase(r.turn, now).toFixed(2)}s` },
+  const dots = rings.map((r) => draw('g', { class: 'mb-orb-turn', style: { '--turn': `${r.turn}s`, '--steps': String(r.turn * 4), '--phase': `${turnPhase(r.turn, now).toFixed(2)}s` } },
     ...r.dots.flatMap((d) => {
       const xy = { cx: d.x.toFixed(1), cy: d.y.toFixed(1) };
       return d.busy ? [circle(size * 2.4, 'mb-orb-glow', xy), circle(size * 1.12, 'mb-orb-on', xy)] : [circle(size, 'mb-orb-off', xy)];

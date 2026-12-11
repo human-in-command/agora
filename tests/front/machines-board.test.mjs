@@ -1,7 +1,6 @@
-// Pure unit tests: the board of the Machines screen (GH #3) — its columns, its rows, what a
-// tool can do (machines-board-pure.js — neither DOM nor network).
+// Pure unit tests: the board of the Machines screen (GH #3) — its columns and its rows
+// (machines-board-pure.js — neither DOM nor network).
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
@@ -80,36 +79,6 @@ test('pendingRows: one row for the same thing on several machines; it leaves the
     [['enrollment', 'K7', 0], ['tool', 'codex', 2], ['repository', 'app', 1], ['repository', 'app', 1]]);
   assert.deepEqual(B.withoutPending([{ tool: 'codex' }, { tool: 'gemini' }], rows, 'tool'), [{ tool: 'gemini' }]);
   assert.deepEqual(B.withoutPending([{ key: 'app' }, { key: 'other' }], rows, 'repository'), [{ key: 'other' }]);
-});
-
-test('knowHow: yes, no, not seen yet, and the machine that differs', () => {
-  const yes = { state: 'yes' };
-  const no = { state: 'no', reason: 'the tool cannot' };
-  const unseen = { state: 'no', reason: 'not declared: no active connector' };
-  const s = (caps, state = 'listening') => ({ agent_type: 'codex', state, capabilities: caps });
-  const a = host(1, 'a', { sessions: [s({ 'agora/session.wake.push': yes, 'agora/session.busy.read': unseen, 'agora/session.activity.read': yes,
-    'agora/session.compact.trigger': no, 'agora/session.tokens.read': yes })] });
-  const b = host(2, 'b', { sessions: [s({ 'agora/session.wake.push': yes, 'agora/session.compact.trigger': no, 'agora/session.tokens.read': no }),
-    s({ 'agora/session.model.read': yes }, 'ended')],
-  installations: [{ tool: 'codex', state: 'confirmed', capabilities: { 'agora/host.session.spawn': yes } }] });
-  const know = B.knowHow('codex', [a, b, host(3, 'c')], (x) => x.state !== 'ended');
-  const of = (id) => know.find((k) => k.id === id);
-  assert.equal(know.length, B.KNOW_HOW.length);
-  assert.deepEqual(of('wake'), { id: 'wake', answer: 'yes', except: [] });
-  assert.equal(of('state').answer, 'yes', 'busy or activity: one is enough');
-  assert.equal(of('launch').answer, 'yes', 'its installation says it');
-  assert.equal(of('compact').answer, 'no');
-  assert.deepEqual(of('usage'), { id: 'usage', answer: 'yes', except: ['b'] });
-  assert.equal(of('model').answer, 'unseen', 'an unreachable session says nothing');
-  const order = know.map((k) => k.answer);
-  assert.deepEqual(order, [...order].sort((x, y) => ['yes', 'no', 'unseen'].indexOf(x) - ['yes', 'no', 'unseen'].indexOf(y)));
-});
-
-test('every phrase of the know-how has its words, and the new modules are in the service worker', async () => {
-  const { DICT } = await import(STATIC + 'js/i18n-pure.js');
-  for (const [id] of B.KNOW_HOW) assert.ok(DICT.fr[`machines.know_${id}`] && DICT.en[`machines.know_${id}`], id);
-  const sw = readFileSync(STATIC + 'pwa/sw.js', 'utf8');
-  for (const m of ['machines-board-pure.js', 'tool-icons.js']) assert.ok(sw.includes(`'${m}'`), m);
 });
 
 test('toolSessions, projectSessions: what unticking does to the open sessions', () => {

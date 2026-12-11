@@ -277,14 +277,14 @@ export const PANELS = ['folders', 'details'];
 
 /**
  * The view state kept across rereads and for the browser session: the machine selected on a
- * phone (`sel`), the tool whose know-how is unfolded (`tool`), the open panel (`panel`: `{id,
- * kind}`), the project filter (`query`, `shown`). What names a machine that left is dropped.
+ * phone (`sel`), the open panel (`panel`: `{id, kind}`), the project filter (`query`,
+ * `shown`). What names a machine that left is dropped.
  * `ids`: the machines on screen; null keeps them all (a state read back from storage).
  */
 export function mergeViewState(prev, ids) {
   const p = prev && typeof prev === 'object' ? prev : {};
   const here = (id) => id != null && (ids == null || ids.some((x) => String(x) === String(id)));
   const panel = p.panel && PANELS.includes(p.panel.kind) && here(p.panel.id) ? { id: p.panel.id, kind: p.panel.kind } : null;
-  return { sel: here(p.sel) ? p.sel : null, tool: typeof p.tool === 'string' ? p.tool : null, panel,
+  return { sel: here(p.sel) ? p.sel : null, panel,
     query: typeof p.query === 'string' ? p.query : '', shown: p.shown === true };
 }
