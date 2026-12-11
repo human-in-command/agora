@@ -903,7 +903,7 @@ func updateLoop(c *connector.Connector, ch state.Paths, shut func(), log func(st
 			continue
 		}
 		saidNoKey = false
-		if m, err := update.ReadManifest(c.URL); err == nil {
+		if m, err := update.ReadManifest(c.URL, c.Token()); err == nil {
 			if target, reason := update.Pick(m, c.MachineName(), update.Read(ch.Update)); target != nil {
 				// The restart waits for the end of the turns in flight (at
 				// most update.MaxTurnsWait), between the trial and the

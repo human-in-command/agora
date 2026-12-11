@@ -290,7 +290,9 @@ func TestSelfUpdateInterfaceNeverBreaks(t *testing.T) {
 			m[c.publishedAt] != "2026-12-01T10:00:00Z" {
 			t.Fatalf("%s: unexpected manifest %v", c.path, m)
 		}
-		if machines, _ := m["machines"].([]any); len(machines) != 1 || machines[0] != "workstation" {
+		// Published for some machines first: without a token, a connector reads
+		// that the version is not for it yet, and not whose turn it is.
+		if machines, _ := m["machines"].([]any); len(machines) != 1 || machines[0] != "other machines" {
 			t.Fatalf("%s: machines = %v", c.path, m["machines"])
 		}
 		targets, _ := m[c.targets].(map[string]any)

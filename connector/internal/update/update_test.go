@@ -5,11 +5,15 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"agora/connector/internal/api"
 	"agora/connector/internal/version"
 )
 
@@ -85,9 +89,39 @@ func TestPick(t *testing.T) {
 	if c, _ := Pick(m, "thinkpad", State{}); c != nil {
 		t.Fatal("publiée pour sentinel seule")
 	}
+	// What Agora answers a machine the version is not published for yet.
+	m.Machines = []string{"other machines"}
+	if c, _ := Pick(m, "sentinel", State{}); c != nil {
+		t.Fatal("published for other machines")
+	}
 	m.Version = version.Version
 	if c, _ := Pick(m, "sentinel", State{}); c != nil {
 		t.Fatal("à jour")
+	}
+}
+
+// inMemory answers the calls of a connector without a server.
+type inMemory func(*http.Request) (*http.Response, error)
+
+func (f inMemory) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestReadManifestToken(t *testing.T) {
+	var seen []string
+	before := api.Transport
+	api.Transport = &http.Transport{}
+	defer func() { api.Transport = before }()
+	api.Transport.RegisterProtocol("memory", inMemory(func(r *http.Request) (*http.Response, error) {
+		seen = append(seen, strings.Join(r.Header.Values("X-Agora-Token"), ","))
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{},
+			Body: io.NopCloser(strings.NewReader(`{"format": 1, "version": "9.9.9", "targets": {}}`))}, nil
+	}))
+	for _, token := range []string{"", "token"} {
+		if m, err := ReadManifest("memory://agora", token); err != nil || m.Version != "9.9.9" {
+			t.Fatalf("token %q: %+v, %v", token, m, err)
+		}
+	}
+	if len(seen) != 2 || seen[0] != "" || seen[1] != "token" {
+		t.Fatalf("tokens seen: %q", seen)
 	}
 }
 

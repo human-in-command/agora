@@ -393,7 +393,8 @@ func runUpdate(hostMachine contract.Machine, argv []string, output io.Writer) in
 		fmt.Fprintln(output, "update: address of Agora missing (--url https://agora.example.com, AGORA_URL or ~/.agora/config.json)")
 		return grammar.USAGE
 	}
-	m, err := update.ReadManifest(url)
+	token := installation.ReadToken(c.ExistingToken())
+	m, err := update.ReadManifest(url, token)
 	if err != nil {
 		fmt.Fprintf(output, "update: %v\n", err)
 		if err == update.ErrNoVersion {
@@ -402,8 +403,8 @@ func runUpdate(hostMachine contract.Machine, argv []string, output io.Writer) in
 		return grammar.UNREACHABLE
 	}
 	name := ""
-	if j := installation.ReadToken(c.ExistingToken()); j != "" {
-		if cfg, err := installation.Configuration(url, j); err == nil {
+	if token != "" {
+		if cfg, err := installation.Configuration(url, token); err == nil {
 			name = pyjson.Str(cfg.Get("machine"))
 		}
 	}
