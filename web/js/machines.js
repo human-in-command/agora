@@ -28,7 +28,7 @@ import { enrollCard, enrollDesk, freshAnnouncement, machineAdmin, readAdminMachi
   readEnrollments, removedBlock } from './admin.js';
 import { connectButton, connectPanel, reconnectButton, reconnectPanel } from './machine-connect.js';
 import { connectableTools } from './outils.js';
-import { tn, tp } from './i18n-pure.js';
+import { localizeServerText, tn, tp } from './i18n-pure.js';
 import { formatDecimal, formatPercent } from './formats-pure.js';
 import { contextLabels, contextMode, contextTagLabel } from './context-filter-pure.js';
 import { currentContextFilter } from './context-filter.js';
@@ -660,7 +660,7 @@ function sessionsCapabilities(machine, sessions, libs, deprecated) {
           h('span', { text: libs[id] || id }),
           e.reliability && e.reliability !== 'official' ? h('span', { class: 'faint', text: ` · ${reliability(e.reliability)}` }) : null)),
         capabilities.filter(([, e]) => e.state !== 'yes').map(([id, e]) => h('li', { class: 'cap non', title: id },
-          h('span', { text: libs[id] || id }), h('span', { class: 'faint', text: ` — ${e.reason || tp('machines.no')}` })))));
+          h('span', { text: libs[id] || id }), h('span', { class: 'faint', text: ` — ${localizeServerText(e.reason) || tp('machines.no')}` })))));
   });
 }
 
