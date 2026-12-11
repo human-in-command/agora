@@ -146,7 +146,8 @@ function buildDomClean(rawHtml, conteneurTag = 'div', cssClass = '') {
 async function mountPdf(buffer, { outils: tools, corps: body, estOuvert: isOpen, enLigne: online = false }) {
   const pdfjs = await loadPdfJs();
   if (!isOpen()) return null;
-  const task = pdfjs.getDocument({ data: new Uint8Array(buffer), isEvalSupported: false });
+  // pdf.js moves the bytes it is given to its worker, which empties them here: it gets a copy.
+  const task = pdfjs.getDocument({ data: new Uint8Array(buffer.slice(0)), isEvalSupported: false });
   const pdf = await task.promise;
   if (!isOpen()) { pdf.destroy(); return null; }
 
