@@ -44,7 +44,8 @@ button.co-plan:hover { border-color: var(--muted); }
 .co-plan-head b { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .co-plan-head small { flex: 1; min-width: 0; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .co-plan-head em { margin-left: auto; font: 600 20px/1 var(--sans); font-variant-numeric: tabular-nums; }
-:is(.tone-bad, .tone-warn) > .co-plan-say, :is(.tone-bad, .tone-warn) > .co-plan-head em { color: var(--tone); }
+.tone-bad > .co-plan-say, .tone-bad > .co-plan-head em { color: var(--bad); }
+.tone-warn > .co-plan-say, .tone-warn > .co-plan-head em { color: var(--warn-strong); }
 .co-plan-say { font-size: 13.5px; font-weight: 600; }
 .co-plan.stale :is(em, .co-plan-say) { color: var(--muted); }
 .co-plan-sub { font-size: 12px; line-height: 1.35; color: var(--muted); }
