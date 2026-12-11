@@ -61,6 +61,33 @@ func TestForecastQuotaSaysNothingItDoesNotKnow(t *testing.T) {
 	}
 }
 
+// A quota left alone for a day is not foreseen full on what it burned earlier in the week.
+func TestForecastQuotaAtRest(t *testing.T) {
+	now := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
+	reset := now.Add(70 * time.Hour)
+	used := func(at time.Time) float64 {
+		// Two points an hour during eight hours, every fourth day, the last one three days ago.
+		hours := at.Sub(now.Add(-19 * 24 * time.Hour)).Hours()
+		cycle := math.Floor(hours / 96)
+		return 5 + 16*cycle + 2*math.Min(8, hours-96*cycle)
+	}
+	var readings []QuotaReading
+	for at := now.Add(-19 * 24 * time.Hour); !at.After(now); at = at.Add(30 * time.Minute) {
+		readings = append(readings, QuotaReading{At: at, Utilization: used(at) - 0.5, ResetsAt: &reset})
+	}
+	f := ForecastQuota(readings, now)
+	if f == nil || f.FullAt != nil || (f.Verdict != QuotaLikelyHolds && f.Verdict != QuotaHolds) {
+		t.Fatalf("three days at rest should hold, got %+v", f)
+	}
+	if f.UsualPace <= 0 {
+		t.Errorf("the usual pace is still told, got %v", f.UsualPace)
+	}
+	last := f.Points[len(f.Points)-1]
+	if last.High <= last.Mid {
+		t.Errorf("the margin keeps the past bursts in mind, got %+v", last)
+	}
+}
+
 func TestQuotaBurnSurvivesAReset(t *testing.T) {
 	at := time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC)
 	var readings []QuotaReading

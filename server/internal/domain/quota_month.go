@@ -64,10 +64,31 @@ func monthBefore(t time.Time) time.Time {
 	return before
 }
 
+// dayPaces returns two paces at t, in points per hour: that of the last seven days without
+// the busiest of them, and that of the last day.
+func (b quotaBurn) dayPaces(t time.Time, usual float64) (calm, lastDay float64) {
+	const day = 24 * time.Hour
+	from := t.Add(-quotaUsualSpan)
+	if from.Before(b.at[0]) {
+		from = b.at[0]
+	}
+	busiest := 0.0
+	for end := t; !end.Add(-day).Before(from); end = end.Add(-time.Hour) {
+		busiest = math.Max(busiest, b.until(end)-b.until(end.Add(-day)))
+	}
+	lastDay = (b.until(t) - b.until(t.Add(-day))) / day.Hours()
+	rest := t.Sub(from).Hours() - day.Hours()
+	if rest <= 0 {
+		return usual, lastDay
+	}
+	return math.Max(0, (b.until(t)-b.until(from)-busiest)/rest), lastDay
+}
+
 // ForecastMonth projects a window longer than a week to its reset. A month is rarely known
 // three times over, so this one goes to the end with the history it has: the pace of the
 // last seven days, between the misses that pace would have made earlier over the longest
-// stretch the history can check. They widen in proportion to the time left, so a short
+// stretch the history can check. One day alone does not make a month: the slow case leaves
+// out the busiest day of the week, the fast one keeps the pace of the last day. They widen in proportion to the time left, so a short
 // history gives a wide range rather than a figure that moves every day. `readings` are
 // sorted from oldest to newest.
 func ForecastMonth(readings []QuotaReading, now time.Time) *QuotaForecast {
@@ -94,6 +115,8 @@ func ForecastMonth(readings []QuotaReading, now time.Time) *QuotaForecast {
 	sort.Float64s(misses)
 	slow := math.Max(0, usual+math.Min(0, quantile(misses, quotaMarginLow)))
 	fast := usual + math.Max(0, quantile(misses, quotaMarginHigh))
+	calm, last24 := b.dayPaces(last.At, usual)
+	slow, fast = math.Min(slow, calm), math.Max(fast, last24)
 	f.Points = []QuotaForecastPoint{
 		{At: last.At, Low: last.Utilization, Mid: last.Utilization, High: last.Utilization},
 		{At: *last.ResetsAt,

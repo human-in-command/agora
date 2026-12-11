@@ -57,6 +57,7 @@ const QuotaStaleAfter = 3 * time.Hour
 const (
 	quotaRecentSpan    = 2 * time.Hour
 	quotaUsualSpan     = 7 * 24 * time.Hour
+	quotaIdleSpan      = 24 * time.Hour
 	quotaRevertHours   = 4.0
 	quotaWarmUp        = 6 * time.Hour
 	quotaMinOrigins    = 24
@@ -129,11 +130,28 @@ func expectedBurn(recent, usual, hours float64) float64 {
 	return math.Max(0, burn)
 }
 
+// atRest tells whether nobody touched the quota for a day.
+func (b quotaBurn) atRest(t time.Time) bool {
+	from := t.Add(-quotaIdleSpan)
+	return !from.Before(b.at[0]) && b.until(from) == b.until(t)
+}
+
+// expected is the burn foreseen at t over the hours that follow. A quota at rest goes on
+// resting: what it burned earlier in the week announces nothing.
+func (b quotaBurn) expected(t time.Time, hours float64) float64 {
+	recent, usual := b.paces(t)
+	if b.atRest(t) {
+		usual = 0
+	}
+	return expectedBurn(recent, usual, hours)
+}
+
 // burnScale: the faster a quota burns, the wider a forecast misses.
 func burnScale(burn float64) float64 { return math.Sqrt(1 + burn) }
 
 // ForecastQuota projects a quota window to its next reset. The expected course is the pace
-// of the last two hours drifting back to the usual one; its margin is drawn from the
+// of the last two hours drifting back to the usual one, or to none after a day without
+// use; its margin is drawn from the
 // misses this very method would have made earlier on the same quota (8 out of 10 fall
 // inside). It goes no further ahead than a third of the known history: when that is not
 // enough to conclude, the verdict is unknown rather than invented. Nil without a fresh
@@ -171,7 +189,7 @@ func ForecastQuota(readings []QuotaReading, now time.Time) *QuotaForecast {
 		if len(misses) < quotaMinOrigins {
 			break
 		}
-		burn := expectedBurn(recent, usual, ahead.Hours())
+		burn := b.expected(last.At, ahead.Hours())
 		scale := burnScale(burn)
 		prev := f.Points[len(f.Points)-1]
 		p := QuotaForecastPoint{
@@ -247,16 +265,24 @@ func (f *QuotaForecast) conclude(covered bool) {
 }
 
 // pastMisses replays the method from every past hour whose outcome `ahead` is known, and
-// returns what it missed by, scaled, in ascending order.
+// returns what it missed by, scaled, in ascending order. A quota at rest and one in use miss
+// differently: only the hours like the present one count, when there are enough of them.
 func pastMisses(b quotaBurn, end time.Time, ahead time.Duration) []float64 {
-	var out []float64
+	var all, alike []float64
+	rest := b.atRest(end)
 	for t := b.at[0].Add(quotaWarmUp); !t.Add(ahead).After(end); t = t.Add(time.Hour) {
-		recent, usual := b.paces(t)
-		burn := expectedBurn(recent, usual, ahead.Hours())
-		out = append(out, (b.until(t.Add(ahead))-b.until(t)-burn)/burnScale(burn))
+		burn := b.expected(t, ahead.Hours())
+		miss := (b.until(t.Add(ahead)) - b.until(t) - burn) / burnScale(burn)
+		all = append(all, miss)
+		if b.atRest(t) == rest {
+			alike = append(alike, miss)
+		}
 	}
-	sort.Float64s(out)
-	return out
+	if len(alike) >= quotaMinOrigins {
+		all = alike
+	}
+	sort.Float64s(all)
+	return all
 }
 
 // quantile reads a share of a sorted, non-empty list, between its two nearest values.

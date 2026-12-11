@@ -23,9 +23,11 @@ export function forecastOf(data, accountId, scope, window) {
     && normalizeScope(q.scope) === normalizeScope(scope) && name(q.window) === name(window)) || null;
 }
 
-/** How pressing a quota is: its verdict first, then its level. */
-export function pressure(card) {
-  return (RANK[card.forecast && card.forecast.verdict] || 0) * 1000 + (card.pct || 0);
+/** The most pressing quota first: by its verdict, then the first to be full, then its level. */
+export function byPressure(a, b) {
+  const rank = (card) => RANK[card.forecast && card.forecast.verdict] || 0;
+  const full = (card) => Date.parse(card.forecast && card.forecast.full_at);
+  return rank(b) - rank(a) || (full(a) - full(b)) || (b.pct || 0) - (a.pct || 0);
 }
 
 /**
@@ -48,11 +50,11 @@ export function quotaCards(accounts, data, isStale = () => false) {
         gaps: (entry && entry.gaps) || [], startsAt: (entry && entry.starts_at) || null,
       };
       const held = best.get(card.key);
-      if (!held || pressure(card) > pressure(held)) best.set(card.key, card);
+      if (!held || byPressure(card, held) < 0) best.set(card.key, card);
     }
   }
   return [...best.values()].map((card) => ({ ...card, stale: isStale(card.measuredAt) }))
-    .sort((a, b) => (a.stale - b.stale) || pressure(b) - pressure(a));
+    .sort((a, b) => (a.stale - b.stale) || byPressure(a, b));
 }
 
 /**
