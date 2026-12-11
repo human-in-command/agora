@@ -32,3 +32,6 @@ server/internal/app/auth_service.go	192.168.0.0/16
 # Synthetic 6-digit message IDs used in ACP turn-state unit tests.
 connector/internal/tools/gemini/acp_test.go	[msg 100001]
 connector/internal/tools/gemini/acp_test.go	[msg 100002]
+
+# Public product page linked from the showcase, as a recommendation chosen by the maintainer.
+site/index.html	https://itsaplan.dev/
