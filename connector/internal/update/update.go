@@ -197,10 +197,15 @@ type Manifest struct {
 // ErrNoVersion: nothing is published (404).
 var ErrNoVersion = errors.New("no machine client version published")
 
-// ReadManifest: Agora's manifest.
-func ReadManifest(agoraURL string) (*Manifest, error) {
+// ReadManifest: Agora's manifest. The machine's token ("": none) tells Agora
+// whether a version published for some machines first is for this one.
+func ReadManifest(agoraURL, token string) (*Manifest, error) {
+	var headers map[string]string
+	if token != "" {
+		headers = map[string]string{"X-Agora-Token": token}
+	}
 	status, raw, err := api.Request("GET", strings.TrimRight(agoraURL, "/")+"/api/v3/onboarding/agora/versions",
-		nil, nil, 30*time.Second, nil)
+		nil, headers, 30*time.Second, nil)
 	if err != nil {
 		return nil, fmt.Errorf("Agora unreachable (%v)", err)
 	}

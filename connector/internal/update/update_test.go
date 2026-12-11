@@ -5,8 +5,11 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -85,9 +88,31 @@ func TestPick(t *testing.T) {
 	if c, _ := Pick(m, "thinkpad", State{}); c != nil {
 		t.Fatal("publiée pour sentinel seule")
 	}
+	// What Agora answers a machine the version is not published for yet.
+	m.Machines = []string{"other machines"}
+	if c, _ := Pick(m, "sentinel", State{}); c != nil {
+		t.Fatal("published for other machines")
+	}
 	m.Version = version.Version
 	if c, _ := Pick(m, "sentinel", State{}); c != nil {
 		t.Fatal("à jour")
+	}
+}
+
+func TestReadManifestToken(t *testing.T) {
+	var seen []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen = append(seen, strings.Join(r.Header.Values("X-Agora-Token"), ","))
+		_, _ = w.Write([]byte(`{"format": 1, "version": "9.9.9", "targets": {}}`))
+	}))
+	defer srv.Close()
+	for _, token := range []string{"", "token"} {
+		if m, err := ReadManifest(srv.URL, token); err != nil || m.Version != "9.9.9" {
+			t.Fatalf("token %q: %+v, %v", token, m, err)
+		}
+	}
+	if len(seen) != 2 || seen[0] != "" || seen[1] != "token" {
+		t.Fatalf("tokens seen: %q", seen)
 	}
 }
 

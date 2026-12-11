@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -310,6 +311,29 @@ func onboardingBinaryURL(base, version, target string) string {
 	return fmt.Sprintf("%s/api/v3/onboarding/agora/%s/%s", base, version, target)
 }
 
+// otherMachines stands for the machines a version is published for first, in the
+// manifest of a reader that is not one of them. It is no machine name a release
+// can be published for (onboardingMachineRe): a connector of any version reads
+// that this one is not for it yet, and waits.
+const otherMachines = "other machines"
+
+// manifestMachines returns the `machines` field of the manifest as this reader
+// sees it: nothing when the version is open to every machine, its own name when
+// it is one of the first machines, otherMachines for everyone else. A token that
+// is not accepted never refuses the manifest: it is a connector's way back.
+func (rt *Router) manifestMachines(r *http.Request, m *onboardingManifest) []string {
+	if len(m.Machines) == 0 {
+		return nil
+	}
+	if rt.deps.Auth != nil {
+		actor, err := rt.deps.Auth.ResolveActor(r.Context(), extractCredentials(r))
+		if err == nil && actor.MachineName != "" && slices.Contains(m.Machines, actor.MachineName) {
+			return []string{actor.MachineName}
+		}
+	}
+	return []string{otherMachines}
+}
+
 func (rt *Router) handleOnboardingVersions(w http.ResponseWriter, r *http.Request) {
 	m, base, ok := rt.publishedManifest(w, r)
 	if !ok {
@@ -335,8 +359,8 @@ func (rt *Router) handleOnboardingVersions(w http.ResponseWriter, r *http.Reques
 	if m.PublicKey != "" {
 		resp["public_key"] = m.PublicKey
 	}
-	if len(m.Machines) > 0 {
-		resp["machines"] = m.Machines
+	if machines := rt.manifestMachines(r, m); len(machines) > 0 {
+		resp["machines"] = machines
 	}
 	WriteJSON(w, http.StatusOK, resp)
 }
@@ -365,8 +389,8 @@ func (rt *Router) handleFormerOnboardingVersions(w http.ResponseWriter, r *http.
 		"cle":       m.KeyID,
 		"cibles":    targets,
 	}
-	if len(m.Machines) > 0 {
-		resp["machines"] = m.Machines
+	if machines := rt.manifestMachines(r, m); len(machines) > 0 {
+		resp["machines"] = machines
 	}
 	WriteJSON(w, http.StatusOK, resp)
 }
