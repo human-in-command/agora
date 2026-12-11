@@ -3397,6 +3397,7 @@ func (s *OrchestrationService) recordArbitration(ctx context.Context, ownerUserI
 			}
 			snapBytes, _ := json.Marshal(map[string]any{
 				"filling":      roundedFilling(selected.Filling),
+				"pace":         roundedPace(selected.Pace),
 				"provider":     selected.Model.Account,
 				"rank":         rank,
 				"chosen_rank":  selected.Model.Rank,
@@ -3737,6 +3738,22 @@ func roundedFilling(filling *float64) *float64 {
 		return nil
 	}
 	rounded := round1(*filling)
+	return &rounded
+}
+
+// shownPace is a pace as the interface shows it, nil without a reading.
+func shownPace(pace float64, known bool) *float64 {
+	if !known {
+		return nil
+	}
+	return roundedPace(&pace)
+}
+
+func roundedPace(pace *float64) *float64 {
+	if pace == nil {
+		return nil
+	}
+	rounded := round2(*pace)
 	return &rounded
 }
 

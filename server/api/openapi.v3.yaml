@@ -19752,6 +19752,7 @@ components:
                     provider: {type: string}
                     reason: {type: string}
                     filling: {type: number, nullable: true}
+                    pace: {type: number, nullable: true}
         models:
           type: array
           description: The models the machines offer, with the level each serves.
@@ -19778,6 +19779,7 @@ components:
               state: {type: string, enum: [active, suspended, manual_only]}
               weight: {type: string, enum: [less, normal, more], description: How often the owner wants it picked against the others.}
               filling: {type: number, nullable: true, description: "How full its fullest window is, 0 to 100; null without a reading."}
+              pace: {type: number, nullable: true, description: "Credit left to spend relative to time left before reset on its longest window (1 = on pace, >1 = room to spend, <1 = going too fast); null without a reading."}
               trend_24h: {type: number, nullable: true}
               history:
                 type: array

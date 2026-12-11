@@ -413,11 +413,12 @@ type Arbiter struct {
 	RankTolerance int
 }
 
-// ArbitrationChoice is the selected candidate, and how full its subscription is (nil
-// without a reading).
+// ArbitrationChoice is the selected candidate, with its subscription's filling and pace
+// (nil without a reading).
 type ArbitrationChoice struct {
 	Model   AvailableModel
 	Filling *float64
+	Pace    *float64
 	// Unavailable says why no model of the requested level was taken, when
 	// Model is a fallback.
 	Unavailable string
@@ -1191,8 +1192,7 @@ func (a Arbiter) Category(models []AvailableModel, rank int, requiredCaps map[st
 }
 
 // Choose selects the best candidate model for the requested rank, ordering by: room left
-// in the subscription, exact rank before sub-level notch, least full subscription for its
-// weight, closest rank.
+// in the subscription, exact rank before sub-level notch, highest weighted pace, closest rank.
 func (a Arbiter) Choose(
 	models []AvailableModel,
 	accounts map[string]QuotaAccount,
@@ -1222,6 +1222,7 @@ func (a Arbiter) Choose(
 	return &ArbitrationChoice{
 		Model:   best,
 		Filling: a.fillingOfModel(best, accounts),
+		Pace:    a.paceOfModel(best, accounts),
 	}
 }
 
@@ -1270,6 +1271,7 @@ func (a Arbiter) Fallback(
 	return &ArbitrationChoice{
 		Model:   best,
 		Filling: a.fillingOfModel(best, accounts),
+		Pace:    a.paceOfModel(best, accounts),
 	}
 }
 
@@ -1640,7 +1642,9 @@ type LevelCandidate struct {
 	Rank        int
 	DefaultRank int
 	// Filling is how full its subscription is, nil without a reading.
-	Filling    *float64
+	Filling *float64
+	// Pace is the pace of its subscription's longest window, nil without a reading.
+	Pace       *float64
 	Saturated  bool
 	Selected   bool
 	Eligible   bool
@@ -1819,6 +1823,7 @@ func (a Arbiter) EvaluateLevelCandidates(
 			Rank:        m.Rank,
 			DefaultRank: it.defaultRank,
 			Filling:     a.fillingOfModel(m, accounts),
+			Pace:        a.paceOfModel(m, accounts),
 			Saturated:   sat,
 			Overridden:  it.overridden,
 		}
