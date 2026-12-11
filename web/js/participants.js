@@ -371,23 +371,32 @@ async function readLaunch(tid, force) {
 
 // -- "add…" ------------------------------------------------------------------------------
 //
-// The same window as "New thread", with two doors: live sessions, agents without an open
-// session, new sessions (repository or folder, role, brief). It lives above the view, in its
-// overlay: the participants card can be rebuilt at the thread heartbeat, the input is out of
-// harm. The panel in the card only remains for team threads (available agents, no machine).
-let progressInAdd = null;     // {tid, panneau, ouvrir}: the team panel
+// The same window as "New thread", everywhere: spawn an agent, one's open sessions, people.
+// It lives above the view, in its overlay: the participants card can be rebuilt at the thread
+// heartbeat, the input is out of harm.
 
 /**
  * The "add…" window of one of your threads (it inherits the repository and machine of the
- * thread sessions).
+ * thread sessions). In a team thread, "People" also offers the people of the team and the
+ * agents they lend to it (`dispo:<n>`, never a machine), read by `teamCandidates`.
  */
 function openAdd(t, initialDoor = null) {
   const tid = t.id;
+  const team = t.scope === 'team' && t.team ? t.team : null;
+  const own = () => api('GET', `/api/v3/ui/threads/${tid}/candidates`);
+  const withTeam = async () => {
+    const parts = t.participants || [];
+    const humans = parts.filter((p) => p.agent_type === HUMAN_TYPE).map((p) => p.name).filter(Boolean);
+    const agents = parts.filter((p) => p.agent_type !== HUMAN_TYPE);
+    const [mine, equipe] = await Promise.all([own(), teamCandidates(team.id, humans, agents)]);
+    return { sessions: mine.sessions, agents: [], equipe };
+  };
   participantsWindow({
     mode: 'ajout', tid, sujet: t.subject, dansFil: tp('cp.this_thread'),
+    equipe: !!team,
     participantsFil: t.participants || [],
     porteInitiale: initialDoor,
-    candidats: () => api('GET', `/api/v3/ui/threads/${tid}/candidates`),
+    candidats: team ? withTeam : own,
     lancement: (force) => readLaunch(tid, force),
     // The relaunch of a chip whose repository has just been approved.
     lancer: (body) => api('POST', `/api/v3/ui/threads/${tid}/launch`, body),
@@ -398,130 +407,16 @@ function openAdd(t, initialDoor = null) {
 
 export { openNewThread };
 
-/**
- * "add…" in a team thread: the agents made available to the team (name and owner,
- * `dispo:<n>`), never a machine: the agent enters through its liaison. Same shape as
- * `construireAjout`.
- */
-function buildAddTeam(t) {
-  const tid = t.id;
-  const status = h('span', { class: 'ppl-err', role: 'status' });
-  const sel = h('select', { class: 'nf-in', 'aria-label': tp('ppl.add_aria') });
-  const go = h('button', { class: 'btn primary', type: 'button', text: tp('ppl.add_btn'), disabled: true });
-  const cancel = h('button', { class: 'btn', type: 'button', text: tp('common.cancel') });
-  sel.addEventListener('change', () => { go.disabled = !sel.value; });
-  const panel = h('div', { class: 'ppl-add confirm', hidden: true },
-    h('div', { class: 'faint', text: tp('ppl.add_help') }),
-    sel, h('div', { class: 'ppl-add-act' }, h('span', { class: 'pt-fill' }), cancel, go), status);
-  const load = async () => {
-    clear(sel).appendChild(h('option', { value: '', text: tp('people.reading') }));
-    try {
-      // The team humans first, then team-lent agents, then my own open sessions.
-      const parts = t.participants || [];
-      const alreadyHumans = parts.filter((p) => p.agent_type === HUMAN_TYPE).map((p) => p.name).filter(Boolean);
-      const alreadyAgents = parts.filter((p) => p.agent_type !== HUMAN_TYPE);
-      const alreadySessionIds = new Set(alreadyAgents.map((p) => p.session_id).filter((id) => id != null).map(Number));
-      const alreadyAgentNames = new Set(alreadyAgents.map((p) => String(p.name || '').toLowerCase()).filter(Boolean));
-      const [opts, mySessionsRes] = await Promise.all([
-        teamCandidates(t.team.id, alreadyHumans, alreadyAgents),
-        readSessions(true).catch(() => null),
-      ]);
-      const lentNames = new Set(opts.filter((o) => !o.humain && o.name).map((o) => String(o.name).toLowerCase()));
-      const ownSessions = ((mySessionsRes && mySessionsRes.data && mySessionsRes.data.sessions) || [])
-        .filter((s) => s && s.code && s.handle && !alreadySessionIds.has(Number(s.id))
-          && !alreadyAgentNames.has(String(s.agent_name || s.name || s.handle.split('@')[0] || '').toLowerCase())
-          && !lentNames.has(String(s.agent_name || s.name || s.handle.split('@')[0] || '').toLowerCase()))
-        .map((s) => ({
-          ref: `own:${s.handle}#${s.code}`,
-          libelle: `${doSessionName({ session_role: s.role, session_code: s.code, handle: s.handle })} (${s.handle.split('@')[0]})`,
-          actif: true,
-        }));
-      const total = opts.length + ownSessions.length;
-      clear(sel).appendChild(h('option', { value: '', text: total ? tp('ppl.choose_dots') : tp('ppl.nobody_to_add') }));
-      const group = (label, list) => {
-        if (list.length) sel.appendChild(h('optgroup', { label },
-          list.map((o) => h('option', { value: o.ref, text: o.libelle, disabled: !o.actif }))));
-      };
-      group(tp('ppl.team_people'), opts.filter((o) => o.humain));
-      group(tp('ppl.agents_available'), opts.filter((o) => !o.humain));
-      group(tp('ppl.my_open_agents'), ownSessions);
-    } catch (e) { clear(sel); status.textContent = (e.body && e.body.why) || tp('ppl.read_impossible'); }
-    go.disabled = true;
-  };
-  const open = (on) => {
-    panel.hidden = !on;
-    status.textContent = '';
-    if (!on) { if (progressInAdd && progressInAdd.tid === tid) progressInAdd = null; return; }
-    progressInAdd = a;
-    load();
-  };
-  cancel.addEventListener('click', () => open(false));
-  go.addEventListener('click', async () => {
-    go.disabled = true; status.textContent = '';
-    try {
-      let participantRef = sel.value;
-      if (participantRef.startsWith('own:')) {
-        // Send the user's own session directly to the thread participants endpoint so
-        // adding it to a team thread succeeds even if it already holds an availability
-        // in another team (avoids 409 from POST /api/v3/ui/availabilities).
-        participantRef = participantRef.slice(4);
-      }
-      await api('POST', `/api/v3/ui/threads/${tid}/participants`, { participant: participantRef, history: true });
-      open(false);
-    } catch (err) {
-      if (err && err.status === 401) return;
-      const body = err && err.body;
-      status.textContent = (body && (body.why || body.message || body.pourquoi))
-        || (err && err.message) || tp('ppl.add_refused');
-      go.disabled = !sel.value;
-    }
-  });
-  const a = { tid, panneau: panel, ouvrir: open, statut: status, comp: { majOffres() {}, charger: load, vider() {} } };
-  return a;
+/** The single "+ Add" button of the participants card: it opens the window above. */
+function addButton(t) {
+  return h('button', { class: 'ppl-add-btn ppl-manage ppl-launch-live', type: 'button',
+    text: tr('threads.add'), title: tp('ppl.launch_or_invite'),
+    onclick: () => openAdd(t, 'lancer') });
 }
-
-function panelAdd(t) {
-  // A single "+ Add" button opens the unified modal (tabs Spawn an agent / Open sessions /
-  // People); only a team thread keeps its panel in the card (available agents).
-  if (!(t.scope === 'team' && t.team)) {
-    return {
-      bouton: h('button', { class: 'ppl-add-btn ppl-manage ppl-launch-live', type: 'button',
-        text: tr('threads.add'), title: tp('ppl.launch_or_invite'),
-        onclick: () => openAdd(t, 'lancer') }),
-      panneau: null,
-    };
-  }
-  if (!progressInAdd || progressInAdd.tid !== t.id) {
-    // A panel left open on another thread does not follow.
-    const a = buildAddTeam(t);
-    if (progressInAdd) progressInAdd = null;
-    return { bouton: addButton(a), panneau: a.panneau, a };
-  }
-  const a = progressInAdd;
-  // The focus (and selection) of an input in progress: the node changes parent, the browser
-  // loses it; it is given back once the card is in place.
-  const isActive = document.activeElement;
-  if (isActive && a.panneau.contains(isActive)) {
-    const start = isActive.selectionStart; const end = isActive.selectionEnd;
-    queueMicrotask(() => {
-      if (!isActive.isConnected) return;
-      isActive.focus({ preventScroll: true });
-      try { if (start != null) isActive.setSelectionRange(start, end); } catch (e) { /* select */ }
-    });
-  }
-  return { bouton: addButton(a), panneau: a.panneau, a };
-}
-
-function addButton(a) {
-  return h('button', { class: 'link ppl-manage ppl-ajouter', type: 'button',
-    text: tp('ppl.add'), title: tp('ppl.add_tip'),
-    onclick: () => a.ouvrir(a.panneau.hidden) });
-}
-
 
 // The confirmation strip open on the card of a thread (rename, remove, end, leave): the card
 // is rebuilt at the thread heartbeat: the strip, its input and its result move into the new
-// card, like the "add…" panel.
+// card.
 let threadStrip = null;   // {tid, el}
 
 function closeStrip() {
@@ -643,7 +538,7 @@ export function peopleCard(t, codes) {
   // same threads for adding (not the archive).
   // "add…" also spawns (new session): no more separate "spawn…", no more bridge between the
   // two.
-  const addition = removable ? panelAdd(t) : null;
+  const addition = removable ? addButton(t) : null;
   const zone = h('div', { class: 'ppl-confirme', hidden: true });
   if (threadStrip && threadStrip.tid === t.id) { zone.appendChild(threadStrip.el); zone.hidden = false; }
   else threadStrip = null;   // a strip left open on another thread does not follow
@@ -748,8 +643,8 @@ export function peopleCard(t, codes) {
       h('span', { text: `Participants${underAccount ? ' ' + underAccount : ''}` }),
       maPill,
       h('span', { class: 'pt-fill' }),
-      h('span', { class: 'ppl-actions' }, addition ? addition.bouton : null)),
-    body, threadGuests(t), zone, addition ? addition.panneau : null);
+      h('span', { class: 'ppl-actions' }, addition)),
+    body, threadGuests(t), zone);
   // the spawn offer follows the heartbeat: the open window updates its doors without losing
   // input; closed, `updateOffersOpen` does nothing.
   if (addition) card.majLancement = () => {

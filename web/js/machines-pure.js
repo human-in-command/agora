@@ -838,8 +838,8 @@ export function foldCard(v) {
 }
 
 /**
- * The cards of the "Invite" door, in three groups: live sessions, agents without an open
- * session (Agora spawns them on invitation) and humans. `brutes`: already labelled cards
+ * The cards of the "Invite" door, in four groups: live sessions, agents without an open
+ * session (Agora spawns them on invitation), agents lent to the team (`prete`) and humans. `brutes`: already labelled cards
  * `{ref, titre, sous, depot, outil, machine, humain, session_id, indisponible,
  * avertissement}`; within each group, by repository (those without one last), then by title.
  */
@@ -854,7 +854,8 @@ export function inviteCards(rawOnes) {
   const l = (rawOnes || []).filter((x) => x && x.ref);
   return {
     vivantes: l.filter((x) => !x.humain && x.session_id != null).sort(sortBy),
-    sans: l.filter((x) => !x.humain && x.session_id == null).sort(sortBy),
+    sans: l.filter((x) => !x.humain && !x.prete && x.session_id == null).sort(sortBy),
+    pretes: l.filter((x) => !x.humain && x.prete).sort(sortBy),
     humains: l.filter((x) => x.humain).sort(sortBy),
   };
 }

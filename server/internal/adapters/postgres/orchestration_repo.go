@@ -710,6 +710,12 @@ func (r *OrchestrationRepo) PostThreadSystemMessage(
 	if archivedAt != nil {
 		return 0, nil
 	}
+	if thTeam != nil {
+		var show bool
+		if content, eventData, show = domain.TeamThreadSystemLine(event, content, eventData); !show {
+			return 0, nil
+		}
+	}
 
 	var evPtr *string
 	if trimmed := strings.TrimSpace(event); trimmed != "" {
@@ -1645,20 +1651,43 @@ func (r *OrchestrationRepo) ConsumeLaunchApproval(ctx context.Context, messageID
 	return tag.RowsAffected() == 1, nil
 }
 
-func (r *OrchestrationRepo) IsLiaisonSession(ctx context.Context, sessionID int64) (bool, error) {
+// GetTeamStanding reads what ties a session to a team: its own liaisons and launch, those of
+// the sessions it took over from, and the open team threads it takes part in.
+func (r *OrchestrationRepo) GetTeamStanding(ctx context.Context, sessionID int64) (domain.TeamStanding, error) {
+	var out domain.TeamStanding
 	if sessionID <= 0 {
-		return false, nil
+		return out, nil
 	}
 	q := QuerierFromContext(ctx, r.pool)
-	var exists bool
 	if err := q.QueryRow(ctx, `
-		SELECT EXISTS (
-			SELECT 1 FROM availabilities WHERE liaison_session_id = $1
+		WITH RECURSIVE up AS (
+			SELECT id, relaunch_of FROM sessions WHERE id = $1
+			UNION
+			SELECT s.id, s.relaunch_of FROM sessions s JOIN up u ON s.id = u.relaunch_of
 		)
-	`, sessionID).Scan(&exists); err != nil {
-		return false, fmt.Errorf("check liaison session %d: %w", sessionID, err)
+		SELECT
+			EXISTS (SELECT 1 FROM availabilities av WHERE av.liaison_session_id IN (SELECT id FROM up)),
+			EXISTS (
+				SELECT 1 FROM actions act
+				WHERE act.target_session_id IN (SELECT id FROM up)
+				  AND act.type = $2
+				  AND act.parameters ? $3
+			),
+			COALESCE((
+				SELECT array_agg(DISTINCT t.id ORDER BY t.id)
+				FROM thread_participants tp
+				JOIN threads t ON t.id = tp.thread_id
+				JOIN sessions me ON me.id = $1
+				WHERE (tp.session_id = me.id OR (tp.session_id IS NULL AND tp.agent_id = me.agent_id))
+				  AND t.scope = 'team'
+				  AND t.state = 'open'
+				  AND t.archived_at IS NULL
+			), '{}'::bigint[])
+	`, sessionID, domain.ActionTypeSessionSpawn, domain.ActionParamTeamThread).
+		Scan(&out.Liaison, &out.Launched, &out.ThreadIDs); err != nil {
+		return domain.TeamStanding{}, fmt.Errorf("read team standing of session %d: %w", sessionID, err)
 	}
-	return exists, nil
+	return out, nil
 }
 
 func (r *OrchestrationRepo) GetSessionLineage(ctx context.Context, sessionID int64) ([]int64, error) {

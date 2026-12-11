@@ -282,6 +282,19 @@ func (r *OrchestrationRepo) CompleteHandoffAttachment(
 		`, predecessorSessionID, successorAgentID, successorSessionID); err != nil {
 			return false, nil, fmt.Errorf("transfer messages for_agent/for_session %d -> %d: %w", predecessorSessionID, successorSessionID, err)
 		}
+		// A team thread admits an agent by name: the successor, another agent of the same
+		// machine, is admitted where the predecessor was.
+		if _, err := q.Exec(ctx, `
+			INSERT INTO thread_agent_grants (thread_id, agent_id, granted_by, granted_at)
+			SELECT g.thread_id, $2, g.granted_by, $4
+			FROM thread_agent_grants g
+			JOIN threads t ON t.id = g.thread_id AND t.state = 'open' AND t.archived_at IS NULL
+			JOIN thread_participants tp ON tp.thread_id = g.thread_id AND tp.session_id = $3
+			WHERE g.agent_id = $1 AND g.revoked_at IS NULL
+			ON CONFLICT (thread_id, agent_id) WHERE revoked_at IS NULL DO NOTHING
+		`, predAgentID, successorAgentID, successorSessionID, now); err != nil {
+			return false, nil, fmt.Errorf("transfer thread grants %d -> %d: %w", predecessorSessionID, successorSessionID, err)
+		}
 	} else {
 		if _, err := q.Exec(ctx, `
 			UPDATE breadcrumbs

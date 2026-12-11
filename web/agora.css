@@ -1766,9 +1766,6 @@ button.ppl.plus:hover { color: var(--text); }
 .ppl-actions { margin-left: auto; display: inline-flex; gap: 12px; }
 .ppl-actions .ppl-manage, .ppl-actions .ppl-quitter { margin-left: 0; }
 .thread-people .section-title { flex-wrap: wrap; row-gap: 4px; }
-.ppl-add { display: flex; flex-direction: column; gap: 8px; margin-top: 10px;
-  padding-top: 10px; border-top: 1px dashed var(--line); font-size: 13px; }
-.ppl-add[hidden] { display: none; }
 .ppl-add-sel { width: 100%; font: inherit; font-size: 13px; color: var(--text);
   background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
   padding: 6px 8px; min-height: 34px; }
@@ -5619,6 +5616,7 @@ textarea.pt-field { resize: vertical; min-height: 56px; }
 .fp-mach { border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; background: none;
   color: var(--muted); font: inherit; font-size: 12.5px; cursor: pointer; }
 .fp-mach.on { border-color: var(--accent); color: var(--text); background: rgba(var(--accent-rgb), .12); }
+.fp-note[role="note"] { margin-bottom: 6px; }
 .fp-note { font-size: 12px; color: var(--faint); line-height: 1.45; overflow-wrap: anywhere; }
 .fp-sentence { flex: 1 1 320px; padding: 10px 12px; border-radius: 10px; background: var(--panel-2);
   font-size: 13.5px; line-height: 1.45; }

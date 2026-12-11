@@ -463,6 +463,7 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 	}
 
 	targetThreadWritable := false
+	inTeamThread := false
 	machineName := strings.TrimSpace(in.Machine)
 	if machineName == "" {
 		machineName = actor.MachineName
@@ -485,21 +486,13 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		return LaunchSessionResult{}, ref
 	}
 
-	// Liaison sessions holding a team availability cannot spawn new sessions.
-	if actor.Kind == domain.ActorSession && actor.SessionID > 0 {
-		if authzRepo, ok := s.repo.(ports.OrchestrationAuthzRepository); ok {
-			isLiaison, err := authzRepo.IsLiaisonSession(ctx, actor.SessionID)
-			if err != nil {
-				return LaunchSessionResult{}, err
-			}
-			if isLiaison {
-				return refuse(domain.Forbidden(
-					domain.CodeLiaisonCannotLaunch,
-					"Liaison sessions cannot launch new sessions.",
-					"Work within your team threads or ask the owner to launch a session.",
-				))
-			}
-		}
+	// A session that talks with people other than its owner launches nothing.
+	standing, err := s.teamStanding(ctx, actor)
+	if err != nil {
+		return LaunchSessionResult{}, err
+	}
+	if ref := domain.CheckTeamSessionLaunch(standing); ref != nil {
+		return refuse(ref)
 	}
 
 	// Enforce thread scope, archive state, and participant membership before
@@ -524,11 +517,16 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 			))
 		}
 		if th.Scope == domain.ThreadScopeTeam || (th.TeamID != nil && *th.TeamID > 0) {
-			return refuse(domain.Conflict(
-				domain.CodeTeamThreadLaunch,
-				"A session launch cannot start from a team thread.",
-				"Launch from a personal thread or make an agent available via its liaison.",
-			))
+			inTeamThread = true
+			isMember := false
+			if th.TeamID != nil {
+				if isMember, err = s.messaging.repo.IsTeamMember(ctx, *th.TeamID, actor.UserID); err != nil {
+					return LaunchSessionResult{}, err
+				}
+			}
+			if ref := domain.CheckTeamThreadLaunch(actor, th, isMember); ref != nil {
+				return refuse(ref)
+			}
 		}
 		if actor.Kind == domain.ActorSession && actor.AgentID > 0 {
 			sid := actor.SessionID
@@ -551,7 +549,7 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 				))
 			}
 		}
-		targetThreadWritable = true
+		targetThreadWritable = !inTeamThread
 	} else if in.ThreadID > 0 {
 		targetThreadWritable = true
 	} else if in.ThreadID == 0 && in.NewThread != nil && in.NewThread.TeamID != nil && *in.NewThread.TeamID > 0 {
@@ -1043,6 +1041,10 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		briefMsgIDPtr *int64
 	)
 	briefText := strings.TrimSpace(in.Brief)
+	instruction := briefText
+	if inTeamThread {
+		instruction = strings.TrimSpace(domain.TeamSessionNotice + "\n\n" + briefText)
+	}
 
 	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
 		if !docsAttachedDuringCreate && threadID > 0 && len(in.DocIDs) > 0 {
@@ -1050,7 +1052,8 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 				return err
 			}
 		}
-		if briefText != "" && threadID > 0 {
+		// In a team thread the brief goes to the session alone.
+		if briefText != "" && threadID > 0 && !inTeamThread {
 			summary := formatLaunchBriefSummary(strings.TrimSpace(in.Role), chosenTool, mach.Name)
 			mid, err := s.repo.PostLaunchBriefMessage(txCtx, threadID, ownerUserID, actor, briefText, summary, now)
 			if err != nil && !errors.Is(err, domain.ErrNotFound) {
@@ -1084,7 +1087,7 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 			"role":        spawnRole,
 			"name":        spawnName,
 			"brief":       briefText,
-			"instruction": briefText,
+			"instruction": instruction,
 			"repo":        resolvedRepo,
 			"repository":  resolvedRepo,
 			"cwd":         resolvedCWD,
@@ -1110,6 +1113,9 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		}
 		if threadID > 0 {
 			paramsMap["thread_id"] = threadID
+		}
+		if inTeamThread {
+			paramsMap[domain.ActionParamTeamThread] = true
 		}
 		if originThreadID > 0 {
 			paramsMap["origin_thread_id"] = originThreadID
@@ -2217,6 +2223,7 @@ func (s *OrchestrationService) attachSpawnedSession(ctx context.Context, act dom
 		BriefMessageID int64  `json:"brief_message_id"`
 		ApprovedBy     int64  `json:"approved_by"`
 		Because        string `json:"because"`
+		TeamThread     bool   `json:"team_thread"`
 	}
 	var availabilityID int64
 	if len(act.Parameters) > 0 {
@@ -2268,6 +2275,11 @@ func (s *OrchestrationService) attachSpawnedSession(ctx context.Context, act dom
 			_, _ = s.sessions.PatchSession(txCtx, sess.ID, &spawnRole, false, now)
 		}
 
+		if threadID > 0 && params.TeamThread {
+			if txErr = s.admitTeamSession(txCtx, threadID, sess, now); txErr != nil {
+				return txErr
+			}
+		}
 		if threadID > 0 {
 			requester := strings.TrimSpace(act.RequesterHandle)
 			if requester == "" {
@@ -2377,6 +2389,43 @@ func (s *OrchestrationService) attachSpawnedSession(ctx context.Context, act dom
 		s.afterHandoffAttached(ctx, completedHandoffID, sess, now)
 	}
 	return nil
+}
+
+// teamStanding reads what ties the calling session to a team; nothing does for a person or a
+// machine.
+func (s *OrchestrationService) teamStanding(ctx context.Context, actor domain.Actor) (domain.TeamStanding, error) {
+	if actor.Kind != domain.ActorSession || actor.SessionID <= 0 {
+		return domain.TeamStanding{}, nil
+	}
+	authzRepo, ok := s.repo.(ports.OrchestrationAuthzRepository)
+	if !ok {
+		return domain.TeamStanding{}, nil
+	}
+	return authzRepo.GetTeamStanding(ctx, actor.SessionID)
+}
+
+// admitTeamSession admits a session its owner launched into a team thread, as when they add
+// one of their own there.
+func (s *OrchestrationService) admitTeamSession(ctx context.Context, threadID int64, sess domain.SessionDetail, now time.Time) error {
+	if s.messaging == nil || s.messaging.repo == nil {
+		return nil
+	}
+	th, err := s.messaging.repo.GetThread(ctx, threadID)
+	if errors.Is(err, domain.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if th.TeamID == nil {
+		return nil
+	}
+	// The owner may have left the team since: the session then stays out, unable to read.
+	isMember, err := s.messaging.repo.IsTeamMember(ctx, *th.TeamID, sess.OwnerUserID)
+	if err != nil || !isMember {
+		return err
+	}
+	return s.messaging.repo.GrantThreadAgent(ctx, threadID, sess.AgentID, sess.OwnerUserID, now)
 }
 
 // TerminateSession queues a terminate action for an open session and wakes its machine connector.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -19,7 +20,7 @@ type lot1aOrchRepo struct {
 	choices       []domain.InventoryChoice
 	toolAccounts  []domain.ToolAccount
 	quotas        []domain.QuotaWindow
-	liaisonIDs    map[int64]bool
+	standings     map[int64]domain.TeamStanding
 	lineages      map[int64][]int64
 	termStates    map[int64]domain.SessionTerminationState
 	spawnActions  map[int64]domain.Action
@@ -142,8 +143,8 @@ func (r *lot1aOrchRepo) CreateTurnWait(_ context.Context, sessionID, threadID, l
 	return domain.TurnWait{SessionID: sessionID, ThreadID: threadID, LineID: lineID, MessageIDs: messageIDs, Since: since, CreatedAt: now}, nil
 }
 
-func (r *lot1aOrchRepo) IsLiaisonSession(_ context.Context, sessionID int64) (bool, error) {
-	return r.liaisonIDs[sessionID], nil
+func (r *lot1aOrchRepo) GetTeamStanding(_ context.Context, sessionID int64) (domain.TeamStanding, error) {
+	return r.standings[sessionID], nil
 }
 
 func (r *lot1aOrchRepo) GetSessionLineage(_ context.Context, sessionID int64) ([]int64, error) {
@@ -182,6 +183,7 @@ type lot1aMsgRepo struct {
 	threads      map[int64]domain.Thread
 	messages     map[int64]domain.Message
 	participants map[[3]int64]bool
+	teamMembers  map[int64]bool
 	nextMsgID    int64
 }
 
@@ -190,6 +192,10 @@ func (r *lot1aMsgRepo) GetThread(_ context.Context, threadID int64) (domain.Thre
 		return th, nil
 	}
 	return domain.Thread{}, domain.ErrNotFound
+}
+
+func (r *lot1aMsgRepo) IsTeamMember(_ context.Context, _, userID int64) (bool, error) {
+	return r.teamMembers[userID], nil
 }
 
 func (r *lot1aMsgRepo) ListThreads(_ context.Context, _ domain.ThreadFilter) ([]domain.Thread, int, error) {
@@ -472,7 +478,9 @@ func TestLaunchAuthZGuards(t *testing.T) {
 		},
 		participants: map[[3]int64]bool{
 			{10, 5, 50}: true, // session 50 (agent 5) participates in thread 10
+			{12, 5, 50}: true, // and in team thread 12
 		},
+		teamMembers: map[int64]bool{1: true},
 	}
 	msgSvc := &MessagingService{repo: msgRepo}
 
@@ -483,7 +491,11 @@ func TestLaunchAuthZGuards(t *testing.T) {
 				Capabilities: []byte(`{"repositories":[{"name":"unapproved-repo","path":"/home/dev/unapproved-repo"}]}`),
 			},
 		},
-		liaisonIDs: map[int64]bool{99: true},
+		standings: map[int64]domain.TeamStanding{
+			99: {Liaison: true},
+			98: {Launched: true},
+			97: {ThreadIDs: []int64{12}},
+		},
 	}
 	machRepo := &lot1aMachineRepo{
 		machines: map[string]domain.Machine{
@@ -502,9 +514,45 @@ func TestLaunchAuthZGuards(t *testing.T) {
 	_, err = svc.LaunchSession(ctx, op, LaunchSessionInput{ThreadID: 11, Machine: "devbox", Tool: "claude-code"})
 	assertRefusal(t, err, 409, apiv3.CodeThreadArchived)
 
-	// 2c. Team thread refused 409 team_thread.
-	_, err = svc.LaunchSession(ctx, op, LaunchSessionInput{ThreadID: 12, Machine: "devbox", Tool: "claude-code"})
+	// 2c. Team thread: a member launches there from the interface, on their own machine;
+	// nobody else does, and no launch creates one.
+	for sid := range orchRepo.standings {
+		for _, threadID := range []int64{0, 10, 12} {
+			_, err = svc.LaunchSession(ctx, domain.Actor{Kind: domain.ActorSession, UserID: 1, AgentID: 5, SessionID: sid, MachineName: "devbox"},
+				LaunchSessionInput{ThreadID: threadID, Machine: "devbox", Tool: "claude-code", Because: "test"})
+			var ref *domain.Refusal
+			if !errors.As(err, &ref) || ref.HTTPStatus() != 403 {
+				t.Fatalf("session %d tied to a team launched in thread %d: %v", sid, threadID, err)
+			}
+		}
+	}
+	agent := domain.Actor{Kind: domain.ActorSession, UserID: 1, AgentID: 5, SessionID: 50, MachineName: "devbox"}
+	_, err = svc.LaunchSession(ctx, agent, LaunchSessionInput{ThreadID: 12, Machine: "devbox", Tool: "claude-code", Because: "test"})
 	assertRefusal(t, err, 409, domain.CodeTeamThreadLaunch)
+	machine := domain.Actor{Kind: domain.ActorMachine, UserID: 1, MachineID: 10, MachineName: "devbox"}
+	_, err = svc.LaunchSession(ctx, machine, LaunchSessionInput{ThreadID: 12, Machine: "devbox", Tool: "claude-code"})
+	assertRefusal(t, err, 403, apiv3.CodeSessionRequired)
+	guest := domain.Actor{Kind: domain.ActorGateway, GatewayID: 1, GatewayThreadID: 12}
+	_, err = svc.LaunchSession(ctx, guest, LaunchSessionInput{ThreadID: 12, Machine: "devbox", Tool: "claude-code"})
+	assertRefusal(t, err, 403, apiv3.CodeAccessDenied)
+	stranger := domain.Actor{Kind: domain.ActorOperator, UserID: 2, UserLogin: "stranger"}
+	_, err = svc.LaunchSession(ctx, stranger, LaunchSessionInput{ThreadID: 12, Machine: "devbox", Tool: "claude-code"})
+	assertRefusal(t, err, 403, apiv3.CodeTeamAccess)
+	_, err = svc.LaunchSession(ctx, op, LaunchSessionInput{ThreadID: 12, Machine: "not-mine", Tool: "claude-code"})
+	assertRefusal(t, err, 404, apiv3.CodeNoMachine)
+	_, err = svc.LaunchSession(ctx, op, LaunchSessionInput{ThreadID: 12, Machine: "devbox", Tool: "claude-code", Repo: "unapproved-repo"})
+	assertRefusal(t, err, 409, apiv3.CodeRepositoryNeedsApproval)
+	res, err := svc.LaunchSession(ctx, op, LaunchSessionInput{ThreadID: 12, Machine: "devbox", Tool: "claude-code", Brief: "private words"})
+	if err != nil {
+		t.Fatalf("owner launch into a team thread: %v", err)
+	}
+	var params map[string]any
+	_ = json.Unmarshal(res.Action.Parameters, &params)
+	instruction, _ := params["instruction"].(string)
+	if params[domain.ActionParamTeamThread] != true || !strings.HasPrefix(instruction, domain.TeamSessionNotice) ||
+		!strings.HasSuffix(instruction, "private words") {
+		t.Fatalf("team launch parameters: %v", params)
+	}
 	_, err = svc.LaunchSession(ctx, op, LaunchSessionInput{
 		Machine:   "devbox",
 		Tool:      "claude-code",
