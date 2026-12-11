@@ -199,6 +199,20 @@ func TestRepositoryToApproveHoldsForEveryTool(t *testing.T) {
 	}
 }
 
+func TestLexicalPath(t *testing.T) {
+	for in, want := range map[string]string{
+		"":                      "",
+		"/home/dev/app":         "/home/dev/app",
+		"/home/dev/a/../b/./c/": "/home/dev/b/c",
+		`C:\Sources\a\..\b`:     `C:\Sources\b`,
+		`C:/Sources/a/../b`:     `C:\Sources\b`,
+	} {
+		if got := lexicalPath(in); got != want {
+			t.Errorf("lexicalPath(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestCanTerminateSessionAndIsProcessDead(t *testing.T) {
 	launcherID := int64(50)
 	// Operator and machine allowed.

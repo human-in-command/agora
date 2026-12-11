@@ -476,6 +476,18 @@ func buildZDRRefusal(tool, repo, folder string, installations []Installation, ch
 	)
 }
 
+// lexicalPath resolves the "." and ".." segments of a host path, POSIX or Windows.
+func lexicalPath(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ""
+	}
+	if IsWindowsStylePath(s) {
+		return strings.ReplaceAll(path.Clean(strings.ReplaceAll(s, `\`, "/")), "/", `\`)
+	}
+	return path.Clean(s)
+}
+
 // RepositoryToApprove returns the project a launch or a handoff aims at when
 // the owner has not approved it on the machine, whatever the tool. The folder
 // designates the project when both are given, as it does on the machine: it
@@ -504,7 +516,7 @@ func RepositoryToApprove(tool string, installations []Installation, repo, folder
 		aimed   *DeclaredRepo
 		repoKey string
 	)
-	if cd := CanonicalRepoPathKey(folder); cd != "" {
+	if cd := CanonicalRepoPathKey(lexicalPath(folder)); cd != "" {
 		for i := range known {
 			k := CanonicalRepoPathKey(known[i].Path)
 			if k != "" && len(k) > len(repoKey) && UnderRootPath(cd, k) {
