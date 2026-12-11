@@ -72,6 +72,15 @@ export function neutralAgentLabel(owner, agentType) {
   return tp('agent.neutral');
 }
 
+/**
+ * The neutral label of the server (domain.ResolvePublicAgentName, in English) found in the
+ * text of a system line, in the language of the interface; any other name, unchanged.
+ */
+export function localizedPublicName(name) {
+  const m = /^(?:agent of (.+?)|external agent)(?: · (.+))?$/.exec(name);
+  return m ? neutralAgentLabel(m[1], m[2]) : name;
+}
+
 /** Source tag carried by the server ("sheet" | "fallback" | ""). */
 export function publicNameSource(x) {
   if (!x || typeof x !== 'object') return '';

@@ -31,6 +31,7 @@
  * unit tests in tests/front/evenements-645.test.mjs.
  */
 
+import { localizedPublicName } from './agent-name-pure.js';
 import { mentionText as autoHandoffMention } from './auto-handoff-pure.js';
 import { currentAppLanguage, tn, tp } from './i18n-pure.js';
 import { dateTime } from './wakeups-display-pure.js';
@@ -80,7 +81,7 @@ export function readableName(s) {
   const roleName = raw.match(/«\s*([^»]+)»\s*$/);
   if (roleName) return roleName[1].trim();
   const atSign = raw.indexOf('@');
-  if (atSign === -1) return raw;
+  if (atSign === -1) return localizedPublicName(raw);
   const local = raw.slice(0, atSign).trim();
   if (!local) return raw;
   // A handle without a hyphen is a human's: their name, capitalized.

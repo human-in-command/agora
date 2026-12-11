@@ -247,3 +247,26 @@ func TestExtractSystemEventAgentRefsAndSanitizeSystemText(t *testing.T) {
 		t.Fatalf("withdrawal SanitizeSystemText =\n  %q\nwant\n  %q", sanitizedWithdraw, wantWithdraw)
 	}
 }
+
+func TestSanitizeSystemTextKeepsSessionNamesWhole(t *testing.T) {
+	masks := []AgentTextMask{{
+		Handle:     "press-claude@laptop",
+		Name:       "press",
+		PublicName: "agent of Alice · Claude Code",
+	}}
+	for _, tc := range []struct{ text, want string }{
+		{"press-claude@laptop#Rédacteur presse joined the thread.", "agent of Alice · Claude Code#Rédacteur presse joined the thread."},
+		{"press-claude@laptop#Éditeur", "agent of Alice · Claude Code#Éditeur"},
+		{"press-claude@laptop#Press Writer", "agent of Alice · Claude Code#Press Writer"},
+		{"press-claude@laptop#hélène", "agent of Alice · Claude Code#hélène"},
+		{"press-claude@laptop#as001", "agent of Alice · Claude Code"},
+		{"press-claude@laptop#as001 joined the thread.", "agent of Alice · Claude Code joined the thread."},
+		{"(press-claude@laptop#as001)", "(agent of Alice · Claude Code)"},
+		{"press-claude@laptop joined", "agent of Alice · Claude Code joined"},
+		{"pressé, épress, press", "pressé, épress, agent of Alice · Claude Code"},
+	} {
+		if got := SanitizeSystemText(tc.text, masks); got != tc.want {
+			t.Errorf("SanitizeSystemText(%q) = %q, want %q", tc.text, got, tc.want)
+		}
+	}
+}
