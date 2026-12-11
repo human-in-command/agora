@@ -12,9 +12,11 @@ import {
   externalAgentAddress,
   externalAgentDisplayName,
   isExternalAgent,
+  localizedPublicName,
   neutralAgentLabel,
   shouldAppendOwner,
 } from '../../web/js/agent-name-pure.js';
+import { readableName } from '../../web/js/events-pure.js';
 import { who } from '../../web/js/share-pure.js';
 import { mergeTeamAgents, teamAgentOptions } from '../../web/js/layout-pure.js';
 import { cardAuthor, questionAuthor, requestAuthor } from '../../web/js/for-you-pure.js';
@@ -202,4 +204,16 @@ test('for-you-pure masks external question and join request authors without leak
   assert.equal(extJoinReq.nom, 'agent de Alice · Gemini');
   assert.equal(extJoinReq.adresse, 'agent:55');
   assert.equal(extJoinReq.depot, null);
+});
+
+test('a colleague\'s agent in a system line: its session name whole, the neutral label localized', () => {
+  setAppLanguage('fr');
+  assert.equal(readableName('agent of Alice · Claude Code#Rédacteur presse'), 'Rédacteur presse');
+  assert.equal(readableName('agent of Alice · Claude Code'), 'agent de Alice · Claude Code');
+  assert.equal(readableName('agent of Alice'), 'agent de Alice');
+  assert.equal(localizedPublicName('external agent · Codex'), 'agent externe · Codex');
+  assert.equal(localizedPublicName('external agent'), 'agent externe');
+  assert.equal(localizedPublicName('Billing Platform · Claude Code'), 'Billing Platform · Claude Code');
+  setAppLanguage('en');
+  assert.equal(readableName('agent of Alice · Claude Code'), 'agent of Alice · Claude Code');
 });

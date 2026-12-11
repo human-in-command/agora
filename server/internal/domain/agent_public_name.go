@@ -6,6 +6,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Public name sources identify how an agent's public display label was derived
@@ -296,7 +298,8 @@ func cleanHandleToken(tok string) string {
 
 // SanitizeSystemText replaces every foreign agent's handle (including an
 // optional #session_code suffix) and standalone bare folder-derived name in
-// text with its public name. A bare name is NEVER replaced when immediately
+// text with its public name. After a handle, the name of a session (#name)
+// stays whole: only its code is dropped. A bare name is NEVER replaced when immediately
 // followed by '@' (or adjacent to identifier characters), so an homonymous
 // owner handle like "agora-claude@bob-pc" is never corrupted.
 func SanitizeSystemText(text string, masks []AgentTextMask) string {
@@ -347,13 +350,7 @@ func replaceHandleWithOptionalCode(text, handle, replacement string) string {
 		b.WriteString(replacement)
 		end := pos + len(handle)
 		if end < len(text) && text[end] == '#' {
-			j := end + 1
-			for j < len(text) && isSessionCodeByte(text[j]) {
-				j++
-			}
-			if j > end+1 {
-				end = j
-			}
+			end += sessionCodeSuffixLen(text[end:])
 		}
 		i = end
 	}
@@ -372,9 +369,9 @@ func replaceBareAgentName(text, name, replacement string) string {
 		}
 		pos := i + idx
 		end := pos + len(name)
-		prevOK := pos == 0 || (!isSessionCodeByte(text[pos-1]) && text[pos-1] != '@')
-		nextOK := end == len(text) || (!isSessionCodeByte(text[end]) && text[end] != '@')
-		if prevOK && nextOK {
+		prev, _ := utf8.DecodeLastRuneInString(text[:pos])
+		next, _ := utf8.DecodeRuneInString(text[end:])
+		if !isNameRune(prev) && prev != '@' && !isNameRune(next) && next != '@' {
 			b.WriteString(text[i:pos])
 			b.WriteString(replacement)
 		} else {
@@ -385,6 +382,32 @@ func replaceBareAgentName(text, name, replacement string) string {
 	return b.String()
 }
 
-func isSessionCodeByte(c byte) bool {
-	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-'
+// sessionCodeLen is the length of a session code.
+const sessionCodeLen = 5
+
+// sessionCodeSuffixLen returns the length of the "#code" at the start of s, or
+// 0 when what follows "#" is not a code (the name of a session).
+func sessionCodeSuffixLen(s string) int {
+	end := 1 + sessionCodeLen
+	if len(s) < end {
+		return 0
+	}
+	for _, c := range []byte(s[1:end]) {
+		if (c < 'a' || c > 'z') && (c < '0' || c > '9') {
+			return 0
+		}
+	}
+	if next, _ := utf8.DecodeRuneInString(s[end:]); isNameRune(next) {
+		return 0
+	}
+	return end
+}
+
+// isNameRune reports whether r can be part of a name: a letter (accented or
+// not), a digit, '_' or '-'.
+func isNameRune(r rune) bool {
+	if r == utf8.RuneError {
+		return false
+	}
+	return unicode.IsLetter(r) || unicode.IsMark(r) || unicode.IsDigit(r) || r == '_' || r == '-'
 }
