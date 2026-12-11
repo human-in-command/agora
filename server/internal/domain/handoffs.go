@@ -1185,6 +1185,59 @@ func CheckHandoffAttachment(
 	return "successor declared under another agent (different project): threads are not transferred to it"
 }
 
+// HandoffThreadRightsInput describes one inherited open thread and the
+// predecessor/successor identities during a handoff.
+type HandoffThreadRightsInput struct {
+	PredecessorAgentID   int64
+	PredecessorSessionID int64
+	SuccessorAgentID     int64
+	PredecessorRole      string
+	CreatedBy            int64
+	CreatedSession       *int64
+	MandateHolder        *int64
+	MandateSession       *int64
+	PredecessorStillIn   bool
+}
+
+// HandoffThreadRightsTransfer reports which thread-level rights must move to
+// the successor agent and session on an inherited open thread.
+type HandoffThreadRightsTransfer struct {
+	TransferCreator bool
+	TransferMandate bool
+}
+
+// DecideHandoffThreadRights decides whether an inherited open thread's creator
+// and mandate rights transfer to the successor on a cross-agent handoff.
+//
+// Same-agent handoffs keep ownership on the same agent (session pointers are
+// updated separately). On a cross-agent handoff, creator and mandate rights
+// pass to the successor whenever the predecessor holds them directly (by
+// session or creator role) or by agent with no other participant row of the
+// predecessor agent remaining in the thread.
+func DecideHandoffThreadRights(in HandoffThreadRightsInput) HandoffThreadRightsTransfer {
+	if in.PredecessorAgentID <= 0 || in.SuccessorAgentID <= 0 || in.PredecessorAgentID == in.SuccessorAgentID {
+		return HandoffThreadRightsTransfer{}
+	}
+
+	var out HandoffThreadRightsTransfer
+
+	if in.CreatedSession != nil && in.PredecessorSessionID > 0 && *in.CreatedSession == in.PredecessorSessionID {
+		out.TransferCreator = true
+	} else if in.CreatedBy == in.PredecessorAgentID {
+		if strings.EqualFold(strings.TrimSpace(in.PredecessorRole), string(ParticipantRoleCreator)) || !in.PredecessorStillIn {
+			out.TransferCreator = true
+		}
+	}
+
+	if in.MandateSession != nil && in.PredecessorSessionID > 0 && *in.MandateSession == in.PredecessorSessionID {
+		out.TransferMandate = true
+	} else if in.MandateHolder != nil && *in.MandateHolder == in.PredecessorAgentID && !in.PredecessorStillIn {
+		out.TransferMandate = true
+	}
+
+	return out
+}
+
 // EvaluateHandoffReturn computes the return status of a completed handoff
 // (returned, expected, or silent) given the successor's first post-handoff
 // message timestamp (returnedAt), current time, and return deadline in minutes.
