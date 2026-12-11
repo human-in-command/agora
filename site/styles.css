@@ -5,6 +5,7 @@ h1,h2{font-family:Fraunces;font-weight:370;font-variation-settings:"opsz" 144,"S
 h2{font-size:clamp(42px,5vw,92px);line-height:1.01}h2 span{display:block}
 section{position:relative;padding:clamp(110px,12vw,210px) var(--px) 0}
 .lead{font-size:clamp(17px,1.2vw,21px);line-height:1.5;color:var(--mu);max-width:31em}
+.not{text-align:center}.not .lead{margin:22px auto 0;text-wrap:balance}
 .head{display:grid;grid-template-columns:1.5fr 1fr;gap:5vw;align-items:end;margin-bottom:clamp(38px,4.4vw,76px)}
 .metal::after{content:"";position:absolute;inset:0;border-radius:inherit;padding:1.4px;background:conic-gradient(from 305deg,#fff6dd,#d7ac5f 14%,#6b4a1c 34%,#b98c48 50%,#f3dca8 58%,#6b4a1c 78%,#fff0c8);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
 /* header */
