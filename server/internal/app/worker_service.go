@@ -968,11 +968,16 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 		}, now) {
 			// Find the best target of the same level on the same machine, respecting ZDR.
 			zdrRequired := true
+			var (
+				machInsts   []domain.Installation
+				machChoices []domain.InventoryChoice
+				choicesRead bool
+			)
 			if choiceReader, ok := s.repo.(interface {
 				ListInventoryChoicesByMachine(ctx context.Context, machineID int64) ([]domain.InventoryChoice, error)
 			}); ok {
 				if choices, cErr := choiceReader.ListInventoryChoicesByMachine(ctx, c.sess.MachineID); cErr == nil {
-					var machInsts []domain.Installation
+					machChoices, choicesRead = choices, true
 					for _, inst := range installations {
 						if inst.MachineID == c.sess.MachineID {
 							machInsts = append(machInsts, inst)
@@ -999,6 +1004,11 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 				arbiter.ForProject(c.project, accounts), sessCatalog, quotaAccounts, quotasByProv, sessInstallations,
 				c.sess.MachineID, c.provider, c.tool, rank, now, zdrRequired,
 			)
+			// No successor in a project the owner has not approved.
+			if targetInst != nil && choicesRead &&
+				domain.RepositoryToApprove(targetInst.Tool, machInsts, c.sess.Repo, c.sess.CWD, machChoices) != nil {
+				targetInst = nil
+			}
 		}
 
 		// Two sessions never work in the same files at once: without proof that this

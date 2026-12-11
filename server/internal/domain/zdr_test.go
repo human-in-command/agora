@@ -159,6 +159,46 @@ func TestRepositoryToApprove(t *testing.T) {
 	}
 }
 
+func TestRepositoryToApproveHoldsForEveryTool(t *testing.T) {
+	caps := []byte(`{"repositories":["app-a",
+		{"name":"app-a","path":"/home/dev/work/app-a"},
+		{"name":"app-b","path":"/home/dev/work/app-b"},
+		{"name":"nested","path":"/home/dev/work/app-a/nested"}
+	]}`)
+	choices := []InventoryChoice{
+		{Kind: "repository", Key: "/home/dev/work/app-a", State: "confirmed"},
+		{Kind: "repository", Key: "/home/dev/work/app-b", State: "excluded"},
+		{Kind: "repository", Key: "/home/dev/work/undeclared", State: "excluded"},
+	}
+	for _, tool := range []string{"claude-code", "cursor-agent", "gemini", "opencode", "vibe", "grok", "zcode", "codex", "any-new-tool"} {
+		insts := []Installation{{ID: 1, Tool: tool, Capabilities: caps}}
+		for _, tc := range []struct{ repo, folder, want string }{
+			// An approved project loses nothing: by name, folder, subfolder or worktree.
+			{"app-a", "", ""},
+			{"", "/home/dev/work/app-a", ""},
+			{"app-a", "/home/dev/work/app-a/.claude/worktrees/x", ""},
+			{"app-a", "/home/dev/elsewhere/app-a-wt", ""},
+			{"", "/home/dev/unknown", ""},
+			{"unknown", "", ""},
+			// The others are refused, whichever way they are designated.
+			{"app-b", "", "/home/dev/work/app-b"},
+			{"", "/home/dev/work/app-b/src", "/home/dev/work/app-b"},
+			{"app-a", "/home/dev/work/app-b", "/home/dev/work/app-b"},
+			{"app-a", "/home/dev/work/app-a/../app-b", "/home/dev/work/app-b"},
+			{"", "/home/dev/work/app-a/nested", "/home/dev/work/app-a/nested"},
+			{"", "/home/dev/work/undeclared/src", "/home/dev/work/undeclared"},
+		} {
+			got := ""
+			if r := RepositoryToApprove(tool, insts, tc.repo, tc.folder, choices); r != nil {
+				got = r.Key
+			}
+			if got != tc.want {
+				t.Errorf("%s repo=%q folder=%q: got %q, want %q", tool, tc.repo, tc.folder, got, tc.want)
+			}
+		}
+	}
+}
+
 func TestCanTerminateSessionAndIsProcessDead(t *testing.T) {
 	launcherID := int64(50)
 	// Operator and machine allowed.

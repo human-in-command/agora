@@ -847,6 +847,10 @@ func (s *OrchestrationService) RequestHandoff(ctx context.Context, actor domain.
 		}
 	}
 
+	if err := s.checkHandoffRepositoryApproved(ctx, actor, sess, prep.Tool); err != nil {
+		return domain.Handoff{}, err
+	}
+
 	delayMin := in.DelayMinutes
 	if delayMin <= 0 {
 		delayMin = domain.HandoffDefaultDelayMinutes
@@ -1065,6 +1069,26 @@ func (s *OrchestrationService) RequestHandoff(ctx context.Context, actor domain.
 	return created, nil
 }
 
+// checkHandoffRepositoryApproved applies the launch rule on the project to the
+// successor of a session.
+func (s *OrchestrationService) checkHandoffRepositoryApproved(ctx context.Context, actor domain.Actor, sess domain.SessionDetail, tool string) error {
+	if _, ok := s.repo.(ports.OrchestrationAuthzRepository); !ok {
+		return nil
+	}
+	insts, err := s.repo.ListInstallationsByMachine(ctx, sess.MachineID)
+	if err != nil {
+		return err
+	}
+	choices, err := s.repo.ListInventoryChoicesByMachine(ctx, sess.MachineID)
+	if err != nil {
+		return err
+	}
+	if ref := checkRepositoryApproval(actor, sess.MachineID, sess.MachineName, tool, sess.Repo, sess.CWD, insts, choices); ref != nil {
+		return ref
+	}
+	return nil
+}
+
 // DepositHandoffNote deposits a handoff note for an active handoff and launches the successor action.
 // Missing continuity headings never block or return 422; callers may inspect
 // domain.HandoffReminderConsignes(note) for the non-blocking advisory warning.
@@ -1197,6 +1221,10 @@ func (s *OrchestrationService) DepositHandoffNote(ctx context.Context, actor dom
 				return domain.Handoff{}, domain.Action{}, zdrRef
 			}
 		}
+	}
+	// The project's approval may have changed since the handoff was requested.
+	if err := s.checkHandoffRepositoryApproved(ctx, actor, sess, prep.Tool); err != nil {
+		return domain.Handoff{}, domain.Action{}, err
 	}
 	if iso, ok := handoffParams["isolation"].(string); ok && strings.TrimSpace(iso) != "" && prep.Isolation == "" {
 		if !prep.ToolChanged || domain.ToolSupportsIsolation(prep.Tool) {

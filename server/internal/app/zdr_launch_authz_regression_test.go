@@ -391,7 +391,26 @@ func TestZDRLaunchHandoffDepositMetricsAndFailover(t *testing.T) {
 	_, _, err = svc.DepositHandoffNote(ctx, op, 302, "continue work")
 	assertRefusal(t, err, 422, apiv3.CodeZDRRequired)
 
-	// Re-exclude public-oss -> DepositHandoffNote succeeds.
+	// The owner's approval of the project is read for launches and handoffs, with any tool.
+	orchRepo.choices = []domain.InventoryChoice{
+		{MachineID: 10, Kind: "repository", Key: "/home/dev/private-app", State: "confirmed"},
+		{MachineID: 10, Kind: "repository", Key: "/home/dev/public-oss", State: "excluded"},
+		{MachineID: 10, Kind: "repository_zdr", Key: "/home/dev/public-oss", State: "excluded"},
+	}
+	for _, tool := range []string{"codex", "claude-code"} {
+		_, err = svc.LaunchSession(ctx, op, LaunchSessionInput{Machine: "devbox", Tool: tool, Repo: "public-oss", Role: "worker"})
+		assertRefusal(t, err, 409, apiv3.CodeRepositoryNeedsApproval)
+	}
+	_, _, err = svc.DepositHandoffNote(ctx, op, 302, "continue work")
+	assertRefusal(t, err, 409, apiv3.CodeRepositoryNeedsApproval)
+	_, err = svc.RequestHandoff(ctx, op, 302, RequestHandoffInput{Tool: "codex", Reason: "handoff"})
+	assertRefusal(t, err, 409, apiv3.CodeRepositoryNeedsApproval)
+
+	// Approved again, with public-oss excluded from ZDR -> DepositHandoffNote succeeds.
+	orchRepo.choices = []domain.InventoryChoice{
+		{MachineID: 10, Kind: "repository", Key: "/home/dev/private-app", State: "confirmed"},
+		{MachineID: 10, Kind: "repository", Key: "/home/dev/public-oss", State: "confirmed"},
+	}
 	orchRepo.choices = append(orchRepo.choices, domain.InventoryChoice{
 		MachineID: 10, Kind: "repository_zdr", Key: "/home/dev/public-oss", State: "excluded",
 	})

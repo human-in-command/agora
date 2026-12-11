@@ -1424,18 +1424,6 @@ func FormatSpawnInstruction(threadID int64, subject, requester, brief string, br
 	return fmt.Sprintf("Brief from %s, thread %d %q%s:\n\n%s", req, threadID, subj, ref, b)
 }
 
-// ToolRequiresRepoApproval reports whether the CLI tool grants host-side trust
-// in a repository and therefore requires explicit repository approval or a
-// trusted root before spawning.
-func ToolRequiresRepoApproval(tool string) bool {
-	switch strings.ToLower(NormalizeToolAlias(tool)) {
-	case "claude-code", "cursor-agent":
-		return true
-	default:
-		return false
-	}
-}
-
 func cleanRepoPathKey(raw string) string {
 	p := RepoPathKey(raw)
 	if p == "/" {

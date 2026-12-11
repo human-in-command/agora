@@ -20,16 +20,6 @@ const (
 	ChoiceStateExcluded     = "excluded"
 )
 
-// TrustTools enumerates tools whose connector grants repository trust on spawn.
-var TrustTools = map[string]bool{
-	"claude-code":  true,
-	"cursor-agent": true,
-	"gemini":       true,
-	"opencode":     true,
-	"vibe":         true,
-	"grok":         true,
-}
-
 // DeclaredRepo represents a repository entry declared by a host installation.
 type DeclaredRepo struct {
 	Name          string
@@ -486,60 +476,55 @@ func buildZDRRefusal(tool, repo, folder string, installations []Installation, ch
 	)
 }
 
-// RepositoryToApprove checks whether a launch of tool targeting repo or folder
-// hits a declared repository that still requires owner approval on the machine.
-// Returns nil when the tool does not manage repository trust, when no declared
-// repository with a canonical path matches, or when the repository is approved
-// (confirmed choice or under a confirmed trusted root).
+// RepositoryToApprove returns the project a launch or a handoff aims at when
+// the owner has not approved it on the machine, whatever the tool. The folder
+// designates the project when both are given, as it does on the machine: it
+// belongs to the deepest known project that contains it. A project neither
+// declared nor decided on is unknown here (nil): the machine judges it.
 func RepositoryToApprove(tool string, installations []Installation, repo, folder string, choices []InventoryChoice) *UnapprovedRepository {
+	// The launched tool's own names come first: they resolve the project on the machine.
 	normTool := strings.ToLower(NormalizeToolAlias(tool))
-	if !TrustTools[normTool] {
-		return nil
-	}
-
-	var declared []DeclaredRepo
+	var known, others []DeclaredRepo
 	for _, inst := range installations {
+		declared := ExtractDeclaredRepos(inst.Capabilities)
 		if strings.EqualFold(NormalizeToolAlias(inst.Tool), normTool) {
-			declared = append(declared, ExtractDeclaredRepos(inst.Capabilities)...)
+			known = append(known, declared...)
+		} else {
+			others = append(others, declared...)
 		}
 	}
-	if len(declared) == 0 {
-		return nil
+	known = append(known, others...)
+	for _, c := range choices {
+		if normalizeZDRChoiceKind(c.Kind) == ChoiceKindRepository {
+			known = append(known, DeclaredRepo{Path: c.Key})
+		}
 	}
 
-	var aimed *DeclaredRepo
-	cleanRepo := strings.TrimSpace(repo)
-	cleanFolder := strings.TrimSpace(folder)
-	if cleanRepo != "" {
-		want := normalizeRepoNameKey(cleanRepo)
-		for i := range declared {
-			if normalizeRepoNameKey(declared[i].Name) == want {
-				aimed = &declared[i]
-				break
+	var (
+		aimed   *DeclaredRepo
+		repoKey string
+	)
+	if cd := CanonicalRepoPathKey(folder); cd != "" {
+		for i := range known {
+			k := CanonicalRepoPathKey(known[i].Path)
+			if k != "" && len(k) > len(repoKey) && UnderRootPath(cd, k) {
+				aimed, repoKey = &known[i], k
 			}
 		}
-	} else if cleanFolder != "" {
-		cd := CanonicalRepoPathKey(cleanFolder)
-		if cd != "" {
-			bestLen := -1
-			for i := range declared {
-				k := CanonicalRepoPathKey(declared[i].Path)
-				if k != "" && UnderRootPath(cd, k) && len(k) > bestLen {
-					bestLen = len(k)
-					aimed = &declared[i]
-				}
+	}
+	if want := normalizeRepoNameKey(repo); aimed == nil && want != "" {
+		for i := range known {
+			k := CanonicalRepoPathKey(known[i].Path)
+			if k != "" && normalizeRepoNameKey(known[i].Name) == want {
+				aimed, repoKey = &known[i], k
+				break
 			}
 		}
 	}
 	if aimed == nil {
 		return nil
 	}
-	repoKey := CanonicalRepoPathKey(aimed.Path)
-	if repoKey == "" {
-		return nil
-	}
-
-	if isRepositoryApproved(repoKey, choices) {
+	if approved, _ := CheckRepositoryApproval(repoKey, choices); approved {
 		return nil
 	}
 	return &UnapprovedRepository{
@@ -547,45 +532,4 @@ func RepositoryToApprove(tool string, installations []Installation, repo, folder
 		Key:  repoKey,
 		Path: aimed.Path,
 	}
-}
-
-func isRepositoryApproved(repoKey string, choices []InventoryChoice) bool {
-	if repoKey == "" {
-		return false
-	}
-	confirmedRoots := make(map[string]bool)
-	trustedRoots := make(map[string]bool)
-	for _, c := range CollapseChoiceSpellings(choices) {
-		kind := normalizeZDRChoiceKind(c.Kind)
-		state := normalizeZDRChoiceState(c.State)
-		switch kind {
-		case ChoiceKindRepository:
-			if CanonicalRepoPathKey(c.Key) == repoKey {
-				if state == ChoiceStateConfirmed {
-					return true
-				}
-				if state == ChoiceStateExcluded {
-					return false
-				}
-			}
-		case ChoiceKindRoot:
-			if state == ChoiceStateConfirmed {
-				if k := CanonicalRepoPathKey(c.Key); k != "" {
-					confirmedRoots[k] = true
-				}
-			}
-		case ChoiceKindTrustedRoot:
-			if state == ChoiceStateConfirmed {
-				if k := CanonicalRepoPathKey(c.Key); k != "" {
-					trustedRoots[k] = true
-				}
-			}
-		}
-	}
-	for root := range trustedRoots {
-		if confirmedRoots[root] && UnderRootPath(repoKey, root) {
-			return true
-		}
-	}
-	return false
 }
