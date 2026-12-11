@@ -9542,7 +9542,7 @@ a.docs-g-t:hover { color: var(--accent-2); }
 .video-strip-dot.st-discarded { background: var(--bad); }
 .video-strip-dot.st-neutre { background: var(--accent); }
 
-/* ===== Network view sharing dock (Layers, Shared threads, Legend) ===== */
+/* ===== Network view sharing dock (Layers, Shared threads) ===== */
 .ov-sharing-dock {
   display: flex; flex-direction: column; gap: 10px;
 }
@@ -9617,30 +9617,6 @@ a.docs-g-t:hover { color: var(--accent-2); }
 }
 .ov-st-badge.is-private { color: var(--muted); border-color: var(--line); background: var(--panel); }
 .ov-st-empty { font-size: 12px; color: var(--muted); }
-
-/* Sharing legend */
-.ov-lg-list { display: flex; flex-direction: column; gap: 7px; }
-.ov-lg-row { display: flex; align-items: center; gap: 9px; font-size: 12px; color: var(--muted); }
-.ov-lg-sym { flex: none; width: 16px; height: 16px; display: inline-grid; place-items: center; }
-.ov-lg-sym.team {
-  border-radius: 50%; border: 1.5px solid var(--accent);
-  box-shadow: inset 0 0 0 2px var(--panel), inset 0 0 0 3px rgba(var(--accent-rgb), .65);
-}
-.ov-lg-sym.org {
-  border-radius: 50%; border: 1.5px dashed var(--accent-2);
-}
-.ov-lg-sym.lent {
-  border-radius: 50%; border: 1.5px solid var(--accent);
-}
-.ov-lg-sym.lent::after {
-  content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
-}
-.ov-lg-sym.thread {
-  border-radius: 50%; border: 1.5px solid var(--accent);
-}
-.ov-lg-sym.thread::after {
-  content: ''; width: 6px; height: 6px; transform: rotate(45deg); background: var(--live);
-}
 
 /* Scene labels: organization halo & teammate without machine */
 .ov-grid .glabel.depot.organisation {

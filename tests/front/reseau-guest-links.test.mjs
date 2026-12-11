@@ -48,6 +48,12 @@ test('g5LinkOpacity: at rest a line steps back, it never vanishes', () => {
   }
 });
 
+test('dashedIndex: only a member who never wrote is cut into dashes', () => {
+  assert.deepEqual(R.dashedIndex([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], 2, 2, 1), [0, 1, 2, 3, 6, 7, 8, 9]);
+  assert.match(SCENE, /if \(l\.membre\) tube\.setIndex\(dashedIndex\(/);
+  assert.match(SCENE, /renderTarget1\.samples = compose\.renderTarget2\.samples = 4/, 'a full line stays full');
+});
+
 test('the scene reads both helpers; no guest-specific weaker line is left', () => {
   assert.match(SCENE, /return threadLineKind\(l\.source, l\.target\) === 'human';/);
   assert.match(SCENE, /return threadLineKind\(l\.source, l\.target\) === 'agent';/);

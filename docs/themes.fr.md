@@ -2,7 +2,7 @@
 
 *English version: [themes.md](themes.md).*
 
-Toute couleur de l'interface Agora vit dans des variables CSS déclarées dans `web/agora.css` — aucune couleur en dur n'est autorisée hors des blocs de jetons. L'attribut `data-theme` (`sombre` ou `clair`), `data-palette` (palette sombre : `sideral`, `emeraude`, `forge`, `obsidienne`, `nocturne`), `data-style3d` (style de la vue Réseau 3D : `g` Sidéral, `i` Hologramme, `j` Prisme) et `data-sol` (repère au sol : `radar`, `points`, `grille`, `aucun`) sont posés sur `<html>` avant le premier rendu par `web/js/theme-boot.js`, puis mis à jour à chaud par `web/js/theme.js` (événement `agora:theme`).
+Toute couleur de l'interface Agora vit dans des variables CSS déclarées dans `web/agora.css` — aucune couleur en dur n'est autorisée hors des blocs de jetons. L'attribut `data-theme` (`sombre` ou `clair`), `data-palette` (palette sombre : `sideral`, `emeraude`, `forge`, `obsidienne`, `nocturne`), `data-style3d` (style de la vue Réseau 3D : `g` Sidéral, `i` Hologramme, `j` Prisme) et `data-sol` (repère au sol : `aucun`, par défaut, ou `radar`, `points`, `grille`) sont posés sur `<html>` avant le premier rendu par `web/js/theme-boot.js`, puis mis à jour à chaud par `web/js/theme.js` (événement `agora:theme`).
 
 ## Architecture des blocs CSS
 

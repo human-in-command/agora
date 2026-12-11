@@ -2,7 +2,7 @@
 
 *Version française : [themes.fr.md](themes.fr.md).*
 
-Every colour of the Agora interface lives in CSS variables declared in `web/agora.css`; no hardcoded colour is allowed outside the token blocks. The attributes `data-theme` (`sombre` = dark, or `clair` = light), `data-palette` (dark palette: `sideral`, `emeraude`, `forge`, `obsidienne`, `nocturne`), `data-style3d` (style of the 3D Network view: `g` Sidereal, `i` Hologram, `j` Prism) and `data-sol` (floor marker: `radar`, `points`, `grille`, `aucun`) are set on `<html>` before first render by `web/js/theme-boot.js`, then updated live by `web/js/theme.js` (`agora:theme` event).
+Every colour of the Agora interface lives in CSS variables declared in `web/agora.css`; no hardcoded colour is allowed outside the token blocks. The attributes `data-theme` (`sombre` = dark, or `clair` = light), `data-palette` (dark palette: `sideral`, `emeraude`, `forge`, `obsidienne`, `nocturne`), `data-style3d` (style of the 3D Network view: `g` Sidereal, `i` Hologram, `j` Prism) and `data-sol` (floor marker: `aucun`, the default, or `radar`, `points`, `grille`) are set on `<html>` before first render by `web/js/theme-boot.js`, then updated live by `web/js/theme.js` (`agora:theme` event).
 
 ## Structure of the CSS blocks
 

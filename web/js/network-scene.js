@@ -36,7 +36,7 @@ import { ARRIVAL, advance, startBase, createIgnition, createWaiter, createQueue,
   tierAge, livelinessState, threadDressing, strokeTint, LIVELINESS,
   framingBox, FRAMING, framingCorrection, createSceneLoop, zoneMargins,
 
-  threadLineKind, g5LinkOpacity, g5LinkWidth } from './network-pure.js';
+  threadLineKind, g5LinkOpacity, g5LinkWidth, dashedIndex } from './network-pure.js';
 import { repoBase, freeColor } from './tints-pure.js';
 import { iconShape, iconSign } from './network-icons.js';
 import { paintColumn } from './network-column.js';
@@ -1608,6 +1608,9 @@ function discardGlow(o) {
   });
 }
 
+// the dashes of a vaulted member line: sections of `step` scene units, `on` drawn, `off` not
+const MEMBER_DASH = { step: 2, on: 3, off: 2 };
+
 function makeGlow(l, w, isActive) {
   const V = graph.V, A = l.source, B = l.target;
   if (!A || !B) return null;
@@ -1626,7 +1629,11 @@ function makeGlow(l, w, isActive) {
     const c = new V.THREE.QuadraticBezierCurve3(v0, v1, v2);
     // one rule for every participant line, guests included (agora#18): a tube by activity.
     const matAme = new V.THREE.MeshBasicMaterial({ transparent: true, depthWrite: false });
-    tubes.push([new V.THREE.Mesh(new V.THREE.TubeGeometry(c, 18, Math.max(0.24, w * 0.48), 5, false), matAme), 1, true]);
+    // a member who never wrote: the same tube, cut into dashes
+    const turns = l.membre ? Math.max(18, Math.round(c.getLength() / MEMBER_DASH.step)) : 18;
+    const tube = new V.THREE.TubeGeometry(c, turns, Math.max(0.24, w * 0.48), 5, false);
+    if (l.membre) tube.setIndex(dashedIndex([...tube.index.array], 5 * 6, MEMBER_DASH.on, MEMBER_DASH.off));
+    tubes.push([new V.THREE.Mesh(tube, matAme), 1, true]);
     if (isActive && DA.aura && DA.aura.k) {
       const matHalo = new V.THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: mel });
       tubes.push([new V.THREE.Mesh(new V.THREE.TubeGeometry(c, 12, Math.max(0.4, (w * 0.5) * DA.aura.k), 4, false), matHalo), DA.aura.op, false]);
@@ -1727,7 +1734,7 @@ function updateGlows() {
     }
     const st = gLinkStyle5(l);
     let o = graph.auras.get(key);
-    const moves = !o || o.piste !== track || o.add !== add || o.actif !== st.actif
+    const moves = !o || o.piste !== track || o.add !== add || o.actif !== st.actif || o.membre !== !!l.membre
       || Math.abs(o.w - w) > 0.04
       || Math.abs(o.ax - A.x) > 0.25 || Math.abs(o.ay - A.y) > 0.25 || Math.abs(o.az - A.z) > 0.25
       || Math.abs(o.bx - B.x) > 0.25 || Math.abs(o.by - B.y) > 0.25 || Math.abs(o.bz - B.z) > 0.25;
@@ -1735,7 +1742,7 @@ function updateGlows() {
       if (o) { discardGlow(o); graph.auras.delete(key); }
       o = makeGlow(l, w, st.actif);
       if (!o) continue;
-      o.piste = track; o.add = add; o.actif = st.actif; o.w = w;
+      o.piste = track; o.add = add; o.actif = st.actif; o.membre = !!l.membre; o.w = w;
       o.ax = A.x; o.ay = A.y; o.az = A.z; o.bx = B.x; o.by = B.y; o.bz = B.z;
       scene.add(o.grp);
       graph.auras.set(key, o);
@@ -3104,6 +3111,9 @@ function initGraph() {
   const [w0, h0] = size();
   G.width(w0).height(h0);
   const compose = G.postProcessingComposer();
+  // the composer draws off screen, without the smoothing of the canvas: a full line about one
+  // pixel wide would break into dashes, and dashes mean a member who never wrote
+  compose.renderTarget1.samples = compose.renderTarget2.samples = 4;
   // Strength, radius and threshold set again by the theme (`--scene-lueur`, cut on pearl) at
   // each `setScene`.
   graph.bloom = new V.UnrealBloomPass(new V.THREE.Vector2(w0, h0), 0.35, 0.4, 0.6);
@@ -3459,7 +3469,7 @@ function initGraph() {
       h('span', { text: tp('net.lg_heat_cold') }),
       h('span', { class: 'lg-chaleur', 'aria-hidden': 'true' }),
       h('span', { text: tp('net.lg_heat_hot') })),
-    // only when a liaison is in the scene.
+    // only when something is shared in the scene.
     graph.legendEquipe = h('div', { class: 'lg-l', hidden: true },
       h('span', { text: tp('net.lg_team') })));
   graph.legendEl = $('#graph-wrap').appendChild(graph.legendEl);
@@ -3888,7 +3898,7 @@ function threadTag(el, t) {
  * Recenters the legend: the real thresholds of window.thresholds, and the dots of
  * repositories present in the period.
  */
-function updateCaption(sessions) {
+function updateCaption(sessions, ov = graph.dernierOv) {
   if (!graph.legendAct) return;
   if (sessions) graph.dernieresSessions = sessions;
   const thr = graph.thr || {};
@@ -3900,7 +3910,7 @@ function updateCaption(sessions) {
   graph.legendAct.textContent = fmt(Math.round(tierAge(LIVELINESS.actif, act, idle)));
   graph.legendPause.textContent = fmt(Math.round(tierAge(LIVELINESS.pause, act, idle)));
   updateCaptionRepos(sessions || []);
-  if (graph.legendEquipe) graph.legendEquipe.hidden = !(sessions || []).some((s) => (s.liaisons || []).length);
+  if (graph.legendEquipe) graph.legendEquipe.hidden = !hasActiveSharing(ov);
 }
 
 /**
@@ -4249,13 +4259,13 @@ function detailSig(s) {
 
 /**
  * The curve of tokens produced over the last hour, in 5 min slices: real data, where an
- * animation used to beat. Empty (a dash) while the session produced nothing.
+ * animation used to beat. Nothing while the session produced nothing.
  */
 function tokensCurve(seriesEntry, title = tp('net.curve_1h')) {
   const L = 64, H = 16;
   const t = curvePath(seriesEntry, L, H);
+  if (!t) return null;
   const el = h('span', { class: 'gl-curve', title: title });
-  if (!t) { el.textContent = '—'; return el; }
   el.innerHTML = `<svg width="${L}" height="${H}" viewBox="0 0 ${L} ${H}" aria-hidden="true">`
     + `<path d="${t.aire}" class="aire"/><path d="${t.ligne}" class="ligne"/>`
     + `<circle cx="${t.fin[0]}" cy="${t.fin[1]}" r="2" class="fin"/></svg>`;
@@ -4490,7 +4500,7 @@ export function updateGraph(rawOv) {
       poids: t.messages || 0 })),
     ...telling.map((x) => ({ id: humKey(x), humain: true })),
   ]) : null;
-  updateCaption(sessions);
+  updateCaption(sessions, ov);
 
   // Labels follow (one per entity, for hover): departed ones go. The text is realigned at
   // each refresh.

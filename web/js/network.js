@@ -1038,7 +1038,7 @@ function liaisonText(s) {
 }
 
 /**
- * Right-hand sharing dock (Layers, Shared threads, Legend): rendered ONLY when
+ * Right-hand sharing dock (Layers, Shared threads): rendered ONLY when
  * `hasActiveSharing(ov)` is true so solo users keep an uncluttered Network view.
  */
 function renderSharingDock(ov) {
@@ -1094,18 +1094,7 @@ function renderSharingDock(ov) {
       sharedThreads.length ? h('span', { class: 'ov-share-count', text: ` · ${sharedThreads.length}` }) : null),
     threadsBody);
 
-  const lgRow = (cls, text) => h('div', { class: 'ov-lg-row' },
-    h('span', { class: `ov-lg-sym ${cls}`, 'aria-hidden': 'true' }),
-    h('span', { class: 'ov-lg-txt', text }));
-  const legendCard = h('section', { class: 'ov-share-card ov-legend-card' },
-    h('div', { class: 'ov-share-head', text: tp('net.share_legend_title') }),
-    h('div', { class: 'ov-lg-list' },
-      lgRow('team', tp('net.share_lg_team')),
-      lgRow('org', tp('net.share_lg_org')),
-      lgRow('lent', tp('net.share_lg_lent')),
-      lgRow('thread', tp('net.share_lg_thread'))));
-
-  appendAll(clear(dock), [layersCard, sharedCard, legendCard]);
+  appendAll(clear(dock), [layersCard, sharedCard]);
 }
 
 /**

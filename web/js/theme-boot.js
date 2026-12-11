@@ -10,7 +10,7 @@
   var choice = 'systeme';
   var colorPalette = 'editorial';
   var style3d = 'g';
-  var floor = 'radar';
+  var floor = 'aucun';
   try {
     var v = window.localStorage.getItem('agora.theme');
     if (v === 'sombre' || v === 'clair') choice = v;
