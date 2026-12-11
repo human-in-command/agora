@@ -1709,10 +1709,10 @@ func (r *OrchestrationRepo) GetSessionTerminationState(ctx context.Context, sess
 		blocked *string
 	)
 	err := q.QueryRow(ctx, `
-		SELECT delivery_blocked, capabilities, last_seen_at, ended_at
+		SELECT delivery_blocked, last_seen_at, ended_at
 		FROM sessions
 		WHERE id = $1
-	`, sessionID).Scan(&blocked, &st.Capabilities, &st.LastSeenAt, &st.EndedAt)
+	`, sessionID).Scan(&blocked, &st.LastSeenAt, &st.EndedAt)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return domain.SessionTerminationState{}, domain.ErrNotFound

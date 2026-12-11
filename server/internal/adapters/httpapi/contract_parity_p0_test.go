@@ -548,7 +548,7 @@ func TestContractParityP0Batch2(t *testing.T) {
 		}
 	})
 
-	// 6. P0-10: hot_effort computed dynamically from tool family and session capabilities.
+	// 6. P0-10: hot_effort follows the connector's declarations, not the name of the tool.
 	t.Run("P0-10 dynamic hot_effort computation", func(t *testing.T) {
 		now := time.Now().UTC()
 		if _, err := pool.Exec(ctx, `
@@ -565,9 +565,18 @@ func TestContractParityP0Batch2(t *testing.T) {
 		}
 		if _, err := pool.Exec(ctx, `
 			INSERT INTO sessions (agent_id, adapter, code, role, wake_mode, started_at, last_seen_at, capabilities)
-			VALUES ($1, 'cli', 'cx001', 'codex worker', 'push', $2, $2, '{"agora/session.effort.set": true}'::jsonb)
+			VALUES ($1, 'cli', 'cx001', 'codex worker', 'push', $2, $2, '{"present":{"agora/session.effort.set":{"via":"daemon"}}}'::jsonb)
 		`, codexAgentID, now); err != nil {
 			t.Fatalf("insert codex session: %v", err)
+		}
+
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO installations (machine_id, tool, capabilities)
+			SELECT a.machine_id, a.agent_type, '{"present":{"agora/session.effort.set":{"via":"engine"}}}'::jsonb
+			FROM agents a WHERE a.id = $1
+			ON CONFLICT (machine_id, tool) DO UPDATE SET capabilities = EXCLUDED.capabilities
+		`, zcodeAgentID); err != nil {
+			t.Fatalf("declare zcode effort: %v", err)
 		}
 
 		resp, out := doReq(http.MethodGet, "/api/v3/ui/sessions", nil, opCookie, nil)

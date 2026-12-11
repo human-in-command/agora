@@ -192,16 +192,9 @@ func TestCanTerminateSessionAndIsProcessDead(t *testing.T) {
 	stale := now.Add(-30 * time.Minute)
 	recent := now.Add(-1 * time.Minute)
 
-	// Stale without wakeup -> dead.
+	// Stale -> dead.
 	if !IsSessionProcessDead(SessionTerminationState{LastSeenAt: stale}, nil, "", now, DeadSessionInactiveAfter) {
-		t.Fatal("stale session without wakeup should be considered dead")
-	}
-	// Stale WITH wakeup declared -> NOT dead.
-	if IsSessionProcessDead(SessionTerminationState{
-		LastSeenAt:   stale,
-		Capabilities: []byte(`{"present":{"agora/session.wakeup":{"via":"resume"}}}`),
-	}, nil, "", now, DeadSessionInactiveAfter) {
-		t.Fatal("session with declared wakeup must NOT be considered dead")
+		t.Fatal("stale session should be considered dead")
 	}
 	// Stale WITH delivery blocked -> NOT dead (unreachable).
 	if IsSessionProcessDead(SessionTerminationState{

@@ -127,8 +127,8 @@ func TestHandleUISetSessionEffort_DelegatesToOrchestrationService(t *testing.T) 
 		t.Fatalf("unexpected response shape: %v", resp)
 	}
 
-	if sessRepo.updatedReasoning != "xhigh" {
-		t.Fatalf("expected session reasoning updated to xhigh, got %q", sessRepo.updatedReasoning)
+	if sessRepo.updatedReasoning != "" {
+		t.Fatalf("the effort must wait for the machine's confirmation, got %q", sessRepo.updatedReasoning)
 	}
 
 	if len(orchRepo.created) != 1 {

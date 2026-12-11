@@ -501,40 +501,22 @@ func buildSessionActivityView(now time.Time, endedAt *time.Time, pres *ports.Ses
 	return actObj, inTurn
 }
 
-// supportsHotEffort reports whether a session's tool family or declared
-// capabilities support live reasoning effort switching.
-func supportsHotEffort(agentType string, capsRaw []byte) bool {
-	family := strings.ToLower(strings.TrimSpace(agentType))
-	if family == "zcode" || strings.HasPrefix(family, "zcode-") {
-		return true
-	}
-	if len(capsRaw) == 0 {
-		return false
-	}
-	var capMap map[string]any
-	if err := json.Unmarshal(capsRaw, &capMap); err == nil {
-		if raw, ok := capMap["agora/session.effort.set"]; ok {
-			switch v := raw.(type) {
-			case bool:
-				return v
-			case map[string]any:
-				if present, hasPresent := v["present"].(bool); hasPresent {
-					return present
-				}
-				return true
-			}
+// supportsHotEffort reports whether a live session can change its reasoning
+// effort, from what the connector declared for its tool on its machine, or for
+// the session itself, which wins.
+func supportsHotEffort(installationCaps, sessionCaps []byte) bool {
+	const key = "agora/session.effort.set"
+	hot := false
+	for _, raw := range [][]byte{installationCaps, sessionCaps} {
+		_, present, missing := extractDeclarationMaps(raw)
+		if _, ok := present[key]; ok {
+			hot = true
 		}
-		return false
-	}
-	var capList []string
-	if err := json.Unmarshal(capsRaw, &capList); err == nil {
-		for _, c := range capList {
-			if strings.TrimSpace(c) == "agora/session.effort.set" {
-				return true
-			}
+		if _, ok := missing[key]; ok {
+			hot = false
 		}
 	}
-	return false
+	return hot
 }
 
 func (rt *Router) handleUIListSessionsParity(w http.ResponseWriter, r *http.Request) {
@@ -563,6 +545,8 @@ func (rt *Router) handleUIListSessionsParity(w http.ResponseWriter, r *http.Requ
 			       s.model, s.reasoning, s.delivery_blocked,
 			       s.auto_successor_excluded, COALESCE(sd.deliverer, s.deliverer), COALESCE(sd.heartbeat_at, s.deliverer_at),
 			       s.capabilities,
+			       (SELECT i.capabilities FROM installations i
+			        WHERE i.machine_id = m.id AND LOWER(i.tool) = LOWER(a.agent_type) LIMIT 1),
 			       sm.context_used, sm.context_max, sm.nature, sm.metric_state, sm.metric_reason, sm.measured_at, sm.measured_for,
 			       h.id, h.state, (h.handoff_note IS NOT NULL AND h.handoff_note <> '') AS has_note, h.trigger_kind, h.reason
 			FROM sessions s
@@ -603,6 +587,7 @@ func (rt *Router) handleUIListSessionsParity(w http.ResponseWriter, r *http.Requ
 				deliverer    *string
 				heartbeatAt  *time.Time
 				caps         []byte
+				instCaps     []byte
 				ctxUsed      *int
 				ctxMax       *int
 				mNature      *string
@@ -626,7 +611,7 @@ func (rt *Router) handleUIListSessionsParity(w http.ResponseWriter, r *http.Requ
 					&sr.cwd,
 					&sr.startedAt, &sr.endedAt, &sr.endReason, &sr.lastSeenAt,
 					&sr.model, &sr.reasoning, &sr.delivBlocked,
-					&sr.autoExcl, &sr.deliverer, &sr.heartbeatAt, &sr.caps,
+					&sr.autoExcl, &sr.deliverer, &sr.heartbeatAt, &sr.caps, &sr.instCaps,
 					&sr.ctxUsed, &sr.ctxMax, &sr.mNature, &sr.mState, &sr.mReason, &sr.mMeasuredAt, &sr.mMeasuredFor,
 					&sr.handoffID, &sr.handoffState, &sr.handoffHasNote, &sr.handoffTrigger, &sr.handoffReason,
 				); err != nil {
@@ -741,12 +726,14 @@ func (rt *Router) handleUIListSessionsParity(w http.ResponseWriter, r *http.Requ
 								if _, exists := requestedEndBySess[sid]; !exists {
 									requestedEndBySess[sid] = entry
 								}
-							case "effort":
+							case domain.ActionTypeSessionEffortSet, "effort":
 								if _, exists := requestedEffortBySess[sid]; !exists {
 									if len(pRaw) > 0 {
 										var pMap map[string]any
 										if json.Unmarshal(pRaw, &pMap) == nil {
-											if lvl, ok := pMap["level"].(string); ok && lvl != "" {
+											if lvl, ok := pMap["reasoning"].(string); ok && lvl != "" {
+												entry["level"] = lvl
+											} else if lvl, ok := pMap["level"].(string); ok && lvl != "" {
 												entry["level"] = lvl
 											} else if lvl, ok := pMap["effort"].(string); ok && lvl != "" {
 												entry["level"] = lvl
@@ -957,7 +944,7 @@ func (rt *Router) handleUIListSessionsParity(w http.ResponseWriter, r *http.Requ
 					"model":            sr.model,
 					"effort":           effortObj,
 					"level":            resolvedSessionLevelVal(sr.agentType, sr.model, effortStringFromVal(effortObj), levelOverrides),
-					"hot_effort":       supportsHotEffort(sr.agentType, sr.caps),
+					"hot_effort":       supportsHotEffort(sr.instCaps, sr.caps),
 					"requested_effort": reqEffortVal,
 					"origin":           map[string]any{"agora": isSpawned},
 					"threads": map[string]any{

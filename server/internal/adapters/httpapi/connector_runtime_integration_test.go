@@ -617,6 +617,36 @@ func TestConnectorRuntimeAndCLIIntegration(t *testing.T) {
 		if eff["reasoning"] != "high" || int64(eff["action_id"].(float64)) <= 0 {
 			t.Fatalf("unexpected effort response: %v", eff)
 		}
+		// The effort is the session's once the machine confirmed it, not before.
+		reasoningOf := func() string {
+			var got string
+			if err := pool.QueryRow(context.Background(), `SELECT COALESCE(reasoning, '') FROM sessions WHERE id = $1`, s1ID).Scan(&got); err != nil {
+				t.Fatalf("read session reasoning: %v", err)
+			}
+			return got
+		}
+		before := reasoningOf()
+		report := func(act map[string]any, state string) {
+			client.mustJSON(http.MethodPost, fmt.Sprintf("/api/v3/connector/actions/%d/result", int64(act["action_id"].(float64))), machHeaders,
+				map[string]any{"state": state}, http.StatusOK)
+		}
+		refused := client.mustJSON(http.MethodPost, fmt.Sprintf("/api/v3/sessions/%d/effort", s1ID), s1Headers, map[string]any{
+			"reasoning": "refused-level",
+		}, http.StatusOK)
+		report(refused, "rejected")
+		if got := reasoningOf(); got != before {
+			t.Fatalf("a refused effort must leave %q, got %q", before, got)
+		}
+		confirmed := client.mustJSON(http.MethodPost, fmt.Sprintf("/api/v3/sessions/%d/effort", s1ID), s1Headers, map[string]any{
+			"reasoning": "confirmed-level",
+		}, http.StatusOK)
+		if got := reasoningOf(); got != before {
+			t.Fatalf("an unconfirmed effort must leave %q, got %q", before, got)
+		}
+		report(confirmed, "done")
+		if got := reasoningOf(); got != "confirmed-level" {
+			t.Fatalf("a confirmed effort must be recorded, got %q", got)
+		}
 
 		// POST handoff-note (uses the auto-handoff triggered on s1 above!).
 		hn := client.mustJSON(http.MethodPost, fmt.Sprintf("/api/v3/sessions/%d/handoff-note", s1ID), s1Headers, map[string]any{
