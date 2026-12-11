@@ -1978,6 +1978,14 @@ export function g5LinkOpacity({ kind, state, member, dark }) {
 }
 
 /**
+ * The index of a tube cut into dashes: of its sections (`perSection` indices each), `on` are
+ * kept, then `off` dropped, over and over.
+ */
+export function dashedIndex(index, perSection, on, off) {
+  return index.filter((_, i) => Math.floor(i / perSection) % (on + off) < on);
+}
+
+/**
  * The width of a participant line in the G5 rendering, before the `DA.trait` scale: from a
  * human, 0 (the thin line); otherwise by the liveliness of the thread — active 1.0 (1.5
  * from a working session), else 0.9 (a thinner tube breaks into dashes seen from afar:

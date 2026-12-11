@@ -36,7 +36,7 @@ import { ARRIVAL, advance, startBase, createIgnition, createWaiter, createQueue,
   tierAge, livelinessState, threadDressing, strokeTint, LIVELINESS,
   framingBox, FRAMING, framingCorrection, createSceneLoop, zoneMargins,
 
-  threadLineKind, g5LinkOpacity, g5LinkWidth } from './network-pure.js';
+  threadLineKind, g5LinkOpacity, g5LinkWidth, dashedIndex } from './network-pure.js';
 import { repoBase, freeColor } from './tints-pure.js';
 import { iconShape, iconSign } from './network-icons.js';
 import { paintColumn } from './network-column.js';
@@ -1608,6 +1608,9 @@ function discardGlow(o) {
   });
 }
 
+// the dashes of a vaulted member line: sections of `step` scene units, `on` drawn, `off` not
+const MEMBER_DASH = { step: 2, on: 3, off: 2 };
+
 function makeGlow(l, w, isActive) {
   const V = graph.V, A = l.source, B = l.target;
   if (!A || !B) return null;
@@ -1626,7 +1629,11 @@ function makeGlow(l, w, isActive) {
     const c = new V.THREE.QuadraticBezierCurve3(v0, v1, v2);
     // one rule for every participant line, guests included (agora#18): a tube by activity.
     const matAme = new V.THREE.MeshBasicMaterial({ transparent: true, depthWrite: false });
-    tubes.push([new V.THREE.Mesh(new V.THREE.TubeGeometry(c, 18, Math.max(0.24, w * 0.48), 5, false), matAme), 1, true]);
+    // a member who never wrote: the same tube, cut into dashes
+    const turns = l.membre ? Math.max(18, Math.round(c.getLength() / MEMBER_DASH.step)) : 18;
+    const tube = new V.THREE.TubeGeometry(c, turns, Math.max(0.24, w * 0.48), 5, false);
+    if (l.membre) tube.setIndex(dashedIndex([...tube.index.array], 5 * 6, MEMBER_DASH.on, MEMBER_DASH.off));
+    tubes.push([new V.THREE.Mesh(tube, matAme), 1, true]);
     if (isActive && DA.aura && DA.aura.k) {
       const matHalo = new V.THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: mel });
       tubes.push([new V.THREE.Mesh(new V.THREE.TubeGeometry(c, 12, Math.max(0.4, (w * 0.5) * DA.aura.k), 4, false), matHalo), DA.aura.op, false]);
@@ -1727,7 +1734,7 @@ function updateGlows() {
     }
     const st = gLinkStyle5(l);
     let o = graph.auras.get(key);
-    const moves = !o || o.piste !== track || o.add !== add || o.actif !== st.actif
+    const moves = !o || o.piste !== track || o.add !== add || o.actif !== st.actif || o.membre !== !!l.membre
       || Math.abs(o.w - w) > 0.04
       || Math.abs(o.ax - A.x) > 0.25 || Math.abs(o.ay - A.y) > 0.25 || Math.abs(o.az - A.z) > 0.25
       || Math.abs(o.bx - B.x) > 0.25 || Math.abs(o.by - B.y) > 0.25 || Math.abs(o.bz - B.z) > 0.25;
@@ -1735,7 +1742,7 @@ function updateGlows() {
       if (o) { discardGlow(o); graph.auras.delete(key); }
       o = makeGlow(l, w, st.actif);
       if (!o) continue;
-      o.piste = track; o.add = add; o.actif = st.actif; o.w = w;
+      o.piste = track; o.add = add; o.actif = st.actif; o.membre = !!l.membre; o.w = w;
       o.ax = A.x; o.ay = A.y; o.az = A.z; o.bx = B.x; o.by = B.y; o.bz = B.z;
       scene.add(o.grp);
       graph.auras.set(key, o);
@@ -3104,6 +3111,9 @@ function initGraph() {
   const [w0, h0] = size();
   G.width(w0).height(h0);
   const compose = G.postProcessingComposer();
+  // the composer draws off screen, without the smoothing of the canvas: a full line about one
+  // pixel wide would break into dashes, and dashes mean a member who never wrote
+  compose.renderTarget1.samples = compose.renderTarget2.samples = 4;
   // Strength, radius and threshold set again by the theme (`--scene-lueur`, cut on pearl) at
   // each `setScene`.
   graph.bloom = new V.UnrealBloomPass(new V.THREE.Vector2(w0, h0), 0.35, 0.4, 0.6);
