@@ -23,8 +23,7 @@ package codex
 // would declare itself. Verify stays read-only (`agora etat`).
 //
 // The trust of a directory (`[projects."<path>"] trust_level`) is never written
-// here: it will be tied to Agora's "repository ticked" box
-// (contract.RepositoryApproval) together with spawning, if the human decides so.
+// here; a spawn follows Agora's "repository ticked" box (approval.go).
 
 import (
 	"encoding/json"

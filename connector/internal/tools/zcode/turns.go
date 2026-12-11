@@ -34,6 +34,9 @@ func (z *ZCode) Launch(d contract.Launch) (*contract.LaunchedSession, error) {
 		return nil, contract.NewRefusal("never run ZCode outside a git project from Agora: %s is not in any project "+
 			"(trust is only granted to an approved project)", d.Folder)
 	}
+	if err := z.checkedRepo(root); err != nil {
+		return nil, err
+	}
 	if err := z.checkGlobalMCP(); err != nil {
 		return nil, contract.NewRefusal("%v", err)
 	}

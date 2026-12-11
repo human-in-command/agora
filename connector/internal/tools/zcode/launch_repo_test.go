@@ -28,6 +28,28 @@ func TestLaunchRefusedOutsideGitRepo(t *testing.T) {
 	}
 }
 
+// tickedProject: every project of the test is ticked in Agora.
+func tickedProject(string) bool { return true }
+
+// A project unticked in Agora is refused, no conversation created.
+func TestLaunchFollowsProjectApproval(t *testing.T) {
+	z, _ := outageBench(t)
+	for name, checked := range map[string]func(string) bool{
+		"no judge": nil,
+		"unticked": func(string) bool { return false },
+	} {
+		z.WireApproval(checked)
+		_, err := z.Launch(contract.Launch{Folder: t.TempDir(), Instruction: "Hello", Binary: "/x/zcode"})
+		var refusal *contract.Refusal
+		if !errors.As(err, &refusal) || !strings.HasPrefix(refusal.Reason, contract.RefusalRepositoryNotApproved) {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if len(z.launchedList) != 0 {
+			t.Fatalf("%s: conversation created: %v", name, z.launchedList)
+		}
+	}
+}
+
 // In a git repository, the spawn passes the guard (here it fails further on:
 // holding does not start — the failure is not the refusal).
 func TestLaunchInGitRepoPassesGuard(t *testing.T) {
