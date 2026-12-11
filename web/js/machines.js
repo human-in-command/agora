@@ -489,12 +489,10 @@ function toolCost(c, tool) {
 
 /** The same for a project. */
 function projectCost(c, name) {
-  const { n, stopped, launched } = projectSessions(c.host, name);
+  const { n, stopped } = projectSessions(c.host, name);
   if (!n) return null;
-  return [!stopped ? tn('machines.unuse_goes_on', n)
-    : stopped === n ? tn('machines.unuse_stops', n) : tn('machines.unuse_some', stopped, { total: n }),
-  launched.length ? tp('machines.unuse_launch_except', { outils: launched.map(toolName).join(', ') })
-    : tp('machines.unuse_launch')].join(' ');
+  if (!stopped) return tn('machines.unuse_goes_on', n);
+  return stopped === n ? tn('machines.unuse_stops', n) : tn('machines.unuse_some', stopped, { total: n });
 }
 
 /** A switch; inert without `call`. */

@@ -118,8 +118,8 @@ test('toolSessions, projectSessions: what unticking does to the open sessions', 
     { agent_type: 'claude-code', repo: 'other' }, { agent_type: 'claude-code', repo: null }] });
   assert.equal(B.toolSessions(p, 'claude-code'), 3);
   assert.equal(B.toolSessions(p, 'codex'), 0);
-  assert.deepEqual(B.projectSessions(p, 'My_App'), { n: 3, stopped: 1, launched: ['zcode'] });
-  assert.deepEqual(B.projectSessions(p, 'other'), { n: 1, stopped: 0, launched: [] });
-  assert.deepEqual(B.projectSessions(p, 'absent'), { n: 0, stopped: 0, launched: [] });
+  assert.deepEqual(B.projectSessions(p, 'My_App'), { n: 3, stopped: 1 });
+  assert.deepEqual(B.projectSessions(p, 'other'), { n: 1, stopped: 0 });
+  assert.deepEqual(B.projectSessions(p, 'absent'), { n: 0, stopped: 0 });
   assert.deepEqual([B.toolSessions(null, 'codex'), B.projectSessions(null, 'a').n], [0, 0]);
 });

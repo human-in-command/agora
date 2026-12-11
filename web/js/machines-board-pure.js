@@ -197,11 +197,8 @@ export const sessionTool = (s) => (s.declaration && s.declaration.tool) || s.age
 // -- what unticking takes away
 // ---------------------------------------------------------------------------------
 
-// The connector reads the approval of a project again at each turn of these tools: unticked,
-// their open sessions stop answering.
-const APPROVED_EACH_TURN = new Set(['cursor-agent', 'gemini', 'grok', 'opencode', 'vibe']);
-// Their launch does not read it.
-const LAUNCHED_ANYWAY = new Set(['codex', 'zcode']);
+// The tools whose open sessions stop answering in a project that is unticked.
+const STOPPED_WITH_PROJECT = new Set(['cursor-agent', 'gemini', 'grok', 'opencode', 'vibe']);
 // The name of a project as the server compares it ("my-app" is "my_app").
 const sameName = (name) => String(name || '').trim().toLowerCase().replaceAll('-', '_');
 
@@ -211,15 +208,13 @@ export function toolSessions(p, tool) {
 }
 
 /**
- * The open sessions that unticking a project on a machine touches: `{n, stopped, launched}`.
- * `stopped`: how many stop answering until it is ticked again; `launched`: the tools among
- * them that Agora still launches there.
+ * The open sessions that unticking a project on a machine touches: `{n, stopped}`.
+ * `stopped`: how many stop answering until it is ticked again.
  */
 export function projectSessions(p, name) {
   const key = sameName(name);
   const tools = ((p && p.sessions) || []).filter((s) => sameName(s.repo) === key).map(sessionTool);
-  return { n: tools.length, stopped: tools.filter((t) => APPROVED_EACH_TURN.has(t)).length,
-    launched: [...new Set(tools.filter((t) => LAUNCHED_ANYWAY.has(t)))].sort(byText) };
+  return { n: tools.length, stopped: tools.filter((t) => STOPPED_WITH_PROJECT.has(t)).length };
 }
 
 /**
