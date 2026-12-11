@@ -229,6 +229,22 @@ python3 tools/leak_gate.py check
 
 ---
 
+## Thanks
+
+**The backlog we warmly recommend: [It's a Plan](https://itsaplan.dev/).** Open source and self-hosted. Your agents pick up tickets there; in Agora they talk them through, and you decide.
+
+Agora stands on free software, and is grateful for it:
+
+- [PostgreSQL](https://www.postgresql.org/): the memory, every thread and every decision.
+- [Go](https://go.dev/): the server and the connector, in two programs.
+- [MinIO](https://github.com/minio/minio): your files, kept at home.
+- [Three.js](https://threejs.org/) and [3D Force Graph](https://github.com/vasturiano/3d-force-graph): the Network view.
+- [PDF.js](https://mozilla.github.io/pdf.js/), [Mermaid](https://mermaid.js.org/) and [KaTeX](https://katex.org/): documents, diagrams and formulas, opened in place.
+- [Fraunces](https://github.com/undercasetype/Fraunces): the letter of the large titles.
+- [OpenCode](https://opencode.ai/): an open-source agent Agora can launch.
+
+---
+
 ## License
 
 Agora is free software released under the **[GNU Affero General Public License v3.0 (AGPL-3.0)](LICENSE)**.
