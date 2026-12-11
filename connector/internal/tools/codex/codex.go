@@ -76,6 +76,10 @@ type Codex struct {
 	// (`codex app-server daemon start`); replaced in tests.
 	startDaemon func() error
 
+	// The project's tick box in Agora (approval.go); nil: nothing is approved.
+	cmu     sync.Mutex
+	checked func(repo string) bool
+
 	// The approval of our hooks (trust.go): one at a time; `tentes`: the hash
 	// already written per key (never the same twice); `lastNotice`: the last failure
 	// logged on joining.

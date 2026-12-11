@@ -161,7 +161,7 @@ func holdBench(t *testing.T, fake *fakeEngine) (*ZCode, *zcodeDelivery, *launche
 	outsideDevMachine(t)
 	d := t.TempDir()
 	conf := pyjson.New()
-	z := &ZCode{gitRoot: fakeRepo, machine: &simulatedMachine{},
+	z := &ZCode{gitRoot: fakeRepo, checked: tickedProject, machine: &simulatedMachine{},
 		base: filepath.Join(d, "absente.sqlite"), mailboxes: filepath.Join(d, "mailbox"),
 		stateDir: filepath.Join(d, "etat"), conf: conf, metrics: map[string]datedMetric{},
 		launchedList: map[string]*launchedConversation{}, Journal: func(string) {}}

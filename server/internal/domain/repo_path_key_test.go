@@ -57,9 +57,6 @@ func TestCheckRepositoryApprovalIgnoresWindowsSpelling(t *testing.T) {
 		if ok, _ := CheckRepositoryApproval(p, choices); !ok {
 			t.Errorf("CheckRepositoryApproval(%q) = false, want true", p)
 		}
-		if !isRepositoryApproved(CanonicalRepoPathKey(p), choices) {
-			t.Errorf("isRepositoryApproved(%q) = false, want true", p)
-		}
 	}
 	if ok, _ := CheckRepositoryApproval(`/home/louis/alien-control`, choices); ok {
 		t.Error("a POSIX path must not match a Windows key")

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"agora/connector/internal/contract"
@@ -23,6 +24,39 @@ func TestLaunchRecordRoundTrip(t *testing.T) {
 	got, ok := readLaunchRecord(c.mailboxes, trialThread)
 	if !ok || got != want {
 		t.Fatalf("got %+v ok=%v", got, ok)
+	}
+}
+
+// A project unticked in Agora is refused before anything starts; ticked, the spawn goes
+// on to the daemon.
+func TestLaunchFollowsProjectApproval(t *testing.T) {
+	c := trialCodex(t, nil)
+	exe := filepath.Join(t.TempDir(), "codex")
+	if err := os.WriteFile(exe, []byte("not run"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c.conf = pyjson.O("binaire", exe)
+	started := false
+	c.startDaemon = func() error { started = true; return errors.New("no daemon in this test") }
+	folder := t.TempDir()
+	launch := func() error {
+		_, err := c.Launch(contract.Launch{Folder: folder, Instruction: "x"})
+		return err
+	}
+	var r *contract.Refusal
+	for name, checked := range map[string]func(string) bool{
+		"no judge": nil,
+		"unticked": func(string) bool { return false },
+	} {
+		c.WireApproval(checked)
+		err := launch()
+		if !errors.As(err, &r) || !strings.HasPrefix(r.Reason, contract.RefusalRepositoryNotApproved) || started {
+			t.Fatalf("%s: err=%v started=%v", name, err, started)
+		}
+	}
+	c.WireApproval(func(repo string) bool { return repo == folder })
+	if err := launch(); err == nil || strings.Contains(err.Error(), contract.RefusalRepositoryNotApproved) {
+		t.Fatalf("ticked project: %v", err)
 	}
 }
 

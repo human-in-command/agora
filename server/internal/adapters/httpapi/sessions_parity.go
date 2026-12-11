@@ -2162,15 +2162,6 @@ func normalizeQuotaReliability(rel string) string {
 	}
 }
 
-func isTrustRepositoryTool(tool string) bool {
-	switch strings.ToLower(strings.TrimSpace(tool)) {
-	case "claude-code", "cursor-agent", "gemini", "opencode", "vibe", "grok":
-		return true
-	default:
-		return false
-	}
-}
-
 func toolFamilyName(tool string) string {
 	t := strings.ToLower(strings.TrimSpace(tool))
 	switch {
@@ -2692,7 +2683,7 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 								absentTools[tool] = true
 							}
 						}
-						// Compute level (spawn=4, terminate=2) and collect declared repositories for trust tools.
+						// Compute level (spawn=4, terminate=2) and collect declared repositories.
 						lvl := 0
 						instCapsOut := make(map[string]any)
 						if declMap != nil {
@@ -2717,7 +2708,7 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 									instCapsOut[cid] = map[string]any{"state": "no", "reason": why, "level": "installation"}
 								}
 							}
-							if isTrustRepositoryTool(tool) && instState != "excluded" && instState != "absent" {
+							if instState != "excluded" && instState != "absent" {
 								rawDeps, _ := declMap["depots_detail"].([]any)
 								if rawDeps == nil {
 									rawDeps, _ = declMap["repositories_detail"].([]any)

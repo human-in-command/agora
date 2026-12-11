@@ -101,13 +101,6 @@ func TestFormatSpawnSessionNameAndInstruction(t *testing.T) {
 }
 
 func TestRepositoryApproval(t *testing.T) {
-	if !domain.ToolRequiresRepoApproval("claude-code") || !domain.ToolRequiresRepoApproval("cursor-agent") {
-		t.Fatal("expected claude-code and cursor-agent to require repository approval")
-	}
-	if domain.ToolRequiresRepoApproval("gemini") || domain.ToolRequiresRepoApproval("zcode") {
-		t.Fatal("expected gemini and zcode not to require repository approval")
-	}
-
 	choices := []domain.InventoryChoice{
 		{Kind: "root", Key: "/srv/projects", State: "confirmed"},
 		{Kind: "trusted_root", Key: "/srv/projects", State: "confirmed"},

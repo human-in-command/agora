@@ -106,11 +106,6 @@ func repoBaseNameOrFallback(p string) string {
 	return base
 }
 
-func isTrustRepoToolName(tool string) bool {
-	norm := strings.ToLower(domain.NormalizeToolAlias(strings.TrimSpace(tool)))
-	return domain.TrustTools[norm]
-}
-
 // recordRepositoryApprovalRefusal surfaces a repository_not_approved refusal
 // immediately in "For You" without waiting for the next periodic connector scan
 // and without overwriting any existing confirmed or excluded inventory choice.
@@ -578,9 +573,6 @@ func (rt *Router) loadForYouUnapprovedRepositories(ctx context.Context, ownerUse
 				measAt  *time.Time
 			)
 			if iRows.Scan(&mid, &tool, &capsRaw, &measAt) != nil {
-				continue
-			}
-			if !isTrustRepoToolName(tool) {
 				continue
 			}
 			if toolState[mid] != nil && toolState[mid][strings.ToLower(strings.TrimSpace(tool))] == "excluded" {

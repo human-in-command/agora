@@ -924,22 +924,8 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 	if err != nil {
 		return LaunchSessionResult{}, err
 	}
-	if errRef := checkLaunchRepositoryApproval(actor, mach.ID, mach.Name, chosenTool, resolvedRepo, resolvedCWD, installations, targetInstID, choices); errRef != nil {
+	if errRef := checkRepositoryApproval(actor, mach.ID, mach.Name, chosenTool, resolvedRepo, resolvedCWD, installations, choices); errRef != nil {
 		return refuse(errRef)
-	}
-	if unapproved := domain.RepositoryToApprove(chosenTool, installations, resolvedRepo, resolvedCWD, choices); unapproved != nil {
-		if actor.Kind == domain.ActorSession {
-			return refuse(domain.Forbidden(
-				apiv3.CodeRepositoryNotApproved,
-				fmt.Sprintf("Spawn refused: repository %s is not approved on %s for %s.", unapproved.Path, mach.Name, chosenTool),
-				"Ask the owner to approve this repository on the target machine.",
-			))
-		}
-		return refuse(domain.Conflict(
-			apiv3.CodeRepositoryNeedsApproval,
-			fmt.Sprintf("Repository %s is not yet approved on %s for %s.", unapproved.Path, mach.Name, chosenTool),
-			"Confirm the repository in the machine inventory choices, then launch again.",
-		))
 	}
 	threadID := in.ThreadID
 	newThreadSubject := ""
@@ -1702,67 +1688,25 @@ func CanSpawnToolOnMachine(tool string, available []domain.Installation) bool {
 	return matchInstalledTool(raw, domain.NormalizeToolAlias(raw), available) != nil
 }
 
-func checkLaunchRepositoryApproval(
+// checkRepositoryApproval refuses a launch or a handoff in a project the owner
+// has not approved on the machine: one rule for every tool.
+func checkRepositoryApproval(
 	actor domain.Actor,
 	machineID int64,
-	machineName, tool, repo, cwd string,
+	machineName, tool, repo, folder string,
 	installations []domain.Installation,
-	targetInstID *int64,
 	choices []domain.InventoryChoice,
 ) *domain.Refusal {
-	if !domain.ToolRequiresRepoApproval(tool) {
-		return nil
-	}
-	// Collect declared repository details from the target installation (or all machine installations).
-	var entries []declaredRepoEntry
-	if targetInstID != nil {
-		for _, inst := range installations {
-			if inst.ID == *targetInstID {
-				entries = extractDeclaredRepos(inst.Capabilities)
-				break
-			}
-		}
-	}
-	if len(entries) == 0 {
-		for _, inst := range installations {
-			if strings.EqualFold(inst.Tool, tool) {
-				entries = append(entries, extractDeclaredRepos(inst.Capabilities)...)
-			}
-		}
-	}
-	if len(entries) == 0 {
-		return nil
-	}
-
-	var aimed *declaredRepoEntry
-	if repo != "" {
-		for i := range entries {
-			if entries[i].Name != "" && (entries[i].Name == repo || normalizeRepoKey(entries[i].Name) == normalizeRepoKey(repo)) {
-				aimed = &entries[i]
-				break
-			}
-		}
-	} else if cwd != "" {
-		bestLen := -1
-		for i := range entries {
-			if entries[i].Path != "" && domain.PathUnderRoot(cwd, entries[i].Path) && len(entries[i].Path) > bestLen {
-				bestLen = len(entries[i].Path)
-				aimed = &entries[i]
-			}
-		}
-	}
-	if aimed == nil || aimed.Path == "" {
-		return nil
-	}
-	if approved, _ := domain.CheckRepositoryApproval(aimed.Path, choices); approved {
+	aimed := domain.RepositoryToApprove(tool, installations, repo, folder, choices)
+	if aimed == nil {
 		return nil
 	}
 	ctx := map[string]any{
 		"machine_id": machineID,
 		"machine":    machineName,
 		"tool":       tool,
-		"repository": aimed.Name,
-		"key":        aimed.Path,
+		"repository": aimed.Repo,
+		"key":        aimed.Key,
 		"path":       aimed.Path,
 	}
 	if actor.Kind == domain.ActorSession {

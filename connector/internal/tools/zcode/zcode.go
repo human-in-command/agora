@@ -90,6 +90,8 @@ type ZCode struct {
 	mu             sync.Mutex
 	metrics        map[string]datedMetric
 	allowedGlobals []string
+	// checked: the project's tick box in Agora (approval.go); nil: nothing is approved.
+	checked func(repo string) bool
 	// the sessions the connector serves, by key
 	deliveries deliveries.Deliveries
 

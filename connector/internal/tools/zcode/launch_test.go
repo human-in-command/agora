@@ -32,7 +32,7 @@ func outageBench(t *testing.T) (*ZCode, *testJournal) {
 	t.Helper()
 	d := t.TempDir()
 	j := &testJournal{}
-	z := &ZCode{gitRoot: fakeRepo, machine: &simulatedMachine{}, base: filepath.Join(d, "absente.sqlite"),
+	z := &ZCode{gitRoot: fakeRepo, checked: tickedProject, machine: &simulatedMachine{}, base: filepath.Join(d, "absente.sqlite"),
 		mailboxes: filepath.Join(d, "mailbox"), stateDir: filepath.Join(d, "etat"), conf: pyjson.New(),
 		metrics: map[string]datedMetric{}, launchedList: map[string]*launchedConversation{},
 		Journal: j.write, holding: holding{byFolder: map[string]*heldEngine{},

@@ -153,6 +153,9 @@ func (c *Codex) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	if st, err := os.Stat(folder); err != nil || !st.IsDir() {
 		return nil, contract.NewRefusal("spawn folder not found: %s", folder)
 	}
+	if err := c.checkedRepo(folder); err != nil {
+		return nil, err
+	}
 	if strings.TrimSpace(l.Instruction) == "" {
 		return nil, contract.NewRefusal("no instruction to start the Codex session with")
 	}
