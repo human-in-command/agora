@@ -1,10 +1,10 @@
 /*
  * Agora v2 — the user's interface, machines-view-pure.js:
- * the view logic of the "Machines" screen (GH #3, progressive disclosure): when the beat
+ * the view logic of the "Machines" screen (GH #3): when the beat
  * tick may skip a rebuild, and the view state kept from one rebuild to the next.
  *
- * Also the "To decide" banner (level 0) and each machine's compact line, accordion, tabs and
- * filter (levels 1 and 2).
+ * Also what awaits a decision, the state of a machine and the project filter. What the board
+ * itself says is in machines-board-pure.js.
  *
  * Pure logic (neither DOM nor network; imports only `foldCard` of machines-pure.js): unit
  * tests in tests/front/machines-view.test.mjs.
@@ -84,20 +84,20 @@ export function restorable(saved, kind) {
   return null;
 }
 
-// -- the "To decide" banner (GH #3, level 0)
+// -- what awaits a decision (GH #3)
 // -------------------------------------------------------------------------------
 //
 // What awaits a decision on the user's own machines, in one flat list: enrollments (platform
 // administrator only, the one line across owners), projects to approve, tools and accounts
-// to confirm, roots to confirm. One source for the banner, the badge of each machine and the
-// line under the title. A machine of someone else (`mine: false`, which only the platform
+// to confirm, roots to confirm. One source for the rows at the top of the board and the
+// bead of each machine on a phone. A machine of someone else (`mine: false`, which only the platform
 // administrator sees) never enters it: inventory choices are accepted from the owner only.
 // A server that does not say `mine` lists only the caller's machines: absent counts as mine.
 
-/** The order of the kinds in the banner. */
-export const PENDING_KINDS = ['enrollment', 'repository', 'tool', 'tool_account', 'root'];
+/** The order of the kinds: the many projects of a new machine do not push the rest down. */
+export const PENDING_KINDS = ['enrollment', 'tool', 'tool_account', 'root', 'repository'];
 
-/** How many lines the banner shows before "See the N others". */
+/** How many rows stand at the top before "See the N others". */
 export const PENDING_VISIBLE = 5;
 
 /** Whether the machine is the caller's (absent `mine`: yes). */
@@ -132,8 +132,11 @@ export function toolStates(p) {
   return [...out.values()];
 }
 
-/** Whether a project of a machine waits for approval (declared, unticked, not ignored). */
-export const repoWaits = (d) => !!d && d.declared !== false && !d.checked && !d.ignored;
+/**
+ * Whether a project of a machine waits for a choice: declared, and neither approved, nor
+ * unticked by its owner (that is a choice), nor ignored.
+ */
+export const repoWaits = (d) => !!d && d.declared !== false && !d.checked && d.state !== 'excluded' && !d.ignored;
 
 const byText = (a, b) => String(a).localeCompare(String(b), 'fr', { sensitivity: 'base' });
 
@@ -198,31 +201,21 @@ function deepestRoot(path, roots) {
   return best;
 }
 
-/** The banner's lines: the first `n` shown, the count of the others. */
+/** The rows at the top: the first `n` shown, the count of the others. */
 export function capPending(list, n = PENDING_VISIBLE) {
   const l = list || [];
   return { visible: l.slice(0, n), rest: Math.max(0, l.length - n) };
 }
 
-/** What awaits a decision on one machine (its badge), from the same list. */
-export function pendingFor(list, machine) {
-  return (list || []).filter((x) => x.kind !== 'enrollment' && x.machine === machine).length;
-}
-
-/**
- * The counts of the line under the title, from the same list: `toConfirm` (tools,
- * accounts, roots), `repos` (projects to approve), `enrollments`.
- */
-export function pendingCounts(list) {
-  const l = list || [];
-  const n = (kinds) => l.filter((x) => kinds.includes(x.kind)).length;
-  return { toConfirm: n(['tool', 'tool_account', 'root']), repos: n(['repository']), enrollments: n(['enrollment']) };
+/** How many decisions await on one machine (its bead on a phone), from the same list. */
+export function pendingFor(list, machineId) {
+  return (list || []).filter((x) => x.kind !== 'enrollment' && x.machineId === machineId).length;
 }
 
 /**
  * Where the focus goes once the line `id` is decided and the view reread: the line that
  * follows it in the list read before the action, else the one before, else null (the
- * banner's title). `list`: the list before the action.
+ * title). `list`: the list before the action.
  */
 export function focusAfter(list, id) {
   const l = list || [];
@@ -232,22 +225,11 @@ export function focusAfter(list, id) {
   return i > 0 ? l[i - 1].id : null;
 }
 
-// -- one machine: compact line, accordion, tabs (GH #3, levels 1 and 2)
-// -------------------------------------------------------------------------------
-//
-// Each machine is one compact line (state, version, counts, "N to decide") that unfolds
-// into four tabs: Sessions, Projects, Tools, Settings (roots and trust, technical
-// capabilities, team, administration). One list at a time, full width: the page is the only
-// scroll. A filter stands right above a list of 8 items or more.
-
-/** The tabs of a machine, in order. */
-export const TABS = ['sessions', 'repos', 'tools', 'settings'];
+// -- one machine
+// ---------------------------------------------------------------------------------
 
 /** From how many items (unfiltered) a list gets its filter. */
 export const FILTER_FROM = 8;
-
-/** Machines from which only those with something to decide unfold by default. */
-export const MANY_MACHINES = 3;
 
 /**
  * The state of a machine's connector: 'cut' (no token left: it can no longer call Agora),
@@ -272,69 +254,6 @@ export function launchesElsewhere(p, machines) {
 }
 
 /**
- * The counts of the compact line. `states`: the state of each session (`sessionState`,
- * same order). `repos.n`: the projects not ignored.
- */
-export function machineCounters(p, states = []) {
-  const repos = (p && p.repositories) || [];
-  const ignored = repos.filter((d) => d.ignored && !d.checked).length;
-  const byState = {};
-  for (const st of states) byState[st] = (byState[st] || 0) + 1;
-  return {
-    repos: { n: repos.length - ignored, toApprove: repos.filter(repoWaits).length,
-      missing: repos.filter((d) => d.missing).length, ignored },
-    sessions: { n: ((p && p.sessions) || []).length, byState },
-  };
-}
-
-/**
- * The projects of a machine in four sections: `toApprove` (declared, unticked, not ignored),
- * `active` (the others that carry a live session: `nSessions`), `others`, `ignored` (ignored
- * and unticked). A session belongs to the project of its name (`repo`). Each section by name,
- * accents ignored.
- */
-export function repoSections(repos, sessions) {
-  const nBy = new Map();
-  for (const s of sessions || []) if (s && s.repo) nBy.set(s.repo, (nBy.get(s.repo) || 0) + 1);
-  const named = (d) => ({ ...d, nSessions: nBy.get(d.name) || 0 });
-  const sortBy = (a, b) => byText(a.name || a.key, b.name || b.key);
-  const all = (repos || []).map(named);
-  const ignored = all.filter((d) => d.ignored && !d.checked).sort(sortBy);
-  const toApprove = all.filter(repoWaits).sort(sortBy);
-  const rest = all.filter((d) => !(d.ignored && !d.checked) && !repoWaits(d));
-  return {
-    toApprove,
-    active: rest.filter((d) => d.nSessions > 0).sort((a, b) => (b.nSessions - a.nSessions) || sortBy(a, b)),
-    others: rest.filter((d) => d.nSessions === 0).sort(sortBy),
-    ignored,
-  };
-}
-
-/**
- * The sessions grouped by project: the fullest group first (then by name), the sessions
- * without a project last; within a group by state (`order`: state -> rank), then in the
- * server's order. `items`: `[{s, state}]`. Returns `[{repo, items}]`.
- */
-export function sessionGroups(items, order = {}) {
-  const groups = new Map();
-  (items || []).forEach((x, i) => {
-    const k = (x.s && x.s.repo) || null;
-    if (!groups.has(k)) groups.set(k, []);
-    groups.get(k).push({ ...x, i });
-  });
-  const rank = (st) => (st in order ? order[st] : 99);
-  return [...groups.entries()]
-    .map(([repo, l]) => ({ repo, items: l.sort((a, b) => (rank(a.state) - rank(b.state)) || (a.i - b.i)).map(({ i, ...x }) => x) }))
-    .sort((a, b) => ((a.repo === null) - (b.repo === null)) || (b.items.length - a.items.length) || byText(a.repo, b.repo));
-}
-
-/** The legend of the bar on one line: the first `max` projects, how many others. */
-export function legendHead(segs, max = 5) {
-  const l = segs || [];
-  return { shown: l.slice(0, max), more: Math.max(0, l.length - max) };
-}
-
-/**
  * The items whose texts (`fields(item)`: strings) contain the query, accents and case
  * ignored; an empty query keeps them all.
  */
@@ -353,48 +272,19 @@ export function filterVisible({ n = 0, query = '', focused = false, wasShown = f
   return n >= FILTER_FROM || (wasShown && (String(query).trim() !== '' || focused));
 }
 
-/**
- * Which machines are unfolded. `cards`: `machinesSheet().cards` (`{host, token, lively}`);
- * `pendingBy`: machine -> what awaits a decision there; `saved`: machine -> open, the user's
- * own choice, which always wins. One card: open. Up to MANY_MACHINES active machines: those
- * with something to decide or with sessions. Beyond: only those with something to decide.
- * Returns machine -> boolean.
- */
-export function defaultExpanded(cards, pendingBy = {}, saved = {}) {
-  const l = cards || [];
-  const name = (c) => (c.host ? c.host.machine : c.token && c.token.name);
-  const many = l.filter((c) => c.lively).length > MANY_MACHINES;
-  const out = {};
-  for (const c of l) {
-    const m = name(c);
-    if (typeof saved[m] === 'boolean') { out[m] = saved[m]; continue; }
-    const decide = (pendingBy[m] || 0) > 0;
-    const busy = !!(c.host && (c.host.sessions || []).length);
-    out[m] = l.length === 1 || decide || (!many && busy);
-  }
-  return out;
-}
+/** The panels a machine can open under the heads of the board. */
+export const PANELS = ['folders', 'details'];
 
 /**
- * The tab shown on a machine: the user's last one, else Sessions if it has any, else Tools
- * when it has none (`noTool`: the tab says what to do), else Projects.
+ * The view state kept across rereads and for the browser session: the machine selected on a
+ * phone (`sel`), the tool whose know-how is unfolded (`tool`), the open panel (`panel`: `{id,
+ * kind}`), the project filter (`query`, `shown`). What names a machine that left is dropped.
+ * `ids`: the machines on screen; null keeps them all (a state read back from storage).
  */
-export function defaultTab(p, saved) {
-  if (TABS.includes(saved)) return saved;
-  if (p && (p.sessions || []).length) return 'sessions';
-  return p && p.noTool ? 'tools' : 'repos';
+export function mergeViewState(prev, ids) {
+  const p = prev && typeof prev === 'object' ? prev : {};
+  const here = (id) => id != null && (ids == null || ids.some((x) => String(x) === String(id)));
+  const panel = p.panel && PANELS.includes(p.panel.kind) && here(p.panel.id) ? { id: p.panel.id, kind: p.panel.kind } : null;
+  return { sel: here(p.sel) ? p.sel : null, tool: typeof p.tool === 'string' ? p.tool : null, panel,
+    query: typeof p.query === 'string' ? p.query : '', shown: p.shown === true };
 }
-
-/**
- * The view state kept across rereads, without the machines that left: `{open: {machine:
- * bool}, tab: {machine: tab}, query: {'machine|tab': text}, shown: {'machine|tab': true}}`.
- * `names`: the machines on screen; null keeps them all (a state read back from storage).
- */
-export function mergeViewState(prev, names) {
-  const keep = names == null ? null : new Set(names);
-  const pick = (o, byMachine) => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {})
-    .filter(([k]) => !keep || keep.has(byMachine ? k : k.slice(0, k.lastIndexOf('|')))));
-  const p = prev || {};
-  return { open: pick(p.open, true), tab: pick(p.tab, true), query: pick(p.query, false), shown: pick(p.shown, false) };
-}
-

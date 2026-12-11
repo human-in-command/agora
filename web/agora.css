@@ -6388,12 +6388,10 @@ button.fp-chip-b { cursor: pointer; }
 .pt-alert-txt { flex: 1 1 22ch; min-width: 0; overflow-wrap: anywhere; }
 .pt-write .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
-/* ===== Machines as cards, Subscriptions as cards =====
-   A full width card per machine: head (system, connector, team), three
-   columns always visible — Tools, Projects, Sessions — then, at the foot,
-   its administration (token, identities, actions). The tool accounts, plans
-   as large gauges, are the Subscriptions screen. Both share the page and
-   title rules; the rules of the account cards (.cp) serve Subscriptions. */
+/* ===== Machines, Subscriptions as cards =====
+   Both share the page and title rules. The board of the Machines screen is in
+   css/machines.css; here, what its panels hold (connecting, details, administration). The
+   rules of the account cards (.cp) serve Subscriptions. */
 :is(#view-postes, #view-abonnements) .machines-page { max-width: 1340px; margin: 0 auto; padding: 10px 0 40px;
   display: flex; flex-direction: column; gap: 22px; }
 :is(#view-postes, #view-abonnements) .machines-title { display: flex; align-items: flex-end; gap: 22px; }
@@ -6403,53 +6401,7 @@ button.fp-chip-b { cursor: pointer; }
 #view-postes .mc-ic { width: 16px; height: 16px; flex: none; }
 #view-postes .tag.op { color: var(--live); border-color: rgba(var(--live-rgb),.3); background: rgba(var(--live-rgb),.06); }
 
-/* -- the card of a machine (GH #3): one compact line — its toggle (name,
-   system), tags, "N to decide", connector — and its counts; unfolded, four
-   tabs (Sessions, Projects, Tools, Settings), one list at a time, full width:
-   the page is the only scroll. -- */
-#view-postes .machines-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
-#view-postes .machines-cards { gap: 12px; }
-#view-postes .mc { margin: 0; padding: 14px 18px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-#view-postes .mc.open { padding-bottom: 16px; gap: 12px; }
-#view-postes .mc-t { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; min-width: 0; }
-#view-postes .mc-h { flex: 1 1 260px; min-width: 0; margin: 0; font: inherit; }
-#view-postes .mc-toggle { display: flex; align-items: center; gap: 12px; width: 100%; min-width: 0; padding: 2px 0;
-  background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-#view-postes .mc-toggle > .mc-ic-chevron { width: 16px; height: 16px; color: var(--muted); transition: transform .15s ease; }
-#view-postes .mc-toggle[aria-expanded="true"] > .mc-ic-chevron { transform: rotate(90deg); }
-#view-postes .mc-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 8px; }
-#view-postes .mc-counts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding-left: 80px;
-  font-size: 12.5px; color: var(--muted); }
-#view-postes .mc-counts b { color: var(--text); font-weight: 600; }
-#view-postes .mc-counts .mc-col-states { margin-left: 0; }
-#view-postes .mc-body { border-top: 1px solid var(--edging); padding-top: 4px; }
-/* the tabs: a segmented row, the active one underlined in --accent */
-#view-postes .mc-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--edging); margin-bottom: 12px; }
-#view-postes .mc-tab { flex: 0 1 auto; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px;
-  background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; color: var(--muted);
-  font: 500 13px var(--sans); cursor: pointer; }
-#view-postes .mc-tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
-#view-postes .mc-tab:hover { color: var(--text); }
-#view-postes .mc-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 6px; }
-#view-postes .mc-tab-n { font: 11px var(--mono); color: var(--muted); }
-#view-postes .mc-filter { width: min(100%, 440px); min-height: 34px; margin: 0 0 10px; padding: 0 12px; border-radius: 10px;
-  border: 1px solid var(--line); background: var(--panel-2); color: var(--text); font: 13px var(--sans); }
-#view-postes .mc-filter:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-#view-postes .mc-list { display: flex; flex-direction: column; }
-#view-postes .mc-sec + .mc-sec { margin-top: 16px; }
-#view-postes .mc-sec-t { font: 600 10.5px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 0 0 6px; }
 #view-postes .mc-facts { font: 12px var(--mono); color: var(--muted); margin-bottom: 6px; overflow-wrap: anywhere; }
-#view-postes .mc-rsec + .mc-rsec { margin-top: 6px; }
-#view-postes .mc-projet-n { flex: none; font: 11.5px var(--mono); color: var(--muted); }
-#view-postes .mc-sgroup > summary { display: flex; align-items: center; gap: 8px; padding: 5px 0; cursor: pointer; font-size: 13px; }
-#view-postes .mc-sgroup-n { font: 11.5px var(--mono); color: var(--muted); }
-#view-postes .mc-sgroup .mc-sls { padding-left: 14px; }
-#view-postes .mc-start-more { font: 12px var(--mono); color: var(--muted); }
-#view-postes .mc-os { width: 40px; height: 40px; flex: none; border-radius: 13px; display: grid; place-items: center;
-  background: var(--panel-2); border: 1px solid var(--edging); color: var(--muted); }
-#view-postes .mc-os .mc-ic { width: 20px; height: 20px; }
-#view-postes .mc-name { min-width: 0; flex: 1; }
-#view-postes .mc-name-t { display: block; font-size: 18px; font-weight: 650; letter-spacing: -.02em; line-height: 1.25; overflow-wrap: anywhere; }
 #view-postes .mc-sys { display: block; font: 11.5px var(--mono); color: var(--faint); margin-top: 1px; }
 #view-postes .mc-conn { flex: none; display: inline-flex; align-items: center; gap: 7px; padding: 3px 10px;
   font-family: var(--sans); font-size: 12px; white-space: normal; max-width: 50%; }
@@ -6460,39 +6412,9 @@ button.fp-chip-b { cursor: pointer; }
    intended specificity: it beats .tag.warn and #view-postes .mc-conn. */
 #view-postes .tag.warn.mc-conn { background: none; border: 1px solid rgba(var(--warn-rgb),.45);
   color: var(--warn); font-size: 11px; border-radius: 6px; }
-#view-postes .mc-team { display: inline-flex; align-items: center; gap: 7px; min-height: 32px; flex: none; }
-#view-postes .mc-team[aria-expanded="true"] { border-color: rgba(var(--accent-rgb),.45); color: var(--text); }
-#view-postes .mc-panel { padding: 4px 14px 12px; border-radius: 14px; background: rgba(var(--bg-rgb),.5); border: 1px solid var(--edging); }
-#view-postes .mc-panel > .inventaire { border-top: none; margin-top: 0; }
 
-/* the "To decide" banner (GH #3): what awaits the user's decision on their own machines,
-   one click per line; a 2 px edge in --warn, the gold hairline in dark Editorial (the
-   human decides; --or-trait only exists there), drawn by a pseudo-element since a
-   border-image loses the rounded card. Not sticky: the badge of each machine brings it
-   back into view. */
-#view-postes .mc-pending { margin: 0 0 18px; padding: 12px 16px 10px 18px; border-radius: 14px;
-  background: var(--panel); border: 1px solid var(--edging); border-left: 2px solid var(--warn); }
-:root[data-theme="sombre"][data-palette="editorial"] #view-postes .mc-pending { position: relative; border-left: 1px solid var(--edging); }
-:root[data-theme="sombre"][data-palette="editorial"] #view-postes .mc-pending::before { content: ''; position: absolute;
-  left: -1px; top: 10px; bottom: 10px; width: 2px; border-radius: 2px; background: var(--or-trait); }
-#view-postes .mc-pending-title { font: 600 11px var(--mono); letter-spacing: .12em; text-transform: uppercase;
-  color: var(--text); margin: 0 0 6px; }
-#view-postes .mc-pending-title:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-#view-postes .mc-pending-line { font-size: 13px; padding: 6px 0; }
-#view-postes .mc-pending-kind { flex: none; min-width: 84px; font: 600 10.5px var(--mono); letter-spacing: .08em;
-  text-transform: uppercase; color: var(--muted); }
-#view-postes .mc-pending-machine { flex: none; font: 12px var(--mono); color: var(--text); }
-#view-postes .mc-pending-why { flex-basis: 100%; font-size: 12px; }
-#view-postes .mc-pending-enroll { flex-basis: 100%; }
-#view-postes .mc-pending-enroll .enr-card { margin: 6px 0 0; }
-#view-postes .mc-pending-more { margin-top: 6px; }
-#view-postes .mc-pending .btn[aria-disabled="true"] { cursor: not-allowed; color: var(--muted); }
-#view-postes .mc-decide { flex: none; font: 600 11.5px var(--sans); color: var(--on-accent); background: var(--warn);
-  border: 0; border-radius: 10px; padding: 2px 9px; cursor: pointer; }
-#view-postes .mc-decide:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-#view-postes .mc-owner { flex: none; }
-/* connecting a machine: its card at the top, or "Reconnect" under the compact line of a
-   machine that no longer answers */
+/* connecting a machine, or "Reconnect" on one that no longer answers: a panel under the
+   heads of the board */
 #view-postes .mc-reconnect.mc-connect { border-top: 1px solid var(--line); padding: 14px 18px; }
 #view-postes .mc-connect-systems { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
 #view-postes .mc-connect-systems .btn[aria-pressed="true"]:not(:focus-visible) { outline: 2px solid var(--text); outline-offset: -2px; }
@@ -6505,55 +6427,13 @@ button.fp-chip-b { cursor: pointer; }
 #view-postes .mc-reconnect .actions + .hint { margin-top: 10px; }
 #view-postes .mc-reconnect-line > summary { cursor: pointer; font-size: 13px; color: var(--muted); }
 @media (pointer: coarse) {
-  #view-postes .mc-pending .inv-actions .btn.small, #view-postes .mc-pending-more, #view-postes .mc-decide,
   #view-postes .mc-reconnect-b, #view-postes .mc-reconnect .btn { min-height: 44px; }
 }
-@media (max-width: 640px) {
-  #view-postes .mc-pending { padding: 10px 12px 8px 14px; }
-  #view-postes .mc-pending-line { padding: 10px 0; }
-  #view-postes .mc-pending .inv-actions { margin-left: 0; flex-basis: 100%; }
-  #view-postes .mc-pending .inv-actions .btn { flex: 1 1 0; }
-}
 
-#view-postes .mc-waiting { font: 600 11.5px var(--sans); color: var(--on-accent); background: var(--warn); border-radius: 10px; padding: 1px 8px; white-space: nowrap; }
-#view-postes .mc-waiting.discrete { color: var(--warn); background: none; border: 1px solid rgba(var(--warn-rgb),.45); }
-#view-postes .mc-col-states { font-size: 12px; color: var(--muted); }
-#view-postes .mc-tabpanel > .mc-col-states { margin-bottom: 6px; }
-#view-postes .mc-col-states .e-ecoute { color: var(--live); }
-#view-postes .mc-col-states .e-occupee { color: var(--accent); }
-#view-postes .mc-tabpanel .inventaire { border-top: none; margin-top: 0; padding-top: 0; }
-#view-postes .mc-tabpanel .inv-title { font: 10.5px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--faint); margin: 12px 0 4px; }
-#view-postes .mc-tabpanel .inv-group:first-child > .inv-title:first-child,
-#view-postes .mc-tabpanel .inventaire > .inv-group:first-of-type .dp-root:first-child .inv-title { margin-top: 0; }
-#view-postes .mc-tabpanel .inv-line { font-size: 13px; padding: 5px 0; }
-#view-postes .mc-tabpanel .inv-line.a-confirmer { padding-left: 8px; }
-#view-postes .mc-tabpanel .inv-what { flex-basis: 160px; }
-/* the help of the checkboxes moves into the title's tooltip; a repository
-   fits on one line (its path and tools cut, whole on hover) */
-#view-postes .mc-tabpanel .dp-help { display: none; }
-#view-postes .mc-tabpanel .dp-line .dp-slot { align-items: center; }
-#view-postes .mc-tabpanel .dp-line.a-confirmer > .tag { display: none; }   /* "To approve (N)" says it above */
-#view-postes .mc-tabpanel .dp-line .inv-what { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#view-postes .mc-v { font: 12px var(--mono); color: var(--faint); }
-#view-postes .mc-empty { font-size: 13px; padding: 4px 0; }
 #view-postes .mc-flow { font-size: 12px; color: var(--muted); margin-top: 6px; }
-/* the projects of the machine: one link each — its box (ticked or not), its
-   name, its path (cut, whole on hover); those to approve first, in a marked line */
-#view-postes .mc-projet { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: 13px;
-  color: var(--text); text-decoration: none; min-width: 0; }
-#view-postes .mc-projet:hover { color: var(--text); text-decoration: underline; }
-#view-postes .mc-projet-case { width: 15px; height: 15px; flex: none; border: 1.5px solid var(--muted); border-radius: 4px;
-  display: inline-grid; place-items: center; font-size: 10px; line-height: 1; color: var(--on-accent); }
-#view-postes .mc-projet.oui .mc-projet-case { background: var(--accent); border-color: var(--accent); }
-#view-postes .mc-projet.exclu .mc-projet-case, #view-postes .mc-projet.manquant .mc-projet-case { border-style: dashed; }
-#view-postes .mc-projet.a-confirmer { box-shadow: inset 2px 0 0 var(--warn); padding-left: 8px; }
-#view-postes .mc-projet.exclu b { color: var(--muted); font-weight: 500; }
-#view-postes .mc-projet b { flex: none; max-width: 45%; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#view-postes .mc-projet .dp-path { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#view-postes .mc-attente { margin-left: 8px; }
 /* the option "Trust new projects" under the line of its root */
 #view-postes .mc-trust { margin: 0 0 4px 24px; }
-/* the administration of the machine, at the foot of its card: the state of its
+/* the administration of the machine, in its details: the state of its
    token and a summary of its identities, the actions "Merge…" and "Remove…",
    the fold "Token and revocation" (its detail, "Revoke…"), the identities folded */
 #view-postes .mc-admin { border-top: 1px solid var(--edging); padding-top: 12px;
@@ -6567,80 +6447,11 @@ button.fp-chip-b { cursor: pointer; }
 #view-postes .mc-admin .confirm { margin: 0; }
 #view-postes .mc-admin .mtoken .actions { margin-top: 8px; }
 #view-postes .mc-admin .idents { border-top: none; padding-top: 2px; }
-/* the installation, at the top right of the screen; the enrollment desk under the title */
-#view-postes .machines-head { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; margin-left: auto; }
+/* the enrollment desk, with the panel that connects a machine */
 #view-postes .machines-enroll { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); gap: 14px; }
 #view-postes .machines-enroll > .section-title, #view-postes .machines-enroll > .enr-guide { grid-column: 1 / -1; }
 #view-postes .enr-card { margin: 0; }
 #view-postes .mwithdrawn-list { border: 1px dashed var(--line); border-radius: 14px; padding: 4px 18px; }
-/* a confirmed line is discreet: its "Exclude" stays visible as a quiet text button, outlined on hover or by keyboard (GH #3) */
-#view-postes .mc-tabpanel .inv-line.discret .inv-actions .btn { background: none; border-color: transparent; color: var(--muted); }
-#view-postes .mc-tabpanel .inv-line.discret:is(:hover, :focus-within) .inv-actions .btn { border-color: var(--line); color: var(--text); }
-
-/* the sessions, one line each */
-#view-postes .mc-sls { display: flex; flex-direction: column; }
-#view-postes .mc-sl { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: 13px; min-width: 0; }
-#view-postes .mc-sl-pt { width: 8px; height: 8px; flex: none; border-radius: 50%; border: 1.5px solid var(--faint); }
-#view-postes .mc-sl.ecoute .mc-sl-pt { background: var(--live); border-color: var(--live); }
-#view-postes .mc-sl.occupee .mc-sl-pt { background: var(--accent); border-color: var(--accent); }
-#view-postes .mc-sl-name { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#view-postes .mc-sl.injoignable .mc-sl-name { color: var(--muted); }
-#view-postes .mc-sl-start { display: inline-flex; align-items: center; gap: 5px; max-width: 40%; font: 11.5px var(--mono); color: var(--faint);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#view-postes .mc-sl-start::before { content: ''; width: 6px; height: 6px; flex: none; border-radius: 2px; background: var(--c, var(--faint)); }
-#view-postes .mc-sl-pct { width: 44px; flex: none; text-align: right; font: 11.5px var(--mono); color: var(--faint); }
-#view-postes .mc-sl-pct.moyen { color: var(--warn); }
-#view-postes .mc-sl-pct.haut { color: var(--bad); }
-#view-postes .mc-link { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 12.5px; color: var(--accent); text-decoration: none; }
-#view-postes .mc-link:hover { text-decoration: underline; }
-#view-postes .mc-link .mc-ic { width: 14px; height: 14px; }
-
-/* the distribution of sessions by repository */
-#view-postes .mc-bar { display: flex; height: 6px; gap: 2px; border-radius: 6px; overflow: hidden; margin: 2px 0 8px; }
-#view-postes .mc-bar i { min-width: 3px; background: var(--c, var(--faint)); }
-#view-postes .mc-deps { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 10px; }
-#view-postes .mc-start { display: inline-flex; align-items: center; gap: 6px; font: 12px var(--mono); color: var(--muted); }
-#view-postes .mc-start::before { content: ''; width: 6px; height: 6px; border-radius: 2px; background: var(--c, var(--faint)); }
-#view-postes .mc-start b { color: var(--text); font-weight: 600; }
-/* without a palette slot from the server, the tone says the rank (0 = the
-   fullest) */
-#view-postes :is(.mc-bar i, .mc-start).t0 { --c: var(--accent); }
-#view-postes :is(.mc-bar i, .mc-start).t1 { --c: rgba(var(--accent-rgb),.72); }
-#view-postes :is(.mc-bar i, .mc-start).t2 { --c: rgba(var(--accent-rgb),.52); }
-#view-postes :is(.mc-bar i, .mc-start).t3 { --c: rgba(var(--accent-rgb),.38); }
-#view-postes :is(.mc-bar i, .mc-start).t4 { --c: rgba(var(--accent-rgb),.26); }
-#view-postes :is(.mc-bar i, .mc-start).aucun { --c: var(--line); }
-/* the know-how of the sessions, per tool */
-#view-postes .mf-caps { font-size: 13px; }
-#view-postes .mf-caps > summary { cursor: pointer; list-style: none; }
-#view-postes .mf-caps > summary::-webkit-details-marker { display: none; }
-#view-postes .mc-caps-l { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-#view-postes .mc-caps-l .oui { color: var(--live); }
-#view-postes .mc-caps-l .non { color: var(--warn); }
-#view-postes .mc-caps-att { color: var(--muted); font-size: 12px; }
-#view-postes .mc-caps-l .mc-ic { width: 14px; height: 14px; color: var(--faint); transition: transform .15s ease; }
-#view-postes .mf-caps[open] .mc-caps-l .mc-ic { transform: rotate(90deg); }
-#view-postes .mc-caps-note { display: block; font-size: 12px; color: var(--faint); margin-top: 2px; }
-#view-postes .mf-caps + .mf-caps { margin-top: 6px; }
-
-/* on a phone the four tabs share the width, full labels, no count (the
-   compact line says it); the counts line loses its indent */
-@media (max-width: 640px) {
-  #view-postes .mc-tabpanel .dp-line .inv-what { white-space: normal; overflow: visible; }
-  #view-postes .mc-tabpanel .dp-line .dp-path { display: block; overflow-wrap: anywhere; }
-  #view-postes .mc-tabpanel .dp-line .dp-slot { align-items: flex-start; flex-basis: 100%; }
-  #view-postes .mc-tab { flex: 1 1 0; justify-content: center; padding: 0 4px; font-size: 13px; text-align: center; }
-  #view-postes .mc-tab-n { display: none; }
-  #view-postes .mc-counts { padding-left: 0; }
-  #view-postes .mc-filter { width: 100%; }
-}
-@media (pointer: coarse) {
-  #view-postes .mc-tab, #view-postes .mc-toggle, #view-postes .mc-filter { min-height: 44px; }
-  #view-postes .mc-tabpanel .dp-slot input { width: 22px; height: 22px; }
-  #view-postes .mc-tabpanel .dp-zdr, #view-postes .mc-tabpanel .inv-actions .btn.small { min-height: 44px; }
-  #view-postes .mc-sgroup > summary { min-height: 44px; }
-}
-
 /* -- the accounts, plans as large gauges (Subscriptions) -- */
 :is(#view-postes, #view-abonnements) .accounts-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); gap: 18px; }
 :is(#view-postes, #view-abonnements) .cp { margin: 0; padding: 20px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
@@ -6710,12 +6521,7 @@ button.fp-chip-b { cursor: pointer; }
   :is(#view-postes, #view-abonnements) .machines-title { flex-wrap: wrap; }
   :is(#view-postes, #view-abonnements) .machines-title h1 { font-size: 28px; }
   :is(#view-postes, #view-abonnements) .machines-update { display: none; }
-  #view-postes .machines-cards, #view-postes .empty { order: 2; }
-  #view-postes .machines-quiet { order: 3; }
-  #view-postes .mwithdrawn-list { order: 4; }
-  #view-postes .machines-head { margin-left: 0; }
   #view-postes .mc-admin-actions { margin-left: 0; }
-  #view-postes .mc { padding: 12px 14px; gap: 8px; }
   :is(#view-postes, #view-abonnements) .cp { padding: 16px; gap: 14px; }
   :is(#view-postes, #view-abonnements) .cp-fens { gap: 10px; }
   #view-abonnements :is(.sp-model, .sp-link, .sp-seg button) { min-height: 44px; }
@@ -6724,14 +6530,7 @@ button.fp-chip-b { cursor: pointer; }
   :is(#view-postes, #view-abonnements) .cp-fen { padding: 12px; }
   :is(#view-postes, #view-abonnements) .cp-fen-h { flex-wrap: wrap; }
   :is(#view-postes, #view-abonnements) .cp-fen-h b { font-size: 18px; }
-  /* the head: the name keeps its line, the state and "To a team…" go below */
-  #view-postes .mc-t { row-gap: 8px; }
-  #view-postes .mc-h { flex-basis: 100%; }
   #view-postes .mc-conn { max-width: none; }
-  #view-postes .mc-team { margin-left: auto; }
-}
-@media (pointer: coarse) {
-  #view-postes .mc-team { min-height: 44px; }
 }
 
 /* the handoff note, read from the Sessions view. */
@@ -9703,7 +9502,7 @@ a.docs-g-t:hover { color: var(--accent-2); }
 :root[data-palette="editorial"] #app :is(.menu-btn, .pt-card, .pt-pinv-card, .pt-k, .pt-text, .pt-close-note, .card, .panel, .rx-add,
   .msg-menu-b, .msg-reply-b, .msg-av, .pt-opt, .pt-copt, .cmp-box, .cmp-send, .doc-l-r, .doc-l-ic, .doc-footer-btn, .ppl, .gs-more,
   .goal-edit-btn, .ss-col, .ss-ic, .ss-s, .ss-action-link, .rp-toolbar, .rp-search, .team-agent-row,
-  .cp-logo, .cp-fen, .mc-os, .btn, .chip, .thread-goal, .thread-docs, .thread-people, .thread-tracking, code, select, textarea,
+  .cp-logo, .cp-fen, .btn, .chip, .thread-goal, .thread-docs, .thread-people, .thread-tracking, code, select, textarea,
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"])) { border-radius: var(--da-radius); }
 /* Participants in the Editorial theme: each speaker keeps an identity colour in the name, the
    dot and the avatar initials. The hue is blended with the text colour so that it reads as a
@@ -9737,16 +9536,8 @@ a.docs-g-t:hover { color: var(--accent-2); }
 :root[data-palette="editorial"] #view-personnes .pp-main > .card:has(.pp-teams-list) {
   background: none; border: 0; padding: 0; box-shadow: none;
 }
-/* Editorial theme, small finishes. "To confirm" is a state waiting for the human: a quiet
-   outlined label with the gold point, not a filled pill. Ending one session is a plain
+/* Editorial theme, small finishes. Ending one session is a plain
    button with the alert colour on its text; only the batch action keeps the alert fill. */
-:root[data-palette="editorial"] #view-postes .mc-waiting {
-  background: none; border: 1px solid var(--line); color: var(--text); border-radius: var(--da-radius);
-}
-:root[data-palette="editorial"] #view-postes .mc-waiting::before {
-  content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%;
-  margin-right: 6px; vertical-align: middle; background: var(--or-jonc);
-}
 :root[data-palette="editorial"] #view-sessions .btn.danger.ss-end-one {
   background: none; border: 1px solid var(--line); color: var(--bad);
 }

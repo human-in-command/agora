@@ -3,7 +3,7 @@
  * connecting a machine, on the Machines screen. Two ways in, one panel open at a time:
  *  - "Connect a machine", at the top: the one gesture of the system this browser runs on
  *    (the others one click away), then the machine that arrived;
- *  - "Reconnect", on the card of a machine that no longer answers: switch it on (it comes
+ *  - "Reconnect", on a machine that no longer answers: switch it on (it comes
  *    back by itself), then the gesture of its system if it does not, or at once if its
  *    access was cut; next to a retired one, which its code brings back.
  * The gesture is a file to open on Windows, a line to paste elsewhere; a web page installs
@@ -232,15 +232,22 @@ export function reconnectButton(p, view) {
   return h('button', { class: 'btn small mc-reconnect-b', type: 'button', text: tp('reconnect.button'),
     'aria-label': tp('reconnect.button_aria', { machine: p.machine }), 'aria-expanded': String(open),
     'aria-controls': idOf(p.machine), dataset: { key: `reconnect|${p.machine}` },
-    onclick: () => {
-      closePanel();
-      if (!open) {
-        current = { machine: p.machine, code: null, busy: false, error: null };
-        prepare(view);
-      }
-      view.redraw();
-    } });
+    onclick: () => toggleReconnect(p, view) });
 }
+
+/** Opens the panel of "Reconnect" of a machine, or closes it. */
+export function toggleReconnect(p, view) {
+  const open = !!current && current.machine === p.machine;
+  closePanel();
+  if (!open) {
+    current = { machine: p.machine, code: null, busy: false, error: null };
+    prepare(view);
+  }
+  view.redraw();
+}
+
+/** Whether the panel of "Connect a machine" is open. */
+export const connecting = () => !!current && current.machine === null;
 
 /**
  * "Reconnect" next to a retired machine: `{button, panel}`, each null without one. `m`: the

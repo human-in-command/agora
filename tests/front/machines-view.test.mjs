@@ -56,7 +56,7 @@ test('restorable: a field gets its value and a caret within bounds back', () => 
   assert.equal(V.restorable(undefined, 'fold'), null);
 });
 
-// -- the "To decide" banner (lot 3)
+// -- what awaits a decision
 
 const conn = { alive: true };
 const repo = (key, more = {}) => ({ key, path: key, name: key.split('/').pop(), tools: ['claude'], declared: true,
@@ -65,6 +65,7 @@ const host = (machine, more = {}) => ({ machine, connector: conn, sessions: [], 
   inventory: { tools: [], roots: [] }, repositories: [], ...more });
 
 const busy = host('sentinel', {
+  id: 1,
   repositories: [repo('/src/zeta'), repo('/src/alpha', { zdr_required: false }), repo('/src/done', { checked: true }),
     repo('/src/skip', { ignored: true }), repo('/src/gone', { declared: false }), repo('/ops/infra')],
   installations: [{ tool: 'claude-code', state: 'confirmed' }, { tool: 'opencode', version: '0.9.2', state: 'detected' }],
@@ -81,10 +82,10 @@ test('pendingActions: kinds in order, ignored and no-longer-declared projects le
   const l = V.pendingActions([busy], accounts, desk);
   assert.deepEqual(l.map((x) => x.id), [
     'enrollment||K7Q-2LM',
-    'repository|sentinel|/src/alpha', 'repository|sentinel|/ops/infra', 'repository|sentinel|/src/zeta',
     'tool|sentinel|opencode',
     'tool_account|sentinel|7',
     'root|sentinel|/data',
+    'repository|sentinel|/src/alpha', 'repository|sentinel|/ops/infra', 'repository|sentinel|/src/zeta',
   ]);
   const enr = l[0];
   assert.equal(enr.body, null, 'an enrollment is examined, never decided in one click');
@@ -95,7 +96,7 @@ test('pendingActions: kinds in order, ignored and no-longer-declared projects le
   assert.deepEqual(l.find((x) => x.kind === 'tool_account').body, { kind: 'tool_account', tool_account_id: 7 });
 });
 
-test('pendingActions: someone else\'s machine never enters the banner; absent `mine` is mine', () => {
+test('pendingActions: someone else\'s machine never awaits me; absent `mine` is mine', () => {
   const theirs = host('gpu-box', { mine: false, owner: 'camille', repositories: [repo('/x/y')] });
   const legacy = host('old', { repositories: [repo('/a/b')] });
   const ids = V.pendingActions([theirs, legacy], new Map(), null).map((x) => x.id);
@@ -112,18 +113,22 @@ test('pendingActions: without a connector the gestures are disabled, with a reas
   assert.deepEqual(V.gestureState({ connector: { alive: false } }), { enabled: true, reason: null });
 });
 
+test('pendingActions: a project its owner unticked is decided, it does not come back', () => {
+  const p = host('tower', { id: 1, repositories: [repo('/a/no', { state: 'excluded' }), repo('/a/new', { state: 'detected' })] });
+  assert.deepEqual(V.pendingActions([p], new Map(), null).map((x) => x.key), ['/a/new']);
+});
+
 test('pendingActions: nothing to decide gives an empty list', () => {
   assert.deepEqual(V.pendingActions([host('calm')], new Map(), { pending: { items: [] } }), []);
 });
 
-test('capPending, pendingFor, pendingCounts share the same list', () => {
+test('capPending, pendingFor share the same list', () => {
   const l = V.pendingActions([busy], accounts, desk);
   assert.deepEqual(V.capPending([]), { visible: [], rest: 0 });
   assert.equal(V.capPending(l.slice(0, 5)).rest, 0);
   assert.equal(V.capPending(l).rest, l.length - 5);
   assert.equal(V.capPending(l).visible.length, 5);
-  assert.equal(V.pendingFor(l, 'sentinel'), 6, 'the enrollment is not a machine\'s');
-  assert.deepEqual(V.pendingCounts(l), { toConfirm: 3, repos: 3, enrollments: 1 });
+  assert.equal(V.pendingFor(l, 1), 6, 'the enrollment is not a machine\'s');
 });
 
 test('focusAfter: the next line, else the previous one, else the title', () => {
@@ -140,7 +145,7 @@ test('toolStates: the owner\'s choice overrides the installation unless it is go
   assert.deepEqual(V.toolStates(p).map((o) => [o.tool, o.state]), [['a', 'confirmed'], ['b', 'absent'], ['c', 'detected']]);
 });
 
-// -- compact line, accordion, tabs, filter (lot 4)
+// -- one machine
 
 test('machineHealth: the five states of a connector', () => {
   assert.equal(V.machineHealth({ connector: { alive: true }, sessions: [] }), 'live');
@@ -149,55 +154,6 @@ test('machineHealth: the five states of a connector', () => {
   assert.equal(V.machineHealth({ access_cut: true, connector: null, sessions: [] }), 'cut', 'before it ever declared anything');
   assert.equal(V.machineHealth({ connector: null, sessions: [{}] }), 'no_service');
   assert.equal(V.machineHealth({ connector: null, sessions: [] }), 'declared_only');
-});
-
-test('machineCounters: 31 projects of which 3 ignored count 28; sessions by state', () => {
-  const repos = Array.from({ length: 31 }, (_, i) => repo(`/r/p${i}`, { checked: i >= 4, ignored: i >= 28 && i < 31 && false }));
-  repos[28].ignored = true; repos[28].checked = false;
-  repos[29].ignored = true; repos[29].checked = false;
-  repos[30].ignored = true; repos[30].checked = false;
-  repos[10].missing = true;
-  const c = V.machineCounters({ repositories: repos, sessions: [{}, {}, {}] }, ['ecoute', 'ecoute', 'occupee']);
-  assert.equal(c.repos.n, 28);
-  assert.equal(c.repos.ignored, 3);
-  assert.equal(c.repos.toApprove, 4);
-  assert.equal(c.repos.missing, 1);
-  assert.deepEqual(c.sessions, { n: 3, byState: { ecoute: 2, occupee: 1 } });
-});
-
-test('repoSections: to approve, active (most sessions first), others, ignored', () => {
-  const repos = [repo('/a/zeta', { checked: true }), repo('/a/Éclair', { checked: true }), repo('/a/agora', { checked: true }),
-    repo('/a/new'), repo('/a/gone', { checked: true, missing: true }), repo('/a/skip', { ignored: true }),
-    repo('/a/kept', { ignored: true, checked: true })];
-  const sessions = [{ repo: 'agora' }, { repo: 'agora' }, { repo: 'zeta' }];
-  const s = V.repoSections(repos, sessions);
-  assert.deepEqual(s.toApprove.map((d) => d.name), ['new']);
-  assert.deepEqual(s.active.map((d) => [d.name, d.nSessions]), [['agora', 2], ['zeta', 1]]);
-  assert.deepEqual(s.others.map((d) => d.name), ['Éclair', 'gone', 'kept'], 'accents ignored; an ignored but ticked project stays approved');
-  assert.deepEqual(s.ignored.map((d) => d.name), ['skip']);
-});
-
-test('sessionGroups: fullest project first, no project last, by state within', () => {
-  const order = { ecoute: 0, occupee: 1, injoignable: 2 };
-  const items = [
-    { s: { code: 'a', repo: 'visum' }, state: 'occupee' },
-    { s: { code: 'b', repo: 'agora' }, state: 'occupee' },
-    { s: { code: 'c' }, state: 'ecoute' },
-    { s: { code: 'd', repo: 'agora' }, state: 'ecoute' },
-    { s: { code: 'e', repo: 'agora' }, state: 'occupee' },
-    { s: { code: 'f', repo: 'visum' }, state: 'ecoute' },
-  ];
-  const g = V.sessionGroups(items, order);
-  assert.deepEqual(g.map((x) => x.repo), ['agora', 'visum', null]);
-  assert.deepEqual(g[0].items.map((x) => x.s.code), ['d', 'b', 'e'], 'state, then server order');
-  assert.deepEqual(g[1].items.map((x) => x.s.code), ['f', 'a']);
-});
-
-test('legendHead: five projects then the count of the others', () => {
-  assert.deepEqual(V.legendHead([1, 2, 3]), { shown: [1, 2, 3], more: 0 });
-  const l = Array.from({ length: 11 }, (_, i) => i);
-  assert.equal(V.legendHead(l).shown.length, 5);
-  assert.equal(V.legendHead(l).more, 6);
 });
 
 test('filterItems: accents and case ignored, partial path, empty query keeps all', () => {
@@ -217,34 +173,13 @@ test('filterVisible: from 8, and it does not vanish under the user\'s hands', ()
   assert.equal(V.filterVisible({ n: 7, wasShown: true }), false);
 });
 
-test('defaultExpanded: one machine open; few: busy or to decide; many: to decide only; saved wins', () => {
-  const card = (machine, sessions = 0) => ({ host: host(machine, { sessions: Array(sessions).fill({}) }), lively: true });
-  assert.deepEqual(V.defaultExpanded([card('solo')]), { solo: true });
-  const three = [card('busy', 2), card('calm'), card('todo')];
-  assert.deepEqual(V.defaultExpanded(three, { todo: 1 }), { busy: true, calm: false, todo: true });
-  const ten = Array.from({ length: 10 }, (_, i) => card(`m${i}`, 3));
-  const out = V.defaultExpanded(ten, { m4: 2 }, { m7: true, m4: false });
-  assert.deepEqual(Object.entries(out).filter(([, v]) => v).map(([k]) => k), ['m7']);
-  const token = { host: null, token: { name: 'lone' }, lively: false };
-  assert.deepEqual(V.defaultExpanded([card('a'), token]), { a: false, lone: false });
-});
-
-test('defaultTab: the saved one, else Sessions if any, else Tools without a tool, else Projects', () => {
-  assert.equal(V.defaultTab({ sessions: [{}] }), 'sessions');
-  assert.equal(V.defaultTab({ sessions: [] }), 'repos');
-  assert.equal(V.defaultTab({ sessions: [], noTool: true }), 'tools', 'no tool: the tab that says what to do');
-  assert.equal(V.defaultTab({ sessions: [{}], noTool: true }), 'sessions');
-  assert.equal(V.defaultTab({ sessions: [{}] }, 'settings'), 'settings');
-  assert.equal(V.defaultTab({ sessions: [] }, 'nope'), 'repos');
-});
-
-test('mergeViewState: machines that left are purged; null keeps all', () => {
-  const prev = { open: { a: true, gone: true }, tab: { a: 'tools', gone: 'repos' },
-    query: { 'a|repos': 'x', 'gone|repos': 'y' }, shown: { 'a|repos': true, 'gone|tools': true } };
-  assert.deepEqual(V.mergeViewState(prev, ['a']), { open: { a: true }, tab: { a: 'tools' },
-    query: { 'a|repos': 'x' }, shown: { 'a|repos': true } });
+test('mergeViewState: what names a machine that left is dropped; null keeps all', () => {
+  const prev = { sel: 2, tool: 'codex', panel: { id: 2, kind: 'details' }, query: 'ag', shown: true };
+  assert.deepEqual(V.mergeViewState(prev, [1, 2]), prev);
   assert.deepEqual(V.mergeViewState(prev, null), prev);
-  assert.deepEqual(V.mergeViewState(42, ['a']), { open: {}, tab: {}, query: {}, shown: {} });
+  assert.deepEqual(V.mergeViewState(prev, [1]), { ...prev, sel: null, panel: null });
+  const empty = { sel: null, tool: null, panel: null, query: '', shown: false };
+  for (const bad of [null, 42, { panel: { id: 1, kind: 'nope' } }]) assert.deepEqual(V.mergeViewState(bad, [1]), empty);
 });
 
 // -- the beat is not stopped by a list filter (retouch after the demo captures)
@@ -255,7 +190,7 @@ test('a list filter is poll-free: busy() ignores it, the Machines view bounds it
   const machines = readFileSync(STATIC + 'js/machines.js', 'utf8');
   const busyFn = state.slice(state.indexOf('export function busy('), state.indexOf('\n}\n', state.indexOf('export function busy(')));
   assert.match(busyFn, /data-poll-free/, 'busy() skips poll-free fields');
-  assert.match(machines, /class: 'mc-filter'[\s\S]{0,300}pollFree: ''/, 'the filter of a list is poll-free');
+  assert.match(machines, /class: 'mb-filter'[\s\S]{0,300}pollFree: ''/, 'the filter of a list is poll-free');
 });
 
 test('launchesElsewhere: a box on my machines as soon as I have two', () => {

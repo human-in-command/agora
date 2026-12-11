@@ -33,64 +33,6 @@ cas('abonnements : un remplissage inconnu n’est pas montré, sauf s’il est s
 
 // -- sessions per repository ------------------------------------------------------------
 
-cas('sessions par dépôt : le plus fourni d’abord, puis par nom ; sans dépôt en dernier', () => {
-  const s = (repo) => ({ repo });
-  const r = P.sessionsByRepo([s('web-portal'), s('ops-control'), s(null), s('ops-control'),
-    s('forge-demo'), s('acme-incubator'), s('web-portal'), s('ops-control'), s('-')]);
-  assert.deepEqual(r, [
-    { depot: 'ops-control', n: 3 }, { depot: 'web-portal', n: 2 },
-    { depot: 'acme-incubator', n: 1 }, { depot: 'forge-demo', n: 1 }, { depot: null, n: 2 }]);
-});
-
-// -- the link to Sessions ----------------------------------------------------------------
-
-cas('résumé des sessions : à l’écoute, occupées, injoignables', () => {
-  const etats = ['ecoute', 'ecoute', 'injoignable', 'occupee', 'ecoute', 'injoignable'];
-  assert.equal(P.machineSessionsSummary(etats), '6 sessions : 3 à l’écoute, 1 en plein tour, 2 ne reçoivent pas');
-  assert.equal(P.machineSessionsSummary(['ecoute']), '1 session : 1 à l’écoute');
-  assert.equal(P.machineSessionsSummary([]), 'aucune session ouverte');
-});
-
-// -- what sessions can do ----------------------------------------------------------------
-
-const caps = (oui, non) => Object.fromEntries([
-  ...oui.map((id) => [id, { state: 'yes' }]), ...non.map((id) => [id, { state: 'no', reason: 'r' }])]);
-
-cas('capacités : une ligne par outil ; « pareil » quand toutes ses sessions disent la même chose', () => {
-  const s = (outil, c, etat = 'ecoute') => ({ outil, capacites: c, etat });
-  const r = P.capabilitiesByTool([
-    s('claude-code', caps(['a', 'b'], ['c'])),
-    s('claude-code', caps(['b', 'a'], ['c'])),
-    s('claude-code', caps(['a'], ['b', 'c']), 'injoignable'),   // unreachable: ignored
-    s('zcode', caps(['a'], [])),
-    s('zcode', caps(['a', 'b'], [])),
-  ]);
-  assert.deepEqual(r.map((x) => [x.outil, x.n, x.pareil, x.oui, x.non]), [
-    ['claude-code', 2, true, 2, 1],
-    ['zcode', 2, false, 1, 0],   // not alike: the counts of the first one
-  ]);
-});
-
-cas('capacités : sans session joignable ni déclaration, rien', () => {
-  assert.deepEqual(P.capabilitiesByTool([{ outil: 'x', capacites: {}, etat: 'ecoute' }]), []);
-  assert.deepEqual(P.capabilitiesByTool([]), []);
-});
-
-// the line of a tool carries what can be expected from it — that of its first
-// reachable session, nothing (null) when the server does not know.
-cas('capacités : la phrase « ce qu’on peut attendre » de la première session', () => {
-  const s = (outil, attente) => ({ outil, capacites: caps(['a'], []), etat: 'ecoute', attente });
-  const r = P.capabilitiesByTool([
-    s('claude-code', 'se réveille seul à chaque message'),
-    s('claude-code', null),   // the first one keeps the floor
-    s('application', 'lit quand on le lui demande, ne se réveille pas'),
-  ]);
-  assert.deepEqual(r.map((x) => [x.outil, x.attente]), [
-    ['claude-code', 'se réveille seul à chaque message'],
-    ['application', 'lit quand on le lui demande, ne se réveille pas'],
-  ]);
-});
-
 // -- removal ------------------------------------------------------------------------------
 
 cas('retrait : compteur de raison, 1 à 300 caractères', () => {

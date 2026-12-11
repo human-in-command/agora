@@ -2,7 +2,7 @@
  * Agora v2 — the user's interface, admin.js:
  * administration: the connection log, and what the Machines screen shows to administer a machine
  * (machines.js draws the screen): the enrollment desk of the platform admin (the codes
- * waiting for a decision), and on the card of each machine its token, its identities, "Revoke…",
+ * waiting for a decision), and in the details of each machine its token, its identities, "Revoke…",
  * "Remove…" and "Merge…".
  *
  * Native ES module, no build tool; entry point and loading rules: app.js.
@@ -86,7 +86,7 @@ function enrollGuide() {
 /**
  * The card of one pending enrollment code: its machine name (editable), "Approve", "Deny"
  * with a required reason, and "Replace the token" when the machine is already active. Also
- * unfolded in place from the "To decide" banner of the Machines screen (GH #3).
+ * unfolded in place at the top of the Machines screen (GH #3).
  */
 export function enrollCard(e, reload) {
   const msg = h('div', { role: 'status' });
@@ -189,7 +189,7 @@ export function enrollCard(e, reload) {
 // -- administering each machine
 // -------------------------------------------------------------------------------
 //
-// Drawn on the card of its machine, on the Machines screen (machines.js): the state of
+// Drawn in the details of its machine, on the Machines screen (machines.js): the state of
 // its token, its identities, and the actions with their confirmation.
 
 // The success line of a removal or a merge survives the reread (polling reads the view
@@ -350,7 +350,7 @@ function identityBlock(m) {
 }
 
 /**
- * The administration of a machine, at the foot of its card on the Machines screen: the
+ * The administration of a machine, in its details on the Machines screen: the
  * state of its token and a summary of its identities, the actions "Merge…" and "Remove…",
  * and the fold "Token and revocation" (the detail of the token, "Revoke…"). `m`: a machine
  * of `GET /api/v3/admin/machines`; `activeMachines`: the machines it can be merged into;
@@ -466,7 +466,7 @@ export function machineAdmin(m, activeMachines = [], reload) {
         tp('admin.token_detail', { quand: when(tok.issued_at), via: tokenOrigin(tok.issued_via),
           renouvele: tok.rotated_at ? tp('admin.rotated_on', { quand: when(tok.rotated_at) }) : '',
           ago: ago(tok.last_used_at), usages: tn('admin.n_uses', tok.uses_count) })),
-      m.mine === false ? null : h('div', { class: 'actions' }, h('button', { class: 'btn small danger', type: 'button', text: tp('admin.revoke_dots'),
+      m.mine === false ? null : h('div', { class: 'actions' }, h('button', { class: 'btn small danger mrevoke-btn', type: 'button', text: tp('admin.revoke_dots'),
         onclick: () => { box.hidden = false; reason.focus(); } })),
       box)
       : h('div', { class: 'agent-meta', text: tp('admin.no_active_token_hint') }),
