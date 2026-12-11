@@ -92,9 +92,16 @@ cas('barres : une par tranche, empilées, les vides restent vides', () => {
   assert.equal(b[1].to - b[1].from, 60_000);
 });
 
-cas('lissage : il suit le rythme, et se tait quand presque tout est vide', () => {
-  assert.deepEqual(P.smooth([5, 5, 5, 5]), [5, 5, 5, 5]);
-  assert.deepEqual(P.smooth([0, 0, 9, 0, 0]), []);
+cas('stream: one layer per key that used something, through the real totals', () => {
+  const bars = [[4, 0], [10, 30], [0, 0]].map(([a, b]) => ({
+    parts: [{ key: 'a', value: a }, { key: null, value: b }].filter((p) => p.value) }));
+  const layers = P.streamLayers(bars, ['a', 'idle', null], 50);
+  assert.deepEqual(layers.map((l) => l.key), ['a', null]);
+  // Every height drawn, control points included, is one of the totals: no overshoot.
+  const heights = (d) => new Set([...d.matchAll(/-?[\d.]+ (-?[\d.]+)/g)].map((m) => Number(m[1])));
+  assert.deepEqual([...heights(layers[0].edge)].sort((x, y) => x - y), [80, 92, 100]);
+  assert.deepEqual([...heights(layers[1].edge)].sort((x, y) => x - y), [20, 92, 100]);
+  assert.ok(layers.every((l) => l.area.startsWith(l.edge) && l.area.endsWith('Z')));
 });
 
 cas('axe : un sommet rond juste au-dessus', () => {

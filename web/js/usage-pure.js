@@ -129,22 +129,41 @@ export function usageBars(usage, rows, keyOf, slots) {
     parts: order.filter((k) => byKey.get(k)).map((k) => ({ key: k, value: byKey.get(k) })) }));
 }
 
+/** A soft line through points: flat at each of them, so it never leaves the two it joins. */
+function softLine(points) {
+  return points.map(([x, y], i) => {
+    if (!i) return `${x} ${y}`;
+    const [px, py] = points[i - 1];
+    const mid = Math.round((px + x) * 50) / 100;
+    return `C${mid} ${py} ${mid} ${y} ${x} ${y}`;
+  }).join('');
+}
+
 /**
- * The rhythm under the noise: each total averaged with its neighbours, the nearest most.
- * `[]` when most bars are empty: a line would draw use where there was none.
+ * The bars as stacked layers, from the bottom up: `[{ key, area, edge }]`, SVG path data in a
+ * frame of 100 by 100 whose top stands for `top`. The lines go through the real totals: never
+ * below zero, never above a peak. `keys`: the stacking order; one that used nothing has no layer.
  */
-export function smooth(values, radius = 3) {
-  if (values.filter((v) => v > 0).length < values.length * 0.4) return [];
-  return values.map((_, i) => {
-    let sum = 0, weight = 0;
-    for (let k = -radius; k <= radius; k++) {
-      const v = values[i + k];
-      if (v == null) continue;
-      const w = radius + 1 - Math.abs(k);
-      sum += v * w; weight += w;
-    }
-    return weight ? sum / weight : 0;
-  });
+export function streamLayers(bars, keys, top) {
+  const round = (v) => Math.round(v * 100) / 100;
+  const heights = bars.map(() => 0);
+  const line = () => {
+    const points = heights.map((v, i) => [round((i + 0.5) / bars.length * 100), round(100 - v / top * 100)]);
+    return points.length ? [[0, points[0][1]], ...points, [100, points[points.length - 1][1]]] : [];
+  };
+  const out = [];
+  for (const key of keys) {
+    const below = line();
+    let used = 0;
+    bars.forEach((bar, i) => {
+      const part = bar.parts.find((p) => p.key === key);
+      if (part) { heights[i] += part.value; used += part.value; }
+    });
+    if (!used) continue;
+    const edge = `M${softLine(line())}`;
+    out.push({ key, edge, area: `${edge}L${softLine(below.reverse())}Z` });
+  }
+  return out;
 }
 
 /** The round number just above `v`, for the top of an axis. */
