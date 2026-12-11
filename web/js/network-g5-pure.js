@@ -365,7 +365,7 @@ function arrangeSessionsOrganic(island, islandMemory, mem, threads, islandOf, r)
 function ownThreads(threads) {
   const ownOnes = new Map();
   for (const f of threads) {
-    const idle = new Set(f.ps.map((p) => p.repo));
+    const idle = new Set(f.mine.map((p) => p.repo));
     if (idle.size !== 1) continue;
     const [repo] = idle;
     if (!ownOnes.has(repo)) ownOnes.set(repo, []);
@@ -547,13 +547,13 @@ function refineIslands(O, threads, humans, r, editable = null) {
 function setOwnThreads(fs, r) {
   const byMembers = new Map();
   for (const f of fs) {
-    const key = f.ps.map((p) => p.id).sort().join('\u0000');
+    const key = f.mine.map((p) => p.id).sort().join('\u0000');
     if (!byMembers.has(key)) byMembers.set(key, []);
     byMembers.get(key).push(f);
   }
   for (const group of byMembers.values()) {
     group.sort((a, b) => cmp(a.id, b.id));
-    const ps = group[0].ps;
+    const ps = group[0].mine;
     const cx = ps.reduce((a, p) => a + p.x, 0) / ps.length, cz = ps.reduce((a, p) => a + p.z, 0) / ps.length;
     group.forEach((f, i) => { f.x = cx + (i - (group.length - 1) / 2) * r.ecartFils; f.z = cz; });
   }
@@ -1497,13 +1497,15 @@ export function layoutG5(entry, settings = G5) {
   const threads = (entry.fils || []).map((f) => {
     const allPs = [...new Set(f.membres || [])].map((id) => byId.get(id)).filter(Boolean);
     const ownPs = b2Active ? allPs.filter((p) => ownById.has(p.id)) : allPs;
-    const extPs = b2Active ? allPs.filter((p) => !ownById.has(p.id)) : [];
+    // only someone else's sessions share a thread: mine lent to a team are on no island, yet
+    // they remain mine
+    const extPs = b2Active ? allPs.filter((p) => !p.isMine) : [];
     return {
       id: f.id, msgs: f.msgs || 0, humain: !!f.humain,
       shared: Boolean(f.shared || extPs.length > 0),
       teamId: f.teamId ?? null,
-      ps: ownPs,
-      allPs,
+      ps: ownPs,   // on my islands: they arrange them
+      mine: b2Active ? allPs.filter((p) => p.isMine) : allPs,   // the lent ones too: they place the thread
       extPs,
     };
   });
@@ -1923,10 +1925,10 @@ export function layoutG5(entry, settings = G5) {
       f.z = Math.sin(ang) * bridgeR;
       continue;
     }
-    if (new Set(f.ps.map((p) => p.repo)).size === 1) continue;   // proper: already placed
-    if (f.ps.length) {
-      f.x = f.ps.reduce((a, p) => a + p.x, 0) / f.ps.length;
-      f.z = f.ps.reduce((a, p) => a + p.z, 0) / f.ps.length;
+    if (new Set(f.mine.map((p) => p.repo)).size === 1) continue;   // proper: already placed
+    if (f.mine.length) {
+      f.x = f.mine.reduce((a, p) => a + p.x, 0) / f.mine.length;
+      f.z = f.mine.reduce((a, p) => a + p.z, 0) / f.mine.length;
     } else {
       // a thread without session (the human alone): near them
       f.x = 0; f.z = 24;
@@ -1951,7 +1953,7 @@ export function layoutG5(entry, settings = G5) {
   }
   const posFrom = new Map(threads.map((f) => [f.id, {
     x: f.x,
-    y: b2 && f.shared ? floors.entre : floors[threadFloor(f.humain, new Set(f.ps.map((p) => p.repo)).size)],
+    y: b2 && f.shared ? floors.entre : floors[threadFloor(f.humain, new Set(f.mine.map((p) => p.repo)).size)],
     z: f.z,
     r: f.r,
   }]));

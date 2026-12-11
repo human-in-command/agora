@@ -132,3 +132,49 @@ test('layoutG5: repeated refreshes with a lending island and displaced neighbors
     }
   }
 });
+
+// One thread at a time: nothing else spreads it away from its sessions.
+const withThread = (thread) => layoutG5({
+  sessions: [
+    { id: 's:a1', repo: 'alpha', travaille: true, pct: 45, isMine: true },
+    { id: 's:a2', repo: 'alpha', travaille: false, pct: 30, isMine: true },
+    { id: 's:a3', repo: 'alpha', travaille: true, pct: 50, isMine: true, liaisonTeams: [2] },
+    { id: 's:b1', repo: 'beta', travaille: true, pct: 40, isMine: true },
+    { id: 's:ext1', repo: 'ext', travaille: false, pct: 30, isMine: false, ownerName: 'Peer A' },
+  ],
+  fils: [{ id: 't:1', msgs: 5, humain: false, shared: false, teamId: null, ...thread }],
+  humains: [{ id: 'h:me', invite: false, teammate: false }],
+  sharing: {
+    teams: [{ id: 2, name: 'Studio', peers: [{ handle: 'peer-a', name: 'Peer A', hasMachine: true }] }],
+    standalonePeers: [],
+    organization: null,
+  },
+}, { format: 16 / 9 });
+
+const atCenterOf = (d, ids) => {
+  const f = d.fils.get('t:1'), ps = ids.map((id) => d.sessions.get(id));
+  const mean = (k) => ps.reduce((a, p) => a + p[k], 0) / ps.length;
+  assert.ok(Math.hypot(f.x - mean('x'), f.z - mean('z')) < 1e-6, `${ids}: (${f.x}, ${f.z})`);
+  return f;
+};
+
+test('layoutG5: a private thread one of whose agents is lent to a team stays above its sessions', () => {
+  // all of one repository, lent agent included: on its island, at the lowest floor
+  for (const membres of [['s:a1', 's:a2', 's:a3'], ['s:a3']]) {
+    const d = withThread({ membres });
+    const f = atCenterOf(d, membres), island = d.iles.find((i) => i.repo === 'alpha');
+    assert.equal(f.y, d.etages.depot);
+    assert.ok(Math.hypot(f.x - island.x, f.z - island.z) < island.R);
+  }
+  // the lent agent and another repository: between the two
+  const d = withThread({ membres: ['s:a3', 's:b1'] });
+  assert.equal(atCenterOf(d, ['s:a3', 's:b1']).y, d.etages.entre);
+});
+
+test('layoutG5: a shared thread, or one with someone else\'s agent, keeps its place on the circle', () => {
+  for (const thread of [{ membres: ['s:a1', 's:a3'], shared: true, teamId: 2 }, { membres: ['s:a3', 's:ext1'] }]) {
+    const d = withThread(thread), f = d.fils.get('t:1');
+    assert.ok(Math.abs(Math.hypot(f.x, f.z) - (d.b2.myCircleR + 12)) < 1e-6);
+    assert.equal(f.y, d.etages.entre);
+  }
+});
