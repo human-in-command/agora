@@ -72,6 +72,7 @@ func levelsPanelToJSON(view app.LevelsPanelView, visible func(sessionID *int64) 
 				"provider": c.Provider,
 				"reason":   c.Reason,
 				"filling":  c.Filling,
+				"pace":     c.Pace,
 			})
 		}
 		levels = append(levels, map[string]any{
@@ -97,6 +98,7 @@ func levelsPanelToJSON(view app.LevelsPanelView, visible func(sessionID *int64) 
 			"state":     a.State,
 			"weight":    a.Weight,
 			"filling":   a.Filling,
+			"pace":      a.Pace,
 			"trend_24h": a.Trend24h,
 			"history":   a.History,
 			"used":      a.Used,

@@ -56,6 +56,8 @@ type LevelsPanelAccount struct {
 	Weight   domain.LaunchWeight
 	// Filling is nil without a reading.
 	Filling *float64
+	// Pace is the longest-window pace rounded to 2 decimals, nil without a reading.
+	Pace *float64
 	// Trend24h is nil without a measure 24 hours ago.
 	Trend24h *float64
 	// History holds one filling per step over the span, oldest first; nil where
@@ -188,6 +190,7 @@ func (b *arbitrationBoard) panelLevel(rank int) LevelsPanelLevel {
 		if b.arb.Unknown[c.Provider] {
 			continue // never picked by itself: it has no place here
 		}
+		c.Pace = roundedPace(c.Pace)
 		out.Candidates = append(out.Candidates, LevelsPanelCandidate{
 			LevelCandidate: c,
 			Effort:         b.catalogEffort(c.Tool, c.ModelID),
@@ -255,6 +258,7 @@ func (b *arbitrationBoard) panelAccounts(history []domain.QuotaWindow) []LevelsP
 				State:    state,
 				Weight:   acc.Weight,
 				Filling:  shownFilling(b.accounts[prov].FillingFor(scopes)),
+				Pace:     shownPace(b.accounts[prov].PaceFor(scopes)),
 				History:  fillingHistory(prov, scopes, measures[prov], b.now),
 			},
 			place: b.arb.PlaceOf(prov, scopes, b.accounts),
@@ -364,3 +368,5 @@ func longestWindow(windows []domain.QuotaWindow, scopes []string, now time.Time)
 }
 
 func round1(v float64) float64 { return math.Round(v*10) / 10 }
+
+func round2(v float64) float64 { return math.Round(v*100) / 100 }
