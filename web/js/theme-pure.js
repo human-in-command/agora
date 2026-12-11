@@ -39,7 +39,7 @@ export const STYLE_3D_LABELS = {
 };
 
 export const FLOOR_KEY = 'agora.sol';
-export const DEFAULT_FLOOR = 'radar';
+export const DEFAULT_FLOOR = 'aucun';
 export const FLOORS = ['radar', 'points', 'grille', 'aucun'];
 export const FLOOR_LABELS = {
   get radar() { return tp('theme.sol_radar'); },

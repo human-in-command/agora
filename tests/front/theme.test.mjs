@@ -238,7 +238,7 @@ cas('network-style.js : DA dynamique (g, i, j seulement) et pistes écartées é
     assert.equal(R.DA.unite, 'prisme');
     assert.equal(R.DA.gardeFut, true);
     assert.equal(R.vault(), 0);
-    assert.equal(R.DA.sol, 'radar');
+    assert.equal(R.DA.sol, 'aucun');
     globalThis.document.documentElement.dataset.sol = 'points';
     assert.equal(R.DA.sol, 'points');
     globalThis.document.documentElement.dataset.style3d = 'h';

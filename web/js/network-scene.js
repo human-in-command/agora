@@ -3459,7 +3459,7 @@ function initGraph() {
       h('span', { text: tp('net.lg_heat_cold') }),
       h('span', { class: 'lg-chaleur', 'aria-hidden': 'true' }),
       h('span', { text: tp('net.lg_heat_hot') })),
-    // only when a liaison is in the scene.
+    // only when something is shared in the scene.
     graph.legendEquipe = h('div', { class: 'lg-l', hidden: true },
       h('span', { text: tp('net.lg_team') })));
   graph.legendEl = $('#graph-wrap').appendChild(graph.legendEl);
@@ -3888,7 +3888,7 @@ function threadTag(el, t) {
  * Recenters the legend: the real thresholds of window.thresholds, and the dots of
  * repositories present in the period.
  */
-function updateCaption(sessions) {
+function updateCaption(sessions, ov = graph.dernierOv) {
   if (!graph.legendAct) return;
   if (sessions) graph.dernieresSessions = sessions;
   const thr = graph.thr || {};
@@ -3900,7 +3900,7 @@ function updateCaption(sessions) {
   graph.legendAct.textContent = fmt(Math.round(tierAge(LIVELINESS.actif, act, idle)));
   graph.legendPause.textContent = fmt(Math.round(tierAge(LIVELINESS.pause, act, idle)));
   updateCaptionRepos(sessions || []);
-  if (graph.legendEquipe) graph.legendEquipe.hidden = !(sessions || []).some((s) => (s.liaisons || []).length);
+  if (graph.legendEquipe) graph.legendEquipe.hidden = !hasActiveSharing(ov);
 }
 
 /**
@@ -4249,13 +4249,13 @@ function detailSig(s) {
 
 /**
  * The curve of tokens produced over the last hour, in 5 min slices: real data, where an
- * animation used to beat. Empty (a dash) while the session produced nothing.
+ * animation used to beat. Nothing while the session produced nothing.
  */
 function tokensCurve(seriesEntry, title = tp('net.curve_1h')) {
   const L = 64, H = 16;
   const t = curvePath(seriesEntry, L, H);
+  if (!t) return null;
   const el = h('span', { class: 'gl-curve', title: title });
-  if (!t) { el.textContent = '—'; return el; }
   el.innerHTML = `<svg width="${L}" height="${H}" viewBox="0 0 ${L} ${H}" aria-hidden="true">`
     + `<path d="${t.aire}" class="aire"/><path d="${t.ligne}" class="ligne"/>`
     + `<circle cx="${t.fin[0]}" cy="${t.fin[1]}" r="2" class="fin"/></svg>`;
@@ -4490,7 +4490,7 @@ export function updateGraph(rawOv) {
       poids: t.messages || 0 })),
     ...telling.map((x) => ({ id: humKey(x), humain: true })),
   ]) : null;
-  updateCaption(sessions);
+  updateCaption(sessions, ov);
 
   // Labels follow (one per entity, for hover): departed ones go. The text is realigned at
   // each refresh.
