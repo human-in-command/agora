@@ -42,13 +42,13 @@ cas('Épinglés en tête, quelle que soit la fraîcheur, la participation ou l�
   assert.deepEqual(resume(r), [['epingles', [2, 3, 4]], ['miens', [1]]]);
 });
 
-cas('Calmes : ouverts sans activité depuis plus de 24 h, participés ou non', () => {
+cas('Calmes : ouverts participés sans activité depuis plus de 24 h ; un fil entre agents reste Entre agents', () => {
   const r = P.classifyThreads([
     fil(1, { last_activity_at: ilYa(23.9) }),
     fil(2, { last_activity_at: ilYa(26) }),
     fil(3, { last_activity_at: ilYa(30), me_participant: false }),
   ], opts());
-  assert.deepEqual(resume(r), [['miens', [1]], ['calmes', [2, 3]]]);
+  assert.deepEqual(resume(r), [['miens', [1]], ['calmes', [2]], ['agents', [3]]]);
 });
 
 cas('Calmes : la borne est stricte (24 h pile reste actif)', () => {
@@ -67,12 +67,12 @@ cas('Calmes : un fil clos n’est pas « calme », il va sous Clos', () => {
   assert.deepEqual(resume(r), [['clos', [1, 2]]]);
 });
 
-cas('sections vides absentes ; ordre fixe épinglés, miens, agents, calmes, clos', () => {
+cas('sections vides absentes ; ordre fixe épinglés, miens, calmes, clos, agents (en bas)', () => {
   const r = P.classifyThreads([
     fil(5, { state: 'closed' }), fil(4, { last_activity_at: ilYa(48) }),
     fil(3, { me_participant: false }), fil(2), fil(1, { pinned: true }),
   ], opts());
-  assert.deepEqual(r.map((s) => s.cle), ['epingles', 'miens', 'agents', 'calmes', 'clos']);
+  assert.deepEqual(r.map((s) => s.cle), ['epingles', 'miens', 'calmes', 'clos', 'agents']);
   assert.deepEqual(P.classifyThreads([], opts()), []);
 });
 
@@ -80,8 +80,8 @@ cas('repliée par défaut : Entre agents et Calmes seulement', () => {
   const r = P.classifyThreads([fil(1, { pinned: true }), fil(2), fil(3, { me_participant: false }),
     fil(4, { last_activity_at: ilYa(48) }), fil(5, { state: 'closed' })], opts());
   assert.deepEqual(r.map((s) => [s.cle, s.replieParDefaut]),
-    [['epingles', false], ['miens', false], ['agents', true], ['calmes', true], ['clos', false]]);
-  assert.deepEqual(r.map((s) => s.titre), ['Épinglés', 'Mes fils', 'Entre agents', 'Sans activité depuis 24 h', 'Clos']);
+    [['epingles', false], ['miens', false], ['calmes', true], ['clos', false], ['agents', true]]);
+  assert.deepEqual(r.map((s) => s.titre), ['Épinglés', 'Mes fils', 'Sans activité depuis 24 h', 'Clos', 'Entre agents']);
 });
 
 cas('nonLus : le compte des fils qui ont du non lu, par section', () => {
@@ -137,9 +137,9 @@ cas('marques : En attente et De fond ont leur section, après Mes fils', () => {
     fil(5, { me_participant: false }), fil(6, { last_activity_at: ilYa(48) }), fil(7, { state: 'closed' }),
   ], opts());
   assert.deepEqual(resume(r), [['epingles', [4]], ['miens', [1]], ['attente', [2]], ['fond', [3]],
-    ['agents', [5]], ['calmes', [6]], ['clos', [7]]]);
+    ['calmes', [6]], ['clos', [7]], ['agents', [5]]]);
   assert.deepEqual(r.map((s) => s.titre),
-    ['Épinglés', 'Mes fils', 'En attente', 'De fond', 'Entre agents', 'Sans activité depuis 24 h', 'Clos']);
+    ['Épinglés', 'Mes fils', 'En attente', 'De fond', 'Sans activité depuis 24 h', 'Clos', 'Entre agents']);
 });
 
 cas('marques : En attente et De fond repliées par défaut', () => {
