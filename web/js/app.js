@@ -89,7 +89,9 @@
  *   /subscriptions   the tool accounts and their plans: gauges per window, the machines
  *                    that consume each one, "Manual only", attaching a local account
  *                    (subscriptions.js); the credits ribbon of the header leads there
- *   /machines        the machines, one card each: its tools, its projects, its
+ *   /machines[/tools[/<tool>]]
+ *                    /machines/tools/<tool> opens the sheet of a tool, /machines/tools
+ *                    compares them (tool-sheet.js). The machines: their tools, their projects, their
  *                    sessions; at the foot of the card its token, its identities,
  *                    "Revoke…", "Remove…", "Merge…" (admin.js draws them); the
  *                    installation at the top, and the codes waiting for the platform
@@ -181,7 +183,7 @@ import { startContextFilter, syncContextFilterView } from './context-filter.js';
 import { loadLogins } from './admin.js';
 import { loadAdminConsole, syncAdminChrome } from './admin-console.js';
 import { startTelemetrie, measureRenderedView } from './telemetry.js';
-import { loadMachineScreen } from './machines.js';
+import { askMachines, loadMachineScreen } from './machines.js';
 import { askProject, loadRepositories } from './repositories.js';
 import { loadSubscriptions } from './subscriptions.js';
 import { projectsTarget } from './repositories-pure.js';
@@ -803,6 +805,8 @@ function route(ready) {
   // /projects/12 opens the sheet of a project, /projects/sans-fiche/<machine>/<key> a
   // project a machine declares without one: said before the read that draws the screen.
   if (view === 'depots') askProject(projectsTarget(shares.slice(1)));
+  // /machines/tools/codex opens the sheet of a tool, /machines/tools compares them.
+  if (view === 'postes') askMachines(shares.slice(1), current === 'postes');
   const wasThreads = current === 'threads';
   setThreadId(view === 'threads' && /^\d+$/.test(sub || '') ? Number(sub) : null);
   // The page of a document carried both numbers: the origin thread (the "back" button) and

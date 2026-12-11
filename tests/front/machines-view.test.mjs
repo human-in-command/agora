@@ -174,11 +174,11 @@ test('filterVisible: from 8, and it does not vanish under the user\'s hands', ()
 });
 
 test('mergeViewState: what names a machine that left is dropped; null keeps all', () => {
-  const prev = { sel: 2, tool: 'codex', panel: { id: 2, kind: 'details' }, query: 'ag', shown: true };
+  const prev = { sel: 2, panel: { id: 2, kind: 'details' }, query: 'ag', shown: true };
   assert.deepEqual(V.mergeViewState(prev, [1, 2]), prev);
   assert.deepEqual(V.mergeViewState(prev, null), prev);
   assert.deepEqual(V.mergeViewState(prev, [1]), { ...prev, sel: null, panel: null });
-  const empty = { sel: null, tool: null, panel: null, query: '', shown: false };
+  const empty = { sel: null, panel: null, query: '', shown: false };
   for (const bad of [null, 42, { panel: { id: 1, kind: 'nope' } }]) assert.deepEqual(V.mergeViewState(bad, [1]), empty);
 });
 
