@@ -5,14 +5,15 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"io"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"agora/connector/internal/api"
 	"agora/connector/internal/version"
 )
 
@@ -99,15 +100,23 @@ func TestPick(t *testing.T) {
 	}
 }
 
+// inMemory answers the calls of a connector without a server.
+type inMemory func(*http.Request) (*http.Response, error)
+
+func (f inMemory) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
 func TestReadManifestToken(t *testing.T) {
 	var seen []string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	before := api.Transport
+	api.Transport = &http.Transport{}
+	defer func() { api.Transport = before }()
+	api.Transport.RegisterProtocol("memory", inMemory(func(r *http.Request) (*http.Response, error) {
 		seen = append(seen, strings.Join(r.Header.Values("X-Agora-Token"), ","))
-		_, _ = w.Write([]byte(`{"format": 1, "version": "9.9.9", "targets": {}}`))
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{},
+			Body: io.NopCloser(strings.NewReader(`{"format": 1, "version": "9.9.9", "targets": {}}`))}, nil
 	}))
-	defer srv.Close()
 	for _, token := range []string{"", "token"} {
-		if m, err := ReadManifest(srv.URL, token); err != nil || m.Version != "9.9.9" {
+		if m, err := ReadManifest("memory://agora", token); err != nil || m.Version != "9.9.9" {
 			t.Fatalf("token %q: %+v, %v", token, m, err)
 		}
 	}
