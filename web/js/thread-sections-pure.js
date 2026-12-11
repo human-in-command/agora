@@ -25,9 +25,10 @@ export const SECTIONS = [
   { cle: 'equipe', get titre() { return tp('sec.team_join'); }, replieParDefaut: false },
   { cle: 'attente', get titre() { return tp('sec.waiting'); }, replieParDefaut: true },
   { cle: 'fond', get titre() { return tp('sec.background'); }, replieParDefaut: true },
-  { cle: 'agents', get titre() { return tp('sec.agents'); }, replieParDefaut: true },
   { cle: 'calmes', get titre() { return tp('sec.quiet'); }, replieParDefaut: true },
   { cle: 'clos', get titre() { return tp('sec.closed'); }, replieParDefaut: false },
+  // Last of the list, calm or not: a quiet thread between agents stays here.
+  { cle: 'agents', get titre() { return tp('sec.agents'); }, replieParDefaut: true },
 ];
 
 // The thread list serves the mark as stored (kinds `epingle`, `attente`, `fond`, date
@@ -138,16 +139,19 @@ export function sinceDays(since, nowMs) {
 
 /**
  * The section of a thread: marked first, in the section of its mark (whatever its state or
- * freshness: never Quiet nor Between agents), then closed, quiet, own, team to join, between
- * agents.
+ * freshness: never Quiet nor Between agents), then closed, between agents (quiet or not), quiet, own,
+ * team to join.
  */
 function sectionOf(t, nowMs, takesPart) {
   const k = brandOf(t);
   if (k) return MARKS.find((m) => m.kind === k).section;
   if (t.state !== 'open') return 'clos';
+  const mine = takesPart(t);
+  const betweenAgents = !mine && t.scope !== 'team';
+  if (betweenAgents) return 'agents';
   if (isQuiet(t, nowMs)) return 'calmes';
-  if (takesPart(t)) return 'miens';
-  return t.scope === 'team' ? 'equipe' : 'agents';
+  if (mine) return 'miens';
+  return 'equipe';
 }
 
 /**
