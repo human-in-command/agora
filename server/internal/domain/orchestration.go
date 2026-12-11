@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"encoding/json"
 	"fmt"
 	"math"
 	"regexp"
@@ -1548,7 +1547,6 @@ func absInt(v int) int {
 // whether termination dispatches a host process kill or closes in Agora only.
 type SessionTerminationState struct {
 	DeliveryBlocked string
-	Capabilities    []byte
 	LastSeenAt      time.Time
 	EndedAt         *time.Time
 }
@@ -1584,40 +1582,11 @@ func CanTerminateSession(actor Actor, targetSessionID, targetMachineID int64, li
 	return false
 }
 
-// sessionDeclaredWakeup parses session capabilities JSON to determine whether
-// the host connector declared wakeup present (true), explicitly absent (false),
-// or undeclared (nil).
-func sessionDeclaredWakeup(rawCaps []byte) *bool {
-	if len(rawCaps) == 0 {
-		return nil
-	}
-	var root map[string]any
-	if json.Unmarshal(rawCaps, &root) != nil {
-		return nil
-	}
-	for _, key := range []string{"present", "presentes"} {
-		if m, ok := root[key].(map[string]any); ok {
-			if _, exists := m["agora/session.wakeup"]; exists {
-				v := true
-				return &v
-			}
-		}
-	}
-	for _, key := range []string{"missing", "absentes"} {
-		if m, ok := root[key].(map[string]any); ok {
-			if _, exists := m["agora/session.wakeup"]; exists {
-				v := false
-				return &v
-			}
-		}
-	}
-	return nil
-}
-
 // IsSessionProcessDead reports whether a session's underlying process is dead
 // or non-wakeable and should be closed in Agora only (agora_seul mode).
-// A delivery-blocked session is unreachable rather than dead. A session whose
-// connector declared wakeup present is never treated as dead.
+// A delivery-blocked session is unreachable rather than dead. A declared wake-up
+// does not count: the declaration stays in the database after the connector
+// stopped serving the session, while serving it keeps lastSeen recent.
 func IsSessionProcessDead(
 	st SessionTerminationState,
 	presenceLastSeen *time.Time,
@@ -1626,10 +1595,6 @@ func IsSessionProcessDead(
 	inactiveAfter time.Duration,
 ) bool {
 	if strings.TrimSpace(st.DeliveryBlocked) != "" {
-		return false
-	}
-	wakeup := sessionDeclaredWakeup(st.Capabilities)
-	if wakeup != nil && *wakeup {
 		return false
 	}
 	ps := strings.ToLower(strings.TrimSpace(pulseState))

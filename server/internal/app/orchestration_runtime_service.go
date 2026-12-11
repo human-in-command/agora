@@ -3874,7 +3874,9 @@ func (s *OrchestrationService) TerminateLaunchAction(ctx context.Context, actor 
 	return created, nil, nil
 }
 
-// SetSessionEffort updates a session's reasoning effort and dispatches an effort action to its connector.
+// SetSessionEffort dispatches an effort action to the session's connector. The
+// session keeps its effort until the connector confirms the change
+// (ReportActionResult).
 func (s *OrchestrationService) SetSessionEffort(ctx context.Context, actor domain.Actor, sessionID int64, reasoning string) (domain.Action, error) {
 	if !actor.IsAuthenticated() || actor.Kind == domain.ActorGateway {
 		return domain.Action{}, domain.Forbidden(
@@ -3953,9 +3955,6 @@ func (s *OrchestrationService) SetSessionEffort(ctx context.Context, actor domai
 
 	var created domain.Action
 	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
-		if err := s.sessions.UpdateSessionReasoning(txCtx, sess.ID, level, now); err != nil {
-			return err
-		}
 		sid := sess.ID
 		var txErr error
 		created, txErr = s.repo.CreateAction(txCtx, domain.Action{

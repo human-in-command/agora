@@ -1472,6 +1472,18 @@ func (s *OrchestrationService) ReportActionResult(ctx context.Context, actor dom
 		if txErr != nil {
 			return txErr
 		}
+		// The machine confirmed the new effort: only now is it the session's.
+		if updated.Type == domain.ActionTypeSessionEffortSet && updated.State == domain.ActionStateDone &&
+			updated.TargetSessionID != nil && s.sessions != nil {
+			var p struct {
+				Reasoning string `json:"reasoning"`
+			}
+			if json.Unmarshal(updated.Parameters, &p) == nil && p.Reasoning != "" {
+				if txErr = s.sessions.UpdateSessionReasoning(txCtx, *updated.TargetSessionID, p.Reasoning, now); txErr != nil {
+					return txErr
+				}
+			}
+		}
 		// Echo spawn failures/rejections into the target and origin threads on
 		// the first transition into a terminal failure state so callers and
 		// humans see the failure live in context.
