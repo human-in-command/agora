@@ -1,8 +1,8 @@
 /*
  * Agora v2 — the user's interface, machines.js:
  * the "Machines" screen, as one board (GH #3): a column per machine, and in rows what the
- * user decides. At the top, under the name of each machine (its state, "···"), what awaits a
- * decision; then the rights of the machine (launch on the others, accept new projects), its
+ * user decides. At the top, each machine: its sphere (a dot per session, machine-sphere.js),
+ * its name, its state, "···"; below, what awaits a decision; then the rights of the machine (launch on the others, accept new projects), its
  * tools (a click on the name unfolds what the tool can do) and its projects, under their
  * filter. On a phone, one machine at a time: a rail of the machines, and the sheet of the
  * one in the middle. What is rare stands behind "···": its sessions (the Sessions screen),
@@ -29,6 +29,7 @@ import { connectButton, connecting, connectPanel, reconnectButton, reconnectPane
 import { canReconnect } from './machine-connect-pure.js';
 import { connectableTools } from './outils.js';
 import { toolIcon } from './tool-icons.js';
+import { machineSphere } from './machine-sphere.js';
 import { doOpenMenu } from './session-actions.js';
 import { localizeServerText, tn, tp } from './i18n-pure.js';
 import { contextLabels, contextMode, contextTagLabel } from './context-filter-pure.js';
@@ -683,11 +684,24 @@ function placeFocusAfterAction(el) {
 // -- a machine: its head, its menu, its panels
 // ---------------------------------------------------------------------------------
 
+const working = (s) => sessionState(s) === 'occupee';
+
+/** The sphere of a machine: one dot per open session, lit while its agent works. */
+const sphere = (c) => machineSphere(c.id, c.health, c.host ? c.host.sessions : [], working);
+
+/** The sphere at the head of a column; a click opens the machine's sessions. */
+function sphereHead(c) {
+  const n = c.host ? c.host.sessions.length : 0;
+  if (!n) return h('div', { class: 'mb-sphere' }, sphere(c));
+  const label = `${c.name} · ${tn('machines.menu_sessions', n)}`;
+  return h('div', { class: 'mb-sphere' }, h('a', { href: machineSessionsPath(c.name), 'aria-label': label, title: tn('machines.menu_sessions', n) }, sphere(c)));
+}
+
 /** The state of a machine in a few words. */
 function machineState(c) {
   if (c.health === 'cut') return h('span', { class: 'mb-state cut', title: tp('machines.access_cut_tip'), text: tp('machines.access_cut') });
   if (c.health === 'live') {
-    const n = c.host.sessions.filter((s) => sessionState(s) === 'occupee').length;
+    const n = c.host.sessions.filter(working).length;
     return h('span', { class: 'mb-state', text: n ? tn('machines.working', n) : tp('machines.resting') });
   }
   if (c.health === 'away') {
@@ -863,7 +877,8 @@ function boardView(columns, m) {
     columns.some((c) => trustOf(c.host)) ? boardRow(tp('machines.right_trust'), columns, trustCell, 'mb-right') : null].filter(Boolean);
   return h('div', { class: 'mb-scroll' }, h('div', { class: `mb-board n${Math.min(columns.length, 5)}`, style: `--n:${columns.length}` },
     h('div', { class: 'mb-bands', 'aria-hidden': 'true' }, h('i'), columns.map((c) => h('b', { class: c.health }))),
-    h('div', { class: 'mb-row mb-heads' }, pageTitle(), columns.map((c, i) => h('div', { class: `mb-head ${c.health}` },
+    h('div', { class: 'mb-row mb-spheres' }, pageTitle(), columns.map(sphereHead)),
+    h('div', { class: 'mb-row mb-heads' }, h('div'), columns.map((c, i) => h('div', { class: `mb-head ${c.health}` },
       h('div', { class: 'mb-owner', text: c.owner && c.owner !== (columns[i - 1] || {}).owner ? tp('machines.owned_by', { owner: c.owner }) : '' }),
       h('span', { class: 'mb-machine', text: c.name }), machineState(c),
       c.health === 'cut' && c.host ? reconnectButton(c.host, CONNECT_VIEW) : null, machineMenu(c, m)))),
@@ -916,7 +931,7 @@ function phoneView(columns, m) {
     const on = c === chosen;
     return h('div', { class: `mb-pick ${c.health}${on ? ' on' : ''}`, dataset: { id: String(c.id) } },
       h('button', { class: 'mb-pick-b', type: 'button', 'aria-pressed': String(on), dataset: { key: `pick|${c.id}` }, onclick: () => show({ sel: c.id }) },
-        h('span', { class: 'mb-machine' }, c.name, n ? h('i', { class: 'mb-bead', title: tn('machines.to_decide', n), text: String(n) }) : null), machineState(c),
+        sphere(c), h('span', { class: 'mb-machine' }, c.name, n ? h('i', { class: 'mb-bead', title: tn('machines.to_decide', n), text: String(n) }) : null), machineState(c),
         c.owner ? h('span', { class: 'mb-owner', text: tp('machines.owned_by', { owner: c.owner }) }) : null),
       on ? machineMenu(c, m) : null);
   }));

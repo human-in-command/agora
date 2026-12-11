@@ -35,7 +35,7 @@ const MODULES = ['app.js', 'core.js', 'core-pure.js', 'startup-pure.js', 'for-yo
   'session-actions.js', 'session-actions-pure.js', 'sessions.js', 'usage.js', 'usage-pure.js', 'charts.js', 'filter-bar.js', 'filter-bar-pure.js', 'quota-forecast-pure.js', 'api-prices.js', 'plans.js', 'levels-panel.js', 'levels-panel-pure.js', 'subscription-models-pure.js',
   'plan-metering.js', 'people.js', 'people-pure.js', 'human-presence-pure.js', 'layouts.js', 'layout-pure.js',
   'one-to-one-thread-pure.js', 'share-pure.js', 'agent-name-pure.js', 'download-pure.js', 'thread-sections-pure.js', 'goal-pure.js',
-  'change-pure.js', 'sessions-pure.js', 'handoff-pure.js', 'auto-handoff.js', 'auto-handoff-pure.js', 'machines-pure.js', 'machines-view-pure.js', 'machines-board-pure.js', 'tool-icons.js', 'machine-connect.js', 'machine-connect-pure.js', 'attachments.js', 'attachments-pure.js', 'wakeups-pure.js',
+  'change-pure.js', 'sessions-pure.js', 'handoff-pure.js', 'auto-handoff.js', 'auto-handoff-pure.js', 'machines-pure.js', 'machines-view-pure.js', 'machines-board-pure.js', 'machine-sphere.js', 'machine-sphere-pure.js', 'tool-icons.js', 'machine-connect.js', 'machine-connect-pure.js', 'attachments.js', 'attachments-pure.js', 'wakeups-pure.js',
   'reconnect-pure.js', 'neighborhood-pure.js', 'logins-pure.js', 'passkeys-pure.js', 'for-you-pure.js',
   'secret.js', 'secret-pure.js', 'paths-pure.js', 'refs-pure.js', 'tints-pure.js', 'model-pure.js',
   'shortcuts-pure.js', 'first-day-pure.js', 'presets-ui.js', 'markdown-pure.js', 'network-pure.js', 'network-filter.js', 'network-filter-pure.js', 'network-g5-pure.js', 'network-icons.js', 'network-column.js', 'network-waves.js', 'network-waves-pure.js', 'network-style.js', 'outils.js', 'wakeups-ui.js',
