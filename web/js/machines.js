@@ -42,8 +42,8 @@ import { missedTick } from './core-pure.js';
 import { capPending, filterItems, filterVisible, focusAfter, isMine, launchesElsewhere, machineHealth,
   mergeViewState, pendingActions, pendingFor, restorable, sameSkip, sameSnapshot, snapshotOf,
   typingSkip } from './machines-view-pure.js';
-import { anyLaunchRight, boardColumns, folderName, ignoredRepos, knowHow, pendingRows, projectRows, toolRows,
-  trustOf, withoutPending } from './machines-board-pure.js';
+import { anyLaunchRight, boardColumns, folderName, ignoredRepos, knowHow, pendingRows, projectRows, projectSessions,
+  toolRows, toolSessions, trustOf, withoutPending } from './machines-board-pure.js';
 
 // -- machines (the directory)
 // ------------------------------------------------------------
@@ -383,6 +383,7 @@ const PHONE = globalThis.matchMedia ? globalThis.matchMedia('(max-width: 760px)'
 let view = readView();
 let focusedKey = null;      // the key that had the focus before the rebuild under way
 let pendingDrawn = [];      // the decisions last drawn (where the focus goes after an action)
+let asking = null;          // the key of the disc whose unticking awaits a confirmation
 let focusTarget = null;     // the key to focus once the view is reread ('title': the screen's)
 let pendingMore = false;    // "See the N others" unfolded
 const examined = new Set(); // the enrollment codes unfolded in place
@@ -398,6 +399,12 @@ const safeId = (s) => String(s).replace(/[^A-Za-z0-9_-]/g, '_');
 /** Draws the screen again as last read. */
 function redraw() {
   if (lastLoaded) renderMachineScreen($('#view-postes'), lastLoaded, true);
+}
+
+/** Puts the focus on the control of that key. */
+function focusOn(key) {
+  const el = $(`#view-postes [data-key="${CSS.escape(key)}"]`);
+  if (el) el.focus();
 }
 
 /** Changes what is unfolded, then draws it. */
@@ -442,14 +449,52 @@ function stillDisc(state, title) {
 
 /**
  * A disc to click: filled (`on`) or a ring. `what`: what it is about ("Codex on laptop");
- * `call(on)`: what the click saves.
+ * `call(on)`: what the click saves. `cost`: what unticking it does to the sessions open
+ * there; it is then asked, under the row.
  */
-function disc(state, what, key, msg, call, { title = null, gone = false } = {}) {
+function disc(state, what, key, msg, call, { title = null, gone = false, cost = null } = {}) {
   const on = state === 'on';
   const b = h('button', { class: `mb-disc ${state}${gone ? ' gone' : ''}`, type: 'button', 'aria-pressed': String(on),
     'aria-label': what, title: title || `${what} · ${tp(SAID[state])}`, dataset: { key } }, on ? icon('check') : null);
-  b.addEventListener('click', () => save(b, msg, () => call(!on)));
+  if (!on || !cost) {
+    b.addEventListener('click', () => save(b, msg, () => call(!on)));
+    return b;
+  }
+  const ask = () => unuseQuestion(what, cost, msg, b, () => call(false));
+  b.addEventListener('click', () => { asking = key; redraw(); focusOn('ask|no'); });
+  if (asking === key) ask();
   return b;
+}
+
+/** Under a row: what unticking does to the sessions open there, then "Untick" or "Cancel". */
+function unuseQuestion(what, cost, msg, b, call) {
+  const back = () => { asking = null; redraw(); focusOn(b.dataset.key); };
+  const no = h('button', { class: 'btn small', type: 'button', text: tp('common.cancel'), dataset: { key: 'ask|no' }, onclick: back });
+  const yes = h('button', { class: 'btn small danger', type: 'button', text: tp('machines.unuse_do'), dataset: { key: 'ask|yes' } });
+  yes.addEventListener('click', () => {
+    asking = null;
+    action([yes, no, b], msg, async () => { await call(); focusTarget = b.dataset.key; });
+  });
+  const box = h('div', { class: 'mb-sure', role: 'group', 'aria-label': tp('machines.unuse_ask', { quoi: what }) },
+    h('p', null, h('b', { text: tp('machines.unuse_ask', { quoi: what }) }), ' ', cost), yes, no);
+  box.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { ev.stopPropagation(); back(); } });
+  msg.replaceChildren(box);
+}
+
+/** What unticking a tool on a machine does to its open sessions; null without one. */
+function toolCost(c, tool) {
+  const n = toolSessions(c.host, tool);
+  return n ? tn('machines.unuse_tool', n) : null;
+}
+
+/** The same for a project. */
+function projectCost(c, name) {
+  const { n, stopped, launched } = projectSessions(c.host, name);
+  if (!n) return null;
+  return [!stopped ? tn('machines.unuse_goes_on', n)
+    : stopped === n ? tn('machines.unuse_stops', n) : tn('machines.unuse_some', stopped, { total: n }),
+  launched.length ? tp('machines.unuse_launch_except', { outils: launched.map(toolName).join(', ') })
+    : tp('machines.unuse_launch')].join(' ');
 }
 
 /** A switch; inert without `call`. */
@@ -499,7 +544,7 @@ function toolCell(c, row, msg) {
   const state = cell.state === 'new' ? 'off' : cell.state;
   if (cell.fixed || !changeable(c)) return stillDisc(state, `${what} · ${tp(SAID[state])}`);
   return disc(state, what, `tool|${c.id}|${row.tool}`, msg, (on) => api('POST', CHOICES,
-    { machine_id: c.id, kind: 'tool', key: row.tool, state: on ? 'confirmed' : 'excluded' }));
+    { machine_id: c.id, kind: 'tool', key: row.tool, state: on ? 'confirmed' : 'excluded' }), { cost: toolCost(c, row.tool) });
 }
 
 /** A project on a machine; several folders of one name there: the disc leads to the project. */
@@ -517,7 +562,8 @@ function projectCell(c, row, msg, claimed) {
       title: [what, ...cell.repos.map((x) => x.path)].join('\n') }, state === 'on' ? icon('check') : null);
   }
   return disc(state, what, `repo|${c.id}|${d.key}`, msg, (on) => api('POST', CHOICES,
-    { machine_id: c.id, kind: 'repository', key: d.key, state: on ? 'confirmed' : 'excluded' }), { title, gone: !!d.missing });
+    { machine_id: c.id, kind: 'repository', key: d.key, state: on ? 'confirmed' : 'excluded' }),
+  { title, gone: !!d.missing, cost: projectCost(c, d.name || d.key) });
 }
 
 /** Where a project of a machine is on the Projects screen: its sheet, or its entry without. */

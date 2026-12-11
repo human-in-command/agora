@@ -194,6 +194,34 @@ const strongest = (l) => (l.includes('yes') ? 'yes' : l.includes('no') ? 'no' : 
 /** The tool of a session: what it declared, else the type of its agent. */
 export const sessionTool = (s) => (s.declaration && s.declaration.tool) || s.agent_type;
 
+// -- what unticking takes away
+// ---------------------------------------------------------------------------------
+
+// The connector reads the approval of a project again at each turn of these tools: unticked,
+// their open sessions stop answering.
+const APPROVED_EACH_TURN = new Set(['cursor-agent', 'gemini', 'grok', 'opencode', 'vibe']);
+// Their launch does not read it.
+const LAUNCHED_ANYWAY = new Set(['codex', 'zcode']);
+// The name of a project as the server compares it ("my-app" is "my_app").
+const sameName = (name) => String(name || '').trim().toLowerCase().replaceAll('-', '_');
+
+/** The open sessions that unticking a tool on a machine cuts off: how many. */
+export function toolSessions(p, tool) {
+  return ((p && p.sessions) || []).filter((s) => sessionTool(s) === tool).length;
+}
+
+/**
+ * The open sessions that unticking a project on a machine touches: `{n, stopped, launched}`.
+ * `stopped`: how many stop answering until it is ticked again; `launched`: the tools among
+ * them that Agora still launches there.
+ */
+export function projectSessions(p, name) {
+  const key = sameName(name);
+  const tools = ((p && p.sessions) || []).filter((s) => sameName(s.repo) === key).map(sessionTool);
+  return { n: tools.length, stopped: tools.filter((t) => APPROVED_EACH_TURN.has(t)).length,
+    launched: [...new Set(tools.filter((t) => LAUNCHED_ANYWAY.has(t)))].sort(byText) };
+}
+
 /**
  * What a tool can do, all machines together: one `{id, answer, except}` per phrase of
  * KNOW_HOW, the yes first, then the no, then what was not seen yet. A machine answers by its

@@ -111,3 +111,15 @@ test('every phrase of the know-how has its words, and the new modules are in the
   const sw = readFileSync(STATIC + 'pwa/sw.js', 'utf8');
   for (const m of ['machines-board-pure.js', 'tool-icons.js']) assert.ok(sw.includes(`'${m}'`), m);
 });
+
+test('toolSessions, projectSessions: what unticking does to the open sessions', () => {
+  const p = host(1, 'tower', { sessions: [
+    { agent_type: 'claude-code', repo: 'my-app' }, { agent_type: 'cursor-agent', repo: 'my-app' }, { agent_type: 'zcode', repo: 'my_app' },
+    { agent_type: 'claude-code', repo: 'other' }, { agent_type: 'claude-code', repo: null }] });
+  assert.equal(B.toolSessions(p, 'claude-code'), 3);
+  assert.equal(B.toolSessions(p, 'codex'), 0);
+  assert.deepEqual(B.projectSessions(p, 'My_App'), { n: 3, stopped: 1, launched: ['zcode'] });
+  assert.deepEqual(B.projectSessions(p, 'other'), { n: 1, stopped: 0, launched: [] });
+  assert.deepEqual(B.projectSessions(p, 'absent'), { n: 0, stopped: 0, launched: [] });
+  assert.deepEqual([B.toolSessions(null, 'codex'), B.projectSessions(null, 'a').n], [0, 0]);
+});
