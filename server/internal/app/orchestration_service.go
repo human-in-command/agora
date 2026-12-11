@@ -444,7 +444,7 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		return LaunchSessionResult{}, domain.Forbidden(
 			apiv3.CodeAccessDenied,
 			"External gateways cannot launch sessions.",
-			"Authenticate as an agent session, machine, or human operator.",
+			"Authenticate as an agent session or human operator.",
 		)
 	}
 
@@ -466,6 +466,10 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 	machineName := strings.TrimSpace(in.Machine)
 	if machineName == "" {
 		machineName = actor.MachineName
+	}
+	// Before anything is read about the target machine, or posted anywhere.
+	if ref := domain.CheckLaunchScope(actor, machineName); ref != nil {
+		return LaunchSessionResult{}, ref
 	}
 	rawTool := strings.TrimSpace(in.Tool)
 	normalizedTool := domain.NormalizeToolAlias(rawTool)
@@ -2470,7 +2474,7 @@ func (s *OrchestrationService) TerminateSession(ctx context.Context, actor domai
 	}
 
 	// Enforce termination authorization (kinds_end / not_launcher):
-	// operators and owning machines are allowed; agent sessions may only
+	// operators and the session's machine are allowed; agent sessions may only
 	// terminate themselves (or their lineage) or sessions they spawned.
 	var lineage []int64
 	if actor.Kind == domain.ActorSession && actor.SessionID > 0 {
@@ -2484,7 +2488,7 @@ func (s *OrchestrationService) TerminateSession(ctx context.Context, actor domai
 	if spawnActPtr != nil {
 		launchRequesterSessionID = spawnActPtr.RequesterSessionID
 	}
-	if !domain.CanTerminateSession(actor, sess.ID, lineage, launchRequesterSessionID) {
+	if !domain.CanTerminateSession(actor, sess.ID, sess.MachineID, lineage, launchRequesterSessionID) {
 		return domain.Action{}, domain.Forbidden(
 			domain.CodeNotLauncher,
 			fmt.Sprintf("Session %d can only be terminated by its owner/operator, by the session that spawned it, or by itself.", sess.ID),

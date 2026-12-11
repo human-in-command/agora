@@ -776,6 +776,9 @@ func (s *OrchestrationService) RequestHandoff(ctx context.Context, actor domain.
 			"Target a session within your own workspace.",
 		)
 	}
+	if ref := domain.CheckHandoffScope(actor, sess.MachineID); ref != nil {
+		return domain.Handoff{}, ref
+	}
 	if sess.EndedAt != nil {
 		return domain.Handoff{}, domain.Conflict(
 			apiv3.CodeSessionEnded,
@@ -1107,6 +1110,10 @@ func (s *OrchestrationService) DepositHandoffNote(ctx context.Context, actor dom
 			"Session belongs to another owner.",
 			"Target a session within your own workspace.",
 		)
+	}
+
+	if ref := domain.CheckSessionScope(actor, sess.MachineID); ref != nil {
+		return domain.Handoff{}, domain.Action{}, ref
 	}
 
 	handoff, err := s.repo.GetActiveHandoffBySession(ctx, sessionID)

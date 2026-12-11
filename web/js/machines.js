@@ -43,7 +43,7 @@ import { placeRepositories, projectPath, sheetlessPath } from './repositories-pu
 import { missedTick } from './core-pure.js';
 import { repoBase } from './tints-pure.js';
 import { capPending, defaultExpanded, defaultTab, filterItems, filterVisible, focusAfter,
-  isMine, legendHead, machineCounters, machineHealth, mergeViewState, pendingActions,
+  isMine, launchesElsewhere, legendHead, machineCounters, machineHealth, mergeViewState, pendingActions,
   pendingCounts, pendingFor, repoSections, repoWaits, restorable, sameSkip, sameSnapshot, sessionGroups, snapshotOf,
   typingSkip } from './machines-view-pure.js';
 
@@ -784,7 +784,21 @@ function connectorFacts(p) {
   return facts.length ? h('div', { class: 'mc-facts', text: facts.join(' · ') }) : null;
 }
 
-/** The Settings tab: roots and trust, technical capabilities, team, administration. */
+/** The box "its agents may launch on my other machines"; null when there is no other. */
+function launchScope(p) {
+  const on = launchesElsewhere(p, lastLoaded && lastLoaded.data.machines);
+  if (on === null) return null;
+  const msg = h('div', { class: 'inv-msg', role: 'status' });
+  const input = h('input', { type: 'checkbox', checked: on });
+  input.addEventListener('change', () => action([input], msg, async () => {
+    try {
+      await api('PUT', `/api/v3/ui/machines/${p.id}/launches-elsewhere`, { launches_elsewhere: input.checked });
+    } catch (e) { input.checked = !input.checked; throw e; }
+  }));
+  return [h('label', { class: 'dp-option' }, input, h('span', { text: tp('machines.launches_elsewhere') })), msg];
+}
+
+/** The Settings tab: roots and trust, launches, technical capabilities, team, administration. */
 function settingsTab(p, libs, deprecated, availabilities, token, tokens) {
   const roots = (p.inventory && p.inventory.roots) || [];
   const know = sessionsCapabilities(p.machine, p.sessions, libs, deprecated);
@@ -794,6 +808,7 @@ function settingsTab(p, libs, deprecated, availabilities, token, tokens) {
   return [
     tabSection(tp('machines.roots_trust'), roots.length ? groupInv(null, rootBlocks(p, roots))
       : h('div', { class: 'faint mc-empty', text: tp('machines.no_root') })),
+    tabSection(tp('machines.launches'), launchScope(p)),
     tabSection(tp('machines.tech_caps'), [connectorFacts(p), machineFlow(p, libs), know ? groupInv(tp('machines.skills'), know) : null]),
     tabSection(tp('machines.team'), lentSummary),
     // Its token, its identities, "Merge…", "Remove…": for the one who administers it.

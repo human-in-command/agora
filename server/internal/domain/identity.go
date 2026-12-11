@@ -43,6 +43,8 @@ type Actor struct {
 	MachineID          int64
 	MachineName        string
 	MachineIsInterface bool
+	// LaunchesElsewhere: the machine's agents may launch on their owner's other machines.
+	LaunchesElsewhere bool
 
 	SessionID   int64
 	SessionCode string
@@ -124,17 +126,20 @@ type UISession struct {
 
 // Machine represents an enrolled host or application connecting to Agora.
 type Machine struct {
-	ID            int64
-	OwnerUserID   int64
-	Name          string
-	Kind          string
-	IsOperator    bool // a legacy administration entry or an interface entry: never enrollable
-	IsInterface   bool
-	System        []byte
-	Capabilities  []byte
-	CreatedAt     time.Time
-	RetiredAt     *time.Time
-	ActiveSession int
+	ID          int64
+	OwnerUserID int64
+	Name        string
+	Kind        string
+	IsOperator  bool // a legacy administration entry or an interface entry: never enrollable
+	IsInterface bool
+	// LaunchesElsewhere: its agents may launch on their owner's other machines. Only the
+	// owner sets it, in the interface.
+	LaunchesElsewhere bool
+	System            []byte
+	Capabilities      []byte
+	CreatedAt         time.Time
+	RetiredAt         *time.Time
+	ActiveSession     int
 }
 
 // Enrollment represents a pending or resolved machine device-flow enrollment.

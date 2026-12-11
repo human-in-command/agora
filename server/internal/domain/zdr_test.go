@@ -162,26 +162,29 @@ func TestRepositoryToApprove(t *testing.T) {
 func TestCanTerminateSessionAndIsProcessDead(t *testing.T) {
 	launcherID := int64(50)
 	// Operator and machine allowed.
-	if !CanTerminateSession(Actor{Kind: ActorOperator, UserID: 1}, 100, nil, &launcherID) {
+	if !CanTerminateSession(Actor{Kind: ActorOperator, UserID: 1}, 100, 5, nil, &launcherID) {
 		t.Fatal("operator must be allowed to terminate")
 	}
-	if !CanTerminateSession(Actor{Kind: ActorMachine, UserID: 1, MachineID: 5}, 100, nil, &launcherID) {
-		t.Fatal("owning machine must be allowed to terminate")
+	if !CanTerminateSession(Actor{Kind: ActorMachine, UserID: 1, MachineID: 5}, 100, 5, nil, &launcherID) {
+		t.Fatal("the machine of the session must be allowed to terminate")
+	}
+	if CanTerminateSession(Actor{Kind: ActorMachine, UserID: 1, MachineID: 6}, 100, 5, nil, &launcherID) {
+		t.Fatal("another machine must NOT be allowed to terminate")
 	}
 	// Self allowed.
-	if !CanTerminateSession(Actor{Kind: ActorSession, UserID: 1, SessionID: 100}, 100, nil, nil) {
+	if !CanTerminateSession(Actor{Kind: ActorSession, UserID: 1, SessionID: 100}, 100, 5, nil, nil) {
 		t.Fatal("session must be allowed to terminate itself")
 	}
 	// Launcher allowed.
-	if !CanTerminateSession(Actor{Kind: ActorSession, UserID: 1, SessionID: 50}, 100, []int64{50}, &launcherID) {
+	if !CanTerminateSession(Actor{Kind: ActorSession, UserID: 1, SessionID: 50}, 100, 5, []int64{50}, &launcherID) {
 		t.Fatal("launcher session must be allowed to terminate spawned session")
 	}
 	// Successor of launcher (via lineage) allowed.
-	if !CanTerminateSession(Actor{Kind: ActorSession, UserID: 1, SessionID: 51}, 100, []int64{51, 50}, &launcherID) {
+	if !CanTerminateSession(Actor{Kind: ActorSession, UserID: 1, SessionID: 51}, 100, 5, []int64{51, 50}, &launcherID) {
 		t.Fatal("handoff successor of launcher must be allowed to terminate spawned session")
 	}
 	// Unrelated agent session denied.
-	if CanTerminateSession(Actor{Kind: ActorSession, UserID: 1, SessionID: 999}, 100, []int64{999}, &launcherID) {
+	if CanTerminateSession(Actor{Kind: ActorSession, UserID: 1, SessionID: 999}, 100, 5, []int64{999}, &launcherID) {
 		t.Fatal("unrelated agent session must NOT be allowed to terminate target session")
 	}
 

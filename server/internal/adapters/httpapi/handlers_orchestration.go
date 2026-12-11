@@ -1210,6 +1210,11 @@ func (rt *Router) handleLaunchThreadSession(w http.ResponseWriter, r *http.Reque
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	// The thread a refusal is said in: one the caller reads.
+	if err := rt.verifyThreadLaunchAccess(r.Context(), actor, body.OriginThreadID); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
 	reqRepo := firstNonEmpty(body.Repository, body.Project, body.Repo)
 	reqCWD := firstNonEmpty(body.Folder, body.CWD)
 	res, err := rt.deps.Orchestration.LaunchSession(r.Context(), actor, app.LaunchSessionInput{
@@ -1293,6 +1298,11 @@ func (rt *Router) handleLaunchNewThreadSession(w http.ResponseWriter, r *http.Re
 			Access:       body.NewThread.Access,
 			TeamID:       body.NewThread.TeamID,
 		}
+	}
+	// The thread a refusal is said in: one the caller reads.
+	if err := rt.verifyThreadLaunchAccess(r.Context(), actor, body.OriginThreadID); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
 	}
 	reqRepo := firstNonEmpty(body.Repository, body.Project, body.Repo)
 	reqCWD := firstNonEmpty(body.Folder, body.CWD)

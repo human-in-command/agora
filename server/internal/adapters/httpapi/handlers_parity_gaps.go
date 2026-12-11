@@ -176,8 +176,6 @@ func (rt *Router) handleSetMessageHidden(w http.ResponseWriter, r *http.Request,
 		allowed = isThreadOwner || isMsgAuthor || isTeamAdmin
 	case domain.ActorSession:
 		allowed = actor.AgentID > 0 && *authorAgent == actor.AgentID
-	case domain.ActorMachine:
-		allowed = actor.UserID > 0 && authorUserID != nil && *authorUserID == actor.UserID
 	}
 	if !allowed {
 		WriteError(w, r, rt.deps.Logger, domain.Forbidden(
@@ -1776,8 +1774,12 @@ func (rt *Router) handleEnrollInstallation(w http.ResponseWriter, r *http.Reques
 		`, ownerUserID, machineName).Scan(&machineID, &retiredAt, &isOperator)
 		if errors.Is(err, pgx.ErrNoRows) {
 			err = tx.QueryRow(r.Context(), `
-				INSERT INTO machines (owner_user_id, name, kind, created_at)
-				VALUES ($1, $2, 'machine', $3)
+				INSERT INTO machines (owner_user_id, name, kind, created_at, launches_elsewhere)
+				VALUES ($1, $2, 'machine', $3, NOT EXISTS (
+					SELECT 1 FROM machines
+					WHERE owner_user_id = $1 AND kind = 'machine'
+					  AND NOT is_operator AND NOT is_interface AND retired_at IS NULL
+				))
 				RETURNING id
 			`, ownerUserID, machineName, now).Scan(&machineID)
 			if err != nil {

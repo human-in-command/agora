@@ -1554,12 +1554,16 @@ type SessionTerminationState struct {
 }
 
 // CanTerminateSession reports whether actor is authorized to terminate
-// targetSessionID (ownership is verified separately). Operators and owning
-// machines are allowed; agent sessions may only terminate themselves (or a
-// session in their handoff lineage) or sessions spawned by their lineage.
-func CanTerminateSession(actor Actor, targetSessionID int64, lineage []int64, launchRequesterSessionID *int64) bool {
-	if actor.Kind == ActorOperator || actor.Kind == ActorMachine || actor.CanAdmin() {
+// targetSessionID, which runs on targetMachineID (ownership is verified
+// separately). Operators are allowed, and a machine on its own sessions; agent
+// sessions may only terminate themselves (or a session in their handoff
+// lineage) or sessions spawned by their lineage.
+func CanTerminateSession(actor Actor, targetSessionID, targetMachineID int64, lineage []int64, launchRequesterSessionID *int64) bool {
+	if actor.Kind == ActorOperator {
 		return true
+	}
+	if actor.Kind == ActorMachine {
+		return CheckSessionScope(actor, targetMachineID) == nil
 	}
 	if actor.Kind != ActorSession || actor.SessionID <= 0 {
 		return false

@@ -66,6 +66,7 @@ func (rt *Router) registerUIActionRoutes() {
 	rt.mux.HandleFunc("POST /api/v3/admin/machines/{id}/withdraw", rt.handleAdminWithdrawMachine)
 	rt.mux.HandleFunc("POST /api/v3/ui/machines/choices", rt.handleUISetMachineChoice)
 	rt.mux.HandleFunc("POST /api/v3/ui/machines/projects/dismiss", rt.handleUIDismissMachineProject)
+	rt.mux.HandleFunc("PUT /api/v3/ui/machines/{id}/launches-elsewhere", rt.handleUISetMachineLaunchesElsewhere)
 	rt.mux.HandleFunc("POST /api/v3/ui/tool-accounts/{account_id}/attach", rt.handleUIAttachToolAccount)
 	rt.mux.HandleFunc("POST /api/v3/ui/tool-accounts/{account_id}/detach", rt.handleUIDetachToolAccount)
 	rt.mux.HandleFunc("POST /api/v3/ui/tool-accounts/{account_id}/manual-only", rt.handleUISetToolAccountManualOnly)

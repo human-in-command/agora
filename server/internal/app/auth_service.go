@@ -314,6 +314,7 @@ func (s *AuthService) ResolveActor(ctx context.Context, creds AuthCredentials) (
 			MachineID:          machine.ID,
 			MachineName:        machine.Name,
 			MachineIsInterface: machine.IsInterface,
+			LaunchesElsewhere:  machine.LaunchesElsewhere,
 		}
 
 		if creds.SessionRef != "" {

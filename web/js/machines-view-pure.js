@@ -262,6 +262,16 @@ export function machineHealth(p) {
 }
 
 /**
+ * Whether the agents of machine `p` may launch sessions on its owner's other machines, as
+ * a box to check: true or false; null when there is nothing to decide (another owner's
+ * machine, or no other machine among `machines` to launch on).
+ */
+export function launchesElsewhere(p, machines) {
+  if (!p || typeof p.launches_elsewhere !== 'boolean') return null;
+  return (machines || []).some((m) => m.id !== p.id && isMine(m)) ? p.launches_elsewhere : null;
+}
+
+/**
  * The counts of the compact line. `states`: the state of each session (`sessionState`,
  * same order). `repos.n`: the projects not ignored.
  */

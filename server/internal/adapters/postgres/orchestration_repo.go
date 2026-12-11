@@ -496,6 +496,8 @@ func (r *OrchestrationRepo) CreateLaunchThread(ctx context.Context, ownerUserID 
 			sid := actor.SessionID
 			creatorSessionID = &sid
 		}
+	} else if actor.Kind != domain.ActorOperator {
+		return 0, domain.ErrUnauthorized
 	} else {
 		// Ensure a virtual human agent exists on an interface machine for this user.
 		err := q.QueryRow(ctx, `
@@ -600,6 +602,8 @@ func (r *OrchestrationRepo) PostLaunchBriefMessage(
 			sid := actor.SessionID
 			authorSessionID = &sid
 		}
+	} else if actor.Kind != domain.ActorOperator {
+		return 0, domain.ErrUnauthorized
 	} else {
 		uid := ownerUserID
 		if uid <= 0 && thOwner != nil {
