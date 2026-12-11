@@ -49,13 +49,6 @@ test('groupe : un manquant garde sa place par nom, un plus déclaré reste en fi
   assert.deepEqual(g[0].depots.map((d) => d.name), ['alpha', 'beta', 'zeta', 'gamma']);
 });
 
-test('carte : « 6 absents du disque », rien sans manquant ni champ', () => {
-  assert.equal(P.missingTag(6), '6 absents du disque');
-  assert.equal(P.missingTag(1), '1 absent du disque');
-  assert.equal(P.missingTag(0), null);
-  assert.equal(P.missingTag(undefined), null);
-});
-
 const err = (body, status = 409) => ({ status, body });
 const WHY = 'Lancement refusé : le dépôt c:\\sources\\trading est coché sur alien mais absent de la dernière '
   + 'découverte du poste (effacé ou déplacé ?) : il n\'est plus offert au lancement. Sa case est gardée : '

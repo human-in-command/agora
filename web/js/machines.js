@@ -1,59 +1,57 @@
 /*
  * Agora v2 — the user's interface, machines.js:
- * the "Machines" screen (the glossary withdrew "post"), in progressive disclosure (GH #3).
- * At the top, the "To decide on my machines" banner: what awaits the user's decision on the
- * machines they own, one click per line (an enrollment is examined in place). Then one
- * compact line per machine (system, connector, "N to decide", counts; "Reconnect" on one
- * that no longer answers: machine-connect.js) that unfolds into
- * four tabs: Sessions (grouped per project; a link to Sessions, filtered on the machine),
- * Projects (to approve, active, others, ignored), Tools (and the accounts it consumes), and
- * Settings (roots and "Trust new projects", technical capabilities, team, and the
- * administration drawn by admin.js: token, identities, "Revoke…", "Remove…", "Merge…"). At
- * the top of the screen, "Connect a machine", and for the platform admin the enrollment
- * guide and last decisions; at the foot, the machines at rest and the removed ones.
+ * the "Machines" screen, as one board (GH #3): a column per machine, and in rows what the
+ * user decides. At the top, under the name of each machine (its state, "···"), what awaits a
+ * decision; then the rights of the machine (launch on the others, accept new projects), its
+ * tools (a click on the name unfolds what the tool can do) and its projects, under their
+ * filter. On a phone, one machine at a time: a rail of the machines, and the sheet of the
+ * one in the middle. What is rare stands behind "···": its sessions (the Sessions screen),
+ * its folders, its details (connector, accounts, administration drawn by admin.js), and
+ * "Reconnect" on one that is off. "Connect a machine" stands in the corner of the board
+ * (machine-connect.js); at the foot, the ignored projects, the machines at rest and the
+ * removed ones.
  *
- * The user confirms or excludes in one click each detected tool, root and account. A
- * project is approved on the Projects screen, from its sheet: the lines of a project on a
- * machine (`repoLine`, `sectionIgnores`) are drawn from there too, with the same action.
- * The accounts and their quotas have their own screen (subscriptions.js); here an account
- * is only named. Code, API routes and internal names keep "poste".
+ * What a cell says is computed in machines-board-pure.js. The lines of a project on a
+ * machine (`repoLine`, `sectionIgnores`) are also drawn by the Projects screen, with the
+ * same action. The accounts and their quotas have their own screen (subscriptions.js).
+ * Code, API routes and internal names keep "poste".
  *
  * Native ES module, no build tool; entry point and loading rules: app.js.
  */
 
-import { $, ago, api, clear, errorBox, ORDER_STATE, SESSION_STATE, sessionState, h,
-  svgIcon, tag, toolName, when } from './core.js';
-import { isPlatformAdmin, setBadge, stamp } from './state.js';
+import { $, ago, api, clear, errorBox, h, navigate, sessionState, svgIcon, tag, toolName,
+  when } from './core.js';
+import { isPlatformAdmin, setBadge } from './state.js';
 import { enrollCard, enrollDesk, freshAnnouncement, machineAdmin, readAdminMachines,
   readEnrollments, removedBlock } from './admin.js';
-import { connectButton, connectPanel, reconnectButton, reconnectPanel } from './machine-connect.js';
+import { connectButton, connecting, connectPanel, reconnectButton, reconnectPanel,
+  toggleReconnect } from './machine-connect.js';
+import { canReconnect } from './machine-connect-pure.js';
 import { connectableTools } from './outils.js';
+import { toolIcon } from './tool-icons.js';
+import { doOpenMenu } from './session-actions.js';
 import { localizeServerText, tn, tp } from './i18n-pure.js';
-import { formatDecimal, formatPercent } from './formats-pure.js';
 import { contextLabels, contextMode, contextTagLabel } from './context-filter-pure.js';
 import { currentContextFilter } from './context-filter.js';
-import { GAUGE_THRESHOLD } from './participants.js';
 import { machineLentSummaryLine, readDispositions } from './layouts.js';
-import { repoBar, capabilitiesByTool, repoSlot, repoZdrToggle, machineSessionStates, missingTag,
-  toolLabel, deprecatedMark, gaugeLevel, reliability, rootOption, toolsInOrder,
-  trustedRoots, machineSessionsSummary, machinesSheet, sessionsByRepo,
-  machinesSubtitle } from './machines-pure.js';
+import { deprecatedMark, machinesSheet, mergeCandidates, repoSlot, repoZdrToggle, rootOption, toolsInOrder,
+  trustedRoots } from './machines-pure.js';
 import { machineSessionsPath } from './sessions-pure.js';
 import { placeRepositories, projectPath, sheetlessPath } from './repositories-pure.js';
 import { missedTick } from './core-pure.js';
-import { repoBase } from './tints-pure.js';
-import { capPending, defaultExpanded, defaultTab, filterItems, filterVisible, focusAfter,
-  isMine, launchesElsewhere, legendHead, machineCounters, machineHealth, mergeViewState, pendingActions,
-  pendingCounts, pendingFor, repoSections, repoWaits, restorable, sameSkip, sameSnapshot, sessionGroups, snapshotOf,
+import { capPending, filterItems, filterVisible, focusAfter, isMine, launchesElsewhere, machineHealth,
+  mergeViewState, pendingActions, pendingFor, restorable, sameSkip, sameSnapshot, snapshotOf,
   typingSkip } from './machines-view-pure.js';
+import { anyLaunchRight, boardColumns, folderName, ignoredRepos, knowHow, pendingRows, projectRows, projectSessions,
+  toolRows, toolSessions, trustOf, withoutPending } from './machines-board-pure.js';
 
 // -- machines (the directory)
 // ------------------------------------------------------------
 //
 // GET /api/v3/machines: each machine, its inventory (tools, roots, accounts: to confirm,
-// confirmed, excluded, the owner's choices), its live sessions (name = role else code, full
-// address, state, presence, context gauge, capabilities) and the accounts it consumes (the
-// accounts themselves, with their quotas, are on the Subscriptions screen).
+// confirmed, excluded, the owner's choices), its live sessions (state, presence,
+// capabilities) and the accounts it consumes (the accounts themselves, with their quotas,
+// are on the Subscriptions screen).
 
 // The tables below carry keys, translated at use (`tp`): the interface language can change
 // after module load.
@@ -64,34 +62,15 @@ const INV_STATE = {
   excluded: ['machines.inv_excluded', 'faint', 'machines.inv_excluded_tip'],
   absent: ['machines.inv_gone', 'faint', 'machines.inv_gone_tip'],
 };
-const ACTIONS = [['agora/host.session.spawn', 'machines.gesture_launch'], ['agora/session.terminate', 'machines.gesture_terminate']];
-let capabilitiesLabels = null;   // id -> label, read once (GET /v3/capabilities)
-
-async function loadLabelsCapabilities(opts) {
-  if (capabilitiesLabels) return capabilitiesLabels;
-  try {
-    const cat = await api('GET', '/api/v3/capabilities', undefined, opts);
-    capabilitiesLabels = {};
-    (cat.capabilities || []).forEach((d) => { capabilitiesLabels[d.id] = d.label || d.id; });
-  } catch (e) { return {}; }
-  return capabilitiesLabels;
-}
 
 /** A line icon (viewBox 24), text color. */
 const STROKES = {
-  ecran: ['M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z', 'M8 21h8', 'M12 17v4'],
-  terminal: ['M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z', 'M7 9l3 2-3 2', 'M12 14h4'],
   chevron: ['m9 6 6 6-6 6'],
-  fleche: ['M5 12h14', 'M13 6l6 6-6 6'],
-  equipe: ['M6 8a3 3 0 1 0 6 0a3 3 0 1 0-6 0', 'M3 20c0-3 3-5 6-5s6 2 6 5', 'M17 8v6', 'M14 11h6'],
-  // The titles of the card's three columns.
-  outil: ['M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z'],
-  depot: ['M4 5a2 2 0 0 1 2-2h9l5 5v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z', 'M14 3v5h5'],
-  sessions: ['M7 8a3 3 0 1 0 6 0a3 3 0 1 0-6 0', 'M2 20c0-3 3.5-5 8-5s8 2 8 5', 'M16 4.5a3 3 0 0 1 0 6', 'M19 15c2 .6 3 2 3 4'],
+  check: ['m5 12.5 4.5 4.5L19 7.5'],
+  dash: ['M6 12h12'],
 };
-const NS = 'http://www.w3.org/2000/svg';
 function icon(kind) {
-  return svgIcon(STROKES[kind], { viewBox: '0 0 24 24', className: `mc-ic mc-ic-${kind}`, strokeWidth: 1.8 });
+  return svgIcon(STROKES[kind], { viewBox: '0 0 24 24', className: `mc-ic mc-ic-${kind}`, strokeWidth: kind === 'chevron' ? 1.8 : 2.8 });
 }
 
 /**
@@ -166,12 +145,12 @@ export function tagConnector(p) {
  * Whether the folder browser walks the roots ("folders browsable from Agora"); the roots
  * themselves are at the head of their repository groups. null: nothing to say.
  */
-function machineFlow(p, libs) {
+function machineFlow(p) {
   const capabilities = Object.entries(p.capabilities || {});
   if (!p.connector || !capabilities.length) return null;
-  return h('div', { class: 'mc-flow' }, capabilities.map(([id, e]) => (e.state === 'yes'
-    ? h('span', { title: [libs[id] || id, e.via].filter(Boolean).join('\n'), text: tp('machines.folders_browsable') })
-    : h('span', { class: 'faint', title: `${libs[id] || id} : ${e.reason || tp('machines.no')}`, text: tp('machines.folders_not_browsable') }))));
+  return h('div', { class: 'mc-flow' }, capabilities.map(([, e]) => (e.state === 'yes'
+    ? h('span', { title: e.via || null, text: tp('machines.folders_browsable') })
+    : h('span', { class: 'faint', title: localizeServerText(e.reason) || null, text: tp('machines.folders_not_browsable') }))));
 }
 
 /**
@@ -182,17 +161,12 @@ function machineFlow(p, libs) {
 function machineTools(p) {
   const out = new Map();
   for (const i of p.installations || []) {
-    const capabilities = i.capabilities || {};
-    out.set(i.tool, { outil: i.tool, version: i.version, etat: i.state, caps: capabilities, vu: i.measured_at,
-      deprecie: !!i.deprecated,
-      gestes: ACTIONS.filter(([id]) => capabilities[id] && capabilities[id].state === 'yes').map(([, key]) => tp(key)) });
+    out.set(i.tool, { outil: i.tool, version: i.version, etat: i.state, deprecie: !!i.deprecated });
   }
   for (const o of (p.inventory && p.inventory.tools) || []) {
     const cur = out.get(o.tool);
-    if (!cur) out.set(o.tool, { outil: o.tool, version: o.version, etat: o.state, caps: {}, vu: null,
-      gestes: [], inventaire: true, deprecie: !!o.deprecated });
+    if (!cur) out.set(o.tool, { outil: o.tool, version: o.version, etat: o.state, deprecie: !!o.deprecated });
     else {
-      cur.inventaire = true;
       if (cur.etat !== 'absent') cur.etat = o.state;
       if (!cur.version) cur.version = o.version;
       if (o.deprecated) cur.deprecie = true;
@@ -204,7 +178,7 @@ function machineTools(p) {
     const v = s.declaration && s.declaration.version;
     sessions.push({ tool: o });
     const cur = out.get(o);
-    if (!cur) out.set(o, { outil: o, version: v || null, caps: {}, gestes: [], vu: null, deprecie: false });
+    if (!cur) out.set(o, { outil: o, version: v || null, deprecie: false });
     else if (!cur.version && v) cur.version = v;
   }
   // The server's order (installations and inventory), not insertion order, which let a
@@ -213,17 +187,9 @@ function machineTools(p) {
     .map((id) => out.get(id)).filter(Boolean);
 }
 
-/**
- * The "deprecated" mark, after name and version: it does not slip between the two when the
- * line wraps.
- */
-function toolMark(o) {
-  return o.deprecie ? h('span', { class: 'tool-start', text: ` — ${deprecatedMark()}` }) : null;
-}
-
-/** The two choices on a line: a tool is connected or ignored, the rest confirmed or excluded. */
+/** The two choices on a line: a tool is used or ignored, the rest confirmed or excluded. */
 function choiceWords(kind) {
-  return kind === 'tool' ? [tp('machines.connect'), tp('machines.ignore')] : [tp('machines.confirm'), tp('machines.exclude')];
+  return kind === 'tool' ? [tp('machines.use'), tp('machines.ignore')] : [tp('machines.confirm'), tp('machines.exclude')];
 }
 
 /**
@@ -256,23 +222,6 @@ function groupInv(title, lines) {
   return lines.length ? h('div', { class: 'inv-group' }, title ? h('div', { class: 'inv-title', text: title }) : null, lines) : null;
 }
 
-/** The tools of a machine as inventory lines (state, actions). */
-function toolsLines(p, tools) {
-  return tools.map((o) => {
-    const no = ACTIONS.filter(([id]) => o.caps[id] && o.caps[id].state !== 'yes')
-      .map(([id, key]) => tp('machines.gesture_no', { geste: tp(key), raison: o.caps[id].reason || tp('machines.no') }));
-    const seen = o.vu ? tp('machines.connector_seen', { ago: ago(o.vu) })
-      : (o.inventaire ? tp('machines.detected_by_connector') : tp('machines.seen_by_sessions'));
-    return lineInv(p,
-      [h('b', { text: toolName(o.outil) }), o.version ? h('span', { class: 'mc-v', text: ` ${o.version}` }) : '',
-        o.gestes.length ? h('span', { class: 'faint', text: ` · ${o.gestes.join(', ')}` }) : null,
-        toolMark(o)],
-      o.inventaire || o.vu ? (o.etat || 'detected') : null,
-      o.inventaire || o.vu ? { kind: 'tool', key: o.outil } : null,
-      [seen, ...no].join('\n'));
-  });
-}
-
 /** The accounts of a machine as inventory lines. */
 function accountsLines(p, accounts) {
   return accounts.map((c) => {
@@ -288,9 +237,8 @@ function accountsLines(p, accounts) {
 // A project is approved on a machine from the Projects screen, on its sheet
 // under its machine: the same lines as here (`repoLine`, `sectionIgnores`),
 // the same action (POST /v3/ui/machines/choices, then the view reread). The
-// card of the machine keeps what is the machine's own: its roots, each with its
-// option "Trust new projects" (its security), and the projects it declares as
-// links to the Projects screen.
+// board holds one disc per project and machine; the panel "Folders" of a machine, its
+// roots, each with its option "Trust new projects" (its security).
 
 /**
  * A choice box (repository, or root option): checked = `confirmed`, unchecked = `excluded`; the
@@ -343,7 +291,7 @@ function zdrButton(p, d, msg, reload) {
  * it (its root) or what awaits it, its tools. `p`: the machine (`machine`, `connector`,
  * its inventory); `reload`: what rereads the view that shows the line. Also shown on the
  * sheet of the project, under its machine. `project`: the project the repository belongs to,
- * when known, for its context label (the Machines screen; its own sheet needs none).
+ * when known, for its context label (its own sheet needs none).
  */
 export function repoLine(p, d, trust, reload, project = null) {
   const c = repoSlot(d, trust);
@@ -375,22 +323,26 @@ function dismissButton(p, d, ignored, msg, reload) {
   return b;
 }
 
-/**
- * The folded section "Ignored (N)": one line per project, "Stop ignoring".
- */
+/** The ignored projects of a machine, one line each, "Stop ignoring". */
+function ignoredLines(p, ignoredOnes, reload, claimed) {
+  return ignoredOnes.map((d) => {
+    const msg = h('div', { class: 'inv-msg', role: 'status' });
+    const tools = d.tools || [];
+    return h('div', { class: 'inv-line dp-line', title: d.path },
+      h('span', { class: 'inv-what' }, h('b', { text: d.name }), ' ',
+        h('span', { class: 'mono dp-path', text: d.path }),
+        tools.length ? h('span', { class: 'faint', text: ` · ${tools.map(toolName).join(', ')}` }) : null),
+      claimed ? contextBadge(claimed.get(`${p.machine}|${d.key}`)) : null,
+      dismissButton(p, d, false, msg, reload), msg);
+  });
+}
+
+/** The folded section "Ignored (N)" of a machine. */
 export function sectionIgnores(p, ignoredOnes, reload, claimed = null) {
   if (!ignoredOnes.length) return null;
   return h('details', { class: 'dp-ignores', dataset: { key: `ignored|${p.machine}` } },
     h('summary', { class: 'dp-under-title', text: tp('machines.ignored_n', { n: ignoredOnes.length }) }),
-    ignoredOnes.map((d) => {
-      const msg = h('div', { class: 'inv-msg', role: 'status' });
-      return h('div', { class: 'inv-line dp-line', title: d.path },
-        h('span', { class: 'inv-what' }, h('b', { text: d.name }), ' ',
-          h('span', { class: 'mono dp-path', text: d.path }),
-          d.tools.length ? h('span', { class: 'faint', text: ` · ${d.tools.map(toolName).join(', ')}` }) : null),
-        claimed ? contextBadge(claimed.get(`${p.machine}|${d.key}`)) : null,
-        dismissButton(p, d, false, msg, reload), msg);
-    }));
+    ignoredLines(p, ignoredOnes, reload, claimed));
 }
 
 /** The option "Trust new projects" of a confirmed root of the machine. */
@@ -420,354 +372,374 @@ function rootBlocks(p, roots) {
   return out;
 }
 
-// -- the "To decide" banner (GH #3, level 0)
+// -- the view state
 // ---------------------------------------------------------------------------------
 //
-// At the top of the screen, what awaits a decision on the user's own machines
-// (`pendingActions`): a project to approve or ignore, a tool, account or root to confirm or
-// exclude, each in one click on its line; an enrollment is examined in place (its card,
-// with its editable name and its required refusal reason), never decided in one click. Five
-// lines, then "See the N others". No live region: only the status line of the line acted
-// upon speaks.
-
-let pendingDrawn = [];      // the list last drawn (where the focus goes after an action)
-let focusTarget = null;     // the pending id to focus once the view is reread
-let bannerMore = false;     // "See the N others" unfolded
-const examined = new Set(); // the enrollment codes unfolded in place
-
-/** One gesture button of a pending line; inert (but focusable and explained) when disabled. */
-function pendingButton(x, text, primary, reasonId, call, buttons, msg) {
-  const b = h('button', { class: `btn small${primary ? ' primary' : ''}`, type: 'button', text,
-    'aria-disabled': x.enabled ? null : 'true', 'aria-describedby': x.enabled ? null : reasonId });
-  b.addEventListener('click', () => {
-    if (!x.enabled) return;
-    const next = focusAfter(pendingDrawn, x.id);
-    action(buttons, msg, async () => { await call(); focusTarget = next || 'title'; });
-  });
-  buttons.push(b);
-  return b;
-}
-
-/** A line of the banner. `enrollments`: user code -> enrollment (to examine it). */
-function pendingLine(x, enrollments, claimed) {
-  const msg = h('div', { class: 'inv-msg', role: 'status' });
-  const buttons = [];
-  const reasonId = `mc-pending-why-${x.id.replace(/[^A-Za-z0-9_-]/g, '_')}`;
-  const what = [h('b', { text: x.kind === 'tool' ? toolName(x.label) : x.label })];
-  let actions;
-  let unfolded = null;
-  if (x.kind === 'enrollment') {
-    const e = enrollments.get(x.key);
-    what.push(h('span', { class: 'faint', text: ` ${tp('machines.enroll_asks', { code: x.key })}${x.at ? ` · ${ago(x.at)}` : ''}` }));
-    const panelId = `mc-enroll-${x.key.replace(/[^A-Za-z0-9_-]/g, '_')}`;
-    const open = examined.has(x.key);
-    const b = h('button', { class: 'btn small', type: 'button', text: tp('machines.examine'),
-      'aria-expanded': String(open), 'aria-controls': panelId });
-    unfolded = h('div', { class: 'mc-pending-enroll', id: panelId, hidden: !open }, e && open ? enrollCard(e, loadMachineScreen) : null);
-    b.addEventListener('click', () => {
-      const o = !examined.has(x.key);
-      if (o) examined.add(x.key); else examined.delete(x.key);
-      if (o && e && !unfolded.firstChild) unfolded.appendChild(enrollCard(e, loadMachineScreen));
-      unfolded.hidden = !o;
-      b.setAttribute('aria-expanded', String(o));
-    });
-    actions = [b];
-  } else {
-    if (x.kind === 'repository') {
-      what.push(' ', h('span', { class: 'mono dp-path', text: x.detail }));
-      if (x.tools && x.tools.length) what.push(h('span', { class: 'faint', text: ` · ${x.tools.map(toolName).join(', ')}` }));
-      if (x.root) what.push(h('span', { class: 'faint', text: ` · ${tp('machines.under_root', { racine: x.root })}` }));
-      what.push(h('span', { class: 'faint', text: ` · ${tp(x.zdr ? 'machines.zdr_required' : 'machines.zdr_not_required')}` }));
-      const badge = contextBadge(claimed && claimed.get(`${x.machine}|${x.key}`));
-      if (badge) what.push(' ', badge);
-    } else if (x.detail) {
-      what.push(h('span', { class: 'mc-v', text: ` ${x.detail}` }));
-    }
-    const choose = (state) => () => api('POST', '/api/v3/ui/machines/choices', { machine_id: x.machineId, state, ...x.body });
-    actions = x.kind === 'repository'
-      ? [pendingButton(x, tp('machines.approve'), true, reasonId, choose('confirmed'), buttons, msg),
-        pendingButton(x, tp('machines.ignore'), false, reasonId,
-          () => api('POST', '/api/v3/ui/machines/projects/dismiss', { machine_id: x.machineId, key: x.key, ignored: true }), buttons, msg)]
-      : [pendingButton(x, choiceWords(x.kind)[0], true, reasonId, choose('confirmed'), buttons, msg),
-        pendingButton(x, choiceWords(x.kind)[1], false, reasonId, choose('excluded'), buttons, msg)];
-  }
-  return h('div', { class: 'inv-line mc-pending-line', dataset: { key: `pending|${x.id}` } },
-    h('span', { class: 'mc-pending-kind', text: tp(`machines.pending_kind_${x.kind}`) }),
-    x.machine ? h('span', { class: 'mc-pending-machine', text: x.machine }) : null,
-    h('div', { class: 'inv-what' }, what),
-    h('div', { class: 'inv-actions' }, actions),
-    x.enabled ? null : h('div', { class: 'mc-pending-why faint', id: reasonId, title: tp(x.reason), text: tp('machines.no_service') }),
-    unfolded,
-    msg);
-}
-
-/**
- * The banner, or null when nothing awaits a decision. `claimed`: the project of each declared
- * repository that has one (for its context label).
- */
-function pendingBanner(list, enrollments, claimed) {
-  if (!list.length) return null;
-  const byCode = new Map(((enrollments && enrollments.pending && enrollments.pending.items) || []).map((e) => [e.user_code, e]));
-  const { visible, rest } = capPending(list);
-  const listId = 'mc-pending-list';
-  const box = h('section', { class: 'mc-pending', id: 'mc-pending', 'aria-labelledby': 'mc-pending-title' },
-    h('h2', { class: 'mc-pending-title', id: 'mc-pending-title', tabindex: '-1', text: tp('machines.pending_title', { n: list.length }) }),
-    h('div', { class: 'mc-pending-list', id: listId }, (bannerMore ? list : visible).map((x) => pendingLine(x, byCode, claimed))));
-  if (rest) {
-    const more = h('button', { class: 'btn small mc-pending-more', type: 'button', 'aria-expanded': String(bannerMore),
-      'aria-controls': listId, text: bannerMore ? tp('machines.pending_less') : tn('machines.pending_more', rest) });
-    more.addEventListener('click', () => {
-      bannerMore = !bannerMore;
-      const again = pendingBanner(list, enrollments, claimed);
-      box.replaceWith(again);
-      again.querySelector('.mc-pending-more').focus();
-    });
-    box.appendChild(more);
-  }
-  return box;
-}
-
-/** Brings the banner into view and gives its title the focus. */
-function goToBanner() {
-  const t = document.getElementById('mc-pending-title');
-  if (!t) return;
-  t.scrollIntoView({ block: 'start', behavior: 'smooth' });
-  t.focus({ preventScroll: true });
-}
-
-/** After an action: the focus on the next line of the banner, else on its title. */
-function placeFocusAfterAction(el) {
-  if (!focusTarget) return;
-  const target = focusTarget;
-  focusTarget = null;
-  const line = target === 'title' ? null : el.querySelector(`[data-key="${CSS.escape(`pending|${target}`)}"]`);
-  const b = line && line.querySelector('button:not([aria-disabled="true"])');
-  if (b) b.focus({ preventScroll: true });
-  else { const t = document.getElementById('mc-pending-title'); if (t) t.focus({ preventScroll: true }); }
-}
-
-// -- the card of a machine (GH #3) ---------------------------------------------------------
-//
-// One compact line per machine: its name and system, its state, "N to decide", and its
-// counts (tools, projects, sessions). It unfolds into four tabs: Sessions (per project,
-// folded groups), Projects (to approve, active, others, ignored), Tools (and accounts), and
-// Settings (roots and their trust, technical capabilities, team, administration). One list
-// at a time, full width: the page is the only scroll. A filter stands right above a list of
-// 8 items or more. What is unfolded, the tab and the filter are the user's, kept across
-// rereads and for the browser session.
+// What is unfolded (a tool's know-how, a machine's panel), the machine chosen on a phone and
+// the project filter are the user's: kept across rereads and for the browser session.
 
 const VIEW_KEY = 'agora.machines.view';
+const PHONE = globalThis.matchMedia ? globalThis.matchMedia('(max-width: 760px)') : { matches: false };
 let view = readView();
-let focusedKey = null;   // the key that had the focus before the rebuild under way
+let focusedKey = null;      // the key that had the focus before the rebuild under way
+let pendingDrawn = [];      // the decisions last drawn (where the focus goes after an action)
+let asking = null;          // the key of the disc whose unticking awaits a confirmation
+let focusTarget = null;     // the key to focus once the view is reread ('title': the screen's)
+let pendingMore = false;    // "See the N others" unfolded
+const examined = new Set(); // the enrollment codes unfolded in place
 
 function readView() {
-  try { return mergeViewState(JSON.parse(sessionStorage.getItem(VIEW_KEY)) || {}, null); } catch (e) { return mergeViewState({}, []); }
+  try { return mergeViewState(JSON.parse(sessionStorage.getItem(VIEW_KEY)), null); } catch (e) { return mergeViewState(null, null); }
 }
 function saveView() {
   try { sessionStorage.setItem(VIEW_KEY, JSON.stringify(view)); } catch (e) { /* private mode: kept in memory */ }
 }
 const safeId = (s) => String(s).replace(/[^A-Za-z0-9_-]/g, '_');
 
-/**
- * A list with its filter right above it, from FILTER_FROM items. `k`: `machine|tab`;
- * `fields(item)`: the texts searched; `render(list, query)`: its nodes.
- */
-function filteredList(k, items, fields, render, placeholder) {
-  const box = h('div', { class: 'mc-list' });
-  const draw = (q) => {
-    const l = filterItems(items, q, fields);
-    box.replaceChildren(...[].concat(l.length || !String(q).trim() ? render(l, q) : h('div', { class: 'faint mc-empty', text: tp('machines.filter_none') })).filter(Boolean));
-  };
-  const query = view.query[k] || '';
-  const show = filterVisible({ n: items.length, query, focused: focusedKey === `field|filter|${k}`, wasShown: !!view.shown[k] });
-  let input = null;
-  if (show) {
-    view.shown[k] = true;
-    input = h('input', { type: 'search', class: 'mc-filter', value: query, placeholder, 'aria-label': placeholder,
-      autocomplete: 'off', spellcheck: 'false', dataset: { key: `filter|${k}`, pollFree: '' } });
-    input.addEventListener('input', () => {
-      if (input.value) view.query[k] = input.value; else delete view.query[k];
-      saveView();
-      draw(input.value);
-    });
-  } else {
-    delete view.shown[k];
-    delete view.query[k];
-  }
-  draw(show ? query : '');
-  return [input, box];
+/** Draws the screen again as last read. */
+function redraw() {
+  if (lastLoaded) renderMachineScreen($('#view-postes'), lastLoaded, true);
 }
 
-/** A session in the list: state, name, project (its color), context. */
-function sessionLine(s) {
-  const state = sessionState(s);
-  const pct = s.metrics ? s.metrics.percent : null;
-  const name = s.role || s.name || s.code;
-  const base = s.repo && Number.isInteger(s.color_slot) ? repoBase({ slot: s.color_slot, hex: s.color_hex }) : null;
-  return h('div', { class: `mc-sl ${state}`,
-    title: [`${name} (${s.code}) — ${SESSION_STATE[state] || state}`,
-      // What can be expected from the tool (nothing: unknown).
-      s.waiting, pct != null ? tp('machines.context', { pct: formatDecimal(pct, 1) }) : null].filter(Boolean).join('\n') },
-    h('span', { class: 'mc-sl-pt', 'aria-hidden': 'true' }),
-    h('span', { class: 'mc-sl-name', text: name }),
-    s.repo ? h('span', { class: 'mc-sl-start', style: base ? `--c:${base}` : null, text: s.repo }) : null,
-    h('span', { class: `mc-sl-pct${pct == null ? '' : ` ${gaugeLevel(pct, GAUGE_THRESHOLD)}`}`,
-      text: pct == null ? '' : formatPercent(pct, 1) }));
+/** Puts the focus on the control of that key. */
+function focusOn(key) {
+  const el = $(`#view-postes [data-key="${CSS.escape(key)}"]`);
+  if (el) el.focus();
 }
 
-/**
- * The distribution of sessions per project: a bar (width = number of sessions; tone = rank,
- * or the palette slot if the server gives it, or its free color if set) and its legend on one
- * line (the first five projects, then "+N").
- */
-function barByRepo(sessions) {
-  const withSlot = sessions.filter((s) => s.repo && Number.isInteger(s.color_slot));
-  const slots = new Map(withSlot.map((s) => [s.repo, s.color_slot]));
-  const bases = new Map(withSlot.map((s) => [s.repo, repoBase({ slot: s.color_slot, hex: s.color_hex })]));
-  const segs = repoBar(sessionsByRepo(sessions), slots);
-  if (!segs.length) return null;
-  const cssClass = (x) => (x.teinte !== null ? 'teinte' : x.ton === null ? 'aucun' : `t${x.ton}`);
-  const style = (x) => (x.teinte !== null ? `--c:${bases.get(x.depot)}` : null);
-  const legend = legendHead(segs);
-  return [
-    h('div', { class: 'mc-bar', role: 'img', 'aria-label': segs.map((x) => `${x.depot || tp('machines.no_depot')} ${x.n}`).join(', ') },
-      segs.map((x) => h('i', { class: cssClass(x), style: `flex:${x.n}${style(x) ? `;${style(x)}` : ''}` }))),
-    h('div', { class: 'mc-deps', 'aria-hidden': 'true' }, legend.shown.map((x) => h('span', { class: `mc-start ${cssClass(x)}`, style: style(x) },
-      x.depot || tp('machines.no_depot'), ' ', h('b', { text: String(x.n) }))),
-      legend.more ? h('span', { class: 'mc-start-more', text: `+${legend.more}` }) : null),
-  ];
+/** Changes what is unfolded, then draws it. */
+function show(change) {
+  Object.assign(view, change);
+  saveView();
+  redraw();
 }
 
-/**
- * What reachable sessions can do, one line per tool; the detail (of one session) unfolds.
- * The line says first what can be expected from the tool (nothing: unknown).
- */
-function sessionsCapabilities(machine, sessions, libs, deprecated) {
-  const lines = capabilitiesByTool(sessions.map((s) => ({ outil: (s.declaration && s.declaration.tool) || s.agent_type,
-    capacites: s.capabilities, etat: sessionState(s), attente: s.waiting })));
-  if (!lines.length) return null;
-  return lines.map((o) => {
-    const capabilities = Object.entries(o.exemple || {});
-    return h('details', { class: 'mf-caps', dataset: { key: `caps|${machine}|${o.outil}` } },
-      h('summary', null,
-        h('span', { class: 'mc-caps-l' }, `${toolLabel(toolName(o.outil), deprecated && deprecated.has(o.outil))} : `,
-          o.attente ? h('span', { class: 'mc-caps-att', text: o.attente }) : null,
-          h('span', { class: 'oui', text: tp('machines.n_yes', { n: o.oui }) }), ' ', h('span', { class: 'non', text: tp('machines.n_no', { n: o.non }) }),
-          icon('chevron')),
-        h('span', { class: 'mc-caps-note', text: o.pareil ? tn('machines.caps_same', o.n) : tp('machines.caps_varies') })),
-      h('ul', { class: 'caps-list' },
-        capabilities.filter(([, e]) => e.state === 'yes').map(([id, e]) => h('li', { class: 'cap oui', title: id },
-          h('span', { text: libs[id] || id }),
-          e.reliability && e.reliability !== 'official' ? h('span', { class: 'faint', text: ` · ${reliability(e.reliability)}` }) : null)),
-        capabilities.filter(([, e]) => e.state !== 'yes').map(([id, e]) => h('li', { class: 'cap non', title: id },
-          h('span', { text: libs[id] || id }), h('span', { class: 'faint', text: ` — ${localizeServerText(e.reason) || tp('machines.no')}` })))));
+// What connecting a machine needs of the screen: drawing it again as read, rereading it, and
+// the machines it read.
+const CONNECT_VIEW = {
+  redraw,
+  reload: () => loadMachineScreen(),
+  machines: () => (lastLoaded && lastLoaded.data.machines) || [],
+};
+
+if (PHONE.addEventListener) {
+  PHONE.addEventListener('change', () => {
+    const el = $('#view-postes');
+    if (el && el.classList.contains('on')) redraw();
   });
 }
 
-/** A titled section of a tab; null without content. */
-function tabSection(title, content) {
-  const c = [].concat(content).filter(Boolean);
-  return c.length ? h('section', { class: 'mc-sec' }, h('h4', { class: 'mc-sec-t', text: title }), c) : null;
+// -- the cells
+// ---------------------------------------------------------------------------------
+
+const CHOICES = '/api/v3/ui/machines/choices';
+const message = () => h('div', { class: 'inv-msg mb-msg', role: 'status' });
+const SAID = { on: 'machines.used', off: 'machines.ignored', none: 'machines.not_there' };
+
+/** Saves what a control of the board says; it gets the focus back once the view is reread. */
+function save(b, msg, call) {
+  return action([b], msg, async () => { await call(); focusTarget = b.dataset.key; });
 }
 
-/** The Sessions tab: states, the bar per project, the sessions grouped by project. */
-function sessionsTab(p) {
-  if (!p.sessions.length) return [h('div', { class: 'faint mc-empty', text: tp('machines.no_session') })];
-  const states = p.sessions.map(sessionState);
-  const items = p.sessions.map((s, i) => ({ s, state: states[i] }));
-  const k = `${p.machine}|sessions`;
-  const render = (l, q) => {
-    const groups = sessionGroups(l, ORDER_STATE);
-    const allOpen = !!String(q).trim() || groups.length <= 3;
-    return groups.map((g, i) => h('details', { class: 'mc-sgroup', open: allOpen || i === 0,
-      dataset: { key: `sgroup|${p.machine}|${g.repo || ''}` } },
-      h('summary', null, h('b', { text: g.repo || tp('machines.no_depot') }), h('span', { class: 'mc-sgroup-n', text: String(g.items.length) })),
-      h('div', { class: 'mc-sls' }, g.items.map((x) => sessionLine(x.s)))));
-  };
-  return [
-    h('div', { class: 'mc-col-states' }, machineSessionStates(states).flatMap((x, i) =>
-      [i ? ' · ' : '', h('span', { class: `e-${x.etat}`, text: x.texte })])),
-    barByRepo(p.sessions),
-    ...filteredList(k, items, (x) => [x.s.role, x.s.name, x.s.code, x.s.repo,
-      (x.s.declaration && x.s.declaration.tool) || x.s.agent_type], render, tp('machines.filter_sessions')),
-    h('a', { class: 'mc-link', href: machineSessionsPath(p.machine),
-      'aria-label': tp('machines.open_sessions_aria', { resume: machineSessionsSummary(states), machine: p.machine }) },
-    tp('machines.open_in_sessions'), icon('fleche')),
-  ];
+/** A disc that only says its state. */
+function stillDisc(state, title) {
+  return h('span', { class: `mb-disc ${state}`, role: 'img', 'aria-label': title, title },
+    state === 'on' ? icon('check') : null);
 }
 
 /**
- * A project of the machine as a link to its place in the Projects screen (its sheet, or its
- * entry when it has none). `claimed`: the project of each declared repository that has one.
+ * A disc to click: filled (`on`) or a ring. `what`: what it is about ("Codex on laptop");
+ * `call(on)`: what the click saves. `cost`: what unticking it does to the sessions open
+ * there; it is then asked, under the row.
  */
-function projectLink(p, d, trust, claimed) {
-  const c = repoSlot(d, trust);
-  const project = claimed.get(`${p.machine}|${d.key}`);
-  const tools = d.tools || [];
-  return h('a', { class: ['mc-projet', c.classe, c.coche ? 'oui' : ''].filter(Boolean).join(' '),
-    href: project ? projectPath(project.id) : sheetlessPath(p.machine, d.key),
-    title: [d.path, tools.length ? tools.map(toolName).join(', ') : null, c.aide,
-      tp('machines.open_project_tip')].filter(Boolean).join('\n') },
-    h('span', { class: `mc-projet-case${c.coche ? ' oui' : ''}`, 'aria-hidden': 'true', text: c.coche ? '✓' : '' }),
-    h('b', { text: d.name }),
-    h('span', { class: 'mono dp-path', text: d.path }),
-    contextBadge(project),
-    d.nSessions ? h('span', { class: 'mc-projet-n', text: tn('machines.sessions', d.nSessions) }) : null,
-    c.etiquette ? tag(c.etiquette[0], c.etiquette[1]) : null,
-    project ? null : tag(tp('repos.badge_no_sheet'), 'faint'));
+function disc(state, what, key, msg, call, { title = null, gone = false, cost = null } = {}) {
+  const on = state === 'on';
+  const b = h('button', { class: `mb-disc ${state}${gone ? ' gone' : ''}`, type: 'button', 'aria-pressed': String(on),
+    'aria-label': what, title: title || `${what} · ${tp(SAID[state])}`, dataset: { key } }, on ? icon('check') : null);
+  if (!on || !cost) {
+    b.addEventListener('click', () => save(b, msg, () => call(!on)));
+    return b;
+  }
+  const ask = () => unuseQuestion(what, cost, msg, b, () => call(false));
+  b.addEventListener('click', () => { asking = key; redraw(); focusOn('ask|no'); });
+  if (asking === key) ask();
+  return b;
+}
+
+/** Under a row: what unticking does to the sessions open there, then "Untick" or "Cancel". */
+function unuseQuestion(what, cost, msg, b, call) {
+  const back = () => { asking = null; redraw(); focusOn(b.dataset.key); };
+  const no = h('button', { class: 'btn small', type: 'button', text: tp('common.cancel'), dataset: { key: 'ask|no' }, onclick: back });
+  const yes = h('button', { class: 'btn small danger', type: 'button', text: tp('machines.unuse_do'), dataset: { key: 'ask|yes' } });
+  yes.addEventListener('click', () => {
+    asking = null;
+    action([yes, no, b], msg, async () => { await call(); focusTarget = b.dataset.key; });
+  });
+  const box = h('div', { class: 'mb-sure', role: 'group', 'aria-label': tp('machines.unuse_ask', { quoi: what }) },
+    h('p', null, h('b', { text: tp('machines.unuse_ask', { quoi: what }) }), ' ', cost), yes, no);
+  box.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { ev.stopPropagation(); back(); } });
+  msg.replaceChildren(box);
+}
+
+/** What unticking a tool on a machine does to its open sessions; null without one. */
+function toolCost(c, tool) {
+  const n = toolSessions(c.host, tool);
+  return n ? tn('machines.unuse_tool', n) : null;
+}
+
+/** The same for a project. */
+function projectCost(c, name) {
+  const { n, stopped } = projectSessions(c.host, name);
+  if (!n) return null;
+  if (!stopped) return tn('machines.unuse_goes_on', n);
+  return stopped === n ? tn('machines.unuse_stops', n) : tn('machines.unuse_some', stopped, { total: n });
+}
+
+/** A switch; inert without `call`. */
+function toggle(on, what, key, msg, call, { title = null, partial = false } = {}) {
+  const b = h('button', { class: `mb-switch${on ? ' on' : ''}${partial ? ' partial' : ''}`, type: 'button', role: 'switch',
+    'aria-checked': String(on), 'aria-label': what, title, disabled: !call, dataset: { key } });
+  if (call) b.addEventListener('click', () => call(b, msg));
+  return b;
+}
+
+const onMachine = (what, c) => tp('machines.on_machine', { quoi: what, machine: c.name });
+// What the owner can change: their own machine, once its connector has declared it.
+const changeable = (c) => !!(c.host && c.mine && c.host.connector);
+
+/** The right "Launch on the other machines" of a machine; null without another one. */
+function launchCell(c, msg, machines) {
+  const on = c.host ? launchesElsewhere(c.host, machines) : null;
+  if (on === null) return null;
+  return toggle(on, onMachine(tp('machines.right_launch'), c), `launch|${c.id}`, msg, c.mine ? (b) => save(b, msg,
+    () => api('PUT', `/api/v3/ui/machines/${c.id}/launches-elsewhere`, { launches_elsewhere: !on })) : null,
+  { title: tp('machines.launches_elsewhere') });
 }
 
 /**
- * The Projects tab: to approve (the same line as on the Projects screen: box, ZDR, Ignore;
- * a link only on someone else's machine), active (with live sessions), others, ignored
- * (folded); then the way to the Projects screen.
+ * The right "Accept new projects" of a machine: it holds per folder. One folder: the switch
+ * sets it; several: it opens them, each with its own.
  */
-function reposTab(p, claimed) {
-  const repos = p.repositories || [];
-  if (!repos.length) return [h('div', { class: 'faint mc-empty', text: tp('machines.no_depot_declared') })];
-  const trust = trustedRoots((p.inventory && p.inventory.roots) || []);
-  const mine = isMine(p);
-  const link = (d) => projectLink(p, d, trust, claimed);
-  const title = (key, n) => h('div', { class: 'dp-under-title', text: tp(key, { n }) });
-  const render = (l) => {
-    const sec = repoSections(l, p.sessions);
-    return [
-      sec.toApprove.length ? h('div', { class: 'mc-rsec attente' }, h('div', { class: 'dp-under-title attente', text: tp('machines.to_approve_n', { n: sec.toApprove.length }) }),
-        sec.toApprove.map((d) => (mine ? repoLine(p, d, trust, loadMachineScreen, claimed.get(`${p.machine}|${d.key}`)) : link(d)))) : null,
-      sec.active.length ? h('div', { class: 'mc-rsec' }, title('machines.active_n', sec.active.length), sec.active.map(link)) : null,
-      sec.others.length ? h('div', { class: 'mc-rsec' }, title('machines.others_n', sec.others.length), sec.others.map(link)) : null,
-      sec.ignored.length ? (mine ? sectionIgnores(p, sec.ignored, loadMachineScreen, claimed)
-        : h('details', { class: 'dp-ignores', dataset: { key: `ignored|${p.machine}` } },
-          h('summary', { class: 'dp-under-title', text: tp('machines.ignored_n', { n: sec.ignored.length }) }), sec.ignored.map(link))) : null,
-    ];
-  };
-  const toApprove = repos.filter(repoWaits).length;
-  return [
-    ...filteredList(`${p.machine}|repos`, repos, (d) => [d.name, d.path, d.key, ...(d.tools || [])], render, tp('machines.filter_repos')),
-    h('a', { class: 'mc-link', href: '/projects',
-      'aria-label': tp('machines.open_projects_aria', { machine: p.machine,
-        resume: toApprove ? tn('machines.to_approve', toApprove) : tp('machines.nothing_to_approve') }) },
-    tp('machines.open_projects'), icon('fleche')),
-  ];
+function trustCell(c, msg) {
+  const t = trustOf(c.host);
+  if (!t) return null;
+  const one = t.roots.length === 1;
+  const on = t.state !== 'off';
+  const where = t.state === 'partial' ? tp('machines.trust_in', { dossiers: t.trusted.map(folderName).join(', ') }) : null;
+  return [toggle(on, onMachine(tp('machines.right_trust'), c), `trust|${c.id}`, msg, !changeable(c) ? null
+    : one ? (b) => save(b, msg, () => api('POST', CHOICES, { machine_id: c.id, kind: 'trusted_root', key: t.roots[0].path,
+      state: on ? 'excluded' : 'confirmed' }))
+      : () => openPanel(c, 'folders'),
+  { title: (t.trusted.length ? t.trusted : t.roots.map((r) => r.path)).join('\n'), partial: t.state === 'partial' }),
+  where ? h('small', { text: where }) : null];
 }
 
-/** The Tools tab: the tools then the accounts, those to confirm first. */
-function toolsTab(p, toolsAll, accounts) {
-  const accountState = (c) => ((c.machines || []).find((x) => x.machine === p.machine) || {}).state || 'detected';
-  const first = (detected) => (a, b) => (detected(b) - detected(a));
-  const tools = [...toolsAll].sort(first((o) => (o.inventaire || o.vu) && (o.etat || 'detected') === 'detected'));
-  const accs = [...accounts].sort(first((c) => accountState(c) === 'detected'));
-  const items = [...tools.map((o) => ({ o })), ...accs.map((c) => ({ c }))];
-  const render = (l) => [
-    groupInv(null, toolsLines(p, l.filter((x) => x.o).map((x) => x.o))),
-    groupInv(tp('machines.accounts'), accountsLines(p, l.filter((x) => x.c).map((x) => x.c))),
-  ];
-  const none = tools.length ? null : h('p', { class: 'mc-empty',
-    text: tp('machines.no_tool', { tools: connectableTools().join(', ') }) });
-  if (!items.length) return [none];
-  const list = filteredList(`${p.machine}|tools`, items,
-    (x) => (x.o ? [x.o.outil, toolName(x.o.outil), x.o.version] : [x.c.provider_label, x.c.label]), render, tp('machines.filter_tools'));
-  return none ? [none, ...[].concat(list)] : list;
+/** A tool on a machine. */
+function toolCell(c, row, msg) {
+  const cell = row.cells.get(c.id);
+  const what = onMachine(toolName(row.tool), c);
+  if (!cell) return stillDisc('none', `${what} · ${tp('machines.not_there')}`);
+  const state = cell.state === 'new' ? 'off' : cell.state;
+  if (cell.fixed || !changeable(c)) return stillDisc(state, `${what} · ${tp(SAID[state])}`);
+  return disc(state, what, `tool|${c.id}|${row.tool}`, msg, (on) => api('POST', CHOICES,
+    { machine_id: c.id, kind: 'tool', key: row.tool, state: on ? 'confirmed' : 'excluded' }), { cost: toolCost(c, row.tool) });
+}
+
+/** A project on a machine; several folders of one name there: the disc leads to the project. */
+function projectCell(c, row, msg, claimed) {
+  const cell = row.cells.get(c.id);
+  const what = onMachine(row.name, c);
+  if (!cell) return stillDisc('none', `${what} · ${tp('machines.not_there')}`);
+  const state = cell.state === 'on' ? 'on' : 'off';
+  const d = cell.repos[0];
+  const slot = repoSlot(d, trustedRoots((c.host.inventory && c.host.inventory.roots) || []));
+  const title = [what, d.path, slot.aide].filter(Boolean).join('\n');
+  if (!changeable(c)) return stillDisc(state, title);
+  if (cell.repos.length > 1) {
+    return h('a', { class: `mb-disc ${state}`, href: projectHref(c.name, d, claimed), 'aria-label': what,
+      title: [what, ...cell.repos.map((x) => x.path)].join('\n') }, state === 'on' ? icon('check') : null);
+  }
+  return disc(state, what, `repo|${c.id}|${d.key}`, msg, (on) => api('POST', CHOICES,
+    { machine_id: c.id, kind: 'repository', key: d.key, state: on ? 'confirmed' : 'excluded' }),
+  { title, gone: !!d.missing, cost: projectCost(c, d.name || d.key) });
+}
+
+/** Where a project of a machine is on the Projects screen: its sheet, or its entry without. */
+function projectHref(machine, d, claimed) {
+  const project = claimed.get(`${machine}|${d.key}`);
+  return project ? projectPath(project.id) : sheetlessPath(machine, d.key);
+}
+
+/** The name of a project row, a link to the project. */
+function projectName(row, columns, claimed) {
+  const first = columns.find((c) => row.cells.has(c.id));
+  return h('a', { class: 'mb-name', href: projectHref(first.name, row.cells.get(first.id).repos[0], claimed), text: row.name });
+}
+
+// -- what a tool can do
+// ---------------------------------------------------------------------------------
+
+/** The name of a tool, with its mark: a click unfolds what it can do. */
+function toolTitle(tool, deprecated) {
+  const open = view.tool === tool;
+  return h('button', { class: 'mb-tool', type: 'button', 'aria-expanded': String(open), 'aria-controls': `mb-know-${safeId(tool)}`,
+    dataset: { key: `know|${tool}` }, onclick: () => show({ tool: open ? null : tool }) },
+  h('span', { class: 'mb-tool-ic', 'aria-hidden': 'true' }, toolIcon(tool)),
+  h('span', null, toolName(tool), deprecated ? h('small', { text: ` ${deprecatedMark()}` }) : null), icon('chevron'));
+}
+
+/** The panel of a tool: what it can do in plain phrases, then its version on each machine. */
+function knowPanel(tool, columns, row) {
+  const hosts = columns.map((c) => c.host).filter(Boolean);
+  const lines = knowHow(tool, hosts, (s) => sessionState(s) !== 'injoignable');
+  const versions = columns.map((c) => [c.name, row && row.cells.get(c.id) && row.cells.get(c.id).version]).filter(([, v]) => v);
+  return h('div', { class: 'mb-know', id: `mb-know-${safeId(tool)}`, role: 'group', 'aria-label': tp('machines.know_of', { outil: toolName(tool) }) },
+    lines.map((l) => h('p', { class: `mb-know-${l.answer}` }, l.answer === 'unseen' ? h('i', { 'aria-hidden': 'true' }) : icon(l.answer === 'yes' ? 'check' : 'dash'),
+      h('span', null, tp(`machines.know_${l.id}`),
+        l.answer === 'yes' ? h('span', { class: 'mb-sr', text: ` · ${tp('machines.yes_word')}` })
+          : l.answer === 'no' ? h('span', { class: 'mb-sr', text: ` · ${tp('machines.no_word')}` })
+            : h('small', { text: ` ${tp('machines.know_unseen')}` }),
+        l.except.length ? h('small', { text: ` ${tp('machines.know_except', { machines: l.except.join(', ') })}` }) : null))),
+    versions.length ? h('div', { class: 'mb-know-versions' }, versions.map(([machine, v]) => h('span', { text: `${machine} ${v}` }))) : null);
+}
+
+// -- what awaits a decision
+// ---------------------------------------------------------------------------------
+//
+// First rows of the board, each decision in one click in the cell of its machine; a machine's
+// enrollment is examined in place (its editable name, its required refusal reason), never
+// decided in one click. Five rows, then "See the N others".
+
+/** One gesture of a pending decision; inert (but focusable and explained) when disabled. */
+function pendingButton(x, text, primary, call, buttons, msg) {
+  const b = h('button', { class: `btn small${primary ? ' primary' : ''}`, type: 'button', text,
+    'aria-label': `${text} · ${x.kind === 'tool' ? toolName(x.label) : x.label} · ${x.machine}`,
+    'aria-disabled': x.enabled ? null : 'true', title: x.enabled ? null : tp(x.reason) });
+  b.addEventListener('click', () => {
+    if (!x.enabled) return;
+    const next = focusAfter(pendingDrawn, x.id);
+    action(buttons, msg, async () => { await call(); focusTarget = next ? `pending|${next}` : 'title'; });
+  });
+  buttons.push(b);
+  return b;
+}
+
+/** The two choices of a decision. */
+function pendingChoice(x, msg) {
+  const buttons = [];
+  const choose = (state) => () => api('POST', CHOICES, { machine_id: x.machineId, state, ...x.body });
+  const repository = x.kind === 'repository';
+  const [yes, no] = repository ? [tp('machines.approve'), tp('machines.ignore')] : choiceWords(x.kind);
+  const title = repository ? [x.detail, (x.tools || []).map(toolName).join(', '),
+    tp(x.zdr ? 'machines.zdr_required' : 'machines.zdr_not_required')].filter(Boolean).join('\n') : x.detail;
+  return h('div', { class: 'mb-act', title: title || null, dataset: { key: `pending|${x.id}` } },
+    pendingButton(x, yes, true, choose('confirmed'), buttons, msg),
+    pendingButton(x, no, false, repository
+      ? () => api('POST', '/api/v3/ui/machines/projects/dismiss', { machine_id: x.machineId, key: x.key, ignored: true })
+      : choose('excluded'), buttons, msg));
+}
+
+/** What a pending row is about. `m`: what is drawn. */
+function pendingLabel(row, m) {
+  const kind = h('small', { text: tp(`machines.pending_kind_${row.kind}`) });
+  if (row.kind === 'tool') return [toolTitle(row.key, false), kind];
+  if (row.kind !== 'repository') return [h('span', { class: row.kind === 'root' ? 'mono' : null, text: row.label }), kind];
+  const x = [...row.items.values()][0];
+  return [h('a', { class: 'mb-name', href: projectHref(x.machine, { key: x.key }, m.claimed), text: row.label }),
+    kind, contextBadge(m.claimed.get(`${x.machine}|${x.key}`))];
+}
+
+/** A machine that asks to enter. */
+function enrollmentRow(row, m) {
+  const x = row.enrollment;
+  const e = m.codes.get(x.key);
+  const id = `mb-enroll-${safeId(x.key)}`;
+  const open = examined.has(x.key);
+  return h('div', { class: 'mb-ask', dataset: { key: `pending|${x.id}` } },
+    h('div', null, h('b', { text: x.label }),
+      h('small', { text: `${tp('machines.enroll_asks', { code: x.key })}${x.at ? ` · ${ago(x.at)}` : ''}` }),
+      h('button', { class: 'btn small primary', type: 'button', text: tp('machines.examine'), 'aria-expanded': String(open), 'aria-controls': id,
+        onclick: () => { if (open) examined.delete(x.key); else examined.add(x.key); redraw(); } })),
+    e && open ? h('div', { id }, enrollCard(e, loadMachineScreen)) : null);
+}
+
+/** "See the N others", or "Reduce"; null when every row shows. */
+function pendingMoreButton(rest) {
+  return rest ? h('button', { class: 'btn small mb-more-rows', type: 'button', 'aria-expanded': String(pendingMore),
+    text: pendingMore ? tp('machines.pending_less') : tn('machines.pending_more', rest), dataset: { key: 'pending-more' },
+    onclick: () => { pendingMore = !pendingMore; redraw(); } }) : null;
+}
+
+/** After an action: the focus on its control, or on the next decision, else on the title. */
+function placeFocusAfterAction(el) {
+  if (!focusTarget) return;
+  const target = focusTarget;
+  focusTarget = null;
+  const at = [...el.querySelectorAll('[data-key]')].find((x) => x.dataset.key === target);
+  const b = at && (at.matches('button') ? at : at.querySelector('button:not([aria-disabled="true"])'));
+  (b || el.querySelector('h1')).focus({ preventScroll: true });
+}
+
+// -- a machine: its head, its menu, its panels
+// ---------------------------------------------------------------------------------
+
+/** The state of a machine in a few words. */
+function machineState(c) {
+  if (c.health === 'cut') return h('span', { class: 'mb-state cut', title: tp('machines.access_cut_tip'), text: tp('machines.access_cut') });
+  if (c.health === 'live') {
+    const n = c.host.sessions.filter((s) => sessionState(s) === 'occupee').length;
+    return h('span', { class: 'mb-state', text: n ? tn('machines.working', n) : tp('machines.resting') });
+  }
+  if (c.health === 'away') {
+    const seen = c.host.connector.seen_at;
+    return h('span', { class: 'mb-state away', text: seen ? tp('machines.off_since', { quand: when(seen) }) : tp('machines.off') });
+  }
+  if (c.health === 'no_service') return h('span', { class: 'mb-state away', title: tp('machines.no_service_tip'), text: tp('machines.no_service_short') });
+  return h('span', { class: 'mb-state away', title: tp('machines.nothing_declared'), text: tp('machines.nothing_yet') });
+}
+
+/** "···": what is rare on a machine. */
+function machineMenu(c, m) {
+  const b = h('button', { class: 'mb-menu', type: 'button', text: '···', 'aria-haspopup': 'menu', 'aria-expanded': 'false',
+    'aria-label': tp('machines.menu_of', { machine: c.name }), dataset: { key: `menu|${c.id}` } });
+  const items = () => {
+    const out = [];
+    const n = c.host ? c.host.sessions.length : 0;
+    if (n) out.push({ label: tn('machines.menu_sessions', n), action: () => navigate(machineSessionsPath(c.name)) });
+    if (c.host) out.push({ label: tp('machines.folders'), action: () => openPanel(c, 'folders') });
+    out.push({ label: tp('machines.details'), action: () => openPanel(c, 'details') });
+    if (c.host && c.health !== 'cut' && canReconnect(c.host)) {
+      out.push({ label: tp('reconnect.button'), action: () => toggleReconnect(c.host, CONNECT_VIEW) });
+    }
+    if (c.token && !c.token.is_operator && c.mine) {
+      out.push('-');
+      if (mergeCandidates(c.token, m.tokensList).length) {
+        out.push({ label: tp('admin.merge_dots'), action: () => openPanel(c, 'details', '.mmerge-btn') });
+      }
+      out.push({ label: tp('admin.retire_dots'), action: () => openPanel(c, 'details', '.mwithdrawal-btn') });
+      if (c.token.active_token) {
+        out.push({ label: tp('machines.menu_cut'), danger: true, action: () => openPanel(c, 'details', '.mrevoke-btn') });
+      }
+    }
+    return { titre: c.name, items: out };
+  };
+  b.addEventListener('click', (ev) => { ev.stopPropagation(); doOpenMenu(b, items); });
+  return b;
+}
+
+/** Opens a panel of a machine; `then`: the button of that panel to press. */
+function openPanel(c, kind, then = null) {
+  show({ panel: { id: c.id, kind }, sel: c.id });
+  const box = document.getElementById('mb-panel');
+  if (!box) return;
+  box.focus({ preventScroll: true });
+  const b = then && box.querySelector(then);
+  if (b) {
+    const fold = b.closest('details');
+    if (fold) fold.open = true;
+    b.click();
+  }
+  (b || box).scrollIntoView({ block: 'nearest' });
 }
 
 /** The connector and the system, said in plain lines (they were tooltips of the head). */
@@ -784,178 +756,205 @@ function connectorFacts(p) {
   return facts.length ? h('div', { class: 'mc-facts', text: facts.join(' · ') }) : null;
 }
 
-/** The box "its agents may launch on my other machines"; null when there is no other. */
-function launchScope(p) {
-  const on = launchesElsewhere(p, lastLoaded && lastLoaded.data.machines);
-  if (on === null) return null;
-  const msg = h('div', { class: 'inv-msg', role: 'status' });
-  const input = h('input', { type: 'checkbox', checked: on });
-  input.addEventListener('change', () => action([input], msg, async () => {
-    try {
-      await api('PUT', `/api/v3/ui/machines/${p.id}/launches-elsewhere`, { launches_elsewhere: input.checked });
-    } catch (e) { input.checked = !input.checked; throw e; }
-  }));
-  return [h('label', { class: 'dp-option' }, input, h('span', { text: tp('machines.launches_elsewhere') })), msg];
+/** The panel "Folders" or "Details" of a machine. */
+function machinePanel(c, m) {
+  const p = c.host;
+  const folders = view.panel.kind === 'folders';
+  const roots = (p && p.inventory && p.inventory.roots) || [];
+  const accounts = p ? (p.tool_accounts || []).map((id) => m.accountsById.get(id)).filter(Boolean) : [];
+  const body = folders
+    ? (roots.length ? rootBlocks(p, roots) : h('div', { class: 'faint mb-empty', text: tp('machines.no_root') }))
+    : [p ? h('div', { class: 'mb-facts' }, tagConnector(p), lineSystem(p.system)) : null,
+      p ? connectorFacts(p) : null, p ? machineFlow(p) : null,
+      accounts.length ? groupInv(tp('machines.accounts'), accountsLines(p, accounts)) : null,
+      // Shown when agents of this machine are shared with a team; managed on the Teams screen.
+      p ? machineLentSummaryLine(p.machine, m.availabilities && m.availabilities.items) : null,
+      // Its token, its identities, "Merge…", "Remove…": for the one who administers it.
+      c.token ? machineAdmin(c.token, m.tokensList, loadMachineScreen) : null];
+  return h('section', { class: 'mb-panel', id: 'mb-panel', tabindex: '-1', 'aria-labelledby': 'mb-panel-title' },
+    h('div', { class: 'mb-panel-h' }, h('h2', { id: 'mb-panel-title', text: `${c.name} · ${tp(folders ? 'machines.folders' : 'machines.details')}` }),
+      h('button', { class: 'btn small', type: 'button', text: tp('common.close'), onclick: () => show({ panel: null }) })),
+    body);
 }
 
-/** The Settings tab: roots and trust, launches, technical capabilities, team, administration. */
-function settingsTab(p, libs, deprecated, availabilities, token, tokens) {
-  const roots = (p.inventory && p.inventory.roots) || [];
-  const know = sessionsCapabilities(p.machine, p.sessions, libs, deprecated);
-  // Discreet read-only summary when agents of this machine are shared with a team; full
-  // sharing management lives on the Teams screen.
-  const lentSummary = machineLentSummaryLine(p.machine, availabilities && availabilities.items);
-  return [
-    tabSection(tp('machines.roots_trust'), roots.length ? groupInv(null, rootBlocks(p, roots))
-      : h('div', { class: 'faint mc-empty', text: tp('machines.no_root') })),
-    tabSection(tp('machines.launches'), launchScope(p)),
-    tabSection(tp('machines.tech_caps'), [connectorFacts(p), machineFlow(p, libs), know ? groupInv(tp('machines.skills'), know) : null]),
-    tabSection(tp('machines.team'), lentSummary),
-    // Its token, its identities, "Merge…", "Remove…": for the one who administers it.
-    token ? tabSection(tp('machines.administration'), machineAdmin(token, tokens, loadMachineScreen)) : null,
-  ];
+/** The panels open under the heads: connecting, reconnecting, a machine's own. */
+function openPanels(columns, m) {
+  const own = view.panel && columns.find((c) => String(c.id) === String(view.panel.id));
+  const out = [connectPanel(CONNECT_VIEW, (p) => machineTools(p).filter((o) => o.etat !== 'excluded' && o.etat !== 'absent').length),
+    // The pending codes are examined in the board; the desk keeps its guide and the last
+    // decisions.
+    connecting() && m.enrollments ? enrollDesk({ pending: { items: [] }, recent: m.enrollments.recent }, loadMachineScreen) : null,
+    ...columns.map((c) => (c.host ? reconnectPanel(c.host, CONNECT_VIEW) : null)),
+    own ? machinePanel(own, m) : null].filter(Boolean);
+  return out.length ? h('div', { class: 'mb-panels' }, out) : null;
 }
 
-/**
- * The tabs of a machine (role tablist: arrows, Home and End move between them). `tabs`:
- * `[{key, label, n, body}]`.
- */
-function machineTabs(machine, tabs) {
-  const active = defaultTab({ sessions: tabs[0].n ? [1] : [], noTool: tabs.some((x) => x.key === 'tools' && !x.n) },
-    view.tab[machine]);
-  const sid = safeId(machine);
-  const buttons = [];
-  const panels = [];
-  const select = (key, focus) => {
-    view.tab[machine] = key;
-    saveView();
-    buttons.forEach((b) => {
-      const on = b.dataset.tab === key;
-      b.setAttribute('aria-selected', String(on));
-      b.tabIndex = on ? 0 : -1;
-      if (on && focus) b.focus();
-    });
-    panels.forEach((x) => { x.hidden = x.dataset.tab !== key; });
-  };
-  for (const t of tabs) {
-    const on = t.key === active;
-    const b = h('button', { class: 'mc-tab', type: 'button', role: 'tab', id: `mc-tab-${sid}-${t.key}`,
-      'aria-controls': `mc-panel-${sid}-${t.key}`, 'aria-selected': String(on), tabindex: on ? '0' : '-1',
-      'aria-label': t.n != null ? `${t.label}, ${t.n}` : null, dataset: { tab: t.key, key: `tab|${machine}|${t.key}` } },
-    h('span', { class: 'mc-tab-l', text: t.label }), t.n != null ? h('span', { class: 'mc-tab-n', 'aria-hidden': 'true', text: String(t.n) }) : null);
-    b.addEventListener('click', () => select(t.key, false));
-    buttons.push(b);
-    panels.push(h('div', { class: 'mc-tabpanel', role: 'tabpanel', id: `mc-panel-${sid}-${t.key}`,
-      'aria-labelledby': `mc-tab-${sid}-${t.key}`, hidden: !on, dataset: { tab: t.key } }, t.body));
+// -- the board
+// ---------------------------------------------------------------------------------
+
+function pageTitle() {
+  return h('div', { class: 'machines-title mb-title' }, h('h1', { tabindex: '-1', text: tp('nav.postes') }), connectButton(CONNECT_VIEW));
+}
+
+/** A row: its label, then a cell per machine (`cell(column, msg)`), then its message. */
+function boardRow(label, columns, cell, cssClass = '') {
+  const msg = message();
+  return h('div', { class: `mb-row ${cssClass}`.trim() }, h('div', { class: 'mb-label' }, label),
+    columns.map((c) => h('div', { class: 'mb-cell' }, cell(c, msg))), msg);
+}
+
+function boardSection(title, aside = null) {
+  return h('div', { class: 'mb-section' }, h('h2', { text: title }), aside);
+}
+
+/** The field that filters the projects; null under FILTER_FROM of them. `draw(query)`. */
+function projectFilter(n, draw) {
+  if (!filterVisible({ n, query: view.query, focused: focusedKey === 'field|filter|projects', wasShown: view.shown })) {
+    view.query = '';
+    view.shown = false;
+    return null;
   }
-  const list = h('div', { class: 'mc-tabs', role: 'tablist', 'aria-label': tp('machines.tabs_of', { machine }) }, buttons);
-  list.addEventListener('keydown', (ev) => {
-    const i = buttons.indexOf(document.activeElement);
-    if (i < 0) return;
-    const to = { ArrowRight: (i + 1) % buttons.length, ArrowLeft: (i - 1 + buttons.length) % buttons.length,
-      Home: 0, End: buttons.length - 1 }[ev.key];
-    if (to === undefined) return;
-    ev.preventDefault();
-    select(buttons[to].dataset.tab, true);
-  });
-  return [list, ...panels];
+  view.shown = true;
+  const input = h('input', { type: 'search', class: 'mb-filter', value: view.query, placeholder: tp('machines.search_project'),
+    'aria-label': tp('machines.search_project'), autocomplete: 'off', spellcheck: 'false', dataset: { key: 'filter|projects', pollFree: '' } });
+  input.addEventListener('input', () => { view.query = input.value; saveView(); draw(input.value); });
+  return input;
 }
 
 /**
- * The compact line of a machine (its toggle, tags, counts) and its unfolding body.
- * `extra`: what stands after the name (tags, "N to decide", the connector); `counts`: the
- * line of counts or null; `body()`: the content, drawn only when unfolded; `panel`: what
- * shows under the compact line whether unfolded or not, or null.
+ * The projects, under their filter; nothing when all of them await a decision above.
+ * `line(row)`: the row of a project; `total`: how many there are, waiting included.
  */
-function machineCard(machine, osIcon, system, extra, counts, open, body, panel = null) {
-  const sid = safeId(machine);
-  const bodyEl = h('div', { class: 'mc-body', id: `mc-body-${sid}`, hidden: !open }, open ? body() : null);
-  // The accordion pattern: the heading holds the button (a heading cannot sit in a button).
-  const toggle = h('button', { class: 'mc-toggle', type: 'button', 'aria-expanded': String(open),
-    'aria-controls': `mc-body-${sid}`, dataset: { key: `toggle|${machine}` } },
-  icon('chevron'), h('span', { class: 'mc-os', 'aria-hidden': 'true' }, icon(osIcon)),
-  h('span', { class: 'mc-name' }, h('span', { class: 'mc-name-t', text: machine }), system));
-  toggle.addEventListener('click', () => {
-    const o = bodyEl.hidden;
-    view.open[machine] = o;
-    saveView();
-    if (o && !bodyEl.firstChild) bodyEl.append(...[].concat(body()).filter(Boolean));
-    bodyEl.hidden = !o;
-    toggle.setAttribute('aria-expanded', String(o));
-  });
-  return h('article', { class: `card mc${open ? ' open' : ''}`, dataset: { machine } },
-    h('div', { class: 'mc-t' }, h('h3', { class: 'mc-h' }, toggle), extra),
-    counts,
-    panel,
-    bodyEl);
+function projectList(rows, line, title, total) {
+  if (!rows.length && total) return null;
+  const box = h('div', { class: 'mb-list' });
+  const draw = (q) => {
+    const found = filterItems(rows, q, (r) => [r.name, ...[...r.cells.values()].flatMap((x) => x.repos.map((d) => d.path))]);
+    box.replaceChildren(...(found.length ? found.map(line)
+      : [h('div', { class: 'faint mb-empty', text: tp(rows.length ? 'machines.filter_none' : 'machines.no_depot_declared') })]));
+  };
+  const filter = projectFilter(rows.length, draw);
+  draw(view.query);
+  return [boardSection(title, filter), box];
 }
 
-// What connecting a machine needs of the screen: drawing it again as read, rereading it, and
-// the machines it read.
-const CONNECT_VIEW = {
-  redraw: () => { if (lastLoaded) renderMachineScreen($('#view-postes'), lastLoaded, true); },
-  reload: () => loadMachineScreen(),
-  machines: () => (lastLoaded && lastLoaded.data.machines) || [],
-};
+/** What to do on a machine without any tool. */
+const noTool = () => h('p', { class: 'mb-empty', text: tp('machines.no_tool', { tools: connectableTools().join(', ') }) });
 
-// The tools a machine has, those set aside or missing left out (`machineTools`).
-const toolCount = (tools) => tools.filter((o) => o.etat !== 'excluded' && o.etat !== 'absent').length;
-
-function cardMachine(p, accountsById, libs, availabilities, claimed, token, tokens, pendingN, open) {
-  const accounts = (p.tool_accounts || []).map((id) => accountsById.get(id)).filter(Boolean);
-  const toolsAll = machineTools(p);
-  const deprecated = new Set(toolsAll.filter((o) => o.deprecie).map((o) => o.outil));
-  const states = p.sessions.map(sessionState);
-  const n = machineCounters(p, states);
-  const nTools = toolCount(toolsAll);
-  const counts = h('div', { class: 'mc-counts' },
-    h('span', null, tp('machines.tools'), ' ', h('b', { text: String(nTools) })),
-    h('span', null, tp('machines.repos'), ' ', h('b', { text: String(n.repos.n) })),
-    h('span', null, tp('nav.sessions'), ' ', h('b', { text: String(n.sessions.n) }),
-      states.length ? h('span', { class: 'mc-col-states' }, ' (', machineSessionStates(states).flatMap((x, i) =>
-        [i ? ' · ' : '', h('span', { class: `e-${x.etat}`, text: x.texte })]), ')') : null),
-    // The checked projects that the last discovery no longer sees.
-    missingTag(p.missing_repositories) ? h('span', { class: 'mc-waiting discrete', title: tp('machines.missing_tip_card'),
-      text: missingTag(p.missing_repositories) }) : null);
-  const extra = [
-    p.kind !== 'machine' ? tag(p.kind) : null,
-    p.mine === false && p.owner ? tag(tp('machines.owned_by', { owner: p.owner }), 'faint mc-owner',
-      tp('machines.owned_by_tip', { owner: p.owner })) : null,
-    pendingN ? h('button', { class: 'mc-decide', type: 'button', text: tp('machines.n_to_decide', { n: pendingN }),
-      'aria-label': tp('machines.n_to_decide_aria', { n: pendingN, machine: p.machine }), onclick: goToBanner }) : null,
-    tagConnector(p),
-    reconnectButton(p, CONNECT_VIEW),
-  ];
-  return machineCard(p.machine, p.system && p.system.os === 'linux' ? 'terminal' : 'ecran', lineSystem(p.system),
-    extra, counts, open, () => machineTabs(p.machine, [
-      { key: 'sessions', label: tp('nav.sessions'), n: n.sessions.n, body: sessionsTab(p) },
-      { key: 'repos', label: tp('machines.repos'), n: n.repos.n, body: reposTab(p, claimed) },
-      { key: 'tools', label: tp('machines.tools'), n: nTools, body: toolsTab(p, toolsAll, accounts) },
-      { key: 'settings', label: tp('machines.settings'), n: null,
-        body: settingsTab(p, libs, deprecated, availabilities, token, tokens) },
-    ]), reconnectPanel(p, CONNECT_VIEW));
+function pendingRow(row, columns, m) {
+  if (row.kind === 'enrollment') return enrollmentRow(row, m);
+  const tool = row.kind === 'tool' ? m.tools.find((r) => r.tool === row.key) : null;
+  const project = row.kind === 'repository' ? m.projects.find((r) => r.key === row.key) : null;
+  return [boardRow(pendingLabel(row, m), columns, (c, msg) => {
+    const x = row.items.get(c.id);
+    if (x) return pendingChoice(x, msg);
+    return tool ? toolCell(c, tool, msg) : project ? projectCell(c, project, msg, m.claimed) : null;
+  }, 'mb-go'), tool && view.tool === tool.tool ? knowPanel(tool.tool, columns, tool) : null];
 }
 
-/**
- * The card of a machine only the administration knows (a token, nothing declared to the
- * directory): its compact line, unfolding straight into its administration (no tabs);
- * `tokens`: the machines it can be merged into.
- */
-function cardTokenOnly(token, tokens, open) {
-  return machineCard(token.name, 'ecran', null, [token.kind !== 'machine' ? tag(token.kind) : null],
-    h('div', { class: 'mc-counts faint', text: tp('machines.nothing_declared') }), open,
-    () => [machineAdmin(token, tokens, loadMachineScreen)]);
+/** The board: a column per machine. */
+function boardView(columns, m) {
+  const toolLine = (r) => [boardRow(toolTitle(r.tool, r.deprecated), columns, (c, msg) => toolCell(c, r, msg), view.tool === r.tool ? 'open' : ''),
+    view.tool === r.tool ? knowPanel(r.tool, columns, r) : null];
+  const { visible, rest } = capPending(m.pending);
+  const tools = withoutPending(m.tools, m.pending, 'tool');
+  const rights = [
+    anyLaunchRight(columns, m.machines) ? boardRow(tp('machines.right_launch'), columns, (c, msg) => launchCell(c, msg, m.machines), 'mb-right') : null,
+    columns.some((c) => trustOf(c.host)) ? boardRow(tp('machines.right_trust'), columns, trustCell, 'mb-right') : null].filter(Boolean);
+  return h('div', { class: 'mb-scroll' }, h('div', { class: `mb-board n${Math.min(columns.length, 5)}`, style: `--n:${columns.length}` },
+    h('div', { class: 'mb-bands', 'aria-hidden': 'true' }, h('i'), columns.map((c) => h('b', { class: c.health }))),
+    h('div', { class: 'mb-row mb-heads' }, pageTitle(), columns.map((c, i) => h('div', { class: `mb-head ${c.health}` },
+      h('div', { class: 'mb-owner', text: c.owner && c.owner !== (columns[i - 1] || {}).owner ? tp('machines.owned_by', { owner: c.owner }) : '' }),
+      h('span', { class: 'mb-machine', text: c.name }), machineState(c),
+      c.health === 'cut' && c.host ? reconnectButton(c.host, CONNECT_VIEW) : null, machineMenu(c, m)))),
+    openPanels(columns, m),
+    (pendingMore ? m.pending : visible).map((r) => pendingRow(r, columns, m)), pendingMoreButton(rest),
+    rights.length ? [boardSection(tp('machines.rights')), rights] : null,
+    tools.length || !m.tools.length ? [boardSection(tp('machines.tools')), tools.length ? tools.map(toolLine) : noTool()] : null,
+    projectList(withoutPending(m.projects, m.pending, 'repository'), (r) => boardRow(projectName(r, columns, m.claimed), columns,
+      (c, msg) => projectCell(c, r, msg, m.claimed)), tp('machines.repos'), m.projects.length)));
 }
 
-/**
- * The screen: the installation and, for the platform admin, the enrollment desk at the
- * top; one card per machine (the directory: tools, projects, sessions; the
- * administration: token, identities, actions); the machines at rest; the removed machines
- * at the foot. The accounts and their plans have their own screen (subscriptions.js).
- *
- * `opts`: the options of `api` (`{delaiMs}`), the timeout of a poll), carried by the beat
- * only.
- */
+// -- the phone
+// ---------------------------------------------------------------------------------
+
+/** A line of the sheet: its label, then what it holds. */
+function sheetLine(label, content, msg, cssClass = '') {
+  return h('div', { class: `mb-line ${cssClass}`.trim() }, h('div', { class: 'mb-label' }, label), h('div', { class: 'mb-cell' }, content), msg);
+}
+
+/** The sheet of one machine: what awaits, its rights, its tools, its projects. */
+function machineSheet(c, m) {
+  const line = (label, cell, cssClass) => { const msg = message(); const x = cell(msg); return x ? sheetLine(label, x, msg, cssClass) : null; };
+  const here = (r) => r.cells.has(c.id);
+  const pending = m.pending.filter((r) => r.kind === 'enrollment' || r.items.has(c.id));
+  const { visible, rest } = capPending(pending);
+  const rights = [line(tp('machines.right_launch'), (msg) => launchCell(c, msg, m.machines), 'mb-right'),
+    line(tp('machines.right_trust'), (msg) => trustCell(c, msg), 'mb-right')].filter(Boolean);
+  const tools = withoutPending(m.tools, pending, 'tool').filter(here);
+  const know = (tool, row) => (view.tool === tool ? knowPanel(tool, m.columns, row) : null);
+  return h('div', { class: 'mb-sheet' },
+    openPanels(m.columns, m),
+    c.health === 'cut' && c.host ? reconnectButton(c.host, CONNECT_VIEW) : null,
+    (pendingMore ? pending : visible).map((r) => (r.kind === 'enrollment' ? enrollmentRow(r, m)
+      : [line(pendingLabel(r, m), (msg) => pendingChoice(r.items.get(c.id), msg), 'mb-go'),
+        r.kind === 'tool' ? know(r.key, m.tools.find((x) => x.tool === r.key)) : null])),
+    pendingMoreButton(rest),
+    rights.length ? [boardSection(tp('machines.its_rights')), rights] : null,
+    tools.length || !m.tools.some(here) ? [boardSection(tp('machines.its_tools')), tools.length
+      ? tools.map((r) => [line(toolTitle(r.tool, r.deprecated), (msg) => toolCell(c, r, msg)), know(r.tool, r)]) : noTool()] : null,
+    projectList(withoutPending(m.projects, pending, 'repository').filter(here),
+      (r) => line(projectName(r, [c], m.claimed), (msg) => projectCell(c, r, msg, m.claimed)), tp('machines.its_projects'), m.projects.filter(here).length));
+}
+
+/** One machine at a time: the rail of the machines, then the sheet of the one chosen. */
+function phoneView(columns, m) {
+  const chosen = columns.find((c) => String(c.id) === String(view.sel))
+    || columns.find((c) => m.pending.some((r) => r.items.has(c.id))) || columns[0];
+  const rail = h('div', { class: 'mb-rail' }, columns.map((c) => {
+    const n = pendingFor(pendingDrawn, c.id);
+    const on = c === chosen;
+    return h('div', { class: `mb-pick ${c.health}${on ? ' on' : ''}`, dataset: { id: String(c.id) } },
+      h('button', { class: 'mb-pick-b', type: 'button', 'aria-pressed': String(on), dataset: { key: `pick|${c.id}` }, onclick: () => show({ sel: c.id }) },
+        h('span', { class: 'mb-machine' }, c.name, n ? h('i', { class: 'mb-bead', title: tn('machines.to_decide', n), text: String(n) }) : null), machineState(c),
+        c.owner ? h('span', { class: 'mb-owner', text: tp('machines.owned_by', { owner: c.owner }) }) : null),
+      on ? machineMenu(c, m) : null);
+  }));
+  // A swipe chooses the machine that stops in the middle.
+  let settle = null;
+  rail.addEventListener('scroll', () => {
+    clearTimeout(settle);
+    settle = setTimeout(() => {
+      if (!rail.isConnected || rail.dataset.placing) return;
+      const middle = rail.scrollLeft + rail.clientWidth / 2;
+      const gap = (x) => Math.abs(x.offsetLeft + x.offsetWidth / 2 - middle);
+      const nearest = [...rail.children].reduce((a, b) => (gap(b) < gap(a) ? b : a));
+      const id = nearest.dataset.id;
+      if (id !== String(chosen.id)) show({ sel: columns.find((c) => String(c.id) === id).id });
+    }, 140);
+  }, { passive: true });
+  return h('div', { class: 'mb-phone' }, pageTitle(), rail, machineSheet(chosen, m));
+}
+
+/** Centers the machine chosen on the rail, without taking it for a swipe. */
+function placeRail(el) {
+  const rail = el.querySelector('.mb-rail');
+  const on = rail && rail.querySelector('.mb-pick.on');
+  if (!on) return;
+  rail.dataset.placing = '1';
+  rail.scrollLeft = on.offsetLeft + on.offsetWidth / 2 - rail.clientWidth / 2;
+  setTimeout(() => { delete rail.dataset.placing; }, 250);
+}
+
+/** The ignored projects of the caller's machines, folded; null without any. */
+function ignoredSection(columns, claimed) {
+  const groups = columns.filter((c) => c.host && c.mine).map((c) => [c, ignoredRepos(c.host)]).filter(([, l]) => l.length);
+  if (!groups.length) return null;
+  return h('details', { class: 'dp-ignores', dataset: { key: 'ignored|all' } },
+    h('summary', { class: 'dp-under-title', text: tp('machines.ignored_n', { n: groups.reduce((n, [, l]) => n + l.length, 0) }) }),
+    groups.map(([c, l]) => groupInv(c.name, ignoredLines(c.host, l, loadMachineScreen, claimed))));
+}
+
 // -- the view state across the beat's rebuild (GH #3, F4)
 // ---------------------------------------------------------------
 //
@@ -1023,53 +1022,39 @@ function restoreView(el, { saved, focus }) {
 }
 
 function renderMachineScreen(el, loaded, rendered) {
-  const { data, libs, availabilities, directory, tokens, enrollments, announcement } = loaded;
-  lastSnapshot = snapshotOf(data, libs, availabilities, directory, tokens, enrollments, announcement, contextMode(currentContextFilter()));
+  const { data, availabilities, directory, tokens, enrollments, announcement } = loaded;
+  lastSnapshot = snapshotOf(data, availabilities, directory, tokens, enrollments, announcement, contextMode(currentContextFilter()));
   renderedAt = Date.now();
   typingSince = null;
   const kept = rendered ? captureView(el) : null;
   focusedKey = kept ? kept.focus : null;
-  const accountsById = new Map((data.tool_accounts || []).map((c) => [c.id, c]));
-  const { claimed } = placeRepositories((directory && directory.items) || [], data.machines);
   const sheet = machinesSheet(data.machines, tokens && tokens.actives, tokens && tokens.withRetired);
-  const tokensList = tokens ? tokens.actives : [];
-  const cards = sheet.cards;
-  const cardName = (card) => (card.host ? card.host.machine : card.token.name);
-  view = mergeViewState(view, cards.map(cardName));
-  const activeOnes = cards.filter((card) => card.lively);
-  const ofHosts = (pick) => cards.reduce((n, card) => n + (card.host ? pick(card.host) : 0), 0);
-  const nSessions = ofHosts((p) => p.sessions.length);
-  // One list for the banner, the badge of each machine and the line under the title (the
-  // Work / Personal filter applies on the server: sessions and repositories come filtered).
-  const pending = pendingActions(data.machines, accountsById, enrollments);
-  const counts = pendingCounts(pending);
-  pendingDrawn = pending;
-  const expanded = defaultExpanded(cards,
-    Object.fromEntries(cards.map((card) => [cardName(card), pendingFor(pending, cardName(card))])), view.open);
-  const subtitle = machinesSubtitle({ machines: activeOnes.length, sessions: nSessions, aConfirmer: counts.toConfirm, depots: counts.repos });
-  el.replaceChildren(h('div', { class: 'machines-page' },
-    h('div', { class: 'machines-title' },
-      h('div', null, h('h1', { text: tp('nav.postes') }),
-        h('p', { text: subtitle })),
-      h('div', { class: 'machines-head' },
-        h('span', { class: 'machines-update', text: stamp() }),
-        connectButton(CONNECT_VIEW))),
-    connectPanel(CONNECT_VIEW, (p) => toolCount(machineTools(p))),
-    pendingBanner(pending, enrollments, claimed),
-    // The pending codes are examined from the banner; the desk keeps its guide and the last
-    // decisions.
-    enrollments ? enrollDesk({ pending: { items: [] }, recent: enrollments.recent }, loadMachineScreen) : null,
+  const columns = boardColumns(sheet.cards);
+  view = mergeViewState(view, columns.map((c) => c.id));
+  const accountsById = new Map((data.tool_accounts || []).map((c) => [c.id, c]));
+  pendingDrawn = pendingActions(data.machines, accountsById, enrollments);
+  // What the board draws (the Work / Personal filter applies on the server: sessions and
+  // repositories come filtered).
+  const m = {
+    columns, machines: data.machines, accountsById, availabilities, enrollments,
+    claimed: placeRepositories((directory && directory.items) || [], data.machines).claimed,
+    tokensList: tokens ? tokens.actives : [],
+    codes: new Map(((enrollments && enrollments.pending && enrollments.pending.items) || []).map((e) => [e.user_code, e])),
+    pending: pendingRows(pendingDrawn), tools: toolRows(columns, machineTools, toolName), projects: projectRows(columns),
+  };
+  const body = !columns.length
+    ? [pageTitle(), openPanels(columns, m), m.pending.map((r) => pendingRow(r, columns, m)), h('div', { class: 'empty', text: tp('machines.none_yet') })]
+    : PHONE.matches ? phoneView(columns, m) : boardView(columns, m);
+  el.replaceChildren(h('div', { class: `machines-page mb-page n${Math.min(columns.length, 5)}`, style: `--n:${columns.length}` },
     announcement ? h('div', { class: 'ok-line mannouncement', role: 'status', text: announcement }) : null,
-    cards.length ? h('div', { class: 'machines-cards' }, cards.map((card) => (card.host
-      ? cardMachine(card.host, accountsById, libs, availabilities, claimed, card.token, tokensList,
-        pendingFor(pending, card.host.machine), expanded[card.host.machine])
-      : cardTokenOnly(card.token, tokensList, expanded[card.token.name]))))
-      : h('div', { class: 'empty', text: tp('machines.none_yet') }),
+    body,
+    ignoredSection(columns, m.claimed),
     sheet.quiet.length ? h('div', { class: 'machines-quiet' }, icon('chevron'),
       tn('machines.idle', sheet.quiet.length),
       h('span', { class: 'mono', text: sheet.quiet.join(' · ') })) : null,
-    tokens ? removedBlock(sheet.removed, tokensList, loadMachineScreen, CONNECT_VIEW) : null));
+    tokens ? removedBlock(sheet.removed, m.tokensList, loadMachineScreen, CONNECT_VIEW) : null));
   if (kept) restoreView(el, kept);
+  placeRail(el);
   placeFocusAfterAction(el);
 }
 
@@ -1091,7 +1076,6 @@ export async function loadMachineScreen(opts) {
     return;
   }
   let data;
-  let libs;
   let availabilities;
   let directory;
   let tokens = null;        // the administration pages; null when unreadable
@@ -1100,14 +1084,14 @@ export async function loadMachineScreen(opts) {
   const optional = (read) => read.catch((e) => { if (missedTick(e)) throw e; return null; });
   try {
     const reads = [api('GET', '/api/v3/machines', undefined, opts),
-      loadLabelsCapabilities(opts), readDispositions(opts),
+      readDispositions(opts),
       // The directory tells which project each declared repository belongs to; without it,
       // every project leads to its entry without a sheet.
       optional(api('GET', '/api/v3/ui/projects', undefined, opts)),
-      // Without the administration, the cards show neither token nor action.
+      // Without the administration, a machine shows neither token nor action.
       optional(readAdminMachines(opts))];
     if (isPlatformAdmin()) reads.push(optional(readEnrollments(opts)));
-    [data, libs, availabilities, directory, tokens, enrollments] = await Promise.all(reads);
+    [data, availabilities, directory, tokens, enrollments] = await Promise.all(reads);
   } catch (e) {
     if (missedTick(e)) return; // a missed tick: the view stays, the next one starts again
     lastSnapshot = null;
@@ -1116,14 +1100,12 @@ export async function loadMachineScreen(opts) {
   }
   if (enrollments) setBadge(enrollments.pending.items.length);
   const announcement = freshAnnouncement();
-  const loaded = { data, libs, availabilities, directory, tokens, enrollments, announcement };
+  const loaded = { data, availabilities, directory, tokens, enrollments, announcement };
   lastLoaded = loaded;
-  const snap = snapshotOf(data, libs, availabilities, directory, tokens, enrollments, announcement, contextMode(currentContextFilter()));
+  const snap = snapshotOf(data, availabilities, directory, tokens, enrollments, announcement, contextMode(currentContextFilter()));
   const rendered = !!el.querySelector('.machines-page');
   if (sameSkip({ tick, rendered, same: sameSnapshot(lastSnapshot, snap), renderedAt, now: Date.now() })) {
     typingSince = null;
-    const upd = el.querySelector('.machines-update');
-    if (upd) upd.textContent = stamp();
     return;
   }
   renderMachineScreen(el, loaded, rendered);

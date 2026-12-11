@@ -29,11 +29,10 @@
 .rp-ctx-pill.on { border-style: solid; border-color: var(--muted); color: var(--text); font-weight: 600; }
 .rp-ctx-pill .rp-ctx-check { margin-right: 3px; }
 
-/* The read-only context label of a project on the Machines screen, next to the ZDR pill. */
+/* The read-only context label of a project to approve on the Machines screen. */
 .dp-ctx { flex: 0 0 auto; display: inline-flex; align-items: center; min-height: 24px; padding: 2px 9px;
   border: 1px solid var(--line); border-radius: 999px; font: 500 11.5px var(--sans); line-height: 1.2;
   color: var(--muted); white-space: nowrap; }
-.mc-pending-line .dp-ctx { min-height: 0; padding: 0 7px; vertical-align: 1px; }
 
 @media (pointer: coarse) {
   .cf-opt, .rp-ctx-pill { min-height: 44px; }

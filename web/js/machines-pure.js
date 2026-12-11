@@ -1,17 +1,14 @@
 /*
  * Agora v2 — the user's interface, machines-pure.js:
- * the logic of the "Machines" screen (formerly "Postes"): the inventory folded when
- * everything is confirmed, sessions summarized (by state, by repository) instead of listed
- * one by one, what sessions can do shown once per tool. Also the box of each repository and
- * the approval question at spawn.
+ * the logic of the "Machines" screen (formerly "Postes") that other screens share: the box
+ * of each repository and the approval question at spawn. Its board: machines-board-pure.js.
  * The model choice (search, short list) of a spawn (no more mode).
  * The order of the proposed tools (the server's) and the default choice, which is never a
  * deprecated tool.
  * Removing a machine: reason (1 to 300), label of each refusal, summary of success, and only
  * the removed machines of a `?retired=true` page (the server also puts the active ones back
  * there).
- * One card per machine: session rings, bar per repository, inventory footer, line under the
- * title.
+ * The level of a gauge, the initials of a session.
  * A checked repository missing from disk (`manquant`) and the spawn refusal that goes with
  * it (409 `depot_manquant`).
  * The two-door "Participants" window (invite, spawn): cards, filter, repository index,
@@ -51,71 +48,6 @@ export function shownAccounts(accounts) {
 
 /** "3 sessions": the agreeing count (`tn`), in the interface language. */
 const s = (base, n) => tn(base, n);
-const hasRepo = (r) => !!r && r !== '-';
-
-/**
- * The sessions of a machine counted by repository: the most populated first, then by name;
- * sessions without a repository last (`depot: null`).
- */
-export function sessionsByRepo(sessions) {
-  const m = new Map();
-  for (const x of sessions || []) {
-    const k = hasRepo(x.repo) ? x.repo : null;
-    m.set(k, (m.get(k) || 0) + 1);
-  }
-  return [...m].map(([repo, n]) => ({ depot: repo, n })).sort((a, b) => {
-    if ((a.depot === null) !== (b.depot === null)) return a.depot === null ? 1 : -1;
-    return b.n - a.n || String(a.depot).localeCompare(String(b.depot));
-  });
-}
-
-// Each state, in order, and the key of its agreeing count (`_one` / `_many`).
-const STATE_LABELS = [['ecoute', 'machines.state_listening'], ['occupee', 'machines.state_busy'],
-  ['injoignable', 'machines.state_unreachable']];
-
-/**
- * The sessions of a machine counted by state, in the order of the states: `[{etat, n,
- * texte}]` ("2 do not receive"), without absent states.
- */
-export function machineSessionStates(states) {
-  const l = states || [];
-  const n = (e) => l.filter((x) => x === e).length;
-  return STATE_LABELS.filter(([e]) => n(e)).map(([e, base]) => ({ etat: e, n: n(e), texte: tn(base, n(e)) }));
-}
-
-/** "16 sessions: 14 listening, 2 not receiving": the link to Sessions. */
-export function machineSessionsSummary(states) {
-  const l = states || [];
-  if (!l.length) return tp('machines.no_session');
-  return `${s('machines.sessions', l.length)} : ` + machineSessionStates(l).map((x) => x.texte).join(', ');
-}
-
-/**
- * What reachable sessions can do, one line per tool: `{outil, n, oui, non, pareil, exemple,
- * attente}`. `oui`/`non`: the counts of the first session; `pareil`: all its sessions say
- * the same; `exemple`: the capabilities of the first (the unfoldable detail); `attente`:
- * what can be expected from the tool (that of the first session). A session without a
- * declaration does not count.
- */
-export function capabilitiesByTool(sessions) {
-  const par = new Map();
-  for (const x of sessions || []) {
-    if (x.etat === 'injoignable') continue;
-    const capabilities = Object.entries(x.capacites || {});
-    if (!capabilities.length) continue;
-    const key = capabilities.map(([id, e]) => `${id}=${e.state === 'yes' ? 1 : 0}`).sort().join('|');
-    if (!par.has(x.outil)) {
-      par.set(x.outil, { outil: x.outil, n: 0, cle: key, pareil: true, exemple: x.capacites,
-        attente: x.attente || null,
-        oui: capabilities.filter(([, e]) => e.state === 'yes').length,
-        non: capabilities.filter(([, e]) => e.state !== 'yes').length });
-    }
-    const o = par.get(x.outil);
-    o.n += 1;
-    if (o.cle !== key) o.pareil = false;
-  }
-  return [...par.values()].map(({ cle: key, ...o }) => o);
-}
 
 // -- approval per repository
 // -----------------------------------------------------------------
@@ -302,12 +234,6 @@ export function accountMarkToggles(c) {
 // `depot_manquant`. A server that does not say `missing` keeps the former display ("no
 // longer declared").
 // Tests: tests/front/manquants-631.test.mjs.
-
-/** The tag of a machine card: "6 absents du disque", or null. */
-export function missingTag(n) {
-  const k = Math.max(0, Math.floor(Number(n) || 0));
-  return k ? s('machines.missing', k) : null;
-}
 
 /**
  * The spawn refused because the targeted repository is absent from disk (409
@@ -707,13 +633,10 @@ export function toolsInOrder(installations, inventory, sessions) {
   return fading;
 }
 
-// -- one card per machine
+// -- the marks of a session
 // ----------------------------------------------------------------------
 //
-// Sessions as rings (initials, context as an arc), distribution per repository as a bar,
-// inventory summarized at the bottom of the card. No repository color is invented: GET
-// /v3/machines does not carry the Network palette slot; the bar is read by rank, a ring takes
-// the level of its context.
+// Its ring: initials, context as an arc, at the level of its context.
 
 /**
  * The level of a gauge: `bas`, `moyen`, `haut` (thresholds of the context gauge, `{moyen,
@@ -734,35 +657,6 @@ export function sessionInitials(name) {
   if (!words.length) return '?';
   const t = words.length > 1 ? words[0][0] + words[1][0] : words[0].slice(0, 2);
   return t.toLocaleUpperCase('fr');
-}
-
-/**
- * The segments of the "By repository" bar, in the order of `sessionsByRepo`: `{depot, n,
- * ton, teinte}`. `ton`: the rank of the repository (0 the most populated, capped at 4), null
- * without a repository; `teinte`: the palette slot of the repository if the server gives it
- * (`cases`, repository → slot), else null.
- */
-export function repoBar(byRepo, slots) {
-  const c = slots instanceof Map ? slots : new Map(Object.entries(slots || {}));
-  let rank = 0;
-  return (byRepo || []).map((d) => {
-    if (d.depot === null) return { depot: null, n: d.n, ton: null, teinte: null };
-    const t = c.has(d.depot) ? c.get(d.depot) : null;
-    return { depot: d.depot, n: d.n, ton: Math.min(4, rank++), teinte: Number.isInteger(t) ? t : null };
-  });
-}
-
-/**
- * The line under the title: "3 active · 40 sessions · the whole inventory is confirmed", or
- * what is waiting (to confirm, repositories to approve).
- */
-export function machinesSubtitle({ machines: machineList = 0, sessions = 0, aConfirmer: toConfirm = 0, depots: repos = 0 } = {}) {
-  const shares = [machineList ? s('machines.active', machineList) : tp('machines.none_active')];
-  if (machineList) shares.push(sessions ? s('machines.sessions', sessions) : tp('machines.no_session_short'));
-  if (toConfirm) shares.push(tp('machines.n_to_confirm', { n: toConfirm }));
-  if (repos) shares.push(s('machines.to_approve', repos));
-  if (machineList && !toConfirm && !repos) shares.push(tp('machines.all_confirmed'));
-  return shares.join(' · ');
 }
 
 // -- removing a machine
@@ -875,7 +769,7 @@ export function subscriptionsSubtitle({ comptes: accounts = 0, fournisseurs: pro
 // The Machines screen draws the directory (`GET /api/v3/machines`: the tools, the
 // projects and the sessions of each machine) and the administration (`GET
 // /api/v3/admin/machines`: the token and the identities of each machine, the removed
-// ones). `machinesSheet` puts them together: one card per machine, the removed ones
+// ones). `machinesSheet` puts them together: one column per machine, the removed ones
 // at the foot. Tests: tests/front/ecran-machines.test.mjs.
 
 /** What the directory says makes a machine active: something declared, or a connector. */

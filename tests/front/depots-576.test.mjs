@@ -72,7 +72,7 @@ test('racines de confiance et option : seulement une racine confirmée', () => {
   assert.deepEqual(P.trustedRoots(rs), ['/a']);
   assert.equal(P.rootOption(rs[1]), null);
   const o = P.rootOption(rs[0]);
-  assert.deepEqual([o.coche, o.vers, o.libelle], [true, 'excluded', 'Faire confiance aux nouveaux projets']);
+  assert.deepEqual([o.coche, o.vers, o.libelle], [true, 'excluded', 'Accepter les nouveaux projets']);
   assert.match(o.note, /décocher un projet l’exclut/);
   assert.deepEqual([P.rootOption(rs[2]).coche, P.rootOption(rs[2]).vers, P.rootOption(rs[2]).note],
     [false, 'confirmed', null]);

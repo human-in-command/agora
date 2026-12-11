@@ -620,7 +620,7 @@ cas('mobile : onglets en bas, sous le pouce — fixés, zone sûre, cibles de 44
 cas('Machines screen: no opacity below 1 on text (#view-postes, .inv-, .dp-)', () => {
   const SCOPE = /#view-postes|\.inv-|\.dp-/;
   const ALLOWED = /:disabled|\[aria-disabled/;
-  const NO_TEXT = ['.mc-bar i', '.mc-sl-pt', '.mc-projet-case', '::before', '::after', '.mc-ic'];
+  const NO_TEXT = ['::before', '::after', '.mc-ic'];
   const offenders = [];
   for (const { sel, corps } of regles(CSS)) {
     if (!SCOPE.test(sel)) continue;
