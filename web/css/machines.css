@@ -53,7 +53,7 @@
 .mb-orb-turn { transform-origin: 0 0; }
 /* the rings turn while an agent works, in small steps: no need to paint at every frame */
 @media (prefers-reduced-motion: no-preference) {
-  .mb-orb.turning .mb-orb-turn { animation: mb-turn var(--turn) steps(var(--steps)) var(--phase) infinite; }
+  .mb-orb.turning .mb-orb-turn { animation: mb-turn var(--turn, 60s) steps(var(--steps, 240)) var(--phase, 0s) infinite; }
 }
 @keyframes mb-turn { to { transform: rotate(360deg); } }
 
