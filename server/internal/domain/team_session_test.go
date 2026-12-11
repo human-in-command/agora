@@ -7,41 +7,6 @@ import (
 	"agora/shared/apiv3"
 )
 
-func TestTeamSessionLaunchAndHandoff(t *testing.T) {
-	inThread := TeamStanding{ThreadIDs: []int64{7, 9}}
-	for name, c := range map[string]struct {
-		standing TeamStanding
-		launch   apiv3.RefusalCode
-		other    apiv3.RefusalCode
-	}{
-		"no team":        {TeamStanding{}, "", ""},
-		"liaison":        {TeamStanding{Liaison: true}, CodeLiaisonCannotLaunch, CodeTeamSessionRestricted},
-		"launched there": {TeamStanding{Launched: true}, CodeTeamSessionRestricted, CodeTeamSessionRestricted},
-		"takes part":     {inThread, CodeTeamSessionRestricted, CodeTeamSessionRestricted},
-	} {
-		check := func(what string, ref *Refusal, want apiv3.RefusalCode) {
-			t.Helper()
-			got := apiv3.RefusalCode("")
-			if ref != nil {
-				got = ref.Code
-			}
-			if got != want {
-				t.Errorf("%s, %s: refusal %q, want %q", name, what, got, want)
-			}
-		}
-		check("launch", CheckTeamSessionLaunch(c.standing), c.launch)
-		check("handoff of another session", CheckTeamSessionHandoff(c.standing, 1, 2), c.other)
-		check("its own handoff", CheckTeamSessionHandoff(c.standing, 1, 1), "")
-	}
-
-	if ref := CheckTeamSessionLaunch(inThread); !strings.Contains(ref.WhatToDo, "#7, #9") {
-		t.Errorf("the refusal does not say which threads hold the session: %q", ref.WhatToDo)
-	}
-	if ref := CheckTeamSessionLaunch(TeamStanding{Launched: true, ThreadIDs: []int64{7}}); strings.Contains(ref.WhatToDo, "#7") {
-		t.Errorf("a session launched into a team thread is promised a way out: %q", ref.WhatToDo)
-	}
-}
-
 func TestCheckTeamThreadLaunch(t *testing.T) {
 	open := Thread{ID: 1, State: ThreadStateOpen}
 	human := Actor{Kind: ActorOperator, UserID: 1}
@@ -82,6 +47,11 @@ func TestTeamThreadSystemLine(t *testing.T) {
 	}
 	if _, _, show := TeamThreadSystemLine("launch_failed", "refused", []byte(`{"machine":"host-1"}`)); show {
 		t.Error("a launch refused at once is said in the team thread")
+	}
+	for _, event := range []string{"launch_done", "end_warned", "end_requested", "end_failed"} {
+		if _, _, show := TeamThreadSystemLine(event, "Session spawned on host-1", []byte(`{"action":12}`)); show {
+			t.Errorf("%s is said in the team thread", event)
+		}
 	}
 	line, data, show = TeamThreadSystemLine("invited", "a@host-1#x can no longer be woken", []byte(
 		`{"by":"wake_failed","session":"a@host-1#x","session_id":5,"tool":"codex","machine":"host-1","reason":"no sign-in"}`))

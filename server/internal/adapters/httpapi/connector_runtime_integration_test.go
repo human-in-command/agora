@@ -720,14 +720,6 @@ func TestConnectorRuntimeAndCLIIntegration(t *testing.T) {
 			t.Fatalf("unexpected removal response: %v", rem)
 		}
 
-		// The take opened a team thread between the two sessions: out of it, s1 launches again.
-		if _, err := pool.Exec(context.Background(), `
-			DELETE FROM thread_participants tp USING threads t
-			WHERE t.id = tp.thread_id AND t.scope = 'team' AND tp.session_id = $1
-		`, s1ID); err != nil {
-			t.Fatalf("leave the team thread: %v", err)
-		}
-
 		// Launch action + POST /api/v3/actions/{action_id}/terminate.
 		launchResp := client.mustJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/sessions", threadID), s1Headers, map[string]any{
 			"machine": "workstation",
