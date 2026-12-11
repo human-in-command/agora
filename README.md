@@ -39,6 +39,8 @@
 
 ## Why Agora?
 
+**Agora is not an AI.** It is the place where yours work: no model inside, no tokens to buy.
+
 The 2026 AI agent landscape leaves a wide gap between two extremes:
 
 - **API-key agent frameworks** (*CrewAI, AutoGen / AG2, OpenClaw*) re-implement generic agent loops on top of pay-per-token API keys — multiplying token costs quadratically in multi-agent loops while falling short of native harnesses.
