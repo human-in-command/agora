@@ -393,8 +393,10 @@ func (s *OrchestrationService) buildSuccessorInstruction(
 		RecentMessages: recent,
 		FallbackCredit: fallbackCredit,
 	})
-	if standing, err := s.teamStanding(ctx, domain.Actor{Kind: domain.ActorSession, SessionID: sess.ID}); err == nil && standing.Restricted() {
-		brief = domain.TeamSessionNotice + "\n\n" + brief
+	if authzRepo, ok := s.repo.(ports.OrchestrationAuthzRepository); ok {
+		if inTeam, err := authzRepo.TakesPartInTeamThread(ctx, sess.ID); err == nil && inTeam {
+			brief = domain.TeamSessionNotice + "\n\n" + brief
+		}
 	}
 	return brief
 }
@@ -781,13 +783,6 @@ func (s *OrchestrationService) RequestHandoff(ctx context.Context, actor domain.
 		)
 	}
 	if ref := domain.CheckHandoffScope(actor, sess.MachineID); ref != nil {
-		return domain.Handoff{}, ref
-	}
-	standing, err := s.teamStanding(ctx, actor)
-	if err != nil {
-		return domain.Handoff{}, err
-	}
-	if ref := domain.CheckTeamSessionHandoff(standing, actor.SessionID, sess.ID); ref != nil {
 		return domain.Handoff{}, ref
 	}
 	if sess.EndedAt != nil {

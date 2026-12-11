@@ -461,6 +461,17 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 			originThreadID = threads[0].ID
 		}
 	}
+	// A team thread is never where a launch made elsewhere comes from: the session would
+	// join it, and its failures would be said there.
+	if originThreadID > 0 {
+		team, err := s.isTeamThread(ctx, originThreadID)
+		if err != nil {
+			return LaunchSessionResult{}, err
+		}
+		if team {
+			originThreadID = 0
+		}
+	}
 
 	targetThreadWritable := false
 	inTeamThread := false
@@ -486,13 +497,21 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		return LaunchSessionResult{}, ref
 	}
 
-	// A session that talks with people other than its owner launches nothing.
-	standing, err := s.teamStanding(ctx, actor)
-	if err != nil {
-		return LaunchSessionResult{}, err
-	}
-	if ref := domain.CheckTeamSessionLaunch(standing); ref != nil {
-		return refuse(ref)
+	// Liaison sessions holding a team availability cannot spawn new sessions.
+	if actor.Kind == domain.ActorSession && actor.SessionID > 0 {
+		if authzRepo, ok := s.repo.(ports.OrchestrationAuthzRepository); ok {
+			isLiaison, err := authzRepo.IsLiaisonSession(ctx, actor.SessionID)
+			if err != nil {
+				return LaunchSessionResult{}, err
+			}
+			if isLiaison {
+				return refuse(domain.Forbidden(
+					domain.CodeLiaisonCannotLaunch,
+					"Liaison sessions cannot launch new sessions.",
+					"Work within your team threads or ask the owner to launch a session.",
+				))
+			}
+		}
 	}
 
 	// Enforce thread scope, archive state, and participant membership before
@@ -2275,6 +2294,17 @@ func (s *OrchestrationService) attachSpawnedSession(ctx context.Context, act dom
 			_, _ = s.sessions.PatchSession(txCtx, sess.ID, &spawnRole, false, now)
 		}
 
+		// Only a session launched into a team thread, or its liaison, joins it here: a
+		// handoff has moved the threads of the predecessor above.
+		if threadID > 0 && !params.TeamThread && availabilityID == 0 {
+			team, teamErr := s.isTeamThread(txCtx, threadID)
+			if teamErr != nil {
+				return teamErr
+			}
+			if team {
+				threadID = 0
+			}
+		}
 		if threadID > 0 && params.TeamThread {
 			if txErr = s.admitTeamSession(txCtx, threadID, sess, now); txErr != nil {
 				return txErr
@@ -2391,17 +2421,19 @@ func (s *OrchestrationService) attachSpawnedSession(ctx context.Context, act dom
 	return nil
 }
 
-// teamStanding reads what ties the calling session to a team; nothing does for a person or a
-// machine.
-func (s *OrchestrationService) teamStanding(ctx context.Context, actor domain.Actor) (domain.TeamStanding, error) {
-	if actor.Kind != domain.ActorSession || actor.SessionID <= 0 {
-		return domain.TeamStanding{}, nil
+// isTeamThread says whether threadID is a thread of a team.
+func (s *OrchestrationService) isTeamThread(ctx context.Context, threadID int64) (bool, error) {
+	if s.messaging == nil || s.messaging.repo == nil {
+		return false, nil
 	}
-	authzRepo, ok := s.repo.(ports.OrchestrationAuthzRepository)
-	if !ok {
-		return domain.TeamStanding{}, nil
+	th, err := s.messaging.repo.GetThread(ctx, threadID)
+	if errors.Is(err, domain.ErrNotFound) {
+		return false, nil
 	}
-	return authzRepo.GetTeamStanding(ctx, actor.SessionID)
+	if err != nil {
+		return false, err
+	}
+	return th.Scope == domain.ThreadScopeTeam || (th.TeamID != nil && *th.TeamID > 0), nil
 }
 
 // admitTeamSession admits a session its owner launched into a team thread, as when they add

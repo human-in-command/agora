@@ -1769,9 +1769,7 @@ export function participantsWindow(opts) {
   // -- assembly of the 3 panels
   // --------------------------------------------------------------
 
-  const panelSessions = h('div', { class: 'fp-porte-corp' },
-    inTeam ? h('div', { class: 'fp-note', role: 'note', text: tp('cp.team_session_note') }) : null,
-    cardsQ, zoneSessions);
+  const panelSessions = h('div', { class: 'fp-porte-corp' }, cardsQ, zoneSessions);
   const panelPeople = h('div', { class: 'fp-porte-corp' }, peopleZone);
   const launchPanel = h('div', { class: 'fp-porte-corp fp-launch-stream' },
     barPlace,
