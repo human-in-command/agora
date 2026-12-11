@@ -87,28 +87,45 @@ func (r *OrchestrationRepo) CompleteHandoffAttachment(
 	rows, err := q.Query(ctx, `
 		SELECT DISTINCT ON (tp.thread_id)
 		       tp.thread_id, tp.role, t.owner_user_id, t.team_id,
-		       COALESCE(tp.reads_from, 0) AS reads_from
+		       COALESCE(tp.reads_from, 0) AS reads_from,
+		       t.created_by, t.created_session,
+		       t.mandate_holder, t.mandate_session,
+		       EXISTS (
+		           SELECT 1 FROM thread_participants other
+		           WHERE other.thread_id = tp.thread_id
+		             AND other.agent_id = $2
+		             AND other.session_id IS DISTINCT FROM $1
+		       ) AS pred_agent_still_in
 		FROM thread_participants tp
 		JOIN threads t ON t.id = tp.thread_id
 		WHERE tp.session_id = $1
 		  AND t.state = 'open'
 		  AND t.archived_at IS NULL
 		ORDER BY tp.thread_id ASC, tp.id DESC
-	`, predecessorSessionID)
+	`, predecessorSessionID, predAgentID)
 	if err != nil {
 		return false, nil, fmt.Errorf("list predecessor %d open threads for handoff %d: %w", predecessorSessionID, handoffID, err)
 	}
 	type openThread struct {
-		threadID  int64
-		role      string
-		ownerID   *int64
-		teamID    *int64
-		readsFrom int64
+		threadID         int64
+		role             string
+		ownerID          *int64
+		teamID           *int64
+		readsFrom        int64
+		createdBy        int64
+		createdSession   *int64
+		mandateHolder    *int64
+		mandateSession   *int64
+		predAgentStillIn bool
 	}
 	var threads []openThread
 	for rows.Next() {
 		var ot openThread
-		if err := rows.Scan(&ot.threadID, &ot.role, &ot.ownerID, &ot.teamID, &ot.readsFrom); err != nil {
+		if err := rows.Scan(
+			&ot.threadID, &ot.role, &ot.ownerID, &ot.teamID, &ot.readsFrom,
+			&ot.createdBy, &ot.createdSession, &ot.mandateHolder, &ot.mandateSession,
+			&ot.predAgentStillIn,
+		); err != nil {
 			rows.Close()
 			return false, nil, fmt.Errorf("scan predecessor open thread: %w", err)
 		}
@@ -150,21 +167,56 @@ func (r *OrchestrationRepo) CompleteHandoffAttachment(
 
 	transferred := make([]domain.HandoffTransferredThread, 0, len(threads))
 	for _, ot := range threads {
+		rights := domain.DecideHandoffThreadRights(domain.HandoffThreadRightsInput{
+			PredecessorAgentID:   predAgentID,
+			PredecessorSessionID: predecessorSessionID,
+			SuccessorAgentID:     successorAgentID,
+			PredecessorRole:      ot.role,
+			CreatedBy:            ot.createdBy,
+			CreatedSession:       ot.createdSession,
+			MandateHolder:        ot.mandateHolder,
+			MandateSession:       ot.mandateSession,
+			PredecessorStillIn:   ot.predAgentStillIn,
+		})
+		succRole := ot.role
+		if rights.TransferCreator {
+			succRole = string(domain.ParticipantRoleCreator)
+		}
 		// Preserve creator role even if the successor already joined as member.
-		if ot.role == "creator" {
-			_, _ = q.Exec(ctx, `
+		if succRole == string(domain.ParticipantRoleCreator) {
+			if _, err := q.Exec(ctx, `
 				UPDATE thread_participants
 				SET role = 'creator'
-				WHERE thread_id = $1 AND session_id = $2
-			`, ot.threadID, successorSessionID)
+				WHERE thread_id = $1 AND agent_id = $2 AND session_id = $3
+			`, ot.threadID, successorAgentID, successorSessionID); err != nil {
+				return false, nil, fmt.Errorf("promote successor role on thread %d: %w", ot.threadID, err)
+			}
 		}
 		insTag, err := q.Exec(ctx, `
 			INSERT INTO thread_participants (thread_id, agent_id, session_id, role, joined_at, added_by, reads_from)
 			VALUES ($1, $2, $3, $4, $5, NULL, $6)
 			ON CONFLICT (thread_id, agent_id, COALESCE(session_id, 0)) DO NOTHING
-		`, ot.threadID, successorAgentID, successorSessionID, ot.role, now, ot.readsFrom)
+		`, ot.threadID, successorAgentID, successorSessionID, succRole, now, ot.readsFrom)
 		if err != nil {
 			return false, nil, fmt.Errorf("transfer thread %d to successor %d: %w", ot.threadID, successorSessionID, err)
+		}
+		if rights.TransferCreator {
+			if _, err := q.Exec(ctx, `
+				UPDATE threads
+				SET created_by = $2, created_session = $3
+				WHERE id = $1
+			`, ot.threadID, successorAgentID, successorSessionID); err != nil {
+				return false, nil, fmt.Errorf("transfer thread %d created_by %d -> %d: %w", ot.threadID, predecessorSessionID, successorSessionID, err)
+			}
+		}
+		if rights.TransferMandate {
+			if _, err := q.Exec(ctx, `
+				UPDATE threads
+				SET mandate_holder = $2, mandate_session = $3
+				WHERE id = $1
+			`, ot.threadID, successorAgentID, successorSessionID); err != nil {
+				return false, nil, fmt.Errorf("transfer thread %d mandate_holder %d -> %d: %w", ot.threadID, predecessorSessionID, successorSessionID, err)
+			}
 		}
 		if _, err := q.Exec(ctx, `
 			INSERT INTO thread_receipts (session_id, thread_id, received_upto, received_at, mode)

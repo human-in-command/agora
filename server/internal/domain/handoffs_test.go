@@ -318,6 +318,169 @@ func TestCheckHandoffAttachment(t *testing.T) {
 	}
 }
 
+func TestDecideHandoffThreadRights(t *testing.T) {
+	i64 := func(v int64) *int64 { return &v }
+
+	tests := []struct {
+		name string
+		in   HandoffThreadRightsInput
+		want HandoffThreadRightsTransfer
+	}{
+		{
+			name: "same agent does not trigger cross-agent transfer",
+			in: HandoffThreadRightsInput{
+				PredecessorAgentID:   10,
+				PredecessorSessionID: 100,
+				SuccessorAgentID:     10,
+				PredecessorRole:      "creator",
+				CreatedBy:            10,
+				CreatedSession:       i64(100),
+				MandateHolder:        i64(10),
+				MandateSession:       i64(100),
+			},
+			want: HandoffThreadRightsTransfer{},
+		},
+		{
+			name: "invalid agent IDs do not transfer",
+			in: HandoffThreadRightsInput{
+				PredecessorAgentID:   0,
+				PredecessorSessionID: 100,
+				SuccessorAgentID:     20,
+				CreatedBy:            0,
+			},
+			want: HandoffThreadRightsTransfer{},
+		},
+		{
+			name: "cross-agent matching session transfers creator and mandate",
+			in: HandoffThreadRightsInput{
+				PredecessorAgentID:   10,
+				PredecessorSessionID: 100,
+				SuccessorAgentID:     20,
+				PredecessorRole:      "creator",
+				CreatedBy:            10,
+				CreatedSession:       i64(100),
+				MandateHolder:        i64(10),
+				MandateSession:       i64(100),
+			},
+			want: HandoffThreadRightsTransfer{TransferCreator: true, TransferMandate: true},
+		},
+		{
+			name: "cross-agent null sessions transfer when predecessor agent leaves thread",
+			in: HandoffThreadRightsInput{
+				PredecessorAgentID:   10,
+				PredecessorSessionID: 100,
+				SuccessorAgentID:     20,
+				PredecessorRole:      "member",
+				CreatedBy:            10,
+				CreatedSession:       nil,
+				MandateHolder:        i64(10),
+				MandateSession:       nil,
+				PredecessorStillIn:   false,
+			},
+			want: HandoffThreadRightsTransfer{TransferCreator: true, TransferMandate: true},
+		},
+		{
+			name: "cross-agent stale session pointers transfer when predecessor agent leaves thread",
+			in: HandoffThreadRightsInput{
+				PredecessorAgentID:   10,
+				PredecessorSessionID: 100,
+				SuccessorAgentID:     20,
+				PredecessorRole:      "member",
+				CreatedBy:            10,
+				CreatedSession:       i64(99),
+				MandateHolder:        i64(10),
+				MandateSession:       i64(99),
+				PredecessorStillIn:   false,
+			},
+			want: HandoffThreadRightsTransfer{TransferCreator: true, TransferMandate: true},
+		},
+		{
+			name: "cross-agent creator role transfers creator even when another session remains",
+			in: HandoffThreadRightsInput{
+				PredecessorAgentID:   10,
+				PredecessorSessionID: 100,
+				SuccessorAgentID:     20,
+				PredecessorRole:      "creator",
+				CreatedBy:            10,
+				CreatedSession:       nil,
+				MandateHolder:        i64(10),
+				MandateSession:       nil,
+				PredecessorStillIn:   true,
+			},
+			want: HandoffThreadRightsTransfer{TransferCreator: true, TransferMandate: false},
+		},
+		{
+			name: "cross-agent does not steal rights held by another remaining session of predecessor agent",
+			in: HandoffThreadRightsInput{
+				PredecessorAgentID:   10,
+				PredecessorSessionID: 100,
+				SuccessorAgentID:     20,
+				PredecessorRole:      "member",
+				CreatedBy:            10,
+				CreatedSession:       i64(101),
+				MandateHolder:        i64(10),
+				MandateSession:       i64(101),
+				PredecessorStillIn:   true,
+			},
+			want: HandoffThreadRightsTransfer{TransferCreator: false, TransferMandate: false},
+		},
+		{
+			name: "cross-agent does not steal agent-level rights while another session remains",
+			in: HandoffThreadRightsInput{
+				PredecessorAgentID:   10,
+				PredecessorSessionID: 100,
+				SuccessorAgentID:     20,
+				PredecessorRole:      "member",
+				CreatedBy:            10,
+				CreatedSession:       nil,
+				MandateHolder:        i64(10),
+				MandateSession:       nil,
+				PredecessorStillIn:   true,
+			},
+			want: HandoffThreadRightsTransfer{TransferCreator: false, TransferMandate: false},
+		},
+		{
+			name: "cross-agent transfers session-owned rights even if another session of predecessor remains",
+			in: HandoffThreadRightsInput{
+				PredecessorAgentID:   10,
+				PredecessorSessionID: 100,
+				SuccessorAgentID:     20,
+				PredecessorRole:      "member",
+				CreatedBy:            10,
+				CreatedSession:       i64(100),
+				MandateHolder:        i64(10),
+				MandateSession:       i64(100),
+				PredecessorStillIn:   true,
+			},
+			want: HandoffThreadRightsTransfer{TransferCreator: true, TransferMandate: true},
+		},
+		{
+			name: "cross-agent never steals third-party creator or mandate",
+			in: HandoffThreadRightsInput{
+				PredecessorAgentID:   10,
+				PredecessorSessionID: 100,
+				SuccessorAgentID:     20,
+				PredecessorRole:      "creator",
+				CreatedBy:            30,
+				CreatedSession:       i64(300),
+				MandateHolder:        i64(30),
+				MandateSession:       i64(300),
+				PredecessorStillIn:   false,
+			},
+			want: HandoffThreadRightsTransfer{TransferCreator: false, TransferMandate: false},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := DecideHandoffThreadRights(tc.in)
+			if got != tc.want {
+				t.Fatalf("DecideHandoffThreadRights(%+v) = %+v, want %+v", tc.in, got, tc.want)
+			}
+		})
+	}
+}
+
 func TestEvaluateHandoffReturnAndCooldown(t *testing.T) {
 	base := time.Date(2026, 12, 7, 18, 0, 0, 0, time.UTC)
 	doneH := Handoff{ID: 1, State: HandoffStateDone, DoneAt: &base}

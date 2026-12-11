@@ -760,3 +760,159 @@ func TestHandoffLevelEffortAndStatedFallbackPostgres(t *testing.T) {
 		})
 	}
 }
+
+func TestInterAgentHandoffTransfersThreadRightsPostgres(t *testing.T) {
+	pool := startAuditTestPostgres(t)
+	ctx := context.Background()
+	suffix := randomAuditSuffix(t)
+	now := time.Now().UTC().Truncate(time.Second)
+
+	userID, _, humanAgentID, agentAID, sessAID, agentBID, sessBID := seedO4UserAndAgents(t, ctx, pool, suffix)
+	sessRepo := postgres.NewSessionRepo(pool)
+	orchRepo := postgres.NewOrchestrationRepo(pool)
+	machRepo := postgres.NewMachineRepo(pool)
+	txMgr := postgres.NewTxManager(pool)
+	clk := &p2aFakeClock{now: now}
+	orchSvc := NewOrchestrationService(txMgr, orchRepo, machRepo, sessRepo, nil, nil, clk)
+
+	staleSess, err := sessRepo.CreateSession(ctx, domain.Session{
+		AgentID:    agentAID,
+		Code:       "st" + suffix[:3],
+		SessionKey: "sk-stale-" + suffix,
+		Adapter:    "claude",
+		WakeMode:   "push",
+		StartedAt:  now.Add(-time.Hour),
+	})
+	if err != nil {
+		t.Fatalf("CreateSession stale: %v", err)
+	}
+	siblingSess, err := sessRepo.CreateSession(ctx, domain.Session{
+		AgentID:    agentAID,
+		Code:       "sb" + suffix[:3],
+		SessionKey: "sk-sibling-" + suffix,
+		Adapter:    "claude",
+		WakeMode:   "push",
+		StartedAt:  now.Add(-30 * time.Minute),
+	})
+	if err != nil {
+		t.Fatalf("CreateSession sibling: %v", err)
+	}
+
+	insertThread := func(subject string, createdBy int64, createdSess *int64, mandateMode string, mandateHolder, mandateSess *int64) int64 {
+		t.Helper()
+		var tid int64
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO threads (subject, owner_user_id, scope, access, created_by, created_session, mandate_mode, mandate_holder, mandate_session, last_activity_at)
+			VALUES ($1, $2, 'personal', 'free', $3, $4, $5, $6, $7, $8)
+			RETURNING id
+		`, subject+"-"+suffix, userID, createdBy, createdSess, mandateMode, mandateHolder, mandateSess, now).Scan(&tid); err != nil {
+			t.Fatalf("insert thread %s: %v", subject, err)
+		}
+		return tid
+	}
+	addPart := func(tid, aid int64, sid *int64, role string) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO thread_participants (thread_id, agent_id, session_id, role, joined_at, reads_from)
+			VALUES ($1, $2, $3, $4, $5, 0)
+		`, tid, aid, sid, role, now); err != nil {
+			t.Fatalf("insert participant thread=%d agent=%d: %v", tid, aid, err)
+		}
+	}
+
+	// 1. Agent-level creator & mandate (NULL session pointers), predecessor leaves completely.
+	tNullSess := insertThread("null-sess", agentAID, nil, "fixed", &agentAID, nil)
+	addPart(tNullSess, agentAID, &sessAID, "member")
+
+	// 2. Stale session pointers on predecessor agent, predecessor leaves completely.
+	tStaleSess := insertThread("stale-sess", agentAID, &staleSess.ID, "floating", &agentAID, &staleSess.ID)
+	addPart(tStaleSess, agentAID, &sessAID, "member")
+
+	// 3. Another session of predecessor agent still participates and owns creator & mandate.
+	tSiblingStillIn := insertThread("sibling-still-in", agentAID, &siblingSess.ID, "fixed", &agentAID, &siblingSess.ID)
+	addPart(tSiblingStillIn, agentAID, &siblingSess.ID, "creator")
+	addPart(tSiblingStillIn, agentAID, &sessAID, "member")
+
+	// 4. Third-party owner & mandate holder.
+	tOtherOwner := insertThread("other-owner", humanAgentID, nil, "floating", &humanAgentID, nil)
+	addPart(tOtherOwner, humanAgentID, nil, "creator")
+	addPart(tOtherOwner, agentAID, &sessAID, "member")
+
+	due := now.Add(10 * time.Minute)
+	h, err := orchRepo.CreateHandoff(ctx, domain.Handoff{
+		SessionID:       sessAID,
+		AgentID:         agentAID,
+		State:           domain.HandoffStateLaunch,
+		RequesterKind:   "human",
+		RequesterHandle: "owner",
+		OwnerUserID:     &userID,
+		HandoffNote:     "cross-agent note",
+		Parameters:      []byte(`{"tool":"gemini","tool_changed":true}`),
+		RequestedAt:     now,
+		DueAt:           &due,
+		TriggerKind:     "manual",
+	})
+	if err != nil {
+		t.Fatalf("CreateHandoff: %v", err)
+	}
+	succDetail, err := sessRepo.GetSessionByID(ctx, sessBID)
+	if err != nil {
+		t.Fatalf("GetSessionByID sessBID: %v", err)
+	}
+
+	if err := txMgr.WithinTx(ctx, func(txCtx context.Context) error {
+		done, _, _, txErr := orchSvc.completeHandoffInAttachTx(txCtx, domain.Action{ID: 777777}, succDetail, h.ID, now)
+		if txErr != nil || !done {
+			t.Fatalf("completeHandoffInAttachTx: done=%v err=%v", done, txErr)
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("WithinTx: %v", err)
+	}
+
+	assertThread := func(name string, tid, wantCreatedBy int64, wantCreatedSess *int64, wantMandateHolder, wantMandateSess *int64, wantSuccRole string) {
+		t.Helper()
+		var (
+			gotCreatedBy     int64
+			gotCreatedSess   *int64
+			gotMandateHolder *int64
+			gotMandateSess   *int64
+			gotSuccRole      string
+		)
+		if err := pool.QueryRow(ctx, `
+			SELECT created_by, created_session, mandate_holder, mandate_session
+			FROM threads WHERE id = $1
+		`, tid).Scan(&gotCreatedBy, &gotCreatedSess, &gotMandateHolder, &gotMandateSess); err != nil {
+			t.Fatalf("%s: select thread: %v", name, err)
+		}
+		if err := pool.QueryRow(ctx, `
+			SELECT role FROM thread_participants
+			WHERE thread_id = $1 AND agent_id = $2 AND session_id = $3
+		`, tid, agentBID, sessBID).Scan(&gotSuccRole); err != nil {
+			t.Fatalf("%s: select successor participant: %v", name, err)
+		}
+		eqPtr := func(a, b *int64) bool {
+			if a == nil && b == nil {
+				return true
+			}
+			if a == nil || b == nil {
+				return false
+			}
+			return *a == *b
+		}
+		if gotCreatedBy != wantCreatedBy || !eqPtr(gotCreatedSess, wantCreatedSess) {
+			t.Errorf("%s: creator = (%d, %v), want (%d, %v)", name, gotCreatedBy, gotCreatedSess, wantCreatedBy, wantCreatedSess)
+		}
+		if !eqPtr(gotMandateHolder, wantMandateHolder) || !eqPtr(gotMandateSess, wantMandateSess) {
+			t.Errorf("%s: mandate = (%v, %v), want (%v, %v)", name, gotMandateHolder, gotMandateSess, wantMandateHolder, wantMandateSess)
+		}
+		if gotSuccRole != wantSuccRole {
+			t.Errorf("%s: successor participant role = %q, want %q", name, gotSuccRole, wantSuccRole)
+		}
+	}
+
+	assertThread("null-sess", tNullSess, agentBID, &sessBID, &agentBID, &sessBID, "creator")
+	assertThread("stale-sess", tStaleSess, agentBID, &sessBID, &agentBID, &sessBID, "creator")
+	assertThread("sibling-still-in", tSiblingStillIn, agentAID, &siblingSess.ID, &agentAID, &siblingSess.ID, "member")
+	assertThread("other-owner", tOtherOwner, humanAgentID, nil, &humanAgentID, nil, "member")
+}
