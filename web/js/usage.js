@@ -1,9 +1,9 @@
 /*
  * Agora v2 — the user's interface, usage.js: the "Consumption" screen, one subscription at a
  * time. On the left, the subscriptions, "All" first: the choice leads the whole screen, and
- * below them the curve of the chosen one shows whether it will last until its reset. On the
+ * the sheet of each shows whether it will last until its reset. On the
  * right, one line of controls (the period, what to split by, the filters), then the chart and
- * the list of who consumed, split alike, in the same colors: a click on a bar and the list
+ * the list of who consumed, split alike, in the same colors: a click on a moment and the list
  * tells that moment, a click on a name keeps only it. The rest (figures, rings, sessions)
  * opens underneath.
  *
@@ -25,12 +25,12 @@ import { threadAAddStrip, handoffNoteStrip, handoffStrip, renameStrip, terminate
   sessionItems, readSessions, forgetSessions, openThreadWith } from './session-actions.js';
 import { CHART_SLOTS, USAGE_WINDOWS, apiPrice, assignSlots, axisTimes, axisTop, baseModel, cachedShares,
   fmtPart, fmtUsage, fmtUsd, groupRows, modelEffort, pieArcs, pieShares, priceSummary, providerSlots, rowsInBar,
-  smooth, splittingDims, sumRows, usageBars } from './usage-pure.js';
+  splittingDims, streamLayers, sumRows, usageBars } from './usage-pure.js';
 import { applyFilters, hasFilters, pruneFilters, toggleValue } from './filter-bar-pure.js';
 import { choiceChips, createFilterBar } from './filter-bar.js';
-import { forecastSentence, moment, quotaCards, quotaCurve } from './quota-forecast-pure.js';
+import { forecastSentence, quotaCards, quotaCurve, recentPace, resetMoment } from './quota-forecast-pure.js';
 import { levelTier, scopeLabel, shownWindows, STALE_S } from './plan-metering.js';
-import { barsChart, quotaChart, ringChart } from './charts.js';
+import { quotaChart, ringChart, streamChart } from './charts.js';
 import { providerName } from './outils.js';
 import { DATE_PRICES } from './api-prices.js';
 import { t as tr } from './i18n.js';
@@ -230,64 +230,64 @@ function choose(key) {
 function renderSide() {
   const subs = subscriptions();
   frame.side.hidden = !subs.length;
-  const led = subs.find((s) => s.key === chosen);
-  // With everything on screen, the curve of the most pressing one.
-  const cards = led ? led.cards : subs.length ? subs[0].cards.slice(0, 1) : [];
   const alone = subs.length === 1;
   const scroll = frame.side.firstChild ? frame.side.firstChild.scrollLeft : 0;
-  appendAll(clear(frame.side), [
-    h('nav', { class: 'co-plans', 'aria-label': tr('usage.quotas_aria') },
-      alone ? null : h('button', { class: `co-plan${chosen == null ? ' on' : ''}`, type: 'button',
-        'aria-pressed': chosen == null ? 'true' : 'false', onclick: () => choose(null) },
-      h('span', { class: 'co-plan-head' }, h('b', { text: tr('usage.all') }))),
-      subs.map((s) => subscription(s, alone))),
-    cards.filter((c) => !c.stale).map((c) => projection(c, !led && !alone))]);
+  clear(frame.side).appendChild(h('nav', { class: 'co-plans', 'aria-label': tr('usage.quotas_aria') },
+    alone ? null : h('button', { class: `co-plan co-plan-all${chosen == null ? ' on' : ''}`, type: 'button',
+      'aria-pressed': chosen == null ? 'true' : 'false', onclick: () => choose(null) },
+    h('span', { class: 'co-plan-head' }, h('b', { text: tr('usage.all') }))),
+    subs.map((s) => subscription(s, alone))));
   frame.side.firstChild.scrollLeft = scroll;
 }
 
-const tone = (verdict) => `tone-${verdict ? verdict.tone : 'none'}`;
 const percent = (pct) => formatPercent(pct > 0 && pct < 10 ? pct : Math.round(pct), pct > 0 && pct < 10 ? 1 : 0);
+const verdictOf = (card) => (card && !card.stale
+  ? forecastSentence(card.forecast, card.resetsAt, Date.now(), card.startsAt, { reset: false }) : null);
 
-/** A subscription in the list: how full, and when it will be. */
+/** A subscription: the sheet of its most pressing limit; once chosen, every figure, and its other limits. */
 function subscription({ key, cards, tokens }, alone) {
-  const [card] = cards;
-  const verdict = card && !card.stale ? forecastSentence(card.forecast, card.resetsAt, Date.now(), card.startsAt) : null;
-  const says = !card ? fmtUsage(tokens) : verdict ? verdict.text : card.stale ? tr('usage.quota_stale') : nextReset(card, Date.now());
-  const content = [
-    h('span', { class: 'co-plan-head' }, h('b', { text: providerName(key) }),
-      card ? h('em', { class: `is-${levelTier({ utilization: card.pct }, card.stale)}`, text: percent(card.pct) }) : null),
-    h('span', { class: 'co-plan-say', text: says }),
-    card ? h('span', { class: 'co-plan-bar' }, h('i', { style: `width:${Math.min(100, card.pct)}%` })) : null,
-  ];
-  const cls = `co-plan ${tone(verdict)}${card && card.stale ? ' stale' : ''}`;
+  const on = chosen === key, open = on || alone;
+  const [card, ...others] = cards;
+  const content = card ? [...sheet(card, providerName(key), open),
+    ...(open ? others : []).map((c) => h('span', { class: `co-plan-part ${toneOf(c)}` }, ...sheet(c, scopeLabel(c.scope), true)))]
+    : [h('span', { class: 'co-plan-head' }, h('b', { text: providerName(key) })),
+      h('span', { class: 'co-plan-say', text: fmtUsage(tokens) })];
+  const cls = `co-plan${card ? ` ${toneOf(card)}` : ''}${card && card.stale ? ' stale' : ''}`;
   if (alone) return h('div', { class: cls }, content);
-  const on = chosen === key;
   return h('button', { class: `${cls}${on ? ' on' : ''}`, type: 'button', 'aria-pressed': on ? 'true' : 'false',
     onclick: () => choose(on ? null : key) }, content);
 }
 
-/** Where a subscription is heading: the verdict, the measured curve and what follows. */
-function projection(card, ofAll) {
-  const nowMs = Date.now();
-  const verdict = forecastSentence(card.forecast, card.resetsAt, nowMs, card.startsAt);
-  const curve = quotaCurve(card, nowMs);
-  // The room of the curve is kept until the forecast comes.
-  if (!curve && quotas.forecasts !== undefined) return null;
-  return h('section', { class: `co-q ${tone(verdict)}${ofAll ? ' of-all' : ''}` },
-    h('span', { class: 'co-q-head' },
-      h('b', { text: providerName(card.account.provider) + (card.scope ? ` · ${scopeLabel(card.scope)}` : '') }),
-      h('span', { class: 'co-q-win', text: windowName(card.window) })),
-    h('strong', { class: 'co-q-say', text: verdict ? verdict.text : nextReset(card, nowMs) }),
-    h('span', { class: 'co-q-sub', text: verdict ? verdict.sub : '' }),
-    curve ? quotaChart(curve) : h('span', { class: 'ch-quota' }),
-    h('span', { class: 'co-q-foot' }, h('b', { text: percent(card.pct) }),
-      h('span', { text: card.measuredAt ? tp('quota.read_ago', { ago: ago(card.measuredAt) }) : '' })));
+/** One color per limit: that of its verdict, or else that of its level. */
+function toneOf(card) {
+  const verdict = verdictOf(card);
+  if (verdict) return `tone-${verdict.tone}`;
+  return { crit: 'tone-bad', blocked: 'tone-bad', warn: 'tone-warn', warm: 'tone-warn' }[levelTier({ utilization: card.pct }, card.stale)] || '';
 }
 
-/** With nothing to foresee: when the quota comes back, a fact. */
-function nextReset(card, nowMs) {
-  const reset = card.resetsAt ? Date.parse(card.resetsAt) : null;
-  return reset > nowMs ? tp('quota.next_reset', { quand: moment(reset, nowMs, false) }) : '';
+/** A limit: its level, what follows, its curve and its reset; `open`, its margin, its pace and what is left too. */
+function sheet(card, name, open) {
+  const nowMs = Date.now();
+  const verdict = verdictOf(card);
+  const curve = card.stale ? null : quotaCurve(card, nowMs);
+  const reset = resetMoment(card.resetsAt, nowMs);
+  const pace = card.stale ? null : recentPace(card.forecast);
+  const scope = card.scope ? scopeLabel(card.scope) : null;
+  const what = [scope === name ? null : scope, windowName(card.window)].filter(Boolean).join(' · ');
+  const pair = (...texts) => h('span', { class: 'co-plan-pair' }, texts.map((text) => h('span', { text })));
+  return [
+    h('span', { class: 'co-plan-head' }, h('b', { text: name }), h('small', { text: what }), h('em', { text: percent(card.pct) })),
+    h('span', { class: 'co-plan-say', text: verdict ? verdict.text : card.stale ? tr('usage.quota_stale') : '' }),
+    open && verdict && verdict.sub ? h('span', { class: 'co-plan-sub', text: verdict.sub }) : null,
+    // The room of the curve is kept until the forecast comes; without a curve, the level alone.
+    curve ? quotaChart(curve)
+      : !card.stale && quotas.forecasts === undefined ? h('span', { class: 'ch-quota' })
+        : h('span', { class: 'co-plan-bar' }, h('i', { style: `width:${Math.min(100, card.pct)}%` })),
+    reset ? h('span', { class: 'co-plan-sub', text: `${tp('quota.next_reset', { quand: reset.when })} · ${reset.left}` }) : null,
+    open && pace ? pair(tr('quota.recent_pace'), pace) : null,
+    open ? pair(`${tr('quota.left')} ${percent(Math.max(0, 100 - card.pct))}`,
+      card.measuredAt ? tp('quota.read_ago', { ago: ago(card.measuredAt) }) : '') : null,
+  ];
 }
 
 const WINDOW_KEY = { '5h': 'machines.window_5h', week: 'machines.week', semaine: 'machines.week',
@@ -353,10 +353,11 @@ function rhythm(bars, dim, slots, index) {
     bars[i].parts.slice(0, CHART_SLOTS + 1).map((p) => h('span', { class: 'ch-tip-l' },
       h('i', { class: `cs-${slots.get(p.key) || 0}` }), h('em', { text: nameOf(p.key) }), h('span', { text: fmtUsage(p.value) }))));
 
-  return h('section', { class: 'panel co-rhythm' }, barsChart({
-    bars: bars.map((b) => ({ total: b.total, label: `${barTime(b)} : ${fmtUsage(b.total)}`,
-      parts: b.parts.map((p) => ({ slot: slots.get(p.key) || 0, value: p.value })) })),
-    top: axisTop(Math.max(...bars.map((b) => b.total))), format: fmtUsage, line: smooth(bars.map((b) => b.total)),
+  const top = axisTop(Math.max(...bars.map((b) => b.total)));
+  return h('section', { class: 'panel co-rhythm' }, streamChart({
+    bars: bars.map((b) => ({ total: b.total, label: `${barTime(b)} : ${fmtUsage(b.total)}` })),
+    layers: streamLayers(bars, [...slots.keys(), null], top).map((l) => ({ ...l, slot: slots.get(l.key) || 0 })),
+    top, format: fmtUsage,
     ticks: axisTimes(window, start, end).map((ms) => ({ at: (ms - start) / (end - start),
       label: window === '7d' ? formatShortDay(new Date(ms)) : formatHourMinute(new Date(ms)) })),
     gap: gap ? { width: gap, label: tp('usage.no_measure_before', { quand: formatShortDayTime(new Date(since)) }) } : null,
@@ -404,8 +405,14 @@ function ranking(rows, dim, slots, bar, index) {
           'aria-label': `${tr('usage.open_session')} : ${name}`, text: '→' }) : null);
     })),
     groups.length > FIRST ? h('button', { class: 'fb-link', type: 'button', 'aria-expanded': wholeList ? 'true' : 'false',
-      text: wholeList ? tr('usage.less') : tp('usage.more', { n: groups.length - FIRST }),
+      text: wholeList ? tr('usage.less') : `${tp('usage.more', { n: groups.length - FIRST })} · ${restOf(groups.slice(FIRST), total)}`,
       onclick: () => { wholeList = !wholeList; render(); } }) : null);
+}
+
+/** What the names left out of the list add up to: "367 M · 7 %". */
+function restOf(groups, total) {
+  const rest = groups.reduce((a, g) => a + g.tokens, 0);
+  return `${fmtUsage(rest)} · ${fmtPart(rest / total)}`;
 }
 
 /** Keeps only a name of the list: a subscription is chosen on the left, anything else is a filter. */
@@ -419,11 +426,14 @@ function keep(dim, key) {
 
 function more(rows, dim) {
   const price = priceSummary(rows);
+  // Those that used nothing are in no list: their number says so.
+  const idle = applyFilters((usage.sessions || []).filter((s) => !s.tokens && (!chosen || s.provider === chosen)), dims(), filters).length;
   return h('section', { class: 'co-detail' },
     h('button', { class: 'co-detail-b', type: 'button', 'aria-expanded': detail ? 'true' : 'false',
       onclick: () => { detail = !detail; render(); } },
     h('b', { text: tn('ss.n_sessions', rows.length) }),
     h('span', { text: price.jetonsPrices ? `≈ ${fmtUsd(price.usd)} ${tr('usage.api_equiv')}` : '' }),
+    idle ? h('span', { class: 'co-idle', text: tn('usage.idle', idle) }) : null,
     h('i', { class: 'fb-caret', 'aria-hidden': 'true' })),
     detail ? [figures(rows), rings(rows), table(rows, dim), h('p', { class: 'co-note', text: tr('usage.note') })] : null);
 }

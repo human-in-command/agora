@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setAppLanguage } from '../../web/js/i18n-pure.js';
-import { forecastOf, forecastSentence, moment, periodBurn, quotaCards, quotaCurve } from '../../web/js/quota-forecast-pure.js';
+import { forecastOf, forecastSentence, moment, periodBurn, quotaCards, quotaCurve, resetMoment } from '../../web/js/quota-forecast-pure.js';
 
 setAppLanguage('fr');
 const NOW = Date.parse('2026-12-08T12:00:00Z');            // 13:00 in Paris
@@ -25,6 +25,19 @@ test('the verdict comes first, then its margin', () => {
 test('a full time already behind us is not announced for later', () => {
   assert.equal(forecastSentence({ verdict: 'runs_out', full_at: at('11:50'), full_latest: at('12:30') }, RESET, NOW).text,
     'Sans doute déjà plein');
+});
+
+test('an hour told next to another day says it is today', () => {
+  const tomorrow = '2026-12-09T17:00:00Z';
+  assert.match(forecastSentence({ verdict: 'likely_runs_out', full_at: '2026-12-09T15:00:00Z', full_earliest: at('20:00') }, tomorrow, NOW).sub,
+    /^au plus tôt aujourd’hui 21:00/);
+});
+
+test('when a quota comes back: its day, its hour, and how far', () => {
+  const plain = (r) => [r.when.replace(/\s/g, ' '), r.left.replace(/\s/g, ' ')];
+  assert.deepEqual(plain(resetMoment('2026-12-10T16:59:59.900Z', NOW)), ['jeu. 10/12 18:00', 'dans 2 j']);
+  assert.equal(plain(resetMoment(RESET, NOW))[1], 'dans 5 h');
+  assert.equal(resetMoment(at('11:00'), NOW), null);
 });
 
 test('nothing to say: no forecast, unknown, or a reset already past', () => {
@@ -65,6 +78,8 @@ test('the curve runs from the readings to the reset, and stops at 100 %', () => 
   const c = quotaCurve(card, NOW);
   assert.ok(c.past.startsWith('M'));
   assert.ok(c.mid.endsWith('100 0'));
+  assert.equal(c.fullX, 100);
+  assert.ok(c.area.includes(' 40') && c.area.endsWith('Z'), 'on the same scale from 0 to 100 %');
   assert.ok(c.nowX > 40 && c.nowX < 70);
   assert.equal(quotaCurve({ readings: [], forecast: null, pct: 5, resetsAt: RESET }, NOW), null);
 });
