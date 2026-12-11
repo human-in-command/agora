@@ -89,7 +89,7 @@
 .ts.phone .ts-rail-list { position: relative; flex-direction: row; gap: 8px; margin: 0 -20px; padding: 2px 20px 4px; overflow-x: auto; scrollbar-width: none; }
 .ts.phone .ts-rail-list::-webkit-scrollbar { display: none; }
 .ts.phone .ts-other { flex: none; min-height: 0; padding: 0; border-radius: 15px; background: none; }
-.ts.phone .ts-other > span:not(.ts-tile) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.ts.phone .ts-other > span:not(.ts-tile) { position: absolute; width: 1px; height: 1px; overflow: hidden; white-space: nowrap; }
 .ts.phone .ts-tile { width: 52px; height: 52px; border-radius: 15px; }
 .ts.phone .ts-other:not(.on) .tool-icon { opacity: .6; }
 .ts.phone .ts-other.on .ts-tile { background: var(--mb-14); box-shadow: inset 0 0 0 2px var(--text); }
