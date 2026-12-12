@@ -41,15 +41,16 @@ func (r *IncidentRepo) InsertIncidents(ctx context.Context, incidents []domain.C
 		var rawDetails []byte
 		err := q.QueryRow(ctx, `
 			INSERT INTO connector_incidents (
-				kind, severity, machine, agent, session_code, tool,
+				kind, severity, machine, owner_user_id, agent, session_code, tool,
 				message, details, occurred_at, created_at
-			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10)
-			RETURNING id, kind, severity, machine, agent, session_code, tool,
+			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11)
+			RETURNING id, kind, severity, machine, owner_user_id, agent, session_code, tool,
 			          message, details, occurred_at, created_at
 		`,
 			inc.Kind,
 			inc.Severity,
 			inc.Machine,
+			inc.OwnerUserID,
 			inc.Agent,
 			inc.SessionCode,
 			inc.Tool,
@@ -62,6 +63,7 @@ func (r *IncidentRepo) InsertIncidents(ctx context.Context, incidents []domain.C
 			&saved.Kind,
 			&saved.Severity,
 			&saved.Machine,
+			&saved.OwnerUserID,
 			&saved.Agent,
 			&saved.SessionCode,
 			&saved.Tool,
@@ -108,14 +110,14 @@ func (r *IncidentRepo) ListIncidents(ctx context.Context, filter domain.Incident
 		argIdx++
 	}
 	if filter.OwnerUserID != nil {
-		clauses = append(clauses, fmt.Sprintf("machine IN (SELECT name FROM machines WHERE owner_user_id = $%d)", argIdx))
+		clauses = append(clauses, fmt.Sprintf("owner_user_id = $%d", argIdx))
 		args = append(args, *filter.OwnerUserID)
 		argIdx++
 	}
 
 	limit := domain.NormalizeIncidentLimit(filter.Limit)
 	query := `
-		SELECT id, kind, severity, machine, agent, session_code, tool,
+		SELECT id, kind, severity, machine, owner_user_id, agent, session_code, tool,
 		       message, details, occurred_at, created_at
 		FROM connector_incidents
 	`
@@ -140,6 +142,7 @@ func (r *IncidentRepo) ListIncidents(ctx context.Context, filter domain.Incident
 			&inc.Kind,
 			&inc.Severity,
 			&inc.Machine,
+			&inc.OwnerUserID,
 			&inc.Agent,
 			&inc.SessionCode,
 			&inc.Tool,
