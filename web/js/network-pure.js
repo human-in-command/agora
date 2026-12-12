@@ -1151,18 +1151,22 @@ export function drawnHumanThreads(human, isReplay = false) {
 /**
  * Number of threads linked to `human` in the current scene (`threads`): those they wrote in
  * and still take part in (`drawnHumanThreads`), and those they are a mute member of
- * (`human_members`). Falls back to `(human.threads || []).length` when `threads` is absent.
- * Live (`isReplay` false): excludes the threads the human has left (`member === false`);
- * replay (`isReplay` true): counts every thread where they wrote.
+ * (`human_members`); a thread outside `threads` counts for nothing. Without `threads`, the
+ * entries of `drawnHumanThreads`. Live (`isReplay` false): excludes the threads the human
+ * has left (`member === false`); replay (`isReplay` true): counts every thread where they wrote.
  */
 export function drawnHumanThreadCount(human, threads, isReplay = false) {
   if (!human) return 0;
-  if (!Array.isArray(threads)) return (human.threads || []).length;
-  const linked = new Set(drawnHumanThreads(human, isReplay).map((p) => p && p.thread_id));
+  const written = drawnHumanThreads(human, isReplay).filter((p) => p && p.thread_id != null);
+  if (!Array.isArray(threads)) return written.length;
+  const writtenIDs = new Set(written.map((p) => p.thread_id));
+  let count = 0;
   for (const t of threads) {
-    if (t && (t.human_members || []).some((hm) => hm && hm.handle === human.handle)) linked.add(t.id);
+    if (!t) continue;
+    const muteMember = (t.human_members || []).some((hm) => hm && hm.handle === human.handle);
+    if (writtenIDs.has(t.id) || muteMember) count += 1;
   }
-  return linked.size;
+  return count;
 }
 
 /**

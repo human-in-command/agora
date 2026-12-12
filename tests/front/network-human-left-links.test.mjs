@@ -82,9 +82,29 @@ test('human tooltip count: live excludes the left thread, replay counts it, mute
   ];
   assert.equal(R.drawnHumanThreadCount(human(), threads, false), 3);   // 1, 3, 4
   assert.equal(R.drawnHumanThreadCount(human(), threads, true), 4);    // 1, 2, 3, 4
-  // without the threads of the scene: the list the server sent
-  assert.equal(R.drawnHumanThreadCount(human(), null, false), 3);
+  // written and mute member at once: one thread
+  assert.equal(R.drawnHumanThreadCount(human(), [{ id: 1, human_members: [{ handle: ME }] }], false), 1);
   assert.equal(R.drawnHumanThreadCount(null, threads, false), 0);
+});
+
+test('human tooltip count: a thread outside the scene counts for nothing', () => {
+  // the scene kept threads 1 and 4 only: thread 3, written without a flag, is not in it
+  const scene = [{ id: 1, human_members: [] }, { id: 4, human_members: [{ handle: ME }] }];
+  assert.equal(R.drawnHumanThreadCount(human(), scene, false), 2);    // 1 written, 4 mute
+  assert.equal(R.drawnHumanThreadCount(human(), scene, true), 2);     // thread 2, replayed, is not in it either
+  // as in `updateGraph`: a line whose thread has no node is not drawn
+  assert.deepEqual(linksOf(human(), scene.map((t) => t.id), true).map((l) => l.__tid), [1]);
+  assert.equal(R.drawnHumanThreadCount(human(), [], false), 0);
+  assert.equal(R.drawnHumanThreadCount(human(), [null, { id: 1 }], false), 1);
+});
+
+test('human tooltip count without the threads of the scene: the drawn lines, left thread excluded live', () => {
+  assert.equal(R.drawnHumanThreadCount(human(), null, false), 2);     // 1, 3: thread 2 was left
+  assert.equal(R.drawnHumanThreadCount(human(), undefined), 2);       // live by default
+  assert.equal(R.drawnHumanThreadCount(human(), {}, false), 2);       // not a list: the same
+  assert.equal(R.drawnHumanThreadCount(human(), null, true), 3);      // replay: 1, 2, 3
+  assert.equal(R.drawnHumanThreadCount({ handle: ME }, null, false), 0);
+  assert.equal(R.drawnHumanThreadCount({ handle: ME, threads: [null, { thread_id: 4 }] }, null, false), 1);
 });
 
 test('7d/30d shrinkWindow keeps the flag: a left thread gets no live line, replay keeps it', () => {
