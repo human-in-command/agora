@@ -5369,6 +5369,7 @@ export async function oneProposeForOne(s) {
  */
 function openDialogOneForOne(s) {
   closeDialogOneForOne();
+  dispatchEvent(new Event('agora:network-one2one'));
   const name = doSessionName(s);
   const address = sessionAddress(s);
   const terminated = s.state === 'ended';
