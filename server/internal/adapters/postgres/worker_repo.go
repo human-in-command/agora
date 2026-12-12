@@ -95,7 +95,18 @@ func (r *WorkerRepo) InsertSystemMessage(
 	causedByAgent, causedBySession *int64,
 	now time.Time,
 ) (int64, bool, error) {
-	q := QuerierFromContext(ctx, r.pool)
+	return insertSystemMessage(ctx, QuerierFromContext(ctx, r.pool), threadID, content, event, eventData, causedByAgent, causedBySession, now)
+}
+
+func insertSystemMessage(
+	ctx context.Context,
+	q Querier,
+	threadID int64,
+	content, event string,
+	eventData []byte,
+	causedByAgent, causedBySession *int64,
+	now time.Time,
+) (int64, bool, error) {
 	var (
 		state       string
 		ownerUserID *int64
@@ -1637,7 +1648,7 @@ func (r *WorkerRepo) AbandonHandoffByLaunchAction(ctx context.Context, actionID 
 		return 0, false, fmt.Errorf("abandon handoff by launch action %d: %w", actionID, err)
 	}
 	if triggerKind == "auto" {
-		if err := r.maybeExcludeAfterRepeatedAbandons(ctx, sessionID); err != nil {
+		if err := r.maybeExcludeAfterRepeatedAbandons(ctx, sessionID, now); err != nil {
 			return 0, false, err
 		}
 	}
@@ -1714,32 +1725,93 @@ func (r *WorkerRepo) AbandonHandoff(ctx context.Context, handoffID int64, reason
 		return false, fmt.Errorf("abandon handoff %d: %w", handoffID, err)
 	}
 	if triggerKind == "auto" {
-		if err := r.maybeExcludeAfterRepeatedAbandons(ctx, sessionID); err != nil {
+		if err := r.maybeExcludeAfterRepeatedAbandons(ctx, sessionID, now); err != nil {
 			return false, err
 		}
 	}
 	return true, nil
 }
 
-func (r *WorkerRepo) maybeExcludeAfterRepeatedAbandons(ctx context.Context, sessionID int64) error {
-	q := QuerierFromContext(ctx, r.pool)
-	_, err := q.Exec(ctx, `
+func (r *WorkerRepo) maybeExcludeAfterRepeatedAbandons(ctx context.Context, sessionID int64, now time.Time) error {
+	return suspendAutoHandoffsAfterAbandon(ctx, QuerierFromContext(ctx, r.pool), sessionID, now)
+}
+
+// suspendAutoHandoffsAfterAbandon applies the automatic handoff circuit
+// breaker once a handoff was abandoned: when the session's abandoned
+// automatic relays reach the domain threshold, the session is excluded from
+// further automatic handoffs and each of its open threads is told. The
+// operator can lift the exclusion; the next abandonment suspends it again,
+// and only then is the thread line repeated.
+func suspendAutoHandoffsAfterAbandon(ctx context.Context, q Querier, sessionID int64, now time.Time) error {
+	var (
+		abandoned   int
+		agentID     int64
+		agentName   string
+		machineName string
+		code        string
+		role        *string
+	)
+	err := q.QueryRow(ctx, `
+		SELECT (SELECT COUNT(*)::int
+		        FROM handoffs ha
+		        WHERE ha.session_id = s.id
+		          AND ha.state = 'abandoned'
+		          AND ha.trigger_kind = 'auto'),
+		       s.agent_id, ag.name, m.name, COALESCE(s.code, ''), s.role
+		FROM sessions s
+		JOIN agents ag ON ag.id = s.agent_id
+		JOIN machines m ON m.id = ag.machine_id
+		WHERE s.id = $1
+	`, sessionID).Scan(&abandoned, &agentID, &agentName, &machineName, &code, &role)
+	if err != nil {
+		return fmt.Errorf("load session %d for the auto handoff breaker: %w", sessionID, err)
+	}
+	if !domain.AutoHandoffBreakerTripped(abandoned) {
+		return nil
+	}
+	tag, err := q.Exec(ctx, `
 		UPDATE sessions
 		SET auto_successor_excluded = TRUE
 		WHERE id = $1
 		  AND NOT COALESCE(auto_successor_excluded, FALSE)
-		  AND (
-		      SELECT COUNT(*)
-		      FROM handoffs
-		      WHERE session_id = $1
-		        AND state = 'abandoned'
-		        AND trigger_kind = 'auto'
-		  ) >= 2
 	`, sessionID)
 	if err != nil {
 		return fmt.Errorf("exclude session %d after repeated handoff abandons: %w", sessionID, err)
 	}
-	return nil
+	if tag.RowsAffected() == 0 {
+		return nil
+	}
+
+	label := fmt.Sprintf("%s@%s#%s", agentName, machineName, code)
+	if role != nil && *role != "" {
+		label = fmt.Sprintf("%s (%s)", label, *role)
+	}
+	content := domain.HandoffLineAutoSuspended(label, abandoned)
+	data, _ := json.Marshal(map[string]any{
+		"session_id":     sessionID,
+		"abandoned_auto": abandoned,
+	})
+	rows, err := q.Query(ctx, `
+		SELECT t.id
+		FROM threads t
+		JOIN thread_participants tp ON tp.thread_id = t.id
+		WHERE tp.session_id = $1
+		  AND t.state = 'open'
+	`, sessionID)
+	if err != nil {
+		return fmt.Errorf("list open threads of session %d for the auto handoff breaker: %w", sessionID, err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var threadID int64
+		if err := rows.Scan(&threadID); err != nil {
+			return fmt.Errorf("scan open thread of session %d: %w", sessionID, err)
+		}
+		if _, _, err := insertSystemMessage(ctx, q, threadID, content, "auto_handoff_suspended", data, &agentID, &sessionID, now); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
 }
 
 func (r *WorkerRepo) ListPendingHandoffEnds(ctx context.Context) ([]ports.WorkerPendingHandoffEnd, error) {

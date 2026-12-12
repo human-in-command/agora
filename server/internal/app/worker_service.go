@@ -2210,6 +2210,10 @@ func (s *WorkerService) sweepHandoffs(ctx context.Context, now time.Time) (int, 
 			reason = "Session ended before depositing its handoff note."
 		} else if h.State == domain.HandoffStateLaunch && (h.ActionState == domain.ActionStateFailed || h.ActionState == domain.ActionStateRejected || h.ActionState == domain.ActionStateCancelled) {
 			reason = fmt.Sprintf("Successor launch action ended in state %s.", h.ActionState)
+		} else if domain.LaunchCompletedWithoutSession(h.ActionState, h.ActionResult) {
+			// A finished launch that declared no successor session left the
+			// relay with nothing to wait for: fail it now, not on its deadline.
+			reason = "Successor launch action completed without declaring a session."
 		}
 		if reason == "" {
 			continue
