@@ -21,9 +21,11 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"agora/connector/internal/contract"
@@ -122,14 +124,37 @@ func (x *XAI) envKey() string {
 // from the contents of Grok Build's `auth.json` ("" if no active credential or
 // no stable identifier is present). Neither tokens nor keys nor raw email
 // addresses are returned.
+//
+// The document is read at its root first. When the root yields nothing, every
+// nested object is read as a credential record of its own: recent Grok Build
+// versions store the record under a dynamic key (`"<oidc_issuer>::<uuid>"`)
+// that cannot be listed in advance. Records are visited in key order, so the
+// result of a file never depends on the order its keys were written in.
 func XAIAuthIdentifier(raw []byte) string {
 	var doc map[string]any
 	if json.Unmarshal(raw, &doc) != nil || len(doc) == 0 {
 		return ""
 	}
+	if id := xaiRecordIdentifier(doc); id != "" {
+		return id
+	}
+	for _, k := range slices.Sorted(maps.Keys(doc)) {
+		if record, ok := doc[k].(map[string]any); ok {
+			if id := xaiRecordIdentifier(record); id != "" {
+				return id
+			}
+		}
+	}
+	return ""
+}
+
+// xaiRecordIdentifier: the identifier of one credential record, read at its
+// root and inside its common nested objects; "" without an active credential
+// or without a stable identifier.
+func xaiRecordIdentifier(doc map[string]any) string {
 	hasCred := false
 	for _, k := range []string{"access_token", "accessToken", "refresh_token", "refreshToken",
-		"token", "session_token", "sessionToken", "api_key", "apiKey", "id_token", "idToken"} {
+		"token", "session_token", "sessionToken", "api_key", "apiKey", "id_token", "idToken", "key"} {
 		if s := nestedString(doc, k); s != "" {
 			hasCred = true
 			break
@@ -149,7 +174,10 @@ func XAIAuthIdentifier(raw []byte) string {
 	if team != "" {
 		return "xai:account:" + team
 	}
-	for _, tkField := range []string{"id_token", "idToken", "access_token", "accessToken", "token"} {
+	// `key` is the JWT of a record stored under a dynamic key. It is never
+	// digested as an API key: a JWT that yields no subject rotates at each
+	// refresh, so the record is refused rather than declared unstable.
+	for _, tkField := range []string{"id_token", "idToken", "access_token", "accessToken", "token", "key"} {
 		if sub, org := jwtSubject(nestedString(doc, tkField)); sub != "" {
 			if org != "" {
 				return "xai:account:" + org + ":" + sub
