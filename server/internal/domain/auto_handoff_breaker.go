@@ -1,0 +1,63 @@
+package domain
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"strings"
+)
+
+// AutoHandoffMaxAbandons is the number of abandoned automatic handoffs after
+// which a session is suspended from further automatic relays. The operator
+// can lift the suspension; the next abandonment suspends it again.
+const AutoHandoffMaxAbandons = 2
+
+// AutoHandoffBreakerTripped reports whether a session that abandoned
+// abandonedAutoHandoffs automatic relays must stop receiving new ones. A
+// completed handoff already blocks later automatic relays for its session,
+// so the count needs no reset: while relays keep failing, every new one
+// follows another abandonment.
+func AutoHandoffBreakerTripped(abandonedAutoHandoffs int) bool {
+	return abandonedAutoHandoffs >= AutoHandoffMaxAbandons
+}
+
+// HandoffLineAutoSuspended builds the system line posted in a session's
+// threads when its automatic handoffs are suspended after repeated failures.
+func HandoffLineAutoSuspended(label string, abandonedAutoHandoffs int) string {
+	return fmt.Sprintf(
+		"Automatic handoffs for %s are suspended after %d failed attempts; the operator can re-enable them.",
+		label, abandonedAutoHandoffs,
+	)
+}
+
+// LaunchActionDeclaredSession extracts the session identifier that a launch
+// action reported in its result, as text. It returns "" when the result
+// carries none: the launch produced no session to relay to.
+func LaunchActionDeclaredSession(actionResult []byte) string {
+	trimmed := bytes.TrimSpace(actionResult)
+	if len(trimmed) == 0 || trimmed[0] != '{' {
+		return ""
+	}
+	var res map[string]any
+	dec := json.NewDecoder(bytes.NewReader(trimmed))
+	dec.UseNumber()
+	if err := dec.Decode(&res); err != nil {
+		return ""
+	}
+	switch v := res["session_id"].(type) {
+	case string:
+		return strings.TrimSpace(v)
+	case json.Number:
+		return v.String()
+	default:
+		return ""
+	}
+}
+
+// LaunchCompletedWithoutSession reports whether a finished launch action
+// failed its handoff by never declaring a successor session: the relay has
+// nothing left to wait for and must be abandoned at once, not on its
+// deadline.
+func LaunchCompletedWithoutSession(actionState string, actionResult []byte) bool {
+	return actionState == ActionStateDone && LaunchActionDeclaredSession(actionResult) == ""
+}
