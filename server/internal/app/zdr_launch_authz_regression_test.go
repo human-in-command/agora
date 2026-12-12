@@ -458,7 +458,7 @@ func TestZDRLaunchHandoffDepositMetricsAndFailover(t *testing.T) {
 	used := 10.0
 	windows := map[string][]domain.QuotaWindow{"openai": {{WindowName: "5h", Utilization: &used, MeasuredAt: now}}}
 	pick := func(zdrRequired bool) *domain.Installation {
-		inst, _ := pickFailoverTarget(arb, customCatalog, nil, windows, insts, 10, "anthropic", "claude-code", domain.StandardRank, now, zdrRequired)
+		inst, _ := pickFailoverTarget(arb, customCatalog, nil, windows, insts, 10, "anthropic", "claude-code", domain.StandardRank, domain.UnavailableCauseExhausted, nil, now, zdrRequired)
 		return inst
 	}
 	if inst := pick(true); inst != nil {

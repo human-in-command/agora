@@ -638,9 +638,9 @@ func formatAttachmentRef(threadID int64, a HandoffAttachment) string {
 		meta = append(meta, formatAttachmentSize(a.SizeBytes))
 	}
 	if len(meta) > 0 {
-		return fmt.Sprintf("#%d %q (%s) — `agora file %d get %d`", a.ID, name, strings.Join(meta, ", "), threadID, a.ID)
+		return fmt.Sprintf("#%d %q (%s) — `agora file %d %d`", a.ID, name, strings.Join(meta, ", "), threadID, a.ID)
 	}
-	return fmt.Sprintf("#%d %q — `agora file %d get %d`", a.ID, name, threadID, a.ID)
+	return fmt.Sprintf("#%d %q — `agora file %d %d`", a.ID, name, threadID, a.ID)
 }
 
 func formatInventoryThreadLines(f HandoffThreadInventory) []string {
@@ -811,7 +811,7 @@ func BuildThreadAttachmentsBlock(threads []HandoffThreadInventory, budget int) [
 			}
 			line := fmt.Sprintf(`- Thread #%d "%s": %s`, f.ID, handoffName(f.Subject, HandoffSubjectMax), formatAttachmentRef(f.ID, a))
 			if shown > 0 && size+len(line)+1 > budget-80 {
-				lines = append(lines, "- … more attachments exist (`agora file <thread> list`).")
+				lines = append(lines, "- … more attachments exist (`agora read <thread>`).")
 				return lines
 			}
 			lines = append(lines, line)
@@ -1113,7 +1113,7 @@ func BuildSuccessorInstruction(in HandoffInstructionInput) string {
 			"- There was a cut-off and you were relaunched urgently without a handoff note. "+
 				"Agora did not summarize or guess what happened before.",
 			"- Re-read the thread carefully (`agora read <thread> -n 25` or `agora read <thread> --since <id>`), "+
-				"inspect every attachment (`agora file <thread> get <id>`) and document (`agora doc <thread> <id>`), "+
+				"inspect every attachment (`agora file <thread> <id>`) and document (`agora doc <thread> <id>`), "+
 				"and check local state (`git status`, `git diff`, `git log -n 5`) and your sub-agents (`agora me`) before acting.",
 			"- Do not redo work already committed or delivered on disk, and never guess a missing instruction — ask in the thread.",
 		)

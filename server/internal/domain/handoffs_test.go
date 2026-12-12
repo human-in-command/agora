@@ -240,8 +240,8 @@ func TestBuildSuccessorInstructionNormalAndEmergency(t *testing.T) {
 		"## Original brief (verbatim)",
 		"Deliver the failover fix.",
 		"## Attachments on your taken-over threads (verbatim)",
-		`#301 "design-spec.pdf" (application/pdf, 4.0 KB) — ` + "`agora file 42 get 301`",
-		`#302 "screenshot.png" (image/png, 2.0 KB) — ` + "`agora file 42 get 302`",
+		`#301 "design-spec.pdf" (application/pdf, 4.0 KB) — ` + "`agora file 42 301`",
+		`#302 "screenshot.png" (image/png, 2.0 KB) — ` + "`agora file 42 302`",
 		"Recent thread history (expanded emergency excerpt provided by Agora)",
 		"Up to the 15 latest messages",
 	} {
