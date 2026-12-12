@@ -1060,7 +1060,10 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 					onMachine = append(onMachine, inst)
 				}
 			}
-			sessCatalog := domain.ApplyUserLevelOverrides(domain.ModelsFor(onMachine), overrides, true)
+			// As for a launch, a model of the grid takes the exact ID its tool declares:
+			// the host connector refuses any other. ZDR is judged in pickFailoverTarget,
+			// once the repository and the owner's marks have been read.
+			sessCatalog := resolveArbitrableModelsWithOverrides(onMachine, false, overrides)
 			if c.project.ClientZDR {
 				// The owner's marks replace the ZDR requirement of the repository.
 				zdrRequired = false
