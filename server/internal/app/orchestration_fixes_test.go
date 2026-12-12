@@ -235,18 +235,18 @@ func TestResolveArbitrableModelsPrefixedGLMAndHydrogenRanks(t *testing.T) {
 	models := resolveArbitrableModels(installations, true)
 	arb := domain.NewDefaultArbiter()
 
-	// Zai is the least full -> FastRank picks prefixed GLM-5.3 cleanly.
+	// Zai is the least full -> FastRank picks prefixed GLM-5.3-Flash cleanly
+	// (its high-effort fast line comes first in the grid).
 	accounts := map[string]domain.QuotaAccount{
 		"zai":    {Provider: "zai", Quotas: map[string]float64{"5h": 5}, Now: now},
 		"google": {Provider: "google", Quotas: map[string]float64{"5h": 60}, Now: now},
 	}
 	smallChoice := arb.Choose(models, accounts, domain.FastRank, nil)
-	if smallChoice == nil || smallChoice.Model.Tool != "zcode" || smallChoice.Model.ID != "account:zai-individual-coding-plan/GLM-5.3" {
-		t.Fatalf("FastRank choice = %+v, want zcode account:zai-individual-coding-plan/GLM-5.3", smallChoice)
+	if smallChoice == nil || smallChoice.Model.Tool != "zcode" || smallChoice.Model.ID != "account:zai-individual-coding-plan/GLM-5.3-Flash" {
+		t.Fatalf("FastRank choice = %+v, want zcode account:zai-individual-coding-plan/GLM-5.3-Flash", smallChoice)
 	}
 
-	// Google is the least full -> FastRank picks gemini-4-hydrogen-medium,
-	// while StandardRank picks gemini-4-hydrogen-xhigh (never GLM-5.3).
+	// Google is the least full -> FastRank picks gemini-4-hydrogen-medium.
 	accounts["zai"] = domain.QuotaAccount{Provider: "zai", Quotas: map[string]float64{"5h": 5}, Now: now}
 	accounts["google"] = domain.QuotaAccount{Provider: "google", Quotas: map[string]float64{"5h": 1}, Now: now}
 	smallGoogle := arb.Choose(models, accounts, domain.FastRank, nil)
@@ -254,13 +254,15 @@ func TestResolveArbitrableModelsPrefixedGLMAndHydrogenRanks(t *testing.T) {
 		t.Fatalf("FastRank google choice = %+v, want gemini-4-hydrogen-medium", smallGoogle)
 	}
 
-	// Even with zai 0% full and google at 50%, StandardRank must select gemini-4-hydrogen-xhigh
-	// because glm-5.3 is ranked FastRank (10), not StandardRank (20).
+	// Even with zai 0% full and google at 50%, StandardRank selects the
+	// versioned GLM line resolved to the declared GLM-5.3: since the grid
+	// recalibration, an unnamed GLM version inherits standard (medium), so
+	// zai's empty subscription beats google's hydrogen-xhigh on pace.
 	accounts["zai"] = domain.QuotaAccount{Provider: "zai", Quotas: map[string]float64{"5h": 0}, Now: now}
 	accounts["google"] = domain.QuotaAccount{Provider: "google", Quotas: map[string]float64{"5h": 50}, Now: now}
 	agentChoice := arb.Choose(models, accounts, domain.StandardRank, nil)
-	if agentChoice == nil || agentChoice.Model.ID != "gemini-4-hydrogen-xhigh" {
-		t.Fatalf("StandardRank choice = %+v, want gemini-4-hydrogen-xhigh", agentChoice)
+	if agentChoice == nil || agentChoice.Model.ID != "account:zai-individual-coding-plan/GLM-5.3" {
+		t.Fatalf("StandardRank choice = %+v, want zcode account:zai-individual-coding-plan/GLM-5.3", agentChoice)
 	}
 }
 
