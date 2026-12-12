@@ -117,11 +117,19 @@ func (g *Operations) invite(a A, _ *string) (Output, error) {
 			name = Who(p)
 		}
 		line := "ok " + name + " joins thread " + a.s("thread")
-		if a.b("no_history") {
-			line += " (without the history)"
-		}
-		if pyjson.Truthy(r.Get("pending_invitation")) || pyjson.Truthy(r.Get("pending")) {
-			line += " — invitation waiting for its next session"
+		pending := pyjson.Truthy(r.Get("pending_invitation")) || pyjson.Truthy(r.Get("pending"))
+		// The server answers added=false (HTTP 200, not 201) when the
+		// participant is already in the thread. A pending offline invitation
+		// also carries added=false, so it keeps the waiting wording below.
+		if r.Has("added") && !pyjson.Truthy(r.Get("added")) && !pending {
+			line = "ok " + name + " is already in thread " + a.s("thread")
+		} else {
+			if a.b("no_history") {
+				line += " (without the history)"
+			}
+			if pending {
+				line += " — invitation waiting for its next session"
+			}
 		}
 		lines = append(lines, line)
 		if pyjson.Truthy(r.Get("warning")) {
