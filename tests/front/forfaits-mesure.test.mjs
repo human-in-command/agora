@@ -22,7 +22,7 @@ import { REQUEST_HIST_MIN, abbreviateName, aggregateBy, shortCause, accountCause
          PLANS_FOLDED_KEY, readPlansFolded, writePlansFolded, weeklyTokenTotal,
          isBackupProvider, isManualOnlyProvider, openRouterRequests, levelTier,
          longestQuota, mostCriticalQuota, bindingQuota, quotaTier,
-         weekCreditBurn, creditCurveSummary, scopeCreditCurves,
+         weekCreditBurn, creditCurveSummary, scopeCreditCurves, stackedScopeCurves,
          orderProvidersByImportance } from
   '../../web/js/plan-metering.js';
 import { accountManualOnlyToggle, accountQuotaScopes } from '../../web/js/machines-pure.js';
@@ -518,6 +518,26 @@ egal('scopeCreditCurves: fewer than two readable scopes is not a multi-scope she
   [null, null, null,
    [{ scope: 'gemini', points: [null, null, null, 0, 1, 3], total: 4, peak: 3 },
     { scope: 'claude-gpt', points: [null, null, null, 0, 5, 1], total: 6, peak: 5 }]]);
+
+egal('stackedScopeCurves: each scope uses its own vertical scale, preserving order and gaps',
+  stackedScopeCurves([
+    { scope: 'gemini', points: [null, 0, 3.1, 6.2], total: 9.3, peak: 6.2 },
+    { scope: 'claude-gpt', points: [null, 0, 40, 20], total: 60, peak: 40 },
+  ]),
+  [
+    { scope: 'gemini', cls: 'a', peak: 6.2, scale: 6.2, points: [null, 0, 3.1, 6.2], ratios: [null, 0, 0.5, 1] },
+    { scope: 'claude-gpt', cls: 'b', peak: 40, scale: 40, points: [null, 0, 40, 20], ratios: [null, 0, 1, 0.5] },
+  ]);
+
+egal('stackedScopeCurves: flat-zero curve falls back to scale 1, empty input returns []',
+  [stackedScopeCurves([{ scope: 'gemini', points: [0, null, 0], total: 0, peak: 0 }]),
+   stackedScopeCurves([]),
+   stackedScopeCurves(null)],
+  [
+    [{ scope: 'gemini', cls: 'a', peak: 0, scale: 1, points: [0, null, 0], ratios: [0, null, 0] }],
+    [],
+    [],
+  ]);
 
 console.log(echecs ? `ROUGE — ${echecs} échec(s) sur ${cas}` : `VERT — ${cas} cas`);
 process.exit(echecs ? 1 : 0);

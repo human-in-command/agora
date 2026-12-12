@@ -1,5 +1,6 @@
-// The multi-scope 7-day curve: the legend shows only the colored dot and the short scope
-// label (no peak percentage), and every superposed curve shares one vertical scale.
+// The multi-scope 7-day activity view: one stacked curve per scope in canonical order,
+// each scaled to its own peak with its own color dot, short label and peak text, while
+// the global header omits a misleading merged peak and keeps the 7-day token tooltip.
 // plans.js needs a DOM, so this test checks the source of the two functions.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,18 +9,27 @@ import { readFileSync } from 'node:fs';
 const src = readFileSync(new URL('../../web/js/plans.js', import.meta.url), 'utf8');
 const start = src.indexOf('function weekCurveScopes(');
 const scopesFn = src.slice(start, src.indexOf('\nfunction ', start + 1));
-const legIdx = src.indexOf("'pl-pop-curve-leg'");
-const legend = src.slice(legIdx, src.indexOf('} else if (curve)', legIdx));
+const headIdx = src.indexOf("'pl-pop-trend-head'");
+const renderBlock = src.slice(headIdx, src.indexOf('} else if (curve)', headIdx));
 
-test('legend omits the peak percentage', () => {
-  assert.ok(legIdx > 0);
-  assert.doesNotMatch(legend, /formatPercent/);
-  assert.doesNotMatch(legend, /l\.peak/);
-  assert.match(legend, /scopeLabel\(l\.scope, \{ short: true \}\)/);
+test('each scope curve uses its own vertical scale and formats its own peak', () => {
+  assert.ok(start > 0);
+  assert.match(scopesFn, /stackedScopeCurves\(curves\)/);
+  assert.doesNotMatch(scopesFn, /sharedPeak/);
+  assert.match(scopesFn, /tp\('forfaits\.credit_peak', \{ pic: formatPercent\(c\.peak, 1\), pas: step \}\)/);
+  assert.match(scopesFn, /scopeLabel\(c\.scope, \{ short: true \}\)/);
 });
 
-test('scope curves share one vertical scale', () => {
-  assert.match(scopesFn, /const sharedPeak = Math\.max\(1, \.\.\.curves\.map\(\(c\) => c\.peak \|\| 0\)\)/);
-  assert.match(scopesFn, /v \/ sharedPeak/);
-  assert.doesNotMatch(scopesFn, /c\.peak \|\| 1/);
+test('multi-scope header omits the merged peak and keeps the 7-day token tooltip', () => {
+  assert.ok(headIdx > 0);
+  assert.match(renderBlock, /'pl-pop-trend-head', title: scopesDraw \? tokensTip : null/);
+  assert.match(renderBlock, /curve && !scopesDraw \? h\('span', \{ text: headRight, title: tokensTip \}\) : null/);
+});
+
+test('stacked curves render one row per scope and a single shared 7d/24h axis', () => {
+  assert.match(renderBlock, /'pl-pop-curves'/);
+  assert.match(renderBlock, /'pl-pop-scope-curve'/);
+  assert.match(renderBlock, /'pl-pop-scope-curve-peak', text: s\.peakText/);
+  assert.match(renderBlock, /'pl-pop-curves-axis'/);
+  assert.doesNotMatch(renderBlock, /'pl-pop-curve-leg'/);
 });

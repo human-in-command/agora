@@ -461,6 +461,29 @@ export function scopeCreditCurves(scopes, accountIds, hist, window, nowMs,
 }
 
 /**
+ * Prepares stacked per-scope curves for the multi-scope detail sheet: preserves canonical
+ * scope order, gives each curve its own vertical scale (`peak || 1`, never a shared peak
+ * that would crush smaller scopes), normalizes readable buckets into `[0, 1]` ratios (gaps
+ * stay null), and alternates the two color slots (`a`, `b`).
+ */
+export function stackedScopeCurves(curves) {
+  if (!Array.isArray(curves) || !curves.length) return [];
+  return curves.map((c, i) => {
+    const peak = Number.isFinite(c.peak) && c.peak > 0 ? c.peak : 0;
+    const scale = peak || 1;
+    const points = Array.isArray(c.points) ? c.points : [];
+    return {
+      scope: c.scope,
+      cls: i % 2 ? 'b' : 'a',
+      peak,
+      scale,
+      points,
+      ratios: points.map((v) => (v == null || !Number.isFinite(v) ? null : v / scale)),
+    };
+  });
+}
+
+/**
  * The abbreviation of a provider name for the phone header: the initial alone mixed up
  * "Claude", "GLM" and "Groupe". An acronym (capitals, 4 characters at most: "GLM") stays
  * whole; otherwise the first two letters ("Cl", "Gr").
