@@ -1,10 +1,14 @@
 package opencode
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"agora/connector/internal/pyjson"
 )
 
 // Outputs measured on OpenCode 1.19.6 (`opencode run --format json`), shortened.
@@ -133,6 +137,86 @@ func TestVerboseModels(t *testing.T) {
 	}
 	if l[1].ID != "openrouter/google/gemma-4-31b-it:free" || l[1].Default {
 		t.Fatalf("%+v", l[1])
+	}
+}
+
+const groqVerbose = `groq/llama-4-scout
+{
+  "id": "llama-4-scout",
+  "name": "Llama 4 Scout",
+  "cost": {"input": 0.11, "output": 0.34},
+  "limit": {"context": 1048576},
+  "capabilities": {"toolcall": true}
+}
+groq/qwen-qwq-32b
+{
+  "id": "qwen-qwq-32b",
+  "name": "Qwen QwQ 32B",
+  "cost": {"input": 0.29, "output": 0.29},
+  "limit": {"context": 131072},
+  "capabilities": {"toolcall": true}
+}
+groq/x/no-tools
+{
+  "id": "x/no-tools",
+  "name": "No tools",
+  "cost": {"input": 0, "output": 0},
+  "limit": {"context": 2000000},
+  "capabilities": {"toolcall": false}
+}
+openrouter/nvidia/nemotron-3.5-super-vl:free
+{
+  "id": "nvidia/nemotron-3.5-super-vl:free",
+  "name": "Nemotron 3.5 Super VL (free)",
+  "cost": {"input": 0, "output": 0},
+  "limit": {"context": 1000000},
+  "capabilities": {"toolcall": true}
+}
+`
+
+func TestVerboseModelsForOtherProvider(t *testing.T) {
+	l := VerboseModelsFor("groq", groqVerbose)
+	if len(l) != 2 {
+		t.Fatalf("%+v", l)
+	}
+	if l[0].ID != "groq/llama-4-scout" || !l[0].Default || l[0].Window != 1048576 {
+		t.Fatalf("%+v", l[0])
+	}
+	if l[1].ID != "groq/qwen-qwq-32b" || l[1].Default {
+		t.Fatalf("%+v", l[1])
+	}
+	// The zero-cost provider keeps its own rules on the same output.
+	if got := VerboseModelsFor("openrouter", groqVerbose); len(got) != 1 ||
+		got[0].ID != "openrouter/nvidia/nemotron-3.5-super-vl:free" {
+		t.Fatalf("openrouter over the groq output: %+v", got)
+	}
+}
+
+func TestCatalogModelsFollowsWiredProvider(t *testing.T) {
+	bin := filepath.Join(t.TempDir(), "opencode")
+	if err := os.WriteFile(bin, nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	a := &Agent{
+		conf:       pyjson.New(),
+		candidates: func() []string { return []string{bin} },
+		readModels: func(bin, provider string) (string, error) {
+			if provider == "groq" {
+				return groqVerbose, nil
+			}
+			return verbose, nil
+		},
+	}
+	if got := a.CatalogModels(); len(got) == 0 || !strings.HasPrefix(got[0].ID, "openrouter/") {
+		t.Fatalf("default provider catalogue: %+v", got)
+	}
+	a.WireAccountProvider("groq")
+	if got := a.CatalogModels(); len(got) == 0 || got[0].ID != "groq/llama-4-scout" {
+		t.Fatalf("groq catalogue after wiring: %+v", got)
+	}
+	a.WireAccountProvider("openrouter")
+	if got := a.CatalogModels(); len(got) == 0 || !strings.HasPrefix(got[0].ID, "openrouter/") {
+		t.Fatalf("openrouter catalogue after rewiring: %+v", got)
 	}
 }
 
