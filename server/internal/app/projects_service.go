@@ -44,6 +44,8 @@ type CreateProjectInput struct {
 	Role        string
 	Machine     string
 	Status      string
+	Spaces      []string
+	AllSpaces   bool
 }
 
 // SheetWriteInput carries fields for PUT /api/v3/projects/{id}/sheet and /check.
@@ -148,7 +150,8 @@ type ProjectSummaryItem struct {
 	Stale           bool
 	Mark            string
 	OpenDriftsCount int
-	ContextTags     []string
+	Spaces          []string
+	AllSpaces       bool
 	Presences       []domain.RepositoryPresence
 }
 
@@ -806,6 +809,16 @@ func (s *ProjectsService) CreateProject(ctx context.Context, actor domain.Actor,
 		canonicalKey = canonicalKey[:domain.ProjectCanonicalKeyMax]
 	}
 
+	cleanSpaces, ok := domain.NormalizeSpaceKeys(in.Spaces)
+	if !ok {
+		return ProjectView{}, domain.InvalidInput(
+			apiv3.CodeInvalidField,
+			"spaces contains an invalid space key.",
+			"Pass space keys returned by GET /api/v3/ui/spaces.",
+			apiv3.FieldProblem{Name: "spaces", Problem: "contains an invalid space key"},
+		)
+	}
+
 	now := s.clock.Now().UTC()
 	var created domain.Repository
 	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
@@ -833,11 +846,29 @@ func (s *ProjectsService) CreateProject(ctx context.Context, actor domain.Actor,
 			CanonicalKey: canonicalKey,
 			DisplayName:  displayName,
 			Status:       status,
+			AllSpaces:    in.AllSpaces,
 			CreatedAt:    now,
 			UpdatedAt:    now,
 		})
 		if err != nil {
 			return err
+		}
+		if len(cleanSpaces) == 0 && !in.AllSpaces {
+			defSpace, err := s.repo.EnsureDefaultSpace(txCtx, actor.UserID, now)
+			if err != nil {
+				return err
+			}
+			if err := s.repo.UpdateRepositorySpaces(txCtx, actor.UserID, created.ID, []string{defSpace.Key}, false, now); err != nil {
+				return err
+			}
+			created.Spaces = []string{defSpace.Key}
+			created.AllSpaces = false
+		} else {
+			if err := s.repo.UpdateRepositorySpaces(txCtx, actor.UserID, created.ID, cleanSpaces, in.AllSpaces, now); err != nil {
+				return err
+			}
+			created.Spaces = cleanSpaces
+			created.AllSpaces = in.AllSpaces
 		}
 		if strings.TrimSpace(in.Path) != "" && machineName != "" {
 			if m, err := s.repo.FindMachineByName(txCtx, actor.UserID, machineName); err == nil {
@@ -1028,7 +1059,8 @@ func (s *ProjectsService) ProjectsSummary(ctx context.Context, actor domain.Acto
 			Stale:           domain.IsSheetStale(modAt, r.VerifiedAt, now, r.CurrentVersion),
 			Mark:            r.Mark,
 			OpenDriftsCount: len(driftsMap[r.ID]),
-			ContextTags:     r.ContextTags,
+			Spaces:          r.Spaces,
+			AllSpaces:       r.AllSpaces,
 			Presences:       pres,
 		})
 	}
@@ -1494,21 +1526,26 @@ func (s *ProjectsService) UpdateKeys(ctx context.Context, actor domain.Actor, re
 	return s.hydrateSingle(ctx, updated, true)
 }
 
-// SetContextTags replaces a repository's work/personal context tags (operator only).
-func (s *ProjectsService) SetContextTags(ctx context.Context, actor domain.Actor, repoID int64, tags []string) (ProjectView, error) {
-	if ref := domain.CheckHumanOperatorOnly(actor, apiv3.CodeNotOperator, "Only the human operator can tag a project.", "Use the web interface to set project tags."); ref != nil {
+// SetRepositorySpaces replaces a repository's space memberships and all_spaces flag (operator only).
+func (s *ProjectsService) SetRepositorySpaces(ctx context.Context, actor domain.Actor, repoID int64, spaces []string, allSpaces bool) (ProjectView, error) {
+	if ref := domain.CheckHumanOperatorOnly(actor, apiv3.CodeNotOperator, "Only the human operator can assign spaces to a project.", "Use the web interface to set project spaces."); ref != nil {
 		return ProjectView{}, ref
 	}
 	repo, _, err := s.loadOwnerRepo(ctx, actor, repoID)
 	if err != nil {
 		return ProjectView{}, err
 	}
-	clean, ok := domain.NormalizeContextTags(tags)
+	clean, ok := domain.NormalizeSpaceKeys(spaces)
 	if !ok {
-		return ProjectView{}, domain.InvalidInput(apiv3.CodeInvalidField, "context_tags may only contain \"work\" and \"personal\".", "Send a subset of [\"work\", \"personal\"].")
+		return ProjectView{}, domain.InvalidInput(
+			apiv3.CodeInvalidField,
+			"spaces contains an invalid space key.",
+			"Pass space keys returned by GET /api/v3/ui/spaces.",
+			apiv3.FieldProblem{Name: "spaces", Problem: "contains an invalid space key"},
+		)
 	}
 	if err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
-		return s.repo.UpdateRepositoryContextTags(txCtx, repo.OwnerUserID, repo.ID, clean, s.clock.Now().UTC())
+		return s.repo.UpdateRepositorySpaces(txCtx, repo.OwnerUserID, repo.ID, clean, allSpaces, s.clock.Now().UTC())
 	}); err != nil {
 		return ProjectView{}, err
 	}

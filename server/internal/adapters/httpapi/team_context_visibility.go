@@ -16,7 +16,7 @@ func (rt *Router) teamsVisibleUnder(ctx context.Context, userID int64, teamIDs [
 	for _, id := range teamIDs {
 		out[id] = true
 	}
-	if mode == domain.ContextModeAll || rt.deps.DB == nil || userID <= 0 || len(teamIDs) == 0 {
+	if mode == "" || mode == domain.SpaceKeyAll || rt.deps.DB == nil || userID <= 0 || len(teamIDs) == 0 {
 		return out
 	}
 
@@ -41,7 +41,7 @@ func (rt *Router) teamsVisibleUnder(ctx context.Context, userID int64, teamIDs [
 	idx := rt.loadProjectIndex(ctx, userID)
 	contexts := rt.loadThreadContextsWith(ctx, userID, tids, idx)
 
-	availOf := make(map[int64][][]string)
+	availOf := make(map[int64][]domain.SpaceSet)
 	if rows, err := rt.deps.DB.Query(ctx, `
 		SELECT av.team_id, a.repo, a.machine_id
 		FROM availabilities av
@@ -55,11 +55,11 @@ func (rt *Router) teamsVisibleUnder(ctx context.Context, userID int64, teamIDs [
 			if rows.Scan(&team, &repo, &machineID) != nil {
 				continue
 			}
-			var tags []string
+			var set domain.SpaceSet
 			if p, ok := idx.Resolve(domain.SessionProjectInput{AgentRepo: repo, MachineID: machineID}); ok {
-				tags = domain.ThreadContextTags([][]string{p.ContextTags})
+				set = domain.SpaceSet{Keys: domain.UnionSpaceKeys([][]string{p.Spaces}), AllSpaces: p.AllSpaces}
 			}
-			availOf[team] = append(availOf[team], nonNilContextTags(tags))
+			availOf[team] = append(availOf[team], set)
 		}
 		rows.Close()
 	} else {
@@ -67,11 +67,11 @@ func (rt *Router) teamsVisibleUnder(ctx context.Context, userID int64, teamIDs [
 	}
 
 	for _, id := range teamIDs {
-		threadTags := make([][]string, 0, len(threadsOf[id]))
+		threadSets := make([]domain.SpaceSet, 0, len(threadsOf[id]))
 		for _, tid := range threadsOf[id] {
-			threadTags = append(threadTags, contexts[tid].tags)
+			threadSets = append(threadSets, contexts[tid].spaces)
 		}
-		out[id] = domain.TeamContextVisible(threadTags, availOf[id], mode)
+		out[id] = domain.TeamSpaceVisible(threadSets, availOf[id], mode)
 	}
 	return out
 }
@@ -147,7 +147,7 @@ func overviewTeamIDs(payload map[string]any) []int64 {
 // filter. A thread's own launch read (/ui/threads/{id}/launch) is never filtered. No-op
 // without a filter.
 func filterLaunchOffersByContext(offers []map[string]any, mode, keepRepo string) {
-	if mode == domain.ContextModeAll {
+	if mode == "" || mode == domain.SpaceKeyAll {
 		return
 	}
 	keep := func(item any) bool {
@@ -158,7 +158,7 @@ func filterLaunchOffersByContext(offers []map[string]any, mode, keepRepo string)
 		if name, _ := m["name"].(string); keepRepo != "" && name == keepRepo {
 			return true
 		}
-		return domain.ContextVisible(contextTagsOf(m), mode)
+		return domain.SpaceSetVisible(spaceSetOf(m), mode)
 	}
 	for _, o := range offers {
 		for _, key := range []string{"repositories", "repository_details"} {

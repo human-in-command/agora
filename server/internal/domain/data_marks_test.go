@@ -72,11 +72,11 @@ func TestClientProjectOnlyAcceptsSubscriptionsMarkedZDR(t *testing.T) {
 }
 
 func TestProjectWithoutSupervisedSubscriptions(t *testing.T) {
-	// The context of a project plays no part.
-	for _, tags := range [][]string{nil, {ContextTagPersonal}, {ContextTagWork}} {
-		p := ProjectIndexRepo{DisplayName: "Home", ContextTags: tags}.Marks()
+	// The spaces of a project play no part.
+	for _, spaces := range [][]string{nil, {"personal"}, {"work"}} {
+		p := ProjectIndexRepo{DisplayName: "Home", Spaces: spaces}.Marks()
 		if ref := CheckProjectTool(p, "cursor-agent", markInsts, markAccounts); ref != nil {
-			t.Fatalf("tags %v refused: %s", tags, ref.Why)
+			t.Fatalf("spaces %v refused: %s", spaces, ref.Why)
 		}
 	}
 

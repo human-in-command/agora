@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -54,13 +53,13 @@ func scanRepository(row pgx.Row) (domain.Repository, error) {
 		&mark, &markReason, &repo.MarkAt, &markBy,
 		&repo.ResponderAgentID, &repo.ResponderConfirmed, &responderSuggested,
 		&repo.MergedIntoID, &repo.MergedAt, &mergedBy,
-		&repo.ContextTags, &repo.ClientZDR, &repo.NoSupervised, &repo.CreatedAt, &repo.UpdatedAt,
+		&repo.Spaces, &repo.AllSpaces, &repo.ClientZDR, &repo.NoSupervised, &repo.CreatedAt, &repo.UpdatedAt,
 	)
 	if err != nil {
 		return domain.Repository{}, err
 	}
-	if repo.ContextTags == nil {
-		repo.ContextTags = []string{}
+	if repo.Spaces == nil {
+		repo.Spaces = []string{}
 	}
 	repo.VerifiedBy = derefText(verifiedBy)
 	repo.Mark = derefText(mark)
@@ -71,11 +70,26 @@ func scanRepository(row pgx.Row) (domain.Repository, error) {
 	return repo, nil
 }
 
-const repoSelectCols = `
+const repoReturningCols = `
 	id, owner_user_id, canonical_key, display_name, status, current_version,
 	verified_at, verified_by, mark, mark_reason, mark_at, mark_by,
 	responder_agent_id, responder_confirmed, responder_suggested,
-	merged_into_id, merged_at, merged_by, context_tags, client_zdr, no_supervised, created_at, updated_at`
+	merged_into_id, merged_at, merged_by, '{}'::text[], all_spaces, client_zdr, no_supervised, created_at, updated_at`
+
+func repoSelectColsFor(alias string) string {
+	p := ""
+	idRef := "repositories.id"
+	if alias != "" {
+		p = alias + "."
+		idRef = alias + ".id"
+	}
+	return p + "id, " + p + "owner_user_id, " + p + "canonical_key, " + p + "display_name, " + p + "status, " + p + "current_version, " +
+		p + "verified_at, " + p + "verified_by, " + p + "mark, " + p + "mark_reason, " + p + "mark_at, " + p + "mark_by, " +
+		p + "responder_agent_id, " + p + "responder_confirmed, " + p + "responder_suggested, " +
+		p + "merged_into_id, " + p + "merged_at, " + p + "merged_by, " +
+		"ARRAY(SELECT s.key FROM repository_spaces rs JOIN spaces s ON s.id = rs.space_id WHERE rs.repository_id = " + idRef + " ORDER BY s.key ASC), " +
+		p + "all_spaces, " + p + "client_zdr, " + p + "no_supervised, " + p + "created_at, " + p + "updated_at"
+}
 
 func (r *ProjectsRepo) CreateRepository(ctx context.Context, in domain.Repository) (domain.Repository, error) {
 	status := in.Status
@@ -83,10 +97,10 @@ func (r *ProjectsRepo) CreateRepository(ctx context.Context, in domain.Repositor
 		status = "active"
 	}
 	row := r.q(ctx).QueryRow(ctx, `
-		INSERT INTO repositories (owner_user_id, canonical_key, display_name, status, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6)
-		RETURNING `+repoSelectCols,
-		in.OwnerUserID, in.CanonicalKey, in.DisplayName, status, in.CreatedAt.UTC(), in.UpdatedAt.UTC(),
+		INSERT INTO repositories (owner_user_id, canonical_key, display_name, status, all_spaces, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		RETURNING `+repoReturningCols,
+		in.OwnerUserID, in.CanonicalKey, in.DisplayName, status, in.AllSpaces, in.CreatedAt.UTC(), in.UpdatedAt.UTC(),
 	)
 	repo, err := scanRepository(row)
 	if err != nil {
@@ -99,7 +113,7 @@ func (r *ProjectsRepo) CreateRepository(ctx context.Context, in domain.Repositor
 }
 
 func (r *ProjectsRepo) GetRepository(ctx context.Context, id int64) (domain.Repository, error) {
-	row := r.q(ctx).QueryRow(ctx, `SELECT `+repoSelectCols+` FROM repositories WHERE id = $1`, id)
+	row := r.q(ctx).QueryRow(ctx, `SELECT `+repoSelectColsFor("")+` FROM repositories WHERE id = $1`, id)
 	repo, err := scanRepository(row)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -112,7 +126,7 @@ func (r *ProjectsRepo) GetRepository(ctx context.Context, id int64) (domain.Repo
 
 func (r *ProjectsRepo) GetRepositoryByCanonicalKey(ctx context.Context, ownerUserID int64, key string) (domain.Repository, bool, error) {
 	row := r.q(ctx).QueryRow(ctx, `
-		SELECT `+repoSelectCols+`
+		SELECT `+repoSelectColsFor("")+`
 		FROM repositories
 		WHERE owner_user_id = $1 AND lower(canonical_key) = lower($2)
 		LIMIT 1`,
@@ -127,7 +141,7 @@ func (r *ProjectsRepo) GetRepositoryByCanonicalKey(ctx context.Context, ownerUse
 	}
 
 	row = r.q(ctx).QueryRow(ctx, `
-		SELECT `+prefixCols("r", repoSelectCols)+`
+		SELECT `+repoSelectColsFor("r")+`
 		FROM repositories r
 		JOIN repository_key_aliases a ON a.repository_id = r.id
 		WHERE a.owner_user_id = $1 AND lower(a.alias_key) = lower($2)
@@ -154,7 +168,7 @@ func prefixCols(alias, cols string) string {
 
 func (r *ProjectsRepo) GetRepositoryByName(ctx context.Context, ownerUserID int64, name string) (domain.Repository, bool, error) {
 	row := r.q(ctx).QueryRow(ctx, `
-		SELECT `+repoSelectCols+`
+		SELECT `+repoSelectColsFor("")+`
 		FROM repositories
 		WHERE owner_user_id = $1 AND lower(display_name) = lower($2) AND merged_into_id IS NULL
 		LIMIT 1`,
@@ -171,7 +185,7 @@ func (r *ProjectsRepo) GetRepositoryByName(ctx context.Context, ownerUserID int6
 }
 
 func (r *ProjectsRepo) ListRepositories(ctx context.Context, ownerUserID int64, includeMerged bool) ([]domain.Repository, error) {
-	query := `SELECT ` + repoSelectCols + ` FROM repositories WHERE owner_user_id = $1`
+	query := `SELECT ` + repoSelectColsFor("") + ` FROM repositories WHERE owner_user_id = $1`
 	if !includeMerged {
 		query += ` AND merged_into_id IS NULL`
 	}
@@ -377,19 +391,6 @@ func (r *ProjectsRepo) followRenamedReferences(ctx context.Context, ownerUserID,
 		ownerUserID, oldName, repoID, newName,
 	); err != nil {
 		return fmt.Errorf("follow renamed references: %w", err)
-	}
-	return nil
-}
-
-func (r *ProjectsRepo) UpdateRepositoryContextTags(ctx context.Context, ownerUserID, repoID int64, tags []string, now time.Time) error {
-	if tags == nil {
-		tags = []string{}
-	}
-	if _, err := r.q(ctx).Exec(ctx, `
-		UPDATE repositories SET context_tags = $1, updated_at = $2 WHERE id = $3 AND owner_user_id = $4`,
-		tags, now.UTC(), repoID, ownerUserID,
-	); err != nil {
-		return fmt.Errorf("update context tags: %w", err)
 	}
 	return nil
 }
@@ -1081,17 +1082,28 @@ func (r *ProjectsRepo) MergeRepositories(ctx context.Context, ownerUserID, targe
 		copied = append(copied, sp.MachineID)
 	}
 
-	// Merge work/personal context tags onto the surviving target repository so absorbing
-	// a classified repository never drops its tags.
-	mergedTags := domain.MergeContextTags(target.ContextTags, src.ContextTags)
-	if !slices.Equal(target.ContextTags, mergedTags) {
+	// Merge spaces and all_spaces onto the surviving target repository so absorbing
+	// a classified repository never drops its spaces or all_spaces visibility.
+	mergedSpaces := domain.MergeSpaceSets(
+		domain.SpaceSet{Keys: target.Spaces, AllSpaces: target.AllSpaces},
+		domain.SpaceSet{Keys: src.Spaces, AllSpaces: src.AllSpaces},
+	)
+	if _, err := r.q(ctx).Exec(ctx, `
+		INSERT INTO repository_spaces (repository_id, space_id)
+		SELECT $1, space_id FROM repository_spaces WHERE repository_id = $2
+		ON CONFLICT (repository_id, space_id) DO NOTHING`,
+		targetID, sourceID,
+	); err != nil {
+		return domain.RepositoryMerge{}, fmt.Errorf("merge repository spaces: %w", err)
+	}
+	if mergedSpaces.AllSpaces && !target.AllSpaces {
 		if _, err := r.q(ctx).Exec(ctx, `
 			UPDATE repositories
-			SET context_tags = $1, updated_at = $2
-			WHERE id = $3`,
-			mergedTags, now.UTC(), targetID,
+			SET all_spaces = TRUE, updated_at = $1
+			WHERE id = $2`,
+			now.UTC(), targetID,
 		); err != nil {
-			return domain.RepositoryMerge{}, fmt.Errorf("merge context tags: %w", err)
+			return domain.RepositoryMerge{}, fmt.Errorf("merge repository all_spaces: %w", err)
 		}
 	}
 
@@ -1975,7 +1987,7 @@ func (r *ProjectsRepo) GetRepositoryByPresencePath(ctx context.Context, ownerUse
 }
 
 func (r *ProjectsRepo) ListDisputedRepositories(ctx context.Context, ownerUserID int64) ([]domain.Repository, error) {
-	rows, err := r.q(ctx).Query(ctx, `SELECT `+repoSelectCols+` FROM repositories
+	rows, err := r.q(ctx).Query(ctx, `SELECT `+repoSelectColsFor("")+` FROM repositories
 		WHERE owner_user_id = $1 AND merged_into_id IS NULL AND mark = 'disputed' AND mark_at IS NOT NULL
 		ORDER BY id`, ownerUserID)
 	if err != nil {

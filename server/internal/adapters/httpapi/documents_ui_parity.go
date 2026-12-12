@@ -1027,7 +1027,7 @@ func (rt *Router) handleUIListDocumentsParity(w http.ResponseWriter, r *http.Req
 		threadFilter = &tid
 	}
 
-	contextMode, err := contextModeParam(r)
+	contextMode, err := rt.contextModeParam(r)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
@@ -1060,7 +1060,7 @@ func (rt *Router) handleUIListDocumentsParity(w http.ResponseWriter, r *http.Req
 	// limited to one thread (`thread_id`, the documents panel of an open thread) is not a list:
 	// the filter does not apply to it.
 	var contexts map[int64]threadContext
-	if contextMode != domain.ContextModeAll && threadFilter == nil {
+	if contextMode != domain.SpaceKeyAll && threadFilter == nil {
 		threadIDs := make([]int64, 0, len(allItems))
 		seen := make(map[int64]bool, len(allItems))
 		for _, it := range allItems {
@@ -1072,7 +1072,7 @@ func (rt *Router) handleUIListDocumentsParity(w http.ResponseWriter, r *http.Req
 		contexts = rt.loadThreadContexts(r.Context(), actor.UserID, threadIDs)
 		kept := allItems[:0]
 		for _, it := range allItems {
-			if domain.ContextVisible(contexts[it.row.ThreadID].tags, contextMode) {
+			if domain.SpaceSetVisible(contexts[it.row.ThreadID].spaces, contextMode) {
 				kept = append(kept, it)
 			}
 		}
@@ -1136,7 +1136,7 @@ func (rt *Router) handleUIListDocumentsParity(w http.ResponseWriter, r *http.Req
 		if projects == nil {
 			projects = []string{}
 		}
-		m["context_tags"] = threadContextTagsJSON(contexts[it.row.ThreadID])
+		setItemSpaces(m, contexts[it.row.ThreadID].spaces)
 		m["context_projects"] = projects
 		outItems = append(outItems, m)
 	}

@@ -104,7 +104,14 @@ func TestTeamContextTagsIntegration(t *testing.T) {
 		t.Fatalf("insert member team memberships: %v", err)
 	}
 
-	// Create a Work-tagged project and bind workSessID to it.
+	// Seed work space and create a Work-space project, then bind workSessID to it.
+	if _, err := h.pool.Exec(ctx, `
+		INSERT INTO spaces (owner_user_id, key, label, is_default)
+		VALUES ($1, 'work', 'Pro', FALSE)
+		ON CONFLICT (owner_user_id, key) DO NOTHING
+	`, h.ownerUserID); err != nil {
+		t.Fatalf("seed work space: %v", err)
+	}
 	resp, raw = rtJSON(t, h.srv, http.MethodPost, "/api/v3/ui/projects", map[string]any{"display_name": "Work Project"}, h.opHeaders)
 	if resp.StatusCode != http.StatusCreated {
 		t.Fatalf("create work project: status=%d body=%s", resp.StatusCode, raw)
@@ -113,10 +120,10 @@ func TestTeamContextTagsIntegration(t *testing.T) {
 		ID int64 `json:"id"`
 	}
 	_ = json.Unmarshal(raw, &workRepo)
-	resp, raw = rtJSON(t, h.srv, http.MethodPut, fmt.Sprintf("/api/v3/ui/projects/%d/context-tags", workRepo.ID),
-		map[string]any{"context_tags": []string{"work"}}, h.opHeaders)
+	resp, raw = rtJSON(t, h.srv, http.MethodPut, fmt.Sprintf("/api/v3/ui/projects/%d/spaces", workRepo.ID),
+		map[string]any{"spaces": []string{"work"}, "all_spaces": false}, h.opHeaders)
 	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("tag work project: status=%d body=%s", resp.StatusCode, raw)
+		t.Fatalf("assign work space: status=%d body=%s", resp.StatusCode, raw)
 	}
 	if _, err := h.pool.Exec(ctx, `UPDATE sessions SET repository_id = $1 WHERE id = $2`, workRepo.ID, workSessID); err != nil {
 		t.Fatalf("link work session to work project: %v", err)
@@ -149,16 +156,16 @@ func TestTeamContextTagsIntegration(t *testing.T) {
 			t.Fatalf("GET /threads/%d status=%d body=%s", tid, resp.StatusCode, raw)
 		}
 		var detail struct {
-			ContextTags []string `json:"context_tags"`
-			Team        struct {
+			Spaces []string `json:"spaces"`
+			Team   struct {
 				ContextTags []string `json:"context_tags"`
 			} `json:"team"`
 		}
 		if err := json.Unmarshal(raw, &detail); err != nil {
 			t.Fatalf("decode /threads/%d: %v", tid, err)
 		}
-		if !reflect.DeepEqual(detail.ContextTags, wantTags) {
-			t.Fatalf("thread %d detail context_tags = %#v, want %#v", tid, detail.ContextTags, wantTags)
+		if !reflect.DeepEqual(detail.Spaces, wantTags) {
+			t.Fatalf("thread %d detail spaces = %#v, want %#v", tid, detail.Spaces, wantTags)
 		}
 		if !reflect.DeepEqual(detail.Team.ContextTags, wantTeamTags) {
 			t.Fatalf("thread %d detail team.context_tags = %#v, want %#v", tid, detail.Team.ContextTags, wantTeamTags)
@@ -175,9 +182,9 @@ func TestTeamContextTagsIntegration(t *testing.T) {
 	}
 	var listResp struct {
 		Items []struct {
-			ID          int64    `json:"id"`
-			ContextTags []string `json:"context_tags"`
-			Team        *struct {
+			ID     int64    `json:"id"`
+			Spaces []string `json:"spaces"`
+			Team   *struct {
 				ContextTags []string `json:"context_tags"`
 			} `json:"team"`
 		} `json:"items"`
@@ -187,7 +194,7 @@ func TestTeamContextTagsIntegration(t *testing.T) {
 	}
 	gotByID := map[int64][]string{}
 	for _, it := range listResp.Items {
-		gotByID[it.ID] = it.ContextTags
+		gotByID[it.ID] = it.Spaces
 	}
 	if !reflect.DeepEqual(gotByID[thPersonalOnly], []string{}) ||
 		!reflect.DeepEqual(gotByID[thMixed], []string{"work"}) ||
@@ -240,18 +247,18 @@ func TestTeamContextTagsIntegration(t *testing.T) {
 	var ov struct {
 		Window struct {
 			Sessions []struct {
-				SessionID   int64    `json:"session_id"`
-				IsMine      bool     `json:"is_mine"`
-				ContextTags []string `json:"context_tags"`
-				Liaisons    []struct {
+				SessionID int64    `json:"session_id"`
+				IsMine    bool     `json:"is_mine"`
+				Spaces    []string `json:"spaces"`
+				Liaisons  []struct {
 					ID          int64    `json:"id"`
 					ContextTags []string `json:"context_tags"`
 				} `json:"liaisons"`
 			} `json:"sessions"`
 			Threads []struct {
-				ID          int64    `json:"id"`
-				ContextTags []string `json:"context_tags"`
-				Sharing     *struct {
+				ID      int64    `json:"id"`
+				Spaces  []string `json:"spaces"`
+				Sharing *struct {
 					Team struct {
 						ID          int64    `json:"id"`
 						ContextTags []string `json:"context_tags"`
@@ -287,9 +294,9 @@ func TestTeamContextTagsIntegration(t *testing.T) {
 			if s.IsMine {
 				t.Fatal("peer session must have is_mine=false")
 			}
-			// Lent to a team but in no thread: untagged, a team's own tags play no part.
-			if !reflect.DeepEqual(s.ContextTags, []string{}) {
-				t.Fatalf("peer session context_tags = %#v, want []", s.ContextTags)
+			// Lent to a team but in no thread: unclassified, a team's own tags play no part.
+			if !reflect.DeepEqual(s.Spaces, []string{}) {
+				t.Fatalf("peer session spaces = %#v, want []", s.Spaces)
 			}
 			if len(s.Liaisons) != 1 || s.Liaisons[0].ID != personalTeamID || !reflect.DeepEqual(s.Liaisons[0].ContextTags, []string{"personal"}) {
 				t.Fatalf("peer session liaisons = %#v, want team %d with [personal]", s.Liaisons, personalTeamID)
@@ -304,8 +311,8 @@ func TestTeamContextTagsIntegration(t *testing.T) {
 	for _, th := range ov.Window.Threads {
 		if th.ID == thPersonalOnly {
 			foundOvPersonalThread = true
-			if !reflect.DeepEqual(th.ContextTags, []string{}) {
-				t.Fatalf("overview thread %d context_tags = %#v, want []", th.ID, th.ContextTags)
+			if !reflect.DeepEqual(th.Spaces, []string{}) {
+				t.Fatalf("overview thread %d spaces = %#v, want []", th.ID, th.Spaces)
 			}
 			if th.Sharing == nil || th.Sharing.Team.ID != personalTeamID || !reflect.DeepEqual(th.Sharing.Team.ContextTags, []string{"personal"}) {
 				t.Fatalf("overview thread %d sharing.team = %#v, want team %d [personal]", th.ID, th.Sharing, personalTeamID)
@@ -346,8 +353,8 @@ func TestTeamContextTagsIntegration(t *testing.T) {
 	var ov2 struct {
 		Window struct {
 			Sessions []struct {
-				SessionID   int64    `json:"session_id"`
-				ContextTags []string `json:"context_tags"`
+				SessionID int64    `json:"session_id"`
+				Spaces    []string `json:"spaces"`
 			} `json:"sessions"`
 		} `json:"window"`
 	}
@@ -355,8 +362,8 @@ func TestTeamContextTagsIntegration(t *testing.T) {
 		t.Fatalf("decode ov2: %v", err)
 	}
 	for _, s := range ov2.Window.Sessions {
-		if s.SessionID == peerSessID && len(s.ContextTags) != 0 {
-			t.Fatalf("peer session also lent to untagged team: context_tags = %#v, want []", s.ContextTags)
+		if s.SessionID == peerSessID && len(s.Spaces) != 0 {
+			t.Fatalf("peer session also lent to untagged team: spaces = %#v, want []", s.Spaces)
 		}
 	}
 }

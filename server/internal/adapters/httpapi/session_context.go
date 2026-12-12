@@ -6,14 +6,13 @@ import (
 	"agora/server/internal/domain"
 )
 
-// loadSessionContextTags derives, for each session, the work/personal context tags of its
-// project, read at request time (nothing is stored). The project is resolved like a thread
+// loadSessionSpaces derives, for each session, the SpaceSet of its project,
+// read at request time (nothing is stored). The project is resolved like a thread
 // participant's (`loadProjectIndex`: link, remote through host and key aliases, presences,
 // agent repository name); a merged project counts as its target. A session without a
-// project of the user's, or in an untagged project, gets no tag, so the context filter
-// never hides it. Same derivation as loadThreadContexts, one project per session.
-func (rt *Router) loadSessionContextTags(ctx context.Context, userID int64, sessionIDs []int64) map[int64][]string {
-	out := make(map[int64][]string, len(sessionIDs))
+// project of the user's stays unclassified, so the space filter never hides it.
+func (rt *Router) loadSessionSpaces(ctx context.Context, userID int64, sessionIDs []int64) map[int64]domain.SpaceSet {
+	out := make(map[int64]domain.SpaceSet, len(sessionIDs))
 	if rt.deps.DB == nil || userID <= 0 || len(sessionIDs) == 0 {
 		return out
 	}
@@ -35,16 +34,17 @@ func (rt *Router) loadSessionContextTags(ctx context.Context, userID int64, sess
 			continue
 		}
 		if p, ok := sp.resolve(userID, idx); ok {
-			out[sid] = domain.ThreadContextTags([][]string{p.ContextTags})
+			out[sid] = domain.SpaceSet{
+				Keys:      domain.UnionSpaceKeys([][]string{p.Spaces}),
+				AllSpaces: p.AllSpaces,
+			}
 		}
 	}
 	return out
 }
 
-// sessionContextTagsJSON is the `context_tags` value of a session: never null.
-func sessionContextTagsJSON(byID map[int64][]string, sessionID int64) []string {
-	if tags := byID[sessionID]; tags != nil {
-		return tags
-	}
-	return []string{}
+// setItemSpaces attaches `spaces` and `all_spaces` fields to a JSON object.
+func setItemSpaces(item map[string]any, set domain.SpaceSet) {
+	item["spaces"] = nonNilStrings(set.Keys)
+	item["all_spaces"] = set.AllSpaces
 }

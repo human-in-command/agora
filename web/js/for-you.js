@@ -337,7 +337,8 @@ export async function refreshForYou(navigation, opts, ready) {
           has_working_agent: !!t.has_working_agent,
           working_via: t.working_via || null,
           working_agents: Array.isArray(t.working_agents) ? t.working_agents : [],
-          context_tags: Array.isArray(t.context_tags) ? t.context_tags : [],
+          spaces: Array.isArray(t.spaces) ? t.spaces : [],
+          all_spaces: !!t.all_spaces,
           awaits_me: !!t.awaits_me, my_wakeup: !!t.my_wakeup,
         };
         // Missing field: it is not set, "new" stays on last_message_id.

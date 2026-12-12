@@ -25,17 +25,18 @@ var forYouContextBuckets = []struct {
 	{"threads", false},
 }
 
-// contextTagsOf reads an item's derived `context_tags`.
-func contextTagsOf(item map[string]any) []string {
-	tags, _ := item["context_tags"].([]string)
-	return tags
+// spaceSetOf reads an item's derived `spaces` and `all_spaces`.
+func spaceSetOf(item map[string]any) domain.SpaceSet {
+	keys, _ := item["spaces"].([]string)
+	allSpaces, _ := item["all_spaces"].(bool)
+	return domain.SpaceSet{Keys: keys, AllSpaces: allSpaces}
 }
 
-// filterForYouByContext drops from a "For you" payload the items of the other context
-// (`domain.ContextVisible`) and takes the dropped badge items off the badge. No-op without a
-// filter.
+// filterForYouByContext drops from a "For you" payload the items outside the
+// selected space (`domain.SpaceSetVisible`) and takes the dropped badge items
+// off the badge. No-op without a filter.
 func filterForYouByContext(payload map[string]any, mode string) {
-	if mode == domain.ContextModeAll {
+	if mode == "" || mode == domain.SpaceKeyAll {
 		return
 	}
 	removed := 0
@@ -46,7 +47,7 @@ func filterForYouByContext(payload map[string]any, mode string) {
 		}
 		kept := make([]map[string]any, 0, len(items))
 		for _, it := range items {
-			if domain.ContextVisible(contextTagsOf(it), mode) {
+			if domain.SpaceSetVisible(spaceSetOf(it), mode) {
 				kept = append(kept, it)
 			}
 		}
@@ -70,15 +71,16 @@ func filterForYouByContext(payload map[string]any, mode string) {
 func filterSilentThreadsByContext(threads []map[string]any, mode string) ([]map[string]any, int) {
 	kept := make([]map[string]any, 0, len(threads))
 	total := 0
+	filtered := mode != "" && mode != domain.SpaceKeyAll
 	for _, th := range threads {
 		sessions, _ := th["sessions"].([]map[string]any)
-		if mode != domain.ContextModeAll {
-			if !domain.ContextVisible(contextTagsOf(th), mode) {
+		if filtered {
+			if !domain.SpaceSetVisible(spaceSetOf(th), mode) {
 				continue
 			}
 			visible := make([]map[string]any, 0, len(sessions))
 			for _, s := range sessions {
-				if domain.ContextVisible(contextTagsOf(s), mode) {
+				if domain.SpaceSetVisible(spaceSetOf(s), mode) {
 					visible = append(visible, s)
 				}
 			}
@@ -94,15 +96,15 @@ func filterSilentThreadsByContext(threads []map[string]any, mode string) ([]map[
 	return kept, total
 }
 
-// keepContextItems returns the items visible under the Work / Personal filter
-// (`domain.ContextVisible` on each item's `context_tags`); the list itself without a filter.
+// keepContextItems returns the items visible under the space filter
+// (`domain.SpaceSetVisible` on each item's `spaces` / `all_spaces`); the list itself without a filter.
 func keepContextItems(items []map[string]any, mode string) []map[string]any {
-	if mode == domain.ContextModeAll {
+	if mode == "" || mode == domain.SpaceKeyAll {
 		return items
 	}
 	kept := make([]map[string]any, 0, len(items))
 	for _, it := range items {
-		if domain.ContextVisible(contextTagsOf(it), mode) {
+		if domain.SpaceSetVisible(spaceSetOf(it), mode) {
 			kept = append(kept, it)
 		}
 	}

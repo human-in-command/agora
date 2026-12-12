@@ -14,7 +14,7 @@ import (
 // are the same whatever the filter.
 func (rt *Router) handleGetUILevelsPanel(w http.ResponseWriter, r *http.Request) {
 	actor, _ := ActorFromContext(r.Context())
-	contextMode, err := contextModeParam(r)
+	contextMode, err := rt.contextModeParam(r)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
@@ -25,9 +25,9 @@ func (rt *Router) handleGetUILevelsPanel(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	visible := func(*int64) bool { return true }
-	if contextMode != domain.ContextModeAll {
-		tags := rt.loadSessionContextTags(r.Context(), actor.UserID, levelsPanelSessionIDs(view))
-		visible = func(id *int64) bool { return id == nil || domain.ContextVisible(tags[*id], contextMode) }
+	if contextMode != domain.SpaceKeyAll {
+		spaces := rt.loadSessionSpaces(r.Context(), actor.UserID, levelsPanelSessionIDs(view))
+		visible = func(id *int64) bool { return id == nil || domain.SpaceSetVisible(spaces[*id], contextMode) }
 	}
 	WriteJSON(w, http.StatusOK, levelsPanelToJSON(view, visible))
 }

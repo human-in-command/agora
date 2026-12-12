@@ -57,7 +57,7 @@ func TestLaunchesAndHandoffsFollowDataMarks(t *testing.T) {
 	repo := &markedOrchRepo{lot1aOrchRepo: base, projects: []domain.ProjectIndexRepo{
 		{ID: 1, CanonicalKey: "k1", DisplayName: "Client site", ClientZDR: true},
 		{ID: 2, CanonicalKey: "k2", DisplayName: "home-site", NoSupervised: true},
-		{ID: 3, CanonicalKey: "k3", DisplayName: "plain-site", ContextTags: []string{"personal"}},
+		{ID: 3, CanonicalKey: "k3", DisplayName: "plain-site", Spaces: []string{"personal"}},
 	}}
 	machines := &lot1aMachineRepo{machines: map[string]domain.Machine{"devbox": {ID: 10, OwnerUserID: 1, Name: "devbox"}}}
 	sessions := &lot1aSessionRepo{sessions: map[int64]domain.SessionDetail{

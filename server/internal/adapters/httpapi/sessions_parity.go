@@ -525,7 +525,7 @@ func (rt *Router) handleUIListSessionsParity(w http.ResponseWriter, r *http.Requ
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	contextMode, err := contextModeParam(r)
+	contextMode, err := rt.contextModeParam(r)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
@@ -635,7 +635,7 @@ func (rt *Router) handleUIListSessionsParity(w http.ResponseWriter, r *http.Requ
 				machIDs = append(machIDs, mid)
 			}
 			declaredModels := loadInstallationDeclaredModels(r.Context(), rt.deps.DB, machIDs)
-			contextTags := rt.loadSessionContextTags(r.Context(), actor.UserID, sids)
+			sessionSpaces := rt.loadSessionSpaces(r.Context(), actor.UserID, sids)
 
 			var presences map[int64]ports.SessionPresence
 			if rt.deps.Orchestration != nil {
@@ -793,8 +793,8 @@ func (rt *Router) handleUIListSessionsParity(w http.ResponseWriter, r *http.Requ
 				if sr.endedAt == nil {
 					anyOpen = true
 				}
-				// The Work / Personal filter: the other context's sessions are absent.
-				if !domain.ContextVisible(contextTags[sr.id], contextMode) {
+				// Space filter: sessions outside the selected space are absent.
+				if !domain.SpaceSetVisible(sessionSpaces[sr.id], contextMode) {
 					continue
 				}
 				if sr.endedAt == nil {
@@ -937,7 +937,8 @@ func (rt *Router) handleUIListSessionsParity(w http.ResponseWriter, r *http.Requ
 					"machine":          sr.machine,
 					"agent_type":       sr.agentType,
 					"repo":             sr.repo,
-					"context_tags":     sessionContextTagsJSON(contextTags, sr.id),
+					"spaces":           nonNilStrings(sessionSpaces[sr.id].Keys),
+					"all_spaces":       sessionSpaces[sr.id].AllSpaces,
 					"has_folder":       strings.TrimSpace(sr.cwd) != "",
 					"tool":             sr.agentType,
 					"waiting":          nil,
@@ -1047,7 +1048,7 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	contextMode, err := contextModeParam(r)
+	contextMode, err := rt.contextModeParam(r)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
@@ -1215,14 +1216,14 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 		}
 
 		bars, measuredSince = rt.loadUsageBars(r.Context(), sessionIDs, since, win)
-		contextTags := rt.loadSessionContextTags(r.Context(), actor.UserID, sessionIDs)
+		sessionSpaces := rt.loadSessionSpaces(r.Context(), actor.UserID, sessionIDs)
 		levelOverrides := rt.loadUserLevelOverridesByOwners(r.Context(), []int64{actor.UserID})[actor.UserID]
-		// The Work / Personal filter: the other context's sessions are absent from the rows and
+		// Space filter: sessions outside the selected space are absent from the rows and
 		// from every figure computed from them.
-		if contextMode != domain.ContextModeAll {
+		if contextMode != domain.SpaceKeyAll {
 			kept := rawList[:0]
 			for _, row := range rawList {
-				if domain.ContextVisible(contextTags[row.id], contextMode) {
+				if domain.SpaceSetVisible(sessionSpaces[row.id], contextMode) {
 					kept = append(kept, row)
 				}
 			}
@@ -1308,7 +1309,8 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 				"agent":          r.agent,
 				"machine":        r.machine,
 				"repository":     r.repo,
-				"context_tags":   sessionContextTagsJSON(contextTags, r.id),
+				"spaces":         nonNilStrings(sessionSpaces[r.id].Keys),
+				"all_spaces":     sessionSpaces[r.id].AllSpaces,
 				"model":          r.model,
 				"level":          resolvedSessionLevelVal(r.adapter, r.model, effortStringFromVal(r.reasoning), levelOverrides),
 				"engine":         eng,
@@ -1486,7 +1488,7 @@ func (rt *Router) handleUICandidatesParity(w http.ResponseWriter, r *http.Reques
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	contextMode, err := contextModeParam(r)
+	contextMode, err := rt.contextModeParam(r)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
@@ -1562,10 +1564,10 @@ func (rt *Router) handleUICandidatesParity(w http.ResponseWriter, r *http.Reques
 			}
 		}
 		if len(sessionIDs) > 0 {
-			sessTags := rt.loadSessionContextTags(r.Context(), actor.UserID, sessionIDs)
+			sessSpaces := rt.loadSessionSpaces(r.Context(), actor.UserID, sessionIDs)
 			for _, item := range sessionsOut {
 				sid, _ := item["session_id"].(int64)
-				item["context_tags"] = sessionContextTagsJSON(sessTags, sid)
+				setItemSpaces(item, sessSpaces[sid])
 			}
 		}
 
@@ -1626,13 +1628,16 @@ func (rt *Router) handleUICandidatesParity(w http.ResponseWriter, r *http.Reques
 		if len(agentsOut) > 0 {
 			idx := rt.loadProjectIndex(r.Context(), actor.UserID)
 			for _, item := range agentsOut {
-				var tags []string
+				var set domain.SpaceSet
 				if repo, _ := item["repo"].(string); repo != "" && repo != "aucun" {
 					if p, ok := idx.Resolve(domain.SessionProjectInput{AgentRepo: repo}); ok {
-						tags = domain.ThreadContextTags([][]string{p.ContextTags})
+						set = domain.SpaceSet{
+							Keys:      domain.UnionSpaceKeys([][]string{p.Spaces}),
+							AllSpaces: p.AllSpaces,
+						}
 					}
 				}
-				item["context_tags"] = nonNilContextTags(tags)
+				setItemSpaces(item, set)
 			}
 		}
 	}
@@ -1648,7 +1653,7 @@ func (rt *Router) handleUICandidatesParity(w http.ResponseWriter, r *http.Reques
 
 func (rt *Router) handleActivityParity(w http.ResponseWriter, r *http.Request) {
 	actor, _ := ActorFromContext(r.Context())
-	contextMode, err := contextModeParam(r)
+	contextMode, err := rt.contextModeParam(r)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
@@ -1803,11 +1808,11 @@ func (rt *Router) handleActivityParity(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 
-			sessContextTags := rt.loadSessionContextTags(r.Context(), actor.UserID, sids)
+			sessSpaces := rt.loadSessionSpaces(r.Context(), actor.UserID, sids)
 
 			for _, ar := range list {
-				// The Work / Personal filter: the other context's sessions are absent.
-				if !domain.ContextVisible(sessContextTags[ar.sid], contextMode) {
+				// Space filter: sessions outside the selected space are absent.
+				if !domain.SpaceSetVisible(sessSpaces[ar.sid], contextMode) {
 					continue
 				}
 				isOwned := ar.ownerUserID == actor.UserID
@@ -1870,7 +1875,8 @@ func (rt *Router) handleActivityParity(w http.ResponseWriter, r *http.Request) {
 					"agent":           ar.agent,
 					"tool":            ar.tool,
 					"repo":            repoVal,
-					"context_tags":    sessionContextTagsJSON(sessContextTags, ar.sid),
+					"spaces":          nonNilStrings(sessSpaces[ar.sid].Keys),
+					"all_spaces":      sessSpaces[ar.sid].AllSpaces,
 					"activity":        actObj,
 					"tokens":          tokensObj,
 					"in_turn":         inTurn,
@@ -1909,7 +1915,7 @@ func (rt *Router) handleActivityParity(w http.ResponseWriter, r *http.Request) {
 
 func (rt *Router) handleActivityHistoryParity(w http.ResponseWriter, r *http.Request) {
 	actor, _ := ActorFromContext(r.Context())
-	contextMode, err := contextModeParam(r)
+	contextMode, err := rt.contextModeParam(r)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
@@ -2061,11 +2067,11 @@ func (rt *Router) handleActivityHistoryParity(w http.ResponseWriter, r *http.Req
 
 		// The Work / Personal filter: the other context's sessions are absent, so what is
 		// summed from this read counts the chosen context only.
-		if contextMode != domain.ContextModeAll {
-			contextTags := rt.loadSessionContextTags(r.Context(), actor.UserID, sessOrder)
+		if contextMode != domain.SpaceKeyAll {
+			sessionSpaces := rt.loadSessionSpaces(r.Context(), actor.UserID, sessOrder)
 			kept := make([]int64, 0, len(sessOrder))
 			for _, sid := range sessOrder {
-				if domain.ContextVisible(contextTags[sid], contextMode) {
+				if domain.SpaceSetVisible(sessionSpaces[sid], contextMode) {
 					kept = append(kept, sid)
 				}
 			}
@@ -2224,7 +2230,7 @@ func stringFromAnyMap(m map[string]any, keys ...string) string {
 
 func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 	actor, _ := ActorFromContext(r.Context())
-	contextMode, err := contextModeParam(r)
+	contextMode, err := rt.contextModeParam(r)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
@@ -2803,17 +2809,20 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 				acc := reposByKey[key]
 				// The Work / Personal filter: a repository of the other context's project is
 				// absent, and counts nowhere (to check, missing).
-				if contextMode != domain.ContextModeAll {
+				if contextMode != domain.SpaceKeyAll {
 					if machIdx == nil {
 						machIdx = rt.loadProjectIndex(r.Context(), actor.UserID)
 					}
-					var tags []string
+					var set domain.SpaceSet
 					if p, ok := machIdx.Resolve(domain.SessionProjectInput{
 						CWD: acc.path, AgentRepo: acc.name, MachineID: mr.id,
 					}); ok {
-						tags = domain.ThreadContextTags([][]string{p.ContextTags})
+						set = domain.SpaceSet{
+							Keys:      domain.UnionSpaceKeys([][]string{p.Spaces}),
+							AllSpaces: p.AllSpaces,
+						}
 					}
-					if !domain.ContextVisible(tags, contextMode) {
+					if !domain.SpaceSetVisible(set, contextMode) {
 						continue
 					}
 				}
@@ -3208,14 +3217,14 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
-		sessTags := rt.loadSessionContextTags(r.Context(), actor.UserID, allSessIDs)
+		sessSpaces := rt.loadSessionSpaces(r.Context(), actor.UserID, allSessIDs)
 		for _, m := range machinesOut {
 			if sList, ok := m["sessions"].([]map[string]any); ok {
 				for _, s := range sList {
 					sid, _ := s["session_id"].(int64)
-					s["context_tags"] = sessionContextTagsJSON(sessTags, sid)
+					setItemSpaces(s, sessSpaces[sid])
 				}
-				// The Work / Personal filter: the other context's sessions are absent.
+				// Space filter: sessions outside the selected space are absent.
 				m["sessions"] = keepContextItems(sList, contextMode)
 			}
 		}
@@ -3288,7 +3297,7 @@ func deliveryBlockedToJSON(reason *string, since *time.Time) any {
 
 func (rt *Router) handlePulseParity(w http.ResponseWriter, r *http.Request) {
 	actor, _ := ActorFromContext(r.Context())
-	contextMode, err := contextModeParam(r)
+	contextMode, err := rt.contextModeParam(r)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
@@ -3435,11 +3444,11 @@ func (rt *Router) handlePulseParity(w http.ResponseWriter, r *http.Request) {
 					tcRows.Close()
 					// The Work / Personal filter: only the threads of the visible context count.
 					var tctx map[int64]threadContext
-					if contextMode != domain.ContextModeAll {
+					if contextMode != domain.SpaceKeyAll {
 						tctx = rt.loadThreadContexts(r.Context(), actor.UserID, tids)
 					}
 					for _, pr := range pairs {
-						if tctx == nil || domain.ContextVisible(tctx[pr[1]].tags, contextMode) {
+						if tctx == nil || domain.SpaceSetVisible(tctx[pr[1]].spaces, contextMode) {
 							thCountByAgent[pr[0]]++
 						}
 					}
@@ -3464,12 +3473,12 @@ func (rt *Router) handlePulseParity(w http.ResponseWriter, r *http.Request) {
 					}
 					ecRows.Close()
 					// The Work / Personal filter: only the ended sessions of the visible context count.
-					var stags map[int64][]string
-					if contextMode != domain.ContextModeAll {
-						stags = rt.loadSessionContextTags(r.Context(), actor.UserID, sids)
+					var sspaces map[int64]domain.SpaceSet
+					if contextMode != domain.SpaceKeyAll {
+						sspaces = rt.loadSessionSpaces(r.Context(), actor.UserID, sids)
 					}
 					for _, pr := range pairs {
-						if stags == nil || domain.ContextVisible(stags[pr[1]], contextMode) {
+						if sspaces == nil || domain.SpaceSetVisible(sspaces[pr[1]], contextMode) {
 							endedCountByAgent[pr[0]]++
 						}
 					}
@@ -3543,12 +3552,12 @@ func (rt *Router) handlePulseParity(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			toolOutages := loadActiveToolOutages(r.Context(), rt.deps.DB, pulseMachineIDs, now)
-			sessContextTags := rt.loadSessionContextTags(r.Context(), actor.UserID, allOpenIDs)
-			// The Work / Personal filter. An own session: its project's tags. Another user's
+			sessSpaces := rt.loadSessionSpaces(r.Context(), actor.UserID, allOpenIDs)
+			// Space filter. An own session: its project's spaces. Another user's
 			// session: like the Network view, it stays while it takes part in no thread or in
-			// one thread of the visible context.
+			// one thread of the visible space.
 			var foreignVisible map[int64]bool
-			if contextMode != domain.ContextModeAll {
+			if contextMode != domain.SpaceKeyAll {
 				foreignVisible = rt.pulseForeignSessionsVisible(r.Context(), actor.UserID, allOpenIDs, contextMode)
 			}
 
@@ -3567,10 +3576,10 @@ func (rt *Router) handlePulseParity(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 				psList := openSessionsByAgent[ar.id]
-				if contextMode != domain.ContextModeAll && len(psList) > 0 {
+				if contextMode != domain.SpaceKeyAll && len(psList) > 0 {
 					kept := psList[:0:0]
 					for _, pr := range psList {
-						if isOwned && domain.ContextVisible(sessContextTags[pr.sid], contextMode) ||
+						if isOwned && domain.SpaceSetVisible(sessSpaces[pr.sid], contextMode) ||
 							!isOwned && foreignVisible[pr.sid] {
 							kept = append(kept, pr)
 						}
@@ -3716,7 +3725,8 @@ func (rt *Router) handlePulseParity(w http.ResponseWriter, r *http.Request) {
 						"end":              nil,
 						"disconnection":    discoObj,
 						"delivery_blocked": delivBlockedVal,
-						"context_tags":     sessionContextTagsJSON(sessContextTags, pr.sid),
+						"spaces":           nonNilStrings(sessSpaces[pr.sid].Keys),
+						"all_spaces":       sessSpaces[pr.sid].AllSpaces,
 					})
 				}
 

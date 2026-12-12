@@ -88,6 +88,13 @@ func (r *AuthRepo) CreateUser(ctx context.Context, u domain.User) (domain.User, 
 		}
 		return domain.User{}, fmt.Errorf("create user %q: %w", u.Login, err)
 	}
+	if _, err := q.Exec(ctx, `
+		INSERT INTO spaces (owner_user_id, key, label, is_default)
+		VALUES ($1, 'default', 'Défaut', TRUE)
+		ON CONFLICT (owner_user_id, key) DO NOTHING
+	`, out.ID); err != nil {
+		return domain.User{}, fmt.Errorf("seed default space for user %d: %w", out.ID, err)
+	}
 	return out, nil
 }
 

@@ -25,13 +25,24 @@ func TestOverviewContextTagsIntegration(t *testing.T) {
 			t.Fatalf("exec %q: %v", q, err)
 		}
 	}
-	newRepo := func(owner int64, name string, tags []string) int64 {
+	newRepo := func(owner int64, name string, spaces []string) int64 {
 		t.Helper()
 		var id int64
 		if err := h.pool.QueryRow(ctx, `
-			INSERT INTO repositories (owner_user_id, canonical_key, display_name, context_tags)
-			VALUES ($1, $2, $3, $4) RETURNING id`, owner, "forge.test/"+name, name, tags).Scan(&id); err != nil {
+			INSERT INTO repositories (owner_user_id, canonical_key, display_name)
+			VALUES ($1, $2, $3) RETURNING id`, owner, "forge.test/"+name, name).Scan(&id); err != nil {
 			t.Fatalf("insert repository %s: %v", name, err)
+		}
+		for _, k := range spaces {
+			var spID int64
+			if err := h.pool.QueryRow(ctx, `
+				INSERT INTO spaces (owner_user_id, key, label, is_default)
+				VALUES ($1, $2, $2, FALSE)
+				ON CONFLICT (owner_user_id, key) DO UPDATE SET key = EXCLUDED.key
+				RETURNING id`, owner, k).Scan(&spID); err != nil {
+				t.Fatalf("ensure space %s: %v", k, err)
+			}
+			exec(`INSERT INTO repository_spaces (repository_id, space_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, id, spID)
 		}
 		return id
 	}
@@ -119,14 +130,14 @@ func TestOverviewContextTagsIntegration(t *testing.T) {
 	var ov struct {
 		Window struct {
 			Sessions []struct {
-				Code        string   `json:"code"`
-				ContextTags []string `json:"context_tags"`
+				Code   string   `json:"code"`
+				Spaces []string `json:"spaces"`
 			} `json:"sessions"`
 			Threads []struct {
-				ID          int64    `json:"id"`
-				ContextTags []string `json:"context_tags"`
-				AwaitsMe    bool     `json:"awaits_me"`
-				MyWakeup    bool     `json:"my_wakeup"`
+				ID       int64    `json:"id"`
+				Spaces   []string `json:"spaces"`
+				AwaitsMe bool     `json:"awaits_me"`
+				MyWakeup bool     `json:"my_wakeup"`
 			} `json:"threads"`
 		} `json:"window"`
 	}
@@ -145,8 +156,8 @@ func TestOverviewContextTagsIntegration(t *testing.T) {
 			continue
 		}
 		seen[s.Code] = true
-		if s.ContextTags == nil || !reflect.DeepEqual(s.ContextTags, w) {
-			t.Errorf("session %s: context_tags %v, want %v", s.Code, s.ContextTags, w)
+		if s.Spaces == nil || !reflect.DeepEqual(s.Spaces, w) {
+			t.Errorf("session %s: spaces %v, want %v", s.Code, s.Spaces, w)
 		}
 	}
 	for code := range wantSess {
@@ -173,8 +184,8 @@ func TestOverviewContextTagsIntegration(t *testing.T) {
 			continue
 		}
 		seenTh[th.ID] = true
-		got := thCtx{th.ContextTags, th.AwaitsMe, th.MyWakeup}
-		if th.ContextTags == nil || !reflect.DeepEqual(got, w) {
+		got := thCtx{th.Spaces, th.AwaitsMe, th.MyWakeup}
+		if th.Spaces == nil || !reflect.DeepEqual(got, w) {
 			t.Errorf("thread %d: got %+v, want %+v", th.ID, got, w)
 		}
 	}
