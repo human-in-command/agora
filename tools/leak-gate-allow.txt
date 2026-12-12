@@ -29,6 +29,45 @@ server/internal/adapters/httpapi/wave5b_content_media_gateway_test.go	192.168.1.
 # Standard RFC1918 CIDR prefix constant for private LAN IP classification.
 server/internal/app/auth_service.go	192.168.0.0/16
 
+# Standard RFC1918 CIDR prefix constants for private LAN IP classification.
+server/internal/app/auth_service.go	10.0.0.0/8
+server/internal/app/auth_service.go	172.16.0.0/12
+
+# Synthetic RFC1918 and ULA addresses used in isLAN() unit tests.
+server/internal/adapters/httpapi/opus_audit_o3_test.go	10.1.2.3
+server/internal/adapters/httpapi/opus_audit_o3_test.go	172.16.0.5
+server/internal/adapters/httpapi/opus_audit_o3_test.go	fd12:3456:789a::1
+server/internal/adapters/httpapi/opus_audit_o3_test.go	10.0.0.1
+
+# Synthetic RFC1918 hosts used in project registration parity unit test.
+server/internal/adapters/httpapi/projects_parity_5b_test.go	10.0.0.12
+server/internal/adapters/httpapi/projects_parity_5b_test.go	10.0.0.99
+
+# Synthetic RFC1918 client IPs used in login new-IP detection unit tests.
+server/internal/adapters/httpapi/wave1_lot1b_auth_security_test.go	10.10.0.1
+server/internal/adapters/httpapi/wave1_lot1b_auth_security_test.go	10.10.0.2
+
+# Synthetic RFC1918 remote addresses used in gateway isolation unit tests.
+server/internal/adapters/httpapi/wave1_lot2c_gateway_isolation_test.go	10.0.0.1
+server/internal/adapters/httpapi/wave1_lot2c_gateway_isolation_test.go	10.0.0.2
+server/internal/adapters/httpapi/wave1_lot2c_gateway_isolation_test.go	10.0.0.3
+
+# Synthetic RFC1918 LAN address used in media gateway LAN detection unit test.
+server/internal/adapters/httpapi/wave5b_content_media_gateway_test.go	10.0.0.5
+
+# Synthetic RFC1918 mission host in project repository unit test.
+server/internal/adapters/postgres/projects_repo_test.go	10.0.0.5
+
+# Synthetic RFC1918 worker IPs used in worker listing unit tests.
+server/internal/app/worker_service_test.go	10.0.0.1
+server/internal/app/worker_service_test.go	10.0.0.2
+
+# Synthetic RFC1918 host in project validation unit test.
+server/internal/domain/projects_test.go	10.0.0.5
+
+# Synthetic RFC1918 IP shown in the first-login alert UI unit test.
+tests/front/pourtoi-628.test.mjs	10.0.0.4
+
 # Synthetic 6-digit message IDs used in ACP turn-state unit tests.
 connector/internal/tools/gemini/acp_test.go	[msg 100001]
 connector/internal/tools/gemini/acp_test.go	[msg 100002]
