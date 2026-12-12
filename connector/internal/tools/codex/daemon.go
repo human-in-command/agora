@@ -6,6 +6,8 @@ package codex
 // updates itself (`pid-update-loop`, `daemon update` "may interrupt running
 // work"): the connection is remade by itself, with a growing delay (1 s, then up
 // to 30 s), and the status cache is emptied on each cut (it is re-read on demand).
+// A wait ends at once when Wake is called (the daemon's socket is there and
+// someone waits for the client): the delay then starts over from 1 s.
 //
 // After `initialize` (experimentalApi capability: thread/queue/* only exists with
 // it), a probe checks that the methods delivery depends on exist
@@ -59,6 +61,11 @@ type Daemon struct {
 	compose func() (net.Conn, error)
 	journal func(string)
 
+	// timer: a timer of the given wait, and what stops it, between two tries;
+	// tests hold them to drive the loop without waiting.
+	timer func(wait time.Duration) (timeout <-chan time.Time, stop func())
+	wake  chan struct{} // Wake: one token is enough
+
 	mu          sync.Mutex
 	conn        *wsConn
 	ready       bool
@@ -86,9 +93,14 @@ func (d *Daemon) OnJunction(f func()) {
 // line in the machine log (nil: silent).
 func NewDaemon(socket string, journal func(string)) *Daemon {
 	d := &Daemon{socket: socket, journal: journal, statuses: map[string]threadState{},
-		waits: map[int64]chan Message{}, shutdown: make(chan struct{}), reason: "not connected yet"}
+		waits: map[int64]chan Message{}, shutdown: make(chan struct{}), wake: make(chan struct{}, 1),
+		reason: "not connected yet"}
 	d.compose = func() (net.Conn, error) {
 		return net.DialTimeout("unix", d.socket, connectTimeout)
+	}
+	d.timer = func(wait time.Duration) (<-chan time.Time, func()) {
+		t := time.NewTimer(wait)
+		return t.C, func() { t.Stop() }
 	}
 	return d
 }
@@ -160,14 +172,42 @@ func (d *Daemon) loop() {
 			}()
 			d.read(c) // until the cut
 		}
-		select {
-		case <-d.shutdown:
+		woken, stopped := d.pause(waiting)
+		if stopped {
 			return
-		case <-time.After(waiting):
 		}
-		if waiting *= 2; waiting > maxWait {
+		// A wake says the daemon is back: the backoff starts over.
+		if woken {
+			waiting = minWait
+		} else if waiting *= 2; waiting > maxWait {
 			waiting = maxWait
 		}
+	}
+}
+
+// pause: the wait between two tries. It ends by itself, or at once when the
+// client is woken or stopped; the timer is stopped in every case.
+func (d *Daemon) pause(wait time.Duration) (woken, stopped bool) {
+	timeout, stop := d.timer(wait)
+	defer stop()
+	select {
+	case <-d.shutdown:
+		return false, true
+	case <-d.wake:
+		return true, false
+	case <-timeout:
+		return false, false
+	}
+}
+
+// Wake: asks the loop to try again at once, instead of at the end of the wait
+// it is in — the daemon's socket is there and someone waits for the client,
+// while the backoff may hold it for up to maxWait. Never blocks, and calls
+// closer together than one try count for one.
+func (d *Daemon) Wake() {
+	select {
+	case d.wake <- struct{}{}:
+	default:
 	}
 }
 

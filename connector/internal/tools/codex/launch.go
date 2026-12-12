@@ -39,6 +39,12 @@ const (
 
 const launchTimeout = 30 * time.Second
 
+// How long readyDaemon gives the daemon to be joined, and the rhythm of its looks.
+const (
+	joinWait  = 15 * time.Second
+	pollEvery = 200 * time.Millisecond
+)
+
 var effortRe = regexp.MustCompile(`^[a-z]{2,10}$`)
 
 // launchRecord: what the SessionStart hook needs to declare a spawned session.
@@ -100,25 +106,35 @@ func (c *Codex) TerminateCondition(inst *contract.Installation) string {
 func (c *Codex) readyDaemon() (*Daemon, error) {
 	d := c.Daemon()
 	started := false
-	deadline := time.Now().Add(15 * time.Second)
+	deadline := c.now().Add(joinWait)
 	for {
 		ready, _, reason := d.State()
 		if ready {
 			return d, nil
 		}
-		if !started && !socketExists(d.socket) {
+		there := socketExists(d.socket)
+		if !started && !there {
 			started = true
 			if err := c.ensureDaemon(); err != nil {
 				return nil, contract.NewRefusal("Codex daemon not running and not startable: %v", err)
 			}
+			// A cold start is slow (the managed daemon is unpacked first): the delay to
+			// be joined runs from the return of `daemon start`, not from the arrival here.
+			deadline = c.now().Add(joinWait)
+			there = socketExists(d.socket)
 		}
-		if time.Now().After(deadline) {
+		// The client retries on its own rhythm, up to maxWait apart after a long absence:
+		// someone is waiting and the socket is there, it tries again at once.
+		if there {
+			d.Wake()
+		}
+		if c.now().After(deadline) {
 			if reason == "" {
 				reason = "not connected"
 			}
 			return nil, contract.NewRefusal("Codex daemon unreachable (%s)", reason)
 		}
-		time.Sleep(200 * time.Millisecond)
+		c.pause(pollEvery)
 	}
 }
 
