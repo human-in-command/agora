@@ -20,7 +20,7 @@ import { REQUEST_HIST_MIN, abbreviateName, aggregateBy, shortCause, accountCause
          measureLast, shownWindows, mainScope, scopeLabel, windowBurn, blockState, shortWindow,
          tokensByProvider, weekMarkers, windowSerie,
          PLANS_FOLDED_KEY, readPlansFolded, writePlansFolded, weeklyTokenTotal,
-         isBackupProvider, isManualOnlyProvider, openRouterRequests, levelTier,
+         isBackupProvider, isManualOnlyProvider, openRouterRequests, openRouterDaySeries, levelTier,
          longestQuota, mostCriticalQuota, bindingQuota, quotaTier,
          weekCreditBurn, creditCurveSummary, scopeCreditCurves, stackedScopeCurves,
          orderProvidersByImportance } from
@@ -404,6 +404,27 @@ egal('openRouterRequests converts daily percentage to requests over 1000',
     openRouterRequests({ window: 'jour', utilization: 100 }),
   ],
   [{ used: 0, limit: 1000 }, { used: 124, limit: 1000 }, { used: 1000, limit: 1000 }]);
+
+egal('openRouterDaySeries keeps only today UTC readings, highest use per timestamp',
+  openRouterDaySeries([7], { measurements: [
+    { tool_account_id: 7, window: 'day', utilization: 90, measured_at: '2026-10-06T23:55:00Z' },
+    { tool_account_id: 7, window: 'jour', utilization: 1.2, measured_at: '2026-10-07T00:05:00Z' },
+    { tool_account_id: 7, window: 'day', utilization: 4.7, measured_at: '2026-10-07T00:10:00Z' },
+    { tool_account_id: 8, window: 'day', utilization: 99, measured_at: '2026-10-07T00:10:00Z' },
+    { tool_account_id: 7, window: '5h', utilization: 50, measured_at: '2026-10-07T01:00:00Z' },
+    { tool_account_id: 7, window: 'day', utilization: 12.4, measured_at: '2026-10-07T13:00:00Z' },
+  ] }, NOW),
+  { points: [
+      { t: Date.parse('2026-10-07T00:05:00Z'), used: 12 },
+      { t: Date.parse('2026-10-07T00:10:00Z'), used: 47 },
+      { t: Date.parse('2026-10-07T13:00:00Z'), used: 124 },
+    ], limit: 1000, start: Date.parse('2026-10-07T00:00:00Z') });
+
+egal('openRouterDaySeries is null without a reading today',
+  openRouterDaySeries([7], { measurements: [
+    { tool_account_id: 7, window: 'day', utilization: 90, measured_at: '2026-10-06T23:55:00Z' },
+  ] }, NOW),
+  null);
 
 egal('isManualOnlyProvider detects server set and account flag',
   [

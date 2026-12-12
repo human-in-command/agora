@@ -25,12 +25,18 @@ const (
 	fastQuotaReadInterval      = 5 * time.Minute
 	fastQuotaThreshold5h       = 60.0
 	anthropicQuotaReadInterval = 30 * time.Minute
-	quotaBackoffBase           = 10 * time.Minute
-	quotaBackoffCap            = time.Hour
-	quotaReadSlotDuration      = 2 * time.Minute
-	sessionPresenceTTL         = 15 * time.Minute
-	maxActivityDetailRunes     = 40
-	activityWorkMaxDuration    = 150 * time.Second
+	// OpenRouter's only window is the UTC day's free-request counter, which an
+	// agent session can move by dozens between two readings: the 15-minute
+	// default (and its 5h fast path, which a "day" window never triggers)
+	// left the displayed count visibly frozen. The connector caches its key
+	// reading for 5 minutes, so a 5-minute slot is the finest useful cadence.
+	openRouterQuotaReadInterval = 5 * time.Minute
+	quotaBackoffBase            = 10 * time.Minute
+	quotaBackoffCap             = time.Hour
+	quotaReadSlotDuration       = 2 * time.Minute
+	sessionPresenceTTL          = 15 * time.Minute
+	maxActivityDetailRunes      = 40
+	activityWorkMaxDuration     = 150 * time.Second
 )
 
 type quotaReadSlot struct {
@@ -182,6 +188,9 @@ func isQuotaRateLimitError(errText string) bool {
 func effectiveQuotaInterval(provider string, usage5h *float64) time.Duration {
 	if strings.EqualFold(strings.TrimSpace(provider), "anthropic") {
 		return anthropicQuotaReadInterval
+	}
+	if strings.EqualFold(strings.TrimSpace(provider), "openrouter") {
+		return openRouterQuotaReadInterval
 	}
 	if usage5h != nil && *usage5h >= fastQuotaThreshold5h {
 		return fastQuotaReadInterval

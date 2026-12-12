@@ -47,6 +47,18 @@ func TestSharedQuotaReadingCadenceAndSlots(t *testing.T) {
 		t.Fatalf("zai high-5h interval = %v, want 5m", got)
 	}
 
+	// OpenRouter has only the UTC-day free counter (no 5h window to trigger
+	// the fast path): it reads every 5 minutes whatever the 5h usage says.
+	if got := effectiveQuotaInterval("openrouter", nil); got != 5*time.Minute {
+		t.Fatalf("openrouter interval = %v, want 5m", got)
+	}
+	if got := effectiveQuotaInterval("OpenRouter", &low5h); got != 5*time.Minute {
+		t.Fatalf("openrouter low-5h interval = %v, want 5m", got)
+	}
+	if got := nextQuotaReading(&t0, nil, "openrouter", nil); got == nil || !got.Equal(t0.Add(5*time.Minute)) {
+		t.Fatalf("openrouter nextQuotaReading = %v, want %v", got, t0.Add(5*time.Minute))
+	}
+
 	// Never measured + no backoff => immediate reading (nil).
 	if got := nextQuotaReading(nil, nil, "zai", nil); got != nil {
 		t.Fatalf("never measured nextQuotaReading = %v, want nil", got)
