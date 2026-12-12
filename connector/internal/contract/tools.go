@@ -209,6 +209,16 @@ type ModelCatalog interface {
 	CatalogModels() []CatalogModel
 }
 
+// AccountProvider: optional, without capability: the provider of the single
+// subscription account this tool's installation draws on ("": none known, or
+// several accounts). The connector wires it before reading the catalogue, so
+// a tool that serves several providers lists the models of the account
+// actually configured on this machine. Rules that depend on the account
+// (zero-cost and the like) stay keyed by the account's provider.
+type AccountProvider interface {
+	WireAccountProvider(provider string)
+}
+
 // MaxModelWindow: the bound of the declared window, the same as the server
 // route (`FENETRE_MODELE_MAX` of `domain/lancement.py`) — beyond it, the
 // whole declaration would be refused with a 422.
