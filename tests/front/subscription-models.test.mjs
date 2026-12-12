@@ -26,7 +26,7 @@ beforeEach(() => setAppLanguage('en'));
 test('one line per level served, the others to add', () => {
   const r = levelRows(MODELS, 'anthropic');
   assert.deepEqual(r.rows.map((x) => [x.label, x.name, x.own]),
-    [['Fast', 'Haiku 5.5', false], ['Standard', 'Opus 5.5 · medium', true], ['Expert', 'Opus 5.5 · high', false]]);
+    [['Basic', 'Haiku 5.5', false], ['Standard', 'Opus 5.5 · medium', true], ['Expert', 'Opus 5.5 · high', false]]);
   assert.deepEqual(r.missing.map((x) => [x.label, x.own]), [['Advanced', true], ['Max', false]]);
   assert.deepEqual([r.options.length, r.more.length, r.others], [4, 1, 2]);
   assert.deepEqual(levelRows(null, 'anthropic').rows, []);

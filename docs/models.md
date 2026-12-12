@@ -1,6 +1,6 @@
 # Models and Levels
 
-Agora picks a model by level: `fast`, `standard`, `advanced`, `expert` or `max`. One JSON file per tool says which models serve which level. This guide explains how to change them. How a model is then chosen is in [architecture.md](architecture.md).
+Agora picks a model by level: `basic`, `standard`, `advanced`, `expert` or `max`. One JSON file per tool says which models serve which level. This guide explains how to change them. How a model is then chosen is in [architecture.md](architecture.md).
 
 Three sources, line by line, the first one winning:
 
@@ -23,7 +23,7 @@ Its name is the tool's: `claude-code.json`, `codex.json`, `cursor-agent.json`, `
 |---|---|
 | `provider` | The tool's provider, as in `providerOfTool` (`server/internal/domain/orchestration.go`) |
 | `model` | The model as the tool names it, lowercase and without a path |
-| `level` | `fast`, `standard`, `advanced`, `expert` or `max` |
+| `level` | `basic`, `standard`, `advanced`, `expert` or `max` |
 | `effort` | Optional: the reasoning effort it is started with, `low`, `medium`, `high`, `xhigh` or `max` |
 
 - `{version}` stands for a version number only, and takes the newest one your machines offer. It never matches `-fast`, `-thinking` or an effort.

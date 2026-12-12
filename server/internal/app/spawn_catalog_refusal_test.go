@@ -264,7 +264,7 @@ func TestAutoArbitrationSkipsOutOfCatalogAndEmptyCatalogTools(t *testing.T) {
 		}
 	}
 	// GLM-5.3 is declared alone, but the grid gives it two settings entries
-	// (fast without effort, standard at medium through the versioned line):
+	// (basic without effort, standard at medium through the versioned line):
 	// both resolve to the one declared model, like Opus at its two efforts.
 	if len(models) != 2 {
 		t.Fatalf("resolveArbitrableModels = %+v, want the two zcode/GLM-5.3 settings entries", models)
@@ -272,7 +272,7 @@ func TestAutoArbitrationSkipsOutOfCatalogAndEmptyCatalogTools(t *testing.T) {
 	wantEntries := []struct {
 		rank   int
 		effort string
-	}{{domain.FastRank, ""}, {domain.StandardRank, "medium"}}
+	}{{domain.BasicRank, ""}, {domain.StandardRank, "medium"}}
 	for i, want := range wantEntries {
 		if models[i].Tool != "zcode" || models[i].ID != "GLM-5.3" || models[i].Rank != want.rank || models[i].Effort != want.effort {
 			t.Fatalf("resolveArbitrableModels[%d] = %+v, want zcode/GLM-5.3 rank %d effort %q", i, models[i], want.rank, want.effort)

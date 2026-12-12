@@ -1,5 +1,5 @@
 // Unit tests for the pure cognitive 5-tier scale of model-selection-pure.js: the canonical
-// tiers (Fast / Standard / Advanced / Expert / Max, ranks 10–50), the resolution of both
+// tiers (Basic / Standard / Advanced / Expert / Max, ranks 10–50), the resolution of both
 // level vocabularies (current backend role keys and clean pre-1.0 keys), the tier of a
 // session with its exact model + effort hover tooltip. The wiring of the participant badge and of the
 // plans "Intelligence levels" summary is checked at source level, like i18n.test.mjs does.
@@ -36,7 +36,7 @@ const SELECTION = {
 
 test('the 5 cognitive tiers, their ranks and keys', () => {
   assert.deepEqual(COGNITIVE_TIERS.map((t) => t.rank), [10, 20, 30, 40, 50]);
-  assert.deepEqual(COGNITIVE_TIERS.map((t) => t.key), ['fast', 'standard', 'advanced', 'expert', 'max']);
+  assert.deepEqual(COGNITIVE_TIERS.map((t) => t.key), ['basic', 'standard', 'advanced', 'expert', 'max']);
   assert.equal(COGNITIVE_TIERS.find((t) => t.defaut).rank, 20);
   assert.equal(cognitiveTierOfRank(30).key, 'advanced');
   assert.equal(cognitiveTierOfRank(55), null);
@@ -45,12 +45,12 @@ test('the 5 cognitive tiers, their ranks and keys', () => {
 test('tier labels and descriptions read in FR then EN', () => {
   try {
     setAppLanguage('fr');
-    assert.deepEqual(COGNITIVE_TIERS.map((t) => t.label), ['Rapide', 'Standard', 'Avancé', 'Expert', 'Ultime']);
+    assert.deepEqual(COGNITIVE_TIERS.map((t) => t.label), ['Basique', 'Standard', 'Avancé', 'Expert', 'Ultime']);
     assert.equal(COGNITIVE_TIERS[0].help, 'veille, triage, vérifications simples');
     assert.equal(COGNITIVE_TIERS[4].help, 'hors-catégorie');
 
     setAppLanguage('en');
-    assert.deepEqual(COGNITIVE_TIERS.map((t) => t.label), ['Fast', 'Standard', 'Advanced', 'Expert', 'Max']);
+    assert.deepEqual(COGNITIVE_TIERS.map((t) => t.label), ['Basic', 'Standard', 'Advanced', 'Expert', 'Max']);
     assert.equal(COGNITIVE_TIERS[0].help, 'monitoring, triage, simple checks');
     assert.equal(COGNITIVE_TIERS[2].help, 'steering, design, UX/UI, demanding creation, complex problems');
     assert.equal(COGNITIVE_TIERS[4].help, 'out-of-category');
@@ -67,10 +67,10 @@ test('both level vocabularies and numeric ranks resolve to a cognitive rank', ()
   assert.equal(cognitiveTierRank('expert'), 40);
   assert.equal(cognitiveTierRank('no-one-else'), 50);
   // clean pre-1.0 keys
-  assert.deepEqual(['fast', 'standard', 'advanced', 'expert', 'max'].map(cognitiveTierRank),
+  assert.deepEqual(['basic', 'standard', 'advanced', 'expert', 'max'].map(cognitiveTierRank),
     [10, 20, 30, 40, 50]);
   // case, separators, numeric ranks, level objects
-  assert.equal(cognitiveTierRank('Fast'), 10);
+  assert.equal(cognitiveTierRank('Basic'), 10);
   assert.equal(cognitiveTierRank('small_hands'), 10);
   assert.equal(cognitiveTierRank('small hands'), 10);
   assert.equal(cognitiveTierRank(30), 30);
@@ -93,7 +93,7 @@ test('a session explicit level wins, with the exact model + effort on hover', ()
   assert.equal(byLevel.tooltip, 'gemini-4-neon-high · high');
 
   // clean key of the upcoming vocabulary, effort as a plain string
-  const byKey = cognitiveTierForSession({ level: 'fast', model: 'gemini-4-hydrogen-low', effort: 'low' }, null);
+  const byKey = cognitiveTierForSession({ level: 'basic', model: 'gemini-4-hydrogen-low', effort: 'low' }, null);
   assert.equal(byKey.rank, 10);
   assert.equal(byKey.tooltip, 'gemini-4-hydrogen-low · low');
 

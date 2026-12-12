@@ -177,7 +177,7 @@ func TestModelSelectionLevelsOverridesAndAuditPG17(t *testing.T) {
 	if err := json.Unmarshal(msBody, &ms); err != nil {
 		t.Fatalf("unmarshal model-selection: %v", err)
 	}
-	wantSlugs := map[string]string{"10": "fast", "20": "standard", "30": "advanced", "40": "expert", "50": "max"}
+	wantSlugs := map[string]string{"10": "basic", "20": "standard", "30": "advanced", "40": "expert", "50": "max"}
 	for k, wantSlug := range wantSlugs {
 		lv, ok := ms.Levels[k]
 		if !ok {

@@ -65,8 +65,8 @@ test('resolved Agora level replaces raw model · effort on the pill, keeping det
     assert.doesNotMatch(pFr.texte, /Opus|medium/i);
 
     assert.deepEqual(
-      ['fast', 'standard', 'advanced', 'expert', 'max'].map((k) => modelPill('claude-opus-5-5', null, k).texte),
-      ['Rapide', 'Standard', 'Avancé', 'Expert', 'Ultime'],
+      ['basic', 'standard', 'advanced', 'expert', 'max'].map((k) => modelPill('claude-opus-5-5', null, k).texte),
+      ['Basique', 'Standard', 'Avancé', 'Expert', 'Ultime'],
     );
     // Level known without model still renders the tier pill with a localized tooltip.
     const onlyLvlFr = modelPill(null, null, 'expert');
@@ -80,8 +80,8 @@ test('resolved Agora level replaces raw model · effort on the pill, keeping det
     assert.match(pEn.titre, /model: claude-opus-5-5/);
     assert.match(pEn.titre, /effort: medium \(served, read by connector\)/);
     assert.deepEqual(
-      ['fast', 'standard', 'advanced', 'expert', 'max'].map((k) => modelPill('claude-opus-5-5', null, k).texte),
-      ['Fast', 'Standard', 'Advanced', 'Expert', 'Max'],
+      ['basic', 'standard', 'advanced', 'expert', 'max'].map((k) => modelPill('claude-opus-5-5', null, k).texte),
+      ['Basic', 'Standard', 'Advanced', 'Expert', 'Max'],
     );
     const onlyLvlEn = modelPill('', null, 50);
     assert.equal(onlyLvlEn.texte, 'Max');
@@ -94,7 +94,7 @@ test('resolved Agora level replaces raw model · effort on the pill, keeping det
 
     // Object references and numeric ranks resolve too.
     assert.equal(sessionLevelInfo({ rank: 20 }).key, 'standard');
-    assert.equal(sessionLevelInfo({ key: 'fast' }).rank, 10);
+    assert.equal(sessionLevelInfo({ key: 'basic' }).rank, 10);
     assert.equal(sessionLevelInfo(null), null);
   } finally {
     setAppLanguage('fr');

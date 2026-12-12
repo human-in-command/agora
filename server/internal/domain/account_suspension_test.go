@@ -99,7 +99,7 @@ func TestArbiterNeverPicksSuspendedProvider(t *testing.T) {
 	if c := a.Choose(models, nil, StandardRank, nil); c != nil {
 		t.Fatalf("every provider suspended: want no choice, got %+v", c)
 	}
-	if fb := a.Fallback(models, nil, FastRank, nil); fb != nil {
+	if fb := a.Fallback(models, nil, BasicRank, nil); fb != nil {
 		t.Fatalf("every provider suspended: want no fallback, got %+v", fb)
 	}
 }

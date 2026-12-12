@@ -251,7 +251,7 @@ func TestLevelsPanelModels(t *testing.T) {
 	}
 	// Suspended or not, the list says what the subscription gives.
 	for id, want := range map[string][3]int{
-		"claude-haiku-5-5":     {domain.FastRank, domain.FastRank, 1},
+		"claude-haiku-5-5":     {domain.BasicRank, domain.BasicRank, 1},
 		"claude-sonnet-5-5":    {0, domain.StandardRank, 0},
 		"claude-opus-5-5":      {domain.StandardRank, domain.AdvancedRank, 1},
 		"claude-opus-5-5-high": {domain.ExpertRank, domain.ExpertRank, 1},

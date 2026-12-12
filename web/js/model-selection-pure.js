@@ -1,7 +1,7 @@
 /*
  * Agora v2 — the user's interface, model-selection-pure.js:
  * pure logic of model arbitration at spawn: the vocabulary of levels (small hand / agent /
- * coordinator / expert / no one else), the canonical cognitive 5-tier scale (Fast /
+ * coordinator / expert / no one else), the canonical cognitive 5-tier scale (Basic /
  * Standard / Advanced / Expert / Max) that reads it from the outside, resolution base key ↔
  * catalogue identifier, quota reset deadlines and selection of the recommended tool + model.
  *
@@ -24,13 +24,13 @@ export const MODEL_SELECTION_ROLES = [
 //
 // The same five ranks as MODEL_SELECTION_ROLES, read from the outside: a pure cognitive
 // scale, never code-specific. Both the current backend role keys (small-hands / agent /
-// coordinator / expert / no-one-else) and the clean pre-1.0 keys (fast / standard /
+// coordinator / expert / no-one-else) and the clean pre-1.0 keys (basic / standard /
 // advanced / expert / max) resolve to these ranks, so the backend rename lands without
 // touching the interface.
 
 /** The canonical cognitive tiers, by increasing rank (10, 20, 30, 40, 50). */
 export const COGNITIVE_TIERS = [
-  { rank: 10, key: 'fast', get label() { return tp('tier.10.label'); }, get help() { return tp('tier.10.help'); } },
+  { rank: 10, key: 'basic', get label() { return tp('tier.10.label'); }, get help() { return tp('tier.10.help'); } },
   { rank: 20, key: 'standard', get label() { return tp('tier.20.label'); }, get help() { return tp('tier.20.help'); }, defaut: true },
   { rank: 30, key: 'advanced', get label() { return tp('tier.30.label'); }, get help() { return tp('tier.30.help'); } },
   { rank: 40, key: 'expert', get label() { return tp('tier.40.label'); }, get help() { return tp('tier.40.help'); } },
@@ -47,7 +47,7 @@ const TIER_KEY_ALIASES = {
   expert: 40,
   'no-one-else': 50, 'no_one_else': 50, 'no one else': 50,
   // clean pre-1.0 keys
-  fast: 10, standard: 20, advanced: 30, max: 50,
+  basic: 10, standard: 20, advanced: 30, max: 50,
 };
 
 /**

@@ -51,7 +51,7 @@ const (
 	AnthropicCaution      = 1.3
 	DefaultCaution        = 1.0
 	SubLevelNotch         = 1
-	FastRank              = 10
+	BasicRank             = 10
 	StandardRank          = 20
 	AdvancedRank          = 30
 	ExpertRank            = 40
@@ -132,11 +132,11 @@ const (
 
 var (
 	// AllLevelRanks lists the five canonical cognitive tier ranks in ascending order.
-	AllLevelRanks = []int{FastRank, StandardRank, AdvancedRank, ExpertRank, MaxRank}
+	AllLevelRanks = []int{BasicRank, StandardRank, AdvancedRank, ExpertRank, MaxRank}
 
 	// LevelRoles maps canonical arbitration ranks to their cognitive tier slugs.
 	LevelRoles = map[int]string{
-		FastRank:     "fast",
+		BasicRank:    "basic",
 		StandardRank: "standard",
 		AdvancedRank: "advanced",
 		ExpertRank:   "expert",
@@ -190,8 +190,8 @@ var (
 	}
 
 	levelAliases = map[string]int{
-		"fast":     FastRank,
-		"10":       FastRank,
+		"basic":    BasicRank,
+		"10":       BasicRank,
 		"standard": StandardRank,
 		"20":       StandardRank,
 		"advanced": AdvancedRank,
@@ -434,7 +434,7 @@ func NewDefaultArbiter() Arbiter {
 	}
 }
 
-// ParseLevel converts a cognitive tier slug (fast, standard, advanced, expert,
+// ParseLevel converts a cognitive tier slug (basic, standard, advanced, expert,
 // max, or numeric rank 10..50) into its canonical integer rank.
 // Returns (0, nil) when raw is blank, or a 422 Refusal when unrecognized.
 func ParseLevel(raw string) (int, *Refusal) {
@@ -447,8 +447,8 @@ func ParseLevel(raw string) (int, *Refusal) {
 	}
 	return 0, InvalidInput(
 		apiv3.CodeInvalidField,
-		"Unknown launch level: expected fast, standard, advanced, expert, or max.",
-		"Choose a level among fast, standard, advanced, expert, or max.",
+		"Unknown launch level: expected basic, standard, advanced, expert, or max.",
+		"Choose a level among basic, standard, advanced, expert, or max.",
 		apiv3.FieldProblem{Name: "level", Problem: "invalid launch level"},
 	)
 }
@@ -588,7 +588,7 @@ func CheckLevelPermission(actor Actor, rank int, approval *LaunchApproval, now t
 		return PreFlightRequired(
 			CodeHumanApprovalRequired,
 			"The 'max' level is reserved for an explicit request from the human: Agora never picks it on an agent's initiative.",
-			"Launch again with --approved-by <id of the message where the human asks for max>, or choose another level (fast, standard, advanced, or expert).",
+			"Launch again with --approved-by <id of the message where the human asks for max>, or choose another level (basic, standard, advanced, or expert).",
 		)
 	}
 	return CheckMaxLevelApproval(actor, *approval, now)
@@ -758,7 +758,7 @@ func LevelOfRank(rank int) int {
 }
 
 // ResolveSessionLevel returns the canonical Agora cognitive tier slug
-// ("fast", "standard", "advanced", "expert", "max") for a session's tool,
+// ("basic", "standard", "advanced", "expert", "max") for a session's tool,
 // concrete model ID, and optional reasoning effort, honoring per-user level
 // overrides first and falling back to the grid. Returns "" when
 // the model is unknown or explicitly disabled by a user override.

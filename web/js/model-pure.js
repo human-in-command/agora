@@ -2,7 +2,7 @@
 // tests/front/modele-pur-159.test.mjs).
 //
 // ONE writing rule, wherever the human reads the tier/model of a session:
-//   - when the Agora cognitive level is known (fast / standard / advanced / expert / max),
+//   - when the Agora cognitive level is known (basic / standard / advanced / expert / max),
 //     the pill shows the translated level label ("Avancé" / "Advanced"), and keeps the
 //     raw model identifier + reasoning effort on hover;
 //   - when no level is resolved, fallback to the short label of the model, then the effort
@@ -17,7 +17,7 @@
 import { tp } from './i18n-pure.js';
 
 const LEVEL_RANK_TO_KEY = {
-  10: 'fast',
+  10: 'basic',
   20: 'standard',
   30: 'advanced',
   40: 'expert',
@@ -25,7 +25,7 @@ const LEVEL_RANK_TO_KEY = {
 };
 
 const LEVEL_KEY_TO_RANK = {
-  fast: 10, standard: 20, advanced: 30, expert: 40, max: 50,
+  basic: 10, standard: 20, advanced: 30, expert: 40, max: 50,
   'small-hands': 10, small_hands: 10, 'small hands': 10, helper: 10,
   'petite-main': 10, 'petite main': 10, petite_main: 10,
   agent: 20,

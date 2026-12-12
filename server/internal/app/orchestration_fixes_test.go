@@ -9,10 +9,10 @@ import (
 	"agora/server/internal/ports"
 )
 
-func TestParseLevelFastSlugAndModelRankMax(t *testing.T) {
-	rank, ref := domain.ParseLevel("fast")
-	if ref != nil || rank != domain.FastRank {
-		t.Fatalf("ParseLevel(fast) = (%d, %v), want (%d, nil)", rank, ref, domain.FastRank)
+func TestParseLevelBasicSlugAndModelRankMax(t *testing.T) {
+	rank, ref := domain.ParseLevel("basic")
+	if ref != nil || rank != domain.BasicRank {
+		t.Fatalf("ParseLevel(basic) = (%d, %v), want (%d, nil)", rank, ref, domain.BasicRank)
 	}
 	if _, legacyRef := domain.ParseLevel("helper"); legacyRef == nil || legacyRef.Status != 422 {
 		t.Fatalf("ParseLevel(helper) must be rejected with 422, got %v", legacyRef)
@@ -89,7 +89,7 @@ func TestBuildQuotaAccountPreservesScopedSaturation(t *testing.T) {
 		{ID: 10, MachineID: 1, Tool: "gemini"},
 		{ID: 11, MachineID: 1, Tool: "claude-code"},
 	}
-	inst, model := pickFailoverTarget(arb, domain.ShippedModels(), qaMap, quotasByProv, installations, 1, "zai", "zcode", domain.FastRank, domain.UnavailableCauseExhausted, nil, now, false)
+	inst, model := pickFailoverTarget(arb, domain.ShippedModels(), qaMap, quotasByProv, installations, 1, "zai", "zcode", domain.BasicRank, domain.UnavailableCauseExhausted, nil, now, false)
 	if inst == nil || inst.Tool != "claude-code" || model.ID == "" {
 		t.Fatalf("expected failover to pick unsaturated claude-code instead of saturated gemini scope, got (%v, %q)", inst, model.ID)
 	}
@@ -235,23 +235,23 @@ func TestResolveArbitrableModelsPrefixedGLMAndHydrogenRanks(t *testing.T) {
 	models := resolveArbitrableModels(installations, true)
 	arb := domain.NewDefaultArbiter()
 
-	// Zai is the least full -> FastRank picks prefixed GLM-5.3-Flash cleanly
-	// (its high-effort fast line comes first in the grid).
+	// Zai is the least full -> BasicRank picks prefixed GLM-5.3-Flash cleanly
+	// (its high-effort basic line comes first in the grid).
 	accounts := map[string]domain.QuotaAccount{
 		"zai":    {Provider: "zai", Quotas: map[string]float64{"5h": 5}, Now: now},
 		"google": {Provider: "google", Quotas: map[string]float64{"5h": 60}, Now: now},
 	}
-	smallChoice := arb.Choose(models, accounts, domain.FastRank, nil)
+	smallChoice := arb.Choose(models, accounts, domain.BasicRank, nil)
 	if smallChoice == nil || smallChoice.Model.Tool != "zcode" || smallChoice.Model.ID != "account:zai-individual-coding-plan/GLM-5.3-Flash" {
-		t.Fatalf("FastRank choice = %+v, want zcode account:zai-individual-coding-plan/GLM-5.3-Flash", smallChoice)
+		t.Fatalf("BasicRank choice = %+v, want zcode account:zai-individual-coding-plan/GLM-5.3-Flash", smallChoice)
 	}
 
-	// Google is the least full -> FastRank picks gemini-4-hydrogen-medium.
+	// Google is the least full -> BasicRank picks gemini-4-hydrogen-medium.
 	accounts["zai"] = domain.QuotaAccount{Provider: "zai", Quotas: map[string]float64{"5h": 5}, Now: now}
 	accounts["google"] = domain.QuotaAccount{Provider: "google", Quotas: map[string]float64{"5h": 1}, Now: now}
-	smallGoogle := arb.Choose(models, accounts, domain.FastRank, nil)
+	smallGoogle := arb.Choose(models, accounts, domain.BasicRank, nil)
 	if smallGoogle == nil || smallGoogle.Model.ID != "gemini-4-hydrogen-medium" {
-		t.Fatalf("FastRank google choice = %+v, want gemini-4-hydrogen-medium", smallGoogle)
+		t.Fatalf("BasicRank google choice = %+v, want gemini-4-hydrogen-medium", smallGoogle)
 	}
 
 	// Even with zai 0% full and google at 50%, StandardRank selects the
