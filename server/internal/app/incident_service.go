@@ -50,6 +50,11 @@ func (s *IncidentService) Ingest(ctx context.Context, actor domain.Actor, inputs
 	}
 
 	now := s.clock.Now().UTC()
+	var ownerID *int64
+	if actor.UserID > 0 {
+		uid := actor.UserID
+		ownerID = &uid
+	}
 	normalized := make([]domain.ConnectorIncident, 0, len(inputs))
 	for _, in := range inputs {
 		kind := domain.NormalizeIncidentKind(in.Kind)
@@ -75,6 +80,7 @@ func (s *IncidentService) Ingest(ctx context.Context, actor domain.Actor, inputs
 			Kind:        kind,
 			Severity:    severity,
 			Machine:     machine,
+			OwnerUserID: ownerID,
 			Agent:       agent,
 			SessionCode: sessionCode,
 			Tool:        tool,

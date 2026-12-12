@@ -38,6 +38,7 @@ type ConnectorIncident struct {
 	Kind        string          `json:"kind"`
 	Severity    string          `json:"severity"`
 	Machine     string          `json:"machine"`
+	OwnerUserID *int64          `json:"-"`
 	Agent       string          `json:"agent"`
 	SessionCode string          `json:"session_code"`
 	Tool        string          `json:"tool"`
@@ -53,6 +54,7 @@ type IncidentFilter struct {
 	Kind        string
 	Severity    string
 	SessionCode string
+	OwnerUserID *int64
 	Limit       int
 }
 

@@ -57,6 +57,9 @@ func (m *memIncidentRepo) ListIncidents(_ context.Context, filter domain.Inciden
 		if filter.SessionCode != "" && inc.SessionCode != filter.SessionCode {
 			continue
 		}
+		if filter.OwnerUserID != nil && (inc.OwnerUserID == nil || *inc.OwnerUserID != *filter.OwnerUserID) {
+			continue
+		}
 		filtered = append(filtered, inc)
 	}
 	sort.Slice(filtered, func(i, j int) bool {
@@ -140,10 +143,11 @@ func TestConnectorIncidentsIngestNormalizationTruncationAndMetrics(t *testing.T)
 
 	baseTime := time.Date(2026, 12, 7, 14, 0, 0, 0, time.UTC)
 	clk := ports.NewFakeClock(baseTime)
-	rt, metrics, _ := newIncidentTestRouter(t, clk)
+	rt, metrics, repo := newIncidentTestRouter(t, clk)
 
 	machineActor := domain.Actor{
 		Kind:        domain.ActorMachine,
+		UserID:      1,
 		MachineID:   42,
 		MachineName: "box-1",
 	}
@@ -200,6 +204,9 @@ func TestConnectorIncidentsIngestNormalizationTruncationAndMetrics(t *testing.T)
 	}
 	if !strings.Contains(string(got.Details), `"truncated":true`) {
 		t.Errorf("expected truncated marker in details: %s", string(got.Details))
+	}
+	if len(repo.items) != 1 || repo.items[0].OwnerUserID == nil || *repo.items[0].OwnerUserID != 1 {
+		t.Fatalf("stored incident owner_user_id = %v, want 1", repo.items[0].OwnerUserID)
 	}
 
 	// 2. Batch ingestion with valid kinds at a later timestamp.
@@ -291,5 +298,70 @@ func TestConnectorIncidentsIngestNormalizationTruncationAndMetrics(t *testing.T)
 	}
 	if strings.Contains(body, "totally_unbounded_user_kind_9999") {
 		t.Errorf("unbounded kind leaked into /metrics output")
+	}
+}
+
+func TestConnectorIncidentsListIsScopedToOwner(t *testing.T) {
+	t.Parallel()
+
+	clk := ports.NewFakeClock(time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC))
+	rt, _, repo := newIncidentTestRouter(t, clk)
+
+	aliceMachine := domain.Actor{Kind: domain.ActorMachine, UserID: 101, MachineID: 11, MachineName: "laptop"}
+	bobMachine := domain.Actor{Kind: domain.ActorMachine, UserID: 202, MachineID: 22, MachineName: "laptop"}
+
+	aliceOwner, bobOwner := int64(101), int64(202)
+	seed := []domain.ConnectorIncident{
+		{Kind: domain.IncidentKindShimError, Severity: domain.IncidentSeverityError, Machine: "laptop", OwnerUserID: &aliceOwner, Message: "m1", OccurredAt: clk.Now(), CreatedAt: clk.Now()},
+		{Kind: domain.IncidentKindEmptyTurn, Severity: domain.IncidentSeverityInfo, Machine: "laptop", OwnerUserID: &bobOwner, Message: "m2", OccurredAt: clk.Now(), CreatedAt: clk.Now()},
+		{Kind: domain.IncidentKindOther, Severity: domain.IncidentSeverityWarning, Machine: "laptop", Message: "m3", OccurredAt: clk.Now(), CreatedAt: clk.Now()},
+	}
+	if _, err := repo.InsertIncidents(context.Background(), seed); err != nil {
+		t.Fatal(err)
+	}
+
+	listAs := func(path string, actor domain.Actor) []domain.ConnectorIncident {
+		req := withActor(httptest.NewRequest(http.MethodGet, path, nil), actor)
+		rec := httptest.NewRecorder()
+		rt.mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s as actor %d = %d: %s", path, actor.UserID, rec.Code, rec.Body.String())
+		}
+		var resp struct {
+			Incidents []domain.ConnectorIncident `json:"incidents"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("decode list: %v", err)
+		}
+		return resp.Incidents
+	}
+	messagesOf := func(incs []domain.ConnectorIncident) []string {
+		out := make([]string, 0, len(incs))
+		for _, inc := range incs {
+			out = append(out, inc.Message)
+		}
+		sort.Strings(out)
+		return out
+	}
+
+	if got := messagesOf(listAs("/api/v3/connector/incidents", bobMachine)); len(got) != 1 || got[0] != "m2" {
+		t.Errorf("bob's machine sees %v, want [m2]", got)
+	}
+
+	if got := messagesOf(listAs("/api/v3/connector/incidents", aliceMachine)); len(got) != 1 || got[0] != "m1" {
+		t.Errorf("alice's machine sees %v, want [m1]", got)
+	}
+
+	aliceOp := domain.Actor{Kind: domain.ActorOperator, UserID: 101}
+	if got := messagesOf(listAs("/api/v3/ui/incidents", aliceOp)); len(got) != 1 || got[0] != "m1" {
+		t.Errorf("alice as operator sees %v, want [m1]", got)
+	}
+
+	admin := domain.Actor{Kind: domain.ActorOperator, UserID: 999, PlatformAdmin: true}
+	if got := listAs("/api/v3/ui/incidents", admin); len(got) != 3 {
+		t.Errorf("platform admin sees %d incidents, want 3", len(got))
+	}
+	if got := listAs("/api/v3/connector/incidents", admin); len(got) != 3 {
+		t.Errorf("platform admin via connector route sees %d incidents, want 3", len(got))
 	}
 }

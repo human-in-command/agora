@@ -175,7 +175,7 @@ func (rt *Router) handleListConnectorIncidents(w http.ResponseWriter, r *http.Re
 		))
 		return
 	}
-	rt.serveListIncidents(w, r)
+	rt.serveListIncidents(w, r, actor)
 }
 
 func (rt *Router) handleListUIIncidents(w http.ResponseWriter, r *http.Request) {
@@ -188,15 +188,19 @@ func (rt *Router) handleListUIIncidents(w http.ResponseWriter, r *http.Request) 
 		))
 		return
 	}
-	rt.serveListIncidents(w, r)
+	rt.serveListIncidents(w, r, actor)
 }
 
-func (rt *Router) serveListIncidents(w http.ResponseWriter, r *http.Request) {
+func (rt *Router) serveListIncidents(w http.ResponseWriter, r *http.Request, actor domain.Actor) {
 	q := r.URL.Query()
 	filter := domain.IncidentFilter{
 		Kind:        strings.TrimSpace(q.Get("kind")),
 		Severity:    strings.TrimSpace(q.Get("severity")),
 		SessionCode: strings.TrimSpace(q.Get("session_code")),
+	}
+	if !actor.CanAdmin() {
+		ownerID := actor.UserID
+		filter.OwnerUserID = &ownerID
 	}
 
 	if rawSince := strings.TrimSpace(q.Get("since")); rawSince != "" {

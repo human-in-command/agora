@@ -525,10 +525,10 @@ func (rt *Router) handleAdminListEnrollments(w http.ResponseWriter, r *http.Requ
 			       kind, state, requested_at, expires_at, COALESCE(requested_ip, ''),
 			       polls_count, decided_at, COALESCE(decided_by, ''), COALESCE(decision_note, '')
 			FROM enrollments
-			WHERE ($1 = 'all' OR state = $1)
+			WHERE ($1 = 'all' OR state = $1) AND expires_at > $3
 			ORDER BY requested_at DESC, id DESC
 			LIMIT $2
-		`, stateFilter, limit)
+		`, stateFilter, limit, now)
 		if err == nil {
 			defer rows.Close()
 			for rows.Next() {
@@ -545,7 +545,7 @@ func (rt *Router) handleAdminListEnrollments(w http.ResponseWriter, r *http.Requ
 	} else if rt.deps.UI != nil {
 		if data, err := rt.deps.UI.GetForYou(r.Context(), actor); err == nil {
 			for _, e := range data.PendingEnrollments {
-				if stateFilter == "all" || e.State == stateFilter {
+				if e.ExpiresAt.After(now) && (stateFilter == "all" || e.State == stateFilter) {
 					items = append(items, enrollmentToJSON(e, now))
 				}
 			}
