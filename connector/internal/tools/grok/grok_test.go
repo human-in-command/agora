@@ -555,3 +555,245 @@ func TestResumeTurnsReAdoptsDeadTurnAndAcks(t *testing.T) {
 		t.Fatal("prompt file was not cleaned up after concludeTurn")
 	}
 }
+
+// catalogConfigTOML: a hardened `config.toml` that names one model, so that a
+// catalog is cached even while the CLI answers nothing.
+const catalogConfigTOML = hardenedConfigTOML + `
+[models]
+default = "grok-build"
+`
+
+const catalogConfigWithFastTOML = catalogConfigTOML + `
+[model."grok-code-fast-1"]
+name = "Grok Code Fast"
+`
+
+// catalogRig: an adapter on a synthetic Grok Build home, counting the runs of
+// `grok models`; each run answers `output`. `grokHome` is the value given to
+// `$GROK_HOME` ("" for `~/.grok` under the synthetic personal home).
+type catalogRig struct {
+	agent  *Agent
+	bin    string
+	home   string
+	output string
+	reads  int
+}
+
+func newCatalogRig(t *testing.T, grokHome string) *catalogRig {
+	t.Helper()
+	t.Setenv("GROK_HOME", grokHome)
+	dir := t.TempDir()
+	personal := filepath.Join(dir, "home")
+	home := grokHome
+	if home == "" {
+		home = filepath.Join(personal, ".grok")
+	}
+	if err := os.MkdirAll(home, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	r := &catalogRig{bin: filepath.Join(dir, "grok"), home: home}
+	if err := os.WriteFile(r.bin, []byte("stub"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r.agent = &Agent{
+		goos:       "linux",
+		conf:       pyjson.New(),
+		home:       personal,
+		candidates: func() []string { return []string{r.bin} },
+		readModels: func(string) (string, error) { r.reads++; return r.output, nil },
+	}
+	return r
+}
+
+func (r *catalogRig) write(t *testing.T, name, content string, mod time.Time) {
+	t.Helper()
+	writeFileAt(t, filepath.Join(r.home, name), content, mod)
+}
+
+// writeFileAt writes a file with an explicit modification time: a test then
+// decides which dimension of the catalog stamp changes (presence, size or
+// modification time), whatever the timestamp granularity of the file system.
+func writeFileAt(t *testing.T, path, content string, mod time.Time) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(path, mod, mod); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func catalogIDs(l []contract.CatalogModel) []string {
+	var out []string
+	for _, m := range l {
+		out = append(out, m.ID)
+	}
+	return out
+}
+
+func TestCatalogModelsCacheDroppedWhenHomeFilesChange(t *testing.T) {
+	const (
+		loggedOut = "  grok-build\n"
+		loggedIn  = "* grok-4.7 (default)\n  grok-4.6\n"
+		session   = `{"synthetic":"session"}`
+	)
+	pinned := time.Unix(1_700_000_000, 0)
+	later := pinned.Add(time.Second)
+	cached := []string{"grok-build"}
+	afterLogin := []string{"grok-4.7", "grok-4.6", "grok-build"}
+
+	for _, tc := range []struct {
+		name   string
+		setup  func(t *testing.T, r *catalogRig)
+		change func(t *testing.T, r *catalogRig)
+		want   []string
+		wantN  int // the runs of `grok models` once the change is seen
+	}{{
+		name: "auth.json created by a login",
+		change: func(t *testing.T, r *catalogRig) {
+			r.output = loggedIn
+			r.write(t, "auth.json", session, pinned)
+		},
+		want: afterLogin, wantN: 2,
+	}, {
+		name: "models_cache.json written by the CLI",
+		change: func(t *testing.T, r *catalogRig) {
+			r.output = loggedIn
+			r.write(t, "models_cache.json", `{"models":["grok-4.7","grok-4.6","grok-build"]}`, pinned)
+		},
+		want: afterLogin, wantN: 2,
+	}, {
+		name: "config.toml edited",
+		change: func(t *testing.T, r *catalogRig) {
+			r.write(t, "config.toml", catalogConfigWithFastTOML, pinned)
+		},
+		want: []string{"grok-build", "grok-code-fast-1"}, wantN: 2,
+	}, {
+		name: "configured config.toml edited",
+		setup: func(t *testing.T, r *catalogRig) {
+			shared := filepath.Join(r.agent.home, "shared-config.toml")
+			r.agent.conf = pyjson.O("config", shared)
+			writeFileAt(t, shared, catalogConfigTOML, pinned)
+		},
+		change: func(t *testing.T, r *catalogRig) {
+			writeFileAt(t, filepath.Join(r.agent.home, "shared-config.toml"), catalogConfigWithFastTOML, pinned)
+		},
+		want: []string{"grok-build", "grok-code-fast-1"}, wantN: 2,
+	}, {
+		name: "auth.json resized at the same modification time",
+		setup: func(t *testing.T, r *catalogRig) {
+			r.write(t, "auth.json", `{"synthetic":"s"}`, pinned)
+		},
+		change: func(t *testing.T, r *catalogRig) {
+			r.write(t, "auth.json", session, pinned)
+		},
+		want: cached, wantN: 2,
+	}, {
+		name: "auth.json touched at the same size",
+		setup: func(t *testing.T, r *catalogRig) {
+			r.write(t, "auth.json", session, pinned)
+		},
+		change: func(t *testing.T, r *catalogRig) {
+			r.write(t, "auth.json", session, later)
+		},
+		want: cached, wantN: 2,
+	}, {
+		name: "models_cache.json removed",
+		setup: func(t *testing.T, r *catalogRig) {
+			r.write(t, "models_cache.json", `{"models":["grok-build"]}`, pinned)
+		},
+		change: func(t *testing.T, r *catalogRig) {
+			if err := os.Remove(filepath.Join(r.home, "models_cache.json")); err != nil {
+				t.Fatal(err)
+			}
+		},
+		want: cached, wantN: 2,
+	}, {
+		name: "grok binary replaced",
+		change: func(t *testing.T, r *catalogRig) {
+			writeFileAt(t, r.bin, "stub-replaced", pinned)
+		},
+		want: cached, wantN: 2,
+	}, {
+		name: "an unrelated file of the home is written",
+		change: func(t *testing.T, r *catalogRig) {
+			r.write(t, "sessions.jsonl", `{"synthetic":"history"}`, pinned)
+		},
+		want: cached, wantN: 1,
+	}} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newCatalogRig(t, "")
+			r.write(t, "config.toml", catalogConfigTOML, pinned)
+			if tc.setup != nil {
+				tc.setup(t, r)
+			}
+			r.output = loggedOut
+			if got := catalogIDs(r.agent.CatalogModels()); !slices.Equal(got, cached) || r.reads != 1 {
+				t.Fatalf("first read: catalog=%v reads=%d", got, r.reads)
+			}
+			r.agent.CatalogModels()
+			if r.reads != 1 {
+				t.Fatalf("cached catalog read again without any change: reads=%d", r.reads)
+			}
+
+			tc.change(t, r)
+			got, reads := catalogIDs(r.agent.CatalogModels()), r.reads
+			if !slices.Equal(got, tc.want) || reads != tc.wantN {
+				t.Fatalf("after the change: catalog=%v reads=%d, want %v reads=%d", got, reads, tc.want, tc.wantN)
+			}
+			r.agent.CatalogModels()
+			if r.reads != tc.wantN {
+				t.Fatalf("catalog read again although the change was already read: reads=%d", r.reads)
+			}
+		})
+	}
+}
+
+func TestCatalogModelsCacheFollowsGROK_HOME(t *testing.T) {
+	pinned := time.Unix(1_700_000_000, 0)
+	r := newCatalogRig(t, filepath.Join(t.TempDir(), "alt-grok-home"))
+	r.write(t, "config.toml", catalogConfigTOML, pinned)
+	r.agent.CatalogModels()
+
+	// A login recorded under `~/.grok` belongs to another installation.
+	writeFileAt(t, filepath.Join(r.agent.home, ".grok", "auth.json"), `{"synthetic":"other-installation"}`, pinned)
+	r.agent.CatalogModels()
+	if r.reads != 1 {
+		t.Fatalf("a change under ~/.grok read again while GROK_HOME is set: reads=%d", r.reads)
+	}
+
+	// The one in `$GROK_HOME` is this installation's.
+	r.output = "* grok-4.7 (default)\n  grok-4.6\n"
+	r.write(t, "auth.json", `{"synthetic":"session"}`, pinned)
+	got := catalogIDs(r.agent.CatalogModels())
+	if r.reads != 2 || !slices.Equal(got, []string{"grok-4.7", "grok-4.6", "grok-build"}) {
+		t.Fatalf("a change in GROK_HOME must be read: catalog=%v reads=%d", got, r.reads)
+	}
+}
+
+func TestCatalogModelsReadDoesNotInvalidateItself(t *testing.T) {
+	pinned := time.Unix(1_700_000_000, 0)
+	r := newCatalogRig(t, "")
+	r.write(t, "config.toml", catalogConfigTOML, pinned)
+	// `grok models` refreshes the model cache of the CLI while it runs.
+	r.agent.readModels = func(string) (string, error) {
+		r.reads++
+		r.write(t, "models_cache.json", `{"synthetic":"refreshed-by-the-read"}`, pinned)
+		return "  grok-build\n", nil
+	}
+	r.agent.CatalogModels()
+	r.agent.CatalogModels()
+	if r.reads != 1 {
+		t.Fatalf("a read that refreshes the CLI model cache must not invalidate itself: reads=%d", r.reads)
+	}
+
+	// A change that does not come from the read still drops the cache.
+	r.write(t, "models_cache.json", `{"synthetic":"refreshed-by-the-cli"}`, pinned.Add(time.Hour))
+	r.agent.CatalogModels()
+	if r.reads != 2 {
+		t.Fatalf("a later change of the model cache must be read: reads=%d", r.reads)
+	}
+}
