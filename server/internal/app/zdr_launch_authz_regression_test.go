@@ -826,3 +826,44 @@ func TestAnnounceTurnWaitAuthZ(t *testing.T) {
 		t.Fatalf("AnnounceTurnWait for participant failed: lineID=%d err=%v", lineID, err)
 	}
 }
+
+// On a ZDR target, the arbitration board holds no model when every known
+// installation is non-ZDR; with no installation declared at all, the grid
+// fallback still applies, filtered to ZDR-guaranteeing models.
+func TestArbitrationBoardZDRFilteringCases(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 12, 12, 16, 0, 0, 0, time.UTC)
+	clk := &stubClock{now: now}
+	svc := NewOrchestrationService(stubTxManager{}, &lot1aOrchRepo{},
+		&lot1aMachineRepo{machines: map[string]domain.Machine{}},
+		&lot1aSessionRepo{sessions: map[int64]domain.SessionDetail{}},
+		nil, &recordingEventBus{}, clk)
+
+	board, err := svc.loadArbitrationBoard(ctx, 1, []domain.Installation{{ID: 1, MachineID: 10, Tool: "codex"}}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(board.models) != 0 {
+		t.Fatalf("all-non-ZDR installations: board models = %+v, want none", board.models)
+	}
+	if choice, _ := board.pick(domain.StandardRank); choice != nil {
+		t.Fatalf("all-non-ZDR installations: pick = %+v, want nil", choice)
+	}
+
+	board, err = svc.loadArbitrationBoard(ctx, 1, nil, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(board.models) == 0 {
+		t.Fatal("no installations: want the ZDR-filtered grid fallback models")
+	}
+	for _, m := range board.models {
+		if !domain.ModelGuaranteesZDR(m) {
+			t.Fatalf("fallback model %+v does not guarantee ZDR", m)
+		}
+	}
+	choice, _ := board.pick(domain.StandardRank)
+	if choice == nil || !domain.ProviderGuaranteesZDR(choice.Model.Account) {
+		t.Fatalf("no installations: pick = %+v, want a ZDR model", choice)
+	}
+}
