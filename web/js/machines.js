@@ -28,7 +28,7 @@ import { enrollCard, enrollDesk, freshAnnouncement, machineAdmin, readAdminMachi
 import { connectButton, connecting, connectPanel, reconnectButton, reconnectPanel,
   toggleReconnect } from './machine-connect.js';
 import { canReconnect } from './machine-connect-pure.js';
-import { connectableTools } from './outils.js';
+import { connectableTools, OUTILS, providerName } from './outils.js';
 import { toolIcon } from './tool-icons.js';
 import { machineSphere } from './machine-sphere.js';
 import { doOpenMenu } from './session-actions.js';
@@ -44,7 +44,7 @@ import { missedTick } from './core-pure.js';
 import { capPending, filterItems, filterVisible, focusAfter, isMine, launchesElsewhere, machineHealth,
   mergeViewState, pendingActions, pendingFor, restorable, sameSkip, sameSnapshot, snapshotOf,
   typingSkip } from './machines-view-pure.js';
-import { anyLaunchRight, boardColumns, folderName, ignoredRepos, pendingRows, projectRows, projectSessions,
+import { anyLaunchRight, boardColumns, folderName, ignoredRepos, nonNativeProvider, pendingRows, projectRows, projectSessions,
   toolRows, toolSessions, trustOf, withoutPending } from './machines-board-pure.js';
 import { compareLink, placeToolStrip, toolComparison, toolSheet } from './tool-sheet.js';
 import { toolPath, toolsTarget } from './tool-sheet-pure.js';
@@ -165,7 +165,8 @@ function machineFlow(p) {
 function machineTools(p) {
   const out = new Map();
   for (const i of p.installations || []) {
-    out.set(i.tool, { outil: i.tool, version: i.version, etat: i.state, deprecie: !!i.deprecated });
+    out.set(i.tool, { outil: i.tool, version: i.version, etat: i.state, deprecie: !!i.deprecated,
+      account: i.tool_account_id ?? null });
   }
   for (const o of (p.inventory && p.inventory.tools) || []) {
     const cur = out.get(o.tool);
@@ -570,10 +571,20 @@ function trustCell(c, msg) {
   where ? h('small', { text: where }) : null];
 }
 
+/** The native provider of a tool (outils.js metadata), or null when it declares none. */
+const nativeProviderOf = (t) => (OUTILS[t] || {}).fournisseur || null;
+
+/** " · <provider>" when the cell's linked account is not the tool's native provider. */
+function pairSuffix(row, cell, accountsById) {
+  const provider = cell && cell.account != null && accountsById ? (accountsById.get(cell.account) || {}).provider : null;
+  const p = nonNativeProvider(row.tool, provider, nativeProviderOf);
+  return p ? ` · ${providerName(p)}` : '';
+}
+
 /** A tool on a machine. */
-function toolCell(c, row, msg) {
+function toolCell(c, row, msg, accountsById) {
   const cell = row.cells.get(c.id);
-  const what = onMachine(toolName(row.tool), c);
+  const what = onMachine(toolName(row.tool), c) + pairSuffix(row, cell, accountsById);
   if (!cell) return stillDisc('none', `${what} · ${tp('machines.not_there')}`);
   const state = cell.state === 'new' ? 'off' : cell.state;
   if (cell.fixed || !changeable(c)) return stillDisc(state, `${what} · ${tp(SAID[state])}`);
@@ -889,13 +900,13 @@ function pendingRow(row, columns, m) {
   return boardRow(pendingLabel(row, m), columns, (c, msg) => {
     const x = row.items.get(c.id);
     if (x) return pendingChoice(x, msg);
-    return tool ? toolCell(c, tool, msg) : project ? projectCell(c, project, msg, m.claimed) : null;
+    return tool ? toolCell(c, tool, msg, m.accountsById) : project ? projectCell(c, project, msg, m.claimed) : null;
   }, 'mb-go');
 }
 
 /** The board: a column per machine. */
 function boardView(columns, m) {
-  const toolLine = (r) => boardRow(toolTitle(r.tool, r.deprecated), columns, (c, msg) => toolCell(c, r, msg));
+  const toolLine = (r) => boardRow(toolTitle(r.tool, r.deprecated), columns, (c, msg) => toolCell(c, r, msg, m.accountsById));
   const { visible, rest } = capPending(m.pending);
   const tools = withoutPending(m.tools, m.pending, 'tool');
   const rights = [
@@ -941,7 +952,7 @@ function machineSheet(c, m) {
     pendingMoreButton(rest),
     rights.length ? [boardSection(tp('machines.its_rights')), rights] : null,
     tools.length || !m.tools.some(here) ? [boardSection(tp('machines.its_tools'), m.tools.length ? compareLink() : null), tools.length
-      ? tools.map((r) => line(toolTitle(r.tool, r.deprecated), (msg) => toolCell(c, r, msg))) : noTool()] : null,
+      ? tools.map((r) => line(toolTitle(r.tool, r.deprecated), (msg) => toolCell(c, r, msg, m.accountsById))) : noTool()] : null,
     projectList(withoutPending(m.projects, pending, 'repository').filter(here),
       (r) => line(projectName(r, [c], m.claimed), (msg) => projectCell(c, r, msg, m.claimed)), tp('machines.its_projects'), m.projects.filter(here).length));
 }
@@ -1082,7 +1093,7 @@ function renderMachineScreen(el, loaded, rendered) {
     pending: pendingRows(pendingDrawn), tools: toolRows(columns, machineTools, toolName), projects: projectRows(columns),
   };
   if (target && columns.length) {
-    const options = { phone: PHONE.matches, toolSwitch, toolCell, message, redraw, lit, msg: message() };
+    const options = { phone: PHONE.matches, toolSwitch, toolCell: (c, r, msg) => toolCell(c, r, msg, m.accountsById), message, redraw, lit, msg: message() };
     el.replaceChildren(h('div', { class: 'machines-page mb-page tool-page' },
       target.tool ? toolSheet(target.tool, m, options) : toolComparison(m, options)));
     if (kept) restoreView(el, kept);

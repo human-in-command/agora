@@ -14,9 +14,10 @@
 import { h, sessionState, svgIcon, toolName } from './core.js';
 import { tn, tp } from './i18n-pure.js';
 import { machineSphere } from './machine-sphere.js';
-import { sessionTool } from './machines-board-pure.js';
+import { nonNativeProvider, sessionTool } from './machines-board-pure.js';
 import { filterItems } from './machines-view-pure.js';
 import { deprecatedMark } from './machines-pure.js';
+import { OUTILS, providerName } from './outils.js';
 import { hasToolIcon, toolIcon } from './tool-icons.js';
 import { bySubject, compareRows, knowHow, shortVersion, TOOLS_PATH, toolPath, verdict } from './tool-sheet-pure.js';
 
@@ -111,16 +112,19 @@ function rail(tool, m) {
 }
 
 /** The tool on a machine: how it is there, and its switch. */
-function place(c, row, tool, msg, toolSwitch) {
+function place(c, row, tool, msg, toolSwitch, accountsById) {
   const cell = row && row.cells.get(c.id);
   const there = !!cell;
   const sessions = there && c.host ? c.host.sessions.filter((s) => sessionTool(s) === tool) : [];
   const said = !there ? tp('machines.not_installed') : cell.state === 'off' ? tp('machines.ignored')
     : cell.state === 'new' ? tp('machines.inv_to_confirm') : cell.version ? shortVersion(cell.version) : tp('machines.used');
+  const provider = cell && cell.account != null && accountsById ? (accountsById.get(cell.account) || {}).provider : null;
+  const pair = nonNativeProvider(tool, provider, (t) => (OUTILS[t] || {}).fournisseur || null);
   return h('div', { class: `ts-place${there ? '' : ' none'}` },
     machineSphere(c.id, there || c.health !== 'live' ? c.health : 'away', sessions, (s) => sessionState(s) === 'occupee'),
     h('span', { class: 'mb-machine', text: c.name }),
     h('small', { title: (cell && cell.version) || null, text: said }),
+    pair ? h('small', { text: providerName(pair) }) : null,
     c.owner ? h('small', { text: tp('machines.owned_by', { owner: c.owner }) }) : null,
     there ? toolSwitch(c, row, msg) : null);
 }
@@ -132,7 +136,7 @@ function places(tool, row, m, toolSwitch, msg) {
   const many = m.columns.length >= MANY_PLACES;
   const shown = many ? m.columns.filter((c) => row && row.cells.has(c.id)) : m.columns;
   const rest = m.columns.filter((c) => !shown.includes(c));
-  return h('div', { class: `ts-places${many ? ' many' : ''}` }, shown.map((c) => place(c, row, tool, msg, toolSwitch)),
+  return h('div', { class: `ts-places${many ? ' many' : ''}` }, shown.map((c) => place(c, row, tool, msg, toolSwitch, m.accountsById)),
     rest.length ? h('p', { class: 'ts-absent', text: tp('machines.not_installed_on', { machines: rest.map((c) => c.name).join(', ') }) }) : null);
 }
 

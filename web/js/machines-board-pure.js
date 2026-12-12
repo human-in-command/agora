@@ -74,9 +74,10 @@ const places = (cells) => [...cells.values()].filter((x) => x.state !== 'none').
 
 /**
  * One row per tool: `{tool, deprecated, cells}`, `cells`: column id -> `{state, version,
- * fixed}` (`fixed`: nothing to choose). `toolsOf(host)`: the tools of a machine. The most
- * widespread first, then by name, the deprecated ones last; a tool that is nowhere anymore
- * has no row.
+ * fixed, account}` (`fixed`: nothing to choose; `account`: the linked subscription
+ * account's id, null when the machine declares none). `toolsOf(host)`: the tools of a
+ * machine. The most widespread first, then by name, the deprecated ones last; a tool that is
+ * nowhere anymore has no row.
  */
 export function toolRows(columns, toolsOf, nameOf = (t) => t) {
   const rows = new Map();
@@ -87,11 +88,25 @@ export function toolRows(columns, toolsOf, nameOf = (t) => t) {
       if (!rows.has(o.outil)) rows.set(o.outil, { tool: o.outil, deprecated: false, cells: new Map() });
       const row = rows.get(o.outil);
       row.deprecated = row.deprecated || !!o.deprecie;
-      row.cells.set(c.id, { state: state === 'new' && !c.mine ? 'off' : state, version: o.version || null, fixed: !o.etat });
+      row.cells.set(c.id, { state: state === 'new' && !c.mine ? 'off' : state, version: o.version || null,
+        fixed: !o.etat, account: o.account ?? null });
     }
   }
   return [...rows.values()].sort((a, b) => (a.deprecated - b.deprecated)
     || (places(b.cells) - places(a.cells)) || byText(nameOf(a.tool), nameOf(b.tool)));
+}
+
+/**
+ * The provider to show beside a tool when its linked account is not the tool's
+ * native provider: the provider itself, or null when the account is the native
+ * one, unlinked, or the tool declares no native provider to compare with
+ * (then any linked provider is shown). `nativeOf(tool)`: the tool's native
+ * provider key, or null.
+ */
+export function nonNativeProvider(tool, provider, nativeOf) {
+  if (!provider) return null;
+  const native = nativeOf ? nativeOf(tool) : null;
+  return native && provider === native ? null : provider;
 }
 
 // -- the projects

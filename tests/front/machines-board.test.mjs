@@ -60,6 +60,26 @@ test('toolRows: the most widespread first, the deprecated last, nowhere no row',
   assert.deepEqual([rows[2].cells.get(3).state, rows[2].cells.get(3).fixed], ['on', true], 'seen by its sessions only');
 });
 
+test('toolRows: a cell carries the linked account of its installation', () => {
+  const cols = [column(host(1, 'a')), column(host(2, 'b'))];
+  const rows = B.toolRows(cols, (p) => (p.id === 1
+    ? [{ outil: 'claude-code', etat: 'confirmed', account: 42 }]
+    : [{ outil: 'claude-code', etat: 'confirmed' }]));
+  assert.equal(rows[0].cells.get(1).account, 42);
+  assert.equal(rows[0].cells.get(2).account, null);
+});
+
+test('nonNativeProvider: shown only when the linked account is not the native one', () => {
+  const native = { 'claude-code': 'anthropic', 'opencode': 'openrouter' };
+  const nativeOf = (t) => native[t] || null;
+  assert.equal(B.nonNativeProvider('claude-code', 'anthropic', nativeOf), null, 'native account: nothing shown');
+  assert.equal(B.nonNativeProvider('claude-code', 'openrouter', nativeOf), 'openrouter', 'another provider account: shown');
+  assert.equal(B.nonNativeProvider('opencode', 'groq', nativeOf), 'groq');
+  assert.equal(B.nonNativeProvider('claude-code', null, nativeOf), null, 'unlinked: nothing');
+  assert.equal(B.nonNativeProvider('claude-code', '', nativeOf), null, 'unknown provider: nothing');
+  assert.equal(B.nonNativeProvider('cursor-agent', 'cursor', nativeOf), 'cursor', 'no native declared: the linked provider shows');
+});
+
 test('projectRows: a name is a row, on every machine that has it; the ignored ones stay out', () => {
   const a = host(1, 'a', { repositories: [repo('zeta'), repo('Agora'), repo('skip', { checked: false, ignored: true }), repo('wait', { checked: false })] });
   const b = host(2, 'b', { repositories: [repo('agora', { checked: false, state: 'excluded', declared: false }), repo('agora', { key: '/two', checked: false, declared: false })] });
