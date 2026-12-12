@@ -94,14 +94,14 @@ func TestLaunchAndSessionRequiresZDR(t *testing.T) {
 	if !LaunchRequiresZDR("private-app", "", insts, choices) {
 		t.Fatal("private-app must require ZDR")
 	}
-	ref := CheckToolZDRAllowed("codex", "private-app", "", insts, choices)
+	ref := CheckToolZDRAllowed("codex", "private-app", "", insts, nil, choices)
 	if ref == nil || ref.Status != 422 || ref.Code != apiv3.CodeZDRRequired {
 		t.Fatalf("CheckToolZDRAllowed(codex, private-app) = %v, want 422 zdr_required", ref)
 	}
-	if ref := CheckToolZDRAllowed("codex", "public-oss", "", insts, choices); ref != nil {
+	if ref := CheckToolZDRAllowed("codex", "public-oss", "", insts, nil, choices); ref != nil {
 		t.Fatalf("CheckToolZDRAllowed(codex, public-oss) = %v, want nil", ref)
 	}
-	if ref := CheckToolZDRAllowed("claude-code", "private-app", "", insts, choices); ref != nil {
+	if ref := CheckToolZDRAllowed("claude-code", "private-app", "", insts, nil, choices); ref != nil {
 		t.Fatalf("CheckToolZDRAllowed(claude-code, private-app) = %v, want nil", ref)
 	}
 
@@ -115,7 +115,7 @@ func TestLaunchAndSessionRequiresZDR(t *testing.T) {
 	if !SessionRequiresZDR("/home/dev/public-oss", "private-app", insts, choices) {
 		t.Fatal("session naming private-app must require ZDR")
 	}
-	if ref := CheckSessionToolZDRAllowed("opencode", "/home/dev/private-app", "private-app", insts, choices); ref == nil || ref.Code != apiv3.CodeZDRRequired {
+	if ref := CheckSessionToolZDRAllowed("opencode", "/home/dev/private-app", "private-app", insts, nil, choices); ref == nil || ref.Code != apiv3.CodeZDRRequired {
 		t.Fatalf("CheckSessionToolZDRAllowed(opencode, private-app) = %v, want zdr_required", ref)
 	}
 }

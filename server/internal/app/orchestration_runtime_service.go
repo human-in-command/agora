@@ -1783,14 +1783,15 @@ func (s *OrchestrationService) PutConnectorSessionMetrics(
 					marks, marksErr := s.sessionProjectMarks(ctx, sess)
 					if marksErr != nil {
 						zdrBlocked = true
-					} else if !marks.ClientZDR && !domain.ToolGuaranteesZDR(sessTool) {
+					} else if !marks.ClientZDR {
 						if _, ok := s.repo.(ports.OrchestrationAuthzRepository); ok {
 							insts, instErr := s.repo.ListInstallationsByMachine(ctx, sess.MachineID)
 							choices, choicesErr := s.repo.ListInventoryChoicesByMachine(ctx, sess.MachineID)
+							accounts, accErr := s.repo.ListToolAccountsByOwner(ctx, sess.OwnerUserID)
 							// A failed guard read refuses.
-							if instErr != nil || choicesErr != nil {
+							if instErr != nil || choicesErr != nil || accErr != nil {
 								zdrBlocked = true
-							} else if domain.CheckSessionToolZDRAllowed(sessTool, sess.CWD, sess.Repo, insts, choices) != nil {
+							} else if domain.CheckSessionToolZDRAllowed(sessTool, sess.CWD, sess.Repo, insts, accounts, choices) != nil {
 								// Non-ZDR session on a ZDR-required target: arbitrate a ZDR-compliant
 								// successor tool on this machine, or suppress auto-handoff if none exists.
 								declared, available, _ := filterAvailableInstallations(insts, choices)
@@ -1800,7 +1801,7 @@ func (s *OrchestrationService) PutConnectorSessionMetrics(
 								}
 								if len(declared) > 0 && len(available) == 0 {
 									zdrBlocked = true
-								} else if choice, arbErr := s.arbitrateForRank(ctx, sess.OwnerUserID, domain.StandardRank, arbInsts, marks, true, "handoff"); arbErr == nil && choice != nil && domain.ToolGuaranteesZDR(choice.Model.Tool) {
+								} else if choice, arbErr := s.arbitrateForRank(ctx, sess.OwnerUserID, domain.StandardRank, arbInsts, marks, true, "handoff"); arbErr == nil && choice != nil && domain.ModelGuaranteesZDR(choice.Model) {
 									handoffTool = choice.Model.Tool
 									handoffModel = choice.Model.ID
 									handoffEffort = choice.Model.Effort

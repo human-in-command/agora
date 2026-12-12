@@ -71,6 +71,47 @@ func ToolProvider(tool string) string {
 	return strings.ToLower(ProviderOfTool(NormalizeToolAlias(strings.TrimSpace(tool))))
 }
 
+// ToolInstallationsProvider is the provider the installations of a tool draw on
+// when they all draw on the same one (their linked account's provider, else the
+// tool's). "" when no installation matches, or when they draw on several
+// providers and a name alone cannot say which account a report belongs to.
+func ToolInstallationsProvider(tool string, insts []Installation, accounts []ToolAccount) string {
+	norm := NormalizeToolAlias(strings.TrimSpace(tool))
+	provider := ""
+	for _, inst := range insts {
+		if !strings.EqualFold(NormalizeToolAlias(inst.Tool), norm) {
+			continue
+		}
+		prov := InstallationProvider(inst, accounts)
+		if prov == "" {
+			continue
+		}
+		if provider == "" {
+			provider = prov
+		} else if provider != prov {
+			return ""
+		}
+	}
+	return provider
+}
+
+// ToolInstallationsProviderOnMachine is ToolInstallationsProvider restricted
+// to one machine's installations (machineID <= 0: every machine). A tool
+// served by different accounts on different machines is unambiguous on each
+// machine even though the owner's installations as a whole are not.
+func ToolInstallationsProviderOnMachine(tool string, machineID int64, insts []Installation, accounts []ToolAccount) string {
+	if machineID > 0 {
+		onMachine := make([]Installation, 0, len(insts))
+		for _, inst := range insts {
+			if inst.MachineID == machineID {
+				onMachine = append(onMachine, inst)
+			}
+		}
+		insts = onMachine
+	}
+	return ToolInstallationsProvider(tool, insts, accounts)
+}
+
 // WithoutSuspendedInstallations drops the installations of a suspended provider, so
 // that automatic selection never sees them.
 func WithoutSuspendedInstallations(insts []Installation, accounts []ToolAccount) []Installation {

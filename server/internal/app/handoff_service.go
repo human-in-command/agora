@@ -847,16 +847,21 @@ func (s *OrchestrationService) RequestHandoff(ctx context.Context, actor domain.
 	}
 
 	// Enforce ZDR boundary before creating the handoff record.
-	if !prep.Project.marks.ClientZDR && !domain.ToolGuaranteesZDR(prep.Tool) {
+	if !prep.Project.marks.ClientZDR {
 		var (
-			insts   []domain.Installation
-			choices []domain.InventoryChoice
+			insts    []domain.Installation
+			accounts []domain.ToolAccount
+			choices  []domain.InventoryChoice
 		)
 		if _, ok := s.repo.(ports.OrchestrationAuthzRepository); ok {
-			var instErr, choicesErr error
+			var instErr, accErr, choicesErr error
 			insts, instErr = s.repo.ListInstallationsByMachine(ctx, sess.MachineID)
 			if instErr != nil {
 				return domain.Handoff{}, fmt.Errorf("list installations for machine %d: %w", sess.MachineID, instErr)
+			}
+			accounts, accErr = s.repo.ListToolAccountsByOwner(ctx, sess.OwnerUserID)
+			if accErr != nil {
+				return domain.Handoff{}, fmt.Errorf("list tool accounts for owner %d: %w", sess.OwnerUserID, accErr)
 			}
 			// A failed guard read refuses.
 			choices, choicesErr = s.repo.ListInventoryChoicesByMachine(ctx, sess.MachineID)
@@ -864,7 +869,7 @@ func (s *OrchestrationService) RequestHandoff(ctx context.Context, actor domain.
 				return domain.Handoff{}, fmt.Errorf("list inventory choices for machine %d: %w", sess.MachineID, choicesErr)
 			}
 		}
-		if zdrRef := domain.CheckSessionToolZDRAllowed(prep.Tool, sess.CWD, sess.Repo, insts, choices); zdrRef != nil {
+		if zdrRef := domain.CheckSessionToolZDRAllowed(prep.Tool, sess.CWD, sess.Repo, insts, accounts, choices); zdrRef != nil {
 			return domain.Handoff{}, zdrRef
 		}
 	}
@@ -1235,18 +1240,23 @@ func (s *OrchestrationService) DepositHandoffNote(ctx context.Context, actor dom
 		return domain.Handoff{}, domain.Action{}, err
 	}
 	// Re-verify ZDR boundary before queuing the successor launch action.
-	if !prep.Project.marks.ClientZDR && !domain.ToolGuaranteesZDR(prep.Tool) {
+	if !prep.Project.marks.ClientZDR {
 		if _, ok := s.repo.(ports.OrchestrationAuthzRepository); ok {
+			var instErr, accErr, choicesErr error
 			insts, instErr := s.repo.ListInstallationsByMachine(ctx, sess.MachineID)
 			if instErr != nil {
 				return domain.Handoff{}, domain.Action{}, fmt.Errorf("list installations for machine %d: %w", sess.MachineID, instErr)
+			}
+			accounts, accErr := s.repo.ListToolAccountsByOwner(ctx, sess.OwnerUserID)
+			if accErr != nil {
+				return domain.Handoff{}, domain.Action{}, fmt.Errorf("list tool accounts for owner %d: %w", sess.OwnerUserID, accErr)
 			}
 			// A failed guard read refuses.
 			choices, choicesErr := s.repo.ListInventoryChoicesByMachine(ctx, sess.MachineID)
 			if choicesErr != nil {
 				return domain.Handoff{}, domain.Action{}, fmt.Errorf("list inventory choices for machine %d: %w", sess.MachineID, choicesErr)
 			}
-			if zdrRef := domain.CheckSessionToolZDRAllowed(prep.Tool, sess.CWD, sess.Repo, insts, choices); zdrRef != nil {
+			if zdrRef := domain.CheckSessionToolZDRAllowed(prep.Tool, sess.CWD, sess.Repo, insts, accounts, choices); zdrRef != nil {
 				return domain.Handoff{}, domain.Action{}, zdrRef
 			}
 		}

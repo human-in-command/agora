@@ -95,7 +95,7 @@ func FirstPickable(insts []Installation, accounts []ToolAccount, keptOut map[str
 		if keptOut[InstallationProvider(inst, accounts)] {
 			continue
 		}
-		if !zdrRequired || ToolGuaranteesZDR(inst.Tool) {
+		if !zdrRequired || InstallationGuaranteesZDR(inst, accounts) {
 			return i
 		}
 		if first < 0 {

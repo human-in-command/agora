@@ -83,7 +83,7 @@ func (b *arbitrationBoard) panelModels(installations []domain.Installation) []Le
 	}
 	for _, inst := range installations {
 		tool := domain.NormalizeToolAlias(inst.Tool)
-		prov := domain.ProviderOfTool(tool)
+		prov := domain.InstallationProvider(inst, b.toolAccounts)
 		if prov == "" {
 			continue
 		}
