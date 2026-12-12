@@ -1136,6 +1136,36 @@ export function drawnSessionThreadCount(session, threads, isReplay = false) {
 }
 
 /**
+ * The entries of `human.threads` that should have a line drawn to the thread: the rule of
+ * `drawnThreadSessions`. Live (`isReplay` false): only the threads the human still takes
+ * part in (`member !== false`: a human who left has no line there, while legacy fixtures,
+ * guests and teammates without `member` stay linked). In replay (`isReplay` true): every
+ * thread where they wrote over the period stays linked.
+ */
+export function drawnHumanThreads(human, isReplay = false) {
+  const raw = (human && human.threads) || [];
+  if (isReplay) return raw;
+  return raw.filter((p) => p && p.member !== false);
+}
+
+/**
+ * Number of threads linked to `human` in the current scene (`threads`): those they wrote in
+ * and still take part in (`drawnHumanThreads`), and those they are a mute member of
+ * (`human_members`). Falls back to `(human.threads || []).length` when `threads` is absent.
+ * Live (`isReplay` false): excludes the threads the human has left (`member === false`);
+ * replay (`isReplay` true): counts every thread where they wrote.
+ */
+export function drawnHumanThreadCount(human, threads, isReplay = false) {
+  if (!human) return 0;
+  if (!Array.isArray(threads)) return (human.threads || []).length;
+  const linked = new Set(drawnHumanThreads(human, isReplay).map((p) => p && p.thread_id));
+  for (const t of threads) {
+    if (t && (t.human_members || []).some((hm) => hm && hm.handle === human.handle)) linked.add(t.id);
+  }
+  return linked.size;
+}
+
+/**
  * Slice `coupe` of the period in instants (ms): `{debutMs, finMs}`; null live. The period
  * start: the server `since` (30 days and "since forever", anchored at midnight); without it
  * (grids no longer return it), the grid recomputed at `nowStampMs` (the replay of ended ones had

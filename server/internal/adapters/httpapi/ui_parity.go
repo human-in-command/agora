@@ -2090,12 +2090,6 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 			}
 			thMsgsByID := make(map[int64][]thMsgRow, len(thIDs))
 			sessMembersByThread := make(map[int64][]string, len(thIDs))
-			type humanMemberRow struct {
-				agentID     int64
-				handle      string
-				userID      int64
-				displayName string
-			}
 			humanMembersByThread := make(map[int64][]humanMemberRow, len(thIDs))
 			wakeupsByThread := make(map[int64]map[string]any, len(thIDs))
 			guestsCntByThread := make(map[int64]int, len(thIDs))
@@ -2468,10 +2462,7 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 						"member":   isMember,
 					})
 				}
-				thHumans := make([]map[string]any, 0, len(humOrder))
-				for _, hid := range humOrder {
-					thHumans = append(thHumans, humMap[hid])
-				}
+				thHumans := threadHumanEntries(humOrder, humMap, humanMembersByThread[ot.id])
 
 				// Passive member session codes (participating but 0 messages in window).
 				members := make([]string, 0)
@@ -2647,12 +2638,7 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 			}
 			rows.Close()
 
-			type humThCount struct {
-				threadID int64
-				count    int
-				recent   int
-			}
-			humCountsByID := make(map[int64][]humThCount, len(hIDs))
+			humCountsByID := make(map[int64][]humanThreadCount, len(hIDs))
 			if len(hIDs) > 0 {
 				if mRows, mErr := rt.deps.DB.Query(ctx, `
 					SELECT author_agent, thread_id,
@@ -2668,22 +2654,23 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 						var aid, tid int64
 						var c, rc int
 						if mRows.Scan(&aid, &tid, &c, &rc) == nil {
-							humCountsByID[aid] = append(humCountsByID[aid], humThCount{threadID: tid, count: c, recent: rc})
+							humCountsByID[aid] = append(humCountsByID[aid], humanThreadCount{threadID: tid, count: c, recent: rc})
 						}
 					}
 					mRows.Close()
 				}
 			}
+			// The threads each human still takes part in, to flag `member` on their lines.
+			humanMembers := rt.loadHumanMembers(ctx, hIDs)
 
 			for _, hr := range hList {
 				hMsgs := 0
 				hRecent := 0
-				hThreads := make([]map[string]any, 0, len(humCountsByID[hr.aid]))
 				for _, hc := range humCountsByID[hr.aid] {
 					hMsgs += hc.count
 					hRecent += hc.recent
-					hThreads = append(hThreads, map[string]any{"thread_id": hc.threadID, "messages": hc.count})
 				}
+				hThreads := humanThreadEntries(hr.aid, humCountsByID[hr.aid], humanMembers)
 				humansOut = append(humansOut, map[string]any{
 					"agent_id":     hr.aid,
 					"handle":       hr.handle,

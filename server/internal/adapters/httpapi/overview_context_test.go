@@ -22,13 +22,13 @@ func overviewFixture() map[string]any {
 			"threads": []map[string]any{
 				{"id": int64(10), "state": "open", "messages": 3, "series": []int{1, 2}, "spaces": []string{"work"},
 					"sessions": []map[string]any{{"code": "w1"}, {"code": "p1"}}, "members": []string{"w1", "p1", "p0"},
-					"humans": []map[string]any{{"handle": "op@h", "recent": 1}}},
+					"humans": []map[string]any{{"handle": "op@h", "recent": 1, "member": false}}},
 				{"id": int64(20), "state": "open", "messages": 4, "series": []int{2, 2}, "spaces": []string{"personal"}},
 				{"id": int64(30), "state": "open", "messages": 0, "series": []int{0, 0}, "spaces": []string{}},
 			},
 			"humans": []map[string]any{
 				{"handle": "op@h", "messages": 5, "recent": 3, "threads": []map[string]any{
-					{"thread_id": int64(10), "messages": 2}, {"thread_id": int64(20), "messages": 3}}},
+					{"thread_id": int64(10), "messages": 2, "member": false}, {"thread_id": int64(20), "messages": 3, "member": true}}},
 			},
 			"guests": []map[string]any{{"thread_id": int64(10)}, {"thread_id": int64(20)}},
 		},
@@ -104,6 +104,25 @@ func TestFilterOverviewByContext(t *testing.T) {
 	}
 	if p["sharing"].(map[string]any)["active"] != true {
 		t.Errorf("sharing.active: want true (a liaison stays)")
+	}
+}
+
+// The `member` flag of a human line (`threads[].humans[]`, `humans[].threads[]`) is a fact
+// about the line: the context filter drops whole threads and copies the rest as is, so both
+// lists keep saying the same thing about a line that stays.
+func TestFilterOverviewByContextKeepsHumanMemberFlags(t *testing.T) {
+	p := overviewFixture()
+	filterOverviewByContext(p, "work", nil)
+	w := p["window"].(map[string]any)
+	// The human left thread 10 (kept) and still takes part in thread 20 (hidden).
+	t10 := w["threads"].([]map[string]any)[0]
+	if got := t10["humans"].([]map[string]any)[0]["member"]; got != false {
+		t.Errorf("thread 10 humans[0].member = %v, want false (kept as is)", got)
+	}
+	threads := w["humans"].([]map[string]any)[0]["threads"].([]map[string]any)
+	want := []map[string]any{{"thread_id": int64(10), "messages": 2, "member": false}}
+	if !reflect.DeepEqual(threads, want) {
+		t.Errorf("human threads = %v, want %v", threads, want)
 	}
 }
 

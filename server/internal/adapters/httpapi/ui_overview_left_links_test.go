@@ -25,7 +25,9 @@ import (
 //   - a handed-off session chain keeps member=true when the live successor stays in the thread
 //     and flips to member=false when the successor is not a participant;
 //   - a foreign-owned session participating in a shared team thread is flagged member=true while
-//     present and member=false after leaving.
+//     present and member=false after leaving;
+//   - a human who wrote in a thread and then left ("Leave") is flagged member=false on both lists
+//     of their line (`threads[].humans`, `humans[].threads`) while the message history stays.
 func TestUIOverviewLeftLinksPG17(t *testing.T) {
 	pool := startParityPG(t)
 	clk := ports.RealClock{}
@@ -176,17 +178,47 @@ func TestUIOverviewLeftLinksPG17(t *testing.T) {
 	exec(`INSERT INTO messages (thread_id, team_id, kind, author_agent, author_session, content, created_at) VALUES ($1, $2, 'message', $3, $4, 'owner team msg', $5)`, teamTID, teamID, ownerAgentID, staySessID, now.Add(-2*time.Minute))
 	exec(`INSERT INTO messages (thread_id, team_id, kind, author_agent, author_session, content, created_at) VALUES ($1, $2, 'message', $3, $4, 'partner team msg', $5)`, teamTID, teamID, partnerAgentID, partnerSessID, now.Add(-2*time.Minute))
 
+	// The owner's human agent, as the interface creates it (`ensureHumanAgent`).
+	humanMachID := one(`INSERT INTO machines (owner_user_id, name, kind, is_operator, is_interface) VALUES ($1, 'agora', 'application', TRUE, TRUE) RETURNING id`, ownerID)
+	humanID := one(`INSERT INTO agents (machine_id, agent_type, name, repo, user_id) VALUES ($1, 'human', 'net-owner', '', $2) RETURNING id`, humanMachID, ownerID)
+
+	// Thread 5: the human wrote there (the interface then makes them a participant).
+	humanTID := one(`
+		INSERT INTO threads (subject, state, last_activity_at, created_by, created_session, scope, owner_user_id)
+		VALUES ('Human leave test', 'open', $1, $2, $3, 'personal', $4)
+		RETURNING id
+	`, now, ownerAgentID, staySessID, ownerID)
+	exec(`INSERT INTO thread_participants (thread_id, agent_id, session_id, role) VALUES ($1, $2, $3, 'creator')`, humanTID, ownerAgentID, staySessID)
+	exec(`INSERT INTO thread_participants (thread_id, agent_id, role) VALUES ($1, $2, 'member')`, humanTID, humanID)
+	exec(`INSERT INTO messages (thread_id, owner_user_id, kind, author_agent, content, created_at) VALUES ($1, $2, 'message', $3, 'human msg', $4)`, humanTID, ownerID, humanID, now.Add(-2*time.Minute))
+
 	type ovThreadSess struct {
 		Code     string `json:"code"`
 		Messages int    `json:"messages"`
 		Member   *bool  `json:"member"`
 	}
-	type ovThread struct {
-		ID       int64          `json:"id"`
-		Messages int            `json:"messages"`
-		Sessions []ovThreadSess `json:"sessions"`
+	type ovThreadHuman struct {
+		AgentID  int64 `json:"agent_id"`
+		Messages int   `json:"messages"`
+		Member   *bool `json:"member"`
 	}
-	fetchOverviewThreads := func() map[int64]ovThread {
+	type ovThread struct {
+		ID       int64           `json:"id"`
+		Messages int             `json:"messages"`
+		Sessions []ovThreadSess  `json:"sessions"`
+		Humans   []ovThreadHuman `json:"humans"`
+	}
+	type ovHumanThread struct {
+		ThreadID int64 `json:"thread_id"`
+		Messages int   `json:"messages"`
+		Member   *bool `json:"member"`
+	}
+	type ovHuman struct {
+		AgentID  int64           `json:"agent_id"`
+		Messages int             `json:"messages"`
+		Threads  []ovHumanThread `json:"threads"`
+	}
+	fetchOverview := func() (map[int64]ovThread, []ovHuman) {
 		t.Helper()
 		req, _ := http.NewRequest(http.MethodGet, srv.URL+"/api/v3/ui/overview?window_h=3", nil)
 		req.Header.Set("Cookie", "agora_interface="+ownerTok)
@@ -203,6 +235,7 @@ func TestUIOverviewLeftLinksPG17(t *testing.T) {
 		var payload struct {
 			Window struct {
 				Threads []ovThread `json:"threads"`
+				Humans  []ovHuman  `json:"humans"`
 			} `json:"window"`
 		}
 		if err := json.Unmarshal(raw, &payload); err != nil {
@@ -212,7 +245,7 @@ func TestUIOverviewLeftLinksPG17(t *testing.T) {
 		for _, th := range payload.Window.Threads {
 			byID[th.ID] = th
 		}
-		return byID
+		return byID, payload.Window.Humans
 	}
 
 	assertMember := func(threads map[int64]ovThread, tid int64, code string, want bool) {
@@ -235,8 +268,44 @@ func TestUIOverviewLeftLinksPG17(t *testing.T) {
 		t.Fatalf("thread %d missing session %s in %+v", tid, code, th.Sessions)
 	}
 
-	// Pass 1: partner session is still in the shared team thread.
-	threads := fetchOverviewThreads()
+	// A human line is told twice in the payload: `member` must say the same on both lists.
+	assertHumanMember := func(threads map[int64]ovThread, humans []ovHuman, tid, agentID int64, want bool) {
+		t.Helper()
+		th, ok := threads[tid]
+		if !ok {
+			t.Fatalf("thread %d missing from overview", tid)
+		}
+		var fromThread, fromHuman *bool
+		for _, h := range th.Humans {
+			if h.AgentID == agentID {
+				fromThread = h.Member
+			}
+		}
+		for _, h := range humans {
+			if h.AgentID == agentID {
+				for _, p := range h.Threads {
+					if p.ThreadID == tid {
+						fromHuman = p.Member
+					}
+				}
+			}
+		}
+		for _, where := range []struct {
+			list string
+			flag *bool
+		}{{"threads[].humans", fromThread}, {"humans[].threads", fromHuman}} {
+			if where.flag == nil {
+				t.Errorf("thread %d human %d: no member flag in %s (line or field missing)", tid, agentID, where.list)
+				continue
+			}
+			if *where.flag != want {
+				t.Errorf("thread %d human %d: %s member = %v, want %v", tid, agentID, where.list, *where.flag, want)
+			}
+		}
+	}
+
+	// Pass 1: partner session is still in the shared team thread; the human still takes part.
+	threads, humans := fetchOverview()
 
 	if got := threads[personalTID].Messages; got != 3 {
 		t.Errorf("personal thread messages = %d, want 3 (history preserved)", got)
@@ -252,13 +321,24 @@ func TestUIOverviewLeftLinksPG17(t *testing.T) {
 	// Foreign-owned session participating in shared team thread is member=true.
 	assertMember(threads, teamTID, "st001", true)
 	assertMember(threads, teamTID, "pt001", true)
+	// The human takes part in the thread where they wrote: member=true on both lists.
+	assertHumanMember(threads, humans, humanTID, humanID, true)
 
 	// Pass 2: partner session leaves the shared team thread -> flips to member=false, history intact.
 	exec(`DELETE FROM thread_participants WHERE thread_id = $1 AND session_id = $2`, teamTID, partnerSessID)
-	threadsAfter := fetchOverviewThreads()
+	threadsAfter, _ := fetchOverview()
 	if got := threadsAfter[teamTID].Messages; got != 2 {
 		t.Errorf("team thread messages after partner leave = %d, want 2 (history preserved)", got)
 	}
 	assertMember(threadsAfter, teamTID, "st001", true)
 	assertMember(threadsAfter, teamTID, "pt001", false)
+
+	// Pass 3: the human leaves the thread where they wrote (same DB effect as "Leave") ->
+	// member=false on both lists of their line, history intact.
+	exec(`DELETE FROM thread_participants WHERE thread_id = $1 AND agent_id = $2`, humanTID, humanID)
+	threadsAfterHuman, humansAfterHuman := fetchOverview()
+	if got := threadsAfterHuman[humanTID].Messages; got != 1 {
+		t.Errorf("human thread messages after leave = %d, want 1 (history preserved)", got)
+	}
+	assertHumanMember(threadsAfterHuman, humansAfterHuman, humanTID, humanID, false)
 }
