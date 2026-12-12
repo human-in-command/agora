@@ -92,12 +92,17 @@ type Agent struct {
 	onPlan func(provider, window string, resumed time.Time, detail string)
 
 	// The model catalog (models.go): its reader (replaceable by tests) and its cache.
-	readModels    func(bin string) (string, error)
+	readModels    func(bin, provider string) (string, error)
 	mmu           sync.Mutex
 	modelsRead    []contract.CatalogModel
 	binaryModels  string
 	modelsModTime time.Time
 	modelsTriedAt time.Time
+	// accountProvider: the provider of the account this installation draws
+	// on, wired by the connector (contract.AccountProvider); "" = not wired,
+	// the catalogue then reads the default provider (FreeProvider).
+	accountProvider string
+	modelsProvider  string
 
 	// Journal: the service log, injected (nil: silent).
 	Journal func(string)

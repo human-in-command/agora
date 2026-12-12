@@ -85,8 +85,20 @@ func modelsView(l []contract.CatalogModel) []any {
 // tool whose models the user set in this machine's configuration is left out by the caller:
 // that list is a choice.
 func (c *Connector) toolSubscriptions() map[string]string {
+	subs, _ := c.toolSubscriptionData()
+	return subs
+}
+
+// toolSubscriptionData: the fingerprints above, and tool -> the provider of
+// the account it runs on when every account serving it agrees on the provider
+// (several accounts of one provider still name it). The provider is declared
+// with the installation so Agora binds it to that provider's account, even
+// when it is not the tool's native provider.
+func (c *Connector) toolSubscriptionData() (map[string]string, map[string]string) {
 	keys := map[string]string{}
 	several := map[string]bool{}
+	providers := map[string]string{}
+	severalProviders := map[string]bool{}
 	for _, x := range c.accounts() {
 		key := c.AccountKey(x.f, x.c)
 		if key == "" || c.accountState(x.f, x.c) == "exclu" {
@@ -97,6 +109,12 @@ func (c *Connector) toolSubscriptions() map[string]string {
 				several[tool] = true
 			}
 			keys[tool] = key
+			if x.c.Provider != "" {
+				if p, ok := providers[tool]; ok && p != x.c.Provider {
+					severalProviders[tool] = true
+				}
+				providers[tool] = x.c.Provider
+			}
 		}
 	}
 	out := map[string]string{}
@@ -106,7 +124,10 @@ func (c *Connector) toolSubscriptions() map[string]string {
 			out[tool] = hex.EncodeToString(sum[:8])
 		}
 	}
-	return out
+	for tool := range severalProviders {
+		delete(providers, tool)
+	}
+	return out, providers
 }
 
 // DeclarationBody follows `corps_declaration`.
@@ -121,7 +142,7 @@ func (c *Connector) DeclarationBody() *pyjson.Object {
 	}
 	names := append(c.servedLocked(), excludedList...)
 	c.mu.Unlock()
-	subscriptions := c.toolSubscriptions()
+	subscriptions, providers := c.toolSubscriptionData()
 	for _, name := range names {
 		c.mu.Lock()
 		i := c.installations[name]
@@ -148,6 +169,9 @@ func (c *Connector) DeclarationBody() *pyjson.Object {
 			}
 			// the tool's model catalogue, what the server validates at each
 			// choice of model at spawn.
+			if aware, ok := c.tool(name).(contract.AccountProvider); ok {
+				aware.WireAccountProvider(providers[name])
+			}
 			if cat, ok := c.tool(name).(contract.ModelCatalog); ok {
 				modelList = modelsView(cat.CatalogModels())
 			}
@@ -166,6 +190,9 @@ func (c *Connector) DeclarationBody() *pyjson.Object {
 			if s := subscriptions[name]; s != "" {
 				entry.Set("subscription", s)
 			}
+		}
+		if p := providers[name]; p != "" {
+			entry.Set("provider", p)
 		}
 		inst = append(inst, entry)
 	}

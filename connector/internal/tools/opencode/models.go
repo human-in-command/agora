@@ -5,13 +5,16 @@ package opencode
 // The OpenRouter account of this machine is a key capped at $0: a paid model is
 // refused by OpenRouter itself (HTTP 403, "Key limit exceeded"). The connector
 // adds its own guard so that a spawn never even asks for one: an `openrouter/…`
-// identifier must be a `:free` variant, at spawn and on each turn. The catalog
-// only offers `:free` OpenRouter models whose announced cost is zero.
+// identifier must be a `:free` variant, at spawn and on each turn. The guard is
+// keyed by the model's provider, whatever account this installation draws on.
 //
-// The catalog is read from `opencode models openrouter --verbose` (measured on
-// 1.19.6): for each model, a line `openrouter/<id>` followed by its JSON object
-// (`cost`, `limit.context`, `capabilities.toolcall`). The machine configuration
-// (`modeles`) replaces it when it is set.
+// The catalog is read from `opencode models <provider> --verbose` (measured on
+// 1.19.6), the provider wired by the connector from the account this
+// installation draws on (default: openrouter): for each model, a line
+// `provider/<id>` followed by its JSON object (`cost`, `limit.context`,
+// `capabilities.toolcall`). For the zero-cost provider only `:free` models at
+// zero announced cost are offered. The machine configuration (`modeles`)
+// replaces the CLI catalogue when it is set.
 
 import (
 	"encoding/json"
@@ -74,12 +77,26 @@ type verboseModel struct {
 // order (the largest window first, then the identifier), contract.MaxModels at
 // most. The default is the first one.
 func VerboseModels(output string) []contract.CatalogModel {
+	return VerboseModelsFor(FreeProvider, output)
+}
+
+// VerboseModelsFor (pure): the models of one provider in
+// `opencode models <provider> --verbose`, able to call tools, in the same
+// stable order, contract.MaxModels at most; the default is the first. The
+// account's own rules stay keyed by the provider: for the zero-cost account
+// (FreeProvider) only `:free` variants at zero announced cost are offered;
+// another provider's catalogue is what the tool's own configuration serves.
+func VerboseModelsFor(provider, output string) []contract.CatalogModel {
+	if provider == "" {
+		provider = FreeProvider
+	}
+	freeOnly := provider == FreeProvider
 	var out []contract.CatalogModel
 	seen := map[string]bool{}
 	lines := strings.Split(output, "\n")
 	for n := 0; n < len(lines); n++ {
 		id := strings.TrimSpace(lines[n])
-		if !strings.HasPrefix(id, FreeProvider+"/") || strings.ContainsAny(id, " {") {
+		if !strings.HasPrefix(id, provider+"/") || strings.ContainsAny(id, " {") {
 			continue
 		}
 		// The JSON object follows, up to the next closing brace at the start of a line.
@@ -97,10 +114,13 @@ func VerboseModels(output string) []contract.CatalogModel {
 		if json.Unmarshal([]byte(obj.String()), &v) != nil {
 			continue
 		}
-		if seen[id] || ModelAllowed(id) != nil || !strings.HasSuffix(id, freeSuffix) {
+		if seen[id] || ModelAllowed(id) != nil {
 			continue
 		}
-		if v.Cost == nil || v.Cost.Input != 0 || v.Cost.Output != 0 || !v.Capabilities.ToolCall {
+		if !v.Capabilities.ToolCall {
+			continue
+		}
+		if freeOnly && (!strings.HasSuffix(id, freeSuffix) || v.Cost == nil || v.Cost.Input != 0 || v.Cost.Output != 0) {
 			continue
 		}
 		seen[id] = true
@@ -127,17 +147,44 @@ func VerboseModels(output string) []contract.CatalogModel {
 	return out
 }
 
-// readCLIModels: `<binary> models openrouter --verbose`, its standard output.
-func readCLIModels(bin string) (string, error) {
-	cmd, end := machine.CommandWithTimeout(60*time.Second, bin, "models", FreeProvider, "--verbose")
+// readCLIModels: `<binary> models <provider> --verbose`, its standard output.
+func readCLIModels(bin, provider string) (string, error) {
+	if provider == "" {
+		provider = FreeProvider
+	}
+	cmd, end := machine.CommandWithTimeout(60*time.Second, bin, "models", provider, "--verbose")
 	defer end()
 	hideWindow(cmd)
 	out, err := cmd.Output()
 	return string(out), err
 }
 
+// WireAccountProvider (contract.AccountProvider): the provider of the account
+// this installation draws on, wired by the connector before the catalogue is
+// read. "" (no unique account known) reads the default provider's catalogue.
+func (a *Agent) WireAccountProvider(provider string) {
+	a.mmu.Lock()
+	if provider != a.accountProvider {
+		a.accountProvider = provider
+		a.modelsRead = nil // another provider's catalogue must not serve as this one's
+		a.modelsProvider = ""
+	}
+	a.mmu.Unlock()
+}
+
+// catalogProvider: the provider whose catalogue is read now.
+func (a *Agent) catalogProvider() string {
+	a.mmu.Lock()
+	defer a.mmu.Unlock()
+	if a.accountProvider == "" {
+		return FreeProvider
+	}
+	return a.accountProvider
+}
+
 // CatalogModels: contract.ModelCatalog. The machine configuration first (its
-// OpenRouter entries held to the zero-cost rule), then the CLI (cached).
+// entries held to ModelAllowed), then the CLI catalogue of the wired
+// provider (cached; a provider change re-reads).
 func (a *Agent) CatalogModels() []contract.CatalogModel {
 	if l := contract.ConfModels(a.conf); l != nil {
 		var kept []contract.CatalogModel
@@ -148,6 +195,7 @@ func (a *Agent) CatalogModels() []contract.CatalogModel {
 		}
 		return kept
 	}
+	provider := a.catalogProvider()
 	bin := a.binary("")
 	var modTime time.Time
 	if st, err := os.Stat(bin); bin != "" && err == nil {
@@ -155,16 +203,19 @@ func (a *Agent) CatalogModels() []contract.CatalogModel {
 	}
 	a.mmu.Lock()
 	defer a.mmu.Unlock()
-	changed := bin != a.binaryModels || !modTime.Equal(a.modelsModTime)
+	changed := bin != a.binaryModels || !modTime.Equal(a.modelsModTime) || provider != a.modelsProvider
+	if provider != a.modelsProvider {
+		a.modelsRead = nil // another provider's catalogue must not serve as this one's
+	}
 	freshEnough := len(a.modelsRead) > 0 && !changed && time.Since(a.modelsTriedAt) < modelsFreshness
 	if bin != "" && !freshEnough && (changed || time.Since(a.modelsTriedAt) >= modelsRetry) && a.readModels != nil {
-		output, err := a.readModels(bin)
-		if l := VerboseModels(output); err == nil && len(l) > 0 {
+		output, err := a.readModels(bin, provider)
+		if l := VerboseModelsFor(provider, output); err == nil && len(l) > 0 {
 			a.modelsRead = l
 		} else {
-			a.journal("models not re-read (opencode models: %s, %d readable free model(s))", exitCode(err), len(l))
+			a.journal("models not re-read (opencode models: %s, %d readable model(s) for %s)", exitCode(err), len(l), provider)
 		}
-		a.binaryModels, a.modelsModTime, a.modelsTriedAt = bin, modTime, time.Now()
+		a.binaryModels, a.modelsModTime, a.modelsTriedAt, a.modelsProvider = bin, modTime, time.Now(), provider
 	}
 	return append([]contract.CatalogModel(nil), a.modelsRead...)
 }
