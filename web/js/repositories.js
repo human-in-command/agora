@@ -19,6 +19,7 @@
 import { $, api, clear, errorBox, h, when } from './core.js';
 import { tn, tp } from './i18n-pure.js';
 import { spacePills, nextProjectSpaces, contextLabels, projectSpaceLabel, unfilteredPath } from './context-filter-pure.js';
+import { refreshSpaces } from './context-filter.js';
 import {
   FILTERS,
   activeMandate,
@@ -495,8 +496,10 @@ function renderSpacesManager() {
     'aria-label': tp('repos.space_new_ph'),
   });
 
-  const notifySpacesChanged = async () => {
-    dispatchEvent(new CustomEvent('agora:spaces-changed'));
+  // The selector's refresh goes first: it reloads the spaces and falls back to `all` when the
+  // active space was just deleted, so the list is never read with a key the server rejects.
+  const reloadAfterSpacesChange = async () => {
+    await refreshSpaces();
     await loadRepositories();
   };
 
@@ -511,7 +514,7 @@ function renderSpacesManager() {
         await api('POST', '/api/v3/ui/spaces', { label });
         labelInput.value = '';
         pendingDeleteSpace = null;
-        await notifySpacesChanged();
+        await reloadAfterSpacesChange();
       } catch (e) {
         msgEl.textContent = (e.body && e.body.why) || e.message;
       }
@@ -534,7 +537,7 @@ function renderSpacesManager() {
           try {
             await api('DELETE', `/api/v3/ui/spaces/${encodeURIComponent(targetKey)}?confirm=true`);
             pendingDeleteSpace = null;
-            await notifySpacesChanged();
+            await reloadAfterSpacesChange();
           } catch (e) {
             msgEl.textContent = (e.body && e.body.why) || e.message;
           }
@@ -568,7 +571,7 @@ function renderSpacesManager() {
             try {
               await api('PATCH', `/api/v3/ui/spaces/${encodeURIComponent(sp.key)}`, { label: nextLabel });
               renamingSpaceKey = null;
-              await notifySpacesChanged();
+              await reloadAfterSpacesChange();
             } catch (e) {
               msgEl.textContent = (e.body && e.body.why) || e.message;
             }
@@ -605,7 +608,7 @@ function renderSpacesManager() {
           try {
             await api('DELETE', `/api/v3/ui/spaces/${encodeURIComponent(sp.key)}`);
             pendingDeleteSpace = null;
-            await notifySpacesChanged();
+            await reloadAfterSpacesChange();
           } catch (e) {
             if (e && e.status === 409 && e.body && e.body.error === 'space_in_use') {
               pendingDeleteSpace = { key: sp.key, label: sp.label, why: e.body.why || e.message };

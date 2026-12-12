@@ -8,7 +8,8 @@
  * The active selection is stored in `localStorage` (`agora.context_filter`, v2 `{mode}`);
  * on each change `agora:context-filter` tells filtered screens to reload. Reloads the
  * spaces list on startup and whenever `agora:spaces-changed` fires, falling back to `all`
- * if the stored space was deleted.
+ * if the stored space was deleted. A screen that changes the spaces awaits
+ * `refreshSpaces()` before reading a filtered list.
  */
 
 import { $, api, appendAll, clear, h } from './core.js';
@@ -148,7 +149,11 @@ function onStorage(ev) {
   render();
 }
 
-/** Reloads spaces from GET /api/v3/ui/spaces and reconciles the active filter. */
+/**
+ * Reloads spaces from GET /api/v3/ui/spaces and reconciles the active filter. A screen that
+ * just changed the spaces awaits this before a filtered read: a deleted active space has
+ * then already fallen back to `all`.
+ */
 export async function refreshSpaces() {
   try {
     const res = await api('GET', unfilteredPath('/api/v3/ui/spaces'));

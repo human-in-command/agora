@@ -81,8 +81,14 @@ test('Projects screen wires inline spaces manager, 409 space_in_use confirmation
   assert.match(REPOS_JS, /space_in_use/);
   assert.match(REPOS_JS, /\?confirm=true/);
   assert.match(REPOS_JS, /rp-banner rp-tone-bad/);
-  assert.match(REPOS_JS, /agora:spaces-changed/);
   assert.doesNotMatch(REPOS_JS, /window\.confirm|confirm\(/);
+});
+
+test('Projects manager awaits the selector refresh before reloading, so a deleted active space never reaches the API', () => {
+  assert.match(REPOS_JS, /import \{ refreshSpaces \} from '\.\/context-filter\.js';/);
+  assert.match(REPOS_JS, /const reloadAfterSpacesChange = async \(\) => \{\s*await refreshSpaces\(\);\s*await loadRepositories\(\);\s*\};/);
+  // One refresh per mutation: the selector is the only subscriber to agora:spaces-changed.
+  assert.doesNotMatch(REPOS_JS, /agora:spaces-changed/);
 });
 
 test('header selector reloads on agora:spaces-changed and Machines screen resolves project space badges', () => {
