@@ -1,5 +1,5 @@
 -- User-defined spaces for organizing repositories (projects), threads, and sessions.
--- Additive, idempotent, single-transaction migration (no CONCURRENTLY):
+-- Additive, idempotent, single-transaction migration (no concurrent index builds):
 --   - adds spaces and repository_spaces tables,
 --   - adds repositories.all_spaces (BOOLEAN NOT NULL DEFAULT FALSE),
 --   - seeds a non-deletable 'default' space for every existing user,
