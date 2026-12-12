@@ -263,8 +263,20 @@ func TestAutoArbitrationSkipsOutOfCatalogAndEmptyCatalogTools(t *testing.T) {
 			t.Fatalf("expected codex (without declared models) to be excluded when another tool declares models, got %+v", m)
 		}
 	}
-	if len(models) != 1 || models[0].Tool != "zcode" || models[0].ID != "GLM-5.3" {
-		t.Fatalf("resolveArbitrableModels = %+v, want single zcode/GLM-5.3", models)
+	// GLM-5.3 is declared alone, but the grid gives it two settings entries
+	// (fast without effort, standard at medium through the versioned line):
+	// both resolve to the one declared model, like Opus at its two efforts.
+	if len(models) != 2 {
+		t.Fatalf("resolveArbitrableModels = %+v, want the two zcode/GLM-5.3 settings entries", models)
+	}
+	wantEntries := []struct {
+		rank   int
+		effort string
+	}{{domain.FastRank, ""}, {domain.StandardRank, "medium"}}
+	for i, want := range wantEntries {
+		if models[i].Tool != "zcode" || models[i].ID != "GLM-5.3" || models[i].Rank != want.rank || models[i].Effort != want.effort {
+			t.Fatalf("resolveArbitrableModels[%d] = %+v, want zcode/GLM-5.3 rank %d effort %q", i, models[i], want.rank, want.effort)
+		}
 	}
 
 	svc, _, _ := newSpawnCatalogTestEnv(installations, nil, nil)
