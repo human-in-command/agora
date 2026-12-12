@@ -1128,6 +1128,18 @@ function flipIcon() {
 }
 
 /**
+ * The lazy renderings of a message subtree mounted after the render passes of its
+ * callers: the full face of a summary card (built at unfolding), a withdrawn question
+ * reopened. A pass is asked for only if the subtree carries the block waiting for it:
+ * the maths pass loads its bundle before looking for carriers, so a message without a
+ * formula must never call it.
+ */
+function renderLazyBlocks(root) {
+  if (root.querySelector('.mermaid-block[data-mcode]')) renderMermaid();
+  if (root.querySelector('[data-kmath]')) renderMaths();
+}
+
+/**
  * Renders a long agent message (> 1,500 chars with a summary) as a flippable card:
  * summary face by default, replaced by the full rendered message on click or Enter/Space,
  * and flipped back on another click (state kept for the session in `summaryFlipStore`).
@@ -1172,6 +1184,9 @@ function summaryFlipEl(m, bodyText) {
     flipEl.setAttribute('aria-expanded', String(isFull));
     flipEl.setAttribute('aria-label', tp(isFull ? 'msg.summary_flip_close_aria' : 'msg.summary_flip_open_aria'));
     flipEl.replaceChildren(isFull ? buildFullFace() : summaryFace);
+    // The full face is built here, long after the pass that followed the mounting of the
+    // thread: its diagrams and waiting formulas render from now on, not at the next message.
+    if (isFull) renderLazyBlocks(flipEl);
   }
 
   function flip() {
@@ -1388,7 +1403,12 @@ function withdrawalZoneEl(m, withdrawal) {
   const [expand, hide] = $$('.msg-sys-link', el);
   expand.addEventListener('click', () => {
     const card = el.closest('.msg');
-    if (card) card.replaceWith(messageEl(m, msgsById, null, { depliee: true }));
+    if (!card) return;
+    const whole = messageEl(m, msgsById, null, { depliee: true });
+    card.replaceWith(whole);
+    // Mounted after the passes of the thread: same rendering of its diagrams as a card
+    // unfolded (summaryFlipEl).
+    renderLazyBlocks(whole);
   });
   hide.addEventListener('click', () => {
     setQuestionHidden(m.id, true);
