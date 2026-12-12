@@ -1,8 +1,9 @@
 // Pure unit tests for summary-flip-pure.js (GH #42):
-// eligibility rules for long agent messages (> 1,500 chars with a summary),
-// session-scoped flip state persistence, keyboard triggers, SW registration,
-// CSS reduced-motion rules, and FR/EN i18n parity. Then, at the end of the file, the card
-// itself unfolded in a fake DOM: the lazy renderings asked for at unfolding.
+// eligibility rules for long agent messages with a summary (> 1,500 characters, 2,500 from
+// the desktop breakpoint of 900 px: GH #406), session-scoped flip state persistence, keyboard
+// triggers, SW registration, CSS reduced-motion rules, and FR/EN i18n parity. Then, at the end
+// of the file, the card itself unfolded in a fake DOM: the lazy renderings asked for at
+// unfolding, and the form a message takes at the width of the window.
 //
 // COMMAND (from the repository root):
 //   node --test tests/front/summary-flip.test.mjs
@@ -14,10 +15,13 @@ import { fileURLToPath } from 'node:url';
 
 import {
   SUMMARY_FLIP_THRESHOLD,
+  SUMMARY_FLIP_DESKTOP_THRESHOLD,
+  SUMMARY_FLIP_DESKTOP_MIN_WIDTH,
   SUMMARY_FLIP_STORAGE_KEY,
   SUMMARY_FLIP_MAX_STORED,
   charLength,
   isAddressedToViewer,
+  summaryFlipThreshold,
   isSummaryFlipEligible,
   shouldFlipOnKey,
   createSummaryFlipStore,
@@ -25,6 +29,9 @@ import {
 import { setAppLanguage, tp } from '../../web/js/i18n-pure.js';
 
 const WEB = fileURLToPath(new URL('../../web/', import.meta.url));
+// The widths of a window the recette of GH #406 replays: a phone, and a desktop screen.
+const PHONE_WIDTH = 390;
+const DESKTOP_WIDTH = 1440;
 
 function makeAgentMsg(overrides = {}) {
   return {
@@ -133,6 +140,95 @@ describe('summary-flip-pure: isSummaryFlipEligible', () => {
     assert.equal(isSummaryFlipEligible(null), false);
     assert.equal(isSummaryFlipEligible({}), false);
     assert.equal(isAddressedToViewer(null, viewer), false);
+  });
+});
+
+// The threshold follows the width of the window (GH #406): 2,500 characters from the desktop
+// breakpoint of agora.css, 1,500 below.
+describe('summary-flip-pure: threshold by width (GH #406)', () => {
+  const viewer = { id: 7, login: 'operator' };
+  // A message of `chars` characters, seen in a window `width` px wide.
+  const at = (chars, width, overrides = {}) =>
+    isSummaryFlipEligible(makeAgentMsg({ content: 'x'.repeat(chars), ...overrides }), { viewer, width });
+
+  it('takes the desktop breakpoint of web/agora.css', () => {
+    const css = readFileSync(WEB + 'agora.css', 'utf8');
+    assert.match(css, new RegExp(`@media\\s*\\(min-width:\\s*${SUMMARY_FLIP_DESKTOP_MIN_WIDTH}px\\)`));
+  });
+
+  it('gives 1,500 characters below the breakpoint, 2,500 from it', () => {
+    assert.equal(SUMMARY_FLIP_THRESHOLD, 1500);
+    assert.equal(SUMMARY_FLIP_DESKTOP_THRESHOLD, 2500);
+    assert.equal(summaryFlipThreshold(PHONE_WIDTH), 1500);
+    assert.equal(summaryFlipThreshold(SUMMARY_FLIP_DESKTOP_MIN_WIDTH - 1), 1500);
+    assert.equal(summaryFlipThreshold(SUMMARY_FLIP_DESKTOP_MIN_WIDTH), 2500);
+    assert.equal(summaryFlipThreshold(DESKTOP_WIDTH), 2500);
+  });
+
+  it('gives the lower threshold when the width is unknown', () => {
+    for (const width of [undefined, null, NaN, '1440']) {
+      assert.equal(summaryFlipThreshold(width), 1500, `width ${String(width)}`);
+    }
+    assert.equal(isSummaryFlipEligible(makeAgentMsg(), { viewer }), true);   // 1,501 characters
+  });
+
+  it('folds at 1,501 and 2,500 characters on a phone, and shows them in full on desktop', () => {
+    for (const chars of [1501, 1600, 2500]) {
+      assert.equal(at(chars, PHONE_WIDTH), true, `${chars} characters on a phone`);
+      assert.equal(at(chars, DESKTOP_WIDTH), false, `${chars} characters on desktop`);
+    }
+  });
+
+  it('folds at 2,501 characters at every width', () => {
+    assert.equal(at(2501, PHONE_WIDTH), true);
+    assert.equal(at(2501, DESKTOP_WIDTH), true);
+  });
+
+  it('switches at the breakpoint: 899 px folds as a phone, 900 px as desktop', () => {
+    assert.equal(at(2000, SUMMARY_FLIP_DESKTOP_MIN_WIDTH - 1), true);
+    assert.equal(at(2000, SUMMARY_FLIP_DESKTOP_MIN_WIDTH), false);
+  });
+
+  it('counts code points and compares strictly at desktop width', () => {
+    // A surrogate pair is one character, as the server counts (utf8.RuneCountInString).
+    const emoji = (n) =>
+      isSummaryFlipEligible(makeAgentMsg({ content: '😀'.repeat(n) }), { viewer, width: DESKTOP_WIDTH });
+    assert.equal(emoji(2500), false);     // 2,500 characters, 5,000 UTF-16 units
+    assert.equal(emoji(2501), true);
+  });
+
+  it('keeps the other conditions of the card at desktop width', () => {
+    const long = (overrides) => at(2501, DESKTOP_WIDTH, overrides);
+    assert.equal(long({}), true);
+    assert.equal(long({ summary: null }), false);
+    assert.equal(long({ summary: '   \n\t ' }), false);
+    assert.equal(long({ author: { agent_type: 'human', name: 'Alex' } }), false);
+    assert.equal(long({ kind: 'request' }), false);
+    assert.equal(long({ kind: 'system' }), false);
+    assert.equal(long({ request: { open: 1 } }), false);
+    assert.equal(long({ options: ['Option A'] }), false);
+    assert.equal(long({ for_human: true }), false);
+    assert.equal(long({ recipients: [{ user_id: 7, login: 'operator' }] }), false);
+    assert.equal(long({ recipients: [{ agent_type: 'human' }] }), false);
+    assert.equal(long({ deleted: true }), false);
+    assert.equal(long({ hidden: true }), false);
+    assert.equal(long({ removed_at: '2026-12-08T10:00:00Z' }), false);
+    assert.equal(long({ secret: { id: 1 } }), false);
+    assert.equal(long({ _local: true }), false);
+    // Addressed to another agent only: still a card.
+    assert.equal(long({ recipients: [{ agent_type: 'codex', handle: 'codex@host' }] }), true);
+  });
+
+  it('applies the width to the visible text; an explicit threshold comes first', () => {
+    const msg = makeAgentMsg({ content: 'a'.repeat(2600) });
+    const seen = (width, bodyText) => isSummaryFlipEligible(msg, { viewer, width, bodyText });
+    assert.equal(seen(DESKTOP_WIDTH, 'short body'), false);
+    assert.equal(seen(DESKTOP_WIDTH, 'b'.repeat(2500)), false);
+    assert.equal(seen(DESKTOP_WIDTH, 'b'.repeat(2501)), true);
+    assert.equal(seen(PHONE_WIDTH, 'b'.repeat(1500)), false);
+    assert.equal(seen(PHONE_WIDTH, 'b'.repeat(1501)), true);
+    assert.equal(isSummaryFlipEligible(msg, { viewer, width: DESKTOP_WIDTH, threshold: 3000 }), false);
+    assert.equal(isSummaryFlipEligible(msg, { viewer, width: PHONE_WIDTH, threshold: 2000 }), true);
   });
 });
 
@@ -547,8 +643,9 @@ class FakeDocument extends FakeNode {
   }
 }
 
+// `innerWidth`, given per page by openCard, is listed for the restore alone.
 const GLOBALS = ['window', 'document', 'Node', 'Element', 'DOMParser', 'addEventListener', 'matchMedia',
-  'getComputedStyle', 'location', 'history', 'fetch', 'localStorage', 'CustomEvent', 'setInterval'];
+  'getComputedStyle', 'location', 'history', 'fetch', 'localStorage', 'CustomEvent', 'setInterval', 'innerWidth'];
 
 /**
  * What app.js and its modules expect to find at evaluation. The start (`start()`) waits
@@ -650,10 +747,12 @@ describe('summary-flip hydration: the card unfolded in a fake DOM', () => {
   let host = null;
   after(() => { if (host) host.restore(); });
 
-  // The card of `content`, attached to the body of a new page.
-  async function openCard(content, overrides = {}, { reducedMotion = true } = {}) {
+  // The card of `content`, attached to the body of a new page `width` px wide (a phone
+  // unless said otherwise).
+  async function openCard(content, overrides = {}, { reducedMotion = true, width = PHONE_WIDTH } = {}) {
     if (!host) host = installWorld();
     host.reducedMotion(reducedMotion);
+    globalThis.innerWidth = width;      // `window` is globalThis here: what messageEl reads
     const view = newPage();
     const M = await mountMessages();
     const message = {
@@ -825,5 +924,75 @@ describe('summary-flip hydration: the card unfolded in a fake DOM', () => {
     assert.ok(body.querySelector('.msg.retiree'), 'the reduced card is back');
     assert.equal(body.querySelector('.mermaid-block'), null, 'its body still waits');
     assert.deepEqual(view.injections, []);
+  });
+
+  // The form of a message with a summary follows the width of the window, read at each
+  // rendering of the message (GH #406): in full, with its summary line, up to the threshold
+  // of the width; a summary card beyond. The lengths and the widths are those of the
+  // recette of the ticket.
+  describe('the form of a message at the width of the window (GH #406)', () => {
+    const SUMMARY = 'Migrated the worker pool and verified backpressure.';
+    const SHORT = 'x'.repeat(1600);     // over the threshold of a phone, under the one of desktop
+    const LONG = 'x'.repeat(2600);      // over both
+
+    // What the card of `content` shows: the summary card, the summary line of a message in
+    // full, its body.
+    async function forms(content, overrides, width) {
+      const view = await openCard(content, overrides, { width });
+      return [view.flip, view.card.querySelector('.msg-summary'), view.card.querySelector('.msg-body')];
+    }
+
+    it('shows 1,600 characters in full on desktop, with its summary line', async () => {
+      const [flip, summaryLine, body] = await forms(SHORT, {}, DESKTOP_WIDTH);
+      assert.equal(flip, null, 'not a summary card');
+      assert.ok(summaryLine, 'the summary line');
+      assert.ok(summaryLine.textContent.includes(SUMMARY));
+      assert.ok(body, 'the body');
+      assert.ok(body.textContent.includes(SHORT), 'the whole text');
+    });
+
+    it('shows 2,600 characters as a summary card on desktop, unfolded by a click', async () => {
+      const { flip, card } = await openCard(LONG, {}, { width: DESKTOP_WIDTH });
+      assert.ok(flip, 'a summary card');
+      assert.equal(flip.getAttribute('aria-expanded'), 'false');
+      assert.equal(flip.querySelector('.msg-body'), null, 'folded: the body is not built');
+      assert.equal(card.querySelector('.msg-summary'), null, 'no summary line above a card');
+      flip.bubble('click');            // reduced motion: the full face is in place at once
+      assert.equal(flip.getAttribute('aria-expanded'), 'true');
+      assert.ok(flip.querySelector('.msg-flip-full').textContent.includes(LONG), 'the whole text');
+    });
+
+    it('shows both as summary cards on a phone', async () => {
+      for (const [name, content] of [['1,600', SHORT], ['2,600', LONG]]) {
+        const [flip, summaryLine] = await forms(content, {}, PHONE_WIDTH);
+        assert.ok(flip, `${name} characters: a summary card`);
+        assert.equal(flip.getAttribute('aria-expanded'), 'false');
+        assert.equal(summaryLine, null);
+      }
+    });
+
+    it('shows a message without summary in full, at both widths', async () => {
+      for (const width of [PHONE_WIDTH, DESKTOP_WIDTH]) {
+        const [flip, summaryLine, body] = await forms(LONG, { summary: null }, width);
+        assert.equal(flip, null, `${width} px: not a summary card`);
+        assert.equal(summaryLine, null);
+        assert.ok(body.textContent.includes(LONG), `${width} px: the whole text`);
+      }
+    });
+
+    it('reads the width at each rendering of a message', async () => {
+      const { M, message, body } = await openCard(SHORT, {}, { width: DESKTOP_WIDTH });
+      assert.equal(body.querySelector('.msg-flip'), null, 'on desktop: in full');
+      let card = body.querySelector('.msg');
+      // The window is resized across the breakpoint: the next rendering of the message takes
+      // the other form.
+      for (const [width, folded] of [[PHONE_WIDTH, true], [DESKTOP_WIDTH, false]]) {
+        globalThis.innerWidth = width;
+        const next = M.messageEl(message, new Map());
+        card.replaceWith(next);
+        card = next;
+        assert.equal(!!card.querySelector('.msg-flip'), folded, `${width} px`);
+      }
+    });
   });
 });

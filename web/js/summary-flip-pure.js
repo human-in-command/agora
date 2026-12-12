@@ -1,12 +1,20 @@
 /*
  * Agora v2 — the user's interface, summary-flip-pure.js:
  * Pure eligibility rules, session-scoped flip state store, and keyboard helpers for
- * showing long agent messages (> 1,500 chars with a summary) as a flippable summary card.
+ * showing long agent messages with a summary as a flippable summary card: from 2,500
+ * characters on desktop (900 px wide or more), from 1,500 below.
  *
  * DOM-free ES module tested directly with `node --test`.
  */
 
+/** Fold threshold under the desktop breakpoint, in characters. */
 export const SUMMARY_FLIP_THRESHOLD = 1500;
+/** Fold threshold from the desktop breakpoint, in characters (GH #406): a wide screen shows
+ *  a message in full where a narrow one folds it behind a click. */
+export const SUMMARY_FLIP_DESKTOP_THRESHOLD = 2500;
+/** Width of the window, in CSS pixels, from which the desktop threshold applies: the
+ *  desktop breakpoint of `agora.css` (`@media (min-width: 900px)`). */
+export const SUMMARY_FLIP_DESKTOP_MIN_WIDTH = 900;
 export const SUMMARY_FLIP_STORAGE_KEY = 'agora.summaryFlipExpanded';
 export const SUMMARY_FLIP_MAX_STORED = 500;
 
@@ -74,12 +82,24 @@ export function isAddressedToViewer(msg, viewer) {
 }
 
 /**
+ * The fold threshold for a window `width` CSS pixels wide (GH #406): 2,500 characters from
+ * the desktop breakpoint of `agora.css`, 1,500 below. A width that is not a number (no
+ * window to measure) takes the lower one.
+ */
+export function summaryFlipThreshold(width) {
+  return typeof width === 'number' && width >= SUMMARY_FLIP_DESKTOP_MIN_WIDTH
+    ? SUMMARY_FLIP_DESKTOP_THRESHOLD
+    : SUMMARY_FLIP_THRESHOLD;
+}
+
+/**
  * Reports whether a message should be rendered as a flippable summary card:
  * - normal agent message (`kind === 'message'`, author is not human)
  * - not deleted, hidden, withdrawn, secret, local, or carrying request/question metadata
  * - not addressed to the viewer
  * - carries a non-empty `summary`
- * - visible text length strictly exceeds `threshold` (1,500 characters by default)
+ * - visible text length strictly exceeds the threshold: `opts.threshold` when given, else
+ *   the one of `opts.width`, the width of the window in CSS pixels (`summaryFlipThreshold`)
  */
 export function isSummaryFlipEligible(msg, opts = {}) {
   if (!msg || typeof msg !== 'object') return false;
@@ -90,7 +110,9 @@ export function isSummaryFlipEligible(msg, opts = {}) {
   if (Array.isArray(msg.options) && msg.options.length > 0) return false;
   if (isAddressedToViewer(msg, opts.viewer || null)) return false;
   if (typeof msg.summary !== 'string' || !msg.summary.trim()) return false;
-  const threshold = typeof opts.threshold === 'number' ? opts.threshold : SUMMARY_FLIP_THRESHOLD;
+  const threshold = typeof opts.threshold === 'number'
+    ? opts.threshold
+    : summaryFlipThreshold(opts.width);
   const text = opts.bodyText != null ? opts.bodyText : msg.content;
   return charLength(text) > threshold;
 }

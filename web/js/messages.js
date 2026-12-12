@@ -1063,7 +1063,9 @@ export function messageEl(m, byId, group, withdrawal) {
     && !(Array.isArray(m.files) && m.files.length > 1));
   const useFilesBelow = !useLargeLegacy && carriedFiles.length > 0;
   const bodyText = (m.attachment || carriedFiles.length) ? noCarrierText(m.content) : m.content;
-  const flipEligible = isSummaryFlipEligible(m, { viewer: getCurrentUser(), bodyText });
+  // The fold threshold follows the width of the window, read each time a message is
+  // rendered: 2,500 characters on desktop, 1,500 below (GH #406).
+  const flipEligible = isSummaryFlipEligible(m, { viewer: getCurrentUser(), bodyText, width: window.innerWidth });
   const el = h('div', { class: cls + (seen ? ' msg-masque-seen' : '') + (m._local ? ' msg-local' : ''), style: col, dataset: dataAttrs }, av, head,
     seen ? hiddenHead(m) : null,
     m.reply_to ? replyLine(m, byId) : null,
@@ -1140,7 +1142,8 @@ function renderLazyBlocks(root) {
 }
 
 /**
- * Renders a long agent message (> 1,500 chars with a summary) as a flippable card:
+ * Renders a long agent message with a summary (over 1,500 characters, 2,500 on desktop) as
+ * a flippable card:
  * summary face by default, replaced by the full rendered message on click or Enter/Space,
  * and flipped back on another click (state kept for the session in `summaryFlipStore`).
  */

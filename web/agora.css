@@ -2369,8 +2369,9 @@ button.ppl.plus:hover { color: var(--text); }
 .doc-body .table-wrap, .doc-body .mermaid-block, .doc-body .math-block, .doc-body pre {
   scrollbar-width: thin; scrollbar-color: var(--accent) transparent; }
 .msg-summary { font-size: 13px; color: var(--muted); margin-bottom: 4px; }
-/* Long agent messages (> 1,500 chars with a summary): summary card that flips
-   in place to the full message on click or Enter/Space (GH #42). */
+/* Long agent messages with a summary (> 1,500 chars, 2,500 from the desktop breakpoint of
+   900 px: GH #406): summary card that flips in place to the full message on click or
+   Enter/Space (GH #42). */
 .msg-flip-stage { perspective: 1100px; }
 .msg-flip {
   border-radius: 8px;
