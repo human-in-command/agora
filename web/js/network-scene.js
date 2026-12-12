@@ -31,7 +31,7 @@ import { ARRIVAL, advance, startBase, createIgnition, createWaiter, createQueue,
   arrivalBrake, recordDeliveryImpact, arrivalPlan, workingSynced,
   mustReread, ELECTRONS, electronLook, LIGHT, rebuildState, outOfFrame, newIds, humanDeliveries, recordDeliveries, recordMessages,
   humanParticipations, schedule, takeBack, retain, volumeUpTo,
-  sizeScale, permanentTags, armedWakeup, labelRankG5, sessionFactsText, drawnThreadSessions, drawnSessionThreadCount, treeStrength, sceneHierarchy, treeLink, treeMass, visibleRepoName, longPeriod, separationOn, separateRepos,
+  sizeScale, permanentTags, armedWakeup, labelRankG5, sessionFactsText, drawnThreadSessions, drawnSessionThreadCount, drawnHumanThreads, drawnHumanThreadCount, treeStrength, sceneHierarchy, treeLink, treeMass, visibleRepoName, longPeriod, separationOn, separateRepos,
   relativeSize, accountOf, TOKENS_CURVE, DAY_CURVE, lastActivity, layoutIslets, machineOf, tokenSeries, curvePath, toolOf, fogDensity,
   tierAge, livelinessState, threadDressing, strokeTint, LIVELINESS,
   framingBox, FRAMING, framingCorrection, createSceneLoop, zoneMargins,
@@ -4250,6 +4250,11 @@ function sessionDrawnThreads(s) {
   return drawnSessionThreadCount(s, graph.sceneThreads, replayCut() !== null);
 }
 
+/** Threads currently linked to human `x` in the active scene. */
+function humanDrawnThreads(x) {
+  return drawnHumanThreadCount(x, graph.sceneThreads, replayCut() !== null);
+}
+
 /** What `detailsSession` reads, for the card signature. */
 function detailSig(s) {
   return [sessionAddress(s), toolLabel(s), textPresence(s), agoView(s), s.waiting, s.warning,
@@ -4698,7 +4703,8 @@ export function updateGraph(rawOv) {
       v.sph.scale.setScalar(v.base);
       v.ring.scale.setScalar(v.base);
     }
-    for (const p of x.threads || []) {
+    // live, no line to a thread they left (`member` false); replay keeps the history
+    for (const p of drawnHumanThreads(x, isReplay)) {
       const T = graph.nodes.get('t:' + p.thread_id);
       if (!T || !T.fil) continue;   // the thread did not speak: no node
       const lkey = `t${p.thread_id}|${key}`;
@@ -5522,7 +5528,7 @@ function showTipNode(n, inFinger = false) {
   }
   if (n.humain) {
     const x = n.humain;
-    const threads = (x.threads || []).length;
+    const threads = humanDrawnThreads(x);
     return showTip([
       h('div', { class: 'tt-name', text: humLabel(x) }),
       h('div', { class: 'tt-ident', text: tp('net.tip_human_ident', { handle: x.handle, machine: x.machine }) }),
