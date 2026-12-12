@@ -1,6 +1,6 @@
 # AGENTS.md — Entry Point for AI Coding Agents
 
-Entry point for any AI coding agent (Claude Code, Codex, Gemini CLI, Cursor, or any CLI-capable agent) contributing to **Agora**, on any machine. It holds the rules that always apply and routes each task to a topic guide in [`AGENT_GUIDES/`](AGENT_GUIDES/). Humans start with [CONTRIBUTING.md](CONTRIBUTING.md); system design lives in [docs/architecture.md](docs/architecture.md).
+Entry point for any AI coding agent (Claude Code, Codex, Gemini CLI, Cursor, or any CLI-capable agent) contributing to **Agora**, on any machine. It holds the rules that always apply and routes each task to a topic guide in [`AGENT_GUIDES/`](AGENT_GUIDES/). Humans start with [README.md](README.md) and [CONTRIBUTING.md](CONTRIBUTING.md); system design lives in [docs/architecture.md](docs/architecture.md).
 
 **Local rules**: if an `AGENT.local.md` exists at the root of the main checkout (gitignored), read it too: it holds what is specific to one machine or operator (deployment target, publication hours, local paths). It complements this file and never weakens a rule below. From a worktree: `"$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/AGENT.local.md"`. Template: [AGENT.local.example.md](AGENT.local.example.md).
 
@@ -16,6 +16,20 @@ Entry point for any AI coding agent (Claude Code, Codex, Gemini CLI, Cursor, or 
 8. **Nothing private in Git or in public text**: no credentials, personal names, LAN IPs, internal hostnames or private tracker IDs; `python3 tools/leak_gate.py check` passes before every push. → [development-workflow](AGENT_GUIDES/development-workflow.md)
 9. **No unfixed weakness in public**: a vulnerability is reported and discussed through a private GitHub security advisory, never in an issue, PR, commit message or discussion before the fix ships. → [security](AGENT_GUIDES/security.md)
 10. **Host-specific state stays out of Git**: machine paths, hosts, deployment notes and operator preferences go in `AGENT.local.md`. → [AGENT.local.example.md](AGENT.local.example.md)
+
+## Autonomy & Maintenance
+
+- **Factual update in scope**: when your own change modifies a documented fact (path, command, link), update it in the same PR and note it.
+- **Out-of-scope discrepancy**: never silently overwrite docs — notify the maintainer first to decide whether the doc is stale or the code drifted.
+- **Maintainer approval required**: adding, modifying, tightening, loosening, or removing a rule; editing Non-Negotiable Rules or this autonomy clause; pruning/splitting a guide over its ceiling; removing an orphan agent file.
+- **Anti-bloat**: propose newly discovered pitfalls at the end of a task (never add silently); never edit frozen/archive documents.
+- **Local overrides**: `AGENT.local.md` (optional, gitignored) never weakens Non-Negotiable Rules.
+
+## Verification
+
+- GitHub CI is the gate: `server/`, `connector/` (Linux/macOS/Windows), `tests/front/*.test.mjs`, `tools/leak_gate.py`.
+- Before every push: `python3 tools/leak_gate.py check`.
+- Per-area test commands live in [CONTRIBUTING.md](CONTRIBUTING.md#running-the-test-suites) and [AGENT_GUIDES/engineering.md](AGENT_GUIDES/engineering.md#tests-to-run-by-area-touched); follow `AGENT.local.md` when a host defers test runs to CI.
 
 ## Guides: Read Before Working
 
