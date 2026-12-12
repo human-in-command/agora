@@ -16,7 +16,8 @@ a full tree (`check --rev`), or a commit range (`check --range`).
      `PROVENANCE.md` remain text-checked).
    - Image metadata stripping check (PNG tEXt/zTXt/iTXt/eXIf, JPEG Exif/XMP/comment, WebP EXIF/XMP).
    - Secret and LAN patterns (private keys, GitHub tokens, AWS keys, long Bearer secrets,
-     RFC1918 192.168.x.x addresses, numbered internal thread/message references).
+     every RFC1918 range and IPv6 unique local fc00::/7 addresses, numbered internal
+     thread/message references).
 2. Machine identity (outside `--ci`):
    - Current OS username (len >= 4, checked in paths and files), home directory path, and hostname
      (len >= 4 and not `localhost`), detected at runtime and never stored.
@@ -51,7 +52,20 @@ SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("github token", re.compile(r"\b(?:ghp|gho|ghs|ghu|github_pat)_[A-Za-z0-9_]{20,}\b")),
     ("aws key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
     ("bearer secret", re.compile(r"\bBearer\s+[A-Za-z0-9._-]{24,}\b")),
-    ("lan address", re.compile(r"\b192\.168\.\d{1,3}\.\d{1,3}\b")),
+    # Static LAN rule: full RFC1918 quads (10/8, 172.16/12, 192.168/16) and IPv6 unique local
+    # fc00::/7 addresses. A quad needs four octets with no word char or dot touching either
+    # end, so version numbers and dotted build ids ("10.1.2", "2.10.0.0.1", "10.1.2.3.4")
+    # never match.
+    ("lan address", re.compile(
+        r"(?<![\w.])(?:"
+        r"10\.\d{1,3}\.\d{1,3}\.\d{1,3}"
+        r"|192\.168\.\d{1,3}\.\d{1,3}"
+        r"|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}"
+        r")(?!\w)(?!\.\d)"
+    )),
+    ("lan address", re.compile(
+        r"(?<![\w:])[fF][cdCD][0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{0,4}){1,7}\b(?<!:)"
+    )),
 )
 
 # Numbered internal thread/message references (4+ digits for threads, 5+ digits for messages).

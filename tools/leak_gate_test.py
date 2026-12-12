@@ -60,6 +60,40 @@ class TestRule1Generic(unittest.TestCase):
         for line, category in cases:
             self.assertIn(category, lg.check_line(line), line)
 
+    def test_lan_ranges_and_lookalikes(self) -> None:
+        # Addresses are assembled from pieces so this file itself passes the gate.
+        flagged = (
+            ("http://10" + ".0.0.1:8080/", "lan address"),
+            ("gateway 10" + ".42.7.255/db", "lan address"),
+            ("prefix 10" + ".0.0.0/8 reserved", "lan address"),
+            ("host 172" + ".16.0.5:5432", "lan address"),
+            ("host 172" + ".31.255.254", "lan address"),
+            ("prefix 172" + ".16.0.0/12 reserved", "lan address"),
+            ("router f" + "d00::1 up", "lan address"),
+            ("ula F" + "Dab:1234:5678::9abc/64", "lan address"),
+            ("link f" + "c00::abcd", "lan address"),
+            ("v6 f" + "d00:1:2:3:4:5:6:7 full", "lan address"),
+        )
+        for line, category in flagged:
+            self.assertIn(category, lg.check_line(line), line)
+
+        clean = (
+            "upgrade to version 10.1.2",
+            "chain 10.1.2.3.4 is a build id",
+            "chain 2.10.0.0.1 is a build id",
+            "public 8.8.8.8, 1.2.3.4 and 11.0.0.1",
+            "public 172.32.0.1, 172.15.0.1 and 172.160.1.2",
+            "public 192.169.1.1",
+            "link-local fe80::1",
+            "documentation prefix fc00::/7",
+            "documentation prefix fd00::/8",
+            "out of range fd::1 and fdaa::x",
+            "hex color #fc00aa",
+            "uuid fd00-1234 not an address",
+        )
+        for line in clean:
+            self.assertEqual(lg.check_line(line), set(), line)
+
     def test_fictional_examples_and_plain_text(self) -> None:
         clean_lines = (
             "fil 12 msg 3",
