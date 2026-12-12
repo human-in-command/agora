@@ -176,8 +176,12 @@ func (r *stubWorkerRepo) ListToolAccountOwners(_ context.Context) ([]int64, erro
 	return r.owners, nil
 }
 
-func (r *stubWorkerRepo) GetOwnerAutoSwitchOnQuota(_ context.Context, ownerID int64) (bool, error) {
+func (r *stubWorkerRepo) GetOwnerAutoSwitchOnUnavailable(_ context.Context, ownerID int64) (bool, error) {
 	return r.autoSwitch[ownerID], nil
+}
+
+func (r *stubWorkerRepo) ListRecentProviderLaunchOutcomes(context.Context, int64, time.Time) ([]domain.ProviderLaunchOutcome, error) {
+	return nil, nil
 }
 
 func (r *stubWorkerRepo) ListOwnerToolAccounts(_ context.Context, ownerID int64) ([]domain.ToolAccount, error) {

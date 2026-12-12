@@ -1,8 +1,12 @@
 package domain
 
-import "time"
+import (
+	"sort"
+	"strings"
+	"time"
+)
 
-// Automatic switch of a session to another subscription (users.auto_switch_on_quota).
+// Automatic switch of a session to another subscription (users.auto_switch_on_unavailable).
 // A switch costs a handoff and a full context reload, and moves the load it
 // reacts to: the rule only acts when the session cannot go on at all.
 const (
@@ -14,13 +18,91 @@ const (
 	CreditWaitingWindow = time.Hour
 
 	// CreditTargetMaxUtilization is the most a subscription may be used to
-	// receive a switched session. The gap with WallThreshold prevents sessions
-	// from going back and forth between two nearly exhausted subscriptions.
+	// receive a switched session when switching on exhausted credit. The gap
+	// with WallThreshold prevents sessions from going back and forth between
+	// two nearly exhausted subscriptions.
 	CreditTargetMaxUtilization = 70.0
 
-	// HandoffParamCreditSwitch marks a handoff made by the switch in its parameters.
+	// LaunchFailureWindow is how recent finished launches must be to count a
+	// provider as unavailable for automatic emergency handoff.
+	LaunchFailureWindow = time.Hour
+
+	// LaunchFailureThreshold is the minimum number of consecutive failed
+	// launches on a provider (with no successful launch since) that marks it
+	// unavailable.
+	LaunchFailureThreshold = 3
+
+	// HandoffParamCreditSwitch marks a handoff made by the emergency switch in its parameters.
 	HandoffParamCreditSwitch = "credit_switch"
 )
+
+// UnavailableCause states why a session's subscription cannot serve it.
+type UnavailableCause string
+
+const (
+	UnavailableCauseExhausted      UnavailableCause = "exhausted"
+	UnavailableCauseSuspended      UnavailableCause = "suspended"
+	UnavailableCauseLaunchFailures UnavailableCause = "launch_failures"
+)
+
+// Label returns the fixed factual cause shown in the emergency handoff brief.
+func (c UnavailableCause) Label() string {
+	switch c {
+	case UnavailableCauseSuspended:
+		return "subscription suspended by the human"
+	case UnavailableCauseExhausted:
+		return "subscription credit exhausted"
+	case UnavailableCauseLaunchFailures:
+		return "repeated launch failures"
+	default:
+		return "subscription unavailable"
+	}
+}
+
+// ProviderLaunchOutcome is one finished launch action on a provider, used to
+// detect repeated consecutive launch failures.
+type ProviderLaunchOutcome struct {
+	Provider   string
+	Succeeded  bool
+	FinishedAt time.Time
+}
+
+// ProviderRepeatedLaunchFailures returns the providers that suffered at least
+// LaunchFailureThreshold consecutive failed launches within LaunchFailureWindow
+// ending at now, with no successful launch after them. Each value is the
+// timestamp of the latest failure in the streak.
+func ProviderRepeatedLaunchFailures(outcomes []ProviderLaunchOutcome, now time.Time) map[string]time.Time {
+	byProv := make(map[string][]ProviderLaunchOutcome)
+	for _, o := range outcomes {
+		prov := strings.ToLower(strings.TrimSpace(o.Provider))
+		if prov == "" || o.FinishedAt.IsZero() || o.FinishedAt.After(now) || now.Sub(o.FinishedAt) > LaunchFailureWindow {
+			continue
+		}
+		o.Provider = prov
+		byProv[prov] = append(byProv[prov], o)
+	}
+	out := make(map[string]time.Time)
+	for prov, list := range byProv {
+		sort.SliceStable(list, func(i, j int) bool {
+			if !list[i].FinishedAt.Equal(list[j].FinishedAt) {
+				return list[i].FinishedAt.After(list[j].FinishedAt)
+			}
+			// A simultaneous success conservatively breaks a failure streak.
+			return list[i].Succeeded && !list[j].Succeeded
+		})
+		failures := 0
+		for _, o := range list {
+			if o.Succeeded {
+				break
+			}
+			failures++
+		}
+		if failures >= LaunchFailureThreshold {
+			out[prov] = list[0].FinishedAt
+		}
+	}
+	return out
+}
 
 func creditMeasureFresh(w QuotaWindow, now time.Time) bool {
 	return !w.MeasuredAt.IsZero() && now.Sub(w.MeasuredAt) <= CreditMeasureMaxAge
@@ -42,11 +124,21 @@ func CreditExhausted(windows []QuotaWindow, scopes []string, now time.Time) *Quo
 	return worst
 }
 
-// CreditHasRoom reports whether a subscription may receive a switched session on
-// a model of these scopes: every window recently measured, at most
-// CreditTargetMaxUtilization. A window past its reset is empty again. Without a
-// recent measure, there is no room.
+// CreditHasRoom reports whether a subscription may receive a session switched on
+// exhausted credit: every active window recently measured, at most
+// CreditTargetMaxUtilization (70%). A window past its reset is empty again.
+// Without a recent measure, there is no room.
 func CreditHasRoom(windows []QuotaWindow, scopes []string, now time.Time) bool {
+	return CreditHasRoomForCause(windows, scopes, UnavailableCauseExhausted, now)
+}
+
+// CreditHasRoomForCause reports whether a subscription may receive a switched
+// session for cause: every active window must be recently measured, at most
+// CreditTargetMaxUtilization (70%) when switching from exhausted credit (to
+// avoid bouncing between two nearly exhausted subscriptions), or strictly below
+// WallThreshold (100%) when the source subscription is suspended or suffering
+// repeated launch failures (no margin: the target stays usable until exhausted).
+func CreditHasRoomForCause(windows []QuotaWindow, scopes []string, cause UnavailableCause, now time.Time) bool {
 	measured := false
 	for _, w := range filterWindowsByScopes(windows, scopes) {
 		if w.Utilization == nil {
@@ -55,7 +147,14 @@ func CreditHasRoom(windows []QuotaWindow, scopes []string, now time.Time) bool {
 		if w.ResetsAt != nil && !w.ResetsAt.After(now) {
 			continue
 		}
-		if !creditMeasureFresh(w, now) || *w.Utilization > CreditTargetMaxUtilization {
+		if !creditMeasureFresh(w, now) {
+			return false
+		}
+		if cause == UnavailableCauseExhausted {
+			if *w.Utilization > CreditTargetMaxUtilization {
+				return false
+			}
+		} else if *w.Utilization >= WallThreshold {
 			return false
 		}
 		measured = true
@@ -75,7 +174,7 @@ func MessageHeldBySuspension(heldSince, suspendedAt time.Time) bool {
 	return heldSince.After(suspendedAt)
 }
 
-// CreditSwitchHistory is what already happened to a session on exhausted credit.
+// CreditSwitchHistory is what already happened to a session on unavailability switch.
 type CreditSwitchHistory struct {
 	// LineageSwitched: the session, or one it succeeds, was already switched.
 	LineageSwitched bool
@@ -89,7 +188,7 @@ type CreditSwitchHistory struct {
 
 // CreditSwitchAllowed reports whether the history of a session lets it be switched.
 func CreditSwitchAllowed(h CreditSwitchHistory, now time.Time) bool {
-	if h.LineageSwitched || !h.LaunchedByAgora || h.Excluded || h.AlreadyRelayed || h.AbandonedCount >= 2 {
+	if h.LineageSwitched || !h.LaunchedByAgora || h.Excluded || h.AlreadyRelayed || AutoHandoffBreakerTripped(h.AbandonedCount) {
 		return false
 	}
 	return h.LastAbandonedAt == nil || !now.Before(h.LastAbandonedAt.Add(time.Hour))
@@ -103,6 +202,7 @@ func (a Arbiter) ChooseCreditSwitchTarget(
 	accounts map[string]QuotaAccount,
 	windowsByProvider map[string][]QuotaWindow,
 	rank int,
+	cause UnavailableCause,
 	now time.Time,
 ) *ArbitrationChoice {
 	level := LevelOfRank(rank)
@@ -111,7 +211,7 @@ func (a Arbiter) ChooseCreditSwitchTarget(
 	}
 	var withRoom []AvailableModel
 	for _, m := range available {
-		if CreditHasRoom(windowsByProvider[m.Account], a.scopesOf(m), now) {
+		if CreditHasRoomForCause(windowsByProvider[m.Account], a.scopesOf(m), cause, now) {
 			withRoom = append(withRoom, m)
 		}
 	}

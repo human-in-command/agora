@@ -315,7 +315,7 @@ func TestOrchestrationIntegrationEndToEnd(t *testing.T) {
 		t.Fatalf("MarkHandoffSeen = %+v, err = %v", seenHo, err)
 	}
 
-	// 7. Out-of-credit with optional session_id: auto_switch_on_quota must be OFF by default.
+	// 7. Out-of-credit with optional session_id: auto_switch_on_unavailable must be OFF by default.
 	sid := sess.ID
 	ooc, err := orchSvc.ReportOutOfCredit(ctx, machineActor, app.OutOfCreditInput{
 		Provider:  "google",
@@ -335,8 +335,8 @@ func TestOrchestrationIntegrationEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetUIModelSelection: %v", err)
 	}
-	if msView.AutoSwitchOnQuota {
-		t.Fatalf("expected auto_switch_on_quota=false by default")
+	if msView.AutoSwitchOnUnavailable {
+		t.Fatalf("expected auto_switch_on_unavailable=false by default")
 	}
 	if len(msView.Accounts) < 3 || len(msView.Levels) != 5 {
 		t.Fatalf("unexpected model selection counts: accounts=%d levels=%d", len(msView.Accounts), len(msView.Levels))

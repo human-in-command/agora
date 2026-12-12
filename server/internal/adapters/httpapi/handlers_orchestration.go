@@ -2065,13 +2065,13 @@ func (rt *Router) handlePostConnectorOutOfCredit(w http.ResponseWriter, r *http.
 		return
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{
-		"recorded":             res.Recorded,
-		"provider":             res.Provider,
-		"scope":                res.Scope,
-		"window":               res.Window,
-		"session_id":           res.SessionID,
-		"auto_switch_on_quota": res.AutoSwitchEnabled,
-		"failover_eligible":    res.FailoverEligible,
+		"recorded":                   res.Recorded,
+		"provider":                   res.Provider,
+		"scope":                      res.Scope,
+		"window":                     res.Window,
+		"session_id":                 res.SessionID,
+		"auto_switch_on_unavailable": res.AutoSwitchEnabled,
+		"failover_eligible":          res.FailoverEligible,
 	})
 }
 

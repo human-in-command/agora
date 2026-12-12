@@ -4116,8 +4116,8 @@ export const DICT = {
     'ra.running': 'En marche',
     'ra.stopped': 'À l’arrêt',
     'ra.threshold': 'Seuil de contexte',
-    'ra.quota_title': 'Bascule sur quota',
-    'ra.quota_explain': 'Quand un abonnement est épuisé, une session qu’un message attend passe, une seule fois, sur un autre outil du même niveau. Coupée, elles restent où elles sont ; les relais demandés à la main marchent toujours.',
+    'ra.unavailable_title': 'Relais automatique si l’abonnement est indisponible',
+    'ra.unavailable_explain': 'Quand un abonnement est épuisé ou échoue de façon répétée, une session qu’un message attend passe, une seule fois, sur un autre outil du même niveau. Les abonnements que vous suspendez relancent toujours leurs sessions ; les relais demandés à la main marchent toujours.',
 
     'time.never': 'jamais',
     'time.just_now': 'à l’instant',
@@ -8614,8 +8614,8 @@ export const DICT = {
     'ra.running': 'Enabled',
     'ra.stopped': 'Disabled',
     'ra.threshold': 'Context threshold',
-    'ra.quota_title': 'Switch on quota',
-    'ra.quota_explain': 'When a subscription is used up, a session with a message waiting moves, only once, to another tool of the same level. Off, they stay where they are; handoffs requested by hand still work.',
+    'ra.unavailable_title': 'Auto handoff when subscription unavailable',
+    'ra.unavailable_explain': 'When a subscription runs out of credit or fails launches repeatedly, a session with a message waiting moves, once, to another tool of the same level. Subscriptions you suspend always hand off their sessions; handoffs requested by hand still work.',
 
     'time.never': 'never',
     'time.just_now': 'just now',

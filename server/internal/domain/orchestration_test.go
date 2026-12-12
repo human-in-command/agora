@@ -288,10 +288,10 @@ func TestDynamicPreventiveThreshold5h(t *testing.T) {
 	}
 }
 
-func TestAutoSwitchOnQuotaIsOffByDefault(t *testing.T) {
-	// Default auto_switch_on_quota must be off.
-	if DefaultAutoSwitchOnQuota {
-		t.Fatalf("DefaultAutoSwitchOnQuota must be false by default")
+func TestAutoSwitchOnUnavailableIsOffByDefault(t *testing.T) {
+	// Default auto_switch_on_unavailable must be off.
+	if DefaultAutoSwitchOnUnavailable {
+		t.Fatalf("DefaultAutoSwitchOnUnavailable must be false by default")
 	}
 }
 

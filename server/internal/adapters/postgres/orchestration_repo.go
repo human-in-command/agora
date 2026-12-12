@@ -296,19 +296,19 @@ func (r *OrchestrationRepo) ListOpenSessionsForArbitration(ctx context.Context, 
 	return out, nil
 }
 
-func (r *OrchestrationRepo) GetUserAutoSwitchOnQuota(ctx context.Context, userID int64) (bool, error) {
+func (r *OrchestrationRepo) GetUserAutoSwitchOnUnavailable(ctx context.Context, userID int64) (bool, error) {
 	q := QuerierFromContext(ctx, r.pool)
 	var enabled bool
 	err := q.QueryRow(ctx, `
-		SELECT auto_switch_on_quota
+		SELECT auto_switch_on_unavailable
 		FROM users
 		WHERE id = $1
 	`, userID).Scan(&enabled)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return domain.DefaultAutoSwitchOnQuota, nil
+			return domain.DefaultAutoSwitchOnUnavailable, nil
 		}
-		return false, fmt.Errorf("get auto_switch_on_quota for user %d: %w", userID, err)
+		return false, fmt.Errorf("get auto_switch_on_unavailable for user %d: %w", userID, err)
 	}
 	return enabled, nil
 }

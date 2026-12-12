@@ -526,15 +526,15 @@ func (r *WorkerRepo) ListToolAccountOwners(ctx context.Context) ([]int64, error)
 	return out, rows.Err()
 }
 
-func (r *WorkerRepo) GetOwnerAutoSwitchOnQuota(ctx context.Context, ownerUserID int64) (bool, error) {
+func (r *WorkerRepo) GetOwnerAutoSwitchOnUnavailable(ctx context.Context, ownerUserID int64) (bool, error) {
 	q := QuerierFromContext(ctx, r.pool)
 	var enabled bool
-	err := q.QueryRow(ctx, `SELECT auto_switch_on_quota FROM users WHERE id = $1`, ownerUserID).Scan(&enabled)
+	err := q.QueryRow(ctx, `SELECT auto_switch_on_unavailable FROM users WHERE id = $1`, ownerUserID).Scan(&enabled)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return false, nil
 		}
-		return false, fmt.Errorf("get auto_switch_on_quota for user %d: %w", ownerUserID, err)
+		return false, fmt.Errorf("get auto_switch_on_unavailable for user %d: %w", ownerUserID, err)
 	}
 	return enabled, nil
 }
@@ -647,6 +647,74 @@ func (r *WorkerRepo) ListOwnerInstallations(ctx context.Context, ownerUserID int
 
 func (r *WorkerRepo) ListUserLevelOverrides(ctx context.Context, ownerUserID int64) ([]domain.UserLevelOverride, error) {
 	return NewOrchestrationRepo(r.pool).ListUserLevelOverrides(ctx, ownerUserID)
+}
+
+// ListRecentProviderLaunchOutcomes returns finished launch actions for an owner
+// since a timestamp so the domain can detect providers suffering repeated launch
+// failures. Emergency-switch launches are excluded so they cannot feed back into
+// the repeated-failure trigger or the relay circuit breaker (#342).
+func (r *WorkerRepo) ListRecentProviderLaunchOutcomes(
+	ctx context.Context,
+	ownerUserID int64,
+	since time.Time,
+) ([]domain.ProviderLaunchOutcome, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	rows, err := q.Query(ctx, `
+		SELECT COALESCE(NULLIF(lower(ta.provider), ''), ''),
+		       COALESCE(i.tool, ''),
+		       COALESCE(a.parameters->>'tool', ''),
+		       a.state,
+		       a.result,
+		       COALESCE(a.finished_at, a.requested_at)
+		FROM actions a
+		LEFT JOIN installations i ON i.id = a.target_installation_id
+		LEFT JOIN machines m ON m.id = i.machine_id
+		LEFT JOIN tool_accounts ta ON ta.id = COALESCE(a.target_tool_account_id, i.tool_account_id)
+		WHERE a.type IN ('agora/host.session.spawn', 'launch')
+		  AND a.state IN ('done', 'failed')
+		  AND COALESCE(a.finished_at, a.requested_at) >= $2
+		  AND COALESCE(a.parameters->>'credit_switch', '') <> 'true'
+		  AND (
+		      (m.owner_user_id = $1 AND m.retired_at IS NULL)
+		      OR ta.owner_user_id = $1
+		  )
+		ORDER BY COALESCE(a.finished_at, a.requested_at) DESC, a.id DESC
+	`, ownerUserID, since)
+	if err != nil {
+		return nil, fmt.Errorf("list recent provider launch outcomes for user %d: %w", ownerUserID, err)
+	}
+	defer rows.Close()
+
+	var out []domain.ProviderLaunchOutcome
+	for rows.Next() {
+		var (
+			provider   string
+			instTool   string
+			paramTool  string
+			state      string
+			result     []byte
+			finishedAt time.Time
+		)
+		if err := rows.Scan(&provider, &instTool, &paramTool, &state, &result, &finishedAt); err != nil {
+			return nil, fmt.Errorf("scan provider launch outcome: %w", err)
+		}
+		if provider == "" {
+			provider = domain.ToolProvider(instTool)
+		}
+		if provider == "" {
+			provider = domain.ToolProvider(paramTool)
+		}
+		if provider == "" {
+			continue
+		}
+		succeeded := state == domain.ActionStateDone && !domain.LaunchCompletedWithoutSession(state, result)
+		out = append(out, domain.ProviderLaunchOutcome{
+			Provider:   provider,
+			Succeeded:  succeeded,
+			FinishedAt: finishedAt,
+		})
+	}
+	return out, rows.Err()
 }
 
 func (r *WorkerRepo) ListOpenCreditSessions(ctx context.Context, ownerUserID int64) ([]ports.WorkerCreditSession, error) {

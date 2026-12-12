@@ -108,6 +108,16 @@ type HandoffDocSummary struct {
 	Version int
 }
 
+// HandoffAttachment describes an unarchived file attached to a message or thread,
+// rendered verbatim in emergency handoff briefs.
+type HandoffAttachment struct {
+	ID          int64
+	Name        string
+	ContentType string
+	SizeBytes   int64
+	MessageID   *int64
+}
+
 // HandoffThreadInventory holds the structured state of an open thread for
 // outgoing memory-aid breadcrumbs and successor instructions.
 type HandoffThreadInventory struct {
@@ -127,14 +137,16 @@ type HandoffThreadInventory struct {
 	Wakeups        []HandoffWakeupSummary
 	PinnedDocs     []HandoffDocSummary
 	ActiveDocs     []HandoffDocSummary
+	Attachments    []HandoffAttachment
 }
 
 // HandoffRecentMessage holds a formatted excerpt of a recent thread message.
 type HandoffRecentMessage struct {
-	ID        int64
-	TimeLabel string
-	Author    string
-	Text      string
+	ID          int64
+	TimeLabel   string
+	Author      string
+	Text        string
+	Attachments []HandoffAttachment
 }
 
 // HandoffLaunchedSession describes a live child session spawned by the predecessor lineage.
@@ -159,6 +171,9 @@ type HandoffInstructionInput struct {
 	Requester      string
 	OldSession     string
 	HandoffNote    string
+	OriginalRole   string
+	OriginalBrief  string
+	EmergencyCause UnavailableCause
 	Threads        []HandoffThreadInventory
 	Choice         *HandoffChoice
 	Launched       []HandoffLaunchedSession
@@ -595,7 +610,37 @@ func hasInventoryDetail(f HandoffThreadInventory) bool {
 		len(f.RequestsFromMe) > 0 ||
 		len(f.Wakeups) > 0 ||
 		len(f.PinnedDocs) > 0 ||
-		len(f.ActiveDocs) > 0
+		len(f.ActiveDocs) > 0 ||
+		len(f.Attachments) > 0
+}
+
+func formatAttachmentSize(sizeBytes int64) string {
+	switch {
+	case sizeBytes >= 1024*1024:
+		return fmt.Sprintf("%.1f MB", float64(sizeBytes)/(1024*1024))
+	case sizeBytes >= 1024:
+		return fmt.Sprintf("%.1f KB", float64(sizeBytes)/1024)
+	default:
+		return fmt.Sprintf("%d B", sizeBytes)
+	}
+}
+
+func formatAttachmentRef(threadID int64, a HandoffAttachment) string {
+	name := handoffName(a.Name, 80)
+	if name == "" {
+		name = "file"
+	}
+	var meta []string
+	if ct := strings.TrimSpace(a.ContentType); ct != "" {
+		meta = append(meta, ct)
+	}
+	if a.SizeBytes > 0 {
+		meta = append(meta, formatAttachmentSize(a.SizeBytes))
+	}
+	if len(meta) > 0 {
+		return fmt.Sprintf("#%d %q (%s) — `agora file %d %d`", a.ID, name, strings.Join(meta, ", "), threadID, a.ID)
+	}
+	return fmt.Sprintf("#%d %q — `agora file %d %d`", a.ID, name, threadID, a.ID)
 }
 
 func formatInventoryThreadLines(f HandoffThreadInventory) []string {
@@ -726,7 +771,55 @@ func formatInventoryThreadLines(f HandoffThreadInventory) []string {
 		}
 		out = append(out, "  - Active documents: "+strings.Join(chunks, ", "))
 	}
+	if len(f.Attachments) > 0 {
+		limit := len(f.Attachments)
+		if limit > 6 {
+			limit = 6
+		}
+		chunks := make([]string, 0, limit+1)
+		for _, a := range f.Attachments[:limit] {
+			chunks = append(chunks, formatAttachmentRef(f.ID, a))
+		}
+		if len(f.Attachments) > 6 {
+			chunks = append(chunks, fmt.Sprintf("+%d", len(f.Attachments)-6))
+		}
+		out = append(out, "  - Attachments: "+strings.Join(chunks, "; "))
+	}
 	return out
+}
+
+// BuildThreadAttachmentsBlock renders an explicit verbatim list of unarchived
+// attachments across taken-over threads for emergency handoffs.
+func BuildThreadAttachmentsBlock(threads []HandoffThreadInventory, budget int) []string {
+	if budget <= 0 {
+		budget = 1600
+	}
+	var lines []string
+	header := []string{"", "## Attachments on your taken-over threads (verbatim)"}
+	size := 0
+	for _, h := range header {
+		size += len(h) + 1
+	}
+	shown := 0
+	for _, f := range SortHandoffThreads(threads) {
+		if len(f.Attachments) == 0 {
+			continue
+		}
+		for _, a := range f.Attachments {
+			if shown == 0 {
+				lines = append(lines, header...)
+			}
+			line := fmt.Sprintf(`- Thread #%d "%s": %s`, f.ID, handoffName(f.Subject, HandoffSubjectMax), formatAttachmentRef(f.ID, a))
+			if shown > 0 && size+len(line)+1 > budget-80 {
+				lines = append(lines, "- … more attachments exist (`agora read <thread>`).")
+				return lines
+			}
+			lines = append(lines, line)
+			size += len(line) + 1
+			shown++
+		}
+	}
+	return lines
 }
 
 // BuildThreadInventoryBlock renders the system inventory of open threads for
@@ -829,6 +922,13 @@ func BuildRecentMessagesBlock(threads []HandoffThreadInventory, recent map[int64
 				author = "?"
 			}
 			blocks = append(blocks, fmt.Sprintf("[#%d %s] %s", m.ID, m.TimeLabel, author), text)
+			if len(m.Attachments) > 0 {
+				refs := make([]string, 0, len(m.Attachments))
+				for _, att := range m.Attachments {
+					refs = append(refs, formatAttachmentRef(f.ID, att))
+				}
+				blocks = append(blocks, "Attachments: "+strings.Join(refs, "; "))
+			}
 		}
 	}
 	if len(blocks) == 0 {
@@ -911,11 +1011,17 @@ func BuildSuccessorInstruction(in HandoffInstructionInput) string {
 		cites = append(cites, fmt.Sprintf("… and %d more", len(threads)-HandoffThreadsMax))
 	}
 
+	isEmergency := in.FallbackCredit || in.EmergencyCause != ""
+	cause := in.EmergencyCause
+	if cause == "" && isEmergency {
+		cause = UnavailableCauseExhausted
+	}
+
 	var lines []string
-	if in.FallbackCredit {
+	if isEmergency {
 		lines = append(lines, fmt.Sprintf(
-			"⚠️ EMERGENCY handoff brief (credit exhausted) from %s, triggered by %s:",
-			handoffName(in.OldSession, 120), handoffName(in.Requester, 120),
+			"⚠️ EMERGENCY RELAUNCH — there was a cut-off (%s). You were relaunched urgently to take over from %s (triggered by %s).",
+			cause.Label(), handoffName(in.OldSession, 120), handoffName(in.Requester, 120),
 		))
 	} else {
 		lines = append(lines, fmt.Sprintf(
@@ -994,33 +1100,35 @@ func BuildSuccessorInstruction(in HandoffInstructionInput) string {
 	pins := BuildPinnedDocsBlock(threads, 1200)
 	wakeups := BuildAdvisoryWakeupsBlock(threads, 1100)
 	inventory := BuildThreadInventoryBlock(threads, 2400)
-	excerpt := BuildRecentMessagesBlock(threads, in.RecentMessages, in.FallbackCredit)
+	excerpt := BuildRecentMessagesBlock(threads, in.RecentMessages, isEmergency)
 
 	lines = append(lines, pins...)
 	lines = append(lines, wakeups...)
 
-	if in.FallbackCredit {
+	if isEmergency {
 		lines = append(lines,
 			"",
-			"Next, **WARNING — emergency takeover after abrupt stop (no real handoff note)**:",
-			"- The previous session stopped abruptly due to exhausted credit without writing where "+
-				"it left off. Do not rush in blind: **reconstruct the history yourself** by reading "+
-				"the inventory, the expanded excerpt below, AND scrolling further back in active threads "+
-				"(`agora read <thread> -n 25`), then checking git state (`git status`, `git diff`, "+
-				"`git log -n 5`) and your sub-agents (`agora me`).",
-			"- Answer open requests (`agora requests`), post a brief factual status update in the "+
-				"active thread, and **at the slightest doubt about a decision or your direction, ask "+
-				"explicitly** (`agora question` if talking to the human, else message your coordinator) "+
-				"before acting.",
+			"## WARNING — emergency relaunch after cut-off (no handoff note from predecessor)",
+			fmt.Sprintf("- Cause: %s.", cause.Label()),
+			"- There was a cut-off and you were relaunched urgently without a handoff note. "+
+				"Agora did not summarize or guess what happened before.",
+			"- Re-read the thread carefully (`agora read <thread> -n 25` or `agora read <thread> --since <id>`), "+
+				"inspect every attachment (`agora file <thread> <id>`) and document (`agora doc <thread> <id>`), "+
+				"and check local state (`git status`, `git diff`, `git log -n 5`) and your sub-agents (`agora me`) before acting.",
+			"- Do not redo work already committed or delivered on disk, and never guess a missing instruction — ask in the thread.",
 		)
+		if role := strings.TrimSpace(in.OriginalRole); role != "" {
+			lines = append(lines, "", "## Original role (verbatim)", role)
+		}
+		if brief := strings.TrimSpace(in.OriginalBrief); brief != "" {
+			lines = append(lines, "", "## Original brief (verbatim)", brief)
+		}
 		lines = append(lines, inventory...)
-		lines = append(lines, "", "Emergency fallback sheet generated by Agora:", "", in.HandoffNote)
+		lines = append(lines, BuildThreadAttachmentsBlock(threads, 1600)...)
+		if note := strings.TrimSpace(in.HandoffNote); note != "" {
+			lines = append(lines, "", "## Note provided at launch (verbatim)", note)
+		}
 		lines = append(lines, excerpt...)
-		lines = append(lines,
-			"",
-			"Golden rule for this emergency takeover: do not redo what is already committed or "+
-				"delivered on disk, and **never guess** a missing instruction — ask in the thread.",
-		)
 		return strings.Join(lines, "\n")
 	}
 

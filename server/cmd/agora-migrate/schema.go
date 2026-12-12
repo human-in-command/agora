@@ -261,6 +261,7 @@ func allTableSpecs() []tableSpec {
 				col("auto_successor", kindBool, "auto_successor", "releve_auto"),
 				col("auto_successor_threshold", kindInt32, "auto_successor_threshold", "releve_auto_seuil"),
 				col("auto_switch_on_quota", kindBool),
+				col("auto_switch_on_unavailable", kindBool, "auto_switch_on_unavailable", "auto_switch_on_quota"),
 				col("created_at", kindTimestamp),
 			},
 			postRow: func(_ *migrateCtx, raw map[string]any, row []any) error {

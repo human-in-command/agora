@@ -1153,6 +1153,26 @@ func (r *OrchestrationRepo) BuildSessionThreadInventory(
 			dkRows.Close()
 		}
 
+		// Unarchived attachments on the thread (most recent first).
+		attRows, attErr := q.Query(ctx, `
+			SELECT id, name, content_type, size_bytes, message_id
+			FROM attachments
+			WHERE thread_id = $1
+			  AND archived_at IS NULL
+			ORDER BY id DESC
+			LIMIT 20
+		`, s.id)
+		if attErr == nil {
+			for attRows.Next() {
+				var att domain.HandoffAttachment
+				if attRows.Scan(&att.ID, &att.Name, &att.ContentType, &att.SizeBytes, &att.MessageID) != nil {
+					continue
+				}
+				inv.Attachments = append(inv.Attachments, att)
+			}
+			attRows.Close()
+		}
+
 		// Goal staleness: single source of truth (goal_reviewed_at) and pure domain rule.
 		if reviewedAt := domain.GoalReviewedAt(inv.Goal, s.goalReviewedAt, s.createdAt); reviewedAt != nil {
 			var msgsSince int
@@ -1249,6 +1269,50 @@ func (r *OrchestrationRepo) ListRecentThreadMessages(
 			desc[i], desc[j] = desc[j], desc[i]
 		}
 		if len(desc) > 0 {
+			msgIDs := make([]int64, len(desc))
+			for i := range desc {
+				msgIDs[i] = desc[i].ID
+			}
+			fRows, fErr := q.Query(ctx, `
+				SELECT src.message_id, att.id, att.name, att.content_type, att.size_bytes
+				FROM (
+					SELECT mf.message_id, mf.attachment_id, mf.position
+					FROM message_files mf
+					WHERE mf.message_id = ANY($1::bigint[])
+					UNION ALL
+					SELECT a.message_id, a.id AS attachment_id, 1000000 AS position
+					FROM attachments a
+					WHERE a.message_id = ANY($1::bigint[])
+					  AND NOT EXISTS (
+						SELECT 1 FROM message_files mf
+						WHERE mf.message_id = a.message_id AND mf.attachment_id = a.id
+					  )
+				) src
+				JOIN attachments att ON att.id = src.attachment_id
+				WHERE att.archived_at IS NULL
+				ORDER BY src.message_id ASC, src.position ASC, att.id ASC
+			`, msgIDs)
+			if fErr == nil {
+				byMsg := make(map[int64][]domain.HandoffAttachment)
+				for fRows.Next() {
+					var (
+						mid int64
+						att domain.HandoffAttachment
+					)
+					if fRows.Scan(&mid, &att.ID, &att.Name, &att.ContentType, &att.SizeBytes) != nil {
+						continue
+					}
+					m := mid
+					att.MessageID = &m
+					byMsg[mid] = append(byMsg[mid], att)
+				}
+				fRows.Close()
+				for i := range desc {
+					if atts := byMsg[desc[i].ID]; len(atts) > 0 {
+						desc[i].Attachments = atts
+					}
+				}
+			}
 			out[tid] = desc
 		}
 	}

@@ -782,10 +782,10 @@ func secretEraseReason(c ports.WorkerSecretCandidate, now time.Time) string {
 
 // --- 4. Credit Failover Loop ---
 
-// RunCreditFailoverTick evaluates saturated provider quotas per owner, posts
-// wall alerts for active/warm sessions, and triggers at most one automatic
-// cross-tool switch per owner per tick when auto_switch_on_quota is enabled.
-// Dormant sessions are never woken or alerted.
+// RunCreditFailoverTick evaluates unavailable subscriptions per owner (exhausted
+// credit, human suspension, or repeated launch failures), posts alerts when a
+// session waits, and triggers at most one automatic cross-tool switch per owner
+// per tick. Dormant sessions are never woken or alerted.
 func (s *WorkerService) RunCreditFailoverTick(ctx context.Context) (int, error) {
 	var (
 		totalEffects  int
@@ -837,7 +837,12 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 		return 0, nil, nil, err
 	}
 	suspensions := domain.SwitchingSuspensions(accounts)
-	if len(quotas) == 0 && len(suspensions) == 0 {
+	launchOutcomes, err := s.repo.ListRecentProviderLaunchOutcomes(ctx, ownerID, now.Add(-domain.LaunchFailureWindow))
+	if err != nil {
+		return 0, nil, nil, err
+	}
+	failingProviders := domain.ProviderRepeatedLaunchFailures(launchOutcomes, now)
+	if len(quotas) == 0 && len(suspensions) == 0 && len(failingProviders) == 0 {
 		return 0, nil, nil, nil
 	}
 	sessions, err := s.repo.ListOpenCreditSessions(ctx, ownerID)
@@ -856,7 +861,7 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 			return 0, nil, nil, err
 		}
 	}
-	autoSwitch, err := s.repo.GetOwnerAutoSwitchOnQuota(ctx, ownerID)
+	autoSwitch, err := s.repo.GetOwnerAutoSwitchOnUnavailable(ctx, ownerID)
 	if err != nil {
 		return 0, nil, nil, err
 	}
@@ -901,13 +906,15 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 		quotasByProv[acc.Provider] = append(quotasByProv[acc.Provider], qw)
 	}
 
-	// Sessions stopped by an exhausted or suspended subscription while something
-	// awaits them: a message, or the handoff note they can no longer write.
+	// Sessions stopped by an unavailable subscription (exhausted credit,
+	// human suspension, or repeated launch failures) while something awaits
+	// them: a message, or the handoff note they can no longer write.
 	type blockedSession struct {
 		sess           ports.WorkerCreditSession
 		tool           string
 		provider       string
-		window         domain.QuotaWindow // exhausted, unless suspended
+		cause          domain.UnavailableCause
+		window         domain.QuotaWindow // exhausted, when cause == UnavailableCauseExhausted
 		suspendedAt    *time.Time
 		handoffWaiting bool
 		// project holds the data marks of the session's project; unread, the session
@@ -922,22 +929,25 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 		if prov == "" {
 			continue
 		}
+		provKey := domain.ToolProvider(tool)
 		c := blockedSession{sess: sess, tool: tool, provider: prov}
-		if at, ok := suspensions[domain.ToolProvider(tool)]; ok {
+		if at, ok := suspensions[provKey]; ok {
+			c.cause = domain.UnavailableCauseSuspended
 			c.suspendedAt = &at
-		} else {
-			window := domain.CreditExhausted(quotasByProv[prov], domain.ScopesForModel(tool, sess.Model, prov), now)
-			if window == nil {
-				continue
-			}
+		} else if window := domain.CreditExhausted(quotasByProv[prov], domain.ScopesForModel(tool, sess.Model, prov), now); window != nil {
+			c.cause = domain.UnavailableCauseExhausted
 			c.window = *window
+		} else if _, ok := failingProviders[provKey]; ok {
+			c.cause = domain.UnavailableCauseLaunchFailures
+		} else {
+			continue
 		}
 		c.handoffWaiting = sess.HasActiveHandoff && sess.ActiveHandoffID != nil && sess.ActiveHandoffState == domain.HandoffStateNote
 		if sess.HasPendingTerminate || (sess.HasActiveHandoff && !c.handoffWaiting) {
 			continue // already leaving
 		}
 		awaited := domain.MessageAwaitsSession(sess.WaitingSince, now)
-		if c.suspendedAt != nil {
+		if c.cause == domain.UnavailableCauseSuspended {
 			awaited = domain.MessageHeldBySuspension(heldMessages[sess.SessionID].Since, *c.suspendedAt)
 		}
 		if !c.handoffWaiting && !awaited {
@@ -950,9 +960,9 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 				slog.String("error", c.projectErr.Error()),
 			)
 		}
-		// A subscription kept for manual use says nothing when it runs out, unless a client
-		// project has no other one.
-		if c.suspendedAt == nil && !c.project.ClientZDR && manualOnly[prov] {
+		// A subscription kept for manual use says nothing when it runs out or fails
+		// launches, unless a client project has no other one.
+		if c.cause != domain.UnavailableCauseSuspended && !c.project.ClientZDR && manualOnly[prov] {
 			continue
 		}
 		blocked = append(blocked, c)
@@ -1006,11 +1016,13 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 			targetInst *domain.Installation
 			target     domain.AvailableModel
 		)
-		// Suspending is the human's own act: it does not depend on the quota setting.
-		if c.projectErr == nil && (autoSwitch || c.suspendedAt != nil) && domain.CreditSwitchAllowed(domain.CreditSwitchHistory{
-			// Once per lineage prevents back and forth on quota. A suspension is a
-			// human act and never targets a suspended subscription.
-			LineageSwitched: c.sess.CreditSwitchedLineage && c.suspendedAt == nil,
+		// Suspending is the human's own act: it always switches, regardless of
+		// auto_switch_on_unavailable. Exhausted credit and repeated launch
+		// failures require the setting.
+		if c.projectErr == nil && (autoSwitch || c.cause == domain.UnavailableCauseSuspended) && domain.CreditSwitchAllowed(domain.CreditSwitchHistory{
+			// Once per lineage prevents back and forth on quota or launch failures.
+			// A suspension is a human act and never targets a suspended subscription.
+			LineageSwitched: c.sess.CreditSwitchedLineage && c.cause != domain.UnavailableCauseSuspended,
 			LaunchedByAgora: c.sess.LaunchedByAgora,
 			Excluded:        c.sess.AutoSuccessorExcluded,
 			AlreadyRelayed:  c.sess.AlreadyRelayed,
@@ -1053,7 +1065,7 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 			}
 			targetInst, target = pickFailoverTarget(
 				arbiter.ForProject(c.project, accounts), sessCatalog, quotaAccounts, quotasByProv, sessInstallations,
-				c.sess.MachineID, c.provider, c.tool, rank, now, zdrRequired,
+				c.sess.MachineID, c.provider, c.tool, rank, c.cause, failingProviders, now, zdrRequired,
 			)
 			// No successor in a project the owner has not approved.
 			if targetInst != nil && choicesRead &&
@@ -1065,6 +1077,9 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 		// Two sessions never work in the same files at once: without proof that this
 		// one is between two turns, it is not switched.
 		if targetInst == nil || !idleKnown {
+			if c.cause == domain.UnavailableCauseLaunchFailures {
+				continue
+			}
 			n, events := s.postCreditAlert(ctx, c.sess, c.provider, c.window, c.suspendedAt, heldMessages[c.sess.SessionID].ThreadIDs, c.project, now)
 			effects += n
 			threadEvents = append(threadEvents, events...)
@@ -1092,11 +1107,7 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 			acceptedReasoning = target.Effort
 		}
 
-		cause := "exhausted"
-		if c.suspendedAt != nil {
-			cause = "suspended"
-		}
-		note := s.buildRescueHandoffInstruction(ctx, c.sess, c.provider, cause, targetInst.Tool, target.ID, acceptedReasoning, now)
+		note := s.buildRescueHandoffInstruction(ctx, c.sess, c.cause, targetInst.Tool, target.ID, acceptedReasoning, now)
 		paramsMap := map[string]any{
 			"machine_id":                    c.sess.MachineID,
 			"predecessor_id":                c.sess.SessionID,
@@ -1107,6 +1118,7 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 			"role":                          c.sess.Role,
 			"name":                          successorName,
 			"from_provider":                 c.provider,
+			"unavailable_cause":             string(c.cause),
 			"rescue":                        true,
 			domain.HandoffParamCreditSwitch: true,
 		}
@@ -1139,7 +1151,7 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 					OwnerUserID:     &ownerID,
 					Parameters:      params,
 					HandoffNote:     note,
-					Reason:          fmt.Sprintf("Automatic credit rescue switch from %s (%s) to %s/%s.", c.provider, cause, targetInst.Tool, target.ID),
+					Reason:          fmt.Sprintf("Automatic emergency handoff from %s (%s) to %s/%s.", c.provider, c.cause, targetInst.Tool, target.ID),
 					RequestedAt:     now,
 					DueAt:           &dueAt,
 					DepositedAt:     &now,
@@ -1345,7 +1357,7 @@ func inferSessionTool(adapter, agentType string) string {
 }
 
 // pickFailoverTarget returns the installation and model a session of this level
-// moves to on its machine, when its own provider is exhausted.
+// moves to on its machine, when its own provider is unavailable.
 func pickFailoverTarget(
 	arbiter domain.Arbiter,
 	catalog []domain.AvailableModel,
@@ -1355,6 +1367,8 @@ func pickFailoverTarget(
 	machineID int64,
 	excludedProvider, currentTool string,
 	rank int,
+	cause domain.UnavailableCause,
+	failingProviders map[string]time.Time,
 	now time.Time,
 	zdrRequired bool,
 ) (*domain.Installation, domain.AvailableModel) {
@@ -1365,6 +1379,9 @@ func pickFailoverTarget(
 			continue
 		}
 		if isSyntheticInstallation(inst) || isInstallationNotSpawnable(inst, nil) {
+			continue
+		}
+		if _, failing := failingProviders[domain.ToolProvider(inst.Tool)]; failing {
 			continue
 		}
 		if zdrRequired && !domain.ToolGuaranteesZDR(inst.Tool) {
@@ -1378,6 +1395,9 @@ func pickFailoverTarget(
 		if m.Account == excludedProvider || strings.EqualFold(m.Tool, currentTool) {
 			continue
 		}
+		if _, failing := failingProviders[strings.ToLower(strings.TrimSpace(m.Account))]; failing {
+			continue
+		}
 		if zdrRequired && (!domain.ProviderGuaranteesZDR(m.Account) || !domain.ToolGuaranteesZDR(m.Tool)) {
 			continue
 		}
@@ -1387,7 +1407,7 @@ func pickFailoverTarget(
 		available = append(available, m)
 	}
 
-	choice := arbiter.ChooseCreditSwitchTarget(available, quotaAccounts, quotasByProv, rank, now)
+	choice := arbiter.ChooseCreditSwitchTarget(available, quotaAccounts, quotasByProv, rank, cause, now)
 	if choice == nil {
 		return nil, domain.AvailableModel{}
 	}
@@ -1403,7 +1423,8 @@ type creditRescueContextProvider interface {
 func (s *WorkerService) buildRescueHandoffInstruction(
 	ctx context.Context,
 	sess ports.WorkerCreditSession,
-	provider, cause, targetTool, targetModel, reasoning string,
+	cause domain.UnavailableCause,
+	targetTool, targetModel, reasoning string,
 	now time.Time,
 ) string {
 	var (
@@ -1429,13 +1450,6 @@ func (s *WorkerService) buildRescueHandoffInstruction(
 		}
 	}
 
-	var fallbackSheet strings.Builder
-	fmt.Fprintf(&fallbackSheet, "Automatic credit rescue handoff for %s@%s#%s (%s %s -> %s / %s).",
-		sess.AgentName, sess.MachineName, sess.Code, provider, cause, targetTool, targetModel)
-	if strings.TrimSpace(sess.LaunchBrief) != "" {
-		fmt.Fprintf(&fallbackSheet, "\n\nInitial brief:\n%s", strings.TrimSpace(sess.LaunchBrief))
-	}
-
 	choice := &domain.HandoffChoice{
 		Tool: targetTool,
 	}
@@ -1449,9 +1463,11 @@ func (s *WorkerService) buildRescueHandoffInstruction(
 	}
 	oldLabel := fmt.Sprintf("%s@%s#%s", sess.AgentName, sess.MachineName, sess.Code)
 	return domain.BuildSuccessorInstruction(domain.HandoffInstructionInput{
-		Requester:      "Agora (credit failover)",
+		Requester:      "Agora",
 		OldSession:     oldLabel,
-		HandoffNote:    fallbackSheet.String(),
+		OriginalRole:   sess.Role,
+		OriginalBrief:  sess.LaunchBrief,
+		EmergencyCause: cause,
 		Threads:        threads,
 		Choice:         choice,
 		Launched:       launched,

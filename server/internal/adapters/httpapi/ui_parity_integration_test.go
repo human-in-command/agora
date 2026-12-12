@@ -173,15 +173,15 @@ func TestUIParityIntegrationPG17(t *testing.T) {
 
 	// 3. Auto-handoff settings persistence (GET/PUT /api/v3/ui/settings/auto-handoff).
 	resp, data = doReq("PUT", "/api/v3/ui/settings/auto-handoff", map[string]any{
-		"active":    true,
-		"threshold": 450000,
-		"on_quota":  true,
+		"active":         true,
+		"threshold":      450000,
+		"on_unavailable": true,
 	}, cookie, nil)
-	if resp.StatusCode != http.StatusOK || data["active"] != true || data["threshold"] != float64(450000) || data["on_quota"] != true {
+	if resp.StatusCode != http.StatusOK || data["active"] != true || data["threshold"] != float64(450000) || data["on_unavailable"] != true {
 		t.Fatalf("put auto-handoff = %d %v", resp.StatusCode, data)
 	}
 	resp, data = doReq("GET", "/api/v3/ui/settings/auto-handoff", nil, cookie, nil)
-	if resp.StatusCode != http.StatusOK || data["active"] != true || data["threshold"] != float64(450000) || data["on_quota"] != true {
+	if resp.StatusCode != http.StatusOK || data["active"] != true || data["threshold"] != float64(450000) || data["on_unavailable"] != true {
 		t.Fatalf("get auto-handoff = %d %v", resp.StatusCode, data)
 	}
 

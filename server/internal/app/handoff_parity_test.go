@@ -377,7 +377,7 @@ func TestHandoffLevelArbitrationAndCrossToolPurgePostgres(t *testing.T) {
 	var actParams map[string]any
 	_ = json.Unmarshal(act.Parameters, &actParams)
 	instr, _ := actParams["instruction"].(string)
-	if !strings.Contains(instr, "⚠️ EMERGENCY handoff brief (credit exhausted)") {
+	if !strings.Contains(instr, "⚠️ EMERGENCY RELAUNCH — there was a cut-off (subscription credit exhausted)") {
 		t.Fatalf("expected emergency header in instruction, got:\n%s", instr)
 	}
 }

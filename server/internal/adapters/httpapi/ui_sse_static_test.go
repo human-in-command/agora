@@ -302,9 +302,9 @@ func newUITestSetup(t *testing.T, staticDir string, heartbeat time.Duration) (ht
 		profile: ports.UIUserProfile{
 			User:                   operatorUser,
 			Display:                "large",
-			AutoSuccessor:          true,
-			AutoSuccessorThreshold: &threshold,
-			AutoSwitchOnQuota:      false,
+			AutoSuccessor:           true,
+			AutoSuccessorThreshold:  &threshold,
+			AutoSwitchOnUnavailable: false,
 			Organizations: []ports.UIOrganizationMembership{
 				{ID: 1, Name: "Acme", Role: "owner", State: "active"},
 			},

@@ -21,7 +21,7 @@ type UIUserProfile struct {
 	Display                string
 	AutoSuccessor          bool
 	AutoSuccessorThreshold *int
-	AutoSwitchOnQuota      bool
+	AutoSwitchOnUnavailable bool
 	Organizations          []UIOrganizationMembership
 }
 

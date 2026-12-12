@@ -271,7 +271,7 @@ type ToolAccountView struct {
 
 // ModelSelectionView is the response model for GET /api/v3/ui/model-selection.
 type ModelSelectionView struct {
-	AutoSwitchOnQuota bool
+	AutoSwitchOnUnavailable bool
 	Accounts          []ToolAccountView
 	Levels            []ModelSelectionLevelView
 	Overrides         []domain.UserLevelOverride
@@ -2956,7 +2956,7 @@ func (s *OrchestrationService) ReportOutOfCredit(ctx context.Context, actor doma
 		return OutOfCreditResult{}, err
 	}
 
-	autoSwitch, err := s.repo.GetUserAutoSwitchOnQuota(ctx, actor.UserID)
+	autoSwitch, err := s.repo.GetUserAutoSwitchOnUnavailable(ctx, actor.UserID)
 	if err != nil {
 		return OutOfCreditResult{}, err
 	}
@@ -3002,7 +3002,7 @@ func (s *OrchestrationService) GetUIModelSelection(ctx context.Context, actor do
 	if err != nil {
 		return ModelSelectionView{}, err
 	}
-	autoSwitch, err := s.repo.GetUserAutoSwitchOnQuota(ctx, actor.UserID)
+	autoSwitch, err := s.repo.GetUserAutoSwitchOnUnavailable(ctx, actor.UserID)
 	if err != nil {
 		return ModelSelectionView{}, err
 	}
@@ -3166,8 +3166,8 @@ func (s *OrchestrationService) GetUIModelSelection(ctx context.Context, actor do
 	}
 
 	return ModelSelectionView{
-		AutoSwitchOnQuota: autoSwitch,
-		Accounts:          accViews,
+		AutoSwitchOnUnavailable: autoSwitch,
+		Accounts:                accViews,
 		Levels:            levels,
 		Overrides:         overrides,
 		EvaluatedAt:       now,
