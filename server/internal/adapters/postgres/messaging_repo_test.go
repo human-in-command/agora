@@ -2,6 +2,7 @@ package postgres_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"agora/server/internal/app"
 	"agora/server/internal/domain"
 	"agora/server/internal/ports"
+	"agora/shared/apiv3"
 )
 
 func TestMessagingRepoMultiOrgAndSkipLockedWakeups(t *testing.T) {
@@ -286,5 +288,98 @@ func TestMessagingRepoMultiOrgAndSkipLockedWakeups(t *testing.T) {
 	}
 	if len(reqPage.Items) != 1 || reqPage.Items[0].ID != req2.ID || !reqPage.HasMore {
 		t.Fatalf("ListThreadRequests before req3 = %v (hasMore=%v), want [%d] hasMore=true", reqPage.Items, reqPage.HasMore, req2.ID)
+	}
+}
+
+// TestMessagingRepoCloseReopenGuarded verifies that the close and reopen
+// transitions are guarded on the stored state: a transition whose UPDATE
+// matches no row refuses with the matching 409 instead of overwriting the
+// newer state, and a missing thread stays ErrNotFound.
+func TestMessagingRepoCloseReopenGuarded(t *testing.T) {
+	pool, _ := startTestPostgres(t)
+	ctx := context.Background()
+
+	if err := postgres.Migrate(ctx, pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	txMgr := postgres.NewTxManager(pool)
+	authRepo := postgres.NewAuthRepo(pool)
+	machineRepo := postgres.NewMachineRepo(pool)
+	sessionRepo := postgres.NewSessionRepo(pool)
+	msgRepo := postgres.NewMessagingRepo(pool)
+	bus := postgres.NewEventBus(pool)
+	t.Cleanup(func() { _ = bus.Close() })
+
+	now := time.Date(2026, 12, 1, 15, 0, 0, 0, time.UTC)
+	clk := ports.NewFakeClock(now)
+	svc := app.NewMessagingService(txMgr, msgRepo, authRepo, bus, clk)
+
+	user, err := authRepo.CreateUser(ctx, domain.User{
+		Login: "guarded_transitions", DisplayName: "Guard", Email: "guard@example.test", State: "active",
+	})
+	if err != nil {
+		t.Fatalf("create user: %v", err)
+	}
+	mach, err := machineRepo.CreateMachine(ctx, domain.Machine{
+		OwnerUserID: user.ID, Name: "host-guard", Kind: "machine", CreatedAt: now,
+	})
+	if err != nil {
+		t.Fatalf("create machine: %v", err)
+	}
+	agent, err := sessionRepo.GetOrCreateAgent(ctx, mach.ID, "gemini", "guard-a1", "repo", now)
+	if err != nil {
+		t.Fatalf("create agent: %v", err)
+	}
+	sess, err := sessionRepo.CreateSession(ctx, domain.Session{
+		AgentID: agent.ID, Code: "gaa11", Adapter: "gemini", WakeMode: "poll", StartedAt: now,
+	})
+	if err != nil {
+		t.Fatalf("create session: %v", err)
+	}
+	actor := domain.Actor{
+		Kind: domain.ActorSession, UserID: user.ID, MachineID: mach.ID, MachineName: mach.Name,
+		SessionID: sess.ID, SessionCode: sess.Code, AgentID: agent.ID, AgentName: agent.Name,
+	}
+
+	th, err := svc.CreateThread(ctx, actor, app.CreateThreadInput{Subject: "Guarded transitions"})
+	if err != nil {
+		t.Fatalf("CreateThread: %v", err)
+	}
+
+	// Close then close again: the second UPDATE matches no row and refuses.
+	if _, err := msgRepo.CloseThread(ctx, th.ID, agent.ID, "voluntary", "Done", now); err != nil {
+		t.Fatalf("close open thread: %v", err)
+	}
+	_, err = msgRepo.CloseThread(ctx, th.ID, agent.ID, "voluntary", "Again", now)
+	var closeRef *domain.Refusal
+	if errors.As(err, &closeRef) {
+		if closeRef.Status != 409 || closeRef.Code != apiv3.CodeAlreadyClosed {
+			t.Fatalf("close closed thread: status=%d code=%s, want 409 %s", closeRef.Status, closeRef.Code, apiv3.CodeAlreadyClosed)
+		}
+	} else {
+		t.Fatalf("close closed thread: err = %v, want 409 refusal", err)
+	}
+
+	// Reopen then reopen again: same guard on the other direction.
+	if _, err := msgRepo.ReopenThread(ctx, th.ID, now); err != nil {
+		t.Fatalf("reopen closed thread: %v", err)
+	}
+	_, err = msgRepo.ReopenThread(ctx, th.ID, now)
+	var reopenRef *domain.Refusal
+	if errors.As(err, &reopenRef) {
+		if reopenRef.Status != 409 || reopenRef.Code != apiv3.CodeAlreadyOpen {
+			t.Fatalf("reopen open thread: status=%d code=%s, want 409 %s", reopenRef.Status, reopenRef.Code, apiv3.CodeAlreadyOpen)
+		}
+	} else {
+		t.Fatalf("reopen open thread: err = %v, want 409 refusal", err)
+	}
+
+	// A missing thread stays ErrNotFound rather than a conflict.
+	if _, err := msgRepo.CloseThread(ctx, 987654321, agent.ID, "voluntary", "Done", now); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("close missing thread: err = %v, want ErrNotFound", err)
+	}
+	if _, err := msgRepo.ReopenThread(ctx, 987654321, now); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("reopen missing thread: err = %v, want ErrNotFound", err)
 	}
 }

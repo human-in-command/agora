@@ -1074,6 +1074,50 @@ func ValidateThreadReopen(thread Thread, reason string) (string, *Refusal) {
 	return clean, nil
 }
 
+// RefuseLostThreadTransition returns the 409 refusal for a guarded thread
+// state transition whose UPDATE matched no row because another writer changed
+// the state after it was validated: current is the state re-read from storage
+// once the update missed, target the state the transition tried to apply. The
+// refusals mirror the pre-flight validators so a transition lost to a
+// concurrent writer surfaces the same why and what_to_do instead of silently
+// overwriting the newer state.
+func RefuseLostThreadTransition(current, target string) *Refusal {
+	switch target {
+	case ThreadStateClosed: // a close that no longer applies
+		if current == ThreadStateClosed {
+			return Conflict(
+				apiv3.CodeAlreadyClosed,
+				"This thread is already closed.",
+				"No action is needed; reopen the thread if work must continue.",
+			)
+		}
+		return Conflict(
+			apiv3.CodeThreadArchived,
+			"This thread is archived and cannot be closed.",
+			"Archived threads are read-only.",
+		)
+	case ThreadStateOpen: // a reopen that no longer applies
+		if current == ThreadStateOpen {
+			return Conflict(
+				apiv3.CodeAlreadyOpen,
+				"This thread is already open.",
+				"You can post messages directly in this thread.",
+			)
+		}
+		return Conflict(
+			apiv3.CodeThreadArchived,
+			"This thread is archived and cannot be reopened.",
+			"Open a new thread referring to this one instead.",
+		)
+	default:
+		return Conflict(
+			apiv3.CodeThreadClosed,
+			"This thread's state changed while it was being updated.",
+			"Reload the thread and retry.",
+		)
+	}
+}
+
 // validateSessionCodeSuffix returns a refusal when the text after '#' is not a
 // 5-character session code. Purely numeric suffixes (thread or message numbers)
 // get a dedicated explanation.

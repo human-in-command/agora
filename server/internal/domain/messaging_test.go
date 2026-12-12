@@ -99,6 +99,39 @@ func TestValidateThreadCloseAndReopen(t *testing.T) {
 	}
 }
 
+func TestRefuseLostThreadTransition(t *testing.T) {
+	cases := []struct {
+		name       string
+		current    string
+		target     string
+		wantCode   apiv3.RefusalCode
+		wantStatus int
+	}{
+		// A close lost to a concurrent close or archive.
+		{"close on closed", ThreadStateClosed, ThreadStateClosed, apiv3.CodeAlreadyClosed, 409},
+		{"close on archived", ThreadStateArchived, ThreadStateClosed, apiv3.CodeThreadArchived, 409},
+		// A reopen lost to a concurrent reopen or archive.
+		{"reopen on open", ThreadStateOpen, ThreadStateOpen, apiv3.CodeAlreadyOpen, 409},
+		{"reopen on archived", ThreadStateArchived, ThreadStateOpen, apiv3.CodeThreadArchived, 409},
+		// Unknown targets still refuse instead of returning nil.
+		{"unknown target", ThreadStateOpen, "merged", apiv3.CodeThreadClosed, 409},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ref := RefuseLostThreadTransition(tc.current, tc.target)
+			if ref == nil {
+				t.Fatalf("lost transition (%s -> %s): refusal is nil", tc.current, tc.target)
+			}
+			if ref.Code != tc.wantCode {
+				t.Fatalf("lost transition (%s -> %s): code = %s, want %s", tc.current, tc.target, ref.Code, tc.wantCode)
+			}
+			if ref.Status != tc.wantStatus {
+				t.Fatalf("lost transition (%s -> %s): status = %d, want %d", tc.current, tc.target, ref.Status, tc.wantStatus)
+			}
+		})
+	}
+}
+
 func TestParseAgentTarget(t *testing.T) {
 	target, err := ParseAgentTarget("bob@host-1#ab12c")
 	if err != nil {

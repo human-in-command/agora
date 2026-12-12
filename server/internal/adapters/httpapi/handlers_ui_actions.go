@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"agora/server/internal/adapters/machinereturn"
 	"agora/server/internal/app"
@@ -267,7 +268,35 @@ func (rt *Router) resolveHumanRecipientForRequest(ctx context.Context, actor dom
 	return agentID, agentName + "@agora", nil
 }
 
-func (rt *Router) insertSystemMessage(ctx context.Context, t uiThreadMeta, content, event string, eventData map[string]any) (int64, error) {
+// uiQuerier abstracts the pool and transaction connections so a system
+// message can be written inside the same transaction as the state change it
+// records.
+type uiQuerier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}
+
+// lostUIThreadTransition resolves a guarded state transition that matched no
+// row: the thread is gone (404) or its state changed since it was checked, in
+// which case the re-read state is turned into the matching 409 refusal
+// instead of overwriting the newer state.
+func lostUIThreadTransition(ctx context.Context, q uiQuerier, threadID int64, target string) error {
+	var current string
+	err := q.QueryRow(ctx, `SELECT state FROM threads WHERE id = $1`, threadID).Scan(&current)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.NotFound(
+			apiv3.CodeNotFound,
+			fmt.Sprintf("Thread %d was not found.", threadID),
+			"Verify the thread ID and retry.",
+		)
+	}
+	if err != nil {
+		return fmt.Errorf("re-read state of thread %d: %w", threadID, err)
+	}
+	return domain.RefuseLostThreadTransition(current, target)
+}
+
+func (rt *Router) insertSystemMessage(ctx context.Context, q uiQuerier, t uiThreadMeta, content, event string, eventData map[string]any) (int64, error) {
 	var rawEventData []byte
 	if eventData != nil {
 		rawEventData, _ = json.Marshal(eventData)
@@ -278,7 +307,7 @@ func (rt *Router) insertSystemMessage(ctx context.Context, t uiThreadMeta, conte
 	}
 	now := rt.deps.Clock.Now().UTC()
 	var msgID int64
-	err := rt.deps.DB.QueryRow(ctx, `
+	err := q.QueryRow(ctx, `
 		INSERT INTO messages (thread_id, owner_user_id, team_id, kind, content, event, event_data, created_at)
 		VALUES ($1, $2, $3, 'system', $4, $5, $6, $7)
 		RETURNING id
@@ -286,8 +315,9 @@ func (rt *Router) insertSystemMessage(ctx context.Context, t uiThreadMeta, conte
 	if err != nil {
 		return 0, fmt.Errorf("insert system message: %w", err)
 	}
-	_, _ = rt.deps.DB.Exec(ctx, `UPDATE threads SET last_message_id = $1, last_activity_at = $2 WHERE id = $3`, msgID, now, t.ID)
-	rt.publishUIEvent(ctx, "message.created", t.ID, map[string]any{"thread_id": t.ID, "message_id": msgID})
+	if _, err := q.Exec(ctx, `UPDATE threads SET last_message_id = $1, last_activity_at = $2 WHERE id = $3`, msgID, now, t.ID); err != nil {
+		return 0, fmt.Errorf("update thread %d last message: %w", t.ID, err)
+	}
 	return msgID, nil
 }
 
@@ -1399,28 +1429,52 @@ func (rt *Router) handleAdminCloseThread(w http.ResponseWriter, r *http.Request)
 	if concl != "" {
 		conclPtr = &concl
 	}
-	if _, err := rt.deps.DB.Exec(r.Context(), `
+	tx, err := rt.deps.DB.Begin(r.Context())
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("begin close thread %d: %w", threadID, err))
+		return
+	}
+	defer func() { _ = tx.Rollback(r.Context()) }()
+
+	tag, err := tx.Exec(r.Context(), `
 		UPDATE threads
 		SET state = 'closed', closed_at = $1, closed_by = $2, closed_reason = 'operator', conclusion = $3, last_activity_at = $1
-		WHERE id = $4
-	`, now, humanAgentID, conclPtr, threadID); err != nil {
+		WHERE id = $4 AND state = 'open'
+	`, now, humanAgentID, conclPtr, threadID)
+	if err != nil {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("admin close thread %d: %w", threadID, err))
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		WriteError(w, r, rt.deps.Logger, lostUIThreadTransition(r.Context(), tx, threadID, domain.ThreadStateClosed))
 		return
 	}
 	sysText := "Thread closed by operator."
 	if concl != "" {
 		sysText = "Thread closed by operator: " + concl
 	}
-	sysMsgID, _ := rt.insertSystemMessage(r.Context(), t, sysText, "closed", map[string]any{"conclusion": concl})
+	sysMsgID, err := rt.insertSystemMessage(r.Context(), tx, t, sysText, "closed", map[string]any{"conclusion": concl})
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("admin close thread %d: %w", threadID, err))
+		return
+	}
 	decisionText := concl
 	if decisionText == "" {
 		decisionText = "Thread closed by operator"
 	}
 	decisionText = domain.TruncateRunes(decisionText, 500)
-	_, _ = rt.deps.DB.Exec(r.Context(), `
+	if _, err := tx.Exec(r.Context(), `
 		INSERT INTO decisions (thread_id, kind, text, said_by_human, author_agent, message_id, created_at)
 		VALUES ($1, 'close', $2, TRUE, $3, $4, $5)
-	`, threadID, decisionText, humanAgentID, sysMsgID, now)
+	`, threadID, decisionText, humanAgentID, sysMsgID, now); err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("admin close thread %d: %w", threadID, err))
+		return
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("commit close thread %d: %w", threadID, err))
+		return
+	}
+	rt.publishUIEvent(r.Context(), "message.created", t.ID, map[string]any{"thread_id": t.ID, "message_id": sysMsgID})
 
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"id":                threadID,
@@ -1473,12 +1527,24 @@ func (rt *Router) handleAdminReopenThread(w http.ResponseWriter, r *http.Request
 	}
 
 	now := rt.deps.Clock.Now().UTC()
-	if _, err := rt.deps.DB.Exec(r.Context(), `
+	tx, err := rt.deps.DB.Begin(r.Context())
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("begin reopen thread %d: %w", threadID, err))
+		return
+	}
+	defer func() { _ = tx.Rollback(r.Context()) }()
+
+	tag, err := tx.Exec(r.Context(), `
 		UPDATE threads
 		SET state = 'open', closed_at = NULL, closed_by = NULL, closed_reason = NULL, reopened_at = $1, last_activity_at = $1
-		WHERE id = $2
-	`, now, threadID); err != nil {
+		WHERE id = $2 AND state = 'closed'
+	`, now, threadID)
+	if err != nil {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("admin reopen thread %d: %w", threadID, err))
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		WriteError(w, r, rt.deps.Logger, lostUIThreadTransition(r.Context(), tx, threadID, domain.ThreadStateOpen))
 		return
 	}
 	reason := strings.TrimSpace(body.Reason)
@@ -1486,7 +1552,16 @@ func (rt *Router) handleAdminReopenThread(w http.ResponseWriter, r *http.Request
 	if reason != "" {
 		sysText = "Thread reopened by operator: " + reason
 	}
-	sysMsgID, _ := rt.insertSystemMessage(r.Context(), t, sysText, "reopened", map[string]any{"reason": reason})
+	sysMsgID, err := rt.insertSystemMessage(r.Context(), tx, t, sysText, "reopened", map[string]any{"reason": reason})
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("admin reopen thread %d: %w", threadID, err))
+		return
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("commit reopen thread %d: %w", threadID, err))
+		return
+	}
+	rt.publishUIEvent(r.Context(), "message.created", t.ID, map[string]any{"thread_id": t.ID, "message_id": sysMsgID})
 
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"id":                threadID,
@@ -1553,7 +1628,12 @@ func (rt *Router) handleAdminRenameThread(w http.ResponseWriter, r *http.Request
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("admin rename thread %d: %w", threadID, err))
 		return
 	}
-	sysMsgID, _ := rt.insertSystemMessage(r.Context(), t, fmt.Sprintf("Thread renamed to %q by operator.", subj), "renamed", map[string]any{"old": t.Subject, "new": subj})
+	sysMsgID, err := rt.insertSystemMessage(r.Context(), rt.deps.DB, t, fmt.Sprintf("Thread renamed to %q by operator.", subj), "renamed", map[string]any{"old": t.Subject, "new": subj})
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("admin rename thread %d: %w", threadID, err))
+		return
+	}
+	rt.publishUIEvent(r.Context(), "message.created", t.ID, map[string]any{"thread_id": t.ID, "message_id": sysMsgID})
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"id":                threadID,
 		"subject":           subj,
