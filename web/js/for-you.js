@@ -29,6 +29,7 @@ import { cardAction, compareKeys, threadSignature, questionSignature, RESTARTS, 
   keepAlive, selectionState, initials, bodyMode, stackOrder, forYouParts, later, progressValue, whoWaits, bringBackLate,
   remainderSummary, CLICK_THRESHOLD, following, reconnectState, reconnectPaintKey, disconnectionsTitle, questionTitle,
   forYouBadgeCount, newQuestionsToNotify, pendingInviteView, gatewayProposalView, forYouThreadWorking, forYouThreadBackgroundJob,
+  forYouThreadTakesPart,
   unapprovedRepositoryView, unapprovedRepositoriesTitle, unapprovedRepositoriesHero } from './for-you-pure.js';
 import { threadHasWorking, threadWorkingState, threadHasBackgroundJob, threadBackgroundJobState } from './activity.js';
 import { workingDiamondLabel, backgroundJobLabel } from './activity-pure.js';
@@ -378,6 +379,7 @@ export async function refreshForYou(navigation, opts, ready) {
           next_wakeup: t.next_wakeup ? { at: t.next_wakeup.at || t.next_wakeup.a,
             body: t.next_wakeup.body || t.next_wakeup.texte } : null,
           last_message_id: t.last_message_id, excerpts: [], suivi: true,
+          scope: t.scope,
           has_working_agent: !!t.has_working_agent,
           working_via: t.working_via || null,
           working_agents: Array.isArray(t.working_agents) ? t.working_agents : [],
@@ -385,12 +387,14 @@ export async function refreshForYou(navigation, opts, ready) {
           all_spaces: !!t.all_spaces,
           awaits_me: !!t.awaits_me, my_wakeup: !!t.my_wakeup,
         };
-        // Missing field: it is not set, "new" stays on last_message_id.
+        // Missing fields: they are not set ("new" stays on last_message_id; a thread
+        // without `me_participant` counts as participated).
         if (Object.prototype.hasOwnProperty.call(t, 'last_visible_message_id')) {
           tracking.last_visible_message_id = t.last_visible_message_id;
           tracking.last_message_author = t.last_message_author;
           tracking.last_message_silent = t.last_message_silent;
         }
+        if (Object.prototype.hasOwnProperty.call(t, 'me_participant')) tracking.me_participant = t.me_participant;
         return tracking;
       }));
     } catch (e) { /* followed threads will wait for the next read */ }
@@ -919,9 +923,9 @@ function ptThreadsReplies(bottom, data) {
     bottom.appendChild(h('div', { class: 'empty', text: tp('pt.no_thread') }));
     return;
   }
-  // the same arrangement as the thread column (classerFils): a thread followed without
-  // participating goes under "Between agents"
-  for (const s of classifyThreads(data.threads, { maintenantMs: now(), participe: (f) => !f.suivi,
+  // the same arrangement as the thread column (drawSections): a thread the user does not
+  // take part in, followed or between agents, goes under "Between agents"
+  for (const s of classifyThreads(data.threads, { maintenantMs: now(), participe: forYouThreadTakesPart,
     nonLu: (f) => unreadThread(f.thread_id, f) })) {
     bottom.appendChild(sectionHeader(s, 'pourtoi', () => redrawThreads(true)));
     if (foldedSection(s, 'pourtoi')) continue;
@@ -2646,12 +2650,16 @@ function followPresets() {
 }
 
 /**
- * A thread where the user takes part: subject, goal, last message, freshness; "Where do
- * things stand?" in one click (wakes participants), "Write" for a free message ("To" also
- * designates the concerned agent); "+" posts a ready preset, and the menu leads to their
- * management. The whole card opens the thread, except its action and writing zones.
+ * A thread of "For You": subject, goal, last message, freshness; "Where do things stand?"
+ * in one click (wakes participants), "Write" for a free message ("To" also designates the
+ * concerned agent); "+" posts a ready preset, and the menu leads to their management. The
+ * action row is for a thread the user takes part in only. The whole card opens the thread,
+ * except its action and writing zones.
  */
 function ptThread(f, narrow) {
+  // No action row where the user does not take part in the thread: they join it from the
+  // thread itself, as its page offers.
+  const takesPart = forYouThreadTakesPart(f);
   const status = h('div', { role: 'status' });
   const ta = h('textarea', { class: 'pt-text', rows: '3',
     placeholder: tp('pt.message_ph') });
@@ -2720,7 +2728,7 @@ function ptThread(f, narrow) {
     }
   };
   followPresets();
-  if (!f.suivi) loadPresets().then(buttons.dessiner, () => { /* "+" says the error */ });
+  if (takesPart) loadPresets().then(buttons.dessiner, () => { /* "+" says the error */ });
   // "+": the user's presets, common to all threads. The menu only shows titles; the content
   // leaves on click through the same path as "Write" (the "To" applies); "Manage…" replaces
   // the menu with the management panel, folded under the card.
@@ -2836,10 +2844,10 @@ function ptThread(f, narrow) {
         excerptAge(latest)),
       // The excerpt as plain text (no ** nor `, no agents' line).
       h('div', { class: 'pt-xt', text: readableExcerpt(latest.excerpt) || '—' })) : null,
-    // The "Open thread" button is gone: the card opens. A thread only followed (the user is
-    // not a participant, does not write there) no longer has an empty action row. The
-    // presets menu lives in the row: anchor of the floating panel, out of the flow.
-    f.suivi ? null : h('div', { class: 'pt-fact' }, whereAt, buttons, write, more, pmenu),
+    // The "Open thread" button is gone: the card opens. A thread the user does not take
+    // part in (only followed, or between agents) has no action row. The presets menu lives
+    // in the row: anchor of the floating panel, out of the flow.
+    takesPart ? h('div', { class: 'pt-fact' }, whereAt, buttons, write, more, pmenu) : null,
     box, panelG, status);
   card.addEventListener('mousedown', () => { bottomAtSel = String(window.getSelection() || ''); });
   card.addEventListener('click', () => {

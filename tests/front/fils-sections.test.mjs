@@ -96,7 +96,7 @@ cas('sans prédicat nonLu, aucun non lu', () => {
   assert.equal(r[0].nonLus, 0);
 });
 
-cas('participe : le prédicat reçu décide (Pour toi : tout est à soi)', () => {
+cas('participe : le prédicat reçu décide (Pour toi : un fil sans `me_participant` est à soi)', () => {
   const r = P.classifyThreads([fil(1, { me_participant: false })],
     { maintenantMs: MAINTENANT, participe: () => true });
   assert.deepEqual(resume(r), [['miens', [1]]]);
