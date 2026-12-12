@@ -84,4 +84,7 @@
 }
 @media (pointer: coarse) {
   .fb-chip, .fb-pill, .fb-seg .fb-chip, .fb-opt { min-height: 44px; }
+  /* 16 px like every entry field by finger: iOS zooms in below (agora.css).
+     The width raise above only covers the phone, not a tablet held wide. */
+  .fb-find, .fb-search { font-size: 16px; }
 }

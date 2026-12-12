@@ -52,6 +52,11 @@
 .trv-inline-ta { width: 100%; min-height: 54px; border: 0; background: none; color: var(--text);
   font: 13.5px/1.45 var(--sans); resize: vertical; }
 .trv-inline-ta:focus { outline: none; }
+/* By finger, iOS zooms in below 16 px (agora.css holds every entry field to
+   16 px on touch screens). */
+@media (pointer: coarse) {
+  .trv-inline-ta { font-size: 16px; }
+}
 .trv-inline-act { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
 .trv-inline-act .faint { margin-right: auto; font-size: 11.5px; }
 

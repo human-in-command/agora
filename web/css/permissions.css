@@ -157,6 +157,12 @@
   border-color: var(--accent);
 }
 
+/* By finger, iOS zooms in below 16 px (agora.css holds every entry field to
+   16 px on touch screens). */
+@media (pointer: coarse) {
+  .pt-permission-reason { font-size: 16px; }
+}
+
 .pt-permission-notice {
   margin: 0;
   font-size: 13px;
