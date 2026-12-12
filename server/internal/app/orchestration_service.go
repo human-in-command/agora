@@ -3335,6 +3335,9 @@ func (s *OrchestrationService) loadArbitrationBoard(ctx context.Context, ownerUs
 	installations = domain.WithoutSuspendedInstallations(installations, accounts)
 	if zdrRequired {
 		installations = domain.ZDRInstallations(installations, accounts)
+		if len(installations) == 0 {
+			return b, nil
+		}
 	}
 	b.models = resolveArbitrableModelsWithOverrides(installations, zdrRequired, b.overrides)
 	return b, nil
