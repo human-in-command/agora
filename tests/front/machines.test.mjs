@@ -22,7 +22,7 @@ function cas(nom, f) {
 
 // -- the accounts of the Subscriptions screen ---------------------------------------------
 
-cas('abonnements : un remplissage inconnu n’est pas montré, sauf s’il est seul', () => {
+cas('abonnements : un compte nu au remplissage inconnu n’est pas montré, sauf s’il est seul', () => {
   const compte = (provider, filling_known) => ({ provider, filling_known });
   const vus = (...c) => P.shownAccounts(c).map((x) => x.provider);
   assert.deepEqual(vus(compte('anthropic', true), compte('openai', false)), ['anthropic']);

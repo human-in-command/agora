@@ -6474,6 +6474,10 @@ button.fp-chip-b { cursor: pointer; }
 :is(#view-postes, #view-abonnements) .cp-fen.haut .cp-fen-bar i { background: var(--bad); box-shadow: 0 0 10px rgba(var(--bad-rgb),.6); }
 [data-theme="clair"] :is(#view-postes, #view-abonnements) .cp-fen.haut .cp-fen-bar i { box-shadow: none; }
 :is(#view-postes, #view-abonnements) .cp-fen-remise { display: block; font: 11.5px var(--mono); color: var(--faint); }
+/* a subscription nothing measures: the place of its gauges, an outline and the fact, never
+   a warning color — nobody failed */
+:is(#view-postes, #view-abonnements) .cp-unmeasured { padding: 14px; border-radius: 14px; border: 1px dashed var(--line);
+  font-size: 13px; color: var(--muted); }
 #view-abonnements .accounts-cards { align-items: start; }
 #view-abonnements .cp-tags .cp-suspend { margin-left: auto; }
 #view-abonnements .sp-h { font: 500 12px var(--sans); color: var(--muted); }

@@ -374,6 +374,26 @@ header.top .plans.pl-host.is-folded {
   pointer-events: none;
 }
 .pl-bare { cursor: default; }
+/* A connected account no window measures: its name and "not measured", under a dashed edge,
+   with no dot, gauge nor percentage. A link to the Subscriptions screen: it keeps the
+   pointer and the focus ring of a control. No opacity: the theme test measures token colors. */
+.pl-card.is-unmeasured,
+.pl-chip.is-unmeasured {
+  flex: none;
+  min-width: 0;
+  border-style: dashed;
+  text-decoration: none;
+}
+.pl-card.is-unmeasured .pl-name,
+.pl-chip.is-unmeasured .pl-chip-name {
+  color: var(--muted);
+  font-weight: 500;
+}
+.pl-unmeasured {
+  font: 500 10.5px var(--mono);
+  color: var(--faint);
+  white-space: nowrap;
+}
 /* Visually hidden text that still joins the accessible name. */
 .pl-sr {
   position: absolute;

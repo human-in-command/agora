@@ -8,7 +8,8 @@
  * another one of the same provider; then what was launched lately. The quotas are read here,
  * once; the Machines screen only names the accounts of each machine.
  *
- * The credits ribbon of the header (plans.js) leads here from its detail sheet.
+ * The credits ribbon of the header (plans.js) leads here from its detail sheet, and from the
+ * sober entry of an account whose quota nothing measures.
  *
  * Native ES module, no build tool; entry point and loading rules: app.js.
  */
@@ -19,8 +20,8 @@ import { tn, tp } from './i18n-pure.js';
 import { formatDecimal, formatPercent } from './formats-pure.js';
 import { GAUGE_THRESHOLD } from './participants.js';
 import { action } from './machines.js';
-import { accountManualOnlyToggle, accountMarkToggles, accountQuotaScopes, accountSuspendToggle, gaugeLevel, machineState, reliability,
-  shownAccounts, subscriptionsSubtitle } from './machines-pure.js';
+import { accountManualOnlyToggle, accountMarkToggles, accountQuotaScopes, accountSuspendToggle, gaugeLevel, machineState, quotaUnmeasured,
+  reliability, shownAccounts, subscriptionsSubtitle } from './machines-pure.js';
 import { refreshPlans } from './plans.js';
 import { accountFilling, handoffLines, launchLines, trendPaths } from './levels-panel-pure.js';
 import { chooseModel, levelRows, restoreLevel } from './subscription-models-pure.js';
@@ -267,11 +268,12 @@ const WEIGHTS = ['less', 'normal', 'more'];
 
 /**
  * How often Agora picks a subscription against the others: "Less · Normal · More". Nothing to
- * set with a single subscription, nor on one Agora never picks by itself.
+ * set with a single subscription, nor on one Agora never picks by itself: suspended, manual
+ * only, or of an unknown filling, which has no quota to weigh.
  */
 function weightChoice(c, all, view, msg) {
   const account = view && (view.accounts || []).find((a) => a.provider === c.provider);
-  const weighable = all.filter((x) => !x.suspended && !x.manual_only);
+  const weighable = all.filter((x) => !x.suspended && !x.manual_only && x.filling_known !== false);
   if (!account || !account.weight || !weighable.includes(c)
       || new Set(weighable.map((x) => x.provider)).size < 2) return null;
   const buttons = WEIGHTS.map((weight) => {
@@ -290,8 +292,8 @@ function weightChoice(c, all, view, msg) {
 
 /**
  * The card of an account: its name, its plan, suspended or not; its windows as large gauges
- * and their curve; the model of each level (once per provider); its marks, the machines
- * consuming it, its attachments.
+ * and their curve, or the neutral line of a quota nothing measures; the model of each level
+ * (once per provider); its marks, the machines consuming it, its attachments.
  */
 function cardAccount(c, all, view) {
   const manualMsg = h('div', { class: 'inv-msg', role: 'status' });
@@ -299,6 +301,7 @@ function cardAccount(c, all, view) {
   // measure.
   const marker = c.quotas.reduce((m, q) => (!m || q.measured_at < m.measured_at ? q : m), null);
   const readable = c.quota_readable && c.quota_readable.state === 'yes';
+  const unmeasured = quotaUnmeasured(c);
   const machineEntry = (p, i) => [i ? ', ' : '', h('b', { text: p.machine }),
     p.tools.length ? h('span', { class: 'faint', text: ` (${p.tools.map(toolName).join(', ')})` }) : null,
     p.state !== 'confirmed' ? h('span', { class: 'faint', text: ` — ${machineState(p.state)}` }) : null,
@@ -330,7 +333,11 @@ function cardAccount(c, all, view) {
     manualMsg,
     quotasView,
     fillingLine(c, view),
-    !readable ? h('div', { class: 'agent-meta warn-line', text: tp('machines.quota_unreadable', {
+    // Nothing measures this account and nobody failed: its card states the fact where the
+    // gauges of the others stand. The warning stays for a reading that fails.
+    unmeasured
+      ? h('div', { class: 'cp-unmeasured', title: tp('machines.quota_unmeasured_tip'), text: tp('machines.quota_unmeasured') })
+      : !readable ? h('div', { class: 'agent-meta warn-line', text: tp('machines.quota_unreadable', {
       raison: (c.quota_readable && c.quota_readable.reason) || tp('machines.reason_unknown'),
       suite: marker ? tp('machines.quota_last_real', { quand: when(marker.measured_at) }) : '' }) }) : null,
     all.find((x) => x.provider === c.provider) === c ? levelModels(c, view, manualMsg) : null,
