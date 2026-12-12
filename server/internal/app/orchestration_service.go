@@ -3232,7 +3232,7 @@ func (s *OrchestrationService) SetUIModelSelectionLevels(ctx context.Context, ac
 			return ModelSelectionView{}, domain.InvalidInput(
 				apiv3.CodeInvalidField,
 				fmt.Sprintf("overrides[%d].rank (%d) must be 0 (disabled) or one of 10, 20, 30, 40, 50.", i, *in.Rank),
-				"Use 0 to disable a model, or 10 (fast), 20 (standard), 30 (advanced), 40 (expert), 50 (max).",
+				"Use 0 to disable a model, or 10 (basic), 20 (standard), 30 (advanced), 40 (expert), 50 (max).",
 				apiv3.FieldProblem{Name: "overrides", Problem: "invalid rank"},
 			)
 		}

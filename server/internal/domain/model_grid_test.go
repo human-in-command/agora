@@ -47,12 +47,12 @@ func TestParseModelFileRefusesWhatItDoesNotUnderstand(t *testing.T) {
 		"unknown field":    `{"provider":"cursor","use":"backup","models":[]}`,
 		"wrong provider":   `{"provider":"google","models":[]}`,
 		"unknown level":    `{"provider":"cursor","models":[{"model":"a","level":"huge"}]}`,
-		"unknown effort":   `{"provider":"cursor","models":[{"model":"a","effort":"huge","level":"fast"}]}`,
-		"blank model":      `{"provider":"cursor","models":[{"model":"","level":"fast"}]}`,
-		"model with path":  `{"provider":"cursor","models":[{"model":"x/a","level":"fast"}]}`,
-		"uppercase":        `{"provider":"cursor","models":[{"model":"A","level":"fast"}]}`,
-		"two versions":     `{"provider":"cursor","models":[{"model":"a-{version}-{version}","level":"fast"}]}`,
-		"duplicate":        `{"provider":"cursor","models":[{"model":"a","level":"fast"},{"model":"a","level":"max"}]}`,
+		"unknown effort":   `{"provider":"cursor","models":[{"model":"a","effort":"huge","level":"basic"}]}`,
+		"blank model":      `{"provider":"cursor","models":[{"model":"","level":"basic"}]}`,
+		"model with path":  `{"provider":"cursor","models":[{"model":"x/a","level":"basic"}]}`,
+		"uppercase":        `{"provider":"cursor","models":[{"model":"A","level":"basic"}]}`,
+		"two versions":     `{"provider":"cursor","models":[{"model":"a-{version}-{version}","level":"basic"}]}`,
+		"duplicate":        `{"provider":"cursor","models":[{"model":"a","level":"basic"},{"model":"a","level":"max"}]}`,
 		"something after":  `{"provider":"cursor","models":[]} {}`,
 		"not even an JSON": `models`,
 	} {
@@ -99,7 +99,7 @@ func TestLineNamedOutrightWinsOverAVersionLine(t *testing.T) {
 
 func TestNewVersionInheritsTheLevelOfItsFamily(t *testing.T) {
 	for _, c := range []struct{ tool, model, effort, want string }{
-		{"zcode", "account:some-plan/GLM-9.4", "", "fast"},
+		{"zcode", "account:some-plan/GLM-9.4", "", "basic"},
 		{"claude-code", "claude-opus-9", "", "advanced"},
 		{"claude-code", "claude-opus-9", "high", "expert"},
 		{"claude-code", "claude-fable-9", "", "max"},
@@ -167,7 +167,7 @@ func TestInstanceModelsWinLineByLine(t *testing.T) {
 			t.Errorf("settings id = %q", m.LevelID())
 		}
 	}
-	if got := ResolveSessionLevel("codex", "gpt-6-luna", "", nil); got != "fast" {
+	if got := ResolveSessionLevel("codex", "gpt-6-luna", "", nil); got != "basic" {
 		t.Errorf("another tool changed: %q", got)
 	}
 }

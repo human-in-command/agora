@@ -139,7 +139,7 @@ export function gauge(m, short, opts) {
 
 // -- the cognitive tier of a session -------------------------------------------------------
 //
-// A session shows its tier of the cognitive 5-tier scale (Fast / Standard / Advanced /
+// A session shows its tier of the cognitive 5-tier scale (Basic / Standard / Advanced /
 // Expert / Max) instead of its raw model slug: the tier reads at a glance, the exact
 // model + reasoning effort stays on hover. The tier comes from the arbitration view
 // (GET /api/v3/ui/model-selection), reread at most every 60 s; a card already built is

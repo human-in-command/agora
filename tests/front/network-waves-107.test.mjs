@@ -12,8 +12,8 @@ const W = await import(new URL('../../web/js/network-waves-pure.js', import.meta
 const { G5 } = await import(new URL('../../web/js/network-g5-pure.js', import.meta.url));
 const read = (p) => readFileSync(new URL(`../../web/${p}`, import.meta.url), 'utf8');
 
-test('one more wave per level: none for fast, four for max', () => {
-  assert.deepEqual(['fast', 'standard', 'advanced', 'expert', 'max'].map(W.waveCount), [0, 1, 2, 3, 4]);
+test('one more wave per level: none for basic, four for max', () => {
+  assert.deepEqual(['basic', 'standard', 'advanced', 'expert', 'max'].map(W.waveCount), [0, 1, 2, 3, 4]);
   assert.deepEqual([10, 20, 30, 40, 50].map(W.waveCount), [0, 1, 2, 3, 4]);
 });
 

@@ -268,7 +268,7 @@ func TestCreditFailoverRule(t *testing.T) {
 		{"target above the limit", func(sc scenario) { setUtil(sc, 1, 71) }, "", 2},
 		{"target measure too old", func(sc scenario) { sc.repo.quotas[1][1].MeasuredAt = old }, "", 2},
 		{"only a weaker model is free", func(sc scenario) { setUtil(sc, 1, 100) }, "", 2},
-		{"fast session goes to a fast model", func(sc scenario) {
+		{"basic session goes to a basic model", func(sc scenario) {
 			sess(sc).Model = "claude-haiku-5-5"
 			setUtil(sc, 1, 71)
 		}, "zcode", 0},

@@ -52,7 +52,7 @@ func TestUnknownFillings(t *testing.T) {
 
 func TestUnknownFillingIsNeverPickedByItself(t *testing.T) {
 	models := []AvailableModel{
-		{ID: "gpt-x", Rank: FastRank, Account: "openai", Tool: "codex"},
+		{ID: "gpt-x", Rank: BasicRank, Account: "openai", Tool: "codex"},
 		{ID: "gpt-y", Rank: StandardRank, Account: "openai", Tool: "codex"},
 	}
 	arb := NewDefaultArbiter()
@@ -65,7 +65,7 @@ func TestUnknownFillingIsNeverPickedByItself(t *testing.T) {
 			t.Errorf("rank %d fell back on %s", rank, c.Model.ID)
 		}
 	}
-	if got := arb.EvaluateLevelCandidates(models, nil, nil, FastRank, nil, false, nil); len(got) != 1 || got[0].Reason != "unknown_filling" || got[0].Eligible {
+	if got := arb.EvaluateLevelCandidates(models, nil, nil, BasicRank, nil, false, nil); len(got) != 1 || got[0].Reason != "unknown_filling" || got[0].Eligible {
 		t.Errorf("candidates = %+v", got)
 	}
 	if c := arb.ToolNamed().Choose(models, nil, StandardRank, nil); c == nil || c.Model.ID != "gpt-y" {

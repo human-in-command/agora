@@ -44,7 +44,7 @@ func TestCheckSpawnChoice(t *testing.T) {
 		}
 	}
 	ref := CheckSpawnChoice(agent, false, "", "", "", "", "", 0)
-	for _, lvl := range []string{"fast", "standard", "advanced", "expert", "max"} {
+	for _, lvl := range []string{"basic", "standard", "advanced", "expert", "max"} {
 		if !strings.Contains(ref.WhatToDo, lvl+":") {
 			t.Errorf("the level refusal does not describe %s: %q", lvl, ref.WhatToDo)
 		}

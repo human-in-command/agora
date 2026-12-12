@@ -12,8 +12,8 @@ func TestParseLevelAndReservedHumanOnlyPermission(t *testing.T) {
 		raw  string
 		want int
 	}{
-		{"fast", FastRank},
-		{"10", FastRank},
+		{"basic", BasicRank},
+		{"10", BasicRank},
 		{"standard", StandardRank},
 		{"20", StandardRank},
 		{"advanced", AdvancedRank},
@@ -139,19 +139,19 @@ func TestArbiterReservedLevelNeverFallbackAndNotchOrdering(t *testing.T) {
 		t.Fatalf("max level must never be used as fallback, got %+v", fb)
 	}
 	// Verify grid recalibration invariants:
-	// no glm-5.3-high notch at rank 29, hydrogen-xhigh at StandardRank, hydrogen-medium at FastRank.
+	// no glm-5.3-high notch at rank 29, hydrogen-xhigh at StandardRank, hydrogen-medium at BasicRank.
 	for _, m := range ShippedModels() {
 		if strings.EqualFold(m.ID, "glm-5.3-high") {
 			t.Fatalf("glm-5.3-high must stay out of the grid")
 		}
-		if strings.EqualFold(m.ID, "glm-5.3") && m.Rank != FastRank {
-			t.Fatalf("glm-5.3 rank = %d, want FastRank (%d)", m.Rank, FastRank)
+		if strings.EqualFold(m.ID, "glm-5.3") && m.Rank != BasicRank {
+			t.Fatalf("glm-5.3 rank = %d, want BasicRank (%d)", m.Rank, BasicRank)
 		}
 		if strings.EqualFold(m.ID, "gemini-4-hydrogen-xhigh") && m.Rank != StandardRank {
 			t.Fatalf("gemini-4-hydrogen-xhigh rank = %d, want StandardRank (%d)", m.Rank, StandardRank)
 		}
-		if strings.EqualFold(m.ID, "gemini-4-hydrogen-medium") && m.Rank != FastRank {
-			t.Fatalf("gemini-4-hydrogen-medium rank = %d, want FastRank (%d)", m.Rank, FastRank)
+		if strings.EqualFold(m.ID, "gemini-4-hydrogen-medium") && m.Rank != BasicRank {
+			t.Fatalf("gemini-4-hydrogen-medium rank = %d, want BasicRank (%d)", m.Rank, BasicRank)
 		}
 	}
 }
@@ -165,7 +165,7 @@ func TestApplyUserLevelOverridesAndEvaluateCandidates(t *testing.T) {
 	overrides := []UserLevelOverride{
 		// Disable claude-sonnet-5-5 on claude-code (rank 0).
 		{Tool: "claude-code", ModelID: "claude-sonnet-5-5", Rank: 0},
-		// Promote gemini-4-hydrogen-medium from fast (10) to standard (20).
+		// Promote gemini-4-hydrogen-medium from basic (10) to standard (20).
 		{Tool: "gemini", ModelID: "gemini-4-hydrogen-medium", Rank: StandardRank},
 	}
 
@@ -213,17 +213,17 @@ func TestApplyUserLevelOverridesAndEvaluateCandidates(t *testing.T) {
 		t.Fatalf("promoted gemini-4-hydrogen-medium missing from standard candidates: %+v", reasons)
 	}
 
-	// Fast rank: zai is manual_only.
-	fastChoice := arb.Choose(effective, accounts, FastRank, nil)
-	fastCands := arb.EvaluateLevelCandidates(ShippedModels(), overrides, accounts, FastRank, fastChoice, false, nil)
+	// Basic rank: zai is manual_only.
+	basicChoice := arb.Choose(effective, accounts, BasicRank, nil)
+	basicCands := arb.EvaluateLevelCandidates(ShippedModels(), overrides, accounts, BasicRank, basicChoice, false, nil)
 	foundManual := false
-	for _, c := range fastCands {
+	for _, c := range basicCands {
 		if c.Tool == "zcode" && c.ModelID == "glm-5.3" && c.Reason == "manual_only" {
 			foundManual = true
 		}
 	}
 	if !foundManual {
-		t.Fatalf("expected zcode/glm-5.3 to report manual_only in fast candidates: %+v", fastCands)
+		t.Fatalf("expected zcode/glm-5.3 to report manual_only in basic candidates: %+v", basicCands)
 	}
 }
 
@@ -235,8 +235,8 @@ func TestResolveSessionLevel(t *testing.T) {
 	if got := ResolveSessionLevel("claude-code", "claude-sonnet-5-5", "medium", nil); got != "standard" {
 		t.Fatalf("claude-sonnet-5-5 + medium = %q, want standard", got)
 	}
-	if got := ResolveSessionLevel("claude-code", "claude-haiku-5-5", "", nil); got != "fast" {
-		t.Fatalf("claude-haiku-5-5 = %q, want fast", got)
+	if got := ResolveSessionLevel("claude-code", "claude-haiku-5-5", "", nil); got != "basic" {
+		t.Fatalf("claude-haiku-5-5 = %q, want basic", got)
 	}
 	if got := ResolveSessionLevel("claude-code", "claude-fable-5-2", "max", nil); got != "max" {
 		t.Fatalf("claude-fable-5-2 + max = %q, want max", got)

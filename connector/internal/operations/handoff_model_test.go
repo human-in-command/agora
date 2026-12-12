@@ -111,12 +111,12 @@ func TestHandoffLevelOption(t *testing.T) {
 		t.Fatalf("body for --level advanced: %+v", c)
 	}
 
-	r, err = g.Parse([]string{"handoff", "2643", "--level", "fast"})
+	r, err = g.Parse([]string{"handoff", "2643", "--level", "basic"})
 	if err != nil {
-		t.Fatalf("parse --level fast: %v", err)
+		t.Fatalf("parse --level basic: %v", err)
 	}
-	if c := HandoffBody(A(r.Args)); c == nil || c.Get("level") != "fast" {
-		t.Fatalf("body for --level fast: %+v", c)
+	if c := HandoffBody(A(r.Args)); c == nil || c.Get("level") != "basic" {
+		t.Fatalf("body for --level basic: %+v", c)
 	}
 
 	r, err = g.Parse([]string{"handoff", "2643", "--level", "max"})

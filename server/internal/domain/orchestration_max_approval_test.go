@@ -151,7 +151,7 @@ func TestMaxLevelNeverChosenAutomatically(t *testing.T) {
 	}
 	// Leave only the max model's account unsaturated: the worst case for a leak.
 	saturated["anthropic"] = QuotaAccount{Provider: "anthropic", Quotas: map[string]float64{"5h": 0}, Now: now}
-	for _, rank := range []int{FastRank, StandardRank, AdvancedRank, ExpertRank} {
+	for _, rank := range []int{BasicRank, StandardRank, AdvancedRank, ExpertRank} {
 		for _, accounts := range []map[string]QuotaAccount{{}, saturated} {
 			if c := arb.Choose(models, accounts, rank, nil); c != nil && c.Model.Rank == MaxRank {
 				t.Fatalf("Choose(rank %d) picked max model %s", rank, c.Model.ID)

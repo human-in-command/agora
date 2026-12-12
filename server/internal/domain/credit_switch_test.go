@@ -116,7 +116,7 @@ func TestChooseCreditSwitchTargetKeepsTheLevel(t *testing.T) {
 	}
 	// Only a weaker model has room: the session stays where it is.
 	if got := pick(ExpertRank, 95, 5, nil); got != "" {
-		t.Errorf("expert target with only a fast model free = %q, want none", got)
+		t.Errorf("expert target with only a basic model free = %q, want none", got)
 	}
 	if got := pick(MaxRank, 5, 5, nil); got != "" {
 		t.Errorf("max target = %q, want none", got)
