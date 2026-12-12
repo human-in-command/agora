@@ -3334,9 +3334,6 @@ func (s *OrchestrationService) loadArbitrationBoard(ctx context.Context, ownerUs
 	b.catalog = domain.ModelsFor(installations)
 	installations = domain.WithoutSuspendedInstallations(installations, accounts)
 	if zdrRequired {
-		// The grid still names models by tool: without this, a non-ZDR-linked
-		// installation's models would enter arbitration at the tool's native
-		// (ZDR) provider and only be refused at launch.
 		installations = domain.ZDRInstallations(installations, accounts)
 	}
 	b.models = resolveArbitrableModelsWithOverrides(installations, zdrRequired, b.overrides)

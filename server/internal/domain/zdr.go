@@ -44,8 +44,6 @@ func ToolGuaranteesZDR(tool string) bool {
 
 // InstallationGuaranteesZDR reports whether the provider an installation draws
 // on guarantees ZDR: its linked account's provider, else its tool's native one.
-// A tool usually served by a ZDR provider but linked to a non-ZDR account does
-// not guarantee ZDR, and the other way round.
 func InstallationGuaranteesZDR(inst Installation, accounts []ToolAccount) bool {
 	return ProviderGuaranteesZDR(InstallationProvider(inst, accounts))
 }
@@ -82,9 +80,8 @@ func ModelGuaranteesZDR(m AvailableModel) bool {
 }
 
 // ZDRInstallations keeps only the installations whose linked account provider
-// guarantees ZDR (tool fallback when unlinked). Arbitration on a ZDR target
-// builds its models from these alone: a model grid still indexed by tool
-// would otherwise offer a non-ZDR account's tool at its native provider.
+// guarantees ZDR (tool fallback when unlinked). Used to build the candidate
+// installations of an arbitration on a ZDR target.
 func ZDRInstallations(insts []Installation, accounts []ToolAccount) []Installation {
 	out := make([]Installation, 0, len(insts))
 	for _, inst := range insts {

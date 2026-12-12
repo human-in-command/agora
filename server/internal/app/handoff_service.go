@@ -846,9 +846,7 @@ func (s *OrchestrationService) RequestHandoff(ctx context.Context, actor domain.
 		return domain.Handoff{}, err
 	}
 
-	// Enforce ZDR boundary before creating the handoff record. The check
-	// judges the provider of the account the successor tool draws on, never
-	// the tool name alone.
+	// Enforce ZDR boundary before creating the handoff record.
 	if !prep.Project.marks.ClientZDR {
 		var (
 			insts    []domain.Installation
@@ -1241,9 +1239,7 @@ func (s *OrchestrationService) DepositHandoffNote(ctx context.Context, actor dom
 	if err := s.checkHandoffToolNotSuspended(ctx, sess, prep.Tool); err != nil {
 		return domain.Handoff{}, domain.Action{}, err
 	}
-	// Re-verify ZDR boundary before queuing the successor launch action. The
-	// check judges the account the successor tool draws on, never the tool
-	// name alone.
+	// Re-verify ZDR boundary before queuing the successor launch action.
 	if !prep.Project.marks.ClientZDR {
 		var (
 			insts    []domain.Installation

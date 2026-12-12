@@ -7,8 +7,7 @@ import (
 	"agora/shared/apiv3"
 )
 
-// Cross-pair fixtures: a tool served by another provider's account. The
-// linked account's provider decides, never the tool's native provider.
+// Cross-pair fixtures: one tool served by another provider's account.
 func crossPairAccounts() []ToolAccount {
 	return []ToolAccount{
 		{ID: 7, Provider: "openrouter"},
@@ -105,8 +104,7 @@ func TestCrossPairZDRJudgesLinkedAccount(t *testing.T) {
 		t.Fatal("a model without an account must fall back to its tool's provider")
 	}
 
-	// The usual ZDR tool, linked to a non-ZDR account, is refused on a ZDR
-	// repository — and the refusal names the account's provider.
+	// A refused launch names the account provider.
 	ref := CheckToolZDRAllowed("claude-code", "private-app", "", insts, accounts, choices)
 	if ref == nil || ref.Status != 422 || ref.Code != apiv3.CodeZDRRequired {
 		t.Fatalf("claude-code on OpenRouter account = %v, want 422 zdr_required", ref)
@@ -143,8 +141,7 @@ func TestZDRInstallationsCrossPair(t *testing.T) {
 func TestFirstPickableCrossPairZDR(t *testing.T) {
 	accounts := crossPairAccounts()
 	claudeOnOpenRouter, opencodeOnAnthropic := crossPairInsts()
-	// opencode (native non-ZDR) on a ZDR account comes first: it is the
-	// pickable one, ahead of claude-code (native ZDR) on a non-ZDR account.
+	// The ZDR-guaranteeing installation is picked first.
 	if got := FirstPickable([]Installation{opencodeOnAnthropic, claudeOnOpenRouter}, accounts, nil, true); got != 0 {
 		t.Fatalf("FirstPickable = %d, want 0 (the installation on the ZDR account)", got)
 	}
