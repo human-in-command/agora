@@ -13,6 +13,7 @@
  * subscription, last 24 h highlighted; since the start of the period for a limit longer than
  * a week), the server's forecast in words, 30 min / 1 h / 24 h trend deltas, measurement age, source and reliability. Colors follow the consumed
  * level alone (green, orange from 70 %, dark orange from 85 %, red when blocked).
+ * Free OpenRouter requests draw today's progression against their daily limit instead.
  *
  * Stale or failing measure: the last real value stays visible, muted and hatched, with age
  * and short failure cause ("429"). Never invents figures: no derivative without its reference
@@ -36,7 +37,7 @@ import { REQUEST_HIST_MIN, SINCE_HIST_MIN, AGG_WEEK, DAYS_WEEK, WEEK_MIN, SLICES
          windowBurn, blockState, shownWindows, shortWindow, tokensByProvider,
          weekMarkers, windowSerie, prevails, mainScope, normalizeScope, scopeLabel,
          readPlansFolded, writePlansFolded, weeklyTokenTotal, isBackupProvider,
-         isManualOnlyProvider, isSuspendedProvider, ribbonKeepsAccount, bareSuspendedEntry, openRouterRequests, longestQuota, mostCriticalQuota,
+         isManualOnlyProvider, isSuspendedProvider, ribbonKeepsAccount, bareSuspendedEntry, openRouterRequests, openRouterDaySeries, longestQuota, mostCriticalQuota,
          levelTier, orderProvidersByImportance } from './plan-metering.js';
 import { byPressure, forecastOf, forecastSentence, periodBurn } from './quota-forecast-pure.js';
 import { shortDueDate } from './model-selection-pure.js';
@@ -267,6 +268,57 @@ function weekCurve(points, { step = AGG_WEEK, days = DAYS_WEEK } = {}) {
 }
 
 /**
+ * Today's free-request progression for OpenRouter: the day's real readings
+ * only (strict ground truth — no synthetic point at the UTC reset, so a
+ * single reading draws its dot alone). Like `weekCurve`, the scale is the
+ * day's own peak (a stand-in of 1 when nothing was used yet): on the fixed
+ * 0..limit scale a small count would hug the baseline unreadably. The
+ * absolute figure stays in the aria label and beside the heading.
+ */
+function dayRequestsCurve(series, nowMs) {
+  if (!series || !series.points.length) return null;
+  const width = SLICES_WEEK;
+  const points = series.points;
+  const last = points[points.length - 1];
+  const peak = Math.max(1, ...points.map((p) => p.used));
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${width} ${HISTO_H}`);
+  svg.setAttribute('width', String(HISTO_PX));
+  svg.setAttribute('height', String(HISTO_H));
+  svg.setAttribute('class', 'f-curve');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', tp('forfaits.day_curve_aria', { used: last.used, limit: series.limit }));
+  const base = document.createElementNS(SVG_NS, 'line');
+  base.setAttribute('x1', '0');
+  base.setAttribute('x2', String(width));
+  base.setAttribute('y1', String(HISTO_H - 1));
+  base.setAttribute('y2', String(HISTO_H - 1));
+  base.setAttribute('class', 'fc-base');
+  svg.appendChild(base);
+  const end = Math.max(nowMs || 0, last.t, series.start + 1);
+  const X = (t) => width * (t - series.start) / (end - series.start);
+  const Y = (v) => (HISTO_H - 3) * (1 - Math.max(0, Math.min(peak, v)) / peak) + 1.5;
+  if (points.length > 1) {
+    const d = points.map((p, i) => `${i ? 'L' : 'M'}${X(p.t).toFixed(1)} ${Y(p.used).toFixed(1)}`).join('');
+    const area = document.createElementNS(SVG_NS, 'path');
+    area.setAttribute('d', `${d}L${X(last.t).toFixed(1)} ${HISTO_H - 1}L${X(points[0].t).toFixed(1)} ${HISTO_H - 1}Z`);
+    area.setAttribute('class', 'fc-area');
+    svg.appendChild(area);
+    const line = document.createElementNS(SVG_NS, 'path');
+    line.setAttribute('d', d);
+    line.setAttribute('class', 'fc-line fc-line-day');
+    svg.appendChild(line);
+  }
+  const dot = document.createElementNS(SVG_NS, 'circle');
+  dot.setAttribute('cx', X(last.t).toFixed(1));
+  dot.setAttribute('cy', Y(last.used).toFixed(1));
+  dot.setAttribute('r', '1.8');
+  dot.setAttribute('class', 'fc-point fc-point-day fc-point-end');
+  svg.appendChild(dot);
+  return svg;
+}
+
+/**
  * The multi-scope sheet's "Activity 7 days": one stacked curve per scope (in canonical
  * group order), each drawn on its own vertical scale (`peak || 1`) so a busy scope never
  * crushes a quieter one. Every SVG shares the same 7-day / 24-hour horizontal grid; each
@@ -401,6 +453,11 @@ function buildProviderModel(cs, hist, usage, manualOnlyProviders, nowMs) {
   const creditScopes = credit && !monthly && groups.length > 1
     ? scopeCreditCurves(groups.map((g) => g.scope ?? ''), accountIds, hist, longest.window, nowMs)
     : null;
+  // Free OpenRouter requests have no 7-day credit curve (above): their detail sheet
+  // draws today's progression against the daily limit instead, from the same history.
+  const dayRequests = isFreeRequests && !degrade
+    ? openRouterDaySeries(accountIds, hist, nowMs)
+    : null;
   // Where each scope is heading before its reset (the server's forecast).
   const forecasts = degrade ? [] : scopeForecasts(groups, cs, nowMs);
   const backup = isBackupProvider(cs);
@@ -440,6 +497,7 @@ function buildProviderModel(cs, hist, usage, manualOnlyProviders, nowMs) {
     degrade,
     credit,
     creditScopes,
+    dayRequests,
     period,
     forecasts,
     deltas,
@@ -564,15 +622,20 @@ function renderDetailPopover(item, nowMs, onClose) {
   const scopesDraw = curve && item.creditScopes
     ? weekCurveScopes(item.creditScopes, { step: curve.step, days: curve.days })
     : null;
-  if (curve || item.deltas.length || item.forecasts.length) {
+  const dayCurve = !curve && item.dayRequests ? dayRequestsCurve(item.dayRequests, nowMs) : null;
+  const dayHeadRight = dayCurve
+    ? `${formatInteger(item.dayRequests.points[item.dayRequests.points.length - 1].used)} / ${formatInteger(item.dayRequests.limit)}`
+    : null;
+  if (curve || dayCurve || item.deltas.length || item.forecasts.length) {
     const trend = h('div', { class: 'pl-pop-trend' });
     const headRight = curve
       ? tp('forfaits.credit_peak', { pic: formatPercent(curve.pic, 1), pas: curve.step })
       : tp('forfaits.recent_deltas');
     const tokensTip = item.tokens7d > 0 ? tp('forfaits.tokens_7d_tip', { total: formatTokensShort(item.tokens7d) }) : null;
     trend.appendChild(h('div', { class: 'pl-pop-trend-head', title: scopesDraw ? tokensTip : null },
-      h('strong', { text: curve ? tp('forfaits.activity_days', { n: curve.days }) : tp('forfaits.recent_deltas') }),
-      curve && !scopesDraw ? h('span', { text: headRight, title: tokensTip }) : null));
+      h('strong', { text: curve ? tp('forfaits.activity_days', { n: curve.days }) : dayCurve ? tp('forfaits.requests_today') : tp('forfaits.recent_deltas') }),
+      curve && !scopesDraw ? h('span', { text: headRight, title: tokensTip })
+        : dayHeadRight ? h('span', { text: dayHeadRight }) : null));
     if (scopesDraw) {
       trend.appendChild(h('div', {
         class: 'pl-pop-curves',
@@ -595,6 +658,13 @@ function renderDetailPopover(item, nowMs, onClose) {
           curve.svg,
           h('span', { class: 'fc-rep fc-rep-7j', text: tp('forfaits.days_short', { n: curve.days }) }),
           h('span', { class: 'fc-rep fc-rep-24h', text: '24h' }))));
+    }
+    if (dayCurve) {
+      trend.appendChild(h('div', { class: 'pl-pop-curve' },
+        h('span', { class: 'f-curve-frame' },
+          dayCurve,
+          h('span', { class: 'fc-rep fc-rep-7j', text: '00h UTC' }),
+          h('span', { class: 'fc-rep fc-rep-24h', text: tp('forfaits.now_short') }))));
     }
     if (item.deltas.length) {
       trend.appendChild(h('div', { class: 'pl-pop-deltas' },
