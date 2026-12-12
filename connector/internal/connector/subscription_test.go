@@ -88,8 +88,8 @@ func TestDeclarationCarriesLinkedAccountProvider(t *testing.T) {
 		case "claude-code":
 			claudeEntry = o
 		case "zcode":
-			if got := pyjson.Str(o.Get("provider")); got != "" {
-				t.Fatalf("zcode has no serving account here, provider = %q, want empty", got)
+			if o.Get("provider") != nil {
+				t.Fatalf("zcode has no serving account here, provider = %v, want absent", o.Get("provider"))
 			}
 		}
 	}
