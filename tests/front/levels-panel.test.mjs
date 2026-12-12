@@ -78,6 +78,25 @@ test('each level says its model, its subscription, and why that one', () => {
   assert.deepEqual(levelLines(null, null).map((x) => x.model), ['—', '—', '—', '—', '—']);
 });
 
+test('each level line carries the description the agents read, in FR and EN', () => {
+  // the very texts of tier.<rank>.help: what the panel says must be what the agents read
+  const help = (lang) => {
+    setAppLanguage(lang);
+    try { return levelLines(VIEW, NAMES).map((x) => x.help); }
+    finally { setAppLanguage('en'); }
+  };
+  assert.deepEqual(help('en'), ['monitoring, triage, simple checks',
+    'well-scoped work, writing or execution from clear instructions',
+    'steering, design, UX/UI, demanding creation, complex problems',
+    'critical decisions, very hard problems', 'out-of-category']);
+  assert.deepEqual(help('fr'), ['veille, triage, vérifications simples',
+    'production cadrée, rédaction ou exécution sur consignes claires',
+    'pilotage, conception, UX/UI, création exigeante, problèmes complexes',
+    'décisions critiques, problèmes très durs', 'hors-catégorie']);
+  // a level with no model still says what it is for
+  assert.deepEqual(levelLines(null, null).map((x) => x.help), help('en'));
+});
+
 test('how full a subscription is', () => {
   assert.deepEqual(accountFilling(VIEW, 'anthropic'), { filling: 22, trend: '↗ +4', history: [23, null, 18, 22] });
   // no reading now: the curve stays, without a figure

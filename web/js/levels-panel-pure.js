@@ -71,15 +71,16 @@ function nameResolver(view, names) {
 }
 
 /**
- * The line of each level: `{rank, label, model, note, warn}`. `warn`: no model, or not one of
- * this level.
+ * The line of each level: `{rank, label, help, model, note, warn}`. `help`: what the level is
+ * for, the very text the agents read (tier.<rank>.help); `warn`: no model, or not one of this
+ * level.
  */
 export function levelLines(view, names) {
   const nameOf = nameResolver(view, names);
   const byRank = new Map(((view && view.levels) || []).map((l) => [l.rank, l]));
   return COGNITIVE_TIERS.map((tier) => {
     const level = byRank.get(tier.rank);
-    const line = { rank: tier.rank, label: tier.label };
+    const line = { rank: tier.rank, label: tier.label, help: tier.help };
     if (!level || !level.chosen) return { ...line, model: '—', note: tp('levels.none'), warn: true };
     return {
       ...line,
