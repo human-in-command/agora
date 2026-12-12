@@ -264,7 +264,7 @@ function choiceSlot(p, checked, body, label, msg, reload) {
  * shown next to ZDR; null when the repository has no project or the project no tag.
  */
 function contextBadge(project) {
-  const text = contextTagLabel(project && project.context_tags);
+  const text = contextTagLabel(project && project.spaces);
   return text ? h('span', { class: 'dp-ctx', title: contextLabels().tag_group, text }) : null;
 }
 

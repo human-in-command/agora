@@ -28,13 +28,24 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 			t.Fatalf("exec %q: %v", q, err)
 		}
 	}
-	newRepo := func(owner int64, name string, tags []string) int64 {
+	newRepo := func(owner int64, name string, spaces []string) int64 {
 		t.Helper()
 		var id int64
 		if err := h.pool.QueryRow(ctx, `
-			INSERT INTO repositories (owner_user_id, canonical_key, display_name, context_tags)
-			VALUES ($1, $2, $3, $4) RETURNING id`, owner, "forge.test/"+name, name, tags).Scan(&id); err != nil {
+			INSERT INTO repositories (owner_user_id, canonical_key, display_name)
+			VALUES ($1, $2, $3) RETURNING id`, owner, "forge.test/"+name, name).Scan(&id); err != nil {
 			t.Fatalf("insert repository %s: %v", name, err)
+		}
+		for _, k := range spaces {
+			var spID int64
+			if err := h.pool.QueryRow(ctx, `
+				INSERT INTO spaces (owner_user_id, key, label, is_default)
+				VALUES ($1, $2, $2, FALSE)
+				ON CONFLICT (owner_user_id, key) DO UPDATE SET key = EXCLUDED.key
+				RETURNING id`, owner, k).Scan(&spID); err != nil {
+				t.Fatalf("ensure space %s: %v", k, err)
+			}
+			exec(`INSERT INTO repository_spaces (repository_id, space_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, id, spID)
 		}
 		return id
 	}
@@ -192,7 +203,7 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 		VALUES ($1, $2, $3, 'member', $4)`, tActiveNoProject, aUnknown, sUnknown, now)
 
 	type ctxView struct {
-		ContextTags     []string `json:"context_tags"`
+		ContextTags     []string `json:"spaces"`
 		ContextProjects []string `json:"context_projects"`
 		AwaitsMe        bool     `json:"awaits_me"`
 		MyWakeup        bool     `json:"my_wakeup"`
@@ -276,7 +287,7 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 			var page struct {
 				Items []struct {
 					ID          int64    `json:"id"`
-					ContextTags []string `json:"context_tags"`
+					ContextTags []string `json:"spaces"`
 				} `json:"items"`
 				Total      *int    `json:"total"`
 				HasMore    bool    `json:"has_more"`
@@ -345,7 +356,7 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 		} `json:"threads"`
 		Questions []struct {
 			ThreadID    int64    `json:"thread_id"`
-			ContextTags []string `json:"context_tags"`
+			ContextTags []string `json:"spaces"`
 		} `json:"questions"`
 	}
 	if err := json.Unmarshal(raw, &forYou); err != nil {
@@ -391,11 +402,11 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 	var workForYou struct {
 		Threads []struct {
 			ThreadID    int64    `json:"thread_id"`
-			ContextTags []string `json:"context_tags"`
+			ContextTags []string `json:"spaces"`
 		} `json:"threads"`
 		Questions []struct {
 			ThreadID    int64    `json:"thread_id"`
-			ContextTags []string `json:"context_tags"`
+			ContextTags []string `json:"spaces"`
 		} `json:"questions"`
 		Badge int `json:"badge"`
 	}
@@ -425,7 +436,7 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 		Machines []struct {
 			Sessions []struct {
 				ID          int64    `json:"id"`
-				ContextTags []string `json:"context_tags"`
+				ContextTags []string `json:"spaces"`
 			} `json:"sessions"`
 		} `json:"machines"`
 	}
@@ -452,7 +463,7 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 		Items []struct {
 			Sessions []struct {
 				SessionID   int64    `json:"session_id"`
-				ContextTags []string `json:"context_tags"`
+				ContextTags []string `json:"spaces"`
 			} `json:"sessions"`
 		} `json:"items"`
 	}
@@ -478,10 +489,10 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 	var silentBody struct {
 		Threads []struct {
 			ThreadID    int64    `json:"thread_id"`
-			ContextTags []string `json:"context_tags"`
+			ContextTags []string `json:"spaces"`
 			Sessions    []struct {
 				SessionID   int64    `json:"session_id"`
-				ContextTags []string `json:"context_tags"`
+				ContextTags []string `json:"spaces"`
 			} `json:"sessions"`
 		} `json:"threads"`
 	}
@@ -512,7 +523,7 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 	var summaryBody struct {
 		Items []struct {
 			ID          int64    `json:"id"`
-			ContextTags []string `json:"context_tags"`
+			ContextTags []string `json:"spaces"`
 		} `json:"items"`
 	}
 	if err := json.Unmarshal(raw, &summaryBody); err != nil {
@@ -538,7 +549,7 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 		Machines []struct {
 			Sessions []struct {
 				SessionID   int64    `json:"session_id"`
-				ContextTags []string `json:"context_tags"`
+				ContextTags []string `json:"spaces"`
 			} `json:"sessions"`
 		} `json:"machines"`
 	}
@@ -582,11 +593,11 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 	var candBody struct {
 		Sessions []struct {
 			SessionID   int64    `json:"session_id"`
-			ContextTags []string `json:"context_tags"`
+			ContextTags []string `json:"spaces"`
 		} `json:"sessions"`
 		Agents []struct {
 			Name        string   `json:"name"`
-			ContextTags []string `json:"context_tags"`
+			ContextTags []string `json:"spaces"`
 			Unavailable *string  `json:"unavailable"`
 		} `json:"agents"`
 	}
@@ -634,11 +645,11 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 			Tool         string `json:"tool"`
 			Repositories []struct {
 				Name        string   `json:"name"`
-				ContextTags []string `json:"context_tags"`
+				ContextTags []string `json:"spaces"`
 			} `json:"repositories"`
 			RepositoryDetails []struct {
 				Name        string   `json:"name"`
-				ContextTags []string `json:"context_tags"`
+				ContextTags []string `json:"spaces"`
 			} `json:"repository_details"`
 		} `json:"offers"`
 	}
@@ -739,7 +750,7 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 	// The Network view: the window's sessions and threads of the other context leave, and the
 	// counts follow.
 	type ovItem struct {
-		ContextTags []string `json:"context_tags"`
+		ContextTags []string `json:"spaces"`
 	}
 	type ovBody struct {
 		Window struct {
@@ -827,8 +838,11 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 		t.Errorf("after active participant ended: context_tags = %v, want [personal work]", afterEnd.ContextTags)
 	}
 
-	// Retagging a project shows at the next read (nothing is copied onto threads).
-	exec(`UPDATE repositories SET context_tags = ARRAY['work'] WHERE id = $1`, untaggedRepo)
+	// Reassigning a project's space shows at the next read (nothing is copied onto threads).
+	exec(`
+		INSERT INTO repository_spaces (repository_id, space_id)
+		SELECT $1, id FROM spaces WHERE owner_user_id = $2 AND key = 'work'
+		ON CONFLICT DO NOTHING`, untaggedRepo, h.ownerUserID)
 	resp, raw = rtJSON(t, h.srv, http.MethodGet, fmt.Sprintf("/api/v3/threads/%d", tUntagged), nil, h.opHeaders)
 	mustStatus(t, resp, raw, http.StatusOK)
 	var retagged ctxView
@@ -859,7 +873,7 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 	var docs struct {
 		Items []struct {
 			ID          int64    `json:"id"`
-			ContextTags []string `json:"context_tags"`
+			ContextTags []string `json:"spaces"`
 		} `json:"items"`
 	}
 	if err := json.Unmarshal(raw, &docs); err != nil {
@@ -888,7 +902,7 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 	var workDocs struct {
 		Items []struct {
 			ID          int64    `json:"id"`
-			ContextTags []string `json:"context_tags"`
+			ContextTags []string `json:"spaces"`
 		} `json:"items"`
 		Total int `json:"total"`
 	}
@@ -947,7 +961,7 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 	var merge1 struct {
 		Target struct {
 			ID          int64    `json:"id"`
-			ContextTags []string `json:"context_tags"`
+			ContextTags []string `json:"spaces"`
 		} `json:"target_repository"`
 	}
 	if err := json.Unmarshal(raw, &merge1); err != nil {
@@ -964,7 +978,7 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 	var merge2 struct {
 		Target struct {
 			ID          int64    `json:"id"`
-			ContextTags []string `json:"context_tags"`
+			ContextTags []string `json:"spaces"`
 		} `json:"target_repository"`
 	}
 	if err := json.Unmarshal(raw, &merge2); err != nil {
@@ -1010,15 +1024,17 @@ func countContextHidden(t *testing.T, raw []byte, mode string, visible func([]st
 	walk = func(v any) {
 		switch x := v.(type) {
 		case map[string]any:
-			if rawTags, ok := x["context_tags"].([]any); ok {
-				tags := make([]string, 0, len(rawTags))
-				for _, tg := range rawTags {
-					if s, ok := tg.(string); ok {
-						tags = append(tags, s)
+			if rawTags, ok := x["spaces"].([]any); ok {
+				if allSp, _ := x["all_spaces"].(bool); !allSp {
+					tags := make([]string, 0, len(rawTags))
+					for _, tg := range rawTags {
+						if s, ok := tg.(string); ok {
+							tags = append(tags, s)
+						}
 					}
-				}
-				if !visible(tags, mode) {
-					n++
+					if !visible(tags, mode) {
+						n++
+					}
 				}
 			}
 			for _, c := range x {

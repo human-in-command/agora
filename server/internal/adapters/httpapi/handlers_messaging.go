@@ -353,7 +353,7 @@ func (rt *Router) handleListThreads(w http.ResponseWriter, r *http.Request) {
 	if viewFilter == "" {
 		viewFilter = q.Get("vue")
 	}
-	contextMode, err := contextModeParam(r)
+	contextMode, err := rt.contextModeParam(r)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
@@ -368,7 +368,7 @@ func (rt *Router) handleListThreads(w http.ResponseWriter, r *http.Request) {
 	var page app.ThreadPage
 	var contexts map[int64]threadContext
 	var total any
-	if contextMode == domain.ContextModeAll {
+	if contextMode == domain.SpaceKeyAll {
 		page, err = rt.deps.Messaging.ListThreads(r.Context(), actor, in)
 		total = page.Total
 	} else {
@@ -383,7 +383,7 @@ func (rt *Router) handleListThreads(w http.ResponseWriter, r *http.Request) {
 				known = rt.loadThreadContexts(r.Context(), actor.UserID, ids)
 				visible := 0
 				for _, id := range ids {
-					if domain.ContextVisible(known[id].tags, contextMode) {
+					if domain.SpaceSetVisible(known[id].spaces, contextMode) {
 						visible++
 					}
 				}
@@ -446,7 +446,7 @@ func (rt *Router) listThreadsInContext(ctx context.Context, actor domain.Actor, 
 			if !ok {
 				c = pageContexts[th.ID]
 			}
-			if !domain.ContextVisible(c.tags, mode) {
+			if !domain.SpaceSetVisible(c.spaces, mode) {
 				continue
 			}
 			if len(out.Items) == limit {

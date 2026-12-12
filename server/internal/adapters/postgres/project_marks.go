@@ -59,14 +59,16 @@ func loadMarkedProjects(ctx context.Context, q Querier, ownerUserID int64) (*dom
 	var repos []domain.ProjectIndexRepo
 	if err := eachRow(ctx, q, func(rows pgx.Rows) error {
 		var p domain.ProjectIndexRepo
-		if err := rows.Scan(&p.ID, &p.CanonicalKey, &p.DisplayName, &p.MergedIntoID, &p.ContextTags, &p.ClientZDR, &p.NoSupervised); err != nil {
+		if err := rows.Scan(&p.ID, &p.CanonicalKey, &p.DisplayName, &p.MergedIntoID, &p.Spaces, &p.AllSpaces, &p.ClientZDR, &p.NoSupervised); err != nil {
 			return err
 		}
 		repos = append(repos, p)
 		return nil
 	}, `
-		SELECT id, canonical_key, display_name, merged_into_id, context_tags, client_zdr, no_supervised
-		FROM repositories WHERE owner_user_id = $1 ORDER BY id`, ownerUserID); err != nil {
+		SELECT r.id, r.canonical_key, r.display_name, r.merged_into_id,
+		       ARRAY(SELECT s.key FROM repository_spaces rs JOIN spaces s ON s.id = rs.space_id WHERE rs.repository_id = r.id ORDER BY s.key ASC),
+		       r.all_spaces, r.client_zdr, r.no_supervised
+		FROM repositories r WHERE r.owner_user_id = $1 ORDER BY r.id`, ownerUserID); err != nil {
 		return nil, fmt.Errorf("list projects of owner %d: %w", ownerUserID, err)
 	}
 

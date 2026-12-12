@@ -13,18 +13,18 @@ func overviewFixture() map[string]any {
 			"series": []int{3, 4},
 			"counts": map[string]any{"messages": 7, "threads": 3, "listening": 3, "busy": 0, "silent": 0, "humans": 1, "guests": 2, "keep": 9},
 			"sessions": []map[string]any{
-				{"session_id": int64(1), "code": "w1", "is_mine": true, "state": "listening", "context_tags": []string{"work"},
+				{"session_id": int64(1), "code": "w1", "is_mine": true, "state": "listening", "spaces": []string{"work"},
 					"threads": []map[string]any{{"thread_id": int64(10)}, {"thread_id": int64(20)}}},
-				{"session_id": int64(2), "code": "p1", "is_mine": true, "state": "listening", "context_tags": []string{"personal"},
+				{"session_id": int64(2), "code": "p1", "is_mine": true, "state": "listening", "spaces": []string{"personal"},
 					"handoff_codes": []string{"p0"}, "threads": []map[string]any{{"thread_id": int64(20)}}},
-				{"session_id": int64(3), "code": "u1", "is_mine": true, "state": "listening", "context_tags": []string{}},
+				{"session_id": int64(3), "code": "u1", "is_mine": true, "state": "listening", "spaces": []string{}},
 			},
 			"threads": []map[string]any{
-				{"id": int64(10), "state": "open", "messages": 3, "series": []int{1, 2}, "context_tags": []string{"work"},
+				{"id": int64(10), "state": "open", "messages": 3, "series": []int{1, 2}, "spaces": []string{"work"},
 					"sessions": []map[string]any{{"code": "w1"}, {"code": "p1"}}, "members": []string{"w1", "p1", "p0"},
 					"humans": []map[string]any{{"handle": "op@h", "recent": 1}}},
-				{"id": int64(20), "state": "open", "messages": 4, "series": []int{2, 2}, "context_tags": []string{"personal"}},
-				{"id": int64(30), "state": "open", "messages": 0, "series": []int{0, 0}, "context_tags": []string{}},
+				{"id": int64(20), "state": "open", "messages": 4, "series": []int{2, 2}, "spaces": []string{"personal"}},
+				{"id": int64(30), "state": "open", "messages": 0, "series": []int{0, 0}, "spaces": []string{}},
 			},
 			"humans": []map[string]any{
 				{"handle": "op@h", "messages": 5, "recent": 3, "threads": []map[string]any{
@@ -45,13 +45,13 @@ func overviewFixture() map[string]any {
 
 func TestFilterOverviewByContext(t *testing.T) {
 	all := overviewFixture()
-	filterOverviewByContext(all, domain.ContextModeAll, nil)
+	filterOverviewByContext(all, domain.SpaceKeyAll, nil)
 	if !reflect.DeepEqual(all, overviewFixture()) {
 		t.Fatalf("no filter: payload changed")
 	}
 
 	p := overviewFixture()
-	filterOverviewByContext(p, domain.ContextModeWork, nil)
+	filterOverviewByContext(p, "work", nil)
 	w := p["window"].(map[string]any)
 	codes := func(list []map[string]any, key string) []any {
 		out := []any{}
@@ -115,7 +115,7 @@ func TestFilterOverviewByContextSharingAloneStaysInactive(t *testing.T) {
 		"window": map[string]any{
 			"sessions": []map[string]any{},
 			"threads": []map[string]any{
-				{"id": int64(10), "state": "open", "team_id": noTeam, "sharing": nil, "context_tags": []string{"work"}},
+				{"id": int64(10), "state": "open", "team_id": noTeam, "sharing": nil, "spaces": []string{"work"}},
 			},
 		},
 		"liaisons":      []map[string]any{},
@@ -123,7 +123,7 @@ func TestFilterOverviewByContextSharingAloneStaysInactive(t *testing.T) {
 		"organizations": []map[string]any{},
 		"sharing":       map[string]any{"active": false},
 	}
-	filterOverviewByContext(p, domain.ContextModeWork, nil)
+	filterOverviewByContext(p, "work", nil)
 	if p["sharing"].(map[string]any)["active"] != false {
 		t.Errorf("sharing.active: want false for a user alone (team_id is a nil pointer)")
 	}
@@ -132,7 +132,7 @@ func TestFilterOverviewByContextSharingAloneStaysInactive(t *testing.T) {
 // A team the transitive rule hides leaves with its liaisons, even with visible activity.
 func TestFilterOverviewByContextHiddenTeam(t *testing.T) {
 	p := overviewFixture()
-	filterOverviewByContext(p, domain.ContextModeWork, map[int64]bool{1: true, 2: false, 3: true})
+	filterOverviewByContext(p, "work", map[int64]bool{1: true, 2: false, 3: true})
 	ids := []any{}
 	for _, team := range p["teams"].([]map[string]any) {
 		ids = append(ids, team["id"])

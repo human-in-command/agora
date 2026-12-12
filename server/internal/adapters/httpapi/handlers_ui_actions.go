@@ -2203,15 +2203,18 @@ func (rt *Router) queryLaunchOffers(ctx context.Context, userID int64) ([]map[st
 			if m, ok := item.(map[string]any); ok {
 				name, _ := m["name"].(string)
 				path, _ := m["path"].(string)
-				var tags []string
+				var set domain.SpaceSet
 				if p, ok := idx.Resolve(domain.SessionProjectInput{
 					CWD:       path,
 					AgentRepo: name,
 					MachineID: machID,
 				}); ok {
-					tags = domain.ThreadContextTags([][]string{p.ContextTags})
+					set = domain.SpaceSet{
+						Keys:      domain.UnionSpaceKeys([][]string{p.Spaces}),
+						AllSpaces: p.AllSpaces,
+					}
 				}
-				m["context_tags"] = nonNilContextTags(tags)
+				setItemSpaces(m, set)
 			}
 		}
 
@@ -2309,7 +2312,7 @@ func (rt *Router) handleUIGetLaunchOffers(w http.ResponseWriter, r *http.Request
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	contextMode, err := contextModeParam(r)
+	contextMode, err := rt.contextModeParam(r)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return

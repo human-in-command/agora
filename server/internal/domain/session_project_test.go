@@ -8,13 +8,13 @@ import (
 func TestProjectIndexResolve(t *testing.T) {
 	merged := int64(2)
 	repos := []ProjectIndexRepo{
-		{ID: 1, CanonicalKey: "forge.test/team/work-app", DisplayName: "pro/work-app", ContextTags: []string{"work"}},
-		{ID: 2, CanonicalKey: "forge.test/me/game", DisplayName: "perso/game", ContextTags: []string{"personal"}},
-		{ID: 3, CanonicalKey: "forge.test/me/old-game", DisplayName: "perso/old-game", MergedIntoID: &merged, ContextTags: []string{"work"}},
-		{ID: 4, CanonicalKey: "local:box:/srv/tool", DisplayName: "infra/tool", ContextTags: []string{"personal"}},
-		{ID: 5, CanonicalKey: "forge.test/me/notes", DisplayName: "perso/notes", ContextTags: []string{"personal"}},
-		{ID: 6, CanonicalKey: "forge.test/team/shared-slug", DisplayName: "pro/app", ContextTags: []string{"work"}},
-		{ID: 7, CanonicalKey: "forge.test/me/shared-slug", DisplayName: "perso/app", ContextTags: []string{"personal"}},
+		{ID: 1, CanonicalKey: "forge.test/team/work-app", DisplayName: "pro/work-app", Spaces: []string{"work"}},
+		{ID: 2, CanonicalKey: "forge.test/me/game", DisplayName: "perso/game", Spaces: []string{"personal"}},
+		{ID: 3, CanonicalKey: "forge.test/me/old-game", DisplayName: "perso/old-game", MergedIntoID: &merged, Spaces: []string{"work"}},
+		{ID: 4, CanonicalKey: "local:box:/srv/tool", DisplayName: "infra/tool", Spaces: []string{"personal"}},
+		{ID: 5, CanonicalKey: "forge.test/me/notes", DisplayName: "perso/notes", Spaces: []string{"personal"}},
+		{ID: 6, CanonicalKey: "forge.test/team/shared-slug", DisplayName: "pro/app", Spaces: []string{"work"}},
+		{ID: 7, CanonicalKey: "forge.test/me/shared-slug", DisplayName: "perso/app", Spaces: []string{"personal"}},
 	}
 	idx := NewProjectIndex(repos,
 		map[string]int64{"forge.test/me/game-renamed": 2},
@@ -65,17 +65,18 @@ func TestProjectIndexResolve(t *testing.T) {
 
 func TestDeriveThreadContext(t *testing.T) {
 	t.Parallel()
-	work := ProjectIndexRepo{ID: 1, DisplayName: "pro/work-app", ContextTags: []string{"work"}}
-	perso := ProjectIndexRepo{ID: 2, DisplayName: "perso/game", ContextTags: []string{"personal"}}
-	dual := ProjectIndexRepo{ID: 3, DisplayName: "shared/platform", ContextTags: []string{"personal", "work"}}
-	untagged := ProjectIndexRepo{ID: 4, DisplayName: "misc/tool", ContextTags: nil}
+	work := ProjectIndexRepo{ID: 1, DisplayName: "pro/work-app", Spaces: []string{"work"}}
+	perso := ProjectIndexRepo{ID: 2, DisplayName: "perso/game", Spaces: []string{"personal"}}
+	dual := ProjectIndexRepo{ID: 3, DisplayName: "shared/platform", Spaces: []string{"personal", "work"}}
+	untagged := ProjectIndexRepo{ID: 4, DisplayName: "misc/tool", Spaces: nil}
+	everywhere := ProjectIndexRepo{ID: 5, DisplayName: "shared/launcher", AllSpaces: true}
 
 	cases := []struct {
 		name         string
 		current      []ProjectIndexRepo
 		historical   []ProjectIndexRepo
 		hasCurrent   bool
-		wantTags     []string
+		wantSpaces   SpaceSet
 		wantProjects []string
 	}{
 		{
@@ -83,60 +84,68 @@ func TestDeriveThreadContext(t *testing.T) {
 			current:      []ProjectIndexRepo{perso},
 			historical:   []ProjectIndexRepo{perso, work},
 			hasCurrent:   true,
-			wantTags:     []string{"personal"},
+			wantSpaces:   SpaceSet{Keys: []string{"personal"}},
 			wantProjects: []string{"perso/game"},
 		},
 		{
 			name:         "fallback to history when the thread has no active participant",
 			current:      nil,
 			historical:   []ProjectIndexRepo{work, perso, work},
-			wantTags:     []string{"personal", "work"},
+			wantSpaces:   SpaceSet{Keys: []string{"personal", "work"}},
 			wantProjects: []string{"perso/game", "pro/work-app"},
 		},
 		{
-			name:         "dual-context project plus single-context active participant",
+			name:         "dual-space project plus single-space active participant",
 			current:      []ProjectIndexRepo{dual, work},
 			historical:   []ProjectIndexRepo{dual, work, perso},
 			hasCurrent:   true,
-			wantTags:     []string{"personal", "work"},
+			wantSpaces:   SpaceSet{Keys: []string{"personal", "work"}},
 			wantProjects: []string{"pro/work-app", "shared/platform"},
 		},
 		{
-			name:         "untagged active project does not erase classified project",
+			name:         "unclassified active project does not erase classified project",
 			current:      []ProjectIndexRepo{perso, untagged},
 			historical:   []ProjectIndexRepo{perso, untagged},
 			hasCurrent:   true,
-			wantTags:     []string{"personal"},
+			wantSpaces:   SpaceSet{Keys: []string{"personal"}},
 			wantProjects: []string{"misc/tool", "perso/game"},
 		},
 		{
-			name:         "only untagged project stays untagged",
+			name:         "all_spaces project marks thread all_spaces",
+			current:      []ProjectIndexRepo{work, everywhere},
+			historical:   []ProjectIndexRepo{work, everywhere},
+			hasCurrent:   true,
+			wantSpaces:   SpaceSet{Keys: []string{"work"}, AllSpaces: true},
+			wantProjects: []string{"pro/work-app", "shared/launcher"},
+		},
+		{
+			name:         "only unclassified project stays unclassified",
 			current:      []ProjectIndexRepo{untagged},
 			historical:   []ProjectIndexRepo{untagged},
 			hasCurrent:   true,
-			wantTags:     []string{},
+			wantSpaces:   SpaceSet{Keys: []string{}},
 			wantProjects: []string{"misc/tool"},
 		},
 		{
-			name:         "active participants without a project: untagged, history ignored",
+			name:         "active participants without a project: unclassified, history ignored",
 			current:      nil,
 			historical:   []ProjectIndexRepo{perso, work},
 			hasCurrent:   true,
-			wantTags:     []string{},
+			wantSpaces:   SpaceSet{Keys: []string{}},
 			wantProjects: []string{},
 		},
 		{
 			name:         "empty current and history",
 			current:      nil,
 			historical:   nil,
-			wantTags:     []string{},
+			wantSpaces:   SpaceSet{Keys: []string{}},
 			wantProjects: []string{},
 		},
 	}
 	for _, tc := range cases {
-		gotTags, gotProjects := DeriveThreadContext(tc.current, tc.historical, tc.hasCurrent)
-		if !reflect.DeepEqual(gotTags, tc.wantTags) || !reflect.DeepEqual(gotProjects, tc.wantProjects) {
-			t.Errorf("%s: got (%v, %v), want (%v, %v)", tc.name, gotTags, gotProjects, tc.wantTags, tc.wantProjects)
+		gotSpaces, gotProjects := DeriveThreadContext(tc.current, tc.historical, tc.hasCurrent)
+		if !reflect.DeepEqual(gotSpaces, tc.wantSpaces) || !reflect.DeepEqual(gotProjects, tc.wantProjects) {
+			t.Errorf("%s: got (%+v, %v), want (%+v, %v)", tc.name, gotSpaces, gotProjects, tc.wantSpaces, tc.wantProjects)
 		}
 	}
 }

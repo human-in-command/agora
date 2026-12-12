@@ -31,11 +31,11 @@ func (rt *Router) loadTeamContextTagsByIDs(ctx context.Context, teamIDs []int64)
 	return tc.TeamContextTagsByIDs(ctx, teamIDs)
 }
 
-// threadContext is what the work/personal context filter needs to know about a thread,
+// threadContext is what the space filter needs to know about a thread,
 // derived at read time (nothing is stored): the projects its sessions worked in, the
-// tags derived from them, and whether the human is awaited there.
+// spaces derived from them, and whether the human is awaited there.
 type threadContext struct {
-	tags     []string
+	spaces   domain.SpaceSet
 	projects []string
 	awaitsMe bool
 	myWakeup bool
@@ -166,9 +166,9 @@ func (rt *Router) loadThreadContextsWith(ctx context.Context, userID int64, thre
 	}
 
 	for _, tid := range threadIDs {
-		tags, names := domain.DeriveThreadContext(currentProjects[tid], historyProjects[tid], hasCurrent[tid])
+		spaces, names := domain.DeriveThreadContext(currentProjects[tid], historyProjects[tid], hasCurrent[tid])
 		out[tid] = threadContext{
-			tags:     tags,
+			spaces:   spaces,
 			projects: names,
 			awaitsMe: awaits[tid],
 			myWakeup: wakeups[tid],
@@ -177,42 +177,52 @@ func (rt *Router) loadThreadContextsWith(ctx context.Context, userID int64, thre
 	return out
 }
 
-// contextModeParam reads the `context` query parameter of a list request (`work`,
-// `personal`; empty or `all`: no filter). An unknown value is a 422 (`invalid_field`).
-func contextModeParam(r *http.Request) (string, error) {
+// contextModeParam reads the `context` query parameter of a list request: empty
+// or `all` means no filter; otherwise it must be a well-formed space key owned
+// by the authenticated user. Malformed or unknown keys return 422 invalid_field.
+func (rt *Router) contextModeParam(r *http.Request) (string, error) {
 	raw := r.URL.Query().Get("context")
-	mode, ok := domain.ParseContextMode(raw)
+	mode, ok := domain.ParseSpaceMode(raw)
 	if !ok {
 		return "", domain.InvalidInput(
 			apiv3.CodeInvalidField,
 			fmt.Sprintf("Unknown context filter %q.", raw),
-			"Use context=work or context=personal, or omit it to list everything.",
-			apiv3.FieldProblem{Name: "context", Problem: "must be 'work', 'personal' or 'all'"},
+			"Use context=all or a valid space key from GET /api/v3/ui/spaces.",
+			apiv3.FieldProblem{Name: "context", Problem: "must be 'all' or a valid space key"},
 		)
+	}
+	if mode == domain.SpaceKeyAll {
+		return domain.SpaceKeyAll, nil
+	}
+	actor, _ := ActorFromContext(r.Context())
+	if rt.deps.DB != nil && actor.UserID > 0 {
+		var exists bool
+		if err := rt.deps.DB.QueryRow(r.Context(), `
+			SELECT EXISTS(SELECT 1 FROM spaces WHERE owner_user_id = $1 AND key = $2)
+		`, actor.UserID, mode).Scan(&exists); err != nil {
+			return "", fmt.Errorf("check space %q: %w", mode, err)
+		}
+		if !exists {
+			return "", domain.InvalidInput(
+				apiv3.CodeInvalidField,
+				fmt.Sprintf("Unknown space %q.", mode),
+				"Use context=all or a space key returned by GET /api/v3/ui/spaces.",
+				apiv3.FieldProblem{Name: "context", Problem: "unknown space key"},
+			)
+		}
 	}
 	return mode, nil
 }
 
-// threadContextTagsJSON returns a non-nil context_tags slice for a derived threadContext.
-func threadContextTagsJSON(c threadContext) []string {
-	if c.tags != nil {
-		return c.tags
-	}
-	return []string{}
-}
-
 // threadContextJSON is the context part of a thread's list item and detail.
 func threadContextJSON(c threadContext) map[string]any {
-	tags := c.tags
-	if tags == nil {
-		tags = []string{}
-	}
 	projects := c.projects
 	if projects == nil {
 		projects = []string{}
 	}
 	return map[string]any{
-		"context_tags":     tags,
+		"spaces":           nonNilStrings(c.spaces.Keys),
+		"all_spaces":       c.spaces.AllSpaces,
 		"context_projects": projects,
 		"awaits_me":        c.awaitsMe,
 		"my_wakeup":        c.myWakeup,
@@ -272,7 +282,7 @@ func (rt *Router) addOverviewContexts(ctx context.Context, userID int64, session
 			sessionIDs = append(sessionIDs, id)
 		}
 	}
-	tagsBySession := make(map[int64][]string, len(sessionIDs))
+	spacesBySession := make(map[int64]domain.SpaceSet, len(sessionIDs))
 	if rt.deps.DB != nil && userID > 0 && len(sessionIDs) > 0 {
 		idx := rt.loadProjectIndex(ctx, userID)
 		if rows, err := rt.deps.DB.Query(ctx, `
@@ -289,7 +299,10 @@ func (rt *Router) addOverviewContexts(ctx context.Context, userID int64, session
 					continue
 				}
 				if p, ok := sp.resolve(userID, idx); ok {
-					tagsBySession[sid] = domain.ThreadContextTags([][]string{p.ContextTags})
+					spacesBySession[sid] = domain.SpaceSet{
+						Keys:      domain.UnionSpaceKeys([][]string{p.Spaces}),
+						AllSpaces: p.AllSpaces,
+					}
 				}
 			}
 		}
@@ -297,7 +310,7 @@ func (rt *Router) addOverviewContexts(ctx context.Context, userID int64, session
 	for _, s := range sessions {
 		isMine, hasMine := s["is_mine"].(bool)
 		if hasMine && !isMine {
-			var affiliations [][]string
+			var affiliations []domain.SpaceSet
 			seenTh := make(map[int64]struct{})
 			addThread := func(tid int64) {
 				if tid <= 0 {
@@ -307,7 +320,7 @@ func (rt *Router) addOverviewContexts(ctx context.Context, userID int64, session
 					return
 				}
 				seenTh[tid] = struct{}{}
-				affiliations = append(affiliations, contexts[tid].tags)
+				affiliations = append(affiliations, contexts[tid].spaces)
 			}
 			if thRefs, ok := s["threads"].([]map[string]any); ok {
 				for _, tr := range thRefs {
@@ -328,10 +341,10 @@ func (rt *Router) addOverviewContexts(ctx context.Context, userID int64, session
 					}
 				}
 			}
-			s["context_tags"] = domain.ForeignSessionContextTags(affiliations)
+			setItemSpaces(s, domain.ForeignSessionSpaceSet(affiliations))
 			continue
 		}
 		id, _ := s["session_id"].(int64)
-		s["context_tags"] = nonNilContextTags(tagsBySession[id])
+		setItemSpaces(s, spacesBySession[id])
 	}
 }

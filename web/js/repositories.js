@@ -265,16 +265,27 @@ function visibleRepositories(items, filter, query) {
   return mergeWhoHandlesResults(items, activeWhoHandlesFor(query), filter, query);
 }
 
-// One click on a Work / Personal pill saves the new tag list of the project.
+// One click on a Work / Personal pill saves the new space list of the project.
 async function setContextTags(repo, which) {
-  const tags = nextTags(repo.context_tags, which);
+  const tags = nextTags(repo.spaces, which);
   try {
-    const updated = await api('PUT', `/api/v3/ui/projects/${repo.id}/context-tags`, { context_tags: tags });
-    const next = cleanTags(updated && updated.context_tags);
-    repo.context_tags = next;
-    if (detail && detail.id === repo.id) detail.context_tags = next;
+    const updated = await api('PUT', `/api/v3/ui/projects/${repo.id}/spaces`, {
+      spaces: tags,
+      all_spaces: tags.length === 0,
+    });
+    const next = Array.isArray(updated && updated.spaces) ? updated.spaces : [];
+    const nextAll = !!(updated && updated.all_spaces);
+    repo.spaces = next;
+    repo.all_spaces = nextAll;
+    if (detail && detail.id === repo.id) {
+      detail.spaces = next;
+      detail.all_spaces = nextAll;
+    }
     const inList = overview && Array.isArray(overview.items) && overview.items.find((x) => x.id === repo.id);
-    if (inList) inList.context_tags = next;
+    if (inList) {
+      inList.spaces = next;
+      inList.all_spaces = nextAll;
+    }
     setFeedback('');
   } catch (e) {
     setFeedback((e.body && e.body.why) || e.message, 'bad');
@@ -287,7 +298,7 @@ async function setContextTags(repo, which) {
 // The sheet of the project (onSheet) adds "No supervised subscription".
 function renderContextTags(repo, onSheet = false) {
   return h('span', { class: 'rp-ctx-tags', role: 'group', 'aria-label': contextLabels().tag_group },
-    ...tagPills(repo.context_tags).map((p) => h('button', {
+    ...tagPills(repo.spaces).map((p) => h('button', {
       class: 'rp-ctx-pill' + (p.on ? ' on' : ''), type: 'button', 'aria-pressed': p.on ? 'true' : 'false',
       'data-context-tag': p.tag,
       onclick: (ev) => { ev.stopPropagation(); setContextTags(repo, p.tag); },
@@ -328,7 +339,7 @@ function renderMarkSwitch(repo, field) {
 
 // Not offered on a project that is only personal: it has no client.
 function renderClientZdrSwitch(repo) {
-  const tags = cleanTags(repo.context_tags);
+  const tags = cleanTags(repo.spaces);
   if (repo.client_zdr !== true && tags.length === 1 && tags[0] === 'personal') return null;
   return renderMarkSwitch(repo, 'client_zdr');
 }
@@ -336,7 +347,7 @@ function renderClientZdrSwitch(repo) {
 // The read-only context label of a card header (Pro, Perso, Tous / Work, Personal, All), styled like ZDR;
 // nothing when the project carries no tag.
 function renderContextLabel(repo) {
-  const text = contextTagLabel(repo && repo.context_tags);
+  const text = contextTagLabel(repo && repo.spaces);
   return text ? h('span', { class: 'rp-pill rp-ctx-label', title: contextLabels().tag_group, text }) : null;
 }
 
@@ -1668,7 +1679,10 @@ function renderCreateForm() {
           machine: machineSel.value,
         });
         if (createTags.length) {
-          await api('PUT', `/api/v3/ui/projects/${created.id}/context-tags`, { context_tags: createTags });
+          await api('PUT', `/api/v3/ui/projects/${created.id}/spaces`, {
+            spaces: createTags,
+            all_spaces: false,
+          });
         }
         selectedId = created.id;
         selectedKey = null;

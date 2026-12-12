@@ -17,7 +17,7 @@ import (
 // `teamVisible`: each team's visibility (`teamsVisibleUnder`); a team it marks hidden leaves
 // with its liaisons, whatever its activity. Nil: teams are judged on their activity only.
 func filterOverviewByContext(payload map[string]any, mode string, teamVisible map[int64]bool) {
-	if mode == domain.ContextModeAll || payload == nil {
+	if mode == "" || mode == domain.SpaceKeyAll || payload == nil {
 		return
 	}
 	win, _ := payload["window"].(map[string]any)
@@ -33,7 +33,7 @@ func filterOverviewByContext(payload map[string]any, mode string, teamVisible ma
 	threads := make([]map[string]any, 0, len(rawThreads))
 	for _, t := range rawThreads {
 		id := anyInt64(t["id"])
-		if domain.ContextVisible(contextTagsOf(t), mode) {
+		if domain.SpaceSetVisible(spaceSetOf(t), mode) {
 			keptThreadIDs[id] = true
 			threads = append(threads, t)
 		} else {
@@ -58,7 +58,7 @@ func filterOverviewByContext(payload map[string]any, mode string, teamVisible ma
 	sessions := make([]map[string]any, 0, len(rawSessions))
 	keptCodes := make(map[string]bool)
 	for _, s := range rawSessions {
-		if !domain.ContextVisible(contextTagsOf(s), mode) {
+		if !domain.SpaceSetVisible(spaceSetOf(s), mode) {
 			continue
 		}
 		if mine, ok := s["is_mine"].(bool); ok && !mine && !foreignSessionStays(s, threadsOfCode, keptThreadIDs) {
@@ -367,7 +367,7 @@ func foreignSessionStays(s map[string]any, threadsOfCode map[string][]int64, kep
 // filterRecentByContext drops from a GET /api/v3/ui/recent payload the messages and
 // deliveries of threads of the other context. No-op without a filter.
 func (rt *Router) filterRecentByContext(ctx context.Context, userID int64, payload map[string]any, mode string) {
-	if mode == domain.ContextModeAll || payload == nil {
+	if mode == "" || mode == domain.SpaceKeyAll || payload == nil {
 		return
 	}
 	items, _ := payload["items"].([]map[string]any)
@@ -387,7 +387,7 @@ func (rt *Router) filterRecentByContext(ctx context.Context, userID int64, paylo
 	}
 	contexts := rt.loadThreadContexts(ctx, userID, ids)
 	visible := func(it map[string]any) bool {
-		return domain.ContextVisible(contexts[anyInt64(it["thread_id"])].tags, mode)
+		return domain.SpaceSetVisible(contexts[anyInt64(it["thread_id"])].spaces, mode)
 	}
 	if items != nil {
 		payload["items"] = keepWhere(items, visible)
@@ -517,7 +517,7 @@ func (rt *Router) pulseForeignSessionsVisible(ctx context.Context, userID int64,
 	for sid, ths := range threadsOf {
 		visible := false
 		for _, tid := range ths {
-			if domain.ContextVisible(contexts[tid].tags, mode) {
+			if domain.SpaceSetVisible(contexts[tid].spaces, mode) {
 				visible = true
 				break
 			}

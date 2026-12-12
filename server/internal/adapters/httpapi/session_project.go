@@ -55,7 +55,9 @@ func (rt *Router) loadProjectIndex(ctx context.Context, userID int64) *domain.Pr
 		return domain.NewProjectIndex(nil, nil, nil, nil)
 	}
 	if rows, err := rt.deps.DB.Query(ctx, `
-		SELECT r.id, r.canonical_key, r.display_name, COALESCE(sv.title, ''), r.merged_into_id, r.context_tags
+		SELECT r.id, r.canonical_key, r.display_name, COALESCE(sv.title, ''), r.merged_into_id,
+		       ARRAY(SELECT s.key FROM repository_spaces rs JOIN spaces s ON s.id = rs.space_id WHERE rs.repository_id = r.id ORDER BY s.key ASC),
+		       r.all_spaces
 		FROM repositories r
 		LEFT JOIN repository_sheet_versions sv
 		       ON sv.repository_id = r.id
@@ -64,7 +66,7 @@ func (rt *Router) loadProjectIndex(ctx context.Context, userID int64) *domain.Pr
 		WHERE r.owner_user_id = $1 ORDER BY r.id`, userID); err == nil {
 		for rows.Next() {
 			var r domain.ProjectIndexRepo
-			if rows.Scan(&r.ID, &r.CanonicalKey, &r.DisplayName, &r.SheetTitle, &r.MergedIntoID, &r.ContextTags) == nil {
+			if rows.Scan(&r.ID, &r.CanonicalKey, &r.DisplayName, &r.SheetTitle, &r.MergedIntoID, &r.Spaces, &r.AllSpaces) == nil {
 				repos = append(repos, r)
 			}
 		}

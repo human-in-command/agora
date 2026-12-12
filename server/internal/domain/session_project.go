@@ -13,7 +13,8 @@ type ProjectIndexRepo struct {
 	DisplayName  string
 	SheetTitle   string
 	MergedIntoID *int64
-	ContextTags  []string
+	Spaces       []string
+	AllSpaces    bool
 	ClientZDR    bool
 	NoSupervised bool
 }
@@ -187,34 +188,34 @@ func (x *ProjectIndex) Resolve(in SessionProjectInput) (ProjectIndexRepo, bool) 
 	return ProjectIndexRepo{}, false
 }
 
-// DeriveThreadContext computes a thread's derived context_tags and sorted project display
+// DeriveThreadContext computes a thread's derived SpaceSet and sorted project display
 // names from the user's projects resolved for its sessions.
 // `current` holds the projects resolved for the thread's active agent participants and
 // `hasCurrent` says whether the thread has any active agent participant at all, resolved or
 // not. Active participants decide alone: when there are some but none resolves to one of the
 // user's projects (a repository that moved to another host, a teammate's session), the thread
-// stays untagged, so the filter never hides it on the strength of departed sessions.
+// stays unclassified, so the filter never hides it on the strength of departed sessions.
 // Historical sessions (message authors, opening session, ended participants) decide only
 // when the thread has no active agent participant (e.g. closed or idle threads). Projects
 // are deduplicated by repository ID.
-func DeriveThreadContext(current, historical []ProjectIndexRepo, hasCurrent bool) (tags []string, projects []string) {
+func DeriveThreadContext(current, historical []ProjectIndexRepo, hasCurrent bool) (spaces SpaceSet, projects []string) {
 	chosen := current
 	if !hasCurrent && len(chosen) == 0 {
 		chosen = historical
 	}
 	if len(chosen) == 0 {
-		return []string{}, []string{}
+		return SpaceSet{Keys: []string{}}, []string{}
 	}
 	byID := make(map[int64]ProjectIndexRepo, len(chosen))
 	for _, p := range chosen {
 		byID[p.ID] = p
 	}
-	tagLists := make([][]string, 0, len(byID))
+	sets := make([]SpaceSet, 0, len(byID))
 	names := make([]string, 0, len(byID))
 	for _, p := range byID {
-		tagLists = append(tagLists, p.ContextTags)
+		sets = append(sets, SpaceSet{Keys: p.Spaces, AllSpaces: p.AllSpaces})
 		names = append(names, p.DisplayName)
 	}
 	sort.Strings(names)
-	return ThreadContextTags(tagLists), names
+	return ThreadSpaceSet(sets), names
 }

@@ -676,13 +676,16 @@ func (rt *Router) loadForYouUnapprovedRepositories(ctx context.Context, ownerUse
 		if c.requestedAt != nil && !c.requestedAt.IsZero() {
 			reqAtVal = c.requestedAt.UTC().Format(time.RFC3339Nano)
 		}
-		ctxTags := []string{}
+		spaceSet := domain.SpaceSet{Keys: []string{}}
 		if p, ok := projIdx.Resolve(domain.SessionProjectInput{
 			CWD:       c.path,
 			AgentRepo: c.name,
 			MachineID: c.machineID,
 		}); ok {
-			ctxTags = domain.ThreadContextTags([][]string{p.ContextTags})
+			spaceSet = domain.SpaceSet{
+				Keys:      domain.UnionSpaceKeys([][]string{p.Spaces}),
+				AllSpaces: p.AllSpaces,
+			}
 		}
 		out = append(out, map[string]any{
 			"machine_id":   c.machineID,
@@ -692,7 +695,8 @@ func (rt *Router) loadForYouUnapprovedRepositories(ctx context.Context, ownerUse
 			"name":         c.name,
 			"tools":        tools,
 			"requested_at": reqAtVal,
-			"context_tags": ctxTags,
+			"spaces":       nonNilStrings(spaceSet.Keys),
+			"all_spaces":   spaceSet.AllSpaces,
 		})
 	}
 	return out

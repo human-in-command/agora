@@ -1691,7 +1691,7 @@ func (rt *Router) handleUIRecent(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	contextMode, err := contextModeParam(r)
+	contextMode, err := rt.contextModeParam(r)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
@@ -1877,7 +1877,7 @@ func (rt *Router) handleUISilentSessions(w http.ResponseWriter, r *http.Request)
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	contextMode, err := contextModeParam(r)
+	contextMode, err := rt.contextModeParam(r)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
@@ -2021,7 +2021,7 @@ func (rt *Router) handleUISilentSessions(w http.ResponseWriter, r *http.Request)
 				presMap = loaded
 			}
 		}
-		sessContextTags := rt.loadSessionContextTags(r.Context(), actor.UserID, sessIDs)
+		sessSpaces := rt.loadSessionSpaces(r.Context(), actor.UserID, sessIDs)
 
 		type silentThreadGroup struct {
 			threadID int64
@@ -2091,15 +2091,17 @@ func (rt *Router) handleUISilentSessions(w http.ResponseWriter, r *http.Request)
 					"last_message_at": lastMsgStr,
 					"presence":        presenceVal,
 					"in_turn":         inTurn,
-					"context_tags":    sessionContextTagsJSON(sessContextTags, c.sessionID),
+					"spaces":          nonNilStrings(sessSpaces[c.sessionID].Keys),
+					"all_spaces":      sessSpaces[c.sessionID].AllSpaces,
 				})
 				totalSessions++
 			}
 			threadsOut = append(threadsOut, map[string]any{
-				"thread_id":    g.threadID,
-				"subject":      g.subject,
-				"context_tags": threadContextTagsJSON(threadContexts[g.threadID]),
-				"sessions":     sessItems,
+				"thread_id":  g.threadID,
+				"subject":    g.subject,
+				"spaces":     nonNilStrings(threadContexts[g.threadID].spaces.Keys),
+				"all_spaces": threadContexts[g.threadID].spaces.AllSpaces,
+				"sessions":   sessItems,
 			})
 		}
 	}
@@ -2319,7 +2321,7 @@ func (rt *Router) handleUIPeople(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	contextMode, err := contextModeParam(r)
+	contextMode, err := rt.contextModeParam(r)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
@@ -2344,7 +2346,7 @@ func (rt *Router) handleUIPeople(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		// The Work / Personal filter: teams follow their threads and availabilities.
-		if contextMode != domain.ContextModeAll {
+		if contextMode != domain.SpaceKeyAll {
 			filterPeopleByContext(orgs, rt.teamsVisibleUnder(r.Context(), actor.UserID, peopleTeamIDs(orgs), contextMode))
 		}
 	}
@@ -3134,7 +3136,7 @@ func (rt *Router) handleUIForYou(w http.ResponseWriter, r *http.Request) {
 	r = r.WithContext(ctx)
 	defer func() { timer.logRouteIfSlow(rt.deps.Logger, "GET /api/v3/ui/for-you", forYouSlowThreshold) }()
 	actor, _ := ActorFromContext(r.Context())
-	contextMode, err := contextModeParam(r)
+	contextMode, err := rt.contextModeParam(r)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
@@ -3172,7 +3174,7 @@ func (rt *Router) handleUIOverview(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	contextMode, err := contextModeParam(r)
+	contextMode, err := rt.contextModeParam(r)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
@@ -3190,7 +3192,7 @@ func (rt *Router) handleUIOverview(w http.ResponseWriter, r *http.Request) {
 	defer func() { timer.logWindowIfSlow(rt.deps.Logger, "GET /api/v3/ui/overview", windowHours) }()
 	payload := rt.buildUIOverviewJSON(r.Context(), actor, windowH)
 	var teamVisible map[int64]bool
-	if contextMode != domain.ContextModeAll {
+	if contextMode != domain.SpaceKeyAll {
 		teamVisible = rt.teamsVisibleUnder(r.Context(), actor.UserID, overviewTeamIDs(payload), contextMode)
 	}
 	filterOverviewByContext(payload, contextMode, teamVisible)

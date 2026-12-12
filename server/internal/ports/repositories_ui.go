@@ -55,7 +55,8 @@ type UIProjectAlert struct {
 	RepositoryID   int64
 	RepositoryKey  string
 	RepositoryName string
-	ContextTags    []string
+	Spaces         []string
+	AllSpaces      bool
 	Kind           string
 	BaseVersion    *int
 	NewVersion     *int
@@ -84,7 +85,8 @@ type UIProjectDrift struct {
 	RepositoryID   int64
 	RepositoryKey  string
 	RepositoryName string
-	ContextTags    []string
+	Spaces         []string
+	AllSpaces      bool
 	MachineID      int64
 	MachineName    string
 	Kind           string

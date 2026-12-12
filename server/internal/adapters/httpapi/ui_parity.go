@@ -1362,18 +1362,18 @@ func (rt *Router) buildUIForYouJSON(ctx context.Context, actor domain.Actor, dat
 			th[k] = v
 		}
 	}
-	applyThreadTags := func(items []map[string]any) {
+	applyThreadSpaces := func(items []map[string]any) {
 		for _, item := range items {
 			id, _ := item["thread_id"].(int64)
-			item["context_tags"] = threadContextTagsJSON(contexts[id])
+			setItemSpaces(item, contexts[id].spaces)
 		}
 	}
-	applyThreadTags(questions)
-	applyThreadTags(documentsOut)
-	applyThreadTags(decksOut)
-	applyThreadTags(joinRequestsOut)
-	applyThreadTags(pendingAgentInvitesOut)
-	applyThreadTags(gatewayProposalsOut)
+	applyThreadSpaces(questions)
+	applyThreadSpaces(documentsOut)
+	applyThreadSpaces(decksOut)
+	applyThreadSpaces(joinRequestsOut)
+	applyThreadSpaces(pendingAgentInvitesOut)
+	applyThreadSpaces(gatewayProposalsOut)
 
 	sessionIDSet := make(map[int64]struct{})
 	addSessionIDs := func(items []map[string]any) {
@@ -1391,28 +1391,28 @@ func (rt *Router) buildUIForYouJSON(ctx context.Context, actor domain.Actor, dat
 			sessionIDSet[sid] = struct{}{}
 		}
 	}
-	sessTags := map[int64][]string{}
+	sessSpaces := map[int64]domain.SpaceSet{}
 	if len(sessionIDSet) > 0 {
 		forYouSessionIDs := make([]int64, 0, len(sessionIDSet))
 		for sid := range sessionIDSet {
 			forYouSessionIDs = append(forYouSessionIDs, sid)
 		}
-		sessTags = rt.loadSessionContextTags(ctx, actor.UserID, forYouSessionIDs)
+		sessSpaces = rt.loadSessionSpaces(ctx, actor.UserID, forYouSessionIDs)
 	}
-	applySessionTags := func(items []map[string]any) {
+	applySessionSpaces := func(items []map[string]any) {
 		for _, item := range items {
 			sid, _ := item["session_id"].(int64)
-			item["context_tags"] = sessionContextTagsJSON(sessTags, sid)
+			setItemSpaces(item, sessSpaces[sid])
 		}
 	}
-	applySessionTags(abandonedHandoffs)
-	applySessionTags(contextSessionsOut)
-	applySessionTags(permissionsOut)
+	applySessionSpaces(abandonedHandoffs)
+	applySessionSpaces(contextSessionsOut)
+	applySessionSpaces(permissionsOut)
 	for i, item := range compactionsOut {
 		if i < len(compactionSessIDs) {
-			item["context_tags"] = sessionContextTagsJSON(sessTags, compactionSessIDs[i])
+			setItemSpaces(item, sessSpaces[compactionSessIDs[i]])
 		} else {
-			item["context_tags"] = []string{}
+			setItemSpaces(item, domain.SpaceSet{})
 		}
 	}
 

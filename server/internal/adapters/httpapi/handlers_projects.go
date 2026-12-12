@@ -47,11 +47,12 @@ func (rt *Router) registerProjectRoutes() {
 	rt.mux.HandleFunc("POST /api/v3/ui/projects/{repo_id}/unmerge", rt.handleUnmergeProject)
 	rt.mux.HandleFunc("PUT /api/v3/ui/projects/{repo_id}/presences/{machine}", rt.handleWritePresence)
 	rt.mux.HandleFunc("PUT /api/v3/ui/projects/{repo_id}/keys", rt.handleUpdateKeys)
-	rt.mux.HandleFunc("PUT /api/v3/ui/projects/{repo_id}/context-tags", rt.handleSetContextTags)
+	rt.mux.HandleFunc("PUT /api/v3/ui/projects/{repo_id}/spaces", rt.handleSetProjectSpaces)
 	rt.mux.HandleFunc("PUT /api/v3/ui/projects/{repo_id}/client-zdr", rt.handleSetClientZDR)
 	rt.mux.HandleFunc("PUT /api/v3/ui/projects/{repo_id}/no-supervised", rt.handleSetNoSupervised)
 	rt.mux.HandleFunc("POST /api/v3/ui/projects/{repo_id}/mandate", rt.handleSetMandate)
 	rt.mux.HandleFunc("DELETE /api/v3/ui/projects/{repo_id}/mandate", rt.handleRevokeMandate)
+	rt.registerSpaceRoutes()
 
 	// Thread sheet isolation & visibility.
 	rt.mux.HandleFunc("GET /api/v3/threads/{thread_id}/sheets", rt.handleListThreadSheets)
@@ -108,7 +109,7 @@ func (rt *Router) handleListProjects(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	actor, _ := ActorFromContext(r.Context())
-	contextMode, err := contextModeParam(r)
+	contextMode, err := rt.contextModeParam(r)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
@@ -128,8 +129,8 @@ func (rt *Router) handleListProjects(w http.ResponseWriter, r *http.Request) {
 	disputed := 0
 	staleCount := 0
 	for _, pv := range res.Items {
-		// The Work / Personal filter: the other context's projects are absent, and count nowhere.
-		if !domain.ContextVisible(pv.Repository.ContextTags, contextMode) {
+		// Space filter: projects outside the selected space are absent and count nowhere.
+		if !domain.SpaceVisible(pv.Repository.Spaces, pv.Repository.AllSpaces, contextMode) {
 			continue
 		}
 		item := rt.enrichProjectItemJSON(r.Context(), pv, false)
@@ -180,12 +181,14 @@ func (rt *Router) handleCreateProject(w http.ResponseWriter, r *http.Request) {
 	}
 	actor, _ := ActorFromContext(r.Context())
 	var body struct {
-		DisplayName string `json:"display_name"`
-		Remote      string `json:"remote"`
-		Path        string `json:"path"`
-		Role        string `json:"role"`
-		Machine     string `json:"machine"`
-		Status      string `json:"status"`
+		DisplayName string   `json:"display_name"`
+		Remote      string   `json:"remote"`
+		Path        string   `json:"path"`
+		Role        string   `json:"role"`
+		Machine     string   `json:"machine"`
+		Status      string   `json:"status"`
+		Spaces      []string `json:"spaces"`
+		AllSpaces   bool     `json:"all_spaces"`
 	}
 	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
@@ -198,6 +201,8 @@ func (rt *Router) handleCreateProject(w http.ResponseWriter, r *http.Request) {
 		Role:        body.Role,
 		Machine:     body.Machine,
 		Status:      body.Status,
+		Spaces:      body.Spaces,
+		AllSpaces:   body.AllSpaces,
 	})
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
@@ -312,7 +317,8 @@ func (rt *Router) handleProjectsSummary(w http.ResponseWriter, r *http.Request) 
 			"stale":             it.Stale,
 			"mark":              nullableStringJSON(it.Mark),
 			"open_drifts_count": it.OpenDriftsCount,
-			"context_tags":      nonNilStrings(it.ContextTags),
+			"spaces":            nonNilStrings(it.Spaces),
+			"all_spaces":        it.AllSpaces,
 			"presences":         pres,
 		})
 	}
@@ -768,7 +774,7 @@ func (rt *Router) handleUpdateKeys(w http.ResponseWriter, r *http.Request) {
 	WriteJSON(w, http.StatusOK, rt.enrichProjectItemJSON(r.Context(), view, true))
 }
 
-func (rt *Router) handleSetContextTags(w http.ResponseWriter, r *http.Request) {
+func (rt *Router) handleSetProjectSpaces(w http.ResponseWriter, r *http.Request) {
 	if !rt.requireProjectsService(w, r) {
 		return
 	}
@@ -779,13 +785,14 @@ func (rt *Router) handleSetContextTags(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		ContextTags []string `json:"context_tags"`
+		Spaces    []string `json:"spaces"`
+		AllSpaces bool     `json:"all_spaces"`
 	}
 	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	view, err := rt.deps.Projects.SetContextTags(r.Context(), actor, repoID, body.ContextTags)
+	view, err := rt.deps.Projects.SetRepositorySpaces(r.Context(), actor, repoID, body.Spaces, body.AllSpaces)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
@@ -1156,7 +1163,8 @@ func projectViewToJSON(pv app.ProjectView) map[string]any {
 		"id":               r.ID,
 		"canonical_key":    r.CanonicalKey,
 		"key_aliases":      nonNilStrings(pv.KeyAliases),
-		"context_tags":     nonNilStrings(r.ContextTags),
+		"spaces":           nonNilStrings(r.Spaces),
+		"all_spaces":       r.AllSpaces,
 		"client_zdr":       r.ClientZDR,
 		"no_supervised":    r.NoSupervised,
 		"display_name":     r.DisplayName,

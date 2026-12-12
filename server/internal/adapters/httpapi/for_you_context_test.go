@@ -6,11 +6,11 @@ import (
 	"agora/server/internal/domain"
 )
 
-func forYouItem(id int, tags ...string) map[string]any {
-	if tags == nil {
-		tags = []string{}
+func forYouItem(id int, spaces ...string) map[string]any {
+	if spaces == nil {
+		spaces = []string{}
 	}
-	return map[string]any{"id": id, "context_tags": tags}
+	return map[string]any{"id": id, "spaces": spaces}
 }
 
 func forYouIDs(items any) []int {
@@ -40,13 +40,13 @@ func TestFilterForYouByContext(t *testing.T) {
 	}
 
 	all := build()
-	filterForYouByContext(all, domain.ContextModeAll)
+	filterForYouByContext(all, domain.SpaceKeyAll)
 	if got := forYouIDs(all["questions"]); len(got) != 4 || all["badge"] != 6 {
 		t.Fatalf("no filter: questions %v badge %v, want 4 questions and badge 6", got, all["badge"])
 	}
 
 	work := build()
-	filterForYouByContext(work, domain.ContextModeWork)
+	filterForYouByContext(work, "work")
 	if got := forYouIDs(work["questions"]); len(got) != 3 || got[0] != 1 || got[1] != 3 || got[2] != 4 {
 		t.Errorf("work: questions %v, want [1 3 4]", got)
 	}
@@ -70,11 +70,11 @@ func TestFilterForYouByContext(t *testing.T) {
 
 func TestFilterSilentThreadsByContext(t *testing.T) {
 	t.Parallel()
-	thread := func(id int, tags []string, sessions ...map[string]any) map[string]any {
+	thread := func(id int, spaces []string, sessions ...map[string]any) map[string]any {
 		if sessions == nil {
 			sessions = []map[string]any{}
 		}
-		return map[string]any{"id": id, "context_tags": tags, "sessions": sessions}
+		return map[string]any{"id": id, "spaces": spaces, "sessions": sessions}
 	}
 	build := func() []map[string]any {
 		return []map[string]any{
@@ -84,11 +84,11 @@ func TestFilterSilentThreadsByContext(t *testing.T) {
 			thread(4, []string{"work"}, forYouItem(41)),
 		}
 	}
-	kept, total := filterSilentThreadsByContext(build(), domain.ContextModeAll)
+	kept, total := filterSilentThreadsByContext(build(), domain.SpaceKeyAll)
 	if len(kept) != 4 || total != 5 {
 		t.Fatalf("no filter: %d threads, %d sessions; want 4 and 5", len(kept), total)
 	}
-	kept, total = filterSilentThreadsByContext(build(), domain.ContextModeWork)
+	kept, total = filterSilentThreadsByContext(build(), "work")
 	if got := forYouIDs(kept); len(got) != 2 || got[0] != 2 || got[1] != 4 {
 		t.Errorf("work: threads %v, want [2 4] (personal thread gone, untagged thread with only a personal session gone)", got)
 	}

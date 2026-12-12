@@ -59,8 +59,18 @@ type ProjectsRepository interface {
 	UpdateRepositoryKeys(ctx context.Context, ownerUserID, repoID int64, canonicalKey string, aliases []string, now time.Time) error
 	PromoteRepositoryCanonicalKey(ctx context.Context, ownerUserID, repoID int64, newCanonicalKey, oldCanonicalKey string, now time.Time) error
 	UpdateRepositoryDisplayNameIfAvailable(ctx context.Context, ownerUserID, repoID int64, candidates []string, now time.Time) (string, bool, error)
-	UpdateRepositoryContextTags(ctx context.Context, ownerUserID, repoID int64, tags []string, now time.Time) error
+	UpdateRepositorySpaces(ctx context.Context, ownerUserID, repoID int64, spaceKeys []string, allSpaces bool, now time.Time) error
 	UpdateRepositoryClientZDR(ctx context.Context, ownerUserID, repoID int64, clientZDR bool, now time.Time) error
+
+	// Spaces.
+	EnsureDefaultSpace(ctx context.Context, ownerUserID int64, now time.Time) (domain.Space, error)
+	ListSpaces(ctx context.Context, ownerUserID int64) ([]domain.Space, error)
+	GetSpaceByKey(ctx context.Context, ownerUserID int64, key string) (domain.Space, error)
+	CreateSpace(ctx context.Context, ownerUserID int64, key, label string, isDefault bool, now time.Time) (domain.Space, error)
+	RenameSpace(ctx context.Context, ownerUserID int64, key, label string, now time.Time) (domain.Space, error)
+	ListSpaceProjects(ctx context.Context, ownerUserID, spaceID int64) ([]domain.ProjectSpaceRef, error)
+	DeleteSpaceAndReassignOrphans(ctx context.Context, ownerUserID, spaceID, defaultSpaceID int64, now time.Time) error
+	SpaceKeyExists(ctx context.Context, ownerUserID int64, key string) (bool, error)
 	UpdateRepositoryNoSupervised(ctx context.Context, ownerUserID, repoID int64, noSupervised bool, now time.Time) error
 	UpdateRepositorySheetMeta(ctx context.Context, repoID int64, version int, status string, clearMark bool, now time.Time) error
 	VerifyRepository(ctx context.Context, repoID int64, verifiedBy string, now time.Time) error
