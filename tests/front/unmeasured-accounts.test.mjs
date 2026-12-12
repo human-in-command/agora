@@ -159,6 +159,28 @@ test('the ribbon draws the unmeasured account as a link to Subscriptions, withou
   assert.doesNotMatch(fn, /pl-gauge|pl-pct|pl-chip-pct|pl-dot|pl-reset|fmtPct|aria-haspopup|onToggle|cardTitle/);
 });
 
+test('the ribbon leaves what nothing measures out of its "Backup" and "Manual" marks, and opens no sheet on it', () => {
+  const plans = readFileSync(STATIC + 'js/plans.js', 'utf8');
+  const ribbon = plans.slice(plans.indexOf('function renderRibbon('));
+  // The marks share out the measured accounts in play: a manual-only account nothing
+  // measures, sorted before one that is not manual only, draws no "Manual" mark above it.
+  const trapped = orderProvidersByImportance([
+    { provider: 'xai', name: 'Grok', unmeasured: true },
+    { provider: 'openai', name: 'Codex', unmeasured: true, manualOnly: true },
+  ]);
+  assert.deepEqual(trapped.map((x) => x.name), ['Codex', 'Grok'], 'the order that sets the trap');
+  assert.match(ribbon, /const inGroup = \(i\) => !i\.suspended && !i\.unmeasured;/);
+  assert.match(ribbon, /const hasPrimary = ordered\.some\(\(i\) => inGroup\(i\) && !i\.backup && !i\.manualOnly\);/);
+  assert.match(ribbon, /const hasNonManual = ordered\.some\(\(i\) => inGroup\(i\) && !i\.manualOnly\);/);
+  assert.match(ribbon, /if \(inGroup\(item\) && !item\.manualOnly && item\.backup && hasPrimary && !separatedBackup\)/);
+  assert.match(ribbon, /if \(inGroup\(item\) && item\.manualOnly && hasNonManual && !separatedManual\)/);
+  // An entry without a sheet — unmeasured, or suspended without a window — closes the open
+  // sheet of its provider and never opens one: there would be nothing to show.
+  assert.match(plans, /const hasSheet = \(item\) => !item\.unmeasured && !item\.bare;/);
+  assert.match(plans, /if \(openProvider && !ordered\.some\(\(m\) => m\.provider === openProvider && hasSheet\(m\)\)\) openProvider = null;/);
+  assert.match(ribbon, /if \(expanded && hasSheet\(item\)\) \{\s*activeAnchor = node;\s*activeItem = item;/);
+});
+
 test('the unmeasured styles only speak in tokens, and never lower the opacity of a text', () => {
   const noHardcodedColor = /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?)\(\s*[\d.]/i;
   const ribbon = readFileSync(STATIC + 'css/plans-ribbon.css', 'utf8');

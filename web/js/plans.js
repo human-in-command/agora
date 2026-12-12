@@ -834,6 +834,12 @@ function renderUnmeasured(item) {
   h('span', { class: folded ? 'pl-chip-extra' : 'pl-unmeasured', text: tp('forfaits.unmeasured_tag') }));
 }
 
+/**
+ * Whether an entry of the ribbon has a detail sheet to open: a measured one, suspended or
+ * not. Not what nothing measures, nor a suspended provider without a window.
+ */
+const hasSheet = (item) => !item.unmeasured && !item.bare;
+
 function renderRibbon(el, ordered, nowMs) {
   el.classList.add('pl-host');
   el.classList.toggle('is-folded', folded);
@@ -848,16 +854,19 @@ function renderRibbon(el, ordered, nowMs) {
   let activeItem = null;
   let separatedBackup = false;
   let separatedManual = false;
-  const hasPrimary = ordered.some((i) => !i.backup && !i.manualOnly);
-  const hasNonManual = ordered.some((i) => !i.manualOnly);
+  // The group marks ("Backup", "Manual") share out the measured accounts in play. What
+  // nothing measures takes part in neither, like a suspended provider: it comes after both.
+  const inGroup = (i) => !i.suspended && !i.unmeasured;
+  const hasPrimary = ordered.some((i) => inGroup(i) && !i.backup && !i.manualOnly);
+  const hasNonManual = ordered.some((i) => inGroup(i) && !i.manualOnly);
 
   for (const item of ordered) {
-    if (!item.suspended && !item.manualOnly && item.backup && hasPrimary && !separatedBackup) {
+    if (inGroup(item) && !item.manualOnly && item.backup && hasPrimary && !separatedBackup) {
       separatedBackup = true;
       track.appendChild(h('div', { class: 'pl-sep', 'aria-hidden': 'true' }));
       track.appendChild(h('span', { class: 'pl-group-tag', text: tp('forfaits.backup_tag') }));
     }
-    if (!item.suspended && item.manualOnly && hasNonManual && !separatedManual) {
+    if (inGroup(item) && item.manualOnly && hasNonManual && !separatedManual) {
       separatedManual = true;
       track.appendChild(h('div', { class: 'pl-sep', 'aria-hidden': 'true' }));
       track.appendChild(h('span', { class: 'pl-group-tag', text: tp('forfaits.manual_tag') }));
@@ -872,7 +881,7 @@ function renderRibbon(el, ordered, nowMs) {
     const node = item.suspended ? renderSuspended(item, expanded, onToggle)
       : item.unmeasured ? renderUnmeasured(item)
         : folded ? renderChip(item, expanded, onToggle) : renderCard(item, expanded, onToggle);
-    if (expanded) {
+    if (expanded && hasSheet(item)) {
       activeAnchor = node;
       activeItem = item;
     }
@@ -1022,7 +1031,9 @@ function drawRibbon() {
       || bareUnmeasuredEntry(cs, displayName(cs[0]), manualOnlyProviders))
     .filter(Boolean);
   const ordered = orderProvidersByImportance(models);
-  if (openProvider && !ordered.some((m) => m.provider === openProvider)) openProvider = null;
+  // A provider left without a sheet (nothing measures it anymore, or it is struck through
+  // without a window) closes the open one: there would be nothing to show.
+  if (openProvider && !ordered.some((m) => m.provider === openProvider && hasSheet(m))) openProvider = null;
 
   lastDraw = () => renderRibbon(el, ordered, Date.now());
   lastDraw();
