@@ -47,3 +47,10 @@
 .pass-sending { margin: 6px 0; }
 .pass-sending-t { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12.5px; margin: 4px 0; padding: 8px;
   border: 1px solid var(--line); border-radius: 8px; }
+
+/* By finger, iOS zooms in below 16 px (agora.css holds every entry field to
+   16 px on touch screens); these selects carry no font of their own and
+   would inherit the 15 px of the body. */
+@media (pointer: coarse) {
+  .pass-duration, .pass-histo, .pass-perm { font-size: 16px; }
+}

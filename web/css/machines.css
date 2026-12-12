@@ -213,7 +213,8 @@ span.mb-disc.off { box-shadow: inset 0 0 0 1px var(--mb-28); }
   .mb-menu { width: 44px; height: 44px; }
   .n5 .mb-head .mb-menu { right: calc(50% - 22px); }
   .mb-tool { min-height: 44px; }
-  .mb-filter { min-height: 44px; }
+  /* 16 px like every entry field by finger: iOS zooms in below (agora.css). */
+  .mb-filter { min-height: 44px; font-size: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .mb-disc, .mb-switch, .mb-switch::after { transition: none; }

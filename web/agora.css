@@ -9789,3 +9789,23 @@ alone (the tokens of the tags: live / warn / bad). */
    until the session and the view mode show them. */
 .tab[data-view="admin"][hidden],
 .menu-item[data-view="admin"][hidden] { display: none; }
+
+/* iOS Safari zooms the viewport in on any field whose text is under 16 px,
+   however small the field: by finger, every entry field is held to 16 px.
+   Each selector repeats its base rule so this closing block wins by order;
+   the base sizes stay untouched for the mouse. The lock code field, the
+   filter bar (css/filter-bar.css) and the note of a thread (above) already
+   carry theirs. */
+@media (pointer: coarse) {
+  .lock-login, .ppl-add-sel, .mwithdrawal input,
+  .thread-wakeups .rev-date-native, .thread-wakeups .rev-nb-times,
+  .thread-wakeups .rev-textarea, .msg-del-confirm .msg-del-cause,
+  .pt-text, .pt-free .pt-text, .pt-close-note, .pt-reco-code,
+  .pt-for-sel, .pt-field, .cmp-text, .cmp-secret-field, .cmp-secret-note,
+  .close-text, .cpt-sel, .nf-in,
+  .field input, .field select, .pp-add select, .pp-grid select,
+  .pp-champ-email, .gs-field, #view-abonnements .sp-model,
+  .trv-fen-l input, .trv-fen-l textarea, .trv-fen-l select,
+  .trv-fen-l .trv-fen-text, .trv-pc-ta, .trv-review-gen, .video-rem-i,
+  .emj-rech, .adm-search, .adm-sort { font-size: 16px; }
+}
