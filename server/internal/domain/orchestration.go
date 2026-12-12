@@ -364,6 +364,7 @@ type ArbitrationSession struct {
 	Adapter          string
 	AgentType        string
 	Model            string
+	MachineID        int64
 	StartedAt        time.Time
 	LastOwnMessageAt *time.Time
 }

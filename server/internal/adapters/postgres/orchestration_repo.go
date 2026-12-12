@@ -264,7 +264,8 @@ func (r *OrchestrationRepo) ListOpenSessionsForArbitration(ctx context.Context, 
 		        FROM messages msg
 		        WHERE msg.author_session = s.id
 		          AND msg.deleted_at IS NULL
-		          AND msg.kind <> 'system')
+		          AND msg.kind <> 'system'),
+		       m.id
 		FROM sessions s
 		JOIN agents a ON a.id = s.agent_id
 		JOIN machines m ON m.id = a.machine_id
@@ -284,7 +285,7 @@ func (r *OrchestrationRepo) ListOpenSessionsForArbitration(ctx context.Context, 
 		var s domain.ArbitrationSession
 		if err := rows.Scan(
 			&s.SessionID, &s.Adapter, &s.AgentType,
-			&s.Model, &s.StartedAt, &s.LastOwnMessageAt,
+			&s.Model, &s.StartedAt, &s.LastOwnMessageAt, &s.MachineID,
 		); err != nil {
 			return nil, fmt.Errorf("scan arbitration session: %w", err)
 		}

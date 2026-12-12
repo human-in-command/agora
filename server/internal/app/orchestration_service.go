@@ -3028,7 +3028,7 @@ func (s *OrchestrationService) GetUIModelSelection(ctx context.Context, actor do
 		presences := s.GetSessionPresences(ctx, ids)
 		for _, os := range openSessions {
 			tool := inferSessionTool(os.Adapter, os.AgentType)
-			prov := domain.ToolInstallationsProvider(tool, installations, accounts)
+			prov := domain.ToolInstallationsProviderOnMachine(tool, os.MachineID, installations, accounts)
 			if prov == "" {
 				prov = domain.ProviderOfTool(tool)
 			}

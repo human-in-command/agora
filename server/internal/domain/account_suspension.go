@@ -95,6 +95,23 @@ func ToolInstallationsProvider(tool string, insts []Installation, accounts []Too
 	return provider
 }
 
+// ToolInstallationsProviderOnMachine is ToolInstallationsProvider restricted
+// to one machine's installations (machineID <= 0: every machine). A tool
+// served by different accounts on different machines is unambiguous on each
+// machine even though the owner's installations as a whole are not.
+func ToolInstallationsProviderOnMachine(tool string, machineID int64, insts []Installation, accounts []ToolAccount) string {
+	if machineID > 0 {
+		onMachine := make([]Installation, 0, len(insts))
+		for _, inst := range insts {
+			if inst.MachineID == machineID {
+				onMachine = append(onMachine, inst)
+			}
+		}
+		insts = onMachine
+	}
+	return ToolInstallationsProvider(tool, insts, accounts)
+}
+
 // WithoutSuspendedInstallations drops the installations of a suspended provider, so
 // that automatic selection never sees them.
 func WithoutSuspendedInstallations(insts []Installation, accounts []ToolAccount) []Installation {

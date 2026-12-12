@@ -925,7 +925,7 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 	var blocked []blockedSession
 	for _, sess := range sessions {
 		tool := inferSessionTool(sess.Adapter, sess.AgentType)
-		prov := domain.ToolInstallationsProvider(tool, installations, accounts)
+		prov := domain.ToolInstallationsProviderOnMachine(tool, sess.MachineID, installations, accounts)
 		if prov == "" {
 			prov = domain.ProviderOfTool(tool)
 		}

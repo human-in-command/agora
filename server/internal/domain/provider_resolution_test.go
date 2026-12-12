@@ -47,6 +47,32 @@ func TestInstallationProviderJudgesLinkedAccount(t *testing.T) {
 	}
 }
 
+func TestToolInstallationsProviderOnMachine(t *testing.T) {
+	accounts := crossPairAccounts()
+	orID, anID := int64(7), int64(8)
+	// The same tool on two machines, each on another provider's account:
+	// ambiguous owner-wide, unambiguous per machine.
+	insts := []Installation{
+		{ID: 1, MachineID: 1, Tool: "claude-code", ToolAccountID: &anID},
+		{ID: 2, MachineID: 2, Tool: "claude-code", ToolAccountID: &orID},
+	}
+	if got := ToolInstallationsProvider("claude-code", insts, accounts); got != "" {
+		t.Fatalf("owner-wide provider = %q, want empty (ambiguous)", got)
+	}
+	if got := ToolInstallationsProviderOnMachine("claude-code", 1, insts, accounts); got != "anthropic" {
+		t.Fatalf("machine 1 provider = %q, want anthropic", got)
+	}
+	if got := ToolInstallationsProviderOnMachine("claude-code", 2, insts, accounts); got != "openrouter" {
+		t.Fatalf("machine 2 provider = %q, want openrouter", got)
+	}
+	if got := ToolInstallationsProviderOnMachine("claude-code", 0, insts, accounts); got != "" {
+		t.Fatalf("no machine filter provider = %q, want empty (ambiguous)", got)
+	}
+	if got := ToolInstallationsProviderOnMachine("claude-code", 99, insts, accounts); got != "" {
+		t.Fatalf("unknown machine provider = %q, want empty", got)
+	}
+}
+
 func TestCrossPairZDRJudgesLinkedAccount(t *testing.T) {
 	accounts := crossPairAccounts()
 	claudeOnOpenRouter, opencodeOnAnthropic := crossPairInsts()
