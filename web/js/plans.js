@@ -268,15 +268,19 @@ function weekCurve(points, { step = AGG_WEEK, days = DAYS_WEEK } = {}) {
 }
 
 /**
- * Today's free-request progression for OpenRouter: used requests against the
- * daily limit (an absolute scale, not the curve's own peak), from the UTC
- * reset at 0 to the last reading. The counter resets at midnight UTC, so the
- * line starts at the day's start even before the first reading of the day.
+ * Today's free-request progression for OpenRouter: the day's real readings
+ * only (strict ground truth — no synthetic point at the UTC reset, so a
+ * single reading draws its dot alone). Like `weekCurve`, the scale is the
+ * day's own peak (a stand-in of 1 when nothing was used yet): on the fixed
+ * 0..limit scale a small count would hug the baseline unreadably. The
+ * absolute figure stays in the aria label and beside the heading.
  */
 function dayRequestsCurve(series, nowMs) {
   if (!series || !series.points.length) return null;
   const width = SLICES_WEEK;
-  const last = series.points[series.points.length - 1];
+  const points = series.points;
+  const last = points[points.length - 1];
+  const peak = Math.max(1, ...points.map((p) => p.used));
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', `0 0 ${width} ${HISTO_H}`);
   svg.setAttribute('width', String(HISTO_PX));
@@ -291,21 +295,20 @@ function dayRequestsCurve(series, nowMs) {
   base.setAttribute('y2', String(HISTO_H - 1));
   base.setAttribute('class', 'fc-base');
   svg.appendChild(base);
-  const points = series.points[0].t > series.start
-    ? [{ t: series.start, used: 0 }, ...series.points]
-    : series.points;
   const end = Math.max(nowMs || 0, last.t, series.start + 1);
   const X = (t) => width * (t - series.start) / (end - series.start);
-  const Y = (v) => (HISTO_H - 3) * (1 - Math.max(0, Math.min(series.limit, v)) / series.limit) + 1.5;
-  const d = points.map((p, i) => `${i ? 'L' : 'M'}${X(p.t).toFixed(1)} ${Y(p.used).toFixed(1)}`).join('');
-  const area = document.createElementNS(SVG_NS, 'path');
-  area.setAttribute('d', `${d}L${X(last.t).toFixed(1)} ${HISTO_H - 1}L${X(points[0].t).toFixed(1)} ${HISTO_H - 1}Z`);
-  area.setAttribute('class', 'fc-area');
-  svg.appendChild(area);
-  const line = document.createElementNS(SVG_NS, 'path');
-  line.setAttribute('d', d);
-  line.setAttribute('class', 'fc-line fc-line-day');
-  svg.appendChild(line);
+  const Y = (v) => (HISTO_H - 3) * (1 - Math.max(0, Math.min(peak, v)) / peak) + 1.5;
+  if (points.length > 1) {
+    const d = points.map((p, i) => `${i ? 'L' : 'M'}${X(p.t).toFixed(1)} ${Y(p.used).toFixed(1)}`).join('');
+    const area = document.createElementNS(SVG_NS, 'path');
+    area.setAttribute('d', `${d}L${X(last.t).toFixed(1)} ${HISTO_H - 1}L${X(points[0].t).toFixed(1)} ${HISTO_H - 1}Z`);
+    area.setAttribute('class', 'fc-area');
+    svg.appendChild(area);
+    const line = document.createElementNS(SVG_NS, 'path');
+    line.setAttribute('d', d);
+    line.setAttribute('class', 'fc-line fc-line-day');
+    svg.appendChild(line);
+  }
   const dot = document.createElementNS(SVG_NS, 'circle');
   dot.setAttribute('cx', X(last.t).toFixed(1));
   dot.setAttribute('cy', Y(last.used).toFixed(1));
@@ -620,6 +623,9 @@ function renderDetailPopover(item, nowMs, onClose) {
     ? weekCurveScopes(item.creditScopes, { step: curve.step, days: curve.days })
     : null;
   const dayCurve = !curve && item.dayRequests ? dayRequestsCurve(item.dayRequests, nowMs) : null;
+  const dayHeadRight = dayCurve
+    ? `${formatInteger(item.dayRequests.points[item.dayRequests.points.length - 1].used)} / ${formatInteger(item.dayRequests.limit)}`
+    : null;
   if (curve || dayCurve || item.deltas.length || item.forecasts.length) {
     const trend = h('div', { class: 'pl-pop-trend' });
     const headRight = curve
@@ -628,7 +634,8 @@ function renderDetailPopover(item, nowMs, onClose) {
     const tokensTip = item.tokens7d > 0 ? tp('forfaits.tokens_7d_tip', { total: formatTokensShort(item.tokens7d) }) : null;
     trend.appendChild(h('div', { class: 'pl-pop-trend-head', title: scopesDraw ? tokensTip : null },
       h('strong', { text: curve ? tp('forfaits.activity_days', { n: curve.days }) : dayCurve ? tp('forfaits.requests_today') : tp('forfaits.recent_deltas') }),
-      curve && !scopesDraw ? h('span', { text: headRight, title: tokensTip }) : null));
+      curve && !scopesDraw ? h('span', { text: headRight, title: tokensTip })
+        : dayHeadRight ? h('span', { text: dayHeadRight }) : null));
     if (scopesDraw) {
       trend.appendChild(h('div', {
         class: 'pl-pop-curves',
@@ -654,7 +661,10 @@ function renderDetailPopover(item, nowMs, onClose) {
     }
     if (dayCurve) {
       trend.appendChild(h('div', { class: 'pl-pop-curve' },
-        h('span', { class: 'f-curve-frame', 'aria-hidden': 'true' }, dayCurve)));
+        h('span', { class: 'f-curve-frame' },
+          dayCurve,
+          h('span', { class: 'fc-rep fc-rep-7j', text: '00h UTC' }),
+          h('span', { class: 'fc-rep fc-rep-24h', text: tp('forfaits.now_short') }))));
     }
     if (item.deltas.length) {
       trend.appendChild(h('div', { class: 'pl-pop-deltas' },
