@@ -6,6 +6,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -176,6 +177,28 @@ func TestSandboxPolicyKeepsNetwork(t *testing.T) {
 	}
 	if sandboxPolicy("/work/repo", "bypassPermissions")["type"] != "dangerFullAccess" {
 		t.Fatal("bypass must drop the sandbox")
+	}
+}
+
+// The daemon hands its environment to every session it carries: nothing of a
+// session reaches it (the connector's own identity, a role, a repository, a
+// pause, the identity variable of a tool), the rest of the environment does,
+// and CODEX_HOME is that of the adapter, alone.
+func TestDaemonEnv(t *testing.T) {
+	kept := []string{"PATH=/usr/bin:/bin", "HOME=/home/u", "HTTPS_PROXY=http://proxy.example:3128", "LANG=C.UTF-8"}
+	for name, inherited := range map[string][]string{
+		"session variables, another CODEX_HOME": {
+			"AGORA_SESSION_ID=7", "AGORA_SESSION_CODE=ralab", "AGORA_ROLE=relecteur", "AGORA_REPO=perso/agora",
+			"AGORA_OFF=1", ThreadVariable + "=" + trialThread, "CLAUDECODE=1", "CLAUDE_CODE_SESSION_ID=cle-61",
+			"CLAUDE_ENV_FILE=/tmp/claude-env", "ZCODE_SESSION_ID=sess_abc", "ZCODE_PROJECT_DIR=/work/x",
+			"CODEX_HOME=/home/u/.codex-elsewhere",
+		},
+		"nothing to discard": nil,
+	} {
+		want := append(slices.Clone(kept), "CODEX_HOME=/home/u/.codex")
+		if got := daemonEnv(append(slices.Clone(kept), inherited...), "/home/u/.codex"); !slices.Equal(got, want) {
+			t.Errorf("%s: environment of the daemon:\n got  %v\n want %v", name, got, want)
+		}
 	}
 }
 

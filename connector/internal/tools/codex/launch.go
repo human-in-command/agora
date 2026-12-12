@@ -12,9 +12,10 @@ package codex
 // spawn can travel as an environment variable. The role, the repository and the
 // spawn action are written to a small file next to the thread's mailbox before
 // the first turn starts; the SessionStart hook reads it to declare the session
-// (launch.json). Nothing here logs in, changes `config.toml`, or passes a
-// configuration override: telemetry, updates and memories stay as the machine
-// owner set them.
+// (launch.json). For the same reason, a daemon the connector starts receives an
+// environment without what belongs to a session (daemonEnv). Nothing here logs
+// in, changes `config.toml`, or passes a configuration override: telemetry,
+// updates and memories stay as the machine owner set them.
 
 import (
 	"encoding/json"
@@ -138,6 +139,22 @@ func (c *Codex) readyDaemon() (*Daemon, error) {
 	}
 }
 
+// discardedEnv: what must not reach the daemon from the connector's
+// environment. The daemon hands its environment to the hooks and commands of
+// every session it carries: an Agora identity, a role, a repository, a pause,
+// or the identity variable of a tool would then be in all of them. The rest
+// goes as it is (the proxy, the locale, the variables that lead the `agora`
+// command of the sessions to this connector).
+var discardedEnv = []string{"CLAUDECODE", "CLAUDE_CODE_", "CLAUDE_ENV_FILE", "AGORA_SESSION_", "AGORA_OFF",
+	"AGORA_REPO", "AGORA_ROLE", "ZCODE_SESSION_ID", "ZCODE_PROJECT_DIR", ThreadVariable}
+
+// daemonEnv: the environment `codex app-server daemon start` runs with — the
+// connector's without what belongs to a session, and CODEX_HOME forced to
+// `home`: one value, whatever the connector inherited.
+func daemonEnv(base []string, home string) []string {
+	return machine.LaunchEnv(base, discardedEnv, nil, "", [2]string{"CODEX_HOME", home})
+}
+
 // ensureDaemon: starts the daemon through the CLI.
 func (c *Codex) ensureDaemon() error {
 	if c.startDaemon != nil {
@@ -149,7 +166,7 @@ func (c *Codex) ensureDaemon() error {
 	}
 	cmd, end := machine.CommandWithTimeout(30*time.Second, bin, "app-server", "daemon", "start")
 	defer end()
-	cmd.Env = append(os.Environ(), "CODEX_HOME="+c.home)
+	cmd.Env = daemonEnv(os.Environ(), c.home)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("`codex app-server daemon start`: %v (%s)", err, contract.Truncate(strings.TrimSpace(string(out)), 200))
 	}

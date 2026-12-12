@@ -13,7 +13,8 @@
 // Never an inherited identity: the daemon passes its own environment on to its
 // hooks and commands (measured: the AGORA_SESSION_* of the session that started
 // it were there), and it carries all the sessions — neither ancestry nor pid
-// designates a session.
+// designates a session. The daemon the connector starts is given none of it
+// (launch.go, daemonEnv).
 //
 // Trust: Codex only runs a new hook once it is approved (`/hooks`,
 // `trusted_hash` in config.toml). Agora approves its own hooks when installing
