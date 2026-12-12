@@ -958,7 +958,9 @@ export function fileCard(tid, p, { fiche: sheet, num, legende: caption } = {}) {
  * it stops and keeps those not sent.
  */
 export function attachmentsZone(status, aChange, opts) {
-  const inWaiting = [];
+  // The waiting list comes from the caller (thread.js: one per thread, kept for the life of
+  // the page), so that a rebuilt composer finds it; a zone without one keeps its own.
+  const inWaiting = (opts && opts.enAttente) || [];
   const list = h('div', { class: 'cmp-attachments', hidden: true });
   const input = h('input', { type: 'file', accept: ACCEPT, multiple: true, hidden: true });
   // "Add a file…", no longer "Attach…", which read like "Join the thread" on the same page.
@@ -1080,6 +1082,9 @@ export function attachmentsZone(status, aChange, opts) {
     return true;
   };
 
+  // A list that arrives already filled (a composer rebuilt on a thread with pending
+  // attachments) shows right away, like after a paste.
+  redraw();
   return { liste: list, input, bouton: button, brancher: wire, envoyer: send, ajouter: append, remplacerOuAjouter: replaceOrAdd,
     nombre: () => inWaiting.length };
 }

@@ -630,3 +630,27 @@ export function carrierSummary(text) {
     : /^audio\//.test(m[3]) ? tp('pieces.kind_audio') : m[3] === 'text/plain' ? tp('pieces.kind_text') : tp('pieces.kind_file');
   return tp('pieces.carrier_summary', { genre: kind, nom: m[1], taille: m[2] });
 }
+
+// -- waiting in a thread's composer -------------------------------------------------------
+
+/**
+ * The attachments waiting in the composer of a thread, for the life of the page: one list per
+ * thread, shared by identity. A composer rebuilt (the human goes to another thread and comes
+ * back, the sheet redraws) finds what was waiting, like the text draft — which, it, goes
+ * further and survives a reload in storage; a File does not go there, and a capture is
+ * bulky, so the wait stops at the page.
+ */
+export function pendingAttachments() {
+  const perThread = new Map();
+  return {
+    /**
+     * The waiting list of `tid`, created empty: the array itself, so that every composer of
+     * the thread (add, withdraw, send) mutates the same list.
+     */
+    of(tid) {
+      let waiting = perThread.get(tid);
+      if (!waiting) { waiting = []; perThread.set(tid, waiting); }
+      return waiting;
+    },
+  };
+}
