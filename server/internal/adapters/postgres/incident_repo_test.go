@@ -23,8 +23,8 @@ func TestIncidentRepoListScopedToOwner(t *testing.T) {
 		t.Helper()
 		if err := pool.QueryRow(ctx, `
 			INSERT INTO users (login, display_name, email, created_at)
-			VALUES ($1, $1, $1@example.test, $2) RETURNING id
-		`, login, now).Scan(&userID); err != nil {
+			VALUES ($1, $1, $2, $3) RETURNING id
+		`, login, login+"@example.test", now).Scan(&userID); err != nil {
 			t.Fatalf("seed user %s: %v", login, err)
 		}
 		if _, err := pool.Exec(ctx, `
