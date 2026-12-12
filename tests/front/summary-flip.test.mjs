@@ -1,9 +1,13 @@
 // Pure unit tests for summary-flip-pure.js (GH #42):
 // eligibility rules for long agent messages (> 1,500 chars with a summary),
 // session-scoped flip state persistence, keyboard triggers, SW registration,
-// CSS reduced-motion rules, and FR/EN i18n parity.
+// CSS reduced-motion rules, and FR/EN i18n parity. Then, at the end of the file, the card
+// itself unfolded in a fake DOM: the lazy renderings asked for at unfolding.
+//
+// COMMAND (from the repository root):
+//   node --test tests/front/summary-flip.test.mjs
 
-import { describe, it } from 'node:test';
+import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -221,5 +225,605 @@ describe('summary-flip wiring: SW, CSS, i18n', () => {
         assert.ok(val && val !== k, `${lang}: missing translation for ${k}`);
       }
     }
+  });
+});
+
+// -- the card unfolded in a fake DOM -------------------------------------------------------
+//
+// messages.js mounted without a browser, as in the sandbox of katex-60.test.mjs. The fake
+// DOM is honest enough to build a message card, to unfold it and to read what the lazy
+// loaders put in the <head>. The full face of a summary card is built at unfolding, long
+// after the render passes that follow the mounting of the thread: the unfolding itself
+// asks for the rendering of what that face carries, and never for a bundle it has no use
+// for.
+
+const MESSAGES_JS = fileURLToPath(new URL('../../web/js/messages.js', import.meta.url));
+const APP_JS = fileURLToPath(new URL('../../web/js/app.js', import.meta.url));
+const MERMAID_JS = '/static/vendor/mermaid/mermaid.min.js';
+const KATEX_JS = '/static/vendor/katex/katex.min.js';
+const KATEX_CSS = '/static/vendor/katex/katex.min.css';
+
+// The part of the selector syntax the message code uses: comma lists, descendant and `>`
+// combinators, tag, .class, #id, [attr], [attr="value"] and :scope.
+const SIMPLE_SELECTOR = /^\[([\w:-]+)(?:\s*=\s*"([^"]*)")?\s*\]|^\.([\w-]+)|^#([\w-]+)|^:scope\b|^\*|^([a-zA-Z][\w:-]*)/;
+
+function parseCompound(text) {
+  const simple = [];
+  for (let i = 0; i < text.length;) {
+    const m = SIMPLE_SELECTOR.exec(text.slice(i));
+    if (!m) return null;
+    if (m[1] !== undefined) simple.push(['attr', m[1], m[2]]);
+    else if (m[3] !== undefined) simple.push(['class', m[3]]);
+    else if (m[4] !== undefined) simple.push(['id', m[4]]);
+    else if (m[0] === ':scope') simple.push(['scope']);
+    else if (m[5] !== undefined) simple.push(['tag', m[5].toUpperCase()]);
+    i += m[0].length;
+  }
+  return simple;
+}
+
+function parseGroup(group) {
+  const steps = [];
+  let depth = 0, quote = null, start = 0, combinator = null;
+  const push = (end) => {
+    const compound = parseCompound(group.slice(start, end).trim());
+    if (!compound) return false;
+    steps.push({ compound, combinator });
+    return true;
+  };
+  for (let i = 0; i < group.length; i++) {
+    const c = group[i];
+    if (quote) { if (c === quote) quote = null; continue; }
+    if (c === '"' || c === "'") { quote = c; continue; }
+    if (c === '[') depth += 1;
+    else if (c === ']') depth -= 1;
+    else if (depth === 0 && /[\s>]/.test(c)) {
+      if (!push(i)) return null;
+      let j = i;
+      while (j < group.length && /[\s>]/.test(group[j])) j += 1;
+      combinator = group.slice(i, j).includes('>') ? '>' : ' ';
+      start = j;
+      i = j - 1;
+    }
+  }
+  return push(group.length) ? steps : null;
+}
+
+function matchesSteps(node, steps, scope, index) {
+  for (const [kind, name, value] of steps[index].compound) {
+    if (kind === 'tag') { if (node.tagName !== name) return false; }
+    else if (kind === 'class') { if (!node.classList.contains(name)) return false; }
+    else if (kind === 'id') { if (node.getAttribute('id') !== name) return false; }
+    else if (kind === 'scope') { if (node !== scope) return false; }
+    else if (!node.hasAttribute(name) || (value !== undefined && node.getAttribute(name) !== value)) return false;
+  }
+  if (index === 0) return true;
+  const child = steps[index].combinator === '>';
+  for (let p = node.parentNode; p; p = p.parentNode) {
+    if (matchesSteps(p, steps, scope, index - 1)) return true;
+    if (child) break;
+  }
+  return false;
+}
+
+function matchesSelector(node, selector, scope) {
+  return selector.split(',').some((group) => {
+    const steps = parseGroup(group.trim());
+    return !!steps && matchesSteps(node, steps, scope, steps.length - 1);
+  });
+}
+
+function* descendants(node) {
+  for (const child of node.childNodes) {
+    yield child;
+    yield* descendants(child);
+  }
+}
+
+/** Reads simple well-formed markup (elements with attributes, text) into a fragment:
+ *  what a <template> does with innerHTML. The faked libraries answer with little else. */
+function readMarkup(doc, html, into) {
+  const stack = [into];
+  const re = /<!--[\s\S]*?-->|<\/[\w:-]+\s*>|<([\w:-]+)((?:\s+[\w:-]+(?:\s*=\s*(?:"[^"]*"|'[^']*'))?)*)\s*(\/?)>|([^<]+)/g;
+  let m;
+  while ((m = re.exec(html))) {
+    if (m[0].startsWith('<!--')) continue;
+    if (m[0].startsWith('</')) {
+      if (stack.length > 1) stack.pop();
+      continue;
+    }
+    if (m[1]) {
+      const el = doc.createElement(m[1]);
+      for (const a of m[2].matchAll(/([\w:-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'))?/g)) {
+        el.setAttribute(a[1], a[2] !== undefined ? a[2] : (a[3] !== undefined ? a[3] : ''));
+      }
+      stack[stack.length - 1].appendChild(el);
+      if (!m[3]) stack.push(el);
+    } else if (m[4] && stack[stack.length - 1].nodeType !== 3) {
+      stack[stack.length - 1].appendChild(doc.createTextNode(m[4]));
+    }
+  }
+}
+
+/**
+ * A node honest enough to build a message card and unfold it: a tree (fragments
+ * included), attributes with the dataset seen through them, a class list, listeners kept
+ * and dispatched up the ancestors, the selectors above. No layout: nothing is measured.
+ */
+class FakeNode {
+  constructor(doc, tag) {
+    this.ownerDocument = doc;
+    this.tagName = tag.startsWith('#') ? tag : tag.toUpperCase();
+    this.nodeType = tag === '#text' ? 3 : tag === '#document' ? 9 : tag === '#document-fragment' ? 11 : 1;
+    this.childNodes = [];
+    this.parentNode = null;
+    this.attributes = {};
+    this.listeners = new Map();
+    this.data = '';                                     // a text node
+    this.style = { setProperty() {}, removeProperty() {}, zoom: '' };
+  }
+
+  get isConnected() {
+    let top = this;
+    while (top.parentNode) top = top.parentNode;
+    return top.nodeType === 9;
+  }
+  get className() { return this.attributes.class || ''; }
+  set className(value) { this.setAttribute('class', String(value)); }
+  get classList() {
+    const node = this;
+    const names = () => node.className.split(/\s+/).filter(Boolean);
+    const write = (all) => { node.className = all.join(' '); };
+    return {
+      add: (...cls) => { const all = names(); write(all.concat(cls.filter((c) => !all.includes(c)))); },
+      remove: (...cls) => { write(names().filter((c) => !cls.includes(c))); },
+      contains: (c) => names().includes(c),
+      toggle: (c, force) => {
+        const all = names();
+        const on = force === undefined ? !all.includes(c) : !!force;
+        write(on ? all.concat(all.includes(c) ? [] : [c]) : all.filter((n) => n !== c));
+        return on;
+      },
+    };
+  }
+  get id() { return this.getAttribute('id'); }
+  set id(value) { this.setAttribute('id', String(value)); }
+  get dataset() {
+    const node = this;
+    const attribute = (key) => 'data-' + String(key).replace(/[A-Z]/g, (c) => '-' + c.toLowerCase());
+    return new Proxy({}, {
+      get: (_target, key) => node.getAttribute(attribute(key)),
+      set: (_target, key, value) => { node.setAttribute(attribute(key), String(value)); return true; },
+      has: (_target, key) => node.hasAttribute(attribute(key)),
+      deleteProperty: (_target, key) => { node.removeAttribute(attribute(key)); return true; },
+    });
+  }
+  getAttribute(name) {
+    const key = Object.keys(this.attributes)
+      .find((k) => k === name || k.toLowerCase() === String(name).toLowerCase());
+    return key === undefined ? null : this.attributes[key];
+  }
+  setAttribute(name, value) { this.attributes[name] = String(value); }
+  removeAttribute(name) {
+    for (const key of Object.keys(this.attributes)) {
+      if (key === name || key.toLowerCase() === String(name).toLowerCase()) delete this.attributes[key];
+    }
+  }
+  hasAttribute(name) { return this.getAttribute(name) !== null; }
+
+  get textContent() {
+    return this.nodeType === 3 ? this.data : this.childNodes.map((c) => c.textContent).join('');
+  }
+  set textContent(value) {
+    this.replaceChildren();
+    if (value !== null && value !== undefined && value !== '') {
+      this.appendChild(this.ownerDocument.createTextNode(String(value)));
+    }
+  }
+  get firstChild() { return this.childNodes[0] || null; }
+  get nextSibling() {
+    const p = this.parentNode;
+    return p ? p.childNodes[p.childNodes.indexOf(this) + 1] || null : null;
+  }
+  get firstElementChild() { return this.childNodes.find((c) => c.nodeType === 1) || null; }
+  get children() { return this.childNodes.filter((c) => c.nodeType === 1); }
+
+  contains(node) {
+    for (let n = node; n; n = n.parentNode) if (n === this) return true;
+    return false;
+  }
+  insertBefore(node, ref) {
+    if (node.nodeType === 11) {
+      for (const child of [...node.childNodes]) this.insertBefore(child, ref);
+      return node;
+    }
+    if (node === this || this.contains(node)) throw new Error('HierarchyRequestError');
+    if (node.parentNode) node.parentNode.removeChild(node);
+    // A reference which is not a child (a loose node of the boot): appended, as in a
+    // sandbox that does not reproduce the page.
+    const i = ref === null ? -1 : this.childNodes.indexOf(ref);
+    if (i < 0) this.childNodes.push(node); else this.childNodes.splice(i, 0, node);
+    node.parentNode = this;
+    return node;
+  }
+  appendChild(node) { return this.insertBefore(node, null); }
+  append(...nodes) {
+    for (const n of nodes) this.appendChild(typeof n === 'string' ? this.ownerDocument.createTextNode(n) : n);
+  }
+  removeChild(node) {
+    const i = this.childNodes.indexOf(node);
+    if (i < 0) throw new Error('NotFoundError: not a child');
+    this.childNodes.splice(i, 1);
+    node.parentNode = null;
+    return node;
+  }
+  replaceChildren(...nodes) {
+    while (this.firstChild) this.removeChild(this.firstChild);
+    this.append(...nodes);
+  }
+  // The nodes and strings of `nodes`, placed before `ref` in `parent`.
+  placeBefore(parent, nodes, ref) {
+    for (const n of nodes) {
+      parent.insertBefore(typeof n === 'string' ? this.ownerDocument.createTextNode(n) : n, ref);
+    }
+  }
+  after(...nodes) { if (this.parentNode) this.placeBefore(this.parentNode, nodes, this.nextSibling); }
+  before(...nodes) { if (this.parentNode) this.placeBefore(this.parentNode, nodes, this); }
+  replaceWith(...nodes) {
+    if (!this.parentNode) return;
+    this.placeBefore(this.parentNode, nodes, this);
+    this.parentNode.removeChild(this);
+  }
+  remove() { if (this.parentNode) this.parentNode.removeChild(this); }
+
+  addEventListener(type, fn) {
+    if (!this.listeners.has(type)) this.listeners.set(type, new Set());
+    this.listeners.get(type).add(fn);
+  }
+  removeEventListener(type, fn) { this.listeners.get(type)?.delete(fn); }
+  /** An event fired on the node, which goes up to its ancestors as a click does. */
+  bubble(type) {
+    const event = {
+      type, target: this, defaultPrevented: false, stopped: false,
+      preventDefault() { this.defaultPrevented = true; },
+      stopPropagation() { this.stopped = true; },
+    };
+    for (let node = this; node && !event.stopped; node = node.parentNode) {
+      // As in a browser: the listeners of a node are taken when the event reaches it. One
+      // added while handling the event there (the end of a phase arming the next) is for
+      // the next event, not this one.
+      const listeners = [...(node.listeners.get(type) || [])];
+      for (const fn of listeners) {
+        if (node.listeners.get(type)?.has(fn)) fn.call(node, event);
+      }
+    }
+    return event;
+  }
+  focus() {} select() {}
+
+  matches(selector) { return matchesSelector(this, selector, this); }
+  closest(selector) {
+    for (let n = this; n; n = n.parentNode) if (matchesSelector(n, selector, n)) return n;
+    return null;
+  }
+  querySelectorAll(selector) {
+    return [...descendants(this)].filter((n) => n.nodeType === 1 && matchesSelector(n, selector, this));
+  }
+  querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
+}
+
+class FakeDocument extends FakeNode {
+  constructor() {
+    super(null, '#document');
+    this.ownerDocument = this;
+    this.documentElement = this.createElement('html');
+    this.head = this.createElement('head');
+    this.body = this.createElement('body');
+    this.documentElement.append(this.head, this.body);
+    FakeNode.prototype.appendChild.call(this, this.documentElement);
+  }
+  createElement(tag) {
+    const el = new FakeNode(this, tag);
+    if (tag === 'template') {
+      el.content = this.createDocumentFragment();
+      Object.defineProperty(el, 'innerHTML', {
+        set: (html) => { el.content.replaceChildren(); readMarkup(this, html, el.content); },
+      });
+    }
+    return el;
+  }
+  createElementNS(_ns, tag) { return this.createElement(tag); }
+  createTextNode(data) { const n = new FakeNode(this, '#text'); n.data = String(data); return n; }
+  createDocumentFragment() { return new FakeNode(this, '#document-fragment'); }
+  getElementById(id) {
+    for (const n of descendants(this)) if (n.nodeType === 1 && n.getAttribute('id') === String(id)) return n;
+    return null;
+  }
+  // The static page is not reproduced: a query of the document that finds nothing gets a
+  // loose node, as in the sandbox of katex-60.test.mjs, for the modules that wire its
+  // controls when evaluated. The render passes search with querySelectorAll, a real one.
+  querySelector(selector) {
+    return this.querySelectorAll(selector)[0] || new FakeNode(this, 'div');
+  }
+}
+
+const GLOBALS = ['window', 'document', 'Node', 'Element', 'DOMParser', 'addEventListener', 'matchMedia',
+  'getComputedStyle', 'location', 'history', 'fetch', 'localStorage', 'CustomEvent', 'setInterval'];
+
+/**
+ * What app.js and its modules expect to find at evaluation. The start (`start()`) waits
+ * for /api/ui/session: a fetch that never answers, the boot stops there, without side
+ * effect. Its intervals are kept from holding the event loop, so the process ends alone.
+ */
+function installWorld() {
+  const saved = GLOBALS.map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]);
+  const timers = new Set();
+  const nativeSetInterval = globalThis.setInterval;
+  const state = { reducedMotion: true };
+  globalThis.window = globalThis;
+  globalThis.Node = FakeNode;
+  globalThis.Element = FakeNode;
+  globalThis.DOMParser = class { parseFromString(text) { return text; } };
+  globalThis.addEventListener = () => {};
+  globalThis.matchMedia = (query) => ({
+    matches: /prefers-reduced-motion/.test(query) ? state.reducedMotion : false,
+    addEventListener() {}, addListener() {},
+  });
+  globalThis.getComputedStyle = () => ({ getPropertyValue: () => '' });
+  globalThis.location = { hash: '', pathname: '/', href: 'http://agora.test/' };
+  globalThis.history = { replaceState() {}, pushState() {} };
+  globalThis.fetch = () => new Promise(() => {});
+  globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+  globalThis.CustomEvent = class CustomEvent {
+    constructor(type, opts) { this.type = type; Object.assign(this, opts); }
+  };
+  globalThis.setInterval = (fn, ms, ...args) => {
+    const timer = nativeSetInterval(fn, ms, ...args);
+    timer.unref();
+    timers.add(timer);
+    return timer;
+  };
+  return {
+    reducedMotion(on) { state.reducedMotion = on; },
+    restore() {
+      for (const timer of timers) clearInterval(timer);
+      for (const [name, descriptor] of saved) {
+        if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+        else delete globalThis[name];
+      }
+    },
+  };
+}
+
+// A page: its document, and every <script> / <link> of a lazy bundle put in its <head>.
+// The card is looked for from the body (a strict search), never from the document, whose
+// single queries hand out loose nodes.
+function newPage() {
+  const page = new FakeDocument();
+  const injections = [];
+  const appendChild = page.head.appendChild;
+  page.head.appendChild = (node) => {
+    if (node.tagName === 'SCRIPT' || node.tagName === 'LINK') injections.push(node);
+    return appendChild.call(page.head, node);
+  };
+  globalThis.document = page;
+  delete globalThis.katex;
+  delete globalThis.mermaid;
+  return {
+    page,
+    body: page.body,
+    injections,
+    scripts: () => injections.filter((n) => n.tagName === 'SCRIPT').map((n) => n.src).sort(),
+    links: () => injections.filter((n) => n.tagName === 'LINK').map((n) => n.href).sort(),
+  };
+}
+
+// app.js first, once, without a query (as in the browser: the cycle app <-> core only
+// resolves well from its entry point); messages.js then, a fresh instance per page: the
+// bundle promises and the serialized passes live in the module.
+let instances = 0;
+async function mountMessages() {
+  if (instances === 0) await import(APP_JS);
+  return import(`${MESSAGES_JS}?page=${++instances}`);
+}
+
+// One turn of the event loop: the passes and the injections go in microtasks.
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+// A message long enough to be a summary card (> 1,500 chars), and what its body may carry.
+const PROSE = Array.from({ length: 40 }, (_, i) =>
+  `Line ${i + 1}: the worker pool keeps its backpressure under load.`).join('\n\n');
+const DIAGRAM = '\n\n```mermaid\nflowchart TD\n  A[Start] --> B{Backpressure?}\n  B -->|yes| C[Wait]\n  B -->|no| D[Drain]\n```\n';
+const FORMULAS = '\n\nThe drain rate is $x_1 + x_2$ per tick.\n\n$$\nE = mc^2\n$$\n';
+const PLAIN_BLOCKS = '\n\n```go\npool.Drain(ctx)\n```\n\n| Column | Rows |\n|---|---|\n| a | 1 |\n| b | 2 |\n\nA price: 10$ and 20$.\n';
+// What the faked mermaid answers: a diagram of known size, its style attribute to replay.
+const SVG = '<svg id="to-remove" viewBox="0 0 120 40" style="max-width: 120px;">'
+  + '<g style="fill: red;"><rect width="10" height="10"></rect></g></svg>';
+// A question its author withdrew: reduced card, body waiting for "Unfold the question".
+const WITHDRAWN = {
+  kind: 'request',
+  removed_at: '2026-12-09T10:00:00Z',
+  removal_reason: 'Replaced by a narrower question.',
+};
+
+describe('summary-flip hydration: the card unfolded in a fake DOM', () => {
+  let host = null;
+  after(() => { if (host) host.restore(); });
+
+  // The card of `content`, attached to the body of a new page.
+  async function openCard(content, overrides = {}, { reducedMotion = true } = {}) {
+    if (!host) host = installWorld();
+    host.reducedMotion(reducedMotion);
+    const view = newPage();
+    const M = await mountMessages();
+    const message = {
+      id: 4201,
+      thread_id: 77,
+      kind: 'message',
+      author: { agent_type: 'claude-code', name: 'dev-claude' },
+      summary: 'Migrated the worker pool and verified backpressure.',
+      created_at: '2026-12-08T10:00:00Z',
+      content,
+      ...overrides,
+    };
+    const card = M.messageEl(message, new Map());
+    view.body.appendChild(card);
+    return { ...view, M, message, card, flip: card.querySelector('.msg-flip') };
+  }
+
+  // The Mermaid bundle arrives on the page: `render` answers the diagram and keeps the
+  // sources it was asked for.
+  function mermaidArrives(view) {
+    const renders = [];
+    globalThis.mermaid = {
+      initialize() {},
+      render: async (_id, code) => { renders.push(code); return { svg: SVG }; },
+    };
+    view.injections.find((n) => n.tagName === 'SCRIPT' && n.src === MERMAID_JS).onload();
+    return renders;
+  }
+
+  it('builds no body and downloads nothing while folded', async () => {
+    const { flip, body, injections } = await openCard(PROSE + DIAGRAM + FORMULAS);
+    assert.ok(flip, 'the long message is a summary card');
+    assert.equal(flip.getAttribute('aria-expanded'), 'false');
+    assert.equal(body.querySelector('.mermaid-block, [data-kmath]'), null, 'the body is not built');
+    await settle();
+    assert.deepEqual(injections, []);
+  });
+
+  it('asks for the Mermaid bundle when a card carrying a diagram is unfolded', async () => {
+    const { flip, injections, scripts, links } = await openCard(PROSE + DIAGRAM);
+    flip.bubble('click');            // reduced motion: the full face is in place at once
+    await settle();
+    assert.equal(flip.getAttribute('aria-expanded'), 'true');
+    assert.ok(flip.querySelector('.mermaid-block[data-mcode]'), 'the full face carries the source');
+    assert.deepEqual(scripts(), [MERMAID_JS]);
+    assert.deepEqual(links(), [], 'no formula here: KaTeX is not asked for');
+    assert.equal(injections.length, 1);
+  });
+
+  it('renders the diagram of the unfolded card once the bundle has arrived', async () => {
+    const view = await openCard(PROSE + DIAGRAM);
+    const { flip } = view;
+    flip.bubble('click');
+    await settle();
+    const renders = mermaidArrives(view);
+    await settle();
+    assert.equal(renders.length, 1, 'the diagram of the full face is drawn');
+    assert.ok(renders[0].startsWith('flowchart TD'), 'with the source of its block');
+    const block = flip.querySelector('.mermaid-block');
+    assert.equal(block.dataset.metat, 'rendu');
+    assert.equal(block.querySelector('pre'), null, 'the source code is gone');
+    assert.equal(block.querySelector(':scope > svg').getAttribute('viewBox'), '0 0 120 40');
+  });
+
+  it('asks for KaTeX, once, when the face carries formulas, and Mermaid never', async () => {
+    const { flip, injections, scripts, links } = await openCard(PROSE + FORMULAS);
+    flip.bubble('click');
+    await settle();
+    assert.equal(flip.querySelectorAll('[data-kmath]').length, 2, 'a block and an inline formula wait');
+    // Two carriers, each one asking for the pass, then the unfolding: one load for all.
+    assert.deepEqual(scripts(), [KATEX_JS]);
+    assert.deepEqual(links(), [KATEX_CSS]);
+    assert.equal(injections.length, 2);
+  });
+
+  it('renders the formulas of the unfolded card once KaTeX has arrived', async () => {
+    const { flip, injections } = await openCard(PROSE + FORMULAS);
+    flip.bubble('click');
+    await settle();
+    globalThis.katex = { renderToString: (src) => '<span class="katex" style="color: red">' + src + '</span>' };
+    for (const n of injections) n.onload();
+    await settle();
+    assert.equal(flip.querySelector('[data-kmath]'), null, 'nothing waits any more');
+    assert.equal(flip.querySelectorAll('.math-block').length, 1);
+    assert.equal(flip.querySelectorAll('.math-inline').length, 1);
+  });
+
+  it('asks for both bundles when the face carries a diagram and formulas', async () => {
+    const { flip, scripts, links } = await openCard(PROSE + DIAGRAM + FORMULAS);
+    flip.bubble('click');
+    await settle();
+    assert.deepEqual(scripts(), [KATEX_JS, MERMAID_JS]);   // sorted: the order is no contract
+    assert.deepEqual(links(), [KATEX_CSS]);
+  });
+
+  it('asks for no bundle when the face carries neither diagram nor formula', async () => {
+    const { flip, injections } = await openCard(PROSE + PLAIN_BLOCKS);
+    flip.bubble('click');
+    await settle();
+    assert.ok(flip.querySelector('.code-block'), 'the full face is in place');
+    assert.equal(flip.querySelector('.mermaid-block, [data-kmath]'), null);
+    assert.deepEqual(injections, [], 'nothing is downloaded');
+  });
+
+  it('asks for nothing more when folded back, nor when unfolded again', async () => {
+    const view = await openCard(PROSE + DIAGRAM);
+    const { flip } = view;
+    flip.bubble('click');
+    await settle();
+    const renders = mermaidArrives(view);
+    await settle();
+    assert.equal(renders.length, 1);
+
+    flip.bubble('click');            // folded back
+    assert.equal(flip.getAttribute('aria-expanded'), 'false');
+    assert.equal(flip.querySelector('.mermaid-block'), null, 'the summary face is back');
+    await settle();
+    assert.equal(renders.length, 1, 'nothing is drawn for the summary face');
+    assert.deepEqual(view.scripts(), [MERMAID_JS], 'no bundle is asked for');
+
+    flip.bubble('click');            // unfolded again: the face kept its diagram
+    assert.equal(flip.querySelector('.mermaid-block').dataset.metat, 'rendu');
+    await settle();
+    assert.equal(renders.length, 1, 'the rendered diagram is not drawn again');
+    assert.deepEqual(view.scripts(), [MERMAID_JS], 'the bundle is not asked for twice');
+  });
+
+  it('asks for it as the full face enters when the flip is animated', async () => {
+    const { flip, scripts } = await openCard(PROSE + DIAGRAM, {}, { reducedMotion: false });
+    try {
+      flip.bubble('click');
+      await settle();
+      assert.deepEqual(scripts(), [], 'the summary face is still on its way out');
+      assert.ok(flip.classList.contains('flipping-out'));
+      flip.bubble('animationend');   // the summary face is gone: the full face enters
+      await settle();
+      assert.deepEqual(scripts(), [MERMAID_JS], 'asked for as the full face enters');
+      assert.ok(flip.classList.contains('flipping-in'));
+      flip.bubble('animationend');
+      assert.equal(flip.className, 'msg-flip is-full', 'the animation classes are gone');
+    } finally {
+      host.reducedMotion(true);
+    }
+  });
+
+  it('renders the diagrams of a withdrawn question when it is unfolded', async () => {
+    const view = await openCard(PROSE + DIAGRAM, WITHDRAWN);
+    const { card, body } = view;
+    assert.equal(body.querySelector('.mermaid-block'), null, 'a reduced card: the body waits');
+    card.querySelector('.msg-withdrawal .msg-sys-link').bubble('click');   // "Unfold the question"
+    await settle();
+    assert.equal(body.querySelector('.msg.retiree'), null, 'the whole card replaced the reduced one');
+    assert.equal(body.querySelectorAll('.mermaid-block[data-mcode]').length, 1);
+    assert.deepEqual(view.scripts(), [MERMAID_JS], 'its diagrams are rendered from now on');
+    const renders = mermaidArrives(view);
+    await settle();
+    assert.equal(renders.length, 1, 'the diagram of the question is drawn');
+    assert.equal(body.querySelector('.mermaid-block').dataset.metat, 'rendu');
+  });
+
+  it('asks for nothing when a hidden question is shown again: it comes back reduced', async () => {
+    const view = await openCard(PROSE + DIAGRAM, WITHDRAWN);
+    const { body } = view;
+    view.card.querySelector('.msg-retrait-masquer').bubble('click');       // "Hide"
+    assert.ok(body.querySelector('.q-hidden'), 'the thin line replaced the card');
+    body.querySelector('.q-hidden .msg-sys-link').bubble('click');         // "Show"
+    await settle();
+    assert.equal(body.querySelector('.q-hidden'), null);
+    assert.ok(body.querySelector('.msg.retiree'), 'the reduced card is back');
+    assert.equal(body.querySelector('.mermaid-block'), null, 'its body still waits');
+    assert.deepEqual(view.injections, []);
   });
 });
