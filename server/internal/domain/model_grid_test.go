@@ -99,7 +99,9 @@ func TestLineNamedOutrightWinsOverAVersionLine(t *testing.T) {
 
 func TestNewVersionInheritsTheLevelOfItsFamily(t *testing.T) {
 	for _, c := range []struct{ tool, model, effort, want string }{
-		{"zcode", "account:some-plan/GLM-9.4", "", "fast"},
+		{"zcode", "account:some-plan/GLM-9.4", "", "standard"},
+		{"zcode", "account:some-plan/GLM-5.4", "", "standard"},
+		{"zcode", "account:some-plan/GLM-5.3-Flash", "", "fast"},
 		{"claude-code", "claude-opus-9", "", "advanced"},
 		{"claude-code", "claude-opus-9", "high", "expert"},
 		{"claude-code", "claude-fable-9", "", "max"},
