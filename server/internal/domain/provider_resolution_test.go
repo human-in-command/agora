@@ -125,6 +125,21 @@ func TestCrossPairZDRJudgesLinkedAccount(t *testing.T) {
 	}
 }
 
+func TestZDRInstallationsCrossPair(t *testing.T) {
+	accounts := crossPairAccounts()
+	claudeOnOpenRouter, opencodeOnAnthropic := crossPairInsts()
+	insts := []Installation{
+		claudeOnOpenRouter,           // native ZDR tool, non-ZDR account: out
+		opencodeOnAnthropic,          // native non-ZDR tool, ZDR account: kept
+		{ID: 3, Tool: "claude-code"}, // unlinked: native provider decides, kept
+		{ID: 4, Tool: "codex"},       // unlinked native non-ZDR: out
+	}
+	got := ZDRInstallations(insts, accounts)
+	if len(got) != 2 || got[0].ID != opencodeOnAnthropic.ID || got[1].ID != 3 {
+		t.Fatalf("ZDRInstallations = %+v, want [opencode-on-anthropic, unlinked claude-code]", got)
+	}
+}
+
 func TestFirstPickableCrossPairZDR(t *testing.T) {
 	accounts := crossPairAccounts()
 	claudeOnOpenRouter, opencodeOnAnthropic := crossPairInsts()

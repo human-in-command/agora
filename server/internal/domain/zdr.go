@@ -81,6 +81,20 @@ func ModelGuaranteesZDR(m AvailableModel) bool {
 	return ProviderGuaranteesZDR(prov)
 }
 
+// ZDRInstallations keeps only the installations whose linked account provider
+// guarantees ZDR (tool fallback when unlinked). Arbitration on a ZDR target
+// builds its models from these alone: a model grid still indexed by tool
+// would otherwise offer a non-ZDR account's tool at its native provider.
+func ZDRInstallations(insts []Installation, accounts []ToolAccount) []Installation {
+	out := make([]Installation, 0, len(insts))
+	for _, inst := range insts {
+		if InstallationGuaranteesZDR(inst, accounts) {
+			out = append(out, inst)
+		}
+	}
+	return out
+}
+
 func isWindowsDrivePath(s string) bool {
 	if len(s) < 3 {
 		return false
