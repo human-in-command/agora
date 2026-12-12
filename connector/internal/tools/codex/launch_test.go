@@ -202,6 +202,70 @@ func TestDaemonEnv(t *testing.T) {
 	}
 }
 
+// The daemon refuses a spawn because it does not accept the login it runs
+// with: the refusal says what the machine owner has to do, without repeating
+// the daemon's text. Any other refusal keeps that text, and a daemon that
+// cannot be reached is a failure.
+func TestLaunchErrorOnRefusedLogin(t *testing.T) {
+	for name, answer := range map[string]string{
+		"status and word":      "401 Unauthorized",
+		"status with a reason": "request failed with status code 401: token expired",
+		"word alone":           "Unauthorized",
+		"lower case":           "unauthorized: no credentials",
+	} {
+		var r *contract.Refusal
+		err := launchError(TurnStartMethod, &RPCError{Message: answer + " (detail-of-the-account)"})
+		if !errors.As(err, &r) {
+			t.Fatalf("%s: want a refusal, got %v", name, err)
+		}
+		if want := "Codex refused " + TurnStartMethod + ": 401 Unauthorized. "; !strings.HasPrefix(r.Reason, want) {
+			t.Errorf("%s: %q", name, r.Reason)
+		}
+		for _, action := range []string{"`codex login`", "`codex app-server daemon restart`"} {
+			if !strings.Contains(r.Reason, action) {
+				t.Errorf("%s: %q does not say %s", name, r.Reason, action)
+			}
+		}
+		if strings.Contains(r.Reason, "detail-of-the-account") {
+			t.Errorf("%s: the refusal repeats the daemon's text: %q", name, r.Reason)
+		}
+	}
+	for name, answer := range map[string]string{
+		"another status":   "400 Bad Request: unknown model",
+		"digits in an id":  "thread 0199c1d2-7c30-7a41-9f0e-2f4a6b8c0401 not found",
+		"method not found": "unknown variant `agora/sonde-des-methodes`",
+	} {
+		var r *contract.Refusal
+		err := launchError(ThreadStartMethod, &RPCError{Message: answer})
+		if want := "Codex refused " + ThreadStartMethod + ": " + answer; !errors.As(err, &r) || r.Reason != want {
+			t.Errorf("%s: got %v, want a refusal %q", name, err, want)
+		}
+	}
+	var f *contract.Failure
+	if err := launchError(ThreadStartMethod, ErrDaemonMissing); !errors.As(err, &f) {
+		t.Errorf("daemon unreachable: want a failure, got %v", err)
+	}
+}
+
+// The text of a refused login goes to the machine log, and only there; the
+// text of any other refusal goes to Agora, and is not logged.
+func TestSpawnRefusedKeepsLoginTextInMachineLog(t *testing.T) {
+	c := trialCodex(t, nil)
+	var lines []string
+	c.journal = func(l string) { lines = append(lines, l) }
+
+	var r *contract.Refusal
+	err := c.spawnRefused(TurnStartMethod, &RPCError{Message: "401 Unauthorized: detail-of-the-account"})
+	if !errors.As(err, &r) || strings.Contains(r.Reason, "detail-of-the-account") || len(lines) != 1 ||
+		!strings.Contains(lines[0], "detail-of-the-account") || !strings.Contains(lines[0], TurnStartMethod) {
+		t.Fatalf("refused login — refusal: %v\nmachine log: %q", err, lines)
+	}
+	err = c.spawnRefused(ThreadStartMethod, &RPCError{Message: "400 Bad Request: detail-of-the-request"})
+	if !errors.As(err, &r) || !strings.Contains(r.Reason, "detail-of-the-request") || len(lines) != 1 {
+		t.Fatalf("other refusal — refusal: %v\nmachine log: %q", err, lines)
+	}
+}
+
 // `daemon start` returns long after the spawn asked for the daemon (a cold start
 // unpacks the managed daemon first): the delay to be joined runs from its
 // return, so the start eats none of it.
