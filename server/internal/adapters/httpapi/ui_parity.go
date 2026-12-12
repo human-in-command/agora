@@ -602,10 +602,25 @@ func (rt *Router) buildUIForYouJSON(ctx context.Context, actor domain.Actor, dat
 
 	if rt.deps.DB != nil && actor.UserID > 0 {
 		// Load open threads for the user with excerpts, pins, and wakeups.
+		// `me_participant` follows the rule of the thread list (buildThreadListItemsJSON):
+		// the caller's human agent has a participant row there, not bound to an ended
+		// session. It lets the interface file a thread between agents apart from the
+		// caller's own, as the thread column does.
 		if rows, err := rt.deps.DB.Query(ctx, `
 			SELECT t.id, t.subject, t.state, t.last_activity_at, COALESCE(t.goal, ''),
 			       COALESCE(t.last_message_id, 0),
-			       tp.kind, tp.note, tp.pinned_at
+			       tp.kind, tp.note, tp.pinned_at,
+			       t.scope,
+			       EXISTS (
+				       SELECT 1
+				       FROM thread_participants mp
+				       JOIN agents ma ON ma.id = mp.agent_id
+				       LEFT JOIN sessions ms ON ms.id = mp.session_id
+				       WHERE mp.thread_id = t.id
+				         AND ma.user_id = $1
+				         AND ma.agent_type IN ('human', 'humain')
+				         AND (mp.session_id IS NULL OR ms.ended_at IS NULL)
+			       )
 			FROM threads t
 			LEFT JOIN thread_pins tp ON tp.thread_id = t.id AND tp.user_id = $1
 			WHERE t.state = 'open'
@@ -615,21 +630,24 @@ func (rt *Router) buildUIForYouJSON(ctx context.Context, actor domain.Actor, dat
 		`, actor.UserID); err == nil {
 			defer rows.Close()
 			type rawTh struct {
-				id       int64
-				subject  string
-				state    string
-				lastAct  time.Time
-				goal     string
-				lastMid  int64
-				pinKind  *string
-				pinNote  *string
-				pinnedAt *time.Time
+				id            int64
+				subject       string
+				state         string
+				lastAct       time.Time
+				goal          string
+				lastMid       int64
+				pinKind       *string
+				pinNote       *string
+				pinnedAt      *time.Time
+				scope         string
+				meParticipant bool
 			}
 			var rawList []rawTh
 			var rawTIDs []int64
 			for rows.Next() {
 				var rth rawTh
-				if err := rows.Scan(&rth.id, &rth.subject, &rth.state, &rth.lastAct, &rth.goal, &rth.lastMid, &rth.pinKind, &rth.pinNote, &rth.pinnedAt); err == nil {
+				if err := rows.Scan(&rth.id, &rth.subject, &rth.state, &rth.lastAct, &rth.goal, &rth.lastMid, &rth.pinKind, &rth.pinNote, &rth.pinnedAt,
+					&rth.scope, &rth.meParticipant); err == nil {
 					rawList = append(rawList, rth)
 					rawTIDs = append(rawTIDs, rth.id)
 				}
@@ -873,6 +891,8 @@ func (rt *Router) buildUIForYouJSON(ctx context.Context, actor domain.Actor, dat
 					"last_message_kind":       nullableString(lastMsgKind),
 					"last_message_silent":     lastMessageSilent,
 					"last_visible_message_id": lastVisibleID,
+					"scope":                   rth.scope,
+					"me_participant":          rth.meParticipant,
 					"excerpts":                excerpts,
 					"has_working_agent":       workingByThread[rth.id].HasWorkingAgent,
 					"working_via":             nullableString(workingByThread[rth.id].Via),

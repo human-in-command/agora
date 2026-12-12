@@ -661,6 +661,17 @@ export function forYouThreadBackgroundJob(f) {
 }
 
 /**
+ * Does the signed-in human take part in this "For You" thread? The server says it
+ * (`me_participant`, the rule of the thread list), which files a thread between agents apart
+ * from their own threads, as the thread column does. A thread only followed (`suivi`) is not
+ * participated. The field absent (older server): participated, as before.
+ */
+export function forYouThreadTakesPart(f) {
+  if (!f || f.suivi) return false;
+  return f.me_participant !== false;
+}
+
+/**
  * Formats an unapproved repository entry into localized display fields for the
  * 1-click Approve / Ignore card in "For You".
  */

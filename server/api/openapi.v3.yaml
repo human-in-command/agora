@@ -16074,9 +16074,11 @@ components:
               last_visible_message_id: {}
               mark:
                 $ref: '#/components/schemas/MarkPayload'
+              me_participant: {}
               next_wakeup:
                 $ref: '#/components/schemas/NextWakeupPayload'
               pinned: {}
+              scope: {}
               state:
                 type: string
                 enum:
