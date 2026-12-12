@@ -47,6 +47,55 @@ func TestCLIContractOperationsParsing(t *testing.T) {
 		}
 	})
 
+	t.Run("invite already in thread", func(t *testing.T) {
+		g, _ := fakeOperations(pyjson.O(
+			"added", false,
+			"participant", pyjson.O("name", "partner-bot"),
+		), nil)
+		out, err := g.invite(A{"thread": int64(42), "addresses": []any{"partner-bot"}}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(out.Text, "ok partner-bot is already in thread 42") {
+			t.Fatalf("expected already-in-thread output: %s", out.Text)
+		}
+		if strings.Contains(out.Text, "joins thread") {
+			t.Fatalf("already-present invite must not read as a new join: %s", out.Text)
+		}
+	})
+
+	t.Run("invite newly added", func(t *testing.T) {
+		g, _ := fakeOperations(pyjson.O(
+			"added", true,
+			"participant", pyjson.O("name", "partner-bot"),
+		), nil)
+		out, err := g.invite(A{"thread": int64(42), "addresses": []any{"partner-bot"}}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(out.Text, "ok partner-bot joins thread 42") {
+			t.Fatalf("expected joins output for a new participant: %s", out.Text)
+		}
+	})
+
+	t.Run("invite pending offline invitation is not already-in-thread", func(t *testing.T) {
+		g, _ := fakeOperations(pyjson.O(
+			"added", false,
+			"pending_invitation", true,
+			"participant", pyjson.O("name", "partner-bot"),
+		), nil)
+		out, err := g.invite(A{"thread": int64(42), "addresses": []any{"partner-bot"}}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(out.Text, "ok partner-bot joins thread 42 — invitation waiting for its next session") {
+			t.Fatalf("expected pending-invitation output: %s", out.Text)
+		}
+		if strings.Contains(out.Text, "already in thread") {
+			t.Fatalf("pending invitation must not read as already in thread: %s", out.Text)
+		}
+	})
+
 	t.Run("spawn auto tool from top-level and english parameters", func(t *testing.T) {
 		g, _ := fakeOperations(pyjson.O(
 			"id", int64(88),
