@@ -27,7 +27,7 @@ import { onAnswer } from './viewer.js';
 import { addMessage, authorName, deliveryEl, loadMessages, messageEl, msgsById, recordParticipation, hiddenParam, renderMermaid, clearMsgsById, rememberMessagePageRefs } from './messages.js';
 import { followReactions } from './reactions.js';
 import { wireRepo, attachmentsZone } from './attachments.js';
-import { readableSize, SIZE_MAX } from './attachments-pure.js';
+import { pendingAttachments, readableSize, SIZE_MAX } from './attachments-pure.js';
 import { readHumanSecretsThread, setHumanSecretsThread, stateSecretEl, threadSecretsZone, zoneSecret } from './secret.js';
 import { atBottom, isHidden, guestsLabel, newOnesLabel, openLabel, whoLabel, visibilityLine, splitThreadDecisions } from './one-to-one-thread-pure.js';
 import { sinceDays, isNew, isFolded, clickGesture, brandItems, brandOf, MARKS, NOTE_MAX, seenAfterReading } from './thread-sections-pure.js';
@@ -599,6 +599,11 @@ export function threadDraft(tid) { try { return localStorage.getItem(CMP_STORE +
 export function keepThread(tid, v) {
   try { if (v) localStorage.setItem(CMP_STORE + tid, v); else localStorage.removeItem(CMP_STORE + tid); } catch (e) { /* in memory */ }
 }
+
+// The attachments waiting in the composer, per thread, like the draft above: going to another
+// thread then coming back finds them again. For the life of the page only (attachments-pure.js):
+// a File does not go into storage, and a capture is bulky.
+const composerWaiting = pendingAttachments();
 
 // Read / unread and followed threads (the user wants to know what they have seen, and follow
 // a thread they are not part of). Stored in THIS browser: the last message seen per thread,
@@ -1501,6 +1506,7 @@ function compose(t) {
   let sketch = null;
   const attachments = attachmentsZone(status, null, {
     surEditerImage: (entry) => { if (sketch) sketch.editerPieceEnAttente(entry); },
+    enAttente: composerWaiting.of(t.id),
   });
   sketch = sketchZone({ pieces: attachments, focusTexte: () => ta.focus() });
   // "Secret", a masked field entrusted to the thread's agents.
