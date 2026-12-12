@@ -26,6 +26,7 @@ export function renderLevelsPanel(view, names, onClose, failed) {
     !view ? h('p', { class: 'lv-empty', text: tp(failed ? 'levels.failed' : 'levels.loading') })
       : h('dl', { class: 'lv-lines' }, levelLines(view, names).map((l) => h('div', { class: 'lv-line' },
         h('dt', { text: l.label }),
-        h('dd', null, h('b', { text: l.model }), h('span', { class: l.warn ? 'warn' : null, text: l.note }))))),
+        h('dd', null, h('b', { text: l.model }), h('span', { class: l.warn ? 'warn' : null, text: l.note })),
+        h('dd', { class: 'lv-help', text: l.help })))),
     h('a', { class: 'lv-set', href: '/subscriptions', onclick: onClose, text: tp('levels.set') }));
 }
