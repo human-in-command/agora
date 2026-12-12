@@ -1116,11 +1116,15 @@ func (r *MessagingRepo) CloseThread(ctx context.Context, threadID int64, closedB
 		    closed_reason = $4,
 		    conclusion = $5,
 		    last_activity_at = GREATEST(last_activity_at, $2)
-		WHERE id = $1
+		WHERE id = $1 AND state = 'open'
 		RETURNING `+threadColumns,
 		threadID, at, closedByAgentID, reason, conclusion,
 	)
-	return scanThread(row)
+	updated, err := scanThread(row)
+	if errors.Is(err, domain.ErrNotFound) {
+		return domain.Thread{}, lostThreadTransition(ctx, q, threadID, domain.ThreadStateClosed)
+	}
+	return updated, err
 }
 
 func (r *MessagingRepo) ReopenThread(ctx context.Context, threadID int64, at time.Time) (domain.Thread, error) {
@@ -1133,11 +1137,31 @@ func (r *MessagingRepo) ReopenThread(ctx context.Context, threadID int64, at tim
 		    closed_reason = NULL,
 		    reopened_at = $2,
 		    last_activity_at = GREATEST(last_activity_at, $2)
-		WHERE id = $1
+		WHERE id = $1 AND state = 'closed'
 		RETURNING `+threadColumns,
 		threadID, at,
 	)
-	return scanThread(row)
+	updated, err := scanThread(row)
+	if errors.Is(err, domain.ErrNotFound) {
+		return domain.Thread{}, lostThreadTransition(ctx, q, threadID, domain.ThreadStateOpen)
+	}
+	return updated, err
+}
+
+// lostThreadTransition resolves a guarded state transition that matched no row:
+// the thread is gone (ErrNotFound) or its state changed since the caller
+// validated it, in which case the re-read state is turned into the matching
+// 409 refusal instead of overwriting the newer state.
+func lostThreadTransition(ctx context.Context, q Querier, threadID int64, target string) error {
+	var current string
+	err := q.QueryRow(ctx, `SELECT state FROM threads WHERE id = $1`, threadID).Scan(&current)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("re-read state of thread %d: %w", threadID, err)
+	}
+	return domain.RefuseLostThreadTransition(current, target)
 }
 
 func (r *MessagingRepo) AddParticipant(ctx context.Context, p domain.ThreadParticipant) (domain.ThreadParticipant, bool, error) {

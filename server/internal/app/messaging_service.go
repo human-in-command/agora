@@ -3333,6 +3333,16 @@ func (s *MessagingService) CloseThread(ctx context.Context, actor domain.Actor, 
 	)
 
 	err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		if err := s.repo.LockThread(txCtx, in.ThreadID); err != nil {
+			if errors.Is(err, domain.ErrNotFound) {
+				return domain.NotFound(
+					apiv3.CodeNotFound,
+					fmt.Sprintf("Thread %d was not found.", in.ThreadID),
+					"Verify the thread ID and retry.",
+				)
+			}
+			return err
+		}
 		th, _, err := s.loadAuthorizedThread(txCtx, actor, in.ThreadID, true)
 		if err != nil {
 			return err
@@ -3467,6 +3477,16 @@ func (s *MessagingService) ReopenThread(ctx context.Context, actor domain.Actor,
 	)
 
 	err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		if err := s.repo.LockThread(txCtx, in.ThreadID); err != nil {
+			if errors.Is(err, domain.ErrNotFound) {
+				return domain.NotFound(
+					apiv3.CodeNotFound,
+					fmt.Sprintf("Thread %d was not found.", in.ThreadID),
+					"Verify the thread ID and retry.",
+				)
+			}
+			return err
+		}
 		th, _, err := s.loadAuthorizedThread(txCtx, actor, in.ThreadID, true)
 		if err != nil {
 			return err
