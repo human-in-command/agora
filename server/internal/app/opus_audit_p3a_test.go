@@ -580,13 +580,14 @@ func TestAutoHandoffExclusionManualReenableAndManualAbandonsPostgres(t *testing.
 		SELECT COUNT(*) FROM messages
 		WHERE thread_id = $1
 		  AND kind = 'system'
-		  AND event = 'auto_handoff_suspended'
+		  AND event = 'launch_failed'
+		  AND event_data->>'abandoned_auto' IS NOT NULL
 		  AND caused_by_session = $2
 	`, sessBThreadID, sessBID).Scan(&suspendedLines); err != nil {
-		t.Fatalf("count auto_handoff_suspended lines: %v", err)
+		t.Fatalf("count breaker suspension lines: %v", err)
 	}
 	if suspendedLines != 1 {
-		t.Fatalf("auto_handoff_suspended lines = %d, want exactly 1 when the breaker trips", suspendedLines)
+		t.Fatalf("breaker suspension lines = %d, want exactly 1 when the breaker trips", suspendedLines)
 	}
 
 	// 3. Human manually re-enables auto_successor_excluded = FALSE.
@@ -723,12 +724,13 @@ func TestSweepAbandonsDoneLaunchWithoutSessionAndTripsBreakerPostgres(t *testing
 		SELECT COUNT(*) FROM messages
 		WHERE thread_id = $1
 		  AND kind = 'system'
-		  AND event = 'auto_handoff_suspended'
+		  AND event = 'launch_failed'
+		  AND event_data->>'abandoned_auto' IS NOT NULL
 		  AND caused_by_session = $2
 	`, threadID, sessAID).Scan(&suspendedLines); err != nil {
-		t.Fatalf("count auto_handoff_suspended lines: %v", err)
+		t.Fatalf("count breaker suspension lines: %v", err)
 	}
 	if suspendedLines != 1 {
-		t.Fatalf("auto_handoff_suspended lines = %d, want exactly 1 when the breaker trips", suspendedLines)
+		t.Fatalf("breaker suspension lines = %d, want exactly 1 when the breaker trips", suspendedLines)
 	}
 }

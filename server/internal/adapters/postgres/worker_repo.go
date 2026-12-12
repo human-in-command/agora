@@ -1801,17 +1801,29 @@ func suspendAutoHandoffsAfterAbandon(ctx context.Context, q Querier, sessionID i
 	if err != nil {
 		return fmt.Errorf("list open threads of session %d for the auto handoff breaker: %w", sessionID, err)
 	}
-	defer rows.Close()
+	// Drain the cursor before writing: one connection cannot pipeline a
+	// reader and a writer.
+	var threadIDs []int64
 	for rows.Next() {
 		var threadID int64
 		if err := rows.Scan(&threadID); err != nil {
+			rows.Close()
 			return fmt.Errorf("scan open thread of session %d: %w", sessionID, err)
 		}
-		if _, _, err := insertSystemMessage(ctx, q, threadID, content, "auto_handoff_suspended", data, &agentID, &sessionID, now); err != nil {
+		threadIDs = append(threadIDs, threadID)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, threadID := range threadIDs {
+		// The launch_failed event covers the outcome of the failed launches;
+		// the event vocabulary is closed by a schema check.
+		if _, _, err := insertSystemMessage(ctx, q, threadID, content, "launch_failed", data, &agentID, &sessionID, now); err != nil {
 			return err
 		}
 	}
-	return rows.Err()
+	return nil
 }
 
 func (r *WorkerRepo) ListPendingHandoffEnds(ctx context.Context) ([]ports.WorkerPendingHandoffEnd, error) {
