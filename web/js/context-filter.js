@@ -25,6 +25,7 @@ import {
   reconcileFilter,
   saveFilter,
   spaceChoices,
+  spacesCatalogSig,
   unfilteredPath,
 } from './context-filter-pure.js';
 import { current } from './state.js';
@@ -156,8 +157,10 @@ function onStorage(ev) {
  */
 export async function refreshSpaces() {
   try {
+    const prevSig = spacesCatalogSig(spaces);
     const res = await api('GET', unfilteredPath('/api/v3/ui/spaces'));
     spaces = (res && Array.isArray(res.items)) ? res.items : [];
+    const nextSig = spacesCatalogSig(spaces);
     const rec = reconcileFilter(currentContextFilter(), spaces);
     if (rec.changed) {
       filter = rec.filter;
@@ -165,6 +168,9 @@ export async function refreshSpaces() {
       dispatchEvent(new CustomEvent('agora:context-filter', { detail: filter }));
     }
     render();
+    if (nextSig !== prevSig) {
+      dispatchEvent(new CustomEvent('agora:spaces-loaded', { detail: spaces }));
+    }
   } catch {
     // Keep existing spaces list if offline or locked.
   }

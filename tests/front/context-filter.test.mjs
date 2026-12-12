@@ -18,12 +18,15 @@ import {
   spacePills,
   nextProjectSpaces,
   projectSpaceLabel,
+  spaceBadgeView,
+  spacesCatalogSig,
   contextLabels,
   isFiltering,
   filterAppliesTo,
   unfilteredPath,
   withContextParam,
 } from '../../web/js/context-filter-pure.js';
+import { forYouParts } from '../../web/js/for-you-pure.js';
 
 const memory = (init = {}) => {
   const m = { ...init };
@@ -144,6 +147,88 @@ test('projectSpaceLabel resolves labels, All for all_spaces, or null when empty'
   assert.equal(projectSpaceLabel(undefined, false, SPACES, 'fr'), null);
   assert.equal(contextLabels('en').all, 'All');
   assert.equal(contextLabels('fr').all, 'Tous');
+  assert.equal(contextLabels('en').spaces_tag, 'Spaces');
+  assert.equal(contextLabels('fr').spaces_tag, 'Espaces');
+});
+
+test('spaceBadgeView formats open thread (1A), left thread list (2B), and For You (3B) badges', () => {
+  const single = { spaces: ['work'], all_spaces: false };
+  const multi = { spaces: ['clients', 'work'], all_spaces: false };
+  const allItem = { spaces: [], all_spaces: true };
+  const allWithKeys = { spaces: ['work'], all_spaces: true };
+  const unclassified = { spaces: [], all_spaces: false };
+  const accountAlert = { id: 42, ip: '198.51.100.1' };
+
+  // 1A — open thread header: shows resolved spaces and dashed "Tous"/"All", nothing if unclassified.
+  assert.deepEqual(spaceBadgeView(single, 'thread-head', SPACES, 'fr'), {
+    label: 'Pro', isAll: false, tooltip: 'Espaces · Pro',
+  });
+  assert.deepEqual(spaceBadgeView(multi, 'thread-head', SPACES, 'en'), {
+    label: 'Clients · Pro', isAll: false, tooltip: 'Spaces · Clients · Pro',
+  });
+  assert.deepEqual(spaceBadgeView(allItem, 'thread-head', SPACES, 'fr'), {
+    label: 'Tous', isAll: true, tooltip: 'Espaces · Tous',
+  });
+  assert.deepEqual(spaceBadgeView(allItem, 'thread-head', SPACES, 'en'), {
+    label: 'All', isAll: true, tooltip: 'Spaces · All',
+  });
+  assert.equal(spaceBadgeView(unclassified, 'thread-head', SPACES, 'fr'), null);
+  assert.equal(spaceBadgeView(null, 'thread-head', SPACES, 'fr'), null);
+
+  // 2B — left thread list: hides all_spaces to avoid repetitive noise; keeps explicit spaces.
+  assert.deepEqual(spaceBadgeView(single, 'thread-list', SPACES, 'fr'), {
+    label: 'Pro', isAll: false, tooltip: 'Espaces · Pro',
+  });
+  assert.deepEqual(spaceBadgeView(multi, 'thread-list', SPACES, 'fr'), {
+    label: 'Clients · Pro', isAll: false, tooltip: 'Espaces · Clients · Pro',
+  });
+  assert.equal(spaceBadgeView(allItem, 'thread-list', SPACES, 'fr'), null);
+  assert.equal(spaceBadgeView(allWithKeys, 'thread-list', SPACES, 'en'), null);
+  assert.equal(spaceBadgeView(unclassified, 'thread-list', SPACES, 'fr'), null);
+
+  // 3B — For You cards: shows resolved spaces and All on scoped cards, nothing on account alerts.
+  assert.deepEqual(spaceBadgeView(single, 'for-you', SPACES, 'fr'), {
+    label: 'Pro', isAll: false, tooltip: 'Espaces · Pro',
+  });
+  assert.deepEqual(spaceBadgeView(multi, 'for-you', SPACES, 'en'), {
+    label: 'Clients · Pro', isAll: false, tooltip: 'Spaces · Clients · Pro',
+  });
+  assert.deepEqual(spaceBadgeView(allItem, 'for-you', SPACES, 'fr'), {
+    label: 'Tous', isAll: true, tooltip: 'Espaces · Tous',
+  });
+  assert.equal(spaceBadgeView(unclassified, 'for-you', SPACES, 'fr'), null);
+  assert.equal(spaceBadgeView(accountAlert, 'for-you', SPACES, 'fr'), null);
+
+  // Before /api/v3/ui/spaces resolves, raw keys fall back cleanly, then resolve once loaded.
+  assert.equal(spaceBadgeView(single, 'thread-head', [], 'fr').label, 'work');
+  assert.equal(spaceBadgeView(single, 'thread-head', SPACES, 'fr').label, 'Pro');
+});
+
+test('spacesCatalogSig detects initial load and label renames', () => {
+  assert.equal(spacesCatalogSig([]), '');
+  assert.equal(spacesCatalogSig(null), '');
+  const initial = spacesCatalogSig(SPACES);
+  assert.notEqual(initial, '');
+  const renamed = SPACES.map((s) => (s.key === 'work' ? { ...s, label: 'Work' } : s));
+  assert.notEqual(spacesCatalogSig(renamed), initial);
+});
+
+test('forYouParts tracks spaces and all_spaces changes across scoped For You cards', () => {
+  const base = {
+    questions: [{ request_id: 1, thread_id: 10, spaces: ['work'], all_spaces: false }],
+    threads: [{ thread_id: 10, spaces: ['work'], all_spaces: false }],
+    decks: [{ id: 2, to_review: 1, spaces: ['work'], all_spaces: false }],
+    permissions: [{ id: 3, kind: 'permission_request', spaces: ['work'], all_spaces: false }],
+    project_alerts: [{ id: 4, kind: 'changed', new_version: 2, spaces: ['work'], all_spaces: false }],
+    pending_agent_invites: [{ id: 5, thread_id: 10, target_agent_id: 6, team_id: 7, reason: 'r', spaces: ['work'], all_spaces: false }],
+    gateway_proposals: [{ id: 8, thread_id: 10, name: 'g', duration_h: 24, history_scope: 'since', spaces: ['work'], all_spaces: false }],
+    unapproved_repositories: [{ machine: 'm', key: 'k', path: '/p', name: 'r', tools: ['claude'], spaces: ['work'], all_spaces: false }],
+  };
+  const p0 = forYouParts(base, new Set());
+  assert.notEqual(forYouParts({ ...base, decks: [{ ...base.decks[0], spaces: ['personal'] }] }, new Set()).haut, p0.haut);
+  assert.notEqual(forYouParts({ ...base, project_alerts: [{ ...base.project_alerts[0], all_spaces: true }] }, new Set()).haut, p0.haut);
+  assert.notEqual(forYouParts({ ...base, unapproved_repositories: [{ ...base.unapproved_repositories[0], spaces: ['clients'] }] }, new Set()).haut, p0.haut);
+  assert.notEqual(forYouParts({ ...base, threads: [{ ...base.threads[0], spaces: ['personal'] }] }, new Set()).fils, p0.fils);
 });
 
 test('nextFilterFromStorage syncs across tabs on STORAGE_KEY or clear, ignores other keys', () => {
