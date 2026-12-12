@@ -18,7 +18,8 @@
 
 import { $, api, clear, errorBox, h, when } from './core.js';
 import { tn, tp } from './i18n-pure.js';
-import { nextTags, tagPills, contextLabels, contextTagLabel, cleanTags, unfilteredPath } from './context-filter-pure.js';
+import { spacePills, nextProjectSpaces, contextLabels, projectSpaceLabel, unfilteredPath } from './context-filter-pure.js';
+import { refreshSpaces } from './context-filter.js';
 import {
   FILTERS,
   activeMandate,
@@ -58,6 +59,10 @@ let searchQuery = '';
 let mode = 'view';            // view | edit | history | keys | create
 let previewVersion = null;    // selected historical version number in history mode
 let showAliases = false;      // forge aliases drawer open
+let showSpaces = false;       // spaces manager drawer open
+let spacesList = [];          // last GET /api/v3/ui/spaces
+let renamingSpaceKey = null;  // space key currently being renamed inline
+let pendingDeleteSpace = null; // { key, label, why } after 409 space_in_use
 let preflightResult = null;   // { ok, issues } or null
 let feedbackMsg = null;       // { text, tone } or null
 let machinesOverview = null;  // last GET /api/v3/machines: what each machine declares
@@ -106,11 +111,15 @@ export async function loadRepositories(opts) {
   if (!root) return;
   let directory;
   let machines;
+  let spacesRes;
   try {
     // Without the machines (unreadable, or nothing declared yet), the sheet shows the
     // presences alone: nothing to approve is drawn.
-    [directory, machines] = await Promise.all([api('GET', '/api/v3/ui/projects', undefined, opts),
-      api('GET', '/api/v3/machines', undefined, opts).catch(() => null)]);
+    [directory, machines, spacesRes] = await Promise.all([
+      api('GET', '/api/v3/ui/projects', undefined, opts),
+      api('GET', '/api/v3/machines', undefined, opts).catch(() => null),
+      api('GET', unfilteredPath('/api/v3/ui/spaces'), undefined, opts).catch(() => ({ items: [] })),
+    ]);
   } catch (e) {
     clear(root);
     root.appendChild(errorBox(e));
@@ -118,6 +127,7 @@ export async function loadRepositories(opts) {
   }
   overview = directory;
   machinesOverview = machines;
+  spacesList = (spacesRes && Array.isArray(spacesRes.items)) ? spacesRes.items : [];
   ({ claimed, sheetless } = placeRepositories((overview && overview.items) || [],
     (machines && machines.machines) || []));
   const items = (overview && overview.items) || [];
@@ -265,14 +275,11 @@ function visibleRepositories(items, filter, query) {
   return mergeWhoHandlesResults(items, activeWhoHandlesFor(query), filter, query);
 }
 
-// One click on a Work / Personal pill saves the new space list of the project.
-async function setContextTags(repo, which) {
-  const tags = nextTags(repo.spaces, which);
+// One click on a space pill (or "All") saves the project's spaces on the server.
+async function setContextTags(repo, clickedKey) {
+  const payload = nextProjectSpaces(repo.spaces, repo.all_spaces, clickedKey, spacesList);
   try {
-    const updated = await api('PUT', `/api/v3/ui/projects/${repo.id}/spaces`, {
-      spaces: tags,
-      all_spaces: tags.length === 0,
-    });
+    const updated = await api('PUT', `/api/v3/ui/projects/${repo.id}/spaces`, payload);
     const next = Array.isArray(updated && updated.spaces) ? updated.spaces : [];
     const nextAll = !!(updated && updated.all_spaces);
     repo.spaces = next;
@@ -287,21 +294,28 @@ async function setContextTags(repo, which) {
       inList.all_spaces = nextAll;
     }
     setFeedback('');
+    // Refresh space counts in the background without optimistic state.
+    api('GET', unfilteredPath('/api/v3/ui/spaces')).then((res) => {
+      if (res && Array.isArray(res.items)) {
+        spacesList = res.items;
+        render();
+      }
+    }).catch(() => {});
   } catch (e) {
     setFeedback((e.body && e.body.why) || e.message, 'bad');
   }
   render();
 }
 
-// The small Work / Personal and "Client ZDR" switches of a card, in its body: a dashed "+ Pro" adds the
-// tag, a plain "✓ Pro" removes it. The header shows the result (renderContextLabel).
+// The small space pills (+ "All") and "Client ZDR" switches of a card, in its body:
+// a dashed "+ Space" adds it, a plain "✓ Space" removes it. The header shows the result.
 // The sheet of the project (onSheet) adds "No supervised subscription".
 function renderContextTags(repo, onSheet = false) {
   return h('span', { class: 'rp-ctx-tags', role: 'group', 'aria-label': contextLabels().tag_group },
-    ...tagPills(repo.spaces).map((p) => h('button', {
+    ...spacePills(repo.spaces, repo.all_spaces, spacesList).map((p) => h('button', {
       class: 'rp-ctx-pill' + (p.on ? ' on' : ''), type: 'button', 'aria-pressed': p.on ? 'true' : 'false',
-      'data-context-tag': p.tag,
-      onclick: (ev) => { ev.stopPropagation(); setContextTags(repo, p.tag); },
+      'data-space-key': p.key,
+      onclick: (ev) => { ev.stopPropagation(); setContextTags(repo, p.key); },
       onkeydown: (ev) => ev.stopPropagation(),
     }, h('span', { class: 'rp-ctx-check', 'aria-hidden': 'true', text: p.on ? '✓' : '+' }), p.label)),
     renderClientZdrSwitch(repo),
@@ -339,15 +353,15 @@ function renderMarkSwitch(repo, field) {
 
 // Not offered on a project that is only personal: it has no client.
 function renderClientZdrSwitch(repo) {
-  const tags = cleanTags(repo.spaces);
-  if (repo.client_zdr !== true && tags.length === 1 && tags[0] === 'personal') return null;
+  const sp = Array.isArray(repo.spaces) ? repo.spaces : [];
+  if (repo.client_zdr !== true && repo.all_spaces !== true && sp.length === 1 && sp[0] === 'personal') return null;
   return renderMarkSwitch(repo, 'client_zdr');
 }
 
-// The read-only context label of a card header (Pro, Perso, Tous / Work, Personal, All), styled like ZDR;
-// nothing when the project carries no tag.
+// The read-only space label of a card header (All, or resolved space labels), styled like ZDR;
+// nothing when the project carries no space.
 function renderContextLabel(repo) {
-  const text = contextTagLabel(repo && repo.spaces);
+  const text = projectSpaceLabel(repo && repo.spaces, repo && repo.all_spaces, spacesList);
   return text ? h('span', { class: 'rp-pill rp-ctx-label', title: contextLabels().tag_group, text }) : null;
 }
 
@@ -411,6 +425,17 @@ function render() {
     ),
     h('div', { class: 'rp-head-actions' },
       h('button', {
+        class: `btn${showSpaces ? ' primary' : ''}`,
+        type: 'button',
+        text: `${tp('repos.spaces')} (${spacesList.length})`,
+        onclick: () => {
+          showSpaces = !showSpaces;
+          renamingSpaceKey = null;
+          pendingDeleteSpace = null;
+          render();
+        },
+      }),
+      h('button', {
         class: `btn${showAliases ? ' primary' : ''}`,
         type: 'button',
         text: `${tp('repos.forge_aliases')} (${((overview && overview.forge_aliases) || []).length})`,
@@ -438,6 +463,10 @@ function render() {
 
   root.appendChild(header);
 
+  if (showSpaces) {
+    root.appendChild(renderSpacesManager());
+  }
+
   if (showAliases) {
     root.appendChild(renderForgeAliases());
   }
@@ -456,6 +485,153 @@ function render() {
   }
 
   root.appendChild(renderCatalog(visible, counts));
+}
+
+function renderSpacesManager() {
+  const msgEl = h('div', { class: 'rp-inline-msg' });
+  const labelInput = h('input', {
+    class: 'rp-input',
+    type: 'text',
+    placeholder: tp('repos.space_new_ph'),
+    'aria-label': tp('repos.space_new_ph'),
+  });
+
+  // The selector's refresh goes first: it reloads the spaces and falls back to `all` when the
+  // active space was just deleted, so the list is never read with a key the server rejects.
+  const reloadAfterSpacesChange = async () => {
+    await refreshSpaces();
+    await loadRepositories();
+  };
+
+  const createForm = h('form', {
+    class: 'rp-alias-form',
+    onsubmit: async (ev) => {
+      ev.preventDefault();
+      msgEl.textContent = '';
+      const label = labelInput.value.trim();
+      if (!label) return;
+      try {
+        await api('POST', '/api/v3/ui/spaces', { label });
+        labelInput.value = '';
+        pendingDeleteSpace = null;
+        await reloadAfterSpacesChange();
+      } catch (e) {
+        msgEl.textContent = (e.body && e.body.why) || e.message;
+      }
+    },
+  },
+    labelInput,
+    h('button', { class: 'btn primary', type: 'submit', text: tp('repos.add') }),
+  );
+
+  const confirmBanner = pendingDeleteSpace ? h('div', { class: 'rp-banner rp-tone-bad', role: 'alert' },
+    h('span', { text: pendingDeleteSpace.why }),
+    h('div', { class: 'rp-head-actions' },
+      h('button', {
+        class: 'btn rp-btn-sm',
+        type: 'button',
+        text: tp('repos.space_delete_confirm'),
+        onclick: async () => {
+          const targetKey = pendingDeleteSpace.key;
+          msgEl.textContent = '';
+          try {
+            await api('DELETE', `/api/v3/ui/spaces/${encodeURIComponent(targetKey)}?confirm=true`);
+            pendingDeleteSpace = null;
+            await reloadAfterSpacesChange();
+          } catch (e) {
+            msgEl.textContent = (e.body && e.body.why) || e.message;
+          }
+        },
+      }),
+      h('button', {
+        class: 'btn rp-btn-sm',
+        type: 'button',
+        text: tp('repos.space_cancel'),
+        onclick: () => { pendingDeleteSpace = null; render(); },
+      }),
+    ),
+  ) : null;
+
+  const list = h('ul', { class: 'rp-alias-list' }, ...spacesList.map((sp) => {
+    if (renamingSpaceKey === sp.key) {
+      const editIn = h('input', {
+        class: 'rp-input',
+        type: 'text',
+        value: sp.label,
+        'aria-label': tp('repos.space_rename'),
+      });
+      return h('li', { class: 'rp-alias-row' },
+        h('form', {
+          class: 'rp-alias-form',
+          onsubmit: async (ev) => {
+            ev.preventDefault();
+            msgEl.textContent = '';
+            const nextLabel = editIn.value.trim();
+            if (!nextLabel) return;
+            try {
+              await api('PATCH', `/api/v3/ui/spaces/${encodeURIComponent(sp.key)}`, { label: nextLabel });
+              renamingSpaceKey = null;
+              await reloadAfterSpacesChange();
+            } catch (e) {
+              msgEl.textContent = (e.body && e.body.why) || e.message;
+            }
+          },
+        },
+          editIn,
+          h('button', { class: 'btn primary rp-btn-sm', type: 'submit', text: tp('repos.space_save') }),
+          h('button', {
+            class: 'btn rp-btn-sm',
+            type: 'button',
+            text: tp('repos.space_cancel'),
+            onclick: () => { renamingSpaceKey = null; render(); },
+          }),
+        ),
+      );
+    }
+
+    return h('li', { class: 'rp-alias-row' },
+      h('strong', { text: sp.label }),
+      h('span', { class: 'rp-muted', text: tp('repos.space_projects', { n: sp.project_count || 0 }) }),
+      sp.is_default ? h('span', { class: 'rp-pill', text: tp('repos.space_default') }) : null,
+      h('button', {
+        class: 'btn rp-btn-sm',
+        type: 'button',
+        text: tp('repos.space_rename'),
+        onclick: () => { renamingSpaceKey = sp.key; pendingDeleteSpace = null; render(); },
+      }),
+      sp.is_default ? null : h('button', {
+        class: 'btn rp-btn-sm',
+        type: 'button',
+        text: tp('repos.delete'),
+        onclick: async () => {
+          msgEl.textContent = '';
+          try {
+            await api('DELETE', `/api/v3/ui/spaces/${encodeURIComponent(sp.key)}`);
+            pendingDeleteSpace = null;
+            await reloadAfterSpacesChange();
+          } catch (e) {
+            if (e && e.status === 409 && e.body && e.body.error === 'space_in_use') {
+              pendingDeleteSpace = { key: sp.key, label: sp.label, why: e.body.why || e.message };
+              render();
+              return;
+            }
+            msgEl.textContent = (e.body && e.body.why) || e.message;
+          }
+        },
+      }),
+    );
+  }));
+
+  return h('section', { class: 'rp-card rp-aliases-card rp-spaces-card' },
+    h('div', { class: 'rp-card-head' },
+      h('h2', { text: tp('repos.spaces') }),
+      h('span', { class: 'rp-muted', text: tp('repos.spaces_help') }),
+    ),
+    confirmBanner,
+    list,
+    createForm,
+    msgEl,
+  );
 }
 
 function renderForgeAliases() {
@@ -1651,15 +1827,18 @@ function renderCreateForm() {
     ...machines.map((m) => h('option', { value: m.name, text: m.name, selected: !!draft.machine && m.name === draft.machine })),
   );
   const msg = h('div', { class: 'rp-inline-msg' });
-  let createTags = [];
+  let createSpaces = { spaces: [], all_spaces: false };
   const tagsGroup = h('span', { class: 'rp-ctx-tags', role: 'group', 'aria-label': contextLabels().tag_group });
   const drawCreateTags = () => {
     clear(tagsGroup);
-    for (const p of tagPills(createTags)) {
+    for (const p of spacePills(createSpaces.spaces, createSpaces.all_spaces, spacesList)) {
       tagsGroup.appendChild(h('button', {
         class: 'rp-ctx-pill' + (p.on ? ' on' : ''), type: 'button', 'aria-pressed': p.on ? 'true' : 'false',
-        'data-context-tag': p.tag,
-        onclick: () => { createTags = nextTags(createTags, p.tag); drawCreateTags(); },
+        'data-space-key': p.key,
+        onclick: () => {
+          createSpaces = nextProjectSpaces(createSpaces.spaces, createSpaces.all_spaces, p.key, spacesList);
+          drawCreateTags();
+        },
       }, h('span', { class: 'rp-ctx-check', 'aria-hidden': 'true', text: p.on ? '✓' : '+' }), p.label));
     }
   };
@@ -1671,19 +1850,19 @@ function renderCreateForm() {
       ev.preventDefault();
       msg.textContent = '';
       try {
-        const created = await api('POST', '/api/v3/ui/projects', {
+        const body = {
           display_name: nameIn.value.trim(),
           remote: remoteIn.value.trim(),
           path: pathIn.value.trim(),
           role: roleIn.value.trim(),
           machine: machineSel.value,
-        });
-        if (createTags.length) {
-          await api('PUT', `/api/v3/ui/projects/${created.id}/spaces`, {
-            spaces: createTags,
-            all_spaces: false,
-          });
+        };
+        if (createSpaces.all_spaces) {
+          body.all_spaces = true;
+        } else if (createSpaces.spaces.length) {
+          body.spaces = createSpaces.spaces;
         }
+        const created = await api('POST', '/api/v3/ui/projects', body);
         selectedId = created.id;
         selectedKey = null;
         mode = 'edit';

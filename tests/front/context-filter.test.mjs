@@ -1,12 +1,28 @@
-// Tests of the Work / Personal context filter (pure logic, no DOM).
+// Tests of the dynamic Spaces filter (pure logic, no DOM).
 // COMMAND: node --test tests/front/context-filter.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  STORAGE_KEY, defaultFilter, normalizeFilter, loadFilter, saveFilter, nextFilterFromStorage, contextMode, filterForMode, modeChoices, MODES, contextTagLabel,
-  nextTags, tagPills, contextLabels, cleanTags, isFiltering,
+  STORAGE_KEY,
+  SPACE_ALL,
+  defaultFilter,
+  normalizeFilter,
+  reconcileFilter,
+  loadFilter,
+  saveFilter,
+  nextFilterFromStorage,
+  contextMode,
+  filterForMode,
+  spaceChoices,
+  activeSpaceLabel,
+  spacePills,
+  nextProjectSpaces,
+  projectSpaceLabel,
+  contextLabels,
+  isFiltering,
   filterAppliesTo,
-  unfilteredPath, withContextParam,
+  unfilteredPath,
+  withContextParam,
 } from '../../web/js/context-filter-pure.js';
 
 const memory = (init = {}) => {
@@ -14,97 +30,146 @@ const memory = (init = {}) => {
   return { getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, m };
 };
 
-test('contextMode reads the three modes; invalid states fall back to both', () => {
-  assert.equal(contextMode({ work: true, personal: true }), 'both');
+const SPACES = [
+  { key: 'default', label: 'Défaut', is_default: true, project_count: 1 },
+  { key: 'clients', label: 'Clients', is_default: false, project_count: 2 },
+  { key: 'work', label: 'Pro', is_default: false, project_count: 3 },
+  { key: 'personal', label: 'Perso', is_default: false, project_count: 1 },
+];
+
+test('contextMode reads v2 {mode} and migrates v1 {work, personal}; invalid states fall back to all', () => {
+  assert.equal(contextMode({ mode: 'all' }), 'all');
+  assert.equal(contextMode({ mode: 'clients' }), 'clients');
+  assert.equal(contextMode({ mode: 'both' }), 'all');
+  assert.equal(contextMode({ work: true, personal: true }), 'all');
   assert.equal(contextMode({ work: true, personal: false }), 'work');
   assert.equal(contextMode({ work: false, personal: true }), 'personal');
-  assert.equal(contextMode({ work: false, personal: false }), 'both');
-  assert.equal(contextMode(null), 'both');
+  assert.equal(contextMode({ work: false, personal: false }), 'all');
+  assert.equal(contextMode(null), 'all');
 });
 
-test('filterForMode keeps the stored {work, personal} format and round-trips', () => {
-  assert.deepEqual(filterForMode('both'), { work: true, personal: true });
-  assert.deepEqual(filterForMode('work'), { work: true, personal: false });
-  assert.deepEqual(filterForMode('personal'), { work: false, personal: true });
-  assert.deepEqual(filterForMode('other'), defaultFilter());
-  for (const m of MODES) assert.equal(contextMode(filterForMode(m)), m);
+test('filterForMode stores v2 {mode} and round-trips arbitrary space keys', () => {
+  assert.deepEqual(filterForMode('all'), { mode: 'all' });
+  assert.deepEqual(filterForMode('clients'), { mode: 'clients' });
+  assert.deepEqual(filterForMode('123'), { mode: 'all' });
+  assert.deepEqual(filterForMode('bad/key'), { mode: 'all' });
   const s = memory();
-  saveFilter(s, filterForMode('personal'));
-  assert.equal(contextMode(loadFilter(s)), 'personal');
+  saveFilter(s, filterForMode('clients'));
+  assert.deepEqual(JSON.parse(s.m[STORAGE_KEY]), { mode: 'clients' });
+  assert.equal(contextMode(loadFilter(s)), 'clients');
 });
 
-test('modeChoices: three exclusive choices in menu order, current one marked', () => {
-  const c = modeChoices({ work: true, personal: false }, 'fr');
-  assert.deepEqual(c.map((x) => x.mode), ['both', 'work', 'personal']);
-  assert.deepEqual(c.map((x) => x.label), ['Tous', 'Pro', 'Perso']);
-  assert.deepEqual(c.map((x) => x.on), [false, true, false]);
-  assert.deepEqual(modeChoices(defaultFilter(), 'en').map((x) => x.label), ['All', 'Work', 'Personal']);
+test('spaceChoices builds dynamic menu with All first followed by server spaces', () => {
+  const c = spaceChoices({ mode: 'clients' }, SPACES, 'fr');
+  assert.deepEqual(c.map((x) => x.mode), ['all', 'default', 'clients', 'work', 'personal']);
+  assert.deepEqual(c.map((x) => x.label), ['Tous', 'Défaut', 'Clients', 'Pro', 'Perso']);
+  assert.deepEqual(c.map((x) => x.on), [false, false, true, false, false]);
+  assert.equal(spaceChoices(defaultFilter(), SPACES, 'en')[0].label, 'All');
+  assert.equal(activeSpaceLabel({ mode: 'clients' }, SPACES, 'fr'), 'Clients');
+  assert.equal(activeSpaceLabel({ mode: 'all' }, SPACES, 'en'), 'All');
+});
+
+test('reconcileFilter falls back to all when stored space is missing from server list', () => {
+  assert.deepEqual(reconcileFilter({ mode: 'deleted-space' }, SPACES), {
+    changed: true,
+    filter: { mode: SPACE_ALL },
+  });
+  assert.deepEqual(reconcileFilter({ mode: 'clients' }, SPACES), {
+    changed: false,
+    filter: { mode: 'clients' },
+  });
+  assert.deepEqual(reconcileFilter({ mode: 'all' }, SPACES), {
+    changed: false,
+    filter: { mode: 'all' },
+  });
 });
 
 test('normalizeFilter repairs invalid state', () => {
   assert.deepEqual(normalizeFilter(null), defaultFilter());
   assert.deepEqual(normalizeFilter({ work: false, personal: false }), defaultFilter());
-  assert.deepEqual(normalizeFilter({ work: false }), { work: false, personal: true });
+  assert.deepEqual(normalizeFilter({ work: false }), { mode: 'personal' });
+  assert.deepEqual(normalizeFilter({ mode: '  Clients  ' }), { mode: 'clients' });
 });
 
 test('load and save round-trip under agora.context_filter', () => {
   assert.equal(STORAGE_KEY, 'agora.context_filter');
   const s = memory();
   assert.deepEqual(loadFilter(s), defaultFilter());
-  assert.equal(saveFilter(s, { work: true, personal: false }), true);
-  assert.deepEqual(JSON.parse(s.m[STORAGE_KEY]), { work: true, personal: false });
-  assert.deepEqual(loadFilter(s), { work: true, personal: false });
+  assert.equal(saveFilter(s, { mode: 'work' }), true);
+  assert.deepEqual(JSON.parse(s.m[STORAGE_KEY]), { mode: 'work' });
+  assert.deepEqual(loadFilter(s), { mode: 'work' });
   assert.deepEqual(loadFilter(memory({ [STORAGE_KEY]: '{bad' })), defaultFilter());
   assert.equal(saveFilter({ setItem() { throw new Error('quota'); } }, defaultFilter()), false);
   assert.deepEqual(loadFilter(null), defaultFilter());
 });
 
-test('nextTags toggles one tag, sorted and deduplicated', () => {
-  assert.deepEqual(nextTags([], 'work'), ['work']);
-  assert.deepEqual(nextTags(['work'], 'personal'), ['work', 'personal']);
-  assert.deepEqual(nextTags(['work', 'personal'], 'work'), ['personal']);
-  assert.deepEqual(nextTags(['work'], 'work'), []);
-  assert.deepEqual(nextTags(['work'], 'bogus'), ['work']);
-  assert.deepEqual(cleanTags(['x', 'personal', 'personal']), ['personal']);
+test('spacePills and nextProjectSpaces toggle multi-space membership and All', () => {
+  const pills = spacePills(['work'], false, SPACES, 'fr');
+  assert.deepEqual(pills.map((p) => [p.key, p.on, p.label, p.isAll]), [
+    ['default', false, 'Défaut', false],
+    ['clients', false, 'Clients', false],
+    ['work', true, 'Pro', false],
+    ['personal', false, 'Perso', false],
+    ['all', false, 'Tous', true],
+  ]);
+
+  assert.deepEqual(nextProjectSpaces(['work'], false, 'clients', SPACES), {
+    spaces: ['clients', 'work'],
+    all_spaces: false,
+  });
+  assert.deepEqual(nextProjectSpaces(['clients', 'work'], false, 'work', SPACES), {
+    spaces: ['clients'],
+    all_spaces: false,
+  });
+  assert.deepEqual(nextProjectSpaces(['work'], false, 'all', SPACES), {
+    spaces: [],
+    all_spaces: true,
+  });
+  assert.deepEqual(nextProjectSpaces([], true, 'all', SPACES), {
+    spaces: ['default'],
+    all_spaces: false,
+  });
+  assert.deepEqual(nextProjectSpaces([], true, 'clients', SPACES), {
+    spaces: ['clients'],
+    all_spaces: false,
+  });
 });
 
-test('labels: Pro / Perso in French, Work / Personal in English', () => {
-  assert.deepEqual(tagPills(['work'], 'fr').map((p) => [p.tag, p.on, p.label]),
-    [['work', true, 'Pro'], ['personal', false, 'Perso']]);
-  assert.deepEqual(tagPills([], 'en').map((p) => p.label), ['Work', 'Personal']);
-  assert.equal(contextLabels('en').work, 'Work');
-  assert.equal(contextLabels('fr').personal, 'Perso');
+test('projectSpaceLabel resolves labels, All for all_spaces, or null when empty', () => {
+  assert.equal(projectSpaceLabel(['work'], false, SPACES, 'fr'), 'Pro');
+  assert.equal(projectSpaceLabel(['clients', 'work'], false, SPACES, 'fr'), 'Clients · Pro');
+  assert.equal(projectSpaceLabel([], true, SPACES, 'fr'), 'Tous');
+  assert.equal(projectSpaceLabel([], true, SPACES, 'en'), 'All');
+  assert.equal(projectSpaceLabel([], false, SPACES, 'fr'), null);
+  assert.equal(projectSpaceLabel(undefined, false, SPACES, 'fr'), null);
+  assert.equal(contextLabels('en').all, 'All');
+  assert.equal(contextLabels('fr').all, 'Tous');
 });
 
 test('nextFilterFromStorage syncs across tabs on STORAGE_KEY or clear, ignores other keys', () => {
-  const s = memory({ [STORAGE_KEY]: JSON.stringify({ work: true, personal: false }) });
-  assert.deepEqual(nextFilterFromStorage(defaultFilter(), s, 'agora.theme'), {
+  const s = memory({ [STORAGE_KEY]: JSON.stringify({ mode: 'clients' }) });
+  assert.deepEqual(nextFilterFromStorage(defaultFilter(), s, 'agora.theme', SPACES), {
     changed: false,
     filter: defaultFilter(),
   });
-  assert.deepEqual(nextFilterFromStorage(defaultFilter(), s, STORAGE_KEY), {
+  assert.deepEqual(nextFilterFromStorage(defaultFilter(), s, STORAGE_KEY, SPACES), {
     changed: true,
-    filter: { work: true, personal: false },
+    filter: { mode: 'clients' },
   });
-  assert.deepEqual(nextFilterFromStorage({ work: true, personal: false }, s, STORAGE_KEY), {
+  assert.deepEqual(nextFilterFromStorage({ mode: 'clients' }, s, STORAGE_KEY, SPACES), {
     changed: false,
-    filter: { work: true, personal: false },
+    filter: { mode: 'clients' },
   });
   const empty = memory();
-  assert.deepEqual(nextFilterFromStorage({ work: true, personal: false }, empty, null), {
+  assert.deepEqual(nextFilterFromStorage({ mode: 'clients' }, empty, null, SPACES), {
     changed: true,
     filter: defaultFilter(),
   });
 });
 
-test('contextTagLabel: Pro, Perso, Tous (Work, Personal, All), or nothing when untagged', () => {
-  assert.equal(contextTagLabel(['work'], 'fr'), 'Pro');
-  assert.equal(contextTagLabel(['personal'], 'fr'), 'Perso');
-  assert.equal(contextTagLabel(['personal', 'work'], 'fr'), 'Tous');
-  assert.equal(contextTagLabel(['work', 'personal'], 'en'), 'All');
-  assert.equal(contextTagLabel([], 'fr'), null);
-  assert.equal(contextTagLabel(undefined, 'fr'), null);
-  assert.equal(contextTagLabel(['other'], 'fr'), null);
+test('isFiltering reports true for any space key and false for all', () => {
+  assert.equal(isFiltering(defaultFilter()), false);
+  assert.equal(isFiltering(filterForMode('clients')), true);
 });
 
 test('filterAppliesTo: the selector shows only on the screens it filters', () => {
@@ -116,24 +181,23 @@ test('filterAppliesTo: the selector shows only on the screens it filters', () =>
   }
 });
 
-test('withContextParam: API reads carry the filter, nothing else changes', () => {
-  const work = filterForMode('work');
+test('withContextParam: API reads carry the space key, nothing else changes', () => {
+  const clients = filterForMode('clients');
   const personal = filterForMode('personal');
-  assert.equal(withContextParam('/api/v3/threads?state=open', work), '/api/v3/threads?state=open&context=work');
+  assert.equal(withContextParam('/api/v3/threads?state=open', clients), '/api/v3/threads?state=open&context=clients');
   assert.equal(withContextParam('/api/v3/ui/documents', personal), '/api/v3/ui/documents?context=personal');
   assert.equal(withContextParam('/api/v3/threads', defaultFilter()), '/api/v3/threads', 'All: no parameter');
-  assert.equal(withContextParam('/static/js/app.js', work), '/static/js/app.js', 'outside the API');
-  assert.equal(withContextParam('/api/v3/threads?context=personal', work), '/api/v3/threads?context=personal',
+  assert.equal(withContextParam('/static/js/app.js', clients), '/static/js/app.js', 'outside the API');
+  assert.equal(withContextParam('/api/v3/threads?context=personal', clients), '/api/v3/threads?context=personal',
     'an explicit context is kept');
 });
 
 test('unfilteredPath: a state or action read is never filtered, whatever the selector says', () => {
-  const work = filterForMode('work');
+  const clients = filterForMode('clients');
   assert.equal(unfilteredPath('/api/v3/ui/sessions'), '/api/v3/ui/sessions?context=all');
   assert.equal(unfilteredPath('/api/v3/activity?machine=a'), '/api/v3/activity?machine=a&context=all');
   assert.equal(unfilteredPath('/api/v3/activity?context=work'), '/api/v3/activity?context=work');
-  // `api()` then leaves it alone under a filter.
-  assert.equal(withContextParam(unfilteredPath('/api/v3/ui/sessions'), work), '/api/v3/ui/sessions?context=all');
+  assert.equal(withContextParam(unfilteredPath('/api/v3/ui/sessions'), clients), '/api/v3/ui/sessions?context=all');
 });
 
 test('the pure module filters no list: the server does (agora#111)', async () => {
