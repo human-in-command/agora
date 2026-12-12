@@ -158,6 +158,14 @@ func (r *ProjectsRepo) GetRepositoryByCanonicalKey(ctx context.Context, ownerUse
 	return repo, true, nil
 }
 
+func prefixCols(alias, cols string) string {
+	parts := strings.Split(cols, ",")
+	for i, p := range parts {
+		parts[i] = alias + "." + strings.TrimSpace(p)
+	}
+	return strings.Join(parts, ", ")
+}
+
 func (r *ProjectsRepo) GetRepositoryByName(ctx context.Context, ownerUserID int64, name string) (domain.Repository, bool, error) {
 	row := r.q(ctx).QueryRow(ctx, `
 		SELECT `+repoSelectColsFor("")+`
