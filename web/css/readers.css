@@ -387,3 +387,9 @@ html.lct-open, html.lct-open body { overflow: hidden; }
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr));
 }
 .piece.attachment-reader-host { width: min(860px, 100%); padding: 0; background: none; border: 0; }
+
+/* By finger, iOS zooms in below 16 px (agora.css holds every entry field to
+   16 px on touch screens). */
+@media (pointer: coarse) {
+  .lct-rech, .lct-inline-top .lct-rech { font-size: 16px; }
+}
