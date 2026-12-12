@@ -35,15 +35,28 @@ export function accountQuotaScopes(quotas) {
 }
 
 /**
- * The accounts of the Subscriptions screen: those of a provider whose filling the server knows
- * how to read (`filling_known`). Agora never picks the others by itself, and has nothing to
- * show of them; they run when named. The only subscription of its owner always shows.
+ * The accounts of the Subscriptions screen: every account of a provider whose filling the
+ * server knows how to read (`filling_known`), and every account that is really there even
+ * though nothing measures it — declared on a machine, read once, or suspended: its owner
+ * sets its marks, its levels and its suspension on its card. Only a bare row stays out:
+ * declared on no machine, never read, not suspended (a provider Agora never picks by itself
+ * and that has nothing to show). The only subscription of its owner always shows.
  */
 export function shownAccounts(accounts) {
   const all = accounts || [];
   if (new Set(all.map((c) => c.provider)).size <= 1) return all;
   const known = new Set(all.filter((c) => c.filling_known !== false).map((c) => c.provider));
-  return all.filter((c) => known.has(c.provider));
+  return all.filter((c) => known.has(c.provider)
+    || (c.machines || []).length > 0 || (c.quotas || []).length > 0 || c.suspended === true);
+}
+
+/**
+ * An account Agora does not know how to fill (`filling_known` false) and that nothing ever
+ * measured: its card says "quota not measured", a neutral line. A measured account whose
+ * reading fails keeps its warning (`quota_readable`).
+ */
+export function quotaUnmeasured(c) {
+  return !!c && c.filling_known === false && (c.quotas || []).length === 0;
 }
 
 /** "3 sessions": the agreeing count (`tn`), in the interface language. */

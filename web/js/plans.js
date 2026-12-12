@@ -15,6 +15,10 @@
  * level alone (green, orange from 70 %, dark orange from 85 %, red when blocked).
  * Free OpenRouter requests draw today's progression against their daily limit instead.
  *
+ * A connected account whose quota nothing measures (a provider Agora cannot fill) keeps its
+ * place, sober: its name and "not measured", no gauge nor percentage. Its entry is a link to
+ * the Subscriptions screen, where its marks, its levels and its suspension are set.
+ *
  * Stale or failing measure: the last real value stays visible, muted and hatched, with age
  * and short failure cause ("429"). Never invents figures: no derivative without its reference
  * points, no curve without quota readings; a failed poll preserves the last successful display.
@@ -37,7 +41,7 @@ import { REQUEST_HIST_MIN, SINCE_HIST_MIN, AGG_WEEK, DAYS_WEEK, WEEK_MIN, SLICES
          windowBurn, blockState, shownWindows, shortWindow, tokensByProvider,
          weekMarkers, windowSerie, prevails, mainScope, normalizeScope, scopeLabel,
          readPlansFolded, writePlansFolded, weeklyTokenTotal, isBackupProvider,
-         isManualOnlyProvider, isSuspendedProvider, ribbonKeepsAccount, bareSuspendedEntry, openRouterRequests, openRouterDaySeries, longestQuota, mostCriticalQuota,
+         isManualOnlyProvider, isSuspendedProvider, ribbonKeepsAccount, bareSuspendedEntry, bareUnmeasuredEntry, openRouterRequests, openRouterDaySeries, longestQuota, mostCriticalQuota,
          levelTier, orderProvidersByImportance } from './plan-metering.js';
 import { byPressure, forecastOf, forecastSentence, periodBurn } from './quota-forecast-pure.js';
 import { shortDueDate } from './model-selection-pure.js';
@@ -808,6 +812,28 @@ function renderSuspended(item, expanded, onToggle) {
   }, ...label);
 }
 
+/**
+ * A connected account no window measures, folded (chip) or unfolded (card): its name and a
+ * discreet "not measured", with no status dot, gauge, percentage nor reset — nothing invented.
+ * There is no detail to open: the entry is a link to the Subscriptions screen, where its
+ * marks, its levels and its suspension are set. Following the link closes an open sheet.
+ */
+function renderUnmeasured(item) {
+  return h('a', {
+    class: `${folded ? 'pl-chip' : 'pl-card'} is-unmeasured`,
+    href: '/subscriptions',
+    title: tp('forfaits.unmeasured_tip'),
+    dataset: { provider: item.provider },
+    onclick: () => {
+      openProvider = null;
+      levelsOpen = false;
+      if (lastDraw) lastDraw();
+    },
+  },
+  h('span', { class: folded ? 'pl-chip-name' : 'pl-name', text: item.name }),
+  h('span', { class: folded ? 'pl-chip-extra' : 'pl-unmeasured', text: tp('forfaits.unmeasured_tag') }));
+}
+
 function renderRibbon(el, ordered, nowMs) {
   el.classList.add('pl-host');
   el.classList.toggle('is-folded', folded);
@@ -844,7 +870,8 @@ function renderRibbon(el, ordered, nowMs) {
       if (lastDraw) lastDraw();
     };
     const node = item.suspended ? renderSuspended(item, expanded, onToggle)
-      : folded ? renderChip(item, expanded, onToggle) : renderCard(item, expanded, onToggle);
+      : item.unmeasured ? renderUnmeasured(item)
+        : folded ? renderChip(item, expanded, onToggle) : renderCard(item, expanded, onToggle);
     if (expanded) {
       activeAnchor = node;
       activeItem = item;
@@ -987,9 +1014,12 @@ function drawRibbon() {
     providers.set(c.provider, list);
   }
   const nowMs = Date.now();
+  // No quota window: the struck-through entry of a suspended provider, else the sober entry
+  // of a connected account nothing measures.
   const models = [...providers.values()]
     .map((cs) => buildProviderModel(cs, histLast, usage, manualOnlyProviders, nowMs)
-      || bareSuspendedEntry(cs, displayName(cs[0])))
+      || bareSuspendedEntry(cs, displayName(cs[0]))
+      || bareUnmeasuredEntry(cs, displayName(cs[0]), manualOnlyProviders))
     .filter(Boolean);
   const ordered = orderProvidersByImportance(models);
   if (openProvider && !ordered.some((m) => m.provider === openProvider)) openProvider = null;

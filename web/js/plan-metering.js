@@ -573,12 +573,14 @@ export function isSuspendedProvider(cs) {
 }
 
 /**
- * Whether an account belongs in the header ribbon: it has quota windows to show, or its
- * provider is suspended — a suspended provider is shown everywhere, measured or not.
+ * Whether an account belongs in the header ribbon: it has quota windows to show, or it is
+ * really there without any — its provider is suspended (a suspended provider is shown
+ * everywhere, measured or not) or a machine declares it. A bare row, on no machine and never
+ * read, stays out.
  */
 export function ribbonKeepsAccount(c) {
   if (!c) return false;
-  return (c.quotas || []).length > 0 || c.suspended === true;
+  return (c.quotas || []).length > 0 || c.suspended === true || (c.machines || []).length > 0;
 }
 
 /**
@@ -588,6 +590,26 @@ export function ribbonKeepsAccount(c) {
 export function bareSuspendedEntry(cs, name) {
   if (!isSuspendedProvider(cs)) return null;
   return { provider: cs[0].provider, name, suspended: true, bare: true, tokens7d: 0, cs };
+}
+
+/**
+ * The bare ribbon entry of a provider no window measures: just its name and the fact that
+ * nothing measured it — no gauge, no percentage — placed after the measured accounts and
+ * before the suspended ones. Returns null when the provider is suspended (the struck-through
+ * entry says it instead) or when it has a quota window to show (the measured entry is drawn
+ * instead). `manualOnly`: read like the measured entries do.
+ */
+export function bareUnmeasuredEntry(cs, name, manualOnlyProviders) {
+  if (!Array.isArray(cs) || !cs.length || isSuspendedProvider(cs)) return null;
+  if (cs.some((c) => c && (c.quotas || []).length > 0)) return null;
+  return {
+    provider: cs[0].provider,
+    name,
+    unmeasured: true,
+    manualOnly: isManualOnlyProvider(cs, manualOnlyProviders),
+    tokens7d: 0,
+    cs,
+  };
 }
 
 /**
@@ -720,7 +742,8 @@ export function mostCriticalQuota(shown, nowMs = null, stale = false) {
 }
 
 function importanceGroup(entry) {
-  if (entry && entry.suspended) return 3;
+  if (entry && entry.suspended) return 4;
+  if (entry && entry.unmeasured) return 3;
   if (entry && entry.manualOnly) return 2;
   if (entry && entry.backup) return 1;
   return 0;
@@ -729,7 +752,7 @@ function importanceGroup(entry) {
 /**
  * Orders providers by importance rather than urgency:
  * 1. Primary subscriptions first, backup/free/trial accounts next, manual-only accounts, then
- *    suspended accounts last;
+ *    the accounts no window measures, then suspended accounts last;
  * 2. Within each group, highest 7-day token usage first (the plans carrying the work);
  * 3. Tie-breakers: highest utilization when no usage is tracked, then alphabetical name.
  * Returns a new sorted array without mutating `entries`.
