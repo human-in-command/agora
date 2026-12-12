@@ -29,8 +29,13 @@ func (*Codex) WelcomeCap() (int, int) { return 16000, 0 }
 // "Réveil" line is written.
 const readyWait = 3 * time.Second
 
-// AwaitReady: waits until the daemon is joined, `delai` at most.
+// AwaitReady: waits until the daemon is joined, `timeout` at most. A client not
+// joined yet is woken first: it may be held in its backoff while the daemon is
+// back (the session that asks runs through it).
 func (d *Daemon) AwaitReady(timeout time.Duration) bool {
+	if ready, _, _ := d.State(); !ready {
+		d.Wake()
+	}
 	end := time.Now().Add(timeout)
 	for {
 		if ready, _, _ := d.State(); ready {

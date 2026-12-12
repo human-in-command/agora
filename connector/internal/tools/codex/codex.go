@@ -76,6 +76,11 @@ type Codex struct {
 	// (`codex app-server daemon start`); replaced in tests.
 	startDaemon func() error
 
+	// now and pause: the clock and the wait between two looks of readyDaemon
+	// (time.Now, time.Sleep); replaced in tests.
+	now   func() time.Time
+	pause func(time.Duration)
+
 	// The project's tick box in Agora (approval.go); nil: nothing is approved.
 	cmu     sync.Mutex
 	checked func(repo string) bool
@@ -103,7 +108,7 @@ func New(m contract.Machine, conf *pyjson.Object, journal func(string)) *Codex {
 		conf = pyjson.New()
 	}
 	return &Codex{machine: m, conf: conf, journal: journal, home: CodexFolder(conf), usage: newUsageTracker(),
-		mailboxes: filepath.Join(machine.Expand(state.StateDir()), "codex")}
+		mailboxes: filepath.Join(machine.Expand(state.StateDir()), "codex"), now: time.Now, pause: time.Sleep}
 }
 
 // CodexFolder: `home` from the configuration, otherwise CODEX_HOME, otherwise

@@ -3,9 +3,12 @@ package codex
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -205,6 +208,103 @@ func TestVersionAndProcess(t *testing.T) {
 }
 
 // -- the daemon ------------------------------------------------------------------
+
+// Alone, the loop waits twice as long after each failure, up to maxWait. A wake
+// cuts the longest of these waits, and the backoff starts over: a daemon back
+// after a long absence is joined at once, not at the end of the backoff.
+func TestWakeCutsTheBackoff(t *testing.T) {
+	sock := filepath.Join(shortFolder(t), "control.sock")
+	if err := os.WriteFile(sock, nil, 0o600); err != nil { // the socket is there: any file does
+		t.Fatal(err)
+	}
+	d := NewDaemon(sock, nil)
+	held := newHeldTimers()
+	d.timer = held.timer
+	var up atomic.Bool // the daemon refuses until it is up
+	fake := fakeDaemon(t)
+	d.compose = func() (net.Conn, error) {
+		if !up.Load() {
+			return nil, errors.New("refused")
+		}
+		return fake()
+	}
+	d.Start()
+	t.Cleanup(d.Stop)
+
+	for _, want := range []time.Duration{minWait, 2 * minWait, 4 * minWait, 8 * minWait, 16 * minWait, maxWait, maxWait} {
+		tm := held.next(t)
+		if tm.wait != want {
+			t.Fatalf("wait asked: %s, want %s", tm.wait, want)
+		}
+		tm.elapse()
+	}
+	long := held.next(t) // the loop is held for maxWait
+	if long.wait != maxWait {
+		t.Fatalf("wait asked: %s, want %s", long.wait, maxWait)
+	}
+	d.Wake()
+	// The try comes at once; the daemon still refuses: the backoff starts over.
+	again := held.next(t)
+	if again.wait != minWait || !long.givenUp() {
+		t.Fatalf("after a wake: wait asked %s (want %s), long wait given up: %v", again.wait, minWait, long.givenUp())
+	}
+	up.Store(true)
+	joined := onJoined(d)
+	d.Wake()
+	await(t, joined)
+}
+
+// Wake never blocks, and calls closer together than one try count for one:
+// three calls before the loop runs cut one wait only; the next one runs its
+// course and the backoff doubles.
+func TestWakeCountsForOne(t *testing.T) {
+	d := NewDaemon(filepath.Join(shortFolder(t), "absent.sock"), nil) // nothing to connect to
+	held := newHeldTimers()
+	d.timer = held.timer
+	for range 3 {
+		d.Wake()
+	}
+	d.Start()
+	t.Cleanup(d.Stop)
+	first := held.next(t)
+	second := held.next(t) // the one token cut the first wait: the loop asked again
+	if first.wait != minWait || second.wait != minWait || !first.givenUp() {
+		t.Fatalf("waits asked: %s then %s, first given up: %v", first.wait, second.wait, first.givenUp())
+	}
+	// Had the other two calls been kept, they would have cut the second wait
+	// too, and the backoff would have started over instead of doubling.
+	second.elapse()
+	if third := held.next(t); third.wait != 2*minWait {
+		t.Fatalf("wait asked: %s, want %s", third.wait, 2*minWait)
+	}
+}
+
+// AwaitReady wakes the client first: one held in its backoff by a daemon that
+// was still starting is joined now, not at the end of its wait.
+func TestAwaitReadyWakesClientHeldInBackoff(t *testing.T) {
+	sock := filepath.Join(shortFolder(t), "control.sock")
+	if err := os.WriteFile(sock, nil, 0o600); err != nil { // the socket is there: any file does
+		t.Fatal(err)
+	}
+	d := NewDaemon(sock, nil)
+	held := newHeldTimers()
+	d.timer = held.timer
+	fake := fakeDaemon(t)
+	tries := 0
+	d.compose = func() (net.Conn, error) {
+		tries++
+		if tries == 1 {
+			return nil, errors.New("refused") // the daemon was still starting
+		}
+		return fake()
+	}
+	d.Start()
+	t.Cleanup(d.Stop)
+	held.next(t) // refused: the client is held in its backoff
+	if !d.AwaitReady(2 * time.Second) {
+		t.Fatal("daemon not joined: the client stayed in its backoff")
+	}
+}
 
 // -- delivery --------------------------------------------------------------------
 

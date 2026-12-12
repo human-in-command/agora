@@ -3,14 +3,65 @@ package codex
 import (
 	"bytes"
 	"errors"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"agora/connector/internal/contract"
 	"agora/connector/internal/pyjson"
 )
+
+// movedClock: the clock of readyDaemon in tests. It runs like the real one; the
+// test also moves it forward without waiting.
+type movedClock struct{ at, real time.Time }
+
+func newMovedClock() *movedClock {
+	now := time.Now()
+	return &movedClock{at: now, real: now}
+}
+
+// Now: the clock of readyDaemon.
+func (k *movedClock) Now() time.Time { return k.at.Add(time.Since(k.real)) }
+
+// Skip: moves the clock forward by `d`.
+func (k *movedClock) Skip(d time.Duration) { k.at = k.at.Add(d) }
+
+// socketFile: the daemon's socket, as a plain file (the client only checks that
+// it is there).
+func socketFile(t *testing.T, path string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// heldClient: the adapter's client over held timers — its loop never tries again
+// by itself — in place of the one `Daemon()` would build and start.
+func heldClient(t *testing.T, c *Codex, compose func() (net.Conn, error)) (*Daemon, *heldTimers) {
+	t.Helper()
+	held := newHeldTimers()
+	d := NewDaemon(DaemonSocket(c.home), nil)
+	d.timer, d.compose = held.timer, compose
+	d.Start()
+	c.dmu.Lock()
+	c.daemon = d
+	c.dmu.Unlock()
+	return d, held
+}
+
+// joinedComplete: the client is joined, with all the methods delivery needs.
+func joinedComplete(t *testing.T, d *Daemon) {
+	t.Helper()
+	if ready, complete, reason := d.State(); !ready || !complete {
+		t.Fatalf("daemon not joined: ready=%v complete=%v (%s)", ready, complete, reason)
+	}
+}
 
 func TestLaunchRecordRoundTrip(t *testing.T) {
 	c := trialCodex(t, nil)
@@ -126,4 +177,95 @@ func TestSandboxPolicyKeepsNetwork(t *testing.T) {
 	if sandboxPolicy("/work/repo", "bypassPermissions")["type"] != "dangerFullAccess" {
 		t.Fatal("bypass must drop the sandbox")
 	}
+}
+
+// `daemon start` returns long after the spawn asked for the daemon (a cold start
+// unpacks the managed daemon first): the delay to be joined runs from its
+// return, so the start eats none of it.
+func TestReadyDaemonWaitRunsFromDaemonStart(t *testing.T) {
+	c := trialCodex(t, nil)
+	c.home = t.TempDir() // no socket there: the daemon has to be started
+	k := newMovedClock()
+	c.now = k.Now
+	c.startDaemon = func() error { k.Skip(time.Hour); return nil }
+	polls := 0
+	c.pause = func(wait time.Duration) { polls++; k.Skip(wait) } // the daemon never joins
+	_, err := c.readyDaemon()
+	var r *contract.Refusal
+	if !errors.As(err, &r) || polls < int(joinWait/pollEvery) {
+		t.Fatalf("err=%v after %d looks: the delay to be joined was not granted once `daemon start` returned", err, polls)
+	}
+}
+
+// The same cold start, and the daemon joins right after it: the spawn gets its
+// daemon instead of a refusal on a deadline that expired during the start.
+func TestReadyDaemonJoinsAfterSlowDaemonStart(t *testing.T) {
+	c := trialCodex(t, nil)
+	c.home = t.TempDir() // no socket there: the daemon has to be started
+	d := c.Daemon()
+	k := newMovedClock()
+	c.now = k.Now
+	c.startDaemon = func() error { k.Skip(time.Hour); return nil }
+	c.pause = func(time.Duration) {
+		d.mu.Lock()
+		d.ready = true // joined during the first look after `daemon start`
+		d.mu.Unlock()
+	}
+	got, err := c.readyDaemon()
+	if err != nil || got != d {
+		t.Fatalf("err=%v", err)
+	}
+}
+
+// Cold start, end to end: the client gave up on the missing socket and is held
+// in its backoff; `daemon start` returns long after the spawn arrived, with the
+// socket. The whole delay is granted from there, and the client is woken.
+func TestReadyDaemonJoinsAfterColdStart(t *testing.T) {
+	c := trialCodex(t, nil)
+	k := newMovedClock()
+	c.now = k.Now
+	fake := fakeDaemon(t)
+	d, held := heldClient(t, c, fake)
+	held.next(t) // socket missing: the client failed once and is held in its backoff
+	joined := onJoined(d)
+	c.pause = func(time.Duration) { await(t, joined) } // a look lasts until the client is joined
+	c.startDaemon = func() error {
+		k.Skip(time.Hour)
+		socketFile(t, d.socket)
+		return nil
+	}
+	got, err := c.readyDaemon()
+	if err != nil || got != d {
+		t.Fatalf("err=%v", err)
+	}
+	joinedComplete(t, d)
+}
+
+// The daemon was started by someone else and refused the client's first try:
+// its socket is there, so readyDaemon wakes the client instead of letting its
+// backoff run, and does not ask to start the daemon.
+func TestReadyDaemonWakesClientHeldInBackoff(t *testing.T) {
+	c := trialCodex(t, nil)
+	c.startDaemon = func() error {
+		t.Error("the daemon's socket is there: `daemon start` must not be asked")
+		return errors.New("no daemon to start in this test")
+	}
+	socketFile(t, DaemonSocket(c.home))
+	fake := fakeDaemon(t)
+	tries := 0
+	d, held := heldClient(t, c, func() (net.Conn, error) {
+		tries++
+		if tries == 1 {
+			return nil, errors.New("refused") // the daemon was still starting
+		}
+		return fake()
+	})
+	held.next(t) // refused: the client is held in its backoff
+	joined := onJoined(d)
+	c.pause = func(time.Duration) { await(t, joined) } // a look lasts until the client is joined
+	got, err := c.readyDaemon()
+	if err != nil || got != d {
+		t.Fatalf("err=%v", err)
+	}
+	joinedComplete(t, d)
 }
