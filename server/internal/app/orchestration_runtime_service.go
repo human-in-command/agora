@@ -1776,9 +1776,12 @@ func (s *OrchestrationService) PutConnectorSessionMetrics(
 						zdrBlocked = true
 					} else if !marks.ClientZDR && !domain.ToolGuaranteesZDR(sessTool) {
 						if _, ok := s.repo.(ports.OrchestrationAuthzRepository); ok {
-							insts, _ := s.repo.ListInstallationsByMachine(ctx, sess.MachineID)
-							choices, _ := s.repo.ListInventoryChoicesByMachine(ctx, sess.MachineID)
-							if domain.CheckSessionToolZDRAllowed(sessTool, sess.CWD, sess.Repo, insts, choices) != nil {
+							insts, instErr := s.repo.ListInstallationsByMachine(ctx, sess.MachineID)
+							choices, choicesErr := s.repo.ListInventoryChoicesByMachine(ctx, sess.MachineID)
+							// A failed guard read refuses.
+							if instErr != nil || choicesErr != nil {
+								zdrBlocked = true
+							} else if domain.CheckSessionToolZDRAllowed(sessTool, sess.CWD, sess.Repo, insts, choices) != nil {
 								// Non-ZDR session on a ZDR-required target: arbitrate a ZDR-compliant
 								// successor tool on this machine, or suppress auto-handoff if none exists.
 								declared, available, _ := filterAvailableInstallations(insts, choices)
