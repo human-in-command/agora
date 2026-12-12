@@ -32,7 +32,7 @@ import { $, ago, api, clear, h, parse, span, when } from './core.js';
 import { registerPoll } from './poll.js';
 import { unfilteredPath } from './context-filter-pure.js';
 import { REQUEST_HIST_MIN, SINCE_HIST_MIN, AGG_WEEK, DAYS_WEEK, WEEK_MIN, SLICES_WEEK,
-         weekCreditBurn, creditCurveSummary, scopeCreditCurves,
+         weekCreditBurn, creditCurveSummary, scopeCreditCurves, stackedScopeCurves,
          windowBurn, blockState, shownWindows, shortWindow, tokensByProvider,
          weekMarkers, windowSerie, prevails, mainScope, normalizeScope, scopeLabel,
          readPlansFolded, writePlansFolded, weeklyTokenTotal, isBackupProvider,
@@ -267,43 +267,63 @@ function weekCurve(points, { step = AGG_WEEK, days = DAYS_WEEK } = {}) {
 }
 
 /**
- * The multi-scope sheet's "Activity 7 days": one line per scope, superposed in one frame,
- * two colors, all curves on one shared vertical scale (the top is the highest peak across
- * scopes) so relative heights stay honest without per-curve numbers. No area fill
- * (superposed areas would hide each other) and no per-day variant:
- * the color tells the scope, the veil over the last 24 h tells today.
+ * The multi-scope sheet's "Activity 7 days": one stacked curve per scope (in canonical
+ * group order), each drawn on its own vertical scale (`peak || 1`) so a busy scope never
+ * crushes a quieter one. Every SVG shares the same 7-day / 24-hour horizontal grid; each
+ * entry carries the scope's color dot, short name and own peak.
  */
-function weekCurveScopes(curves) {
+function weekCurveScopes(curves, { step = AGG_WEEK, days = DAYS_WEEK } = {}) {
   const width = SLICES_WEEK;
-  const svg = curveSvg('f-curve-scopes', tp('forfaits.week_scopes_aria', { n: curves.length }));
-  const legend = [];
-  const sharedPeak = Math.max(1, ...curves.map((c) => c.peak || 0));
-  curves.forEach((c, i) => {
-    const cls = i % 2 ? 'b' : 'a';
-    const n = c.points.length;
+  return stackedScopeCurves(curves).map((c) => {
+    const label = c.scope ? scopeLabel(c.scope, { short: true }) : tp('forfaits.scope_general_short');
+    const aria = `${label} — ${tp('forfaits.curve_aria', { pas: step, n: days, pic: formatPercent(c.peak, 1) })}`;
+    const svg = curveSvg(`f-curve-scope fc-scope-${c.cls}`, aria, c.points.length * step || SLICES_WEEK);
+    const n = c.ratios.length;
     const X = (k) => (n > 1 ? width * k / (n - 1) : width);
-    const Y = (v) => (HISTO_H - 3) * (1 - v / sharedPeak) + 1.5;
-    const line = (run) => run.map((k, j) => `${j ? 'L' : 'M'}${X(k).toFixed(1)} ${Y(c.points[k]).toFixed(1)}`).join('');
-    let end = null;
-    for (const run of runsOf(c.points, 0, n)) {
-      end = run[run.length - 1];
-      if (run.length < 2) continue;
+    const Y = (r) => (HISTO_H - 3) * (1 - r) + 1.5;
+    const line = (run) => run.map((k, j) => `${j ? 'L' : 'M'}${X(k).toFixed(1)} ${Y(c.ratios[k]).toFixed(1)}`).join('');
+    const runs = runsOf(c.ratios, 0, n);
+    const end = runs.length ? runs[runs.length - 1][runs[runs.length - 1].length - 1] : null;
+    for (const run of runs) {
+      if (run.length < 2) {
+        if (run[0] !== end) {
+          const dot = document.createElementNS(SVG_NS, 'circle');
+          dot.setAttribute('cx', X(run[0]).toFixed(1));
+          dot.setAttribute('cy', Y(c.ratios[run[0]]).toFixed(1));
+          dot.setAttribute('r', '1.2');
+          dot.setAttribute('class', `fc-point fc-scope-${c.cls}`);
+          svg.appendChild(dot);
+        }
+        continue;
+      }
+      const area = document.createElementNS(SVG_NS, 'path');
+      const x0 = X(run[0]).toFixed(1);
+      const x1 = X(run[run.length - 1]).toFixed(1);
+      area.setAttribute('d', `${line(run)}L${x1} ${HISTO_H - 1}L${x0} ${HISTO_H - 1}Z`);
+      area.setAttribute('class', `fc-area fc-scope-${c.cls}`);
+      svg.appendChild(area);
       const p = document.createElementNS(SVG_NS, 'path');
       p.setAttribute('d', line(run));
-      p.setAttribute('class', `fc-line fc-scope-${cls}`);
+      p.setAttribute('class', `fc-line fc-scope-${c.cls}`);
       svg.appendChild(p);
     }
     if (end != null) {
       const dot = document.createElementNS(SVG_NS, 'circle');
       dot.setAttribute('cx', X(end).toFixed(1));
-      dot.setAttribute('cy', Y(c.points[end]).toFixed(1));
+      dot.setAttribute('cy', Y(c.ratios[end]).toFixed(1));
       dot.setAttribute('r', '1.8');
-      dot.setAttribute('class', `fc-point fc-scope-${cls} fc-point-end`);
+      dot.setAttribute('class', `fc-point fc-scope-${c.cls} fc-point-end`);
       svg.appendChild(dot);
     }
-    legend.push({ cls, scope: c.scope, peak: c.peak });
+    return {
+      scope: c.scope,
+      label,
+      cls: c.cls,
+      peak: c.peak,
+      peakText: tp('forfaits.credit_peak', { pic: formatPercent(c.peak, 1), pas: step }),
+      svg,
+    };
   });
-  return { svg, legend };
 }
 
 function chevronSvg(up) {
@@ -539,28 +559,36 @@ function renderDetailPopover(item, nowMs, onClose) {
   }
 
   const curve = item.credit ? weekCurve(item.credit, item.period || {}) : null;
-  // A multi-scope sheet draws one curve per scope, superposed, on one shared scale; the
-  // header keeps the merged peak (the most loaded reading).
-  const scopesDraw = curve && item.creditScopes ? weekCurveScopes(item.creditScopes) : null;
+  // A multi-scope sheet stacks one curve per scope in canonical order, each on its own
+  // vertical scale with its own peak; the global header omits a misleading merged peak.
+  const scopesDraw = curve && item.creditScopes
+    ? weekCurveScopes(item.creditScopes, { step: curve.step, days: curve.days })
+    : null;
   if (curve || item.deltas.length || item.forecasts.length) {
     const trend = h('div', { class: 'pl-pop-trend' });
     const headRight = curve
       ? tp('forfaits.credit_peak', { pic: formatPercent(curve.pic, 1), pas: curve.step })
       : tp('forfaits.recent_deltas');
     const tokensTip = item.tokens7d > 0 ? tp('forfaits.tokens_7d_tip', { total: formatTokensShort(item.tokens7d) }) : null;
-    trend.appendChild(h('div', { class: 'pl-pop-trend-head' },
+    trend.appendChild(h('div', { class: 'pl-pop-trend-head', title: scopesDraw ? tokensTip : null },
       h('strong', { text: curve ? tp('forfaits.activity_days', { n: curve.days }) : tp('forfaits.recent_deltas') }),
-      curve ? h('span', { text: headRight, title: tokensTip }) : null));
+      curve && !scopesDraw ? h('span', { text: headRight, title: tokensTip }) : null));
     if (scopesDraw) {
-      trend.appendChild(h('div', { class: 'pl-pop-curve' },
-        h('span', { class: 'f-curve-frame', 'aria-hidden': 'true' },
-          scopesDraw.svg,
-          h('span', { class: 'fc-rep fc-rep-7j', text: tp('forfaits.days_short', { n: curve.days }) }),
-          h('span', { class: 'fc-rep fc-rep-24h', text: '24h' })),
-        h('span', { class: 'pl-pop-curve-leg', role: 'img', 'aria-label': tp('forfaits.week_scopes_aria', { n: scopesDraw.legend.length }) },
-          ...scopesDraw.legend.map((l) => h('span', { class: 'fc-leg' },
-            h('span', { class: `fc-leg-dot ${l.cls}`, 'aria-hidden': 'true' }),
-            (l.scope ? scopeLabel(l.scope, { short: true }) : tp('forfaits.scope_general_short')))))));
+      trend.appendChild(h('div', {
+        class: 'pl-pop-curves',
+        role: 'group',
+        'aria-label': tp('forfaits.week_scopes_aria', { n: scopesDraw.length }),
+      },
+        ...scopesDraw.map((s) => h('div', { class: 'pl-pop-scope-curve' },
+          h('div', { class: 'pl-pop-scope-curve-head' },
+            h('span', { class: 'fc-leg' },
+              h('span', { class: `fc-leg-dot ${s.cls}`, 'aria-hidden': 'true' }),
+              s.label),
+            h('span', { class: 'pl-pop-scope-curve-peak', text: s.peakText })),
+          h('span', { class: 'f-curve-frame' }, s.svg))),
+        h('div', { class: 'pl-pop-curves-axis', 'aria-hidden': 'true' },
+          h('span', { class: 'pl-pop-axis-7j', text: tp('forfaits.days_short', { n: curve.days }) }),
+          h('span', { class: 'pl-pop-axis-24h', text: '24h' }))));
     } else if (curve) {
       trend.appendChild(h('div', { class: 'pl-pop-curve' },
         h('span', { class: 'f-curve-frame', 'aria-hidden': 'true' },

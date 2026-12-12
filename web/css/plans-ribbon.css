@@ -508,16 +508,53 @@ header.top .plans.pl-host.is-folded {
 .pl-pop .f-curve .fc-day-bord { stroke-opacity: .6; }
 .pl-pop .f-curve .fc-day-24h { stroke: var(--accent-2); stroke-opacity: .75; }
 
-/* One curve per scope, superposed: two colors, each on its own scale. No area — the
-   lines must not hide each other. */
+/* One stacked curve per scope: two colors, each on its own vertical scale. */
+.pl-pop .f-curve.f-curve-scope { height: 24px; }
+.pl-pop .f-curve .fc-area.fc-scope-a { fill: var(--accent-2); opacity: .13; }
+.pl-pop .f-curve .fc-area.fc-scope-b { fill: var(--warn); opacity: .13; }
 .pl-pop .f-curve .fc-line.fc-scope-a { stroke: var(--accent-2); opacity: 1; stroke-width: 1.3; }
 .pl-pop .f-curve .fc-line.fc-scope-b { stroke: var(--warn); opacity: 1; stroke-width: 1.3; }
-.pl-pop .f-curve .fc-point.fc-scope-a { fill: var(--accent-2); }
-.pl-pop .f-curve .fc-point.fc-scope-b { fill: var(--warn); }
-.pl-pop-curve-leg { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 5px;
-  font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pl-pop .f-curve .fc-point.fc-scope-a { fill: var(--accent-2); opacity: 1; }
+.pl-pop .f-curve .fc-point.fc-scope-b { fill: var(--warn); opacity: 1; }
+.pl-pop-curves {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pl-pop-scope-curve {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.pl-pop-scope-curve .f-curve-frame { display: block; width: 100%; }
+.pl-pop-scope-curve-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font: 500 11px var(--mono);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+.pl-pop-scope-curve-peak {
+  color: var(--faint);
+  white-space: nowrap;
+}
+.pl-pop-curves-axis {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: -3px;
+  font: 500 8.5px var(--mono);
+  line-height: 1;
+  letter-spacing: -.02em;
+  user-select: none;
+}
+.pl-pop-axis-7j { color: var(--faint); opacity: .75; }
+.pl-pop-axis-24h { color: var(--accent); opacity: .9; font-weight: 600; }
 .fc-leg { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
-.fc-leg-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.fc-leg-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
 .fc-leg-dot.a { background: var(--accent-2); }
 .fc-leg-dot.b { background: var(--warn); }
 
