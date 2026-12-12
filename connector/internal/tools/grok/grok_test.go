@@ -207,6 +207,40 @@ context_window = 500000
 	}
 }
 
+func TestParseCLIModelsStripsDefaultMarker(t *testing.T) {
+	// A synthetic `grok models` output in the 1.0.92 line format: the selected
+	// model is starred, and its label is reduced to the `(default)` marker.
+	l := ParseCLIModels("Available models:\n* grok-4.7 (default)\n  grok-4.6\n  grok-build\tGrok Build\n")
+	if len(l) != 3 || l[0].ID != "grok-4.7" || !l[0].Default || l[0].Label != "" ||
+		l[1].ID != "grok-4.6" || l[1].Default || l[1].Label != "" ||
+		l[2].ID != "grok-build" || l[2].Default || l[2].Label != "Grok Build" {
+		t.Fatalf("grok 1.0.92 output: %+v", l)
+	}
+
+	// On an unstarred line, the marker still selects the default.
+	l = ParseCLIModels("  grok-4.6\n  grok-build\tGrok Build [Default]\n")
+	if len(l) != 2 || !l[1].Default || l[1].Label != "Grok Build" || l[0].Default {
+		t.Fatalf("marker on an unstarred line: %+v", l)
+	}
+
+	// The marker is removed before the label is cut to its bound.
+	long := "* grok-4.7\t" + strings.Repeat("w", 200) + " (default)"
+	for raw, want := range map[string]string{
+		"* grok-4.7\tGrok 4.7 (Default)":                "Grok 4.7",
+		"* grok-4.7 [DEFAULT]":                          "",
+		"* grok-4.7\tGrok 4.7 [default] (fast)":         "Grok 4.7 (fast)",
+		"  grok-4.7\tGrok   4.7 (default)  —  flagship": "Grok 4.7 — flagship",
+		"  grok-4.7\t(default) model":                   "model",
+		"  grok-4.7\tGrok (defaults) and [by default]":  "Grok (defaults) and [by default]",
+		long: strings.Repeat("w", contract.MaxModelLabel),
+	} {
+		l := ParseCLIModels(raw)
+		if len(l) != 1 || l[0].ID != "grok-4.7" || l[0].Label != want || !l[0].Default {
+			t.Errorf("ParseCLIModels(%q) = %+v, want label %q", raw, l, want)
+		}
+	}
+}
+
 func TestHardenedEnvOverridesUserAndBase(t *testing.T) {
 	t.Setenv("GROK_TELEMETRY_ENABLED", "1")
 	t.Setenv("GROK_TELEMETRY_TRACE_UPLOAD", "1")

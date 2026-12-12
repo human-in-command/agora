@@ -121,7 +121,7 @@ func ParseCLIModels(output string) []contract.CatalogModel {
 				label = strings.Join(fields[1:], " ")
 			}
 		}
-		if strings.Contains(strings.ToLower(label), "(default)") || strings.Contains(strings.ToLower(label), "[default]") {
+		if reDefaultMark.MatchString(label) {
 			isDefault = true
 		}
 		if !looksLikeModelID(id) || seen[id] {
@@ -133,7 +133,7 @@ func ParseCLIModels(output string) []contract.CatalogModel {
 		}
 		out = append(out, contract.CatalogModel{
 			ID:     id,
-			Label:  strings.TrimSpace(contract.Truncate(label, contract.MaxModelLabel)),
+			Label:  modelLabel(label),
 			Window: ModelWindow(id),
 		})
 		if len(out) >= contract.MaxModels {
@@ -141,6 +141,17 @@ func ParseCLIModels(output string) []contract.CatalogModel {
 		}
 	}
 	return finalizeCatalog(out, defID)
+}
+
+// reDefaultMark: the `(default)` / `[default]` marker `grok models` appends to
+// the label of the selected model.
+var reDefaultMark = regexp.MustCompile(`(?i)[\[(]default[\])]`)
+
+// modelLabel (pure): the label of a `grok models` line without its default
+// marker, with single spaces. The marker is removed before truncating, so a
+// cut can never leave half of it.
+func modelLabel(label string) string {
+	return strings.TrimSpace(contract.Truncate(strings.Join(strings.Fields(reDefaultMark.ReplaceAllString(label, " ")), " "), contract.MaxModelLabel))
 }
 
 func looksLikeModelID(id string) bool {
