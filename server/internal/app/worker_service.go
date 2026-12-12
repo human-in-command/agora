@@ -925,11 +925,14 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 	var blocked []blockedSession
 	for _, sess := range sessions {
 		tool := inferSessionTool(sess.Adapter, sess.AgentType)
-		prov := domain.ProviderOfTool(tool)
+		prov := domain.ToolInstallationsProvider(tool, installations, accounts)
+		if prov == "" {
+			prov = domain.ProviderOfTool(tool)
+		}
 		if prov == "" {
 			continue
 		}
-		provKey := domain.ToolProvider(tool)
+		provKey := prov
 		c := blockedSession{sess: sess, tool: tool, provider: prov}
 		if at, ok := suspensions[provKey]; ok {
 			c.cause = domain.UnavailableCauseSuspended
@@ -1064,7 +1067,7 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 				sessCatalog = domain.ModelsOffered(sessCatalog, onMachine, true)
 			}
 			targetInst, target = pickFailoverTarget(
-				arbiter.ForProject(c.project, accounts), sessCatalog, quotaAccounts, quotasByProv, sessInstallations,
+				arbiter.ForProject(c.project, accounts), sessCatalog, quotaAccounts, quotasByProv, sessInstallations, accounts,
 				c.sess.MachineID, c.provider, c.tool, rank, c.cause, failingProviders, now, zdrRequired,
 			)
 			// No successor in a project the owner has not approved.
@@ -1364,6 +1367,7 @@ func pickFailoverTarget(
 	quotaAccounts map[string]domain.QuotaAccount,
 	quotasByProv map[string][]domain.QuotaWindow,
 	installations []domain.Installation,
+	accounts []domain.ToolAccount,
 	machineID int64,
 	excludedProvider, currentTool string,
 	rank int,
@@ -1381,10 +1385,10 @@ func pickFailoverTarget(
 		if isSyntheticInstallation(inst) || isInstallationNotSpawnable(inst, nil) {
 			continue
 		}
-		if _, failing := failingProviders[domain.ToolProvider(inst.Tool)]; failing {
+		if _, failing := failingProviders[domain.InstallationProvider(inst, accounts)]; failing {
 			continue
 		}
-		if zdrRequired && !domain.ToolGuaranteesZDR(inst.Tool) {
+		if zdrRequired && !domain.InstallationGuaranteesZDR(inst, accounts) {
 			continue
 		}
 		instByTool[inst.Tool] = &installations[i]
@@ -1398,7 +1402,7 @@ func pickFailoverTarget(
 		if _, failing := failingProviders[strings.ToLower(strings.TrimSpace(m.Account))]; failing {
 			continue
 		}
-		if zdrRequired && (!domain.ProviderGuaranteesZDR(m.Account) || !domain.ToolGuaranteesZDR(m.Tool)) {
+		if zdrRequired && !domain.ModelGuaranteesZDR(m) {
 			continue
 		}
 		if instByTool[m.Tool] == nil {

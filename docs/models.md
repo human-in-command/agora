@@ -21,7 +21,7 @@ Its name is the tool's: `claude-code.json`, `codex.json`, `cursor-agent.json`, `
 
 | Field | Meaning |
 |---|---|
-| `provider` | The tool's provider, as in `providerOfTool` (`server/internal/domain/orchestration.go`) |
+| `provider` | The account these lines draw on: a known provider, not necessarily the tool's native one — a file names a (tool, provider) pair |
 | `model` | The model as the tool names it, lowercase and without a path |
 | `level` | `basic`, `standard`, `advanced`, `expert` or `max` |
 | `effort` | Optional: the reasoning effort it is started with, `low`, `medium`, `high`, `xhigh` or `max` |

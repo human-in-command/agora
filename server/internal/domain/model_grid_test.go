@@ -45,7 +45,7 @@ func TestShippedModelFiles(t *testing.T) {
 func TestParseModelFileRefusesWhatItDoesNotUnderstand(t *testing.T) {
 	for name, raw := range map[string]string{
 		"unknown field":    `{"provider":"cursor","use":"backup","models":[]}`,
-		"wrong provider":   `{"provider":"google","models":[]}`,
+		"unknown provider": `{"provider":"nowhere","models":[]}`,
 		"unknown level":    `{"provider":"cursor","models":[{"model":"a","level":"huge"}]}`,
 		"unknown effort":   `{"provider":"cursor","models":[{"model":"a","effort":"huge","level":"basic"}]}`,
 		"blank model":      `{"provider":"cursor","models":[{"model":"","level":"basic"}]}`,
@@ -62,6 +62,24 @@ func TestParseModelFileRefusesWhatItDoesNotUnderstand(t *testing.T) {
 	}
 	if _, err := parseModelFile("nobody-knows", []byte(`{"provider":"","models":[]}`)); err == nil {
 		t.Error("unknown tool accepted")
+	}
+}
+
+func TestParseModelFileAcceptsToolAccountPair(t *testing.T) {
+	// A grid file may name a (tool, provider) pair out of the tool's native
+	// provider: the provider is the account the lines draw on.
+	file, err := parseModelFile("claude-code", []byte(`{"provider":"openrouter","models":[{"model":"claude-opus-5-5","level":"advanced"}]}`))
+	if err != nil {
+		t.Fatalf("cross-pair grid refused: %v", err)
+	}
+	if file.Provider != "openrouter" {
+		t.Fatalf("provider = %q, want openrouter", file.Provider)
+	}
+	if _, err := parseModelFile("claude-code", []byte(`{"provider":"nowhere","models":[]}`)); err == nil {
+		t.Fatal("unknown provider accepted")
+	}
+	if _, err := parseModelFile("cursor-agent", []byte(`{"provider":"","models":[]}`)); err == nil {
+		t.Fatal("blank provider accepted")
 	}
 }
 

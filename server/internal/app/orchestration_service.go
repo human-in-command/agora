@@ -714,17 +714,17 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 	// installation catalogs first (and then the tool the grid lists it under) so we
 	// never pair a model with an unrelated tool.
 	if chosenTool == "" && chosenModel != "" && len(availableInstallations) > 0 {
-		matchedInst, resolvedID := matchInstallationByModel(chosenModel, usableInstallations, zdrRequired)
+		matchedInst, resolvedID := matchInstallationByModel(chosenModel, usableInstallations, ownerAccounts, zdrRequired)
 		if matchedInst == nil {
 			// The model is only served by a subscription this project may not run on.
-			if inst, _ := matchInstallationByModel(chosenModel, unsuspendedInstallations, zdrRequired); inst != nil {
+			if inst, _ := matchInstallationByModel(chosenModel, unsuspendedInstallations, ownerAccounts, zdrRequired); inst != nil {
 				if ref := domain.CheckProjectTool(project, inst.Tool, unsuspendedInstallations, ownerAccounts); ref != nil {
 					return refuse(ref)
 				}
 			}
 			// The model is only served by a suspended account: refuse rather than
 			// report it as unknown.
-			if inst, _ := matchInstallationByModel(chosenModel, availableInstallations, zdrRequired); inst != nil {
+			if inst, _ := matchInstallationByModel(chosenModel, availableInstallations, ownerAccounts, zdrRequired); inst != nil {
 				if ref := domain.CheckInstallationNotSuspended(*inst, ownerAccounts); ref != nil {
 					return refuse(ref)
 				}
@@ -935,7 +935,7 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		resolvedRepo, resolvedCWD = resolveLaunchRepository(strings.TrimSpace(in.Repo), installations, targetInstID, choices)
 	}
 	if !project.ClientZDR {
-		if zdrRef := domain.CheckToolZDRAllowed(chosenTool, resolvedRepo, resolvedCWD, installations, choices); zdrRef != nil {
+		if zdrRef := domain.CheckToolZDRAllowed(chosenTool, resolvedRepo, resolvedCWD, installations, ownerAccounts, choices); zdrRef != nil {
 			return refuse(zdrRef)
 		}
 	}
@@ -2908,6 +2908,16 @@ func (s *OrchestrationService) ReportOutOfCredit(ctx context.Context, actor doma
 	prov := strings.ToLower(strings.TrimSpace(in.Provider))
 	if prov == "" && strings.TrimSpace(in.Tool) != "" {
 		prov = domain.ProviderOfTool(in.Tool)
+		// A tool served by another provider's account reports against that
+		// account: the machine's installations of the tool say which, when
+		// they all draw on the same provider.
+		if insts, instErr := s.repo.ListInstallationsByMachine(ctx, actor.MachineID); instErr == nil {
+			if accounts, accErr := s.repo.ListToolAccountsByOwner(ctx, actor.UserID); accErr == nil {
+				if p := domain.ToolInstallationsProvider(in.Tool, insts, accounts); p != "" {
+					prov = p
+				}
+			}
+		}
 	}
 	if prov == "" {
 		return OutOfCreditResult{}, domain.InvalidInput(
@@ -3018,7 +3028,10 @@ func (s *OrchestrationService) GetUIModelSelection(ctx context.Context, actor do
 		presences := s.GetSessionPresences(ctx, ids)
 		for _, os := range openSessions {
 			tool := inferSessionTool(os.Adapter, os.AgentType)
-			prov := domain.ProviderOfTool(tool)
+			prov := domain.ToolInstallationsProvider(tool, installations, accounts)
+			if prov == "" {
+				prov = domain.ProviderOfTool(tool)
+			}
 			if prov == "" {
 				continue
 			}
@@ -3594,7 +3607,7 @@ func findInstallationByIDOrTool(installations []domain.Installation, targetInstI
 // matchInstallationByModel finds the installation in available that offers
 // modelID, checking declared installation catalogs first and falling back to
 // the grid when no declared catalog matched.
-func matchInstallationByModel(modelID string, available []domain.Installation, zdrRequired bool) (*domain.Installation, string) {
+func matchInstallationByModel(modelID string, available []domain.Installation, accounts []domain.ToolAccount, zdrRequired bool) (*domain.Installation, string) {
 	if strings.TrimSpace(modelID) == "" || len(available) == 0 {
 		return nil, ""
 	}
@@ -3605,7 +3618,7 @@ func matchInstallationByModel(modelID string, available []domain.Installation, z
 	}
 	for _, onlyZDR := range passes {
 		for i := range available {
-			if onlyZDR && !domain.ToolGuaranteesZDR(available[i].Tool) {
+			if onlyZDR && !domain.InstallationGuaranteesZDR(available[i], accounts) {
 				continue
 			}
 			declared := buildDeclaredModelMap(available[i].Capabilities)
@@ -3679,7 +3692,7 @@ func resolveArbitrableModelsWithOverrides(installations []domain.Installation, z
 
 	models := make([]domain.AvailableModel, 0, len(catalog))
 	for _, m := range catalog {
-		if zdrRequired && (!domain.ProviderGuaranteesZDR(m.Account) || !domain.ToolGuaranteesZDR(m.Tool)) {
+		if zdrRequired && !domain.ModelGuaranteesZDR(m) {
 			continue
 		}
 		tl := strings.ToLower(m.Tool)
@@ -3695,7 +3708,7 @@ func resolveArbitrableModelsWithOverrides(installations []domain.Installation, z
 	}
 	if len(models) == 0 && len(installedTools) == 0 && len(declaredByTool) == 0 {
 		for _, m := range catalog {
-			if zdrRequired && (!domain.ProviderGuaranteesZDR(m.Account) || !domain.ToolGuaranteesZDR(m.Tool)) {
+			if zdrRequired && !domain.ModelGuaranteesZDR(m) {
 				continue
 			}
 			models = append(models, m)

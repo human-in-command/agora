@@ -151,18 +151,6 @@ var (
 		"openai":     true,
 	}
 
-	// DefaultToolOfProvider maps provider identifiers to their default CLI tool name.
-	DefaultToolOfProvider = map[string]string{
-		"anthropic":  "claude-code",
-		"google":     "gemini",
-		"zai":        "zcode",
-		"cursor":     "cursor-agent",
-		"openrouter": "opencode",
-		"mistral":    "vibe",
-		"xai":        "grok",
-		"openai":     "codex",
-	}
-
 	providerOfTool = map[string]string{
 		"claude-code":  "anthropic",
 		"gemini":       "google",
@@ -1838,7 +1826,7 @@ func (a Arbiter) EvaluateLevelCandidates(
 			cand.Reason = "unknown_filling"
 		case a.Supervised[m.Account]:
 			cand.Reason = "supervised"
-		case zdrRequired && (!ProviderGuaranteesZDR(m.Account) || !ToolGuaranteesZDR(m.Tool)):
+		case zdrRequired && !ModelGuaranteesZDR(m):
 			cand.Reason = "zdr_excluded"
 		case inCatalog != nil && !inCatalog(m.Tool, m.ID):
 			cand.Reason = "out_of_catalog"

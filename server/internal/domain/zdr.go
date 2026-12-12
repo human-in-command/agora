@@ -42,6 +42,45 @@ func ToolGuaranteesZDR(tool string) bool {
 	return ProviderGuaranteesZDR(ProviderOfTool(tool))
 }
 
+// InstallationGuaranteesZDR reports whether the provider an installation draws
+// on guarantees ZDR: its linked account's provider, else its tool's native one.
+// A tool usually served by a ZDR provider but linked to a non-ZDR account does
+// not guarantee ZDR, and the other way round.
+func InstallationGuaranteesZDR(inst Installation, accounts []ToolAccount) bool {
+	return ProviderGuaranteesZDR(InstallationProvider(inst, accounts))
+}
+
+// ToolGuaranteesZDRFor reports whether some installation of tool guarantees ZDR
+// through the account it draws on. With no installation of the tool, the tool's
+// native provider decides.
+func ToolGuaranteesZDRFor(tool string, installations []Installation, accounts []ToolAccount) bool {
+	norm := NormalizeToolAlias(strings.TrimSpace(tool))
+	matched := false
+	for _, inst := range installations {
+		if !strings.EqualFold(NormalizeToolAlias(inst.Tool), norm) {
+			continue
+		}
+		matched = true
+		if InstallationGuaranteesZDR(inst, accounts) {
+			return true
+		}
+	}
+	if matched {
+		return false
+	}
+	return ToolGuaranteesZDR(tool)
+}
+
+// ModelGuaranteesZDR reports whether a candidate model's account guarantees
+// ZDR; a model with no account falls back to its tool's native provider.
+func ModelGuaranteesZDR(m AvailableModel) bool {
+	prov := strings.ToLower(strings.TrimSpace(m.Account))
+	if prov == "" {
+		prov = ProviderOfTool(m.Tool)
+	}
+	return ProviderGuaranteesZDR(prov)
+}
+
 func isWindowsDrivePath(s string) bool {
 	if len(s) < 3 {
 		return false
@@ -400,32 +439,37 @@ func SessionRequiresZDR(cwd, repo string, installations []Installation, choices 
 	return false
 }
 
-// CheckToolZDRAllowed refuses with 422 zdr_required when tool uses a non-ZDR
-// provider on a launch target that requires ZDR.
-func CheckToolZDRAllowed(tool, repo, folder string, installations []Installation, choices []InventoryChoice) *Refusal {
-	if ToolGuaranteesZDR(tool) {
+// CheckToolZDRAllowed refuses with 422 zdr_required when no installation of
+// tool guarantees ZDR (through its linked account) on a launch target that
+// requires ZDR.
+func CheckToolZDRAllowed(tool, repo, folder string, installations []Installation, accounts []ToolAccount, choices []InventoryChoice) *Refusal {
+	if ToolGuaranteesZDRFor(tool, installations, accounts) {
 		return nil
 	}
 	if !LaunchRequiresZDR(repo, folder, installations, choices) {
 		return nil
 	}
-	return buildZDRRefusal(tool, repo, folder, installations, choices)
+	return buildZDRRefusal(tool, repo, folder, installations, accounts, choices)
 }
 
-// CheckSessionToolZDRAllowed refuses with 422 zdr_required when tool uses a
-// non-ZDR provider for a session (handoff / successor) that requires ZDR.
-func CheckSessionToolZDRAllowed(tool, cwd, repo string, installations []Installation, choices []InventoryChoice) *Refusal {
-	if ToolGuaranteesZDR(tool) {
+// CheckSessionToolZDRAllowed refuses with 422 zdr_required when no installation
+// of tool guarantees ZDR (through its linked account) for a session (handoff /
+// successor) that requires ZDR.
+func CheckSessionToolZDRAllowed(tool, cwd, repo string, installations []Installation, accounts []ToolAccount, choices []InventoryChoice) *Refusal {
+	if ToolGuaranteesZDRFor(tool, installations, accounts) {
 		return nil
 	}
 	if !SessionRequiresZDR(cwd, repo, installations, choices) {
 		return nil
 	}
-	return buildZDRRefusal(tool, repo, cwd, installations, choices)
+	return buildZDRRefusal(tool, repo, cwd, installations, accounts, choices)
 }
 
-func buildZDRRefusal(tool, repo, folder string, installations []Installation, choices []InventoryChoice) *Refusal {
-	provider := ProviderOfTool(tool)
+func buildZDRRefusal(tool, repo, folder string, installations []Installation, accounts []ToolAccount, choices []InventoryChoice) *Refusal {
+	provider := ToolInstallationsProvider(tool, installations, accounts)
+	if provider == "" {
+		provider = ProviderOfTool(tool)
+	}
 	if provider == "" {
 		provider = "unknown"
 	}

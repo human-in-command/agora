@@ -71,6 +71,30 @@ func ToolProvider(tool string) string {
 	return strings.ToLower(ProviderOfTool(NormalizeToolAlias(strings.TrimSpace(tool))))
 }
 
+// ToolInstallationsProvider is the provider the installations of a tool draw on
+// when they all draw on the same one (their linked account's provider, else the
+// tool's). "" when no installation matches, or when they draw on several
+// providers and a name alone cannot say which account a report belongs to.
+func ToolInstallationsProvider(tool string, insts []Installation, accounts []ToolAccount) string {
+	norm := NormalizeToolAlias(strings.TrimSpace(tool))
+	provider := ""
+	for _, inst := range insts {
+		if !strings.EqualFold(NormalizeToolAlias(inst.Tool), norm) {
+			continue
+		}
+		prov := InstallationProvider(inst, accounts)
+		if prov == "" {
+			continue
+		}
+		if provider == "" {
+			provider = prov
+		} else if provider != prov {
+			return ""
+		}
+	}
+	return provider
+}
+
 // WithoutSuspendedInstallations drops the installations of a suspended provider, so
 // that automatic selection never sees them.
 func WithoutSuspendedInstallations(insts []Installation, accounts []ToolAccount) []Installation {

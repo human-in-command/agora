@@ -173,6 +173,17 @@ func rankOfLevel(level string) (int, bool) {
 	return 0, false
 }
 
+// knownGridProvider reports whether prov is a provider a tool draws on natively
+// — the providers a grid line's account may name.
+func knownGridProvider(prov string) bool {
+	for _, p := range providerOfTool {
+		if p == prov {
+			return true
+		}
+	}
+	return false
+}
+
 // parseModelFile reads the grid of one tool, and refuses what it does not understand.
 func parseModelFile(tool string, raw []byte) (ModelFile, error) {
 	var file ModelFile
@@ -184,11 +195,17 @@ func parseModelFile(tool string, raw []byte) (ModelFile, error) {
 	if _, err := dec.Token(); err != io.EOF {
 		return ModelFile{}, fmt.Errorf("something follows the file's object")
 	}
-	if prov := ProviderOfTool(tool); prov == "" || NormalizeToolAlias(tool) != tool {
+	// A grid file names a (tool, provider) pair: the provider is the account the
+	// lines draw on, which need not be the tool's native provider — a tool can
+	// be served by another provider's account. Both sides must be known.
+	if ProviderOfTool(tool) == "" || NormalizeToolAlias(tool) != tool {
 		return ModelFile{}, fmt.Errorf("unknown tool %q", tool)
-	} else if file.Provider != prov {
-		return ModelFile{}, fmt.Errorf("provider %q, want %q", file.Provider, prov)
 	}
+	prov := strings.ToLower(strings.TrimSpace(file.Provider))
+	if !knownGridProvider(prov) {
+		return ModelFile{}, fmt.Errorf("unknown provider %q", file.Provider)
+	}
+	file.Provider = prov
 	seen := make(map[string]bool)
 	for i, l := range file.Models {
 		id := normalizeModelID(l.Model)
