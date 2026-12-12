@@ -22,6 +22,8 @@ import { t as tr } from './i18n.js';
 import { listClock } from './wakeups-display.js';
 import { threadHasWorking, threadHasBackgroundJob, threadBackgroundJobState, setKnownThreads } from './activity.js';
 import { backgroundJobLabel, threadBackgroundJobInfo } from './activity-pure.js';
+import { currentSpaces } from './context-filter.js';
+import { spaceBadgeView } from './context-filter-pure.js';
 // -- threads
 // --------------------------------------------------------------------------------
 //
@@ -158,6 +160,18 @@ export function refreshThreads(opts) {
 const threadListGate = createRereadGate({ run: () => loadThreadList() });
 afterAction('liste', (scope) => threadListGate.request(scope));
 addEventListener('agora:context-filter', () => { loadThreadList(); });
+
+function redrawThreadListSpaces() {
+  if (!itemsLast.length) return;
+  const list = $('#thread-list');
+  const box = list && $('.fsecs', list);
+  if (!box) return;
+  const scrolls = list.closest('.thread-side');
+  const top = scrolls ? scrolls.scrollTop : 0;
+  try { drawSections(clear(box), itemsLast); } finally { if (scrolls) scrolls.scrollTop = top; }
+}
+addEventListener('agora:spaces-loaded', redrawThreadListSpaces);
+addEventListener('agora:lang', redrawThreadListSpaces);
 
 /**
  * The sources of the current filter: Open -> state=open; Closed -> closed + archived
@@ -312,6 +326,8 @@ function chipJoin(t) {
 function threadItem(t) {
   const n = tn('fl.msgs', t.messages_count || 0);
   const who = (t.participants || []).map((p) => doSessionName(p)).join(', ');
+  const spaceBadge = spaceBadgeView(t, 'thread-list', currentSpaces());
+  const hasParticipants = (t.participants || []).length > 0;
   const isWorking = threadHasWorking(t.participants, t.id, !!t.has_working_agent);
   const bgInfo = threadBackgroundJobInfo(t);
   const liveBg = threadBackgroundJobState(t.id);
@@ -358,9 +374,16 @@ function threadItem(t) {
     // A "Waiting" thread says what for and since when.
     waitingLine(t, 'tattente'),
     t.goal ? h('div', { class: 'tgoal', text: t.goal }) : null,
+    // 2B: calm space sub-line below the goal on unselected rows (hidden when .sel via CSS).
+    spaceBadge ? h('div', { class: 'tspace-row', title: spaceBadge.tooltip },
+      h('span', { class: 'tspace-dot', 'aria-hidden': 'true' }),
+      h('span', { class: 'tspace-label', text: spaceBadge.label })) : null,
     // No more departure preview here: the preview of a thread is its last real message; a
     // departure (or another event) no longer shows there, it stays in the thread, as a pill.
     h('div', { class: 'tmeta' },
+      spaceBadge ? h('span', { class: 'tspace-meta-wrap', title: spaceBadge.tooltip },
+        h('span', { class: 'tspace-meta', text: spaceBadge.label }),
+        hasParticipants ? h('span', { class: 'tspace-sep', 'aria-hidden': 'true', text: '·' }) : null) : null,
       threadWhoLine(t),
       h('span', { class: 'tcount', text: n }),
       mandateBadge(t.mandate),

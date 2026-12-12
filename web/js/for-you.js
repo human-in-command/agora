@@ -38,6 +38,50 @@ import { requestActions } from './thread-permission.js';
 import { t } from './i18n.js';
 import { stickAfterThreadResponse, pendingQuestionBelow } from './question-bubble-pure.js';
 import { formatDiffValue, formatPreflightField, formatProjectAlertSummary } from './repositories-pure.js';
+import { currentSpaces } from './context-filter.js';
+import { spaceBadgeView } from './context-filter-pure.js';
+
+/** Space badge for scoped "For You" cards (3B): resolved label or dashed "Tous"/"All". */
+function forYouSpaceBadge(item) {
+  const badge = spaceBadgeView(item, 'for-you', currentSpaces());
+  if (!badge) return null;
+  return h('span', {
+    class: 'pt-space-badge' + (badge.isAll ? ' is-all' : ''),
+    title: badge.tooltip,
+    dataset: {
+      spaceKeys: Array.isArray(item.spaces) ? item.spaces.join(',') : '',
+      allSpaces: item.all_spaces === true ? '1' : '',
+    },
+    text: badge.label,
+  });
+}
+
+/** Top-right corner group (3B): space badge right before the card's age/status node. */
+function forYouCorner(item, trailing) {
+  const badge = forYouSpaceBadge(item);
+  if (!badge) return trailing;
+  return h('span', { class: 'pt-corner' }, badge, trailing);
+}
+
+/** Updates rendered space badges when /api/v3/ui/spaces finishes loading or language changes. */
+function refreshForYouSpaceBadges() {
+  if (current !== 'pourtoi' || !ptData) return;
+  const el = $('#view-pourtoi');
+  if (!el) return;
+  if (!ptBusy(true, el)) {
+    renderForYou(true);
+    return;
+  }
+  for (const node of $$('.pt-space-badge', el)) {
+    const keys = node.dataset.spaceKeys ? node.dataset.spaceKeys.split(',').filter(Boolean) : [];
+    const allSpaces = node.dataset.allSpaces === '1';
+    const badge = spaceBadgeView({ spaces: keys, all_spaces: allSpaces }, 'for-you', currentSpaces());
+    if (!badge) continue;
+    node.textContent = badge.label;
+    node.title = badge.tooltip;
+    node.classList.toggle('is-all', badge.isAll);
+  }
+}
 
 // -- "For You": the questions agents ask the user --
 //
@@ -1201,7 +1245,7 @@ function decisionCard(q, zone) {
     h('button', { class: 'pt-cfil', type: 'button', title: threadBut(q.thread_id),
       text: `· ${q.thread_subject || `fil #${q.thread_id}`}`, onclick: () => navigate(`/threads/${q.thread_id}`) }),
     q.late ? h('span', { class: 'tag pt-late', text: tp('pt.late_tag') }) : null,
-    h('span', { class: 'pt-cage', dataset: { rid: String(rid) }, text: shortAge(q) })),
+    forYouCorner(q, h('span', { class: 'pt-cage', dataset: { rid: String(rid) }, text: shortAge(q) }))),
   authorSmall(questionCardAuthor(q)),
   title ? h('h2', { class: 'pt-ctitle' }, refNodes(title)) : null,
   bodyEl, read, opts, h('div', { class: 'pt-free' }, form), stat);
@@ -1495,7 +1539,7 @@ function ptCompactions(list) {
     box.appendChild(h('div', { class: 'card pt-compact', dataset: { aid: String(a.id) } },
       h('div', { class: 'pt-compact-head' },
         h('span', { class: 'pt-compact-name', text: measuredSessionName(a), title: sessionAddress(a) }),
-        a.metrics && a.metrics.context_used != null ? gauge(a.metrics) : null),
+        forYouCorner(a, a.metrics && a.metrics.context_used != null ? gauge(a.metrics) : null)),
       h('p', { class: 'pt-compact-line', text: a.human_line || tp('pt.compact_hint') }),
       h('div', { class: 'pt-qmeta', text: tp('pt.requested_by', { qui: humanAgent(a.requester), ago: ago(a.requested_on) })
         + (a.why ? ` · ${a.why}` : '') }),
@@ -1541,7 +1585,7 @@ function ptRequestPermission(p) {
       h('span', { class: 'pt-permission-who' },
         h('span', { class: 'pt-compact-name', text: doSessionName(p), title: sessionAddress(p) }),
         p.tool ? h('span', { class: 'pt-permission-tool', text: p.tool }) : null),
-      h('span', { class: 'pt-permission-age', text: ageText })),
+      forYouCorner(p, h('span', { class: 'pt-permission-age', text: ageText }))),
     desc ? h('p', { class: 'pt-permission-desc', text: desc }) : null,
     p.command ? h('pre', { class: 'pt-permission-cmd pt-permission-preview', text: p.command }) : null,
     g.details,
@@ -1575,7 +1619,8 @@ function ptPermissions(list) {
     const request = p.description || p.tool;
     box.appendChild(h('div', { class: 'card pt-compact pt-permission', dataset: { aid: String(p.id) } },
       h('div', { class: 'pt-compact-head' },
-        h('span', { class: 'pt-compact-name', text: doSessionName(p), title: sessionAddress(p) })),
+        h('span', { class: 'pt-compact-name', text: doSessionName(p), title: sessionAddress(p) }),
+        forYouSpaceBadge(p)),
       h('p', { class: 'pt-compact-line', text: p.tool && p.description
         ? tp('perm.waits_tool', { outil: p.tool }) : tp('perm.waits_plain') }),
       request ? h('pre', { class: 'pt-permission-cmd', text: request }) : null,
@@ -1759,12 +1804,14 @@ function ptAssemblages(list) {
       onclick: () => navigate(`/threads/${d.thread_id}/doc/t${d.id}`) });
     const remainder = t(d.to_review === 1 ? 'pt.deck_blocks_one' : 'pt.deck_blocks_many', { n: d.to_review });
     box.appendChild(h('div', { class: 'card pt-compact', dataset: { doc: String(d.id) } },
-      h('div', { class: 'pt-qmeta', text: [t('pt.deck_label'), d.author ? t('pt.deck_by', { auteur: d.author }) : null]
-        .filter(Boolean).join(' · ') }),
+      h('div', { class: 'pt-compact-head' },
+        h('span', { class: 'pt-qmeta', text: [t('pt.deck_label'), d.author ? t('pt.deck_by', { auteur: d.author }) : null]
+          .filter(Boolean).join(' · ') }),
+        forYouCorner(d, d.activity_at ? h('span', { class: 'pt-qmeta', text: ago(d.activity_at) }) : null)),
       h('p', { class: 'pt-compact-line' }, h('b', { text: d.title || `Deck #${d.id}` })),
       d.excerpt ? h('p', { class: 'pt-compact-line', text: d.excerpt }) : null,
       h('div', { class: 'pt-qmeta', text: [d.blocks ? `${remainder} / ${d.blocks}` : remainder,
-        d.thread_subject || `#${d.thread_id}`, d.activity_at ? ago(d.activity_at) : null]
+        d.thread_subject || `#${d.thread_id}`]
         .filter(Boolean).join(' · ') }),
       h('div', { class: 'pt-compact-actions' }, open)));
   }
@@ -1828,7 +1875,7 @@ function ptProjectAlerts(list) {
     box.appendChild(h('div', { class: 'card pt-compact', dataset: { projectAlert: String(a.id) } },
       h('div', { class: 'pt-compact-head' },
         h('span', { class: 'pt-compact-name', text: a.display_name || `#${a.repository_id}` }),
-        h('span', { class: 'pt-qmeta', text: a.created_at ? ago(a.created_at) : '' }),
+        forYouCorner(a, h('span', { class: 'pt-qmeta', text: a.created_at ? ago(a.created_at) : '' })),
       ),
       h('p', { class: 'pt-compact-line', text: formatProjectAlertSummary(a, tp) }),
       (!isDispute && a.reason) ? h('p', { class: 'pt-qmeta', text: a.reason }) : null,
@@ -1856,8 +1903,11 @@ function ptHandoff(list) {
         if (e.status !== 401) clear(stat).appendChild(errorBox(e));
       }
     };
+    const badge = forYouSpaceBadge(r);
     box.appendChild(h('div', { class: 'card pt-compact', dataset: { relais: String(r.id) } },
-      h('p', { class: 'pt-compact-line', text: abandonLine(r) }),
+      badge ? h('div', { class: 'pt-compact-head' },
+        h('span', { class: 'pt-compact-name', text: abandonLine(r) }), badge)
+        : h('p', { class: 'pt-compact-line', text: abandonLine(r) }),
       h('div', { class: 'pt-qmeta', text: tp('pt.requested_by', { qui: humanAgent(r.requester || ''), ago: ago(handoffDate(r)) }) }),
       h('div', { class: 'pt-compact-actions' }, seen,
         h('a', { class: 'link', href: '/sessions', text: tp('pt.see_sessions') })),
@@ -2039,7 +2089,7 @@ function ptUnapprovedRepositories(list) {
     card.append(
       h('div', { class: 'pt-pinv-head' },
         h('span', { class: 'pt-pinv-eyebrow', text: v.eyebrow }),
-        h('span', { class: 'pt-pinv-age', text: v.requestedAt ? ago(v.requestedAt) : '' })),
+        forYouCorner(repo, h('span', { class: 'pt-pinv-age', text: v.requestedAt ? ago(v.requestedAt) : '' }))),
       h('h2', { class: 'pt-pinv-title', text: v.title }),
       metaStrip,
       h('div', { class: 'pt-compact-actions' }, approveBtn, ignoreBtn),
@@ -2129,7 +2179,7 @@ function ptPendingInvites(list) {
     appendAll(card, [
       h('div', { class: 'pt-pinv-head' },
         h('span', { class: 'pt-pinv-eyebrow', text: tp('pt.pending_invite_eyebrow') }),
-        h('span', { class: 'pt-pinv-age', text: inv.created_at ? ago(inv.created_at) : '' })),
+        forYouCorner(inv, h('span', { class: 'pt-pinv-age', text: inv.created_at ? ago(inv.created_at) : '' }))),
       h('h2', { class: 'pt-pinv-title', text: v.title }),
       v.reason ? h('p', { class: 'pt-pinv-reason', text: tp('pt.pending_invite_reason', { reason: v.reason, requester: v.requester }) }) : null,
       ctxStrip,
@@ -2221,7 +2271,7 @@ function ptGatewayProposals(list) {
     card.append(
       h('div', { class: 'pt-pinv-head' },
         h('span', { class: 'pt-pinv-eyebrow', text: v.eyebrow }),
-        h('span', { class: 'pt-pinv-age', text: p.created_at ? ago(p.created_at) : '' })),
+        forYouCorner(p, h('span', { class: 'pt-pinv-age', text: p.created_at ? ago(p.created_at) : '' }))),
       h('h2', { class: 'pt-pinv-title', text: v.title }),
       h('div', { class: 'pt-pinv-ctx' },
         h('span', { class: 'pt-pinv-chip', text: tp('pt.gw_prop_thread', { subject: v.threadSubject }) }),
@@ -2290,7 +2340,8 @@ function ptEntries(list) {
       authorHeader(name || agent, requestAuthor(d), d.ref || ''),
       h('div', { class: 'pt-compact-head' },
         h('span', { class: 'pt-compact-name',
-          text: tp('pt.wants_join', { nom: name, agent, id: d.thread_id, sujet: d.thread_subject || '' }) })),
+          text: tp('pt.wants_join', { nom: name, agent, id: d.thread_id, sujet: d.thread_subject || '' }) }),
+        forYouSpaceBadge(d)),
       authorSmall(requestAuthor(d)),
       h('p', { class: 'pt-compact-line', text: tp('pt.their_reason', { motif: d.reason }) }),
       h('div', { class: 'pt-qmeta', text: tp('time.ago', { span: span(ageMinute(d.requested_on, now()) * 60) }) }),
@@ -2772,7 +2823,7 @@ function ptThread(f, narrow) {
       // The pill of the next active wake-up of the thread.
       forYouPill(f.next_wakeup),
       pin(f.thread_id, f),
-      h('span', { class: 'pt-fage', text: (f.suivi ? tp('pt.followed_prefix') : '') + ago(f.last_activity_at) })),
+      forYouCorner(f, h('span', { class: 'pt-fage', text: (f.suivi ? tp('pt.followed_prefix') : '') + ago(f.last_activity_at) }))),
     // A "Waiting" thread says what for and since when.
     waitingLine(f, 'pt-waiting'),
     f.goal ? h('div', { class: 'pt-goal' }, h('span', { class: 'k', text: tp('pt.goal') }), f.goal)
@@ -2811,3 +2862,5 @@ function ptThread(f, narrow) {
 // The Work / Personal switches changed: the project alerts are read and filtered again.
 // A filter change brings the other context's questions at once: that read stays quiet.
 addEventListener('agora:context-filter', () => { ptFirst = true; ptStale = true; refreshForYou('geste'); });
+addEventListener('agora:spaces-loaded', refreshForYouSpaceBadges);
+addEventListener('agora:lang', refreshForYouSpaceBadges);

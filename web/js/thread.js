@@ -41,19 +41,58 @@ import { withQuote, excerpt, passageOf, resolveReplyTarget, quickReplyState } fr
 import { readPermissionsThread, setPermissionsThread, threadPermissionsZone } from './thread-permission.js';
 import { panelGateway } from './thread-gateway.js';
 import { sketchZone } from './sketch.js';
+import { currentSpaces } from './context-filter.js';
+import { spaceBadgeView, spacesCatalogSig } from './context-filter-pure.js';
+
+/** Quiet space badge in the open thread meta bar (1A): resolved labels or dashed "Tous"/"All". */
+function spaceHeadPill(t) {
+  const badge = spaceBadgeView(t, 'thread-head', currentSpaces());
+  if (!badge) return null;
+  return h('span', {
+    class: 'tag space-tag' + (badge.isAll ? ' is-all' : ''),
+    title: badge.tooltip,
+    text: badge.label,
+  });
+}
+
+function threadTagsSig(t) {
+  const sp = Array.isArray(t.spaces) ? t.spaces.join(',') : '';
+  return `${t.state}|${t.tier}|${t.type}|${t.scope}|${t.team_id}|${t.access}|${t.access_editable}|${t.access_reason}|${sp}|${!!t.all_spaces}|${spacesCatalogSig(currentSpaces())}|${tr('threads.tag_open_access')}`;
+}
 
 /**
  * The tags under the thread title, factored out: the poll rebuilds this line when its
  * fingerprint changes, without touching the rest of the header (the panels live there).
  */
 function threadTagsHead(t, opts) {
-  return h('div', { class: 'head-tags' },
+  const el = h('div', { class: 'head-tags' },
     // No type tag and no freshness tier badge: the relative activity text already says it.
     t.state !== 'open' ? tag(tr('threads.state_' + t.state) || THREAD_STATE[t.state] || t.state) : null,
     opts && opts.skipScope ? null : scopePill(t),
     accessPill(t),
-    h('span', { class: 'mono', text: `#${t.id}` }));
+    h('span', { class: 'mono', text: `#${t.id}` }),
+    spaceHeadPill(t));
+  el.dataset.sig = threadTagsSig(t);
+  return el;
 }
+
+function syncOpenThreadTags() {
+  const f = trackingThread;
+  if (!f || !f.thread) return;
+  const t = f.thread;
+  const sigTags = threadTagsSig(t);
+  const tags = $('.head-tags', f.col);
+  if (tags && tags.dataset.sig !== sigTags) {
+    tags.replaceWith(threadTagsHead(t, { skipScope: true }));
+  }
+  const tagsRail = $('.rail-ident .head-tags', f.rail);
+  if (tagsRail && tagsRail.dataset.sig !== sigTags) {
+    tagsRail.replaceWith(threadTagsHead(t));
+  }
+}
+
+addEventListener('agora:spaces-loaded', syncOpenThreadTags);
+addEventListener('agora:lang', syncOpenThreadTags);
 
 /** Whether a thread belongs to a team (by scope or team_id). */
 function isTeamThread(t) {
@@ -539,7 +578,7 @@ export async function loadThread(id, keep) {
   // arrive at the bottom.
   // `col` and `struct`: the poll refreshes the zones of the sheet and knows when its whole
   // structure has changed.
-  trackingThread = { id, col, box: msgs, flux: stream, neuf: fresh, rail, acces: access, gateway, perms, secrets: secretsZone, bulles: bubbles, apres: t.last_message_id || 0, struct: threadStruct(t) };
+  trackingThread = { id, thread: t, col, box: msgs, flux: stream, neuf: fresh, rail, acces: access, gateway, perms, secrets: secretsZone, bulles: bubbles, apres: t.last_message_id || 0, struct: threadStruct(t) };
   markSeen(id, t.last_message_id);
   const card = $(`.thread-item[data-id="${id}"] .nouveau`);
   if (card) card.remove();
@@ -1183,22 +1222,10 @@ function refreshThread(f, t, afterOneAction) {
     butField.value = t.goal || '';
     butField.defaultValue = t.goal || '';
   }
-  // State tags (tier, type, state) and essence line: text, replaced only when it changes.
-  const sigTags = `${t.state}|${t.tier}|${t.type}|${t.scope}|${t.team_id}|${t.access}|${t.access_editable}|${t.access_reason}`;
+  f.thread = t;
+  // State tags (tier, type, state, spaces) and essence line: text, replaced only when it changes.
   if (f.acces) f.acces.maj(t);
-  const tags = $('.head-tags', f.col);
-  if (tags && tags.dataset.sig !== sigTags) {
-    const neu = threadTagsHead(t, { skipScope: true });
-    neu.dataset.sig = sigTags;
-    tags.replaceWith(neu);
-  }
-  // The drawer copy, on a phone.
-  const tagsRail = $('.rail-ident .head-tags', f.rail);
-  if (tagsRail && tagsRail.dataset.sig !== sigTags) {
-    const neu = threadTagsHead(t);
-    neu.dataset.sig = sigTags;
-    tagsRail.replaceWith(neu);
-  }
+  syncOpenThreadTags();
   ifText($('.thread-essence', f.col), threadEssence(t));
   ifText($('.rail-ident-act', f.rail), threadEssence(t));
   if (f.rail.__sautQui) ifText($('.th-qui-n', f.rail.__sautQui), whoLabel((t.participants || []).length));

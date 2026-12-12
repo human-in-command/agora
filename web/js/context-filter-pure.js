@@ -59,8 +59,8 @@ export function unfilteredPath(path) {
 }
 
 const LABELS = {
-  en: { all: 'All', group: 'Space filter', tag_group: 'Project spaces' },
-  fr: { all: 'Tous', group: 'Filtre d’espace', tag_group: 'Espaces du projet' },
+  en: { all: 'All', group: 'Space filter', tag_group: 'Project spaces', spaces_tag: 'Spaces' },
+  fr: { all: 'Tous', group: 'Filtre d’espace', tag_group: 'Espaces du projet', spaces_tag: 'Espaces' },
 };
 
 /** The fixed labels in the applied language (or the one given). */
@@ -252,4 +252,37 @@ export function projectSpaceLabel(projectSpaces, allSpaces, spaces, lang) {
   if (!keys.length) return null;
   const byKey = new Map((Array.isArray(spaces) ? spaces : []).filter((s) => s && s.key).map((s) => [s.key, s.label || s.key]));
   return keys.map((k) => byKey.get(k) || k).join(' · ');
+}
+
+/**
+ * Stable fingerprint of the loaded spaces catalog (keys + labels), used to detect
+ * late initial loads or renames without re-fetching lists from the server.
+ */
+export function spacesCatalogSig(spaces) {
+  if (!Array.isArray(spaces) || !spaces.length) return '';
+  return spaces
+    .filter((s) => s && typeof s.key === 'string' && s.key !== '')
+    .map((s) => `${s.key}:${s.label || s.key}`)
+    .join('|');
+}
+
+/**
+ * Display descriptor for an item's space badge on a given UI surface:
+ * - `'thread-head'`: open thread meta bar — shows resolved labels or "Tous"/"All" (`isAll: true`).
+ * - `'thread-list'`: left thread list — shows resolved labels, hides `all_spaces` to avoid noise.
+ * - `'for-you'`: For You scoped cards — shows resolved labels or "Tous"/"All" (`isAll: true`).
+ * Returns `{ label, isAll, tooltip }` or `null` when nothing should be displayed.
+ */
+export function spaceBadgeView(item, surface, spaces, lang) {
+  if (!item || typeof item !== 'object') return null;
+  const allSpaces = item.all_spaces === true;
+  if (allSpaces && surface === 'thread-list') return null;
+  const label = projectSpaceLabel(item.spaces, allSpaces, spaces, lang);
+  if (!label) return null;
+  const labels = contextLabels(lang);
+  return {
+    label,
+    isAll: allSpaces,
+    tooltip: `${labels.spaces_tag} · ${label}`,
+  };
 }
