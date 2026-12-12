@@ -16,7 +16,7 @@ func (s *WorkerService) RunThreadZDRTick(ctx context.Context) (int, error) {
 	}
 	now := s.clock.Now().UTC()
 	var events []pendingThreadEvent
-	acquired, err := s.repo.WithAdvisoryLock(ctx, lockKeyThreadZDR, func(lockCtx context.Context) error {
+	acquired, err := s.withTickLock(ctx, "thread_zdr", lockKeyThreadZDR, func(lockCtx context.Context) error {
 		owners, err := repo.ListClientZDROwners(lockCtx)
 		if err != nil {
 			return err

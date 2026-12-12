@@ -106,7 +106,16 @@ func (d *StuckSessionDetector) Evaluate(ctx context.Context) (int, error) {
 	now := d.clock.Now().UTC()
 	emitted := 0
 
-	nBusy, err := d.evaluateBusyTimeouts(ctx, now)
+	var open []ports.WorkerActiveSession
+	if d.workerRepo != nil && d.ephemeral != nil {
+		var err error
+		open, err = d.workerRepo.ListOpenSessionsForStuckCheck(ctx)
+		if err != nil {
+			return emitted, err
+		}
+	}
+
+	nBusy, err := d.evaluateBusyTimeouts(ctx, open, now)
 	if err != nil {
 		return emitted, err
 	}
@@ -118,17 +127,11 @@ func (d *StuckSessionDetector) Evaluate(ctx context.Context) (int, error) {
 	}
 	emitted += nFail
 
+	d.pruneEndedSessionCooldowns(open)
 	return emitted, nil
 }
 
-func (d *StuckSessionDetector) evaluateBusyTimeouts(ctx context.Context, now time.Time) (int, error) {
-	if d.workerRepo == nil || d.ephemeral == nil {
-		return 0, nil
-	}
-	sessions, err := d.workerRepo.ListOpenSessionsForStuckCheck(ctx)
-	if err != nil {
-		return 0, err
-	}
+func (d *StuckSessionDetector) evaluateBusyTimeouts(ctx context.Context, sessions []ports.WorkerActiveSession, now time.Time) (int, error) {
 	if len(sessions) == 0 {
 		return 0, nil
 	}
@@ -214,6 +217,31 @@ func (d *StuckSessionDetector) evaluateRepeatedFailures(ctx context.Context, now
 		}
 	}
 	return emitted, nil
+}
+
+// pruneEndedSessionCooldowns drops the cooldown entries of sessions that are
+// no longer open: without it, the map keeps one entry for every session the
+// instance has ever alerted about. Repeated failures of a just-ended session
+// stay deduplicated by the persisted alert the repository already checks.
+func (d *StuckSessionDetector) pruneEndedSessionCooldowns(sessions []ports.WorkerActiveSession) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if len(d.cooldowns) == 0 {
+		return
+	}
+	open := make(map[string]bool, len(sessions))
+	for _, s := range sessions {
+		code := strings.TrimSpace(s.Code)
+		if code == "" {
+			code = fmt.Sprintf("session-%d", s.SessionID)
+		}
+		open[code] = true
+	}
+	for k := range d.cooldowns {
+		if !open[k.sessionCode] {
+			delete(d.cooldowns, k)
+		}
+	}
 }
 
 func (d *StuckSessionDetector) recordStuckAlert(

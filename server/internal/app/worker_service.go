@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"runtime/debug"
 	"sort"
 	"strconv"
 	"strings"
@@ -32,6 +33,11 @@ const (
 
 	creditAlertTTL = 90 * 24 * time.Hour
 	creditAlertCap = 4096
+
+	// skippedTickAlertThreshold is the number of consecutive lock skips after
+	// which a worker loop reports an error: one skip is normal mutual exclusion,
+	// a run of them means the sweep is halted.
+	skippedTickAlertThreshold = 3
 )
 
 // WorkerConfig configures cadences, timeouts, and retention thresholds for WorkerService.
@@ -176,6 +182,7 @@ type WorkerService struct {
 
 	mu               sync.Mutex
 	creditAlertsSent map[creditAlertKey]time.Time
+	skippedTicks     map[string]int
 }
 
 // SetStuckDetector attaches a StuckSessionDetector to be evaluated on each fast worker tick.
@@ -211,6 +218,7 @@ func NewWorkerService(
 		logger:           logger,
 		cfg:              cfg.withDefaults(),
 		creditAlertsSent: make(map[creditAlertKey]time.Time),
+		skippedTicks:     make(map[string]int),
 	}
 }
 
@@ -284,6 +292,17 @@ func (s *WorkerService) runPeriodicLoop(
 	}
 
 	runOnce := func() {
+		// A panic in one tick must not kill the server: the loop reports it and
+		// keeps its cadence on the next tick.
+		defer func() {
+			if r := recover(); r != nil {
+				s.logger.Error("worker loop tick panicked",
+					slog.String("loop", name),
+					slog.Any("panic", r),
+					slog.String("stack", string(debug.Stack())),
+				)
+			}
+		}()
 		n, err := fn(ctx)
 		if err != nil {
 			if ctx.Err() != nil {
@@ -318,6 +337,38 @@ func (s *WorkerService) runPeriodicLoop(
 	}
 }
 
+// withTickLock runs fn under the loop's advisory lock. A lock held by a
+// neighbouring instance is normal mutual exclusion and stays silent; a run of
+// consecutive skips means the sweep is halted, and only then does it deserve
+// an error line.
+func (s *WorkerService) withTickLock(ctx context.Context, loop string, lockKey int64, fn func(ctx context.Context) error) (bool, error) {
+	acquired, err := s.repo.WithAdvisoryLock(ctx, lockKey, fn)
+	if acquired || err != nil {
+		s.resetSkippedTicks(loop)
+		return acquired, err
+	}
+	if n := s.recordSkippedTick(loop); n >= skippedTickAlertThreshold {
+		s.logger.Error("worker loop tick skipped repeatedly, advisory lock held by another instance",
+			slog.String("loop", loop),
+			slog.Int("consecutive_skips", n),
+		)
+	}
+	return false, nil
+}
+
+func (s *WorkerService) recordSkippedTick(loop string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.skippedTicks[loop]++
+	return s.skippedTicks[loop]
+}
+
+func (s *WorkerService) resetSkippedTicks(loop string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.skippedTicks, loop)
+}
+
 // --- 1. Wakeups Loop ---
 
 // RunWakeupsTick stops wakeups on closed/archived threads and atomically claims
@@ -329,7 +380,7 @@ func (s *WorkerService) RunWakeupsTick(ctx context.Context) (int, error) {
 	)
 	now := s.clock.Now().UTC()
 
-	acquired, err := s.repo.WithAdvisoryLock(ctx, lockKeyWakeups, func(lockCtx context.Context) error {
+	acquired, err := s.withTickLock(ctx, "wakeups", lockKeyWakeups, func(lockCtx context.Context) error {
 		// Stop any active wakeups left on closed or archived threads.
 		closedRows, err := s.repo.ListWakeupsOnClosedThreads(lockCtx)
 		if err != nil {
@@ -564,7 +615,7 @@ func (s *WorkerService) RunGatewaysTick(ctx context.Context) (int, error) {
 	horizon := now.Add(61 * time.Minute)
 	since := now.Add(-24 * time.Hour)
 
-	acquired, err := s.repo.WithAdvisoryLock(ctx, lockKeyGateways, func(lockCtx context.Context) error {
+	acquired, err := s.withTickLock(ctx, "gateways", lockKeyGateways, func(lockCtx context.Context) error {
 		rows, err := s.repo.ListGatewaysToWatch(lockCtx, horizon, since)
 		if err != nil {
 			return err
@@ -682,7 +733,7 @@ func (s *WorkerService) RunSecretsTick(ctx context.Context) (int, error) {
 	var count int
 	now := s.clock.Now().UTC()
 
-	acquired, err := s.repo.WithAdvisoryLock(ctx, lockKeySecrets, func(lockCtx context.Context) error {
+	acquired, err := s.withTickLock(ctx, "secrets", lockKeySecrets, func(lockCtx context.Context) error {
 		candidates, err := s.repo.ListPendingSecrets(lockCtx)
 		if err != nil {
 			return err
@@ -743,7 +794,7 @@ func (s *WorkerService) RunCreditFailoverTick(ctx context.Context) (int, error) 
 	)
 	now := s.clock.Now().UTC()
 
-	acquired, err := s.repo.WithAdvisoryLock(ctx, lockKeyCreditFailover, func(lockCtx context.Context) error {
+	acquired, err := s.withTickLock(ctx, "credit_failover", lockKeyCreditFailover, func(lockCtx context.Context) error {
 		owners, err := s.repo.ListToolAccountOwners(lockCtx)
 		if err != nil {
 			return err
@@ -1426,7 +1477,7 @@ func (s *WorkerService) RunEndWithoutThreadTick(ctx context.Context) (int, error
 	)
 	now := s.clock.Now().UTC()
 
-	acquired, err := s.repo.WithAdvisoryLock(ctx, lockKeyEndWithoutThread, func(lockCtx context.Context) error {
+	acquired, err := s.withTickLock(ctx, "end_without_thread", lockKeyEndWithoutThread, func(lockCtx context.Context) error {
 		// Clear persisted without_thread_warned_at for sessions that have regained an open thread.
 		if err := s.repo.ClearWithoutThreadWarnedForActiveThreadSessions(lockCtx); err != nil {
 			return err
@@ -1624,7 +1675,7 @@ func (s *WorkerService) RunSilentLaunchTick(ctx context.Context) (int, error) {
 	olderThan := now.Add(-s.cfg.SilentLaunchDelay)
 	newerThan := now.Add(-s.cfg.SilentLaunchWindow)
 
-	acquired, err := s.repo.WithAdvisoryLock(ctx, lockKeySilentLaunch, func(lockCtx context.Context) error {
+	acquired, err := s.withTickLock(ctx, "silent_launch", lockKeySilentLaunch, func(lockCtx context.Context) error {
 		launches, err := s.repo.ListSilentLaunches(lockCtx, olderThan, newerThan)
 		if err != nil {
 			return err
@@ -1689,7 +1740,7 @@ func (s *WorkerService) RunDeckReadingTick(ctx context.Context) (int, error) {
 	now := s.clock.Now().UTC()
 	olderThan := now.Add(-s.cfg.FilingBreadcrumbDelay)
 
-	acquired, err := s.repo.WithAdvisoryLock(ctx, lockKeyDeckReading, func(lockCtx context.Context) error {
+	acquired, err := s.withTickLock(ctx, "deck_reading", lockKeyDeckReading, func(lockCtx context.Context) error {
 		filings, err := s.repo.ListPendingFilings(lockCtx, olderThan)
 		if err != nil {
 			return err
@@ -1789,7 +1840,7 @@ func (s *WorkerService) RunSweeperTick(ctx context.Context) (int, error) {
 	)
 	now := s.clock.Now().UTC()
 
-	acquired, err := s.repo.WithAdvisoryLock(ctx, lockKeySweeper, func(lockCtx context.Context) error {
+	acquired, err := s.withTickLock(ctx, "sweeper", lockKeySweeper, func(lockCtx context.Context) error {
 		// 1. Thread freshness: cold-close stale open threads, archive old closed threads.
 		n, te, err := s.sweepThreadFreshness(lockCtx, now)
 		if err != nil {
@@ -2440,7 +2491,7 @@ func (s *WorkerService) RunStuckSessionsTick(ctx context.Context) (int, error) {
 		return 0, nil
 	}
 	var count int
-	acquired, err := s.repo.WithAdvisoryLock(ctx, lockKeyStuckSessions, func(lockCtx context.Context) error {
+	acquired, err := s.withTickLock(ctx, "stuck_sessions", lockKeyStuckSessions, func(lockCtx context.Context) error {
 		n, evalErr := s.stuck.Evaluate(lockCtx)
 		count = n
 		return evalErr

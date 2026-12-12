@@ -229,6 +229,11 @@ func TestStuckSessionDetectorBusyTimeoutRepeatedFailuresAndCooldown(t *testing.T
 		}
 	}
 
+	// The busy-timeout session is still open: its cooldown entry survives the prune.
+	if len(detector.cooldowns) == 0 {
+		t.Fatalf("cooldowns empty after first evaluation, want the open session entry")
+	}
+
 	// Second evaluation 10 minutes later (within 30m cooldown): must emit 0 alerts.
 	clk.Advance(10 * time.Minute)
 	n2, err := detector.Evaluate(context.Background())
@@ -253,5 +258,67 @@ func TestStuckSessionDetectorBusyTimeoutRepeatedFailuresAndCooldown(t *testing.T
 	}
 	if n3 != 2 {
 		t.Fatalf("Evaluate() #3 emitted = %d, want 2 (cooldown expired)", n3)
+	}
+}
+
+func TestStuckSessionDetectorPrunesEndedSessionCooldowns(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 7, 15, 0, 0, 0, time.UTC)
+	clk := ports.NewFakeClock(now)
+	stalledAt := now.Add(-20 * time.Minute)
+	inTurn := true
+
+	workerRepo := &fakeStuckWorkerRepo{
+		sessions: []ports.WorkerActiveSession{
+			{
+				SessionID:   301,
+				Code:        "end01",
+				AgentName:   "claude",
+				AgentType:   "claude",
+				MachineName: "box-a",
+				Adapter:     "claude",
+				StartedAt:   now.Add(-1 * time.Hour),
+			},
+		},
+	}
+	ephemeral := &fakeStuckEphemeral{
+		presences: map[int64]ports.SessionPresence{
+			301: {
+				SessionID:     301,
+				InTurn:        &inTurn,
+				ActivityState: "working",
+				ActivitySince: &stalledAt,
+				ActivityAt:    &stalledAt,
+				LastSeenAt:    stalledAt,
+			},
+		},
+	}
+	var logBuf bytes.Buffer
+	detector := NewStuckSessionDetector(workerRepo, &fakeStuckIncidentRepo{}, ephemeral, clk, slog.New(slog.NewTextHandler(&logBuf, nil)), nil, StuckSessionConfig{})
+
+	n, err := detector.Evaluate(context.Background())
+	if err != nil {
+		t.Fatalf("Evaluate() error = %v", err)
+	}
+	if n != 1 {
+		t.Fatalf("Evaluate() emitted = %d, want 1", n)
+	}
+	if len(detector.cooldowns) != 1 {
+		t.Fatalf("cooldowns after alert = %d, want 1", len(detector.cooldowns))
+	}
+
+	// The session ends: its cooldown entry must not outlive it.
+	workerRepo.sessions = nil
+	ephemeral.presences = map[int64]ports.SessionPresence{}
+	n2, err := detector.Evaluate(context.Background())
+	if err != nil {
+		t.Fatalf("Evaluate() after end error = %v", err)
+	}
+	if n2 != 0 {
+		t.Fatalf("Evaluate() after end emitted = %d, want 0", n2)
+	}
+	if len(detector.cooldowns) != 0 {
+		t.Fatalf("cooldowns after the session ended = %d, want 0 (purged)", len(detector.cooldowns))
 	}
 }
