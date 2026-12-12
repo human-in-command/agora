@@ -88,18 +88,28 @@ func VerifyPrivacyConfig(tomlText string) []string {
 	return issues
 }
 
+// grokHome resolves the directory of Grok Build's `auth.json`,
+// `models_cache.json` and `config.toml` (`$GROK_HOME`, else `~/.grok`) without
+// writing it; "" when unknown.
+func (a *Agent) grokHome() string {
+	if gh := strings.TrimSpace(os.Getenv("GROK_HOME")); gh != "" {
+		return machine.Expand(gh)
+	}
+	if a.home == "" {
+		return ""
+	}
+	return filepath.Join(a.home, ".grok")
+}
+
 // configPath resolves the path to Grok Build's `config.toml` without writing it.
 func (a *Agent) configPath() string {
 	if v := a.conf.Get("config"); pyjson.Truthy(v) {
 		return machine.Expand(pyjson.Str(v))
 	}
-	if gh := strings.TrimSpace(os.Getenv("GROK_HOME")); gh != "" {
-		return filepath.Join(machine.Expand(gh), "config.toml")
+	if home := a.grokHome(); home != "" {
+		return filepath.Join(home, "config.toml")
 	}
-	if a.home == "" {
-		return ""
-	}
-	return filepath.Join(a.home, ".grok", "config.toml")
+	return ""
 }
 
 // CheckPrivacyConfig reads `config.toml` read-only and returns a refusal if

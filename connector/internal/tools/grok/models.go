@@ -5,8 +5,10 @@ package grok
 // Resolution order:
 //  1. Explicit machine configuration (`outils.grok.modeles`), when set.
 //  2. Models reported by `grok models` (cached up to 6 hours; retried after
-//     5 minutes on failure), enriched with any `[model."..."]` blocks from
-//     `~/.grok/config.toml` (or `$GROK_HOME/config.toml`).
+//     5 minutes on failure, and read again as soon as the `grok` binary or one
+//     of the login, model cache or configuration files changes), enriched with
+//     any `[model."..."]` blocks from `~/.grok/config.toml` (or
+//     `$GROK_HOME/config.toml`).
 //  3. Built-in defaults (`grok-build`, `grok-4.7`) when the CLI has not
 //     answered yet (for instance before the user logs in).
 
@@ -14,6 +16,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -118,7 +121,7 @@ func ParseCLIModels(output string) []contract.CatalogModel {
 				label = strings.Join(fields[1:], " ")
 			}
 		}
-		if strings.Contains(strings.ToLower(label), "(default)") || strings.Contains(strings.ToLower(label), "[default]") {
+		if reDefaultMark.MatchString(label) {
 			isDefault = true
 		}
 		if !looksLikeModelID(id) || seen[id] {
@@ -130,7 +133,7 @@ func ParseCLIModels(output string) []contract.CatalogModel {
 		}
 		out = append(out, contract.CatalogModel{
 			ID:     id,
-			Label:  strings.TrimSpace(contract.Truncate(label, contract.MaxModelLabel)),
+			Label:  modelLabel(label),
 			Window: ModelWindow(id),
 		})
 		if len(out) >= contract.MaxModels {
@@ -138,6 +141,17 @@ func ParseCLIModels(output string) []contract.CatalogModel {
 		}
 	}
 	return finalizeCatalog(out, defID)
+}
+
+// reDefaultMark: the `(default)` / `[default]` marker `grok models` appends to
+// the label of the selected model.
+var reDefaultMark = regexp.MustCompile(`(?i)[\[(]default[\])]`)
+
+// modelLabel (pure): the label of a `grok models` line without its default
+// marker, with single spaces. The marker is removed before truncating, so a
+// cut can never leave half of it.
+func modelLabel(label string) string {
+	return strings.TrimSpace(contract.Truncate(strings.Join(strings.Fields(reDefaultMark.ReplaceAllString(label, " ")), " "), contract.MaxModelLabel))
 }
 
 func looksLikeModelID(id string) bool {
@@ -416,6 +430,57 @@ func (a *Agent) configModels() []contract.CatalogModel {
 	return ParseConfigModels(string(b))
 }
 
+// fileStamp: what the catalog cache remembers of a file the catalog depends
+// on: presence, size and modification time. Contents are never read for it
+// (`auth.json` holds credentials).
+type fileStamp struct {
+	present bool
+	size    int64
+	modTime time.Time
+}
+
+func (s fileStamp) same(o fileStamp) bool {
+	return s.present == o.present && s.size == o.size && s.modTime.Equal(o.modTime)
+}
+
+// catalogStamp: the files a catalog read depends on besides the `grok` binary:
+// the login, the model cache the CLI keeps, and the configuration.
+type catalogStamp struct {
+	auth, models, config fileStamp
+}
+
+func (s catalogStamp) same(o catalogStamp) bool {
+	return s.auth.same(o.auth) && s.models.same(o.models) && s.config.same(o.config)
+}
+
+// stampCatalog: the stamp of `auth.json` and `models_cache.json` in `home` and
+// of the `config` file, through the injected `stat`. A missing file, a
+// directory or a failed stat has the zero stamp.
+func stampCatalog(stat func(string) (os.FileInfo, error), home, config string) catalogStamp {
+	one := func(path string) fileStamp {
+		st, err := stat(path)
+		if err != nil || !st.Mode().IsRegular() {
+			return fileStamp{}
+		}
+		return fileStamp{present: true, size: st.Size(), modTime: st.ModTime()}
+	}
+	var s catalogStamp
+	if home != "" {
+		s.auth = one(filepath.Join(home, "auth.json"))
+		s.models = one(filepath.Join(home, "models_cache.json"))
+	}
+	if config != "" {
+		s.config = one(config)
+	}
+	return s
+}
+
+// homeStamp: the stamp of the files the catalog depends on, in the Grok Build
+// home and at the configured `config.toml`.
+func (a *Agent) homeStamp() catalogStamp {
+	return stampCatalog(os.Stat, a.grokHome(), a.configPath())
+}
+
 // CatalogModels: contract.ModelCatalog. Machine configuration first, then CLI
 // models merged with `config.toml` (cached), falling back to built-in defaults.
 func (a *Agent) CatalogModels() []contract.CatalogModel {
@@ -436,9 +501,10 @@ func (a *Agent) CatalogModels() []contract.CatalogModel {
 	if st, err := os.Stat(bin); bin != "" && err == nil {
 		modTime = st.ModTime()
 	}
+	stamp := a.homeStamp()
 	a.mmu.Lock()
 	defer a.mmu.Unlock()
-	changed := bin != a.binaryModels || !modTime.Equal(a.modelsModTime)
+	changed := bin != a.binaryModels || !modTime.Equal(a.modelsModTime) || !stamp.same(a.modelsStamp)
 	freshEnough := len(a.modelsRead) > 0 && !changed && time.Since(a.modelsTriedAt) < modelsFreshness
 	if bin != "" && !freshEnough && (changed || time.Since(a.modelsTriedAt) >= modelsRetry) && a.readModels != nil {
 		var cliList []contract.CatalogModel
@@ -451,6 +517,9 @@ func (a *Agent) CatalogModels() []contract.CatalogModel {
 			a.modelsRead = merged
 		}
 		a.binaryModels, a.modelsModTime, a.modelsTriedAt = bin, modTime, time.Now()
+		// Stamped after the read: `grok models` may itself refresh the login or
+		// its model cache, and a read must not invalidate itself.
+		a.modelsStamp = a.homeStamp()
 	}
 	if len(a.modelsRead) > 0 {
 		return append([]contract.CatalogModel(nil), a.modelsRead...)

@@ -88,6 +88,7 @@ type Agent struct {
 	modelsRead    []contract.CatalogModel
 	binaryModels  string
 	modelsModTime time.Time
+	modelsStamp   catalogStamp
 	modelsTriedAt time.Time
 
 	Journal func(string)
