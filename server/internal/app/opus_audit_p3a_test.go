@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -468,7 +469,7 @@ func TestAutoHandoffExclusionManualReenableAndManualAbandonsPostgres(t *testing.
 	suffix := randomAuditSuffix(t)
 	now := time.Now().UTC().Truncate(time.Second)
 
-	userID, machineID, _, agentAID, sessAID, _, sessBID := seedO4UserAndAgents(t, ctx, pool, suffix)
+	userID, machineID, _, agentAID, sessAID, agentBID, sessBID := seedO4UserAndAgents(t, ctx, pool, suffix)
 	if _, err := pool.Exec(ctx, `
 		UPDATE users SET auto_successor = TRUE, auto_successor_threshold = 200000 WHERE id = $1
 	`, userID); err != nil {
@@ -494,6 +495,22 @@ func TestAutoHandoffExclusionManualReenableAndManualAbandonsPostgres(t *testing.
 	workerRepo := postgres.NewWorkerRepo(pool)
 	orchSvc := NewOrchestrationService(txMgr, orchRepo, machRepo, sessRepo, nil, nil, clk)
 	orchSvc.SetEphemeralStore(postgres.NewEphemeralStore(pool, clk))
+
+	// Session B works in an open thread: the breaker must tell that thread.
+	var sessBThreadID int64
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO threads (subject, owner_user_id, scope, access, created_by, created_session, last_activity_at)
+		VALUES ($1, $2, 'personal', 'free', $3, $4, $5)
+		RETURNING id
+	`, "Auto relay "+suffix, userID, agentBID, sessBID, now).Scan(&sessBThreadID); err != nil {
+		t.Fatalf("insert thread for session B: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO thread_participants (thread_id, agent_id, session_id, role, joined_at, reads_from)
+		VALUES ($1, $2, $3, 'creator', $4, 0)
+	`, sessBThreadID, agentBID, sessBID, now); err != nil {
+		t.Fatalf("insert session B participant: %v", err)
+	}
 
 	// 1. Two abandoned MANUAL handoffs on sessAID must NOT set auto_successor_excluded.
 	due := now.Add(5 * time.Minute)
@@ -558,6 +575,20 @@ func TestAutoHandoffExclusionManualReenableAndManualAbandonsPostgres(t *testing.
 	if !excludedB {
 		t.Fatalf("expected 2 abandoned auto handoffs to set auto_successor_excluded=true")
 	}
+	var suspendedLines int
+	if err := pool.QueryRow(ctx, `
+		SELECT COUNT(*) FROM messages
+		WHERE thread_id = $1
+		  AND kind = 'system'
+		  AND event = 'launch_failed'
+		  AND event_data->>'abandoned_auto' IS NOT NULL
+		  AND caused_by_session = $2
+	`, sessBThreadID, sessBID).Scan(&suspendedLines); err != nil {
+		t.Fatalf("count breaker suspension lines: %v", err)
+	}
+	if suspendedLines != 1 {
+		t.Fatalf("breaker suspension lines = %d, want exactly 1 when the breaker trips", suspendedLines)
+	}
 
 	// 3. Human manually re-enables auto_successor_excluded = FALSE.
 	//    Subsequent PutConnectorSessionMetrics ticks must NOT overwrite it back to TRUE.
@@ -588,5 +619,118 @@ func TestAutoHandoffExclusionManualReenableAndManualAbandonsPostgres(t *testing.
 	}
 	if excludedAfterTick {
 		t.Fatalf("metrics tick overwrote manually re-enabled auto_successor_excluded=false back to true")
+	}
+}
+
+// A launch action that reaches done without declaring a session is a failed
+// relay: the sweep must abandon its handoff at once, and two such automatic
+// failures must suspend the session's automatic handoffs and tell its thread.
+func TestSweepAbandonsDoneLaunchWithoutSessionAndTripsBreakerPostgres(t *testing.T) {
+	pool := startAuditTestPostgres(t)
+	ctx := context.Background()
+	suffix := randomAuditSuffix(t)
+	now := time.Now().UTC().Truncate(time.Second)
+
+	userID, _, _, agentAID, sessAID, _, _ := seedO4UserAndAgents(t, ctx, pool, suffix)
+
+	var threadID int64
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO threads (subject, owner_user_id, scope, access, created_by, created_session, last_activity_at)
+		VALUES ($1, $2, 'personal', 'free', $3, $4, $5)
+		RETURNING id
+	`, "Relay failures "+suffix, userID, agentAID, sessAID, now).Scan(&threadID); err != nil {
+		t.Fatalf("insert thread: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO thread_participants (thread_id, agent_id, session_id, role, joined_at, reads_from)
+		VALUES ($1, $2, $3, 'creator', $4, 0)
+	`, threadID, agentAID, sessAID, now); err != nil {
+		t.Fatalf("insert participant: %v", err)
+	}
+	clk := &p2aFakeClock{now: now}
+	txMgr := postgres.NewTxManager(pool)
+	orchRepo := postgres.NewOrchestrationRepo(pool)
+	workerRepo := postgres.NewWorkerRepo(pool)
+	svc := NewWorkerService(txMgr, workerRepo, nil, nil, clk, nil, DefaultWorkerConfig())
+
+	// Two automatic relays whose launch action ends done without a session,
+	// with a declaration deadline far in the future: only the new rule can
+	// abandon them.
+	for i := 1; i <= 2; i++ {
+		var actionID int64
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO actions (
+				type, target_session_id, requester_kind, requester_handle,
+				depth, state, parameters, result, requested_at
+			)
+			VALUES ('agora/host.session.spawn', $3, 'operator', 'Agora', 1, 'done', '{}'::jsonb, $1::jsonb, $2)
+			RETURNING id
+		`, `{"detail": "workspace ready"}`, clk.Now(), sessAID).Scan(&actionID); err != nil {
+			t.Fatalf("insert launch action #%d: %v", i, err)
+		}
+		due := clk.Now().Add(time.Hour)
+		if _, err := orchRepo.CreateHandoff(ctx, domain.Handoff{
+			SessionID:       sessAID,
+			AgentID:         agentAID,
+			State:           domain.HandoffStateLaunch,
+			RequesterKind:   "operator",
+			RequesterHandle: "Agora",
+			HandoffNote:     "successor brief",
+			ActionID:        &actionID,
+			RequestedAt:     clk.Now(),
+			DueAt:           &due,
+			TriggerKind:     "auto",
+		}); err != nil {
+			t.Fatalf("create auto handoff #%d: %v", i, err)
+		}
+
+		n, _, err := svc.sweepHandoffs(ctx, clk.Now())
+		if err != nil {
+			t.Fatalf("sweep handoffs #%d: %v", i, err)
+		}
+		if n != 1 {
+			t.Fatalf("sweep #%d abandoned %d handoffs, want 1", i, n)
+		}
+	}
+
+	var (
+		state  string
+		reason string
+	)
+	if err := pool.QueryRow(ctx, `
+		SELECT h.state, COALESCE(h.reason, '')
+		FROM handoffs h
+		WHERE h.session_id = $1
+		ORDER BY h.id DESC LIMIT 1
+	`, sessAID).Scan(&state, &reason); err != nil {
+		t.Fatalf("load last handoff: %v", err)
+	}
+	if state != domain.HandoffStateAbandoned {
+		t.Fatalf("last handoff state = %q, want abandoned", state)
+	}
+	if !strings.Contains(reason, "without declaring a session") {
+		t.Fatalf("last handoff reason = %q, want the missing-session failure", reason)
+	}
+
+	excluded, err := orchRepo.IsSessionAutoSuccessorExcluded(ctx, sessAID)
+	if err != nil {
+		t.Fatalf("IsSessionAutoSuccessorExcluded: %v", err)
+	}
+	if !excluded {
+		t.Fatalf("expected 2 abandoned auto handoffs to suspend automatic handoffs")
+	}
+	var suspendedLines int
+	if err := pool.QueryRow(ctx, `
+		SELECT COUNT(*) FROM messages
+		WHERE thread_id = $1
+		  AND kind = 'system'
+		  AND event = 'launch_failed'
+		  AND event_data->>'abandoned_auto' IS NOT NULL
+		  AND caused_by_session = $2
+	`, threadID, sessAID).Scan(&suspendedLines); err != nil {
+		t.Fatalf("count breaker suspension lines: %v", err)
+	}
+	if suspendedLines != 1 {
+		t.Fatalf("breaker suspension lines = %d, want exactly 1 when the breaker trips", suspendedLines)
 	}
 }
