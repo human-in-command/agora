@@ -6,6 +6,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -176,6 +177,92 @@ func TestSandboxPolicyKeepsNetwork(t *testing.T) {
 	}
 	if sandboxPolicy("/work/repo", "bypassPermissions")["type"] != "dangerFullAccess" {
 		t.Fatal("bypass must drop the sandbox")
+	}
+}
+
+// The daemon hands its environment to every session it carries: nothing of a
+// session reaches it (the connector's own identity, a role, a repository, a
+// pause, the identity variable of a tool), the rest of the environment does,
+// and CODEX_HOME is that of the adapter, alone.
+func TestDaemonEnv(t *testing.T) {
+	kept := []string{"PATH=/usr/bin:/bin", "HOME=/home/u", "HTTPS_PROXY=http://proxy.example:3128", "LANG=C.UTF-8"}
+	for name, inherited := range map[string][]string{
+		"session variables, another CODEX_HOME": {
+			"AGORA_SESSION_ID=7", "AGORA_SESSION_CODE=ralab", "AGORA_ROLE=relecteur", "AGORA_REPO=perso/agora",
+			"AGORA_OFF=1", ThreadVariable + "=" + trialThread, "CLAUDECODE=1", "CLAUDE_CODE_SESSION_ID=cle-61",
+			"CLAUDE_ENV_FILE=/tmp/claude-env", "ZCODE_SESSION_ID=sess_abc", "ZCODE_PROJECT_DIR=/work/x",
+			"CODEX_HOME=/home/u/.codex-elsewhere",
+		},
+		"nothing to discard": nil,
+	} {
+		want := append(slices.Clone(kept), "CODEX_HOME=/home/u/.codex")
+		if got := daemonEnv(append(slices.Clone(kept), inherited...), "/home/u/.codex"); !slices.Equal(got, want) {
+			t.Errorf("%s: environment of the daemon:\n got  %v\n want %v", name, got, want)
+		}
+	}
+}
+
+// The daemon refuses a spawn because it does not accept the login it runs
+// with: the refusal says what the machine owner has to do, without repeating
+// the daemon's text. Any other refusal keeps that text, and a daemon that
+// cannot be reached is a failure.
+func TestLaunchErrorOnRefusedLogin(t *testing.T) {
+	for name, answer := range map[string]string{
+		"status and word":      "401 Unauthorized",
+		"status with a reason": "request failed with status code 401: token expired",
+		"word alone":           "Unauthorized",
+		"lower case":           "unauthorized: no credentials",
+	} {
+		var r *contract.Refusal
+		err := launchError(TurnStartMethod, &RPCError{Message: answer + " (detail-of-the-account)"})
+		if !errors.As(err, &r) {
+			t.Fatalf("%s: want a refusal, got %v", name, err)
+		}
+		if want := "Codex refused " + TurnStartMethod + ": 401 Unauthorized. "; !strings.HasPrefix(r.Reason, want) {
+			t.Errorf("%s: %q", name, r.Reason)
+		}
+		for _, action := range []string{"`codex login`", "`codex app-server daemon restart`"} {
+			if !strings.Contains(r.Reason, action) {
+				t.Errorf("%s: %q does not say %s", name, r.Reason, action)
+			}
+		}
+		if strings.Contains(r.Reason, "detail-of-the-account") {
+			t.Errorf("%s: the refusal repeats the daemon's text: %q", name, r.Reason)
+		}
+	}
+	for name, answer := range map[string]string{
+		"another status":   "400 Bad Request: unknown model",
+		"digits in an id":  "thread 0199c1d2-7c30-7a41-9f0e-2f4a6b8c0401 not found",
+		"method not found": "unknown variant `agora/sonde-des-methodes`",
+	} {
+		var r *contract.Refusal
+		err := launchError(ThreadStartMethod, &RPCError{Message: answer})
+		if want := "Codex refused " + ThreadStartMethod + ": " + answer; !errors.As(err, &r) || r.Reason != want {
+			t.Errorf("%s: got %v, want a refusal %q", name, err, want)
+		}
+	}
+	var f *contract.Failure
+	if err := launchError(ThreadStartMethod, ErrDaemonMissing); !errors.As(err, &f) {
+		t.Errorf("daemon unreachable: want a failure, got %v", err)
+	}
+}
+
+// The text of a refused login goes to the machine log, and only there; the
+// text of any other refusal goes to Agora, and is not logged.
+func TestSpawnRefusedKeepsLoginTextInMachineLog(t *testing.T) {
+	c := trialCodex(t, nil)
+	var lines []string
+	c.journal = func(l string) { lines = append(lines, l) }
+
+	var r *contract.Refusal
+	err := c.spawnRefused(TurnStartMethod, &RPCError{Message: "401 Unauthorized: detail-of-the-account"})
+	if !errors.As(err, &r) || strings.Contains(r.Reason, "detail-of-the-account") || len(lines) != 1 ||
+		!strings.Contains(lines[0], "detail-of-the-account") || !strings.Contains(lines[0], TurnStartMethod) {
+		t.Fatalf("refused login — refusal: %v\nmachine log: %q", err, lines)
+	}
+	err = c.spawnRefused(ThreadStartMethod, &RPCError{Message: "400 Bad Request: detail-of-the-request"})
+	if !errors.As(err, &r) || !strings.Contains(r.Reason, "detail-of-the-request") || len(lines) != 1 {
+		t.Fatalf("other refusal — refusal: %v\nmachine log: %q", err, lines)
 	}
 }
 

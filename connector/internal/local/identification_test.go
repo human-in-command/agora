@@ -120,6 +120,34 @@ func TestPickVariables(t *testing.T) {
 	}
 }
 
+// The Codex daemon carries every session and sets CODEX_THREAD_ID in the
+// environment of the commands of each, while the AGORA_SESSION_* it was
+// started with reach all of them: the thread is tried first, so a shell speaks
+// for its own session. -s <code> still designates a session explicitly, and a
+// thread nobody declared is refused.
+func TestPickCodexThreadPrevailsOverInheritedSession(t *testing.T) {
+	const one, two = "0199c1d2-7c30-7a41-9f0e-2f4a6b8c0d11", "0199c1d2-8d41-7b52-8a1f-3a5b6c7d0e22"
+	first, _ := pyjson.Load([]byte(`{"session_id": 31, "code": "nalvo", "agent_type": "codex", "session_key": "` + one + `", "pid": null}`))
+	second, _ := pyjson.Load([]byte(`{"session_id": 32, "code": "pruve", "agent_type": "codex", "session_key": "` + two + `", "pid": null}`))
+	s := append(testSessions(), pyjson.Obj(first), pyjson.Obj(second))
+	// the registry order of outils.All: Claude Code, ZCode, then Codex
+	registry := append(append([]contract.Tool{}, testTools...), hintTool{"codex", []string{"CODEX_THREAD_ID"}, true})
+
+	i, err := Pick([]int{4242, 4241}, nil, s, registry, map[string]string{"CODEX_THREAD_ID": one, "AGORA_SESSION_ID": "32"}, "")
+	if err != nil || i.SessionID != 31 || i.Source != "variable" || i.Detail != "CODEX_THREAD_ID" {
+		t.Fatalf("the thread must prevail over the inherited session: %+v %v", i, err)
+	}
+	i, err = Pick([]int{4242, 4241}, nil, s, registry, map[string]string{"CODEX_THREAD_ID": one}, "pruve")
+	if err != nil || i.SessionID != 32 || i.Source != "code" {
+		t.Fatalf("-s must prevail over the thread: %+v %v", i, err)
+	}
+	_, err = Pick([]int{4242, 4241}, nil, s, registry, map[string]string{"CODEX_THREAD_ID": "0199c1d2-0000-7000-8000-00000000ffff"}, "")
+	var rl *LocalRefusal
+	if !errors.As(err, &rl) || rl.Code != "unknown_session" {
+		t.Fatalf("an undeclared thread: unknown_session expected, got %v", err)
+	}
+}
+
 type parentsMachine struct {
 	contract.Machine
 	parents map[int]int

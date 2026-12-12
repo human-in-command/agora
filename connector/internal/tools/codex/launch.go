@@ -12,9 +12,10 @@ package codex
 // spawn can travel as an environment variable. The role, the repository and the
 // spawn action are written to a small file next to the thread's mailbox before
 // the first turn starts; the SessionStart hook reads it to declare the session
-// (launch.json). Nothing here logs in, changes `config.toml`, or passes a
-// configuration override: telemetry, updates and memories stay as the machine
-// owner set them.
+// (launch.json). For the same reason, a daemon the connector starts receives an
+// environment without what belongs to a session (daemonEnv). Nothing here logs
+// in, changes `config.toml`, or passes a configuration override: telemetry,
+// updates and memories stay as the machine owner set them.
 
 import (
 	"encoding/json"
@@ -46,6 +47,13 @@ const (
 )
 
 var effortRe = regexp.MustCompile(`^[a-z]{2,10}$`)
+
+// authRefusedRe: the daemon's answer when the login it runs with is not
+// accepted — the status (401), alone or with its reason, or the word.
+var authRefusedRe = regexp.MustCompile(`(?i)\b401\b|\bunauthorized\b`)
+
+// authRefused: the daemon's answer says it does not accept the login it runs with.
+func authRefused(rpc *RPCError) bool { return authRefusedRe.MatchString(rpc.Message) }
 
 // launchRecord: what the SessionStart hook needs to declare a spawned session.
 type launchRecord struct {
@@ -138,6 +146,22 @@ func (c *Codex) readyDaemon() (*Daemon, error) {
 	}
 }
 
+// discardedEnv: what must not reach the daemon from the connector's
+// environment. The daemon hands its environment to the hooks and commands of
+// every session it carries: an Agora identity, a role, a repository, a pause,
+// or the identity variable of a tool would then be in all of them. The rest
+// goes as it is (the proxy, the locale, the variables that lead the `agora`
+// command of the sessions to this connector).
+var discardedEnv = []string{"CLAUDECODE", "CLAUDE_CODE_", "CLAUDE_ENV_FILE", "AGORA_SESSION_", "AGORA_OFF",
+	"AGORA_REPO", "AGORA_ROLE", "ZCODE_SESSION_ID", "ZCODE_PROJECT_DIR", ThreadVariable}
+
+// daemonEnv: the environment `codex app-server daemon start` runs with — the
+// connector's without what belongs to a session, and CODEX_HOME forced to
+// `home`: one value, whatever the connector inherited.
+func daemonEnv(base []string, home string) []string {
+	return machine.LaunchEnv(base, discardedEnv, nil, "", [2]string{"CODEX_HOME", home})
+}
+
 // ensureDaemon: starts the daemon through the CLI.
 func (c *Codex) ensureDaemon() error {
 	if c.startDaemon != nil {
@@ -149,7 +173,7 @@ func (c *Codex) ensureDaemon() error {
 	}
 	cmd, end := machine.CommandWithTimeout(30*time.Second, bin, "app-server", "daemon", "start")
 	defer end()
-	cmd.Env = append(os.Environ(), "CODEX_HOME="+c.home)
+	cmd.Env = daemonEnv(os.Environ(), c.home)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("`codex app-server daemon start`: %v (%s)", err, contract.Truncate(strings.TrimSpace(string(out)), 200))
 	}
@@ -188,7 +212,7 @@ func (c *Codex) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	}
 	raw, err := d.Do(ThreadStartMethod, start, launchTimeout)
 	if err != nil {
-		return nil, launchError(ThreadStartMethod, err)
+		return nil, c.spawnRefused(ThreadStartMethod, err)
 	}
 	var started struct {
 		Thread struct {
@@ -216,7 +240,7 @@ func (c *Codex) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	c.firstTurns.Store(thread, true)
 	if _, err := d.Do(TurnStartMethod, turn, launchTimeout); err != nil {
 		c.archiveQuietly(d, thread)
-		return nil, launchError(TurnStartMethod, err)
+		return nil, c.spawnRefused(TurnStartMethod, err)
 	}
 	c.say(fmt.Sprintf("spawn: thread %s… started in %s", contract.Prefix(thread, 8), folder))
 	return &contract.LaunchedSession{Job: thread, Name: l.Name, Via: "codex app-server (thread/start + turn/start)", SessionKey: thread}, nil
@@ -235,13 +259,33 @@ func sandboxPolicy(folder, permission string) map[string]any {
 }
 
 // launchError: an RPC refusal is the daemon saying no (a refusal, with its
-// reason); anything else is a failure to reach it.
+// reason); anything else is a failure to reach it. A refused login is the
+// exception: the refusal names what the machine owner has to do, and never
+// repeats the daemon's text (spawnRefused keeps it in the machine log). The
+// connector restarts nothing itself: the daemon carries the other sessions.
 func launchError(method string, err error) error {
 	var rpc *RPCError
 	if errors.As(err, &rpc) {
+		if authRefused(rpc) {
+			return contract.NewRefusal("Codex refused %s: 401 Unauthorized. A daemon started before `codex login` "+
+				"keeps this answer until it is restarted. For the machine owner: `codex login`, then "+
+				"`codex app-server daemon restart` — the restart interrupts the Codex sessions the daemon "+
+				"carries, so the connector does not do it on its own", method)
+		}
 		return contract.NewRefusal("Codex refused %s: %s", method, rpc.Message)
 	}
 	return contract.NewFailure("%s: %v", method, err)
+}
+
+// spawnRefused: the error of a spawn request the daemon refused, as
+// launchError gives it to Agora. The text of a refused login goes to the
+// machine log alone: an authentication failure may quote account details.
+func (c *Codex) spawnRefused(method string, err error) error {
+	var rpc *RPCError
+	if errors.As(err, &rpc) && authRefused(rpc) {
+		c.say("spawn refused, login not accepted (" + method + "): " + contract.Truncate(rpc.Message, 300))
+	}
+	return launchError(method, err)
 }
 
 func (c *Codex) archiveQuietly(d *Daemon, thread string) {

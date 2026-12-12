@@ -348,7 +348,9 @@ type ChecksProcess interface {
 // IdentificationHints: optional, the environment variables by which a
 // session of the tool can be designated explicitly (besides
 // AGORA_SESSION_ID/CODE and process ancestry): Claude Code →
-// CLAUDE_CODE_SESSION_ID, ZCode → ZCODE_SESSION_ID.
+// CLAUDE_CODE_SESSION_ID, ZCode → ZCODE_SESSION_ID, Codex → CODEX_THREAD_ID.
+// Each one must also be in the hints of the grammar (connector/grammaire.json):
+// the `agora` command forwards only those (tools' tests check it).
 type IdentificationHints interface {
 	IdentificationVariables() []string
 }
