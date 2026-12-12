@@ -263,11 +263,13 @@ func (rt *Router) handleReadyz(w http.ResponseWriter, r *http.Request) {
 }
 
 const (
-	healthWriteProbeTTL      = 60 * time.Second
-	setupIPRateLimitMax      = 20
-	setupIPRateLimitWindow   = time.Minute
-	enrollTokenIPRateLimit   = 60
-	enrollTokenIPRateWindow  = time.Minute
+	healthWriteProbeTTL       = 60 * time.Second
+	setupIPRateLimitMax       = 20
+	setupIPRateLimitWindow    = time.Minute
+	enrollRequestIPRateLimit  = 60
+	enrollRequestIPRateWindow = time.Minute
+	enrollTokenIPRateLimit    = 60
+	enrollTokenIPRateWindow   = time.Minute
 )
 
 func (rt *Router) probeDBWrite(ctx context.Context, now time.Time, force bool) (ok bool, checkedAt time.Time, errMsg string) {
@@ -816,6 +818,18 @@ func (rt *Router) handleUILogin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (rt *Router) handleEnroll(w http.ResponseWriter, r *http.Request) {
+	if err := rt.checkIPRateLimit(
+		r.Context(),
+		"enroll:request",
+		r,
+		enrollRequestIPRateLimit,
+		enrollRequestIPRateWindow,
+		"Too many enrollment requests from this IP address.",
+		"Wait a minute before retrying.",
+	); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
 	var body struct {
 		Machine string `json:"machine"`
 		Account string `json:"account"`

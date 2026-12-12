@@ -107,6 +107,11 @@ func (r *IncidentRepo) ListIncidents(ctx context.Context, filter domain.Incident
 		args = append(args, code)
 		argIdx++
 	}
+	if filter.OwnerUserID != nil {
+		clauses = append(clauses, fmt.Sprintf("machine IN (SELECT name FROM machines WHERE owner_user_id = $%d)", argIdx))
+		args = append(args, *filter.OwnerUserID)
+		argIdx++
+	}
 
 	limit := domain.NormalizeIncidentLimit(filter.Limit)
 	query := `

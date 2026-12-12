@@ -53,6 +53,7 @@ type IncidentFilter struct {
 	Kind        string
 	Severity    string
 	SessionCode string
+	OwnerUserID *int64
 	Limit       int
 }
 
