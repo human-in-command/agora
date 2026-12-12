@@ -33,8 +33,8 @@ import { toolIcon } from './tool-icons.js';
 import { machineSphere } from './machine-sphere.js';
 import { doOpenMenu } from './session-actions.js';
 import { localizeServerText, tn, tp } from './i18n-pure.js';
-import { contextLabels, contextMode, contextTagLabel } from './context-filter-pure.js';
-import { currentContextFilter } from './context-filter.js';
+import { contextLabels, contextMode, projectSpaceLabel } from './context-filter-pure.js';
+import { currentContextFilter, currentSpaces } from './context-filter.js';
 import { machineLentSummaryLine, readDispositions } from './layouts.js';
 import { deprecatedMark, machinesSheet, mergeCandidates, repoSlot, repoZdrToggle, rootOption, toolsInOrder,
   trustedRoots } from './machines-pure.js';
@@ -264,7 +264,7 @@ function choiceSlot(p, checked, body, label, msg, reload) {
  * shown next to ZDR; null when the repository has no project or the project no tag.
  */
 function contextBadge(project) {
-  const text = contextTagLabel(project && project.spaces);
+  const text = projectSpaceLabel(project && project.spaces, project && project.all_spaces, currentSpaces());
   return text ? h('span', { class: 'dp-ctx', title: contextLabels().tag_group, text }) : null;
 }
 

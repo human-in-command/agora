@@ -1,27 +1,46 @@
 /*
  * Agora v2 — the user's interface, context-filter.js:
- * the header's Work / Personal selector. One pill in the style of "Auto handoff" (`.ra-btn`)
- * shows the current mode (All, Work, Personal); a click opens a small menu of the
- * three exclusive choices (`menuitemradio`). The menu closes on a choice, on Escape or on a
- * click outside, and the focus goes back to the pill.
+ * the header's dynamic Spaces selector. One pill in the style of "Auto handoff" (`.ra-btn`)
+ * shows the active space (All by default); a click opens a menu of exclusive choices
+ * (`menuitemradio`) populated from `GET /api/v3/ui/spaces`. The menu closes on a choice,
+ * on Escape or on a click outside, and focus returns to the pill.
  *
- * The state is read from and written to `localStorage` (`agora.context_filter`, `{work,
- * personal}`); at each change the `agora:context-filter` event tells the screens (projects,
- * threads, documents, For you) to redraw. The selector shows only on those screens. The logic is in context-filter-pure.js. Started by app.js on unlock;
- * nothing at module load.
+ * The active selection is stored in `localStorage` (`agora.context_filter`, v2 `{mode}`);
+ * on each change `agora:context-filter` tells filtered screens to reload. Reloads the
+ * spaces list on startup and whenever `agora:spaces-changed` fires, falling back to `all`
+ * if the stored space was deleted.
  */
 
-import { $, appendAll, clear, h } from './core.js';
-import { contextLabels, contextMode, filterAppliesTo, filterForMode, loadFilter, modeChoices, nextFilterFromStorage, saveFilter } from './context-filter-pure.js';
+import { $, api, appendAll, clear, h } from './core.js';
+import {
+  SPACE_ALL,
+  activeSpaceLabel,
+  contextLabels,
+  contextMode,
+  filterAppliesTo,
+  filterForMode,
+  loadFilter,
+  nextFilterFromStorage,
+  reconcileFilter,
+  saveFilter,
+  spaceChoices,
+  unfilteredPath,
+} from './context-filter-pure.js';
 import { current } from './state.js';
 
 let filter = null;
+let spaces = [];
 let started = false;
 
-/** The current state (read from the storage the first time). */
+/** The current filter state (read from storage the first time). */
 export function currentContextFilter() {
   if (!filter) filter = loadFilter(globalThis.localStorage);
   return filter;
+}
+
+/** The cached list of user spaces fetched from GET /api/v3/ui/spaces. */
+export function currentSpaces() {
+  return spaces;
 }
 
 function closePop(focusBtn) {
@@ -35,8 +54,9 @@ function closePop(focusBtn) {
 }
 
 function choose(mode, focusBtn = true) {
-  if (mode !== contextMode(currentContextFilter())) {
-    filter = filterForMode(mode);
+  const next = filterForMode(mode);
+  if (contextMode(next) !== contextMode(currentContextFilter())) {
+    filter = next;
     saveFilter(globalThis.localStorage, filter);
     dispatchEvent(new CustomEvent('agora:context-filter', { detail: filter }));
   }
@@ -44,7 +64,7 @@ function choose(mode, focusBtn = true) {
   render();
 }
 
-/** Switches the active context mode programmatically (e.g. from the For You guardrail pill). */
+/** Switches the active space mode programmatically. */
 export function setContextMode(mode) {
   choose(mode, false);
 }
@@ -52,7 +72,7 @@ export function setContextMode(mode) {
 function fillPop(pop) {
   const labels = contextLabels();
   pop.setAttribute('aria-label', labels.group);
-  appendAll(clear(pop), modeChoices(currentContextFilter()).map((c) => h('button', {
+  appendAll(clear(pop), spaceChoices(currentContextFilter(), spaces).map((c) => h('button', {
     class: 'cf-opt' + (c.on ? ' on' : ''), type: 'button', role: 'menuitemradio',
     'aria-checked': c.on ? 'true' : 'false', 'data-mode': c.mode, tabindex: c.on ? '0' : '-1',
     onclick: (ev) => { ev.stopPropagation(); choose(c.mode); },
@@ -65,7 +85,7 @@ function openPop() {
   fillPop(pop);
   pop.hidden = false;
   btn.setAttribute('aria-expanded', 'true');
-  const cur = $('.cf-opt.on', pop);
+  const cur = $('.cf-opt.on', pop) || $('.cf-opt', pop);
   if (cur) cur.focus();
 }
 
@@ -75,15 +95,15 @@ function render() {
   if (!wrap || !btn || !pop) return;
   const labels = contextLabels();
   const mode = contextMode(currentContextFilter());
-  // Only on the screens the filter acts on (Network, Sessions… show everything).
+  const label = activeSpaceLabel(currentContextFilter(), spaces);
   wrap.hidden = !filterAppliesTo(current);
   if (wrap.hidden) closePop(false);
   btn.dataset.mode = mode;
-  btn.title = `${labels.group} · ${labels[mode]}`;
+  btn.title = `${labels.group} · ${label}`;
   btn.setAttribute('aria-label', btn.title);
   appendAll(clear(btn), [
-    h('i', { class: 'ra-p' + (mode === 'both' ? '' : ' marche'), 'aria-hidden': 'true' }),
-    h('b', { text: labels[mode] })]);
+    h('i', { class: 'ra-p' + (mode === SPACE_ALL ? '' : ' marche'), 'aria-hidden': 'true' }),
+    h('b', { text: label })]);
   if (!pop.hidden) fillPop(pop);
 }
 
@@ -102,9 +122,10 @@ function arm() {
   document.addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape' && !pop.hidden) closePop(true);
   });
-  // Up / Down (and Home / End) move between the three choices, as in a menu.
+  // Up / Down / Home / End move across the menu choices.
   pop.addEventListener('keydown', (ev) => {
     const opts = [...pop.querySelectorAll('.cf-opt')];
+    if (!opts.length) return;
     const i = opts.indexOf(document.activeElement);
     let j = -1;
     if (ev.key === 'ArrowDown') j = (i + 1) % opts.length;
@@ -119,7 +140,7 @@ function arm() {
 }
 
 function onStorage(ev) {
-  const res = nextFilterFromStorage(currentContextFilter(), globalThis.localStorage, ev ? ev.key : null);
+  const res = nextFilterFromStorage(currentContextFilter(), globalThis.localStorage, ev ? ev.key : null, spaces);
   filter = res.filter;
   if (res.changed) {
     dispatchEvent(new CustomEvent('agora:context-filter', { detail: filter }));
@@ -127,12 +148,29 @@ function onStorage(ev) {
   render();
 }
 
+/** Reloads spaces from GET /api/v3/ui/spaces and reconciles the active filter. */
+export async function refreshSpaces() {
+  try {
+    const res = await api('GET', unfilteredPath('/api/v3/ui/spaces'));
+    spaces = (res && Array.isArray(res.items)) ? res.items : [];
+    const rec = reconcileFilter(currentContextFilter(), spaces);
+    if (rec.changed) {
+      filter = rec.filter;
+      saveFilter(globalThis.localStorage, filter);
+      dispatchEvent(new CustomEvent('agora:context-filter', { detail: filter }));
+    }
+    render();
+  } catch {
+    // Keep existing spaces list if offline or locked.
+  }
+}
+
 /** Shows or hides the selector for the screen just displayed (called by app.js on navigation). */
 export function syncContextFilterView() {
   render();
 }
 
-/** Draws the selector and keeps its labels and cross-tab state in step. */
+/** Draws the selector, loads server spaces, and keeps labels and cross-tab state in step. */
 export function startContextFilter() {
   arm();
   render();
@@ -140,5 +178,7 @@ export function startContextFilter() {
     started = true;
     addEventListener('agora:lang', render);
     addEventListener('storage', onStorage);
+    addEventListener('agora:spaces-changed', () => { refreshSpaces(); });
   }
+  refreshSpaces();
 }
