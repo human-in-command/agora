@@ -469,6 +469,133 @@ func TestZDRLaunchHandoffDepositMetricsAndFailover(t *testing.T) {
 	}
 }
 
+// zdrUnreadableChoicesRepo overrides the inventory choices read with a failure.
+type zdrUnreadableChoicesRepo struct {
+	*lot1aOrchRepo
+}
+
+func (r *zdrUnreadableChoicesRepo) ListInventoryChoicesByMachine(_ context.Context, _ int64) ([]domain.InventoryChoice, error) {
+	return nil, errors.New("inventory choices unreadable")
+}
+
+// A guard read that fails refuses the launch and the relay.
+func TestZDRGuardReadFailureRefuses(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 12, 7, 15, 0, 0, 0, time.UTC)
+	clk := &stubClock{now: now}
+	bus := &recordingEventBus{}
+
+	repoCaps := []byte(`{"repositories":[
+		{"name":"private-app","path":"/home/dev/private-app"},
+		{"name":"public-oss","path":"/home/dev/public-oss"}
+	]}`)
+
+	repo := &zdrUnreadableChoicesRepo{lot1aOrchRepo: &lot1aOrchRepo{
+		installations: []domain.Installation{
+			{ID: 1, MachineID: 10, MachineName: "devbox", Tool: "codex", Capabilities: repoCaps},
+			{ID: 2, MachineID: 10, MachineName: "devbox", Tool: "claude-code", Capabilities: repoCaps},
+		},
+		choices: []domain.InventoryChoice{
+			{MachineID: 10, Kind: "repository", Key: "/home/dev/private-app", State: "confirmed"},
+			{MachineID: 10, Kind: "repository", Key: "/home/dev/public-oss", State: "confirmed"},
+			{MachineID: 10, Kind: "repository_zdr", Key: "/home/dev/public-oss", State: "excluded"},
+		},
+		autoCfg:   domain.UserAutoSuccessorConfig{Enabled: true, Threshold: 100000},
+		autoGuard: domain.AutoHandoffGuard{LaunchedByAgora: true},
+	}}
+	machRepo := &lot1aMachineRepo{
+		machines: map[string]domain.Machine{
+			"devbox": {ID: 10, OwnerUserID: 1, Name: "devbox"},
+		},
+	}
+	sessRepo := &lot1aSessionRepo{
+		sessions: map[int64]domain.SessionDetail{
+			301: {
+				Session: domain.Session{
+					ID: 301, AgentID: 11, Code: "s301x", Adapter: "codex",
+					CWD: "/home/dev/private-app", LastSeenAt: now,
+				},
+				AgentName: "codex-priv", AgentType: "codex",
+				Repo: "private-app", MachineID: 10, MachineName: "devbox", OwnerUserID: 1,
+			},
+			302: {
+				Session: domain.Session{
+					ID: 302, AgentID: 12, Code: "s302x", Adapter: "codex",
+					CWD: "/home/dev/public-oss", LastSeenAt: now,
+				},
+				AgentName: "codex-pub", AgentType: "codex",
+				Repo: "public-oss", MachineID: 10, MachineName: "devbox", OwnerUserID: 1,
+			},
+		},
+	}
+
+	svc := NewOrchestrationService(stubTxManager{}, repo, machRepo, sessRepo, nil, bus, clk)
+	op := domain.Actor{Kind: domain.ActorOperator, UserID: 1, UserLogin: "owner"}
+
+	// LaunchSession refuses with a plain error and creates nothing.
+	_, err := svc.LaunchSession(ctx, op, LaunchSessionInput{
+		Machine: "devbox",
+		Tool:    "codex",
+		Repo:    "public-oss",
+		Role:    "worker",
+	})
+	if err == nil {
+		t.Fatalf("expected a refused launch when inventory choices are unreadable")
+	}
+	var ref *domain.Refusal
+	if errors.As(err, &ref) {
+		t.Fatalf("expected an infrastructure error, got refusal %s: %s", ref.Code, ref.Why)
+	}
+	if len(repo.createdActions) != 0 {
+		t.Fatalf("a refused launch created actions: %+v", repo.createdActions)
+	}
+
+	// RequestHandoff refuses before creating the handoff record.
+	_, err = svc.RequestHandoff(ctx, op, 301, RequestHandoffInput{Tool: "codex", Reason: "context full"})
+	if err == nil {
+		t.Fatalf("expected a refused handoff when inventory choices are unreadable")
+	}
+	if errors.As(err, &ref) {
+		t.Fatalf("expected an infrastructure error, got refusal %s: %s", ref.Code, ref.Why)
+	}
+	if len(repo.handoffs) != 0 {
+		t.Fatalf("a refused handoff created handoff records: %+v", repo.handoffs)
+	}
+
+	// DepositHandoffNote refuses on an existing note-state handoff and leaves it in place.
+	handoffParams, _ := json.Marshal(map[string]any{"tool": "codex"})
+	repo.handoffs = map[int64]domain.Handoff{
+		302: {ID: 7, SessionID: 302, State: domain.HandoffStateNote, Parameters: handoffParams, TriggerKind: "manual"},
+	}
+	_, _, err = svc.DepositHandoffNote(ctx, op, 302, "continue work")
+	if err == nil {
+		t.Fatalf("expected a refused deposit when inventory choices are unreadable")
+	}
+	if errors.As(err, &ref) {
+		t.Fatalf("expected an infrastructure error, got refusal %s: %s", ref.Code, ref.Why)
+	}
+	if repo.handoffs[302].State != domain.HandoffStateNote || repo.handoffs[302].ActionID != nil {
+		t.Fatalf("a refused deposit still launched the handoff: %+v", repo.handoffs[302])
+	}
+
+	// The automatic relay is suppressed while the metric is still taken.
+	machActor := domain.Actor{Kind: domain.ActorMachine, UserID: 1, MachineID: 10, MachineName: "devbox"}
+	highCtx := 150000
+	inTurnFalse := false
+	acks, err := svc.PutConnectorSessionMetrics(ctx, machActor, []ConnectorSessionMetricInput{
+		{SessionID: 301, Tool: "codex", ContextUsed: &highCtx, InTurn: &inTurnFalse, Nature: "fill", MetricState: "ok"},
+	})
+	if err != nil {
+		t.Fatalf("PutConnectorSessionMetrics: %v", err)
+	}
+	if len(acks) != 1 || !acks[0].Taken || acks[0].AutoHandoffTriggered {
+		t.Fatalf("expected metric taken without auto-handoff when choices are unreadable, got %+v", acks)
+	}
+	if _, relayed := repo.handoffs[301]; relayed {
+		t.Fatalf("an automatic handoff was created despite the unreadable guard: %+v", repo.handoffs[301])
+	}
+}
+
 func TestLaunchAuthZGuards(t *testing.T) {
 	ctx := context.Background()
 	now := time.Date(2026, 12, 7, 15, 0, 0, 0, time.UTC)

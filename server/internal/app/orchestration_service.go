@@ -635,7 +635,11 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 	if err != nil {
 		return LaunchSessionResult{}, fmt.Errorf("list installations for machine %d: %w", mach.ID, err)
 	}
-	choices, _ := s.repo.ListInventoryChoicesByMachine(ctx, mach.ID)
+	// A failed guard read refuses.
+	choices, err := s.repo.ListInventoryChoicesByMachine(ctx, mach.ID)
+	if err != nil {
+		return LaunchSessionResult{}, fmt.Errorf("list inventory choices for machine %d: %w", mach.ID, err)
+	}
 	declaredInstallations, availableInstallations, availableTools := filterAvailableInstallations(installations, choices)
 	ownerAccounts, err := s.repo.ListToolAccountsByOwner(ctx, ownerUserID)
 	if err != nil {
