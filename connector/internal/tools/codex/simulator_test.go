@@ -18,6 +18,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"sync"
 	"testing"
 	"time"
 )
@@ -155,15 +156,21 @@ func (h *heldTimers) next(t *testing.T) heldTimer {
 	}
 }
 
-// awaitJoined: waits until the client is joined and complete (the loop, the
-// fake daemon and the initialization each run in their own goroutine).
-func awaitJoined(t *testing.T, d *Daemon) {
+// onJoined: a channel closed the next time the client is joined (its
+// initialization is done); a test waits on it.
+func onJoined(d *Daemon) <-chan struct{} {
+	joined := make(chan struct{})
+	var once sync.Once
+	d.OnJunction(func() { once.Do(func() { close(joined) }) })
+	return joined
+}
+
+// await: the event came, within the safety net.
+func await(t *testing.T, event <-chan struct{}) {
 	t.Helper()
-	for until := time.Now().Add(5 * time.Second); time.Now().Before(until); time.Sleep(2 * time.Millisecond) {
-		if ready, complete, _ := d.State(); ready && complete {
-			return
-		}
+	select {
+	case <-event:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the client was not joined")
 	}
-	ready, complete, reason := d.State()
-	t.Fatalf("daemon not joined: ready=%v complete=%v (%s)", ready, complete, reason)
 }

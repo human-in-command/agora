@@ -249,11 +249,14 @@ func TestWakeCutsTheBackoff(t *testing.T) {
 		t.Fatalf("after a wake: wait asked %s (want %s), long wait given up: %v", again.wait, minWait, long.givenUp())
 	}
 	up.Store(true)
+	joined := onJoined(d)
 	d.Wake()
-	awaitJoined(t, d)
+	await(t, joined)
 }
 
-// Wake never blocks, and calls closer together than one try count for one.
+// Wake never blocks, and calls closer together than one try count for one:
+// three calls before the loop runs cut one wait only; the next one runs its
+// course and the backoff doubles.
 func TestWakeCountsForOne(t *testing.T) {
 	d := NewDaemon(filepath.Join(shortFolder(t), "absent.sock"), nil) // nothing to connect to
 	held := newHeldTimers()
@@ -268,15 +271,11 @@ func TestWakeCountsForOne(t *testing.T) {
 	if first.wait != minWait || second.wait != minWait || !first.givenUp() {
 		t.Fatalf("waits asked: %s then %s, first given up: %v", first.wait, second.wait, first.givenUp())
 	}
-	// The other two tokens were not kept: nothing cuts the second wait.
-	select {
-	case tm := <-held.armed:
-		t.Fatalf("a third wait (%s) asked before the second elapsed", tm.wait)
-	case <-time.After(20 * time.Millisecond):
-	}
+	// Had the other two calls been kept, they would have cut the second wait
+	// too, and the backoff would have started over instead of doubling.
 	second.elapse()
-	if tm := held.next(t); tm.wait != 2*minWait {
-		t.Fatalf("wait asked: %s, want %s", tm.wait, 2*minWait)
+	if third := held.next(t); third.wait != 2*minWait {
+		t.Fatalf("wait asked: %s, want %s", third.wait, 2*minWait)
 	}
 }
 

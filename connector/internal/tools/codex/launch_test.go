@@ -224,10 +224,11 @@ func TestReadyDaemonJoinsAfterColdStart(t *testing.T) {
 	c := trialCodex(t, nil)
 	k := newMovedClock()
 	c.now = k.Now
-	c.pause = func(time.Duration) { time.Sleep(time.Millisecond) }
 	fake := fakeDaemon(t)
 	d, held := heldClient(t, c, fake)
 	held.next(t) // socket missing: the client failed once and is held in its backoff
+	joined := onJoined(d)
+	c.pause = func(time.Duration) { await(t, joined) } // a look lasts until the client is joined
 	c.startDaemon = func() error {
 		k.Skip(time.Hour)
 		socketFile(t, d.socket)
@@ -245,7 +246,6 @@ func TestReadyDaemonJoinsAfterColdStart(t *testing.T) {
 // backoff run, and does not ask to start the daemon.
 func TestReadyDaemonWakesClientHeldInBackoff(t *testing.T) {
 	c := trialCodex(t, nil)
-	c.pause = func(time.Duration) { time.Sleep(time.Millisecond) }
 	c.startDaemon = func() error {
 		t.Error("the daemon's socket is there: `daemon start` must not be asked")
 		return errors.New("no daemon to start in this test")
@@ -261,6 +261,8 @@ func TestReadyDaemonWakesClientHeldInBackoff(t *testing.T) {
 		return fake()
 	})
 	held.next(t) // refused: the client is held in its backoff
+	joined := onJoined(d)
+	c.pause = func(time.Duration) { await(t, joined) } // a look lasts until the client is joined
 	got, err := c.readyDaemon()
 	if err != nil || got != d {
 		t.Fatalf("err=%v", err)
