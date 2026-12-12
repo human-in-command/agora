@@ -29,4 +29,6 @@ jobs:
     name: Issue template check
     uses: human-in-command/.github/.github/workflows/issue-template.yml@6dd005a7d8b41970819a82a0ed2466dd059303c6
     with:
-      issue-number: ${{ github.event.issue.number || inputs.issue-number }}
+      # fromJSON: the reusable workflow's input is typed number, and the
+      # workflow_dispatch fallback reaches it as a string otherwise.
+      issue-number: ${{ fromJSON(github.event.issue.number || inputs.issue-number) }}
