@@ -23,6 +23,8 @@ import { networkWakeupPictogram } from './wakeups-display.js';
 import { dateOrTime, wakeupTip } from './wakeups-display-pure.js';
 import { blockedText, missedTick } from './core-pure.js';
 import { DEFAULT_NETWORK_LAYERS, hasActiveSharing, sharedThreadsList, teamLabel, who } from './share-pure.js';
+import { cockpitHandleSummary, collapseCockpit, createCockpitState, readCockpitTab,
+  selectCockpitTab, toggleCockpit, writeCockpitTab } from './network-cockpit-pure.js';
 import { freeColor, SLOT_COLORS, sceneTint } from './tints-pure.js';
 import { shortAge, cutBound, heatAt, liveHeat, pulsePath, classifyThreads, cutOfPoint, sliceStart,
   sinceWindow, sinceRecent,
@@ -111,6 +113,20 @@ try {
 
 /** Active layer toggles for the Network view (read by network-scene.js). */
 export function getNetworkLayers() { return { ...networkLayers }; }
+
+let cockpitState = createCockpitState(readCockpitTab(typeof localStorage === 'undefined' ? null : localStorage));
+
+function collapseSharingCockpit(focusHandle = false) {
+  if (!cockpitState.open) return;
+  cockpitState = collapseCockpit(cockpitState);
+  if (dataClean && current === 'reseau') renderSharingDock(filteredOverview());
+  if (focusHandle) {
+    const btn = $('#ov-sharing-dock .ov-cockpit-handle');
+    if (btn && !btn.hidden) btn.focus();
+  }
+}
+
+addEventListener('agora:network-one2one', () => collapseSharingCockpit(false));
 
 function setNetworkLayer(key, value) {
   if (!(key in DEFAULT_NETWORK_LAYERS)) return;
@@ -1037,19 +1053,68 @@ function liaisonText(s) {
   return (s.liaisons || []).length ? `\n${tp('net.liaison_prefix', { eq: s.liaisons.map((t) => teamLabel({ team: t })).join(', ') })}` : '';
 }
 
+function layersGlyph() {
+  const svg = document.createElementNS(NS_SVG, 'svg');
+  svg.setAttribute('class', 'ov-cockpit-ic');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.9');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  const poly = document.createElementNS(NS_SVG, 'polygon');
+  poly.setAttribute('points', '12 3 21 8 12 13 3 8 12 3');
+  const l1 = document.createElementNS(NS_SVG, 'polyline');
+  l1.setAttribute('points', '3 12.5 12 17.5 21 12.5');
+  const l2 = document.createElementNS(NS_SVG, 'polyline');
+  l2.setAttribute('points', '3 17 12 22 21 17');
+  svg.append(poly, l1, l2);
+  return svg;
+}
+
 /**
- * Right-hand sharing dock (Layers, Shared threads): rendered ONLY when
+ * Right-hand collapsible sharing cockpit (Layers / Shared threads): rendered ONLY when
  * `hasActiveSharing(ov)` is true so solo users keep an uncluttered Network view.
+ * Collapsed by default into a slim right-edge notch so the 3D scene and the top-right
+ * 1:1 thread dialog stay unobstructed.
  */
 function renderSharingDock(ov) {
   const dock = $('#ov-sharing-dock');
   if (!dock) return;
   if (!hasActiveSharing(ov)) {
     dock.hidden = true;
+    delete dock.dataset.open;
     clear(dock);
     return;
   }
   dock.hidden = false;
+  dock.dataset.open = cockpitState.open ? 'true' : 'false';
+  dock.setAttribute('aria-label', tp('net.cockpit_aria'));
+
+  const sharedThreads = sharedThreadsList(ov);
+  const summary = cockpitHandleSummary(networkLayers, sharedThreads.length);
+
+  const handle = h('button', {
+    class: 'ov-cockpit-handle',
+    type: 'button',
+    hidden: cockpitState.open,
+    'aria-expanded': cockpitState.open ? 'true' : 'false',
+    'aria-controls': 'ov-cockpit-panel',
+    'aria-label': tp('net.cockpit_open_tip'),
+    title: tp('net.cockpit_open_tip'),
+    onclick: () => {
+      cockpitState = toggleCockpit(cockpitState);
+      renderSharingDock(filteredOverview());
+      const closeBtn = $('#ov-sharing-dock .ov-cockpit-collapse');
+      if (closeBtn) closeBtn.focus();
+    },
+  },
+    h('span', { class: 'ov-cockpit-chev', 'aria-hidden': 'true', text: '‹' }),
+    layersGlyph(),
+    summary.sharedCount > 0 ? h('span', { class: 'ov-cockpit-count', text: String(summary.sharedCount) }) : null,
+    summary.filteredLayers > 0 ? h('span', { class: 'ov-cockpit-dot', 'aria-hidden': 'true' }) : null);
+
   const layerRow = (key, label, cls) => {
     const input = h('input', {
       type: 'checkbox',
@@ -1062,15 +1127,12 @@ function renderSharingDock(ov) {
       input,
       h('span', { class: 'ov-switch', 'aria-hidden': 'true' }));
   };
-  const layersCard = h('section', { class: 'ov-share-card ov-layers-card' },
-    h('div', { class: 'ov-share-head', text: tp('net.layers_title') }),
-    h('div', { class: 'ov-layers-list' },
-      layerRow('projects', tp('net.layer_projects')),
-      layerRow('teams', tp('net.layer_teams'), 'is-team'),
-      layerRow('organization', tp('net.layer_org'), 'is-org'),
-      layerRow('sharedOnly', tp('net.layer_shared_only'))));
+  const layersBody = h('div', { class: 'ov-layers-list' },
+    layerRow('projects', tp('net.layer_projects')),
+    layerRow('teams', tp('net.layer_teams'), 'is-team'),
+    layerRow('organization', tp('net.layer_org'), 'is-org'),
+    layerRow('sharedOnly', tp('net.layer_shared_only')));
 
-  const sharedThreads = sharedThreadsList(ov);
   const threadsBody = sharedThreads.length
     ? h('div', { class: 'ov-st-list' }, sharedThreads.map((th) => {
       const isOneToOne = th.visibility === 'participants';
@@ -1088,13 +1150,56 @@ function renderSharingDock(ov) {
           text: isOneToOne ? '1-1' : tp('threads.tag_team') }));
     }))
     : h('div', { class: 'ov-st-empty', text: tp('net.shared_threads_empty') });
-  const sharedCard = h('section', { class: 'ov-share-card ov-shared-threads-card' },
-    h('div', { class: 'ov-share-head' },
-      tp('net.shared_threads_title'),
-      sharedThreads.length ? h('span', { class: 'ov-share-count', text: ` · ${sharedThreads.length}` }) : null),
-    threadsBody);
 
-  appendAll(clear(dock), [layersCard, sharedCard]);
+  const makeTab = (id, label, extras = []) => {
+    const active = cockpitState.tab === id;
+    return h('button', {
+      class: 'ov-cockpit-tab' + (active ? ' on' : ''),
+      type: 'button',
+      role: 'tab',
+      'aria-selected': active ? 'true' : 'false',
+      dataset: { tab: id },
+      onclick: () => {
+        cockpitState = selectCockpitTab(cockpitState, id);
+        writeCockpitTab(typeof localStorage === 'undefined' ? null : localStorage, cockpitState.tab);
+        renderSharingDock(filteredOverview());
+      },
+    }, label, ...extras);
+  };
+
+  const tabs = h('div', { class: 'ov-cockpit-tabs', role: 'tablist', 'aria-label': tp('net.cockpit_aria') },
+    makeTab('layers', tp('net.layers_title'),
+      summary.filteredLayers > 0 ? [h('span', { class: 'ov-cockpit-dot', 'aria-hidden': 'true' })] : []),
+    makeTab('shared', tp('net.cockpit_tab_shared'),
+      summary.sharedCount > 0
+        ? [h('span', { class: 'ov-cockpit-tab-count', text: `· ${summary.sharedCount}` })] : []));
+
+  const collapseBtn = h('button', {
+    class: 'ov-cockpit-collapse',
+    type: 'button',
+    'aria-label': tp('net.cockpit_close_tip'),
+    title: tp('net.cockpit_close_tip'),
+    text: '›',
+    onclick: () => collapseSharingCockpit(true),
+  });
+
+  const panel = h('section', {
+    class: 'ov-share-card ov-cockpit-panel',
+    id: 'ov-cockpit-panel',
+    hidden: !cockpitState.open,
+    onkeydown: (ev) => {
+      if (ev.key === 'Escape') {
+        ev.stopPropagation();
+        collapseSharingCockpit(true);
+      }
+    },
+  },
+    collapseBtn,
+    tabs,
+    h('div', { class: 'ov-cockpit-body', role: 'tabpanel' },
+      cockpitState.tab === 'shared' ? threadsBody : layersBody));
+
+  appendAll(clear(dock), [handle, panel]);
 }
 
 /**

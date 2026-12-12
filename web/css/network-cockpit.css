@@ -1,0 +1,358 @@
+/* ===== Network view: blended cockpit frame, welded top notches, and collapsible right dock =====
+   Desktop (>= 900 px): rounded cockpit frame with edge-welded beveled notches for top controls
+   (top-left view tools, top-center quick filters) and a mid-height collapsible right-edge dock
+   (Layers / Shared threads) that stays folded by default so the 3D scene and top-right 1:1
+   thread dialog remain unobstructed. Mobile (< 900 px) stays inline and untouched.
+   Uses only existing CSS tokens (zero hardcoded colors, zero clip-path). */
+
+/* Shared panel typography & controls (desktop & mobile) */
+.ov-cockpit-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ov-cockpit-tabs {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+.ov-cockpit-tab {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ov-cockpit-tab:hover {
+  color: var(--text);
+  background: var(--veil-nav);
+}
+.ov-cockpit-tab.on {
+  color: var(--text);
+  background: var(--panel-2);
+  border-color: var(--ligne-forte);
+  font-weight: 600;
+}
+.ov-cockpit-tab:focus-visible {
+  outline: 2px solid var(--accent-2);
+  outline-offset: 1px;
+}
+.ov-cockpit-tab-count {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 500;
+}
+.ov-cockpit-tab.on .ov-cockpit-tab-count {
+  color: var(--text);
+}
+.ov-cockpit-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent-2);
+  flex: none;
+}
+.ov-cockpit-body {
+  min-height: 0;
+  overflow-y: auto;
+}
+.ov-cockpit-body::-webkit-scrollbar { width: 6px; }
+.ov-cockpit-body::-webkit-scrollbar-thumb { background: var(--line); border-radius: 4px; }
+
+/* Mobile (< 900 px): keep the dock inline and immediately usable without the desktop rail */
+@media (max-width: 899px) {
+  .ov-cockpit-handle,
+  .ov-cockpit-collapse {
+    display: none;
+  }
+  .ov-cockpit-panel[hidden] {
+    display: flex;
+  }
+}
+
+/* Desktop (>= 900 px): cockpit frame + welded edge notches */
+@media (min-width: 900px) {
+  #view-reseau.on {
+    padding: 4px 10px 10px;
+  }
+  #view-reseau .ov-grid {
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+
+  /* Welded top notches: flush to the top border with beveled side wings (no clip-path). */
+  #view-reseau .ov-grid .graph-tools {
+    top: 0;
+    left: 26px;
+    right: auto;
+    padding: 3px 8px 4px;
+    gap: 2px;
+    border: 0;
+    border-bottom: 1px solid var(--ligne-forte);
+    border-radius: 0;
+    background: var(--panel);
+    background-image: none;
+    box-shadow: 0 8px 22px -14px rgba(var(--shadow-rgb), .55);
+    isolation: isolate;
+  }
+  #view-reseau .ov-grid .graph-tools::before,
+  #view-reseau .ov-grid .graph-tools::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: -1px;
+    width: 18px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--ligne-forte);
+    pointer-events: none;
+    z-index: -1;
+  }
+  #view-reseau .ov-grid .graph-tools::before {
+    left: -12px;
+    border-left: 1px solid var(--ligne-forte);
+    border-bottom-left-radius: 7px;
+    transform: skewX(22deg);
+    transform-origin: top left;
+  }
+  #view-reseau .ov-grid .graph-tools::after {
+    right: -12px;
+    border-right: 1px solid var(--ligne-forte);
+    border-bottom-right-radius: 7px;
+    transform: skewX(-22deg);
+    transform-origin: top right;
+  }
+
+  /* Top-center quick filters notch */
+  #view-reseau .ov-grid .graph-tools.graph-filter {
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 3px 10px 4px;
+  }
+  #view-reseau .ov-grid .graph-tools .gtool {
+    padding: 4px 9px;
+    border-radius: 7px;
+    font-size: 12px;
+  }
+  #view-reseau .ov-grid .graph-tools.graph-filter .gtool {
+    font-size: 12.5px;
+    padding: 4px 10px;
+  }
+  #view-reseau .ov-grid .gtool.gtool-caption {
+    width: 26px;
+    padding: 4px 0;
+  }
+
+  /* Popovers aligned neatly under the welded top notches */
+  #view-reseau .gstyle-pop {
+    top: 42px;
+    left: 20px;
+  }
+  #view-reseau .one2one {
+    top: 42px;
+    right: 16px;
+    z-index: 8;
+  }
+
+  /* Discreet bottom controls tucked closer to the bottom cockpit border */
+  #view-reseau .ov-timeline {
+    bottom: 12px;
+  }
+  #view-reseau .ov-stats {
+    bottom: 12px;
+    right: 14px;
+  }
+  #view-reseau .ov-grid .glegend {
+    left: 14px;
+    bottom: 72px;
+  }
+  #view-reseau .ov-side {
+    top: 46px;
+    right: 12px;
+    bottom: 72px;
+  }
+  #view-reseau .ov-drawer {
+    top: 46px;
+    right: 12px;
+    bottom: 72px;
+  }
+
+  /* Collapsible right-edge cockpit dock, centered vertically at mid-height */
+  #view-reseau .ov-sharing-dock {
+    position: absolute;
+    top: 50%;
+    right: 0;
+    bottom: auto;
+    transform: translateY(-50%);
+    width: auto;
+    max-height: calc(100% - 140px);
+    overflow: visible;
+    padding: 0;
+    gap: 0;
+    z-index: 6;
+  }
+
+  /* Folded vertical notch welded to the right border */
+  .ov-cockpit-handle {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 36px;
+    min-height: 96px;
+    padding: 12px 4px;
+    border: 0;
+    border-left: 1px solid var(--ligne-forte);
+    border-radius: 0;
+    background: var(--panel);
+    color: var(--text);
+    cursor: pointer;
+    isolation: isolate;
+    box-shadow: -8px 0 20px -12px rgba(var(--shadow-rgb), .55);
+  }
+  .ov-cockpit-handle[hidden] {
+    display: none;
+  }
+  .ov-cockpit-handle::before,
+  .ov-cockpit-handle::after {
+    content: '';
+    position: absolute;
+    left: -1px;
+    right: 0;
+    height: 18px;
+    background: var(--panel);
+    border-left: 1px solid var(--ligne-forte);
+    pointer-events: none;
+    z-index: -1;
+  }
+  .ov-cockpit-handle::before {
+    top: -12px;
+    border-top: 1px solid var(--ligne-forte);
+    border-top-left-radius: 7px;
+    transform: skewY(-22deg);
+    transform-origin: top right;
+  }
+  .ov-cockpit-handle::after {
+    bottom: -12px;
+    border-bottom: 1px solid var(--ligne-forte);
+    border-bottom-left-radius: 7px;
+    transform: skewY(22deg);
+    transform-origin: bottom right;
+  }
+  .ov-cockpit-handle:hover,
+  .ov-cockpit-handle:hover::before,
+  .ov-cockpit-handle:hover::after {
+    background: var(--panel-2);
+    border-color: rgba(var(--accent-rgb), .5);
+  }
+  .ov-cockpit-handle:focus-visible {
+    outline: 2px solid var(--accent-2);
+    outline-offset: 2px;
+  }
+  .ov-cockpit-chev {
+    font-family: var(--mono);
+    font-size: 14px;
+    line-height: 1;
+    color: var(--accent);
+  }
+  .ov-cockpit-ic {
+    width: 15px;
+    height: 15px;
+    color: var(--text);
+    flex: none;
+  }
+  .ov-cockpit-count {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 600;
+    line-height: 1;
+    padding: 2px 5px;
+    border-radius: 999px;
+    background: var(--panel-2);
+    border: 1px solid var(--ligne-forte);
+    color: var(--text);
+  }
+
+  /* Unfolded right cockpit wing: compact 2-tab panel welded to the right border */
+  #view-reseau .ov-cockpit-panel {
+    position: relative;
+    width: 296px;
+    max-height: min(350px, calc(100vh - 220px));
+    padding: 11px 14px 12px 34px;
+    border: 1px solid var(--ligne-forte);
+    border-right: 0;
+    border-radius: 14px 0 0 14px;
+    background: var(--panel);
+    box-shadow: -12px 12px 32px -14px rgba(var(--shadow-rgb), .65);
+  }
+  #view-reseau .ov-cockpit-panel[hidden] {
+    display: none;
+  }
+  .ov-cockpit-collapse {
+    position: absolute;
+    left: 5px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 22px;
+    height: 60px;
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: var(--panel-2);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 14px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .ov-cockpit-collapse:hover {
+    border-color: rgba(var(--accent-rgb), .5);
+    background: var(--bg);
+  }
+  .ov-cockpit-collapse:focus-visible {
+    outline: 2px solid var(--accent-2);
+    outline-offset: 1px;
+  }
+
+  /* Editorial subtle gold hairline accent on the active right cockpit wing */
+  :root[data-palette="editorial"] #view-reseau .ov-cockpit-panel {
+    border-color: var(--or-2);
+    border-right: 0;
+  }
+  :root[data-palette="editorial"] #view-reseau .ov-cockpit-collapse {
+    border-color: var(--or-3);
+    color: var(--or-1);
+  }
+  :root[data-palette="editorial"] #view-reseau .ov-cockpit-chev {
+    color: var(--or-2);
+  }
+  :root[data-palette="editorial"] #view-reseau .ov-cockpit-tab.on {
+    border-color: var(--or-3);
+  }
+}
+
+@media (min-width: 900px) and (max-width: 1279px) {
+  #view-reseau .ov-timeline {
+    left: 14px;
+    right: 264px;
+  }
+}
