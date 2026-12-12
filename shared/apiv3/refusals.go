@@ -201,6 +201,11 @@ const (
 	CodeNotRepositorySession    RefusalCode = "not_repository_session"
 	CodeSheetPreflightFailed    RefusalCode = "sheet_preflight_failed"
 
+	// Spaces.
+	CodeSpaceIsDefault RefusalCode = "space_is_default"
+	CodeSpaceInUse     RefusalCode = "space_in_use"
+	CodeSpaceKeyTaken  RefusalCode = "space_key_taken"
+
 	// Documents, decks, and attachments.
 	CodeDocumentArchived            RefusalCode = "document_archived"
 	CodeDocumentAttachment          RefusalCode = "document_attachment"
