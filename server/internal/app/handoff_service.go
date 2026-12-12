@@ -197,10 +197,18 @@ func (s *OrchestrationService) prepareHandoffLaunch(
 			rankToArbitrate = domain.ContinuationRank(currentTool, inheritedModel, inheritedReasoning, levelOverrides)
 		}
 		if rankToArbitrate > 0 {
-			allInstallations, _ := s.repo.ListInstallationsByMachine(ctx, sess.MachineID)
+			allInstallations, instErr := s.repo.ListInstallationsByMachine(ctx, sess.MachineID)
+			if instErr != nil {
+				return preparedHandoff{}, fmt.Errorf("list installations for machine %d: %w", sess.MachineID, instErr)
+			}
 			var choices []domain.InventoryChoice
 			if _, ok := s.repo.(ports.OrchestrationAuthzRepository); ok {
-				choices, _ = s.repo.ListInventoryChoicesByMachine(ctx, sess.MachineID)
+				// A failed guard read refuses.
+				var choicesErr error
+				choices, choicesErr = s.repo.ListInventoryChoicesByMachine(ctx, sess.MachineID)
+				if choicesErr != nil {
+					return preparedHandoff{}, fmt.Errorf("list inventory choices for machine %d: %w", sess.MachineID, choicesErr)
+				}
 			}
 			zdrRequired := !project.marks.ClientZDR && domain.SessionRequiresZDR(sess.CWD, sess.Repo, allInstallations, choices)
 			_, availableInstallations, _ := filterAvailableInstallations(allInstallations, choices)
@@ -840,16 +848,19 @@ func (s *OrchestrationService) RequestHandoff(ctx context.Context, actor domain.
 
 	// Enforce ZDR boundary before creating the handoff record.
 	if !prep.Project.marks.ClientZDR && !domain.ToolGuaranteesZDR(prep.Tool) {
-		var (
-			insts   []domain.Installation
-			choices []domain.InventoryChoice
-		)
 		if _, ok := s.repo.(ports.OrchestrationAuthzRepository); ok {
-			insts, _ = s.repo.ListInstallationsByMachine(ctx, sess.MachineID)
-			choices, _ = s.repo.ListInventoryChoicesByMachine(ctx, sess.MachineID)
-		}
-		if zdrRef := domain.CheckSessionToolZDRAllowed(prep.Tool, sess.CWD, sess.Repo, insts, choices); zdrRef != nil {
-			return domain.Handoff{}, zdrRef
+			insts, instErr := s.repo.ListInstallationsByMachine(ctx, sess.MachineID)
+			if instErr != nil {
+				return domain.Handoff{}, fmt.Errorf("list installations for machine %d: %w", sess.MachineID, instErr)
+			}
+			// A failed guard read refuses.
+			choices, choicesErr := s.repo.ListInventoryChoicesByMachine(ctx, sess.MachineID)
+			if choicesErr != nil {
+				return domain.Handoff{}, fmt.Errorf("list inventory choices for machine %d: %w", sess.MachineID, choicesErr)
+			}
+			if zdrRef := domain.CheckSessionToolZDRAllowed(prep.Tool, sess.CWD, sess.Repo, insts, choices); zdrRef != nil {
+				return domain.Handoff{}, zdrRef
+			}
 		}
 	}
 
@@ -1221,8 +1232,15 @@ func (s *OrchestrationService) DepositHandoffNote(ctx context.Context, actor dom
 	// Re-verify ZDR boundary before queuing the successor launch action.
 	if !prep.Project.marks.ClientZDR && !domain.ToolGuaranteesZDR(prep.Tool) {
 		if _, ok := s.repo.(ports.OrchestrationAuthzRepository); ok {
-			insts, _ := s.repo.ListInstallationsByMachine(ctx, sess.MachineID)
-			choices, _ := s.repo.ListInventoryChoicesByMachine(ctx, sess.MachineID)
+			insts, instErr := s.repo.ListInstallationsByMachine(ctx, sess.MachineID)
+			if instErr != nil {
+				return domain.Handoff{}, domain.Action{}, fmt.Errorf("list installations for machine %d: %w", sess.MachineID, instErr)
+			}
+			// A failed guard read refuses.
+			choices, choicesErr := s.repo.ListInventoryChoicesByMachine(ctx, sess.MachineID)
+			if choicesErr != nil {
+				return domain.Handoff{}, domain.Action{}, fmt.Errorf("list inventory choices for machine %d: %w", sess.MachineID, choicesErr)
+			}
 			if zdrRef := domain.CheckSessionToolZDRAllowed(prep.Tool, sess.CWD, sess.Repo, insts, choices); zdrRef != nil {
 				return domain.Handoff{}, domain.Action{}, zdrRef
 			}
