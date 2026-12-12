@@ -302,13 +302,14 @@ type WorkerRepository interface {
 	ListPendingSecrets(ctx context.Context) ([]WorkerSecretCandidate, error)
 	EraseSecret(ctx context.Context, secretID int64, reason string, now time.Time) (bool, error)
 
-	// 4. Credit failover loop.
+	// 4. Unavailability failover loop.
 	ListToolAccountOwners(ctx context.Context) ([]int64, error)
-	GetOwnerAutoSwitchOnQuota(ctx context.Context, ownerUserID int64) (bool, error)
+	GetOwnerAutoSwitchOnUnavailable(ctx context.Context, ownerUserID int64) (bool, error)
 	ListOwnerToolAccounts(ctx context.Context, ownerUserID int64) ([]domain.ToolAccount, error)
 	ListOwnerQuotas(ctx context.Context, ownerUserID int64) ([]domain.QuotaWindow, error)
 	ListOwnerInstallations(ctx context.Context, ownerUserID int64) ([]domain.Installation, error)
 	ListUserLevelOverrides(ctx context.Context, ownerUserID int64) ([]domain.UserLevelOverride, error)
+	ListRecentProviderLaunchOutcomes(ctx context.Context, ownerUserID int64, since time.Time) ([]domain.ProviderLaunchOutcome, error)
 	ListHeldMessages(ctx context.Context, ownerUserID int64, since time.Time) (map[int64]WorkerHeldMessages, error)
 	ListOpenCreditSessions(ctx context.Context, ownerUserID int64) ([]WorkerCreditSession, error)
 	CreateAutoHandoff(ctx context.Context, h domain.Handoff) (domain.Handoff, error)

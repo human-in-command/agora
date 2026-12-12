@@ -114,13 +114,13 @@ func TestE2EFullRecette(t *testing.T) {
 			t.Fatalf("display preference did not persist: %v", dispMap)
 		}
 
-		// 1f. GET/PUT /api/v3/ui/settings/auto-handoff (including auto_switch_on_quota).
+		// 1f. GET/PUT /api/v3/ui/settings/auto-handoff (including on_unavailable).
 		rAHPut := c.do(t, http.MethodPut, "/api/v3/ui/settings/auto-handoff",
 			c.authOperator(t),
 			withJSON(t, map[string]any{
-				"active":               true,
-				"threshold":            200000,
-				"auto_switch_on_quota": true,
+				"active":         true,
+				"threshold":      200000,
+				"on_unavailable": true,
 			}),
 		)
 		rAHPut.RequireStatus(t, http.StatusOK)
@@ -128,7 +128,7 @@ func TestE2EFullRecette(t *testing.T) {
 		rAHGet := c.do(t, http.MethodGet, "/api/v3/ui/settings/auto-handoff", c.authOperator(t))
 		rAHGet.RequireStatus(t, http.StatusOK)
 		ahMap := rAHGet.JSONMap(t)
-		if ahMap["active"] != true || ahMap["on_quota"] != true || mustInt64(t, ahMap, "threshold") != 200000 {
+		if ahMap["active"] != true || ahMap["on_unavailable"] != true || mustInt64(t, ahMap, "threshold") != 200000 {
 			t.Fatalf("auto-handoff settings did not persist: %v", ahMap)
 		}
 

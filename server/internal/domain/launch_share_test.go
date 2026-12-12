@@ -281,7 +281,7 @@ func TestSupervisedSubscriptionsNeedAKnownProject(t *testing.T) {
 	for _, prov := range []string{"anthropic", "google"} {
 		windows[prov] = []QuotaWindow{{WindowName: "week", Utilization: &low, MeasuredAt: time.Now()}}
 	}
-	if c := unknown.ChooseCreditSwitchTarget(shareModels[:2], quotas, windows, StandardRank, time.Now()); c == nil || c.Model.Account != "anthropic" {
+	if c := unknown.ChooseCreditSwitchTarget(shareModels[:2], quotas, windows, StandardRank, UnavailableCauseExhausted, time.Now()); c == nil || c.Model.Account != "anthropic" {
 		t.Errorf("no project: switched to %+v, want anthropic", c)
 	}
 }

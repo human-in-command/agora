@@ -105,7 +105,7 @@ func TestChooseCreditSwitchTargetKeepsTheLevel(t *testing.T) {
 	pick := func(rank int, google, zai float64, overrides []UserLevelOverride) string {
 		c := arb.ChooseCreditSwitchTarget(others(overrides), nil, map[string][]QuotaWindow{
 			"google": windows(google), "zai": windows(zai), "openai": windows(0),
-		}, rank, now)
+		}, rank, UnavailableCauseExhausted, now)
 		if c == nil {
 			return ""
 		}
@@ -149,4 +149,166 @@ func TestSwitchingSuspensions(t *testing.T) {
 	if len(got) != 1 || !got["anthropic"].Equal(at) {
 		t.Fatalf("switching suspensions = %v, want anthropic since %v only", got, at)
 	}
+}
+
+func TestCreditHasRoomForCause(t *testing.T) {
+	now := time.Date(2026, 12, 12, 13, 0, 0, 0, time.UTC)
+	win := func(name string, util float64, age time.Duration) QuotaWindow {
+		return QuotaWindow{WindowName: name, Utilization: &util, MeasuredAt: now.Add(-age)}
+	}
+	for name, tc := range map[string]struct {
+		cause   UnavailableCause
+		windows []QuotaWindow
+		want    bool
+	}{
+		"exhausted rejects 85%":            {UnavailableCauseExhausted, []QuotaWindow{win("5h", 3, 0), win("week", 85, 0)}, false},
+		"suspended accepts 85%":            {UnavailableCauseSuspended, []QuotaWindow{win("5h", 3, 0), win("week", 85, 0)}, true},
+		"suspended accepts 95%":            {UnavailableCauseSuspended, []QuotaWindow{win("5h", 3, 0), win("week", 95, 0)}, true},
+		"suspended accepts 99.9%":          {UnavailableCauseSuspended, []QuotaWindow{win("5h", 3, 0), win("week", 99.9, 0)}, true},
+		"suspended rejects wall (100%)":    {UnavailableCauseSuspended, []QuotaWindow{win("5h", 3, 0), win("week", 100, 0)}, false},
+		"launch failures accepts 95%":      {UnavailableCauseLaunchFailures, []QuotaWindow{win("5h", 3, 0), win("week", 95, 0)}, true},
+		"launch failures rejects wall":     {UnavailableCauseLaunchFailures, []QuotaWindow{win("5h", 3, 0), win("week", 100, 0)}, false},
+		"suspended rejects stale measure":  {UnavailableCauseSuspended, []QuotaWindow{win("week", 50, 2*time.Hour)}, false},
+		"suspended rejects unmeasured":     {UnavailableCauseSuspended, nil, false},
+	} {
+		if got := CreditHasRoomForCause(tc.windows, []string{""}, tc.cause, now); got != tc.want {
+			t.Errorf("%s: room = %v, want %v", name, got, tc.want)
+		}
+	}
+}
+
+// Reproduces a suspended source subscription when Google has 3% on its 5h window
+// and 85% or 95% on its weekly window: Google must still be picked up to WallThreshold.
+func TestChooseCreditSwitchTargetSuspendedUsesTargetUpToWall(t *testing.T) {
+	now := time.Date(2026, 12, 12, 13, 0, 0, 0, time.UTC)
+	u5h, uWeek85, uWeek95, uWall := 3.0, 85.0, 95.0, 100.0
+	resets5h, resetsWeek := now.Add(4*time.Hour), now.Add(20*time.Hour)
+
+	arb := NewDefaultArbiter()
+	arb.Suspended = map[string]bool{"anthropic": true}
+	arb.Unknown = map[string]bool{"openai": true}
+
+	var available []AvailableModel
+	for _, m := range ShippedModels() {
+		if m.Account != "anthropic" {
+			available = append(available, m)
+		}
+	}
+
+	pickGoogle := func(weekUtil *float64, cause UnavailableCause) *ArbitrationChoice {
+		googleWindows := []QuotaWindow{
+			{Scope: "gemini", WindowName: "5h", Utilization: &u5h, ResetsAt: &resets5h, MeasuredAt: now},
+			{Scope: "gemini", WindowName: "week", Utilization: weekUtil, ResetsAt: &resetsWeek, MeasuredAt: now},
+		}
+		accounts := map[string]QuotaAccount{
+			"google": {
+				Provider: "google",
+				Now:      now,
+				Scopes: map[string]QuotaAccount{
+					"gemini": {
+						Provider: "google",
+						Quotas:   map[string]float64{"5h": u5h, "week": *weekUtil},
+						Resets:   map[string]*time.Time{"5h": &resets5h, "week": &resetsWeek},
+						Now:      now,
+					},
+				},
+			},
+		}
+		return arb.ChooseCreditSwitchTarget(available, accounts, map[string][]QuotaWindow{
+			"google": googleWindows,
+		}, AdvancedRank, cause, now)
+	}
+
+	if c := pickGoogle(&uWeek85, UnavailableCauseSuspended); c == nil || c.Model.Account != "google" || c.Model.ID != "gemini-4-neon-high" {
+		t.Fatalf("suspended with Google 3%% 5h / 85%% week = %+v, want google/gemini-4-neon-high", c)
+	}
+	if c := pickGoogle(&uWeek95, UnavailableCauseSuspended); c == nil || c.Model.Account != "google" || c.Model.ID != "gemini-4-neon-high" {
+		t.Fatalf("suspended with Google 3%% 5h / 95%% week = %+v, want google/gemini-4-neon-high", c)
+	}
+	if c := pickGoogle(&uWeek95, UnavailableCauseLaunchFailures); c == nil || c.Model.Account != "google" || c.Model.ID != "gemini-4-neon-high" {
+		t.Fatalf("launch failures with Google 3%% 5h / 95%% week = %+v, want google/gemini-4-neon-high", c)
+	}
+	if c := pickGoogle(&uWeek95, UnavailableCauseExhausted); c != nil {
+		t.Fatalf("exhausted with Google at 95%% week = %+v, want nil (70%% margin applies)", c)
+	}
+	if c := pickGoogle(&uWall, UnavailableCauseSuspended); c != nil {
+		t.Fatalf("suspended with Google at 100%% wall = %+v, want nil", c)
+	}
+}
+
+func TestProviderRepeatedLaunchFailures(t *testing.T) {
+	now := time.Date(2026, 12, 12, 13, 0, 0, 0, time.UTC)
+	out := func(prov string, ok bool, ago time.Duration) ProviderLaunchOutcome {
+		return ProviderLaunchOutcome{Provider: prov, Succeeded: ok, FinishedAt: now.Add(-ago)}
+	}
+
+	t.Run("three consecutive failures within window trigger", func(t *testing.T) {
+		got := ProviderRepeatedLaunchFailures([]ProviderLaunchOutcome{
+			out("Anthropic", false, 20*time.Minute),
+			out("anthropic", false, 5*time.Minute),
+			out("anthropic", false, 10*time.Minute),
+		}, now)
+		if at, ok := got["anthropic"]; !ok || !at.Equal(now.Add(-5*time.Minute)) {
+			t.Fatalf("got = %v, want anthropic at -5m", got)
+		}
+	})
+
+	t.Run("fewer than three failures do not trigger", func(t *testing.T) {
+		got := ProviderRepeatedLaunchFailures([]ProviderLaunchOutcome{
+			out("anthropic", false, 5*time.Minute),
+			out("anthropic", false, 10*time.Minute),
+		}, now)
+		if len(got) != 0 {
+			t.Fatalf("got = %v, want empty", got)
+		}
+	})
+
+	t.Run("a success after failures resets the streak", func(t *testing.T) {
+		got := ProviderRepeatedLaunchFailures([]ProviderLaunchOutcome{
+			out("anthropic", false, 30*time.Minute),
+			out("anthropic", false, 20*time.Minute),
+			out("anthropic", false, 10*time.Minute),
+			out("anthropic", true, 5*time.Minute),
+		}, now)
+		if len(got) != 0 {
+			t.Fatalf("got = %v, want empty after recovery", got)
+		}
+	})
+
+	t.Run("failures older than window are ignored", func(t *testing.T) {
+		got := ProviderRepeatedLaunchFailures([]ProviderLaunchOutcome{
+			out("anthropic", false, 65*time.Minute),
+			out("anthropic", false, 10*time.Minute),
+			out("anthropic", false, 5*time.Minute),
+		}, now)
+		if len(got) != 0 {
+			t.Fatalf("got = %v, want empty with stale third failure", got)
+		}
+	})
+
+	t.Run("simultaneous success breaks streak conservatively", func(t *testing.T) {
+		got := ProviderRepeatedLaunchFailures([]ProviderLaunchOutcome{
+			out("anthropic", false, 20*time.Minute),
+			out("anthropic", false, 10*time.Minute),
+			out("anthropic", false, 5*time.Minute),
+			out("anthropic", true, 5*time.Minute),
+		}, now)
+		if len(got) != 0 {
+			t.Fatalf("got = %v, want empty when success shares latest timestamp", got)
+		}
+	})
+
+	t.Run("providers are tracked independently", func(t *testing.T) {
+		got := ProviderRepeatedLaunchFailures([]ProviderLaunchOutcome{
+			out("anthropic", false, 30*time.Minute),
+			out("anthropic", false, 20*time.Minute),
+			out("anthropic", false, 10*time.Minute),
+			out("google", false, 15*time.Minute),
+			out("google", true, 10*time.Minute),
+			out("google", false, 5*time.Minute),
+		}, now)
+		if len(got) != 1 || got["anthropic"].IsZero() {
+			t.Fatalf("got = %v, want only anthropic", got)
+		}
+	})
 }

@@ -71,8 +71,9 @@ type failoverStubWorkerRepo struct {
 	quotas        map[int64][]domain.QuotaWindow
 	installations map[int64][]domain.Installation
 	choices       map[int64][]domain.InventoryChoice
-	overrides     []domain.UserLevelOverride
-	creditSess    map[int64][]ports.WorkerCreditSession
+	overrides      []domain.UserLevelOverride
+	launchOutcomes map[int64][]domain.ProviderLaunchOutcome
+	creditSess     map[int64][]ports.WorkerCreditSession
 	held          map[int64]ports.WorkerHeldMessages
 	threadless    []ports.WorkerThreadlessSession
 	warnedAt      map[int64]*time.Time
@@ -90,8 +91,11 @@ func (r *failoverStubWorkerRepo) WithAdvisoryLock(ctx context.Context, _ int64, 
 func (r *failoverStubWorkerRepo) ListToolAccountOwners(context.Context) ([]int64, error) {
 	return r.owners, nil
 }
-func (r *failoverStubWorkerRepo) GetOwnerAutoSwitchOnQuota(_ context.Context, ownerID int64) (bool, error) {
+func (r *failoverStubWorkerRepo) GetOwnerAutoSwitchOnUnavailable(_ context.Context, ownerID int64) (bool, error) {
 	return r.autoSwitch[ownerID], nil
+}
+func (r *failoverStubWorkerRepo) ListRecentProviderLaunchOutcomes(_ context.Context, ownerID int64, _ time.Time) ([]domain.ProviderLaunchOutcome, error) {
+	return r.launchOutcomes[ownerID], nil
 }
 func (r *failoverStubWorkerRepo) ListOwnerToolAccounts(_ context.Context, ownerID int64) ([]domain.ToolAccount, error) {
 	return r.accounts[ownerID], nil
@@ -541,11 +545,18 @@ func TestCreditFailoverRescueInstructionAndReasoningFilter(t *testing.T) {
 				Participants:   []string{"coordinator@host-a"},
 				PinnedDocs:     []domain.HandoffDocSummary{{ID: 12, Kind: "doc", Title: "Architecture spec", Version: 1}},
 				Wakeups:        []domain.HandoffWakeupSummary{{Cadence: "in 30m", Text: "Check status"}},
+				Attachments:    []domain.HandoffAttachment{{ID: 55, Name: "schema.sql", ContentType: "text/plain", SizeBytes: 1024}},
 			},
 		},
 		recent: map[int64][]domain.HandoffRecentMessage{
 			originTID: {
-				{ID: 9001, TimeLabel: "22:58", Author: "coordinator@host-a", Text: "Please verify recent messages are included."},
+				{
+					ID:          9001,
+					TimeLabel:   "22:58",
+					Author:      "coordinator@host-a",
+					Text:        "Please verify recent messages are included.",
+					Attachments: []domain.HandoffAttachment{{ID: 56, Name: "error.png", ContentType: "image/png", SizeBytes: 2048}},
+				},
 			},
 		},
 	}
@@ -582,11 +593,18 @@ func TestCreditFailoverRescueInstructionAndReasoningFilter(t *testing.T) {
 	}
 	instr, _ := params["instruction"].(string)
 	for _, want := range []string{
-		"EMERGENCY handoff brief (credit exhausted)",
+		"⚠️ EMERGENCY RELAUNCH — there was a cut-off (subscription credit exhausted)",
+		"Cause: subscription credit exhausted.",
+		"Agora did not summarize or guess what happened before.",
+		"## Original role (verbatim)",
+		"backend worker",
+		"## Original brief (verbatim)",
+		"Implement failover rescue context.",
 		"Architecture spec",
 		"Check status",
+		`#55 "schema.sql"`,
+		`#56 "error.png"`,
 		"Please verify recent messages are included.",
-		"Implement failover rescue context.",
 	} {
 		if !strings.Contains(instr, want) {
 			t.Errorf("rescue instruction missing %q\nfull instruction:\n%s", want, instr)
@@ -616,6 +634,14 @@ func TestSuspendedSubscriptionSwitchesSessions(t *testing.T) {
 		}, false, 0},
 		{"nothing received", func(r *failoverStubWorkerRepo) { r.held = nil }, false, 0},
 		{"message older than the suspension", func(r *failoverStubWorkerRepo) { r.held[100] = ports.WorkerHeldMessages{Since: before} }, false, 0},
+		{"target at 95% week still picked on suspension", func(r *failoverStubWorkerRepo) {
+			u5h, uWeek := 3.0, 95.0
+			r.quotas[1] = []domain.QuotaWindow{
+				r.quotas[1][0],
+				{ToolAccountID: 2, WindowName: "5h", Utilization: &u5h, MeasuredAt: now},
+				{ToolAccountID: 2, WindowName: "week", Utilization: &uWeek, MeasuredAt: now},
+			}
+		}, true, 0},
 		{"nowhere to go", func(r *failoverStubWorkerRepo) {
 			full := 100.0
 			r.quotas[1][1].Utilization = &full
@@ -647,6 +673,81 @@ func TestSuspendedSubscriptionSwitchesSessions(t *testing.T) {
 			}
 			if repo.sysMsgs != tc.wantAlerts {
 				t.Errorf("alerts = %d, want %d", repo.sysMsgs, tc.wantAlerts)
+			}
+		})
+	}
+}
+
+// Repeated launch failures on a provider trigger an automatic emergency handoff
+// when auto_switch_on_unavailable is enabled, respecting the #342 breaker and
+// never selecting another provider that is also failing launches.
+func TestRepeatedLaunchFailuresSwitchSessions(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 12, 12, 13, 0, 0, 0, time.UTC)
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+
+	threeFailures := func(prov string) []domain.ProviderLaunchOutcome {
+		return []domain.ProviderLaunchOutcome{
+			{Provider: prov, Succeeded: false, FinishedAt: now.Add(-20 * time.Minute)},
+			{Provider: prov, Succeeded: false, FinishedAt: now.Add(-10 * time.Minute)},
+			{Provider: prov, Succeeded: false, FinishedAt: now.Add(-5 * time.Minute)},
+		}
+	}
+
+	for _, tc := range []struct {
+		name       string
+		mutate     func(*failoverStubWorkerRepo)
+		wantSwitch bool
+	}{
+		{"setting on switches to healthy target", func(*failoverStubWorkerRepo) {}, true},
+		{"target at 95% week still picked", func(r *failoverStubWorkerRepo) {
+			u5h, uWeek := 3.0, 95.0
+			r.quotas[1] = []domain.QuotaWindow{
+				r.quotas[1][0],
+				{ToolAccountID: 2, WindowName: "5h", Utilization: &u5h, MeasuredAt: now},
+				{ToolAccountID: 2, WindowName: "week", Utilization: &uWeek, MeasuredAt: now},
+			}
+		}, true},
+		{"setting off stays put without alert", func(r *failoverStubWorkerRepo) { r.autoSwitch[1] = false }, false},
+		{"breaker tripped after two abandons", func(r *failoverStubWorkerRepo) {
+			old := now.Add(-2 * time.Hour)
+			r.creditSess[1][0].AbandonedAutoCount = domain.AutoHandoffMaxAbandons
+			r.creditSess[1][0].LastAbandonedAt = &old
+		}, false},
+		{"target provider also failing launches is skipped", func(r *failoverStubWorkerRepo) {
+			r.launchOutcomes[1] = append(r.launchOutcomes[1], threeFailures("google")...)
+		}, false},
+		{"no waiting message does not switch", func(r *failoverStubWorkerRepo) { r.creditSess[1][0].WaitingSince = nil }, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo, eph := failoverScenario(now)
+			used := 10.0
+			repo.quotas[1][0].Utilization = &used // Anthropic not exhausted; only failing launches.
+			repo.launchOutcomes = map[int64][]domain.ProviderLaunchOutcome{1: threeFailures("anthropic")}
+			tc.mutate(repo)
+			svc := NewWorkerService(failoverStubTx{}, repo, nil, eph, &failoverStubClock{now: now}, logger, DefaultWorkerConfig())
+			if _, err := svc.RunCreditFailoverTick(ctx); err != nil {
+				t.Fatalf("RunCreditFailoverTick: %v", err)
+			}
+			if got := len(repo.actions) == 1 && len(repo.handoffs) == 1; got != tc.wantSwitch {
+				t.Errorf("switched = %v (%d actions), want %v", got, len(repo.actions), tc.wantSwitch)
+			}
+			// Launch-failure unavailability never posts a credit-exhausted alert.
+			if repo.sysMsgs != 0 {
+				t.Errorf("alerts = %d, want 0", repo.sysMsgs)
+			}
+			if tc.wantSwitch {
+				var params map[string]any
+				if err := json.Unmarshal(repo.actions[0].Parameters, &params); err != nil {
+					t.Fatalf("unmarshal spawn params: %v", err)
+				}
+				if params["unavailable_cause"] != string(domain.UnavailableCauseLaunchFailures) {
+					t.Errorf("unavailable_cause = %v, want %q", params["unavailable_cause"], domain.UnavailableCauseLaunchFailures)
+				}
+				instr, _ := params["instruction"].(string)
+				if !strings.Contains(instr, "Cause: repeated launch failures.") {
+					t.Errorf("instruction missing repeated launch failures cause:\n%s", instr)
+				}
 			}
 		})
 	}

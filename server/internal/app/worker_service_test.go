@@ -74,7 +74,7 @@ func seedWorkerFixture(t *testing.T, ctx context.Context, pool *pgxpool.Pool, no
 	t.Helper()
 	var fx workerFixture
 	if err := pool.QueryRow(ctx, `
-		INSERT INTO users (login, display_name, email, platform_admin, auto_switch_on_quota)
+		INSERT INTO users (login, display_name, email, platform_admin, auto_switch_on_unavailable)
 		VALUES ('worker_op', 'Worker Operator', 'worker_op@example.test', TRUE, FALSE)
 		RETURNING id
 	`).Scan(&fx.userID); err != nil {
@@ -431,7 +431,7 @@ func TestWorkerServiceIntegration(t *testing.T) {
 		}
 	})
 
-	// 6. Credit failover respects auto_switch_on_quota = false and never wakes dormant sessions.
+	// 6. Unavailability failover respects auto_switch_on_unavailable = false and never wakes dormant sessions.
 	t.Run("CreditFailoverRespectsDefaultOffAndDormantSessions", func(t *testing.T) {
 		var accID int64
 		if err := pool.QueryRow(ctx, `
@@ -448,7 +448,7 @@ func TestWorkerServiceIntegration(t *testing.T) {
 			t.Fatalf("seed quota: %v", err)
 		}
 
-		// Session is warm (started at baseNow), but auto_switch_on_quota is FALSE.
+		// Session is warm (started at baseNow), but auto_switch_on_unavailable is FALSE.
 		_, err := svc.RunCreditFailoverTick(ctx)
 		if err != nil {
 			t.Fatalf("RunCreditFailoverTick: %v", err)
@@ -460,7 +460,7 @@ func TestWorkerServiceIntegration(t *testing.T) {
 			t.Fatalf("count auto handoffs: %v", err)
 		}
 		if autoHandoffs != 0 {
-			t.Fatalf("auto handoffs = %d, want 0 when auto_switch_on_quota is false", autoHandoffs)
+			t.Fatalf("auto handoffs = %d, want 0 when auto_switch_on_unavailable is false", autoHandoffs)
 		}
 	})
 

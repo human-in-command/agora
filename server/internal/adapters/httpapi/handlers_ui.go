@@ -287,16 +287,16 @@ func (rt *Router) handleUIVersion(w http.ResponseWriter, _ *http.Request) {
 func (rt *Router) buildAutoHandoffPayload(ctx context.Context, userID int64) (map[string]any, error) {
 	active := false
 	threshold := autoHandoffDefaultThreshold
-	onQuota := false
+	onUnavailable := false
 	var todayCount int64
 
 	if rt.deps.DB != nil && userID > 0 {
 		var dbThreshold *int
 		err := rt.deps.DB.QueryRow(ctx, `
-			SELECT auto_successor, auto_successor_threshold, auto_switch_on_quota
+			SELECT auto_successor, auto_successor_threshold, auto_switch_on_unavailable
 			FROM users
 			WHERE id = $1
-		`, userID).Scan(&active, &dbThreshold, &onQuota)
+		`, userID).Scan(&active, &dbThreshold, &onUnavailable)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return nil, fmt.Errorf("read auto-handoff settings: %w", err)
 		}
@@ -312,15 +312,15 @@ func (rt *Router) buildAutoHandoffPayload(ctx context.Context, userID int64) (ma
 	}
 
 	return map[string]any{
-		"active":    active,
-		"threshold": threshold,
-		"on_quota":  onQuota,
-		"default":   autoHandoffDefaultThreshold,
-		"min":       autoHandoffMinThreshold,
-		"max":       autoHandoffMaxThreshold,
-		"proposed":  []int{150000, 200000, 250000, 300000, 400000, 500000, 600000},
-		"tools":     []string{"claude-code", "gemini", "opencode", "vibe", "grok", "zcode"},
-		"today":     todayCount,
+		"active":         active,
+		"threshold":      threshold,
+		"on_unavailable": onUnavailable,
+		"default":        autoHandoffDefaultThreshold,
+		"min":            autoHandoffMinThreshold,
+		"max":            autoHandoffMaxThreshold,
+		"proposed":       []int{150000, 200000, 250000, 300000, 400000, 500000, 600000},
+		"tools":          []string{"claude-code", "gemini", "opencode", "vibe", "grok", "zcode"},
+		"today":          todayCount,
 	}, nil
 }
 
@@ -333,26 +333,25 @@ func (rt *Router) handleUIAutoHandoffSettings(w http.ResponseWriter, r *http.Req
 	if rt.deps.DB == nil && rt.deps.UI != nil {
 		enabled := false
 		threshold := autoHandoffDefaultThreshold
-		onQuota := false
+		onUnavailable := false
 		if profile, err := rt.deps.UI.GetMe(r.Context(), actor); err == nil {
 			enabled = profile.AutoSuccessor
 			if profile.AutoSuccessorThreshold != nil && *profile.AutoSuccessorThreshold > 0 {
 				threshold = *profile.AutoSuccessorThreshold
 			}
-			onQuota = profile.AutoSwitchOnQuota
+			onUnavailable = profile.AutoSwitchOnUnavailable
 		}
 		WriteJSON(w, http.StatusOK, map[string]any{
-			"active":               enabled,
-			"enabled":              enabled,
-			"threshold":            threshold,
-			"default":              autoHandoffDefaultThreshold,
-			"min":                  autoHandoffMinThreshold,
-			"max":                  autoHandoffMaxThreshold,
-			"proposed":             []int{200000, 300000, 450000, 600000},
-			"tools":                []string{"claude-code", "codex", "gemini"},
-			"today":                0,
-			"on_quota":             onQuota,
-			"auto_switch_on_quota": onQuota,
+			"active":         enabled,
+			"enabled":        enabled,
+			"threshold":      threshold,
+			"default":        autoHandoffDefaultThreshold,
+			"min":            autoHandoffMinThreshold,
+			"max":            autoHandoffMaxThreshold,
+			"proposed":       []int{200000, 300000, 450000, 600000},
+			"tools":          []string{"claude-code", "codex", "gemini"},
+			"today":          0,
+			"on_unavailable": onUnavailable,
 		})
 		return
 	}
@@ -371,11 +370,10 @@ func (rt *Router) handleSetUIAutoHandoffSettings(w http.ResponseWriter, r *http.
 		return
 	}
 	var body struct {
-		Active            *bool `json:"active"`
-		Enabled           *bool `json:"enabled"`
-		Threshold         *int  `json:"threshold"`
-		OnQuota           *bool `json:"on_quota"`
-		AutoSwitchOnQuota *bool `json:"auto_switch_on_quota"`
+		Active        *bool `json:"active"`
+		Enabled       *bool `json:"enabled"`
+		Threshold     *int  `json:"threshold"`
+		OnUnavailable *bool `json:"on_unavailable"`
 	}
 	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
@@ -385,15 +383,11 @@ func (rt *Router) handleSetUIAutoHandoffSettings(w http.ResponseWriter, r *http.
 	if activeVal == nil {
 		activeVal = body.Enabled
 	}
-	onQuotaVal := body.OnQuota
-	if onQuotaVal == nil {
-		onQuotaVal = body.AutoSwitchOnQuota
-	}
-	if activeVal == nil && body.Threshold == nil && onQuotaVal == nil {
+	if activeVal == nil && body.Threshold == nil && body.OnUnavailable == nil {
 		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
 			apiv3.CodeInvalidField,
 			"At least one setting field must be provided.",
-			"Send active, threshold, or on_quota.",
+			"Send active, threshold, or on_unavailable.",
 		))
 		return
 	}
@@ -417,9 +411,9 @@ func (rt *Router) handleSetUIAutoHandoffSettings(w http.ResponseWriter, r *http.
 			args = append(args, *body.Threshold)
 			sets = append(sets, fmt.Sprintf("auto_successor_threshold = $%d", len(args)))
 		}
-		if onQuotaVal != nil {
-			args = append(args, *onQuotaVal)
-			sets = append(sets, fmt.Sprintf("auto_switch_on_quota = $%d", len(args)))
+		if body.OnUnavailable != nil {
+			args = append(args, *body.OnUnavailable)
+			sets = append(sets, fmt.Sprintf("auto_switch_on_unavailable = $%d", len(args)))
 		}
 		args = append(args, actor.UserID)
 		query := fmt.Sprintf("UPDATE users SET %s WHERE id = $%d", strings.Join(sets, ", "), len(args))
@@ -3127,10 +3121,10 @@ func (rt *Router) handleUIMe(w http.ResponseWriter, r *http.Request) {
 		"organizations":  orgs,
 		"platform_admin": profile.User.PlatformAdmin,
 		"preferences": map[string]any{
-			"display":                  profile.Display,
-			"auto_successor":           profile.AutoSuccessor,
-			"auto_successor_threshold": autoThreshold,
-			"auto_switch_on_quota":     profile.AutoSwitchOnQuota,
+			"display":                    profile.Display,
+			"auto_successor":             profile.AutoSuccessor,
+			"auto_successor_threshold":   autoThreshold,
+			"auto_switch_on_unavailable": profile.AutoSwitchOnUnavailable,
 		},
 	})
 }

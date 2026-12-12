@@ -69,9 +69,9 @@ const (
 	EarlyStopLaunchGap5h        = 5.0
 	WallThreshold               = 100.0
 
-	// DefaultAutoSwitchOnQuota keeps automatic credit failover disabled until
-	// explicitly enabled by the operator.
-	DefaultAutoSwitchOnQuota = false
+	// DefaultAutoSwitchOnUnavailable keeps automatic failover on unavailable
+	// subscriptions disabled until explicitly enabled by the operator.
+	DefaultAutoSwitchOnUnavailable = false
 
 	// DefaultAutoSuccessorThreshold is the default context token threshold for
 	// automatic session handoff when users.auto_successor_threshold is NULL.

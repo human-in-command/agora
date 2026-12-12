@@ -3,11 +3,11 @@
  * the switch of automatic handoff in the header (the owner decided it must be easy to
  * enable/disable at the top of the window): a button showing the state (on/off) and the
  * threshold; clicking opens the menu: the switch, the threshold (a choice), the day's
- * counter; below, the separate switch for the hand-off to another tool when quota runs out.
+ * counter; below, the separate switch for automatic handoff when a subscription is unavailable.
  * The logic is in auto-handoff-pure.js.
  *
  * Data: GET /api/v3/ui/settings/auto-handoff (at startup, then every 60 s while the tab is
- * visible, for the day's counter); PUT of the same path `{active}`, `{threshold}` or `{on_quota}` at each
+ * visible, for the day's counter); PUT of the same path `{active}`, `{threshold}` or `{on_unavailable}` at each
  * action. A failure keeps the display and says so in the menu.
  *
  * Native ES module, no build tool; started by app.js on unlock (`showApp`), nothing at
@@ -66,9 +66,9 @@ function fillPop(pop) {
     choice,
     h('p', { class: 'ra-expl', text: explanation(r) }),
     r.today ? h('p', { class: 'ra-day', text: counter(r.today) }) : null,
-    h('div', { class: 'ra-pop-h ra-quota' }, h('b', { text: tr('ra.quota_title') }),
-      toggle(r.on_quota, tr('ra.quota_title'), { on_quota: !r.on_quota })),
-    h('p', { class: 'ra-expl', text: tr('ra.quota_explain') }),
+    h('div', { class: 'ra-pop-h ra-quota' }, h('b', { text: tr('ra.unavailable_title') }),
+      toggle(r.on_unavailable, tr('ra.unavailable_title'), { on_unavailable: !r.on_unavailable })),
+    h('p', { class: 'ra-expl', text: tr('ra.unavailable_explain') }),
     error ? h('p', { class: 'ra-err', role: 'alert', text: tp('ra.refused', { erreur: error }) }) : null]);
 }
 

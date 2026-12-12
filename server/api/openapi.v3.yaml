@@ -14213,7 +14213,7 @@ components:
         default: {}
         max: {}
         min: {}
-        on_quota: {}
+        on_unavailable: {}
         proposed: {}
         threshold: {}
         today: {}
@@ -20302,8 +20302,8 @@ components:
           title: Active
         threshold:
           title: Threshold
-        on_quota:
-          title: On Quota
+        on_unavailable:
+          title: On Unavailable
       additionalProperties: false
       type: object
       title: SettingBody
