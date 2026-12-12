@@ -46,10 +46,13 @@ import (
 const (
 	RedeclareS = 3600 * time.Second
 	WaitS      = 25
-	// the accounts are read again every 10 min. It had gone to 5 min, and
-	// Anthropic's usage API answered 429; adjustable by
-	// `quotas_toutes_les_s`, 120 s at least.
-	QuotasS         = 600.0
+	// The accounts loop probes every 5 min (it had gone to 10 min after
+	// Anthropic's usage API answered 429 at a 5-minute pace). Lowering the
+	// loop is safe now that the server grants the reading slots — Anthropic
+	// stays at 30 min there — and OpenRouter's day counter, which an agent
+	// session moves by dozens between readings, needs the 5-minute cadence.
+	// Adjustable by `quotas_toutes_les_s`, 120 s at least.
+	QuotasS         = 300.0
 	MinQuotasS      = 120.0
 	MetricsTickS    = 3.0
 	MinMetricsTickS = 3.0

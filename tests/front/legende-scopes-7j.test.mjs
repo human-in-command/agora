@@ -23,7 +23,8 @@ test('each scope curve uses its own vertical scale and formats its own peak', ()
 test('multi-scope header omits the merged peak and keeps the 7-day token tooltip', () => {
   assert.ok(headIdx > 0);
   assert.match(renderBlock, /'pl-pop-trend-head', title: scopesDraw \? tokensTip : null/);
-  assert.match(renderBlock, /curve && !scopesDraw \? h\('span', \{ text: headRight, title: tokensTip \}\) : null/);
+  assert.match(renderBlock, /curve && !scopesDraw \? h\('span', \{ text: headRight, title: tokensTip \}\)/);
+  assert.match(renderBlock, /: dayHeadRight \? h\('span', \{ text: dayHeadRight \}\) : null/);
 });
 
 test('stacked curves render one row per scope and a single shared 7d/24h axis', () => {

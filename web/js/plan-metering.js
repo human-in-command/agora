@@ -603,6 +603,36 @@ export function openRouterRequests(q, limit = OPENROUTER_DAILY_LIMIT) {
 }
 
 /**
+ * Today's used free requests for OpenRouter, from the quota history: the
+ * readings of the UTC day in progress, oldest to newest, simultaneous ones
+ * merged by keeping the highest use. The window is named `jour` in the
+ * legacy UI vocabulary and `day` by the server — both spellings match.
+ * Returns `{ points: [{ t, used }], limit, start }`, or null when no reading
+ * falls today: nothing draws a counter that was never measured.
+ */
+export function openRouterDaySeries(accountIds, hist, nowMs, limit = OPENROUTER_DAILY_LIMIT) {
+  if (!hist || nowMs == null || !(limit > 0)) return null;
+  const ids = new Set(accountIds || []);
+  const day = new Date(nowMs);
+  const start = Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate());
+  const byTime = new Map();
+  for (const m of hist.measurements || []) {
+    if (!ids.has(m.tool_account_id) || (m.window !== 'jour' && m.window !== 'day')) continue;
+    if (m.utilization == null || !Number.isFinite(Number(m.utilization))) continue;
+    const t = time(m.measured_at);
+    if (t == null || t < start || t > nowMs) continue;
+    const used = openRouterRequests(m, limit).used;
+    const prev = byTime.get(t);
+    if (prev == null || used > prev) byTime.set(t, used);
+  }
+  if (!byTime.size) return null;
+  const points = [...byTime.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([t, used]) => ({ t, used }));
+  return { points, limit, start };
+}
+
+/**
  * Picks the most constrained quota window of a provider for at-a-glance triage: highest
  * percentage utilization first, tie-broken by the earliest upcoming reset deadline.
  */
