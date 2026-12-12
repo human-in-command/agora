@@ -337,12 +337,25 @@ func TestMessagingRepoCloseReopenGuarded(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create session: %v", err)
 	}
+	peer, err := sessionRepo.GetOrCreateAgent(ctx, mach.ID, "codex", "guard-a2", "repo", now)
+	if err != nil {
+		t.Fatalf("create peer agent: %v", err)
+	}
+	peerSess, err := sessionRepo.CreateSession(ctx, domain.Session{
+		AgentID: peer.ID, Code: "gbb22", Adapter: "codex", WakeMode: "poll", StartedAt: now,
+	})
+	if err != nil {
+		t.Fatalf("create peer session: %v", err)
+	}
 	actor := domain.Actor{
 		Kind: domain.ActorSession, UserID: user.ID, MachineID: mach.ID, MachineName: mach.Name,
 		SessionID: sess.ID, SessionCode: sess.Code, AgentID: agent.ID, AgentName: agent.Name,
 	}
 
-	th, err := svc.CreateThread(ctx, actor, app.CreateThreadInput{Subject: "Guarded transitions"})
+	th, err := svc.CreateThread(ctx, actor, app.CreateThreadInput{
+		Subject:      "Guarded transitions",
+		Participants: []string{"guard-a2@host-guard#" + peerSess.Code},
+	})
 	if err != nil {
 		t.Fatalf("CreateThread: %v", err)
 	}
