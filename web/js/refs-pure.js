@@ -26,6 +26,7 @@ import { tp } from './i18n-pure.js';
 export const KINDS = ['thread', 'msg', 'doc', 'card'];
 
 const EXPLICIT = /\[\[(thread|msg|doc|card):(\d{1,12})(?:\/(\d{1,12}))?(?:\|([^\][\n]{1,80}))?\]\]/gi;
+const EXPLICIT_SOLE = /^\[\[(thread|msg|doc|card):(\d{1,12})(?:\/(\d{1,12}))?(?:\|([^\][\n]{1,80}))?\]\]$/i;
 
 // Plain forms. Not preceded by a word character or one of `#/@.-` (so `agora#79`,
 // `PR #77`, `x.msg 3` and URLs are left alone), not followed by a word character
@@ -42,20 +43,25 @@ function bucketFor(kind) {
   return 'messages';
 }
 
+function parseExplicitMatch(m) {
+  const kind = m[1].toLowerCase();
+  const first = Number(m[2]);
+  const hasSecond = m[3] != null;
+  const second = hasSecond ? Number(m[3]) : null;
+  if (kind === 'thread' && hasSecond) return null;
+  const threadId = hasSecond ? first : null;
+  const id = hasSecond ? second : first;
+  if (id < 1 || (threadId != null && threadId < 1)) return null;
+  const customLabel = m[4] ? m[4].trim() : '';
+  const fallbackLabel = customLabel || (threadId != null ? `${kind} ${threadId}/${id}` : `${kind} ${id}`);
+  return { at: m.index, end: m.index + m[0].length, kind, id, threadId, customLabel, fallbackLabel };
+}
+
 function parseRefHits(s) {
   const hits = [];
   for (const m of s.matchAll(EXPLICIT)) {
-    const kind = m[1].toLowerCase();
-    const first = Number(m[2]);
-    const hasSecond = m[3] != null;
-    const second = hasSecond ? Number(m[3]) : null;
-    if (kind === 'thread' && hasSecond) continue;
-    const threadId = hasSecond ? first : null;
-    const id = hasSecond ? second : first;
-    if (id < 1 || (threadId != null && threadId < 1)) continue;
-    const customLabel = m[4] ? m[4].trim() : '';
-    const fallbackLabel = customLabel || (threadId != null ? `${kind} ${threadId}/${id}` : `${kind} ${id}`);
-    hits.push({ at: m.index, end: m.index + m[0].length, kind, id, threadId, customLabel, fallbackLabel });
+    const hit = parseExplicitMatch(m);
+    if (hit) hits.push(hit);
   }
 
   for (const m of s.matchAll(PLAIN)) {
@@ -377,6 +383,36 @@ export function splitRefs(input, store = null, now = new Date()) {
   }
   if (last < s.length) out.push({ text: s.slice(last) });
   return out.length ? out : [{ text: s }];
+}
+
+/**
+ * Resolves the content of an inline `<code>` span when it holds ONLY one valid explicit
+ * Agora object link (`[[thread:…]]`, `[[msg:…]]`, `[[doc:…]]`, `[[card:…]]`, with its
+ * optional label) and nothing else.
+ *
+ * Returns `{ text, ref: { kind, id, threadId, path, title } }` (same shape as a `splitRefs`
+ * link segment) when resolved, or `null` when the span contains anything else (extra text,
+ * multiple links, plain forms, issue numbers like `#416`) or when the reference cannot be
+ * resolved (thread-mismatched or server-checked missing).
+ */
+export function resolveInlineCodeRef(content, store = null, now = new Date()) {
+  const s = String(content || '');
+  const m = EXPLICIT_SOLE.exec(s);
+  if (!m) return null;
+  const hit = parseExplicitMatch(m);
+  if (!hit) return null;
+  const resolved = resolveRef(hit, store, now);
+  if (!resolved) return null;
+  return {
+    text: resolved.label,
+    ref: {
+      kind: resolved.kind,
+      id: resolved.id,
+      threadId: resolved.threadId,
+      path: resolved.path,
+      title: resolved.title,
+    },
+  };
 }
 
 /** Replaces resolved references in `input` with their readable labels (plain text, no DOM). */
