@@ -1014,31 +1014,174 @@ func deliverySuspended(adapter, agentType string, suspended []string) bool {
 	return prov != "" && slices.Contains(suspended, prov)
 }
 
+type deliverySessionMeta struct {
+	state          *domain.DeliverySessionState
+	adapter        string
+	agentType      string
+	model          string
+	linkedProvider string
+}
+
+// applyCreditPaused sets CreditPaused on each delivery session state whose
+// effective provider (session/installation linked account if present, else the
+// machine's installation for the tool, else ToolProvider) has a fresh quota
+// reading >= 100% blocking the session's model scopes.
+func (r *OrchestrationRepo) applyCreditPaused(ctx context.Context, metas []deliverySessionMeta) error {
+	if len(metas) == 0 {
+		return nil
+	}
+	now := r.nowUTC()
+	ownerSet := make(map[int64]struct{}, len(metas))
+	ownerIDs := make([]int64, 0, len(metas))
+	for _, m := range metas {
+		if m.state.OwnerUserID <= 0 {
+			continue
+		}
+		if _, ok := ownerSet[m.state.OwnerUserID]; !ok {
+			ownerSet[m.state.OwnerUserID] = struct{}{}
+			ownerIDs = append(ownerIDs, m.state.OwnerUserID)
+		}
+	}
+	if len(ownerIDs) == 0 {
+		return nil
+	}
+
+	q := QuerierFromContext(ctx, r.pool)
+	qRows, err := q.Query(ctx, `
+		SELECT ta.owner_user_id, lower(ta.provider), q.scope, q.window_name,
+		       q.utilization, q.resets_at, q.measured_at
+		FROM quotas q
+		JOIN tool_accounts ta ON ta.id = q.tool_account_id
+		WHERE ta.owner_user_id = ANY($1::bigint[])
+		  AND q.utilization IS NOT NULL
+		  AND q.utilization >= $2
+		  AND q.measured_at >= $3
+		  AND (q.resets_at IS NULL OR q.resets_at > $4)
+	`, ownerIDs, domain.WallThreshold, now.Add(-domain.CreditMeasureMaxAge), now)
+	if err != nil {
+		return fmt.Errorf("load exhausted quotas for delivery state: %w", err)
+	}
+	defer qRows.Close()
+
+	exhaustedByOwnerProv := make(map[int64]map[string][]domain.QuotaWindow)
+	for qRows.Next() {
+		var (
+			ownerID int64
+			prov    string
+			w       domain.QuotaWindow
+		)
+		if err := qRows.Scan(&ownerID, &prov, &w.Scope, &w.WindowName, &w.Utilization, &w.ResetsAt, &w.MeasuredAt); err != nil {
+			return fmt.Errorf("scan exhausted quota for delivery state: %w", err)
+		}
+		if exhaustedByOwnerProv[ownerID] == nil {
+			exhaustedByOwnerProv[ownerID] = make(map[string][]domain.QuotaWindow)
+		}
+		exhaustedByOwnerProv[ownerID][prov] = append(exhaustedByOwnerProv[ownerID][prov], w)
+	}
+	if err := qRows.Err(); err != nil {
+		return fmt.Errorf("iterate exhausted quotas for delivery state: %w", err)
+	}
+	if len(exhaustedByOwnerProv) == 0 {
+		return nil
+	}
+
+	machineSet := make(map[int64]struct{})
+	var machineIDs []int64
+	for _, m := range metas {
+		if m.linkedProvider != "" || len(exhaustedByOwnerProv[m.state.OwnerUserID]) == 0 || m.state.MachineID <= 0 {
+			continue
+		}
+		if _, ok := machineSet[m.state.MachineID]; !ok {
+			machineSet[m.state.MachineID] = struct{}{}
+			machineIDs = append(machineIDs, m.state.MachineID)
+		}
+	}
+	instProvByMachineTool := make(map[int64]map[string]string)
+	if len(machineIDs) > 0 {
+		iRows, err := q.Query(ctx, `
+			SELECT i.machine_id, lower(i.tool), lower(ta.provider)
+			FROM installations i
+			JOIN tool_accounts ta ON ta.id = i.tool_account_id
+			WHERE i.machine_id = ANY($1::bigint[])
+		`, machineIDs)
+		if err != nil {
+			return fmt.Errorf("load machine installation providers for delivery state: %w", err)
+		}
+		defer iRows.Close()
+		for iRows.Next() {
+			var (
+				machID int64
+				tool   string
+				prov   string
+			)
+			if err := iRows.Scan(&machID, &tool, &prov); err != nil {
+				return fmt.Errorf("scan machine installation provider: %w", err)
+			}
+			normTool := strings.ToLower(domain.NormalizeToolAlias(tool))
+			if instProvByMachineTool[machID] == nil {
+				instProvByMachineTool[machID] = make(map[string]string)
+			}
+			instProvByMachineTool[machID][normTool] = prov
+		}
+		if err := iRows.Err(); err != nil {
+			return fmt.Errorf("iterate machine installation providers: %w", err)
+		}
+	}
+
+	for _, m := range metas {
+		byProv := exhaustedByOwnerProv[m.state.OwnerUserID]
+		if len(byProv) == 0 {
+			continue
+		}
+		tool := domain.SessionTool(m.adapter, m.agentType)
+		prov := strings.ToLower(strings.TrimSpace(m.linkedProvider))
+		if prov == "" && tool != "" {
+			normTool := strings.ToLower(domain.NormalizeToolAlias(tool))
+			prov = instProvByMachineTool[m.state.MachineID][normTool]
+		}
+		if prov == "" && tool != "" {
+			prov = domain.ToolProvider(tool)
+		}
+		if prov == "" {
+			continue
+		}
+		if domain.CreditExhausted(byProv[prov], domain.ScopesForModel(tool, m.model, prov), now) != nil {
+			m.state.CreditPaused = true
+		}
+	}
+	return nil
+}
+
 func (r *OrchestrationRepo) GetDeliverySessionState(ctx context.Context, sessionID int64) (domain.DeliverySessionState, error) {
 	q := QuerierFromContext(ctx, r.pool)
 	var (
-		st        domain.DeliverySessionState
-		deliverer *string
-		blocked   *string
-		adapter   string
-		agentType string
-		suspended []string
+		st             domain.DeliverySessionState
+		deliverer      *string
+		blocked        *string
+		adapter        string
+		agentType      string
+		model          string
+		linkedProvider string
+		suspended      []string
 	)
 	err := q.QueryRow(ctx, `
 		SELECT s.id, s.agent_id, a.machine_id, m.owner_user_id, s.code, s.wake_mode,
 		       COALESCE(sd.deliverer, s.deliverer),
 		       `+deliveryHeldSQL+`, s.ended_at, s.inbox_msg_cursor, s.inbox_bc_cursor,
 		       s.delivery_blocked, s.adapter, a.agent_type,
+		       COALESCE(s.model, ''), COALESCE(ta_sess.provider, ''),
 		       `+switchingSuspensionsSQL+`
 		FROM sessions s
 		JOIN agents a ON a.id = s.agent_id
 		JOIN machines m ON m.id = a.machine_id
 		LEFT JOIN session_deliverers sd ON sd.session_id = s.id
+		LEFT JOIN installations inst_sess ON inst_sess.id = s.installation_id
+		LEFT JOIN tool_accounts ta_sess ON ta_sess.id = COALESCE(s.tool_account_id, inst_sess.tool_account_id)
 		WHERE s.id = $1
 	`, sessionID).Scan(
 		&st.SessionID, &st.AgentID, &st.MachineID, &st.OwnerUserID, &st.Code, &st.WakeMode,
 		&deliverer, &st.HeldAt, &st.EndedAt, &st.InboxMsgCursor, &st.InboxBCCursor,
-		&blocked, &adapter, &agentType, &suspended,
+		&blocked, &adapter, &agentType, &model, &linkedProvider, &suspended,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -1053,6 +1196,15 @@ func (r *OrchestrationRepo) GetDeliverySessionState(ctx context.Context, session
 		st.DeliveryBlocked = *blocked
 	}
 	st.Suspended = deliverySuspended(adapter, agentType, suspended)
+	if err := r.applyCreditPaused(ctx, []deliverySessionMeta{{
+		state:          &st,
+		adapter:        adapter,
+		agentType:      agentType,
+		model:          model,
+		linkedProvider: linkedProvider,
+	}}); err != nil {
+		return domain.DeliverySessionState{}, err
+	}
 	return st, nil
 }
 
@@ -1067,11 +1219,14 @@ func (r *OrchestrationRepo) GetDeliverySessionStates(ctx context.Context, sessio
 		       COALESCE(sd.deliverer, s.deliverer),
 		       `+deliveryHeldSQL+`, s.ended_at, s.inbox_msg_cursor, s.inbox_bc_cursor,
 		       s.delivery_blocked, s.adapter, a.agent_type,
+		       COALESCE(s.model, ''), COALESCE(ta_sess.provider, ''),
 		       `+switchingSuspensionsSQL+`
 		FROM sessions s
 		JOIN agents a ON a.id = s.agent_id
 		JOIN machines m ON m.id = a.machine_id
 		LEFT JOIN session_deliverers sd ON sd.session_id = s.id
+		LEFT JOIN installations inst_sess ON inst_sess.id = s.installation_id
+		LEFT JOIN tool_accounts ta_sess ON ta_sess.id = COALESCE(s.tool_account_id, inst_sess.tool_account_id)
 		WHERE s.id = ANY($1::bigint[])
 	`, sessionIDs)
 	if err != nil {
@@ -1079,19 +1234,23 @@ func (r *OrchestrationRepo) GetDeliverySessionStates(ctx context.Context, sessio
 	}
 	defer rows.Close()
 
+	states := make([]domain.DeliverySessionState, 0, len(sessionIDs))
+	metas := make([]deliverySessionMeta, 0, len(sessionIDs))
 	for rows.Next() {
 		var (
-			st        domain.DeliverySessionState
-			deliverer *string
-			blocked   *string
-			adapter   string
-			agentType string
-			suspended []string
+			st             domain.DeliverySessionState
+			deliverer      *string
+			blocked        *string
+			adapter        string
+			agentType      string
+			model          string
+			linkedProvider string
+			suspended      []string
 		)
 		if err := rows.Scan(
 			&st.SessionID, &st.AgentID, &st.MachineID, &st.OwnerUserID, &st.Code, &st.WakeMode,
 			&deliverer, &st.HeldAt, &st.EndedAt, &st.InboxMsgCursor, &st.InboxBCCursor,
-			&blocked, &adapter, &agentType, &suspended,
+			&blocked, &adapter, &agentType, &model, &linkedProvider, &suspended,
 		); err != nil {
 			return nil, fmt.Errorf("scan delivery session state: %w", err)
 		}
@@ -1102,10 +1261,25 @@ func (r *OrchestrationRepo) GetDeliverySessionStates(ctx context.Context, sessio
 			st.DeliveryBlocked = *blocked
 		}
 		st.Suspended = deliverySuspended(adapter, agentType, suspended)
-		out[st.SessionID] = st
+		states = append(states, st)
+		metas = append(metas, deliverySessionMeta{
+			adapter:        adapter,
+			agentType:      agentType,
+			model:          model,
+			linkedProvider: linkedProvider,
+		})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate delivery session states: %w", err)
+	}
+	for i := range states {
+		metas[i].state = &states[i]
+	}
+	if err := r.applyCreditPaused(ctx, metas); err != nil {
+		return nil, err
+	}
+	for _, st := range states {
+		out[st.SessionID] = st
 	}
 	return out, nil
 }

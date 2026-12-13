@@ -153,6 +153,13 @@ type creditAlertKey struct {
 	ResetKey  string
 }
 
+type creditResetWakeKey struct {
+	OwnerID   int64
+	MachineID int64
+	Provider  string
+	ResetKey  string
+}
+
 type pendingThreadEvent struct {
 	ThreadID  int64
 	EventType string
@@ -160,9 +167,10 @@ type pendingThreadEvent struct {
 }
 
 type pendingMachineEvent struct {
-	MachineID int64
-	EventType string
-	Payload   map[string]any
+	MachineID    int64
+	EventType    string
+	Payload      map[string]any
+	DeliveryOnly bool
 }
 
 // WorkerService executes all periodic background tasks in agora-server:
@@ -180,9 +188,10 @@ type WorkerService struct {
 	cfg       WorkerConfig
 	stuck     *StuckSessionDetector
 
-	mu               sync.Mutex
-	creditAlertsSent map[creditAlertKey]time.Time
-	skippedTicks     map[string]int
+	mu                   sync.Mutex
+	creditAlertsSent     map[creditAlertKey]time.Time
+	creditResetWakesSent map[creditResetWakeKey]time.Time
+	skippedTicks         map[string]int
 }
 
 // SetStuckDetector attaches a StuckSessionDetector to be evaluated on each fast worker tick.
@@ -217,8 +226,9 @@ func NewWorkerService(
 		clock:            clk,
 		logger:           logger,
 		cfg:              cfg.withDefaults(),
-		creditAlertsSent: make(map[creditAlertKey]time.Time),
-		skippedTicks:     make(map[string]int),
+		creditAlertsSent:     make(map[creditAlertKey]time.Time),
+		creditResetWakesSent: make(map[creditResetWakeKey]time.Time),
+		skippedTicks:         make(map[string]int),
 	}
 }
 
@@ -906,6 +916,56 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 		quotasByProv[acc.Provider] = append(quotasByProv[acc.Provider], qw)
 	}
 
+	var (
+		effects       int
+		switches      int
+		threadEvents  []pendingThreadEvent
+		machineEvents []pendingMachineEvent
+	)
+
+	// Wake machines whose credit-paused sessions had an exhausted window pass
+	// resets_at + CreditResetWakeDelay (30s) and are no longer blocked.
+	wokenMachines := make(map[int64]bool)
+	for _, sess := range sessions {
+		if wokenMachines[sess.MachineID] {
+			continue
+		}
+		tool := inferSessionTool(sess.Adapter, sess.AgentType)
+		prov := domain.ToolInstallationsProviderOnMachine(tool, sess.MachineID, installations, accounts)
+		if prov == "" {
+			prov = domain.ProviderOfTool(tool)
+		}
+		if prov == "" {
+			continue
+		}
+		scopes := domain.ScopesForModel(tool, sess.Model, prov)
+		windows := quotasByProv[prov]
+		if domain.CreditExhausted(windows, scopes, now) != nil {
+			continue
+		}
+		due := domain.CreditResetDueForWakeWindow(windows, scopes, now)
+		if due == nil {
+			continue
+		}
+		resetKey := due.ResetsAt.UTC().Format(time.RFC3339)
+		if !s.claimCreditResetWakeSlot(ctx, ownerID, sess.MachineID, prov, resetKey, now) {
+			continue
+		}
+		wokenMachines[sess.MachineID] = true
+		effects++
+		machineEvents = append(machineEvents, pendingMachineEvent{
+			MachineID:    sess.MachineID,
+			EventType:    "credit.resumed",
+			DeliveryOnly: true,
+			Payload: map[string]any{
+				"machine_id": sess.MachineID,
+				"provider":   prov,
+				"reason":     "credit_reset_due",
+				"resets_at":  resetKey,
+			},
+		})
+	}
+
 	// Sessions stopped by an unavailable subscription (exhausted credit,
 	// human suspension, or repeated launch failures) while something awaits
 	// them: a message, or the handoff note they can no longer write.
@@ -971,7 +1031,7 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 		blocked = append(blocked, c)
 	}
 	if len(blocked) == 0 {
-		return 0, nil, nil, nil
+		return effects, threadEvents, machineEvents, nil
 	}
 
 	// Waiting handoffs first, then the sessions a human works with.
@@ -1005,12 +1065,12 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 	// A suspended account is never a failover target.
 	targetInstallations := domain.WithoutSuspendedInstallations(installations, accounts)
 
-	var (
-		effects       int
-		switches      int
-		threadEvents  []pendingThreadEvent
-		machineEvents []pendingMachineEvent
-	)
+	var lastSwitchByProv map[string]time.Time
+	if acRepo, ok := s.repo.(ports.CreditAntiCascadeRepository); ok {
+		if recentSwitches, swErr := acRepo.ListRecentCreditSwitches(ctx, ownerID, now.Add(-domain.CreditTargetCooldown)); swErr == nil {
+			lastSwitchByProv = domain.LatestCreditSwitchByProvider(recentSwitches, now)
+		}
+	}
 
 	for _, c := range blocked {
 		idle, idleKnown := creditSessionIdle(presences[c.sess.SessionID])
@@ -1019,10 +1079,7 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 			targetInst *domain.Installation
 			target     domain.AvailableModel
 		)
-		// Suspending is the human's own act: it always switches, regardless of
-		// auto_switch_on_unavailable. Exhausted credit and repeated launch
-		// failures require the setting.
-		if c.projectErr == nil && (autoSwitch || c.cause == domain.UnavailableCauseSuspended) && domain.CreditSwitchAllowed(domain.CreditSwitchHistory{
+		switchHistory := domain.CreditSwitchHistory{
 			// Once per lineage prevents back and forth on quota or launch failures.
 			// A suspension is a human act and never targets a suspended subscription.
 			LineageSwitched: c.sess.CreditSwitchedLineage && c.cause != domain.UnavailableCauseSuspended,
@@ -1031,7 +1088,11 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 			AlreadyRelayed:  c.sess.AlreadyRelayed,
 			AbandonedCount:  c.sess.AbandonedAutoCount,
 			LastAbandonedAt: c.sess.LastAbandonedAt,
-		}, now) {
+		}
+		// Suspending is the human's own act: it always switches, regardless of
+		// auto_switch_on_unavailable. Exhausted credit and repeated launch
+		// failures require the setting.
+		if c.projectErr == nil && (autoSwitch || c.cause == domain.UnavailableCauseSuspended) && domain.CreditSwitchAllowed(switchHistory, now) {
 			// Find the best target of the same level on the same machine, respecting ZDR.
 			zdrRequired := true
 			var (
@@ -1070,7 +1131,7 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 				sessCatalog = domain.ModelsOffered(sessCatalog, onMachine, true)
 			}
 			targetInst, target = pickFailoverTarget(
-				arbiter.ForProject(c.project, accounts), sessCatalog, quotaAccounts, quotasByProv, sessInstallations, accounts,
+				arbiter.ForProject(c.project, accounts), sessCatalog, quotaAccounts, quotasByProv, lastSwitchByProv, sessInstallations, accounts,
 				c.sess.MachineID, c.provider, c.tool, rank, c.cause, failingProviders, now, zdrRequired,
 			)
 			// No successor in a project the owner has not approved.
@@ -1080,9 +1141,15 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 			}
 		}
 
+		var chosenTarget *domain.ArbitrationChoice
+		if targetInst != nil {
+			chosenTarget = &domain.ArbitrationChoice{Model: target}
+		}
 		// Two sessions never work in the same files at once: without proof that this
-		// one is between two turns, it is not switched.
-		if targetInst == nil || !idleKnown {
+		// one is between two turns, it is not switched. When the circuit breaker
+		// decides to pause (no healthy target or lineage already relayed), post the
+		// deduplicated pause line and leave the session paused cleanly.
+		if domain.DecideCreditSwitchAction(switchHistory, chosenTarget, now) == domain.CreditSwitchActionPause || !idleKnown {
 			if c.cause == domain.UnavailableCauseLaunchFailures {
 				continue
 			}
@@ -1261,17 +1328,29 @@ func (s *WorkerService) postCreditAlert(
 		evMap["suspended"] = true
 		threadIDs = heldThreadIDs
 	} else {
-		resetKey = now.Format("2006-01-02")
+		resetKey = now.UTC().Format("2006-01-02")
 		if window.ResetsAt != nil {
 			// Providers report the same reset a few instants apart from one measure to the next.
 			resetKey = window.ResetsAt.UTC().Round(time.Hour).Format(time.RFC3339)
 			evMap["resets_at"] = window.ResetsAt.UTC().Format(time.RFC3339)
 		}
+		evMap["reset_cycle"] = resetKey
+		evMap["paused"] = true
 		util := domain.WallThreshold
 		if window.Utilization != nil {
 			util = *window.Utilization
 		}
-		content = fmt.Sprintf("Credit exhausted for %s (%s %s at %.0f%%).", label, provider, window.WindowName, util)
+		if window.ResetsAt != nil {
+			content = fmt.Sprintf(
+				"Credit paused for %s (%s %s at %.0f%%): context kept, expected resume at %s.",
+				label, provider, window.WindowName, util, window.ResetsAt.UTC().Format("15:04 UTC"),
+			)
+		} else {
+			content = fmt.Sprintf(
+				"Credit paused for %s (%s %s at %.0f%%): context kept, will resume automatically when credit returns.",
+				label, provider, window.WindowName, util,
+			)
+		}
 		evMap["window"] = window.WindowName
 		evMap["utilization"] = util
 	}
@@ -1285,9 +1364,22 @@ func (s *WorkerService) postCreditAlert(
 		posted int
 		events []pendingThreadEvent
 	)
+	acRepo, hasACRepo := s.repo.(ports.CreditAntiCascadeRepository)
 	for _, tid := range threadIDs {
-		if !s.claimCreditAlertSlot(ctx, sess.SessionID, tid, provider, resetKey, now) {
-			continue
+		if suspendedAt == nil {
+			if hasACRepo {
+				if already, err := acRepo.CreditPauseNoticeAlreadyPosted(ctx, tid, provider, resetKey); err == nil && already {
+					continue
+				}
+			}
+			// Deduplicate once per (thread_id, provider, reset_cycle).
+			if !s.claimCreditAlertSlot(ctx, 0, tid, provider, resetKey, now) {
+				continue
+			}
+		} else {
+			if !s.claimCreditAlertSlot(ctx, sess.SessionID, tid, provider, resetKey, now) {
+				continue
+			}
 		}
 		var (
 			msgID    int64
@@ -1358,6 +1450,48 @@ func (s *WorkerService) claimCreditAlertSlot(ctx context.Context, sessionID, thr
 	return true
 }
 
+func (s *WorkerService) claimCreditResetWakeSlot(ctx context.Context, ownerID, machineID int64, provider, resetKey string, now time.Time) bool {
+	ttl := 2 * domain.CreditMeasureMaxAge
+	if s.ephemeral != nil {
+		ekey := fmt.Sprintf("credit_reset_wake:%d:%d:%s:%s", ownerID, machineID, provider, resetKey)
+		if _, found, err := s.ephemeral.GetKV(ctx, ekey); err == nil {
+			if found {
+				return false
+			}
+			if err := s.ephemeral.SetKV(ctx, ekey, []byte("1"), ttl); err == nil {
+				return true
+			}
+		}
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.creditResetWakesSent == nil {
+		s.creditResetWakesSent = make(map[creditResetWakeKey]time.Time)
+	}
+	cutoff := now.Add(-ttl)
+	for k, ts := range s.creditResetWakesSent {
+		if !ts.After(cutoff) {
+			delete(s.creditResetWakesSent, k)
+		}
+	}
+	key := creditResetWakeKey{OwnerID: ownerID, MachineID: machineID, Provider: provider, ResetKey: resetKey}
+	if _, exists := s.creditResetWakesSent[key]; exists {
+		return false
+	}
+	if len(s.creditResetWakesSent) >= creditAlertCap {
+		for k := range s.creditResetWakesSent {
+			delete(s.creditResetWakesSent, k)
+			if len(s.creditResetWakesSent) < creditAlertCap {
+				break
+			}
+		}
+	}
+	s.creditResetWakesSent[key] = now
+	return true
+}
+
 func inferSessionTool(adapter, agentType string) string {
 	return domain.SessionTool(adapter, agentType)
 }
@@ -1369,6 +1503,7 @@ func pickFailoverTarget(
 	catalog []domain.AvailableModel,
 	quotaAccounts map[string]domain.QuotaAccount,
 	quotasByProv map[string][]domain.QuotaWindow,
+	lastSwitchByProv map[string]time.Time,
 	installations []domain.Installation,
 	accounts []domain.ToolAccount,
 	machineID int64,
@@ -1414,7 +1549,7 @@ func pickFailoverTarget(
 		available = append(available, m)
 	}
 
-	choice := arbiter.ChooseCreditSwitchTarget(available, quotaAccounts, quotasByProv, rank, cause, now)
+	choice := arbiter.ChooseCreditSwitchTarget(available, quotaAccounts, quotasByProv, lastSwitchByProv, rank, cause, now)
 	if choice == nil {
 		return nil, domain.AvailableModel{}
 	}
@@ -2498,10 +2633,14 @@ func (s *WorkerService) publishMachineEvents(ctx context.Context, events []pendi
 		if err != nil || len(raw) > apiv3.EventPayloadMaxBytes {
 			continue
 		}
-		for _, ch := range []string{
+		channels := []string{
 			actionChannel(ev.MachineID),
 			connectorChannel(ev.MachineID),
-		} {
+		}
+		if ev.DeliveryOnly {
+			channels = []string{machineDeliveryChannel(ev.MachineID)}
+		}
+		for _, ch := range channels {
 			_ = s.bus.Publish(ctx, ch, ports.Event{
 				Channel:    ch,
 				Type:       ev.EventType,

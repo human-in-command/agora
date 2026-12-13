@@ -89,7 +89,7 @@ func TestBuildQuotaAccountPreservesScopedSaturation(t *testing.T) {
 		{ID: 10, MachineID: 1, Tool: "gemini"},
 		{ID: 11, MachineID: 1, Tool: "claude-code"},
 	}
-	inst, model := pickFailoverTarget(arb, domain.ShippedModels(), qaMap, quotasByProv, installations, nil, 1, "zai", "zcode", domain.BasicRank, domain.UnavailableCauseExhausted, nil, now, false)
+	inst, model := pickFailoverTarget(arb, domain.ShippedModels(), qaMap, quotasByProv, nil, installations, nil, 1, "zai", "zcode", domain.BasicRank, domain.UnavailableCauseExhausted, nil, now, false)
 	if inst == nil || inst.Tool != "claude-code" || model.ID == "" {
 		t.Fatalf("expected failover to pick unsaturated claude-code instead of saturated gemini scope, got (%v, %q)", inst, model.ID)
 	}
@@ -378,14 +378,14 @@ func TestPickFailoverTargetCrossPairJudgesAccount(t *testing.T) {
 
 	// ZDR required: claude-code on its non-ZDR account is out, opencode on its
 	// ZDR account is the target — judged on accounts, not tool names.
-	inst, model := pickFailoverTarget(arb, catalog, nil, windows, insts, accounts, 1, "zai", "zcode", domain.StandardRank, domain.UnavailableCauseExhausted, nil, now, true)
+	inst, model := pickFailoverTarget(arb, catalog, nil, windows, nil, insts, accounts, 1, "zai", "zcode", domain.StandardRank, domain.UnavailableCauseExhausted, nil, now, true)
 	if inst == nil || inst.Tool != "opencode" || model.Account != "anthropic" {
 		t.Fatalf("cross-pair failover target = (%v, %+v), want the opencode/anthropic pair", inst, model)
 	}
 
 	// A failing provider is the installation's account provider: Anthropic
 	// failing takes opencode (native OpenRouter) out of play.
-	inst, _ = pickFailoverTarget(arb, catalog, nil, windows, insts, accounts, 1, "zai", "zcode", domain.StandardRank, domain.UnavailableCauseExhausted, map[string]time.Time{"anthropic": now}, now, false)
+	inst, _ = pickFailoverTarget(arb, catalog, nil, windows, nil, insts, accounts, 1, "zai", "zcode", domain.StandardRank, domain.UnavailableCauseExhausted, map[string]time.Time{"anthropic": now}, now, false)
 	if inst == nil || inst.Tool == "opencode" {
 		t.Fatalf("failover target with Anthropic failing = %v, want claude-code on OpenRouter", inst)
 	}

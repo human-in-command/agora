@@ -105,7 +105,7 @@ func TestChooseCreditSwitchTargetKeepsTheLevel(t *testing.T) {
 	pick := func(rank int, google, zai float64, overrides []UserLevelOverride) string {
 		c := arb.ChooseCreditSwitchTarget(others(overrides), nil, map[string][]QuotaWindow{
 			"google": windows(google), "zai": windows(zai), "openai": windows(0),
-		}, rank, UnavailableCauseExhausted, now)
+		}, nil, rank, UnavailableCauseExhausted, now)
 		if c == nil {
 			return ""
 		}
@@ -166,7 +166,9 @@ func TestCreditHasRoomForCause(t *testing.T) {
 		"suspended accepts 95%":            {UnavailableCauseSuspended, []QuotaWindow{win("5h", 3, 0), win("week", 95, 0)}, true},
 		"suspended accepts 99.9%":          {UnavailableCauseSuspended, []QuotaWindow{win("5h", 3, 0), win("week", 99.9, 0)}, true},
 		"suspended rejects wall (100%)":    {UnavailableCauseSuspended, []QuotaWindow{win("5h", 3, 0), win("week", 100, 0)}, false},
-		"launch failures accepts 95%":      {UnavailableCauseLaunchFailures, []QuotaWindow{win("5h", 3, 0), win("week", 95, 0)}, true},
+		"launch failures accepts 85%":      {UnavailableCauseLaunchFailures, []QuotaWindow{win("5h", 3, 0), win("week", 85, 0)}, true},
+		"launch failures rejects 85.1%":    {UnavailableCauseLaunchFailures, []QuotaWindow{win("5h", 3, 0), win("week", 85.1, 0)}, false},
+		"launch failures rejects 95%":      {UnavailableCauseLaunchFailures, []QuotaWindow{win("5h", 3, 0), win("week", 95, 0)}, false},
 		"launch failures rejects wall":     {UnavailableCauseLaunchFailures, []QuotaWindow{win("5h", 3, 0), win("week", 100, 0)}, false},
 		"suspended rejects stale measure":  {UnavailableCauseSuspended, []QuotaWindow{win("week", 50, 2*time.Hour)}, false},
 		"suspended rejects unmeasured":     {UnavailableCauseSuspended, nil, false},
@@ -216,7 +218,7 @@ func TestChooseCreditSwitchTargetSuspendedUsesTargetUpToWall(t *testing.T) {
 		}
 		return arb.ChooseCreditSwitchTarget(available, accounts, map[string][]QuotaWindow{
 			"google": googleWindows,
-		}, AdvancedRank, cause, now)
+		}, nil, AdvancedRank, cause, now)
 	}
 
 	if c := pickGoogle(&uWeek85, UnavailableCauseSuspended); c == nil || c.Model.Account != "google" || c.Model.ID != "gemini-4-neon-high" {
@@ -225,8 +227,11 @@ func TestChooseCreditSwitchTargetSuspendedUsesTargetUpToWall(t *testing.T) {
 	if c := pickGoogle(&uWeek95, UnavailableCauseSuspended); c == nil || c.Model.Account != "google" || c.Model.ID != "gemini-4-neon-high" {
 		t.Fatalf("suspended with Google 3%% 5h / 95%% week = %+v, want google/gemini-4-neon-high", c)
 	}
-	if c := pickGoogle(&uWeek95, UnavailableCauseLaunchFailures); c == nil || c.Model.Account != "google" || c.Model.ID != "gemini-4-neon-high" {
-		t.Fatalf("launch failures with Google 3%% 5h / 95%% week = %+v, want google/gemini-4-neon-high", c)
+	if c := pickGoogle(&uWeek85, UnavailableCauseLaunchFailures); c == nil || c.Model.Account != "google" || c.Model.ID != "gemini-4-neon-high" {
+		t.Fatalf("launch failures with Google 3%% 5h / 85%% week = %+v, want google/gemini-4-neon-high", c)
+	}
+	if c := pickGoogle(&uWeek95, UnavailableCauseLaunchFailures); c != nil {
+		t.Fatalf("launch failures with Google 3%% 5h / 95%% week = %+v, want nil (85%% margin applies)", c)
 	}
 	if c := pickGoogle(&uWeek95, UnavailableCauseExhausted); c != nil {
 		t.Fatalf("exhausted with Google at 95%% week = %+v, want nil (70%% margin applies)", c)
@@ -311,4 +316,170 @@ func TestProviderRepeatedLaunchFailures(t *testing.T) {
 			t.Fatalf("got = %v, want only anthropic", got)
 		}
 	})
+}
+
+func TestCreditTargetCooldownAndPostSwitchConfirmation(t *testing.T) {
+	now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
+	win := func(name string, util float64, measuredAt time.Time) QuotaWindow {
+		return QuotaWindow{WindowName: name, Utilization: &util, MeasuredAt: measuredAt}
+	}
+
+	switched2mAgo := now.Add(-2 * time.Minute)
+	switched5mAgo := now.Add(-5 * time.Minute)
+
+	t.Run("latest switches filter by cooldown window", func(t *testing.T) {
+		got := LatestCreditSwitchByProvider([]RecentCreditSwitch{
+			{TargetProvider: "Google", SwitchedAt: now.Add(-4 * time.Minute)},
+			{TargetProvider: "google", SwitchedAt: switched2mAgo},
+			{TargetProvider: "openai", SwitchedAt: switched5mAgo}, // exactly 5m ago -> expired
+			{TargetProvider: "zai", SwitchedAt: now.Add(-10 * time.Minute)},
+		}, now)
+		if len(got) != 1 || !got["google"].Equal(switched2mAgo) {
+			t.Fatalf("latest switches = %v, want google at -2m only", got)
+		}
+	})
+
+	t.Run("target readiness inside and outside cooldown", func(t *testing.T) {
+		for name, tc := range map[string]struct {
+			windows      []QuotaWindow
+			lastSwitchAt time.Time
+			want         bool
+		}{
+			"no recent switch": {
+				[]QuotaWindow{win("5h", 40, now.Add(-10*time.Minute))},
+				time.Time{},
+				true,
+			},
+			"5 minutes elapsed": {
+				[]QuotaWindow{win("5h", 60, now.Add(-10*time.Minute))},
+				switched5mAgo,
+				true,
+			},
+			"within 5m without post-switch measure": {
+				[]QuotaWindow{win("5h", 20, now.Add(-3*time.Minute))},
+				switched2mAgo,
+				false,
+			},
+			"within 5m with measure equal to switch timestamp": {
+				[]QuotaWindow{win("5h", 20, switched2mAgo)},
+				switched2mAgo,
+				false,
+			},
+			"within 5m confirmed <= 70% after switch": {
+				[]QuotaWindow{win("5h", 70, now.Add(-time.Minute)), win("week", 50, now.Add(-time.Minute))},
+				switched2mAgo,
+				true,
+			},
+			"within 5m post-switch measure above 70%": {
+				[]QuotaWindow{win("5h", 70.1, now.Add(-time.Minute))},
+				switched2mAgo,
+				false,
+			},
+			"within 5m only one of two windows re-measured after switch": {
+				[]QuotaWindow{win("5h", 30, now.Add(-time.Minute)), win("week", 30, now.Add(-3*time.Minute))},
+				switched2mAgo,
+				false,
+			},
+		} {
+			if got := CreditTargetReady(tc.windows, []string{""}, tc.lastSwitchAt, now); got != tc.want {
+				t.Errorf("%s: CreditTargetReady = %v, want %v", name, got, tc.want)
+			}
+		}
+	})
+
+	t.Run("ChooseCreditSwitchTarget skips cooled-down provider until confirmed or expired", func(t *testing.T) {
+		arb := NewDefaultArbiter()
+		arb.Unknown = map[string]bool{"openai": true}
+		var available []AvailableModel
+		for _, m := range ShippedModels() {
+			if m.Account != "anthropic" {
+				available = append(available, m)
+			}
+		}
+		u20 := 20.0
+		preSwitch := map[string][]QuotaWindow{
+			"google": {{WindowName: "5h", Utilization: &u20, MeasuredAt: now.Add(-3 * time.Minute)}},
+		}
+		postSwitch := map[string][]QuotaWindow{
+			"google": {{WindowName: "5h", Utilization: &u20, MeasuredAt: now.Add(-time.Minute)}},
+		}
+		last := map[string]time.Time{"google": switched2mAgo}
+
+		if c := arb.ChooseCreditSwitchTarget(available, nil, preSwitch, last, ExpertRank, UnavailableCauseExhausted, now); c != nil {
+			t.Fatalf("inside cooldown without post-switch measure = %+v, want nil", c)
+		}
+		if c := arb.ChooseCreditSwitchTarget(available, nil, postSwitch, last, ExpertRank, UnavailableCauseExhausted, now); c == nil || c.Model.Account != "google" {
+			t.Fatalf("inside cooldown with post-switch <=70%% measure = %+v, want google", c)
+		}
+		if c := arb.ChooseCreditSwitchTarget(available, nil, preSwitch, map[string]time.Time{"google": switched5mAgo}, ExpertRank, UnavailableCauseExhausted, now); c == nil || c.Model.Account != "google" {
+			t.Fatalf("after 5m cooldown = %+v, want google", c)
+		}
+	})
+}
+
+func TestDecideCreditSwitchActionBreaker(t *testing.T) {
+	now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
+	choice := &ArbitrationChoice{Model: AvailableModel{ID: "gemini-4-neon-xhigh", Account: "google"}}
+	allowed := CreditSwitchHistory{LaunchedByAgora: true}
+
+	if got := DecideCreditSwitchAction(allowed, choice, now); got != CreditSwitchActionSwitch {
+		t.Fatalf("allowed with target = %q, want switch", got)
+	}
+	if got := DecideCreditSwitchAction(allowed, nil, now); got != CreditSwitchActionPause {
+		t.Fatalf("no healthy target = %q, want pause", got)
+	}
+	if got := DecideCreditSwitchAction(CreditSwitchHistory{LaunchedByAgora: true, LineageSwitched: true}, choice, now); got != CreditSwitchActionPause {
+		t.Fatalf("lineage already switched = %q, want pause", got)
+	}
+	if got := DecideCreditSwitchAction(CreditSwitchHistory{LaunchedByAgora: true, AlreadyRelayed: true}, choice, now); got != CreditSwitchActionPause {
+		t.Fatalf("already relayed = %q, want pause", got)
+	}
+}
+
+func TestQuotaDroppedBelowResumeAndResetWake(t *testing.T) {
+	now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
+	u100, u95, u94, u20 := 100.0, 95.0, 94.9, 20.0
+
+	prev := []QuotaWindow{{ToolAccountID: 7, Scope: "", WindowName: "5h", Utilization: &u100, MeasuredAt: now.Add(-10 * time.Minute)}}
+	if QuotaDroppedBelowResume(prev, []QuotaWindow{{ToolAccountID: 7, Scope: "", WindowName: "5h", Utilization: &u95, MeasuredAt: now}}) {
+		t.Fatal("95% must not trigger resume wake (strictly below 95%)")
+	}
+	if !QuotaDroppedBelowResume(prev, []QuotaWindow{{ToolAccountID: 7, Scope: "", WindowName: "5h", Utilization: &u94, MeasuredAt: now}}) {
+		t.Fatal("94.9% must trigger resume wake")
+	}
+	if QuotaDroppedBelowResume([]QuotaWindow{{ToolAccountID: 7, Scope: "", WindowName: "5h", Utilization: &u94}}, []QuotaWindow{{ToolAccountID: 7, Scope: "", WindowName: "5h", Utilization: &u20}}) {
+		t.Fatal("non-exhausted previous window must not trigger resume wake")
+	}
+
+	resetAt := now.Add(-30 * time.Second)
+	notYetAt := now.Add(-29 * time.Second)
+	tooOldAt := now.Add(-61 * time.Minute)
+	if w := CreditResetDueForWakeWindow([]QuotaWindow{
+		{Scope: "", WindowName: "5h", Utilization: &u100, MeasuredAt: now.Add(-10 * time.Minute), ResetsAt: &notYetAt},
+	}, []string{""}, now); w != nil {
+		t.Fatalf("resets_at + 29s = %+v, want nil", w)
+	}
+	if w := CreditResetDueForWakeWindow([]QuotaWindow{
+		{Scope: "", WindowName: "5h", Utilization: &u100, MeasuredAt: now.Add(-10 * time.Minute), ResetsAt: &resetAt},
+	}, []string{""}, now); w == nil {
+		t.Fatal("resets_at + 30s must be due for wake")
+	}
+	if w := CreditResetDueForWakeWindow([]QuotaWindow{
+		{Scope: "", WindowName: "5h", Utilization: &u100, MeasuredAt: now.Add(-90 * time.Minute), ResetsAt: &tooOldAt},
+	}, []string{""}, now); w != nil {
+		t.Fatalf("resets_at older than 1h = %+v, want nil", w)
+	}
+
+	floor := now.Add(CreditRefusalRearmDelay)
+	if got := OutOfCreditResetsAt(nil, now); !got.Equal(floor) {
+		t.Fatalf("OutOfCreditResetsAt(nil) = %v, want %v", got, floor)
+	}
+	soon := now.Add(time.Minute)
+	if got := OutOfCreditResetsAt(&soon, now); !got.Equal(floor) {
+		t.Fatalf("OutOfCreditResetsAt(+1m) = %v, want %v", got, floor)
+	}
+	later := now.Add(2 * time.Hour)
+	if got := OutOfCreditResetsAt(&later, now); !got.Equal(later) {
+		t.Fatalf("OutOfCreditResetsAt(+2h) = %v, want %v", got, later)
+	}
 }
