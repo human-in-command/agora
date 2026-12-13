@@ -523,8 +523,8 @@ func TestRunCreditFailoverTick_IncludesNameAndReasoning(t *testing.T) {
 			},
 			quotas: map[int64][]domain.QuotaWindow{
 				1: {
-					{ToolAccountID: 1, Scope: "account", WindowName: "5h", Utilization: &utilWall, MeasuredAt: clk.now},
-					{ToolAccountID: 2, Scope: "account", WindowName: "5h", Utilization: &utilOK, MeasuredAt: clk.now},
+					{ToolAccountID: 1, Scope: "", WindowName: "5h", Utilization: &utilWall, MeasuredAt: clk.now},
+					{ToolAccountID: 2, Scope: "", WindowName: "5h", Utilization: &utilOK, MeasuredAt: clk.now},
 				},
 			},
 			installations: map[int64][]domain.Installation{
