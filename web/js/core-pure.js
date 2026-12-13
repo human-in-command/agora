@@ -295,3 +295,27 @@ export function defaultOrganization(orgs) {
   }
   return better;
 }
+
+/**
+ * Formats an API error for display in the web UI, translating known structured
+ * server error codes (such as 409 `session_ended`) into localized FR/EN copy so
+ * raw English CLI hints (e.g. `agora pulse`) are never shown to the human.
+ */
+export function formatApiError(e, fallbackWhy) {
+  const b = (e && e.body) || {};
+  const rawWhy = typeof b.why === 'string' ? b.why.trim() : '';
+  const rawHint = typeof b.what_to_do === 'string' ? b.what_to_do.trim() : '';
+  const isSessionEnded = b.error === 'session_ended'
+    || (e && e.status === 409 && /^Session .+ has ended\.?$/i.test(rawWhy));
+  if (isSessionEnded) {
+    const liveMatch = rawHint.match(/^Live sessions of this agent:\s*(.+?)\.?$/i);
+    const whatToDo = liveMatch
+      ? tp('core.err_session_ended_live', { sessions: liveMatch[1].trim() })
+      : tp('core.err_session_ended_hint');
+    return { why: tp('core.err_session_ended_why'), whatToDo };
+  }
+  return {
+    why: rawWhy || (e && e.message) || fallbackWhy || tp('core.error_dot'),
+    whatToDo: rawHint,
+  };
+}

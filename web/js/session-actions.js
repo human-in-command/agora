@@ -19,6 +19,7 @@
  */
 
 import { $, all, api, clear, errorBox, h, navigate, doSessionName, toolName } from './core.js';
+import { formatApiError } from './core-pure.js';
 import { unfilteredPath } from './context-filter-pure.js';
 import { openNewThread } from './participant-picker.js';
 import { EFFORT_MAX, sortThreadsByRepo } from './machines-pure.js';
@@ -295,7 +296,7 @@ export function strip(o) {
     try { r = await o.envoyer(); } catch (e) {
       go.disabled = false; cancel.disabled = false;
       if (e && e.status === 401) { status.textContent = ''; return; }
-      status.textContent = (e && e.body && e.body.why) || (e && e.message) || tp('gs.refused_dot');
+      status.textContent = formatApiError(e, tp('gs.refused_dot')).why;
       status.className = 'gs-status err';
       return;
     }

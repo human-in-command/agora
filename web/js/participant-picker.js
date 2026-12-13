@@ -26,6 +26,7 @@
  */
 
 import { localizeServerText, tp } from './i18n-pure.js';
+import { formatApiError } from './core-pure.js';
 import { api, appendAll, clear, errorBox, h, hasRepo, HUMAN_TYPE, navigate, doSessionName, toolName } from './core.js';
 import { lengthWarning } from './composer.js';
 import { working } from './activity.js';
@@ -1747,7 +1748,7 @@ export function participantsWindow(opts) {
       } catch (err) {
         if (err.status === 401) return;
         refusal += 1;
-        mark(e.ligne, (err.body && err.body.why) || tp('cp.add_refused'), null);
+        mark(e.ligne, formatApiError(err, tp('cp.add_refused')).why, null);
       }
     }
     for (const l of launches) {

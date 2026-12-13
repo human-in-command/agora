@@ -1063,6 +1063,16 @@ func (r *SessionRepo) CloseSession(ctx context.Context, sessionID int64, reason 
 	}
 	_, _ = q.Exec(ctx, `DELETE FROM session_deliverers WHERE session_id = $1`, sessionID)
 	_, _ = q.Exec(ctx, `DELETE FROM turn_waits WHERE session_id = $1`, sessionID)
+	// Resolve pending join requests for this session without deleting the
+	// historical rows so ended sessions never remain actionable in For You.
+	if _, err := q.Exec(ctx, `
+		UPDATE entry_requests
+		SET resolved_at = COALESCE(resolved_at, $2)
+		WHERE session_id = $1
+		  AND resolved_at IS NULL
+	`, sessionID, now); err != nil {
+		return domain.SessionDetail{}, fmt.Errorf("resolve entry requests for session %d: %w", sessionID, err)
+	}
 	if reason != "restarted" {
 		if err := r.cleanupEndedSessionThreads(ctx, sessionID, reason, now); err != nil {
 			return domain.SessionDetail{}, err

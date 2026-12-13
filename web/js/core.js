@@ -13,7 +13,7 @@ import { appEl, current, docRef, showLock, threadId } from './state.js';
 import { mergeScopes, actionScope, affectedViews } from './change-pure.js';
 import { createTints, LIGHT_BACKGROUNDS, DARK_BACKGROUNDS, sessionFold } from './tints-pure.js';
 import { probeDelay, actionFailure, unavailable, bannerText } from './reconnect-pure.js';
-import { createReader, parisDateTime, now, recordServerClock } from './core-pure.js';
+import { createReader, formatApiError, parisDateTime, now, recordServerClock } from './core-pure.js';
 import { displayName } from './sessions-pure.js';
 import { externalAgentAddress, externalAgentDisplayName, isExternalAgent } from './agent-name-pure.js';
 import { briefLabel, modelPill } from './model-pure.js';
@@ -840,8 +840,8 @@ export async function all(path, opts) {
 }
 
 export function errorBox(e) {
-  const b = (e && e.body) || {};
+  const { why, whatToDo } = formatApiError(e);
   return h('div', { class: 'error-line', role: 'alert' },
-    b.why || (e && e.message) || tp('core.error_dot'),
-    b.what_to_do ? h('div', { class: 'faint', text: b.what_to_do }) : null);
+    why,
+    whatToDo ? h('div', { class: 'faint', text: whatToDo }) : null);
 }
