@@ -918,23 +918,33 @@ func (g *Operations) docAttach(a A, rest []string) (Output, error) {
 	case 2:
 		if !isPositiveInt(rest[0]) || !isPositiveInt(rest[1]) {
 			return Output{}, usage("doc attach requires <target-thread> <doc>",
-				"agora doc attach <target-thread> <doc> [--readonly]")
+				"agora doc attach <target-thread> <doc> [--readonly] [--confirm] [--for human]")
 		}
 		pathThread, docID, targetThread = rest[0], rest[1], rest[0]
 	case 3:
 		if !isPositiveInt(rest[0]) || !isPositiveInt(rest[1]) || !isPositiveInt(rest[2]) {
 			return Output{}, usage("doc attach requires <source-thread> <doc> <target-thread>",
-				"agora doc attach <target-thread> <doc> [--readonly]")
+				"agora doc attach <target-thread> <doc> [--readonly] [--confirm] [--for human]")
 		}
 		pathThread, docID, targetThread = rest[0], rest[1], rest[2]
 		tid, _ := strconv.ParseInt(targetThread, 10, 64)
 		body.Set("target_thread_id", tid)
 	default:
 		return Output{}, usage("doc attach requires <target-thread> <doc>",
-			"agora doc attach <target-thread> <doc> [--readonly]")
+			"agora doc attach <target-thread> <doc> [--readonly] [--confirm] [--for human]")
 	}
 	if a.b("readonly") {
 		body.Set("readonly", true)
+	}
+	if a.b("confirm") {
+		body.Set("confirm", true)
+	}
+	if audience := strings.TrimSpace(a.s("for")); audience != "" {
+		if audience != "human" {
+			return Output{}, usage("doc attach only supports --for human (got --for "+audience+")",
+				"agora doc attach <target-thread> <doc> [--readonly] [--confirm | --for human]")
+		}
+		body.Set("audience", "human")
 	}
 	r, raw, err := g.sending("POST", "/api/v3/threads/"+pathThread+"/decks/"+docID+"/attach", body)
 	if err != nil {

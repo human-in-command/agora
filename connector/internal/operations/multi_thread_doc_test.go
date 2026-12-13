@@ -95,6 +95,129 @@ func TestDocAttachAndDetachCLI(t *testing.T) {
 	}
 }
 
+func TestDocAttachConfirmAndForHumanCLI(t *testing.T) {
+	var nextConflict bool
+	sv, seen := mockService(t, func(rec recordedHTTP, _ *http.Request) *http.Response {
+		if nextConflict {
+			nextConflict = false
+			return jsonResp(409, map[string]any{
+				"error":      "agents_doc_in_human_thread",
+				"why":        "This document has audience 'agents' and will stay hidden from the human's 'For me' view when attached to a thread with a human participant.",
+				"what_to_do": "Pass audience='human' (--for human) to promote the document for the human, or confirm=true (--confirm) to keep it as an agents-only note.",
+			})
+		}
+		switch {
+		case rec.Method == "POST" && rec.Path == "/api/v3/threads/42/decks/12/attach":
+			return jsonResp(201, map[string]any{
+				"document_id":           12,
+				"title":                 "Agent Note",
+				"origin_thread_id":      10,
+				"target_thread_id":      42,
+				"access_mode":           "edit",
+				"effective_access_mode": "edit",
+				"audience":              "agents",
+				"already":               false,
+			})
+		case rec.Method == "POST" && rec.Path == "/api/v3/threads/10/decks/12/attach":
+			return jsonResp(201, map[string]any{
+				"document_id":           12,
+				"title":                 "Agent Note",
+				"origin_thread_id":      10,
+				"target_thread_id":      42,
+				"access_mode":           "edit",
+				"effective_access_mode": "edit",
+				"audience":              "human",
+				"already":               false,
+			})
+		default:
+			return jsonResp(404, map[string]any{"error": "not_found"})
+		}
+	})
+
+	// --confirm sends confirm=true without audience
+	r := runCLI(t, sv, []string{"doc", "attach", "42", "12", "--confirm"}, nil)
+	if code, _ := pyjson.Int(r.Get("code")); code != grammar.OK {
+		t.Fatalf("doc attach --confirm failed: %s", r.Get("output"))
+	}
+	if len(*seen) != 1 {
+		t.Fatalf("expected 1 HTTP call, got %d", len(*seen))
+	}
+	if (*seen)[0].Body["confirm"] != true {
+		t.Fatalf("expected confirm=true in body, got %+v", (*seen)[0].Body)
+	}
+	if _, hasAudience := (*seen)[0].Body["audience"]; hasAudience {
+		t.Fatalf("did not expect audience in --confirm body, got %+v", (*seen)[0].Body)
+	}
+
+	// --for human sends audience="human" without confirm
+	r = runCLI(t, sv, []string{"doc", "attach", "42", "12", "--for", "human"}, nil)
+	if code, _ := pyjson.Int(r.Get("code")); code != grammar.OK {
+		t.Fatalf("doc attach --for human failed: %s", r.Get("output"))
+	}
+	if len(*seen) != 2 {
+		t.Fatalf("expected 2 HTTP calls, got %d", len(*seen))
+	}
+	if (*seen)[1].Body["audience"] != "human" {
+		t.Fatalf("expected audience=human in body, got %+v", (*seen)[1].Body)
+	}
+	if _, hasConfirm := (*seen)[1].Body["confirm"]; hasConfirm {
+		t.Fatalf("did not expect confirm in --for human body, got %+v", (*seen)[1].Body)
+	}
+
+	// 3-arg attach with --for human and --readonly
+	r = runCLI(t, sv, []string{"doc", "attach", "10", "12", "42", "--for", "human", "--readonly"}, nil)
+	if code, _ := pyjson.Int(r.Get("code")); code != grammar.OK {
+		t.Fatalf("doc attach 3-arg --for human --readonly failed: %s", r.Get("output"))
+	}
+	if len(*seen) != 3 {
+		t.Fatalf("expected 3 HTTP calls, got %d", len(*seen))
+	}
+	if (*seen)[2].Body["target_thread_id"] != float64(42) || (*seen)[2].Body["audience"] != "human" || (*seen)[2].Body["readonly"] != true {
+		t.Fatalf("unexpected 3-arg body: %+v", (*seen)[2].Body)
+	}
+
+	// --for agents is rejected locally with exit code 2 (no HTTP call)
+	r = runCLI(t, sv, []string{"doc", "attach", "42", "12", "--for", "agents"}, nil)
+	if code, _ := pyjson.Int(r.Get("code")); code != grammar.USAGE {
+		t.Fatalf("expected USAGE (%d) for --for agents on attach, got %d: %s", grammar.USAGE, code, r.Get("output"))
+	}
+	if len(*seen) != 3 {
+		t.Fatalf("expected no HTTP call on invalid --for agents, got %d calls", len(*seen))
+	}
+	if out := s(r.Get("output")); !strings.Contains(out, "--for human") || !strings.Contains(out, "--confirm") {
+		t.Errorf("expected actionable usage mentioning --for human and --confirm, got: %s", out)
+	}
+
+	// --for invalid is rejected at grammar parse time with *grammar.UsageError
+	if _, err := sv.Grammar.Parse([]string{"doc", "attach", "42", "12", "--for", "invalid"}); err == nil {
+		t.Fatalf("expected parse error for --for invalid")
+	}
+
+	// 409 agents_doc_in_human_thread renders why + what_to_do with exact CLI flags
+	nextConflict = true
+	r = runCLI(t, sv, []string{"doc", "attach", "42", "12"}, nil)
+	if code, _ := pyjson.Int(r.Get("code")); code != grammar.REFUSAL {
+		t.Fatalf("expected REFUSAL (%d) on 409, got %d: %s", grammar.REFUSAL, code, r.Get("output"))
+	}
+	conflictOut := s(r.Get("output"))
+	for _, want := range []string{"agents_doc_in_human_thread", "audience 'agents'", "--for human", "--confirm"} {
+		if !strings.Contains(conflictOut, want) {
+			t.Errorf("409 output missing %q:\n%s", want, conflictOut)
+		}
+	}
+
+	// agora help doc documents --confirm and --for human on doc attach
+	helpText, err := sv.Grammar.Help("doc")
+	if err != nil {
+		t.Fatalf("Help(doc): %v", err)
+	}
+	for _, want := range []string{"[--confirm]", "--confirm: with attach:", "--for human", "agora doc attach 42 12 [--readonly] [--confirm|--for human]"} {
+		if !strings.Contains(helpText, want) {
+			t.Errorf("help doc missing %q:\n%s", want, helpText)
+		}
+	}
+}
+
 func TestDocListAndReadMultiThreadDisplay(t *testing.T) {
 	sv, _ := mockService(t, func(rec recordedHTTP, _ *http.Request) *http.Response {
 		switch {
