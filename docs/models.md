@@ -10,7 +10,7 @@ Three sources, line by line, the first one winning:
 
 ## A file
 
-Its name is the tool's: `claude-code.json`, `codex.json`, `cursor-agent.json`, `gemini.json`, `zcode.json`…
+Its name is the tool's: `claude-code.json`, `codex.json`, `cursor-agent.json`, `gemini.json`, `opencode.json`, `zcode.json`…
 
 ```json
 {"provider": "cursor", "models": [
@@ -29,6 +29,7 @@ Its name is the tool's: `claude-code.json`, `codex.json`, `cursor-agent.json`, `
 - `{version}` stands for a version number only, and takes the newest one your machines offer. It never matches `-fast`, `-thinking` or an effort.
 - Between subscriptions equally full, the first line is picked first.
 - A model no line matches is never picked automatically; it runs when someone names it.
+- A line names a model without its path, and a machine's declaration completes it: when a tool declares its models, the line is offered there only as one of them. `opencode.json` ranks OpenRouter's Free Models Router as `{"model": "free", "level": "standard"}`; a machine offers it as `openrouter/openrouter/free`, which OpenCode takes as `--model`.
 
 ## On your instance
 

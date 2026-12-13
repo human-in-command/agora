@@ -71,6 +71,40 @@ func TestModelAllowed(t *testing.T) {
 	}
 }
 
+// The Free Models Router is the one OpenRouter identifier the zero-cost guard
+// lets through without the suffix (GH #403): the exact one, under its provider.
+func TestModelAllowedAcceptsTheFreeRouter(t *testing.T) {
+	if err := ModelAllowed(FreeRouter); err != nil {
+		t.Fatalf("the free router: %v", err)
+	}
+	for _, no := range []string{
+		"openrouter/OpenRouter/free", // the exact identifier only
+		"openrouter/openrouter/free/paid",
+		"openrouter/openrouter/free:paid",
+		"openrouter/openrouter/freebie",
+		"openrouter/x/free",
+	} {
+		if ModelAllowed(no) == nil {
+			t.Errorf("%q accepted", no)
+		}
+	}
+	// The guard stays keyed by the model's own provider.
+	for _, other := range []string{"groq/openrouter/free", "groq/x/free"} {
+		if err := ModelAllowed(other); err != nil {
+			t.Errorf("%s: %v", other, err)
+		}
+	}
+}
+
+// The machine configuration replaces the CLI catalogue: the router is kept
+// there as well, a paid OpenRouter model still is not.
+func TestCatalogModelsKeepTheRouterFromTheConfiguration(t *testing.T) {
+	a := &Agent{conf: pyjson.O("modeles", []any{FreeRouter, "openrouter/openai/gpt-4o-mini"})}
+	if l := a.CatalogModels(); len(l) != 1 || l[0].ID != FreeRouter {
+		t.Fatalf("configured catalogue = %+v, want the free router alone", l)
+	}
+}
+
 func TestOpenCodeCommand(t *testing.T) {
 	argv, err := OpenCodeCommand("linux", "/bin/opencode", Turn{Invite: "-rm everything", Folder: "/r",
 		Resumption: "ses_ddb8e0868ffeBclhD2W7x4zASZ", Model: "openrouter/a/b:free", Variant: "high",
@@ -86,6 +120,11 @@ func TestOpenCodeCommand(t *testing.T) {
 	}
 	if _, err := OpenCodeCommand("linux", "/bin/opencode", Turn{Invite: "x", Folder: "/r", Model: "openrouter/a/b"}); err == nil {
 		t.Fatal("a paid OpenRouter model went out")
+	}
+	// Each turn is guarded like the spawn: the router goes out, as `--model` takes it.
+	if argv, err := OpenCodeCommand("linux", "/bin/opencode", Turn{Invite: "x", Folder: "/r", Model: FreeRouter}); err != nil ||
+		!slices.Contains(argv, FreeRouter) {
+		t.Fatalf("the free router: %v, %q", err, argv)
 	}
 	if _, err := OpenCodeCommand("linux", "/bin/opencode", Turn{Invite: strings.Repeat("x", maxPrompt("linux")+1), Folder: "/r"}); err == nil {
 		t.Fatal("an oversized prompt went out")
@@ -137,6 +176,55 @@ func TestVerboseModels(t *testing.T) {
 	}
 	if l[1].ID != "openrouter/google/gemma-4-31b-it:free" || l[1].Default {
 		t.Fatalf("%+v", l[1])
+	}
+}
+
+// The Free Models Router as `opencode models openrouter --verbose` lists it, in
+// the shape measured on 1.19.6: cost 0/0, a 200k window, tool calls (GH #403).
+const routerVerbose = `openrouter/openrouter/free
+{
+  "id": "openrouter/free",
+  "name": "Free Models Router",
+  "cost": {"input": 0, "output": 0},
+  "limit": {"context": 200000},
+  "capabilities": {"toolcall": true}
+}
+`
+
+func TestVerboseModelsKeepTheFreeRouter(t *testing.T) {
+	l := VerboseModels(routerVerbose + verbose)
+	if len(l) != 3 {
+		t.Fatalf("%+v", l)
+	}
+	// By its window, among the `:free` models; the default stays the first.
+	if r := l[2]; r.ID != FreeRouter || r.Window != 200000 || r.Label != "Free Models Router" || r.Default {
+		t.Fatalf("router = %+v", r)
+	}
+	if l[0].ID != "openrouter/nvidia/nemotron-3.5-super-vl:free" || l[1].ID != "openrouter/google/gemma-4-31b-it:free" {
+		t.Fatalf("the `:free` models moved: %+v", l)
+	}
+}
+
+// The router is held to what it announces, like a `:free` model: no cost, and
+// tool calls.
+func TestVerboseModelsHoldTheFreeRouterToZeroCostAndToolCalls(t *testing.T) {
+	entry := func(cost, toolCall string) string {
+		return "openrouter/openrouter/free\n{\n  \"id\": \"openrouter/free\",\n  \"name\": \"Free Models Router\",\n" + cost +
+			"  \"limit\": {\"context\": 200000},\n  \"capabilities\": {\"toolcall\": " + toolCall + "}\n}\n"
+	}
+	zeroCost := entry("  \"cost\": {\"input\": 0, \"output\": 0},\n", "true")
+	for name, out := range map[string]string{
+		"paid input":        entry("  \"cost\": {\"input\": 0.1, \"output\": 0},\n", "true"),
+		"paid output":       entry("  \"cost\": {\"input\": 0, \"output\": 0.2},\n", "true"),
+		"no announced cost": entry("", "true"),
+		"no tool call":      entry("  \"cost\": {\"input\": 0, \"output\": 0},\n", "false"),
+	} {
+		if l := VerboseModels(out); len(l) != 0 {
+			t.Errorf("%s: the router is offered: %+v", name, l)
+		}
+	}
+	if l := VerboseModels(zeroCost); len(l) != 1 || l[0].ID != FreeRouter || !l[0].Default || l[0].Window != 200000 {
+		t.Fatalf("router = %+v, want the one model, the default", l)
 	}
 }
 

@@ -17,7 +17,7 @@
 // Guard rails, the same as cursor-agent and gemini: never outside a git
 // repository, nor in the home directory; never outside a root confirmed in
 // Agora, nor in a repository that is not ticked there. And the zero-cost rule
-// (models.go): only `:free` OpenRouter models.
+// (models.go): only the free OpenRouter models, `:free` or the router.
 package opencode
 
 import (

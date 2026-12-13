@@ -1,0 +1,6 @@
+{
+  "provider": "openrouter",
+  "models": [
+    {"model": "free", "level": "standard"}
+  ]
+}

@@ -809,15 +809,25 @@ func ProviderGuaranteesZDR(provider string) bool {
 	return !NonZDRProviders[strings.ToLower(strings.TrimSpace(provider))]
 }
 
+// OpenRouterFreeRouter is OpenRouter's Free Models Router: each request goes to a
+// free model available at call time, so a level given to it does not go stale as
+// one given to a `:free` model does when that model leaves the free tier. The
+// grid names it "free" (server/models/opencode.json): a line carries no path,
+// and what the machine declares completes it.
+const OpenRouterFreeRouter = "openrouter/openrouter/free"
+
 // OfferModelAllowed reports whether a machine-offered model identifier may be
-// selected for a provider whose catalog comes from the host offer.
+// selected for a provider whose catalog comes from the host offer. OpenRouter
+// serves only its free identifiers, a `:free` model or the Free Models Router:
+// the zero-cost rule the OpenCode connector holds a spawn to. The bare name the
+// grid gives the router is not one, so it is never selected as such.
 func OfferModelAllowed(provider, modelID string) bool {
 	m := strings.ToLower(strings.TrimSpace(modelID))
 	if m == "" {
 		return false
 	}
 	if strings.ToLower(strings.TrimSpace(provider)) == "openrouter" {
-		return strings.HasSuffix(m, ":free")
+		return strings.HasSuffix(m, ":free") || m == OpenRouterFreeRouter
 	}
 	return true
 }
