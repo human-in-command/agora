@@ -3710,12 +3710,21 @@ func resolveArbitrableModelsWithOverrides(installations []domain.Installation, z
 		if !ok {
 			continue
 		}
+		// A launch sends this identifier: the provider's own rule must allow it, the
+		// connector refuses the rest. The bare "free" of the grid — OpenRouter's
+		// router, completed by what the machine declares — is held out that way.
+		if !domain.OfferModelAllowed(m.Account, resolvedID) {
+			continue
+		}
 		m.ID = resolvedID
 		models = append(models, m)
 	}
 	if len(models) == 0 && len(installedTools) == 0 && len(declaredByTool) == 0 {
 		for _, m := range catalog {
 			if zdrRequired && !domain.ModelGuaranteesZDR(m) {
+				continue
+			}
+			if !domain.OfferModelAllowed(m.Account, m.ID) {
 				continue
 			}
 			models = append(models, m)
