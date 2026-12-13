@@ -43,9 +43,10 @@ import { REQUEST_HIST_MIN, SINCE_HIST_MIN, AGG_WEEK, DAYS_WEEK, WEEK_MIN, SLICES
          weekMarkers, windowSerie, prevails, mainScope, normalizeScope, scopeLabel,
          readPlansFolded, writePlansFolded, weeklyTokenTotal, isBackupProvider,
          providerBillingTier, ribbonDisplayName, ribbonTierLabel,
-         isManualOnlyProvider, isSuspendedProvider, ribbonKeepsAccount, bareSuspendedEntry, bareUnmeasuredEntry,
+         isManualOnlyProvider, isSuspendedProvider, ribbonKeepsAccount, bareLocalEntry, bareSuspendedEntry, bareUnmeasuredEntry,
          isRequestQuota, quotaPercent, quotaDisplay, dayCurveHeading, dailyRequestSeries, longestQuota, mostCriticalQuota,
          levelTier, orderProvidersByImportance } from './plan-metering.js';
+import { mergeAccountDetails } from './subscription-models-pure.js';
 import { byPressure, forecastOf, forecastSentence, periodBurn } from './quota-forecast-pure.js';
 import { shortDueDate } from './model-selection-pure.js';
 import { renderLevelsPanel } from './levels-panel.js';
@@ -87,6 +88,7 @@ let actLast = null;
 let selLast = null;
 let forecastLast = null;
 let accountsLast = null;
+let detailAccountsLast = [];
 let panelLast = null;     // the last view of the levels panel
 let panelFailed = false;  // its last read failed, and nothing was read before
 let openProvider = null;
@@ -790,6 +792,46 @@ function renderSuspended(item, expanded, onToggle) {
 }
 
 /**
+ * A local inference provider (no quota windows): live readiness dot (`is-open` / `is-warm` /
+ * `is-warn` / `is-stale`) and compact summary (`Ready · X/Y`, `Cold`, `Busy`, `Offline`),
+ * placed in the `Local` billing tier and linking to the Subscriptions screen.
+ */
+function renderLocal(item) {
+  const cls = `${folded ? 'pl-chip' : 'pl-card'} is-${item.state}${item.manualOnly ? ' is-manual' : item.backup ? ' is-backup' : ''}`;
+  const onClick = () => {
+    openProvider = null;
+    levelsOpen = false;
+    if (lastDraw) lastDraw();
+  };
+  if (folded) {
+    return h('a', {
+      class: cls,
+      href: '/subscriptions',
+      style: 'text-decoration:none',
+      title: item.tip,
+      dataset: { provider: item.provider },
+      onclick: onClick,
+    },
+    h('span', { class: `pl-dot is-${item.state}`, 'aria-hidden': 'true' }),
+    h('span', { class: 'pl-chip-name', text: item.name }),
+    h('span', { class: 'pl-chip-extra', text: item.summary }));
+  }
+  return h('a', {
+    class: cls,
+    href: '/subscriptions',
+    style: 'text-decoration:none',
+    title: item.tip,
+    dataset: { provider: item.provider },
+    onclick: onClick,
+  },
+  h('div', { class: 'pl-top' },
+    h('span', { class: 'pl-name', text: item.name }),
+    h('span', { class: `pl-dot is-${item.state}`, 'aria-hidden': 'true' })),
+  h('div', { class: 'pl-meta' },
+    h('span', { class: 'pl-sub', text: item.summary })));
+}
+
+/**
  * A connected account no window measures, folded (chip) or unfolded (card): its name and a
  * discreet "not measured", with no status dot, gauge, percentage nor reset — nothing invented.
  * There is no detail to open: the entry is a link to the Subscriptions screen, where its
@@ -869,8 +911,9 @@ function renderRibbon(el, ordered, nowMs) {
       if (lastDraw) lastDraw();
     };
     const node = item.suspended ? renderSuspended(item, expanded, onToggle)
-      : item.unmeasured ? renderUnmeasured(item)
-        : folded ? renderChip(item, expanded, onToggle) : renderCard(item, expanded, onToggle);
+      : item.local ? renderLocal(item)
+        : item.unmeasured ? renderUnmeasured(item)
+          : folded ? renderChip(item, expanded, onToggle) : renderCard(item, expanded, onToggle);
     if (expanded && hasSheet(item)) {
       activeAnchor = node;
       activeItem = item;
@@ -975,18 +1018,22 @@ async function refresh() {
   if (levelsOpen) readLevelsPanel();
   // The forecasts take longer and only show in the details: the ribbon does not wait for them.
   const awaited = api('GET', '/api/v3/ui/quotas/forecast').catch(() => null);
-  const [qRes, hRes, aRes, sRes] = await Promise.allSettled([
+  const [qRes, hRes, aRes, sRes, dRes] = await Promise.allSettled([
     api('GET', '/api/v3/ui/quotas'),
     api('GET', `/api/v3/ui/quotas/history?since=${WEEK_MIN}`),
     // Plan metering covers the whole account: never filtered.
     api('GET', unfilteredPath(`/api/v3/activity/history?since=${WEEK_MIN}&step=60`)),
     api('GET', '/api/v3/ui/model-selection'),
+    api('GET', '/api/v3/ui/tool-accounts'),
   ]);
   if (qRes.status !== 'fulfilled') return;
   accountsLast = qRes.value.tool_accounts || [];
   if (hRes.status === 'fulfilled') histLast = hRes.value;
   if (aRes.status === 'fulfilled') actLast = aRes.value;
   if (sRes.status === 'fulfilled') selLast = sRes.value;
+  if (dRes.status === 'fulfilled') {
+    detailAccountsLast = (dRes.value && (dRes.value.tool_accounts || dRes.value.items)) || [];
+  }
   drawRibbon();
   const forecasts = await awaited;
   if (!forecasts) return;
@@ -1005,18 +1052,20 @@ function drawRibbon() {
   const el = $('#forfaits');
   if (!el) return;
 
+  const mergedAccounts = mergeAccountDetails(accountsLast, detailAccountsLast);
   const providers = new Map();
-  for (const c of accountsLast) {
+  for (const c of mergedAccounts) {
     if (!ribbonKeepsAccount(c)) continue;
     const list = providers.get(c.provider) || [];
     list.push(c);
     providers.set(c.provider, list);
   }
   const nowMs = Date.now();
-  // No quota window: the struck-through entry of a suspended provider, else the sober entry
-  // of a connected account nothing measures.
+  // No quota window: live local readiness when local, struck-through when suspended, else
+  // the sober entry of a connected account nothing measures.
   const models = [...providers.values()]
     .map((cs) => buildProviderModel(cs, histLast, usage, manualOnlyProviders, nowMs)
+      || bareLocalEntry(cs, displayName(cs[0]), manualOnlyProviders)
       || bareSuspendedEntry(cs, displayName(cs[0]))
       || bareUnmeasuredEntry(cs, displayName(cs[0]), manualOnlyProviders))
     .filter(Boolean);

@@ -17,6 +17,7 @@
 import { OUTILS as SHEETS, providerName } from './outils.js';
 import { tp } from './i18n-pure.js';
 import { formatDecimal, formatInteger, formatPercent } from './formats-pure.js';
+import { localAccountStatus } from './subscription-models-pure.js';
 
 // A measure older than 60 min is old (30 min before): same threshold as the server
 // (`services/capabilities/accounts.py`).
@@ -658,7 +659,55 @@ export function isSuspendedProvider(cs) {
  */
 export function ribbonKeepsAccount(c) {
   if (!c) return false;
-  return (c.quotas || []).length > 0 || c.suspended === true || (c.machines || []).length > 0;
+  return (c.quotas || []).length > 0
+    || c.suspended === true
+    || (c.machines || []).length > 0
+    || (c.installations || []).length > 0;
+}
+
+const LOCAL_STATE_TIER = { ready: 'open', cold: 'warm', busy: 'warn', offline: 'stale' };
+const LOCAL_STATE_RANK = { ready: 0, cold: 1, busy: 2, offline: 3 };
+
+/**
+ * Ribbon entry for a local inference provider (no quota windows): live readiness state
+ * (`ready` -> `open`, `cold` -> `warm`, `busy` -> `warn`, `offline` -> `stale`) and slot
+ * occupancy (`X/Y`), placed in the `Local` billing tier rather than `unmeasured`.
+ * Returns null when the provider is not local, is suspended, or already has quota windows.
+ */
+export function bareLocalEntry(cs, name, manualOnlyProviders = null) {
+  if (!Array.isArray(cs) || !cs.length || isSuspendedProvider(cs)) return null;
+  if (cs.some((c) => c && (c.quotas || []).length > 0)) return null;
+  if (providerBillingTier(cs) !== 'local') return null;
+  const statuses = cs.map((c) => localAccountStatus(c)).filter(Boolean);
+  if (!statuses.length) return null;
+  const primary = statuses.reduce((best, s) =>
+    ((LOCAL_STATE_RANK[s.state] ?? 9) < (LOCAL_STATE_RANK[best.state] ?? 9) ? s : best));
+  const slotsUsed = statuses.reduce((sum, s) => sum + (s.slotsUsed || 0), 0);
+  const slotsMax = statuses.reduce((sum, s) => sum + (s.slotsMax || 0), 0);
+  const slotsCompact = slotsMax > 0 ? `${slotsUsed}/${slotsMax}` : '';
+  const summary = slotsCompact ? `${primary.label} · ${slotsCompact}` : primary.label;
+  const tip = slotsMax > 0
+    ? `${name} — ${primary.label} (${tp('abonnements.local_slots', { used: slotsUsed, max: slotsMax })})`
+    : `${name} — ${primary.label}`;
+  return {
+    provider: cs[0].provider,
+    name,
+    local: true,
+    bare: true,
+    billingTier: 'local',
+    backup: isBackupProvider(cs),
+    manualOnly: isManualOnlyProvider(cs, manualOnlyProviders),
+    state: LOCAL_STATE_TIER[primary.state] || 'stale',
+    localState: primary.state,
+    localLabel: primary.label,
+    slotsUsed,
+    slotsMax,
+    slotsCompact,
+    summary,
+    tip,
+    tokens7d: 0,
+    cs,
+  };
 }
 
 /**

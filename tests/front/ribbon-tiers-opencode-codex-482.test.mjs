@@ -13,15 +13,18 @@ import { test } from 'node:test';
 
 import {
   BILLING_TIER_ORDER,
+  bareLocalEntry,
   blockState,
   isBackupProvider,
   localizeCause,
   orderProvidersByImportance,
   providerBillingTier,
   ribbonDisplayName,
+  ribbonKeepsAccount,
   ribbonTierLabel,
   shortCause,
 } from '../../web/js/plan-metering.js';
+import { subscriptionShortName } from '../../web/js/subscription-models-pure.js';
 import { COMPTES, providerName, subscriptionToolPair, toolDisplayName } from '../../web/js/outils.js';
 import { DICT, setAppLanguage } from '../../web/js/i18n-pure.js';
 
@@ -93,11 +96,72 @@ test('opencode subscription provider renders as OpenCode Zen, distinct from the 
   assert.equal(COMPTES.opencode, 'OpenCode Zen');
   assert.equal(toolDisplayName('opencode'), 'OpenCode');
   assert.equal(subscriptionToolPair(providerName('opencode'), 'opencode'), 'OpenCode Zen · OpenCode');
+  assert.equal(subscriptionShortName({ provider: 'opencode', provider_label: 'OpenCode', label: 'OpenCode Zen' }, []), 'OpenCode Zen');
+  assert.equal(subscriptionShortName({ provider: 'opencode' }, []), 'OpenCode Zen');
   assert.equal(ribbonDisplayName({ provider: 'opencode', label: 'OpenCode Zen', provider_label: 'OpenCode Zen' }), 'OpenCode Zen');
   assert.equal(ribbonDisplayName({ provider: 'opencode', label: 'OpenCode' }), 'OpenCode Zen');
   assert.equal(ribbonDisplayName({ provider: 'openrouter', label: 'OpenRouter' }), 'OpenRouter Free');
   assert.equal(ribbonDisplayName({ provider: 'cursor', provider_label: 'Cursor', label: 'Acme Corp' }), 'Cursor');
   assert.equal(ribbonDisplayName({ provider: 'anthropic', label: 'Claude Max' }), 'Claude');
+});
+
+test('bareLocalEntry surfaces live local readiness and slots in the Local tier (not unmeasured)', () => {
+  const localAcc = (binding, extra = {}) => ({
+    id: 42,
+    provider: 'local-llm',
+    label: 'Local GPU',
+    type: 'local',
+    billing_tier: 'local',
+    quotas: [],
+    installations: [{ tool: 'opencode', accounts: [{ tool_account_id: 42, ...binding }] }],
+    ...extra,
+  });
+
+  // Multi-account local provider attached via installations stays visible in the ribbon.
+  assert.equal(ribbonKeepsAccount(localAcc({ available: true, warm: true, max_slots: 2, available_slots: 2 })), true);
+
+  // Non-local, suspended, or quota-bearing accounts return null.
+  assert.equal(bareLocalEntry([{ id: 1, provider: 'anthropic', billing_tier: 'paid', quotas: [] }], 'Claude'), null);
+  assert.equal(bareLocalEntry([localAcc({ available: true }, { suspended: true })], 'Local'), null);
+  assert.equal(bareLocalEntry([localAcc({ available: true }, { quotas: [{ window: '5h', utilization: 10 }] })], 'Local'), null);
+
+  try {
+    setAppLanguage('fr');
+    const ready = bareLocalEntry([localAcc({ available: true, warm: true, status: 'ready', max_slots: 2, available_slots: 1 })], 'Local');
+    assert.equal(ready.local, true);
+    assert.equal(ready.bare, true);
+    assert.equal(ready.billingTier, 'local');
+    assert.equal(ready.state, 'open');
+    assert.equal(ready.summary, 'Prêt · 1/2');
+
+    const cold = bareLocalEntry([localAcc({ available: true, warm: false, status: 'cold', max_slots: 2, available_slots: 2 })], 'Local');
+    assert.equal(cold.state, 'warm');
+    assert.equal(cold.summary, 'À froid · 0/2');
+
+    const busy = bareLocalEntry([localAcc({ available: true, warm: true, status: 'busy', max_slots: 2, available_slots: 0 })], 'Local');
+    assert.equal(busy.state, 'warn');
+    assert.equal(busy.summary, 'Occupé · 2/2');
+
+    const offline = bareLocalEntry([localAcc({ available: false, status: 'offline' })], 'Local');
+    assert.equal(offline.state, 'stale');
+    assert.equal(offline.summary, 'Hors ligne');
+
+    setAppLanguage('en');
+    const readyEn = bareLocalEntry([localAcc({ available: true, warm: true, status: 'ready', max_slots: 2, available_slots: 2 })], 'Local');
+    assert.equal(readyEn.summary, 'Ready · 0/2');
+    const offlineEn = bareLocalEntry([localAcc({ available: false, status: 'offline' })], 'Local');
+    assert.equal(offlineEn.summary, 'Offline');
+
+    // Ordered in the Local tier before Free and Paid accounts.
+    const ordered = orderProvidersByImportance([
+      { provider: 'anthropic', name: 'Claude', billingTier: 'paid', tokens7d: 500_000 },
+      { provider: 'opencode', name: 'OpenCode Zen', billingTier: 'free', tokens7d: 50_000 },
+      readyEn,
+    ]);
+    assert.deepEqual(ordered.map((x) => x.provider), ['local-llm', 'opencode', 'anthropic']);
+  } finally {
+    setAppLanguage('fr');
+  }
 });
 
 test('Codex rate-limit unavailability reason is localized in FR and EN without raw English truncation', () => {
@@ -140,11 +204,16 @@ test('Codex rate-limit unavailability reason is localized in FR and EN without r
   }
 });
 
-test('plans.js wires ribbonDisplayName, billingTier group tags, and localized causeDetail', () => {
+test('plans.js wires ribbonDisplayName, billingTier group tags, live local entry, and localized causeDetail', () => {
   const plans = readFileSync(new URL('../../web/js/plans.js', import.meta.url), 'utf8');
-  assert.match(plans, /import \{[^}]*\bproviderBillingTier\b[^}]*\bribbonDisplayName\b[^}]*\bribbonTierLabel\b[^}]*\} from '\.\/plan-metering\.js'/);
+  assert.match(plans, /import \{[^}]*\bproviderBillingTier\b[^}]*\bribbonDisplayName\b[^}]*\bribbonTierLabel\b[^}]*\bbareLocalEntry\b[^}]*\} from '\.\/plan-metering\.js'/);
+  assert.match(plans, /import \{ mergeAccountDetails \} from '\.\/subscription-models-pure\.js'/);
+  assert.match(plans, /api\('GET', '\/api\/v3\/ui\/tool-accounts'\)/);
+  assert.match(plans, /mergeAccountDetails\(accountsLast, detailAccountsLast\)/);
   assert.match(plans, /function displayName\(c\) \{\s*return ribbonDisplayName\(c\);\s*\}/);
   assert.match(plans, /const billingTier = providerBillingTier\(cs\);/);
   assert.match(plans, /ribbonTierLabel\(tier\)/);
+  assert.match(plans, /bareLocalEntry\(cs, displayName\(cs\[0\]\), manualOnlyProviders\)/);
+  assert.match(plans, /: item\.local \? renderLocal\(item\)/);
   assert.match(plans, /item\.causeDetail \|\| item\.cause/);
 });
