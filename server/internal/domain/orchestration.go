@@ -943,11 +943,9 @@ func (a QuotaAccount) matchedScopes(applicable []string) []QuotaAccount {
 	if sub, ok := a.Scopes[""]; ok {
 		return []QuotaAccount{sub}
 	}
-	out := make([]QuotaAccount, 0, len(a.Scopes))
-	for _, sub := range a.Scopes {
-		out = append(out, sub)
-	}
-	return out
+	// Every scope on this account is named and none applies: falling back to all
+	// scopes would let an unrelated saturated scope block this launch.
+	return nil
 }
 
 // IsSaturated reports whether any active window has reached the 100% ceiling.
@@ -970,11 +968,10 @@ func (a QuotaAccount) IsSaturated() bool {
 
 // IsSaturatedFor reports whether any applicable quota scope is saturated.
 func (a QuotaAccount) IsSaturatedFor(applicable []string) bool {
-	matched := a.matchedScopes(applicable)
-	if len(matched) == 0 {
+	if len(a.Scopes) == 0 {
 		return a.IsSaturated()
 	}
-	for _, sub := range matched {
+	for _, sub := range a.matchedScopes(applicable) {
 		if sub.IsSaturated() {
 			return true
 		}

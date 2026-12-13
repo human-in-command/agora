@@ -100,6 +100,83 @@ func TestScopesForModelAndPerScopeFilling(t *testing.T) {
 	}
 }
 
+func TestScopedAccountWithoutApplicableScopeDoesNotFallBackToAllScopes(t *testing.T) {
+	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	reset := now.Add(24 * time.Hour)
+	scoped := QuotaAccount{
+		Provider: "google",
+		Now:      now,
+		Scopes: map[string]QuotaAccount{
+			"scope-a": {
+				Provider: "google",
+				Quotas:   map[string]float64{"week": 100},
+				Resets:   map[string]*time.Time{"week": &reset},
+				Now:      now,
+			},
+			"scope-b": {
+				Provider: "google",
+				Quotas:   map[string]float64{"week": 6},
+				Resets:   map[string]*time.Time{"week": &reset},
+				Now:      now,
+			},
+		},
+	}
+
+	// No scope applies (and no default "" scope): must not fall back to all scopes.
+	for _, applicable := range [][]string{{"", "scope-c"}, {"scope-c"}, nil} {
+		if scoped.IsSaturatedFor(applicable) {
+			t.Fatalf("IsSaturatedFor(%v) = true, want false when no scope applies", applicable)
+		}
+		if f, known := scoped.FillingFor(applicable); known || f != 0 {
+			t.Fatalf("FillingFor(%v) = (%v, %v), want (0, false)", applicable, f, known)
+		}
+		if p, known := scoped.PaceFor(applicable); known || p != 0 {
+			t.Fatalf("PaceFor(%v) = (%v, %v), want (0, false)", applicable, p, known)
+		}
+	}
+
+	// With a default "" scope, an unmatched named scope still falls back to "".
+	withDefault := QuotaAccount{
+		Provider: "anthropic",
+		Now:      now,
+		Scopes: map[string]QuotaAccount{
+			"": {
+				Provider: "anthropic",
+				Quotas:   map[string]float64{"5h": 35},
+				Now:      now,
+			},
+			"fable": {
+				Provider: "anthropic",
+				Quotas:   map[string]float64{"5h": 100},
+				Now:      now,
+			},
+		},
+	}
+	if withDefault.IsSaturatedFor([]string{"sonnet"}) {
+		t.Fatalf("expected default '' scope (35%%) not to be saturated")
+	}
+	if f, known := withDefault.FillingFor([]string{"sonnet"}); !known || f != 35 {
+		t.Fatalf("FillingFor(['sonnet']) with default scope = (%v, %v), want (35, true)", f, known)
+	}
+
+	// Unscoped account (len(Scopes) == 0): global Quotas still apply unchanged.
+	unscoped := QuotaAccount{
+		Provider: "zai",
+		Quotas:   map[string]float64{"5h": 100},
+		Resets:   map[string]*time.Time{"5h": &reset},
+		Now:      now,
+	}
+	if !unscoped.IsSaturatedFor([]string{"", "anything"}) {
+		t.Fatalf("unscoped saturated account must report IsSaturatedFor=true")
+	}
+	if f, known := unscoped.FillingFor([]string{"", "anything"}); !known || f != 100 {
+		t.Fatalf("unscoped FillingFor = (%v, %v), want (100, true)", f, known)
+	}
+	if _, known := unscoped.PaceFor([]string{"", "anything"}); !known {
+		t.Fatalf("unscoped PaceFor should be known")
+	}
+}
+
 func TestArbiterReservedLevelNeverFallbackAndNotchOrdering(t *testing.T) {
 	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
 	arb := NewDefaultArbiter()

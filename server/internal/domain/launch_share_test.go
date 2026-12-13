@@ -298,3 +298,43 @@ func TestParseLaunchWeight(t *testing.T) {
 		}
 	}
 }
+
+func TestPlaceOfScopedAccountWithNoApplicableScopeIsUnread(t *testing.T) {
+	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	reset := now.Add(24 * time.Hour)
+	accounts := map[string]QuotaAccount{
+		"google": {
+			Provider: "google",
+			Now:      now,
+			Scopes: map[string]QuotaAccount{
+				"scope-a": paced(now, "week", 100, reset),
+				"scope-b": paced(now, "week", 6, reset),
+			},
+		},
+		"anthropic": filled(95),
+	}
+	arb := NewDefaultArbiter()
+
+	// Unmatched scope on a scoped account with no default scope -> tierUnread (not tierFull).
+	place := arb.PlaceOf("google", []string{"", "other"}, accounts)
+	if place.tier != tierUnread {
+		t.Fatalf("PlaceOf(unmatched scope) tier = %d, want tierUnread (%d)", place.tier, tierUnread)
+	}
+
+	// Matched saturated scope -> tierFull; matched low scope -> tierRoom.
+	if got := arb.PlaceOf("google", []string{"", "scope-a"}, accounts); got.tier != tierFull {
+		t.Fatalf("PlaceOf(scope-a) tier = %d, want tierFull (%d)", got.tier, tierFull)
+	}
+	if got := arb.PlaceOf("google", []string{"", "scope-b"}, accounts); got.tier != tierRoom {
+		t.Fatalf("PlaceOf(scope-b) tier = %d, want tierRoom (%d)", got.tier, tierRoom)
+	}
+
+	// Because unmatched scope is tierUnread, it is preferred over a nearly-full (95%) competitor.
+	models := []AvailableModel{
+		{ID: "claude-sonnet-5-5", Rank: StandardRank, Account: "anthropic", Tool: "claude-code"},
+		{ID: "gemini-4-neon-medium", Rank: StandardRank, Account: "google", Tool: "gemini"},
+	}
+	if c := arb.Choose(models, accounts, StandardRank, nil); c == nil || c.Model.Account != "google" {
+		t.Fatalf("expected google (tierUnread for gemini scope) over anthropic (95%% nearly full), got %+v", c)
+	}
+}
