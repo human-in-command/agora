@@ -14,6 +14,8 @@ type ConnectorSessionGuard struct {
 	MachineID   int64
 	Ended       bool
 	ContextUsed *int
+	Model       string
+	Reasoning   string
 }
 
 // ConnectorBatchRepository is the set-based persistence used by the connector

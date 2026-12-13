@@ -104,6 +104,9 @@ func NewRouter(deps Dependencies) http.Handler {
 			deps.Orchestration.SetConductRepository(deps.Conduct)
 		}
 	}
+	if deps.Incidents != nil && deps.Orchestration != nil {
+		deps.Orchestration.SetIncidentService(deps.Incidents)
+	}
 	if deps.Logger != nil {
 		if deps.Messaging != nil {
 			deps.Messaging.SetLogger(deps.Logger)

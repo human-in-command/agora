@@ -1634,10 +1634,12 @@ func (s *OrchestrationService) PutConnectorSessionMetrics(
 		return nil, err
 	}
 	type metricWork struct {
-		it     ConnectorSessionMetricInput
-		nature string
-		mState string
-		before *int
+		it            ConnectorSessionMetricInput
+		nature        string
+		mState        string
+		before        *int
+		prevModel     string
+		prevReasoning string
 	}
 	acks := make([]ConnectorSessionAck, len(items))
 	work := make([]*metricWork, len(items))
@@ -1690,7 +1692,15 @@ func (s *OrchestrationService) PutConnectorSessionMetrics(
 			Capabilities: capsJSON,
 			InTurn:       it.InTurn,
 		})
-		work[i] = &metricWork{it: it, nature: nature, mState: mState, before: guards[it.SessionID].ContextUsed}
+		g := guards[it.SessionID]
+		work[i] = &metricWork{
+			it:            it,
+			nature:        nature,
+			mState:        mState,
+			before:        g.ContextUsed,
+			prevModel:     g.Model,
+			prevReasoning: g.Reasoning,
+		}
 	}
 
 	// Phase 2: one transaction (one commit) for every accepted session.
@@ -1733,6 +1743,8 @@ func (s *OrchestrationService) PutConnectorSessionMetrics(
 				p.InTurn = &v
 			})
 		}
+
+		s.maybeRecordLaunchConfigDrift(ctx, actor, it, w.prevModel, w.prevReasoning, now)
 
 		autoTriggered := false
 		effectiveThreshold := domain.AutoHandoffEffectiveThreshold(autoCfg.Threshold, it.ContextMax)

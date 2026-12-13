@@ -34,6 +34,7 @@ type OrchestrationService struct {
 	quotaSlots  *quotaReadSlots
 	secretKeys  *domain.SecretKeyRing
 	conductRepo ports.ConductRepository
+	incidents   *IncidentService
 	logger      *slog.Logger
 
 	permissionWaitThreshold *time.Duration
@@ -67,6 +68,12 @@ func (s *OrchestrationService) SetSecretKeys(ring domain.SecretKeyRing) {
 // record handoff conduct reminders, follow-ups, and guardrail refusals.
 func (s *OrchestrationService) SetConductRepository(repo ports.ConductRepository) {
 	s.conductRepo = repo
+}
+
+// SetIncidentService attaches an optional IncidentService so session metrics
+// can record launch config drift incidents.
+func (s *OrchestrationService) SetIncidentService(incidents *IncidentService) {
+	s.incidents = incidents
 }
 
 // SetLogger attaches an optional structured logger for best-effort telemetry warnings.

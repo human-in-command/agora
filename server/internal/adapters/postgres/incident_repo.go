@@ -3,10 +3,12 @@ package postgres
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"agora/server/internal/domain"
@@ -18,7 +20,10 @@ type IncidentRepo struct {
 	pool *pgxpool.Pool
 }
 
-var _ ports.IncidentRepository = (*IncidentRepo)(nil)
+var (
+	_ ports.IncidentRepository              = (*IncidentRepo)(nil)
+	_ ports.SessionScopedIncidentRepository = (*IncidentRepo)(nil)
+)
 
 // NewIncidentRepo constructs an IncidentRepo bound to pool.
 func NewIncidentRepo(pool *pgxpool.Pool) *IncidentRepo {
@@ -231,4 +236,66 @@ func (r *IncidentRepo) HasRecentStuckAlert(ctx context.Context, sessionCode, rea
 		return false, fmt.Errorf("check recent stuck alert: %w", err)
 	}
 	return exists, nil
+}
+
+// InsertIncidentIfAbsentForSession atomically inserts inc only when no incident
+// with the same (session_code, kind) already exists. It returns (saved, true, nil)
+// when inserted, or (nil, false, nil) when one already exists.
+func (r *IncidentRepo) InsertIncidentIfAbsentForSession(ctx context.Context, inc domain.ConnectorIncident) (*domain.ConnectorIncident, bool, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	details := inc.Details
+	if len(details) == 0 {
+		details = json.RawMessage(`{}`)
+	}
+	var saved domain.ConnectorIncident
+	var rawDetails []byte
+	err := q.QueryRow(ctx, `
+		INSERT INTO connector_incidents (
+			kind, severity, machine, owner_user_id, agent, session_code, tool,
+			message, details, occurred_at, created_at
+		)
+		SELECT $1::text, $2::text, $3::text, $4::bigint, $5::text, $6::text, $7::text,
+		       $8::text, $9::jsonb, $10::timestamptz, $11::timestamptz
+		WHERE NOT EXISTS (
+			SELECT 1
+			FROM connector_incidents
+			WHERE session_code = $6::text
+			  AND kind = $1::text
+		)
+		RETURNING id, kind, severity, machine, owner_user_id, agent, session_code, tool,
+		          message, details, occurred_at, created_at
+	`,
+		inc.Kind,
+		inc.Severity,
+		inc.Machine,
+		inc.OwnerUserID,
+		inc.Agent,
+		inc.SessionCode,
+		inc.Tool,
+		inc.Message,
+		string(details),
+		inc.OccurredAt,
+		inc.CreatedAt,
+	).Scan(
+		&saved.ID,
+		&saved.Kind,
+		&saved.Severity,
+		&saved.Machine,
+		&saved.OwnerUserID,
+		&saved.Agent,
+		&saved.SessionCode,
+		&saved.Tool,
+		&saved.Message,
+		&rawDetails,
+		&saved.OccurredAt,
+		&saved.CreatedAt,
+	)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, false, nil
+		}
+		return nil, false, fmt.Errorf("insert connector incident if absent: %w", err)
+	}
+	saved.Details = json.RawMessage(rawDetails)
+	return &saved, true, nil
 }
