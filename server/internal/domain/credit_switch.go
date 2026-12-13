@@ -23,6 +23,30 @@ const (
 	// two nearly exhausted subscriptions.
 	CreditTargetMaxUtilization = 70.0
 
+	// CreditTargetMaxUtilizationOnLaunchFailures is the most a subscription may
+	// be used to receive a switched session when switching on repeated launch
+	// failures. Leaving margin prevents a burst of relays from exhausting a
+	// nearly full target in turn.
+	CreditTargetMaxUtilizationOnLaunchFailures = 85.0
+
+	// CreditTargetCooldown is how long a subscription that just received an
+	// automatic switch is left alone before receiving another one, unless a
+	// quota measure taken after that switch confirms it is at or below
+	// CreditTargetMaxUtilization (70%).
+	CreditTargetCooldown = 5 * time.Minute
+
+	// CreditResumeThreshold is the utilization percentage below which a fresh
+	// quota reading wakes credit-paused sessions on that provider.
+	CreditResumeThreshold = 95.0
+
+	// CreditResetWakeDelay is the grace delay after a quota window's resets_at
+	// before the server wakes credit-paused sessions automatically.
+	CreditResetWakeDelay = 30 * time.Second
+
+	// CreditRefusalRearmDelay is the minimum pause re-arm duration when a
+	// provider still refuses a session with out-of-credit / 429 after wake.
+	CreditRefusalRearmDelay = 5 * time.Minute
+
 	// LaunchFailureWindow is how recent finished launches must be to count a
 	// provider as unavailable for automatic emergency handoff.
 	LaunchFailureWindow = time.Hour
@@ -134,10 +158,10 @@ func CreditHasRoom(windows []QuotaWindow, scopes []string, now time.Time) bool {
 
 // CreditHasRoomForCause reports whether a subscription may receive a switched
 // session for cause: every active window must be recently measured, at most
-// CreditTargetMaxUtilization (70%) when switching from exhausted credit (to
-// avoid bouncing between two nearly exhausted subscriptions), or strictly below
-// WallThreshold (100%) when the source subscription is suspended or suffering
-// repeated launch failures (no margin: the target stays usable until exhausted).
+// CreditTargetMaxUtilization (70%) when switching from exhausted credit, at most
+// CreditTargetMaxUtilizationOnLaunchFailures (85%) when switching from repeated
+// launch failures, or strictly below WallThreshold (100%) when the source
+// subscription is suspended by the human.
 func CreditHasRoomForCause(windows []QuotaWindow, scopes []string, cause UnavailableCause, now time.Time) bool {
 	measured := false
 	for _, w := range filterWindowsByScopes(windows, scopes) {
@@ -150,16 +174,182 @@ func CreditHasRoomForCause(windows []QuotaWindow, scopes []string, cause Unavail
 		if !creditMeasureFresh(w, now) {
 			return false
 		}
-		if cause == UnavailableCauseExhausted {
+		switch cause {
+		case UnavailableCauseExhausted:
 			if *w.Utilization > CreditTargetMaxUtilization {
 				return false
 			}
-		} else if *w.Utilization >= WallThreshold {
+		case UnavailableCauseLaunchFailures:
+			if *w.Utilization > CreditTargetMaxUtilizationOnLaunchFailures {
+				return false
+			}
+		default:
+			if *w.Utilization >= WallThreshold {
+				return false
+			}
+		}
+		measured = true
+	}
+	return measured
+}
+
+// RecentCreditSwitch records one recent automatic switch toward a target
+// provider, used to enforce CreditTargetCooldown per target provider.
+type RecentCreditSwitch struct {
+	TargetProvider string
+	SwitchedAt     time.Time
+}
+
+// LatestCreditSwitchByProvider returns the most recent switch timestamp per
+// target provider within CreditTargetCooldown ending at now.
+func LatestCreditSwitchByProvider(switches []RecentCreditSwitch, now time.Time) map[string]time.Time {
+	out := make(map[string]time.Time)
+	cutoff := now.Add(-CreditTargetCooldown)
+	for _, sw := range switches {
+		prov := strings.ToLower(strings.TrimSpace(sw.TargetProvider))
+		if prov == "" || sw.SwitchedAt.IsZero() || sw.SwitchedAt.After(now) || !sw.SwitchedAt.After(cutoff) {
+			continue
+		}
+		if prev, ok := out[prov]; !ok || sw.SwitchedAt.After(prev) {
+			out[prov] = sw.SwitchedAt
+		}
+	}
+	return out
+}
+
+// CreditTargetReady reports whether a target subscription is out of its
+// post-switch cooldown at now. Without a recent switch (lastSwitchAt is zero),
+// or once CreditTargetCooldown (5 minutes) has elapsed since lastSwitchAt, the
+// target is ready. Inside the cooldown window, it becomes ready early only when
+// every active window in scopes has been measured after lastSwitchAt and sits
+// at or below CreditTargetMaxUtilization (70%).
+func CreditTargetReady(windows []QuotaWindow, scopes []string, lastSwitchAt time.Time, now time.Time) bool {
+	if lastSwitchAt.IsZero() {
+		return true
+	}
+	if !now.Before(lastSwitchAt.Add(CreditTargetCooldown)) {
+		return true
+	}
+	measured := false
+	for _, w := range filterWindowsByScopes(windows, scopes) {
+		if w.Utilization == nil {
+			continue
+		}
+		if w.ResetsAt != nil && !w.ResetsAt.After(now) {
+			continue
+		}
+		if !w.MeasuredAt.After(lastSwitchAt) || !creditMeasureFresh(w, now) {
+			return false
+		}
+		if *w.Utilization > CreditTargetMaxUtilization {
 			return false
 		}
 		measured = true
 	}
 	return measured
+}
+
+// CreditSwitchAction is the decision taken for a blocked session by the relay
+// circuit breaker.
+type CreditSwitchAction string
+
+const (
+	CreditSwitchActionSwitch CreditSwitchAction = "switch"
+	CreditSwitchActionPause  CreditSwitchAction = "pause"
+)
+
+// DecideCreditSwitchAction applies the relay circuit breaker in pure domain:
+// when the session's history forbids another switch (for instance, its lineage
+// was already relayed) or no target passes the margin and cooldown checks, the
+// session is not switched — it stays paused cleanly.
+func DecideCreditSwitchAction(h CreditSwitchHistory, target *ArbitrationChoice, now time.Time) CreditSwitchAction {
+	if target == nil || !CreditSwitchAllowed(h, now) {
+		return CreditSwitchActionPause
+	}
+	return CreditSwitchActionSwitch
+}
+
+// QuotaDroppedBelowResume reports whether any updated quota window brought a
+// previously exhausted (>= WallThreshold) window strictly below
+// CreditResumeThreshold (95%).
+func QuotaDroppedBelowResume(prev, updated []QuotaWindow) bool {
+	type key struct {
+		accountID int64
+		scope     string
+		window    string
+	}
+	wasExhausted := make(map[key]bool)
+	for _, w := range prev {
+		if w.Utilization != nil && *w.Utilization >= WallThreshold {
+			wasExhausted[key{
+				accountID: w.ToolAccountID,
+				scope:     strings.ToLower(strings.TrimSpace(w.Scope)),
+				window:    NormalizeQuotaWindow(w.WindowName),
+			}] = true
+		}
+	}
+	if len(wasExhausted) == 0 {
+		return false
+	}
+	for _, w := range updated {
+		if w.Utilization == nil || *w.Utilization >= CreditResumeThreshold {
+			continue
+		}
+		k := key{
+			accountID: w.ToolAccountID,
+			scope:     strings.ToLower(strings.TrimSpace(w.Scope)),
+			window:    NormalizeQuotaWindow(w.WindowName),
+		}
+		if wasExhausted[k] {
+			return true
+		}
+	}
+	return false
+}
+
+// CreditResetDueForWake reports whether an exhausted quota window has passed
+// its reset time plus CreditResetWakeDelay (30s) and is still within
+// CreditMeasureMaxAge of its reset, so paused sessions should be woken.
+func CreditResetDueForWake(w QuotaWindow, now time.Time) bool {
+	if w.Utilization == nil || *w.Utilization < WallThreshold || w.ResetsAt == nil {
+		return false
+	}
+	if !w.MeasuredAt.IsZero() && !w.MeasuredAt.Before(*w.ResetsAt) {
+		return false
+	}
+	wakeAt := w.ResetsAt.Add(CreditResetWakeDelay)
+	if now.Before(wakeAt) {
+		return false
+	}
+	return now.Sub(*w.ResetsAt) <= CreditMeasureMaxAge
+}
+
+// CreditResetDueForWakeWindow returns the most recently reset exhausted window
+// matching scopes that has passed resets_at + CreditResetWakeDelay (30s) and is
+// still within CreditMeasureMaxAge of its reset, or nil when none is due.
+func CreditResetDueForWakeWindow(windows []QuotaWindow, scopes []string, now time.Time) *QuotaWindow {
+	var latest *QuotaWindow
+	for _, w := range filterWindowsByScopes(windows, scopes) {
+		if !CreditResetDueForWake(w, now) {
+			continue
+		}
+		if latest == nil || w.ResetsAt.After(*latest.ResetsAt) {
+			cp := w
+			latest = &cp
+		}
+	}
+	return latest
+}
+
+// OutOfCreditResetsAt computes the resets_at timestamp stored when a provider
+// refuses a session with out-of-credit / 429: at least now + CreditRefusalRearmDelay
+// (5 minutes), or the provider-reported resetsAt when it is further in the future.
+func OutOfCreditResetsAt(reported *time.Time, now time.Time) time.Time {
+	floor := now.UTC().Add(CreditRefusalRearmDelay)
+	if reported != nil && !reported.IsZero() && reported.UTC().After(floor) {
+		return reported.UTC()
+	}
+	return floor
 }
 
 // MessageAwaitsSession reports whether a message left unanswered since waitingSince
@@ -195,12 +385,14 @@ func CreditSwitchAllowed(h CreditSwitchHistory, now time.Time) bool {
 }
 
 // ChooseCreditSwitchTarget picks the model a session of this level moves to, among
-// the available ones; nil when no other subscription has room at the same level.
+// the available ones; nil when no other subscription has room at the same level
+// or every candidate is still in its post-switch cooldown.
 // The max level has no substitute.
 func (a Arbiter) ChooseCreditSwitchTarget(
 	available []AvailableModel,
 	accounts map[string]QuotaAccount,
 	windowsByProvider map[string][]QuotaWindow,
+	lastSwitchByProvider map[string]time.Time,
 	rank int,
 	cause UnavailableCause,
 	now time.Time,
@@ -211,9 +403,16 @@ func (a Arbiter) ChooseCreditSwitchTarget(
 	}
 	var withRoom []AvailableModel
 	for _, m := range available {
-		if CreditHasRoomForCause(windowsByProvider[m.Account], a.scopesOf(m), cause, now) {
-			withRoom = append(withRoom, m)
+		scopes := a.scopesOf(m)
+		windows := windowsByProvider[m.Account]
+		if !CreditHasRoomForCause(windows, scopes, cause, now) {
+			continue
 		}
+		provKey := strings.ToLower(strings.TrimSpace(m.Account))
+		if !CreditTargetReady(windows, scopes, lastSwitchByProvider[provKey], now) {
+			continue
+		}
+		withRoom = append(withRoom, m)
 	}
 	return a.Choose(withRoom, accounts, level, nil)
 }

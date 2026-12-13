@@ -73,6 +73,8 @@ type failoverStubWorkerRepo struct {
 	choices       map[int64][]domain.InventoryChoice
 	overrides      []domain.UserLevelOverride
 	launchOutcomes map[int64][]domain.ProviderLaunchOutcome
+	recentSwitches map[int64][]domain.RecentCreditSwitch
+	pausePosted    map[string]bool
 	creditSess     map[int64][]ports.WorkerCreditSession
 	held          map[int64]ports.WorkerHeldMessages
 	threadless    []ports.WorkerThreadlessSession
@@ -96,6 +98,15 @@ func (r *failoverStubWorkerRepo) GetOwnerAutoSwitchOnUnavailable(_ context.Conte
 }
 func (r *failoverStubWorkerRepo) ListRecentProviderLaunchOutcomes(_ context.Context, ownerID int64, _ time.Time) ([]domain.ProviderLaunchOutcome, error) {
 	return r.launchOutcomes[ownerID], nil
+}
+func (r *failoverStubWorkerRepo) ListRecentCreditSwitches(_ context.Context, ownerID int64, _ time.Time) ([]domain.RecentCreditSwitch, error) {
+	return r.recentSwitches[ownerID], nil
+}
+func (r *failoverStubWorkerRepo) CreditPauseNoticeAlreadyPosted(_ context.Context, threadID int64, provider, resetCycle string) (bool, error) {
+	if r.pausePosted == nil {
+		return false, nil
+	}
+	return r.pausePosted[provider+":"+resetCycle+":"+string(rune(threadID))], nil
 }
 func (r *failoverStubWorkerRepo) ListOwnerToolAccounts(_ context.Context, ownerID int64) ([]domain.ToolAccount, error) {
 	return r.accounts[ownerID], nil
@@ -700,14 +711,22 @@ func TestRepeatedLaunchFailuresSwitchSessions(t *testing.T) {
 		wantSwitch bool
 	}{
 		{"setting on switches to healthy target", func(*failoverStubWorkerRepo) {}, true},
-		{"target at 95% week still picked", func(r *failoverStubWorkerRepo) {
-			u5h, uWeek := 3.0, 95.0
+		{"target at 85% week picked", func(r *failoverStubWorkerRepo) {
+			u5h, uWeek := 3.0, 85.0
 			r.quotas[1] = []domain.QuotaWindow{
 				r.quotas[1][0],
 				{ToolAccountID: 2, WindowName: "5h", Utilization: &u5h, MeasuredAt: now},
 				{ToolAccountID: 2, WindowName: "week", Utilization: &uWeek, MeasuredAt: now},
 			}
 		}, true},
+		{"target at 95% week rejected by anti-cascade margin", func(r *failoverStubWorkerRepo) {
+			u5h, uWeek := 3.0, 95.0
+			r.quotas[1] = []domain.QuotaWindow{
+				r.quotas[1][0],
+				{ToolAccountID: 2, WindowName: "5h", Utilization: &u5h, MeasuredAt: now},
+				{ToolAccountID: 2, WindowName: "week", Utilization: &uWeek, MeasuredAt: now},
+			}
+		}, false},
 		{"setting off stays put without alert", func(r *failoverStubWorkerRepo) { r.autoSwitch[1] = false }, false},
 		{"breaker tripped after two abandons", func(r *failoverStubWorkerRepo) {
 			old := now.Add(-2 * time.Hour)
@@ -751,4 +770,80 @@ func TestRepeatedLaunchFailuresSwitchSessions(t *testing.T) {
 			}
 		})
 	}
+}
+
+type failoverStubBus struct {
+	events []ports.Event
+}
+
+func (b *failoverStubBus) Publish(_ context.Context, channel string, ev ports.Event) error {
+	ev.Channel = channel
+	b.events = append(b.events, ev)
+	return nil
+}
+
+func (b *failoverStubBus) Subscribe(_ context.Context, _ ...string) (ports.Subscription, error) {
+	return nil, nil
+}
+
+func TestCreditFailoverTargetCooldownAndResetWake(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+
+	t.Run("cooled-down target pauses session instead of cascading", func(t *testing.T) {
+		repo, eph := failoverScenario(now)
+		// Google received a switch 2m ago and its last measure was 3m ago (pre-switch).
+		repo.quotas[1][1].MeasuredAt = now.Add(-3 * time.Minute)
+		repo.recentSwitches = map[int64][]domain.RecentCreditSwitch{
+			1: {{TargetProvider: "google", SwitchedAt: now.Add(-2 * time.Minute)}},
+		}
+		svc := NewWorkerService(failoverStubTx{}, repo, nil, eph, &failoverStubClock{now: now}, logger, DefaultWorkerConfig())
+		if _, err := svc.RunCreditFailoverTick(ctx); err != nil {
+			t.Fatalf("RunCreditFailoverTick: %v", err)
+		}
+		if len(repo.actions) != 0 || len(repo.handoffs) != 0 {
+			t.Fatalf("expected 0 switches while target is in cooldown, got %d actions / %d handoffs", len(repo.actions), len(repo.handoffs))
+		}
+		if repo.sysMsgs != 1 {
+			t.Fatalf("expected 1 pause system message, got %d", repo.sysMsgs)
+		}
+	})
+
+	t.Run("resets_at + 30s wakes machine delivery channel once", func(t *testing.T) {
+		repo, eph := failoverScenario(now)
+		bus := &failoverStubBus{}
+		resetAt := now.Add(10 * time.Minute)
+		u100 := 100.0
+		repo.autoSwitch[1] = false
+		repo.quotas[1][0].Utilization = &u100
+		repo.quotas[1][0].MeasuredAt = now
+		repo.quotas[1][0].ResetsAt = &resetAt
+
+		clk := &failoverStubClock{now: resetAt.Add(10 * time.Second)}
+		svc := NewWorkerService(failoverStubTx{}, repo, bus, eph, clk, logger, DefaultWorkerConfig())
+		if _, err := svc.RunCreditFailoverTick(ctx); err != nil {
+			t.Fatalf("RunCreditFailoverTick (+10s): %v", err)
+		}
+		if len(bus.events) != 0 {
+			t.Fatalf("expected 0 wake events at resets_at+10s, got %d", len(bus.events))
+		}
+
+		clk.now = resetAt.Add(30 * time.Second)
+		if _, err := svc.RunCreditFailoverTick(ctx); err != nil {
+			t.Fatalf("RunCreditFailoverTick (+30s): %v", err)
+		}
+		if len(bus.events) != 1 || bus.events[0].Channel != machineDeliveryChannel(1) || bus.events[0].Type != "credit.resumed" {
+			t.Fatalf("events at resets_at+30s = %+v, want 1 credit.resumed on %s", bus.events, machineDeliveryChannel(1))
+		}
+
+		// Second tick for the same reset cycle must not duplicate the wake.
+		clk.now = resetAt.Add(45 * time.Second)
+		if _, err := svc.RunCreditFailoverTick(ctx); err != nil {
+			t.Fatalf("RunCreditFailoverTick (+45s): %v", err)
+		}
+		if len(bus.events) != 1 {
+			t.Fatalf("expected deduplicated wake (still 1 event), got %d", len(bus.events))
+		}
+	})
 }

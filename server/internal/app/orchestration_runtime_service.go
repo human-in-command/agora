@@ -500,7 +500,7 @@ func (s *OrchestrationService) WaitConnectorDelivery(
 		hasItems := false
 		for _, vs := range valid {
 			fresh, ok := freshStates[vs.state.SessionID]
-			if !ok || fresh.EndedAt != nil || fresh.Deliverer != "connector" || fresh.HeldAt != nil {
+			if !ok || fresh.EndedAt != nil || fresh.Deliverer != "connector" || fresh.HeldAt != nil || fresh.Suspended || fresh.CreditPaused {
 				continue
 			}
 			items, err := s.repo.FetchUndeliveredItems(ctx, fresh, vs.afterMsg, vs.afterBC, limit)
@@ -2520,7 +2520,43 @@ func (s *OrchestrationService) PutConnectorToolAccounts(
 			Error:      errMsg,
 		})
 	}
+	var allSavedQuotas []domain.QuotaWindow
+	for _, r := range out {
+		allSavedQuotas = append(allSavedQuotas, r.Quotas...)
+	}
+	s.maybeWakeCreditResumed(ctx, actor.UserID, existingQuotas, allSavedQuotas, now)
 	return out, nil
+}
+
+// maybeWakeCreditResumed nudges every active machine of ownerUserID on
+// machineDeliveryChannel when a fresh quota reading brings a previously
+// exhausted window below domain.CreditResumeThreshold (< 95%).
+func (s *OrchestrationService) maybeWakeCreditResumed(
+	ctx context.Context,
+	ownerUserID int64,
+	prev, updated []domain.QuotaWindow,
+	now time.Time,
+) {
+	if s.bus == nil || s.machines == nil || !domain.QuotaDroppedBelowResume(prev, updated) {
+		return
+	}
+	machines, err := s.machines.ListMachines(ctx, ownerUserID, false)
+	if err != nil {
+		return
+	}
+	raw, _ := json.Marshal(map[string]any{"reason": "credit_resumed"})
+	for _, m := range machines {
+		if m.ID <= 0 || m.RetiredAt != nil {
+			continue
+		}
+		ch := machineDeliveryChannel(m.ID)
+		_ = s.bus.Publish(ctx, ch, ports.Event{
+			Channel:    ch,
+			Type:       "credit.resumed",
+			Payload:    raw,
+			OccurredAt: now,
+		})
+	}
 }
 
 // ConnectorToolConnectionInput holds one tool connectivity entry from PUT /api/v3/connector/tool-connections.

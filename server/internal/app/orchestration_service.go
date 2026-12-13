@@ -2834,6 +2834,7 @@ func (s *OrchestrationService) UpsertConnectorQuotas(ctx context.Context, actor 
 		)
 	}
 	now := s.clock.Now().UTC()
+	existingQuotas, _ := s.repo.ListQuotasByOwner(ctx, actor.UserID)
 	out := make([]domain.QuotaWindow, 0, len(items))
 
 	err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
@@ -2891,6 +2892,7 @@ func (s *OrchestrationService) UpsertConnectorQuotas(ctx context.Context, actor 
 	if err != nil {
 		return nil, err
 	}
+	s.maybeWakeCreditResumed(ctx, actor.UserID, existingQuotas, out, now)
 	return out, nil
 }
 
@@ -2934,6 +2936,7 @@ func (s *OrchestrationService) ReportOutOfCredit(ctx context.Context, actor doma
 	scope := strings.ToLower(strings.TrimSpace(in.Scope))
 	now := s.clock.Now().UTC()
 	wall := domain.WallThreshold
+	resetsAt := domain.OutOfCreditResetsAt(in.ResetsAt, now)
 
 	err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
 		acc, err := s.repo.GetToolAccountByOwnerAndProvider(txCtx, actor.UserID, prov)
@@ -2954,7 +2957,7 @@ func (s *OrchestrationService) ReportOutOfCredit(ctx context.Context, actor doma
 			Scope:         scope,
 			WindowName:    win,
 			Utilization:   &wall,
-			ResetsAt:      in.ResetsAt,
+			ResetsAt:      &resetsAt,
 			MeasuredAt:    now,
 			Source:        "out_of_credit",
 			Reliability:   "observed",

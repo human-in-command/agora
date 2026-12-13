@@ -372,3 +372,11 @@ type WorkerRepository interface {
 	// 16. Stuck-session detection.
 	ListOpenSessionsForStuckCheck(ctx context.Context) ([]WorkerActiveSession, error)
 }
+
+// CreditAntiCascadeRepository provides the read queries used by the credit
+// failover loop for target cooldowns and database-backed pause notice
+// deduplication (GH #412).
+type CreditAntiCascadeRepository interface {
+	ListRecentCreditSwitches(ctx context.Context, ownerUserID int64, since time.Time) ([]domain.RecentCreditSwitch, error)
+	CreditPauseNoticeAlreadyPosted(ctx context.Context, threadID int64, provider, resetCycle string) (bool, error)
+}

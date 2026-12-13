@@ -17,7 +17,8 @@ import (
 
 // OrchestrationRepo implements ports.OrchestrationRepository backed by PostgreSQL.
 type OrchestrationRepo struct {
-	pool *pgxpool.Pool
+	pool  *pgxpool.Pool
+	clock ports.Clock
 }
 
 var _ ports.OrchestrationRepository = (*OrchestrationRepo)(nil)
@@ -27,6 +28,20 @@ var _ ports.OrchestrationLevelRepository = (*OrchestrationRepo)(nil)
 // NewOrchestrationRepo creates an OrchestrationRepo bound to pool.
 func NewOrchestrationRepo(pool *pgxpool.Pool) *OrchestrationRepo {
 	return &OrchestrationRepo{pool: pool}
+}
+
+// WithClock binds an explicit clock for time-dependent delivery checks (such as
+// CreditPaused freshness and reset boundaries) in deterministic tests.
+func (r *OrchestrationRepo) WithClock(c ports.Clock) *OrchestrationRepo {
+	r.clock = c
+	return r
+}
+
+func (r *OrchestrationRepo) nowUTC() time.Time {
+	if r != nil && r.clock != nil {
+		return r.clock.Now().UTC()
+	}
+	return time.Now().UTC()
 }
 
 func nullableText(s string) *string {

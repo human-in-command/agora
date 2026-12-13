@@ -24,6 +24,7 @@ type WorkerRepo struct {
 }
 
 var _ ports.WorkerRepository = (*WorkerRepo)(nil)
+var _ ports.CreditAntiCascadeRepository = (*WorkerRepo)(nil)
 
 // NewWorkerRepo creates a WorkerRepo bound to pool.
 func NewWorkerRepo(pool *pgxpool.Pool) *WorkerRepo {
@@ -715,6 +716,83 @@ func (r *WorkerRepo) ListRecentProviderLaunchOutcomes(
 		})
 	}
 	return out, rows.Err()
+}
+
+// ListRecentCreditSwitches returns non-abandoned automatic credit switches for
+// ownerUserID requested after since, with each switch's resolved target provider.
+func (r *WorkerRepo) ListRecentCreditSwitches(ctx context.Context, ownerUserID int64, since time.Time) ([]domain.RecentCreditSwitch, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	rows, err := q.Query(ctx, `
+		SELECT COALESCE(lower(ta.provider), ''),
+		       COALESCE(inst.tool, ''),
+		       COALESCE(h.parameters->>'tool', ''),
+		       h.requested_at
+		FROM handoffs h
+		LEFT JOIN actions act ON act.id = h.action_id
+		LEFT JOIN installations inst ON inst.id = act.target_installation_id
+		LEFT JOIN tool_accounts ta ON ta.id = inst.tool_account_id
+		WHERE h.owner_user_id = $1
+		  AND h.trigger_kind = 'auto'
+		  AND h.state <> 'abandoned'
+		  AND h.parameters->>'credit_switch' = 'true'
+		  AND h.requested_at > $2
+		ORDER BY h.requested_at DESC
+	`, ownerUserID, since)
+	if err != nil {
+		return nil, fmt.Errorf("list recent credit switches: %w", err)
+	}
+	defer rows.Close()
+
+	var out []domain.RecentCreditSwitch
+	for rows.Next() {
+		var (
+			provider    string
+			instTool    string
+			paramTool   string
+			requestedAt time.Time
+		)
+		if err := rows.Scan(&provider, &instTool, &paramTool, &requestedAt); err != nil {
+			return nil, fmt.Errorf("scan recent credit switch: %w", err)
+		}
+		if provider == "" {
+			provider = domain.ToolProvider(instTool)
+		}
+		if provider == "" {
+			provider = domain.ToolProvider(paramTool)
+		}
+		if provider == "" {
+			continue
+		}
+		out = append(out, domain.RecentCreditSwitch{
+			TargetProvider: provider,
+			SwitchedAt:     requestedAt.UTC(),
+		})
+	}
+	return out, rows.Err()
+}
+
+// CreditPauseNoticeAlreadyPosted reports whether a credit-pause system message
+// for (threadID, provider, resetCycle) has already been inserted in messages.
+func (r *WorkerRepo) CreditPauseNoticeAlreadyPosted(ctx context.Context, threadID int64, provider, resetCycle string) (bool, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	var exists bool
+	err := q.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1
+			FROM messages
+			WHERE thread_id = $1
+			  AND kind = 'system'
+			  AND deleted_at IS NULL
+			  AND event = 'invited'
+			  AND event_data->>'by' = 'credit_exhausted'
+			  AND lower(COALESCE(event_data->>'provider', '')) = $2
+			  AND event_data->>'reset_cycle' = $3
+		)
+	`, threadID, strings.ToLower(strings.TrimSpace(provider)), resetCycle).Scan(&exists)
+	if err != nil {
+		return false, fmt.Errorf("check credit pause notice posted: %w", err)
+	}
+	return exists, nil
 }
 
 func (r *WorkerRepo) ListOpenCreditSessions(ctx context.Context, ownerUserID int64) ([]ports.WorkerCreditSession, error) {
