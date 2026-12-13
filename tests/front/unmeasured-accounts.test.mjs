@@ -102,10 +102,14 @@ test('ribbonKeepsAccount: a machine declaring the account is enough, with no quo
   assert.equal(ribbonKeepsAccount(null), false);
 });
 
-test('bareUnmeasuredEntry: the name and the fact, for a provider nothing measures', () => {
+test('bareUnmeasuredEntry: carries billing tier and backup flag for a provider nothing measures', () => {
   const cs = [onMachine('xai')];
   assert.deepEqual(bareUnmeasuredEntry(cs, 'Grok'),
-    { provider: 'xai', name: 'Grok', unmeasured: true, manualOnly: false, tokens7d: 0, cs });
+    { provider: 'xai', name: 'Grok', unmeasured: true, billingTier: 'paid', backup: false, manualOnly: false, tokens7d: 0, cs });
+  const freeCs = [onMachine('opencode', { billing_tier: 'free' })];
+  assert.equal(bareUnmeasuredEntry(freeCs, 'OpenCode Zen').billingTier, 'free');
+  const planFreeCs = [onMachine('openai', { plan: 'free' })];
+  assert.equal(bareUnmeasuredEntry(planFreeCs, 'OpenAI').billingTier, 'free');
 });
 
 test('bareUnmeasuredEntry: null when the measured entry or the suspended one says it instead', () => {
@@ -126,22 +130,23 @@ test('bareUnmeasuredEntry: manual only is read like the measured entries read it
   assert.equal(bareUnmeasuredEntry(cs, 'Grok', new Set(['openai'])).manualOnly, false);
 });
 
-test('orderProvidersByImportance: what nothing measures follows every measured account, suspended last', () => {
+test('orderProvidersByImportance: unmeasured accounts sit in their Free/Paid tier after measured ones, suspended last', () => {
   const entries = [
     { provider: 'anthropic', name: 'Claude', suspended: true },
-    { provider: 'xai', name: 'Grok', unmeasured: true },
-    { provider: 'openai', name: 'Codex', unmeasured: true, manualOnly: true },
+    { provider: 'xai', name: 'Grok', unmeasured: true, billingTier: 'paid' },
+    { provider: 'opencode', name: 'OpenCode Zen', unmeasured: true, billingTier: 'free' },
+    { provider: 'openai', name: 'Codex', unmeasured: true, billingTier: 'free', manualOnly: true },
     { provider: 'custom', name: 'Custom', manualOnly: true, tokens7d: 10 },
     { provider: 'openrouter', name: 'OpenRouter', backup: true, tokens7d: 50 },
-    { provider: 'zai', name: 'GLM', tokens7d: 20 },
+    { provider: 'zai', name: 'GLM', billingTier: 'paid', tokens7d: 20 },
   ];
   const ordered = orderProvidersByImportance(entries);
-  // measured (primary, backup, manual only), then the unmeasured ones by name, then suspended
-  assert.deepEqual(ordered.map((x) => x.provider), ['zai', 'openrouter', 'custom', 'openai', 'xai', 'anthropic']);
-  assert.deepEqual(entries.map((x) => x.provider), ['anthropic', 'xai', 'openai', 'custom', 'openrouter', 'zai'], 'the input stays untouched');
+  // Free (unmeasured opencode), Paid (measured zai then unmeasured xai), backup, manual (measured custom then unmeasured openai), suspended
+  assert.deepEqual(ordered.map((x) => x.provider), ['opencode', 'zai', 'xai', 'openrouter', 'custom', 'openai', 'anthropic']);
+  assert.deepEqual(entries.map((x) => x.provider), ['anthropic', 'xai', 'opencode', 'openai', 'custom', 'openrouter', 'zai'], 'the input stays untouched');
 });
 
-test('the ribbon draws the unmeasured account as a link to Subscriptions, without gauge nor percentage', () => {
+test('the ribbon draws the unmeasured account as a compact link to Subscriptions without repeating "not measured" inline', () => {
   const plans = readFileSync(STATIC + 'js/plans.js', 'utf8');
   // a provider without a window: struck through when suspended, else the sober entry
   assert.match(plans, /import \{[^}]*\bbareUnmeasuredEntry\b[^}]*\} from '\.\/plan-metering\.js'/);
@@ -153,23 +158,25 @@ test('the ribbon draws the unmeasured account as a link to Subscriptions, withou
   // folded or unfolded alike; a link, since there is no detail to open
   assert.match(fn, /class: `\$\{folded \? 'pl-chip' : 'pl-card'\} is-unmeasured`/);
   assert.match(fn, /href: '\/subscriptions'/);
+  assert.match(fn, /title: tp\('forfaits\.unmeasured_tip'\)/);
   assert.match(fn, /h\('span', \{ class: folded \? 'pl-chip-name' : 'pl-name', text: item\.name \}\)/);
-  assert.match(fn, /h\('span', \{ class: folded \? 'pl-chip-extra' : 'pl-unmeasured', text: tp\('forfaits\.unmeasured_tag'\) \}\)/);
+  // full explanation stays in tooltip and screen-reader label, never repeated visibly on every chip
+  assert.match(fn, /h\('span', \{ class: 'pl-sr', text: ` — \$\{tp\('forfaits\.unmeasured_tag'\)\}` \}\)/);
+  assert.doesNotMatch(fn, /pl-chip-extra|pl-unmeasured/);
   // nothing invented: no dot, gauge, percentage, reset, nor a sheet to open
   assert.doesNotMatch(fn, /pl-gauge|pl-pct|pl-chip-pct|pl-dot|pl-reset|fmtPct|aria-haspopup|onToggle|cardTitle/);
 });
 
-test('the ribbon leaves what nothing measures out of its "Backup" and "Manual" marks, and opens no sheet on it', () => {
+test('the ribbon places unmeasured accounts inside their tier/group marks and opens no sheet on them', () => {
   const plans = readFileSync(STATIC + 'js/plans.js', 'utf8');
   const ribbon = plans.slice(plans.indexOf('function renderRibbon('));
-  // The marks share out the measured accounts in play: a manual-only account nothing
-  // measures, sorted before one that is not manual only, draws no "Manual" mark above it.
-  const trapped = orderProvidersByImportance([
-    { provider: 'xai', name: 'Grok', unmeasured: true },
-    { provider: 'openai', name: 'Codex', unmeasured: true, manualOnly: true },
+  // Unmeasured manual-only accounts sort into the manual group after non-manual ones.
+  const orderedManual = orderProvidersByImportance([
+    { provider: 'openai', name: 'Codex', unmeasured: true, billingTier: 'free', manualOnly: true },
+    { provider: 'xai', name: 'Grok', unmeasured: true, billingTier: 'paid' },
   ]);
-  assert.deepEqual(trapped.map((x) => x.name), ['Codex', 'Grok'], 'the order that sets the trap');
-  assert.match(ribbon, /const inGroup = \(i\) => !i\.suspended && !i\.unmeasured;/);
+  assert.deepEqual(orderedManual.map((x) => x.name), ['Grok', 'Codex']);
+  assert.match(ribbon, /const inGroup = \(i\) => !i\.suspended;/);
   assert.match(ribbon, /const hasPrimary = ordered\.some\(\(i\) => inGroup\(i\) && !i\.backup && !i\.manualOnly\);/);
   assert.match(ribbon, /const hasNonManual = ordered\.some\(\(i\) => inGroup\(i\) && !i\.manualOnly\);/);
   assert.match(ribbon, /if \(inGroup\(item\) && !item\.manualOnly && item\.backup && hasPrimary && !separatedBackup\)/);

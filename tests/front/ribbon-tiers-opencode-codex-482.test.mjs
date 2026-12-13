@@ -58,10 +58,11 @@ test('providerBillingTier resolves Local -> Free -> Paid hierarchy cleanly', () 
   assert.equal(providerBillingTier([]), 'paid');
 });
 
-test('orderProvidersByImportance orders Local -> Free -> Paid before Backup, Manual, Unmeasured and Suspended', () => {
+test('orderProvidersByImportance orders Local -> Free -> Paid (including unmeasured in their tier) before Backup, Manual and Suspended', () => {
   const ordered = orderProvidersByImportance([
     { provider: 'suspended-p', name: 'Suspended', suspended: true, tokens7d: 999_000 },
-    { provider: 'unmeasured-p', name: 'Unmeasured', unmeasured: true, tokens7d: 500_000 },
+    { provider: 'unmeasured-paid', name: 'Unmeasured Paid', unmeasured: true, billingTier: 'paid', tokens7d: 500_000 },
+    { provider: 'unmeasured-free', name: 'Unmeasured Free', unmeasured: true, billingTier: 'free', tokens7d: 500_000 },
     { provider: 'manual-p', name: 'Manual', manualOnly: true, billingTier: 'local', tokens7d: 400_000 },
     { provider: 'backup-p', name: 'Backup', backup: true, billingTier: 'free', tokens7d: 300_000 },
     { provider: 'anthropic', name: 'Claude', billingTier: 'paid', tokens7d: 500_000, bindingPct: 60 },
@@ -72,7 +73,7 @@ test('orderProvidersByImportance orders Local -> Free -> Paid before Backup, Man
   ]);
   assert.deepEqual(
     ordered.map((x) => x.provider),
-    ['local-llm', 'opencode', 'openrouter', 'anthropic', 'zai', 'backup-p', 'manual-p', 'unmeasured-p', 'suspended-p'],
+    ['local-llm', 'opencode', 'openrouter', 'unmeasured-free', 'anthropic', 'zai', 'unmeasured-paid', 'backup-p', 'manual-p', 'suspended-p'],
   );
 });
 
@@ -181,7 +182,7 @@ test('Codex rate-limit unavailability reason is localized in FR and EN without r
     assert.ok(!shortCause(RAW).toLowerCase().includes('no recent codex'), 'must not expose raw English');
     const stFr = blockState([codexAccount], NOW);
     assert.equal(stFr.degrade, true);
-    assert.equal(stFr.cause, DICT.fr['forfaits.cause_codex_no_recent_short']);
+    assert.equal(stFr.cause, null, 'inline ribbon chip omits "aucune session récente"');
     assert.equal(stFr.causeDetail, DICT.fr['forfaits.cause_codex_no_recent']);
 
     setAppLanguage('en');
@@ -193,7 +194,7 @@ test('Codex rate-limit unavailability reason is localized in FR and EN without r
     assert.notEqual(DICT.fr['forfaits.cause_codex_no_recent_short'], DICT.en['forfaits.cause_codex_no_recent_short']);
     const stEn = blockState([codexAccount], NOW);
     assert.equal(stEn.degrade, true);
-    assert.equal(stEn.cause, DICT.en['forfaits.cause_codex_no_recent_short']);
+    assert.equal(stEn.cause, null, 'inline ribbon chip omits "no recent session"');
     assert.equal(stEn.causeDetail, DICT.en['forfaits.cause_codex_no_recent']);
 
     // Other causes (HTTP 429) keep their existing short behavior.

@@ -97,6 +97,9 @@ func (c *Connector) itemsAndKeys(read, probe bool) (out []*pyjson.Object, keys [
 			"type", x.c.Type, "tools", toolList, "identifier", textOrNone(x.f.Identifier(x.c)),
 			"state", words.Wire(words.Inventory, currentState),
 			"contract", contract.CONTRACT, "present", p, "missing", a, "quotas", []any{}, "plan", nil, "error", nil)
+		if tier := resolveBillingTier(x.c, ""); tier != "" {
+			item.Set("billing_tier", tier)
+		}
 		q := states[CapQuota]
 		if n, ok := q.(contract.No); ok {
 			item.Set("error", contract.Truncate(n.Reason, 300))
@@ -126,6 +129,9 @@ func (c *Connector) itemsAndKeys(read, probe bool) (out []*pyjson.Object, keys [
 				}
 				item.Set("quotas", fen)
 				item.Set("plan", textOrNone(read.Plan))
+				if tier := resolveBillingTier(x.c, read.Plan); tier != "" {
+					item.Set("billing_tier", tier)
+				}
 				if read.Reliability != "" {
 					item.Set("reliability", read.Reliability)
 				}
@@ -135,6 +141,40 @@ func (c *Connector) itemsAndKeys(read, probe bool) (out []*pyjson.Object, keys [
 		keys = append(keys, key)
 	}
 	return out, keys, requests
+}
+
+func isFreePlan(plan string) bool {
+	switch strings.ToLower(strings.TrimSpace(plan)) {
+	case "free", "trial", "gratuit", "essai":
+		return true
+	default:
+		return false
+	}
+}
+
+// resolveBillingTier determines the wire billing_tier ("local", "free", "paid")
+// from an account's explicit tier, its type, or a free/trial plan name (either
+// read from quotas or cached in account Conf). Returns "" when unclassified so
+// the server keeps its default or any owner-assigned tier.
+func resolveBillingTier(acc contract.LocalAccount, plan string) string {
+	switch strings.ToLower(strings.TrimSpace(acc.BillingTier)) {
+	case "local":
+		return "local"
+	case "free":
+		return "free"
+	case "paid":
+		return "paid"
+	}
+	if strings.ToLower(strings.TrimSpace(acc.Type)) == "local" {
+		return "local"
+	}
+	if isFreePlan(plan) {
+		return "free"
+	}
+	if confPlan, _ := acc.Conf["plan"].(string); isFreePlan(confPlan) {
+		return "free"
+	}
+	return ""
 }
 
 func readQuotas(f contract.Provider, cpt contract.LocalAccount) (q *contract.Quotas, err error) {

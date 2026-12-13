@@ -170,12 +170,18 @@ func (o *OpenAI) MachineAccounts() ([]contract.LocalAccount, error) {
 	if plan != "" {
 		conf["plan"] = plan
 	}
+	tier := ""
+	switch strings.ToLower(strings.TrimSpace(plan)) {
+	case "free", "trial", "gratuit", "essai":
+		tier = "free"
+	}
 	return []contract.LocalAccount{{
-		Provider: "openai",
-		Label:    label,
-		Type:     "subscription",
-		Tools:    tools,
-		Conf:     conf,
+		Provider:    "openai",
+		Label:       label,
+		Type:        "subscription",
+		BillingTier: tier,
+		Tools:       tools,
+		Conf:        conf,
 	}}, nil
 }
 
