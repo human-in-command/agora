@@ -32,6 +32,51 @@ func TestCreditExhaustedNeedsAFullRecentMeasure(t *testing.T) {
 	}
 }
 
+func TestCreditExhaustedMatchesOnlyApplicableScopes(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	future := now.Add(time.Hour)
+	win := func(scope string, util float64) QuotaWindow {
+		return QuotaWindow{Scope: scope, WindowName: "week", Utilization: &util, MeasuredAt: now, ResetsAt: &future}
+	}
+	for name, tc := range map[string]struct {
+		windows []QuotaWindow
+		scopes  []string
+		want    bool
+	}{
+		"exhausted other scope, no general window": {
+			windows: []QuotaWindow{win("claude-gpt", 100)},
+			scopes:  []string{"", "gemini"}, want: false,
+		},
+		"exhausted own scope, no general window": {
+			windows: []QuotaWindow{win("claude-gpt", 100)},
+			scopes:  []string{"", "claude-gpt"}, want: true,
+		},
+		"exhausted fable does not block sonnet": {
+			windows: []QuotaWindow{win("fable", 100)},
+			scopes:  []string{"", "sonnet"}, want: false,
+		},
+		"exhausted general window blocks any scope": {
+			windows: []QuotaWindow{win("", 100)},
+			scopes:  []string{"", "gemini"}, want: true,
+		},
+		"exhausted general window blocks scoped model without empty scope": {
+			windows: []QuotaWindow{win("", 100)},
+			scopes:  []string{"gemini"}, want: true,
+		},
+		"unscoped account window blocks": {
+			windows: []QuotaWindow{win("", 100)},
+			scopes:  []string{""}, want: true,
+		},
+	} {
+		if got := CreditExhausted(tc.windows, tc.scopes, now) != nil; got != tc.want {
+			t.Errorf("%s: exhausted = %v, want %v", name, got, tc.want)
+		}
+	}
+	if CreditHasRoom([]QuotaWindow{win("claude-gpt", 10)}, []string{"", "gemini"}, now) {
+		t.Error("room on another scope only: got true, want false (no applicable window measured)")
+	}
+}
+
 func TestCreditHasRoom(t *testing.T) {
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 	past := now.Add(-time.Minute)
