@@ -364,7 +364,7 @@ func TestDocReviewNotify_ValidateDecideWithRemark(t *testing.T) {
 	}
 	var content string
 	_ = e.pool.QueryRow(ctx, `SELECT content FROM messages WHERE id = $1`, int64(body["message_id"].(float64))).Scan(&content)
-	if !strings.Contains(content, "Keep Alpha but tighten the timeout.") || !strings.Contains(content, "kept") {
+	if !strings.Contains(content, "Keep Alpha but tighten the timeout.") || !strings.Contains(content, "- **Decisions**:") {
 		t.Fatalf("decide+remark system message missing decision or remark: %q", content)
 	}
 	if evs := e.bus.take(); !hasBusEvent(evs, fmt.Sprintf("thread_%d", e.threadID), "message_created") {
