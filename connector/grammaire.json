@@ -4982,6 +4982,22 @@
      "aide": "attach documents passed with --doc in read-only mode",
      "requis": false,
      "multiple": false
+    },
+    {
+     "nom": "schema_sortie",
+     "en": "output_schema",
+     "drapeaux": [
+      "--schema-sortie"
+     ],
+     "en_drapeaux": [
+      "--output-schema"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "json|@file",
+     "aide": "JSON Schema object (inline JSON or @path/to/schema.json) for an ephemeral task worker; validated locally before sending; the worker delivers via agora deliver and terminates automatically",
+     "requis": false,
+     "multiple": false
     }
    ],
    "texte": "facultatif",
@@ -5032,6 +5048,104 @@
    "texte_nom": "text",
    "ecrit": true,
    "exemple": "",
+   "alias": {}
+  },
+  {
+   "nom": "livrer",
+   "en": "deliver",
+   "famille": "Machines",
+   "resume": "deliver structured JSON output or report an explicit blockage for an ephemeral task worker",
+   "qui": "an ephemeral task worker session spawned with --output-schema",
+   "cachee": false,
+   "args": [],
+   "opts": [
+    {
+     "nom": "json_payload",
+     "en": "payload",
+     "drapeaux": [
+      "--json"
+     ],
+     "en_drapeaux": [
+      "--json"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "payload",
+     "aide": "inline JSON payload matching the output schema (instead of standard input)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "bloque",
+     "en": "blocked",
+     "drapeaux": [
+      "--bloque"
+     ],
+     "en_drapeaux": [
+      "--blocked"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "reason",
+     "aide": "explicit reason or question when the contract cannot be fulfilled (terminates the session)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "fil",
+     "en": "thread",
+     "drapeaux": [
+      "--fil"
+     ],
+     "en_drapeaux": [
+      "--thread"
+     ],
+     "type": "entier",
+     "choix": [],
+     "valeur": "id",
+     "aide": "target thread number (defaults to the session's target thread)",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "resume",
+     "en": "summary",
+     "drapeaux": [
+      "--resume"
+     ],
+     "en_drapeaux": [
+      "--summary"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "line",
+     "aide": "one-line summary of the delivery (200 characters at most; truncated if longer)",
+     "requis": false,
+     "multiple": false,
+     "max": 200,
+     "tronquer": true
+    },
+    {
+     "nom": "fichier",
+     "en": "file",
+     "drapeaux": [
+      "--fichier"
+     ],
+     "en_drapeaux": [
+      "--file"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "path",
+     "aide": "read the JSON payload from this UTF-8 file instead of standard input (the safe route of PowerShell 5.1)",
+     "requis": false,
+     "multiple": false
+    }
+   ],
+   "texte": "facultatif",
+   "texte_nom": "json",
+   "ecrit": true,
+   "exemple": "agora deliver --json '{\"status\":\"ok\"}'\nagora deliver <<'EOF'\n{\"status\":\"ok\"}\nEOF\nagora deliver --blocked \"Missing API credentials for staging\"",
    "alias": {}
   },
   {

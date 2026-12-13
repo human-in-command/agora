@@ -140,8 +140,20 @@ func (g *Grammar) Parse(argv []string) (*Request, error) {
 	for i := range g.Global {
 		allOf = append(allOf, &g.Global[i])
 	}
+	// Register global flags first so command-specific options (e.g. deliver --json <payload>)
+	// take precedence over global flags sharing the same name.
 	opts := map[string]*Opt{}
-	for _, o := range allOf {
+	for i := range g.Global {
+		o := &g.Global[i]
+		for _, f := range o.Flags {
+			opts[f] = o
+		}
+		for _, f := range o.FrenchFlags {
+			opts[f] = o
+		}
+	}
+	for i := range cmd.Opts {
+		o := &cmd.Opts[i]
 		for _, f := range o.Flags {
 			opts[f] = o
 		}

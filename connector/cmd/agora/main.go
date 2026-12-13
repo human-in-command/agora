@@ -12,6 +12,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -267,21 +268,42 @@ func command(m contract.Machine, argv []string, entry *os.File, output, errs io.
 	// the --fichier read as text (readText removes it from the arguments),
 	// to be deleted after a successful send if it is throwaway.
 	throwaway := ""
-	if cmd.Text != "" {
+	skipDeliverStdin := r.Command == "deliver" && r.Args["file"] == nil && (r.Args["payload"] != nil || r.Args["blocked"] != nil)
+	if cmd.Text != "" && !skipDeliverStdin {
 		if ch, ok := r.Args[textFileOption(cmd)].(string); ok {
 			throwaway = ch
 		}
 		text, err = readText(g, cmd, entry, r.Args)
 		if err != nil {
-			code := usage(err, output)
+			dest := output
+			if r.Command == "deliver" {
+				dest = errs
+			}
+			code := usage(err, dest)
 			reportUnreadable(m, g, argv)
 			return code
+		}
+	}
+	current, cwdErr := os.Getwd()
+	if r.Command == "spawn" {
+		if rawSchema, ok := r.Args["output_schema"].(string); ok && rawSchema != "" {
+			cwd := ""
+			if cwdErr == nil {
+				cwd = current
+			}
+			_, normalized, err := operations.ResolveOutputSchema(rawSchema, cwd)
+			if err != nil {
+				code := localUsage(err, "spawn", output)
+				reportUnreadable(m, g, argv)
+				return code
+			}
+			r.Args["output_schema"] = normalized
 		}
 	}
 	hints := sessionHints(g)
 	query := map[string]any{"v": g.Protocol, "command": r.Command, "args": r.Args,
 		"body": text, "json": r.JSON, "session": r.Session, "hints": hints, "french": r.French}
-	if current, err := os.Getwd(); err == nil {
+	if cwdErr == nil {
 		commandPaths(r.Command, r.Args, current)
 	}
 	if r.Command == "attachment" || r.Command == "file" {
@@ -293,7 +315,11 @@ func command(m contract.Machine, argv []string, entry *os.File, output, errs io.
 		Timeout:  time.Duration(g.Limits.DelayS * float64(time.Second)),
 	})
 	if err != nil {
-		fmt.Fprintf(output, "refusal connector_unreachable: the local connector does not answer (%v) → "+
+		dest := output
+		if r.Command == "deliver" {
+			dest = errs
+		}
+		fmt.Fprintf(dest, "refusal connector_unreachable: the local connector does not answer (%v) → "+
 			"retry in a minute; if it does not come back, tell the machine's owner outside "+
 			"Agora (%s)\n", err, m.LogHint())
 		return grammar.UNREACHABLE
@@ -309,10 +335,8 @@ func command(m contract.Machine, argv []string, entry *os.File, output, errs io.
 			fmt.Fprintf(errs, "(%s)\n", s)
 		}
 	}
-	if s := rep.Output(); s != "" {
-		io.WriteString(output, s+"\n")
-	}
 	code := rep.Code(grammar.REFUSAL)
+	writeCommandOutput(r.Command, code, rep.Output(), output, errs)
 	if code == grammar.OK {
 		deleteThrowaway(throwaway)
 	}
@@ -454,6 +478,31 @@ func usage(err error, output io.Writer) int {
 		fmt.Fprintf(output, "usage: %v → agora help\n", err)
 	}
 	return grammar.USAGE
+}
+
+// localUsage formats a client-side *local.LocalRefusal (from pre-flight CLI
+// validation such as --output-schema) as a usage error line.
+func localUsage(err error, cmd string, output io.Writer) int {
+	var rl *local.LocalRefusal
+	if errors.As(err, &rl) {
+		fmt.Fprintf(output, "usage: %s → %s\n", rl.Why, rl.WhatToDo)
+		return grammar.USAGE
+	}
+	return usage(&grammar.UsageError{Reason: err.Error(), Command: cmd}, output)
+}
+
+// writeCommandOutput writes a command's reply text to stdout, except for
+// non-zero `agora deliver` replies (including 409 Conflict), which go to
+// stderr so ephemeral task workers can read contract feedback cleanly.
+func writeCommandOutput(cmd string, code int, text string, output, errs io.Writer) {
+	if text == "" {
+		return
+	}
+	if cmd == "deliver" && code != grammar.OK {
+		io.WriteString(errs, text+"\n")
+		return
+	}
+	io.WriteString(output, text+"\n")
 }
 
 // Wait for the text: 10 s if it is mandatory, 0.5 s if it is optional (a

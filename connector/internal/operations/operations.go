@@ -103,6 +103,7 @@ var Table = map[string]action{
 	"effort": (*Operations).effort,
 	"pulse":  (*Operations).pulse, "signal": (*Operations).sign, "breadcrumbs": (*Operations).breadcrumbs,
 	"machines": (*Operations).machines, "spawn": (*Operations).launch, "terminate": (*Operations).finish,
+	"deliver": (*Operations).deliver,
 	"handoff": (*Operations).handoff, "handoff-note": (*Operations).handoffNote,
 	"projects": (*Operations).projects, "who-handles": (*Operations).whoHandles,
 }
