@@ -119,9 +119,11 @@ func TestLineNamedOutrightWinsOverAVersionLine(t *testing.T) {
 
 func TestNewVersionInheritsTheLevelOfItsFamily(t *testing.T) {
 	for _, c := range []struct{ tool, model, effort, want string }{
-		{"zcode", "account:some-plan/GLM-9.4", "", "standard"},
-		{"zcode", "account:some-plan/GLM-5.4", "", "standard"},
+		{"zcode", "account:some-plan/GLM-9.4-Flash", "", "basic"},
+		{"zcode", "account:some-plan/GLM-5.3", "", "standard"},
 		{"zcode", "account:some-plan/GLM-5.3-Flash", "", "basic"},
+		{"zcode", "account:some-plan/GLM-5.4", "", ""},
+		{"zcode", "account:some-plan/GLM-9.4", "", ""},
 		{"claude-code", "claude-opus-9", "", "advanced"},
 		{"claude-code", "claude-opus-9", "high", "expert"},
 		{"claude-code", "claude-fable-9", "", "max"},
@@ -258,16 +260,25 @@ func TestZCodeGridEffortsMatchToolCatalog(t *testing.T) {
 		t.Fatalf("shipped zcode.json rejected: %v", err)
 	}
 
-	wantEfforts := map[string]string{
-		"glm-5.3-flash":       "high",
-		"glm-5.3":             "low",
-		"glm-{version}-flash": "high",
-		"glm-5.4":             "high",
-		"glm-{version}":       "high",
+	wantLines := map[string]ModelFileLine{
+		"glm-5.3-flash":       {Model: "glm-5.3-flash", Effort: "high", Level: "basic"},
+		"glm-{version}-flash": {Model: "glm-{version}-flash", Effort: "high", Level: "basic"},
+		"glm-5.3":             {Model: "glm-5.3", Effort: "high", Level: "standard"},
+	}
+	if len(file.Models) != len(wantLines) {
+		t.Fatalf("zcode.json has %d lines, want %d", len(file.Models), len(wantLines))
 	}
 	for _, l := range file.Models {
-		if want, ok := wantEfforts[l.Model]; ok && l.Effort != want {
-			t.Errorf("zcode.json %s effort = %q, want %q", l.Model, l.Effort, want)
+		want, ok := wantLines[l.Model]
+		if !ok {
+			t.Errorf("zcode.json unexpected line %q", l.Model)
+			continue
+		}
+		if l.Level != want.Level {
+			t.Errorf("zcode.json %s level = %q, want %q", l.Model, l.Level, want.Level)
+		}
+		if l.Effort != want.Effort {
+			t.Errorf("zcode.json %s effort = %q, want %q", l.Model, l.Effort, want.Effort)
 		}
 	}
 
@@ -284,6 +295,31 @@ func TestZCodeGridEffortsMatchToolCatalog(t *testing.T) {
 		if err := checkZCodeGridEfforts(ModelFile{Provider: "zai", Models: []ModelFileLine{line}}); err == nil {
 			t.Errorf("%s: accepted, want rejection", name)
 		}
+	}
+}
+
+func TestZCodeRetiresGLM54FromDefaultGrid(t *testing.T) {
+	for _, c := range []struct{ model, effort string }{
+		{"glm-5.4", ""},
+		{"glm-5.4", "high"},
+		{"account:some-plan/GLM-5.4", ""},
+	} {
+		if got := ResolveSessionLevel("zcode", c.model, c.effort, nil); got != "" {
+			t.Errorf("ResolveSessionLevel(zcode, %q, %q) = %q, want empty", c.model, c.effort, got)
+		}
+	}
+
+	got := ModelsFor([]Installation{declaring("zcode", "GLM-5.4", "GLM-5.3-Flash")})
+	for _, m := range got {
+		if m.Tool == "zcode" && strings.EqualFold(m.ID, "GLM-5.4") {
+			t.Errorf("GLM-5.4 must not be ranked at any level, got %+v", m)
+		}
+	}
+	if ids := modelsAt(got, "zcode", BasicRank); ids != "glm-5.3-flash" {
+		t.Errorf("zcode basic = %q, want glm-5.3-flash", ids)
+	}
+	if ids := modelsAt(got, "zcode", StandardRank); ids != "glm-5.3" {
+		t.Errorf("zcode standard = %q, want glm-5.3", ids)
 	}
 }
 
