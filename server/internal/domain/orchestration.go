@@ -838,15 +838,20 @@ const OpenRouterFreeRouter = "openrouter/openrouter/free"
 // OfferModelAllowed reports whether a machine-offered model identifier may be
 // selected for a provider whose catalog comes from the host offer. OpenRouter
 // serves only its free identifiers, a `:free` model or the Free Models Router:
-// the zero-cost rule the OpenCode connector holds a spawn to. The bare name the
-// grid gives the router is not one, so it is never selected as such.
+// the zero-cost rule the OpenCode connector holds a spawn to. OpenCode Zen
+// requires the `opencode/<model>` identifier declared by the host connector.
+// The bare names the grid gives these providers are not launchable as such, so
+// they are held out until completed by a machine's declared catalog.
 func OfferModelAllowed(provider, modelID string) bool {
 	m := strings.ToLower(strings.TrimSpace(modelID))
 	if m == "" {
 		return false
 	}
-	if strings.ToLower(strings.TrimSpace(provider)) == "openrouter" {
+	switch strings.ToLower(strings.TrimSpace(provider)) {
+	case "openrouter":
 		return strings.HasSuffix(m, ":free") || m == OpenRouterFreeRouter
+	case "opencode":
+		return strings.HasPrefix(m, "opencode/") && len(m) > len("opencode/")
 	}
 	return true
 }
