@@ -84,7 +84,7 @@ func TestInstallationAccountsTiersAndParallelGuardrailPG17(t *testing.T) {
 	}
 	opHeaders := map[string]string{"Cookie": cookieHeader, "X-Agora-Interface": "1"}
 
-	enrResp, enrBody := rtJSON(t, srv, http.MethodPost, "/api/v3/enroll/start", map[string]any{
+	enrResp, enrBody := rtJSON(t, srv, http.MethodPost, "/api/v3/enroll", map[string]any{
 		"machine": "host-tiers",
 		"account": "owner",
 		"kind":    "machine",
