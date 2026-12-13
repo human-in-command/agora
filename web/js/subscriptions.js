@@ -332,6 +332,43 @@ function recent(view, open) {
 }
 
 const WEIGHTS = ['less', 'normal', 'more'];
+const BILLING_TIER_OPTIONS = [
+  { value: null, key: 'abonnements.tier_auto' },
+  { value: 'free', key: 'abonnements.tier_free' },
+  { value: 'paid', key: 'abonnements.tier_paid' },
+];
+
+/**
+ * Operator billing tier selector ("Auto · Free · Paid") on non-local account cards (#503).
+ * Strict ground truth: no optimistic state; posts to POST /api/v3/ui/tool-accounts/{id}/billing-tier,
+ * refreshes the header ribbon, and reloads the screen.
+ */
+function billingTierChoice(c, all, msg) {
+  if (isLocalAccount(c)) return null;
+  const currentOverride = c.billing_tier_override === 'free' || c.billing_tier_override === 'paid'
+    ? c.billing_tier_override
+    : null;
+  const detected = c.detected_billing_tier === 'free' ? 'free' : 'paid';
+  const buttons = BILLING_TIER_OPTIONS.map((opt) => {
+    const on = currentOverride === opt.value;
+    const b = h('button', {
+      type: 'button',
+      class: on ? 'on' : null,
+      'aria-pressed': String(on),
+      text: tp(opt.key),
+    });
+    b.addEventListener('click', () => on || action(buttons, msg, async () => {
+      await api('POST', `/api/v3/ui/tool-accounts/${c.id}/billing-tier`, { billing_tier_override: opt.value });
+      refreshPlans();
+    }, loadSubscriptions));
+    return b;
+  });
+  const detectedLabel = tp(detected === 'free' ? 'abonnements.tier_free' : 'abonnements.tier_paid');
+  return h('div', { class: 'sp-tier' },
+    h('span', { class: 'sp-h', text: tp('abonnements.billing_tier') }),
+    h('div', { class: 'sp-seg', role: 'group', 'aria-label': tp('abonnements.billing_tier_aria', { compte: cardName(c, all) }) }, buttons),
+    currentOverride === null ? h('span', { class: 'sp-tier-note', text: tp('abonnements.tier_detected', { tier: detectedLabel }) }) : null);
+}
 
 /**
  * How often Agora picks a subscription against the others: "Less · Normal · More". Nothing to
@@ -412,6 +449,7 @@ function cardAccount(c, all, view) {
       raison: (c.quota_readable && c.quota_readable.reason) || tp('machines.reason_unknown'),
       suite: marker ? tp('machines.quota_last_real', { quand: when(marker.measured_at) }) : '' }) }) : null,
     preferredToolSelector(c, all, manualMsg),
+    billingTierChoice(c, all, manualMsg),
     all.find((x) => x.provider === c.provider && (x.preferred_tool || '') === (c.preferred_tool || '')) === c
       ? levelModels(c, view, manualMsg) : null,
     all.find((x) => x.provider === c.provider) === c ? weightChoice(c, all, view, manualMsg) : null,

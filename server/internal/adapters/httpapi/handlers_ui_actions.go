@@ -76,6 +76,7 @@ func (rt *Router) registerUIActionRoutes() {
 	rt.mux.HandleFunc("POST /api/v3/ui/tool-accounts/{account_id}/weight", rt.handleUISetToolAccountWeight)
 	rt.mux.HandleFunc("POST /api/v3/ui/tool-accounts/{account_id}/auto-pick", rt.handleUISetToolAccountAutoPick)
 	rt.mux.HandleFunc("POST /api/v3/ui/tool-accounts/{account_id}/preferred-tool", rt.handleUISetToolAccountPreferredTool)
+	rt.mux.HandleFunc("POST /api/v3/ui/tool-accounts/{account_id}/billing-tier", rt.handleUISetToolAccountBillingTier)
 
 	// Permissions & reconnects (UI side; POST /ui/permissions/{id}/answer is registered by orchestration)
 	rt.mux.HandleFunc("GET /api/v3/ui/threads/{thread_id}/permissions", rt.handleUIThreadPermissions)
@@ -3797,6 +3798,137 @@ func (rt *Router) handleUISetToolAccountPreferredTool(w http.ResponseWriter, r *
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"account_id":     accountID,
 		"preferred_tool": nullableString(normTool),
+	})
+}
+
+func (rt *Router) handleUISetToolAccountBillingTier(w http.ResponseWriter, r *http.Request) {
+	actor, err := rt.requireUIOperator(r)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	accountID, err := parsePositiveID(r.PathValue("account_id"), "account_id")
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	var raw map[string]json.RawMessage
+	if err := DecodeJSON(w, r, &raw, defaultMaxJSONBytes); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	rawVal, hasKey := raw["billing_tier_override"]
+	if !hasKey {
+		rawVal, hasKey = raw["billing_tier"]
+	}
+	if !hasKey {
+		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
+			apiv3.CodeInvalidField,
+			"billing_tier_override is required.",
+			"Send {\"billing_tier_override\": \"free\"}, {\"billing_tier_override\": \"paid\"}, or {\"billing_tier_override\": null}.",
+		))
+		return
+	}
+	var nextOverride domain.BillingTier
+	trimmedRaw := strings.TrimSpace(string(rawVal))
+	if trimmedRaw != "null" {
+		var s string
+		if err := json.Unmarshal(rawVal, &s); err != nil {
+			WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
+				apiv3.CodeInvalidField,
+				"billing_tier_override must be \"free\", \"paid\", or null.",
+				"Send {\"billing_tier_override\": \"free\"}, {\"billing_tier_override\": \"paid\"}, or {\"billing_tier_override\": null}.",
+			))
+			return
+		}
+		nextOverride = domain.BillingTier(strings.ToLower(strings.TrimSpace(s)))
+	}
+	if err := rt.requireDB(); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	tx, err := rt.deps.DB.Begin(r.Context())
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("begin billing_tier_override tx: %w", err))
+		return
+	}
+	defer func() { _ = tx.Rollback(r.Context()) }()
+
+	var (
+		provider, label, accType, detectedRaw string
+		prevOverride                          *string
+	)
+	err = tx.QueryRow(r.Context(), `
+		SELECT provider, label, type, billing_tier, billing_tier_override
+		FROM tool_accounts
+		WHERE id = $1 AND owner_user_id = $2
+	`, accountID, actor.UserID).Scan(&provider, &label, &accType, &detectedRaw, &prevOverride)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Tool account not found.", "Verify account_id."))
+			return
+		}
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("load tool account for billing_tier_override: %w", err))
+		return
+	}
+
+	if ref := domain.CheckBillingTierOverride(domain.BillingTier(detectedRaw), accType, nextOverride); ref != nil {
+		WriteError(w, r, rt.deps.Logger, ref)
+		return
+	}
+
+	now := rt.deps.Clock.Now().UTC()
+	var (
+		overrideParam   any
+		overrideAtParam any
+		overrideAtPtr   *time.Time
+	)
+	if nextOverride != "" {
+		overrideParam = string(nextOverride)
+		overrideAtParam = now
+		overrideAtPtr = &now
+	}
+	if _, err := tx.Exec(r.Context(), `
+		UPDATE tool_accounts
+		SET billing_tier_override = $1,
+		    billing_tier_override_at = $2
+		WHERE id = $3 AND owner_user_id = $4
+	`, overrideParam, overrideAtParam, accountID, actor.UserID); err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("update tool account billing_tier_override: %w", err))
+		return
+	}
+
+	detected := domain.NormalizeBillingTier(domain.BillingTier(detectedRaw), accType)
+	effective := domain.EffectiveBillingTier(detected, nextOverride)
+	var prevVal any
+	if prevOverride != nil && strings.TrimSpace(*prevOverride) != "" {
+		prevVal = *prevOverride
+	}
+	actorID := actor.UserID
+	if err := rt.writeAuditLog(r.Context(), tx, now, &actorID, "tool_account.billing_tier_override", "tool_account", &accountID, map[string]any{
+		"provider":       provider,
+		"label":          label,
+		"detected_tier":  string(detected),
+		"previous":       prevVal,
+		"override":       nullableString(string(nextOverride)),
+		"effective_tier": string(effective),
+	}); err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("audit tool account billing_tier_override: %w", err))
+		return
+	}
+
+	if err := tx.Commit(r.Context()); err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("commit billing_tier_override tx: %w", err))
+		return
+	}
+
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"account_id":               accountID,
+		"billing_tier":             string(effective),
+		"detected_billing_tier":    string(detected),
+		"billing_tier_override":    nullableString(string(nextOverride)),
+		"effective_billing_tier":   string(effective),
+		"billing_tier_override_at": nullableTime(overrideAtPtr),
 	})
 }
 

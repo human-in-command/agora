@@ -67,9 +67,10 @@ func (r *OrchestrationRepo) UpsertToolAccount(ctx context.Context, acc domain.To
 	}
 	tier := domain.NormalizeBillingTier(acc.BillingTier, accType)
 	var (
-		out           domain.ToolAccount
-		billingTier   string
-		preferredTool *string
+		out                 domain.ToolAccount
+		billingTier         string
+		billingTierOverride *string
+		preferredTool       *string
 	)
 	err := q.QueryRow(ctx, `
 		INSERT INTO tool_accounts (owner_user_id, provider, label, type, billing_tier, preferred_tool, capabilities, key)
@@ -81,16 +82,19 @@ func (r *OrchestrationRepo) UpsertToolAccount(ctx context.Context, acc domain.To
 		    billing_tier = CASE WHEN $9 THEN EXCLUDED.billing_tier ELSE tool_accounts.billing_tier END,
 		    preferred_tool = COALESCE(EXCLUDED.preferred_tool, tool_accounts.preferred_tool),
 		    capabilities = COALESCE(EXCLUDED.capabilities, tool_accounts.capabilities)
-		RETURNING id, owner_user_id, provider, label, type, billing_tier, preferred_tool, capabilities, key, created_at
+		RETURNING id, owner_user_id, provider, label, type, billing_tier, billing_tier_override, billing_tier_override_at, preferred_tool, capabilities, key, created_at
 	`, acc.OwnerUserID, acc.Provider, acc.Label, accType, string(tier), nullableText(acc.PreferredTool),
 		nullableJSON(acc.Capabilities), acc.Key, strings.TrimSpace(string(acc.BillingTier)) != "").Scan(
 		&out.ID, &out.OwnerUserID, &out.Provider, &out.Label, &out.Type,
-		&billingTier, &preferredTool, &out.Capabilities, &out.Key, &out.CreatedAt,
+		&billingTier, &billingTierOverride, &out.BillingTierOverrideAt, &preferredTool, &out.Capabilities, &out.Key, &out.CreatedAt,
 	)
 	if err != nil {
 		return domain.ToolAccount{}, fmt.Errorf("upsert tool account %q: %w", acc.Key, err)
 	}
 	out.BillingTier = domain.NormalizeBillingTier(domain.BillingTier(billingTier), out.Type)
+	if billingTierOverride != nil {
+		out.BillingTierOverride = domain.BillingTier(strings.ToLower(strings.TrimSpace(*billingTierOverride)))
+	}
 	if preferredTool != nil {
 		out.PreferredTool = *preferredTool
 	}
@@ -104,7 +108,8 @@ func (r *OrchestrationRepo) ListToolAccountsByOwner(ctx context.Context, ownerUs
 	q := QuerierFromContext(ctx, r.pool)
 	rows, err := q.Query(ctx, `
 		SELECT ta.id, ta.owner_user_id, ta.provider, ta.label, ta.type,
-		       ta.billing_tier, COALESCE(ta.preferred_tool, ''),
+		       ta.billing_tier, COALESCE(ta.billing_tier_override, ''), ta.billing_tier_override_at,
+		       COALESCE(ta.preferred_tool, ''),
 		       ta.capabilities, ta.key, ta.created_at,
 		       COALESCE(tac.state = 'confirmed', FALSE) AS manual_only,
 		       COALESCE(tas.state = 'confirmed', FALSE) AS suspended,
@@ -136,17 +141,19 @@ func (r *OrchestrationRepo) ListToolAccountsByOwner(ctx context.Context, ownerUs
 	out := make([]domain.ToolAccount, 0)
 	for rows.Next() {
 		var (
-			ta          domain.ToolAccount
-			billingTier string
+			ta                  domain.ToolAccount
+			billingTier         string
+			billingTierOverride string
 		)
 		if err := rows.Scan(
 			&ta.ID, &ta.OwnerUserID, &ta.Provider, &ta.Label, &ta.Type,
-			&billingTier, &ta.PreferredTool,
+			&billingTier, &billingTierOverride, &ta.BillingTierOverrideAt, &ta.PreferredTool,
 			&ta.Capabilities, &ta.Key, &ta.CreatedAt, &ta.ManualOnly, &ta.Suspended, &ta.ZDR, &ta.Supervised, &ta.AutoPick, &ta.Weight,
 		); err != nil {
 			return nil, fmt.Errorf("scan tool account: %w", err)
 		}
 		ta.BillingTier = domain.NormalizeBillingTier(domain.BillingTier(billingTier), ta.Type)
+		ta.BillingTierOverride = domain.BillingTier(strings.ToLower(strings.TrimSpace(billingTierOverride)))
 		out = append(out, ta)
 	}
 	if err := rows.Err(); err != nil {
@@ -158,12 +165,14 @@ func (r *OrchestrationRepo) ListToolAccountsByOwner(ctx context.Context, ownerUs
 func (r *OrchestrationRepo) GetToolAccountByOwnerAndProvider(ctx context.Context, ownerUserID int64, provider string) (domain.ToolAccount, error) {
 	q := QuerierFromContext(ctx, r.pool)
 	var (
-		ta          domain.ToolAccount
-		billingTier string
+		ta                  domain.ToolAccount
+		billingTier         string
+		billingTierOverride string
 	)
 	err := q.QueryRow(ctx, `
 		SELECT ta.id, ta.owner_user_id, ta.provider, ta.label, ta.type,
-		       ta.billing_tier, COALESCE(ta.preferred_tool, ''),
+		       ta.billing_tier, COALESCE(ta.billing_tier_override, ''), ta.billing_tier_override_at,
+		       COALESCE(ta.preferred_tool, ''),
 		       ta.capabilities, ta.key, ta.created_at,
 		       COALESCE(tac.state = 'confirmed', FALSE) AS manual_only,
 		       COALESCE(tas.state = 'confirmed', FALSE) AS suspended,
@@ -189,7 +198,7 @@ func (r *OrchestrationRepo) GetToolAccountByOwnerAndProvider(ctx context.Context
 		LIMIT 1
 	`, ownerUserID, provider).Scan(
 		&ta.ID, &ta.OwnerUserID, &ta.Provider, &ta.Label, &ta.Type,
-		&billingTier, &ta.PreferredTool,
+		&billingTier, &billingTierOverride, &ta.BillingTierOverrideAt, &ta.PreferredTool,
 		&ta.Capabilities, &ta.Key, &ta.CreatedAt, &ta.ManualOnly, &ta.Suspended, &ta.ZDR, &ta.Supervised, &ta.AutoPick, &ta.Weight,
 	)
 	if err != nil {
@@ -199,6 +208,7 @@ func (r *OrchestrationRepo) GetToolAccountByOwnerAndProvider(ctx context.Context
 		return domain.ToolAccount{}, fmt.Errorf("get tool account for owner %d provider %q: %w", ownerUserID, provider, err)
 	}
 	ta.BillingTier = domain.NormalizeBillingTier(domain.BillingTier(billingTier), ta.Type)
+	ta.BillingTierOverride = domain.BillingTier(strings.ToLower(strings.TrimSpace(billingTierOverride)))
 	return ta, nil
 }
 

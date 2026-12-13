@@ -13,6 +13,9 @@ import (
 // multiple accounts in parallel.
 const CodeParallelAccountsUnsupported apiv3.RefusalCode = "parallel_accounts_unsupported"
 
+// Refusal code when attempting to override the billing tier of a local account.
+const CodeLocalBillingTierProtected apiv3.RefusalCode = "local_billing_tier_protected"
+
 // Account type values matching the tool_accounts.type schema constraint.
 const (
 	AccountTypeSubscription = "subscription"
@@ -62,6 +65,61 @@ func IsValidBillingTier(t string) bool {
 	default:
 		return false
 	}
+}
+
+// IsValidBillingTierOverride reports whether t is a valid operator override value
+// ('free' or 'paid'). An empty/null override restores automatic detection.
+func IsValidBillingTierOverride(t string) bool {
+	switch BillingTier(strings.ToLower(strings.TrimSpace(t))) {
+	case BillingTierFree, BillingTierPaid:
+		return true
+	default:
+		return false
+	}
+}
+
+// EffectiveBillingTier resolves the effective billing tier from a detected tier
+// and an optional operator override. Local accounts remain protected and cannot
+// be overridden to free or paid.
+func EffectiveBillingTier(detected, override BillingTier) BillingTier {
+	det := NormalizeBillingTier(detected, "")
+	if det == BillingTierLocal {
+		return BillingTierLocal
+	}
+	switch BillingTier(strings.ToLower(strings.TrimSpace(string(override)))) {
+	case BillingTierFree:
+		return BillingTierFree
+	case BillingTierPaid:
+		return BillingTierPaid
+	}
+	return det
+}
+
+// EffectiveAccountBillingTier resolves the effective billing tier of a ToolAccount,
+// keeping local accounts protected regardless of any override value.
+func EffectiveAccountBillingTier(acc ToolAccount) BillingTier {
+	return EffectiveBillingTier(NormalizeBillingTier(acc.BillingTier, acc.Type), acc.BillingTierOverride)
+}
+
+// CheckBillingTierOverride validates an operator override change on a tool account.
+// Local accounts are protected with a deterministic 409 Conflict refusal; invalid
+// override values return a 422 invalid_field refusal.
+func CheckBillingTierOverride(detected BillingTier, accountType string, override BillingTier) *Refusal {
+	if NormalizeBillingTier(detected, accountType) == BillingTierLocal {
+		return Conflict(
+			CodeLocalBillingTierProtected,
+			"Local inference accounts always stay in the local billing tier and cannot be overridden.",
+			"Only non-local accounts can be overridden to free or paid.",
+		)
+	}
+	if strings.TrimSpace(string(override)) != "" && !IsValidBillingTierOverride(string(override)) {
+		return InvalidInput(
+			apiv3.CodeInvalidField,
+			fmt.Sprintf("billing_tier_override %q is invalid.", override),
+			"Use \"free\", \"paid\", or null to restore automatic detection.",
+		)
+	}
+	return nil
 }
 
 // IsValidInstallationAccountStatus reports whether s is empty or a valid
@@ -210,7 +268,7 @@ func BillingTiersOf(accounts []ToolAccount) map[string]BillingTier {
 		if prov == "" {
 			continue
 		}
-		tier := NormalizeBillingTier(acc.BillingTier, acc.Type)
+		tier := EffectiveAccountBillingTier(acc)
 		if prev, ok := out[prov]; !ok || billingTierRank(tier) < billingTierRank(prev) {
 			out[prov] = tier
 		}
@@ -226,7 +284,7 @@ func LocalUnavailableOf(installations []Installation, accounts []ToolAccount, ac
 	localProvs := make(map[string]bool)
 	for _, acc := range accounts {
 		accByID[acc.ID] = acc
-		if NormalizeBillingTier(acc.BillingTier, acc.Type) == BillingTierLocal {
+		if EffectiveAccountBillingTier(acc) == BillingTierLocal {
 			if prov := strings.ToLower(strings.TrimSpace(acc.Provider)); prov != "" {
 				localProvs[prov] = true
 			}
@@ -240,7 +298,7 @@ func LocalUnavailableOf(installations []Installation, accounts []ToolAccount, ac
 	for _, inst := range installations {
 		for _, ia := range inst.Accounts {
 			acc, ok := accByID[ia.ToolAccountID]
-			if !ok || NormalizeBillingTier(acc.BillingTier, acc.Type) != BillingTierLocal {
+			if !ok || EffectiveAccountBillingTier(acc) != BillingTierLocal {
 				continue
 			}
 			prov := strings.ToLower(strings.TrimSpace(acc.Provider))
@@ -274,7 +332,7 @@ func LocalUnavailableOf(installations []Installation, accounts []ToolAccount, ac
 func QuotaPausedProviders(accounts []ToolAccount, now time.Time) map[string]bool {
 	out := make(map[string]bool)
 	for _, acc := range accounts {
-		if NormalizeBillingTier(acc.BillingTier, acc.Type) != BillingTierFree {
+		if EffectiveAccountBillingTier(acc) != BillingTierFree {
 			continue
 		}
 		if hasActiveQuotaBackoff(acc.Capabilities, now) {

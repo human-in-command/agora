@@ -13390,6 +13390,73 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v3/ui/tool-accounts/{account_id}/billing-tier:
+    post:
+      operationId: post_ui_tool_accounts_account_id_billing_tier
+      summary: Override or restore the billing tier of a non-local tool account (UI)
+      description: Sets an operator billing tier override ('free' or 'paid') or clears
+        it (null) to restore connector-detected classification. Local accounts are
+        protected and return 409 local_billing_tier_protected. Connector syncs never
+        overwrite the operator override. Writes an audit_log entry.
+      tags:
+      - interface
+      security:
+      - InterfaceCookie: []
+      - MachineToken: []
+      parameters:
+      - name: account_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Account Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                billing_tier_override:
+                  type:
+                  - string
+                  - 'null'
+                  enum: [free, paid, null]
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  account_id:
+                    type: integer
+                  billing_tier:
+                    type: string
+                    enum: [local, free, paid]
+                  detected_billing_tier:
+                    type: string
+                    enum: [local, free, paid]
+                  billing_tier_override:
+                    type:
+                    - string
+                    - 'null'
+                    enum: [free, paid, null]
+                  effective_billing_tier:
+                    type: string
+                    enum: [local, free, paid]
+                  billing_tier_override_at:
+                    type:
+                    - string
+                    - 'null'
+                    format: date-time
+        4XX:
+          description: Domain or validation refusal
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v3/ui/projects/{repo_id}/client-zdr:
     put:
       operationId: put_ui_projects_repo_id_client_zdr

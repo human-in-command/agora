@@ -218,3 +218,77 @@ func TestProviderScopedUserLevelOverrides(t *testing.T) {
 		t.Errorf("openrouter override = %+v, want rank %d", got[1], BasicRank)
 	}
 }
+
+func TestEffectiveBillingTierAndOverrideGuardrail(t *testing.T) {
+	// EffectiveBillingTier: local is always protected; otherwise override wins over detected.
+	cases := []struct {
+		name     string
+		detected BillingTier
+		override BillingTier
+		want     BillingTier
+	}{
+		{"local_no_override", BillingTierLocal, "", BillingTierLocal},
+		{"local_override_free_ignored", BillingTierLocal, BillingTierFree, BillingTierLocal},
+		{"local_override_paid_ignored", BillingTierLocal, BillingTierPaid, BillingTierLocal},
+		{"paid_no_override", BillingTierPaid, "", BillingTierPaid},
+		{"paid_override_free", BillingTierPaid, BillingTierFree, BillingTierFree},
+		{"free_no_override", BillingTierFree, "", BillingTierFree},
+		{"free_override_paid", BillingTierFree, BillingTierPaid, BillingTierPaid},
+		{"empty_detected_defaults_paid", "", "", BillingTierPaid},
+		{"empty_detected_override_free", "", BillingTierFree, BillingTierFree},
+		{"invalid_override_falls_back_to_detected", BillingTierFree, BillingTier("enterprise"), BillingTierFree},
+	}
+	for _, tc := range cases {
+		if got := EffectiveBillingTier(tc.detected, tc.override); got != tc.want {
+			t.Errorf("%s: EffectiveBillingTier(%q, %q) = %q, want %q", tc.name, tc.detected, tc.override, got, tc.want)
+		}
+	}
+
+	// EffectiveAccountBillingTier protects type=="local" even when BillingTier is empty.
+	localAcc := ToolAccount{ID: 1, Provider: "local-llm", Type: AccountTypeLocal, BillingTierOverride: BillingTierPaid}
+	if got := EffectiveAccountBillingTier(localAcc); got != BillingTierLocal {
+		t.Fatalf("EffectiveAccountBillingTier(local) = %q, want local", got)
+	}
+
+	// IsValidBillingTierOverride accepts only free and paid.
+	if !IsValidBillingTierOverride("free") || !IsValidBillingTierOverride("PAID") {
+		t.Fatal("expected free and paid to be valid overrides")
+	}
+	for _, bad := range []string{"", "local", "auto", "enterprise"} {
+		if IsValidBillingTierOverride(bad) {
+			t.Errorf("IsValidBillingTierOverride(%q) = true, want false", bad)
+		}
+	}
+
+	// CheckBillingTierOverride returns 409 for local accounts and 422 for invalid values.
+	if ref := CheckBillingTierOverride(BillingTierLocal, AccountTypeLocal, BillingTierFree); ref == nil || ref.HTTPStatus() != 409 || ref.Code != CodeLocalBillingTierProtected {
+		t.Fatalf("local override refusal = %+v, want 409 %s", ref, CodeLocalBillingTierProtected)
+	}
+	if ref := CheckBillingTierOverride(BillingTierPaid, AccountTypeSubscription, BillingTier("local")); ref == nil || ref.HTTPStatus() != 422 {
+		t.Fatalf("invalid override refusal = %+v, want 422", ref)
+	}
+	if ref := CheckBillingTierOverride(BillingTierPaid, AccountTypeSubscription, BillingTierFree); ref != nil {
+		t.Fatalf("valid override free refused: %+v", ref)
+	}
+	if ref := CheckBillingTierOverride(BillingTierFree, AccountTypeSubscription, ""); ref != nil {
+		t.Fatalf("clearing override (Auto) refused: %+v", ref)
+	}
+}
+
+func TestBillingTiersOfRespectsOverride(t *testing.T) {
+	accounts := []ToolAccount{
+		{ID: 1, Provider: "anthropic", Type: AccountTypeSubscription, BillingTier: BillingTierPaid, BillingTierOverride: BillingTierFree},
+		{ID: 2, Provider: "opencode", Type: AccountTypeSubscription, BillingTier: BillingTierFree, BillingTierOverride: BillingTierPaid},
+		{ID: 3, Provider: "local-llm", Type: AccountTypeLocal, BillingTier: BillingTierLocal, BillingTierOverride: BillingTierPaid},
+	}
+	tiers := BillingTiersOf(accounts)
+	if tiers["anthropic"] != BillingTierFree {
+		t.Errorf("anthropic tier = %q, want free (overridden)", tiers["anthropic"])
+	}
+	if tiers["opencode"] != BillingTierPaid {
+		t.Errorf("opencode tier = %q, want paid (overridden)", tiers["opencode"])
+	}
+	if tiers["local-llm"] != BillingTierLocal {
+		t.Errorf("local-llm tier = %q, want local (protected)", tiers["local-llm"])
+	}
+}

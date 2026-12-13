@@ -598,6 +598,8 @@ func allTableSpecs() []tableSpec {
 				col("created_at", kindTimestamp, "created_at", "cree_le"),
 				constCol("billing_tier", "paid"),
 				constCol("preferred_tool", nil),
+				constCol("billing_tier_override", nil),
+				constCol("billing_tier_override_at", nil),
 			},
 		},
 		{

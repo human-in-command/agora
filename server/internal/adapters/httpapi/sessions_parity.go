@@ -2511,17 +2511,19 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 		accountCaps := make(map[int64][]byte)
 
 		if taRows, err := rt.deps.DB.Query(r.Context(), `
-			SELECT id, provider, label, type, billing_tier, COALESCE(preferred_tool, ''), key, capabilities, created_at
+			SELECT id, provider, label, type, billing_tier, COALESCE(billing_tier_override, ''), billing_tier_override_at,
+			       COALESCE(preferred_tool, ''), key, capabilities, created_at
 			FROM tool_accounts
 			WHERE ($1::boolean OR owner_user_id = $2)
 			ORDER BY id ASC
 		`, actor.PlatformAdmin, actor.UserID); err == nil {
 			for taRows.Next() {
 				var id int64
-				var prov, label, typ, billingTier, preferredTool, key string
+				var prov, label, typ, billingTier, billingTierOverride, preferredTool, key string
+				var billingTierOverrideAt *time.Time
 				var capsRaw []byte
 				var createdAt time.Time
-				if taRows.Scan(&id, &prov, &label, &typ, &billingTier, &preferredTool, &key, &capsRaw, &createdAt) == nil {
+				if taRows.Scan(&id, &prov, &label, &typ, &billingTier, &billingTierOverride, &billingTierOverrideAt, &preferredTool, &key, &capsRaw, &createdAt) == nil {
 					accountCaps[id] = capsRaw
 					decl := make(map[string]any)
 					if len(capsRaw) > 0 {
@@ -2644,14 +2646,20 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 						cleanDecl[k] = v
 					}
 
+					detectedTier := domain.NormalizeBillingTier(domain.BillingTier(billingTier), typ)
+					effectiveTier := domain.EffectiveBillingTier(detectedTier, domain.BillingTier(billingTierOverride))
 					allToolAccounts = append(allToolAccounts, map[string]any{
-						"id":             id,
-						"provider":       prov,
-						"provider_label": provLabel,
-						"label":          label,
-						"type":           typ,
-						"billing_tier":   billingTier,
-						"preferred_tool": nullableString(preferredTool),
+						"id":                       id,
+						"provider":                 prov,
+						"provider_label":           provLabel,
+						"label":                    label,
+						"type":                     typ,
+						"billing_tier":             string(effectiveTier),
+						"detected_billing_tier":    string(detectedTier),
+						"billing_tier_override":    nullableString(billingTierOverride),
+						"effective_billing_tier":   string(effectiveTier),
+						"billing_tier_override_at": nullableTime(billingTierOverrideAt),
+						"preferred_tool":           nullableString(preferredTool),
 						"created_at":     createdAt.UTC().Format(time.RFC3339Nano),
 						"plan":           planVal,
 						"manual_only":    manualOnlyIDs[id],
