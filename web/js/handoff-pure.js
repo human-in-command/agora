@@ -71,6 +71,9 @@ export function handoffTag(r) {
   if (r.state === 'launch') {
     return { texte: tp('rl.relay_launched'), titre: tp('rl.handoff_declaring', { n: r.id }) };
   }
+  if (r.state === 'hibernated') {
+    return { texte: tp('wh.badge'), titre: tp('wh.wake_tip') };
+  }
   if (r.state === 'done') {
     const name = (r.successor && r.successor.name) || tp('rl.its_relay');
     const silent = r.feedback && r.feedback.state === 'silent';

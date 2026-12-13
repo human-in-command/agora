@@ -1655,6 +1655,32 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 		}
 	}
 	levelOverridesByOwner := rt.loadUserLevelOverridesByOwners(ctx, partOwnerIDs)
+	hibernatedBySession := make(map[int64]map[string]any)
+	if rt.deps.DB != nil && len(sessionIDs) > 0 {
+		if hRows, err := rt.deps.DB.Query(ctx, `
+			SELECT DISTINCT ON (session_id) session_id, id, state,
+			       (handoff_note IS NOT NULL AND handoff_note <> '') AS has_note,
+			       trigger_kind
+			FROM handoffs
+			WHERE session_id = ANY($1::bigint[]) AND state = 'hibernated'
+			ORDER BY session_id, id DESC
+		`, sessionIDs); err == nil {
+			for hRows.Next() {
+				var sid, hid int64
+				var st, trig string
+				var hasNote bool
+				if hRows.Scan(&sid, &hid, &st, &hasNote, &trig) == nil {
+					hibernatedBySession[sid] = map[string]any{
+						"id":       hid,
+						"state":    st,
+						"has_note": hasNote,
+						"trigger":  trig,
+					}
+				}
+			}
+			hRows.Close()
+		}
+	}
 	var humanPartIDs []int64
 	for _, p := range sortedParts {
 		if humanAgentID > 0 && p.AgentID == humanAgentID {
@@ -1821,6 +1847,18 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 				tintSlots[repo] = len(tintSlots)
 			}
 		}
+		var handoffVal any
+		hibernatedVal := false
+		if p.SessionID != nil {
+			if hObj, ok := hibernatedBySession[*p.SessionID]; ok {
+				hibernatedVal = true
+				if foreignAgent {
+					handoffVal = map[string]any{"state": "hibernated"}
+				} else {
+					handoffVal = hObj
+				}
+			}
+		}
 		partObj := map[string]any{
 			"handle":           handleVal,
 			"name":             partName,
@@ -1832,6 +1870,8 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 			"session_role":     sRole,
 			"is_mine":          actor.UserID > 0 && partOwnerID == actor.UserID,
 			"state":            liveStateVal,
+			"hibernated":       hibernatedVal,
+			"handoff":          handoffVal,
 			"activity":         actObjVal,
 			"in_turn":          inTurnVal,
 			"presence":         presVal,

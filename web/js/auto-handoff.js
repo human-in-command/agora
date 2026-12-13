@@ -19,12 +19,21 @@ import { registerPoll } from './poll.js';
 import { t as tr } from './i18n.js';
 import { tp } from './i18n-pure.js';
 import { button, counter, explanation, k, thresholds, wakeupsPauseIndicator, wakeupsPauseSwitch } from './auto-handoff-pure.js';
+import {
+  WARM_HIBERNATE_BOUNDS,
+  validateWarmHibernateForm,
+  warmHibernatePayloadDiff,
+  warmHibernateState,
+} from './warm-hibernate-pure.js';
 
 const POLL_MS = 60000;
 const PATH = '/api/v3/ui/settings/auto-handoff';
 
 let setting = null;     // the last response read
 let error = null;      // the last failure of an action, said in the menu
+let whError = null;    // inline validation error for the warm hibernation form
+let whSaved = false;   // brief confirmation after saving warm hibernation thresholds
+let whFallbackOpen = false;
 let timer = null;
 
 function closePop() {
@@ -34,14 +43,24 @@ function closePop() {
   if (btn) btn.setAttribute('aria-expanded', 'false');
 }
 
-async function putDown(body) {
+async function putDown(body, opts = {}) {
   try {
     setting = await api('PUT', PATH, body);
     error = null;
+    if (opts.whForm) {
+      whError = null;
+      whSaved = true;
+    }
   } catch (e) {
-    error = (e && (e.why || e.message)) || tp('ra.err_not_set');
+    const msg = (e && (e.why || e.message)) || tp('ra.err_not_set');
+    if (opts.whForm) {
+      whError = msg;
+      whSaved = false;
+    } else {
+      error = msg;
+    }
   }
-  render();
+  render(true);
 }
 
 function toggle(on, label, body, cls = '') {
@@ -50,6 +69,144 @@ function toggle(on, label, body, cls = '') {
     onclick: () => putDown(body) },
   h('span', { class: 'ra-swipe', 'aria-hidden': 'true' }),
   h('span', { text: on ? tr('ra.running') : tr('ra.stopped') }));
+}
+
+function warmHibernateSection(r) {
+  const wh = warmHibernateState(r);
+  const b = WARM_HIBERNATE_BOUNDS;
+  const idleInput = h('input', {
+    class: 'wh-input',
+    type: 'number',
+    inputmode: 'numeric',
+    name: 'warm_hibernate_idle_minutes',
+    min: String(b.idleMinutes.min),
+    max: String(b.idleMinutes.max),
+    step: '5',
+    value: String(wh.idleMinutes),
+    'aria-label': tp('wh.idle_label'),
+  });
+  const ctxInput = h('input', {
+    class: 'wh-input',
+    type: 'number',
+    inputmode: 'numeric',
+    name: 'warm_hibernate_context_min',
+    min: String(b.contextMin.min),
+    max: String(b.contextMin.max),
+    step: '5000',
+    value: String(wh.contextMin),
+    'aria-label': tp('wh.context_label'),
+  });
+  const reqInput = h('input', {
+    class: 'wh-input',
+    type: 'number',
+    inputmode: 'numeric',
+    name: 'warm_hibernate_fallback_requests',
+    min: String(b.fallbackRequests.min),
+    max: String(b.fallbackRequests.max),
+    step: '1',
+    value: wh.fallbackRequests != null ? String(wh.fallbackRequests) : '',
+    placeholder: String(b.fallbackRequests.default),
+    'aria-label': tp('wh.fallback_requests_label'),
+  });
+  const tokInput = h('input', {
+    class: 'wh-input',
+    type: 'number',
+    inputmode: 'numeric',
+    name: 'warm_hibernate_fallback_tokens',
+    min: String(b.fallbackTokens.min),
+    max: String(b.fallbackTokens.max),
+    step: '10000',
+    value: wh.fallbackTokens != null ? String(wh.fallbackTokens) : '',
+    placeholder: String(b.fallbackTokens.default),
+    'aria-label': tp('wh.fallback_tokens_label'),
+  });
+
+  const statusEl = h('p', {
+    class: whError ? 'ra-err wh-status' : 'wh-saved wh-status',
+    role: whError ? 'alert' : 'status',
+    hidden: !whError && !whSaved,
+    text: whError || (whSaved ? tp('wh.saved') : ''),
+  });
+
+  const clearStatus = () => {
+    if (whError || whSaved) {
+      whError = null;
+      whSaved = false;
+      statusEl.hidden = true;
+      statusEl.textContent = '';
+    }
+  };
+  for (const inp of [idleInput, ctxInput, reqInput, tokInput]) {
+    inp.addEventListener('input', clearStatus);
+  }
+
+  const fallbackDetails = h('details', { class: 'wh-fallback', open: whFallbackOpen },
+    h('summary', { class: 'wh-fallback-sum', text: tp('wh.fallback_summary') }),
+    h('div', { class: 'wh-grid wh-fallback-grid' },
+      h('label', { class: 'wh-field' },
+        h('span', { class: 'wh-field-lbl', text: tp('wh.fallback_requests_label') }),
+        reqInput,
+        h('small', { class: 'wh-hint', text: tp('wh.fallback_hint', { def: b.fallbackRequests.default }) })),
+      h('label', { class: 'wh-field' },
+        h('span', { class: 'wh-field-lbl', text: tp('wh.fallback_tokens_label') }),
+        tokInput,
+        h('small', { class: 'wh-hint', text: tp('wh.fallback_hint', { def: k(b.fallbackTokens.default) }) }))));
+  fallbackDetails.addEventListener('toggle', () => { whFallbackOpen = fallbackDetails.open; });
+
+  const form = h('form', {
+    class: 'wh-form',
+    novalidate: true,
+    onsubmit: (ev) => {
+      ev.preventDefault();
+      const check = validateWarmHibernateForm({
+        idleMinutes: idleInput.value,
+        contextMin: ctxInput.value,
+        fallbackRequests: reqInput.value,
+        fallbackTokens: tokInput.value,
+      });
+      if (!check.ok) {
+        whError = check.error;
+        whSaved = false;
+        statusEl.className = 'ra-err wh-status';
+        statusEl.setAttribute('role', 'alert');
+        statusEl.textContent = check.error;
+        statusEl.hidden = false;
+        return;
+      }
+      const diff = warmHibernatePayloadDiff(setting, check.payload);
+      if (!diff) {
+        whError = null;
+        whSaved = true;
+        statusEl.className = 'wh-saved wh-status';
+        statusEl.setAttribute('role', 'status');
+        statusEl.textContent = tp('wh.saved');
+        statusEl.hidden = false;
+        return;
+      }
+      putDown(diff, { whForm: true });
+    },
+  },
+  h('div', { class: 'wh-grid' },
+    h('label', { class: 'wh-field' },
+      h('span', { class: 'wh-field-lbl', text: tp('wh.idle_label') }),
+      idleInput,
+      h('small', { class: 'wh-hint', text: tp('wh.idle_hint', { min: b.idleMinutes.min, max: b.idleMinutes.max }) })),
+    h('label', { class: 'wh-field' },
+      h('span', { class: 'wh-field-lbl', text: tp('wh.context_label') }),
+      ctxInput,
+      h('small', { class: 'wh-hint', text: tp('wh.context_hint', { min: k(b.contextMin.min), max: k(b.contextMin.max) }) }))),
+  fallbackDetails,
+  h('div', { class: 'wh-actions' },
+    h('button', { class: 'btn small wh-save', type: 'submit', text: tp('wh.save') }),
+    statusEl));
+
+  return [
+    h('div', { class: 'ra-pop-h ra-quota' },
+      h('b', { text: tp('wh.title') }),
+      toggle(wh.enabled, tp('wh.title'), { warm_hibernate_enabled: !wh.enabled })),
+    h('p', { class: 'ra-expl', text: tp('wh.explain') }),
+    form,
+  ];
 }
 
 function fillPop(pop) {
@@ -67,6 +224,7 @@ function fillPop(pop) {
     choice,
     h('p', { class: 'ra-expl', text: explanation(r) }),
     r.today ? h('p', { class: 'ra-day', text: counter(r.today) }) : null,
+    ...warmHibernateSection(r),
     h('div', { class: 'ra-pop-h ra-quota' }, h('b', { text: tr('ra.unavailable_title') }),
       toggle(r.on_unavailable, tr('ra.unavailable_title'), { on_unavailable: !r.on_unavailable })),
     h('p', { class: 'ra-expl', text: tr('ra.unavailable_explain') }),
@@ -90,7 +248,7 @@ function renderPauseIndicator() {
   ]);
 }
 
-function render() {
+function render(forcePop = false) {
   const wrap = $('#releve-auto');
   if (!wrap) return;
   const b = button(setting);
@@ -105,7 +263,8 @@ function render() {
     h('span', { class: 'ra-t' }, h('span', { class: 'ra-long', text: tr('ra.label') }),
       h('b', { text: setting.active ? ` ${k(setting.threshold)}` : ` ${tr('ra.off')}` }))]);
   renderPauseIndicator();
-  if (!pop.hidden) fillPop(pop);
+  const editingInside = !forcePop && pop.contains(document.activeElement) && document.activeElement.tagName === 'INPUT';
+  if (!pop.hidden && !editingInside) fillPop(pop);
   renderEntryMenu();
 }
 
@@ -155,6 +314,8 @@ function openPop() {
   const btn = $('#releve-auto-btn'); const pop = $('#releve-auto-pop');
   if (!btn || !pop || !setting) return;
   error = null;
+  whError = null;
+  whSaved = false;
   fillPop(pop);
   pop.hidden = false;
   btn.setAttribute('aria-expanded', 'true');

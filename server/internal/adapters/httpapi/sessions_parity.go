@@ -550,15 +550,21 @@ func (rt *Router) handleUIListSessionsParity(w http.ResponseWriter, r *http.Requ
 			       (SELECT i.capabilities FROM installations i
 			        WHERE i.machine_id = m.id AND LOWER(i.tool) = LOWER(a.agent_type) LIMIT 1),
 			       sm.context_used, sm.context_max, sm.nature, sm.metric_state, sm.metric_reason, sm.measured_at, sm.measured_for,
-			       h.id, h.state, (h.handoff_note IS NOT NULL AND h.handoff_note <> '') AS has_note, h.trigger_kind, h.reason
+			       h.id, h.state, h.has_note, h.trigger_kind, h.reason
 			FROM sessions s
 			JOIN agents a ON a.id = s.agent_id
 			JOIN machines m ON m.id = a.machine_id
 			LEFT JOIN session_deliverers sd ON sd.session_id = s.id
 			LEFT JOIN session_metrics sm ON sm.session_id = s.id
-			LEFT JOIN handoffs h ON h.session_id = s.id AND h.state IN ('handoff_note', 'launch')
+			LEFT JOIN LATERAL (
+				SELECT id, state, (handoff_note IS NOT NULL AND handoff_note <> '') AS has_note, trigger_kind, reason
+				FROM handoffs
+				WHERE session_id = s.id AND state IN ('handoff_note', 'launch', 'hibernated')
+				ORDER BY id DESC
+				LIMIT 1
+			) h ON TRUE
 			WHERE m.owner_user_id = $1
-			  AND (s.ended_at IS NULL OR s.ended_at >= now() - interval '7 days')
+			  AND (s.ended_at IS NULL OR s.ended_at >= now() - interval '7 days' OR h.state = 'hibernated')
 			ORDER BY (s.ended_at IS NOT NULL) ASC, s.id ASC
 		`, actor.UserID)
 		if err != nil {
