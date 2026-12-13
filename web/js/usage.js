@@ -24,7 +24,7 @@ import { $, ago, api, afterAction, appendAll, modelBadge, clear, errorBox, h, mo
 import { threadAAddStrip, handoffNoteStrip, handoffStrip, renameStrip, terminateStrip, menuButton,
   sessionItems, readSessions, forgetSessions, openThreadWith } from './session-actions.js';
 import { CHART_SLOTS, USAGE_WINDOWS, apiPrice, assignSlots, axisTimes, axisTop, baseModel, cachedShares,
-  fmtPart, fmtUsage, fmtUsd, groupRows, modelEffort, pieArcs, pieShares, priceSummary, providerSlots, rowsInBar,
+  fmtPart, fmtUsage, fmtUsd, groupRows, modelEffort, partialPriceBadge, pieArcs, pieShares, priceSummary, providerSlots, rowsInBar,
   splittingDims, streamLayers, sumRows, usageBars } from './usage-pure.js';
 import { applyFilters, hasFilters, pruneFilters, toggleValue } from './filter-bar-pure.js';
 import { choiceChips, createFilterBar } from './filter-bar.js';
@@ -297,8 +297,19 @@ const windowName = (w) => (WINDOW_KEY[w] ? tp(WINDOW_KEY[w]) : w);
 // -- the figures
 // ----------------------------------------------------------------------------------
 
-function figure(v, txt, title) {
-  return h('div', { class: 'co-ch', title: title || null }, h('b', { text: String(v) }), h('span', { text: txt }));
+function partialBadge(price) {
+  const text = partialPriceBadge(price);
+  if (!text) return null;
+  const tip = price.sansPrix.jetons
+    ? tp('usage.unpriced_tip', { v: fmtUsage(price.sansPrix.jetons), modeles: price.sansPrix.modeles.map(modelLabel).join(', ') })
+    : null;
+  return h('span', { class: 'co-partial', title: tip, text });
+}
+
+function figure(v, txt, title, badge) {
+  return h('div', { class: 'co-ch', title: title || null },
+    badge ? h('span', { class: 'co-ch-v' }, h('b', { text: String(v) }), badge) : h('b', { text: String(v) }),
+    h('span', { text: txt }));
 }
 
 function figures(rows) {
@@ -311,7 +322,8 @@ function figures(rows) {
     figure(fmtPart(pc.brut ? pc.cacheLu / pc.brut : 0), tr('usage.cache_read'), fmtUsage(pc.cacheLu)),
     figure(fmtUsage(pc.horsCache), tr('usage.non_cache')),
     figure(price.jetonsPrices ? `≈ ${fmtUsd(price.usd)}` : '—', tr('usage.api_equiv'),
-      [tp('usage.api_rate_tip', { date: DATE_PRICES }), without].filter(Boolean).join(' · ')),
+      [tp('usage.api_rate_tip', { date: DATE_PRICES }), without].filter(Boolean).join(' · '),
+      partialBadge(price)),
     figure(rows.length, rows.length > 1 ? tr('usage.sessions_many') : tr('usage.sessions_one')));
 }
 
@@ -432,7 +444,9 @@ function more(rows, dim) {
     h('button', { class: 'co-detail-b', type: 'button', 'aria-expanded': detail ? 'true' : 'false',
       onclick: () => { detail = !detail; render(); } },
     h('b', { text: tn('ss.n_sessions', rows.length) }),
-    h('span', { text: price.jetonsPrices ? `≈ ${fmtUsd(price.usd)} ${tr('usage.api_equiv')}` : '' }),
+    price.jetonsPrices
+      ? h('span', { class: 'co-detail-price' }, `≈ ${fmtUsd(price.usd)} ${tr('usage.api_equiv')}`, partialBadge(price))
+      : null,
     idle ? h('span', { class: 'co-idle', text: tn('usage.idle', idle) }) : null,
     h('i', { class: 'fb-caret', 'aria-hidden': 'true' })),
     detail ? [figures(rows), rings(rows), table(rows, dim), h('p', { class: 'co-note', text: tr('usage.note') })] : null);
@@ -445,7 +459,12 @@ function rings(rows) {
   const total = sumRows(rows).tokens;
   const byKey = new Map(dims().map((d) => [d.key, d]));
   const subjects = new Map(rows.filter((s) => s.thread_id).map((s) => [s.thread_id, s.thread_subject]));
-  const priceOf = (g) => { const p = priceSummary(g.rows); return p.jetonsPrices ? fmtUsd(p.usd) : '—'; };
+  const priceOf = (g) => {
+    const p = priceSummary(g.rows);
+    if (!p.jetonsPrices) return '—';
+    const badge = partialBadge(p);
+    return badge ? [fmtUsd(p.usd), badge] : fmtUsd(p.usd);
+  };
   return h('div', { class: 'co-pies' },
     ring(tr('usage.by_repo'), rows, byKey.get('project'), total, { priceOf }),
     ring(tr('usage.by_model'), rows, byKey.get('model'), total),
@@ -464,7 +483,7 @@ function ring(title, rows, dim, windowTotal, { priceOf, hrefOf, inert } = {}) {
     const on = p.key != null && (filters[dim.key] || []).includes(p.key);
     const attrs = { class: `co-caption${priceOf ? ' with-price' : ''}${on ? ' on' : ''}`, title: `${p.nom} : ${fmtUsage(p.valeur)} · ${fmtPart(p.part)}` };
     const content = [h('i', { class: `cs-${p.slot}` }), h('em', { text: p.nom }), h('b', { text: fmtUsage(p.valeur) }),
-      priceOf ? h('span', { class: 'co-usd', text: g ? priceOf(g) : '' }) : h('span', { class: 'co-part', text: fmtPart(p.part) })];
+      priceOf ? h('span', { class: 'co-usd' }, g ? priceOf(g) : '') : h('span', { class: 'co-part', text: fmtPart(p.part) })];
     if (p.key == null || inert) return h('div', attrs, content);
     if (hrefOf) return h('a', { ...attrs, href: hrefOf(p.key) }, content);
     return h('button', { ...attrs, type: 'button', 'aria-pressed': on ? 'true' : 'false',

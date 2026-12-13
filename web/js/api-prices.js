@@ -8,11 +8,11 @@
  * Cache write at the 1 h rate (2 × input): Claude Code writes its cache for one hour (logs:
  * 99% of writes).
  * The key is the model identifier without its effort suffix (`claude-haiku-5-5-medium` reads
- * `claude-haiku-5-5`). A model absent from here (GLM, an unknown identifier) shows as
+ * `claude-haiku-5-5`). A model absent from here (an unknown identifier) shows as
  * "unpriced": never counted as zero without saying so.
  */
 
-export const DATE_PRICES = '21/11/2026';
+export const DATE_PRICES = '13/12/2026';
 
 export const API_PRICES = {
   //                     input   output  cache write  cache read
@@ -49,8 +49,8 @@ export const API_PRICES = {
   'gemini-2.5-pro':         [1.25,  10,    1.25,  0.125],
   'gemini-2.5-flash':       [0.30,  2.50,  0.30,  0.03],
   'gemini-2.5-flash-lite':  [0.10,  0.40,  0.10,  0.01],
-  // GLM: average of brokers (Z.ai, OpenRouter, Deep Infra…), not a precise rate; cache write
-  // counted as an input
+  // GLM (Z.ai): cache write counted as input, cache read at 20% of input
+  'glm-5.4':           [1.40,  4.40,   1.40,        0.28],
   'glm-5.3':           [1.30,  4.60,   1.30,        0.26],
   'glm-5.3-flash':     [0.15,  0.50,   0.15,        0.03],
 };
