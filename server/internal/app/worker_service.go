@@ -2425,14 +2425,19 @@ func (s *WorkerService) sweepHandoffs(ctx context.Context, now time.Time) (int, 
 	}
 	for _, h := range activeHandoffs {
 		var reason string
-		if h.DueAt != nil && !h.DueAt.After(now) {
+		silent := false
+		if h.State == domain.HandoffStateNote && h.SessionEnded {
+			// The session is already closed: silently cancel the pending
+			// handoff_note handoff without notifying the operator that it
+			// "remains in place".
+			reason = "Session ended before depositing its handoff note."
+			silent = true
+		} else if h.DueAt != nil && !h.DueAt.After(now) {
 			if h.State == domain.HandoffStateNote {
 				reason = "Handoff note deadline expired."
 			} else {
 				reason = "Successor session declaration deadline expired."
 			}
-		} else if h.State == domain.HandoffStateNote && h.SessionEnded {
-			reason = "Session ended before depositing its handoff note."
 		} else if h.State == domain.HandoffStateLaunch && (h.ActionState == domain.ActionStateFailed || h.ActionState == domain.ActionStateRejected || h.ActionState == domain.ActionStateCancelled) {
 			reason = fmt.Sprintf("Successor launch action ended in state %s.", h.ActionState)
 		} else if domain.LaunchCompletedWithoutSession(h.ActionState, h.ActionResult) {
@@ -2446,6 +2451,14 @@ func (s *WorkerService) sweepHandoffs(ctx context.Context, now time.Time) (int, 
 
 		var abandoned bool
 		err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+			if silent {
+				ok, err := s.repo.SilentlyCancelHandoff(txCtx, h.ID, reason, now)
+				if err != nil || !ok {
+					return err
+				}
+				abandoned = true
+				return nil
+			}
 			ok, err := s.repo.AbandonHandoff(txCtx, h.ID, reason, now)
 			if err != nil || !ok {
 				return err

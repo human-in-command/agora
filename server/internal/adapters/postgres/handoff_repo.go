@@ -444,6 +444,33 @@ func (r *OrchestrationRepo) AbandonHandoff(ctx context.Context, handoffID int64,
 	return true, nil
 }
 
+// SilentlyCancelPendingHandoffNotes cancels any pending non-hibernated
+// handoff_note handoffs for a session being terminated, setting seen_at so no
+// "remains in place" operator alert is emitted.
+func (r *OrchestrationRepo) SilentlyCancelPendingHandoffNotes(ctx context.Context, sessionID int64, reason string, now time.Time) (int64, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	trimmed := strings.TrimSpace(reason)
+	if trimmed == "" {
+		trimmed = "session ended"
+	}
+	trimmed = domain.TruncateRunes(trimmed, 500)
+	tag, err := q.Exec(ctx, `
+		UPDATE handoffs
+		SET state = 'abandoned',
+		    due_at = NULL,
+		    abandoned_at = COALESCE(abandoned_at, $2),
+		    seen_at = COALESCE(seen_at, $2),
+		    reason = COALESCE(NULLIF(reason, ''), $3)
+		WHERE session_id = $1
+		  AND state = 'handoff_note'
+		  AND successor_session_id IS NULL
+	`, sessionID, now, trimmed)
+	if err != nil {
+		return 0, fmt.Errorf("silently cancel handoff_note handoffs for session %d: %w", sessionID, err)
+	}
+	return tag.RowsAffected(), nil
+}
+
 // UpdateHandoffParameters replaces the JSONB parameters stored on a handoff row.
 func (r *OrchestrationRepo) UpdateHandoffParameters(ctx context.Context, handoffID int64, paramsJSON []byte) error {
 	q := QuerierFromContext(ctx, r.pool)

@@ -18,6 +18,12 @@ import { tn, tp } from './i18n-pure.js';
 
 const ACTIVE_ONES = ['handoff_note', 'launch'];
 
+/** Trim whitespace and any trailing periods so "{raison}." never renders as "..". */
+function normalizeAbandonReason(reason) {
+  const cleaned = String(reason || '').trim().replace(/\.+$/, '').trim();
+  return cleaned || '?';
+}
+
 /** The handoff in progress (handoff requested, successor spawned), or null. */
 function isActive(r) { return r && ACTIVE_ONES.includes(r.state) ? r : null; }
 
@@ -82,7 +88,7 @@ export function handoffTag(r) {
       : r.end_mode === 'marked' ? tp('rl.outside_tip') : tp('rl.passed_to_relay_tip') };
   }
   if (r.state === 'abandoned' && !r.seen_at) {
-    return { texte: tp('rl.abandoned'), titre: tp('rl.abandoned_tip', { raison: r.reason || '?' }) };
+    return { texte: tp('rl.abandoned'), titre: tp('rl.abandoned_tip', { raison: normalizeAbandonReason(r.reason) }) };
   }
   return null;
 }
@@ -198,7 +204,7 @@ export function abandonLine(r) {
   if (r.state === 'done') {
     return tp('rl.silent_line', { releve: (r.successor && r.successor.name) || '?', nom: name });
   }
-  return tp('rl.abandoned_line', { nom: name, raison: r.reason || '?' });
+  return tp('rl.abandoned_line', { nom: name, raison: normalizeAbandonReason(r.reason) });
 }
 
 /** "For You": the line date (the abandonment, or the handoff done). */
