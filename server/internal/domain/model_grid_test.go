@@ -1,8 +1,10 @@
 package domain
 
 import (
+	"fmt"
 	"io/fs"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -210,5 +212,77 @@ func TestUnreadableInstanceModels(t *testing.T) {
 	}
 	if _, problems := LoadInstanceModels(os.DirFS(t.TempDir() + "/absent")); len(problems) != 1 {
 		t.Errorf("a missing directory must be said: %v", problems)
+	}
+}
+
+// zcodeKnownEfforts pins the reasoning effort levels ZCode is known to offer
+// for each GLM model family. Asking an effort outside this set (or omitting it)
+// makes ZCode fall back silently to its engine default (max).
+var zcodeKnownEfforts = map[string][]string{
+	"glm-5.4":             {"low", "high", "max"},
+	"glm-5.3":             {"low", "high", "max"},
+	"glm-5.3-flash":       {"low", "high", "max"},
+	"glm-5.2":             {"disabled", "high", "max"},
+	"glm-5":               {"disabled", "enabled"},
+	"glm-5-turbo":         {"disabled", "enabled"},
+	"glm-{version}":       {"low", "high", "max"},
+	"glm-{version}-flash": {"low", "high", "max"},
+}
+
+func checkZCodeGridEfforts(file ModelFile) error {
+	for i, l := range file.Models {
+		allowed, ok := zcodeKnownEfforts[l.Model]
+		if !ok {
+			return fmt.Errorf("line %d: %q is not in zcodeKnownEfforts", i+1, l.Model)
+		}
+		if l.Effort == "" {
+			return fmt.Errorf("line %d: %q omits effort (allowed: %v)", i+1, l.Model, allowed)
+		}
+		if !slices.Contains(allowed, l.Effort) {
+			return fmt.Errorf("line %d: %q asks effort %q, not offered by ZCode (allowed: %v)", i+1, l.Model, l.Effort, allowed)
+		}
+	}
+	return nil
+}
+
+func TestZCodeGridEffortsMatchToolCatalog(t *testing.T) {
+	raw, err := fs.ReadFile(models.FS, "zcode.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := parseModelFile("zcode", raw)
+	if err != nil {
+		t.Fatalf("parse zcode.json: %v", err)
+	}
+	if err := checkZCodeGridEfforts(file); err != nil {
+		t.Fatalf("shipped zcode.json rejected: %v", err)
+	}
+
+	wantEfforts := map[string]string{
+		"glm-5.3-flash":       "high",
+		"glm-5.3":             "low",
+		"glm-{version}-flash": "high",
+		"glm-5.4":             "high",
+		"glm-{version}":       "high",
+	}
+	for _, l := range file.Models {
+		if want, ok := wantEfforts[l.Model]; ok && l.Effort != want {
+			t.Errorf("zcode.json %s effort = %q, want %q", l.Model, l.Effort, want)
+		}
+	}
+
+	// Guard against regressions: unsupported or omitted efforts must be refused.
+	for name, line := range map[string]ModelFileLine{
+		"glm-5.4 medium":       {Model: "glm-5.4", Effort: "medium", Level: "standard"},
+		"glm-{version} medium": {Model: "glm-{version}", Effort: "medium", Level: "standard"},
+		"glm-5.3 omitted":      {Model: "glm-5.3", Effort: "", Level: "basic"},
+		"glm-5.2 low":          {Model: "glm-5.2", Effort: "low", Level: "basic"},
+		"glm-5 high":           {Model: "glm-5", Effort: "high", Level: "basic"},
+		"glm-5-turbo low":      {Model: "glm-5-turbo", Effort: "low", Level: "basic"},
+		"unknown glm model":    {Model: "glm-9.9", Effort: "high", Level: "standard"},
+	} {
+		if err := checkZCodeGridEfforts(ModelFile{Provider: "zai", Models: []ModelFileLine{line}}); err == nil {
+			t.Errorf("%s: accepted, want rejection", name)
+		}
 	}
 }
