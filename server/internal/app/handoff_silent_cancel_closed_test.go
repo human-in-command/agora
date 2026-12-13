@@ -81,9 +81,15 @@ func TestSilentCancelHandoffOnSessionClosePG17(t *testing.T) {
 	}
 
 	opActor := domain.Actor{
-		Kind:      domain.ActorOperator,
+		Kind:          domain.ActorOperator,
+		UserID:        ownerID,
+		UserLogin:     "silent_op",
+		PlatformAdmin: true,
+	}
+	machineActor := domain.Actor{
+		Kind:      domain.ActorMachine,
 		UserID:    ownerID,
-		UserLogin: "silent_op",
+		MachineID: machineID,
 	}
 
 	seedSession := func(code string, endedAt *time.Time) int64 {
@@ -158,7 +164,7 @@ func TestSilentCancelHandoffOnSessionClosePG17(t *testing.T) {
 	sessCloseID := seedSession("cl507", nil)
 	hCloseID := seedPendingNote(sessCloseID, baseNow.Add(10*time.Minute), "Automatic handoff: context reached 85%.")
 
-	if _, err := sessSvc.CloseSession(ctx, opActor, sessCloseID, "detached"); err != nil {
+	if _, err := sessSvc.CloseSession(ctx, machineActor, sessCloseID, "detached"); err != nil {
 		t.Fatalf("CloseSession: %v", err)
 	}
 	hClose := loadHandoff(hCloseID)
@@ -198,7 +204,7 @@ func TestSilentCancelHandoffOnSessionClosePG17(t *testing.T) {
 	// 4. Warm-hibernated handoffs must remain untouched on both CloseSession and TerminateSession.
 	sessHibCloseID := seedSession("hc507", nil)
 	hHibCloseID := seedHibernated(sessHibCloseID)
-	if _, err := sessSvc.CloseSession(ctx, opActor, sessHibCloseID, "detached"); err != nil {
+	if _, err := sessSvc.CloseSession(ctx, machineActor, sessHibCloseID, "detached"); err != nil {
 		t.Fatalf("CloseSession(hibernated): %v", err)
 	}
 	hHibClose := loadHandoff(hHibCloseID)
