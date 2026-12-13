@@ -4987,6 +4987,155 @@ func buildFeedbackSummaries(deck domain.Deck, blocks []domain.Block, remarks []d
 	return strings.Join(shortParts, " · "), strings.Join(detailLines, "\n")
 }
 
+func (rt *Router) loadOperatorHumanAgentIDs(ctx context.Context, userID, primaryAgentID int64) []int64 {
+	humanIDs := make([]int64, 0, 4)
+	if primaryAgentID > 0 {
+		humanIDs = append(humanIDs, primaryAgentID)
+	}
+	if rt.deps.DB == nil || userID <= 0 {
+		return humanIDs
+	}
+	hRows, hErr := rt.deps.DB.Query(ctx, `
+		SELECT a.id
+		FROM agents a
+		JOIN machines m ON m.id = a.machine_id
+		WHERE m.owner_user_id = $1 AND a.agent_type IN ('human', 'humain')
+	`, userID)
+	if hErr != nil {
+		return humanIDs
+	}
+	defer hRows.Close()
+	for hRows.Next() {
+		var id int64
+		if hRows.Scan(&id) == nil && id > 0 && id != primaryAgentID {
+			humanIDs = append(humanIDs, id)
+		}
+	}
+	return humanIDs
+}
+
+func (rt *Router) loadOpenHumanDeckRemarks(ctx context.Context, deckID, threadID int64, humanIDs []int64, sinceRemID *int64) ([]domain.BlockRemark, error) {
+	if rt.deps.DB == nil || len(humanIDs) == 0 {
+		return nil, nil
+	}
+	allMyRemarks := make([]domain.BlockRemark, 0)
+	rRows, rErr := rt.deps.DB.Query(ctx, `
+		SELECT id, block_id, deck_id, thread_id, body, by_agent, at, anchor, anchor_version
+		FROM block_remarks
+		WHERE deck_id = $1 AND thread_id = $2 AND resolved_at IS NULL AND by_agent = ANY($3)
+		ORDER BY id ASC
+	`, deckID, threadID, humanIDs)
+	if rErr != nil {
+		return nil, fmt.Errorf("load human remarks: %w", rErr)
+	}
+	defer rRows.Close()
+	for rRows.Next() {
+		var rm domain.BlockRemark
+		if scanErr := rRows.Scan(&rm.ID, &rm.BlockID, &rm.DeckID, &rm.ThreadID, &rm.Body, &rm.ByAgent, &rm.At, &rm.Anchor, &rm.AnchorVersion); scanErr == nil {
+			allMyRemarks = append(allMyRemarks, rm)
+		}
+	}
+	myRemarks := allMyRemarks
+	if sinceRemID != nil {
+		filtered := make([]domain.BlockRemark, 0, len(allMyRemarks))
+		for _, rm := range allMyRemarks {
+			if rm.ID > *sinceRemID {
+				filtered = append(filtered, rm)
+			}
+		}
+		if len(filtered) > 0 {
+			myRemarks = filtered
+		}
+	}
+	if rt.deps.Content != nil {
+		if hasGW, gwErr := rt.deps.Content.ThreadHasActiveGateway(ctx, threadID); gwErr == nil && hasGW {
+			myRemarks = domain.FilterDeckRemarksForGateway(myRemarks, threadID)
+		}
+	}
+	return myRemarks, nil
+}
+
+// buildDeckReviewExitMessage builds the thread system message for a human
+// finishing a deck review (validate, archive done=true, or filing with open
+// remarks). Open remarks are never auto-resolved so the author can still read
+// and resolve them after seeing the summary.
+func buildDeckReviewExitMessage(threadID int64, deck domain.Deck, whoName string, remarks []domain.BlockRemark) (string, map[string]any, bool) {
+	if len(remarks) == 0 && deck.Nature != "decide" {
+		return "", nil, false
+	}
+	eventData := map[string]any{
+		"par":         "humain",
+		"qui":         whoName,
+		"titre":       deck.Title,
+		"document":    deck.ID,
+		"fil":         threadID,
+		"travail":     true,
+		"archive_doc": "archiver",
+		"fini":        true,
+		"range":       true,
+		// the round "I'm done" closes: the round history dates it there (#136)
+		"round": max(deck.Round, 1),
+	}
+	if len(remarks) == 0 {
+		return fmt.Sprintf("%s finished with %q", whoName, deck.Title), eventData, true
+	}
+	shortSummary, detail := buildFeedbackSummaries(deck, deck.Blocks, remarks)
+	eventData["retours"] = true
+	if shortSummary != "" {
+		eventData["resume"] = shortSummary
+	}
+	if detail != "" {
+		eventData["detail"] = detail
+	}
+	head := fmt.Sprintf("%s finished with %q", whoName, deck.Title)
+	if shortSummary != "" {
+		head += fmt.Sprintf(" (%s)", shortSummary)
+	}
+	head += fmt.Sprintf(" — agora deck read %d %d", threadID, deck.ID)
+	content := head
+	if detail != "" {
+		content = head + "\n" + detail
+	}
+	return content, eventData, true
+}
+
+func (rt *Router) finalizeDeckReviewExitInTx(
+	ctx context.Context,
+	tx pgx.Tx,
+	actor domain.Actor,
+	th domain.ThreadSummary,
+	deck domain.Deck,
+	humanAgentID int64,
+	whoName string,
+	remarks []domain.BlockRemark,
+	effectiveMode string,
+	now time.Time,
+) (*int64, string, error) {
+	comment := "read"
+	if deck.Nature == "decide" {
+		comment = "decided"
+	}
+	if err := rt.upsertDeckReadFiled(ctx, tx, actor.UserID, deck.ID, comment, true, now); err != nil {
+		return nil, comment, fmt.Errorf("file deck read on review exit: %w", err)
+	}
+	if deck.IsOrigin && effectiveMode != domain.DeckAccessModeRead {
+		if _, err := tx.Exec(ctx, `
+			UPDATE decks SET state = 'reviewed', reviewed_at = $1 WHERE id = $2 AND thread_id = $3
+		`, now, deck.ID, th.ID); err != nil {
+			return nil, comment, fmt.Errorf("mark deck reviewed on review exit: %w", err)
+		}
+	}
+	content, eventData, emit := buildDeckReviewExitMessage(th.ID, deck, whoName, remarks)
+	if !emit {
+		return nil, comment, nil
+	}
+	mid, err := rt.insertDeckSystemMessage(ctx, tx, th, humanAgentID, content, eventData, now)
+	if err != nil {
+		return nil, comment, err
+	}
+	return &mid, comment, nil
+}
+
 func (rt *Router) handleUIDeckFeedback(w http.ResponseWriter, r *http.Request) {
 	actor, err := rt.requireUIOperator(r)
 	if err != nil {
@@ -5061,59 +5210,11 @@ func (rt *Router) handleUIDeckFeedback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Collect all human agent IDs belonging to this operator so their own remarks are matched.
-	humanIDs := []int64{humanAgentID}
-	hRows, hErr := rt.deps.DB.Query(r.Context(), `
-		SELECT a.id
-		FROM agents a
-		JOIN machines m ON m.id = a.machine_id
-		WHERE m.owner_user_id = $1 AND a.agent_type IN ('human', 'humain')
-	`, actor.UserID)
-	if hErr == nil {
-		defer hRows.Close()
-		for hRows.Next() {
-			var id int64
-			if hRows.Scan(&id) == nil && id != humanAgentID {
-				humanIDs = append(humanIDs, id)
-			}
-		}
-	}
-
-	// Load unresolved remarks authored by this human in the current thread only.
-	allMyRemarks := make([]domain.BlockRemark, 0)
-	rRows, rErr := rt.deps.DB.Query(r.Context(), `
-		SELECT id, block_id, deck_id, thread_id, body, by_agent, at, anchor, anchor_version
-		FROM block_remarks
-		WHERE deck_id = $1 AND thread_id = $2 AND resolved_at IS NULL AND by_agent = ANY($3)
-		ORDER BY id ASC
-	`, deck.ID, threadID, humanIDs)
+	humanIDs := rt.loadOperatorHumanAgentIDs(r.Context(), actor.UserID, humanAgentID)
+	myRemarks, rErr := rt.loadOpenHumanDeckRemarks(r.Context(), deck.ID, threadID, humanIDs, sinceRemID)
 	if rErr != nil {
-		WriteError(w, r, rt.deps.Logger, fmt.Errorf("load human remarks: %w", rErr))
+		WriteError(w, r, rt.deps.Logger, rErr)
 		return
-	}
-	defer rRows.Close()
-	for rRows.Next() {
-		var rm domain.BlockRemark
-		if scanErr := rRows.Scan(&rm.ID, &rm.BlockID, &rm.DeckID, &rm.ThreadID, &rm.Body, &rm.ByAgent, &rm.At, &rm.Anchor, &rm.AnchorVersion); scanErr == nil {
-			allMyRemarks = append(allMyRemarks, rm)
-		}
-	}
-	myRemarks := allMyRemarks
-	if sinceRemID != nil {
-		filtered := make([]domain.BlockRemark, 0, len(allMyRemarks))
-		for _, rm := range allMyRemarks {
-			if rm.ID > *sinceRemID {
-				filtered = append(filtered, rm)
-			}
-		}
-		if len(filtered) > 0 {
-			myRemarks = filtered
-		}
-	}
-	if rt.deps.Content != nil {
-		if hasGW, gwErr := rt.deps.Content.ThreadHasActiveGateway(r.Context(), threadID); gwErr == nil && hasGW {
-			myRemarks = domain.FilterDeckRemarksForGateway(myRemarks, threadID)
-		}
 	}
 	effectiveMode := domain.EffectiveDeckAccessMode(deck.IsOrigin, deck.AccessMode, deck.OriginHasActiveGateway)
 
@@ -5180,54 +5281,15 @@ func (rt *Router) handleUIDeckFeedback(w http.ResponseWriter, r *http.Request) {
 		}
 		msgIDPtr = &mid
 	} else {
-		// Validate & file: resolve the human's open remarks in this thread and file the deck.
-		if len(myRemarks) > 0 {
-			remIDs := make([]int64, 0, len(myRemarks))
-			for _, rm := range myRemarks {
-				remIDs = append(remIDs, rm.ID)
-			}
-			if _, err := tx.Exec(r.Context(), `
-				UPDATE block_remarks
-				SET resolved_at = $1, resolved_by = $2
-				WHERE id = ANY($3)
-			`, now, whoName, remIDs); err != nil {
-				WriteError(w, r, rt.deps.Logger, fmt.Errorf("resolve remarks on validate: %w", err))
-				return
-			}
-		}
-		if err := rt.upsertDeckReadFiled(r.Context(), tx, actor.UserID, deck.ID, comment, true, now); err != nil {
-			WriteError(w, r, rt.deps.Logger, fmt.Errorf("file deck read on validate: %w", err))
+		// Validate & file: keep open human remarks unresolved so the author sees them,
+		// emit the feedback summary when remarks exist (read and decide), and file the deck.
+		var exitErr error
+		msgIDPtr, comment, exitErr = rt.finalizeDeckReviewExitInTx(
+			r.Context(), tx, actor, th, deck, humanAgentID, whoName, myRemarks, effectiveMode, now,
+		)
+		if exitErr != nil {
+			WriteError(w, r, rt.deps.Logger, exitErr)
 			return
-		}
-		if deck.IsOrigin && effectiveMode != domain.DeckAccessModeRead {
-			if _, err := tx.Exec(r.Context(), `
-				UPDATE decks SET state = 'reviewed', reviewed_at = $1 WHERE id = $2 AND thread_id = $3
-			`, now, deck.ID, threadID); err != nil {
-				WriteError(w, r, rt.deps.Logger, fmt.Errorf("mark deck reviewed on validate: %w", err))
-				return
-			}
-		}
-		if deck.Nature == "decide" {
-			eventData := map[string]any{
-				"par":         "humain",
-				"qui":         whoName,
-				"titre":       deck.Title,
-				"document":    deckID,
-				"fil":         threadID,
-				"travail":     true,
-				"archive_doc": "archiver",
-				"fini":        true,
-				"range":       true,
-				// the round "I'm done" closes: the round history dates it there (#136)
-				"round": max(deck.Round, 1),
-			}
-			content := fmt.Sprintf("%s finished with %q", whoName, deck.Title)
-			mid, err := rt.insertDeckSystemMessage(r.Context(), tx, th, humanAgentID, content, eventData, now)
-			if err != nil {
-				WriteError(w, r, rt.deps.Logger, err)
-				return
-			}
-			msgIDPtr = &mid
 		}
 	}
 
@@ -5240,17 +5302,29 @@ func (rt *Router) handleUIDeckFeedback(w http.ResponseWriter, r *http.Request) {
 		rt.publishThreadMessageWakeup(r.Context(), threadID, *msgIDPtr, domain.MessageKindSystem)
 	}
 
-	// Targeted breadcrumbs: a sent review wakes the authors when no thread message
-	// carries the wakeup; validating a deck to decide reports the tally.
+	// Targeted breadcrumbs: validate always warns authors (including read decks and
+	// origin authors absent from an attached thread); send wakes authors when no
+	// thread message carries the wakeup or when !deck.IsOrigin has origin authors
+	// outside the attached thread.
 	woken := []string{}
-	if (action == "send" && msgIDPtr == nil) || (action == "validate" && deck.Nature == "decide") {
-		if names, werr := rt.deps.Content.WarnDeckEnd(r.Context(), actor, threadID, deckID); werr == nil {
-			woken = append(woken, names...)
+	if rt.deps.Content != nil {
+		if action == "validate" {
+			if names, werr := rt.deps.Content.WarnDeckEnd(r.Context(), actor, threadID, deckID); werr == nil {
+				woken = append(woken, names...)
+			}
+		} else if msgIDPtr == nil {
+			if names, werr := rt.deps.Content.WarnDeckFeedback(r.Context(), actor, threadID, deckID, false); werr == nil {
+				woken = append(woken, names...)
+			}
+		} else if !deck.IsOrigin {
+			if names, werr := rt.deps.Content.WarnDeckFeedback(r.Context(), actor, threadID, deckID, true); werr == nil {
+				woken = append(woken, names...)
+			}
 		}
 	}
 
 	var respMsgID any
-	if action == "send" && msgIDPtr != nil {
+	if msgIDPtr != nil {
 		respMsgID = *msgIDPtr
 	}
 	respState := "filed"
@@ -7307,6 +7381,18 @@ func (rt *Router) handleArchiveDeck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	var myRemarks []domain.BlockRemark
+	effectiveMode := domain.EffectiveDeckAccessMode(deck.IsOrigin, deck.AccessMode, deck.OriginHasActiveGateway)
+	if done && actor.Kind == domain.ActorOperator {
+		humanIDs := rt.loadOperatorHumanAgentIDs(r.Context(), actor.UserID, actorAgentID)
+		var rErr error
+		myRemarks, rErr = rt.loadOpenHumanDeckRemarks(r.Context(), deck.ID, threadID, humanIDs, nil)
+		if rErr != nil {
+			WriteError(w, r, rt.deps.Logger, rErr)
+			return
+		}
+	}
+
 	now := rt.deps.Clock.Now().UTC()
 	tx, err := rt.deps.DB.Begin(r.Context())
 	if err != nil {
@@ -7317,42 +7403,13 @@ func (rt *Router) handleArchiveDeck(w http.ResponseWriter, r *http.Request) {
 
 	var msgIDPtr *int64
 	if done && actor.Kind == domain.ActorOperator {
-		comment := "read"
-		if deck.Nature == "decide" {
-			comment = "decided"
-		}
-		if err := rt.upsertDeckReadFiled(r.Context(), tx, actor.UserID, deckID, comment, deck.Nature == "decide", now); err != nil {
-			WriteError(w, r, rt.deps.Logger, fmt.Errorf("file deck on done: %w", err))
+		var exitErr error
+		msgIDPtr, _, exitErr = rt.finalizeDeckReviewExitInTx(
+			r.Context(), tx, actor, th, deck, actorAgentID, whoName, myRemarks, effectiveMode, now,
+		)
+		if exitErr != nil {
+			WriteError(w, r, rt.deps.Logger, exitErr)
 			return
-		}
-		if deck.IsOrigin {
-			if _, err := tx.Exec(r.Context(), `
-				UPDATE decks SET state = 'reviewed', reviewed_at = $1 WHERE id = $2 AND thread_id = $3
-			`, now, deckID, threadID); err != nil {
-				WriteError(w, r, rt.deps.Logger, fmt.Errorf("mark deck reviewed on done: %w", err))
-				return
-			}
-		}
-		if deck.Nature == "decide" {
-			eventData := map[string]any{
-				"par":         "humain",
-				"qui":         whoName,
-				"titre":       deck.Title,
-				"document":    deckID,
-				"fil":         threadID,
-				"travail":     true,
-				"archive_doc": "archiver",
-				"fini":        true,
-				"range":       true,
-				// the round "I'm done" closes: the round history dates it there (#136)
-				"round": max(deck.Round, 1),
-			}
-			mid, err := rt.insertDeckSystemMessage(r.Context(), tx, th, actorAgentID, fmt.Sprintf("%s finished with %q", whoName, deck.Title), eventData, now)
-			if err != nil {
-				WriteError(w, r, rt.deps.Logger, err)
-				return
-			}
-			msgIDPtr = &mid
 		}
 	} else {
 		if err := rt.deps.Content.CanEditDeck(r.Context(), actor, deck.OwnerAgent); err != nil {

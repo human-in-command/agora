@@ -1249,8 +1249,64 @@ func (rt *Router) handleUIFileDocuments(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 
+	type fileRemarkPrep struct {
+		thread  domain.ThreadSummary
+		deck    domain.Deck
+		remarks []domain.BlockRemark
+	}
+	type fileNotification struct {
+		threadID int64
+		deckID   int64
+		msgID    int64
+	}
+
+	var humanAgentID int64
+	var whoName string
+	remarkPreps := make(map[int64]fileRemarkPrep)
+	hasEligibleOpenHuman := false
+	for _, it := range orderedKnown {
+		if it.state != "filed" && it.row.Audience == "human" && it.row.ArchivedAt == nil && it.row.ThreadState == "open" {
+			hasEligibleOpenHuman = true
+			break
+		}
+	}
+	if hasEligibleOpenHuman && rt.deps.Content != nil {
+		var aErr error
+		humanAgentID, _, whoName, aErr = rt.lookupDeckActor(r.Context(), actor)
+		if aErr == nil {
+			humanIDs := rt.loadOperatorHumanAgentIDs(r.Context(), actor.UserID, humanAgentID)
+			for _, it := range orderedKnown {
+				if it.state == "filed" || it.row.Audience != "human" || it.row.ArchivedAt != nil || it.row.ThreadState != "open" {
+					continue
+				}
+				remarks, rErr := rt.loadOpenHumanDeckRemarks(r.Context(), it.row.ID, it.row.ThreadID, humanIDs, nil)
+				if rErr != nil {
+					WriteError(w, r, rt.deps.Logger, rErr)
+					return
+				}
+				if len(remarks) == 0 {
+					continue
+				}
+				th, thErr := rt.loadThreadForDeckAction(r.Context(), actor, it.row.ThreadID, true)
+				if thErr != nil {
+					continue
+				}
+				deck, dErr := rt.deps.Content.GetDeck(r.Context(), actor, it.row.ThreadID, it.row.ID, false)
+				if dErr != nil {
+					continue
+				}
+				remarkPreps[it.row.ID] = fileRemarkPrep{
+					thread:  th,
+					deck:    deck,
+					remarks: remarks,
+				}
+			}
+		}
+	}
+
 	filed := make([]int64, 0)
 	already := make([]int64, 0)
+	notifications := make([]fileNotification, 0)
 	tx, err := rt.deps.DB.Begin(r.Context())
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("begin file documents tx: %w", err))
@@ -1267,13 +1323,18 @@ func (rt *Router) handleUIFileDocuments(w http.ResponseWriter, r *http.Request) 
 			WriteError(w, r, rt.deps.Logger, fmt.Errorf("upsert deck read marker: %w", err))
 			return
 		}
+		notifyImmediate := it.row.Audience == "human" && it.row.ArchivedAt == nil && it.row.ThreadState == "open" && rt.deps.Content != nil
+		var signalledAt *time.Time
+		if notifyImmediate {
+			signalledAt = &now
+		}
 		if _, err := tx.Exec(r.Context(), `
 			UPDATE deck_reads
 			SET filed_at = $1,
 			    filed_comment = CASE WHEN opened_at IS NULL THEN 'unopened' ELSE 'read' END,
-			    signalled_at = NULL
+			    signalled_at = $4
 			WHERE user_id = $2 AND deck_id = $3
-		`, now, actor.UserID, it.row.ID); err != nil {
+		`, now, actor.UserID, it.row.ID, signalledAt); err != nil {
 			WriteError(w, r, rt.deps.Logger, fmt.Errorf("update deck filed state: %w", err))
 			return
 		}
@@ -1285,6 +1346,28 @@ func (rt *Router) handleUIFileDocuments(w http.ResponseWriter, r *http.Request) 
 			WriteError(w, r, rt.deps.Logger, fmt.Errorf("mark deck reviewed on file: %w", err))
 			return
 		}
+		if prep, ok := remarkPreps[it.row.ID]; ok {
+			content, eventData, emit := buildDeckReviewExitMessage(prep.thread.ID, prep.deck, whoName, prep.remarks)
+			var msgID int64
+			if emit {
+				mid, mErr := rt.insertDeckSystemMessage(r.Context(), tx, prep.thread, humanAgentID, content, eventData, now)
+				if mErr != nil {
+					WriteError(w, r, rt.deps.Logger, mErr)
+					return
+				}
+				msgID = mid
+			}
+			notifications = append(notifications, fileNotification{
+				threadID: it.row.ThreadID,
+				deckID:   it.row.ID,
+				msgID:    msgID,
+			})
+		} else if notifyImmediate {
+			notifications = append(notifications, fileNotification{
+				threadID: it.row.ThreadID,
+				deckID:   it.row.ID,
+			})
+		}
 		filed = append(filed, it.row.ID)
 	}
 
@@ -1293,11 +1376,24 @@ func (rt *Router) handleUIFileDocuments(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	woken := make([]string, 0)
+	for _, n := range notifications {
+		if n.msgID > 0 {
+			rt.publishThreadMessageWakeup(r.Context(), n.threadID, n.msgID, domain.MessageKindSystem)
+		}
+		if rt.deps.Content != nil {
+			if names, werr := rt.deps.Content.WarnDeckEnd(r.Context(), actor, n.threadID, n.deckID); werr == nil {
+				woken = append(woken, names...)
+			}
+		}
+	}
+
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"filed":   filed,
 		"already": already,
 		"unknown": unknown,
 		"at":      now.Format(time.RFC3339Nano),
+		"woken":   woken,
 	})
 }
 
