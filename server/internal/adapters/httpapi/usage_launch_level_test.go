@@ -10,11 +10,13 @@ func TestParseActionLaunchLevel(t *testing.T) {
 	}{
 		{name: "empty", raw: "", want: ""},
 		{name: "empty object", raw: `{}`, want: ""},
+		{name: "imposed model has no requested level", raw: `{"model":"basic-up-to-standard"}`, want: ""},
 		{name: "invalid json", raw: `{not-json`, want: ""},
 		{name: "canonical slug", raw: `{"level":"advanced","rank":30}`, want: "advanced"},
 		{name: "uppercase trimmed slug", raw: `{"level":"  EXPERT "}`, want: "expert"},
 		{name: "numeric string level", raw: `{"level":"10"}`, want: "basic"},
 		{name: "level takes precedence over rank", raw: `{"level":"standard","rank":40}`, want: "standard"},
+		{name: "up-to model launch preserves explicitly requested level", raw: `{"model":"basic-up-to-standard","level":"standard"}`, want: "standard"},
 		{name: "fallback to rank when level empty", raw: `{"level":"","rank":50}`, want: "max"},
 		{name: "sub-level notch rank resolves to tier", raw: `{"rank":29}`, want: "advanced"},
 		{name: "unknown level and zero rank", raw: `{"level":"unknown","rank":0}`, want: ""},

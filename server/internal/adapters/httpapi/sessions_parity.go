@@ -691,6 +691,7 @@ func (rt *Router) handleUIListSessionsParity(w http.ResponseWriter, r *http.Requ
 			requestedEffortBySess := make(map[int64]map[string]any)
 			takeoverOfBySess := make(map[int64]map[string]any)
 			spawnedByAgora := make(map[int64]bool)
+			requestedLevels := rt.requestedSessionLevels(r.Context(), sids)
 			if len(sids) > 0 {
 				if mRows, err := rt.deps.DB.Query(r.Context(), `
 					SELECT author_session, MAX(created_at)
@@ -953,6 +954,7 @@ func (rt *Router) handleUIListSessionsParity(w http.ResponseWriter, r *http.Requ
 					"model":            sr.model,
 					"effort":           effortObj,
 					"level":            resolvedSessionLevelVal(sr.agentType, sr.model, effortStringFromVal(effortObj), levelOverrides),
+					"requested_level":  nullableString(requestedLevels[sr.id]),
 					"hot_effort":       supportsHotEffort(sr.instCaps, sr.caps),
 					"requested_effort": reqEffortVal,
 					"origin":           map[string]any{"agora": isSpawned},
@@ -1058,6 +1060,36 @@ func parseActionLaunchLevel(paramsRaw []byte) string {
 		return domain.LevelRoles[domain.LevelOfRank(params.Rank)]
 	}
 	return ""
+}
+
+func (rt *Router) requestedSessionLevels(ctx context.Context, sessionIDs []int64) map[int64]string {
+	out := make(map[int64]string)
+	if rt.deps.DB == nil || len(sessionIDs) == 0 {
+		return out
+	}
+	rows, err := rt.deps.DB.Query(ctx, `
+		SELECT (a.result->>'session_id')::bigint, a.parameters
+		FROM actions a
+		WHERE a.type IN ('agora/host.session.spawn', 'spawn')
+		  AND a.result IS NOT NULL
+		  AND (a.result->>'session_id') ~ '^[0-9]+$'
+		  AND (a.result->>'session_id')::bigint = ANY($1::bigint[])
+		ORDER BY a.id DESC
+	`, sessionIDs)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var sessionID int64
+		var params []byte
+		if rows.Scan(&sessionID, &params) == nil {
+			if _, exists := out[sessionID]; !exists {
+				out[sessionID] = parseActionLaunchLevel(params)
+			}
+		}
+	}
+	return out
 }
 
 func resolvedSessionLevelVal(tool string, model *string, effort string, overrides []domain.UserLevelOverride) any {
@@ -2664,11 +2696,11 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 						"effective_billing_tier":   string(effectiveTier),
 						"billing_tier_override_at": nullableTime(billingTierOverrideAt),
 						"preferred_tool":           nullableString(preferredTool),
-						"created_at":     createdAt.UTC().Format(time.RFC3339Nano),
-						"plan":           planVal,
-						"manual_only":    manualOnlyIDs[id],
-						"suspended":      suspendedIDs[id],
-						"auto_pick":      domain.EffectiveAutoPick(autoPickStates[id], effectiveTier),
+						"created_at":               createdAt.UTC().Format(time.RFC3339Nano),
+						"plan":                     planVal,
+						"manual_only":              manualOnlyIDs[id],
+						"suspended":                suspendedIDs[id],
+						"auto_pick":                domain.EffectiveAutoPick(autoPickStates[id], effectiveTier),
 						"filling_known": domain.FillingKnown(domain.ToolAccount{ID: id, Provider: prov, Type: typ, Capabilities: capsRaw},
 							quotaWindows, rt.deps.Clock.Now().UTC()),
 						"zdr":               marksByAccount[id].ZDR.Wire(),

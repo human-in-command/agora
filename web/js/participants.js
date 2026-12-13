@@ -349,7 +349,7 @@ function pplChip(p, codes, actionsList, team, me, ownersMap) {
   const meta = [
     hibBadge ? h('span', { class: 'ppl-hib', title: hibBadge.tip, text: hibBadge.text }) : null,
     owner ? h('span', { class: 'ppl-lent', text: tp('disp.lent_by', { qui: owner }) }) : null,
-    tier || modelBadge(p.model, p.effort, p.level),
+    tier || modelBadge(p.model, p.effort, p),
     !hibernated && p.metrics && (p.metrics.context_used != null || p.metrics.state === 'failed')
       ? gauge(p.metrics, true, { sansAgeFrais: true }) : null,
   ].filter(Boolean);

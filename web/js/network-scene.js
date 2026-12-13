@@ -1302,7 +1302,7 @@ function setWaves(v, t) {
   const shown = shownOf(v.n.id);
   if (shown <= 0) return;
   const working = !!v.travaille;
-  graph.waves.add(v.n.x, v.n.z, waveCount(v.n.sess && v.n.sess.level), waveStrength({
+  graph.waves.add(v.n.x, v.n.z, waveCount(v.n.sess), waveStrength({
     working, dimmed: !!v.dim, unreachable: sessionSceneState(v.n) === 'injoignable',
     birth: shown * (v.ne === undefined ? 1 : (t - v.ne) / FADE_MS),   // `melt` has just run
   }), working && !REDUCED, wavePhase(v.n.id));

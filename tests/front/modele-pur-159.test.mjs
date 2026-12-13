@@ -108,12 +108,17 @@ test('all session pill surfaces pass the resolved Agora level to modelBadge / mo
 
   assert.match(read('core.js'), /export function modelBadge\(model, effort, level = null\)/);
   assert.match(read('core.js'), /class: 'tag modele ppl-niveau'/);
-  assert.match(read('sessions.js'), /modelBadge\(s\.model, s\.effort, s\.level\)/);
-  assert.match(read('sessions.js'), /modelPill\(s\.model, s\.effort, s\.level\)/);
-  assert.match(read('network.js'), /modelBadge\(s\.model, s\.effort, s\.level \|\| \(ui && ui\.level\)\)/);
-  assert.match(read('network-scene.js'), /modelPill\(s\.model \|\| \(m && m\.model\), s\.effort, s\.level\)/);
+  assert.match(read('sessions.js'), /modelBadge\(s\.model, s\.effort, s\)/);
+  assert.match(read('sessions.js'), /modelPill\(s\.model, s\.effort, s\)/);
+  assert.match(read('network.js'), /requested_level: s\.requested_level/);
+  assert.match(read('network-scene.js'), /modelPill\(s\.model \|\| \(m && m\.model\), s\.effort, s\)/);
   // Consumption table intentionally shows model · reasoning instead of masking behind s.level (#437).
   assert.match(read('usage.js'), /modelBadge\(baseModel\(s\.model\),\s*sessionReasoningSummary\(s\)\s*\?/);
-  assert.match(read('participants.js'), /tier \|\| modelBadge\(p\.model, p\.effort, p\.level\)/);
+  assert.match(read('participants.js'), /tier \|\| modelBadge\(p\.model, p\.effort, p\)/);
   assert.match(read('thread.js'), /p\.model, p\.effort, p\.level/);
+});
+
+test('requested session level takes precedence over model-derived level and falls back when absent', () => {
+  assert.equal(modelPill('claude-opus-5-5', null, { requested_level: 'standard', level: 'basic' }).niveau.key, 'standard');
+  assert.equal(modelPill('claude-opus-5-5', null, { requested_level: null, level: 'advanced' }).niveau.key, 'advanced');
 });

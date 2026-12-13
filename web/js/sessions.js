@@ -487,7 +487,7 @@ function card(s, { under, figure = null, state = null, end = null }) {
     waitingLine(s),
     tags(s, true),
     h('div', { class: 'ss-meta' }, gauges(s)),
-    h('div', { class: 'ss-foot' }, quickActions(s), modelBadge(s.model, s.effort, s.level), end)));
+    h('div', { class: 'ss-foot' }, quickActions(s), modelBadge(s.model, s.effort, s), end)));
 }
 
 /** the red mark next to the name: context beyond the threshold. */
@@ -793,7 +793,7 @@ function openLine(s) {
         text: greyedMeta(s, unreachable ? actTxt : tp('ss.started_ago', { ago: ago(s.started_at) })) }),
       // (phones only) repository then "model · effort", the same writing rule as the pill of
       // the repository column.
-      h('small', { class: 'ss-neutral-m', text: [repo(s), (modelPill(s.model, s.effort, s.level) || {}).texte]
+      h('small', { class: 'ss-neutral-m', text: [repo(s), (modelPill(s.model, s.effort, s) || {}).texte]
         .filter(Boolean).join(' · ') }),
       blocking ? h('small', { class: 'ss-blocked', text: blocking }) : null,
       presence ? h('small', { class: 'ss-presence', text: presence }) : null,
@@ -806,7 +806,7 @@ function openLine(s) {
   h('div', { class: `ss-c-trav ${jt.niveau}`, title: jt.titre, text: jt.texte }),
   h('div', { class: 'ss-c-repo' }, h('b', { class: repoBaseValue(s.repo) ? 'teinte' : '',
     style: repoBaseValue(s.repo) ? `--c:${repoBaseValue(s.repo)}` : null, text: repo(s) }),
-  modelBadge(s.model, s.effort, s.level)),
+  modelBadge(s.model, s.effort, s)),
   h('div', { class: 'ss-c-threads' }, ...linksThreads(fo, 2)),
   h('span', { class: 'ss-c-menu' }, menuButton(doSessionName(s), () => actionsList(s))),
   // Phones: state, activity, context, first thread.
@@ -841,7 +841,7 @@ function hibernatedLine(s) {
         fo.length ? h('div', { class: 'ss-c-threads ss-hib-threads' }, ...linksThreads(fo, 3)) : null,
         h('small', { class: 'ss-neutral-m', text: [repo(s), hibAt ? tp('wh.since', { quand: when(hibAt) }) : null].filter(Boolean).join(' · ') }))),
     h('div', { class: 'ss-c-act' }, hibAt ? when(hibAt) : '—', h('small', { text: tp('wh.col_wake') })),
-    h('div', { class: 'ss-c-repo' }, h('b', { text: repo(s) }), modelBadge(s.model, s.effort, s.level)),
+    h('div', { class: 'ss-c-repo' }, h('b', { text: repo(s) }), modelBadge(s.model, s.effort, s)),
     h('span', { class: 'ss-c-menu' }, menuButton(doSessionName(s), () => actionsList(s))));
 }
 
@@ -861,7 +861,7 @@ function terminatedLine(s) {
         h('small', { class: 'ss-neutral', title: originTitle(s), text: greyedMeta(s, null) }),
         h('small', { class: 'ss-neutral-m', text: [repo(s), `${txtEnd} ${when(s.ended_at)}`].join(' · ') }))),
     h('div', { class: 'ss-c-act' }, when(s.ended_at), s.end_reason === 'detached' ? null : h('small', { text: txtEnd })),
-    h('div', { class: 'ss-c-repo' }, h('b', { text: repo(s) }), modelBadge(s.model, s.effort, s.level)),
+    h('div', { class: 'ss-c-repo' }, h('b', { text: repo(s) }), modelBadge(s.model, s.effort, s)),
     h('span', { class: 'ss-c-menu' }, menuButton(doSessionName(s), () => actionsList(s))));
 }
 

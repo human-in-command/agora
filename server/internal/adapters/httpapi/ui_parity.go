@@ -215,11 +215,11 @@ func (rt *Router) buildUIRecentJSON(ctx context.Context, actor domain.Actor, r *
 			if rows, err := rt.deps.DB.Query(ctx, msgQuery, msgArgs...); err == nil {
 				defer rows.Close()
 				type rawRecent struct {
-					id, tid, agentID                     int64
-					kind, authorName, author, agentType  string
-					external                             bool
-					code                                 string
-					createdAt                            time.Time
+					id, tid, agentID                    int64
+					kind, authorName, author, agentType string
+					external                            bool
+					code                                string
+					createdAt                           time.Time
 				}
 				var rawList []rawRecent
 				var foreignIDs []int64
@@ -774,11 +774,11 @@ func (rt *Router) buildUIForYouJSON(ctx context.Context, actor domain.Actor, dat
 					ORDER BY t.tid ASC, m.id DESC
 				`, rawTIDs); eErr == nil {
 					type rawExcerpt struct {
-						tid, agentID, ownerUID            int64
-						author, aName, aType, aRepo, exc  string
-						sCode, sRole, evt                 *string
-						evtRaw                            []byte
-						createdAt                         time.Time
+						tid, agentID, ownerUID           int64
+						author, aName, aType, aRepo, exc string
+						sCode, sRole, evt                *string
+						evtRaw                           []byte
+						createdAt                        time.Time
 					}
 					var rawExcs []rawExcerpt
 					var foreignExcIDs []int64
@@ -1815,12 +1815,15 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 
 			nextSlot := len(repoSlots)
 			sessOwnerIDs := make([]int64, 0, len(sList))
+			sessionIDs := make([]int64, 0, len(sList))
 			for _, sr := range sList {
+				sessionIDs = append(sessionIDs, sr.id)
 				if sr.ownerUserID > 0 {
 					sessOwnerIDs = append(sessOwnerIDs, sr.ownerUserID)
 				}
 			}
 			levelOverridesByOwner := rt.loadUserLevelOverridesByOwners(ctx, sessOwnerIDs)
+			requestedLevels := rt.requestedSessionLevels(ctx, sessionIDs)
 			for _, sr := range sList {
 				// Emit one node per handoff chain (the head session).
 				if fold.Head[sr.id] != sr.id {
@@ -1991,6 +1994,7 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 					"model":              modelVal,
 					"effort":             effortVal,
 					"level":              levelVal,
+					"requested_level":    nullableString(requestedLevels[sr.id]),
 					"in_turn":            inTurn,
 					"warning":            warningVal,
 					"agent_handle":       agentHandleVal,

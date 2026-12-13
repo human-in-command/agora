@@ -414,25 +414,25 @@ func formatAgentTypeV3(t string) string {
 }
 
 type sessionRuntimeRow struct {
-	code           string
-	role           string
-	machineID      int64
-	agentType      string
-	endedAt        *time.Time
-	lastSeenAt     time.Time
-	model          *string
-	reasoning      *string
-	deliverer      *string
-	delivererAt    *time.Time
-	heartbeatAt    *time.Time
-	caps           []byte
-	ctxUsed        *int
-	ctxMax         *int
-	mNature        *string
-	mState         *string
-	mReason        *string
-	mMeasuredAt    *time.Time
-	mMeasuredFor   *time.Time
+	code             string
+	role             string
+	machineID        int64
+	agentType        string
+	endedAt          *time.Time
+	lastSeenAt       time.Time
+	model            *string
+	reasoning        *string
+	deliverer        *string
+	delivererAt      *time.Time
+	heartbeatAt      *time.Time
+	caps             []byte
+	ctxUsed          *int
+	ctxMax           *int
+	mNature          *string
+	mState           *string
+	mReason          *string
+	mMeasuredAt      *time.Time
+	mMeasuredFor     *time.Time
 	declaredModels   []DeclaredModelWindow
 	presence         *ports.SessionPresence
 	deliveryBlocked  string
@@ -1328,17 +1328,17 @@ func (rt *Router) buildThreadListItemsJSON(ctx context.Context, actor domain.Act
 				"mode":   mandateMode,
 				"holder": nil,
 			},
-			"open_requests":       openReqs[th.ID],
-			"goal":                nullableString(th.Goal),
-			"goal_stale":          goalStale,
-			"goal_date":           goalDate,
-			"goal_reviewed_at":    nullableTime(reviewedAt),
-			"goal_reviewed_by":    nullableString(th.GoalReviewedBy),
-			"goal_messages_since": goalMessagesSince,
-			"next_wakeup":         nextWakeup,
-			"mark":              markObj,
-			"pinned":            pinned,
-			"last_departure":    nil,
+			"open_requests":         openReqs[th.ID],
+			"goal":                  nullableString(th.Goal),
+			"goal_stale":            goalStale,
+			"goal_date":             goalDate,
+			"goal_reviewed_at":      nullableTime(reviewedAt),
+			"goal_reviewed_by":      nullableString(th.GoalReviewedBy),
+			"goal_messages_since":   goalMessagesSince,
+			"next_wakeup":           nextWakeup,
+			"mark":                  markObj,
+			"pinned":                pinned,
+			"last_departure":        nil,
 			"has_working_agent":     workingMap[th.ID].HasWorkingAgent,
 			"working_via":           nullableString(workingMap[th.ID].Via),
 			"working_agents":        nonNilStrings(workingMap[th.ID].WorkingAgents),
@@ -1655,6 +1655,7 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 		}
 	}
 	levelOverridesByOwner := rt.loadUserLevelOverridesByOwners(ctx, partOwnerIDs)
+	requestedLevels := rt.requestedSessionLevels(ctx, sessionIDs)
 	hibernatedBySession := make(map[int64]map[string]any)
 	if rt.deps.DB != nil && len(sessionIDs) > 0 {
 		if hRows, err := rt.deps.DB.Query(ctx, `
@@ -1714,20 +1715,21 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 			repo = "aucun"
 		}
 		var (
-			sCode, sRole   any
-			presVal        any
-			presNote       any
-			presAt         any
-			sessEndedAt    any
-			capsObj        any
-			metricsObj     any
-			modelVal       any
-			effortVal      any
-			levelVal       any
-			warningVal     any
-			liveStateVal   any
-			actObjVal      any
-			inTurnVal      any
+			sCode, sRole      any
+			presVal           any
+			presNote          any
+			presAt            any
+			sessEndedAt       any
+			capsObj           any
+			metricsObj        any
+			modelVal          any
+			effortVal         any
+			levelVal          any
+			requestedLevelVal any
+			warningVal        any
+			liveStateVal      any
+			actObjVal         any
+			inTurnVal         any
 		)
 		if p.SessionID != nil {
 			si, ok := sessMap[*p.SessionID]
@@ -1746,6 +1748,7 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 					partOID = p.OwnerUserID
 				}
 				levelVal = resolvedSessionLevelVal(p.AgentType, si.model, effortStringFromVal(si.reasoning), levelOverridesByOwner[partOID])
+				requestedLevelVal = nullableString(requestedLevels[*p.SessionID])
 				var inTurn *bool
 				if si.presence != nil {
 					presVal = nullableString(si.presence.Presence)
@@ -1888,6 +1891,7 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 			"launch":           nil,
 			"effort":           effortVal,
 			"level":            levelVal,
+			"requested_level":  requestedLevelVal,
 			"takeover_of":      nil,
 			"warning":          warningVal,
 		}
@@ -2063,9 +2067,9 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 		`, th.ID); err == nil {
 			defer invRows.Close()
 			type rawInv struct {
-				id, agID, ownerUID                   int64
-				agName, agType, machName, ownerName  string
-				createdAt, expiresAt                 time.Time
+				id, agID, ownerUID                  int64
+				agName, agType, machName, ownerName string
+				createdAt, expiresAt                time.Time
 			}
 			var rawInvs []rawInv
 			var foreignInvAgentIDs []int64
@@ -2119,9 +2123,8 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 	}
 
 	creatorOwnerUserID := agentsMap[th.CreatedBy].OwnerUserID
-	createdByMe := actor.UserID > 0 && (
-		(th.OwnerUserID != nil && *th.OwnerUserID == actor.UserID) ||
-			(creatorOwnerUserID > 0 && creatorOwnerUserID == actor.UserID))
+	createdByMe := actor.UserID > 0 && ((th.OwnerUserID != nil && *th.OwnerUserID == actor.UserID) ||
+		(creatorOwnerUserID > 0 && creatorOwnerUserID == actor.UserID))
 
 	accessEditable := th.State == "open"
 	var accessReason any
@@ -3114,17 +3117,17 @@ func (rt *Router) queryThreadDecisionsPage(ctx context.Context, threadID int64, 
 	defer rows.Close()
 	for rows.Next() {
 		var (
-			id, tid        int64
-			kind, text     string
-			saidByHuman    bool
-			messageID      *int64
-			createdAt      time.Time
-			authorName     *string
-			authorMachine  *string
-			authorType     *string
-			sessionCode    string
-			saidByName     *string
-			saidByMachine  *string
+			id, tid       int64
+			kind, text    string
+			saidByHuman   bool
+			messageID     *int64
+			createdAt     time.Time
+			authorName    *string
+			authorMachine *string
+			authorType    *string
+			sessionCode   string
+			saidByName    *string
+			saidByMachine *string
 		)
 		if err := rows.Scan(
 			&id, &tid, &kind, &text, &saidByHuman, &messageID, &createdAt,
