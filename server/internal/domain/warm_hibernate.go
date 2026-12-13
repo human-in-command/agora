@@ -23,6 +23,8 @@ const (
 	WarmHibernateDefaultFallbackTokens   = int64(150000)
 	WarmHibernateMinFallbackTokens       = int64(1000)
 	WarmHibernateMaxFallbackTokens       = int64(100000000)
+	WarmHibernateMaxAbandons             = 2
+	WarmHibernateAbandonCooldown         = time.Hour
 )
 
 // WarmHibernateSettings holds the per-owner configuration for warm hibernation
@@ -126,10 +128,12 @@ type WarmHibernateCandidate struct {
 	LaunchedByAgora        bool
 	HasActiveHandoff       bool
 	AlreadyRelayed         bool
-	HasPendingTerminate    bool
-	HasOpenThread          bool
-	InTurn                 bool
-	LastActivityAt         time.Time
+	HasPendingTerminate      bool
+	HasOpenThread            bool
+	InTurn                   bool
+	AbandonedHibernateCount  int
+	LastAbandonedHibernateAt *time.Time
+	LastActivityAt           time.Time
 	MetricNature           string // "fill", "cumulative", or ""
 	ContextUsed            *int
 	TokensRequestCount     *int
@@ -176,6 +180,12 @@ func EvaluateWarmHibernate(settings WarmHibernateSettings, cand WarmHibernateCan
 	}
 	if cand.InTurn {
 		return WarmHibernateDecision{SkipReason: "in_turn"}
+	}
+	if cand.AbandonedHibernateCount >= WarmHibernateMaxAbandons {
+		return WarmHibernateDecision{SkipReason: "hibernate_breaker_tripped"}
+	}
+	if cand.LastAbandonedHibernateAt != nil && now.Before(cand.LastAbandonedHibernateAt.Add(WarmHibernateAbandonCooldown)) {
+		return WarmHibernateDecision{SkipReason: "hibernate_abandon_cooldown"}
 	}
 
 	idleMin := settings.EffectiveIdleMinutes()

@@ -179,3 +179,47 @@ func TestValidateWarmHibernateSettingsUpdate(t *testing.T) {
 		t.Fatal("expected error for fallback_tokens < 1000")
 	}
 }
+
+func TestEvaluateWarmHibernate_AbandonCooldownAndBreaker(t *testing.T) {
+	now := time.Date(2026, 12, 13, 18, 0, 0, 0, time.UTC)
+	settings := WarmHibernateSettings{
+		Enabled:     true,
+		IdleMinutes: 45,
+		ContextMin:  50000,
+	}
+	base := WarmHibernateCandidate{
+		SessionID:       40,
+		LaunchedByAgora: true,
+		HasOpenThread:   true,
+		LastActivityAt:  now.Add(-90 * time.Minute),
+		MetricNature:    "fill",
+		ContextUsed:     intPtr(80000),
+	}
+
+	// Single abandoned hibernate handoff 59m ago -> skipped by 1h cooldown.
+	recent := now.Add(-59 * time.Minute)
+	inCooldown := base
+	inCooldown.AbandonedHibernateCount = 1
+	inCooldown.LastAbandonedHibernateAt = &recent
+	if got := EvaluateWarmHibernate(settings, inCooldown, now); got.Eligible || got.SkipReason != "hibernate_abandon_cooldown" {
+		t.Fatalf("expected hibernate_abandon_cooldown at +59m, got %+v", got)
+	}
+
+	// Single abandoned hibernate handoff exactly 1h ago -> eligible again.
+	expired := now.Add(-WarmHibernateAbandonCooldown)
+	afterCooldown := base
+	afterCooldown.AbandonedHibernateCount = 1
+	afterCooldown.LastAbandonedHibernateAt = &expired
+	if got := EvaluateWarmHibernate(settings, afterCooldown, now); !got.Eligible || got.FloorKind != "fill" {
+		t.Fatalf("expected eligible after 1h cooldown, got %+v", got)
+	}
+
+	// Two abandoned hibernate handoffs even long ago -> circuit breaker tripped.
+	longAgo := now.Add(-6 * time.Hour)
+	tripped := base
+	tripped.AbandonedHibernateCount = WarmHibernateMaxAbandons
+	tripped.LastAbandonedHibernateAt = &longAgo
+	if got := EvaluateWarmHibernate(settings, tripped, now); got.Eligible || got.SkipReason != "hibernate_breaker_tripped" {
+		t.Fatalf("expected hibernate_breaker_tripped at %d abandons, got %+v", WarmHibernateMaxAbandons, got)
+	}
+}

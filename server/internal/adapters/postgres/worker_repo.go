@@ -1686,6 +1686,20 @@ func (r *WorkerRepo) ExpireIdleSessions(
 
 func (r *WorkerRepo) RemoveExpiredSessionFromThreads(ctx context.Context, sess ports.WorkerExpiredSession, now time.Time) ([]int64, error) {
 	q := QuerierFromContext(ctx, r.pool)
+	var hibernated bool
+	if err := q.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM handoffs
+			WHERE session_id = $1 AND state = 'hibernated'
+		)
+	`, sess.SessionID).Scan(&hibernated); err != nil {
+		return nil, fmt.Errorf("check hibernated handoff for expired session %d: %w", sess.SessionID, err)
+	}
+	if hibernated {
+		// Keep open threads, creator role, and mandates intact while the
+		// session sleeps in a hibernated handoff awaiting wake-up.
+		return nil, nil
+	}
 	rows, err := q.Query(ctx, `
 		DELETE FROM thread_participants
 		WHERE session_id = $1

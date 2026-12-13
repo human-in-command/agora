@@ -1087,6 +1087,20 @@ func (r *SessionRepo) CloseSession(ctx context.Context, sessionID int64, reason 
 
 func (r *SessionRepo) cleanupEndedSessionThreads(ctx context.Context, sessionID int64, reason string, now time.Time) error {
 	q := QuerierFromContext(ctx, r.pool)
+	var hibernated bool
+	if err := q.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM handoffs
+			WHERE session_id = $1 AND state = 'hibernated'
+		)
+	`, sessionID).Scan(&hibernated); err != nil {
+		return fmt.Errorf("check hibernated handoff for session %d: %w", sessionID, err)
+	}
+	if hibernated {
+		// Keep open threads, creator role, and mandates intact while the
+		// session sleeps in a hibernated handoff awaiting wake-up.
+		return nil
+	}
 	sess, err := r.GetSessionByID(ctx, sessionID)
 	if err != nil {
 		return err
