@@ -178,6 +178,16 @@ func TestWorkerRepoMultiAccountHydrationAndCooldownPG17(t *testing.T) {
 	}
 
 	// 3. When act.target_tool_account_id is NULL, COALESCE falls back to inst.tool_account_id.
+	sess2, err := sessionRepo.CreateSession(ctx, domain.Session{
+		AgentID:   agent.ID,
+		Code:      "mc002",
+		Adapter:   "opencode",
+		WakeMode:  "push",
+		StartedAt: now,
+	})
+	if err != nil {
+		t.Fatalf("create session 2: %v", err)
+	}
 	actPrimaryFallback, err := workerRepo.CreateWorkerAction(ctx, domain.Action{
 		Type:                 domain.ActionTypeSessionSpawn,
 		TargetInstallationID: &instID,
@@ -193,7 +203,7 @@ func TestWorkerRepoMultiAccountHydrationAndCooldownPG17(t *testing.T) {
 		t.Fatalf("CreateWorkerAction (nil target account): %v", err)
 	}
 	hFallback, err := workerRepo.CreateAutoHandoff(ctx, domain.Handoff{
-		SessionID:       sess.ID,
+		SessionID:       sess2.ID,
 		AgentID:         agent.ID,
 		State:           domain.HandoffStateNote,
 		RequesterKind:   "operator",
