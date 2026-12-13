@@ -252,19 +252,20 @@ func TestLevelsPanelModels(t *testing.T) {
 	}
 	// Suspended or not, the list says what the subscription gives.
 	for id, want := range map[string][3]int{
-		"claude-haiku-5-5":     {domain.BasicRank, domain.BasicRank, 1},
-		"claude-sonnet-5-5":    {0, domain.StandardRank, 0},
-		"claude-opus-5-5":      {domain.StandardRank, domain.AdvancedRank, 1},
-		"claude-opus-5-5-high": {domain.ExpertRank, domain.ExpertRank, 1},
-		"claude-extra-1":       {0, 0, 0},
+		"claude-haiku-5-5":      {domain.BasicRank, domain.BasicRank, 1},
+		"claude-haiku-5-5-high": {domain.StandardRank, domain.StandardRank, 1},
+		"claude-sonnet-5-5":     {0, domain.AdvancedRank, 0},
+		"claude-opus-5-5":       {domain.StandardRank, domain.AdvancedRank, 1},
+		"claude-opus-5-5-high":  {domain.ExpertRank, domain.ExpertRank, 1},
+		"claude-extra-1":        {0, 0, 0},
 	} {
 		m, ok := got[id]
 		if !ok || m.Rank != want[0] || m.DefaultRank != want[1] || m.Current != (want[2] == 1) || m.Provider != "anthropic" {
 			t.Errorf("%s = %+v (listed: %v), want rank %d, default %d, current %d", id, m, ok, want[0], want[1], want[2])
 		}
 	}
-	if len(got) != 5 {
-		t.Errorf("models = %+v, want 5", got)
+	if len(got) != 6 {
+		t.Errorf("models = %+v, want 6", got)
 	}
 }
 
@@ -283,9 +284,9 @@ func TestLevelsPanelModelsNoMultiAccountLeakage(t *testing.T) {
 		Tool:          "opencode",
 		ToolAccountID: &opencodeID,
 		// Union of all accounts' models as reported on the installation capabilities.
-		Capabilities: []byte(`{"models":["opencode/big-pickle","openrouter/qwen-free","local-llm/qwen-32b"]}`),
+		Capabilities: []byte(`{"models":["opencode/muse-ember-1.1-free","openrouter/qwen-free","local-llm/qwen-32b"]}`),
 		Accounts: []domain.InstallationAccount{
-			{ToolAccountID: opencodeID, Models: []byte(`["opencode/big-pickle"]`)},
+			{ToolAccountID: opencodeID, Models: []byte(`["opencode/muse-ember-1.1-free"]`)},
 			{ToolAccountID: openrouterID, Models: []byte(`["openrouter/qwen-free"]`)},
 			{ToolAccountID: localID, Models: []byte(`["local-llm/qwen-32b"]`)},
 		},
@@ -296,8 +297,8 @@ func TestLevelsPanelModelsNoMultiAccountLeakage(t *testing.T) {
 	for _, m := range models {
 		byProv[m.Provider] = append(byProv[m.Provider], m.Model)
 	}
-	if !slices.Equal(byProv["opencode"], []string{"big-pickle"}) {
-		t.Fatalf("opencode models = %v, want only [big-pickle] (no leakage from secondary accounts)", byProv["opencode"])
+	if !slices.Equal(byProv["opencode"], []string{"muse-ember-1.1-free"}) {
+		t.Fatalf("opencode models = %v, want only [muse-ember-1.1-free] (no leakage from secondary accounts)", byProv["opencode"])
 	}
 	if !slices.Equal(byProv["openrouter"], []string{"openrouter/qwen-free"}) {
 		t.Fatalf("openrouter models = %v, want [openrouter/qwen-free]", byProv["openrouter"])
@@ -379,9 +380,9 @@ func TestLevelsPanelLocalGridBasicFirstAndLocalUnavailable(t *testing.T) {
 		{
 			Tool:          "opencode",
 			ToolAccountID: &opencodeID,
-			Capabilities:  []byte(`{"models":["opencode/big-pickle","local-llm/qwen4-35b-a3b"]}`),
+			Capabilities:  []byte(`{"models":["opencode/muse-ember-1.1-free","local-llm/qwen4-35b-a3b"]}`),
 			Accounts: []domain.InstallationAccount{
-				{ToolAccountID: opencodeID, Models: []byte(`["opencode/big-pickle"]`)},
+				{ToolAccountID: opencodeID, Models: []byte(`["opencode/muse-ember-1.1-free"]`)},
 				{ToolAccountID: localID, Models: []byte(`["local-llm/qwen4-35b-a3b"]`)},
 			},
 		},
@@ -416,8 +417,8 @@ func TestLevelsPanelLocalGridBasicFirstAndLocalUnavailable(t *testing.T) {
 	// When LocalUnavailable is set, local-llm is excluded and OpenCode Zen free takes over.
 	b.arb.LocalUnavailable["local-llm"] = "local_full"
 	basicFull := b.panelLevel(domain.BasicRank)
-	if basicFull.Reason != "best_quota" || basicFull.Chosen == nil || basicFull.Chosen.Provider != "opencode" || basicFull.Chosen.Model != "opencode/big-pickle" {
-		t.Fatalf("basic with local_full = %+v (reason=%q), want opencode/big-pickle", basicFull.Chosen, basicFull.Reason)
+	if basicFull.Reason != "best_quota" || basicFull.Chosen == nil || basicFull.Chosen.Provider != "opencode" || basicFull.Chosen.Model != "opencode/muse-ember-1.1-free" {
+		t.Fatalf("basic with local_full = %+v (reason=%q), want opencode/muse-ember-1.1-free", basicFull.Chosen, basicFull.Reason)
 	}
 	foundFullReason := false
 	for _, c := range basicFull.Candidates {
@@ -468,9 +469,9 @@ func TestLocalGridAccountIsolationAndBareIDRejection(t *testing.T) {
 		{
 			Tool:          "opencode",
 			ToolAccountID: &opencodeID,
-			Capabilities:  []byte(`{"models":["opencode/big-pickle","local-gpu/qwen4-35b-a3b"]}`),
+			Capabilities:  []byte(`{"models":["opencode/muse-ember-1.1-free","local-gpu/qwen4-35b-a3b"]}`),
 			Accounts: []domain.InstallationAccount{
-				{ToolAccountID: opencodeID, Models: []byte(`["opencode/big-pickle"]`)},
+				{ToolAccountID: opencodeID, Models: []byte(`["opencode/muse-ember-1.1-free"]`)},
 				{ToolAccountID: localGPUID, Models: []byte(`["local-gpu/qwen4-35b-a3b"]`)},
 				{ToolAccountID: localCPUID, Models: []byte(`[]`)},
 			},
@@ -485,7 +486,7 @@ func TestLocalGridAccountIsolationAndBareIDRejection(t *testing.T) {
 		}
 	}
 	basic := b.panelLevel(domain.BasicRank)
-	if basic.Reason != "best_quota" || basic.Chosen == nil || basic.Chosen.Provider != "opencode" || basic.Chosen.Model != "opencode/big-pickle" {
-		t.Fatalf("basic with local-gpu full and local-cpu empty = %+v (reason=%q), want opencode/big-pickle", basic.Chosen, basic.Reason)
+	if basic.Reason != "best_quota" || basic.Chosen == nil || basic.Chosen.Provider != "opencode" || basic.Chosen.Model != "opencode/muse-ember-1.1-free" {
+		t.Fatalf("basic with local-gpu full and local-cpu empty = %+v (reason=%q), want opencode/muse-ember-1.1-free", basic.Chosen, basic.Reason)
 	}
 }

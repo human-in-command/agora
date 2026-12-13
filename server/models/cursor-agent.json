@@ -1,7 +1,11 @@
 {
   "provider": "cursor",
   "models": [
+    {"model": "claude-haiku-{version}-low", "level": "basic"},
+    {"model": "claude-haiku-{version}-medium", "level": "basic"},
     {"model": "claude-sonnet-{version}-medium", "level": "standard"},
+    {"model": "composer-2.5", "level": "advanced"},
+    {"model": "composer-{version}", "level": "advanced"},
     {"model": "claude-opus-{version}-medium", "level": "advanced"},
     {"model": "claude-opus-{version}-high", "level": "expert"},
     {"model": "claude-fable-{version}-high", "level": "max"}

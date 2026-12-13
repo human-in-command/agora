@@ -44,7 +44,8 @@ func TestCreditFailoverArbiterInputs(t *testing.T) {
 
 	t.Run("AccountTiers prioritizes free tier over lower-utilization paid tier", func(t *testing.T) {
 		repo, eph := failoverScenario(now)
-		repo.creditSess[1][0].Model = "claude-sonnet-5-5"
+		repo.creditSess[1][0].Model = "claude-haiku-5-5"
+		repo.creditSess[1][0].Reasoning = "high"
 		repo.creditSess[1][0].CWD = "/srv/repo"
 		repo.choices = map[int64][]domain.InventoryChoice{5: nonZDRRepoChoices(5, "/srv/repo")}
 
@@ -104,7 +105,8 @@ func TestCreditFailoverArbiterInputs(t *testing.T) {
 
 	t.Run("QuotaPaused skips paused free-tier provider and falls back to paid", func(t *testing.T) {
 		repo, eph := failoverScenario(now)
-		repo.creditSess[1][0].Model = "claude-sonnet-5-5"
+		repo.creditSess[1][0].Model = "claude-haiku-5-5"
+		repo.creditSess[1][0].Reasoning = "high"
 		repo.creditSess[1][0].CWD = "/srv/repo"
 		repo.choices = map[int64][]domain.InventoryChoice{5: nonZDRRepoChoices(5, "/srv/repo")}
 
@@ -188,7 +190,8 @@ func TestCreditFailoverArbiterInputs(t *testing.T) {
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				baseRepo, eph := failoverScenario(now)
-				baseRepo.creditSess[1][0].Model = "claude-sonnet-5-5"
+				baseRepo.creditSess[1][0].Model = "claude-haiku-5-5"
+				baseRepo.creditSess[1][0].Reasoning = "high"
 				baseRepo.creditSess[1][0].CWD = "/srv/repo"
 				baseRepo.choices = map[int64][]domain.InventoryChoice{5: nonZDRRepoChoices(5, "/srv/repo")}
 
@@ -274,7 +277,7 @@ func TestCreditFailoverIntraToolMultiAccount(t *testing.T) {
 		primaryID, secondaryID := int64(10), int64(11)
 		repo.creditSess[1][0].Adapter = "opencode"
 		repo.creditSess[1][0].AgentType = "opencode"
-		repo.creditSess[1][0].Model = "claude-sonnet-5-5" // StandardRank
+		repo.creditSess[1][0].Model = "gpt-6.1-terra" // StandardRank
 		repo.creditSess[1][0].CWD = "/srv/repo"
 		repo.choices = map[int64][]domain.InventoryChoice{5: nonZDRRepoChoices(5, "/srv/repo")}
 		repo.accounts[1] = []domain.ToolAccount{
@@ -286,9 +289,9 @@ func TestCreditFailoverIntraToolMultiAccount(t *testing.T) {
 			MachineID:     5,
 			Tool:          "opencode",
 			ToolAccountID: &primaryID,
-			Capabilities:  json.RawMessage(`{"state":"confirmed","repositories":[{"name":"repo","path":"/srv/repo"}],"models":["opencode/big-pickle","` + domain.OpenRouterFreeRouter + `"]}`),
+			Capabilities:  json.RawMessage(`{"state":"confirmed","repositories":[{"name":"repo","path":"/srv/repo"}],"models":["opencode/muse-ember-1.1-free","` + domain.OpenRouterFreeRouter + `"]}`),
 			Accounts: []domain.InstallationAccount{
-				{InstallationID: 11, ToolAccountID: primaryID, Models: []byte(`["opencode/big-pickle"]`)},
+				{InstallationID: 11, ToolAccountID: primaryID, Models: []byte(`["opencode/muse-ember-1.1-free"]`)},
 				{InstallationID: 11, ToolAccountID: secondaryID, Models: []byte(`["` + domain.OpenRouterFreeRouter + `"]`)},
 			},
 		}}

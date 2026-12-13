@@ -115,7 +115,8 @@ func TestCreditFailoverUsesDeclaredModelIDs(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			repo, eph := failoverScenario(now)
-			repo.creditSess[1][0].Model = "claude-sonnet-5-5" // standard, the level of glm-5.3
+			repo.creditSess[1][0].Model = "claude-haiku-5-5" // standard (at high effort), the level of glm-5.3
+			repo.creditSess[1][0].Reasoning = "high"
 			neighbor, installed := repo.installations[1][0], repo.installations[1][1]
 			installed.Tool, installed.Capabilities = tc.tool, json.RawMessage(tc.caps)
 			repo.installations[1] = []domain.Installation{installed}
@@ -223,7 +224,8 @@ func TestCreditFailoverMultiAccountRespectsProjectMarks(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			repo, eph := failoverScenario(now)
-			repo.creditSess[1][0].Model = "claude-sonnet-5-5"
+			repo.creditSess[1][0].Model = "claude-haiku-5-5"
+			repo.creditSess[1][0].Reasoning = "high"
 			full, room := 100.0, 5.0
 			repo.accounts[1] = []domain.ToolAccount{
 				{ID: 1, OwnerUserID: 1, Provider: "anthropic", Type: "subscription", Key: "a1", ZDR: domain.ZDRMarkYes},
@@ -240,9 +242,9 @@ func TestCreditFailoverMultiAccountRespectsProjectMarks(t *testing.T) {
 				MachineID:     5,
 				Tool:          "opencode",
 				ToolAccountID: &primaryID,
-				Capabilities:  json.RawMessage(`{"state":"confirmed","repositories":[{"name":"repo","path":"/srv/repo"}],"models":["opencode/big-pickle","` + domain.OpenRouterFreeRouter + `"]}`),
+				Capabilities:  json.RawMessage(`{"state":"confirmed","repositories":[{"name":"repo","path":"/srv/repo"}],"models":["opencode/muse-ember-1.1-free","` + domain.OpenRouterFreeRouter + `"]}`),
 				Accounts: []domain.InstallationAccount{
-					{InstallationID: 11, ToolAccountID: 10, Models: []byte(`["opencode/big-pickle"]`)},
+					{InstallationID: 11, ToolAccountID: 10, Models: []byte(`["opencode/muse-ember-1.1-free"]`)},
 					{InstallationID: 11, ToolAccountID: 11, Models: []byte(`["` + domain.OpenRouterFreeRouter + `"]`)},
 				},
 			}}

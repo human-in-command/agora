@@ -48,40 +48,41 @@ func freeRouterLine(t *testing.T) AvailableModel {
 	return AvailableModel{}
 }
 
-// One line, without effort, at standard under OpenCode: one model serves one
-// level, and an owner's setting moves it like any model's.
+// One line, without effort, at basic up_to standard under OpenCode: it serves
+// basic and standard (never advanced), and an owner's setting moves it like any model's.
 func TestShippedGridRanksTheFreeRouterAtStandard(t *testing.T) {
 	line := freeRouterLine(t)
-	if line.Tool != "opencode" || line.Account != "openrouter" || line.Rank != StandardRank || line.Effort != "" || line.SettingsID != "" {
+	if line.Tool != "opencode" || line.Account != "openrouter" || line.Rank != BasicRank || line.UpToRank != StandardRank || line.Effort != "" || line.SettingsID != "" {
 		t.Fatalf("router line = %+v", line)
 	}
-	if got := modelsAt(ShippedModels(), "opencode", StandardRank); got != "free" {
-		t.Fatalf("opencode at standard = %q, want the router alone", got)
+	if !line.ServesRank(BasicRank) || !line.ServesRank(StandardRank) || line.ServesRank(AdvancedRank) {
+		t.Fatalf("router line ServesRank mismatch: basic=%v standard=%v advanced=%v",
+			line.ServesRank(BasicRank), line.ServesRank(StandardRank), line.ServesRank(AdvancedRank))
 	}
 	for _, m := range ShippedModels() {
 		if m.Tool == "opencode" && m.Account == "openrouter" && m.ID != "free" {
 			t.Errorf("another OpenRouter OpenCode line in the grid: %+v", m)
 		}
 	}
-	for tool, want := range map[string]string{"opencode": "standard", "open-code": "standard", "open_code": "standard"} {
+	for tool, want := range map[string]string{"opencode": "basic", "open-code": "basic", "open_code": "basic"} {
 		if got := ResolveSessionLevel(tool, OpenRouterFreeRouter, "", nil); got != want {
 			t.Errorf("%s router = %q, want %q", tool, got, want)
 		}
 	}
 	// The router has no effort variants: an effort changes nothing to its level.
-	if got := ResolveSessionLevel("opencode", OpenRouterFreeRouter, "high", nil); got != "standard" {
-		t.Errorf("router at high = %q, want standard", got)
+	if got := ResolveSessionLevel("opencode", OpenRouterFreeRouter, "high", nil); got != "basic" {
+		t.Errorf("router at high = %q, want basic", got)
 	}
-	if got := ModelRank("opencode", OpenRouterFreeRouter); got != StandardRank {
-		t.Errorf("router rank = %d, want %d", got, StandardRank)
+	if got := ModelRank("opencode", OpenRouterFreeRouter); got != BasicRank {
+		t.Errorf("router rank = %d, want %d", got, BasicRank)
 	}
 	if got := ToolOfModel(OpenRouterFreeRouter); got != "opencode" {
 		t.Errorf("the grid lists the router under %q, want opencode", got)
 	}
 	// The owner's settings name it by its declared identifier or by the grid's.
-	moved := []UserLevelOverride{{Tool: "opencode", ModelID: "free", Rank: BasicRank}}
-	if got := ResolveSessionLevel("opencode", OpenRouterFreeRouter, "", moved); got != "basic" {
-		t.Errorf("router moved to basic = %q", got)
+	moved := []UserLevelOverride{{Tool: "opencode", ModelID: "free", Rank: StandardRank}}
+	if got := ResolveSessionLevel("opencode", OpenRouterFreeRouter, "", moved); got != "standard" {
+		t.Errorf("router moved to standard = %q", got)
 	}
 	off := []UserLevelOverride{{Tool: "opencode", ModelID: OpenRouterFreeRouter, Rank: 0}}
 	if got := ResolveSessionLevel("opencode", OpenRouterFreeRouter, "", off); got != "" {
@@ -101,8 +102,8 @@ func TestFreeRouterResolvesToWhatTheMachineDeclares(t *testing.T) {
 	}
 }
 
-// By level: a candidate of the standard level, subject to the OpenRouter quotas;
-// at basic, a fallback one level up only, never a candidate of the level.
+// By level: serves basic and standard (via up_to), subject to OpenRouter quotas;
+// never serves advanced.
 func TestFreeRouterIsOfStandardAndOnlyAFallbackAtBasic(t *testing.T) {
 	now := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
 	router := freeRouterLine(t)
@@ -125,16 +126,16 @@ func TestFreeRouterIsOfStandardAndOnlyAFallbackAtBasic(t *testing.T) {
 	if c := arb.Choose(append(models, sonnet), accounts(20, 100), StandardRank, nil); c == nil || c.Model.ID != "claude-sonnet-5-5" {
 		t.Fatalf("standard with OpenRouter saturated = %+v, want the Anthropic model", c)
 	}
-	if c := arb.Category(models, BasicRank, nil); len(c) != 1 || c[0].ID != "claude-haiku-5-5" {
-		t.Fatalf("basic candidates = %+v, want the basic model alone", c)
+	// At basic, both haiku and the router are candidates; the router wins when less full.
+	if c := arb.Category(models, BasicRank, nil); len(c) != 2 {
+		t.Fatalf("basic candidates = %+v, want basic model and router", c)
 	}
-	// The basic subscription is saturated: the fallback one level up is the router.
-	saturated := accounts(100, 10)
-	if !arb.IsSaturatedModel(basic, saturated) || arb.IsSaturatedModel(router, saturated) {
-		t.Fatal("the basic subscription must be the saturated one")
+	if c := arb.Choose(models, accounts(20, 10), BasicRank, nil); c == nil || c.Model.ID != OpenRouterFreeRouter {
+		t.Fatalf("basic = %+v, want the router", c)
 	}
-	if c := arb.Fallback(models, saturated, BasicRank, nil); c == nil || c.Model.ID != OpenRouterFreeRouter || c.Model.Rank != StandardRank {
-		t.Fatalf("basic fallback = %+v, want the router one level up", c)
+	// Never a candidate at advanced.
+	if c := arb.Category(models, AdvancedRank, nil); len(c) != 0 {
+		t.Fatalf("advanced candidates = %+v, want none (openrouter free never serves advanced)", c)
 	}
 }
 

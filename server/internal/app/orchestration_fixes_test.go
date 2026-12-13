@@ -226,8 +226,8 @@ func TestResolveArbitrableModelsPrefixedGLMAndHydrogenRanks(t *testing.T) {
 			MachineID: 1,
 			Tool:      "gemini",
 			Capabilities: []byte(`{"models":[
-				{"id":"gemini-4-hydrogen-medium"},
-				{"id":"gemini-4-hydrogen-xhigh"}
+				{"id":"gemini-4-hydrogen-low"},
+				{"id":"gemini-4-hydrogen-medium"}
 			]}`),
 		},
 	}
@@ -246,12 +246,12 @@ func TestResolveArbitrableModelsPrefixedGLMAndHydrogenRanks(t *testing.T) {
 		t.Fatalf("BasicRank choice = %+v, want zcode account:zai-individual-coding-plan/GLM-5.3-Flash", smallChoice)
 	}
 
-	// Google is the least full -> BasicRank picks gemini-4-hydrogen-medium.
+	// Google is the least full -> BasicRank picks gemini-4-hydrogen-low.
 	accounts["zai"] = domain.QuotaAccount{Provider: "zai", Quotas: map[string]float64{"5h": 5}, Now: now}
 	accounts["google"] = domain.QuotaAccount{Provider: "google", Quotas: map[string]float64{"5h": 1}, Now: now}
 	smallGoogle := arb.Choose(models, accounts, domain.BasicRank, nil)
-	if smallGoogle == nil || smallGoogle.Model.ID != "gemini-4-hydrogen-medium" {
-		t.Fatalf("BasicRank google choice = %+v, want gemini-4-hydrogen-medium", smallGoogle)
+	if smallGoogle == nil || smallGoogle.Model.ID != "gemini-4-hydrogen-low" {
+		t.Fatalf("BasicRank google choice = %+v, want gemini-4-hydrogen-low", smallGoogle)
 	}
 
 	// Even with zai 0% full and google at 50%, StandardRank selects the

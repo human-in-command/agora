@@ -356,8 +356,8 @@ func TestHandoffLevelArbitrationAndCrossToolPurgePostgres(t *testing.T) {
 	if tool, _ := hParams["tool"].(string); tool != "gemini" {
 		t.Fatalf("arbitrated tool = %q, want gemini", tool)
 	}
-	if model, _ := hParams["model"].(string); model != "gemini-4-hydrogen-medium" {
-		t.Fatalf("arbitrated model for basic = %q, want gemini-4-hydrogen-medium", model)
+	if model, _ := hParams["model"].(string); model != "gemini-4-hydrogen-low" {
+		t.Fatalf("arbitrated model for basic = %q, want gemini-4-hydrogen-low", model)
 	}
 	if iso, _ := hParams["isolation"].(string); iso != "" {
 		t.Fatalf("cross-tool isolation should be purged, got %q", iso)

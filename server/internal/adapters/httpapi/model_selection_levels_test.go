@@ -193,28 +193,28 @@ func TestModelSelectionLevelsOverridesAndAuditPG17(t *testing.T) {
 	if len(ms.Tiers) != 5 {
 		t.Fatalf("tiers len = %d, want 5", len(ms.Tiers))
 	}
-	if ms.Levels["20"].Model != "claude-sonnet-5-5" {
-		t.Fatalf("baseline standard winner = %q, want claude-sonnet-5-5", ms.Levels["20"].Model)
+	if ms.Levels["20"].Model != "claude-haiku-5-5" {
+		t.Fatalf("baseline standard winner = %q, want claude-haiku-5-5", ms.Levels["20"].Model)
 	}
 
 	// 3. PUT /api/v3/ui/model-selection/levels rejects invalid rank (422) and non-operator (403).
 	badResp, _ := rtJSON(t, srv, http.MethodPut, "/api/v3/ui/model-selection/levels", map[string]any{
-		"overrides": []map[string]any{{"tool": "claude-code", "model_id": "claude-sonnet-5-5", "rank": 25}},
+		"overrides": []map[string]any{{"tool": "claude-code", "model_id": "claude-haiku-5-5-high", "rank": 25}},
 	}, opHeaders)
 	if badResp.StatusCode != http.StatusUnprocessableEntity {
 		t.Fatalf("invalid rank status = %d, want 422", badResp.StatusCode)
 	}
 	forbResp, _ := rtJSON(t, srv, http.MethodPut, "/api/v3/ui/model-selection/levels", map[string]any{
-		"overrides": []map[string]any{{"tool": "claude-code", "model_id": "claude-sonnet-5-5", "rank": 0}},
+		"overrides": []map[string]any{{"tool": "claude-code", "model_id": "claude-haiku-5-5-high", "rank": 0}},
 	}, machHeaders)
 	if forbResp.StatusCode != http.StatusForbidden {
 		t.Fatalf("machine token PUT levels status = %d, want 403", forbResp.StatusCode)
 	}
 
-	// 4. Disable claude-sonnet-5-5 (rank 0) -> standard tier switches to gemini-4-neon-medium!
+	// 4. Disable claude-haiku-5-5-high (rank 0) -> standard tier switches to gemini-4-hydrogen-medium!
 	putResp, putBody := rtJSON(t, srv, http.MethodPut, "/api/v3/ui/model-selection/levels", map[string]any{
 		"overrides": []map[string]any{
-			{"tool": "claude-code", "model_id": "claude-sonnet-5-5", "rank": 0},
+			{"tool": "claude-code", "model_id": "claude-haiku-5-5-high", "rank": 0},
 		},
 	}, opHeaders)
 	if putResp.StatusCode != http.StatusOK {
@@ -224,19 +224,19 @@ func TestModelSelectionLevelsOverridesAndAuditPG17(t *testing.T) {
 		t.Fatalf("unmarshal PUT response: %v", err)
 	}
 	if ms.Levels["20"].Tool != "gemini" {
-		t.Fatalf("standard winner after disabling claude-sonnet-5-5 = %s/%s, want gemini", ms.Levels["20"].Tool, ms.Levels["20"].Model)
+		t.Fatalf("standard winner after disabling claude-haiku-5-5-high = %s/%s, want gemini", ms.Levels["20"].Tool, ms.Levels["20"].Model)
 	}
 	if len(ms.Overrides) != 1 {
 		t.Fatalf("overrides len = %d, want 1", len(ms.Overrides))
 	}
 	foundDisabled := false
 	for _, c := range ms.Levels["20"].Candidates {
-		if c["tool"] == "claude-code" && c["model_id"] == "claude-sonnet-5-5" && c["reason"] == "disabled" {
+		if c["tool"] == "claude-code" && c["model_id"] == "claude-haiku-5-5-high" && c["reason"] == "disabled" {
 			foundDisabled = true
 		}
 	}
 	if !foundDisabled {
-		t.Fatalf("expected disabled reason for claude-sonnet-5-5 in standard candidates: %+v", ms.Levels["20"].Candidates)
+		t.Fatalf("expected disabled reason for claude-haiku-5-5-high in standard candidates: %+v", ms.Levels["20"].Candidates)
 	}
 
 	// 5. Launch a session at --level standard -> must respect override (pick gemini)
@@ -266,10 +266,10 @@ func TestModelSelectionLevelsOverridesAndAuditPG17(t *testing.T) {
 		t.Fatalf("unexpected arbitration_audit_log row: kind=%q level=%q tool=%q model=%q reason=%q", auditKind, auditLevel, auditTool, auditModel, auditReason)
 	}
 
-	// 6. Reset override (rank: null) -> claude-sonnet-5-5 wins standard again.
+	// 6. Reset override (rank: null) -> claude-haiku-5-5 wins standard again.
 	resetResp, resetBody := rtJSON(t, srv, http.MethodPut, "/api/v3/ui/model-selection/levels", map[string]any{
 		"overrides": []map[string]any{
-			{"tool": "claude-code", "model_id": "claude-sonnet-5-5", "rank": nil},
+			{"tool": "claude-code", "model_id": "claude-haiku-5-5-high", "rank": nil},
 		},
 	}, opHeaders)
 	if resetResp.StatusCode != http.StatusOK {
@@ -278,8 +278,8 @@ func TestModelSelectionLevelsOverridesAndAuditPG17(t *testing.T) {
 	if err := json.Unmarshal(resetBody, &ms); err != nil {
 		t.Fatalf("unmarshal reset response: %v", err)
 	}
-	if len(ms.Overrides) != 0 || ms.Levels["20"].Model != "claude-sonnet-5-5" {
-		t.Fatalf("after reset: overrides=%d model=%q, want 0 and claude-sonnet-5-5", len(ms.Overrides), ms.Levels["20"].Model)
+	if len(ms.Overrides) != 0 || ms.Levels["20"].Model != "claude-haiku-5-5" {
+		t.Fatalf("after reset: overrides=%d model=%q, want 0 and claude-haiku-5-5", len(ms.Overrides), ms.Levels["20"].Model)
 	}
 
 	// 7. GET /api/v3/ui/model-selection/panel: operators only, the model really picked,

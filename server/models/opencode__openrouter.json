@@ -1,6 +1,6 @@
 {
   "provider": "openrouter",
   "models": [
-    {"model": "free", "level": "standard"}
+    {"model": "free", "level": "basic", "up_to": "standard"}
   ]
 }

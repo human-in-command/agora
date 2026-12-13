@@ -24,12 +24,13 @@ Its name is the tool's (`claude-code.json`, `codex.json`, `cursor-agent.json`, `
 | `provider` | The account these lines draw on: a known provider, not necessarily the tool's native one — a file names a (tool, provider) pair |
 | `model` | The model as the tool names it, lowercase and without a path |
 | `level` | `basic`, `standard`, `advanced`, `expert` or `max` |
+| `up_to` | Optional: upper level ceiling (`standard`, `advanced` or `expert`, strictly above `level` and never `max`) that the model also serves without a fallback warning |
 | `effort` | Optional: the reasoning effort it is started with, `low`, `medium`, `high`, `xhigh` or `max` |
 
 - `{version}` stands for a version number only, and takes the newest one your machines offer. It never matches `-fast`, `-thinking` or an effort.
-- Between subscriptions equally full, the first line is picked first.
+- Between subscriptions equally full, the first line is picked first (within a tier, list the strongest suitable model first; placing a dedicated tier line before a lower-tier `up_to` line lets the dedicated model win when declared while the `up_to` model still covers the tier on plans that only expose it).
 - A model no line matches is never picked automatically; it runs when someone names it.
-- A line names a model without its path, and a machine's declaration completes it: when a tool declares its models, the line is offered there only as one of them. `opencode__openrouter.json` ranks OpenRouter's Free Models Router as `{"model": "free", "level": "standard"}`; a machine offers it as `openrouter/openrouter/free`, which OpenCode takes as `--model`.
+- A line names a model without its path, and a machine's declaration completes it: when a tool declares its models, the line is offered there only as one of them. `opencode__openrouter.json` ranks OpenRouter's Free Models Router as `{"model": "free", "level": "basic", "up_to": "standard"}`; a machine offers it as `openrouter/openrouter/free`, which OpenCode takes as `--model`.
 
 ## Automatic selection order
 
