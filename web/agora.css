@@ -6521,10 +6521,18 @@ button.fp-chip-b { cursor: pointer; }
 #view-abonnements .sp-matrix-lv { padding: 7px 14px 7px 0; text-align: left; font-weight: 500; color: var(--muted); }
 #view-abonnements .sp-matrix-head-btn,
 #view-abonnements .sp-matrix-cell-btn { display: block; width: 100%; border: 0; border-radius: 6px; background: transparent; padding: 6px 8px; text-align: left; font: inherit; white-space: nowrap; cursor: pointer; }
-#view-abonnements .sp-matrix-head-btn { color: var(--text-strong); font-weight: 600; }
+#view-abonnements .sp-matrix-head-btn { display: flex; align-items: center; gap: 6px; color: var(--text-strong); font-weight: 600; }
+#view-abonnements .sp-matrix-badge { display: inline-flex; align-items: center; flex: 0 0 auto; padding: 1px 7px; border-radius: 999px; font: 600 11px var(--sans); line-height: 1.4; white-space: nowrap; }
+#view-abonnements .sp-matrix-badge.is-suspended { background: var(--bad-fond); color: var(--bad); border: 1px solid rgba(var(--bad-rgb), .45); }
+#view-abonnements .sp-matrix-badge.is-manual { background: var(--panel-2); color: var(--muted); border: 1px solid var(--line); }
+#view-abonnements .sp-matrix-col.is-suspended .sp-matrix-col-name { color: var(--faint); text-decoration: line-through 1px; }
+#view-abonnements .sp-matrix-col.is-manual .sp-matrix-col-name { color: var(--muted); }
 #view-abonnements .sp-matrix-cell-btn { color: var(--text); }
 #view-abonnements .sp-matrix-cell-btn.is-empty { color: var(--muted); }
+#view-abonnements .sp-matrix-cell.is-suspended .sp-matrix-cell-btn { color: var(--faint); }
+#view-abonnements .sp-matrix-cell.is-manual .sp-matrix-cell-btn { color: var(--muted); }
 #view-abonnements :is(.sp-matrix-head-btn, .sp-matrix-cell-btn):hover { background: var(--panel-2); color: var(--text-strong); }
+#view-abonnements .sp-matrix-head-btn:hover .sp-matrix-col-name { color: var(--text-strong); }
 #view-abonnements :is(.sp-matrix-head-btn, .sp-matrix-cell-btn):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 #view-abonnements .cp-tags .cp-suspend { margin-left: auto; }
 #view-abonnements .sp-h { font: 500 12px var(--sans); color: var(--muted); }

@@ -249,18 +249,21 @@ export function restoreLevel(models, provider, rank, tool = '') {
 }
 
 /**
- * Level × active-subscription summary matrix shown at the top of the Subscriptions screen.
- * Rows follow `COGNITIVE_TIERS` (basic, standard, advanced, expert, max); columns are the
- * non-suspended accounts in display order. Each cell holds the model + effective effort
- * provided at that level, or an em dash (`—`) when none is assigned.
+ * Level × subscription summary matrix shown at the top of the Subscriptions screen.
+ * Rows follow `COGNITIVE_TIERS` (basic, standard, advanced, expert, max); columns are all
+ * configured accounts in display order, including suspended and manual-only ones (flagged
+ * on each column so the view can render a status badge and muted styling without changing
+ * automatic arbitration). Each cell holds the model + effective effort provided at that
+ * level, or an em dash (`—`) when none is assigned.
  */
 export function levelMatrix(accounts, models) {
-  const all = Array.isArray(accounts) ? accounts : [];
-  const active = all.filter((c) => c && c.suspended !== true);
-  if (!active.length) return { columns: [], rows: [] };
-  const columns = active.map((c) => {
+  const all = Array.isArray(accounts) ? accounts.filter(Boolean) : [];
+  if (!all.length) return { columns: [], rows: [] };
+  const columns = all.map((c) => {
     const label = subscriptionShortName(c, all);
     const tool = c.preferred_tool || '';
+    const suspended = c.suspended === true;
+    const manualOnly = c.manual_only === true;
     return {
       id: c.id,
       provider: c.provider,
@@ -268,6 +271,9 @@ export function levelMatrix(accounts, models) {
       label,
       displayLabel: subscriptionToolPair(label, tool),
       cardId: subscriptionCardId(c.id),
+      suspended,
+      manualOnly,
+      inactive: suspended || manualOnly,
     };
   });
   const byScope = new Map();
