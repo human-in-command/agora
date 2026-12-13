@@ -175,7 +175,12 @@ func (r *failoverMarkedProjectRepo) LoadSessionProjectInput(context.Context, int
 }
 
 func (r *failoverMarkedProjectRepo) ListInventoryChoicesByMachine(context.Context, int64) ([]domain.InventoryChoice, error) {
-	return nil, nil
+	return []domain.InventoryChoice{{
+		MachineID: 5,
+		Kind:      domain.ChoiceKindRepository,
+		Key:       "/srv/repo",
+		State:     domain.ChoiceStateConfirmed,
+	}}, nil
 }
 
 func TestCreditFailoverMultiAccountRespectsProjectMarks(t *testing.T) {
@@ -227,7 +232,7 @@ func TestCreditFailoverMultiAccountRespectsProjectMarks(t *testing.T) {
 				MachineID:     5,
 				Tool:          "opencode",
 				ToolAccountID: &primaryID,
-				Capabilities:  json.RawMessage(`{"state":"confirmed","models":["opencode/big-pickle","` + domain.OpenRouterFreeRouter + `"]}`),
+				Capabilities:  json.RawMessage(`{"state":"confirmed","repositories":[{"name":"repo","path":"/srv/repo"}],"models":["opencode/big-pickle","` + domain.OpenRouterFreeRouter + `"]}`),
 				Accounts: []domain.InstallationAccount{
 					{InstallationID: 11, ToolAccountID: 10, Models: []byte(`["opencode/big-pickle"]`)},
 					{InstallationID: 11, ToolAccountID: 11, Models: []byte(`["` + domain.OpenRouterFreeRouter + `"]`)},
