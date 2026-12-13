@@ -223,6 +223,7 @@ const (
 	CodeGuestThreadHumanOnly        RefusalCode = "guest_thread_human_only"
 	CodeClosedOriginAttachForbidden RefusalCode = "closed_origin_attach_forbidden"
 	CodeAlreadyOrigin               RefusalCode = "already_origin"
+	CodeAgentsDocInHumanThread      RefusalCode = "agents_doc_in_human_thread"
 	CodeFileNotAttachable    RefusalCode = "file_not_attachable"
 	CodeAttachmentMissing    RefusalCode = "attachment_missing"
 	CodeAttachmentWithdrawn  RefusalCode = "attachment_withdrawn"

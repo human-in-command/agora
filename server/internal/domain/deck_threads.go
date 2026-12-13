@@ -39,8 +39,9 @@ type ThreadDeckPolicy struct {
 	TeamVisibility   string
 	OwnerUserID      *int64
 	TeamID           *int64
-	CreatedBy        int64
-	HasActiveGateway bool
+	CreatedBy           int64
+	HasActiveGateway    bool
+	HasHumanParticipant bool
 }
 
 // IsClosed reports whether the thread restricts attachment governance to its
@@ -79,6 +80,25 @@ func NormalizeDeckAccessMode(raw string) (string, *Refusal) {
 	}
 }
 
+// NormalizeAttachAudience validates an optional audience override passed when
+// attaching a document to a thread. Empty means keep the current audience;
+// "human" promotes an agents-only document atomically during attach.
+func NormalizeAttachAudience(raw string) (string, *Refusal) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "":
+		return "", nil
+	case "human":
+		return "human", nil
+	default:
+		return "", InvalidInput(
+			apiv3.CodeInvalidField,
+			"Unsupported audience override on attach.",
+			"Omit 'audience' or pass 'human' (--for human) to promote an agents-only document.",
+			apiv3.FieldProblem{Name: "audience", Problem: "must be human"},
+		)
+	}
+}
+
 // EffectiveDeckAccessMode returns the effective access mode of a deck within a
 // thread. The origin thread is always editable (subject to CanEditDeck). An
 // attached thread is read-only when explicitly attached with access_mode="read"
@@ -96,16 +116,19 @@ func EffectiveDeckAccessMode(isOrigin bool, accessMode string, originHasActiveGa
 // AttachDeckInput holds the pure authorization inputs for attaching a deck to a
 // target thread.
 type AttachDeckInput struct {
-	Actor                Actor
-	OriginThread         ThreadDeckPolicy
-	TargetThread         ThreadDeckPolicy
-	DeckArchived         bool
-	ActorInOriginScope   bool
-	ActorInTargetScope   bool
-	ActorInOrigin        bool
-	ActorInAnyAttached   bool
-	ActorInTarget        bool
-	ActorIsOriginCreator bool
+	Actor                      Actor
+	OriginThread               ThreadDeckPolicy
+	TargetThread               ThreadDeckPolicy
+	DeckArchived               bool
+	DeckAudience               string
+	ConfirmAgentsInHumanThread bool
+	PromoteAudience            string
+	ActorInOriginScope         bool
+	ActorInTargetScope         bool
+	ActorInOrigin              bool
+	ActorInAnyAttached         bool
+	ActorInTarget              bool
+	ActorIsOriginCreator       bool
 }
 
 // CanAttachDeck evaluates whether Actor may attach a deck (governed by
@@ -228,39 +251,49 @@ func CanAttachDeck(in AttachDeckInput) *Refusal {
 		)
 	}
 
-	// Operators in scope govern both threads directly.
-	if in.Actor.Kind == ActorOperator {
-		return nil
-	}
-
-	// Session actors must participate in the target thread.
-	if !in.ActorInTarget {
-		return Forbidden(
-			apiv3.CodeNotParticipant,
-			"You do not participate in the target thread.",
-			"Join or be invited to the target thread before attaching a document to it.",
-		)
-	}
-
-	// Origin thread governs access (closed vs free).
-	if in.OriginThread.IsClosed() {
-		if !in.ActorIsOriginCreator {
+	// Operators in scope govern both threads directly; session actors must
+	// satisfy target and origin participation rules.
+	if in.Actor.Kind != ActorOperator {
+		// Session actors must participate in the target thread.
+		if !in.ActorInTarget {
 			return Forbidden(
-				apiv3.CodeClosedOriginAttachForbidden,
-				"Only the creator of an invitation-only origin thread or the human owner can attach its documents.",
-				"Ask the origin thread creator or the human owner to attach this document.",
+				apiv3.CodeNotParticipant,
+				"You do not participate in the target thread.",
+				"Join or be invited to the target thread before attaching a document to it.",
 			)
 		}
-		return nil
+
+		// Origin thread governs access (closed vs free).
+		if in.OriginThread.IsClosed() {
+			if !in.ActorIsOriginCreator {
+				return Forbidden(
+					apiv3.CodeClosedOriginAttachForbidden,
+					"Only the creator of an invitation-only origin thread or the human owner can attach its documents.",
+					"Ask the origin thread creator or the human owner to attach this document.",
+				)
+			}
+		} else if !in.ActorInOrigin && !in.ActorInAnyAttached {
+			// Free origin thread: any participant of the origin thread or of an already
+			// attached thread may attach (visible to and revocable by the origin).
+			return Forbidden(
+				apiv3.CodeNotParticipant,
+				"You must participate in the document's origin thread or an attached thread to share it.",
+				"Ask a participant of the origin thread to attach this document.",
+			)
+		}
 	}
 
-	// Free origin thread: any participant of the origin thread or of an already
-	// attached thread may attach (visible to and revocable by the origin).
-	if !in.ActorInOrigin && !in.ActorInAnyAttached {
-		return Forbidden(
-			apiv3.CodeNotParticipant,
-			"You must participate in the document's origin thread or an attached thread to share it.",
-			"Ask a participant of the origin thread to attach this document.",
+	// Pre-flight guardrail: attaching an agents-only document into a thread with
+	// a human participant requires explicit intent (promote to human or confirm
+	// keeping it as an agents-only note).
+	if strings.EqualFold(strings.TrimSpace(in.DeckAudience), "agents") &&
+		in.TargetThread.HasHumanParticipant &&
+		!in.ConfirmAgentsInHumanThread &&
+		!strings.EqualFold(strings.TrimSpace(in.PromoteAudience), "human") {
+		return PreFlightRequired(
+			apiv3.CodeAgentsDocInHumanThread,
+			"This document has audience 'agents' and will stay hidden from the human's 'For me' view when attached to a thread with a human participant.",
+			"Pass audience='human' (--for human) to promote the document for the human, or confirm=true (--confirm) to keep it as an agents-only note.",
 		)
 	}
 	return nil

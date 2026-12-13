@@ -7965,6 +7965,8 @@ func (rt *Router) handleAttachDeck(w http.ResponseWriter, r *http.Request) {
 		TargetThreadID *int64 `json:"target_thread_id"`
 		AccessMode     string `json:"access_mode"`
 		ReadOnly       bool   `json:"readonly"`
+		Confirm        bool   `json:"confirm"`
+		Audience       string `json:"audience"`
 	}
 	if r.Body != nil && r.ContentLength != 0 {
 		if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
@@ -7986,7 +7988,11 @@ func (rt *Router) handleAttachDeck(w http.ResponseWriter, r *http.Request) {
 	if body.ReadOnly && strings.TrimSpace(accessMode) == "" {
 		accessMode = domain.DeckAccessModeRead
 	}
-	res, err := rt.deps.Content.AttachDeck(r.Context(), actor, targetThreadID, docID, accessMode)
+	res, err := rt.deps.Content.AttachDeck(r.Context(), actor, targetThreadID, docID, app.AttachDeckOptions{
+		AccessMode: accessMode,
+		Confirm:    body.Confirm,
+		Audience:   body.Audience,
+	})
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
@@ -8008,6 +8014,7 @@ func (rt *Router) handleAttachDeck(w http.ResponseWriter, r *http.Request) {
 		"target_thread_id":      res.TargetThreadID,
 		"access_mode":           res.AccessMode,
 		"effective_access_mode": res.EffectiveAccessMode,
+		"audience":              res.Audience,
 		"already":               res.AlreadyAttached,
 		"message_id":            res.MessageID,
 		"attached_threads":      attachedJSON,

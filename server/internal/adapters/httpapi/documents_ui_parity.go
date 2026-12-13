@@ -432,7 +432,7 @@ func (rt *Router) loadDeckInboxItems(
 		visibleThreadSQL,
 	}
 	selectPrefix := "SELECT DISTINCT ON (d.id)"
-	orderSuffix := "ORDER BY d.id, dt.is_origin DESC, dt.attached_at ASC"
+	orderSuffix := "ORDER BY d.id, " + deckThreadCandidateOrderSQL("$1")
 	if threadID != nil {
 		args = append(args, *threadID)
 		whereParts = append(whereParts, fmt.Sprintf("dt.thread_id = $%d", len(args)))

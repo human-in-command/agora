@@ -49,10 +49,26 @@ func (rt *Router) handleUIMessageThread(w http.ResponseWriter, r *http.Request) 
 	WriteJSON(w, http.StatusOK, map[string]any{"message_id": messageID, "thread_id": threadID})
 }
 
+// deckThreadCandidateOrderSQL orders candidate deck_threads rows by:
+// 1) open threads first,
+// 2) threads where userParam actively participates as a human,
+// 3) the origin thread,
+// 4) earliest attachment (with thread_id as deterministic tie-breaker).
+func deckThreadCandidateOrderSQL(userParam string) string {
+	return `(t.state = 'open') DESC, EXISTS (
+		SELECT 1 FROM thread_participants tp
+		JOIN agents pa ON pa.id = tp.agent_id
+		WHERE tp.thread_id = t.id
+		  AND pa.agent_type IN ('human', 'humain')
+		  AND pa.user_id = ` + userParam + `
+	) DESC, dt.is_origin DESC, dt.attached_at ASC, dt.thread_id ASC`
+}
+
 // handleUIDeckThread resolves a unified document (deck) ID to a visible thread,
 // for unchecked clickable `[[doc:N]]` / `doc #N` references of the web UI.
-// Prefers the origin thread when visible; a deck in invisible threads answers
-// identically to a non-existent deck (no existence leak).
+// Prefers open threads, then threads where the operator actively participates,
+// then the origin thread, then earliest attachment; a deck in invisible threads
+// answers identically to a non-existent deck (no existence leak).
 func (rt *Router) handleUIDeckThread(w http.ResponseWriter, r *http.Request) {
 	actor, err := rt.requireUIOperator(r)
 	if err != nil {
@@ -76,7 +92,7 @@ func (rt *Router) handleUIDeckThread(w http.ResponseWriter, r *http.Request) {
 		JOIN threads t ON t.id = dt.thread_id
 		WHERE dt.deck_id = $1
 		  AND `+userSeesThreadSQL("t", "$2")+`
-		ORDER BY dt.is_origin DESC, dt.thread_id ASC
+		ORDER BY `+deckThreadCandidateOrderSQL("$2")+`
 		LIMIT 1
 	`, deckID, actor.UserID).Scan(&threadID)
 	if err != nil {
