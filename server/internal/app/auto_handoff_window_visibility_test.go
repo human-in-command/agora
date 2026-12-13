@@ -192,7 +192,7 @@ func TestAutoHandoffFailureLogsExplicitErrorPostgres(t *testing.T) {
 		`"level":"WARN"`,
 		`"msg":"automatic handoff refused"`,
 		fmt.Sprintf(`"session_id":%d`, sessBID),
-		apiv3.CodeHandoffInProgress,
+		string(apiv3.CodeHandoffInProgress),
 	} {
 		if !strings.Contains(loggedRefusal, want) {
 			t.Fatalf("expected refusal log output to contain %q, got:\n%s", want, loggedRefusal)

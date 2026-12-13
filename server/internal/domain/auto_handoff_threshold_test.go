@@ -71,3 +71,48 @@ func TestAutoHandoffEffectiveThreshold(t *testing.T) {
 		})
 	}
 }
+
+func TestAutoHandoffInTurnCap(t *testing.T) {
+	intPtr := func(v int) *int { return &v }
+
+	tests := map[string]struct {
+		effectiveThreshold int
+		contextMax         *int
+		want               float64
+	}{
+		"200k window caps 1.3x (208k) at 95% (190k)": {
+			effectiveThreshold: 160000,
+			contextMax:         intPtr(200000),
+			want:               190000,
+		},
+		"1M window keeps 1.3x (390k) below 95% (950k)": {
+			effectiveThreshold: 300000,
+			contextMax:         intPtr(1000000),
+			want:               390000,
+		},
+		"unknown nil window uses 1.3x unchanged": {
+			effectiveThreshold: 300000,
+			contextMax:         nil,
+			want:               390000,
+		},
+		"zero window uses 1.3x unchanged": {
+			effectiveThreshold: 300000,
+			contextMax:         intPtr(0),
+			want:               390000,
+		},
+		"non-positive threshold returns 0": {
+			effectiveThreshold: 0,
+			contextMax:         intPtr(200000),
+			want:               0,
+		},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			if got := AutoHandoffInTurnCap(tc.effectiveThreshold, tc.contextMax); got != tc.want {
+				t.Errorf("AutoHandoffInTurnCap(%d, %v) = %v, want %v",
+					tc.effectiveThreshold, tc.contextMax, got, tc.want)
+			}
+		})
+	}
+}

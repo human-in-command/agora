@@ -1741,7 +1741,7 @@ func (s *OrchestrationService) PutConnectorSessionMetrics(
 		if autoCfg.Enabled && effectiveThreshold > 0 &&
 			it.ContextUsed != nil && *it.ContextUsed >= effectiveThreshold &&
 			nature != "cumulative" && (mState == "" || mState == "ok") {
-			aboveCap := it.InTurn == nil || !*it.InTurn || float64(*it.ContextUsed) > float64(effectiveThreshold)*1.3
+			aboveCap := it.InTurn == nil || !*it.InTurn || float64(*it.ContextUsed) > domain.AutoHandoffInTurnCap(effectiveThreshold, it.ContextMax)
 			if aboveCap {
 				guard, gErr := s.repo.GetSessionAutoHandoffGuard(ctx, it.SessionID)
 				recentAbandon := guard.LastAbandonedAt != nil && now.Before(guard.LastAbandonedAt.Add(time.Hour))
@@ -1861,7 +1861,7 @@ const (
 	autoHandoffGlobalKVKey     = "auto_handoff_global_last"
 )
 
-func (s *OrchestrationService) logAutoHandoffFailure(sess domain.Session, ctxUsed, threshold int, contextMax *int, err error) {
+func (s *OrchestrationService) logAutoHandoffFailure(sess domain.SessionDetail, ctxUsed, threshold int, contextMax *int, err error) {
 	if err == nil {
 		return
 	}
@@ -1883,7 +1883,7 @@ func (s *OrchestrationService) logAutoHandoffFailure(sess domain.Session, ctxUse
 	}
 	var refusal *domain.Refusal
 	if errors.As(err, &refusal) {
-		attrs = append(attrs, slog.String("code", refusal.Code))
+		attrs = append(attrs, slog.String("code", string(refusal.Code)))
 		logger.Warn("automatic handoff refused", attrs...)
 		return
 	}
