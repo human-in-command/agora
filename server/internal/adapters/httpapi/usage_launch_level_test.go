@@ -1,0 +1,29 @@
+package httpapi
+
+import "testing"
+
+func TestParseActionLaunchLevel(t *testing.T) {
+	cases := []struct {
+		name string
+		raw  string
+		want string
+	}{
+		{name: "empty", raw: "", want: ""},
+		{name: "empty object", raw: `{}`, want: ""},
+		{name: "invalid json", raw: `{not-json`, want: ""},
+		{name: "canonical slug", raw: `{"level":"advanced","rank":30}`, want: "advanced"},
+		{name: "uppercase trimmed slug", raw: `{"level":"  EXPERT "}`, want: "expert"},
+		{name: "numeric string level", raw: `{"level":"10"}`, want: "basic"},
+		{name: "level takes precedence over rank", raw: `{"level":"standard","rank":40}`, want: "standard"},
+		{name: "fallback to rank when level empty", raw: `{"level":"","rank":50}`, want: "max"},
+		{name: "sub-level notch rank resolves to tier", raw: `{"rank":29}`, want: "advanced"},
+		{name: "unknown level and zero rank", raw: `{"level":"unknown","rank":0}`, want: ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := parseActionLaunchLevel([]byte(tc.raw)); got != tc.want {
+				t.Fatalf("parseActionLaunchLevel(%q) = %q, want %q", tc.raw, got, tc.want)
+			}
+		})
+	}
+}

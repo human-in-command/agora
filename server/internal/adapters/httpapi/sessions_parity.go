@@ -1034,6 +1034,26 @@ func effortStringFromVal(v any) string {
 	return ""
 }
 
+func parseActionLaunchLevel(paramsRaw []byte) string {
+	if len(paramsRaw) == 0 {
+		return ""
+	}
+	var params struct {
+		Level string `json:"level"`
+		Rank  int    `json:"rank"`
+	}
+	if json.Unmarshal(paramsRaw, &params) != nil {
+		return ""
+	}
+	if rank, ref := domain.ParseLevel(params.Level); ref == nil && rank > 0 {
+		return domain.LevelRoles[domain.LevelOfRank(rank)]
+	}
+	if params.Rank > 0 {
+		return domain.LevelRoles[domain.LevelOfRank(params.Rank)]
+	}
+	return ""
+}
+
 func resolvedSessionLevelVal(tool string, model *string, effort string, overrides []domain.UserLevelOverride) any {
 	if model == nil || strings.TrimSpace(*model) == "" {
 		return nil
@@ -1086,6 +1106,7 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 	type launchInfo struct {
 		launcher string
 		threadID *int64
+		level    string
 	}
 
 	sessionsOut := make([]map[string]any, 0)
@@ -1161,7 +1182,7 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 		tidSet := make(map[int64]struct{})
 		if len(sessionIDs) > 0 {
 			if lRows, err := rt.deps.DB.Query(r.Context(), `
-				SELECT result, requester_handle, origin_thread_id
+				SELECT result, requester_handle, origin_thread_id, parameters
 				FROM actions
 				WHERE type IN ('agora/host.session.spawn', 'spawn')
 				  AND result IS NOT NULL
@@ -1172,7 +1193,8 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 					var resRaw []byte
 					var reqHandle string
 					var originTID *int64
-					if lRows.Scan(&resRaw, &reqHandle, &originTID) == nil {
+					var paramsRaw []byte
+					if lRows.Scan(&resRaw, &reqHandle, &originTID, &paramsRaw) == nil {
 						var res struct {
 							SessionID int64 `json:"session_id"`
 						}
@@ -1187,6 +1209,7 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 							launches[res.SessionID] = launchInfo{
 								launcher: launcher,
 								threadID: originTID,
+								level:    parseActionLaunchLevel(paramsRaw),
 							}
 							if originTID != nil && *originTID > 0 {
 								tidSet[*originTID] = struct{}{}
@@ -1315,6 +1338,13 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 				TotalRequests:    r.requests,
 			})
 
+			var levelVal any
+			if li, ok := launches[r.id]; ok && li.level != "" {
+				levelVal = li.level
+			} else {
+				levelVal = resolvedSessionLevelVal(r.adapter, r.model, rawReasoning, levelOverrides)
+			}
+
 			sessionsOut = append(sessionsOut, map[string]any{
 				"id":             r.id,
 				"role":           nullableString(r.role),
@@ -1326,7 +1356,7 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 				"model":          r.model,
 				"reasoning":      nullableString(sessReasoning),
 				"by_reasoning":   sessSlices,
-				"level":          resolvedSessionLevelVal(r.adapter, r.model, rawReasoning, levelOverrides),
+				"level":          levelVal,
 				"engine":         eng,
 				"provider":       usageProvider(r.agentType, r.adapter),
 				"launcher":       launcherVal,

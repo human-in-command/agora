@@ -25,9 +25,10 @@ import { threadAAddStrip, handoffNoteStrip, handoffStrip, renameStrip, terminate
   sessionItems, readSessions, forgetSessions, openThreadWith } from './session-actions.js';
 import { CHART_SLOTS, USAGE_WINDOWS, apiPrice, assignSlots, axisTimes, axisTop, baseModel, cachedShares,
   effectiveReasoning, expandByReasoning, filterUsageRows, fmtPart, fmtUsage, fmtUsd, groupRows,
-  modelReasoningKey, modelReasoningLabel, partialPriceBadge, pieArcs, pieShares, priceSummary,
-  providerSlots, reasoningAboveValues, reasoningFilterLabel, rowsInBar, sessionModelReasoningKeys,
-  sessionReasoningLevels, sessionReasoningSummary, splittingDims, streamLayers, sumRows, usageBars } from './usage-pure.js';
+  launchLevelLabel, modelReasoningKey, modelReasoningLabel, partialPriceBadge, pieArcs, pieShares, priceSummary,
+  providerSlots, reasoningAboveValues, reasoningFilterLabel, rowsInBar, sessionLaunchLevel,
+  sessionModelReasoningKeys, sessionReasoningLevels, sessionReasoningSummary, splittingDims, streamLayers,
+  sumRows, usageBars } from './usage-pure.js';
 import { applyFilters, hasFilters, pruneFilters, toggleValue } from './filter-bar-pure.js';
 import { choiceChips, createFilterBar } from './filter-bar.js';
 import { forecastSentence, quotaCards, quotaCurve, recentPace, resetMoment } from './quota-forecast-pure.js';
@@ -144,6 +145,9 @@ function dims() {
     { key: 'session', label: tr('usage.session'), of: (s) => s.id,
       name: (id) => { const s = rowOf(id); return s ? sessionTitle(s) : tp('ss.session_n', { id }); } },
     { key: 'agent', label: tr('usage.agent'), of: (s) => s.agent, name: String },
+    { key: 'level', label: tr('usage.level'),
+      of: sessionLaunchLevel,
+      name: (k) => launchLevelLabel(k) || String(k) },
     { key: 'model', label: tr('usage.model'),
       of: (s) => modelReasoningKey(s.model, effectiveReasoning(s)),
       filterOf: sessionModelReasoningKeys,
@@ -435,8 +439,9 @@ function ranking(rows, dim, slots, bar, index) {
       const modelText = dim.key === 'session'
         ? [modelLabel(baseModel(s.model)), sessionReasoningSummary(s)].filter(Boolean).join(' · ')
         : null;
+      const levelText = dim.key === 'session' ? launchLevelLabel(sessionLaunchLevel(s)) : null;
       const sub = dim.key === 'session'
-        ? [names.get(name) > 1 ? tp('usage.num', { id: s.id }) : null, s.repository, modelText].filter(Boolean).join(' · ')
+        ? [names.get(name) > 1 ? tp('usage.num', { id: s.id }) : null, s.repository, modelText, levelText].filter(Boolean).join(' · ')
         : tn('ss.n_sessions', g.sessions);
       return h('li', { class: on ? 'on' : null },
         h('button', { class: 'co-r', type: 'button', 'aria-pressed': on ? 'true' : 'false',
@@ -564,14 +569,18 @@ function line(s, maxJ, slot) {
   const name = sessionTitle(s);
   const pc = cachedShares(s);
   const price = apiPrice(s);
+  const modelTag = modelBadge(baseModel(s.model),
+    sessionReasoningSummary(s) ? { level: sessionReasoningSummary(s), source: 'metric' } : null, null);
+  const levelLabel = launchLevelLabel(sessionLaunchLevel(s));
+  const levelTag = levelLabel
+    ? h('span', { class: 'tag co-level', title: tp('usage.launch_level_tip', { level: levelLabel }), text: levelLabel })
+    : null;
   return h('div', { class: 'co-l' + (s.open ? '' : ' fermee'), role: 'row' },
     h('div', { class: 'co-who' },
       h('a', { class: 'co-name', href: `/sessions#s${s.id}`, title: name, text: name }),
       h('span', { class: 'co-sub', text: `${tp('usage.num', { id: s.id })}${s.agent ? ` · ${s.agent}` : ''}` })),
     h('span', { class: 'co-repo', title: s.repository, text: s.repository }),
-    h('span', { class: 'co-model' }, modelBadge(baseModel(s.model),
-      sessionReasoningSummary(s) ? { level: sessionReasoningSummary(s), source: 'metric' } : null, null)
-      || h('span', { class: 'co-nc', text: '—' })),
+    h('span', { class: 'co-model' }, modelTag || levelTag ? [modelTag, levelTag] : h('span', { class: 'co-nc', text: '—' })),
     h('span', { class: 'co-lanceur', text: s.launcher || '—', title: s.launcher ? tp('usage.launched_by', { qui: s.launcher }) : tp('usage.external_launch') }),
     s.thread_subject
       ? h('a', { class: 'co-thread', href: `/threads/${s.thread_id}`, title: tp('usage.open_thread', { sujet: s.thread_subject }) }, s.thread_subject)
