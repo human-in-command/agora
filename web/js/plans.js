@@ -44,8 +44,9 @@ import { REQUEST_HIST_MIN, SINCE_HIST_MIN, AGG_WEEK, DAYS_WEEK, WEEK_MIN, SLICES
          readPlansFolded, writePlansFolded, weeklyTokenTotal, isBackupProvider,
          providerBillingTier, ribbonDisplayName, ribbonTierLabel,
          isManualOnlyProvider, isSuspendedProvider, ribbonKeepsAccount, bareLocalEntry, bareSuspendedEntry, bareUnmeasuredEntry,
-         isRequestQuota, quotaPercent, quotaDisplay, dayCurveHeading, dailyRequestSeries, longestQuota, mostCriticalQuota,
-         levelTier, orderProvidersByImportance } from './plan-metering.js';
+         isRequestQuota, quotaPercent, quotaDisplay, dayCurveHeading, dailyRequestSeries, longestQuota,
+         levelTier, isShortWindowTension, windowLengthRank, partitionProviderQuotas,
+         orderProvidersByImportance } from './plan-metering.js';
 import { mergeAccountDetails } from './subscription-models-pure.js';
 import { byPressure, forecastOf, forecastSentence, periodBurn } from './quota-forecast-pure.js';
 import { shortDueDate } from './model-selection-pure.js';
@@ -388,35 +389,35 @@ function buildProviderModel(cs, hist, usage, manualOnlyProviders, nowMs) {
   const prov = cs[0].provider;
   const name = displayName(cs[0]);
   const { ageS, perimee: stale, cause, causeDetail, degrade } = blockState(cs, nowMs);
-  // Headline figures (collapsed chip, expanded card number, color, reset) follow the
-  // primary scope (first group in canonical scope order); secondary scopes stay visible
-  // in the card bars, subtitle, and detail sheet.
-  const primaryQuotas = groups.length ? groups[0].quotas : shown;
-  const binding = mostCriticalQuota(primaryQuotas, nowMs, degrade);
-  const bindingPct = quotaPercent(binding);
-  const state = levelTier(binding, degrade);
-  const bindingResetShort = binding ? compactDue(binding.resets_at, nowMs) : null;
-  const bindingWindow = binding ? tagLabel(binding.window) : '';
+  // Partition into primary long window, optional primary 5 h short rail, and secondary
+  // pools. The primary long window always drives the headline percentage, 6 px bar, tile
+  // tint, and detail popover global status; the 5 h rail alerts independently at >= 85%
+  // without tinting the long window; secondary pools never tint the tile.
+  const explicitPrimaryScope = cs.map((c) => c && c.primary_scope)
+    .find((s) => s != null && String(s).trim() !== '') ?? null;
+  const partition = partitionProviderQuotas(groups, explicitPrimaryScope);
+  const orderedGroups = partition.primaryGroup
+    ? [partition.primaryGroup, ...partition.secondaryPools]
+    : groups;
+  const longWindow = partition.longWindow || longestQuota(shown) || shown[0];
+  const longPct = quotaPercent(longWindow);
+  const longState = levelTier(longWindow, degrade);
+  const longResetShort = longWindow ? compactDue(longWindow.resets_at, nowMs) : null;
+  const longWindowTag = longWindow ? tagLabel(longWindow.window) : '';
 
-  const longest = longestQuota(primaryQuotas) || binding;
-  const longestPct = quotaPercent(longest);
-  const longestState = levelTier(longest, degrade);
-  const longestResetShort = longest ? compactDue(longest.resets_at, nowMs) : null;
+  const shortWin = partition.shortWindow;
+  const shortPct = shortWin ? quotaPercent(shortWin) : null;
+  const shortState = shortWin ? levelTier(shortWin, degrade) : null;
+  const shortResetShort = shortWin ? compactDue(shortWin.resets_at, nowMs) : null;
+  const shortTension = isShortWindowTension(shortWin, degrade);
 
-  const scopesSummary = groups.map((g) => {
-    const worst = mostCriticalQuota(g.quotas, nowMs, degrade) || g.quotas[0];
-    const pct = quotaPercent(worst);
-    return {
-      scope: g.scope,
-      label: g.scope ? scopeLabel(g.scope, { short: true }) : tp('forfaits.scope_general_short'),
-      window: worst.window,
-      windowTag: tagLabel(worst.window),
-      usedPct: pct,
-      tier: levelTier(worst, degrade),
-    };
-  });
+  const state = longState;
+  const longest = longWindow;
+  const longestPct = longPct;
+  const longestState = longState;
+  const longestResetShort = longResetShort;
 
-  const trendScope = mainScope(cs, nowMs);
+  const trendScope = partition.primaryScope || mainScope(cs, nowMs);
   const win = shortWindow(cs, nowMs, trendScope);
   const ctend = win && windowAccount(cs, win, trendScope);
   const seriesEntry = windowSerie(ctend && ctend.compte, hist, win, nowMs, REQUEST_HIST_MIN, trendScope);
@@ -443,14 +444,14 @@ function buildProviderModel(cs, hist, usage, manualOnlyProviders, nowMs) {
     : monthly ? period && period.points : weekCreditBurn(accountIds, hist, longest.window, nowMs);
   // The detail sheet of a multi-scope subscription draws one curve per scope, each on its
   // own scale; the banner keeps the single merged curve (the most loaded bucket).
-  const creditScopes = credit && !monthly && groups.length > 1
-    ? scopeCreditCurves(groups.map((g) => g.scope ?? ''), accountIds, hist, longest.window, nowMs)
+  const creditScopes = credit && !monthly && orderedGroups.length > 1
+    ? scopeCreditCurves(orderedGroups.map((g) => g.scope ?? ''), accountIds, hist, longest.window, nowMs)
     : null;
   const dayRequests = isDailyRequests && !degrade
     ? dailyRequestSeries(accountIds, hist, nowMs, longest.limit || undefined)
     : null;
   // Where each scope is heading before its reset (the server's forecast).
-  const forecasts = degrade ? [] : scopeForecasts(groups, cs, nowMs);
+  const forecasts = degrade ? [] : scopeForecasts(orderedGroups, cs, nowMs);
   const billingTier = providerBillingTier(cs);
   const backup = isBackupProvider(cs);
   const manualOnly = isManualOnlyProvider(cs, manualOnlyProviders);
@@ -471,17 +472,27 @@ function buildProviderModel(cs, hist, usage, manualOnlyProviders, nowMs) {
     cs,
     qs,
     shown,
-    groups,
+    groups: orderedGroups,
+    primaryGroup: partition.primaryGroup,
+    secondaryPools: partition.secondaryPools,
+    secondaryCount: partition.secondaryPools.length,
     fresh,
-    binding,
-    bindingPct,
-    bindingWindow,
-    bindingResetShort,
+    binding: longWindow,
+    bindingPct: longPct,
+    longWindow,
+    longPct,
+    longState,
+    longResetShort,
+    longWindowTag,
+    shortWindow: shortWin,
+    shortPct,
+    shortState,
+    shortResetShort,
+    shortTension,
     longest,
     longestPct,
     longestState,
     longestResetShort,
-    scopesSummary,
     state,
     ageS,
     stale,
@@ -514,24 +525,42 @@ function scopeForecasts(groups, cs, nowMs) {
   return out;
 }
 
-/** Concise window subtitle shown on the expanded card, making 5 h vs week limits explicit. */
-function cardSubtitle(item) {
-  if (item.degrade) {
-    const head = item.cause || tp('forfaits.stale_short');
-    return item.ageS != null ? `${head} · ${span(item.ageS)}` : head;
+/** Renders one scope group inside the detail popover, longest window first. */
+function renderPopoverGroup(g, role, item, nowMs) {
+  const grp = h('div', { class: `pl-pop-group${role ? ` is-${role}` : ''}` });
+  const scopeTxt = g.scope ? scopeLabel(g.scope) : (role ? tp('forfaits.scope_general_short') : '');
+  if (scopeTxt || role) {
+    grp.appendChild(h('div', { class: 'pl-pop-group-head' },
+      scopeTxt ? h('span', { class: 'pl-pop-scope', text: scopeTxt }) : h('span'),
+      role === 'primary'
+        ? h('span', { class: 'pl-role-badge is-primary', text: tp('forfaits.primary_pool_tag') })
+        : role === 'secondary'
+          ? h('span', { class: 'pl-role-badge is-secondary', text: tp('forfaits.secondary_pool_tag') })
+          : null));
   }
-  if (item.scopesSummary.length > 1) {
-    const compactScope = (lbl) => (lbl === 'Cl·GPT' ? 'Cl·G' : lbl === 'Fable' ? 'Fab' : lbl.replace(/\.$/, ''));
-    return item.scopesSummary.map((s) => {
-      const winPart = s.window === '5h' ? ' 5h' : '';
-      return `${compactScope(s.label)}${winPart} ${fmtPctTight(s.usedPct)}`;
-    }).join(' · ');
+  const rows = [...g.quotas].sort((a, b) => windowLengthRank(b.window) - windowLengthRank(a.window));
+  for (const q of rows) {
+    const amount = q.unit === 'amount';
+    const d = quotaDisplay(q, { style: 'compact' });
+    const pct = d.pct;
+    const tier = levelTier(q, item.degrade);
+    const reset = shortDueDate(q.resets_at, nowMs);
+    const valText = amount ? d.main : `${q.reliability === 'assumed' ? '≈ ' : ''}${d.main}`;
+    const resetTitle = q.resets_at ? `${tp('forfaits.resets_at', { quand: when(q.resets_at) })} (${dueDate(q.resets_at)})` : null;
+    grp.appendChild(h('div', { class: 'pl-pop-win' },
+      h('span', { class: 'pl-pop-tag', text: tagLabel(q.window) }),
+      amount ? h('span') : h('span', { class: 'pl-gauge-bar', 'aria-hidden': 'true' },
+        h('span', { class: `pl-gauge-fill is-${tier}`, style: `width:${Math.max(0, Math.min(100, pct ?? 0))}%` })),
+      h('span', { class: `pl-pop-pct is-${tier}`, title: d.detail || null }, valText,
+        d.count ? h('small', { class: 'pl-pop-count', text: d.count }) : null,
+        q.measured_at ? h('small', { class: 'pl-pop-age', text: ago(q.measured_at) }) : null),
+      reset ? h('span', {
+        class: `pl-pop-reset${tier === 'blocked' ? ' is-blocked' : tier === 'crit' ? ' is-crit' : tier === 'warn' ? ' is-warn' : ''}`,
+        title: resetTitle,
+        text: `↻ ${reset}`,
+      }) : h('span', { class: 'pl-pop-reset', text: '' })));
   }
-  if (item.shown.length > 1) {
-    return item.shown.map((q) => `${tagLabel(q.window)} ${fmtPctTight(quotaPercent(q))}`).join(' · ');
-  }
-  const count = quotaDisplay(item.binding).count;
-  return count ? `${item.bindingWindow} · ${count}` : item.bindingWindow;
+  return grp;
 }
 
 /** Native hover summary so a quick mouseover shows exact reset times without even clicking. */
@@ -567,38 +596,24 @@ function renderDetailPopover(item, nowMs, onClose) {
       sub ? h('span', { class: 'pl-pop-sub', text: sub }) : null),
     item.suspended ? h('span', { class: 'pl-badge is-suspended', text: tp('forfaits.suspended_tag') })
       : item.manualOnly ? h('span', { class: 'pl-badge is-manual', text: tp('forfaits.manual_tag') }) : null,
-    h('span', { class: `pl-badge is-${item.state}`, text: tierBadgeLabel(item.state) }),
+    h('span', { class: `pl-badge is-${item.longState}`, text: tierBadgeLabel(item.longState) }),
     h('button', {
       class: 'pl-pop-close', type: 'button',
       'aria-label': tp('forfaits.close'), text: '✕', onclick: onClose,
     })));
 
   const body = h('div', { class: 'pl-pop-body' });
-  for (const g of item.groups) {
-    const grp = h('div', { class: 'pl-pop-group' });
-    if (g.scope) grp.appendChild(h('div', { class: 'pl-pop-scope', text: scopeLabel(g.scope) }));
-    for (const q of g.quotas) {
-      const amount = q.unit === 'amount';
-      const d = quotaDisplay(q, { style: 'compact' });
-      const pct = d.pct;
-      const tier = levelTier(q, item.degrade);
-      const reset = shortDueDate(q.resets_at, nowMs);
-      const valText = amount ? d.main : `${q.reliability === 'assumed' ? '≈ ' : ''}${d.main}`;
-      const resetTitle = q.resets_at ? `${tp('forfaits.resets_at', { quand: when(q.resets_at) })} (${dueDate(q.resets_at)})` : null;
-      grp.appendChild(h('div', { class: 'pl-pop-win' },
-        h('span', { class: 'pl-pop-tag', text: tagLabel(q.window) }),
-        amount ? h('span') : h('span', { class: 'pl-gauge-bar', 'aria-hidden': 'true' },
-          h('span', { class: `pl-gauge-fill is-${tier}`, style: `width:${Math.max(0, Math.min(100, pct ?? 0))}%` })),
-        h('span', { class: `pl-pop-pct is-${tier}`, title: d.detail || null }, valText,
-          d.count ? h('small', { class: 'pl-pop-count', text: d.count }) : null,
-          q.measured_at ? h('small', { class: 'pl-pop-age', text: ago(q.measured_at) }) : null),
-        reset ? h('span', {
-          class: `pl-pop-reset${tier === 'blocked' ? ' is-blocked' : tier === 'crit' ? ' is-crit' : tier === 'warn' ? ' is-warn' : ''}`,
-          title: resetTitle,
-          text: `↻ ${reset}`,
-        }) : h('span', { class: 'pl-pop-reset', text: '' })));
+  const hasSecondary = item.secondaryPools.length > 0;
+  if (item.primaryGroup) {
+    body.appendChild(renderPopoverGroup(item.primaryGroup, hasSecondary ? 'primary' : null, item, nowMs));
+  }
+  if (hasSecondary) {
+    const secWrap = h('div', { class: 'pl-pop-secondary' });
+    for (const g of item.secondaryPools) {
+      secWrap.appendChild(renderPopoverGroup(g, 'secondary', item, nowMs));
     }
-    body.appendChild(grp);
+    secWrap.appendChild(h('p', { class: 'pl-pop-sec-note', text: tp('forfaits.secondary_pool_note') }));
+    body.appendChild(secWrap);
   }
 
   const curve = item.credit ? weekCurve(item.credit, item.period || {}) : null;
@@ -707,8 +722,9 @@ function positionPopover(pop, host, anchor) {
 }
 
 function renderCard(item, expanded, onToggle) {
+  const shortAlertCls = item.shortTension ? ` has-short-${item.shortState}` : '';
   const card = h('button', {
-    class: `pl-card is-${item.state}${item.manualOnly ? ' is-manual' : item.backup ? ' is-backup' : ''}`,
+    class: `pl-card is-${item.longState}${shortAlertCls}${item.manualOnly ? ' is-manual' : item.backup ? ' is-backup' : ''}`,
     type: 'button',
     dataset: { provider: item.provider },
     title: cardTitle(item),
@@ -716,39 +732,66 @@ function renderCard(item, expanded, onToggle) {
     'aria-expanded': expanded ? 'true' : 'false',
     onclick: onToggle,
   });
-  const topVal = quotaDisplay(item.binding, { style: 'tight' }).main;
+  const topVal = quotaDisplay(item.longWindow, { style: 'tight' }).main;
+  const secondaryBadge = item.secondaryCount > 0
+    ? h('span', {
+      class: 'pl-sec-pill',
+      title: tn('forfaits.secondary_badge_tip', item.secondaryCount, { n: item.secondaryCount }),
+      text: `+${item.secondaryCount}`,
+    })
+    : null;
   const top = h('div', { class: 'pl-top' },
-    h('span', { class: 'pl-name', text: item.name }),
+    h('span', { class: 'pl-name-wrap' },
+      h('span', { class: 'pl-name', text: item.name }),
+      secondaryBadge),
     h('span', { class: 'pl-pct', text: topVal }));
 
-  const bars = h('div', { class: 'pl-bars', 'aria-hidden': 'true' });
-  if (item.scopesSummary.length > 1) {
-    for (const s of item.scopesSummary) {
-      bars.appendChild(h('span', { class: 'pl-gauge-bar' },
-        h('span', { class: `pl-gauge-fill is-${s.tier}`, style: `width:${Math.max(0, Math.min(100, s.usedPct ?? 0))}%` })));
-    }
-  } else {
-    bars.appendChild(h('span', { class: 'pl-gauge-bar' },
-      h('span', { class: `pl-gauge-fill is-${item.state}`, style: `width:${Math.max(0, Math.min(100, item.bindingPct ?? 0))}%` })));
-  }
-
-  const meta = h('div', { class: 'pl-meta' },
-    h('span', { class: 'pl-sub', text: cardSubtitle(item) }),
-    item.bindingResetShort && !item.degrade
-      ? h('span', { class: 'pl-reset', text: `↻${item.bindingResetShort}` })
+  const bars = h('div', { class: `pl-bars${item.shortWindow ? ' is-dual' : ''}`, 'aria-hidden': 'true' },
+    h('span', { class: 'pl-gauge-bar pl-gauge-long' },
+      h('span', { class: `pl-gauge-fill is-${item.longState}`, style: `width:${Math.max(0, Math.min(100, item.longPct ?? 0))}%` })),
+    item.shortWindow
+      ? h('span', { class: 'pl-gauge-bar pl-gauge-short' },
+        h('span', { class: `pl-gauge-fill is-${item.shortState}`, style: `width:${Math.max(0, Math.min(100, item.shortPct ?? 0))}%` }))
       : null);
+
+  let meta;
+  if (item.degrade) {
+    const head = item.cause || tp('forfaits.stale_short');
+    const txt = item.ageS != null ? `${head} · ${span(item.ageS)}` : head;
+    meta = h('div', { class: 'pl-meta' }, h('span', { class: 'pl-sub', text: txt }));
+  } else if (item.shortWindow && item.shortTension) {
+    const shortTxt = `5 h ${fmtPctTight(item.shortPct)}${item.shortResetShort ? ` ↻${item.shortResetShort}` : ''}`;
+    const longTxt = `${item.longWindowTag}${item.longResetShort ? ` ↻${item.longResetShort}` : ''}`;
+    meta = h('div', { class: 'pl-meta' },
+      h('span', { class: `pl-sub pl-short-alert is-${item.shortState}`, text: shortTxt }),
+      h('span', { class: 'pl-reset pl-long-meta', text: longTxt }));
+  } else if (item.shortWindow) {
+    const subTxt = `5 h ${fmtPctTight(item.shortPct)} · ${item.longWindowTag}`;
+    meta = h('div', { class: 'pl-meta' },
+      h('span', { class: 'pl-sub', text: subTxt }),
+      item.longResetShort ? h('span', { class: 'pl-reset', text: `↻${item.longResetShort}` }) : null);
+  } else {
+    const count = quotaDisplay(item.longWindow).count;
+    const subTxt = count ? `${item.longWindowTag} · ${count}` : item.longWindowTag;
+    meta = h('div', { class: 'pl-meta' },
+      h('span', { class: 'pl-sub', text: subTxt }),
+      item.longResetShort ? h('span', { class: 'pl-reset', text: `↻${item.longResetShort}` }) : null);
+  }
 
   card.append(top, bars, meta);
   return card;
 }
 
 function renderChip(item, expanded, onToggle) {
-  const chipState = item.longestState;
+  const chipState = item.longState;
   const showUrgentReset = (chipState === 'blocked' || chipState === 'crit' || chipState === 'warn')
-    && item.longestResetShort;
+    && item.longResetShort;
   const extra = item.degrade ? (item.cause || (item.ageS != null ? span(item.ageS) : null))
-    : showUrgentReset ? `↻${item.longestResetShort}` : null;
-  const chipVal = quotaDisplay(item.longest, { style: 'tight' }).main;
+    : showUrgentReset ? `↻${item.longResetShort}` : null;
+  const chipVal = quotaDisplay(item.longWindow, { style: 'tight' }).main;
+  const shortBadge = item.shortTension
+    ? h('span', { class: `pl-chip-short is-${item.shortState}`, text: `5h ${fmtPctTight(item.shortPct)}` })
+    : null;
   return h('button', {
     class: `pl-chip is-${chipState}${item.manualOnly ? ' is-manual' : item.backup ? ' is-backup' : ''}`,
     type: 'button',
@@ -761,7 +804,8 @@ function renderChip(item, expanded, onToggle) {
   h('span', { class: `pl-dot is-${chipState}`, 'aria-hidden': 'true' }),
   h('span', { class: 'pl-chip-name', text: item.name }),
   h('span', { class: 'pl-chip-pct', text: chipVal }),
-  extra ? h('span', { class: 'pl-chip-extra', text: extra }) : null);
+  extra ? h('span', { class: 'pl-chip-extra', text: extra }) : null,
+  shortBadge);
 }
 
 /**
