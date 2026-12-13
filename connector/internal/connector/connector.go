@@ -252,6 +252,9 @@ func New(conf *pyjson.Object, token string, m contract.Machine, journal func(str
 		if cu, ok := f.(*providers.Cursor); ok {
 			cu.Journal = c.Journal
 		}
+		if oa, ok := f.(*providers.OpenAI); ok {
+			oa.SessionQuotas = sessionQuotasFor(c.Tools, oa.Name())
+		}
 	}
 	c.QuotasS = QuotasS
 	if v := conf.Get("quotas_toutes_les_s"); pyjson.Truthy(v) {
@@ -274,6 +277,24 @@ func zcodeCredentials(all []contract.Tool) string {
 		}
 	}
 	return ""
+}
+
+// sessionQuotasFor: session-reported plan quotas (contract.SessionQuotas) from
+// a tool serving `provider`, resolved here so `internal/providers` does not
+// import tool adapters directly.
+func sessionQuotasFor(all []contract.Tool, provider string) func() *contract.Quotas {
+	for _, o := range all {
+		sq, ok := o.(contract.SessionQuotas)
+		if !ok {
+			continue
+		}
+		for _, p := range sq.Providers() {
+			if p == provider {
+				return sq.ReadSessionQuotas
+			}
+		}
+	}
+	return nil
 }
 
 // toolConf: the tool's section in the configuration (empty object

@@ -2,6 +2,7 @@ package providers
 
 import (
 	"encoding/base64"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -78,11 +79,14 @@ func TestOpenAIMachineAccounts(t *testing.T) {
 	if o.Identifier(a) != "openai:account:acct9" {
 		t.Fatalf("identifier: %q", o.Identifier(a))
 	}
-	if _, ok := any(o).(contract.ReadsQuotas); ok {
-		t.Fatal("openai must not declare ReadsQuotas")
+	if _, ok := any(o).(contract.ReadsQuotas); !ok {
+		t.Fatal("openai must implement ReadsQuotas")
 	}
-	if o.WhyNot()["agora/account.quota.read"] == "" {
-		t.Fatal("quota reason missing")
+	if _, ok := o.AllMeans()["agora/account.quota.read"]; !ok {
+		t.Fatal("quota capability means missing")
+	}
+	if o.WhyNot()["agora/account.quota.read"] != "" {
+		t.Fatal("quota must not be listed in WhyNot")
 	}
 
 	// CODEX_HOME takes over the default location.
@@ -99,5 +103,56 @@ func TestOpenAIMachineAccounts(t *testing.T) {
 	accs, _ = o2.MachineAccounts()
 	if len(accs) != 1 || o2.Identifier(accs[0]) != "openai:account:other" {
 		t.Fatalf("CODEX_HOME: %+v", accs)
+	}
+}
+
+func TestOpenAIReadQuotas(t *testing.T) {
+	acc := contract.LocalAccount{
+		Provider: "openai",
+		Label:    "OpenAI (ChatGPT Plus)",
+		Type:     "subscription",
+		Tools:    []string{"codex"},
+		Conf:     map[string]any{"cle": "openai:account:acct1", "plan": "plus"},
+	}
+
+	// No session quota source wired.
+	o := &OpenAI{}
+	if cond := o.ReadQuotasCondition(acc); cond == "" {
+		t.Fatal("expected non-empty condition without source")
+	}
+	var failure *contract.Failure
+	if _, err := o.ReadQuotas(acc); !errors.As(err, &failure) {
+		t.Fatalf("without source: want *contract.Failure, got %v", err)
+	}
+
+	// Source wired, but no recent measurement yet.
+	var current *contract.Quotas
+	o.SessionQuotas = func() *contract.Quotas { return current }
+	if cond := o.ReadQuotasCondition(acc); cond == "" {
+		t.Fatal("expected non-empty condition without recent measure")
+	}
+	if _, err := o.ReadQuotas(acc); !errors.As(err, &failure) {
+		t.Fatalf("without recent measure: want *contract.Failure, got %v", err)
+	}
+
+	// Recent measurement available: plan falls back to account Conf when absent.
+	current = &contract.Quotas{
+		Windows: []contract.Window{
+			{Window: "5h", Utilization: 30, ResetAt: "2026-11-29T13:00:00Z"},
+			{Window: "week", Utilization: 55, ResetAt: "2026-12-04T10:00:00Z"},
+		},
+	}
+	if cond := o.ReadQuotasCondition(acc); cond != "" {
+		t.Fatalf("with recent measure: unexpected condition %q", cond)
+	}
+	got, err := o.ReadQuotas(acc)
+	if err != nil {
+		t.Fatalf("ReadQuotas: %v", err)
+	}
+	if got.Plan != "plus" || got.Reliability != contract.Observed || len(got.Windows) != 2 {
+		t.Fatalf("quotas: %+v", got)
+	}
+	if got.Windows[0].Window != "5h" || got.Windows[0].Utilization != 30 || got.Windows[0].ResetAt != "2026-11-29T13:00:00Z" {
+		t.Fatalf("window 0: %+v", got.Windows[0])
 	}
 }

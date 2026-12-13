@@ -7,12 +7,13 @@ package codex
 //     the fill of the context window, as of the last model request;
 //   - account/rateLimits/updated {rateLimits{primary, secondary}}: the rolling
 //     windows of the plan (`usedPercent`, `windowDurationMins`, `resetsAt`),
-//     kept to date a refusal;
+//     kept to date a refusal and to report the OpenAI plan quotas;
 //   - error {threadId, error{codexErrorInfo}, willRetry:false}: a turn that
 //     ended on a usage or rate limit is reported at once to Agora.
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"sync"
 	"time"
@@ -23,23 +24,34 @@ import (
 // Provider: the account a Codex session is served by.
 const Provider = "openai"
 
+// RateLimitFreshness is the maximum age of an `account/rateLimits/updated`
+// notification still reported as a live quota reading. It exceeds the 15 min
+// shared server cadence plus the 5 min connector loop so every session
+// measurement reaches Agora, while stopping re-reports once Codex is idle so
+// the server keeps the real measurement time instead of refreshing it with
+// stale figures.
+const RateLimitFreshness = 30 * time.Minute
+
 type contextFill struct {
 	used, max int64
 	at        string
 }
 
 type rateWindow struct {
-	UsedPercent int64  `json:"usedPercent"`
-	DurationMin *int64 `json:"windowDurationMins"`
-	ResetsAt    *int64 `json:"resetsAt"`
+	UsedPercent float64 `json:"usedPercent"`
+	DurationMin *int64  `json:"windowDurationMins"`
+	ResetsAt    *int64  `json:"resetsAt"`
+	fallback    string
 }
 
 type usageTracker struct {
-	mu      sync.Mutex
-	fills   map[string]contextFill
-	windows []rateWindow
-	onPlan  func(provider, window string, resume time.Time, detail string)
-	now     func() time.Time
+	mu        sync.Mutex
+	fills     map[string]contextFill
+	windows   []rateWindow
+	windowsAt time.Time
+	plan      string
+	onPlan    func(provider, window string, resume time.Time, detail string)
+	now       func() time.Time
 }
 
 func newUsageTracker() *usageTracker {
@@ -78,20 +90,31 @@ func (u *usageTracker) Handle(m Message) {
 			RateLimits struct {
 				Primary   *rateWindow `json:"primary"`
 				Secondary *rateWindow `json:"secondary"`
+				PlanType  string      `json:"planType"`
 			} `json:"rateLimits"`
 		}
 		if json.Unmarshal(m.Params, &p) != nil {
 			return
 		}
 		var w []rateWindow
-		for _, x := range []*rateWindow{p.RateLimits.Primary, p.RateLimits.Secondary} {
-			if x != nil {
-				w = append(w, *x)
-			}
+		if p.RateLimits.Primary != nil {
+			x := *p.RateLimits.Primary
+			x.fallback = "5h"
+			w = append(w, x)
+		}
+		if p.RateLimits.Secondary != nil {
+			x := *p.RateLimits.Secondary
+			x.fallback = "week"
+			w = append(w, x)
 		}
 		if len(w) > 0 {
+			plan := strings.TrimSpace(p.RateLimits.PlanType)
 			u.mu.Lock()
 			u.windows = w
+			u.windowsAt = u.now()
+			if plan != "" {
+				u.plan = plan
+			}
 			u.mu.Unlock()
 		}
 	case "error":
@@ -149,6 +172,95 @@ func QuotaWindow(kind string, windows []rateWindow, now time.Time) (string, time
 	return "5h", now.Add(5 * time.Minute)
 }
 
+// WindowNameFromDuration (pure): maps a rolling window duration in minutes
+// to an Agora quota window name (`5h`, `day`, `week`, `month`, or `<N>h` /
+// `<N>d` / `<N>m`). Falls back to `fallback` (`"5h"` if empty) when the
+// duration is absent or non-positive.
+func WindowNameFromDuration(durationMin *int64, fallback string) string {
+	if durationMin == nil || *durationMin <= 0 {
+		if fallback != "" {
+			return fallback
+		}
+		return "5h"
+	}
+	d := *durationMin
+	switch {
+	case d == 7*24*60:
+		return "week"
+	case d == 24*60:
+		return "day"
+	case d >= 28*24*60 && d <= 31*24*60:
+		return "month"
+	case d%(24*60) == 0:
+		return fmt.Sprintf("%dd", d/(24*60))
+	case d%60 == 0:
+		return fmt.Sprintf("%dh", d/60)
+	default:
+		return fmt.Sprintf("%dm", d)
+	}
+}
+
+// RateLimitWindows (pure): converts the latest `account/rateLimits/updated`
+// snapshot into Agora quota windows. Returns nil when no measurement was
+// recorded, when it is older than RateLimitFreshness, or when every window has
+// already reset or is invalid.
+func RateLimitWindows(windows []rateWindow, measuredAt, now time.Time) []contract.Window {
+	if len(windows) == 0 || measuredAt.IsZero() || now.Sub(measuredAt) > RateLimitFreshness {
+		return nil
+	}
+	var out []contract.Window
+	seen := make(map[string]bool, len(windows))
+	for _, w := range windows {
+		if w.UsedPercent < 0 {
+			continue
+		}
+		util := w.UsedPercent
+		if util > 100 {
+			util = 100
+		}
+		resetAt := ""
+		if w.ResetsAt != nil && *w.ResetsAt > 0 {
+			rt := time.Unix(*w.ResetsAt, 0).UTC()
+			if !now.Before(rt) {
+				continue
+			}
+			resetAt = rt.Format(time.RFC3339)
+		}
+		name := WindowNameFromDuration(w.DurationMin, w.fallback)
+		if seen[name] {
+			continue
+		}
+		seen[name] = true
+		out = append(out, contract.Window{
+			Window:      name,
+			Utilization: util,
+			ResetAt:     resetAt,
+		})
+	}
+	return out
+}
+
+// ReadSessionQuotas: contract.SessionQuotas — the OpenAI plan's rolling
+// windows from the last recent `account/rateLimits/updated` notification, or
+// nil when no recent measurement is held.
+func (c *Codex) ReadSessionQuotas() *contract.Quotas {
+	c.usage.mu.Lock()
+	w := append([]rateWindow(nil), c.usage.windows...)
+	at := c.usage.windowsAt
+	plan := c.usage.plan
+	now := c.usage.now()
+	c.usage.mu.Unlock()
+	windows := RateLimitWindows(w, at, now)
+	if len(windows) == 0 {
+		return nil
+	}
+	return &contract.Quotas{
+		Windows:     windows,
+		Plan:        plan,
+		Reliability: contract.Observed,
+	}
+}
+
 // ReadContext: contract.ReadsContext — the fill of the last model request;
 // nil while the daemon has said nothing about this thread.
 func (c *Codex) ReadContext(s *contract.LocalSession) (*contract.Context, error) {
@@ -166,3 +278,4 @@ func (c *Codex) ReadContextCondition(*contract.LocalSession) string { return "" 
 
 var _ contract.ReadsContext = (*Codex)(nil)
 var _ contract.ReportsExhaustedPlan = (*Codex)(nil)
+var _ contract.SessionQuotas = (*Codex)(nil)
