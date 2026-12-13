@@ -429,3 +429,63 @@ func TestLevelsPanelLocalGridBasicFirstAndLocalUnavailable(t *testing.T) {
 		t.Fatalf("expected local-llm qwen4-35b-a3b with reason=local_full in candidates: %+v", basicFull.Candidates)
 	}
 }
+
+func TestLocalGridAccountIsolationAndBareIDRejection(t *testing.T) {
+	now := time.Date(2026, 1, 8, 12, 0, 0, 0, time.UTC)
+
+	// (b) Local account without a declared catalog rejects bare "qwen4-35b-a3b".
+	localGPUID := int64(301)
+	localAccounts := []domain.ToolAccount{
+		{ID: localGPUID, Provider: "local-gpu", Label: "Local GPU", Type: domain.AccountTypeLocal, BillingTier: domain.BillingTierLocal},
+	}
+	undeclaredInsts := []domain.Installation{
+		{Tool: "opencode", ToolAccountID: &localGPUID},
+	}
+	for name, insts := range map[string][]domain.Installation{
+		"undeclared opencode": undeclaredInsts,
+		"no installations":    nil,
+	} {
+		for _, m := range resolveArbitrableModelsForAccounts(insts, localAccounts, false, nil) {
+			if m.Account == "local-gpu" || m.Account == "local" {
+				t.Fatalf("%s: bare local model must be rejected, got %+v", name, m)
+			}
+		}
+	}
+
+	// (c) Two local accounts: local-gpu (local_full, declaring local-gpu/qwen4-35b-a3b)
+	// and local-cpu (empty models) must never leak local-gpu/qwen4-35b-a3b onto local-cpu.
+	opencodeID := int64(300)
+	localCPUID := int64(302)
+	b := levelsPanelBoard(now, map[string]float64{"anthropic": 10, "google": 10, "zai": 10})
+	b.toolAccounts = append(b.toolAccounts,
+		domain.ToolAccount{ID: opencodeID, Provider: "opencode", Label: "OpenCode Zen", Type: domain.AccountTypeSubscription, BillingTier: domain.BillingTierFree},
+		domain.ToolAccount{ID: localGPUID, Provider: "local-gpu", Label: "Local GPU", Type: domain.AccountTypeLocal, BillingTier: domain.BillingTierLocal},
+		domain.ToolAccount{ID: localCPUID, Provider: "local-cpu", Label: "Local CPU", Type: domain.AccountTypeLocal, BillingTier: domain.BillingTierLocal},
+	)
+	b.arb.AccountTiers = domain.BillingTiersOf(b.toolAccounts)
+	b.arb.LocalUnavailable["local-gpu"] = "local_full"
+	insts := []domain.Installation{
+		{
+			Tool:          "opencode",
+			ToolAccountID: &opencodeID,
+			Capabilities:  []byte(`{"models":["opencode/big-pickle","local-gpu/qwen4-35b-a3b"]}`),
+			Accounts: []domain.InstallationAccount{
+				{ToolAccountID: opencodeID, Models: []byte(`["opencode/big-pickle"]`)},
+				{ToolAccountID: localGPUID, Models: []byte(`["local-gpu/qwen4-35b-a3b"]`)},
+				{ToolAccountID: localCPUID, Models: []byte(`[]`)},
+			},
+		},
+	}
+	b.catalog = domain.ExpandLocalGridModels(domain.ModelsFor(insts), b.toolAccounts)
+	b.models = resolveArbitrableModelsForAccounts(insts, b.toolAccounts, false, nil)
+
+	for _, m := range b.models {
+		if m.Account == "local-cpu" {
+			t.Fatalf("local-gpu model leaked onto empty local-cpu account: %+v", m)
+		}
+	}
+	basic := b.panelLevel(domain.BasicRank)
+	if basic.Reason != "best_quota" || basic.Chosen == nil || basic.Chosen.Provider != "opencode" || basic.Chosen.Model != "opencode/big-pickle" {
+		t.Fatalf("basic with local-gpu full and local-cpu empty = %+v (reason=%q), want opencode/big-pickle", basic.Chosen, basic.Reason)
+	}
+}

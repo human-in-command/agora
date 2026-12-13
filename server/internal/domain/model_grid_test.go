@@ -628,13 +628,19 @@ func TestOpenCodeLocalGridAndExpansion(t *testing.T) {
 		{ID: "big-pickle", Rank: BasicRank, Account: "opencode", Tool: "opencode"},
 	}
 
-	// Without local accounts, catalog is unchanged.
-	unchanged := ExpandLocalGridModels(base, []ToolAccount{
+	// With empty accounts, catalog is unchanged.
+	unchanged := ExpandLocalGridModels(base, nil)
+	if len(unchanged) != 2 || unchanged[0].Account != "local" || unchanged[1].Account != "opencode" {
+		t.Fatalf("with nil accounts: got %+v", unchanged)
+	}
+
+	// With non-empty accounts and zero local accounts, "local" lines are filtered out.
+	noLocal := ExpandLocalGridModels(base, []ToolAccount{
 		{ID: 1, Provider: "opencode", Type: AccountTypeSubscription, BillingTier: BillingTierFree},
 		{ID: 2, Provider: "anthropic", Type: AccountTypeSubscription, BillingTier: BillingTierPaid},
 	})
-	if len(unchanged) != 2 || unchanged[0].Account != "local" || unchanged[1].Account != "opencode" {
-		t.Fatalf("without local accounts: got %+v", unchanged)
+	if len(noLocal) != 1 || noLocal[0].Account != "opencode" || noLocal[0].ID != "big-pickle" {
+		t.Fatalf("with non-empty accounts and no local account: got %+v, want only opencode/big-pickle", noLocal)
 	}
 
 	// With two distinct local accounts (and one duplicate provider), local lines duplicate onto each.

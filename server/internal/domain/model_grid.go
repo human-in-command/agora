@@ -465,8 +465,12 @@ func ToolOfModel(modelID string) string {
 
 // ExpandLocalGridModels duplicates every grid line whose Account is "local" onto
 // each distinct provider in accounts whose effective billing tier is BillingTierLocal.
-// When no local account is present, catalog is returned unchanged.
+// When accounts is empty, catalog is returned unchanged; when accounts is non-empty
+// and contains no local account, "local" lines are filtered out.
 func ExpandLocalGridModels(catalog []AvailableModel, accounts []ToolAccount) []AvailableModel {
+	if len(accounts) == 0 {
+		return catalog
+	}
 	var localProviders []string
 	seen := make(map[string]bool)
 	for _, acc := range accounts {
@@ -479,9 +483,6 @@ func ExpandLocalGridModels(catalog []AvailableModel, accounts []ToolAccount) []A
 		}
 		seen[prov] = true
 		localProviders = append(localProviders, prov)
-	}
-	if len(localProviders) == 0 {
-		return catalog
 	}
 	out := make([]AvailableModel, 0, len(catalog))
 	for _, m := range catalog {
