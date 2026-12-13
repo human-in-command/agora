@@ -187,7 +187,7 @@ test('levelNote does not blame a provider that has a healthy candidate on the le
       { provider: 'google', label: 'Google', billing_tier: 'paid' },
     ],
   };
-  assert.equal(levelLines(v, NAMES)[1].note, 'Claude · Claude Code');
+  assert.equal(levelLines(v, NAMES)[2].note, 'Claude · Claude Code');
 });
 
 // A blocked provider is skipped, not the whole note: the first blocked candidate (a provider with a healthy
@@ -208,7 +208,7 @@ test('levelNote skips a blocked provider with a healthy sibling and blames the n
       { provider: 'anthropic', label: 'Claude Max', billing_tier: 'paid' },
     ],
   };
-  assert.equal(levelLines(v, NAMES)[1].note, 'OpenRouter · Claude Code, because Claude is suspended');
+  assert.equal(levelLines(v, NAMES)[2].note, 'OpenRouter · Claude Code, because Claude is suspended');
 });
 
 // A free or local winner was picked regardless of a saturated or suspended paid provider:
