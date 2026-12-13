@@ -363,14 +363,22 @@ export const toApproveNote = () => tp('machines.note_approve');
 export const MODEL_LABEL_MAX = 60;
 
 /**
- * The catalogue as the offer carries it (`{id, label, default}`), in order: empty
- * identifier, unknown shape and duplicate discarded; only the first `default` is kept.
+ * The catalogue as the offer carries it (`{id, label, default}` objects or plain model ID
+ * strings), in order: empty identifier, unknown shape and duplicate discarded; only the
+ * first `default` is kept.
  */
 export function modelCatalog(raw) {
   const out = [];
   const seenOnes = new Set();
   let defaultTaken = false;
   for (const m of raw || []) {
+    if (typeof m === 'string') {
+      const id = m.trim().slice(0, 100);
+      if (!id || seenOnes.has(id)) continue;
+      seenOnes.add(id);
+      out.push({ id, label: id.split('/').pop().slice(0, MODEL_LABEL_MAX), default: false });
+      continue;
+    }
     if (!m || typeof m !== 'object') continue;
     const id = typeof m.id === 'string' ? m.id.trim().slice(0, 100) : '';
     if (!id || seenOnes.has(id)) continue;

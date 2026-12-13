@@ -458,7 +458,7 @@ export function handoffStrip(s, o) {
     if (!sp) return;
     const targetTool = toolSel.value || initialTool;
     sp.textContent = ' ' + handoffEffect(
-      { ...s, outil: toolName(initialTool) },
+      { ...s, tool: toolName(initialTool) },
       { outilNom: toolName(targetTool), modele: modelSel.value, effort: readEffort() },
     );
   };
@@ -506,7 +506,7 @@ export function handoffStrip(s, o) {
 
   const b = strip({
     titre: tp('gs.handoff_title', { nom: doSessionName(s) }),
-    texte: handoffEffect({ ...s, outil: toolName(initialTool) }),
+    texte: handoffEffect({ ...s, tool: toolName(initialTool) }),
     champ: choiceZone,
     bouton: tp('gs.handoff_btn'),
     envoyer: async () => {

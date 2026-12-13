@@ -126,6 +126,93 @@ cas('offres de relais sur la même machine et corps UI', () => {
   assert.match(eff, /Gemini, modèle gemini-4-carbon-high/);
 });
 
+cas('sessionHandoffOffers matches {name, path} repositories and capabilities.browse from /api/v3/ui/launch', () => {
+  const offers = [
+    {
+      machine: 'host-a',
+      tool: 'claude-code',
+      repositories: [{ name: 'agora', path: '/srv/perso/agora' }],
+      capabilities: { browse: false },
+    },
+    {
+      machine: 'host-a',
+      tool: 'gemini',
+      repositories: [{ name: 'agora', path: '/srv/perso/agora' }],
+      capabilities: {},
+    },
+    {
+      machine: 'host-a',
+      tool: 'codex',
+      repositories: [{ name: 'other', path: '/srv/other' }],
+      capabilities: { browse: true },
+    },
+    {
+      machine: 'host-a',
+      tool: 'cursor-agent',
+      repositories: [{ name: 'other', path: '/srv/other' }],
+      capabilities: { browse: false },
+    },
+    {
+      machine: 'host-b',
+      tool: 'gemini',
+      repositories: [{ name: 'agora', path: '/srv/perso/agora' }],
+      capabilities: { browse: true },
+    },
+  ];
+
+  // Match by repository name (no cwd): only same-machine tools carrying {name: 'agora'}.
+  const byName = session({ machine: 'host-a', tool: 'claude-code', repo: 'agora', cwd: null });
+  assert.deepEqual(P.sessionHandoffOffers(offers, byName).map((o) => o.tool), ['claude-code', 'gemini']);
+
+  // Match by cwd path (with trailing slash) and capabilities.browse: codex also qualifies, cursor-agent and host-b stay excluded.
+  const byCwd = session({ machine: 'host-a', tool: 'claude-code', repo: 'perso/agora', cwd: '/srv/perso/agora/' });
+  assert.deepEqual(P.sessionHandoffOffers(offers, byCwd).map((o) => o.tool), ['claude-code', 'gemini', 'codex']);
+
+  // Nested repo slug without s.cwd (real GET /api/v3/ui/sessions shape: has_folder=true, no cwd):
+  // matches /srv/perso/agora and C:\Work\perso\agora, rejects /srv/pro/agora and /srv/my-perso/agora.
+  const nestedOffers = [
+    { machine: 'host-a', tool: 'claude-code', repositories: [{ name: 'agora', path: '/srv/perso/agora' }], capabilities: {} },
+    { machine: 'host-a', tool: 'gemini', repositories: [{ name: 'agora', path: 'C:\\Work\\perso\\agora' }], capabilities: {} },
+    { machine: 'host-a', tool: 'codex', repositories: [{ name: 'agora', path: '/srv/pro/agora' }], capabilities: {} },
+    { machine: 'host-a', tool: 'cursor-agent', repositories: [{ name: 'agora', path: '/srv/my-perso/agora' }], capabilities: {} },
+  ];
+  const nestedSession = session({ machine: 'host-a', tool: 'claude-code', repo: 'perso/agora', has_folder: true });
+  assert.deepEqual(P.sessionHandoffOffers(nestedOffers, nestedSession).map((o) => o.tool), ['claude-code', 'gemini']);
+
+  // Worktree / subfolder cwd matches parent repository path, without false positive on sibling prefix.
+  const worktreeSession = session({ machine: 'host-a', tool: 'claude-code', repo: null, cwd: '/srv/perso/agora/.worktrees/fix' });
+  assert.deepEqual(P.sessionHandoffOffers(offers, worktreeSession).map((o) => o.tool), ['claude-code', 'gemini', 'codex']);
+  const siblingOffers = [
+    { machine: 'host-a', tool: 'claude-code', repositories: [{ name: 'agora', path: '/srv/perso/agora' }], capabilities: {} },
+  ];
+  const siblingSession = session({ machine: 'host-a', tool: 'claude-code', repo: null, cwd: '/srv/perso/agora-other' });
+  assert.deepEqual(P.sessionHandoffOffers(siblingOffers, siblingSession), []);
+
+  // Folder-only session (no repo): only tools with capabilities.browse (or top-level browse) qualify.
+  const folderOnly = session({ machine: 'host-a', tool: 'claude-code', repo: 'aucun', cwd: '/tmp/scratch' });
+  assert.deepEqual(P.sessionHandoffOffers(offers, folderOnly).map((o) => o.tool), ['codex']);
+
+  // Windows path normalization on cwd match.
+  const winOffers = [
+    { machine: 'win-box', tool: 'claude-code', repositories: [{ name: 'app', path: 'C:\\Work\\App' }], capabilities: {} },
+    { machine: 'win-box', tool: 'gemini', repositories: [{ name: 'other', path: 'C:\\Work\\Other' }], capabilities: {} },
+  ];
+  const winSession = session({ machine: 'win-box', tool: 'claude-code', repo: null, cwd: 'c:/work/app/' });
+  assert.deepEqual(P.sessionHandoffOffers(winOffers, winSession).map((o) => o.tool), ['claude-code']);
+
+  // No repo and no folder: nothing qualifies.
+  const bare = session({ machine: 'host-a', tool: 'claude-code', repo: 'aucun', cwd: null });
+  assert.deepEqual(P.sessionHandoffOffers(offers, bare), []);
+});
+
+cas('handoffEffect reads s.tool when no choice is given', () => {
+  const e = P.handoffEffect(session({ machine: 'host-a', tool: 'Claude Code', end: lancee }));
+  assert.match(e, /Claude Code/);
+  assert.match(e, /host-a/);
+  const missing = P.handoffEffect(session({ machine: 'host-a', tool: '', end: lancee }));
+  assert.match(missing, /\?/);
+});
+
 cas('« Pour toi » : le titre et la ligne d’un relais abandonné', () => {
   assert.equal(P.abandonsTitle(1), 'Relais abandonné');
   assert.equal(P.abandonsTitle(3), 'Relais abandonnés');
