@@ -18,8 +18,8 @@ func TestOpusLevelFollowsItsEffort(t *testing.T) {
 			t.Errorf("fable at %q = %q, want max", effort, got)
 		}
 	}
-	if got := ResolveSessionLevel("claude-code", "claude-sonnet-5-5", "xhigh", nil); got != "standard" {
-		t.Errorf("sonnet at xhigh = %q, want standard", got)
+	if got := ResolveSessionLevel("claude-code", "claude-sonnet-5-5", "xhigh", nil); got != "advanced" {
+		t.Errorf("sonnet at xhigh = %q, want advanced", got)
 	}
 }
 
@@ -32,8 +32,8 @@ func TestExpertArbitrationPicksOpusAtHighEffort(t *testing.T) {
 		t.Fatalf("expert = %+v, want opus at high", expert)
 	}
 	advanced := a.Choose(ShippedModels(), nil, AdvancedRank, nil)
-	if advanced == nil || advanced.Model.ID != "claude-opus-5-5" || advanced.Model.Effort != "medium" {
-		t.Fatalf("advanced = %+v, want opus at medium", advanced)
+	if advanced == nil || advanced.Model.ID != "claude-sonnet-5-5" || advanced.Model.Effort != "medium" {
+		t.Fatalf("advanced = %+v, want sonnet at medium", advanced)
 	}
 }
 

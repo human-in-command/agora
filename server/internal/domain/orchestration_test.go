@@ -216,7 +216,7 @@ func TestArbiterReservedLevelNeverFallbackAndNotchOrdering(t *testing.T) {
 		t.Fatalf("max level must never be used as fallback, got %+v", fb)
 	}
 	// Verify grid recalibration invariants:
-	// no glm-5.3-high notch at rank 29, hydrogen-xhigh at StandardRank, hydrogen-medium at BasicRank.
+	// no glm-5.3-high notch, hydrogen-xhigh at AdvancedRank, hydrogen-medium at StandardRank, hydrogen-low at BasicRank.
 	for _, m := range ShippedModels() {
 		if strings.EqualFold(m.ID, "glm-5.3-high") {
 			t.Fatalf("glm-5.3-high must stay out of the grid")
@@ -227,11 +227,14 @@ func TestArbiterReservedLevelNeverFallbackAndNotchOrdering(t *testing.T) {
 		if strings.EqualFold(m.ID, "glm-5.3-flash") && m.Rank != BasicRank {
 			t.Fatalf("glm-5.3-flash rank = %d, want BasicRank (%d)", m.Rank, BasicRank)
 		}
-		if strings.EqualFold(m.ID, "gemini-4-hydrogen-xhigh") && m.Rank != StandardRank {
-			t.Fatalf("gemini-4-hydrogen-xhigh rank = %d, want StandardRank (%d)", m.Rank, StandardRank)
+		if strings.EqualFold(m.ID, "gemini-4-hydrogen-xhigh") && m.Rank != AdvancedRank {
+			t.Fatalf("gemini-4-hydrogen-xhigh rank = %d, want AdvancedRank (%d)", m.Rank, AdvancedRank)
 		}
-		if strings.EqualFold(m.ID, "gemini-4-hydrogen-medium") && m.Rank != BasicRank {
-			t.Fatalf("gemini-4-hydrogen-medium rank = %d, want BasicRank (%d)", m.Rank, BasicRank)
+		if strings.EqualFold(m.ID, "gemini-4-hydrogen-medium") && m.Rank != StandardRank {
+			t.Fatalf("gemini-4-hydrogen-medium rank = %d, want StandardRank (%d)", m.Rank, StandardRank)
+		}
+		if strings.EqualFold(m.ID, "gemini-4-hydrogen-low") && m.Rank != BasicRank {
+			t.Fatalf("gemini-4-hydrogen-low rank = %d, want BasicRank (%d)", m.Rank, BasicRank)
 		}
 	}
 }
@@ -243,19 +246,19 @@ func TestApplyUserLevelOverridesAndEvaluateCandidates(t *testing.T) {
 	arb.Unknown = map[string]bool{"openai": true}
 
 	overrides := []UserLevelOverride{
-		// Disable claude-sonnet-5-5 on claude-code (rank 0).
-		{Tool: "claude-code", ModelID: "claude-sonnet-5-5", Rank: 0},
-		// Promote gemini-4-hydrogen-medium from basic (10) to standard (20).
-		{Tool: "gemini", ModelID: "gemini-4-hydrogen-medium", Rank: StandardRank},
+		// Disable claude-haiku-5-5-high on claude-code (rank 0).
+		{Tool: "claude-code", ModelID: "claude-haiku-5-5-high", Rank: 0},
+		// Promote gemini-4-hydrogen-low from basic (10) to standard (20).
+		{Tool: "gemini", ModelID: "gemini-4-hydrogen-low", Rank: StandardRank},
 	}
 
 	effective := ApplyUserLevelOverrides(ShippedModels(), overrides, true)
 	for _, m := range effective {
-		if m.Tool == "claude-code" && m.ID == "claude-sonnet-5-5" {
-			t.Fatalf("disabled model claude-sonnet-5-5 should be excluded from effective models")
+		if m.Tool == "claude-code" && m.LevelID() == "claude-haiku-5-5-high" {
+			t.Fatalf("disabled model claude-haiku-5-5-high should be excluded from effective models")
 		}
-		if m.Tool == "gemini" && m.ID == "gemini-4-hydrogen-medium" && m.Rank != StandardRank {
-			t.Fatalf("overridden gemini-4-hydrogen-medium rank = %d, want %d", m.Rank, StandardRank)
+		if m.Tool == "gemini" && m.ID == "gemini-4-hydrogen-low" && m.Rank != StandardRank {
+			t.Fatalf("overridden gemini-4-hydrogen-low rank = %d, want %d", m.Rank, StandardRank)
 		}
 	}
 
@@ -268,7 +271,7 @@ func TestApplyUserLevelOverridesAndEvaluateCandidates(t *testing.T) {
 
 	choice := arb.Choose(effective, accounts, StandardRank, nil)
 	if choice == nil || choice.Model.Tool != "gemini" {
-		t.Fatalf("expected gemini winner at standard rank after disabling claude-sonnet-5-5, got %+v", choice)
+		t.Fatalf("expected gemini winner at standard rank after disabling claude-haiku-5-5-high, got %+v", choice)
 	}
 
 	cands := arb.EvaluateLevelCandidates(ShippedModels(), overrides, accounts, StandardRank, choice, false, nil)
@@ -283,14 +286,14 @@ func TestApplyUserLevelOverridesAndEvaluateCandidates(t *testing.T) {
 	if selectedCount != 1 {
 		t.Fatalf("selectedCount = %d, want 1", selectedCount)
 	}
-	if reasons["claude-code/claude-sonnet-5-5"] != "disabled" {
-		t.Fatalf("claude-sonnet-5-5 reason = %q, want disabled", reasons["claude-code/claude-sonnet-5-5"])
+	if reasons["claude-code/claude-haiku-5-5-high"] != "disabled" {
+		t.Fatalf("claude-haiku-5-5-high reason = %q, want disabled", reasons["claude-code/claude-haiku-5-5-high"])
 	}
 	if reasons["codex/gpt-6.1-terra"] != "unknown_filling" {
 		t.Fatalf("codex/gpt-6.1-terra reason = %q, want unknown_filling", reasons["codex/gpt-6.1-terra"])
 	}
-	if _, ok := reasons["gemini/gemini-4-hydrogen-medium"]; !ok {
-		t.Fatalf("promoted gemini-4-hydrogen-medium missing from standard candidates: %+v", reasons)
+	if _, ok := reasons["gemini/gemini-4-hydrogen-low"]; !ok {
+		t.Fatalf("promoted gemini-4-hydrogen-low missing from standard candidates: %+v", reasons)
 	}
 
 	// Basic rank: zai is manual_only.
@@ -312,18 +315,21 @@ func TestResolveSessionLevel(t *testing.T) {
 	if got := ResolveSessionLevel("claude-code", "claude-opus-5-5", "medium", nil); got != "advanced" {
 		t.Fatalf("claude-opus-5-5 + medium = %q, want advanced", got)
 	}
-	if got := ResolveSessionLevel("claude-code", "claude-sonnet-5-5", "medium", nil); got != "standard" {
-		t.Fatalf("claude-sonnet-5-5 + medium = %q, want standard", got)
+	if got := ResolveSessionLevel("claude-code", "claude-sonnet-5-5", "medium", nil); got != "advanced" {
+		t.Fatalf("claude-sonnet-5-5 + medium = %q, want advanced", got)
 	}
 	if got := ResolveSessionLevel("claude-code", "claude-haiku-5-5", "", nil); got != "basic" {
 		t.Fatalf("claude-haiku-5-5 = %q, want basic", got)
+	}
+	if got := ResolveSessionLevel("claude-code", "claude-haiku-5-5", "high", nil); got != "standard" {
+		t.Fatalf("claude-haiku-5-5 + high = %q, want standard", got)
 	}
 	if got := ResolveSessionLevel("claude-code", "claude-fable-5-2", "max", nil); got != "max" {
 		t.Fatalf("claude-fable-5-2 + max = %q, want max", got)
 	}
 	// Effort-qualified Gemini models distinguish tiers.
-	if got := ResolveSessionLevel("gemini", "gemini-4-neon", "medium", nil); got != "standard" {
-		t.Fatalf("gemini-4-neon + medium = %q, want standard", got)
+	if got := ResolveSessionLevel("gemini", "gemini-4-neon", "medium", nil); got != "advanced" {
+		t.Fatalf("gemini-4-neon + medium = %q, want advanced", got)
 	}
 	if got := ResolveSessionLevel("gemini", "gemini-4-neon", "high", nil); got != "advanced" {
 		t.Fatalf("gemini-4-neon + high = %q, want advanced", got)

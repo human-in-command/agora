@@ -356,8 +356,8 @@ func TestHandoffLevelArbitrationAndCrossToolPurgePostgres(t *testing.T) {
 	if tool, _ := hParams["tool"].(string); tool != "gemini" {
 		t.Fatalf("arbitrated tool = %q, want gemini", tool)
 	}
-	if model, _ := hParams["model"].(string); model != "gemini-4-hydrogen-medium" {
-		t.Fatalf("arbitrated model for basic = %q, want gemini-4-hydrogen-medium", model)
+	if model, _ := hParams["model"].(string); model != "gemini-4-hydrogen-low" {
+		t.Fatalf("arbitrated model for basic = %q, want gemini-4-hydrogen-low", model)
 	}
 	if iso, _ := hParams["isolation"].(string); iso != "" {
 		t.Fatalf("cross-tool isolation should be purged, got %q", iso)
@@ -702,7 +702,7 @@ func TestHandoffLevelEffortAndStatedFallbackPostgres(t *testing.T) {
 		{"the effort of the chosen model wins over the old session's",
 			`{"models":["claude-sonnet-5-5","claude-opus-5-5"]}`, "claude-opus-5-5", "high", ""},
 		{"no expert on the machine: the fallback is stated",
-			`{"models":["claude-sonnet-5-5"]}`, "claude-sonnet-5-5", "", "standard"},
+			`{"models":["claude-sonnet-5-5"]}`, "claude-sonnet-5-5", "", "advanced"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			pool := startAuditTestPostgres(t)

@@ -1,14 +1,8 @@
 {
   "provider": "opencode",
   "models": [
-    {"model": "big-pickle", "level": "basic"},
-    {"model": "deepseek-v4.1-flash-free", "level": "basic"},
-    {"model": "deepseek-v{version}-flash-free", "level": "basic"},
-    {"model": "mimo-v2.6-flash-free", "level": "basic"},
-    {"model": "mimo-v{version}-flash-free", "level": "basic"},
-    {"model": "nemotron-3.5-super-vl-free", "level": "basic"},
-    {"model": "nemotron-{version}-super-vl-free", "level": "basic"},
-    {"model": "nemotron-3.5-lightning-free", "level": "basic"},
-    {"model": "nemotron-{version}-lightning-free", "level": "basic"}
+    {"model": "muse-ember-1.1-free", "level": "basic", "up_to": "advanced"},
+    {"model": "hy4-flash-free", "level": "basic", "up_to": "advanced"},
+    {"model": "deepseek-v4.1-flash-free", "level": "basic", "up_to": "standard"}
   ]
 }

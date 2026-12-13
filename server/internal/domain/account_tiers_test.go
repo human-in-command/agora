@@ -37,7 +37,7 @@ func TestMultiProviderGridFilenameAndMerge(t *testing.T) {
 		if m.Tool == "opencode" && m.Account == "opencode" && m.ID == "zen-model" && m.Rank == StandardRank {
 			gotOpencode = true
 		}
-		if m.Tool == "opencode" && m.Account == "openrouter" && m.ID == "free" && m.Rank == StandardRank {
+		if m.Tool == "opencode" && m.Account == "openrouter" && m.ID == "free" && m.Rank == BasicRank && m.UpToRank == StandardRank {
 			gotOpenrouter = true
 		}
 	}

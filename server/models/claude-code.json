@@ -2,12 +2,14 @@
   "provider": "anthropic",
   "models": [
     {"model": "claude-haiku-5-5", "effort": "low", "level": "basic"},
-    {"model": "claude-sonnet-5-5", "effort": "medium", "level": "standard"},
+    {"model": "claude-haiku-5-5", "effort": "high", "level": "standard"},
+    {"model": "claude-sonnet-5-5", "effort": "medium", "level": "advanced"},
     {"model": "claude-opus-5-5", "effort": "medium", "level": "advanced"},
     {"model": "claude-opus-5-5", "effort": "high", "level": "expert"},
     {"model": "claude-fable-5-2", "level": "max"},
     {"model": "claude-haiku-{version}", "effort": "low", "level": "basic"},
-    {"model": "claude-sonnet-{version}", "effort": "medium", "level": "standard"},
+    {"model": "claude-haiku-{version}", "effort": "high", "level": "standard"},
+    {"model": "claude-sonnet-{version}", "effort": "medium", "level": "advanced"},
     {"model": "claude-opus-{version}", "effort": "medium", "level": "advanced"},
     {"model": "claude-opus-{version}", "effort": "high", "level": "expert"},
     {"model": "claude-fable-{version}", "level": "max"}

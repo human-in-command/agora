@@ -1,7 +1,7 @@
 {
   "provider": "xai",
   "models": [
-    {"model": "grok-4.7", "level": "standard"},
-    {"model": "grok-{version}", "level": "standard"}
+    {"model": "grok-4.7", "level": "basic", "up_to": "standard"},
+    {"model": "grok-{version}", "level": "basic", "up_to": "standard"}
   ]
 }

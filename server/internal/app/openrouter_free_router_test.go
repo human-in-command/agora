@@ -42,14 +42,14 @@ func TestResolveArbitrableModelsGivesTheFreeRouterWhereItIsDeclared(t *testing.T
 		t.Fatalf("OpenCode models = %+v, want the router alone", models)
 	}
 	if m := models[0]; m.ID != domain.OpenRouterFreeRouter || m.Account != "openrouter" ||
-		m.Rank != domain.StandardRank || m.Effort != "" {
+		m.Rank != domain.BasicRank || m.UpToRank != domain.StandardRank || m.Effort != "" {
 		t.Fatalf("router = %+v", m)
 	}
 	// The owner's setting moves it, by either of its names.
 	for _, id := range []string{"free", domain.OpenRouterFreeRouter} {
-		moved := []domain.UserLevelOverride{{Tool: "opencode", ModelID: id, Rank: domain.BasicRank}}
+		moved := []domain.UserLevelOverride{{Tool: "opencode", ModelID: id, Rank: domain.StandardRank}}
 		models := opencodeModels(resolveArbitrableModelsWithOverrides([]domain.Installation{opencodeDeclaring(domain.OpenRouterFreeRouter)}, false, moved))
-		if len(models) != 1 || models[0].ID != domain.OpenRouterFreeRouter || models[0].Rank != domain.BasicRank {
+		if len(models) != 1 || models[0].ID != domain.OpenRouterFreeRouter || models[0].Rank != domain.StandardRank {
 			t.Errorf("router moved by %q = %+v", id, models)
 		}
 	}
