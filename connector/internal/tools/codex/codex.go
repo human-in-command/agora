@@ -71,7 +71,12 @@ type Codex struct {
 
 	// firstTurns: the threads just spawned, whose first turn is not over.
 	firstTurns sync.Map
-	usage *usageTracker // context fill and plan limits, from the daemon's notifications
+	usage      *usageTracker // context fill, token counters and plan limits, from the daemon's notifications
+
+	// The model catalog cache (models.go).
+	mmu           sync.Mutex
+	modelsRead    []contract.CatalogModel
+	modelsTriedAt time.Time
 
 	// startDaemon: starts the machine's daemon when its socket is missing
 	// (`codex app-server daemon start`); replaced in tests.
@@ -303,6 +308,9 @@ func (*Codex) AllMeans() map[string]contract.Means {
 		"agora/session.terminate":     {Via: "Codex daemon: thread/archive", Reliability: o},
 		"agora/session.busy.read":     {Via: "Codex daemon: thread/status/changed (active/idle)", Reliability: o},
 		"agora/session.activity.read": {Via: "Codex daemon: active status and waitingOnApproval/waitingOnUserInput flags; pending command via PermissionRequest hook", Reliability: o},
+		"agora/session.context.read":  {Via: "Codex daemon: thread/tokenUsage/updated (last request fill)", Reliability: o},
+		"agora/session.model.read":    {Via: "Codex daemon: thread/read (model); spawn record without daemon", Reliability: o},
+		"agora/session.tokens.read":   {Via: "Codex daemon: thread/tokenUsage/updated (cumulated total per thread)", Reliability: o},
 	}
 }
 
@@ -310,10 +318,8 @@ func (*Codex) AllMeans() map[string]contract.Means {
 func (*Codex) WhyNot() map[string]string {
 	step := "not yet implemented in the Codex adapter ("
 	return map[string]string{
-		"agora/session.tokens.read":      step + "token usage)",
-		"agora/session.model.read":       step + "model read)",
-		"agora/session.compact.trigger":  step + "thread/compact/start)",
-		"agora/host.sessions.list":       step + "thread/loaded/list)",
+		"agora/session.compact.trigger": step + "thread/compact/start)",
+		"agora/host.sessions.list":      step + "thread/loaded/list)",
 	}
 }
 

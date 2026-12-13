@@ -103,7 +103,8 @@ func (l *codexDelivery) Deliver(text string, msg map[string]any) error {
 		return nil
 	}
 	l.mu.Unlock()
-	lane, err := l.tool.Daemon().Deposit(l.key, client, text)
+	model, effort := l.tool.spawnModelEffort(l.key)
+	lane, err := l.tool.Daemon().Deposit(l.key, client, text, model, effort)
 	if errors.Is(err, ErrDaemonMissing) {
 		// End of turn only: the box, collected by the Stop hook or poured into the
 		// daemon when it returns.
@@ -140,8 +141,9 @@ func (l *codexDelivery) watchOver() {
 		if ready, complete, _ := d.State(); !ready || !complete {
 			continue
 		}
+		model, effort := l.tool.spawnModelEffort(l.key)
 		for _, x := range collectLetters(l.mailbox) {
-			if _, err := d.Deposit(l.key, x.ID, x.Text); err != nil {
+			if _, err := d.Deposit(l.key, x.ID, x.Text, model, effort); err != nil {
 				// put back into the box: the Stop hook or the next watch
 				_ = depositLetterForced(l.mailbox, x)
 				break

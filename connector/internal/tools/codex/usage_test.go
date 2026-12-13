@@ -209,3 +209,47 @@ func TestWindowNameFromDuration(t *testing.T) {
 		}
 	}
 }
+
+func TestTokensFromTokenUsage(t *testing.T) {
+	c := trialCodex(t, nil)
+	s := &contract.LocalSession{Tool: Tool, Key: trialThread}
+	if got, _ := c.ReadTokens(s); got != nil {
+		t.Fatalf("nothing counted yet: %+v", got)
+	}
+	// The cumulated `total`, in contract terms (the recorded daemon shape):
+	// input outside cache = 14400 - 1200.
+	c.usage.Handle(msg("thread/tokenUsage/updated", `{"threadId":"`+trialThread+`","tokenUsage":{
+		"total":{"totalTokens":14520,"inputTokens":14400,"cachedInputTokens":1200,"cacheWriteInputTokens":10,"outputTokens":120},
+		"last":{"totalTokens":6030,"inputTokens":6000,"cachedInputTokens":500,"cacheWriteInputTokens":0,"outputTokens":30},
+		"modelContextWindow":258400}}`))
+	got, _ := c.ReadTokens(s)
+	want := contract.Tokens{Input: 13200, Output: 120, CacheRead: 1200, CacheWrite: 10}
+	if got == nil || *got != want || got.WithRequests {
+		t.Fatalf("tokens: got %+v want %+v", got, want)
+	}
+	if c.ReadTokensCondition(s) != "" {
+		t.Fatal("the token read holds")
+	}
+
+	// A following total replaces (it is cumulated by the daemon), counted
+	// even without a stated window or totalTokens; a cached part larger than
+	// the input clamps the outside part at zero.
+	c.usage.Handle(msg("thread/tokenUsage/updated", `{"threadId":"`+trialThread+`","tokenUsage":{
+		"total":{"inputTokens":100,"cachedInputTokens":130,"cacheWriteInputTokens":0,"outputTokens":5},
+		"modelContextWindow":null}}`))
+	got, _ = c.ReadTokens(s)
+	want = contract.Tokens{Input: 0, Output: 5, CacheRead: 130}
+	if got == nil || *got != want {
+		t.Fatalf("tokens after a total without window: got %+v want %+v", got, want)
+	}
+
+	// No cumulated total: the last requests add up.
+	c2 := trialCodex(t, nil)
+	c2.usage.Handle(msg("thread/tokenUsage/updated", `{"threadId":"`+trialThread+`","tokenUsage":{"last":{"totalTokens":100,"inputTokens":90,"cachedInputTokens":10,"outputTokens":10}}}`))
+	c2.usage.Handle(msg("thread/tokenUsage/updated", `{"threadId":"`+trialThread+`","tokenUsage":{"last":{"totalTokens":50,"inputTokens":40,"cachedInputTokens":5,"cacheWriteInputTokens":2,"outputTokens":3}}}`))
+	got, _ = c2.ReadTokens(s)
+	want = contract.Tokens{Input: 115, Output: 13, CacheRead: 15, CacheWrite: 2}
+	if got == nil || *got != want {
+		t.Fatalf("tokens added up from last: got %+v want %+v", got, want)
+	}
+}
