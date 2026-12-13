@@ -77,7 +77,7 @@ func (r *WorkerRepo) ListWarmHibernateCandidates(ctx context.Context) ([]ports.W
 		       (
 		           SELECT MAX(m.created_at)
 		           FROM messages m
-		           WHERE m.author_session_id = s.id
+		           WHERE m.author_session = s.id
 		       ) AS last_message_at,
 		       (
 		           SELECT MAX(am.minute)
