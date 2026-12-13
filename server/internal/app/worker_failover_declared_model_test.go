@@ -175,12 +175,20 @@ func (r *failoverMarkedProjectRepo) LoadSessionProjectInput(context.Context, int
 }
 
 func (r *failoverMarkedProjectRepo) ListInventoryChoicesByMachine(context.Context, int64) ([]domain.InventoryChoice, error) {
-	return []domain.InventoryChoice{{
-		MachineID: 5,
-		Kind:      domain.ChoiceKindRepository,
-		Key:       "/srv/repo",
-		State:     domain.ChoiceStateConfirmed,
-	}}, nil
+	return []domain.InventoryChoice{
+		{
+			MachineID: 5,
+			Kind:      domain.ChoiceKindRepository,
+			Key:       "/srv/repo",
+			State:     domain.ChoiceStateConfirmed,
+		},
+		{
+			MachineID: 5,
+			Kind:      domain.ChoiceKindRepositoryZDR,
+			Key:       "/srv/repo",
+			State:     domain.ChoiceStateExcluded,
+		},
+	}, nil
 }
 
 func TestCreditFailoverMultiAccountRespectsProjectMarks(t *testing.T) {
